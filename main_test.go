@@ -219,7 +219,7 @@ func TestReaderPaging(t *testing.T) {
 	h.until("退回第 4 页", func() bool { return h.tt.HasText("4 / 8") })
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到书库", func() bool { return h.a.screen == screenLibrary && h.tt.HasText("虚构作品 1") })
+	h.until("回到书库", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
 }
 
 func TestSwitchingServerDropsOldToken(t *testing.T) {
@@ -256,7 +256,7 @@ func TestEmptyChapterDoesNotCrash(t *testing.T) {
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
 	h.until("提示", func() bool { return h.tt.HasText("这一话没有页面") })
-	if h.a.screen != screenLibrary {
+	if h.a.screen != screenMain {
 		t.Error("没有页面也进了阅读器")
 	}
 }
