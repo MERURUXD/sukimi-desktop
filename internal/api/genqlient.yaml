@@ -1,0 +1,13 @@
+schema: schema.graphql
+operations:
+  - operations.graphql
+generated: generated.go
+package: api
+optional: pointer
+bindings:
+  LongString:
+    type: string
+  Cursor:
+    type: string
+  Duration:
+    type: string

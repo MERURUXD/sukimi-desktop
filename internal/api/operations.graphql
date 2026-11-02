@@ -1,0 +1,64 @@
+# 阶段 0 用到的查询。改完运行 go generate ./internal/api
+
+query AboutServer {
+  aboutServer {
+    name
+    version
+  }
+}
+
+# 匿名能查到说明服务端不要求登录；要求登录时这里返回 Unauthorized
+query ServerAuthMode {
+  settings {
+    authMode
+  }
+}
+
+mutation Login($username: String!, $password: String!) {
+  login(input: { username: $username, password: $password }) {
+    accessToken
+    refreshToken
+  }
+}
+
+mutation RefreshToken($refreshToken: String!) {
+  refreshToken(input: { refreshToken: $refreshToken }) {
+    accessToken
+  }
+}
+
+query LibraryCovers($first: Int!) {
+  mangas(condition: { inLibrary: true }, first: $first) {
+    nodes {
+      id
+      title
+      thumbnailUrl
+    }
+  }
+}
+
+query MangaChapters($mangaId: Int!) {
+  chapters(condition: { mangaId: $mangaId }) {
+    nodes {
+      id
+      name
+      sourceOrder
+    }
+  }
+}
+
+mutation ChapterPages($chapterId: Int!) {
+  fetchChapterPages(input: { chapterId: $chapterId }) {
+    pages
+  }
+}
+
+subscription LibraryUpdateStatus {
+  libraryUpdateStatusChanged(input: {}) {
+    jobsInfo {
+      isRunning
+      finishedJobs
+      totalJobs
+    }
+  }
+}

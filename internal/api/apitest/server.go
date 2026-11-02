@@ -1,0 +1,261 @@
+// Package apitest 是本地模拟的 Suwayomi 服务端，给接口测试和界面测试用。
+// 只认它自己发出的令牌，作品、章节和图片全是虚构的。
+package apitest
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// 测试账号，只在这个假服务端上有效。
+const (
+	Username = "demo"
+	Password = "demo-pass"
+)
+
+// Server 实现 http.Handler，用 httptest.NewServer 起服务。
+type Server struct {
+	mu        sync.Mutex
+	auth      string // NONE、UI_LOGIN、SIMPLE_LOGIN
+	valid     map[string]bool
+	refresh   string
+	refreshes int
+	seq       int
+	lastAuth  string
+
+	TTL    time.Duration // access token 有效期，默认 5 分钟
+	Mangas int           // 书库里的作品数，默认 3
+	Pages  int           // 每话页数，默认 5
+
+	// 图片尺寸，默认封面 30×40、漫画页 60×90；演示模式调成真漫画的大小
+	CoverWidth, CoverHeight int
+	PageWidth, PageHeight   int
+	Delay                   time.Duration // 每张图的响应延迟，模拟网络
+	BadPages                map[int]bool  // 这些页返回坏数据，测失败提示
+
+	imgMu  sync.Mutex
+	images map[string][]byte
+}
+
+// New 建一个登录方式为 auth（NONE、UI_LOGIN 等）的假服务端。
+func New(auth string) *Server {
+	return &Server{
+		auth: auth, valid: map[string]bool{}, TTL: 5 * time.Minute, Mangas: 3, Pages: 5,
+		CoverWidth: 30, CoverHeight: 40, PageWidth: 60, PageHeight: 90,
+	}
+}
+
+// JWT 造一个只带 exp 的令牌，签名是假的。
+func JWT(exp time.Time, n int) string {
+	enc := base64.RawURLEncoding.EncodeToString
+	payload, _ := json.Marshal(map[string]int64{"exp": exp.Unix(), "n": int64(n)})
+	return enc([]byte(`{"alg":"none"}`)) + "." + enc(payload) + ".sig"
+}
+
+func (f *Server) issue() string {
+	f.seq++
+	t := JWT(time.Now().Add(f.TTL), f.seq)
+	f.valid[t] = true
+	return t
+}
+
+// ExpireAll 作废所有 access token，模拟令牌到期。
+func (f *Server) ExpireAll() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.valid = map[string]bool{}
+}
+
+// RevokeRefresh 作废续期令牌，模拟 60 天到期或在别处退出。
+func (f *Server) RevokeRefresh() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refresh = ""
+}
+
+// RefreshToken 返回当前有效的续期令牌。
+func (f *Server) RefreshToken() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.refresh
+}
+
+// Refreshes 返回续期请求的次数。
+func (f *Server) Refreshes() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.refreshes
+}
+
+// LastAuth 返回最近一个需要鉴权的请求带的 Authorization 头。
+func (f *Server) LastAuth() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastAuth
+}
+
+func (f *Server) authed(r *http.Request) bool {
+	h := r.Header.Get("Authorization")
+	f.lastAuth = h
+	return f.auth == "NONE" || f.valid[strings.TrimPrefix(h, "Bearer ")]
+}
+
+func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		f.mu.Lock()
+		ok := f.authed(r)
+		f.mu.Unlock()
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		// 图片不占着锁：延迟和编码大图时，其他请求照常响应
+		f.serveImage(w, r)
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var req struct {
+		OperationName string         `json:"operationName"`
+		Variables     map[string]any `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&req)
+	data := func(v string) { fmt.Fprintf(w, `{"data":%s}`, v) }
+	fail := func(msg string) { fmt.Fprintf(w, `{"errors":[{"message":%q}],"data":null}`, msg) }
+	switch req.OperationName {
+	case "AboutServer":
+		data(`{"aboutServer":{"name":"Suwayomi-Server","version":"v2.4.0-test"}}`)
+		return
+	case "Login":
+		if req.Variables["username"] != Username || req.Variables["password"] != Password {
+			fail("Invalid username or password")
+			return
+		}
+		f.refresh = fmt.Sprintf("refresh-%d", f.seq)
+		data(fmt.Sprintf(`{"login":{"accessToken":%q,"refreshToken":%q}}`, f.issue(), f.refresh))
+		return
+	case "RefreshToken":
+		f.refreshes++
+		if f.refresh == "" || req.Variables["refreshToken"] != f.refresh {
+			fail("Invalid refresh token")
+			return
+		}
+		data(fmt.Sprintf(`{"refreshToken":{"accessToken":%q}}`, f.issue()))
+		return
+	}
+	// 其余都要鉴权；令牌无效时和真服务端一样回 200 加 Unauthorized
+	if !f.authed(r) {
+		fail("Exception while fetching data : Unauthorized")
+		return
+	}
+	switch req.OperationName {
+	case "ServerAuthMode":
+		data(fmt.Sprintf(`{"settings":{"authMode":%q}}`, f.auth))
+	case "LibraryCovers":
+		var nodes []string
+		for i := 1; i <= f.Mangas; i++ {
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"title":"虚构作品 %d","thumbnailUrl":"/api/v1/manga/%d/thumbnail"}`, i, i, i))
+		}
+		data(`{"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
+	case "MangaChapters":
+		id := int(req.Variables["mangaId"].(float64))
+		data(fmt.Sprintf(`{"chapters":{"nodes":[{"id":%d2,"name":"第 2 话","sourceOrder":2},{"id":%d1,"name":"第 1 话","sourceOrder":1}]}}`, id, id))
+	case "ChapterPages":
+		id := int(req.Variables["chapterId"].(float64))
+		var pages []string
+		for i := range f.Pages {
+			pages = append(pages, fmt.Sprintf(`"/api/v1/manga/0/chapter/%d/page/%d"`, id, i))
+		}
+		data(`{"fetchChapterPages":{"pages":[` + strings.Join(pages, ",") + `]}}`)
+	default:
+		fail("unknown operation " + req.OperationName)
+	}
+}
+
+// serveImage 返回当场生成的图片：每张颜色不同，带斜纹；小图用 PNG，大图用 JPEG（和真漫画页一样）。
+func (f *Server) serveImage(w http.ResponseWriter, r *http.Request) {
+	if f.Delay > 0 {
+		time.Sleep(f.Delay)
+	}
+	parts := strings.Split(r.URL.Path, "/")
+	n, _ := strconv.Atoi(parts[len(parts)-1])
+	wd, ht := f.PageWidth, f.PageHeight
+	if strings.HasSuffix(r.URL.Path, "/thumbnail") {
+		n, _ = strconv.Atoi(parts[len(parts)-2])
+		wd, ht = f.CoverWidth, f.CoverHeight
+	} else if f.BadPages[n] {
+		w.Write([]byte("这不是图片"))
+		return
+	}
+	key := fmt.Sprintf("%d-%dx%d", n, wd, ht)
+	f.imgMu.Lock()
+	b, ok := f.images[key]
+	f.imgMu.Unlock()
+	if !ok {
+		b = drawImage(n, wd, ht)
+		f.imgMu.Lock()
+		if f.images == nil {
+			f.images = map[string][]byte{}
+		}
+		f.images[key] = b
+		f.imgMu.Unlock()
+	}
+	w.Write(b)
+}
+
+func drawImage(n, wd, ht int) []byte {
+	img := image.NewRGBA(image.Rect(0, 0, wd, ht))
+	// 每张一个色相，竖向渐暗，加斜纹，翻页时一眼能看出换了页
+	hue := float64(n*47%360) / 360
+	for y := range ht {
+		shade := 1 - 0.5*float64(y)/float64(ht)
+		for x := range wd {
+			v := shade
+			if (x+y)/max(8, wd/40)%2 == 0 {
+				v *= 0.85
+			}
+			r, g, b := hsv(hue, 0.45, v)
+			img.SetRGBA(x, y, color.RGBA{r, g, b, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if wd*ht > 100_000 {
+		jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85})
+	} else {
+		png.Encode(&buf, img)
+	}
+	return buf.Bytes()
+}
+
+func hsv(h, s, v float64) (uint8, uint8, uint8) {
+	i := int(h * 6)
+	f := h*6 - float64(i)
+	p, q, t := v*(1-s), v*(1-f*s), v*(1-(1-f)*s)
+	var r, g, b float64
+	switch i % 6 {
+	case 0:
+		r, g, b = v, t, p
+	case 1:
+		r, g, b = q, v, p
+	case 2:
+		r, g, b = p, v, t
+	case 3:
+		r, g, b = p, q, v
+	case 4:
+		r, g, b = t, p, v
+	default:
+		r, g, b = v, p, q
+	}
+	return uint8(r * 255), uint8(g * 255), uint8(b * 255)
+}
