@@ -1,57 +1,49 @@
 package main
 
 import (
-	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
-// app is the state the window shows. Its view builds the interface from
-// it, on the main thread, whenever the window needs a frame: after input,
-// after Window.Update, and while something animates.
-type app struct {
-	name  string
-	count int
-}
-
-func (a *app) view(c *ui.Context) {
-	t := c.Theme()
-	ui.Column(c).Fill().Center().Gap(16).Padding(24).Children(func() {
-		ui.Text(c, "Sukimi").FontSize(26).Bold()
-		ui.TextInput(c, &a.name).Placeholder("Your name").Label("Name").Width(240)
-		greeting := "Hello!"
-		if a.name != "" {
-			greeting = fmt.Sprintf("Hello, %s!", a.name)
-		}
-		ui.Text(c, greeting).TextColor(t.TextMuted)
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c, "−").Width(44).Clicked() {
-				a.count--
-			}
-			ui.Textf(c, "%d", a.count).FontSize(20).Width(48).TextAlign(ui.Center)
-			if ui.PrimaryButton(c, "+").Width(44).Clicked() {
-				a.count++
-			}
-		})
-	})
-}
-
 func main() {
-	a := &app{}
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Sukimi",
-			Width:     480,
-			Height:    360,
-			MinWidth:  320,
-			MinHeight: 280,
-			// Opens where the user left it last time.
+		dir, err := mygo.App.Path(mygo.PathUserData)
+		if err != nil {
+			log.Printf("找不到数据目录，设置不会保存：%v", err)
+		}
+		cfg := &config{}
+		var store api.TokenStore = &api.MemoryTokens{}
+		if dir != "" {
+			cfg = loadConfig(dir)
+			store = api.FileTokens{Path: filepath.Join(dir, "refresh-token")}
+		}
+		title := "Sukimi"
+		if os.Getenv("SUKIMI_DEMO") != "" {
+			url, err := startDemo()
+			if err != nil {
+				log.Fatalf("演示服务端起不来：%v", err)
+			}
+			// 演示用内存里的设置和令牌，不碰真实数据
+			cfg, store, title = &config{Server: url}, &api.MemoryTokens{}, "Sukimi（演示）"
+		}
+		var win *mygo.Window
+		a := newApp(cfg, store, func(fn func()) { win.Update(fn) })
+		win = mygo.NewWindow(mygo.WindowOptions{
+			Title:     title,
+			Width:     1100,
+			Height:    720,
+			MinWidth:  640,
+			MinHeight: 480,
+			// 下次打开时回到上次的位置和大小
 			StateKey: "main",
-			// The window shows the interface MyGo draws, not a web page.
-			Content: ui.View(a.view),
+			Content:  ui.View(a.view),
 		})
+		a.start()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
