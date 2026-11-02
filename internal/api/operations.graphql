@@ -1,4 +1,4 @@
-# 阶段 0 用到的查询。改完运行 go generate ./internal/api
+# 客户端用到的查询。改完运行 go generate ./internal/api
 
 query AboutServer {
   aboutServer {
@@ -27,12 +27,44 @@ mutation RefreshToken($refreshToken: String!) {
   }
 }
 
-query LibraryCovers($first: Int!) {
-  mangas(condition: { inLibrary: true }, first: $first) {
+# 整个书库一次取完，分类、搜索、排序、筛选都在本机做（和网页版一样）。
+# 按用户的数据（未读数、加入时间、阅读时间）用 user 下的字段，顶层的已弃用。
+query Library {
+  categories(order: [{ by: ORDER }]) {
+    nodes {
+      id
+      name
+      default
+    }
+  }
+  mangas(condition: { inLibrary: true }) {
     nodes {
       id
       title
       thumbnailUrl
+      author
+      artist
+      categories {
+        nodes {
+          id
+        }
+      }
+      user {
+        inLibraryAt
+        unreadCount
+        downloadCount
+        lastReadChapter {
+          user {
+            lastReadAt
+          }
+        }
+      }
+      latestFetchedChapter {
+        fetchedAt
+      }
+      latestUploadedChapter {
+        uploadDate
+      }
     }
   }
 }

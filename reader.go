@@ -35,11 +35,11 @@ const (
 	keepBehind   = 2 // 往前留几页
 )
 
-func (a *app) openManga(c cover) {
+func (a *app) openManga(m *manga) {
 	s, ctx := a.session, a.sessionCtx
 	a.busy, a.message = true, ""
 	a.later(func() func() {
-		chapters, err := api.MangaChapters(ctx, s, c.id)
+		chapters, err := api.MangaChapters(ctx, s, m.id)
 		if err != nil {
 			return func() { a.busy, a.message = false, "章节载入失败："+err.Error() }
 		}
@@ -61,7 +61,7 @@ func (a *app) openManga(c cover) {
 		return func() {
 			a.busy = false
 			a.reader = &reader{
-				title:   c.title + " · " + first.Name,
+				title:   m.title + " · " + first.Name,
 				pages:   p,
 				images:  make([]*ui.Bitmap, len(p)),
 				loading: make([]bool, len(p)),

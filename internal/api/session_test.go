@@ -43,7 +43,7 @@ func TestLoginKeepsOnlyRefreshToken(t *testing.T) {
 	if saved != f.RefreshToken() || strings.Contains(saved, apitest.Password) {
 		t.Errorf("本机保存了 %q，应只存续期令牌", saved)
 	}
-	r, err := LibraryCovers(context.Background(), s, 10)
+	r, err := Library(context.Background(), s)
 	if err != nil || len(r.Mangas.Nodes) != 3 {
 		t.Fatalf("登录后查书库：%v", err)
 	}
@@ -82,7 +82,7 @@ func TestExpiredTokenRetriesOnce(t *testing.T) {
 	f := apitest.New("UI_LOGIN")
 	s, _, _ := loggedIn(t, f)
 	f.ExpireAll()
-	if _, err := LibraryCovers(context.Background(), s, 10); err != nil {
+	if _, err := Library(context.Background(), s); err != nil {
 		t.Fatalf("令牌过期后请求失败：%v", err)
 	}
 	if n := f.Refreshes(); n != 1 {
@@ -131,7 +131,7 @@ func TestRevokedRefreshSignsOut(t *testing.T) {
 	s.Login(context.Background(), apitest.Username, apitest.Password)
 	f.RevokeRefresh()
 	f.ExpireAll()
-	_, err := LibraryCovers(context.Background(), s, 10)
+	_, err := Library(context.Background(), s)
 	if !errors.Is(err, ErrNoToken) || !signedOut {
 		t.Errorf("续期令牌失效：%v，提示重新登录 %v", err, signedOut)
 	}

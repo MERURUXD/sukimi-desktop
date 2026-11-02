@@ -11,11 +11,12 @@ import (
 // config 是存在数据目录里的设置。令牌不在这里，单独加密存放（见 api.FileTokens）。
 // 各个选项存成字符串，空值表示还没选过、用默认。
 type config struct {
-	path       string
-	Server     string `json:"server"`
-	Reading    string `json:"reading,omitempty"`    // 阅读方式，见 readingModes
-	Appearance string `json:"appearance,omitempty"` // 外观，见 appearances
-	OnClose    string `json:"onClose,omitempty"`    // 关闭窗口时，见 closeActions；空表示还没问过
+	path        string
+	Server      string `json:"server"`
+	Reading     string `json:"reading,omitempty"`     // 阅读方式，见 readingModes
+	Appearance  string `json:"appearance,omitempty"`  // 外观，见 appearances
+	OnClose     string `json:"onClose,omitempty"`     // 关闭窗口时，见 closeActions；空表示还没问过
+	LibrarySort string `json:"librarySort,omitempty"` // 书库排序，如 "title:asc"，见 parseSort
 }
 
 // option 是设置里的一个选项：存进配置的值和界面上的名字。第一个是默认。

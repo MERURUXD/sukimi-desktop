@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -108,13 +109,14 @@ func (h *harness) login(password string) {
 	h.click("登录")
 }
 
+// coversLoaded：屏幕上的封面都载入了。
 func (h *harness) coversLoaded() bool {
-	for _, c := range h.a.covers {
-		if c.image == nil {
+	for _, m := range h.a.visible {
+		if m.image == nil {
 			return false
 		}
 	}
-	return len(h.a.covers) > 0
+	return len(h.a.visible) > 0
 }
 
 func TestLoginShowsLibraryWithCovers(t *testing.T) {
@@ -357,5 +359,131 @@ func TestSettingsDefaults(t *testing.T) {
 	}
 	if closeActions[pick(closeActions, c.OnClose)].value != "tray" {
 		t.Error("没选过的关闭行为不是缩到托盘")
+	}
+}
+
+// search 把书库搜索框换成 text。
+func (h *harness) search(text string) {
+	h.t.Helper()
+	h.click("搜索")
+	h.tt.Key(ui.Cmd, ui.KeyA)
+	h.tt.Type(text)
+}
+
+func shownTitles(h *harness) []string { return titles(h.a.visible) }
+
+func TestLibraryCategoriesSearchAndFilters(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 12
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 12 })
+	// 假书库：编号 %3 是分类（0 没分类归默认），%4 是未读数
+	for _, tab := range []string{"全部 12", "默认 4", "在追 4", "完结 4"} {
+		if !h.tt.HasText(tab) {
+			t.Errorf("没有分类 %q；界面文字 %q", tab, h.tt.Texts())
+		}
+	}
+	if !h.tt.HasText("3") {
+		t.Error("没有显示未读数角标")
+	}
+	h.click("在追 4")
+	h.until("在追", func() bool { return len(h.a.visible) == 4 })
+	for _, m := range h.a.visible {
+		if m.id%3 != 1 {
+			t.Errorf("在追里出现了 %s", m.title)
+		}
+	}
+	h.click("未读")
+	h.until("在追且未读", func() bool { return len(h.a.visible) == 3 }) // 1、7、10；4 没有未读
+	h.click("全部 12")
+	h.until("全部且未读", func() bool { return len(h.a.visible) == 9 })
+	h.click("未读")
+	h.search("乙作者")
+	h.until("搜作者", func() bool { return len(h.a.visible) == 4 }) // 1、4、7、10
+	h.search("没有这部")
+	h.until("没结果", func() bool { return h.tt.HasText("没有符合条件的作品") })
+	// 没结果时切分类会把列表滚回顶，不能因为上一帧是空的就崩
+	h.search("虚构")
+	h.click("在追 4")
+	h.until("切到在追", func() bool { return len(h.a.visible) == 4 })
+	h.search("没有这部")
+	h.until("又没结果", func() bool { return len(h.a.visible) == 0 })
+	h.click("完结 4")
+	h.until("没结果时切分类", func() bool { return h.a.shelf.category == 2 })
+}
+
+func TestReloadKeepsCoverWorkers(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	jobs := h.a.coverJobs
+	h.a.loadLibrary()
+	h.until("重新载入", func() bool { return !h.a.busy })
+	if h.a.coverJobs != jobs {
+		t.Error("重新载入书库又起了一批下载封面的，旧的会一直挂着")
+	}
+	h.until("封面", h.coversLoaded)
+}
+
+func TestLibrarySortIsRemembered(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 12
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 12 })
+	// 默认最近更新、降序：假书库编号越小越近更新
+	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
+		t.Errorf("默认排序开头是 %q", got)
+	}
+	h.click("排序")
+	if err := h.tt.ChooseMenuItem("书名"); err != nil {
+		h.click("书名")
+	}
+	h.until("按书名", func() bool { return h.a.shelf.sort == "title" })
+	h.tt.Frame()
+	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
+		t.Errorf("按书名升序开头是 %q（应按数字排，2 在 10 前）", got)
+	}
+	h.click("升序")
+	h.until("降序", func() bool { return h.a.shelf.desc })
+	h.tt.Frame()
+	if got := shownTitles(h)[0]; got != "虚构作品 12" {
+		t.Errorf("按书名降序第一个是 %q", got)
+	}
+	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
+	if reloaded.LibrarySort != "title:desc" {
+		t.Errorf("排序没记住：%q", reloaded.LibrarySort)
+	}
+}
+
+func TestCoversLoadOnlyWhenShown(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 200
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 200 })
+	h.until("第一屏封面", func() bool { return h.a.visible[0].image != nil })
+	requested := func() int {
+		n := 0
+		for _, m := range h.a.mangas {
+			if m.requested {
+				n++
+			}
+		}
+		return n
+	}
+	first := requested()
+	if first == 0 || first > 100 {
+		t.Fatalf("一开始排了 %d 张封面，应只排看得见的", first)
+	}
+	last := h.a.visible[199]
+	if last.requested {
+		t.Error("最后一部还没滚到就排了封面")
+	}
+	h.a.grid.ScrollTo(199, ui.End)
+	h.until("滚到底的封面", func() bool { return last.image != nil })
+
+	h.tt.Advance(releaseAfter + time.Second)
+	h.tt.Frame()
+	if !last.released {
+		t.Error("显示一段时间后没有丢掉封面的像素")
 	}
 }

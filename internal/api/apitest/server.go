@@ -162,12 +162,25 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch req.OperationName {
 	case "ServerAuthMode":
 		data(fmt.Sprintf(`{"settings":{"authMode":%q}}`, f.auth))
-	case "LibraryCovers":
+	case "Library":
 		var nodes []string
 		for i := 1; i <= f.Mangas; i++ {
-			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"title":"虚构作品 %d","thumbnailUrl":"/api/v1/manga/%d/thumbnail"}`, i, i, i))
+			m := FakeManga(i)
+			cats := ""
+			if m.Category != 0 {
+				cats = fmt.Sprintf(`{"id":%d}`, m.Category)
+			}
+			lastRead := `null`
+			if m.LastReadAt != 0 {
+				lastRead = fmt.Sprintf(`{"user":{"lastReadAt":"%d"}}`, m.LastReadAt)
+			}
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
+				`"categories":{"nodes":[%s]},"user":{"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
+				`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"}}`,
+				i, m.Title, i, m.Author, cats, m.InLibraryAt, m.Unread, m.Downloaded, lastRead, m.FetchedAt, m.FetchedAt*1000-5000))
 		}
-		data(`{"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
+		data(`{"categories":{"nodes":[{"id":0,"name":"Default","default":true},{"id":1,"name":"在追","default":false},{"id":2,"name":"完结","default":false}]},` +
+			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
 	case "MangaChapters":
 		id := int(req.Variables["mangaId"].(float64))
 		data(fmt.Sprintf(`{"chapters":{"nodes":[{"id":%d2,"name":"第 2 话","sourceOrder":2},{"id":%d1,"name":"第 1 话","sourceOrder":1}]}}`, id, id))
@@ -181,6 +194,34 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail("unknown operation " + req.OperationName)
 	}
+}
+
+// Manga 是假书库里第 i 部作品的数据，测试用它算出该有的排序和筛选结果。
+type Manga struct {
+	Title, Author         string
+	Category              int // 0 表示没分类（归默认分类），1「在追」，2「完结」
+	Unread, Downloaded    int
+	InLibraryAt           int64 // 秒
+	LastReadAt, FetchedAt int64 // 秒；LastReadAt 为 0 表示没读过
+}
+
+// FakeManga 按编号造出固定的数据：编号越小越近更新，加入书库越早。
+func FakeManga(i int) Manga {
+	m := Manga{
+		Title:       fmt.Sprintf("虚构作品 %d", i),
+		Author:      []string{"甲", "乙", "丙"}[i%3] + "作者",
+		Category:    i % 3,
+		Unread:      i % 4,
+		InLibraryAt: 1_700_000_000 + int64(i)*1000,
+		FetchedAt:   1_760_000_000 - int64(i)*3600,
+	}
+	if i%2 == 0 {
+		m.Downloaded = 2
+	}
+	if i%5 != 0 {
+		m.LastReadAt = 1_750_000_000 + int64(i*7%11)*500
+	}
+	return m
 }
 
 // serveImage 返回当场生成的图片：每张颜色不同，带斜纹；小图用 PNG，大图用 JPEG（和真漫画页一样）。

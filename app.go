@@ -48,18 +48,26 @@ type app struct {
 
 	username, password string
 
-	section string
-	covers  []cover
-	grid    ui.GridState
-	live    bool
-	job     *api.LibraryUpdateStatusLibraryUpdateStatusChangedUpdaterUpdatesJobsInfoUpdaterJobsInfoType
+	section    string
+	mangas     []*manga
+	categories []category
+	shelf      shelf
+	libraryRev int // 书库数据换了就加一，见 shelfCache
+	cache      shelfCache
+	visible    []*manga // 书库显示的作品，GridView 的第 i 格是 visible[i]
+	grid       ui.GridState
+	coverJobs  chan<- coverJob
+	live       bool
+	job        *api.LibraryUpdateStatusLibraryUpdateStatusChangedUpdaterUpdatesJobsInfoUpdaterJobsInfoType
 
 	reader *reader
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
 	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionLib, setAppearance: func(mygo.ThemeSource) {}}
-	a.grid.Key = func(i int) any { return a.covers[i].id }
+	a.shelf.category = allCategories
+	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
+	a.grid.Key = func(i int) any { return a.visible[i].id }
 	a.resetSession()
 	return a
 }
@@ -91,7 +99,8 @@ func (a *app) resetSession() {
 	}
 	a.gen++
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
-	a.covers, a.reader, a.job, a.live, a.busy = nil, nil, nil, false, false
+	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
+	a.reader, a.job, a.live, a.busy = nil, nil, false, false
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
