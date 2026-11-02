@@ -34,9 +34,10 @@ type Server struct {
 	seq       int
 	lastAuth  string
 
-	TTL    time.Duration // access token 有效期，默认 5 分钟
-	Mangas int           // 书库里的作品数，默认 3
-	Pages  int           // 每话页数，默认 5
+	TTL      time.Duration // access token 有效期，默认 5 分钟
+	Mangas   int           // 书库里的作品数，默认 3
+	Chapters int           // 每部的话数，默认 2
+	Pages    int           // 每话页数，默认 5
 
 	// 图片尺寸，默认封面 30×40、漫画页 60×90；演示模式调成真漫画的大小
 	CoverWidth, CoverHeight int
@@ -51,7 +52,7 @@ type Server struct {
 // New 建一个登录方式为 auth（NONE、UI_LOGIN 等）的假服务端。
 func New(auth string) *Server {
 	return &Server{
-		auth: auth, valid: map[string]bool{}, TTL: 5 * time.Minute, Mangas: 3, Pages: 5,
+		auth: auth, valid: map[string]bool{}, TTL: 5 * time.Minute, Mangas: 3, Chapters: 2, Pages: 5,
 		CoverWidth: 30, CoverHeight: 40, PageWidth: 60, PageHeight: 90,
 	}
 }
@@ -181,9 +182,30 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data(`{"categories":{"nodes":[{"id":0,"name":"Default","default":true},{"id":1,"name":"在追","default":false},{"id":2,"name":"完结","default":false}]},` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
-	case "MangaChapters":
-		id := int(req.Variables["mangaId"].(float64))
-		data(fmt.Sprintf(`{"chapters":{"nodes":[{"id":%d2,"name":"第 2 话","sourceOrder":2},{"id":%d1,"name":"第 1 话","sourceOrder":1}]}}`, id, id))
+	case "MangaDetail":
+		id := int(req.Variables["id"].(float64))
+		m := FakeManga(id)
+		status := "ONGOING"
+		if m.Category == 2 {
+			status = "COMPLETED"
+		}
+		chapters := FakeChapters(id, f.Chapters)
+		lastRead := "null"
+		for _, c := range chapters {
+			if c.LastReadAt > 0 {
+				lastRead = fmt.Sprintf(`{"id":%d}`, c.ID)
+			}
+		}
+		var nodes []string
+		for _, c := range chapters {
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"name":%q,"sourceOrder":%d,"scanlator":null,"uploadDate":"%d","pageCount":%d,`+
+				`"user":{"isRead":%t,"lastPageRead":%d,"lastReadAt":"%d","isDownloaded":false}}`,
+				c.ID, c.Name, c.Order, c.UploadDate, c.PageCount, c.Read, c.LastPage, c.LastReadAt))
+		}
+		data(fmt.Sprintf(`{"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
+			`"description":%q,"genre":["奇幻","日常"],"status":%q,"source":{"displayName":"虚构图源"},"user":{"lastReadChapter":%s}},`+
+			`"chapters":{"nodes":[%s]}}`,
+			id, m.Title, id, m.Author, "这是"+m.Title+"的简介，内容全是虚构的。\n第二段用来看换行和展开。", status, lastRead, strings.Join(nodes, ",")))
 	case "ChapterPages":
 		id := int(req.Variables["chapterId"].(float64))
 		var pages []string
@@ -222,6 +244,40 @@ func FakeManga(i int) Manga {
 		m.LastReadAt = 1_750_000_000 + int64(i*7%11)*500
 	}
 	return m
+}
+
+// Chapter 是假书库里一话的数据。
+type Chapter struct {
+	ID, Order           int
+	Name                string
+	PageCount, LastPage int
+	Read                bool
+	LastReadAt          int64 // 秒，0 表示没读过
+	UploadDate          int64 // 毫秒
+}
+
+// ChapterID 是第 manga 部第 k 话（从 1 起）的 id。
+func ChapterID(manga, k int) int { return manga*1000 + k }
+
+// FakeChapters 造出第 manga 部的 n 话：前 manga%3 话读完了，
+// 编号为奇数的作品下一话读到第 3 页（lastPageRead 从 0 起，是 2）。
+func FakeChapters(manga, n int) []Chapter {
+	read := manga % 3
+	out := make([]Chapter, n)
+	for k := 1; k <= n; k++ {
+		c := Chapter{
+			ID: ChapterID(manga, k), Order: k, Name: fmt.Sprintf("第 %d 话", k),
+			UploadDate: (1_700_000_000 + int64(k)*86400) * 1000,
+		}
+		switch {
+		case k <= read:
+			c.Read, c.LastReadAt = true, 1_750_000_000+int64(k)
+		case k == read+1 && manga%2 == 1:
+			c.LastPage, c.LastReadAt = 2, 1_750_000_100
+		}
+		out[k-1] = c
+	}
+	return out
 }
 
 // serveImage 返回当场生成的图片：每张颜色不同，带斜纹；小图用 PNG，大图用 JPEG（和真漫画页一样）。

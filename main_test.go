@@ -110,6 +110,15 @@ func (h *harness) login(password string) {
 }
 
 // coversLoaded：屏幕上的封面都载入了。
+// openReader 点开作品详情，再点一话。
+func (h *harness) openReader(title, row string) {
+	h.t.Helper()
+	h.until("书库", func() bool { return h.tt.HasText(title) })
+	h.click(title)
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(row) })
+	h.click(row)
+}
+
 func (h *harness) coversLoaded() bool {
 	for _, m := range h.a.visible {
 		if m.image == nil {
@@ -204,8 +213,7 @@ func TestReaderPaging(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Pages = 8
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.click("虚构作品 2")
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 8") })
 	if !h.tt.HasText("虚构作品 2 · 第 1 话") {
 		t.Errorf("没有打开第 1 话：%q", h.tt.Texts())
@@ -224,7 +232,7 @@ func TestReaderPaging(t *testing.T) {
 	h.until("退回第 4 页", func() bool { return h.tt.HasText("4 / 8") })
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到书库", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
+	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("返回书库") })
 }
 
 func TestSwitchingServerDropsOldToken(t *testing.T) {
@@ -259,8 +267,7 @@ func TestEmptyChapterDoesNotCrash(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Pages = 0
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("虚构作品 1")
+	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("提示", func() bool { return h.tt.HasText("这一话没有页面") })
 	if h.a.screen != screenMain {
 		t.Error("没有页面也进了阅读器")
@@ -270,9 +277,8 @@ func TestEmptyChapterDoesNotCrash(t *testing.T) {
 func TestReaderBarHidesWhenIdle(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("虚构作品 1")
-	h.until("阅读器", func() bool { return h.tt.HasText("返回") })
+	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("返回") })
 	h.tt.Advance(barIdle + time.Second)
 	if h.tt.HasText("返回") {
 		t.Error("鼠标不动，顶栏没有隐藏")
@@ -291,8 +297,7 @@ func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.BadPages = map[int]bool{0: true}
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("虚构作品 1")
+	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("失败提示", func() bool { return h.tt.HasText("这一页载入失败") })
 	if !h.tt.HasText("图片解不开（text/plain; charset=utf-8，15 字节）：") && !strings.Contains(strings.Join(h.tt.Texts(), " "), "text/plain") {
 		t.Errorf("失败原因没写出实际格式：%q", h.tt.Texts())
@@ -317,14 +322,38 @@ func TestSidebarSwitchesSections(t *testing.T) {
 func TestReaderReturnsToSection(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("虚构作品 1")
+	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.click("返回")
-	h.until("回到书库", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
+	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("返回书库") })
 	if h.a.section != sectionLib {
 		t.Errorf("返回后停在 %q", h.a.section)
 	}
+	h.click("返回书库")
+	h.until("回到书库", func() bool { return h.a.detail == nil && h.tt.HasText("虚构作品 3") })
+}
+
+func TestDetailContinuesWhereLeftOff(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	h.connect()
+	// 假书库第 1 部：第 1 话读完，第 2 话读到第 3 页，第 3 话没读
+	h.openReader("虚构作品 1", "继续阅读 · 第 2 话")
+	h.until("从第 3 页接着看", func() bool { return h.a.screen == screenReader && h.tt.HasText("3 / 5") })
+	if !h.tt.HasText("虚构作品 1 · 第 2 话") {
+		t.Errorf("打开的不是第 2 话：%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	for _, want := range []string{"第 3 话", "第 2 话 · 读到第 3 页", "第 1 话 · 已读", "共 3 话 · 未读 2", "乙作者 · 连载中 · 虚构图源", "展开简介"} {
+		if !h.tt.HasText(want) {
+			t.Errorf("详情页没有 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+	h.click("展开简介")
+	h.until("展开", func() bool { return h.tt.HasText("收起简介") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("Esc 回到书库", func() bool { return h.a.detail == nil })
 }
 
 func TestSettingsAreSaved(t *testing.T) {

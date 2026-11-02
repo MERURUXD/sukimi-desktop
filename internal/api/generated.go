@@ -312,41 +312,193 @@ type LoginResponse struct {
 // GetLogin returns LoginResponse.Login, and is useful for accessing the field via an interface.
 func (v *LoginResponse) GetLogin() LoginLoginLoginPayload { return v.Login }
 
-// MangaChaptersChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
-type MangaChaptersChaptersChapterNodeList struct {
-	Nodes []MangaChaptersChaptersChapterNodeListNodesChapterType `json:"nodes"`
+// MangaDetailChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type MangaDetailChaptersChapterNodeList struct {
+	Nodes []MangaDetailChaptersChapterNodeListNodesChapterType `json:"nodes"`
 }
 
-// GetNodes returns MangaChaptersChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
-func (v *MangaChaptersChaptersChapterNodeList) GetNodes() []MangaChaptersChaptersChapterNodeListNodesChapterType {
+// GetNodes returns MangaDetailChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeList) GetNodes() []MangaDetailChaptersChapterNodeListNodesChapterType {
 	return v.Nodes
 }
 
-// MangaChaptersChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
-type MangaChaptersChaptersChapterNodeListNodesChapterType struct {
-	Id          int    `json:"id"`
-	Name        string `json:"name"`
-	SourceOrder int    `json:"sourceOrder"`
+// MangaDetailChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type MangaDetailChaptersChapterNodeListNodesChapterType struct {
+	Id          int                                                                   `json:"id"`
+	Name        string                                                                `json:"name"`
+	SourceOrder int                                                                   `json:"sourceOrder"`
+	Scanlator   *string                                                               `json:"scanlator"`
+	UploadDate  string                                                                `json:"uploadDate"`
+	PageCount   int                                                                   `json:"pageCount"`
+	User        MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
 }
 
-// GetId returns MangaChaptersChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
-func (v *MangaChaptersChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+// GetId returns MangaDetailChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
 
-// GetName returns MangaChaptersChaptersChapterNodeListNodesChapterType.Name, and is useful for accessing the field via an interface.
-func (v *MangaChaptersChaptersChapterNodeListNodesChapterType) GetName() string { return v.Name }
+// GetName returns MangaDetailChaptersChapterNodeListNodesChapterType.Name, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetName() string { return v.Name }
 
-// GetSourceOrder returns MangaChaptersChaptersChapterNodeListNodesChapterType.SourceOrder, and is useful for accessing the field via an interface.
-func (v *MangaChaptersChaptersChapterNodeListNodesChapterType) GetSourceOrder() int {
+// GetSourceOrder returns MangaDetailChaptersChapterNodeListNodesChapterType.SourceOrder, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetSourceOrder() int {
 	return v.SourceOrder
 }
 
-// MangaChaptersResponse is returned by MangaChapters on success.
-type MangaChaptersResponse struct {
-	Chapters MangaChaptersChaptersChapterNodeList `json:"chapters"`
+// GetScanlator returns MangaDetailChaptersChapterNodeListNodesChapterType.Scanlator, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetScanlator() *string {
+	return v.Scanlator
 }
 
-// GetChapters returns MangaChaptersResponse.Chapters, and is useful for accessing the field via an interface.
-func (v *MangaChaptersResponse) GetChapters() MangaChaptersChaptersChapterNodeList { return v.Chapters }
+// GetUploadDate returns MangaDetailChaptersChapterNodeListNodesChapterType.UploadDate, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetUploadDate() string {
+	return v.UploadDate
+}
+
+// GetPageCount returns MangaDetailChaptersChapterNodeListNodesChapterType.PageCount, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetPageCount() int { return v.PageCount }
+
+// GetUser returns MangaDetailChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetUser() MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsRead       bool   `json:"isRead"`
+	LastPageRead int    `json:"lastPageRead"`
+	LastReadAt   string `json:"lastReadAt"`
+	IsDownloaded bool   `json:"isDownloaded"`
+}
+
+// GetIsRead returns MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// GetLastPageRead returns MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetLastPageRead() int {
+	return v.LastPageRead
+}
+
+// GetLastReadAt returns MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType.LastReadAt, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetLastReadAt() string {
+	return v.LastReadAt
+}
+
+// GetIsDownloaded returns MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsDownloaded, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsDownloaded() bool {
+	return v.IsDownloaded
+}
+
+// MangaDetailMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type MangaDetailMangaMangaType struct {
+	Id           int                                        `json:"id"`
+	Title        string                                     `json:"title"`
+	ThumbnailUrl *string                                    `json:"thumbnailUrl"`
+	Author       *string                                    `json:"author"`
+	Artist       *string                                    `json:"artist"`
+	Description  *string                                    `json:"description"`
+	Genre        []string                                   `json:"genre"`
+	Status       MangaStatus                                `json:"status"`
+	Source       *MangaDetailMangaMangaTypeSourceSourceType `json:"source"`
+	User         MangaDetailMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns MangaDetailMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetId() int { return v.Id }
+
+// GetTitle returns MangaDetailMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetTitle() string { return v.Title }
+
+// GetThumbnailUrl returns MangaDetailMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetThumbnailUrl() *string { return v.ThumbnailUrl }
+
+// GetAuthor returns MangaDetailMangaMangaType.Author, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetAuthor() *string { return v.Author }
+
+// GetArtist returns MangaDetailMangaMangaType.Artist, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetArtist() *string { return v.Artist }
+
+// GetDescription returns MangaDetailMangaMangaType.Description, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetDescription() *string { return v.Description }
+
+// GetGenre returns MangaDetailMangaMangaType.Genre, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetGenre() []string { return v.Genre }
+
+// GetStatus returns MangaDetailMangaMangaType.Status, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetStatus() MangaStatus { return v.Status }
+
+// GetSource returns MangaDetailMangaMangaType.Source, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetSource() *MangaDetailMangaMangaTypeSourceSourceType {
+	return v.Source
+}
+
+// GetUser returns MangaDetailMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetUser() MangaDetailMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// MangaDetailMangaMangaTypeSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type MangaDetailMangaMangaTypeSourceSourceType struct {
+	DisplayName string `json:"displayName"`
+}
+
+// GetDisplayName returns MangaDetailMangaMangaTypeSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaTypeSourceSourceType) GetDisplayName() string { return v.DisplayName }
+
+// MangaDetailMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type MangaDetailMangaMangaTypeUserMangaUserType struct {
+	LastReadChapter *MangaDetailMangaMangaTypeUserMangaUserTypeLastReadChapterChapterType `json:"lastReadChapter"`
+}
+
+// GetLastReadChapter returns MangaDetailMangaMangaTypeUserMangaUserType.LastReadChapter, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaTypeUserMangaUserType) GetLastReadChapter() *MangaDetailMangaMangaTypeUserMangaUserTypeLastReadChapterChapterType {
+	return v.LastReadChapter
+}
+
+// MangaDetailMangaMangaTypeUserMangaUserTypeLastReadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
+type MangaDetailMangaMangaTypeUserMangaUserTypeLastReadChapterChapterType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns MangaDetailMangaMangaTypeUserMangaUserTypeLastReadChapterChapterType.Id, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaTypeUserMangaUserTypeLastReadChapterChapterType) GetId() int {
+	return v.Id
+}
+
+// MangaDetailResponse is returned by MangaDetail on success.
+type MangaDetailResponse struct {
+	Manga    MangaDetailMangaMangaType          `json:"manga"`
+	Chapters MangaDetailChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetManga returns MangaDetailResponse.Manga, and is useful for accessing the field via an interface.
+func (v *MangaDetailResponse) GetManga() MangaDetailMangaMangaType { return v.Manga }
+
+// GetChapters returns MangaDetailResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *MangaDetailResponse) GetChapters() MangaDetailChaptersChapterNodeList { return v.Chapters }
+
+type MangaStatus string
+
+const (
+	MangaStatusUnknown            MangaStatus = "UNKNOWN"
+	MangaStatusOngoing            MangaStatus = "ONGOING"
+	MangaStatusCompleted          MangaStatus = "COMPLETED"
+	MangaStatusLicensed           MangaStatus = "LICENSED"
+	MangaStatusPublishingFinished MangaStatus = "PUBLISHING_FINISHED"
+	MangaStatusCancelled          MangaStatus = "CANCELLED"
+	MangaStatusOnHiatus           MangaStatus = "ON_HIATUS"
+)
+
+var AllMangaStatus = []MangaStatus{
+	MangaStatusUnknown,
+	MangaStatusOngoing,
+	MangaStatusCompleted,
+	MangaStatusLicensed,
+	MangaStatusPublishingFinished,
+	MangaStatusCancelled,
+	MangaStatusOnHiatus,
+}
 
 // RefreshTokenRefreshTokenRefreshTokenPayload includes the requested fields of the GraphQL type RefreshTokenPayload.
 type RefreshTokenRefreshTokenRefreshTokenPayload struct {
@@ -402,13 +554,13 @@ func (v *__LoginInput) GetUsername() string { return v.Username }
 // GetPassword returns __LoginInput.Password, and is useful for accessing the field via an interface.
 func (v *__LoginInput) GetPassword() string { return v.Password }
 
-// __MangaChaptersInput is used internally by genqlient
-type __MangaChaptersInput struct {
-	MangaId int `json:"mangaId"`
+// __MangaDetailInput is used internally by genqlient
+type __MangaDetailInput struct {
+	Id int `json:"id"`
 }
 
-// GetMangaId returns __MangaChaptersInput.MangaId, and is useful for accessing the field via an interface.
-func (v *__MangaChaptersInput) GetMangaId() int { return v.MangaId }
+// GetId returns __MangaDetailInput.Id, and is useful for accessing the field via an interface.
+func (v *__MangaDetailInput) GetId() int { return v.Id }
 
 // __RefreshTokenInput is used internally by genqlient
 type __RefreshTokenInput struct {
@@ -640,33 +792,61 @@ func Login(
 	return data_, err_
 }
 
-// The query executed by MangaChapters.
-const MangaChapters_Operation = `
-query MangaChapters ($mangaId: Int!) {
-	chapters(condition: {mangaId:$mangaId}) {
+// The query executed by MangaDetail.
+const MangaDetail_Operation = `
+query MangaDetail ($id: Int!) {
+	manga(id: $id) {
+		id
+		title
+		thumbnailUrl
+		author
+		artist
+		description
+		genre
+		status
+		source {
+			displayName
+		}
+		user {
+			lastReadChapter {
+				id
+			}
+		}
+	}
+	chapters(condition: {mangaId:$id}, order: [{by:SOURCE_ORDER,byType:ASC}]) {
 		nodes {
 			id
 			name
 			sourceOrder
+			scanlator
+			uploadDate
+			pageCount
+			user {
+				isRead
+				lastPageRead
+				lastReadAt
+				isDownloaded
+			}
 		}
 	}
 }
 `
 
-func MangaChapters(
+// 详情页：作品信息和全部章节一次取，章节按来源顺序从旧到新。
+func MangaDetail(
 	ctx_ context.Context,
 	client_ graphql.Client,
-	mangaId int,
-) (data_ *MangaChaptersResponse, err_ error) {
+	id int,
+) (data_ *MangaDetailResponse, err_ error) {
 	req_ := &graphql.Request{
-		OpName: "MangaChapters",
-		Query:  MangaChapters_Operation,
-		Variables: &__MangaChaptersInput{
-			MangaId: mangaId,
+		OpName: "MangaDetail",
+		Query:  MangaDetail_Operation,
+		Variables: &__MangaDetailInput{
+			Id: id,
 		},
 	}
 
-	data_ = &MangaChaptersResponse{}
+	data_ = &MangaDetailResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

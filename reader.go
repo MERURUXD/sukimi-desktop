@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -35,22 +34,13 @@ const (
 	keepBehind   = 2 // 往前留几页
 )
 
-func (a *app) openManga(m *manga) {
+// openChapter 打开详情页里的第 i 话；读到一半的从上次那页接着看。
+func (a *app) openChapter(d *detail, i int) {
+	ch := d.chapters[i]
 	s, ctx := a.session, a.sessionCtx
 	a.busy, a.message = true, ""
 	a.later(func() func() {
-		chapters, err := api.MangaChapters(ctx, s, m.id)
-		if err != nil {
-			return func() { a.busy, a.message = false, "章节载入失败："+err.Error() }
-		}
-		nodes := chapters.Chapters.Nodes
-		if len(nodes) == 0 {
-			return func() { a.busy, a.message = false, "这部作品还没有章节" }
-		}
-		first := slices.MinFunc(nodes, func(x, y api.MangaChaptersChaptersChapterNodeListNodesChapterType) int {
-			return x.SourceOrder - y.SourceOrder
-		})
-		pages, err := api.ChapterPages(ctx, s, first.Id)
+		pages, err := api.ChapterPages(ctx, s, ch.id)
 		if err != nil {
 			return func() { a.busy, a.message = false, "页面载入失败："+err.Error() }
 		}
@@ -60,14 +50,17 @@ func (a *app) openManga(m *manga) {
 		}
 		return func() {
 			a.busy = false
-			a.reader = &reader{
-				title:   m.title + " · " + first.Name,
+			r := &reader{
+				title:   d.m.title + " · " + ch.name,
 				pages:   p,
 				images:  make([]*ui.Bitmap, len(p)),
 				loading: make([]bool, len(p)),
 				errs:    make([]string, len(p)),
 			}
-			a.screen = screenReader
+			if ch.inProgress() && ch.lastPage < len(p) {
+				r.index = ch.lastPage
+			}
+			a.reader, a.screen = r, screenReader
 			a.loadPages()
 		}
 	})
@@ -145,7 +138,7 @@ func (a *app) turn(delta int) {
 	a.loadPages()
 }
 
-// closeReader 回到打开阅读器之前的那一栏。
+// closeReader 回到打开阅读器之前的那一页（详情页还开着）。
 func (a *app) closeReader() {
 	a.reader, a.screen = nil, screenMain
 }

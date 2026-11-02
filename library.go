@@ -390,7 +390,7 @@ func (a *app) libraryView(c *ui.Context) {
 				}
 			})
 			ui.Text(c, m.title).SingleLine().FontSize(13)
-		}).OnClick(func() { a.openManga(m) })
+		}).OnClick(func() { a.openDetail(m) })
 	}).Grow(1)
 }
 

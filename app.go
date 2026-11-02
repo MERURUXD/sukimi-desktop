@@ -60,6 +60,7 @@ type app struct {
 	live       bool
 	job        *api.LibraryUpdateStatusLibraryUpdateStatusChangedUpdaterUpdatesJobsInfoUpdaterJobsInfoType
 
+	detail *detail // 书库里打开的作品详情，nil 表示在看封面
 	reader *reader
 }
 
@@ -100,7 +101,7 @@ func (a *app) resetSession() {
 	a.gen++
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
-	a.reader, a.job, a.live, a.busy = nil, nil, false, false
+	a.detail, a.reader, a.job, a.live, a.busy = nil, nil, nil, false, false
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
@@ -176,7 +177,11 @@ func (a *app) mainView(c *ui.Context) {
 			case sectionSettings:
 				a.settingsView(c)
 			default:
-				a.libraryView(c)
+				if a.detail != nil {
+					a.detailView(c)
+				} else {
+					a.libraryView(c)
+				}
 			}
 		})
 	})

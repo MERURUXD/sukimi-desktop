@@ -69,12 +69,40 @@ query Library {
   }
 }
 
-query MangaChapters($mangaId: Int!) {
-  chapters(condition: { mangaId: $mangaId }) {
+# 详情页：作品信息和全部章节一次取，章节按来源顺序从旧到新。
+query MangaDetail($id: Int!) {
+  manga(id: $id) {
+    id
+    title
+    thumbnailUrl
+    author
+    artist
+    description
+    genre
+    status
+    source {
+      displayName
+    }
+    user {
+      lastReadChapter {
+        id
+      }
+    }
+  }
+  chapters(condition: { mangaId: $id }, order: [{ by: SOURCE_ORDER, byType: ASC }]) {
     nodes {
       id
       name
       sourceOrder
+      scanlator
+      uploadDate
+      pageCount
+      user {
+        isRead
+        lastPageRead
+        lastReadAt
+        isDownloaded
+      }
     }
   }
 }
