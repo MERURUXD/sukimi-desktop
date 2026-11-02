@@ -1,0 +1,8 @@
+/build/
+/.mygo/
+mygo_windows_*.syso
+
+# 本地维护，不进 Git
+/CLAUDE.md
+/PLAN.md
+/.claude/
