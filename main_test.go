@@ -10,6 +10,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -157,6 +158,8 @@ func TestNoLoginServerSkipsLogin(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("设置")
+	h.until("设置页", func() bool { return h.tt.HasText("更换服务端") })
 	if h.tt.HasText("退出登录") {
 		t.Error("无登录的服务端也显示了退出登录")
 	}
@@ -232,6 +235,7 @@ func TestSwitchingServerDropsOldToken(t *testing.T) {
 	other := apitest.New("UI_LOGIN")
 	srv := httptest.NewServer(other)
 	defer srv.Close()
+	h.click("设置")
 	h.click("退出登录")
 	h.until("登录页", func() bool { return h.a.screen == screenLogin })
 	// 退出会删令牌；为了测换服务端这条路，再放一个 A 的令牌进去
@@ -294,4 +298,64 @@ func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	h.fake.BadPages = nil
 	h.click("重试")
 	h.until("重试后显示", func() bool { return h.a.reader.images[0] != nil && !h.tt.HasText("这一页载入失败") })
+}
+
+func TestSidebarSwitchesSections(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("更新")
+	h.until("更新页", func() bool { return h.tt.HasText("还没有收到书库更新的推送") })
+	h.click("设置")
+	h.until("设置页", func() bool { return h.tt.HasText("阅读方式") })
+	h.click("书库")
+	h.until("回到书库", func() bool { return h.tt.HasText("虚构作品 1") })
+}
+
+func TestReaderReturnsToSection(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.click("返回")
+	h.until("回到书库", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
+	if h.a.section != sectionLib {
+		t.Errorf("返回后停在 %q", h.a.section)
+	}
+}
+
+func TestSettingsAreSaved(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	var got []string
+	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, string(s)) }
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("设置")
+	h.until("设置页", func() bool { return h.tt.HasText("阅读方式") })
+	h.click("长条")
+	h.click("深色")
+	h.click("退出")
+	h.tt.Frame()
+
+	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
+	if reloaded.Reading != "strip" || reloaded.Appearance != "dark" || reloaded.OnClose != "quit" {
+		t.Errorf("设置没存对：阅读 %q 外观 %q 关闭 %q", reloaded.Reading, reloaded.Appearance, reloaded.OnClose)
+	}
+	if len(got) != 1 || got[0] != "dark" {
+		t.Errorf("外观切换调用 %q", got)
+	}
+	if reloaded.Server != h.url {
+		t.Errorf("存设置时把服务端地址弄丢了：%q", reloaded.Server)
+	}
+}
+
+func TestSettingsDefaults(t *testing.T) {
+	c := &config{Reading: "bogus"}
+	if readingModes[pick(readingModes, c.Reading)].value != "rtl" {
+		t.Error("认不出的阅读方式没有回到默认的右到左")
+	}
+	if closeActions[pick(closeActions, c.OnClose)].value != "tray" {
+		t.Error("没选过的关闭行为不是缩到托盘")
+	}
 }

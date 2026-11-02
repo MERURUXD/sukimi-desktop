@@ -34,6 +34,11 @@ func (a *app) subscribe() {
 
 func (a *app) updatesView(c *ui.Context) {
 	t := c.Theme()
+	status := "实时推送未连接"
+	if a.live {
+		status = "实时推送已连接"
+	}
+	ui.Text(c, status).FontSize(12).TextColor(t.TextMuted)
 	switch {
 	case a.job == nil:
 		ui.Text(c, "还没有收到书库更新的推送").TextColor(t.TextMuted)

@@ -43,7 +43,7 @@ func (a *app) connect() {
 			a.busy, a.info, a.session = false, info, s
 			if a.cfg.Server != addr {
 				a.cfg.Server = addr
-				a.cfg.save()
+				a.saveConfig()
 			}
 			switch {
 			case err == nil:

@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"log"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,8 +21,9 @@ const (
 
 // 侧栏的几栏
 const (
-	sectionLib    = "library"
-	sectionUpdate = "updates"
+	sectionLib      = "library"
+	sectionUpdate   = "updates"
+	sectionSettings = "settings"
 )
 
 type app struct {
@@ -28,6 +31,8 @@ type app struct {
 	post  func(func())
 	store api.TokenStore
 	cfg   *config
+	// setAppearance 切换浅色 / 深色；正式运行时是 mygo.Theme.SetSource，测试里只记下来
+	setAppearance func(mygo.ThemeSource)
 
 	screen  screen
 	server  string
@@ -53,7 +58,7 @@ type app struct {
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
-	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionLib}
+	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionLib, setAppearance: func(mygo.ThemeSource) {}}
 	a.grid.Key = func(i int) any { return a.covers[i].id }
 	a.resetSession()
 	return a
@@ -89,6 +94,13 @@ func (a *app) resetSession() {
 	a.covers, a.reader, a.job, a.live, a.busy = nil, nil, nil, false, false
 }
 
+// saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
+func (a *app) saveConfig() {
+	if err := a.cfg.save(); err != nil {
+		log.Printf("设置没存上：%v", err)
+	}
+}
+
 func (a *app) enterMain() {
 	a.screen, a.section, a.message = screenMain, sectionLib, ""
 	a.loadLibrary()
@@ -112,6 +124,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 }
 
 func (a *app) view(c *ui.Context) {
+	// 帧开始时的主题是程序当前的外观（跟随系统，或设置里强制的浅色 / 深色）
 	if c.Theme().Dark {
 		c.SetTheme(darkTheme)
 	} else {
@@ -139,24 +152,23 @@ func (a *app) mainView(c *ui.Context) {
 				ui.SidebarItem(c, sectionLib, nil, "书库")
 				ui.SidebarItem(c, sectionUpdate, nil, "更新")
 			}).Grow(1)
-			status := "实时推送未连接"
-			if a.live {
-				status = "实时推送已连接"
-			}
-			ui.Text(c, status).FontSize(12).TextColor(t.TextMuted).Padding(0, 8)
-			if a.info.Auth == api.AuthLogin {
-				ui.Button(c, "退出登录").OnClick(a.signOut)
-			}
+			// 设置单独放在底下，两个侧栏共用同一个选中项
+			ui.Sidebar(c.Key("bottom"), &a.section, func() {
+				ui.SidebarItem(c, sectionSettings, nil, "设置")
+			})
 		})
 		ui.Column(c).Grow(1).FillHeight().Padding(16).Gap(12).Children(func() {
 			if a.message != "" {
 				ui.Text(c, a.message).TextColor(t.Danger).Wrap()
 			}
-			if a.section == sectionUpdate {
+			switch a.section {
+			case sectionUpdate:
 				a.updatesView(c)
-				return
+			case sectionSettings:
+				a.settingsView(c)
+			default:
+				a.libraryView(c)
 			}
-			a.libraryView(c)
 		})
 	})
 }
