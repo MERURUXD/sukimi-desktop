@@ -24,9 +24,12 @@ func (a *app) settingsView(c *ui.Context) {
 		})
 		a.optionRow(c, "阅读方式", readingModes, &a.cfg.Reading, nil)
 		a.optionRow(c, "外观", appearances, &a.cfg.Appearance, a.applyAppearance)
-		// 托盘在后面一步才做，选项先存着
 		a.optionRow(c, "关闭窗口时", closeActions, &a.cfg.OnClose, nil)
-		ui.Text(c, "托盘做好后生效，现在关闭窗口仍会直接退出").FontSize(12).TextColor(t.TextMuted).Padding(0, 0, 0, settingLabelWidth+12)
+		settingRow(c, "开机时启动", func() {
+			if ui.Switch(c, &a.atLogin).Label("开机时启动").Changed() {
+				a.setAtLogin()
+			}
+		})
 	})
 }
 
@@ -54,4 +57,19 @@ func (a *app) optionRow(c *ui.Context, label string, opts []option, value *strin
 // applyAppearance 让整个程序（含标题栏）跟着「外观」设置走。
 func (a *app) applyAppearance() {
 	a.setAppearance(mygo.ThemeSource(appearances[pick(appearances, a.cfg.Appearance)].value))
+}
+
+// setAtLogin 按开关改系统的开机启动项。不存进配置：用户可能在任务管理器里关掉，以系统的为准。
+func (a *app) setAtLogin() {
+	if a.shell.setOpenAtLogin == nil {
+		return
+	}
+	if err := a.shell.setOpenAtLogin(a.atLogin); err != nil {
+		a.message = "开机启动没设上：" + err.Error()
+	} else if strings.HasPrefix(a.message, "开机启动没设上") {
+		a.message = ""
+	}
+	if a.shell.openAtLogin != nil {
+		a.atLogin = a.shell.openAtLogin()
+	}
 }

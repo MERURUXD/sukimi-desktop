@@ -34,17 +34,25 @@ func (a *app) progress() *progress.Syncer {
 			return unreadCount{m.Id, m.User.UnreadCount}, nil
 		},
 		Done: func(w progress.Write, res any, err error) {
-			if gen != a.gen {
-				return
+			if gen == a.gen {
+				if err != nil {
+					a.progressFailed(err)
+				} else {
+					a.saved(res.(unreadCount), []int{w.Chapter}, func(c *chapter) {
+						c.lastPage = w.Page
+						c.read = c.read || w.Read
+					})
+				}
 			}
-			if err != nil {
-				a.progressFailed(err)
-				return
+			// 等着退出时，期间新记下的（如接上下一话后又记了一次）也马上写；写失败也算写完了，别干等到超时
+			if a.quitting == quitFlushing {
+				if a.syncer != nil {
+					a.syncer.Flush()
+				}
+				if !a.writesPending() {
+					a.finishQuit()
+				}
 			}
-			a.saved(res.(unreadCount), []int{w.Chapter}, func(c *chapter) {
-				c.lastPage = w.Page
-				c.read = c.read || w.Read
-			})
 		},
 	}
 	return a.syncer

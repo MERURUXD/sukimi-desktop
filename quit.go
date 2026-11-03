@@ -1,0 +1,80 @@
+package main
+
+import "time"
+
+// shell 是要碰到系统的操作：窗口显隐、退出程序、开机启动。正式运行时接 mygo，测试里换成假的；
+// 没接上的（nil）什么都不做。
+type shell struct {
+	show, hide, quit func()
+	openAtLogin      func() bool
+	setOpenAtLogin   func(bool) error
+}
+
+func run(fn func()) {
+	if fn != nil {
+		fn()
+	}
+}
+
+// quitState 是退出的进度：要退出时先把待写的进度写完，最多等 quitWait。
+type quitState int
+
+const (
+	quitRunning  quitState = iota
+	quitFlushing           // 等进度写完，写完或超时后再真的退出
+	quitDone               // 可以退了，之后的关窗口、退出都放行
+)
+
+// quitWait 是退出前最多等进度写多久；测试里调短。
+var quitWait = 2 * time.Second
+
+// readyToQuit 在程序要退出时调用，返回假就先不退：进度写完或超时后由 finishQuit 再退一次。
+func (a *app) readyToQuit() bool {
+	switch a.quitting {
+	case quitDone:
+		return true
+	case quitFlushing:
+		return false
+	}
+	if a.syncer != nil {
+		a.syncer.Flush()
+	}
+	if !a.writesPending() {
+		a.quitting = quitDone
+		return true
+	}
+	a.quitting = quitFlushing
+	// 窗口先藏起来，看着就像已经退了
+	run(a.shell.hide)
+	time.AfterFunc(quitWait, func() { a.post(a.finishQuit) })
+	return false
+}
+
+// finishQuit：进度写完了或等够了，真的退出（会再经过 readyToQuit，这次放行）。
+func (a *app) finishQuit() {
+	if a.quitting != quitFlushing {
+		return
+	}
+	a.quitting = quitDone
+	run(a.shell.quit)
+}
+
+// writesPending：还有进度没写完。换会话后旧的写入作废，不算。
+func (a *app) writesPending() bool {
+	return a.syncer != nil && a.syncer.Pending()
+}
+
+// allowClose 在点窗口关闭时调用：按设置缩到托盘（先把进度写出去），或者退出。
+func (a *app) allowClose() bool {
+	if a.quitting != quitRunning {
+		return a.quitting == quitDone
+	}
+	if closeActions[pick(closeActions, a.cfg.OnClose)].value == "quit" {
+		return a.readyToQuit()
+	}
+	if a.syncer != nil {
+		a.syncer.Flush()
+	}
+	run(a.shell.hide)
+	return false
+}

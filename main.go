@@ -11,6 +11,10 @@ import (
 )
 
 func main() {
+	// 已经开着一个：把它的窗口叫出来，这个直接退
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
@@ -45,10 +49,58 @@ func main() {
 			// 下次打开时回到上次的位置和大小
 			StateKey: "main",
 			Content:  ui.View(a.view),
+			// 开机自己启动时只待在托盘里
+			Hidden: mygo.App.WasOpenedAtLogin(),
 		})
+		show := func() { win.Show(); win.Focus() }
+		a.shell = shell{
+			show:           show,
+			hide:           win.Hide,
+			quit:           mygo.App.Quit,
+			openAtLogin:    mygo.App.OpenAtLogin,
+			setOpenAtLogin: mygo.App.SetOpenAtLogin,
+		}
+		win.OnClose(func(e *mygo.CloseEvent) {
+			if !a.allowClose() {
+				e.PreventDefault()
+			}
+		})
+		mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
+			if !a.readyToQuit() {
+				e.PreventDefault()
+			}
+		})
+		mygo.App.OnSecondInstance(func([]string, string) { show() })
+		addTray(show)
 		a.start()
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// addTray 加托盘图标：左键打开窗口，右键出菜单。加不上只记日志，程序照常用。
+func addTray(show func()) {
+	icon, err := trayIcon()
+	if err != nil {
+		log.Printf("托盘图标读不出：%v", err)
+	}
+	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: icon, ToolTip: "Sukimi"})
+	if err != nil {
+		log.Printf("托盘图标加不上：%v", err)
+		return
+	}
+	menu := mygo.NewMenu([]*mygo.MenuItem{
+		{Label: "打开 Sukimi", Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+		mygo.Separator(),
+		{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+	})
+	tray.OnClick(show)
+	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
+	tray.OnRightClick(func() {
+		tray.SetMenu(menu)
+		defer tray.SetMenu(nil)
+		tray.PopUpMenu()
+	})
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { tray.Destroy() })
 }

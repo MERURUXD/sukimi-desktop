@@ -34,6 +34,9 @@ type app struct {
 	cfg   *config
 	// setAppearance 切换浅色 / 深色；正式运行时是 mygo.Theme.SetSource，测试里只记下来
 	setAppearance func(mygo.ThemeSource)
+	shell         shell
+	quitting      quitState
+	atLogin       bool // 开机启动开没开，以系统里的为准，见 start
 
 	screen  screen
 	server  string
@@ -78,6 +81,9 @@ func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
 
 // start 在窗口建好后调用：存过地址就直接连。
 func (a *app) start() {
+	if a.shell.openAtLogin != nil {
+		a.atLogin = a.shell.openAtLogin()
+	}
 	if a.server != "" {
 		a.connect()
 	}
