@@ -1,0 +1,198 @@
+package progress
+
+import (
+	"slices"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestAt(t *testing.T) {
+	cases := []struct {
+		name string
+		c    Chapter
+		page int
+		end  bool
+		want Write
+		ok   bool
+	}{
+		{"停在记着的那页", Chapter{Page: 3}, 3, false, Write{}, false},
+		{"翻到别的页", Chapter{Page: 3}, 4, false, Write{Page: 4}, true},
+		{"读到最后一页", Chapter{Page: 3}, 9, true, Write{Page: 9, Read: true}, true},
+		{"停在记着的最后一页也要标已读", Chapter{Page: 9}, 9, true, Write{Page: 9, Read: true}, true},
+		{"已读的不再标", Chapter{Page: 2, Read: true}, 9, true, Write{Page: 9}, true},
+		{"已读的往回翻只改页码", Chapter{Page: 9, Read: true}, 4, false, Write{Page: 4}, true},
+	}
+	for _, c := range cases {
+		got, ok := At(c.c, c.page, c.end)
+		if ok != c.ok || got != c.want {
+			t.Errorf("%s：得到 %+v %v，应为 %+v %v", c.name, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestOnLeave(t *testing.T) {
+	if w, ok := OnLeave(Chapter{Page: 2}, true, 9); !ok || w != (Write{Page: 9, Read: true}) {
+		t.Errorf("往后换话应标这一话读完：%+v %v", w, ok)
+	}
+	if w, ok := OnLeave(Chapter{Page: 2, Read: true}, true, 9); !ok || w != (Write{Page: 9}) {
+		t.Errorf("已读的往后换话只改页码：%+v %v", w, ok)
+	}
+	if _, ok := OnLeave(Chapter{Page: 2}, false, 9); ok {
+		t.Error("往前换话不该补写")
+	}
+}
+
+// rig 是测试用的写入器：计时器手动触发，后台结果排进 posts 由测试执行。
+type rig struct {
+	t      *testing.T
+	s      *Syncer
+	mu     sync.Mutex
+	posts  []func()
+	timers []func()
+	saved  []Write // 服务端收到的，按收到的顺序
+	done   []Write
+	gate   chan struct{} // 非 nil 时每次写入要等它放行
+}
+
+func newRig(t *testing.T) *rig {
+	r := &rig{t: t}
+	r.s = &Syncer{
+		Delay: 600 * time.Millisecond,
+		Save: func(w Write) (any, error) {
+			if r.gate != nil {
+				<-r.gate
+			}
+			r.mu.Lock()
+			r.saved = append(r.saved, w)
+			r.mu.Unlock()
+			return nil, nil
+		},
+		Post: func(fn func()) {
+			r.mu.Lock()
+			r.posts = append(r.posts, fn)
+			r.mu.Unlock()
+		},
+		Done: func(w Write, _ any, err error) { r.done = append(r.done, w) },
+		After: func(d time.Duration, fn func()) func() {
+			if d != 600*time.Millisecond {
+				t.Errorf("等了 %v", d)
+			}
+			r.timers = append(r.timers, fn)
+			return func() {}
+		},
+	}
+	return r
+}
+
+// fire 让到目前为止的计时器都到点。
+func (r *rig) fire() {
+	ts := r.timers
+	r.timers = nil
+	for _, fn := range ts {
+		fn()
+	}
+}
+
+// settle 执行后台送回的结果，直到写完 n 个。
+func (r *rig) settle(n int) {
+	r.t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(r.done) < n {
+		if time.Now().After(deadline) {
+			r.t.Fatalf("只写完了 %d 个，应有 %d 个", len(r.done), n)
+		}
+		r.mu.Lock()
+		ps := r.posts
+		r.posts = nil
+		r.mu.Unlock()
+		for _, fn := range ps {
+			fn()
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestSyncerWritesOnlyTheLastPageAfterDelay(t *testing.T) {
+	r := newRig(t)
+	for p := 1; p <= 4; p++ {
+		r.s.Set(Write{Chapter: 7, Page: p})
+	}
+	if len(r.saved) != 0 || len(r.posts) != 0 {
+		t.Fatal("没到点就写了")
+	}
+	r.fire()
+	r.settle(1)
+	if !slices.Equal(r.saved, []Write{{Chapter: 7, Page: 4}}) {
+		t.Errorf("连翻几页应只写最后一页：%+v", r.saved)
+	}
+}
+
+func TestSyncerClearDropsPending(t *testing.T) {
+	r := newRig(t)
+	r.s.Set(Write{Chapter: 7, Page: 2})
+	r.s.Clear(7)
+	r.fire()
+	r.s.Flush()
+	if r.s.Pending() {
+		t.Error("清掉后还有待写的")
+	}
+	time.Sleep(10 * time.Millisecond)
+	if len(r.saved) != 0 {
+		t.Errorf("清掉的进度还是写了：%+v", r.saved)
+	}
+}
+
+func TestSyncerFlushesOtherChapterFirst(t *testing.T) {
+	r := newRig(t)
+	r.s.Set(Write{Chapter: 7, Page: 2})
+	r.s.Set(Write{Chapter: 8, Page: 0})
+	r.settle(1)
+	if !slices.Equal(r.saved, []Write{{Chapter: 7, Page: 2}}) {
+		t.Errorf("换了话，上一话的进度应马上写：%+v", r.saved)
+	}
+	r.fire()
+	r.settle(2)
+	if r.saved[1] != (Write{Chapter: 8, Page: 0}) {
+		t.Errorf("第二个写的是 %+v", r.saved[1])
+	}
+}
+
+func TestSyncerWritesOneAtATimeInOrder(t *testing.T) {
+	r := newRig(t)
+	r.gate = make(chan struct{})
+	r.s.Set(Write{Chapter: 7, Page: 1})
+	r.s.Flush() // 第一个发出去，卡在服务端
+	r.s.Set(Write{Chapter: 7, Page: 5, Read: true})
+	r.s.Flush()
+	r.s.Set(Write{Chapter: 7, Page: 2})
+	r.s.Flush() // 和排着的同一话合并：页码取新的，已读留着
+	r.s.Set(Write{Chapter: 8, Page: 3})
+	r.s.Flush()
+	for range 3 {
+		r.gate <- struct{}{}
+		r.settle(len(r.done) + 1)
+	}
+	want := []Write{{Chapter: 7, Page: 1}, {Chapter: 7, Page: 2, Read: true}, {Chapter: 8, Page: 3}}
+	if !slices.Equal(r.saved, want) {
+		t.Errorf("服务端收到 %+v，应为 %+v", r.saved, want)
+	}
+	if r.s.Pending() {
+		t.Error("都写完了还说有待写的")
+	}
+}
+
+func TestSyncerStaleTimerDoesNothing(t *testing.T) {
+	r := newRig(t)
+	r.s.Set(Write{Chapter: 7, Page: 1})
+	stale := r.timers[0]
+	r.s.Flush()
+	r.settle(1)
+	stale() // 已经写掉的那次计时到点
+	r.s.Set(Write{Chapter: 7, Page: 2})
+	stale()
+	time.Sleep(10 * time.Millisecond)
+	if len(r.saved) != 1 {
+		t.Errorf("过期的计时器又写了一次：%+v", r.saved)
+	}
+}

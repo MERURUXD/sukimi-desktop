@@ -38,6 +38,12 @@ type reader struct {
 	fetching map[int]int
 	notice   string // 顶栏上的提示，如换话失败
 
+	// 进度：cur 是正在记进度的那一话（-1 还没有），共 curTotal 页；打开时停在 openedPage，翻过页 turned 才为真
+	cur        int
+	curTotal   int
+	openedPage int
+	turned     bool
+
 	// 分页的缩放：1 是整页放进窗口；pan 是图片中心偏离窗口中心多少
 	zoom, panX, panY float32
 	dragging         bool
@@ -68,7 +74,7 @@ const (
 
 func (a *app) newReader(d *detail) *reader {
 	mode := readingModes[pick(readingModes, a.cfg.Reading)].value
-	r := &reader{d: d, mode: mode, fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault}
+	r := &reader{d: d, mode: mode, fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
 	return r
 }
@@ -125,7 +131,7 @@ const (
 	joinAppend   = iota // 接在后面
 	joinAppendGo        // 接在后面，并翻到它的第一页：在末页往后翻时下一话还没到
 	joinPrepend         // 接在前面，停在它的最后一页
-	joinReplace         // 换成这一话，从第一页看
+	joinReplace         // 换成这一话，从第一页或上次读到的那页看
 )
 
 // fetchChapter 取第 ch 话的页面列表，按 how 接进阅读器。
@@ -168,7 +174,11 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 				r.pages = append(add, r.pages...)
 				r.index = len(add) - 1
 			case joinReplace:
+				// 跳到读了一半的那话，和从详情页打开一样从上次那页接着看
 				r.pages, r.index = add, 0
+				if c := r.d.chapters[ch]; c.inProgress() && c.lastPage < len(add) {
+					r.index = c.lastPage
+				}
 			}
 			r.notice = ""
 			a.resetZoom()
@@ -234,6 +244,7 @@ func (a *app) readerMoved() {
 	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) {
 		a.fetchChapter(r, last+1, joinAppend)
 	}
+	a.trackProgress()
 }
 
 // fetchPage 下载并解码一页。大图解码放在后台，界面线程只接现成的位图，翻页才不卡。
@@ -329,7 +340,9 @@ func (a *app) cycleMode() {
 	a.readerMoved()
 }
 
+// closeReader 回到详情页；没写的进度马上写掉。
 func (a *app) closeReader() {
+	a.progress().Flush()
 	a.reader, a.screen = nil, screenMain
 }
 

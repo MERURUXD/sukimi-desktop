@@ -1,0 +1,245 @@
+package main
+
+import (
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/egoist/mygo/ui"
+)
+
+// 测试里不用真等 0.6 秒
+func init() { progressDelay = 30 * time.Millisecond }
+
+// progressHarness：3 话、每话 3 页，6 部作品，左到右，停在第 manga 部的详情页。
+// 假书库第 2 部：第 1、2 话读完，第 3 话没读；第 6 部一话都没读。
+func progressHarness(t *testing.T, manga int) *harness {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 6, 3, 3
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	title := "虚构作品 " + string(rune('0'+manga))
+	h.until("书库", func() bool { return h.tt.HasText(title) })
+	h.click(title)
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	return h
+}
+
+func (h *harness) read(row string) {
+	h.t.Helper()
+	h.click(row)
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+}
+
+// saves 是假服务端收到的 SaveProgress，写成「章节 id:页码:已读」好比较。
+func (h *harness) saves() []string {
+	var out []string
+	for _, w := range h.fake.Writes() {
+		if w.Op != "SaveProgress" {
+			continue
+		}
+		s := itoa(w.IDs[0]) + ":" + itoa(*w.LastPage)
+		if w.Read != nil {
+			s += ":read"
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func itoa(n int) string {
+	return strconv.Itoa(n)
+}
+
+func (h *harness) hasSave(want string) bool {
+	for _, s := range h.saves() {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestProgressSavedAfterTurningAndMarkedReadAtEnd(t *testing.T) {
+	h := progressHarness(t, 2)
+	ch3 := apitest.ChapterID(2, 3)
+	h.read("第 3 话")
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("写第 2 页", func() bool { return h.hasSave(itoa(ch3) + ":1") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("最后一页标已读", func() bool { return h.hasSave(itoa(ch3) + ":2:read") })
+	if c := h.fake.ChapterState(ch3); !c.Read || c.LastPage != 2 {
+		t.Errorf("服务端第 3 话：%+v", c)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("详情页更新", func() bool { return h.tt.HasText("第 3 话 · 已读") && h.tt.HasText("共 3 话 · 未读 0") })
+	if h.a.detail.m.unread != 0 {
+		t.Errorf("书库里的未读数还是 %d", h.a.detail.m.unread)
+	}
+}
+
+func TestOpeningReadChapterWritesNothingUntilTurned(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	// 读完的话服务端记着最后一页；重看时从第 1 页开始，不能把记着的页码改成第 1 页
+	c := apitest.FakeChapters(2, 3)[0]
+	c.LastPage = 2
+	h.fake.SetChapter(c.ID, c)
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 3") })
+	time.Sleep(5 * progressDelay)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	time.Sleep(5 * progressDelay)
+	h.until("处理完", func() bool { return !h.a.progress().Pending() })
+	if s := h.saves(); len(s) != 0 {
+		t.Errorf("没翻页也写了进度：%q", s)
+	}
+}
+
+func TestTurningBackBeforeDelayWritesNothing(t *testing.T) {
+	h := progressHarness(t, 6)
+	progressDelay = time.Hour
+	defer func() { progressDelay = 30 * time.Millisecond }()
+	h.read("开始阅读 · 第 1 话")
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Key(0, ui.KeyPageUp) // 回到服务端记着的第 1 页，不用写了
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain && !h.a.progress().Pending() })
+	if s := h.saves(); len(s) != 0 {
+		t.Errorf("翻回原页还写了：%q", s)
+	}
+}
+
+func TestLeavingReaderWritesAtOnce(t *testing.T) {
+	h := progressHarness(t, 6)
+	progressDelay = time.Hour
+	defer func() { progressDelay = 30 * time.Millisecond }()
+	h.read("开始阅读 · 第 1 话")
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("离开时马上写", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":1") })
+}
+
+func TestMovingToNextChapterMarksCurrentRead(t *testing.T) {
+	h := progressHarness(t, 6)
+	h.read("开始阅读 · 第 1 话")
+	h.click("下一话")
+	h.until("第 1 话标已读", func() bool { return h.hasSave(itoa(apitest.ChapterID(6, 1)) + ":2:read") })
+	if h.hasSave(itoa(apitest.ChapterID(6, 2)) + ":0") {
+		t.Error("刚打开第 2 话、停在第 1 页也写了")
+	}
+}
+
+func TestProgressFailureIsShown(t *testing.T) {
+	h := progressHarness(t, 6)
+	h.fake.FailWrites = true
+	h.read("开始阅读 · 第 1 话")
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("提示没存上", func() bool { return h.a.reader.notice != "" && h.tt.HasText(h.a.reader.notice) })
+}
+
+func TestMarkChaptersFromDetail(t *testing.T) {
+	h := progressHarness(t, 2)
+	if err := h.tt.RightClick("第 3 话"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tt.ChooseMenuItem("标为已读"); err != nil {
+		t.Fatal(err)
+	}
+	h.until("标已读", func() bool {
+		return h.tt.HasText("第 3 话 · 已读") && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read
+	})
+
+	if err := h.tt.RightClick("第 1 话 · 已读"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tt.ChooseMenuItem("标为未读"); err != nil {
+		t.Fatal(err)
+	}
+	h.until("标未读", func() bool { return h.tt.HasText("第 1 话") && h.tt.HasText("共 3 话 · 未读 1") })
+	ws := h.fake.Writes()
+	last := ws[len(ws)-1]
+	if last.Op != "MarkChapters" || *last.Read || last.LastPage == nil || *last.LastPage != 0 {
+		t.Errorf("标未读应同时把页码清零：%+v", last)
+	}
+
+	h.click("全部标为已读")
+	h.until("全部已读", func() bool { return h.tt.HasText("共 3 话 · 未读 0") })
+	ws = h.fake.Writes()
+	if got := ws[len(ws)-1].IDs; len(got) != 1 || got[0] != apitest.ChapterID(2, 1) {
+		t.Errorf("「全部标为已读」只该发还没读的：%v", got)
+	}
+	if h.a.detail.m.unread != 0 {
+		t.Errorf("书库里的未读数还是 %d", h.a.detail.m.unread)
+	}
+}
+
+func TestMarkUpToChapter(t *testing.T) {
+	h := progressHarness(t, 6)
+	if err := h.tt.RightClick("第 2 话"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tt.ChooseMenuItem("这一话及之前都标为已读"); err != nil {
+		t.Fatal(err)
+	}
+	h.until("前两话已读", func() bool { return h.tt.HasText("第 2 话 · 已读") && h.tt.HasText("第 1 话 · 已读") })
+	if h.fake.ChapterState(apitest.ChapterID(6, 3)).Read {
+		t.Error("第 3 话也被标了")
+	}
+}
+
+// 假书库第 1 部：第 1 话读完，第 2 话读到第 3 页（lastPage 2），第 3 话没读。
+func TestJumpingToChapterKeepsItsProgress(t *testing.T) {
+	h := progressHarness(t, 1)
+	h.fake.Pages = 5
+	h.read("第 1 话 · 已读")
+	h.click("下一话")
+	h.until("从上次那页接着看", func() bool { return h.tt.HasText("虚构作品 1 · 第 2 话") && h.tt.HasText("3 / 5") })
+	time.Sleep(5 * progressDelay)
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	if c := h.fake.ChapterState(apitest.ChapterID(1, 2)); c.LastPage != 2 {
+		t.Errorf("跳过去把第 2 话的进度改成了第 %d 页", c.LastPage+1)
+	}
+}
+
+func TestTurningBackIntoPreviousChapterDoesNotMarkItRead(t *testing.T) {
+	h := progressHarness(t, 6)
+	h.read("第 2 话")
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("退到第 1 话末页", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
+	time.Sleep(5 * progressDelay)
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	if h.fake.ChapterState(apitest.ChapterID(6, 1)).Read {
+		t.Error("只是往回翻到上一话的末页，就把上一话标成了已读")
+	}
+}
+
+func TestStripOpensAtSavedPageWithoutWriting(t *testing.T) {
+	h := progressHarness(t, 1)
+	h.fake.Pages = 5
+	h.a.cfg.Reading = "strip"
+	h.read("继续阅读 · 第 2 话")
+	h.until("停在第 3 页", func() bool { return h.tt.HasText("3 / 5") })
+	time.Sleep(5 * progressDelay)
+	h.tt.Frame()
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	if s := h.saves(); len(s) != 0 {
+		t.Errorf("长条从上次那页打开，没滚动也写了：%q", s)
+	}
+}
+
+func TestUnreadCountUpdatesAfterDetailClosed(t *testing.T) {
+	h := progressHarness(t, 2)
+	h.fake.WriteDelay = 100 * time.Millisecond
+	m := h.a.detail.m
+	h.read("第 3 话")
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Key(0, ui.KeyPageDown) // 最后一页，标已读
+	h.tt.Key(0, ui.KeyEscape)   // 写还在路上就关掉阅读器和详情页
+	h.click("返回书库")
+	h.until("书库未读数", func() bool { return m.unread == 0 && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
+}

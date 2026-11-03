@@ -45,6 +45,13 @@ type Server struct {
 	Delay                   time.Duration // 每张图的响应延迟，模拟网络
 	BadPages                map[int]bool  // 这些页返回坏数据，测失败提示
 
+	WriteDelay time.Duration // 写进度、标已读的响应延迟，测写入排队
+	FailWrites bool          // 写进度、标已读都返回错误
+
+	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
+	state  map[int]Chapter
+	writes []Write
+
 	imgMu  sync.Mutex
 	images map[string][]byte
 }
@@ -125,13 +132,16 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.serveImage(w, r)
 		return
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	var req struct {
 		OperationName string         `json:"operationName"`
 		Variables     map[string]any `json:"variables"`
 	}
 	json.NewDecoder(r.Body).Decode(&req)
+	if d := f.WriteDelay; d > 0 && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
+		time.Sleep(d)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	data := func(v string) { fmt.Fprintf(w, `{"data":%s}`, v) }
 	fail := func(msg string) { fmt.Fprintf(w, `{"errors":[{"message":%q}],"data":null}`, msg) }
 	switch req.OperationName {
@@ -158,6 +168,10 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 其余都要鉴权；令牌无效时和真服务端一样回 200 加 Unauthorized
 	if !f.authed(r) {
 		fail("Exception while fetching data : Unauthorized")
+		return
+	}
+	if f.FailWrites && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
+		fail("写入失败（测试）")
 		return
 	}
 	switch req.OperationName {
@@ -189,7 +203,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if m.Category == 2 {
 			status = "COMPLETED"
 		}
-		chapters := FakeChapters(id, f.Chapters)
+		chapters := f.chapters(id)
 		lastRead := "null"
 		for _, c := range chapters {
 			if c.LastReadAt > 0 {
@@ -206,6 +220,34 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			`"description":%q,"genre":["奇幻","日常"],"status":%q,"source":{"displayName":"虚构图源"},"user":{"lastReadChapter":%s}},`+
 			`"chapters":{"nodes":[%s]}}`,
 			id, m.Title, id, m.Author, "这是"+m.Title+"的简介，内容全是虚构的。\n第二段用来看换行和展开。", status, lastRead, strings.Join(nodes, ",")))
+	case "SaveProgress":
+		id := int(req.Variables["id"].(float64))
+		w := Write{Op: "SaveProgress", IDs: []int{id}}
+		page := int(req.Variables["lastPageRead"].(float64))
+		w.LastPage = &page
+		if v, ok := req.Variables["isRead"]; ok {
+			b := v.(bool)
+			w.Read = &b
+		}
+		f.apply(w)
+		data(`{"updateChapter":{"chapter":` + f.chapterJSON(id) + `}}`)
+	case "MarkChapters":
+		w := Write{Op: "MarkChapters"}
+		for _, v := range req.Variables["ids"].([]any) {
+			w.IDs = append(w.IDs, int(v.(float64)))
+		}
+		b := req.Variables["isRead"].(bool)
+		w.Read = &b
+		if v, ok := req.Variables["lastPageRead"]; ok {
+			page := int(v.(float64))
+			w.LastPage = &page
+		}
+		f.apply(w)
+		var out []string
+		for _, id := range w.IDs {
+			out = append(out, f.chapterJSON(id))
+		}
+		data(`{"updateChapters":{"chapters":[` + strings.Join(out, ",") + `]}}`)
 	case "ChapterPages":
 		id := int(req.Variables["chapterId"].(float64))
 		var pages []string
@@ -254,6 +296,85 @@ type Chapter struct {
 	Read                bool
 	LastReadAt          int64 // 秒，0 表示没读过
 	UploadDate          int64 // 毫秒
+}
+
+// Write 是假服务端收到的一次写入。没带的字段是 nil。
+type Write struct {
+	Op       string // SaveProgress 或 MarkChapters
+	IDs      []int
+	LastPage *int
+	Read     *bool
+}
+
+// Writes 返回收到的全部写入，按收到的顺序。
+func (f *Server) Writes() []Write {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Write(nil), f.writes...)
+}
+
+// ChapterState 返回 id 那一话现在的状态（含写入过的）。
+func (f *Server) ChapterState(id int) Chapter {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.chapter(id)
+}
+
+// SetChapter 预先设定 id 那一话的状态，不算一次写入。
+func (f *Server) SetChapter(id int, c Chapter) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.state == nil {
+		f.state = map[int]Chapter{}
+	}
+	c.ID = id
+	f.state[id] = c
+}
+
+func (f *Server) chapter(id int) Chapter {
+	if c, ok := f.state[id]; ok {
+		return c
+	}
+	manga, k := id/1000, id%1000
+	return FakeChapters(manga, max(k, f.Chapters))[k-1]
+}
+
+func (f *Server) chapters(manga int) []Chapter {
+	out := make([]Chapter, f.Chapters)
+	for k := range out {
+		out[k] = f.chapter(ChapterID(manga, k+1))
+	}
+	return out
+}
+
+func (f *Server) apply(w Write) {
+	f.writes = append(f.writes, w)
+	if f.state == nil {
+		f.state = map[int]Chapter{}
+	}
+	for _, id := range w.IDs {
+		c := f.chapter(id)
+		if w.LastPage != nil {
+			c.LastPage = *w.LastPage
+		}
+		if w.Read != nil {
+			c.Read = *w.Read
+		}
+		c.LastReadAt = time.Now().Unix()
+		f.state[id] = c
+	}
+}
+
+func (f *Server) chapterJSON(id int) string {
+	c := f.chapter(id)
+	unread := 0
+	for _, o := range f.chapters(id / 1000) {
+		if !o.Read {
+			unread++
+		}
+	}
+	return fmt.Sprintf(`{"id":%d,"user":{"isRead":%t,"lastPageRead":%d},"manga":{"id":%d,"user":{"unreadCount":%d}}}`,
+		id, c.Read, c.LastPage, id/1000, unread)
 }
 
 // ChapterID 是第 manga 部第 k 话（从 1 起）的 id。

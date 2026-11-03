@@ -1,0 +1,185 @@
+package main
+
+import (
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+)
+
+// progressDelay 是翻页后等多久再写进度，和网页版一样；测试里调短。
+var progressDelay = 600 * time.Millisecond
+
+// progress 返回这个会话的进度写入器，换会话时 resetSession 丢掉它，没写完的跟着作废。
+func (a *app) progress() *progress.Syncer {
+	if a.syncer != nil {
+		return a.syncer
+	}
+	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	// 写的时候要把结果记回本地，按章节 id 找回所在的作品和那一话
+	a.syncer = &progress.Syncer{
+		Delay: progressDelay,
+		Post:  a.post,
+		Save: func(w progress.Write) (any, error) {
+			var read *bool
+			if w.Read {
+				read = &w.Read
+			}
+			r, err := api.SaveProgress(ctx, s, w.Chapter, w.Page, read)
+			if err != nil {
+				return nil, err
+			}
+			m := r.UpdateChapter.Chapter.Manga
+			return unreadCount{m.Id, m.User.UnreadCount}, nil
+		},
+		Done: func(w progress.Write, res any, err error) {
+			if gen != a.gen {
+				return
+			}
+			if err != nil {
+				a.progressFailed(err)
+				return
+			}
+			a.saved(res.(unreadCount), []int{w.Chapter}, func(c *chapter) {
+				c.lastPage = w.Page
+				c.read = c.read || w.Read
+			})
+		},
+	}
+	return a.syncer
+}
+
+func (a *app) progressFailed(err error) {
+	msg := "进度没存上：" + err.Error()
+	if a.reader != nil {
+		a.reader.notice = msg
+	} else {
+		a.message = msg
+	}
+}
+
+// unreadCount 是服务端写完后回的那部作品的未读话数。
+type unreadCount struct{ manga, n int }
+
+// saved 把写上了的结果记下：未读数按服务端回的记进书库（详情页可能已经关了、书库也可能重新载入过，
+// 所以按 id 找），详情页还开着这部时再改那几话。
+func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
+	for _, m := range a.mangas {
+		if m.id == u.manga {
+			m.unread = u.n
+		}
+	}
+	a.libraryRev++ // 未读数变了，书库要重排、重新筛选
+	d := a.detail
+	if d == nil || d.m.id != u.manga {
+		return
+	}
+	d.m.unread = u.n
+	for i := range d.chapters {
+		for _, id := range ids {
+			if d.chapters[i].id == id {
+				change(&d.chapters[i])
+			}
+		}
+	}
+}
+
+// trackProgress 在阅读器换了页后调用，按 progress 的规则决定写不写。
+func (a *app) trackProgress() {
+	r := a.reader
+	p := r.pages[r.index]
+	if p.ch != r.cur {
+		if r.cur >= 0 {
+			a.leaveChapter(r.cur, p.ch)
+		}
+		r.cur, r.openedPage, r.turned = p.ch, p.num, false
+	}
+	r.curTotal = p.total
+	if p.num != r.openedPage {
+		r.turned = true
+	}
+	ch := r.d.chapters[p.ch]
+	sync := a.progress()
+	// 进到一话后还没翻页就不写：打开已读的那话不把上次的页码盖成第 1 页，
+	// 往回翻进上一话的末页也不算把它读完了
+	if !r.turned {
+		sync.Clear(ch.id)
+		return
+	}
+	w, ok := progress.At(progress.Chapter{Page: ch.lastPage, Read: ch.read}, p.num, r.atEnd())
+	if !ok {
+		sync.Clear(ch.id)
+		return
+	}
+	w.Chapter = ch.id
+	sync.Set(w)
+}
+
+// atEnd：读到了当前这一话的最后一页。长条里最后一页露出来就算。
+func (r *reader) atEnd() bool {
+	p := r.pages[r.index]
+	if p.num == p.total-1 {
+		return true
+	}
+	if r.mode == "strip" && r.lastVisible < len(r.pages) {
+		q := r.pages[r.lastVisible]
+		return q.ch == p.ch && q.num == q.total-1
+	}
+	return false
+}
+
+// leaveChapter：从第 from 话换到第 to 话。往后换等于 from 读完了；换话时马上写。
+func (a *app) leaveChapter(from, to int) {
+	r, sync := a.reader, a.progress()
+	c := r.d.chapters[from]
+	// 换话可能已经把 from 的页换掉了，页数用跟踪时记下的
+	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, to > from, r.curTotal-1); ok {
+		w.Chapter = c.id
+		sync.Set(w)
+	}
+	sync.Flush()
+}
+
+// markChapters 把详情页里这些话标为已读或未读。标未读时页码一起清零，和网页版一样。
+func (a *app) markChapters(d *detail, idx []int, read bool) {
+	var ids []int
+	for _, i := range idx {
+		if d.chapters[i].read != read {
+			ids = append(ids, d.chapters[i].id)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	var page *int
+	if !read {
+		zero := 0
+		page = &zero
+	}
+	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	a.later(func() func() {
+		r, err := api.MarkChapters(ctx, s, ids, read, page)
+		return func() {
+			if gen != a.gen {
+				return
+			}
+			if err != nil {
+				if a.detail == d {
+					a.message = "没标上：" + err.Error()
+				}
+				return
+			}
+			cs := r.UpdateChapters.Chapters
+			if len(cs) == 0 {
+				return
+			}
+			m := cs[len(cs)-1].Manga
+			a.saved(unreadCount{m.Id, m.User.UnreadCount}, ids, func(c *chapter) {
+				c.read = read
+				if !read {
+					c.lastPage = 0
+				}
+			})
+		}
+	})
+}

@@ -140,6 +140,15 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 
 func (a *app) closeDetail() { a.detail = nil }
 
+// upTo 是第 0 到第 i 话的下标。
+func (d *detail) upTo(i int) []int {
+	out := make([]int, i+1)
+	for k := range out {
+		out[k] = k
+	}
+	return out
+}
+
 // shortDate 显示章节日期：今年的只写月日。
 func shortDate(sec int64, now time.Time) string {
 	if sec <= 0 {
@@ -202,7 +211,12 @@ func (a *app) detailView(c *ui.Context) {
 					unread++
 				}
 			}
-			ui.Text(c, "共 "+strconv.Itoa(len(d.chapters))+" 话 · 未读 "+strconv.Itoa(unread)).FontSize(13).TextColor(t.TextMuted).Padding(8, 0, 0, 0)
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(8, 0, 0, 0).Children(func() {
+				ui.Text(c, "共 "+strconv.Itoa(len(d.chapters))+" 话 · 未读 "+strconv.Itoa(unread)).FontSize(13).TextColor(t.TextMuted).Grow(1)
+				if unread > 0 {
+					ui.Button(c, "全部标为已读").OnClick(func() { a.markChapters(d, d.upTo(len(d.chapters)-1), true) })
+				}
+			})
 			if len(d.chapters) == 0 {
 				ui.Text(c, "这部作品还没有章节").TextColor(t.TextMuted)
 				return
@@ -230,7 +244,18 @@ func (a *app) detailView(c *ui.Context) {
 						ui.Text(c, ch.scanlator).FontSize(12).TextColor(t.TextMuted).SingleLine()
 					}
 					ui.Text(c, shortDate(ch.uploaded, now)).FontSize(12).TextColor(t.TextMuted)
-				}).OnClick(func() { a.openChapter(d, i) })
+				}).OnClick(func() { a.openChapter(d, i) }).ContextMenu(func(m *ui.Menu) {
+					if ch.read {
+						if m.Item("标为未读").Chosen() {
+							a.markChapters(d, []int{i}, false)
+						}
+					} else if m.Item("标为已读").Chosen() {
+						a.markChapters(d, []int{i}, true)
+					}
+					if i > 0 && m.Item("这一话及之前都标为已读").Chosen() {
+						a.markChapters(d, d.upTo(i), true)
+					}
+				})
 			}).Grow(1)
 		})
 	})

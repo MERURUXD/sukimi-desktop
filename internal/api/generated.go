@@ -500,6 +500,88 @@ var AllMangaStatus = []MangaStatus{
 	MangaStatusOnHiatus,
 }
 
+// MarkChaptersResponse is returned by MarkChapters on success.
+type MarkChaptersResponse struct {
+	UpdateChapters *MarkChaptersUpdateChaptersUpdateChaptersPayload `json:"updateChapters"`
+}
+
+// GetUpdateChapters returns MarkChaptersResponse.UpdateChapters, and is useful for accessing the field via an interface.
+func (v *MarkChaptersResponse) GetUpdateChapters() *MarkChaptersUpdateChaptersUpdateChaptersPayload {
+	return v.UpdateChapters
+}
+
+// MarkChaptersUpdateChaptersUpdateChaptersPayload includes the requested fields of the GraphQL type UpdateChaptersPayload.
+type MarkChaptersUpdateChaptersUpdateChaptersPayload struct {
+	Chapters []MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType `json:"chapters"`
+}
+
+// GetChapters returns MarkChaptersUpdateChaptersUpdateChaptersPayload.Chapters, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayload) GetChapters() []MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType {
+	return v.Chapters
+}
+
+// MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType includes the requested fields of the GraphQL type ChapterType.
+type MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType struct {
+	Id    int                                                                                   `json:"id"`
+	User  MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType `json:"user"`
+	Manga MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType      `json:"manga"`
+}
+
+// GetId returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType.Id, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType) GetId() int { return v.Id }
+
+// GetUser returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType.User, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType) GetUser() MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetManga returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterType) GetManga() MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType struct {
+	Id   int                                                                                               `json:"id"`
+	User MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType) GetId() int {
+	return v.Id
+}
+
+// GetUser returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaType) GetUser() MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType struct {
+	UnreadCount int `json:"unreadCount"`
+}
+
+// GetUnreadCount returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType.UnreadCount, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType) GetUnreadCount() int {
+	return v.UnreadCount
+}
+
+// MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType struct {
+	IsRead       bool `json:"isRead"`
+	LastPageRead int  `json:"lastPageRead"`
+}
+
+// GetIsRead returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// GetLastPageRead returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
+func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType) GetLastPageRead() int {
+	return v.LastPageRead
+}
+
 // RefreshTokenRefreshTokenRefreshTokenPayload includes the requested fields of the GraphQL type RefreshTokenPayload.
 type RefreshTokenRefreshTokenRefreshTokenPayload struct {
 	AccessToken string `json:"accessToken"`
@@ -516,6 +598,88 @@ type RefreshTokenResponse struct {
 // GetRefreshToken returns RefreshTokenResponse.RefreshToken, and is useful for accessing the field via an interface.
 func (v *RefreshTokenResponse) GetRefreshToken() RefreshTokenRefreshTokenRefreshTokenPayload {
 	return v.RefreshToken
+}
+
+// SaveProgressResponse is returned by SaveProgress on success.
+type SaveProgressResponse struct {
+	UpdateChapter *SaveProgressUpdateChapterUpdateChapterPayload `json:"updateChapter"`
+}
+
+// GetUpdateChapter returns SaveProgressResponse.UpdateChapter, and is useful for accessing the field via an interface.
+func (v *SaveProgressResponse) GetUpdateChapter() *SaveProgressUpdateChapterUpdateChapterPayload {
+	return v.UpdateChapter
+}
+
+// SaveProgressUpdateChapterUpdateChapterPayload includes the requested fields of the GraphQL type UpdateChapterPayload.
+type SaveProgressUpdateChapterUpdateChapterPayload struct {
+	Chapter SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType `json:"chapter"`
+}
+
+// GetChapter returns SaveProgressUpdateChapterUpdateChapterPayload.Chapter, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayload) GetChapter() SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType {
+	return v.Chapter
+}
+
+// SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
+type SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType struct {
+	Id    int                                                                                `json:"id"`
+	User  SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType `json:"user"`
+	Manga SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType      `json:"manga"`
+}
+
+// GetId returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType.Id, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType) GetId() int { return v.Id }
+
+// GetUser returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType.User, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType) GetUser() SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetManga returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterType) GetManga() SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType struct {
+	Id   int                                                                                            `json:"id"`
+	User SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType) GetId() int {
+	return v.Id
+}
+
+// GetUser returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaType) GetUser() SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaTypeUserMangaUserType struct {
+	UnreadCount int `json:"unreadCount"`
+}
+
+// GetUnreadCount returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaTypeUserMangaUserType.UnreadCount, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeMangaMangaTypeUserMangaUserType) GetUnreadCount() int {
+	return v.UnreadCount
+}
+
+// SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType struct {
+	IsRead       bool `json:"isRead"`
+	LastPageRead int  `json:"lastPageRead"`
+}
+
+// GetIsRead returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// GetLastPageRead returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
+func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType) GetLastPageRead() int {
+	return v.LastPageRead
 }
 
 // ServerAuthModeResponse is returned by ServerAuthMode on success.
@@ -562,6 +726,22 @@ type __MangaDetailInput struct {
 // GetId returns __MangaDetailInput.Id, and is useful for accessing the field via an interface.
 func (v *__MangaDetailInput) GetId() int { return v.Id }
 
+// __MarkChaptersInput is used internally by genqlient
+type __MarkChaptersInput struct {
+	Ids          []int `json:"ids"`
+	IsRead       bool  `json:"isRead"`
+	LastPageRead *int  `json:"lastPageRead,omitempty"`
+}
+
+// GetIds returns __MarkChaptersInput.Ids, and is useful for accessing the field via an interface.
+func (v *__MarkChaptersInput) GetIds() []int { return v.Ids }
+
+// GetIsRead returns __MarkChaptersInput.IsRead, and is useful for accessing the field via an interface.
+func (v *__MarkChaptersInput) GetIsRead() bool { return v.IsRead }
+
+// GetLastPageRead returns __MarkChaptersInput.LastPageRead, and is useful for accessing the field via an interface.
+func (v *__MarkChaptersInput) GetLastPageRead() *int { return v.LastPageRead }
+
 // __RefreshTokenInput is used internally by genqlient
 type __RefreshTokenInput struct {
 	RefreshToken string `json:"refreshToken"`
@@ -569,6 +749,22 @@ type __RefreshTokenInput struct {
 
 // GetRefreshToken returns __RefreshTokenInput.RefreshToken, and is useful for accessing the field via an interface.
 func (v *__RefreshTokenInput) GetRefreshToken() string { return v.RefreshToken }
+
+// __SaveProgressInput is used internally by genqlient
+type __SaveProgressInput struct {
+	Id           int   `json:"id"`
+	LastPageRead int   `json:"lastPageRead"`
+	IsRead       *bool `json:"isRead,omitempty"`
+}
+
+// GetId returns __SaveProgressInput.Id, and is useful for accessing the field via an interface.
+func (v *__SaveProgressInput) GetId() int { return v.Id }
+
+// GetLastPageRead returns __SaveProgressInput.LastPageRead, and is useful for accessing the field via an interface.
+func (v *__SaveProgressInput) GetLastPageRead() int { return v.LastPageRead }
+
+// GetIsRead returns __SaveProgressInput.IsRead, and is useful for accessing the field via an interface.
+func (v *__SaveProgressInput) GetIsRead() *bool { return v.IsRead }
 
 // The query executed by AboutServer.
 const AboutServer_Operation = `
@@ -858,6 +1054,57 @@ func MangaDetail(
 	return data_, err_
 }
 
+// The mutation executed by MarkChapters.
+const MarkChapters_Operation = `
+mutation MarkChapters ($ids: [Int!]!, $isRead: Boolean!, $lastPageRead: Int) {
+	updateChapters(input: {ids:$ids,patch:{isRead:$isRead,lastPageRead:$lastPageRead}}) {
+		chapters {
+			id
+			user {
+				isRead
+				lastPageRead
+			}
+			manga {
+				id
+				user {
+					unreadCount
+				}
+			}
+		}
+	}
+}
+`
+
+// 详情页标已读 / 未读。标未读时把页码一起清零（和网页版一样），标已读不带页码。
+func MarkChapters(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+	isRead bool,
+	lastPageRead *int,
+) (data_ *MarkChaptersResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MarkChapters",
+		Query:  MarkChapters_Operation,
+		Variables: &__MarkChaptersInput{
+			Ids:          ids,
+			IsRead:       isRead,
+			LastPageRead: lastPageRead,
+		},
+	}
+
+	data_ = &MarkChaptersResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by RefreshToken.
 const RefreshToken_Operation = `
 mutation RefreshToken ($refreshToken: String!) {
@@ -881,6 +1128,57 @@ func RefreshToken(
 	}
 
 	data_ = &RefreshTokenResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SaveProgress.
+const SaveProgress_Operation = `
+mutation SaveProgress ($id: Int!, $lastPageRead: Int!, $isRead: Boolean) {
+	updateChapter(input: {id:$id,patch:{lastPageRead:$lastPageRead,isRead:$isRead}}) {
+		chapter {
+			id
+			user {
+				isRead
+				lastPageRead
+			}
+			manga {
+				id
+				user {
+					unreadCount
+				}
+			}
+		}
+	}
+}
+`
+
+// 阅读进度。没读完时不带 isRead（nil 就不发），免得把已读的话改回未读。
+func SaveProgress(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+	lastPageRead int,
+	isRead *bool,
+) (data_ *SaveProgressResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SaveProgress",
+		Query:  SaveProgress_Operation,
+		Variables: &__SaveProgressInput{
+			Id:           id,
+			LastPageRead: lastPageRead,
+			IsRead:       isRead,
+		},
+	}
+
+	data_ = &SaveProgressResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

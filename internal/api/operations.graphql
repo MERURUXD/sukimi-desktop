@@ -122,3 +122,51 @@ subscription LibraryUpdateStatus {
     }
   }
 }
+
+# 阅读进度。没读完时不带 isRead（nil 就不发），免得把已读的话改回未读。
+mutation SaveProgress(
+  $id: Int!
+  $lastPageRead: Int!
+  # @genqlient(omitempty: true)
+  $isRead: Boolean
+) {
+  updateChapter(input: { id: $id, patch: { lastPageRead: $lastPageRead, isRead: $isRead } }) {
+    chapter {
+      id
+      user {
+        isRead
+        lastPageRead
+      }
+      manga {
+        id
+        user {
+          unreadCount
+        }
+      }
+    }
+  }
+}
+
+# 详情页标已读 / 未读。标未读时把页码一起清零（和网页版一样），标已读不带页码。
+mutation MarkChapters(
+  $ids: [Int!]!
+  $isRead: Boolean!
+  # @genqlient(omitempty: true)
+  $lastPageRead: Int
+) {
+  updateChapters(input: { ids: $ids, patch: { isRead: $isRead, lastPageRead: $lastPageRead } }) {
+    chapters {
+      id
+      user {
+        isRead
+        lastPageRead
+      }
+      manga {
+        id
+        user {
+          unreadCount
+        }
+      }
+    }
+  }
+}

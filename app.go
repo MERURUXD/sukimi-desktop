@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -61,6 +62,7 @@ type app struct {
 	job        *api.LibraryUpdateStatusLibraryUpdateStatusChangedUpdaterUpdatesJobsInfoUpdaterJobsInfoType
 
 	detail *detail // 书库里打开的作品详情，nil 表示在看封面
+	syncer *progress.Syncer
 	reader *reader
 }
 
@@ -101,7 +103,7 @@ func (a *app) resetSession() {
 	a.gen++
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
-	a.detail, a.reader, a.job, a.live, a.busy = nil, nil, nil, false, false
+	a.detail, a.reader, a.syncer, a.job, a.live, a.busy = nil, nil, nil, nil, false, false
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
