@@ -473,8 +473,11 @@ func (a *app) readerView(c *ui.Context) {
 			a.pagedView(c)
 		}
 		r.barHovered = false
+		// 窗口按钮跟顶栏一起出现、一起藏，看图时不挡；拖动条垫在顶栏下面，顶栏的按钮照样点得到
 		if showBar {
+			a.dragStrip(c)
 			a.readerBar(c)
+			a.windowButtons(c)
 		}
 	})
 	if b := view.Bounds(); b.W > 0 {
@@ -553,7 +556,7 @@ func (a *app) readerBar(c *ui.Context) {
 	r := a.reader
 	p := r.pages[r.index]
 	// 只有浮在图上的顶栏用玻璃
-	bar := ui.Row(c).Absolute().Top(12).Left(12).Right(12).Padding(6, 12).Gap(8).Radius(20).AlignItems(ui.Center).
+	bar := ui.Row(c).Absolute().Top(edge).Left(edge).Right(capsRoom).Padding(6, 12).Gap(8).Radius(20).AlignItems(ui.Center).
 		Material(glass.Glass{Style: glass.Clear}).Children(func() {
 		ui.Button(c, "返回").OnClick(a.closeReader)
 		ui.Text(c, r.d.m.title+" · "+r.d.chapters[p.ch].name).SingleLine().Grow(1)

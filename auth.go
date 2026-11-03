@@ -125,14 +125,17 @@ func (a *app) changeServer() {
 
 func (a *app) formFrame(c *ui.Context, body func()) {
 	t := c.Theme()
-	ui.Column(c).Fill().Center().Background(t.Background).Children(func() {
-		ui.Column(c).Width(300).Gap(12).Children(func() {
-			ui.Text(c, "Sukimi").FontSize(24).Bold()
-			body()
-			if a.message != "" {
-				ui.Text(c, a.message).TextColor(t.Danger).Wrap()
-			}
+	ui.Box(c).Fill().Background(t.Background).Children(func() {
+		ui.Column(c).Fill().Center().Children(func() {
+			ui.Column(c).Width(300).Gap(12).Children(func() {
+				ui.Text(c, "Sukimi").FontSize(24).Bold()
+				body()
+				if a.message != "" {
+					ui.Text(c, a.message).TextColor(t.Danger).Wrap()
+				}
+			})
 		})
+		a.windowChrome(c)
 	})
 }
 

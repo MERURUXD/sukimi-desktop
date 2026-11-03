@@ -474,9 +474,22 @@ var (
 	iconSortAsc    = lucide(`<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="M11 12h4"/><path d="M11 16h7"/><path d="M11 20h10"/>`)
 )
 
+// toolbar：标题单独一行，右上角留给窗口按钮；分类、搜索、排序放在标题下面一行，以后加控件也放得下。
 func (a *app) toolbar(c *ui.Context) {
+	pageTitle(c, "书库", strconv.Itoa(len(a.visible))+" 部")
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		pageTitle(c, "书库", strconv.Itoa(len(a.visible))+" 部").Grow(1)
+		if tabs := a.cache.tabs; tabs != nil {
+			i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
+			names := make([]string, len(tabs))
+			for k, t := range tabs {
+				names[k] = t.name
+			}
+			if ui.Segmented(c.Key("category"), &i, names...).Label("分类").Changed() {
+				a.shelf.category = tabs[i].id
+				a.grid.ScrollTo(0, ui.Start)
+			}
+		}
+		ui.Spacer(c)
 		ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("搜索书名或作者").Width(240)
 		names := make([]string, len(librarySorts))
 		for k, s := range librarySorts {
@@ -497,19 +510,6 @@ func (a *app) toolbar(c *ui.Context) {
 			a.saveSort()
 		})
 	})
-	if tabs := a.cache.tabs; tabs != nil {
-		i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
-		names := make([]string, len(tabs))
-		for k, t := range tabs {
-			names[k] = t.name
-		}
-		ui.Row(c).Children(func() {
-			if ui.Segmented(c.Key("category"), &i, names...).Label("分类").Changed() {
-				a.shelf.category = tabs[i].id
-				a.grid.ScrollTo(0, ui.Start)
-			}
-		})
-	}
 }
 
 // saveSort 记住排序，下次打开还是这样排；分类和筛选不记。

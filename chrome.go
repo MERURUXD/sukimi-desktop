@@ -1,0 +1,67 @@
+package main
+
+import (
+	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/ui"
+)
+
+// 窗口骨架（设计约定的方案 C）：标题栏自绘，侧栏和窗口按钮是浮在内容上的玻璃。
+// 尺寸集中在这里，各页引用。
+const (
+	edge     = 12               // 浮层离窗口边
+	sideW    = 216              // 侧栏宽
+	sideRoom = edge + sideW     // 侧栏连同左边的空，内容从这之后开始
+	pageLeft = sideRoom + 24    // 各页内容的左边距
+	capsW    = 3*36 + 2*2       // 窗口按钮胶囊宽
+	capsRoom = 14 + capsW + 12  // 顶上一行右边让给窗口按钮的宽度
+	dragH    = edge + 34        // 顶上能拖动窗口的高度，和窗口按钮胶囊的底边齐
+	chromeR  = 18               // 侧栏圆角
+	itemR    = chromeR - 8      // 侧栏选中项：侧栏内边距 8，圆角同心
+	capsR    = (30 + 2*2) / 2.0 // 窗口按钮胶囊：高 34 的一半
+)
+
+var (
+	iconMinimize = lucide(`<path d="M5 12h14"/>`)
+	iconMaximize = lucide(`<rect width="14" height="14" x="5" y="5" rx="2"/>`)
+	iconRestore  = lucide(`<rect width="11" height="11" x="8" y="8" rx="2"/><path d="M5 15V7a2 2 0 0 1 2-2h8"/>`)
+	iconClose    = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
+)
+
+// floatShadow 是浮层的阴影。mygo 的玻璃本身不带阴影，浅色模式下白底上的侧栏只剩一圈细边，看不出浮起来。
+func floatShadow(e ui.Element, t *ui.Theme) ui.Element {
+	return e.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.32, 0.1)))
+}
+
+// windowChrome 画在每个界面的最上层：顶上一条拖窗口的地方和右上角的窗口按钮。
+// 拖动条盖在内容上，所以顶上 dragH 以内不放要点的东西，非放不可的（如详情页的返回）画在它之后。
+func (a *app) windowChrome(c *ui.Context) {
+	a.dragStrip(c)
+	a.windowButtons(c)
+}
+
+func (a *app) dragStrip(c *ui.Context) {
+	ui.Box(c).Absolute().Top(0).Left(0).Right(capsRoom).Height(dragH).DragWindow()
+}
+
+// windowButtons 是自绘的最小化、最大化、关闭，装在玻璃胶囊里。
+// 最大化按钮标了 MaximizeButton，Windows 11 悬停时照样弹出贴靠布局；关闭走 Window.Close，和点系统的关闭一样会问 OnClose。
+func (a *app) windowButtons(c *ui.Context) {
+	t := c.Theme()
+	caps := ui.Row(c).Absolute().Top(edge).Right(14).Padding(2).Radius(capsR).Material(glass.Glass{})
+	floatShadow(caps, t).Children(func() {
+		button := func(label string, icon *ui.SVG, do func()) ui.Element {
+			return ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(36, 30).Radius(15).Center().
+				Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(func() { run(do) })
+		}
+		button("最小化", iconMinimize, a.shell.minimize)
+		icon, label := iconMaximize, "最大化"
+		if a.shell.maximized != nil && a.shell.maximized() {
+			icon, label = iconRestore, "还原"
+		}
+		button(label, icon, a.shell.toggleMaximize).MaximizeButton()
+		if close := button("关闭", iconClose, a.shell.close); close.Hovered() {
+			// 和系统的关闭按钮一样悬停变红
+			close.Background(ui.Hex("#c42b1c")).TextColor(ui.Hex("#ffffff"))
+		}
+	})
+}

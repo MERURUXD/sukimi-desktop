@@ -10,6 +10,9 @@ type shell struct {
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
 	notify           func(id, title, body string)
+	// 自绘的窗口按钮用；close 和点系统的关闭一样，会经过 OnClose（缩到托盘或退出）
+	minimize, toggleMaximize, close func()
+	maximized                       func() bool
 }
 
 func run(fn func()) {

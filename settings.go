@@ -15,7 +15,7 @@ func (a *app) settingsView(c *ui.Context) {
 	ui.Text(c, "设置").FontSize(20).Bold()
 	ui.Column(c).Gap(20).Padding(8, 0).Children(func() {
 		settingRow(c, "服务端", func() {
-			addr := strings.TrimPrefix(strings.TrimPrefix(a.server, "https://"), "http://")
+			addr := serverHost(a.server)
 			version := a.info.Version
 			if _, known := api.ServerTooOld(version); !known {
 				version += "（认不出版本号，可能不兼容）"

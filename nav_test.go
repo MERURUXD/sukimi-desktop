@@ -12,18 +12,20 @@ func TestNavArrowsReachSettings(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.click("书库")
+	// 在设置页上「设置」两个字先找到的是页面标题，所以在书库里量
+	if r, _ := h.tt.Find("设置"); r.Y < 600 { // 窗口高 700
+		t.Errorf("设置没放到侧栏最底下：在 y=%v", r.Y)
+	}
+	// 点「更新」让侧栏拿到焦点；「书库」两个字页面标题里也有，点它会点到标题上
+	h.click("更新")
 	for _, step := range []struct {
 		key  ui.Key
 		want string
-	}{{ui.KeyDown, sectionUpdate}, {ui.KeyDown, sectionSettings}, {ui.KeyUp, sectionUpdate}, {ui.KeyHome, sectionLib}, {ui.KeyEnd, sectionSettings}} {
+	}{{ui.KeyUp, sectionLib}, {ui.KeyDown, sectionUpdate}, {ui.KeyDown, sectionSettings}, {ui.KeyUp, sectionUpdate}, {ui.KeyHome, sectionLib}, {ui.KeyEnd, sectionSettings}} {
 		h.tt.Key(0, step.key)
 		h.until("换到 "+step.want, func() bool { return h.a.section == step.want })
 	}
 	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
-	if r, _ := h.tt.Find("设置"); r.Y < 600 { // 窗口高 700
-		t.Errorf("设置没放到侧栏最底下：在 y=%v", r.Y)
-	}
 }
 
 // 侧栏有焦点时，选中项在深色模式下不铺白底（mygo 侧栏默认铺强调色，我们的强调色深色是白）

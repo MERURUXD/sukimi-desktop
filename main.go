@@ -44,11 +44,14 @@ func main() {
 			Title:     title,
 			Width:     1100,
 			Height:    720,
-			MinWidth:  640,
+			MinWidth:  860, // 侧栏浮在左边占了 240，再窄书库的控件行就挤了
 			MinHeight: 480,
 			// 下次打开时回到上次的位置和大小
 			StateKey: "main",
 			Content:  ui.View(a.view),
+			// 标题栏和窗口按钮都自己画（chrome.go），整个窗口就是内容
+			TitleBarStyle:     mygo.TitleBarHidden,
+			HideWindowButtons: true,
 			// 开机自己启动时只待在托盘里
 			Hidden: mygo.App.WasOpenedAtLogin(),
 		})
@@ -60,6 +63,16 @@ func main() {
 			openAtLogin:    mygo.App.OpenAtLogin,
 			setOpenAtLogin: mygo.App.SetOpenAtLogin,
 			visible:        win.IsVisible,
+			minimize:       win.Minimize,
+			toggleMaximize: func() {
+				if win.IsMaximized() {
+					win.Unmaximize()
+				} else {
+					win.Maximize()
+				}
+			},
+			close:     win.Close,
+			maximized: win.IsMaximized,
 			notify: func(id, title, body string) {
 				n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body})
 				// 第一次发时系统可能要等用户允许，别卡住界面

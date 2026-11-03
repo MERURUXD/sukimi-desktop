@@ -204,20 +204,24 @@ func (a *app) detailView(c *ui.Context) {
 	}).Grow(1)
 }
 
+// detailBack 是左上角的返回，属于导航层：不跟头部滚走，和窗口按钮一样是玻璃胶囊、同一高度。
+func (a *app) detailBack(c *ui.Context) {
+	t := c.Theme()
+	back := ui.ButtonBase(c).Label("返回书库").Absolute().Top(edge).Left(pageLeft-6).Height(34).Padding(0, 14, 0, 10).Gap(6).
+		Radius(17).Material(glass.Glass{}).Children(func() {
+		ui.Icon(c, iconBack).Size(16, 16)
+		ui.Text(c, "返回书库").FontSize(13)
+	}).OnClick(a.closeDetail)
+	floatShadow(back, t)
+	rise(c, back, a.detail.opened, 0, 0)
+}
+
 func (a *app) detailHero(c *ui.Context, d *detail) {
 	t := c.Theme()
 	hero := ui.Column(c).Children(func() {
 		a.detailBackdrop(c, d)
-		ui.Column(c).Padding(20, 40, 0, 40).MaxWidth(1100).Children(func() {
-			back := ui.ButtonBase(c).Label("返回书库").Height(36).Padding(0, 14, 0, 10).Gap(6).Radius(18).
-				Material(glass.Glass{Style: glass.Clear}).Children(func() {
-				ui.Icon(c, iconBack).Size(16, 16)
-				ui.Text(c, "返回书库").FontSize(13)
-			}).OnClick(a.closeDetail)
-			back.AlignSelf(ui.Start)
-			rise(c, back, d.opened, 0, 0)
-
-			ui.Row(c).Gap(36).AlignItems(ui.Start).Margin(28, 0, 0, 0).Children(func() {
+		ui.Column(c).Padding(dragH+20, 40, 0, pageLeft).MaxWidth(pageLeft + 1100).Children(func() {
+			ui.Row(c).Gap(36).AlignItems(ui.Start).Children(func() {
 				cover := ui.Box(c).Width(240).AspectRatio(3.0/4).Radius(10).Clip().Background(t.Surface).
 					Shadow(0, 18, 40, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.45, 0.16))).Children(func() {
 					if d.m.image != nil {
@@ -367,7 +371,7 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	if sub != "" {
 		label = ch.name + " · " + sub
 	}
-	line := ui.Row(c).Padding(0, 30).Children(func() {
+	line := ui.Row(c).Padding(0, 30, 0, pageLeft-10).Children(func() {
 		r := ui.Row(c).Grow(1).MinHeight(52).Padding(7, 10).Gap(12).Radius(10).AlignItems(ui.Center).Label(label).Children(func() {
 			unreadDot(c, !ch.read, 7)
 			ui.Column(c).Grow(1).Gap(2).Children(func() {

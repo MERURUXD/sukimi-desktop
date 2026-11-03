@@ -2,7 +2,9 @@ package main
 
 import (
 	"strconv"
+	"strings"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,7 +34,18 @@ func navTheme(t *ui.Theme) *ui.Theme {
 	return &n
 }
 
-// nav 是侧栏的导航，三项在同一个侧栏里，方向键能走到放在最底下的设置。
+// sidebar 是浮在左边的玻璃侧栏，离窗口边 edge。空白处能拖窗口，和标题栏一样。
+func (a *app) sidebar(c *ui.Context) {
+	t := c.Theme()
+	side := ui.Column(c).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(8, 0, 0).
+		Radius(chromeR).Material(glass.Glass{Clarity: 0.5}).DragWindow()
+	floatShadow(side, t).Children(func() {
+		ui.Text(c, "Sukimi").FontSize(16).Bold().Padding(10, 18, 4)
+		a.nav(c)
+	})
+}
+
+// nav 是侧栏的导航，几项在同一个 ui.Sidebar 里，方向键能走到放在最底下的设置。
 // 侧栏会滚动，里面的 Spacer 撑不开；按上一帧侧栏的高度给内容定最小高度，设置才落到底。
 func (a *app) nav(c *ui.Context) {
 	t := navThemes[c.Theme().Dark]
@@ -41,18 +54,43 @@ func (a *app) nav(c *ui.Context) {
 	box.Children(func() {
 		ui.Sidebar(c, &a.section, func() {
 			ui.Column(c).MinHeight(max(tall, 0)).Gap(t.Space(0.5)).Children(func() { a.navList(c, t) })
-		}).Grow(1).Label("导航")
+		}).Grow(1).Background(ui.Transparent).Label("导航")
 	})
+}
+
+// serverStatus 是侧栏底部连着哪台服务端、实时推送通没通，放在设置上面。
+func (a *app) serverStatus(c *ui.Context, t *ui.Theme) {
+	dot, live := t.TextMuted, "实时推送未连接"
+	if a.live {
+		dot, live = t.Success, "实时推送已连接"
+	}
+	ui.Column(c).Gap(2).Padding(8, 10, 4).Children(func() {
+		ui.Text(c, serverHost(a.server)).FontSize(13).FontWeight(600).SingleLine()
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
+			ui.Text(c, live).FontSize(11).TextColor(t.TextMuted)
+		})
+	})
+}
+
+// serverHost 是地址去掉开头的协议，界面上显示用。
+func serverHost(addr string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(addr, "https://"), "http://")
 }
 
 func (a *app) navList(c *ui.Context, t *ui.Theme) {
 	for _, n := range navItems {
-		if n.section == sectionSettings {
+		switch n.section {
+		case sectionLib:
+			ui.Text(c, "阅读").FontSize(11).FontWeight(600).TextColor(t.TextMuted).Padding(6, 10, 4)
+		case sectionSettings:
 			ui.Spacer(c)
+			a.serverStatus(c, t)
 		}
-		item := ui.SidebarItem(c, n.section, n.icon, n.label)
+		item := ui.SidebarItem(c, n.section, n.icon, n.label).Radius(itemR)
 		if n.section == a.section {
-			item.Background(t.SurfacePressed)
+			// 半透明的底：玻璃底下颜色各不相同，实色的浅灰在深色玻璃上几乎看不出
+			item.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.16)))
 		}
 		if n.section == sectionUpdate && a.updates != nil {
 			if k, more := a.updates.unread(); k > 0 {

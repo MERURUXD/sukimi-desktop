@@ -163,21 +163,18 @@ func (a *app) view(c *ui.Context) {
 	}
 }
 
-// mainView 是侧栏加右边当前那一栏。详情页要把封面取色的背景铺满，所以各栏自己留边距。
+// mainView 是铺满窗口的当前那一栏，上面浮着侧栏和窗口按钮。
+// 各栏占满整个窗口、自己留出侧栏的位置，详情页封面取色的背景才能铺到侧栏底下。
 func (a *app) mainView(c *ui.Context) {
 	t := c.Theme()
 	a.flightTick(c)
-	ui.Row(c).Fill().Background(t.Background).Children(func() {
-		ui.Column(c).Width(200).FillHeight().Padding(12, 8).Gap(8).Background(t.Surface).Children(func() {
-			ui.Text(c, "Sukimi").Bold().Padding(4, 8)
-			a.nav(c)
-		})
-		ui.Column(c).Grow(1).FillHeight().Children(func() {
+	ui.Box(c).Fill().Background(t.Background).Children(func() {
+		ui.Column(c).Fill().Children(func() {
 			if a.message != "" {
-				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(16, 40, 0, 40)
+				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
 			}
 			page := func(view func(*ui.Context)) {
-				ui.Column(c).Grow(1).FillHeight().Padding(28, 40, 0, 40).Gap(16).Children(func() { view(c) })
+				ui.Column(c).Grow(1).FillHeight().Padding(28, 40, 0, pageLeft).Gap(16).Children(func() { view(c) })
 			}
 			switch a.section {
 			case sectionUpdate:
@@ -192,6 +189,11 @@ func (a *app) mainView(c *ui.Context) {
 				}
 			}
 		})
+		a.sidebar(c)
+		a.windowChrome(c)
+		if a.section == sectionLib && a.detail != nil {
+			a.detailBack(c) // 盖在拖动条上面才点得到
+		}
 		a.flightView(c)
 	})
 }
