@@ -224,6 +224,7 @@ func (a *app) loadLibrary() {
 			mangas[i] = m
 		}
 		return func() {
+			keepCovers(a.mangas, mangas)
 			a.busy, a.mangas, a.categories = false, mangas, cats
 			a.libraryRev++
 			if !slices.ContainsFunc(cats, func(c category) bool { return c.id == a.shelf.category }) {
@@ -232,6 +233,22 @@ func (a *app) loadLibrary() {
 			a.startCoverWorkers()
 		}
 	})
+}
+
+// keepCovers 让重新载入的作品沿用已经下好的封面。还在下载的不沿用：
+// 下载完会填到旧的那份上，新的标成已请求就再也等不到了。
+func keepCovers(old, fresh []*manga) {
+	byID := make(map[int]*manga, len(old))
+	for _, m := range old {
+		if m.image != nil {
+			byID[m.id] = m
+		}
+	}
+	for _, m := range fresh {
+		if o := byID[m.id]; o != nil && o.path == m.path {
+			m.image, m.requested, m.shownAt, m.released = o.image, true, o.shownAt, o.released
+		}
+	}
 }
 
 func deref(s *string) string {

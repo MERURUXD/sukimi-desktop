@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -62,7 +63,7 @@ func (a *app) progressFailed(err error) {
 type unreadCount struct{ manga, n int }
 
 // saved 把写上了的结果记下：未读数按服务端回的记进书库（详情页可能已经关了、书库也可能重新载入过，
-// 所以按 id 找），详情页还开着这部时再改那几话。
+// 所以按 id 找）；详情页、阅读器（从更新页打开时不经过详情页）、更新页各有一份章节状态，都改掉。
 func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 	for _, m := range a.mangas {
 		if m.id == u.manga {
@@ -70,18 +71,38 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 		}
 	}
 	a.libraryRev++ // 未读数变了，书库要重排、重新筛选
-	d := a.detail
-	if d == nil || d.m.id != u.manga {
-		return
+	ds := []*detail{a.detail}
+	if rd := a.readerDetail(); rd != a.detail {
+		ds = append(ds, rd)
 	}
-	d.m.unread = u.n
-	for i := range d.chapters {
-		for _, id := range ids {
-			if d.chapters[i].id == id {
+	for _, d := range ds {
+		if d == nil || d.m.id != u.manga {
+			continue
+		}
+		d.m.unread = u.n
+		for i := range d.chapters {
+			if slices.Contains(ids, d.chapters[i].id) {
 				change(&d.chapters[i])
 			}
 		}
 	}
+	if up := a.updates; up != nil {
+		for i := range up.rows {
+			if slices.Contains(ids, up.rows[i].id) {
+				c := chapter{read: up.rows[i].read}
+				change(&c)
+				up.rows[i].read = c.read
+				up.rev++
+			}
+		}
+	}
+}
+
+func (a *app) readerDetail() *detail {
+	if a.reader == nil {
+		return nil
+	}
+	return a.reader.d
 }
 
 // trackProgress 在阅读器换了页后调用，按 progress 的规则决定写不写。

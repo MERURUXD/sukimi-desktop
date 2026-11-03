@@ -12,7 +12,8 @@ import (
 // 设环境变量 SUKIMI_DEMO=1 运行开发版即可。图片尺寸和延迟按真漫画页设，用来看翻页手感。
 func startDemo() (string, error) {
 	fake := apitest.New("NONE")
-	fake.Mangas, fake.Pages = 12, 24
+	fake.Mangas, fake.Chapters, fake.Pages = 12, 8, 24
+	fake.CheckTime = 5 * time.Second // 检查更新大约 5 秒完成
 	fake.CoverWidth, fake.CoverHeight = 300, 400
 	fake.PageWidth, fake.PageHeight = 1600, 2400
 	fake.Delay = 150 * time.Millisecond

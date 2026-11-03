@@ -313,7 +313,7 @@ func TestSidebarSwitchesSections(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("更新")
-	h.until("更新页", func() bool { return h.tt.HasText("还没有收到书库更新的推送") })
+	h.until("更新页", func() bool { return h.tt.HasText("检查更新") })
 	h.click("设置")
 	h.until("设置页", func() bool { return h.tt.HasText("阅读方式") })
 	h.click("书库")

@@ -170,3 +170,64 @@ mutation MarkChapters(
     }
   }
 }
+
+# 更新页：书库里的作品最近抓到的章节，新的在前，分页取。
+# inLibraryAt 用来去掉加入书库（或迁移）时一并抓到的旧章节。
+query UpdatesFeed($first: Int!, $offset: Int!) {
+  chapters(
+    filter: { inLibrary: { equalTo: true } }
+    order: [{ by: FETCHED_AT, byType: DESC }, { by: SOURCE_ORDER, byType: DESC }]
+    first: $first
+    offset: $offset
+  ) {
+    totalCount
+    pageInfo {
+      hasNextPage
+    }
+    nodes {
+      id
+      name
+      fetchedAt
+      user {
+        isRead
+      }
+      manga {
+        id
+        title
+        user {
+          inLibraryAt
+        }
+      }
+    }
+  }
+}
+
+# 上次检查更新的时间，毫秒。
+query LastUpdate {
+  lastUpdateTimestamp {
+    timestamp
+  }
+}
+
+# 检查更新的进度；推送断了时轮询用。
+query UpdateStatus {
+  libraryUpdateStatus {
+    jobsInfo {
+      isRunning
+      finishedJobs
+      totalJobs
+    }
+  }
+}
+
+mutation UpdateLibrary {
+  updateLibrary(input: {}) {
+    updateStatus {
+      jobsInfo {
+        isRunning
+        finishedJobs
+        totalJobs
+      }
+    }
+  }
+}

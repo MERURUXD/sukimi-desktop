@@ -66,6 +66,26 @@ func (v *ChapterPagesResponse) GetFetchChapterPages() *ChapterPagesFetchChapterP
 	return v.FetchChapterPages
 }
 
+// LastUpdateLastUpdateTimestampLastUpdateTimestampPayload includes the requested fields of the GraphQL type LastUpdateTimestampPayload.
+type LastUpdateLastUpdateTimestampLastUpdateTimestampPayload struct {
+	Timestamp string `json:"timestamp"`
+}
+
+// GetTimestamp returns LastUpdateLastUpdateTimestampLastUpdateTimestampPayload.Timestamp, and is useful for accessing the field via an interface.
+func (v *LastUpdateLastUpdateTimestampLastUpdateTimestampPayload) GetTimestamp() string {
+	return v.Timestamp
+}
+
+// LastUpdateResponse is returned by LastUpdate on success.
+type LastUpdateResponse struct {
+	LastUpdateTimestamp LastUpdateLastUpdateTimestampLastUpdateTimestampPayload `json:"lastUpdateTimestamp"`
+}
+
+// GetLastUpdateTimestamp returns LastUpdateResponse.LastUpdateTimestamp, and is useful for accessing the field via an interface.
+func (v *LastUpdateResponse) GetLastUpdateTimestamp() LastUpdateLastUpdateTimestampLastUpdateTimestampPayload {
+	return v.LastUpdateTimestamp
+}
+
 // LibraryCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
 type LibraryCategoriesCategoryNodeList struct {
 	Nodes []LibraryCategoriesCategoryNodeListNodesCategoryType `json:"nodes"`
@@ -698,6 +718,207 @@ type ServerAuthModeSettingsSettingsType struct {
 // GetAuthMode returns ServerAuthModeSettingsSettingsType.AuthMode, and is useful for accessing the field via an interface.
 func (v *ServerAuthModeSettingsSettingsType) GetAuthMode() AuthMode { return v.AuthMode }
 
+// UpdateLibraryResponse is returned by UpdateLibrary on success.
+type UpdateLibraryResponse struct {
+	UpdateLibrary *UpdateLibraryUpdateLibraryUpdateLibraryPayload `json:"updateLibrary"`
+}
+
+// GetUpdateLibrary returns UpdateLibraryResponse.UpdateLibrary, and is useful for accessing the field via an interface.
+func (v *UpdateLibraryResponse) GetUpdateLibrary() *UpdateLibraryUpdateLibraryUpdateLibraryPayload {
+	return v.UpdateLibrary
+}
+
+// UpdateLibraryUpdateLibraryUpdateLibraryPayload includes the requested fields of the GraphQL type UpdateLibraryPayload.
+type UpdateLibraryUpdateLibraryUpdateLibraryPayload struct {
+	UpdateStatus UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatus `json:"updateStatus"`
+}
+
+// GetUpdateStatus returns UpdateLibraryUpdateLibraryUpdateLibraryPayload.UpdateStatus, and is useful for accessing the field via an interface.
+func (v *UpdateLibraryUpdateLibraryUpdateLibraryPayload) GetUpdateStatus() UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatus {
+	return v.UpdateStatus
+}
+
+// UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatus includes the requested fields of the GraphQL type LibraryUpdateStatus.
+type UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatus struct {
+	JobsInfo UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType `json:"jobsInfo"`
+}
+
+// GetJobsInfo returns UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatus.JobsInfo, and is useful for accessing the field via an interface.
+func (v *UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatus) GetJobsInfo() UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType {
+	return v.JobsInfo
+}
+
+// UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType includes the requested fields of the GraphQL type UpdaterJobsInfoType.
+type UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType struct {
+	IsRunning    bool `json:"isRunning"`
+	FinishedJobs int  `json:"finishedJobs"`
+	TotalJobs    int  `json:"totalJobs"`
+}
+
+// GetIsRunning returns UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType.IsRunning, and is useful for accessing the field via an interface.
+func (v *UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType) GetIsRunning() bool {
+	return v.IsRunning
+}
+
+// GetFinishedJobs returns UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType.FinishedJobs, and is useful for accessing the field via an interface.
+func (v *UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType) GetFinishedJobs() int {
+	return v.FinishedJobs
+}
+
+// GetTotalJobs returns UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType.TotalJobs, and is useful for accessing the field via an interface.
+func (v *UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType) GetTotalJobs() int {
+	return v.TotalJobs
+}
+
+// UpdateStatusLibraryUpdateStatus includes the requested fields of the GraphQL type LibraryUpdateStatus.
+type UpdateStatusLibraryUpdateStatus struct {
+	JobsInfo UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType `json:"jobsInfo"`
+}
+
+// GetJobsInfo returns UpdateStatusLibraryUpdateStatus.JobsInfo, and is useful for accessing the field via an interface.
+func (v *UpdateStatusLibraryUpdateStatus) GetJobsInfo() UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType {
+	return v.JobsInfo
+}
+
+// UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType includes the requested fields of the GraphQL type UpdaterJobsInfoType.
+type UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType struct {
+	IsRunning    bool `json:"isRunning"`
+	FinishedJobs int  `json:"finishedJobs"`
+	TotalJobs    int  `json:"totalJobs"`
+}
+
+// GetIsRunning returns UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType.IsRunning, and is useful for accessing the field via an interface.
+func (v *UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType) GetIsRunning() bool {
+	return v.IsRunning
+}
+
+// GetFinishedJobs returns UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType.FinishedJobs, and is useful for accessing the field via an interface.
+func (v *UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType) GetFinishedJobs() int {
+	return v.FinishedJobs
+}
+
+// GetTotalJobs returns UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType.TotalJobs, and is useful for accessing the field via an interface.
+func (v *UpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType) GetTotalJobs() int {
+	return v.TotalJobs
+}
+
+// UpdateStatusResponse is returned by UpdateStatus on success.
+type UpdateStatusResponse struct {
+	LibraryUpdateStatus UpdateStatusLibraryUpdateStatus `json:"libraryUpdateStatus"`
+}
+
+// GetLibraryUpdateStatus returns UpdateStatusResponse.LibraryUpdateStatus, and is useful for accessing the field via an interface.
+func (v *UpdateStatusResponse) GetLibraryUpdateStatus() UpdateStatusLibraryUpdateStatus {
+	return v.LibraryUpdateStatus
+}
+
+// UpdatesFeedChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type UpdatesFeedChaptersChapterNodeList struct {
+	TotalCount int                                                  `json:"totalCount"`
+	PageInfo   UpdatesFeedChaptersChapterNodeListPageInfo           `json:"pageInfo"`
+	Nodes      []UpdatesFeedChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetTotalCount returns UpdatesFeedChaptersChapterNodeList.TotalCount, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeList) GetTotalCount() int { return v.TotalCount }
+
+// GetPageInfo returns UpdatesFeedChaptersChapterNodeList.PageInfo, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeList) GetPageInfo() UpdatesFeedChaptersChapterNodeListPageInfo {
+	return v.PageInfo
+}
+
+// GetNodes returns UpdatesFeedChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeList) GetNodes() []UpdatesFeedChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// UpdatesFeedChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type UpdatesFeedChaptersChapterNodeListNodesChapterType struct {
+	Id        int                                                                   `json:"id"`
+	Name      string                                                                `json:"name"`
+	FetchedAt string                                                                `json:"fetchedAt"`
+	User      UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+	Manga     UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType      `json:"manga"`
+}
+
+// GetId returns UpdatesFeedChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetName returns UpdatesFeedChaptersChapterNodeListNodesChapterType.Name, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterType) GetName() string { return v.Name }
+
+// GetFetchedAt returns UpdatesFeedChaptersChapterNodeListNodesChapterType.FetchedAt, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterType) GetFetchedAt() string {
+	return v.FetchedAt
+}
+
+// GetUser returns UpdatesFeedChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterType) GetUser() UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetManga returns UpdatesFeedChaptersChapterNodeListNodesChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterType) GetManga() UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType struct {
+	Id    int                                                                               `json:"id"`
+	Title string                                                                            `json:"title"`
+	User  UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetId() int { return v.Id }
+
+// GetTitle returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetTitle() string {
+	return v.Title
+}
+
+// GetUser returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetUser() UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType struct {
+	InLibraryAt string `json:"inLibraryAt"`
+}
+
+// GetInLibraryAt returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.InLibraryAt, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType) GetInLibraryAt() string {
+	return v.InLibraryAt
+}
+
+// UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsRead bool `json:"isRead"`
+}
+
+// GetIsRead returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// UpdatesFeedChaptersChapterNodeListPageInfo includes the requested fields of the GraphQL type PageInfo.
+type UpdatesFeedChaptersChapterNodeListPageInfo struct {
+	// When paginating forwards, are there more items?
+	HasNextPage bool `json:"hasNextPage"`
+}
+
+// GetHasNextPage returns UpdatesFeedChaptersChapterNodeListPageInfo.HasNextPage, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListPageInfo) GetHasNextPage() bool { return v.HasNextPage }
+
+// UpdatesFeedResponse is returned by UpdatesFeed on success.
+type UpdatesFeedResponse struct {
+	Chapters UpdatesFeedChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns UpdatesFeedResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedResponse) GetChapters() UpdatesFeedChaptersChapterNodeList { return v.Chapters }
+
 // __ChapterPagesInput is used internally by genqlient
 type __ChapterPagesInput struct {
 	ChapterId int `json:"chapterId"`
@@ -766,6 +987,18 @@ func (v *__SaveProgressInput) GetLastPageRead() int { return v.LastPageRead }
 // GetIsRead returns __SaveProgressInput.IsRead, and is useful for accessing the field via an interface.
 func (v *__SaveProgressInput) GetIsRead() *bool { return v.IsRead }
 
+// __UpdatesFeedInput is used internally by genqlient
+type __UpdatesFeedInput struct {
+	First  int `json:"first"`
+	Offset int `json:"offset"`
+}
+
+// GetFirst returns __UpdatesFeedInput.First, and is useful for accessing the field via an interface.
+func (v *__UpdatesFeedInput) GetFirst() int { return v.First }
+
+// GetOffset returns __UpdatesFeedInput.Offset, and is useful for accessing the field via an interface.
+func (v *__UpdatesFeedInput) GetOffset() int { return v.Offset }
+
 // The query executed by AboutServer.
 const AboutServer_Operation = `
 query AboutServer {
@@ -820,6 +1053,37 @@ func ChapterPages(
 	}
 
 	data_ = &ChapterPagesResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by LastUpdate.
+const LastUpdate_Operation = `
+query LastUpdate {
+	lastUpdateTimestamp {
+		timestamp
+	}
+}
+`
+
+// 上次检查更新的时间，毫秒。
+func LastUpdate(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *LastUpdateResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "LastUpdate",
+		Query:  LastUpdate_Operation,
+	}
+
+	data_ = &LastUpdateResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -1210,6 +1474,133 @@ func ServerAuthMode(
 	}
 
 	data_ = &ServerAuthModeResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by UpdateLibrary.
+const UpdateLibrary_Operation = `
+mutation UpdateLibrary {
+	updateLibrary(input: {}) {
+		updateStatus {
+			jobsInfo {
+				isRunning
+				finishedJobs
+				totalJobs
+			}
+		}
+	}
+}
+`
+
+func UpdateLibrary(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *UpdateLibraryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UpdateLibrary",
+		Query:  UpdateLibrary_Operation,
+	}
+
+	data_ = &UpdateLibraryResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by UpdateStatus.
+const UpdateStatus_Operation = `
+query UpdateStatus {
+	libraryUpdateStatus {
+		jobsInfo {
+			isRunning
+			finishedJobs
+			totalJobs
+		}
+	}
+}
+`
+
+// 检查更新的进度；推送断了时轮询用。
+func UpdateStatus(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *UpdateStatusResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UpdateStatus",
+		Query:  UpdateStatus_Operation,
+	}
+
+	data_ = &UpdateStatusResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by UpdatesFeed.
+const UpdatesFeed_Operation = `
+query UpdatesFeed ($first: Int!, $offset: Int!) {
+	chapters(filter: {inLibrary:{equalTo:true}}, order: [{by:FETCHED_AT,byType:DESC},{by:SOURCE_ORDER,byType:DESC}], first: $first, offset: $offset) {
+		totalCount
+		pageInfo {
+			hasNextPage
+		}
+		nodes {
+			id
+			name
+			fetchedAt
+			user {
+				isRead
+			}
+			manga {
+				id
+				title
+				user {
+					inLibraryAt
+				}
+			}
+		}
+	}
+}
+`
+
+// 更新页：书库里的作品最近抓到的章节，新的在前，分页取。
+// inLibraryAt 用来去掉加入书库（或迁移）时一并抓到的旧章节。
+func UpdatesFeed(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	first int,
+	offset int,
+) (data_ *UpdatesFeedResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UpdatesFeed",
+		Query:  UpdatesFeed_Operation,
+		Variables: &__UpdatesFeedInput{
+			First:  first,
+			Offset: offset,
+		},
+	}
+
+	data_ = &UpdatesFeedResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

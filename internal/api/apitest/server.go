@@ -4,6 +4,7 @@ package apitest
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,7 +48,23 @@ type Server struct {
 	BadPages                map[int]bool  // 这些页返回坏数据，测失败提示
 
 	WriteDelay time.Duration // 写进度、标已读的响应延迟，测写入排队
+	MoreDelay  time.Duration // 更新列表第二页起的响应延迟，测翻页途中整个重取
 	FailWrites bool          // 写进度、标已读都返回错误
+
+	// Now 是更新页章节抓取时间的基准，界面测试设成 Tester 的时钟，零值用当前时间
+	Now time.Time
+	// Added 是刚加进书库的那部（0 表示没有）：有 AddedChapters 话，都是加入那一刻抓的，
+	// 排在更新列表最上面但都不算更新
+	Added, AddedChapters int
+	// CheckTime 是检查更新要多久；0 表示每查一次进度完成一部
+	CheckTime time.Duration
+
+	// 检查更新：全部完成后记下检查时间（毫秒）
+	job        job
+	jobStart   time.Time
+	lastUpdate int64
+	ops        map[string]int
+	imgCount   int
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state  map[int]Chapter
@@ -140,8 +158,15 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if d := f.WriteDelay; d > 0 && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
 		time.Sleep(d)
 	}
+	if off, _ := req.Variables["offset"].(float64); req.OperationName == "UpdatesFeed" && off > 0 {
+		time.Sleep(f.MoreDelay)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.ops == nil {
+		f.ops = map[string]int{}
+	}
+	f.ops[req.OperationName]++
 	data := func(v string) { fmt.Fprintf(w, `{"data":%s}`, v) }
 	fail := func(msg string) { fmt.Fprintf(w, `{"errors":[{"message":%q}],"data":null}`, msg) }
 	switch req.OperationName {
@@ -192,7 +217,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
 				`"categories":{"nodes":[%s]},"user":{"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
 				`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"}}`,
-				i, m.Title, i, m.Author, cats, m.InLibraryAt, m.Unread, m.Downloaded, lastRead, m.FetchedAt, m.FetchedAt*1000-5000))
+				i, m.Title, i, m.Author, cats, f.inLibraryAt(i), m.Unread, m.Downloaded, lastRead, m.FetchedAt, m.FetchedAt*1000-5000))
 		}
 		data(`{"categories":{"nodes":[{"id":0,"name":"Default","default":true},{"id":1,"name":"在追","default":false},{"id":2,"name":"完结","default":false}]},` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
@@ -248,6 +273,38 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			out = append(out, f.chapterJSON(id))
 		}
 		data(`{"updateChapters":{"chapters":[` + strings.Join(out, ",") + `]}}`)
+	case "UpdatesFeed":
+		first, offset := int(req.Variables["first"].(float64)), int(req.Variables["offset"].(float64))
+		feed := f.feed()
+		var out []string
+		for i := offset; i < min(offset+first, len(feed)); i++ {
+			c := feed[i]
+			m := FakeManga(c.manga)
+			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"fetchedAt":"%d","user":{"isRead":%t},"manga":{"id":%d,"title":%q,"user":{"inLibraryAt":"%d"}}}`,
+				c.id, f.chapter(c.id).Name, c.fetched, f.chapter(c.id).Read, c.manga, m.Title, f.inLibraryAt(c.manga)))
+		}
+		data(fmt.Sprintf(`{"chapters":{"totalCount":%d,"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`,
+			len(feed), offset+first < len(feed), strings.Join(out, ",")))
+	case "LastUpdate":
+		if f.lastUpdate == 0 {
+			f.lastUpdate = f.now().Add(-3 * time.Hour).UnixMilli()
+		}
+		data(fmt.Sprintf(`{"lastUpdateTimestamp":{"timestamp":"%d"}}`, f.lastUpdate))
+	case "UpdateLibrary":
+		f.job, f.jobStart = job{running: true, total: f.Mangas}, time.Now()
+		data(`{"updateLibrary":{"updateStatus":` + f.job.json() + `}}`)
+	case "UpdateStatus":
+		if f.job.running {
+			f.job.finished++
+			if f.CheckTime > 0 {
+				f.job.finished = int(time.Since(f.jobStart) * time.Duration(f.job.total) / f.CheckTime)
+			}
+			if f.job.finished >= f.job.total {
+				f.job.running = false
+				f.lastUpdate = f.now().UnixMilli()
+			}
+		}
+		data(`{"libraryUpdateStatus":` + f.job.json() + `}`)
 	case "ChapterPages":
 		id := int(req.Variables["chapterId"].(float64))
 		var pages []string
@@ -258,6 +315,82 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail("unknown operation " + req.OperationName)
 	}
+}
+
+type job struct {
+	running         bool
+	finished, total int
+}
+
+func (j job) json() string {
+	return fmt.Sprintf(`{"jobsInfo":{"isRunning":%t,"finishedJobs":%d,"totalJobs":%d}}`, j.running, j.finished, j.total)
+}
+
+// inLibraryAt 是第 i 部加入书库的时间（秒）。
+func (f *Server) inLibraryAt(i int) int64 {
+	if i == f.Added {
+		return f.now().Add(time.Hour).Unix()
+	}
+	return FakeManga(i).InLibraryAt
+}
+
+// count 是第 i 部的话数。
+func (f *Server) count(i int) int {
+	if i == f.Added {
+		return f.AddedChapters
+	}
+	return f.Chapters
+}
+
+func (f *Server) now() time.Time {
+	if f.Now.IsZero() {
+		return time.Now()
+	}
+	return f.Now
+}
+
+type fed struct {
+	id, manga, order int
+	fetched          int64
+}
+
+// feed 是更新页的章节，按抓取时间从新到旧。第 1 话是加入书库那一刻抓的（不算更新）；
+// 其余从最新一话往前每两话一天，同一天里同一部有两话，都在当天凌晨，测试跑到几点都落在同一天。
+func (f *Server) feed() []fed {
+	y, mo, d := f.now().Date()
+	midnight := time.Date(y, mo, d, 0, 0, 0, 0, f.now().Location())
+	var out []fed
+	for i := 1; i <= f.Mangas; i++ {
+		for k := 1; k <= f.count(i); k++ {
+			at := f.inLibraryAt(i)
+			if k > 1 && i != f.Added {
+				day := (f.Chapters - k) / 2
+				at = midnight.AddDate(0, 0, -day).Add(time.Duration(k%2)*time.Minute*30 + time.Duration(i)*time.Second).Unix()
+			}
+			out = append(out, fed{ChapterID(i, k), i, k, at})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b fed) int {
+		if a.fetched != b.fetched {
+			return cmp.Compare(b.fetched, a.fetched)
+		}
+		return cmp.Compare(b.order, a.order)
+	})
+	return out
+}
+
+// Requests 是收到某个操作的次数。
+func (f *Server) Requests(op string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ops[op]
+}
+
+// ImageRequests 是收到的图片请求数（封面和漫画页）。
+func (f *Server) ImageRequests() int {
+	f.imgMu.Lock()
+	defer f.imgMu.Unlock()
+	return f.imgCount
 }
 
 // Manga 是假书库里第 i 部作品的数据，测试用它算出该有的排序和筛选结果。
@@ -336,11 +469,11 @@ func (f *Server) chapter(id int) Chapter {
 		return c
 	}
 	manga, k := id/1000, id%1000
-	return FakeChapters(manga, max(k, f.Chapters))[k-1]
+	return FakeChapters(manga, max(k, f.count(manga)))[k-1]
 }
 
 func (f *Server) chapters(manga int) []Chapter {
-	out := make([]Chapter, f.Chapters)
+	out := make([]Chapter, f.count(manga))
 	for k := range out {
 		out[k] = f.chapter(ChapterID(manga, k+1))
 	}
@@ -418,6 +551,7 @@ func (f *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 	}
 	key := fmt.Sprintf("%d-%dx%d", n, wd, ht)
 	f.imgMu.Lock()
+	f.imgCount++
 	b, ok := f.images[key]
 	f.imgMu.Unlock()
 	if !ok {
