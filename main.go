@@ -59,7 +59,22 @@ func main() {
 			quit:           mygo.App.Quit,
 			openAtLogin:    mygo.App.OpenAtLogin,
 			setOpenAtLogin: mygo.App.SetOpenAtLogin,
+			visible:        win.IsVisible,
+			notify: func(id, title, body string) {
+				n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body})
+				// 第一次发时系统可能要等用户允许，别卡住界面
+				go func() {
+					if err := n.Show(); err != nil {
+						log.Printf("通知发不出：%v", err)
+					}
+				}()
+			},
 		}
+		mygo.App.OnNotificationClick(func(id string) {
+			if id == noticeExpired {
+				show()
+			}
+		})
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if !a.allowClose() {
 				e.PreventDefault()

@@ -2,12 +2,14 @@ package main
 
 import "time"
 
-// shell 是要碰到系统的操作：窗口显隐、退出程序、开机启动。正式运行时接 mygo，测试里换成假的；
+// shell 是要碰到系统的操作：窗口显隐、退出程序、开机启动、系统通知。正式运行时接 mygo，测试里换成假的；
 // 没接上的（nil）什么都不做。
 type shell struct {
 	show, hide, quit func()
+	visible          func() bool
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
+	notify           func(id, title, body string)
 }
 
 func run(fn func()) {

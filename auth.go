@@ -96,14 +96,20 @@ func (a *app) login() {
 	})
 }
 
-// expired 在续期令牌失效时调用，回到登录页。
+// expired 在续期令牌失效时调用，回到登录页。窗口缩在托盘里时看不到，再发一条系统通知。
 func (a *app) expired(s *api.Session) {
 	if s != a.session || a.screen == screenLogin {
 		return
 	}
 	a.resetSession()
 	a.screen, a.message = screenLogin, "登录已过期，请重新登录"
+	if a.shell.visible != nil && !a.shell.visible() && a.shell.notify != nil {
+		a.shell.notify(noticeExpired, "Sukimi 需要重新登录", "登录已过期，点这里打开 Sukimi 重新登录")
+	}
 }
+
+// noticeExpired 是「登录已过期」通知的 id，点了它打开窗口。
+const noticeExpired = "login-expired"
 
 func (a *app) signOut() {
 	a.resetSession()
