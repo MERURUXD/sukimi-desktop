@@ -212,6 +212,7 @@ func TestExpiredLoginReturnsToLogin(t *testing.T) {
 func TestReaderPaging(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Pages = 8
+	h.a.cfg.Reading = "ltr"
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 8") })
@@ -219,13 +220,13 @@ func TestReaderPaging(t *testing.T) {
 		t.Errorf("没有打开第 1 话：%q", h.tt.Texts())
 	}
 	r := h.a.reader
-	h.until("预载", func() bool { return r.images[0] != nil && r.images[preloadAhead] != nil })
+	h.until("预载", func() bool { return r.pages[0].image != nil && r.pages[preloadAhead].image != nil })
 
 	for range 4 {
 		h.tt.Key(0, ui.KeyRight)
 	}
-	h.until("翻到第 5 页", func() bool { return h.tt.HasText("5 / 8") && r.images[4] != nil })
-	if r.images[0] != nil || r.images[1] != nil {
+	h.until("翻到第 5 页", func() bool { return h.tt.HasText("5 / 8") && r.pages[4].image != nil })
+	if r.pages[0].image != nil || r.pages[1].image != nil {
 		t.Error("翻远了的页没有丢掉")
 	}
 	h.tt.Key(0, ui.KeyLeft)
@@ -304,7 +305,7 @@ func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	}
 	h.fake.BadPages = nil
 	h.click("重试")
-	h.until("重试后显示", func() bool { return h.a.reader.images[0] != nil && !h.tt.HasText("这一页载入失败") })
+	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil && !h.tt.HasText("这一页载入失败") })
 }
 
 func TestSidebarSwitchesSections(t *testing.T) {
