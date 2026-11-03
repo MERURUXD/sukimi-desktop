@@ -66,6 +66,7 @@ type app struct {
 	updates    *updates
 
 	detail *detail // 书库里打开的作品详情，nil 表示在看封面
+	flight *flight // 正在飞的封面，见 flight.go
 	syncer *progress.Syncer
 	reader *reader
 }
@@ -162,30 +163,35 @@ func (a *app) view(c *ui.Context) {
 	}
 }
 
-// mainView 是侧栏加右边当前那一栏。
+// mainView 是侧栏加右边当前那一栏。详情页要把封面取色的背景铺满，所以各栏自己留边距。
 func (a *app) mainView(c *ui.Context) {
 	t := c.Theme()
+	a.flightTick(c)
 	ui.Row(c).Fill().Background(t.Background).Children(func() {
 		ui.Column(c).Width(200).FillHeight().Padding(12, 8).Gap(8).Background(t.Surface).Children(func() {
 			ui.Text(c, "Sukimi").Bold().Padding(4, 8)
 			a.nav(c)
 		})
-		ui.Column(c).Grow(1).FillHeight().Padding(16).Gap(12).Children(func() {
+		ui.Column(c).Grow(1).FillHeight().Children(func() {
 			if a.message != "" {
-				ui.Text(c, a.message).TextColor(t.Danger).Wrap()
+				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(16, 40, 0, 40)
+			}
+			page := func(view func(*ui.Context)) {
+				ui.Column(c).Grow(1).FillHeight().Padding(28, 40, 0, 40).Gap(16).Children(func() { view(c) })
 			}
 			switch a.section {
 			case sectionUpdate:
-				a.updatesView(c)
+				page(a.updatesView)
 			case sectionSettings:
-				a.settingsView(c)
+				page(a.settingsView)
 			default:
 				if a.detail != nil {
 					a.detailView(c)
 				} else {
-					a.libraryView(c)
+					page(a.libraryView)
 				}
 			}
 		})
+		a.flightView(c)
 	})
 }

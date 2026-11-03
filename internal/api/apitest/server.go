@@ -253,7 +253,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data(fmt.Sprintf(`{"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
 			`"description":%q,"genre":["奇幻","日常"],"status":%q,"source":{"displayName":"虚构图源"},"user":{"lastReadChapter":%s}},`+
 			`"chapters":{"nodes":[%s]}}`,
-			id, m.Title, id, m.Author, "这是"+m.Title+"的简介，内容全是虚构的。\n第二段用来看换行和展开。", status, lastRead, strings.Join(nodes, ",")))
+			id, m.Title, id, m.Author, "这是"+m.Title+"的简介，内容全是虚构的。"+strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8)+"\n第二段用来看换行。", status, lastRead, strings.Join(nodes, ",")))
 	case "SaveProgress":
 		id := int(req.Variables["id"].(float64))
 		w := Write{Op: "SaveProgress", IDs: []int{id}}

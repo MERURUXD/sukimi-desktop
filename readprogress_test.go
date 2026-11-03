@@ -24,6 +24,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 	h.until("书库", func() bool { return h.tt.HasText(title) })
 	h.click(title)
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
 	return h
 }
 
@@ -144,7 +145,7 @@ func TestProgressFailureIsShown(t *testing.T) {
 
 func TestMarkChaptersFromDetail(t *testing.T) {
 	h := progressHarness(t, 2)
-	if err := h.tt.RightClick("第 3 话"); err != nil {
+	if err := h.tt.RightClick("第 3 话 · 未读"); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.tt.ChooseMenuItem("标为已读"); err != nil {

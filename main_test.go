@@ -116,7 +116,14 @@ func (h *harness) openReader(title, row string) {
 	h.until("书库", func() bool { return h.tt.HasText(title) })
 	h.click(title)
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(row) })
+	h.settle()
 	h.click(row)
+}
+
+// settle 让详情页上移淡入的动画走完：测试时钟不走，内容就一直是透明的，点不到。
+func (h *harness) settle() {
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
 }
 
 func (h *harness) coversLoaded() bool {
@@ -330,6 +337,8 @@ func TestReaderReturnsToSection(t *testing.T) {
 	if h.a.section != sectionLib {
 		t.Errorf("返回后停在 %q", h.a.section)
 	}
+	// 从阅读器回来的第一帧还点不到「返回书库」（详情页整页是列表，可能是行位置下一帧才定），多走一帧
+	h.tt.Frame()
 	h.click("返回书库")
 	h.until("回到书库", func() bool { return h.a.detail == nil && h.tt.HasText("虚构作品 3") })
 }
@@ -345,8 +354,9 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 		t.Errorf("打开的不是第 2 话：%q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	for _, want := range []string{"第 3 话", "第 2 话 · 读到第 3 页", "第 1 话 · 已读", "共 3 话 · 未读 2", "乙作者 · 连载中 · 虚构图源", "展开简介"} {
+	// 简介三行放不下才有「展开简介」，要排过一次版才知道
+	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("展开简介") })
+	for _, want := range []string{"第 3 话", "第 2 话 · 读到第 3 页", "第 1 话 · 已读", "共 3 话 · 未读 2", "乙作者 · 连载中 · 虚构图源"} {
 		if !h.tt.HasText(want) {
 			t.Errorf("详情页没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
@@ -402,7 +412,7 @@ func (h *harness) search(text string) {
 
 func shownTitles(h *harness) []string { return titles(h.a.visible) }
 
-func TestLibraryCategoriesSearchAndFilters(t *testing.T) {
+func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 12
 	h.connect()
@@ -413,8 +423,8 @@ func TestLibraryCategoriesSearchAndFilters(t *testing.T) {
 			t.Errorf("没有分类 %q；界面文字 %q", tab, h.tt.Texts())
 		}
 	}
-	if !h.tt.HasText("3") {
-		t.Error("没有显示未读数角标")
+	if !h.tt.HasText("3 话未读") {
+		t.Error("书名下面没有显示未读数")
 	}
 	h.click("在追 4")
 	h.until("在追", func() bool { return len(h.a.visible) == 4 })
@@ -423,11 +433,8 @@ func TestLibraryCategoriesSearchAndFilters(t *testing.T) {
 			t.Errorf("在追里出现了 %s", m.title)
 		}
 	}
-	h.click("未读")
-	h.until("在追且未读", func() bool { return len(h.a.visible) == 3 }) // 1、7、10；4 没有未读
 	h.click("全部 12")
-	h.until("全部且未读", func() bool { return len(h.a.visible) == 9 })
-	h.click("未读")
+	h.until("全部", func() bool { return len(h.a.visible) == 12 })
 	h.search("乙作者")
 	h.until("搜作者", func() bool { return len(h.a.visible) == 4 }) // 1、4、7、10
 	h.search("没有这部")

@@ -64,7 +64,7 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	if h.tt.HasText("第 1 话") {
 		t.Error("加入书库时一并抓到的第 1 话也列出来了")
 	}
-	h.click("● 虚构作品 2")
+	h.click("虚构作品 2，未读")
 	h.until("展开", func() bool { return h.tt.HasText("第 5 话") && h.tt.HasText("第 4 话") })
 	if got := h.shown()[1:4]; !slices.Equal(got, []string{"m2x2", "c2005", "c2004"}) {
 		t.Errorf("展开后 %q", got)
@@ -109,8 +109,8 @@ func TestUpdatesStalePageDropped(t *testing.T) {
 
 func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	h := updatesHarness(t, 3)
-	h.click("● 虚构作品 1")
-	h.click("● 第 5 话")
+	h.click("虚构作品 1，未读")
+	h.click("第 5 话，未读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 5 话") })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown) // 最后一页，标已读
@@ -173,7 +173,7 @@ func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	h.click("更新")
-	h.until("后面的更新", func() bool { return h.tt.HasText("● 虚构作品 1") })
+	h.until("后面的更新", func() bool { return h.tt.HasText("虚构作品 1，未读") })
 	for _, r := range h.a.updates.rows {
 		if r.manga == 3 {
 			t.Fatalf("刚加入时抓的第 %d 话也列出来了", r.id)

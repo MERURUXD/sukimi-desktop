@@ -36,13 +36,12 @@ type category struct {
 	isDefault bool
 }
 
-// shelf 是书库的分类、搜索、排序和筛选，只在本机算，不发请求。
+// shelf 是书库的分类、搜索和排序，只在本机算，不发请求。
 type shelf struct {
-	category           int // 分类 id，allCategories 表示全部
-	query              string
-	sort               string // 见 librarySorts
-	desc               bool
-	unread, downloaded bool
+	category int // 分类 id，allCategories 表示全部
+	query    string
+	sort     string // 见 librarySorts
+	desc     bool
 }
 
 const allCategories = -1
@@ -102,9 +101,7 @@ func (s shelf) apply(all []*manga, defaultID int) []*manga {
 	q := strings.ToLower(strings.TrimSpace(s.query))
 	var out []*manga
 	for _, m := range all {
-		if !m.inCategory(s.category, defaultID) ||
-			s.unread && m.unread == 0 || s.downloaded && m.downloaded == 0 ||
-			q != "" && !strings.Contains(m.search, q) {
+		if !m.inCategory(s.category, defaultID) || q != "" && !strings.Contains(m.search, q) {
 			continue
 		}
 		out = append(out, m)
@@ -376,12 +373,13 @@ func (a *app) tabs(def int) []tab {
 
 func (a *app) libraryView(c *ui.Context) {
 	t := c.Theme()
-	if a.busy && len(a.mangas) == 0 {
-		ui.Spinner(c)
-		return
-	}
 	if len(a.mangas) == 0 {
-		ui.Text(c, "书库里还没有作品").TextColor(t.TextMuted)
+		pageTitle(c, "书库", "")
+		if a.busy {
+			ui.Spinner(c)
+		} else {
+			ui.Text(c, "书库里还没有作品").TextColor(t.TextMuted)
+		}
 		return
 	}
 	a.refreshShelf()
@@ -389,26 +387,69 @@ func (a *app) libraryView(c *ui.Context) {
 	// 工具栏里的输入可能刚改了条件
 	a.refreshShelf()
 	if len(a.visible) == 0 {
-		ui.Text(c, "没有符合条件的作品").TextColor(t.TextMuted)
+		ui.Text(c, "没有符合条件的作品").TextColor(t.TextMuted).Padding(80, 0)
 		return
 	}
 	now := c.Now()
-	ui.GridView(c, &a.grid, len(a.visible), 140, 250, func(i int) {
+	var since time.Time
+	if f := a.flight; f != nil && !f.toDetail {
+		since = f.start
+	}
+	ui.GridView(c, &a.grid, len(a.visible), 140, 272, func(i int) {
 		m := a.visible[i]
 		a.wantCover(m)
-		ui.Column(c).Gap(6).Grow(1).Children(func() {
-			ui.Box(c).AspectRatio(3.0 / 4).Radius(6).Background(t.Surface).Children(func() {
+		var from ui.Rect // 上一帧封面的位置，点开时从这里飞出去
+		tile := ui.Column(c).Gap(8).Grow(1).Children(func() {
+			cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(6).Background(t.Surface).Children(func() {
 				if m.image != nil {
 					ui.Image(c, m.image).Fill().Fit(ui.Cover).Radius(6).Label(m.title)
 					a.releaseLater(c, m, now)
 				}
-				if m.unread > 0 {
-					ui.Badge(c, strconv.Itoa(m.unread)).Absolute().Top(6).Right(6).Label(strconv.Itoa(m.unread) + " 话未读")
+				if m.downloaded > 0 {
+					// 浮在封面上，深浅色都用深底白字才看得清
+					ui.Box(c).Absolute().Right(6).Bottom(6).Size(22, 22).Radius(11).Center().
+						Background(ui.RGBA(15, 15, 16, 0.6)).TextColor(ui.Hex("#f2f2f3")).Children(func() {
+						ui.Icon(c, iconDownloaded).Size(12, 12)
+					})
 				}
 			})
+			from = cover.Bounds()
+			a.flyingTo(m, false, cover)
 			ui.Text(c, m.title).SingleLine().FontSize(13)
-		}).OnClick(func() { a.openDetail(m) })
+			unreadLine(c, m.unread, "已读完")
+		}).OnClick(func() {
+			a.flight = &flight{m: m, from: from, toDetail: true}
+			a.openDetail(m)
+		})
+		// 封面飞回来时，其他格子很快淡入，不和飞着的那张抢
+		if !since.IsZero() && a.flight.m != m {
+			rise(c, tile, since, 0, 0)
+		}
 	}).Grow(1)
+}
+
+// pageTitle 是各栏左上角的大标题，后面可跟一行灰字。
+func pageTitle(c *ui.Context, title, note string) ui.Element {
+	return ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
+		ui.Text(c, title).FontSize(26).FontWeight(600)
+		if note != "" {
+			ui.Text(c, note).FontSize(13).TextColor(c.Theme().TextMuted)
+		}
+	})
+}
+
+// unreadLine 是书名下面那行：有未读时一个圆点加「n 话未读」，没有时灰字 none。
+// 未读数原来是封面角上的角标，和封面混在一起看不清，挪到这里。
+func unreadLine(c *ui.Context, unread int, none string) {
+	t := c.Theme()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		if unread == 0 {
+			ui.Text(c, none).FontSize(12).TextColor(t.TextMuted)
+			return
+		}
+		ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
+		ui.Text(c, strconv.Itoa(unread)+" 话未读").FontSize(12)
+	})
 }
 
 // releaseLater 在封面显示满 releaseAfter 后丢掉 CPU 里的像素：显卡已经有一份，书库大了也不占内存。
@@ -427,23 +468,16 @@ func (a *app) releaseLater(c *ui.Context, m *manga, now time.Time) {
 	}
 }
 
+var (
+	iconDownloaded = lucide(`<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>`)
+	iconSortDesc   = lucide(`<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>`)
+	iconSortAsc    = lucide(`<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="M11 12h4"/><path d="M11 16h7"/><path d="M11 20h10"/>`)
+)
+
 func (a *app) toolbar(c *ui.Context) {
-	if tabs := a.cache.tabs; tabs != nil {
-		i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
-		names := make([]string, len(tabs))
-		for k, t := range tabs {
-			names[k] = t.name
-		}
-		if ui.Segmented(c.Key("category"), &i, names...).Label("分类").Changed() {
-			a.shelf.category = tabs[i].id
-			a.grid.ScrollTo(0, ui.Start)
-		}
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("搜索书名或作者").Width(220)
-		ui.Toggle(c, &a.shelf.unread, "未读")
-		ui.Toggle(c, &a.shelf.downloaded, "已下载")
-		ui.Box(c).Grow(1)
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		pageTitle(c, "书库", strconv.Itoa(len(a.visible))+" 部").Grow(1)
+		ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("搜索书名或作者").Width(240)
 		names := make([]string, len(librarySorts))
 		for k, s := range librarySorts {
 			names[k] = s.label
@@ -454,15 +488,28 @@ func (a *app) toolbar(c *ui.Context) {
 			a.shelf.sort, a.shelf.desc = s.key, s.desc
 			a.saveSort()
 		}
-		dir := "升序"
+		dir, icon := "升序", iconSortAsc
 		if a.shelf.desc {
-			dir = "降序"
+			dir, icon = "降序", iconSortDesc
 		}
-		ui.Button(c, dir).OnClick(func() {
+		ui.Button(c, "").Label(dir).Tooltip(dir).Children(func() { ui.Icon(c, icon).Size(16, 16) }).OnClick(func() {
 			a.shelf.desc = !a.shelf.desc
 			a.saveSort()
 		})
 	})
+	if tabs := a.cache.tabs; tabs != nil {
+		i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
+		names := make([]string, len(tabs))
+		for k, t := range tabs {
+			names[k] = t.name
+		}
+		ui.Row(c).Children(func() {
+			if ui.Segmented(c.Key("category"), &i, names...).Label("分类").Changed() {
+				a.shelf.category = tabs[i].id
+				a.grid.ScrollTo(0, ui.Start)
+			}
+		})
+	}
 }
 
 // saveSort 记住排序，下次打开还是这样排；分类和筛选不记。

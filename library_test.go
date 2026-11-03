@@ -62,8 +62,6 @@ func TestShelfFilters(t *testing.T) {
 		{"其他分类", shelf{category: 5}, []string{"A"}},
 		{"搜作者", shelf{category: allCategories, query: " 张三 "}, []string{"A", "C"}},
 		{"搜书名不分大小写", shelf{category: allCategories, query: "b"}, []string{"B"}},
-		{"未读", shelf{category: allCategories, unread: true}, []string{"A", "C"}},
-		{"未读且已下载", shelf{category: allCategories, unread: true, downloaded: true}, []string{"C"}},
 	}
 	for _, tc := range cases {
 		tc.s.sort = "title"

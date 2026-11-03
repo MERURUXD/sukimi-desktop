@@ -361,23 +361,48 @@ func ago(t, now time.Time) string {
 	return strconv.Itoa(int(d.Hours()/24)) + " 天前"
 }
 
+var (
+	iconRefresh  = lucide(`<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>`)
+	iconChevron  = lucide(`<path d="m9 6 6 6-6 6"/>`)
+	iconChevDown = lucide(`<path d="m6 9 6 6 6-6"/>`)
+)
+
+// 行悬停时的底色，深浅色都只是一层淡灰
+var rowHover = ui.RGBA(128, 128, 128, 0.1)
+
 func (a *app) updatesView(c *ui.Context) {
 	u, t, now := a.openUpdates(), c.Theme(), c.Now()
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		var status string
-		switch {
-		case a.job != nil && a.job.running:
-			status = "正在检查：" + strconv.Itoa(a.job.done) + " / " + strconv.Itoa(a.job.total)
-		case u.lastCheck > 0:
-			status = "上次检查：" + ago(time.UnixMilli(u.lastCheck), now)
-			c.After(time.Minute) // 「几分钟前」要跟着走
-		}
-		if !a.live {
-			status = joinNonEmpty(" · ", status, "实时推送未连接")
-		}
-		ui.Text(c, status).FontSize(13).TextColor(t.TextMuted).Grow(1)
-		check := ui.Button(c, "检查更新")
-		if a.job != nil && a.job.running {
+	running := a.job != nil && a.job.running
+	ui.Row(c).Gap(16).AlignItems(ui.End).MaxWidth(880).Padding(0, 0, 4, 0).Children(func() {
+		ui.Column(c).Grow(1).Gap(6).Children(func() {
+			pageTitle(c, "更新", "")
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+				if running {
+					ui.Text(c, "正在检查："+strconv.Itoa(a.job.done)+" / "+strconv.Itoa(a.job.total)).FontSize(13).TextColor(t.TextMuted)
+					if a.job.total > 0 {
+						ui.Progress(c, float64(a.job.done)/float64(a.job.total)).Width(140).Label("检查进度")
+					}
+					return
+				}
+				live := "实时推送已连接"
+				if !a.live {
+					live = "实时推送未连接"
+				}
+				status := live
+				if u.lastCheck > 0 {
+					status = "上次检查：" + ago(time.UnixMilli(u.lastCheck), now) + " · " + live
+					c.After(time.Minute) // 「几分钟前」要跟着走
+				}
+				ui.Text(c, status).FontSize(13).TextColor(t.TextMuted)
+			})
+		})
+		check := ui.PrimaryButton(c, "").Label("检查更新").Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconRefresh).Size(16, 16)
+				ui.Text(c, "检查更新").FontWeight(600)
+			})
+		})
+		if running {
 			check.Disabled(true)
 		}
 		check.OnClick(a.checkUpdates)
@@ -408,8 +433,8 @@ func (a *app) updatesView(c *ui.Context) {
 		r := rows[i]
 		switch r.kind {
 		case rowDay:
-			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Padding(18, 4, 6, 4).Children(func() {
-				ui.Text(c, r.day).FontSize(16).Bold()
+			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Padding(22, 10, 8, 10).Children(func() {
+				ui.Text(c, r.day).FontSize(16).FontWeight(600)
 				ui.Text(c, strconv.Itoa(r.count)+" 话").FontSize(12).TextColor(t.TextMuted)
 			})
 		case rowManga:
@@ -417,23 +442,46 @@ func (a *app) updatesView(c *ui.Context) {
 		case rowChapter:
 			a.updateRowView(c, u, r, nil, now)
 		}
-	}).Grow(1)
+	}).Grow(1).MaxWidth(880)
 }
 
 func (a *app) updateRowView(c *ui.Context, u *updates, r updateRow, m *manga, now time.Time) {
 	t := c.Theme()
 	first := u.rows[r.idx[0]]
 	read := u.readRank(r.idx) == 1
-	color := t.Text
-	if read {
-		color = t.TextMuted
-	}
 	group := r.kind == rowManga && len(r.idx) > 1
-	ui.Row(c).Padding(6, 4).Gap(12).AlignItems(ui.Center).Children(func() {
+	title, sub := first.title, first.name
+	switch {
+	case r.nested:
+		title, sub = first.name, ""
+	case group:
+		sub = strconv.Itoa(len(r.idx)) + " 话 · 最新 " + first.name
+	}
+	label := time.Unix(first.fetched, 0).Format("15:04")
+	if u.opening == first.id {
+		label = "正在打开…"
+	}
+	row := ui.Row(c).Radius(10).Gap(12).AlignItems(ui.Center)
+	if r.nested {
+		// 展开的一话和作品行的书名对齐：左边让出封面和间距
+		row.Padding(0, 10, 0, 68).MinHeight(38).Gap(8)
+	} else {
+		row.Padding(8, 10)
+	}
+	if read {
+		row.Label(title + "，已读")
+	} else {
+		row.Label(title + "，未读")
+	}
+	row.Children(func() {
 		if r.nested {
-			ui.Box(c).Width(46)
+			unreadDot(c, !read, 6)
+			name := ui.Text(c, title).FontSize(13).SingleLine().Grow(1)
+			if read {
+				name.TextColor(t.TextMuted)
+			}
 		} else {
-			ui.Box(c).Width(46).AspectRatio(3.0 / 4).Radius(4).Background(t.Surface).Clip().Children(func() {
+			ui.Box(c).Width(46).AspectRatio(3.0 / 4).Radius(5).Background(t.Surface).Clip().Children(func() {
 				if m == nil {
 					return
 				}
@@ -442,29 +490,39 @@ func (a *app) updateRowView(c *ui.Context, u *updates, r updateRow, m *manga, no
 					ui.Image(c, m.image).Fill().Fit(ui.Cover).Label(m.title + " 的封面")
 				}
 			})
-		}
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			title, sub := first.title, first.name
-			switch {
-			case r.nested:
-				title, sub = first.name, ""
-			case group:
-				sub = strconv.Itoa(len(r.idx)) + " 话 · 最新 " + first.name
-			}
-			if !read {
-				title = "● " + title
-			}
-			ui.Text(c, title).TextColor(color).SingleLine()
-			if sub != "" {
-				ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
-			}
-		})
-		label := time.Unix(first.fetched, 0).Format("15:04")
-		if u.opening == first.id {
-			label = "正在打开…"
+			ui.Column(c).Grow(1).Gap(3).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					if !read {
+						unreadDot(c, true, 7)
+					}
+					name := ui.Text(c, title).SingleLine()
+					if read {
+						name.TextColor(t.TextMuted)
+					} else {
+						name.FontWeight(600)
+					}
+				})
+				if sub != "" {
+					ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				}
+			})
 		}
 		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted)
-	}).OnClick(func() {
+		if !r.nested {
+			ui.Box(c).Width(16).Center().TextColor(t.TextMuted).Children(func() {
+				switch {
+				case group && u.open[first.id]:
+					ui.Icon(c, iconChevDown).Size(16, 16)
+				case group:
+					ui.Icon(c, iconChevron).Size(16, 16)
+				}
+			})
+		}
+	})
+	if row.Hovered() {
+		row.Background(rowHover)
+	}
+	row.OnClick(func() {
 		if group {
 			u.open[first.id] = !u.open[first.id]
 			u.rev++
@@ -477,4 +535,12 @@ func (a *app) updateRowView(c *ui.Context, u *updates, r updateRow, m *manga, no
 			a.openDetail(m)
 		}
 	})
+}
+
+// unreadDot 是没读的那个圆点；读过时留出同样的位置，行与行对齐。
+func unreadDot(c *ui.Context, on bool, size float32) {
+	dot := ui.Box(c).Size(size, size).Radius(size / 2)
+	if on {
+		dot.Background(c.Theme().Text)
+	}
 }

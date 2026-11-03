@@ -60,8 +60,8 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.connect()
 	h.until("角标", func() bool { return h.tt.HasText("11 话更新没读") }) // 每部第 2～5 话是更新，假书库里有一话读过
 	h.click("更新")
-	h.click("● 虚构作品 1")
-	h.click("● 第 5 话")
+	h.click("虚构作品 1，未读")
+	h.click("第 5 话，未读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
