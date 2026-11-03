@@ -123,7 +123,15 @@ func (a *app) trackProgress() {
 		}
 		r.back = r.cur >= 0 && p.ch < r.cur
 		r.cur, r.openedPage, r.turned = p.ch, p.num, false
+		r.tracked = spot{num: -1}
 	}
+	// 位置没变就不再记：接上下一话等也会走到这里，那时服务端可能还没回，
+	// 拿它记着的页码比会把在路上的那条再写一遍
+	at := spot{p.num, r.atEnd()}
+	if at == r.tracked {
+		return
+	}
+	r.tracked = at
 	r.curTotal = p.total
 	if p.num != r.openedPage {
 		r.turned = true
@@ -134,13 +142,19 @@ func (a *app) trackProgress() {
 		sync.Clear(ch.id)
 		return
 	}
-	w, ok := progress.At(progress.Chapter{Page: ch.lastPage, Read: ch.read}, p.num, r.atEnd())
+	w, ok := progress.At(progress.Chapter{Page: ch.lastPage, Read: ch.read}, p.num, at.end)
 	if !ok {
 		sync.Clear(ch.id)
 		return
 	}
 	w.Chapter = ch.id
 	sync.Set(w)
+}
+
+// spot 是跟踪到的位置：这一话的第几页、是不是读到了结尾。
+type spot struct {
+	num int
+	end bool
 }
 
 // justLooking：进到这一话后还没翻页，又是重看已读的（不把上次的页码盖成第 1 页）

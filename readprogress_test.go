@@ -268,3 +268,27 @@ func TestPeekingBackDoesNotMarkPreviousRead(t *testing.T) {
 		t.Error("往回看了一眼上一话又翻回来，就把上一话标成了已读")
 	}
 }
+
+// 提前接上下一话时阅读器会再跟踪一次当前页，同一条进度不该再写一遍
+func TestSameProgressWrittenOnce(t *testing.T) {
+	h := progressHarness(t, 6)
+	h.fake.Pages = 6
+	h.read("开始阅读 · 第 1 话")
+	// 第 2 话的页面正好在第 4 页的进度写在路上时到
+	h.fake.WriteDelay, h.fake.PagesDelay = 300*time.Millisecond, 150*time.Millisecond
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Key(0, ui.KeyPageDown) // 快到末尾，提前接上第 2 话
+	h.until("接上第 2 话", func() bool { return len(h.a.reader.pages) == 12 })
+	time.Sleep(5 * progressDelay)
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	n := 0
+	for _, s := range h.saves() {
+		if s == itoa(apitest.ChapterID(6, 1))+":3" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("第 4 页的进度写了 %d 次：%q", n, h.saves())
+	}
+}

@@ -45,6 +45,7 @@ type reader struct {
 	openedPage int
 	turned     bool
 	back       bool
+	tracked    spot // 上次跟踪到的位置，没变就不再记
 
 	// 分页的缩放：1 是整页放进窗口；pan 是图片中心偏离窗口中心多少
 	zoom, panX, panY float32

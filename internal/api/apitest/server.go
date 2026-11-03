@@ -49,6 +49,7 @@ type Server struct {
 
 	WriteDelay time.Duration // 写进度、标已读的响应延迟，测写入排队
 	MoreDelay  time.Duration // 更新列表第二页起的响应延迟，测翻页途中整个重取
+	PagesDelay time.Duration // 取一话页面列表的响应延迟
 	FailWrites bool          // 写进度、标已读都返回错误
 
 	// Now 是更新页章节抓取时间的基准，界面测试设成 Tester 的时钟，零值用当前时间
@@ -157,6 +158,9 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.NewDecoder(r.Body).Decode(&req)
 	if d := f.WriteDelay; d > 0 && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
 		time.Sleep(d)
+	}
+	if req.OperationName == "ChapterPages" {
+		time.Sleep(f.PagesDelay)
 	}
 	if off, _ := req.Variables["offset"].(float64); req.OperationName == "UpdatesFeed" && off > 0 {
 		time.Sleep(f.MoreDelay)
