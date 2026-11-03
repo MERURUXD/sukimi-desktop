@@ -38,11 +38,13 @@ type reader struct {
 	fetching map[int]int
 	notice   string // 顶栏上的提示，如换话失败
 
-	// 进度：cur 是正在记进度的那一话（-1 还没有），共 curTotal 页；打开时停在 openedPage，翻过页 turned 才为真
+	// 进度：cur 是正在记进度的那一话（-1 还没有），共 curTotal 页；打开时停在 openedPage，翻过页 turned 才为真；
+	// back 是往回翻进这一话的
 	cur        int
 	curTotal   int
 	openedPage int
 	turned     bool
+	back       bool
 
 	// 分页的缩放：1 是整页放进窗口；pan 是图片中心偏离窗口中心多少
 	zoom, panX, panY float32

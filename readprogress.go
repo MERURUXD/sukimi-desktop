@@ -92,6 +92,7 @@ func (a *app) trackProgress() {
 		if r.cur >= 0 {
 			a.leaveChapter(r.cur, p.ch)
 		}
+		r.back = r.cur >= 0 && p.ch < r.cur
 		r.cur, r.openedPage, r.turned = p.ch, p.num, false
 	}
 	r.curTotal = p.total
@@ -100,9 +101,7 @@ func (a *app) trackProgress() {
 	}
 	ch := r.d.chapters[p.ch]
 	sync := a.progress()
-	// 进到一话后还没翻页就不写：打开已读的那话不把上次的页码盖成第 1 页，
-	// 往回翻进上一话的末页也不算把它读完了
-	if !r.turned {
+	if r.justLooking(ch) {
 		sync.Clear(ch.id)
 		return
 	}
@@ -113,6 +112,12 @@ func (a *app) trackProgress() {
 	}
 	w.Chapter = ch.id
 	sync.Set(w)
+}
+
+// justLooking：进到这一话后还没翻页，又是重看已读的（不把上次的页码盖成第 1 页）
+// 或往回翻进来的（停在末页不算读完），这时什么都不写。
+func (r *reader) justLooking(c chapter) bool {
+	return !r.turned && (c.read || r.back)
 }
 
 // atEnd：读到了当前这一话的最后一页。长条里最后一页露出来就算。
@@ -132,6 +137,10 @@ func (r *reader) atEnd() bool {
 func (a *app) leaveChapter(from, to int) {
 	r, sync := a.reader, a.progress()
 	c := r.d.chapters[from]
+	if r.justLooking(c) {
+		sync.Flush()
+		return
+	}
 	// 换话可能已经把 from 的页换掉了，页数用跟踪时记下的
 	if w, ok := progress.OnLeave(progress.Chapter{Page: c.lastPage, Read: c.read}, to > from, r.curTotal-1); ok {
 		w.Chapter = c.id

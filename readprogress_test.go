@@ -243,3 +243,28 @@ func TestUnreadCountUpdatesAfterDetailClosed(t *testing.T) {
 	h.click("返回书库")
 	h.until("书库未读数", func() bool { return m.unread == 0 && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
 }
+
+// 只有一页的话一打开就在最后一页，关掉阅读器也要标已读（最后一话没有「下一话」可以补标）
+func TestSinglePageChapterMarkedReadOnClose(t *testing.T) {
+	h := progressHarness(t, 6)
+	h.fake.Pages = 1
+	h.read("第 3 话")
+	h.until("打开", func() bool { return h.tt.HasText("1 / 1") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("标已读", func() bool { return h.fake.ChapterState(apitest.ChapterID(6, 3)).Read })
+}
+
+// 往回翻进上一话末页再翻回来，只是看了一眼，上一话不算读完
+func TestPeekingBackDoesNotMarkPreviousRead(t *testing.T) {
+	h := progressHarness(t, 6)
+	h.read("第 2 话")
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("退到第 1 话末页", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("回到第 2 话", func() bool { return h.tt.HasText("虚构作品 6 · 第 2 话") && h.tt.HasText("1 / 3") })
+	time.Sleep(5 * progressDelay)
+	h.until("写完", func() bool { return !h.a.progress().Pending() })
+	if h.fake.ChapterState(apitest.ChapterID(6, 1)).Read {
+		t.Error("往回看了一眼上一话又翻回来，就把上一话标成了已读")
+	}
+}
