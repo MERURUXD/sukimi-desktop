@@ -311,6 +311,16 @@ func (u *updates) build(now time.Time) []updateRow {
 	return out
 }
 
+// unread 数已取到的更新里有几话没读；后面还有没取的页时 more 为真，实际可能更多。
+func (u *updates) unread() (n int, more bool) {
+	for _, r := range u.rows {
+		if !r.read {
+			n++
+		}
+	}
+	return n, u.more
+}
+
 // readRank：组里有没读的排 0，全读完排 1。
 func (u *updates) readRank(g []int) int {
 	for _, k := range g {

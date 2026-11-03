@@ -124,6 +124,7 @@ func (a *app) enterMain() {
 	a.screen, a.section, a.message = screenMain, sectionLib, ""
 	a.loadLibrary()
 	a.subscribe()
+	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
 }
 
 // 设计约定：强调色深色模式用白、浅色模式用墨，不用 mygo 默认的蓝。
@@ -167,14 +168,7 @@ func (a *app) mainView(c *ui.Context) {
 	ui.Row(c).Fill().Background(t.Background).Children(func() {
 		ui.Column(c).Width(200).FillHeight().Padding(12, 8).Gap(8).Background(t.Surface).Children(func() {
 			ui.Text(c, "Sukimi").Bold().Padding(4, 8)
-			ui.Sidebar(c, &a.section, func() {
-				ui.SidebarItem(c, sectionLib, nil, "书库")
-				ui.SidebarItem(c, sectionUpdate, nil, "更新")
-			}).Grow(1)
-			// 设置单独放在底下，两个侧栏共用同一个选中项
-			ui.Sidebar(c.Key("bottom"), &a.section, func() {
-				ui.SidebarItem(c, sectionSettings, nil, "设置")
-			})
+			a.nav(c)
 		})
 		ui.Column(c).Grow(1).FillHeight().Padding(16).Gap(12).Children(func() {
 			if a.message != "" {
