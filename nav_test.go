@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -20,6 +21,34 @@ func TestNavArrowsReachSettings(t *testing.T) {
 		h.until("换到 "+step.want, func() bool { return h.a.section == step.want })
 	}
 	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
+	if r, _ := h.tt.Find("设置"); r.Y < 600 { // 窗口高 700
+		t.Errorf("设置没放到侧栏最底下：在 y=%v", r.Y)
+	}
+}
+
+// 侧栏有焦点时，选中项在深色模式下不铺白底（mygo 侧栏默认铺强调色，我们的强调色深色是白）
+func TestNavSelectedNotWhiteInDark(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.tt.SetDark(true)
+	h.click("更新")
+	h.until("更新页", func() bool { return h.tt.HasText("检查更新") })
+	h.tt.Advance(time.Second) // 底色有过渡动画，测试时钟不走就停在起点
+	r, _ := h.tt.Find("更新")
+	img := h.tt.Image()
+	if px := img.RGBAAt(int(r.X+r.W+8), int(r.Y+r.H/2)); px.R > 128 {
+		t.Errorf("深色模式下选中项的底色是 %v，太亮", px)
+	}
+	var brightest uint8
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			brightest = max(brightest, img.RGBAAt(x, y).R)
+		}
+	}
+	if brightest < 180 {
+		t.Errorf("深色模式下选中项的字看不清：最亮的一点只有 %d", brightest)
+	}
 }
 
 // 没进过更新页，侧栏也显示有几话更新没读；读掉一话就少一
