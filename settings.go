@@ -16,7 +16,11 @@ func (a *app) settingsView(c *ui.Context) {
 	ui.Column(c).Gap(20).Padding(8, 0).Children(func() {
 		settingRow(c, "服务端", func() {
 			addr := strings.TrimPrefix(strings.TrimPrefix(a.server, "https://"), "http://")
-			ui.Text(c, addr+" · "+a.info.Version).TextColor(t.TextMuted).SingleLine().Grow(1)
+			version := a.info.Version
+			if _, known := api.ServerTooOld(version); !known {
+				version += "（认不出版本号，可能不兼容）"
+			}
+			ui.Text(c, addr+" · "+version).TextColor(t.TextMuted).SingleLine().Grow(1)
 			ui.Button(c, "更换服务端").OnClick(a.changeServer)
 			if a.info.Auth == api.AuthLogin {
 				ui.Button(c, "退出登录").OnClick(a.signOut)

@@ -36,6 +36,7 @@ type Server struct {
 	seq       int
 	lastAuth  string
 
+	Version  string        // 服务端报的版本号，默认 api.MinServerVersion 那一版
 	TTL      time.Duration // access token 有效期，默认 5 分钟
 	Mangas   int           // 书库里的作品数，默认 3
 	Chapters int           // 每部的话数，默认 2
@@ -175,7 +176,11 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fail := func(msg string) { fmt.Fprintf(w, `{"errors":[{"message":%q}],"data":null}`, msg) }
 	switch req.OperationName {
 	case "AboutServer":
-		data(`{"aboutServer":{"name":"Suwayomi-Server","version":"v2.4.0-test"}}`)
+		v := f.Version
+		if v == "" {
+			v = "v2.4.2366"
+		}
+		data(fmt.Sprintf(`{"aboutServer":{"name":"Suwayomi-Server","version":%q}}`, v))
 		return
 	case "Login":
 		if req.Variables["username"] != Username || req.Variables["password"] != Password {

@@ -30,6 +30,12 @@ func (a *app) connect() {
 	switched := a.cfg.Server != addr
 	a.later(func() func() {
 		info, err := api.Probe(ctx, addr)
+		if old, _ := api.ServerTooOld(info.Version); old {
+			// 太旧的服务端缺字段，进去也是一串报错，先说清楚要升级
+			return func() {
+				a.busy, a.message = false, "服务端版本 "+info.Version+" 太旧，Sukimi 需要 "+api.MinServerVersion+" 或更新的版本，请先升级服务端"
+			}
+		}
 		if err != nil {
 			return func() { a.busy, a.message = false, connectError(err) }
 		}

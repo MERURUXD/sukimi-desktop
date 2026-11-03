@@ -30,7 +30,7 @@ func TestProbe(t *testing.T) {
 		srv := httptest.NewServer(apitest.New(mode))
 		info, err := Probe(context.Background(), srv.URL+"/")
 		srv.Close()
-		if err != nil || info.Auth != want || info.Version != "v2.4.0-test" {
+		if err != nil || info.Auth != want || info.Version != "v2.4.2366" {
 			t.Errorf("%s：Probe = %+v, %v", mode, info, err)
 		}
 	}
