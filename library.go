@@ -28,6 +28,9 @@ type manga struct {
 	requested bool
 	shownAt   time.Time
 	released  bool
+	// 封面主色（见 coverTint），和封面一起在后台算好；tinted 为 false 表示没取到
+	hue, sat float32
+	tinted   bool
 }
 
 type category struct {
@@ -244,6 +247,7 @@ func keepCovers(old, fresh []*manga) {
 	for _, m := range fresh {
 		if o := byID[m.id]; o != nil && o.path == m.path {
 			m.image, m.requested, m.shownAt, m.released = o.image, true, o.shownAt, o.released
+			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
 		}
 	}
 }
@@ -286,9 +290,11 @@ func (a *app) startCoverWorkers() {
 				if err != nil {
 					continue
 				}
+				hue, sat, tinted := coverTint(data)
 				a.post(func() {
 					if gen == a.gen {
 						j.m.image = bmp
+						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
 					}
 				})
 			}

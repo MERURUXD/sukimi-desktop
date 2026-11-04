@@ -354,15 +354,21 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 		t.Errorf("打开的不是第 2 话：%q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	// 简介三行放不下才有「展开简介」，要排过一次版才知道
-	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("展开简介") })
-	for _, want := range []string{"第 3 话", "第 2 话 · 读到第 3 页", "第 1 话 · 已读", "共 3 话 · 未读 2", "乙作者 · 连载中 · 虚构图源"} {
+	// 简介三行放不下才有「更多」，要排过一次版才知道
+	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("更多") })
+	for _, want := range []string{"第 3 话", "第 2 话 · 读到第 3 页", "第 1 话 · 已读", "共 3 话 · 未读 2", "乙作者", "漫画 · 连载中", "奇幻 · 日常 · 虚构图源"} {
 		if !h.tt.HasText(want) {
 			t.Errorf("详情页没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
-	h.click("展开简介")
-	h.until("展开", func() bool { return h.tt.HasText("收起简介") })
+	h.click("更多")
+	h.until("简介面板", func() bool { return h.tt.HasText("关闭简介") })
+	// 面板开着时 Esc 先关面板，再按一次才回书库
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("Esc 关面板", func() bool { return !h.tt.HasText("关闭简介") })
+	if h.a.detail == nil {
+		t.Fatal("Esc 关面板时把详情页也关了")
+	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 回到书库", func() bool { return h.a.detail == nil })
 }

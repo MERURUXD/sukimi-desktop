@@ -32,6 +32,18 @@ func floatShadow(e ui.Element, t *ui.Theme) ui.Element {
 	return e.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.32, 0.1)))
 }
 
+// navGlass 给导航层的浮层（侧栏、窗口按钮、返回、吸顶条）铺 mygo 的玻璃，加设计稿的亮边和阴影。
+// 玻璃边上一像素的高光在浅色模式的白底上是一圈灰线，用一圈接近白的边盖住（边画在玻璃上面）；
+// 深色模式下是很淡的亮边。large 是侧栏这种大块面板，Clarity 0.5 让底下的封面色透得更多。
+func navGlass(e ui.Element, t *ui.Theme, large bool) ui.Element {
+	g := glass.Glass{}
+	if large {
+		g.Clarity = 0.5
+	}
+	return e.Material(g).Border(1, ui.RGBA(255, 255, 255, pickAlpha(t.Dark, 0.09, 0.8))).
+		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.3, 0.1)))
+}
+
 // windowChrome 画在每个界面的最上层：顶上一条拖窗口的地方和右上角的窗口按钮。
 // 拖动条盖在内容上，所以顶上 dragH 以内不放要点的东西，非放不可的（如详情页的返回）画在它之后。
 func (a *app) windowChrome(c *ui.Context) {
@@ -47,8 +59,8 @@ func (a *app) dragStrip(c *ui.Context) {
 // 最大化按钮标了 MaximizeButton，Windows 11 悬停时照样弹出贴靠布局；关闭走 Window.Close，和点系统的关闭一样会问 OnClose。
 func (a *app) windowButtons(c *ui.Context) {
 	t := c.Theme()
-	caps := ui.Row(c).Absolute().Top(edge).Right(14).Padding(2).Radius(capsR).Material(glass.Glass{})
-	floatShadow(caps, t).Children(func() {
+	caps := ui.Row(c).Absolute().Top(edge).Right(14).Padding(2).Radius(capsR)
+	navGlass(caps, t, false).Children(func() {
 		button := func(label string, icon *ui.SVG, do func()) ui.Element {
 			return ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(36, 30).Radius(15).Center().
 				Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(func() { run(do) })

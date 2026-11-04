@@ -168,7 +168,11 @@ func (a *app) view(c *ui.Context) {
 func (a *app) mainView(c *ui.Context) {
 	t := c.Theme()
 	a.flightTick(c)
-	ui.Box(c).Fill().Background(t.Background).Children(func() {
+	root := ui.Box(c).Fill().Background(t.Background)
+	root.Children(func() {
+		if a.section == sectionLib {
+			a.detailBackdrop(c, root.LayoutBounds().H)
+		}
 		ui.Column(c).Fill().Children(func() {
 			if a.message != "" {
 				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
@@ -192,7 +196,7 @@ func (a *app) mainView(c *ui.Context) {
 		a.sidebar(c)
 		a.windowChrome(c)
 		if a.section == sectionLib && a.detail != nil {
-			a.detailBack(c) // 盖在拖动条上面才点得到
+			a.detailBar(c) // 盖在拖动条上面才点得到
 		}
 		a.flightView(c)
 	})
