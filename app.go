@@ -61,8 +61,10 @@ type app struct {
 	shelf      shelf
 	libraryRev int // 书库数据换了就加一，见 shelfCache
 	cache      shelfCache
-	visible    []*manga // 书库显示的作品，GridView 的第 i 格是 visible[i]
-	grid       ui.GridState
+	visible    []*manga // 书库显示的作品，按 shelfCols 一排排放进 shelfList
+	shelfList  ui.ListState
+	shelfCols  int     // 书库一排几格，按上一帧的宽度算
+	shelfCtrlY float32 // 书库控件那一行上一帧在窗口里的高度，见 libraryBar
 	coverJobs  chan<- coverJob
 	live       bool
 	job        *updateJob
@@ -78,7 +80,6 @@ func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
 	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionLib, setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
-	a.grid.Key = func(i int) any { return a.visible[i].id }
 	a.resetSession()
 	return a
 }
@@ -181,7 +182,7 @@ func (a *app) mainView(c *ui.Context) {
 				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
 			}
 			page := func(view func(*ui.Context)) {
-				ui.Column(c).Grow(1).FillHeight().Padding(28, 40, 0, pageLeft).Gap(16).Children(func() { view(c) })
+				ui.Column(c).Grow(1).FillHeight().Padding(shelfTop, shelfRight, 0, pageLeft).Gap(16).Children(func() { view(c) })
 			}
 			switch a.section {
 			case sectionUpdate:
@@ -194,7 +195,7 @@ func (a *app) mainView(c *ui.Context) {
 				if a.detail != nil {
 					a.detailView(c)
 				} else {
-					page(a.libraryView)
+					a.libraryView(c)
 				}
 			}
 		})
@@ -202,6 +203,9 @@ func (a *app) mainView(c *ui.Context) {
 		a.windowChrome(c)
 		if a.section == sectionLib && a.detail != nil {
 			a.detailBar(c) // 盖在拖动条上面才点得到
+		}
+		if a.section == sectionLib && a.detail == nil {
+			a.libraryBar(c)
 		}
 		a.flightView(c)
 	})

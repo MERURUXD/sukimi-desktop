@@ -63,3 +63,25 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 		t.Errorf("头部高度跟着内容变了：按钮 %v %v %v，章节标题 %v %v %v", b0, b1, b2, c0, c1, c2)
 	}
 }
+
+// 书库底部「最近在读」条上的继续阅读：不停在详情页，章节一到就打开该读的那话
+func TestNowReadingResumes(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	var m *manga
+	for _, x := range h.a.mangas {
+		if x.read > 0 && (m == nil || x.read > m.read) {
+			m = x
+		}
+	}
+	if m == nil {
+		t.Fatal("假书库里没有读过的作品")
+	}
+	h.click("继续阅读 " + m.title)
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	if h.a.detail == nil || h.a.detail.m != m {
+		t.Errorf("打开的不是最近在读的那部")
+	}
+}

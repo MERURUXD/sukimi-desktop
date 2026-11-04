@@ -83,3 +83,23 @@ func TestNavPlaceholders(t *testing.T) {
 	h.click("搜索漫画（所有图源）")
 	h.until("搜索提示", func() bool { return h.tt.HasText("全局搜索还没做，之后补上") })
 }
+
+// 书库控件滚动后吸顶成玻璃条；在条里搜索、筛到列表回顶，控件回到标题下面也不丢输入焦点
+func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 14
+	h.tt.SetSize(1280, 800)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Advance(time.Second) // 滚轮是平滑滚动，测试时钟要走
+	h.until("吸顶", h.a.shelfStuck)
+	h.click("搜索")
+	h.tt.Type("虚构作品 12") // 只剩一部，列表回顶，控件回到标题下面
+	h.tt.Advance(time.Second)
+	h.until("筛完回顶", func() bool { return !h.a.shelfStuck() })
+	h.tt.Type("3")
+	if h.a.shelf.query != "虚构作品 123" || !h.tt.Focused("搜索") {
+		t.Errorf("搜索框丢了焦点：输入 %q，焦点还在 %v", h.a.shelf.query, h.tt.Focused("搜索"))
+	}
+}

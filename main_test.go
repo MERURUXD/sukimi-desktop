@@ -486,7 +486,10 @@ func TestLibrarySortIsRemembered(t *testing.T) {
 	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
 		t.Errorf("按书名升序开头是 %q（应按数字排，2 在 10 前）", got)
 	}
-	h.click("升序")
+	h.click("排序")
+	if err := h.tt.ChooseMenuItem("降序"); err != nil {
+		t.Fatal(err)
+	}
 	h.until("降序", func() bool { return h.a.shelf.desc })
 	h.tt.Frame()
 	if got := shownTitles(h)[0]; got != "虚构作品 12" {
@@ -521,7 +524,7 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	if last.requested {
 		t.Error("最后一部还没滚到就排了封面")
 	}
-	h.a.grid.ScrollTo(199, ui.End)
+	h.a.shelfScrollTo(199, ui.End)
 	h.until("滚到底的封面", func() bool { return last.image != nil })
 
 	h.tt.Advance(releaseAfter + time.Second)

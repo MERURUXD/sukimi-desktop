@@ -377,67 +377,172 @@ func (a *app) tabs(def int) []tab {
 	return tabs
 }
 
+// 书库网格照设计稿：每格至少这么宽，横竖的空
+const (
+	tileMinW = 150
+	tileGapX = 20
+	tileGapY = 28
+	// 书库页的上边距和右边距；右上角的窗口按钮浮在标题行右边，不占位置
+	shelfTop   = 34
+	shelfRight = 32
+)
+
+// libraryView 整页是一个列表：第 0 行是标题和控件，之后每行一排封面，最后留出「最近在读」条的高度。
+// 用 List 自己排格子而不用 GridView：要知道标题滚没滚出去，控件才能吸顶变成玻璃条。
 func (a *app) libraryView(c *ui.Context) {
 	t := c.Theme()
 	if len(a.mangas) == 0 {
-		pageTitle(c, "书库", "")
-		if a.busy {
-			ui.Spinner(c)
-		} else {
-			ui.Text(c, "书库里还没有作品").TextColor(t.TextMuted)
-		}
+		ui.Column(c).Grow(1).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(16).Children(func() {
+			pageTitle(c, "书库", "")
+			if a.busy {
+				ui.Spinner(c)
+			} else {
+				ui.Text(c, "书库里还没有作品").TextColor(t.TextMuted)
+			}
+		})
 		return
 	}
 	a.refreshShelf()
-	a.toolbar(c)
-	// 工具栏里的输入可能刚改了条件
-	a.refreshShelf()
-	if len(a.visible) == 0 {
-		ui.Text(c, "没有符合条件的作品").TextColor(t.TextMuted).Padding(80, 0)
-		return
+	box := ui.Box(c).Grow(1)
+	// 一排几格按上一帧的宽度算
+	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
+		a.shelfCols = max(1, int((w+tileGapX)/(tileMinW+tileGapX)))
 	}
+	cols := max(a.shelfCols, 1)
+	rows := (len(a.visible) + cols - 1) / cols
 	now := c.Now()
 	var since time.Time
 	if f := a.flight; f != nil && !f.toDetail {
 		since = f.start
 	}
-	ui.GridView(c, &a.grid, len(a.visible), 140, 272, func(i int) {
-		m := a.visible[i]
-		a.wantCover(m)
-		var from ui.Rect // 上一帧封面的位置，点开时从这里飞出去
-		tile := ui.Column(c).Gap(8).Grow(1).Children(func() {
-			cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(6).Background(t.Surface).Children(func() {
+	box.Children(func() {
+		n := 1 + max(rows, 1) + 1
+		ui.List(c, &a.shelfList, n, func(row int) {
+			switch {
+			case row == 0:
+				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
+					pageTitle(c, "书库", "")
+					// 控件只在 libraryBar 里建一份，这里留位置，记下它在窗口里的高度
+					a.shelfCtrlY = ui.Box(c).Height(34).Bounds().Y
+				})
+			case row == n-1:
+				ui.Box(c).Height(100) // 让最后一排能滚到「最近在读」条上面
+			case len(a.visible) == 0:
+				ui.Text(c, "没有符合条件的作品").TextColor(t.TextMuted).Padding(60, 0, 0, pageLeft)
+			default:
+				ui.Row(c).Gap(tileGapX).Padding(0, shelfRight, tileGapY, pageLeft).AlignItems(ui.Start).Children(func() {
+					for k := 0; k < cols; k++ {
+						i := (row-1)*cols + k
+						if i >= len(a.visible) {
+							ui.Box(c).Grow(1).Basis(0) // 最后一排空着的位置，格子和上面一样宽
+							continue
+						}
+						a.shelfTile(c, a.visible[i], now, since)
+					}
+				})
+			}
+		}).Fill()
+		a.nowReading(c, box.LayoutBounds().W)
+	})
+}
+
+// shelfStuck：标题和控件那一行滚出去了，控件改在吸顶的玻璃条里。
+func (a *app) shelfStuck() bool {
+	first, _ := a.shelfList.Visible()
+	return first > 0 || a.shelfCtrlY-6 <= edge
+}
+
+// shelfScrollTo 把第 i 部滚到看得见的地方。
+func (a *app) shelfScrollTo(i int, align ui.Align) {
+	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
+}
+
+func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
+	t := c.Theme()
+	a.wantCover(m)
+	var from ui.Rect // 上一帧封面的位置，点开时从这里飞出去
+	tile := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0)
+	hover := tile.Hovered()
+	tile.Children(func() {
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
+			if m.image != nil {
+				ui.Image(c, m.image).Fill().Fit(ui.Cover).Label(m.title)
+				a.releaseLater(c, m, now)
+			}
+			if m.downloaded > 0 {
+				// 浮在封面上，深浅色都用深底白字才看得清
+				ui.Box(c).Absolute().Right(8).Top(8).Size(22, 22).Radius(11).Center().
+					Background(ui.RGBA(0, 0, 0, 0.42)).TextColor(ui.Hex("#ffffff")).Label("有已下载的章节").Children(func() {
+					ui.Icon(c, iconDownloaded).Size(12, 12)
+				})
+			}
+		})
+		if hover {
+			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
+		}
+		from = cover.Bounds()
+		a.flyingTo(m, false, cover)
+		ui.Text(c, m.title).SingleLine().FontSize(13).FontWeight(500)
+		unreadLine(c, m.unread, "已读完")
+	})
+	tile.OnClick(func() {
+		a.flight = &flight{m: m, from: from, toDetail: true}
+		a.openDetail(m)
+	})
+	// 封面飞回来时，其他格子很快淡入，不和飞着的那张抢
+	if !since.IsZero() && a.flight.m != m {
+		rise(c, tile, since, 0, 0)
+	}
+}
+
+// nowReading 是书库底部浮着的「最近在读」玻璃条：最近读过的那部，点条打开详情，点按钮直接接着读。
+// w 是书库这一栏上一帧的宽度，条在侧栏右边的内容区里居中。
+func (a *app) nowReading(c *ui.Context, w float32) {
+	var m *manga
+	for _, x := range a.mangas {
+		if x.read > 0 && (m == nil || x.read > m.read) {
+			m = x
+		}
+	}
+	if m == nil || w <= 0 {
+		return
+	}
+	t := c.Theme()
+	const barW = 460
+	left := sideRoom + max(0, (w-sideRoom-barW)/2)
+	bar := ui.Row(c).Absolute().Left(left).Bottom(20).Width(barW).Height(60).Padding(0, 8, 0, 6).Gap(8).
+		AlignItems(ui.Center).Radius(30).Label("最近在读")
+	navGlass(bar, t, false).Children(func() {
+		open := ui.ButtonBase(c).Label("打开 "+m.title+" 的详情").Grow(1).MinWidth(0).Height(48).Padding(0, 10, 0, 4).Gap(12).
+			Radius(24).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(33, 44).Radius(6).Clip().Shrink(0).Background(t.Surface).Children(func() {
 				if m.image != nil {
-					ui.Image(c, m.image).Fill().Fit(ui.Cover).Radius(6).Label(m.title)
-					a.releaseLater(c, m, now)
-				}
-				if m.downloaded > 0 {
-					// 浮在封面上，深浅色都用深底白字才看得清
-					ui.Box(c).Absolute().Right(6).Bottom(6).Size(22, 22).Radius(11).Center().
-						Background(ui.RGBA(15, 15, 16, 0.6)).TextColor(ui.Hex("#f2f2f3")).Children(func() {
-						ui.Icon(c, iconDownloaded).Size(12, 12)
-					})
+					ui.Image(c, m.image).Fill().Fit(ui.Cover)
 				}
 			})
-			from = cover.Bounds()
-			a.flyingTo(m, false, cover)
-			ui.Text(c, m.title).SingleLine().FontSize(13)
-			unreadLine(c, m.unread, "已读完")
-		}).OnClick(func() {
-			a.flight = &flight{m: m, from: from, toDetail: true}
-			a.openDetail(m)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, m.title).FontSize(13).FontWeight(600).SingleLine()
+				unreadLine(c, m.unread, "已读完")
+			})
 		})
-		// 封面飞回来时，其他格子很快淡入，不和飞着的那张抢
-		if !since.IsZero() && a.flight.m != m {
-			rise(c, tile, since, 0, 0)
+		if open.Hovered() {
+			open.Background(rowHover)
 		}
-	}).Grow(1)
+		open.OnClick(func() { a.openDetail(m) })
+		accent, on := coverAccent(m, t)
+		ui.ButtonBase(c).Label("继续阅读 "+m.title).Height(36).Padding(0, 16).Radius(18).Shrink(0).Background(accent).
+			Children(func() { ui.Text(c, "继续阅读").FontSize(13).FontWeight(600).TextColor(on) }).
+			OnClick(func() {
+				a.openDetail(m)
+				a.detail.resume = true
+			})
+	})
 }
 
 // pageTitle 是各栏左上角的大标题，后面可跟一行灰字。
 func pageTitle(c *ui.Context, title, note string) ui.Element {
 	return ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, title).FontSize(26).FontWeight(600)
+		ui.Text(c, title).FontSize(30).Bold()
 		if note != "" {
 			ui.Text(c, note).FontSize(13).TextColor(c.Theme().TextMuted)
 		}
@@ -478,43 +583,95 @@ var (
 	iconDownloaded = lucide(`<path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/>`)
 	iconSortDesc   = lucide(`<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>`)
 	iconSortAsc    = lucide(`<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="M11 12h4"/><path d="M11 16h7"/><path d="M11 20h10"/>`)
+	iconFilter     = lucide(`<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>`)
 )
 
-// toolbar：标题单独一行，右上角留给窗口按钮；分类、搜索、排序放在标题下面一行，以后加控件也放得下。
-func (a *app) toolbar(c *ui.Context) {
-	pageTitle(c, "书库", strconv.Itoa(len(a.visible))+" 部")
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+// libraryBar 是书库的控件：平时盖在标题下面留的位置上（按上一帧的位置跟着滚），
+// 滚到离顶 edge 时吸住，变成玻璃条，和窗口按钮同一高度，右边让出窗口按钮的位置。
+// 吸住前后是同一个元素，在玻璃条里打字、筛到列表回顶也不丢焦点。
+// 画在拖动条上面才点得到，所以吸住后自己的空白处也能拖窗口。
+func (a *app) libraryBar(c *ui.Context) {
+	if len(a.mangas) == 0 || a.shelfCtrlY == 0 {
+		return
+	}
+	bar := ui.Row(c).Absolute().Left(pageLeft - 6).Height(46).Padding(6).Radius(23)
+	if a.shelfStuck() {
+		navGlass(bar.Top(edge).Right(capsRoom).DragWindow(), c.Theme(), false)
+	} else {
+		bar.Top(a.shelfCtrlY - 6).Right(shelfRight - 6)
+	}
+	bar.Children(func() { a.libraryControls(c) })
+}
+
+// libraryControls 是书库标题下面那行：分类、作品数，右边是搜索、排序、筛选、多选、检查更新。
+func (a *app) libraryControls(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
 		if tabs := a.cache.tabs; tabs != nil {
 			i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
 			names := make([]string, len(tabs))
 			for k, t := range tabs {
 				names[k] = t.name
 			}
-			if ui.Segmented(c.Key("category"), &i, names...).Label("分类").Changed() {
+			if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Changed() {
 				a.shelf.category = tabs[i].id
-				a.grid.ScrollTo(0, ui.Start)
+				a.shelfList.ScrollTo(0, ui.Start)
 			}
 		}
+		count := strconv.Itoa(len(a.visible)) + " 部"
+		if a.shelf.query != "" {
+			count = "找到 " + count
+		}
+		ui.Text(c, count).FontSize(13).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 4)
 		ui.Spacer(c)
-		ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("搜索书名或作者").Width(240)
-		names := make([]string, len(librarySorts))
-		for k, s := range librarySorts {
-			names[k] = s.label
-		}
-		label := librarySorts[sortIndex(a.shelf.sort)].label
-		if ui.Select(c.Key("sort"), &label, names).Label("排序").Changed() {
-			s := librarySorts[slices.Index(names, label)]
-			a.shelf.sort, a.shelf.desc = s.key, s.desc
-			a.saveSort()
-		}
-		dir, icon := "升序", iconSortAsc
-		if a.shelf.desc {
-			dir, icon = "降序", iconSortDesc
-		}
-		ui.Button(c, "").Label(dir).Tooltip(dir).Children(func() { ui.Icon(c, icon).Size(16, 16) }).OnClick(func() {
-			a.shelf.desc = !a.shelf.desc
-			a.saveSort()
+		ui.Row(c).Width(180).Height(32).Padding(0, 4, 0, 12).Gap(6).Radius(16).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
+			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
+			// 去掉输入框自己的底和边，用外面这层胶囊
+			ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("在书库里找").
+				Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
 		})
+		ls := librarySorts[sortIndex(a.shelf.sort)]
+		icon := iconSortAsc
+		if a.shelf.desc {
+			icon = iconSortDesc
+		}
+		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(32).Padding(0, 12).Gap(6).Radius(16).
+			Background(fillColor(t)).Children(func() {
+			ui.Icon(c, icon).Size(15, 15)
+			ui.Text(c, ls.label).FontSize(13).SingleLine()
+		})
+		sort.Menu(func(m *ui.Menu) {
+			for _, s := range librarySorts {
+				if m.Item(s.label).Radio(s.key == ls.key).Chosen() {
+					a.shelf.sort, a.shelf.desc = s.key, s.desc
+					a.saveSort()
+				}
+			}
+			m.Separator()
+			for _, dir := range []struct {
+				label string
+				desc  bool
+			}{{"升序", false}, {"降序", true}} {
+				if m.Item(dir.label).Radio(a.shelf.desc == dir.desc).Chosen() {
+					a.shelf.desc = dir.desc
+					a.saveSort()
+				}
+			}
+		})
+		if iconPill(c, "筛选", iconFilter).Size(32, 32).Clicked() {
+			todo(c, "筛选")
+		}
+		if iconPill(c, "多选", iconMulti).Size(32, 32).Clicked() {
+			todo(c, "多选")
+		}
+		check := iconPill(c, "检查更新", iconRefresh).Size(32, 32)
+		if a.job != nil && a.job.running {
+			check.Disabled(true).Tooltip("正在检查更新")
+		}
+		if check.Clicked() {
+			a.checkUpdates()
+			c.Toast("开始检查更新，结果在「更新」里看")
+		}
 	})
 }
 
