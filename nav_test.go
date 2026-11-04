@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置放在侧栏最底下，方向键也要能从上面几项走到它，再走回来
+// 设置是侧栏最底下服务端那一行的图标，方向键也要能从上面几项走到它，再走回来
 func TestNavArrowsReachSettings(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -21,7 +21,7 @@ func TestNavArrowsReachSettings(t *testing.T) {
 	for _, step := range []struct {
 		key  ui.Key
 		want string
-	}{{ui.KeyUp, sectionLib}, {ui.KeyDown, sectionUpdate}, {ui.KeyDown, sectionSettings}, {ui.KeyUp, sectionUpdate}, {ui.KeyHome, sectionLib}, {ui.KeyEnd, sectionSettings}} {
+	}{{ui.KeyUp, sectionLib}, {ui.KeyDown, sectionUpdate}, {ui.KeyDown, sectionHistory}, {ui.KeyEnd, sectionSettings}, {ui.KeyUp, sectionDownload}, {ui.KeyHome, sectionLib}, {ui.KeyEnd, sectionSettings}} {
 		h.tt.Key(0, step.key)
 		h.until("换到 "+step.want, func() bool { return h.a.section == step.want })
 	}
@@ -69,4 +69,17 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("少一话", func() bool { return h.a.screen == screenMain && h.tt.HasText("10 话更新没读") })
+}
+
+// 还没做的几栏和全局搜索先是占位：点了有页面或提示，不会没反应
+func TestNavPlaceholders(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	for _, name := range []string{"历史", "浏览", "下载"} {
+		h.click(name)
+		h.until(name+"占位页", func() bool { return h.tt.HasText(name + "还没做，之后补上") })
+	}
+	h.click("搜索漫画（所有图源）")
+	h.until("搜索提示", func() bool { return h.tt.HasText("全局搜索还没做，之后补上") })
 }

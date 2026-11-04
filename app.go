@@ -24,6 +24,9 @@ const (
 const (
 	sectionLib      = "library"
 	sectionUpdate   = "updates"
+	sectionHistory  = "history"
+	sectionBrowse   = "browse"
+	sectionDownload = "downloads"
 	sectionSettings = "settings"
 )
 
@@ -185,6 +188,8 @@ func (a *app) mainView(c *ui.Context) {
 				page(a.updatesView)
 			case sectionSettings:
 				page(a.settingsView)
+			case sectionHistory, sectionBrowse, sectionDownload:
+				page(a.placeholderView)
 			default:
 				if a.detail != nil {
 					a.detailView(c)

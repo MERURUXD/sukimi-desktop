@@ -27,11 +27,6 @@ var (
 	iconClose    = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 )
 
-// floatShadow 是浮层的阴影。mygo 的玻璃本身不带阴影，浅色模式下白底上的侧栏只剩一圈细边，看不出浮起来。
-func floatShadow(e ui.Element, t *ui.Theme) ui.Element {
-	return e.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.32, 0.1)))
-}
-
 // navGlass 给导航层的浮层（侧栏、窗口按钮、返回、吸顶条）铺 mygo 的玻璃，加设计稿的亮边和阴影。
 // 玻璃边上一像素的高光在浅色模式的白底上是一圈灰线，用一圈接近白的边盖住（边画在玻璃上面）；
 // 深色模式下是很淡的亮边。large 是侧栏这种大块面板，Clarity 0.5 让底下的封面色透得更多。
