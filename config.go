@@ -14,6 +14,7 @@ type config struct {
 	path        string
 	Server      string `json:"server"`
 	Reading     string `json:"reading,omitempty"`     // 阅读方式，见 readingModes
+	PagedDir    string `json:"pagedDir,omitempty"`    // 上次分页用的方向（rtl / ltr）：从长条点回「分页」时用
 	Appearance  string `json:"appearance,omitempty"`  // 外观，见 appearances
 	OnClose     string `json:"onClose,omitempty"`     // 关闭窗口时，见 closeActions；空表示还没问过
 	LibrarySort string `json:"librarySort,omitempty"` // 书库排序，如 "title:asc"，见 parseSort

@@ -55,11 +55,11 @@ func (a *app) dragStrip(c *ui.Context) {
 
 // windowButtons 是自绘的最小化、最大化、关闭，装在玻璃胶囊里。
 // 最大化按钮标了 MaximizeButton，Windows 11 悬停时照样弹出贴靠布局；关闭走 Window.Close，和点系统的关闭一样会问 OnClose。
-func (a *app) windowButtons(c *ui.Context) {
+func (a *app) windowButtons(c *ui.Context) ui.Element {
 	t := c.Theme()
 	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽
 	caps := ui.Row(c).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
-	navGlass(caps, t, false).Children(func() {
+	return navGlass(caps, t, false).Children(func() {
 		button := func(label string, icon *ui.SVG, do func()) ui.Element {
 			return ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
 				Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(func() { run(do) })

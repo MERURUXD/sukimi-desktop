@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -55,13 +55,37 @@ type reader struct {
 
 	// 长条
 	list        ui.ListState
-	stripWidth  float32 // 占窗口宽度的百分比
+	stripWidth  float64 // 占窗口宽度的百分比；float64 才能直接绑在设置面板的滑条上
 	lastVisible int     // 上一帧看得见的最后一张
 
-	// 顶栏在鼠标停下 barIdle 后隐藏，鼠标一动就出来
+	// 顶栏、底栏在鼠标停下 barIdle 后隐藏，鼠标一动就出来
 	barSince   time.Time
 	barHovered bool
 	px, py     float32
+
+	pop    readerPop
+	chList ui.ListState // 换话菜单
+	// seek 绑在一话页数太多时代替分段的滑条上，只在换了页时跟着改：
+	// 每帧按当前页重设的话，拖动的值还没送到 OnChange 就被盖掉了
+	seek float64
+}
+
+// readerPop 是阅读器里开着的弹层，同一时间最多一个。
+type readerPop uint8
+
+const (
+	popNone     readerPop = iota
+	popChapters           // 换话菜单
+	popSettings           // 阅读设置
+)
+
+// toggle 开或关弹层 p；开着别的就换成 p。
+func (r *reader) toggle(p readerPop) {
+	if r.pop == p {
+		r.pop = popNone
+	} else {
+		r.pop = p
+	}
 }
 
 const barIdle = 3 * time.Second
@@ -73,12 +97,14 @@ const (
 	stripDefault = 50 // 长条默认占窗口宽度的一半
 	stripMin     = 20
 	stripMax     = 100
+	segMax       = 60 // 一话超过这么多页，分段太细点不准，改用滑条
 )
 
 func (a *app) newReader(d *detail) *reader {
 	mode := readingModes[pick(readingModes, a.cfg.Reading)].value
 	r := &reader{d: d, mode: mode, fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
+	r.chList.Key = func(i int) any { return d.chapters[len(d.chapters)-1-i].id }
 	return r
 }
 
@@ -247,6 +273,7 @@ func (a *app) readerMoved() {
 	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) {
 		a.fetchChapter(r, last+1, joinAppend)
 	}
+	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress()
 }
 
@@ -304,10 +331,16 @@ func (a *app) turn(delta int) {
 			a.fetchChapter(r, next, joinAppendGo)
 		}
 	}
-	r.index = to
+	a.show(to)
+}
+
+// show 换到 r.pages 的第 i 页。翻页、点进度条都走这里，预载和进度才不会漏。
+func (a *app) show(i int) {
+	r := a.reader
+	r.index = i
 	a.resetZoom()
 	if r.mode == "strip" {
-		r.list.ScrollTo(to, ui.Start)
+		r.list.ScrollTo(i, ui.Start)
 	}
 	a.readerMoved()
 }
@@ -320,27 +353,43 @@ func (r *reader) forward(left bool) int {
 	return -1
 }
 
-// jumpChapter 换到相邻的一话（delta 为 ±1），从第一页看。
-func (a *app) jumpChapter(delta int) {
+// goChapter 换到第 ch 话，从第一页或上次读到的那页看。
+func (a *app) goChapter(ch int) {
 	r := a.reader
-	to := r.pages[r.index].ch + delta
-	if to < 0 || to >= len(r.d.chapters) {
+	if ch < 0 || ch >= len(r.d.chapters) || ch == r.pages[r.index].ch {
 		return
 	}
-	a.fetchChapter(r, to, joinReplace)
+	a.fetchChapter(r, ch, joinReplace)
 }
 
-// cycleMode 换下一种阅读方式，记进设置。
-func (a *app) cycleMode() {
+// setMode 换阅读方式，记进设置。分页的方向另记一份，从长条点回「分页」时还是原来的方向。
+func (a *app) setMode(mode string) {
 	r := a.reader
-	r.mode = readingModes[(pick(readingModes, r.mode)+1)%len(readingModes)].value
-	a.cfg.Reading = r.mode
+	if mode == r.mode {
+		return
+	}
+	dir := a.pagedDir()
+	if mode != "strip" {
+		dir = mode
+	}
+	r.mode, a.cfg.Reading, a.cfg.PagedDir = mode, mode, dir
 	a.saveConfig()
 	a.resetZoom()
-	if r.mode == "strip" {
+	if mode == "strip" {
 		r.list.ScrollTo(r.index, ui.Start)
 	}
 	a.readerMoved()
+}
+
+// pagedDir 是分页的方向：分页时就是现在的，长条时是上次分页用的，没有就是默认的右到左。
+func (a *app) pagedDir() string {
+	if m := a.reader.mode; m != "strip" {
+		return m
+	}
+	if a.cfg.PagedDir == "ltr" {
+		return "ltr"
+	}
+	return "rtl"
 }
 
 // closeReader 回到详情页；没写的进度马上写掉。
@@ -426,7 +475,7 @@ func (a *app) stripInput(ev ui.InputEvent) bool {
 	r := a.reader
 	switch {
 	case ev.Kind == ui.InputZoom:
-		r.stripWidth *= ev.Scale
+		r.stripWidth *= float64(ev.Scale)
 	case ev.Kind == ui.InputScroll && ev.Mods&ui.Ctrl != 0 && ev.DY < 0:
 		r.stripWidth += 10
 	case ev.Kind == ui.InputScroll && ev.Mods&ui.Ctrl != 0 && ev.DY > 0:
@@ -439,53 +488,86 @@ func (a *app) stripInput(ev ui.InputEvent) bool {
 }
 
 var (
-	readerBackground = ui.RGB(20, 20, 20)
-	readerText       = ui.RGB(240, 240, 240)
-	readerMuted      = ui.RGB(170, 170, 170)
+	iconDown      = lucide(`<path d="m6 9 6 6 6-6"/>`)
+	iconPaged     = lucide(`<rect width="12" height="20" x="6" y="2" rx="2"/>`)
+	iconStrip     = lucide(`<path d="M3 2h18"/><rect width="18" height="12" x="3" y="6" rx="2"/><path d="M3 22h18"/>`)
+	iconDir       = lucide(`<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>`)
+	iconSettings2 = lucide(`<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`)
+)
+
+// readerBackground 跟主题，数值照设计稿 ReaderFloat。
+func readerBackground(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return ui.Hex("#0B0B0C")
+	}
+	return ui.Hex("#ECECEE")
+}
+
+const (
+	readerBarW = 920 // 底栏最宽
+	sideGap    = 8   // 顶栏右块和窗口按钮胶囊之间的空
+	menuR      = 12  // 换话菜单的圆角，项的圆角 = menuR - menuPad
+	menuPad    = 4
+	menuW      = 280
+	menuMaxH   = 340
+	menuRowH   = 34
+	panelPad   = 18 // 阅读设置面板的内边距
 )
 
 func (a *app) readerView(c *ui.Context) {
-	r := a.reader
-	if r.mode == "strip" {
-		c.OnShortcut(0, ui.KeyDown, func() { a.turn(1) })
-		c.OnShortcut(0, ui.KeyUp, func() { a.turn(-1) })
-	} else {
-		c.OnShortcut(0, ui.KeyRight, func() { a.turn(r.forward(false)) })
-		c.OnShortcut(0, ui.KeyLeft, func() { a.turn(r.forward(true)) })
+	r, t := a.reader, c.Theme()
+	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻
+	if r.pop == popNone {
+		if r.mode == "strip" {
+			c.OnShortcut(0, ui.KeyDown, func() { a.turn(1) })
+			c.OnShortcut(0, ui.KeyUp, func() { a.turn(-1) })
+		} else {
+			c.OnShortcut(0, ui.KeyRight, func() { a.turn(r.forward(false)) })
+			c.OnShortcut(0, ui.KeyLeft, func() { a.turn(r.forward(true)) })
+		}
+		c.OnShortcut(0, ui.KeyPageDown, func() { a.turn(1) })
+		c.OnShortcut(0, ui.KeySpace, func() { a.turn(1) })
+		c.OnShortcut(0, ui.KeyPageUp, func() { a.turn(-1) })
+		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
 	}
-	c.OnShortcut(0, ui.KeyPageDown, func() { a.turn(1) })
-	c.OnShortcut(0, ui.KeySpace, func() { a.turn(1) })
-	c.OnShortcut(0, ui.KeyPageUp, func() { a.turn(-1) })
-	c.OnShortcut(0, ui.KeyEscape, a.closeReader)
 	now := c.Now()
 	if r.barSince.IsZero() {
 		r.barSince = now
 	}
 	idle := now.Sub(r.barSince)
-	showBar := idle < barIdle || r.barHovered
+	showBar := idle < barIdle || r.barHovered || r.pop != popNone
 	if showBar && idle < barIdle {
 		c.After(barIdle - idle)
 	}
-	view := ui.Box(c).Fill().Clip().Background(readerBackground).Children(func() {
+	view := ui.Box(c).Fill().Clip().Background(readerBackground(t)).Children(func() {
 		if r.mode == "strip" {
 			a.stripView(c)
 		} else {
-			a.pagedView(c)
+			a.pagedView(c, showBar)
 		}
 		r.barHovered = false
-		// 窗口按钮跟顶栏一起出现、一起藏，看图时不挡；拖动条垫在顶栏下面，顶栏的按钮照样点得到
-		if showBar {
-			a.dragStrip(c)
-			a.readerBar(c)
-			a.windowButtons(c)
+		if !showBar {
+			return
 		}
+		// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
+		// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了
+		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(r.pop == popNone).OnClick(func() { r.pop = popNone })
+		// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；拖动条垫在下面，顶栏的按钮照样点得到
+		a.dragStrip(c)
+		top := a.readerTop(c)
+		bottom := a.readerBottom(c)
+		caps := a.windowButtons(c)
+		r.barHovered = top.Hovered() || bottom.Hovered() || caps.Hovered()
 	})
 	if b := view.Bounds(); b.W > 0 {
 		r.viewW, r.viewH = b.W, b.H
 	}
 	if x, y, over := view.PointerPosition(); over && (x != r.px || y != r.py) {
 		r.px, r.py, r.barSince = x, y, now
-		if !showBar {
+		// 藏着的马上重画让栏出来；显示着的按新的起点再约一次，不然在栏上停过再移开，没人叫醒它去藏
+		if showBar {
+			c.After(barIdle)
+		} else {
 			c.Invalidate()
 		}
 	}
@@ -494,9 +576,10 @@ func (a *app) readerView(c *ui.Context) {
 // pageBody 画还没有图的一页：失败提示或转圈。
 func (a *app) pageBody(c *ui.Context, i int) {
 	if msg := a.reader.pages[i].err; msg != "" {
+		t := c.Theme()
 		ui.Column(c).Fill().Center().Gap(12).Padding(80, 24).Children(func() {
-			ui.Text(c, "这一页载入失败").TextColor(readerText)
-			ui.Text(c, msg).TextColor(readerMuted).Wrap().MaxWidth(560).TextAlign(ui.Center)
+			ui.Text(c, "这一页载入失败").TextColor(t.Text)
+			ui.Text(c, msg).TextColor(t.TextMuted).Wrap().MaxWidth(560).TextAlign(ui.Center)
 			ui.Button(c, "重试").OnClick(func() { a.retryPage(i) })
 		})
 		return
@@ -504,8 +587,8 @@ func (a *app) pageBody(c *ui.Context, i int) {
 	ui.Column(c).Fill().Center().Children(func() { ui.Spinner(c) })
 }
 
-func (a *app) pagedView(c *ui.Context) {
-	r := a.reader
+func (a *app) pagedView(c *ui.Context, showBar bool) {
+	r, t := a.reader, c.Theme()
 	p := r.pages[r.index]
 	label := fmt.Sprintf("第 %d 页", p.num+1)
 	ui.Box(c).Fill().HandleInput(a.pagedInput).Children(func() {
@@ -521,9 +604,25 @@ func (a *app) pagedView(c *ui.Context) {
 		if r.zoom > 1 {
 			return
 		}
-		// 点左右两边翻页；放大后改成拖动，不翻页
-		ui.Box(c).Absolute().Left(0).Top(0).Bottom(0).WidthPercent(30).OnClick(func() { a.turn(r.forward(true)) })
-		ui.Box(c).Absolute().Right(0).Top(0).Bottom(0).WidthPercent(30).OnClick(func() { a.turn(r.forward(false)) })
+		// 点左右两边翻页，悬停时边上出一个玻璃圆钮，告诉人这里能点；放大后改成拖动，不翻页
+		for _, left := range []bool{true, false} {
+			zone := ui.Column(c).Absolute().Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(ui.Center)
+			icon := iconChevron
+			if left {
+				zone.Left(0).AlignItems(ui.Start)
+				icon = iconBack
+			} else {
+				zone.Right(0).AlignItems(ui.End)
+			}
+			zone.OnClick(func() { a.turn(r.forward(left)) })
+			if showBar && zone.Hovered() {
+				zone.Children(func() {
+					navGlass(ui.Box(c).Size(52, 52).Radius(26).Center(), t, false).Children(func() {
+						ui.Icon(c, icon).Size(22, 22)
+					})
+				})
+			}
+		}
 	})
 }
 
@@ -531,17 +630,18 @@ func (a *app) stripView(c *ui.Context) {
 	r := a.reader
 	ui.List(c, &r.list, len(r.pages), func(i int) {
 		p := r.pages[i]
+		w := float32(r.stripWidth)
 		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
 		ui.Column(c).AlignItems(ui.Center).HandleInput(a.stripInput).Children(func() {
 			if p.image != nil {
-				ui.Image(c, p.image).WidthPercent(r.stripWidth).AspectRatio(p.aspect).Label(fmt.Sprintf("第 %d 页", p.num+1))
+				ui.Image(c, p.image).WidthPercent(w).AspectRatio(p.aspect).Label(fmt.Sprintf("第 %d 页", p.num+1))
 				return
 			}
 			aspect := p.aspect
 			if aspect == 0 {
 				aspect = 2.0 / 3
 			}
-			ui.Box(c).WidthPercent(r.stripWidth).AspectRatio(aspect).Children(func() { a.pageBody(c, i) })
+			ui.Box(c).WidthPercent(w).AspectRatio(aspect).Children(func() { a.pageBody(c, i) })
 		})
 	}).Fill()
 	// 当前页是看得见的第一张。条漫一页可能有好几屏高，所以看得见的范围（不只是第一张）变了
@@ -552,25 +652,303 @@ func (a *app) stripView(c *ui.Context) {
 	}
 }
 
-func (a *app) readerBar(c *ui.Context) {
-	r := a.reader
+// barIcon 是浮层条里的圆形图标按钮；on 是选中，铺一层淡底。
+func barIcon(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
+		Children(func() { ui.Icon(c, icon).Size(size, size) })
+	switch {
+	case on:
+		b.Background(navSelected(t))
+	case b.Hovered():
+		b.Background(rowHover)
+	}
+	return b
+}
+
+func barDivider(c *ui.Context) {
+	ui.Box(c).Size(1, 22).Shrink(0).Margin(0, 4).Background(c.Theme().Border)
+}
+
+// readerTop 是顶上的两块玻璃：左边返回、封面、书名和换话，右边阅读方式、方向和阅读设置。
+// 两块放在一行里，窄窗口时左边那块让，不会压到右边；行的空白处能拖窗口。
+func (a *app) readerTop(c *ui.Context) ui.Element {
+	r, t := a.reader, c.Theme()
 	p := r.pages[r.index]
-	// 只有浮在图上的顶栏用玻璃
-	bar := ui.Row(c).Absolute().Top(edge).Left(edge).Right(capsRoom).Padding(6, 12).Gap(8).Radius(20).AlignItems(ui.Center).
-		Material(glass.Glass{Style: glass.Clear}).Children(func() {
-		ui.Button(c, "返回").OnClick(a.closeReader)
-		ui.Text(c, r.d.m.title+" · "+r.d.chapters[p.ch].name).SingleLine().Grow(1)
-		if r.notice != "" {
-			ui.Text(c, r.notice).SingleLine()
-		}
-		if p.ch > 0 {
-			ui.Button(c, "上一话").OnClick(func() { a.jumpChapter(-1) })
-		}
-		if p.ch+1 < len(r.d.chapters) {
-			ui.Button(c, "下一话").OnClick(func() { a.jumpChapter(1) })
-		}
-		ui.Button(c, readingModes[pick(readingModes, r.mode)].label).Label("阅读方式").OnClick(a.cycleMode)
-		ui.Textf(c, "%d / %d", p.num+1, p.total)
+	chName := r.d.chapters[p.ch].name
+	var title, tools ui.Element
+	row := ui.Row(c).Absolute().Top(edge).Left(edge).Right(14 + capsW + sideGap).Height(barH).Gap(12).DragWindow()
+	row.Children(func() {
+		// 玻璃的 1 像素边算在尺寸里，内边距少 1，和窗口按钮胶囊一样
+		left := ui.Row(c).MaxWidth(520).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
+			AlignItems(ui.Center).DragWindow()
+		navGlass(left, t, false).Children(func() {
+			barIcon(c, "返回", iconBack, 22, false).Tooltip("返回（Esc）").OnClick(a.closeReader)
+			ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
+				if r.d.m.image != nil {
+					ui.Image(c, r.d.m.image).Fill().Fit(ui.Cover)
+				}
+			})
+			// 名字就是按钮上的两行字，读屏和测试找得到「书名 · 话名」
+			title = ui.ButtonBase(c.Key("换话")).Label(r.d.m.title+" · "+chName).Tooltip("换话").Height(barBtn).
+				MinWidth(0).Shrink(1).Padding(0, 14, 0, 6).Radius(barBtn / 2).Justify(ui.Start)
+			switch {
+			case r.pop == popChapters:
+				title.Background(navSelected(t))
+			case title.Hovered():
+				title.Background(rowHover)
+			}
+			title.OnClick(func() {
+				r.toggle(popChapters)
+				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, ui.Center)
+			}).Children(func() {
+				ui.Column(c).MinWidth(0).Shrink(1).Gap(1).Children(func() {
+					ui.Text(c, r.d.m.title).FontSize(14).FontWeight(700).SingleLine()
+					ui.Row(c).MinWidth(0).Gap(3).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, chName).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
+						ui.Icon(c, iconDown).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
+					})
+				})
+			})
+			if r.notice != "" {
+				ui.Row(c).Height(28).MinWidth(0).Shrink(1).Padding(0, 12).Margin(0, 6, 0, 0).Radius(14).AlignItems(ui.Center).
+					Background(fillColor(t)).Children(func() {
+					ui.Text(c, r.notice).FontSize(12).SingleLine().MinWidth(0)
+				})
+			}
+		})
+		ui.Spacer(c)
+		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
+		navGlass(tools, t, false).Children(func() {
+			paged := r.mode != "strip"
+			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(a.pagedDir()) })
+			barIcon(c, "长条", iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
+			barDivider(c)
+			dir := a.pagedDir()
+			flip := "rtl"
+			if dir == "rtl" {
+				flip = "ltr"
+			}
+			b := ui.ButtonBase(c.Key("翻页方向")).Label("翻页方向").Tooltip("切换翻页方向").Height(barBtn).Padding(0, 14).Gap(6).
+				Radius(barBtn / 2).Disabled(!paged)
+			switch {
+			case !paged:
+				b.Opacity(0.4)
+			case b.Hovered():
+				b.Background(rowHover)
+			}
+			b.OnClick(func() { a.setMode(flip) }).Children(func() {
+				ui.Icon(c, iconDir).Size(18, 18)
+				ui.Text(c, readingModes[pick(readingModes, dir)].label).FontSize(13).FontWeight(600).SingleLine()
+			})
+			barDivider(c)
+			barIcon(c, "阅读设置", iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
+		})
 	})
-	r.barHovered = bar.Hovered()
+	a.chapterMenu(c, title)
+	a.readerSettings(c, tools)
+	return row
+}
+
+// popover 把弹层的枚举接到 PopoverBase 的开关上：点外面、按 Esc 时 PopoverBase 当场关掉开关，这里跟着关。
+func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, fn func(panel ui.Element)) {
+	open := r.pop == which
+	ui.PopoverBase(c, anchor, &open, fn)
+	if !open && r.pop == which {
+		r.pop = popNone
+	}
+}
+
+// chapterMenu 是点话名弹出的换话菜单，新的在上。点了换到那一话，读了一半的从上次那页接着看。
+func (a *app) chapterMenu(c *ui.Context, anchor ui.Element) {
+	r, t := a.reader, c.Theme()
+	chs := r.d.chapters
+	cur := r.pages[r.index].ch
+	r.popover(c, popChapters, anchor, func(panel ui.Element) {
+		// 顶边离顶栏底边 8：话名按钮的底边离条底还有 barPad
+		navGlass(panel.Margin(barPad+8, 0, 0, 0).Width(menuW).Padding(menuPad-1).Radius(menuR), t, false).Label("换话")
+		h := min(menuMaxH-2*menuPad, float32(len(chs)*menuRowH))
+		ui.List(c, &r.chList, len(chs), func(row int) {
+			i := len(chs) - 1 - row
+			ch := chs[i]
+			status := "未读"
+			switch {
+			case i == cur:
+				status = "在读"
+			case ch.inProgress():
+				status = fmt.Sprintf("读到第 %d 页", ch.lastPage+1)
+			case ch.read:
+				status = "已读"
+			}
+			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuRowH).Padding(0, 10).Gap(10).
+				Radius(menuR - menuPad).Justify(ui.Start)
+			switch {
+			case i == cur:
+				item.Background(navSelected(t))
+			case item.Hovered():
+				item.Background(rowHover)
+			}
+			item.OnClick(func() {
+				r.pop = popNone
+				a.goChapter(i)
+			}).Children(func() {
+				dot := ui.Box(c).Size(6, 6).Shrink(0).Radius(3)
+				if !ch.read {
+					dot.Background(t.Text)
+				}
+				name := ui.Text(c, ch.name).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+				if i == cur {
+					name.FontWeight(600)
+				}
+				if status != "未读" {
+					ui.Text(c, status).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0)
+				}
+			})
+		}).Height(h)
+	})
+}
+
+// readerSettings 是阅读设置面板，在右块下面右对齐：长条时调宽度，分页时说明怎么缩放。
+func (a *app) readerSettings(c *ui.Context, tools ui.Element) {
+	r, t := a.reader, c.Theme()
+	r.popover(c, popSettings, tools, func(panel ui.Element) {
+		navGlass(panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(300).
+			Padding(panelPad-1).Gap(14).Radius(sheetR), t, true).Label("阅读设置")
+		ui.Text(c, "阅读设置").FontSize(15).FontWeight(700)
+		if r.mode != "strip" {
+			ui.Text(c, "Ctrl + 滚轮或双指捏合缩放，放大后拖动；翻页回到整页").FontSize(12).TextColor(t.TextMuted).Wrap()
+			return
+		}
+		ui.Column(c).Gap(6).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "长条宽度").FontSize(13).Grow(1)
+				ui.Textf(c, "%d%%", int(math.Round(r.stripWidth))).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
+			})
+			ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label("长条宽度")
+		})
+	})
+}
+
+// segState 是底栏进度里一页的状态，颜色按它查（segColor）。
+type segState uint8
+
+const (
+	segPending segState = iota // 在当前页之后，图还没载
+	segLoaded                  // 在当前页之后，图已经载好
+	segRead                    // 在当前页之前
+	segCurrent
+)
+
+func segOf(k, cur int, p page) segState {
+	switch {
+	case k == cur:
+		return segCurrent
+	case k < cur:
+		return segRead
+	case p.image != nil:
+		return segLoaded
+	}
+	return segPending
+}
+
+func segColor(s segState, t *ui.Theme, accent ui.Color) ui.Color {
+	switch s {
+	case segCurrent:
+		return accent
+	case segRead:
+		return t.Text.Alpha(0.55)
+	case segLoaded:
+		return t.Text.Alpha(0.3)
+	}
+	return trackColor(t)
+}
+
+// readerBottom 是底栏：上一话、页码、这一话每页一段的进度、预加载几页、下一话。
+// 右到左时整条进度从右往左，两头的按钮对调，和翻页方向一致。
+func (a *app) readerBottom(c *ui.Context) ui.Element {
+	r, t := a.reader, c.Theme()
+	w := min(readerBarW, r.viewW-32)
+	if w <= 0 {
+		return ui.Element{} // 第一帧还不知道窗口多宽
+	}
+	p := r.pages[r.index]
+	rtl := r.mode == "rtl"
+	bar := ui.Row(c).Absolute().Bottom(18).Left((r.viewW-w)/2).Width(w).Padding(8-1, 10-1).Gap(12).Radius(29).AlignItems(ui.Center)
+	return navGlass(bar, t, false).Children(func() {
+		prev := func() { chapterButton(c, "上一话", p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }
+		next := func() {
+			chapterButton(c, "下一话", p.ch+1 < len(r.d.chapters), !rtl, func() { a.goChapter(p.ch + 1) })
+		}
+		if rtl {
+			next()
+		} else {
+			prev()
+		}
+		ui.Textf(c, "%d / %d", p.num+1, p.total).Width(72).Shrink(0).TextAlign(ui.Center).FontSize(13).FontWeight(700).FontFeatures("tnum")
+		a.pageProgress(c, rtl)
+		ui.Textf(c, "预加载 %d 页", preloadAhead).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0)
+		if rtl {
+			prev()
+		} else {
+			next()
+		}
+	})
+}
+
+// chapterButton 是底栏两头换话的按钮，箭头朝外：after 为真时箭头在字后面、朝右，否则在前面、朝左。
+func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) {
+	b := ui.ButtonBase(c.Key(label)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).Disabled(!enabled)
+	switch {
+	case !enabled:
+		b.Opacity(0.4)
+	case b.Hovered():
+		b.Background(rowHover)
+	}
+	b.OnClick(do).Children(func() {
+		if !after {
+			ui.Icon(c, iconBack).Size(18, 18)
+		}
+		ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine()
+		if after {
+			ui.Icon(c, iconChevron).Size(18, 18)
+		}
+	})
+}
+
+// pageProgress 是当前这一话的进度：每页一段，点一段跳到那页；页太多时分段点不准，换成滑条。
+func (a *app) pageProgress(c *ui.Context, rtl bool) {
+	r, t := a.reader, c.Theme()
+	ch := r.pages[r.index].ch
+	lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
+	n := r.pages[r.index].total
+	dir := ui.LeftToRight
+	if rtl {
+		dir = ui.RightToLeft
+	}
+	accent := t.Text
+	if r.d.m.tinted {
+		accent, _ = coverAccent(r.d.m, t)
+	}
+	// 方向给在外面这一行：滑条建的时候就要知道方向，建好再给，按下去还是按左到右算
+	ui.Row(c).Direction(dir).Grow(1).MinWidth(0).Height(barBtn).Gap(3).AlignItems(ui.Center).Children(func() {
+		if n > segMax {
+			ui.Slider(c.Key("跳页"), &r.seek, 1, float64(n)).Step(1).Grow(1).MinWidth(0).Label("跳页").
+				OnChange(func() { a.show(lo + min(n-1, max(0, int(math.Round(r.seek))-1))) })
+			return
+		}
+		for k := lo; k < lo+n; k++ {
+			s := segOf(k, r.index, r.pages[k])
+			seg := ui.ButtonBase(c).Label(fmt.Sprintf("跳到第 %d 页", r.pages[k].num+1)).Grow(1).Shrink(1).MinWidth(0).Height(barBtn)
+			h := float32(6)
+			switch {
+			case s == segCurrent:
+				h = 14
+			case seg.Hovered():
+				h = 12
+			}
+			seg.OnClick(func() { a.show(k) }).Children(func() {
+				ui.Box(c).Grow(1).Height(h).Radius(3).Background(segColor(s, t, accent))
+			})
+		}
+	})
 }
