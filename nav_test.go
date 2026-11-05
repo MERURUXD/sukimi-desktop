@@ -21,11 +21,22 @@ func TestNavArrowsReachSettings(t *testing.T) {
 	for _, step := range []struct {
 		key  ui.Key
 		want string
-	}{{ui.KeyUp, sectionLib}, {ui.KeyDown, sectionUpdate}, {ui.KeyDown, sectionHistory}, {ui.KeyEnd, sectionSettings}, {ui.KeyUp, sectionDownload}, {ui.KeyHome, sectionLib}, {ui.KeyEnd, sectionSettings}} {
+	}{{ui.KeyUp, sectionLib}, {ui.KeyDown, sectionUpdate}, {ui.KeyDown, sectionHistory}, {ui.KeyUp, sectionUpdate}, {ui.KeyEnd, sectionSettings}} {
 		h.tt.Key(0, step.key)
 		h.until("换到 "+step.want, func() bool { return h.a.section == step.want })
 	}
 	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
+	// 设置页里侧栏换成分栏，方向键在分栏里走
+	h.click("外观")
+	for _, step := range []struct {
+		key  ui.Key
+		want string
+	}{{ui.KeyDown, "read"}, {ui.KeyDown, "library"}, {ui.KeyEnd, "about"}, {ui.KeyUp, tabServer}, {ui.KeyHome, tabGeneral}} {
+		h.tt.Key(0, step.key)
+		h.until("分栏换到 "+step.want, func() bool { return h.a.settingsTab == step.want })
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到进设置前的更新页", func() bool { return h.a.section == sectionUpdate })
 }
 
 // 侧栏有焦点时，选中项在深色模式下不铺白底（mygo 侧栏默认铺强调色，我们的强调色深色是白）

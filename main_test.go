@@ -109,6 +109,27 @@ func (h *harness) login(password string) {
 	h.click("登录")
 }
 
+// clickSettingControl 点设置里 name 那一行右边的控件。名称和控件常常同名（「退出登录」「开机时启动」），
+// 先找到的是左边的名称；控件靠这一行最右边（内容最宽 settingsW）。
+func (h *harness) clickSettingControl(name string) {
+	h.t.Helper()
+	r, ok := h.tt.Find(name)
+	if !ok {
+		h.t.Fatalf("设置里没有 %q；界面文字 %q", name, h.tt.Texts())
+	}
+	h.tt.ClickAt(pageLeft+settingsW-20, r.Y+18)
+	h.tt.Frame()
+}
+
+// openSettings 从侧栏进设置，换到 tab 那一分栏。
+func (h *harness) openSettings(tab string) {
+	h.t.Helper()
+	h.click("设置")
+	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText("设置分栏") })
+	h.click(tab)
+	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label == tab })
+}
+
 // coversLoaded：屏幕上的封面都载入了。
 // openReader 点开作品详情，再点一话。
 func (h *harness) openReader(title, row string) {
@@ -176,9 +197,8 @@ func TestNoLoginServerSkipsLogin(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("设置")
-	h.until("设置页", func() bool { return h.tt.HasText("更换服务端") })
-	if h.tt.HasText("退出登录") {
+	h.openSettings("服务端")
+	if !h.tt.HasText("无需登录：这台服务端不要账号密码") || h.tt.HasText("退出登录") {
 		t.Error("无登录的服务端也显示了退出登录")
 	}
 }
@@ -253,8 +273,9 @@ func TestSwitchingServerDropsOldToken(t *testing.T) {
 	other := apitest.New("UI_LOGIN")
 	srv := httptest.NewServer(other)
 	defer srv.Close()
-	h.click("设置")
-	h.click("退出登录")
+	h.openSettings("服务端")
+	h.clickSettingControl("退出登录")
+	h.click("确定退出")
 	h.until("登录页", func() bool { return h.a.screen == screenLogin })
 	// 退出会删令牌；为了测换服务端这条路，再放一个 A 的令牌进去
 	h.store.Save(h.fake.RefreshToken())
@@ -322,9 +343,95 @@ func TestSidebarSwitchesSections(t *testing.T) {
 	h.click("更新")
 	h.until("更新页", func() bool { return h.tt.HasText("检查更新") })
 	h.click("设置")
-	h.until("设置页", func() bool { return h.tt.HasText("阅读方式") })
+	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
+	// 设置页里侧栏换成了分栏，「书库」是设置的一个分栏，不是回书库
 	h.click("书库")
-	h.until("回到书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.until("书库分栏", func() bool { return h.tt.HasText("分类管理：新建、改名、调整顺序") })
+	if h.a.section != sectionSettings {
+		t.Fatalf("点设置里的「书库」分栏离开了设置：%q", h.a.section)
+	}
+	h.click("返回")
+	h.until("回到更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText("检查更新") })
+}
+
+// 设置页里返回、Esc、鼠标侧键、Alt+← 都回到进设置前的那一栏；焦点在设置侧栏里也一样
+func TestSettingsBackKeys(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	for _, back := range []struct {
+		name string
+		mods ui.Modifiers
+		key  ui.Key
+	}{{"Esc", 0, ui.KeyEscape}, {"鼠标侧键", 0, ui.KeyBack}, {"Alt+←", ui.Alt, ui.KeyLeft}} {
+		h.click("更新")
+		h.until("更新页", func() bool { return h.tt.HasText("检查更新") })
+		h.openSettings("外观")
+		h.tt.Key(back.mods, back.key)
+		h.until(back.name+"回到更新页", func() bool { return h.a.section == sectionUpdate })
+	}
+	// 从详情页进设置，回来还是那部作品
+	h.click("书库")
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	h.openSettings("阅读")
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.section == sectionLib && h.a.detail != nil })
+}
+
+// 还没做的分栏列出之后放什么，不画假控件
+func TestSettingsTodoTabsListItems(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("设置")
+	// 还没做的开关点了只提示，不改什么
+	h.clickSettingControl("新章节提醒")
+	h.until("提示", func() bool { return h.tt.HasText("新章节提醒还没做，之后补上") })
+	for _, tab := range settingsTabs {
+		if tab.view != nil {
+			continue
+		}
+		h.click(tab.label)
+		h.until(tab.label+"分栏", func() bool { return h.a.settingsTab == tab.id })
+		for _, want := range append([]string{"还没做", "之后放在这里", "还没做，之后补上", tab.desc}, tab.items...) {
+			if !h.tt.HasText(want) {
+				t.Errorf("%s 分栏没有 %q；界面文字 %q", tab.label, want, h.tt.Texts())
+			}
+		}
+	}
+}
+
+// 退出登录要再点一次「确定退出」；取消、换分栏都不退出
+func TestSignOutNeedsConfirm(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.login(apitest.Password)
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings("服务端")
+	h.clickSettingControl("退出登录")
+	h.until("确认", func() bool { return h.tt.HasText("确定退出") })
+	h.click("取消")
+	h.until("取消后", func() bool { return h.tt.HasText("退出登录") && !h.tt.HasText("确定退出") })
+	h.clickSettingControl("退出登录")
+	h.click("关于")
+	h.click("服务端")
+	h.until("换分栏后", func() bool { return h.tt.HasText("退出登录") && !h.tt.HasText("确定退出") })
+	if h.a.screen != screenMain {
+		t.Fatal("没确认就退出了")
+	}
+	if _, err := h.store.Load(); err != nil {
+		t.Fatalf("没确认就删了登录凭据：%v", err)
+	}
+	h.clickSettingControl("退出登录")
+	h.click("确定退出")
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	if _, err := h.store.Load(); err == nil {
+		t.Error("退出登录后凭据还在")
+	}
 }
 
 func TestReaderReturnsToSection(t *testing.T) {
@@ -379,10 +486,23 @@ func TestSettingsAreSaved(t *testing.T) {
 	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, string(s)) }
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("设置")
-	h.until("设置页", func() bool { return h.tt.HasText("阅读方式") })
+	h.openSettings("阅读")
+	h.click("左到右")
 	h.click("长条")
+	h.until("长条", func() bool { return h.tt.HasText("长条从上往下读，没有翻页方向") })
+	// 长条时翻页方向点了不变
+	h.click("右到左")
+	h.tt.Frame()
+	if h.a.cfg.Reading != "strip" || h.a.cfg.PagedDir != "ltr" {
+		t.Errorf("长条时点了翻页方向：阅读 %q 方向 %q", h.a.cfg.Reading, h.a.cfg.PagedDir)
+	}
+	h.click("分页")
+	h.until("回到分页", func() bool { return h.a.cfg.Reading == "ltr" })
+	h.click("长条")
+	h.tt.Frame()
+	h.openSettings("外观")
 	h.click("深色")
+	h.openSettings("通用")
 	h.click("退出")
 	h.tt.Frame()
 

@@ -51,9 +51,15 @@ func (a *app) sidebar(c *ui.Context) {
 	side := ui.Column(c).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(12, 0, 0).
 		Radius(chromeR).DragWindow()
 	navGlass(side, t, true).Children(func() {
+		// 设置页里侧栏换成分栏列表，同一块玻璃
+		if a.section == sectionSettings {
+			a.settingsHead(c)
+			a.nav(c, &a.settingsTab, "设置分栏", a.settingsNav)
+			return
+		}
 		ui.Text(c, "Sukimi").FontSize(16).Bold().Height(32).Padding(6, 18, 0)
 		a.globalSearch(c)
-		a.nav(c)
+		a.nav(c, &a.section, "导航", a.navList)
 	})
 }
 
@@ -70,22 +76,23 @@ func (a *app) globalSearch(c *ui.Context) {
 	}
 }
 
-// nav 是侧栏的导航，几项在同一个 ui.Sidebar 里，方向键能走到放在最底下的设置。
-// 侧栏会滚动，里面的 Spacer 撑不开；按上一帧侧栏的高度给内容定最小高度，设置才落到底。
-func (a *app) nav(c *ui.Context) {
+// nav 是侧栏里的一个 ui.Sidebar：选中项绑在 selected 上，list 画里面的项，方向键能走到最底下那一行。
+// 侧栏会滚动，里面的 Spacer 撑不开；按上一帧侧栏的高度给内容定最小高度，最底下那一行才落到底。
+// 主导航和设置分栏各用一个，label 不同，各自的状态不串。
+func (a *app) nav(c *ui.Context, selected *string, label string, list func(*ui.Context, *ui.Theme)) {
 	t := navThemes[c.Theme().Dark]
-	box := ui.Themed(c, t).Background(ui.Transparent).Grow(1)
+	box := ui.Themed(c.Key(label), t).Background(ui.Transparent).Grow(1)
 	tall := box.LayoutBounds().H - 2*t.Space(2.5) // 减去侧栏自带的上下内边距
 	box.Children(func() {
-		ui.Sidebar(c, &a.section, func() {
-			ui.Column(c).MinHeight(max(tall, 0)).Gap(t.Space(0.5)).Children(func() { a.navList(c, t) })
-		}).Grow(1).Background(ui.Transparent).Label("导航")
+		ui.Sidebar(c, selected, func() {
+			ui.Column(c).MinHeight(max(tall, 0)).Gap(t.Space(0.5)).Children(func() { list(c, t) })
+		}).Grow(1).Background(ui.Transparent).Label(label)
 	})
 }
 
-// serverStatus 是侧栏最底下一行：连着哪台服务端、实时推送通没通，右边是设置。
-// 设置也是侧栏的一项（只有图标），方向键照样走得到。
-func (a *app) serverStatus(c *ui.Context, t *ui.Theme) {
+// serverStatus 是侧栏最底下一行：连着哪台服务端、实时推送通没通。gear 时右边是设置，
+// 设置也是侧栏的一项（只有图标），方向键照样走得到；设置页里已经在设置了，不带。
+func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 	dot, live := t.TextMuted, "实时推送未连接"
 	if a.live {
 		dot, live = t.Success, "实时推送已连接"
@@ -101,6 +108,9 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme) {
 				ui.Text(c, live).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			})
 		})
+		if !gear {
+			return
+		}
 		// 字是空的，图标靠左内边距居中
 		item := ui.SidebarItem(c, sectionSettings, iconSettings, "").Label("设置").Tooltip("设置").
 			Size(32, 32).Padding(0, 0, 0, 8).Gap(0).Radius(16)
@@ -116,15 +126,12 @@ func serverHost(addr string) string {
 }
 
 func (a *app) navList(c *ui.Context, t *ui.Theme) {
-	group := func(s string) {
-		ui.Text(c, s).FontSize(11).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
-	}
 	for _, n := range navItems {
 		switch n.section {
 		case sectionLib:
-			group("阅读")
+			navGroup(c, t, "阅读")
 		case sectionBrowse:
-			group("发现")
+			navGroup(c, t, "发现")
 		}
 		item := ui.SidebarItem(c, n.section, n.icon, n.label).Height(34).Padding(0, 10).Gap(12).Radius(itemR)
 		if n.section == a.section {
@@ -141,7 +148,12 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 		}
 	}
 	ui.Spacer(c)
-	a.serverStatus(c, t)
+	a.serverStatus(c, t, true)
+}
+
+// navGroup 是侧栏里的分组标题。分组可能和其中一项同名（设置里的「服务端」），读屏时说「…分组」好区分。
+func navGroup(c *ui.Context, t *ui.Theme, s string) {
+	ui.Text(c, s).Label(s+"分组").FontSize(11).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
 }
 
 // placeholderView 是侧栏里还没做的几栏：先有个标题，说明之后补上。

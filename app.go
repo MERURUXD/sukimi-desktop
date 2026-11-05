@@ -70,6 +70,10 @@ type app struct {
 	job        *updateJob
 	updates    *updates
 
+	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
+	settingsTab, settingsBack string
+	askOut                    bool // 设置里点了「退出登录」，等确认
+
 	detail *detail // 书库里打开的作品详情，nil 表示在看封面
 	flight *flight // 正在飞的封面，见 flight.go
 	syncer *progress.Syncer
@@ -77,7 +81,8 @@ type app struct {
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
-	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionLib, setAppearance: func(mygo.ThemeSource) {}}
+	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionLib, settingsTab: tabGeneral,
+		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	a.resetSession()
@@ -171,6 +176,18 @@ func (a *app) view(c *ui.Context) {
 // 各栏占满整个窗口、自己留出侧栏的位置，详情页封面取色的背景才能铺到侧栏底下。
 func (a *app) mainView(c *ui.Context) {
 	t := c.Theme()
+	// 侧栏的 ui.Sidebar 直接改 a.section，换栏时没有地方能拿到原来那一栏，所以每帧记下；
+	// 返回的快捷键在窗口一级，焦点在设置侧栏里时也能用。退出登录的确认离开服务端分栏就作废。
+	if a.section == sectionSettings {
+		c.OnShortcut(0, ui.KeyEscape, a.leaveSettings)
+		c.OnShortcut(0, ui.KeyBack, a.leaveSettings)
+		c.OnShortcut(ui.Alt, ui.KeyLeft, a.leaveSettings)
+	} else {
+		a.settingsBack = a.section
+	}
+	if a.section != sectionSettings || a.settingsTab != tabServer {
+		a.askOut = false
+	}
 	a.flightTick(c)
 	root := ui.Box(c).Fill().Background(t.Background)
 	root.Children(func() {
@@ -188,7 +205,7 @@ func (a *app) mainView(c *ui.Context) {
 			case sectionUpdate:
 				a.updatesView(c)
 			case sectionSettings:
-				page(a.settingsView)
+				a.settingsView(c)
 			case sectionHistory, sectionBrowse, sectionDownload:
 				page(a.placeholderView)
 			default:
@@ -199,8 +216,8 @@ func (a *app) mainView(c *ui.Context) {
 				}
 			}
 		})
-		a.sidebar(c)
 		a.windowChrome(c)
+		a.sidebar(c) // 盖在拖动条上面，设置页侧栏顶上的返回才点得到；侧栏自己的空白照样能拖窗口
 		if a.section == sectionLib && a.detail != nil {
 			a.detailBar(c) // 盖在拖动条上面才点得到
 		}

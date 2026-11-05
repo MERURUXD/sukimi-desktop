@@ -59,6 +59,17 @@ func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 	return b
 }
 
+// softButton 是只有字的次要按钮，设置页一行右边用。
+func softButton(c *ui.Context, label string) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 16).Radius(16).Background(fillColor(t)).
+		Children(func() { ui.Text(c, label).FontSize(13).SingleLine() })
+	if b.Hovered() {
+		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+	}
+	return b
+}
+
 // iconPill 是只有图标的圆按钮，悬停显示 label。
 func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Background(fillColor(c.Theme())).

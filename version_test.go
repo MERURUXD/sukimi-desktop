@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -23,13 +25,28 @@ func TestUnknownServerVersionIsAllowedWithHint(t *testing.T) {
 	h.fake.Version = "preview"
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("设置")
+	h.openSettings("服务端")
 	h.until("设置里提示", func() bool {
 		for _, s := range h.tt.Texts() {
-			if strings.HasSuffix(s, " · preview（认不出版本号，可能不兼容）") {
+			if strings.HasSuffix(s, " preview（认不出版本号，可能不兼容）") {
 				return true
 			}
 		}
 		return false
 	})
+}
+
+// 界面上写的版本号要和打包用的 mygo.json 一致
+func TestAppVersionMatchesMygoJSON(t *testing.T) {
+	b, err := os.ReadFile("mygo.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct{ Version string }
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Version != appVersion {
+		t.Errorf("mygo.json 是 %q，界面上写的是 %q", m.Version, appVersion)
+	}
 }

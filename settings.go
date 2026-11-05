@@ -8,54 +8,351 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const settingLabelWidth = 110
+// appVersion 是界面上显示的版本，和 mygo.json 的 version 一致（version_test 核对）。
+// mygo.App.Version 只在 mygo build / dev 打包后才有值，直接 go run 和测试里是空的。
+const appVersion = "0.1.0"
+
+// settingsW 是设置内容的最宽，再宽一行里名称和控件离得太远。
+const settingsW = 640
+
+// settingsTab 是设置页的一个分栏。侧栏和内容区都从 settingsTabs 读。
+type settingsTab struct {
+	id, label, desc string
+	group           string                  // 侧栏里的分组标题
+	view            func(*app, *ui.Context) // nil 表示还没做
+	items           []string                // 还没做的分栏：之后放什么
+}
+
+const (
+	tabGeneral = "general"
+	tabServer  = "server"
+)
+
+var settingsTabs = []settingsTab{
+	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
+	{id: "look", label: "外观", desc: "主题、动效", group: "应用", view: (*app).lookSettings},
+	{id: "read", label: "阅读", desc: "阅读方式、翻页方向、操作", group: "应用", view: (*app).readSettings},
+	{id: "library", label: "书库", desc: "分类、自动检查更新", group: "内容与数据", items: []string{
+		"分类管理：新建、改名、调整顺序", "服务端自动检查更新的频率", "检查时跳过：有没读的、还没开始读的、已完结的"}},
+	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载", group: "内容与数据", items: []string{
+		`离线阅读的保存位置（默认 %LOCALAPPDATA%\Sukimi）`, "离线阅读的占用上限", "读完后过几天自动删除",
+		"服务端的下载目录", "新章节自动下载"}},
+	{id: "sources", label: "来源与扩展", desc: "扩展仓库、Cloudflare", group: "内容与数据", items: []string{
+		"扩展仓库：添加、移除", "Cloudflare 验证（FlareSolverr）", "同时向图源请求的数量"}},
+	{id: "backup", label: "备份", desc: "备份与恢复", group: "内容与数据", items: []string{
+		"立即备份、从备份恢复", "自动备份的频率和保留份数"}},
+	{id: "sync", label: "同步", desc: "SyncYomi、KOReader", group: "内容与数据", items: []string{
+		"SyncYomi 同步", "KOReader 阅读进度同步"}},
+	{id: "tracking", label: "追踪", desc: "Bangumi 等追踪服务", group: "内容与数据", items: []string{
+		"Bangumi 登录与关联", "AniList、MyAnimeList 等其他追踪服务"}},
+	{id: tabServer, label: "服务端", desc: "地址、版本、登录", group: "服务端", view: (*app).serverSettings},
+	{id: "about", label: "关于", desc: "版本、检查更新", group: "服务端", view: (*app).aboutSettings},
+}
+
+func currentSettingsTab(id string) settingsTab {
+	for _, t := range settingsTabs {
+		if t.id == id {
+			return t
+		}
+	}
+	return settingsTabs[0]
+}
+
+// leaveSettings 回到进设置前的那一栏；从详情页进来的，回去还是那部作品的详情。
+func (a *app) leaveSettings() {
+	a.section = a.settingsBack
+	if a.section == "" || a.section == sectionSettings {
+		a.section = sectionLib
+	}
+}
+
+// settingsHead 是设置页侧栏顶上那一行：返回和「设置」。
+func (a *app) settingsHead(c *ui.Context) {
+	ui.Row(c).Height(32).Gap(4).Padding(0, 8).AlignItems(ui.Center).Children(func() {
+		b := ui.ButtonBase(c.Key("返回")).Label("返回").Tooltip("返回（Esc、鼠标侧键）").Size(32, 32).Radius(16).Center().
+			Children(func() { ui.Icon(c, iconBack).Size(18, 18) })
+		if b.Hovered() {
+			b.Background(rowHover)
+		}
+		b.OnClick(a.leaveSettings)
+		ui.Text(c, "设置").FontSize(16).Bold()
+	})
+}
+
+// settingsNav 是设置页侧栏里的分栏，分组照 settingsTabs 的顺序。
+func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
+	group := ""
+	for _, tab := range settingsTabs {
+		if tab.group != group {
+			group = tab.group
+			navGroup(c, t, group)
+		}
+		item := ui.SidebarItem(c, tab.id, nil, tab.label).Height(34).Padding(0, 10).Radius(itemR)
+		if tab.id == a.settingsTab {
+			item.Background(navSelected(t))
+		}
+	}
+	ui.Spacer(c)
+	a.serverStatus(c, t, false)
+}
 
 func (a *app) settingsView(c *ui.Context) {
-	t := c.Theme()
-	ui.Text(c, "设置").FontSize(20).Bold()
-	ui.Column(c).Gap(20).Padding(8, 0).Children(func() {
-		settingRow(c, "服务端", func() {
-			addr := serverHost(a.server)
-			version := a.info.Version
-			if _, known := api.ServerTooOld(version); !known {
-				version += "（认不出版本号，可能不兼容）"
-			}
-			ui.Text(c, addr+" · "+version).TextColor(t.TextMuted).SingleLine().Grow(1)
-			ui.Button(c, "更换服务端").OnClick(a.changeServer)
-			if a.info.Auth == api.AuthLogin {
-				ui.Button(c, "退出登录").OnClick(a.signOut)
-			}
-		})
-		a.optionRow(c, "阅读方式", readingModes, &a.cfg.Reading, nil)
-		a.optionRow(c, "外观", appearances, &a.cfg.Appearance, a.applyAppearance)
-		a.optionRow(c, "关闭窗口时", closeActions, &a.cfg.OnClose, nil)
-		settingRow(c, "开机时启动", func() {
-			if ui.Switch(c, &a.atLogin).Label("开机时启动").Changed() {
-				a.setAtLogin()
-			}
+	t, tab := c.Theme(), currentSettingsTab(a.settingsTab)
+	// 每个分栏各自滚动，换分栏时回到顶上
+	ui.Scroll(c.Key("settings-" + tab.id)).Fill().Children(func() {
+		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
+			ui.Column(c).MaxWidth(settingsW).Children(func() {
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, tab.label).FontSize(30).Bold()
+					if tab.view == nil {
+						ui.Box(c).Height(22).Padding(0, 10).Radius(11).Center().Background(fillColor(t)).Children(func() {
+							ui.Text(c, "还没做").FontSize(12).TextColor(t.TextMuted).SingleLine()
+						})
+					}
+				})
+				ui.Text(c, tab.desc).FontSize(13).TextColor(t.TextMuted).Margin(6, 0, 0, 0)
+				if tab.view != nil {
+					tab.view(a, c)
+					return
+				}
+				settingsGroup(c, "之后放在这里")
+				ui.Column(c).Gap(10).Children(func() {
+					for _, it := range tab.items {
+						ui.Row(c).Gap(10).Children(func() {
+							ui.Text(c, "•").FontSize(14)
+							ui.Text(c, it).FontSize(14).Wrap().Grow(1).MinWidth(0)
+						})
+					}
+				})
+				ui.Text(c, "还没做，之后补上").FontSize(13).TextColor(t.TextMuted).Margin(22, 0, 0, 0)
+			})
 		})
 	})
 }
 
-func settingRow(c *ui.Context, label string, body func()) {
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).Width(settingLabelWidth)
-		body()
-	})
+func settingsGroup(c *ui.Context, title string) {
+	ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(c.Theme().TextMuted).Margin(30, 0, 4, 0)
 }
 
-// optionRow 把一组选项画成分段按钮；选了就存进配置，再调 then（可为 nil）。
-func (a *app) optionRow(c *ui.Context, label string, opts []option, value *string, then func()) {
-	settingRow(c, label, func() {
-		i := pick(opts, *value)
-		if ui.Segmented(c.Key(label), &i, labels(opts)...).Label(label).Changed() {
-			*value = opts[i].value
-			a.saveConfig()
-			if then != nil {
-				then()
-			}
+// settingLine 是设置里的一行：左边名称和提示，右边控件；窄了控件换到下一行。行间只靠留白。
+func settingLine(c *ui.Context, left, control func()) ui.Element {
+	return ui.Row(c).Wrap().GapX(24).GapY(10).AlignItems(ui.Center).MinHeight(52).Padding(8, 0).Children(func() {
+		ui.Column(c).Grow(1).Basis(220).MinWidth(0).Gap(3).Children(left)
+		if control != nil {
+			control()
 		}
 	})
+}
+
+func settingRow(c *ui.Context, label, hint string, control func()) ui.Element {
+	return settingLine(c, func() {
+		settingName(c, label)
+		settingHint(c, hint)
+	}, control)
+}
+
+func settingName(c *ui.Context, s string) ui.Element {
+	return ui.Text(c, s).FontSize(14).FontWeight(500)
+}
+
+func settingHint(c *ui.Context, s string) ui.Element {
+	return ui.Text(c, s).FontSize(12).TextColor(c.Theme().TextMuted).Wrap()
+}
+
+// todoSwitch 是还没做的开关：画成关着的样子，点了只提示，不改什么。
+func todoSwitch(c *ui.Context, label string) {
+	off := false
+	if ui.Switch(c.Key(label), &off).Label(label).Clicked() {
+		todo(c, label)
+	}
+}
+
+// optionTabs 把一组选项画成胶囊分段；选了就存进配置，再调 then（可为 nil）。
+func (a *app) optionTabs(c *ui.Context, label string, opts []option, value *string, then func()) {
+	i := pick(opts, *value)
+	if capsuleTabs(c.Key(label), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
+		*value = opts[i].value
+		a.saveConfig()
+		if then != nil {
+			then()
+		}
+	}
+}
+
+func (a *app) generalSettings(c *ui.Context) {
+	settingsGroup(c, "启动与关闭")
+	settingRow(c, "开机时启动", "开机后在托盘里待命，不弹出窗口", func() {
+		if ui.Switch(c.Key("开机时启动"), &a.atLogin).Label("开机时启动").Changed() {
+			a.setAtLogin()
+		}
+	})
+	settingRow(c, "关闭窗口时", "缩到托盘时 Sukimi 留在后台，托盘图标右键可以退出", func() {
+		a.optionTabs(c, "关闭窗口时", closeActions, &a.cfg.OnClose, nil)
+	})
+	settingsGroup(c, "通知")
+	settingRow(c, "新章节提醒", "书库里出了新章节时发系统通知，3 部以上合成一条，点开进「更新」（还没做）", func() {
+		todoSwitch(c, "新章节提醒")
+	})
+}
+
+func (a *app) lookSettings(c *ui.Context) {
+	settingsGroup(c, "主题")
+	settingRow(c, "外观", "跟随系统时随 Windows 的深浅色一起切换，标题栏也跟着变", func() {
+		a.optionTabs(c, "外观", appearances, &a.cfg.Appearance, a.applyAppearance)
+	})
+	settingsGroup(c, "动效")
+	settingRow(c, "详情页流动背景", "封面取色的背景缓慢流动；窗口不在前台或滚出视野时停下（还没做）", func() {
+		todoSwitch(c, "详情页流动背景")
+	})
+	settingRow(c, "减少动画", "跟随 Windows「设置 › 辅助功能 › 视觉效果 › 动画效果」，关掉后过渡和流动背景都停下", func() {
+		ui.Text(c, "跟随系统").FontSize(13).TextColor(c.Theme().TextMuted)
+	})
+}
+
+// readerKeys 是阅读器里的操作，照 reader.go 实际接的输入列，没接的不写。
+var readerKeys = []struct {
+	name string
+	keys []string
+}{
+	{"分页里翻页", []string{"← →", "Page Up / Page Down", "空格", "滚轮", "点左右两边"}},
+	{"长条里翻页", []string{"↑ ↓", "Page Up / Page Down", "空格"}},
+	{"缩放（翻页后恢复整页）", []string{"Ctrl + 滚轮", "双指捏合"}},
+	{"长条里调宽度", []string{"Ctrl + 滚轮", "双指捏合"}},
+	{"放大后移动", []string{"拖动", "滚轮"}},
+	{"退出阅读器", []string{"Esc"}},
+}
+
+func (a *app) readSettings(c *ui.Context) {
+	t := c.Theme()
+	strip := a.cfg.reading() == "strip"
+	settingsGroup(c, "阅读方式")
+	settingRow(c, "阅读方式", "所有作品共用；在阅读器顶栏切换也会记到这里", func() {
+		i := 0
+		if strip {
+			i = 1
+		}
+		if capsuleTabs(c.Key("阅读方式"), &i, "分页", "长条").Label("阅读方式").Shrink(0).Changed() {
+			mode := a.cfg.pagedDir()
+			if i == 1 {
+				mode = "strip"
+			}
+			a.cfg.setReading(mode)
+			a.saveConfig()
+		}
+	})
+	hint := "日漫多是右到左；右到左时 ← 和点左边是下一页"
+	if strip {
+		hint = "长条从上往下读，没有翻页方向"
+	}
+	dirs := []option{{"rtl", "右到左"}, {"ltr", "左到右"}}
+	row := settingRow(c, "翻页方向", hint, func() {
+		i := pick(dirs, a.cfg.pagedDir())
+		if capsuleTabs(c.Key("翻页方向"), &i, labels(dirs)...).Label("翻页方向").Shrink(0).Disabled(strip).Changed() && !strip {
+			a.cfg.setReading(dirs[i].value)
+			a.saveConfig()
+		}
+	})
+	if strip {
+		row.Opacity(0.45)
+	}
+	settingsGroup(c, "操作")
+	note := "← 是上一页，→ 是下一页"
+	switch a.cfg.reading() {
+	case "rtl":
+		note = "现在是右到左：← 是下一页，→ 是上一页"
+	case "strip":
+		note = "现在是长条：↓ 是下一页，↑ 是上一页"
+	}
+	ui.Text(c, note).FontSize(12).TextColor(t.TextMuted).Margin(0, 0, 6, 0)
+	for _, k := range readerKeys {
+		ui.Row(c).Wrap().GapX(24).GapY(8).AlignItems(ui.Center).MinHeight(40).Children(func() {
+			ui.Text(c, k.name).FontSize(14).Grow(1).Basis(140).MinWidth(0)
+			ui.Row(c).Wrap().Gap(6).Children(func() {
+				for _, key := range k.keys {
+					ui.Box(c).Height(24).Padding(0, 10).Radius(12).Center().Background(fillColor(t)).Children(func() {
+						ui.Text(c, key).FontSize(12).SingleLine()
+					})
+				}
+			})
+		})
+	}
+}
+
+func (a *app) serverSettings(c *ui.Context) {
+	t := c.Theme()
+	settingsGroup(c, "当前服务端")
+	settingRow(c, "地址", serverHost(a.server), func() {
+		softButton(c, "更换服务端").OnClick(a.changeServer)
+	})
+	settingLine(c, func() {
+		settingName(c, "版本")
+		version := a.info.Version
+		_, known := api.ServerTooOld(version)
+		if !known {
+			version += "（认不出版本号，可能不兼容）"
+		}
+		hint := settingHint(c, strings.TrimSpace(a.info.Name+" "+version))
+		if !known {
+			hint.TextColor(t.Danger)
+		}
+	}, nil)
+	login := a.info.Auth == api.AuthLogin
+	auth := "无需登录：这台服务端不要账号密码"
+	if login {
+		auth = "需要登录（UI_LOGIN）"
+	}
+	settingRow(c, "登录方式", auth, nil)
+	settingRow(c, "实时推送", "检查更新的进度由服务端推过来，断了会自己重连", func() {
+		dot, state := t.TextMuted, "未连接"
+		if a.live {
+			dot, state = t.Success, "已连接"
+		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
+			ui.Text(c, state).FontSize(13).TextColor(t.TextMuted).SingleLine()
+		})
+	})
+	if login {
+		settingsGroup(c, "账号")
+		settingRow(c, "退出登录", "删掉这台电脑上保存的登录凭据，下次打开要重新登录", func() {
+			// 退出后要重新输密码，先确认一次
+			if !a.askOut {
+				softButton(c, "退出登录").OnClick(func() { a.askOut = true })
+				return
+			}
+			ui.Row(c).Gap(8).Children(func() {
+				softButton(c, "取消").OnClick(func() { a.askOut = false })
+				ok := ui.ButtonBase(c.Key("确定退出")).Label("确定退出").Height(32).Padding(0, 16).Radius(16).
+					Background(t.Text).TextColor(t.Background).Children(func() {
+					ui.Text(c, "确定退出").FontSize(13).FontWeight(600).SingleLine()
+				})
+				ok.OnClick(func() {
+					a.askOut = false
+					a.signOut()
+				})
+			})
+		})
+	}
+	settingsGroup(c, "服务端设置")
+	ui.Text(c, "网络、代理、登录方式、日志等服务端自己的设置之后补上。改了对所有连这台服务端的人生效，改之前会再确认一次。").
+		FontSize(13).LineHeight(20.0 / 13).TextColor(t.TextMuted).Wrap()
+}
+
+func (a *app) aboutSettings(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Gap(12).AlignItems(ui.Baseline).Padding(26, 0, 0, 0).Children(func() {
+		ui.Text(c, "Sukimi").FontSize(24).Bold()
+		ui.Text(c, "版本 "+appVersion).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
+	})
+	for _, r := range []struct{ label, hint, button string }{
+		{"检查更新", "从 GitHub Releases 查有没有新版本，有的话下载安装包", "检查更新"},
+		{"数据目录", "设置和加密后的登录凭据存在这里", "打开文件夹"},
+		{"开源许可", "Sukimi 用到的开源组件（mygo、Lucide 图标等）和它们的许可", "查看"},
+	} {
+		settingRow(c, r.label, r.hint, func() {
+			softButton(c, r.button).OnClick(func() { todo(c, r.label) })
+		})
+	}
 }
 
 // applyAppearance 让整个程序（含标题栏）跟着「外观」设置走。

@@ -155,14 +155,8 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	h.a.start()
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click("设置")
-	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
-	// 「开机时启动」先找到的是左边的文字，开关在它右边
-	clickSwitch := func() {
-		r, _ := h.tt.Find("开机时启动")
-		h.tt.ClickAt(r.X+r.W+12+10, r.Y+r.H/2)
-		h.tt.Frame()
-	}
+	h.openSettings("通用")
+	clickSwitch := func() { h.clickSettingControl("开机时启动") }
 	clickSwitch()
 	if !slices.Equal(f.sets, []bool{true}) || !h.a.atLogin {
 		t.Fatalf("打开开关：设了 %v，显示 %v", f.sets, h.a.atLogin)
