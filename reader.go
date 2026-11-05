@@ -101,8 +101,7 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
-	mode := readingModes[pick(readingModes, a.cfg.Reading)].value
-	r := &reader{d: d, mode: mode, fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
+	r := &reader{d: d, mode: a.cfg.reading(), fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
 	r.chList.Key = func(i int) any { return d.chapters[len(d.chapters)-1-i].id }
 	return r
@@ -362,34 +361,20 @@ func (a *app) goChapter(ch int) {
 	a.fetchChapter(r, ch, joinReplace)
 }
 
-// setMode 换阅读方式，记进设置。分页的方向另记一份，从长条点回「分页」时还是原来的方向。
+// setMode 换阅读方式，记进设置（规则见 config.setReading）。
 func (a *app) setMode(mode string) {
 	r := a.reader
 	if mode == r.mode {
 		return
 	}
-	dir := a.pagedDir()
-	if mode != "strip" {
-		dir = mode
-	}
-	r.mode, a.cfg.Reading, a.cfg.PagedDir = mode, mode, dir
+	a.cfg.setReading(mode)
+	r.mode = mode
 	a.saveConfig()
 	a.resetZoom()
 	if mode == "strip" {
 		r.list.ScrollTo(r.index, ui.Start)
 	}
 	a.readerMoved()
-}
-
-// pagedDir 是分页的方向：分页时就是现在的，长条时是上次分页用的，没有就是默认的右到左。
-func (a *app) pagedDir() string {
-	if m := a.reader.mode; m != "strip" {
-		return m
-	}
-	if a.cfg.PagedDir == "ltr" {
-		return "ltr"
-	}
-	return "rtl"
 }
 
 // closeReader 回到详情页；没写的进度马上写掉。
@@ -721,10 +706,10 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
 		navGlass(tools, t, false).Children(func() {
 			paged := r.mode != "strip"
-			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(a.pagedDir()) })
+			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(a.cfg.pagedDir()) })
 			barIcon(c, "长条", iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
 			barDivider(c)
-			dir := a.pagedDir()
+			dir := a.cfg.pagedDir()
 			flip := "rtl"
 			if dir == "rtl" {
 				flip = "ltr"

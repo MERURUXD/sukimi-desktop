@@ -29,6 +29,32 @@ var (
 	closeActions = []option{{"tray", "缩到托盘"}, {"quit", "退出"}}
 )
 
+// reading 是现在的阅读方式；没选过或认不出的按默认。
+func (c *config) reading() string {
+	return readingModes[pick(readingModes, c.Reading)].value
+}
+
+// pagedDir 是分页的方向：分页时就是现在的，长条时是上次分页用的，没有就是默认的右到左。
+func (c *config) pagedDir() string {
+	if m := c.reading(); m != "strip" {
+		return m
+	}
+	if c.PagedDir == "ltr" {
+		return "ltr"
+	}
+	return "rtl"
+}
+
+// setReading 换阅读方式。分页的方向另记一份，从长条换回分页时还是原来的方向。
+// 阅读器顶栏和设置页都走这里。
+func (c *config) setReading(mode string) {
+	c.PagedDir = c.pagedDir()
+	if mode != "strip" {
+		c.PagedDir = mode
+	}
+	c.Reading = mode
+}
+
 // pick 返回 value 在 opts 里的位置，没有就是默认的 0。
 func pick(opts []option, value string) int {
 	return max(0, slices.IndexFunc(opts, func(o option) bool { return o.value == value }))

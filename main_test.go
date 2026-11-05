@@ -408,6 +408,36 @@ func TestSettingsDefaults(t *testing.T) {
 	}
 }
 
+// 阅读方式拆成分页 / 长条和翻页方向：换到长条再换回分页，还是原来的方向
+func TestReadingRule(t *testing.T) {
+	for _, step := range []struct {
+		from        config
+		set         string
+		mode, paged string
+	}{
+		{config{Reading: "bogus"}, "", "rtl", "rtl"},
+		{config{Reading: "ltr"}, "", "ltr", "ltr"}, // 只存过方向，没存过 PagedDir
+		{config{Reading: "strip"}, "", "strip", "rtl"},
+		{config{Reading: "ltr"}, "strip", "strip", "ltr"},
+		{config{Reading: "strip", PagedDir: "ltr"}, "rtl", "rtl", "rtl"},
+		{config{Reading: "strip", PagedDir: "ltr"}, "strip", "strip", "ltr"},
+	} {
+		c := step.from
+		if step.set != "" {
+			c.setReading(step.set)
+		}
+		if c.reading() != step.mode || c.pagedDir() != step.paged {
+			t.Errorf("%+v 换成 %q：阅读方式 %q 分页方向 %q，应是 %q %q", step.from, step.set, c.reading(), c.pagedDir(), step.mode, step.paged)
+		}
+	}
+	c := config{Reading: "ltr"}
+	c.setReading("strip")
+	c.setReading(c.pagedDir())
+	if c.Reading != "ltr" {
+		t.Errorf("长条换回分页成了 %q", c.Reading)
+	}
+}
+
 // search 把书库搜索框换成 text。
 func (h *harness) search(text string) {
 	h.t.Helper()
