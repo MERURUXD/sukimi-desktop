@@ -264,17 +264,20 @@ func (a *app) detailView(c *ui.Context) {
 }
 
 // detailBar 是左上角的返回，属于导航层，不跟着滚。头部滚出去后变成吸顶的玻璃条，带上书名和继续阅读。
+// 没吸住时返回是单独一个玻璃圆钮，大小和窗口按钮框的高一样（barH），上下边才齐；吸住后它缩到 barBtn 装进条里。
 // 画在拖动条上面才点得到，所以自己的空白处也能拖窗口。
 func (a *app) detailBar(c *ui.Context) {
 	d, t := a.detail, c.Theme()
 	first, _ := d.list.Visible()
 	stuck := first > 0
-	bar := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Height(36).Gap(10).AlignItems(ui.Center).Radius(18).DragWindow()
+	bar := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Height(barH).Gap(10).AlignItems(ui.Center).Radius(capsR).DragWindow()
+	backSize := float32(barH)
 	if stuck {
-		navGlass(bar.Right(capsRoom).Padding(0, 4, 0, 2), t, false)
+		navGlass(bar.Right(capsRoom).Padding(0, barPad-1), t, false)
+		backSize = barBtn
 	}
 	bar.Children(func() {
-		back := ui.ButtonBase(c).Label("返回书库").Tooltip("返回书库（Esc）").Size(32, 32).Radius(16).Center().
+		back := ui.ButtonBase(c).Label("返回书库").Tooltip("返回书库（Esc）").Size(backSize, backSize).Radius(backSize / 2).Center().
 			Children(func() { ui.Icon(c, iconBack).Size(18, 18) }).OnClick(a.closeDetail)
 		if back.Hovered() {
 			back.Background(rowHover)
@@ -284,7 +287,7 @@ func (a *app) detailBar(c *ui.Context) {
 		if !stuck {
 			return
 		}
-		ui.Box(c).Size(18, 24).Radius(miniR).Clip().Background(t.Surface).Children(func() {
+		ui.Box(c).Size(27, 36).Radius(miniR).Clip().Background(t.Surface).Children(func() {
 			if d.m.image != nil {
 				ui.Image(c, d.m.image).Fill().Fit(ui.Cover)
 			}
@@ -292,7 +295,7 @@ func (a *app) detailBar(c *ui.Context) {
 		ui.Text(c, d.m.title).FontSize(13).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
 		if i, verb := nextToRead(d.chapters, d.lastRead); i >= 0 {
 			accent, on := coverAccent(d.m, t)
-			ui.ButtonBase(c).Label(verb+" · "+d.chapters[i].name).Height(28).Padding(0, 12).Gap(6).Radius(14).Background(accent).
+			ui.ButtonBase(c).Label(verb+" · "+d.chapters[i].name).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).
 				Children(func() {
 					ui.Icon(c, iconPlay).Size(11, 11).TextColor(on)
 					ui.Text(c, verb).FontSize(12).FontWeight(600).TextColor(on)

@@ -385,6 +385,7 @@ const (
 	// 书库页的上边距和右边距；右上角的窗口按钮浮在标题行右边，不占位置
 	shelfTop   = 34
 	shelfRight = 32
+	shelfPad   = 10 // 控件条的内边距，条高 barH 里剩下 32 给控件
 )
 
 // libraryView 整页是一个列表：第 0 行是标题和控件，之后每行一排封面，最后留出「最近在读」条的高度。
@@ -449,7 +450,7 @@ func (a *app) libraryView(c *ui.Context) {
 // shelfStuck：标题和控件那一行滚出去了，控件改在吸顶的玻璃条里。
 func (a *app) shelfStuck() bool {
 	first, _ := a.shelfList.Visible()
-	return first > 0 || a.shelfCtrlY-6 <= edge
+	return first > 0 || a.shelfCtrlY-shelfPad <= edge
 }
 
 // shelfScrollTo 把第 i 部滚到看得见的地方。
@@ -594,26 +595,36 @@ func (a *app) libraryBar(c *ui.Context) {
 	if len(a.mangas) == 0 || a.shelfCtrlY == 0 {
 		return
 	}
-	bar := ui.Row(c).Absolute().Left(pageLeft - 6).Height(46).Padding(6).Radius(23)
+	bar := ui.Row(c).Absolute().Left(pageLeft - shelfPad).Height(barH).Padding(shelfPad).Radius(barH / 2)
 	if a.shelfStuck() {
 		navGlass(bar.Top(edge).Right(capsRoom).DragWindow(), c.Theme(), false)
 	} else {
-		bar.Top(a.shelfCtrlY - 6).Right(shelfRight - 6)
+		bar.Top(a.shelfCtrlY - shelfPad).Right(shelfRight - shelfPad)
 	}
 	bar.Children(func() { a.libraryControls(c) })
 }
 
+// 窄窗口里控件行放不下时按这个顺序让：先是作品数，再是搜索框缩到 searchMinW，
+// 最后排序按钮只剩图标。权重越大缩得越快（缩的量还要乘各自的宽度）。
+const (
+	searchW    = 180
+	searchMinW = 98
+	sortMinW   = 45 // 内边距 12×2、图标 15、间距 6，字被缩没之后的宽度
+)
+
 // libraryControls 是书库标题下面那行：分类、作品数，右边是搜索、排序、筛选、多选、检查更新。
 func (a *app) libraryControls(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
+	// ClipX：行默认不比内容窄，不裁的话下面的缩小根本不触发，控件会直接画到条外面、盖住窗口按钮。
+	// 只裁左右，分类分段控件比行高 32 多出的 1 像素上下要留着。
+	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
 		if tabs := a.cache.tabs; tabs != nil {
 			i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
 			names := make([]string, len(tabs))
 			for k, t := range tabs {
 				names[k] = t.name
 			}
-			if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Changed() {
+			if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Shrink(0).Changed() {
 				a.shelf.category = tabs[i].id
 				a.shelfList.ScrollTo(0, ui.Start)
 			}
@@ -622,9 +633,9 @@ func (a *app) libraryControls(c *ui.Context) {
 		if a.shelf.query != "" {
 			count = "找到 " + count
 		}
-		ui.Text(c, count).FontSize(13).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 4)
-		ui.Spacer(c)
-		ui.Row(c).Width(180).Height(32).Padding(0, 4, 0, 12).Gap(6).Radius(16).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
+		// 自己撑开代替 Spacer：作品数缩到 0 时少一道间距。省略号换成空格，缩没时不留一个孤零零的「…」。
+		ui.Text(c, count).FontSize(13).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 4).Grow(1).MinWidth(0).Ellipsis(" ").Shrink(1000)
+		ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(32).Padding(0, 4, 0, 12).Gap(6).Radius(16).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 			// 去掉输入框自己的底和边，用外面这层胶囊
 			ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("在书库里找").
@@ -635,10 +646,14 @@ func (a *app) libraryControls(c *ui.Context) {
 		if a.shelf.desc {
 			icon = iconSortDesc
 		}
-		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(32).Padding(0, 12).Gap(6).Radius(16).
+		// 按钮默认不缩，这里要它在搜索框缩到底之后才缩，所以权重取很小（不能是 0）。
+		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(32).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(16).
 			Background(fillColor(t)).Children(func() {
 			ui.Icon(c, icon).Size(15, 15)
-			ui.Text(c, ls.label).FontSize(13).SingleLine()
+			// 字不换行不省略，外面一层裁左右：按钮比字宽哪怕只窄一丁点，省略号也会把整个字截掉；这样只是看不见那一丁点
+			ui.Row(c).MinWidth(0).ClipX().Children(func() {
+				ui.Text(c, ls.label).FontSize(13).NoWrap()
+			})
 		})
 		sort.Menu(func(m *ui.Menu) {
 			for _, s := range librarySorts {
@@ -658,13 +673,13 @@ func (a *app) libraryControls(c *ui.Context) {
 				}
 			}
 		})
-		if iconPill(c, "筛选", iconFilter).Size(32, 32).Clicked() {
+		if iconPill(c, "筛选", iconFilter).Size(32, 32).Shrink(0).Clicked() {
 			todo(c, "筛选")
 		}
-		if iconPill(c, "多选", iconMulti).Size(32, 32).Clicked() {
+		if iconPill(c, "多选", iconMulti).Size(32, 32).Shrink(0).Clicked() {
 			todo(c, "多选")
 		}
-		check := iconPill(c, "检查更新", iconRefresh).Size(32, 32)
+		check := iconPill(c, "检查更新", iconRefresh).Size(32, 32).Shrink(0)
 		if a.job != nil && a.job.running {
 			check.Disabled(true).Tooltip("正在检查更新")
 		}

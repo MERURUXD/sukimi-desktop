@@ -8,16 +8,19 @@ import (
 // 窗口骨架（设计约定的方案 C）：标题栏自绘，侧栏和窗口按钮是浮在内容上的玻璃。
 // 尺寸集中在这里，各页引用。
 const (
-	edge     = 12               // 浮层离窗口边
-	sideW    = 216              // 侧栏宽
-	sideRoom = edge + sideW     // 侧栏连同左边的空，内容从这之后开始
-	pageLeft = sideRoom + 24    // 各页内容的左边距
-	capsW    = 3*36 + 2*2       // 窗口按钮胶囊宽
-	capsRoom = 14 + capsW + 12  // 顶上一行右边让给窗口按钮的宽度
-	dragH    = edge + 34        // 顶上能拖动窗口的高度，和窗口按钮胶囊的底边齐
-	chromeR  = 18               // 侧栏圆角
-	itemR    = chromeR - 8      // 侧栏选中项：侧栏内边距 8，圆角同心
-	capsR    = (30 + 2*2) / 2.0 // 窗口按钮胶囊：高 34 的一半
+	edge     = 12                  // 浮层离窗口边
+	sideW    = 216                 // 侧栏宽
+	sideRoom = edge + sideW        // 侧栏连同左边的空，内容从这之后开始
+	pageLeft = sideRoom + 24       // 各页内容的左边距
+	barH     = 52                  // 顶上浮层条的高：窗口按钮框、吸顶条、详情页的返回都是这个高，上下边才齐
+	barBtn   = 42                  // 条里的按钮：条高 52 减去上下各 5 的内边距
+	barPad   = (barH - barBtn) / 2 // 条里按钮离条边的空，圆角同心：条圆角 26 = 按钮 21 + 5
+	capsW    = 3*barBtn + 2*barPad // 窗口按钮胶囊宽
+	capsRoom = 14 + capsW + 12     // 顶上一行右边让给窗口按钮的宽度
+	dragH    = edge + barH         // 顶上能拖动窗口的高度，和窗口按钮胶囊的底边齐
+	chromeR  = 18                  // 侧栏圆角
+	itemR    = chromeR - 8         // 侧栏选中项：侧栏内边距 8，圆角同心
+	capsR    = barH / 2            // 浮层条的圆角：高的一半
 )
 
 var (
@@ -54,10 +57,11 @@ func (a *app) dragStrip(c *ui.Context) {
 // 最大化按钮标了 MaximizeButton，Windows 11 悬停时照样弹出贴靠布局；关闭走 Window.Close，和点系统的关闭一样会问 OnClose。
 func (a *app) windowButtons(c *ui.Context) {
 	t := c.Theme()
-	caps := ui.Row(c).Absolute().Top(edge).Right(14).Padding(2).Radius(capsR)
+	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽
+	caps := ui.Row(c).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
 	navGlass(caps, t, false).Children(func() {
 		button := func(label string, icon *ui.SVG, do func()) ui.Element {
-			return ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(36, 30).Radius(15).Center().
+			return ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
 				Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(func() { run(do) })
 		}
 		button("最小化", iconMinimize, a.shell.minimize)
