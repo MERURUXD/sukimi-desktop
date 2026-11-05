@@ -44,8 +44,16 @@ func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server strin
 	}
 	h.a = newApp(cfg, h.store, h.post)
 	t.Cleanup(func() { h.a.stop() })
-	h.tt = ui.NewTester(h.a.view, 1000, 700)
+	h.tt = newTester(h.a.view)
 	return h
+}
+
+// newTester 开一个 1000×700 的测试窗口，按「减少动画」跑：测试工具每帧都用 CPU 整画一遍，
+// 详情页打开那一秒的动画要画六十来帧，一个测试就多两三秒。测动画本身的测试自己把它关掉。
+func newTester(view func(*ui.Context)) *ui.Tester {
+	tt := ui.NewTester(view, 1000, 700)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	return tt
 }
 
 func (h *harness) post(fn func()) {
@@ -225,7 +233,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	cfg.Server = h.url
 	h.a = newApp(cfg, h.store, h.post)
 	t.Cleanup(func() { h.a.stop() })
-	h.tt = ui.NewTester(h.a.view, 1000, 700)
+	h.tt = newTester(h.a.view)
 	h.a.start()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 }
