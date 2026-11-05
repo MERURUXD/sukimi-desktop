@@ -448,9 +448,12 @@ func (a *app) libraryView(c *ui.Context) {
 }
 
 // shelfStuck：标题和控件那一行滚出去了，控件改在吸顶的玻璃条里。
-func (a *app) shelfStuck() bool {
-	first, _ := a.shelfList.Visible()
-	return first > 0 || a.shelfCtrlY-shelfPad <= edge
+func (a *app) shelfStuck() bool { return barStuck(&a.shelfList, a.shelfCtrlY) }
+
+// barStuck：整页列表的第 0 行滚出去了，或者给控件留的位置（上一帧在窗口里的高度 y）滚到离顶 edge，控件条该吸住了。
+func barStuck(list *ui.ListState, y float32) bool {
+	first, _ := list.Visible()
+	return first > 0 || y-shelfPad <= edge
 }
 
 // shelfScrollTo 把第 i 部滚到看得见的地方。
@@ -587,21 +590,25 @@ var (
 	iconFilter     = lucide(`<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>`)
 )
 
-// libraryBar 是书库的控件：平时盖在标题下面留的位置上（按上一帧的位置跟着滚），
-// 滚到离顶 edge 时吸住，变成玻璃条，和窗口按钮同一高度，右边让出窗口按钮的位置。
-// 吸住前后是同一个元素，在玻璃条里打字、筛到列表回顶也不丢焦点。
-// 画在拖动条上面才点得到，所以吸住后自己的空白处也能拖窗口。
 func (a *app) libraryBar(c *ui.Context) {
 	if len(a.mangas) == 0 || a.shelfCtrlY == 0 {
 		return
 	}
+	stickyBar(c, a.shelfStuck(), a.shelfCtrlY, func() { a.libraryControls(c) })
+}
+
+// stickyBar 是书库、更新页标题下面那行控件：平时盖在列表第 0 行留的位置 y 上（按上一帧的位置跟着滚），
+// 吸住后变成顶上的玻璃条，和窗口按钮同一高度，右边让出窗口按钮的位置。
+// 吸住前后是同一个元素，在玻璃条里打字、筛到列表回顶也不丢焦点。
+// 画在拖动条上面才点得到，所以吸住后自己的空白处也能拖窗口。
+func stickyBar(c *ui.Context, stuck bool, y float32, controls func()) {
 	bar := ui.Row(c).Absolute().Left(pageLeft - shelfPad).Height(barH).Padding(shelfPad).Radius(barH / 2)
-	if a.shelfStuck() {
+	if stuck {
 		navGlass(bar.Top(edge).Right(capsRoom).DragWindow(), c.Theme(), false)
 	} else {
-		bar.Top(a.shelfCtrlY - shelfPad).Right(shelfRight - shelfPad)
+		bar.Top(y - shelfPad).Right(shelfRight - shelfPad)
 	}
-	bar.Children(func() { a.libraryControls(c) })
+	bar.Children(controls)
 }
 
 // 窄窗口里控件行放不下时按这个顺序让：先是作品数，再是搜索框缩到 searchMinW，

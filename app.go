@@ -186,7 +186,7 @@ func (a *app) mainView(c *ui.Context) {
 			}
 			switch a.section {
 			case sectionUpdate:
-				page(a.updatesView)
+				a.updatesView(c)
 			case sectionSettings:
 				page(a.settingsView)
 			case sectionHistory, sectionBrowse, sectionDownload:
@@ -206,6 +206,9 @@ func (a *app) mainView(c *ui.Context) {
 		}
 		if a.section == sectionLib && a.detail == nil {
 			a.libraryBar(c)
+		}
+		if a.section == sectionUpdate {
+			a.updatesBar(c)
 		}
 		a.flightView(c)
 	})

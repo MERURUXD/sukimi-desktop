@@ -151,7 +151,7 @@ func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 		return h.a.job != nil && !h.a.job.running && h.fake.Requests("UpdatesFeed") > feeds &&
 			h.fake.Requests("Library") > libs && h.a.mangas[0] != old && !h.a.updates.loading
 	})
-	h.until("检查时间", func() bool { return h.tt.HasText("上次检查：刚刚 · 实时推送未连接") })
+	h.until("检查时间", func() bool { return h.tt.HasText("上次检查：刚刚") && h.tt.HasText("实时推送未连接") })
 	time.Sleep(50 * time.Millisecond)
 	h.until("界面", func() bool { return true })
 	if n := h.fake.ImageRequests(); n != images {
@@ -178,5 +178,50 @@ func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 		if r.manga == 3 {
 			t.Fatalf("刚加入时抓的第 %d 话也列出来了", r.id)
 		}
+	}
+}
+
+// 列表滚过标题后控件吸顶，吸住的「检查更新」在窗口顶上、拖动条那一带也点得到
+func TestUpdatesBarSticksAndStaysClickable(t *testing.T) {
+	h := updatesHarness(t, 10)
+	h.tt.SetSize(1280, 800)
+	feeds := h.fake.Requests("UpdateLibrary")
+	h.tt.Wheel(700, 400, 0, 600)
+	h.tt.Advance(time.Second)
+	u := h.a.updates
+	h.until("吸顶", func() bool { return barStuck(&u.list, u.ctrlY) })
+	if r, ok := h.tt.Find("检查更新"); !ok || r.Y > dragH {
+		t.Fatalf("吸住后「检查更新」在 %+v，应在顶上 %d 以内", r, dragH)
+	}
+	h.click("检查更新")
+	h.until("开始检查", func() bool { return h.fake.Requests("UpdateLibrary") > feeds && h.tt.HasText("检查中…") })
+}
+
+// 更新页里右键一部作品，「查看作品详情」打开它在书库里的详情页
+func TestUpdatesContextMenuOpensDetail(t *testing.T) {
+	h := updatesHarness(t, 3)
+	if err := h.tt.RightClick("虚构作品 2，未读"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.tt.ChooseMenuItem("查看作品详情"); err != nil {
+		t.Fatalf("%v；菜单 %q", err, h.tt.Menu())
+	}
+	h.until("详情页", func() bool {
+		return h.a.section == sectionLib && h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText("返回书库")
+	})
+}
+
+// 接着取的那页失败时，失败提示和重试在滚到的底部看得见，不是只在已经滚出去的顶上
+func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
+	h := updatesHarness(t, 40)
+	u := h.a.updates
+	u.err = "更新载入失败：虚构的错误" // 假服务端不会让更新列表失败，直接设成失败后的状态
+	h.until("滚到底", func() bool {
+		u.list.ScrollToEnd()
+		r, ok := h.tt.Find("重试")
+		return ok && r.Y > 0 && r.Y+r.H < 700
+	})
+	if !h.tt.HasText("更新载入失败：虚构的错误") {
+		t.Error("底部没有失败原因")
 	}
 }
