@@ -123,19 +123,72 @@ func (a *app) changeServer() {
 	a.screen, a.message = screenConnect, ""
 }
 
-func (a *app) formFrame(c *ui.Context, body func()) {
+// formFrame 是连接页和登录页共用的样子：居中一栏，底下垫两团中性的氛围光（没有封面可取色），
+// 窗口底部写着版本和要求的服务端版本。
+func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 	t := c.Theme()
-	ui.Box(c).Fill().Background(t.Background).Children(func() {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Column(c).Width(300).Gap(12).Children(func() {
-				ui.Text(c, "Sukimi").FontSize(24).Bold()
+	root := ui.Box(c).Fill().Background(t.Background)
+	size := root.LayoutBounds()
+	root.Children(func() {
+		for _, g := range []struct{ x, y, r, dark, light float32 }{{0.32, 0.3, 0.42, 0.16, 0.09}, {0.7, 0.72, 0.36, 0.08, 0.05}} {
+			// 渐变到同色的全透明，不到 ui.Transparent（黑的），免得边上发灰
+			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).IgnoreInput(true).RadialGradient(ui.RadialGradient{
+				Stops:  []ui.GradientStop{{Color: t.Text.Alpha(pickAlpha(t.Dark, g.dark, g.light))}, {Color: t.Text.Alpha(0), At: 1}},
+				Center: ui.Point{X: g.x, Y: g.y},
+				Radius: g.r * max(size.W, size.H),
+			})
+		}
+		ui.Column(c).Fill().Center().Padding(64, 16).Children(func() {
+			ui.Column(c).Width(360).Children(func() {
+				ui.Text(c, "Sukimi").FontSize(18).Bold()
+				ui.Text(c, title).FontSize(28).Bold().LineHeight(36.0/28).Margin(26, 0, 6, 0)
+				subtitle()
 				body()
-				if a.message != "" {
-					ui.Text(c, a.message).TextColor(t.Danger).Wrap()
-				}
 			})
 		})
+		ui.Text(c, "Sukimi "+appVersion+" · 需要 Suwayomi "+api.MinServerVersion+" 或更新").FontSize(12).
+			TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center).Absolute().Left(0).Right(0).Bottom(22)
 		a.windowChrome(c)
+	})
+}
+
+// formInput 是表单里的一个输入框：上方可见的小标签（ui.Field，点它也聚焦输入框），胶囊形，有焦点时描边；
+// 下面一行提示。
+func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
+	t := c.Theme()
+	ui.Field(c, label, func() {
+		// 边一直留着 1.5 宽，有焦点时 TextInput 自己把它换成强调色，没焦点时透明
+		input().Label(label).Description(hint).Height(48).Padding(0, 20).Radius(24).FontSize(15).
+			Background(fillColor(t)).Border(1.5, t.Text.Alpha(0))
+		if hint != "" {
+			ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).Margin(2, 0, 0, 0)
+		}
+	}).FontSize(13).Gap(8).Margin(26, 0, 0, 0)
+}
+
+// formSubmit 是表单底下的提示和主按钮。提示固定至少占一行，出现时按钮不跳；
+// 忙时按钮里转圈、点不动（submit 自己挡着重复提交）。
+func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) {
+	t := c.Theme()
+	ui.Text(c, a.message).FontSize(13).LineHeight(20.0/13).TextColor(t.Danger).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
+	text := label
+	if a.busy {
+		text = busyLabel
+	}
+	b := ui.ButtonBase(c.Key("submit")).Label(text).Height(48).Margin(10, 0, 0, 0).Radius(24).Gap(8).Center()
+	switch {
+	case a.busy:
+		b.Background(fillColor(t)).TextColor(t.TextMuted)
+	case b.Hovered():
+		b.Background(t.AccentHover).TextColor(t.AccentText)
+	default:
+		b.Background(t.Accent).TextColor(t.AccentText)
+	}
+	b.OnClick(submit).Children(func() {
+		if a.busy {
+			ui.Spinner(c).Size(16, 16)
+		}
+		ui.Text(c, text).FontSize(15).FontWeight(600).SingleLine()
 	})
 }
 
@@ -153,33 +206,43 @@ func (a *app) submitLogin() {
 }
 
 func (a *app) connectView(c *ui.Context) {
-	a.formFrame(c, func() {
-		ui.Text(c, "连接到你的 Suwayomi 服务端").TextColor(c.Theme().TextMuted)
-		ui.TextInput(c.Key("server"), &a.server).Label("服务端地址").Placeholder("https://suwayomi.example.com").AutoFocus().OnSubmit(a.submitConnect)
-		if a.busy {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, "正在连接…")
+	t := c.Theme()
+	a.formFrame(c, "连接服务端", func() {
+		ui.Text(c, "Sukimi 读的是你自己架的 Suwayomi 服务端，先填上它的地址").FontSize(14).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+	}, func() {
+		formInput(c, "服务端地址", "没写 http:// 或 https:// 时按 https:// 连接",
+			func() ui.Element {
+				return ui.TextInput(c.Key("server"), &a.server).Placeholder("https://suwayomi.example.com").AutoFocus().
+					Disabled(a.busy).OnSubmit(a.submitConnect)
 			})
-			return
-		}
-		ui.PrimaryButton(c, "连接").OnClick(a.connect)
+		a.formSubmit(c, "连接", "正在连接…", a.submitConnect)
 	})
 }
 
 func (a *app) loginView(c *ui.Context) {
-	a.formFrame(c, func() {
-		ui.Text(c, fmt.Sprintf("%s %s", a.info.Name, a.info.Version)).TextColor(c.Theme().TextMuted)
-		ui.TextInput(c.Key("username"), &a.username).Label("用户名").Placeholder("用户名").AutoFocus()
-		ui.TextInput(c.Key("password"), &a.password).Label("密码").Placeholder("密码").Password().OnSubmit(a.submitLogin)
-		if a.busy {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, "正在登录…")
+	t := c.Theme()
+	a.formFrame(c, "登录", func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, iconServer).Size(15, 15).Opacity(0.6).Shrink(0)
+			ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(a.server), a.info.Name, a.info.Version)).FontSize(14).
+				TextColor(t.TextMuted).SingleLine().MinWidth(0)
+		})
+	}, func() {
+		formInput(c, "用户名", "", func() ui.Element {
+			return ui.TextInput(c.Key("username"), &a.username).AutoFocus().Disabled(a.busy)
+		})
+		formInput(c, "密码", "密码只用来换登录凭据，不会存在这台电脑上",
+			func() ui.Element {
+				return ui.TextInput(c.Key("password"), &a.password).Password().Disabled(a.busy).OnSubmit(a.submitLogin)
 			})
-			return
+		a.formSubmit(c, "登录", "正在登录…", a.submitLogin)
+		link := ui.ButtonBase(c.Key("换一个服务端")).Label("换一个服务端").Height(36).Padding(0, 16).Radius(18).
+			Margin(12, 0, 0, 0).AlignSelf(ui.Center).Children(func() {
+			ui.Text(c, "换一个服务端").FontSize(13).TextColor(t.TextMuted).SingleLine()
+		})
+		if link.Hovered() {
+			link.Background(rowHover)
 		}
-		ui.PrimaryButton(c, "登录").OnClick(a.login)
-		ui.Button(c, "换一个服务端").OnClick(a.changeServer)
+		link.OnClick(a.changeServer)
 	})
 }

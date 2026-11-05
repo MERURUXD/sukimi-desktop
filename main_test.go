@@ -106,7 +106,17 @@ func (h *harness) connect() {
 func (h *harness) login(password string) {
 	h.typeInto("用户名", apitest.Username)
 	h.typeInto("密码", password)
-	h.click("登录")
+	h.clickLoginButton()
+}
+
+// clickLoginButton 点登录页的「登录」按钮。这两个字先找到的是大标题，按钮在「换一个服务端」正上方。
+func (h *harness) clickLoginButton() {
+	h.t.Helper()
+	r, ok := h.tt.Find("换一个服务端")
+	if !ok {
+		h.t.Fatalf("不在登录页；界面文字 %q", h.tt.Texts())
+	}
+	h.tt.ClickAt(r.X+r.W/2, r.Y-12-24) // 中间隔 12，按钮高 48
 }
 
 // clickSettingControl 点设置里 name 那一行右边的控件。名称和控件常常同名（「退出登录」「开机时启动」），
@@ -682,4 +692,19 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	if !last.released {
 		t.Error("显示一段时间后没有丢掉封面的像素")
 	}
+}
+
+// 密码错了以后焦点还在密码框：忙时输入框禁用过，回来后不用再点就能重输、回车
+func TestRetypeAfterWrongPassword(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.typeInto("用户名", apitest.Username)
+	h.typeInto("密码", "wrong")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("错误提示", func() bool { return h.tt.HasText(api.ErrBadLogin.Error()) && !h.a.busy })
+	h.tt.Frame()
+	h.tt.Type(apitest.Password)
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 }
