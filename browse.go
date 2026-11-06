@@ -71,6 +71,9 @@ func (a *app) openBrowse() *browse {
 
 func (a *app) loadSources() {
 	b, s, ctx := a.browse, a.session, a.sessionCtx
+	if b == nil || s == nil || b.srcState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
+		return
+	}
 	b.srcState.loading = true
 	a.later(func() func() {
 		r, err := api.Sources(ctx, s)
@@ -80,6 +83,9 @@ func (a *app) loadSources() {
 
 func (a *app) loadExtensions() {
 	b, s, ctx := a.browse, a.session, a.sessionCtx
+	if b == nil || s == nil || b.extState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
+		return
+	}
 	b.extState.loading = true
 	a.later(func() func() {
 		r, err := api.Extensions(ctx, s)
@@ -279,7 +285,7 @@ func (a *app) browseView(c *ui.Context) {
 				switch {
 				case state.err != "":
 					ui.Text(c, state.err).FontSize(14).Wrap()
-					if softButton(c, "重试").Disabled(b.extAction != "").Clicked() {
+					if softButton(c, "重试").Disabled(a.extensionBusy()).Clicked() {
 						if b.tab == 0 {
 							a.loadSources()
 						} else {
@@ -303,7 +309,7 @@ func (a *app) browseView(c *ui.Context) {
 				ui.Text(c, r.title).Label(r.title + "分组").FontSize(13).FontWeight(600).TextColor(t.TextMuted)
 				ui.Text(c, strconv.Itoa(r.count)).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
 				ui.Spacer(c)
-				if r.all && primarySmall(c, "全部更新").Disabled(b.extensionBusy()).Clicked() {
+				if r.all && primarySmall(c, "全部更新").Disabled(a.extensionBusy()).Clicked() {
 					a.upgradeExtensions()
 				}
 			})
@@ -462,22 +468,22 @@ func (a *app) extRow(c *ui.Context, e *extension) {
 		})
 		switch {
 		case e.installed && e.update:
-			b := ui.ButtonBase(c.Key("act")).Label("更新 "+e.name).Disabled(a.browse.extensionBusy()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
+			b := ui.ButtonBase(c.Key("act")).Label("更新 "+e.name).Disabled(a.extensionBusy()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
 				Children(func() { ui.Text(c, "更新").FontSize(13).FontWeight(600).TextColor(t.AccentText) })
 			if b.Clicked() {
 				a.changeExtension(e.pkg, extensionUpdate)
 			}
-			if show && softButton(c, "卸载").Label("卸载 "+e.name).Disabled(a.browse.extensionBusy()).Clicked() {
+			if show && softButton(c, "卸载").Label("卸载 "+e.name).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		case e.installed && !show:
 			ui.Box(c).Height(32)
 		case e.installed:
-			if softButton(c, "卸载").Label("卸载 " + e.name).Disabled(a.browse.extensionBusy()).Clicked() {
+			if softButton(c, "卸载").Label("卸载 " + e.name).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		default:
-			if softButton(c, "安装").Label("安装 " + e.name).Disabled(a.browse.extensionBusy()).Clicked() {
+			if softButton(c, "安装").Label("安装 " + e.name).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionInstall)
 			}
 		}

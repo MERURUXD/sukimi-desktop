@@ -1,0 +1,29 @@
+query ExtensionStores {
+  extensionStores {
+    nodes {
+      indexUrl
+      name
+      badgeLabel
+      isLegacy
+    }
+  }
+}
+
+mutation AddExtensionStore($url: String!) {
+  addExtensionStore(input: { indexUrl: $url }) {
+    extensionStore {
+      indexUrl
+      name
+      badgeLabel
+      isLegacy
+    }
+  }
+}
+
+mutation RemoveExtensionStore($url: String!) {
+  removeExtensionStore(input: { indexUrl: $url }) {
+    extensionStore {
+      indexUrl
+    }
+  }
+}

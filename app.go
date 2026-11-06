@@ -90,6 +90,8 @@ type app struct {
 	picked         map[int]bool // 多选选中的作品 id
 	sysLangs       []string     // 系统的显示语言，扩展语言筛选的默认值用；测试里是空的
 
+	extensionStores *extensionStores
+
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
 	askOut                    bool // 设置里点了「退出登录」，等确认
@@ -149,6 +151,7 @@ func (a *app) resetSession() {
 	a.shelf.filter, a.filterOpen, a.picking, a.picked = shelfFilter{}, false, false, nil
 	a.libraryWriting = false
 	a.libraryAdd = nil
+	a.extensionStores = nil
 	a.removeConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}

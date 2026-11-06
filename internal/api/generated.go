@@ -32,6 +32,54 @@ func (v *AboutServerResponse) GetAboutServer() AboutServerAboutServerAboutServer
 	return v.AboutServer
 }
 
+// AddExtensionStoreAddExtensionStoreAddExtensionStorePayload includes the requested fields of the GraphQL type AddExtensionStorePayload.
+type AddExtensionStoreAddExtensionStoreAddExtensionStorePayload struct {
+	ExtensionStore AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType `json:"extensionStore"`
+}
+
+// GetExtensionStore returns AddExtensionStoreAddExtensionStoreAddExtensionStorePayload.ExtensionStore, and is useful for accessing the field via an interface.
+func (v *AddExtensionStoreAddExtensionStoreAddExtensionStorePayload) GetExtensionStore() AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType {
+	return v.ExtensionStore
+}
+
+// AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType includes the requested fields of the GraphQL type ExtensionStoreType.
+type AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType struct {
+	IndexUrl   string `json:"indexUrl"`
+	Name       string `json:"name"`
+	BadgeLabel string `json:"badgeLabel"`
+	IsLegacy   bool   `json:"isLegacy"`
+}
+
+// GetIndexUrl returns AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType.IndexUrl, and is useful for accessing the field via an interface.
+func (v *AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType) GetIndexUrl() string {
+	return v.IndexUrl
+}
+
+// GetName returns AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType.Name, and is useful for accessing the field via an interface.
+func (v *AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType) GetName() string {
+	return v.Name
+}
+
+// GetBadgeLabel returns AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType.BadgeLabel, and is useful for accessing the field via an interface.
+func (v *AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType) GetBadgeLabel() string {
+	return v.BadgeLabel
+}
+
+// GetIsLegacy returns AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType.IsLegacy, and is useful for accessing the field via an interface.
+func (v *AddExtensionStoreAddExtensionStoreAddExtensionStorePayloadExtensionStoreExtensionStoreType) GetIsLegacy() bool {
+	return v.IsLegacy
+}
+
+// AddExtensionStoreResponse is returned by AddExtensionStore on success.
+type AddExtensionStoreResponse struct {
+	AddExtensionStore *AddExtensionStoreAddExtensionStoreAddExtensionStorePayload `json:"addExtensionStore"`
+}
+
+// GetAddExtensionStore returns AddExtensionStoreResponse.AddExtensionStore, and is useful for accessing the field via an interface.
+func (v *AddExtensionStoreResponse) GetAddExtensionStore() *AddExtensionStoreAddExtensionStoreAddExtensionStorePayload {
+	return v.AddExtensionStore
+}
+
 // AddLibraryMangaResponse is returned by AddLibraryManga on success.
 type AddLibraryMangaResponse struct {
 	UpdateManga *AddLibraryMangaUpdateMangaUpdateMangaPayload `json:"updateManga"`
@@ -582,6 +630,54 @@ type EnqueueDownloadsResponse struct {
 // GetEnqueueChapterDownloads returns EnqueueDownloadsResponse.EnqueueChapterDownloads, and is useful for accessing the field via an interface.
 func (v *EnqueueDownloadsResponse) GetEnqueueChapterDownloads() *EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayload {
 	return v.EnqueueChapterDownloads
+}
+
+// ExtensionStoresExtensionStoresExtensionStoreNodeList includes the requested fields of the GraphQL type ExtensionStoreNodeList.
+type ExtensionStoresExtensionStoresExtensionStoreNodeList struct {
+	Nodes []ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType `json:"nodes"`
+}
+
+// GetNodes returns ExtensionStoresExtensionStoresExtensionStoreNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *ExtensionStoresExtensionStoresExtensionStoreNodeList) GetNodes() []ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType {
+	return v.Nodes
+}
+
+// ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType includes the requested fields of the GraphQL type ExtensionStoreType.
+type ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType struct {
+	IndexUrl   string `json:"indexUrl"`
+	Name       string `json:"name"`
+	BadgeLabel string `json:"badgeLabel"`
+	IsLegacy   bool   `json:"isLegacy"`
+}
+
+// GetIndexUrl returns ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType.IndexUrl, and is useful for accessing the field via an interface.
+func (v *ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType) GetIndexUrl() string {
+	return v.IndexUrl
+}
+
+// GetName returns ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType.Name, and is useful for accessing the field via an interface.
+func (v *ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType) GetName() string {
+	return v.Name
+}
+
+// GetBadgeLabel returns ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType.BadgeLabel, and is useful for accessing the field via an interface.
+func (v *ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType) GetBadgeLabel() string {
+	return v.BadgeLabel
+}
+
+// GetIsLegacy returns ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType.IsLegacy, and is useful for accessing the field via an interface.
+func (v *ExtensionStoresExtensionStoresExtensionStoreNodeListNodesExtensionStoreType) GetIsLegacy() bool {
+	return v.IsLegacy
+}
+
+// ExtensionStoresResponse is returned by ExtensionStores on success.
+type ExtensionStoresResponse struct {
+	ExtensionStores ExtensionStoresExtensionStoresExtensionStoreNodeList `json:"extensionStores"`
+}
+
+// GetExtensionStores returns ExtensionStoresResponse.ExtensionStores, and is useful for accessing the field via an interface.
+func (v *ExtensionStoresResponse) GetExtensionStores() ExtensionStoresExtensionStoresExtensionStoreNodeList {
+	return v.ExtensionStores
 }
 
 // ExtensionsExtensionsExtensionNodeList includes the requested fields of the GraphQL type ExtensionNodeList.
@@ -1719,6 +1815,36 @@ func (v *RefreshTokenResponse) GetRefreshToken() RefreshTokenRefreshTokenRefresh
 	return v.RefreshToken
 }
 
+// RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayload includes the requested fields of the GraphQL type RemoveExtensionStorePayload.
+type RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayload struct {
+	ExtensionStore *RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayloadExtensionStoreExtensionStoreType `json:"extensionStore"`
+}
+
+// GetExtensionStore returns RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayload.ExtensionStore, and is useful for accessing the field via an interface.
+func (v *RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayload) GetExtensionStore() *RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayloadExtensionStoreExtensionStoreType {
+	return v.ExtensionStore
+}
+
+// RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayloadExtensionStoreExtensionStoreType includes the requested fields of the GraphQL type ExtensionStoreType.
+type RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayloadExtensionStoreExtensionStoreType struct {
+	IndexUrl string `json:"indexUrl"`
+}
+
+// GetIndexUrl returns RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayloadExtensionStoreExtensionStoreType.IndexUrl, and is useful for accessing the field via an interface.
+func (v *RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayloadExtensionStoreExtensionStoreType) GetIndexUrl() string {
+	return v.IndexUrl
+}
+
+// RemoveExtensionStoreResponse is returned by RemoveExtensionStore on success.
+type RemoveExtensionStoreResponse struct {
+	RemoveExtensionStore *RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayload `json:"removeExtensionStore"`
+}
+
+// GetRemoveExtensionStore returns RemoveExtensionStoreResponse.RemoveExtensionStore, and is useful for accessing the field via an interface.
+func (v *RemoveExtensionStoreResponse) GetRemoveExtensionStore() *RemoveExtensionStoreRemoveExtensionStoreRemoveExtensionStorePayload {
+	return v.RemoveExtensionStore
+}
+
 // RemoveLibraryMangasResponse is returned by RemoveLibraryMangas on success.
 type RemoveLibraryMangasResponse struct {
 	UpdateMangas *RemoveLibraryMangasUpdateMangasUpdateMangasPayload `json:"updateMangas"`
@@ -2423,6 +2549,14 @@ func (v *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExten
 	return v.HasUpdate
 }
 
+// __AddExtensionStoreInput is used internally by genqlient
+type __AddExtensionStoreInput struct {
+	Url string `json:"url"`
+}
+
+// GetUrl returns __AddExtensionStoreInput.Url, and is useful for accessing the field via an interface.
+func (v *__AddExtensionStoreInput) GetUrl() string { return v.Url }
+
 // __AddLibraryMangaInput is used internally by genqlient
 type __AddLibraryMangaInput struct {
 	Id int `json:"id"`
@@ -2583,6 +2717,14 @@ type __RefreshTokenInput struct {
 // GetRefreshToken returns __RefreshTokenInput.RefreshToken, and is useful for accessing the field via an interface.
 func (v *__RefreshTokenInput) GetRefreshToken() string { return v.RefreshToken }
 
+// __RemoveExtensionStoreInput is used internally by genqlient
+type __RemoveExtensionStoreInput struct {
+	Url string `json:"url"`
+}
+
+// GetUrl returns __RemoveExtensionStoreInput.Url, and is useful for accessing the field via an interface.
+func (v *__RemoveExtensionStoreInput) GetUrl() string { return v.Url }
+
 // __RemoveLibraryMangasInput is used internally by genqlient
 type __RemoveLibraryMangasInput struct {
 	Ids []int `json:"ids"`
@@ -2703,6 +2845,45 @@ func AboutServer(
 	}
 
 	data_ = &AboutServerResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by AddExtensionStore.
+const AddExtensionStore_Operation = `
+mutation AddExtensionStore ($url: String!) {
+	addExtensionStore(input: {indexUrl:$url}) {
+		extensionStore {
+			indexUrl
+			name
+			badgeLabel
+			isLegacy
+		}
+	}
+}
+`
+
+func AddExtensionStore(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	url string,
+) (data_ *AddExtensionStoreResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "AddExtensionStore",
+		Query:  AddExtensionStore_Operation,
+		Variables: &__AddExtensionStoreInput{
+			Url: url,
+		},
+	}
+
+	data_ = &AddExtensionStoreResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -3082,6 +3263,41 @@ func EnqueueDownloads(
 	}
 
 	data_ = &EnqueueDownloadsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by ExtensionStores.
+const ExtensionStores_Operation = `
+query ExtensionStores {
+	extensionStores {
+		nodes {
+			indexUrl
+			name
+			badgeLabel
+			isLegacy
+		}
+	}
+}
+`
+
+func ExtensionStores(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *ExtensionStoresResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ExtensionStores",
+		Query:  ExtensionStores_Operation,
+	}
+
+	data_ = &ExtensionStoresResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -3674,6 +3890,42 @@ func RefreshToken(
 	}
 
 	data_ = &RefreshTokenResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by RemoveExtensionStore.
+const RemoveExtensionStore_Operation = `
+mutation RemoveExtensionStore ($url: String!) {
+	removeExtensionStore(input: {indexUrl:$url}) {
+		extensionStore {
+			indexUrl
+		}
+	}
+}
+`
+
+func RemoveExtensionStore(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	url string,
+) (data_ *RemoveExtensionStoreResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "RemoveExtensionStore",
+		Query:  RemoveExtensionStore_Operation,
+		Variables: &__RemoveExtensionStoreInput{
+			Url: url,
+		},
+	}
+
+	data_ = &RemoveExtensionStoreResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

@@ -33,6 +33,10 @@ func (b *browse) extensionBusy() bool {
 	return b.extAction != "" || b.srcState.loading || b.extState.loading
 }
 
+func (a *app) extensionBusy() bool {
+	return a.browse != nil && a.browse.extensionBusy() || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle
+}
+
 func (a *app) changeExtension(pkg string, action extensionAction) {
 	a.runExtensionAction(pkg, action, false)
 }
@@ -44,7 +48,7 @@ func (a *app) upgradeExtensions() {
 func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	b, s, ctx := a.browse, a.session, a.sessionCtx
 	patch, valid := action.patch()
-	if b == nil || s == nil || !valid || b.extensionBusy() {
+	if b == nil || s == nil || !valid || a.extensionBusy() {
 		return
 	}
 	var ids []string

@@ -81,6 +81,7 @@ type Server struct {
 	downloadWrites     []DownloadWrite
 	downloadedChapters map[int]bool
 	extensionState     map[string]Extension
+	extensionStores    []ExtensionStore
 	removedMangas      map[int]bool
 	libraryAddedAt     map[int]int64
 	mangaState         map[int]Manga
