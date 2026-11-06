@@ -4,5 +4,6 @@ mygo_windows_*.syso
 
 # 本地维护，不进 Git
 /CLAUDE.md
+/AGENTS.md
 /PLAN.md
 /.claude/
