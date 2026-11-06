@@ -91,12 +91,19 @@ func (a *app) inLibrary(m *manga) bool {
 	return slices.ContainsFunc(a.mangas, func(x *manga) bool { return x.id == m.id })
 }
 
-// heroActions 是主钮后面的几个：在书库（改分类或移出）、迁移、在浏览器打开。都要写服务端或还没有数据，先占位。
+// heroActions 是主钮后面的书库操作、迁移和网页入口。
 func (a *app) heroActions(c *ui.Context, d *detail) {
 	if a.inLibrary(d.m) {
 		b := pill(c, "在书库", iconCheck).Tooltip("已在书库，点了改分类或移出").Checked(true)
 		if b.Clicked() {
-			todo(c, "改分类或移出书库")
+			remove := "移出书库"
+			if a.removalConfirmed([]int{d.m.id}) {
+				remove = "确定移出书库"
+			}
+			a.openMenuBelow(b, "library-actions", "书库操作", []menuItem{
+				{label: "改分类…", do: func() { todo(c, "改分类") }},
+				{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
+			})
 		}
 	} else if pill(c, "加入书库", iconPlus).Clicked() {
 		todo(c, "加入书库")
@@ -105,7 +112,9 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 		todo(c, "迁移")
 	}
 	if iconPill(c, "在浏览器打开", iconGlobe).Size(36, 36).Radius(18).Shrink(0).Clicked() {
-		todo(c, "在浏览器打开")
+		if err := openMangaURL(d.realURL, c.Services().OpenURL); err != nil {
+			a.message = err.Error()
+		}
 	}
 }
 
@@ -131,7 +140,6 @@ func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 }
 
 // coverZoom 是放大的封面：压暗背景，封面按原比例放到窗口放得下的最大，点空白或 Esc 关（对话框自己接）。
-// 存到电脑、复制图片还没做。
 func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 	if d.m.image == nil {
 		d.zoom = false
@@ -156,10 +164,19 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 					ui.Text(c, x.label).FontSize(13).TextColor(white)
 				})
 				if b.Clicked() {
-					todo(c, x.label)
+					s, ctx := a.session, a.sessionCtx
+					actions := coverActions{ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.shell.saveCover}
+					if x.label == "存到电脑" {
+						actions.save(d.m.title, d.m.path)
+					} else {
+						actions.copy(c.Services(), d.m.path)
+					}
 				}
 			}
 		})
+		if d.coverNotice != "" {
+			ui.Text(c, d.coverNotice).FontSize(13).TextColor(white).Wrap()
+		}
 		// 关闭钮贴在封面右上角外面：对话框的面板居中，摆不到窗口角上
 		close := ui.ButtonBase(c.Key("zoomclose")).Label("关闭（Esc）").Tooltip("关闭（Esc）").Absolute().Top(0).Right(-barBtn-16).
 			Size(barBtn, barBtn).Radius(barBtn / 2).Center().Background(glassy).TextColor(white).Children(func() { ui.Icon(c, iconClose).Size(14, 14) })
@@ -205,7 +222,7 @@ func (a *app) bangumiAside(c *ui.Context, d *detail) {
 	})
 }
 
-// chapterPickBar 是章节多选的操作栏，和书库多选同一个构件。标已读、未读用已有的写入；下载、书签先占位。
+// chapterPickBar 是章节多选的操作栏，和书库多选同一个构件。
 func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 	var idx []int
 	allPicked := len(d.rows) > 0
@@ -233,11 +250,16 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 			a.markChapters(d, idx, false)
 			d.togglePicking()
 		}
-		if barAction(c, "下载", iconDownloaded, false, none, compact).Clicked() {
-			todo(c, "下载")
+		if barAction(c, "下载", iconDownloaded, false, none || a.downloadBusy(), compact).Clicked() {
+			a.downloadChapters(d, idx)
 		}
-		if barAction(c, "书签", iconBookmark, false, none, compact).Clicked() {
-			todo(c, "书签")
+		bookmarked := d.allBookmarked(idx)
+		bookmarkLabel := "添加书签"
+		if bookmarked {
+			bookmarkLabel = "取消书签"
+		}
+		if barAction(c, bookmarkLabel, iconBookmark, false, none || a.bookmarksPending(d, idx), compact).Clicked() {
+			a.setBookmarks(d, idx, !bookmarked)
 		}
 	})
 }

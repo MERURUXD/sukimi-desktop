@@ -217,9 +217,10 @@ func chip(c *ui.Context, label string, on bool) ui.Element {
 func (a *app) togglePicking() {
 	a.picking = !a.picking
 	a.picked = map[int]bool{}
+	a.removeConfirm = nil
 }
 
-// tileMenu 是书库封面的右键菜单。改分类、标已读、下载、移出书库都要写服务端，先占位。
+// tileMenu 是书库封面的右键菜单。
 func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 	second := "继续阅读"
 	switch {
@@ -228,25 +229,30 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 	case m.unread == 0:
 		second = "从头重新阅读"
 	}
-	mark := menuItem{label: "全部标为已读", do: func() { todo(c, "全部标为已读") }}
+	mark := menuItem{label: "全部标为已读", do: func() { a.markLibrary([]int{m.id}, true) }}
 	if m.unread == 0 {
-		mark = menuItem{label: "全部标为未读", do: func() { todo(c, "全部标为未读") }}
+		mark = menuItem{label: "全部标为未读", do: func() { a.markLibrary([]int{m.id}, false) }}
+	}
+	remove := "移出书库"
+	if a.removalConfirmed([]int{m.id}) {
+		remove = "确定移出书库"
 	}
 	return []menuItem{
 		{label: "打开详情", do: func() { a.openDetail(m) }},
 		{label: second, do: func() {
-			a.openDetail(m)
-			a.detail.resume = true
+			if d := a.openDetail(m); d != nil {
+				d.resume = true
+			}
 		}},
 		{separator: true},
 		mark,
 		{label: "改分类…", do: func() { todo(c, "改分类") }},
-		{label: "下载没读的话", do: func() { todo(c, "下载") }},
+		{label: "下载没读的话", do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
 		{label: "选择", do: func() {
 			a.picking, a.picked = true, map[int]bool{m.id: true}
 		}},
 		{separator: true},
-		{label: "移出书库", danger: true, do: func() { todo(c, "移出书库") }},
+		{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }},
 	}
 }
 
@@ -315,9 +321,11 @@ func barAction(c *ui.Context, label string, icon *ui.SVG, danger, none, compact 
 // shelfPickBar 是书库多选的操作栏。全选的是当前筛出来的。
 func (a *app) shelfPickBar(c *ui.Context, w float32) {
 	n, allPicked := 0, len(a.visible) > 0
+	var ids []int
 	for _, m := range a.visible {
 		if a.picked[m.id] {
 			n++
+			ids = append(ids, m.id)
 		} else {
 			allPicked = false
 		}
@@ -336,12 +344,29 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 			danger      bool
 		}{
 			{"标为已读", "标为已读", iconCheckAll, false},
+			{"标为未读", "标为未读", iconCircle, false},
 			{"改分类", "改分类", iconFolders, false},
 			{"下载没读的", "下载", iconDownloaded, false},
 			{"移出书库", "移出书库", iconTrash, true},
 		} {
-			if barAction(c, x.label, x.icon, x.danger, none, compact).Clicked() {
-				todo(c, x.what)
+			label := x.label
+			if x.what == "移出书库" && a.removalConfirmed(ids) {
+				label = "确定移出书库"
+			}
+			disabled := none || a.libraryWriting || x.what == "下载" && a.downloadBusy()
+			if barAction(c, label, x.icon, x.danger, disabled, compact).Clicked() {
+				switch x.what {
+				case "下载":
+					a.runDownload(downloadCommand{kind: downloadUnread, ids: ids})
+				case "标为已读":
+					a.markLibrary(ids, true)
+				case "标为未读":
+					a.markLibrary(ids, false)
+				case "移出书库":
+					a.askRemoveLibrary(ids)
+				default:
+					todo(c, x.what)
+				}
 			}
 		}
 	})

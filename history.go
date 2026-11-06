@@ -40,6 +40,8 @@ type history struct {
 	list    ui.ListState
 	ctrlY   float32
 	opening int // 正在打开的那话
+	hiding  bool
+	stale   bool
 
 	rev   int
 	built historyBuild
@@ -62,6 +64,9 @@ type historyRow struct {
 
 func (a *app) openHistory() *history {
 	if a.history != nil {
+		if a.history.stale && !a.history.loading {
+			a.loadHistory(a.history, 0)
+		}
 		return a.history
 	}
 	h := &history{}
@@ -86,6 +91,7 @@ func (a *app) openHistory() *history {
 func (a *app) loadHistory(h *history, offset int) {
 	if offset == 0 {
 		h.gen++
+		h.stale = false
 	}
 	gen := h.gen
 	h.loading = true
@@ -286,7 +292,7 @@ func (a *app) historyRowView(c *ui.Context, h *history, hr historyRow, now time.
 			{label: "继续阅读", do: func() { a.readFromHistory(h, r) }},
 			{label: "查看详情", do: func() { a.openDetailFrom(m, sectionHistory) }},
 			{separator: true},
-			{label: "从历史记录移除", danger: true, do: func() { todo(c, "从历史记录移除") }},
+			{label: "从历史记录移除", danger: true, do: func() { a.hideHistory(h, *r, now) }},
 		}
 	})
 	if row.Hovered() || row.FocusWithin() || menuOn {

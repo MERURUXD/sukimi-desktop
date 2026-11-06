@@ -82,6 +82,7 @@ query Library {
 query MangaDetail($id: Int!) {
   manga(id: $id) {
     id
+    realUrl
     title
     thumbnailUrl
     author
@@ -107,8 +108,13 @@ query MangaDetail($id: Int!) {
       scanlator
       uploadDate
       pageCount
+      meta {
+        key
+        value
+      }
       user {
         isRead
+        isBookmarked
         lastPageRead
         lastReadAt
         isDownloaded
@@ -338,6 +344,43 @@ query Downloads {
         title
         thumbnailUrl
       }
+    }
+  }
+}
+
+# 只查所选作品里未读且尚未下载的话，不触发图源抓取。
+query DownloadUnreadIds($ids: [Int!]!) {
+  chapters(filter: { mangaId: { in: $ids }, isRead: { equalTo: false }, isDownloaded: { equalTo: false } }, order: [{ by: SOURCE_ORDER, byType: ASC }]) {
+    nodes { id }
+  }
+}
+
+mutation EnqueueDownloads($ids: [Int!]!) {
+  enqueueChapterDownloads(input: { ids: $ids }) { downloadStatus { state } }
+}
+
+mutation DequeueDownloads($ids: [Int!]!) {
+  dequeueChapterDownloads(input: { ids: $ids }) { downloadStatus { state } }
+}
+
+mutation StartDownloader {
+  startDownloader(input: {}) { downloadStatus { state } }
+}
+
+mutation StopDownloader {
+  stopDownloader(input: {}) { downloadStatus { state } }
+}
+
+mutation ReorderDownload($id: Int!, $to: Int!) {
+  reorderChapterDownload(input: { chapterId: $id, to: $to }) { downloadStatus { state } }
+}
+
+mutation DeleteDownloads($ids: [Int!]!) {
+  deleteDownloadedChapters(input: { ids: $ids }) {
+    chapters {
+      id
+      user { isDownloaded }
+      manga { id user { downloadCount } }
     }
   }
 }

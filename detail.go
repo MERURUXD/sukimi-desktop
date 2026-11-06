@@ -18,6 +18,8 @@ type chapter struct {
 	lastPage        int // 从 0 起
 	read            bool
 	downloaded      bool
+	bookmarked      bool
+	meta            map[string]string
 	lastReadAt      int64
 }
 
@@ -26,30 +28,34 @@ func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
 // detail 是打开的作品详情页。
 type detail struct {
-	m        *manga // 书库里的那一部，封面直接用它的
-	loading  bool
-	err      string
-	author   string
-	status   string
-	source   string
-	desc     string
-	genres   []string
-	lastRead int       // 服务端给的最近阅读的那一话；没读过的作品也可能给，要看阅读时间
-	chapters []chapter // 按来源顺序从旧到新
-	list     ui.ListState
-	rows     []int     // 这一帧列表里的章节下标，按筛选和排序算；列表第 k 行是 rows[k-2]
-	opened   time.Time // 第一次显示的时间，内容从这时起依次上移淡入
-	hero     ui.Rect   // 上一帧大封面在窗口里的位置，返回书库时封面从这里飞回去
-	sheet    bool      // 完整简介的面板开着
-	filter   int       // 章节筛选，见 chapterFilters
-	asc      bool      // 章节从第 1 话排起；默认新的在上面
-	resume   bool      // 从书库的「最近在读」点继续阅读：章节一到就打开该读的那话
-	from     string    // 从哪一栏打开的（历史、更新等），返回时回去；空是书库
-	sourceID string
-	zoom     bool         // 封面放大着
-	picking  bool         // 章节在多选
-	picked   map[int]bool // 多选选中的章节下标
-	anchor   int          // 多选上次点的那话，Shift 区间选从这里起；-1 是还没点
+	m           *manga // 书库里的那一部，封面直接用它的
+	loading     bool
+	err         string
+	author      string
+	status      string
+	source      string
+	desc        string
+	genres      []string
+	lastRead    int       // 服务端给的最近阅读的那一话；没读过的作品也可能给，要看阅读时间
+	chapters    []chapter // 按来源顺序从旧到新
+	list        ui.ListState
+	rows        []int     // 这一帧列表里的章节下标，按筛选和排序算；列表第 k 行是 rows[k-2]
+	opened      time.Time // 第一次显示的时间，内容从这时起依次上移淡入
+	hero        ui.Rect   // 上一帧大封面在窗口里的位置，返回书库时封面从这里飞回去
+	sheet       bool      // 完整简介的面板开着
+	filter      int       // 章节筛选，见 chapterFilters
+	asc         bool      // 章节从第 1 话排起；默认新的在上面
+	resume      bool      // 从书库的「最近在读」点继续阅读：章节一到就打开该读的那话
+	from        string    // 从哪一栏打开的（历史、更新等），返回时回去；空是书库
+	sourceID    string
+	realURL     string
+	coverNotice string
+	zoom        bool         // 封面放大着
+	picking     bool         // 章节在多选
+	picked      map[int]bool // 多选选中的章节下标
+	anchor      int          // 多选上次点的那话，Shift 区间选从这里起；-1 是还没点
+	user        *int
+	userLoading bool
 }
 
 // 连载状态的中文名，和网页版一样；UNKNOWN 不显示。
@@ -99,7 +105,11 @@ func nextToRead(chapters []chapter, lastReadID int) (int, string) {
 	return 0, "重新阅读"
 }
 
-func (a *app) openDetail(m *manga) {
+func (a *app) openDetail(m *manga) *detail {
+	if a.libraryWriting {
+		a.message = "正在更新书库，请稍后再试"
+		return nil
+	}
 	d := &detail{m: m, loading: true}
 	// 第 0 行是头部，第 1 行是章节标题和筛选，之后是 rows 里的章节，最后是页脚
 	d.list.Key = func(i int) any {
@@ -114,6 +124,9 @@ func (a *app) openDetail(m *manga) {
 		return "foot"
 	}
 	a.detail = d
+	bookmarkRevision := a.bookmarkSnapshot()
+	downloadRevision := a.downloadSnapshot()
+	a.loadBookmarkUser(d)
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		r, err := api.MangaDetail(ctx, s, m.id)
@@ -127,6 +140,8 @@ func (a *app) openDetail(m *manga) {
 				return
 			}
 			d.fill(r)
+			a.restoreBookmarks(d, bookmarkRevision)
+			a.restoreDetailDownloads(d, downloadRevision)
 			if d.resume {
 				if i, _ := nextToRead(d.chapters, d.lastRead); i >= 0 {
 					a.openChapter(d, i)
@@ -134,10 +149,12 @@ func (a *app) openDetail(m *manga) {
 			}
 		}
 	})
+	return d
 }
 
 func (d *detail) fill(r *api.MangaDetailResponse) {
 	mg := r.Manga
+	d.realURL = deref(mg.RealUrl)
 	var names []string
 	for _, s := range []*string{mg.Author, mg.Artist} {
 		if v := deref(s); v != "" && !strings.Contains(strings.Join(names, ""), v) {
@@ -161,15 +178,20 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 			uploaded: seconds(n.UploadDate, true), pages: n.PageCount,
 			lastPage: n.User.LastPageRead, read: n.User.IsRead, downloaded: n.User.IsDownloaded,
 			lastReadAt: seconds(n.User.LastReadAt, false),
+			bookmarked: n.User.IsBookmarked, meta: map[string]string{},
+		}
+		for _, m := range n.Meta {
+			d.chapters[i].meta[m.Key] = m.Value
 		}
 	}
 }
 
 // openDetailFrom 从别的栏打开详情：详情页挂在书库下面，返回时回到 from 那一栏。
 func (a *app) openDetailFrom(m *manga, from string) {
-	a.section = sectionLib
-	a.openDetail(m)
-	a.detail.from = from
+	if d := a.openDetail(m); d != nil {
+		a.section = sectionLib
+		d.from = from
+	}
 }
 
 func (a *app) closeDetail() {
@@ -235,7 +257,7 @@ const (
 	infoMinW = 400
 )
 
-// 章节筛选；书签还没有数据，先占位
+// 章节筛选。
 var chapterFilters = []string{"全部", "未读", "已下载", "书签"}
 
 var (
@@ -259,7 +281,7 @@ func (a *app) detailView(c *ui.Context) {
 				i = k
 			}
 			ch := d.chapters[i]
-			if d.filter == 1 && ch.read || d.filter == 2 && !ch.downloaded || d.filter == 3 {
+			if d.filter == 1 && ch.read || d.filter == 2 && !ch.downloaded || d.filter == 3 && !ch.bookmarked {
 				continue
 			}
 			d.rows = append(d.rows, i)
@@ -443,7 +465,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 // chapterHead 是章节的标题、筛选、排序和多选。
 func (a *app) chapterHead(c *ui.Context, d *detail) {
 	t := c.Theme()
-	unread, downloaded := 0, 0
+	unread, downloaded, bookmarked := 0, 0, 0
 	for _, ch := range d.chapters {
 		if !ch.read {
 			unread++
@@ -451,12 +473,15 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 		if ch.downloaded {
 			downloaded++
 		}
+		if ch.bookmarked {
+			bookmarked++
+		}
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(0, 0, 12, 12).Children(func() {
 		ui.Text(c, "章节").FontSize(22).Bold()
 		ui.Text(c, "共 "+strconv.Itoa(len(d.chapters))+" 话 · 未读 "+strconv.Itoa(unread)).FontSize(13).TextColor(t.TextMuted).
 			SingleLine().Grow(1).Margin(0, 0, 0, 2)
-		counts := []int{len(d.chapters), unread, downloaded, 0}
+		counts := []int{len(d.chapters), unread, downloaded, bookmarked}
 		names := make([]string, len(chapterFilters))
 		for k, s := range chapterFilters {
 			names[k] = s + " " + strconv.Itoa(counts[k])
@@ -486,7 +511,7 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 		case d.filter == 2:
 			empty = "还没有下载的章节"
 		case d.filter == 3:
-			empty = "书签还没做"
+			empty = "还没有添加章节书签"
 		}
 		ui.Text(c, empty).FontSize(13).TextColor(t.TextMuted).Padding(20, 12)
 	}
@@ -567,7 +592,11 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 					ui.Icon(c, iconDownloaded).Size(14, 14).Opacity(0.6).Label("已下载")
 				}
 			})
-			ui.Box(c).Width(chIconW) // 书签：还没有数据，先留列宽，图标才上下对齐
+			ui.Box(c).Width(chIconW).Center().Children(func() {
+				if ch.bookmarked {
+					ui.Icon(c, iconBookmark).Size(14, 14).Label("章节书签")
+				}
+			})
 			p := ui.Text(c, prog).FontSize(12).SingleLine().Width(chProgW)
 			if isNext {
 				p.FontWeight(600)
@@ -590,6 +619,15 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			}
 			if i > 0 {
 				items = append(items, menuItem{label: "这一话及之前都标为已读", do: func() { a.markChapters(d, d.upTo(i), true) }})
+			}
+			label := "添加章节书签"
+			if ch.bookmarked {
+				label = "取消章节书签"
+			}
+			if a.bookmarksPending(d, []int{i}) {
+				items = append(items, menuItem{label: "正在保存章节书签…"})
+			} else {
+				items = append(items, menuItem{label: label, do: func() { a.setBookmarks(d, []int{i}, !ch.bookmarked) }})
 			}
 			return items
 		})

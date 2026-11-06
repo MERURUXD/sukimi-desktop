@@ -195,6 +195,9 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 // coverCard 是浏览、搜索里的一部作品：封面、书名（lines 行），下面可有一行灰字。
 // 在书库里的封面左上角一个「在书库」，不在的悬停时右上角出来「加入书库」。点了进详情。
 func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines int) {
+	if a.removedLibrary[m.id] {
+		inLib = false
+	}
 	t := c.Theme()
 	a.wantCover(m)
 	label := m.title + "，打开详情"

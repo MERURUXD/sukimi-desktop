@@ -1,0 +1,22 @@
+query LibraryChapterStates($ids: [Int!]!) {
+  chapters(filter: { mangaId: { in: $ids } }) {
+    nodes {
+      id
+      user {
+        isRead
+        lastPageRead
+      }
+    }
+  }
+}
+
+mutation RemoveLibraryMangas($ids: [Int!]!) {
+  updateMangas(input: { ids: $ids, patch: { inLibrary: false } }) {
+    mangas {
+      id
+      user {
+        inLibrary
+      }
+    }
+  }
+}

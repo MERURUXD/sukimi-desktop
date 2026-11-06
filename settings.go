@@ -350,9 +350,33 @@ func (a *app) aboutSettings(c *ui.Context) {
 		{"开源许可", "Sukimi 用到的开源组件（mygo、Lucide 图标等）和它们的许可", "查看"},
 	} {
 		settingRow(c, r.label, r.hint, func() {
-			softButton(c, r.button).OnClick(func() { todo(c, r.label) })
+			softButton(c, r.button).OnClick(func() {
+				if r.label == "数据目录" {
+					a.openDataDirectory()
+				} else {
+					todo(c, r.label)
+				}
+			})
 		})
 	}
+}
+
+func (a *app) openDataDirectory() {
+	if a.shell.openDataDir == nil {
+		a.message = "数据目录不可用"
+		return
+	}
+	open := a.shell.openDataDir
+	a.later(func() func() {
+		err := open()
+		return func() {
+			if err != nil {
+				a.message = "数据目录打开失败：" + err.Error()
+			} else {
+				a.message = ""
+			}
+		}
+	})
 }
 
 // applyAppearance 让整个程序（含标题栏）跟着「外观」设置走。

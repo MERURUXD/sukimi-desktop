@@ -17,6 +17,14 @@ const HiddenKey = "suwayomi-web.historyHiddenAt.1"
 
 // serveMore 回答历史、浏览、下载用到的查询；不认识的返回 false，以「!」开头的是报错信息。
 func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
+	for _, serve := range []func(string, map[string]any) (string, bool){f.serveExtensions, f.serveBookmarks, f.serveHistoryWrite, f.serveLibraryWrite} {
+		if v, ok := serve(op, vars); ok {
+			return v, true
+		}
+	}
+	if v, ok := f.serveDownloads(op, vars); ok {
+		return v, true
+	}
 	switch op {
 	case "CurrentUser":
 		if f.NoUser {
@@ -42,22 +50,6 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 			len(h), offset+first < len(h), strings.Join(out, ",")), true
 	case "FetchSourceManga":
 		return f.sourceManga(vars)
-	case "Sources":
-		var out []string
-		for i, s := range FakeSources {
-			out = append(out, fmt.Sprintf(`{"id":"%d","displayName":%q,"lang":%q,"iconUrl":"/api/v1/source/%d/thumbnail",`+
-				`"supportsLatest":%t,"contentWarning":%q,"extension":{"name":%q,"versionName":"1.4.%d"}}`,
-				s.ID, s.Name, s.Lang, 100+i, s.ID != 0, warning(s.NSFW), s.Extension, 10+i))
-		}
-		return `{"sources":{"nodes":[` + strings.Join(out, ",") + `]}}`, true
-	case "Extensions":
-		var out []string
-		for i, e := range FakeExtensions {
-			out = append(out, fmt.Sprintf(`{"pkgName":%q,"name":%q,"lang":%q,"versionName":%q,"iconUrl":"/api/v1/extension/%d/thumbnail",`+
-				`"isInstalled":%t,"hasUpdate":%t,"isObsolete":false,"contentWarning":%q}`,
-				e.Pkg, e.Name, e.Lang, e.Version, 100+i, e.Installed, e.Update, warning(e.NSFW)))
-		}
-		return `{"extensions":{"nodes":[` + strings.Join(out, ",") + `]}}`, true
 	case "Downloads":
 		q := f.Queue
 		if q == nil {
@@ -102,7 +94,7 @@ func (f *Server) history() []read {
 				continue
 			}
 			at := c.LastReadAt
-			if _, own := f.state[c.ID]; !own {
+			if !f.historyTimes[c.ID] {
 				at = f.now().Add(-time.Duration(i)*7*time.Hour).Unix() + int64(c.Order)*60
 			}
 			out = append(out, read{c, at})
@@ -214,7 +206,7 @@ func (f *Server) sourceManga(vars map[string]any) (string, bool) {
 	var out []string
 	for _, id := range ids[min(from, len(ids)):min(from+SourcePageSize, len(ids))] {
 		out = append(out, fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","status":"ONGOING","user":{"inLibrary":%t}}`,
-			id, FakeManga(id).Title, id, id <= f.Mangas))
+			id, FakeManga(id).Title, id, id <= f.Mangas && !f.removedMangas[id]))
 	}
 	return fmt.Sprintf(`{"fetchSourceManga":{"hasNextPage":%t,"mangas":[%s]}}`, from+SourcePageSize < len(ids), strings.Join(out, ",")), true
 }
@@ -223,5 +215,13 @@ func (f *Server) sourceManga(vars map[string]any) (string, bool) {
 func (f *Server) SetQueue(q []Download) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Queue = q
+	f.Queue = append([]Download{}, q...)
+	for _, d := range q {
+		if d.State == "FINISHED" {
+			if f.downloadedChapters == nil {
+				f.downloadedChapters = map[int]bool{}
+			}
+			f.downloadedChapters[d.Chapter] = true
+		}
+	}
 }

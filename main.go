@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -58,6 +59,12 @@ func main() {
 		})
 		show := func() { win.Show(); win.Focus() }
 		a.shell = shell{
+			openDataDir: func() error {
+				if dir == "" {
+					return errors.New("找不到数据目录")
+				}
+				return mygo.Shell.OpenPath(dir)
+			},
 			show:           show,
 			hide:           win.Hide,
 			quit:           mygo.App.Quit,

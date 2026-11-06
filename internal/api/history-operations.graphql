@@ -1,0 +1,9 @@
+mutation HideHistory($ids: [Int!]!, $key: String!, $value: String!) {
+  setChapterMetas(input: { items: [{ chapterIds: $ids, metas: [{ key: $key, value: $value }] }] }) {
+    metas {
+      chapterId
+      key
+      value
+    }
+  }
+}

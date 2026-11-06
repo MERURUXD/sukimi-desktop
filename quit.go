@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"github.com/egoist/mygo"
+	"time"
+)
 
 // shell 是要碰到系统的操作：窗口显隐、退出程序、开机启动、系统通知。正式运行时接 mygo，测试里换成假的；
 // 没接上的（nil）什么都不做。
@@ -9,6 +12,8 @@ type shell struct {
 	visible          func() bool
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
+	openDataDir      func() error
+	saveCover        func(mygo.SaveDialogOptions) (string, error)
 	notify           func(id, title, body string)
 	// 自绘的窗口按钮用；close 和点系统的关闭一样，会经过 OnClose（缩到托盘或退出）
 	minimize, toggleMaximize, close func()

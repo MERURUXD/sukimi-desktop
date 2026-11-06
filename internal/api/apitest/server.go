@@ -74,12 +74,19 @@ type Server struct {
 	// NoUser 让查当前账号报错，模拟查不到账号的服务端
 	NoUser bool
 	// Queue 是下载队列，nil 时用 FakeQueue；DownloaderStopped 表示下载器停着
-	Queue             []Download
-	DownloaderStopped bool
+	Queue              []Download
+	DownloaderStopped  bool
+	DownloadDelay      time.Duration
+	downloadFailures   map[string]int
+	downloadWrites     []DownloadWrite
+	downloadedChapters map[int]bool
+	extensionState     map[string]Extension
+	removedMangas      map[int]bool
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
-	state  map[int]Chapter
-	writes []Write
+	state        map[int]Chapter
+	historyTimes map[int]bool
+	writes       []Write
 
 	imgMu  sync.Mutex
 	images map[string][]byte
@@ -172,6 +179,9 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if req.OperationName == "ChapterPages" {
 		time.Sleep(f.PagesDelay)
 	}
+	if isDownloadWrite(req.OperationName) {
+		time.Sleep(f.DownloadDelay)
+	}
 	if off, _ := req.Variables["offset"].(float64); req.OperationName == "UpdatesFeed" && off > 0 {
 		time.Sleep(f.MoreDelay)
 	}
@@ -213,6 +223,11 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail("Exception while fetching data : Unauthorized")
 		return
 	}
+	if f.downloadFailures[req.OperationName] > 0 {
+		f.downloadFailures[req.OperationName]--
+		fail("下载操作失败（测试）")
+		return
+	}
 	if f.FailWrites && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
 		fail("写入失败（测试）")
 		return
@@ -223,7 +238,21 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "Library":
 		var nodes []string
 		for i := 1; i <= f.Mangas; i++ {
+			if f.removedMangas[i] {
+				continue
+			}
 			m := FakeManga(i)
+			for _, write := range f.writes {
+				if slices.ContainsFunc(write.IDs, func(id int) bool { return id/1000 == i }) {
+					m.Unread = 0
+					for _, ch := range f.chapters(i) {
+						if !ch.Read {
+							m.Unread++
+						}
+					}
+					break
+				}
+			}
 			cats := ""
 			if m.Category != 0 {
 				cats = fmt.Sprintf(`{"id":%d}`, m.Category)
@@ -236,7 +265,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				`"categories":{"nodes":[%s]},"user":{"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
 				`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"},`+
 				`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
-				i, m.Title, i, m.Author, cats, f.inLibraryAt(i), m.Unread, m.Downloaded, lastRead, m.FetchedAt, m.FetchedAt*1000-5000,
+				i, m.Title, i, m.Author, cats, f.inLibraryAt(i), m.Unread, f.downloadCount(i), lastRead, m.FetchedAt, m.FetchedAt*1000-5000,
 				m.Status, m.Source, FakeSources[m.Source-1].Name, f.count(i)))
 		}
 		data(`{"categories":{"nodes":[{"id":0,"name":"Default","default":true},{"id":1,"name":"在追","default":false},{"id":2,"name":"完结","default":false}]},` +
@@ -257,14 +286,18 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var nodes []string
 		for _, c := range chapters {
+			var metas []string
+			for key, value := range c.PageBookmarks {
+				metas = append(metas, fmt.Sprintf(`{"key":%q,"value":%q}`, key, value))
+			}
 			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"name":%q,"sourceOrder":%d,"scanlator":null,"uploadDate":"%d","pageCount":%d,`+
-				`"user":{"isRead":%t,"lastPageRead":%d,"lastReadAt":"%d","isDownloaded":false}}`,
-				c.ID, c.Name, c.Order, c.UploadDate, c.PageCount, c.Read, c.LastPage, c.LastReadAt))
+				`"meta":[%s],"user":{"isRead":%t,"isBookmarked":%t,"lastPageRead":%d,"lastReadAt":"%d","isDownloaded":%t}}`,
+				c.ID, c.Name, c.Order, c.UploadDate, c.PageCount, strings.Join(metas, ","), c.Read, c.Bookmarked, c.LastPage, c.LastReadAt, f.isDownloaded(c.ID)))
 		}
-		data(fmt.Sprintf(`{"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
+		data(fmt.Sprintf(`{"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,"realUrl":"https://example.test/manga/%d",`+
 			`"description":%q,"genre":["奇幻","日常"],"status":%q,"source":{"id":"%d","displayName":%q},"user":{"lastReadChapter":%s}},`+
 			`"chapters":{"nodes":[%s]}}`,
-			id, m.Title, id, m.Author, "这是"+m.Title+"的简介，内容全是虚构的。"+strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8)+"\n第二段用来看换行。", status, m.Source, FakeSources[m.Source-1].Name, lastRead, strings.Join(nodes, ",")))
+			id, m.Title, id, m.Author, id, "这是"+m.Title+"的简介，内容全是虚构的。"+strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8)+"\n第二段用来看换行。", status, m.Source, FakeSources[m.Source-1].Name, lastRead, strings.Join(nodes, ",")))
 	case "SaveProgress":
 		id := int(req.Variables["id"].(float64))
 		w := Write{Op: "SaveProgress", IDs: []int{id}}
@@ -461,6 +494,8 @@ type Chapter struct {
 	Name                string
 	PageCount, LastPage int
 	Read                bool
+	Bookmarked          bool
+	PageBookmarks       map[string]string
 	LastReadAt          int64 // 秒，0 表示没读过
 	UploadDate          int64 // 毫秒
 }
@@ -496,6 +531,10 @@ func (f *Server) SetChapter(id int, c Chapter) {
 	}
 	c.ID = id
 	f.state[id] = c
+	if f.historyTimes == nil {
+		f.historyTimes = map[int]bool{}
+	}
+	f.historyTimes[id] = true
 }
 
 func (f *Server) chapter(id int) Chapter {
@@ -529,6 +568,10 @@ func (f *Server) apply(w Write) {
 		}
 		c.LastReadAt = time.Now().Unix()
 		f.state[id] = c
+		if f.historyTimes == nil {
+			f.historyTimes = map[int]bool{}
+		}
+		f.historyTimes[id] = true
 	}
 }
 

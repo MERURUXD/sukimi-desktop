@@ -32,10 +32,12 @@ type browse struct {
 	extLang langFilter // 只筛可安装的扩展：装上的总要看得到、能卸载
 	query   string
 
-	sources  []source
-	exts     []extension
-	srcState loadState
-	extState loadState
+	sources    []source
+	exts       []extension
+	srcState   loadState
+	extState   loadState
+	extAction  extensionAction
+	actionText string
 
 	list  ui.ListState
 	ctrlY float32
@@ -72,20 +74,7 @@ func (a *app) loadSources() {
 	b.srcState.loading = true
 	a.later(func() func() {
 		r, err := api.Sources(ctx, s)
-		return func() {
-			b.srcState = loadState{loaded: err == nil}
-			if err != nil {
-				b.srcState.err = "图源载入失败：" + err.Error()
-				return
-			}
-			b.sources = b.sources[:0]
-			for _, n := range r.Sources.Nodes {
-				b.sources = append(b.sources, source{
-					id: n.Id, name: n.DisplayName, lang: n.Lang, icon: n.IconUrl, ext: n.Extension.Name,
-					version: n.Extension.VersionName, latest: n.SupportsLatest, nsfw: n.ContentWarning != api.ContentWarningSafe,
-				})
-			}
-		}
+		return func() { b.setSources(r, err) }
 	})
 }
 
@@ -94,23 +83,7 @@ func (a *app) loadExtensions() {
 	b.extState.loading = true
 	a.later(func() func() {
 		r, err := api.Extensions(ctx, s)
-		return func() {
-			b.extState = loadState{loaded: err == nil}
-			if err != nil {
-				b.extState.err = "扩展载入失败：" + err.Error()
-				return
-			}
-			b.exts = b.exts[:0]
-			for _, n := range r.Extensions.Nodes {
-				if n.IsObsolete && !n.IsInstalled {
-					continue
-				}
-				b.exts = append(b.exts, extension{
-					pkg: n.PkgName, name: n.Name, lang: n.Lang, version: n.VersionName, icon: n.IconUrl,
-					installed: n.IsInstalled, update: n.HasUpdate, nsfw: n.ContentWarning != api.ContentWarningSafe,
-				})
-			}
-		}
+		return func() { b.setExtensions(r, err) }
 	})
 }
 
@@ -246,7 +219,7 @@ func (b *browse) rows(pins, extLangs []string) []browseRow {
 		e := &b.exts[i]
 		switch {
 		case !b.match(e.name):
-		case e.update:
+		case e.installed && e.update:
 			upd = append(upd, browseRow{ext: e})
 		case e.installed:
 			inst = append(inst, browseRow{ext: e})
@@ -263,7 +236,7 @@ func (b *browse) rows(pins, extLangs []string) []browseRow {
 func (b *browse) updates() int {
 	n := 0
 	for _, e := range b.exts {
-		if e.update {
+		if e.installed && e.update {
 			n++
 		}
 	}
@@ -295,6 +268,9 @@ func (a *app) browseView(c *ui.Context) {
 		case i == 0:
 			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
 				pageTitle(c, "浏览", "")
+				if b.actionText != "" {
+					ui.Text(c, b.actionText).FontSize(14).Wrap()
+				}
 				b.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 			})
 		case k == len(rows):
@@ -303,7 +279,7 @@ func (a *app) browseView(c *ui.Context) {
 				switch {
 				case state.err != "":
 					ui.Text(c, state.err).FontSize(14).Wrap()
-					if softButton(c, "重试").Clicked() {
+					if softButton(c, "重试").Disabled(b.extAction != "").Clicked() {
 						if b.tab == 0 {
 							a.loadSources()
 						} else {
@@ -327,8 +303,8 @@ func (a *app) browseView(c *ui.Context) {
 				ui.Text(c, r.title).Label(r.title + "分组").FontSize(13).FontWeight(600).TextColor(t.TextMuted)
 				ui.Text(c, strconv.Itoa(r.count)).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
 				ui.Spacer(c)
-				if r.all && primarySmall(c, "全部更新").Clicked() {
-					todo(c, "更新扩展")
+				if r.all && primarySmall(c, "全部更新").Disabled(b.extensionBusy()).Clicked() {
+					a.upgradeExtensions()
 				}
 			})
 		default:
@@ -461,7 +437,6 @@ func (a *app) togglePin(id string) {
 }
 
 // extRow 是一个扩展：有更新的是主按钮「更新」，已装的悬停才出「卸载」，没装的是「安装」。
-// 这几样都要写服务端，先占位。
 func (a *app) extRow(c *ui.Context, e *extension) {
 	t := c.Theme()
 	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
@@ -480,27 +455,30 @@ func (a *app) extRow(c *ui.Context, e *extension) {
 			})
 			// 服务端只说有没有新版本，不给新版本号
 			sub := langName(langGroup(e.lang)) + " · v" + e.version
-			if e.update {
+			if e.installed && e.update {
 				sub += " · 有新版本"
 			}
 			ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		})
 		switch {
-		case e.update:
-			b := ui.ButtonBase(c.Key("act")).Label("更新 "+e.name).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
+		case e.installed && e.update:
+			b := ui.ButtonBase(c.Key("act")).Label("更新 "+e.name).Disabled(a.browse.extensionBusy()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
 				Children(func() { ui.Text(c, "更新").FontSize(13).FontWeight(600).TextColor(t.AccentText) })
 			if b.Clicked() {
-				todo(c, "更新扩展")
+				a.changeExtension(e.pkg, extensionUpdate)
+			}
+			if show && softButton(c, "卸载").Label("卸载 "+e.name).Disabled(a.browse.extensionBusy()).Clicked() {
+				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		case e.installed && !show:
 			ui.Box(c).Height(32)
 		case e.installed:
-			if softButton(c, "卸载").Label("卸载 " + e.name).Clicked() {
-				todo(c, "卸载扩展")
+			if softButton(c, "卸载").Label("卸载 " + e.name).Disabled(a.browse.extensionBusy()).Clicked() {
+				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		default:
-			if softButton(c, "安装").Label("安装 " + e.name).Clicked() {
-				todo(c, "安装扩展")
+			if softButton(c, "安装").Label("安装 " + e.name).Disabled(a.browse.extensionBusy()).Clicked() {
+				a.changeExtension(e.pkg, extensionInstall)
 			}
 		}
 	})

@@ -48,6 +48,48 @@ var AllAuthMode = []AuthMode{
 	AuthModeUiLogin,
 }
 
+// ChangeExtensionResponse is returned by ChangeExtension on success.
+type ChangeExtensionResponse struct {
+	UpdateExtension *ChangeExtensionUpdateExtensionUpdateExtensionPayload `json:"updateExtension"`
+}
+
+// GetUpdateExtension returns ChangeExtensionResponse.UpdateExtension, and is useful for accessing the field via an interface.
+func (v *ChangeExtensionResponse) GetUpdateExtension() *ChangeExtensionUpdateExtensionUpdateExtensionPayload {
+	return v.UpdateExtension
+}
+
+// ChangeExtensionUpdateExtensionUpdateExtensionPayload includes the requested fields of the GraphQL type UpdateExtensionPayload.
+type ChangeExtensionUpdateExtensionUpdateExtensionPayload struct {
+	Extension *ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType `json:"extension"`
+}
+
+// GetExtension returns ChangeExtensionUpdateExtensionUpdateExtensionPayload.Extension, and is useful for accessing the field via an interface.
+func (v *ChangeExtensionUpdateExtensionUpdateExtensionPayload) GetExtension() *ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType {
+	return v.Extension
+}
+
+// ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType includes the requested fields of the GraphQL type ExtensionType.
+type ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType struct {
+	PkgName     string `json:"pkgName"`
+	IsInstalled bool   `json:"isInstalled"`
+	HasUpdate   bool   `json:"hasUpdate"`
+}
+
+// GetPkgName returns ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType.PkgName, and is useful for accessing the field via an interface.
+func (v *ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType) GetPkgName() string {
+	return v.PkgName
+}
+
+// GetIsInstalled returns ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType.IsInstalled, and is useful for accessing the field via an interface.
+func (v *ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType) GetIsInstalled() bool {
+	return v.IsInstalled
+}
+
+// GetHasUpdate returns ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType.HasUpdate, and is useful for accessing the field via an interface.
+func (v *ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionType) GetHasUpdate() bool {
+	return v.HasUpdate
+}
+
 // ChapterPagesFetchChapterPagesFetchChapterPagesPayload includes the requested fields of the GraphQL type FetchChapterPagesPayload.
 type ChapterPagesFetchChapterPagesFetchChapterPagesPayload struct {
 	Pages []string `json:"pages"`
@@ -96,6 +138,114 @@ type CurrentUserUserUserType struct {
 // GetId returns CurrentUserUserUserType.Id, and is useful for accessing the field via an interface.
 func (v *CurrentUserUserUserType) GetId() int { return v.Id }
 
+// DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload includes the requested fields of the GraphQL type DeleteDownloadedChaptersPayload.
+type DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload struct {
+	Chapters []DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType `json:"chapters"`
+}
+
+// GetChapters returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload.Chapters, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload) GetChapters() []DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType {
+	return v.Chapters
+}
+
+// DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType includes the requested fields of the GraphQL type ChapterType.
+type DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType struct {
+	Id    int                                                                                                          `json:"id"`
+	User  DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeUserChapterUserType `json:"user"`
+	Manga DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType      `json:"manga"`
+}
+
+// GetId returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType.Id, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType) GetId() int {
+	return v.Id
+}
+
+// GetUser returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType.User, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType) GetUser() DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetManga returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterType) GetManga() DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType struct {
+	Id   int                                                                                                                      `json:"id"`
+	User DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType) GetId() int {
+	return v.Id
+}
+
+// GetUser returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaType) GetUser() DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType struct {
+	DownloadCount int `json:"downloadCount"`
+}
+
+// GetDownloadCount returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType.DownloadCount, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeMangaMangaTypeUserMangaUserType) GetDownloadCount() int {
+	return v.DownloadCount
+}
+
+// DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeUserChapterUserType struct {
+	IsDownloaded bool `json:"isDownloaded"`
+}
+
+// GetIsDownloaded returns DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeUserChapterUserType.IsDownloaded, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayloadChaptersChapterTypeUserChapterUserType) GetIsDownloaded() bool {
+	return v.IsDownloaded
+}
+
+// DeleteDownloadsResponse is returned by DeleteDownloads on success.
+type DeleteDownloadsResponse struct {
+	DeleteDownloadedChapters *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload `json:"deleteDownloadedChapters"`
+}
+
+// GetDeleteDownloadedChapters returns DeleteDownloadsResponse.DeleteDownloadedChapters, and is useful for accessing the field via an interface.
+func (v *DeleteDownloadsResponse) GetDeleteDownloadedChapters() *DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload {
+	return v.DeleteDownloadedChapters
+}
+
+// DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload includes the requested fields of the GraphQL type DequeueChapterDownloadsPayload.
+type DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload struct {
+	DownloadStatus DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayloadDownloadStatus `json:"downloadStatus"`
+}
+
+// GetDownloadStatus returns DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload.DownloadStatus, and is useful for accessing the field via an interface.
+func (v *DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload) GetDownloadStatus() DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayloadDownloadStatus {
+	return v.DownloadStatus
+}
+
+// DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayloadDownloadStatus includes the requested fields of the GraphQL type DownloadStatus.
+type DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayloadDownloadStatus struct {
+	State DownloaderState `json:"state"`
+}
+
+// GetState returns DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayloadDownloadStatus.State, and is useful for accessing the field via an interface.
+func (v *DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayloadDownloadStatus) GetState() DownloaderState {
+	return v.State
+}
+
+// DequeueDownloadsResponse is returned by DequeueDownloads on success.
+type DequeueDownloadsResponse struct {
+	DequeueChapterDownloads *DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload `json:"dequeueChapterDownloads"`
+}
+
+// GetDequeueChapterDownloads returns DequeueDownloadsResponse.DequeueChapterDownloads, and is useful for accessing the field via an interface.
+func (v *DequeueDownloadsResponse) GetDequeueChapterDownloads() *DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload {
+	return v.DequeueChapterDownloads
+}
+
 type DownloadState string
 
 const (
@@ -110,6 +260,34 @@ var AllDownloadState = []DownloadState{
 	DownloadStateDownloading,
 	DownloadStateFinished,
 	DownloadStateError,
+}
+
+// DownloadUnreadIdsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type DownloadUnreadIdsChaptersChapterNodeList struct {
+	Nodes []DownloadUnreadIdsChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns DownloadUnreadIdsChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *DownloadUnreadIdsChaptersChapterNodeList) GetNodes() []DownloadUnreadIdsChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// DownloadUnreadIdsChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type DownloadUnreadIdsChaptersChapterNodeListNodesChapterType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns DownloadUnreadIdsChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *DownloadUnreadIdsChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// DownloadUnreadIdsResponse is returned by DownloadUnreadIds on success.
+type DownloadUnreadIdsResponse struct {
+	Chapters DownloadUnreadIdsChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns DownloadUnreadIdsResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *DownloadUnreadIdsResponse) GetChapters() DownloadUnreadIdsChaptersChapterNodeList {
+	return v.Chapters
 }
 
 type DownloaderState string
@@ -213,6 +391,36 @@ type DownloadsResponse struct {
 
 // GetDownloadStatus returns DownloadsResponse.DownloadStatus, and is useful for accessing the field via an interface.
 func (v *DownloadsResponse) GetDownloadStatus() DownloadsDownloadStatus { return v.DownloadStatus }
+
+// EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayload includes the requested fields of the GraphQL type EnqueueChapterDownloadsPayload.
+type EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayload struct {
+	DownloadStatus EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayloadDownloadStatus `json:"downloadStatus"`
+}
+
+// GetDownloadStatus returns EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayload.DownloadStatus, and is useful for accessing the field via an interface.
+func (v *EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayload) GetDownloadStatus() EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayloadDownloadStatus {
+	return v.DownloadStatus
+}
+
+// EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayloadDownloadStatus includes the requested fields of the GraphQL type DownloadStatus.
+type EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayloadDownloadStatus struct {
+	State DownloaderState `json:"state"`
+}
+
+// GetState returns EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayloadDownloadStatus.State, and is useful for accessing the field via an interface.
+func (v *EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayloadDownloadStatus) GetState() DownloaderState {
+	return v.State
+}
+
+// EnqueueDownloadsResponse is returned by EnqueueDownloads on success.
+type EnqueueDownloadsResponse struct {
+	EnqueueChapterDownloads *EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayload `json:"enqueueChapterDownloads"`
+}
+
+// GetEnqueueChapterDownloads returns EnqueueDownloadsResponse.EnqueueChapterDownloads, and is useful for accessing the field via an interface.
+func (v *EnqueueDownloadsResponse) GetEnqueueChapterDownloads() *EnqueueDownloadsEnqueueChapterDownloadsEnqueueChapterDownloadsPayload {
+	return v.EnqueueChapterDownloads
+}
 
 // ExtensionsExtensionsExtensionNodeList includes the requested fields of the GraphQL type ExtensionNodeList.
 type ExtensionsExtensionsExtensionNodeList struct {
@@ -370,6 +578,48 @@ var AllFetchSourceMangaType = []FetchSourceMangaType{
 	FetchSourceMangaTypeSearch,
 	FetchSourceMangaTypePopular,
 	FetchSourceMangaTypeLatest,
+}
+
+// HideHistoryResponse is returned by HideHistory on success.
+type HideHistoryResponse struct {
+	SetChapterMetas *HideHistorySetChapterMetasSetChapterMetasPayload `json:"setChapterMetas"`
+}
+
+// GetSetChapterMetas returns HideHistoryResponse.SetChapterMetas, and is useful for accessing the field via an interface.
+func (v *HideHistoryResponse) GetSetChapterMetas() *HideHistorySetChapterMetasSetChapterMetasPayload {
+	return v.SetChapterMetas
+}
+
+// HideHistorySetChapterMetasSetChapterMetasPayload includes the requested fields of the GraphQL type SetChapterMetasPayload.
+type HideHistorySetChapterMetasSetChapterMetasPayload struct {
+	Metas []HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType `json:"metas"`
+}
+
+// GetMetas returns HideHistorySetChapterMetasSetChapterMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *HideHistorySetChapterMetasSetChapterMetasPayload) GetMetas() []HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType {
+	return v.Metas
+}
+
+// HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType includes the requested fields of the GraphQL type ChapterMetaType.
+type HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType struct {
+	ChapterId int    `json:"chapterId"`
+	Key       string `json:"key"`
+	Value     string `json:"value"`
+}
+
+// GetChapterId returns HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType.ChapterId, and is useful for accessing the field via an interface.
+func (v *HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType) GetChapterId() int {
+	return v.ChapterId
+}
+
+// GetKey returns HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType.Key, and is useful for accessing the field via an interface.
+func (v *HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType.Value, and is useful for accessing the field via an interface.
+func (v *HideHistorySetChapterMetasSetChapterMetasPayloadMetasChapterMetaType) GetValue() string {
+	return v.Value
 }
 
 // HistoryChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
@@ -546,6 +796,56 @@ func (v *LibraryCategoriesCategoryNodeListNodesCategoryType) GetName() string { 
 
 // GetDefault returns LibraryCategoriesCategoryNodeListNodesCategoryType.Default, and is useful for accessing the field via an interface.
 func (v *LibraryCategoriesCategoryNodeListNodesCategoryType) GetDefault() bool { return v.Default }
+
+// LibraryChapterStatesChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type LibraryChapterStatesChaptersChapterNodeList struct {
+	Nodes []LibraryChapterStatesChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns LibraryChapterStatesChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesChaptersChapterNodeList) GetNodes() []LibraryChapterStatesChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// LibraryChapterStatesChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type LibraryChapterStatesChaptersChapterNodeListNodesChapterType struct {
+	Id   int                                                                            `json:"id"`
+	User LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+}
+
+// GetId returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetUser returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetUser() LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsRead       bool `json:"isRead"`
+	LastPageRead int  `json:"lastPageRead"`
+}
+
+// GetIsRead returns LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// GetLastPageRead returns LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetLastPageRead() int {
+	return v.LastPageRead
+}
+
+// LibraryChapterStatesResponse is returned by LibraryChapterStates on success.
+type LibraryChapterStatesResponse struct {
+	Chapters LibraryChapterStatesChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns LibraryChapterStatesResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesResponse) GetChapters() LibraryChapterStatesChaptersChapterNodeList {
+	return v.Chapters
+}
 
 // LibraryMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
 type LibraryMangasMangaNodeList struct {
@@ -819,13 +1119,14 @@ func (v *MangaDetailChaptersChapterNodeList) GetNodes() []MangaDetailChaptersCha
 
 // MangaDetailChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
 type MangaDetailChaptersChapterNodeListNodesChapterType struct {
-	Id          int                                                                   `json:"id"`
-	Name        string                                                                `json:"name"`
-	SourceOrder int                                                                   `json:"sourceOrder"`
-	Scanlator   *string                                                               `json:"scanlator"`
-	UploadDate  string                                                                `json:"uploadDate"`
-	PageCount   int                                                                   `json:"pageCount"`
-	User        MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+	Id          int                                                                     `json:"id"`
+	Name        string                                                                  `json:"name"`
+	SourceOrder int                                                                     `json:"sourceOrder"`
+	Scanlator   *string                                                                 `json:"scanlator"`
+	UploadDate  string                                                                  `json:"uploadDate"`
+	PageCount   int                                                                     `json:"pageCount"`
+	Meta        []MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType `json:"meta"`
+	User        MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType   `json:"user"`
 }
 
 // GetId returns MangaDetailChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
@@ -852,14 +1153,36 @@ func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetUploadDate() str
 // GetPageCount returns MangaDetailChaptersChapterNodeListNodesChapterType.PageCount, and is useful for accessing the field via an interface.
 func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetPageCount() int { return v.PageCount }
 
+// GetMeta returns MangaDetailChaptersChapterNodeListNodesChapterType.Meta, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetMeta() []MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType {
+	return v.Meta
+}
+
 // GetUser returns MangaDetailChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
 func (v *MangaDetailChaptersChapterNodeListNodesChapterType) GetUser() MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
 	return v.User
 }
 
+// MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType includes the requested fields of the GraphQL type ChapterMetaType.
+type MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType.Key, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType.Value, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType) GetValue() string {
+	return v.Value
+}
+
 // MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
 type MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
 	IsRead       bool   `json:"isRead"`
+	IsBookmarked bool   `json:"isBookmarked"`
 	LastPageRead int    `json:"lastPageRead"`
 	LastReadAt   string `json:"lastReadAt"`
 	IsDownloaded bool   `json:"isDownloaded"`
@@ -868,6 +1191,11 @@ type MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType struc
 // GetIsRead returns MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
 func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
 	return v.IsRead
+}
+
+// GetIsBookmarked returns MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsBookmarked, and is useful for accessing the field via an interface.
+func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsBookmarked() bool {
+	return v.IsBookmarked
 }
 
 // GetLastPageRead returns MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
@@ -888,6 +1216,7 @@ func (v *MangaDetailChaptersChapterNodeListNodesChapterTypeUserChapterUserType) 
 // MangaDetailMangaMangaType includes the requested fields of the GraphQL type MangaType.
 type MangaDetailMangaMangaType struct {
 	Id           int                                        `json:"id"`
+	RealUrl      *string                                    `json:"realUrl"`
 	Title        string                                     `json:"title"`
 	ThumbnailUrl *string                                    `json:"thumbnailUrl"`
 	Author       *string                                    `json:"author"`
@@ -901,6 +1230,9 @@ type MangaDetailMangaMangaType struct {
 
 // GetId returns MangaDetailMangaMangaType.Id, and is useful for accessing the field via an interface.
 func (v *MangaDetailMangaMangaType) GetId() int { return v.Id }
+
+// GetRealUrl returns MangaDetailMangaMangaType.RealUrl, and is useful for accessing the field via an interface.
+func (v *MangaDetailMangaMangaType) GetRealUrl() *string { return v.RealUrl }
 
 // GetTitle returns MangaDetailMangaMangaType.Title, and is useful for accessing the field via an interface.
 func (v *MangaDetailMangaMangaType) GetTitle() string { return v.Title }
@@ -1099,6 +1431,80 @@ func (v *RefreshTokenResponse) GetRefreshToken() RefreshTokenRefreshTokenRefresh
 	return v.RefreshToken
 }
 
+// RemoveLibraryMangasResponse is returned by RemoveLibraryMangas on success.
+type RemoveLibraryMangasResponse struct {
+	UpdateMangas *RemoveLibraryMangasUpdateMangasUpdateMangasPayload `json:"updateMangas"`
+}
+
+// GetUpdateMangas returns RemoveLibraryMangasResponse.UpdateMangas, and is useful for accessing the field via an interface.
+func (v *RemoveLibraryMangasResponse) GetUpdateMangas() *RemoveLibraryMangasUpdateMangasUpdateMangasPayload {
+	return v.UpdateMangas
+}
+
+// RemoveLibraryMangasUpdateMangasUpdateMangasPayload includes the requested fields of the GraphQL type UpdateMangasPayload.
+type RemoveLibraryMangasUpdateMangasUpdateMangasPayload struct {
+	Mangas []RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType `json:"mangas"`
+}
+
+// GetMangas returns RemoveLibraryMangasUpdateMangasUpdateMangasPayload.Mangas, and is useful for accessing the field via an interface.
+func (v *RemoveLibraryMangasUpdateMangasUpdateMangasPayload) GetMangas() []RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType {
+	return v.Mangas
+}
+
+// RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType includes the requested fields of the GraphQL type MangaType.
+type RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType struct {
+	Id   int                                                                                `json:"id"`
+	User RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType.Id, and is useful for accessing the field via an interface.
+func (v *RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType) GetId() int { return v.Id }
+
+// GetUser returns RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType.User, and is useful for accessing the field via an interface.
+func (v *RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaType) GetUser() RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType struct {
+	InLibrary bool `json:"inLibrary"`
+}
+
+// GetInLibrary returns RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
+func (v *RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType) GetInLibrary() bool {
+	return v.InLibrary
+}
+
+// ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload includes the requested fields of the GraphQL type ReorderChapterDownloadPayload.
+type ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload struct {
+	DownloadStatus ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayloadDownloadStatus `json:"downloadStatus"`
+}
+
+// GetDownloadStatus returns ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload.DownloadStatus, and is useful for accessing the field via an interface.
+func (v *ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload) GetDownloadStatus() ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayloadDownloadStatus {
+	return v.DownloadStatus
+}
+
+// ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayloadDownloadStatus includes the requested fields of the GraphQL type DownloadStatus.
+type ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayloadDownloadStatus struct {
+	State DownloaderState `json:"state"`
+}
+
+// GetState returns ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayloadDownloadStatus.State, and is useful for accessing the field via an interface.
+func (v *ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayloadDownloadStatus) GetState() DownloaderState {
+	return v.State
+}
+
+// ReorderDownloadResponse is returned by ReorderDownload on success.
+type ReorderDownloadResponse struct {
+	ReorderChapterDownload *ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload `json:"reorderChapterDownload"`
+}
+
+// GetReorderChapterDownload returns ReorderDownloadResponse.ReorderChapterDownload, and is useful for accessing the field via an interface.
+func (v *ReorderDownloadResponse) GetReorderChapterDownload() *ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload {
+	return v.ReorderChapterDownload
+}
+
 // SaveProgressResponse is returned by SaveProgress on success.
 type SaveProgressResponse struct {
 	UpdateChapter *SaveProgressUpdateChapterUpdateChapterPayload `json:"updateChapter"`
@@ -1197,6 +1603,92 @@ type ServerAuthModeSettingsSettingsType struct {
 // GetAuthMode returns ServerAuthModeSettingsSettingsType.AuthMode, and is useful for accessing the field via an interface.
 func (v *ServerAuthModeSettingsSettingsType) GetAuthMode() AuthMode { return v.AuthMode }
 
+// SetBookmarksResponse is returned by SetBookmarks on success.
+type SetBookmarksResponse struct {
+	UpdateChapters *SetBookmarksUpdateChaptersUpdateChaptersPayload `json:"updateChapters"`
+}
+
+// GetUpdateChapters returns SetBookmarksResponse.UpdateChapters, and is useful for accessing the field via an interface.
+func (v *SetBookmarksResponse) GetUpdateChapters() *SetBookmarksUpdateChaptersUpdateChaptersPayload {
+	return v.UpdateChapters
+}
+
+// SetBookmarksUpdateChaptersUpdateChaptersPayload includes the requested fields of the GraphQL type UpdateChaptersPayload.
+type SetBookmarksUpdateChaptersUpdateChaptersPayload struct {
+	Chapters []SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType `json:"chapters"`
+}
+
+// GetChapters returns SetBookmarksUpdateChaptersUpdateChaptersPayload.Chapters, and is useful for accessing the field via an interface.
+func (v *SetBookmarksUpdateChaptersUpdateChaptersPayload) GetChapters() []SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType {
+	return v.Chapters
+}
+
+// SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType includes the requested fields of the GraphQL type ChapterType.
+type SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType struct {
+	Id   int                                                                                   `json:"id"`
+	User SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType `json:"user"`
+}
+
+// GetId returns SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType.Id, and is useful for accessing the field via an interface.
+func (v *SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType) GetId() int { return v.Id }
+
+// GetUser returns SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType.User, and is useful for accessing the field via an interface.
+func (v *SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterType) GetUser() SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType struct {
+	IsBookmarked bool `json:"isBookmarked"`
+}
+
+// GetIsBookmarked returns SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType.IsBookmarked, and is useful for accessing the field via an interface.
+func (v *SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType) GetIsBookmarked() bool {
+	return v.IsBookmarked
+}
+
+// SetPageBookmarksResponse is returned by SetPageBookmarks on success.
+type SetPageBookmarksResponse struct {
+	SetChapterMetas *SetPageBookmarksSetChapterMetasSetChapterMetasPayload `json:"setChapterMetas"`
+}
+
+// GetSetChapterMetas returns SetPageBookmarksResponse.SetChapterMetas, and is useful for accessing the field via an interface.
+func (v *SetPageBookmarksResponse) GetSetChapterMetas() *SetPageBookmarksSetChapterMetasSetChapterMetasPayload {
+	return v.SetChapterMetas
+}
+
+// SetPageBookmarksSetChapterMetasSetChapterMetasPayload includes the requested fields of the GraphQL type SetChapterMetasPayload.
+type SetPageBookmarksSetChapterMetasSetChapterMetasPayload struct {
+	Metas []SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType `json:"metas"`
+}
+
+// GetMetas returns SetPageBookmarksSetChapterMetasSetChapterMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *SetPageBookmarksSetChapterMetasSetChapterMetasPayload) GetMetas() []SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType {
+	return v.Metas
+}
+
+// SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType includes the requested fields of the GraphQL type ChapterMetaType.
+type SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType struct {
+	ChapterId int    `json:"chapterId"`
+	Key       string `json:"key"`
+	Value     string `json:"value"`
+}
+
+// GetChapterId returns SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType.ChapterId, and is useful for accessing the field via an interface.
+func (v *SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType) GetChapterId() int {
+	return v.ChapterId
+}
+
+// GetKey returns SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType.Key, and is useful for accessing the field via an interface.
+func (v *SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType.Value, and is useful for accessing the field via an interface.
+func (v *SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType) GetValue() string {
+	return v.Value
+}
+
 // SourcesResponse is returned by Sources on success.
 type SourcesResponse struct {
 	Sources SourcesSourcesSourceNodeList `json:"sources"`
@@ -1268,6 +1760,81 @@ func (v *SourcesSourcesSourceNodeListNodesSourceTypeExtensionExtensionType) GetN
 func (v *SourcesSourcesSourceNodeListNodesSourceTypeExtensionExtensionType) GetVersionName() string {
 	return v.VersionName
 }
+
+// StartDownloaderResponse is returned by StartDownloader on success.
+type StartDownloaderResponse struct {
+	StartDownloader *StartDownloaderStartDownloaderStartDownloaderPayload `json:"startDownloader"`
+}
+
+// GetStartDownloader returns StartDownloaderResponse.StartDownloader, and is useful for accessing the field via an interface.
+func (v *StartDownloaderResponse) GetStartDownloader() *StartDownloaderStartDownloaderStartDownloaderPayload {
+	return v.StartDownloader
+}
+
+// StartDownloaderStartDownloaderStartDownloaderPayload includes the requested fields of the GraphQL type StartDownloaderPayload.
+type StartDownloaderStartDownloaderStartDownloaderPayload struct {
+	DownloadStatus StartDownloaderStartDownloaderStartDownloaderPayloadDownloadStatus `json:"downloadStatus"`
+}
+
+// GetDownloadStatus returns StartDownloaderStartDownloaderStartDownloaderPayload.DownloadStatus, and is useful for accessing the field via an interface.
+func (v *StartDownloaderStartDownloaderStartDownloaderPayload) GetDownloadStatus() StartDownloaderStartDownloaderStartDownloaderPayloadDownloadStatus {
+	return v.DownloadStatus
+}
+
+// StartDownloaderStartDownloaderStartDownloaderPayloadDownloadStatus includes the requested fields of the GraphQL type DownloadStatus.
+type StartDownloaderStartDownloaderStartDownloaderPayloadDownloadStatus struct {
+	State DownloaderState `json:"state"`
+}
+
+// GetState returns StartDownloaderStartDownloaderStartDownloaderPayloadDownloadStatus.State, and is useful for accessing the field via an interface.
+func (v *StartDownloaderStartDownloaderStartDownloaderPayloadDownloadStatus) GetState() DownloaderState {
+	return v.State
+}
+
+// StopDownloaderResponse is returned by StopDownloader on success.
+type StopDownloaderResponse struct {
+	StopDownloader *StopDownloaderStopDownloaderStopDownloaderPayload `json:"stopDownloader"`
+}
+
+// GetStopDownloader returns StopDownloaderResponse.StopDownloader, and is useful for accessing the field via an interface.
+func (v *StopDownloaderResponse) GetStopDownloader() *StopDownloaderStopDownloaderStopDownloaderPayload {
+	return v.StopDownloader
+}
+
+// StopDownloaderStopDownloaderStopDownloaderPayload includes the requested fields of the GraphQL type StopDownloaderPayload.
+type StopDownloaderStopDownloaderStopDownloaderPayload struct {
+	DownloadStatus StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus `json:"downloadStatus"`
+}
+
+// GetDownloadStatus returns StopDownloaderStopDownloaderStopDownloaderPayload.DownloadStatus, and is useful for accessing the field via an interface.
+func (v *StopDownloaderStopDownloaderStopDownloaderPayload) GetDownloadStatus() StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus {
+	return v.DownloadStatus
+}
+
+// StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus includes the requested fields of the GraphQL type DownloadStatus.
+type StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus struct {
+	State DownloaderState `json:"state"`
+}
+
+// GetState returns StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus.State, and is useful for accessing the field via an interface.
+func (v *StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus) GetState() DownloaderState {
+	return v.State
+}
+
+type UpdateExtensionPatchInput struct {
+	Install   *bool `json:"install"`
+	Uninstall *bool `json:"uninstall"`
+	Update    *bool `json:"update"`
+}
+
+// GetInstall returns UpdateExtensionPatchInput.Install, and is useful for accessing the field via an interface.
+func (v *UpdateExtensionPatchInput) GetInstall() *bool { return v.Install }
+
+// GetUninstall returns UpdateExtensionPatchInput.Uninstall, and is useful for accessing the field via an interface.
+func (v *UpdateExtensionPatchInput) GetUninstall() *bool { return v.Uninstall }
+
+// GetUpdate returns UpdateExtensionPatchInput.Update, and is useful for accessing the field via an interface.
+func (v *UpdateExtensionPatchInput) GetUpdate() *bool { return v.Update }
 
 // UpdateLibraryResponse is returned by UpdateLibrary on success.
 type UpdateLibraryResponse struct {
@@ -1470,6 +2037,60 @@ type UpdatesFeedResponse struct {
 // GetChapters returns UpdatesFeedResponse.Chapters, and is useful for accessing the field via an interface.
 func (v *UpdatesFeedResponse) GetChapters() UpdatesFeedChaptersChapterNodeList { return v.Chapters }
 
+// UpgradeExtensionsResponse is returned by UpgradeExtensions on success.
+type UpgradeExtensionsResponse struct {
+	UpdateExtensions *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayload `json:"updateExtensions"`
+}
+
+// GetUpdateExtensions returns UpgradeExtensionsResponse.UpdateExtensions, and is useful for accessing the field via an interface.
+func (v *UpgradeExtensionsResponse) GetUpdateExtensions() *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayload {
+	return v.UpdateExtensions
+}
+
+// UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayload includes the requested fields of the GraphQL type UpdateExtensionsPayload.
+type UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayload struct {
+	Extensions []UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType `json:"extensions"`
+}
+
+// GetExtensions returns UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayload.Extensions, and is useful for accessing the field via an interface.
+func (v *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayload) GetExtensions() []UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType {
+	return v.Extensions
+}
+
+// UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType includes the requested fields of the GraphQL type ExtensionType.
+type UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType struct {
+	PkgName     string `json:"pkgName"`
+	IsInstalled bool   `json:"isInstalled"`
+	HasUpdate   bool   `json:"hasUpdate"`
+}
+
+// GetPkgName returns UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType.PkgName, and is useful for accessing the field via an interface.
+func (v *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType) GetPkgName() string {
+	return v.PkgName
+}
+
+// GetIsInstalled returns UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType.IsInstalled, and is useful for accessing the field via an interface.
+func (v *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType) GetIsInstalled() bool {
+	return v.IsInstalled
+}
+
+// GetHasUpdate returns UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType.HasUpdate, and is useful for accessing the field via an interface.
+func (v *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExtensionType) GetHasUpdate() bool {
+	return v.HasUpdate
+}
+
+// __ChangeExtensionInput is used internally by genqlient
+type __ChangeExtensionInput struct {
+	Id    string                    `json:"id"`
+	Patch UpdateExtensionPatchInput `json:"patch"`
+}
+
+// GetId returns __ChangeExtensionInput.Id, and is useful for accessing the field via an interface.
+func (v *__ChangeExtensionInput) GetId() string { return v.Id }
+
+// GetPatch returns __ChangeExtensionInput.Patch, and is useful for accessing the field via an interface.
+func (v *__ChangeExtensionInput) GetPatch() UpdateExtensionPatchInput { return v.Patch }
+
 // __ChapterPagesInput is used internally by genqlient
 type __ChapterPagesInput struct {
 	ChapterId int `json:"chapterId"`
@@ -1477,6 +2098,38 @@ type __ChapterPagesInput struct {
 
 // GetChapterId returns __ChapterPagesInput.ChapterId, and is useful for accessing the field via an interface.
 func (v *__ChapterPagesInput) GetChapterId() int { return v.ChapterId }
+
+// __DeleteDownloadsInput is used internally by genqlient
+type __DeleteDownloadsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __DeleteDownloadsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__DeleteDownloadsInput) GetIds() []int { return v.Ids }
+
+// __DequeueDownloadsInput is used internally by genqlient
+type __DequeueDownloadsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __DequeueDownloadsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__DequeueDownloadsInput) GetIds() []int { return v.Ids }
+
+// __DownloadUnreadIdsInput is used internally by genqlient
+type __DownloadUnreadIdsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __DownloadUnreadIdsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__DownloadUnreadIdsInput) GetIds() []int { return v.Ids }
+
+// __EnqueueDownloadsInput is used internally by genqlient
+type __EnqueueDownloadsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __EnqueueDownloadsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__EnqueueDownloadsInput) GetIds() []int { return v.Ids }
 
 // __FetchSourceMangaInput is used internally by genqlient
 type __FetchSourceMangaInput struct {
@@ -1498,6 +2151,22 @@ func (v *__FetchSourceMangaInput) GetPage() int { return v.Page }
 // GetQuery returns __FetchSourceMangaInput.Query, and is useful for accessing the field via an interface.
 func (v *__FetchSourceMangaInput) GetQuery() *string { return v.Query }
 
+// __HideHistoryInput is used internally by genqlient
+type __HideHistoryInput struct {
+	Ids   []int  `json:"ids"`
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetIds returns __HideHistoryInput.Ids, and is useful for accessing the field via an interface.
+func (v *__HideHistoryInput) GetIds() []int { return v.Ids }
+
+// GetKey returns __HideHistoryInput.Key, and is useful for accessing the field via an interface.
+func (v *__HideHistoryInput) GetKey() string { return v.Key }
+
+// GetValue returns __HideHistoryInput.Value, and is useful for accessing the field via an interface.
+func (v *__HideHistoryInput) GetValue() string { return v.Value }
+
 // __HistoryInput is used internally by genqlient
 type __HistoryInput struct {
 	First  int `json:"first"`
@@ -1509,6 +2178,14 @@ func (v *__HistoryInput) GetFirst() int { return v.First }
 
 // GetOffset returns __HistoryInput.Offset, and is useful for accessing the field via an interface.
 func (v *__HistoryInput) GetOffset() int { return v.Offset }
+
+// __LibraryChapterStatesInput is used internally by genqlient
+type __LibraryChapterStatesInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __LibraryChapterStatesInput.Ids, and is useful for accessing the field via an interface.
+func (v *__LibraryChapterStatesInput) GetIds() []int { return v.Ids }
 
 // __LoginInput is used internally by genqlient
 type __LoginInput struct {
@@ -1554,6 +2231,26 @@ type __RefreshTokenInput struct {
 // GetRefreshToken returns __RefreshTokenInput.RefreshToken, and is useful for accessing the field via an interface.
 func (v *__RefreshTokenInput) GetRefreshToken() string { return v.RefreshToken }
 
+// __RemoveLibraryMangasInput is used internally by genqlient
+type __RemoveLibraryMangasInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __RemoveLibraryMangasInput.Ids, and is useful for accessing the field via an interface.
+func (v *__RemoveLibraryMangasInput) GetIds() []int { return v.Ids }
+
+// __ReorderDownloadInput is used internally by genqlient
+type __ReorderDownloadInput struct {
+	Id int `json:"id"`
+	To int `json:"to"`
+}
+
+// GetId returns __ReorderDownloadInput.Id, and is useful for accessing the field via an interface.
+func (v *__ReorderDownloadInput) GetId() int { return v.Id }
+
+// GetTo returns __ReorderDownloadInput.To, and is useful for accessing the field via an interface.
+func (v *__ReorderDownloadInput) GetTo() int { return v.To }
+
 // __SaveProgressInput is used internally by genqlient
 type __SaveProgressInput struct {
 	Id           int   `json:"id"`
@@ -1570,6 +2267,34 @@ func (v *__SaveProgressInput) GetLastPageRead() int { return v.LastPageRead }
 // GetIsRead returns __SaveProgressInput.IsRead, and is useful for accessing the field via an interface.
 func (v *__SaveProgressInput) GetIsRead() *bool { return v.IsRead }
 
+// __SetBookmarksInput is used internally by genqlient
+type __SetBookmarksInput struct {
+	Ids          []int `json:"ids"`
+	IsBookmarked bool  `json:"isBookmarked"`
+}
+
+// GetIds returns __SetBookmarksInput.Ids, and is useful for accessing the field via an interface.
+func (v *__SetBookmarksInput) GetIds() []int { return v.Ids }
+
+// GetIsBookmarked returns __SetBookmarksInput.IsBookmarked, and is useful for accessing the field via an interface.
+func (v *__SetBookmarksInput) GetIsBookmarked() bool { return v.IsBookmarked }
+
+// __SetPageBookmarksInput is used internally by genqlient
+type __SetPageBookmarksInput struct {
+	Id    int    `json:"id"`
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetId returns __SetPageBookmarksInput.Id, and is useful for accessing the field via an interface.
+func (v *__SetPageBookmarksInput) GetId() int { return v.Id }
+
+// GetKey returns __SetPageBookmarksInput.Key, and is useful for accessing the field via an interface.
+func (v *__SetPageBookmarksInput) GetKey() string { return v.Key }
+
+// GetValue returns __SetPageBookmarksInput.Value, and is useful for accessing the field via an interface.
+func (v *__SetPageBookmarksInput) GetValue() string { return v.Value }
+
 // __UpdatesFeedInput is used internally by genqlient
 type __UpdatesFeedInput struct {
 	First  int `json:"first"`
@@ -1581,6 +2306,14 @@ func (v *__UpdatesFeedInput) GetFirst() int { return v.First }
 
 // GetOffset returns __UpdatesFeedInput.Offset, and is useful for accessing the field via an interface.
 func (v *__UpdatesFeedInput) GetOffset() int { return v.Offset }
+
+// __UpgradeExtensionsInput is used internally by genqlient
+type __UpgradeExtensionsInput struct {
+	Ids []string `json:"ids"`
+}
+
+// GetIds returns __UpgradeExtensionsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__UpgradeExtensionsInput) GetIds() []string { return v.Ids }
 
 // The query executed by AboutServer.
 const AboutServer_Operation = `
@@ -1602,6 +2335,46 @@ func AboutServer(
 	}
 
 	data_ = &AboutServerResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by ChangeExtension.
+const ChangeExtension_Operation = `
+mutation ChangeExtension ($id: String!, $patch: UpdateExtensionPatchInput!) {
+	updateExtension(input: {id:$id,patch:$patch}) {
+		extension {
+			pkgName
+			isInstalled
+			hasUpdate
+		}
+	}
+}
+`
+
+func ChangeExtension(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id string,
+	patch UpdateExtensionPatchInput,
+) (data_ *ChangeExtensionResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ChangeExtension",
+		Query:  ChangeExtension_Operation,
+		Variables: &__ChangeExtensionInput{
+			Id:    id,
+			Patch: patch,
+		},
+	}
+
+	data_ = &ChangeExtensionResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -1678,6 +2451,124 @@ func CurrentUser(
 	return data_, err_
 }
 
+// The mutation executed by DeleteDownloads.
+const DeleteDownloads_Operation = `
+mutation DeleteDownloads ($ids: [Int!]!) {
+	deleteDownloadedChapters(input: {ids:$ids}) {
+		chapters {
+			id
+			user {
+				isDownloaded
+			}
+			manga {
+				id
+				user {
+					downloadCount
+				}
+			}
+		}
+	}
+}
+`
+
+func DeleteDownloads(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *DeleteDownloadsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "DeleteDownloads",
+		Query:  DeleteDownloads_Operation,
+		Variables: &__DeleteDownloadsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &DeleteDownloadsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by DequeueDownloads.
+const DequeueDownloads_Operation = `
+mutation DequeueDownloads ($ids: [Int!]!) {
+	dequeueChapterDownloads(input: {ids:$ids}) {
+		downloadStatus {
+			state
+		}
+	}
+}
+`
+
+func DequeueDownloads(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *DequeueDownloadsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "DequeueDownloads",
+		Query:  DequeueDownloads_Operation,
+		Variables: &__DequeueDownloadsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &DequeueDownloadsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by DownloadUnreadIds.
+const DownloadUnreadIds_Operation = `
+query DownloadUnreadIds ($ids: [Int!]!) {
+	chapters(filter: {mangaId:{in:$ids},isRead:{equalTo:false},isDownloaded:{equalTo:false}}, order: [{by:SOURCE_ORDER,byType:ASC}]) {
+		nodes {
+			id
+		}
+	}
+}
+`
+
+// 只查所选作品里未读且尚未下载的话，不触发图源抓取。
+func DownloadUnreadIds(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *DownloadUnreadIdsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "DownloadUnreadIds",
+		Query:  DownloadUnreadIds_Operation,
+		Variables: &__DownloadUnreadIdsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &DownloadUnreadIdsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by Downloads.
 const Downloads_Operation = `
 query Downloads {
@@ -1714,6 +2605,42 @@ func Downloads(
 	}
 
 	data_ = &DownloadsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by EnqueueDownloads.
+const EnqueueDownloads_Operation = `
+mutation EnqueueDownloads ($ids: [Int!]!) {
+	enqueueChapterDownloads(input: {ids:$ids}) {
+		downloadStatus {
+			state
+		}
+	}
+}
+`
+
+func EnqueueDownloads(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *EnqueueDownloadsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "EnqueueDownloads",
+		Query:  EnqueueDownloads_Operation,
+		Variables: &__EnqueueDownloadsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &EnqueueDownloadsResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -1806,6 +2733,48 @@ func FetchSourceManga(
 	}
 
 	data_ = &FetchSourceMangaResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by HideHistory.
+const HideHistory_Operation = `
+mutation HideHistory ($ids: [Int!]!, $key: String!, $value: String!) {
+	setChapterMetas(input: {items:[{chapterIds:$ids,metas:[{key:$key,value:$value}]}]}) {
+		metas {
+			chapterId
+			key
+			value
+		}
+	}
+}
+`
+
+func HideHistory(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+	key string,
+	value string,
+) (data_ *HideHistoryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "HideHistory",
+		Query:  HideHistory_Operation,
+		Variables: &__HideHistoryInput{
+			Ids:   ids,
+			Key:   key,
+			Value: value,
+		},
+	}
+
+	data_ = &HideHistoryResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -1982,6 +2951,46 @@ func Library(
 	return data_, err_
 }
 
+// The query executed by LibraryChapterStates.
+const LibraryChapterStates_Operation = `
+query LibraryChapterStates ($ids: [Int!]!) {
+	chapters(filter: {mangaId:{in:$ids}}) {
+		nodes {
+			id
+			user {
+				isRead
+				lastPageRead
+			}
+		}
+	}
+}
+`
+
+func LibraryChapterStates(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *LibraryChapterStatesResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "LibraryChapterStates",
+		Query:  LibraryChapterStates_Operation,
+		Variables: &__LibraryChapterStatesInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &LibraryChapterStatesResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The subscription executed by LibraryUpdateStatus.
 const LibraryUpdateStatus_Operation = `
 subscription LibraryUpdateStatus {
@@ -2078,6 +3087,7 @@ const MangaDetail_Operation = `
 query MangaDetail ($id: Int!) {
 	manga(id: $id) {
 		id
+		realUrl
 		title
 		thumbnailUrl
 		author
@@ -2103,8 +3113,13 @@ query MangaDetail ($id: Int!) {
 			scanlator
 			uploadDate
 			pageCount
+			meta {
+				key
+				value
+			}
 			user {
 				isRead
+				isBookmarked
 				lastPageRead
 				lastReadAt
 				isDownloaded
@@ -2225,6 +3240,83 @@ func RefreshToken(
 	return data_, err_
 }
 
+// The mutation executed by RemoveLibraryMangas.
+const RemoveLibraryMangas_Operation = `
+mutation RemoveLibraryMangas ($ids: [Int!]!) {
+	updateMangas(input: {ids:$ids,patch:{inLibrary:false}}) {
+		mangas {
+			id
+			user {
+				inLibrary
+			}
+		}
+	}
+}
+`
+
+func RemoveLibraryMangas(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *RemoveLibraryMangasResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "RemoveLibraryMangas",
+		Query:  RemoveLibraryMangas_Operation,
+		Variables: &__RemoveLibraryMangasInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &RemoveLibraryMangasResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by ReorderDownload.
+const ReorderDownload_Operation = `
+mutation ReorderDownload ($id: Int!, $to: Int!) {
+	reorderChapterDownload(input: {chapterId:$id,to:$to}) {
+		downloadStatus {
+			state
+		}
+	}
+}
+`
+
+func ReorderDownload(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+	to int,
+) (data_ *ReorderDownloadResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReorderDownload",
+		Query:  ReorderDownload_Operation,
+		Variables: &__ReorderDownloadInput{
+			Id: id,
+			To: to,
+		},
+	}
+
+	data_ = &ReorderDownloadResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by SaveProgress.
 const SaveProgress_Operation = `
 mutation SaveProgress ($id: Int!, $lastPageRead: Int!, $isRead: Boolean) {
@@ -2307,6 +3399,89 @@ func ServerAuthMode(
 	return data_, err_
 }
 
+// The mutation executed by SetBookmarks.
+const SetBookmarks_Operation = `
+mutation SetBookmarks ($ids: [Int!]!, $isBookmarked: Boolean!) {
+	updateChapters(input: {ids:$ids,patch:{isBookmarked:$isBookmarked}}) {
+		chapters {
+			id
+			user {
+				isBookmarked
+			}
+		}
+	}
+}
+`
+
+func SetBookmarks(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+	isBookmarked bool,
+) (data_ *SetBookmarksResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetBookmarks",
+		Query:  SetBookmarks_Operation,
+		Variables: &__SetBookmarksInput{
+			Ids:          ids,
+			IsBookmarked: isBookmarked,
+		},
+	}
+
+	data_ = &SetBookmarksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SetPageBookmarks.
+const SetPageBookmarks_Operation = `
+mutation SetPageBookmarks ($id: Int!, $key: String!, $value: String!) {
+	setChapterMetas(input: {items:[{chapterIds:[$id],metas:[{key:$key,value:$value}]}]}) {
+		metas {
+			chapterId
+			key
+			value
+		}
+	}
+}
+`
+
+func SetPageBookmarks(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+	key string,
+	value string,
+) (data_ *SetPageBookmarksResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetPageBookmarks",
+		Query:  SetPageBookmarks_Operation,
+		Variables: &__SetPageBookmarksInput{
+			Id:    id,
+			Key:   key,
+			Value: value,
+		},
+	}
+
+	data_ = &SetPageBookmarksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by Sources.
 const Sources_Operation = `
 query Sources {
@@ -2338,6 +3513,70 @@ func Sources(
 	}
 
 	data_ = &SourcesResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by StartDownloader.
+const StartDownloader_Operation = `
+mutation StartDownloader {
+	startDownloader(input: {}) {
+		downloadStatus {
+			state
+		}
+	}
+}
+`
+
+func StartDownloader(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *StartDownloaderResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "StartDownloader",
+		Query:  StartDownloader_Operation,
+	}
+
+	data_ = &StartDownloaderResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by StopDownloader.
+const StopDownloader_Operation = `
+mutation StopDownloader {
+	stopDownloader(input: {}) {
+		downloadStatus {
+			state
+		}
+	}
+}
+`
+
+func StopDownloader(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *StopDownloaderResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "StopDownloader",
+		Query:  StopDownloader_Operation,
+	}
+
+	data_ = &StopDownloaderResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -2465,6 +3704,44 @@ func UpdatesFeed(
 	}
 
 	data_ = &UpdatesFeedResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by UpgradeExtensions.
+const UpgradeExtensions_Operation = `
+mutation UpgradeExtensions ($ids: [String!]!) {
+	updateExtensions(input: {ids:$ids,patch:{update:true}}) {
+		extensions {
+			pkgName
+			isInstalled
+			hasUpdate
+		}
+	}
+}
+`
+
+func UpgradeExtensions(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []string,
+) (data_ *UpgradeExtensionsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UpgradeExtensions",
+		Query:  UpgradeExtensions_Operation,
+		Variables: &__UpgradeExtensionsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &UpgradeExtensionsResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

@@ -103,6 +103,26 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 				up.rev++
 			}
 		}
+		up.stale = true
+		if up.loading {
+			up.gen++
+			up.loading = false
+		}
+	}
+	if h := a.history; h != nil {
+		for i := range h.rows {
+			if slices.Contains(ids, h.rows[i].id) {
+				c := chapter{read: h.rows[i].done, lastPage: h.rows[i].lastPage}
+				change(&c)
+				h.rows[i].done, h.rows[i].lastPage = c.read, c.lastPage
+			}
+		}
+		h.rev++
+		h.stale = true
+		if h.loading {
+			h.gen++
+			h.loading = false
+		}
 	}
 }
 
@@ -196,11 +216,11 @@ func (a *app) leaveChapter(from, to int) {
 func (a *app) markChapters(d *detail, idx []int, read bool) {
 	var ids []int
 	for _, i := range idx {
-		if d.chapters[i].read != read {
+		if d.chapters[i].read != read || !read && d.chapters[i].lastPage > 0 {
 			ids = append(ids, d.chapters[i].id)
 		}
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 || !a.startLibraryWrite() {
 		return
 	}
 	var page *int
@@ -215,6 +235,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 			if gen != a.gen {
 				return
 			}
+			a.libraryWriting = false
 			if err != nil {
 				if a.detail == d {
 					a.message = "没标上：" + err.Error()

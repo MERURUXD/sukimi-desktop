@@ -189,12 +189,22 @@ func seconds(s string, ms bool) int64 {
 }
 
 func (a *app) loadLibrary() {
+	if a.libraryWriting {
+		return
+	}
+	a.libraryQuery++
+	query := a.libraryQuery
+	downloadRevision := a.downloadSnapshot()
 	s, ctx := a.session, a.sessionCtx
 	a.busy = true
 	a.later(func() func() {
 		r, err := api.Library(ctx, s)
 		if err != nil {
-			return func() { a.busy, a.message = false, "书库载入失败："+err.Error() }
+			return func() {
+				if query == a.libraryQuery {
+					a.busy, a.message = false, "书库载入失败："+err.Error()
+				}
+			}
 		}
 		var cats []category
 		for _, c := range r.Categories.Nodes {
@@ -233,7 +243,14 @@ func (a *app) loadLibrary() {
 			mangas[i] = m
 		}
 		return func() {
+			if query != a.libraryQuery {
+				return
+			}
 			keepCovers(a.mangas, mangas)
+			a.restoreLibraryDownloads(mangas, downloadRevision)
+			for _, m := range mangas {
+				delete(a.removedLibrary, m.id)
+			}
 			a.busy, a.mangas, a.categories = false, mangas, cats
 			a.libraryRev++
 			if !slices.ContainsFunc(cats, func(c category) bool { return c.id == a.shelf.category }) {
@@ -525,8 +542,9 @@ func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
 			a.picked[m.id] = !a.picked[m.id]
 			return
 		}
-		a.flight = &flight{m: m, from: from, toDetail: true}
-		a.openDetail(m)
+		if d := a.openDetail(m); d != nil {
+			a.flight = &flight{m: m, from: from, toDetail: true}
+		}
 	})
 	// 封面飞回来时，其他格子很快淡入，不和飞着的那张抢
 	if !since.IsZero() && a.flight.m != m {
@@ -584,8 +602,9 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 		ui.ButtonBase(c).Label("继续阅读 "+m.title).Height(36).Padding(0, 16).Radius(18).Shrink(0).Background(accent).
 			Children(func() { ui.Text(c, "继续阅读").FontSize(13).FontWeight(600).TextColor(on) }).
 			OnClick(func() {
-				a.openDetail(m)
-				a.detail.resume = true
+				if d := a.openDetail(m); d != nil {
+					d.resume = true
+				}
 			})
 	})
 }

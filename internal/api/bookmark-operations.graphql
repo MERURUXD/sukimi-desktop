@@ -1,0 +1,20 @@
+mutation SetBookmarks($ids: [Int!]!, $isBookmarked: Boolean!) {
+  updateChapters(input: { ids: $ids, patch: { isBookmarked: $isBookmarked } }) {
+    chapters {
+      id
+      user {
+        isBookmarked
+      }
+    }
+  }
+}
+
+mutation SetPageBookmarks($id: Int!, $key: String!, $value: String!) {
+  setChapterMetas(input: { items: [{ chapterIds: [$id], metas: [{ key: $key, value: $value }] }] }) {
+    metas {
+      chapterId
+      key
+      value
+    }
+  }
+}

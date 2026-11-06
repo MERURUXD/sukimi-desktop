@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
@@ -55,42 +56,50 @@ type app struct {
 
 	username, password string
 
-	section     string
-	mangas      []*manga
-	categories  []category
-	shelf       shelf
-	libraryRev  int // 书库数据换了就加一，见 shelfCache
-	cache       shelfCache
-	visible     []*manga // 书库显示的作品，按 shelfCols 一排排放进 shelfList
-	shelfList   ui.ListState
-	shelfCols   int     // 书库一排几格，按上一帧的宽度算
-	shelfCtrlY  float32 // 书库控件那一行上一帧在窗口里的高度，见 libraryBar
-	coverJobs   chan<- coverJob
-	live        bool
-	job         *updateJob
-	updates     *updates
-	history     *history
-	browse      *browse
-	search      *search
-	downloads   *downloads
-	searchInput string            // 侧栏搜索框里的字
-	icons       map[string]*manga // 图源、扩展的图标，按地址共用
-	strays      map[int]*manga    // 不在书库里的作品（历史、浏览、下载里的），按 id 共用一份封面
-	menu        *popMenu          // 开着的右键菜单，见 menu.go
-	filterOpen  bool              // 书库筛选面板开着；改的是 filterDraft，点应用才写进 shelf
-	filterDraft shelfFilter
-	picking     bool         // 书库在多选
-	picked      map[int]bool // 多选选中的作品 id
-	sysLangs    []string     // 系统的显示语言，扩展语言筛选的默认值用；测试里是空的
+	section        string
+	mangas         []*manga
+	categories     []category
+	shelf          shelf
+	libraryRev     int // 书库数据换了就加一，见 shelfCache
+	libraryWriting bool
+	libraryQuery   int
+	removeConfirm  []int
+	removedLibrary map[int]bool
+	removeUntil    time.Time
+	cache          shelfCache
+	visible        []*manga // 书库显示的作品，按 shelfCols 一排排放进 shelfList
+	shelfList      ui.ListState
+	shelfCols      int     // 书库一排几格，按上一帧的宽度算
+	shelfCtrlY     float32 // 书库控件那一行上一帧在窗口里的高度，见 libraryBar
+	coverJobs      chan<- coverJob
+	live           bool
+	job            *updateJob
+	updates        *updates
+	history        *history
+	browse         *browse
+	search         *search
+	downloads      *downloads
+	searchInput    string            // 侧栏搜索框里的字
+	icons          map[string]*manga // 图源、扩展的图标，按地址共用
+	strays         map[int]*manga    // 不在书库里的作品（历史、浏览、下载里的），按 id 共用一份封面
+	menu           *popMenu          // 开着的右键菜单，见 menu.go
+	filterOpen     bool              // 书库筛选面板开着；改的是 filterDraft，点应用才写进 shelf
+	filterDraft    shelfFilter
+	picking        bool         // 书库在多选
+	picked         map[int]bool // 多选选中的作品 id
+	sysLangs       []string     // 系统的显示语言，扩展语言筛选的默认值用；测试里是空的
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
 	askOut                    bool // 设置里点了「退出登录」，等确认
 
-	detail *detail // 书库里打开的作品详情，nil 表示在看封面
-	flight *flight // 正在飞的封面，见 flight.go
-	syncer *progress.Syncer
-	reader *reader
+	detail          *detail // 书库里打开的作品详情，nil 表示在看封面
+	flight          *flight // 正在飞的封面，见 flight.go
+	syncer          *progress.Syncer
+	reader          *reader
+	readerRequest   int
+	bookmarks       bookmarkState
+	downloadChanges downloadChanges
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
@@ -137,6 +146,10 @@ func (a *app) resetSession() {
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.shelf.filter, a.filterOpen, a.picking, a.picked = shelfFilter{}, false, false, nil
+	a.libraryWriting = false
+	a.removeConfirm = nil
+	a.removedLibrary = nil
+	a.downloadChanges = downloadChanges{}
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
@@ -223,6 +236,7 @@ func (a *app) mainView(c *ui.Context) {
 			a.detailBackdrop(c, root.LayoutBounds().H)
 		}
 		ui.Column(c).Fill().Children(func() {
+			a.downloadFeedback(c)
 			if a.message != "" {
 				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
 			}

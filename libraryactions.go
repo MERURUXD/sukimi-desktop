@@ -1,0 +1,143 @@
+package main
+
+import (
+	"slices"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+)
+
+func (a *app) startLibraryWrite() bool {
+	if a.libraryWriting {
+		return false
+	}
+	if a.writesPending() {
+		a.message = "正在保存阅读进度，请稍后再试"
+		return false
+	}
+	if a.detail != nil && a.detail.loading {
+		a.message = "正在载入章节，请稍后再试"
+		return false
+	}
+	a.libraryWriting = true
+	a.libraryQuery++
+	a.readerRequest++
+	a.busy = false
+	a.message = ""
+	return true
+}
+
+func (a *app) markLibrary(ids []int, read bool) {
+	if len(ids) == 0 || !a.startLibraryWrite() {
+		return
+	}
+	a.removeConfirm = nil
+	s, ctx := a.session, a.sessionCtx
+	a.later(func() func() {
+		r, err := api.LibraryChapterStates(ctx, s, ids)
+		var result *api.MarkChaptersResponse
+		if err == nil {
+			var chapters []int
+			for _, ch := range r.Chapters.Nodes {
+				if ch.User.IsRead != read || !read && ch.User.LastPageRead > 0 {
+					chapters = append(chapters, ch.Id)
+				}
+			}
+			var page *int
+			if !read {
+				zero := 0
+				page = &zero
+			}
+			if len(chapters) > 0 {
+				if err = ctx.Err(); err == nil {
+					result, err = api.MarkChapters(ctx, s, chapters, read, page)
+				}
+			}
+		}
+		return func() {
+			a.libraryWriting = false
+			if err != nil {
+				a.message = "没标上：" + err.Error()
+				return
+			}
+			if result != nil {
+				byManga := map[int][]int{}
+				counts := map[int]int{}
+				for _, ch := range result.UpdateChapters.Chapters {
+					m := ch.Manga
+					byManga[m.Id] = append(byManga[m.Id], ch.Id)
+					counts[m.Id] = m.User.UnreadCount
+				}
+				for id, chapters := range byManga {
+					a.saved(unreadCount{id, counts[id]}, chapters, func(ch *chapter) {
+						ch.read = read
+						if !read {
+							ch.lastPage = 0
+						}
+					})
+				}
+			}
+			if a.picking {
+				a.togglePicking()
+			}
+		}
+	})
+}
+
+func (a *app) askRemoveLibrary(ids []int) {
+	if a.libraryWriting || len(ids) == 0 {
+		return
+	}
+	if !a.removalConfirmed(ids) {
+		a.removeConfirm = slices.Clone(ids)
+		a.removeUntil = time.Now().Add(3 * time.Second)
+		a.message = "再次点「确定移出书库」确认，已下载的文件会保留"
+		return
+	}
+	a.removeLibrary(ids)
+}
+
+func (a *app) removalConfirmed(ids []int) bool {
+	return len(ids) > 0 && slices.Equal(a.removeConfirm, ids) && time.Now().Before(a.removeUntil)
+}
+
+func (a *app) removeLibrary(ids []int) {
+	if len(ids) == 0 || !a.startLibraryWrite() {
+		return
+	}
+	s, ctx := a.session, a.sessionCtx
+	a.later(func() func() {
+		r, err := api.RemoveLibraryMangas(ctx, s, ids)
+		return func() {
+			a.libraryWriting = false
+			if err != nil {
+				a.message = "没移出书库：" + err.Error()
+				return
+			}
+			removed := map[int]bool{}
+			if a.removedLibrary == nil {
+				a.removedLibrary = map[int]bool{}
+			}
+			for _, m := range r.UpdateMangas.Mangas {
+				if !m.User.InLibrary {
+					removed[m.Id] = true
+					a.removedLibrary[m.Id] = true
+				}
+			}
+			if a.strays == nil {
+				a.strays = map[int]*manga{}
+			}
+			for _, m := range a.mangas {
+				if removed[m.id] {
+					a.strays[m.id] = m
+				}
+			}
+			a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
+			a.libraryRev++
+			a.removeConfirm = nil
+			if a.picking {
+				a.togglePicking()
+			}
+		}
+	})
+}

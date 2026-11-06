@@ -35,8 +35,9 @@ type reader struct {
 	index int
 	// fetching 是正在取页面列表的话和取到后怎么接，免得同一话接两次；
 	// 取的途中又要别的接法（如预取下一话时点了「下一话」）就改成新的
-	fetching map[int]int
-	notice   string // 顶栏上的提示，如换话失败
+	fetching      map[int]int
+	notice        string // 顶栏上的提示，如换话失败
+	bookmarkError string
 
 	// 进度：cur 是正在记进度的那一话（-1 还没有），共 curTotal 页；打开时停在 openedPage，翻过页 turned 才为真；
 	// back 是往回翻进这一话的
@@ -101,6 +102,9 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
+	if d.user == nil {
+		a.loadBookmarkUser(d)
+	}
 	r := &reader{d: d, mode: a.cfg.reading(), fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
 	r.chList.Key = func(i int) any { return d.chapters[len(d.chapters)-1-i].id }
@@ -110,17 +114,27 @@ func (a *app) newReader(d *detail) *reader {
 // openChapter 打开详情页里的第 i 话；读到一半的从上次那页接着看。页面列表到了才进阅读器，
 // 这之前停在详情页，出错也在详情页提示。
 func (a *app) openChapter(d *detail, i int) {
+	if a.libraryWriting {
+		a.message = "正在更新书库，请稍后再试"
+		return
+	}
 	ch := d.chapters[i]
+	a.readerRequest++
+	request := a.readerRequest
 	s, ctx := a.session, a.sessionCtx
 	a.busy, a.message = true, ""
 	a.later(func() func() {
 		paths, err := chapterPages(ctx, s, ch.id)
 		return func() {
+			if request != a.readerRequest {
+				return
+			}
 			a.busy = false
 			if err != nil {
 				a.message = err.Error()
 				return
 			}
+			ch = d.chapters[i]
 			r := a.newReader(d)
 			r.pages = pagesOf(i, paths)
 			if ch.inProgress() && ch.lastPage < len(paths) {
@@ -520,7 +534,7 @@ func (a *app) readerView(c *ui.Context) {
 		r.barSince = now
 	}
 	idle := now.Sub(r.barSince)
-	showBar := idle < barIdle || r.barHovered || r.pop != popNone
+	showBar := idle < barIdle || r.barHovered || r.pop != popNone || r.bookmarkError != ""
 	if showBar && idle < barIdle {
 		c.After(barIdle - idle)
 	}
@@ -695,16 +709,21 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 					})
 				})
 			})
-			if r.notice != "" {
+			notice := r.notice
+			if r.bookmarkError != "" {
+				notice = r.bookmarkError
+			}
+			if notice != "" {
 				ui.Row(c).Height(28).MinWidth(0).Shrink(1).Padding(0, 12).Margin(0, 6, 0, 0).Radius(14).AlignItems(ui.Center).
 					Background(fillColor(t)).Children(func() {
-					ui.Text(c, r.notice).FontSize(12).SingleLine().MinWidth(0)
+					ui.Text(c, notice).FontSize(12).SingleLine().MinWidth(0).Tooltip(notice)
 				})
 			}
 		})
 		ui.Spacer(c)
 		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
 		navGlass(tools, t, false).Children(func() {
+			a.pageBookmarkButton(c, r, p)
 			paged := r.mode != "strip"
 			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(a.cfg.pagedDir()) })
 			barIcon(c, "长条", iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })

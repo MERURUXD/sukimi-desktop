@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -33,6 +34,7 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	}
 	h.click("放大封面")
 	h.until("放大", func() bool { return d.zoom })
+	h.a.shell.saveCover = func(mygo.SaveDialogOptions) (string, error) { return "", nil }
 	h.click("存到电脑")
 	h.tt.Frame()
 	if !d.zoom {

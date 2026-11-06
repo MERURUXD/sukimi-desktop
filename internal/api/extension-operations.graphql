@@ -1,0 +1,19 @@
+mutation ChangeExtension($id: String!, $patch: UpdateExtensionPatchInput!) {
+  updateExtension(input: { id: $id, patch: $patch }) {
+    extension {
+      pkgName
+      isInstalled
+      hasUpdate
+    }
+  }
+}
+
+mutation UpgradeExtensions($ids: [String!]!) {
+  updateExtensions(input: { ids: $ids, patch: { update: true } }) {
+    extensions {
+      pkgName
+      isInstalled
+      hasUpdate
+    }
+  }
+}

@@ -37,6 +37,7 @@ type updates struct {
 	total     int
 	more      bool
 	loading   bool
+	stale     bool
 	err       string
 	gen       int   // 整个重取时加一，之前在路上的下一页作废
 	lastCheck int64 // 毫秒，0 表示还不知道
@@ -147,6 +148,9 @@ func (a *app) pollUpdates() {
 // openUpdates 第一次进更新页时取列表、检查时间和有没有正在进行的检查。
 func (a *app) openUpdates() *updates {
 	if a.updates != nil {
+		if a.updates.stale && !a.updates.loading {
+			a.loadUpdates(a.updates, 0, max(updatesPage, a.updates.raw))
+		}
 		return a.updates
 	}
 	u := &updates{open: map[int]bool{}}
@@ -182,6 +186,7 @@ func (a *app) openUpdates() *updates {
 func (a *app) loadUpdates(u *updates, offset, first int) {
 	if offset == 0 {
 		u.gen++
+		u.stale = false
 	}
 	gen := u.gen
 	u.loading = true
@@ -258,17 +263,31 @@ func (a *app) readUpdate(u *updates, row update) {
 // readChapterByID 直接打开 m 的 chapterID 那一话：先取这部的章节，不显示详情页，
 // 读完按 Esc 回到原来那一栏。取到之后（不论成败）调 done。
 func (a *app) readChapterByID(m *manga, chapterID int, done func()) {
+	if a.libraryWriting {
+		a.message = "正在更新书库，请稍后再试"
+		done()
+		return
+	}
 	d := &detail{m: m}
+	bookmarkRevision := a.bookmarkSnapshot()
+	downloadRevision := a.downloadSnapshot()
+	a.readerRequest++
+	request := a.readerRequest
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		r, err := api.MangaDetail(ctx, s, m.id)
 		return func() {
 			done()
+			if request != a.readerRequest {
+				return
+			}
 			if err != nil {
 				a.message = "打开失败：" + err.Error()
 				return
 			}
 			d.fill(r)
+			a.restoreBookmarks(d, bookmarkRevision)
+			a.restoreDetailDownloads(d, downloadRevision)
 			if i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == chapterID }); i >= 0 {
 				a.openChapter(d, i)
 			}
