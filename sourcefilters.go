@@ -1,0 +1,440 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+)
+
+type sourceFilterKind string
+
+const (
+	sourceFilterText      sourceFilterKind = "TextFilter"
+	sourceFilterCheckBox  sourceFilterKind = "CheckBoxFilter"
+	sourceFilterTriState  sourceFilterKind = "TriStateFilter"
+	sourceFilterSelect    sourceFilterKind = "SelectFilter"
+	sourceFilterSort      sourceFilterKind = "SortFilter"
+	sourceFilterHeader    sourceFilterKind = "HeaderFilter"
+	sourceFilterSeparator sourceFilterKind = "SeparatorFilter"
+	sourceFilterGroup     sourceFilterKind = "GroupFilter"
+)
+
+type sourceFilterValue struct {
+	kind    sourceFilterKind
+	text    string
+	checked bool
+	tri     api.TriState
+	index   int
+	sort    *api.SortSelectionInput
+}
+
+type sourceFilter struct {
+	kind     sourceFilterKind
+	name     string
+	options  []string
+	initial  sourceFilterValue
+	children []sourceFilter // nil 表示查询未展开，空切片表示已知没有子项。
+}
+
+type sourceFilterValues map[string]sourceFilterValue
+
+type sourceFilterState struct {
+	model   []sourceFilter
+	draft   sourceFilterValues
+	applied []api.FilterChangeInput
+	loaded  bool
+	loading bool
+	editing bool
+	err     string
+	gen     int
+}
+
+var errIncompleteSourceFilters = errors.New("图源筛选分组过深，部分选项未载入，暂不能应用")
+
+// 生成代码的每层分组有不同的切片类型，只在边界转成同一种递归模型。
+func sourceFilterModel[T api.SourceFilterFields](fields []T) ([]sourceFilter, error) {
+	if fields == nil {
+		return nil, nil
+	}
+	model := make([]sourceFilter, 0, len(fields))
+	for _, field := range fields {
+		if any(field) == nil || field.GetTypename() == nil {
+			return nil, errors.New("图源筛选缺少类型")
+		}
+		f := sourceFilter{kind: sourceFilterKind(*field.GetTypename())}
+		if named, ok := any(field).(interface{ GetName() string }); ok {
+			f.name = named.GetName()
+		}
+		f.initial.kind = f.kind
+		if options, ok := any(field).(interface{ GetValues() []string }); ok {
+			f.options = append([]string(nil), options.GetValues()...)
+		}
+		switch v := any(field).(type) {
+		case interface{ GetTextDefault() string }:
+			f.initial.text = v.GetTextDefault()
+		case interface{ GetCheckBoxDefault() bool }:
+			f.initial.checked = v.GetCheckBoxDefault()
+		case interface{ GetTriStateDefault() api.TriState }:
+			f.initial.tri = v.GetTriStateDefault()
+		case interface{ GetSelectDefault() int }:
+			f.initial.index = v.GetSelectDefault()
+		case interface {
+			GetSortDefault() *api.SourceFilterFieldsSortDefaultSortSelection
+		}:
+			if d := v.GetSortDefault(); d != nil {
+				f.initial.sort = &api.SortSelectionInput{Index: d.Index, Ascending: d.Ascending}
+			}
+		}
+		var err error
+		switch v := any(field).(type) {
+		case interface {
+			GetFilters() []api.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter
+		}:
+			f.children, err = sourceFilterModel(v.GetFilters())
+		case interface {
+			GetFilters() []api.SourceFilterLevel3FiltersFilter
+		}:
+			f.children, err = sourceFilterModel(v.GetFilters())
+		case interface {
+			GetFilters() []api.SourceFilterLevel2FiltersFilter
+		}:
+			f.children, err = sourceFilterModel(v.GetFilters())
+		case interface {
+			GetFilters() []api.SourceFilterLevel1FiltersFilter
+		}:
+			f.children, err = sourceFilterModel(v.GetFilters())
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch f.kind {
+		case sourceFilterText, sourceFilterCheckBox, sourceFilterTriState, sourceFilterSelect, sourceFilterSort,
+			sourceFilterHeader, sourceFilterSeparator, sourceFilterGroup:
+			model = append(model, f)
+		default:
+			return nil, fmt.Errorf("不支持的图源筛选类型 %q", f.kind)
+		}
+	}
+	return model, nil
+}
+
+func (f sourceFilter) valid(value sourceFilterValue) bool {
+	if value.kind != f.kind {
+		return false
+	}
+	switch f.kind {
+	case sourceFilterText, sourceFilterCheckBox:
+		return true
+	case sourceFilterTriState:
+		return value.tri == api.TriStateIgnore || value.tri == api.TriStateInclude || value.tri == api.TriStateExclude
+	case sourceFilterSelect:
+		return value.index >= 0 && value.index < len(f.options)
+	case sourceFilterSort:
+		return value.sort == nil || value.sort.Index >= 0 && value.sort.Index < len(f.options)
+	}
+	return false
+}
+
+func sourceFilterPath(parent string, position int) string {
+	if parent == "" {
+		return strconv.Itoa(position)
+	}
+	return parent + "." + strconv.Itoa(position)
+}
+
+func hasIncompleteSourceFilters(model []sourceFilter) bool {
+	for _, f := range model {
+		if f.kind == sourceFilterGroup && (f.children == nil || hasIncompleteSourceFilters(f.children)) {
+			return true
+		}
+	}
+	return false
+}
+
+func sourceFilterChanges(model []sourceFilter, values sourceFilterValues) ([]api.FilterChangeInput, error) {
+	if hasIncompleteSourceFilters(model) {
+		return nil, errIncompleteSourceFilters
+	}
+	var changes []api.FilterChangeInput
+	var visit func([]sourceFilter, string, []int)
+	visit = func(list []sourceFilter, parent string, groups []int) {
+		for position, f := range list {
+			path := sourceFilterPath(parent, position)
+			if f.kind == sourceFilterGroup {
+				visit(f.children, path, append(groups, position))
+				continue
+			}
+			v, ok := values[path]
+			if !ok || !f.valid(v) {
+				continue
+			}
+			c := api.FilterChangeInput{Position: position}
+			switch f.kind {
+			case sourceFilterText:
+				if v.text == f.initial.text {
+					continue
+				}
+				c.TextState = &v.text
+			case sourceFilterCheckBox:
+				if v.checked == f.initial.checked {
+					continue
+				}
+				c.CheckBoxState = &v.checked
+			case sourceFilterTriState:
+				if v.tri == f.initial.tri {
+					continue
+				}
+				c.TriState = &v.tri
+			case sourceFilterSelect:
+				if v.index == f.initial.index {
+					continue
+				}
+				c.SelectState = &v.index
+			case sourceFilterSort:
+				// null 不是服务端可接受的 sortState，省略即恢复来源默认排序。
+				if v.sort == nil || f.initial.sort != nil && *v.sort == *f.initial.sort {
+					continue
+				}
+				selection := *v.sort
+				c.SortState = &selection
+			}
+			for i := len(groups) - 1; i >= 0; i-- {
+				child := c
+				c = api.FilterChangeInput{Position: groups[i], GroupChange: &child}
+			}
+			changes = append(changes, c)
+		}
+	}
+	visit(model, "", nil)
+	return changes, nil
+}
+
+func restoreSourceFilterValues(model []sourceFilter, changes []api.FilterChangeInput) sourceFilterValues {
+	values := sourceFilterValues{}
+	var restore func([]sourceFilter, api.FilterChangeInput, string)
+	restore = func(list []sourceFilter, c api.FilterChangeInput, parent string) {
+		if c.Position < 0 || c.Position >= len(list) {
+			return
+		}
+		f, path := list[c.Position], sourceFilterPath(parent, c.Position)
+		if f.kind == sourceFilterGroup {
+			if c.GroupChange != nil {
+				restore(f.children, *c.GroupChange, path)
+			}
+			return
+		}
+		if c.GroupChange != nil {
+			return
+		}
+		v := sourceFilterValue{kind: f.kind}
+		switch {
+		case f.kind == sourceFilterText && c.TextState != nil:
+			v.text = *c.TextState
+		case f.kind == sourceFilterCheckBox && c.CheckBoxState != nil:
+			v.checked = *c.CheckBoxState
+		case f.kind == sourceFilterTriState && c.TriState != nil:
+			v.tri = *c.TriState
+		case f.kind == sourceFilterSelect && c.SelectState != nil:
+			v.index = *c.SelectState
+		case f.kind == sourceFilterSort && c.SortState != nil:
+			sort := *c.SortState
+			v.sort = &sort
+		default:
+			return
+		}
+		if f.valid(v) {
+			values[path] = v
+		}
+	}
+	for _, c := range changes {
+		restore(model, c, "")
+	}
+	return values
+}
+
+func pruneSourceFilterValues(model []sourceFilter, values sourceFilterValues) sourceFilterValues {
+	result := sourceFilterValues{}
+	var visit func([]sourceFilter, string)
+	visit = func(list []sourceFilter, parent string) {
+		for position, filter := range list {
+			path := sourceFilterPath(parent, position)
+			if filter.kind == sourceFilterGroup {
+				visit(filter.children, path)
+				continue
+			}
+			if value, ok := values[path]; ok && filter.valid(value) {
+				if value.sort != nil {
+					selection := *value.sort
+					value.sort = &selection
+				}
+				result[path] = value
+			}
+		}
+	}
+	visit(model, "")
+	return result
+}
+
+func cloneSourceFilterChanges(changes []api.FilterChangeInput) []api.FilterChangeInput {
+	if changes == nil {
+		return nil
+	}
+	cloned := make([]api.FilterChangeInput, len(changes))
+	for i, c := range changes {
+		cloned[i] = c
+		if c.TextState != nil {
+			v := *c.TextState
+			cloned[i].TextState = &v
+		}
+		if c.CheckBoxState != nil {
+			v := *c.CheckBoxState
+			cloned[i].CheckBoxState = &v
+		}
+		if c.TriState != nil {
+			v := *c.TriState
+			cloned[i].TriState = &v
+		}
+		if c.SelectState != nil {
+			v := *c.SelectState
+			cloned[i].SelectState = &v
+		}
+		if c.SortState != nil {
+			v := *c.SortState
+			cloned[i].SortState = &v
+		}
+		if c.GroupChange != nil {
+			v := cloneSourceFilterChanges([]api.FilterChangeInput{*c.GroupChange})
+			cloned[i].GroupChange = &v[0]
+		}
+	}
+	return cloned
+}
+
+func (a *app) openSourceFilters(p *sourcePage) {
+	if p == nil {
+		return
+	}
+	p.filters.editing = true
+	p.filters.draft = restoreSourceFilterValues(p.filters.model, p.filters.applied)
+	if !p.filters.loaded || p.filters.err != "" {
+		a.loadSourceFilters(p)
+	}
+}
+
+func (a *app) loadSourceFilters(p *sourcePage) {
+	if p == nil {
+		return
+	}
+	state := &p.filters
+	if state.loading {
+		return
+	}
+	if a.session == nil || a.sessionCtx == nil {
+		state.err = "请先连接服务端，再载入图源筛选"
+		return
+	}
+	state.gen++
+	gen, id, s, ctx := state.gen, p.src.id, a.session, a.sessionCtx
+	state.loading, state.err = true, ""
+	a.later(func() func() {
+		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+		defer cancel()
+		r, err := api.SourceFilters(ctx, s, id)
+		var model []sourceFilter
+		if err == nil && (r == nil || r.Source.Id != id || r.Source.Filters == nil) {
+			err = errors.New("图源筛选响应不完整或图源不符")
+		}
+		if err == nil {
+			model, err = sourceFilterModel(r.Source.Filters)
+		}
+		return func() {
+			if gen != state.gen || id != p.src.id {
+				return
+			}
+			state.loading = false
+			if err != nil {
+				state.err = "图源筛选载入失败：" + err.Error()
+				return
+			}
+			if state.editing {
+				if state.loaded {
+					state.draft = pruneSourceFilterValues(model, state.draft)
+				} else {
+					state.draft = restoreSourceFilterValues(model, state.applied)
+				}
+			}
+			state.model, state.loaded = model, true
+		}
+	})
+}
+
+func (p *sourcePage) setSourceFilter(path []int, value sourceFilterValue) error {
+	if !p.filters.editing || !p.filters.loaded {
+		return errors.New("请先打开并载入图源筛选")
+	}
+	list, key := p.filters.model, ""
+	for i, position := range path {
+		if position < 0 || position >= len(list) {
+			break
+		}
+		f := list[position]
+		key = sourceFilterPath(key, position)
+		if i == len(path)-1 {
+			if !f.valid(value) {
+				break
+			}
+			if value.sort != nil {
+				v := *value.sort
+				value.sort = &v
+			}
+			if p.filters.draft == nil {
+				p.filters.draft = sourceFilterValues{}
+			}
+			p.filters.draft[key] = value
+			return nil
+		}
+		if f.kind != sourceFilterGroup {
+			break
+		}
+		list = f.children
+	}
+	return errors.New("图源筛选路径或选项无效")
+}
+
+func (p *sourcePage) resetSourceFilterDraft() { p.filters.draft = sourceFilterValues{} }
+
+func (p *sourcePage) cancelSourceFilters() {
+	p.filters.editing = false
+	p.filters.draft = nil
+}
+
+func (a *app) applySourceFilters(p *sourcePage) error {
+	if p == nil {
+		return errors.New("图源页面不存在")
+	}
+	if !p.filters.editing || !p.filters.loaded || p.filters.loading || p.filters.err != "" {
+		return errors.New("请先完成图源筛选载入")
+	}
+	changes, err := sourceFilterChanges(p.filters.model, p.filters.draft)
+	if err != nil {
+		return err
+	}
+	p.filters.applied = changes
+	p.cancelSourceFilters()
+	p.searchActive, p.tab = true, 2
+	a.loadSourcePage(p, true)
+	return nil
+}
+
+func (a *app) clearSourceFilters(p *sourcePage) {
+	if p == nil {
+		return
+	}
+	p.filters.applied = nil
+	p.cancelSourceFilters()
+	p.searchActive, p.tab = true, 2
+	a.loadSourcePage(p, true)
+}

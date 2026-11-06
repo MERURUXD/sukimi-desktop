@@ -392,8 +392,8 @@ mutation DeleteDownloads($ids: [Int!]!) {
 
 # 进图源后的热门、最新和图源内搜索，page 从 1 起。会让服务端去图源抓取，结果也记进服务端的数据库
 # （不进书库），和网页版浏览时一样。
-mutation FetchSourceManga($source: LongString!, $kind: FetchSourceMangaType!, $page: Int!, $query: String) {
-  fetchSourceManga(input: { source: $source, type: $kind, page: $page, query: $query }) {
+mutation FetchSourceManga($source: LongString!, $kind: FetchSourceMangaType!, $page: Int!, $query: String, $filters: [FilterChangeInput!]) {
+  fetchSourceManga(input: { source: $source, type: $kind, page: $page, query: $query, filters: $filters }) {
     hasNextPage
     mangas {
       id

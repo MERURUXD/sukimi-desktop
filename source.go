@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -12,10 +14,13 @@ import (
 // sourcePage 是进了一个图源后的封面网格：热门、最新或图源内搜索，滚到底接着取下一页。
 // 取作品会让服务端去图源抓取（出网，慢且可能失败），结果也记进服务端数据库（不进书库），和网页版浏览时一样。
 type sourcePage struct {
-	src      source
-	tab      int    // 绑在分段控件上：热门、最新、搜索结果（搜过才有第三段）
-	input    string // 搜索框里的字
-	searched string // 搜过的词，"" 是没搜过
+	src          source
+	tab          int
+	input        string
+	searched     string
+	searchActive bool
+	filters      sourceFilterState
+	requestKey   string
 
 	items   []*manga
 	inLib   map[int]bool // 服务端说在书库里的（本机书库没载入的也算）
@@ -48,7 +53,7 @@ func (p *sourcePage) tabs() []string {
 	if p.src.latest {
 		tabs = append(tabs, "最新")
 	}
-	if p.searched != "" {
+	if p.searchActive || p.searched != "" || len(p.filters.applied) > 0 {
 		for len(tabs) < 2 {
 			tabs = append(tabs, "") // 占住第二段的位置，下标和 kind 对得上
 		}
@@ -69,32 +74,57 @@ func (a *app) openSource(s source, kind api.FetchSourceMangaType) {
 
 // searchSource 在图源里搜 q，从全局搜索的「查看全部」或图源页的搜索框来。
 func (a *app) searchSource(p *sourcePage, q string) {
+	if p == nil {
+		return
+	}
 	q = strings.TrimSpace(q)
-	if q == "" {
+	if q == "" && len(p.filters.applied) == 0 && !p.searchActive {
 		return
 	}
 	p.input, p.searched, p.tab = q, q, 2
+	p.searchActive = true
 	a.loadSourcePage(p, true)
 }
 
 // loadSourcePage 取下一页；fresh 为真时从第 1 页重新取（换了分段或搜索词）。
 func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
+	if p == nil {
+		return
+	}
+	id, kind := p.src.id, p.kind()
+	var q *string
+	var filters []api.FilterChangeInput
+	if kind == api.FetchSourceMangaTypeSearch {
+		query := p.searched
+		q = &query
+		filters = cloneSourceFilterChanges(p.filters.applied)
+	}
+	keyData, _ := json.Marshal([]any{id, kind, q, filters})
+	key := string(keyData)
+	fresh = fresh || key != p.requestKey
+	if !fresh && (p.loading || p.page > 0 && !p.more) {
+		return
+	}
 	if fresh {
 		p.gen++
+		p.requestKey = key
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, ""
 		p.list.ScrollTo(0, ui.Start)
 	}
-	gen, page, kind := p.gen, p.page+1, p.kind()
-	var q *string
-	if kind == api.FetchSourceMangaTypeSearch {
-		q = &p.searched
+	if a.session == nil || a.sessionCtx == nil {
+		p.loading, p.err = false, "请先连接服务端，再浏览图源"
+		return
 	}
-	p.loading = true
+	gen, page := p.gen, p.page+1
+	p.loading, p.err = true, ""
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		defer cancel()
-		r, err := api.FetchSourceManga(ctx, s, p.src.id, kind, page, q)
+		r, err := api.FetchSourceManga(ctx, s, id, kind, page, q, filters)
+		if err == nil && (r == nil || r.FetchSourceManga == nil || r.FetchSourceManga.Mangas == nil) {
+			err = errors.New("图源作品响应不完整")
+		}
 		return func() {
 			if gen != p.gen {
 				return
@@ -105,7 +135,15 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 				return
 			}
 			p.page, p.more = page, r.FetchSourceManga.HasNextPage
+			seen := make(map[int]bool, len(p.items))
+			for _, item := range p.items {
+				seen[item.id] = true
+			}
 			for _, n := range r.FetchSourceManga.Mangas {
+				if seen[n.Id] {
+					continue
+				}
+				seen[n.Id] = true
 				p.items = append(p.items, a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)))
 				p.inLib[n.Id] = n.User.InLibrary
 			}

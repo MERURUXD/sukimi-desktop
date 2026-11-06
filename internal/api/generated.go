@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/Khan/genqlient/graphql"
 )
@@ -837,6 +838,37 @@ var AllFetchSourceMangaType = []FetchSourceMangaType{
 	FetchSourceMangaTypePopular,
 	FetchSourceMangaTypeLatest,
 }
+
+type FilterChangeInput struct {
+	CheckBoxState *bool               `json:"checkBoxState"`
+	GroupChange   *FilterChangeInput  `json:"groupChange"`
+	Position      int                 `json:"position"`
+	SelectState   *int                `json:"selectState"`
+	SortState     *SortSelectionInput `json:"sortState"`
+	TextState     *string             `json:"textState"`
+	TriState      *TriState           `json:"triState"`
+}
+
+// GetCheckBoxState returns FilterChangeInput.CheckBoxState, and is useful for accessing the field via an interface.
+func (v *FilterChangeInput) GetCheckBoxState() *bool { return v.CheckBoxState }
+
+// GetGroupChange returns FilterChangeInput.GroupChange, and is useful for accessing the field via an interface.
+func (v *FilterChangeInput) GetGroupChange() *FilterChangeInput { return v.GroupChange }
+
+// GetPosition returns FilterChangeInput.Position, and is useful for accessing the field via an interface.
+func (v *FilterChangeInput) GetPosition() int { return v.Position }
+
+// GetSelectState returns FilterChangeInput.SelectState, and is useful for accessing the field via an interface.
+func (v *FilterChangeInput) GetSelectState() *int { return v.SelectState }
+
+// GetSortState returns FilterChangeInput.SortState, and is useful for accessing the field via an interface.
+func (v *FilterChangeInput) GetSortState() *SortSelectionInput { return v.SortState }
+
+// GetTextState returns FilterChangeInput.TextState, and is useful for accessing the field via an interface.
+func (v *FilterChangeInput) GetTextState() *string { return v.TextState }
+
+// GetTriState returns FilterChangeInput.TriState, and is useful for accessing the field via an interface.
+func (v *FilterChangeInput) GetTriState() *TriState { return v.TriState }
 
 // HideHistoryResponse is returned by HideHistory on success.
 type HideHistoryResponse struct {
@@ -2159,6 +2191,7753 @@ func (v *SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaTy
 	return v.Value
 }
 
+type SortSelectionInput struct {
+	Ascending bool `json:"ascending"`
+	Index     int  `json:"index"`
+}
+
+// GetAscending returns SortSelectionInput.Ascending, and is useful for accessing the field via an interface.
+func (v *SortSelectionInput) GetAscending() bool { return v.Ascending }
+
+// GetIndex returns SortSelectionInput.Index, and is useful for accessing the field via an interface.
+func (v *SortSelectionInput) GetIndex() int { return v.Index }
+
+// SourceFilterFields includes the GraphQL fields of Filter requested by the fragment SourceFilterFields.
+//
+// SourceFilterFields is implemented by the following types:
+// SourceFilterFieldsCheckBoxFilter
+// SourceFilterFieldsGroupFilter
+// SourceFilterFieldsHeaderFilter
+// SourceFilterFieldsSelectFilter
+// SourceFilterFieldsSeparatorFilter
+// SourceFilterFieldsSortFilter
+// SourceFilterFieldsTextFilter
+// SourceFilterFieldsTriStateFilter
+type SourceFilterFields interface {
+	implementsGraphQLInterfaceSourceFilterFields()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+}
+
+func (v *SourceFilterFieldsCheckBoxFilter) implementsGraphQLInterfaceSourceFilterFields()  {}
+func (v *SourceFilterFieldsGroupFilter) implementsGraphQLInterfaceSourceFilterFields()     {}
+func (v *SourceFilterFieldsHeaderFilter) implementsGraphQLInterfaceSourceFilterFields()    {}
+func (v *SourceFilterFieldsSelectFilter) implementsGraphQLInterfaceSourceFilterFields()    {}
+func (v *SourceFilterFieldsSeparatorFilter) implementsGraphQLInterfaceSourceFilterFields() {}
+func (v *SourceFilterFieldsSortFilter) implementsGraphQLInterfaceSourceFilterFields()      {}
+func (v *SourceFilterFieldsTextFilter) implementsGraphQLInterfaceSourceFilterFields()      {}
+func (v *SourceFilterFieldsTriStateFilter) implementsGraphQLInterfaceSourceFilterFields()  {}
+
+func __unmarshalSourceFilterFields(b []byte, v *SourceFilterFields) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFilterFieldsCheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFilterFieldsGroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFilterFieldsHeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFilterFieldsSelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFilterFieldsSeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFilterFieldsSortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFilterFieldsTextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFilterFieldsTriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFilterFields: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFilterFields(v *SourceFilterFields) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFilterFieldsCheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsCheckBoxFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourceFilterFieldsGroupFilter:
+		typename = "GroupFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsGroupFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourceFilterFieldsHeaderFilter:
+		typename = "HeaderFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsHeaderFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourceFilterFieldsSelectFilter:
+		typename = "SelectFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsSelectFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourceFilterFieldsSeparatorFilter:
+		typename = "SeparatorFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsSeparatorFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourceFilterFieldsSortFilter:
+		typename = "SortFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsSortFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourceFilterFieldsTextFilter:
+		typename = "TextFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsTextFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourceFilterFieldsTriStateFilter:
+		typename = "TriStateFilter"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourceFilterFieldsTriStateFilter
+		}{typename, v}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFilterFields: "%T"`, v)
+	}
+}
+
+// SourceFilterFields includes the GraphQL fields of CheckBoxFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsCheckBoxFilter struct {
+	Typename        *string `json:"__typename"`
+	Name            string  `json:"name"`
+	CheckBoxDefault bool    `json:"checkBoxDefault"`
+}
+
+// GetTypename returns SourceFilterFieldsCheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsCheckBoxFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsCheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsCheckBoxFilter) GetName() string { return v.Name }
+
+// GetCheckBoxDefault returns SourceFilterFieldsCheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsCheckBoxFilter) GetCheckBoxDefault() bool { return v.CheckBoxDefault }
+
+// SourceFilterFields includes the GraphQL fields of GroupFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsGroupFilter struct {
+	Typename *string `json:"__typename"`
+	Name     string  `json:"name"`
+}
+
+// GetTypename returns SourceFilterFieldsGroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsGroupFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsGroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsGroupFilter) GetName() string { return v.Name }
+
+// SourceFilterFields includes the GraphQL fields of HeaderFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsHeaderFilter struct {
+	Typename *string `json:"__typename"`
+	Name     string  `json:"name"`
+}
+
+// GetTypename returns SourceFilterFieldsHeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsHeaderFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsHeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsHeaderFilter) GetName() string { return v.Name }
+
+// SourceFilterFields includes the GraphQL fields of SelectFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsSelectFilter struct {
+	Typename      *string  `json:"__typename"`
+	Name          string   `json:"name"`
+	Values        []string `json:"values"`
+	SelectDefault int      `json:"selectDefault"`
+}
+
+// GetTypename returns SourceFilterFieldsSelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSelectFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsSelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSelectFilter) GetName() string { return v.Name }
+
+// GetValues returns SourceFilterFieldsSelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSelectFilter) GetValues() []string { return v.Values }
+
+// GetSelectDefault returns SourceFilterFieldsSelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSelectFilter) GetSelectDefault() int { return v.SelectDefault }
+
+// SourceFilterFields includes the GraphQL fields of SeparatorFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsSeparatorFilter struct {
+	Typename *string `json:"__typename"`
+	Name     string  `json:"name"`
+}
+
+// GetTypename returns SourceFilterFieldsSeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSeparatorFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsSeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSeparatorFilter) GetName() string { return v.Name }
+
+// SourceFilterFieldsSortDefaultSortSelection includes the requested fields of the GraphQL type SortSelection.
+type SourceFilterFieldsSortDefaultSortSelection struct {
+	Index     int  `json:"index"`
+	Ascending bool `json:"ascending"`
+}
+
+// GetIndex returns SourceFilterFieldsSortDefaultSortSelection.Index, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSortDefaultSortSelection) GetIndex() int { return v.Index }
+
+// GetAscending returns SourceFilterFieldsSortDefaultSortSelection.Ascending, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSortDefaultSortSelection) GetAscending() bool { return v.Ascending }
+
+// SourceFilterFields includes the GraphQL fields of SortFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsSortFilter struct {
+	Typename    *string                                     `json:"__typename"`
+	Name        string                                      `json:"name"`
+	Values      []string                                    `json:"values"`
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+// GetTypename returns SourceFilterFieldsSortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSortFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsSortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSortFilter) GetName() string { return v.Name }
+
+// GetValues returns SourceFilterFieldsSortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSortFilter) GetValues() []string { return v.Values }
+
+// GetSortDefault returns SourceFilterFieldsSortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsSortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SortDefault
+}
+
+// SourceFilterFields includes the GraphQL fields of TextFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsTextFilter struct {
+	Typename    *string `json:"__typename"`
+	Name        string  `json:"name"`
+	TextDefault string  `json:"textDefault"`
+}
+
+// GetTypename returns SourceFilterFieldsTextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsTextFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsTextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsTextFilter) GetName() string { return v.Name }
+
+// GetTextDefault returns SourceFilterFieldsTextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsTextFilter) GetTextDefault() string { return v.TextDefault }
+
+// SourceFilterFields includes the GraphQL fields of TriStateFilter requested by the fragment SourceFilterFields.
+type SourceFilterFieldsTriStateFilter struct {
+	Typename        *string  `json:"__typename"`
+	Name            string   `json:"name"`
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+// GetTypename returns SourceFilterFieldsTriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsTriStateFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterFieldsTriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsTriStateFilter) GetName() string { return v.Name }
+
+// GetTriStateDefault returns SourceFilterFieldsTriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterFieldsTriStateFilter) GetTriStateDefault() TriState { return v.TriStateDefault }
+
+// SourceFilterLevel1 includes the GraphQL fields of Filter requested by the fragment SourceFilterLevel1.
+//
+// SourceFilterLevel1 is implemented by the following types:
+// SourceFilterLevel1CheckBoxFilter
+// SourceFilterLevel1GroupFilter
+// SourceFilterLevel1HeaderFilter
+// SourceFilterLevel1SelectFilter
+// SourceFilterLevel1SeparatorFilter
+// SourceFilterLevel1SortFilter
+// SourceFilterLevel1TextFilter
+// SourceFilterLevel1TriStateFilter
+type SourceFilterLevel1 interface {
+	implementsGraphQLInterfaceSourceFilterLevel1()
+	SourceFilterFields
+}
+
+func (v *SourceFilterLevel1CheckBoxFilter) implementsGraphQLInterfaceSourceFilterLevel1()  {}
+func (v *SourceFilterLevel1GroupFilter) implementsGraphQLInterfaceSourceFilterLevel1()     {}
+func (v *SourceFilterLevel1HeaderFilter) implementsGraphQLInterfaceSourceFilterLevel1()    {}
+func (v *SourceFilterLevel1SelectFilter) implementsGraphQLInterfaceSourceFilterLevel1()    {}
+func (v *SourceFilterLevel1SeparatorFilter) implementsGraphQLInterfaceSourceFilterLevel1() {}
+func (v *SourceFilterLevel1SortFilter) implementsGraphQLInterfaceSourceFilterLevel1()      {}
+func (v *SourceFilterLevel1TextFilter) implementsGraphQLInterfaceSourceFilterLevel1()      {}
+func (v *SourceFilterLevel1TriStateFilter) implementsGraphQLInterfaceSourceFilterLevel1()  {}
+
+func __unmarshalSourceFilterLevel1(b []byte, v *SourceFilterLevel1) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFilterLevel1CheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFilterLevel1GroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFilterLevel1HeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFilterLevel1SelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFilterLevel1SeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFilterLevel1SortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFilterLevel1TextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFilterLevel1TriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel1: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFilterLevel1(v *SourceFilterLevel1) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFilterLevel1CheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1CheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1GroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1GroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1HeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1HeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1SelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1SelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1SeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1SeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1SortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1SortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1TextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1TextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1TriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1TriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel1: "%T"`, v)
+	}
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of CheckBoxFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1CheckBoxFilter struct {
+	SourceFilterFieldsCheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1CheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1CheckBoxFilter) GetTypename() *string {
+	return v.SourceFilterFieldsCheckBoxFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1CheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1CheckBoxFilter) GetName() string {
+	return v.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFilterLevel1CheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1CheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFilterLevel1CheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1CheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1CheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsCheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1CheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFilterLevel1CheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1CheckBoxFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1CheckBoxFilter, error) {
+	var retval __premarshalSourceFilterLevel1CheckBoxFilter
+
+	retval.Typename = v.SourceFilterFieldsCheckBoxFilter.Typename
+	retval.Name = v.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersCheckBoxFilter includes the requested fields of the GraphQL type CheckBoxFilter.
+type SourceFilterLevel1FiltersCheckBoxFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterFieldsCheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersCheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersCheckBoxFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersCheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersCheckBoxFilter) GetName() string {
+	return v.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFilterLevel1FiltersCheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersCheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFilterLevel1FiltersCheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersCheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersCheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsCheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersCheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFilterLevel1FiltersCheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersCheckBoxFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersCheckBoxFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersCheckBoxFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersFilter includes the requested fields of the GraphQL interface Filter.
+//
+// SourceFilterLevel1FiltersFilter is implemented by the following types:
+// SourceFilterLevel1FiltersCheckBoxFilter
+// SourceFilterLevel1FiltersGroupFilter
+// SourceFilterLevel1FiltersHeaderFilter
+// SourceFilterLevel1FiltersSelectFilter
+// SourceFilterLevel1FiltersSeparatorFilter
+// SourceFilterLevel1FiltersSortFilter
+// SourceFilterLevel1FiltersTextFilter
+// SourceFilterLevel1FiltersTriStateFilter
+type SourceFilterLevel1FiltersFilter interface {
+	implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+	SourceFilterFields
+}
+
+func (v *SourceFilterLevel1FiltersCheckBoxFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+func (v *SourceFilterLevel1FiltersGroupFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+func (v *SourceFilterLevel1FiltersHeaderFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+func (v *SourceFilterLevel1FiltersSelectFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+func (v *SourceFilterLevel1FiltersSeparatorFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+func (v *SourceFilterLevel1FiltersSortFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+func (v *SourceFilterLevel1FiltersTextFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+func (v *SourceFilterLevel1FiltersTriStateFilter) implementsGraphQLInterfaceSourceFilterLevel1FiltersFilter() {
+}
+
+func __unmarshalSourceFilterLevel1FiltersFilter(b []byte, v *SourceFilterLevel1FiltersFilter) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFilterLevel1FiltersCheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFilterLevel1FiltersGroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFilterLevel1FiltersHeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFilterLevel1FiltersSelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFilterLevel1FiltersSeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFilterLevel1FiltersSortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFilterLevel1FiltersTextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFilterLevel1FiltersTriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel1FiltersFilter: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFilterLevel1FiltersFilter(v *SourceFilterLevel1FiltersFilter) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFilterLevel1FiltersCheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersCheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1FiltersGroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersGroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1FiltersHeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersHeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1FiltersSelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersSelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1FiltersSeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersSeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1FiltersSortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersSortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1FiltersTextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersTextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel1FiltersTriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel1FiltersTriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel1FiltersFilter: "%T"`, v)
+	}
+}
+
+// SourceFilterLevel1FiltersGroupFilter includes the requested fields of the GraphQL type GroupFilter.
+type SourceFilterLevel1FiltersGroupFilter struct {
+	Typename                      *string `json:"__typename"`
+	SourceFilterFieldsGroupFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersGroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersGroupFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersGroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersGroupFilter) GetName() string {
+	return v.SourceFilterFieldsGroupFilter.Name
+}
+
+func (v *SourceFilterLevel1FiltersGroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersGroupFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersGroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsGroupFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersGroupFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel1FiltersGroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersGroupFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersGroupFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersGroupFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersHeaderFilter includes the requested fields of the GraphQL type HeaderFilter.
+type SourceFilterLevel1FiltersHeaderFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterFieldsHeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersHeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersHeaderFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersHeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersHeaderFilter) GetName() string {
+	return v.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFilterLevel1FiltersHeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersHeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersHeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsHeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersHeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel1FiltersHeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersHeaderFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersHeaderFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersHeaderFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersSelectFilter includes the requested fields of the GraphQL type SelectFilter.
+type SourceFilterLevel1FiltersSelectFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterFieldsSelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersSelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSelectFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersSelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSelectFilter) GetName() string {
+	return v.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFilterLevel1FiltersSelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSelectFilter) GetValues() []string {
+	return v.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFilterLevel1FiltersSelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSelectFilter) GetSelectDefault() int {
+	return v.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFilterLevel1FiltersSelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersSelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersSelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersSelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFilterLevel1FiltersSelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersSelectFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersSelectFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersSelectFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersSeparatorFilter includes the requested fields of the GraphQL type SeparatorFilter.
+type SourceFilterLevel1FiltersSeparatorFilter struct {
+	Typename                          *string `json:"__typename"`
+	SourceFilterFieldsSeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersSeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSeparatorFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersSeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSeparatorFilter) GetName() string {
+	return v.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFilterLevel1FiltersSeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersSeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersSeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersSeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel1FiltersSeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersSeparatorFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersSeparatorFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersSeparatorFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersSortFilter includes the requested fields of the GraphQL type SortFilter.
+type SourceFilterLevel1FiltersSortFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterFieldsSortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersSortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSortFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersSortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSortFilter) GetName() string {
+	return v.SourceFilterFieldsSortFilter.Name
+}
+
+// GetValues returns SourceFilterLevel1FiltersSortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSortFilter) GetValues() []string {
+	return v.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFilterLevel1FiltersSortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersSortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFilterLevel1FiltersSortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersSortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersSortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersSortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFilterLevel1FiltersSortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersSortFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersSortFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersSortFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersTextFilter includes the requested fields of the GraphQL type TextFilter.
+type SourceFilterLevel1FiltersTextFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterFieldsTextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersTextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersTextFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersTextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersTextFilter) GetName() string {
+	return v.SourceFilterFieldsTextFilter.Name
+}
+
+// GetTextDefault returns SourceFilterLevel1FiltersTextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersTextFilter) GetTextDefault() string {
+	return v.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFilterLevel1FiltersTextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersTextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersTextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersTextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFilterLevel1FiltersTextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersTextFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersTextFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersTextFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1FiltersTriStateFilter includes the requested fields of the GraphQL type TriStateFilter.
+type SourceFilterLevel1FiltersTriStateFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterFieldsTriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1FiltersTriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersTriStateFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel1FiltersTriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersTriStateFilter) GetName() string {
+	return v.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFilterLevel1FiltersTriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1FiltersTriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFilterLevel1FiltersTriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1FiltersTriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1FiltersTriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1FiltersTriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFilterLevel1FiltersTriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1FiltersTriStateFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1FiltersTriStateFilter, error) {
+	var retval __premarshalSourceFilterLevel1FiltersTriStateFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of GroupFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1GroupFilter struct {
+	SourceFilterFieldsGroupFilter `json:"-"`
+	Filters                       []SourceFilterLevel1FiltersFilter `json:"-"`
+}
+
+// GetFilters returns SourceFilterLevel1GroupFilter.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1GroupFilter) GetFilters() []SourceFilterLevel1FiltersFilter {
+	return v.Filters
+}
+
+// GetTypename returns SourceFilterLevel1GroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1GroupFilter) GetTypename() *string {
+	return v.SourceFilterFieldsGroupFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1GroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1GroupFilter) GetName() string { return v.SourceFilterFieldsGroupFilter.Name }
+
+func (v *SourceFilterLevel1GroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1GroupFilter
+		Filters []json.RawMessage `json:"filters"`
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1GroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsGroupFilter)
+	if err != nil {
+		return err
+	}
+
+	{
+		dst := &v.Filters
+		src := firstPass.Filters
+		*dst = make(
+			[]SourceFilterLevel1FiltersFilter,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			if len(src) != 0 && string(src) != "null" {
+				err = __unmarshalSourceFilterLevel1FiltersFilter(
+					src, dst)
+				if err != nil {
+					return fmt.Errorf(
+						"unable to unmarshal SourceFilterLevel1GroupFilter.Filters: %w", err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1GroupFilter struct {
+	Filters []json.RawMessage `json:"filters"`
+
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel1GroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1GroupFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1GroupFilter, error) {
+	var retval __premarshalSourceFilterLevel1GroupFilter
+
+	{
+
+		dst := &retval.Filters
+		src := v.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFilterLevel1FiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFilterLevel1GroupFilter.Filters: %w", err)
+			}
+		}
+	}
+	retval.Typename = v.SourceFilterFieldsGroupFilter.Typename
+	retval.Name = v.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of HeaderFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1HeaderFilter struct {
+	SourceFilterFieldsHeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1HeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1HeaderFilter) GetTypename() *string {
+	return v.SourceFilterFieldsHeaderFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1HeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1HeaderFilter) GetName() string {
+	return v.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFilterLevel1HeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1HeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1HeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsHeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1HeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel1HeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1HeaderFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1HeaderFilter, error) {
+	var retval __premarshalSourceFilterLevel1HeaderFilter
+
+	retval.Typename = v.SourceFilterFieldsHeaderFilter.Typename
+	retval.Name = v.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of SelectFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1SelectFilter struct {
+	SourceFilterFieldsSelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1SelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SelectFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSelectFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1SelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SelectFilter) GetName() string {
+	return v.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFilterLevel1SelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SelectFilter) GetValues() []string {
+	return v.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFilterLevel1SelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SelectFilter) GetSelectDefault() int {
+	return v.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFilterLevel1SelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1SelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1SelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1SelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFilterLevel1SelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1SelectFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1SelectFilter, error) {
+	var retval __premarshalSourceFilterLevel1SelectFilter
+
+	retval.Typename = v.SourceFilterFieldsSelectFilter.Typename
+	retval.Name = v.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of SeparatorFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1SeparatorFilter struct {
+	SourceFilterFieldsSeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1SeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SeparatorFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSeparatorFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1SeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SeparatorFilter) GetName() string {
+	return v.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFilterLevel1SeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1SeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1SeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1SeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel1SeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1SeparatorFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1SeparatorFilter, error) {
+	var retval __premarshalSourceFilterLevel1SeparatorFilter
+
+	retval.Typename = v.SourceFilterFieldsSeparatorFilter.Typename
+	retval.Name = v.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of SortFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1SortFilter struct {
+	SourceFilterFieldsSortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1SortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SortFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSortFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1SortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SortFilter) GetName() string { return v.SourceFilterFieldsSortFilter.Name }
+
+// GetValues returns SourceFilterLevel1SortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SortFilter) GetValues() []string {
+	return v.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFilterLevel1SortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1SortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFilterLevel1SortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1SortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1SortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1SortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFilterLevel1SortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1SortFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1SortFilter, error) {
+	var retval __premarshalSourceFilterLevel1SortFilter
+
+	retval.Typename = v.SourceFilterFieldsSortFilter.Typename
+	retval.Name = v.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of TextFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1TextFilter struct {
+	SourceFilterFieldsTextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1TextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1TextFilter) GetTypename() *string {
+	return v.SourceFilterFieldsTextFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1TextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1TextFilter) GetName() string { return v.SourceFilterFieldsTextFilter.Name }
+
+// GetTextDefault returns SourceFilterLevel1TextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1TextFilter) GetTextDefault() string {
+	return v.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFilterLevel1TextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1TextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1TextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1TextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFilterLevel1TextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1TextFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1TextFilter, error) {
+	var retval __premarshalSourceFilterLevel1TextFilter
+
+	retval.Typename = v.SourceFilterFieldsTextFilter.Typename
+	retval.Name = v.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel1 includes the GraphQL fields of TriStateFilter requested by the fragment SourceFilterLevel1.
+type SourceFilterLevel1TriStateFilter struct {
+	SourceFilterFieldsTriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel1TriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1TriStateFilter) GetTypename() *string {
+	return v.SourceFilterFieldsTriStateFilter.Typename
+}
+
+// GetName returns SourceFilterLevel1TriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1TriStateFilter) GetName() string {
+	return v.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFilterLevel1TriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel1TriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFilterLevel1TriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel1TriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel1TriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel1TriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFilterLevel1TriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel1TriStateFilter) __premarshalJSON() (*__premarshalSourceFilterLevel1TriStateFilter, error) {
+	var retval __premarshalSourceFilterLevel1TriStateFilter
+
+	retval.Typename = v.SourceFilterFieldsTriStateFilter.Typename
+	retval.Name = v.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of Filter requested by the fragment SourceFilterLevel2.
+//
+// SourceFilterLevel2 is implemented by the following types:
+// SourceFilterLevel2CheckBoxFilter
+// SourceFilterLevel2GroupFilter
+// SourceFilterLevel2HeaderFilter
+// SourceFilterLevel2SelectFilter
+// SourceFilterLevel2SeparatorFilter
+// SourceFilterLevel2SortFilter
+// SourceFilterLevel2TextFilter
+// SourceFilterLevel2TriStateFilter
+type SourceFilterLevel2 interface {
+	implementsGraphQLInterfaceSourceFilterLevel2()
+	SourceFilterFields
+}
+
+func (v *SourceFilterLevel2CheckBoxFilter) implementsGraphQLInterfaceSourceFilterLevel2()  {}
+func (v *SourceFilterLevel2GroupFilter) implementsGraphQLInterfaceSourceFilterLevel2()     {}
+func (v *SourceFilterLevel2HeaderFilter) implementsGraphQLInterfaceSourceFilterLevel2()    {}
+func (v *SourceFilterLevel2SelectFilter) implementsGraphQLInterfaceSourceFilterLevel2()    {}
+func (v *SourceFilterLevel2SeparatorFilter) implementsGraphQLInterfaceSourceFilterLevel2() {}
+func (v *SourceFilterLevel2SortFilter) implementsGraphQLInterfaceSourceFilterLevel2()      {}
+func (v *SourceFilterLevel2TextFilter) implementsGraphQLInterfaceSourceFilterLevel2()      {}
+func (v *SourceFilterLevel2TriStateFilter) implementsGraphQLInterfaceSourceFilterLevel2()  {}
+
+func __unmarshalSourceFilterLevel2(b []byte, v *SourceFilterLevel2) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFilterLevel2CheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFilterLevel2GroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFilterLevel2HeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFilterLevel2SelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFilterLevel2SeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFilterLevel2SortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFilterLevel2TextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFilterLevel2TriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel2: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFilterLevel2(v *SourceFilterLevel2) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFilterLevel2CheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2CheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2GroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2GroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2HeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2HeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2SelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2SelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2SeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2SeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2SortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2SortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2TextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2TextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2TriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2TriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel2: "%T"`, v)
+	}
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of CheckBoxFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2CheckBoxFilter struct {
+	SourceFilterFieldsCheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2CheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2CheckBoxFilter) GetTypename() *string {
+	return v.SourceFilterFieldsCheckBoxFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2CheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2CheckBoxFilter) GetName() string {
+	return v.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFilterLevel2CheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2CheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFilterLevel2CheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2CheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2CheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsCheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2CheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFilterLevel2CheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2CheckBoxFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2CheckBoxFilter, error) {
+	var retval __premarshalSourceFilterLevel2CheckBoxFilter
+
+	retval.Typename = v.SourceFilterFieldsCheckBoxFilter.Typename
+	retval.Name = v.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersCheckBoxFilter includes the requested fields of the GraphQL type CheckBoxFilter.
+type SourceFilterLevel2FiltersCheckBoxFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterLevel1CheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersCheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersCheckBoxFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel2FiltersCheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersCheckBoxFilter) GetName() string {
+	return v.SourceFilterLevel1CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFilterLevel2FiltersCheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersCheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterLevel1CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFilterLevel2FiltersCheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersCheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersCheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1CheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersCheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFilterLevel2FiltersCheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersCheckBoxFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersCheckBoxFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersCheckBoxFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel1CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterLevel1CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersFilter includes the requested fields of the GraphQL interface Filter.
+//
+// SourceFilterLevel2FiltersFilter is implemented by the following types:
+// SourceFilterLevel2FiltersCheckBoxFilter
+// SourceFilterLevel2FiltersGroupFilter
+// SourceFilterLevel2FiltersHeaderFilter
+// SourceFilterLevel2FiltersSelectFilter
+// SourceFilterLevel2FiltersSeparatorFilter
+// SourceFilterLevel2FiltersSortFilter
+// SourceFilterLevel2FiltersTextFilter
+// SourceFilterLevel2FiltersTriStateFilter
+type SourceFilterLevel2FiltersFilter interface {
+	implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+	SourceFilterLevel1
+}
+
+func (v *SourceFilterLevel2FiltersCheckBoxFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+func (v *SourceFilterLevel2FiltersGroupFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+func (v *SourceFilterLevel2FiltersHeaderFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+func (v *SourceFilterLevel2FiltersSelectFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+func (v *SourceFilterLevel2FiltersSeparatorFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+func (v *SourceFilterLevel2FiltersSortFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+func (v *SourceFilterLevel2FiltersTextFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+func (v *SourceFilterLevel2FiltersTriStateFilter) implementsGraphQLInterfaceSourceFilterLevel2FiltersFilter() {
+}
+
+func __unmarshalSourceFilterLevel2FiltersFilter(b []byte, v *SourceFilterLevel2FiltersFilter) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFilterLevel2FiltersCheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFilterLevel2FiltersGroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFilterLevel2FiltersHeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFilterLevel2FiltersSelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFilterLevel2FiltersSeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFilterLevel2FiltersSortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFilterLevel2FiltersTextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFilterLevel2FiltersTriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel2FiltersFilter: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFilterLevel2FiltersFilter(v *SourceFilterLevel2FiltersFilter) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFilterLevel2FiltersCheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersCheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2FiltersGroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersGroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2FiltersHeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersHeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2FiltersSelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersSelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2FiltersSeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersSeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2FiltersSortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersSortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2FiltersTextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersTextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel2FiltersTriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel2FiltersTriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel2FiltersFilter: "%T"`, v)
+	}
+}
+
+// SourceFilterLevel2FiltersGroupFilter includes the requested fields of the GraphQL type GroupFilter.
+type SourceFilterLevel2FiltersGroupFilter struct {
+	Typename                      *string `json:"__typename"`
+	SourceFilterLevel1GroupFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersGroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersGroupFilter) GetTypename() *string { return v.Typename }
+
+// GetFilters returns SourceFilterLevel2FiltersGroupFilter.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersGroupFilter) GetFilters() []SourceFilterLevel1FiltersFilter {
+	return v.SourceFilterLevel1GroupFilter.Filters
+}
+
+// GetName returns SourceFilterLevel2FiltersGroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersGroupFilter) GetName() string {
+	return v.SourceFilterLevel1GroupFilter.SourceFilterFieldsGroupFilter.Name
+}
+
+func (v *SourceFilterLevel2FiltersGroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersGroupFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersGroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1GroupFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersGroupFilter struct {
+	Typename *string `json:"__typename"`
+
+	Filters []json.RawMessage `json:"filters"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel2FiltersGroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersGroupFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersGroupFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersGroupFilter
+
+	retval.Typename = v.Typename
+	{
+
+		dst := &retval.Filters
+		src := v.SourceFilterLevel1GroupFilter.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFilterLevel1FiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFilterLevel2FiltersGroupFilter.SourceFilterLevel1GroupFilter.Filters: %w", err)
+			}
+		}
+	}
+	retval.Name = v.SourceFilterLevel1GroupFilter.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersHeaderFilter includes the requested fields of the GraphQL type HeaderFilter.
+type SourceFilterLevel2FiltersHeaderFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterLevel1HeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersHeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersHeaderFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel2FiltersHeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersHeaderFilter) GetName() string {
+	return v.SourceFilterLevel1HeaderFilter.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFilterLevel2FiltersHeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersHeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersHeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1HeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersHeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel2FiltersHeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersHeaderFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersHeaderFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersHeaderFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel1HeaderFilter.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersSelectFilter includes the requested fields of the GraphQL type SelectFilter.
+type SourceFilterLevel2FiltersSelectFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterLevel1SelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersSelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSelectFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel2FiltersSelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSelectFilter) GetName() string {
+	return v.SourceFilterLevel1SelectFilter.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFilterLevel2FiltersSelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSelectFilter) GetValues() []string {
+	return v.SourceFilterLevel1SelectFilter.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFilterLevel2FiltersSelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSelectFilter) GetSelectDefault() int {
+	return v.SourceFilterLevel1SelectFilter.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFilterLevel2FiltersSelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersSelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersSelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1SelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersSelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFilterLevel2FiltersSelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersSelectFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersSelectFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersSelectFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel1SelectFilter.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterLevel1SelectFilter.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterLevel1SelectFilter.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersSeparatorFilter includes the requested fields of the GraphQL type SeparatorFilter.
+type SourceFilterLevel2FiltersSeparatorFilter struct {
+	Typename                          *string `json:"__typename"`
+	SourceFilterLevel1SeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersSeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSeparatorFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel2FiltersSeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSeparatorFilter) GetName() string {
+	return v.SourceFilterLevel1SeparatorFilter.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFilterLevel2FiltersSeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersSeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersSeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1SeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersSeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel2FiltersSeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersSeparatorFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersSeparatorFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersSeparatorFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel1SeparatorFilter.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersSortFilter includes the requested fields of the GraphQL type SortFilter.
+type SourceFilterLevel2FiltersSortFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterLevel1SortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersSortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSortFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel2FiltersSortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSortFilter) GetName() string {
+	return v.SourceFilterLevel1SortFilter.SourceFilterFieldsSortFilter.Name
+}
+
+// GetValues returns SourceFilterLevel2FiltersSortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSortFilter) GetValues() []string {
+	return v.SourceFilterLevel1SortFilter.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFilterLevel2FiltersSortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersSortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterLevel1SortFilter.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFilterLevel2FiltersSortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersSortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersSortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1SortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersSortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFilterLevel2FiltersSortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersSortFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersSortFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersSortFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel1SortFilter.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterLevel1SortFilter.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterLevel1SortFilter.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersTextFilter includes the requested fields of the GraphQL type TextFilter.
+type SourceFilterLevel2FiltersTextFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterLevel1TextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersTextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersTextFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel2FiltersTextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersTextFilter) GetName() string {
+	return v.SourceFilterLevel1TextFilter.SourceFilterFieldsTextFilter.Name
+}
+
+// GetTextDefault returns SourceFilterLevel2FiltersTextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersTextFilter) GetTextDefault() string {
+	return v.SourceFilterLevel1TextFilter.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFilterLevel2FiltersTextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersTextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersTextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1TextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersTextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFilterLevel2FiltersTextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersTextFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersTextFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersTextFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel1TextFilter.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterLevel1TextFilter.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2FiltersTriStateFilter includes the requested fields of the GraphQL type TriStateFilter.
+type SourceFilterLevel2FiltersTriStateFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterLevel1TriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2FiltersTriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersTriStateFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel2FiltersTriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersTriStateFilter) GetName() string {
+	return v.SourceFilterLevel1TriStateFilter.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFilterLevel2FiltersTriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2FiltersTriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterLevel1TriStateFilter.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFilterLevel2FiltersTriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2FiltersTriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2FiltersTriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel1TriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2FiltersTriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFilterLevel2FiltersTriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2FiltersTriStateFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2FiltersTriStateFilter, error) {
+	var retval __premarshalSourceFilterLevel2FiltersTriStateFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel1TriStateFilter.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterLevel1TriStateFilter.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of GroupFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2GroupFilter struct {
+	SourceFilterFieldsGroupFilter `json:"-"`
+	Filters                       []SourceFilterLevel2FiltersFilter `json:"-"`
+}
+
+// GetFilters returns SourceFilterLevel2GroupFilter.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2GroupFilter) GetFilters() []SourceFilterLevel2FiltersFilter {
+	return v.Filters
+}
+
+// GetTypename returns SourceFilterLevel2GroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2GroupFilter) GetTypename() *string {
+	return v.SourceFilterFieldsGroupFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2GroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2GroupFilter) GetName() string { return v.SourceFilterFieldsGroupFilter.Name }
+
+func (v *SourceFilterLevel2GroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2GroupFilter
+		Filters []json.RawMessage `json:"filters"`
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2GroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsGroupFilter)
+	if err != nil {
+		return err
+	}
+
+	{
+		dst := &v.Filters
+		src := firstPass.Filters
+		*dst = make(
+			[]SourceFilterLevel2FiltersFilter,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			if len(src) != 0 && string(src) != "null" {
+				err = __unmarshalSourceFilterLevel2FiltersFilter(
+					src, dst)
+				if err != nil {
+					return fmt.Errorf(
+						"unable to unmarshal SourceFilterLevel2GroupFilter.Filters: %w", err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2GroupFilter struct {
+	Filters []json.RawMessage `json:"filters"`
+
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel2GroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2GroupFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2GroupFilter, error) {
+	var retval __premarshalSourceFilterLevel2GroupFilter
+
+	{
+
+		dst := &retval.Filters
+		src := v.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFilterLevel2FiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFilterLevel2GroupFilter.Filters: %w", err)
+			}
+		}
+	}
+	retval.Typename = v.SourceFilterFieldsGroupFilter.Typename
+	retval.Name = v.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of HeaderFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2HeaderFilter struct {
+	SourceFilterFieldsHeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2HeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2HeaderFilter) GetTypename() *string {
+	return v.SourceFilterFieldsHeaderFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2HeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2HeaderFilter) GetName() string {
+	return v.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFilterLevel2HeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2HeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2HeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsHeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2HeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel2HeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2HeaderFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2HeaderFilter, error) {
+	var retval __premarshalSourceFilterLevel2HeaderFilter
+
+	retval.Typename = v.SourceFilterFieldsHeaderFilter.Typename
+	retval.Name = v.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of SelectFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2SelectFilter struct {
+	SourceFilterFieldsSelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2SelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SelectFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSelectFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2SelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SelectFilter) GetName() string {
+	return v.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFilterLevel2SelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SelectFilter) GetValues() []string {
+	return v.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFilterLevel2SelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SelectFilter) GetSelectDefault() int {
+	return v.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFilterLevel2SelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2SelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2SelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2SelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFilterLevel2SelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2SelectFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2SelectFilter, error) {
+	var retval __premarshalSourceFilterLevel2SelectFilter
+
+	retval.Typename = v.SourceFilterFieldsSelectFilter.Typename
+	retval.Name = v.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of SeparatorFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2SeparatorFilter struct {
+	SourceFilterFieldsSeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2SeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SeparatorFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSeparatorFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2SeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SeparatorFilter) GetName() string {
+	return v.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFilterLevel2SeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2SeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2SeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2SeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel2SeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2SeparatorFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2SeparatorFilter, error) {
+	var retval __premarshalSourceFilterLevel2SeparatorFilter
+
+	retval.Typename = v.SourceFilterFieldsSeparatorFilter.Typename
+	retval.Name = v.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of SortFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2SortFilter struct {
+	SourceFilterFieldsSortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2SortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SortFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSortFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2SortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SortFilter) GetName() string { return v.SourceFilterFieldsSortFilter.Name }
+
+// GetValues returns SourceFilterLevel2SortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SortFilter) GetValues() []string {
+	return v.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFilterLevel2SortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2SortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFilterLevel2SortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2SortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2SortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2SortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFilterLevel2SortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2SortFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2SortFilter, error) {
+	var retval __premarshalSourceFilterLevel2SortFilter
+
+	retval.Typename = v.SourceFilterFieldsSortFilter.Typename
+	retval.Name = v.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of TextFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2TextFilter struct {
+	SourceFilterFieldsTextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2TextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2TextFilter) GetTypename() *string {
+	return v.SourceFilterFieldsTextFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2TextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2TextFilter) GetName() string { return v.SourceFilterFieldsTextFilter.Name }
+
+// GetTextDefault returns SourceFilterLevel2TextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2TextFilter) GetTextDefault() string {
+	return v.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFilterLevel2TextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2TextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2TextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2TextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFilterLevel2TextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2TextFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2TextFilter, error) {
+	var retval __premarshalSourceFilterLevel2TextFilter
+
+	retval.Typename = v.SourceFilterFieldsTextFilter.Typename
+	retval.Name = v.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel2 includes the GraphQL fields of TriStateFilter requested by the fragment SourceFilterLevel2.
+type SourceFilterLevel2TriStateFilter struct {
+	SourceFilterFieldsTriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel2TriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2TriStateFilter) GetTypename() *string {
+	return v.SourceFilterFieldsTriStateFilter.Typename
+}
+
+// GetName returns SourceFilterLevel2TriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2TriStateFilter) GetName() string {
+	return v.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFilterLevel2TriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel2TriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFilterLevel2TriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel2TriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel2TriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel2TriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFilterLevel2TriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel2TriStateFilter) __premarshalJSON() (*__premarshalSourceFilterLevel2TriStateFilter, error) {
+	var retval __premarshalSourceFilterLevel2TriStateFilter
+
+	retval.Typename = v.SourceFilterFieldsTriStateFilter.Typename
+	retval.Name = v.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of Filter requested by the fragment SourceFilterLevel3.
+//
+// SourceFilterLevel3 is implemented by the following types:
+// SourceFilterLevel3CheckBoxFilter
+// SourceFilterLevel3GroupFilter
+// SourceFilterLevel3HeaderFilter
+// SourceFilterLevel3SelectFilter
+// SourceFilterLevel3SeparatorFilter
+// SourceFilterLevel3SortFilter
+// SourceFilterLevel3TextFilter
+// SourceFilterLevel3TriStateFilter
+type SourceFilterLevel3 interface {
+	implementsGraphQLInterfaceSourceFilterLevel3()
+	SourceFilterFields
+}
+
+func (v *SourceFilterLevel3CheckBoxFilter) implementsGraphQLInterfaceSourceFilterLevel3()  {}
+func (v *SourceFilterLevel3GroupFilter) implementsGraphQLInterfaceSourceFilterLevel3()     {}
+func (v *SourceFilterLevel3HeaderFilter) implementsGraphQLInterfaceSourceFilterLevel3()    {}
+func (v *SourceFilterLevel3SelectFilter) implementsGraphQLInterfaceSourceFilterLevel3()    {}
+func (v *SourceFilterLevel3SeparatorFilter) implementsGraphQLInterfaceSourceFilterLevel3() {}
+func (v *SourceFilterLevel3SortFilter) implementsGraphQLInterfaceSourceFilterLevel3()      {}
+func (v *SourceFilterLevel3TextFilter) implementsGraphQLInterfaceSourceFilterLevel3()      {}
+func (v *SourceFilterLevel3TriStateFilter) implementsGraphQLInterfaceSourceFilterLevel3()  {}
+
+func __unmarshalSourceFilterLevel3(b []byte, v *SourceFilterLevel3) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFilterLevel3CheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFilterLevel3GroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFilterLevel3HeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFilterLevel3SelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFilterLevel3SeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFilterLevel3SortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFilterLevel3TextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFilterLevel3TriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel3: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFilterLevel3(v *SourceFilterLevel3) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFilterLevel3CheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3CheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3GroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3GroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3HeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3HeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3SelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3SelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3SeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3SeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3SortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3SortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3TextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3TextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3TriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3TriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel3: "%T"`, v)
+	}
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of CheckBoxFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3CheckBoxFilter struct {
+	SourceFilterFieldsCheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3CheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3CheckBoxFilter) GetTypename() *string {
+	return v.SourceFilterFieldsCheckBoxFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3CheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3CheckBoxFilter) GetName() string {
+	return v.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFilterLevel3CheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3CheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFilterLevel3CheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3CheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3CheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsCheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3CheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFilterLevel3CheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3CheckBoxFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3CheckBoxFilter, error) {
+	var retval __premarshalSourceFilterLevel3CheckBoxFilter
+
+	retval.Typename = v.SourceFilterFieldsCheckBoxFilter.Typename
+	retval.Name = v.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersCheckBoxFilter includes the requested fields of the GraphQL type CheckBoxFilter.
+type SourceFilterLevel3FiltersCheckBoxFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterLevel2CheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersCheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersCheckBoxFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel3FiltersCheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersCheckBoxFilter) GetName() string {
+	return v.SourceFilterLevel2CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFilterLevel3FiltersCheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersCheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterLevel2CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFilterLevel3FiltersCheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersCheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersCheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2CheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersCheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFilterLevel3FiltersCheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersCheckBoxFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersCheckBoxFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersCheckBoxFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel2CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterLevel2CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersFilter includes the requested fields of the GraphQL interface Filter.
+//
+// SourceFilterLevel3FiltersFilter is implemented by the following types:
+// SourceFilterLevel3FiltersCheckBoxFilter
+// SourceFilterLevel3FiltersGroupFilter
+// SourceFilterLevel3FiltersHeaderFilter
+// SourceFilterLevel3FiltersSelectFilter
+// SourceFilterLevel3FiltersSeparatorFilter
+// SourceFilterLevel3FiltersSortFilter
+// SourceFilterLevel3FiltersTextFilter
+// SourceFilterLevel3FiltersTriStateFilter
+type SourceFilterLevel3FiltersFilter interface {
+	implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+	SourceFilterLevel2
+}
+
+func (v *SourceFilterLevel3FiltersCheckBoxFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+func (v *SourceFilterLevel3FiltersGroupFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+func (v *SourceFilterLevel3FiltersHeaderFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+func (v *SourceFilterLevel3FiltersSelectFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+func (v *SourceFilterLevel3FiltersSeparatorFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+func (v *SourceFilterLevel3FiltersSortFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+func (v *SourceFilterLevel3FiltersTextFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+func (v *SourceFilterLevel3FiltersTriStateFilter) implementsGraphQLInterfaceSourceFilterLevel3FiltersFilter() {
+}
+
+func __unmarshalSourceFilterLevel3FiltersFilter(b []byte, v *SourceFilterLevel3FiltersFilter) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFilterLevel3FiltersCheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFilterLevel3FiltersGroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFilterLevel3FiltersHeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFilterLevel3FiltersSelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFilterLevel3FiltersSeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFilterLevel3FiltersSortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFilterLevel3FiltersTextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFilterLevel3FiltersTriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel3FiltersFilter: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFilterLevel3FiltersFilter(v *SourceFilterLevel3FiltersFilter) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFilterLevel3FiltersCheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersCheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3FiltersGroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersGroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3FiltersHeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersHeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3FiltersSelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersSelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3FiltersSeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersSeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3FiltersSortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersSortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3FiltersTextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersTextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFilterLevel3FiltersTriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFilterLevel3FiltersTriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFilterLevel3FiltersFilter: "%T"`, v)
+	}
+}
+
+// SourceFilterLevel3FiltersGroupFilter includes the requested fields of the GraphQL type GroupFilter.
+type SourceFilterLevel3FiltersGroupFilter struct {
+	Typename                      *string `json:"__typename"`
+	SourceFilterLevel2GroupFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersGroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersGroupFilter) GetTypename() *string { return v.Typename }
+
+// GetFilters returns SourceFilterLevel3FiltersGroupFilter.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersGroupFilter) GetFilters() []SourceFilterLevel2FiltersFilter {
+	return v.SourceFilterLevel2GroupFilter.Filters
+}
+
+// GetName returns SourceFilterLevel3FiltersGroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersGroupFilter) GetName() string {
+	return v.SourceFilterLevel2GroupFilter.SourceFilterFieldsGroupFilter.Name
+}
+
+func (v *SourceFilterLevel3FiltersGroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersGroupFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersGroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2GroupFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersGroupFilter struct {
+	Typename *string `json:"__typename"`
+
+	Filters []json.RawMessage `json:"filters"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel3FiltersGroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersGroupFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersGroupFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersGroupFilter
+
+	retval.Typename = v.Typename
+	{
+
+		dst := &retval.Filters
+		src := v.SourceFilterLevel2GroupFilter.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFilterLevel2FiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFilterLevel3FiltersGroupFilter.SourceFilterLevel2GroupFilter.Filters: %w", err)
+			}
+		}
+	}
+	retval.Name = v.SourceFilterLevel2GroupFilter.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersHeaderFilter includes the requested fields of the GraphQL type HeaderFilter.
+type SourceFilterLevel3FiltersHeaderFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterLevel2HeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersHeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersHeaderFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel3FiltersHeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersHeaderFilter) GetName() string {
+	return v.SourceFilterLevel2HeaderFilter.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFilterLevel3FiltersHeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersHeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersHeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2HeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersHeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel3FiltersHeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersHeaderFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersHeaderFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersHeaderFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel2HeaderFilter.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersSelectFilter includes the requested fields of the GraphQL type SelectFilter.
+type SourceFilterLevel3FiltersSelectFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterLevel2SelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersSelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSelectFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel3FiltersSelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSelectFilter) GetName() string {
+	return v.SourceFilterLevel2SelectFilter.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFilterLevel3FiltersSelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSelectFilter) GetValues() []string {
+	return v.SourceFilterLevel2SelectFilter.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFilterLevel3FiltersSelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSelectFilter) GetSelectDefault() int {
+	return v.SourceFilterLevel2SelectFilter.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFilterLevel3FiltersSelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersSelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersSelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2SelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersSelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFilterLevel3FiltersSelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersSelectFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersSelectFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersSelectFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel2SelectFilter.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterLevel2SelectFilter.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterLevel2SelectFilter.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersSeparatorFilter includes the requested fields of the GraphQL type SeparatorFilter.
+type SourceFilterLevel3FiltersSeparatorFilter struct {
+	Typename                          *string `json:"__typename"`
+	SourceFilterLevel2SeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersSeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSeparatorFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel3FiltersSeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSeparatorFilter) GetName() string {
+	return v.SourceFilterLevel2SeparatorFilter.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFilterLevel3FiltersSeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersSeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersSeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2SeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersSeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel3FiltersSeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersSeparatorFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersSeparatorFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersSeparatorFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel2SeparatorFilter.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersSortFilter includes the requested fields of the GraphQL type SortFilter.
+type SourceFilterLevel3FiltersSortFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterLevel2SortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersSortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSortFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel3FiltersSortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSortFilter) GetName() string {
+	return v.SourceFilterLevel2SortFilter.SourceFilterFieldsSortFilter.Name
+}
+
+// GetValues returns SourceFilterLevel3FiltersSortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSortFilter) GetValues() []string {
+	return v.SourceFilterLevel2SortFilter.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFilterLevel3FiltersSortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersSortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterLevel2SortFilter.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFilterLevel3FiltersSortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersSortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersSortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2SortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersSortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFilterLevel3FiltersSortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersSortFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersSortFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersSortFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel2SortFilter.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterLevel2SortFilter.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterLevel2SortFilter.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersTextFilter includes the requested fields of the GraphQL type TextFilter.
+type SourceFilterLevel3FiltersTextFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterLevel2TextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersTextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersTextFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel3FiltersTextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersTextFilter) GetName() string {
+	return v.SourceFilterLevel2TextFilter.SourceFilterFieldsTextFilter.Name
+}
+
+// GetTextDefault returns SourceFilterLevel3FiltersTextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersTextFilter) GetTextDefault() string {
+	return v.SourceFilterLevel2TextFilter.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFilterLevel3FiltersTextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersTextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersTextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2TextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersTextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFilterLevel3FiltersTextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersTextFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersTextFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersTextFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel2TextFilter.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterLevel2TextFilter.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3FiltersTriStateFilter includes the requested fields of the GraphQL type TriStateFilter.
+type SourceFilterLevel3FiltersTriStateFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterLevel2TriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3FiltersTriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersTriStateFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFilterLevel3FiltersTriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersTriStateFilter) GetName() string {
+	return v.SourceFilterLevel2TriStateFilter.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFilterLevel3FiltersTriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3FiltersTriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterLevel2TriStateFilter.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFilterLevel3FiltersTriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3FiltersTriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3FiltersTriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel2TriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3FiltersTriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFilterLevel3FiltersTriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3FiltersTriStateFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3FiltersTriStateFilter, error) {
+	var retval __premarshalSourceFilterLevel3FiltersTriStateFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel2TriStateFilter.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterLevel2TriStateFilter.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of GroupFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3GroupFilter struct {
+	SourceFilterFieldsGroupFilter `json:"-"`
+	Filters                       []SourceFilterLevel3FiltersFilter `json:"-"`
+}
+
+// GetFilters returns SourceFilterLevel3GroupFilter.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3GroupFilter) GetFilters() []SourceFilterLevel3FiltersFilter {
+	return v.Filters
+}
+
+// GetTypename returns SourceFilterLevel3GroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3GroupFilter) GetTypename() *string {
+	return v.SourceFilterFieldsGroupFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3GroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3GroupFilter) GetName() string { return v.SourceFilterFieldsGroupFilter.Name }
+
+func (v *SourceFilterLevel3GroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3GroupFilter
+		Filters []json.RawMessage `json:"filters"`
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3GroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsGroupFilter)
+	if err != nil {
+		return err
+	}
+
+	{
+		dst := &v.Filters
+		src := firstPass.Filters
+		*dst = make(
+			[]SourceFilterLevel3FiltersFilter,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			if len(src) != 0 && string(src) != "null" {
+				err = __unmarshalSourceFilterLevel3FiltersFilter(
+					src, dst)
+				if err != nil {
+					return fmt.Errorf(
+						"unable to unmarshal SourceFilterLevel3GroupFilter.Filters: %w", err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3GroupFilter struct {
+	Filters []json.RawMessage `json:"filters"`
+
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel3GroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3GroupFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3GroupFilter, error) {
+	var retval __premarshalSourceFilterLevel3GroupFilter
+
+	{
+
+		dst := &retval.Filters
+		src := v.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFilterLevel3FiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFilterLevel3GroupFilter.Filters: %w", err)
+			}
+		}
+	}
+	retval.Typename = v.SourceFilterFieldsGroupFilter.Typename
+	retval.Name = v.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of HeaderFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3HeaderFilter struct {
+	SourceFilterFieldsHeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3HeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3HeaderFilter) GetTypename() *string {
+	return v.SourceFilterFieldsHeaderFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3HeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3HeaderFilter) GetName() string {
+	return v.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFilterLevel3HeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3HeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3HeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsHeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3HeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel3HeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3HeaderFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3HeaderFilter, error) {
+	var retval __premarshalSourceFilterLevel3HeaderFilter
+
+	retval.Typename = v.SourceFilterFieldsHeaderFilter.Typename
+	retval.Name = v.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of SelectFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3SelectFilter struct {
+	SourceFilterFieldsSelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3SelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SelectFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSelectFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3SelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SelectFilter) GetName() string {
+	return v.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFilterLevel3SelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SelectFilter) GetValues() []string {
+	return v.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFilterLevel3SelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SelectFilter) GetSelectDefault() int {
+	return v.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFilterLevel3SelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3SelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3SelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3SelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFilterLevel3SelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3SelectFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3SelectFilter, error) {
+	var retval __premarshalSourceFilterLevel3SelectFilter
+
+	retval.Typename = v.SourceFilterFieldsSelectFilter.Typename
+	retval.Name = v.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of SeparatorFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3SeparatorFilter struct {
+	SourceFilterFieldsSeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3SeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SeparatorFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSeparatorFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3SeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SeparatorFilter) GetName() string {
+	return v.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFilterLevel3SeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3SeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3SeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3SeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFilterLevel3SeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3SeparatorFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3SeparatorFilter, error) {
+	var retval __premarshalSourceFilterLevel3SeparatorFilter
+
+	retval.Typename = v.SourceFilterFieldsSeparatorFilter.Typename
+	retval.Name = v.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of SortFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3SortFilter struct {
+	SourceFilterFieldsSortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3SortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SortFilter) GetTypename() *string {
+	return v.SourceFilterFieldsSortFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3SortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SortFilter) GetName() string { return v.SourceFilterFieldsSortFilter.Name }
+
+// GetValues returns SourceFilterLevel3SortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SortFilter) GetValues() []string {
+	return v.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFilterLevel3SortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3SortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFilterLevel3SortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3SortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3SortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3SortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFilterLevel3SortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3SortFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3SortFilter, error) {
+	var retval __premarshalSourceFilterLevel3SortFilter
+
+	retval.Typename = v.SourceFilterFieldsSortFilter.Typename
+	retval.Name = v.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of TextFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3TextFilter struct {
+	SourceFilterFieldsTextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3TextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3TextFilter) GetTypename() *string {
+	return v.SourceFilterFieldsTextFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3TextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3TextFilter) GetName() string { return v.SourceFilterFieldsTextFilter.Name }
+
+// GetTextDefault returns SourceFilterLevel3TextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3TextFilter) GetTextDefault() string {
+	return v.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFilterLevel3TextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3TextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3TextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3TextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFilterLevel3TextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3TextFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3TextFilter, error) {
+	var retval __premarshalSourceFilterLevel3TextFilter
+
+	retval.Typename = v.SourceFilterFieldsTextFilter.Typename
+	retval.Name = v.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFilterLevel3 includes the GraphQL fields of TriStateFilter requested by the fragment SourceFilterLevel3.
+type SourceFilterLevel3TriStateFilter struct {
+	SourceFilterFieldsTriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFilterLevel3TriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3TriStateFilter) GetTypename() *string {
+	return v.SourceFilterFieldsTriStateFilter.Typename
+}
+
+// GetName returns SourceFilterLevel3TriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3TriStateFilter) GetName() string {
+	return v.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFilterLevel3TriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFilterLevel3TriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFilterLevel3TriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFilterLevel3TriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFilterLevel3TriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFilterLevel3TriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFilterLevel3TriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFilterLevel3TriStateFilter) __premarshalJSON() (*__premarshalSourceFilterLevel3TriStateFilter, error) {
+	var retval __premarshalSourceFilterLevel3TriStateFilter
+
+	retval.Typename = v.SourceFilterFieldsTriStateFilter.Typename
+	retval.Name = v.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+// SourceFiltersResponse is returned by SourceFilters on success.
+type SourceFiltersResponse struct {
+	Source SourceFiltersSourceSourceType `json:"source"`
+}
+
+// GetSource returns SourceFiltersResponse.Source, and is useful for accessing the field via an interface.
+func (v *SourceFiltersResponse) GetSource() SourceFiltersSourceSourceType { return v.Source }
+
+// SourceFiltersSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type SourceFiltersSourceSourceType struct {
+	Id      string                                       `json:"id"`
+	Filters []SourceFiltersSourceSourceTypeFiltersFilter `json:"-"`
+}
+
+// GetId returns SourceFiltersSourceSourceType.Id, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceType) GetId() string { return v.Id }
+
+// GetFilters returns SourceFiltersSourceSourceType.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceType) GetFilters() []SourceFiltersSourceSourceTypeFiltersFilter {
+	return v.Filters
+}
+
+func (v *SourceFiltersSourceSourceType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceType
+		Filters []json.RawMessage `json:"filters"`
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	{
+		dst := &v.Filters
+		src := firstPass.Filters
+		*dst = make(
+			[]SourceFiltersSourceSourceTypeFiltersFilter,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			if len(src) != 0 && string(src) != "null" {
+				err = __unmarshalSourceFiltersSourceSourceTypeFiltersFilter(
+					src, dst)
+				if err != nil {
+					return fmt.Errorf(
+						"unable to unmarshal SourceFiltersSourceSourceType.Filters: %w", err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceType struct {
+	Id string `json:"id"`
+
+	Filters []json.RawMessage `json:"filters"`
+}
+
+func (v *SourceFiltersSourceSourceType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceType) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceType, error) {
+	var retval __premarshalSourceFiltersSourceSourceType
+
+	retval.Id = v.Id
+	{
+
+		dst := &retval.Filters
+		src := v.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFiltersSourceSourceTypeFiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFiltersSourceSourceType.Filters: %w", err)
+			}
+		}
+	}
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersCheckBoxFilter includes the requested fields of the GraphQL type CheckBoxFilter.
+type SourceFiltersSourceSourceTypeFiltersCheckBoxFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterFieldsCheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersCheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersCheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter) GetName() string {
+	return v.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFiltersSourceSourceTypeFiltersCheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersCheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersCheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsCheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersCheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersCheckBoxFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersCheckBoxFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersFilter includes the requested fields of the GraphQL interface Filter.
+//
+// SourceFiltersSourceSourceTypeFiltersFilter is implemented by the following types:
+// SourceFiltersSourceSourceTypeFiltersCheckBoxFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilter
+// SourceFiltersSourceSourceTypeFiltersHeaderFilter
+// SourceFiltersSourceSourceTypeFiltersSelectFilter
+// SourceFiltersSourceSourceTypeFiltersSeparatorFilter
+// SourceFiltersSourceSourceTypeFiltersSortFilter
+// SourceFiltersSourceSourceTypeFiltersTextFilter
+// SourceFiltersSourceSourceTypeFiltersTriStateFilter
+type SourceFiltersSourceSourceTypeFiltersFilter interface {
+	implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+	SourceFilterFields
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersHeaderFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersSeparatorFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersTextFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersTriStateFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersFilter() {
+}
+
+func __unmarshalSourceFiltersSourceSourceTypeFiltersFilter(b []byte, v *SourceFiltersSourceSourceTypeFiltersFilter) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersCheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersHeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersSelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersSeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersSortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersTextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersTriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFiltersSourceSourceTypeFiltersFilter: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFiltersSourceSourceTypeFiltersFilter(v *SourceFiltersSourceSourceTypeFiltersFilter) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFiltersSourceSourceTypeFiltersCheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersCheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersHeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersHeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersSelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersSelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersSeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersSeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersSortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersSortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersTextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersTextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersTriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersTriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFiltersSourceSourceTypeFiltersFilter: "%T"`, v)
+	}
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilter includes the requested fields of the GraphQL type GroupFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilter struct {
+	Typename                      *string `json:"__typename"`
+	SourceFilterFieldsGroupFilter `json:"-"`
+	Filters                       []SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilter) GetTypename() *string { return v.Typename }
+
+// GetFilters returns SourceFiltersSourceSourceTypeFiltersGroupFilter.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilter) GetFilters() []SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter {
+	return v.Filters
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilter) GetName() string {
+	return v.SourceFilterFieldsGroupFilter.Name
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilter
+		Filters []json.RawMessage `json:"filters"`
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsGroupFilter)
+	if err != nil {
+		return err
+	}
+
+	{
+		dst := &v.Filters
+		src := firstPass.Filters
+		*dst = make(
+			[]SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			if len(src) != 0 && string(src) != "null" {
+				err = __unmarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter(
+					src, dst)
+				if err != nil {
+					return fmt.Errorf(
+						"unable to unmarshal SourceFiltersSourceSourceTypeFiltersGroupFilter.Filters: %w", err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilter struct {
+	Typename *string `json:"__typename"`
+
+	Filters []json.RawMessage `json:"filters"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilter
+
+	retval.Typename = v.Typename
+	{
+
+		dst := &retval.Filters
+		src := v.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFiltersSourceSourceTypeFiltersGroupFilter.Filters: %w", err)
+			}
+		}
+	}
+	retval.Name = v.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter includes the requested fields of the GraphQL type CheckBoxFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterLevel3CheckBoxFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter) GetName() string {
+	return v.SourceFilterLevel3CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.Name
+}
+
+// GetCheckBoxDefault returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter.CheckBoxDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter) GetCheckBoxDefault() bool {
+	return v.SourceFilterLevel3CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3CheckBoxFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	CheckBoxDefault bool `json:"checkBoxDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel3CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.Name
+	retval.CheckBoxDefault = v.SourceFilterLevel3CheckBoxFilter.SourceFilterFieldsCheckBoxFilter.CheckBoxDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter includes the requested fields of the GraphQL interface Filter.
+//
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter is implemented by the following types:
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter interface {
+	implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+	SourceFilterLevel3
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter) implementsGraphQLInterfaceSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter() {
+}
+
+func __unmarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter(b []byte, v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter)
+		return json.Unmarshal(b, *v)
+	case "GroupFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter)
+		return json.Unmarshal(b, *v)
+	case "HeaderFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter)
+		return json.Unmarshal(b, *v)
+	case "SelectFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter)
+		return json.Unmarshal(b, *v)
+	case "SeparatorFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter)
+		return json.Unmarshal(b, *v)
+	case "SortFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter)
+		return json.Unmarshal(b, *v)
+	case "TextFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter)
+		return json.Unmarshal(b, *v)
+	case "TriStateFilter":
+		*v = new(SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Filter.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter(v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter:
+		typename = "CheckBoxFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersCheckBoxFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter:
+		typename = "GroupFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter:
+		typename = "HeaderFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter:
+		typename = "SelectFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter:
+		typename = "SeparatorFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter:
+		typename = "SortFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter:
+		typename = "TextFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter:
+		typename = "TriStateFilter"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter: "%T"`, v)
+	}
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter includes the requested fields of the GraphQL type GroupFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter struct {
+	Typename                      *string `json:"__typename"`
+	SourceFilterLevel3GroupFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetFilters returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter.Filters, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter) GetFilters() []SourceFilterLevel3FiltersFilter {
+	return v.SourceFilterLevel3GroupFilter.Filters
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter) GetName() string {
+	return v.SourceFilterLevel3GroupFilter.SourceFilterFieldsGroupFilter.Name
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3GroupFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter struct {
+	Typename *string `json:"__typename"`
+
+	Filters []json.RawMessage `json:"filters"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter
+
+	retval.Typename = v.Typename
+	{
+
+		dst := &retval.Filters
+		src := v.SourceFilterLevel3GroupFilter.Filters
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourceFilterLevel3FiltersFilter(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersGroupFilter.SourceFilterLevel3GroupFilter.Filters: %w", err)
+			}
+		}
+	}
+	retval.Name = v.SourceFilterLevel3GroupFilter.SourceFilterFieldsGroupFilter.Name
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter includes the requested fields of the GraphQL type HeaderFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterLevel3HeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter) GetName() string {
+	return v.SourceFilterLevel3HeaderFilter.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3HeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersHeaderFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel3HeaderFilter.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter includes the requested fields of the GraphQL type SelectFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterLevel3SelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) GetName() string {
+	return v.SourceFilterLevel3SelectFilter.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) GetValues() []string {
+	return v.SourceFilterLevel3SelectFilter.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) GetSelectDefault() int {
+	return v.SourceFilterLevel3SelectFilter.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3SelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSelectFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel3SelectFilter.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterLevel3SelectFilter.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterLevel3SelectFilter.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter includes the requested fields of the GraphQL type SeparatorFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter struct {
+	Typename                          *string `json:"__typename"`
+	SourceFilterLevel3SeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter) GetName() string {
+	return v.SourceFilterLevel3SeparatorFilter.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3SeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSeparatorFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel3SeparatorFilter.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter includes the requested fields of the GraphQL type SortFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterLevel3SortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) GetName() string {
+	return v.SourceFilterLevel3SortFilter.SourceFilterFieldsSortFilter.Name
+}
+
+// GetValues returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) GetValues() []string {
+	return v.SourceFilterLevel3SortFilter.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterLevel3SortFilter.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3SortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersSortFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel3SortFilter.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterLevel3SortFilter.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterLevel3SortFilter.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter includes the requested fields of the GraphQL type TextFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterLevel3TextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter) GetName() string {
+	return v.SourceFilterLevel3TextFilter.SourceFilterFieldsTextFilter.Name
+}
+
+// GetTextDefault returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter) GetTextDefault() string {
+	return v.SourceFilterLevel3TextFilter.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3TextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTextFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel3TextFilter.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterLevel3TextFilter.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter includes the requested fields of the GraphQL type TriStateFilter.
+type SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterLevel3TriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter) GetName() string {
+	return v.SourceFilterLevel3TriStateFilter.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterLevel3TriStateFilter.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterLevel3TriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersGroupFilterFiltersTriStateFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterLevel3TriStateFilter.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterLevel3TriStateFilter.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersHeaderFilter includes the requested fields of the GraphQL type HeaderFilter.
+type SourceFiltersSourceSourceTypeFiltersHeaderFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterFieldsHeaderFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersHeaderFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersHeaderFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersHeaderFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersHeaderFilter) GetName() string {
+	return v.SourceFilterFieldsHeaderFilter.Name
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersHeaderFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersHeaderFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersHeaderFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsHeaderFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersHeaderFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersHeaderFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersHeaderFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersHeaderFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersHeaderFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsHeaderFilter.Name
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersSelectFilter includes the requested fields of the GraphQL type SelectFilter.
+type SourceFiltersSourceSourceTypeFiltersSelectFilter struct {
+	Typename                       *string `json:"__typename"`
+	SourceFilterFieldsSelectFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersSelectFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersSelectFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) GetName() string {
+	return v.SourceFilterFieldsSelectFilter.Name
+}
+
+// GetValues returns SourceFiltersSourceSourceTypeFiltersSelectFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) GetValues() []string {
+	return v.SourceFilterFieldsSelectFilter.Values
+}
+
+// GetSelectDefault returns SourceFiltersSourceSourceTypeFiltersSelectFilter.SelectDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) GetSelectDefault() int {
+	return v.SourceFilterFieldsSelectFilter.SelectDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersSelectFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersSelectFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSelectFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersSelectFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SelectDefault int `json:"selectDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSelectFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersSelectFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersSelectFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsSelectFilter.Name
+	retval.Values = v.SourceFilterFieldsSelectFilter.Values
+	retval.SelectDefault = v.SourceFilterFieldsSelectFilter.SelectDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersSeparatorFilter includes the requested fields of the GraphQL type SeparatorFilter.
+type SourceFiltersSourceSourceTypeFiltersSeparatorFilter struct {
+	Typename                          *string `json:"__typename"`
+	SourceFilterFieldsSeparatorFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersSeparatorFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSeparatorFilter) GetTypename() *string {
+	return v.Typename
+}
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersSeparatorFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSeparatorFilter) GetName() string {
+	return v.SourceFilterFieldsSeparatorFilter.Name
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSeparatorFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersSeparatorFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersSeparatorFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSeparatorFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersSeparatorFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSeparatorFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSeparatorFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersSeparatorFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersSeparatorFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsSeparatorFilter.Name
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersSortFilter includes the requested fields of the GraphQL type SortFilter.
+type SourceFiltersSourceSourceTypeFiltersSortFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterFieldsSortFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersSortFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersSortFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) GetName() string {
+	return v.SourceFilterFieldsSortFilter.Name
+}
+
+// GetValues returns SourceFiltersSourceSourceTypeFiltersSortFilter.Values, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) GetValues() []string {
+	return v.SourceFilterFieldsSortFilter.Values
+}
+
+// GetSortDefault returns SourceFiltersSourceSourceTypeFiltersSortFilter.SortDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) GetSortDefault() *SourceFilterFieldsSortDefaultSortSelection {
+	return v.SourceFilterFieldsSortFilter.SortDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersSortFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersSortFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsSortFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersSortFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	Values []string `json:"values"`
+
+	SortDefault *SourceFilterFieldsSortDefaultSortSelection `json:"sortDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersSortFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersSortFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersSortFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsSortFilter.Name
+	retval.Values = v.SourceFilterFieldsSortFilter.Values
+	retval.SortDefault = v.SourceFilterFieldsSortFilter.SortDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersTextFilter includes the requested fields of the GraphQL type TextFilter.
+type SourceFiltersSourceSourceTypeFiltersTextFilter struct {
+	Typename                     *string `json:"__typename"`
+	SourceFilterFieldsTextFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersTextFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersTextFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersTextFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersTextFilter) GetName() string {
+	return v.SourceFilterFieldsTextFilter.Name
+}
+
+// GetTextDefault returns SourceFiltersSourceSourceTypeFiltersTextFilter.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersTextFilter) GetTextDefault() string {
+	return v.SourceFilterFieldsTextFilter.TextDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersTextFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersTextFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersTextFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTextFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersTextFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TextDefault string `json:"textDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersTextFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersTextFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersTextFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersTextFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsTextFilter.Name
+	retval.TextDefault = v.SourceFilterFieldsTextFilter.TextDefault
+	return &retval, nil
+}
+
+// SourceFiltersSourceSourceTypeFiltersTriStateFilter includes the requested fields of the GraphQL type TriStateFilter.
+type SourceFiltersSourceSourceTypeFiltersTriStateFilter struct {
+	Typename                         *string `json:"__typename"`
+	SourceFilterFieldsTriStateFilter `json:"-"`
+}
+
+// GetTypename returns SourceFiltersSourceSourceTypeFiltersTriStateFilter.Typename, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersTriStateFilter) GetTypename() *string { return v.Typename }
+
+// GetName returns SourceFiltersSourceSourceTypeFiltersTriStateFilter.Name, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersTriStateFilter) GetName() string {
+	return v.SourceFilterFieldsTriStateFilter.Name
+}
+
+// GetTriStateDefault returns SourceFiltersSourceSourceTypeFiltersTriStateFilter.TriStateDefault, and is useful for accessing the field via an interface.
+func (v *SourceFiltersSourceSourceTypeFiltersTriStateFilter) GetTriStateDefault() TriState {
+	return v.SourceFilterFieldsTriStateFilter.TriStateDefault
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersTriStateFilter) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourceFiltersSourceSourceTypeFiltersTriStateFilter
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourceFiltersSourceSourceTypeFiltersTriStateFilter = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourceFilterFieldsTriStateFilter)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourceFiltersSourceSourceTypeFiltersTriStateFilter struct {
+	Typename *string `json:"__typename"`
+
+	Name string `json:"name"`
+
+	TriStateDefault TriState `json:"triStateDefault"`
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersTriStateFilter) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourceFiltersSourceSourceTypeFiltersTriStateFilter) __premarshalJSON() (*__premarshalSourceFiltersSourceSourceTypeFiltersTriStateFilter, error) {
+	var retval __premarshalSourceFiltersSourceSourceTypeFiltersTriStateFilter
+
+	retval.Typename = v.Typename
+	retval.Name = v.SourceFilterFieldsTriStateFilter.Name
+	retval.TriStateDefault = v.SourceFilterFieldsTriStateFilter.TriStateDefault
+	return &retval, nil
+}
+
+type SourcePreferenceChangeInput struct {
+	CheckBoxState    *bool    `json:"checkBoxState"`
+	EditTextState    *string  `json:"editTextState"`
+	ListState        *string  `json:"listState"`
+	MultiSelectState []string `json:"multiSelectState"`
+	Position         int      `json:"position"`
+	SwitchState      *bool    `json:"switchState"`
+}
+
+// GetCheckBoxState returns SourcePreferenceChangeInput.CheckBoxState, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceChangeInput) GetCheckBoxState() *bool { return v.CheckBoxState }
+
+// GetEditTextState returns SourcePreferenceChangeInput.EditTextState, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceChangeInput) GetEditTextState() *string { return v.EditTextState }
+
+// GetListState returns SourcePreferenceChangeInput.ListState, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceChangeInput) GetListState() *string { return v.ListState }
+
+// GetMultiSelectState returns SourcePreferenceChangeInput.MultiSelectState, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceChangeInput) GetMultiSelectState() []string { return v.MultiSelectState }
+
+// GetPosition returns SourcePreferenceChangeInput.Position, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceChangeInput) GetPosition() int { return v.Position }
+
+// GetSwitchState returns SourcePreferenceChangeInput.SwitchState, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceChangeInput) GetSwitchState() *bool { return v.SwitchState }
+
+// SourcePreferenceFields includes the GraphQL fields of Preference requested by the fragment SourcePreferenceFields.
+//
+// SourcePreferenceFields is implemented by the following types:
+// SourcePreferenceFieldsCheckBoxPreference
+// SourcePreferenceFieldsEditTextPreference
+// SourcePreferenceFieldsListPreference
+// SourcePreferenceFieldsMultiSelectListPreference
+// SourcePreferenceFieldsSwitchPreference
+type SourcePreferenceFields interface {
+	implementsGraphQLInterfaceSourcePreferenceFields()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+}
+
+func (v *SourcePreferenceFieldsCheckBoxPreference) implementsGraphQLInterfaceSourcePreferenceFields() {
+}
+func (v *SourcePreferenceFieldsEditTextPreference) implementsGraphQLInterfaceSourcePreferenceFields() {
+}
+func (v *SourcePreferenceFieldsListPreference) implementsGraphQLInterfaceSourcePreferenceFields() {}
+func (v *SourcePreferenceFieldsMultiSelectListPreference) implementsGraphQLInterfaceSourcePreferenceFields() {
+}
+func (v *SourcePreferenceFieldsSwitchPreference) implementsGraphQLInterfaceSourcePreferenceFields() {}
+
+func __unmarshalSourcePreferenceFields(b []byte, v *SourcePreferenceFields) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxPreference":
+		*v = new(SourcePreferenceFieldsCheckBoxPreference)
+		return json.Unmarshal(b, *v)
+	case "EditTextPreference":
+		*v = new(SourcePreferenceFieldsEditTextPreference)
+		return json.Unmarshal(b, *v)
+	case "ListPreference":
+		*v = new(SourcePreferenceFieldsListPreference)
+		return json.Unmarshal(b, *v)
+	case "MultiSelectListPreference":
+		*v = new(SourcePreferenceFieldsMultiSelectListPreference)
+		return json.Unmarshal(b, *v)
+	case "SwitchPreference":
+		*v = new(SourcePreferenceFieldsSwitchPreference)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Preference.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourcePreferenceFields: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourcePreferenceFields(v *SourcePreferenceFields) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourcePreferenceFieldsCheckBoxPreference:
+		typename = "CheckBoxPreference"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourcePreferenceFieldsCheckBoxPreference
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourcePreferenceFieldsEditTextPreference:
+		typename = "EditTextPreference"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourcePreferenceFieldsEditTextPreference
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourcePreferenceFieldsListPreference:
+		typename = "ListPreference"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourcePreferenceFieldsListPreference
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourcePreferenceFieldsMultiSelectListPreference:
+		typename = "MultiSelectListPreference"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourcePreferenceFieldsMultiSelectListPreference
+		}{typename, v}
+		return json.Marshal(result)
+	case *SourcePreferenceFieldsSwitchPreference:
+		typename = "SwitchPreference"
+
+		result := struct {
+			TypeName string `json:"__typename"`
+			*SourcePreferenceFieldsSwitchPreference
+		}{typename, v}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourcePreferenceFields: "%T"`, v)
+	}
+}
+
+// SourcePreferenceFields includes the GraphQL fields of CheckBoxPreference requested by the fragment SourcePreferenceFields.
+type SourcePreferenceFieldsCheckBoxPreference struct {
+	Typename     *string `json:"__typename"`
+	Key          *string `json:"key"`
+	Title        *string `json:"title"`
+	Summary      *string `json:"summary"`
+	Visible      bool    `json:"visible"`
+	Enabled      bool    `json:"enabled"`
+	CheckDefault bool    `json:"checkDefault"`
+	CheckValue   *bool   `json:"checkValue"`
+}
+
+// GetTypename returns SourcePreferenceFieldsCheckBoxPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetTypename() *string { return v.Typename }
+
+// GetKey returns SourcePreferenceFieldsCheckBoxPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetKey() *string { return v.Key }
+
+// GetTitle returns SourcePreferenceFieldsCheckBoxPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetTitle() *string { return v.Title }
+
+// GetSummary returns SourcePreferenceFieldsCheckBoxPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetSummary() *string { return v.Summary }
+
+// GetVisible returns SourcePreferenceFieldsCheckBoxPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetVisible() bool { return v.Visible }
+
+// GetEnabled returns SourcePreferenceFieldsCheckBoxPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetEnabled() bool { return v.Enabled }
+
+// GetCheckDefault returns SourcePreferenceFieldsCheckBoxPreference.CheckDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetCheckDefault() bool { return v.CheckDefault }
+
+// GetCheckValue returns SourcePreferenceFieldsCheckBoxPreference.CheckValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsCheckBoxPreference) GetCheckValue() *bool { return v.CheckValue }
+
+// SourcePreferenceFields includes the GraphQL fields of EditTextPreference requested by the fragment SourcePreferenceFields.
+type SourcePreferenceFieldsEditTextPreference struct {
+	Typename      *string `json:"__typename"`
+	Key           *string `json:"key"`
+	Title         *string `json:"title"`
+	Summary       *string `json:"summary"`
+	Visible       bool    `json:"visible"`
+	Enabled       bool    `json:"enabled"`
+	DialogTitle   *string `json:"dialogTitle"`
+	DialogMessage *string `json:"dialogMessage"`
+	TextDefault   *string `json:"textDefault"`
+	TextValue     *string `json:"textValue"`
+}
+
+// GetTypename returns SourcePreferenceFieldsEditTextPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetTypename() *string { return v.Typename }
+
+// GetKey returns SourcePreferenceFieldsEditTextPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetKey() *string { return v.Key }
+
+// GetTitle returns SourcePreferenceFieldsEditTextPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetTitle() *string { return v.Title }
+
+// GetSummary returns SourcePreferenceFieldsEditTextPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetSummary() *string { return v.Summary }
+
+// GetVisible returns SourcePreferenceFieldsEditTextPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetVisible() bool { return v.Visible }
+
+// GetEnabled returns SourcePreferenceFieldsEditTextPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetEnabled() bool { return v.Enabled }
+
+// GetDialogTitle returns SourcePreferenceFieldsEditTextPreference.DialogTitle, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetDialogTitle() *string { return v.DialogTitle }
+
+// GetDialogMessage returns SourcePreferenceFieldsEditTextPreference.DialogMessage, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetDialogMessage() *string { return v.DialogMessage }
+
+// GetTextDefault returns SourcePreferenceFieldsEditTextPreference.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetTextDefault() *string { return v.TextDefault }
+
+// GetTextValue returns SourcePreferenceFieldsEditTextPreference.TextValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsEditTextPreference) GetTextValue() *string { return v.TextValue }
+
+// SourcePreferenceFields includes the GraphQL fields of ListPreference requested by the fragment SourcePreferenceFields.
+type SourcePreferenceFieldsListPreference struct {
+	Typename    *string  `json:"__typename"`
+	Key         *string  `json:"key"`
+	Title       *string  `json:"title"`
+	Summary     *string  `json:"summary"`
+	Visible     bool     `json:"visible"`
+	Enabled     bool     `json:"enabled"`
+	Entries     []string `json:"entries"`
+	EntryValues []string `json:"entryValues"`
+	ListDefault *string  `json:"listDefault"`
+	ListValue   *string  `json:"listValue"`
+}
+
+// GetTypename returns SourcePreferenceFieldsListPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetTypename() *string { return v.Typename }
+
+// GetKey returns SourcePreferenceFieldsListPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetKey() *string { return v.Key }
+
+// GetTitle returns SourcePreferenceFieldsListPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetTitle() *string { return v.Title }
+
+// GetSummary returns SourcePreferenceFieldsListPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetSummary() *string { return v.Summary }
+
+// GetVisible returns SourcePreferenceFieldsListPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetVisible() bool { return v.Visible }
+
+// GetEnabled returns SourcePreferenceFieldsListPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetEnabled() bool { return v.Enabled }
+
+// GetEntries returns SourcePreferenceFieldsListPreference.Entries, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetEntries() []string { return v.Entries }
+
+// GetEntryValues returns SourcePreferenceFieldsListPreference.EntryValues, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetEntryValues() []string { return v.EntryValues }
+
+// GetListDefault returns SourcePreferenceFieldsListPreference.ListDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetListDefault() *string { return v.ListDefault }
+
+// GetListValue returns SourcePreferenceFieldsListPreference.ListValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsListPreference) GetListValue() *string { return v.ListValue }
+
+// SourcePreferenceFields includes the GraphQL fields of MultiSelectListPreference requested by the fragment SourcePreferenceFields.
+type SourcePreferenceFieldsMultiSelectListPreference struct {
+	Typename      *string  `json:"__typename"`
+	Key           *string  `json:"key"`
+	Title         *string  `json:"title"`
+	Summary       *string  `json:"summary"`
+	Visible       bool     `json:"visible"`
+	Enabled       bool     `json:"enabled"`
+	DialogTitle   *string  `json:"dialogTitle"`
+	DialogMessage *string  `json:"dialogMessage"`
+	Entries       []string `json:"entries"`
+	EntryValues   []string `json:"entryValues"`
+	MultiDefault  []string `json:"multiDefault"`
+	MultiValue    []string `json:"multiValue"`
+}
+
+// GetTypename returns SourcePreferenceFieldsMultiSelectListPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetTypename() *string { return v.Typename }
+
+// GetKey returns SourcePreferenceFieldsMultiSelectListPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetKey() *string { return v.Key }
+
+// GetTitle returns SourcePreferenceFieldsMultiSelectListPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetTitle() *string { return v.Title }
+
+// GetSummary returns SourcePreferenceFieldsMultiSelectListPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetSummary() *string { return v.Summary }
+
+// GetVisible returns SourcePreferenceFieldsMultiSelectListPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetVisible() bool { return v.Visible }
+
+// GetEnabled returns SourcePreferenceFieldsMultiSelectListPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetEnabled() bool { return v.Enabled }
+
+// GetDialogTitle returns SourcePreferenceFieldsMultiSelectListPreference.DialogTitle, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetDialogTitle() *string {
+	return v.DialogTitle
+}
+
+// GetDialogMessage returns SourcePreferenceFieldsMultiSelectListPreference.DialogMessage, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetDialogMessage() *string {
+	return v.DialogMessage
+}
+
+// GetEntries returns SourcePreferenceFieldsMultiSelectListPreference.Entries, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetEntries() []string { return v.Entries }
+
+// GetEntryValues returns SourcePreferenceFieldsMultiSelectListPreference.EntryValues, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetEntryValues() []string {
+	return v.EntryValues
+}
+
+// GetMultiDefault returns SourcePreferenceFieldsMultiSelectListPreference.MultiDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetMultiDefault() []string {
+	return v.MultiDefault
+}
+
+// GetMultiValue returns SourcePreferenceFieldsMultiSelectListPreference.MultiValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsMultiSelectListPreference) GetMultiValue() []string {
+	return v.MultiValue
+}
+
+// SourcePreferenceFields includes the GraphQL fields of SwitchPreference requested by the fragment SourcePreferenceFields.
+type SourcePreferenceFieldsSwitchPreference struct {
+	Typename      *string `json:"__typename"`
+	Key           *string `json:"key"`
+	Title         *string `json:"title"`
+	Summary       *string `json:"summary"`
+	Visible       bool    `json:"visible"`
+	Enabled       bool    `json:"enabled"`
+	SwitchDefault bool    `json:"switchDefault"`
+	SwitchValue   *bool   `json:"switchValue"`
+}
+
+// GetTypename returns SourcePreferenceFieldsSwitchPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetTypename() *string { return v.Typename }
+
+// GetKey returns SourcePreferenceFieldsSwitchPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetKey() *string { return v.Key }
+
+// GetTitle returns SourcePreferenceFieldsSwitchPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetTitle() *string { return v.Title }
+
+// GetSummary returns SourcePreferenceFieldsSwitchPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetSummary() *string { return v.Summary }
+
+// GetVisible returns SourcePreferenceFieldsSwitchPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetVisible() bool { return v.Visible }
+
+// GetEnabled returns SourcePreferenceFieldsSwitchPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetEnabled() bool { return v.Enabled }
+
+// GetSwitchDefault returns SourcePreferenceFieldsSwitchPreference.SwitchDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetSwitchDefault() bool { return v.SwitchDefault }
+
+// GetSwitchValue returns SourcePreferenceFieldsSwitchPreference.SwitchValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferenceFieldsSwitchPreference) GetSwitchValue() *bool { return v.SwitchValue }
+
+// SourcePreferencesResponse is returned by SourcePreferences on success.
+type SourcePreferencesResponse struct {
+	Source SourcePreferencesSourceSourceType `json:"source"`
+}
+
+// GetSource returns SourcePreferencesResponse.Source, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesResponse) GetSource() SourcePreferencesSourceSourceType { return v.Source }
+
+// SourcePreferencesSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type SourcePreferencesSourceSourceType struct {
+	Id          string                                                   `json:"id"`
+	DisplayName string                                                   `json:"displayName"`
+	Preferences []SourcePreferencesSourceSourceTypePreferencesPreference `json:"-"`
+}
+
+// GetId returns SourcePreferencesSourceSourceType.Id, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceType) GetId() string { return v.Id }
+
+// GetDisplayName returns SourcePreferencesSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceType) GetDisplayName() string { return v.DisplayName }
+
+// GetPreferences returns SourcePreferencesSourceSourceType.Preferences, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceType) GetPreferences() []SourcePreferencesSourceSourceTypePreferencesPreference {
+	return v.Preferences
+}
+
+func (v *SourcePreferencesSourceSourceType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourcePreferencesSourceSourceType
+		Preferences []json.RawMessage `json:"preferences"`
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourcePreferencesSourceSourceType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	{
+		dst := &v.Preferences
+		src := firstPass.Preferences
+		*dst = make(
+			[]SourcePreferencesSourceSourceTypePreferencesPreference,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			if len(src) != 0 && string(src) != "null" {
+				err = __unmarshalSourcePreferencesSourceSourceTypePreferencesPreference(
+					src, dst)
+				if err != nil {
+					return fmt.Errorf(
+						"unable to unmarshal SourcePreferencesSourceSourceType.Preferences: %w", err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type __premarshalSourcePreferencesSourceSourceType struct {
+	Id string `json:"id"`
+
+	DisplayName string `json:"displayName"`
+
+	Preferences []json.RawMessage `json:"preferences"`
+}
+
+func (v *SourcePreferencesSourceSourceType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourcePreferencesSourceSourceType) __premarshalJSON() (*__premarshalSourcePreferencesSourceSourceType, error) {
+	var retval __premarshalSourcePreferencesSourceSourceType
+
+	retval.Id = v.Id
+	retval.DisplayName = v.DisplayName
+	{
+
+		dst := &retval.Preferences
+		src := v.Preferences
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalSourcePreferencesSourceSourceTypePreferencesPreference(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal SourcePreferencesSourceSourceType.Preferences: %w", err)
+			}
+		}
+	}
+	return &retval, nil
+}
+
+// SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference includes the requested fields of the GraphQL type CheckBoxPreference.
+type SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference struct {
+	Typename                                 *string `json:"__typename"`
+	SourcePreferenceFieldsCheckBoxPreference `json:"-"`
+}
+
+// GetTypename returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Key
+}
+
+// GetTitle returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Title
+}
+
+// GetSummary returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Summary
+}
+
+// GetVisible returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Visible
+}
+
+// GetEnabled returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Enabled
+}
+
+// GetCheckDefault returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.CheckDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetCheckDefault() bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.CheckDefault
+}
+
+// GetCheckValue returns SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference.CheckValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) GetCheckValue() *bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.CheckValue
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsCheckBoxPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourcePreferencesSourceSourceTypePreferencesCheckBoxPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	CheckDefault bool `json:"checkDefault"`
+
+	CheckValue *bool `json:"checkValue"`
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) __premarshalJSON() (*__premarshalSourcePreferencesSourceSourceTypePreferencesCheckBoxPreference, error) {
+	var retval __premarshalSourcePreferencesSourceSourceTypePreferencesCheckBoxPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsCheckBoxPreference.Key
+	retval.Title = v.SourcePreferenceFieldsCheckBoxPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsCheckBoxPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsCheckBoxPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsCheckBoxPreference.Enabled
+	retval.CheckDefault = v.SourcePreferenceFieldsCheckBoxPreference.CheckDefault
+	retval.CheckValue = v.SourcePreferenceFieldsCheckBoxPreference.CheckValue
+	return &retval, nil
+}
+
+// SourcePreferencesSourceSourceTypePreferencesEditTextPreference includes the requested fields of the GraphQL type EditTextPreference.
+type SourcePreferencesSourceSourceTypePreferencesEditTextPreference struct {
+	Typename                                 *string `json:"__typename"`
+	SourcePreferenceFieldsEditTextPreference `json:"-"`
+}
+
+// GetTypename returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.Key
+}
+
+// GetTitle returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.Title
+}
+
+// GetSummary returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.Summary
+}
+
+// GetVisible returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsEditTextPreference.Visible
+}
+
+// GetEnabled returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsEditTextPreference.Enabled
+}
+
+// GetDialogTitle returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.DialogTitle, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetDialogTitle() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.DialogTitle
+}
+
+// GetDialogMessage returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.DialogMessage, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetDialogMessage() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.DialogMessage
+}
+
+// GetTextDefault returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.TextDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetTextDefault() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.TextDefault
+}
+
+// GetTextValue returns SourcePreferencesSourceSourceTypePreferencesEditTextPreference.TextValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) GetTextValue() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.TextValue
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourcePreferencesSourceSourceTypePreferencesEditTextPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourcePreferencesSourceSourceTypePreferencesEditTextPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsEditTextPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourcePreferencesSourceSourceTypePreferencesEditTextPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	DialogTitle *string `json:"dialogTitle"`
+
+	DialogMessage *string `json:"dialogMessage"`
+
+	TextDefault *string `json:"textDefault"`
+
+	TextValue *string `json:"textValue"`
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) __premarshalJSON() (*__premarshalSourcePreferencesSourceSourceTypePreferencesEditTextPreference, error) {
+	var retval __premarshalSourcePreferencesSourceSourceTypePreferencesEditTextPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsEditTextPreference.Key
+	retval.Title = v.SourcePreferenceFieldsEditTextPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsEditTextPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsEditTextPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsEditTextPreference.Enabled
+	retval.DialogTitle = v.SourcePreferenceFieldsEditTextPreference.DialogTitle
+	retval.DialogMessage = v.SourcePreferenceFieldsEditTextPreference.DialogMessage
+	retval.TextDefault = v.SourcePreferenceFieldsEditTextPreference.TextDefault
+	retval.TextValue = v.SourcePreferenceFieldsEditTextPreference.TextValue
+	return &retval, nil
+}
+
+// SourcePreferencesSourceSourceTypePreferencesListPreference includes the requested fields of the GraphQL type ListPreference.
+type SourcePreferencesSourceSourceTypePreferencesListPreference struct {
+	Typename                             *string `json:"__typename"`
+	SourcePreferenceFieldsListPreference `json:"-"`
+}
+
+// GetTypename returns SourcePreferencesSourceSourceTypePreferencesListPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns SourcePreferencesSourceSourceTypePreferencesListPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsListPreference.Key
+}
+
+// GetTitle returns SourcePreferencesSourceSourceTypePreferencesListPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsListPreference.Title
+}
+
+// GetSummary returns SourcePreferencesSourceSourceTypePreferencesListPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsListPreference.Summary
+}
+
+// GetVisible returns SourcePreferencesSourceSourceTypePreferencesListPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsListPreference.Visible
+}
+
+// GetEnabled returns SourcePreferencesSourceSourceTypePreferencesListPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsListPreference.Enabled
+}
+
+// GetEntries returns SourcePreferencesSourceSourceTypePreferencesListPreference.Entries, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetEntries() []string {
+	return v.SourcePreferenceFieldsListPreference.Entries
+}
+
+// GetEntryValues returns SourcePreferencesSourceSourceTypePreferencesListPreference.EntryValues, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetEntryValues() []string {
+	return v.SourcePreferenceFieldsListPreference.EntryValues
+}
+
+// GetListDefault returns SourcePreferencesSourceSourceTypePreferencesListPreference.ListDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetListDefault() *string {
+	return v.SourcePreferenceFieldsListPreference.ListDefault
+}
+
+// GetListValue returns SourcePreferencesSourceSourceTypePreferencesListPreference.ListValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) GetListValue() *string {
+	return v.SourcePreferenceFieldsListPreference.ListValue
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourcePreferencesSourceSourceTypePreferencesListPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourcePreferencesSourceSourceTypePreferencesListPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsListPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourcePreferencesSourceSourceTypePreferencesListPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	Entries []string `json:"entries"`
+
+	EntryValues []string `json:"entryValues"`
+
+	ListDefault *string `json:"listDefault"`
+
+	ListValue *string `json:"listValue"`
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) __premarshalJSON() (*__premarshalSourcePreferencesSourceSourceTypePreferencesListPreference, error) {
+	var retval __premarshalSourcePreferencesSourceSourceTypePreferencesListPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsListPreference.Key
+	retval.Title = v.SourcePreferenceFieldsListPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsListPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsListPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsListPreference.Enabled
+	retval.Entries = v.SourcePreferenceFieldsListPreference.Entries
+	retval.EntryValues = v.SourcePreferenceFieldsListPreference.EntryValues
+	retval.ListDefault = v.SourcePreferenceFieldsListPreference.ListDefault
+	retval.ListValue = v.SourcePreferenceFieldsListPreference.ListValue
+	return &retval, nil
+}
+
+// SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference includes the requested fields of the GraphQL type MultiSelectListPreference.
+type SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference struct {
+	Typename                                        *string `json:"__typename"`
+	SourcePreferenceFieldsMultiSelectListPreference `json:"-"`
+}
+
+// GetTypename returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Key
+}
+
+// GetTitle returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Title
+}
+
+// GetSummary returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Summary
+}
+
+// GetVisible returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Visible
+}
+
+// GetEnabled returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Enabled
+}
+
+// GetDialogTitle returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.DialogTitle, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetDialogTitle() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.DialogTitle
+}
+
+// GetDialogMessage returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.DialogMessage, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetDialogMessage() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.DialogMessage
+}
+
+// GetEntries returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.Entries, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetEntries() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Entries
+}
+
+// GetEntryValues returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.EntryValues, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetEntryValues() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.EntryValues
+}
+
+// GetMultiDefault returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.MultiDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetMultiDefault() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.MultiDefault
+}
+
+// GetMultiValue returns SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference.MultiValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) GetMultiValue() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.MultiValue
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsMultiSelectListPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	DialogTitle *string `json:"dialogTitle"`
+
+	DialogMessage *string `json:"dialogMessage"`
+
+	Entries []string `json:"entries"`
+
+	EntryValues []string `json:"entryValues"`
+
+	MultiDefault []string `json:"multiDefault"`
+
+	MultiValue []string `json:"multiValue"`
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) __premarshalJSON() (*__premarshalSourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference, error) {
+	var retval __premarshalSourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsMultiSelectListPreference.Key
+	retval.Title = v.SourcePreferenceFieldsMultiSelectListPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsMultiSelectListPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsMultiSelectListPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsMultiSelectListPreference.Enabled
+	retval.DialogTitle = v.SourcePreferenceFieldsMultiSelectListPreference.DialogTitle
+	retval.DialogMessage = v.SourcePreferenceFieldsMultiSelectListPreference.DialogMessage
+	retval.Entries = v.SourcePreferenceFieldsMultiSelectListPreference.Entries
+	retval.EntryValues = v.SourcePreferenceFieldsMultiSelectListPreference.EntryValues
+	retval.MultiDefault = v.SourcePreferenceFieldsMultiSelectListPreference.MultiDefault
+	retval.MultiValue = v.SourcePreferenceFieldsMultiSelectListPreference.MultiValue
+	return &retval, nil
+}
+
+// SourcePreferencesSourceSourceTypePreferencesPreference includes the requested fields of the GraphQL interface Preference.
+//
+// SourcePreferencesSourceSourceTypePreferencesPreference is implemented by the following types:
+// SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference
+// SourcePreferencesSourceSourceTypePreferencesEditTextPreference
+// SourcePreferencesSourceSourceTypePreferencesListPreference
+// SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference
+// SourcePreferencesSourceSourceTypePreferencesSwitchPreference
+type SourcePreferencesSourceSourceTypePreferencesPreference interface {
+	implementsGraphQLInterfaceSourcePreferencesSourceSourceTypePreferencesPreference()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+	SourcePreferenceFields
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference) implementsGraphQLInterfaceSourcePreferencesSourceSourceTypePreferencesPreference() {
+}
+func (v *SourcePreferencesSourceSourceTypePreferencesEditTextPreference) implementsGraphQLInterfaceSourcePreferencesSourceSourceTypePreferencesPreference() {
+}
+func (v *SourcePreferencesSourceSourceTypePreferencesListPreference) implementsGraphQLInterfaceSourcePreferencesSourceSourceTypePreferencesPreference() {
+}
+func (v *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference) implementsGraphQLInterfaceSourcePreferencesSourceSourceTypePreferencesPreference() {
+}
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) implementsGraphQLInterfaceSourcePreferencesSourceSourceTypePreferencesPreference() {
+}
+
+func __unmarshalSourcePreferencesSourceSourceTypePreferencesPreference(b []byte, v *SourcePreferencesSourceSourceTypePreferencesPreference) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxPreference":
+		*v = new(SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference)
+		return json.Unmarshal(b, *v)
+	case "EditTextPreference":
+		*v = new(SourcePreferencesSourceSourceTypePreferencesEditTextPreference)
+		return json.Unmarshal(b, *v)
+	case "ListPreference":
+		*v = new(SourcePreferencesSourceSourceTypePreferencesListPreference)
+		return json.Unmarshal(b, *v)
+	case "MultiSelectListPreference":
+		*v = new(SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference)
+		return json.Unmarshal(b, *v)
+	case "SwitchPreference":
+		*v = new(SourcePreferencesSourceSourceTypePreferencesSwitchPreference)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Preference.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for SourcePreferencesSourceSourceTypePreferencesPreference: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalSourcePreferencesSourceSourceTypePreferencesPreference(v *SourcePreferencesSourceSourceTypePreferencesPreference) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *SourcePreferencesSourceSourceTypePreferencesCheckBoxPreference:
+		typename = "CheckBoxPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourcePreferencesSourceSourceTypePreferencesCheckBoxPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourcePreferencesSourceSourceTypePreferencesEditTextPreference:
+		typename = "EditTextPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourcePreferencesSourceSourceTypePreferencesEditTextPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourcePreferencesSourceSourceTypePreferencesListPreference:
+		typename = "ListPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourcePreferencesSourceSourceTypePreferencesListPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference:
+		typename = "MultiSelectListPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourcePreferencesSourceSourceTypePreferencesMultiSelectListPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *SourcePreferencesSourceSourceTypePreferencesSwitchPreference:
+		typename = "SwitchPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalSourcePreferencesSourceSourceTypePreferencesSwitchPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for SourcePreferencesSourceSourceTypePreferencesPreference: "%T"`, v)
+	}
+}
+
+// SourcePreferencesSourceSourceTypePreferencesSwitchPreference includes the requested fields of the GraphQL type SwitchPreference.
+type SourcePreferencesSourceSourceTypePreferencesSwitchPreference struct {
+	Typename                               *string `json:"__typename"`
+	SourcePreferenceFieldsSwitchPreference `json:"-"`
+}
+
+// GetTypename returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.Typename, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.Key, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsSwitchPreference.Key
+}
+
+// GetTitle returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.Title, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsSwitchPreference.Title
+}
+
+// GetSummary returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.Summary, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsSwitchPreference.Summary
+}
+
+// GetVisible returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.Visible, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsSwitchPreference.Visible
+}
+
+// GetEnabled returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsSwitchPreference.Enabled
+}
+
+// GetSwitchDefault returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.SwitchDefault, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetSwitchDefault() bool {
+	return v.SourcePreferenceFieldsSwitchPreference.SwitchDefault
+}
+
+// GetSwitchValue returns SourcePreferencesSourceSourceTypePreferencesSwitchPreference.SwitchValue, and is useful for accessing the field via an interface.
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) GetSwitchValue() *bool {
+	return v.SourcePreferenceFieldsSwitchPreference.SwitchValue
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SourcePreferencesSourceSourceTypePreferencesSwitchPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SourcePreferencesSourceSourceTypePreferencesSwitchPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsSwitchPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSourcePreferencesSourceSourceTypePreferencesSwitchPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	SwitchDefault bool `json:"switchDefault"`
+
+	SwitchValue *bool `json:"switchValue"`
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SourcePreferencesSourceSourceTypePreferencesSwitchPreference) __premarshalJSON() (*__premarshalSourcePreferencesSourceSourceTypePreferencesSwitchPreference, error) {
+	var retval __premarshalSourcePreferencesSourceSourceTypePreferencesSwitchPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsSwitchPreference.Key
+	retval.Title = v.SourcePreferenceFieldsSwitchPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsSwitchPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsSwitchPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsSwitchPreference.Enabled
+	retval.SwitchDefault = v.SourcePreferenceFieldsSwitchPreference.SwitchDefault
+	retval.SwitchValue = v.SourcePreferenceFieldsSwitchPreference.SwitchValue
+	return &retval, nil
+}
+
 // SourcesResponse is returned by Sources on success.
 type SourcesResponse struct {
 	Sources SourcesSourcesSourceNodeList `json:"sources"`
@@ -2291,6 +10070,20 @@ func (v *StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus) GetSta
 	return v.State
 }
 
+type TriState string
+
+const (
+	TriStateIgnore  TriState = "IGNORE"
+	TriStateInclude TriState = "INCLUDE"
+	TriStateExclude TriState = "EXCLUDE"
+)
+
+var AllTriState = []TriState{
+	TriStateIgnore,
+	TriStateInclude,
+	TriStateExclude,
+}
+
 type UpdateExtensionPatchInput struct {
 	Install   *bool `json:"install"`
 	Uninstall *bool `json:"uninstall"`
@@ -2356,6 +10149,875 @@ func (v *UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdate
 // GetTotalJobs returns UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType.TotalJobs, and is useful for accessing the field via an interface.
 func (v *UpdateLibraryUpdateLibraryUpdateLibraryPayloadUpdateStatusLibraryUpdateStatusJobsInfoUpdaterJobsInfoType) GetTotalJobs() int {
 	return v.TotalJobs
+}
+
+// UpdateSourcePreferenceResponse is returned by UpdateSourcePreference on success.
+type UpdateSourcePreferenceResponse struct {
+	UpdateSourcePreference *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayload `json:"updateSourcePreference"`
+}
+
+// GetUpdateSourcePreference returns UpdateSourcePreferenceResponse.UpdateSourcePreference, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceResponse) GetUpdateSourcePreference() *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayload {
+	return v.UpdateSourcePreference
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayload includes the requested fields of the GraphQL type UpdateSourcePreferencePayload.
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayload struct {
+	Source UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType `json:"source"`
+}
+
+// GetSource returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayload.Source, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayload) GetSource() UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType {
+	return v.Source
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType struct {
+	Id          string                                                                                                           `json:"id"`
+	Preferences []UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference `json:"-"`
+}
+
+// GetId returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType.Id, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType) GetId() string {
+	return v.Id
+}
+
+// GetPreferences returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType.Preferences, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType) GetPreferences() []UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference {
+	return v.Preferences
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType
+		Preferences []json.RawMessage `json:"preferences"`
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	{
+		dst := &v.Preferences
+		src := firstPass.Preferences
+		*dst = make(
+			[]UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			if len(src) != 0 && string(src) != "null" {
+				err = __unmarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference(
+					src, dst)
+				if err != nil {
+					return fmt.Errorf(
+						"unable to unmarshal UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType.Preferences: %w", err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType struct {
+	Id string `json:"id"`
+
+	Preferences []json.RawMessage `json:"preferences"`
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType) __premarshalJSON() (*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType, error) {
+	var retval __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType
+
+	retval.Id = v.Id
+	{
+
+		dst := &retval.Preferences
+		src := v.Preferences
+		*dst = make(
+			[]json.RawMessage,
+			len(src))
+		for i, src := range src {
+			dst := &(*dst)[i]
+			var err error
+			*dst, err = __marshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference(
+				&src)
+			if err != nil {
+				return nil, fmt.Errorf(
+					"unable to marshal UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceType.Preferences: %w", err)
+			}
+		}
+	}
+	return &retval, nil
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference includes the requested fields of the GraphQL type CheckBoxPreference.
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference struct {
+	Typename                                 *string `json:"__typename"`
+	SourcePreferenceFieldsCheckBoxPreference `json:"-"`
+}
+
+// GetTypename returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.Typename, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.Key, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Key
+}
+
+// GetTitle returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.Title, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Title
+}
+
+// GetSummary returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.Summary, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Summary
+}
+
+// GetVisible returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.Visible, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Visible
+}
+
+// GetEnabled returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.Enabled
+}
+
+// GetCheckDefault returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.CheckDefault, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetCheckDefault() bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.CheckDefault
+}
+
+// GetCheckValue returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference.CheckValue, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) GetCheckValue() *bool {
+	return v.SourcePreferenceFieldsCheckBoxPreference.CheckValue
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsCheckBoxPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	CheckDefault bool `json:"checkDefault"`
+
+	CheckValue *bool `json:"checkValue"`
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) __premarshalJSON() (*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference, error) {
+	var retval __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsCheckBoxPreference.Key
+	retval.Title = v.SourcePreferenceFieldsCheckBoxPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsCheckBoxPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsCheckBoxPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsCheckBoxPreference.Enabled
+	retval.CheckDefault = v.SourcePreferenceFieldsCheckBoxPreference.CheckDefault
+	retval.CheckValue = v.SourcePreferenceFieldsCheckBoxPreference.CheckValue
+	return &retval, nil
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference includes the requested fields of the GraphQL type EditTextPreference.
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference struct {
+	Typename                                 *string `json:"__typename"`
+	SourcePreferenceFieldsEditTextPreference `json:"-"`
+}
+
+// GetTypename returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.Typename, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.Key, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.Key
+}
+
+// GetTitle returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.Title, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.Title
+}
+
+// GetSummary returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.Summary, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.Summary
+}
+
+// GetVisible returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.Visible, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsEditTextPreference.Visible
+}
+
+// GetEnabled returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsEditTextPreference.Enabled
+}
+
+// GetDialogTitle returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.DialogTitle, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetDialogTitle() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.DialogTitle
+}
+
+// GetDialogMessage returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.DialogMessage, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetDialogMessage() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.DialogMessage
+}
+
+// GetTextDefault returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.TextDefault, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetTextDefault() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.TextDefault
+}
+
+// GetTextValue returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference.TextValue, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) GetTextValue() *string {
+	return v.SourcePreferenceFieldsEditTextPreference.TextValue
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsEditTextPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	DialogTitle *string `json:"dialogTitle"`
+
+	DialogMessage *string `json:"dialogMessage"`
+
+	TextDefault *string `json:"textDefault"`
+
+	TextValue *string `json:"textValue"`
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) __premarshalJSON() (*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference, error) {
+	var retval __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsEditTextPreference.Key
+	retval.Title = v.SourcePreferenceFieldsEditTextPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsEditTextPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsEditTextPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsEditTextPreference.Enabled
+	retval.DialogTitle = v.SourcePreferenceFieldsEditTextPreference.DialogTitle
+	retval.DialogMessage = v.SourcePreferenceFieldsEditTextPreference.DialogMessage
+	retval.TextDefault = v.SourcePreferenceFieldsEditTextPreference.TextDefault
+	retval.TextValue = v.SourcePreferenceFieldsEditTextPreference.TextValue
+	return &retval, nil
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference includes the requested fields of the GraphQL type ListPreference.
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference struct {
+	Typename                             *string `json:"__typename"`
+	SourcePreferenceFieldsListPreference `json:"-"`
+}
+
+// GetTypename returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.Typename, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.Key, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsListPreference.Key
+}
+
+// GetTitle returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.Title, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsListPreference.Title
+}
+
+// GetSummary returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.Summary, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsListPreference.Summary
+}
+
+// GetVisible returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.Visible, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsListPreference.Visible
+}
+
+// GetEnabled returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsListPreference.Enabled
+}
+
+// GetEntries returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.Entries, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetEntries() []string {
+	return v.SourcePreferenceFieldsListPreference.Entries
+}
+
+// GetEntryValues returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.EntryValues, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetEntryValues() []string {
+	return v.SourcePreferenceFieldsListPreference.EntryValues
+}
+
+// GetListDefault returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.ListDefault, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetListDefault() *string {
+	return v.SourcePreferenceFieldsListPreference.ListDefault
+}
+
+// GetListValue returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference.ListValue, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) GetListValue() *string {
+	return v.SourcePreferenceFieldsListPreference.ListValue
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsListPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	Entries []string `json:"entries"`
+
+	EntryValues []string `json:"entryValues"`
+
+	ListDefault *string `json:"listDefault"`
+
+	ListValue *string `json:"listValue"`
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) __premarshalJSON() (*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference, error) {
+	var retval __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsListPreference.Key
+	retval.Title = v.SourcePreferenceFieldsListPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsListPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsListPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsListPreference.Enabled
+	retval.Entries = v.SourcePreferenceFieldsListPreference.Entries
+	retval.EntryValues = v.SourcePreferenceFieldsListPreference.EntryValues
+	retval.ListDefault = v.SourcePreferenceFieldsListPreference.ListDefault
+	retval.ListValue = v.SourcePreferenceFieldsListPreference.ListValue
+	return &retval, nil
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference includes the requested fields of the GraphQL type MultiSelectListPreference.
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference struct {
+	Typename                                        *string `json:"__typename"`
+	SourcePreferenceFieldsMultiSelectListPreference `json:"-"`
+}
+
+// GetTypename returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.Typename, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.Key, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Key
+}
+
+// GetTitle returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.Title, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Title
+}
+
+// GetSummary returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.Summary, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Summary
+}
+
+// GetVisible returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.Visible, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Visible
+}
+
+// GetEnabled returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Enabled
+}
+
+// GetDialogTitle returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.DialogTitle, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetDialogTitle() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.DialogTitle
+}
+
+// GetDialogMessage returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.DialogMessage, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetDialogMessage() *string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.DialogMessage
+}
+
+// GetEntries returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.Entries, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetEntries() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.Entries
+}
+
+// GetEntryValues returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.EntryValues, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetEntryValues() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.EntryValues
+}
+
+// GetMultiDefault returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.MultiDefault, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetMultiDefault() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.MultiDefault
+}
+
+// GetMultiValue returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference.MultiValue, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) GetMultiValue() []string {
+	return v.SourcePreferenceFieldsMultiSelectListPreference.MultiValue
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsMultiSelectListPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	DialogTitle *string `json:"dialogTitle"`
+
+	DialogMessage *string `json:"dialogMessage"`
+
+	Entries []string `json:"entries"`
+
+	EntryValues []string `json:"entryValues"`
+
+	MultiDefault []string `json:"multiDefault"`
+
+	MultiValue []string `json:"multiValue"`
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) __premarshalJSON() (*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference, error) {
+	var retval __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsMultiSelectListPreference.Key
+	retval.Title = v.SourcePreferenceFieldsMultiSelectListPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsMultiSelectListPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsMultiSelectListPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsMultiSelectListPreference.Enabled
+	retval.DialogTitle = v.SourcePreferenceFieldsMultiSelectListPreference.DialogTitle
+	retval.DialogMessage = v.SourcePreferenceFieldsMultiSelectListPreference.DialogMessage
+	retval.Entries = v.SourcePreferenceFieldsMultiSelectListPreference.Entries
+	retval.EntryValues = v.SourcePreferenceFieldsMultiSelectListPreference.EntryValues
+	retval.MultiDefault = v.SourcePreferenceFieldsMultiSelectListPreference.MultiDefault
+	retval.MultiValue = v.SourcePreferenceFieldsMultiSelectListPreference.MultiValue
+	return &retval, nil
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference includes the requested fields of the GraphQL interface Preference.
+//
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference is implemented by the following types:
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference interface {
+	implementsGraphQLInterfaceUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference()
+	// GetTypename returns the receiver's concrete GraphQL type-name (see interface doc for possible values).
+	GetTypename() *string
+	SourcePreferenceFields
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference) implementsGraphQLInterfaceUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference() {
+}
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference) implementsGraphQLInterfaceUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference() {
+}
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference) implementsGraphQLInterfaceUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference() {
+}
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference) implementsGraphQLInterfaceUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference() {
+}
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) implementsGraphQLInterfaceUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference() {
+}
+
+func __unmarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference(b []byte, v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference) error {
+	if string(b) == "null" {
+		return nil
+	}
+
+	var tn struct {
+		TypeName string `json:"__typename"`
+	}
+	err := json.Unmarshal(b, &tn)
+	if err != nil {
+		return err
+	}
+
+	switch tn.TypeName {
+	case "CheckBoxPreference":
+		*v = new(UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference)
+		return json.Unmarshal(b, *v)
+	case "EditTextPreference":
+		*v = new(UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference)
+		return json.Unmarshal(b, *v)
+	case "ListPreference":
+		*v = new(UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference)
+		return json.Unmarshal(b, *v)
+	case "MultiSelectListPreference":
+		*v = new(UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference)
+		return json.Unmarshal(b, *v)
+	case "SwitchPreference":
+		*v = new(UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference)
+		return json.Unmarshal(b, *v)
+	case "":
+		return fmt.Errorf(
+			"response was missing Preference.__typename")
+	default:
+		return fmt.Errorf(
+			`unexpected concrete type for UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference: "%v"`, tn.TypeName)
+	}
+}
+
+func __marshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference(v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference) ([]byte, error) {
+
+	var typename string
+	switch v := (*v).(type) {
+	case *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference:
+		typename = "CheckBoxPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesCheckBoxPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference:
+		typename = "EditTextPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesEditTextPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference:
+		typename = "ListPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesListPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference:
+		typename = "MultiSelectListPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesMultiSelectListPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference:
+		typename = "SwitchPreference"
+
+		premarshaled, err := v.__premarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		result := struct {
+			TypeName string `json:"__typename"`
+			*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference
+		}{typename, premarshaled}
+		return json.Marshal(result)
+	case nil:
+		return []byte("null"), nil
+	default:
+		return nil, fmt.Errorf(
+			`unexpected concrete type for UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesPreference: "%T"`, v)
+	}
+}
+
+// UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference includes the requested fields of the GraphQL type SwitchPreference.
+type UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference struct {
+	Typename                               *string `json:"__typename"`
+	SourcePreferenceFieldsSwitchPreference `json:"-"`
+}
+
+// GetTypename returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.Typename, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetTypename() *string {
+	return v.Typename
+}
+
+// GetKey returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.Key, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetKey() *string {
+	return v.SourcePreferenceFieldsSwitchPreference.Key
+}
+
+// GetTitle returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.Title, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetTitle() *string {
+	return v.SourcePreferenceFieldsSwitchPreference.Title
+}
+
+// GetSummary returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.Summary, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetSummary() *string {
+	return v.SourcePreferenceFieldsSwitchPreference.Summary
+}
+
+// GetVisible returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.Visible, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetVisible() bool {
+	return v.SourcePreferenceFieldsSwitchPreference.Visible
+}
+
+// GetEnabled returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.Enabled, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetEnabled() bool {
+	return v.SourcePreferenceFieldsSwitchPreference.Enabled
+}
+
+// GetSwitchDefault returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.SwitchDefault, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetSwitchDefault() bool {
+	return v.SourcePreferenceFieldsSwitchPreference.SwitchDefault
+}
+
+// GetSwitchValue returns UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference.SwitchValue, and is useful for accessing the field via an interface.
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) GetSwitchValue() *bool {
+	return v.SourcePreferenceFieldsSwitchPreference.SwitchValue
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SourcePreferenceFieldsSwitchPreference)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference struct {
+	Typename *string `json:"__typename"`
+
+	Key *string `json:"key"`
+
+	Title *string `json:"title"`
+
+	Summary *string `json:"summary"`
+
+	Visible bool `json:"visible"`
+
+	Enabled bool `json:"enabled"`
+
+	SwitchDefault bool `json:"switchDefault"`
+
+	SwitchValue *bool `json:"switchValue"`
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *UpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference) __premarshalJSON() (*__premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference, error) {
+	var retval __premarshalUpdateSourcePreferenceUpdateSourcePreferenceUpdateSourcePreferencePayloadSourceSourceTypePreferencesSwitchPreference
+
+	retval.Typename = v.Typename
+	retval.Key = v.SourcePreferenceFieldsSwitchPreference.Key
+	retval.Title = v.SourcePreferenceFieldsSwitchPreference.Title
+	retval.Summary = v.SourcePreferenceFieldsSwitchPreference.Summary
+	retval.Visible = v.SourcePreferenceFieldsSwitchPreference.Visible
+	retval.Enabled = v.SourcePreferenceFieldsSwitchPreference.Enabled
+	retval.SwitchDefault = v.SourcePreferenceFieldsSwitchPreference.SwitchDefault
+	retval.SwitchValue = v.SourcePreferenceFieldsSwitchPreference.SwitchValue
+	return &retval, nil
 }
 
 // UpdateStatusLibraryUpdateStatus includes the requested fields of the GraphQL type LibraryUpdateStatus.
@@ -2619,10 +11281,11 @@ func (v *__EnqueueDownloadsInput) GetIds() []int { return v.Ids }
 
 // __FetchSourceMangaInput is used internally by genqlient
 type __FetchSourceMangaInput struct {
-	Source string               `json:"source"`
-	Kind   FetchSourceMangaType `json:"kind"`
-	Page   int                  `json:"page"`
-	Query  *string              `json:"query"`
+	Source  string               `json:"source"`
+	Kind    FetchSourceMangaType `json:"kind"`
+	Page    int                  `json:"page"`
+	Query   *string              `json:"query"`
+	Filters []FilterChangeInput  `json:"filters"`
 }
 
 // GetSource returns __FetchSourceMangaInput.Source, and is useful for accessing the field via an interface.
@@ -2636,6 +11299,9 @@ func (v *__FetchSourceMangaInput) GetPage() int { return v.Page }
 
 // GetQuery returns __FetchSourceMangaInput.Query, and is useful for accessing the field via an interface.
 func (v *__FetchSourceMangaInput) GetQuery() *string { return v.Query }
+
+// GetFilters returns __FetchSourceMangaInput.Filters, and is useful for accessing the field via an interface.
+func (v *__FetchSourceMangaInput) GetFilters() []FilterChangeInput { return v.Filters }
 
 // __HideHistoryInput is used internally by genqlient
 type __HideHistoryInput struct {
@@ -2804,6 +11470,34 @@ func (v *__SetPageBookmarksInput) GetKey() string { return v.Key }
 
 // GetValue returns __SetPageBookmarksInput.Value, and is useful for accessing the field via an interface.
 func (v *__SetPageBookmarksInput) GetValue() string { return v.Value }
+
+// __SourceFiltersInput is used internally by genqlient
+type __SourceFiltersInput struct {
+	Id string `json:"id"`
+}
+
+// GetId returns __SourceFiltersInput.Id, and is useful for accessing the field via an interface.
+func (v *__SourceFiltersInput) GetId() string { return v.Id }
+
+// __SourcePreferencesInput is used internally by genqlient
+type __SourcePreferencesInput struct {
+	Id string `json:"id"`
+}
+
+// GetId returns __SourcePreferencesInput.Id, and is useful for accessing the field via an interface.
+func (v *__SourcePreferencesInput) GetId() string { return v.Id }
+
+// __UpdateSourcePreferenceInput is used internally by genqlient
+type __UpdateSourcePreferenceInput struct {
+	Source string                      `json:"source"`
+	Change SourcePreferenceChangeInput `json:"change"`
+}
+
+// GetSource returns __UpdateSourcePreferenceInput.Source, and is useful for accessing the field via an interface.
+func (v *__UpdateSourcePreferenceInput) GetSource() string { return v.Source }
+
+// GetChange returns __UpdateSourcePreferenceInput.Change, and is useful for accessing the field via an interface.
+func (v *__UpdateSourcePreferenceInput) GetChange() SourcePreferenceChangeInput { return v.Change }
 
 // __UpdatesFeedInput is used internally by genqlient
 type __UpdatesFeedInput struct {
@@ -3352,8 +12046,8 @@ func Extensions(
 
 // The mutation executed by FetchSourceManga.
 const FetchSourceManga_Operation = `
-mutation FetchSourceManga ($source: LongString!, $kind: FetchSourceMangaType!, $page: Int!, $query: String) {
-	fetchSourceManga(input: {source:$source,type:$kind,page:$page,query:$query}) {
+mutation FetchSourceManga ($source: LongString!, $kind: FetchSourceMangaType!, $page: Int!, $query: String, $filters: [FilterChangeInput!]) {
+	fetchSourceManga(input: {source:$source,type:$kind,page:$page,query:$query,filters:$filters}) {
 		hasNextPage
 		mangas {
 			id
@@ -3377,15 +12071,17 @@ func FetchSourceManga(
 	kind FetchSourceMangaType,
 	page int,
 	query *string,
+	filters []FilterChangeInput,
 ) (data_ *FetchSourceMangaResponse, err_ error) {
 	req_ := &graphql.Request{
 		OpName: "FetchSourceManga",
 		Query:  FetchSourceManga_Operation,
 		Variables: &__FetchSourceMangaInput{
-			Source: source,
-			Kind:   kind,
-			Page:   page,
-			Query:  query,
+			Source:  source,
+			Kind:    kind,
+			Page:    page,
+			Query:   query,
+			Filters: filters,
 		},
 	}
 
@@ -4224,6 +12920,209 @@ func SetPageBookmarks(
 	return data_, err_
 }
 
+// The query executed by SourceFilters.
+const SourceFilters_Operation = `
+query SourceFilters ($id: LongString!) {
+	source(id: $id) {
+		id
+		filters {
+			__typename
+			... SourceFilterFields
+			... on GroupFilter {
+				filters {
+					__typename
+					... SourceFilterLevel3
+				}
+			}
+		}
+	}
+}
+fragment SourceFilterFields on Filter {
+	__typename
+	... on TextFilter {
+		name
+		textDefault: default
+	}
+	... on CheckBoxFilter {
+		name
+		checkBoxDefault: default
+	}
+	... on TriStateFilter {
+		name
+		triStateDefault: default
+	}
+	... on SelectFilter {
+		name
+		values
+		selectDefault: default
+	}
+	... on SortFilter {
+		name
+		values
+		sortDefault: default {
+			index
+			ascending
+		}
+	}
+	... on HeaderFilter {
+		name
+	}
+	... on SeparatorFilter {
+		name
+	}
+	... on GroupFilter {
+		name
+	}
+}
+fragment SourceFilterLevel3 on Filter {
+	... SourceFilterFields
+	... on GroupFilter {
+		filters {
+			__typename
+			... SourceFilterLevel2
+		}
+	}
+}
+fragment SourceFilterLevel2 on Filter {
+	... SourceFilterFields
+	... on GroupFilter {
+		filters {
+			__typename
+			... SourceFilterLevel1
+		}
+	}
+}
+fragment SourceFilterLevel1 on Filter {
+	... SourceFilterFields
+	... on GroupFilter {
+		filters {
+			__typename
+			... SourceFilterFields
+		}
+	}
+}
+`
+
+func SourceFilters(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id string,
+) (data_ *SourceFiltersResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SourceFilters",
+		Query:  SourceFilters_Operation,
+		Variables: &__SourceFiltersInput{
+			Id: id,
+		},
+	}
+
+	data_ = &SourceFiltersResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by SourcePreferences.
+const SourcePreferences_Operation = `
+query SourcePreferences ($id: LongString!) {
+	source(id: $id) {
+		id
+		displayName
+		preferences {
+			__typename
+			... SourcePreferenceFields
+		}
+	}
+}
+fragment SourcePreferenceFields on Preference {
+	__typename
+	... on CheckBoxPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		checkDefault: default
+		checkValue: currentValue
+	}
+	... on SwitchPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		switchDefault: default
+		switchValue: currentValue
+	}
+	... on EditTextPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		dialogTitle
+		dialogMessage
+		textDefault: default
+		textValue: currentValue
+	}
+	... on ListPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		entries
+		entryValues
+		listDefault: default
+		listValue: currentValue
+	}
+	... on MultiSelectListPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		dialogTitle
+		dialogMessage
+		entries
+		entryValues
+		multiDefault: default
+		multiValue: currentValue
+	}
+}
+`
+
+func SourcePreferences(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id string,
+) (data_ *SourcePreferencesResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SourcePreferences",
+		Query:  SourcePreferences_Operation,
+		Variables: &__SourcePreferencesInput{
+			Id: id,
+		},
+	}
+
+	data_ = &SourcePreferencesResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by Sources.
 const Sources_Operation = `
 query Sources {
@@ -4355,6 +13254,104 @@ func UpdateLibrary(
 	}
 
 	data_ = &UpdateLibraryResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by UpdateSourcePreference.
+const UpdateSourcePreference_Operation = `
+mutation UpdateSourcePreference ($source: LongString!, $change: SourcePreferenceChangeInput!) {
+	updateSourcePreference(input: {source:$source,change:$change}) {
+		source {
+			id
+			preferences {
+				__typename
+				... SourcePreferenceFields
+			}
+		}
+	}
+}
+fragment SourcePreferenceFields on Preference {
+	__typename
+	... on CheckBoxPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		checkDefault: default
+		checkValue: currentValue
+	}
+	... on SwitchPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		switchDefault: default
+		switchValue: currentValue
+	}
+	... on EditTextPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		dialogTitle
+		dialogMessage
+		textDefault: default
+		textValue: currentValue
+	}
+	... on ListPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		entries
+		entryValues
+		listDefault: default
+		listValue: currentValue
+	}
+	... on MultiSelectListPreference {
+		key
+		title
+		summary
+		visible
+		enabled
+		dialogTitle
+		dialogMessage
+		entries
+		entryValues
+		multiDefault: default
+		multiValue: currentValue
+	}
+}
+`
+
+func UpdateSourcePreference(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	source string,
+	change SourcePreferenceChangeInput,
+) (data_ *UpdateSourcePreferenceResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UpdateSourcePreference",
+		Query:  UpdateSourcePreference_Operation,
+		Variables: &__UpdateSourcePreferenceInput{
+			Source: source,
+			Change: change,
+		},
+	}
+
+	data_ = &UpdateSourcePreferenceResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

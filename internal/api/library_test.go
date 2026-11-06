@@ -36,7 +36,7 @@ func libraryFields(t *testing.T, s *Session) map[int]LibraryMangaFields {
 
 func sourceBadge(t *testing.T, s *Session, id int) bool {
 	t.Helper()
-	r, err := FetchSourceManga(context.Background(), s, "1", FetchSourceMangaTypePopular, 1, nil)
+	r, err := FetchSourceManga(context.Background(), s, "1", FetchSourceMangaTypePopular, 1, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestMangaOverrideIsSharedByQueries(t *testing.T) {
 		}
 	}
 	q := "虚构月兔"
-	r, err := FetchSourceManga(ctx, s, "1", FetchSourceMangaTypeSearch, 1, &q)
+	r, err := FetchSourceManga(ctx, s, "1", FetchSourceMangaTypeSearch, 1, &q, nil)
 	if err != nil || len(r.FetchSourceManga.Mangas) != 2 || r.FetchSourceManga.Mangas[0].Title != "虚构月兔" || r.FetchSourceManga.Mangas[1].Title != "  虚构月兔  " {
 		t.Fatalf("图源搜索没有使用虚构覆盖：%v", err)
 	}

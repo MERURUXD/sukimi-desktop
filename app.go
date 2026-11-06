@@ -91,6 +91,7 @@ type app struct {
 	sysLangs       []string     // 系统的显示语言，扩展语言筛选的默认值用；测试里是空的
 
 	extensionStores *extensionStores
+	sourcePrefs     *sourcePreferences
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
@@ -152,6 +153,7 @@ func (a *app) resetSession() {
 	a.libraryWriting = false
 	a.libraryAdd = nil
 	a.extensionStores = nil
+	a.sourcePrefs = nil
 	a.removeConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}

@@ -17,7 +17,7 @@ const HiddenKey = "suwayomi-web.historyHiddenAt.1"
 
 // serveMore 回答历史、浏览、下载用到的查询；不认识的返回 false，以「!」开头的是报错信息。
 func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
-	for _, serve := range []func(string, map[string]any) (string, bool){f.serveExtensionStores, f.serveExtensions, f.serveBookmarks, f.serveHistoryWrite, f.serveLibraryWrite} {
+	for _, serve := range []func(string, map[string]any) (string, bool){f.serveSourceConfig, f.serveExtensionStores, f.serveExtensions, f.serveBookmarks, f.serveHistoryWrite, f.serveLibraryWrite} {
 		if v, ok := serve(op, vars); ok {
 			return v, true
 		}
@@ -201,6 +201,20 @@ func (f *Server) sourceManga(vars map[string]any) (string, bool) {
 		ids = slices.DeleteFunc(ids, func(id int) bool {
 			return src == NoResultSource || !strings.Contains(f.manga(id).Title, q)
 		})
+		filters := f.filtersFor(vars["source"].(string))
+		changes, _ := vars["filters"].([]any)
+		for _, change := range changes {
+			if err := changeSourceFilter(filters, change); err != nil {
+				return "!" + err.Error(), true
+			}
+		}
+		ids = slices.DeleteFunc(ids, func(id int) bool { return !f.sourceFilterPass(id, filters) })
+		if ascending, sorted := sourceFilterSort(filters); sorted {
+			slices.Sort(ids)
+			if !ascending {
+				slices.Reverse(ids)
+			}
+		}
 	}
 	from := (page - 1) * SourcePageSize
 	var out []string

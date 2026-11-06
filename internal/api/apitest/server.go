@@ -82,6 +82,8 @@ type Server struct {
 	downloadedChapters map[int]bool
 	extensionState     map[string]Extension
 	extensionStores    []ExtensionStore
+	sourceFilters      map[string][]map[string]any
+	sourcePreferences  map[string][]map[string]any
 	removedMangas      map[int]bool
 	libraryAddedAt     map[int]int64
 	mangaState         map[int]Manga

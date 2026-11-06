@@ -105,7 +105,7 @@ func (a *app) searchSources(s *search) {
 			defer func() { <-slots }()
 			ctx, cancel := context.WithTimeout(ctx, searchWaitFor)
 			defer cancel()
-			r, err := api.FetchSourceManga(ctx, sess, src.id, api.FetchSourceMangaTypeSearch, 1, &q)
+			r, err := api.FetchSourceManga(ctx, sess, src.id, api.FetchSourceMangaTypeSearch, 1, &q, nil)
 			return func() {
 				if gen != s.gen {
 					return
@@ -149,7 +149,7 @@ func (a *app) retrySearch(s *search, h *searchHit) {
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, searchWaitFor)
 		defer cancel()
-		r, err := api.FetchSourceManga(ctx, sess, src.id, api.FetchSourceMangaTypeSearch, 1, &q)
+		r, err := api.FetchSourceManga(ctx, sess, src.id, api.FetchSourceMangaTypeSearch, 1, &q, nil)
 		return func() {
 			if gen == s.gen {
 				a.searchDone(s, h, r, err)

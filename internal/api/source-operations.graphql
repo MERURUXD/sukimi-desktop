@@ -1,0 +1,62 @@
+fragment SourceFilterFields on Filter {
+  __typename
+  ... on TextFilter { name textDefault: default }
+  ... on CheckBoxFilter { name checkBoxDefault: default }
+  ... on TriStateFilter { name triStateDefault: default }
+  ... on SelectFilter { name values selectDefault: default }
+  ... on SortFilter { name values sortDefault: default { index ascending } }
+  ... on HeaderFilter { name }
+  ... on SeparatorFilter { name }
+  ... on GroupFilter { name }
+}
+
+fragment SourceFilterLevel1 on Filter {
+  ...SourceFilterFields
+  ... on GroupFilter { filters { ...SourceFilterFields } }
+}
+
+fragment SourceFilterLevel2 on Filter {
+  ...SourceFilterFields
+  ... on GroupFilter { filters { ...SourceFilterLevel1 } }
+}
+
+fragment SourceFilterLevel3 on Filter {
+  ...SourceFilterFields
+  ... on GroupFilter { filters { ...SourceFilterLevel2 } }
+}
+
+query SourceFilters($id: LongString!) {
+  source(id: $id) {
+    id
+    filters {
+      ...SourceFilterFields
+      ... on GroupFilter { filters { ...SourceFilterLevel3 } }
+    }
+  }
+}
+
+fragment SourcePreferenceFields on Preference {
+  __typename
+  ... on CheckBoxPreference { key title summary visible enabled checkDefault: default checkValue: currentValue }
+  ... on SwitchPreference { key title summary visible enabled switchDefault: default switchValue: currentValue }
+  ... on EditTextPreference { key title summary visible enabled dialogTitle dialogMessage textDefault: default textValue: currentValue }
+  ... on ListPreference { key title summary visible enabled entries entryValues listDefault: default listValue: currentValue }
+  ... on MultiSelectListPreference { key title summary visible enabled dialogTitle dialogMessage entries entryValues multiDefault: default multiValue: currentValue }
+}
+
+query SourcePreferences($id: LongString!) {
+  source(id: $id) {
+    id
+    displayName
+    preferences { ...SourcePreferenceFields }
+  }
+}
+
+mutation UpdateSourcePreference($source: LongString!, $change: SourcePreferenceChangeInput!) {
+  updateSourcePreference(input: { source: $source, change: $change }) {
+    source {
+      id
+      preferences { ...SourcePreferenceFields }
+    }
+  }
+}
