@@ -23,7 +23,8 @@ func browseHarness(t *testing.T) *harness {
 // browseShown 把浏览页的行写成「#中文」（分组）和名字。
 func browseShown(h *harness) []string {
 	var out []string
-	for _, r := range h.a.browse.rows(h.a.cfg.PinnedSources) {
+	b := h.a.browse
+	for _, r := range b.rows(h.a.cfg.PinnedSources, b.extLang.current(h.a.defaultExtLangs(b))) {
 		switch {
 		case r.title != "":
 			out = append(out, "#"+r.title)
@@ -49,7 +50,8 @@ func TestBrowseSourcesGroupedPinnedAndFiltered(t *testing.T) {
 	if !slices.Equal(h.a.cfg.PinnedSources, []string{"2"}) {
 		t.Errorf("固定的图源 %q", h.a.cfg.PinnedSources)
 	}
-	h.click("日文")
+	h.click("语言：全部语言")
+	h.click("日文，1 个")
 	if got := browseShown(h); !slices.Equal(got, []string{"#日文", "月見書房", "#多语言", "本地漫画"}) {
 		t.Errorf("只看日文 %q", got)
 	}
@@ -67,6 +69,37 @@ func TestBrowseExtensionsGrouped(t *testing.T) {
 	h.tt.Frame()
 	if !h.tt.HasText("全部更新") || !h.tt.HasText("v1.4.12 · 有新版本") && !h.tt.HasText("中文 · v1.4.12 · 有新版本") {
 		t.Errorf("界面文字 %q", h.tt.Texts())
+	}
+}
+
+// 扩展语言照网页版：默认只看已装扩展的语言和系统语言，可多选，「全部语言」「恢复默认」
+func TestBrowseExtensionLanguages(t *testing.T) {
+	h := browseHarness(t)
+	h.a.sysLangs = []string{"fr-FR"}
+	h.click("扩展 2")
+	h.until("扩展", func() bool { return h.a.browse.extState.loaded })
+	avail := func() []string {
+		got := browseShown(h)
+		return got[slices.Index(got, "#可安装")+1:]
+	}
+	if got := avail(); !slices.Equal(got, []string{"星砂漫画", "Paper Boat", "Multi Mirror", "Lune Scans"}) {
+		t.Errorf("默认可安装 %q（应只有中文、英文、系统的法文和多语言）", got)
+	}
+	h.click("语言：3 种语言")
+	h.click("韩文，1 个")
+	if got := avail(); !slices.Contains(got, "봄툰 미러") || slices.Contains(got, "Truyện Mới") {
+		t.Errorf("勾上韩文后 %q", got)
+	}
+	h.click("全部语言")
+	if got := avail(); len(got) != 6 {
+		t.Errorf("全部语言 %q", got)
+	}
+	h.click("恢复默认")
+	if got := avail(); len(got) != 4 {
+		t.Errorf("恢复默认 %q", got)
+	}
+	if got := browseShown(h); !slices.Contains(got, "月見書房") {
+		t.Error("已安装的日文扩展被语言筛掉了")
 	}
 }
 

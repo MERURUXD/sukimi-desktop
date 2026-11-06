@@ -144,6 +144,9 @@ var FakeExtensions = []Extension{
 	{"fake.xingsha", "星砂漫画", "zh", "1.0.1", false, false, false},
 	{"fake.paperboat", "Paper Boat", "en", "1.5.0", false, false, false},
 	{"fake.multi", "Multi Mirror", "all", "3.2.0", false, false, false},
+	{"fake.bom", "봄툰 미러", "ko", "1.0.0", false, false, false},
+	{"fake.lune", "Lune Scans", "fr", "1.0.2", false, false, false},
+	{"fake.truyen", "Truyện Mới", "vi", "1.1.0", false, false, false},
 }
 
 // Download 是下载队列里的一话。State 是 QUEUED、DOWNLOADING、ERROR 或 FINISHED。

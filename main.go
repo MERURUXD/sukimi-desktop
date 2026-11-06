@@ -38,6 +38,7 @@ func main() {
 		var win *mygo.Window
 		a := newApp(cfg, store, func(fn func()) { win.Update(fn) })
 		a.setAppearance = mygo.Theme.SetSource
+		a.sysLangs = mygo.App.PreferredLanguages()
 		// 窗口出来前就用存下的外观，免得先闪一下系统的颜色
 		a.applyAppearance()
 		win = mygo.NewWindow(mygo.WindowOptions{

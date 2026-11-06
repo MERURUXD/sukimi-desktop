@@ -27,9 +27,10 @@ type extension struct {
 
 // browse 是浏览页：图源和扩展两个分段，语言、搜索只在本机筛。
 type browse struct {
-	tab   int    // 0 图源、1 扩展
-	lang  string // 语言筛选，"" 是全部，否则是 langGroup 的结果
-	query string
+	tab     int // 0 图源、1 扩展
+	srcLang langFilter
+	extLang langFilter // 只筛可安装的扩展：装上的总要看得到、能卸载
+	query   string
 
 	sources  []source
 	exts     []extension
@@ -159,35 +160,57 @@ func langOrder(groups []string) []string {
 	return slices.Compact(groups)
 }
 
-// langs 是当前分段里出现过的语言（不含「多语言」：它不分语言，选哪种语言都显示）。
-func (b *browse) langs() []string { return b.langsOf(b.tab) }
-
-// langsOf 是图源（tab 0）或扩展（tab 1）里出现过的语言。
-func (b *browse) langsOf(tab int) []string {
-	var gs []string
-	if tab == 0 {
-		for _, s := range b.sources {
-			gs = append(gs, langGroup(s.lang))
-		}
-	} else {
-		for _, e := range b.exts {
-			gs = append(gs, langGroup(e.lang))
-		}
+// sourceLangs 是各图源的语言，扩展的只数可安装的（语言筛选只管它们）。
+func (b *browse) sourceLangs() []langCount {
+	ls := make([]string, len(b.sources))
+	for i, s := range b.sources {
+		ls[i] = s.lang
 	}
-	return slices.DeleteFunc(langOrder(gs), func(g string) bool { return g == "all" })
+	return countLangs(ls)
 }
 
-func (b *browse) match(name, lang string) bool {
-	g := langGroup(lang)
-	if b.lang != "" && g != b.lang && g != "all" {
-		return false
+func (b *browse) extLangs() []langCount {
+	var ls []string
+	for _, e := range b.exts {
+		if !e.installed {
+			ls = append(ls, e.lang)
+		}
 	}
+	return countLangs(ls)
+}
+
+// defaultExtLangs 是扩展语言没选过时的默认值，照网页版：已装扩展的语言加系统语言，
+// 只留可安装的扩展里有的，免得勾上了却什么都看不到。
+func (a *app) defaultExtLangs(b *browse) []string {
+	want := slices.Clone(a.sysLangs)
+	for _, e := range b.exts {
+		if e.installed {
+			want = append(want, e.lang)
+		}
+	}
+	// 系统语言是 zh-Hans-CN、pt-BR 这样的完整标签，整个和去掉地区的都算：pt-BR 对上 pt-br 和 pt
+	var groups []string
+	for _, l := range want {
+		base, _, _ := strings.Cut(l, "-")
+		groups = append(groups, langGroup(l), langGroup(base))
+	}
+	var out []string
+	for _, lc := range b.extLangs() {
+		if slices.Contains(groups, lc.lang) {
+			out = append(out, lc.lang)
+		}
+	}
+	return out
+}
+
+func (b *browse) match(name string) bool {
 	q := strings.ToLower(strings.TrimSpace(b.query))
 	return q == "" || strings.Contains(strings.ToLower(name), q)
 }
 
 // rows 把图源按固定、语言分组，扩展按有更新、已安装、可安装分组。
-func (b *browse) rows(pins []string) []browseRow {
+// extLangs 是扩展分段当前选中的语言。
+func (b *browse) rows(pins, extLangs []string) []browseRow {
 	var out []browseRow
 	group := func(title string, rows []browseRow, all bool) {
 		if len(rows) > 0 {
@@ -201,7 +224,7 @@ func (b *browse) rows(pins []string) []browseRow {
 		var order []string
 		for i := range b.sources {
 			s := &b.sources[i]
-			if !b.match(s.name, s.lang) {
+			if !b.match(s.name) || !langPass(b.srcLang.current(nil), langGroup(s.lang)) {
 				continue
 			}
 			if slices.Contains(pins, s.id) {
@@ -222,12 +245,12 @@ func (b *browse) rows(pins []string) []browseRow {
 	for i := range b.exts {
 		e := &b.exts[i]
 		switch {
-		case !b.match(e.name, e.lang):
+		case !b.match(e.name):
 		case e.update:
 			upd = append(upd, browseRow{ext: e})
 		case e.installed:
 			inst = append(inst, browseRow{ext: e})
-		default:
+		case langPass(extLangs, langGroup(e.lang)):
 			avail = append(avail, browseRow{ext: e})
 		}
 	}
@@ -261,7 +284,7 @@ func (a *app) browseView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	rows := b.rows(a.cfg.PinnedSources)
+	rows := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)))
 	state := b.srcState
 	if b.tab == 1 {
 		state = b.extState
@@ -289,7 +312,7 @@ func (a *app) browseView(c *ui.Context) {
 					}
 				case state.loading:
 					ui.Spinner(c)
-				case len(rows) == 0 && b.tab == 0 && b.query == "" && b.lang == "":
+				case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
 					ui.Text(c, "还没有图源").FontSize(14)
 					ui.Text(c, "在「扩展」里装上扩展，它提供的图源会列在这里").FontSize(12).TextColor(t.TextMuted)
 				case len(rows) == 0 && b.tab == 0:
@@ -510,8 +533,11 @@ func (a *app) browseControls(c *ui.Context, b *browse) {
 			b.query = ""
 			b.list.ScrollTo(0, ui.Start)
 		}
-		langs := append([]string{""}, b.langs()...)
-		langChips(c, &b.lang, langs)
+		if b.tab == 0 {
+			langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs())
+		} else {
+			langPicker(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs())
+		}
 		ui.Spacer(c)
 		placeholder := "找图源"
 		if b.tab == 1 {
@@ -520,36 +546,6 @@ func (a *app) browseControls(c *ui.Context, b *browse) {
 		searchBox(c, &b.query, placeholder, 180)
 		if b.tab == 1 && iconPill(c, "扩展仓库", iconRepo).Size(32, 32).Shrink(0).Clicked() {
 			todo(c, "扩展仓库")
-		}
-	})
-}
-
-// langChips 是一排语言按钮：选中的实心反色，其余透明灰字（没有底轨，和分段控件区分开）。"" 是全部。
-func langChips(c *ui.Context, selected *string, langs []string) {
-	t := c.Theme()
-	ui.Row(c.Key("langs")).Gap(4).Shrink(0).Label("语言").Children(func() {
-		for _, g := range langs {
-			name := "全部"
-			if g != "" {
-				name = langName(g)
-			}
-			on := *selected == g
-			b := ui.ButtonBase(c.Key(g)).Label(name).Height(32).Padding(0, 12).Radius(16).Selected(on)
-			fg := t.TextMuted
-			switch {
-			case on:
-				b.Background(t.Accent)
-				fg = t.AccentText
-			case b.Hovered():
-				b.Background(ui.RGBA(128, 128, 128, 0.2))
-			}
-			b.Children(func() {
-				l := ui.Text(c, name).FontSize(13).TextColor(fg).SingleLine()
-				if on {
-					l.FontWeight(600)
-				}
-			})
-			b.OnClick(func() { *selected = g })
 		}
 	})
 }

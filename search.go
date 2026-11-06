@@ -46,7 +46,7 @@ type search struct {
 	pending bool // 图源列表还没取到，取到再搜
 	hits    []*searchHit
 	order   []*searchHit // 回来的先后，「还在找」的排在后面
-	lang    string
+	lang    langFilter
 	list    ui.ListState
 	ctrlY   float32
 }
@@ -162,8 +162,7 @@ func (a *app) retrySearch(s *search, h *searchHit) {
 // 没结果的不成组，只在页尾列名字。
 func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 	pass := func(h *searchHit) bool {
-		g := langGroup(h.src.lang)
-		return s.lang == "" || g == s.lang || g == "all"
+		return langPass(s.lang.current(nil), langGroup(h.src.lang))
 	}
 	for _, h := range s.order {
 		if !pass(h) {
@@ -360,10 +359,10 @@ func (a *app) searchControls(c *ui.Context, s *search, stuck bool) {
 			}
 			ui.Text(c, text).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
-		var langs []string
+		var langs []langCount
 		if b := a.browse; b != nil {
-			langs = b.langsOf(0)
+			langs = b.sourceLangs()
 		}
-		langChips(c, &s.lang, append([]string{""}, langs...))
+		langPicker(c, &s.lang, nil, langs)
 	})
 }

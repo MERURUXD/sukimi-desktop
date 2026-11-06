@@ -81,6 +81,7 @@ type app struct {
 	filterDraft shelfFilter
 	picking     bool         // 书库在多选
 	picked      map[int]bool // 多选选中的作品 id
+	sysLangs    []string     // 系统的显示语言，扩展语言筛选的默认值用；测试里是空的
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
