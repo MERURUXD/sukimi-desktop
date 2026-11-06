@@ -1,0 +1,256 @@
+package main
+
+import (
+	"slices"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/egoist/mygo/ui"
+)
+
+var (
+	iconZoom     = lucide(`<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>`)
+	iconMigrate  = lucide(`<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>`)
+	iconGlobe    = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>`)
+	iconLink     = lucide(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
+	iconCircle   = lucide(`<circle cx="12" cy="12" r="4"/>`)
+	iconCopy     = lucide(`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`)
+	iconBookmark = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`))
+)
+
+// detailEscape 是详情页的 Esc：先退多选，再返回。封面放大和简介面板是对话框，自己接 Esc。
+func (a *app) detailEscape() {
+	switch d := a.detail; {
+	case d == nil:
+	case d.picking:
+		d.togglePicking()
+	default:
+		a.closeDetail()
+	}
+}
+
+func (d *detail) togglePicking() {
+	d.picking, d.picked, d.anchor = !d.picking, map[int]bool{}, -1
+}
+
+// pick 是多选时点了第 i 话。按住 Shift 点，把上次点的那话到这话之间（按现在列表的顺序）都选上。
+func (d *detail) pick(i int, shift bool) {
+	from, to := slices.Index(d.rows, d.anchor), slices.Index(d.rows, i)
+	if shift && from >= 0 && to >= 0 {
+		for _, k := range d.rows[min(from, to) : max(from, to)+1] {
+			d.picked[k] = true
+		}
+	} else {
+		d.picked[i] = !d.picked[i]
+	}
+	d.anchor = i
+}
+
+// tagRow 是标签胶囊和「来自」图源：标签点了去全局搜索它，图源名点了进图源。
+// 只占一行，放不下的标签被裁掉，完整的在「更多」面板里。
+func (a *app) tagRow(c *ui.Context, d *detail) {
+	t := c.Theme()
+	if len(d.genres) == 0 && d.source == "" {
+		return
+	}
+	ui.Row(c).Gap(6).Margin(6, 0, 0, 0).AlignItems(ui.Center).ClipX().Children(func() {
+		for _, g := range d.genres {
+			b := ui.ButtonBase(c.Key("tag"+g)).Label("搜索标签 "+g).Height(24).Padding(0, 10).Radius(12).Shrink(0).Background(fillColor(t)).
+				Children(func() { ui.Text(c, g).FontSize(12).SingleLine() })
+			if b.Hovered() {
+				b.Background(ui.RGBA(128, 128, 128, 0.24))
+			}
+			if b.Clicked() {
+				a.searchInput = g
+				a.startSearch()
+			}
+		}
+		if d.source == "" {
+			return
+		}
+		ui.Text(c, "来自").FontSize(12).TextColor(t.TextMuted).Shrink(0).Margin(0, 0, 0, 6)
+		src := ui.ButtonBase(c.Key("source")).Label("进图源 " + d.source).Height(24).Shrink(0).
+			Children(func() { ui.Text(c, d.source).FontSize(12).FontWeight(600).SingleLine() })
+		if d.sourceID == "" {
+			src.Disabled(true)
+		}
+		if src.Hovered() {
+			src.Opacity(0.7)
+		}
+		if src.Clicked() {
+			if d.from != "" { // 和全局搜索一样：从别的栏打开的详情不留在书库下面
+				a.detail = nil
+			}
+			a.section = sectionBrowse
+			a.openSource(source{id: d.sourceID, name: d.source}, api.FetchSourceMangaTypePopular)
+		}
+	})
+}
+
+// inLibrary：作品在书库里。书库外的作品（浏览、搜索里点开的）详情页的按钮是「加入书库」。
+func (a *app) inLibrary(m *manga) bool {
+	return slices.ContainsFunc(a.mangas, func(x *manga) bool { return x.id == m.id })
+}
+
+// heroActions 是主钮后面的几个：在书库（改分类或移出）、迁移、在浏览器打开。都要写服务端或还没有数据，先占位。
+func (a *app) heroActions(c *ui.Context, d *detail) {
+	if a.inLibrary(d.m) {
+		b := pill(c, "在书库", iconCheck).Tooltip("已在书库，点了改分类或移出").Checked(true)
+		if b.Clicked() {
+			todo(c, "改分类或移出书库")
+		}
+	} else if pill(c, "加入书库", iconPlus).Clicked() {
+		todo(c, "加入书库")
+	}
+	if iconPill(c, "迁移到其他图源", iconMigrate).Size(36, 36).Radius(18).Shrink(0).Clicked() {
+		todo(c, "迁移")
+	}
+	if iconPill(c, "在浏览器打开", iconGlobe).Size(36, 36).Radius(18).Shrink(0).Clicked() {
+		todo(c, "在浏览器打开")
+	}
+}
+
+// heroCover 是详情页的大封面，点了放大。悬停时右下角出放大的小圆钮。
+func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
+	t := c.Theme()
+	cover := ui.ButtonBase(c.Key("cover")).Label("放大封面").Size(coverW, coverH).Radius(coverR).Clip().Background(t.Surface).
+		Shadow(0, 14, 34, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.5, 0.22)))
+	show := cover.Hovered() || cover.Focused()
+	cover.Children(func() {
+		if d.m.image != nil {
+			ui.Image(c, d.m.image).Fill().Fit(ui.Cover).Label(d.m.title + " 的封面")
+		}
+		if show {
+			ui.Box(c).Absolute().Right(10).Bottom(10).Size(32, 32).Radius(16).Center().Background(ui.RGBA(0, 0, 0, 0.45)).
+				TextColor(ui.Hex("#ffffff")).Children(func() { ui.Icon(c, iconZoom).Size(15, 15) })
+		}
+	})
+	if cover.Clicked() && d.m.image != nil {
+		d.zoom = true
+	}
+	return cover
+}
+
+// coverZoom 是放大的封面：压暗背景，封面按原比例放到窗口放得下的最大，点空白或 Esc 关（对话框自己接）。
+// 存到电脑、复制图片还没做。
+func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
+	if d.m.image == nil {
+		d.zoom = false
+		return
+	}
+	white := ui.Hex("#ffffff")
+	glassy := ui.RGBA(255, 255, 255, 0.14)
+	ch := max(200, min(680, h-160))
+	ui.DialogBase(c, &d.zoom, func(backdrop, panel ui.Element) {
+		backdrop.Background(ui.RGBA(0, 0, 0, 0.72))
+		panel.Gap(18).AlignItems(ui.Center).Label("放大的封面")
+		ui.Image(c, d.m.image).Size(ch*3/4, ch).Fit(ui.Cover).Radius(coverR).Shadow(0, 30, 80, 0, ui.RGBA(0, 0, 0, 0.5)).
+			Label(d.m.title + " 的封面")
+		ui.Row(c).Gap(10).Children(func() {
+			for _, x := range []struct {
+				label string
+				icon  *ui.SVG
+			}{{"存到电脑", iconDownloaded}, {"复制图片", iconCopy}} {
+				b := ui.ButtonBase(c.Key(x.label)).Label(x.label).Height(36).Padding(0, 16).Gap(7).Radius(18).AlignItems(ui.Center).
+					Background(glassy).TextColor(white).Children(func() {
+					ui.Icon(c, x.icon).Size(14, 14)
+					ui.Text(c, x.label).FontSize(13).TextColor(white)
+				})
+				if b.Clicked() {
+					todo(c, x.label)
+				}
+			}
+		})
+		// 关闭钮贴在封面右上角外面：对话框的面板居中，摆不到窗口角上
+		close := ui.ButtonBase(c.Key("zoomclose")).Label("关闭（Esc）").Tooltip("关闭（Esc）").Absolute().Top(0).Right(-barBtn-16).
+			Size(barBtn, barBtn).Radius(barBtn / 2).Center().Background(glassy).TextColor(white).Children(func() { ui.Icon(c, iconClose).Size(14, 14) })
+		if close.Clicked() {
+			d.zoom = false
+		}
+	})
+}
+
+// bangumiAside 是右边的 Bangumi 栏，现在是「还没关联」的样子。关联要出网查 Bangumi、写关联和进度，阶段 4 再接。
+func (a *app) bangumiAside(c *ui.Context, d *detail) {
+	t := c.Theme()
+	ui.Column(c).Gap(14).Children(func() {
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(34, 34).Radius(9).Center().Background(fillColor(t)).Children(func() { ui.Icon(c, iconBangumi).Size(17, 17) })
+			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+				ui.Text(c, "Bangumi").FontSize(14).Bold().SingleLine()
+				ui.Text(c, "还没关联").FontSize(12).TextColor(t.TextMuted).SingleLine()
+			})
+		})
+		ui.Text(c, "关联条目后，读完一话会同步到 Bangumi 的进度，也能在这里打分。").FontSize(13).LineHeight(21.0 / 13).
+			TextColor(t.TextMuted).Wrap()
+		link := ui.ButtonBase(c.Key("bgmlink")).Label("关联条目").Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18).
+			AlignSelf(ui.Start).AlignItems(ui.Center).Background(t.Text).TextColor(t.Background).Children(func() {
+			ui.Icon(c, iconLink).Size(15, 15)
+			ui.Text(c, "关联条目").FontSize(13).FontWeight(600).TextColor(t.Background)
+		})
+		if link.Clicked() {
+			todo(c, "关联 Bangumi 条目")
+		}
+		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "还没登录 Bangumi？").FontSize(12).TextColor(t.TextMuted).SingleLine()
+			go2 := ui.ButtonBase(c.Key("bgmset")).Label("去设置 › 追踪").Height(22).Children(func() {
+				ui.Text(c, "去设置 › 追踪").FontSize(12).FontWeight(600).SingleLine()
+			})
+			if go2.Hovered() {
+				go2.Opacity(0.7)
+			}
+			if go2.Clicked() {
+				a.section, a.settingsTab = sectionSettings, "tracking"
+			}
+		})
+	})
+}
+
+// chapterPickBar 是章节多选的操作栏，和书库多选同一个构件。标已读、未读用已有的写入；下载、书签先占位。
+func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
+	var idx []int
+	allPicked := len(d.rows) > 0
+	for _, i := range d.rows {
+		if d.picked[i] {
+			idx = append(idx, i)
+		} else {
+			allPicked = false
+		}
+	}
+	slices.Sort(idx)
+	pickBar(c, w, len(idx), "话", allPicked, func() {
+		d.picked = map[int]bool{}
+		if !allPicked {
+			for _, i := range d.rows {
+				d.picked[i] = true
+			}
+		}
+	}, d.togglePicking, func(none, compact bool) {
+		if barAction(c, "标为已读", iconCheckAll, false, none, compact).Clicked() {
+			a.markChapters(d, idx, true)
+			d.togglePicking()
+		}
+		if barAction(c, "标为未读", iconCircle, false, none, compact).Clicked() {
+			a.markChapters(d, idx, false)
+			d.togglePicking()
+		}
+		if barAction(c, "下载", iconDownloaded, false, none, compact).Clicked() {
+			todo(c, "下载")
+		}
+		if barAction(c, "书签", iconBookmark, false, none, compact).Clicked() {
+			todo(c, "书签")
+		}
+	})
+}
+
+// pickCorners 是多选时一行的圆角：连着选中的几话合成一整块，只在整块上下两端留圆角。
+func pickCorners(above, below bool) []float32 {
+	const r = 6
+	top, bottom := float32(r), float32(r)
+	if above {
+		top = 0
+	}
+	if below {
+		bottom = 0
+	}
+	return []float32{top, top, bottom, bottom}
+}

@@ -55,20 +55,32 @@ type app struct {
 
 	username, password string
 
-	section    string
-	mangas     []*manga
-	categories []category
-	shelf      shelf
-	libraryRev int // 书库数据换了就加一，见 shelfCache
-	cache      shelfCache
-	visible    []*manga // 书库显示的作品，按 shelfCols 一排排放进 shelfList
-	shelfList  ui.ListState
-	shelfCols  int     // 书库一排几格，按上一帧的宽度算
-	shelfCtrlY float32 // 书库控件那一行上一帧在窗口里的高度，见 libraryBar
-	coverJobs  chan<- coverJob
-	live       bool
-	job        *updateJob
-	updates    *updates
+	section     string
+	mangas      []*manga
+	categories  []category
+	shelf       shelf
+	libraryRev  int // 书库数据换了就加一，见 shelfCache
+	cache       shelfCache
+	visible     []*manga // 书库显示的作品，按 shelfCols 一排排放进 shelfList
+	shelfList   ui.ListState
+	shelfCols   int     // 书库一排几格，按上一帧的宽度算
+	shelfCtrlY  float32 // 书库控件那一行上一帧在窗口里的高度，见 libraryBar
+	coverJobs   chan<- coverJob
+	live        bool
+	job         *updateJob
+	updates     *updates
+	history     *history
+	browse      *browse
+	search      *search
+	downloads   *downloads
+	searchInput string            // 侧栏搜索框里的字
+	icons       map[string]*manga // 图源、扩展的图标，按地址共用
+	strays      map[int]*manga    // 不在书库里的作品（历史、浏览、下载里的），按 id 共用一份封面
+	menu        *popMenu          // 开着的右键菜单，见 menu.go
+	filterOpen  bool              // 书库筛选面板开着；改的是 filterDraft，点应用才写进 shelf
+	filterDraft shelfFilter
+	picking     bool         // 书库在多选
+	picked      map[int]bool // 多选选中的作品 id
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
@@ -121,6 +133,9 @@ func (a *app) resetSession() {
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
+	a.search, a.searchInput, a.downloads = nil, "", nil
+	a.shelf.filter, a.filterOpen, a.picking, a.picked = shelfFilter{}, false, false, nil
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
@@ -188,6 +203,18 @@ func (a *app) mainView(c *ui.Context) {
 	if a.section != sectionSettings || a.settingsTab != tabServer {
 		a.askOut = false
 	}
+	// 详情页的 Esc 放在窗口一级：从别的栏的右键菜单打开时，焦点留在已经没了的那一行上，
+	// 挂在页面里收不到。简介面板开着时 Esc 先关面板。
+	if d := a.detail; a.section == sectionLib && d != nil && !d.sheet && !d.zoom {
+		c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
+	} else if a.section == sectionLib && d == nil && a.picking {
+		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
+	}
+	// 图源页返回浏览：鼠标侧键、Alt+←，和设置页一样放在窗口一级
+	if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
+		c.OnShortcut(0, ui.KeyBack, a.closeSource)
+		c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeSource)
+	}
 	a.flightTick(c)
 	root := ui.Box(c).Fill().Background(t.Background)
 	root.Children(func() {
@@ -198,16 +225,19 @@ func (a *app) mainView(c *ui.Context) {
 			if a.message != "" {
 				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
 			}
-			page := func(view func(*ui.Context)) {
-				ui.Column(c).Grow(1).FillHeight().Padding(shelfTop, shelfRight, 0, pageLeft).Gap(16).Children(func() { view(c) })
-			}
 			switch a.section {
 			case sectionUpdate:
 				a.updatesView(c)
 			case sectionSettings:
 				a.settingsView(c)
-			case sectionHistory, sectionBrowse, sectionDownload:
-				page(a.placeholderView)
+			case sectionHistory:
+				a.historyView(c)
+			case sectionBrowse:
+				a.browseView(c)
+			case sectionSearch:
+				a.searchView(c)
+			case sectionDownload:
+				a.downloadsView(c)
 			default:
 				if a.detail != nil {
 					a.detailView(c)
@@ -224,9 +254,20 @@ func (a *app) mainView(c *ui.Context) {
 		if a.section == sectionLib && a.detail == nil {
 			a.libraryBar(c)
 		}
-		if a.section == sectionUpdate {
+		switch a.section {
+		case sectionUpdate:
 			a.updatesBar(c)
+		case sectionHistory:
+			a.historyBar(c)
+		case sectionBrowse:
+			a.browseBar(c)
+		case sectionSearch:
+			a.searchBar(c)
+		case sectionDownload:
+			a.downloadsBar(c)
 		}
 		a.flightView(c)
+		b := root.LayoutBounds()
+		a.menuView(c, b.W, b.H)
 	})
 }

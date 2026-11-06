@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -251,22 +252,24 @@ func (a *app) readUpdate(u *updates, row update) {
 		return
 	}
 	u.opening = row.id
-	m := a.mangaByID(row.manga)
-	if m == nil {
-		m = &manga{id: row.manga, title: row.title}
-	}
+	a.readChapterByID(a.mangaRef(row.manga, row.title, ""), row.id, func() { u.opening = 0 })
+}
+
+// readChapterByID 直接打开 m 的 chapterID 那一话：先取这部的章节，不显示详情页，
+// 读完按 Esc 回到原来那一栏。取到之后（不论成败）调 done。
+func (a *app) readChapterByID(m *manga, chapterID int, done func()) {
 	d := &detail{m: m}
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.MangaDetail(ctx, s, row.manga)
+		r, err := api.MangaDetail(ctx, s, m.id)
 		return func() {
-			u.opening = 0
+			done()
 			if err != nil {
 				a.message = "打开失败：" + err.Error()
 				return
 			}
 			d.fill(r)
-			if i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == row.id }); i >= 0 {
+			if i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == chapterID }); i >= 0 {
 				a.openChapter(d, i)
 			}
 		}
@@ -280,6 +283,22 @@ func (a *app) mangaByID(id int) *manga {
 		}
 	}
 	return nil
+}
+
+// mangaRef 是 id 那部作品：书库里有就用书库的，没有就用一份临时的（同一个会话里按 id 共用，封面只下一次）。
+func (a *app) mangaRef(id int, title, cover string) *manga {
+	if m := a.mangaByID(id); m != nil {
+		return m
+	}
+	if m := a.strays[id]; m != nil {
+		return m
+	}
+	if a.strays == nil {
+		a.strays = map[int]*manga{}
+	}
+	m := &manga{id: id, title: title, path: cover, search: strings.ToLower(title)}
+	a.strays[id] = m
+	return m
 }
 
 // build 把章节排成列表行：按抓取的日子分组，同一天同一部的几话折成一行；
@@ -631,8 +650,7 @@ func (a *app) updateRowView(c *ui.Context, u *updates, r updateRow, m *manga, no
 		a.readUpdate(u, first)
 	}).ContextMenu(func(menu *ui.Menu) {
 		if m != nil && menu.Item("查看作品详情").Chosen() {
-			a.section = sectionLib
-			a.openDetail(m)
+			a.openDetailFrom(m, sectionUpdate)
 		}
 	})
 }

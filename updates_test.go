@@ -207,7 +207,7 @@ func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 		t.Fatalf("%v；菜单 %q", err, h.tt.Menu())
 	}
 	h.until("详情页", func() bool {
-		return h.a.section == sectionLib && h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText("返回书库")
+		return h.a.section == sectionLib && h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText("返回更新")
 	})
 }
 

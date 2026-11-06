@@ -22,6 +22,9 @@ type manga struct {
 	unread, downloaded  int
 	added, read         int64 // 加入书库、最近阅读
 	updated             int64 // 最新一话抓到或发布的时间，取较晚的
+	total               int   // 一共几话
+	status              api.MangaStatus
+	source, sourceName  string
 
 	// 封面：格子第一次出现时才排队下载；显示一秒后丢掉 CPU 里的像素，只留显卡里的
 	image     *ui.Bitmap
@@ -45,6 +48,7 @@ type shelf struct {
 	query    string
 	sort     string // 见 librarySorts
 	desc     bool
+	filter   shelfFilter
 }
 
 const allCategories = -1
@@ -104,7 +108,7 @@ func (s shelf) apply(all []*manga, defaultID int) []*manga {
 	q := strings.ToLower(strings.TrimSpace(s.query))
 	var out []*manga
 	for _, m := range all {
-		if !m.inCategory(s.category, defaultID) || q != "" && !strings.Contains(m.search, q) {
+		if !m.inCategory(s.category, defaultID) || q != "" && !strings.Contains(m.search, q) || !s.filter.pass(m) {
 			continue
 		}
 		out = append(out, m)
@@ -201,7 +205,12 @@ func (a *app) loadLibrary() {
 			m := &manga{
 				id: n.Id, title: n.Title,
 				unread: n.User.UnreadCount, downloaded: n.User.DownloadCount,
-				added: seconds(n.User.InLibraryAt, false),
+				added:  seconds(n.User.InLibraryAt, false),
+				total:  n.Chapters.TotalCount,
+				status: n.Status,
+			}
+			if n.Source != nil {
+				m.source, m.sourceName = n.Source.Id, n.Source.DisplayName
 			}
 			if n.ThumbnailUrl != nil {
 				m.path = *n.ThumbnailUrl
@@ -443,7 +452,11 @@ func (a *app) libraryView(c *ui.Context) {
 				})
 			}
 		}).Fill()
-		a.nowReading(c, box.LayoutBounds().W)
+		if a.picking {
+			a.shelfPickBar(c, box.LayoutBounds().W)
+		} else {
+			a.nowReading(c, box.LayoutBounds().W)
+		}
 	})
 }
 
@@ -465,15 +478,20 @@ func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
 	t := c.Theme()
 	a.wantCover(m)
 	var from ui.Rect // 上一帧封面的位置，点开时从这里飞出去
-	tile := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0)
+	key := "tile" + strconv.Itoa(m.id)
+	tile := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
 	hover := tile.Hovered()
+	menuOn := a.rowMenu(tile, key, m.title+" 的操作", func() []menuItem { return a.tileMenu(c, m) })
+	picked := a.picking && a.picked[m.id]
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if m.image != nil {
 				ui.Image(c, m.image).Fill().Fit(ui.Cover).Label(m.title)
 				a.releaseLater(c, m, now)
 			}
-			if m.downloaded > 0 {
+			if a.picking {
+				pickDot(c, picked, 8)
+			} else if m.downloaded > 0 {
 				// 浮在封面上，深浅色都用深底白字才看得清
 				ui.Box(c).Absolute().Right(8).Top(8).Size(22, 22).Radius(11).Center().
 					Background(ui.RGBA(0, 0, 0, 0.42)).TextColor(ui.Hex("#ffffff")).Label("有已下载的章节").Children(func() {
@@ -481,15 +499,32 @@ func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
 				})
 			}
 		})
-		if hover {
+		switch {
+		case a.picking && !picked:
+			cover.Opacity(0.55) // 没选中的压暗，选中的一眼看得出
+		case !a.picking && (hover || menuOn):
 			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
+		}
+		if picked {
+			cover.Border(2, t.Text)
 		}
 		from = cover.Bounds()
 		a.flyingTo(m, false, cover)
 		ui.Text(c, m.title).SingleLine().FontSize(13).FontWeight(500)
-		unreadLine(c, m.unread, "已读完")
+		switch {
+		case m.read == 0 && m.total > 0:
+			ui.Text(c, "未开始 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(12).TextColor(t.TextMuted).SingleLine()
+		case m.unread == 0 && m.total > 0:
+			ui.Text(c, "已追平 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(12).TextColor(t.TextMuted).SingleLine()
+		default:
+			unreadLine(c, m.unread, "已读完")
+		}
 	})
 	tile.OnClick(func() {
+		if a.picking {
+			a.picked[m.id] = !a.picked[m.id]
+			return
+		}
 		a.flight = &flight{m: m, from: from, toDetail: true}
 		a.openDetail(m)
 	})
@@ -497,6 +532,18 @@ func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
 	if !since.IsZero() && a.flight.m != m {
 		rise(c, tile, since, 0, 0)
 	}
+}
+
+// pickDot 是多选时封面右上角的圆点：没选是空心白圈，选了是实心带勾。书库封面和详情页章节共用。
+func pickDot(c *ui.Context, on bool, inset float32) {
+	d := ui.Box(c).Absolute().Right(inset).Top(inset).Size(22, 22).Radius(11).Center().Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.3))
+	if on {
+		d.Background(ui.Hex("#ffffff")).TextColor(ui.Hex("#111111")).Label("已选").Children(func() {
+			ui.Icon(c, iconCheck).Size(13, 13)
+		})
+		return
+	}
+	d.Background(ui.RGBA(0, 0, 0, 0.25)).Border(1.5, ui.Hex("#ffffff")).Label("未选")
 }
 
 // nowReading 是书库底部浮着的「最近在读」玻璃条：最近读过的那部，点条打开详情，点按钮直接接着读。
@@ -680,11 +727,13 @@ func (a *app) libraryControls(c *ui.Context) {
 				}
 			}
 		})
-		if iconPill(c, "筛选", iconFilter).Size(32, 32).Shrink(0).Clicked() {
-			todo(c, "筛选")
+		a.filterButton(c)
+		multi := iconPill(c, "多选", iconMulti).Size(32, 32).Shrink(0).Checked(a.picking)
+		if a.picking {
+			multi.Background(navSelected(t))
 		}
-		if iconPill(c, "多选", iconMulti).Size(32, 32).Shrink(0).Clicked() {
-			todo(c, "多选")
+		if multi.Clicked() {
+			a.togglePicking()
 		}
 		check := iconPill(c, "检查更新", iconRefresh).Size(32, 32).Shrink(0)
 		if a.job != nil && a.job.running {

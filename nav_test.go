@@ -82,19 +82,6 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.until("少一话", func() bool { return h.a.screen == screenMain && h.tt.HasText("10 话更新没读") })
 }
 
-// 还没做的几栏和全局搜索先是占位：点了有页面或提示，不会没反应
-func TestNavPlaceholders(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	for _, name := range []string{"历史", "浏览", "下载"} {
-		h.click(name)
-		h.until(name+"占位页", func() bool { return h.tt.HasText(name + "还没做，之后补上") })
-	}
-	h.click("搜索漫画（所有图源）")
-	h.until("搜索提示", func() bool { return h.tt.HasText("全局搜索还没做，之后补上") })
-}
-
 // 书库控件滚动后吸顶成玻璃条；在条里搜索、筛到列表回顶，控件回到标题下面也不丢输入焦点
 func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")

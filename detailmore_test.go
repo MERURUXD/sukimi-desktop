@@ -1,0 +1,65 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func detailHarness(t *testing.T, chapters int) *harness {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = chapters
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	return h
+}
+
+// Shift 点选中间所有话；Esc 先关封面放大，再退多选，最后才回书库
+func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
+	h := detailHarness(t, 6)
+	d := h.a.detail
+	h.click("多选")
+	h.until("操作栏", func() bool { return h.tt.HasText("点一话来选") })
+	h.click("第 5 话 · 未读")
+	if err := h.tt.ClickWith(ui.Shift, "第 1 话 · 已读"); err != nil {
+		t.Fatal(err)
+	}
+	h.until("区间", func() bool { return h.tt.HasText("已选 5 话") })
+	if h.a.screen != screenMain {
+		t.Fatal("多选时点一话打开了阅读器")
+	}
+	h.click("放大封面")
+	h.until("放大", func() bool { return d.zoom })
+	h.click("存到电脑")
+	h.tt.Frame()
+	if !d.zoom {
+		t.Fatal("点放大层里的按钮把放大关了")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关放大", func() bool { return !d.zoom && d.picking })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("退多选", func() bool { return !d.picking && h.a.detail != nil })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回书库", func() bool { return h.a.detail == nil })
+}
+
+// 窗口最窄时多选操作栏不超出内容区
+func TestPickBarFitsNarrowWindow(t *testing.T) {
+	h := detailHarness(t, 3)
+	h.tt.SetSize(860, 700)
+	h.click("多选")
+	h.tt.Frame()
+	bar, ok := h.tt.Find("多选操作")
+	if !ok || bar.X < sideRoom || bar.X+bar.W > 860 {
+		t.Errorf("操作栏 %+v 超出了内容区", bar)
+	}
+}
+
+func TestDetailTagSearchesEverywhere(t *testing.T) {
+	h := detailHarness(t, 2)
+	h.click("搜索标签 奇幻")
+	h.until("全局搜索", func() bool { return h.a.section == sectionSearch && h.a.search != nil && h.a.search.q == "奇幻" })
+}

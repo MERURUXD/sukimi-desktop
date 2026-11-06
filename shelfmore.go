@@ -1,0 +1,348 @@
+package main
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/egoist/mygo/ui"
+)
+
+// shelfFilter 是书库筛选面板里的条件，只在本机算。0 都是「全部」。
+// 三种阅读进度互不重叠：未开始是没有阅读记录，有未读是读过但还有没读的，已追平是没有剩下没读的。
+type shelfFilter struct {
+	read    int    // 见 readFilters
+	dl      int    // 见 dlFilters
+	status  int    // 见 statusFilters
+	sources string // 选中的图源 id，排好序用逗号连起来（shelf 要能直接比较）；空是全部
+}
+
+var (
+	readFilters   = []string{"全部", "未开始", "有未读", "已追平"}
+	dlFilters     = []string{"全部", "有下载", "无下载"}
+	statusFilters = []string{"全部", "连载中", "已完结"}
+)
+
+// active 是设了几组条件，筛选按钮的角标用。
+func (f shelfFilter) active() int {
+	n := 0
+	for _, v := range []int{f.read, f.dl, f.status} {
+		if v != 0 {
+			n++
+		}
+	}
+	if f.sources != "" {
+		n++
+	}
+	return n
+}
+
+func (f shelfFilter) pass(m *manga) bool {
+	switch f.read {
+	case 1:
+		if m.read > 0 {
+			return false
+		}
+	case 2:
+		if m.read == 0 || m.unread == 0 {
+			return false
+		}
+	case 3:
+		if m.read == 0 || m.unread > 0 {
+			return false
+		}
+	}
+	if f.dl == 1 && m.downloaded == 0 || f.dl == 2 && m.downloaded > 0 {
+		return false
+	}
+	done := m.status == api.MangaStatusCompleted || m.status == api.MangaStatusPublishingFinished
+	if f.status == 1 && (done || m.status != api.MangaStatusOngoing) || f.status == 2 && !done {
+		return false
+	}
+	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
+}
+
+// toggleSource 选上或去掉一个图源。
+func (f *shelfFilter) toggleSource(id string) {
+	var ids []string
+	if f.sources != "" {
+		ids = strings.Split(f.sources, ",")
+	}
+	if i := slices.Index(ids, id); i >= 0 {
+		ids = slices.Delete(ids, i, i+1)
+	} else {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	f.sources = strings.Join(ids, ",")
+}
+
+func (f shelfFilter) hasSource(id string) bool {
+	return f.sources != "" && slices.Contains(strings.Split(f.sources, ","), id)
+}
+
+// shelfSources 是书库里出现过的图源，按名字排。
+func (a *app) shelfSources() [][2]string {
+	seen := map[string]bool{}
+	var out [][2]string
+	for _, m := range a.mangas {
+		if m.source != "" && !seen[m.source] {
+			seen[m.source] = true
+			out = append(out, [2]string{m.source, m.sourceName})
+		}
+	}
+	slices.SortFunc(out, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
+	return out
+}
+
+var (
+	iconFolders = lucide(`<path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/>`)
+	iconTrash   = lucide(`<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>`)
+)
+
+// filterButton 是吸顶条里的筛选圆钮：设了条件或面板开着时是选中的底色，右上角带设了几组。
+// 点它开关面板；面板里改的是草稿，点「显示 N 部」才生效，点外面、Esc 或再点按钮都是关掉不生效。
+func (a *app) filterButton(c *ui.Context) {
+	t := c.Theme()
+	n := a.shelf.filter.active()
+	label := "筛选"
+	if n > 0 {
+		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
+	}
+	b := iconPill(c, label, iconFilter).Size(32, 32).Shrink(0)
+	if n > 0 || a.filterOpen {
+		b.Background(navSelected(t))
+	}
+	if n > 0 {
+		b.Children(func() {
+			s := strconv.Itoa(n)
+			ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
+				Children(func() { ui.Text(c, s).FontSize(10).FontWeight(600).TextColor(t.Background) })
+		})
+	}
+	if b.Clicked() {
+		a.filterOpen = !a.filterOpen
+		a.filterDraft = a.shelf.filter
+		a.menu = nil
+	}
+	ui.PopoverBase(c, b, &a.filterOpen, func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(12, 0, 0, 0)
+		a.filterPanel(c, panel)
+	})
+}
+
+// filterPanel 是筛选面板：中间几组条件可滚，底部的重置和应用一直在。
+func (a *app) filterPanel(c *ui.Context, panel ui.Element) {
+	t := c.Theme()
+	d := &a.filterDraft
+	navGlass(panel.Width(360).MaxHeight(560).Radius(24).Clip(), t, true).Label("筛选书库")
+	ui.Scroll(c).Shrink(1).Children(func() {
+		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
+			group := func(title string, body func()) {
+				ui.Column(c).Gap(8).Children(func() {
+					ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+					body()
+				})
+			}
+			group("阅读进度", func() { capsuleTabs(c.Key("read"), &d.read, readFilters...).Label("阅读进度").AlignSelf(ui.Start) })
+			group("下载状态", func() { capsuleTabs(c.Key("dl"), &d.dl, dlFilters...).Label("下载状态").AlignSelf(ui.Start) })
+			group("连载状态", func() {
+				capsuleTabs(c.Key("status"), &d.status, statusFilters...).Label("连载状态").AlignSelf(ui.Start)
+			})
+			if srcs := a.shelfSources(); len(srcs) > 1 {
+				// 图源可多选：没选只是普通胶囊，选了带勾、底色加深、字变实；一个都不选是全部
+				group("图源", func() {
+					ui.Row(c).Gap(8).Wrap().Children(func() {
+						for _, s := range srcs {
+							if chip(c, s[1], d.hasSource(s[0])).Clicked() {
+								d.toggleSource(s[0])
+							}
+						}
+					})
+				})
+			}
+		})
+	})
+	// 「显示 N 部」按草稿在本机书库里算，书库是全部取到本机的，这个数是准的。面板开着每帧都算，只数不排序
+	q, def, n := strings.ToLower(strings.TrimSpace(a.shelf.query)), a.defaultCategory(), 0
+	for _, m := range a.mangas {
+		if m.inCategory(a.shelf.category, def) && (q == "" || strings.Contains(m.search, q)) && d.pass(m) {
+			n++
+		}
+	}
+	ui.Row(c).Padding(12, 14, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+		reset := softButton(c, "重置").Disabled(*d == shelfFilter{})
+		if *d == (shelfFilter{}) {
+			reset.Opacity(0.4)
+		}
+		if reset.Clicked() {
+			*d = shelfFilter{}
+		}
+		ui.Spacer(c)
+		label := "显示 " + strconv.Itoa(n) + " 部"
+		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).
+			Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.AccentText) })
+		if apply.Hovered() {
+			apply.Background(t.AccentHover)
+		}
+		if apply.Clicked() {
+			a.shelf.filter = *d
+			a.filterOpen = false
+			a.shelfList.ScrollTo(0, ui.Start)
+		}
+	})
+}
+
+// chip 是筛选面板里能勾选的胶囊。
+func chip(c *ui.Context, label string, on bool) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(label)).Label(label).Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
+	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+	if on {
+		bg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
+	}
+	b.Background(bg).Children(func() {
+		if on {
+			ui.Icon(c, iconCheck).Size(11, 11)
+			ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine()
+			return
+		}
+		ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+	})
+	return b
+}
+
+// togglePicking 开关多选；开的时候清掉上次选的。
+func (a *app) togglePicking() {
+	a.picking = !a.picking
+	a.picked = map[int]bool{}
+}
+
+// tileMenu 是书库封面的右键菜单。改分类、标已读、下载、移出书库都要写服务端，先占位。
+func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
+	second := "继续阅读"
+	switch {
+	case m.read == 0:
+		second = "从第 1 话开始"
+	case m.unread == 0:
+		second = "从头重新阅读"
+	}
+	mark := menuItem{label: "全部标为已读", do: func() { todo(c, "全部标为已读") }}
+	if m.unread == 0 {
+		mark = menuItem{label: "全部标为未读", do: func() { todo(c, "全部标为未读") }}
+	}
+	return []menuItem{
+		{label: "打开详情", do: func() { a.openDetail(m) }},
+		{label: second, do: func() {
+			a.openDetail(m)
+			a.detail.resume = true
+		}},
+		{separator: true},
+		mark,
+		{label: "改分类…", do: func() { todo(c, "改分类") }},
+		{label: "下载没读的话", do: func() { todo(c, "下载") }},
+		{label: "选择", do: func() {
+			a.picking, a.picked = true, map[int]bool{m.id: true}
+		}},
+		{separator: true},
+		{label: "移出书库", danger: true, do: func() { todo(c, "移出书库") }},
+	}
+}
+
+// pickBar 是多选时底部的玻璃操作栏，替换「最近在读」条，位置和高度一样是浮层条（52 / 42 / 5）。
+// 书库和详情页的章节多选共用：count 是选了几个，unit 是量词，all 是全选或全不选，actions 画中间的按钮。
+func pickBar(c *ui.Context, w float32, count int, unit string, allPicked bool, all, exit func(), actions func(none, compact bool)) {
+	t := c.Theme()
+	// 窗口最窄时内容区放不下 760，条跟着变窄，动作按钮只留图标
+	barW := min(760, w-sideRoom-2*edge)
+	compact := barW < 700
+	left := sideRoom + max(0, (w-sideRoom-barW)/2)
+	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
+		AlignItems(ui.Center).Radius(barH / 2).Label("多选操作")
+	navGlass(bar, t, false).Children(func() {
+		s := "点封面来选"
+		if unit == "话" {
+			s = "点一话来选"
+		}
+		if count > 0 {
+			s = "已选 " + strconv.Itoa(count) + " " + unit
+		}
+		ui.Text(c, s).FontSize(13).FontWeight(600).FontFeatures("tnum").SingleLine().Margin(0, 6, 0, 12)
+		label := "全选"
+		if allPicked {
+			label = "全不选"
+		}
+		if softButton(c, label).Clicked() {
+			all()
+		}
+		ui.Spacer(c)
+		actions(count == 0, compact)
+		exitB := ui.ButtonBase(c.Key("exit")).Label("退出多选").Tooltip("退出多选（Esc）").Size(barBtn, barBtn).Radius(barBtn/2).Center().
+			Margin(0, 0, 0, 4).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
+		if exitB.Hovered() {
+			exitB.Background(rowHover)
+		}
+		exitB.OnClick(exit)
+	})
+}
+
+// barAction 是操作栏里的一个按钮（高 42，透明底）；没选东西时不能点。
+func barAction(c *ui.Context, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
+	t := c.Theme()
+	fg := t.Text
+	if danger {
+		fg = dangerText(t)
+	}
+	b := ui.ButtonBase(c.Key(label)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).AlignItems(ui.Center).
+		TextColor(fg).Disabled(none).Children(func() {
+		ui.Icon(c, icon).Size(15, 15)
+		if !compact {
+			ui.Text(c, label).FontSize(13).TextColor(fg).SingleLine()
+		}
+	})
+	if compact {
+		b.Padding(0, 13).Tooltip(label)
+	}
+	if none {
+		b.Opacity(0.4)
+	} else if b.Hovered() {
+		b.Background(rowHover)
+	}
+	return b
+}
+
+// shelfPickBar 是书库多选的操作栏。全选的是当前筛出来的。
+func (a *app) shelfPickBar(c *ui.Context, w float32) {
+	n, allPicked := 0, len(a.visible) > 0
+	for _, m := range a.visible {
+		if a.picked[m.id] {
+			n++
+		} else {
+			allPicked = false
+		}
+	}
+	pickBar(c, w, n, "部", allPicked, func() {
+		a.picked = map[int]bool{}
+		if !allPicked {
+			for _, m := range a.visible {
+				a.picked[m.id] = true
+			}
+		}
+	}, a.togglePicking, func(none, compact bool) {
+		for _, x := range []struct {
+			label, what string
+			icon        *ui.SVG
+			danger      bool
+		}{
+			{"标为已读", "标为已读", iconCheckAll, false},
+			{"改分类", "改分类", iconFolders, false},
+			{"下载没读的", "下载", iconDownloaded, false},
+			{"移出书库", "移出书库", iconTrash, true},
+		} {
+			if barAction(c, x.label, x.icon, x.danger, none, compact).Clicked() {
+				todo(c, x.what)
+			}
+		}
+	})
+}

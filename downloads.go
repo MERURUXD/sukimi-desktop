@@ -1,0 +1,384 @@
+package main
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/egoist/mygo/ui"
+)
+
+// download 是下载队列里的一话。
+type download struct {
+	chapter, manga int
+	title, cover   string
+	name           string
+	pages          int
+	progress       float64 // 0～1
+	state          api.DownloadState
+	tries          int
+}
+
+// downloads 是下载页：服务端的下载队列，在这一页时定时重取（推送以后接）。
+type downloads struct {
+	queue   []download // 按 position
+	running bool       // 下载器在跑
+	loaded  bool
+	loading bool
+	err     string
+	list    ui.ListState
+	ctrlY   float32
+	opening int
+}
+
+// 分组按这个顺序：失败的最要紧，放最上面
+var downloadGroups = []struct {
+	state api.DownloadState
+	label string
+}{
+	{api.DownloadStateError, "失败"},
+	{api.DownloadStateDownloading, "正在下载"},
+	{api.DownloadStateQueued, "排队"},
+	{api.DownloadStateFinished, "最近完成"},
+}
+
+// downloadRow 是列表里的一行：分组标题（label 不空）或一话。
+type downloadRow struct {
+	label string
+	count int
+	state api.DownloadState
+	d     *download
+}
+
+// downloadsPoll 是在下载页时重取队列的间隔；测试里调短。
+var downloadsPoll = 2 * time.Second
+
+func (a *app) openDownloads() *downloads {
+	if a.downloads == nil {
+		a.downloads = &downloads{}
+		a.loadDownloads()
+	}
+	return a.downloads
+}
+
+// loadDownloads 取一次队列；之后只要还停在下载页就隔 downloadsPoll 再取。
+func (a *app) loadDownloads() {
+	q := a.downloads
+	if q == nil || q.loading {
+		return
+	}
+	q.loading = true
+	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	a.later(func() func() {
+		r, err := api.Downloads(ctx, s)
+		return func() {
+			q.loading = false
+			if err != nil {
+				q.err = "下载队列载入失败：" + err.Error()
+			} else {
+				q.err, q.loaded = "", true
+				q.running = r.DownloadStatus.State == api.DownloaderStateStarted
+				q.queue = q.queue[:0]
+				for _, n := range r.DownloadStatus.Queue {
+					q.queue = append(q.queue, download{
+						chapter: n.Chapter.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl),
+						name: n.Chapter.Name, pages: max(n.Chapter.PageCount, 0), progress: n.Progress, state: n.State, tries: n.Tries,
+					})
+				}
+			}
+			time.AfterFunc(downloadsPoll, func() {
+				a.post(func() {
+					if gen == a.gen && a.section == sectionDownload {
+						a.loadDownloads()
+					}
+				})
+			})
+		}
+	})
+}
+
+// counts 是各状态有几话。
+func (q *downloads) counts() map[api.DownloadState]int {
+	n := map[api.DownloadState]int{}
+	for _, d := range q.queue {
+		n[d.state]++
+	}
+	return n
+}
+
+func (q *downloads) rows() []downloadRow {
+	var out []downloadRow
+	n := q.counts()
+	for _, g := range downloadGroups {
+		if n[g.state] == 0 {
+			continue
+		}
+		out = append(out, downloadRow{label: g.label, count: n[g.state], state: g.state})
+		for i := range q.queue {
+			if q.queue[i].state == g.state {
+				out = append(out, downloadRow{d: &q.queue[i]})
+			}
+		}
+	}
+	return out
+}
+
+// pending 是还没下完的话数（下载中和排队），侧栏「下载」后面显示。
+func (q *downloads) pending() int {
+	n := q.counts()
+	return n[api.DownloadStateDownloading] + n[api.DownloadStateQueued]
+}
+
+var iconMore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`))
+
+func (a *app) downloadsView(c *ui.Context) {
+	q, t := a.openDownloads(), c.Theme()
+	rows := q.rows()
+	ui.List(c, &q.list, 1+len(rows)+1, func(i int) {
+		k := i - 1
+		switch {
+		case i == 0:
+			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
+				pageTitle(c, "下载", "")
+				q.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
+			})
+		case k == len(rows):
+			ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(8).Children(func() {
+				switch {
+				case q.err != "" && !q.loaded:
+					ui.Text(c, q.err).FontSize(14).Wrap()
+					if softButton(c, "重试").Clicked() {
+						a.loadDownloads()
+					}
+				case !q.loaded:
+					ui.Spinner(c)
+				case len(rows) == 0:
+					ui.Text(c, "没有要下载的").FontSize(15).FontWeight(600).Margin(88, 0, 0, 0)
+					ui.Text(c, "在详情页选几话，点「下载」就会排到这里").FontSize(13).TextColor(t.TextMuted)
+				}
+			})
+		case rows[k].label != "":
+			r := rows[k]
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(22, shelfRight+10, 4, pageLeft+10).Children(func() {
+				ui.Text(c, r.label).Label(r.label + "分组").FontSize(12).FontWeight(500).TextColor(t.TextMuted)
+				ui.Text(c, strconv.Itoa(r.count)).FontSize(12).FontWeight(500).TextColor(t.TextMuted).FontFeatures("tnum")
+				if r.state == api.DownloadStateFinished {
+					ui.Spacer(c)
+					todoLink(c, "在书库查看已下载", "书库的下载筛选")
+				}
+			})
+		default:
+			ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.downloadRowView(c, q, rows[k].d) })
+		}
+	}).Grow(1)
+}
+
+// downloadNote 是右边状态列的那行字，失败时是原因。
+func (q *downloads) note(d *download) string {
+	pages := func(k int) string {
+		if d.pages == 0 {
+			return strconv.Itoa(int(d.progress*100)) + "%"
+		}
+		return strconv.Itoa(k) + " / " + strconv.Itoa(d.pages) + " 页"
+	}
+	switch d.state {
+	case api.DownloadStateError:
+		if d.tries > 0 {
+			return "下载失败，已重试 " + strconv.Itoa(d.tries) + " 次"
+		}
+		return "下载失败"
+	case api.DownloadStateFinished:
+		if d.pages > 0 {
+			return strconv.Itoa(d.pages) + " 页 · 已下完"
+		}
+		return "已下完"
+	case api.DownloadStateDownloading:
+		s := pages(int(d.progress * float64(d.pages)))
+		if !q.running {
+			s = "已暂停 · " + s
+		}
+		return s
+	}
+	return "排队中"
+}
+
+// downloadRowView 是一话：迷你封面、作品和话名、状态和进度、操作。
+// 队列的操作（重试、置顶、取消、移出、删除）都要写服务端，先占位。
+func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
+	t := c.Theme()
+	m := a.mangaRef(d.manga, d.title, d.cover)
+	note := q.note(d)
+	key := "dl" + strconv.Itoa(d.chapter)
+	state := map[api.DownloadState]string{api.DownloadStateError: "失败", api.DownloadStateFinished: "已下完",
+		api.DownloadStateDownloading: "下载中", api.DownloadStateQueued: "排队"}[d.state]
+	row := ui.Row(c.Key(key)).Height(60).Padding(0, 8).Gap(14).Radius(8).AlignItems(ui.Center).
+		Label(d.title + " " + d.name + "，" + state + "。按菜单键查看更多操作")
+	items := func() []menuItem {
+		detail := menuItem{label: "查看详情", do: func() { a.openDetailFrom(m, sectionDownload) }}
+		switch d.state {
+		case api.DownloadStateFinished:
+			return []menuItem{{label: "开始阅读", do: func() { a.readDownload(q, d) }}, detail, {separator: true},
+				{label: "删除已下载的这一话", danger: true, do: func() { todo(c, "删除已下载的章节") }}}
+		case api.DownloadStateError:
+			return []menuItem{{label: "重试", do: func() { todo(c, "重试下载") }}, detail, {separator: true},
+				{label: "移出队列", danger: true, do: func() { todo(c, "移出下载队列") }}}
+		case api.DownloadStateDownloading:
+			return []menuItem{detail, {separator: true}, {label: "取消下载", danger: true, do: func() { todo(c, "取消下载") }}}
+		}
+		return []menuItem{{label: "置顶", do: func() { todo(c, "调整下载顺序") }}, detail, {separator: true},
+			{label: "移出队列", danger: true, do: func() { todo(c, "移出下载队列") }}}
+	}
+	menuOn := a.rowMenu(row, key, d.title+" "+d.name+" 的操作", items)
+	show := row.Hovered() || row.FocusWithin() || menuOn
+	if show {
+		row.Background(rowHover)
+	}
+	row.Children(func() {
+		ui.Box(c).Size(36, 50).Shrink(0).Radius(miniR).Background(t.Surface).Clip().Children(func() {
+			a.wantCover(m)
+			if m.image != nil {
+				ui.Image(c, m.image).Fill().Fit(ui.Cover)
+			}
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+			ui.Text(c, d.title).FontSize(14).FontWeight(500).SingleLine()
+			sub := d.name
+			if q.opening == d.chapter {
+				sub = "正在打开…"
+			}
+			ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
+		})
+		ui.Column(c).Width(200).Shrink(0).Gap(6).AlignItems(ui.End).Children(func() {
+			fg := t.TextMuted
+			if d.state == api.DownloadStateError {
+				fg = warnText(t)
+			}
+			ui.Text(c, note).FontSize(12).TextColor(fg).FontFeatures("tnum").SingleLine()
+			// 失败和下完的不画进度条；排队的留空轨道，下载中的才有填充。进度条不跟封面色：下载中用正文色，暂停变灰
+			if d.state == api.DownloadStateDownloading || d.state == api.DownloadStateQueued {
+				fill := t.Text
+				if !q.running {
+					fill = t.TextMuted
+				}
+				ui.Box(c).Width(200).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
+					if d.state == api.DownloadStateDownloading {
+						ui.Box(c).Height(3).Width(200 * float32(min(max(d.progress, 0), 1))).Background(fill)
+					}
+				})
+			}
+		})
+		ui.Row(c).Width(64).Shrink(0).Justify(ui.End).Children(func() {
+			if d.state == api.DownloadStateError {
+				b := ui.ButtonBase(c).Label("重试 "+d.name).Height(30).Padding(0, 14).Radius(15).Background(fillColor(t)).
+					Children(func() { ui.Text(c, "重试").FontSize(13) })
+				if b.Clicked() {
+					todo(c, "重试下载")
+				}
+				return
+			}
+			more := ui.ButtonBase(c).Label("更多操作").Tooltip("更多操作").Size(32, 32).Radius(16).Center()
+			if show {
+				more.Children(func() { ui.Icon(c, iconMore).Size(16, 16) })
+			}
+			if more.Hovered() {
+				more.Background(ui.RGBA(128, 128, 128, 0.2))
+			}
+			if more.Clicked() {
+				a.openMenuBelow(more, key, d.title+" "+d.name+" 的操作", items())
+			}
+		})
+	})
+	// 回车是主操作：失败的重试，下完的开始阅读
+	row.OnShortcut(0, ui.KeyEnter, func() {
+		switch d.state {
+		case api.DownloadStateError:
+			todo(c, "重试下载")
+		case api.DownloadStateFinished:
+			a.readDownload(q, d)
+		}
+	})
+	if d.state == api.DownloadStateFinished {
+		row.OnClick(func() { a.readDownload(q, d) })
+	} else {
+		row.Focusable()
+	}
+}
+
+// readDownload 打开下完的那一话，读完回到下载页。
+func (a *app) readDownload(q *downloads, d *download) {
+	if q.opening != 0 {
+		return
+	}
+	q.opening = d.chapter
+	a.readChapterByID(a.mangaRef(d.manga, d.title, d.cover), d.chapter, func() { q.opening = 0 })
+}
+
+func (a *app) downloadsBar(c *ui.Context) {
+	q := a.downloads
+	if q == nil || q.ctrlY == 0 {
+		return
+	}
+	stuck := barStuck(&q.list, q.ctrlY)
+	stickyBar(c, stuck, q.ctrlY, func() { a.downloadsControls(c, q, stuck) })
+}
+
+// downloadsControls：左边是状态点和几话在下、排队、失败，右边是全部暂停 / 继续和「更多」。
+// 清空队列收在「更多」里：一下删掉所有排队的，不放在顺手就能点到的地方。
+func (a *app) downloadsControls(c *ui.Context, q *downloads, stuck bool) {
+	t := c.Theme()
+	n := q.counts()
+	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
+		status := ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center)
+		if stuck {
+			status.Padding(0, 0, 0, 10)
+		}
+		status.Children(func() {
+			dot := t.TextMuted
+			if q.running && n[api.DownloadStateDownloading] > 0 {
+				dot = t.Success
+			}
+			ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
+			var parts []string
+			if k := n[api.DownloadStateDownloading]; k > 0 {
+				if q.running {
+					parts = append(parts, strconv.Itoa(k)+" 话下载中")
+				} else {
+					parts = append(parts, "已暂停")
+				}
+			}
+			if k := n[api.DownloadStateQueued]; k > 0 {
+				parts = append(parts, strconv.Itoa(k)+" 话排队")
+			}
+			if k := n[api.DownloadStateError]; k > 0 {
+				parts = append(parts, strconv.Itoa(k)+" 话失败")
+			}
+			if len(parts) == 0 {
+				parts = []string{"队列是空的"}
+			}
+			ui.Text(c, strings.Join(parts, " · ")).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+		})
+		// 主按钮没有封面可跟，用正文色（深色白、浅色墨）
+		label := "全部暂停"
+		if !q.running {
+			label = "全部继续"
+		}
+		main := ui.ButtonBase(c.Key("toggle")).Label(label).Height(32).Padding(0, 14).Radius(16).Shrink(0).Background(t.Accent).
+			Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.AccentText) })
+		if main.Hovered() {
+			main.Background(t.AccentHover)
+		}
+		if main.Clicked() {
+			todo(c, label)
+		}
+		more := iconPill(c, "更多", iconMore).Size(32, 32).Shrink(0)
+		if more.Clicked() {
+			var items []menuItem
+			if k := n[api.DownloadStateQueued]; k > 0 {
+				items = append(items, menuItem{label: "清空队列（" + strconv.Itoa(k) + " 话）", danger: true, do: func() { todo(c, "清空下载队列") }})
+			}
+			items = append(items, menuItem{label: "在书库查看已下载", do: func() { todo(c, "书库的下载筛选") }})
+			a.openMenuBelow(more, "dlmore", "下载队列的更多操作", items)
+		}
+	})
+}

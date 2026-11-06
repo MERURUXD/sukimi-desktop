@@ -481,7 +481,7 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	// 简介三行放不下才有「更多」，要排过一次版才知道
 	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText("更多") })
-	for _, want := range []string{"第 3 话", "第 2 话 · 读到第 3 页", "第 1 话 · 已读", "共 3 话 · 未读 2", "乙作者", "漫画 · 连载中", "奇幻 · 日常 · 虚构图源"} {
+	for _, want := range []string{"第 3 话", "第 2 话 · 读到第 3 页", "第 1 话 · 已读", "共 3 话 · 未读 2", "乙作者", "漫画 · 连载中", "奇幻", "日常", "来自"} {
 		if !h.tt.HasText(want) {
 			t.Errorf("详情页没有 %q；界面文字 %q", want, h.tt.Texts())
 		}

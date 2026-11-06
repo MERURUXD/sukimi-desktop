@@ -17,7 +17,7 @@ type navItem struct {
 	icon           *ui.SVG
 }
 
-// 侧栏照设计稿分两组；历史、浏览、下载还没做，先是占位页。设置不在这里，在底部服务端那一行。
+// 侧栏照设计稿分两组。设置不在这里，在底部服务端那一行。
 var navItems = []navItem{
 	{sectionLib, "书库", lucide(`<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>`)},
 	{sectionUpdate, "更新", lucide(`<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`)},
@@ -63,17 +63,30 @@ func (a *app) sidebar(c *ui.Context) {
 	})
 }
 
-// globalSearch 是侧栏顶上搜所有图源的入口，还没做，先画成搜索框的样子，点了提示。
+// globalSearch 是侧栏顶上搜所有图源的搜索框：回车进搜索结果页。在结果页时框里留着词，
+// 底色深一档、带清除，导航项都不选中。
 func (a *app) globalSearch(c *ui.Context) {
 	t := c.Theme()
-	box := ui.ButtonBase(c).Label("搜索漫画（所有图源）").Height(32).Margin(10, 10, 4).Padding(0, 10).Gap(8).Radius(16).
-		AlignItems(ui.Center).Justify(ui.Start).Background(fillColor(t)).Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		ui.Text(c, "搜索漫画").FontSize(13).TextColor(t.TextMuted)
-	})
-	if box.Clicked() {
-		todo(c, "全局搜索")
+	here := a.section == sectionSearch
+	box := ui.Row(c).Height(32).Margin(10, 10, 4).Padding(0, 6, 0, 10).Gap(8).Radius(16).AlignItems(ui.Center).Background(fillColor(t))
+	if here {
+		box.Background(navSelected(t))
 	}
+	box.Children(func() {
+		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6).Shrink(0)
+		in := ui.TextInput(c.Key("global"), &a.searchInput).Label("搜索漫画（所有图源）").Placeholder("搜索漫画").
+			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
+		if in.Submitted() {
+			a.startSearch()
+		}
+		if a.searchInput == "" {
+			return
+		}
+		in.OnShortcut(0, ui.KeyEscape, a.clearSearch)
+		clear := ui.ButtonBase(c).Label("清除搜索").Tooltip("清除搜索（Esc）").Size(22, 22).Radius(11).Center().Shrink(0).
+			Background(fillColor(t)).Children(func() { ui.Icon(c, iconClose).Size(10, 10) })
+		clear.OnClick(a.clearSearch)
+	})
 }
 
 // nav 是侧栏里的一个 ui.Sidebar：选中项绑在 selected 上，list 画里面的项，方向键能走到最底下那一行。
@@ -146,6 +159,15 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 				item.Children(func() { ui.Badge(c, s).Label(s + " 话更新没读") })
 			}
 		}
+		// 下载后面是还没下完的话数，灰字不用角标：它不是要处理的事
+		if n.section == sectionDownload && a.downloads != nil {
+			if k := a.downloads.pending(); k > 0 {
+				s := strconv.Itoa(k)
+				item.Children(func() {
+					ui.Text(c, s).Label(s + " 话没下完").FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
+				})
+			}
+		}
 	}
 	ui.Spacer(c)
 	a.serverStatus(c, t, true)
@@ -154,19 +176,4 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 // navGroup 是侧栏里的分组标题。分组可能和其中一项同名（设置里的「服务端」），读屏时说「…分组」好区分。
 func navGroup(c *ui.Context, t *ui.Theme, s string) {
 	ui.Text(c, s).Label(s+"分组").FontSize(11).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
-}
-
-// placeholderView 是侧栏里还没做的几栏：先有个标题，说明之后补上。
-func (a *app) placeholderView(c *ui.Context) {
-	t := c.Theme()
-	for _, n := range navItems {
-		if n.section != a.section {
-			continue
-		}
-		ui.Text(c, n.label).FontSize(30).Bold().Margin(6, 0, 0, 0)
-		ui.Column(c).Grow(1).Center().Gap(10).Children(func() {
-			ui.Icon(c, n.icon).Size(36, 36).Opacity(0.35)
-			ui.Text(c, n.label+"还没做，之后补上").FontSize(14).TextColor(t.TextMuted)
-		})
-	}
 }

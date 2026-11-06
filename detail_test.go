@@ -44,7 +44,7 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	where := func() (button, head float32) {
 		h.tt.Frame()
 		h.tt.Frame()
-		b, ok1 := h.tt.Find("全部标为已读")
+		b, ok1 := h.tt.Find("在书库")
 		c, ok2 := h.tt.Find("筛选章节")
 		if !ok1 || !ok2 {
 			t.Fatalf("找不到按钮或章节标题；界面文字 %q", h.tt.Texts())

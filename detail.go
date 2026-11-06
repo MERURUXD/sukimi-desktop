@@ -44,6 +44,12 @@ type detail struct {
 	filter   int       // 章节筛选，见 chapterFilters
 	asc      bool      // 章节从第 1 话排起；默认新的在上面
 	resume   bool      // 从书库的「最近在读」点继续阅读：章节一到就打开该读的那话
+	from     string    // 从哪一栏打开的（历史、更新等），返回时回去；空是书库
+	sourceID string
+	zoom     bool         // 封面放大着
+	picking  bool         // 章节在多选
+	picked   map[int]bool // 多选选中的章节下标
+	anchor   int          // 多选上次点的那话，Shift 区间选从这里起；-1 是还没点
 }
 
 // 连载状态的中文名，和网页版一样；UNKNOWN 不显示。
@@ -95,7 +101,7 @@ func nextToRead(chapters []chapter, lastReadID int) (int, string) {
 
 func (a *app) openDetail(m *manga) {
 	d := &detail{m: m, loading: true}
-	// 第 0 行是头部，第 1 行是章节的表头，之后是 rows 里的章节，最后是页脚
+	// 第 0 行是头部，第 1 行是章节标题和筛选，之后是 rows 里的章节，最后是页脚
 	d.list.Key = func(i int) any {
 		switch {
 		case i == 0:
@@ -141,7 +147,7 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 	d.author = strings.Join(names, " / ")
 	d.status = mangaStatus[mg.Status]
 	if mg.Source != nil {
-		d.source = mg.Source.DisplayName
+		d.source, d.sourceID = mg.Source.DisplayName, mg.Source.Id
 	}
 	d.desc = strings.TrimSpace(deref(mg.Description))
 	d.genres = mg.Genre
@@ -159,11 +165,36 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 	}
 }
 
+// openDetailFrom 从别的栏打开详情：详情页挂在书库下面，返回时回到 from 那一栏。
+func (a *app) openDetailFrom(m *manga, from string) {
+	a.section = sectionLib
+	a.openDetail(m)
+	a.detail.from = from
+}
+
 func (a *app) closeDetail() {
-	if d := a.detail; d != nil && d.hero.W > 0 {
-		a.flight = &flight{m: d.m, from: d.hero}
+	d := a.detail
+	if d == nil {
+		return
 	}
 	a.detail = nil
+	if d.from != "" {
+		a.section = d.from
+		return
+	}
+	if d.hero.W > 0 {
+		a.flight = &flight{m: d.m, from: d.hero}
+	}
+}
+
+// backLabel 是详情页返回按钮的名字。
+func (d *detail) backLabel() string {
+	for _, n := range navItems {
+		if n.section == d.from {
+			return "返回" + n.label
+		}
+	}
+	return "返回书库"
 }
 
 // upTo 是第 0 到第 i 话的下标。
@@ -212,15 +243,11 @@ var (
 	iconSort     = lucide(`<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/>`)
 	iconMulti    = lucide(`<path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>`)
 	iconBangumi  = lucide(`<rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 3 4 4 4-4"/>`)
-	iconStar     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>`))
 )
 
-// detailView 整页是一个列表：第 0 行是头部，第 1 行是章节的表头，后面每行一话，最后是页脚，一起滚。
+// detailView 整页是一个列表：第 0 行是头部，第 1 行是章节标题和筛选，后面每行一话，最后是页脚，一起滚。
 func (a *app) detailView(c *ui.Context) {
 	d := a.detail
-	if !d.sheet {
-		c.OnShortcut(0, ui.KeyEscape, a.closeDetail) // 简介面板开着时 Esc 先关面板
-	}
 	if d.opened.IsZero() {
 		d.opened = c.Now()
 	}
@@ -247,6 +274,19 @@ func (a *app) detailView(c *ui.Context) {
 		n++ // 页脚
 	}
 	now := c.Now()
+	box := ui.Box(c).Grow(1)
+	w, h := box.LayoutBounds().W, box.LayoutBounds().H
+	box.Children(func() {
+		a.detailList(c, d, n, now)
+		if d.picking {
+			a.chapterPickBar(c, d, w)
+		}
+	})
+	a.descSheet(c, d)
+	a.coverZoom(c, d, h)
+}
+
+func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
 	ui.List(c, &d.list, n, func(row int) {
 		switch {
 		case row == 0:
@@ -259,8 +299,7 @@ func (a *app) detailView(c *ui.Context) {
 		default:
 			a.detailFooter(c, d, now)
 		}
-	}).Grow(1)
-	a.descSheet(c, d)
+	}).Fill()
 }
 
 // detailBar 是左上角的返回，属于导航层，不跟着滚。头部滚出去后变成吸顶的玻璃条，带上书名和继续阅读。
@@ -277,7 +316,7 @@ func (a *app) detailBar(c *ui.Context) {
 		backSize = barBtn
 	}
 	bar.Children(func() {
-		back := ui.ButtonBase(c).Label("返回书库").Tooltip("返回书库（Esc）").Size(backSize, backSize).Radius(backSize / 2).Center().
+		back := ui.ButtonBase(c).Label(d.backLabel()).Tooltip(d.backLabel()+"（Esc）").Size(backSize, backSize).Radius(backSize / 2).Center().
 			Children(func() { ui.Icon(c, iconBack).Size(18, 18) }).OnClick(a.closeDetail)
 		if back.Hovered() {
 			back.Background(rowHover)
@@ -305,24 +344,18 @@ func (a *app) detailBar(c *ui.Context) {
 }
 
 func (a *app) detailHero(c *ui.Context, d *detail) {
-	t := c.Theme()
 	ui.Column(c).Padding(dragH+16, 32, 0, pageLeft).Children(func() {
 		row := ui.Row(c).Height(coverH).Gap(32).AlignItems(ui.Stretch)
 		// 窗口窄时中间一栏挤不下按钮，先不放右边 Bangumi 那栏；宽度用上一帧的
 		wide := row.LayoutBounds().W >= coverW+asideW+2*32+infoMinW
 		row.Children(func() {
-			cover := ui.Box(c).Size(coverW, coverH).Radius(coverR).Clip().Background(t.Surface).
-				Shadow(0, 14, 34, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.5, 0.22))).Children(func() {
-				if d.m.image != nil {
-					ui.Image(c, d.m.image).Fill().Fit(ui.Cover).Label(d.m.title + " 的封面")
-				}
-			})
+			cover := a.heroCover(c, d)
 			d.hero = cover.Bounds()
 			a.flyingTo(d.m, true, cover)
 			info := ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() { a.detailInfo(c, d) })
 			rise(c, info, d.opened, 0, 10)
 			if wide {
-				aside := ui.Column(c).Width(asideW).Shrink(0).Justify(ui.SpaceBetween).Children(func() { a.bangumiAside(c, d) })
+				aside := ui.Column(c).Width(asideW).Shrink(0).Children(func() { a.bangumiAside(c, d) })
 				rise(c, aside, d.opened, riseStep, 10)
 			}
 		})
@@ -366,9 +399,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	if d.author != "" {
 		ui.Text(c, d.author).FontSize(20).FontWeight(500).TextColor(accent).SingleLine()
 	}
-	if meta := joinNonEmpty(" · ", strings.Join(d.genres, " · "), d.source); meta != "" {
-		ui.Text(c, meta).FontSize(12).TextColor(t.TextMuted).SingleLine()
-	}
+	a.tagRow(c, d)
 	ui.Column(c).Height(90).Margin(10, 0, 0, 0).Shrink(0).Children(func() {
 		switch {
 		case d.loading:
@@ -398,90 +429,18 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		return
 	}
 	ch := d.chapters[i]
-	unread := 0
-	for _, ch := range d.chapters {
-		if !ch.read {
-			unread++
-		}
-	}
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.ButtonBase(c).Label(verb+" · "+ch.name).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
 			Children(func() {
 				ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
 				ui.Text(c, verb).FontSize(13).FontWeight(600).TextColor(on)
 				ui.Text(c, ch.name).FontSize(13).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
 			}).OnClick(func() { a.openChapter(d, i) })
-		if unread > 0 {
-			if pill(c, "全部标为已读", iconCheckAll).Clicked() {
-				a.markChapters(d, d.upTo(len(d.chapters)-1), true)
-			}
-		}
-		if ch.inProgress() {
-			ui.Text(c, "上次读到第 "+strconv.Itoa(ch.lastPage+1)+" 页").FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0)
-		}
+		a.heroActions(c, d)
 	})
 }
 
-// bangumiAside 是右边给 Bangumi 追踪留的位置（阶段 4 接入），现在只有样子，点了提示还没做。
-func (a *app) bangumiAside(c *ui.Context, d *detail) {
-	t := c.Theme()
-	read := 0
-	for _, ch := range d.chapters {
-		if ch.read {
-			read++
-		}
-	}
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(34, 34).Radius(9).Center().Background(fillColor(t)).Children(func() { ui.Icon(c, iconBangumi).Size(17, 17) })
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, "Bangumi 在读").FontSize(14).Bold().SingleLine()
-			ui.Text(c, "还没关联条目").FontSize(12).TextColor(t.TextMuted).SingleLine()
-		})
-		todoLink(c, "设置 ›", "Bangumi 设置")
-	})
-	ui.Row(c).Height(36).Padding(0, 4).Radius(18).AlignItems(ui.Center).Justify(ui.SpaceBetween).Background(fillColor(t)).Children(func() {
-		step := func(s, label string) {
-			b := ui.ButtonBase(c.Key(s)).Label(label).Size(28, 28).Radius(14).Center().
-				Children(func() { ui.Text(c, s).FontSize(16) })
-			if b.Clicked() {
-				todo(c, "同步 Bangumi 进度")
-			}
-		}
-		step("−", "Bangumi 话数减一")
-		ui.Row(c).Gap(4).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, "读到").FontSize(13).TextColor(t.TextMuted)
-			ui.Text(c, strconv.Itoa(read)).FontSize(18).Bold()
-			ui.Text(c, "/ ? 话").FontSize(13).TextColor(t.TextMuted)
-		})
-		step("+", "Bangumi 话数加一")
-	})
-	ui.Row(c).Gap(4).AlignItems(ui.Center).Label("我的评分：还没评").Children(func() {
-		for range 5 {
-			ui.Icon(c, iconStar).Size(20, 20).Opacity(0.22)
-		}
-		ui.Text(c, "—").FontSize(18).Bold().Margin(0, 0, 0, 8)
-	})
-	ui.Column(c).Gap(6).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, "站内").FontSize(12).TextColor(t.TextMuted)
-			ui.Text(c, "—").FontSize(20).Bold()
-			ui.Text(c, "还没接入").FontSize(12).TextColor(t.TextMuted).Grow(1)
-			todoLink(c, "更多 ›", "Bangumi 详情")
-		})
-		ui.Row(c).Height(40).Gap(3).AlignItems(ui.End).Children(func() {
-			for range 10 {
-				ui.Box(c).Grow(1).Height(3).Radius(1.5).Background(trackColor(t))
-			}
-		})
-		ui.Row(c).Justify(ui.SpaceBetween).Children(func() {
-			for _, s := range []string{"1", "5", "10"} {
-				ui.Text(c, s).FontSize(10).TextColor(t.TextMuted)
-			}
-		})
-	})
-}
-
-// chapterHead 是章节的标题、筛选、排序和列名。
+// chapterHead 是章节的标题、筛选、排序和多选。
 func (a *app) chapterHead(c *ui.Context, d *detail) {
 	t := c.Theme()
 	unread, downloaded := 0, 0
@@ -510,8 +469,12 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 			sort = "排序：从第 1 话开始"
 		}
 		iconPill(c, sort, iconSort).OnClick(func() { d.asc = !d.asc })
-		if iconPill(c, "多选", iconMulti).Clicked() {
-			todo(c, "多选")
+		multi := iconPill(c, "多选", iconMulti).Checked(d.picking)
+		if d.picking {
+			multi.Background(t.Text).TextColor(t.Background)
+		}
+		if multi.Clicked() {
+			d.togglePicking()
 		}
 	})
 	if len(d.rows) == 0 {
@@ -526,24 +489,20 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 			empty = "书签还没做"
 		}
 		ui.Text(c, empty).FontSize(13).TextColor(t.TextMuted).Padding(20, 12)
-		return
 	}
-	ui.Row(c).Height(30).Gap(12).Padding(0, 12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, "#").FontSize(12).TextColor(t.TextMuted).Width(chNumW).TextAlign(ui.End)
-		ui.Text(c, "章节").FontSize(12).TextColor(t.TextMuted).Grow(1)
-		ui.Text(c, "进度").FontSize(12).TextColor(t.TextMuted).Width(chProgW)
-		ui.Text(c, "更新日期").FontSize(12).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
-	})
 }
 
-// 章节列宽，表头和每行共用
+// 章节行不要表头，每列定宽：标记 | 话数 | 章节名 | 下载 | 书签 | 进度 | 日期，图标和日期上下对齐。
 const (
-	chNumW  = 40
-	chProgW = 170
-	chDateW = 96
+	chMarkW = 14
+	chNumW  = 28
+	chIconW = 18
+	chProgW = 130
+	chDateW = 84
 )
 
-// chapterRow 是一话：编号（悬停换成播放）、名字、进度、日期四列。下一话那行铺淡淡的封面色，其他行不铺底。
+// chapterRow 是一话，列见 chMarkW 那组常量。下一话那行铺淡淡的封面色，其他行不铺底。
+// 多选时单击是选，选中的圆点换成勾，连着选中的几话合成一整块浅底。
 func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	t := c.Theme()
 	ch := d.chapters[i]
@@ -552,7 +511,7 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	var prog string
 	switch {
 	case ch.inProgress() && ch.pages > 0:
-		prog = "读到第 " + strconv.Itoa(ch.lastPage+1) + " / " + strconv.Itoa(ch.pages) + " 页"
+		prog = "读到 " + strconv.Itoa(ch.lastPage+1) + " / " + strconv.Itoa(ch.pages) + " 页"
 	case ch.inProgress():
 		prog = "读到第 " + strconv.Itoa(ch.lastPage+1) + " 页"
 	case isNext:
@@ -564,68 +523,79 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	if ch.read || ch.inProgress() {
 		label = ch.name + " · " + prog
 	}
+	picked := d.picking && d.picked[i]
 	accent, _ := coverAccent(d.m, t)
 	line := ui.Row(c).Padding(0, 32, 0, pageLeft).Children(func() {
-		r := ui.Row(c).Grow(1).Height(48).Padding(0, 12).Gap(12).Radius(rowR).AlignItems(ui.Center).Label(label)
+		r := ui.Row(c.Key(ch.id)).Grow(1).Height(48).Padding(0, 12).Gap(10).Radius(rowR).AlignItems(ui.Center).Label(label).Focusable()
 		hover := r.Hovered()
 		switch {
+		case picked:
+			k := row - 2 // 列表第 k 行是 rows[k-2]，见 detail.rows
+			above := k > 0 && d.picked[d.rows[k-1]]
+			below := k+1 < len(d.rows) && d.picked[d.rows[k+1]]
+			r.Radius(pickCorners(above, below)...).Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))).Checked(true)
 		case hover:
 			r.Background(rowHover)
 		case isNext:
 			r.Background(coverWash(d.m, t))
 		}
 		r.Children(func() {
-			ui.Row(c).Width(chNumW).Gap(6).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-				if hover {
-					ui.Icon(c, iconPlay).Size(12, 12)
-					return
-				}
-				if !ch.read {
+			ui.Box(c).Width(chMarkW).Center().Children(func() {
+				switch {
+				case picked:
+					ui.Icon(c, iconCheck).Size(13, 13)
+				case hover && !d.picking:
+					ui.Icon(c, iconPlay).Size(11, 11)
+				case !ch.read:
 					dot := ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
 					if isNext {
 						dot.Background(accent)
 					}
 				}
-				n := ui.Text(c, strconv.Itoa(ch.order)).FontSize(13)
-				if ch.read {
-					n.TextColor(t.TextMuted)
-				} else {
-					n.FontWeight(600)
-				}
 			})
+			n := ui.Text(c, strconv.Itoa(ch.order)).FontSize(13).FontFeatures("tnum").Width(chNumW).TextAlign(ui.End)
 			name := ui.Text(c, ch.name).SingleLine().Grow(1).MinWidth(0)
 			if ch.read {
+				n.TextColor(t.TextMuted)
 				name.TextColor(t.TextMuted)
 			} else {
+				n.FontWeight(600)
 				name.FontWeight(600)
 			}
-			ui.Row(c).Width(chProgW).Gap(8).AlignItems(ui.Center).Children(func() {
-				p := ui.Text(c, prog).FontSize(12).SingleLine()
-				if isNext && !ch.inProgress() {
-					p.FontWeight(600)
-				} else {
-					p.TextColor(t.TextMuted)
-				}
-				if ch.inProgress() && ch.pages > 0 {
-					ui.Box(c).Size(40, 3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
-						ui.Box(c).Height(3).Width(40 * float32(ch.lastPage+1) / float32(ch.pages)).Background(accent)
-					})
+			ui.Box(c).Width(chIconW).Center().Children(func() {
+				if ch.downloaded {
+					ui.Icon(c, iconDownloaded).Size(14, 14).Opacity(0.6).Label("已下载")
 				}
 			})
+			ui.Box(c).Width(chIconW) // 书签：还没有数据，先留列宽，图标才上下对齐
+			p := ui.Text(c, prog).FontSize(12).SingleLine().Width(chProgW)
+			if isNext {
+				p.FontWeight(600)
+			} else {
+				p.TextColor(t.TextMuted)
+			}
 			ui.Text(c, shortDate(ch.uploaded, now)).FontSize(12).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
 		})
-		r.OnClick(func() { a.openChapter(d, i) }).ContextMenu(func(m *ui.Menu) {
+		if d.picking {
+			if r.Clicked() {
+				d.pick(i, r.ClickModifiers()&ui.Shift != 0)
+			}
+			return
+		}
+		r.OnClick(func() { a.openChapter(d, i) })
+		menuOn := a.rowMenu(r, "chapter"+strconv.Itoa(ch.id), ch.name+" 的操作", func() []menuItem {
+			items := []menuItem{{label: "标为已读", do: func() { a.markChapters(d, []int{i}, true) }}}
 			if ch.read {
-				if m.Item("标为未读").Chosen() {
-					a.markChapters(d, []int{i}, false)
-				}
-			} else if m.Item("标为已读").Chosen() {
-				a.markChapters(d, []int{i}, true)
+				items[0] = menuItem{label: "标为未读", do: func() { a.markChapters(d, []int{i}, false) }}
 			}
-			if i > 0 && m.Item("这一话及之前都标为已读").Chosen() {
-				a.markChapters(d, d.upTo(i), true)
+			if i > 0 {
+				items = append(items, menuItem{label: "这一话及之前都标为已读", do: func() { a.markChapters(d, d.upTo(i), true) }})
 			}
+			return items
 		})
+		if menuOn && !picked {
+			r.Background(rowHover)
+		}
 	})
 	// 打开时看得到的前几行跟着头部依次出现；往下滚出来的早过了时间，不再动
 	rise(c, line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
@@ -638,10 +608,14 @@ func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 		latest = max(latest, ch.uploaded)
 	}
 	s := "单击一话开始阅读，右键标为已读或未读"
+	bottom := float32(56)
+	if d.picking {
+		s, bottom = "单击选一话，按住 Shift 点另一话选中中间所有话", 100 // 留出底部操作栏
+	}
 	if latest > 0 {
 		s = "最近更新 " + shortDate(latest, now) + " · " + s
 	}
-	ui.Text(c, s).FontSize(12).TextColor(c.Theme().TextMuted).Padding(18, 32, 56, pageLeft+12)
+	ui.Text(c, s).FontSize(12).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
 }
 
 // descSheet 是「更多」打开的玻璃面板：完整的书名、作者、标签和简介，长了在面板里滚。

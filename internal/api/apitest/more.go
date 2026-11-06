@@ -1,0 +1,224 @@
+package apitest
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// UserID 是假服务端上当前账号的 id。
+const UserID = 1
+
+// HiddenKey 是网页版记「从历史记录移除」的章节元数据键，带账号 id。
+const HiddenKey = "suwayomi-web.historyHiddenAt.1"
+
+// serveMore 回答历史、浏览、下载用到的查询；不认识的返回 false，以「!」开头的是报错信息。
+func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
+	switch op {
+	case "CurrentUser":
+		if f.NoUser {
+			return "", false
+		}
+		return fmt.Sprintf(`{"user":{"id":%d}}`, UserID), true
+	case "History":
+		first, offset := int(vars["first"].(float64)), int(vars["offset"].(float64))
+		h := f.history()
+		var out []string
+		for i := offset; i < min(offset+first, len(h)); i++ {
+			c, at := h[i].c, h[i].at
+			m := FakeManga(c.ID / 1000)
+			meta := ""
+			if v, ok := f.Hidden[c.ID]; ok {
+				meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
+			}
+			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"pageCount":%d,"user":{"isRead":%t,"lastPageRead":%d,"lastReadAt":"%d"},`+
+				`"meta":[%s],"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail"}}`,
+				c.ID, c.Name, c.PageCount, c.Read, c.LastPage, at, meta, c.ID/1000, m.Title, c.ID/1000))
+		}
+		return fmt.Sprintf(`{"chapters":{"totalCount":%d,"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`,
+			len(h), offset+first < len(h), strings.Join(out, ",")), true
+	case "FetchSourceManga":
+		return f.sourceManga(vars)
+	case "Sources":
+		var out []string
+		for i, s := range FakeSources {
+			out = append(out, fmt.Sprintf(`{"id":"%d","displayName":%q,"lang":%q,"iconUrl":"/api/v1/source/%d/thumbnail",`+
+				`"supportsLatest":%t,"contentWarning":%q,"extension":{"name":%q,"versionName":"1.4.%d"}}`,
+				s.ID, s.Name, s.Lang, 100+i, s.ID != 0, warning(s.NSFW), s.Extension, 10+i))
+		}
+		return `{"sources":{"nodes":[` + strings.Join(out, ",") + `]}}`, true
+	case "Extensions":
+		var out []string
+		for i, e := range FakeExtensions {
+			out = append(out, fmt.Sprintf(`{"pkgName":%q,"name":%q,"lang":%q,"versionName":%q,"iconUrl":"/api/v1/extension/%d/thumbnail",`+
+				`"isInstalled":%t,"hasUpdate":%t,"isObsolete":false,"contentWarning":%q}`,
+				e.Pkg, e.Name, e.Lang, e.Version, 100+i, e.Installed, e.Update, warning(e.NSFW)))
+		}
+		return `{"extensions":{"nodes":[` + strings.Join(out, ",") + `]}}`, true
+	case "Downloads":
+		q := f.Queue
+		if q == nil {
+			q = FakeQueue(f.Mangas)
+		}
+		var out []string
+		for i, d := range q {
+			m := FakeManga(d.Manga)
+			out = append(out, fmt.Sprintf(`{"position":%d,"progress":%g,"state":%q,"tries":%d,"chapter":{"id":%d,"name":%q,"pageCount":%d},`+
+				`"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail"}}`,
+				i, d.Progress, d.State, d.Tries, d.Chapter, f.chapter(d.Chapter).Name, f.Pages, d.Manga, m.Title, d.Manga))
+		}
+		state := "STARTED"
+		if f.DownloaderStopped {
+			state = "STOPPED"
+		}
+		return fmt.Sprintf(`{"downloadStatus":{"state":%q,"queue":[%s]}}`, state, strings.Join(out, ",")), true
+	}
+	return "", false
+}
+
+func warning(nsfw bool) string {
+	if nsfw {
+		return "NSFW"
+	}
+	return "SAFE"
+}
+
+type read struct {
+	c  Chapter
+	at int64
+}
+
+// history 是读过的各话，最近读的在前。FakeChapters 里读过的那几话阅读时间是固定的旧日子，
+// 这里换成从 now 往前排：第 i 部在 i×7 小时前，演示和测试里能看到今天、昨天和更早几组。
+// 写过或 SetChapter 设过的用它自己的时间。
+func (f *Server) history() []read {
+	var out []read
+	for i := 1; i <= f.Mangas; i++ {
+		for _, c := range f.chapters(i) {
+			if c.LastReadAt == 0 {
+				continue
+			}
+			at := c.LastReadAt
+			if _, own := f.state[c.ID]; !own {
+				at = f.now().Add(-time.Duration(i)*7*time.Hour).Unix() + int64(c.Order)*60
+			}
+			out = append(out, read{c, at})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b read) int { return cmp.Compare(b.at, a.at) })
+	return out
+}
+
+// Source 是假服务端上的一个图源。ID 为 0 的是本地图源。
+type Source struct {
+	ID         int
+	Name, Lang string
+	Extension  string
+	NSFW       bool
+}
+
+var FakeSources = []Source{
+	{1, "青空漫画", "zh", "青空漫画", false},
+	{2, "竹林书屋", "zh", "竹林书屋", false},
+	{3, "MangaHarbor", "en", "MangaHarbor", false},
+	{4, "Comic Atlas", "en", "Comic Atlas", true},
+	{5, "月見書房", "ja", "月見書房", false},
+	{0, "本地漫画", "localsourcelang", "", false},
+}
+
+// Extension 是扩展仓库里的一个扩展。
+type Extension struct {
+	Pkg, Name, Lang, Version string
+	Installed, Update, NSFW  bool
+}
+
+var FakeExtensions = []Extension{
+	{"fake.qingkong", "青空漫画", "zh", "1.4.12", true, true, false},
+	{"fake.harbor", "MangaHarbor", "en", "2.0.3", true, true, false},
+	{"fake.zhulin", "竹林书屋", "zh", "1.2.0", true, false, false},
+	{"fake.atlas", "Comic Atlas", "en", "1.3.1", true, false, true},
+	{"fake.tsukimi", "月見書房", "ja", "1.1.4", true, false, false},
+	{"fake.xingsha", "星砂漫画", "zh", "1.0.1", false, false, false},
+	{"fake.paperboat", "Paper Boat", "en", "1.5.0", false, false, false},
+	{"fake.multi", "Multi Mirror", "all", "3.2.0", false, false, false},
+}
+
+// Download 是下载队列里的一话。State 是 QUEUED、DOWNLOADING、ERROR 或 FINISHED。
+type Download struct {
+	Manga, Chapter int
+	State          string
+	Progress       float64
+	Tries          int
+}
+
+// FakeQueue 是默认的下载队列：一话在下、一话失败，其余排队，都是前几部的。
+func FakeQueue(mangas int) []Download {
+	var q []Download
+	for i := 1; i <= min(mangas, 3); i++ {
+		for k := 1; k <= 2; k++ {
+			q = append(q, Download{Manga: i, Chapter: ChapterID(i, k), State: "QUEUED"})
+		}
+	}
+	if len(q) > 0 {
+		q[0].State, q[0].Progress = "DOWNLOADING", 0.4
+	}
+	if len(q) > 1 {
+		q[1].State, q[1].Tries = "ERROR", 3
+	}
+	return q
+}
+
+// 每个图源有 SourcePages 页、每页 SourcePageSize 部。作品 id 是 第几个图源×100 + 序号 + 500，
+// 前两部是书库里的第 1、2 部（在书库）。
+const (
+	SourcePages    = 3
+	SourcePageSize = 20
+)
+
+// FailingSource 搜索时总是报错，NoResultSource 搜不到东西，测失败重试和「没有结果」。
+const (
+	FailingSource  = 5
+	NoResultSource = 4
+)
+
+func (f *Server) sourceManga(vars map[string]any) (string, bool) {
+	src, _ := strconv.Atoi(vars["source"].(string))
+	kind := vars["kind"].(string)
+	page := int(vars["page"].(float64))
+	q, _ := vars["query"].(string)
+	if kind == "SEARCH" && src == FailingSource {
+		return "!图源返回 503（测试）", true
+	}
+	var ids []int
+	if src != 0 {
+		ids = append(ids, 1, 2)
+	}
+	for k := 1; len(ids) < SourcePages*SourcePageSize; k++ {
+		ids = append(ids, 500+src*100+k)
+	}
+	if kind == "LATEST" {
+		slices.Reverse(ids)
+	}
+	if kind == "SEARCH" {
+		ids = slices.DeleteFunc(ids, func(id int) bool {
+			return src == NoResultSource || !strings.Contains(FakeManga(id).Title, q)
+		})
+	}
+	from := (page - 1) * SourcePageSize
+	var out []string
+	for _, id := range ids[min(from, len(ids)):min(from+SourcePageSize, len(ids))] {
+		out = append(out, fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","status":"ONGOING","user":{"inLibrary":%t}}`,
+			id, FakeManga(id).Title, id, id <= f.Mangas))
+	}
+	return fmt.Sprintf(`{"fetchSourceManga":{"hasNextPage":%t,"mangas":[%s]}}`, from+SourcePageSize < len(ids), strings.Join(out, ",")), true
+}
+
+// SetQueue 换掉下载队列，模拟服务端那边下载有了进展。
+func (f *Server) SetQueue(q []Download) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Queue = q
+}

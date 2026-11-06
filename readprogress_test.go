@@ -155,7 +155,8 @@ func TestMarkChaptersFromDetail(t *testing.T) {
 	if err := h.tt.RightClick("第 3 话 · 未读"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.tt.ChooseMenuItem("标为已读"); err != nil {
+	h.tt.Frame()
+	if err := h.tt.Click("标为已读"); err != nil {
 		t.Fatal(err)
 	}
 	h.until("标已读", func() bool {
@@ -165,7 +166,8 @@ func TestMarkChaptersFromDetail(t *testing.T) {
 	if err := h.tt.RightClick("第 1 话 · 已读"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.tt.ChooseMenuItem("标为未读"); err != nil {
+	h.tt.Frame()
+	if err := h.tt.Click("标为未读"); err != nil {
 		t.Fatal(err)
 	}
 	h.until("标未读", func() bool { return h.tt.HasText("第 1 话") && h.tt.HasText("共 3 话 · 未读 1") })
@@ -175,11 +177,14 @@ func TestMarkChaptersFromDetail(t *testing.T) {
 		t.Errorf("标未读应同时把页码清零：%+v", last)
 	}
 
-	h.click("全部标为已读")
+	// 全部标为已读：多选、全选、标为已读
+	h.click("多选")
+	h.click("全选")
+	h.click("标为已读")
 	h.until("全部已读", func() bool { return h.tt.HasText("共 3 话 · 未读 0") })
 	ws = h.fake.Writes()
 	if got := ws[len(ws)-1].IDs; len(got) != 1 || got[0] != apitest.ChapterID(2, 1) {
-		t.Errorf("「全部标为已读」只该发还没读的：%v", got)
+		t.Errorf("全选标为已读只该发还没读的：%v", got)
 	}
 	if h.a.detail.m.unread != 0 {
 		t.Errorf("书库里的未读数还是 %d", h.a.detail.m.unread)
@@ -191,7 +196,8 @@ func TestMarkUpToChapter(t *testing.T) {
 	if err := h.tt.RightClick("第 2 话"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.tt.ChooseMenuItem("这一话及之前都标为已读"); err != nil {
+	h.tt.Frame()
+	if err := h.tt.Click("这一话及之前都标为已读"); err != nil {
 		t.Fatal(err)
 	}
 	h.until("前两话已读", func() bool { return h.tt.HasText("第 2 话 · 已读") && h.tt.HasText("第 1 话 · 已读") })

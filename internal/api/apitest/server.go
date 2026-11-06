@@ -68,6 +68,15 @@ type Server struct {
 	ops        map[string]int
 	imgCount   int
 
+	// Hidden 是网页版「从历史记录移除」写在章节元数据里的标记：章节 id → 移除时的阅读时间（秒），
+	// 记在 UserID 那个账号名下
+	Hidden map[int]int64
+	// NoUser 让查当前账号报错，模拟查不到账号的服务端
+	NoUser bool
+	// Queue 是下载队列，nil 时用 FakeQueue；DownloaderStopped 表示下载器停着
+	Queue             []Download
+	DownloaderStopped bool
+
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state  map[int]Chapter
 	writes []Write
@@ -225,8 +234,10 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
 				`"categories":{"nodes":[%s]},"user":{"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
-				`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"}}`,
-				i, m.Title, i, m.Author, cats, f.inLibraryAt(i), m.Unread, m.Downloaded, lastRead, m.FetchedAt, m.FetchedAt*1000-5000))
+				`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"},`+
+				`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
+				i, m.Title, i, m.Author, cats, f.inLibraryAt(i), m.Unread, m.Downloaded, lastRead, m.FetchedAt, m.FetchedAt*1000-5000,
+				m.Status, m.Source, FakeSources[m.Source-1].Name, f.count(i)))
 		}
 		data(`{"categories":{"nodes":[{"id":0,"name":"Default","default":true},{"id":1,"name":"在追","default":false},{"id":2,"name":"完结","default":false}]},` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
@@ -251,9 +262,9 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				c.ID, c.Name, c.Order, c.UploadDate, c.PageCount, c.Read, c.LastPage, c.LastReadAt))
 		}
 		data(fmt.Sprintf(`{"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
-			`"description":%q,"genre":["奇幻","日常"],"status":%q,"source":{"displayName":"虚构图源"},"user":{"lastReadChapter":%s}},`+
+			`"description":%q,"genre":["奇幻","日常"],"status":%q,"source":{"id":"%d","displayName":%q},"user":{"lastReadChapter":%s}},`+
 			`"chapters":{"nodes":[%s]}}`,
-			id, m.Title, id, m.Author, "这是"+m.Title+"的简介，内容全是虚构的。"+strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8)+"\n第二段用来看换行。", status, lastRead, strings.Join(nodes, ",")))
+			id, m.Title, id, m.Author, "这是"+m.Title+"的简介，内容全是虚构的。"+strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8)+"\n第二段用来看换行。", status, m.Source, FakeSources[m.Source-1].Name, lastRead, strings.Join(nodes, ",")))
 	case "SaveProgress":
 		id := int(req.Variables["id"].(float64))
 		w := Write{Op: "SaveProgress", IDs: []int{id}}
@@ -322,6 +333,14 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data(`{"fetchChapterPages":{"pages":[` + strings.Join(pages, ",") + `]}}`)
 	default:
+		if v, ok := f.serveMore(req.OperationName, req.Variables); ok {
+			if msg, bad := strings.CutPrefix(v, "!"); bad {
+				fail(msg)
+				return
+			}
+			data(v)
+			return
+		}
 		fail("unknown operation " + req.OperationName)
 	}
 }
@@ -407,8 +426,10 @@ type Manga struct {
 	Title, Author         string
 	Category              int // 0 表示没分类（归默认分类），1「在追」，2「完结」
 	Unread, Downloaded    int
-	InLibraryAt           int64 // 秒
-	LastReadAt, FetchedAt int64 // 秒；LastReadAt 为 0 表示没读过
+	InLibraryAt           int64  // 秒
+	LastReadAt, FetchedAt int64  // 秒；LastReadAt 为 0 表示没读过
+	Status                string // ONGOING 或 COMPLETED：「完结」分类里的是完结的
+	Source                int    // FakeSources 里的 id，前三个图源轮着
 }
 
 // FakeManga 按编号造出固定的数据：编号越小越近更新，加入书库越早。
@@ -423,6 +444,10 @@ func FakeManga(i int) Manga {
 	}
 	if i%2 == 0 {
 		m.Downloaded = 2
+	}
+	m.Status, m.Source = "ONGOING", 1+i%3
+	if m.Category == 2 {
+		m.Status = "COMPLETED"
 	}
 	if i%5 != 0 {
 		m.LastReadAt = 1_750_000_000 + int64(i*7%11)*500
