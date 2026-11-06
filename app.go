@@ -62,6 +62,7 @@ type app struct {
 	shelf          shelf
 	libraryRev     int // 书库数据换了就加一，见 shelfCache
 	libraryWriting bool
+	libraryAdd     *libraryAddition
 	libraryQuery   int
 	removeConfirm  []int
 	removedLibrary map[int]bool
@@ -147,6 +148,7 @@ func (a *app) resetSession() {
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.shelf.filter, a.filterOpen, a.picking, a.picked = shelfFilter{}, false, false, nil
 	a.libraryWriting = false
+	a.libraryAdd = nil
 	a.removeConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}

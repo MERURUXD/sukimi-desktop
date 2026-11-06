@@ -32,6 +32,168 @@ func (v *AboutServerResponse) GetAboutServer() AboutServerAboutServerAboutServer
 	return v.AboutServer
 }
 
+// AddLibraryMangaResponse is returned by AddLibraryManga on success.
+type AddLibraryMangaResponse struct {
+	UpdateManga *AddLibraryMangaUpdateMangaUpdateMangaPayload `json:"updateManga"`
+}
+
+// GetUpdateManga returns AddLibraryMangaResponse.UpdateManga, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaResponse) GetUpdateManga() *AddLibraryMangaUpdateMangaUpdateMangaPayload {
+	return v.UpdateManga
+}
+
+// AddLibraryMangaUpdateMangaUpdateMangaPayload includes the requested fields of the GraphQL type UpdateMangaPayload.
+type AddLibraryMangaUpdateMangaUpdateMangaPayload struct {
+	Manga AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType `json:"manga"`
+}
+
+// GetManga returns AddLibraryMangaUpdateMangaUpdateMangaPayload.Manga, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayload) GetManga() AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType {
+	return v.Manga
+}
+
+// AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType struct {
+	LibraryMangaFields `json:"-"`
+}
+
+// GetId returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetId() int {
+	return v.LibraryMangaFields.Id
+}
+
+// GetTitle returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetTitle() string {
+	return v.LibraryMangaFields.Title
+}
+
+// GetThumbnailUrl returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetThumbnailUrl() *string {
+	return v.LibraryMangaFields.ThumbnailUrl
+}
+
+// GetAuthor returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Author, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetAuthor() *string {
+	return v.LibraryMangaFields.Author
+}
+
+// GetArtist returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Artist, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetArtist() *string {
+	return v.LibraryMangaFields.Artist
+}
+
+// GetCategories returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Categories, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
+	return v.LibraryMangaFields.Categories
+}
+
+// GetUser returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetUser() LibraryMangaFieldsUserMangaUserType {
+	return v.LibraryMangaFields.User
+}
+
+// GetLatestFetchedChapter returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.LatestFetchedChapter, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetLatestFetchedChapter() *LibraryMangaFieldsLatestFetchedChapterChapterType {
+	return v.LibraryMangaFields.LatestFetchedChapter
+}
+
+// GetLatestUploadedChapter returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.LatestUploadedChapter, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetLatestUploadedChapter() *LibraryMangaFieldsLatestUploadedChapterChapterType {
+	return v.LibraryMangaFields.LatestUploadedChapter
+}
+
+// GetStatus returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Status, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetStatus() MangaStatus {
+	return v.LibraryMangaFields.Status
+}
+
+// GetSource returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Source, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetSource() *LibraryMangaFieldsSourceSourceType {
+	return v.LibraryMangaFields.Source
+}
+
+// GetChapters returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Chapters, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetChapters() LibraryMangaFieldsChaptersChapterNodeList {
+	return v.LibraryMangaFields.Chapters
+}
+
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.LibraryMangaFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType struct {
+	Id int `json:"id"`
+
+	Title string `json:"title"`
+
+	ThumbnailUrl *string `json:"thumbnailUrl"`
+
+	Author *string `json:"author"`
+
+	Artist *string `json:"artist"`
+
+	Categories LibraryMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+
+	User LibraryMangaFieldsUserMangaUserType `json:"user"`
+
+	LatestFetchedChapter *LibraryMangaFieldsLatestFetchedChapterChapterType `json:"latestFetchedChapter"`
+
+	LatestUploadedChapter *LibraryMangaFieldsLatestUploadedChapterChapterType `json:"latestUploadedChapter"`
+
+	Status MangaStatus `json:"status"`
+
+	Source *LibraryMangaFieldsSourceSourceType `json:"source"`
+
+	Chapters LibraryMangaFieldsChaptersChapterNodeList `json:"chapters"`
+}
+
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) __premarshalJSON() (*__premarshalAddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType, error) {
+	var retval __premarshalAddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType
+
+	retval.Id = v.LibraryMangaFields.Id
+	retval.Title = v.LibraryMangaFields.Title
+	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
+	retval.Author = v.LibraryMangaFields.Author
+	retval.Artist = v.LibraryMangaFields.Artist
+	retval.Categories = v.LibraryMangaFields.Categories
+	retval.User = v.LibraryMangaFields.User
+	retval.LatestFetchedChapter = v.LibraryMangaFields.LatestFetchedChapter
+	retval.LatestUploadedChapter = v.LibraryMangaFields.LatestUploadedChapter
+	retval.Status = v.LibraryMangaFields.Status
+	retval.Source = v.LibraryMangaFields.Source
+	retval.Chapters = v.LibraryMangaFields.Chapters
+	return &retval, nil
+}
+
 type AuthMode string
 
 const (
@@ -847,6 +1009,168 @@ func (v *LibraryChapterStatesResponse) GetChapters() LibraryChapterStatesChapter
 	return v.Chapters
 }
 
+// LibraryMangaFields includes the GraphQL fields of MangaType requested by the fragment LibraryMangaFields.
+type LibraryMangaFields struct {
+	Id                    int                                                 `json:"id"`
+	Title                 string                                              `json:"title"`
+	ThumbnailUrl          *string                                             `json:"thumbnailUrl"`
+	Author                *string                                             `json:"author"`
+	Artist                *string                                             `json:"artist"`
+	Categories            LibraryMangaFieldsCategoriesCategoryNodeList        `json:"categories"`
+	User                  LibraryMangaFieldsUserMangaUserType                 `json:"user"`
+	LatestFetchedChapter  *LibraryMangaFieldsLatestFetchedChapterChapterType  `json:"latestFetchedChapter"`
+	LatestUploadedChapter *LibraryMangaFieldsLatestUploadedChapterChapterType `json:"latestUploadedChapter"`
+	Status                MangaStatus                                         `json:"status"`
+	Source                *LibraryMangaFieldsSourceSourceType                 `json:"source"`
+	Chapters              LibraryMangaFieldsChaptersChapterNodeList           `json:"chapters"`
+}
+
+// GetId returns LibraryMangaFields.Id, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetId() int { return v.Id }
+
+// GetTitle returns LibraryMangaFields.Title, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetTitle() string { return v.Title }
+
+// GetThumbnailUrl returns LibraryMangaFields.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetThumbnailUrl() *string { return v.ThumbnailUrl }
+
+// GetAuthor returns LibraryMangaFields.Author, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetAuthor() *string { return v.Author }
+
+// GetArtist returns LibraryMangaFields.Artist, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetArtist() *string { return v.Artist }
+
+// GetCategories returns LibraryMangaFields.Categories, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
+	return v.Categories
+}
+
+// GetUser returns LibraryMangaFields.User, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetUser() LibraryMangaFieldsUserMangaUserType { return v.User }
+
+// GetLatestFetchedChapter returns LibraryMangaFields.LatestFetchedChapter, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetLatestFetchedChapter() *LibraryMangaFieldsLatestFetchedChapterChapterType {
+	return v.LatestFetchedChapter
+}
+
+// GetLatestUploadedChapter returns LibraryMangaFields.LatestUploadedChapter, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetLatestUploadedChapter() *LibraryMangaFieldsLatestUploadedChapterChapterType {
+	return v.LatestUploadedChapter
+}
+
+// GetStatus returns LibraryMangaFields.Status, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetStatus() MangaStatus { return v.Status }
+
+// GetSource returns LibraryMangaFields.Source, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetSource() *LibraryMangaFieldsSourceSourceType { return v.Source }
+
+// GetChapters returns LibraryMangaFields.Chapters, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetChapters() LibraryMangaFieldsChaptersChapterNodeList {
+	return v.Chapters
+}
+
+// LibraryMangaFieldsCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
+type LibraryMangaFieldsCategoriesCategoryNodeList struct {
+	Nodes []LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType `json:"nodes"`
+}
+
+// GetNodes returns LibraryMangaFieldsCategoriesCategoryNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsCategoriesCategoryNodeList) GetNodes() []LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType {
+	return v.Nodes
+}
+
+// LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
+type LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType) GetId() int { return v.Id }
+
+// LibraryMangaFieldsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type LibraryMangaFieldsChaptersChapterNodeList struct {
+	TotalCount int `json:"totalCount"`
+}
+
+// GetTotalCount returns LibraryMangaFieldsChaptersChapterNodeList.TotalCount, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsChaptersChapterNodeList) GetTotalCount() int { return v.TotalCount }
+
+// LibraryMangaFieldsLatestFetchedChapterChapterType includes the requested fields of the GraphQL type ChapterType.
+type LibraryMangaFieldsLatestFetchedChapterChapterType struct {
+	FetchedAt string `json:"fetchedAt"`
+}
+
+// GetFetchedAt returns LibraryMangaFieldsLatestFetchedChapterChapterType.FetchedAt, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsLatestFetchedChapterChapterType) GetFetchedAt() string { return v.FetchedAt }
+
+// LibraryMangaFieldsLatestUploadedChapterChapterType includes the requested fields of the GraphQL type ChapterType.
+type LibraryMangaFieldsLatestUploadedChapterChapterType struct {
+	UploadDate string `json:"uploadDate"`
+}
+
+// GetUploadDate returns LibraryMangaFieldsLatestUploadedChapterChapterType.UploadDate, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsLatestUploadedChapterChapterType) GetUploadDate() string {
+	return v.UploadDate
+}
+
+// LibraryMangaFieldsSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type LibraryMangaFieldsSourceSourceType struct {
+	Id          string `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
+// GetId returns LibraryMangaFieldsSourceSourceType.Id, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsSourceSourceType) GetId() string { return v.Id }
+
+// GetDisplayName returns LibraryMangaFieldsSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsSourceSourceType) GetDisplayName() string { return v.DisplayName }
+
+// LibraryMangaFieldsUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type LibraryMangaFieldsUserMangaUserType struct {
+	InLibrary       bool                                                           `json:"inLibrary"`
+	InLibraryAt     string                                                         `json:"inLibraryAt"`
+	UnreadCount     int                                                            `json:"unreadCount"`
+	DownloadCount   int                                                            `json:"downloadCount"`
+	LastReadChapter *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType `json:"lastReadChapter"`
+}
+
+// GetInLibrary returns LibraryMangaFieldsUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserType) GetInLibrary() bool { return v.InLibrary }
+
+// GetInLibraryAt returns LibraryMangaFieldsUserMangaUserType.InLibraryAt, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserType) GetInLibraryAt() string { return v.InLibraryAt }
+
+// GetUnreadCount returns LibraryMangaFieldsUserMangaUserType.UnreadCount, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserType) GetUnreadCount() int { return v.UnreadCount }
+
+// GetDownloadCount returns LibraryMangaFieldsUserMangaUserType.DownloadCount, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserType) GetDownloadCount() int { return v.DownloadCount }
+
+// GetLastReadChapter returns LibraryMangaFieldsUserMangaUserType.LastReadChapter, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserType) GetLastReadChapter() *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType {
+	return v.LastReadChapter
+}
+
+// LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
+type LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType struct {
+	User LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType `json:"user"`
+}
+
+// GetUser returns LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType.User, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType) GetUser() LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType struct {
+	LastReadAt string `json:"lastReadAt"`
+}
+
+// GetLastReadAt returns LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType.LastReadAt, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType) GetLastReadAt() string {
+	return v.LastReadAt
+}
+
 // LibraryMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
 type LibraryMangasMangaNodeList struct {
 	Nodes []LibraryMangasMangaNodeListNodesMangaType `json:"nodes"`
@@ -859,178 +1183,142 @@ func (v *LibraryMangasMangaNodeList) GetNodes() []LibraryMangasMangaNodeListNode
 
 // LibraryMangasMangaNodeListNodesMangaType includes the requested fields of the GraphQL type MangaType.
 type LibraryMangasMangaNodeListNodesMangaType struct {
-	Id                    int                                                                       `json:"id"`
-	Title                 string                                                                    `json:"title"`
-	ThumbnailUrl          *string                                                                   `json:"thumbnailUrl"`
-	Author                *string                                                                   `json:"author"`
-	Artist                *string                                                                   `json:"artist"`
-	Categories            LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeList        `json:"categories"`
-	User                  LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType                 `json:"user"`
-	LatestFetchedChapter  *LibraryMangasMangaNodeListNodesMangaTypeLatestFetchedChapterChapterType  `json:"latestFetchedChapter"`
-	LatestUploadedChapter *LibraryMangasMangaNodeListNodesMangaTypeLatestUploadedChapterChapterType `json:"latestUploadedChapter"`
-	Status                MangaStatus                                                               `json:"status"`
-	Source                *LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType                 `json:"source"`
-	Chapters              LibraryMangasMangaNodeListNodesMangaTypeChaptersChapterNodeList           `json:"chapters"`
+	LibraryMangaFields `json:"-"`
 }
 
 // GetId returns LibraryMangasMangaNodeListNodesMangaType.Id, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetId() int { return v.Id }
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetId() int { return v.LibraryMangaFields.Id }
 
 // GetTitle returns LibraryMangasMangaNodeListNodesMangaType.Title, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetTitle() string { return v.Title }
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetTitle() string {
+	return v.LibraryMangaFields.Title
+}
 
 // GetThumbnailUrl returns LibraryMangasMangaNodeListNodesMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetThumbnailUrl() *string { return v.ThumbnailUrl }
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetThumbnailUrl() *string {
+	return v.LibraryMangaFields.ThumbnailUrl
+}
 
 // GetAuthor returns LibraryMangasMangaNodeListNodesMangaType.Author, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetAuthor() *string { return v.Author }
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetAuthor() *string {
+	return v.LibraryMangaFields.Author
+}
 
 // GetArtist returns LibraryMangasMangaNodeListNodesMangaType.Artist, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetArtist() *string { return v.Artist }
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetArtist() *string {
+	return v.LibraryMangaFields.Artist
+}
 
 // GetCategories returns LibraryMangasMangaNodeListNodesMangaType.Categories, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetCategories() LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeList {
-	return v.Categories
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
+	return v.LibraryMangaFields.Categories
 }
 
 // GetUser returns LibraryMangasMangaNodeListNodesMangaType.User, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetUser() LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType {
-	return v.User
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetUser() LibraryMangaFieldsUserMangaUserType {
+	return v.LibraryMangaFields.User
 }
 
 // GetLatestFetchedChapter returns LibraryMangasMangaNodeListNodesMangaType.LatestFetchedChapter, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetLatestFetchedChapter() *LibraryMangasMangaNodeListNodesMangaTypeLatestFetchedChapterChapterType {
-	return v.LatestFetchedChapter
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetLatestFetchedChapter() *LibraryMangaFieldsLatestFetchedChapterChapterType {
+	return v.LibraryMangaFields.LatestFetchedChapter
 }
 
 // GetLatestUploadedChapter returns LibraryMangasMangaNodeListNodesMangaType.LatestUploadedChapter, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetLatestUploadedChapter() *LibraryMangasMangaNodeListNodesMangaTypeLatestUploadedChapterChapterType {
-	return v.LatestUploadedChapter
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetLatestUploadedChapter() *LibraryMangaFieldsLatestUploadedChapterChapterType {
+	return v.LibraryMangaFields.LatestUploadedChapter
 }
 
 // GetStatus returns LibraryMangasMangaNodeListNodesMangaType.Status, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetStatus() MangaStatus { return v.Status }
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetStatus() MangaStatus {
+	return v.LibraryMangaFields.Status
+}
 
 // GetSource returns LibraryMangasMangaNodeListNodesMangaType.Source, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetSource() *LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType {
-	return v.Source
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetSource() *LibraryMangaFieldsSourceSourceType {
+	return v.LibraryMangaFields.Source
 }
 
 // GetChapters returns LibraryMangasMangaNodeListNodesMangaType.Chapters, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaType) GetChapters() LibraryMangasMangaNodeListNodesMangaTypeChaptersChapterNodeList {
-	return v.Chapters
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetChapters() LibraryMangaFieldsChaptersChapterNodeList {
+	return v.LibraryMangaFields.Chapters
 }
 
-// LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
-type LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeList struct {
-	Nodes []LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeListNodesCategoryType `json:"nodes"`
+func (v *LibraryMangasMangaNodeListNodesMangaType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*LibraryMangasMangaNodeListNodesMangaType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.LibraryMangasMangaNodeListNodesMangaType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.LibraryMangaFields)
+	if err != nil {
+		return err
+	}
+	return nil
 }
 
-// GetNodes returns LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeList.Nodes, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeList) GetNodes() []LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeListNodesCategoryType {
-	return v.Nodes
-}
-
-// LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
-type LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeListNodesCategoryType struct {
+type __premarshalLibraryMangasMangaNodeListNodesMangaType struct {
 	Id int `json:"id"`
+
+	Title string `json:"title"`
+
+	ThumbnailUrl *string `json:"thumbnailUrl"`
+
+	Author *string `json:"author"`
+
+	Artist *string `json:"artist"`
+
+	Categories LibraryMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+
+	User LibraryMangaFieldsUserMangaUserType `json:"user"`
+
+	LatestFetchedChapter *LibraryMangaFieldsLatestFetchedChapterChapterType `json:"latestFetchedChapter"`
+
+	LatestUploadedChapter *LibraryMangaFieldsLatestUploadedChapterChapterType `json:"latestUploadedChapter"`
+
+	Status MangaStatus `json:"status"`
+
+	Source *LibraryMangaFieldsSourceSourceType `json:"source"`
+
+	Chapters LibraryMangaFieldsChaptersChapterNodeList `json:"chapters"`
 }
 
-// GetId returns LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeCategoriesCategoryNodeListNodesCategoryType) GetId() int {
-	return v.Id
+func (v *LibraryMangasMangaNodeListNodesMangaType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
 }
 
-// LibraryMangasMangaNodeListNodesMangaTypeChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
-type LibraryMangasMangaNodeListNodesMangaTypeChaptersChapterNodeList struct {
-	TotalCount int `json:"totalCount"`
-}
+func (v *LibraryMangasMangaNodeListNodesMangaType) __premarshalJSON() (*__premarshalLibraryMangasMangaNodeListNodesMangaType, error) {
+	var retval __premarshalLibraryMangasMangaNodeListNodesMangaType
 
-// GetTotalCount returns LibraryMangasMangaNodeListNodesMangaTypeChaptersChapterNodeList.TotalCount, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeChaptersChapterNodeList) GetTotalCount() int {
-	return v.TotalCount
-}
-
-// LibraryMangasMangaNodeListNodesMangaTypeLatestFetchedChapterChapterType includes the requested fields of the GraphQL type ChapterType.
-type LibraryMangasMangaNodeListNodesMangaTypeLatestFetchedChapterChapterType struct {
-	FetchedAt string `json:"fetchedAt"`
-}
-
-// GetFetchedAt returns LibraryMangasMangaNodeListNodesMangaTypeLatestFetchedChapterChapterType.FetchedAt, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeLatestFetchedChapterChapterType) GetFetchedAt() string {
-	return v.FetchedAt
-}
-
-// LibraryMangasMangaNodeListNodesMangaTypeLatestUploadedChapterChapterType includes the requested fields of the GraphQL type ChapterType.
-type LibraryMangasMangaNodeListNodesMangaTypeLatestUploadedChapterChapterType struct {
-	UploadDate string `json:"uploadDate"`
-}
-
-// GetUploadDate returns LibraryMangasMangaNodeListNodesMangaTypeLatestUploadedChapterChapterType.UploadDate, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeLatestUploadedChapterChapterType) GetUploadDate() string {
-	return v.UploadDate
-}
-
-// LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType includes the requested fields of the GraphQL type SourceType.
-type LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType struct {
-	Id          string `json:"id"`
-	DisplayName string `json:"displayName"`
-}
-
-// GetId returns LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType.Id, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType) GetId() string { return v.Id }
-
-// GetDisplayName returns LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeSourceSourceType) GetDisplayName() string {
-	return v.DisplayName
-}
-
-// LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
-type LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType struct {
-	InLibraryAt     string                                                                               `json:"inLibraryAt"`
-	UnreadCount     int                                                                                  `json:"unreadCount"`
-	DownloadCount   int                                                                                  `json:"downloadCount"`
-	LastReadChapter *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterType `json:"lastReadChapter"`
-}
-
-// GetInLibraryAt returns LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType.InLibraryAt, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType) GetInLibraryAt() string {
-	return v.InLibraryAt
-}
-
-// GetUnreadCount returns LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType.UnreadCount, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType) GetUnreadCount() int {
-	return v.UnreadCount
-}
-
-// GetDownloadCount returns LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType.DownloadCount, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType) GetDownloadCount() int {
-	return v.DownloadCount
-}
-
-// GetLastReadChapter returns LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType.LastReadChapter, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserType) GetLastReadChapter() *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterType {
-	return v.LastReadChapter
-}
-
-// LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
-type LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterType struct {
-	User LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType `json:"user"`
-}
-
-// GetUser returns LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterType.User, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterType) GetUser() LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType {
-	return v.User
-}
-
-// LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
-type LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType struct {
-	LastReadAt string `json:"lastReadAt"`
-}
-
-// GetLastReadAt returns LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType.LastReadAt, and is useful for accessing the field via an interface.
-func (v *LibraryMangasMangaNodeListNodesMangaTypeUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType) GetLastReadAt() string {
-	return v.LastReadAt
+	retval.Id = v.LibraryMangaFields.Id
+	retval.Title = v.LibraryMangaFields.Title
+	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
+	retval.Author = v.LibraryMangaFields.Author
+	retval.Artist = v.LibraryMangaFields.Artist
+	retval.Categories = v.LibraryMangaFields.Categories
+	retval.User = v.LibraryMangaFields.User
+	retval.LatestFetchedChapter = v.LibraryMangaFields.LatestFetchedChapter
+	retval.LatestUploadedChapter = v.LibraryMangaFields.LatestUploadedChapter
+	retval.Status = v.LibraryMangaFields.Status
+	retval.Source = v.LibraryMangaFields.Source
+	retval.Chapters = v.LibraryMangaFields.Chapters
+	return &retval, nil
 }
 
 // LibraryResponse is returned by Library on success.
@@ -1647,6 +1935,62 @@ func (v *SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserC
 	return v.IsBookmarked
 }
 
+// SetLibraryCategoriesResponse is returned by SetLibraryCategories on success.
+type SetLibraryCategoriesResponse struct {
+	UpdateMangasCategories *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload `json:"updateMangasCategories"`
+}
+
+// GetUpdateMangasCategories returns SetLibraryCategoriesResponse.UpdateMangasCategories, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesResponse) GetUpdateMangasCategories() *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload {
+	return v.UpdateMangasCategories
+}
+
+// SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload includes the requested fields of the GraphQL type UpdateMangasCategoriesPayload.
+type SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload struct {
+	Mangas []SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType `json:"mangas"`
+}
+
+// GetMangas returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload.Mangas, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload) GetMangas() []SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType {
+	return v.Mangas
+}
+
+// SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType includes the requested fields of the GraphQL type MangaType.
+type SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType struct {
+	Id         int                                                                                                              `json:"id"`
+	Categories SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeList `json:"categories"`
+}
+
+// GetId returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType.Id, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType) GetId() int {
+	return v.Id
+}
+
+// GetCategories returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType.Categories, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaType) GetCategories() SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeList {
+	return v.Categories
+}
+
+// SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
+type SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeList struct {
+	Nodes []SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType `json:"nodes"`
+}
+
+// GetNodes returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeList) GetNodes() []SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType {
+	return v.Nodes
+}
+
+// SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
+type SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType) GetId() int {
+	return v.Id
+}
+
 // SetPageBookmarksResponse is returned by SetPageBookmarks on success.
 type SetPageBookmarksResponse struct {
 	SetChapterMetas *SetPageBookmarksSetChapterMetasSetChapterMetasPayload `json:"setChapterMetas"`
@@ -2079,6 +2423,14 @@ func (v *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExten
 	return v.HasUpdate
 }
 
+// __AddLibraryMangaInput is used internally by genqlient
+type __AddLibraryMangaInput struct {
+	Id int `json:"id"`
+}
+
+// GetId returns __AddLibraryMangaInput.Id, and is useful for accessing the field via an interface.
+func (v *__AddLibraryMangaInput) GetId() int { return v.Id }
+
 // __ChangeExtensionInput is used internally by genqlient
 type __ChangeExtensionInput struct {
 	Id    string                    `json:"id"`
@@ -2279,6 +2631,22 @@ func (v *__SetBookmarksInput) GetIds() []int { return v.Ids }
 // GetIsBookmarked returns __SetBookmarksInput.IsBookmarked, and is useful for accessing the field via an interface.
 func (v *__SetBookmarksInput) GetIsBookmarked() bool { return v.IsBookmarked }
 
+// __SetLibraryCategoriesInput is used internally by genqlient
+type __SetLibraryCategoriesInput struct {
+	Ids    []int `json:"ids"`
+	Add    []int `json:"add"`
+	Remove []int `json:"remove"`
+}
+
+// GetIds returns __SetLibraryCategoriesInput.Ids, and is useful for accessing the field via an interface.
+func (v *__SetLibraryCategoriesInput) GetIds() []int { return v.Ids }
+
+// GetAdd returns __SetLibraryCategoriesInput.Add, and is useful for accessing the field via an interface.
+func (v *__SetLibraryCategoriesInput) GetAdd() []int { return v.Add }
+
+// GetRemove returns __SetLibraryCategoriesInput.Remove, and is useful for accessing the field via an interface.
+func (v *__SetLibraryCategoriesInput) GetRemove() []int { return v.Remove }
+
 // __SetPageBookmarksInput is used internally by genqlient
 type __SetPageBookmarksInput struct {
 	Id    int    `json:"id"`
@@ -2335,6 +2703,79 @@ func AboutServer(
 	}
 
 	data_ = &AboutServerResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by AddLibraryManga.
+const AddLibraryManga_Operation = `
+mutation AddLibraryManga ($id: Int!) {
+	updateManga(input: {id:$id,patch:{inLibrary:true}}) {
+		manga {
+			... LibraryMangaFields
+		}
+	}
+}
+fragment LibraryMangaFields on MangaType {
+	id
+	title
+	thumbnailUrl
+	author
+	artist
+	categories {
+		nodes {
+			id
+		}
+	}
+	user {
+		inLibrary
+		inLibraryAt
+		unreadCount
+		downloadCount
+		lastReadChapter {
+			user {
+				lastReadAt
+			}
+		}
+	}
+	latestFetchedChapter {
+		fetchedAt
+	}
+	latestUploadedChapter {
+		uploadDate
+	}
+	status
+	source {
+		id
+		displayName
+	}
+	chapters {
+		totalCount
+	}
+}
+`
+
+func AddLibraryManga(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+) (data_ *AddLibraryMangaResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "AddLibraryManga",
+		Query:  AddLibraryManga_Operation,
+		Variables: &__AddLibraryMangaInput{
+			Id: id,
+		},
+	}
+
+	data_ = &AddLibraryMangaResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -2889,41 +3330,45 @@ query Library {
 	}
 	mangas(condition: {inLibrary:true}) {
 		nodes {
+			... LibraryMangaFields
+		}
+	}
+}
+fragment LibraryMangaFields on MangaType {
+	id
+	title
+	thumbnailUrl
+	author
+	artist
+	categories {
+		nodes {
 			id
-			title
-			thumbnailUrl
-			author
-			artist
-			categories {
-				nodes {
-					id
-				}
-			}
+		}
+	}
+	user {
+		inLibrary
+		inLibraryAt
+		unreadCount
+		downloadCount
+		lastReadChapter {
 			user {
-				inLibraryAt
-				unreadCount
-				downloadCount
-				lastReadChapter {
-					user {
-						lastReadAt
-					}
-				}
-			}
-			latestFetchedChapter {
-				fetchedAt
-			}
-			latestUploadedChapter {
-				uploadDate
-			}
-			status
-			source {
-				id
-				displayName
-			}
-			chapters {
-				totalCount
+				lastReadAt
 			}
 		}
+	}
+	latestFetchedChapter {
+		fetchedAt
+	}
+	latestUploadedChapter {
+		uploadDate
+	}
+	status
+	source {
+		id
+		displayName
+	}
+	chapters {
+		totalCount
 	}
 }
 `
@@ -3429,6 +3874,51 @@ func SetBookmarks(
 	}
 
 	data_ = &SetBookmarksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SetLibraryCategories.
+const SetLibraryCategories_Operation = `
+mutation SetLibraryCategories ($ids: [Int!]!, $add: [Int!], $remove: [Int!]) {
+	updateMangasCategories(input: {ids:$ids,patch:{addToCategories:$add,removeFromCategories:$remove}}) {
+		mangas {
+			id
+			categories {
+				nodes {
+					id
+				}
+			}
+		}
+	}
+}
+`
+
+func SetLibraryCategories(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+	add []int,
+	remove []int,
+) (data_ *SetLibraryCategoriesResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetLibraryCategories",
+		Query:  SetLibraryCategories_Operation,
+		Variables: &__SetLibraryCategoriesInput{
+			Ids:    ids,
+			Add:    add,
+			Remove: remove,
+		},
+	}
+
+	data_ = &SetLibraryCategoriesResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

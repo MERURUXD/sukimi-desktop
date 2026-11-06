@@ -39,42 +39,47 @@ query Library {
   }
   mangas(condition: { inLibrary: true }) {
     nodes {
+      ...LibraryMangaFields
+    }
+  }
+}
+
+fragment LibraryMangaFields on MangaType {
+  id
+  title
+  thumbnailUrl
+  author
+  artist
+  categories {
+    nodes {
       id
-      title
-      thumbnailUrl
-      author
-      artist
-      categories {
-        nodes {
-          id
-        }
-      }
+    }
+  }
+  user {
+    inLibrary
+    inLibraryAt
+    unreadCount
+    downloadCount
+    lastReadChapter {
       user {
-        inLibraryAt
-        unreadCount
-        downloadCount
-        lastReadChapter {
-          user {
-            lastReadAt
-          }
-        }
-      }
-      latestFetchedChapter {
-        fetchedAt
-      }
-      latestUploadedChapter {
-        uploadDate
-      }
-      # 书库筛选用：连载状态、图源、总话数
-      status
-      source {
-        id
-        displayName
-      }
-      chapters {
-        totalCount
+        lastReadAt
       }
     }
+  }
+  latestFetchedChapter {
+    fetchedAt
+  }
+  latestUploadedChapter {
+    uploadDate
+  }
+  # 书库筛选用：连载状态、图源、总话数
+  status
+  source {
+    id
+    displayName
+  }
+  chapters {
+    totalCount
   }
 }
 

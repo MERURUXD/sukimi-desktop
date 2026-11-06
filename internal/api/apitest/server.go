@@ -82,6 +82,9 @@ type Server struct {
 	downloadedChapters map[int]bool
 	extensionState     map[string]Extension
 	removedMangas      map[int]bool
+	libraryAddedAt     map[int]int64
+	mangaState         map[int]Manga
+	mangaCategories    map[int][]int
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state        map[int]Chapter
@@ -237,42 +240,14 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data(fmt.Sprintf(`{"settings":{"authMode":%q}}`, f.auth))
 	case "Library":
 		var nodes []string
-		for i := 1; i <= f.Mangas; i++ {
-			if f.removedMangas[i] {
-				continue
-			}
-			m := FakeManga(i)
-			for _, write := range f.writes {
-				if slices.ContainsFunc(write.IDs, func(id int) bool { return id/1000 == i }) {
-					m.Unread = 0
-					for _, ch := range f.chapters(i) {
-						if !ch.Read {
-							m.Unread++
-						}
-					}
-					break
-				}
-			}
-			cats := ""
-			if m.Category != 0 {
-				cats = fmt.Sprintf(`{"id":%d}`, m.Category)
-			}
-			lastRead := `null`
-			if m.LastReadAt != 0 {
-				lastRead = fmt.Sprintf(`{"user":{"lastReadAt":"%d"}}`, m.LastReadAt)
-			}
-			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
-				`"categories":{"nodes":[%s]},"user":{"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
-				`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"},`+
-				`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
-				i, m.Title, i, m.Author, cats, f.inLibraryAt(i), m.Unread, f.downloadCount(i), lastRead, m.FetchedAt, m.FetchedAt*1000-5000,
-				m.Status, m.Source, FakeSources[m.Source-1].Name, f.count(i)))
+		for _, id := range f.libraryIDs() {
+			nodes = append(nodes, f.libraryMangaJSON(id))
 		}
 		data(`{"categories":{"nodes":[{"id":0,"name":"Default","default":true},{"id":1,"name":"在追","default":false},{"id":2,"name":"完结","default":false}]},` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
 	case "MangaDetail":
 		id := int(req.Variables["id"].(float64))
-		m := FakeManga(id)
+		m := f.manga(id)
 		status := "ONGOING"
 		if m.Category == 2 {
 			status = "COMPLETED"
@@ -332,7 +307,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var out []string
 		for i := offset; i < min(offset+first, len(feed)); i++ {
 			c := feed[i]
-			m := FakeManga(c.manga)
+			m := f.manga(c.manga)
 			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"fetchedAt":"%d","user":{"isRead":%t},"manga":{"id":%d,"title":%q,"user":{"inLibraryAt":"%d"}}}`,
 				c.id, f.chapter(c.id).Name, c.fetched, f.chapter(c.id).Read, c.manga, m.Title, f.inLibraryAt(c.manga)))
 		}
@@ -389,10 +364,13 @@ func (j job) json() string {
 
 // inLibraryAt 是第 i 部加入书库的时间（秒）。
 func (f *Server) inLibraryAt(i int) int64 {
+	if at, ok := f.libraryAddedAt[i]; ok {
+		return at
+	}
 	if i == f.Added {
 		return f.now().Add(time.Hour).Unix()
 	}
-	return FakeManga(i).InLibraryAt
+	return f.manga(i).InLibraryAt
 }
 
 // count 是第 i 部的话数。
@@ -421,7 +399,7 @@ func (f *Server) feed() []fed {
 	y, mo, d := f.now().Date()
 	midnight := time.Date(y, mo, d, 0, 0, 0, 0, f.now().Location())
 	var out []fed
-	for i := 1; i <= f.Mangas; i++ {
+	for _, i := range f.libraryIDs() {
 		for k := 1; k <= f.count(i); k++ {
 			at := f.inLibraryAt(i)
 			if k > 1 && i != f.Added {

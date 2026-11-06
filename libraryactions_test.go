@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
@@ -45,6 +47,274 @@ func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
 	h.click("虚构作品 1")
 	h.click("标为未读")
 	h.until("未读的半话清零", func() bool { return !h.a.libraryWriting && h.fake.ChapterState(1002).LastPage == 0 })
+}
+
+func TestLibrarySameTitleMatchesWebNormalization(t *testing.T) {
+	for _, tc := range []struct{ title, want string }{
+		{"Ｆｏｏ　ＢＡＲ！", "foobar"},
+		{"foo-bar / ☀", "foobar"},
+		{"ﾏﾝｶﾞ", "マンガ"},
+		{"Oﬃce", "office"},
+		{"CAFE\u0301", "café"},
+		{"İ!", "i\u0307"},
+		{"ΟΣ", "ος"},
+		{"A\u0085B", "a\u0085b"},
+		{"\uFEFF。！？ + ￥", ""},
+	} {
+		if got := titleKey(tc.title); got != tc.want {
+			t.Errorf("%q 的同名比较结果为 %q，应为 %q", tc.title, got, tc.want)
+		}
+	}
+	all := []*manga{{id: 1, title: "foo-bar"}, {id: 2, title: "ＦＯＯ ＢＡＲ"}, {id: 3, title: "Foo Bar！"}, {id: 4, title: "foo bar 2"}}
+	matches := sameTitleMangas(all, all[1])
+	if len(matches) != 2 || matches[0].id != 1 || matches[1].id != 3 {
+		t.Fatalf("同名应排除自身和续作，得到 %v", titles(matches))
+	}
+	if len(sameTitleMangas([]*manga{{id: 1, title: "！？"}}, &manga{id: 2, title: "。"})) != 0 {
+		t.Fatal("去掉标点后为空的标题被当成同名")
+	}
+}
+
+func TestLibraryAddRefreshesMembershipAndKeepsCover(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	m := h.a.mangaRef(601, "虚构作品 601", "/api/v1/manga/601/thumbnail")
+	m.image = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1, 1)))
+	cover := m.image
+	m.tinted, m.hue, m.sat = true, .2, .3
+	h.a.removedLibrary = map[int]bool{601: true}
+	h.a.prepareLibraryAdd(m)
+	h.until("作品加入书库", func() bool { return !h.a.libraryWriting && h.a.libraryAdd == nil && h.a.inLibrary(m) })
+	if len(h.a.mangas) != 4 || h.a.mangaByID(601) == nil || m.image != cover || !m.tinted || m.sourceName == "" || m.added == 0 || m.total != 2 {
+		t.Fatalf("加入后作品数据或封面没有保留：%+v", m)
+	}
+	if h.a.removedLibrary[601] {
+		t.Fatal("加入后还保留了旧的移出标记")
+	}
+	h.a.prepareLibraryAdd(m)
+	if h.fake.Requests("AddLibraryManga") != 1 {
+		t.Fatal("已加入的作品被重复写入")
+	}
+	h.a.loadLibrary()
+	h.until("重新取书库", func() bool { return !h.a.busy })
+	if len(h.a.mangas) != 4 || h.a.mangaByID(601) == nil {
+		t.Fatal("重新取书库后新加入的作品丢失，或引入了中间的虚构 id")
+	}
+}
+
+func TestLibraryAddWaitsForSameTitleConfirmationAndCanCancel(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	old := apitest.FakeManga(1)
+	old.Title = "foo-bar"
+	h.fake.SetManga(1, old)
+	fresh := apitest.FakeManga(602)
+	fresh.Title = "Ｆｏｏ　ＢＡＲ！"
+	h.fake.SetManga(602, fresh)
+	m := h.a.mangaRef(602, fresh.Title, "")
+	h.a.prepareLibraryAdd(m)
+	h.until("同名检查完成", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddConfirm })
+	op := h.a.libraryAdd
+	if len(op.matches) != 1 || op.matches[0].id != 1 || h.fake.Requests("AddLibraryManga") != 0 || h.a.inLibrary(m) {
+		t.Fatal("没有查到服务端最新同名结果，或未确认就加入")
+	}
+	h.a.cancelLibraryAdd()
+	h.a.confirmLibraryAdd(op)
+	if h.a.libraryAdd != nil || h.a.libraryWriting || h.fake.Requests("AddLibraryManga") != 0 {
+		t.Fatal("取消后旧确认仍然发出了写操作")
+	}
+	h.a.prepareLibraryAdd(m)
+	h.until("再次检查同名", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddConfirm })
+	h.a.confirmLibraryAdd(h.a.libraryAdd)
+	h.until("确认加入完成", func() bool { return h.a.libraryAdd == nil && !h.a.libraryWriting && h.a.inLibrary(m) })
+	if len(h.a.mangas) != 4 || h.a.mangaByID(1) == nil || h.fake.Requests("AddLibraryManga") != 1 {
+		t.Fatal("选择仍然加入时删除了旧版本或没有加入新版本")
+	}
+}
+
+func TestLibraryAddFailureIsRetryable(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetFailWrites(true)
+	m := h.a.mangaRef(601, "虚构作品 601", "")
+	h.a.prepareLibraryAdd(m)
+	h.until("入库失败", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
+	if h.a.inLibrary(m) || h.a.libraryWriting || !strings.Contains(h.a.message, "没加入书库") {
+		t.Fatal("失败后伪造了入库成功或没有恢复操作")
+	}
+	h.fake.SetFailWrites(false)
+	h.a.confirmLibraryAdd(h.a.libraryAdd)
+	h.until("入库重试成功", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
+}
+
+func TestLibraryAddCancellationCannotWriteAfterCheckReturns(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	applied := countPostedResults(h)
+	ready, release := gateDownloadResponse(t, h, "Library")
+	m := h.a.mangaRef(601, "虚构作品 601", "")
+	h.a.prepareLibraryAdd(m)
+	waitGatedResponse(t, ready)
+	h.a.cancelLibraryAdd()
+	close(release)
+	h.until("取消后的检查返回", func() bool { return *applied == 1 })
+	if h.a.libraryAdd != nil || h.a.libraryWriting || h.a.inLibrary(m) || h.fake.Requests("AddLibraryManga") != 0 {
+		t.Fatal("取消检查后，晚到结果仍继续入库")
+	}
+}
+
+func TestLibraryAddOldSnapshotCannotRemoveNewMembership(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	applied := countPostedResults(h)
+	ready, release := gateDownloadResponse(t, h, "Library")
+	h.a.loadLibrary()
+	waitGatedResponse(t, ready)
+	m := h.a.mangaRef(601, "虚构作品 601", "")
+	h.a.prepareLibraryAdd(m)
+	h.until("新作品加入完成", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
+	close(release)
+	h.until("旧书库响应返回", func() bool { return *applied == 4 && !h.a.busy })
+	if !h.a.inLibrary(m) || len(h.a.mangas) != 4 {
+		t.Fatal("旧书库快照覆盖了新加入的作品")
+	}
+}
+
+func TestLibraryAddSessionResetDiscardsOldResult(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	applied := countPostedResults(h)
+	ready, release := gateDownloadResponse(t, h, "AddLibraryManga")
+	h.a.prepareLibraryAdd(h.a.mangaRef(601, "虚构作品 601", ""))
+	h.until("开始入库写操作", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddSaving })
+	waitGatedResponse(t, ready)
+	h.a.resetSession()
+	close(release)
+	h.until("旧会话入库结果返回", func() bool { return *applied == 2 })
+	if h.a.libraryAdd != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || h.a.message != "" {
+		t.Fatal("旧会话结果污染了新会话的书库或提示")
+	}
+}
+
+func TestLibraryCategoryWritesKeepOtherCategoriesAndSelection(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.a.picking, h.a.picked = true, map[int]bool{1: true, 3: true}
+	ids := []int{1, 3, 1}
+	h.a.changeLibraryCategory(ids, 2, true)
+	ids[0] = 2
+	h.until("批量添加分类", func() bool { return !h.a.libraryWriting })
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1, 2}) || !slices.Equal(h.a.mangaByID(3).categories, []int{2}) {
+		t.Fatal("添加分类时覆盖了无关分类，或没有作用到全部选择")
+	}
+	if !h.a.picking || !h.a.picked[1] || !h.a.picked[3] {
+		t.Fatal("改分类后丢失了多选")
+	}
+	choices := h.a.libraryCategoryChoices([]int{1, 3})
+	if len(choices) != 2 || choices[0].inAll || !choices[1].inAll {
+		t.Fatal("分类选择没有排除默认分类，或混淆了部分和全部包含")
+	}
+	h.a.changeLibraryCategory([]int{1, 3}, 2, false)
+	h.until("批量移出分类", func() bool { return !h.a.libraryWriting })
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !h.a.mangaByID(3).inCategory(h.a.defaultCategory(), h.a.defaultCategory()) {
+		t.Fatal("移除分类时改了其他分类，或没有归回默认分类")
+	}
+	h.a.loadLibrary()
+	h.until("分类重新取好", func() bool { return !h.a.busy })
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || len(h.a.mangaByID(3).categories) != 0 {
+		t.Fatal("重新载入后分类变更丢失")
+	}
+}
+
+func TestLibraryCategoryFailureKeepsDataAndCanRetry(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetFailWrites(true)
+	h.a.changeLibraryCategory([]int{1}, 2, true)
+	h.until("分类失败", func() bool { return !h.a.libraryWriting })
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !strings.Contains(h.a.message, "没改分类") {
+		t.Fatal("分类失败没有提示，或提前改了本机分类")
+	}
+	h.fake.SetFailWrites(false)
+	h.a.changeLibraryCategory([]int{1}, 2, true)
+	h.until("分类重试成功", func() bool { return !h.a.libraryWriting })
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1, 2}) {
+		t.Fatal("重试分类没有成功")
+	}
+}
+
+func TestLibraryCategoryRejectsDefaultAndStaleSelection(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	for _, tc := range []struct {
+		ids []int
+		cat int
+	}{{[]int{1}, 0}, {[]int{1}, 999}, {[]int{1, 999}, 1}, {nil, 1}} {
+		h.a.changeLibraryCategory(tc.ids, tc.cat, true)
+	}
+	if h.a.libraryWriting || h.fake.Requests("SetLibraryCategories") != 0 {
+		t.Fatal("默认分类或过期的选择仍发出了写操作")
+	}
+}
+
+func TestLibraryCategoryOldSnapshotCannotUndoSavedCategories(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	applied := countPostedResults(h)
+	ready, release := gateDownloadResponse(t, h, "Library")
+	h.a.loadLibrary()
+	waitGatedResponse(t, ready)
+	h.a.changeLibraryCategory([]int{3}, 1, true)
+	h.until("分类保存完成", func() bool { return !h.a.libraryWriting })
+	close(release)
+	h.until("分类旧快照返回", func() bool { return *applied == 2 })
+	if !slices.Equal(h.a.mangaByID(3).categories, []int{1}) {
+		t.Fatal("旧书库快照恢复了变更前的分类")
+	}
+}
+
+func TestLibraryAddDuringInitialLoadKeepsWholeLibrary(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		cancel, failed bool
+		want, results  int
+	}{{"取消", true, false, 3, 2}, {"加入", false, false, 4, 3}, {"失败", false, true, 3, 3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
+			applied := countPostedResults(h)
+			ready, release := gateDownloadResponse(t, h, "Library")
+			h.a.loadLibrary()
+			waitGatedResponse(t, ready)
+			h.fake.SetFailWrites(tc.failed)
+			m := h.a.mangaRef(601, "虚构作品 601", "")
+			h.a.prepareLibraryAdd(m)
+			if tc.cancel {
+				h.a.cancelLibraryAdd()
+			} else if tc.failed {
+				h.until("初次载入时入库失败", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
+			} else {
+				h.until("初次载入时入库完成", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
+			}
+			close(release)
+			h.until("初次书库请求完成", func() bool { return *applied >= tc.results && !h.a.busy })
+			if len(h.a.mangas) != tc.want || len(h.a.categories) != 3 || h.a.coverJobs == nil {
+				t.Fatalf("初次载入时%s后，书库剩 %d 部、分类 %d 个、封面任务已建 %t", tc.name, len(h.a.mangas), len(h.a.categories), h.a.coverJobs != nil)
+			}
+			if tc.cancel && h.fake.Requests("AddLibraryManga") != 0 {
+				t.Fatal("初次载入时取消检查仍发出入库写操作")
+			}
+		})
+	}
+}
+
+func TestLibraryCategoryLastRemovalReturnsToAll(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	m := apitest.FakeManga(2)
+	m.Category = 0
+	h.fake.SetManga(2, m)
+	h.a.loadLibrary()
+	h.until("只保留一个自建分类", func() bool { return !h.a.busy })
+	h.a.screen, h.a.shelf.category = screenMain, 1
+	h.tt.Frame()
+	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
+		t.Fatal("测试没有进入自建分类")
+	}
+	h.a.changeLibraryCategory([]int{1}, 1, false)
+	h.until("移走分类里最后一部", func() bool { return !h.a.libraryWriting })
+	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 1") || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
+		t.Fatal("空分类被隐藏后没有回到全部，作品失去入口")
+	}
 }
 
 func TestLibraryMarkFailureKeepsSelectionAndCanRetry(t *testing.T) {

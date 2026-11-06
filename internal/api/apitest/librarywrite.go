@@ -2,7 +2,9 @@ package apitest
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 )
 
 func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool) {
@@ -15,6 +17,43 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 			}
 		}
 		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true
+	case "AddLibraryManga":
+		if f.FailWrites {
+			return "!书库写入失败（测试）", true
+		}
+		id := int(vars["id"].(float64))
+		if !f.inLibrary(id) {
+			if f.libraryAddedAt == nil {
+				f.libraryAddedAt = map[int]int64{}
+			}
+			f.libraryAddedAt[id] = f.now().Unix()
+			delete(f.removedMangas, id)
+		}
+		return `{"updateManga":{"manga":` + f.libraryMangaJSON(id) + `}}`, true
+	case "SetLibraryCategories":
+		if f.FailWrites {
+			return "!分类写入失败（测试）", true
+		}
+		add, remove := categoryIDs(vars["add"]), categoryIDs(vars["remove"])
+		if slices.Contains(add, 0) || slices.Contains(remove, 0) {
+			return "!默认分类不能写入（测试）", true
+		}
+		if f.mangaCategories == nil {
+			f.mangaCategories = map[int][]int{}
+		}
+		var nodes []string
+		for _, id := range downloadIDs(vars) {
+			cats := slices.Clone(f.categories(id))
+			for _, c := range add {
+				if !slices.Contains(cats, c) {
+					cats = append(cats, c)
+				}
+			}
+			cats = slices.DeleteFunc(cats, func(c int) bool { return slices.Contains(remove, c) })
+			f.mangaCategories[id] = cats
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"categories":{"nodes":[%s]}}`, id, f.categoryJSON(id)))
+		}
+		return `{"updateMangasCategories":{"mangas":[` + strings.Join(nodes, ",") + `]}}`, true
 	case "RemoveLibraryMangas":
 		if f.FailWrites {
 			return "!书库写入失败（测试）", true
@@ -31,6 +70,110 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 		return `{"updateMangas":{"mangas":[` + strings.Join(nodes, ",") + `]}}`, true
 	}
 	return "", false
+}
+
+func categoryIDs(value any) []int {
+	var ids []int
+	values, _ := value.([]any)
+	for _, id := range values {
+		ids = append(ids, int(id.(float64)))
+	}
+	return ids
+}
+
+func (f *Server) inLibrary(id int) bool {
+	_, added := f.libraryAddedAt[id]
+	return id > 0 && !f.removedMangas[id] && (id <= f.Mangas || added)
+}
+
+func (f *Server) libraryIDs() []int {
+	var ids []int
+	for id := 1; id <= f.Mangas; id++ {
+		if f.inLibrary(id) {
+			ids = append(ids, id)
+		}
+	}
+	for id := range f.libraryAddedAt {
+		if id > f.Mangas && f.inLibrary(id) {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// SetManga 覆盖虚构作品的资料，不改变入库状态，也不算一次写入。
+func (f *Server) SetManga(id int, m Manga) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.mangaState == nil {
+		f.mangaState = map[int]Manga{}
+	}
+	f.mangaState[id] = m
+}
+
+// SetNow 调整假服务端的时钟，测试重复入库和移出后重加。
+func (f *Server) SetNow(now time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Now = now
+}
+
+func (f *Server) manga(id int) Manga {
+	if m, ok := f.mangaState[id]; ok {
+		return m
+	}
+	return FakeManga(id)
+}
+
+func (f *Server) categories(id int) []int {
+	if ids, ok := f.mangaCategories[id]; ok {
+		return ids
+	}
+	if id := f.manga(id).Category; id != 0 {
+		return []int{id}
+	}
+	return nil
+}
+
+func (f *Server) categoryJSON(id int) string {
+	var cats []string
+	for _, id := range f.categories(id) {
+		cats = append(cats, fmt.Sprintf(`{"id":%d}`, id))
+	}
+	return strings.Join(cats, ",")
+}
+
+func (f *Server) libraryMangaJSON(id int) string {
+	m := f.manga(id)
+	for _, write := range f.writes {
+		if slices.ContainsFunc(write.IDs, func(chapter int) bool { return chapter/1000 == id }) {
+			m.Unread = 0
+			for _, ch := range f.chapters(id) {
+				if !ch.Read {
+					m.Unread++
+				}
+			}
+			break
+		}
+	}
+	lastRead := `null`
+	if m.LastReadAt != 0 {
+		lastRead = fmt.Sprintf(`{"user":{"lastReadAt":"%d"}}`, m.LastReadAt)
+	}
+	sourceName := ""
+	for _, source := range FakeSources {
+		if source.ID == m.Source {
+			sourceName = source.Name
+			break
+		}
+	}
+	return fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
+		`"categories":{"nodes":[%s]},"user":{"inLibrary":%t,"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
+		`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"},`+
+		`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
+		id, m.Title, id, m.Author, f.categoryJSON(id), f.inLibrary(id), f.inLibraryAt(id), m.Unread, f.downloadCount(id), lastRead,
+		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName, f.count(id))
 }
 
 func (f *Server) SetFailWrites(fail bool) {

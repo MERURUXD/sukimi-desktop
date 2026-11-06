@@ -212,35 +212,7 @@ func (a *app) loadLibrary() {
 		}
 		mangas := make([]*manga, len(r.Mangas.Nodes))
 		for i, n := range r.Mangas.Nodes {
-			m := &manga{
-				id: n.Id, title: n.Title,
-				unread: n.User.UnreadCount, downloaded: n.User.DownloadCount,
-				added:  seconds(n.User.InLibraryAt, false),
-				total:  n.Chapters.TotalCount,
-				status: n.Status,
-			}
-			if n.Source != nil {
-				m.source, m.sourceName = n.Source.Id, n.Source.DisplayName
-			}
-			if n.ThumbnailUrl != nil {
-				m.path = *n.ThumbnailUrl
-			}
-			m.author = strings.Join(slices.DeleteFunc([]string{deref(n.Author), deref(n.Artist)}, func(s string) bool { return s == "" }), " / ")
-			m.search = strings.ToLower(m.title + "\n" + m.author)
-			for _, c := range n.Categories.Nodes {
-				m.categories = append(m.categories, c.Id)
-			}
-			if c := n.User.LastReadChapter; c != nil {
-				m.read = seconds(c.User.LastReadAt, false)
-			}
-			// fetchedAt 是秒，uploadDate 是毫秒
-			if c := n.LatestFetchedChapter; c != nil {
-				m.updated = seconds(c.FetchedAt, false)
-			}
-			if c := n.LatestUploadedChapter; c != nil {
-				m.updated = max(m.updated, seconds(c.UploadDate, true))
-			}
-			mangas[i] = m
+			mangas[i] = libraryManga(n.LibraryMangaFields)
 		}
 		return func() {
 			if query != a.libraryQuery {
@@ -259,6 +231,36 @@ func (a *app) loadLibrary() {
 			a.startCoverWorkers()
 		}
 	})
+}
+
+func libraryManga(n api.LibraryMangaFields) *manga {
+	m := &manga{
+		id: n.Id, title: n.Title,
+		unread: n.User.UnreadCount, downloaded: n.User.DownloadCount,
+		added: seconds(n.User.InLibraryAt, false), total: n.Chapters.TotalCount, status: n.Status,
+	}
+	if n.Source != nil {
+		m.source, m.sourceName = n.Source.Id, n.Source.DisplayName
+	}
+	if n.ThumbnailUrl != nil {
+		m.path = *n.ThumbnailUrl
+	}
+	m.author = strings.Join(slices.DeleteFunc([]string{deref(n.Author), deref(n.Artist)}, func(s string) bool { return s == "" }), " / ")
+	m.search = strings.ToLower(m.title + "\n" + m.author)
+	for _, c := range n.Categories.Nodes {
+		m.categories = append(m.categories, c.Id)
+	}
+	if c := n.User.LastReadChapter; c != nil {
+		m.read = seconds(c.User.LastReadAt, false)
+	}
+	// fetchedAt 是秒，uploadDate 是毫秒。
+	if c := n.LatestFetchedChapter; c != nil {
+		m.updated = seconds(c.FetchedAt, false)
+	}
+	if c := n.LatestUploadedChapter; c != nil {
+		m.updated = max(m.updated, seconds(c.UploadDate, true))
+	}
+	return m
 }
 
 // keepCovers 让重新载入的作品沿用已经下好的封面。还在下载的不沿用：

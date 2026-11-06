@@ -37,7 +37,7 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 		var out []string
 		for i := offset; i < min(offset+first, len(h)); i++ {
 			c, at := h[i].c, h[i].at
-			m := FakeManga(c.ID / 1000)
+			m := f.manga(c.ID / 1000)
 			meta := ""
 			if v, ok := f.Hidden[c.ID]; ok {
 				meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
@@ -57,7 +57,7 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 		}
 		var out []string
 		for i, d := range q {
-			m := FakeManga(d.Manga)
+			m := f.manga(d.Manga)
 			out = append(out, fmt.Sprintf(`{"position":%d,"progress":%g,"state":%q,"tries":%d,"chapter":{"id":%d,"name":%q,"pageCount":%d},`+
 				`"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail"}}`,
 				i, d.Progress, d.State, d.Tries, d.Chapter, f.chapter(d.Chapter).Name, f.Pages, d.Manga, m.Title, d.Manga))
@@ -199,14 +199,14 @@ func (f *Server) sourceManga(vars map[string]any) (string, bool) {
 	}
 	if kind == "SEARCH" {
 		ids = slices.DeleteFunc(ids, func(id int) bool {
-			return src == NoResultSource || !strings.Contains(FakeManga(id).Title, q)
+			return src == NoResultSource || !strings.Contains(f.manga(id).Title, q)
 		})
 	}
 	from := (page - 1) * SourcePageSize
 	var out []string
 	for _, id := range ids[min(from, len(ids)):min(from+SourcePageSize, len(ids))] {
 		out = append(out, fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","status":"ONGOING","user":{"inLibrary":%t}}`,
-			id, FakeManga(id).Title, id, id <= f.Mangas && !f.removedMangas[id]))
+			id, f.manga(id).Title, id, f.inLibrary(id)))
 	}
 	return fmt.Sprintf(`{"fetchSourceManga":{"hasNextPage":%t,"mangas":[%s]}}`, from+SourcePageSize < len(ids), strings.Join(out, ",")), true
 }

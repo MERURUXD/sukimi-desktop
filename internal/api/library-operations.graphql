@@ -20,3 +20,24 @@ mutation RemoveLibraryMangas($ids: [Int!]!) {
     }
   }
 }
+
+mutation AddLibraryManga($id: Int!) {
+  updateManga(input: { id: $id, patch: { inLibrary: true } }) {
+    manga {
+      ...LibraryMangaFields
+    }
+  }
+}
+
+mutation SetLibraryCategories($ids: [Int!]!, $add: [Int!], $remove: [Int!]) {
+  updateMangasCategories(input: { ids: $ids, patch: { addToCategories: $add, removeFromCategories: $remove } }) {
+    mangas {
+      id
+      categories {
+        nodes {
+          id
+        }
+      }
+    }
+  }
+}

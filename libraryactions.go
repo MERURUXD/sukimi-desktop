@@ -7,7 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 )
 
-func (a *app) startLibraryWrite() bool {
+func (a *app) startLibraryAction() bool {
 	if a.libraryWriting {
 		return false
 	}
@@ -20,10 +20,17 @@ func (a *app) startLibraryWrite() bool {
 		return false
 	}
 	a.libraryWriting = true
+	a.message = ""
+	return true
+}
+
+func (a *app) startLibraryWrite() bool {
+	if !a.startLibraryAction() {
+		return false
+	}
 	a.libraryQuery++
 	a.readerRequest++
 	a.busy = false
-	a.message = ""
 	return true
 }
 
