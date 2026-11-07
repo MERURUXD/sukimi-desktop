@@ -815,6 +815,14 @@ func (v *DequeueDownloadsResponse) GetDequeueChapterDownloads() *DequeueDownload
 	return v.DequeueChapterDownloads
 }
 
+// DownloadSettingsAccountResponse is returned by DownloadSettingsAccount on success.
+type DownloadSettingsAccountResponse struct {
+	User downloadSettingsAccountWire `json:"user"`
+}
+
+// GetUser returns DownloadSettingsAccountResponse.User, and is useful for accessing the field via an interface.
+func (v *DownloadSettingsAccountResponse) GetUser() downloadSettingsAccountWire { return v.User }
+
 type DownloadState string
 
 const (
@@ -1406,6 +1414,36 @@ func (v *FilterChangeInput) GetTextState() *string { return v.TextState }
 // GetTriState returns FilterChangeInput.TriState, and is useful for accessing the field via an interface.
 func (v *FilterChangeInput) GetTriState() *TriState { return v.TriState }
 
+// GlobalDownloadSettingsReadResponse is returned by GlobalDownloadSettingsRead on success.
+type GlobalDownloadSettingsReadResponse struct {
+	Settings globalDownloadSettingsWire `json:"settings"`
+}
+
+// GetSettings returns GlobalDownloadSettingsReadResponse.Settings, and is useful for accessing the field via an interface.
+func (v *GlobalDownloadSettingsReadResponse) GetSettings() globalDownloadSettingsWire {
+	return v.Settings
+}
+
+// GlobalDownloadSettingsWriteResponse is returned by GlobalDownloadSettingsWrite on success.
+type GlobalDownloadSettingsWriteResponse struct {
+	SetSettings GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload `json:"setSettings"`
+}
+
+// GetSetSettings returns GlobalDownloadSettingsWriteResponse.SetSettings, and is useful for accessing the field via an interface.
+func (v *GlobalDownloadSettingsWriteResponse) GetSetSettings() GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload {
+	return v.SetSettings
+}
+
+// GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload includes the requested fields of the GraphQL type SetSettingsPayload.
+type GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload struct {
+	Settings globalDownloadSettingsWire `json:"settings"`
+}
+
+// GetSettings returns GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload.Settings, and is useful for accessing the field via an interface.
+func (v *GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload) GetSettings() globalDownloadSettingsWire {
+	return v.Settings
+}
+
 // HideHistoryResponse is returned by HideHistory on success.
 type HideHistoryResponse struct {
 	SetChapterMetas *HideHistorySetChapterMetasSetChapterMetasPayload `json:"setChapterMetas"`
@@ -1609,6 +1647,36 @@ type LastUpdateResponse struct {
 // GetLastUpdateTimestamp returns LastUpdateResponse.LastUpdateTimestamp, and is useful for accessing the field via an interface.
 func (v *LastUpdateResponse) GetLastUpdateTimestamp() LastUpdateLastUpdateTimestampLastUpdateTimestampPayload {
 	return v.LastUpdateTimestamp
+}
+
+// LegacyDownloadSettingsReadResponse is returned by LegacyDownloadSettingsRead on success.
+type LegacyDownloadSettingsReadResponse struct {
+	Settings personalDownloadSettingsWire `json:"settings"`
+}
+
+// GetSettings returns LegacyDownloadSettingsReadResponse.Settings, and is useful for accessing the field via an interface.
+func (v *LegacyDownloadSettingsReadResponse) GetSettings() personalDownloadSettingsWire {
+	return v.Settings
+}
+
+// LegacyDownloadSettingsWriteResponse is returned by LegacyDownloadSettingsWrite on success.
+type LegacyDownloadSettingsWriteResponse struct {
+	SetSettings LegacyDownloadSettingsWriteSetSettingsSetSettingsPayload `json:"setSettings"`
+}
+
+// GetSetSettings returns LegacyDownloadSettingsWriteResponse.SetSettings, and is useful for accessing the field via an interface.
+func (v *LegacyDownloadSettingsWriteResponse) GetSetSettings() LegacyDownloadSettingsWriteSetSettingsSetSettingsPayload {
+	return v.SetSettings
+}
+
+// LegacyDownloadSettingsWriteSetSettingsSetSettingsPayload includes the requested fields of the GraphQL type SetSettingsPayload.
+type LegacyDownloadSettingsWriteSetSettingsSetSettingsPayload struct {
+	Settings personalDownloadSettingsWire `json:"settings"`
+}
+
+// GetSettings returns LegacyDownloadSettingsWriteSetSettingsSetSettingsPayload.Settings, and is useful for accessing the field via an interface.
+func (v *LegacyDownloadSettingsWriteSetSettingsSetSettingsPayload) GetSettings() personalDownloadSettingsWire {
+	return v.Settings
 }
 
 // LibraryCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
@@ -3152,6 +3220,36 @@ func (v *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCate
 // GetOrder returns MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType.Order, and is useful for accessing the field via an interface.
 func (v *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType) GetOrder() int {
 	return v.Order
+}
+
+// PersonalDownloadSettingsReadResponse is returned by PersonalDownloadSettingsRead on success.
+type PersonalDownloadSettingsReadResponse struct {
+	UserSettings personalDownloadSettingsWire `json:"userSettings"`
+}
+
+// GetUserSettings returns PersonalDownloadSettingsReadResponse.UserSettings, and is useful for accessing the field via an interface.
+func (v *PersonalDownloadSettingsReadResponse) GetUserSettings() personalDownloadSettingsWire {
+	return v.UserSettings
+}
+
+// PersonalDownloadSettingsWriteResponse is returned by PersonalDownloadSettingsWrite on success.
+type PersonalDownloadSettingsWriteResponse struct {
+	SetUserSettings PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload `json:"setUserSettings"`
+}
+
+// GetSetUserSettings returns PersonalDownloadSettingsWriteResponse.SetUserSettings, and is useful for accessing the field via an interface.
+func (v *PersonalDownloadSettingsWriteResponse) GetSetUserSettings() PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload {
+	return v.SetUserSettings
+}
+
+// PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload includes the requested fields of the GraphQL type SetUserSettingsPayload.
+type PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload struct {
+	UserSettings personalDownloadSettingsWire `json:"userSettings"`
+}
+
+// GetUserSettings returns PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload.UserSettings, and is useful for accessing the field via an interface.
+func (v *PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload) GetUserSettings() personalDownloadSettingsWire {
+	return v.UserSettings
 }
 
 // RefreshTokenRefreshTokenRefreshTokenPayload includes the requested fields of the GraphQL type RefreshTokenPayload.
@@ -13553,6 +13651,14 @@ type __FetchTrackInput struct {
 // GetRecordId returns __FetchTrackInput.RecordId, and is useful for accessing the field via an interface.
 func (v *__FetchTrackInput) GetRecordId() int { return v.RecordId }
 
+// __GlobalDownloadSettingsWriteInput is used internally by genqlient
+type __GlobalDownloadSettingsWriteInput struct {
+	Patch GlobalDownloadSettingsPatch `json:"patch"`
+}
+
+// GetPatch returns __GlobalDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
+func (v *__GlobalDownloadSettingsWriteInput) GetPatch() GlobalDownloadSettingsPatch { return v.Patch }
+
 // __HideHistoryInput is used internally by genqlient
 type __HideHistoryInput struct {
 	Ids   []int  `json:"ids"`
@@ -13580,6 +13686,14 @@ func (v *__HistoryInput) GetFirst() int { return v.First }
 
 // GetOffset returns __HistoryInput.Offset, and is useful for accessing the field via an interface.
 func (v *__HistoryInput) GetOffset() int { return v.Offset }
+
+// __LegacyDownloadSettingsWriteInput is used internally by genqlient
+type __LegacyDownloadSettingsWriteInput struct {
+	Patch PersonalDownloadSettingsPatch `json:"patch"`
+}
+
+// GetPatch returns __LegacyDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
+func (v *__LegacyDownloadSettingsWriteInput) GetPatch() PersonalDownloadSettingsPatch { return v.Patch }
 
 // __LibraryChapterStatesInput is used internally by genqlient
 type __LibraryChapterStatesInput struct {
@@ -13668,6 +13782,16 @@ func (v *__MoveCategoryInput) GetId() int { return v.Id }
 
 // GetPosition returns __MoveCategoryInput.Position, and is useful for accessing the field via an interface.
 func (v *__MoveCategoryInput) GetPosition() int { return v.Position }
+
+// __PersonalDownloadSettingsWriteInput is used internally by genqlient
+type __PersonalDownloadSettingsWriteInput struct {
+	Patch PersonalDownloadSettingsPatch `json:"patch"`
+}
+
+// GetPatch returns __PersonalDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
+func (v *__PersonalDownloadSettingsWriteInput) GetPatch() PersonalDownloadSettingsPatch {
+	return v.Patch
+}
 
 // __RefreshTokenInput is used internally by genqlient
 type __RefreshTokenInput struct {
@@ -14420,6 +14544,39 @@ func DequeueDownloads(
 	return data_, err_
 }
 
+// The query executed by DownloadSettingsAccount.
+const DownloadSettingsAccount_Operation = `
+query DownloadSettingsAccount {
+	user {
+		id
+		roles
+		permissions
+	}
+}
+`
+
+// 当前账号用于判断能否管理全局设置。旧版服务端缺少 user/roles/permissions 时由 Go 层严格识别兼容错误。
+func DownloadSettingsAccount(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *DownloadSettingsAccountResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "DownloadSettingsAccount",
+		Query:  DownloadSettingsAccount_Operation,
+	}
+
+	data_ = &DownloadSettingsAccountResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by DownloadUnreadIds.
 const DownloadUnreadIds_Operation = `
 query DownloadUnreadIds ($ids: [Int!]!) {
@@ -14721,6 +14878,100 @@ func FetchTrack(
 	return data_, err_
 }
 
+// The query executed by GlobalDownloadSettingsRead.
+const GlobalDownloadSettingsRead_Operation = `
+query GlobalDownloadSettingsRead {
+	settings {
+		downloadsPath
+		downloadAsCbz
+		downloadConversions {
+			... DownloadSettingsConversionFields
+		}
+	}
+}
+fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
+	mimeType
+	target
+	compressionLevel
+	callTimeout
+	connectTimeout
+	headers {
+		__typename
+	}
+}
+`
+
+func GlobalDownloadSettingsRead(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *GlobalDownloadSettingsReadResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "GlobalDownloadSettingsRead",
+		Query:  GlobalDownloadSettingsRead_Operation,
+	}
+
+	data_ = &GlobalDownloadSettingsReadResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by GlobalDownloadSettingsWrite.
+const GlobalDownloadSettingsWrite_Operation = `
+mutation GlobalDownloadSettingsWrite ($patch: PartialSettingsTypeInput!) {
+	setSettings(input: {settings:$patch}) {
+		settings {
+			downloadsPath
+			downloadAsCbz
+			downloadConversions {
+				... DownloadSettingsConversionFields
+			}
+		}
+	}
+}
+fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
+	mimeType
+	target
+	compressionLevel
+	callTimeout
+	connectTimeout
+	headers {
+		__typename
+	}
+}
+`
+
+func GlobalDownloadSettingsWrite(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	patch GlobalDownloadSettingsPatch,
+) (data_ *GlobalDownloadSettingsWriteResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "GlobalDownloadSettingsWrite",
+		Query:  GlobalDownloadSettingsWrite_Operation,
+		Variables: &__GlobalDownloadSettingsWriteInput{
+			Patch: patch,
+		},
+	}
+
+	data_ = &GlobalDownloadSettingsWriteResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by HideHistory.
 const HideHistory_Operation = `
 mutation HideHistory ($ids: [Int!]!, $key: String!, $value: String!) {
@@ -14843,6 +15094,104 @@ func LastUpdate(
 	}
 
 	data_ = &LastUpdateResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by LegacyDownloadSettingsRead.
+const LegacyDownloadSettingsRead_Operation = `
+query LegacyDownloadSettingsRead {
+	settings {
+		autoDownloadNewChapters
+		excludeEntryWithUnreadChapters
+		autoDownloadIgnoreReUploads
+		autoDownloadNewChaptersLimit
+		serveConversions {
+			... DownloadSettingsConversionFields
+		}
+	}
+}
+fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
+	mimeType
+	target
+	compressionLevel
+	callTimeout
+	connectTimeout
+	headers {
+		__typename
+	}
+}
+`
+
+func LegacyDownloadSettingsRead(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *LegacyDownloadSettingsReadResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "LegacyDownloadSettingsRead",
+		Query:  LegacyDownloadSettingsRead_Operation,
+	}
+
+	data_ = &LegacyDownloadSettingsReadResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by LegacyDownloadSettingsWrite.
+const LegacyDownloadSettingsWrite_Operation = `
+mutation LegacyDownloadSettingsWrite ($patch: PartialSettingsTypeInput!) {
+	setSettings(input: {settings:$patch}) {
+		settings {
+			autoDownloadNewChapters
+			excludeEntryWithUnreadChapters
+			autoDownloadIgnoreReUploads
+			autoDownloadNewChaptersLimit
+			serveConversions {
+				... DownloadSettingsConversionFields
+			}
+		}
+	}
+}
+fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
+	mimeType
+	target
+	compressionLevel
+	callTimeout
+	connectTimeout
+	headers {
+		__typename
+	}
+}
+`
+
+func LegacyDownloadSettingsWrite(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	patch PersonalDownloadSettingsPatch,
+) (data_ *LegacyDownloadSettingsWriteResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "LegacyDownloadSettingsWrite",
+		Query:  LegacyDownloadSettingsWrite_Operation,
+		Variables: &__LegacyDownloadSettingsWriteInput{
+			Patch: patch,
+		},
+	}
+
+	data_ = &LegacyDownloadSettingsWriteResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -15451,6 +15800,104 @@ func MoveCategory(
 	}
 
 	data_ = &MoveCategoryResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by PersonalDownloadSettingsRead.
+const PersonalDownloadSettingsRead_Operation = `
+query PersonalDownloadSettingsRead {
+	userSettings {
+		autoDownloadNewChapters
+		excludeEntryWithUnreadChapters
+		autoDownloadIgnoreReUploads
+		autoDownloadNewChaptersLimit
+		serveConversions {
+			... DownloadSettingsConversionFields
+		}
+	}
+}
+fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
+	mimeType
+	target
+	compressionLevel
+	callTimeout
+	connectTimeout
+	headers {
+		__typename
+	}
+}
+`
+
+func PersonalDownloadSettingsRead(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *PersonalDownloadSettingsReadResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "PersonalDownloadSettingsRead",
+		Query:  PersonalDownloadSettingsRead_Operation,
+	}
+
+	data_ = &PersonalDownloadSettingsReadResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by PersonalDownloadSettingsWrite.
+const PersonalDownloadSettingsWrite_Operation = `
+mutation PersonalDownloadSettingsWrite ($patch: PartialUserSettingsTypeInput!) {
+	setUserSettings(input: {userSettings:$patch}) {
+		userSettings {
+			autoDownloadNewChapters
+			excludeEntryWithUnreadChapters
+			autoDownloadIgnoreReUploads
+			autoDownloadNewChaptersLimit
+			serveConversions {
+				... DownloadSettingsConversionFields
+			}
+		}
+	}
+}
+fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
+	mimeType
+	target
+	compressionLevel
+	callTimeout
+	connectTimeout
+	headers {
+		__typename
+	}
+}
+`
+
+func PersonalDownloadSettingsWrite(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	patch PersonalDownloadSettingsPatch,
+) (data_ *PersonalDownloadSettingsWriteResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "PersonalDownloadSettingsWrite",
+		Query:  PersonalDownloadSettingsWrite_Operation,
+		Variables: &__PersonalDownloadSettingsWriteInput{
+			Patch: patch,
+		},
+	}
+
+	data_ = &PersonalDownloadSettingsWriteResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

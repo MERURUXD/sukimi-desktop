@@ -98,6 +98,7 @@ type Server struct {
 	mangaCategories    map[int][]int
 	tracking           *trackingState
 	migrationMetas     map[string]string
+	downloadSettings   *downloadSettingsState
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state        map[int]Chapter
@@ -113,6 +114,7 @@ func New(auth string) *Server {
 	return &Server{
 		auth: auth, valid: map[string]bool{}, TTL: 5 * time.Minute, Mangas: 3, Chapters: 2, Pages: 5,
 		CoverWidth: 30, CoverHeight: 40, PageWidth: 60, PageHeight: 90,
+		downloadSettings: newDownloadSettingsState(),
 	}
 }
 

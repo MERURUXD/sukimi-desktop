@@ -105,6 +105,7 @@ type app struct {
 	migrationSearch *migrationSearch
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
+	downloadSettings          *downloadSettingsState
 	settingsTab, settingsBack string
 	settingsSeen              string // 上一帧显示的设置分栏
 	settingsFresh             bool   // 这一帧刚切到当前分栏
@@ -173,6 +174,7 @@ func (a *app) resetSession() {
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.migration, a.migrationSearch = nil, nil
+	a.downloadSettings = nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
