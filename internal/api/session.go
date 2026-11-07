@@ -248,6 +248,7 @@ func (s *Session) setAccess(tok string) {
 
 // MakeRequest 让 Session 当 graphql.Client 用：带上令牌，令牌失效时续期后重试一次。
 func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *graphql.Response) error {
+	data := resp.Data
 	tok, epoch, err := s.tokenAndEpoch(ctx)
 	if err != nil {
 		return err
@@ -264,7 +265,7 @@ func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *g
 	if s.currentEpoch() != epoch {
 		return ErrNoToken
 	}
-	*resp = graphql.Response{Data: resp.Data}
+	*resp = graphql.Response{Data: data}
 	return graphql.NewClient(s.base+"/api/graphql", bearer{s.http, tok}).MakeRequest(ctx, req, resp)
 }
 

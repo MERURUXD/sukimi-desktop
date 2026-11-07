@@ -82,8 +82,12 @@ func TestExpiredTokenRetriesOnce(t *testing.T) {
 	f := apitest.New("UI_LOGIN")
 	s, _, _ := loggedIn(t, f)
 	f.ExpireAll()
-	if _, err := Library(context.Background(), s); err != nil {
+	r, err := Library(context.Background(), s)
+	if err != nil {
 		t.Fatalf("令牌过期后请求失败：%v", err)
+	}
+	if len(r.Mangas.Nodes) != 3 || len(r.Categories.Nodes) != 3 {
+		t.Fatal("续期重试后没有填回查询结果")
 	}
 	if n := f.Refreshes(); n != 1 {
 		t.Errorf("续期了 %d 次", n)
