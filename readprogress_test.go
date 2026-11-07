@@ -144,7 +144,7 @@ func TestMovingToNextChapterMarksCurrentRead(t *testing.T) {
 
 func TestProgressFailureIsShown(t *testing.T) {
 	h := progressHarness(t, 6)
-	h.fake.FailWrites = true
+	h.fake.SetFailWrites(true)
 	h.read("开始阅读 · 第 1 话")
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("提示没存上", func() bool { return h.a.reader.notice != "" && h.tt.HasText(h.a.reader.notice) })
@@ -248,7 +248,7 @@ func TestStripOpensAtSavedPageWithoutWriting(t *testing.T) {
 
 func TestUnreadCountUpdatesAfterDetailClosed(t *testing.T) {
 	h := progressHarness(t, 2)
-	h.fake.WriteDelay = 100 * time.Millisecond
+	h.fake.SetWriteDelay(100 * time.Millisecond)
 	m := h.a.detail.m
 	h.read("第 3 话")
 	h.tt.Key(0, ui.KeyPageDown)
@@ -289,7 +289,8 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	h.fake.Pages = 6
 	h.read("开始阅读 · 第 1 话")
 	// 第 2 话的页面正好在第 4 页的进度写在路上时到
-	h.fake.WriteDelay, h.fake.PagesDelay = 300*time.Millisecond, 150*time.Millisecond
+	h.fake.SetWriteDelay(300 * time.Millisecond)
+	h.fake.SetPagesDelay(150 * time.Millisecond)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown) // 快到末尾，提前接上第 2 话

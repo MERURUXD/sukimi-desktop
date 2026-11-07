@@ -68,7 +68,7 @@ func (f *Server) serveExtensions(op string, vars map[string]any) (string, bool) 
 			`"contentWarning":"SAFE","extension":{"name":"","versionName":""}}`)
 		return `{"sources":{"nodes":[` + strings.Join(out, ",") + `]}}`, true
 	}
-	if f.FailWrites {
+	if f.failWrites {
 		return "!扩展写入失败（测试）", true
 	}
 	action := "update"

@@ -333,7 +333,7 @@ func (f *Server) serveTracking(op string, vars map[string]any) (string, bool) {
 		if err != nil {
 			return "!" + err.Error(), true
 		}
-		if f.FailWrites || s.writeFailure(op, record.TrackerID, recordID) {
+		if f.failWrites || s.writeFailure(op, record.TrackerID, recordID) {
 			return "!追踪写入失败（测试）", true
 		}
 		key := trackRemoteKey{record.TrackerID, record.RemoteID}
@@ -402,7 +402,7 @@ func (f *Server) bindTrack(vars map[string]any, tracker Tracker) string {
 	if !exists {
 		return "!远端条目尚未在此网站搜索命中"
 	}
-	if f.FailWrites || s.writeFailure("BindTrack", tracker.ID, 0) {
+	if f.failWrites || s.writeFailure("BindTrack", tracker.ID, 0) {
 		return "!追踪绑定失败（测试）"
 	}
 	for _, record := range s.local {

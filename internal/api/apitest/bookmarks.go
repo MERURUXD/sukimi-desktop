@@ -11,7 +11,7 @@ func (f *Server) serveBookmarks(op string, vars map[string]any) (string, bool) {
 	if op != "SetBookmarks" && op != "SetPageBookmarks" {
 		return "", false
 	}
-	if f.FailWrites {
+	if f.failWrites {
 		return "!书签保存失败（测试）", true
 	}
 	if f.state == nil {

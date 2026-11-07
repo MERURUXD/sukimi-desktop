@@ -18,7 +18,7 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 		}
 		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true
 	case "AddLibraryManga":
-		if f.FailWrites {
+		if f.failWrites {
 			return "!书库写入失败（测试）", true
 		}
 		id := int(vars["id"].(float64))
@@ -31,7 +31,7 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 		}
 		return `{"updateManga":{"manga":` + f.libraryMangaJSON(id) + `}}`, true
 	case "SetLibraryCategories":
-		if f.FailWrites {
+		if f.failWrites {
 			return "!分类写入失败（测试）", true
 		}
 		add, remove := categoryIDs(vars["add"]), categoryIDs(vars["remove"])
@@ -62,7 +62,7 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 		}
 		return `{"updateMangasCategories":{"mangas":[` + strings.Join(nodes, ",") + `]}}`, true
 	case "RemoveLibraryMangas":
-		if f.FailWrites {
+		if f.failWrites {
 			return "!书库写入失败（测试）", true
 		}
 		if f.removedMangas == nil {
@@ -189,10 +189,4 @@ func (f *Server) libraryMangaJSON(id int) string {
 		`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
 		id, m.Title, id, m.Author, f.categoryJSON(id), f.inLibrary(id), f.inLibraryAt(id), m.Unread, f.downloadCount(id), lastRead,
 		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName, f.count(id))
-}
-
-func (f *Server) SetFailWrites(fail bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.FailWrites = fail
 }

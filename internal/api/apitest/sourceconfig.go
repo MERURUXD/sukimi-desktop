@@ -109,7 +109,7 @@ func (f *Server) serveSourceConfig(op string, vars map[string]any) (string, bool
 		}
 		return `{"source":` + sourceConfigJSON(id, fields) + `}`, true
 	case "UpdateSourcePreference":
-		if f.FailWrites {
+		if f.failWrites {
 			return "!图源设置写入失败（测试）", true
 		}
 		id, _ := vars["source"].(string)

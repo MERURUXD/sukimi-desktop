@@ -41,7 +41,7 @@ func (f *Server) serveExtensionStores(op string, vars map[string]any) (string, b
 		b, _ := json.Marshal(f.extensionStores)
 		return `{"extensionStores":{"nodes":` + string(b) + `}}`, true
 	}
-	if f.FailWrites {
+	if f.failWrites {
 		return "!扩展仓库写入失败（测试）", true
 	}
 	indexURL, _ := vars["url"].(string)

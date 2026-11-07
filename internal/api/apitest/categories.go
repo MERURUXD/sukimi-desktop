@@ -112,7 +112,7 @@ func (f *Server) serveCategoryManagement(op string, vars map[string]any) (string
 	if op == "CategoriesFull" {
 		return `{"categories":` + f.categoryListJSON() + `}`, true
 	}
-	if f.FailWrites {
+	if f.failWrites {
 		return "!分类管理写入失败（测试）", true
 	}
 	if op == "CreateCategory" {

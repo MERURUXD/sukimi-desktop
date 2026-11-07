@@ -10,7 +10,7 @@ func (f *Server) serveHistoryWrite(op string, vars map[string]any) (string, bool
 	if op != "HideHistory" {
 		return "", false
 	}
-	if f.FailWrites {
+	if f.failWrites {
 		return "!历史写入失败（测试）", true
 	}
 	key, _ := vars["key"].(string)

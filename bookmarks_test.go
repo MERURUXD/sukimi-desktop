@@ -235,7 +235,8 @@ func TestBookmarksChapterPendingSurvivesDetailReopen(t *testing.T) {
 
 func TestBookmarksFailureVisibleAfterDetailReopen(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters, h.fake.FailWrites = 3, true
+	h.fake.Chapters = 3
+	h.fake.SetFailWrites(true)
 	entered, release := bookmarkRequestGate(t, h, "SetBookmarks")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })

@@ -54,10 +54,10 @@ type Server struct {
 	// 不像 SetManga 那样把作品记进已知列表，图源里的作品不会算进分类数量
 	Describe func(id int, m Manga) Manga
 
-	WriteDelay time.Duration // 写进度、标已读的响应延迟，测写入排队
-	MoreDelay  time.Duration // 更新列表第二页起的响应延迟，测翻页途中整个重取
-	PagesDelay time.Duration // 取一话页面列表的响应延迟
-	FailWrites bool          // 写进度、标已读都返回错误
+	writeDelay time.Duration // 写进度、标已读的响应延迟，测写入排队
+	moreDelay  time.Duration // 更新列表第二页起的响应延迟，测翻页途中整个重取
+	pagesDelay time.Duration // 取一话页面列表的响应延迟
+	failWrites bool
 
 	// Now 是更新页章节抓取时间的基准，界面测试设成 Tester 的时钟，零值用当前时间
 	Now time.Time
@@ -171,6 +171,46 @@ func (f *Server) authed(r *http.Request) bool {
 }
 
 func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (f *Server) SetWriteDelay(delay time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writeDelay = delay
+}
+
+func (f *Server) SetMoreDelay(delay time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.moreDelay = delay
+}
+
+func (f *Server) SetPagesDelay(delay time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pagesDelay = delay
+}
+
+func (f *Server) SetFailWrites(fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failWrites = fail
+}
+
+func (f *Server) responseDelay(operation string, offset float64) time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case operation == "SaveProgress" || operation == "MarkChapters":
+		return f.writeDelay
+	case operation == "ChapterPages":
+		return f.pagesDelay
+	case isDownloadWrite(operation):
+		return f.DownloadDelay
+	case operation == "UpdatesFeed" && offset > 0:
+		return f.moreDelay
+	}
+	return 0
+}
+
 	if strings.HasPrefix(r.URL.Path, "/api/v1/") {
 		f.mu.Lock()
 		ok := f.authed(r)
@@ -188,18 +228,8 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Variables     map[string]any `json:"variables"`
 	}
 	json.NewDecoder(r.Body).Decode(&req)
-	if d := f.WriteDelay; d > 0 && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
-		time.Sleep(d)
-	}
-	if req.OperationName == "ChapterPages" {
-		time.Sleep(f.PagesDelay)
-	}
-	if isDownloadWrite(req.OperationName) {
-		time.Sleep(f.DownloadDelay)
-	}
-	if off, _ := req.Variables["offset"].(float64); req.OperationName == "UpdatesFeed" && off > 0 {
-		time.Sleep(f.MoreDelay)
-	}
+	offset, _ := req.Variables["offset"].(float64)
+	time.Sleep(f.responseDelay(req.OperationName, offset))
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ops == nil {
@@ -243,7 +273,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail("下载操作失败（测试）")
 		return
 	}
-	if f.FailWrites && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
+	if f.failWrites && (req.OperationName == "SaveProgress" || req.OperationName == "MarkChapters") {
 		fail("写入失败（测试）")
 		return
 	}

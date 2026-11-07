@@ -90,7 +90,7 @@ func TestCloseQuitsWhenNothingPending(t *testing.T) {
 func TestQuitWaitsForWriteInFlight(t *testing.T) {
 	setQuitWait(t, time.Hour) // 只能是写完触发的退出
 	h, f := turnedPage(t, "quit")
-	h.fake.WriteDelay = 300 * time.Millisecond
+	h.fake.SetWriteDelay(300 * time.Millisecond)
 	if h.a.allowClose() {
 		t.Fatal("进度还在写就关掉了")
 	}
@@ -109,7 +109,7 @@ func TestQuitWaitsForWriteInFlight(t *testing.T) {
 func TestQuitGivesUpAfterTimeout(t *testing.T) {
 	setQuitWait(t, 50*time.Millisecond)
 	h, f := turnedPage(t, "quit")
-	h.fake.WriteDelay = 500 * time.Millisecond
+	h.fake.SetWriteDelay(500 * time.Millisecond)
 	if h.a.readyToQuit() {
 		t.Fatal("进度还在写就放行退出")
 	}
@@ -141,7 +141,7 @@ func TestLateTimeoutDoesNotQuitAgain(t *testing.T) {
 func TestFailedWriteDoesNotHoldQuit(t *testing.T) {
 	setQuitWait(t, time.Hour)
 	h, f := turnedPage(t, "quit")
-	h.fake.FailWrites = true
+	h.fake.SetFailWrites(true)
 	if h.a.allowClose() {
 		t.Fatal("进度还在写就关掉了")
 	}

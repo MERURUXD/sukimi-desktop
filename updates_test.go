@@ -96,7 +96,7 @@ func TestUpdatesLoadMoreWithoutDuplicates(t *testing.T) {
 func TestUpdatesStalePageDropped(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
-	h.fake.MoreDelay = 100 * time.Millisecond
+	h.fake.SetMoreDelay(100 * time.Millisecond)
 	h.a.loadUpdates(u, u.raw, updatesPage) // 下一页在路上时整个重取
 	h.a.loadUpdates(u, 0, updatesPage)
 	h.until("重取完", func() bool { return !u.loading })
