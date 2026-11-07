@@ -44,7 +44,7 @@ type trackCommandResult struct {
 }
 
 func (a *app) enqueueTrack(id int, command trackCommand) {
-	if id <= 0 || a.session == nil {
+	if id <= 0 || a.session == nil || a.migrationOwns(id) {
 		return
 	}
 	m := a.mangaTracking(id)

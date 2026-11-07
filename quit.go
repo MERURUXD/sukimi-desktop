@@ -26,7 +26,7 @@ func run(fn func()) {
 	}
 }
 
-// quitState 是退出的进度：要退出时先把待写的进度写完，最多等 quitWait。
+// quitState 是退出的进度：迁移完成后，再等其他待写操作，最多等 quitWait。
 type quitState int
 
 const (
@@ -56,13 +56,30 @@ func (a *app) readyToQuit() bool {
 	a.quitting = quitFlushing
 	// 窗口先藏起来，看着就像已经退了
 	run(a.shell.hide)
-	time.AfterFunc(quitWait, func() { a.post(a.finishQuit) })
+	if !a.migrationActive() {
+		a.scheduleQuitDeadline()
+	}
 	return false
+}
+
+func (a *app) scheduleQuitDeadline() {
+	time.AfterFunc(quitWait, func() { a.post(a.finishQuit) })
+}
+
+func (a *app) finishMigrationQuit() {
+	if a.quitting != quitFlushing {
+		return
+	}
+	if a.quitPending() {
+		a.scheduleQuitDeadline()
+		return
+	}
+	a.finishQuit()
 }
 
 // finishQuit：进度写完了或等够了，真的退出（会再经过 readyToQuit，这次放行）。
 func (a *app) finishQuit() {
-	if a.quitting != quitFlushing {
+	if a.quitting != quitFlushing || a.migrationActive() {
 		return
 	}
 	a.quitting = quitDone

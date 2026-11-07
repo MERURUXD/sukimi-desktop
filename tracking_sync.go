@@ -227,7 +227,9 @@ func (a *app) trackingPending() bool {
 	return false
 }
 
-func (a *app) quitPending() bool { return a.writesPending() || a.trackingPending() }
+func (a *app) quitPending() bool {
+	return a.writesPending() || a.trackingPending() || a.migrationActive()
+}
 
 func (a *app) finishTrackingQuit() {
 	if a.quitting == quitFlushing && !a.quitPending() {

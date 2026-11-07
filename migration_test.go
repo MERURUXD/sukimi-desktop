@@ -1,0 +1,348 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+)
+
+func migrationHarness(t *testing.T) *harness {
+	t.Helper()
+	h := isolatedLibraryHarness(t)
+	target := apitest.FakeManga(4)
+	target.Source, target.Category = 3, 2
+	h.fake.SetManga(4, target)
+	return h
+}
+
+func readyMigration(t *testing.T, h *harness, from, to int) *migrationState {
+	t.Helper()
+	m := h.a.prepareMigration(from, to)
+	if m == nil {
+		t.Fatal("没有开始预览")
+	}
+	h.until("迁移预览", func() bool { return m.phase != migrationLoading })
+	if m.phase != migrationReady {
+		t.Fatal(m.message)
+	}
+	return m
+}
+
+func finishMigration(t *testing.T, h *harness, m *migrationState, options migrationOptions) {
+	t.Helper()
+	h.a.confirmMigration(m, options)
+	if m.phase != migrationRunning {
+		t.Fatal("没有开始迁移：", m.message)
+	}
+	h.until("迁移执行结束", func() bool { return !h.a.migrationActive() })
+}
+
+func migrationWrites(h *harness) []int {
+	var counts []int
+	for _, op := range []string{"AddLibraryManga", "SetLibraryCategories", "CopyMigrationMarks", "BindTrack", "MarkChapters", "SetBookmarks", "DeleteDownloads", "RemoveLibraryMangas", "RemoveMigrationMarks"} {
+		counts = append(counts, h.fake.Requests(op))
+	}
+	return counts
+}
+
+func migrationChapter(h *harness, id int, n float64, read, bookmarked bool) {
+	c := h.fake.ChapterState(id)
+	c.Read, c.Bookmarked, c.LastPage = read, bookmarked, 2
+	h.fake.SetChapter(id, c)
+	h.fake.SetTrackChapterNumber(id, n)
+}
+
+func TestMigrationPreviewAndMove(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetCategories([]apitest.Category{{ID: 0, Name: "默认", Default: true}, {ID: 1, Name: "虚构书架", Meta: map[string]string{"sukimi.shelf": "1"}}, {ID: 2, Name: "目标已有分类"}})
+	migrationChapter(h, 1001, 1.5, true, true)
+	migrationChapter(h, 4001, 1.5001, false, false)
+	migrationChapter(h, 4002, 99, true, true)
+	h.fake.SetDownloaded(1001, true)
+	h.fake.SetMigrationMeta("sukimi.nsfw.1.m.1", "1")
+	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
+	h.fake.SetMigrationMeta("sukimi.favorite.1.1", "1000")
+	h.fake.SetMigrationMeta("sukimi.favorite.1.4", "2000")
+	h.fake.SetMigrationMeta("sukimi.tags.1.1", `{"add":["旧标签"],"hide":[]}`)
+	h.fake.SetMigrationMeta("sukimi.tags.1.4", `{"add":["已有标签"],"hide":[]}`)
+	before := migrationWrites(h)
+	m := readyMigration(t, h, 1, 4)
+	p := m.preview
+	if !p.later || !p.favorite || !slices.Contains(p.chapters.Read, 4001) || !slices.Contains(p.chapters.Bookmarked, 4001) || !slices.Contains(p.downloaded, 1001) {
+		t.Fatal("预览没显示可迁移的标记、章节或下载")
+	}
+	h.a.cancelMigration()
+	h.a.confirmMigration(m, defaultMigrationOptions())
+	if !slices.Equal(before, migrationWrites(h)) || h.a.mangaByID(4) != nil {
+		t.Fatal("预览或取消写入了书库")
+	}
+	m = readyMigration(t, h, 1, 4)
+	opts := defaultMigrationOptions()
+	opts.categories, opts.tracks = false, false
+	finishMigration(t, h, m, opts)
+	if m.phase != migrationDone || m.refreshError != "" {
+		t.Fatal(m.message, m.refreshError)
+	}
+	got := h.a.mangaByID(4)
+	if h.a.mangaByID(1) != nil || got == nil || !slices.Contains(got.categories, 1) || !slices.Contains(got.categories, 2) {
+		t.Fatal("书库没显示新作品及其原有分类和迁来的书架")
+	}
+	if c := h.fake.ChapterState(4001); !c.Read || !c.Bookmarked || c.LastPage != 2 {
+		t.Fatal("没有只迁移已读与书签")
+	}
+	if c := h.fake.ChapterState(4002); !c.Read || !c.Bookmarked {
+		t.Fatal("目标已有的进度或书签被抹掉")
+	}
+	for key, want := range map[string]string{"sukimi.nsfw.1.m.4": "1", "sukimi.later.1.4": "1000", "sukimi.favorite.1.4": "2000", "sukimi.tags.1.4": `{"add":["已有标签","旧标签"],"hide":[]}`} {
+		if got, ok := h.fake.MigrationMeta(key); !ok || got != want {
+			t.Fatalf("目标标记没有正确合并：%s", key)
+		}
+	}
+	for _, key := range []string{"sukimi.later.1.1", "sukimi.favorite.1.1", "sukimi.tags.1.1"} {
+		if _, ok := h.fake.MigrationMeta(key); ok {
+			t.Fatalf("移出后没有清理已迁移的旧标记：%s", key)
+		}
+	}
+	if h.fake.Requests("DeleteDownloads") != 0 {
+		t.Fatal("默认迁移删除了旧下载")
+	}
+}
+
+func TestMigrationKeepOldPreservesDownloadAndMarks(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetDownloaded(1001, true)
+	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
+	m := readyMigration(t, h, 1, 4)
+	opts := migrationOptions{keepOld: true, deleteDownloads: true, later: true}
+	finishMigration(t, h, m, opts)
+	if m.phase != migrationDone || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil || h.fake.Requests("DeleteDownloads") != 0 {
+		t.Fatal("保留旧作品时没有只复制：", m.message)
+	}
+	for _, key := range []string{"sukimi.later.1.1", "sukimi.later.1.4"} {
+		if got, ok := h.fake.MigrationMeta(key); !ok || got != "1000" {
+			t.Fatal("保留旧作品时未保留双方的稍后看")
+		}
+	}
+}
+
+func TestMigrationFailureKeepsOldAndRetryUsesCurrentState(t *testing.T) {
+	h := migrationHarness(t)
+	migrationChapter(h, 1001, 1.5, true, true)
+	migrationChapter(h, 4001, 1.5, false, false)
+	h.fake.SetDownloaded(1001, true)
+	h.fake.FailDownload("DeleteDownloads", 1)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "Downloads" {
+			return []byte(`{"data":{"downloadStatus":{"state":"STOPPED","queue":[]}}}`)
+		}
+		return body
+	})
+	opts := defaultMigrationOptions()
+	opts.tracks, opts.deleteDownloads = false, true
+	m := readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, opts)
+	if m.phase != migrationFailed || !strings.Contains(m.message, "删除旧下载") || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil {
+		t.Fatal("中途失败没保留旧作品或没显示已完成的入库：", m.message)
+	}
+	if c := h.fake.ChapterState(4001); !c.Read || !c.Bookmarked {
+		t.Fatal("已完成的章节状态丢失")
+	}
+	waitTracking(h)
+	read, bookmarks := h.fake.Requests("MarkChapters"), h.fake.Requests("SetBookmarks")
+	m = readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, m.options)
+	if m.phase != migrationDone || h.a.mangaByID(1) != nil || h.fake.Requests("DeleteDownloads") != 2 || h.fake.Requests("AddLibraryManga") != 1 ||
+		h.fake.Requests("MarkChapters") != read || h.fake.Requests("SetBookmarks") != bookmarks {
+		t.Fatal("重试没有从当前状态继续：", m.message)
+	}
+}
+
+func TestMigrationRefreshDoesNotReplayWrites(t *testing.T) {
+	h := migrationHarness(t)
+	var breakReads atomic.Bool
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "RemoveLibraryMangas" {
+			breakReads.Store(true)
+		}
+		if (op == "Library" || op == "MigrationManga") && breakReads.Load() {
+			return []byte(`{"errors":[{"message":"暂时不能读回"}]}`)
+		}
+		return body
+	})
+	m := readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, migrationOptions{})
+	if m.phase != migrationDone || m.refreshError == "" {
+		t.Fatal("写入成功与结果读回失败没有区分：", m.message)
+	}
+	before := migrationWrites(h)
+	breakReads.Store(false)
+	h.a.refreshMigration(m)
+	h.until("迁移结果重读", func() bool { return !h.a.migrationActive() })
+	if m.refreshError != "" || m.phase != migrationDone || !slices.Equal(before, migrationWrites(h)) || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
+		t.Fatal("重读没恢复缓存，或重放了写入：", m.refreshError)
+	}
+}
+
+func TestMigrationRefreshRecoversUnconfirmedProgress(t *testing.T) {
+	h := migrationHarness(t)
+	migrationChapter(h, 1001, 1.5, true, false)
+	migrationChapter(h, 4001, 1.5, false, false)
+	var breakReads atomic.Bool
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "MarkChapters" {
+			breakReads.Store(true)
+		}
+		if breakReads.Load() && slices.Contains([]string{"MarkChapters", "Library", "MigrationManga"}, op) {
+			return []byte(`{"errors":[{"message":"响应暂时不可用"}]}`)
+		}
+		return body
+	})
+	m := readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, migrationOptions{read: true})
+	if m.phase != migrationFailed || m.refreshError == "" || h.a.progressSnapshot() != 0 || h.a.mangaByID(1) == nil {
+		t.Fatal("已读未获确认时应保留旧作并等待读回")
+	}
+	before := migrationWrites(h)
+	breakReads.Store(false)
+	h.a.refreshMigration(m)
+	h.until("重读已写入的进度", func() bool { return !h.a.migrationActive() })
+	if m.refreshError != "" || h.a.progressChanges.mangas[4].revision == 0 || !slices.Equal(before, migrationWrites(h)) || h.fake.Requests("TrackedMangaIds") != 0 {
+		t.Fatal("重读未恢复已确认的本地进度，或触发了写入")
+	}
+}
+
+func TestMigrationClearsOldMarksBeforeLastRemoval(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "RemoveMigrationMarks" {
+			return []byte(`{"errors":[{"message":"清理回包丢失"}]}`)
+		}
+		return body
+	})
+	m := readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, migrationOptions{later: true})
+	if m.phase != migrationFailed || h.a.mangaByID(1) == nil || h.fake.Requests("RemoveLibraryMangas") != 0 {
+		t.Fatal("有未确认的清理步骤时移出了旧作品")
+	}
+	h.a.cancelMigration()
+	m = readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, migrationOptions{later: true})
+	if m.phase != migrationDone || h.a.mangaByID(1) != nil || h.fake.Requests("RemoveMigrationMarks") != 1 {
+		t.Fatal("重新打开后无法继续迁移，或重复清理了旧标记")
+	}
+}
+
+func TestMigrationDoesNotDeleteDownloadsDuringOldDownload(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetDownloaded(1001, true)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "Downloads" {
+			return []byte(`{"data":{"downloadStatus":{"state":"STARTED","queue":[{"manga":{"id":1},"state":"DOWNLOADING"}]}}}`)
+		}
+		return body
+	})
+	m := readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, migrationOptions{deleteDownloads: true})
+	if m.phase != migrationFailed || !strings.Contains(m.message, "旧作品还有下载") || h.fake.Requests("DeleteDownloads") != 0 || h.a.mangaByID(1) == nil {
+		t.Fatal("旧作品的下载正在进行时未保留旧作品和下载：", m.message)
+	}
+}
+
+func TestMigrationDefersExitUntilWritesFinish(t *testing.T) {
+	h := migrationHarness(t)
+	m := readyMigration(t, h, 1, 4)
+	ready, release := gateDownloadResponse(t, h, "AddLibraryManga")
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	quits := 0
+	h.a.shell.quit = func() { quits++ }
+	h.a.confirmMigration(m, migrationOptions{})
+	waitGatedResponse(t, ready)
+	if h.a.readyToQuit() {
+		t.Fatal("迁移正在进行时放行了退出")
+	}
+	h.a.finishQuit()
+	if quits != 0 {
+		t.Fatal("退出时限截断了迁移")
+	}
+	close(release)
+	h.until("迁移完成后退出", func() bool { return quits == 1 })
+	if m.phase != migrationDone || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
+		t.Fatal("退出前没有完成换源")
+	}
+}
+
+func TestMigrationRejectsSameSourceBeforeFetch(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetManga(4, apitest.FakeManga(4))
+	m := h.a.prepareMigration(1, 4)
+	h.until("同图源被拒绝", func() bool { return m.phase != migrationLoading })
+	if m.phase != migrationFailed || h.fake.Requests("MigrationTarget") != 0 {
+		t.Fatal("不应抓取同一图源的目标", m.message)
+	}
+}
+
+func TestMigrationWorksAfterOriginalSourceIsUninstalled(t *testing.T) {
+	h := migrationHarness(t)
+	old := apitest.FakeManga(1)
+	old.Source = 99
+	h.fake.SetManga(1, old)
+	h.a.searchMigration(&manga{id: 1, title: old.Title}, old.Title, false)
+	search := h.a.migrationSearch
+	h.until("已卸载图源的候选搜索", func() bool { return !search.srcState.loading })
+	if search.srcState.err != "" || len(search.hits) == 0 {
+		t.Fatal("原图源卸载后没能搜索其他图源：", search.srcState.err)
+	}
+	h.a.cancelMigrationSearch()
+	m := readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, migrationOptions{})
+	if m.phase != migrationDone || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
+		t.Fatal("原图源卸载后没能迁移：", m.message)
+	}
+}
+
+func TestMigrationTracksPreserveExistingAndReportSkippedBinding(t *testing.T) {
+	h := migrationHarness(t)
+	two, three := fakeTracker(2), fakeTracker(3)
+	three.Name = "另一个虚构追踪"
+	h.fake.SetTrackers([]apitest.Tracker{fakeTracker(1), two, three})
+	copyTrack := fakeTrack(12, 2, 1)
+	copyTrack.Private = true
+	existing := fakeTrack(41, 1, 4)
+	existing.RemoteID = "7"
+	h.fake.SetTracks([]apitest.Track{fakeTrack(11, 1, 1), copyTrack, fakeTrack(13, 3, 1), existing})
+	h.fake.SetTrackSearch(2, copyTrack.Title, []apitest.TrackSearch{{ID: 7, RemoteID: copyTrack.RemoteID, Title: copyTrack.Title}})
+	m := readyMigration(t, h, 1, 4)
+	if m.preview.tracks != 2 {
+		t.Fatal("预览应排除目标已绑定的网站")
+	}
+	finishMigration(t, h, m, migrationOptions{tracks: true})
+	if m.phase != migrationDone || len(m.warnings) != 1 || !strings.Contains(m.warnings[0], three.Name) {
+		t.Fatal("部分追踪失败没有提示，或阻止了其他迁移：", m.message, m.warnings)
+	}
+	r, err := api.MangaTracks(context.Background(), h.a.session, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := map[int]api.TrackRecordFields{}
+	for _, row := range r.Manga.TrackRecords.Nodes {
+		records[row.TrackerId] = row.TrackRecordFields
+	}
+	if records[1].RemoteId != existing.RemoteID || records[2].RemoteId != copyTrack.RemoteID || !records[2].Private || len(records) != 2 {
+		t.Fatal("追踪关联覆盖了已有目标，或没有保留复制项的隐私设置")
+	}
+	if old := readServerTrack(t, h, 1, 13); old.RemoteId == "" {
+		t.Fatal("没有保留失败网站的旧关联")
+	}
+}

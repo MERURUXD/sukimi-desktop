@@ -513,8 +513,10 @@ func TestLibraryMarkInvalidatesOldUpdatesFeed(t *testing.T) {
 	waitGatedResponse(t, ready)
 	h.a.markLibrary([]int{1}, true)
 	h.until("批量已读完成", func() bool { return !h.a.libraryWriting })
+	waitTracking(h)
+	before := *applied
 	close(release)
-	h.until("旧更新回调已执行", func() bool { return *applied == 2 })
+	h.until("旧更新回调已执行", func() bool { return *applied > before })
 	found := false
 	for _, row := range u.rows {
 		if row.id == 1002 {

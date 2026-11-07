@@ -595,6 +595,42 @@ var AllContentWarning = []ContentWarning{
 	ContentWarningNsfw,
 }
 
+// CopyMigrationMarksResponse is returned by CopyMigrationMarks on success.
+type CopyMigrationMarksResponse struct {
+	SetGlobalMetas *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload `json:"setGlobalMetas"`
+}
+
+// GetSetGlobalMetas returns CopyMigrationMarksResponse.SetGlobalMetas, and is useful for accessing the field via an interface.
+func (v *CopyMigrationMarksResponse) GetSetGlobalMetas() *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload {
+	return v.SetGlobalMetas
+}
+
+// CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload includes the requested fields of the GraphQL type SetGlobalMetasPayload.
+type CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload struct {
+	Metas []CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType `json:"metas"`
+}
+
+// GetMetas returns CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload) GetMetas() []CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType {
+	return v.Metas
+}
+
+// CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType.Value, and is useful for accessing the field via an interface.
+func (v *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType) GetValue() string {
+	return v.Value
+}
+
 // CreateCategoryCreateCategoryCreateCategoryPayload includes the requested fields of the GraphQL type CreateCategoryPayload.
 type CreateCategoryCreateCategoryCreateCategoryPayload struct {
 	Category CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType `json:"category"`
@@ -2533,6 +2569,555 @@ func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserC
 	return v.LastPageRead
 }
 
+type MetaInput struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns MetaInput.Key, and is useful for accessing the field via an interface.
+func (v *MetaInput) GetKey() string { return v.Key }
+
+// GetValue returns MetaInput.Value, and is useful for accessing the field via an interface.
+func (v *MetaInput) GetValue() string { return v.Value }
+
+// MigrationChapterFields includes the GraphQL fields of ChapterType requested by the fragment MigrationChapterFields.
+type MigrationChapterFields struct {
+	Id            int                                       `json:"id"`
+	ChapterNumber float64                                   `json:"chapterNumber"`
+	User          MigrationChapterFieldsUserChapterUserType `json:"user"`
+}
+
+// GetId returns MigrationChapterFields.Id, and is useful for accessing the field via an interface.
+func (v *MigrationChapterFields) GetId() int { return v.Id }
+
+// GetChapterNumber returns MigrationChapterFields.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *MigrationChapterFields) GetChapterNumber() float64 { return v.ChapterNumber }
+
+// GetUser returns MigrationChapterFields.User, and is useful for accessing the field via an interface.
+func (v *MigrationChapterFields) GetUser() MigrationChapterFieldsUserChapterUserType { return v.User }
+
+// MigrationChapterFieldsUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type MigrationChapterFieldsUserChapterUserType struct {
+	IsRead       bool `json:"isRead"`
+	IsBookmarked bool `json:"isBookmarked"`
+	IsDownloaded bool `json:"isDownloaded"`
+}
+
+// GetIsRead returns MigrationChapterFieldsUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *MigrationChapterFieldsUserChapterUserType) GetIsRead() bool { return v.IsRead }
+
+// GetIsBookmarked returns MigrationChapterFieldsUserChapterUserType.IsBookmarked, and is useful for accessing the field via an interface.
+func (v *MigrationChapterFieldsUserChapterUserType) GetIsBookmarked() bool { return v.IsBookmarked }
+
+// GetIsDownloaded returns MigrationChapterFieldsUserChapterUserType.IsDownloaded, and is useful for accessing the field via an interface.
+func (v *MigrationChapterFieldsUserChapterUserType) GetIsDownloaded() bool { return v.IsDownloaded }
+
+// MigrationMangaChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type MigrationMangaChaptersChapterNodeList struct {
+	Nodes []MigrationMangaChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns MigrationMangaChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationMangaChaptersChapterNodeList) GetNodes() []MigrationMangaChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// MigrationMangaChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type MigrationMangaChaptersChapterNodeListNodesChapterType struct {
+	MigrationChapterFields `json:"-"`
+}
+
+// GetId returns MigrationMangaChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationMangaChaptersChapterNodeListNodesChapterType) GetId() int {
+	return v.MigrationChapterFields.Id
+}
+
+// GetChapterNumber returns MigrationMangaChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *MigrationMangaChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
+	return v.MigrationChapterFields.ChapterNumber
+}
+
+// GetUser returns MigrationMangaChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *MigrationMangaChaptersChapterNodeListNodesChapterType) GetUser() MigrationChapterFieldsUserChapterUserType {
+	return v.MigrationChapterFields.User
+}
+
+func (v *MigrationMangaChaptersChapterNodeListNodesChapterType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationMangaChaptersChapterNodeListNodesChapterType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationMangaChaptersChapterNodeListNodesChapterType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationChapterFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationMangaChaptersChapterNodeListNodesChapterType struct {
+	Id int `json:"id"`
+
+	ChapterNumber float64 `json:"chapterNumber"`
+
+	User MigrationChapterFieldsUserChapterUserType `json:"user"`
+}
+
+func (v *MigrationMangaChaptersChapterNodeListNodesChapterType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationMangaChaptersChapterNodeListNodesChapterType) __premarshalJSON() (*__premarshalMigrationMangaChaptersChapterNodeListNodesChapterType, error) {
+	var retval __premarshalMigrationMangaChaptersChapterNodeListNodesChapterType
+
+	retval.Id = v.MigrationChapterFields.Id
+	retval.ChapterNumber = v.MigrationChapterFields.ChapterNumber
+	retval.User = v.MigrationChapterFields.User
+	return &retval, nil
+}
+
+// MigrationMangaFields includes the GraphQL fields of MangaType requested by the fragment MigrationMangaFields.
+type MigrationMangaFields struct {
+	Id         int                                            `json:"id"`
+	Title      string                                         `json:"title"`
+	SourceId   string                                         `json:"sourceId"`
+	User       MigrationMangaFieldsUserMangaUserType          `json:"user"`
+	Source     *MigrationMangaFieldsSourceSourceType          `json:"source"`
+	Categories MigrationMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+}
+
+// GetId returns MigrationMangaFields.Id, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFields) GetId() int { return v.Id }
+
+// GetTitle returns MigrationMangaFields.Title, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFields) GetTitle() string { return v.Title }
+
+// GetSourceId returns MigrationMangaFields.SourceId, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFields) GetSourceId() string { return v.SourceId }
+
+// GetUser returns MigrationMangaFields.User, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFields) GetUser() MigrationMangaFieldsUserMangaUserType { return v.User }
+
+// GetSource returns MigrationMangaFields.Source, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFields) GetSource() *MigrationMangaFieldsSourceSourceType { return v.Source }
+
+// GetCategories returns MigrationMangaFields.Categories, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFields) GetCategories() MigrationMangaFieldsCategoriesCategoryNodeList {
+	return v.Categories
+}
+
+// MigrationMangaFieldsCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
+type MigrationMangaFieldsCategoriesCategoryNodeList struct {
+	Nodes []MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType `json:"nodes"`
+}
+
+// GetNodes returns MigrationMangaFieldsCategoriesCategoryNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsCategoriesCategoryNodeList) GetNodes() []MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType {
+	return v.Nodes
+}
+
+// MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
+type MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType struct {
+	Id      int                                                                                   `json:"id"`
+	Default bool                                                                                  `json:"default"`
+	Meta    []MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType `json:"meta"`
+}
+
+// GetId returns MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType) GetId() int { return v.Id }
+
+// GetDefault returns MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType.Default, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType) GetDefault() bool {
+	return v.Default
+}
+
+// GetMeta returns MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType.Meta, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryType) GetMeta() []MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType {
+	return v.Meta
+}
+
+// MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType includes the requested fields of the GraphQL type CategoryMetaType.
+type MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Key, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Value, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetValue() string {
+	return v.Value
+}
+
+// MigrationMangaFieldsSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type MigrationMangaFieldsSourceSourceType struct {
+	Id          string `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
+// GetId returns MigrationMangaFieldsSourceSourceType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsSourceSourceType) GetId() string { return v.Id }
+
+// GetDisplayName returns MigrationMangaFieldsSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsSourceSourceType) GetDisplayName() string { return v.DisplayName }
+
+// MigrationMangaFieldsUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type MigrationMangaFieldsUserMangaUserType struct {
+	InLibrary     bool `json:"inLibrary"`
+	UnreadCount   int  `json:"unreadCount"`
+	DownloadCount int  `json:"downloadCount"`
+}
+
+// GetInLibrary returns MigrationMangaFieldsUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsUserMangaUserType) GetInLibrary() bool { return v.InLibrary }
+
+// GetUnreadCount returns MigrationMangaFieldsUserMangaUserType.UnreadCount, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsUserMangaUserType) GetUnreadCount() int { return v.UnreadCount }
+
+// GetDownloadCount returns MigrationMangaFieldsUserMangaUserType.DownloadCount, and is useful for accessing the field via an interface.
+func (v *MigrationMangaFieldsUserMangaUserType) GetDownloadCount() int { return v.DownloadCount }
+
+// MigrationMangaMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type MigrationMangaMangaMangaType struct {
+	MigrationMangaFields `json:"-"`
+}
+
+// GetId returns MigrationMangaMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationMangaMangaMangaType) GetId() int { return v.MigrationMangaFields.Id }
+
+// GetTitle returns MigrationMangaMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *MigrationMangaMangaMangaType) GetTitle() string { return v.MigrationMangaFields.Title }
+
+// GetSourceId returns MigrationMangaMangaMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *MigrationMangaMangaMangaType) GetSourceId() string { return v.MigrationMangaFields.SourceId }
+
+// GetUser returns MigrationMangaMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *MigrationMangaMangaMangaType) GetUser() MigrationMangaFieldsUserMangaUserType {
+	return v.MigrationMangaFields.User
+}
+
+// GetSource returns MigrationMangaMangaMangaType.Source, and is useful for accessing the field via an interface.
+func (v *MigrationMangaMangaMangaType) GetSource() *MigrationMangaFieldsSourceSourceType {
+	return v.MigrationMangaFields.Source
+}
+
+// GetCategories returns MigrationMangaMangaMangaType.Categories, and is useful for accessing the field via an interface.
+func (v *MigrationMangaMangaMangaType) GetCategories() MigrationMangaFieldsCategoriesCategoryNodeList {
+	return v.MigrationMangaFields.Categories
+}
+
+func (v *MigrationMangaMangaMangaType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationMangaMangaMangaType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationMangaMangaMangaType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationMangaFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationMangaMangaMangaType struct {
+	Id int `json:"id"`
+
+	Title string `json:"title"`
+
+	SourceId string `json:"sourceId"`
+
+	User MigrationMangaFieldsUserMangaUserType `json:"user"`
+
+	Source *MigrationMangaFieldsSourceSourceType `json:"source"`
+
+	Categories MigrationMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+}
+
+func (v *MigrationMangaMangaMangaType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationMangaMangaMangaType) __premarshalJSON() (*__premarshalMigrationMangaMangaMangaType, error) {
+	var retval __premarshalMigrationMangaMangaMangaType
+
+	retval.Id = v.MigrationMangaFields.Id
+	retval.Title = v.MigrationMangaFields.Title
+	retval.SourceId = v.MigrationMangaFields.SourceId
+	retval.User = v.MigrationMangaFields.User
+	retval.Source = v.MigrationMangaFields.Source
+	retval.Categories = v.MigrationMangaFields.Categories
+	return &retval, nil
+}
+
+// MigrationMangaResponse is returned by MigrationManga on success.
+type MigrationMangaResponse struct {
+	Manga    MigrationMangaMangaMangaType          `json:"manga"`
+	Chapters MigrationMangaChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetManga returns MigrationMangaResponse.Manga, and is useful for accessing the field via an interface.
+func (v *MigrationMangaResponse) GetManga() MigrationMangaMangaMangaType { return v.Manga }
+
+// GetChapters returns MigrationMangaResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *MigrationMangaResponse) GetChapters() MigrationMangaChaptersChapterNodeList {
+	return v.Chapters
+}
+
+// MigrationMarksMetasGlobalMetaNodeList includes the requested fields of the GraphQL type GlobalMetaNodeList.
+type MigrationMarksMetasGlobalMetaNodeList struct {
+	Nodes []MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType `json:"nodes"`
+}
+
+// GetNodes returns MigrationMarksMetasGlobalMetaNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MigrationMarksMetasGlobalMetaNodeList) GetNodes() []MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType {
+	return v.Nodes
+}
+
+// MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType) GetKey() string { return v.Key }
+
+// GetValue returns MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType.Value, and is useful for accessing the field via an interface.
+func (v *MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType) GetValue() string { return v.Value }
+
+// MigrationMarksResponse is returned by MigrationMarks on success.
+type MigrationMarksResponse struct {
+	Metas MigrationMarksMetasGlobalMetaNodeList `json:"metas"`
+}
+
+// GetMetas returns MigrationMarksResponse.Metas, and is useful for accessing the field via an interface.
+func (v *MigrationMarksResponse) GetMetas() MigrationMarksMetasGlobalMetaNodeList { return v.Metas }
+
+// MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload includes the requested fields of the GraphQL type FetchMangaAndChaptersPayload.
+type MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload struct {
+	Manga    MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType        `json:"manga"`
+	Chapters []MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType `json:"chapters"`
+}
+
+// GetManga returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload.Manga, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload) GetManga() MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType {
+	return v.Manga
+}
+
+// GetChapters returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload.Chapters, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload) GetChapters() []MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType {
+	return v.Chapters
+}
+
+// MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType includes the requested fields of the GraphQL type ChapterType.
+type MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType struct {
+	MigrationChapterFields `json:"-"`
+}
+
+// GetId returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType) GetId() int {
+	return v.MigrationChapterFields.Id
+}
+
+// GetChapterNumber returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType) GetChapterNumber() float64 {
+	return v.MigrationChapterFields.ChapterNumber
+}
+
+// GetUser returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType.User, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType) GetUser() MigrationChapterFieldsUserChapterUserType {
+	return v.MigrationChapterFields.User
+}
+
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationChapterFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType struct {
+	Id int `json:"id"`
+
+	ChapterNumber float64 `json:"chapterNumber"`
+
+	User MigrationChapterFieldsUserChapterUserType `json:"user"`
+}
+
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType) __premarshalJSON() (*__premarshalMigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType, error) {
+	var retval __premarshalMigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadChaptersChapterType
+
+	retval.Id = v.MigrationChapterFields.Id
+	retval.ChapterNumber = v.MigrationChapterFields.ChapterNumber
+	retval.User = v.MigrationChapterFields.User
+	return &retval, nil
+}
+
+// MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType struct {
+	MigrationMangaFields `json:"-"`
+}
+
+// GetId returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) GetId() int {
+	return v.MigrationMangaFields.Id
+}
+
+// GetTitle returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) GetTitle() string {
+	return v.MigrationMangaFields.Title
+}
+
+// GetSourceId returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) GetSourceId() string {
+	return v.MigrationMangaFields.SourceId
+}
+
+// GetUser returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) GetUser() MigrationMangaFieldsUserMangaUserType {
+	return v.MigrationMangaFields.User
+}
+
+// GetSource returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType.Source, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) GetSource() *MigrationMangaFieldsSourceSourceType {
+	return v.MigrationMangaFields.Source
+}
+
+// GetCategories returns MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType.Categories, and is useful for accessing the field via an interface.
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) GetCategories() MigrationMangaFieldsCategoriesCategoryNodeList {
+	return v.MigrationMangaFields.Categories
+}
+
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.MigrationMangaFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType struct {
+	Id int `json:"id"`
+
+	Title string `json:"title"`
+
+	SourceId string `json:"sourceId"`
+
+	User MigrationMangaFieldsUserMangaUserType `json:"user"`
+
+	Source *MigrationMangaFieldsSourceSourceType `json:"source"`
+
+	Categories MigrationMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+}
+
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) __premarshalJSON() (*__premarshalMigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType, error) {
+	var retval __premarshalMigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType
+
+	retval.Id = v.MigrationMangaFields.Id
+	retval.Title = v.MigrationMangaFields.Title
+	retval.SourceId = v.MigrationMangaFields.SourceId
+	retval.User = v.MigrationMangaFields.User
+	retval.Source = v.MigrationMangaFields.Source
+	retval.Categories = v.MigrationMangaFields.Categories
+	return &retval, nil
+}
+
+// MigrationTargetResponse is returned by MigrationTarget on success.
+type MigrationTargetResponse struct {
+	FetchMangaAndChapters *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload `json:"fetchMangaAndChapters"`
+}
+
+// GetFetchMangaAndChapters returns MigrationTargetResponse.FetchMangaAndChapters, and is useful for accessing the field via an interface.
+func (v *MigrationTargetResponse) GetFetchMangaAndChapters() *MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload {
+	return v.FetchMangaAndChapters
+}
+
 // MoveCategoryResponse is returned by MoveCategory on success.
 type MoveCategoryResponse struct {
 	UpdateCategoryOrder *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayload `json:"updateCategoryOrder"`
@@ -2659,6 +3244,36 @@ type RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaU
 // GetInLibrary returns RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
 func (v *RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType) GetInLibrary() bool {
 	return v.InLibrary
+}
+
+// RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload includes the requested fields of the GraphQL type DeleteGlobalMetasPayload.
+type RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload struct {
+	Metas []RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType `json:"metas"`
+}
+
+// GetMetas returns RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload) GetMetas() []RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType {
+	return v.Metas
+}
+
+// RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType struct {
+	Key string `json:"key"`
+}
+
+// GetKey returns RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType) GetKey() string {
+	return v.Key
+}
+
+// RemoveMigrationMarksResponse is returned by RemoveMigrationMarks on success.
+type RemoveMigrationMarksResponse struct {
+	DeleteGlobalMetas *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload `json:"deleteGlobalMetas"`
+}
+
+// GetDeleteGlobalMetas returns RemoveMigrationMarksResponse.DeleteGlobalMetas, and is useful for accessing the field via an interface.
+func (v *RemoveMigrationMarksResponse) GetDeleteGlobalMetas() *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload {
+	return v.DeleteGlobalMetas
 }
 
 // ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload includes the requested fields of the GraphQL type ReorderChapterDownloadPayload.
@@ -12850,6 +13465,14 @@ type __ChapterPagesInput struct {
 // GetChapterId returns __ChapterPagesInput.ChapterId, and is useful for accessing the field via an interface.
 func (v *__ChapterPagesInput) GetChapterId() int { return v.ChapterId }
 
+// __CopyMigrationMarksInput is used internally by genqlient
+type __CopyMigrationMarksInput struct {
+	Metas []MetaInput `json:"metas"`
+}
+
+// GetMetas returns __CopyMigrationMarksInput.Metas, and is useful for accessing the field via an interface.
+func (v *__CopyMigrationMarksInput) GetMetas() []MetaInput { return v.Metas }
+
 // __CreateCategoryInput is used internally by genqlient
 type __CreateCategoryInput struct {
 	Name string `json:"name"`
@@ -13010,6 +13633,30 @@ func (v *__MarkChaptersInput) GetIsRead() bool { return v.IsRead }
 // GetLastPageRead returns __MarkChaptersInput.LastPageRead, and is useful for accessing the field via an interface.
 func (v *__MarkChaptersInput) GetLastPageRead() *int { return v.LastPageRead }
 
+// __MigrationMangaInput is used internally by genqlient
+type __MigrationMangaInput struct {
+	Id int `json:"id"`
+}
+
+// GetId returns __MigrationMangaInput.Id, and is useful for accessing the field via an interface.
+func (v *__MigrationMangaInput) GetId() int { return v.Id }
+
+// __MigrationMarksInput is used internally by genqlient
+type __MigrationMarksInput struct {
+	Keys []string `json:"keys"`
+}
+
+// GetKeys returns __MigrationMarksInput.Keys, and is useful for accessing the field via an interface.
+func (v *__MigrationMarksInput) GetKeys() []string { return v.Keys }
+
+// __MigrationTargetInput is used internally by genqlient
+type __MigrationTargetInput struct {
+	Id int `json:"id"`
+}
+
+// GetId returns __MigrationTargetInput.Id, and is useful for accessing the field via an interface.
+func (v *__MigrationTargetInput) GetId() int { return v.Id }
+
 // __MoveCategoryInput is used internally by genqlient
 type __MoveCategoryInput struct {
 	Id       int `json:"id"`
@@ -13045,6 +13692,14 @@ type __RemoveLibraryMangasInput struct {
 
 // GetIds returns __RemoveLibraryMangasInput.Ids, and is useful for accessing the field via an interface.
 func (v *__RemoveLibraryMangasInput) GetIds() []int { return v.Ids }
+
+// __RemoveMigrationMarksInput is used internally by genqlient
+type __RemoveMigrationMarksInput struct {
+	Keys []string `json:"keys"`
+}
+
+// GetKeys returns __RemoveMigrationMarksInput.Keys, and is useful for accessing the field via an interface.
+func (v *__RemoveMigrationMarksInput) GetKeys() []string { return v.Keys }
 
 // __ReorderDownloadInput is used internally by genqlient
 type __ReorderDownloadInput struct {
@@ -13533,6 +14188,43 @@ func ChapterPages(
 	}
 
 	data_ = &ChapterPagesResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by CopyMigrationMarks.
+const CopyMigrationMarks_Operation = `
+mutation CopyMigrationMarks ($metas: [MetaInput!]!) {
+	setGlobalMetas(input: {metas:$metas}) {
+		metas {
+			key
+			value
+		}
+	}
+}
+`
+
+func CopyMigrationMarks(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	metas []MetaInput,
+) (data_ *CopyMigrationMarksResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "CopyMigrationMarks",
+		Query:  CopyMigrationMarks_Operation,
+		Variables: &__CopyMigrationMarksInput{
+			Metas: metas,
+		},
+	}
+
+	data_ = &CopyMigrationMarksResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -14550,6 +15242,187 @@ func MarkChapters(
 	return data_, err_
 }
 
+// The query executed by MigrationManga.
+const MigrationManga_Operation = `
+query MigrationManga ($id: Int!) {
+	manga(id: $id) {
+		... MigrationMangaFields
+	}
+	chapters(condition: {mangaId:$id}) {
+		nodes {
+			... MigrationChapterFields
+		}
+	}
+}
+fragment MigrationMangaFields on MangaType {
+	id
+	title
+	sourceId
+	user {
+		inLibrary
+		unreadCount
+		downloadCount
+	}
+	source {
+		id
+		displayName
+	}
+	categories {
+		nodes {
+			id
+			default
+			meta {
+				key
+				value
+			}
+		}
+	}
+}
+fragment MigrationChapterFields on ChapterType {
+	id
+	chapterNumber
+	user {
+		isRead
+		isBookmarked
+		isDownloaded
+	}
+}
+`
+
+func MigrationManga(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+) (data_ *MigrationMangaResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MigrationManga",
+		Query:  MigrationManga_Operation,
+		Variables: &__MigrationMangaInput{
+			Id: id,
+		},
+	}
+
+	data_ = &MigrationMangaResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by MigrationMarks.
+const MigrationMarks_Operation = `
+query MigrationMarks ($keys: [String!]!) {
+	metas(filter: {key:{in:$keys}}) {
+		nodes {
+			key
+			value
+		}
+	}
+}
+`
+
+func MigrationMarks(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	keys []string,
+) (data_ *MigrationMarksResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MigrationMarks",
+		Query:  MigrationMarks_Operation,
+		Variables: &__MigrationMarksInput{
+			Keys: keys,
+		},
+	}
+
+	data_ = &MigrationMarksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by MigrationTarget.
+const MigrationTarget_Operation = `
+mutation MigrationTarget ($id: Int!) {
+	fetchMangaAndChapters(input: {id:$id,fetchManga:true,fetchChapters:true}) {
+		manga {
+			... MigrationMangaFields
+		}
+		chapters {
+			... MigrationChapterFields
+		}
+	}
+}
+fragment MigrationMangaFields on MangaType {
+	id
+	title
+	sourceId
+	user {
+		inLibrary
+		unreadCount
+		downloadCount
+	}
+	source {
+		id
+		displayName
+	}
+	categories {
+		nodes {
+			id
+			default
+			meta {
+				key
+				value
+			}
+		}
+	}
+}
+fragment MigrationChapterFields on ChapterType {
+	id
+	chapterNumber
+	user {
+		isRead
+		isBookmarked
+		isDownloaded
+	}
+}
+`
+
+func MigrationTarget(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+) (data_ *MigrationTargetResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MigrationTarget",
+		Query:  MigrationTarget_Operation,
+		Variables: &__MigrationTargetInput{
+			Id: id,
+		},
+	}
+
+	data_ = &MigrationTargetResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by MoveCategory.
 const MoveCategory_Operation = `
 mutation MoveCategory ($id: Int!, $position: Int!) {
@@ -14687,6 +15560,42 @@ func RemoveLibraryMangas(
 	}
 
 	data_ = &RemoveLibraryMangasResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by RemoveMigrationMarks.
+const RemoveMigrationMarks_Operation = `
+mutation RemoveMigrationMarks ($keys: [String!]!) {
+	deleteGlobalMetas(input: {keys:$keys}) {
+		metas {
+			key
+		}
+	}
+}
+`
+
+func RemoveMigrationMarks(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	keys []string,
+) (data_ *RemoveMigrationMarksResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "RemoveMigrationMarks",
+		Query:  RemoveMigrationMarks_Operation,
+		Variables: &__RemoveMigrationMarksInput{
+			Keys: keys,
+		},
+	}
+
+	data_ = &RemoveMigrationMarksResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

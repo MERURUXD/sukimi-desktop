@@ -68,7 +68,7 @@ func (a *app) downloadNotice(text string) {
 }
 
 func (a *app) runDownload(cmd downloadCommand) {
-	if a.downloadBusy() {
+	if a.downloadBusy() || a.migrationActive() {
 		return
 	}
 	if cmd.kind != downloadStart && cmd.kind != downloadStop && len(cmd.ids) == 0 {

@@ -1,0 +1,46 @@
+fragment MigrationMangaFields on MangaType {
+  id
+  title
+  sourceId
+  user { inLibrary unreadCount downloadCount }
+  source { id displayName }
+  categories { nodes { id default meta { key value } } }
+}
+
+fragment MigrationChapterFields on ChapterType {
+  id
+  chapterNumber
+  user { isRead isBookmarked isDownloaded }
+}
+
+query MigrationManga($id: Int!) {
+  manga(id: $id) { ...MigrationMangaFields }
+  chapters(condition: { mangaId: $id }) {
+    nodes { ...MigrationChapterFields }
+  }
+}
+
+mutation MigrationTarget($id: Int!) {
+  fetchMangaAndChapters(input: { id: $id, fetchManga: true, fetchChapters: true }) {
+    manga { ...MigrationMangaFields }
+    chapters { ...MigrationChapterFields }
+  }
+}
+
+query MigrationMarks($keys: [String!]!) {
+  metas(filter: { key: { in: $keys } }) {
+    nodes { key value }
+  }
+}
+
+mutation CopyMigrationMarks($metas: [MetaInput!]!) {
+  setGlobalMetas(input: { metas: $metas }) {
+    metas { key value }
+  }
+}
+
+mutation RemoveMigrationMarks($keys: [String!]!) {
+  deleteGlobalMetas(input: { keys: $keys }) {
+    metas { key }
+  }
+}

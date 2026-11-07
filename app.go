@@ -101,6 +101,8 @@ type app struct {
 	sourcePrefs     *sourcePreferences
 	prefsOpen       bool
 	categoryManager *categoryManager
+	migration       *migrationState
+	migrationSearch *migrationSearch
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
@@ -170,6 +172,7 @@ func (a *app) resetSession() {
 	a.libraryWriting = false
 	a.libraryAdd = nil
 	a.categoryManager = nil
+	a.migration, a.migrationSearch = nil, nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil

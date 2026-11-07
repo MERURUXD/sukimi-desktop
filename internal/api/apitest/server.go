@@ -97,6 +97,7 @@ type Server struct {
 	mangaState         map[int]Manga
 	mangaCategories    map[int][]int
 	tracking           *trackingState
+	migrationMetas     map[string]string
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state        map[int]Chapter
@@ -170,7 +171,6 @@ func (f *Server) authed(r *http.Request) bool {
 	return f.auth == "NONE" || f.valid[strings.TrimPrefix(h, "Bearer ")]
 }
 
-func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *Server) SetWriteDelay(delay time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -211,6 +211,7 @@ func (f *Server) responseDelay(operation string, offset float64) time.Duration {
 	return 0
 }
 
+func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/api/v1/") {
 		f.mu.Lock()
 		ok := f.authed(r)

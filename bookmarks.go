@@ -107,6 +107,10 @@ func (a *app) syncBookmarks(origin *detail, since uint64) {
 
 // setBookmarks 只改章节书签；和阅读进度、页面书签分别写入。
 func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
+	if d.m != nil && a.migrationOwns(d.m.id) {
+		a.bookmarkNotice(d, "正在迁移，请稍后再改章节书签")
+		return
+	}
 	if a.bookmarksPending(d, idx) {
 		return
 	}
