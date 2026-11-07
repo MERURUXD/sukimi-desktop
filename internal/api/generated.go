@@ -259,6 +259,182 @@ var AllAuthMode = []AuthMode{
 	AuthModeUiLogin,
 }
 
+// BindTrackBindTrackBindTrackPayload includes the requested fields of the GraphQL type BindTrackPayload.
+type BindTrackBindTrackBindTrackPayload struct {
+	TrackRecord BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType `json:"trackRecord"`
+}
+
+// GetTrackRecord returns BindTrackBindTrackBindTrackPayload.TrackRecord, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayload) GetTrackRecord() BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType {
+	return v.TrackRecord
+}
+
+// BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType struct {
+	TrackRecordFields `json:"-"`
+}
+
+// GetId returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetId() int {
+	return v.TrackRecordFields.Id
+}
+
+// GetTrackerId returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.TrackerId, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetTrackerId() int {
+	return v.TrackRecordFields.TrackerId
+}
+
+// GetMangaId returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetMangaId() int {
+	return v.TrackRecordFields.MangaId
+}
+
+// GetRemoteId returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.RemoteId, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetRemoteId() string {
+	return v.TrackRecordFields.RemoteId
+}
+
+// GetRemoteUrl returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.RemoteUrl, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetRemoteUrl() string {
+	return v.TrackRecordFields.RemoteUrl
+}
+
+// GetTitle returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.Title, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetTitle() string {
+	return v.TrackRecordFields.Title
+}
+
+// GetStatus returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.Status, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetStatus() int {
+	return v.TrackRecordFields.Status
+}
+
+// GetLastChapterRead returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetLastChapterRead() float64 {
+	return v.TrackRecordFields.LastChapterRead
+}
+
+// GetTotalChapters returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.TotalChapters, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetTotalChapters() int {
+	return v.TrackRecordFields.TotalChapters
+}
+
+// GetScore returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.Score, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetScore() float64 {
+	return v.TrackRecordFields.Score
+}
+
+// GetDisplayScore returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.DisplayScore, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetDisplayScore() string {
+	return v.TrackRecordFields.DisplayScore
+}
+
+// GetStartDate returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.StartDate, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetStartDate() string {
+	return v.TrackRecordFields.StartDate
+}
+
+// GetFinishDate returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.FinishDate, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetFinishDate() string {
+	return v.TrackRecordFields.FinishDate
+}
+
+// GetPrivate returns BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType.Private, and is useful for accessing the field via an interface.
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) GetPrivate() bool {
+	return v.TrackRecordFields.Private
+}
+
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackRecordFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalBindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType struct {
+	Id int `json:"id"`
+
+	TrackerId int `json:"trackerId"`
+
+	MangaId int `json:"mangaId"`
+
+	RemoteId string `json:"remoteId"`
+
+	RemoteUrl string `json:"remoteUrl"`
+
+	Title string `json:"title"`
+
+	Status int `json:"status"`
+
+	LastChapterRead float64 `json:"lastChapterRead"`
+
+	TotalChapters int `json:"totalChapters"`
+
+	Score float64 `json:"score"`
+
+	DisplayScore string `json:"displayScore"`
+
+	StartDate string `json:"startDate"`
+
+	FinishDate string `json:"finishDate"`
+
+	Private bool `json:"private"`
+}
+
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *BindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType) __premarshalJSON() (*__premarshalBindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType, error) {
+	var retval __premarshalBindTrackBindTrackBindTrackPayloadTrackRecordTrackRecordType
+
+	retval.Id = v.TrackRecordFields.Id
+	retval.TrackerId = v.TrackRecordFields.TrackerId
+	retval.MangaId = v.TrackRecordFields.MangaId
+	retval.RemoteId = v.TrackRecordFields.RemoteId
+	retval.RemoteUrl = v.TrackRecordFields.RemoteUrl
+	retval.Title = v.TrackRecordFields.Title
+	retval.Status = v.TrackRecordFields.Status
+	retval.LastChapterRead = v.TrackRecordFields.LastChapterRead
+	retval.TotalChapters = v.TrackRecordFields.TotalChapters
+	retval.Score = v.TrackRecordFields.Score
+	retval.DisplayScore = v.TrackRecordFields.DisplayScore
+	retval.StartDate = v.TrackRecordFields.StartDate
+	retval.FinishDate = v.TrackRecordFields.FinishDate
+	retval.Private = v.TrackRecordFields.Private
+	return &retval, nil
+}
+
+// BindTrackResponse is returned by BindTrack on success.
+type BindTrackResponse struct {
+	BindTrack BindTrackBindTrackBindTrackPayload `json:"bindTrack"`
+}
+
+// GetBindTrack returns BindTrackResponse.BindTrack, and is useful for accessing the field via an interface.
+func (v *BindTrackResponse) GetBindTrack() BindTrackBindTrackBindTrackPayload { return v.BindTrack }
+
 // CategoriesFullCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
 type CategoriesFullCategoriesCategoryNodeList struct {
 	Nodes []CategoriesFullCategoriesCategoryNodeListNodesCategoryType `json:"nodes"`
@@ -983,6 +1159,184 @@ var AllFetchSourceMangaType = []FetchSourceMangaType{
 	FetchSourceMangaTypeSearch,
 	FetchSourceMangaTypePopular,
 	FetchSourceMangaTypeLatest,
+}
+
+// FetchTrackFetchTrackFetchTrackPayload includes the requested fields of the GraphQL type FetchTrackPayload.
+type FetchTrackFetchTrackFetchTrackPayload struct {
+	TrackRecord FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType `json:"trackRecord"`
+}
+
+// GetTrackRecord returns FetchTrackFetchTrackFetchTrackPayload.TrackRecord, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayload) GetTrackRecord() FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType {
+	return v.TrackRecord
+}
+
+// FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType struct {
+	TrackRecordFields `json:"-"`
+}
+
+// GetId returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetId() int {
+	return v.TrackRecordFields.Id
+}
+
+// GetTrackerId returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.TrackerId, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetTrackerId() int {
+	return v.TrackRecordFields.TrackerId
+}
+
+// GetMangaId returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetMangaId() int {
+	return v.TrackRecordFields.MangaId
+}
+
+// GetRemoteId returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.RemoteId, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetRemoteId() string {
+	return v.TrackRecordFields.RemoteId
+}
+
+// GetRemoteUrl returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.RemoteUrl, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetRemoteUrl() string {
+	return v.TrackRecordFields.RemoteUrl
+}
+
+// GetTitle returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.Title, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetTitle() string {
+	return v.TrackRecordFields.Title
+}
+
+// GetStatus returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.Status, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetStatus() int {
+	return v.TrackRecordFields.Status
+}
+
+// GetLastChapterRead returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetLastChapterRead() float64 {
+	return v.TrackRecordFields.LastChapterRead
+}
+
+// GetTotalChapters returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.TotalChapters, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetTotalChapters() int {
+	return v.TrackRecordFields.TotalChapters
+}
+
+// GetScore returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.Score, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetScore() float64 {
+	return v.TrackRecordFields.Score
+}
+
+// GetDisplayScore returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.DisplayScore, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetDisplayScore() string {
+	return v.TrackRecordFields.DisplayScore
+}
+
+// GetStartDate returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.StartDate, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetStartDate() string {
+	return v.TrackRecordFields.StartDate
+}
+
+// GetFinishDate returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.FinishDate, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetFinishDate() string {
+	return v.TrackRecordFields.FinishDate
+}
+
+// GetPrivate returns FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType.Private, and is useful for accessing the field via an interface.
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) GetPrivate() bool {
+	return v.TrackRecordFields.Private
+}
+
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackRecordFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalFetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType struct {
+	Id int `json:"id"`
+
+	TrackerId int `json:"trackerId"`
+
+	MangaId int `json:"mangaId"`
+
+	RemoteId string `json:"remoteId"`
+
+	RemoteUrl string `json:"remoteUrl"`
+
+	Title string `json:"title"`
+
+	Status int `json:"status"`
+
+	LastChapterRead float64 `json:"lastChapterRead"`
+
+	TotalChapters int `json:"totalChapters"`
+
+	Score float64 `json:"score"`
+
+	DisplayScore string `json:"displayScore"`
+
+	StartDate string `json:"startDate"`
+
+	FinishDate string `json:"finishDate"`
+
+	Private bool `json:"private"`
+}
+
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *FetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType) __premarshalJSON() (*__premarshalFetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType, error) {
+	var retval __premarshalFetchTrackFetchTrackFetchTrackPayloadTrackRecordTrackRecordType
+
+	retval.Id = v.TrackRecordFields.Id
+	retval.TrackerId = v.TrackRecordFields.TrackerId
+	retval.MangaId = v.TrackRecordFields.MangaId
+	retval.RemoteId = v.TrackRecordFields.RemoteId
+	retval.RemoteUrl = v.TrackRecordFields.RemoteUrl
+	retval.Title = v.TrackRecordFields.Title
+	retval.Status = v.TrackRecordFields.Status
+	retval.LastChapterRead = v.TrackRecordFields.LastChapterRead
+	retval.TotalChapters = v.TrackRecordFields.TotalChapters
+	retval.Score = v.TrackRecordFields.Score
+	retval.DisplayScore = v.TrackRecordFields.DisplayScore
+	retval.StartDate = v.TrackRecordFields.StartDate
+	retval.FinishDate = v.TrackRecordFields.FinishDate
+	retval.Private = v.TrackRecordFields.Private
+	return &retval, nil
+}
+
+// FetchTrackResponse is returned by FetchTrack on success.
+type FetchTrackResponse struct {
+	FetchTrack FetchTrackFetchTrackFetchTrackPayload `json:"fetchTrack"`
+}
+
+// GetFetchTrack returns FetchTrackResponse.FetchTrack, and is useful for accessing the field via an interface.
+func (v *FetchTrackResponse) GetFetchTrack() FetchTrackFetchTrackFetchTrackPayload {
+	return v.FetchTrack
 }
 
 type FilterChangeInput struct {
@@ -1907,6 +2261,196 @@ var AllMangaStatus = []MangaStatus{
 	MangaStatusOnHiatus,
 }
 
+// MangaTracksMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type MangaTracksMangaMangaType struct {
+	Id           int                                                      `json:"id"`
+	TrackRecords MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeList `json:"trackRecords"`
+}
+
+// GetId returns MangaTracksMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaType) GetId() int { return v.Id }
+
+// GetTrackRecords returns MangaTracksMangaMangaType.TrackRecords, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaType) GetTrackRecords() MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeList {
+	return v.TrackRecords
+}
+
+// MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeList includes the requested fields of the GraphQL type TrackRecordNodeList.
+type MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeList struct {
+	Nodes []MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType `json:"nodes"`
+}
+
+// GetNodes returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeList) GetNodes() []MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType {
+	return v.Nodes
+}
+
+// MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	TrackRecordFields `json:"-"`
+}
+
+// GetId returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetId() int {
+	return v.TrackRecordFields.Id
+}
+
+// GetTrackerId returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.TrackerId, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTrackerId() int {
+	return v.TrackRecordFields.TrackerId
+}
+
+// GetMangaId returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetMangaId() int {
+	return v.TrackRecordFields.MangaId
+}
+
+// GetRemoteId returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.RemoteId, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetRemoteId() string {
+	return v.TrackRecordFields.RemoteId
+}
+
+// GetRemoteUrl returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.RemoteUrl, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetRemoteUrl() string {
+	return v.TrackRecordFields.RemoteUrl
+}
+
+// GetTitle returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Title, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTitle() string {
+	return v.TrackRecordFields.Title
+}
+
+// GetStatus returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Status, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetStatus() int {
+	return v.TrackRecordFields.Status
+}
+
+// GetLastChapterRead returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetLastChapterRead() float64 {
+	return v.TrackRecordFields.LastChapterRead
+}
+
+// GetTotalChapters returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.TotalChapters, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetTotalChapters() int {
+	return v.TrackRecordFields.TotalChapters
+}
+
+// GetScore returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Score, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetScore() float64 {
+	return v.TrackRecordFields.Score
+}
+
+// GetDisplayScore returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.DisplayScore, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetDisplayScore() string {
+	return v.TrackRecordFields.DisplayScore
+}
+
+// GetStartDate returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.StartDate, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetStartDate() string {
+	return v.TrackRecordFields.StartDate
+}
+
+// GetFinishDate returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.FinishDate, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetFinishDate() string {
+	return v.TrackRecordFields.FinishDate
+}
+
+// GetPrivate returns MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType.Private, and is useful for accessing the field via an interface.
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetPrivate() bool {
+	return v.TrackRecordFields.Private
+}
+
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackRecordFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	Id int `json:"id"`
+
+	TrackerId int `json:"trackerId"`
+
+	MangaId int `json:"mangaId"`
+
+	RemoteId string `json:"remoteId"`
+
+	RemoteUrl string `json:"remoteUrl"`
+
+	Title string `json:"title"`
+
+	Status int `json:"status"`
+
+	LastChapterRead float64 `json:"lastChapterRead"`
+
+	TotalChapters int `json:"totalChapters"`
+
+	Score float64 `json:"score"`
+
+	DisplayScore string `json:"displayScore"`
+
+	StartDate string `json:"startDate"`
+
+	FinishDate string `json:"finishDate"`
+
+	Private bool `json:"private"`
+}
+
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType) __premarshalJSON() (*__premarshalMangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType, error) {
+	var retval __premarshalMangaTracksMangaMangaTypeTrackRecordsTrackRecordNodeListNodesTrackRecordType
+
+	retval.Id = v.TrackRecordFields.Id
+	retval.TrackerId = v.TrackRecordFields.TrackerId
+	retval.MangaId = v.TrackRecordFields.MangaId
+	retval.RemoteId = v.TrackRecordFields.RemoteId
+	retval.RemoteUrl = v.TrackRecordFields.RemoteUrl
+	retval.Title = v.TrackRecordFields.Title
+	retval.Status = v.TrackRecordFields.Status
+	retval.LastChapterRead = v.TrackRecordFields.LastChapterRead
+	retval.TotalChapters = v.TrackRecordFields.TotalChapters
+	retval.Score = v.TrackRecordFields.Score
+	retval.DisplayScore = v.TrackRecordFields.DisplayScore
+	retval.StartDate = v.TrackRecordFields.StartDate
+	retval.FinishDate = v.TrackRecordFields.FinishDate
+	retval.Private = v.TrackRecordFields.Private
+	return &retval, nil
+}
+
+// MangaTracksResponse is returned by MangaTracks on success.
+type MangaTracksResponse struct {
+	Manga MangaTracksMangaMangaType `json:"manga"`
+}
+
+// GetManga returns MangaTracksResponse.Manga, and is useful for accessing the field via an interface.
+func (v *MangaTracksResponse) GetManga() MangaTracksMangaMangaType { return v.Manga }
+
 // MarkChaptersResponse is returned by MarkChapters on success.
 type MarkChaptersResponse struct {
 	UpdateChapters *MarkChaptersUpdateChaptersUpdateChaptersPayload `json:"updateChapters"`
@@ -2227,6 +2771,152 @@ func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChap
 // GetLastPageRead returns SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
 func (v *SaveProgressUpdateChapterUpdateChapterPayloadChapterChapterTypeUserChapterUserType) GetLastPageRead() int {
 	return v.LastPageRead
+}
+
+// SearchTrackerResponse is returned by SearchTracker on success.
+type SearchTrackerResponse struct {
+	SearchTracker SearchTrackerSearchTrackerSearchTrackerPayload `json:"searchTracker"`
+}
+
+// GetSearchTracker returns SearchTrackerResponse.SearchTracker, and is useful for accessing the field via an interface.
+func (v *SearchTrackerResponse) GetSearchTracker() SearchTrackerSearchTrackerSearchTrackerPayload {
+	return v.SearchTracker
+}
+
+// SearchTrackerSearchTrackerSearchTrackerPayload includes the requested fields of the GraphQL type SearchTrackerPayload.
+type SearchTrackerSearchTrackerSearchTrackerPayload struct {
+	TrackSearches []SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType `json:"trackSearches"`
+}
+
+// GetTrackSearches returns SearchTrackerSearchTrackerSearchTrackerPayload.TrackSearches, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayload) GetTrackSearches() []SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType {
+	return v.TrackSearches
+}
+
+// SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType includes the requested fields of the GraphQL type TrackSearchType.
+type SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType struct {
+	TrackSearchFields `json:"-"`
+}
+
+// GetId returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.Id, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetId() int {
+	return v.TrackSearchFields.Id
+}
+
+// GetRemoteId returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.RemoteId, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetRemoteId() string {
+	return v.TrackSearchFields.RemoteId
+}
+
+// GetTitle returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.Title, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetTitle() string {
+	return v.TrackSearchFields.Title
+}
+
+// GetCoverUrl returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.CoverUrl, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetCoverUrl() string {
+	return v.TrackSearchFields.CoverUrl
+}
+
+// GetSummary returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.Summary, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetSummary() string {
+	return v.TrackSearchFields.Summary
+}
+
+// GetPublishingStatus returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.PublishingStatus, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetPublishingStatus() string {
+	return v.TrackSearchFields.PublishingStatus
+}
+
+// GetPublishingType returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.PublishingType, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetPublishingType() string {
+	return v.TrackSearchFields.PublishingType
+}
+
+// GetStartDate returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.StartDate, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetStartDate() string {
+	return v.TrackSearchFields.StartDate
+}
+
+// GetTotalChapters returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.TotalChapters, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetTotalChapters() int {
+	return v.TrackSearchFields.TotalChapters
+}
+
+// GetTrackingUrl returns SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType.TrackingUrl, and is useful for accessing the field via an interface.
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) GetTrackingUrl() string {
+	return v.TrackSearchFields.TrackingUrl
+}
+
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackSearchFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType struct {
+	Id int `json:"id"`
+
+	RemoteId string `json:"remoteId"`
+
+	Title string `json:"title"`
+
+	CoverUrl string `json:"coverUrl"`
+
+	Summary string `json:"summary"`
+
+	PublishingStatus string `json:"publishingStatus"`
+
+	PublishingType string `json:"publishingType"`
+
+	StartDate string `json:"startDate"`
+
+	TotalChapters int `json:"totalChapters"`
+
+	TrackingUrl string `json:"trackingUrl"`
+}
+
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) __premarshalJSON() (*__premarshalSearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType, error) {
+	var retval __premarshalSearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType
+
+	retval.Id = v.TrackSearchFields.Id
+	retval.RemoteId = v.TrackSearchFields.RemoteId
+	retval.Title = v.TrackSearchFields.Title
+	retval.CoverUrl = v.TrackSearchFields.CoverUrl
+	retval.Summary = v.TrackSearchFields.Summary
+	retval.PublishingStatus = v.TrackSearchFields.PublishingStatus
+	retval.PublishingType = v.TrackSearchFields.PublishingType
+	retval.StartDate = v.TrackSearchFields.StartDate
+	retval.TotalChapters = v.TrackSearchFields.TotalChapters
+	retval.TrackingUrl = v.TrackSearchFields.TrackingUrl
+	return &retval, nil
 }
 
 // ServerAuthModeResponse is returned by ServerAuthMode on success.
@@ -10266,6 +10956,392 @@ func (v *StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus) GetSta
 	return v.State
 }
 
+// TrackRecordFields includes the GraphQL fields of TrackRecordType requested by the fragment TrackRecordFields.
+type TrackRecordFields struct {
+	Id              int     `json:"id"`
+	TrackerId       int     `json:"trackerId"`
+	MangaId         int     `json:"mangaId"`
+	RemoteId        string  `json:"remoteId"`
+	RemoteUrl       string  `json:"remoteUrl"`
+	Title           string  `json:"title"`
+	Status          int     `json:"status"`
+	LastChapterRead float64 `json:"lastChapterRead"`
+	TotalChapters   int     `json:"totalChapters"`
+	Score           float64 `json:"score"`
+	DisplayScore    string  `json:"displayScore"`
+	StartDate       string  `json:"startDate"`
+	FinishDate      string  `json:"finishDate"`
+	Private         bool    `json:"private"`
+}
+
+// GetId returns TrackRecordFields.Id, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetId() int { return v.Id }
+
+// GetTrackerId returns TrackRecordFields.TrackerId, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetTrackerId() int { return v.TrackerId }
+
+// GetMangaId returns TrackRecordFields.MangaId, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetMangaId() int { return v.MangaId }
+
+// GetRemoteId returns TrackRecordFields.RemoteId, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetRemoteId() string { return v.RemoteId }
+
+// GetRemoteUrl returns TrackRecordFields.RemoteUrl, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetRemoteUrl() string { return v.RemoteUrl }
+
+// GetTitle returns TrackRecordFields.Title, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetTitle() string { return v.Title }
+
+// GetStatus returns TrackRecordFields.Status, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetStatus() int { return v.Status }
+
+// GetLastChapterRead returns TrackRecordFields.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetLastChapterRead() float64 { return v.LastChapterRead }
+
+// GetTotalChapters returns TrackRecordFields.TotalChapters, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetTotalChapters() int { return v.TotalChapters }
+
+// GetScore returns TrackRecordFields.Score, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetScore() float64 { return v.Score }
+
+// GetDisplayScore returns TrackRecordFields.DisplayScore, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetDisplayScore() string { return v.DisplayScore }
+
+// GetStartDate returns TrackRecordFields.StartDate, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetStartDate() string { return v.StartDate }
+
+// GetFinishDate returns TrackRecordFields.FinishDate, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetFinishDate() string { return v.FinishDate }
+
+// GetPrivate returns TrackRecordFields.Private, and is useful for accessing the field via an interface.
+func (v *TrackRecordFields) GetPrivate() bool { return v.Private }
+
+// TrackSearchFields includes the GraphQL fields of TrackSearchType requested by the fragment TrackSearchFields.
+type TrackSearchFields struct {
+	Id               int    `json:"id"`
+	RemoteId         string `json:"remoteId"`
+	Title            string `json:"title"`
+	CoverUrl         string `json:"coverUrl"`
+	Summary          string `json:"summary"`
+	PublishingStatus string `json:"publishingStatus"`
+	PublishingType   string `json:"publishingType"`
+	StartDate        string `json:"startDate"`
+	TotalChapters    int    `json:"totalChapters"`
+	TrackingUrl      string `json:"trackingUrl"`
+}
+
+// GetId returns TrackSearchFields.Id, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetId() int { return v.Id }
+
+// GetRemoteId returns TrackSearchFields.RemoteId, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetRemoteId() string { return v.RemoteId }
+
+// GetTitle returns TrackSearchFields.Title, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetTitle() string { return v.Title }
+
+// GetCoverUrl returns TrackSearchFields.CoverUrl, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetCoverUrl() string { return v.CoverUrl }
+
+// GetSummary returns TrackSearchFields.Summary, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetSummary() string { return v.Summary }
+
+// GetPublishingStatus returns TrackSearchFields.PublishingStatus, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetPublishingStatus() string { return v.PublishingStatus }
+
+// GetPublishingType returns TrackSearchFields.PublishingType, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetPublishingType() string { return v.PublishingType }
+
+// GetStartDate returns TrackSearchFields.StartDate, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetStartDate() string { return v.StartDate }
+
+// GetTotalChapters returns TrackSearchFields.TotalChapters, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetTotalChapters() int { return v.TotalChapters }
+
+// GetTrackingUrl returns TrackSearchFields.TrackingUrl, and is useful for accessing the field via an interface.
+func (v *TrackSearchFields) GetTrackingUrl() string { return v.TrackingUrl }
+
+// TrackedMangaIdsResponse is returned by TrackedMangaIds on success.
+type TrackedMangaIdsResponse struct {
+	TrackRecords TrackedMangaIdsTrackRecordsTrackRecordNodeList `json:"trackRecords"`
+}
+
+// GetTrackRecords returns TrackedMangaIdsResponse.TrackRecords, and is useful for accessing the field via an interface.
+func (v *TrackedMangaIdsResponse) GetTrackRecords() TrackedMangaIdsTrackRecordsTrackRecordNodeList {
+	return v.TrackRecords
+}
+
+// TrackedMangaIdsTrackRecordsTrackRecordNodeList includes the requested fields of the GraphQL type TrackRecordNodeList.
+type TrackedMangaIdsTrackRecordsTrackRecordNodeList struct {
+	Nodes []TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType `json:"nodes"`
+}
+
+// GetNodes returns TrackedMangaIdsTrackRecordsTrackRecordNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *TrackedMangaIdsTrackRecordsTrackRecordNodeList) GetNodes() []TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType {
+	return v.Nodes
+}
+
+// TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType struct {
+	Id      int `json:"id"`
+	MangaId int `json:"mangaId"`
+}
+
+// GetId returns TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetId() int { return v.Id }
+
+// GetMangaId returns TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *TrackedMangaIdsTrackRecordsTrackRecordNodeListNodesTrackRecordType) GetMangaId() int {
+	return v.MangaId
+}
+
+// TrackerFields includes the GraphQL fields of TrackerType requested by the fragment TrackerFields.
+type TrackerFields struct {
+	Id                      int                                    `json:"id"`
+	Name                    string                                 `json:"name"`
+	Icon                    string                                 `json:"icon"`
+	IsLoggedIn              bool                                   `json:"isLoggedIn"`
+	IsTokenExpired          bool                                   `json:"isTokenExpired"`
+	SupportsPrivateTracking bool                                   `json:"supportsPrivateTracking"`
+	SupportsReadingDates    bool                                   `json:"supportsReadingDates"`
+	SupportsTrackDeletion   bool                                   `json:"supportsTrackDeletion"`
+	Scores                  []string                               `json:"scores"`
+	Statuses                []TrackerFieldsStatusesTrackStatusType `json:"statuses"`
+}
+
+// GetId returns TrackerFields.Id, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetId() int { return v.Id }
+
+// GetName returns TrackerFields.Name, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetName() string { return v.Name }
+
+// GetIcon returns TrackerFields.Icon, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetIcon() string { return v.Icon }
+
+// GetIsLoggedIn returns TrackerFields.IsLoggedIn, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetIsLoggedIn() bool { return v.IsLoggedIn }
+
+// GetIsTokenExpired returns TrackerFields.IsTokenExpired, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetIsTokenExpired() bool { return v.IsTokenExpired }
+
+// GetSupportsPrivateTracking returns TrackerFields.SupportsPrivateTracking, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetSupportsPrivateTracking() bool { return v.SupportsPrivateTracking }
+
+// GetSupportsReadingDates returns TrackerFields.SupportsReadingDates, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetSupportsReadingDates() bool { return v.SupportsReadingDates }
+
+// GetSupportsTrackDeletion returns TrackerFields.SupportsTrackDeletion, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetSupportsTrackDeletion() bool { return v.SupportsTrackDeletion }
+
+// GetScores returns TrackerFields.Scores, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetScores() []string { return v.Scores }
+
+// GetStatuses returns TrackerFields.Statuses, and is useful for accessing the field via an interface.
+func (v *TrackerFields) GetStatuses() []TrackerFieldsStatusesTrackStatusType { return v.Statuses }
+
+// TrackerFieldsStatusesTrackStatusType includes the requested fields of the GraphQL type TrackStatusType.
+type TrackerFieldsStatusesTrackStatusType struct {
+	Name  string `json:"name"`
+	Value int    `json:"value"`
+}
+
+// GetName returns TrackerFieldsStatusesTrackStatusType.Name, and is useful for accessing the field via an interface.
+func (v *TrackerFieldsStatusesTrackStatusType) GetName() string { return v.Name }
+
+// GetValue returns TrackerFieldsStatusesTrackStatusType.Value, and is useful for accessing the field via an interface.
+func (v *TrackerFieldsStatusesTrackStatusType) GetValue() int { return v.Value }
+
+// TrackersResponse is returned by Trackers on success.
+type TrackersResponse struct {
+	Trackers TrackersTrackersTrackerNodeList `json:"trackers"`
+}
+
+// GetTrackers returns TrackersResponse.Trackers, and is useful for accessing the field via an interface.
+func (v *TrackersResponse) GetTrackers() TrackersTrackersTrackerNodeList { return v.Trackers }
+
+// TrackersTrackersTrackerNodeList includes the requested fields of the GraphQL type TrackerNodeList.
+type TrackersTrackersTrackerNodeList struct {
+	Nodes []TrackersTrackersTrackerNodeListNodesTrackerType `json:"nodes"`
+}
+
+// GetNodes returns TrackersTrackersTrackerNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeList) GetNodes() []TrackersTrackersTrackerNodeListNodesTrackerType {
+	return v.Nodes
+}
+
+// TrackersTrackersTrackerNodeListNodesTrackerType includes the requested fields of the GraphQL type TrackerType.
+type TrackersTrackersTrackerNodeListNodesTrackerType struct {
+	TrackerFields `json:"-"`
+}
+
+// GetId returns TrackersTrackersTrackerNodeListNodesTrackerType.Id, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetId() int { return v.TrackerFields.Id }
+
+// GetName returns TrackersTrackersTrackerNodeListNodesTrackerType.Name, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetName() string {
+	return v.TrackerFields.Name
+}
+
+// GetIcon returns TrackersTrackersTrackerNodeListNodesTrackerType.Icon, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetIcon() string {
+	return v.TrackerFields.Icon
+}
+
+// GetIsLoggedIn returns TrackersTrackersTrackerNodeListNodesTrackerType.IsLoggedIn, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetIsLoggedIn() bool {
+	return v.TrackerFields.IsLoggedIn
+}
+
+// GetIsTokenExpired returns TrackersTrackersTrackerNodeListNodesTrackerType.IsTokenExpired, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetIsTokenExpired() bool {
+	return v.TrackerFields.IsTokenExpired
+}
+
+// GetSupportsPrivateTracking returns TrackersTrackersTrackerNodeListNodesTrackerType.SupportsPrivateTracking, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetSupportsPrivateTracking() bool {
+	return v.TrackerFields.SupportsPrivateTracking
+}
+
+// GetSupportsReadingDates returns TrackersTrackersTrackerNodeListNodesTrackerType.SupportsReadingDates, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetSupportsReadingDates() bool {
+	return v.TrackerFields.SupportsReadingDates
+}
+
+// GetSupportsTrackDeletion returns TrackersTrackersTrackerNodeListNodesTrackerType.SupportsTrackDeletion, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetSupportsTrackDeletion() bool {
+	return v.TrackerFields.SupportsTrackDeletion
+}
+
+// GetScores returns TrackersTrackersTrackerNodeListNodesTrackerType.Scores, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetScores() []string {
+	return v.TrackerFields.Scores
+}
+
+// GetStatuses returns TrackersTrackersTrackerNodeListNodesTrackerType.Statuses, and is useful for accessing the field via an interface.
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) GetStatuses() []TrackerFieldsStatusesTrackStatusType {
+	return v.TrackerFields.Statuses
+}
+
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*TrackersTrackersTrackerNodeListNodesTrackerType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.TrackersTrackersTrackerNodeListNodesTrackerType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackerFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalTrackersTrackersTrackerNodeListNodesTrackerType struct {
+	Id int `json:"id"`
+
+	Name string `json:"name"`
+
+	Icon string `json:"icon"`
+
+	IsLoggedIn bool `json:"isLoggedIn"`
+
+	IsTokenExpired bool `json:"isTokenExpired"`
+
+	SupportsPrivateTracking bool `json:"supportsPrivateTracking"`
+
+	SupportsReadingDates bool `json:"supportsReadingDates"`
+
+	SupportsTrackDeletion bool `json:"supportsTrackDeletion"`
+
+	Scores []string `json:"scores"`
+
+	Statuses []TrackerFieldsStatusesTrackStatusType `json:"statuses"`
+}
+
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *TrackersTrackersTrackerNodeListNodesTrackerType) __premarshalJSON() (*__premarshalTrackersTrackersTrackerNodeListNodesTrackerType, error) {
+	var retval __premarshalTrackersTrackersTrackerNodeListNodesTrackerType
+
+	retval.Id = v.TrackerFields.Id
+	retval.Name = v.TrackerFields.Name
+	retval.Icon = v.TrackerFields.Icon
+	retval.IsLoggedIn = v.TrackerFields.IsLoggedIn
+	retval.IsTokenExpired = v.TrackerFields.IsTokenExpired
+	retval.SupportsPrivateTracking = v.TrackerFields.SupportsPrivateTracking
+	retval.SupportsReadingDates = v.TrackerFields.SupportsReadingDates
+	retval.SupportsTrackDeletion = v.TrackerFields.SupportsTrackDeletion
+	retval.Scores = v.TrackerFields.Scores
+	retval.Statuses = v.TrackerFields.Statuses
+	return &retval, nil
+}
+
+// TrackingChaptersChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type TrackingChaptersChaptersChapterNodeList struct {
+	Nodes []TrackingChaptersChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns TrackingChaptersChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *TrackingChaptersChaptersChapterNodeList) GetNodes() []TrackingChaptersChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// TrackingChaptersChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type TrackingChaptersChaptersChapterNodeListNodesChapterType struct {
+	Id            int                                                                        `json:"id"`
+	ChapterNumber float64                                                                    `json:"chapterNumber"`
+	User          TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+}
+
+// GetId returns TrackingChaptersChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *TrackingChaptersChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetChapterNumber returns TrackingChaptersChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *TrackingChaptersChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
+	return v.ChapterNumber
+}
+
+// GetUser returns TrackingChaptersChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *TrackingChaptersChaptersChapterNodeListNodesChapterType) GetUser() TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsRead bool `json:"isRead"`
+}
+
+// GetIsRead returns TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// TrackingChaptersResponse is returned by TrackingChapters on success.
+type TrackingChaptersResponse struct {
+	Chapters TrackingChaptersChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns TrackingChaptersResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *TrackingChaptersResponse) GetChapters() TrackingChaptersChaptersChapterNodeList {
+	return v.Chapters
+}
+
 type TriState string
 
 const (
@@ -10279,6 +11355,34 @@ var AllTriState = []TriState{
 	TriStateInclude,
 	TriStateExclude,
 }
+
+// UnbindTrackResponse is returned by UnbindTrack on success.
+type UnbindTrackResponse struct {
+	UnbindTrack UnbindTrackUnbindTrackUnbindTrackPayload `json:"unbindTrack"`
+}
+
+// GetUnbindTrack returns UnbindTrackResponse.UnbindTrack, and is useful for accessing the field via an interface.
+func (v *UnbindTrackResponse) GetUnbindTrack() UnbindTrackUnbindTrackUnbindTrackPayload {
+	return v.UnbindTrack
+}
+
+// UnbindTrackUnbindTrackUnbindTrackPayload includes the requested fields of the GraphQL type UnbindTrackPayload.
+type UnbindTrackUnbindTrackUnbindTrackPayload struct {
+	TrackRecord *UnbindTrackUnbindTrackUnbindTrackPayloadTrackRecordTrackRecordType `json:"trackRecord"`
+}
+
+// GetTrackRecord returns UnbindTrackUnbindTrackUnbindTrackPayload.TrackRecord, and is useful for accessing the field via an interface.
+func (v *UnbindTrackUnbindTrackUnbindTrackPayload) GetTrackRecord() *UnbindTrackUnbindTrackUnbindTrackPayloadTrackRecordTrackRecordType {
+	return v.TrackRecord
+}
+
+// UnbindTrackUnbindTrackUnbindTrackPayloadTrackRecordTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type UnbindTrackUnbindTrackUnbindTrackPayloadTrackRecordTrackRecordType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns UnbindTrackUnbindTrackUnbindTrackPayloadTrackRecordTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *UnbindTrackUnbindTrackUnbindTrackPayloadTrackRecordTrackRecordType) GetId() int { return v.Id }
 
 type UpdateCategoryPatchInput struct {
 	Default           *bool             `json:"default"`
@@ -11321,6 +12425,226 @@ func (v *UpdateStatusResponse) GetLibraryUpdateStatus() UpdateStatusLibraryUpdat
 	return v.LibraryUpdateStatus
 }
 
+type UpdateTrackInput struct {
+	ClientMutationId *string `json:"clientMutationId"`
+	// This will only work if the tracker of the track record supports reading dates
+	FinishDate      *string  `json:"finishDate"`
+	LastChapterRead *float64 `json:"lastChapterRead"`
+	// This will only work if the tracker of the track record supports private tracking
+	Private     *bool   `json:"private"`
+	RecordId    int     `json:"recordId"`
+	ScoreString *string `json:"scoreString"`
+	// This will only work if the tracker of the track record supports reading dates
+	StartDate *string `json:"startDate"`
+	Status    *int    `json:"status"`
+	Unbind    *bool   `json:"unbind"`
+}
+
+// GetClientMutationId returns UpdateTrackInput.ClientMutationId, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetClientMutationId() *string { return v.ClientMutationId }
+
+// GetFinishDate returns UpdateTrackInput.FinishDate, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetFinishDate() *string { return v.FinishDate }
+
+// GetLastChapterRead returns UpdateTrackInput.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetLastChapterRead() *float64 { return v.LastChapterRead }
+
+// GetPrivate returns UpdateTrackInput.Private, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetPrivate() *bool { return v.Private }
+
+// GetRecordId returns UpdateTrackInput.RecordId, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetRecordId() int { return v.RecordId }
+
+// GetScoreString returns UpdateTrackInput.ScoreString, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetScoreString() *string { return v.ScoreString }
+
+// GetStartDate returns UpdateTrackInput.StartDate, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetStartDate() *string { return v.StartDate }
+
+// GetStatus returns UpdateTrackInput.Status, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetStatus() *int { return v.Status }
+
+// GetUnbind returns UpdateTrackInput.Unbind, and is useful for accessing the field via an interface.
+func (v *UpdateTrackInput) GetUnbind() *bool { return v.Unbind }
+
+// UpdateTrackResponse is returned by UpdateTrack on success.
+type UpdateTrackResponse struct {
+	UpdateTrack UpdateTrackUpdateTrackUpdateTrackPayload `json:"updateTrack"`
+}
+
+// GetUpdateTrack returns UpdateTrackResponse.UpdateTrack, and is useful for accessing the field via an interface.
+func (v *UpdateTrackResponse) GetUpdateTrack() UpdateTrackUpdateTrackUpdateTrackPayload {
+	return v.UpdateTrack
+}
+
+// UpdateTrackUpdateTrackUpdateTrackPayload includes the requested fields of the GraphQL type UpdateTrackPayload.
+type UpdateTrackUpdateTrackUpdateTrackPayload struct {
+	TrackRecord *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType `json:"trackRecord"`
+}
+
+// GetTrackRecord returns UpdateTrackUpdateTrackUpdateTrackPayload.TrackRecord, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayload) GetTrackRecord() *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType {
+	return v.TrackRecord
+}
+
+// UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType includes the requested fields of the GraphQL type TrackRecordType.
+type UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType struct {
+	TrackRecordFields `json:"-"`
+}
+
+// GetId returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.Id, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetId() int {
+	return v.TrackRecordFields.Id
+}
+
+// GetTrackerId returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.TrackerId, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetTrackerId() int {
+	return v.TrackRecordFields.TrackerId
+}
+
+// GetMangaId returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.MangaId, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetMangaId() int {
+	return v.TrackRecordFields.MangaId
+}
+
+// GetRemoteId returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.RemoteId, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetRemoteId() string {
+	return v.TrackRecordFields.RemoteId
+}
+
+// GetRemoteUrl returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.RemoteUrl, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetRemoteUrl() string {
+	return v.TrackRecordFields.RemoteUrl
+}
+
+// GetTitle returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.Title, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetTitle() string {
+	return v.TrackRecordFields.Title
+}
+
+// GetStatus returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.Status, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetStatus() int {
+	return v.TrackRecordFields.Status
+}
+
+// GetLastChapterRead returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.LastChapterRead, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetLastChapterRead() float64 {
+	return v.TrackRecordFields.LastChapterRead
+}
+
+// GetTotalChapters returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.TotalChapters, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetTotalChapters() int {
+	return v.TrackRecordFields.TotalChapters
+}
+
+// GetScore returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.Score, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetScore() float64 {
+	return v.TrackRecordFields.Score
+}
+
+// GetDisplayScore returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.DisplayScore, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetDisplayScore() string {
+	return v.TrackRecordFields.DisplayScore
+}
+
+// GetStartDate returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.StartDate, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetStartDate() string {
+	return v.TrackRecordFields.StartDate
+}
+
+// GetFinishDate returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.FinishDate, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetFinishDate() string {
+	return v.TrackRecordFields.FinishDate
+}
+
+// GetPrivate returns UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType.Private, and is useful for accessing the field via an interface.
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) GetPrivate() bool {
+	return v.TrackRecordFields.Private
+}
+
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.TrackRecordFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalUpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType struct {
+	Id int `json:"id"`
+
+	TrackerId int `json:"trackerId"`
+
+	MangaId int `json:"mangaId"`
+
+	RemoteId string `json:"remoteId"`
+
+	RemoteUrl string `json:"remoteUrl"`
+
+	Title string `json:"title"`
+
+	Status int `json:"status"`
+
+	LastChapterRead float64 `json:"lastChapterRead"`
+
+	TotalChapters int `json:"totalChapters"`
+
+	Score float64 `json:"score"`
+
+	DisplayScore string `json:"displayScore"`
+
+	StartDate string `json:"startDate"`
+
+	FinishDate string `json:"finishDate"`
+
+	Private bool `json:"private"`
+}
+
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *UpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType) __premarshalJSON() (*__premarshalUpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType, error) {
+	var retval __premarshalUpdateTrackUpdateTrackUpdateTrackPayloadTrackRecordTrackRecordType
+
+	retval.Id = v.TrackRecordFields.Id
+	retval.TrackerId = v.TrackRecordFields.TrackerId
+	retval.MangaId = v.TrackRecordFields.MangaId
+	retval.RemoteId = v.TrackRecordFields.RemoteId
+	retval.RemoteUrl = v.TrackRecordFields.RemoteUrl
+	retval.Title = v.TrackRecordFields.Title
+	retval.Status = v.TrackRecordFields.Status
+	retval.LastChapterRead = v.TrackRecordFields.LastChapterRead
+	retval.TotalChapters = v.TrackRecordFields.TotalChapters
+	retval.Score = v.TrackRecordFields.Score
+	retval.DisplayScore = v.TrackRecordFields.DisplayScore
+	retval.StartDate = v.TrackRecordFields.StartDate
+	retval.FinishDate = v.TrackRecordFields.FinishDate
+	retval.Private = v.TrackRecordFields.Private
+	return &retval, nil
+}
+
 // UpdatesFeedChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
 type UpdatesFeedChaptersChapterNodeList struct {
 	TotalCount int                                                  `json:"totalCount"`
@@ -11486,6 +12810,26 @@ type __AddLibraryMangaInput struct {
 // GetId returns __AddLibraryMangaInput.Id, and is useful for accessing the field via an interface.
 func (v *__AddLibraryMangaInput) GetId() int { return v.Id }
 
+// __BindTrackInput is used internally by genqlient
+type __BindTrackInput struct {
+	MangaId   int    `json:"mangaId"`
+	TrackerId int    `json:"trackerId"`
+	RemoteId  string `json:"remoteId"`
+	Private   *bool  `json:"private"`
+}
+
+// GetMangaId returns __BindTrackInput.MangaId, and is useful for accessing the field via an interface.
+func (v *__BindTrackInput) GetMangaId() int { return v.MangaId }
+
+// GetTrackerId returns __BindTrackInput.TrackerId, and is useful for accessing the field via an interface.
+func (v *__BindTrackInput) GetTrackerId() int { return v.TrackerId }
+
+// GetRemoteId returns __BindTrackInput.RemoteId, and is useful for accessing the field via an interface.
+func (v *__BindTrackInput) GetRemoteId() string { return v.RemoteId }
+
+// GetPrivate returns __BindTrackInput.Private, and is useful for accessing the field via an interface.
+func (v *__BindTrackInput) GetPrivate() *bool { return v.Private }
+
 // __ChangeExtensionInput is used internally by genqlient
 type __ChangeExtensionInput struct {
 	Id    string                    `json:"id"`
@@ -11578,6 +12922,14 @@ func (v *__FetchSourceMangaInput) GetQuery() *string { return v.Query }
 // GetFilters returns __FetchSourceMangaInput.Filters, and is useful for accessing the field via an interface.
 func (v *__FetchSourceMangaInput) GetFilters() []FilterChangeInput { return v.Filters }
 
+// __FetchTrackInput is used internally by genqlient
+type __FetchTrackInput struct {
+	RecordId int `json:"recordId"`
+}
+
+// GetRecordId returns __FetchTrackInput.RecordId, and is useful for accessing the field via an interface.
+func (v *__FetchTrackInput) GetRecordId() int { return v.RecordId }
+
 // __HideHistoryInput is used internally by genqlient
 type __HideHistoryInput struct {
 	Ids   []int  `json:"ids"`
@@ -11633,6 +12985,14 @@ type __MangaDetailInput struct {
 
 // GetId returns __MangaDetailInput.Id, and is useful for accessing the field via an interface.
 func (v *__MangaDetailInput) GetId() int { return v.Id }
+
+// __MangaTracksInput is used internally by genqlient
+type __MangaTracksInput struct {
+	Id int `json:"id"`
+}
+
+// GetId returns __MangaTracksInput.Id, and is useful for accessing the field via an interface.
+func (v *__MangaTracksInput) GetId() int { return v.Id }
 
 // __MarkChaptersInput is used internally by genqlient
 type __MarkChaptersInput struct {
@@ -11714,6 +13074,18 @@ func (v *__SaveProgressInput) GetLastPageRead() int { return v.LastPageRead }
 // GetIsRead returns __SaveProgressInput.IsRead, and is useful for accessing the field via an interface.
 func (v *__SaveProgressInput) GetIsRead() *bool { return v.IsRead }
 
+// __SearchTrackerInput is used internally by genqlient
+type __SearchTrackerInput struct {
+	TrackerId int    `json:"trackerId"`
+	Query     string `json:"query"`
+}
+
+// GetTrackerId returns __SearchTrackerInput.TrackerId, and is useful for accessing the field via an interface.
+func (v *__SearchTrackerInput) GetTrackerId() int { return v.TrackerId }
+
+// GetQuery returns __SearchTrackerInput.Query, and is useful for accessing the field via an interface.
+func (v *__SearchTrackerInput) GetQuery() string { return v.Query }
+
 // __SetBookmarksInput is used internally by genqlient
 type __SetBookmarksInput struct {
 	Ids          []int `json:"ids"`
@@ -11774,6 +13146,34 @@ type __SourcePreferencesInput struct {
 // GetId returns __SourcePreferencesInput.Id, and is useful for accessing the field via an interface.
 func (v *__SourcePreferencesInput) GetId() string { return v.Id }
 
+// __TrackedMangaIdsInput is used internally by genqlient
+type __TrackedMangaIdsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __TrackedMangaIdsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__TrackedMangaIdsInput) GetIds() []int { return v.Ids }
+
+// __TrackingChaptersInput is used internally by genqlient
+type __TrackingChaptersInput struct {
+	MangaId int `json:"mangaId"`
+}
+
+// GetMangaId returns __TrackingChaptersInput.MangaId, and is useful for accessing the field via an interface.
+func (v *__TrackingChaptersInput) GetMangaId() int { return v.MangaId }
+
+// __UnbindTrackInput is used internally by genqlient
+type __UnbindTrackInput struct {
+	RecordId          int   `json:"recordId"`
+	DeleteRemoteTrack *bool `json:"deleteRemoteTrack"`
+}
+
+// GetRecordId returns __UnbindTrackInput.RecordId, and is useful for accessing the field via an interface.
+func (v *__UnbindTrackInput) GetRecordId() int { return v.RecordId }
+
+// GetDeleteRemoteTrack returns __UnbindTrackInput.DeleteRemoteTrack, and is useful for accessing the field via an interface.
+func (v *__UnbindTrackInput) GetDeleteRemoteTrack() *bool { return v.DeleteRemoteTrack }
+
 // __UpdateCategoryInput is used internally by genqlient
 type __UpdateCategoryInput struct {
 	Id    int                      `json:"id"`
@@ -11797,6 +13197,14 @@ func (v *__UpdateSourcePreferenceInput) GetSource() string { return v.Source }
 
 // GetChange returns __UpdateSourcePreferenceInput.Change, and is useful for accessing the field via an interface.
 func (v *__UpdateSourcePreferenceInput) GetChange() SourcePreferenceChangeInput { return v.Change }
+
+// __UpdateTrackInput is used internally by genqlient
+type __UpdateTrackInput struct {
+	Input UpdateTrackInput `json:"input"`
+}
+
+// GetInput returns __UpdateTrackInput.Input, and is useful for accessing the field via an interface.
+func (v *__UpdateTrackInput) GetInput() UpdateTrackInput { return v.Input }
 
 // __UpdatesFeedInput is used internally by genqlient
 type __UpdatesFeedInput struct {
@@ -11950,6 +13358,64 @@ func AddLibraryManga(
 	}
 
 	data_ = &AddLibraryMangaResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by BindTrack.
+const BindTrack_Operation = `
+mutation BindTrack ($mangaId: Int!, $trackerId: Int!, $remoteId: LongString!, $private: Boolean) {
+	bindTrack(input: {mangaId:$mangaId,trackerId:$trackerId,remoteId:$remoteId,private:$private}) {
+		trackRecord {
+			... TrackRecordFields
+		}
+	}
+}
+fragment TrackRecordFields on TrackRecordType {
+	id
+	trackerId
+	mangaId
+	remoteId
+	remoteUrl
+	title
+	status
+	lastChapterRead
+	totalChapters
+	score
+	displayScore
+	startDate
+	finishDate
+	private
+}
+`
+
+func BindTrack(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	mangaId int,
+	trackerId int,
+	remoteId string,
+	private *bool,
+) (data_ *BindTrackResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "BindTrack",
+		Query:  BindTrack_Operation,
+		Variables: &__BindTrackInput{
+			MangaId:   mangaId,
+			TrackerId: trackerId,
+			RemoteId:  remoteId,
+			Private:   private,
+		},
+	}
+
+	data_ = &BindTrackResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -12511,6 +13977,58 @@ func FetchSourceManga(
 	return data_, err_
 }
 
+// The mutation executed by FetchTrack.
+const FetchTrack_Operation = `
+mutation FetchTrack ($recordId: Int!) {
+	fetchTrack(input: {recordId:$recordId}) {
+		trackRecord {
+			... TrackRecordFields
+		}
+	}
+}
+fragment TrackRecordFields on TrackRecordType {
+	id
+	trackerId
+	mangaId
+	remoteId
+	remoteUrl
+	title
+	status
+	lastChapterRead
+	totalChapters
+	score
+	displayScore
+	startDate
+	finishDate
+	private
+}
+`
+
+func FetchTrack(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	recordId int,
+) (data_ *FetchTrackResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "FetchTrack",
+		Query:  FetchTrack_Operation,
+		Variables: &__FetchTrackInput{
+			RecordId: recordId,
+		},
+	}
+
+	data_ = &FetchTrackResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by HideHistory.
 const HideHistory_Operation = `
 mutation HideHistory ($ids: [Int!]!, $key: String!, $value: String!) {
@@ -12926,6 +14444,61 @@ func MangaDetail(
 	return data_, err_
 }
 
+// The query executed by MangaTracks.
+const MangaTracks_Operation = `
+query MangaTracks ($id: Int!) {
+	manga(id: $id) {
+		id
+		trackRecords {
+			nodes {
+				... TrackRecordFields
+			}
+		}
+	}
+}
+fragment TrackRecordFields on TrackRecordType {
+	id
+	trackerId
+	mangaId
+	remoteId
+	remoteUrl
+	title
+	status
+	lastChapterRead
+	totalChapters
+	score
+	displayScore
+	startDate
+	finishDate
+	private
+}
+`
+
+func MangaTracks(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+) (data_ *MangaTracksResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MangaTracks",
+		Query:  MangaTracks_Operation,
+		Variables: &__MangaTracksInput{
+			Id: id,
+		},
+	}
+
+	data_ = &MangaTracksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by MarkChapters.
 const MarkChapters_Operation = `
 mutation MarkChapters ($ids: [Int!]!, $isRead: Boolean!, $lastPageRead: Int) {
@@ -13203,6 +14776,56 @@ func SaveProgress(
 	}
 
 	data_ = &SaveProgressResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by SearchTracker.
+const SearchTracker_Operation = `
+query SearchTracker ($trackerId: Int!, $query: String!) {
+	searchTracker(input: {trackerId:$trackerId,query:$query}) {
+		trackSearches {
+			... TrackSearchFields
+		}
+	}
+}
+fragment TrackSearchFields on TrackSearchType {
+	id
+	remoteId
+	title
+	coverUrl
+	summary
+	publishingStatus
+	publishingType
+	startDate
+	totalChapters
+	trackingUrl
+}
+`
+
+func SearchTracker(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	trackerId int,
+	query string,
+) (data_ *SearchTrackerResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SearchTracker",
+		Query:  SearchTracker_Operation,
+		Variables: &__SearchTrackerInput{
+			TrackerId: trackerId,
+			Query:     query,
+		},
+	}
+
+	data_ = &SearchTrackerResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -13682,6 +15305,168 @@ func StopDownloader(
 	return data_, err_
 }
 
+// The query executed by TrackedMangaIds.
+const TrackedMangaIds_Operation = `
+query TrackedMangaIds ($ids: [Int!]!) {
+	trackRecords(filter: {mangaId:{in:$ids}}) {
+		nodes {
+			id
+			mangaId
+		}
+	}
+}
+`
+
+func TrackedMangaIds(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *TrackedMangaIdsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "TrackedMangaIds",
+		Query:  TrackedMangaIds_Operation,
+		Variables: &__TrackedMangaIdsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &TrackedMangaIdsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by Trackers.
+const Trackers_Operation = `
+query Trackers {
+	trackers {
+		nodes {
+			... TrackerFields
+		}
+	}
+}
+fragment TrackerFields on TrackerType {
+	id
+	name
+	icon
+	isLoggedIn
+	isTokenExpired
+	supportsPrivateTracking
+	supportsReadingDates
+	supportsTrackDeletion
+	scores
+	statuses {
+		name
+		value
+	}
+}
+`
+
+func Trackers(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *TrackersResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "Trackers",
+		Query:  Trackers_Operation,
+	}
+
+	data_ = &TrackersResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by TrackingChapters.
+const TrackingChapters_Operation = `
+query TrackingChapters ($mangaId: Int!) {
+	chapters(condition: {mangaId:$mangaId}) {
+		nodes {
+			id
+			chapterNumber
+			user {
+				isRead
+			}
+		}
+	}
+}
+`
+
+func TrackingChapters(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	mangaId int,
+) (data_ *TrackingChaptersResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "TrackingChapters",
+		Query:  TrackingChapters_Operation,
+		Variables: &__TrackingChaptersInput{
+			MangaId: mangaId,
+		},
+	}
+
+	data_ = &TrackingChaptersResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by UnbindTrack.
+const UnbindTrack_Operation = `
+mutation UnbindTrack ($recordId: Int!, $deleteRemoteTrack: Boolean) {
+	unbindTrack(input: {recordId:$recordId,deleteRemoteTrack:$deleteRemoteTrack}) {
+		trackRecord {
+			id
+		}
+	}
+}
+`
+
+func UnbindTrack(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	recordId int,
+	deleteRemoteTrack *bool,
+) (data_ *UnbindTrackResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UnbindTrack",
+		Query:  UnbindTrack_Operation,
+		Variables: &__UnbindTrackInput{
+			RecordId:          recordId,
+			DeleteRemoteTrack: deleteRemoteTrack,
+		},
+	}
+
+	data_ = &UnbindTrackResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by UpdateCategory.
 const UpdateCategory_Operation = `
 mutation UpdateCategory ($id: Int!, $patch: UpdateCategoryPatchInput!) {
@@ -13880,6 +15665,58 @@ func UpdateStatus(
 	}
 
 	data_ = &UpdateStatusResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by UpdateTrack.
+const UpdateTrack_Operation = `
+mutation UpdateTrack ($input: UpdateTrackInput!) {
+	updateTrack(input: $input) {
+		trackRecord {
+			... TrackRecordFields
+		}
+	}
+}
+fragment TrackRecordFields on TrackRecordType {
+	id
+	trackerId
+	mangaId
+	remoteId
+	remoteUrl
+	title
+	status
+	lastChapterRead
+	totalChapters
+	score
+	displayScore
+	startDate
+	finishDate
+	private
+}
+`
+
+func UpdateTrack(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	input UpdateTrackInput,
+) (data_ *UpdateTrackResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UpdateTrack",
+		Query:  UpdateTrack_Operation,
+		Variables: &__UpdateTrackInput{
+			Input: input,
+		},
+	}
+
+	data_ = &UpdateTrackResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

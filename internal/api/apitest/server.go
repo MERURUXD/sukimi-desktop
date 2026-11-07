@@ -90,6 +90,7 @@ type Server struct {
 	libraryAddedAt     map[int]int64
 	mangaState         map[int]Manga
 	mangaCategories    map[int][]int
+	tracking           *trackingState
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state        map[int]Chapter

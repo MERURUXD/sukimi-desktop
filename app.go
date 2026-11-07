@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -106,6 +107,10 @@ type app struct {
 	bookmarks       bookmarkState
 	downloadChanges downloadChanges
 	progressChanges progressChanges
+	tracking        *trackingState
+	bangumi         *bangumiState
+	bangumiStore    *bangumi.Store
+	bangumiClient   *bangumi.Client
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
@@ -161,6 +166,8 @@ func (a *app) resetSession() {
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
 	a.progressChanges = progressChanges{}
+	a.tracking = nil
+	a.bangumi = nil
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。

@@ -1,0 +1,247 @@
+package main
+
+import (
+	"errors"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+)
+
+type mangaBangumi struct {
+	trackingLoad
+	view    bangumi.MatchView
+	queue   []bangumiRequest
+	running bool
+}
+
+type bangumiState struct {
+	mangas map[int]*mangaBangumi
+	search trackingLoad
+	query  string
+	items  bangumi.SearchResult
+	notice string
+}
+
+func (a *app) bangumiData() *bangumiState {
+	if a.bangumi == nil {
+		a.bangumi = &bangumiState{mangas: map[int]*mangaBangumi{}}
+	}
+	return a.bangumi
+}
+
+func (a *app) publicBangumiStore() (*bangumi.Store, error) {
+	if a.bangumiStore != nil {
+		return a.bangumiStore, nil
+	}
+	client := a.bangumiClient
+	if client == nil {
+		var err error
+		client, err = bangumi.NewClient("", nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+	path := ""
+	if a.cfg != nil && a.cfg.path != "" {
+		path = filepath.Join(filepath.Dir(a.cfg.path), "bangumi.json")
+	}
+	store, err := bangumi.NewStore(client, bangumi.StoreOptions{Path: path})
+	if err != nil {
+		a.bangumiData().notice = "公开评分缓存无法读取，当前仅用内存缓存：" + err.Error()
+		store, err = bangumi.NewStore(client, bangumi.StoreOptions{})
+	}
+	if err == nil {
+		a.bangumiStore = store
+	}
+	return store, err
+}
+
+func bangumiServerID(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", errors.New("服务端地址不可用")
+	}
+	u.User, u.RawQuery, u.Fragment = nil, "", ""
+	u.ForceQuery = false
+	u.Host = strings.ToLower(u.Host)
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String(), nil
+}
+
+type bangumiAction int
+
+const (
+	bangumiGuess bangumiAction = iota
+	bangumiSelect
+	bangumiClear
+	bangumiBound
+)
+
+type bangumiRequest struct {
+	title     string
+	action    bangumiAction
+	subjectID int64
+	force     bool
+	version   uint64
+}
+
+func (a *app) loadBangumi(mangaID int, title string, force bool) {
+	if a.tracking != nil {
+		if m := a.tracking.mangas[mangaID]; m != nil {
+			for _, r := range m.records {
+				for _, t := range a.tracking.trackers {
+					if r.TrackerId == t.Id && strings.Contains(strings.ToLower(t.Name), "bangumi") {
+						id, err := strconv.ParseInt(r.RemoteId, 10, 64)
+						if err == nil && id > 0 {
+							a.loadBangumiSubject(mangaID, id, force)
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+	a.changeBangumi(mangaID, title, bangumiGuess, 0, force)
+}
+
+func (a *app) loadBangumiSubject(mangaID int, subjectID int64, force bool) {
+	if subjectID > 0 {
+		a.changeBangumi(mangaID, "", bangumiBound, subjectID, force)
+	}
+}
+
+func (a *app) setBangumiMatch(mangaID int, subjectID int64) {
+	a.changeBangumi(mangaID, "", bangumiSelect, subjectID, false)
+}
+
+func (a *app) clearBangumiMatch(mangaID int, title string) {
+	a.changeBangumi(mangaID, title, bangumiClear, 0, true)
+}
+
+func (a *app) changeBangumi(mangaID int, title string, action bangumiAction, subjectID int64, force bool) {
+	if a.session == nil || mangaID <= 0 || subjectID < 0 {
+		return
+	}
+	b := a.bangumiData()
+	m := b.mangas[mangaID]
+	if m == nil {
+		m = &mangaBangumi{}
+		b.mangas[mangaID] = m
+	}
+	m.version++
+	m.loading, m.message = true, ""
+	m.queue = append(m.queue, bangumiRequest{title: title, action: action, subjectID: subjectID, force: force, version: m.version})
+	a.nextBangumi(mangaID)
+}
+
+func (a *app) nextBangumi(mangaID int) {
+	m := a.bangumiData().mangas[mangaID]
+	if m.running || len(m.queue) == 0 {
+		return
+	}
+	request := m.queue[0]
+	store, err := a.publicBangumiStore()
+	if err != nil {
+		m.message = err.Error()
+		m.queue, m.loading = nil, false
+		return
+	}
+	serverID, err := bangumiServerID(a.session.Live().URL)
+	if err != nil {
+		m.message = err.Error()
+		m.queue, m.loading = nil, false
+		return
+	}
+	m.running = true
+	s, ctx := a.session, a.sessionCtx
+	a.later(func() func() {
+		var view bangumi.MatchView
+		var err error
+		if request.action == bangumiBound {
+			view.SubjectView, err = store.GetSubject(ctx, request.subjectID, request.force)
+		} else {
+			u, userErr := api.CurrentUser(ctx, trackingClient{s})
+			err = userErr
+			if err == nil && u.User.Id <= 0 {
+				err = errors.New("无法确认当前账号")
+			}
+			if err == nil {
+				key := bangumi.MatchKey{ServerID: serverID, AccountID: strconv.Itoa(u.User.Id), MangaID: int64(mangaID)}
+				if err = ctx.Err(); err == nil {
+					switch request.action {
+					case bangumiSelect:
+						err = store.SetMatch(key, request.subjectID)
+					case bangumiClear:
+						err = store.ClearMatch(key)
+					}
+				}
+				if err == nil {
+					view, err = store.Guess(ctx, key, request.title, request.force)
+				}
+			}
+		}
+		return func() {
+			m.running = false
+			m.queue = m.queue[1:]
+			if m.version != request.version {
+				a.nextBangumi(mangaID)
+				return
+			}
+			m.loading = false
+			if err != nil {
+				m.message = "公开评分没载入：" + err.Error()
+				if view.Match != nil {
+					m.view = view
+				}
+				return
+			}
+			m.view, m.loaded = view, true
+		}
+	})
+}
+
+func (a *app) searchBangumi(query string) {
+	b := a.bangumiData()
+	b.search.version++
+	v := b.search.version
+	b.query = strings.TrimSpace(query)
+	b.search.loading, b.search.message = false, ""
+	if b.query == "" {
+		b.items, b.search.loaded = nil, false
+		return
+	}
+	store, err := a.publicBangumiStore()
+	if err != nil {
+		b.search.message = err.Error()
+		return
+	}
+	b.search.loading = true
+	q, ctx := b.query, a.sessionCtx
+	a.later(func() func() {
+		items, err := store.Search(ctx, q)
+		return func() {
+			if b.search.version != v {
+				return
+			}
+			b.search.loading = false
+			if err != nil {
+				b.search.message = "公开条目没搜到：" + err.Error()
+				return
+			}
+			b.items, b.search.loaded = items, true
+		}
+	})
+}
+
+func (a *app) bindBangumiTrack(mangaID, trackerID int) {
+	m := a.bangumiData().mangas[mangaID]
+	if m == nil || m.loading || !m.loaded || m.message != "" || m.view.State != bangumi.StateOK || m.view.Subject == nil {
+		return
+	}
+	s := *m.view.Subject
+	a.bindTrack(mangaID, trackerID, strconv.FormatInt(s.ID, 10), []string{s.Name, s.NameCN}, nil)
+}

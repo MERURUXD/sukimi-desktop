@@ -42,6 +42,9 @@ func (a *app) progress() *progress.Syncer {
 						c.lastPage = w.Page
 						c.read = c.read || w.Read
 					})
+					if w.Read {
+						a.syncTrackProgressMany([]int{res.(unreadCount).manga})
+					}
 				}
 			}
 			// 等着退出时，期间新记下的（如接上下一话后又记了一次）也马上写；写失败也算写完了，别干等到超时
@@ -49,7 +52,7 @@ func (a *app) progress() *progress.Syncer {
 				if a.syncer != nil {
 					a.syncer.Flush()
 				}
-				if !a.writesPending() {
+				if !a.quitPending() {
 					a.finishQuit()
 				}
 			}
@@ -161,6 +164,9 @@ func (a *app) readerDetail() *detail {
 
 // trackProgress 在阅读器换了页后调用，按 progress 的规则决定写不写。
 func (a *app) trackProgress() {
+	if a.libraryWriting {
+		return
+	}
 	r := a.reader
 	p := r.pages[r.index]
 	if p.ch != r.cur {
@@ -224,6 +230,9 @@ func (r *reader) atEnd() bool {
 
 // leaveChapter：从第 from 话换到第 to 话。往后换等于 from 读完了；换话时马上写。
 func (a *app) leaveChapter(from, to int) {
+	if a.libraryWriting {
+		return
+	}
 	r, sync := a.reader, a.progress()
 	c := r.d.chapters[from]
 	if r.justLooking(c) {
@@ -279,6 +288,9 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 					c.lastPage = 0
 				}
 			})
+			if read {
+				a.syncTrackProgressMany([]int{m.Id})
+			}
 		}
 	})
 }

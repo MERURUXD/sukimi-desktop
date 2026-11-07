@@ -1,0 +1,91 @@
+fragment TrackerFields on TrackerType {
+  id
+  name
+  icon
+  isLoggedIn
+  isTokenExpired
+  supportsPrivateTracking
+  supportsReadingDates
+  supportsTrackDeletion
+  scores
+  statuses { name value }
+}
+
+fragment TrackRecordFields on TrackRecordType {
+  id
+  trackerId
+  mangaId
+  remoteId
+  remoteUrl
+  title
+  status
+  lastChapterRead
+  totalChapters
+  score
+  displayScore
+  startDate
+  finishDate
+  private
+}
+
+fragment TrackSearchFields on TrackSearchType {
+  id
+  remoteId
+  title
+  coverUrl
+  summary
+  publishingStatus
+  publishingType
+  startDate
+  totalChapters
+  trackingUrl
+}
+
+query Trackers {
+  trackers { nodes { ...TrackerFields } }
+}
+
+query MangaTracks($id: Int!) {
+  manga(id: $id) {
+    id
+    trackRecords { nodes { ...TrackRecordFields } }
+  }
+}
+
+query TrackedMangaIds($ids: [Int!]!) {
+  trackRecords(filter: { mangaId: { in: $ids } }) {
+    nodes { id mangaId }
+  }
+}
+
+query SearchTracker($trackerId: Int!, $query: String!) {
+  searchTracker(input: { trackerId: $trackerId, query: $query }) {
+    trackSearches { ...TrackSearchFields }
+  }
+}
+
+mutation BindTrack($mangaId: Int!, $trackerId: Int!, $remoteId: LongString!, $private: Boolean) {
+  bindTrack(input: { mangaId: $mangaId, trackerId: $trackerId, remoteId: $remoteId, private: $private }) {
+    trackRecord { ...TrackRecordFields }
+  }
+}
+
+mutation UpdateTrack($input: UpdateTrackInput!) {
+  updateTrack(input: $input) { trackRecord { ...TrackRecordFields } }
+}
+
+mutation FetchTrack($recordId: Int!) {
+  fetchTrack(input: { recordId: $recordId }) { trackRecord { ...TrackRecordFields } }
+}
+
+mutation UnbindTrack($recordId: Int!, $deleteRemoteTrack: Boolean) {
+  unbindTrack(input: { recordId: $recordId, deleteRemoteTrack: $deleteRemoteTrack }) {
+    trackRecord { id }
+  }
+}
+
+query TrackingChapters($mangaId: Int!) {
+  chapters(condition: { mangaId: $mangaId }) {
+    nodes { id chapterNumber user { isRead } }
+  }
+}

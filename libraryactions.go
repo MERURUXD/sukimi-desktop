@@ -83,6 +83,13 @@ func (a *app) markLibrary(ids []int, read bool) {
 						}
 					})
 				}
+				if read {
+					var trackedIDs []int
+					for id := range byManga {
+						trackedIDs = append(trackedIDs, id)
+					}
+					a.syncTrackProgressMany(trackedIDs)
+				}
 			}
 			if a.picking {
 				a.togglePicking()
