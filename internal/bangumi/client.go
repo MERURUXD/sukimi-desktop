@@ -1,0 +1,205 @@
+package bangumi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	DefaultBaseURL   = "https://api.bgm.tv/v0"
+	RequestTimeout   = 10 * time.Second
+	MaxResponseBytes = 1 << 20
+	userAgent        = "Sukimi-Desktop/0.1 (Bangumi public ratings)"
+)
+
+// HTTPError 不包含响应正文，以免把上游返回的敏感内容带入日志。
+type HTTPError struct {
+	StatusCode int
+	// RetryAfter 保留原始秒数或 HTTP 日期，由调用方决定何时重试。
+	RetryAfter string
+}
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("Bangumi HTTP 状态 %d", e.StatusCode) }
+func (e *HTTPError) Is(target error) bool {
+	return target == ErrRateLimited && e.StatusCode == http.StatusTooManyRequests
+}
+
+type Client struct {
+	baseURL string
+	http    http.Client
+}
+
+// NewClient 的空地址使用公开端点，nil 客户端使用标准传输。
+// 复制客户端并禁用 CookieJar 和重定向，防止跨服务复用会话或跳转到别处。
+// 自定义 Transport 须由调用方保证不会注入凭据；客户端不会改写传入对象。
+func NewClient(baseURL string, client *http.Client) (*Client, error) {
+	if baseURL == "" {
+		baseURL = DefaultBaseURL
+	}
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Opaque != "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, ErrInvalidInput
+	}
+	var h http.Client
+	if client != nil {
+		h = *client
+	}
+	h.Jar = nil
+	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if h.Timeout <= 0 || h.Timeout > RequestTimeout {
+		h.Timeout = RequestTimeout
+	}
+	return &Client{baseURL: strings.TrimRight(u.String(), "/"), http: h}, nil
+}
+
+// Search 只读搜索书籍类条目；type 1 并不等同于平台字段的“漫画”。
+func (c *Client) Search(ctx context.Context, keyword string) (SearchResult, error) {
+	keyword = strings.TrimSpace(keyword)
+	if keyword == "" {
+		return nil, ErrInvalidInput
+	}
+	payload := struct {
+		Keyword string `json:"keyword"`
+		Filter  struct {
+			Type []int `json:"type"`
+		} `json:"filter"`
+	}{Keyword: keyword}
+	payload.Filter.Type = []int{1}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	var raw *struct {
+		Data []rawSubject `json:"data"`
+	}
+	if err := c.request(ctx, http.MethodPost, "/search/subjects?limit=10", body, &raw); err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, ErrInvalidResponse
+	}
+	results := make(SearchResult, 0, len(raw.Data))
+	for _, item := range raw.Data {
+		if item.ID <= 0 || item.Type != 1 {
+			continue
+		}
+		subject, err := item.subject()
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, subject)
+	}
+	return results, nil
+}
+
+// GetSubject 无评分时返回零值 Rating 和 nil；404 为 ErrMissing，也可能是公开接口无权查看。
+func (c *Client) GetSubject(ctx context.Context, id int64) (Subject, error) {
+	if id <= 0 {
+		return Subject{}, ErrInvalidInput
+	}
+	var raw *rawSubject
+	if err := c.request(ctx, http.MethodGet, "/subjects/"+strconv.FormatInt(id, 10), nil, &raw); err != nil {
+		if status, ok := err.(*HTTPError); ok && status.StatusCode == http.StatusNotFound {
+			return Subject{}, ErrMissing
+		}
+		return Subject{}, err
+	}
+	if raw == nil || raw.ID != id || raw.Type != 1 {
+		return Subject{}, ErrInvalidResponse
+	}
+	return raw.subject()
+}
+
+func (c *Client) request(ctx context.Context, method, path string, body []byte, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, RequestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", userAgent)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("Bangumi 请求失败: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return &HTTPError{StatusCode: res.StatusCode, RetryAfter: res.Header.Get("Retry-After")}
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, MaxResponseBytes+1))
+	if err != nil {
+		return fmt.Errorf("Bangumi 读取响应失败: %w", err)
+	}
+	if len(data) > MaxResponseBytes {
+		return ErrResponseTooLarge
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return ErrInvalidResponse
+	}
+	return nil
+}
+
+type rawSubject struct {
+	ID       int64  `json:"id"`
+	Type     int    `json:"type"`
+	Name     string `json:"name"`
+	NameCN   string `json:"name_cn"`
+	Platform string `json:"platform"`
+	Series   bool   `json:"series"`
+	Rating   struct {
+		Score float64        `json:"score"`
+		Rank  int            `json:"rank"`
+		Total int            `json:"total"`
+		Count map[string]int `json:"count"`
+	} `json:"rating"`
+	Collection struct {
+		Wish    int `json:"wish"`
+		Doing   int `json:"doing"`
+		Collect int `json:"collect"`
+		OnHold  int `json:"on_hold"`
+		Dropped int `json:"dropped"`
+	} `json:"collection"`
+	Tags []struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+	} `json:"tags"`
+}
+
+func (r rawSubject) subject() (Subject, error) {
+	rating := Rating{Score: r.Rating.Score, Rank: r.Rating.Rank, Total: r.Rating.Total}
+	if rating.Score < 0 || rating.Score > 10 || rating.Total < 0 || rating.Rank < 0 {
+		return Subject{}, ErrInvalidResponse
+	}
+	for i := range rating.Counts {
+		count := r.Rating.Count[strconv.Itoa(i+1)]
+		if count < 0 {
+			return Subject{}, ErrInvalidResponse
+		}
+		rating.Counts[i] = count
+	}
+	subject := Subject{ID: r.ID, Name: r.Name, NameCN: r.NameCN, Platform: r.Platform, Series: r.Series, Rating: rating,
+		Collection: Collection{Wish: r.Collection.Wish, Doing: r.Collection.Doing, Collect: r.Collection.Collect, OnHold: r.Collection.OnHold, Dropped: r.Collection.Dropped}}
+	// 网页先截取前八项再过滤空名，不能让后面的标签挤进来改变显示顺序。
+	for i, tag := range r.Tags {
+		if i == 8 {
+			break
+		}
+		if tag.Name != "" {
+			subject.Tags = append(subject.Tags, Tag{Name: tag.Name, Count: tag.Count})
+		}
+	}
+	return subject, nil
+}
