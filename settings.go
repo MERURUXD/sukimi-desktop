@@ -32,19 +32,16 @@ var settingsTabs = []settingsTab{
 	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
 	{id: "look", label: "外观", desc: "主题、动效", group: "应用", view: (*app).lookSettings},
 	{id: "read", label: "阅读", desc: "阅读方式、翻页方向、操作", group: "应用", view: (*app).readSettings},
-	{id: "library", label: "书库", desc: "分类、自动检查更新", group: "内容与数据", items: []string{
-		"分类管理：新建、改名、调整顺序", "服务端自动检查更新的频率", "检查时跳过：有没读的、还没开始读的、已完结的"}},
+	{id: "library", label: "书库", desc: "分类", group: "内容与数据", view: (*app).categorySettings},
 	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载", group: "内容与数据", items: []string{
 		`离线阅读的保存位置（默认 %LOCALAPPDATA%\Sukimi）`, "离线阅读的占用上限", "读完后过几天自动删除",
 		"服务端的下载目录", "新章节自动下载"}},
-	{id: "sources", label: "来源与扩展", desc: "扩展仓库、Cloudflare", group: "内容与数据", items: []string{
-		"扩展仓库：添加、移除", "Cloudflare 验证（FlareSolverr）", "同时向图源请求的数量"}},
+	{id: "sources", label: "来源与扩展", desc: "扩展仓库", group: "内容与数据", view: (*app).extensionSettings},
 	{id: "backup", label: "备份", desc: "备份与恢复", group: "内容与数据", items: []string{
 		"立即备份、从备份恢复", "自动备份的频率和保留份数"}},
 	{id: "sync", label: "同步", desc: "SyncYomi、KOReader", group: "内容与数据", items: []string{
 		"SyncYomi 同步", "KOReader 阅读进度同步"}},
-	{id: "tracking", label: "追踪", desc: "Bangumi 等追踪服务", group: "内容与数据", items: []string{
-		"Bangumi 登录与关联", "AniList、MyAnimeList 等其他追踪服务"}},
+	{id: "tracking", label: "追踪", desc: "服务端上登录的追踪网站", group: "内容与数据", view: (*app).trackingSettings},
 	{id: tabServer, label: "服务端", desc: "地址、版本、登录", group: "服务端", view: (*app).serverSettings},
 	{id: "about", label: "关于", desc: "版本、检查更新", group: "服务端", view: (*app).aboutSettings},
 }
@@ -112,6 +109,9 @@ func (a *app) settingsView(c *ui.Context) {
 				})
 				ui.Text(c, tab.desc).FontSize(13).TextColor(t.TextMuted).Margin(6, 0, 0, 0)
 				if tab.view != nil {
+					// 切到这个分栏的第一帧：分栏进来时重读服务端，别处改过的能看到
+					a.settingsFresh = a.settingsSeen != tab.id
+					a.settingsSeen = tab.id
 					tab.view(a, c)
 					return
 				}

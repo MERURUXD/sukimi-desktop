@@ -104,6 +104,9 @@ type app struct {
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
+	settingsSeen              string // 上一帧显示的设置分栏
+	settingsFresh             bool   // 这一帧刚切到当前分栏
+	drafts                    settingsDrafts
 	askOut                    bool // 设置里点了「退出登录」，等确认
 
 	detail          *detail // 书库里打开的作品详情，nil 表示在看封面
@@ -238,6 +241,7 @@ func (a *app) mainView(c *ui.Context) {
 		c.OnShortcut(ui.Alt, ui.KeyLeft, a.leaveSettings)
 	} else {
 		a.settingsBack = a.section
+		a.settingsSeen = ""
 	}
 	if a.section != sectionSettings || a.settingsTab != tabServer {
 		a.askOut = false

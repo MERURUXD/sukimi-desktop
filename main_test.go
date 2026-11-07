@@ -389,7 +389,7 @@ func TestSidebarSwitchesSections(t *testing.T) {
 	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
 	// 设置页里侧栏换成了分栏，「书库」是设置的一个分栏，不是回书库
 	h.click("书库")
-	h.until("书库分栏", func() bool { return h.tt.HasText("分类管理：新建、改名、调整顺序") })
+	h.until("书库分栏", func() bool { return h.tt.HasText("新分类名") })
 	if h.a.section != sectionSettings {
 		t.Fatalf("点设置里的「书库」分栏离开了设置：%q", h.a.section)
 	}

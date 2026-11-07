@@ -529,7 +529,7 @@ func (a *app) browseControls(c *ui.Context, b *browse) {
 		}
 		searchBox(c, &b.query, placeholder, 180)
 		if b.tab == 1 && iconPill(c, "扩展仓库", iconRepo).Size(32, 32).Shrink(0).Clicked() {
-			todo(c, "扩展仓库")
+			a.section, a.settingsTab = sectionSettings, "sources"
 		}
 	})
 }
