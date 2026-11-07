@@ -169,7 +169,10 @@ func (h *harness) openSettings(tab string) {
 	h.t.Helper()
 	h.click("设置")
 	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText("设置分栏") })
-	h.click(tab)
+	// 已经在这一栏时，先找到的同名文字是页面大标题，压在拖动条下面点不到，不用再点
+	if currentSettingsTab(h.a.settingsTab).label != tab {
+		h.click(tab)
+	}
 	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label == tab })
 }
 
@@ -407,7 +410,10 @@ func TestSettingsBackKeys(t *testing.T) {
 		mods ui.Modifiers
 		key  ui.Key
 	}{{"Esc", 0, ui.KeyEscape}, {"鼠标侧键", 0, ui.KeyBack}, {"Alt+←", ui.Alt, ui.KeyLeft}} {
-		h.click("更新")
+		// 已在更新页时先找到的「更新」是大标题，压在拖动条下面点不到
+		if h.a.section != sectionUpdate {
+			h.click("更新")
+		}
 		h.until("更新页", func() bool { return h.tt.HasText("检查更新") })
 		h.openSettings("外观")
 		h.tt.Key(back.mods, back.key)
