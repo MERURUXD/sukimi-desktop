@@ -101,7 +101,7 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 				remove = "确定移出书库"
 			}
 			a.openMenuBelow(b, "library-actions", "书库操作", []menuItem{
-				{label: "改分类…", do: func() { todo(c, "改分类") }},
+				{label: "改分类…", do: func() { a.openCategorySheet([]int{d.m.id}) }},
 				{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
 			})
 		}

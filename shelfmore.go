@@ -246,7 +246,7 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 		}},
 		{separator: true},
 		mark,
-		{label: "改分类…", do: func() { todo(c, "改分类") }},
+		{label: "改分类…", do: func() { a.openCategorySheet([]int{m.id}) }},
 		{label: "下载没读的话", do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
 		{label: "选择", do: func() {
 			a.picking, a.picked = true, map[int]bool{m.id: true}
@@ -364,8 +364,8 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 					a.markLibrary(ids, false)
 				case "移出书库":
 					a.askRemoveLibrary(ids)
-				default:
-					todo(c, x.what)
+				case "改分类":
+					a.openCategorySheet(ids)
 				}
 			}
 		}

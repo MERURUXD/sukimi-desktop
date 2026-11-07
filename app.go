@@ -64,6 +64,9 @@ type app struct {
 	libraryRev     int // 书库数据换了就加一，见 shelfCache
 	libraryWriting bool
 	libraryAdd     *libraryAddition
+	catSheet       *categorySheet
+	closeAsk       *closeAsk
+	categoryWrite  categoryWrite
 	libraryQuery   int
 	removeConfirm  []int
 	removedLibrary map[int]bool
@@ -301,6 +304,8 @@ func (a *app) mainView(c *ui.Context) {
 		}
 		a.flightView(c)
 		a.sameTitleSheet(c)
+		a.categorySheetView(c)
+		a.closePromptView(c)
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
 	})

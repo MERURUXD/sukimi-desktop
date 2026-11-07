@@ -79,6 +79,11 @@ func (a *app) allowClose() bool {
 	if a.quitting != quitRunning {
 		return a.quitting == quitDone
 	}
+	if a.cfg.OnClose == "" {
+		// 还没问过：先问一次，窗口这次不关
+		a.closeAsk = &closeAsk{pick: "tray", open: true}
+		return false
+	}
 	if closeActions[pick(closeActions, a.cfg.OnClose)].value == "quit" {
 		return a.readyToQuit()
 	}

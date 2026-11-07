@@ -215,6 +215,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 	if !a.startLibraryWrite() {
 		return
 	}
+	a.categoryWrite = categoryWrite{id: categoryID, add: add, pending: true}
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
@@ -229,13 +230,19 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 		r, err := api.SetLibraryCategories(ctx, s, ids, additions, removals)
 		return func() {
 			a.libraryWriting = false
+			a.categoryWrite.pending = false
 			if err == nil && r.UpdateMangasCategories == nil {
 				err = fmt.Errorf("服务端没有确认分类变更")
 			}
 			if err != nil {
-				a.message = "没改分类：" + err.Error()
+				a.categoryWrite.failed = true
+				// 改分类面板开着时在面板里说
+				if a.catSheet == nil {
+					a.message = "没改分类：" + strings.TrimSpace(err.Error())
+				}
 				return
 			}
+			a.categoryWrite.failed = false
 			for _, n := range r.UpdateMangasCategories.Mangas {
 				var categories []int
 				for _, c := range n.Categories.Nodes {
