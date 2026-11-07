@@ -99,6 +99,7 @@ type app struct {
 
 	extensionStores *extensionStores
 	sourcePrefs     *sourcePreferences
+	prefsOpen       bool
 	categoryManager *categoryManager
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
@@ -310,6 +311,7 @@ func (a *app) mainView(c *ui.Context) {
 		a.categorySheetView(c)
 		a.closePromptView(c)
 		a.trackSheetsView(c)
+		a.sourcePrefsSheet(c)
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
 	})

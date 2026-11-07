@@ -337,7 +337,8 @@ func (a *app) sourceControls(c *ui.Context, p *sourcePage) {
 			todo(c, "图源筛选")
 		}
 		if iconPill(c, "图源设置", iconSettings2).Size(32, 32).Shrink(0).Clicked() {
-			todo(c, "图源设置")
+			a.openSourcePreferences(p.src.id)
+			a.prefsOpen = true
 		}
 	})
 }
