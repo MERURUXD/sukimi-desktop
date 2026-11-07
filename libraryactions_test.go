@@ -390,6 +390,19 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 }
 
 func countPostedResults(h *harness) *int {
+	// 详情页打开时顺带读的追踪记录先等它回来，不然会算进要数的结果里
+	if d := h.a.detail; d != nil && h.a.session != nil {
+		h.until("追踪记录", func() bool {
+			tr, mt := h.a.trackingData(), h.a.mangaTracking(d.m.id)
+			return !tr.loading && !mt.loading
+		})
+		// 记录回来后右栏会去查公开评分，也等它查完
+		h.tt.Frame()
+		h.until("公开评分", func() bool {
+			b := h.a.bangumiData().mangas[d.m.id]
+			return b == nil || !b.loading && !b.running && len(b.queue) == 0
+		})
+	}
 	count := new(int)
 	post := h.a.post
 	h.a.post = func(fn func()) {

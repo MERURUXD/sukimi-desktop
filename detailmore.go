@@ -186,42 +186,6 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 	})
 }
 
-// bangumiAside 是右边的 Bangumi 栏，现在是「还没关联」的样子。关联要出网查 Bangumi、写关联和进度，阶段 4 再接。
-func (a *app) bangumiAside(c *ui.Context, d *detail) {
-	t := c.Theme()
-	ui.Column(c).Gap(14).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(34, 34).Radius(9).Center().Background(fillColor(t)).Children(func() { ui.Icon(c, iconBangumi).Size(17, 17) })
-			ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-				ui.Text(c, "Bangumi").FontSize(14).Bold().SingleLine()
-				ui.Text(c, "还没关联").FontSize(12).TextColor(t.TextMuted).SingleLine()
-			})
-		})
-		ui.Text(c, "关联条目后，读完一话会同步到 Bangumi 的进度，也能在这里打分。").FontSize(13).LineHeight(21.0 / 13).
-			TextColor(t.TextMuted).Wrap()
-		link := ui.ButtonBase(c.Key("bgmlink")).Label("关联条目").Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18).
-			AlignSelf(ui.Start).AlignItems(ui.Center).Background(t.Text).TextColor(t.Background).Children(func() {
-			ui.Icon(c, iconLink).Size(15, 15)
-			ui.Text(c, "关联条目").FontSize(13).FontWeight(600).TextColor(t.Background)
-		})
-		if link.Clicked() {
-			todo(c, "关联 Bangumi 条目")
-		}
-		ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "还没登录 Bangumi？").FontSize(12).TextColor(t.TextMuted).SingleLine()
-			go2 := ui.ButtonBase(c.Key("bgmset")).Label("去设置 › 追踪").Height(22).Children(func() {
-				ui.Text(c, "去设置 › 追踪").FontSize(12).FontWeight(600).SingleLine()
-			})
-			if go2.Hovered() {
-				go2.Opacity(0.7)
-			}
-			if go2.Clicked() {
-				a.section, a.settingsTab = sectionSettings, "tracking"
-			}
-		})
-	})
-}
-
 // chapterPickBar 是章节多选的操作栏，和书库多选同一个构件。
 func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 	var idx []int

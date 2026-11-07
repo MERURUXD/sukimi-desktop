@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -44,8 +47,30 @@ func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server strin
 	}
 	h.a = newApp(cfg, h.store, h.post)
 	t.Cleanup(func() { h.a.stop() })
+	h.a.bangumiClient = offlineBangumi(t)
 	h.tt = newTester(h.a.view)
 	return h
+}
+
+// offlineBangumi 是测试默认用的公开评分：搜什么都没有。详情页一打开就会去查，
+// 不接这个就会连到真的 bgm.tv；要评分的测试用 fakePublicBangumi 换掉。
+func offlineBangumi(t *testing.T) *bangumi.Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if r.Method != http.MethodPost {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	}))
+	t.Cleanup(srv.Close)
+	client, err := bangumi.NewClient(srv.URL, srv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
 }
 
 // newTester 开一个 1000×700 的测试窗口，按「减少动画」跑：测试工具每帧都用 CPU 整画一遍，

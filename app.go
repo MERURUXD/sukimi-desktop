@@ -66,6 +66,9 @@ type app struct {
 	libraryAdd     *libraryAddition
 	catSheet       *categorySheet
 	closeAsk       *closeAsk
+	trackSheet     *trackSheet
+	unbindShown    *trackRemoval
+	unbindOpen     bool
 	categoryWrite  categoryWrite
 	libraryQuery   int
 	removeConfirm  []int
@@ -306,6 +309,7 @@ func (a *app) mainView(c *ui.Context) {
 		a.sameTitleSheet(c)
 		a.categorySheetView(c)
 		a.closePromptView(c)
+		a.trackSheetsView(c)
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
 	})

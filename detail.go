@@ -111,6 +111,7 @@ func (a *app) openDetail(m *manga) *detail {
 		return nil
 	}
 	d := &detail{m: m, loading: true}
+	a.loadTrackPanel(m.id)
 	// 第 0 行是头部，第 1 行是章节标题和筛选，之后是 rows 里的章节，最后是页脚
 	d.list.Key = func(i int) any {
 		switch {
@@ -264,7 +265,6 @@ var (
 	iconCheckAll = lucide(`<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>`)
 	iconSort     = lucide(`<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/>`)
 	iconMulti    = lucide(`<path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>`)
-	iconBangumi  = lucide(`<rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 3 4 4 4-4"/>`)
 )
 
 // detailView 整页是一个列表：第 0 行是头部，第 1 行是章节标题和筛选，后面每行一话，最后是页脚，一起滚。
@@ -377,7 +377,7 @@ func (a *app) detailHero(c *ui.Context, d *detail) {
 			info := ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() { a.detailInfo(c, d) })
 			rise(c, info, d.opened, 0, 10)
 			if wide {
-				aside := ui.Column(c).Width(asideW).Shrink(0).Children(func() { a.bangumiAside(c, d) })
+				aside := ui.Column(c).Width(asideW).Shrink(0).Children(func() { a.trackAside(c, d) })
 				rise(c, aside, d.opened, riseStep, 10)
 			}
 		})
