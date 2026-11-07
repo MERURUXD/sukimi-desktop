@@ -1,0 +1,41 @@
+query CategoriesFull {
+  categories(order: [{ by: ORDER }]) {
+    nodes {
+      id
+      name
+      order
+      default
+      includeInUpdate
+      meta { key value }
+      mangas { totalCount }
+    }
+  }
+}
+
+mutation CreateCategory($name: String!) {
+  createCategory(input: { name: $name }) {
+    category { id }
+  }
+}
+
+mutation UpdateCategory($id: Int!, $patch: UpdateCategoryPatchInput!) {
+  updateCategory(input: { id: $id, patch: $patch }) {
+    category {
+      id
+      name
+      includeInUpdate
+    }
+  }
+}
+
+mutation DeleteCategory($id: Int!) {
+  deleteCategory(input: { categoryId: $id }) {
+    category { id }
+  }
+}
+
+mutation MoveCategory($id: Int!, $position: Int!) {
+  updateCategoryOrder(input: { id: $id, position: $position }) {
+    categories { id order }
+  }
+}

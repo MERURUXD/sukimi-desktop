@@ -143,13 +143,13 @@ func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 		return true
 	})
 	images, feeds, libs := h.fake.ImageRequests(), h.fake.Requests("UpdatesFeed"), h.fake.Requests("Library")
-	old := h.a.mangas[0]
+	revision := h.a.libraryRev
 	h.click("检查更新")
 	h.until("开始检查", func() bool { return h.tt.HasText("正在检查：0 / 3") })
 	// 假服务端没有推送，靠轮询知道检查完了
 	h.until("检查完", func() bool {
 		return h.a.job != nil && !h.a.job.running && h.fake.Requests("UpdatesFeed") > feeds &&
-			h.fake.Requests("Library") > libs && h.a.mangas[0] != old && !h.a.updates.loading
+			h.fake.Requests("Library") > libs && h.a.libraryRev > revision && !h.a.updates.loading
 	})
 	h.until("检查时间", func() bool { return h.tt.HasText("上次检查：刚刚") && h.tt.HasText("实时推送未连接") })
 	time.Sleep(50 * time.Millisecond)

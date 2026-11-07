@@ -38,6 +38,13 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 		if slices.Contains(add, 0) || slices.Contains(remove, 0) {
 			return "!默认分类不能写入（测试）", true
 		}
+		f.initCategories()
+		for _, id := range append(slices.Clone(add), remove...) {
+			category, exists := f.categoryState[id]
+			if !exists || category.Default {
+				return "!分类不存在或是默认分类（测试）", true
+			}
+		}
 		if f.mangaCategories == nil {
 			f.mangaCategories = map[int][]int{}
 		}
@@ -127,13 +134,18 @@ func (f *Server) manga(id int) Manga {
 }
 
 func (f *Server) categories(id int) []int {
-	if ids, ok := f.mangaCategories[id]; ok {
-		return ids
+	f.initCategories()
+	ids, overridden := f.mangaCategories[id]
+	if !overridden && f.manga(id).Category != 0 {
+		ids = []int{f.manga(id).Category}
 	}
-	if id := f.manga(id).Category; id != 0 {
-		return []int{id}
+	var result []int
+	for _, id := range ids {
+		if _, exists := f.categoryState[id]; exists {
+			result = append(result, id)
+		}
 	}
-	return nil
+	return result
 }
 
 func (f *Server) categoryJSON(id int) string {

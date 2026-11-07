@@ -92,6 +92,7 @@ type app struct {
 
 	extensionStores *extensionStores
 	sourcePrefs     *sourcePreferences
+	categoryManager *categoryManager
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	settingsTab, settingsBack string
@@ -104,6 +105,7 @@ type app struct {
 	readerRequest   int
 	bookmarks       bookmarkState
 	downloadChanges downloadChanges
+	progressChanges progressChanges
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
@@ -152,11 +154,13 @@ func (a *app) resetSession() {
 	a.shelf.filter, a.filterOpen, a.picking, a.picked = shelfFilter{}, false, false, nil
 	a.libraryWriting = false
 	a.libraryAdd = nil
+	a.categoryManager = nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
+	a.progressChanges = progressChanges{}
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。

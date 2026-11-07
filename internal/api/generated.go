@@ -259,6 +259,92 @@ var AllAuthMode = []AuthMode{
 	AuthModeUiLogin,
 }
 
+// CategoriesFullCategoriesCategoryNodeList includes the requested fields of the GraphQL type CategoryNodeList.
+type CategoriesFullCategoriesCategoryNodeList struct {
+	Nodes []CategoriesFullCategoriesCategoryNodeListNodesCategoryType `json:"nodes"`
+}
+
+// GetNodes returns CategoriesFullCategoriesCategoryNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeList) GetNodes() []CategoriesFullCategoriesCategoryNodeListNodesCategoryType {
+	return v.Nodes
+}
+
+// CategoriesFullCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
+type CategoriesFullCategoriesCategoryNodeListNodesCategoryType struct {
+	Id              int                                                                             `json:"id"`
+	Name            string                                                                          `json:"name"`
+	Order           int                                                                             `json:"order"`
+	Default         bool                                                                            `json:"default"`
+	IncludeInUpdate IncludeOrExclude                                                                `json:"includeInUpdate"`
+	Meta            []CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType `json:"meta"`
+	Mangas          CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMangasMangaNodeList    `json:"mangas"`
+}
+
+// GetId returns CategoriesFullCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryType) GetId() int { return v.Id }
+
+// GetName returns CategoriesFullCategoriesCategoryNodeListNodesCategoryType.Name, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryType) GetName() string { return v.Name }
+
+// GetOrder returns CategoriesFullCategoriesCategoryNodeListNodesCategoryType.Order, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryType) GetOrder() int { return v.Order }
+
+// GetDefault returns CategoriesFullCategoriesCategoryNodeListNodesCategoryType.Default, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryType) GetDefault() bool {
+	return v.Default
+}
+
+// GetIncludeInUpdate returns CategoriesFullCategoriesCategoryNodeListNodesCategoryType.IncludeInUpdate, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryType) GetIncludeInUpdate() IncludeOrExclude {
+	return v.IncludeInUpdate
+}
+
+// GetMeta returns CategoriesFullCategoriesCategoryNodeListNodesCategoryType.Meta, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryType) GetMeta() []CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType {
+	return v.Meta
+}
+
+// GetMangas returns CategoriesFullCategoriesCategoryNodeListNodesCategoryType.Mangas, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryType) GetMangas() CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMangasMangaNodeList {
+	return v.Mangas
+}
+
+// CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
+type CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMangasMangaNodeList struct {
+	TotalCount int `json:"totalCount"`
+}
+
+// GetTotalCount returns CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMangasMangaNodeList.TotalCount, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMangasMangaNodeList) GetTotalCount() int {
+	return v.TotalCount
+}
+
+// CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType includes the requested fields of the GraphQL type CategoryMetaType.
+type CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Key, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Value, and is useful for accessing the field via an interface.
+func (v *CategoriesFullCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetValue() string {
+	return v.Value
+}
+
+// CategoriesFullResponse is returned by CategoriesFull on success.
+type CategoriesFullResponse struct {
+	Categories CategoriesFullCategoriesCategoryNodeList `json:"categories"`
+}
+
+// GetCategories returns CategoriesFullResponse.Categories, and is useful for accessing the field via an interface.
+func (v *CategoriesFullResponse) GetCategories() CategoriesFullCategoriesCategoryNodeList {
+	return v.Categories
+}
+
 // ChangeExtensionResponse is returned by ChangeExtension on success.
 type ChangeExtensionResponse struct {
 	UpdateExtension *ChangeExtensionUpdateExtensionUpdateExtensionPayload `json:"updateExtension"`
@@ -333,6 +419,36 @@ var AllContentWarning = []ContentWarning{
 	ContentWarningNsfw,
 }
 
+// CreateCategoryCreateCategoryCreateCategoryPayload includes the requested fields of the GraphQL type CreateCategoryPayload.
+type CreateCategoryCreateCategoryCreateCategoryPayload struct {
+	Category CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType `json:"category"`
+}
+
+// GetCategory returns CreateCategoryCreateCategoryCreateCategoryPayload.Category, and is useful for accessing the field via an interface.
+func (v *CreateCategoryCreateCategoryCreateCategoryPayload) GetCategory() CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType {
+	return v.Category
+}
+
+// CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType includes the requested fields of the GraphQL type CategoryType.
+type CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType) GetId() int {
+	return v.Id
+}
+
+// CreateCategoryResponse is returned by CreateCategory on success.
+type CreateCategoryResponse struct {
+	CreateCategory *CreateCategoryCreateCategoryCreateCategoryPayload `json:"createCategory"`
+}
+
+// GetCreateCategory returns CreateCategoryResponse.CreateCategory, and is useful for accessing the field via an interface.
+func (v *CreateCategoryResponse) GetCreateCategory() *CreateCategoryCreateCategoryCreateCategoryPayload {
+	return v.CreateCategory
+}
+
 // CurrentUserResponse is returned by CurrentUser on success.
 type CurrentUserResponse struct {
 	User CurrentUserUserUserType `json:"user"`
@@ -348,6 +464,36 @@ type CurrentUserUserUserType struct {
 
 // GetId returns CurrentUserUserUserType.Id, and is useful for accessing the field via an interface.
 func (v *CurrentUserUserUserType) GetId() int { return v.Id }
+
+// DeleteCategoryDeleteCategoryDeleteCategoryPayload includes the requested fields of the GraphQL type DeleteCategoryPayload.
+type DeleteCategoryDeleteCategoryDeleteCategoryPayload struct {
+	Category *DeleteCategoryDeleteCategoryDeleteCategoryPayloadCategoryCategoryType `json:"category"`
+}
+
+// GetCategory returns DeleteCategoryDeleteCategoryDeleteCategoryPayload.Category, and is useful for accessing the field via an interface.
+func (v *DeleteCategoryDeleteCategoryDeleteCategoryPayload) GetCategory() *DeleteCategoryDeleteCategoryDeleteCategoryPayloadCategoryCategoryType {
+	return v.Category
+}
+
+// DeleteCategoryDeleteCategoryDeleteCategoryPayloadCategoryCategoryType includes the requested fields of the GraphQL type CategoryType.
+type DeleteCategoryDeleteCategoryDeleteCategoryPayloadCategoryCategoryType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns DeleteCategoryDeleteCategoryDeleteCategoryPayloadCategoryCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *DeleteCategoryDeleteCategoryDeleteCategoryPayloadCategoryCategoryType) GetId() int {
+	return v.Id
+}
+
+// DeleteCategoryResponse is returned by DeleteCategory on success.
+type DeleteCategoryResponse struct {
+	DeleteCategory *DeleteCategoryDeleteCategoryDeleteCategoryPayload `json:"deleteCategory"`
+}
+
+// GetDeleteCategory returns DeleteCategoryResponse.DeleteCategory, and is useful for accessing the field via an interface.
+func (v *DeleteCategoryResponse) GetDeleteCategory() *DeleteCategoryDeleteCategoryDeleteCategoryPayload {
+	return v.DeleteCategory
+}
 
 // DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload includes the requested fields of the GraphQL type DeleteDownloadedChaptersPayload.
 type DeleteDownloadsDeleteDownloadedChaptersDeleteDownloadedChaptersPayload struct {
@@ -1040,6 +1186,20 @@ type HistoryResponse struct {
 
 // GetChapters returns HistoryResponse.Chapters, and is useful for accessing the field via an interface.
 func (v *HistoryResponse) GetChapters() HistoryChaptersChapterNodeList { return v.Chapters }
+
+type IncludeOrExclude string
+
+const (
+	IncludeOrExcludeExclude IncludeOrExclude = "EXCLUDE"
+	IncludeOrExcludeInclude IncludeOrExclude = "INCLUDE"
+	IncludeOrExcludeUnset   IncludeOrExclude = "UNSET"
+)
+
+var AllIncludeOrExclude = []IncludeOrExclude{
+	IncludeOrExcludeExclude,
+	IncludeOrExcludeInclude,
+	IncludeOrExcludeUnset,
+}
 
 // LastUpdateLastUpdateTimestampLastUpdateTimestampPayload includes the requested fields of the GraphQL type LastUpdateTimestampPayload.
 type LastUpdateLastUpdateTimestampLastUpdateTimestampPayload struct {
@@ -1827,6 +1987,42 @@ func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserC
 // GetLastPageRead returns MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
 func (v *MarkChaptersUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType) GetLastPageRead() int {
 	return v.LastPageRead
+}
+
+// MoveCategoryResponse is returned by MoveCategory on success.
+type MoveCategoryResponse struct {
+	UpdateCategoryOrder *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayload `json:"updateCategoryOrder"`
+}
+
+// GetUpdateCategoryOrder returns MoveCategoryResponse.UpdateCategoryOrder, and is useful for accessing the field via an interface.
+func (v *MoveCategoryResponse) GetUpdateCategoryOrder() *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayload {
+	return v.UpdateCategoryOrder
+}
+
+// MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayload includes the requested fields of the GraphQL type UpdateCategoryOrderPayload.
+type MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayload struct {
+	Categories []MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType `json:"categories"`
+}
+
+// GetCategories returns MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayload.Categories, and is useful for accessing the field via an interface.
+func (v *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayload) GetCategories() []MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType {
+	return v.Categories
+}
+
+// MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType includes the requested fields of the GraphQL type CategoryType.
+type MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType struct {
+	Id    int `json:"id"`
+	Order int `json:"order"`
+}
+
+// GetId returns MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType) GetId() int {
+	return v.Id
+}
+
+// GetOrder returns MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType.Order, and is useful for accessing the field via an interface.
+func (v *MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType) GetOrder() int {
+	return v.Order
 }
 
 // RefreshTokenRefreshTokenRefreshTokenPayload includes the requested fields of the GraphQL type RefreshTokenPayload.
@@ -10084,6 +10280,69 @@ var AllTriState = []TriState{
 	TriStateExclude,
 }
 
+type UpdateCategoryPatchInput struct {
+	Default           *bool             `json:"default"`
+	IncludeInDownload *IncludeOrExclude `json:"includeInDownload"`
+	IncludeInUpdate   *IncludeOrExclude `json:"includeInUpdate"`
+	Name              *string           `json:"name"`
+}
+
+// GetDefault returns UpdateCategoryPatchInput.Default, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryPatchInput) GetDefault() *bool { return v.Default }
+
+// GetIncludeInDownload returns UpdateCategoryPatchInput.IncludeInDownload, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryPatchInput) GetIncludeInDownload() *IncludeOrExclude {
+	return v.IncludeInDownload
+}
+
+// GetIncludeInUpdate returns UpdateCategoryPatchInput.IncludeInUpdate, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryPatchInput) GetIncludeInUpdate() *IncludeOrExclude { return v.IncludeInUpdate }
+
+// GetName returns UpdateCategoryPatchInput.Name, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryPatchInput) GetName() *string { return v.Name }
+
+// UpdateCategoryResponse is returned by UpdateCategory on success.
+type UpdateCategoryResponse struct {
+	UpdateCategory *UpdateCategoryUpdateCategoryUpdateCategoryPayload `json:"updateCategory"`
+}
+
+// GetUpdateCategory returns UpdateCategoryResponse.UpdateCategory, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryResponse) GetUpdateCategory() *UpdateCategoryUpdateCategoryUpdateCategoryPayload {
+	return v.UpdateCategory
+}
+
+// UpdateCategoryUpdateCategoryUpdateCategoryPayload includes the requested fields of the GraphQL type UpdateCategoryPayload.
+type UpdateCategoryUpdateCategoryUpdateCategoryPayload struct {
+	Category UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType `json:"category"`
+}
+
+// GetCategory returns UpdateCategoryUpdateCategoryUpdateCategoryPayload.Category, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryUpdateCategoryUpdateCategoryPayload) GetCategory() UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType {
+	return v.Category
+}
+
+// UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType includes the requested fields of the GraphQL type CategoryType.
+type UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType struct {
+	Id              int              `json:"id"`
+	Name            string           `json:"name"`
+	IncludeInUpdate IncludeOrExclude `json:"includeInUpdate"`
+}
+
+// GetId returns UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType) GetId() int {
+	return v.Id
+}
+
+// GetName returns UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType.Name, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType) GetName() string {
+	return v.Name
+}
+
+// GetIncludeInUpdate returns UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType.IncludeInUpdate, and is useful for accessing the field via an interface.
+func (v *UpdateCategoryUpdateCategoryUpdateCategoryPayloadCategoryCategoryType) GetIncludeInUpdate() IncludeOrExclude {
+	return v.IncludeInUpdate
+}
+
 type UpdateExtensionPatchInput struct {
 	Install   *bool `json:"install"`
 	Uninstall *bool `json:"uninstall"`
@@ -11247,6 +11506,22 @@ type __ChapterPagesInput struct {
 // GetChapterId returns __ChapterPagesInput.ChapterId, and is useful for accessing the field via an interface.
 func (v *__ChapterPagesInput) GetChapterId() int { return v.ChapterId }
 
+// __CreateCategoryInput is used internally by genqlient
+type __CreateCategoryInput struct {
+	Name string `json:"name"`
+}
+
+// GetName returns __CreateCategoryInput.Name, and is useful for accessing the field via an interface.
+func (v *__CreateCategoryInput) GetName() string { return v.Name }
+
+// __DeleteCategoryInput is used internally by genqlient
+type __DeleteCategoryInput struct {
+	Id int `json:"id"`
+}
+
+// GetId returns __DeleteCategoryInput.Id, and is useful for accessing the field via an interface.
+func (v *__DeleteCategoryInput) GetId() int { return v.Id }
+
 // __DeleteDownloadsInput is used internally by genqlient
 type __DeleteDownloadsInput struct {
 	Ids []int `json:"ids"`
@@ -11375,6 +11650,18 @@ func (v *__MarkChaptersInput) GetIsRead() bool { return v.IsRead }
 // GetLastPageRead returns __MarkChaptersInput.LastPageRead, and is useful for accessing the field via an interface.
 func (v *__MarkChaptersInput) GetLastPageRead() *int { return v.LastPageRead }
 
+// __MoveCategoryInput is used internally by genqlient
+type __MoveCategoryInput struct {
+	Id       int `json:"id"`
+	Position int `json:"position"`
+}
+
+// GetId returns __MoveCategoryInput.Id, and is useful for accessing the field via an interface.
+func (v *__MoveCategoryInput) GetId() int { return v.Id }
+
+// GetPosition returns __MoveCategoryInput.Position, and is useful for accessing the field via an interface.
+func (v *__MoveCategoryInput) GetPosition() int { return v.Position }
+
 // __RefreshTokenInput is used internally by genqlient
 type __RefreshTokenInput struct {
 	RefreshToken string `json:"refreshToken"`
@@ -11486,6 +11773,18 @@ type __SourcePreferencesInput struct {
 
 // GetId returns __SourcePreferencesInput.Id, and is useful for accessing the field via an interface.
 func (v *__SourcePreferencesInput) GetId() string { return v.Id }
+
+// __UpdateCategoryInput is used internally by genqlient
+type __UpdateCategoryInput struct {
+	Id    int                      `json:"id"`
+	Patch UpdateCategoryPatchInput `json:"patch"`
+}
+
+// GetId returns __UpdateCategoryInput.Id, and is useful for accessing the field via an interface.
+func (v *__UpdateCategoryInput) GetId() int { return v.Id }
+
+// GetPatch returns __UpdateCategoryInput.Patch, and is useful for accessing the field via an interface.
+func (v *__UpdateCategoryInput) GetPatch() UpdateCategoryPatchInput { return v.Patch }
 
 // __UpdateSourcePreferenceInput is used internally by genqlient
 type __UpdateSourcePreferenceInput struct {
@@ -11662,6 +11961,49 @@ func AddLibraryManga(
 	return data_, err_
 }
 
+// The query executed by CategoriesFull.
+const CategoriesFull_Operation = `
+query CategoriesFull {
+	categories(order: [{by:ORDER}]) {
+		nodes {
+			id
+			name
+			order
+			default
+			includeInUpdate
+			meta {
+				key
+				value
+			}
+			mangas {
+				totalCount
+			}
+		}
+	}
+}
+`
+
+func CategoriesFull(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *CategoriesFullResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "CategoriesFull",
+		Query:  CategoriesFull_Operation,
+	}
+
+	data_ = &CategoriesFullResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by ChangeExtension.
 const ChangeExtension_Operation = `
 mutation ChangeExtension ($id: String!, $patch: UpdateExtensionPatchInput!) {
@@ -11736,6 +12078,42 @@ func ChapterPages(
 	return data_, err_
 }
 
+// The mutation executed by CreateCategory.
+const CreateCategory_Operation = `
+mutation CreateCategory ($name: String!) {
+	createCategory(input: {name:$name}) {
+		category {
+			id
+		}
+	}
+}
+`
+
+func CreateCategory(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	name string,
+) (data_ *CreateCategoryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "CreateCategory",
+		Query:  CreateCategory_Operation,
+		Variables: &__CreateCategoryInput{
+			Name: name,
+		},
+	}
+
+	data_ = &CreateCategoryResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by CurrentUser.
 const CurrentUser_Operation = `
 query CurrentUser {
@@ -11756,6 +12134,42 @@ func CurrentUser(
 	}
 
 	data_ = &CurrentUserResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by DeleteCategory.
+const DeleteCategory_Operation = `
+mutation DeleteCategory ($id: Int!) {
+	deleteCategory(input: {categoryId:$id}) {
+		category {
+			id
+		}
+	}
+}
+`
+
+func DeleteCategory(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+) (data_ *DeleteCategoryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "DeleteCategory",
+		Query:  DeleteCategory_Operation,
+		Variables: &__DeleteCategoryInput{
+			Id: id,
+		},
+	}
+
+	data_ = &DeleteCategoryResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -12563,6 +12977,45 @@ func MarkChapters(
 	return data_, err_
 }
 
+// The mutation executed by MoveCategory.
+const MoveCategory_Operation = `
+mutation MoveCategory ($id: Int!, $position: Int!) {
+	updateCategoryOrder(input: {id:$id,position:$position}) {
+		categories {
+			id
+			order
+		}
+	}
+}
+`
+
+func MoveCategory(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+	position int,
+) (data_ *MoveCategoryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MoveCategory",
+		Query:  MoveCategory_Operation,
+		Variables: &__MoveCategoryInput{
+			Id:       id,
+			Position: position,
+		},
+	}
+
+	data_ = &MoveCategoryResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by RefreshToken.
 const RefreshToken_Operation = `
 mutation RefreshToken ($refreshToken: String!) {
@@ -13218,6 +13671,46 @@ func StopDownloader(
 	}
 
 	data_ = &StopDownloaderResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by UpdateCategory.
+const UpdateCategory_Operation = `
+mutation UpdateCategory ($id: Int!, $patch: UpdateCategoryPatchInput!) {
+	updateCategory(input: {id:$id,patch:$patch}) {
+		category {
+			id
+			name
+			includeInUpdate
+		}
+	}
+}
+`
+
+func UpdateCategory(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+	patch UpdateCategoryPatchInput,
+) (data_ *UpdateCategoryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "UpdateCategory",
+		Query:  UpdateCategory_Operation,
+		Variables: &__UpdateCategoryInput{
+			Id:    id,
+			Patch: patch,
+		},
+	}
+
+	data_ = &UpdateCategoryResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

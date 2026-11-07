@@ -84,6 +84,8 @@ type Server struct {
 	extensionStores    []ExtensionStore
 	sourceFilters      map[string][]map[string]any
 	sourcePreferences  map[string][]map[string]any
+	categoryState      map[int]Category
+	nextCategoryID     int
 	removedMangas      map[int]bool
 	libraryAddedAt     map[int]int64
 	mangaState         map[int]Manga
@@ -246,7 +248,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, id := range f.libraryIDs() {
 			nodes = append(nodes, f.libraryMangaJSON(id))
 		}
-		data(`{"categories":{"nodes":[{"id":0,"name":"Default","default":true},{"id":1,"name":"在追","default":false},{"id":2,"name":"完结","default":false}]},` +
+		data(`{"categories":` + f.categoryListJSON() + `,` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
 	case "MangaDetail":
 		id := int(req.Variables["id"].(float64))

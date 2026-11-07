@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -195,10 +196,14 @@ func (a *app) loadLibrary() {
 	a.libraryQuery++
 	query := a.libraryQuery
 	downloadRevision := a.downloadSnapshot()
+	progressRevision := a.progressSnapshot()
 	s, ctx := a.session, a.sessionCtx
 	a.busy = true
 	a.later(func() func() {
 		r, err := api.Library(ctx, s)
+		if err == nil && (r == nil || r.Categories.Nodes == nil || r.Mangas.Nodes == nil) {
+			err = fmt.Errorf("服务端未返回完整书库")
+		}
 		if err != nil {
 			return func() {
 				if query == a.libraryQuery {
@@ -218,19 +223,71 @@ func (a *app) loadLibrary() {
 			if query != a.libraryQuery {
 				return
 			}
-			keepCovers(a.mangas, mangas)
-			a.restoreLibraryDownloads(mangas, downloadRevision)
-			for _, m := range mangas {
-				delete(a.removedLibrary, m.id)
-			}
-			a.busy, a.mangas, a.categories = false, mangas, cats
-			a.libraryRev++
-			if !slices.ContainsFunc(cats, func(c category) bool { return c.id == a.shelf.category }) {
-				a.shelf.category = allCategories
-			}
+			a.busy = false
+			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.startCoverWorkers()
 		}
 	})
+}
+
+// acceptLibrarySnapshot 保留同一作品的对象身份，封面下载回调和详情、阅读器都继续引用当前数据。
+func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, downloadRevision, progressRevision uint64) {
+	a.restoreLibraryDownloads(mangas, downloadRevision)
+	a.restoreLibraryProgress(mangas, progressRevision)
+	byID := make(map[int][]*manga, len(a.mangas))
+	for _, old := range a.mangas {
+		byID[old.id] = append(byID[old.id], old)
+	}
+	for _, old := range a.strays {
+		byID[old.id] = append(byID[old.id], old)
+	}
+	if a.detail != nil {
+		byID[a.detail.m.id] = append(byID[a.detail.m.id], a.detail.m)
+	}
+	if a.reader != nil {
+		byID[a.reader.d.m.id] = append(byID[a.reader.d.m.id], a.reader.d.m)
+	}
+	for i, fresh := range mangas {
+		refs := byID[fresh.id]
+		keepCovers(refs, []*manga{fresh})
+		for _, old := range refs {
+			*old = *fresh
+		}
+		if len(refs) > 0 {
+			mangas[i] = refs[0]
+		}
+		delete(a.removedLibrary, fresh.id)
+	}
+	a.mangas, a.categories = mangas, cats
+	a.libraryRev++
+	a.pruneCategoryRefs()
+	a.validateLibraryCategory()
+}
+
+func (a *app) pruneCategoryRefs() {
+	valid := make(map[int]bool, len(a.categories))
+	for _, c := range a.categories {
+		valid[c.id] = true
+	}
+	refs := slices.Clone(a.mangas)
+	for _, m := range a.strays {
+		refs = append(refs, m)
+	}
+	if a.detail != nil {
+		refs = append(refs, a.detail.m)
+	}
+	if a.reader != nil {
+		refs = append(refs, a.reader.d.m)
+	}
+	for _, m := range refs {
+		m.categories = slices.DeleteFunc(slices.Clone(m.categories), func(id int) bool { return !valid[id] })
+	}
+}
+
+func (a *app) validateLibraryCategory() {
+	if !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == a.shelf.category }) {
+		a.shelf.category = allCategories
+	}
 }
 
 func libraryManga(n api.LibraryMangaFields) *manga {
@@ -320,7 +377,7 @@ func (a *app) startCoverWorkers() {
 				}
 				hue, sat, tinted := coverTint(data)
 				a.post(func() {
-					if gen == a.gen {
+					if gen == a.gen && j.m.path == j.path {
 						j.m.image = bmp
 						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
 					}

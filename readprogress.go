@@ -70,9 +70,35 @@ func (a *app) progressFailed(err error) {
 // unreadCount 是服务端写完后回的那部作品的未读话数。
 type unreadCount struct{ manga, n int }
 
+type progressManga struct {
+	unread   int
+	revision uint64
+}
+
+type progressChanges struct {
+	revision uint64
+	mangas   map[int]progressManga
+}
+
+func (a *app) progressSnapshot() uint64 { return a.progressChanges.revision }
+
+func (a *app) restoreLibraryProgress(mangas []*manga, since uint64) {
+	for _, m := range mangas {
+		if saved := a.progressChanges.mangas[m.id]; saved.revision > since {
+			m.unread = saved.unread
+		}
+	}
+}
+
 // saved 把写上了的结果记下：未读数按服务端回的记进书库（详情页可能已经关了、书库也可能重新载入过，
 // 所以按 id 找）；详情页、阅读器（从更新页打开时不经过详情页）、更新页各有一份章节状态，都改掉。
 func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
+	changes := &a.progressChanges
+	changes.revision++
+	if changes.mangas == nil {
+		changes.mangas = map[int]progressManga{}
+	}
+	changes.mangas[u.manga] = progressManga{unread: u.n, revision: changes.revision}
 	for _, m := range a.mangas {
 		if m.id == u.manga {
 			m.unread = u.n
