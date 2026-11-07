@@ -2,6 +2,9 @@
 /.mygo/
 mygo_windows_*.syso
 
+# 演示素材（从 sukimi-promo 拷来的 webp），图片太大不进 Git
+/demo-data/
+
 # 本地维护，不进 Git
 /CLAUDE.md
 /AGENTS.md

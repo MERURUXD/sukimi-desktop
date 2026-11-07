@@ -1,7 +1,7 @@
 package main
 
-// demoWork 是宣传片素材里的一部虚构作品（D:\sukimi-promo\demo-data\works.ts），
-// 编号对应 covers/<编号>.webp。书名、封面是用户做的恶搞作品，作者、题材、简介也都是编的。
+// demoWork 是宣传片素材里的一部虚构作品（照 sukimi-promo 的 works.ts 抄来），
+// 编号对应 demo-data/covers/<编号>.webp。书名、封面是用户做的恶搞作品，作者、题材、简介也都是编的。
 type demoWork struct {
 	no            int
 	title, author string

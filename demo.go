@@ -12,9 +12,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 )
 
-// demoDataDir 是宣传片素材目录（封面、内页），可用 SUKIMI_DEMO_DATA 换别的地方。
-// 素材不打进程序：正式版不该多出十几 MB 用不上的图。
-const demoDataDir = `D:\sukimi-promo\demo-data`
+// demoDataDir 是项目里的宣传片素材（封面、内页），相对工作目录：mygo dev 和 go test 都在项目根目录跑。
+// 可用 SUKIMI_DEMO_DATA 换别的地方。素材不打进程序：正式版不该多出十几 MB 用不上的图。
+const demoDataDir = "demo-data"
 
 // startDemo 在本机起一个虚构的服务端，给离线演示用：不连真服务端，不读写本机令牌和设置。
 // 设环境变量 SUKIMI_DEMO=1 运行开发版即可。图片尺寸和延迟按真漫画页设，用来看翻页手感。

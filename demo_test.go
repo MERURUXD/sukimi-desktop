@@ -25,6 +25,17 @@ func TestDemoDataMissingKeepsGenerated(t *testing.T) {
 	}
 }
 
+// 项目里的素材要齐：48 张封面都在、至少有一张内页，开发版演示才不会退回色块图。
+// 素材不进 Git，没拷过来时跳过。
+func TestDemoDataInRepoComplete(t *testing.T) {
+	if _, err := os.Stat(demoDataDir); err != nil {
+		t.Skip("项目里没有演示素材")
+	}
+	if err := useDemoData(apitest.New("NONE"), demoDataDir); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // 用一份小的假素材，确认书库、图源作品和内页都换成了素材里的。
 func TestDemoDataServesAssets(t *testing.T) {
 	dir := t.TempDir()
