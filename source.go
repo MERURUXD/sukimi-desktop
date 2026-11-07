@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -243,7 +244,9 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 		label = m.title + "，已在书库，打开详情"
 	}
 	card := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Label(label)
-	hover := card.Hovered() || card.FocusWithin()
+	menuOn := a.rowMenu(card, "card"+strconv.Itoa(m.id), m.title+" 的操作", func() []menuItem { return a.cardMenu(m, inLib) })
+	hover := card.Hovered() || card.FocusWithin() || menuOn
+	_, adding := a.addingPhase(m)
 	card.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if m.image != nil {
@@ -259,12 +262,17 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 					ui.Icon(c, iconCheck).Size(11, 11)
 					ui.Text(c, "在书库").FontSize(11).FontWeight(600).TextColor(ui.Hex("#ffffff"))
 				})
-			} else if hover {
+			} else if hover || adding {
+				// 检查同名、写入时圆钮里转圈，鼠标移开也留着
 				add := ui.ButtonBase(c).Label("加入书库").Tooltip("加入书库").Absolute().Right(8).Top(8).Size(30, 30).Radius(15).Center().
-					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Children(func() { ui.Icon(c, iconPlus).Size(14, 14) })
-				if add.Clicked() {
-					todo(c, "加入书库")
-				}
+					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Disabled(adding).Children(func() {
+					if adding {
+						ui.Spinner(c).Size(14, 14).TextColor(ui.Hex("#ffffff"))
+					} else {
+						ui.Icon(c, iconPlus).Size(14, 14)
+					}
+				})
+				add.OnClick(func() { a.startLibraryAdd(m) })
 			}
 		})
 		if hover {
@@ -332,4 +340,17 @@ func (a *app) sourceControls(c *ui.Context, p *sourcePage) {
 			todo(c, "图源设置")
 		}
 	})
+}
+
+// cardMenu 是图源和搜索结果里一部漫画的右键菜单；已在书库的那部换成移出书库（点两次确认）。
+func (a *app) cardMenu(m *manga, inLib bool) []menuItem {
+	items := []menuItem{{label: "加入书库", do: func() { a.startLibraryAdd(m) }}}
+	if inLib {
+		remove := "移出书库"
+		if a.removalConfirmed([]int{m.id}) {
+			remove = "确定移出书库"
+		}
+		items = []menuItem{{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }}}
+	}
+	return append(items, menuItem{label: "打开详情", do: func() { a.openDetailFrom(m, a.section) }})
 }

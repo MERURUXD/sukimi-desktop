@@ -451,6 +451,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		return
 	}
 	ch := d.chapters[i]
+	a.addFailLine(c, d.m) // 头部高度固定，放在按钮上面才不会挤出去
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.ButtonBase(c).Label(verb+" · "+ch.name).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
 			Children(func() {

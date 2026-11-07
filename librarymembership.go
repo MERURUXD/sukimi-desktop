@@ -27,6 +27,7 @@ type libraryAddition struct {
 	phase   libraryAddPhase
 	matches []*manga
 	err     string
+	sheet   bool // 同名面板开着；写入中关掉的，失败改在加入按钮那里说
 }
 
 // titleKey 与网页版一致：NFKC、转小写，去掉标点、符号和空白；空标题不参与同名比较。
@@ -92,6 +93,7 @@ func (a *app) prepareLibraryAdd(target *manga) {
 				op.matches = sameTitleMangas(a.mangas, target)
 			}
 			op.phase = libraryAddConfirm
+			op.sheet = len(op.matches) > 0
 			if len(op.matches) == 0 {
 				a.confirmLibraryAdd(op)
 			}
@@ -123,8 +125,11 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				err = fmt.Errorf("服务端没有确认加入书库")
 			}
 			if err != nil {
-				op.phase, op.err = libraryAddFailed, "没加入书库："+err.Error()
-				a.message = op.err
+				op.phase, op.err = libraryAddFailed, "没加入书库："+strings.TrimSpace(err.Error())
+				// 详情页这一部的按钮旁边、同名面板里会自己说，不再在页顶重复一遍
+				if !op.sheet && (a.detail == nil || a.detail.m.id != op.target.id) {
+					a.message = op.err
+				}
 				a.loadLibrary()
 				return
 			}

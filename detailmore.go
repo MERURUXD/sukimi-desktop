@@ -105,8 +105,8 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 				{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
 			})
 		}
-	} else if pill(c, "加入书库", iconPlus).Clicked() {
-		todo(c, "加入书库")
+	} else {
+		a.addPill(c, d.m)
 	}
 	if iconPill(c, "迁移到其他图源", iconMigrate).Size(36, 36).Radius(18).Shrink(0).Clicked() {
 		todo(c, "迁移")

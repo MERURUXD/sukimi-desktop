@@ -300,6 +300,7 @@ func (a *app) mainView(c *ui.Context) {
 			a.downloadsBar(c)
 		}
 		a.flightView(c)
+		a.sameTitleSheet(c)
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
 	})
