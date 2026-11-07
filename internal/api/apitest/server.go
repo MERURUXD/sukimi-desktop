@@ -47,6 +47,12 @@ type Server struct {
 	PageWidth, PageHeight   int
 	Delay                   time.Duration // 每张图的响应延迟，模拟网络
 	BadPages                map[int]bool  // 这些页返回坏数据，测失败提示
+	// 演示用真图：返回 nil 时照旧现画。封面按作品 id，内页按章节 id 和页号（从 0 起）
+	CoverImage func(manga int) []byte
+	PageImage  func(chapter, page int) []byte
+	// Describe 改写没被 SetManga 覆盖过的作品资料（书名、简介等），演示用；
+	// 不像 SetManga 那样把作品记进已知列表，图源里的作品不会算进分类数量
+	Describe func(id int, m Manga) Manga
 
 	WriteDelay time.Duration // 写进度、标已读的响应延迟，测写入排队
 	MoreDelay  time.Duration // 更新列表第二页起的响应延迟，测翻页途中整个重取
@@ -258,6 +264,16 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if m.Category == 2 {
 			status = "COMPLETED"
 		}
+		// 默认简介故意写得很长，测「更多」；演示数据用作品自己的简介和题材
+		desc := "这是" + m.Title + "的简介，内容全是虚构的。" + strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8) + "\n第二段用来看换行。"
+		if m.Description != "" {
+			desc = m.Description
+		}
+		genre := `["奇幻","日常"]`
+		if len(m.Genre) > 0 {
+			b, _ := json.Marshal(m.Genre)
+			genre = string(b)
+		}
 		chapters := f.chapters(id)
 		lastRead := "null"
 		for _, c := range chapters {
@@ -276,9 +292,9 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				c.ID, c.Name, c.Order, c.UploadDate, c.PageCount, strings.Join(metas, ","), c.Read, c.Bookmarked, c.LastPage, c.LastReadAt, f.isDownloaded(c.ID)))
 		}
 		data(fmt.Sprintf(`{"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,"realUrl":"https://example.test/manga/%d",`+
-			`"description":%q,"genre":["奇幻","日常"],"status":%q,"source":{"id":"%d","displayName":%q},"user":{"lastReadChapter":%s}},`+
+			`"description":%q,"genre":%s,"status":%q,"source":{"id":"%d","displayName":%q},"user":{"lastReadChapter":%s}},`+
 			`"chapters":{"nodes":[%s]}}`,
-			id, m.Title, id, m.Author, id, "这是"+m.Title+"的简介，内容全是虚构的。"+strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8)+"\n第二段用来看换行。", status, m.Source, FakeSources[m.Source-1].Name, lastRead, strings.Join(nodes, ",")))
+			id, m.Title, id, m.Author, id, desc, genre, status, m.Source, FakeSources[m.Source-1].Name, lastRead, strings.Join(nodes, ",")))
 	case "SaveProgress":
 		id := int(req.Variables["id"].(float64))
 		w := Write{Op: "SaveProgress", IDs: []int{id}}
@@ -447,6 +463,9 @@ type Manga struct {
 	LastReadAt, FetchedAt int64  // 秒；LastReadAt 为 0 表示没读过
 	Status                string // ONGOING 或 COMPLETED：「完结」分类里的是完结的
 	Source                int    // FakeSources 里的 id，前三个图源轮着
+	// 详情页的题材和简介，空的用默认的（简介很长，测「更多」）
+	Genre       []string
+	Description string
 }
 
 // FakeManga 按编号造出固定的数据：编号越小越近更新，加入书库越早。
@@ -608,6 +627,20 @@ func (f *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 		wd, ht = f.CoverWidth, f.CoverHeight
 	} else if f.BadPages[n] {
 		w.Write([]byte("这不是图片"))
+		return
+	}
+	var real []byte
+	if cover := strings.HasSuffix(r.URL.Path, "/thumbnail"); cover && f.CoverImage != nil {
+		real = f.CoverImage(n)
+	} else if !cover && f.PageImage != nil && len(parts) >= 3 {
+		chapter, _ := strconv.Atoi(parts[len(parts)-3])
+		real = f.PageImage(chapter, n)
+	}
+	if real != nil {
+		f.imgMu.Lock()
+		f.imgCount++
+		f.imgMu.Unlock()
+		w.Write(real)
 		return
 	}
 	key := fmt.Sprintf("%d-%dx%d", n, wd, ht)

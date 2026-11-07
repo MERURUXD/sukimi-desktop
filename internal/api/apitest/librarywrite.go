@@ -130,6 +130,9 @@ func (f *Server) manga(id int) Manga {
 	if m, ok := f.mangaState[id]; ok {
 		return m
 	}
+	if f.Describe != nil {
+		return f.Describe(id, FakeManga(id))
+	}
 	return FakeManga(id)
 }
 
