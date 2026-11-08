@@ -103,6 +103,7 @@ type app struct {
 	categoryManager *categoryManager
 	migration       *migrationState
 	migrationSearch *migrationSearch
+	migSheet        *migrationSheet
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	downloadSettings          *downloadSettingsState
@@ -173,7 +174,7 @@ func (a *app) resetSession() {
 	a.libraryWriting = false
 	a.libraryAdd = nil
 	a.categoryManager = nil
-	a.migration, a.migrationSearch = nil, nil
+	a.migration, a.migrationSearch, a.migSheet = nil, nil, nil
 	a.downloadSettings = nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
@@ -321,6 +322,7 @@ func (a *app) mainView(c *ui.Context) {
 		a.closePromptView(c)
 		a.trackSheetsView(c)
 		a.sourcePrefsSheet(c)
+		a.migrationSheetView(c)
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
 	})

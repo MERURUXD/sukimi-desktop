@@ -75,7 +75,7 @@ func linkButton(c *ui.Context, label string, do func()) {
 		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600) }).OnClick(do)
 }
 
-// sameTitleSheet 是书库里已有同名漫画时弹的面板。迁移还没做，按钮点了提示；点一行去那一部的详情。
+// sameTitleSheet 是书库里已有同名漫画时弹的面板。「迁移」把旧的那部迁到这一部；点一行去那一部的详情。
 func (a *app) sameTitleSheet(c *ui.Context) {
 	op := a.libraryAdd
 	if op == nil || !op.sheet {
@@ -100,8 +100,18 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 			ui.Text(c, op.err).FontSize(13).TextColor(t.Danger).Wrap().Margin(14, 8, 0, 8)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
-			if pill(c, "迁移", iconMigrate).Clicked() {
-				todo(c, "迁移")
+			// 同名的有几部时，点了先选从哪一部迁过来
+			mig := pill(c, "迁移", iconMigrate).Disabled(saving)
+			if mig.Clicked() && !saving {
+				if len(op.matches) == 1 {
+					a.openMigrationTo(op.matches[0], op.target)
+				} else {
+					var items []menuItem
+					for _, m := range op.matches {
+						items = append(items, menuItem{label: joinNonEmpty(" · ", m.title, m.sourceName), do: func() { a.openMigrationTo(m, op.target) }})
+					}
+					a.openMenuBelow(mig, "same-migrate", "从哪一部迁过来", items)
+				}
 			}
 			ui.Spacer(c)
 			cancel := softPill(c, "取消").Disabled(saving)

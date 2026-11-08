@@ -108,8 +108,22 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 	} else {
 		a.addPill(c, d.m)
 	}
-	if iconPill(c, "迁移到其他图源", iconMigrate).Size(36, 36).Radius(18).Shrink(0).Clicked() {
-		todo(c, "迁移")
+	// 迁移要从书库里的那一部开始（功能层要求），不在书库时按钮是灰的
+	inLib := a.inLibrary(d.m)
+	tip := "迁移到其他图源"
+	if !inLib {
+		tip = "加入书库后才能迁移"
+	}
+	mig := iconPill(c, "迁移到其他图源", iconMigrate).Tooltip(tip).Size(36, 36).Radius(18).Shrink(0).Disabled(!inLib)
+	if !inLib {
+		mig.Opacity(0.45)
+	}
+	if mig.Clicked() && inLib {
+		from := d.m
+		if lib := a.mangaByID(d.m.id); lib != nil {
+			from = lib
+		}
+		a.openMigration(from)
 	}
 	if iconPill(c, "在浏览器打开", iconGlobe).Size(36, 36).Radius(18).Shrink(0).Clicked() {
 		if err := openMangaURL(d.realURL, c.Services().OpenURL); err != nil {
