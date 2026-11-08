@@ -1,0 +1,103 @@
+package main
+
+import (
+	"os"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+)
+
+// sourcePanelHarness 进虚构图源，打开筛选面板等它载入。
+func sourcePanelHarness(t *testing.T) (*harness, *sourcePage) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.section = sectionBrowse
+	h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, api.FetchSourceMangaTypePopular)
+	p := h.a.browse.open
+	h.until("图源作品", func() bool { return !p.loading && len(p.items) > 0 })
+	h.click("筛选")
+	h.until("筛选面板", func() bool { return h.tt.HasText("顺序") })
+	return h, p
+}
+
+func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
+	h, p := sourcePanelHarness(t)
+	for _, want := range []string{"虚构图源筛选", "书名包含", "仅书库", "已完结", "编号", "更多", "编号条件", "三的倍数"} {
+		if !h.tt.HasText(want) {
+			t.Fatalf("面板里没有 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+	// 三态转一圈：包含 → 排除 → 不管
+	h.click("已完结：不限，点一下只看有的")
+	h.until("包含", func() bool { return p.filters.draft["3"].tri == api.TriStateInclude })
+	h.click("已完结：包含，再点排除")
+	h.until("排除", func() bool { return p.filters.draft["3"].tri == api.TriStateExclude })
+	h.click("已完结：排除，再点取消")
+	h.until("取消", func() bool { return p.filters.draft["3"].tri == api.TriStateIgnore })
+
+	// 小标题和输入框同名，点小标题下面那一行
+	r, _ := h.tt.Find("书名包含")
+	h.tt.ClickAt(r.X+40, r.Y+r.H+8+17)
+	h.tt.Frame()
+	h.tt.Type("雾")
+	h.until("文字草稿", func() bool { return p.filters.draft["1"].text == "雾" })
+	h.click("重置")
+	h.until("重置", func() bool { return len(p.filters.draft) == 0 && !h.tt.HasText("雾") })
+
+	h.click("偶数")
+	h.click("按编号排序")
+	h.until("排序草稿", func() bool { s := p.filters.draft["5"].sort; return s != nil && !s.Ascending })
+	if len(p.filters.applied) != 0 {
+		t.Fatal("没点显示结果就生效了")
+	}
+	h.click("显示结果")
+	h.until("筛选结果", func() bool { return !p.filters.editing && !p.loading && p.page == 1 })
+	if p.tab != 2 || len(p.filters.applied) != 2 || len(p.items) == 0 {
+		t.Fatalf("筛选没有生效：tab %d，条件 %d 项，%d 部", p.tab, len(p.filters.applied), len(p.items))
+	}
+	for i, m := range p.items {
+		if m.id%2 != 0 || i > 0 && p.items[i-1].id <= m.id {
+			t.Fatalf("结果不是偶数降序：%d", m.id)
+		}
+	}
+	if !h.tt.HasText("筛选（已设 2 项）") && !hasLabel(h, "筛选（已设 2 项）") {
+		t.Fatal("筛选按钮没标出设了几项")
+	}
+}
+
+func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
+	h, p := sourcePanelHarness(t)
+	h.click("奇数")
+	h.until("草稿", func() bool { return p.filters.draft["4"].index == 2 })
+	h.click("筛选")
+	h.until("关掉", func() bool { return !p.filters.editing })
+	if len(p.filters.applied) != 0 || p.tab != 0 {
+		t.Fatal("关掉面板却应用了草稿")
+	}
+	h.click("筛选")
+	h.until("重新打开", func() bool { return h.tt.HasText("顺序") })
+	if _, ok := p.filters.draft["4"]; ok {
+		t.Fatal("重新打开还留着上次没应用的草稿")
+	}
+}
+
+func hasLabel(h *harness, label string) bool {
+	_, ok := h.tt.Find(label)
+	return ok
+}
+
+func TestSourceFilterPanelVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	h, _ := sourcePanelHarness(t)
+	h.click("已完结：不限，点一下只看有的")
+	h.click("已完结：包含，再点排除")
+	h.click("偶数")
+	h.click("按编号排序")
+	saveShot(t, h, "source-filters.png")
+	h.tt.SetDark(true)
+	saveShot(t, h, "source-filters-dark.png")
+}

@@ -21,6 +21,7 @@ type sourcePage struct {
 	searched     string
 	searchActive bool
 	filters      sourceFilterState
+	filterInputs map[string]*string // 筛选面板里文字条件的输入框，开面板和重置时清掉
 	requestKey   string
 
 	items   []*manga
@@ -333,9 +334,7 @@ func (a *app) sourceControls(c *ui.Context, p *sourcePage) {
 				a.searchSource(p, p.input)
 			}
 		})
-		if pill(c, "筛选", iconFilter).Height(32).Shrink(0).Clicked() {
-			todo(c, "图源筛选")
-		}
+		a.sourceFilterButton(c, p)
 		if iconPill(c, "图源设置", iconSettings2).Size(32, 32).Shrink(0).Clicked() {
 			a.openSourcePreferences(p.src.id)
 			a.prefsOpen = true
