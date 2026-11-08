@@ -447,39 +447,53 @@ func (b *BackupClient) DownloadBackup(ctx context.Context, artifact BackupArtifa
 		return err
 	}
 	client := b.httpClient(0, true)
-	req, err := b.request(ctx, http.MethodGet, target.String(), nil, tok, "")
-	if err != nil {
-		return ErrBackupDownloadFailed
-	}
-	if epoch != artifact.sessionEpoch || b.session.currentEpoch() != epoch {
-		return ErrBackupSessionChanged
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		if errors.Is(err, ErrBackupCrossOrigin) {
-			return ErrBackupCrossOrigin
+	for attempt := 0; ; attempt++ {
+		req, err := b.request(ctx, http.MethodGet, target.String(), nil, tok, "")
+		if err != nil {
+			return ErrBackupDownloadFailed
 		}
-		return ErrBackupDownloadFailed
+		if epoch != artifact.sessionEpoch || b.session.currentEpoch() != epoch {
+			return ErrBackupSessionChanged
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			if errors.Is(err, ErrBackupCrossOrigin) {
+				return ErrBackupCrossOrigin
+			}
+			return ErrBackupDownloadFailed
+		}
+		if res.StatusCode == http.StatusUnauthorized && attempt == 0 && b.session.auth != AuthNone {
+			res.Body.Close()
+			b.session.rejectAt(tok, epoch)
+			tok, err = b.session.refreshAt(ctx, tok, epoch)
+			if err != nil {
+				return err
+			}
+			if b.session.currentEpoch() != epoch {
+				return ErrBackupSessionChanged
+			}
+			continue
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return ErrBackupDownloadFailed
+		}
+		if res.ContentLength > b.maxDownloadBytes {
+			return ErrBackupTooLarge
+		}
+		limited := &backupDownloadWriter{writer: dst, remaining: b.maxDownloadBytes}
+		_, err = io.Copy(limited, res.Body)
+		if errors.Is(err, ErrBackupTooLarge) {
+			return ErrBackupTooLarge
+		}
+		if err != nil {
+			return ErrBackupDownloadWrite
+		}
+		if b.session.currentEpoch() != epoch {
+			return ErrBackupSessionChanged
+		}
+		return nil
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return ErrBackupDownloadFailed
-	}
-	if res.ContentLength > b.maxDownloadBytes {
-		return ErrBackupTooLarge
-	}
-	limited := io.LimitReader(res.Body, b.maxDownloadBytes+1)
-	n, err := io.Copy(dst, limited)
-	if err != nil {
-		return ErrBackupDownloadWrite
-	}
-	if n > b.maxDownloadBytes {
-		return ErrBackupTooLarge
-	}
-	if b.session.currentEpoch() != epoch {
-		return ErrBackupSessionChanged
-	}
-	return nil
 }
 
 func (b *BackupClient) ValidateBackup(
@@ -552,13 +566,23 @@ func (b *BackupClient) RestoreBackup(
 	if size != validated.size {
 		return RestoreJob{}, ErrBackupChanged
 	}
+	access, err := b.ReadSettingsAccess(ctx)
+	if err != nil {
+		return RestoreJob{}, err
+	}
+	if access.Legacy && confirmation.options.IncludeUserSettings {
+		return RestoreJob{}, ErrBackupLegacyUserSwitch
+	}
+	flags := map[string]any{
+		"includeServerSettings": confirmation.options.IncludeServerSettings,
+	}
+	if !access.Legacy {
+		flags["includeUserSettings"] = confirmation.options.IncludeUserSettings
+	}
 	variables := map[string]any{
 		"input": map[string]any{
 			"backup": nil,
-			"flags": map[string]any{
-				"includeServerSettings": confirmation.options.IncludeServerSettings,
-				"includeUserSettings":   confirmation.options.IncludeUserSettings,
-			},
+			"flags":  flags,
 		},
 	}
 	uploaded, err := b.upload(ctx, "RestoreBackup", `mutation RestoreBackup($input: RestoreBackupInput!) {
@@ -800,13 +824,6 @@ func backupURLForSession(base, raw string) (*url.URL, error) {
 	return target, nil
 }
 
-func sameOriginURL(a, b *url.URL) bool {
-	return a != nil && b != nil &&
-		strings.EqualFold(a.Scheme, b.Scheme) &&
-		strings.EqualFold(a.Host, b.Host) &&
-		a.User == nil && b.User == nil
-}
-
 func mustParseURL(raw string) *url.URL {
 	u, _ := url.Parse(raw)
 	return u
@@ -907,7 +924,7 @@ func (b *BackupClient) upload(
 		}
 		if err == nil {
 			_, err = io.Copy(part, &backupDigestReader{
-				reader:   io.LimitReader(file, size),
+				reader:   file,
 				hash:     digest,
 				size:     size,
 				expected: expected,
@@ -1038,29 +1055,73 @@ func (r *backupDigestReader) Read(p []byte) (int, error) {
 	if r.done {
 		return 0, io.EOF
 	}
+	remaining := r.size - r.read
+	if remaining < 0 {
+		r.done = true
+		return 0, ErrBackupChanged
+	}
+	if remaining == 0 {
+		var probe [1]byte
+		n, err := io.ReadFull(r.reader, probe[:])
+		if n > 0 {
+			r.done = true
+			return 0, ErrBackupChanged
+		}
+		if err != nil && err != io.EOF {
+			return 0, err
+		}
+		r.done = true
+		if r.expected != nil {
+			var actual [32]byte
+			copy(actual[:], r.hash.Sum(nil))
+			if actual != *r.expected {
+				return 0, ErrBackupChanged
+			}
+		}
+		return 0, io.EOF
+	}
+	if int64(len(p)) > remaining {
+		p = p[:remaining]
+	}
 	n, err := r.reader.Read(p)
 	if n > 0 {
 		r.read += int64(n)
 		_, _ = r.hash.Write(p[:n])
 	}
-	if err != io.EOF {
-		return n, err
-	}
-	if n > 0 {
+	if err == io.EOF {
+		if r.read != r.size {
+			r.done = true
+			return n, ErrBackupChanged
+		}
 		return n, nil
 	}
-	r.done = true
-	if r.read != r.size {
-		return 0, ErrBackupChanged
+	if err != nil {
+		return n, err
 	}
-	if r.expected != nil {
-		var actual [32]byte
-		copy(actual[:], r.hash.Sum(nil))
-		if actual != *r.expected {
-			return 0, ErrBackupChanged
+	return n, nil
+}
+
+type backupDownloadWriter struct {
+	writer    io.Writer
+	remaining int64
+}
+
+func (w *backupDownloadWriter) Write(p []byte) (int, error) {
+	if w.remaining <= 0 {
+		return 0, ErrBackupTooLarge
+	}
+	if int64(len(p)) > w.remaining {
+		allowed := int(w.remaining)
+		n, err := w.writer.Write(p[:allowed])
+		w.remaining -= int64(n)
+		if err != nil {
+			return n, err
 		}
+		return n, ErrBackupTooLarge
 	}
-	return 0, io.EOF
+	n, err := w.writer.Write(p)
+	w.remaining -= int64(n)
+	return n, err
 }
 
 type backupGraphQLEnvelope struct {
@@ -1086,12 +1147,12 @@ func (b *BackupClient) graphQLAt(ctx context.Context, request *graphql.Request, 
 	if err != nil {
 		return err
 	}
-	if status == http.StatusUnauthorized || envelopeUnauthorized(envelope) {
+	if (status == http.StatusUnauthorized || envelopeUnauthorized(envelope)) && !hasGraphQLResult(envelope.Data) {
 		if b.session.auth == AuthNone {
 			return ErrBackupRequestFailed
 		}
-		b.session.Reject(tok)
-		tok, err = b.session.refresh(ctx, tok)
+		b.session.rejectAt(tok, epoch)
+		tok, err = b.session.refreshAt(ctx, tok, epoch)
 		if err != nil {
 			return err
 		}

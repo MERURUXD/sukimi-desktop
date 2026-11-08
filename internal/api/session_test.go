@@ -3,10 +3,14 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -183,6 +187,172 @@ func TestFetchCover(t *testing.T) {
 	defer none.Close()
 	if _, err := NewSession(none.URL, AuthNone, &MemoryTokens{}, nil).Fetch(context.Background(), "/api/v1/manga/1/thumbnail"); err != nil {
 		t.Errorf("无登录服务端取封面：%v", err)
+	}
+}
+
+func TestSessionDoesNotSendCredentialsAcrossRedirect(t *testing.T) {
+	var received atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		received.Add(1)
+		io.WriteString(w, `{"data":{"connectKoSyncAccount":{"status":{"isLoggedIn":true,"serverAddress":"https://sync.example.test","username":"demo"}}}}`)
+	}))
+	defer other.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+
+	s := NewSession(origin.URL, AuthNone, &MemoryTokens{}, nil)
+	_, err := ConnectKoSync(t.Context(), s, DownloadSettingsAccess{UserID: 7}, KoSyncCredentials{
+		ServerAddress: "https://sync.example.test", Username: "demo", Password: "fictional-ko-credential",
+	})
+	if n := received.Load(); n != 0 || err == nil {
+		t.Fatalf("跨来源的假服务收到 %d 个请求，应为 0；请求是否失败：%v", n, err != nil)
+	}
+}
+
+func TestSessionDoesNotSendOldWriteAfterReloginDuringRefresh(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	var writes atomic.Int32
+	s := sessionWithFakeGate(t, "RefreshToken", started, release, &writes)
+	defer unblock()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.Login(ctx, apitest.Username, apitest.Password); err != nil {
+		t.Fatal("假服务登录失败")
+	}
+	s.Reject(must(s.AccessToken(ctx)))
+	result := make(chan error, 1)
+	go func() {
+		_, err := StartSync(ctx, s, DownloadSettingsAccess{UserID: 7})
+		result <- err
+	}()
+	awaitFakeRequest(t, ctx, started)
+	if err := s.Login(ctx, apitest.Username, apitest.Password); err != nil {
+		t.Fatal("假服务重新登录失败")
+	}
+	unblock()
+	select {
+	case err := <-result:
+		if n := writes.Load(); n != 0 || !errors.Is(err, ErrNoToken) {
+			t.Fatalf("重新登录后旧写操作发出 %d 次，应为 0；是否返回会话失效：%v", n, errors.Is(err, ErrNoToken))
+		}
+	case <-ctx.Done():
+		t.Fatal("旧写操作没有结束")
+	}
+}
+
+func TestSessionDoesNotRestoreLoginAfterSignOut(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	s := sessionWithFakeGate(t, "Login", started, release, nil)
+	defer unblock()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- s.Login(ctx, apitest.Username, apitest.Password) }()
+	awaitFakeRequest(t, ctx, started)
+	s.SignOut()
+	unblock()
+	select {
+	case err := <-result:
+		if !errors.Is(err, ErrNoToken) {
+			t.Error("退出后迟到的登录结果应被丢弃")
+		}
+	case <-ctx.Done():
+		t.Fatal("登录请求没有结束")
+	}
+	if _, err := s.AccessToken(ctx); !errors.Is(err, ErrNoToken) {
+		t.Error("退出后迟到的响应重新建立了登录会话")
+	}
+}
+
+func TestSessionDoesNotReplayPartiallyAppliedMutation(t *testing.T) {
+	for _, tc := range []struct {
+		operation, partial string
+		write              func(context.Context, *Session) error
+	}{
+		{"StartSync", `{"startSync":{"result":"SUCCESS"}}`, func(ctx context.Context, s *Session) error {
+			_, err := StartSync(ctx, s, DownloadSettingsAccess{UserID: 7})
+			return err
+		}},
+		{"CreateBackup", `{"createBackup":{"url":"/backup/demo.tachibk"}}`, func(ctx context.Context, s *Session) error {
+			_, err := NewBackupClient(s).CreateBackup(ctx, nil)
+			return err
+		}},
+	} {
+		t.Run(tc.operation, func(t *testing.T) {
+			var writes atomic.Int32
+			fake := apitest.New("UI_LOGIN")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var request struct{ OperationName string }
+				data, err := io.ReadAll(r.Body)
+				if err != nil || json.Unmarshal(data, &request) != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if request.OperationName == tc.operation {
+					if writes.Add(1) == 1 {
+						io.WriteString(w, `{"data":`+tc.partial+`,"errors":[{"message":"Unauthorized"}]}`)
+					} else {
+						io.WriteString(w, `{"data":{}}`)
+					}
+					return
+				}
+				r.Body = io.NopCloser(bytes.NewReader(data))
+				fake.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			s := NewSession(server.URL, AuthLogin, &MemoryTokens{}, nil)
+			if err := s.Login(t.Context(), apitest.Username, apitest.Password); err != nil {
+				t.Fatal("假服务登录失败")
+			}
+			err := tc.write(t.Context(), s)
+			if n := writes.Load(); n != 1 || err == nil {
+				t.Fatalf("部分成功后写操作发出 %d 次，应为 1；请求是否失败：%v", n, err != nil)
+			}
+		})
+	}
+}
+
+func sessionWithFakeGate(t *testing.T, operation string, started chan<- struct{}, release <-chan struct{}, writes *atomic.Int32) *Session {
+	t.Helper()
+	fake := apitest.New("UI_LOGIN")
+	signal := sync.OnceFunc(func() { close(started) })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		var req struct{ OperationName string }
+		if err != nil || json.Unmarshal(data, &req) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if req.OperationName == operation {
+			signal()
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		if writes != nil && req.OperationName == "StartSync" {
+			writes.Add(1)
+			io.WriteString(w, `{"data":{"startSync":{"result":"SUCCESS"}}}`)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(data))
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	return NewSession(server.URL, AuthLogin, &MemoryTokens{}, nil)
+}
+
+func awaitFakeRequest(t *testing.T, ctx context.Context, started <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("假服务未收到预期请求")
 	}
 }
 

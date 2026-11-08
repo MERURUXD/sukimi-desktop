@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -8,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -65,7 +67,7 @@ type Session struct {
 // onSignedOut 在续期令牌失效时调用（后台 goroutine 里），可为 nil。
 func NewSession(base string, auth AuthKind, store TokenStore, onSignedOut func()) *Session {
 	base = strings.TrimRight(base, "/")
-	hc := &http.Client{Timeout: 30 * time.Second}
+	hc := serverHTTPClient(30 * time.Second)
 	return &Session{
 		base:   base,
 		auth:   auth,
@@ -77,10 +79,26 @@ func NewSession(base string, auth AuthKind, store TokenStore, onSignedOut func()
 	}
 }
 
+func serverHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 || !sameOriginURL(req.URL, via[0].URL) {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
+}
+
+func sameOriginURL(a, b *url.URL) bool {
+	return a != nil && b != nil &&
+		strings.EqualFold(a.Scheme, b.Scheme) &&
+		strings.EqualFold(a.Host, b.Host) &&
+		a.User == nil && b.User == nil
+}
+
 // Probe 匿名查询服务端版本和登录方式，不需要令牌。
 func Probe(ctx context.Context, base string) (ServerInfo, error) {
 	base = strings.TrimRight(base, "/")
-	c := graphql.NewClient(base+"/api/graphql", &http.Client{Timeout: 15 * time.Second})
+	c := graphql.NewClient(base+"/api/graphql", serverHTTPClient(15*time.Second))
 	about, err := AboutServer(ctx, c)
 	if err != nil {
 		if isHTTPStatus(err, http.StatusUnauthorized) {
@@ -107,6 +125,7 @@ func Probe(ctx context.Context, base string) (ServerInfo, error) {
 
 // Login 用账号密码换令牌。密码只用这一次，不保存。
 func (s *Session) Login(ctx context.Context, username, password string) error {
+	epoch := s.currentEpoch()
 	r, err := Login(ctx, s.anon, username, password)
 	if err != nil {
 		var gqlErrs gqlerror.List
@@ -115,27 +134,33 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 		}
 		return err
 	}
-	if err := s.store.Save(r.Login.RefreshToken); err != nil {
-		return fmt.Errorf("保存登录令牌失败：%w", err)
-	}
-	s.mu.Lock()
-	s.epoch++
-	s.setAccess(r.Login.AccessToken)
-	s.mu.Unlock()
-
 	// 匿名时分不清 UI_LOGIN 和 SIMPLE_LOGIN；SIMPLE_LOGIN 发的令牌在 Bearer 里不认
-	mode, err := ServerAuthMode(ctx, s)
+	if s.currentEpoch() != epoch {
+		return ErrNoToken
+	}
+	mode, err := ServerAuthMode(ctx, s.graphQLClient(r.Login.AccessToken))
 	if err != nil {
-		s.SignOut()
 		if isUnauthorized(err) {
 			return ErrUnsupportedAuth
 		}
 		return err
 	}
 	if mode.Settings.AuthMode != AuthModeUiLogin {
-		s.SignOut()
 		return ErrUnsupportedAuth
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.epoch != epoch {
+		return ErrNoToken
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.store.Save(r.Login.RefreshToken); err != nil {
+		return fmt.Errorf("保存登录令牌失败：%w", err)
+	}
+	s.epoch++
+	s.setAccess(r.Login.AccessToken)
 	return nil
 }
 
@@ -144,58 +169,60 @@ func (s *Session) Restore(ctx context.Context) error {
 	if s.auth == AuthNone {
 		return nil
 	}
-	_, err := s.refresh(ctx, "")
+	_, err := s.refreshAt(ctx, "", s.currentEpoch())
 	return err
 }
 
 // SignOut 清掉内存和本机保存的令牌。
 func (s *Session) SignOut() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.signOutLocked()
+}
+
+func (s *Session) signOutLocked() {
 	s.epoch++
 	s.access, s.expires = "", time.Time{}
-	s.mu.Unlock()
 	s.store.Clear()
 }
 
 // AccessToken 返回可用的 access token，快过期时先续期。无登录的服务端返回 ""。
 func (s *Session) AccessToken(ctx context.Context) (string, error) {
-	if s.auth == AuthNone {
-		return "", nil
-	}
-	s.mu.Lock()
-	tok, ok := s.access, s.access != "" && s.now().Add(refreshLeeway).Before(s.expires)
-	s.mu.Unlock()
-	if ok {
-		return tok, nil
-	}
-	return s.refresh(ctx, tok)
+	tok, _, err := s.tokenAndEpoch(ctx)
+	return tok, err
 }
 
 // Reject 记下服务端拒绝了 token；还是当前令牌的话作废它，下次重新续期。
 func (s *Session) Reject(token string) {
+	s.rejectAt(token, s.currentEpoch())
+}
+
+func (s *Session) rejectAt(token string, epoch int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if token != "" && s.access == token {
+	if s.epoch == epoch && token != "" && s.access == token {
 		s.access, s.expires = "", time.Time{}
 	}
 }
 
 // refresh 换新的 access token。stale 是调用方手里已不能用的令牌：
 // 排队等锁期间别人已经换过了，就直接用新的，不重复续期。
-func (s *Session) refresh(ctx context.Context, stale string) (string, error) {
+func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (string, error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
 
 	s.mu.Lock()
+	if s.epoch != epoch {
+		s.mu.Unlock()
+		return "", ErrNoToken
+	}
 	if s.access != "" && s.access != stale && s.now().Add(refreshLeeway).Before(s.expires) {
 		tok := s.access
 		s.mu.Unlock()
 		return tok, nil
 	}
-	epoch := s.epoch
-	s.mu.Unlock()
-
 	rt, err := s.store.Load()
+	s.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
@@ -207,13 +234,12 @@ func (s *Session) refresh(ctx context.Context, stale string) (string, error) {
 			return "", err
 		}
 		s.mu.Lock()
-		changed, tok := s.epoch != epoch, s.access
-		s.mu.Unlock()
-		if changed {
-			// 期间重新登录或退出过，旧续期令牌失败不影响新会话
-			return tok, noTokenIfEmpty(tok)
+		if s.epoch != epoch {
+			s.mu.Unlock()
+			return "", ErrNoToken
 		}
-		s.SignOut()
+		s.signOutLocked()
+		s.mu.Unlock()
 		if s.signal != nil {
 			s.signal()
 		}
@@ -223,18 +249,10 @@ func (s *Session) refresh(ctx context.Context, stale string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.epoch != epoch {
-		// 期间重新登录或退出过：这次换到的是旧会话的令牌，不能用
-		return s.access, noTokenIfEmpty(s.access)
+		return "", ErrNoToken
 	}
 	s.setAccess(r.RefreshToken.AccessToken)
 	return s.access, nil
-}
-
-func noTokenIfEmpty(tok string) error {
-	if tok == "" {
-		return ErrNoToken
-	}
-	return nil
 }
 
 // setAccess 要在持有 mu 时调用。
@@ -248,29 +266,67 @@ func (s *Session) setAccess(tok string) {
 
 // MakeRequest 让 Session 当 graphql.Client 用：带上令牌，令牌失效时续期后重试一次。
 func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *graphql.Response) error {
-	data := resp.Data
 	tok, epoch, err := s.tokenAndEpoch(ctx)
 	if err != nil {
 		return err
 	}
-	err = graphql.NewClient(s.base+"/api/graphql", bearer{s.http, tok}).MakeRequest(ctx, req, resp)
-	if !isUnauthorized(err) || s.auth == AuthNone {
-		return err
+	do := func(token string) (graphql.Response, json.RawMessage, error) {
+		var data json.RawMessage
+		wire := graphql.Response{Data: &data}
+		err := s.graphQLClient(token).MakeRequest(ctx, req, &wire)
+		return wire, data, err
 	}
-	s.Reject(tok)
-	tok, err = s.refresh(ctx, tok)
-	if err != nil {
-		return err
+	wire, data, err := do(tok)
+	if s.currentEpoch() != epoch {
+		return ErrNoToken
+	}
+	// 返回了部分结果时，服务端可能已经执行写入，不能因另一字段报错而重放。
+	if s.auth == AuthLogin && isUnauthorized(err) && !hasGraphQLResult(data) {
+		s.rejectAt(tok, epoch)
+		tok, err = s.refreshAt(ctx, tok, epoch)
+		if err != nil {
+			return err
+		}
+		if s.currentEpoch() != epoch {
+			return ErrNoToken
+		}
+		wire, data, err = do(tok)
 	}
 	if s.currentEpoch() != epoch {
 		return ErrNoToken
 	}
-	*resp = graphql.Response{Data: data}
-	return graphql.NewClient(s.base+"/api/graphql", bearer{s.http, tok}).MakeRequest(ctx, req, resp)
+	resp.Errors, resp.Extensions = wire.Errors, wire.Extensions
+	if err != nil || len(data) == 0 {
+		return err
+	}
+	return json.Unmarshal(data, &resp.Data)
+}
+
+func (s *Session) graphQLClient(token string) graphql.Client {
+	return graphql.NewClient(s.base+"/api/graphql", bearer{s.http, token})
+}
+
+func hasGraphQLResult(data json.RawMessage) bool {
+	if len(data) == 0 {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil {
+		return true
+	}
+	for _, value := range fields {
+		if !bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return true
+		}
+	}
+	return false
 }
 
 // Fetch 带令牌 GET 服务端上的文件（封面、漫画页），path 是服务端给的相对路径。
 func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
+	if !strings.HasPrefix(path, "/") {
+		return nil, errors.New("服务端文件路径无效")
+	}
 	get := func(tok string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+path, nil)
 		if err != nil {
@@ -278,16 +334,19 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 		}
 		return bearer{s.http, tok}.Do(req)
 	}
-	tok, _, err := s.tokenAndEpoch(ctx)
+	tok, epoch, err := s.tokenAndEpoch(ctx)
 	if err != nil {
 		return nil, err
 	}
 	res, err := get(tok)
 	if err == nil && res.StatusCode == http.StatusUnauthorized && s.auth == AuthLogin {
 		res.Body.Close()
-		s.Reject(tok)
-		if tok, err = s.refresh(ctx, tok); err != nil {
+		s.rejectAt(tok, epoch)
+		if tok, err = s.refreshAt(ctx, tok, epoch); err != nil {
 			return nil, err
+		}
+		if s.currentEpoch() != epoch {
+			return nil, ErrNoToken
 		}
 		res, err = get(tok)
 	}
@@ -295,15 +354,32 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
+	if s.currentEpoch() != epoch {
+		return nil, ErrNoToken
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("取 %s 失败：%s", path, res.Status)
 	}
-	return io.ReadAll(res.Body)
+	data, err := io.ReadAll(res.Body)
+	if s.currentEpoch() != epoch {
+		return nil, ErrNoToken
+	}
+	return data, err
 }
 
 func (s *Session) tokenAndEpoch(ctx context.Context) (string, int, error) {
-	epoch := s.currentEpoch()
-	tok, err := s.AccessToken(ctx)
+	s.mu.Lock()
+	epoch := s.epoch
+	if s.auth == AuthNone {
+		s.mu.Unlock()
+		return "", epoch, nil
+	}
+	tok, ok := s.access, s.access != "" && s.now().Add(refreshLeeway).Before(s.expires)
+	s.mu.Unlock()
+	if ok {
+		return tok, epoch, nil
+	}
+	tok, err := s.refreshAt(ctx, tok, epoch)
 	return tok, epoch, err
 }
 
