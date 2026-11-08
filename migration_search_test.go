@@ -183,6 +183,26 @@ func TestMigrationSearchFallsBackAndReportsCatalogError(t *testing.T) {
 	}
 }
 
+func TestMigrationSearchTreatsNullPayloadAsEmpty(t *testing.T) {
+	a, post := migrationSearchHarness(t, func(w http.ResponseWriter, r *http.Request, req migrationSearchRequest) bool {
+		switch req.OperationName {
+		case "Sources":
+			io.WriteString(w, `{"data":{"sources":{"nodes":[{"id":"2","lang":"zh"}]}}}`)
+		case "FetchSourceManga":
+			io.WriteString(w, `{"data":{"fetchSourceManga":null}}`)
+		default:
+			return false
+		}
+		return true
+	})
+	a.searchMigration(&manga{id: 1, source: "1"}, "作品", false)
+	s := a.migrationSearch
+	migrationSearchFinish(t, post, s)
+	if len(s.hits) != 1 || s.hits[0].state != searchNone || len(s.hits[0].items) != 0 {
+		t.Fatal("空搜索回包应显示该图源没有结果")
+	}
+}
+
 func TestMigrationSearchDropsLateResultsAndOldRetry(t *testing.T) {
 	oldStarted, oldCanceled := make(chan struct{}), make(chan struct{})
 	a, post := migrationSearchHarness(t, func(w http.ResponseWriter, r *http.Request, req migrationSearchRequest) bool {

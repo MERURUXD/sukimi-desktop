@@ -59,6 +59,8 @@ type migrationState struct {
 	phase                         migrationPhase
 	preview                       migrationPreview
 	options                       migrationOptions
+	sourceRemoved                 bool
+	cleanupKeys                   []string
 	step, message                 string
 	warnings                      []string
 	refreshError                  string
@@ -103,9 +105,12 @@ func readMigrationBook(ctx context.Context, s *api.Session, id int, fetch bool) 
 	return out, nil
 }
 
-func validateMigrationPair(from, to migrationBook) error {
-	if !from.User.InLibrary {
+func validateMigrationPair(from, to migrationBook, sourceRemoved bool) error {
+	if !from.User.InLibrary && !sourceRemoved {
 		return errors.New("旧作品已不在书库，请重新选择")
+	}
+	if sourceRemoved && !to.User.InLibrary {
+		return errors.New("目标作品不在书库，请重新选择")
 	}
 	if from.SourceId == to.SourceId || to.SourceId == "0" {
 		return errors.New("请选择其他非本地图源的作品")
@@ -150,11 +155,18 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 	}
 	pair := migrationPair{from, to}
 	previous := a.migration
+	retry := previous != nil && previous.pair == pair && previous.phase == migrationFailed &&
+		(previous.preview.to.Id == to || previous.sourceRemoved || previous.removeAttempted)
+	if retry && previous.removeAttempted {
+		return previous
+	}
 	a.cancelMigration()
 	m := &migrationState{pair: pair, options: defaultMigrationOptions()}
 	fetch := true
-	if previous != nil && previous.pair == pair && previous.phase == migrationFailed && previous.preview.to.Id == to {
+	if retry {
 		m.options = previous.options
+		m.sourceRemoved = previous.sourceRemoved
+		m.cleanupKeys = slices.Clone(previous.cleanupKeys)
 		fetch = false
 	}
 	a.migration = m
@@ -165,19 +177,19 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 		defer cancel()
 		old, err := readMigrationBook(ctx, s, from, false)
 		var p migrationPreview
-		if err == nil && !old.User.InLibrary {
+		if err == nil && !old.User.InLibrary && !m.sourceRemoved {
 			err = errors.New("旧作品不在书库")
 		}
 		if err == nil {
 			target, targetErr := readMigrationBook(ctx, s, to, false)
 			err = targetErr
 			if err == nil {
-				err = validateMigrationPair(old, target)
+				err = validateMigrationPair(old, target, m.sourceRemoved)
 			}
 			if err == nil && fetch {
 				target, err = readMigrationBook(ctx, s, to, true)
 				if err == nil {
-					err = validateMigrationPair(old, target)
+					err = validateMigrationPair(old, target, m.sourceRemoved)
 				}
 			}
 			if err == nil {
@@ -243,18 +255,32 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 	pair := m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
-		result := executeMigration(ctx, s, pair, options, func(step string) {
+		report := func(step string) {
 			a.post(func() {
 				if gen == a.gen && a.migration == m && m.phase == migrationRunning {
 					m.step = step
 				}
 			})
-		})
+		}
+		var result migrationResult
+		if m.sourceRemoved {
+			result = executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, report)
+		} else {
+			result = executeMigration(ctx, s, pair, options, report)
+		}
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
 			a.libraryWriting = false
 			m.warnings, m.step = result.warnings, ""
-			m.removeAttempted = result.removeAttempted
+			m.removeAttempted = result.removalNeedsRead()
+			if result.err != nil && (m.sourceRemoved || result.removeAttempted && result.removed || m.removeAttempted) {
+				m.sourceRemoved = m.sourceRemoved || result.removed
+				if result.cleanupKeys != nil {
+					m.cleanupKeys = slices.Clone(result.cleanupKeys)
+				}
+			} else {
+				m.sourceRemoved, m.cleanupKeys = false, nil
+			}
 			m.phase, m.message = migrationDone, "迁移完成"
 			if options.keepOld {
 				m.message = "已复制到新图源"
@@ -313,8 +339,16 @@ func (a *app) refreshMigration(m *migrationState) {
 			a.applyMigrationResult(m, result, dl, progress)
 			a.libraryWriting = false
 			m.phase, m.step = phase, ""
+			m.removeAttempted = result.removalNeedsRead()
 			if result.removed {
-				m.phase, m.message = migrationDone, "迁移完成"
+				if len(m.cleanupKeys) > 0 {
+					m.sourceRemoved = true
+					m.phase, m.message = migrationFailed, "迁移结果已确认，请重试清理旧标记"
+				} else {
+					m.phase, m.message = migrationDone, "迁移完成"
+				}
+			} else if !m.removeAttempted && !m.sourceRemoved {
+				m.cleanupKeys = nil
 			}
 			if len(result.readIDs()) > 0 {
 				m.warnings = append(m.warnings, "已读状态已重读，追踪进度可手动同步")

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -216,25 +221,75 @@ func TestMigrationRefreshRecoversUnconfirmedProgress(t *testing.T) {
 	}
 }
 
-func TestMigrationClearsOldMarksBeforeLastRemoval(t *testing.T) {
+func TestMigrationCleanupResponseLossRetriesWithoutReplay(t *testing.T) {
 	h := migrationHarness(t)
+	h.fake.SetCategories([]apitest.Category{{ID: 0, Default: true}, {ID: 1, Name: "旧分类"}, {ID: 2, Name: "目标分类"}})
+	migrationChapter(h, 1001, 1.5, true, true)
+	migrationChapter(h, 4001, 1.5, false, false)
+	h.fake.SetDownloaded(1001, true)
+	track := fakeTrack(11, 1, 1)
+	h.fake.SetTrackers([]apitest.Tracker{fakeTracker(1)})
+	h.fake.SetTracks([]apitest.Track{track})
+	h.fake.SetTrackSearch(1, track.Title, []apitest.TrackSearch{{ID: 7, RemoteID: track.RemoteID, Title: track.Title}})
 	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
 	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "Downloads" {
+			return []byte(`{"data":{"downloadStatus":{"state":"STOPPED","queue":[]}}}`)
+		}
 		if op == "RemoveMigrationMarks" {
 			return []byte(`{"errors":[{"message":"清理回包丢失"}]}`)
 		}
 		return body
 	})
 	m := readyMigration(t, h, 1, 4)
-	finishMigration(t, h, m, migrationOptions{later: true})
-	if m.phase != migrationFailed || h.a.mangaByID(1) == nil || h.fake.Requests("RemoveLibraryMangas") != 0 {
-		t.Fatal("有未确认的清理步骤时移出了旧作品")
+	opts := migrationOptions{read: true, bookmarks: true, categories: true, tracks: true, later: true, deleteDownloads: true}
+	finishMigration(t, h, m, opts)
+	if m.phase != migrationFailed || h.a.mangaByID(1) != nil || h.fake.Requests("RemoveLibraryMangas") != 1 || h.fake.Requests("RemoveMigrationMarks") != 1 {
+		t.Fatal("清理回包丢失后没有保留可重试的失败状态：", m.message)
 	}
-	h.a.cancelMigration()
+	before := migrationWrites(h)
 	m = readyMigration(t, h, 1, 4)
+	finishMigration(t, h, m, opts)
+	if m.phase != migrationDone || h.a.mangaByID(1) != nil || !slices.Equal(before, migrationWrites(h)) {
+		t.Fatal("清理重试重复发送了分类、追踪、章节、下载或书库写入")
+	}
+}
+
+func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var request struct {
+			OperationName string `json:"operationName"`
+		}
+		_ = json.Unmarshal(body, &request)
+		w.Header().Set("Content-Type", "application/json")
+		if request.OperationName == "RemoveLibraryMangas" {
+			_, _ = io.WriteString(w, `{"errors":[{"message":"虚构移出失败"}]}`)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		h.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	h.a.session = api.NewSession(srv.URL, api.AuthNone, h.store, nil)
+	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{later: true})
-	if m.phase != migrationDone || h.a.mangaByID(1) != nil || h.fake.Requests("RemoveMigrationMarks") != 1 {
-		t.Fatal("重新打开后无法继续迁移，或重复清理了旧标记")
+	if m.phase != migrationFailed || h.a.mangaByID(1) == nil {
+		t.Fatal("移出失败后旧作品没有保留：", m.message)
+	}
+	if value, ok := h.fake.MigrationMeta("sukimi.later.1.1"); !ok || value != "1000" {
+		t.Fatal("移出失败后旧作品的稍后看标记丢失")
+	}
+	manual := api.NewSession(h.url, api.AuthNone, h.store, nil)
+	if _, err := api.RemoveLibraryMangas(context.Background(), manual, []int{1}); err != nil {
+		t.Fatal(err)
+	}
+	m = h.a.prepareMigration(1, 4)
+	h.until("移出前失败后手动移出", func() bool { return m.phase != migrationLoading })
+	if m.phase != migrationFailed || !strings.Contains(m.message, "旧作品不在书库") || h.fake.Requests("RemoveMigrationMarks") != 0 {
+		t.Fatal("移出前失败后手动移出旧作不应进入清理重试：", m.message)
 	}
 }
 

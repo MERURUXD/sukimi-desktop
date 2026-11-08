@@ -136,6 +136,9 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 				hit.state, hit.err = searchFail, "出错："+err.Error()
 			default:
 				hit.state = searchNone
+				if r == nil || r.FetchSourceManga == nil {
+					return
+				}
 				hit.inLib, hit.meta = map[int]bool{}, map[int]string{}
 				for _, n := range r.FetchSourceManga.Mangas {
 					if n.Id == s.fromID {

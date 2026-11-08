@@ -103,6 +103,7 @@ type migrationResult struct {
 	markedRead       []int
 	unread           int
 	bookmarked       []int
+	cleanupKeys      []string
 	attempted        bool
 	removeAttempted  bool
 	removed          bool
@@ -175,14 +176,16 @@ func (r *migrationResult) refresh(ctx context.Context, s *api.Session, pair migr
 	}
 }
 
+func (r migrationResult) removalNeedsRead() bool {
+	return r.removeAttempted && !r.removed && r.library == nil &&
+		(r.from == nil || !r.from.User.InLibrary && r.to == nil)
+}
+
 func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, opts migrationOptions, progress func(string)) (out migrationResult) {
 	defer func() {
 		if out.attempted && ctx.Err() == nil {
 			progress("重读迁移结果")
 			out.refresh(ctx, s, pair)
-			if out.removed {
-				out.err = nil
-			}
 		}
 	}()
 	from, err := readMigrationBook(ctx, s, pair.from, false)
@@ -195,7 +198,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		out.err = fmt.Errorf("目标作品没载入：%w", err)
 		return
 	}
-	if out.err = validateMigrationPair(from, to); out.err != nil {
+	if out.err = validateMigrationPair(from, to, false); out.err != nil {
 		return
 	}
 	p := makeMigrationPreview(from, to)
@@ -205,6 +208,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		return
 	}
 	meta := migration.PlanMetadata(user, pair.from, pair.to, marks.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
+	out.cleanupKeys = slices.Clone(meta.Remove)
 	out.warnings = append(out.warnings, meta.Warnings...)
 	run := func(name string, action func() error) bool {
 		if err := ctx.Err(); err != nil {
@@ -358,25 +362,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}) {
 		return
 	}
-	if len(meta.Remove) > 0 && !run("清理已迁移的旧标记", func() error {
-		r, err := api.RemoveMigrationMarks(ctx, s, meta.Remove)
-		if err != nil {
-			return err
-		}
-		if r.DeleteGlobalMetas != nil {
-			deleted := map[string]bool{}
-			for _, m := range r.DeleteGlobalMetas.Metas {
-				deleted[m.Key] = true
-			}
-			if !slices.ContainsFunc(meta.Remove, func(key string) bool { return !deleted[key] }) {
-				return nil
-			}
-		}
-		return errors.New("服务端未确认全部旧标记已清理")
-	}) {
-		return
-	}
-	run("移出旧作品", func() error {
+	if !run("移出旧作品", func() error {
 		out.removeAttempted = true
 		r, err := api.RemoveLibraryMangas(ctx, s, []int{pair.from})
 		if err != nil {
@@ -391,8 +377,81 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 			}
 		}
 		return errors.New("服务端未确认旧作品已移出")
-	})
+	}) {
+		return
+	}
+	if len(meta.Remove) > 0 && !run("清理已迁移的旧标记", func() error {
+		return removeMigrationMarks(ctx, s, meta.Remove)
+	}) {
+		return
+	}
 	return
+}
+
+func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migrationPair, keys []string, progress func(string)) (out migrationResult) {
+	defer func() {
+		if out.attempted && ctx.Err() == nil {
+			progress("重读迁移结果")
+			out.refresh(ctx, s, pair)
+		}
+	}()
+	from, err := readMigrationBook(ctx, s, pair.from, false)
+	if err != nil {
+		out.err = fmt.Errorf("旧作品没载入：%w", err)
+		return
+	}
+	to, err := readMigrationBook(ctx, s, pair.to, false)
+	if err != nil {
+		out.err = fmt.Errorf("目标作品没载入：%w", err)
+		return
+	}
+	if out.err = validateMigrationPair(from, to, true); out.err != nil {
+		return
+	}
+	if from.User.InLibrary {
+		out.err = errors.New("旧作品仍在书库，请重新迁移")
+		return
+	}
+	out.removed = true
+	_, marks, err := readMigrationMarks(ctx, s, pair)
+	if err != nil {
+		out.err = fmt.Errorf("没能核对作品标记：%w", err)
+		return
+	}
+	remaining := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if _, ok := marks.values[key]; ok {
+			remaining = append(remaining, key)
+		}
+	}
+	out.cleanupKeys = remaining
+	if len(remaining) == 0 {
+		out.attempted = true
+		return
+	}
+	progress("清理已迁移的旧标记")
+	out.attempted = true
+	if err := removeMigrationMarks(ctx, s, remaining); err != nil {
+		out.err = fmt.Errorf("清理已迁移的旧标记没完成：%w", err)
+	}
+	return
+}
+
+func removeMigrationMarks(ctx context.Context, s *api.Session, keys []string) error {
+	r, err := api.RemoveMigrationMarks(ctx, s, keys)
+	if err != nil {
+		return err
+	}
+	if r.DeleteGlobalMetas != nil {
+		deleted := map[string]bool{}
+		for _, m := range r.DeleteGlobalMetas.Metas {
+			deleted[m.Key] = true
+		}
+		if !slices.ContainsFunc(keys, func(key string) bool { return !deleted[key] }) {
+			return nil
+		}
+	}
+	return errors.New("服务端未确认全部旧标记已清理")
 }
 
 func checkMigrationDownloads(ctx context.Context, s *api.Session, old int) error {
