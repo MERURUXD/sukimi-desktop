@@ -99,6 +99,9 @@ type Server struct {
 	tracking           *trackingState
 	migrationMetas     map[string]string
 	downloadSettings   *downloadSettingsState
+	// Extra 回答上面都没接的操作（返回 JSON 的 data 部分，"!" 开头是报错），界面测试临时补几个操作用；
+	// 调用时持着锁
+	Extra func(op string, vars map[string]any) (string, bool)
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state        map[int]Chapter
@@ -403,6 +406,16 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			data(v)
 			return
+		}
+		if f.Extra != nil {
+			if v, ok := f.Extra(req.OperationName, req.Variables); ok {
+				if msg, bad := strings.CutPrefix(v, "!"); bad {
+					fail(msg)
+					return
+				}
+				data(v)
+				return
+			}
 		}
 		fail("unknown operation " + req.OperationName)
 	}

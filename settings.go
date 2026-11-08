@@ -32,18 +32,14 @@ var settingsTabs = []settingsTab{
 	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
 	{id: "look", label: "外观", desc: "主题、动效", group: "应用", view: (*app).lookSettings},
 	{id: "read", label: "阅读", desc: "阅读方式、翻页方向、操作", group: "应用", view: (*app).readSettings},
-	{id: "library", label: "书库", desc: "分类", group: "内容与数据", view: (*app).categorySettings},
-	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载", group: "内容与数据", items: []string{
-		`离线阅读的保存位置（默认 %LOCALAPPDATA%\Sukimi）`, "离线阅读的占用上限", "读完后过几天自动删除",
-		"服务端的下载目录", "新章节自动下载"}},
-	{id: "sources", label: "来源与扩展", desc: "扩展仓库", group: "内容与数据", view: (*app).extensionSettings},
-	{id: "backup", label: "备份", desc: "备份与恢复", group: "内容与数据", items: []string{
-		"立即备份、从备份恢复", "自动备份的频率和保留份数"}},
-	{id: "sync", label: "同步", desc: "SyncYomi、KOReader", group: "内容与数据", items: []string{
-		"SyncYomi 同步", "KOReader 阅读进度同步"}},
+	{id: "library", label: "书库", desc: "分类、自动检查更新", group: "内容与数据", view: (*app).librarySettings},
+	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载、图片转换", group: "内容与数据", view: (*app).downloadSettingsView},
+	{id: "sources", label: "来源与扩展", desc: "扩展仓库、来源、Cloudflare 验证", group: "内容与数据", view: (*app).sourceSettings},
+	{id: "backup", label: "备份", desc: ".tachibk 文件，和 Tachiyomi / Mihon 通用", group: "内容与数据", view: (*app).backupSettingsView},
+	{id: "sync", label: "同步", desc: "SyncYomi、KOReader", group: "内容与数据", view: (*app).syncSettingsView},
 	{id: "tracking", label: "追踪", desc: "服务端上登录的追踪网站", group: "内容与数据", view: (*app).trackingSettings},
 	{id: tabServer, label: "服务端", desc: "地址、版本、登录", group: "服务端", view: (*app).serverSettings},
-	{id: "about", label: "关于", desc: "版本、检查更新", group: "服务端", view: (*app).aboutSettings},
+	{id: "about", label: "关于", desc: "版本、检查更新、开源许可", group: "服务端", view: (*app).aboutSettings},
 }
 
 func currentSettingsTab(id string) settingsTab {
@@ -147,7 +143,9 @@ func settingLine(c *ui.Context, left, control func()) ui.Element {
 func settingRow(c *ui.Context, label, hint string, control func()) ui.Element {
 	return settingLine(c, func() {
 		settingName(c, label)
-		settingHint(c, hint)
+		if hint != "" { // 空的提示也占一行，名称就不和右边的控件居中了
+			settingHint(c, hint)
+		}
 	}, control)
 }
 
@@ -336,29 +334,6 @@ func (a *app) serverSettings(c *ui.Context) {
 	settingsGroup(c, "服务端设置")
 	ui.Text(c, "网络、代理、登录方式、日志等服务端自己的设置之后补上。改了对所有连这台服务端的人生效，改之前会再确认一次。").
 		FontSize(13).LineHeight(20.0 / 13).TextColor(t.TextMuted).Wrap()
-}
-
-func (a *app) aboutSettings(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Gap(12).AlignItems(ui.Baseline).Padding(26, 0, 0, 0).Children(func() {
-		ui.Text(c, "Sukimi").FontSize(24).Bold()
-		ui.Text(c, "版本 "+appVersion).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
-	})
-	for _, r := range []struct{ label, hint, button string }{
-		{"检查更新", "从 GitHub Releases 查有没有新版本，有的话下载安装包", "检查更新"},
-		{"数据目录", "设置和加密后的登录凭据存在这里", "打开文件夹"},
-		{"开源许可", "Sukimi 用到的开源组件（mygo、Lucide 图标等）和它们的许可", "查看"},
-	} {
-		settingRow(c, r.label, r.hint, func() {
-			softButton(c, r.button).OnClick(func() {
-				if r.label == "数据目录" {
-					a.openDataDirectory()
-				} else {
-					todo(c, r.label)
-				}
-			})
-		})
-	}
 }
 
 func (a *app) openDataDirectory() {

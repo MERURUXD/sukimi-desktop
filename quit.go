@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"github.com/egoist/mygo"
 	"time"
 )
@@ -13,7 +15,9 @@ type shell struct {
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
 	openDataDir      func() error
-	saveCover        func(mygo.SaveDialogOptions) (string, error)
+	checkUpdate      func(context.Context) (clientUpdate, error)  // nil 时用 checkClientUpdate；测试换成假的
+	saveCover        func(mygo.SaveDialogOptions) (string, error) // 存文件对话框，nil 时用 mygo.Dialog.Save
+	openFile         func(mygo.OpenDialogOptions) ([]string, error)
 	notify           func(id, title, body string)
 	// 自绘的窗口按钮用；close 和点系统的关闭一样，会经过 OnClose（缩到托盘或退出）
 	minimize, toggleMaximize, close func()

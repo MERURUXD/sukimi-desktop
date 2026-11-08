@@ -107,6 +107,14 @@ type app struct {
 
 	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	downloadSettings          *downloadSettingsState
+	libSrc                    *libSrcSettings
+	dlSaving                  string                // 下载设置正在写或写失败的那一组，错误行跟着它
+	settingTexts              map[string]*textDraft // 设置里输入框还没保存的字，见 settingText
+	clientUpdate              *aboutUpdate
+	syncView                  *syncView
+	backupView                *backupView
+	syncBackend               syncSettingsBackend // 测试换成假的；nil 时走服务端
+	licensesOpen              bool
 	settingsTab, settingsBack string
 	settingsSeen              string // 上一帧显示的设置分栏
 	settingsFresh             bool   // 这一帧刚切到当前分栏
@@ -175,7 +183,7 @@ func (a *app) resetSession() {
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.migration, a.migrationSearch, a.migSheet = nil, nil, nil
-	a.downloadSettings = nil
+	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
