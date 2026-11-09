@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/egoist/mygo/ui"
 )
 
 // sourcePanelHarness 进虚构图源，打开筛选面板等它载入。
@@ -71,7 +72,8 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	h, p := sourcePanelHarness(t)
 	h.click("奇数")
 	h.until("草稿", func() bool { return p.filters.draft["4"].index == 2 })
-	h.click("筛选")
+	// 面板盖在按钮上（从按钮里长出来），用 Esc 关
+	h.tt.Key(0, ui.KeyEscape)
 	h.until("关掉", func() bool { return !p.filters.editing })
 	if len(p.filters.applied) != 0 || p.tab != 0 {
 		t.Fatal("关掉面板却应用了草稿")

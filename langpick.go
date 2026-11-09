@@ -13,8 +13,9 @@ import (
 // 「多语言」不进筛选，选哪种语言都显示。
 type langFilter struct {
 	chosen bool
-	picked []string // langGroup 的结果，按勾选的先后
-	open   bool     // 面板开着
+	picked []string  // langGroup 的结果，按勾选的先后
+	open   bool      // 面板开着
+	motion popMotion // 面板从按钮里长出来、缩回去的进度
 }
 
 func (f *langFilter) current(def []string) []string {
@@ -78,35 +79,48 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	default:
 		text = strconv.Itoa(len(cur)) + " 种语言"
 	}
-	b := glassButton(ui.ButtonBase(c.Key("langpick")).Label("语言："+text).Height(32).Padding(0, 14, 0, 12).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center), t, f.open).Children(func() {
-		ui.Icon(c, iconGlobe).Size(15, 15)
-		ui.Text(c, text).FontSize(13).SingleLine()
-	})
+	// 只有图标，像书库的筛选：从按钮里长出面板的按钮不带字，字在变形时没处放。
+	// 只看部分语言时染灰，右上角带选了几种；选的是什么在悬停提示和读屏名字里
+	narrowed := len(cur) > 0
+	b := glassButton(iconPill(c.Key("langpick"), "语言："+text, iconGlobe).Size(32, 32).Shrink(0), t, narrowed)
+	if narrowed {
+		b.Children(func() {
+			s := strconv.Itoa(len(cur))
+			ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
+				Children(func() { ui.Text(c, s).FontSize(10).FontWeight(600).TextColor(t.Background) })
+		})
+	}
 	if b.Clicked() {
 		f.open = !f.open
 	}
-	ui.PopoverBase(c, b, &f.open, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(12, 0, 0, 0)
-		navGlass(panel.Width(380).MaxHeight(480).Radius(sheetR).Padding(20, 16, 18).Gap(10), t, true).Label("选择语言")
-		ui.Text(c, "显示这些语言").FontSize(12).FontWeight(600).TextColor(t.Text).Opacity(0.88)
-		ui.Scroll(c).Shrink(1).Children(func() {
-			ui.Row(c).Gap(6).Wrap().Children(func() {
-				for _, lc := range counts {
-					on := slices.Contains(cur, lc.lang)
-					if countChip(c, langName(lc.lang), lc.n, on).Clicked() {
-						f.toggle(lc.lang, def)
+	// 面板盖在按钮上，左上角对齐，从按钮里长出来，跟书库的筛选一样
+	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconGlobe).Size(15, 15) }}
+	if narrowed {
+		src.fill = glassTintFill(glassOnTint(t))
+	}
+	popMorph(c, b, &f.open, &f.motion, src, sheetR, func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label("选择语言")
+	}, func() {
+		ui.Column(c).Shrink(1).MinHeight(0).Padding(20, 16, 18).Gap(10).Children(func() {
+			ui.Text(c, "显示这些语言").FontSize(12).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+			ui.Scroll(c).Shrink(1).Children(func() {
+				ui.Row(c).Gap(6).Wrap().Children(func() {
+					for _, lc := range counts {
+						on := slices.Contains(cur, lc.lang)
+						if countChip(c, langName(lc.lang), lc.n, on).Clicked() {
+							f.toggle(lc.lang, def)
+						}
 					}
+				})
+			})
+			ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
+				if softButton(c, "全部语言").Clicked() {
+					f.picked, f.chosen = nil, true
+				}
+				if def != nil && softButton(c, "恢复默认").Clicked() {
+					f.picked, f.chosen = nil, false
 				}
 			})
-		})
-		ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-			if softButton(c, "全部语言").Clicked() {
-				f.picked, f.chosen = nil, true
-			}
-			if def != nil && softButton(c, "恢复默认").Clicked() {
-				f.picked, f.chosen = nil, false
-			}
 		})
 	})
 }

@@ -22,6 +22,7 @@ type sourcePage struct {
 	searchActive bool
 	filters      sourceFilterState
 	filterInputs map[string]*string // 筛选面板里文字条件的输入框，开面板和重置时清掉
+	filterMotion popMotion          // 筛选面板从按钮里长出来、缩回去的进度
 	requestKey   string
 
 	items   []*manga

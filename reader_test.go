@@ -283,7 +283,7 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 	h := progressHarness(t, 1)
 	h.fake.Pages = 5
 	h.read("第 1 话 · 已读")
-	h.click("虚构作品 1 · 第 1 话")
+	h.click("换话")
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 2 话 · 读到第 3 页") })
 	if !h.tt.HasText("第 1 话 · 在读") || !h.tt.HasText("第 3 话 · 未读") {
 		t.Errorf("菜单项不对：%q", h.tt.Texts())
@@ -307,7 +307,7 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 // 弹层开着时 Esc 先关弹层，点外面只关弹层、不翻页；开着时顶栏不自动藏。
 func TestReaderPopoversCloseFirst(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.click("虚构作品 2 · 第 1 话")
+	h.click("换话")
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 1 话 · 在读") })
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
@@ -315,7 +315,7 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 		t.Fatalf("Esc 没先关菜单：界面 %v，文字 %q", h.a.screen, h.tt.Texts())
 	}
 	// 菜单开着时直接点「阅读设置」，一下就换成设置面板
-	h.click("虚构作品 2 · 第 1 话")
+	h.click("换话")
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 1 话 · 在读") })
 	h.click("阅读设置")
 	h.until("设置面板", func() bool { return h.tt.HasText("翻页回到整页") && !h.tt.HasText("第 1 话 · 在读") })
@@ -412,5 +412,27 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 	h.until("多预载一页", func() bool { return r.pages[ahead].loading || r.pages[ahead].image != nil })
 	if r.index != 0 {
 		t.Errorf("第一页还看得见，当前页却成了第 %d 页", r.index+1)
+	}
+}
+
+// 换话菜单从换话钮里长出来；长好后鼠标还停在按钮上，按钮的提示不能冒出来把菜单顶掉
+// （mygo 里提示一出来，挂在同一个按钮上的弹层就不画了）。
+func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Move(600, 300)
+	h.tt.Advance(time.Second)
+	h.click("换话")
+	h.tt.Advance(2 * time.Second)
+	item, ok := h.tt.Find("第 2 话 · 已读")
+	if !ok || h.a.reader.pop != popChapters {
+		t.Fatalf("换话菜单没开着：%q", h.tt.Texts())
+	}
+	img := h.tt.Image()
+	// 菜单是一块浅色玻璃，跟阅读器的底色分得开
+	in, out := img.RGBAAt(int(item.X+item.W/2), int(item.Y+item.H/2)), img.RGBAAt(500, 500)
+	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
+	if d(in.R, out.R)+d(in.G, out.G)+d(in.B, out.B) < 9 {
+		t.Errorf("换话菜单在排版里却没画出来：菜单处 %v，底色 %v", in, out)
 	}
 }

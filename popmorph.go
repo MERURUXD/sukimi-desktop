@@ -293,7 +293,12 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			content().Opacity(0).Children(body)
 			return
 		}
-		anchor.Opacity(0)
+		// 变形时按钮由水滴代替，先藏起来；长好（或只淡入淡出）后面板盖着按钮才藏，
+		// 像阅读器顶栏那样面板在按钮下面的，按钮照常显示
+		covered := box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H
+		if covered || !reduce && !settled {
+			anchor.Opacity(0)
+		}
 		if reduce {
 			p.Transition(ui.ElementTransition{Exit: &ui.Motion{Opacity: 0}, ExitDuration: 150 * time.Millisecond})
 			navGlass(ui.Box(c).Absolute().Left(0).Top(0).Size(box.W, box.H).Radius(radius), t, true).Opacity(alpha)

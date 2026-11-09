@@ -64,8 +64,10 @@ type reader struct {
 	barHovered bool
 	px, py     float32
 
-	pop    readerPop
-	chList ui.ListState // 换话菜单
+	pop       readerPop
+	chList    ui.ListState // 换话菜单
+	chMotion  popMotion    // 换话菜单从话名按钮里长出来、缩回去的进度
+	setMotion popMotion    // 阅读设置从设置按钮里长出来、缩回去的进度
 	// seek 绑在一话页数太多时代替分段的滑条上，只在换了页时跟着改：
 	// 每帧按当前页重设的话，拖动的值还没送到 OnChange 就被盖掉了
 	seek float64
@@ -488,6 +490,7 @@ func (a *app) stripInput(ev ui.InputEvent) bool {
 
 var (
 	iconDown      = lucide(`<path d="m6 9 6 6 6-6"/>`)
+	iconChapters  = lucide(`<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>`)
 	iconPaged     = lucide(`<rect width="12" height="20" x="6" y="2" rx="2"/>`)
 	iconStrip     = lucide(`<path d="M3 2h18"/><rect width="18" height="12" x="3" y="6" rx="2"/><path d="M3 22h18"/>`)
 	iconDir       = lucide(`<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>`)
@@ -651,10 +654,15 @@ func (a *app) stripView(c *ui.Context) {
 	}
 }
 
-// barIcon 是浮层条里的圆形图标按钮；on 是选中，铺一层淡底。
+// barIcon 是浮层条里的圆形图标按钮，悬停提示 label；on 是选中，铺一层淡底。
 func barIcon(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	return barIconBase(c, label, icon, size, on).Tooltip(label)
+}
+
+// barIconBase 同 barIcon，不带悬停提示。
+func barIconBase(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
+	b := ui.ButtonBase(c.Key(label)).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
 		Children(func() { ui.Icon(c, icon).Size(size, size) })
 	switch {
 	case on:
@@ -675,11 +683,11 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	r, t := a.reader, c.Theme()
 	p := r.pages[r.index]
 	chName := r.d.chapters[p.ch].name
-	var title, tools ui.Element
+	var left, chapters, tools, settings ui.Element
 	row := ui.Row(c).Absolute().Top(edge).Left(edge).Right(14 + capsW + sideGap).Height(barH).Gap(12).DragWindow()
 	row.Children(func() {
 		// 玻璃的 1 像素边算在尺寸里，内边距少 1，和窗口按钮胶囊一样
-		left := ui.Row(c).MaxWidth(520).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
+		left = ui.Row(c).MaxWidth(520).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
 			AlignItems(ui.Center).DragWindow()
 		navGlass(left, t, false).Children(func() {
 			barIcon(c, "返回", iconBack, 22, false).Tooltip("返回（Esc）").OnClick(a.closeReader)
@@ -688,27 +696,20 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 					ui.Image(c, r.d.m.image).Fill().Fit(ui.Cover)
 				}
 			})
-			// 名字就是按钮上的两行字，读屏和测试找得到「书名 · 话名」
-			title = ui.ButtonBase(c.Key("换话")).Label(r.d.m.title+" · "+chName).Tooltip("换话").Height(barBtn).
-				MinWidth(0).Shrink(1).Padding(0, 14, 0, 6).Radius(barBtn / 2).Justify(ui.Start)
-			switch {
-			case r.pop == popChapters:
-				title.Background(navSelected(t))
-			case title.Hovered():
-				title.Background(rowHover)
-			}
-			title.OnClick(func() {
+			// 书名和话名只是字，读屏和测试按「书名 · 话名」找得到；换话用后面的图标钮，菜单从它里面长出来
+			// （会变形弹出面板的按钮不带字）
+			ui.Column(c).Label(r.d.m.title+" · "+chName).MinWidth(0).Shrink(1).Padding(0, 6).Gap(1).Children(func() {
+				ui.Text(c, r.d.m.title).FontSize(14).FontWeight(700).SingleLine()
+				ui.Text(c, chName).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			})
+			chapters = barIconBase(c, "换话", iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {
 				r.toggle(popChapters)
 				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, ui.Center)
-			}).Children(func() {
-				ui.Column(c).MinWidth(0).Shrink(1).Gap(1).Children(func() {
-					ui.Text(c, r.d.m.title).FontSize(14).FontWeight(700).SingleLine()
-					ui.Row(c).MinWidth(0).Gap(3).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, chName).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
-						ui.Icon(c, iconDown).Size(12, 12).TextColor(t.TextMuted).Shrink(0)
-					})
-				})
 			})
+			// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
+			if r.chMotion.phase == popClosed {
+				chapters.Tooltip("换话")
+			}
 			notice := r.notice
 			if r.bookmarkError != "" {
 				notice = r.bookmarkError
@@ -746,31 +747,46 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 				ui.Text(c, readingModes[pick(readingModes, dir)].label).FontSize(13).FontWeight(600).SingleLine()
 			})
 			barDivider(c)
-			barIcon(c, "阅读设置", iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
+			settings = barIconBase(c, "阅读设置", iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
+			if r.setMotion.phase == popClosed {
+				settings.Tooltip("阅读设置")
+			}
 		})
 	})
-	a.chapterMenu(c, title)
-	a.readerSettings(c, tools)
+	a.chapterMenu(c, left, chapters)
+	a.readerSettings(c, tools, settings)
 	return row
 }
 
-// popover 把弹层的枚举接到 PopoverBase 的开关上：点外面、按 Esc 时 PopoverBase 当场关掉开关，这里跟着关。
-func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, fn func(panel ui.Element)) {
+// popover 把弹层的枚举接到 popMorph 的开关上：点外面、按 Esc 时当场关掉开关，这里跟着关。
+// 面板从 anchor 那颗按钮里长出来；顶栏的按钮不是玻璃，水滴的底是按钮此刻的底色，glyph 画按钮上的东西。
+func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *popMotion, glyph func(), radius float32,
+	panel func(p ui.Element), body func()) {
+	t := c.Theme()
 	open := r.pop == which
-	ui.PopoverBase(c, anchor, &open, fn)
+	src := popSource{fill: ui.Transparent, glyph: glyph}
+	switch {
+	case open:
+		src.fill = navSelected(t)
+	case anchor.Hovered():
+		src.fill = rowHover
+	}
+	popMorph(c, anchor, &open, m, src, radius, panel, body)
 	if !open && r.pop == which {
 		r.pop = popNone
 	}
 }
 
-// chapterMenu 是点话名弹出的换话菜单，新的在上。点了换到那一话，读了一半的从上次那页接着看。
-func (a *app) chapterMenu(c *ui.Context, anchor ui.Element) {
+// chapterMenu 是点换话钮弹出的换话菜单，新的在上，在左块下面左对齐，从换话钮里长出来。
+// 点了换到那一话，读了一半的从上次那页接着看。
+func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 	r, t := a.reader, c.Theme()
 	chs := r.d.chapters
 	cur := r.pages[r.index].ch
-	r.popover(c, popChapters, anchor, func(panel ui.Element) {
-		// 顶边离顶栏底边 8：话名按钮的底边离条底还有 barPad
-		navGlass(panel.Margin(barPad+8, 0, 0, 0).Width(menuW).Padding(menuPad-1).Radius(menuR), t, false).Label("换话")
+	glyph := func() { ui.Icon(c, iconChapters).Size(20, 20) }
+	r.popover(c, popChapters, anchor, &r.chMotion, glyph, menuR, func(panel ui.Element) {
+		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label("换话菜单")
+	}, func() {
 		h := min(menuMaxH-2*menuPad, float32(len(chs)*menuRowH))
 		ui.List(c, &r.chList, len(chs), func(row int) {
 			i := len(chs) - 1 - row
@@ -808,16 +824,24 @@ func (a *app) chapterMenu(c *ui.Context, anchor ui.Element) {
 					ui.Text(c, status).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0)
 				}
 			})
-		}).Height(h)
+		}).Height(h).Margin(menuPad - 1)
 	})
 }
 
 // readerSettings 是阅读设置面板，在右块下面右对齐：长条时调宽度，分页时说明怎么缩放。
-func (a *app) readerSettings(c *ui.Context, tools ui.Element) {
+// 面板从 anchor（设置按钮）里长出来。
+func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
+	r := a.reader
+	glyph := func() { ui.Icon(c, iconSettings2).Size(20, 20) }
+	r.popover(c, popSettings, anchor, &r.setMotion, glyph, sheetR, func(panel ui.Element) {
+		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(300).Label("阅读设置")
+	}, func() { a.readerSettingsBody(c) })
+}
+
+// readerSettingsBody 是阅读设置面板里的东西。
+func (a *app) readerSettingsBody(c *ui.Context) {
 	r, t := a.reader, c.Theme()
-	r.popover(c, popSettings, tools, func(panel ui.Element) {
-		navGlass(panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(300).
-			Padding(panelPad-1).Gap(14).Radius(sheetR), t, true).Label("阅读设置")
+	ui.Column(c).Padding(panelPad - 1).Gap(14).Children(func() {
 		ui.Text(c, "阅读设置").FontSize(15).FontWeight(700)
 		if r.mode != "strip" {
 			ui.Text(c, "Ctrl + 滚轮或双指捏合缩放，放大后拖动；翻页回到整页").FontSize(12).TextColor(t.TextMuted).Wrap()

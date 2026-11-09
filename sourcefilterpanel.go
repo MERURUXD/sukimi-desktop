@@ -10,8 +10,8 @@ import (
 
 var iconArrowDown = lucide(`<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`)
 
-// sourceFilterButton 是图源页控件条里的「筛选」：设了条件或面板开着时是选中的底色，后面带设了几项。
-// 面板里改的是草稿，点「显示结果」才生效；点外面、Esc 或再点按钮都是关掉不生效，和书库的筛选一样。
+// sourceFilterButton 是图源页控件条里的筛选圆钮，跟书库的一样：设了条件时染灰，右上角带设了几项。
+// 面板里改的是草稿，点「显示结果」才生效；点外面或 Esc 是关掉不生效。
 func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	t := c.Theme()
 	n := countSourceFilterChanges(p.filters.applied)
@@ -19,17 +19,14 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	if n > 0 {
 		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
 	}
-	b := glassButton(ui.ButtonBase(c.Key("srcfilter")).Label(label).Height(32).Padding(0, 14, 0, 12).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center), t, n > 0 || p.filters.editing)
-	b.Children(func() {
-		ui.Icon(c, iconFilter).Size(15, 15)
-		ui.Text(c, "筛选").FontSize(13).FontWeight(500).SingleLine()
-		if n > 0 {
+	b := glassButton(iconPill(c.Key("srcfilter"), label, iconFilter).Size(32, 32).Shrink(0), t, n > 0)
+	if n > 0 {
+		b.Children(func() {
 			s := strconv.Itoa(n)
-			ui.Box(c).MinWidth(18).Height(18).Padding(0, 5).Radius(9).Center().Background(t.Text).
-				Children(func() { ui.Text(c, s).FontSize(11).FontWeight(600).TextColor(t.Background) })
-		}
-	})
+			ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
+				Children(func() { ui.Text(c, s).FontSize(10).FontWeight(600).TextColor(t.Background) })
+		})
+	}
 	if b.Clicked() {
 		if p.filters.editing {
 			p.cancelSourceFilters()
@@ -39,10 +36,14 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 			a.menu = nil
 		}
 	}
-	ui.PopoverBase(c, b, &p.filters.editing, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(12, 0, 0, 0)
-		a.sourceFilterPanel(c, p, panel)
-	})
+	// 面板盖在按钮上，右上角对齐，从按钮里长出来，跟书库的筛选一样
+	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) }}
+	if n > 0 {
+		src.fill = glassTintFill(glassOnTint(t))
+	}
+	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, 24, func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(380).MaxHeight(560).Label("筛选" + p.src.name)
+	}, func() { a.sourceFilterPanel(c, p) })
 }
 
 // countSourceFilterChanges 数改了几项；分组里的按里面改的那一项算。
@@ -59,10 +60,10 @@ func countSourceFilterChanges(changes []api.FilterChangeInput) int {
 
 // sourceFilterPanel 是图源的筛选面板。条件由图源扩展给出，种类和层级各家不同，这里按类型画：
 // 排序是带方向的胶囊，选项少的单选用分段、多的用胶囊，三态和勾选是胶囊，文字是输入框，分组带小标题。
-func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage, panel ui.Element) {
+// 外面的玻璃和大小由 sourceFilterButton 里的 popMorph 给。
+func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	t := c.Theme()
 	st := &p.filters
-	navGlass(panel.Width(380).MaxHeight(560).Radius(24).Clip(), t, true).Label("筛选" + p.src.name)
 	if !st.loaded {
 		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if st.err != "" && !st.loading {
