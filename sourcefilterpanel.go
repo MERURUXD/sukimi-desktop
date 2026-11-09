@@ -24,7 +24,7 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	if n > 0 || p.filters.editing {
 		b.Background(navSelected(t))
 	} else if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+		b.Background(hoverFill(t))
 	}
 	b.Children(func() {
 		ui.Icon(c, iconFilter).Size(15, 15)

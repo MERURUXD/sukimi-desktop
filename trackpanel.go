@@ -483,7 +483,7 @@ func chipButton(c *ui.Context, label string, do func()) {
 	b := ui.ButtonBase(c.Key("chip-"+label)).Label(label).Height(32).Padding(0, 14).Radius(16).Background(fillColor(t)).
 		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine() })
 	if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+		b.Background(hoverFill(t))
 	}
 	b.OnClick(do)
 }

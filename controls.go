@@ -15,6 +15,11 @@ func fillColor(t *ui.Theme) ui.Color {
 	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.22, 0.12))
 }
 
+// hoverFill 是胶囊控件悬停时的底。
+func hoverFill(t *ui.Theme) ui.Color {
+	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2))
+}
+
 // trackColor 是进度条、评分柱这类的空槽。
 func trackColor(t *ui.Theme) ui.Color {
 	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2))
@@ -54,7 +59,7 @@ func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 			ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
 		})
 	if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(c.Theme().Dark, 0.32, 0.2)))
+		b.Background(hoverFill(c.Theme()))
 	}
 	return b
 }
@@ -65,7 +70,7 @@ func softButton(c *ui.Context, label string) ui.Element {
 	b := ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 16).Radius(16).Background(fillColor(t)).
 		Children(func() { ui.Text(c, label).FontSize(13).SingleLine() })
 	if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+		b.Background(hoverFill(t))
 	}
 	return b
 }
@@ -75,7 +80,7 @@ func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 	b := ui.ButtonBase(c).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Background(fillColor(c.Theme())).
 		Children(func() { ui.Icon(c, icon).Size(15, 15) })
 	if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(c.Theme().Dark, 0.32, 0.2)))
+		b.Background(hoverFill(c.Theme()))
 	}
 	return b
 }

@@ -301,7 +301,7 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 		back := ui.ButtonBase(c).Label("返回浏览").Tooltip("返回（Alt+←）").Absolute().Left(pageLeft).Top(p.backY+2).
 			Size(32, 32).Radius(16).Center().Background(fillColor(c.Theme())).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
 		if back.Hovered() {
-			back.Background(ui.RGBA(128, 128, 128, pickAlpha(c.Theme().Dark, 0.32, 0.2)))
+			back.Background(hoverFill(c.Theme()))
 		}
 		back.OnClick(a.closeSource)
 	}

@@ -50,7 +50,7 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 		ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
 	})
 	if b.Hovered() && !busy {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+		b.Background(hoverFill(t))
 	}
 	b.OnClick(func() { a.startLibraryAdd(m) })
 }
@@ -200,7 +200,7 @@ func softPill(c *ui.Context, label string) ui.Element {
 	b := ui.ButtonBase(c.Key("soft-"+label)).Label(label).Height(36).Padding(0, 16).Radius(18).Background(fillColor(t)).
 		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine() })
 	if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+		b.Background(hoverFill(t))
 	}
 	return b
 }

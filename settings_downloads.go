@@ -277,7 +277,7 @@ func (a *app) formatPick(c *ui.Context, key, label, shown string, off bool, item
 	if off {
 		b.Opacity(0.45)
 	} else if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+		b.Background(hoverFill(t))
 	}
 	if b.Clicked() && !off {
 		a.openMenuBelow(b, key, label, items())

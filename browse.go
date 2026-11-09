@@ -402,7 +402,7 @@ func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 				l := ui.ButtonBase(c.Key(label)).Label(s.name+" "+label).Height(28).Padding(0, 12).Radius(14).Background(fillColor(t)).
 					Children(func() { ui.Text(c, label).FontSize(12).SingleLine() })
 				if l.Hovered() {
-					l.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+					l.Background(hoverFill(t))
 				}
 				l.OnClick(func() { a.openSource(*s, kind) })
 			}

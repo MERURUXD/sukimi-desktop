@@ -517,7 +517,7 @@ func (a *app) loadFailed(c *ui.Context, u *updates) {
 		retry := ui.ButtonBase(c).Label("重试").Height(32).Padding(0, 16).Radius(16).Background(fillColor(t)).
 			Children(func() { ui.Text(c, "重试").FontSize(13) })
 		if retry.Hovered() {
-			retry.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+			retry.Background(hoverFill(t))
 		}
 		retry.OnClick(func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
 	})

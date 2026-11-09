@@ -86,7 +86,7 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	if f.open {
 		b.Background(navSelected(t))
 	} else if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2)))
+		b.Background(hoverFill(t))
 	}
 	if b.Clicked() {
 		f.open = !f.open
