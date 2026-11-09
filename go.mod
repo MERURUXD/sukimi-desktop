@@ -10,7 +10,7 @@ tool (
 require (
 	github.com/Khan/genqlient v0.8.1
 	github.com/coder/websocket v1.8.15
-	github.com/egoist/mygo v0.8.1
+	github.com/egoist/mygo v0.8.3
 	github.com/vektah/gqlparser/v2 v2.5.19
 	golang.org/x/mod v0.41.0
 	golang.org/x/text v0.43.0
