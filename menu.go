@@ -10,6 +10,8 @@ type popMenu struct {
 	label string  // 读屏用：「…的操作」
 	items []menuItem
 	hi    int // 方向键高亮的那一项
+	// ox、oy 是菜单从哪里长出来（窗口坐标）：右键的那一点，或按钮靠菜单的那个角
+	ox, oy float32
 }
 
 // menuItem 是菜单里的一项。separator 为真时是一条分隔（只占位置，不画线：设计约定不用分隔线）。
@@ -36,13 +38,14 @@ func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, 
 			x, y = b.X+px, b.Y+py
 		}
 	}
-	a.menu = &popMenu{key: key, x: x, y: y, label: label, items: items}
+	a.menu = &popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y}
 }
 
 // openMenuBelow 在按钮 e 下面打开菜单，右边和按钮对齐（「⋯」「更多」这类按钮用）。
 func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuItem) {
 	b := e.Bounds()
-	a.menu = &popMenu{key: key, x: b.X + b.W - popMenuW, y: b.Y + b.H + 4, label: label, items: items}
+	a.menu = &popMenu{key: key, x: b.X + b.W - popMenuW, y: b.Y + b.H + 4, label: label, items: items,
+		ox: b.X + b.W, oy: b.Y + b.H}
 }
 
 // rowMenu 给一行接上右键、菜单键和 Shift+F10，打开 items 那份菜单；返回这一行的菜单是不是开着。
@@ -99,6 +102,8 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 	ui.Overlay(c, func() {
 		panel := ui.Column(c.Key("popmenu")).Absolute().Left(x).Top(y).Width(popMenuW).Padding(menuPad - 1).Radius(menuR).Label(m.label)
 		navGlass(panel, t, false).Focus()
+		// 从 ox、oy 那一点放大淡入（菜单碰到窗口边让开后，那一点不一定在角上），关上时淡出。
+		popIn(c, panel.TransformOrigin(clamp01((m.ox-x)/popMenuW), clamp01((m.oy-y)/tall)), menuEnterScale, 0, menuExit)
 		panel.OnShortcut(0, ui.KeyEscape, close)
 		panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
 		panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })

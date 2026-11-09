@@ -81,7 +81,7 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 	t := c.Theme()
 	saving := op.phase == libraryAddSaving
 	ui.DialogBase(c, &op.sheet, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.35, 0.18)))
+		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(480).Padding(20, 12, 20, 12).Gap(0).Radius(sheetR), t, true).Label("书库里已有同名漫画")
 		sheetHead(c, "书库里已有同名漫画", func() { a.cancelLibraryAdd() })
 		where := "这一版"

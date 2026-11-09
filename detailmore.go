@@ -163,7 +163,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 	glassy := ui.RGBA(255, 255, 255, 0.14)
 	ch := max(200, min(680, h-160))
 	ui.DialogBase(c, &d.zoom, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.72))
+		sheetEnter(c, backdrop, panel, 0.72)
 		panel.Gap(18).AlignItems(ui.Center).Label("放大的封面")
 		ui.Image(c, d.m.image).Size(ch*3/4, ch).Fit(ui.Cover).Radius(coverR).Shadow(0, 30, 80, 0, ui.RGBA(0, 0, 0, 0.5)).
 			Label(d.m.title + " 的封面")

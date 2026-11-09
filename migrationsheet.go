@@ -84,7 +84,7 @@ func (a *app) migrationSheetView(c *ui.Context) {
 	}
 	t := c.Theme()
 	ui.DialogBase(c, &s.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.35, 0.18)))
+		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(600).MaxHeight(760).Padding(20, 12, 20, 12).Radius(sheetR), t, true).Label("迁移到其他图源")
 		m := a.migration
 		running := m != nil && m.phase == migrationRunning

@@ -15,7 +15,7 @@ func (a *app) closePromptView(c *ui.Context) {
 	}
 	t := c.Theme()
 	ui.DialogBase(c, &q.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.35, 0.18)))
+		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR), t, true).Label("关闭窗口时要怎么做")
 		ui.Text(c, "关闭窗口时要怎么做？").FontSize(18).Bold().Margin(0, 10)
 		ui.RadioGroup(c, func() {

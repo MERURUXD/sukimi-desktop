@@ -20,7 +20,7 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 		title = p.title + " 设置"
 	}
 	ui.DialogBase(c, &a.prefsOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.35, 0.18)))
+		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(560).MaxHeight(640).Padding(20, 12, 20, 12).Radius(sheetR), t, true).Label(title)
 		sheetHead(c, title, func() { a.prefsOpen = false })
 		ui.Scroll(c).Shrink(1).MinHeight(0).Margin(8, 0, 0, 0).Children(func() {
