@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,13 +31,13 @@ var (
 	iconClose    = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 )
 
-// navGlass 给导航层的浮层（侧栏、窗口按钮、返回、吸顶条）铺 mygo 的玻璃，加设计稿的亮边。不加阴影（11-09 用户定）：弹出面板从按钮里变形长出来时阴影跟不上形状，看着像另一块东西。
+// navGlass 给导航层的浮层（侧栏、窗口按钮、返回、吸顶条）铺玻璃（liquidglass.go），加设计稿的亮边。不加阴影（11-09 用户定）：弹出面板从按钮里变形长出来时阴影跟不上形状，看着像另一块东西。
 // 玻璃边上一像素的高光在浅色模式的白底上是一圈灰线，用一圈接近白的边盖住（边画在玻璃上面）；
 // 深色模式下是很淡的亮边。large 是侧栏这种大块面板，Clarity 0.5 让底下的封面色透得更多。
 func navGlass(e ui.Element, t *ui.Theme, large bool) ui.Element {
-	g := glass.Glass{}
+	g := liquid{}
 	if large {
-		g.Clarity = 0.5
+		g.clarity = gooClarity
 	}
 	return e.Material(g).Border(1, glassEdge(t))
 }

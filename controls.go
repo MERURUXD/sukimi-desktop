@@ -1,7 +1,6 @@
 package main
 
 import (
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,9 +22,9 @@ func fillColor(t *ui.Theme) ui.Color {
 // 悬停、按下由玻璃自己亮边、微微胀大（禁用的按钮不算悬停，也就不亮）；on 是选中（如已设筛选、正在多选、
 // 菜单开着），玻璃染一层灰。
 func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
-	g := glass.Glass{Interactive: true}
+	g := liquid{interactive: true}
 	if on {
-		g.Tint = glassOnTint(t)
+		g.tint = glassOnTint(t)
 	}
 	return b.Background(ui.Transparent).Material(g).Border(1, glassEdge(t))
 }

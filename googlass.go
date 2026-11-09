@@ -8,8 +8,8 @@ import (
 // gooGlass 是弹出面板变形时的玻璃：面板那块和带图标的水滴粘成一整块，靠近时边缘平滑地融在一起，
 // 像 FlClash（prism_ui）那样。mygo 的 glass.Group 也能粘，但它按最小的一块（水滴）算材质，
 // 几乎不模糊，跟长好后的面板（navGlass）对不上，也没有亮边、每块只能一个圆角；这里照它的写法
-// 自己画：材质按面板那块的大小算，跟 navGlass 的 glass.Glass{Clarity: 0.5} 一样，亮边画在着色器里。
-// 材质的数值和透镜、色调的算法照 mygo plugins/glass（MIT，许可证见第三方清单里 mygo 那段）。
+// 自己画：材质按面板那块的大小算，跟 navGlass 的大块玻璃一样读 glassMaterial（liquidglass.go），亮边画在着色器里。
+// 透镜、色调的算法照 mygo plugins/glass（MIT，许可证见第三方清单里 mygo 那段）。
 //
 // 元素的盒子要正好包住两块（加上粘连鼓出来的余量），两块的位置相对这个盒子。
 type gooGlass struct {
@@ -41,16 +41,8 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	}
 	s := p.Scale()
 	// 材质按两块里大的那块算：刚开时面板那块比水滴小，水滴就是按钮，得跟按钮的玻璃一样
-	m := gooMaterial(max(min(g.platter.W, g.platter.H), min(g.drop.W, g.drop.H)), gooClarity, p.Theme().Dark)
-	if g.hover > 0 {
-		m.rim = min(m.rim+0.18*g.hover, 1)
-		m.low = min(m.low+0.02*g.hover, 1)
-		m.high = min(m.high+0.02*g.hover, 1)
-	}
-	if p.Preferences().HighContrast {
-		m.rim = min(m.rim+0.15, 1)
-		m.rimWidth = max(m.rimWidth, 1.5)
-	}
+	m := glassMaterial(max(min(g.platter.W, g.platter.H), min(g.drop.W, g.drop.H)), gooClarity, p.Theme().Dark)
+	m = m.lifted(g.hover, p.Preferences().HighContrast)
 	rect := func(r ui.Rect) []float32 { return []float32{r.X, r.Y, r.W, r.H} }
 	gooShader.Draw(p, box, shader.Options{
 		Uniforms: map[string]any{
@@ -72,42 +64,6 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 		},
 		BackdropBlur: m.blur,
 	})
-}
-
-// gooTone 是材质的一项在清晰度 0、0.5、1 时的值，照 glass 的 paneTone。
-type gooTone struct{ frost, mid, clear float32 }
-
-func (v gooTone) at(k float32) float32 {
-	if k <= 0.5 {
-		return v.frost + (v.mid-v.frost)*k*2
-	}
-	return v.mid + (v.clear-v.mid)*(k-0.5)*2
-}
-
-// gooParams 是材质，长度都按 DIP 算：模糊、透镜宽、边上亮多少和多宽、黑白映射到的亮度和曲线、饱和度。
-type gooParams struct {
-	blur, bezel, rim, rimWidth   float32
-	low, high, curve, saturation float32
-}
-
-// gooMaterial 照 glass 的 paneMaterial（Regular 样式）：短边 side DIP、清晰度 k 的一块玻璃。
-// 一百以内是控件的磨砂，两百以上是大面板的清晰度，中间平滑过渡。
-func gooMaterial(side, k float32, dark bool) gooParams {
-	f := min(max((side-100)/100, 0), 1)
-	f = f * f * (3 - 2*f)
-	at := func(v gooTone) float32 { return v.frost + (v.at(k)-v.frost)*f }
-	p := gooParams{
-		bezel:    min(at(gooTone{36, 48, 48}), side/2),
-		rim:      at(gooTone{0.35, 0.5, 0.5}),
-		rimWidth: 1,
-		blur:     min(max(side*0.035, 1), at(gooTone{10, 5, 2})),
-	}
-	if dark {
-		p.low, p.high, p.curve, p.saturation = at(gooTone{0.15, 0.15, 0.1}), at(gooTone{0.51, 0.6, 0.85}), 2, 2.2
-	} else {
-		p.low, p.high, p.curve, p.saturation = at(gooTone{0.541, 0.35, 0.2}), 1, 1.2, 1
-	}
-	return p
 }
 
 // gooBounds 是包住两块的盒子（相对它们所在的坐标），多留出粘连鼓出来的地方。
