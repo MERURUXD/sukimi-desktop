@@ -1,6 +1,9 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/ui"
+)
 
 // 内容层的圆角，各页引用（导航层的在 chrome.go）。按钮、输入框、分段控件都是胶囊，圆角 = 高的一半。
 const (
@@ -15,10 +18,20 @@ func fillColor(t *ui.Theme) ui.Color {
 	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.22, 0.12))
 }
 
-// hoverFill 是胶囊控件悬停时的底。
-func hoverFill(t *ui.Theme) ui.Color {
-	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.2))
+// glassButton 是胶囊按钮的底：一小块玻璃（11-09 起全应用的胶囊按钮都用，像 FlClash 的按钮），
+// 跟导航层玻璃同一种材质、亮边和阴影，按钮弹出的面板变形时就是同一块玻璃长大，不用另装底色。
+// 悬停、按下由玻璃自己亮边、微微胀大（禁用的按钮不算悬停，也就不亮）；on 是选中（如已设筛选、正在多选、
+// 菜单开着），玻璃染一层灰。
+func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
+	g := glass.Glass{Interactive: true}
+	if on {
+		g.Tint = glassOnTint(t)
+	}
+	return glassShadow(b.Background(ui.Transparent).Material(g).Border(1, glassEdge(t)), t)
 }
+
+// glassOnTint 是选中的玻璃按钮染的灰。
+func glassOnTint(t *ui.Theme) ui.Color { return navSelected(t) }
 
 // trackColor 是进度条、评分柱这类的空槽。
 func trackColor(t *ui.Theme) ui.Color {
@@ -53,36 +66,24 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 
 // pill 是带图标和字的胶囊按钮，次要操作用。
 func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	b := ui.ButtonBase(c).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18).Background(fillColor(c.Theme())).
+	return glassButton(ui.ButtonBase(c).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), c.Theme(), false).
 		Children(func() {
 			ui.Icon(c, icon).Size(14, 14)
 			ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
 		})
-	if b.Hovered() {
-		b.Background(hoverFill(c.Theme()))
-	}
-	return b
 }
 
 // softButton 是只有字的次要按钮，设置页一行右边用。
 func softButton(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 16).Radius(16).Background(fillColor(t)).
+	return glassButton(ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
 		Children(func() { ui.Text(c, label).FontSize(13).SingleLine() })
-	if b.Hovered() {
-		b.Background(hoverFill(t))
-	}
-	return b
 }
 
 // iconPill 是只有图标的圆按钮，悬停显示 label。
 func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center().Background(fillColor(c.Theme())).
+	return glassButton(ui.ButtonBase(c).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center(), c.Theme(), false).
 		Children(func() { ui.Icon(c, icon).Size(15, 15) })
-	if b.Hovered() {
-		b.Background(hoverFill(c.Theme()))
-	}
-	return b
 }
 
 // todo 是还没做的功能点了之后的提示：界面先照设计稿画出来，功能之后补。

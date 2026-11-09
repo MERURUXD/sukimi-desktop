@@ -495,10 +495,7 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 			sort = "排序：从第 1 话开始"
 		}
 		iconPill(c, sort, iconSort).OnClick(func() { d.asc = !d.asc })
-		multi := iconPill(c, "多选", iconMulti).Checked(d.picking)
-		if d.picking {
-			multi.Background(t.Text).TextColor(t.Background)
-		}
+		multi := glassButton(iconPill(c, "多选", iconMulti).Checked(d.picking), t, d.picking)
 		if multi.Clicked() {
 			d.togglePicking()
 		}
@@ -665,7 +662,7 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR), t, true).Label("简介")
 		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 			ui.Text(c, d.m.title).FontSize(18).Bold().Wrap().Grow(1).MinWidth(0)
-			close := ui.ButtonBase(c).Label("关闭简介").Size(30, 30).Radius(15).Center().Background(fillColor(t)).
+			close := glassButton(ui.ButtonBase(c).Label("关闭简介").Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {
 				d.sheet = false

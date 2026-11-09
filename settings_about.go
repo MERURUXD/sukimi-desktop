@@ -111,7 +111,7 @@ func (a *app) licensesSheet(c *ui.Context) {
 		navGlass(panel.Width(620).MaxHeight(560).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR), t, true).Label("开源许可")
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "开源许可").FontSize(18).Bold().Grow(1)
-			close := ui.ButtonBase(c).Label("关闭开源许可").Size(30, 30).Radius(15).Center().Background(fillColor(t)).
+			close := glassButton(ui.ButtonBase(c).Label("关闭开源许可").Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {
 				a.licensesOpen = false

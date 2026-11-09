@@ -514,11 +514,8 @@ func (a *app) loadFailed(c *ui.Context, u *updates) {
 	t := c.Theme()
 	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
 		ui.Text(c, u.err).FontSize(14).Wrap()
-		retry := ui.ButtonBase(c).Label("重试").Height(32).Padding(0, 16).Radius(16).Background(fillColor(t)).
+		retry := glassButton(ui.ButtonBase(c).Label("重试").Height(32).Padding(0, 16).Radius(16), t, false).
 			Children(func() { ui.Text(c, "重试").FontSize(13) })
-		if retry.Hovered() {
-			retry.Background(hoverFill(t))
-		}
 		retry.OnClick(func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
 	})
 }
@@ -571,8 +568,9 @@ func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
 		check := ui.ButtonBase(c).Height(32).Padding(0, 16, 0, 13).Gap(7).Radius(16).Shrink(0)
 		switch {
 		case running:
-			label, bg, fg = "检查中…", fillColor(t), t.TextMuted
-			check.Disabled(true)
+			// 检查中换成禁用的玻璃按钮，跟书库那颗检查更新一样
+			label, bg, fg = "检查中…", ui.Transparent, t.TextMuted
+			glassButton(check, t, false).Disabled(true)
 		case check.Hovered():
 			bg = t.AccentHover
 		}

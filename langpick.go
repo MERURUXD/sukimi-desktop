@@ -78,16 +78,11 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	default:
 		text = strconv.Itoa(len(cur)) + " 种语言"
 	}
-	b := ui.ButtonBase(c.Key("langpick")).Label("语言："+text).Height(32).Padding(0, 14, 0, 12).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
+	b := glassButton(ui.ButtonBase(c.Key("langpick")).Label("语言："+text).Height(32).Padding(0, 14, 0, 12).Gap(6).Radius(16).Shrink(0).
+		AlignItems(ui.Center), t, f.open).Children(func() {
 		ui.Icon(c, iconGlobe).Size(15, 15)
 		ui.Text(c, text).FontSize(13).SingleLine()
 	})
-	if f.open {
-		b.Background(navSelected(t))
-	} else if b.Hovered() {
-		b.Background(hoverFill(t))
-	}
 	if b.Clicked() {
 		f.open = !f.open
 	}

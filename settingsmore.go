@@ -268,7 +268,7 @@ func (a *app) extensionSettings(c *ui.Context) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(12, 0, 0, 0).Children(func() {
 			ui.TextInput(c.Key("repo"), &d.repo).Label("扩展仓库地址").Placeholder("仓库索引地址（index.min.json / repo.json）").
 				Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(busy).OnSubmit(add)
-			ui.ButtonBase(c.Key("add-repo")).Label("添加").Height(32).Padding(0, 16).Radius(16).Background(fillColor(t)).Shrink(0).
+			glassButton(ui.ButtonBase(c.Key("add-repo")).Label("添加").Height(32).Padding(0, 16).Radius(16), t, false).Shrink(0).
 				Disabled(busy || strings.TrimSpace(d.repo) == "").
 				Children(func() { ui.Text(c, label).FontSize(13).SingleLine() }).OnClick(add)
 		})

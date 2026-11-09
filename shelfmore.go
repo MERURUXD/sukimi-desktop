@@ -110,15 +110,7 @@ func (a *app) filterButton(c *ui.Context) {
 	if n > 0 {
 		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
 	}
-	b := iconPill(c, label, iconFilter).Size(32, 32).Shrink(0)
-	fill := fillColor(t)
-	if b.Hovered() {
-		fill = hoverFill(t)
-	}
-	if n > 0 {
-		fill = navSelected(t)
-		b.Background(fill)
-	}
+	b := glassButton(iconPill(c, label, iconFilter).Size(32, 32).Shrink(0), t, n > 0)
 	if n > 0 {
 		b.Children(func() {
 			s := strconv.Itoa(n)
@@ -132,7 +124,10 @@ func (a *app) filterButton(c *ui.Context) {
 		a.menu = nil
 	}
 	// 面板盖在按钮上，右上角对齐，从按钮里长出来
-	src := popSource{fill: fill, glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) }}
+	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) }}
+	if n > 0 {
+		src.fill = glassTintFill(glassOnTint(t))
+	}
 	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, 24, func(p ui.Element) {
 		p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(360).MaxHeight(560).Label("筛选书库")
 	}, func() { a.filterPanel(c) })

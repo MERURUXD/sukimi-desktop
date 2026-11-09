@@ -298,11 +298,8 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 		return
 	}
 	if first, _ := p.list.Visible(); first == 0 {
-		back := ui.ButtonBase(c).Label("返回浏览").Tooltip("返回（Alt+←）").Absolute().Left(pageLeft).Top(p.backY+2).
-			Size(32, 32).Radius(16).Center().Background(fillColor(c.Theme())).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
-		if back.Hovered() {
-			back.Background(hoverFill(c.Theme()))
-		}
+		back := glassButton(ui.ButtonBase(c).Label("返回浏览").Tooltip("返回（Alt+←）").Absolute().Left(pageLeft).Top(p.backY+2).
+			Size(32, 32).Radius(16).Center(), c.Theme(), false).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
 		back.OnClick(a.closeSource)
 	}
 	stuck := barStuck(&p.list, p.ctrlY)

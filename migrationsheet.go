@@ -90,8 +90,8 @@ func (a *app) migrationSheetView(c *ui.Context) {
 		running := m != nil && m.phase == migrationRunning
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(0, 8).Children(func() {
 			if s.to != nil && !s.fixed && !running {
-				back := ui.ButtonBase(c.Key("mig-back")).Label("换一部").Tooltip("换一部").Size(30, 30).Radius(15).Center().
-					Background(fillColor(t)).Shrink(0).Children(func() { ui.Icon(c, iconBack).Size(14, 14) })
+				back := glassButton(ui.ButtonBase(c.Key("mig-back")).Label("换一部").Tooltip("换一部").Size(30, 30).Radius(15).Center(), t, false).
+					Shrink(0).Children(func() { ui.Icon(c, iconBack).Size(14, 14) })
 				back.OnClick(func() {
 					a.cancelMigration()
 					s.to = nil
@@ -101,7 +101,7 @@ func (a *app) migrationSheetView(c *ui.Context) {
 				})
 			}
 			ui.Text(c, "迁移到其他图源").FontSize(18).Bold().Grow(1).MinWidth(0).SingleLine()
-			ui.ButtonBase(c.Key("sheet-close")).Label("关闭迁移面板").Size(30, 30).Radius(15).Center().Background(fillColor(t)).Shrink(0).
+			glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭迁移面板").Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(a.closeMigrationSheet)
 		})
 		if s.to == nil {

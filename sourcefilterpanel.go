@@ -19,13 +19,8 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	if n > 0 {
 		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
 	}
-	b := ui.ButtonBase(c.Key("srcfilter")).Label(label).Height(32).Padding(0, 14, 0, 12).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center).Background(fillColor(t))
-	if n > 0 || p.filters.editing {
-		b.Background(navSelected(t))
-	} else if b.Hovered() {
-		b.Background(hoverFill(t))
-	}
+	b := glassButton(ui.ButtonBase(c.Key("srcfilter")).Label(label).Height(32).Padding(0, 14, 0, 12).Gap(6).Radius(16).Shrink(0).
+		AlignItems(ui.Center), t, n > 0 || p.filters.editing)
 	b.Children(func() {
 		ui.Icon(c, iconFilter).Size(15, 15)
 		ui.Text(c, "筛选").FontSize(13).FontWeight(500).SingleLine()

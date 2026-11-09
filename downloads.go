@@ -302,7 +302,7 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 		})
 		ui.Row(c).Width(64).Shrink(0).Justify(ui.End).Children(func() {
 			if d.state == api.DownloadStateError {
-				b := ui.ButtonBase(c).Label("重试 "+d.name).Disabled(q.command != nil).Height(30).Padding(0, 14).Radius(15).Background(fillColor(t)).
+				b := glassButton(ui.ButtonBase(c).Label("重试 "+d.name).Disabled(q.command != nil).Height(30).Padding(0, 14).Radius(15), t, false).
 					Children(func() { ui.Text(c, "重试").FontSize(13) })
 				if b.Clicked() {
 					a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}})

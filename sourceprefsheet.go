@@ -120,8 +120,8 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			}
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				text(true)
-				b := ui.ButtonBase(c.Key("list")).Label(title+"："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).Shrink(0).
-					MaxWidth(220).AlignItems(ui.Center).Background(fillColor(t)).Disabled(off).Children(func() {
+				b := glassButton(ui.ButtonBase(c.Key("list")).Label(title+"："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).Shrink(0).
+					MaxWidth(220).AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
 					ui.Text(c, label).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
 					ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.6)
 				})

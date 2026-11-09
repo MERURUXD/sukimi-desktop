@@ -480,11 +480,8 @@ func moreLink(c *ui.Context, label, aria string, do func()) {
 // chipButton 是一行里的次要胶囊按钮，高 32。
 func chipButton(c *ui.Context, label string, do func()) {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key("chip-"+label)).Label(label).Height(32).Padding(0, 14).Radius(16).Background(fillColor(t)).
+	b := glassButton(ui.ButtonBase(c.Key("chip-"+label)).Label(label).Height(32).Padding(0, 14).Radius(16), t, false).
 		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine() })
-	if b.Hovered() {
-		b.Background(hoverFill(t))
-	}
 	b.OnClick(do)
 }
 

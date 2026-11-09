@@ -269,15 +269,13 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 // formatPick 是转换规则里的格式下拉，样子和 settingPick 的一样，只是不占一整行。
 func (a *app) formatPick(c *ui.Context, key, label, shown string, off bool, items func() []menuItem) {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label+"："+shown).Height(32).Padding(0, 10, 0, 14).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center).Background(fillColor(t)).Disabled(off).Children(func() {
+	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label+"："+shown).Height(32).Padding(0, 10, 0, 14).Gap(6).Radius(16).Shrink(0).
+		AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
 		ui.Text(c, shown).FontSize(13).SingleLine()
 		ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7)
 	})
 	if off {
 		b.Opacity(0.45)
-	} else if b.Hovered() {
-		b.Background(hoverFill(t))
 	}
 	if b.Clicked() && !off {
 		a.openMenuBelow(b, key, label, items())

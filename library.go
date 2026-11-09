@@ -779,8 +779,8 @@ func (a *app) libraryControls(c *ui.Context) {
 			icon = iconSortDesc
 		}
 		// 按钮默认不缩，这里要它在搜索框缩到底之后才缩，所以权重取很小（不能是 0）。
-		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(32).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(16).
-			Background(fillColor(t)).Children(func() {
+		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(32).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(16)
+		glassButton(sort, t, false).Children(func() {
 			ui.Icon(c, icon).Size(15, 15)
 			// 字不换行不省略，外面一层裁左右：按钮比字宽哪怕只窄一丁点，省略号也会把整个字截掉；这样只是看不见那一丁点
 			ui.Row(c).MinWidth(0).ClipX().Children(func() {
@@ -806,10 +806,7 @@ func (a *app) libraryControls(c *ui.Context) {
 			}
 		})
 		a.filterButton(c)
-		multi := iconPill(c, "多选", iconMulti).Size(32, 32).Shrink(0).Checked(a.picking)
-		if a.picking {
-			multi.Background(navSelected(t))
-		}
+		multi := glassButton(iconPill(c, "多选", iconMulti).Size(32, 32).Shrink(0).Checked(a.picking), t, a.picking)
 		if multi.Clicked() {
 			a.togglePicking()
 		}

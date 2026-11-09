@@ -399,11 +399,8 @@ func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 		})
 		if show {
 			link := func(label string, kind api.FetchSourceMangaType) {
-				l := ui.ButtonBase(c.Key(label)).Label(s.name+" "+label).Height(28).Padding(0, 12).Radius(14).Background(fillColor(t)).
+				l := glassButton(ui.ButtonBase(c.Key(label)).Label(s.name+" "+label).Height(28).Padding(0, 12).Radius(14), t, false).
 					Children(func() { ui.Text(c, label).FontSize(12).SingleLine() })
-				if l.Hovered() {
-					l.Background(hoverFill(t))
-				}
 				l.OnClick(func() { a.openSource(*s, kind) })
 			}
 			link("热门", api.FetchSourceMangaTypePopular)

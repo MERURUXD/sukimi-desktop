@@ -40,8 +40,8 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 	case busy:
 		label = "正在加入…"
 	}
-	b := ui.ButtonBase(c.Key("add-library")).Label(label).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18).
-		Background(fillColor(t)).Disabled(busy).Children(func() {
+	b := glassButton(ui.ButtonBase(c.Key("add-library")).Label(label).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), t, false).
+		Disabled(busy).Children(func() {
 		if busy {
 			ui.Spinner(c).Size(14, 14)
 		} else {
@@ -49,9 +49,6 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 		}
 		ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
 	})
-	if b.Hovered() && !busy {
-		b.Background(hoverFill(t))
-	}
 	b.OnClick(func() { a.startLibraryAdd(m) })
 }
 
@@ -189,7 +186,7 @@ func sheetHead(c *ui.Context, title string, close func()) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Children(func() {
 		ui.Text(c, title).FontSize(18).Bold().Grow(1).MinWidth(0).SingleLine()
-		ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center().Background(fillColor(t)).Shrink(0).
+		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(close)
 	})
 }
@@ -197,10 +194,7 @@ func sheetHead(c *ui.Context, title string, close func()) {
 // softPill 是面板底部只有字的次要按钮（取消之类），和主按钮一样高。
 func softPill(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key("soft-"+label)).Label(label).Height(36).Padding(0, 16).Radius(18).Background(fillColor(t)).
+	b := glassButton(ui.ButtonBase(c.Key("soft-"+label)).Label(label).Height(36).Padding(0, 16).Radius(18), t, false).
 		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine() })
-	if b.Hovered() {
-		b.Background(hoverFill(t))
-	}
 	return b
 }

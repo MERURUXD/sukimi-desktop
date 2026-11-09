@@ -135,15 +135,15 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 			ui.Text(c, joinNonEmpty(" · ", rec.Title, totalText(rec, d.m.total))).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		})
 		if rec.RemoteUrl != "" {
-			open := ui.ButtonBase(c.Key("remote")).Label("在 "+tk.Name+" 打开").Tooltip("在 "+tk.Name+" 打开").Size(30, 30).Radius(15).Center().
-				Background(fillColor(t)).Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
+			open := glassButton(ui.ButtonBase(c.Key("remote")).Label("在 "+tk.Name+" 打开").Tooltip("在 "+tk.Name+" 打开").Size(30, 30).Radius(15).Center(), t, false).
+				Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 			open.OnClick(func() {
 				if err := openMangaURL(rec.RemoteUrl, c.Services().OpenURL); err != nil {
 					mt.result.message = err.Error()
 				}
 			})
 		}
-		ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center().Background(fillColor(t)).
+		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center(), t, false).
 			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(func() { sh.open = false })
 	})
 	field := func(label string, control func()) {
@@ -185,8 +185,8 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		if len(tk.Scores) > 0 {
 			field("评分", func() {
 				label := trackScoreText(rec)
-				b := ui.ButtonBase(c.Key("score")).Label("评分："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).
-					AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
+				b := glassButton(ui.ButtonBase(c.Key("score")).Label("评分："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).
+					AlignItems(ui.Center), t, false).Children(func() {
 					ui.Text(c, label).FontSize(13).SingleLine()
 					ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.6)
 				})
@@ -409,10 +409,10 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 				ui.Text(c, joinNonEmpty(" · ", s.Platform, ratingMeta(s.Rating, true))).FontSize(12).TextColor(t.TextMuted).SingleLine()
 			})
 		})
-		open := ui.ButtonBase(c.Key("bgm-open")).Label("在 Bangumi 打开").Tooltip("在 Bangumi 打开").Size(30, 30).Radius(15).Center().
-			Background(fillColor(t)).Shrink(0).Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
+		open := glassButton(ui.ButtonBase(c.Key("bgm-open")).Label("在 Bangumi 打开").Tooltip("在 Bangumi 打开").Size(30, 30).Radius(15).Center(), t, false).
+			Shrink(0).Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 		open.OnClick(func() { c.Services().OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) })
-		ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center().Background(fillColor(t)).Shrink(0).
+		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(func() { sh.open = false })
 	})
 	col := s.Collection
