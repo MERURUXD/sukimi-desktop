@@ -101,8 +101,8 @@ var (
 	iconTrash   = lucide(`<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>`)
 )
 
-// filterButton 是吸顶条里的筛选圆钮：设了条件或面板开着时是选中的底色，右上角带设了几组。
-// 点它开关面板；面板里改的是草稿，点「显示 N 部」才生效，点外面、Esc 或再点按钮都是关掉不生效。
+// filterButton 是吸顶条里的筛选圆钮：设了条件时是选中的底色，右上角带设了几组。
+// 点它打开面板；面板里改的是草稿，点「显示 N 部」才生效，点外面或 Esc 是关掉不生效。
 func (a *app) filterButton(c *ui.Context) {
 	t := c.Theme()
 	n := a.shelf.filter.active()
@@ -111,8 +111,13 @@ func (a *app) filterButton(c *ui.Context) {
 		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
 	}
 	b := iconPill(c, label, iconFilter).Size(32, 32).Shrink(0)
-	if n > 0 || a.filterOpen {
-		b.Background(navSelected(t))
+	fill := fillColor(t)
+	if b.Hovered() {
+		fill = hoverFill(t)
+	}
+	if n > 0 {
+		fill = navSelected(t)
+		b.Background(fill)
 	}
 	if n > 0 {
 		b.Children(func() {
@@ -126,17 +131,17 @@ func (a *app) filterButton(c *ui.Context) {
 		a.filterDraft = a.shelf.filter
 		a.menu = nil
 	}
-	ui.PopoverBase(c, b, &a.filterOpen, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(12, 0, 0, 0)
-		a.filterPanel(c, panel)
-	})
+	// 面板盖在按钮上，右上角对齐，从按钮里长出来
+	src := popSource{fill: fill, glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) }}
+	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, 24, func(p ui.Element) {
+		p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(360).MaxHeight(560).Label("筛选书库")
+	}, func() { a.filterPanel(c) })
 }
 
-// filterPanel 是筛选面板：中间几组条件可滚，底部的重置和应用一直在。
-func (a *app) filterPanel(c *ui.Context, panel ui.Element) {
+// filterPanel 是筛选面板的内容：中间几组条件可滚，底部的重置和应用一直在。
+func (a *app) filterPanel(c *ui.Context) {
 	t := c.Theme()
 	d := &a.filterDraft
-	navGlass(panel.Width(360).MaxHeight(560).Radius(24).Clip(), t, true).Label("筛选书库")
 	ui.Scroll(c).Shrink(1).Children(func() {
 		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
 			group := func(title string, body func()) {

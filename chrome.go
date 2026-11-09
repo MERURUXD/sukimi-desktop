@@ -38,8 +38,15 @@ func navGlass(e ui.Element, t *ui.Theme, large bool) ui.Element {
 	if large {
 		g.Clarity = 0.5
 	}
-	return e.Material(g).Border(1, ui.RGBA(255, 255, 255, pickAlpha(t.Dark, 0.09, 0.8))).
-		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.3, 0.1)))
+	return glassShadow(e.Material(g).Border(1, glassEdge(t)), t)
+}
+
+// glassEdge 是导航层玻璃那一圈亮边的颜色，弹出面板变形时自画的玻璃（googlass.go）也用它。
+func glassEdge(t *ui.Theme) ui.Color { return ui.RGBA(255, 255, 255, pickAlpha(t.Dark, 0.09, 0.8)) }
+
+// glassShadow 是导航层玻璃的阴影。
+func glassShadow(e ui.Element, t *ui.Theme) ui.Element {
+	return e.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.3, 0.1)))
 }
 
 // windowChrome 画在每个界面的最上层：顶上一条拖窗口的地方和右上角的窗口按钮。

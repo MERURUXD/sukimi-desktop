@@ -92,6 +92,7 @@ type app struct {
 	strays         map[int]*manga    // 不在书库里的作品（历史、浏览、下载里的），按 id 共用一份封面
 	menu           *popMenu          // 开着的右键菜单，见 menu.go
 	filterOpen     bool              // 书库筛选面板开着；改的是 filterDraft，点应用才写进 shelf
+	filterMotion   popMotion         // 筛选面板从按钮里长出来、缩回去的进度
 	filterDraft    shelfFilter
 	picking        bool         // 书库在多选
 	picked         map[int]bool // 多选选中的作品 id
@@ -178,7 +179,7 @@ func (a *app) resetSession() {
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.search, a.searchInput, a.downloads = nil, "", nil
-	a.shelf.filter, a.filterOpen, a.picking, a.picked = shelfFilter{}, false, false, nil
+	a.shelf.filter, a.filterOpen, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, popMotion{}, false, nil
 	a.libraryWriting = false
 	a.libraryAdd = nil
 	a.categoryManager = nil
