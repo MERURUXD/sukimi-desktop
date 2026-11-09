@@ -17,6 +17,9 @@ type gooGlass struct {
 	platterR, dropR float32
 	merge           float32 // 两块相距多远以内粘在一起
 	edge            ui.Color
+	// hover 是水滴所从出的玻璃按钮被悬停的程度：glass 的可交互玻璃悬停时亮边更亮、整块微微提亮，
+	// 刚点开那一刻水滴还得是这个样子
+	hover float32
 }
 
 // gooClarity 跟 navGlass 的大面板一样。
@@ -37,7 +40,13 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 		return
 	}
 	s := p.Scale()
-	m := gooMaterial(min(g.platter.W, g.platter.H), gooClarity, p.Theme().Dark)
+	// 材质按两块里大的那块算：刚开时面板那块比水滴小，水滴就是按钮，得跟按钮的玻璃一样
+	m := gooMaterial(max(min(g.platter.W, g.platter.H), min(g.drop.W, g.drop.H)), gooClarity, p.Theme().Dark)
+	if g.hover > 0 {
+		m.rim = min(m.rim+0.18*g.hover, 1)
+		m.low = min(m.low+0.02*g.hover, 1)
+		m.high = min(m.high+0.02*g.hover, 1)
+	}
 	if p.Preferences().HighContrast {
 		m.rim = min(m.rim+0.15, 1)
 		m.rimWidth = max(m.rimWidth, 1.5)

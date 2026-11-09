@@ -79,6 +79,8 @@ type popMotion struct {
 	phase popPhase
 	start time.Time // 这一段从 0 秒放起的时刻
 	from  float32   // 关的时候：开到第几秒被关的（开好了就是 morphOpenSecs）
+	hover bool      // 点开那一刻按钮是否被悬停：玻璃按钮悬停时亮边更亮，水滴开头要接上它
+
 }
 
 func (m *popMotion) since(now time.Time) float32 { return float32(now.Sub(m.start).Seconds()) }
@@ -120,11 +122,19 @@ var (
 	morphFadeOut = ui.Animation{Duration: 100 * time.Millisecond, NonMotion: true}
 )
 
-// popSource 是弹出面板所从出的按钮：此刻的底色（悬停时是悬停色）和按钮里画的东西，
-// 变形时那颗水滴用它们装成按钮的样子；按钮本身不用是玻璃。
+// popSource 是弹出面板所从出的按钮，变形时那颗水滴用它装成按钮的样子。
+// glass 是按钮本身就是玻璃（glassButton）：水滴从头到尾都是同一块玻璃，fill 是选中时染的那层灰；
+// 不是玻璃时 fill 是按钮此刻的底色（悬停时是悬停色），玻璃在前 0.1 秒里显出来。glyph 画按钮里的图标。
 type popSource struct {
+	glass bool
 	fill  ui.Color
 	glyph func()
+}
+
+// glassTintFill 是玻璃染色 tint 叠在玻璃上看起来的那层颜色：glass 按 tint 的透明度的 0.88 混进去。
+func glassTintFill(tint ui.Color) ui.Color {
+	tint.A = uint8(float32(tint.A) * 0.88)
+	return tint
 }
 
 // morphShape 是某一刻的形状：面板的玻璃、它的圆角、带图标的水滴，以及开到多少（0 是按钮，1 是面板）。
@@ -149,6 +159,18 @@ func (s morphShape) dropGap() float32 {
 		gap = min(gap, -sdRound(p, s.glass, s.radius)-dr)
 	}
 	return gap
+}
+
+// seedInside 是面板那块离水滴边还有多远（藏在水滴里为正，长出去为负）。只在开头和收尾面板比水滴小时
+// 有意义：那时面板差不多是圆的，按圆算。
+func (s morphShape) seedInside() float32 {
+	d, g := s.drop, s.glass
+	if d.W <= 0 || d.H <= 0 {
+		return float32(math.Inf(-1))
+	}
+	dc, gc := center(d), center(g)
+	far := float32(math.Hypot(float64(gc.X-dc.X), float64(gc.Y-dc.Y))) + max(g.W, g.H)/2
+	return min(d.W, d.H)/2 - far
 }
 
 // sdRound 是 p 到圆角矩形边的有向距离（外面为正），跟 googlass.go 着色器里的 sdBox 一样。
@@ -242,7 +264,11 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		fade, target = morphFadeIn, 1
 	}
 	alpha := anchor.AnimateTo(morphAlpha, target, fade)
+	was := m.phase
 	m.follow(*open, reduce, now)
+	if m.phase == popOpening && was != popOpening {
+		m.hover = anchor.Hovered()
+	}
 	if m.phase == popClosed {
 		return
 	}
@@ -288,18 +314,27 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		var s morphShape
 		// glassOn 是玻璃显出来多少，fill 是水滴上按钮底色的浓度，face 是图标的浓度，
 		// reveal 是内容的浓度，soft 是内容糊多少
-		var glassOn, fill, face, faceBlur, reveal, soft float32
+		// hover 是水滴还带着按钮悬停时的亮多少
+		var glassOn, fill, face, faceBlur, reveal, soft, hover float32
 		var zoom float32
 		// merge 是粘连的平滑半径（着色器里 smin 的 k）：两块边相距 k 以内就开始往一起鼓，
 		// 鼓出来最多 k/4；56 让坠开的玻璃和水滴一路连着
 		merge := float32(56)
 		var clip bool
-		// 按钮不是玻璃：玻璃在前 0.1 秒里显出来，开头那帧还是按钮原样
-		bare := func(t float32) float32 { return min(1, t/0.1) }
+		// 按钮不是玻璃：玻璃在前 0.1 秒里显出来，开头那帧还是按钮原样；是玻璃就一直在
+		bare := func(t float32) float32 {
+			if src.glass {
+				return 1
+			}
+			return min(1, t/0.1)
+		}
 		if m.phase == popOpening {
 			s = g.opening(at)
 			done := clamp01(s.open)
 			glassOn, fill = bare(at), 1-done
+			if src.glass && m.hover {
+				hover = 1 - done
+			}
 			under := min(1, done/0.25)
 			face, faceBlur = 1-under, 4*under
 			reveal, clip = done, true
@@ -311,7 +346,11 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			absorbed := morphEaseInOut(clamp01((at/morphCloseSecs - 0.6) / 0.3))
 			// 刚关时先连起来，水滴回到按钮里后再断开
 			merge *= min(1, at/0.05) * (1 - absorbed)
-			glassOn = min(bare(m.from), 1-absorbed)
+			glassOn = bare(m.from)
+			if !src.glass {
+				// 水滴回到按钮里，玻璃褪掉，剩下按钮的底色
+				glassOn = min(glassOn, 1-absorbed)
+			}
 			// 水滴缩回到哪就有多像按钮
 			fill = s.back
 			face = lerp(0.2, 1, morphGlyphEase(clamp01(at/0.47)))
@@ -321,22 +360,33 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		}
 		// 水滴沉进面板里就不粘了（prism 也是水滴在里面时只画面板）：越往里粘得越少，
 		// 沉进 16 以上只剩面板，形状连续地变回去，不跳
-		merge *= clamp01(1 - s.dropGap()/16)
+		near := clamp01(1 - s.dropGap()/16)
+		merge *= near
+		// 粘连会让边挨得近的两块整体往外鼓（最多 merge/4）：刚开时面板那颗小圆还藏在水滴（按钮）里，
+		// 两块的边贴得很近，按钮会一下胀一圈。藏在里面时不粘，长出水滴 16 以上才粘满
+		merge *= clamp01(-s.seedInside() / 16)
 
 		switch {
 		case glassOn <= 0.01 || s.glass.W <= 0 || s.glass.H <= 0:
-		case merge <= 0:
+		case merge <= 0 && s.dropGap() >= 0:
 			// 只剩面板那块：用面板本身的玻璃（材质一样），省得每帧跑自写的着色器
 			navGlass(layer(s.glass).Radius(s.radius), t, true).Opacity(glassOn)
 		default:
-			// 玻璃和水滴粘成一整块（googlass.go）；阴影只给面板那块，水滴小，看不出
-			glassShadow(layer(s.glass).Radius(s.radius), t).Opacity(glassOn)
+			// 玻璃和水滴粘成一整块（googlass.go），阴影各画各的。按钮是玻璃时水滴就是按钮，带按钮的阴影，
+			// 沉进面板就收掉；面板那块比水滴小时藏在水滴里，阴影也先不出，免得开头那帧比按钮深
+			shadow := float32(1)
+			if src.glass {
+				dr := min(s.drop.W, s.drop.H)
+				glassShadow(layer(s.drop).Radius(dr/2), t).Opacity(glassOn * near)
+				shadow = clamp01((min(s.glass.W, s.glass.H) - dr) / 16)
+			}
+			glassShadow(layer(s.glass).Radius(s.radius), t).Opacity(glassOn * shadow)
 			u := gooBounds(s.glass, s.drop, merge)
 			rel := func(r ui.Rect) ui.Rect { return ui.Rect{X: r.X - u.X, Y: r.Y - u.Y, W: r.W, H: r.H} }
 			layer(u).Opacity(glassOn).Material(gooGlass{
 				platter: rel(s.glass), platterR: s.radius,
 				drop: rel(s.drop), dropR: min(s.drop.W, s.drop.H) / 2,
-				merge: merge, edge: glassEdge(t),
+				merge: merge, edge: glassEdge(t), hover: hover,
 			})
 		}
 		if fill > 0.01 {
