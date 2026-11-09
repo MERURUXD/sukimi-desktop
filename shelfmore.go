@@ -110,7 +110,7 @@ func (a *app) filterButton(c *ui.Context) {
 	if n > 0 {
 		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
 	}
-	b := glassButton(iconPill(c, label, iconFilter).Size(32, 32).Shrink(0), t, n > 0)
+	b := glassButton(iconPill(c, label, iconFilter).Size(ctrlH, ctrlH).Shrink(0), t, n > 0)
 	if n > 0 {
 		b.Children(func() {
 			s := strconv.Itoa(n)

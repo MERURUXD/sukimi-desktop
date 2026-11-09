@@ -12,9 +12,11 @@ const (
 	sideW    = 216                 // 侧栏宽
 	sideRoom = edge + sideW        // 侧栏连同左边的空，内容从这之后开始
 	pageLeft = sideRoom + 24       // 各页内容的左边距
-	barH     = 52                  // 顶上浮层条的高：窗口按钮框、吸顶条、详情页的返回都是这个高，上下边才齐
-	barBtn   = 42                  // 条里的按钮：条高 52 减去上下各 5 的内边距
-	barPad   = (barH - barBtn) / 2 // 条里按钮离条边的空，圆角同心：条圆角 26 = 按钮 21 + 5
+	barH     = 44                  // 顶上浮层条的高：窗口按钮框、吸顶条、详情页的返回都是这个高，上下边才齐
+	barBtn   = 36                  // 条里的按钮：条高 44 减去上下各 4 的内边距
+	barPad   = (barH - barBtn) / 2 // 条里按钮离条边的空，圆角同心：条圆角 22 = 按钮 18 + 4
+	ctrlH    = barBtn              // 页面控件行里的按钮、搜索框、分段控件：跟条里的按钮一样大，吸顶后正好装进条里
+	ctrlR    = ctrlH / 2           // 控件行里胶囊的圆角
 	capsW    = 3*barBtn + 2*barPad // 窗口按钮胶囊宽
 	capsRoom = 14 + capsW + 12     // 顶上一行右边让给窗口按钮的宽度
 	dragH    = edge + barH         // 顶上能拖动窗口的高度，和窗口按钮胶囊的底边齐
@@ -30,7 +32,7 @@ var (
 	iconClose    = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 )
 
-// navGlass 给导航层的浮层（侧栏、窗口按钮、返回、吸顶条）铺 mygo 的玻璃，加设计稿的亮边和阴影。
+// navGlass 给导航层的浮层（侧栏、窗口按钮、返回、吸顶条）铺 mygo 的玻璃，加设计稿的亮边。不加阴影（11-09 用户定）：弹出面板从按钮里变形长出来时阴影跟不上形状，看着像另一块东西。
 // 玻璃边上一像素的高光在浅色模式的白底上是一圈灰线，用一圈接近白的边盖住（边画在玻璃上面）；
 // 深色模式下是很淡的亮边。large 是侧栏这种大块面板，Clarity 0.5 让底下的封面色透得更多。
 func navGlass(e ui.Element, t *ui.Theme, large bool) ui.Element {
@@ -38,16 +40,11 @@ func navGlass(e ui.Element, t *ui.Theme, large bool) ui.Element {
 	if large {
 		g.Clarity = 0.5
 	}
-	return glassShadow(e.Material(g).Border(1, glassEdge(t)), t)
+	return e.Material(g).Border(1, glassEdge(t))
 }
 
 // glassEdge 是导航层玻璃那一圈亮边的颜色，弹出面板变形时自画的玻璃（googlass.go）也用它。
 func glassEdge(t *ui.Theme) ui.Color { return ui.RGBA(255, 255, 255, pickAlpha(t.Dark, 0.09, 0.8)) }
-
-// glassShadow 是导航层玻璃的阴影。
-func glassShadow(e ui.Element, t *ui.Theme) ui.Element {
-	return e.Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.3, 0.1)))
-}
 
 // windowChrome 画在每个界面的最上层：顶上一条拖窗口的地方和右上角的窗口按钮。
 // 拖动条盖在内容上，所以顶上 dragH 以内不放要点的东西，非放不可的（如详情页的返回）画在它之后。

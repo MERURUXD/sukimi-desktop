@@ -357,7 +357,7 @@ func (a *app) historyControls(c *ui.Context, h *history) {
 // searchBox 是控件行右边的搜索胶囊：有字时右边带清除，Esc 也清除。
 func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
 	t := c.Theme()
-	ui.Row(c.Key(placeholder)).Width(w).MinWidth(98).Shrink(100).Height(32).Padding(0, 4, 0, 12).Gap(6).Radius(16).
+	ui.Row(c.Key(placeholder)).Width(w).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
 		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 		in := ui.TextInput(c.Key("q"), query).Label(placeholder).Placeholder(placeholder).

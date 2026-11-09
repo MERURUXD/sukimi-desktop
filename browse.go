@@ -525,7 +525,7 @@ func (a *app) browseControls(c *ui.Context, b *browse) {
 			placeholder = "找扩展"
 		}
 		searchBox(c, &b.query, placeholder, 180)
-		if b.tab == 1 && iconPill(c, "扩展仓库", iconRepo).Size(32, 32).Shrink(0).Clicked() {
+		if b.tab == 1 && iconPill(c, "扩展仓库", iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 			a.section, a.settingsTab = sectionSettings, "sources"
 		}
 	})

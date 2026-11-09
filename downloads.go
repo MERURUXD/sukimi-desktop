@@ -395,7 +395,7 @@ func (a *app) downloadsControls(c *ui.Context, q *downloads, stuck bool) {
 		if !q.running {
 			label = "全部继续"
 		}
-		main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(32).Padding(0, 14).Radius(16).Shrink(0).Background(t.Accent).
+		main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0).Background(t.Accent).
 			Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.AccentText) })
 		if main.Hovered() {
 			main.Background(t.AccentHover)
@@ -407,7 +407,7 @@ func (a *app) downloadsControls(c *ui.Context, q *downloads, stuck bool) {
 			}
 			a.runDownload(downloadCommand{kind: kind})
 		}
-		more := iconPill(c, "更多", iconMore).Size(32, 32).Shrink(0)
+		more := iconPill(c, "更多", iconMore).Size(ctrlH, ctrlH).Shrink(0)
 		if more.Clicked() {
 			var items []menuItem
 			if k := n[api.DownloadStateQueued]; k > 0 {

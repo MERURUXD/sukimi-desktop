@@ -82,7 +82,7 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	// 只有图标，像书库的筛选：从按钮里长出面板的按钮不带字，字在变形时没处放。
 	// 只看部分语言时染灰，右上角带选了几种；选的是什么在悬停提示和读屏名字里
 	narrowed := len(cur) > 0
-	b := glassButton(iconPill(c.Key("langpick"), "语言："+text, iconGlobe).Size(32, 32).Shrink(0), t, narrowed)
+	b := glassButton(iconPill(c.Key("langpick"), "语言："+text, iconGlobe).Size(ctrlH, ctrlH).Shrink(0), t, narrowed)
 	if narrowed {
 		b.Children(func() {
 			s := strconv.Itoa(len(cur))

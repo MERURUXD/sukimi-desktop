@@ -377,15 +377,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			// 只剩面板那块：用面板本身的玻璃（材质一样），省得每帧跑自写的着色器
 			navGlass(layer(s.glass).Radius(s.radius), t, true).Opacity(glassOn)
 		default:
-			// 玻璃和水滴粘成一整块（googlass.go），阴影各画各的。按钮是玻璃时水滴就是按钮，带按钮的阴影，
-			// 沉进面板就收掉；面板那块比水滴小时藏在水滴里，阴影也先不出，免得开头那帧比按钮深
-			shadow := float32(1)
-			if src.glass {
-				dr := min(s.drop.W, s.drop.H)
-				glassShadow(layer(s.drop).Radius(dr/2), t).Opacity(glassOn * near)
-				shadow = clamp01((min(s.glass.W, s.glass.H) - dr) / 16)
-			}
-			glassShadow(layer(s.glass).Radius(s.radius), t).Opacity(glassOn * shadow)
+			// 玻璃和水滴粘成一整块（googlass.go）
 			u := gooBounds(s.glass, s.drop, merge)
 			rel := func(r ui.Rect) ui.Rect { return ui.Rect{X: r.X - u.X, Y: r.Y - u.Y, W: r.W, H: r.H} }
 			layer(u).Opacity(glassOn).Material(gooGlass{

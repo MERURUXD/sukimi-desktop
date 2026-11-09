@@ -220,6 +220,8 @@ func monochrome(t *ui.Theme) *ui.Theme {
 		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#f5f5f5"), ui.Hex("#ffffff"), ui.Hex("#d4d4d4"), ui.Hex("#171717")
 	} else {
 		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#171717"), ui.Hex("#262626"), ui.Hex("#000000"), ui.Hex("#ffffff")
+		// 浅色底不用纯白：玻璃不带阴影（11-09 起），白玻璃浮在浅灰上才分得出来
+		t.Background = ui.Hex("#efefef")
 	}
 	t.Focus = t.Accent
 	return t

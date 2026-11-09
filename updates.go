@@ -565,7 +565,7 @@ func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
 			})
 		})
 		label, bg, fg := "检查更新", t.Accent, t.AccentText
-		check := ui.ButtonBase(c).Height(32).Padding(0, 16, 0, 13).Gap(7).Radius(16).Shrink(0)
+		check := ui.ButtonBase(c).Height(ctrlH).Padding(0, 16, 0, 13).Gap(7).Radius(ctrlR).Shrink(0)
 		switch {
 		case running:
 			// 检查中换成禁用的玻璃按钮，跟书库那颗检查更新一样

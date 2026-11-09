@@ -187,7 +187,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 			case row == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
 					head := ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(32, 32).Shrink(0) // 返回按钮的位置，按钮在 sourceBar 里画（要盖在拖动条上面）
+						ui.Box(c).Size(ctrlH, ctrlH).Shrink(0) // 返回按钮的位置，按钮在 sourceBar 里画（要盖在拖动条上面）
 						ui.Text(c, p.src.name).FontSize(30).Bold().SingleLine().MinWidth(0)
 						note := langName(langGroup(p.src.lang))
 						if p.src.version != "" {
@@ -196,7 +196,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 						ui.Text(c, note).FontSize(13).TextColor(t.TextMuted).SingleLine().Margin(6, 0, 0, 0)
 					})
 					p.backY = head.Bounds().Y
-					p.ctrlY = ui.Box(c).Height(34).Bounds().Y
+					p.ctrlY = ui.Box(c).Height(ctrlH).Bounds().Y
 				})
 			case row == n-1:
 				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
@@ -300,7 +300,7 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 	}
 	if first, _ := p.list.Visible(); first == 0 {
 		back := glassButton(ui.ButtonBase(c).Label("返回浏览").Tooltip("返回（Alt+←）").Absolute().Left(pageLeft).Top(p.backY+2).
-			Size(32, 32).Radius(16).Center(), c.Theme(), false).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
+			Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
 		back.OnClick(a.closeSource)
 	}
 	stuck := barStuck(&p.list, p.ctrlY)
@@ -323,7 +323,7 @@ func (a *app) sourceControls(c *ui.Context, p *sourcePage) {
 			a.loadSourcePage(p, true)
 		}
 		ui.Spacer(c)
-		ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(32).Padding(0, 4, 0, 12).Gap(6).Radius(16).
+		ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
 			AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 			in := ui.TextInput(c.Key("q"), &p.input).Label("在"+p.src.name+"里搜").Placeholder("在"+p.src.name+"里搜").
@@ -333,7 +333,7 @@ func (a *app) sourceControls(c *ui.Context, p *sourcePage) {
 			}
 		})
 		a.sourceFilterButton(c, p)
-		if iconPill(c, "图源设置", iconSettings2).Size(32, 32).Shrink(0).Clicked() {
+		if iconPill(c, "图源设置", iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 			a.openSourcePreferences(p.src.id)
 			a.prefsOpen = true
 		}

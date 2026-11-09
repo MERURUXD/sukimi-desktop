@@ -19,7 +19,7 @@ func fillColor(t *ui.Theme) ui.Color {
 }
 
 // glassButton 是胶囊按钮的底：一小块玻璃（11-09 起全应用的胶囊按钮都用，像 FlClash 的按钮），
-// 跟导航层玻璃同一种材质、亮边和阴影，按钮弹出的面板变形时就是同一块玻璃长大，不用另装底色。
+// 跟导航层玻璃同一种材质和亮边，按钮弹出的面板变形时就是同一块玻璃长大，不用另装底色。
 // 悬停、按下由玻璃自己亮边、微微胀大（禁用的按钮不算悬停，也就不亮）；on 是选中（如已设筛选、正在多选、
 // 菜单开着），玻璃染一层灰。
 func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
@@ -27,7 +27,7 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 	if on {
 		g.Tint = glassOnTint(t)
 	}
-	return glassShadow(b.Background(ui.Transparent).Material(g).Border(1, glassEdge(t)), t)
+	return b.Background(ui.Transparent).Material(g).Border(1, glassEdge(t))
 }
 
 // glassOnTint 是选中的玻璃按钮染的灰。
@@ -42,9 +42,9 @@ func trackColor(t *ui.Theme) ui.Color {
 func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 	t := c.Theme()
 	p := ui.SegmentedBase(c, selected, len(labels))
-	return p.Track.Height(34).Padding(3).Gap(2).Radius(17).AlignItems(ui.Stretch).Background(fillColor(t)).Children(func() {
+	return p.Track.Height(ctrlH).Padding(3).Gap(2).Radius(ctrlR).AlignItems(ui.Stretch).Background(fillColor(t)).Children(func() {
 		for i, s := range labels {
-			seg := p.Segment(i).Padding(0, 12).Radius(14)
+			seg := p.Segment(i).Padding(0, 12).Radius(ctrlR - 3)
 			on := i == *selected
 			switch {
 			case on && t.Dark:
@@ -82,7 +82,7 @@ func softButton(c *ui.Context, label string) ui.Element {
 
 // iconPill 是只有图标的圆按钮，悬停显示 label。
 func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	return glassButton(ui.ButtonBase(c).Label(label).Tooltip(label).Size(34, 34).Radius(17).Center(), c.Theme(), false).
+	return glassButton(ui.ButtonBase(c).Label(label).Tooltip(label).Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false).
 		Children(func() { ui.Icon(c, icon).Size(15, 15) })
 }
 

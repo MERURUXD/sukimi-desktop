@@ -470,7 +470,7 @@ const (
 	// 书库页的上边距和右边距；右上角的窗口按钮浮在标题行右边，不占位置
 	shelfTop   = 34
 	shelfRight = 32
-	shelfPad   = 10 // 控件条的内边距，条高 barH 里剩下 32 给控件
+	shelfPad   = barPad // 控件条的内边距，条高 barH 里剩下 ctrlH 给控件
 )
 
 // libraryView 整页是一个列表：第 0 行是标题和控件，之后每行一排封面，最后留出「最近在读」条的高度。
@@ -509,7 +509,7 @@ func (a *app) libraryView(c *ui.Context) {
 				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
 					pageTitle(c, "书库", "")
 					// 控件只在 libraryBar 里建一份，这里留位置，记下它在窗口里的高度
-					a.shelfCtrlY = ui.Box(c).Height(34).Bounds().Y
+					a.shelfCtrlY = ui.Box(c).Height(ctrlH).Bounds().Y
 				})
 			case row == n-1:
 				ui.Box(c).Height(100) // 让最后一排能滚到「最近在读」条上面
@@ -748,7 +748,7 @@ const (
 func (a *app) libraryControls(c *ui.Context) {
 	t := c.Theme()
 	// ClipX：行默认不比内容窄，不裁的话下面的缩小根本不触发，控件会直接画到条外面、盖住窗口按钮。
-	// 只裁左右，分类分段控件比行高 32 多出的 1 像素上下要留着。
+	// 只裁左右，玻璃按钮悬停、按下时微微胀大的那点上下要留着。
 	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
 		if tabs := a.cache.tabs; tabs != nil {
 			i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
@@ -767,7 +767,7 @@ func (a *app) libraryControls(c *ui.Context) {
 		}
 		// 自己撑开代替 Spacer：作品数缩到 0 时少一道间距。省略号换成空格，缩没时不留一个孤零零的「…」。
 		ui.Text(c, count).FontSize(13).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 4).Grow(1).MinWidth(0).Ellipsis(" ").Shrink(1000)
-		ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(32).Padding(0, 4, 0, 12).Gap(6).Radius(16).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
+		ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 			// 去掉输入框自己的底和边，用外面这层胶囊
 			ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("在书库里找").
@@ -779,7 +779,7 @@ func (a *app) libraryControls(c *ui.Context) {
 			icon = iconSortDesc
 		}
 		// 按钮默认不缩，这里要它在搜索框缩到底之后才缩，所以权重取很小（不能是 0）。
-		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(32).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(16)
+		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
 		glassButton(sort, t, false).Children(func() {
 			ui.Icon(c, icon).Size(15, 15)
 			// 字不换行不省略，外面一层裁左右：按钮比字宽哪怕只窄一丁点，省略号也会把整个字截掉；这样只是看不见那一丁点
@@ -806,11 +806,11 @@ func (a *app) libraryControls(c *ui.Context) {
 			}
 		})
 		a.filterButton(c)
-		multi := glassButton(iconPill(c, "多选", iconMulti).Size(32, 32).Shrink(0).Checked(a.picking), t, a.picking)
+		multi := glassButton(iconPill(c, "多选", iconMulti).Size(ctrlH, ctrlH).Shrink(0).Checked(a.picking), t, a.picking)
 		if multi.Clicked() {
 			a.togglePicking()
 		}
-		check := iconPill(c, "检查更新", iconRefresh).Size(32, 32).Shrink(0)
+		check := iconPill(c, "检查更新", iconRefresh).Size(ctrlH, ctrlH).Shrink(0)
 		if a.job != nil && a.job.running {
 			check.Disabled(true).Tooltip("正在检查更新")
 		}

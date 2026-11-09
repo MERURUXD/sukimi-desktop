@@ -29,7 +29,6 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 					navGlass(at(), th, true)
 					return
 				}
-				glassShadow(at(), th)
 				at().Material(gooGlass{platter: ui.Rect{W: panel.W, H: panel.H}, platterR: 24, edge: glassEdge(th)})
 			})
 		}, 400, 300)
@@ -38,12 +37,12 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 		return tt.Image()
 	}
 	points := map[string]image.Point{
-		"中间":   {200, 140},
-		"透镜":   {60, 140},
-		"亮边":   {50, 140},
-		"圆角":   {62, 52},
-		"上边":   {200, 41},
-		"下面阴影": {200, 250},
+		"中间": {200, 140},
+		"透镜": {60, 140},
+		"亮边": {50, 140},
+		"圆角": {62, 52},
+		"上边": {200, 41},
+		"外面": {200, 250},
 	}
 	for _, dark := range []bool{false, true} {
 		want, got := render(dark, false), render(dark, true)
