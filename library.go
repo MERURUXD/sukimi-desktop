@@ -585,7 +585,7 @@ func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
 			cover.Border(2, t.Text)
 		}
 		from = cover.Bounds()
-		a.flyingTo(m, false, cover)
+		a.flyingTo(m, false, "", cover)
 		ui.Text(c, m.title).SingleLine().FontSize(13).FontWeight(500)
 		switch {
 		case m.read == 0 && m.total > 0:

@@ -26,18 +26,14 @@ func updatesHarness(t *testing.T, mangas int) *harness {
 	return h
 }
 
-// shown 把列表行写成「今天」「m4」（作品行，后面是几话）「c4005」（展开的一话）好比较。
+// shown 把各天和各项写成「今天」「m4x2」（第 4 部，这天 2 话）好比较。
 func (h *harness) shown() []string {
 	u := h.a.updates
 	var out []string
-	for _, r := range u.build(h.tt.Now()) {
-		switch r.kind {
-		case rowDay:
-			out = append(out, r.day)
-		case rowManga:
-			out = append(out, "m"+itoa(u.rows[r.idx[0]].manga)+"x"+itoa(len(r.idx)))
-		case rowChapter:
-			out = append(out, "c"+itoa(u.rows[r.idx[0]].id))
+	for _, d := range u.build(h.tt.Now()) {
+		out = append(out, d.label)
+		for _, g := range d.groups {
+			out = append(out, "m"+itoa(u.rows[g[0]].manga)+"x"+itoa(len(g)))
 		}
 	}
 	return out
@@ -64,10 +60,27 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	if h.tt.HasText("第 1 话") {
 		t.Error("加入书库时一并抓到的第 1 话也列出来了")
 	}
-	h.click("虚构作品 2，未读")
-	h.until("展开", func() bool { return h.tt.HasText("第 5 话") && h.tt.HasText("第 4 话") })
-	if got := h.shown()[1:4]; !slices.Equal(got, []string{"m2x2", "c2005", "c2004"}) {
-		t.Errorf("展开后 %q", got)
+	// 两话合成一组，收着时只有摘要，点开才列出各话
+	if !h.tt.HasText("第 5 话 等 2 话 · 2 话未读") || !h.tt.HasText("第 5 话 等 2 话") {
+		t.Errorf("没有组的摘要；界面文字 %q", h.tt.Texts())
+	}
+	if _, ok := h.tt.Find("虚构作品 2 第 4 话，未读"); ok {
+		t.Error("组收着时也列出了各话")
+	}
+	h.click("虚构作品 2")
+	h.tt.Advance(time.Second)
+	for _, l := range []string{"虚构作品 2 第 4 话，未读", "虚构作品 2 第 5 话，未读"} {
+		if _, ok := h.tt.Find(l); !ok {
+			t.Errorf("展开后没有「%s」", l)
+		}
+	}
+	if _, ok := h.tt.Find("虚构作品 3 第 5 话，已读"); ok {
+		t.Error("别的组也跟着展开了")
+	}
+	h.click("虚构作品 2")
+	h.tt.Advance(time.Second)
+	if _, ok := h.tt.Find("虚构作品 2 第 4 话，未读"); ok {
+		t.Error("再点一下没有收起来")
 	}
 }
 
@@ -107,10 +120,17 @@ func TestUpdatesStalePageDropped(t *testing.T) {
 	}
 }
 
+// expandGroup 点开 title 那部最上面的一组（今天的），等展开的动画走完。
+func (h *harness) expandGroup(title string) {
+	h.t.Helper()
+	h.click(title)
+	h.tt.Advance(time.Second)
+}
+
 func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	h := updatesHarness(t, 3)
-	h.click("虚构作品 1，未读")
-	h.click("第 5 话，未读")
+	h.expandGroup("虚构作品 1")
+	h.click("虚构作品 1 第 5 话，未读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 5 话") })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown) // 最后一页，标已读
@@ -173,7 +193,7 @@ func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	h.click("更新")
-	h.until("后面的更新", func() bool { return h.tt.HasText("虚构作品 1，未读") })
+	h.until("后面的更新", func() bool { return h.tt.HasText("虚构作品 1") })
 	for _, r := range h.a.updates.rows {
 		if r.manga == 3 {
 			t.Fatalf("刚加入时抓的第 %d 话也列出来了", r.id)
@@ -200,12 +220,11 @@ func TestUpdatesBarSticksAndStaysClickable(t *testing.T) {
 // 更新页里右键一部作品，「查看作品详情」打开它在书库里的详情页
 func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 	h := updatesHarness(t, 3)
-	if err := h.tt.RightClick("虚构作品 2，未读"); err != nil {
+	if err := h.tt.RightClick("虚构作品 2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.tt.ChooseMenuItem("查看作品详情"); err != nil {
-		t.Fatalf("%v；菜单 %q", err, h.tt.Menu())
-	}
+	h.tt.Frame()
+	h.click("查看作品详情")
 	h.until("详情页", func() bool {
 		return h.a.section == sectionLib && h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText("返回更新")
 	})
@@ -223,5 +242,124 @@ func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	})
 	if !h.tt.HasText("更新载入失败：虚构的错误") {
 		t.Error("底部没有失败原因")
+	}
+}
+
+// setUpdates 把更新列表直接换成 rows（假服务端的更新固定每部每天两话）。
+func (h *harness) setUpdates(rows ...update) {
+	u := h.a.updates
+	u.rows, u.more = rows, false
+	u.rev++
+	h.tt.Frame()
+}
+
+// 一部同一天出了好几话：合成一组，点开列出全部，点哪话读哪话
+func TestUpdatesManyChaptersExpand(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 8, 3
+	h.fake.Now = h.tt.Now()
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
+	h.click("更新")
+	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	at := h.tt.Now().Unix() - 60
+	var rows []update
+	for k := 8; k >= 2; k-- {
+		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", at, k == 2})
+	}
+	h.setUpdates(rows...)
+	if !h.tt.HasText("第 8 话 等 7 话 · 6 话未读") || !h.tt.HasText("7") {
+		t.Fatalf("组的摘要或话数不对；界面文字 %q", h.tt.Texts())
+	}
+	h.expandGroup("虚构作品 1")
+	for k := 2; k <= 8; k++ {
+		state := "未读"
+		if k == 2 {
+			state = "已读"
+		}
+		if _, ok := h.tt.Find("虚构作品 1 第 " + itoa(k) + " 话，" + state); !ok {
+			t.Errorf("展开后没有第 %d 话", k)
+		}
+	}
+	h.click("虚构作品 1 第 8 话，未读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 8 话") })
+}
+
+// 这天只出了一话：直接显示那一话和图源，点书名读那一话
+func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
+	h := updatesHarness(t, 1)
+	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", h.tt.Now().Unix() - 60, false})
+	if !h.tt.HasText("第 4 话") || h.tt.HasText("第 4 话 等 1 话") {
+		t.Fatalf("一话的没有直接显示；界面文字 %q", h.tt.Texts())
+	}
+	if !slices.ContainsFunc(h.tt.Texts(), func(s string) bool { return s == "虚构图源 · "+time.Unix(h.tt.Now().Unix()-60, 0).Format("15:04") }) {
+		t.Errorf("第三行没有图源和时间；界面文字 %q", h.tt.Texts())
+	}
+	h.click("虚构作品 1")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 4 话") })
+}
+
+// 点封面进详情页，封面飞过去；返回时回到更新页，封面飞回那一格
+func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
+	h := updatesHarness(t, 3)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
+	h.click("查看《虚构作品 2》的详情")
+	h.tt.Frame()
+	if f := h.a.flight; f == nil || !f.toDetail || f.m.id != 2 || f.from.W != feedCoverW {
+		t.Fatalf("封面没飞起来：%+v", f)
+	}
+	h.until("详情页", func() bool {
+		return h.a.section == sectionLib && h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText("返回更新")
+	})
+	if h.a.screen == screenReader {
+		t.Fatal("点封面打开了阅读器")
+	}
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	if h.a.section != sectionUpdate || h.a.detail != nil {
+		t.Fatalf("没回到更新页：%v", h.a.section)
+	}
+	f := h.a.flight
+	if f == nil || f.toDetail || f.section != sectionUpdate || f.to.W != feedCoverW {
+		t.Fatalf("封面没飞回那一格：%+v", f)
+	}
+	h.tt.Advance(time.Second)
+	h.tt.Frame()
+	if h.a.flight != nil {
+		t.Error("飞完了还留着")
+	}
+}
+
+// 窗口窄到内容区不够两列时退成一列；大屏最多三列
+func TestUpdatesNarrowWindowOneColumn(t *testing.T) {
+	h := updatesHarness(t, 3)
+	cols := func() int {
+		n := 0
+		for _, ln := range h.a.updates.lines {
+			if ln.from >= 0 {
+				n = max(n, ln.to-ln.from)
+			}
+		}
+		return n
+	}
+	h.tt.SetSize(1280, 800)
+	h.until("两列", func() bool { return cols() == 2 })
+	h.tt.SetSize(860, 700)
+	h.until("一列", func() bool { return cols() == 1 })
+	h.tt.SetSize(2000, 1000)
+	h.until("大屏三列", func() bool { return cols() == 3 })
+}
+
+// 列数：默认窗口两列、最小窗口一列，大屏最多三列，每格不窄过 feedCellMin
+func TestFeedCols(t *testing.T) {
+	for w, want := range map[float32]int{576: 1, 816: 2, 1300: 3, 1764: 3, 2300: 3} {
+		if got := feedColsFor(w); got != want {
+			t.Errorf("内容宽 %v 排 %d 列，应为 %d", w, got, want)
+		}
+		if n := feedColsFor(w); n > 1 && (w-float32(n-1)*feedGapX)/float32(n) < feedCellMin {
+			t.Errorf("内容宽 %v 排 %d 列，每格窄过 %d", w, n, feedCellMin)
+		}
 	}
 }

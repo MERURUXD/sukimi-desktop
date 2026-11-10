@@ -24,10 +24,10 @@ type updateJob struct {
 
 // update 是更新页里的一话。
 type update struct {
-	id, manga   int
-	name, title string
-	fetched     int64 // 秒
-	read        bool
+	id, manga           int
+	name, title, source string // source 是图源名，可能是空的
+	fetched             int64  // 秒
+	read                bool
 }
 
 // updates 是更新页：已经取到的章节和检查更新的状态。
@@ -41,40 +41,25 @@ type updates struct {
 	err       string
 	gen       int   // 整个重取时加一，之前在路上的下一页作废
 	lastCheck int64 // 毫秒，0 表示还不知道
-	open      map[int]bool
-	opening   int // 正在打开的那话，0 表示没有
+	opening   int   // 正在打开的那话，0 表示没有
 	list      ui.ListState
-	ctrlY     float32 // 标题下控件那一行上一帧在窗口里的高度，见 updatesBar
+	lines     []feedLine // 这一帧的列表行，按 built 和列数排
+	ctrlY     float32    // 标题下控件那一行上一帧在窗口里的高度，见 updatesBar
+
+	// 一部同一天出了好几话时合成一组，展开着的那些：键是日子和作品 id（新抓到一话时组里最新那话会变）
+	open map[string]*bool
 
 	// 拍平成列表行的结果，按 rev 和日期缓存
 	rev, builtRev int
 	builtDay      string
-	built         []updateRow
+	built         []updateDay
 }
 
-// updateRow 是列表里的一行：日期标题、一部作品（一话或折起来的几话）、展开后的一话。
-type updateRow struct {
-	kind   int
-	day    string
-	count  int
-	idx    []int // rows 的下标；作品行是这部这一天的全部，展开的一话行只有一个
-	nested bool
-}
-
-const (
-	rowDay = iota
-	rowManga
-	rowChapter
-)
-
-func (r updateRow) key(u *updates) any {
-	switch r.kind {
-	case rowDay:
-		return "d" + r.day
-	case rowManga:
-		return "m" + r.day + "#" + strconv.Itoa(u.rows[r.idx[0]].manga)
-	}
-	return u.rows[r.idx[0]].id
+// updateDay 是一天抓到的更新：每部一项，项是这部这天各话在 rows 里的下标（新的在前）。
+type updateDay struct {
+	label  string
+	count  int // 一共几话
+	groups [][]int
 }
 
 // subscribe 订阅检查更新的进度。
@@ -153,7 +138,7 @@ func (a *app) openUpdates() *updates {
 		}
 		return a.updates
 	}
-	u := &updates{open: map[int]bool{}}
+	u := &updates{}
 	u.list.Key = func(i int) any {
 		k := i - u.lead()
 		switch {
@@ -161,8 +146,13 @@ func (a *app) openUpdates() *updates {
 			return "head"
 		case k < 0:
 			return "note"
-		case k < len(u.built):
-			return u.built[k].key(u)
+		case k < len(u.lines):
+			ln := u.lines[k]
+			g := u.built[ln.day]
+			if ln.from < 0 {
+				return "d" + g.label
+			}
+			return "m" + g.label + "#" + strconv.Itoa(u.rows[g.groups[ln.from][0]].manga)
 		}
 		return "foot"
 	}
@@ -210,7 +200,7 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 				if fetched <= seconds(n.Manga.User.InLibraryAt, false) {
 					continue
 				}
-				rows = append(rows, update{n.Id, n.Manga.Id, n.Name, n.Manga.Title, fetched, n.User.IsRead})
+				rows = append(rows, update{n.Id, n.Manga.Id, n.Name, n.Manga.Title, sourceName(n.Manga.Source), fetched, n.User.IsRead})
 			}
 			if offset == 0 {
 				u.rows, u.raw = rows, 0
@@ -320,14 +310,14 @@ func (a *app) mangaRef(id int, title, cover string) *manga {
 	return m
 }
 
-// build 把章节排成列表行：按抓取的日子分组，同一天同一部的几话折成一行；
+// build 把章节按抓取的日子分组，同一天同一部的几话合成一项；
 // 每天里有没读的排前面，同一档保持抓取时间新的在前。
-func (u *updates) build(now time.Time) []updateRow {
+func (u *updates) build(now time.Time) []updateDay {
 	today := now.Format(time.DateOnly)
 	if u.built != nil && u.builtRev == u.rev && u.builtDay == today {
 		return u.built
 	}
-	var out []updateRow
+	out := []updateDay{}
 	for i := 0; i < len(u.rows); {
 		day := dayLabel(u.rows[i].fetched, now)
 		j := i
@@ -346,15 +336,7 @@ func (u *updates) build(now time.Time) []updateRow {
 			}
 		}
 		slices.SortStableFunc(groups, func(x, y []int) int { return u.readRank(x) - u.readRank(y) })
-		out = append(out, updateRow{kind: rowDay, day: day, count: j - i})
-		for _, g := range groups {
-			out = append(out, updateRow{kind: rowManga, day: day, idx: g})
-			if len(g) > 1 && u.open[u.rows[g[0]].id] {
-				for _, k := range g {
-					out = append(out, updateRow{kind: rowChapter, day: day, idx: []int{k}, nested: true})
-				}
-			}
-		}
+		out = append(out, updateDay{label: day, count: j - i, groups: groups})
 		i = j
 	}
 	u.built, u.builtRev, u.builtDay = out, u.rev, today
@@ -429,76 +411,66 @@ var (
 var rowHover = ui.RGBA(128, 128, 128, 0.1)
 
 // updatesView 和书库一样整页一个列表：第 0 行是标题和给控件留的位置，
-// 之后是可能有的一行提示、按日分组的各行，最后是底部的转圈或提示。控件在 updatesBar 里。
+// 之后是可能有的一行提示、按天分组、几列排的各项，最后是底部的转圈或提示。控件在 updatesBar 里。
 func (a *app) updatesView(c *ui.Context) {
 	u, t, now := a.openUpdates(), c.Theme(), c.Now()
-	rows := u.build(now)
+	days := u.build(now)
+	box := ui.Box(c).Grow(1)
+	cols := feedCols(box)
+	sizes := make([]int, len(days))
+	for i, d := range days {
+		sizes[i] = len(d.groups)
+	}
+	u.lines = feedLayout(sizes, cols)
 	lead := u.lead()
-	n := lead + len(rows) + 1
+	n := lead + len(u.lines) + 1
 	// 快到底时接着取下一页。刚加进书库的长篇，加入时抓到的几十话都不算更新，
 	// 可能占满整页，这时列表是空的也要接着取
 	if _, last := u.list.Visible(); u.more && !u.loading && u.err == "" && last >= n-6 {
 		a.loadUpdates(u, u.raw, updatesPage)
 	}
-	covers := map[int]*manga{}
-	for _, m := range a.mangas {
-		covers[m.id] = m
-	}
-	ui.List(c, &u.list, n, func(i int) {
-		k := i - lead
-		switch {
-		case i == 0:
-			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				pageTitle(c, "更新", "")
-				u.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
-			})
-		case k < 0:
-			a.updatesNote(c, u)
-		case k == len(rows):
-			// 内容左边和各行里的字对齐：行有 12 的内边距
-			foot := ui.Column(c).Padding(28, shelfRight, 64, pageLeft+12).AlignItems(ui.Start)
-			foot.Children(func() {
-				switch {
-				case u.loading:
-					ui.Spinner(c)
-				case u.err != "" && len(rows) > 0:
-					// 接着取的那页失败了：提示放在滚到的底部，标题下面的那行已经滚出去看不见
-					a.loadFailed(c, u)
-				case u.more && u.err == "":
-					ui.Text(c, "滚到底会接着载入更早的更新").FontSize(12).TextColor(t.TextMuted)
-				}
-			})
-		default:
-			r := rows[k]
-			// 行与行之间留 2；展开的几话底下多留 8，和下一部隔开
-			below := float32(2)
+	box.Children(func() {
+		ui.List(c, &u.list, n, func(i int) {
+			k := i - lead
 			switch {
-			case r.kind == rowDay:
-				below = 0
-			case r.nested && (k+1 == len(rows) || !rows[k+1].nested):
-				below = 10
-			}
-			ui.Column(c).Padding(0, shelfRight, below, pageLeft).Children(func() {
-				switch r.kind {
-				case rowDay:
-					ui.Row(c).Gap(10).AlignItems(ui.Baseline).Padding(26, 12, 8, 12).Children(func() {
-						ui.Text(c, r.day).FontSize(18).Bold().LineHeight(24.0 / 18)
-						ui.Text(c, strconv.Itoa(r.count)+" 话").FontSize(12).TextColor(t.TextMuted)
-					})
-				case rowManga:
-					a.updateRowView(c, u, r, covers[u.rows[r.idx[0]].manga], now)
-				case rowChapter:
-					a.updateRowView(c, u, r, nil, now)
+			case i == 0:
+				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
+					pageTitle(c, "更新", "")
+					u.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
+				})
+			case k < 0:
+				a.updatesNote(c, u)
+			case k == len(u.lines):
+				// 内容左边和各项里的封面对齐
+				foot := ui.Column(c).Padding(28, shelfRight, 64, pageLeft+feedPad).AlignItems(ui.Start)
+				foot.Children(func() {
+					switch {
+					case u.loading:
+						ui.Spinner(c)
+					case u.err != "" && len(days) > 0:
+						// 接着取的那页失败了：提示放在滚到的底部，标题下面的那行已经滚出去看不见
+						a.loadFailed(c, u)
+					case u.more && u.err == "":
+						ui.Text(c, "滚到底会接着载入更早的更新").FontSize(12).TextColor(t.TextMuted)
+					}
+				})
+			default:
+				ln := u.lines[k]
+				d := days[ln.day]
+				if ln.from < 0 {
+					feedDayHead(c, d.label, strconv.Itoa(d.count)+" 话")
+					return
 				}
-			})
-		}
-	}).Grow(1)
+				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.label, d.groups[j], now) })
+			}
+		}).Fill()
+	})
 }
 
 // updatesNote 是还没有一行更新时控件行下面的提示：载入失败可以重试，或者还没有更新。
 func (a *app) updatesNote(c *ui.Context, u *updates) {
 	t := c.Theme()
-	note := ui.Column(c).Padding(56, shelfRight, 0, pageLeft+12)
+	note := ui.Column(c).Padding(56, shelfRight, 0, pageLeft+feedPad)
 	if u.err != "" {
 		note.Children(func() { a.loadFailed(c, u) })
 		return
@@ -581,95 +553,150 @@ func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
 	})
 }
 
-// updateRowView 是一部作品（一话或折起来的几话）或展开后的一话。
-// 展开的一话左边让到作品行的书名下面，右边和作品行的时间对齐（作品行右内边距 12 + 箭头 16 + 间距 14）。
-func (a *app) updateRowView(c *ui.Context, u *updates, r updateRow, m *manga, now time.Time) {
-	t := c.Theme()
-	first := u.rows[r.idx[0]]
-	read := u.readRank(r.idx) == 1
-	group := r.kind == rowManga && len(r.idx) > 1
-	opening := u.opening == first.id
-	title, sub := first.title, first.name
-	switch {
-	case r.nested:
-		title = first.name
-	case opening:
-		sub = "正在打开…"
-	case group:
-		sub = strconv.Itoa(len(r.idx)) + " 话 · 最新 " + first.name
-	}
-	at := time.Unix(first.fetched, 0).Format("15:04")
-	row := ui.Row(c).Radius(rowR).AlignItems(ui.Center)
-	if read {
-		row.Label(title + "，已读")
-	} else {
-		row.Label(title + "，未读")
-	}
-	if r.nested {
-		if opening {
-			at = "正在打开…"
+// updateRowView 是一部作品这天的更新，照网页版：一话的直接是那一话；几话的合成一组，
+// 点开往下展开各话。点封面进详情，点一话读那一话。
+func (a *app) updateRowView(c *ui.Context, u *updates, day string, g []int, now time.Time) {
+	first := u.rows[g[0]]
+	slot := "upd" + day + "#" + strconv.Itoa(first.manga)
+	m := a.mangaRef(first.manga, first.title, "")
+	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
+	feedCell(c, slot).Children(func() {
+		if len(g) == 1 {
+			a.updateSingle(c, u, day, first, m, slot, at)
+		} else {
+			a.updateGroup(c, u, day, g, m, slot, at)
 		}
-		row.Height(38).Padding(0, 42, 0, 64).Gap(10).Children(func() {
-			unreadDot(c, !read, 6)
-			name := ui.Text(c, title).FontSize(13).SingleLine().Grow(1).MinWidth(0)
-			if read {
-				name.TextColor(t.TextMuted)
-			} else {
-				name.FontWeight(500)
-			}
-			ui.Text(c, at).FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
-		})
-	} else {
-		row.Padding(8, 12).Gap(14).Children(func() {
-			ui.Box(c).Size(46, 61).Shrink(0).Radius(miniR).Background(t.Surface).Clip().Children(func() {
-				if m == nil {
-					return
-				}
-				a.wantCover(m)
-				if m.image != nil {
-					ui.Image(c, m.image).Fill().Fit(ui.Cover).Label(m.title + " 的封面")
-				}
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if !read {
-						unreadDot(c, true, 7)
-					}
-					name := ui.Text(c, title).FontSize(14).SingleLine().MinWidth(0)
-					if read {
-						name.TextColor(t.TextMuted)
-					} else {
-						name.FontWeight(600)
-					}
-				})
-				ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
-			})
-			ui.Text(c, at).FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
-			ui.Box(c).Width(16).Shrink(0).Center().TextColor(t.TextMuted).Children(func() {
-				if group {
-					chev := ui.Icon(c, iconChevron).Size(16, 16)
-					if u.open[first.id] {
-						chev.Transform(ui.Rotation(90))
-					}
-				}
-			})
-		})
+	})
+}
+
+// updateMenu 是一格的右键菜单。
+func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) bool {
+	return a.rowMenu(row, slot, title+" 的操作", func() []menuItem {
+		return []menuItem{{label: "查看作品详情", do: func() { a.openDetailFrom(m, sectionUpdate) }}}
+	})
+}
+
+// updateSingle 是这天只出了一话：书名、话名、图源和时间三行。
+func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *manga, slot, at string) {
+	state := "已读"
+	if !ch.read {
+		state = "未读"
 	}
+	row := feedHead(ui.Row(c)).Label(ch.title + "，" + ch.name + "，" + state + "，" + day + " " + at + "。打开阅读")
+	menuOn := a.updateMenu(row, slot, ch.title, m)
+	if row.Hovered() || row.FocusWithin() || menuOn {
+		row.Background(rowHover)
+	}
+	row.Children(func() {
+		a.feedCover(c, m, sectionUpdate, slot)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if !ch.read {
+					unreadDot(c, true, 8)
+				}
+				feedTitle(c, ch.title, ch.read)
+			})
+			if u.opening == ch.id {
+				feedLine2(c, "正在打开…", false)
+			} else {
+				feedLine2(c, ch.name, !ch.read)
+			}
+			feedMeta(c, joinDot(ch.source, at))
+		})
+	})
+	row.OnClick(func() { a.readUpdate(u, ch) })
+}
+
+// updateGroup 是这天出了几话：叠起来的封面带话数，「最新一话 等 N 话 · M 话未读」，
+// 右边的箭头表示能展开；点开在下面列出各话，新的在前（和网页版一样）。
+func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *manga, slot, at string) {
+	t := c.Theme()
+	first := u.rows[g[0]]
+	unread := 0
+	for _, k := range g {
+		if !u.rows[k].read {
+			unread++
+		}
+	}
+	if u.open == nil {
+		u.open = map[string]*bool{}
+	}
+	open := u.open[slot]
+	if open == nil {
+		open = new(bool)
+		u.open[slot] = open
+	}
+	n := strconv.Itoa(len(g))
+	summary := first.name + " 等 " + n + " 话"
+	label := first.title + "，" + n + " 话"
+	if unread > 0 {
+		summary += " · " + strconv.Itoa(unread) + " 话未读"
+		label += "，" + strconv.Itoa(unread) + " 话没读"
+	}
+	parts := ui.CollapsibleBase(c.Key("group"), open)
+	head := feedHead(parts.Trigger).Label(label + "，" + day + " " + at)
+	menuOn := a.updateMenu(head, slot, first.title, m)
+	if head.Hovered() || head.FocusWithin() || menuOn {
+		head.Background(rowHover)
+	}
+	head.Children(func() {
+		a.feedStack(c, m, len(g), sectionUpdate, slot)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if unread > 0 {
+					unreadDot(c, true, 8)
+				}
+				feedTitle(c, first.title, unread == 0)
+			})
+			feedLine2(c, summary, unread > 0)
+			feedMeta(c, joinDot(first.source, at))
+		})
+		ui.Icon(c, iconChevronDown).Size(22, 22).Shrink(0).TextColor(t.TextMuted).
+			Transform(ui.Rotation(180 * parts.Progress()))
+	})
+	if panel := parts.Panel(func() {
+		for _, k := range g {
+			a.updateNested(c, u, day, u.rows[k])
+		}
+		ui.Box(c).Height(8)
+	}); panel.Valid() {
+		panel.Opacity(parts.Progress())
+	}
+}
+
+// updateNested 是展开的组里的一话：左边空出封面的宽，话名和时间两行，点了读这一话。
+func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
+	t := c.Theme()
+	state := "已读"
+	if !ch.read {
+		state = "未读"
+	}
+	at := time.Unix(ch.fetched, 0).Format("15:04")
+	// 读屏名字带上书名：几部都有「第 5 话」，单念话名分不清是哪部的
+	row := ui.ButtonBase(c.Key(ch.id)).Label(ch.title+" "+ch.name+"，"+state).Padding(6, 14, 6, feedPad).Gap(18).
+		Radius(feedItemR).AlignItems(ui.Center).Justify(ui.Start)
 	if row.Hovered() {
 		row.Background(rowHover)
 	}
-	row.OnClick(func() {
-		if group {
-			u.open[first.id] = !u.open[first.id]
-			u.rev++
-			return
-		}
-		a.readUpdate(u, first)
-	}).ContextMenu(func(menu *ui.Menu) {
-		if m != nil && menu.Item("查看作品详情").Chosen() {
-			a.openDetailFrom(m, sectionUpdate)
-		}
-	})
+	row.Children(func() {
+		ui.Box(c).Width(feedCoverW).Shrink(0)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				if !ch.read {
+					unreadDot(c, true, 8)
+				}
+				name := ui.Text(c, ch.name).FontSize(15).FontWeight(500).SingleLine().MinWidth(0)
+				if ch.read {
+					name.TextColor(t.TextMuted)
+				}
+			})
+			if u.opening == ch.id {
+				feedMeta(c, "正在打开…")
+			} else {
+				feedMeta(c, at)
+			}
+		})
+	}).OnClick(func() { a.readUpdate(u, ch) })
 }
 
 // unreadDot 是没读的那个圆点；读过时留出同样的位置，行与行对齐。
@@ -678,4 +705,15 @@ func unreadDot(c *ui.Context, on bool, size float32) {
 	if on {
 		dot.Background(c.Theme().Text)
 	}
+}
+
+// sourceName 是作品的图源名；服务端可能不给图源（图源被卸载了），这时是空的。
+func sourceName[T any, P interface {
+	*T
+	GetDisplayName() string
+}](s P) string {
+	if s == nil {
+		return ""
+	}
+	return s.GetDisplayName()
 }

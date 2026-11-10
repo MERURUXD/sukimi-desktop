@@ -38,6 +38,7 @@ type history struct {
 	seg     int  // 0 全部、1 未读完，绑在分段控件上
 	query   string
 	list    ui.ListState
+	lines   []feedLine // 这一帧的列表行，按 built.days 和列数排
 	ctrlY   float32
 	opening int // 正在打开的那话
 	hiding  bool
@@ -47,19 +48,25 @@ type history struct {
 	built historyBuild
 }
 
-// historyBuild 是按条件拍平的列表行，条件和数据都没变时沿用。
+// historyBuild 是按条件筛过、按天分好的记录，条件和数据都没变时沿用。
 type historyBuild struct {
 	rev, seg int
 	query    string
 	today    string
-	rows     []historyRow
-	shown    int // 作品行数
+	days     []historyGroup
+	shown    int // 一共几项
 }
 
-// historyRow 是日期标题（entry 为 nil）或一部作品那天读的最后一话。
-type historyRow struct {
-	day   string
-	entry *read
+// historyGroup 是一天里各部读的最后一话，最近读的在前。
+type historyGroup struct {
+	label   string
+	entries []historyEntry
+}
+
+// historyEntry 是一部这天读的最后一话；more 是这天这部还读了几话（不算移除过的）。
+type historyEntry struct {
+	r    *read
+	more int
 }
 
 func (a *app) openHistory() *history {
@@ -71,14 +78,16 @@ func (a *app) openHistory() *history {
 	}
 	h := &history{}
 	h.list.Key = func(i int) any {
-		rows := h.built.rows
 		switch k := i - 1; {
 		case i == 0:
 			return "head"
-		case k < len(rows) && rows[k].entry == nil:
-			return "d" + rows[k].day
-		case k < len(rows):
-			return rows[k].day + "#" + strconv.Itoa(rows[k].entry.manga)
+		case k < len(h.lines):
+			ln := h.lines[k]
+			g := h.built.days[ln.day]
+			if ln.from < 0 {
+				return "d" + g.label
+			}
+			return g.label + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
 		}
 		return "foot"
 	}
@@ -153,12 +162,13 @@ func (h *history) build(now time.Time) historyBuild {
 	q := strings.ToLower(strings.TrimSpace(h.query))
 	today := now.Format(time.DateOnly)
 	b := h.built
-	if b.rows != nil && b.rev == h.rev && b.seg == h.seg && b.query == q && b.today == today {
+	if b.today != "" && b.rev == h.rev && b.seg == h.seg && b.query == q && b.today == today {
 		return b
 	}
-	b = historyBuild{rev: h.rev, seg: h.seg, query: q, today: today, rows: []historyRow{}}
-	seen := map[string]bool{}
-	day := ""
+	b = historyBuild{rev: h.rev, seg: h.seg, query: q, today: today}
+	// seen 记这天这部留下的那一项在哪：天的下标、项的下标；筛掉了是 -1
+	type at struct{ day, entry int }
+	seen := map[string]at{}
 	for i := range h.rows {
 		r := &h.rows[i]
 		if r.hidden {
@@ -166,19 +176,24 @@ func (h *history) build(now time.Time) historyBuild {
 		}
 		d := historyDay(r.at, now)
 		key := d + "#" + strconv.Itoa(r.manga)
-		if seen[key] {
+		if p, ok := seen[key]; ok {
+			// 同一天这部后面更早读的几话不再出现，只在留下的那项里记个数
+			if p.day >= 0 {
+				b.days[p.day].entries[p.entry].more++
+			}
 			continue
 		}
-		// 同一天这部后面更早读的几话不再出现，筛选只看留下的这一话
-		seen[key] = true
+		// 筛选只看留下的这一话
 		if h.seg == 1 && r.done || q != "" && !strings.Contains(strings.ToLower(r.title), q) {
+			seen[key] = at{-1, -1}
 			continue
 		}
-		if d != day {
-			b.rows = append(b.rows, historyRow{day: d})
-			day = d
+		if n := len(b.days); n == 0 || b.days[n-1].label != d {
+			b.days = append(b.days, historyGroup{label: d})
 		}
-		b.rows = append(b.rows, historyRow{day: d, entry: r})
+		g := &b.days[len(b.days)-1]
+		seen[key] = at{len(b.days) - 1, len(g.entries)}
+		g.entries = append(g.entries, historyEntry{r: r})
 		b.shown++
 	}
 	h.built = b
@@ -196,13 +211,13 @@ func historyDay(sec int64, now time.Time) string {
 
 var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
 
-// readStat 是右边那列：读完了、读到第几页（不知道页数时不编比例）。
+// readStat 是读到哪了：读完了、读到第几页（不知道页数时不编比例），字照网页版。
 func readStat(r *read) string {
 	switch {
 	case r.done:
 		return "已读完"
 	case r.pages > 0:
-		return "已读 " + strconv.Itoa(min(r.lastPage+1, r.pages)) + "/" + strconv.Itoa(r.pages) + " 页"
+		return "读到 " + strconv.Itoa(min(r.lastPage+1, r.pages)) + " / " + strconv.Itoa(r.pages) + " 页"
 	}
 	return "读到第 " + strconv.Itoa(r.lastPage+1) + " 页"
 }
@@ -214,31 +229,43 @@ func faintText(t *ui.Theme) ui.Color {
 	return f
 }
 
-// historyView 和更新页一样整页一个列表：第 0 行是标题和给控件留的位置，之后是按日分组的各行，最后是页脚。
+// historyView 和更新页一样整页一个列表：第 0 行是标题和给控件留的位置，之后是按天分组、几列排的各项，最后是页脚。
 func (a *app) historyView(c *ui.Context) {
-	h, t, now := a.openHistory(), c.Theme(), c.Now()
+	h, now := a.openHistory(), c.Now()
 	b := h.build(now)
-	n := 1 + len(b.rows) + 1
+	box := ui.Box(c).Grow(1)
+	cols := feedCols(box)
+	sizes := make([]int, len(b.days))
+	for i, g := range b.days {
+		sizes[i] = len(g.entries)
+	}
+	h.lines = feedLayout(sizes, cols)
+	n := 1 + len(h.lines) + 1
 	if _, last := h.list.Visible(); h.more && !h.loading && h.err == "" && last >= n-6 {
 		a.loadHistory(h, len(h.rows))
 	}
-	ui.List(c, &h.list, n, func(i int) {
-		k := i - 1
-		switch {
-		case i == 0:
-			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				pageTitle(c, "历史", "")
-				h.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
-			})
-		case k == len(b.rows):
-			a.historyFoot(c, h, b)
-		case b.rows[k].entry == nil:
-			ui.Text(c, b.rows[k].day).FontSize(12).FontWeight(500).TextColor(t.TextMuted).
-				Padding(22, shelfRight, 2, pageLeft+8)
-		default:
-			ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.historyRowView(c, h, b.rows[k], now) })
-		}
-	}).Grow(1)
+	box.Children(func() {
+		ui.List(c, &h.list, n, func(i int) {
+			k := i - 1
+			switch {
+			case i == 0:
+				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
+					pageTitle(c, "历史", "")
+					h.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
+				})
+			case k == len(h.lines):
+				a.historyFoot(c, h, b)
+			default:
+				ln := h.lines[k]
+				g := b.days[ln.day]
+				if ln.from < 0 {
+					feedDayHead(c, g.label, strconv.Itoa(len(g.entries))+" 部")
+					return
+				}
+				feedRow(c, ln, cols, func(j int) { a.historyRowView(c, h, g.label, g.entries[j], now) })
+			}
+		}).Fill()
+	})
 }
 
 // historyFoot：转圈、载入失败、空着时的说明，或提示往下滚还有。
@@ -274,55 +301,58 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 	})
 }
 
-// historyRowView 是一部作品那天读的最后一话：迷你封面、书名和章节、阅读状态、时间。点了接着读那一话。
-func (a *app) historyRowView(c *ui.Context, h *history, hr historyRow, now time.Time) {
+// historyRowView 是一部作品那天读的最后一话，照网页版：书名；话名、读到哪、时间；这天还读了几话。
+// 右边没读完的有继续读的按钮，悬停时露出移除。点封面进详情，点别处接着读那一话。
+func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEntry, now time.Time) {
 	t := c.Theme()
-	r := hr.entry
+	r := e.r
 	m := a.mangaRef(r.manga, r.title, r.cover)
 	stat := readStat(r)
-	sub := r.name
-	if h.opening == r.id {
-		sub = "正在打开…"
-	}
-	key := "his" + strconv.Itoa(r.id)
-	row := ui.Row(c.Key(key)).Height(60).Padding(0, 8).Gap(14).Radius(8).AlignItems(ui.Center).
-		Label(r.title + "，" + r.name + "，" + stat + "，" + hr.day + " " + time.Unix(r.at, 0).Format("15:04") + "。打开继续阅读")
-	menuOn := a.rowMenu(row, key, r.title+" 的操作", func() []menuItem {
-		return []menuItem{
-			{label: "继续阅读", do: func() { a.readFromHistory(h, r) }},
-			{label: "查看详情", do: func() { a.openDetailFrom(m, sectionHistory) }},
-			{separator: true},
-			{label: "从历史记录移除", danger: true, do: func() { a.hideHistory(h, *r, now) }},
-		}
-	})
-	if row.Hovered() || row.FocusWithin() || menuOn {
-		row.Background(rowHover)
-	}
-	wide := row.LayoutBounds().W == 0 || row.LayoutBounds().W >= 460 // 窄了先收起阅读状态，封面、书名和时间一直在
-	row.Children(func() {
-		ui.Box(c).Size(36, 50).Shrink(0).Radius(miniR).Background(t.Surface).Clip().Children(func() {
-			a.wantCover(m)
-			if m.image != nil {
-				ui.Image(c, m.image).Fill().Fit(ui.Cover)
+	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
+	slot := "his" + day + "#" + strconv.Itoa(r.manga)
+	feedCell(c, slot).Children(func() {
+		row := feedHead(ui.Row(c)).Label(r.title + "，" + r.name + "，" + stat + "，" + day + " " + at + "。打开继续阅读")
+		menuOn := a.rowMenu(row, slot, r.title+" 的操作", func() []menuItem {
+			return []menuItem{
+				{label: "继续阅读", do: func() { a.readFromHistory(h, r) }},
+				{label: "查看详情", do: func() { a.openDetailFrom(m, sectionHistory) }},
+				{separator: true},
+				{label: "从历史记录移除", danger: true, do: func() { a.hideHistory(h, *r, now) }},
 			}
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, r.title).FontSize(14).FontWeight(500).SingleLine()
-			ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
-		})
-		if wide {
-			// 状态列固定宽、右对齐、等宽数字，上下几行的数字对得齐；读完的再淡一档
-			fg := t.TextMuted
-			if r.done {
-				fg = faintText(t)
-			}
-			ui.Text(c, stat).FontSize(12).TextColor(fg).FontFeatures("tnum").SingleLine().Width(104).Shrink(0).
-				TextAlign(ui.End).Margin(0, 6, 0, 0)
+		lit := row.Hovered() || row.FocusWithin() || menuOn
+		if lit {
+			row.Background(rowHover)
 		}
-		ui.Text(c, time.Unix(r.at, 0).In(now.Location()).Format("15:04")).FontSize(12).TextColor(faintText(t)).
-			FontFeatures("tnum").Width(60).Shrink(0).TextAlign(ui.End)
+		row.Children(func() {
+			a.feedCover(c, m, sectionHistory, slot)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				feedTitle(c, r.title, false)
+				if h.opening == r.id {
+					feedLine2(c, "正在打开…", false)
+				} else {
+					feedLine2(c, joinDot(r.name, stat, at), false)
+				}
+				if e.more > 0 {
+					feedMeta(c, "这天还读了 "+strconv.Itoa(e.more)+" 话")
+				}
+			})
+			if !r.done {
+				iconPill(c, "继续阅读《"+r.title+"》", iconPlay).Tooltip("继续阅读").OnClick(func() { a.readFromHistory(h, r) })
+			}
+			// 移除只在悬停或键盘移进这一格时露出来，平时不占眼
+			bin := ui.ButtonBase(c.Key("hide")).Label("移除《"+r.title+"》这条记录").Tooltip("从历史记录移除").
+				Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0).TextColor(t.TextMuted)
+			if bin.Hovered() {
+				bin.TextColor(t.Danger)
+			}
+			if !lit {
+				bin.Opacity(0)
+			}
+			bin.Children(func() { ui.Icon(c, iconTrash).Size(16, 16) }).OnClick(func() { a.hideHistory(h, *r, now) })
+		})
+		row.OnClick(func() { a.readFromHistory(h, r) })
 	})
-	row.OnClick(func() { a.readFromHistory(h, r) })
 }
 
 // readFromHistory 接着读历史里的那一话：和更新页一样先取这部的章节，读完按 Esc 回到历史。

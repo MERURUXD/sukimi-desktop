@@ -24,6 +24,16 @@ type flight struct {
 	from, to ui.Rect
 	toDetail bool
 	start    time.Time // 第一帧时才定
+	// 飞回的不是书库格子时：section 是飞回的那一栏，slot 是那一栏里哪一格（同一部可能在几天里都有），
+	// cellR 是那一格封面的圆角。都空着是书库
+	section, slot string
+	cellR         float32
+}
+
+// feedFlight 是从更新、历史一格的封面飞进详情、返回时飞回那一格要记的。
+type feedFlight struct {
+	slot string
+	from ui.Rect
 }
 
 // flightTick 在主界面每帧开头调用：飞完了（或系统要求减少动画、换到别的栏）就收掉，
@@ -37,15 +47,20 @@ func (a *app) flightTick(c *ui.Context) {
 	if f.start.IsZero() {
 		f.start = now
 	}
-	if a.section != sectionLib || c.Preferences().ReduceMotion || now.Sub(f.start) >= flightDuration {
+	home := f.section
+	if home == "" || f.toDetail {
+		home = sectionLib // 详情页挂在书库下面
+	}
+	if a.section != home || c.Preferences().ReduceMotion || now.Sub(f.start) >= flightDuration {
 		a.flight = nil
 	}
 }
 
-// flyingTo：这张封面是 f 要飞去的，记下它的位置并先藏起来。
-func (a *app) flyingTo(m *manga, toDetail bool, cover ui.Element) {
+// flyingTo：这张封面是 f 要飞去的，记下它的位置并先藏起来。slot 是这张封面在哪一格，
+// 飞回时要对得上（书库格子和详情大封面是空的）。
+func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element) {
 	f := a.flight
-	if f == nil || f.m != m || f.toDetail != toDetail {
+	if f == nil || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
 		return
 	}
 	f.to = cover.Bounds()
@@ -61,20 +76,24 @@ func (a *app) flightView(c *ui.Context) {
 	t := c.Theme()
 	k := flightEase(min(float32(c.Now().Sub(f.start))/float32(flightDuration), 1))
 	c.AnimationFrame()
+	small := f.cellR // 小的那头（书库格子、更新历史的封面）的圆角
+	if small == 0 {
+		small = 6
+	}
 	r, radius, alpha := f.from, float32(10), float32(1)
 	if f.toDetail {
-		radius = 6
+		radius = small
 	}
 	switch {
 	case f.to.W > 0:
 		r = ui.Rect{X: lerp(f.from.X, f.to.X, k), Y: lerp(f.from.Y, f.to.Y, k), W: lerp(f.from.W, f.to.W, k), H: lerp(f.from.H, f.to.H, k)}
 		if f.toDetail {
-			radius = lerp(6, 10, k)
+			radius = lerp(small, 10, k)
 		} else {
-			radius = lerp(10, 6, k)
+			radius = lerp(10, small, k)
 		}
 	case !f.toDetail:
-		// 要飞回的格子不在屏幕上（从更新页打开的详情，或书库滚走了），就地淡出
+		// 要飞回的格子不在屏幕上（从搜索、浏览打开的详情，或那一格滚走了），就地淡出
 		alpha = 1 - k
 	}
 	ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(radius).Clip().Opacity(alpha).IgnoreInput(true).
