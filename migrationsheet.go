@@ -100,7 +100,7 @@ func (a *app) migrationSheetView(c *ui.Context) {
 					}
 				})
 			}
-			ui.Text(c, "迁移到其他图源").FontSize(18).Bold().Grow(1).MinWidth(0).SingleLine()
+			ui.Text(c, "迁移到其他图源").FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
 			glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭迁移面板").Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(a.closeMigrationSheet)
 		})
@@ -126,13 +126,13 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	if from.total > 0 {
 		where += "，" + strconv.Itoa(from.total) + " 话"
 	}
-	ui.Text(c, where+"。在其他图源里按书名找：").FontSize(13).LineHeight(20.0/13).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
+	ui.Text(c, where+"。在其他图源里按书名找：").FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 8).Margin(0, 0, 10, 0).Children(func() {
 		ui.Row(c.Key("mig-q")).Grow(1).MinWidth(0).Height(34).Padding(0, 4, 0, 14).Gap(8).Radius(17).AlignItems(ui.Center).
 			Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 			in := ui.TextInput(c.Key("q"), &s.query).Label("在其他图源里搜").Grow(1).MinWidth(0).Padding(0).
-				Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
+				Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 			if in.Submitted() {
 				a.searchMigration(from, s.query, s.allLang)
 			}
@@ -148,7 +148,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 		return
 	case ms.srcState.err != "":
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8, 8, 0).Children(func() {
-			ui.Text(c, ms.srcState.err).FontSize(13).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
+			ui.Text(c, ms.srcState.err).FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
 			softButton(c, "重试").OnClick(func() { a.searchMigration(from, s.query, s.allLang) })
 		})
 		return
@@ -185,7 +185,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	if len(ms.hits) == 0 {
 		note = "没有别的图源可以找；可以勾上「包括其他语言」再试"
 	}
-	ui.Text(c, note).FontSize(12).TextColor(t.TextMuted).Wrap().Margin(10, 8, 0, 8)
+	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(10, 8, 0, 8)
 }
 
 // migrationSourceRow 是还在找或出错的图源，一个图源一行。
@@ -194,8 +194,8 @@ func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, faile
 	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, 10).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(36, 48).Radius(miniR).Background(fillColor(t)).Shrink(0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, h.src.name).FontSize(14).FontWeight(600).SingleLine()
-			n := ui.Text(c, note).FontSize(12).SingleLine()
+			ui.Text(c, h.src.name).FontSize(fontBody).FontWeight(600).SingleLine()
+			n := ui.Text(c, note).FontSize(fontSmall).SingleLine()
 			if failed {
 				n.TextColor(t.Danger)
 			} else {
@@ -222,12 +222,12 @@ func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m 
 	row.Children(func() {
 		miniCover(c, m, 36, 48)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, m.title).FontSize(14).FontWeight(600).SingleLine()
-			ui.Text(c, meta).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
+			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		if h.inLib[m.id] {
 			ui.Box(c).Height(22).Padding(0, 8).Radius(11).Center().Background(fillColor(t)).Shrink(0).
-				Children(func() { ui.Text(c, "在书库").FontSize(11).FontWeight(600).TextColor(t.TextMuted) })
+				Children(func() { ui.Text(c, "在书库").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted) })
 		}
 	}).OnClick(func() { a.pickMigrationTarget(s, m) })
 }
@@ -266,8 +266,8 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		book := func(b *manga, meta string) {
 			miniCover(c, b, 36, 48)
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, b.title).FontSize(14).FontWeight(600).SingleLine()
-				ui.Text(c, meta).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, b.title).FontSize(fontBody).FontWeight(600).SingleLine()
+				ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 		}
 		book(s.from, fromMeta)
@@ -276,7 +276,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	})
 	if m == nil {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(20, 8, 0).Children(func() {
-			ui.Text(c, "迁移预览没载入").FontSize(13).TextColor(t.Danger).Grow(1)
+			ui.Text(c, "迁移预览没载入").FontSize(fontBody).TextColor(t.Danger).Grow(1)
 			softButton(c, "重试").OnClick(func() { a.pickMigrationTarget(s, s.to) })
 		})
 		return
@@ -284,7 +284,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	if m.phase == migrationLoading {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(28, 8, 30).Children(func() {
 			ui.Spinner(c).Size(14, 14)
-			ui.Text(c, "正在读「"+s.to.sourceName+"」这一部的章节…").FontSize(13).TextColor(t.TextMuted)
+			ui.Text(c, "正在读「"+s.to.sourceName+"」这一部的章节…").FontSize(fontBody).TextColor(t.TextMuted)
 		})
 		a.migrationFooter(c, s, m)
 		return
@@ -296,7 +296,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		if p.chapters.Matched < len(p.from.chapters) {
 			text += "旧的有些话在新图源里找不到，它们的已读和书签带不过去。"
 		}
-		ui.Text(c, text).FontSize(13).LineHeight(20.0/13).Wrap().Margin(10, 8, 0, 8)
+		ui.Text(c, text).FontSize(fontBody).LineHeight(1.5).Wrap().Margin(10, 8, 0, 8)
 		o := &s.options
 		type item struct {
 			label string
@@ -323,7 +323,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		}
 		group := func(title string, body func()) {
 			ui.Column(c).Gap(8).Padding(16, 8, 0).Children(func() {
-				ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(t.TextMuted)
+				ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 				body()
 			})
 		}
@@ -371,8 +371,8 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 			if step == "" {
 				step = "正在迁移"
 			}
-			ui.Text(c, step+"…").FontSize(13).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, "关掉面板也会在后台做完").FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, step+"…").FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
+			ui.Text(c, "关掉面板也会在后台做完").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 		})
 	case migrationDone:
 		ui.Column(c).Gap(6).Padding(18, 8, 0).Children(func() {
@@ -382,28 +382,28 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 				if m.options.keepOld {
 					msg = "已复制到「" + s.to.sourceName + "」这一部，旧的那部还在书库"
 				}
-				ui.Text(c, msg).FontSize(13).FontWeight(600).Wrap()
+				ui.Text(c, msg).FontSize(fontBody).FontWeight(600).Wrap()
 			})
 			for _, w := range m.warnings {
-				ui.Text(c, w).FontSize(12).LineHeight(18.0 / 12).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, w).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	case migrationFailed:
 		ui.Column(c).Gap(4).Padding(18, 8, 0).Children(func() {
-			ui.Text(c, m.message).FontSize(13).TextColor(t.Danger).Wrap()
+			ui.Text(c, m.message).FontSize(fontBody).TextColor(t.Danger).Wrap()
 			hint := "已经做完的部分不会重复做，重试只接着做没完成的。"
 			if m.refreshError != "" {
 				hint = "先重读一次，看旧的那部到底移出了没有，再决定要不要重试。"
 			}
-			ui.Text(c, hint).FontSize(12).LineHeight(18.0 / 12).TextColor(t.TextMuted).Wrap()
+			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 			for _, w := range m.warnings {
-				ui.Text(c, w).FontSize(12).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, w).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	case migrationReady:
 		if m.message != "" {
 			// 有书库操作、下载、书签或追踪正在写，功能层不让开始
-			ui.Text(c, m.message).FontSize(13).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
+			ui.Text(c, m.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
 		}
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
@@ -441,7 +441,7 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 				if running {
 					ui.Spinner(c).Size(14, 14).TextColor(on)
 				}
-				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(on).SingleLine()
+				ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 			})
 		if off {
 			b.Opacity(0.45)

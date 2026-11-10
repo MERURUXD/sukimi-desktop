@@ -367,13 +367,13 @@ func (a *app) detailBar(c *ui.Context) {
 				ui.Image(c, d.m.image).Fill().Fit(ui.Cover)
 			}
 		})
-		ui.Text(c, d.m.title).FontSize(13).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+		ui.Text(c, d.m.title).FontSize(fontBody).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
 		if i, verb := nextToRead(d.chapters, d.lastRead); i >= 0 {
 			accent, on := coverAccent(d.m, t)
 			ui.ButtonBase(c).Label(verb+" · "+d.chapters[i].name).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).
 				Children(func() {
 					ui.Icon(c, iconPlay).Size(11, 11).TextColor(on)
-					ui.Text(c, verb).FontSize(12).FontWeight(600).TextColor(on)
+					ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
 				}).OnClick(func() { a.openChapter(d, i) })
 		}
 	})
@@ -429,11 +429,11 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	if d.status != "" {
 		kicker += " · " + d.status
 	}
-	ui.Text(c, kicker).FontSize(12).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-	ui.Text(c, d.m.title).FontSize(36).Bold().SingleLine().Tooltip(d.m.title)
+	ui.Text(c, kicker).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+	ui.Text(c, d.m.title).FontSize(fontPage).Bold().SingleLine().Tooltip(d.m.title)
 	accent, on := coverAccent(d.m, t)
 	if d.author != "" {
-		ui.Text(c, d.author).FontSize(20).FontWeight(500).TextColor(accent).SingleLine()
+		ui.Text(c, d.author).FontSize(fontTitle).FontWeight(500).TextColor(accent).SingleLine()
 	}
 	a.tagRow(c, d)
 	ui.Column(c).Height(90).Margin(10, 0, 0, 0).Shrink(0).Children(func() {
@@ -441,14 +441,14 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		case d.loading:
 			ui.Spinner(c)
 		case d.err != "":
-			ui.Text(c, d.err).TextColor(t.Danger).SingleLine()
+			ui.Text(c, d.err).FontSize(fontBody).TextColor(t.Danger).SingleLine()
 			ui.Button(c, "重试").AlignSelf(ui.Start).OnClick(func() { a.openDetail(d.m) })
 		default:
-			text := ui.Text(c, d.desc).FontSize(14).LineHeight(22.0 / 14).Wrap().MaxLines(3).Height(66).Opacity(0.88)
+			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
 			// 三行放不下才给「更多」；宽度要等排过一次版才知道
 			if w := text.LayoutBounds().W; w > 0 && descLines(c, d.desc, w) > 3 {
 				more := ui.ButtonBase(c).Label("更多：看完整简介").Height(24).AlignSelf(ui.Start).Children(func() {
-					ui.Text(c, "更多").FontSize(12).FontWeight(600)
+					ui.Text(c, "更多").FontSize(fontSmall).FontWeight(600)
 				})
 				if more.Clicked() {
 					d.sheet = true
@@ -470,8 +470,8 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		ui.ButtonBase(c).Label(verb+" · "+ch.name).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
 			Children(func() {
 				ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
-				ui.Text(c, verb).FontSize(13).FontWeight(600).TextColor(on)
-				ui.Text(c, ch.name).FontSize(13).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
+				ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
+				ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
 			}).OnClick(func() { a.openChapter(d, i) })
 		a.heroActions(c, d)
 	})
@@ -492,10 +492,7 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 			bookmarked++
 		}
 	}
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(0, 0, 12, 12).Children(func() {
-		ui.Text(c, "章节").FontSize(22).Bold()
-		ui.Text(c, "共 "+strconv.Itoa(len(d.chapters))+" 话 · 未读 "+strconv.Itoa(unread)).FontSize(13).TextColor(t.TextMuted).
-			SingleLine().Grow(1).Margin(0, 0, 0, 2)
+	sectionHead(c, "章节", "共 "+strconv.Itoa(len(d.chapters))+" 话 · 未读 "+strconv.Itoa(unread), func() {
 		counts := []int{len(d.chapters), unread, downloaded, bookmarked}
 		names := make([]string, len(chapterFilters))
 		for k, s := range chapterFilters {
@@ -513,7 +510,7 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 		if multi.Clicked() {
 			d.togglePicking()
 		}
-	})
+	}).Padding(0, 0, 12, 12)
 	if len(d.rows) == 0 {
 		empty := "这部作品还没有章节"
 		switch {
@@ -525,7 +522,7 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 		case d.filter == 3:
 			empty = "还没有添加章节书签"
 		}
-		ui.Text(c, empty).FontSize(13).TextColor(t.TextMuted).Padding(20, 12)
+		ui.Text(c, empty).FontSize(fontBody).TextColor(t.TextMuted).Padding(20, 12)
 	}
 }
 
@@ -590,8 +587,8 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 					}
 				}
 			})
-			n := ui.Text(c, strconv.Itoa(ch.order)).FontSize(13).FontFeatures("tnum").Width(chNumW).TextAlign(ui.End)
-			name := ui.Text(c, ch.name).SingleLine().Grow(1).MinWidth(0)
+			n := ui.Text(c, strconv.Itoa(ch.order)).FontSize(fontSmall).FontFeatures("tnum").Width(chNumW).TextAlign(ui.End)
+			name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
 			if ch.read {
 				n.TextColor(t.TextMuted)
 				name.TextColor(t.TextMuted)
@@ -609,13 +606,13 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 					ui.Icon(c, iconBookmark).Size(14, 14).Label("章节书签")
 				}
 			})
-			p := ui.Text(c, prog).FontSize(12).SingleLine().Width(chProgW)
+			p := ui.Text(c, prog).FontSize(fontSmall).SingleLine().Width(chProgW)
 			if isNext {
 				p.FontWeight(600)
 			} else {
 				p.TextColor(t.TextMuted)
 			}
-			ui.Text(c, shortDate(ch.uploaded, now)).FontSize(12).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+			ui.Text(c, shortDate(ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
 		})
 		if d.picking {
 			if r.Clicked() {
@@ -665,7 +662,7 @@ func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 	if latest > 0 {
 		s = "最近更新 " + shortDate(latest, now) + " · " + s
 	}
-	ui.Text(c, s).FontSize(12).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
+	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
 }
 
 // descSheet 是「更多」打开的玻璃面板：完整的书名、作者、标签和简介，长了在面板里滚。
@@ -675,7 +672,7 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR), t, true).Label("简介")
 		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, d.m.title).FontSize(18).Bold().Wrap().Grow(1).MinWidth(0)
+			ui.Text(c, d.m.title).FontSize(fontTitle).Bold().Wrap().Grow(1).MinWidth(0)
 			close := glassButton(ui.ButtonBase(c).Label("关闭简介").Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {
@@ -683,18 +680,18 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 			}
 		})
 		if meta := joinNonEmpty(" · ", d.author, strings.Join(d.genres, " · ")); meta != "" {
-			ui.Text(c, meta).FontSize(12).TextColor(t.TextMuted).Wrap()
+			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 		}
 		ui.Scroll(c).Grow(1).Shrink(1).Margin(6, 0, 0, 0).Children(func() {
-			ui.Text(c, d.desc).FontSize(14).LineHeight(24.0 / 14).Wrap()
+			ui.Text(c, d.desc).FontSize(fontBody).LineHeight(24.0 / fontBody).Wrap()
 		})
 	})
 }
 
 // descLines 是简介排在宽 w 里有几行。
 func descLines(c *ui.Context, desc string, w float32) int {
-	_, h := c.MeasureText(w, ui.Span{Text: desc, Size: 14})
-	_, line := c.MeasureText(w, ui.Span{Text: "字", Size: 14})
+	_, h := c.MeasureText(w, ui.Span{Text: desc, Size: fontBody})
+	_, line := c.MeasureText(w, ui.Span{Text: "字", Size: fontBody})
 	if line <= 0 {
 		return 0
 	}

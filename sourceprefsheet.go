@@ -30,11 +30,11 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 					ui.Spinner(c).Margin(16, 0)
 				case p.state.err != "":
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0).Children(func() {
-						ui.Text(c, p.state.err).FontSize(13).TextColor(t.Danger).Grow(1).SingleLine()
+						ui.Text(c, p.state.err).FontSize(fontBody).TextColor(t.Danger).Grow(1).SingleLine()
 						linkButton(c, "重试", a.loadSourcePreferences)
 					})
 				case len(p.items) == 0:
-					ui.Text(c, "这个图源没有可以改的设置").FontSize(13).TextColor(t.TextMuted).Margin(8, 0)
+					ui.Text(c, "这个图源没有可以改的设置").FontSize(fontBody).TextColor(t.TextMuted).Margin(8, 0)
 				}
 				for i := range p.items {
 					if p.items[i].visible {
@@ -44,7 +44,7 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 			})
 		})
 		if p.actionText != "" {
-			s := ui.Text(c, p.actionText).FontSize(12).Margin(12, 8, 0, 8).Wrap()
+			s := ui.Text(c, p.actionText).FontSize(fontSmall).Margin(12, 8, 0, 8).Wrap()
 			if strings.Contains(p.actionText, "失败") {
 				s.TextColor(t.Danger)
 			} else {
@@ -85,9 +85,9 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			col.Grow(1).Basis(0)
 		}
 		col.Children(func() {
-			ui.Text(c, title).FontSize(14).FontWeight(500).Wrap()
+			ui.Text(c, title).FontSize(fontBody).FontWeight(500).Wrap()
 			if summary != "" {
-				ui.Text(c, summary).FontSize(12).LineHeight(18.0 / 12).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, summary).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	}
@@ -122,7 +122,7 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 				text(true)
 				b := glassButton(ui.ButtonBase(c.Key("list")).Label(title+"："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).Shrink(0).
 					MaxWidth(220).AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
-					ui.Text(c, label).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
+					ui.Text(c, label).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
 					ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.6)
 				})
 				b.OnClick(func() {
@@ -160,7 +160,7 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 				if dirty {
 					softButton(c, "撤销").OnClick(func() { row.draft = string(value) })
 					ui.ButtonBase(c.Key("save")).Label("保存").Height(32).Padding(0, 16).Radius(16).Background(t.Text).Disabled(off).
-						Children(func() { ui.Text(c, "保存").FontSize(13).FontWeight(600).TextColor(t.Background) }).
+						Children(func() { ui.Text(c, "保存").FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
 						OnClick(func() { a.commitPrefText(p, i) })
 				}
 			})

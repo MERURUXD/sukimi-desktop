@@ -699,8 +699,8 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			// 书名和话名只是字，读屏和测试按「书名 · 话名」找得到；换话用后面的图标钮，菜单从它里面长出来
 			// （会变形弹出面板的按钮不带字）
 			ui.Column(c).Label(r.d.m.title+" · "+chName).MinWidth(0).Shrink(1).Padding(0, 6).Gap(1).Children(func() {
-				ui.Text(c, r.d.m.title).FontSize(14).FontWeight(700).SingleLine()
-				ui.Text(c, chName).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+				ui.Text(c, r.d.m.title).FontSize(fontBody).FontWeight(700).SingleLine()
+				ui.Text(c, chName).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 			})
 			chapters = barIconBase(c, "换话", iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {
 				r.toggle(popChapters)
@@ -717,7 +717,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			if notice != "" {
 				ui.Row(c).Height(28).MinWidth(0).Shrink(1).Padding(0, 12).Margin(0, 6, 0, 0).Radius(14).AlignItems(ui.Center).
 					Background(fillColor(t)).Children(func() {
-					ui.Text(c, notice).FontSize(12).SingleLine().MinWidth(0).Tooltip(notice)
+					ui.Text(c, notice).FontSize(fontSmall).SingleLine().MinWidth(0).Tooltip(notice)
 				})
 			}
 		})
@@ -744,7 +744,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			}
 			b.OnClick(func() { a.setMode(flip) }).Children(func() {
 				ui.Icon(c, iconDir).Size(18, 18)
-				ui.Text(c, readingModes[pick(readingModes, dir)].label).FontSize(13).FontWeight(600).SingleLine()
+				ui.Text(c, readingModes[pick(readingModes, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
 			})
 			barDivider(c)
 			settings = barIconBase(c, "阅读设置", iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
@@ -816,12 +816,12 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 				if !ch.read {
 					dot.Background(t.Text)
 				}
-				name := ui.Text(c, ch.name).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+				name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
 				if i == cur {
 					name.FontWeight(600)
 				}
 				if status != "未读" {
-					ui.Text(c, status).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0)
+					ui.Text(c, status).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 				}
 			})
 		}).Height(h).Margin(menuPad - 1)
@@ -842,15 +842,15 @@ func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
 func (a *app) readerSettingsBody(c *ui.Context) {
 	r, t := a.reader, c.Theme()
 	ui.Column(c).Padding(panelPad - 1).Gap(14).Children(func() {
-		ui.Text(c, "阅读设置").FontSize(15).FontWeight(700)
+		ui.Text(c, "阅读设置").FontSize(fontTitle).FontWeight(700)
 		if r.mode != "strip" {
-			ui.Text(c, "Ctrl + 滚轮或双指捏合缩放，放大后拖动；翻页回到整页").FontSize(12).TextColor(t.TextMuted).Wrap()
+			ui.Text(c, "Ctrl + 滚轮或双指捏合缩放，放大后拖动；翻页回到整页").FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 			return
 		}
 		ui.Column(c).Gap(6).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "长条宽度").FontSize(13).Grow(1)
-				ui.Textf(c, "%d%%", int(math.Round(r.stripWidth))).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
+				ui.Text(c, "长条宽度").FontSize(fontBody).Grow(1)
+				ui.Textf(c, "%d%%", int(math.Round(r.stripWidth))).FontSize(fontBody).TextColor(t.TextMuted).FontFeatures("tnum")
 			})
 			ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label("长条宽度")
 		})
@@ -912,9 +912,9 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 		} else {
 			prev()
 		}
-		ui.Textf(c, "%d / %d", p.num+1, p.total).Width(72).Shrink(0).TextAlign(ui.Center).FontSize(13).FontWeight(700).FontFeatures("tnum")
+		ui.Textf(c, "%d / %d", p.num+1, p.total).Width(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
 		a.pageProgress(c, rtl)
-		ui.Textf(c, "预加载 %d 页", preloadAhead).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0)
+		ui.Textf(c, "预加载 %d 页", preloadAhead).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 		if rtl {
 			prev()
 		} else {
@@ -936,7 +936,7 @@ func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) 
 		if !after {
 			ui.Icon(c, iconBack).Size(18, 18)
 		}
-		ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine()
+		ui.Text(c, label).FontSize(fontBody).FontWeight(600).SingleLine()
 		if after {
 			ui.Icon(c, iconChevron).Size(18, 18)
 		}

@@ -164,7 +164,7 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 				ui.ButtonBase(c.Key("bgm-bind")).Label("确认并绑定追踪").Height(32).Padding(0, 14).Gap(6).Radius(16).
 					Background(accent).Disabled(mt.running).Children(func() {
 					ui.Icon(c, iconLink).Size(14, 14).TextColor(on)
-					ui.Text(c, "确认并绑定追踪").FontSize(13).FontWeight(600).TextColor(on).SingleLine()
+					ui.Text(c, "确认并绑定追踪").FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 				}).OnClick(func() { a.bindBangumiTrack(id, v.bgm.Id) })
 				chipButton(c, "不是这部", func() { a.setBangumiMatch(id, 0) })
 			})
@@ -177,8 +177,8 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 				others.Background(fillColor(t))
 			}
 			others.Children(func() {
-				ui.Text(c, "还没登录追踪网站").FontSize(13).TextColor(t.TextMuted).Grow(1).SingleLine()
-				ui.Text(c, "去设置").FontSize(13).FontWeight(600).SingleLine()
+				ui.Text(c, "还没登录追踪网站").FontSize(fontBody).TextColor(t.TextMuted).Grow(1).SingleLine()
+				ui.Text(c, "去设置").FontSize(fontBody).FontWeight(600).SingleLine()
 				ui.Icon(c, iconChevron).Size(14, 14).Opacity(0.5)
 			}).OnClick(func() { a.section, a.settingsTab = sectionSettings, "tracking" })
 		case len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil):
@@ -186,7 +186,7 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 		}
 		for _, s := range []string{tr.message, mt.message, mt.result.message, a.publicMessage(id)} {
 			if s != "" {
-				ui.Text(c, s).FontSize(12).LineHeight(18.0/12).TextColor(t.TextMuted).Wrap().Margin(-6, 0, 0, 0)
+				ui.Text(c, s).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(-6, 0, 0, 0)
 			}
 		}
 	})
@@ -207,13 +207,13 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 		bgmBadge(c, 28)
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "Bangumi").FontSize(14).FontWeight(600).SingleLine()
+				ui.Text(c, "Bangumi").FontSize(fontBody).FontWeight(600).SingleLine()
 				if s := trackStatusName(*v.bgm, r.Status); s != "" {
-					ui.Text(c, s).FontSize(11).FontWeight(600).TextColor(t.TextMuted).Height(18).Padding(0, 8).Radius(9).
+					ui.Text(c, s).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Height(18).Padding(0, 8).Radius(9).
 						Background(fillColor(t)).Center()
 				}
 			})
-			ui.Text(c, readToText(r, d.m.total)).FontSize(13).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, readToText(r, d.m.total)).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
 		})
 		moreLink(c, "详细", "Bangumi 追踪记录", func() { a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerId, r.Id) })
 	})
@@ -262,7 +262,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 		if score > 0 && score <= 10 {
 			label = strconv.Itoa(score) + " · " + bgmWords[score]
 		}
-		ui.Text(c, label).FontSize(13).SingleLine()
+		ui.Text(c, label).FontSize(fontBody).SingleLine()
 	})
 }
 
@@ -307,8 +307,8 @@ func (a *app) bgmGuessHead(c *ui.Context, d *detail, v trackView) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		bgmBadge(c, 28)
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, "Bangumi").FontSize(14).FontWeight(600).SingleLine()
-			ui.Text(c, sub).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(sub)
+			ui.Text(c, "Bangumi").FontSize(fontBody).FontWeight(600).SingleLine()
+			ui.Text(c, sub).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().Tooltip(sub)
 		})
 		link := "换一个"
 		if v.subject == nil {
@@ -328,13 +328,13 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 	}
 	ui.Column(c).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, "站内").FontSize(11).FontWeight(600).TextColor(t.TextMuted)
+			ui.Text(c, "站内").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 			score := "—"
 			if s.Rating.HasScore() {
 				score = strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
 			}
-			ui.Text(c, score).FontSize(22).Bold().SingleLine()
-			ui.Text(c, ratingMeta(s.Rating, false)).FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
+			ui.Text(c, score).FontSize(fontHead).Bold().SingleLine()
+			ui.Text(c, ratingMeta(s.Rating, false)).FontSize(fontSmall).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
 			moreLink(c, "更多", "Bangumi 条目详情", func() { a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0) })
 		})
 		peak := slices.Max(s.Rating.Counts[:])
@@ -364,7 +364,7 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 					case i == 0 || i == 4 || i == 9:
 						label = strconv.Itoa(i + 1)
 					}
-					l := ui.Text(c, label).FontSize(11).TextAlign(ui.Center).Grow(1).Basis(0).SingleLine()
+					l := ui.Text(c, label).FontSize(fontSmall).TextAlign(ui.Center).Grow(1).Basis(0).SingleLine()
 					if mine == i+1 {
 						l.FontWeight(600)
 					} else {
@@ -438,7 +438,7 @@ func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 				trackerBadge(c, n, 22).Margin(0, 0, 0, float32(min(i, 1))*-6).Border(2, t.Background)
 			}
 		})
-		ui.Text(c, text).FontSize(13).Grow(1).MinWidth(0).SingleLine()
+		ui.Text(c, text).FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
 		if expired {
 			ui.Box(c).Size(6, 6).Radius(3).Background(t.Danger).Shrink(0)
 		}
@@ -472,7 +472,7 @@ func bgmBadge(c *ui.Context, size float32) { trackerBadge(c, "Bangumi", size) }
 func moreLink(c *ui.Context, label, aria string, do func()) {
 	t := c.Theme()
 	ui.ButtonBase(c.Key("more-" + label)).Label(aria).Height(24).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 		ui.Icon(c, iconChevron).Size(14, 14).TextColor(t.TextMuted)
 	}).OnClick(do)
 }
@@ -481,7 +481,7 @@ func moreLink(c *ui.Context, label, aria string, do func()) {
 func chipButton(c *ui.Context, label string, do func()) {
 	t := c.Theme()
 	b := glassButton(ui.ButtonBase(c.Key("chip-"+label)).Label(label).Height(32).Padding(0, 14).Radius(16), t, false).
-		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine() })
+		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(500).SingleLine() })
 	b.OnClick(do)
 }
 

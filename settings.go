@@ -68,7 +68,7 @@ func (a *app) settingsHead(c *ui.Context) {
 			b.Background(rowHover)
 		}
 		b.OnClick(a.leaveSettings)
-		ui.Text(c, "设置").FontSize(16).Bold()
+		ui.Text(c, "设置").FontSize(fontTitle).Bold()
 	})
 }
 
@@ -96,14 +96,14 @@ func (a *app) settingsView(c *ui.Context) {
 		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
 			ui.Column(c).MaxWidth(settingsW).Children(func() {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tab.label).FontSize(30).Bold()
+					ui.Text(c, tab.label).FontSize(fontPage).Bold()
 					if tab.view == nil {
 						ui.Box(c).Height(22).Padding(0, 10).Radius(11).Center().Background(fillColor(t)).Children(func() {
-							ui.Text(c, "还没做").FontSize(12).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, "还没做").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 						})
 					}
 				})
-				ui.Text(c, tab.desc).FontSize(13).TextColor(t.TextMuted).Margin(6, 0, 0, 0)
+				ui.Text(c, tab.desc).FontSize(fontBody).TextColor(t.TextMuted).Margin(6, 0, 0, 0)
 				if tab.view != nil {
 					// 切到这个分栏的第一帧：分栏进来时重读服务端，别处改过的能看到
 					a.settingsFresh = a.settingsSeen != tab.id
@@ -111,23 +111,19 @@ func (a *app) settingsView(c *ui.Context) {
 					tab.view(a, c)
 					return
 				}
-				settingsGroup(c, "之后放在这里")
+				sectionHead(c, "之后放在这里", "", nil).Margin(30, 0, 6, 0)
 				ui.Column(c).Gap(10).Children(func() {
 					for _, it := range tab.items {
 						ui.Row(c).Gap(10).Children(func() {
-							ui.Text(c, "•").FontSize(14)
-							ui.Text(c, it).FontSize(14).Wrap().Grow(1).MinWidth(0)
+							ui.Text(c, "•").FontSize(fontBody)
+							ui.Text(c, it).FontSize(fontBody).Wrap().Grow(1).MinWidth(0)
 						})
 					}
 				})
-				ui.Text(c, "还没做，之后补上").FontSize(13).TextColor(t.TextMuted).Margin(22, 0, 0, 0)
+				ui.Text(c, "还没做，之后补上").FontSize(fontSmall).TextColor(t.TextMuted).Margin(22, 0, 0, 0)
 			})
 		})
 	})
-}
-
-func settingsGroup(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(c.Theme().TextMuted).Margin(30, 0, 4, 0)
 }
 
 // settingLine 是设置里的一行：左边名称和提示，右边控件；窄了控件换到下一行。行间只靠留白。
@@ -150,11 +146,11 @@ func settingRow(c *ui.Context, label, hint string, control func()) ui.Element {
 }
 
 func settingName(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontSize(14).FontWeight(500)
+	return ui.Text(c, s).FontSize(fontBody).FontWeight(500)
 }
 
 func settingHint(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontSize(12).TextColor(c.Theme().TextMuted).Wrap()
+	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
 }
 
 // todoSwitch 是还没做的开关：画成关着的样子，点了只提示，不改什么。
@@ -178,7 +174,7 @@ func (a *app) optionTabs(c *ui.Context, label string, opts []option, value *stri
 }
 
 func (a *app) generalSettings(c *ui.Context) {
-	settingsGroup(c, "启动与关闭")
+	sectionHead(c, "启动与关闭", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "开机时启动", "开机后在托盘里待命，不弹出窗口", func() {
 		if ui.Switch(c.Key("开机时启动"), &a.atLogin).Label("开机时启动").Changed() {
 			a.setAtLogin()
@@ -187,23 +183,23 @@ func (a *app) generalSettings(c *ui.Context) {
 	settingRow(c, "关闭窗口时", "缩到托盘时 Sukimi 留在后台，托盘图标右键可以退出", func() {
 		a.optionTabs(c, "关闭窗口时", closeActions, &a.cfg.OnClose, nil)
 	})
-	settingsGroup(c, "通知")
+	sectionHead(c, "通知", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "新章节提醒", "书库里出了新章节时发系统通知，3 部以上合成一条，点开进「更新」（还没做）", func() {
 		todoSwitch(c, "新章节提醒")
 	})
 }
 
 func (a *app) lookSettings(c *ui.Context) {
-	settingsGroup(c, "主题")
+	sectionHead(c, "主题", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "外观", "跟随系统时随 Windows 的深浅色一起切换，标题栏也跟着变", func() {
 		a.optionTabs(c, "外观", appearances, &a.cfg.Appearance, a.applyAppearance)
 	})
-	settingsGroup(c, "动效")
+	sectionHead(c, "动效", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "详情页流动背景", "封面取色的背景缓慢流动；窗口不在前台或滚出视野时停下（还没做）", func() {
 		todoSwitch(c, "详情页流动背景")
 	})
 	settingRow(c, "减少动画", "跟随 Windows「设置 › 辅助功能 › 视觉效果 › 动画效果」，关掉后过渡和流动背景都停下", func() {
-		ui.Text(c, "跟随系统").FontSize(13).TextColor(c.Theme().TextMuted)
+		ui.Text(c, "跟随系统").FontSize(fontSmall).TextColor(c.Theme().TextMuted)
 	})
 }
 
@@ -223,7 +219,7 @@ var readerKeys = []struct {
 func (a *app) readSettings(c *ui.Context) {
 	t := c.Theme()
 	strip := a.cfg.reading() == "strip"
-	settingsGroup(c, "阅读方式")
+	sectionHead(c, "阅读方式", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "阅读方式", "所有作品共用；在阅读器顶栏切换也会记到这里", func() {
 		i := 0
 		if strip {
@@ -253,7 +249,7 @@ func (a *app) readSettings(c *ui.Context) {
 	if strip {
 		row.Opacity(0.45)
 	}
-	settingsGroup(c, "操作")
+	sectionHead(c, "操作", "", nil).Margin(30, 0, 6, 0)
 	note := "← 是上一页，→ 是下一页"
 	switch a.cfg.reading() {
 	case "rtl":
@@ -261,14 +257,14 @@ func (a *app) readSettings(c *ui.Context) {
 	case "strip":
 		note = "现在是长条：↓ 是下一页，↑ 是上一页"
 	}
-	ui.Text(c, note).FontSize(12).TextColor(t.TextMuted).Margin(0, 0, 6, 0)
+	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Margin(0, 0, 6, 0)
 	for _, k := range readerKeys {
 		ui.Row(c).Wrap().GapX(24).GapY(8).AlignItems(ui.Center).MinHeight(40).Children(func() {
-			ui.Text(c, k.name).FontSize(14).Grow(1).Basis(140).MinWidth(0)
+			ui.Text(c, k.name).FontSize(fontBody).Grow(1).Basis(140).MinWidth(0)
 			ui.Row(c).Wrap().Gap(6).Children(func() {
 				for _, key := range k.keys {
 					ui.Box(c).Height(24).Padding(0, 10).Radius(12).Center().Background(fillColor(t)).Children(func() {
-						ui.Text(c, key).FontSize(12).SingleLine()
+						ui.Text(c, key).FontSize(fontSmall).SingleLine()
 					})
 				}
 			})
@@ -278,7 +274,7 @@ func (a *app) readSettings(c *ui.Context) {
 
 func (a *app) serverSettings(c *ui.Context) {
 	t := c.Theme()
-	settingsGroup(c, "当前服务端")
+	sectionHead(c, "当前服务端", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "地址", serverHost(a.server), func() {
 		softButton(c, "更换服务端").OnClick(a.changeServer)
 	})
@@ -307,11 +303,11 @@ func (a *app) serverSettings(c *ui.Context) {
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-			ui.Text(c, state).FontSize(13).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, state).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 	})
 	if login {
-		settingsGroup(c, "账号")
+		sectionHead(c, "账号", "", nil).Margin(30, 0, 6, 0)
 		settingRow(c, "退出登录", "删掉这台电脑上保存的登录凭据，下次打开要重新登录", func() {
 			// 退出后要重新输密码，先确认一次
 			if !a.askOut {
@@ -322,7 +318,7 @@ func (a *app) serverSettings(c *ui.Context) {
 				softButton(c, "取消").OnClick(func() { a.askOut = false })
 				ok := ui.ButtonBase(c.Key("确定退出")).Label("确定退出").Height(32).Padding(0, 16).Radius(16).
 					Background(t.Text).TextColor(t.Background).Children(func() {
-					ui.Text(c, "确定退出").FontSize(13).FontWeight(600).SingleLine()
+					ui.Text(c, "确定退出").FontSize(fontBody).FontWeight(600).SingleLine()
 				})
 				ok.OnClick(func() {
 					a.askOut = false
@@ -331,9 +327,9 @@ func (a *app) serverSettings(c *ui.Context) {
 			})
 		})
 	}
-	settingsGroup(c, "服务端设置")
+	sectionHead(c, "服务端设置", "", nil).Margin(30, 0, 6, 0)
 	ui.Text(c, "网络、代理、登录方式、日志等服务端自己的设置之后补上。改了对所有连这台服务端的人生效，改之前会再确认一次。").
-		FontSize(13).LineHeight(20.0 / 13).TextColor(t.TextMuted).Wrap()
+		FontSize(fontBody).LineHeight(20.0 / fontBody).TextColor(t.TextMuted).Wrap()
 }
 
 func (a *app) openDataDirectory() {

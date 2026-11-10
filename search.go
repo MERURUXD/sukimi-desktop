@@ -215,7 +215,7 @@ func (a *app) searchView(c *ui.Context) {
 		switch {
 		case i == 0:
 			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				ui.Text(c, "搜索「"+s.q+"」").FontSize(30).Bold().SingleLine()
+				ui.Text(c, "搜索「"+s.q+"」").FontSize(fontPage).Bold().SingleLine()
 				s.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 			})
 		case i == 1:
@@ -226,9 +226,9 @@ func (a *app) searchView(c *ui.Context) {
 			ui.Column(c).Padding(36, shelfRight, 64, pageLeft).Children(func() {
 				switch {
 				case len(none) > 0:
-					ui.Text(c, "没有结果："+strings.Join(none, "、")).FontSize(13).TextColor(t.TextMuted).Wrap()
+					ui.Text(c, "没有结果："+strings.Join(none, "、")).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 				case s.pending && a.browse != nil && a.browse.srcState.err != "":
-					ui.Text(c, a.browse.srcState.err).FontSize(13).Wrap()
+					ui.Text(c, a.browse.srcState.err).FontSize(fontBody).Wrap()
 				}
 			})
 		default:
@@ -256,19 +256,12 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 		}
 	}
 	ui.Column(c).Padding(28, shelfRight, 0, pageLeft).Gap(10).Children(func() {
-		ui.Row(c).Height(28).Gap(10).AlignItems(ui.Center).Children(func() {
-			if h == nil {
-				ui.Box(c).Size(24, 24).Radius(6).Background(t.Text)
-			} else {
-				a.iconTile(c, h.src.icon, h.src.name, 24, 6)
-			}
-			ui.Text(c, name).FontSize(16).FontWeight(600).SingleLine()
-			ui.Text(c, sub).FontSize(13).TextColor(t.TextMuted).SingleLine()
-			ui.Spacer(c)
-			if h != nil && h.state == searchOK && (h.more || len(h.items) > 6) {
+		var right func()
+		if h != nil && h.state == searchOK && (h.more || len(h.items) > 6) {
+			right = func() {
 				all := ui.ButtonBase(c).Label("在 "+name+" 里查看全部").Height(28).Padding(0, 4).Gap(2).AlignItems(ui.Center).
 					TextColor(t.TextMuted).Children(func() {
-					ui.Text(c, "查看全部").FontSize(13).TextColor(t.TextMuted)
+					ui.Text(c, "查看全部").FontSize(fontSmall).TextColor(t.TextMuted)
 					ui.Icon(c, iconChevronRight).Size(14, 14)
 				})
 				all.OnClick(func() {
@@ -277,7 +270,8 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 					a.searchSource(a.browse.open, s.q)
 				})
 			}
-		})
+		}
+		sectionHead(c, name, sub, right)
 		switch {
 		case h == nil || h.state == searchOK:
 			ui.Row(c).Gap(20).AlignItems(ui.Start).Children(func() {
@@ -315,7 +309,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 			})
 		default:
 			ui.Row(c).Height(44).Gap(12).Padding(0, 4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, h.err).FontSize(13).TextColor(warnText(t)).SingleLine().MinWidth(0)
+				ui.Text(c, h.err).FontSize(fontBody).TextColor(warnText(t)).SingleLine().MinWidth(0)
 				if softButton(c, "重试").Label("重试 " + name).Clicked() {
 					a.retrySearch(s, h)
 				}
@@ -357,7 +351,7 @@ func (a *app) searchControls(c *ui.Context, s *search, stuck bool) {
 				ui.Spinner(c).Size(13, 13)
 				text = "在 " + strconv.Itoa(total) + " 个图源里找 · 还有 " + strconv.Itoa(waiting) + " 个没回来"
 			}
-			ui.Text(c, text).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			ui.Text(c, text).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
 		var langs []langCount
 		if b := a.browse; b != nil {

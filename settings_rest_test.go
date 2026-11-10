@@ -350,6 +350,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	}
 	h.until("同步完", func() bool { return !h.a.syncView.starting && h.tt.HasText("上次同步：成功 · 11-08 09:20") })
 
+	scrollInto(h, "文件名")
 	h.click("文件名")
 	h.until("存识别方式", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == api.KoreaderChecksumFilename

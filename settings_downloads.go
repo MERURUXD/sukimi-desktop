@@ -11,7 +11,7 @@ import (
 // downloadSettingsView 是「下载」分栏。离线阅读那组还没做（本机缓存另做），下面接服务端的下载设置。
 // 读写都走 download_settings.go：它一次只写一组，写完以服务端读回的为准。
 func (a *app) downloadSettingsView(c *ui.Context) {
-	settingsGroup(c, "离线阅读")
+	sectionHead(c, "离线阅读", "", nil).Margin(30, 0, 6, 0)
 	for _, r := range [][2]string{
 		{"保存位置", `默认 %LOCALAPPDATA%\Sukimi`},
 		{"占用上限", "超过时先删最早读完的"},
@@ -30,18 +30,18 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 		return
 	}
 	if s.loading && s.global == nil && s.personal == nil {
-		groupHead(c, "服务端下载", false)
+		sectionHead(c, "服务端下载", "", nil).Margin(30, 0, 6, 0)
 		ui.Spinner(c).Margin(12, 0)
 		return
 	}
 	if s.accountErr != nil {
-		groupHead(c, "服务端下载", false)
+		sectionHead(c, "服务端下载", "", nil).Margin(30, 0, 6, 0)
 		problemLine(c, s.accountErr.Error(), func() { a.loadDownloadSettings() })
 		return
 	}
 	busy := s.loading || s.saving
 	head := func(title string, shared bool) {
-		groupHead(c, title, s.saving && a.dlSaving == title)
+		sectionHead(c, title, "", spinRight(c, s.saving && a.dlSaving == title)).Margin(30, 0, 6, 0)
 		if shared {
 			sharedNote(c, s.access.Legacy, s.access.CanManageGlobal)
 		} else {
@@ -93,7 +93,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 	p := s.personal
 	if p == nil {
 		if s.personalErr != nil {
-			groupHead(c, "自动下载新章节", false)
+			sectionHead(c, "自动下载新章节", "", nil).Margin(30, 0, 6, 0)
 			problemLine(c, s.personalErr.Error(), func() { a.loadDownloadSettings() })
 		}
 	} else {
@@ -177,7 +177,7 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 		src := formatName(convSources, r.MIMEType)
 		settingRow(c, src, hint, func() {
 			ui.Row(c.Key(rk)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, "转成").FontSize(12).TextColor(t.TextMuted).Shrink(0)
+				ui.Text(c, "转成").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 				a.formatPick(c, rk+"-to", src+" 转成的格式", formatName(convTargets, r.Target), off, func() []menuItem {
 					items := make([]menuItem, 0, len(convTargets))
 					for _, o := range convTargets {
@@ -217,11 +217,11 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 						save(with(i, func(x *api.DownloadConversion) { x.Quality = qv }))
 					}
 					in := ui.TextInput(c.Key("q"), &d.text).Label(src + " 转换质量").Placeholder("默认").Width(64).Height(32).Radius(16).
-						FontSize(13).Disabled(off).OnSubmit(commit)
+						FontSize(fontBody).Disabled(off).OnSubmit(commit)
 					if off {
 						in.Opacity(0.45)
 					}
-					ui.Text(c, "%").FontSize(12).TextColor(t.TextMuted).Shrink(0)
+					ui.Text(c, "%").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 					if d.text != d.base && !off {
 						solidButton(c, "保存", false, commit)
 					}
@@ -249,7 +249,7 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 	add := ui.ButtonBase(c.Key(key+"-add")).Label("添加一种源格式…").Height(32).Padding(0, 14).Gap(6).Radius(16).
 		AlignItems(ui.Center).AlignSelf(ui.Start).Margin(6, 0, 0, 0).Children(func() {
 		ui.Icon(c, iconPlus).Size(14, 14).Opacity(0.75)
-		ui.Text(c, "添加一种源格式…").FontSize(13).SingleLine()
+		ui.Text(c, "添加一种源格式…").FontSize(fontBody).SingleLine()
 	})
 	if add.Hovered() {
 		add.Background(fillColor(t))
@@ -271,7 +271,7 @@ func (a *app) formatPick(c *ui.Context, key, label, shown string, off bool, item
 	t := c.Theme()
 	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label+"："+shown).Height(32).Padding(0, 10, 0, 14).Gap(6).Radius(16).Shrink(0).
 		AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
-		ui.Text(c, shown).FontSize(13).SingleLine()
+		ui.Text(c, shown).FontSize(fontBody).SingleLine()
 		ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7)
 	})
 	if off {

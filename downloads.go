@@ -187,20 +187,17 @@ func (a *app) downloadsView(c *ui.Context) {
 				case !q.loaded:
 					ui.Spinner(c)
 				case len(rows) == 0:
-					ui.Text(c, "没有要下载的").FontSize(15).FontWeight(600).Margin(88, 0, 0, 0)
-					ui.Text(c, "在详情页选几话，点「下载」就会排到这里").FontSize(13).TextColor(t.TextMuted)
+					ui.Text(c, "没有要下载的").FontSize(fontTitle).FontWeight(600).Margin(88, 0, 0, 0)
+					ui.Text(c, "在详情页选几话，点「下载」就会排到这里").FontSize(fontSmall).TextColor(t.TextMuted)
 				}
 			})
 		case rows[k].label != "":
 			r := rows[k]
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(22, shelfRight+10, 4, pageLeft+10).Children(func() {
-				ui.Text(c, r.label).Label(r.label + "分组").FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-				ui.Text(c, strconv.Itoa(r.count)).FontSize(12).FontWeight(500).TextColor(t.TextMuted).FontFeatures("tnum")
-				if r.state == api.DownloadStateFinished {
-					ui.Spacer(c)
-					softButton(c, "在书库查看已下载").OnClick(a.showDownloadedLibrary)
-				}
-			})
+			var right func()
+			if r.state == api.DownloadStateFinished {
+				right = func() { softButton(c, "在书库查看已下载").OnClick(a.showDownloadedLibrary) }
+			}
+			sectionHead(c, r.label, strconv.Itoa(r.count), right).Padding(22, shelfRight+10, 4, pageLeft+10)
 		default:
 			ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.downloadRowView(c, q, rows[k].d) })
 		}
@@ -274,19 +271,19 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, d.title).FontSize(14).FontWeight(500).SingleLine()
+			ui.Text(c, d.title).FontSize(fontBody).FontWeight(500).SingleLine()
 			sub := d.name
 			if q.opening == d.chapter {
 				sub = "正在打开…"
 			}
-			ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		ui.Column(c).Width(200).Shrink(0).Gap(6).AlignItems(ui.End).Children(func() {
 			fg := t.TextMuted
 			if d.state == api.DownloadStateError {
 				fg = warnText(t)
 			}
-			ui.Text(c, note).FontSize(12).TextColor(fg).FontFeatures("tnum").SingleLine()
+			ui.Text(c, note).FontSize(fontSmall).TextColor(fg).FontFeatures("tnum").SingleLine()
 			// 失败和下完的不画进度条；排队的留空轨道，下载中的才有填充。进度条不跟封面色：下载中用正文色，暂停变灰
 			if d.state == api.DownloadStateDownloading || d.state == api.DownloadStateQueued {
 				fill := t.Text
@@ -303,7 +300,7 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 		ui.Row(c).Width(64).Shrink(0).Justify(ui.End).Children(func() {
 			if d.state == api.DownloadStateError {
 				b := glassButton(ui.ButtonBase(c).Label("重试 "+d.name).Disabled(q.command != nil).Height(30).Padding(0, 14).Radius(15), t, false).
-					Children(func() { ui.Text(c, "重试").FontSize(13) })
+					Children(func() { ui.Text(c, "重试").FontSize(fontBody) })
 				if b.Clicked() {
 					a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}})
 				}
@@ -388,7 +385,7 @@ func (a *app) downloadsControls(c *ui.Context, q *downloads, stuck bool) {
 			if len(parts) == 0 {
 				parts = []string{"队列是空的"}
 			}
-			ui.Text(c, strings.Join(parts, " · ")).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			ui.Text(c, strings.Join(parts, " · ")).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
 		// 主按钮没有封面可跟，用正文色（深色白、浅色墨）
 		label := "全部暂停"
@@ -396,7 +393,7 @@ func (a *app) downloadsControls(c *ui.Context, q *downloads, stuck bool) {
 			label = "全部继续"
 		}
 		main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0).Background(t.Accent).
-			Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.AccentText) })
+			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 		if main.Hovered() {
 			main.Background(t.AccentHover)
 		}

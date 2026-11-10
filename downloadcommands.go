@@ -184,17 +184,17 @@ func (a *app) downloadFeedback(c *ui.Context) {
 	ui.Row(c.Key("download-feedback")).Padding(dragH, 40, 0, pageLeft).Gap(10).AlignItems(ui.Center).Children(func() {
 		switch {
 		case q.command != nil:
-			ui.Text(c, "正在"+q.command.label()+"…").FontSize(13)
+			ui.Text(c, "正在"+q.command.label()+"…").FontSize(fontBody)
 		case q.actionErr != "":
-			ui.Text(c, q.actionErr).FontSize(13).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
+			ui.Text(c, q.actionErr).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
 			if q.failed != nil {
 				softButton(c, "重试下载操作").OnClick(func() { a.runDownload(*q.failed) })
 			}
 		case q.err != "" && a.section == sectionDownload:
-			ui.Text(c, q.err).FontSize(13).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
+			ui.Text(c, q.err).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
 			softButton(c, "重试载入").Disabled(q.loading).OnClick(a.loadDownloads)
 		default:
-			ui.Text(c, q.notice).FontSize(13).Wrap()
+			ui.Text(c, q.notice).FontSize(fontBody).Wrap()
 		}
 		if q.err == "" || a.section != sectionDownload {
 			softButton(c, "关闭下载提示").Disabled(q.command != nil).OnClick(func() { q.notice, q.actionErr, q.failed = "", "", nil })

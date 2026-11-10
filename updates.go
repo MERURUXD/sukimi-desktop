@@ -451,14 +451,14 @@ func (a *app) updatesView(c *ui.Context) {
 						// 接着取的那页失败了：提示放在滚到的底部，标题下面的那行已经滚出去看不见
 						a.loadFailed(c, u)
 					case u.more && u.err == "":
-						ui.Text(c, "滚到底会接着载入更早的更新").FontSize(12).TextColor(t.TextMuted)
+						ui.Text(c, "滚到底会接着载入更早的更新").FontSize(fontSmall).TextColor(t.TextMuted)
 					}
 				})
 			default:
 				ln := u.lines[k]
 				d := days[ln.day]
 				if ln.from < 0 {
-					feedDayHead(c, d.label, strconv.Itoa(d.count)+" 话")
+					sectionHead(c, d.label, strconv.Itoa(d.count)+" 话", nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
 					return
 				}
 				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.label, d.groups[j], now) })
@@ -476,19 +476,16 @@ func (a *app) updatesNote(c *ui.Context, u *updates) {
 		return
 	}
 	note.Gap(6).Children(func() {
-		ui.Text(c, "还没有更新").FontSize(15).FontWeight(600)
-		ui.Text(c, "书库里的漫画出了新章节会列在这里，按抓取的日子分组").FontSize(13).TextColor(t.TextMuted)
+		ui.Text(c, "还没有更新").FontSize(fontTitle).FontWeight(600)
+		ui.Text(c, "书库里的漫画出了新章节会列在这里，按抓取的日子分组").FontSize(fontSmall).TextColor(t.TextMuted)
 	})
 }
 
 // loadFailed 是「更新载入失败」和重试，重试整个重取。
 func (a *app) loadFailed(c *ui.Context, u *updates) {
-	t := c.Theme()
 	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
-		ui.Text(c, u.err).FontSize(14).Wrap()
-		retry := glassButton(ui.ButtonBase(c).Label("重试").Height(32).Padding(0, 16).Radius(16), t, false).
-			Children(func() { ui.Text(c, "重试").FontSize(13) })
-		retry.OnClick(func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
+		ui.Text(c, u.err).FontSize(fontBody).Wrap()
+		softButton(c, "重试").OnClick(func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
 	})
 }
 
@@ -514,7 +511,7 @@ func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
 		status.Children(func() {
 			if running {
 				ui.Text(c, "正在检查："+strconv.Itoa(a.job.done)+" / "+strconv.Itoa(a.job.total)).
-					FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+					FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 				if a.job.total > 0 {
 					ui.Progress(c, float64(a.job.done)/float64(a.job.total)).Label("检查进度").
 						Width(140).Height(4).Radius(2).Shrink(0).Margin(0, 0, 0, 2).Background(trackColor(t))
@@ -522,8 +519,8 @@ func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
 				return
 			}
 			if u.lastCheck > 0 {
-				ui.Text(c, "上次检查："+ago(time.UnixMilli(u.lastCheck), c.Now())).FontSize(13).TextColor(t.TextMuted).SingleLine()
-				ui.Text(c, "·").FontSize(13).TextColor(t.TextMuted)
+				ui.Text(c, "上次检查："+ago(time.UnixMilli(u.lastCheck), c.Now())).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, "·").FontSize(fontSmall).TextColor(t.TextMuted)
 				c.After(time.Minute) // 「几分钟前」要跟着走
 			}
 			// 圆点和侧栏底部服务端那行同一个颜色
@@ -533,7 +530,7 @@ func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
 			}
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-				ui.Text(c, live).FontSize(13).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, live).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 		label, bg, fg := "检查更新", t.Accent, t.AccentText
@@ -548,7 +545,7 @@ func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
 		}
 		check.Label(label).Background(bg).TextColor(fg).Children(func() {
 			ui.Icon(c, iconRefresh).Size(15, 15)
-			ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(fg)
+			ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
 		}).OnClick(a.checkUpdates)
 	})
 }
@@ -685,7 +682,7 @@ func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 				if !ch.read {
 					unreadDot(c, true, 8)
 				}
-				name := ui.Text(c, ch.name).FontSize(15).FontWeight(500).SingleLine().MinWidth(0)
+				name := ui.Text(c, ch.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
 				if ch.read {
 					name.TextColor(t.TextMuted)
 				}

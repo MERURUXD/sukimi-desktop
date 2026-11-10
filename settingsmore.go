@@ -36,21 +36,19 @@ func problemText(s string) bool {
 
 func problemLine(c *ui.Context, s string, retry func()) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0, 0, 0).Label(s).Children(func() {
-		ui.Text(c, s).FontSize(13).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
+		ui.Text(c, s).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
 		if retry != nil {
 			linkButton(c, "重试", retry)
 		}
 	})
 }
 
-// groupHead 是分组标题，右边可以挂一个正在写的转圈。
-func groupHead(c *ui.Context, title string, busy bool) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(30, 0, 4, 0).Children(func() {
-		ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(c.Theme().TextMuted)
-		if busy {
-			ui.Spinner(c).Size(12, 12).Opacity(0.6)
-		}
-	})
+// spinRight 给正在读写服务端的分组标题右边挂一个转圈。
+func spinRight(c *ui.Context, busy bool) func() {
+	if !busy {
+		return nil
+	}
+	return func() { ui.Spinner(c).Size(12, 12).Opacity(0.6) }
 }
 
 func toolButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do func()) {
@@ -71,15 +69,15 @@ func toolButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do fun
 func solidButton(c *ui.Context, label string, off bool, do func()) {
 	t := c.Theme()
 	ui.ButtonBase(c.Key("solid-"+label)).Label(label).Height(32).Padding(0, 16).Radius(16).Shrink(0).Background(t.Text).Disabled(off).
-		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.Background).SingleLine() }).
+		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.Background).SingleLine() }).
 		OnClick(do)
 }
 
 func rowText(c *ui.Context, title, sub string, subColor ui.Color) {
 	ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
-		ui.Text(c, title).FontSize(14).FontWeight(500).SingleLine()
+		ui.Text(c, title).FontSize(fontBody).FontWeight(500).SingleLine()
 		if sub != "" {
-			ui.Text(c, sub).FontSize(12).TextColor(subColor).SingleLine()
+			ui.Text(c, sub).FontSize(fontSmall).TextColor(subColor).SingleLine()
 		}
 	})
 }
@@ -109,7 +107,7 @@ func (a *app) categorySettings(c *ui.Context) {
 	if d.renameID != 0 && m.find(d.renameID) == nil {
 		d.renameID = 0
 	}
-	groupHead(c, "分类", busy && m.state.loaded)
+	sectionHead(c, "分类", "", spinRight(c, busy && m.state.loaded)).Margin(30, 0, 6, 0)
 	if m.state.loading && !m.state.loaded {
 		ui.Spinner(c).Margin(12, 0)
 	}
@@ -237,7 +235,7 @@ func (a *app) extensionSettings(c *ui.Context) {
 		}
 		d.repoSent = ""
 	}
-	groupHead(c, "扩展仓库", !idle)
+	sectionHead(c, "扩展仓库", "", spinRight(c, !idle)).Margin(30, 0, 6, 0)
 	settingHint(c, "只添加信任的仓库")
 	if e.state.loading && !e.state.loaded {
 		ui.Spinner(c).Margin(12, 0)
@@ -251,7 +249,7 @@ func (a *app) extensionSettings(c *ui.Context) {
 		}
 	})
 	if e.state.loaded && len(e.items) == 0 {
-		ui.Text(c, "还没添加仓库，「浏览 › 扩展」里将没有可装的扩展。").FontSize(13).TextColor(t.TextMuted).Wrap().Margin(8, 0, 0, 0)
+		ui.Text(c, "还没添加仓库，「浏览 › 扩展」里将没有可装的扩展。").FontSize(fontBody).TextColor(t.TextMuted).Wrap().Margin(8, 0, 0, 0)
 	}
 	if e.state.loaded {
 		add := func() {
@@ -270,7 +268,7 @@ func (a *app) extensionSettings(c *ui.Context) {
 				Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(busy).OnSubmit(add)
 			glassButton(ui.ButtonBase(c.Key("add-repo")).Label("添加").Height(32).Padding(0, 16).Radius(16), t, false).Shrink(0).
 				Disabled(busy || strings.TrimSpace(d.repo) == "").
-				Children(func() { ui.Text(c, label).FontSize(13).SingleLine() }).OnClick(add)
+				Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() }).OnClick(add)
 		})
 	}
 	if problemText(e.actionText) {
@@ -294,14 +292,14 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 		}
 		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, name).FontSize(14).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(c, name).FontSize(fontBody).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
 				if s.legacy {
 					ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
-						ui.Text(c, "旧格式").FontSize(10).FontWeight(600).TextColor(t.TextMuted)
+						ui.Text(c, "旧格式").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 					})
 				}
 			})
-			ui.Text(c, s.indexURL).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, s.indexURL).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		toolButton(c, "remove", "移除仓库「"+name+"」", iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
 	})
@@ -314,7 +312,7 @@ func (a *app) trackingSettings(c *ui.Context) {
 	if a.settingsFresh || !tr.loaded && !tr.loading && tr.message == "" {
 		a.loadTrackers()
 	}
-	groupHead(c, "追踪网站", tr.loading && tr.loaded)
+	sectionHead(c, "追踪网站", "", spinRight(c, tr.loading && tr.loaded)).Margin(30, 0, 6, 0)
 	settingHint(c, "在网页版登录后这里会自动显示")
 	if tr.message != "" {
 		problemLine(c, "读不到追踪服务："+strings.TrimPrefix(tr.message, "追踪网站没载入："), a.loadTrackers)

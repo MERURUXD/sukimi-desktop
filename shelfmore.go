@@ -112,11 +112,7 @@ func (a *app) filterButton(c *ui.Context) {
 	}
 	b := glassButton(iconPill(c, label, iconFilter).Size(ctrlH, ctrlH).Shrink(0), t, n > 0)
 	if n > 0 {
-		b.Children(func() {
-			s := strconv.Itoa(n)
-			ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
-				Children(func() { ui.Text(c, s).FontSize(10).FontWeight(600).TextColor(t.Background) })
-		})
+		b.Children(func() { countDot(c, strconv.Itoa(n)) })
 	}
 	if b.Clicked() {
 		a.filterOpen = !a.filterOpen
@@ -141,7 +137,7 @@ func (a *app) filterPanel(c *ui.Context) {
 		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
 			group := func(title string, body func()) {
 				ui.Column(c).Gap(8).Children(func() {
-					ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+					ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
 					body()
 				})
 			}
@@ -182,7 +178,7 @@ func (a *app) filterPanel(c *ui.Context) {
 		ui.Spacer(c)
 		label := "显示 " + strconv.Itoa(n) + " 部"
 		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).
-			Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.AccentText) })
+			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 		if apply.Hovered() {
 			apply.Background(t.AccentHover)
 		}
@@ -205,10 +201,10 @@ func chip(c *ui.Context, label string, on bool) ui.Element {
 	b.Background(bg).Children(func() {
 		if on {
 			ui.Icon(c, iconCheck).Size(11, 11)
-			ui.Text(c, label).FontSize(13).FontWeight(600).SingleLine()
+			ui.Text(c, label).FontSize(fontBody).FontWeight(600).SingleLine()
 			return
 		}
-		ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, label).FontSize(fontBody).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 	})
 	return b
 }
@@ -274,7 +270,7 @@ func pickBar(c *ui.Context, w float32, count int, unit string, allPicked bool, a
 		if count > 0 {
 			s = "已选 " + strconv.Itoa(count) + " " + unit
 		}
-		ui.Text(c, s).FontSize(13).FontWeight(600).FontFeatures("tnum").SingleLine().Margin(0, 6, 0, 12)
+		ui.Text(c, s).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Margin(0, 6, 0, 12)
 		label := "全选"
 		if allPicked {
 			label = "全不选"
@@ -304,7 +300,7 @@ func barAction(c *ui.Context, label string, icon *ui.SVG, danger, none, compact 
 		TextColor(fg).Disabled(none).Children(func() {
 		ui.Icon(c, icon).Size(15, 15)
 		if !compact {
-			ui.Text(c, label).FontSize(13).TextColor(fg).SingleLine()
+			ui.Text(c, label).FontSize(fontBody).TextColor(fg).SingleLine()
 		}
 	})
 	if compact {

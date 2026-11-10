@@ -188,12 +188,12 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
 					head := ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Size(ctrlH, ctrlH).Shrink(0) // 返回按钮的位置，按钮在 sourceBar 里画（要盖在拖动条上面）
-						ui.Text(c, p.src.name).FontSize(30).Bold().SingleLine().MinWidth(0)
+						ui.Text(c, p.src.name).FontSize(fontPage).Bold().SingleLine().MinWidth(0)
 						note := langName(langGroup(p.src.lang))
 						if p.src.version != "" {
 							note += " · v" + p.src.version
 						}
-						ui.Text(c, note).FontSize(13).TextColor(t.TextMuted).SingleLine().Margin(6, 0, 0, 0)
+						ui.Text(c, note).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().Margin(6, 0, 0, 0)
 					})
 					p.backY = head.Bounds().Y
 					p.ctrlY = ui.Box(c).Height(ctrlH).Bounds().Y
@@ -202,18 +202,18 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
 					switch {
 					case p.err != "":
-						ui.Text(c, p.err).FontSize(14).Wrap()
+						ui.Text(c, p.err).FontSize(fontBody).Wrap()
 						if softButton(c, "重试").Clicked() {
 							a.loadSourcePage(p, len(p.items) == 0)
 						}
 					case p.loading:
 						ui.Spinner(c)
 					case len(p.items) == 0 && p.tab == 2:
-						ui.Text(c, "没有找到「"+p.searched+"」").FontSize(14).TextColor(t.TextMuted)
+						ui.Text(c, "没有找到「"+p.searched+"」").FontSize(fontBody).TextColor(t.TextMuted)
 					case len(p.items) == 0:
-						ui.Text(c, "这个图源没有给出作品").FontSize(14).TextColor(t.TextMuted)
+						ui.Text(c, "这个图源没有给出作品").FontSize(fontBody).TextColor(t.TextMuted)
 					case p.more:
-						ui.Text(c, "往下滚接着取下一页").FontSize(12).TextColor(t.TextMuted)
+						ui.Text(c, "往下滚接着取下一页").FontSize(fontSmall).TextColor(t.TextMuted)
 					}
 				})
 			default:
@@ -254,7 +254,7 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 			if m.image != nil {
 				ui.Image(c, m.image).Fill().Fit(ui.Cover)
 			} else if rs := []rune(m.title); len(rs) > 0 {
-				ui.Text(c, string(rs[0])).FontSize(56).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4).
+				ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4).
 					Absolute().Top(0).Left(0).Right(0).Bottom(0).TextAlign(ui.Center)
 			}
 			// 浮在封面上，深浅色都用深底白字才看得清
@@ -262,7 +262,7 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 				ui.Row(c).Absolute().Left(8).Top(8).Height(22).Padding(0, 8).Gap(4).Radius(11).AlignItems(ui.Center).
 					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Children(func() {
 					ui.Icon(c, iconCheck).Size(11, 11)
-					ui.Text(c, "在书库").FontSize(11).FontWeight(600).TextColor(ui.Hex("#ffffff"))
+					ui.Text(c, "在书库").FontSize(fontSmall).FontWeight(600).TextColor(ui.Hex("#ffffff"))
 				})
 			} else if hover || adding {
 				// 检查同名、写入时圆钮里转圈，鼠标移开也留着
@@ -280,14 +280,14 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 		if hover {
 			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
 		}
-		title := ui.Text(c, m.title).FontSize(13).FontWeight(500).LineHeight(18.0 / 13)
+		title := ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).LineHeight(1.35)
 		if lines > 1 {
 			title.Wrap().MaxLines(lines)
 		} else {
 			title.SingleLine()
 		}
 		if meta != "" {
-			ui.Text(c, meta).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		}
 	})
 	card.OnClick(func() { a.openDetailFrom(m, a.section) })
@@ -327,7 +327,7 @@ func (a *app) sourceControls(c *ui.Context, p *sourcePage) {
 			AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 			in := ui.TextInput(c.Key("q"), &p.input).Label("在"+p.src.name+"里搜").Placeholder("在"+p.src.name+"里搜").
-				Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
+				Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 			if in.Submitted() {
 				a.searchSource(p, p.input)
 			}

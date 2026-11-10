@@ -12,6 +12,39 @@ const (
 	sheetR = 20 // 弹出面板
 )
 
+// 全应用字号只取这五档（见 CLAUDE.md「字号与分组标题」）：
+// 正文与辅助之间、正文与小标题之间至少拉开 2 像素，分组标题统领组内卡片与列表行。
+const (
+	fontSmall = 12 // 辅助说明、角标、时间戳、分组计数、快捷键、表格次要列
+	fontBody  = 14 // 正文、按钮、输入框、胶囊分段、列表与设置项主文字
+	fontTitle = 16 // 卡片标题、弹出面板标题、空状态标题、侧栏大标题
+	fontHead  = 20 // 页面分组标题（sectionHead）、次级大数字与引导卡片标题
+	fontPage  = 30 // 页面大标题（pageTitle）、详情页主书名、统计主数字
+)
+
+// sectionHead 是全应用唯一的页面分组标题：主标题用 fontHead 加粗，后面可跟计数或副文，右边可放操作。
+// 外边距或内边距由调用方在返回的 Element 上设置。
+func sectionHead(c *ui.Context, title, meta string, right func()) ui.Element {
+	t := c.Theme()
+	return ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, title).Label(title + "分组").FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
+		if meta != "" {
+			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
+		}
+		if right != nil {
+			ui.Spacer(c)
+			right()
+		}
+	})
+}
+
+// countDot 是筛选按钮右上角的已选数量角标。
+func countDot(c *ui.Context, s string) {
+	t := c.Theme()
+	ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
+		Children(func() { ui.Text(c, s).FontSize(fontSmall).FontWeight(600).TextColor(t.Background) })
+}
+
 // fillColor 是胶囊控件的底：半透明灰，铺在封面取色的背景上也不发脏。
 func fillColor(t *ui.Theme) ui.Color {
 	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.22, 0.12))
@@ -54,7 +87,7 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 				seg.Background(ui.RGBA(128, 128, 128, 0.12))
 			}
 			seg.Children(func() {
-				label := ui.Text(c, s).FontSize(13).SingleLine()
+				label := ui.Text(c, s).FontSize(fontBody).SingleLine()
 				if on {
 					label.FontWeight(600)
 				}
@@ -68,7 +101,7 @@ func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 	return glassButton(ui.ButtonBase(c).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), c.Theme(), false).
 		Children(func() {
 			ui.Icon(c, icon).Size(14, 14)
-			ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
+			ui.Text(c, label).FontSize(fontBody).FontWeight(500).SingleLine()
 		})
 }
 
@@ -76,7 +109,7 @@ func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 func softButton(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	return glassButton(ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
-		Children(func() { ui.Text(c, label).FontSize(13).SingleLine() })
+		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 }
 
 // iconPill 是只有图标的圆按钮，悬停显示 label。
@@ -93,7 +126,7 @@ func todo(c *ui.Context, what string) {
 // todoLink 是一个小字链接，点了提示 what 还没做。
 func todoLink(c *ui.Context, text, what string) {
 	l := ui.ButtonBase(c).Label(what).Height(24).Padding(0, 4).Radius(12).Children(func() {
-		ui.Text(c, text).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+		ui.Text(c, text).FontSize(fontSmall).TextColor(c.Theme().TextMuted).SingleLine()
 	})
 	if l.Clicked() {
 		todo(c, what)

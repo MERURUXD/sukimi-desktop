@@ -50,7 +50,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 		sheetHead(c, sh.title, func() { sh.open = false })
 		ui.Box(c).Height(12)
 		if len(choices) == 0 {
-			ui.Text(c, "还没有自己建的分类").FontSize(13).TextColor(t.TextMuted).Margin(0, 10)
+			ui.Text(c, "还没有自己建的分类").FontSize(fontBody).TextColor(t.TextMuted).Margin(0, 10)
 		}
 		ui.Scroll(c).Shrink(1).Children(func() {
 			ui.Column(c).Gap(2).Label("分类").Children(func() {
@@ -67,13 +67,13 @@ func (a *app) categorySheetView(c *ui.Context) {
 				}
 			}
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(12, 8, 0, 8).Children(func() {
-				ui.Text(c, name+"没改成").FontSize(13).TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine()
+				ui.Text(c, name+"没改成").FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine()
 				linkButton(c, "重试", func() { a.changeLibraryCategory(sh.ids, w.id, w.add) })
 			})
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
 			manage := ui.ButtonBase(c.Key("manage")).Label("管理分类").Height(28).Padding(0, 2).
-				Children(func() { ui.Text(c, "管理分类…").FontSize(13).TextColor(t.TextMuted) })
+				Children(func() { ui.Text(c, "管理分类…").FontSize(fontBody).TextColor(t.TextMuted) })
 			manage.OnClick(func() {
 				sh.open = false
 				a.closeDetail()
@@ -81,7 +81,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 			})
 			ui.Spacer(c)
 			ui.ButtonBase(c.Key("done")).Label("完成").Height(36).Padding(0, 20).Radius(18).Background(t.Text).
-				Children(func() { ui.Text(c, "完成").FontSize(13).FontWeight(600).TextColor(t.Background) }).
+				Children(func() { ui.Text(c, "完成").FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
 				OnClick(func() { sh.open = false })
 		})
 	})
@@ -114,12 +114,12 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 		} else {
 			box.Border(1.5, t.TextMuted)
 		}
-		ui.Text(c, k.name).FontSize(14).FontWeight(500).Grow(1).MinWidth(0).SingleLine()
+		ui.Text(c, k.name).FontSize(fontBody).FontWeight(500).Grow(1).MinWidth(0).SingleLine()
 		if busy {
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
 		if some > 0 {
-			ui.Text(c, strconv.Itoa(some)+" 部已在").FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, strconv.Itoa(some)+" 部已在").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 		}
 	})
 	// 勾选框自己会翻 inAll，那是这一帧的副本；真正的变化等服务端回来

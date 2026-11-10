@@ -262,17 +262,17 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		return
 	}
 	if s.err != "" {
-		groupHead(c, "SyncYomi", false)
+		sectionHead(c, "SyncYomi", "", nil).Margin(30, 0, 6, 0)
 		problemLine(c, s.err, a.loadSyncView)
 		return
 	}
 	if !s.loaded {
-		groupHead(c, "SyncYomi", false)
+		sectionHead(c, "SyncYomi", "", nil).Margin(30, 0, 6, 0)
 		ui.Spinner(c).Margin(12, 0)
 		return
 	}
 	head := func(title string) {
-		groupHead(c, title, s.saving == title)
+		sectionHead(c, title, "", spinRight(c, s.saving == title)).Margin(30, 0, 6, 0)
 		personalNote(c, s.snap.Access.Legacy)
 		if s.failed == title {
 			saveProblem(c, s.saveErr, s.retry)
@@ -378,7 +378,7 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(string), busy
 		settingHint(c, "填 KOReader 同步服务的地址和账号；密码只用来连接，Sukimi 不保存")
 		ui.Column(c).Gap(8).Margin(10, 0, 4, 0).Children(func() {
 			field := func(key, label, ph string, v *string, password bool) {
-				in := ui.TextInput(c.Key(key), v).Label(label).Placeholder(ph).Height(34).Radius(17).FontSize(13).
+				in := ui.TextInput(c.Key(key), v).Label(label).Placeholder(ph).Height(34).Radius(17).FontSize(fontBody).
 					Disabled(s.connecting).OnSubmit(a.connectKoSync)
 				if password {
 					in.Password()

@@ -90,8 +90,8 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			row.Children(func() {
 				trackerBadge(c, tk.Name, 30).Opacity(map[bool]float32{true: 0.5, false: 1}[tk.IsTokenExpired])
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, tk.Name).FontSize(14).FontWeight(600).SingleLine()
-					s := ui.Text(c, sub).FontSize(12).SingleLine()
+					ui.Text(c, tk.Name).FontSize(fontBody).FontWeight(600).SingleLine()
+					s := ui.Text(c, sub).FontSize(fontSmall).SingleLine()
 					if tk.IsTokenExpired {
 						s.TextColor(t.Danger)
 					} else {
@@ -99,7 +99,7 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 					}
 				})
 				if act != "" {
-					ui.Text(c, act).FontSize(12).FontWeight(600).Height(26).Padding(0, 10).Radius(13).Background(fillColor(t)).Center()
+					ui.Text(c, act).FontSize(fontSmall).FontWeight(600).Height(26).Padding(0, 10).Radius(13).Background(fillColor(t)).Center()
 				}
 			})
 			if do != nil {
@@ -131,8 +131,8 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Label(panelLabel).Children(func() {
 		trackerBadge(c, tk.Name, 34)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, tk.Name).FontSize(18).Bold().SingleLine()
-			ui.Text(c, joinNonEmpty(" · ", rec.Title, totalText(rec, d.m.total))).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, tk.Name).FontSize(fontTitle).Bold().SingleLine()
+			ui.Text(c, joinNonEmpty(" · ", rec.Title, totalText(rec, d.m.total))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		if rec.RemoteUrl != "" {
 			open := glassButton(ui.ButtonBase(c.Key("remote")).Label("在 "+tk.Name+" 打开").Tooltip("在 "+tk.Name+" 打开").Size(30, 30).Radius(15).Center(), t, false).
@@ -148,7 +148,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 	})
 	field := func(label string, control func()) {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).MinHeight(48).Padding(0, 8).Wrap().Children(func() {
-			ui.Text(c, label).FontSize(13).TextColor(t.TextMuted).Width(52).Shrink(0)
+			ui.Text(c, label).FontSize(fontBody).TextColor(t.TextMuted).Width(52).Shrink(0)
 			control()
 		})
 	}
@@ -171,14 +171,14 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 				step := func(label, glyph string, delta float64) {
 					ui.ButtonBase(c.Key(label)).Label(label).Size(28, 28).Radius(14).Center().
 						Disabled(delta < 0 && rec.LastChapterRead <= 0).
-						Children(func() { ui.Text(c, glyph).FontSize(16) }).
+						Children(func() { ui.Text(c, glyph).FontSize(fontTitle) }).
 						OnClick(func() {
 							n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
 							a.updateTrack(d.m.id, rec.Id, trackPatch{lastChapterRead: &n})
 						})
 				}
 				step("少一话", "−", -1)
-				ui.Text(c, strings.TrimPrefix(readToText(rec, d.m.total), "读到 ")).FontSize(13).MinWidth(76).TextAlign(ui.Center)
+				ui.Text(c, strings.TrimPrefix(readToText(rec, d.m.total), "读到 ")).FontSize(fontBody).MinWidth(76).TextAlign(ui.Center)
 				step("多一话", "+", 1)
 			})
 		})
@@ -187,7 +187,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 				label := trackScoreText(rec)
 				b := glassButton(ui.ButtonBase(c.Key("score")).Label("评分："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).
 					AlignItems(ui.Center), t, false).Children(func() {
-					ui.Text(c, label).FontSize(13).SingleLine()
+					ui.Text(c, label).FontSize(fontBody).SingleLine()
 					ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.6)
 				})
 				b.OnClick(func() {
@@ -207,7 +207,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		if tk.SupportsReadingDates {
 			// 日期只显示：mygo 0.7 没有日期选择器，改日期先去网页版
 			field("日期", func() {
-				ui.Text(c, "开始 "+dateOr(rec.StartDate)+" · 读完 "+dateOr(rec.FinishDate)).FontSize(13).SingleLine()
+				ui.Text(c, "开始 "+dateOr(rec.StartDate)+" · 读完 "+dateOr(rec.FinishDate)).FontSize(fontBody).SingleLine()
 			})
 		}
 		if tk.SupportsPrivateTracking {
@@ -230,18 +230,18 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		}
 	})
 	if mt.result.message != "" {
-		ui.Text(c, mt.result.message).FontSize(12).TextColor(t.TextMuted).Wrap().Margin(6, 8, 0, 8)
+		ui.Text(c, mt.result.message).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(6, 8, 0, 8)
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
 		ui.ButtonBase(c.Key("unbind")).Label("解除绑定").Height(28).Children(func() {
-			ui.Text(c, "解除绑定").FontSize(13).TextColor(dangerText(t))
+			ui.Text(c, "解除绑定").FontSize(fontBody).TextColor(dangerText(t))
 		}).OnClick(func() {
 			sh.open = false
 			a.askUnbindTrack(d.m.id, rec.Id)
 		})
 		ui.Spacer(c)
 		ui.ButtonBase(c.Key("done")).Label("完成").Height(36).Padding(0, 20).Radius(18).Background(t.Text).
-			Children(func() { ui.Text(c, "完成").FontSize(13).FontWeight(600).TextColor(t.Background) }).
+			Children(func() { ui.Text(c, "完成").FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
 			OnClick(func() { sh.open = false })
 	})
 }
@@ -275,7 +275,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 	}
 	sheetHead(c, title, func() { sh.open = false })
 	if bgmSearch {
-		ui.Text(c, "只改这里显示的评分，不动追踪记录").FontSize(13).TextColor(t.TextMuted).Margin(6, 8, 0, 8)
+		ui.Text(c, "只改这里显示的评分，不动追踪记录").FontSize(fontBody).TextColor(t.TextMuted).Margin(6, 8, 0, 8)
 	}
 	submit := func() {
 		sh.pick = 0
@@ -322,9 +322,9 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			case loading:
 				ui.Spinner(c).Margin(12, 0)
 			case msg != "":
-				ui.Text(c, msg).FontSize(13).TextColor(t.Danger).Wrap().Margin(6, 8)
+				ui.Text(c, msg).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(6, 8)
 			case len(hits) == 0:
-				ui.Text(c, "没有结果，换个关键词试试").FontSize(13).TextColor(t.TextMuted).Margin(6, 8)
+				ui.Text(c, "没有结果，换个关键词试试").FontSize(fontBody).TextColor(t.TextMuted).Margin(6, 8)
 			}
 			if loading {
 				return
@@ -340,13 +340,13 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 				}
 				row.Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, h.title).FontSize(14).FontWeight(600).SingleLine()
+						ui.Text(c, h.title).FontSize(fontBody).FontWeight(600).SingleLine()
 						if h.meta != "" {
-							ui.Text(c, h.meta).FontSize(12).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, h.meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 						}
 					})
 					if h.right != "" {
-						ui.Text(c, h.right).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+						ui.Text(c, h.right).FontSize(fontBody).TextColor(t.TextMuted).Shrink(0)
 					}
 					ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
 						if on {
@@ -360,7 +360,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(16, 8, 0, 8).Children(func() {
 		if !bgmSearch && tk.SupportsPrivateTracking {
 			ui.Switch(c.Key("bind-private"), &sh.private).Label("绑定为不公开")
-			ui.Text(c, "绑定为不公开").FontSize(13)
+			ui.Text(c, "绑定为不公开").FontSize(fontBody)
 		}
 		ui.Spacer(c)
 		softPill(c, "取消").OnClick(func() { sh.open = false })
@@ -371,7 +371,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 		accent, on := coverAccent(d.m, t)
 		ui.ButtonBase(c.Key("search-ok")).Label(ok).Height(36).Padding(0, 20).Radius(18).Background(accent).
 			Disabled(loading || sh.pick >= len(hits)).
-			Children(func() { ui.Text(c, ok).FontSize(13).FontWeight(600).TextColor(on) }).
+			Children(func() { ui.Text(c, ok).FontSize(fontBody).FontWeight(600).TextColor(on) }).
 			OnClick(func() {
 				sh.open = false
 				if bgmSearch {
@@ -398,15 +398,15 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 	}
 	ui.Row(c).Gap(12).AlignItems(ui.Start).Padding(0, 8).Label("Bangumi 条目：" + s.DisplayName()).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, s.DisplayName()).FontSize(18).Bold().Wrap()
+			ui.Text(c, s.DisplayName()).FontSize(fontTitle).Bold().Wrap()
 			if s.NameCN != "" && s.Name != s.NameCN {
-				ui.Text(c, s.Name).FontSize(12).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, s.Name).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Margin(8, 0, 0, 0).Children(func() {
 				if s.Rating.HasScore() {
-					ui.Text(c, strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)).FontSize(22).Bold()
+					ui.Text(c, strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)).FontSize(fontHead).Bold()
 				}
-				ui.Text(c, joinNonEmpty(" · ", s.Platform, ratingMeta(s.Rating, true))).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, joinNonEmpty(" · ", s.Platform, ratingMeta(s.Rating, true))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 		open := glassButton(ui.ButtonBase(c.Key("bgm-open")).Label("在 Bangumi 打开").Tooltip("在 Bangumi 打开").Size(30, 30).Radius(15).Center(), t, false).
@@ -422,8 +422,8 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 			n    int
 		}{{"想读", col.Wish}, {"在读", col.Doing}, {"读过", col.Collect}, {"搁置", col.OnHold}, {"抛弃", col.Dropped}} {
 			ui.Column(c).Gap(2).Label(k.name + " " + strconv.Itoa(k.n) + " 人").Children(func() {
-				ui.Text(c, shortCount(k.n)).FontSize(15).FontWeight(600)
-				ui.Text(c, k.name).FontSize(12).TextColor(t.TextMuted)
+				ui.Text(c, shortCount(k.n)).FontSize(fontTitle).FontWeight(600)
+				ui.Text(c, k.name).FontSize(fontSmall).TextColor(t.TextMuted)
 			})
 		}
 	})
@@ -433,7 +433,7 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 				if i >= 10 {
 					break
 				}
-				ui.Text(c, tag.Name).FontSize(12).Height(24).Padding(0, 10).Radius(12).Background(fillColor(t)).Center()
+				ui.Text(c, tag.Name).FontSize(fontSmall).Height(24).Padding(0, 10).Radius(12).Background(fillColor(t)).Center()
 			}
 		})
 	}
@@ -444,14 +444,14 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 			softPill(c, "不是这部").OnClick(func() { sh.open = false; a.setBangumiMatch(d.m.id, 0) })
 			accent, on := coverAccent(d.m, t)
 			ui.ButtonBase(c.Key("bgm-yes")).Label("就是这部，绑定追踪").Height(36).Padding(0, 20).Radius(18).Background(accent).
-				Children(func() { ui.Text(c, "就是这部，绑定追踪").FontSize(13).FontWeight(600).TextColor(on) }).
+				Children(func() { ui.Text(c, "就是这部，绑定追踪").FontSize(fontBody).FontWeight(600).TextColor(on) }).
 				OnClick(func() { sh.open = false; a.bindBangumiTrack(d.m.id, v.bgm.Id) })
 			return
 		}
 		softPill(c, "换一个条目").OnClick(func() { a.openBgmSearch(d) })
 		ui.Spacer(c)
 		ui.ButtonBase(c.Key("done")).Label("完成").Height(36).Padding(0, 20).Radius(18).Background(t.Text).
-			Children(func() { ui.Text(c, "完成").FontSize(13).FontWeight(600).TextColor(t.Background) }).
+			Children(func() { ui.Text(c, "完成").FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
 			OnClick(func() { sh.open = false })
 	})
 }
@@ -475,7 +475,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	ui.DialogBase(c, &a.unbindOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(420).Padding(22, 12, 20, 12).Radius(sheetR), t, true).Label("解除和 " + name + " 的绑定")
-		ui.Text(c, "解除和 "+name+" 的绑定？").FontSize(18).Bold().Margin(0, 10).Wrap()
+		ui.Text(c, "解除和 "+name+" 的绑定？").FontSize(fontTitle).Bold().Margin(0, 10).Wrap()
 		if tk.SupportsTrackDeletion {
 			del := conf.deleteRemote
 			box := ui.CheckboxBase(c.Key("del-remote"), &del).Label("同时删除 "+name+" 上的记录").Height(44).Padding(0, 10).Gap(10).
@@ -487,7 +487,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 				} else {
 					b.Border(1.5, t.TextMuted)
 				}
-				ui.Text(c, "同时删除 "+name+" 上的记录").FontSize(14)
+				ui.Text(c, "同时删除 "+name+" 上的记录").FontSize(fontBody)
 			})
 			box.OnClick(func() {
 				if conf.deleteRemote {
@@ -505,7 +505,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 				ok = "解除并删除"
 			}
 			ui.ButtonBase(c.Key("unbind-ok")).Label(ok).Height(36).Padding(0, 20).Radius(18).Background(t.Danger).
-				Children(func() { ui.Text(c, ok).FontSize(13).FontWeight(600).TextColor(ui.Hex("#ffffff")) }).
+				Children(func() { ui.Text(c, ok).FontSize(fontBody).FontWeight(600).TextColor(ui.Hex("#ffffff")) }).
 				OnClick(func() { a.confirmUnbindTrack(d.m.id, conf) })
 		})
 	})

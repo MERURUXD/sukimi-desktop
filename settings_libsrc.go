@@ -91,7 +91,7 @@ func (a *app) saveLibSrcPersonal(group string, p api.PersonalLibraryUpdateSettin
 
 // libSrcHead 是一组的标题、共用或个人的说明和这一组的保存结果。
 func (a *app) libSrcHead(c *ui.Context, s *libSrcSettings, title string, shared bool) {
-	groupHead(c, title, s.saving == title)
+	sectionHead(c, title, "", spinRight(c, s.saving == title)).Margin(30, 0, 6, 0)
 	if shared {
 		sharedNote(c, s.access.Legacy, s.access.CanManageGlobal)
 	} else {
@@ -127,7 +127,7 @@ func (a *app) libraryUpdateSettings(c *ui.Context) {
 	}
 	s := a.openLibSrc()
 	if s != nil && !s.loaded {
-		groupHead(c, "自动检查更新", false)
+		sectionHead(c, "自动检查更新", "", nil).Margin(30, 0, 6, 0)
 	}
 	if !libSrcLoading(c, s, a.loadLibSrc) {
 		return
@@ -180,7 +180,7 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 	}
 	s := a.openLibSrc()
 	if s != nil && !s.loaded {
-		groupHead(c, "来源", false)
+		sectionHead(c, "来源", "", nil).Margin(30, 0, 6, 0)
 	}
 	if !libSrcLoading(c, s, a.loadLibSrc) {
 		return

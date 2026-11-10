@@ -84,11 +84,7 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	narrowed := len(cur) > 0
 	b := glassButton(iconPill(c.Key("langpick"), "语言："+text, iconGlobe).Size(ctrlH, ctrlH).Shrink(0), t, narrowed)
 	if narrowed {
-		b.Children(func() {
-			s := strconv.Itoa(len(cur))
-			ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
-				Children(func() { ui.Text(c, s).FontSize(10).FontWeight(600).TextColor(t.Background) })
-		})
+		b.Children(func() { countDot(c, strconv.Itoa(len(cur))) })
 	}
 	if b.Clicked() {
 		f.open = !f.open
@@ -102,7 +98,7 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label("选择语言")
 	}, func() {
 		ui.Column(c).Shrink(1).MinHeight(0).Padding(20, 16, 18).Gap(10).Children(func() {
-			ui.Text(c, "显示这些语言").FontSize(12).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+			ui.Text(c, "显示这些语言").FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
 			ui.Scroll(c).Shrink(1).Children(func() {
 				ui.Row(c).Gap(6).Wrap().Children(func() {
 					for _, lc := range counts {
@@ -140,11 +136,11 @@ func countChip(c *ui.Context, label string, n int, on bool) ui.Element {
 		if on {
 			ui.Icon(c, iconCheck).Size(11, 11)
 		}
-		l := ui.Text(c, label).FontSize(13).TextColor(fg).SingleLine()
+		l := ui.Text(c, label).FontSize(fontBody).TextColor(fg).SingleLine()
 		if on {
 			l.FontWeight(600)
 		}
-		ui.Text(c, num).FontSize(11).FontFeatures("tnum").TextColor(fg).Opacity(0.6)
+		ui.Text(c, num).FontSize(fontSmall).FontFeatures("tnum").TextColor(fg).Opacity(0.6)
 	})
 	return b
 }

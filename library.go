@@ -586,12 +586,12 @@ func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
 		}
 		from = cover.Bounds()
 		a.flyingTo(m, false, "", cover)
-		ui.Text(c, m.title).SingleLine().FontSize(13).FontWeight(500)
+		ui.Text(c, m.title).SingleLine().FontSize(fontBody).FontWeight(500)
 		switch {
 		case m.read == 0 && m.total > 0:
-			ui.Text(c, "未开始 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, "未开始 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		case m.unread == 0 && m.total > 0:
-			ui.Text(c, "已追平 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, "已追平 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		default:
 			unreadLine(c, m.unread, "已读完")
 		}
@@ -649,7 +649,7 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 				}
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, m.title).FontSize(13).FontWeight(600).SingleLine()
+				ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
 				unreadLine(c, m.unread, "已读完")
 			})
 		})
@@ -659,7 +659,7 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 		open.OnClick(func() { a.openDetail(m) })
 		accent, on := coverAccent(m, t)
 		ui.ButtonBase(c).Label("继续阅读 "+m.title).Height(36).Padding(0, 16).Radius(18).Shrink(0).Background(accent).
-			Children(func() { ui.Text(c, "继续阅读").FontSize(13).FontWeight(600).TextColor(on) }).
+			Children(func() { ui.Text(c, "继续阅读").FontSize(fontBody).FontWeight(600).TextColor(on) }).
 			OnClick(func() {
 				if d := a.openDetail(m); d != nil {
 					d.resume = true
@@ -671,9 +671,9 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 // pageTitle 是各栏左上角的大标题，后面可跟一行灰字。
 func pageTitle(c *ui.Context, title, note string) ui.Element {
 	return ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, title).FontSize(30).Bold()
+		ui.Text(c, title).FontSize(fontPage).Bold()
 		if note != "" {
-			ui.Text(c, note).FontSize(13).TextColor(c.Theme().TextMuted)
+			ui.Text(c, note).FontSize(fontSmall).TextColor(c.Theme().TextMuted)
 		}
 	})
 }
@@ -684,11 +684,11 @@ func unreadLine(c *ui.Context, unread int, none string) {
 	t := c.Theme()
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if unread == 0 {
-			ui.Text(c, none).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, none).FontSize(fontSmall).TextColor(t.TextMuted)
 			return
 		}
 		ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
-		ui.Text(c, strconv.Itoa(unread)+" 话未读").FontSize(12)
+		ui.Text(c, strconv.Itoa(unread)+" 话未读").FontSize(fontSmall)
 	})
 }
 
@@ -766,12 +766,12 @@ func (a *app) libraryControls(c *ui.Context) {
 			count = "找到 " + count
 		}
 		// 自己撑开代替 Spacer：作品数缩到 0 时少一道间距。省略号换成空格，缩没时不留一个孤零零的「…」。
-		ui.Text(c, count).FontSize(13).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 4).Grow(1).MinWidth(0).Ellipsis(" ").Shrink(1000)
+		ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 4).Grow(1).MinWidth(0).Ellipsis(" ").Shrink(1000)
 		ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 			// 去掉输入框自己的底和边，用外面这层胶囊
 			ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("在书库里找").
-				Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
+				Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 		})
 		ls := librarySorts[sortIndex(a.shelf.sort)]
 		icon := iconSortAsc
@@ -784,7 +784,7 @@ func (a *app) libraryControls(c *ui.Context) {
 			ui.Icon(c, icon).Size(15, 15)
 			// 字不换行不省略，外面一层裁左右：按钮比字宽哪怕只窄一丁点，省略号也会把整个字截掉；这样只是看不见那一丁点
 			ui.Row(c).MinWidth(0).ClipX().Children(func() {
-				ui.Text(c, ls.label).FontSize(13).NoWrap()
+				ui.Text(c, ls.label).FontSize(fontBody).NoWrap()
 			})
 		})
 		sort.Menu(func(m *ui.Menu) {

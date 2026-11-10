@@ -275,7 +275,7 @@ func (a *app) browseView(c *ui.Context) {
 			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
 				pageTitle(c, "浏览", "")
 				if b.actionText != "" {
-					ui.Text(c, b.actionText).FontSize(14).Wrap()
+					ui.Text(c, b.actionText).FontSize(fontBody).Wrap()
 				}
 				b.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 			})
@@ -284,7 +284,7 @@ func (a *app) browseView(c *ui.Context) {
 			foot.Children(func() {
 				switch {
 				case state.err != "":
-					ui.Text(c, state.err).FontSize(14).Wrap()
+					ui.Text(c, state.err).FontSize(fontBody).Wrap()
 					if softButton(c, "重试").Disabled(a.extensionBusy()).Clicked() {
 						if b.tab == 0 {
 							a.loadSources()
@@ -295,24 +295,25 @@ func (a *app) browseView(c *ui.Context) {
 				case state.loading:
 					ui.Spinner(c)
 				case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
-					ui.Text(c, "还没有图源").FontSize(14)
-					ui.Text(c, "在「扩展」里装上扩展，它提供的图源会列在这里").FontSize(12).TextColor(t.TextMuted)
+					ui.Text(c, "还没有图源").FontSize(fontTitle).FontWeight(600)
+					ui.Text(c, "在「扩展」里装上扩展，它提供的图源会列在这里").FontSize(fontSmall).TextColor(t.TextMuted)
 				case len(rows) == 0 && b.tab == 0:
-					ui.Text(c, "没有找到匹配的图源").FontSize(14).TextColor(t.TextMuted)
+					ui.Text(c, "没有找到匹配的图源").FontSize(fontBody).TextColor(t.TextMuted)
 				case len(rows) == 0:
-					ui.Text(c, "没有找到匹配的扩展").FontSize(14).TextColor(t.TextMuted)
+					ui.Text(c, "没有找到匹配的扩展").FontSize(fontBody).TextColor(t.TextMuted)
 				}
 			})
 		case rows[k].title != "":
 			r := rows[k]
-			ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Padding(26, shelfRight, 6, pageLeft+10).Children(func() {
-				ui.Text(c, r.title).Label(r.title + "分组").FontSize(13).FontWeight(600).TextColor(t.TextMuted)
-				ui.Text(c, strconv.Itoa(r.count)).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
-				ui.Spacer(c)
-				if r.all && primarySmall(c, "全部更新").Disabled(a.extensionBusy()).Clicked() {
-					a.upgradeExtensions()
+			var right func()
+			if r.all {
+				right = func() {
+					if primarySmall(c, "全部更新").Disabled(a.extensionBusy()).Clicked() {
+						a.upgradeExtensions()
+					}
 				}
-			})
+			}
+			sectionHead(c, r.title, strconv.Itoa(r.count), right).Padding(26, shelfRight, 6, pageLeft+10)
 		default:
 			ui.Column(c).Padding(0, shelfRight, 2, pageLeft).Children(func() {
 				if r := rows[k]; r.src != nil {
@@ -329,7 +330,7 @@ func (a *app) browseView(c *ui.Context) {
 func primarySmall(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(label)).Label(label).Height(28).Padding(0, 12).Radius(14).Background(t.Accent).
-		Children(func() { ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(t.AccentText) })
+		Children(func() { ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(t.AccentText) })
 	if b.Hovered() {
 		b.Background(t.AccentHover)
 	}
@@ -369,7 +370,7 @@ func (a *app) iconRef(path string) *manga {
 func nsfwTag(c *ui.Context) {
 	t := c.Theme()
 	ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
-		ui.Text(c, "18+").FontSize(10).FontWeight(600).TextColor(t.TextMuted)
+		ui.Text(c, "18+").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 	})
 }
 
@@ -386,7 +387,7 @@ func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 		a.iconTile(c, s.icon, s.name, 36, 10)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, s.name).FontSize(14).FontWeight(500).SingleLine().MinWidth(0)
+				ui.Text(c, s.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
 				if s.nsfw {
 					nsfwTag(c)
 				}
@@ -395,12 +396,12 @@ func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 			if s.local() {
 				sub = "服务端本地文件夹里的漫画"
 			}
-			ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		if show {
 			link := func(label string, kind api.FetchSourceMangaType) {
 				l := glassButton(ui.ButtonBase(c.Key(label)).Label(s.name+" "+label).Height(28).Padding(0, 12).Radius(14), t, false).
-					Children(func() { ui.Text(c, label).FontSize(12).SingleLine() })
+					Children(func() { ui.Text(c, label).FontSize(fontSmall).SingleLine() })
 				l.OnClick(func() { a.openSource(*s, kind) })
 			}
 			link("热门", api.FetchSourceMangaTypePopular)
@@ -451,7 +452,7 @@ func (a *app) extRow(c *ui.Context, e *extension) {
 		a.iconTile(c, e.icon, e.name, 36, 10)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, e.name).FontSize(14).FontWeight(500).SingleLine().MinWidth(0)
+				ui.Text(c, e.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
 				if e.nsfw {
 					nsfwTag(c)
 				}
@@ -461,12 +462,12 @@ func (a *app) extRow(c *ui.Context, e *extension) {
 			if e.installed && e.update {
 				sub += " · 有新版本"
 			}
-			ui.Text(c, sub).FontSize(12).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		switch {
 		case e.installed && e.update:
 			b := ui.ButtonBase(c.Key("act")).Label("更新 "+e.name).Disabled(a.extensionBusy()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
-				Children(func() { ui.Text(c, "更新").FontSize(13).FontWeight(600).TextColor(t.AccentText) })
+				Children(func() { ui.Text(c, "更新").FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 			if b.Clicked() {
 				a.changeExtension(e.pkg, extensionUpdate)
 			}

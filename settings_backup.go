@@ -267,7 +267,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	busy := s.creating || s.checking || s.restoring
 
-	groupHead(c, "备份与恢复", s.creating || s.checking)
+	sectionHead(c, "备份与恢复", "", spinRight(c, s.creating || s.checking)).Margin(30, 0, 6, 0)
 	createLabel := "备份并下载"
 	if s.creating {
 		createLabel = "正在生成…"
@@ -306,18 +306,18 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	a.restoreSheet(c, s)
 
 	if s.err != "" {
-		groupHead(c, "自动备份", false)
+		sectionHead(c, "自动备份", "", nil).Margin(30, 0, 6, 0)
 		problemLine(c, s.err, a.loadBackupView)
 		return
 	}
 	if !s.loaded {
-		groupHead(c, "自动备份", false)
+		sectionHead(c, "自动备份", "", nil).Margin(30, 0, 6, 0)
 		ui.Spinner(c).Margin(12, 0)
 		return
 	}
 	acc := s.snap.Access
 	head := func(title string) {
-		groupHead(c, title, s.saving == title)
+		sectionHead(c, title, "", spinRight(c, s.saving == title)).Margin(30, 0, 6, 0)
 		sharedNote(c, acc.Legacy, acc.CanManageGlobal)
 		if s.failed == title {
 			saveProblem(c, s.saveErr, s.retry)
@@ -400,10 +400,10 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 	ui.DialogBase(c, &s.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(480).MaxHeight(560).Padding(20).Gap(8).Radius(sheetR), t, true).Label("从备份恢复")
-		ui.Text(c, "从「"+v.Name()+"」恢复？").FontSize(18).Bold().Wrap()
+		ui.Text(c, "从「"+v.Name()+"」恢复？").FontSize(fontTitle).Bold().Wrap()
 		settingHint(c, "备份里的漫画、分类、章节进度会合并进当前书库，已有的不会删掉。恢复时可以继续用。")
 		if miss := v.MissingSources(); len(miss) > 0 {
-			ui.Text(c, "缺 "+strconv.Itoa(len(miss))+" 个图源的扩展，这些漫画能恢复，装上扩展才能读：").FontSize(13).Wrap().Margin(8, 0, 0, 0)
+			ui.Text(c, "缺 "+strconv.Itoa(len(miss))+" 个图源的扩展，这些漫画能恢复，装上扩展才能读：").FontSize(fontBody).Wrap().Margin(8, 0, 0, 0)
 			ui.Row(c).Wrap().Gap(6).Children(func() {
 				for _, m := range miss {
 					name := m.Name
@@ -411,7 +411,7 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 						name = m.ID
 					}
 					ui.Box(c).Height(26).Padding(0, 10).Radius(13).Center().Background(fillColor(t)).Children(func() {
-						ui.Text(c, name).FontSize(12).SingleLine()
+						ui.Text(c, name).FontSize(fontSmall).SingleLine()
 					})
 				}
 			})

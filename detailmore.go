@@ -55,7 +55,7 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 	ui.Row(c).Gap(6).Margin(6, 0, 0, 0).AlignItems(ui.Center).ClipX().Children(func() {
 		for _, g := range d.genres {
 			b := ui.ButtonBase(c.Key("tag"+g)).Label("搜索标签 "+g).Height(24).Padding(0, 10).Radius(12).Shrink(0).Background(fillColor(t)).
-				Children(func() { ui.Text(c, g).FontSize(12).SingleLine() })
+				Children(func() { ui.Text(c, g).FontSize(fontSmall).SingleLine() })
 			if b.Hovered() {
 				b.Background(ui.RGBA(128, 128, 128, 0.24))
 			}
@@ -67,9 +67,9 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 		if d.source == "" {
 			return
 		}
-		ui.Text(c, "来自").FontSize(12).TextColor(t.TextMuted).Shrink(0).Margin(0, 0, 0, 6)
+		ui.Text(c, "来自").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0).Margin(0, 0, 0, 6)
 		src := ui.ButtonBase(c.Key("source")).Label("进图源 " + d.source).Height(24).Shrink(0).
-			Children(func() { ui.Text(c, d.source).FontSize(12).FontWeight(600).SingleLine() })
+			Children(func() { ui.Text(c, d.source).FontSize(fontSmall).FontWeight(600).SingleLine() })
 		if d.sourceID == "" {
 			src.Disabled(true)
 		}
@@ -175,7 +175,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 				b := ui.ButtonBase(c.Key(x.label)).Label(x.label).Height(36).Padding(0, 16).Gap(7).Radius(18).AlignItems(ui.Center).
 					Background(glassy).TextColor(white).Children(func() {
 					ui.Icon(c, x.icon).Size(14, 14)
-					ui.Text(c, x.label).FontSize(13).TextColor(white)
+					ui.Text(c, x.label).FontSize(fontBody).TextColor(white)
 				})
 				if b.Clicked() {
 					s, ctx := a.session, a.sessionCtx
@@ -189,7 +189,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 			}
 		})
 		if d.coverNotice != "" {
-			ui.Text(c, d.coverNotice).FontSize(13).TextColor(white).Wrap()
+			ui.Text(c, d.coverNotice).FontSize(fontBody).TextColor(white).Wrap()
 		}
 		// 关闭钮贴在封面右上角外面：对话框的面板居中，摆不到窗口角上
 		close := ui.ButtonBase(c.Key("zoomclose")).Label("关闭（Esc）").Tooltip("关闭（Esc）").Absolute().Top(0).Right(-barBtn-16).

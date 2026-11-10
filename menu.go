@@ -123,7 +123,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 				}
 				item := ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, 10).Radius(menuItemR).
 					AlignItems(ui.Center).Justify(ui.Start).Children(func() {
-					ui.Text(c, it.label).FontSize(13).TextColor(fg).SingleLine()
+					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine()
 				})
 				if item.Hovered() {
 					m.hi = i

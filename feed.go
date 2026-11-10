@@ -52,15 +52,6 @@ func feedCols(box ui.Element) int {
 	return 2
 }
 
-// feedDayHead 是日期标题，后面跟一个淡的数字（更新是几话，历史是几部）。
-func feedDayHead(c *ui.Context, label, count string) {
-	t := c.Theme()
-	ui.Row(c).Gap(10).AlignItems(ui.Baseline).Padding(30, shelfRight, 10, pageLeft+feedPad).Children(func() {
-		ui.Text(c, label).FontSize(17).FontWeight(600).LineHeight(24.0 / 17)
-		ui.Text(c, count).FontSize(13).TextColor(t.TextMuted)
-	})
-}
-
 // feedRow 是一排：cols 格，每格画 cell(i)；最后一排空着的格子留出同样的宽。
 // 顶端对齐：几话的组展开时只撑高自己那一格，旁边的不跟着拉高。
 func feedRow(c *ui.Context, line feedLine, cols int, cell func(i int)) {
@@ -119,24 +110,24 @@ func (a *app) feedStack(c *ui.Context, m *manga, n int, section, slot string) {
 		ui.Box(c).ZIndex(1).Children(func() { a.feedCover(c, m, section, slot) })
 		ui.Box(c).Absolute().Right(-8).Bottom(-8).Height(22).MinWidth(22).Padding(0, 6).Radius(11).Center().
 			Background(t.Accent).IgnoreInput(true).ZIndex(2).Children(func() {
-			ui.Text(c, strconv.Itoa(n)).FontSize(12).FontWeight(700).TextColor(t.AccentText).FontFeatures("tnum")
+			ui.Text(c, strconv.Itoa(n)).FontSize(fontSmall).FontWeight(700).TextColor(t.AccentText).FontFeatures("tnum")
 		})
 	})
 }
 
-// feedTitle 是格子里第一行的书名：18 号、500，读过的淡一档。
+// feedTitle 是格子里第一行的书名：fontTitle、500，读过的淡一档。
 // 网页版没读的加粗，这里不加粗（11-10 用户嫌更新页字重太重），靠圆点和字色分。
 func feedTitle(c *ui.Context, title string, muted bool) {
-	name := ui.Text(c, title).FontSize(18).FontWeight(500).SingleLine().MinWidth(0)
+	name := ui.Text(c, title).FontSize(fontTitle).FontWeight(500).SingleLine().MinWidth(0)
 	if muted {
 		name.TextColor(c.Theme().TextMuted)
 	}
 }
 
-// feedLine2 是第二行：章节名之类，15 号；没读的用正文色，读过的淡一档。
+// feedLine2 是第二行：章节名之类，fontBody；没读的用正文色，读过的淡一档。
 func feedLine2(c *ui.Context, s string, strong bool) {
 	t := c.Theme()
-	line := ui.Text(c, s).FontSize(15).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+	line := ui.Text(c, s).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 	if strong {
 		line.TextColor(t.Text)
 	}
@@ -144,7 +135,7 @@ func feedLine2(c *ui.Context, s string, strong bool) {
 
 // feedMeta 是格子里最后一行的小字：图源和时间。
 func feedMeta(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(14).TextColor(faintText(c.Theme())).FontFeatures("tnum").SingleLine().MinWidth(0)
+	ui.Text(c, s).FontSize(fontSmall).TextColor(faintText(c.Theme())).FontFeatures("tnum").SingleLine().MinWidth(0)
 }
 
 // joinDot 用「 · 」连起不空的几段。

@@ -57,7 +57,7 @@ func (a *app) sidebar(c *ui.Context) {
 			a.nav(c, &a.settingsTab, "设置分栏", a.settingsNav)
 			return
 		}
-		ui.Text(c, "Sukimi").FontSize(16).Bold().Height(32).Padding(6, 18, 0)
+		ui.Text(c, "Sukimi").FontSize(fontTitle).Bold().Height(32).Padding(6, 18, 0)
 		a.globalSearch(c)
 		a.nav(c, &a.section, "导航", a.navList)
 	})
@@ -75,7 +75,7 @@ func (a *app) globalSearch(c *ui.Context) {
 	box.Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6).Shrink(0)
 		in := ui.TextInput(c.Key("global"), &a.searchInput).Label("搜索漫画（所有图源）").Placeholder("搜索漫画").
-			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
+			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 		if in.Submitted() {
 			a.startSearch()
 		}
@@ -115,10 +115,10 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 			ui.Icon(c, iconServer).Size(15, 15)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, serverHost(a.server)).FontSize(13).FontWeight(600).SingleLine()
+			ui.Text(c, serverHost(a.server)).FontSize(fontBody).FontWeight(600).SingleLine()
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-				ui.Text(c, live).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, live).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 		})
 		if !gear {
@@ -164,7 +164,7 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 			if k := a.downloads.pending(); k > 0 {
 				s := strconv.Itoa(k)
 				item.Children(func() {
-					ui.Text(c, s).Label(s + " 话没下完").FontSize(12).TextColor(t.TextMuted).FontFeatures("tnum")
+					ui.Text(c, s).Label(s + " 话没下完").FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
 				})
 			}
 		}
@@ -175,5 +175,5 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 
 // navGroup 是侧栏里的分组标题。分组可能和其中一项同名（设置里的「服务端」），读屏时说「…分组」好区分。
 func navGroup(c *ui.Context, t *ui.Theme, s string) {
-	ui.Text(c, s).Label(s+"分组").FontSize(11).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
+	ui.Text(c, s).Label(s+"分组").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
 }

@@ -21,11 +21,7 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	}
 	b := glassButton(iconPill(c.Key("srcfilter"), label, iconFilter).Size(ctrlH, ctrlH).Shrink(0), t, n > 0)
 	if n > 0 {
-		b.Children(func() {
-			s := strconv.Itoa(n)
-			ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
-				Children(func() { ui.Text(c, s).FontSize(10).FontWeight(600).TextColor(t.Background) })
-		})
+		b.Children(func() { countDot(c, strconv.Itoa(n)) })
 	}
 	if b.Clicked() {
 		if p.filters.editing {
@@ -67,7 +63,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	if !st.loaded {
 		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if st.err != "" && !st.loading {
-				ui.Text(c, st.err).FontSize(13).Wrap().TextAlign(ui.Center)
+				ui.Text(c, st.err).FontSize(fontBody).Wrap().TextAlign(ui.Center)
 				if softButton(c, "重试").Clicked() {
 					a.loadSourceFilters(p)
 				}
@@ -80,7 +76,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	ui.Scroll(c).Shrink(1).Children(func() {
 		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
 			if len(st.model) == 0 {
-				ui.Text(c, "这个图源没有筛选条件").FontSize(13).TextColor(t.TextMuted)
+				ui.Text(c, "这个图源没有筛选条件").FontSize(fontBody).TextColor(t.TextMuted)
 			}
 			a.sourceFilterItems(c, p, st.model, "", nil)
 		})
@@ -88,7 +84,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	if st.err != "" {
 		// 重新载入失败：条件可能不是最新的，功能层不让应用，先重试
 		ui.Row(c).Padding(10, 20, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, st.err).FontSize(12).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
+			ui.Text(c, st.err).FontSize(fontSmall).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
 			if !st.loading {
 				linkButton(c, "重试", func() { a.loadSourceFilters(p) })
 			}
@@ -110,7 +106,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		label := "显示结果"
 		off := st.loading || st.err != "" || len(st.model) == 0
 		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).Disabled(off).
-			Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(t.AccentText) })
+			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 		if off {
 			apply.Opacity(0.4)
 		} else if apply.Hovered() {
@@ -144,7 +140,7 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 		ui.Column(c.Key("g" + key)).Gap(8).Children(func() {
 			if title != "" {
 				// 分组里面的小标题用灰字，和分组自己的标题分出层级（不画框和线）
-				head := ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+				head := ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
 				if len(path) > 0 {
 					head.TextColor(t.TextMuted).Opacity(1)
 				}
@@ -162,7 +158,7 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 		switch f.kind {
 		case sourceFilterHeader:
 			if f.name != "" {
-				ui.Text(c.Key("h"+key), f.name).FontSize(12).TextColor(t.TextMuted).Wrap()
+				ui.Text(c.Key("h"+key), f.name).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 			}
 		case sourceFilterSeparator:
 			// 不画分隔线，分组只靠留白
@@ -175,7 +171,7 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 		case sourceFilterGroup:
 			group(key, f.name, func() {
 				if f.children == nil {
-					ui.Text(c, "这一组层级太深，暂不能改").FontSize(12).TextColor(t.TextMuted)
+					ui.Text(c, "这一组层级太深，暂不能改").FontSize(fontSmall).TextColor(t.TextMuted)
 					return
 				}
 				ui.Column(c).Gap(12).Children(func() { a.sourceFilterItems(c, p, f.children, key, fp) })
@@ -228,12 +224,12 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 		switch state {
 		case "on":
 			ui.Icon(c, iconCheck).Size(11, 11)
-			ui.Text(c, f.name).FontSize(13).FontWeight(600).SingleLine()
+			ui.Text(c, f.name).FontSize(fontBody).FontWeight(600).SingleLine()
 		case "exc":
 			ui.Icon(c, iconClose).Size(11, 11).TextColor(excludeColor(t))
-			ui.Text(c, f.name).FontSize(13).FontWeight(500).TextColor(excludeColor(t)).SingleLine()
+			ui.Text(c, f.name).FontSize(fontBody).FontWeight(500).TextColor(excludeColor(t)).SingleLine()
 		default:
-			ui.Text(c, f.name).FontSize(13).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, f.name).FontSize(fontBody).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 		}
 	})
 	if b.Clicked() {
@@ -305,10 +301,10 @@ func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key
 			}
 			b.Children(func() {
 				if !on {
-					ui.Text(c, o).FontSize(13).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+					ui.Text(c, o).FontSize(fontBody).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 					return
 				}
-				ui.Text(c, o).FontSize(13).FontWeight(600).SingleLine()
+				ui.Text(c, o).FontSize(fontBody).FontWeight(600).SingleLine()
 				arrow := ui.Icon(c, iconArrowDown).Size(12, 12)
 				if v.sort.Ascending {
 					arrow.Transform(ui.Rotation(180))
@@ -340,7 +336,7 @@ func (a *app) sourceFilterText(c *ui.Context, p *sourcePage, f sourceFilter, key
 		s = &text
 		p.filterInputs[key] = s
 	}
-	ui.TextInput(c.Key("t"+key), s).Label(f.name).Placeholder("不限").Height(34).Radius(17).FontSize(13)
+	ui.TextInput(c.Key("t"+key), s).Label(f.name).Placeholder("不限").Height(34).Radius(17).FontSize(fontBody)
 	if *s != v.text {
 		a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, text: *s})
 	}

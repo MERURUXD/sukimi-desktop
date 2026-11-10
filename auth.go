@@ -140,13 +140,13 @@ func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 		}
 		ui.Column(c).Fill().Center().Padding(64, 16).Children(func() {
 			ui.Column(c).Width(360).Children(func() {
-				ui.Text(c, "Sukimi").FontSize(18).Bold()
-				ui.Text(c, title).FontSize(28).Bold().LineHeight(36.0/28).Margin(26, 0, 6, 0)
+				ui.Text(c, "Sukimi").FontSize(fontTitle).Bold()
+				ui.Text(c, title).FontSize(fontPage).Bold().LineHeight(1.25).Margin(26, 0, 6, 0)
 				subtitle()
 				body()
 			})
 		})
-		ui.Text(c, "Sukimi "+appVersion+" · 需要 Suwayomi "+api.MinServerVersion+" 或更新").FontSize(12).
+		ui.Text(c, "Sukimi "+appVersion+" · 需要 Suwayomi "+api.MinServerVersion+" 或更新").FontSize(fontSmall).
 			TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center).Absolute().Left(0).Right(0).Bottom(22)
 		a.windowChrome(c)
 	})
@@ -158,19 +158,19 @@ func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
 	t := c.Theme()
 	ui.Field(c, label, func() {
 		// 边一直留着 1.5 宽，有焦点时 TextInput 自己把它换成强调色，没焦点时透明
-		input().Label(label).Description(hint).Height(48).Padding(0, 20).Radius(24).FontSize(15).
+		input().Label(label).Description(hint).Height(48).Padding(0, 20).Radius(24).FontSize(fontBody).
 			Background(fillColor(t)).Border(1.5, t.Text.Alpha(0))
 		if hint != "" {
-			ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).Margin(2, 0, 0, 0)
+			ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted).Margin(2, 0, 0, 0)
 		}
-	}).FontSize(13).Gap(8).Margin(26, 0, 0, 0)
+	}).FontSize(fontBody).Gap(8).Margin(26, 0, 0, 0)
 }
 
 // formSubmit 是表单底下的提示和主按钮。提示固定至少占一行，出现时按钮不跳；
 // 忙时按钮里转圈、点不动（submit 自己挡着重复提交）。
 func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) {
 	t := c.Theme()
-	ui.Text(c, a.message).FontSize(13).LineHeight(20.0/13).TextColor(t.Danger).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
+	ui.Text(c, a.message).FontSize(fontBody).LineHeight(1.5).TextColor(t.Danger).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
 	text := label
 	if a.busy {
 		text = busyLabel
@@ -188,7 +188,7 @@ func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) 
 		if a.busy {
 			ui.Spinner(c).Size(16, 16)
 		}
-		ui.Text(c, text).FontSize(15).FontWeight(600).SingleLine()
+		ui.Text(c, text).FontSize(fontBody).FontWeight(600).SingleLine()
 	})
 }
 
@@ -208,7 +208,7 @@ func (a *app) submitLogin() {
 func (a *app) connectView(c *ui.Context) {
 	t := c.Theme()
 	a.formFrame(c, "连接服务端", func() {
-		ui.Text(c, "Sukimi 读的是你自己架的 Suwayomi 服务端，先填上它的地址").FontSize(14).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+		ui.Text(c, "Sukimi 读的是你自己架的 Suwayomi 服务端，先填上它的地址").FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 	}, func() {
 		formInput(c, "服务端地址", "没写 http:// 或 https:// 时按 https:// 连接",
 			func() ui.Element {
@@ -224,7 +224,7 @@ func (a *app) loginView(c *ui.Context) {
 	a.formFrame(c, "登录", func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconServer).Size(15, 15).Opacity(0.6).Shrink(0)
-			ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(a.server), a.info.Name, a.info.Version)).FontSize(14).
+			ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(a.server), a.info.Name, a.info.Version)).FontSize(fontBody).
 				TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
 	}, func() {
@@ -238,7 +238,7 @@ func (a *app) loginView(c *ui.Context) {
 		a.formSubmit(c, "登录", "正在登录…", a.submitLogin)
 		link := ui.ButtonBase(c.Key("换一个服务端")).Label("换一个服务端").Height(36).Padding(0, 16).Radius(18).
 			Margin(12, 0, 0, 0).AlignSelf(ui.Center).Children(func() {
-			ui.Text(c, "换一个服务端").FontSize(13).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, "换一个服务端").FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
 		})
 		if link.Hovered() {
 			link.Background(rowHover)

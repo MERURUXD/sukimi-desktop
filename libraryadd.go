@@ -47,7 +47,7 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 		} else {
 			ui.Icon(c, iconPlus).Size(14, 14)
 		}
-		ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
+		ui.Text(c, label).FontSize(fontBody).FontWeight(500).SingleLine()
 	})
 	b.OnClick(func() { a.startLibraryAdd(m) })
 }
@@ -60,7 +60,7 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 	}
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Margin(0, 0, 8, 0).Label(op.err).Children(func() {
-		ui.Text(c, op.err).FontSize(13).TextColor(t.Danger).SingleLine().Shrink(1).MinWidth(0)
+		ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).SingleLine().Shrink(1).MinWidth(0)
 		linkButton(c, "重试", func() { a.confirmLibraryAdd(op) })
 		linkButton(c, "算了", a.cancelLibraryAdd)
 	})
@@ -69,7 +69,7 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 // linkButton 是一行里只有字的小按钮。
 func linkButton(c *ui.Context, label string, do func()) {
 	ui.ButtonBase(c.Key(label)).Label(label).Height(24).Padding(0, 2).Shrink(0).
-		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(600) }).OnClick(do)
+		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600) }).OnClick(do)
 }
 
 // sameTitleSheet 是书库里已有同名漫画时弹的面板。「迁移」把旧的那部迁到这一部；点一行去那一部的详情。
@@ -88,13 +88,13 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 		if op.target.sourceName != "" {
 			where = "「" + op.target.sourceName + "」这一版"
 		}
-		ui.Text(c, "可以把旧版的进度迁移到"+where+"，也可以两部都留着。").FontSize(13).LineHeight(21.0/13).
+		ui.Text(c, "可以把旧版的进度迁移到"+where+"，也可以两部都留着。").FontSize(fontBody).LineHeight(1.6).
 			TextColor(t.TextMuted).Wrap().Margin(8, 8, 14, 8)
 		for _, m := range op.matches {
 			a.sameTitleRow(c, m)
 		}
 		if op.phase == libraryAddFailed {
-			ui.Text(c, op.err).FontSize(13).TextColor(t.Danger).Wrap().Margin(14, 8, 0, 8)
+			ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(14, 8, 0, 8)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
 			// 同名的有几部时，点了先选从哪一部迁过来
@@ -126,7 +126,7 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 				if saving {
 					ui.Spinner(c).Size(14, 14).TextColor(on)
 				}
-				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(on).SingleLine()
+				ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 			}).OnClick(func() { a.confirmLibraryAdd(op) })
 		})
 	})
@@ -163,13 +163,13 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, m.title).FontSize(14).FontWeight(600).SingleLine()
+			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
 			if meta != "" {
-				ui.Text(c, meta).FontSize(12).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			}
 		})
 		if state != "" {
-			s := ui.Text(c, state).FontSize(12).SingleLine().Shrink(0)
+			s := ui.Text(c, state).FontSize(fontSmall).SingleLine().Shrink(0)
 			if m.unread == 0 {
 				s.TextColor(t.TextMuted)
 			}
@@ -185,7 +185,7 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 func sheetHead(c *ui.Context, title string, close func()) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Children(func() {
-		ui.Text(c, title).FontSize(18).Bold().Grow(1).MinWidth(0).SingleLine()
+		ui.Text(c, title).FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
 		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(close)
 	})
@@ -195,6 +195,6 @@ func sheetHead(c *ui.Context, title string, close func()) {
 func softPill(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := glassButton(ui.ButtonBase(c.Key("soft-"+label)).Label(label).Height(36).Padding(0, 16).Radius(18), t, false).
-		Children(func() { ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine() })
+		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(500).SingleLine() })
 	return b
 }

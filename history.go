@@ -259,7 +259,7 @@ func (a *app) historyView(c *ui.Context) {
 				ln := h.lines[k]
 				g := b.days[ln.day]
 				if ln.from < 0 {
-					feedDayHead(c, g.label, strconv.Itoa(len(g.entries))+" 部")
+					sectionHead(c, g.label, strconv.Itoa(len(g.entries))+" 部", nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
 					return
 				}
 				feedRow(c, ln, cols, func(j int) { a.historyRowView(c, h, g.label, g.entries[j], now) })
@@ -275,7 +275,7 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 	foot.Children(func() {
 		switch {
 		case h.err != "":
-			ui.Text(c, h.err).FontSize(14).Wrap()
+			ui.Text(c, h.err).FontSize(fontBody).Wrap()
 			if softButton(c, "重试").Clicked() {
 				a.loadHistory(h, 0)
 			}
@@ -290,13 +290,13 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 			case h.seg == 0:
 				title, hint = "还没有阅读记录", "读过的漫画会按日子列在这里"
 			}
-			ui.Text(c, title).FontSize(14).Margin(32, 0, 0, 0)
-			ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, title).FontSize(fontTitle).FontWeight(600).Margin(32, 0, 0, 0)
+			ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted)
 			if q != "" && softButton(c, "清除搜索").Clicked() {
 				h.query = ""
 			}
 		case h.more:
-			ui.Text(c, "往下滚接着取更早的记录").FontSize(12).TextColor(faintText(t))
+			ui.Text(c, "往下滚接着取更早的记录").FontSize(fontSmall).TextColor(faintText(t))
 		}
 	})
 }
@@ -391,7 +391,7 @@ func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
 		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 		in := ui.TextInput(c.Key("q"), query).Label(placeholder).Placeholder(placeholder).
-			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
+			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 		if *query == "" {
 			return
 		}

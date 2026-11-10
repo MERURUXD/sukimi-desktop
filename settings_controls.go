@@ -98,7 +98,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 				softButton(c, "撤销").OnClick(func() { d.text = d.base })
 				solidButton(c, "保存", false, commit)
 			}
-			in := ui.TextInput(c.Key("in"), &d.text).Label(label).Width(w).Height(34).Radius(17).FontSize(13).Disabled(o.off).OnSubmit(commit)
+			in := ui.TextInput(c.Key("in"), &d.text).Label(label).Width(w).Height(34).Radius(17).FontSize(fontBody).Disabled(o.off).OnSubmit(commit)
 			if o.placeholder != "" {
 				in.Placeholder(o.placeholder)
 			}
@@ -109,7 +109,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 				in.Opacity(0.45)
 			}
 			if o.unit != "" {
-				ui.Text(c, o.unit).FontSize(12).TextColor(c.Theme().TextMuted).Shrink(0)
+				ui.Text(c, o.unit).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Shrink(0)
 			}
 		})
 	})
@@ -140,7 +140,7 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 	settingRow(c, label, hint, func() {
 		b := glassButton(ui.ButtonBase(c.Key("pick-"+key)).Label(label+"："+shown).Height(32).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
 			AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
-			ui.Text(c, shown).FontSize(13).SingleLine()
+			ui.Text(c, shown).FontSize(fontBody).SingleLine()
 			ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7)
 		})
 		if off {

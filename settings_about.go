@@ -44,11 +44,7 @@ func (a *app) checkForUpdate() {
 }
 
 func (a *app) aboutSettings(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Gap(12).AlignItems(ui.Baseline).Padding(26, 0, 0, 0).Children(func() {
-		ui.Text(c, "Sukimi").FontSize(24).Bold()
-		ui.Text(c, "版本 "+appVersion).FontSize(13).TextColor(t.TextMuted).FontFeatures("tnum")
-	})
+	sectionHead(c, "Sukimi", "版本 "+appVersion, nil).Margin(30, 0, 6, 0)
 	u := a.clientUpdate
 	hint := "从 GitHub Releases 查有没有新版本"
 	switch {
@@ -110,18 +106,18 @@ func (a *app) licensesSheet(c *ui.Context) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(620).MaxHeight(560).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR), t, true).Label("开源许可")
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "开源许可").FontSize(18).Bold().Grow(1)
+			ui.Text(c, "开源许可").FontSize(fontTitle).Bold().Grow(1)
 			close := glassButton(ui.ButtonBase(c).Label("关闭开源许可").Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {
 				a.licensesOpen = false
 			}
 		})
-		ui.Text(c, "下面是打包进 Sukimi 的开源组件和它们的许可原文。").FontSize(12).TextColor(t.TextMuted).Wrap()
+		ui.Text(c, "下面是打包进 Sukimi 的开源组件和它们的许可原文。").FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 		ui.Scroll(c).Grow(1).Shrink(1).Margin(6, 0, 0, 0).Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
 				for _, p := range licenseParagraphs() {
-					ui.Text(c, p).FontSize(12).LineHeight(18.0 / 12).Wrap()
+					ui.Text(c, p).FontSize(fontSmall).LineHeight(18.0 / fontSmall).Wrap()
 				}
 			})
 		})

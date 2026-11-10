@@ -17,7 +17,7 @@ func (a *app) closePromptView(c *ui.Context) {
 	ui.DialogBase(c, &q.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR), t, true).Label("关闭窗口时要怎么做")
-		ui.Text(c, "关闭窗口时要怎么做？").FontSize(18).Bold().Margin(0, 10)
+		ui.Text(c, "关闭窗口时要怎么做？").FontSize(fontTitle).Bold().Margin(0, 10)
 		ui.RadioGroup(c, func() {
 			for _, o := range []option{{"tray", "缩到托盘"}, {"quit", "退出 Sukimi"}} {
 				on := q.pick == o.value
@@ -38,11 +38,11 @@ func (a *app) closePromptView(c *ui.Context) {
 							ui.Box(c).Size(8, 8).Radius(4).Background(t.Text)
 						}
 					})
-					ui.Text(c, o.label).FontSize(14).FontWeight(600).SingleLine()
+					ui.Text(c, o.label).FontSize(fontBody).FontWeight(600).SingleLine()
 				})
 			}
 		}).Gap(2).Margin(14, 0, 0, 0)
-		ui.Text(c, "以后可以在「设置 › 通用」里改").FontSize(12).TextColor(t.TextMuted).Margin(12, 10, 0, 10)
+		ui.Text(c, "以后可以在「设置 › 通用」里改").FontSize(fontSmall).TextColor(t.TextMuted).Margin(12, 10, 0, 10)
 		ui.Row(c).Gap(8).Margin(18, 8, 0, 8).Children(func() {
 			ui.Spacer(c)
 			softPill(c, "取消").OnClick(func() { q.open = false })
@@ -51,7 +51,7 @@ func (a *app) closePromptView(c *ui.Context) {
 				ok = "退出"
 			}
 			ui.ButtonBase(c.Key("close-ok")).Label(ok).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
-				Children(func() { ui.Text(c, ok).FontSize(13).FontWeight(600).TextColor(t.Background) }).
+				Children(func() { ui.Text(c, ok).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
 				OnClick(func() { a.answerClose(q.pick) })
 		})
 	})
