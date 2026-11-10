@@ -197,7 +197,7 @@ func (a *app) downloadsView(c *ui.Context) {
 			if r.state == api.DownloadStateFinished {
 				right = func() { softButton(c, "在书库查看已下载").OnClick(a.showDownloadedLibrary) }
 			}
-			sectionHead(c, r.label, strconv.Itoa(r.count), right).Padding(22, shelfRight+10, 4, pageLeft+10)
+			sectionHead(c, r.label, strconv.Itoa(r.count)+" 话", right).Padding(22, shelfRight+10, 4, pageLeft+10)
 		default:
 			ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.downloadRowView(c, q, rows[k].d) })
 		}

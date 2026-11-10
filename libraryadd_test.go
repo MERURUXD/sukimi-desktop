@@ -62,11 +62,11 @@ func TestDetailAddFailureShowsRetryUnderButton(t *testing.T) {
 	h, m := addHarness(t, "虚构新作")
 	h.fake.SetFailWrites(true)
 	h.click("加入书库")
-	h.until("失败行", func() bool { return h.tt.HasText("重试") && h.tt.HasText("算了") })
+	h.until("失败行", func() bool { return h.tt.HasText("重试") && h.tt.HasText("取消") })
 	h.fake.SetFailWrites(false)
 	h.click("重试")
 	h.until("重试成功", func() bool { return h.a.inLibrary(m) && h.a.libraryAdd == nil })
-	if h.tt.HasText("算了") {
+	if h.tt.HasText("取消") {
 		t.Fatal("成功后失败行还在")
 	}
 }
@@ -75,9 +75,9 @@ func TestDetailAddFailureCanBeDismissed(t *testing.T) {
 	h, m := addHarness(t, "虚构新作")
 	h.fake.SetFailWrites(true)
 	h.click("加入书库")
-	h.until("失败行", func() bool { return h.tt.HasText("算了") })
-	h.click("算了")
-	h.until("放下", func() bool { return h.a.libraryAdd == nil && !h.tt.HasText("算了") })
+	h.until("失败行", func() bool { return h.tt.HasText("取消") })
+	h.click("取消")
+	h.until("放下", func() bool { return h.a.libraryAdd == nil && !h.tt.HasText("取消") })
 	if h.a.inLibrary(m) {
 		t.Fatal("放下失败后却显示在书库")
 	}
@@ -118,7 +118,7 @@ func TestLibraryAddVisual(t *testing.T) {
 	h.a.detail.m.title = "虚构新作"
 	h.fake.SetManga(1, apitest.FakeManga(1))
 	h.click("加入书库")
-	h.until("面板或失败", func() bool { return h.tt.HasText("只加入书库") || h.tt.HasText("算了") })
+	h.until("面板或失败", func() bool { return h.tt.HasText("只加入书库") || h.tt.HasText("取消") })
 	if h.tt.HasText("只加入书库") {
 		h.click("只加入书库")
 		h.until("面板里失败", func() bool { return h.tt.HasText("重试") })

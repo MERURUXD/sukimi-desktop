@@ -237,10 +237,10 @@ func (a *app) searchView(c *ui.Context) {
 	}).Grow(1)
 }
 
-// searchGroup 是一个图源（h 为 nil 时是书库里）的一组：头行、一行最多 6 个结果，或骨架、失败和重试。
+// searchGroup 是一个图源（h 为 nil 时是书库）的一组：头行、一行最多 6 个结果，或骨架、失败和重试。
 func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) {
 	t := c.Theme()
-	name, sub := "书库里", strconv.Itoa(len(lib))+" 部"
+	name, sub := "书库", strconv.Itoa(len(lib))+" 部"
 	if h != nil {
 		name = h.src.name
 		switch h.state {
@@ -250,7 +250,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 				sub = strconv.Itoa(len(h.items)) + "+ 部"
 			}
 		case searchWait:
-			sub = "还在找…"
+			sub = "搜索中…"
 		default:
 			sub = ""
 		}

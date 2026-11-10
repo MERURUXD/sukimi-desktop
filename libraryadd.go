@@ -52,7 +52,7 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 	b.OnClick(func() { a.startLibraryAdd(m) })
 }
 
-// addFailLine 是没有同名、直接写入失败时按钮上面那一行：原因、重试、算了。
+// addFailLine 是没有同名、直接写入失败时按钮上面那一行：原因、重试、取消。
 func (a *app) addFailLine(c *ui.Context, m *manga) {
 	op := a.libraryAdd
 	if phase, adding := a.addingPhase(m); !adding || phase != libraryAddFailed || op.sheet {
@@ -62,7 +62,7 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Margin(0, 0, 8, 0).Label(op.err).Children(func() {
 		ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).SingleLine().Shrink(1).MinWidth(0)
 		linkButton(c, "重试", func() { a.confirmLibraryAdd(op) })
-		linkButton(c, "算了", a.cancelLibraryAdd)
+		linkButton(c, "取消", a.cancelLibraryAdd)
 	})
 }
 

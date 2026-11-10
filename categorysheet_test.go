@@ -42,13 +42,15 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 	h.until("面板", func() bool { return h.tt.HasText("在追") })
 	h.fake.SetFailWrites(true)
 	h.click("在追")
-	h.until("失败", func() bool { return h.tt.HasText("「在追」没改成") })
+	h.until("失败", func() bool { return h.tt.HasText("「在追」修改失败") })
 	if h.a.message != "" {
 		t.Fatalf("面板开着时失败又在页顶说了一遍：%q", h.a.message)
 	}
 	h.fake.SetFailWrites(false)
 	h.click("重试")
-	h.until("重试成功", func() bool { return slices.Contains(m.categories, 1) != in && !h.tt.HasText("「在追」没改成") })
+	h.until("重试成功", func() bool {
+		return slices.Contains(m.categories, 1) != in && !h.tt.HasText("「在追」修改失败")
+	})
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 关面板", func() bool { return h.a.catSheet == nil })
 }

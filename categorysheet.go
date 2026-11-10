@@ -50,7 +50,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 		sheetHead(c, sh.title, func() { sh.open = false })
 		ui.Box(c).Height(12)
 		if len(choices) == 0 {
-			ui.Text(c, "还没有自己建的分类").FontSize(fontBody).TextColor(t.TextMuted).Margin(0, 10)
+			ui.Text(c, "还没有自定义分类").FontSize(fontBody).TextColor(t.TextMuted).Margin(0, 10)
 		}
 		ui.Scroll(c).Shrink(1).Children(func() {
 			ui.Column(c).Gap(2).Label("分类").Children(func() {
@@ -67,7 +67,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 				}
 			}
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(12, 8, 0, 8).Children(func() {
-				ui.Text(c, name+"没改成").FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine()
+				ui.Text(c, name+"修改失败").FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine()
 				linkButton(c, "重试", func() { a.changeLibraryCategory(sh.ids, w.id, w.add) })
 			})
 		}
