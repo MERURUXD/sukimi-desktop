@@ -215,6 +215,9 @@ query UpdatesFeed($first: Int!, $offset: Int!) {
       manga {
         id
         title
+        source {
+          displayName
+        }
         user {
           inLibraryAt
         }

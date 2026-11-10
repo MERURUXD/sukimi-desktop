@@ -176,17 +176,20 @@ func (f *Server) libraryMangaJSON(id int) string {
 	if m.LastReadAt != 0 {
 		lastRead = fmt.Sprintf(`{"user":{"lastReadAt":"%d"}}`, m.LastReadAt)
 	}
-	sourceName := ""
-	for _, source := range FakeSources {
-		if source.ID == m.Source {
-			sourceName = source.Name
-			break
-		}
-	}
 	return fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,`+
 		`"categories":{"nodes":[%s]},"user":{"inLibrary":%t,"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
 		`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"},`+
 		`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
 		id, m.Title, id, m.Author, f.categoryJSON(id), f.inLibrary(id), f.inLibraryAt(id), m.Unread, f.downloadCount(id), lastRead,
-		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName, f.count(id))
+		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName(m.Source), f.count(id))
+}
+
+// sourceName 是假图源 id 对应的名字，没有这个图源时是空的。
+func sourceName(id int) string {
+	for _, source := range FakeSources {
+		if source.ID == id {
+			return source.Name
+		}
+	}
+	return ""
 }

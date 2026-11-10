@@ -366,8 +366,8 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for i := offset; i < min(offset+first, len(feed)); i++ {
 			c := feed[i]
 			m := f.manga(c.manga)
-			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"fetchedAt":"%d","user":{"isRead":%t},"manga":{"id":%d,"title":%q,"user":{"inLibraryAt":"%d"}}}`,
-				c.id, f.chapter(c.id).Name, c.fetched, f.chapter(c.id).Read, c.manga, m.Title, f.inLibraryAt(c.manga)))
+			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"fetchedAt":"%d","user":{"isRead":%t},"manga":{"id":%d,"title":%q,"source":{"displayName":%q},"user":{"inLibraryAt":"%d"}}}`,
+				c.id, f.chapter(c.id).Name, c.fetched, f.chapter(c.id).Read, c.manga, m.Title, sourceName(m.Source), f.inLibraryAt(c.manga)))
 		}
 		data(fmt.Sprintf(`{"chapters":{"totalCount":%d,"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`,
 			len(feed), offset+first < len(feed), strings.Join(out, ",")))
