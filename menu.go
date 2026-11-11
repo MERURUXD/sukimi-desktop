@@ -101,7 +101,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 	}
 	ui.Overlay(c, func() {
 		panel := ui.Column(c.Key("popmenu")).Absolute().Left(x).Top(y).Width(popMenuW).Padding(menuPad - 1).Radius(menuR).Label(m.label)
-		navGlass(panel, t, false).Focus()
+		navGlass(panel).Focus()
 		// 从 ox、oy 那一点放大淡入（菜单碰到窗口边让开后，那一点不一定在角上），关上时淡出。
 		popIn(c, panel.TransformOrigin(clamp01((m.ox-x)/popMenuW), clamp01((m.oy-y)/tall)), menuEnterScale, 0, menuExit)
 		panel.OnShortcut(0, ui.KeyEscape, close)

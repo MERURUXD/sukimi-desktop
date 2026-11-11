@@ -590,7 +590,7 @@ func (a *app) pageBody(c *ui.Context, i int) {
 }
 
 func (a *app) pagedView(c *ui.Context, showBar bool) {
-	r, t := a.reader, c.Theme()
+	r := a.reader
 	p := r.pages[r.index]
 	label := fmt.Sprintf("第 %d 页", p.num+1)
 	ui.Box(c).Fill().HandleInput(a.pagedInput).Children(func() {
@@ -619,7 +619,7 @@ func (a *app) pagedView(c *ui.Context, showBar bool) {
 			zone.OnClick(func() { a.turn(r.forward(left)) })
 			if showBar && zone.Hovered() {
 				zone.Children(func() {
-					navGlass(ui.Box(c).Size(52, 52).Radius(26).Center(), t, false).Children(func() {
+					navGlass(ui.Box(c).Size(52, 52).Radius(26).Center()).Children(func() {
 						ui.Icon(c, icon).Size(22, 22)
 					})
 				})
@@ -689,7 +689,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		// 玻璃的 1 像素边算在尺寸里，内边距少 1，和窗口按钮胶囊一样
 		left = ui.Row(c).MaxWidth(520).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
 			AlignItems(ui.Center).DragWindow()
-		navGlass(left, t, false).Children(func() {
+		navGlass(left).Children(func() {
 			barIcon(c, "返回", iconBack, 22, false).Tooltip("返回（Esc）").OnClick(a.closeReader)
 			ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
 				if r.d.m.image != nil {
@@ -723,7 +723,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		})
 		ui.Spacer(c)
 		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
-		navGlass(tools, t, false).Children(func() {
+		navGlass(tools).Children(func() {
 			a.pageBookmarkButton(c, r, p)
 			paged := r.mode != "strip"
 			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(a.cfg.pagedDir()) })
@@ -902,7 +902,7 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 	p := r.pages[r.index]
 	rtl := r.mode == "rtl"
 	bar := ui.Row(c).Absolute().Bottom(18).Left((r.viewW-w)/2).Width(w).Padding(8-1, 10-1).Gap(12).Radius(29).AlignItems(ui.Center)
-	return navGlass(bar, t, false).Children(func() {
+	return navGlass(bar).Children(func() {
 		prev := func() { chapterButton(c, "上一话", p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }
 		next := func() {
 			chapterButton(c, "下一话", p.ch+1 < len(r.d.chapters), !rtl, func() { a.goChapter(p.ch + 1) })

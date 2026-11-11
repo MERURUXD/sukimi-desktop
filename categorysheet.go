@@ -46,7 +46,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 	w := a.categoryWrite
 	ui.DialogBase(c, &sh.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(440).MaxHeight(560).Padding(20, 12, 20, 12).Radius(sheetR), t, true).Label(sh.title)
+		navGlass(panel.Width(440).MaxHeight(560).Padding(20, 12, 20, 12).Radius(sheetR)).Label(sh.title)
 		sheetHead(c, sh.title, func() { sh.open = false })
 		ui.Box(c).Height(12)
 		if len(choices) == 0 {

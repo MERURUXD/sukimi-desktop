@@ -37,7 +37,7 @@ func (a *app) trackSheetsView(c *ui.Context) {
 	v := a.trackView(d.m.id)
 	ui.DialogBase(c, &sh.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Padding(20, 12, 20, 12).MaxHeight(640).Radius(sheetR), t, true)
+		navGlass(panel.Padding(20, 12, 20, 12).MaxHeight(640).Radius(sheetR))
 		switch sh.kind {
 		case trackSheetAll:
 			panel.Width(440).Label("追踪")
@@ -474,7 +474,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	}
 	ui.DialogBase(c, &a.unbindOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(420).Padding(22, 12, 20, 12).Radius(sheetR), t, true).Label("解除和 " + name + " 的绑定")
+		navGlass(panel.Width(420).Padding(22, 12, 20, 12).Radius(sheetR)).Label("解除和 " + name + " 的绑定")
 		ui.Text(c, "解除和 "+name+" 的绑定？").FontSize(fontTitle).Bold().Margin(0, 10).Wrap()
 		if tk.SupportsTrackDeletion {
 			del := conf.deleteRemote

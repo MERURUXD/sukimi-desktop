@@ -2,35 +2,29 @@ package main
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
 )
 
 // gooGlass 是弹出面板变形时的玻璃：面板那块和带图标的水滴粘成一整块，靠近时边缘平滑地融在一起，
-// 像 FlClash（prism_ui）那样。mygo 的 glass.Group 也能粘，但它按最小的一块（水滴）算材质，
-// 几乎不模糊，跟长好后的面板（navGlass）对不上，也没有亮边、每块只能一个圆角；这里照它的写法
-// 自己画：材质按面板那块的大小算，跟 navGlass 的大块玻璃一样读 glassMaterial（liquidglass.go），亮边画在着色器里。
-// 透镜、色调的算法照 mygo plugins/glass（MIT，许可证见第三方清单里 mygo 那段）。
+// 像 FlClash（prism_ui）那样。mygo 的 glass.Group 也能粘，但它按最小的一块（水滴）算材质、
+// 每块只能一个圆角；这里跟 navGlass 用同一个着色器（liquidglass.go 的 glassShader）画合起来的形状，
+// 只剩面板一块时跟 navGlass 画得一样。
 //
-// 元素的盒子要正好包住两块（加上粘连鼓出来的余量），两块的位置相对这个盒子。
+// 元素的盒子要正好包住两块（加上粘连鼓出来的余量和 glassPad），两块的位置相对这个盒子。
 type gooGlass struct {
 	platter, drop   ui.Rect
 	platterR, dropR float32
 	merge           float32 // 两块相距多远以内粘在一起
-	edge            ui.Color
-	// hover 是水滴所从出的玻璃按钮被悬停的程度：glass 的可交互玻璃悬停时亮边更亮、整块微微提亮，
-	// 刚点开那一刻水滴还得是这个样子
+	// hover 是水滴所从出的玻璃按钮被悬停的程度：刚点开那一刻水滴还得是按钮悬停时的样子
 	hover float32
+	rev   int // glassRev：参数改了，材质跟着变，元素才会重画
 }
-
-// gooClarity 跟 navGlass 的大面板一样。
-const gooClarity = 0.5
 
 func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	if box.W <= 0 || box.H <= 0 || g.platter.W <= 0 || g.platter.H <= 0 {
 		return
 	}
 	if p.Preferences().ReduceTransparency {
-		// 系统要求减少透明：跟 glass 一样换成不透明的面
+		// 系统要求减少透明：换成不透明的面
 		c := p.Theme().Surface
 		at := func(r ui.Rect) ui.Rect { return ui.Rect{X: box.X + r.X, Y: box.Y + r.Y, W: r.W, H: r.H} }
 		p.FillRadii(at(g.platter), [4]float32{g.platterR, g.platterR, g.platterR, g.platterR}, c)
@@ -39,166 +33,31 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 		}
 		return
 	}
-	s := p.Scale()
-	// 材质按两块里大的那块算：刚开时面板那块比水滴小，水滴就是按钮，得跟按钮的玻璃一样
-	m := glassMaterial(max(min(g.platter.W, g.platter.H), min(g.drop.W, g.drop.H)), gooClarity, p.Theme().Dark)
-	m = m.lifted(g.hover, p.Preferences().HighContrast)
-	rect := func(r ui.Rect) []float32 { return []float32{r.X, r.Y, r.W, r.H} }
-	gooShader.Draw(p, box, shader.Options{
-		Uniforms: map[string]any{
-			"Platter":       rect(g.platter),
-			"PlatterRadius": g.platterR,
-			"Drop":          rect(g.drop),
-			"DropRadius":    g.dropR,
-			"Merge":         g.merge,
-			"Bezel":         m.bezel,
-			"Refraction":    1.6 * m.bezel,
-			"Rim":           m.rim,
-			"RimWidth":      m.rimWidth / s,
-			"Low":           m.low,
-			"High":          m.high,
-			"Curve":         m.curve,
-			"Saturation":    m.saturation,
-			"Light":         []float32{0, 1}, // 光从上下来
-			"Edge":          g.edge,
-		},
-		BackdropBlur: m.blur,
-	})
+	r := g.platterR
+	if !p.Accelerated() && !glassShaderOnCPU {
+		// 没有 GPU 时面板是 paintGlassCheap 画的；这里两块各画各的，不粘
+		at := func(rc ui.Rect) ui.Rect { return ui.Rect{X: box.X + rc.X, Y: box.Y + rc.Y, W: rc.W, H: rc.H} }
+		paintGlassCheap(p, at(g.platter), [4]float32{r, r, r, r}, g.hover, ui.Color{})
+		if g.drop.W > 0 && g.drop.H > 0 {
+			dr := g.dropR
+			paintGlassCheap(p, at(g.drop), [4]float32{dr, dr, dr, dr}, g.hover, ui.Color{})
+		}
+		return
+	}
+	paintGlass(p, box, glassShape{
+		platter: g.platter, radii: [4]float32{r, r, r, r},
+		drop: g.drop, dropRadius: g.dropR, merge: g.merge,
+	}, g.hover, ui.Color{})
 }
 
-// gooBounds 是包住两块的盒子（相对它们所在的坐标），多留出粘连鼓出来的地方。
+// gooBounds 是包住两块的盒子（相对它们所在的坐标），多留出粘连鼓出来的地方和外侧暗线。
 func gooBounds(a, b ui.Rect, merge float32) ui.Rect {
-	if b.W <= 0 || b.H <= 0 {
-		return a
+	pad := float32(glassPad)
+	if b.W > 0 && b.H > 0 {
+		x0, y0 := min(a.X, b.X), min(a.Y, b.Y)
+		x1, y1 := max(a.X+a.W, b.X+b.W), max(a.Y+a.H, b.Y+b.H)
+		a = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+		pad += merge / 4
 	}
-	x0, y0 := min(a.X, b.X), min(a.Y, b.Y)
-	x1, y1 := max(a.X+a.W, b.X+b.W), max(a.Y+a.H, b.Y+b.H)
-	pad := merge / 4
-	return ui.Rect{X: x0 - pad, Y: y0 - pad, W: x1 - x0 + 2*pad, H: y1 - y0 + 2*pad}
+	return ui.Rect{X: a.X - pad, Y: a.Y - pad, W: a.W + 2*pad, H: a.H + 2*pad}
 }
-
-// gooShader 画两块圆角矩形平滑合起来的玻璃。只剩一块的地方（离水滴超过 Merge）法线照 glass
-// 的做法取圆角放大一半的圆角矩形的，转角处折射得平缓，跟 navGlass 画的面板一样；粘连处取合起来的
-// 形状的梯度。最后在边上一 DIP 盖一圈亮边，跟 navGlass 的 Border 一样。
-var gooShader = shader.MustCompile(`package main
-
-var Platter vec4
-var PlatterRadius float
-var Drop vec4
-var DropRadius float
-var Merge float
-var Bezel float
-var Refraction float
-var Rim float
-var RimWidth float
-var Low float
-var High float
-var Curve float
-var Saturation float
-var Light vec2
-var Edge vec4
-
-func sdBox(p vec2, r vec4, rad float) float {
-	h := r.zw / 2
-	rd := min(rad, min(h.x, h.y))
-	q := abs(p-r.xy-h) - (h - vec2(rd, rd))
-	return length(max(q, vec2(0, 0))) + min(max(q.x, q.y), 0.0) - rd
-}
-
-func smin(a float, b float, k float) float {
-	if k <= 0.0 {
-		return min(a, b)
-	}
-	h := clamp(0.5+0.5*(b-a)/k, 0.0, 1.0)
-	return mix(b, a, h) - k*h*(1.0-h)
-}
-
-func field(p vec2) float {
-	a := sdBox(p, Platter, PlatterRadius)
-	if Drop.z <= 0.0 || Drop.w <= 0.0 {
-		return a
-	}
-	return smin(a, sdBox(p, Drop, DropRadius), Merge)
-}
-
-func smoothNormal(p vec2, r vec4, rad float) vec2 {
-	h := r.zw / 2
-	q := p - r.xy - h
-	rd := min(rad*1.5, min(h.x, h.y))
-	a := abs(q) - (h - vec2(rd, rd))
-	if a.x > 0.0 || a.y > 0.0 {
-		m := max(a, vec2(0, 0))
-		return sign(q) * m / length(m)
-	}
-	if a.x > a.y {
-		return vec2(sign(q.x), 0)
-	}
-	return vec2(0, sign(q.y))
-}
-
-func normalAt(p vec2) vec2 {
-	alone := Drop.z <= 0.0 || Drop.w <= 0.0 || sdBox(p, Drop, DropRadius)-sdBox(p, Platter, PlatterRadius) > Merge
-	if alone {
-		return smoothNormal(p, Platter, PlatterRadius)
-	}
-	e := 1.0 / pixelScale()
-	n := vec2(field(p+vec2(e, 0))-field(p-vec2(e, 0)), field(p+vec2(0, e))-field(p-vec2(0, e)))
-	l := length(n)
-	if l < 0.00001 {
-		return vec2(0, 1)
-	}
-	return n / l
-}
-
-func lens(t float, bezel float) float {
-	if bezel <= 0.0 || t >= bezel {
-		return 0.0
-	}
-	u := 1.0 - max(t, 0.0)/bezel
-	v := 1.0 - u*u*u*u
-	a := sqrt(v * sqrt(v))
-	b := u * u * u
-	n := sqrt(a*a + b*b)
-	s := b / n
-	c := a / n
-	st := s / 1.5
-	ct := sqrt(1.0 - st*st)
-	return (s*ct - c*st) / (c*ct + s*st) / 1.118034
-}
-
-func tone(c vec3) vec3 {
-	l := 0.2126*c.r + 0.7152*c.g + 0.0722*c.b
-	t := Low + (High-Low)*(1.0-pow(max(1.0-l, 0.0), Curve))
-	k := (High - Low) * Saturation
-	return clamp(vec3(t, t, t)+(c-vec3(l, l, l))*k, vec3(0, 0, 0), vec3(1, 1, 1))
-}
-
-func Fragment(dst vec4, pos vec2) vec4 {
-	d := field(pos)
-	a := clamp(0.5-d*pixelScale(), 0.0, 1.0)
-	if a <= 0.0 {
-		return vec4(0, 0, 0, 0)
-	}
-	t := max(-d, 0.0)
-	n := vec2(0, 1)
-	if t < Bezel || t < 3.0*RimWidth {
-		n = normalAt(pos)
-	}
-	q := pos
-	if t < Bezel {
-		q = q - n*(Refraction*lens(t, Bezel))
-	}
-	c := tone(backdropSample(q).rgb)
-	if Rim > 0.0 && t < 3.0*RimWidth {
-		r := t / RimWidth
-		lit := Rim * exp(-r*r)
-		l := abs(dot(n, Light))
-		c = c + (vec3(l, l, l)-c)*lit
-	}
-	if Edge.a > 0.0 {
-		e := clamp((1.0-t)*pixelScale()+0.5, 0.0, 1.0) * Edge.a
-		c = c + (Edge.rgb-c)*e
-	}
-	return vec4(c.x*a, c.y*a, c.z*a, a)
-}
-`)

@@ -348,7 +348,7 @@ func (a *app) detailBar(c *ui.Context) {
 	bar := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Height(barH).Gap(10).AlignItems(ui.Center).Radius(capsR).DragWindow()
 	backSize := float32(barH)
 	if stuck {
-		navGlass(bar.Right(capsRoom).Padding(0, barPad-1), t, false)
+		navGlass(bar.Right(capsRoom).Padding(0, barPad-1))
 		backSize = barBtn
 	}
 	bar.Children(func() {
@@ -357,7 +357,7 @@ func (a *app) detailBar(c *ui.Context) {
 		if back.Hovered() {
 			back.Background(rowHover)
 		} else if !stuck {
-			navGlass(back, t, false)
+			navGlass(back)
 		}
 		if !stuck {
 			return
@@ -670,7 +670,7 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
 	ui.DialogBase(c, &d.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR), t, true).Label("简介")
+		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label("简介")
 		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 			ui.Text(c, d.m.title).FontSize(fontTitle).Bold().Wrap().Grow(1).MinWidth(0)
 			close := glassButton(ui.ButtonBase(c).Label("关闭简介").Size(30, 30).Radius(15).Center(), t, false).

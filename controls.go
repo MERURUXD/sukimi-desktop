@@ -59,7 +59,7 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 	if on {
 		g.tint = glassOnTint(t)
 	}
-	return b.Background(ui.Transparent).Material(g).Border(1, glassEdge(t))
+	return b.Background(ui.Transparent).Material(g).Border(1, ui.Transparent)
 }
 
 // glassOnTint 是选中的玻璃按钮染的灰。

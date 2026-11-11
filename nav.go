@@ -47,10 +47,9 @@ func navTheme(t *ui.Theme) *ui.Theme {
 
 // sidebar 是浮在左边的玻璃侧栏，离窗口边 edge。空白处能拖窗口，和标题栏一样。
 func (a *app) sidebar(c *ui.Context) {
-	t := c.Theme()
 	side := ui.Column(c).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(12, 0, 0).
 		Radius(chromeR).DragWindow()
-	navGlass(side, t, true).Children(func() {
+	navGlass(side).Children(func() {
 		// 设置页里侧栏换成分栏列表，同一块玻璃
 		if a.section == sectionSettings {
 			a.settingsHead(c)

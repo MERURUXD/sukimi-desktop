@@ -256,7 +256,6 @@ func (g morphGeom) closing(t, from float32) morphShape {
 // m 记着变形进度。radius 是面板打开后的圆角。panel 只定面板的大小、位置（AttachTo 盖在按钮上）和
 // 无障碍名字，玻璃由这里画；body 画内容。
 func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, panel func(p ui.Element), body func()) {
-	t := c.Theme()
 	now := c.Now()
 	reduce := c.Preferences().ReduceMotion
 	fade, target := morphFadeOut, float32(0)
@@ -301,13 +300,13 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		}
 		if reduce {
 			p.Transition(ui.ElementTransition{Exit: &ui.Motion{Opacity: 0}, ExitDuration: 150 * time.Millisecond})
-			navGlass(ui.Box(c).Absolute().Left(0).Top(0).Size(box.W, box.H).Radius(radius), t, true).Opacity(alpha)
+			navGlass(ui.Box(c).Absolute().Left(0).Top(0).Size(box.W, box.H).Radius(radius)).Opacity(alpha)
 			content().ClipInset(0, 0, 0, 0, radius).Opacity(alpha).Children(body)
 			return
 		}
 		card := ui.Rect{W: box.W, H: box.H}
 		if settled {
-			navGlass(ui.Box(c).Absolute().Left(0).Top(0).Size(card.W, card.H).Radius(radius), t, true)
+			navGlass(ui.Box(c).Absolute().Left(0).Top(0).Size(card.W, card.H).Radius(radius))
 			content().ClipInset(0, 0, 0, 0, radius).Children(body)
 			return
 		}
@@ -375,7 +374,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		case glassOn <= 0.01 || s.glass.W <= 0 || s.glass.H <= 0:
 		case merge <= 0 && s.dropGap() >= 0:
 			// 只剩面板那块：用面板本身的玻璃（材质一样），省得每帧跑自写的着色器
-			navGlass(layer(s.glass).Radius(s.radius), t, true).Opacity(glassOn)
+			navGlass(layer(s.glass).Radius(s.radius)).Opacity(glassOn)
 		default:
 			// 玻璃和水滴粘成一整块（googlass.go）
 			u := gooBounds(s.glass, s.drop, merge)
@@ -383,7 +382,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			layer(u).Opacity(glassOn).Material(gooGlass{
 				platter: rel(s.glass), platterR: s.radius,
 				drop: rel(s.drop), dropR: min(s.drop.W, s.drop.H) / 2,
-				merge: merge, edge: glassEdge(t), hover: hover,
+				merge: merge, hover: hover, rev: glassRev,
 			})
 		}
 		if fill > 0.01 {

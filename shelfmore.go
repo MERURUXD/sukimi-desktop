@@ -255,14 +255,13 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 // pickBar 是多选时底部的玻璃操作栏，替换「最近在读」条，位置和高度一样是浮层条（52 / 42 / 5）。
 // 书库和详情页的章节多选共用：count 是选了几个，unit 是量词，all 是全选或全不选，actions 画中间的按钮。
 func pickBar(c *ui.Context, w float32, count int, unit string, allPicked bool, all, exit func(), actions func(none, compact bool)) {
-	t := c.Theme()
 	// 窗口最窄时内容区放不下 760，条跟着变窄，动作按钮只留图标
 	barW := min(760, w-sideRoom-2*edge)
 	compact := barW < 700
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
 		AlignItems(ui.Center).Radius(barH / 2).Label("多选操作")
-	navGlass(bar, t, false).Children(func() {
+	navGlass(bar).Children(func() {
 		s := "点封面来选"
 		if unit == "话" {
 			s = "点一话来选"

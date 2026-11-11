@@ -399,7 +399,7 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 	v := s.validated
 	ui.DialogBase(c, &s.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(480).MaxHeight(560).Padding(20).Gap(8).Radius(sheetR), t, true).Label("从备份恢复")
+		navGlass(panel.Width(480).MaxHeight(560).Padding(20).Gap(8).Radius(sheetR)).Label("从备份恢复")
 		ui.Text(c, "从「"+v.Name()+"」恢复？").FontSize(fontTitle).Bold().Wrap()
 		settingHint(c, "备份里的漫画、分类、章节进度会合并进当前书库，已有的不会删掉。恢复时可以继续用。")
 		if miss := v.MissingSources(); len(miss) > 0 {

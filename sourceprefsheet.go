@@ -21,7 +21,7 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 	}
 	ui.DialogBase(c, &a.prefsOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(560).MaxHeight(640).Padding(20, 12, 20, 12).Radius(sheetR), t, true).Label(title)
+		navGlass(panel.Width(560).MaxHeight(640).Padding(20, 12, 20, 12).Radius(sheetR)).Label(title)
 		sheetHead(c, title, func() { a.prefsOpen = false })
 		ui.Scroll(c).Shrink(1).MinHeight(0).Margin(8, 0, 0, 0).Children(func() {
 			ui.Column(c).Padding(0, 8).Children(func() {

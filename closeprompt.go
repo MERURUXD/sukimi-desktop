@@ -16,7 +16,7 @@ func (a *app) closePromptView(c *ui.Context) {
 	t := c.Theme()
 	ui.DialogBase(c, &q.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR), t, true).Label("关闭窗口时要怎么做")
+		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR)).Label("关闭窗口时要怎么做")
 		ui.Text(c, "关闭窗口时要怎么做？").FontSize(fontTitle).Bold().Margin(0, 10)
 		ui.RadioGroup(c, func() {
 			for _, o := range []option{{"tray", "缩到托盘"}, {"quit", "退出 Sukimi"}} {

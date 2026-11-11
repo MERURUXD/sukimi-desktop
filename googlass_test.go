@@ -10,6 +10,7 @@ import (
 // 变形中途会在面板玻璃（navGlass）和自写的粘连玻璃（gooGlass）之间切换，开好时也换回 navGlass；
 // 只剩面板一块时两者得画得一样，不然切换那一下会跳。浅色、深色都比：中间、透镜那圈、亮边、圆角、阴影。
 func TestGooGlassMatchesPanelGlass(t *testing.T) {
+	fullGlass(t)
 	stripes := []ui.Color{ui.RGB(230, 60, 60), ui.RGB(30, 30, 30), ui.RGB(60, 120, 230), ui.RGB(250, 250, 250)}
 	panel := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	render := func(dark, goo bool) *image.RGBA {
@@ -26,10 +27,10 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 					return ui.Box(c).Absolute().Left(panel.X).Top(panel.Y).Size(panel.W, panel.H).Radius(24)
 				}
 				if !goo {
-					navGlass(at(), th, true)
+					navGlass(at())
 					return
 				}
-				at().Material(gooGlass{platter: ui.Rect{W: panel.W, H: panel.H}, platterR: 24, edge: glassEdge(th)})
+				at().Material(gooGlass{platter: ui.Rect{W: panel.W, H: panel.H}, platterR: 24})
 			})
 		}, 400, 300)
 		tt.SetDark(dark)

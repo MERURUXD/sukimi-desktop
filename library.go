@@ -640,7 +640,7 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row(c).Absolute().Left(left).Bottom(20).Width(barW).Height(60).Padding(0, 8, 0, 6).Gap(8).
 		AlignItems(ui.Center).Radius(30).Label("最近在读")
-	navGlass(bar, t, false).Children(func() {
+	navGlass(bar).Children(func() {
 		open := ui.ButtonBase(c).Label("打开 "+m.title+" 的详情").Grow(1).MinWidth(0).Height(48).Padding(0, 10, 0, 4).Gap(12).
 			Radius(24).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(33, 44).Radius(6).Clip().Shrink(0).Background(t.Surface).Children(func() {
@@ -729,7 +729,7 @@ func (a *app) libraryBar(c *ui.Context) {
 func stickyBar(c *ui.Context, stuck bool, y float32, controls func()) {
 	bar := ui.Row(c).Absolute().Left(pageLeft - shelfPad).Height(barH).Padding(shelfPad).Radius(barH / 2)
 	if stuck {
-		navGlass(bar.Top(edge).Right(capsRoom).DragWindow(), c.Theme(), false)
+		navGlass(bar.Top(edge).Right(capsRoom).DragWindow())
 	} else {
 		bar.Top(y - shelfPad).Right(shelfRight - shelfPad)
 	}
