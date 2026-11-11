@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,5 +146,42 @@ func TestGlassLookVisual(t *testing.T) {
 		h.until("详情", func() bool { return h.a.detail.m.image != nil })
 		h.tt.Advance(2 * time.Second)
 		shot(h, name("detail"))
+		h.openSettings("外观")
+		h.click("调整")
+		h.until("玻璃一节", func() bool { return h.tt.HasText("玻璃预览") })
+		shot(h, name("settings"))
+	}
+}
+
+// 设置 › 外观里拖玻璃的滑块：马上用上、按现在的主题存进配置，另一个主题不动；恢复默认清掉存的。
+func TestGlassTunerSavesPerTheme(t *testing.T) {
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings("外观")
+	if h.tt.HasText("模糊") {
+		t.Fatal("玻璃调参默认就展开了")
+	}
+	h.click("调整")
+	h.until("玻璃一节", func() bool { return h.tt.HasText("模糊") })
+	r, _ := h.tt.Find("模糊")
+	// 滑块在这一行最右边、宽 220，按在最左端是 0
+	h.tt.ClickAt(pageLeft+settingsW-219, r.Y+r.H/2)
+	h.tt.Frame()
+	if glassTuned[0].Blur != 0 {
+		t.Fatalf("浅色模糊没调到 0：%v；界面文字 %q", glassTuned[0].Blur, h.tt.Texts())
+	}
+	if glassTuned[1] != glassDefaults(true) {
+		t.Errorf("调浅色时深色也变了：%+v", glassTuned[1])
+	}
+	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
+	if reloaded.GlassLight == nil || reloaded.GlassLight.Blur != 0 || reloaded.GlassDark != nil {
+		t.Errorf("没按主题存：浅色 %+v 深色 %+v", reloaded.GlassLight, reloaded.GlassDark)
+	}
+	h.click("恢复默认")
+	h.tt.Frame()
+	if glassTuned[0] != glassDefaults(false) || h.a.cfg.GlassLight != nil {
+		t.Errorf("恢复默认后：%+v，存的 %+v", glassTuned[0], h.a.cfg.GlassLight)
 	}
 }

@@ -20,6 +20,9 @@ type config struct {
 	LibrarySort string `json:"librarySort,omitempty"` // 书库排序，如 "title:asc"，见 parseSort
 	// 浏览页固定在顶上的图源 id，只存本机
 	PinnedSources []string `json:"pinnedSources,omitempty"`
+	// 设置 › 外观里调过的玻璃参数，没调过的主题是 nil，用默认（glassDefaults）
+	GlassLight *glassTuning `json:"glassLight,omitempty"`
+	GlassDark  *glassTuning `json:"glassDark,omitempty"`
 }
 
 // option 是设置里的一个选项：存进配置的值和界面上的名字。第一个是默认。

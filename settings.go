@@ -30,7 +30,7 @@ const (
 
 var settingsTabs = []settingsTab{
 	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
-	{id: "look", label: "外观", desc: "主题、动效", group: "应用", view: (*app).lookSettings},
+	{id: "look", label: "外观", desc: "主题、玻璃、动效", group: "应用", view: (*app).lookSettings},
 	{id: "read", label: "阅读", desc: "阅读方式、翻页方向、操作", group: "应用", view: (*app).readSettings},
 	{id: "library", label: "书库", desc: "分类、自动检查更新", group: "内容与数据", view: (*app).librarySettings},
 	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载、图片转换", group: "内容与数据", view: (*app).downloadSettingsView},
@@ -194,6 +194,7 @@ func (a *app) lookSettings(c *ui.Context) {
 	settingRow(c, "外观", "跟随系统时随 Windows 的深浅色一起切换，标题栏也跟着变", func() {
 		a.optionTabs(c, "外观", appearances, &a.cfg.Appearance, a.applyAppearance)
 	})
+	a.glassSettings(c)
 	sectionHead(c, "动效", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "详情页流动背景", "封面取色的背景缓慢流动；窗口不在前台或滚出视野时停下（还没做）", func() {
 		todoSwitch(c, "详情页流动背景")

@@ -117,6 +117,7 @@ type app struct {
 	syncBackend               syncSettingsBackend // 测试换成假的；nil 时走服务端
 	licensesOpen              bool
 	settingsTab, settingsBack string
+	glassTunerOpen            bool   // 设置 › 外观 › 玻璃的调参展开着
 	settingsSeen              string // 上一帧显示的设置分栏
 	settingsFresh             bool   // 这一帧刚切到当前分栏
 	drafts                    settingsDrafts
@@ -141,6 +142,7 @@ func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
+	applyGlassConfig(cfg)
 	a.resetSession()
 	return a
 }
