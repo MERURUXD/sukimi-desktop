@@ -178,21 +178,15 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 		settingRow(c, src, hint, func() {
 			ui.Row(c.Key(rk)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, "转成").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
-				a.formatPick(c, rk+"-to", src+" 转成的格式", formatName(convTargets, r.Target), off, func() []menuItem {
-					items := make([]menuItem, 0, len(convTargets))
-					for _, o := range convTargets {
-						l := o[1]
-						if o[0] == r.Target {
-							l = "✓ " + l
+				items := make([]menuChoice, 0, len(convTargets))
+				for _, o := range convTargets {
+					items = append(items, menuChoice{label: o[1], on: o[0] == r.Target, do: func() {
+						if o[0] != r.Target {
+							save(with(i, func(x *api.DownloadConversion) { x.Target = o[0] }))
 						}
-						items = append(items, menuItem{label: l, do: func() {
-							if o[0] != r.Target {
-								save(with(i, func(x *api.DownloadConversion) { x.Target = o[0] }))
-							}
-						}})
-					}
-					return items
-				})
+					}})
+				}
+				a.pickButton(c, rk+"-to", src+" 转成的格式", formatName(convTargets, r.Target), off, items)
 				if r.Target != "image/png" { // PNG 无损，没有质量可调
 					q := ""
 					if r.Quality != nil {
@@ -246,38 +240,24 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 	if len(left) == 0 {
 		return
 	}
-	add := ui.ButtonBase(c.Key(key+"-add")).Label("添加一种源格式…").Height(32).Padding(0, 14).Gap(6).Radius(16).
-		AlignItems(ui.Center).AlignSelf(ui.Start).Margin(6, 0, 0, 0).Children(func() {
+	face := func() {
 		ui.Icon(c, iconPlus).Size(14, 14).Opacity(0.75)
 		ui.Text(c, "添加一种源格式…").FontSize(fontBody).SingleLine()
-	})
+	}
+	add := ui.ButtonBase(c.Key(key+"-add")).Label("添加一种源格式…").Height(32).Padding(0, 14).Gap(6).Radius(16).
+		AlignItems(ui.Center).AlignSelf(ui.Start).Margin(6, 0, 0, 0).Children(face)
+	// 不是玻璃按钮：水滴的底是按钮此刻的底色，悬停时是悬停色
+	src := popSource{fill: ui.Transparent, glyph: func() { ui.Row(c).Padding(0, 14).Gap(6).AlignItems(ui.Center).Children(face) }}
 	if add.Hovered() {
 		add.Background(fillColor(t))
+		src.fill = fillColor(t)
 	}
-	if add.Clicked() {
-		items := make([]menuItem, 0, len(left))
-		for _, o := range left {
-			items = append(items, menuItem{label: o[1], do: func() {
-				// 新加的默认转 WebP、质量用默认，和网页版一致
-				save(append(cloneDownloadRules(list.Rules), api.DownloadConversion{MIMEType: o[0], Target: "image/webp"}))
-			}})
-		}
-		a.openMenuBelow(add, key+"-add", "添加一种源格式", items)
+	items := make([]menuChoice, 0, len(left))
+	for _, o := range left {
+		items = append(items, menuChoice{label: o[1], do: func() {
+			// 新加的默认转 WebP、质量用默认，和网页版一致
+			save(append(cloneDownloadRules(list.Rules), api.DownloadConversion{MIMEType: o[0], Target: "image/webp"}))
+		}})
 	}
-}
-
-// formatPick 是转换规则里的格式下拉，样子和 settingPick 的一样，只是不占一整行。
-func (a *app) formatPick(c *ui.Context, key, label, shown string, off bool, items func() []menuItem) {
-	t := c.Theme()
-	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label+"："+shown).Height(32).Padding(0, 10, 0, 14).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
-		ui.Text(c, shown).FontSize(fontBody).SingleLine()
-		ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7)
-	})
-	if off {
-		b.Opacity(0.45)
-	}
-	if b.Clicked() && !off {
-		a.openMenuBelow(b, key, label, items())
-	}
+	a.choiceMenu(c, key+"-add", add, ui.AnchorTopStart, "添加一种源格式", src, items)
 }

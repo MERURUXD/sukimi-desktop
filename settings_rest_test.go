@@ -120,7 +120,7 @@ func clickControl(h *harness, name string) {
 func pickMenu(h *harness, label, item string) {
 	h.t.Helper()
 	h.click(label)
-	h.until("菜单", func() bool { return h.a.menu != nil })
+	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
 	h.click(item)
 	h.tt.Frame()
 }
@@ -182,7 +182,7 @@ func TestDownloadSettingsCBZAndConversionRule(t *testing.T) {
 
 	scrollInto(h, "添加一种源格式…")
 	h.click("添加一种源格式…")
-	h.until("菜单", func() bool { return h.a.menu != nil })
+	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
 	h.click("PNG")
 	h.until("加规则", func() bool {
 		s := h.a.downloadSettings

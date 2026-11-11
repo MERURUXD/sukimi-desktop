@@ -185,23 +185,16 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		if len(tk.Scores) > 0 {
 			field("评分", func() {
 				label := trackScoreText(rec)
-				b := glassButton(ui.ButtonBase(c.Key("score")).Label("评分："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).
-					AlignItems(ui.Center), t, false).Children(func() {
-					ui.Text(c, label).FontSize(fontBody).SingleLine()
-					ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.6)
-				})
-				b.OnClick(func() {
-					var items []menuItem
-					for _, s := range tk.Scores {
-						s := s
-						text := s + " 分"
-						if s == "0" || s == "" {
-							text = "不评分"
-						}
-						items = append(items, menuItem{label: text, do: func() { a.updateTrack(d.m.id, rec.Id, trackPatch{score: &s}) }})
+				var items []menuChoice
+				for _, s := range tk.Scores {
+					text := s + " 分"
+					if s == "0" || s == "" {
+						text = "不评分"
 					}
-					a.openMenuBelow(b, "score-menu", "评分", items)
-				})
+					items = append(items, menuChoice{label: text, on: text == label || text == "不评分" && label == "未评分",
+						do: func() { a.updateTrack(d.m.id, rec.Id, trackPatch{score: &s}) }})
+				}
+				a.pickButton(c, "score", "评分", label, false, items)
 			})
 		}
 		if tk.SupportsReadingDates {

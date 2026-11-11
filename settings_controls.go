@@ -130,7 +130,6 @@ func (e *settingError) Error() string { return e.s }
 
 // settingPick 是右边一个下拉的一行：选项多时用玻璃菜单，不铺一长排分段。
 func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string)) {
-	t := c.Theme()
 	shown := value
 	for _, o := range opts {
 		if o[0] == value {
@@ -138,26 +137,35 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 		}
 	}
 	settingRow(c, label, hint, func() {
-		b := glassButton(ui.ButtonBase(c.Key("pick-"+key)).Label(label+"："+shown).Height(32).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
-			AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
-			ui.Text(c, shown).FontSize(fontBody).SingleLine()
-			ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7)
-		})
-		if off {
-			b.Opacity(0.45)
+		items := make([]menuChoice, 0, len(opts))
+		for _, o := range opts {
+			items = append(items, menuChoice{label: o[1], on: o[0] == value, do: func() { set(o[0]) }})
 		}
-		if b.Clicked() && !off {
-			items := make([]menuItem, 0, len(opts))
-			for _, o := range opts {
-				l := o[1]
-				if o[0] == value {
-					l = "✓ " + l
-				}
-				items = append(items, menuItem{label: l, do: func() { set(o[0]) }})
-			}
-			a.openMenuBelow(b, "pick-"+key, label, items)
-		}
+		a.pickButton(c, "pick-"+key, label, shown, off, items)
 	})
+}
+
+// pickButton 是下拉按钮：显示选中的那项，点开的菜单从按钮里长出来（choiceMenu）。选项字太长时按钮最宽 240，省略。
+func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, items []menuChoice) {
+	t := c.Theme()
+	face := func() {
+		ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
+		ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7).Shrink(0)
+	}
+	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label+"："+shown).Height(32).MaxWidth(240).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
+		AlignItems(ui.Center), t, false).Disabled(off).Children(face)
+	if off {
+		// 选了一项后在保存，按钮变成不能点：菜单照样缩回按钮里
+		b.Opacity(0.45)
+		if m := a.menus[key]; m != nil {
+			m.open = false
+		}
+	}
+	// 水滴里画按钮的那一份，宽度照按钮，字省略得一样
+	glyph := func() {
+		ui.Row(c).Width(b.Bounds().W).Padding(0, 12, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
+	}
+	a.choiceMenu(c, key, b, ui.AnchorTopEnd, label, popSource{glass: true, glyph: glyph}, items)
 }
 
 // settingsSaveState 是一组设置的保存状态：组标题右边转圈，失败时组下面一行红字加重试。

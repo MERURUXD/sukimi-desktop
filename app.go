@@ -87,12 +87,13 @@ type app struct {
 	browse         *browse
 	search         *search
 	downloads      *downloads
-	searchInput    string            // 侧栏搜索框里的字
-	icons          map[string]*manga // 图源、扩展的图标，按地址共用
-	strays         map[int]*manga    // 不在书库里的作品（历史、浏览、下载里的），按 id 共用一份封面
-	menu           *popMenu          // 开着的右键菜单，见 menu.go
-	filterOpen     bool              // 书库筛选面板开着；改的是 filterDraft，点应用才写进 shelf
-	filterMotion   popMotion         // 筛选面板从按钮里长出来、缩回去的进度
+	searchInput    string                 // 侧栏搜索框里的字
+	icons          map[string]*manga      // 图源、扩展的图标，按地址共用
+	strays         map[int]*manga         // 不在书库里的作品（历史、浏览、下载里的），按 id 共用一份封面
+	menu           *popMenu               // 开着的右键菜单，见 menu.go
+	menus          map[string]*choiceMenu // 从按钮里长出来的选项菜单（排序、设置里的下拉），见 morphmenu.go
+	filterOpen     bool                   // 书库筛选面板开着；改的是 filterDraft，点应用才写进 shelf
+	filterMotion   popMotion              // 筛选面板从按钮里长出来、缩回去的进度
 	filterDraft    shelfFilter
 	picking        bool         // 书库在多选
 	picked         map[int]bool // 多选选中的作品 id
@@ -338,5 +339,6 @@ func (a *app) mainView(c *ui.Context) {
 		a.migrationSheetView(c)
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
+		a.sweepMenus()
 	})
 }

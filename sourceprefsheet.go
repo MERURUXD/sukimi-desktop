@@ -120,19 +120,12 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			}
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				text(true)
-				b := glassButton(ui.ButtonBase(c.Key("list")).Label(title+"："+label).Height(32).Padding(0, 14).Gap(6).Radius(16).Shrink(0).
-					MaxWidth(220).AlignItems(ui.Center), t, false).Disabled(off).Children(func() {
-					ui.Text(c, label).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
-					ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.6)
-				})
-				b.OnClick(func() {
-					var items []menuItem
-					for _, o := range row.options {
-						v := sourcePreferenceText(o.value)
-						items = append(items, menuItem{label: o.label, do: func() { save(v) }})
-					}
-					a.openMenuBelow(b, "pref-list", title, items)
-				})
+				var items []menuChoice
+				for _, o := range row.options {
+					v := sourcePreferenceText(o.value)
+					items = append(items, menuChoice{label: o.label, on: v == current, do: func() { save(v) }})
+				}
+				a.pickButton(c, "pref-list-"+title, title, label, off, items)
 			})
 		case sourcePrefMulti:
 			text(false)

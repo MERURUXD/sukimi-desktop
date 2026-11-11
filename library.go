@@ -779,32 +779,39 @@ func (a *app) libraryControls(c *ui.Context) {
 			icon = iconSortDesc
 		}
 		// 按钮默认不缩，这里要它在搜索框缩到底之后才缩，所以权重取很小（不能是 0）。
-		sort := ui.ButtonBase(c).Label("排序").Tooltip("排序："+ls.label).Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
-		glassButton(sort, t, false).Children(func() {
-			ui.Icon(c, icon).Size(15, 15)
+		sort := ui.ButtonBase(c).Label("排序").Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
+		if a.menus["sort"] == nil {
+			sort.Tooltip("排序：" + ls.label)
+		}
+		face := func() {
+			ui.Icon(c, icon).Size(15, 15).Shrink(0)
 			// 字不换行不省略，外面一层裁左右：按钮比字宽哪怕只窄一丁点，省略号也会把整个字截掉；这样只是看不见那一丁点
 			ui.Row(c).MinWidth(0).ClipX().Children(func() {
 				ui.Text(c, ls.label).FontSize(fontBody).NoWrap()
 			})
-		})
-		sort.Menu(func(m *ui.Menu) {
-			for _, s := range librarySorts {
-				if m.Item(s.label).Radio(s.key == ls.key).Chosen() {
-					a.shelf.sort, a.shelf.desc = s.key, s.desc
-					a.saveSort()
-				}
-			}
-			m.Separator()
-			for _, dir := range []struct {
-				label string
-				desc  bool
-			}{{"升序", false}, {"降序", true}} {
-				if m.Item(dir.label).Radio(a.shelf.desc == dir.desc).Chosen() {
-					a.shelf.desc = dir.desc
-					a.saveSort()
-				}
-			}
-		})
+		}
+		glassButton(sort, t, false).Children(face)
+		var items []menuChoice
+		for _, s := range librarySorts {
+			items = append(items, menuChoice{label: s.label, on: s.key == ls.key, do: func() {
+				a.shelf.sort, a.shelf.desc = s.key, s.desc
+				a.saveSort()
+			}})
+		}
+		for _, dir := range []struct {
+			label string
+			desc  bool
+		}{{"升序", false}, {"降序", true}} {
+			items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
+				a.shelf.desc = dir.desc
+				a.saveSort()
+			}})
+		}
+		// 水滴里画按钮的那一份，宽度照按钮，缩没了字的窄按钮里也只剩图标
+		glyph := func() {
+			ui.Row(c).Width(sort.Bounds().W).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(face)
+		}
+		a.choiceMenu(c, "sort", sort, ui.AnchorTopEnd, "排序方式", popSource{glass: true, glyph: glyph}, items)
 		a.filterButton(c)
 		multi := glassButton(iconPill(c, "多选", iconMulti).Size(ctrlH, ctrlH).Shrink(0).Checked(a.picking), t, a.picking)
 		if multi.Clicked() {

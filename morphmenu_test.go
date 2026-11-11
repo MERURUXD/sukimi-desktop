@@ -1,0 +1,115 @@
+package main
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 排序菜单跟筛选面板一样从按钮里长出来：刚点开只在按钮附近，长好后盖住按钮、能用方向键选，
+// 选了缩回按钮，按钮显示新的排序。设 SUKIMI_MORPH_ARTIFACTS 存几帧图看样子。
+func TestSortMenuGrowsFromButton(t *testing.T) {
+	h := shelfHarness(t)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Move(600, 40)
+	h.tt.Advance(time.Second)
+	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
+	save := func(name string) {
+		if dir == "" {
+			return
+		}
+		_ = os.MkdirAll(dir, 0755)
+		f, err := os.Create(filepath.Join(dir, "sort-"+name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		_ = png.Encode(f, h.tt.Image())
+	}
+	closed := h.tt.Image()
+	h.click("排序")
+	h.tt.Advance(48 * time.Millisecond)
+	early := h.tt.Image()
+	save("48ms")
+	h.tt.Advance(120 * time.Millisecond)
+	save("168ms")
+	h.tt.Advance(time.Second)
+	opened := h.tt.Image()
+	save("opened")
+	menu, ok := h.tt.Find("排序方式")
+	if !ok {
+		t.Fatalf("找不到排序菜单；界面文字 %q", h.tt.Texts())
+	}
+	// 菜单左下角离按钮最远：刚点开时还是书库原样，长好后被菜单盖住
+	x, y := int(menu.X+20), int(menu.Y+menu.H-12)
+	if early.RGBAAt(x, y) != closed.RGBAAt(x, y) {
+		t.Error("刚点开菜单就盖到了离按钮最远的角，没有从按钮里长出来")
+	}
+	if opened.RGBAAt(x, y) == closed.RGBAAt(x, y) {
+		t.Error("菜单长好后没盖住左下角")
+	}
+
+	// 方向键从最后一项往上走，回车选中「降序」
+	h.tt.Key(0, ui.KeyUp)
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Frame()
+	if !h.a.shelf.desc || h.a.menus["sort"].open {
+		t.Fatalf("回车没选中降序或菜单没关：desc=%v", h.a.shelf.desc)
+	}
+	h.tt.Advance(200 * time.Millisecond)
+	save("closing")
+	if h.a.menus["sort"] == nil {
+		t.Error("菜单还没缩回按钮就被删了，关的动画放不完")
+	}
+	h.tt.Advance(time.Second)
+	if h.a.menus["sort"] != nil || h.tt.HasText("加入时间") {
+		t.Error("菜单缩回按钮后还在")
+	}
+	if !h.tt.HasText("最近更新") {
+		t.Error("关上后排序按钮不见了")
+	}
+}
+
+// 设置里的下拉选了一项就去保存，保存时按钮不能点；菜单还是要缩回按钮里，不能一下没了。
+func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	openSettingsTab(h, "library")
+	h.until("自动检查更新", func() bool { return h.tt.HasText("每 12 小时") })
+	h.click("检查频率：每 12 小时")
+	h.tt.Advance(time.Second)
+	h.click("每天")
+	h.tt.Advance(100 * time.Millisecond)
+	if h.a.menus["pick-freq"] == nil {
+		t.Fatal("选了之后菜单当场没了，没缩回按钮")
+	}
+	h.tt.Advance(time.Second)
+	if len(h.a.menus) != 0 {
+		t.Error("缩回按钮后菜单还在")
+	}
+}
+
+// 菜单开着换页：按钮不画了，菜单跟着丢掉，回来时不会自己开着。
+func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
+	h := shelfHarness(t)
+	h.click("排序")
+	h.tt.Frame()
+	if h.a.menus["sort"] == nil {
+		t.Fatal("排序菜单没开")
+	}
+	h.a.section = sectionHistory
+	h.tt.Frame()
+	h.tt.Frame()
+	if len(h.a.menus) != 0 {
+		t.Fatal("换了页排序菜单还留着")
+	}
+	h.a.section = sectionLib
+	h.tt.Frame()
+	if h.tt.HasText("加入时间") {
+		t.Error("回到书库排序菜单自己开着")
+	}
+}

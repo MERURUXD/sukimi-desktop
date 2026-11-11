@@ -677,18 +677,14 @@ func TestLibrarySortIsRemembered(t *testing.T) {
 		t.Errorf("默认排序开头是 %q", got)
 	}
 	h.click("排序")
-	if err := h.tt.ChooseMenuItem("书名"); err != nil {
-		h.click("书名")
-	}
+	h.click("书名")
 	h.until("按书名", func() bool { return h.a.shelf.sort == "title" })
 	h.tt.Frame()
 	if got := shownTitles(h)[:3]; !slices.Equal(got, []string{"虚构作品 1", "虚构作品 2", "虚构作品 3"}) {
 		t.Errorf("按书名升序开头是 %q（应按数字排，2 在 10 前）", got)
 	}
 	h.click("排序")
-	if err := h.tt.ChooseMenuItem("降序"); err != nil {
-		t.Fatal(err)
-	}
+	h.click("降序")
 	h.until("降序", func() bool { return h.a.shelf.desc })
 	h.tt.Frame()
 	if got := shownTitles(h)[0]; got != "虚构作品 12" {

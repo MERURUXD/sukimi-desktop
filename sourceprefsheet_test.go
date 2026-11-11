@@ -56,7 +56,7 @@ func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
 		return !p.writing && slices.Equal([]string(v), []string{"zh"})
 	})
 	h.click("图片质量：retired")
-	h.until("菜单", func() bool { return h.a.menu != nil })
+	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
 	h.click("标准")
 	h.until("单选", func() bool {
 		return !p.writing && sourcePreferenceFind(t, p, "quality").value == sourcePreferenceText("std")
