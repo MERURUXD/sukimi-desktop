@@ -82,7 +82,7 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 		}
 		item := ui.SidebarItem(c, tab.id, nil, tab.label).Height(34).Padding(0, 10).Radius(itemR)
 		if tab.id == a.settingsTab {
-			item.Background(navSelected(t))
+			item.Background(ui.Transparent).Children(func() { rowSlide(c, "设置导航", navSelected(t), itemR) })
 		}
 	}
 	ui.Spacer(c)

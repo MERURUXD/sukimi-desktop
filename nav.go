@@ -146,27 +146,31 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 			navGroup(c, t, "发现")
 		}
 		item := ui.SidebarItem(c, n.section, n.icon, n.label).Height(34).Padding(0, 10).Gap(12).Radius(itemR)
-		if n.section == a.section {
-			item.Background(navSelected(t))
+		on := n.section == a.section
+		if on {
+			item.Background(ui.Transparent)
 		}
-		if n.section == sectionUpdate && a.updates != nil {
-			if k, more := a.updates.unread(); k > 0 {
-				s := strconv.Itoa(k)
-				if more {
-					s += "+"
+		item.Children(func() {
+			if on {
+				rowSlide(c, "主导航", navSelected(t), itemR)
+			}
+			if n.section == sectionUpdate && a.updates != nil {
+				if k, more := a.updates.unread(); k > 0 {
+					s := strconv.Itoa(k)
+					if more {
+						s += "+"
+					}
+					ui.Badge(c, s).Label(s + " 话更新没读")
 				}
-				item.Children(func() { ui.Badge(c, s).Label(s + " 话更新没读") })
 			}
-		}
-		// 下载后面是还没下完的话数，灰字不用角标：它不是要处理的事
-		if n.section == sectionDownload && a.downloads != nil {
-			if k := a.downloads.pending(); k > 0 {
-				s := strconv.Itoa(k)
-				item.Children(func() {
+			// 下载后面是还没下完的话数，灰字不用角标：它不是要处理的事
+			if n.section == sectionDownload && a.downloads != nil {
+				if k := a.downloads.pending(); k > 0 {
+					s := strconv.Itoa(k)
 					ui.Text(c, s).Label(s + " 话没下完").FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
-				})
+				}
 			}
-		}
+		})
 	}
 	ui.Spacer(c)
 	a.serverStatus(c, t, true)

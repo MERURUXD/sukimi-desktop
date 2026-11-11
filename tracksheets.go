@@ -333,12 +333,13 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 				on := sh.pick == i
 				row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(i))).Label(joinNonEmpty("，", h.title, h.meta, h.right)).Height(56).
 					Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center).Checked(on)
-				if on {
-					row.Background(fillColor(t))
-				} else if row.Hovered() {
+				if !on && row.Hovered() {
 					row.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.12, 0.06)))
 				}
 				row.Children(func() {
+					if on {
+						rowSlide(c, &sh.pick, fillColor(t), rowR)
+					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, h.title).FontSize(fontBody).FontWeight(600).SingleLine()
 						if h.meta != "" {

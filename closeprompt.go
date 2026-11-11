@@ -23,12 +23,13 @@ func (a *app) closePromptView(c *ui.Context) {
 				on := q.pick == o.value
 				row := ui.RadioBase(c.Key("close-"+o.value), &q.pick, o.value).Label(o.label).Height(44).Padding(0, 10).Gap(12).
 					Radius(rowR).AlignItems(ui.Center)
-				if on {
-					row.Background(fillColor(t))
-				} else if row.Hovered() {
+				if !on && row.Hovered() {
 					row.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.12, 0.06)))
 				}
 				row.Children(func() {
+					if on {
+						rowSlide(c, &q.pick, fillColor(t), rowR)
+					}
 					ring := t.TextMuted
 					if on {
 						ring = t.Text

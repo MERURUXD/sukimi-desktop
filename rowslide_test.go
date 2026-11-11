@@ -1,0 +1,83 @@
+package main
+
+import (
+	"image"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// lum 是 (x, y) 那一点的亮度。
+func lum(img *image.RGBA, x, y float32) int {
+	p := img.RGBAAt(int(x), int(y))
+	return int(p.R) + int(p.G) + int(p.B)
+}
+
+// slideMenu 开一个三项的右键菜单，返回测试窗口和每一项中间的纵坐标、横坐标。
+func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
+	t.Helper()
+	a := &app{}
+	a.menu = &popMenu{x: 40, y: 40, ox: 40, oy: 40, label: "测试菜单", items: []menuItem{
+		{label: "第一项"}, {label: "第二项"}, {label: "第三项"},
+	}}
+	tt := newTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Background(ui.Hex("#efefef"))
+		a.menuView(c, 1000, 700)
+	})
+	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+	tt.Frame()
+	tt.Advance(time.Second)
+	var ys []float32
+	var x float32
+	for _, s := range []string{"第一项", "第二项", "第三项"} {
+		r, ok := tt.Find(s)
+		if !ok {
+			t.Fatalf("菜单里没有%s", s)
+		}
+		ys = append(ys, r.Y+r.H/2)
+		x = r.X + r.W - 20 // 项右边没有字的地方，只看底色
+	}
+	return tt, ys, x
+}
+
+// 高亮从第一项换到第三项时滑过第二项，走完停在第三项。
+func TestMenuHighlightSlides(t *testing.T) {
+	tt, ys, x := slideMenu(t, false)
+	img := tt.Image()
+	lit, bare := lum(img, x, ys[0]), lum(img, x, ys[1])
+	if lit >= bare {
+		t.Fatalf("刚打开时第一项不比第二项暗：%d、%d", lit, bare)
+	}
+	tt.Move(x, ys[2])
+	tt.Frame()
+	tt.Advance(70 * time.Millisecond)
+	if mid := lum(tt.Image(), x, ys[1]); mid >= bare {
+		t.Errorf("滑到一半时第二项没有底色经过：%d，原来 %d", mid, bare)
+	}
+	tt.Advance(time.Second)
+	img = tt.Image()
+	if l := lum(img, x, ys[2]); l != lit {
+		t.Errorf("走完后第三项的底色是 %d，不是 %d", l, lit)
+	}
+	if l := lum(img, x, ys[1]); l != bare {
+		t.Errorf("走完后第二项还有底色：%d，原来 %d", l, bare)
+	}
+}
+
+// 减少动画时高亮直接换过去。
+func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
+	tt, ys, x := slideMenu(t, true)
+	img := tt.Image()
+	lit, bare := lum(img, x, ys[0]), lum(img, x, ys[1])
+	tt.Move(x, ys[2])
+	tt.Frame()
+	tt.Frame()
+	img = tt.Image()
+	if l := lum(img, x, ys[2]); l != lit {
+		t.Errorf("第三项没有当场亮起：%d，应为 %d", l, lit)
+	}
+	if l := lum(img, x, ys[0]); l != bare {
+		t.Errorf("第一项没有当场暗下：%d，应为 %d", l, bare)
+	}
+}

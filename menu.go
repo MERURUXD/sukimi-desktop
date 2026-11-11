@@ -122,15 +122,16 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 					fg = dangerText(t)
 				}
 				item := ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, 10).Radius(menuItemR).
-					AlignItems(ui.Center).Justify(ui.Start).Children(func() {
-					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine()
-				})
+					AlignItems(ui.Center).Justify(ui.Start)
 				if item.Hovered() {
 					m.hi = i
 				}
-				if m.hi == i {
-					item.Background(ui.RGBA(128, 128, 128, 0.16))
-				}
+				item.Children(func() {
+					if m.hi == i {
+						rowSlide(c, m, ui.RGBA(128, 128, 128, 0.16), menuItemR)
+					}
+					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine()
+				})
 				item.OnClick(func() { run(it) })
 			}
 		})
