@@ -8,7 +8,7 @@ import (
 
 // 封面飞入飞出和内容上移淡入，时长和曲线照网页版（0.45 秒、cubic-bezier(0.2, 0, 0, 1)）。
 // 不用 mygo 的 Transition Match：飞的封面画在它自己的层级上，飞回书库时会被后面的格子盖住。
-// 这里在主界面最上层另画一张封面，飞的时候把真的那张藏起来，飞完再换回去。
+// 这里在内容上面、导航层的玻璃（侧栏、窗口按钮、顶栏）底下另画一张封面，飞的时候把真的那张藏起来，飞完再换回去。
 
 const (
 	flightDuration = 450 * time.Millisecond
@@ -67,7 +67,7 @@ func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element) {
 	cover.Opacity(0)
 }
 
-// flightView 画飞着的封面，放在主界面最后，盖在所有内容上面。
+// flightView 画飞着的封面，放在内容之后、导航层之前：盖住所有格子，从玻璃底下飞过。
 func (a *app) flightView(c *ui.Context) {
 	f := a.flight
 	if f == nil || f.from.W == 0 {

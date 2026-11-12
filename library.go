@@ -537,12 +537,21 @@ func (a *app) libraryView(c *ui.Context) {
 				})
 			}
 		}).Fill()
-		if a.picking {
-			a.shelfPickBar(c, box.LayoutBounds().W)
-		} else {
-			a.nowReading(c, box.LayoutBounds().W)
-		}
 	})
+}
+
+// libraryFloat 是书库底部浮着的玻璃条：平时是「最近在读」，多选时是操作栏。
+// 属于导航层，和顶上的控件条一样画在飞着的封面之后（mainView），封面飞回底下一排时从它底下过。
+// w 是窗口上一帧的宽度。
+func (a *app) libraryFloat(c *ui.Context, w float32) {
+	if len(a.mangas) == 0 {
+		return
+	}
+	if a.picking {
+		a.shelfPickBar(c, w)
+	} else {
+		a.nowReading(c, w)
+	}
 }
 
 // shelfStuck：标题和控件那一行滚出去了，控件改在吸顶的玻璃条里。
@@ -633,7 +642,7 @@ func pickDot(c *ui.Context, on bool, inset float32) {
 }
 
 // nowReading 是书库底部浮着的「最近在读」玻璃条：最近读过的那部，点条打开详情，点按钮直接接着读。
-// w 是书库这一栏上一帧的宽度，条在侧栏右边的内容区里居中。
+// w 是窗口上一帧的宽度，条在侧栏右边的内容区里居中。
 func (a *app) nowReading(c *ui.Context, w float32) {
 	var m *manga
 	for _, x := range a.mangas {

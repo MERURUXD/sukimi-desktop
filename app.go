@@ -310,6 +310,8 @@ func (a *app) mainView(c *ui.Context) {
 				}
 			}
 		})
+		// 飞着的封面是内容，盖住格子，但在侧栏、窗口按钮和各页顶栏这些玻璃底下
+		a.flightView(c)
 		a.windowChrome(c)
 		a.sidebar(c) // 盖在拖动条上面，设置页侧栏顶上的返回才点得到；侧栏自己的空白照样能拖窗口
 		if a.section == sectionLib && a.detail != nil {
@@ -317,6 +319,7 @@ func (a *app) mainView(c *ui.Context) {
 		}
 		if a.section == sectionLib && a.detail == nil {
 			a.libraryBar(c)
+			a.libraryFloat(c, root.LayoutBounds().W)
 		}
 		switch a.section {
 		case sectionUpdate:
@@ -330,7 +333,6 @@ func (a *app) mainView(c *ui.Context) {
 		case sectionDownload:
 			a.downloadsBar(c)
 		}
-		a.flightView(c)
 		a.sameTitleSheet(c)
 		a.categorySheetView(c)
 		a.closePromptView(c)
