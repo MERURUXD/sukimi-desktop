@@ -27,11 +27,9 @@ type manga struct {
 	status              api.MangaStatus
 	source, sourceName  string
 
-	// 封面：格子第一次出现时才排队下载；显示一秒后丢掉 CPU 里的像素，只留显卡里的
+	// 封面：格子第一次出现时才排队下载；是后台缩好的小图，见 cover.go。画的地方用 app.cover 取
 	image     *ui.Bitmap
 	requested bool
-	shownAt   time.Time
-	released  bool
 	// 封面主色（见 coverTint），和封面一起在后台算好；tinted 为 false 表示没取到
 	hue, sat float32
 	tinted   bool
@@ -177,7 +175,6 @@ func isDigit(c byte) bool { return '0' <= c && c <= '9' }
 const (
 	coverWorkers = 4
 	coverQueue   = 64
-	releaseAfter = time.Second
 )
 
 // seconds 把服务端的时间字符串换成秒；ms 为真时原值是毫秒。
@@ -331,7 +328,7 @@ func keepCovers(old, fresh []*manga) {
 	}
 	for _, m := range fresh {
 		if o := byID[m.id]; o != nil && o.path == m.path {
-			m.image, m.requested, m.shownAt, m.released = o.image, true, o.shownAt, o.released
+			m.image, m.requested = o.image, true
 			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
 		}
 	}
@@ -347,6 +344,7 @@ func deref(s *string) string {
 type coverJob struct {
 	m    *manga
 	path string
+	maxW int // 小图缩到多宽（像素），见 thumbPx
 }
 
 // startCoverWorkers 起几个后台下载封面的；格子出现时由 wantCover 排进来。
@@ -371,15 +369,15 @@ func (a *app) startCoverWorkers() {
 				if err != nil {
 					continue
 				}
-				bmp, err := ui.DecodeBitmap(data)
+				bmp, size, hue, sat, tinted, err := makeCover(data, j.maxW)
 				if err != nil {
 					continue
 				}
-				hue, sat, tinted := coverTint(data)
 				a.post(func() {
 					if gen == a.gen && j.m.path == j.path {
 						j.m.image = bmp
 						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
+						a.coverLanded(bmp, size)
 					}
 				})
 			}
@@ -388,12 +386,16 @@ func (a *app) startCoverWorkers() {
 }
 
 // wantCover 在封面格子建出来时调用，同一部只排一次；队列满了下次出现再排。
+// 已经有封面的记下这一帧用过，内存超了上限时最久没用的先丢（trimCovers）。
 func (a *app) wantCover(m *manga) {
+	if u := a.covers[m.image]; u != nil {
+		u.seen = a.now
+	}
 	if m.requested || m.path == "" || a.coverJobs == nil {
 		return
 	}
 	select {
-	case a.coverJobs <- coverJob{m, m.path}:
+	case a.coverJobs <- coverJob{m, m.path, a.thumbPx()}:
 		m.requested = true
 	default:
 	}
@@ -505,7 +507,6 @@ func (a *app) libraryView(c *ui.Context) {
 	}
 	cols := max(a.shelfCols, 1)
 	rows := (len(a.visible) + cols - 1) / cols
-	now := c.Now()
 	var since time.Time
 	if f := a.flight; f != nil && !f.toDetail {
 		since = f.start
@@ -532,7 +533,7 @@ func (a *app) libraryView(c *ui.Context) {
 							ui.Box(c).Grow(1).Basis(0) // 最后一排空着的位置，格子和上面一样宽
 							continue
 						}
-						a.shelfTile(c, a.visible[i], now, since)
+						a.shelfTile(c, a.visible[i], since)
 					}
 				})
 			}
@@ -568,9 +569,9 @@ func (a *app) shelfScrollTo(i int, align ui.Align) {
 	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
 }
 
-func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
+func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	t := c.Theme()
-	a.wantCover(m)
+	img := a.cover(m)
 	var from ui.Rect // 上一帧封面的位置，点开时从这里飞出去
 	key := "tile" + strconv.Itoa(m.id)
 	tile := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
@@ -579,9 +580,8 @@ func (a *app) shelfTile(c *ui.Context, m *manga, now, since time.Time) {
 	picked := a.picking && a.picked[m.id]
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
-			if m.image != nil {
-				ui.Image(c, m.image).Fill().Fit(ui.Cover).Label(m.title)
-				a.releaseLater(c, m, now)
+			if img != nil {
+				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.title)
 			}
 			if a.picking {
 				pickDot(c, picked, 8)
@@ -662,8 +662,8 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 		open := ui.ButtonBase(c).Label("打开 "+m.title+" 的详情").Grow(1).MinWidth(0).Height(48).Padding(0, 10, 0, 4).Gap(12).
 			Radius(24).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(33, 44).Radius(6).Clip().Shrink(0).Background(t.Surface).Children(func() {
-				if m.image != nil {
-					ui.Image(c, m.image).Fill().Fit(ui.Cover)
+				if img := a.cover(m); img != nil {
+					ui.Image(c, img).Fill().Fit(ui.Cover)
 				}
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
@@ -708,22 +708,6 @@ func unreadLine(c *ui.Context, unread int, none string) {
 		ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
 		ui.Text(c, strconv.Itoa(unread)+" 话未读").FontSize(fontSmall)
 	})
-}
-
-// releaseLater 在封面显示满 releaseAfter 后丢掉 CPU 里的像素：显卡已经有一份，书库大了也不占内存。
-func (a *app) releaseLater(c *ui.Context, m *manga, now time.Time) {
-	if m.released {
-		return
-	}
-	if m.shownAt.IsZero() {
-		m.shownAt = now
-		c.After(releaseAfter)
-		return
-	}
-	if now.Sub(m.shownAt) >= releaseAfter {
-		m.image.ReleasePixels()
-		m.released = true
-	}
 }
 
 var (

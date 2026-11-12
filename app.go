@@ -80,6 +80,10 @@ type app struct {
 	shelfCols      int     // 书库一排几格，按上一帧的宽度算
 	shelfCtrlY     float32 // 书库控件那一行上一帧在窗口里的高度，见 libraryBar
 	coverJobs      chan<- coverJob
+	covers         map[*ui.Bitmap]*coverUse // 内存里的封面小图各占多少、最近哪帧用过，见 cover.go
+	coverBytes     int
+	now            time.Time // 这一帧的时间
+	scale          float32   // 屏幕缩放，画过一帧才知道，见 mainView
 	live           bool
 	job            *updateJob
 	updates        *updates
@@ -182,6 +186,7 @@ func (a *app) resetSession() {
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.search, a.searchInput, a.downloads = nil, "", nil
+	a.covers, a.coverBytes = nil, 0
 	a.shelf.filter, a.filterOpen, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, popMotion{}, false, nil
 	a.libraryWriting = false
 	a.libraryAdd = nil
@@ -231,6 +236,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 }
 
 func (a *app) view(c *ui.Context) {
+	a.now = c.Now()
 	// 帧开始时的主题是程序当前的外观（跟随系统，或设置里强制的浅色 / 深色）
 	if c.Theme().Dark {
 		c.SetTheme(darkTheme)
@@ -281,6 +287,8 @@ func (a *app) mainView(c *ui.Context) {
 	a.flightTick(c)
 	root := ui.Box(c).Fill().Background(t.Background)
 	root.Children(func() {
+		// 屏幕缩放只有画的时候拿得到：封面小图按它定缩到多大（thumbPx）
+		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
 		if a.section == sectionLib {
 			a.detailBackdrop(c, root.LayoutBounds().H)
 		}

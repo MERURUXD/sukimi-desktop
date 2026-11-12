@@ -342,9 +342,8 @@ func (a *app) iconTile(c *ui.Context, path, name string, size, r float32) {
 	t := c.Theme()
 	m := a.iconRef(path)
 	ui.Box(c).Size(size, size).Radius(r).Shrink(0).Clip().Center().Background(fillColor(t)).Children(func() {
-		a.wantCover(m)
-		if m.image != nil {
-			ui.Image(c, m.image).Fill().Fit(ui.Cover)
+		if img := a.cover(m); img != nil {
+			ui.Image(c, img).Fill().Fit(ui.Cover)
 			return
 		}
 		if rs := []rune(name); len(rs) > 0 {

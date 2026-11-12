@@ -692,8 +692,8 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		navGlass(left).Children(func() {
 			barIcon(c, "返回", iconBack, 22, false).Tooltip("返回（Esc）").OnClick(a.closeReader)
 			ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
-				if r.d.m.image != nil {
-					ui.Image(c, r.d.m.image).Fill().Fit(ui.Cover)
+				if img := a.cover(r.d.m); img != nil {
+					ui.Image(c, img).Fill().Fit(ui.Cover)
 				}
 			})
 			// 书名和话名只是字，读屏和测试按「书名 · 话名」找得到；换话用后面的图标钮，菜单从它里面长出来

@@ -98,8 +98,8 @@ func (a *app) flightView(c *ui.Context) {
 	}
 	ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(radius).Clip().Opacity(alpha).IgnoreInput(true).
 		Background(t.Surface).Shadow(0, 18*k, 40, 0, ui.RGBA(0, 0, 0, 0.3)).Children(func() {
-		if f.m.image != nil {
-			ui.Image(c, f.m.image).Fill().Fit(ui.Cover)
+		if img := a.cover(f.m); img != nil {
+			ui.Image(c, img).Fill().Fit(ui.Cover)
 		}
 	})
 }

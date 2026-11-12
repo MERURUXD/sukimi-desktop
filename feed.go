@@ -82,10 +82,10 @@ func feedHead(e ui.Element) ui.Element {
 func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
 	cover := ui.ButtonBase(c.Key("cover")).Label("查看《"+m.title+"》的详情").Tooltip("查看详情").
 		Size(feedCoverW, feedCoverH).Shrink(0).Radius(feedCoverR).Clip().Background(c.Theme().Surface)
-	a.wantCover(m)
+	img := a.cover(m)
 	cover.Children(func() {
-		if m.image != nil {
-			ui.Image(c, m.image).Fill().Fit(ui.Cover)
+		if img != nil {
+			ui.Image(c, img).Fill().Fit(ui.Cover)
 		}
 	})
 	from := cover.Bounds()

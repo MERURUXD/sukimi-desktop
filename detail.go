@@ -52,6 +52,7 @@ type detail struct {
 	realURL     string
 	coverNotice string
 	zoom        bool         // 封面放大着
+	full        *ui.Bitmap   // 放大时用的原图，见 loadFullCover
 	picking     bool         // 章节在多选
 	picked      map[int]bool // 多选选中的章节下标
 	anchor      int          // 多选上次点的那话，Shift 区间选从这里起；-1 是还没点
@@ -371,8 +372,8 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 			return
 		}
 		ui.Box(c).Size(27, 36).Radius(miniR).Clip().Background(t.Surface).Children(func() {
-			if d.m.image != nil {
-				ui.Image(c, d.m.image).Fill().Fit(ui.Cover)
+			if img := a.cover(d.m); img != nil {
+				ui.Image(c, img).Fill().Fit(ui.Cover)
 			}
 		})
 		ui.Text(c, d.m.title).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
@@ -412,7 +413,11 @@ func (a *app) detailHero(c *ui.Context, d *detail) {
 // 高度 h 用上一帧窗口内容的高度。
 func (a *app) detailBackdrop(c *ui.Context, h float32) {
 	d := a.detail
-	if d == nil || d.m.image == nil || h <= 0 {
+	if d == nil || h <= 0 {
+		return
+	}
+	img := a.cover(d.m)
+	if img == nil {
 		return
 	}
 	t := c.Theme()
@@ -421,7 +426,7 @@ func (a *app) detailBackdrop(c *ui.Context, h float32) {
 	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(h).Clip().IgnoreInput(true).Children(func() {
 			// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
-			ui.Image(c, d.m.image).Absolute().Top(-160).Left(-120).Right(-120).Bottom(-160).Fit(ui.Cover).
+			ui.Image(c, img).Absolute().Top(-160).Left(-120).Right(-120).Bottom(-160).Fit(ui.Cover).
 				Blur(90).Opacity(pickAlpha(t.Dark, 0.6, 0.5) * riseProgress(c, d.opened, 0))
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				LinearGradient(ui.LinearGradient{From: clear, To: t.Background, Angle: 180, Start: 0.05, End: 0.72})

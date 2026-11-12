@@ -722,10 +722,8 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	h.a.shelfScrollTo(199, ui.End)
 	h.until("滚到底的封面", func() bool { return last.image != nil })
 
-	h.tt.Advance(releaseAfter + time.Second)
-	h.tt.Frame()
-	if !last.released {
-		t.Error("显示一段时间后没有丢掉封面的像素")
+	if u := h.a.covers[last.image]; u == nil || u.bytes == 0 || h.a.coverBytes < u.bytes {
+		t.Errorf("封面没记进内存账里：%+v，总量 %d", u, h.a.coverBytes)
 	}
 }
 

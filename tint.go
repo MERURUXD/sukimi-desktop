@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"image"
 	"math"
 
@@ -10,12 +9,8 @@ import (
 
 // coverTint 从封面取主色：按色相分 24 档，饱和、不太暗也不太亮的像素分量重，取最重的那档。
 // 封面几乎是灰的（黑白漫画常见）时 ok 为 false，那些地方的强调色照旧用黑白。
-// 在下载封面的后台 goroutine 里算：ui.Bitmap 拿不到像素，这里另解一遍。
-func coverTint(data []byte) (hue, sat float32, ok bool) {
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return 0, 0, false
-	}
+// 在下载封面的后台 goroutine 里算（makeCover），img 是解出来的原图。
+func coverTint(img image.Image) (hue, sat float32, ok bool) {
 	b := img.Bounds()
 	if b.Empty() {
 		return 0, 0, false

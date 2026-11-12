@@ -138,26 +138,54 @@ func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 	cover := ui.ButtonBase(c.Key("cover")).Label("放大封面").Size(coverW, coverH).Radius(coverR).Clip().Background(t.Surface).
 		Shadow(0, 14, 34, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.5, 0.22)))
 	show := cover.Hovered() || cover.Focused()
+	img := a.cover(d.m)
 	cover.Children(func() {
-		if d.m.image != nil {
-			ui.Image(c, d.m.image).Fill().Fit(ui.Cover).Label(d.m.title + " 的封面")
+		if img != nil {
+			ui.Image(c, img).Fill().Fit(ui.Cover).Label(d.m.title + " 的封面")
 		}
 		if show {
 			ui.Box(c).Absolute().Right(10).Bottom(10).Size(32, 32).Radius(16).Center().Background(ui.RGBA(0, 0, 0, 0.45)).
 				TextColor(ui.Hex("#ffffff")).Children(func() { ui.Icon(c, iconZoom).Size(15, 15) })
 		}
 	})
-	if cover.Clicked() && d.m.image != nil {
+	if cover.Clicked() && img != nil {
 		d.zoom = true
+		a.loadFullCover(d)
 	}
 	return cover
 }
 
+// loadFullCover 在放大封面时取原图：平时留的是缩过的小图（cover.go），放大了会糊。取到之前先放小图。
+func (a *app) loadFullCover(d *detail) {
+	s, ctx, path := a.session, a.sessionCtx, d.m.path
+	a.later(func() func() {
+		data, err := s.Fetch(ctx, path)
+		if err != nil {
+			return nil
+		}
+		bmp, err := ui.DecodeBitmap(data)
+		if err != nil {
+			return nil
+		}
+		return func() {
+			if a.detail == d && d.zoom && d.m.path == path {
+				d.full = bmp
+			}
+		}
+	})
+}
+
 // coverZoom 是放大的封面：压暗背景，封面按原比例放到窗口放得下的最大，点空白或 Esc 关（对话框自己接）。
 func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
-	if d.m.image == nil {
+	img := a.cover(d.m)
+	if img == nil {
 		d.zoom = false
 		return
+	}
+	if !d.zoom {
+		d.full = nil // 原图只在放大时留着
+	} else if d.full != nil {
+		img = d.full
 	}
 	white := ui.Hex("#ffffff")
 	glassy := ui.RGBA(255, 255, 255, 0.14)
@@ -165,7 +193,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 	ui.DialogBase(c, &d.zoom, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, 0.72)
 		panel.Gap(18).AlignItems(ui.Center).Label("放大的封面")
-		ui.Image(c, d.m.image).Size(ch*3/4, ch).Fit(ui.Cover).Radius(coverR).Shadow(0, 30, 80, 0, ui.RGBA(0, 0, 0, 0.5)).
+		ui.Image(c, img).Size(ch*3/4, ch).Fit(ui.Cover).Radius(coverR).Shadow(0, 30, 80, 0, ui.RGBA(0, 0, 0, 0.5)).
 			Label(d.m.title + " 的封面")
 		ui.Row(c).Gap(10).Children(func() {
 			for _, x := range []struct {
