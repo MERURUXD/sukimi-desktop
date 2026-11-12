@@ -370,18 +370,12 @@ func (a *app) historyBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&h.list, h.ctrlY)
-	stickyBar(c, stuck, h.ctrlY, func() { a.historyControls(c, h) })
-}
-
-// historyControls：左边是范围，右边是搜索，不放统计数字。
-func (a *app) historyControls(c *ui.Context, h *history) {
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
+	// 左边是范围，右边是搜索，不放统计数字
+	stickyBar(c, stuck, h.ctrlY, barGroupW(searchMinW), func() {
 		if capsuleTabs(c.Key("range"), &h.seg, "全部", "未读完").Label("范围").Shrink(0).Changed() {
 			h.list.ScrollTo(0, ui.Start)
 		}
-		ui.Spacer(c)
-		searchBox(c, &h.query, "在历史里找", 220)
-	})
+	}, func() { searchBox(c, &h.query, "在历史里找", 220) })
 }
 
 // searchBox 是控件行右边的搜索胶囊：有字时右边带清除，Esc 也清除。

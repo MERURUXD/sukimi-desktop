@@ -332,20 +332,12 @@ func (a *app) searchBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&s.list, s.ctrlY)
-	stickyBar(c, stuck, s.ctrlY, func() { a.searchControls(c, s, stuck) })
-}
-
-// searchControls：左边是还在找几个图源，右边按语言筛。
-func (a *app) searchControls(c *ui.Context, s *search, stuck bool) {
-	t := c.Theme()
-	groups, waiting, none := s.shown()
-	total := len(groups) + len(none)
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
-		status := ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center)
-		if stuck {
-			status.Padding(0, 0, 0, 10)
-		}
-		status.Children(func() {
+	// 左边是还在找几个图源，右边按语言筛
+	stickyBar(c, stuck, s.ctrlY, 0, func() {
+		t := c.Theme()
+		groups, waiting, none := s.shown()
+		total := len(groups) + len(none)
+		barStatus(c, stuck).Children(func() {
 			text := "找完了 " + strconv.Itoa(total) + " 个图源"
 			if waiting > 0 || s.pending {
 				ui.Spinner(c).Size(13, 13)
@@ -353,6 +345,7 @@ func (a *app) searchControls(c *ui.Context, s *search, stuck bool) {
 			}
 			ui.Text(c, text).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
+	}, func() {
 		var langs []langCount
 		if b := a.browse; b != nil {
 			langs = b.sourceLangs()

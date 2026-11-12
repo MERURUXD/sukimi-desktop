@@ -101,3 +101,19 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 		t.Errorf("搜索框丢了焦点：输入 %q，焦点还在 %v", h.a.shelf.query, h.tt.Focused("搜索"))
 	}
 }
+
+// 大屏上吸顶的控件拆成左右两颗胶囊，中间空着露出内容
+func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 60
+	h.tt.SetSize(2048, 1100)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Advance(time.Second)
+	h.until("吸顶", h.a.shelfStuck)
+	search, ok := h.tt.Find("搜索")
+	if !ok || search.X < 1200 || search.Y > dragH {
+		t.Fatalf("吸住后搜索框在 %+v，应贴着右上角的窗口按钮", search)
+	}
+}

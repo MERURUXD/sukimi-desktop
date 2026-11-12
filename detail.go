@@ -338,17 +338,25 @@ func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
 	}).Fill()
 }
 
-// detailBar 是左上角的返回，属于导航层，不跟着滚。头部滚出去后变成吸顶的玻璃条，带上书名和继续阅读。
-// 没吸住时返回是单独一个玻璃圆钮，大小和窗口按钮框的高一样（barH），上下边才齐；吸住后它缩到 barBtn 装进条里。
-// 画在拖动条上面才点得到，所以自己的空白处也能拖窗口。
+// detailBar 是左上角的返回，属于导航层，不跟着滚。头部滚出去后变成吸顶的玻璃胶囊，带上书名和继续阅读。
+// 没吸住时返回是单独一个玻璃圆钮，大小和窗口按钮框的高一样（barH），上下边才齐；吸住后它缩到 barBtn 装进胶囊里。
+// 胶囊只有内容那么宽（书名最宽 detailBarTitleW），不拉成通栏：大屏上一整条细长的玻璃不好看。
+// 画在拖动条上面才点得到，所以自己的空白处也能拖窗口；外面那层只管右边不越过窗口按钮，指针透下去。
 func (a *app) detailBar(c *ui.Context) {
 	d, t := a.detail, c.Theme()
 	first, _ := d.list.Visible()
 	stuck := first > 0
-	bar := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Height(barH).Gap(10).AlignItems(ui.Center).Radius(capsR).DragWindow()
+	room := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Right(capsRoom).Height(barH).PassThrough()
+	room.Children(func() { a.detailBarPill(c, d, t, stuck) })
+}
+
+const detailBarTitleW = 360
+
+func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
+	bar := ui.Row(c).Height(barH).MinWidth(0).Gap(10).AlignItems(ui.Center).Radius(capsR).DragWindow()
 	backSize := float32(barH)
 	if stuck {
-		navGlass(bar.Right(capsRoom).Padding(0, barPad-1))
+		navGlass(bar.Padding(0, barPad-1))
 		backSize = barBtn
 	}
 	bar.Children(func() {
@@ -367,7 +375,7 @@ func (a *app) detailBar(c *ui.Context) {
 				ui.Image(c, d.m.image).Fill().Fit(ui.Cover)
 			}
 		})
-		ui.Text(c, d.m.title).FontSize(fontBody).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+		ui.Text(c, d.m.title).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
 		if i, verb := nextToRead(d.chapters, d.lastRead); i >= 0 {
 			accent, on := coverAccent(d.m, t)
 			ui.ButtonBase(c).Label(verb+" · "+d.chapters[i].name).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).

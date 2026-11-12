@@ -495,59 +495,68 @@ func (a *app) updatesBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&u.list, u.ctrlY)
-	stickyBar(c, stuck, u.ctrlY, func() { a.updatesControls(c, u, stuck) })
+	stickyBar(c, stuck, u.ctrlY, 0, func() { a.updatesStatus(c, u, stuck) }, func() { a.updatesCheck(c) })
 }
 
-// updatesControls：左边是检查状态，右边是主按钮「检查更新」。
-// 这页没有封面色可跟，主按钮用黑白（主题里的强调色就是正文色）。
-func (a *app) updatesControls(c *ui.Context, u *updates, stuck bool) {
+// barStatus 是控件行左边那组只有状态字时的一行：吸住后字不贴着玻璃的圆角。
+func barStatus(c *ui.Context, stuck bool) ui.Element {
+	status := ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX()
+	if stuck {
+		status.Padding(0, 12)
+	}
+	return status
+}
+
+// updatesStatus 是控件行的左半：检查状态。
+func (a *app) updatesStatus(c *ui.Context, u *updates, stuck bool) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
-		status := ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).ClipX()
-		if stuck {
-			status.Padding(0, 0, 0, 8) // 贴住后字不贴着玻璃的圆角
+	barStatus(c, stuck).Children(func() {
+		if running {
+			ui.Text(c, "正在检查："+strconv.Itoa(a.job.done)+" / "+strconv.Itoa(a.job.total)).
+				FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+			if a.job.total > 0 {
+				ui.Progress(c, float64(a.job.done)/float64(a.job.total)).Label("检查进度").
+					Width(140).Height(4).Radius(2).Shrink(0).Margin(0, 0, 0, 2).Background(trackColor(t))
+			}
+			return
 		}
-		status.Children(func() {
-			if running {
-				ui.Text(c, "正在检查："+strconv.Itoa(a.job.done)+" / "+strconv.Itoa(a.job.total)).
-					FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
-				if a.job.total > 0 {
-					ui.Progress(c, float64(a.job.done)/float64(a.job.total)).Label("检查进度").
-						Width(140).Height(4).Radius(2).Shrink(0).Margin(0, 0, 0, 2).Background(trackColor(t))
-				}
-				return
-			}
-			if u.lastCheck > 0 {
-				ui.Text(c, "上次检查："+ago(time.UnixMilli(u.lastCheck), c.Now())).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-				ui.Text(c, "·").FontSize(fontSmall).TextColor(t.TextMuted)
-				c.After(time.Minute) // 「几分钟前」要跟着走
-			}
-			// 圆点和侧栏底部服务端那行同一个颜色
-			dot, live := t.TextMuted, "实时推送未连接"
-			if a.live {
-				dot, live = t.Success, "实时推送已连接"
-			}
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-				ui.Text(c, live).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-			})
+		if u.lastCheck > 0 {
+			ui.Text(c, "上次检查："+ago(time.UnixMilli(u.lastCheck), c.Now())).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, "·").FontSize(fontSmall).TextColor(t.TextMuted)
+			c.After(time.Minute) // 「几分钟前」要跟着走
+		}
+		// 圆点和侧栏底部服务端那行同一个颜色
+		dot, live := t.TextMuted, "实时推送未连接"
+		if a.live {
+			dot, live = t.Success, "实时推送已连接"
+		}
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
+			ui.Text(c, live).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
-		label, bg, fg := "检查更新", t.Accent, t.AccentText
-		check := ui.ButtonBase(c).Height(ctrlH).Padding(0, 16, 0, 13).Gap(7).Radius(ctrlR).Shrink(0)
-		switch {
-		case running:
-			// 检查中换成禁用的玻璃按钮，跟书库那颗检查更新一样
-			label, bg, fg = "检查中…", ui.Transparent, t.TextMuted
-			glassButton(check, t, false).Disabled(true)
-		case check.Hovered():
-			bg = t.AccentHover
-		}
-		check.Label(label).Background(bg).TextColor(fg).Children(func() {
-			ui.Icon(c, iconRefresh).Size(15, 15)
-			ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
-		}).OnClick(a.checkUpdates)
 	})
+}
+
+// updatesCheck 是右半的主按钮「检查更新」。
+// 这页没有封面色可跟，主按钮用黑白（主题里的强调色就是正文色）。
+func (a *app) updatesCheck(c *ui.Context) {
+	t := c.Theme()
+	running := a.job != nil && a.job.running
+	label, bg, fg := "检查更新", t.Accent, t.AccentText
+	check := ui.ButtonBase(c).Height(ctrlH).Padding(0, 16, 0, 13).Gap(7).Radius(ctrlR).Shrink(0)
+	switch {
+	case running:
+		// 检查中换成禁用的玻璃按钮，跟书库那颗检查更新一样
+		label, bg, fg = "检查中…", ui.Transparent, t.TextMuted
+		glassButton(check, t, false).Disabled(true)
+	case check.Hovered():
+		bg = t.AccentHover
+	}
+	check.Label(label).Background(bg).TextColor(fg).Children(func() {
+		ui.Icon(c, iconRefresh).Size(15, 15)
+		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
+	}).OnClick(a.checkUpdates)
 }
 
 // updateRowView 是一部作品这天的更新，照网页版：一话的直接是那一话；几话的合成一组，

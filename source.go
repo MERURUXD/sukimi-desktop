@@ -304,40 +304,42 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 		back.OnClick(a.closeSource)
 	}
 	stuck := barStuck(&p.list, p.ctrlY)
-	stickyBar(c, stuck, p.ctrlY, func() { a.sourceControls(c, p) })
+	stickyBar(c, stuck, p.ctrlY, barGroupW(searchMinW, ctrlH, ctrlH), func() { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
 }
 
-// sourceControls：热门 / 最新（/ 搜索结果），右边图源内搜索、筛选、图源设置。
-func (a *app) sourceControls(c *ui.Context, p *sourcePage) {
-	t := c.Theme()
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
-		tabs := p.tabs()
-		if len(tabs) == 3 && tabs[1] == "" {
-			// 不支持最新的图源搜过之后：只显示热门和搜索结果，下标照旧
-			sel := min(p.tab, 1)
-			if capsuleTabs(c.Key("kind2"), &sel, "热门", "搜索结果").Label("列表").Shrink(0).Changed() {
-				p.tab = sel * 2
-				a.loadSourcePage(p, true)
-			}
-		} else if capsuleTabs(c.Key("kind"), &p.tab, tabs...).Label("列表").Shrink(0).Changed() {
+// sourceTabs 是控件行的左半：热门 / 最新（/ 搜索结果）。
+func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
+	tabs := p.tabs()
+	if len(tabs) == 3 && tabs[1] == "" {
+		// 不支持最新的图源搜过之后：只显示热门和搜索结果，下标照旧
+		sel := min(p.tab, 1)
+		if capsuleTabs(c.Key("kind2"), &sel, "热门", "搜索结果").Label("列表").Shrink(0).Changed() {
+			p.tab = sel * 2
 			a.loadSourcePage(p, true)
 		}
-		ui.Spacer(c)
-		ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
-			AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-			in := ui.TextInput(c.Key("q"), &p.input).Label("在"+p.src.name+"里搜").Placeholder("在"+p.src.name+"里搜").
-				Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-			if in.Submitted() {
-				a.searchSource(p, p.input)
-			}
-		})
-		a.sourceFilterButton(c, p)
-		if iconPill(c, "图源设置", iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
-			a.openSourcePreferences(p.src.id)
-			a.prefsOpen = true
+	} else if capsuleTabs(c.Key("kind"), &p.tab, tabs...).Label("列表").Shrink(0).Changed() {
+		a.loadSourcePage(p, true)
+	}
+}
+
+// sourceTools 是右半：图源内搜索、筛选、图源设置。
+func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
+	t := c.Theme()
+	ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
+		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
+		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
+		in := ui.TextInput(c.Key("q"), &p.input).Label("在"+p.src.name+"里搜").Placeholder("在"+p.src.name+"里搜").
+			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
+		if in.Submitted() {
+			a.searchSource(p, p.input)
 		}
 	})
+	a.sourceFilterButton(c, p)
+	if iconPill(c, "图源设置", iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
+		a.openSourcePreferences(p.src.id)
+		a.prefsOpen = true
+	}
+
 }
 
 // cardMenu 是图源和搜索结果里一部漫画的右键菜单；已在书库的那部换成移出书库（点两次确认）。

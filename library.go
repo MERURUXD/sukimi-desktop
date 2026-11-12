@@ -719,113 +719,150 @@ func (a *app) libraryBar(c *ui.Context) {
 	if len(a.mangas) == 0 || a.shelfCtrlY == 0 {
 		return
 	}
-	stickyBar(c, a.shelfStuck(), a.shelfCtrlY, func() { a.libraryControls(c) })
+	stickyBar(c, a.shelfStuck(), a.shelfCtrlY, barGroupW(searchMinW, sortMinW, ctrlH, ctrlH, ctrlH), func() { a.libraryTabs(c) }, func() { a.libraryTools(c) })
 }
 
 // stickyBar 是书库、更新页标题下面那行控件：平时盖在列表第 0 行留的位置 y 上（按上一帧的位置跟着滚），
-// 吸住后变成顶上的玻璃条，和窗口按钮同一高度，右边让出窗口按钮的位置。
-// 吸住前后是同一个元素，在玻璃条里打字、筛到列表回顶也不丢焦点。
-// 画在拖动条上面才点得到，所以吸住后自己的空白处也能拖窗口。
-func stickyBar(c *ui.Context, stuck bool, y float32, controls func()) {
-	bar := ui.Row(c).Absolute().Left(pageLeft - shelfPad).Height(barH).Padding(shelfPad).Radius(barH / 2)
+// 吸住后贴到顶上、和窗口按钮同一高度，右边让出窗口按钮的位置。
+// 吸住后左右两组各是一颗玻璃胶囊，中间空着露出内容：大屏上整条通栏的玻璃又细又长，不好看。
+// 吸住前后是同一棵元素树，只换材质和位置，在玻璃里打字、筛到列表回顶也不丢焦点。
+// 画在拖动条上面才点得到，所以胶囊自己的空白处能拖窗口，中间的空隙透给下面的拖动条。
+//
+// rightMin 是右边那组里的控件都缩到底时这组的宽（barGroupW 算），0 是这组不缩。
+func stickyBar(c *ui.Context, stuck bool, y, rightMin float32, left, right func()) {
+	bar := ui.Row(c).Absolute().Left(pageLeft - shelfPad).Height(barH).Gap(stickyGap).PassThrough()
 	if stuck {
-		navGlass(bar.Top(edge).Right(capsRoom).DragWindow())
+		bar.Top(edge).Right(capsRoom)
 	} else {
 		bar.Top(y - shelfPad).Right(shelfRight - shelfPad)
 	}
-	bar.Children(controls)
+	group := func(key string, kids func()) ui.Element {
+		// 玻璃的 1 像素边算在尺寸里，没吸住时也留着这道透明边，吸住那一下控件不跳
+		g := ui.Row(c.Key(key)).Height(barH).Padding(shelfPad-1).Gap(8).AlignItems(ui.Center).
+			Radius(capsR).Border(1, ui.Transparent)
+		if stuck {
+			g.Material(liquid{}).DragWindow()
+		}
+		return g.Children(kids)
+	}
+	bar.Children(func() {
+		// 窗口窄了右边那组先让（权重大得多），让到里面的控件都缩到底为止；再窄就裁左边这组。
+		// 行默认不比内容窄，要给了最小宽度并裁掉左右，里面控件的缩小才触发。
+		// 只裁左右，玻璃按钮悬停、按下时微微胀大的那点上下要留着。
+		group("left", left).Shrink(1).MinWidth(0).ClipX()
+		ui.Box(c).Grow(1).PassThrough()
+		if r := group("right", right); rightMin > 0 {
+			r.Shrink(1000).MinWidth(rightMin).ClipX()
+		} else {
+			r.Shrink(0)
+		}
+	})
 }
 
-// 窄窗口里控件行放不下时按这个顺序让：先是作品数，再是搜索框缩到 searchMinW，
-// 最后排序按钮只剩图标。权重越大缩得越快（缩的量还要乘各自的宽度）。
+// stickyGap 是吸顶的两颗胶囊挤到一起时中间至少留的空。
+const stickyGap = 8
+
+// barGroupW 是控件行里一组控件的宽：各控件的宽加间距，再加两头的内边距。
+func barGroupW(widths ...float32) float32 {
+	w := float32(2*shelfPad + 8*(len(widths)-1))
+	for _, x := range widths {
+		w += x
+	}
+	return w
+}
+
+// 窄窗口里控件行放不下时按这个顺序让：先是搜索框缩到 searchMinW，再是排序按钮只剩图标，
+// 最后才轮到左边那组的作品数。权重越大缩得越快（缩的量还要乘各自的宽度）。
 const (
 	searchW    = 180
 	searchMinW = 98
 	sortMinW   = 45 // 内边距 12×2、图标 15、间距 6，字被缩没之后的宽度
 )
 
-// libraryControls 是书库标题下面那行：分类、作品数，右边是搜索、排序、筛选、多选、检查更新。
-func (a *app) libraryControls(c *ui.Context) {
+// libraryTabs 是书库标题下面那行的左半：分类和作品数。
+func (a *app) libraryTabs(c *ui.Context) {
 	t := c.Theme()
-	// ClipX：行默认不比内容窄，不裁的话下面的缩小根本不触发，控件会直接画到条外面、盖住窗口按钮。
-	// 只裁左右，玻璃按钮悬停、按下时微微胀大的那点上下要留着。
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
-		if tabs := a.cache.tabs; tabs != nil {
-			i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
-			names := make([]string, len(tabs))
-			for k, t := range tabs {
-				names[k] = t.name
-			}
-			if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Shrink(0).Changed() {
-				a.shelf.category = tabs[i].id
-				a.shelfList.ScrollTo(0, ui.Start)
-			}
+	if tabs := a.cache.tabs; tabs != nil {
+		i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
+		names := make([]string, len(tabs))
+		for k, t := range tabs {
+			names[k] = t.name
 		}
-		count := strconv.Itoa(len(a.visible)) + " 部"
-		if a.shelf.query != "" {
-			count = "找到 " + count
+		if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Shrink(0).Changed() {
+			a.shelf.category = tabs[i].id
+			a.shelfList.ScrollTo(0, ui.Start)
 		}
-		// 自己撑开代替 Spacer：作品数缩到 0 时少一道间距。省略号换成空格，缩没时不留一个孤零零的「…」。
-		ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Margin(0, 0, 0, 4).Grow(1).MinWidth(0).Ellipsis(" ").Shrink(1000)
-		ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-			// 去掉输入框自己的底和边，用外面这层胶囊
-			ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("在书库里找").
-				Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-		})
-		ls := librarySorts[sortIndex(a.shelf.sort)]
-		icon := iconSortAsc
-		if a.shelf.desc {
-			icon = iconSortDesc
-		}
-		// 按钮默认不缩，这里要它在搜索框缩到底之后才缩，所以权重取很小（不能是 0）。
-		sort := ui.ButtonBase(c).Label("排序").Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
-		if a.menus["sort"] == nil {
-			sort.Tooltip("排序：" + ls.label)
-		}
-		face := func() {
-			ui.Icon(c, icon).Size(15, 15).Shrink(0)
-			// 字不换行不省略，外面一层裁左右：按钮比字宽哪怕只窄一丁点，省略号也会把整个字截掉；这样只是看不见那一丁点
-			ui.Row(c).MinWidth(0).ClipX().Children(func() {
-				ui.Text(c, ls.label).FontSize(fontBody).NoWrap()
-			})
-		}
-		glassButton(sort, t, false).Children(face)
-		var items []menuChoice
-		for _, s := range librarySorts {
-			items = append(items, menuChoice{label: s.label, on: s.key == ls.key, do: func() {
-				a.shelf.sort, a.shelf.desc = s.key, s.desc
-				a.saveSort()
-			}})
-		}
-		for _, dir := range []struct {
-			label string
-			desc  bool
-		}{{"升序", false}, {"降序", true}} {
-			items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
-				a.shelf.desc = dir.desc
-				a.saveSort()
-			}})
-		}
-		// 水滴里画按钮的那一份，宽度照按钮，缩没了字的窄按钮里也只剩图标
-		glyph := func() {
-			ui.Row(c).Width(sort.Bounds().W).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(face)
-		}
-		a.choiceMenu(c, "sort", sort, ui.AnchorTopEnd, "排序方式", popSource{glass: true, glyph: glyph}, items)
-		a.filterButton(c)
-		multi := glassButton(iconPill(c, "多选", iconMulti).Size(ctrlH, ctrlH).Shrink(0).Checked(a.picking), t, a.picking)
-		if multi.Clicked() {
-			a.togglePicking()
-		}
-		check := iconPill(c, "检查更新", iconRefresh).Size(ctrlH, ctrlH).Shrink(0)
-		if a.job != nil && a.job.running {
-			check.Disabled(true).Tooltip("正在检查更新")
-		}
-		if check.Clicked() {
-			a.checkUpdates()
-			c.Toast("开始检查更新，结果在「更新」里看")
-		}
+	}
+	count := strconv.Itoa(len(a.visible)) + " 部"
+	if a.shelf.query != "" {
+		count = "找到 " + count
+	}
+	// 省略号换成空格，缩没时不留一个孤零零的「…」。右边的空是玻璃胶囊里字离圆角的距离。
+	ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Margin(0, 10, 0, 4).MinWidth(0).Ellipsis(" ").Shrink(1000)
+}
+
+// libraryTools 是右半：搜索、排序、筛选、多选、检查更新。
+func (a *app) libraryTools(c *ui.Context) {
+	t := c.Theme()
+	ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
+		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
+		// 去掉输入框自己的底和边，用外面这层胶囊
+		ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("在书库里找").
+			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 	})
+	ls := librarySorts[sortIndex(a.shelf.sort)]
+	icon := iconSortAsc
+	if a.shelf.desc {
+		icon = iconSortDesc
+	}
+	// 按钮默认不缩，这里要它在搜索框缩到底之后才缩，所以权重取很小（不能是 0）。
+	sort := ui.ButtonBase(c).Label("排序").Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
+	if a.menus["sort"] == nil {
+		sort.Tooltip("排序：" + ls.label)
+	}
+	face := func() {
+		ui.Icon(c, icon).Size(15, 15).Shrink(0)
+		// 字不换行不省略，外面一层裁左右：按钮比字宽哪怕只窄一丁点，省略号也会把整个字截掉；这样只是看不见那一丁点
+		ui.Row(c).MinWidth(0).ClipX().Children(func() {
+			ui.Text(c, ls.label).FontSize(fontBody).NoWrap()
+		})
+	}
+	glassButton(sort, t, false).Children(face)
+	var items []menuChoice
+	for _, s := range librarySorts {
+		items = append(items, menuChoice{label: s.label, on: s.key == ls.key, do: func() {
+			a.shelf.sort, a.shelf.desc = s.key, s.desc
+			a.saveSort()
+		}})
+	}
+	for _, dir := range []struct {
+		label string
+		desc  bool
+	}{{"升序", false}, {"降序", true}} {
+		items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
+			a.shelf.desc = dir.desc
+			a.saveSort()
+		}})
+	}
+	// 水滴里画按钮的那一份，宽度照按钮，缩没了字的窄按钮里也只剩图标
+	glyph := func() {
+		ui.Row(c).Width(sort.Bounds().W).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(face)
+	}
+	a.choiceMenu(c, "sort", sort, ui.AnchorTopEnd, "排序方式", popSource{glass: true, glyph: glyph}, items)
+	a.filterButton(c)
+	multi := glassButton(iconPill(c, "多选", iconMulti).Size(ctrlH, ctrlH).Shrink(0).Checked(a.picking), t, a.picking)
+	if multi.Clicked() {
+		a.togglePicking()
+	}
+	check := iconPill(c, "检查更新", iconRefresh).Size(ctrlH, ctrlH).Shrink(0)
+	if a.job != nil && a.job.running {
+		check.Disabled(true).Tooltip("正在检查更新")
+	}
+	if check.Clicked() {
+		a.checkUpdates()
+		c.Toast("开始检查更新，结果在「更新」里看")
+	}
+
 }
 
 // saveSort 记住排序，下次打开还是这样排；分类和筛选不记。

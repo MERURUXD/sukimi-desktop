@@ -349,76 +349,76 @@ func (a *app) downloadsBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&q.list, q.ctrlY)
-	stickyBar(c, stuck, q.ctrlY, func() { a.downloadsControls(c, q, stuck) })
+	stickyBar(c, stuck, q.ctrlY, 0, func() { a.downloadsStatus(c, q, stuck) }, func() { a.downloadsTools(c, q) })
 }
 
-// downloadsControls：左边是状态点和几话在下、排队、失败，右边是全部暂停 / 继续和「更多」。
-// 清空队列收在「更多」里：一下删掉所有排队的，不放在顺手就能点到的地方。
-func (a *app) downloadsControls(c *ui.Context, q *downloads, stuck bool) {
+// downloadsStatus 是控件行的左半：状态点和几话在下、排队、失败。
+func (a *app) downloadsStatus(c *ui.Context, q *downloads, stuck bool) {
 	t := c.Theme()
 	n := q.counts()
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
-		status := ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center)
-		if stuck {
-			status.Padding(0, 0, 0, 10)
+	barStatus(c, stuck).Children(func() {
+		dot := t.TextMuted
+		if q.running && n[api.DownloadStateDownloading] > 0 {
+			dot = t.Success
 		}
-		status.Children(func() {
-			dot := t.TextMuted
-			if q.running && n[api.DownloadStateDownloading] > 0 {
-				dot = t.Success
-			}
-			ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
-			var parts []string
-			if k := n[api.DownloadStateDownloading]; k > 0 {
-				if q.running {
-					parts = append(parts, strconv.Itoa(k)+" 话下载中")
-				} else {
-					parts = append(parts, "已暂停")
-				}
-			}
-			if k := n[api.DownloadStateQueued]; k > 0 {
-				parts = append(parts, strconv.Itoa(k)+" 话排队")
-			}
-			if k := n[api.DownloadStateError]; k > 0 {
-				parts = append(parts, strconv.Itoa(k)+" 话失败")
-			}
-			if len(parts) == 0 {
-				parts = []string{"队列是空的"}
-			}
-			ui.Text(c, strings.Join(parts, " · ")).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
-		})
-		// 主按钮没有封面可跟，用正文色（深色白、浅色墨）
-		label := "全部暂停"
-		if !q.running {
-			label = "全部继续"
-		}
-		main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0).Background(t.Accent).
-			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-		if main.Hovered() {
-			main.Background(t.AccentHover)
-		}
-		if main.Clicked() {
-			kind := downloadStart
+		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
+		var parts []string
+		if k := n[api.DownloadStateDownloading]; k > 0 {
 			if q.running {
-				kind = downloadStop
+				parts = append(parts, strconv.Itoa(k)+" 话下载中")
+			} else {
+				parts = append(parts, "已暂停")
 			}
-			a.runDownload(downloadCommand{kind: kind})
 		}
-		more := iconPill(c, "更多", iconMore).Size(ctrlH, ctrlH).Shrink(0)
-		if more.Clicked() {
-			var items []menuItem
-			if k := n[api.DownloadStateQueued]; k > 0 {
-				ids := q.ids(api.DownloadStateQueued)
-				items = append(items, menuItem{label: "清空队列（" + strconv.Itoa(k) + " 话）", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
-			}
-			if ids := q.ids(api.DownloadStateError); len(ids) > 0 {
-				items = append(items, menuItem{label: "重试全部失败", do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
-			}
-			if ids := q.ids(api.DownloadStateFinished); len(ids) > 0 {
-				items = append(items, menuItem{label: "删除已下载的章节", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
-			}
-			items = append(items, menuItem{label: "在书库查看已下载", do: a.showDownloadedLibrary})
-			a.openMenuBelow(more, "dlmore", "下载队列的更多操作", items)
+		if k := n[api.DownloadStateQueued]; k > 0 {
+			parts = append(parts, strconv.Itoa(k)+" 话排队")
 		}
+		if k := n[api.DownloadStateError]; k > 0 {
+			parts = append(parts, strconv.Itoa(k)+" 话失败")
+		}
+		if len(parts) == 0 {
+			parts = []string{"队列是空的"}
+		}
+		ui.Text(c, strings.Join(parts, " · ")).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 	})
+}
+
+// downloadsTools 是右半：全部暂停 / 继续和「更多」。
+// 清空队列收在「更多」里：一下删掉所有排队的，不放在顺手就能点到的地方。
+func (a *app) downloadsTools(c *ui.Context, q *downloads) {
+	t := c.Theme()
+	n := q.counts()
+	// 主按钮没有封面可跟，用正文色（深色白、浅色墨）
+	label := "全部暂停"
+	if !q.running {
+		label = "全部继续"
+	}
+	main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0).Background(t.Accent).
+		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
+	if main.Hovered() {
+		main.Background(t.AccentHover)
+	}
+	if main.Clicked() {
+		kind := downloadStart
+		if q.running {
+			kind = downloadStop
+		}
+		a.runDownload(downloadCommand{kind: kind})
+	}
+	more := iconPill(c, "更多", iconMore).Size(ctrlH, ctrlH).Shrink(0)
+	if more.Clicked() {
+		var items []menuItem
+		if k := n[api.DownloadStateQueued]; k > 0 {
+			ids := q.ids(api.DownloadStateQueued)
+			items = append(items, menuItem{label: "清空队列（" + strconv.Itoa(k) + " 话）", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
+		}
+		if ids := q.ids(api.DownloadStateError); len(ids) > 0 {
+			items = append(items, menuItem{label: "重试全部失败", do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
+		}
+		if ids := q.ids(api.DownloadStateFinished); len(ids) > 0 {
+			items = append(items, menuItem{label: "删除已下载的章节", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+		}
+		items = append(items, menuItem{label: "在书库查看已下载", do: a.showDownloadedLibrary})
+		a.openMenuBelow(more, "dlmore", "下载队列的更多操作", items)
+	}
 }

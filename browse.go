@@ -501,33 +501,34 @@ func (a *app) browseBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&b.list, b.ctrlY)
-	stickyBar(c, stuck, b.ctrlY, func() { a.browseControls(c, b) })
+	stickyBar(c, stuck, b.ctrlY, barGroupW(searchMinW, ctrlH), func() { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
 }
 
-// browseControls：图源 / 扩展分段，语言，右边是搜索；扩展分段多一个仓库按钮。
-func (a *app) browseControls(c *ui.Context, b *browse) {
-	ui.Row(c).Grow(1).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
-		ext := "扩展"
-		if n := b.updates(); n > 0 {
-			ext += " " + strconv.Itoa(n) // 有几个扩展能更新
-		}
-		if capsuleTabs(c.Key("tab"), &b.tab, "图源", ext).Label("浏览内容").Shrink(0).Margin(0, 8, 0, 0).Changed() {
-			b.query = ""
-			b.list.ScrollTo(0, ui.Start)
-		}
-		if b.tab == 0 {
-			langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs())
-		} else {
-			langPicker(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs())
-		}
-		ui.Spacer(c)
-		placeholder := "找图源"
-		if b.tab == 1 {
-			placeholder = "找扩展"
-		}
-		searchBox(c, &b.query, placeholder, 180)
-		if b.tab == 1 && iconPill(c, "扩展仓库", iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
-			a.section, a.settingsTab = sectionSettings, "sources"
-		}
-	})
+// browseTabs 是控件行的左半：图源 / 扩展分段和语言。
+func (a *app) browseTabs(c *ui.Context, b *browse) {
+	ext := "扩展"
+	if n := b.updates(); n > 0 {
+		ext += " " + strconv.Itoa(n) // 有几个扩展能更新
+	}
+	if capsuleTabs(c.Key("tab"), &b.tab, "图源", ext).Label("浏览内容").Shrink(0).Margin(0, 8, 0, 0).Changed() {
+		b.query = ""
+		b.list.ScrollTo(0, ui.Start)
+	}
+	if b.tab == 0 {
+		langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs())
+	} else {
+		langPicker(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs())
+	}
+}
+
+// browseTools 是右半：搜索；扩展分段多一个仓库按钮。
+func (a *app) browseTools(c *ui.Context, b *browse) {
+	placeholder := "找图源"
+	if b.tab == 1 {
+		placeholder = "找扩展"
+	}
+	searchBox(c, &b.query, placeholder, 180)
+	if b.tab == 1 && iconPill(c, "扩展仓库", iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
+		a.section, a.settingsTab = sectionSettings, "sources"
+	}
 }
