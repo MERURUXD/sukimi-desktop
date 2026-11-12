@@ -49,6 +49,15 @@ type search struct {
 	lang    langFilter
 	list    ui.ListState
 	ctrlY   float32
+	cols    int // 每组一行几个，按上一帧的宽度算（tileCols），和书库的格子一样大
+}
+
+// perRow 是每组一行放几个结果；宽度还没量到时先按 6 个。
+func (s *search) perRow() int {
+	if s.cols > 0 {
+		return s.cols
+	}
+	return 6
 }
 
 // startSearch 用侧栏框里的词搜所有图源。
@@ -183,14 +192,14 @@ func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 	return groups, waiting, none
 }
 
-// libraryHits 是书库里书名或作者对得上的，最多 6 部。
-func (a *app) libraryHits(q string) []*manga {
+// libraryHits 是书库里书名或作者对得上的，最多 n 部（一行放得下的）。
+func (a *app) libraryHits(q string, n int) []*manga {
 	q = strings.ToLower(q)
 	var out []*manga
 	for _, m := range a.mangas {
 		if strings.Contains(m.search, q) {
 			out = append(out, m)
-			if len(out) == 6 {
+			if len(out) == n {
 				break
 			}
 		}
@@ -208,7 +217,7 @@ func (a *app) searchView(c *ui.Context) {
 		return
 	}
 	a.searchSources(s)
-	lib := a.libraryHits(s.q)
+	lib := a.libraryHits(s.q, s.perRow())
 	groups, _, none := s.shown()
 	n := 1 + 1 + len(groups) + 1
 	ui.List(c, &s.list, n, func(i int) {
@@ -237,7 +246,7 @@ func (a *app) searchView(c *ui.Context) {
 	}).Grow(1)
 }
 
-// searchGroup 是一个图源（h 为 nil 时是书库）的一组：头行、一行最多 6 个结果，或骨架、失败和重试。
+// searchGroup 是一个图源（h 为 nil 时是书库）的一组：头行、一行结果（个数同书库一排的格数），或骨架、失败和重试。
 func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) {
 	t := c.Theme()
 	name, sub := "书库", strconv.Itoa(len(lib))+" 部"
@@ -255,9 +264,14 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 			sub = ""
 		}
 	}
-	ui.Column(c).Padding(28, shelfRight, 0, pageLeft).Gap(10).Children(func() {
+	group := ui.Column(c).Padding(28, shelfRight, 0, pageLeft).Gap(10)
+	if w := group.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
+		s.cols = tileCols(w)
+	}
+	cols := s.perRow()
+	group.Children(func() {
 		var right func()
-		if h != nil && h.state == searchOK && (h.more || len(h.items) > 6) {
+		if h != nil && h.state == searchOK && (h.more || len(h.items) > cols) {
 			right = func() {
 				all := ui.ButtonBase(c).Label("在 "+name+" 里查看全部").Height(28).Padding(0, 4).Gap(2).AlignItems(ui.Center).
 					TextColor(t.TextMuted).Children(func() {
@@ -274,12 +288,12 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 		sectionHead(c, name, sub, right)
 		switch {
 		case h == nil || h.state == searchOK:
-			ui.Row(c).Gap(20).AlignItems(ui.Start).Children(func() {
+			ui.Row(c).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
 				items := lib
 				if h != nil {
 					items = h.items
 				}
-				for k := range 6 {
+				for k := range cols {
 					if k >= len(items) {
 						ui.Box(c).Grow(1).Basis(0)
 						continue
@@ -299,8 +313,8 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 			})
 		case h.state == searchWait:
 			// 骨架：封面和一条字的位置，不做呼吸动画
-			ui.Row(c).Gap(20).IgnoreInput(true).Children(func() {
-				for range 6 {
+			ui.Row(c).Gap(tileGapX).IgnoreInput(true).Children(func() {
+				for range cols {
 					ui.Column(c).Grow(1).Basis(0).Gap(10).Children(func() {
 						ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Background(fillColor(t))
 						ui.Box(c).Width(90).Height(12).Radius(6).Background(fillColor(t))
