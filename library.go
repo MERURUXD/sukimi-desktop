@@ -462,16 +462,25 @@ func (a *app) tabs(def int) []tab {
 	return tabs
 }
 
-// 书库网格照设计稿：每格至少这么宽，横竖的空
+// 书库和图源的封面网格：每格至少多宽、横竖的空。
+// 最小格宽跟着内容区变宽从 tileMinW 涨到 tileMaxW（tileCols）：定死一个数的话，
+// 照顾了窄窗口（860 宽要排下 3 格）大屏上就一排十来格太密，照顾了大屏窄窗口又只剩两格。
 const (
 	tileMinW = 150
-	tileGapX = 20
-	tileGapY = 28
+	tileMaxW = 200
+	tileGapX = 24
+	tileGapY = 32
 	// 书库页的上边距和右边距；右上角的窗口按钮浮在标题行右边，不占位置
 	shelfTop   = 34
 	shelfRight = 32
 	shelfPad   = barPad // 控件条的内边距，条高 barH 里剩下 ctrlH 给控件
 )
+
+// tileCols 是内容区宽 w 时一排几格：2048 宽的窗口 8 格，1280 宽 5 格，最窄的 860 宽 3 格。
+func tileCols(w float32) int {
+	least := min(max(tileMinW+(w-600)/30, tileMinW), tileMaxW)
+	return max(1, int((w+tileGapX)/(least+tileGapX)))
+}
 
 // libraryView 整页是一个列表：第 0 行是标题和控件，之后每行一排封面，最后留出「最近在读」条的高度。
 // 用 List 自己排格子而不用 GridView：要知道标题滚没滚出去，控件才能吸顶变成玻璃条。
@@ -492,7 +501,7 @@ func (a *app) libraryView(c *ui.Context) {
 	box := ui.Box(c).Grow(1)
 	// 一排几格按上一帧的宽度算
 	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
-		a.shelfCols = max(1, int((w+tileGapX)/(tileMinW+tileGapX)))
+		a.shelfCols = tileCols(w)
 	}
 	cols := max(a.shelfCols, 1)
 	rows := (len(a.visible) + cols - 1) / cols

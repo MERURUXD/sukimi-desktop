@@ -102,7 +102,7 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	}
 }
 
-// 大屏上吸顶的控件拆成左右两颗胶囊，中间空着露出内容
+// 大屏上吸顶的控件拆成左右两颗胶囊，中间空着露出内容；封面不随窗口变宽越排越密
 func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 60
@@ -115,5 +115,8 @@ func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
 	search, ok := h.tt.Find("搜索")
 	if !ok || search.X < 1200 || search.Y > dragH {
 		t.Fatalf("吸住后搜索框在 %+v，应贴着右上角的窗口按钮", search)
+	}
+	if h.a.shelfCols != 8 {
+		t.Errorf("2048 宽一排 %d 格，应是 8 格", h.a.shelfCols)
 	}
 }

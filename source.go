@@ -173,7 +173,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 	t := c.Theme()
 	box := ui.Box(c).Grow(1)
 	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
-		p.cols = max(1, int((w+tileGapX)/(tileMinW+tileGapX)))
+		p.cols = tileCols(w)
 	}
 	cols := max(p.cols, 1)
 	rows := (len(p.items) + cols - 1) / cols
