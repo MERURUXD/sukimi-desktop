@@ -371,7 +371,7 @@ func (a *app) historyBar(c *ui.Context) {
 	}
 	stuck := barStuck(&h.list, h.ctrlY)
 	// 左边是范围，右边是搜索，不放统计数字
-	stickyBar(c, stuck, h.ctrlY, barGroupW(searchMinW), func() {
+	stickyBar(c, stuck, h.ctrlY, barGroupW(searchMinW), func(float32) {
 		if capsuleTabs(c.Key("range"), &h.seg, "全部", "未读完").Label("范围").Shrink(0).Changed() {
 			h.list.ScrollTo(0, ui.Start)
 		}

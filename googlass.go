@@ -37,17 +37,17 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	if !p.Accelerated() && !glassShaderOnCPU {
 		// 没有 GPU 时面板是 paintGlassCheap 画的；这里两块各画各的，不粘
 		at := func(rc ui.Rect) ui.Rect { return ui.Rect{X: box.X + rc.X, Y: box.Y + rc.Y, W: rc.W, H: rc.H} }
-		paintGlassCheap(p, at(g.platter), [4]float32{r, r, r, r}, g.hover, ui.Color{})
+		paintGlassCheap(p, at(g.platter), [4]float32{r, r, r, r}, g.hover, ui.Color{}, 1)
 		if g.drop.W > 0 && g.drop.H > 0 {
 			dr := g.dropR
-			paintGlassCheap(p, at(g.drop), [4]float32{dr, dr, dr, dr}, g.hover, ui.Color{})
+			paintGlassCheap(p, at(g.drop), [4]float32{dr, dr, dr, dr}, g.hover, ui.Color{}, 1)
 		}
 		return
 	}
 	paintGlass(p, box, glassShape{
 		platter: g.platter, radii: [4]float32{r, r, r, r},
 		drop: g.drop, dropRadius: g.dropR, merge: g.merge,
-	}, g.hover, ui.Color{})
+	}, g.hover, ui.Color{}, 1)
 }
 
 // gooBounds 是包住两块的盒子（相对它们所在的坐标），多留出粘连鼓出来的地方和外侧暗线。

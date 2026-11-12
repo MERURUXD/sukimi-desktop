@@ -349,14 +349,14 @@ func (a *app) downloadsBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&q.list, q.ctrlY)
-	stickyBar(c, stuck, q.ctrlY, 0, func() { a.downloadsStatus(c, q, stuck) }, func() { a.downloadsTools(c, q) })
+	stickyBar(c, stuck, q.ctrlY, 0, func(k float32) { a.downloadsStatus(c, q, k) }, func() { a.downloadsTools(c, q) })
 }
 
 // downloadsStatus 是控件行的左半：状态点和几话在下、排队、失败。
-func (a *app) downloadsStatus(c *ui.Context, q *downloads, stuck bool) {
+func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
 	t := c.Theme()
 	n := q.counts()
-	barStatus(c, stuck).Children(func() {
+	barStatus(c, k).Children(func() {
 		dot := t.TextMuted
 		if q.running && n[api.DownloadStateDownloading] > 0 {
 			dot = t.Success

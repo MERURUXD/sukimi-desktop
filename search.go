@@ -347,11 +347,11 @@ func (a *app) searchBar(c *ui.Context) {
 	}
 	stuck := barStuck(&s.list, s.ctrlY)
 	// 左边是还在找几个图源，右边按语言筛
-	stickyBar(c, stuck, s.ctrlY, 0, func() {
+	stickyBar(c, stuck, s.ctrlY, 0, func(k float32) {
 		t := c.Theme()
 		groups, waiting, none := s.shown()
 		total := len(groups) + len(none)
-		barStatus(c, stuck).Children(func() {
+		barStatus(c, k).Children(func() {
 			text := "找完了 " + strconv.Itoa(total) + " 个图源"
 			if waiting > 0 || s.pending {
 				ui.Spinner(c).Size(13, 13)

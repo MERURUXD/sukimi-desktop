@@ -728,7 +728,7 @@ func (a *app) libraryBar(c *ui.Context) {
 	if len(a.mangas) == 0 || a.shelfCtrlY == 0 {
 		return
 	}
-	stickyBar(c, a.shelfStuck(), a.shelfCtrlY, barGroupW(searchMinW, sortMinW, ctrlH, ctrlH, ctrlH), func() { a.libraryTabs(c) }, func() { a.libraryTools(c) })
+	stickyBar(c, a.shelfStuck(), a.shelfCtrlY, barGroupW(searchMinW, sortMinW, ctrlH, ctrlH, ctrlH), func(float32) { a.libraryTabs(c) }, func() { a.libraryTools(c) })
 }
 
 // stickyBar 是书库、更新页标题下面那行控件：平时盖在列表第 0 行留的位置 y 上（按上一帧的位置跟着滚），
@@ -738,19 +738,28 @@ func (a *app) libraryBar(c *ui.Context) {
 // 画在拖动条上面才点得到，所以胶囊自己的空白处能拖窗口，中间的空隙透给下面的拖动条。
 //
 // rightMin 是右边那组里的控件都缩到底时这组的宽（barGroupW 算），0 是这组不缩。
-func stickyBar(c *ui.Context, stuck bool, y, rightMin float32, left, right func()) {
+func stickyBar(c *ui.Context, stuck bool, y, rightMin float32, left func(k float32), right func()) {
 	bar := ui.Row(c).Absolute().Left(pageLeft - shelfPad).Height(barH).Gap(stickyGap).PassThrough()
+	// 过渡跟着滚动走而不是按时间，往回滚原路退回去：
+	// 右边那组先从页面右边距让到窗口按钮旁（slide），赶在控件行升进窗口按钮那一带之前让完，不压着它；
+	// 之后玻璃淡入（k），吸住时正好显全。
+	slide, k := stickyProgress(c, stuck, y)
+	bar.Right(lerp(shelfRight-shelfPad, capsRoom, slide))
 	if stuck {
-		bar.Top(edge).Right(capsRoom)
+		bar.Top(edge)
 	} else {
-		bar.Top(y - shelfPad).Right(shelfRight - shelfPad)
+		bar.Top(y - shelfPad)
 	}
 	group := func(key string, kids func()) ui.Element {
 		// 玻璃的 1 像素边算在尺寸里，没吸住时也留着这道透明边，吸住那一下控件不跳
 		g := ui.Row(c.Key(key)).Height(barH).Padding(shelfPad-1).Gap(8).AlignItems(ui.Center).
 			Radius(capsR).Border(1, ui.Transparent)
 		if stuck {
-			g.Material(liquid{}).DragWindow()
+			g.DragWindow()
+		}
+		if k > 0 {
+			// 淡的是玻璃自己（材质里），控件不跟着变淡
+			g.Material(liquid{gone: 1 - k})
 		}
 		return g.Children(kids)
 	}
@@ -758,7 +767,7 @@ func stickyBar(c *ui.Context, stuck bool, y, rightMin float32, left, right func(
 		// 窗口窄了右边那组先让（权重大得多），让到里面的控件都缩到底为止；再窄就裁左边这组。
 		// 行默认不比内容窄，要给了最小宽度并裁掉左右，里面控件的缩小才触发。
 		// 只裁左右，玻璃按钮悬停、按下时微微胀大的那点上下要留着。
-		group("left", left).Shrink(1).MinWidth(0).ClipX()
+		group("left", func() { left(k) }).Shrink(1).MinWidth(0).ClipX()
 		ui.Box(c).Grow(1).PassThrough()
 		if r := group("right", right); rightMin > 0 {
 			r.Shrink(1000).MinWidth(rightMin).ClipX()
@@ -766,6 +775,29 @@ func stickyBar(c *ui.Context, stuck bool, y, rightMin float32, left, right func(
 			r.Shrink(0)
 		}
 	})
+}
+
+// 吸顶过渡按控件行离吸住还差多远（d）分两段。各页控件行停在页首时 d 都是 72（TestStickyBarRestsClear 守着），
+// 两段都得在这以内，停着的时候才没有残留。
+const (
+	stickySlideFrom = 68   // 右边那组从这里开始往左让
+	stickySlideTo   = barH // 让完：再往上控件行就进了窗口按钮那一带
+	stickyGlassFrom = 40   // 玻璃从这里开始淡入，到 0（吸住）显全
+)
+
+// stickyProgress 是控件行吸住的程度，各 0 到 1：slide 是右边那组让出窗口按钮让了多少，glass 是玻璃显了多少。
+// y 是给控件留的位置上一帧在窗口里的高度；系统要求减少动画时不做中间那段。
+func stickyProgress(c *ui.Context, stuck bool, y float32) (slide, glass float32) {
+	if stuck {
+		return 1, 1
+	}
+	if c.Preferences().ReduceMotion {
+		return 0, 0
+	}
+	// 两头缓一点，开始和到位都不突然
+	smooth := func(k float32) float32 { k = clamp01(k); return k * k * (3 - 2*k) }
+	d := y - shelfPad - edge
+	return smooth((stickySlideFrom - d) / (stickySlideFrom - stickySlideTo)), smooth(1 - d/stickyGlassFrom)
 }
 
 // stickyGap 是吸顶的两颗胶囊挤到一起时中间至少留的空。

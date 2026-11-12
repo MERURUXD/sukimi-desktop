@@ -120,3 +120,74 @@ func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
 		t.Errorf("2048 宽一排 %d 格，应是 8 格", h.a.shelfCols)
 	}
 }
+
+// 控件行往顶上滚时右边那组跟着滚动往左让，赶在升进窗口按钮那一带之前让完；减少动画时不做中间那段
+func TestStickyBarFollowsScroll(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 60
+	h.tt.SetSize(1280, 500)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	right := func() float32 {
+		r, ok := h.tt.Find("检查更新")
+		if !ok {
+			t.Fatal("没有检查更新")
+		}
+		return r.X + r.W
+	}
+	rest := right()
+	h.tt.Wheel(700, 300, 0, 16)
+	h.tt.Advance(time.Second)
+	if h.a.shelfStuck() || right() != rest {
+		t.Fatalf("减少动画时没吸住就动了：%v → %v", rest, right())
+	}
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Advance(time.Second)
+	mid := right()
+	if !(mid < rest && mid > 1280-capsRoom) {
+		t.Errorf("让到一半时右缘在 %v，应在停着的 %v 和窗口按钮左边 %v 之间", mid, rest, 1280-capsRoom)
+	}
+	// 控件行的顶刚到窗口按钮的底：这时已经让完
+	h.tt.Wheel(700, 300, 0, 14)
+	h.tt.Advance(time.Second)
+	if d := h.a.shelfCtrlY - shelfPad - edge; d > barH || h.a.shelfStuck() {
+		t.Fatalf("没滚到窗口按钮那一带的边上：d=%v", d)
+	}
+	if at := right(); at > 1280-capsRoom {
+		t.Errorf("控件行进窗口按钮那一带时右缘在 %v，压着窗口按钮（左边 %v）", at, 1280-capsRoom)
+	}
+}
+
+// 各页停在页首时控件行离吸住的距离都在过渡起点之外：没有残留的玻璃，右边那组也没偏
+func TestStickyBarRestsClear(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 20
+	h.tt.SetSize(1280, 800)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	check := func(page string, y float32) {
+		t.Helper()
+		h.tt.Advance(time.Second)
+		if d := y - shelfPad - edge; d <= stickySlideFrom {
+			t.Errorf("%s 停在页首时控件行离吸住 %v，应大于 %v", page, d, stickySlideFrom)
+		}
+	}
+	check("书库", h.a.shelfCtrlY)
+	h.click("更新")
+	h.tt.Advance(time.Second)
+	check("更新", h.a.updates.ctrlY)
+	h.click("历史")
+	h.tt.Advance(time.Second)
+	check("历史", h.a.history.ctrlY)
+	h.click("浏览")
+	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	h.tt.Advance(time.Second)
+	check("浏览", h.a.browse.ctrlY)
+	h.click("打开图源 青空漫画")
+	h.tt.Advance(time.Second)
+	check("图源", h.a.browse.open.ctrlY)
+	h.typeInto("搜索漫画（所有图源）", "作品")
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Advance(time.Second)
+	check("搜索", h.a.search.ctrlY)
+}

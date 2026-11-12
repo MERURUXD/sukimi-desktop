@@ -501,7 +501,7 @@ func (a *app) browseBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&b.list, b.ctrlY)
-	stickyBar(c, stuck, b.ctrlY, barGroupW(searchMinW, ctrlH), func() { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
+	stickyBar(c, stuck, b.ctrlY, barGroupW(searchMinW, ctrlH), func(float32) { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
 }
 
 // browseTabs 是控件行的左半：图源 / 扩展分段和语言。

@@ -495,23 +495,19 @@ func (a *app) updatesBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&u.list, u.ctrlY)
-	stickyBar(c, stuck, u.ctrlY, 0, func() { a.updatesStatus(c, u, stuck) }, func() { a.updatesCheck(c) })
+	stickyBar(c, stuck, u.ctrlY, 0, func(k float32) { a.updatesStatus(c, u, k) }, func() { a.updatesCheck(c) })
 }
 
-// barStatus 是控件行左边那组只有状态字时的一行：吸住后字不贴着玻璃的圆角。
-func barStatus(c *ui.Context, stuck bool) ui.Element {
-	status := ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX()
-	if stuck {
-		status.Padding(0, 12)
-	}
-	return status
+// barStatus 是控件行左边那组只有状态字时的一行：吸住后字不贴着玻璃的圆角，k 是吸住的程度（stickyProgress）。
+func barStatus(c *ui.Context, k float32) ui.Element {
+	return ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Padding(0, 12*k)
 }
 
 // updatesStatus 是控件行的左半：检查状态。
-func (a *app) updatesStatus(c *ui.Context, u *updates, stuck bool) {
+func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
-	barStatus(c, stuck).Children(func() {
+	barStatus(c, k).Children(func() {
 		if running {
 			ui.Text(c, "正在检查："+strconv.Itoa(a.job.done)+" / "+strconv.Itoa(a.job.total)).
 				FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()

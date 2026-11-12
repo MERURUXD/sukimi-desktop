@@ -304,7 +304,7 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 		back.OnClick(a.closeSource)
 	}
 	stuck := barStuck(&p.list, p.ctrlY)
-	stickyBar(c, stuck, p.ctrlY, barGroupW(searchMinW, ctrlH, ctrlH), func() { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
+	stickyBar(c, stuck, p.ctrlY, barGroupW(searchMinW, ctrlH, ctrlH), func(float32) { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
 }
 
 // sourceTabs 是控件行的左半：热门 / 最新（/ 搜索结果）。

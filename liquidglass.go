@@ -21,6 +21,7 @@ type liquid struct {
 	tint        ui.Color // 选中时染的灰，按透明度混进去
 	interactive bool
 	grow, hover float32 // 按下胀大、悬停的程度，0 到 1
+	gone        float32 // 淡出了多少：0 是整块玻璃，1 是没有。吸顶条吸住、松开时过渡用，零值就是平常的玻璃
 	rev         int     // glassRev：参数改了，材质跟着变，元素才会重画
 }
 
@@ -65,17 +66,18 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		if g.tint.A > 0 {
 			c = c.Mix(g.tint, float32(g.tint.A)/255*0.88)
 		}
+		c.A = uint8(float32(c.A) * (1 - g.gone))
 		p.FillRadii(box, radii, c)
 		return
 	}
 	if !p.Accelerated() && !glassShaderOnCPU {
-		paintGlassCheap(p, box, radii, g.hover, g.tint)
+		paintGlassCheap(p, box, radii, g.hover, g.tint, 1-g.gone)
 		return
 	}
 	// 外侧那圈暗线画在盒子外面半个 DIP，着色器多画出 glassPad
 	area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
 	shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
-	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint)
+	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint, 1-g.gone)
 }
 
 // String 给检查器看。
@@ -100,8 +102,11 @@ var glassShaderOnCPU = false
 
 // paintGlassCheap 是没有 GPU 时的玻璃：用 mygo glass 的效果（CPU 上是原生 Go，快），
 // 调色、底色、折射照同一套数值换算，底色按最浓那档（不读背后，宁可浓也要看得清），没有色散。
-func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, on ui.Color) {
+func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, on ui.Color, amount float32) {
 	l := glassLookFor(p.Theme().Dark)
+	// 这个效果没有整体透明度，淡出时把各项都往「什么都不做」收：底色、细线、模糊、折射归零，调色归一
+	l.Dense, l.Hair, l.Blur, l.Edge = l.Dense*amount, l.Hair*amount, l.Blur*amount, l.Edge*amount
+	l.Sat, l.Bri = lerp(1, l.Sat, amount), lerp(1, l.Bri, amount)
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
 	// 底色和选中的灰两层合成一层：先混底色 a1，再混灰 a2
@@ -214,8 +219,8 @@ type glassShape struct {
 	merge      float32
 }
 
-// paintGlass 用 glassShader 在 area 里画玻璃。hover 是悬停的程度，on 是选中时染的灰。
-func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui.Color) {
+// paintGlass 用 glassShader 在 area 里画玻璃。hover 是悬停的程度，on 是选中时染的灰，amount 是整块的不透明度（平常 1）。
+func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui.Color, amount float32) {
 	l := glassLookFor(p.Theme().Dark)
 	// 悬停：细线亮一点、整块微微提亮，跟 mygo 的可交互玻璃一样
 	hairK := 1 + 0.5*hover
@@ -258,6 +263,7 @@ func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui
 			"Ink":          inkTarget(l.ink),
 			"Lines":        []float32{min(hair*hairK, 1), l.outline},
 			"OnTint":       onTint[:],
+			"Amount":       amount,
 		},
 		BackdropBlur: l.Blur,
 	})
@@ -314,6 +320,7 @@ var Density vec2
 var Ink vec2
 var Lines vec2
 var OnTint vec4
+var Amount float
 
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
@@ -541,7 +548,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	// 外侧半个 DIP 的暗线
 	ring := clamp(0.5-(d-0.5)*ps, 0.0, 1.0) - a
 	if a <= 0.0 {
-		return vec4(0, 0, 0, Lines.y*ring)
+		return vec4(0, 0, 0, Lines.y*ring) * Amount
 	}
 	t := max(-d, 0.0)
 	ad := adapt()
@@ -564,6 +571,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	c = mix(c, OnTint.rgb, OnTint.a)
 	// 内侧一圈很淡的细线
 	c = mix(c, vec3(1), Lines.x*clamp(0.5-(t-0.5)*ps, 0.0, 1.0))
-	return vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)
+	// 预乘过的颜色整个乘上 Amount，盖回去就是和背后原样的画面按比例混
+	return (vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)) * Amount
 }
 `)
