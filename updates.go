@@ -247,17 +247,25 @@ func (a *app) readUpdate(u *updates, row update) {
 		return
 	}
 	u.opening = row.id
-	a.readChapterByID(a.mangaRef(row.manga, row.title, ""), row.id, func() { u.opening = 0 })
+	a.readChapterByID(a.mangaRef(row.manga, row.title, ""), row.id, entryKey(entryUpdate, row.id), func() { u.opening = 0 })
 }
 
+// 更新、历史、下载页里的一格作阅读器的入口，后面跟话的 id
+const (
+	entryUpdate   = "upd"
+	entryHistory  = "his"
+	entryDownload = "dl"
+)
+
 // readChapterByID 直接打开 m 的 chapterID 那一话：先取这部的章节，不显示详情页，
-// 读完按 Esc 回到原来那一栏。取到之后（不论成败）调 done。
-func (a *app) readChapterByID(m *manga, chapterID int, done func()) {
+// 读完按 Esc 回到原来那一栏。from 是点的哪个入口（见 readerEntry）。取到之后（不论成败）调 done。
+func (a *app) readChapterByID(m *manga, chapterID int, from string, done func()) {
 	if a.libraryWriting {
 		a.message = "正在更新书库，请稍后再试"
 		done()
 		return
 	}
+	a.enterFrom(from)
 	d := &detail{m: m}
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
@@ -279,7 +287,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, done func()) {
 			a.restoreBookmarks(d, bookmarkRevision)
 			a.restoreDetailDownloads(d, downloadRevision)
 			if i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == chapterID }); i >= 0 {
-				a.openChapter(d, i)
+				a.openChapter(d, i, from)
 			}
 		}
 	})
@@ -607,6 +615,7 @@ func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *
 		})
 	})
 	row.OnClick(func() { a.readUpdate(u, ch) })
+	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
 // updateGroup 是这天出了几话：叠起来的封面带话数，「最新一话 等 N 话 · M 话未读」，
@@ -699,6 +708,7 @@ func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 			}
 		})
 	}).OnClick(func() { a.readUpdate(u, ch) })
+	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
 // unreadDot 是没读的那个圆点；读过时留出同样的位置，行与行对齐。

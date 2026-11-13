@@ -352,6 +352,7 @@ func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEnt
 			bin.Children(func() { ui.Icon(c, iconTrash).Size(16, 16) }).OnClick(func() { a.hideHistory(h, *r, now) })
 		})
 		row.OnClick(func() { a.readFromHistory(h, r) })
+		a.entryAt(entryKey(entryHistory, r.id), row, feedItemR)
 	})
 }
 
@@ -361,7 +362,7 @@ func (a *app) readFromHistory(h *history, r *read) {
 		return
 	}
 	h.opening = r.id
-	a.readChapterByID(a.mangaRef(r.manga, r.title, r.cover), r.id, func() { h.opening = 0 })
+	a.readChapterByID(a.mangaRef(r.manga, r.title, r.cover), r.id, entryKey(entryHistory, r.id), func() { h.opening = 0 })
 }
 
 func (a *app) historyBar(c *ui.Context) {

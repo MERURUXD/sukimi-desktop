@@ -160,7 +160,8 @@ func (a *app) openDetail(m *manga) *detail {
 			a.restoreDetailDownloads(d, downloadRevision)
 			if d.resume {
 				if i, _ := nextToRead(d.chapters, d.lastRead); i >= 0 {
-					a.openChapter(d, i)
+					// 从书库直接接着读的，详情页头部的按钮就是入口
+					a.openChapter(d, i, entryHero)
 				}
 			}
 		}
@@ -392,11 +393,12 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 		ui.Text(c, d.m.title).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
 		if i, verb := nextToRead(d.chapters, d.lastRead); i >= 0 {
 			accent, on := coverAccent(d.m, t)
-			ui.ButtonBase(c).Label(verb+" · "+d.chapters[i].name).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).
+			read := ui.ButtonBase(c).Label(verb+" · "+d.chapters[i].name).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).
 				Children(func() {
 					ui.Icon(c, iconPlay).Size(11, 11).TextColor(on)
 					ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
-				}).OnClick(func() { a.openChapter(d, i) })
+				}).OnClick(func() { a.openChapter(d, i, entryBar) })
+			a.entryAt(entryBar, read, barBtn/2)
 		}
 	})
 }
@@ -552,12 +554,13 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	ch := d.chapters[i]
 	a.addFailLine(c, d.m) // 头部高度固定，放在按钮上面才不会挤出去
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.ButtonBase(c).Label(verb+" · "+ch.name).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
+		read := ui.ButtonBase(c).Label(verb+" · "+ch.name).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
 			Children(func() {
 				ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
 				ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
 				ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
-			}).OnClick(func() { a.openChapter(d, i) })
+			}).OnClick(func() { a.openChapter(d, i, entryHero) })
+		a.entryAt(entryHero, read, 18)
 		a.heroActions(c, d)
 	})
 }
@@ -705,7 +708,8 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			}
 			return
 		}
-		r.OnClick(func() { a.openChapter(d, i) })
+		r.OnClick(func() { a.openChapter(d, i, entryKey(entryChapter, ch.id)) })
+		a.entryAt(entryKey(entryChapter, ch.id), r, rowR)
 		menuOn := a.rowMenu(r, "chapter"+strconv.Itoa(ch.id), ch.name+" 的操作", func() []menuItem {
 			items := []menuItem{{label: "标为已读", do: func() { a.markChapters(d, []int{i}, true) }}}
 			if ch.read {

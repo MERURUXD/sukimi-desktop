@@ -114,12 +114,13 @@ func (a *app) newReader(d *detail) *reader {
 }
 
 // openChapter 打开详情页里的第 i 话；读到一半的从上次那页接着看。页面列表到了才进阅读器，
-// 这之前停在详情页，出错也在详情页提示。
-func (a *app) openChapter(d *detail, i int) {
+// 这之前停在详情页，出错也在详情页提示。from 是点的哪个入口（见 readerEntry），阅读器从它那里展开；空着是没有入口。
+func (a *app) openChapter(d *detail, i int, from string) {
 	if a.libraryWriting {
 		a.message = "正在更新书库，请稍后再试"
 		return
 	}
+	a.enterFrom(from)
 	ch := d.chapters[i]
 	a.readerRequest++
 	request := a.readerRequest
@@ -141,6 +142,10 @@ func (a *app) openChapter(d *detail, i int) {
 			r.pages = pagesOf(i, paths)
 			if ch.inProgress() && ch.lastPage < len(paths) {
 				r.index = ch.lastPage
+			}
+			// 从主界面进来才演展开；正换着深浅色时根元素上的相机让给它
+			if a.motion = nil; a.screen == screenMain && !a.reduceMotion && a.shift == nil {
+				a.motion = &readerMotion{}
 			}
 			a.reader, a.screen = r, screenReader
 			a.readerMoved()
@@ -393,12 +398,6 @@ func (a *app) setMode(mode string) {
 	a.readerMoved()
 }
 
-// closeReader 回到详情页；没写的进度马上写掉。
-func (a *app) closeReader() {
-	a.progress().Flush()
-	a.reader, a.screen = nil, screenMain
-}
-
 func (a *app) resetZoom() {
 	r := a.reader
 	r.zoom, r.panX, r.panY, r.dragging = 1, 0, 0, false
@@ -518,8 +517,10 @@ const (
 
 func (a *app) readerView(c *ui.Context) {
 	r, t := a.reader, c.Theme()
-	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻
-	if r.pop == popNone {
+	entering := a.motion.entering()
+	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
+	// 已经按了返回、在给过渡拍最后一帧时也不再接
+	if r.pop == popNone && a.motion == nil || entering {
 		if r.mode == "strip" {
 			c.OnShortcut(0, ui.KeyDown, func() { a.turn(1) })
 			c.OnShortcut(0, ui.KeyUp, func() { a.turn(-1) })
@@ -533,15 +534,16 @@ func (a *app) readerView(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
 	}
 	now := c.Now()
-	if r.barSince.IsZero() {
+	// 展开时不出栏：玻璃要读背后的画面，缩着画不对；展开完再从头算停留的时间
+	if r.barSince.IsZero() || entering {
 		r.barSince = now
 	}
 	idle := now.Sub(r.barSince)
-	showBar := idle < barIdle || r.barHovered || r.pop != popNone || r.bookmarkError != ""
+	showBar := !entering && (idle < barIdle || r.barHovered || r.pop != popNone || r.bookmarkError != "")
 	if showBar && idle < barIdle {
 		c.After(barIdle - idle)
 	}
-	view := ui.Box(c).Fill().Clip().Background(readerBackground(t)).Children(func() {
+	view := a.readerStage(c, readerBackground(t), func() {
 		if r.mode == "strip" {
 			a.stripView(c)
 		} else {
@@ -561,8 +563,8 @@ func (a *app) readerView(c *ui.Context) {
 		caps := a.windowButtons(c)
 		r.barHovered = top.Hovered() || bottom.Hovered() || caps.Hovered()
 	})
-	if b := view.Bounds(); b.W > 0 {
-		r.viewW, r.viewH = b.W, b.H
+	if entering {
+		return
 	}
 	if x, y, over := view.PointerPosition(); over && (x != r.px || y != r.py) {
 		r.px, r.py, r.barSince = x, y, now

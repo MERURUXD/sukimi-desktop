@@ -420,7 +420,7 @@ func TestMarkUnreadInvalidatesPendingChapterOpen(t *testing.T) {
 	h.until("初始详情", func() bool { return !h.a.detail.loading && h.a.detail.user != nil })
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "ChapterPages")
-	h.a.openChapter(h.a.detail, 1)
+	h.a.openChapter(h.a.detail, 1, "")
 	select {
 	case <-ready:
 	case <-time.After(3 * time.Second):
@@ -474,7 +474,7 @@ func TestLibraryMarkBlocksNewReaderAndDetailRequests(t *testing.T) {
 	h.a.markLibrary([]int{1}, false)
 	waitGatedResponse(t, ready)
 	done := false
-	h.a.readChapterByID(h.a.mangas[0], 1002, func() { done = true })
+	h.a.readChapterByID(h.a.mangas[0], 1002, "", func() { done = true })
 	d := h.a.openDetail(h.a.mangas[0])
 	if !done || d != nil || h.fake.Requests("MangaDetail") != 0 || h.fake.Requests("ChapterPages") != 0 {
 		t.Fatal("标记进行中仍发出了可能带回旧进度的读取")

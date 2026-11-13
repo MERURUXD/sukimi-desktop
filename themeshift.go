@@ -9,7 +9,7 @@ import (
 
 // 深浅色切换：侧栏顶上一颗太阳 / 月亮按钮，点了以后新外观从按钮那里一圈圆扩散到整个窗口。
 // mygo 没有现成的整屏过渡，这里分两步：
-//  1. 拍：点击后的那一帧仍按旧外观画，根元素挂 shiftCamera，把画出来的整屏存进一张 Canvas；
+//  1. 拍：点击后的那一帧仍按旧外观画，根元素挂 shotCamera（readermotion.go），把画出来的整屏存进一张 Canvas；
 //  2. 揭：之后界面按新外观照常画，最上面盖着那张旧画面，中间挖一个越来越大的圆洞。
 // 外观设置在点击时就已经写好、生效，过渡只管怎么显示；拍不到（没画、窗口变了大小）就直接换，不卡住。
 
@@ -33,15 +33,13 @@ const (
 
 // themeShift 是一次正在进行的外观过渡。
 type themeShift struct {
-	stage    shiftStage
-	fromDark bool
-	origin   ui.Point   // 圆心，窗口坐标
-	snap     *ui.Canvas // 旧外观的最后一帧
-	size     ui.Point   // 拍的时候窗口多大；之后变了就不再盖
-	shot     bool
-	builds   int       // 拍照阶段构建了几次，见 shiftPatience
-	shotAt   time.Time // 发现拍到了的那一帧，见 shiftWait
-	start    time.Time // 第一次按新外观构建的那一帧
+	screenShot // 旧外观的最后一帧
+	stage      shiftStage
+	fromDark   bool
+	origin     ui.Point  // 圆心，窗口坐标
+	builds     int       // 拍照阶段构建了几次，见 shiftPatience
+	shotAt     time.Time // 发现拍到了的那一帧，见 shiftWait
+	start      time.Time // 第一次按新外观构建的那一帧
 }
 
 // beginShift 在换外观之前调用：记下现在是深是浅、从哪里扩散。减少动画时不做过渡。
@@ -84,26 +82,6 @@ func (a *app) shiftTick(c *ui.Context, dark bool) bool {
 	}
 	c.AnimationFrame()
 	return dark
-}
-
-// shiftCamera 挂在主界面的根元素上，只挂拍照那几次构建：照原样把内容画出来，顺手存一份。
-// 效果层每帧重画，留不住，所以另存进自己的 Canvas。
-type shiftCamera struct{ s *themeShift }
-
-func (shiftCamera) EffectMargin() ui.Point { return ui.Point{} }
-
-func (f shiftCamera) PaintEffect(p *ui.Painter, box ui.Rect, content *ui.Bitmap, _ ui.Point) {
-	p.ImageRegion(content, ui.Rect{}, box, ui.ImageOptions{})
-	s := f.s
-	if s.shot {
-		return
-	}
-	w, h := content.Size()
-	s.snap = ui.NewCanvas(w, h)
-	s.snap.Draw(p, func(cp *ui.Painter) {
-		cp.ImageRegion(content, ui.Rect{}, ui.Rect{W: float32(w), H: float32(h)}, ui.ImageOptions{})
-	})
-	s.size, s.shot = ui.Point{X: box.W, Y: box.H}, true
 }
 
 // shiftCover 画在主界面所有东西上面：旧画面，从圆心挖开一个洞露出底下的新外观。

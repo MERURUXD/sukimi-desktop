@@ -134,6 +134,9 @@ type app struct {
 	themeOverride   string      // 「跟随系统」时用侧栏按钮临时换的外观（light / dark），只在这次运行里有效
 	syncer          *progress.Syncer
 	reader          *reader
+	entry           readerEntry   // 阅读器是从哪个入口点开的，见 readermotion.go
+	motion          *readerMotion // 正在进行的进出阅读器的过渡
+	reduceMotion    bool          // 系统要求减少动画，每帧记下：点击回调里拿不到
 	readerRequest   int
 	bookmarks       bookmarkState
 	downloadChanges downloadChanges
@@ -186,6 +189,7 @@ func (a *app) resetSession() {
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.entry, a.motion = readerEntry{}, nil
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
@@ -238,7 +242,8 @@ func monochrome(t *ui.Theme) *ui.Theme {
 }
 
 func (a *app) view(c *ui.Context) {
-	a.now = c.Now()
+	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
+	a.motionTick(c)
 	// 帧开始时的主题是程序当前的外观（跟随系统，或设置里强制的浅色 / 深色）；
 	// 刚切换时还要按旧外观再画一帧给过渡拍下来（shiftTick）
 	if a.shiftTick(c, c.Theme().Dark) {
@@ -254,7 +259,12 @@ func (a *app) view(c *ui.Context) {
 	case screenMain:
 		a.mainView(c)
 	case screenReader:
-		a.readerView(c)
+		// 刚进阅读器时还要按主界面再画一帧，给展开的过渡拍下来垫在底下
+		if m := a.motion; m != nil && !m.exit && !m.run {
+			a.mainView(c)
+		} else {
+			a.readerView(c)
+		}
 	}
 }
 
@@ -288,9 +298,12 @@ func (a *app) mainView(c *ui.Context) {
 		c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeSource)
 	}
 	a.flightTick(c)
+	a.entry.rect = ui.Rect{} // 阅读器的入口每次构建重新报位置，这次没建的就是不在了
 	root := ui.Box(c).Fill().Background(t.Background)
 	if s := a.shift; s != nil && s.stage == shiftShoot {
-		root.Effect(shiftCamera{s})
+		root.Effect(shotCamera{&s.screenShot})
+	} else if m := a.motion; m != nil && !m.exit && !m.run {
+		root.Effect(shotCamera{&m.screenShot})
 	}
 	root.Children(func() {
 		// 屏幕缩放只有画的时候拿得到：封面小图按它定缩到多大（thumbPx）
@@ -356,6 +369,7 @@ func (a *app) mainView(c *ui.Context) {
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
 		a.sweepMenus()
+		a.readerCover(c, b.W, b.H)
 		a.shiftCover(c)
 	})
 }

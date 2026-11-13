@@ -327,6 +327,7 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 			a.readDownload(q, d)
 		}
 	})
+	a.entryAt(entryKey(entryDownload, d.chapter), row, 8)
 	if d.state == api.DownloadStateFinished {
 		row.OnClick(func() { a.readDownload(q, d) })
 	} else {
@@ -340,7 +341,7 @@ func (a *app) readDownload(q *downloads, d *download) {
 		return
 	}
 	q.opening = d.chapter
-	a.readChapterByID(a.mangaRef(d.manga, d.title, d.cover), d.chapter, func() { q.opening = 0 })
+	a.readChapterByID(a.mangaRef(d.manga, d.title, d.cover), d.chapter, entryKey(entryDownload, d.chapter), func() { q.opening = 0 })
 }
 
 func (a *app) downloadsBar(c *ui.Context) {

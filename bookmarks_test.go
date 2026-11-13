@@ -120,7 +120,7 @@ func TestBookmarksPageUsesAccountMetadataWithoutChangingChapter(t *testing.T) {
 	h.until("返回详情", func() bool { return h.a.reader == nil })
 	h.a.openDetail(h.a.detail.m)
 	h.until("重新读取元数据", func() bool { return !h.a.detail.loading && h.a.detail.user != nil })
-	h.a.openChapter(h.a.detail, 0)
+	h.a.openChapter(h.a.detail, 0, "")
 	h.until("重新打开仍有本页书签", func() bool { return h.a.reader != nil && h.tt.HasText("取消本页书签") })
 }
 
@@ -314,7 +314,7 @@ func TestBookmarksParsePages(t *testing.T) {
 func TestBookmarksReaderBlockedWhileLibraryWriting(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.a.libraryWriting = true
-	h.a.openChapter(h.a.detail, 0)
+	h.a.openChapter(h.a.detail, 0, "")
 	h.tt.Frame()
 	if h.fake.Requests("ChapterPages") != 0 || !h.tt.HasText("正在更新书库，请稍后再试") {
 		t.Fatal("书库批量操作期间仍打开了阅读器")
@@ -346,7 +346,7 @@ func TestBookmarksVisual(t *testing.T) {
 		}
 	}
 	save("detail-bookmarks.png")
-	h.a.openChapter(h.a.detail, 0)
+	h.a.openChapter(h.a.detail, 0, "")
 	h.until("阅读器", func() bool { return h.a.reader != nil && h.a.reader.d.user != nil })
 	h.click("添加本页书签")
 	h.until("本页书签已保存", func() bool { return h.tt.HasText("取消本页书签") })
