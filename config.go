@@ -26,6 +26,12 @@ type config struct {
 	NoticeSince int64 `json:"noticeSince,omitempty"`
 	// 浏览页固定在顶上的图源 id，只存本机
 	PinnedSources []string `json:"pinnedSources,omitempty"`
+	// 离线阅读：保存位置（空着用默认，见 main.go）、占用上限（GB，0 用默认）、读完几天后删本机副本（0 不删）
+	OfflineDir        string `json:"offlineDir,omitempty"`
+	OfflineLimitGB    int    `json:"offlineLimitGB,omitempty"`
+	OfflineExpireDays int    `json:"offlineExpireDays,omitempty"`
+	// 退出登录后为真，再登录上才清掉：这期间连不上服务端也不给看本机存的
+	OfflineLocked bool `json:"offlineLocked,omitempty"`
 	// 设置 › 外观里调过的玻璃参数，没调过的主题是 nil，用默认（glassDefaults）
 	GlassLight *glassTuning `json:"glassLight,omitempty"`
 	GlassDark  *glassTuning `json:"glassDark,omitempty"`
@@ -90,6 +96,17 @@ func (c *config) setChapterNotice(on bool) {
 	} else {
 		c.ChapterNotice = "off"
 	}
+}
+
+const offlineDefaultGB = 5
+
+// offlineLimit 是本机离线副本的占用上限（字节）；没设过是 5 GB。
+func (c *config) offlineLimit() int64 {
+	gb := c.OfflineLimitGB
+	if gb <= 0 {
+		gb = offlineDefaultGB
+	}
+	return int64(gb) << 30
 }
 
 // pick 返回 value 在 opts 里的位置，没有就是默认的 0。

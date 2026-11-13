@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,12 +31,22 @@ type harness struct {
 	mu      sync.Mutex
 	pending []func()
 	wake    chan struct{}
+
+	down atomic.Bool // 为真时假服务端不接连接，像断了网
 }
 
 func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server string) *harness {
 	t.Helper()
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
-	srv := httptest.NewServer(h.fake)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.down.Load() {
+			if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+				conn.Close()
+			}
+			return
+		}
+		h.fake.ServeHTTP(w, r)
+	}))
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
 	if h.store == nil {
@@ -46,6 +57,7 @@ func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server strin
 		cfg.Server = h.url
 	}
 	h.a = newApp(cfg, h.store, h.post)
+	h.a.offlineRoot = t.TempDir() // 离线副本只写进测试的临时目录
 	t.Cleanup(func() { h.a.stop() })
 	h.a.bangumiClient = offlineBangumi(t)
 	h.tt = newTester(h.a.view)
@@ -260,6 +272,7 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	cfg := loadConfig(t.TempDir())
 	cfg.Server = h.url
 	h.a = newApp(cfg, h.store, h.post)
+	h.a.offlineRoot = t.TempDir() // 离线副本只写进测试的临时目录
 	t.Cleanup(func() { h.a.stop() })
 	h.tt = newTester(h.a.view)
 	h.a.start()

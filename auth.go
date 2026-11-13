@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,13 +25,29 @@ func (a *app) connect() {
 		a.message = "请填写服务端地址"
 		return
 	}
+	// 在离线书架上重连：书架原样留着，连上了（进主界面或登录页）才换掉；连不上还是它
+	var shelf *offlineState
+	if a.screen == screenOffline {
+		shelf = a.off
+	}
 	a.resetSession()
+	a.off = shelf
 	a.server, a.busy, a.message = addr, true, ""
 	ctx, store := a.sessionCtx, a.store
 	// 本机只存一台服务端的令牌；换了地址就删掉旧的，免得把 A 的令牌发给 B
 	switched := a.cfg.Server != addr
+	// 连不上时能不能看本机存的：只认上次连上的那台，退出登录后不给
+	root, away := a.offlineRoot, !switched && !a.cfg.OfflineLocked
 	a.later(func() func() {
 		info, err := api.Probe(ctx, addr)
+		var local *offline.Store
+		if root != "" {
+			if st, openErr := offline.Open(root, addr); openErr != nil {
+				log.Printf("离线副本打不开：%v", openErr)
+			} else {
+				local = st
+			}
+		}
 		if old, _ := api.ServerTooOld(info.Version); old {
 			// 太旧的服务端缺字段，进去也是一串报错，先说清楚要升级
 			return func() {
@@ -37,7 +55,16 @@ func (a *app) connect() {
 			}
 		}
 		if err != nil {
-			return func() { a.busy, a.message = false, connectError(err) }
+			return func() {
+				a.busy, a.message = false, connectError(err)
+				switch {
+				case errors.Is(err, api.ErrUnsupportedAuth):
+				case shelf != nil:
+					shelf.note, a.message = a.message, ""
+				case away && local != nil && local.Count() > 0:
+					a.showOffline(local, a.message)
+				}
+			}
 		}
 		if switched {
 			store.Clear()
@@ -46,7 +73,10 @@ func (a *app) connect() {
 		s = api.NewSession(addr, info.Auth, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
 		return func() {
-			a.busy, a.info, a.session = false, info, s
+			a.busy, a.info, a.session, a.off = false, info, s, nil
+			if local != nil {
+				a.off = &offlineState{store: local}
+			}
 			if a.cfg.Server != addr {
 				// 提醒的基线是上一台服务端的钟，换了就重新记
 				a.cfg.Server, a.cfg.NoticeSince = addr, 0
@@ -59,6 +89,10 @@ func (a *app) connect() {
 				a.screen = screenLogin
 			default:
 				a.message = connectError(err)
+				if shelf != nil {
+					// 探测通了但会话没恢复：还留在书架上，书架按「没有会话」认离线
+					a.session, a.off = nil, shelf
+				}
 			}
 		}
 	})
@@ -116,11 +150,14 @@ func (a *app) signOut() {
 	a.resetSession()
 	a.session.SignOut()
 	a.screen, a.message = screenLogin, ""
+	// 退出登录后连不上服务端也不给看本机存的，再登录上才放开（enterMain）
+	a.cfg.OfflineLocked = true
+	a.saveConfig()
 }
 
 func (a *app) changeServer() {
 	a.resetSession()
-	a.session = nil
+	a.session, a.off = nil, nil
 	a.screen, a.message = screenConnect, ""
 }
 

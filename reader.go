@@ -19,6 +19,7 @@ type page struct {
 	num     int // 这一话里的第几页，从 0 起
 	total   int // 这一话共几页
 	path    string
+	local   bool       // 读的是本机副本（offline.go），path 空着
 	image   *ui.Bitmap // 只留当前页附近几张，翻远了就丢掉，免得长章节占满内存
 	aspect  float32    // 宽 / 高，载入过一次就记着：长条里丢掉图片后占位还是原来的高度，不会跳
 	loading bool
@@ -104,7 +105,7 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
-	if d.user == nil {
+	if d.user == nil && a.session != nil {
 		a.loadBookmarkUser(d)
 	}
 	r := &reader{d: d, mode: a.cfg.reading(), fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
@@ -124,10 +125,10 @@ func (a *app) openChapter(d *detail, i int, from string) {
 	ch := d.chapters[i]
 	a.readerRequest++
 	request := a.readerRequest
-	s, ctx := a.session, a.sessionCtx
+	load, ctx := a.pageLoader(), a.sessionCtx
 	a.busy, a.message = true, ""
 	a.later(func() func() {
-		paths, err := chapterPages(ctx, s, ch.id)
+		paths, err := load(ctx, ch.id)
 		return func() {
 			if request != a.readerRequest {
 				return
@@ -140,7 +141,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			ch = d.chapters[i]
 			r := a.newReader(d)
 			r.pages = pagesOf(i, paths)
-			if ch.inProgress() && ch.lastPage < len(paths) {
+			if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
 			}
 			// 从主界面进来才演展开；正换着深浅色时根元素上的相机让给它
@@ -167,10 +168,10 @@ func chapterPages(ctx context.Context, s *api.Session, id int) ([]string, error)
 	return r.FetchChapterPages.Pages, nil
 }
 
-func pagesOf(ch int, paths []string) []page {
-	out := make([]page, len(paths))
-	for k, p := range paths {
-		out[k] = page{ch: ch, num: k, total: len(paths), path: p}
+func pagesOf(ch int, l pageList) []page {
+	out := make([]page, len(l.paths))
+	for k, p := range l.paths {
+		out[k] = page{ch: ch, num: k, total: len(l.paths), path: p, local: l.local}
 	}
 	return out
 }
@@ -190,9 +191,9 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 		return
 	}
 	r.fetching[ch] = how
-	s, ctx, id := a.session, a.sessionCtx, r.d.chapters[ch].id
+	load, ctx, id := a.pageLoader(), a.sessionCtx, r.d.chapters[ch].id
 	a.later(func() func() {
-		paths, err := chapterPages(ctx, s, id)
+		paths, err := load(ctx, id)
 		return func() {
 			how := r.fetching[ch]
 			delete(r.fetching, ch)
@@ -252,7 +253,7 @@ func (r *reader) window() (lo, hi int) {
 
 // readerMoved 在换了页（或长条滚动了）后调用：预载附近的图、丢掉远的，快到末尾时先把下一话接上。
 func (a *app) readerMoved() {
-	r, s, ctx := a.reader, a.session, a.sessionCtx
+	r, fetch, ctx := a.reader, a.pageFetcher(), a.sessionCtx
 	lo, hi := r.window()
 	for i := range r.pages {
 		p := &r.pages[i]
@@ -264,9 +265,9 @@ func (a *app) readerMoved() {
 			continue
 		}
 		p.loading = true
-		path, key := p.path, p.key(r.d)
+		want, key := *p, p.key(r.d)
 		a.later(func() func() {
-			bmp, err := fetchPage(ctx, s, path)
+			bmp, err := fetch(ctx, want, key.([2]int)[0])
 			if err != nil {
 				log.Printf("页面载入失败：%v", err)
 			}
@@ -290,7 +291,9 @@ func (a *app) readerMoved() {
 			}
 		})
 	}
-	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) {
+	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说
+	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) &&
+		(a.session != nil || a.offlineHas(r.d.chapters[last+1].id)) {
 		a.fetchChapter(r, last+1, joinAppend)
 	}
 	r.seek = float64(r.pages[r.index].num + 1)
@@ -303,6 +306,10 @@ func fetchPage(ctx context.Context, s *api.Session, path string) (*ui.Bitmap, er
 	if err != nil {
 		return nil, err
 	}
+	return decodePage(data)
+}
+
+func decodePage(data []byte) (*ui.Bitmap, error) {
 	bmp, err := ui.DecodeBitmap(data)
 	if err != nil {
 		// 带上实际格式，分得清是坏图还是 mygo 不支持的格式（如 AVIF）
@@ -726,7 +733,9 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		ui.Spacer(c)
 		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
 		navGlass(tools).Children(func() {
-			a.pageBookmarkButton(c, r, p)
+			if a.session != nil { // 书签记在服务端，断网时不放
+				a.pageBookmarkButton(c, r, p)
+			}
 			paged := r.mode != "strip"
 			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(a.cfg.pagedDir()) })
 			barIcon(c, "长条", iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
@@ -801,6 +810,9 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 				status = fmt.Sprintf("读到第 %d 页", ch.lastPage+1)
 			case ch.read:
 				status = "已读"
+			}
+			if a.session == nil && !a.offlineHas(ch.id) {
+				status = "没存本机"
 			}
 			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuRowH).Padding(0, 10).Gap(10).
 				Radius(menuR - menuPad).Justify(ui.Start)

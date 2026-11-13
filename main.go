@@ -38,6 +38,7 @@ func main() {
 		}
 		var win *mygo.Window
 		a := newApp(cfg, store, func(fn func()) { win.Update(fn) })
+		a.offlineRoot = offlineRoot(cfg, os.Getenv("SUKIMI_DEMO") != "")
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()
 		// 窗口出来前就用存下的外观，免得先闪一下系统的颜色
@@ -74,6 +75,7 @@ func main() {
 				}
 				return mygo.Shell.OpenPath(dir)
 			},
+			openPath:       mygo.Shell.OpenPath,
 			show:           show,
 			hide:           win.Hide,
 			quit:           mygo.App.Quit,
@@ -121,6 +123,23 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// offlineRoot 是离线副本的保存位置：设置里改过用改的，否则 %LOCALAPPDATA%\Sukimi；
+// 和设置、令牌所在的数据目录（%APPDATA%）分开，不跟着漫游。演示放在临时目录，不碰真的。
+func offlineRoot(cfg *config, demo bool) string {
+	if demo {
+		return filepath.Join(os.TempDir(), "sukimi-demo")
+	}
+	if cfg.OfflineDir != "" {
+		return cfg.OfflineDir
+	}
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		log.Printf("找不到本机缓存目录，离线阅读用不了：%v", err)
+		return ""
+	}
+	return filepath.Join(dir, "Sukimi")
 }
 
 // addTray 加托盘图标：左键打开窗口，右键出菜单。加不上只记日志，程序照常用。

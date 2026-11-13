@@ -8,19 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// downloadSettingsView 是「下载」分栏。离线阅读那组还没做（本机缓存另做），下面接服务端的下载设置。
+// downloadSettingsView 是「下载」分栏：上面是本机的离线阅读（settings_offline.go），下面接服务端的下载设置。
 // 读写都走 download_settings.go：它一次只写一组，写完以服务端读回的为准。
 func (a *app) downloadSettingsView(c *ui.Context) {
-	sectionHead(c, "离线阅读", "", nil).Margin(30, 0, 6, 0)
-	for _, r := range [][2]string{
-		{"保存位置", `默认 %LOCALAPPDATA%\Sukimi`},
-		{"占用上限", "超过时先删最早读完的"},
-		{"读完后自动删除", "读完过几天删掉本机的离线副本"},
-	} {
-		settingRow(c, r[0], r[1], func() {
-			softButton(c, "还没做").OnClick(func() { todo(c, "离线阅读的"+r[0]) })
-		})
-	}
+	a.offlineSettings(c)
 
 	s := a.downloadSettings
 	if s == nil || a.settingsFresh && !s.loading && !s.saving {

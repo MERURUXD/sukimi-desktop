@@ -16,6 +16,7 @@ type shell struct {
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
 	openDataDir      func() error
+	openPath         func(string) error                           // 在资源管理器里打开一个文件夹
 	checkUpdate      func(context.Context) (clientUpdate, error)  // nil 时用 checkClientUpdate；测试换成假的
 	saveCover        func(mygo.SaveDialogOptions) (string, error) // 存文件对话框，nil 时用 mygo.Dialog.Save
 	openFile         func(mygo.OpenDialogOptions) ([]string, error)

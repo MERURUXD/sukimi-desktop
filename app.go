@@ -20,6 +20,7 @@ const (
 	screenLogin
 	screenMain // 带侧栏的主界面，显示哪一栏看 section
 	screenReader
+	screenOffline // 连不上服务端时的离线书架，只看得到存在本机的，见 offline.go
 )
 
 // 侧栏的几栏
@@ -146,6 +147,12 @@ type app struct {
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
+
+	// 离线阅读：offlineRoot 是保存位置（空着就没有离线功能，测试里指到临时目录），
+	// off 是当前这台服务端的本机副本，连上或进了离线书架才有
+	offlineRoot   string
+	off           *offlineState
+	offlineMoving bool // 正在把离线副本搬到新的保存位置
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
@@ -209,6 +216,10 @@ func (a *app) resetSession() {
 	a.progressChanges = progressChanges{}
 	a.tracking = nil
 	a.bangumi = nil
+	// 本机副本跟着服务端走，不跟会话：登录过期再登上还是它。排着队的随旧会话作废
+	if a.off != nil {
+		a.off = &offlineState{store: a.off.store}
+	}
 }
 
 // saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
@@ -220,6 +231,12 @@ func (a *app) saveConfig() {
 
 func (a *app) enterMain() {
 	a.screen, a.section, a.message = screenMain, sectionLib, ""
+	if a.cfg.OfflineLocked {
+		a.cfg.OfflineLocked = false
+		a.saveConfig()
+	}
+	a.syncOffline()
+	a.offlineExpire()
 	a.loadLibrary()
 	a.subscribe()
 	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
@@ -260,6 +277,13 @@ func (a *app) view(c *ui.Context) {
 		a.loginView(c)
 	case screenMain:
 		a.mainView(c)
+	case screenOffline:
+		if a.off == nil { // 书架没了就回连接页，不留空壳
+			a.screen = screenConnect
+			a.connectView(c)
+			break
+		}
+		a.offlineView(c)
 	case screenReader:
 		// 刚进阅读器时还要按主界面再画一帧，给展开的过渡拍下来垫在底下
 		if m := a.motion; m != nil && !m.exit && !m.run {

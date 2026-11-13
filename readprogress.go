@@ -1,10 +1,12 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 )
 
@@ -22,6 +24,9 @@ func (a *app) progress() *progress.Syncer {
 		Delay: progressDelay,
 		Post:  a.post,
 		Save: func(w progress.Write) (any, error) {
+			if s == nil {
+				return nil, errors.New("没连着服务端")
+			}
 			var read *bool
 			if w.Read {
 				read = &w.Read
@@ -35,9 +40,9 @@ func (a *app) progress() *progress.Syncer {
 		},
 		Done: func(w progress.Write, res any, err error) {
 			if gen == a.gen {
-				if err != nil {
-					a.progressFailed(err)
-				} else {
+				st := a.offStore()
+				switch {
+				case err == nil:
 					a.saved(res.(unreadCount), []int{w.Chapter}, func(c *chapter) {
 						c.lastPage = w.Page
 						c.read = c.read || w.Read
@@ -45,6 +50,15 @@ func (a *app) progress() *progress.Syncer {
 					if w.Read {
 						a.syncTrackProgressMany([]int{res.(unreadCount).manga})
 					}
+					if st != nil {
+						// 清单里的进度跟着走，断网时接得上；清单里没有的话它自己不管
+						st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}, false)
+					}
+				case st != nil && st.Has(w.Chapter):
+					// 读的是本机副本：断网或没写上都先记在本机，连上后回传
+					a.keepProgress(st, w)
+				default:
+					a.progressFailed(err)
 				}
 			}
 			// 等着退出时，期间新记下的（如接上下一话后又记了一次）也马上写；写失败也算写完了，别干等到超时

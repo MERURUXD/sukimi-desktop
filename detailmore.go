@@ -259,6 +259,22 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 		if barAction(c, "下载", iconDownloaded, false, none || a.downloadBusy(), compact).Clicked() {
 			a.downloadChapters(d, idx)
 		}
+		if a.off != nil {
+			// 选中的都在本机了，这颗就是删
+			var kept []int
+			for _, i := range idx {
+				if a.offlineHas(d.chapters[i].id) {
+					kept = append(kept, d.chapters[i].id)
+				}
+			}
+			if len(idx) > 0 && len(kept) == len(idx) {
+				if barAction(c, "删除本机副本", iconOffline, false, none, compact).Clicked() {
+					a.deleteOffline(kept)
+				}
+			} else if barAction(c, "存到本机", iconOffline, false, none, compact).Clicked() {
+				a.saveOffline(d, idx)
+			}
+		}
 		bookmarked := d.allBookmarked(idx)
 		bookmarkLabel := "添加书签"
 		if bookmarked {

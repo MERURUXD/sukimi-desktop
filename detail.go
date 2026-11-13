@@ -158,6 +158,7 @@ func (a *app) openDetail(m *manga) *detail {
 			d.fill(r)
 			a.restoreBookmarks(d, bookmarkRevision)
 			a.restoreDetailDownloads(d, downloadRevision)
+			a.offlineSeen(d)
 			if d.resume {
 				if i, _ := nextToRead(d.chapters, d.lastRead); i >= 0 {
 					// 从书库直接接着读的，详情页头部的按钮就是入口
@@ -614,7 +615,7 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 	}
 }
 
-// 章节行不要表头，每列定宽：标记 | 话数 | 章节名 | 下载 | 书签 | 进度 | 日期，图标和日期上下对齐。
+// 章节行不要表头，每列定宽：标记 | 话数 | 章节名 | 本机 | 下载 | 书签 | 进度 | 日期，图标和日期上下对齐。
 const (
 	chMarkW = 14
 	chNumW  = 28
@@ -685,6 +686,14 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 				name.FontWeight(600)
 			}
 			ui.Box(c).Width(chIconW).Center().Children(func() {
+				switch {
+				case a.offlineHas(ch.id):
+					ui.Icon(c, iconOffline).Size(14, 14).Opacity(0.6).Label("已存本机")
+				case a.offlineQueued(ch.id):
+					ui.Spinner(c).Size(13, 13).Label("正在存到本机")
+				}
+			})
+			ui.Box(c).Width(chIconW).Center().Children(func() {
 				if ch.downloaded {
 					ui.Icon(c, iconDownloaded).Size(14, 14).Opacity(0.6).Label("已下载")
 				}
@@ -726,6 +735,15 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 				items = append(items, menuItem{label: "正在保存章节书签…"})
 			} else {
 				items = append(items, menuItem{label: label, do: func() { a.setBookmarks(d, []int{i}, !ch.bookmarked) }})
+			}
+			switch {
+			case a.off == nil:
+			case a.offlineQueued(ch.id):
+				items = append(items, menuItem{label: "正在存到本机…"})
+			case a.offlineHas(ch.id):
+				items = append(items, menuItem{label: "删除本机副本", do: func() { a.deleteOffline([]int{ch.id}) }})
+			default:
+				items = append(items, menuItem{label: "存到本机", do: func() { a.saveOffline(d, []int{i}) }})
 			}
 			return items
 		})

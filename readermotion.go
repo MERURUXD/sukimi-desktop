@@ -271,7 +271,7 @@ func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
 // leaveReader 真的回到主界面。
 func (a *app) leaveReader() {
 	a.progress().Flush()
-	a.reader, a.screen = nil, screenMain
+	a.reader, a.screen = nil, a.home()
 }
 
 // closeReader 回到原来那一页；没写的进度马上写掉，画面多留一帧给过渡拍。
@@ -282,7 +282,8 @@ func (a *app) closeReader() {
 		return // 已经在拍最后一帧，连按不重来
 	}
 	// 还在展开就不演收回了：那时拍到的是垫着主界面的半张画面
-	if a.reduceMotion || m != nil {
+	// 断网书架不演收回：过渡要垫着主界面拍
+	if a.reduceMotion || m != nil || a.session == nil {
 		a.motion = nil
 		a.leaveReader()
 		return
