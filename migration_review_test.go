@@ -9,7 +9,7 @@ import (
 func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	h := migrationHarness(t)
 	const oldKey = "sukimi.later.1.1"
-	h.fake.SetMigrationMeta(oldKey, "1000")
+	h.fake.SetGlobalMeta(oldKey, "1000")
 	var offline atomic.Bool
 	trackingResponses(t, h, func(op string, body []byte) []byte {
 		switch op {
@@ -29,7 +29,7 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	if m.phase != migrationFailed || m.refreshError == "" {
 		t.Fatal("移出结果未确认时应等待重读")
 	}
-	if _, ok := h.fake.MigrationMeta(oldKey); !ok {
+	if _, ok := h.fake.GlobalMeta(oldKey); !ok {
 		t.Fatal("移出未确认时不应清理旧标记")
 	}
 	writes := migrationWrites(h)
@@ -48,7 +48,7 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 		!slices.Equal(after[:len(after)-1], writes[:len(writes)-1]) {
 		t.Fatal("重试应只清理旧标记")
 	}
-	if _, ok := h.fake.MigrationMeta(oldKey); ok {
+	if _, ok := h.fake.GlobalMeta(oldKey); ok {
 		t.Fatal("清理完成后旧标记仍存在")
 	}
 }

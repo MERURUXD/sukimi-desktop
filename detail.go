@@ -227,6 +227,7 @@ func (a *app) closeDetail() {
 		return
 	}
 	a.detail = nil
+	a.sweepLater() // 在详情里读完了已有章节的，回来时移出稍后再看
 	if d.from != "" {
 		a.section = d.from
 		// 菜单、搜索里打开的不飞：原来那一栏没有这张封面

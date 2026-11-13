@@ -141,6 +141,8 @@ type app struct {
 	reduceMotion    bool          // 系统要求减少动画，每帧记下：点击回调里拿不到
 	readerRequest   int
 	bookmarks       bookmarkState
+	marks           markState // 稍后再看等作品标记，见 globalmeta.go
+	laterList       laterList
 	downloadChanges downloadChanges
 	progressChanges progressChanges
 	tracking        *trackingState
@@ -213,6 +215,7 @@ func (a *app) resetSession() {
 	a.removeConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
+	a.marks, a.laterList = markState{}, laterList{}
 	a.progressChanges = progressChanges{}
 	a.tracking = nil
 	a.bangumi = nil

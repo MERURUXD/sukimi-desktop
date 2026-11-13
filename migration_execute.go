@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 )
 
@@ -33,15 +34,15 @@ func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair)
 	if r.Metas.Nodes == nil {
 		return 0, migrationMarks{}, errors.New("服务端未返回作品标记")
 	}
-	marks := migrationMarks{values: map[string]string{}}
+	got := migrationMarks{values: map[string]string{}}
 	for _, n := range r.Metas.Nodes {
 		if slices.Contains(keys, n.Key) {
-			marks.values[n.Key] = n.Value
+			got.values[n.Key] = n.Value
 		}
 	}
-	_, marks.later = marks.values[fmt.Sprintf("sukimi.later.%d.%d", id, pair.from)]
-	_, marks.favorite = marks.values[fmt.Sprintf("sukimi.favorite.%d.%d", id, pair.from)]
-	return id, marks, nil
+	_, got.later = got.values[marks.Key(marks.Later, id, pair.from)]
+	_, got.favorite = got.values[marks.Key(marks.Favorite, id, pair.from)]
+	return id, got, nil
 }
 
 type migrationTracks struct {

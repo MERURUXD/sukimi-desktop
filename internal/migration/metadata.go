@@ -2,6 +2,7 @@ package migration
 
 import (
 	"encoding/json"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"strconv"
 	"strings"
 	"unicode"
@@ -29,7 +30,7 @@ const (
 )
 
 func (kind metaKind) key(user, manga int) string {
-	prefix := "sukimi." + string(kind) + "." + strconv.Itoa(user) + "."
+	prefix := marks.Prefix(string(kind), user)
 	if kind == metaNSFW {
 		prefix += "m."
 	}

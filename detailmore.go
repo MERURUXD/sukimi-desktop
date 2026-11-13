@@ -4,17 +4,21 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
 var (
-	iconZoom     = lucide(`<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>`)
-	iconMigrate  = lucide(`<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>`)
-	iconGlobe    = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>`)
-	iconLink     = lucide(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
-	iconCircle   = lucide(`<circle cx="12" cy="12" r="4"/>`)
-	iconCopy     = lucide(`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`)
-	iconBookmark = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`))
+	iconZoom    = lucide(`<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>`)
+	iconMigrate = lucide(`<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>`)
+	// 稍后再看：没加是带加号的钟，加了是带勾的钟，和网页版一样
+	iconClockPlus  = lucide(`<path d="M12 6v6l3.644 1.822"/><path d="M16 19h6"/><path d="M19 16v6"/><path d="M21.92 13.267a10 10 0 1 0-8.653 8.653"/>`)
+	iconClockCheck = lucide(`<path d="M12 6v6l4 2"/><path d="M22 12a10 10 0 1 0-11 9.95"/><path d="m22 16-5.5 5.5L14 19"/>`)
+	iconGlobe      = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>`)
+	iconLink       = lucide(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
+	iconCircle     = lucide(`<circle cx="12" cy="12" r="4"/>`)
+	iconCopy       = lucide(`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`)
+	iconBookmark   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`))
 )
 
 // detailEscape 是详情页的 Esc：先退多选，再返回。封面放大和简介面板是对话框，自己接 Esc。
@@ -108,6 +112,7 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 	} else {
 		a.addPill(c, d.m)
 	}
+	a.laterPill(c, d.m.id)
 	// 迁移要从书库里的那一部开始（功能层要求），不在书库时按钮是灰的
 	inLib := a.inLibrary(d.m)
 	tip := "迁移到其他图源"
@@ -129,6 +134,25 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 		if err := openMangaURL(d.realURL, c.Services().OpenURL); err != nil {
 			a.message = err.Error()
 		}
+	}
+}
+
+// laterPill 是详情页的稍后再看开关，加了染灰；还没读到标记（或查不到账号）时不显示。
+func (a *app) laterPill(c *ui.Context, id int) {
+	if !a.marksReady(marks.Later) {
+		return
+	}
+	on := a.isLater(id)
+	icon, label, tip := iconClockPlus, "稍后再看", "稍后再看"
+	if on {
+		icon, label, tip = iconClockCheck, "移出稍后再看", "已在稍后再看，点了移出"
+	}
+	b := glassButton(iconPill(c.Key("later"), label, icon).Tooltip(tip).Size(36, 36).Radius(18).Shrink(0).Checked(on), c.Theme(), on)
+	if a.markPending(marks.Later, id) {
+		b.Disabled(true)
+	}
+	if b.Clicked() {
+		a.toggleLater(id)
 	}
 }
 

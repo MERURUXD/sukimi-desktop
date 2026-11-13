@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -104,16 +105,27 @@ func (m *manga) inCategory(id, defaultID int) bool {
 }
 
 // apply 返回符合条件的作品，排好序。
-func (s shelf) apply(all []*manga, defaultID int) []*manga {
+func (s shelf) apply(all []*manga, defaultID int) []*manga { return s.applyBy(all, defaultID, nil) }
+
+// applyBy 同 apply；added 不是 nil 时「加入时间」按它排（稍后再看按加入稍后再看的时间）。
+// 稍后再看标签传进来的就是那几部，不再按分类筛。
+func (s shelf) applyBy(all []*manga, defaultID int, added func(*manga) int64) []*manga {
 	q := strings.ToLower(strings.TrimSpace(s.query))
+	category := s.category
+	if category == laterCategory {
+		category = allCategories
+	}
 	var out []*manga
 	for _, m := range all {
-		if !m.inCategory(s.category, defaultID) || q != "" && !strings.Contains(m.search, q) || !s.filter.pass(m) {
+		if !m.inCategory(category, defaultID) || q != "" && !strings.Contains(m.search, q) || !s.filter.pass(m) {
 			continue
 		}
 		out = append(out, m)
 	}
 	value := librarySorts[sortIndex(s.sort)].of
+	if s.sort == "added" && added != nil {
+		value = added
+	}
 	slices.SortStableFunc(out, func(a, b *manga) int {
 		if value != nil {
 			va, vb := value(a), value(b)
@@ -224,6 +236,7 @@ func (a *app) loadLibrary() {
 			a.busy = false
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.startCoverWorkers()
+			a.loadMarks(marks.Later)
 		}
 	})
 }
@@ -283,7 +296,7 @@ func (a *app) pruneCategoryRefs() {
 }
 
 func (a *app) validateLibraryCategory() {
-	if !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == a.shelf.category }) {
+	if a.shelf.category != laterCategory && !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == a.shelf.category }) {
 		a.shelf.category = allCategories
 	}
 }
@@ -425,22 +438,30 @@ type tab struct {
 type shelfCache struct {
 	shelf   shelf
 	rev     int
+	marks   int // 作品标记的 markState.rev，稍后再看的标签和格子跟着它
 	visible []*manga
 	tabs    []tab
 }
 
 // refreshShelf 在条件或书库变了时重算 visible 和 tabs。
 func (a *app) refreshShelf() {
-	if a.cache.rev == a.libraryRev && a.cache.shelf == a.shelf && a.cache.rev != 0 {
+	if a.cache.rev == a.libraryRev && a.cache.marks == a.marks.rev && a.cache.shelf == a.shelf && a.cache.rev != 0 {
 		return
 	}
 	def := a.defaultCategory()
-	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, visible: a.shelf.apply(a.mangas, def), tabs: a.tabs(def)}
+	later := a.laterItems()
+	visible := a.shelf.apply(a.mangas, def)
+	if a.shelf.category == laterCategory {
+		times := a.markTimes(marks.Later)
+		visible = a.shelf.applyBy(later, def, func(m *manga) int64 { return times[m.id] })
+	}
+	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, visible: visible, tabs: a.tabs(def, len(later))}
 	a.visible = a.cache.visible
 }
 
-// tabs 是书库顶部的分类：全部，再加有作品的分类。只有默认分类时不显示分类。
-func (a *app) tabs(def int) []tab {
+// tabs 是书库顶部的分类：全部，再加有作品的分类，最后是稍后再看（later 部）。
+// 只有默认分类、也没有稍后再看时不显示分类。
+func (a *app) tabs(def, later int) []tab {
 	tabs := []tab{{allCategories, "全部 " + strconv.Itoa(len(a.mangas))}}
 	onlyDefault := true
 	for _, c := range a.categories {
@@ -460,6 +481,12 @@ func (a *app) tabs(def int) []tab {
 			onlyDefault = false
 		}
 		tabs = append(tabs, tab{c.id, name + " " + strconv.Itoa(n)})
+	}
+	if later > 0 || a.shelf.category == laterCategory {
+		if onlyDefault {
+			tabs = tabs[:1] // 只有默认分类时它和「全部」一样，不另列
+		}
+		return append(tabs, tab{laterCategory, "稍后再看 " + strconv.Itoa(later)})
 	}
 	if onlyDefault {
 		return nil
@@ -491,7 +518,7 @@ func tileCols(w float32) int {
 // 用 List 自己排格子而不用 GridView：要知道标题滚没滚出去，控件才能吸顶变成玻璃条。
 func (a *app) libraryView(c *ui.Context) {
 	t := c.Theme()
-	if len(a.mangas) == 0 {
+	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
 		ui.Column(c).Grow(1).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(16).Children(func() {
 			pageTitle(c, "书库", "")
 			if a.busy {
@@ -527,7 +554,14 @@ func (a *app) libraryView(c *ui.Context) {
 			case row == n-1:
 				ui.Box(c).Height(100) // 让最后一排能滚到「最近在读」条上面
 			case len(a.visible) == 0:
-				ui.Text(c, "没有符合条件的作品").TextColor(t.TextMuted).Padding(60, 0, 0, pageLeft)
+				empty := "没有符合条件的作品"
+				switch {
+				case a.shelf.category == laterCategory && len(a.laterItems()) == 0:
+					empty = "还没有稍后再看的作品。在作品详情页点时钟按钮，或右键封面加入。"
+				case a.shelf.category != laterCategory && len(a.mangas) == 0:
+					empty = "书库里还没有作品"
+				}
+				ui.Text(c, empty).TextColor(t.TextMuted).Wrap().Padding(60, shelfRight, 0, pageLeft)
 			default:
 				ui.Row(c).Gap(tileGapX).Padding(0, shelfRight, tileGapY, pageLeft).AlignItems(ui.Start).Children(func() {
 					for k := 0; k < cols; k++ {
@@ -548,7 +582,7 @@ func (a *app) libraryView(c *ui.Context) {
 // 属于导航层，和顶上的控件条一样画在飞着的封面之后（mainView），封面飞回底下一排时从它底下过。
 // w 是窗口上一帧的宽度。
 func (a *app) libraryFloat(c *ui.Context, w float32) {
-	if len(a.mangas) == 0 {
+	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
 		return
 	}
 	if a.picking {
@@ -721,7 +755,7 @@ var (
 )
 
 func (a *app) libraryBar(c *ui.Context) {
-	if len(a.mangas) == 0 || a.shelfCtrlY == 0 {
+	if len(a.mangas) == 0 && len(a.laterItems()) == 0 || a.shelfCtrlY == 0 {
 		return
 	}
 	stickyBar(c, a.shelfStuck(), a.shelfCtrlY, barGroupW(searchMinW, sortMinW, ctrlH, ctrlH, ctrlH), func(float32) { a.libraryTabs(c) }, func() { a.libraryTools(c) })
@@ -828,6 +862,9 @@ func (a *app) libraryTabs(c *ui.Context) {
 		if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Shrink(0).Changed() {
 			a.shelf.category = tabs[i].id
 			a.shelfList.ScrollTo(0, ui.Start)
+			if a.shelf.category == laterCategory {
+				a.loadMarks(marks.Later) // 网页版那边加的，切过来时取到
+			}
 		}
 	}
 	count := strconv.Itoa(len(a.visible)) + " 部"

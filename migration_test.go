@@ -69,12 +69,12 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 	migrationChapter(h, 4001, 1.5001, false, false)
 	migrationChapter(h, 4002, 99, true, true)
 	h.fake.SetDownloaded(1001, true)
-	h.fake.SetMigrationMeta("sukimi.nsfw.1.m.1", "1")
-	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
-	h.fake.SetMigrationMeta("sukimi.favorite.1.1", "1000")
-	h.fake.SetMigrationMeta("sukimi.favorite.1.4", "2000")
-	h.fake.SetMigrationMeta("sukimi.tags.1.1", `{"add":["旧标签"],"hide":[]}`)
-	h.fake.SetMigrationMeta("sukimi.tags.1.4", `{"add":["已有标签"],"hide":[]}`)
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.m.1", "1")
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
+	h.fake.SetGlobalMeta("sukimi.favorite.1.1", "1000")
+	h.fake.SetGlobalMeta("sukimi.favorite.1.4", "2000")
+	h.fake.SetGlobalMeta("sukimi.tags.1.1", `{"add":["旧标签"],"hide":[]}`)
+	h.fake.SetGlobalMeta("sukimi.tags.1.4", `{"add":["已有标签"],"hide":[]}`)
 	before := migrationWrites(h)
 	m := readyMigration(t, h, 1, 4)
 	p := m.preview
@@ -104,12 +104,12 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 		t.Fatal("目标已有的进度或书签被抹掉")
 	}
 	for key, want := range map[string]string{"sukimi.nsfw.1.m.4": "1", "sukimi.later.1.4": "1000", "sukimi.favorite.1.4": "2000", "sukimi.tags.1.4": `{"add":["已有标签","旧标签"],"hide":[]}`} {
-		if got, ok := h.fake.MigrationMeta(key); !ok || got != want {
+		if got, ok := h.fake.GlobalMeta(key); !ok || got != want {
 			t.Fatalf("目标标记没有正确合并：%s", key)
 		}
 	}
 	for _, key := range []string{"sukimi.later.1.1", "sukimi.favorite.1.1", "sukimi.tags.1.1"} {
-		if _, ok := h.fake.MigrationMeta(key); ok {
+		if _, ok := h.fake.GlobalMeta(key); ok {
 			t.Fatalf("移出后没有清理已迁移的旧标记：%s", key)
 		}
 	}
@@ -121,7 +121,7 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 func TestMigrationKeepOldPreservesDownloadAndMarks(t *testing.T) {
 	h := migrationHarness(t)
 	h.fake.SetDownloaded(1001, true)
-	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
 	m := readyMigration(t, h, 1, 4)
 	opts := migrationOptions{keepOld: true, deleteDownloads: true, later: true}
 	finishMigration(t, h, m, opts)
@@ -129,7 +129,7 @@ func TestMigrationKeepOldPreservesDownloadAndMarks(t *testing.T) {
 		t.Fatal("保留旧作品时没有只复制：", m.message)
 	}
 	for _, key := range []string{"sukimi.later.1.1", "sukimi.later.1.4"} {
-		if got, ok := h.fake.MigrationMeta(key); !ok || got != "1000" {
+		if got, ok := h.fake.GlobalMeta(key); !ok || got != "1000" {
 			t.Fatal("保留旧作品时未保留双方的稍后看")
 		}
 	}
@@ -231,7 +231,7 @@ func TestMigrationCleanupResponseLossRetriesWithoutReplay(t *testing.T) {
 	h.fake.SetTrackers([]apitest.Tracker{fakeTracker(1)})
 	h.fake.SetTracks([]apitest.Track{track})
 	h.fake.SetTrackSearch(1, track.Title, []apitest.TrackSearch{{ID: 7, RemoteID: track.RemoteID, Title: track.Title}})
-	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
 	trackingResponses(t, h, func(op string, body []byte) []byte {
 		if op == "Downloads" {
 			return []byte(`{"data":{"downloadStatus":{"state":"STOPPED","queue":[]}}}`)
@@ -257,7 +257,7 @@ func TestMigrationCleanupResponseLossRetriesWithoutReplay(t *testing.T) {
 
 func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 	h := migrationHarness(t)
-	h.fake.SetMigrationMeta("sukimi.later.1.1", "1000")
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		var request struct {
@@ -279,7 +279,7 @@ func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 	if m.phase != migrationFailed || h.a.mangaByID(1) == nil {
 		t.Fatal("移出失败后旧作品没有保留：", m.message)
 	}
-	if value, ok := h.fake.MigrationMeta("sukimi.later.1.1"); !ok || value != "1000" {
+	if value, ok := h.fake.GlobalMeta("sukimi.later.1.1"); !ok || value != "1000" {
 		t.Fatal("移出失败后旧作品的稍后看标记丢失")
 	}
 	manual := api.NewSession(h.url, api.AuthNone, h.store, nil)

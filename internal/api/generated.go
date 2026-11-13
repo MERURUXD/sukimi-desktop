@@ -785,6 +785,36 @@ func (v *DeleteDownloadsResponse) GetDeleteDownloadedChapters() *DeleteDownloads
 	return v.DeleteDownloadedChapters
 }
 
+// DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayload includes the requested fields of the GraphQL type DeleteGlobalMetasPayload.
+type DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayload struct {
+	Metas []DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType `json:"metas"`
+}
+
+// GetMetas returns DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayload) GetMetas() []DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType {
+	return v.Metas
+}
+
+// DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType struct {
+	Key string `json:"key"`
+}
+
+// GetKey returns DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType) GetKey() string {
+	return v.Key
+}
+
+// DeleteGlobalMetasResponse is returned by DeleteGlobalMetas on success.
+type DeleteGlobalMetasResponse struct {
+	DeleteGlobalMetas *DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayload `json:"deleteGlobalMetas"`
+}
+
+// GetDeleteGlobalMetas returns DeleteGlobalMetasResponse.DeleteGlobalMetas, and is useful for accessing the field via an interface.
+func (v *DeleteGlobalMetasResponse) GetDeleteGlobalMetas() *DeleteGlobalMetasDeleteGlobalMetasDeleteGlobalMetasPayload {
+	return v.DeleteGlobalMetas
+}
+
 // DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload includes the requested fields of the GraphQL type DequeueChapterDownloadsPayload.
 type DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayload struct {
 	DownloadStatus DequeueDownloadsDequeueChapterDownloadsDequeueChapterDownloadsPayloadDownloadStatus `json:"downloadStatus"`
@@ -1443,6 +1473,36 @@ type GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload struct {
 func (v *GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload) GetSettings() globalDownloadSettingsWire {
 	return v.Settings
 }
+
+// GlobalMetasMetasGlobalMetaNodeList includes the requested fields of the GraphQL type GlobalMetaNodeList.
+type GlobalMetasMetasGlobalMetaNodeList struct {
+	Nodes []GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType `json:"nodes"`
+}
+
+// GetNodes returns GlobalMetasMetasGlobalMetaNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *GlobalMetasMetasGlobalMetaNodeList) GetNodes() []GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType {
+	return v.Nodes
+}
+
+// GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType) GetKey() string { return v.Key }
+
+// GetValue returns GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType.Value, and is useful for accessing the field via an interface.
+func (v *GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType) GetValue() string { return v.Value }
+
+// GlobalMetasResponse is returned by GlobalMetas on success.
+type GlobalMetasResponse struct {
+	Metas GlobalMetasMetasGlobalMetaNodeList `json:"metas"`
+}
+
+// GetMetas returns GlobalMetasResponse.Metas, and is useful for accessing the field via an interface.
+func (v *GlobalMetasResponse) GetMetas() GlobalMetasMetasGlobalMetaNodeList { return v.Metas }
 
 // HideHistoryResponse is returned by HideHistory on success.
 type HideHistoryResponse struct {
@@ -2554,6 +2614,164 @@ type MangaTracksResponse struct {
 
 // GetManga returns MangaTracksResponse.Manga, and is useful for accessing the field via an interface.
 func (v *MangaTracksResponse) GetManga() MangaTracksMangaMangaType { return v.Manga }
+
+// MangasByIdsMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
+type MangasByIdsMangasMangaNodeList struct {
+	Nodes []MangasByIdsMangasMangaNodeListNodesMangaType `json:"nodes"`
+}
+
+// GetNodes returns MangasByIdsMangasMangaNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeList) GetNodes() []MangasByIdsMangasMangaNodeListNodesMangaType {
+	return v.Nodes
+}
+
+// MangasByIdsMangasMangaNodeListNodesMangaType includes the requested fields of the GraphQL type MangaType.
+type MangasByIdsMangasMangaNodeListNodesMangaType struct {
+	LibraryMangaFields `json:"-"`
+}
+
+// GetId returns MangasByIdsMangasMangaNodeListNodesMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetId() int { return v.LibraryMangaFields.Id }
+
+// GetTitle returns MangasByIdsMangasMangaNodeListNodesMangaType.Title, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetTitle() string {
+	return v.LibraryMangaFields.Title
+}
+
+// GetThumbnailUrl returns MangasByIdsMangasMangaNodeListNodesMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetThumbnailUrl() *string {
+	return v.LibraryMangaFields.ThumbnailUrl
+}
+
+// GetAuthor returns MangasByIdsMangasMangaNodeListNodesMangaType.Author, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetAuthor() *string {
+	return v.LibraryMangaFields.Author
+}
+
+// GetArtist returns MangasByIdsMangasMangaNodeListNodesMangaType.Artist, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetArtist() *string {
+	return v.LibraryMangaFields.Artist
+}
+
+// GetCategories returns MangasByIdsMangasMangaNodeListNodesMangaType.Categories, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
+	return v.LibraryMangaFields.Categories
+}
+
+// GetUser returns MangasByIdsMangasMangaNodeListNodesMangaType.User, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetUser() LibraryMangaFieldsUserMangaUserType {
+	return v.LibraryMangaFields.User
+}
+
+// GetLatestFetchedChapter returns MangasByIdsMangasMangaNodeListNodesMangaType.LatestFetchedChapter, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetLatestFetchedChapter() *LibraryMangaFieldsLatestFetchedChapterChapterType {
+	return v.LibraryMangaFields.LatestFetchedChapter
+}
+
+// GetLatestUploadedChapter returns MangasByIdsMangasMangaNodeListNodesMangaType.LatestUploadedChapter, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetLatestUploadedChapter() *LibraryMangaFieldsLatestUploadedChapterChapterType {
+	return v.LibraryMangaFields.LatestUploadedChapter
+}
+
+// GetStatus returns MangasByIdsMangasMangaNodeListNodesMangaType.Status, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetStatus() MangaStatus {
+	return v.LibraryMangaFields.Status
+}
+
+// GetSource returns MangasByIdsMangasMangaNodeListNodesMangaType.Source, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetSource() *LibraryMangaFieldsSourceSourceType {
+	return v.LibraryMangaFields.Source
+}
+
+// GetChapters returns MangasByIdsMangasMangaNodeListNodesMangaType.Chapters, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetChapters() LibraryMangaFieldsChaptersChapterNodeList {
+	return v.LibraryMangaFields.Chapters
+}
+
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*MangasByIdsMangasMangaNodeListNodesMangaType
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.MangasByIdsMangasMangaNodeListNodesMangaType = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.LibraryMangaFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalMangasByIdsMangasMangaNodeListNodesMangaType struct {
+	Id int `json:"id"`
+
+	Title string `json:"title"`
+
+	ThumbnailUrl *string `json:"thumbnailUrl"`
+
+	Author *string `json:"author"`
+
+	Artist *string `json:"artist"`
+
+	Categories LibraryMangaFieldsCategoriesCategoryNodeList `json:"categories"`
+
+	User LibraryMangaFieldsUserMangaUserType `json:"user"`
+
+	LatestFetchedChapter *LibraryMangaFieldsLatestFetchedChapterChapterType `json:"latestFetchedChapter"`
+
+	LatestUploadedChapter *LibraryMangaFieldsLatestUploadedChapterChapterType `json:"latestUploadedChapter"`
+
+	Status MangaStatus `json:"status"`
+
+	Source *LibraryMangaFieldsSourceSourceType `json:"source"`
+
+	Chapters LibraryMangaFieldsChaptersChapterNodeList `json:"chapters"`
+}
+
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) __premarshalJSON() (*__premarshalMangasByIdsMangasMangaNodeListNodesMangaType, error) {
+	var retval __premarshalMangasByIdsMangasMangaNodeListNodesMangaType
+
+	retval.Id = v.LibraryMangaFields.Id
+	retval.Title = v.LibraryMangaFields.Title
+	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
+	retval.Author = v.LibraryMangaFields.Author
+	retval.Artist = v.LibraryMangaFields.Artist
+	retval.Categories = v.LibraryMangaFields.Categories
+	retval.User = v.LibraryMangaFields.User
+	retval.LatestFetchedChapter = v.LibraryMangaFields.LatestFetchedChapter
+	retval.LatestUploadedChapter = v.LibraryMangaFields.LatestUploadedChapter
+	retval.Status = v.LibraryMangaFields.Status
+	retval.Source = v.LibraryMangaFields.Source
+	retval.Chapters = v.LibraryMangaFields.Chapters
+	return &retval, nil
+}
+
+// MangasByIdsResponse is returned by MangasByIds on success.
+type MangasByIdsResponse struct {
+	Mangas MangasByIdsMangasMangaNodeList `json:"mangas"`
+}
+
+// GetMangas returns MangasByIdsResponse.Mangas, and is useful for accessing the field via an interface.
+func (v *MangasByIdsResponse) GetMangas() MangasByIdsMangasMangaNodeList { return v.Mangas }
 
 // MarkChaptersResponse is returned by MarkChapters on success.
 type MarkChaptersResponse struct {
@@ -3690,6 +3908,42 @@ type SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapt
 // GetIsBookmarked returns SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType.IsBookmarked, and is useful for accessing the field via an interface.
 func (v *SetBookmarksUpdateChaptersUpdateChaptersPayloadChaptersChapterTypeUserChapterUserType) GetIsBookmarked() bool {
 	return v.IsBookmarked
+}
+
+// SetGlobalMetaResponse is returned by SetGlobalMeta on success.
+type SetGlobalMetaResponse struct {
+	SetGlobalMeta *SetGlobalMetaSetGlobalMetaSetGlobalMetaPayload `json:"setGlobalMeta"`
+}
+
+// GetSetGlobalMeta returns SetGlobalMetaResponse.SetGlobalMeta, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetaResponse) GetSetGlobalMeta() *SetGlobalMetaSetGlobalMetaSetGlobalMetaPayload {
+	return v.SetGlobalMeta
+}
+
+// SetGlobalMetaSetGlobalMetaSetGlobalMetaPayload includes the requested fields of the GraphQL type SetGlobalMetaPayload.
+type SetGlobalMetaSetGlobalMetaSetGlobalMetaPayload struct {
+	Meta SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType `json:"meta"`
+}
+
+// GetMeta returns SetGlobalMetaSetGlobalMetaSetGlobalMetaPayload.Meta, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetaSetGlobalMetaSetGlobalMetaPayload) GetMeta() SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType {
+	return v.Meta
+}
+
+// SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType.Value, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType) GetValue() string {
+	return v.Value
 }
 
 // SetLibraryCategoriesResponse is returned by SetLibraryCategories on success.
@@ -13611,6 +13865,14 @@ type __DeleteDownloadsInput struct {
 // GetIds returns __DeleteDownloadsInput.Ids, and is useful for accessing the field via an interface.
 func (v *__DeleteDownloadsInput) GetIds() []int { return v.Ids }
 
+// __DeleteGlobalMetasInput is used internally by genqlient
+type __DeleteGlobalMetasInput struct {
+	Keys []string `json:"keys"`
+}
+
+// GetKeys returns __DeleteGlobalMetasInput.Keys, and is useful for accessing the field via an interface.
+func (v *__DeleteGlobalMetasInput) GetKeys() []string { return v.Keys }
+
 // __DequeueDownloadsInput is used internally by genqlient
 type __DequeueDownloadsInput struct {
 	Ids []int `json:"ids"`
@@ -13674,6 +13936,14 @@ type __GlobalDownloadSettingsWriteInput struct {
 
 // GetPatch returns __GlobalDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
 func (v *__GlobalDownloadSettingsWriteInput) GetPatch() GlobalDownloadSettingsPatch { return v.Patch }
+
+// __GlobalMetasInput is used internally by genqlient
+type __GlobalMetasInput struct {
+	Prefix string `json:"prefix"`
+}
+
+// GetPrefix returns __GlobalMetasInput.Prefix, and is useful for accessing the field via an interface.
+func (v *__GlobalMetasInput) GetPrefix() string { return v.Prefix }
 
 // __HideHistoryInput is used internally by genqlient
 type __HideHistoryInput struct {
@@ -13746,6 +14016,14 @@ type __MangaTracksInput struct {
 
 // GetId returns __MangaTracksInput.Id, and is useful for accessing the field via an interface.
 func (v *__MangaTracksInput) GetId() int { return v.Id }
+
+// __MangasByIdsInput is used internally by genqlient
+type __MangasByIdsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __MangasByIdsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__MangasByIdsInput) GetIds() []int { return v.Ids }
 
 // __MarkChaptersInput is used internally by genqlient
 type __MarkChaptersInput struct {
@@ -13892,6 +14170,18 @@ func (v *__SetBookmarksInput) GetIds() []int { return v.Ids }
 
 // GetIsBookmarked returns __SetBookmarksInput.IsBookmarked, and is useful for accessing the field via an interface.
 func (v *__SetBookmarksInput) GetIsBookmarked() bool { return v.IsBookmarked }
+
+// __SetGlobalMetaInput is used internally by genqlient
+type __SetGlobalMetaInput struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns __SetGlobalMetaInput.Key, and is useful for accessing the field via an interface.
+func (v *__SetGlobalMetaInput) GetKey() string { return v.Key }
+
+// GetValue returns __SetGlobalMetaInput.Value, and is useful for accessing the field via an interface.
+func (v *__SetGlobalMetaInput) GetValue() string { return v.Value }
 
 // __SetLibraryCategoriesInput is used internally by genqlient
 type __SetLibraryCategoriesInput struct {
@@ -14524,6 +14814,42 @@ func DeleteDownloads(
 	return data_, err_
 }
 
+// The mutation executed by DeleteGlobalMetas.
+const DeleteGlobalMetas_Operation = `
+mutation DeleteGlobalMetas ($keys: [String!]!) {
+	deleteGlobalMetas(input: {keys:$keys}) {
+		metas {
+			key
+		}
+	}
+}
+`
+
+func DeleteGlobalMetas(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	keys []string,
+) (data_ *DeleteGlobalMetasResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "DeleteGlobalMetas",
+		Query:  DeleteGlobalMetas_Operation,
+		Variables: &__DeleteGlobalMetasInput{
+			Keys: keys,
+		},
+	}
+
+	data_ = &DeleteGlobalMetasResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by DequeueDownloads.
 const DequeueDownloads_Operation = `
 mutation DequeueDownloads ($ids: [Int!]!) {
@@ -14977,6 +15303,43 @@ func GlobalDownloadSettingsWrite(
 	}
 
 	data_ = &GlobalDownloadSettingsWriteResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by GlobalMetas.
+const GlobalMetas_Operation = `
+query GlobalMetas ($prefix: String!) {
+	metas(filter: {key:{startsWith:$prefix}}) {
+		nodes {
+			key
+			value
+		}
+	}
+}
+`
+
+func GlobalMetas(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	prefix string,
+) (data_ *GlobalMetasResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "GlobalMetas",
+		Query:  GlobalMetas_Operation,
+		Variables: &__GlobalMetasInput{
+			Prefix: prefix,
+		},
+	}
+
+	data_ = &GlobalMetasResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -15545,6 +15908,80 @@ func MangaTracks(
 	}
 
 	data_ = &MangaTracksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by MangasByIds.
+const MangasByIds_Operation = `
+query MangasByIds ($ids: [Int!]!) {
+	mangas(filter: {id:{in:$ids}}) {
+		nodes {
+			... LibraryMangaFields
+		}
+	}
+}
+fragment LibraryMangaFields on MangaType {
+	id
+	title
+	thumbnailUrl
+	author
+	artist
+	categories {
+		nodes {
+			id
+		}
+	}
+	user {
+		inLibrary
+		inLibraryAt
+		unreadCount
+		downloadCount
+		lastReadChapter {
+			user {
+				lastReadAt
+			}
+		}
+	}
+	latestFetchedChapter {
+		fetchedAt
+	}
+	latestUploadedChapter {
+		uploadDate
+	}
+	status
+	source {
+		id
+		displayName
+	}
+	chapters {
+		totalCount
+	}
+}
+`
+
+// 按 id 取作品，字段和书库一样，不在书库的也能取到（稍后再看的列表用）。
+func MangasByIds(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *MangasByIdsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MangasByIds",
+		Query:  MangasByIds_Operation,
+		Variables: &__MangasByIdsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &MangasByIdsResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -16270,6 +16707,45 @@ func SetBookmarks(
 	}
 
 	data_ = &SetBookmarksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SetGlobalMeta.
+const SetGlobalMeta_Operation = `
+mutation SetGlobalMeta ($key: String!, $value: String!) {
+	setGlobalMeta(input: {meta:{key:$key,value:$value}}) {
+		meta {
+			key
+			value
+		}
+	}
+}
+`
+
+func SetGlobalMeta(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	key string,
+	value string,
+) (data_ *SetGlobalMetaResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetGlobalMeta",
+		Query:  SetGlobalMeta_Operation,
+		Variables: &__SetGlobalMetaInput{
+			Key:   key,
+			Value: value,
+		},
+	}
+
+	data_ = &SetGlobalMetaResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

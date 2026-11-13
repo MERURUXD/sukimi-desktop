@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -216,8 +217,19 @@ func (a *app) togglePicking() {
 	a.removeConfirm = nil
 }
 
-// tileMenu 是书库封面的右键菜单。
+// tileMenu 是书库封面的右键菜单。稍后再看里不在书库的那几部没有书库操作，换成加入书库。
 func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
+	pick := menuItem{label: "选择", do: func() {
+		a.picking, a.picked = true, map[int]bool{m.id: true}
+	}}
+	if !a.inLibrary(m) {
+		items := []menuItem{
+			{label: "打开详情", do: func() { a.openDetail(m) }},
+			{label: "加入书库", do: func() { a.startLibraryAdd(m) }},
+			{separator: true},
+		}
+		return append(append(items, a.laterMenuItem(m.id)...), pick)
+	}
 	second := "继续阅读"
 	switch {
 	case m.read == 0:
@@ -233,7 +245,7 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 	if a.removalConfirmed([]int{m.id}) {
 		remove = "确定移出书库"
 	}
-	return []menuItem{
+	return append([]menuItem{
 		{label: "打开详情", do: func() { a.openDetail(m) }},
 		{label: second, do: func() {
 			if d := a.openDetail(m); d != nil {
@@ -244,12 +256,10 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 		mark,
 		{label: "改分类…", do: func() { a.openCategorySheet([]int{m.id}) }},
 		{label: "下载没读的话", do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
-		{label: "选择", do: func() {
-			a.picking, a.picked = true, map[int]bool{m.id: true}
-		}},
-		{separator: true},
-		{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }},
-	}
+	}, append(a.laterMenuItem(m.id), pick,
+		menuItem{separator: true},
+		menuItem{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }},
+	)...)
 }
 
 // pickBar 是多选时底部的玻璃操作栏，替换「最近在读」条，位置和高度一样是浮层条（52 / 42 / 5）。
@@ -333,6 +343,18 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 			}
 		}
 	}, a.togglePicking, func(none, compact bool) {
+		// 稍后再看里混着不在书库的，书库操作对它们不成立，只给移出稍后再看
+		if a.shelf.category == laterCategory {
+			if barAction(c, "移出稍后再看", iconTrash, false, none, compact).Clicked() {
+				a.deleteMarks(marks.Later, ids, func(err error) {
+					if err != nil {
+						a.message = "没能移出稍后再看：" + err.Error()
+					}
+				})
+				a.togglePicking()
+			}
+			return
+		}
 		for _, x := range []struct {
 			label, what string
 			icon        *ui.SVG

@@ -1,0 +1,26 @@
+# 全局元数据：网页版的稍后再看、特别关心等作品标记，一样东西一个键，键名规则见 internal/marks。
+
+query GlobalMetas($prefix: String!) {
+  metas(filter: { key: { startsWith: $prefix } }) {
+    nodes { key value }
+  }
+}
+
+mutation SetGlobalMeta($key: String!, $value: String!) {
+  setGlobalMeta(input: { meta: { key: $key, value: $value } }) {
+    meta { key value }
+  }
+}
+
+mutation DeleteGlobalMetas($keys: [String!]!) {
+  deleteGlobalMetas(input: { keys: $keys }) {
+    metas { key }
+  }
+}
+
+# 按 id 取作品，字段和书库一样，不在书库的也能取到（稍后再看的列表用）。
+query MangasByIds($ids: [Int!]!) {
+  mangas(filter: { id: { in: $ids } }) {
+    nodes { ...LibraryMangaFields }
+  }
+}

@@ -98,7 +98,8 @@ type Server struct {
 	mangaState         map[int]Manga
 	mangaCategories    map[int][]int
 	tracking           *trackingState
-	migrationMetas     map[string]string
+	globalMetas        map[string]string
+	metaWrites         int
 	downloadSettings   *downloadSettingsState
 	// Extra 回答上面都没接的操作（返回 JSON 的 data 部分，"!" 开头是报错），界面测试临时补几个操作用；
 	// 调用时持着锁

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 )
 
@@ -271,6 +272,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
 			a.libraryWriting = false
+			a.loadMarks(marks.Later) // 稍后再看的标记可能搬到了新作品上
 			m.warnings, m.step = result.warnings, ""
 			m.removeAttempted = result.removalNeedsRead()
 			if result.err != nil && (m.sourceRemoved || result.removeAttempted && result.removed || m.removeAttempted) {

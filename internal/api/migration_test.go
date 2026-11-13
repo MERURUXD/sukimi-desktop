@@ -96,8 +96,8 @@ func TestMigrationMarksPersistOnlyRequestedKeysPerServer(t *testing.T) {
 	f := apitest.New("NONE")
 	s := librarySession(t, f)
 	const old, target, other = "later.1.1", "later.1.601", "later.2.1"
-	f.SetMigrationMeta(old, "")
-	f.SetMigrationMeta(other, "其他账号的记录")
+	f.SetGlobalMeta(old, "")
+	f.SetGlobalMeta(other, "其他账号的记录")
 	keys := []string{old, target, old}
 	r, err := MigrationMarks(ctx, s, keys)
 	if err != nil || len(r.Metas.Nodes) != 1 || r.Metas.Nodes[0].Key != old || r.Metas.Nodes[0].Value != "" {
@@ -112,10 +112,10 @@ func TestMigrationMarksPersistOnlyRequestedKeysPerServer(t *testing.T) {
 	if _, err = RemoveMigrationMarks(ctx, s, []string{old}); err == nil {
 		t.Fatal("模拟写入失败时仍删除成功")
 	}
-	if _, ok := f.MigrationMeta(target); ok {
+	if _, ok := f.GlobalMeta(target); ok {
 		t.Fatal("失败的复制改变了目标标记")
 	}
-	if _, ok := f.MigrationMeta(old); !ok {
+	if _, ok := f.GlobalMeta(old); !ok {
 		t.Fatal("失败的删除丢失了源标记")
 	}
 	f.SetFailWrites(false)
@@ -129,7 +129,7 @@ func TestMigrationMarksPersistOnlyRequestedKeysPerServer(t *testing.T) {
 	if err != nil || len(r.Metas.Nodes) != 1 || r.Metas.Nodes[0].Key != target || r.Metas.Nodes[0].Value != tag {
 		t.Fatalf("复制和删除后的回读不正确：%+v，错误：%v", r, err)
 	}
-	if value, ok := f.MigrationMeta(other); !ok || value != "其他账号的记录" {
+	if value, ok := f.GlobalMeta(other); !ok || value != "其他账号的记录" {
 		t.Fatal("复制或删除改变了未指定的标记")
 	}
 	r, err = MigrationMarks(ctx, librarySession(t, apitest.New("NONE")), []string{old, target, other})

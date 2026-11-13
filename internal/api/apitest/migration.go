@@ -12,21 +12,21 @@ type migrationMeta struct {
 	Value string `json:"value"`
 }
 
-// SetMigrationMeta 预置稍后看、收藏或标签等全局元数据，不计为写入请求。
-func (f *Server) SetMigrationMeta(key, value string) {
+// SetGlobalMeta 预置稍后看、收藏或标签等全局元数据，不计为写入请求。
+func (f *Server) SetGlobalMeta(key, value string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.migrationMetas == nil {
-		f.migrationMetas = map[string]string{}
+	if f.globalMetas == nil {
+		f.globalMetas = map[string]string{}
 	}
-	f.migrationMetas[key] = value
+	f.globalMetas[key] = value
 }
 
-// MigrationMeta 读回假服务端上的全局元数据，区分空值和缺失。
-func (f *Server) MigrationMeta(key string) (string, bool) {
+// GlobalMeta 读回假服务端上的全局元数据，区分空值和缺失。
+func (f *Server) GlobalMeta(key string) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	value, ok := f.migrationMetas[key]
+	value, ok := f.globalMetas[key]
 	return value, ok
 }
 
@@ -105,7 +105,7 @@ func (f *Server) serveMigration(op string, vars map[string]any) (string, bool) {
 			if !ok {
 				return "!迁移标记键无效（测试）", true
 			}
-			if value, ok := f.migrationMetas[key]; ok && !seen[key] {
+			if value, ok := f.globalMetas[key]; ok && !seen[key] {
 				metas = append(metas, migrationMeta{Key: key, Value: value})
 				seen[key] = true
 			}
@@ -115,7 +115,7 @@ func (f *Server) serveMigration(op string, vars map[string]any) (string, bool) {
 		} else {
 			removed := make([]map[string]string, 0, len(metas))
 			for _, meta := range metas {
-				delete(f.migrationMetas, meta.Key)
+				delete(f.globalMetas, meta.Key)
 				removed = append(removed, map[string]string{"key": meta.Key})
 			}
 			response = map[string]any{"deleteGlobalMetas": map[string]any{"metas": removed}}
@@ -138,11 +138,11 @@ func (f *Server) serveMigration(op string, vars map[string]any) (string, bool) {
 			}
 			metas = append(metas, migrationMeta{Key: key, Value: value})
 		}
-		if f.migrationMetas == nil {
-			f.migrationMetas = map[string]string{}
+		if f.globalMetas == nil {
+			f.globalMetas = map[string]string{}
 		}
 		for _, meta := range metas {
-			f.migrationMetas[meta.Key] = meta.Value
+			f.globalMetas[meta.Key] = meta.Value
 		}
 		response = map[string]any{"setGlobalMetas": map[string]any{"metas": metas}}
 	default:

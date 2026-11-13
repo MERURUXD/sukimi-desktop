@@ -83,11 +83,14 @@ func TestTrackingBangumiOnlyExplicitLoadAndSharedStore(t *testing.T) {
 func TestTrackingBangumiManualSelectionIsFIFOIncludingPersistedMatch(t *testing.T) {
 	h := trackingHarness(t)
 	fakePublicBangumi(t, h, nil)
+	// 书库载入后作品标记也查一次账号，等它查完再数，只数匹配发出的
+	h.until("作品标记查到账号", func() bool { return h.a.marks.user != nil })
+	before := h.fake.Requests("CurrentUser")
 	ready, release := gateDownloadResponse(t, h, "CurrentUser")
 	h.a.setBangumiMatch(1, 7)
 	waitGatedResponse(t, ready)
 	h.a.setBangumiMatch(1, 8)
-	if h.fake.Requests("CurrentUser") != 1 {
+	if h.fake.Requests("CurrentUser") != before+1 {
 		t.Fatal("第二次匹配绕过FIFO")
 	}
 	close(release)
