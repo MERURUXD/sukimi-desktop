@@ -30,9 +30,10 @@ type manga struct {
 	// 封面：格子第一次出现时才排队下载；是后台缩好的小图，见 cover.go。画的地方用 app.cover 取
 	image     *ui.Bitmap
 	requested bool
-	// 封面主色（见 coverTint），和封面一起在后台算好；tinted 为 false 表示没取到
+	// 封面主色（见 coverTint、coverPalette），和封面一起在后台算好；tinted 为 false 表示没取到
 	hue, sat float32
 	tinted   bool
+	palette  flowPalette
 }
 
 type category struct {
@@ -330,6 +331,7 @@ func keepCovers(old, fresh []*manga) {
 		if o := byID[m.id]; o != nil && o.path == m.path {
 			m.image, m.requested = o.image, true
 			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
+			m.palette = o.palette
 		}
 	}
 }
@@ -369,7 +371,7 @@ func (a *app) startCoverWorkers() {
 				if err != nil {
 					continue
 				}
-				bmp, size, hue, sat, tinted, err := makeCover(data, j.maxW)
+				bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
 				if err != nil {
 					continue
 				}
@@ -377,6 +379,7 @@ func (a *app) startCoverWorkers() {
 					if gen == a.gen && j.m.path == j.path {
 						j.m.image = bmp
 						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
+						j.m.palette = pal
 						a.coverLanded(bmp, size)
 					}
 				})

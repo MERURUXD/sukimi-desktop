@@ -108,20 +108,22 @@ func (a *app) trimCovers() {
 
 // makeCover 把下载到的封面解出来、取主色、缩成宽不超过 maxW 的小图；size 是小图像素占的字节数。
 // 在后台 goroutine 里跑。
-func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, err error) {
+func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, pal flowPalette, err error) {
 	img, _, decodeErr := image.Decode(bytes.NewReader(data))
 	if decodeErr != nil || exifTurned(data) {
 		// 标准库解不了的格式、相机拍的带旋转标记的照片：交给 mygo 整张解（它会转正），不缩
 		if bmp, err = ui.DecodeBitmap(data); err != nil {
-			return nil, 0, 0, 0, false, err
+			return nil, 0, 0, 0, false, flowPalette{}, err
 		}
 		if decodeErr == nil {
 			hue, sat, tinted = coverTint(img)
+			pal = coverPalette(img)
 		}
 		w, h := bmp.Size()
-		return bmp, 4 * w * h, hue, sat, tinted, nil
+		return bmp, 4 * w * h, hue, sat, tinted, pal, nil
 	}
 	hue, sat, tinted = coverTint(img)
+	pal = coverPalette(img)
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
 	// 高也收住：长条图当封面时不至于缩完还有几千像素高
@@ -135,7 +137,7 @@ func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float3
 	} else {
 		xdraw.CatmullRom.Scale(thumb, thumb.Bounds(), img, b, xdraw.Src, nil)
 	}
-	return ui.NewBitmap(thumb), 4 * w * h, hue, sat, tinted, nil
+	return ui.NewBitmap(thumb), 4 * w * h, hue, sat, tinted, pal, nil
 }
 
 // exifTurned：JPEG 的 EXIF 里写着要旋转或镜像着看（方向不是 1）。

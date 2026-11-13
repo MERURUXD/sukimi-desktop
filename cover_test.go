@@ -30,18 +30,25 @@ func pngOf(t *testing.T, w, h int) []byte {
 
 // 大封面在后台缩成小图：界面线程上不再有整张原图要解、要缩
 func TestMakeCoverShrinksLargeCovers(t *testing.T) {
-	bmp, size, _, _, tinted, err := makeCover(pngOf(t, 720, 1080), 320)
+	bmp, size, _, _, tinted, pal, err := makeCover(pngOf(t, 720, 1080), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, h := bmp.Size(); w != 320 || h != 480 || size != 4*320*480 {
 		t.Errorf("缩成了 %d×%d、%d 字节，应是 320×480", w, h, size)
 	}
-	if !tinted {
-		t.Error("红色的封面没取到主色")
+	if !tinted || !pal.ok {
+		t.Errorf("红色的封面没取到主色或四色调色盘：tinted=%v pal=%v", tinted, pal.ok)
+	}
+	var sum float32
+	for _, w := range pal.weights {
+		sum += w
+	}
+	if sum < 0.99 || sum > 1.01 {
+		t.Errorf("四色调色盘权重和为 %v，应接近 1", sum)
 	}
 	// 本来就小的不放大
-	bmp, _, _, _, _, err = makeCover(pngOf(t, 30, 40), 320)
+	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 30, 40), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,14 +56,14 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 		t.Errorf("小图被改成了 %d×%d", w, h)
 	}
 	// 长条图高也收住
-	bmp, _, _, _, _, err = makeCover(pngOf(t, 400, 4000), 320)
+	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 400, 4000), 320)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w, h := bmp.Size(); h != 640 || w != 64 {
 		t.Errorf("长条图缩成了 %d×%d，应是 64×640", w, h)
 	}
-	if _, _, _, _, _, err := makeCover([]byte("不是图"), 320); err == nil {
+	if _, _, _, _, _, _, err := makeCover([]byte("不是图"), 320); err == nil {
 		t.Error("坏数据没报错")
 	}
 }
@@ -88,7 +95,7 @@ func TestExifTurned(t *testing.T) {
 	if !exifTurned(withExif(6)) {
 		t.Error("要转 90° 的图没认出来")
 	}
-	if bmp, _, _, _, _, err := makeCover(withExif(6), 4); err != nil || bmp == nil {
+	if bmp, _, _, _, _, _, err := makeCover(withExif(6), 4); err != nil || bmp == nil {
 		t.Errorf("带旋转标记的图没解出来：%v", err)
 	}
 }

@@ -11,13 +11,14 @@ import (
 // config 是存在数据目录里的设置。令牌不在这里，单独加密存放（见 api.FileTokens）。
 // 各个选项存成字符串，空值表示还没选过、用默认。
 type config struct {
-	path        string
-	Server      string `json:"server"`
-	Reading     string `json:"reading,omitempty"`     // 阅读方式，见 readingModes
-	PagedDir    string `json:"pagedDir,omitempty"`    // 上次分页用的方向（rtl / ltr）：从长条点回「分页」时用
-	Appearance  string `json:"appearance,omitempty"`  // 外观，见 appearances
-	OnClose     string `json:"onClose,omitempty"`     // 关闭窗口时，见 closeActions；空表示还没问过
-	LibrarySort string `json:"librarySort,omitempty"` // 书库排序，如 "title:asc"，见 parseSort
+	path         string
+	Server       string `json:"server"`
+	Reading      string `json:"reading,omitempty"`      // 阅读方式，见 readingModes
+	PagedDir     string `json:"pagedDir,omitempty"`     // 上次分页用的方向（rtl / ltr）：从长条点回「分页」时用
+	Appearance   string `json:"appearance,omitempty"`   // 外观，见 appearances
+	OnClose      string `json:"onClose,omitempty"`      // 关闭窗口时，见 closeActions；空表示还没问过
+	LibrarySort  string `json:"librarySort,omitempty"`  // 书库排序，如 "title:asc"，见 parseSort
+	FlowBackdrop string `json:"flowBackdrop,omitempty"` // 详情页流动背景，"off" 为关，默认开
 	// 浏览页固定在顶上的图源 id，只存本机
 	PinnedSources []string `json:"pinnedSources,omitempty"`
 	// 设置 › 外观里调过的玻璃参数，没调过的主题是 nil，用默认（glassDefaults）
@@ -58,6 +59,19 @@ func (c *config) setReading(mode string) {
 		c.PagedDir = mode
 	}
 	c.Reading = mode
+}
+
+// flowBackdrop 是详情页背景是否缓慢流动；没选过时默认开。
+func (c *config) flowBackdrop() bool {
+	return c.FlowBackdrop != "off"
+}
+
+func (c *config) setFlowBackdrop(on bool) {
+	if on {
+		c.FlowBackdrop = ""
+	} else {
+		c.FlowBackdrop = "off"
+	}
 }
 
 // pick 返回 value 在 opts 里的位置，没有就是默认的 0。

@@ -196,8 +196,12 @@ func (a *app) lookSettings(c *ui.Context) {
 	})
 	a.glassSettings(c)
 	sectionHead(c, "动效", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "详情页流动背景", "封面取色的背景缓慢流动；窗口不在前台或滚出视野时停下（还没做）", func() {
-		todoSwitch(c, "详情页流动背景")
+	settingRow(c, "详情页流动背景", "封面取色的背景缓慢流动；窗口不在前台或滚出视野时停下", func() {
+		on := a.cfg.flowBackdrop()
+		if ui.Switch(c.Key("详情页流动背景"), &on).Label("详情页流动背景").Changed() {
+			a.cfg.setFlowBackdrop(on)
+			a.saveConfig()
+		}
 	})
 	settingRow(c, "减少动画", "跟随 Windows「设置 › 辅助功能 › 视觉效果 › 动画效果」，关掉后过渡和流动背景都停下", func() {
 		ui.Text(c, "跟随系统").FontSize(fontSmall).TextColor(c.Theme().TextMuted)

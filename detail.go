@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,7 @@ type detail struct {
 	lastRead    int       // 服务端给的最近阅读的那一话；没读过的作品也可能给，要看阅读时间
 	chapters    []chapter // 按来源顺序从旧到新
 	list        ui.ListState
+	scroll      ui.ScrollState
 	rows        []int     // 这一帧列表里的章节下标，按筛选和排序算；列表第 k 行是 rows[k-2]
 	opened      time.Time // 第一次显示的时间，内容从这时起依次上移淡入
 	hero        ui.Rect   // 上一帧大封面在窗口里的位置，返回书库时封面从这里飞回去
@@ -58,6 +60,17 @@ type detail struct {
 	anchor      int          // 多选上次点的那话，Shift 区间选从这里起；-1 是还没点
 	user        *int
 	userLoading bool
+	flowTime    float64   // 流动背景累计走过的时间（秒），暂停时冻结
+	flowAt      time.Time // 上一帧推进流动背景的时间，暂停时清零
+	flowImg     *image.RGBA
+	flowBmp     *ui.Bitmap
+	flowKey     flowCacheKey
+}
+
+type flowCacheKey struct {
+	pal flowPalette
+	t   float32
+	asp float32
 }
 
 // 连载状态的中文名，和网页版一样；UNKNOWN 不显示。
@@ -336,7 +349,7 @@ func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
 		default:
 			a.detailFooter(c, d, now)
 		}
-	}).Fill()
+	}).TrackScroll(&d.scroll).Fill()
 }
 
 // detailBar 是左上角的返回，属于导航层，不跟着滚。头部滚出去后变成吸顶的玻璃胶囊，带上书名和继续阅读。
@@ -407,8 +420,9 @@ func (a *app) detailHero(c *ui.Context, d *detail) {
 	})
 }
 
-// detailBackdrop 照设计稿把封面色铺满整个窗口（侧栏和窗口按钮底下也有），不跟着滚：
-// 封面放大、模糊，往下淡回底色，章节列表落在干净的底上。
+// detailBackdrop 照设计稿把封面色铺在详情页顶部（侧栏和窗口按钮底下也有），跟着页面一起滚：
+// 从封面取 4 种主色沿李萨如轨道缓慢游走，往下淡回底色，章节列表落在干净的底上；
+// 未取到四色调色盘时退回静态模糊封面。
 // 绝对定位的元素画在兄弟元素上面，所以套在一个零高度的盒子里：盒子在页面前面画，背景就在页面底下。
 // 高度 h 用上一帧窗口内容的高度。
 func (a *app) detailBackdrop(c *ui.Context, h float32) {
@@ -420,18 +434,76 @@ func (a *app) detailBackdrop(c *ui.Context, h float32) {
 	if img == nil {
 		return
 	}
+	top := -d.scroll.Y
+	if top+h <= 0 {
+		d.flowAt = time.Time{}
+		return
+	}
 	t := c.Theme()
 	clear := t.Background
 	clear.A = 0
+	alpha := pickAlpha(t.Dark, 0.6, 0.5) * riseProgress(c, d.opened, 0)
+	flowing := d.m.palette.ok && a.cfg.flowBackdrop() && !c.Preferences().ReduceMotion &&
+		c.WindowActive() && !c.WindowHidden() && top+0.72*h > 0
+	if !flowing {
+		d.flowAt = time.Time{}
+	}
 	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
-		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(h).Clip().IgnoreInput(true).Children(func() {
-			// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
-			ui.Image(c, img).Absolute().Top(-160).Left(-120).Right(-120).Bottom(-160).Fit(ui.Cover).
-				Blur(90).Opacity(pickAlpha(t.Dark, 0.6, 0.5) * riseProgress(c, d.opened, 0))
+		ui.Box(c).Absolute().Top(top).Left(0).Right(0).Height(h).Clip().IgnoreInput(true).Children(func() {
+			if d.m.palette.ok {
+				pal := d.m.palette
+				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Draw(func(p *ui.Painter, box ui.Rect) {
+					if flowing {
+						now := p.Now()
+						if !d.flowAt.IsZero() && now.After(d.flowAt) {
+							dt := min(now.Sub(d.flowAt).Seconds(), 0.1)
+							d.flowTime += dt * flowSpeed
+						}
+						d.flowAt = now
+						p.AnimationFrameRate(30)
+					}
+					paintFlow(p, box, d, pal, float32(d.flowTime), alpha)
+				})
+			} else {
+				// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
+				ui.Image(c, img).Absolute().Top(-160).Left(-120).Right(-120).Bottom(-160).Fit(ui.Cover).
+					Blur(90).Opacity(alpha)
+			}
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 				LinearGradient(ui.LinearGradient{From: clear, To: t.Background, Angle: 180, Start: 0.05, End: 0.72})
 		})
 	})
+}
+
+const (
+	flowCPUW = 64
+	flowCPUH = 40
+)
+
+func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime, alpha float32) {
+	if box.W <= 0 || box.H <= 0 || alpha <= 0 {
+		return
+	}
+	if p.Accelerated() || flowShaderOnCPU {
+		paintFlowShader(p, box, pal, flowTime, alpha)
+		return
+	}
+	asp := box.W / box.H
+	key := flowCacheKey{pal: pal, t: flowTime, asp: asp}
+	if d.flowBmp == nil || d.flowKey != key {
+		if d.flowImg == nil {
+			d.flowImg = image.NewRGBA(image.Rect(0, 0, flowCPUW, flowCPUH))
+		}
+		paintFlowCPU(d.flowImg, pal, flowTime, asp)
+		if d.flowBmp == nil {
+			d.flowBmp = ui.NewBitmap(d.flowImg)
+		} else {
+			d.flowBmp.Update(d.flowImg)
+		}
+		d.flowKey = key
+	}
+	tint := ui.RGBA(255, 255, 255, min(max(alpha, 0), 1))
+	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{Tint: tint})
 }
 
 // detailInfo 是头部中间一栏。每行都只占一行（长了省略），简介固定三行高，按钮压在最底下，
