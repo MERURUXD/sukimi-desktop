@@ -71,6 +71,7 @@ type Server struct {
 	job        job
 	jobStart   time.Time
 	lastUpdate int64
+	fetchedAt  map[int]int64 // NewChapter 设过的抓取时间（秒），按章节 id
 	ops        map[string]int
 	imgCount   int
 
@@ -474,6 +475,9 @@ func (f *Server) feed() []fed {
 				day := (f.Chapters - k) / 2
 				at = midnight.AddDate(0, 0, -day).Add(time.Duration(k%2)*time.Minute*30 + time.Duration(i)*time.Second).Unix()
 			}
+			if v, ok := f.fetchedAt[ChapterID(i, k)]; ok {
+				at = v
+			}
 			out = append(out, fed{ChapterID(i, k), i, k, at})
 		}
 	}
@@ -484,6 +488,19 @@ func (f *Server) feed() []fed {
 		return cmp.Compare(b.order, a.order)
 	})
 	return out
+}
+
+// NewChapter 让 id 那一话变成后台检查刚抓到的：抓取时间比已有的都新（每调一次再晚一分钟），
+// 检查时间也跟着更新，像服务端自己查完了一轮。
+func (f *Server) NewChapter(id int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fetchedAt == nil {
+		f.fetchedAt = map[int]int64{}
+	}
+	at := f.now().Add(2*time.Hour + time.Duration(len(f.fetchedAt))*time.Minute)
+	f.fetchedAt[id] = at.Unix()
+	f.lastUpdate = at.UnixMilli()
 }
 
 // Requests 是收到某个操作的次数。

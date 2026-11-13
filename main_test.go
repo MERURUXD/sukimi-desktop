@@ -436,9 +436,6 @@ func TestSettingsTodoTabsListItems(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("设置")
-	// 还没做的开关点了只提示，不改什么
-	h.clickSettingControl("新章节提醒")
-	h.until("提示", func() bool { return h.tt.HasText("新章节提醒还没做，之后补上") })
 	for _, tab := range settingsTabs {
 		if tab.view != nil {
 			continue

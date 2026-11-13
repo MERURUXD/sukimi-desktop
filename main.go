@@ -58,6 +58,15 @@ func main() {
 			Hidden: mygo.App.WasOpenedAtLogin(),
 		})
 		show := func() { win.Show(); win.Focus() }
+		// 通知排着队一条条发：几部各发一条时先后不能乱；第一次发时系统可能要等用户允许，也别卡住界面
+		notices := make(chan *mygo.Notification, 16)
+		go func() {
+			for n := range notices {
+				if err := n.Show(); err != nil {
+					log.Printf("通知发不出：%v", err)
+				}
+			}
+		}()
 		a.shell = shell{
 			openDataDir: func() error {
 				if dir == "" {
@@ -82,19 +91,18 @@ func main() {
 			close:     win.Close,
 			maximized: win.IsMaximized,
 			notify: func(id, title, body string) {
-				n := mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body})
-				// 第一次发时系统可能要等用户允许，别卡住界面
-				go func() {
-					if err := n.Show(); err != nil {
-						log.Printf("通知发不出：%v", err)
-					}
-				}()
+				select {
+				case notices <- mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body}):
+				default:
+					log.Printf("通知排不上，丢掉一条")
+				}
 			},
+			focused: func() bool { return win.IsVisible() && win.IsFocused() },
 		}
 		mygo.App.OnNotificationClick(func(id string) {
-			if id == noticeExpired {
-				show()
-			}
+			// 自己发的通知都把窗口叫出来，新章节的再进「更新」
+			show()
+			win.Update(func() { a.noticeClicked(id) })
 		})
 		win.OnClose(func(e *mygo.CloseEvent) {
 			if !a.allowClose() {

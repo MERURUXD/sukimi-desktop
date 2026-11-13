@@ -19,6 +19,11 @@ type config struct {
 	OnClose      string `json:"onClose,omitempty"`      // 关闭窗口时，见 closeActions；空表示还没问过
 	LibrarySort  string `json:"librarySort,omitempty"`  // 书库排序，如 "title:asc"，见 parseSort
 	FlowBackdrop string `json:"flowBackdrop,omitempty"` // 详情页流动背景，"off" 为关，默认开
+	// 新章节提醒，"off" 为关，默认开
+	ChapterNotice string `json:"chapterNotice,omitempty"`
+	// 新章节提醒的基线：提醒到的最新一话的抓取时间（秒，同 fetchedAt，是服务端的钟）。
+	// 0 表示这台服务端还没记过，头一次只记不提醒
+	NoticeSince int64 `json:"noticeSince,omitempty"`
 	// 浏览页固定在顶上的图源 id，只存本机
 	PinnedSources []string `json:"pinnedSources,omitempty"`
 	// 设置 › 外观里调过的玻璃参数，没调过的主题是 nil，用默认（glassDefaults）
@@ -71,6 +76,19 @@ func (c *config) setFlowBackdrop(on bool) {
 		c.FlowBackdrop = ""
 	} else {
 		c.FlowBackdrop = "off"
+	}
+}
+
+// chapterNotice 是新章节提醒开没开；没选过时默认开。
+func (c *config) chapterNotice() bool {
+	return c.ChapterNotice != "off"
+}
+
+func (c *config) setChapterNotice(on bool) {
+	if on {
+		c.ChapterNotice = ""
+	} else {
+		c.ChapterNotice = "off"
 	}
 }
 

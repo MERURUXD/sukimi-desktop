@@ -12,6 +12,7 @@ import (
 type shell struct {
 	show, hide, quit func()
 	visible          func() bool
+	focused          func() bool // 窗口在前台、人正看着
 	openAtLogin      func() bool
 	setOpenAtLogin   func(bool) error
 	openDataDir      func() error

@@ -156,14 +156,6 @@ func settingHint(c *ui.Context, s string) ui.Element {
 	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
 }
 
-// todoSwitch 是还没做的开关：画成关着的样子，点了只提示，不改什么。
-func todoSwitch(c *ui.Context, label string) {
-	off := false
-	if ui.Switch(c.Key(label), &off).Label(label).Clicked() {
-		todo(c, label)
-	}
-}
-
 // optionTabs 把一组选项画成胶囊分段；选了就存进配置，再调 then（可为 nil）。
 func (a *app) optionTabs(c *ui.Context, label string, opts []option, value *string, then func()) {
 	i := pick(opts, *value)
@@ -187,8 +179,12 @@ func (a *app) generalSettings(c *ui.Context) {
 		a.optionTabs(c, "关闭窗口时", closeActions, &a.cfg.OnClose, nil)
 	})
 	sectionHead(c, "通知", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "新章节提醒", "书库里出了新章节时发系统通知，3 部以上合成一条，点开进「更新」（还没做）", func() {
-		todoSwitch(c, "新章节提醒")
+	settingRow(c, "新章节提醒", "书库里出了新章节时发系统通知，超过 3 部合成一条，点开进「更新」；正在用 Sukimi 时不发", func() {
+		on := a.cfg.chapterNotice()
+		if ui.Switch(c.Key("新章节提醒"), &on).Label("新章节提醒").Changed() {
+			a.cfg.setChapterNotice(on)
+			a.saveConfig()
+		}
 	})
 }
 

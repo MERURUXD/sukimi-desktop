@@ -85,6 +85,7 @@ type app struct {
 	now            time.Time // 这一帧的时间
 	scale          float32   // 屏幕缩放，画过一帧才知道，见 mainView
 	live           bool
+	wasLive        bool // 这个会话里推送连上过：再连上就是断过，要补查
 	job            *updateJob
 	updates        *updates
 	history        *history
@@ -189,6 +190,7 @@ func (a *app) resetSession() {
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
+	a.wasLive = false
 	a.entry, a.motion = readerEntry{}, nil
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.search, a.searchInput, a.downloads = nil, "", nil

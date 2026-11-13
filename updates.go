@@ -68,8 +68,15 @@ func (a *app) subscribe() {
 	gen, ctx := a.gen, a.sessionCtx
 	live.OnState = func(up bool) {
 		a.post(func() {
-			if gen == a.gen {
-				a.live = up
+			if gen != a.gen {
+				return
+			}
+			a.live = up
+			if up {
+				if a.wasLive {
+					a.catchUp()
+				}
+				a.wasLive = true
 			}
 		})
 	}
@@ -92,15 +99,20 @@ func (a *app) jobChanged(j updateJob) {
 	was := a.job != nil && a.job.running
 	a.job = &j
 	if was && !j.running {
-		if u := a.updates; u != nil {
-			a.loadUpdates(u, 0, max(updatesPage, u.raw))
-			a.loadLastCheck(u)
-		}
-		a.loadLibrary()
+		a.roundEnded()
 	}
 	if !was && j.running {
 		a.pollUpdates()
 	}
+}
+
+// roundEnded 在一轮检查结束后重取更新列表、检查时间和书库；新章节的提醒跟着列表走（noticeFeed）。
+func (a *app) roundEnded() {
+	if u := a.updates; u != nil {
+		a.loadUpdates(u, 0, max(updatesPage, u.raw))
+		a.loadLastCheck(u)
+	}
+	a.loadLibrary()
 }
 
 // pollUpdates 在检查进行中定时查进度。推送连着也查：断线重连时可能正好漏了最后一条，
@@ -194,8 +206,10 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			}
 			u.err = ""
 			var rows []update
+			var newest int64
 			for _, n := range r.Chapters.Nodes {
 				fetched := seconds(n.FetchedAt, false)
+				newest = max(newest, fetched)
 				// 加入书库（或迁移）那一刻一并抓到的不算更新，和网页版一样
 				if fetched <= seconds(n.Manga.User.InLibraryAt, false) {
 					continue
@@ -204,6 +218,7 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			}
 			if offset == 0 {
 				u.rows, u.raw = rows, 0
+				a.noticeFeed(rows, newest)
 			} else {
 				u.rows = append(u.rows, rows...)
 			}

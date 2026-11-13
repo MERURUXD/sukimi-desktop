@@ -48,7 +48,8 @@ func (a *app) connect() {
 		return func() {
 			a.busy, a.info, a.session = false, info, s
 			if a.cfg.Server != addr {
-				a.cfg.Server = addr
+				// 提醒的基线是上一台服务端的钟，换了就重新记
+				a.cfg.Server, a.cfg.NoticeSince = addr, 0
 				a.saveConfig()
 			}
 			switch {
