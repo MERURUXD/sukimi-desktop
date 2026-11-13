@@ -128,8 +128,10 @@ type app struct {
 	drafts                    settingsDrafts
 	askOut                    bool // 设置里点了「退出登录」，等确认
 
-	detail          *detail // 书库里打开的作品详情，nil 表示在看封面
-	flight          *flight // 正在飞的封面，见 flight.go
+	detail          *detail     // 书库里打开的作品详情，nil 表示在看封面
+	flight          *flight     // 正在飞的封面，见 flight.go
+	shift           *themeShift // 正在进行的深浅色过渡，见 themeshift.go
+	themeOverride   string      // 「跟随系统」时用侧栏按钮临时换的外观（light / dark），只在这次运行里有效
 	syncer          *progress.Syncer
 	reader          *reader
 	readerRequest   int
@@ -237,8 +239,9 @@ func monochrome(t *ui.Theme) *ui.Theme {
 
 func (a *app) view(c *ui.Context) {
 	a.now = c.Now()
-	// 帧开始时的主题是程序当前的外观（跟随系统，或设置里强制的浅色 / 深色）
-	if c.Theme().Dark {
+	// 帧开始时的主题是程序当前的外观（跟随系统，或设置里强制的浅色 / 深色）；
+	// 刚切换时还要按旧外观再画一帧给过渡拍下来（shiftTick）
+	if a.shiftTick(c, c.Theme().Dark) {
 		c.SetTheme(darkTheme)
 	} else {
 		c.SetTheme(lightTheme)
@@ -286,6 +289,9 @@ func (a *app) mainView(c *ui.Context) {
 	}
 	a.flightTick(c)
 	root := ui.Box(c).Fill().Background(t.Background)
+	if s := a.shift; s != nil && s.stage == shiftShoot {
+		root.Effect(shiftCamera{s})
+	}
 	root.Children(func() {
 		// 屏幕缩放只有画的时候拿得到：封面小图按它定缩到多大（thumbPx）
 		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
@@ -350,5 +356,6 @@ func (a *app) mainView(c *ui.Context) {
 		b := root.LayoutBounds()
 		a.menuView(c, b.W, b.H)
 		a.sweepMenus()
+		a.shiftCover(c)
 	})
 }

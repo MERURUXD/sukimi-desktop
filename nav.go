@@ -58,7 +58,11 @@ func (a *app) sidebar(c *ui.Context) {
 			a.nav(c, &a.settingsTab, "设置分栏", max(sideH-46, 0), a.settingsNav)
 			return
 		}
-		ui.Text(c, "Sukimi").FontSize(fontTitle).Bold().Height(32).Padding(6, 18, 0)
+		ui.Row(c).Height(32).Padding(0, 10, 0, 18).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "Sukimi").FontSize(fontTitle).Bold().Height(32).Padding(6, 0, 0)
+			ui.Spacer(c)
+			a.themeToggle(c)
+		})
 		a.globalSearch(c)
 		a.nav(c, &a.section, "导航", max(sideH-92, 0), a.navList)
 	})

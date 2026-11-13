@@ -61,7 +61,8 @@ func (a *app) leaveSettings() {
 
 // settingsHead 是设置页侧栏顶上那一行：返回和「设置」。
 func (a *app) settingsHead(c *ui.Context) {
-	ui.Row(c).Height(32).Gap(4).Padding(0, 8).AlignItems(ui.Center).Children(func() {
+	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
+	ui.Row(c).Height(32).Gap(4).Padding(0, 10, 0, 8).AlignItems(ui.Center).Children(func() {
 		b := ui.ButtonBase(c.Key("返回")).Label("返回").Tooltip("返回（Esc、鼠标侧键）").Size(32, 32).Radius(16).Center().
 			Children(func() { ui.Icon(c, iconBack).Size(18, 18) })
 		if b.Hovered() {
@@ -69,6 +70,8 @@ func (a *app) settingsHead(c *ui.Context) {
 		}
 		b.OnClick(a.leaveSettings)
 		ui.Text(c, "设置").FontSize(fontTitle).Bold()
+		ui.Spacer(c)
+		a.themeToggle(c)
 	})
 }
 
@@ -192,7 +195,18 @@ func (a *app) generalSettings(c *ui.Context) {
 func (a *app) lookSettings(c *ui.Context) {
 	sectionHead(c, "主题", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "外观", "跟随系统时随 Windows 的深浅色一起切换，标题栏也跟着变", func() {
-		a.optionTabs(c, "外观", appearances, &a.cfg.Appearance, a.applyAppearance)
+		// 不走 optionTabs：过渡要从这颗分段控件的位置扩散开
+		dark, reduce := c.Theme().Dark, c.Preferences().ReduceMotion
+		i := pick(appearances, a.cfg.Appearance)
+		tabs := capsuleTabs(c.Key("外观"), &i, labels(appearances)...).Label("外观").Shrink(0)
+		if tabs.Changed() {
+			at := tabs.Bounds()
+			// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
+			a.cfg.Appearance, a.themeOverride = appearances[i].value, ""
+			a.saveConfig()
+			a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
+			a.applyAppearance()
+		}
 	})
 	a.glassSettings(c)
 	sectionHead(c, "动效", "", nil).Margin(30, 0, 6, 0)
@@ -357,6 +371,10 @@ func (a *app) openDataDirectory() {
 
 // applyAppearance 让整个程序（含标题栏）跟着「外观」设置走。
 func (a *app) applyAppearance() {
+	if a.themeOverride != "" && a.followsSystem() {
+		a.setAppearance(mygo.ThemeSource(a.themeOverride))
+		return
+	}
 	a.setAppearance(mygo.ThemeSource(appearances[pick(appearances, a.cfg.Appearance)].value))
 }
 
