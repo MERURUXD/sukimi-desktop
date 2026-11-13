@@ -46,19 +46,21 @@ func navTheme(t *ui.Theme) *ui.Theme {
 }
 
 // sidebar 是浮在左边的玻璃侧栏，离窗口边 edge。空白处能拖窗口，和标题栏一样。
+// 固定 key：前面详情背景和飞行封面进出时不能顶掉侧栏（以及里面算高度的 box）的状态。
 func (a *app) sidebar(c *ui.Context) {
-	side := ui.Column(c).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(12, 0, 0).
+	side := ui.Column(c.Key("sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(12, 0, 0).
 		Radius(chromeR).DragWindow()
+	sideH := side.LayoutBounds().H
 	navGlass(side).Children(func() {
 		// 设置页里侧栏换成分栏列表，同一块玻璃
 		if a.section == sectionSettings {
 			a.settingsHead(c)
-			a.nav(c, &a.settingsTab, "设置分栏", a.settingsNav)
+			a.nav(c, &a.settingsTab, "设置分栏", max(sideH-46, 0), a.settingsNav)
 			return
 		}
 		ui.Text(c, "Sukimi").FontSize(fontTitle).Bold().Height(32).Padding(6, 18, 0)
 		a.globalSearch(c)
-		a.nav(c, &a.section, "导航", a.navList)
+		a.nav(c, &a.section, "导航", max(sideH-92, 0), a.navList)
 	})
 }
 
@@ -90,11 +92,15 @@ func (a *app) globalSearch(c *ui.Context) {
 
 // nav 是侧栏里的一个 ui.Sidebar：选中项绑在 selected 上，list 画里面的项，方向键能走到最底下那一行。
 // 侧栏会滚动，里面的 Spacer 撑不开；按上一帧侧栏的高度给内容定最小高度，最底下那一行才落到底。
-// 主导航和设置分栏各用一个，label 不同，各自的状态不串。
-func (a *app) nav(c *ui.Context, selected *string, label string, list func(*ui.Context, *ui.Theme)) {
+// 主导航和设置分栏各用一个，label 不同，各自的状态不串；切回另一边时 box 上一帧没建，用 fallbackH 接住那一帧。
+func (a *app) nav(c *ui.Context, selected *string, label string, fallbackH float32, list func(*ui.Context, *ui.Theme)) {
 	t := navThemes[c.Theme().Dark]
 	box := ui.Themed(c.Key(label), t).Background(ui.Transparent).Grow(1)
-	tall := box.LayoutBounds().H - 2*t.Space(2.5) // 减去侧栏自带的上下内边距
+	h := box.LayoutBounds().H
+	if h <= 0 {
+		h = fallbackH
+	}
+	tall := h - 2*t.Space(2.5) // 减去侧栏自带的上下内边距
 	box.Children(func() {
 		ui.Sidebar(c, selected, func() {
 			ui.Column(c).MinHeight(max(tall, 0)).Gap(t.Space(0.5)).Children(func() { list(c, t) })

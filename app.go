@@ -292,7 +292,7 @@ func (a *app) mainView(c *ui.Context) {
 		if a.section == sectionLib {
 			a.detailBackdrop(c, root.LayoutBounds().H)
 		}
-		ui.Column(c).Fill().Children(func() {
+		ui.Column(c.Key("content")).Fill().Children(func() {
 			a.downloadFeedback(c)
 			if a.message != "" {
 				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)

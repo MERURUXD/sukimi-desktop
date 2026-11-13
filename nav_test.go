@@ -1,9 +1,11 @@
 package main
 
 import (
+	"image"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -190,4 +192,80 @@ func TestStickyBarRestsClear(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Advance(time.Second)
 	check("搜索", h.a.search.ctrlY)
+}
+
+// 封面飞行动画期间（进出详情页、飞完收起），侧栏底部的连接状态和设置不能短暂闪到上面
+func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
+	a := newApp(&config{}, &api.MemoryTokens{}, func(func()) {})
+	t.Cleanup(a.stop)
+	a.session = api.NewSession("http://127.0.0.1:0", api.AuthNone, nil, nil)
+	a.stop() // 取消后台请求，避免触网
+	a.screen = screenMain
+	a.server = "https://sukimi.example.com"
+	a.live = true
+	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 12, 16)))
+	m := &manga{id: 1, title: "虚构作品 1", image: bmp, requested: true, total: 3}
+	a.mangas = []*manga{m}
+	a.libraryRev = 1
+
+	tt := ui.NewTester(a.view, 1000, 700)
+	tt.SetPreferences(ui.Preferences{TextScale: 1})
+	tt.Frame()
+	tt.Frame()
+
+	checkBottom := func(stage string) {
+		t.Helper()
+		r, ok := tt.Find("设置")
+		if !ok {
+			t.Fatalf("%s：找不到设置按钮", stage)
+		}
+		if r.Y < 600 {
+			t.Fatalf("%s：设置闪到上面去了（y=%v，应在侧栏底部 >=600）", stage, r.Y)
+		}
+	}
+	checkBottom("书库初始")
+
+	if err := tt.Click("虚构作品 1"); err != nil {
+		t.Fatal(err)
+	}
+	if a.detail == nil || a.flight == nil {
+		t.Fatalf("没进入详情页或没起飞：detail=%v flight=%v", a.detail, a.flight)
+	}
+	for i := range 35 {
+		tt.Advance(16 * time.Millisecond)
+		checkBottom("飞入详情第 " + string(rune('0'+i/10)) + string(rune('0'+i%10)) + " 帧")
+	}
+	if a.flight != nil {
+		t.Fatal("飞入动画超时没结束")
+	}
+	tt.Frame()
+	checkBottom("飞入结束")
+
+	tt.Key(0, ui.KeyEscape)
+	if a.detail != nil || a.flight == nil {
+		t.Fatalf("没返回书库或没飞回：detail=%v flight=%v", a.detail, a.flight)
+	}
+	for i := range 35 {
+		tt.Advance(16 * time.Millisecond)
+		checkBottom("飞回书库第 " + string(rune('0'+i/10)) + string(rune('0'+i%10)) + " 帧")
+	}
+	if a.flight != nil {
+		t.Fatal("飞回动画超时没结束")
+	}
+	tt.Frame()
+	checkBottom("飞回结束")
+
+	// 从设置页按 Esc 返回时，主导航切回来那一帧也不能闪到上面
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	if a.section != sectionSettings {
+		t.Fatalf("没进设置页：%v", a.section)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if a.section != sectionLib {
+		t.Fatalf("没从设置页回到书库：%v", a.section)
+	}
+	checkBottom("退出设置")
 }
