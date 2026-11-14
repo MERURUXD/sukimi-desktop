@@ -182,9 +182,9 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 func (a *app) homeStale() {
 	if p := a.homePage; p != nil {
 		p.stale = true
-		if p.loading {
+		if p.loading || p.week.loading {
 			p.gen++
-			p.loading = false
+			p.loading, p.week.loading = false, false
 		}
 	}
 }

@@ -109,7 +109,7 @@ type Update struct {
 	Read    bool
 }
 
-// WeekRead 是这一周读过的一话。Pct 见 Progress。
+// WeekRead 是这一周读过的一话。Pct 见 Progress，-1 是页数还不知道。
 type WeekRead struct {
 	Manga   int
 	Chapter string
@@ -117,7 +117,8 @@ type WeekRead struct {
 	Pct     int
 }
 
-// Progress 是一话读到百分之几：读完是 100，页数不知道是 0（网页版 progressOf）。
+// Progress 是一话读到百分之几：读完是 100。页数还不知道时是 -1，不画进度条
+// （同继续阅读；网页版 progressOf 这时给 0，画一条空的看不出意思）。
 func Progress(c Chapter) int {
 	switch {
 	case c.Read:
@@ -125,7 +126,7 @@ func Progress(c Chapter) int {
 	case c.Pages > 0:
 		return min(100, int((float64(c.LastPage+1)/float64(c.Pages))*100+0.5))
 	}
-	return 0
+	return -1
 }
 
 // LaneKind 分更新的行和阅读的行：总数、格子副文、托盘分段都按它分。
@@ -142,7 +143,7 @@ type Entry struct {
 	Chapter  string // 当天最新的那话
 	Chapters int    // 更新：当天几话
 	Unread   int    // 更新：其中几话没读
-	Pct      int    // 阅读：读到百分之几
+	Pct      int    // 阅读：读到百分之几，-1 是不知道
 }
 
 // Done：更新的这几话都读了。

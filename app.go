@@ -332,6 +332,9 @@ func (a *app) mainView(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
 	} else if a.section == sectionLib && d == nil && a.picking {
 		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
+	} else if p := a.homePage; a.section == sectionHome && p != nil && p.week.tray.lane != "" {
+		// 这一周的托盘：焦点多半留在点开它的那一格上，不在托盘里，放在窗口一级
+		c.OnShortcut(0, ui.KeyEscape, func() { p.week.tray = weekCell{} })
 	}
 	// 图源页返回浏览：鼠标侧键、Alt+←，和设置页一样放在窗口一级
 	if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {

@@ -117,7 +117,7 @@ func TestProgress(t *testing.T) {
 		{Chapter{Read: true}, 100},
 		{Chapter{Pages: 20, LastPage: 7}, 40},
 		{Chapter{Pages: 3, LastPage: 0}, 33},
-		{Chapter{LastPage: 9}, 0},
+		{Chapter{LastPage: 9}, -1},
 		{Chapter{Pages: 5, LastPage: 9}, 100},
 	}
 	for _, c := range cases {

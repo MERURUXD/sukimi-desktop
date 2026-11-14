@@ -39,6 +39,7 @@ type homePage struct {
 	wide    bool    // 上一帧模块区排得下两列；页头的高也跟着它
 	barW    float32 // 进度那一行的宽：窄窗口里收短，右端不压到右上角那张清楚的封面
 	rowKeys []string
+	week    homeWeek
 	list    ui.ListState
 	scroll  ui.ScrollState
 }
@@ -53,7 +54,11 @@ type homeRead struct {
 
 func (a *app) openHome() *homePage {
 	if p := a.homePage; p != nil {
-		if p.stale && !p.loading {
+		// 过了零点，这一周换了一天：重取更新，格子也挪一天
+		if p.week.want != 0 && p.week.want != home.WeekStart(a.now) {
+			p.stale = true
+		}
+		if p.stale && !p.loading && !p.week.loading {
 			a.loadHome(p)
 		}
 		return p
@@ -74,11 +79,12 @@ func (a *app) openHome() *homePage {
 	return p
 }
 
-// loadHome 取最近阅读；头一次先查当前账号，历史里删掉的记录要按它认。
+// loadHome 取最近阅读和这一周的更新；头一次先查当前账号，历史里删掉的记录要按它认。
 func (a *app) loadHome(p *homePage) {
 	p.gen++
 	gen := p.gen
 	p.loading, p.stale = true, false
+	a.loadWeek(p)
 	s, ctx, known := a.session, a.sessionCtx, p.user
 	a.later(func() func() {
 		user := known
@@ -125,6 +131,7 @@ func (p *homePage) fill(r *api.RecentReadsResponse, user *int, now int64) {
 		}
 		p.anyRead = p.anyRead || reads[i].Visible
 	}
+	p.fillWeekReads(r, reads)
 	was, _ := p.current()
 	p.reads = nil
 	for _, x := range home.Continue(reads, now, homeReads) {
