@@ -24,6 +24,11 @@ func homeHarness(t *testing.T) *harness {
 	return h
 }
 
+// withoutWeek 藏起这一周：测别的模块怎么排、怎么点时，这一周里同名的封面不来打岔。
+func (h *harness) withoutWeek() {
+	h.a.cfg.Home.Hidden = []string{"week"}
+}
+
 func (h *harness) homeLoaded() bool {
 	p := h.a.homePage
 	return h.a.section == sectionHome && p != nil && p.loaded && len(h.a.mangas) > 0
@@ -112,6 +117,7 @@ func TestHomeContinueAfterFinishedChapterOpensNext(t *testing.T) {
 
 func TestHomeDetailOpensAndReturnsHome(t *testing.T) {
 	h := homeHarness(t)
+	h.withoutWeek()
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	h.click("《虚构作品 1》的详情")
@@ -160,6 +166,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	h.fake.SetManga(4, apitest.Manga{Title: "虚构作品 4", Author: "甲作者", Unread: 2, Source: 1, Status: "ONGOING", InLibraryAt: 1_700_004_000})
 	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
 	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-72*time.Hour).Unix(), 10))
+	h.withoutWeek()
 	h.connect()
 	h.until("首页的三个模块", func() bool {
 		return h.homeLoaded() && h.tt.HasText("好久没看分组") && h.tt.HasText("随机推荐分组") && h.tt.HasText("稍后再看分组")
@@ -203,6 +210,7 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 			h.fake.SetChapter(apitest.ChapterID(id, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
 		}
 	}
+	h.withoutWeek()
 	h.connect()
 	h.until("随机推荐", func() bool { return h.homeLoaded() && h.tt.HasText("随机推荐换一批") })
 	p := h.a.homePage
@@ -457,4 +465,147 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	h.until("书库的稍后再看", func() bool {
 		return h.a.section == sectionLib && h.a.shelf.category == laterCategory && h.a.detail == nil
 	})
+}
+
+// 首页每帧耗时（Tester 的 CPU 光栅，1280×900，演示素材；玻璃不在 CPU 上模拟着色器）：SUKIMI_HOME_PERF=1 go test -run HomeFrameTime -v
+// 量两种：什么都不动时重画一帧，和每帧上下滚 2 像素（内容都要重排、重画）。
+func TestHomeFrameTime(t *testing.T) {
+	if os.Getenv("SUKIMI_HOME_PERF") == "" {
+		t.Skip("只在量帧耗时时运行")
+	}
+	h := homeHarness(t)
+	if err := useDemoData(h.fake, demoDataDir); err != nil {
+		t.Skip("没有演示素材：", err)
+	}
+	h.fake.Chapters = 8
+	h.tt.SetSize(1280, 900)
+	h.connect()
+	h.until("首页和封面", func() bool {
+		if !h.homeLoaded() {
+			return false
+		}
+		r, ok := h.a.homePage.current()
+		return ok && h.a.homeManga(r).image != nil && h.tilesCovered()
+	})
+	h.tt.Move(1, 899)
+	h.tt.Advance(2 * time.Second)
+	const n = 40
+	measure := func(name string, step func(i int)) {
+		var total, worst time.Duration
+		for i := range n {
+			start := time.Now()
+			step(i)
+			d := time.Since(start)
+			total += d
+			worst = max(worst, d)
+		}
+		t.Logf("%s：平均 %.1f ms，最慢 %.1f ms（%d 帧）", name, float64(total.Microseconds())/n/1000, float64(worst.Microseconds())/1000, n)
+	}
+	scroll := func(i int) {
+		dy := float32(2)
+		if i%2 == 1 {
+			dy = -2
+		}
+		h.tt.Scroll(700, 500, 0, dy)
+	}
+	measure("静止重画", func(int) { h.tt.Frame() })
+	measure("每帧滚 2 像素", scroll)
+	// 滚到这一周整块露出来，再开一个托盘
+	head, _ := h.tt.Find("这一周分组")
+	h.tt.Wheel(700, 500, 0, head.Y-90)
+	h.tt.Advance(time.Second)
+	measure("这一周：静止重画", func(int) { h.tt.Frame() })
+	measure("这一周：每帧滚 2 像素", scroll)
+	for _, s := range h.tt.Texts() {
+		if strings.HasPrefix(s, today().Name+" 更新：") {
+			h.click(s)
+			break
+		}
+	}
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	measure("托盘开着：静止重画", func(int) { h.tt.Frame() })
+	measure("托盘开着：每帧滚 2 像素", scroll)
+}
+
+// weekCovered：这一周宽窗口格子里叠着的封面都拿到了。
+func (h *harness) weekCovered() bool {
+	p := h.a.homePage
+	if p == nil || !p.week.loaded {
+		return false
+	}
+	if !p.wide { // 窄窗口不叠封面，露出来的是带书名的格子（tilesCovered）
+		return true
+	}
+	for _, l := range h.a.weekLanes(p) {
+		for _, d := range l.Days {
+			for _, e := range d[:min(weekStack, len(d))] {
+				if h.a.weekManga(p, e.Manga).image == nil {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// cellLabel 是这一周里以 prefix 开头的那一格的读屏标签（如「今天 更新：」）。
+func (h *harness) cellLabel(prefix string) string {
+	h.t.Helper()
+	for _, s := range h.tt.Texts() {
+		if strings.HasPrefix(s, prefix) && (strings.HasSuffix(s, "点开看全部") || strings.HasSuffix(s, "已展开")) {
+			return s
+		}
+	}
+	h.t.Fatalf("没有 %q 开头的格子；界面文字 %q", prefix, h.tt.Texts())
+	return ""
+}
+
+// 这一周截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test -run HomeWeekVisual
+func TestHomeWeekVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	shot := func(h *harness, name string) {
+		glassShaderOnCPU = true
+		defer func() { glassShaderOnCPU = false }()
+		saveShot(t, h, name)
+	}
+	open := func(dark bool, w int) *harness {
+		h := homeHarness(t)
+		if err := useDemoData(h.fake, demoDataDir); err != nil {
+			t.Skip("没有演示素材：", err)
+		}
+		h.fake.Chapters = 8
+		for _, id := range []int{2, 5, 9} {
+			h.fake.SetGlobalMeta(favoriteKey(id), "1700000000")
+		}
+		h.tt.SetSize(w, 900)
+		h.tt.SetDark(dark)
+		h.connect()
+		h.until("这一周和封面", func() bool { return h.homeLoaded() && h.a.marksReady(marks.Favorite) && h.weekCovered() })
+		head, _ := h.tt.Find("这一周分组")
+		h.tt.Wheel(700, 500, 0, head.Y-90)
+		h.tt.Move(1, 899)
+		h.tt.Advance(2 * time.Second)
+		h.until("滚下去的封面", func() bool { return h.weekCovered() && h.tilesCovered() })
+		return h
+	}
+	h := open(false, 1280)
+	shot(h, "week-light-wide.png")
+	h.click(h.cellLabel("今天 更新："))
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	h.until("托盘的封面", h.tilesCovered)
+	shot(h, "week-light-wide-tray.png")
+
+	h = open(true, 1280)
+	h.click(h.cellLabel("今天 特别关心："))
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	h.until("托盘的封面", h.tilesCovered)
+	shot(h, "week-dark-wide-tray.png")
+
+	h = open(false, 860)
+	shot(h, "week-light-narrow.png")
 }

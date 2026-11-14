@@ -148,6 +148,7 @@ func (a *app) removeLibrary(ids []int) {
 			}
 			a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
 			a.libraryRev++
+			a.homeStale() // 这一周只取书库里的更新，移出去的要重取才会消失
 			a.removeConfirm = nil
 			if a.picking {
 				a.togglePicking()

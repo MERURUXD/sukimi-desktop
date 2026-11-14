@@ -16,8 +16,10 @@ type Layout struct {
 	Hidden []string `json:"hidden,omitempty"`
 }
 
-// Normalize 让坏值、旧值也排得出：不认识的、重复的 id 去掉，缺的按默认顺序补在后面，
-// 不至于丢模块（网页版 normalizeHomeOrder）。ids 是全部模块的默认顺序。
+// Normalize 让坏值、旧值也排得出：不认识的、重复的 id 去掉，缺的放回默认位置，
+// 接在默认顺序里排它前面、又已经在的那个后面，前面都没有就放最前。后加的模块（如这一周）
+// 这样在存过顺序的人那里也出现在该在的地方，而不是补到最后（网页版 normalizeHomeOrder 把它们放最前）。
+// ids 是全部模块的默认顺序。
 func Normalize(l Layout, ids []string) Layout {
 	known := func(list []string) []string {
 		var out []string
@@ -29,10 +31,18 @@ func Normalize(l Layout, ids []string) Layout {
 		return out
 	}
 	order := known(l.Order)
-	for _, id := range ids {
-		if !slices.Contains(order, id) {
-			order = append(order, id)
+	for i, id := range ids {
+		if slices.Contains(order, id) {
+			continue
 		}
+		at := 0
+		for _, before := range slices.Backward(ids[:i]) {
+			if j := slices.Index(order, before); j >= 0 {
+				at = j + 1
+				break
+			}
+		}
+		order = slices.Insert(order, at, id)
 	}
 	return Layout{Order: order, Hidden: known(l.Hidden)}
 }

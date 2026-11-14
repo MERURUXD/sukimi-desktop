@@ -1,0 +1,182 @@
+package home
+
+import (
+	"reflect"
+	"testing"
+	"time"
+	_ "time/tzdata"
+)
+
+func TestDayIndex(t *testing.T) {
+	shanghai, _ := time.LoadLocation("Asia/Shanghai")
+	// 美东 2026-03-08 凌晨 2 点进夏令时，那天只有 23 小时；11-01 退回，那天 25 小时
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(loc *time.Location, y int, m time.Month, d, h, min int) int64 {
+		return time.Date(y, m, d, h, min, 0, 0, loc).Unix()
+	}
+	now := time.Date(2026, 11, 14, 9, 30, 0, 0, shanghai)
+	cases := []struct {
+		name string
+		at   int64
+		now  time.Time
+		want int
+	}{
+		{"今天零点", at(shanghai, 2026, 11, 14, 0, 0), now, 0},
+		{"昨天深夜", at(shanghai, 2026, 11, 13, 23, 59), now, 1},
+		{"六天前零点是第一天", at(shanghai, 2026, 11, 8, 0, 0), now, 6},
+		{"七天前的末尾不算", at(shanghai, 2026, 11, 7, 23, 59), now, -1},
+		{"时钟快了的未来算今天", at(shanghai, 2026, 11, 15, 1, 0), now, 0},
+		{"没有时间", 0, now, -1},
+		{"进夏令时那天之后", at(ny, 2026, 3, 7, 23, 0), time.Date(2026, 3, 9, 0, 30, 0, 0, ny), 2},
+		{"进夏令时当天", at(ny, 2026, 3, 8, 0, 30), time.Date(2026, 3, 8, 23, 30, 0, 0, ny), 0},
+		{"退夏令时当天的末尾", at(ny, 2026, 11, 1, 23, 30), time.Date(2026, 11, 2, 0, 10, 0, 0, ny), 1},
+		{"跨退夏令时六天", at(ny, 2026, 10, 27, 0, 0), time.Date(2026, 11, 2, 23, 0, 0, 0, ny), 6},
+	}
+	for _, c := range cases {
+		if got := DayIndex(c.at, c.now); got != c.want {
+			t.Errorf("%s：DayIndex = %d，想要 %d", c.name, got, c.want)
+		}
+	}
+	if got, want := WeekStart(time.Date(2026, 3, 10, 8, 0, 0, 0, ny)), at(ny, 2026, 3, 4, 0, 0); got != want {
+		t.Errorf("跨夏令时的这一周起点 %v，想要 %v", time.Unix(got, 0).In(ny), time.Unix(want, 0).In(ny))
+	}
+}
+
+func TestDays(t *testing.T) {
+	// 2026-11-14 是周六
+	got := Days(time.Date(2026, 11, 14, 22, 0, 0, 0, time.Local))
+	want := [WeekDays]Day{{"今天", "11/14"}, {"昨天", "11/13"}, {"周四", "11/12"}, {"周三", "11/11"}, {"周二", "11/10"}, {"周一", "11/9"}, {"周日", "11/8"}}
+	if got != want {
+		t.Errorf("Days = %v", got)
+	}
+	if got := Days(time.Date(2026, 3, 2, 1, 0, 0, 0, time.Local)); got[2].Date != "2/28" || got[6].Date != "2/24" {
+		t.Errorf("跨月 %v", got)
+	}
+}
+
+func TestByDay(t *testing.T) {
+	now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.Local)
+	hour := func(daysAgo, h int) int64 {
+		return time.Date(2026, 11, 14-daysAgo, h, 0, 0, 0, time.Local).Unix()
+	}
+	type rec struct {
+		manga int
+		at    int64
+	}
+	recs := []rec{
+		{1, hour(0, 9)}, {2, hour(0, 18)}, {1, hour(0, 12)}, // 今天：2 最新，1 有两条
+		{3, hour(1, 8)},
+		{4, hour(9, 8)}, // 超出这一周
+	}
+	days := ByDay(recs, func(r rec) int64 { return r.at }, func(r rec) int { return r.manga }, now)
+	got := map[int][]Group[rec]{}
+	for d, g := range days {
+		if len(g) > 0 {
+			got[d] = g
+		}
+	}
+	want := map[int][]Group[rec]{
+		0: {{2, []rec{{2, hour(0, 18)}}}, {1, []rec{{1, hour(0, 12)}, {1, hour(0, 9)}}}},
+		1: {{3, []rec{{3, hour(1, 8)}}}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ByDay = %v", got)
+	}
+}
+
+func TestPartial(t *testing.T) {
+	now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.Local)
+	inWeek := time.Date(2026, 11, 10, 8, 0, 0, 0, time.Local).Unix()
+	before := time.Date(2026, 11, 2, 8, 0, 0, 0, time.Local).Unix()
+	cases := []struct {
+		name string
+		at   []int64
+		more bool
+		want bool
+	}{
+		{"取满了、最旧的还在这一周", []int64{now.Unix(), inWeek}, true, true},
+		{"取满了、最旧的已经出了这一周", []int64{now.Unix(), before}, true, false},
+		{"没有更多", []int64{inWeek}, false, false},
+		{"空的", nil, true, false},
+	}
+	for _, c := range cases {
+		if got := Partial(c.at, c.more, now); got != c.want {
+			t.Errorf("%s：Partial = %v", c.name, got)
+		}
+	}
+}
+
+func TestProgress(t *testing.T) {
+	cases := []struct {
+		c    Chapter
+		want int
+	}{
+		{Chapter{Read: true}, 100},
+		{Chapter{Pages: 20, LastPage: 7}, 40},
+		{Chapter{Pages: 3, LastPage: 0}, 33},
+		{Chapter{LastPage: 9}, -1},
+		{Chapter{Pages: 5, LastPage: 9}, 99},     // 没标读完，翻到头也不算读完
+		{Chapter{Pages: 200, LastPage: 198}, 99}, // 99.5% 不能四舍五入成读完
+	}
+	for _, c := range cases {
+		if got := Progress(c.c); got != c.want {
+			t.Errorf("Progress(%+v) = %d，想要 %d", c.c, got, c.want)
+		}
+	}
+}
+
+func TestWeekLanes(t *testing.T) {
+	now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.Local)
+	at := func(daysAgo, h int) int64 { return time.Date(2026, 11, 14-daysAgo, h, 0, 0, 0, time.Local).Unix() }
+	ups := []Update{
+		{1, "第 5 话", at(0, 9), false}, {1, "第 6 话", at(0, 10), true}, // 特别关心，两话一话没读
+		{2, "第 3 话", at(0, 11), true}, // 读完了，排到没读完的后面
+		{3, "第 9 话", at(0, 8), false},
+		{3, "第 8 话", at(2, 8), false},
+		{4, "第 1 话", at(10, 8), false}, // 超出这一周
+	}
+	favorite := func(id int) bool { return id == 1 }
+	lanes := Week(ups, favorite, nil, now)
+	if len(lanes) != 2 || lanes[0].ID != LaneFavorite || lanes[1].ID != LaneUpdates {
+		t.Fatalf("没有阅读记录时不该有最近阅读那行：%+v", lanes)
+	}
+	fav, rest := lanes[0], lanes[1]
+	if e := fav.Days[0]; len(e) != 1 || e[0] != (Entry{Manga: 1, Chapter: "第 6 话", Chapters: 2, Unread: 1}) {
+		t.Errorf("特别关心今天 %+v", e)
+	}
+	if got := []int{rest.Days[0][0].Manga, rest.Days[0][1].Manga}; !reflect.DeepEqual(got, []int{3, 2}) {
+		t.Errorf("没读完的该排在读完的前面：%v", got)
+	}
+	if fav.Total() != "2 话" || rest.Total() != "3 话" || rest.CellSub(0) != "2 话新章节" {
+		t.Errorf("总数 %q %q，格子 %q", fav.Total(), rest.Total(), rest.CellSub(0))
+	}
+	open, done := rest.Split(0)
+	if len(open) != 1 || len(done) != 1 || rest.TrayMeta(0) != "2 部 · 2 话 · 1 部没读完" {
+		t.Errorf("分段 %v / %v，托盘 %q", open, done, rest.TrayMeta(0))
+	}
+	if got := Week([]Update{{2, "第 3 话", at(0, 11), true}}, favorite, nil, now)[0].TrayMeta(0); got != "1 部 · 1 话 · 都读完了" {
+		t.Errorf("都读完了：%q", got)
+	}
+
+	reads := []WeekRead{{5, "第 2 话", at(1, 9), 40}, {5, "第 1 话", at(1, 8), 100}, {6, "第 4 话", at(3, 9), 100}, {5, "第 3 话", at(3, 7), 10}}
+	all := Week(ups, favorite, reads, now)
+	rd := all[2]
+	if rd.ID != LaneRecent || rd.Total() != "2 部" || rd.CellSub(1) != "读了 1 部" || rd.TrayMeta(3) != "读了 2 部" {
+		t.Errorf("最近阅读 %q %q %q", rd.Total(), rd.CellSub(1), rd.TrayMeta(3))
+	}
+	if e := rd.Days[1]; len(e) != 1 || e[0].Chapter != "第 2 话" || e[0].Pct != 40 {
+		t.Errorf("一天里一部只留最近读的那话：%+v", e)
+	}
+	if got := Summary(all, false); got != "新章节 5 话 · 读了 2 部" {
+		t.Errorf("Summary = %q", got)
+	}
+	if got := Summary(all[2:], true); got != "读了 2 部 · 更早几天可能不全" {
+		t.Errorf("只有阅读、不全：%q", got)
+	}
+	if got := Week(nil, favorite, nil, now); len(got) != 0 {
+		t.Errorf("整周都没有：%+v", got)
+	}
+}

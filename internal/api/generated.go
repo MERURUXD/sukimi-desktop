@@ -14237,6 +14237,115 @@ func (v *UpgradeExtensionsUpdateExtensionsUpdateExtensionsPayloadExtensionsExten
 	return v.HasUpdate
 }
 
+// WeekUpdatesChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type WeekUpdatesChaptersChapterNodeList struct {
+	PageInfo WeekUpdatesChaptersChapterNodeListPageInfo           `json:"pageInfo"`
+	Nodes    []WeekUpdatesChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetPageInfo returns WeekUpdatesChaptersChapterNodeList.PageInfo, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeList) GetPageInfo() WeekUpdatesChaptersChapterNodeListPageInfo {
+	return v.PageInfo
+}
+
+// GetNodes returns WeekUpdatesChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeList) GetNodes() []WeekUpdatesChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// WeekUpdatesChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type WeekUpdatesChaptersChapterNodeListNodesChapterType struct {
+	Id        int                                                                   `json:"id"`
+	Name      string                                                                `json:"name"`
+	FetchedAt string                                                                `json:"fetchedAt"`
+	User      WeekUpdatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+	Manga     WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType      `json:"manga"`
+}
+
+// GetId returns WeekUpdatesChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetName returns WeekUpdatesChaptersChapterNodeListNodesChapterType.Name, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterType) GetName() string { return v.Name }
+
+// GetFetchedAt returns WeekUpdatesChaptersChapterNodeListNodesChapterType.FetchedAt, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterType) GetFetchedAt() string {
+	return v.FetchedAt
+}
+
+// GetUser returns WeekUpdatesChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterType) GetUser() WeekUpdatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetManga returns WeekUpdatesChaptersChapterNodeListNodesChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterType) GetManga() WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType struct {
+	Id           int                                                                               `json:"id"`
+	Title        string                                                                            `json:"title"`
+	ThumbnailUrl *string                                                                           `json:"thumbnailUrl"`
+	User         WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetId() int { return v.Id }
+
+// GetTitle returns WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetTitle() string {
+	return v.Title
+}
+
+// GetThumbnailUrl returns WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetThumbnailUrl() *string {
+	return v.ThumbnailUrl
+}
+
+// GetUser returns WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetUser() WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType struct {
+	InLibraryAt string `json:"inLibraryAt"`
+}
+
+// GetInLibraryAt returns WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.InLibraryAt, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType) GetInLibraryAt() string {
+	return v.InLibraryAt
+}
+
+// WeekUpdatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type WeekUpdatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsRead bool `json:"isRead"`
+}
+
+// GetIsRead returns WeekUpdatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// WeekUpdatesChaptersChapterNodeListPageInfo includes the requested fields of the GraphQL type PageInfo.
+type WeekUpdatesChaptersChapterNodeListPageInfo struct {
+	// When paginating forwards, are there more items?
+	HasNextPage bool `json:"hasNextPage"`
+}
+
+// GetHasNextPage returns WeekUpdatesChaptersChapterNodeListPageInfo.HasNextPage, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesChaptersChapterNodeListPageInfo) GetHasNextPage() bool { return v.HasNextPage }
+
+// WeekUpdatesResponse is returned by WeekUpdates on success.
+type WeekUpdatesResponse struct {
+	Chapters WeekUpdatesChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns WeekUpdatesResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *WeekUpdatesResponse) GetChapters() WeekUpdatesChaptersChapterNodeList { return v.Chapters }
+
 // __AddExtensionStoreInput is used internally by genqlient
 type __AddExtensionStoreInput struct {
 	Url string `json:"url"`
@@ -14798,6 +14907,22 @@ type __UpgradeExtensionsInput struct {
 
 // GetIds returns __UpgradeExtensionsInput.Ids, and is useful for accessing the field via an interface.
 func (v *__UpgradeExtensionsInput) GetIds() []string { return v.Ids }
+
+// __WeekUpdatesInput is used internally by genqlient
+type __WeekUpdatesInput struct {
+	First  int    `json:"first"`
+	Offset int    `json:"offset"`
+	Since  string `json:"since"`
+}
+
+// GetFirst returns __WeekUpdatesInput.First, and is useful for accessing the field via an interface.
+func (v *__WeekUpdatesInput) GetFirst() int { return v.First }
+
+// GetOffset returns __WeekUpdatesInput.Offset, and is useful for accessing the field via an interface.
+func (v *__WeekUpdatesInput) GetOffset() int { return v.Offset }
+
+// GetSince returns __WeekUpdatesInput.Since, and is useful for accessing the field via an interface.
+func (v *__WeekUpdatesInput) GetSince() string { return v.Since }
 
 // The query executed by AboutServer.
 const AboutServer_Operation = `
@@ -18381,6 +18506,63 @@ func UpgradeExtensions(
 	}
 
 	data_ = &UpgradeExtensionsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by WeekUpdates.
+const WeekUpdates_Operation = `
+query WeekUpdates ($first: Int!, $offset: Int!, $since: LongString!) {
+	chapters(filter: {inLibrary:{equalTo:true},fetchedAt:{greaterThan:$since}}, order: [{by:FETCHED_AT,byType:DESC},{by:SOURCE_ORDER,byType:DESC}], first: $first, offset: $offset) {
+		pageInfo {
+			hasNextPage
+		}
+		nodes {
+			id
+			name
+			fetchedAt
+			user {
+				isRead
+			}
+			manga {
+				id
+				title
+				thumbnailUrl
+				user {
+					inLibraryAt
+				}
+			}
+		}
+	}
+}
+`
+
+// 首页「这一周」：这 7 天抓到的书库章节，按抓取时间倒序分页取齐（网页版 RecentUpdates 加 fetchedAt 筛选）。
+func WeekUpdates(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	first int,
+	offset int,
+	since string,
+) (data_ *WeekUpdatesResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "WeekUpdates",
+		Query:  WeekUpdates_Operation,
+		Variables: &__WeekUpdatesInput{
+			First:  first,
+			Offset: offset,
+			Since:  since,
+		},
+	}
+
+	data_ = &WeekUpdatesResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

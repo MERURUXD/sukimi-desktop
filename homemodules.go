@@ -34,8 +34,9 @@ type homeBlock struct {
 	body   func(c *ui.Context)
 }
 
-// homeModules 的顺序就是默认顺序。这一周、阅读统计、下载在后面的 PR 里加进来。
+// homeModules 的顺序就是默认顺序。阅读统计、下载在后面的 PR 里加进来。
 var homeModules = []homeModule{
+	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
 	{id: "stale", title: "好久没看", span: home.Half, block: (*app).staleBlock},
 	{id: "later", title: "稍后再看", span: home.Full, block: (*app).laterBlock},
 	{id: "random", title: "随机推荐", span: home.Half, block: (*app).randomBlock},
@@ -123,6 +124,12 @@ func homeModuleView(c *ui.Context, m homeModule, b homeBlock) {
 type homeTile struct {
 	m   *manga
 	sub string
+	// 这一周的格子：书名小一号；读完了蒙一层底色、书名变灰，几话的角标，阅读的进度条
+	week  bool
+	done  bool
+	badge string
+	bar   bool
+	pct   int
 }
 
 // homeTiles 排一排 cols 张封面，不够的空着，格子和排满时一样宽。
@@ -141,7 +148,15 @@ func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, cols i
 func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 	t := c.Theme()
 	m := x.m
-	tile := ui.Column(c.Key(slot)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
+	// 读屏标签放在能聚焦的这一格上，封面还没下载完也有
+	label := m.title
+	if x.week {
+		label += "，" + x.sub
+		if x.done {
+			label += "，已读"
+		}
+	}
+	tile := ui.Column(c.Key(slot)).Label(label).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
 	hover := tile.Hovered()
 	var from ui.Rect
 	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) }
@@ -149,8 +164,9 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if img := a.cover(m); img != nil {
-				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.title), m, hover || menuOn || tile.FocusWithin())
+				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover || menuOn || tile.FocusWithin())
 			}
+			homeTileMarks(c, x)
 		})
 		if hover || menuOn {
 			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
@@ -158,13 +174,38 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 		from = cover.Bounds()
 		a.flyingTo(m, false, slot, cover)
 		ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-			ui.Text(c, m.title).FontSize(fontTitle).FontWeight(600).SingleLine()
+			name := ui.Text(c, m.title).FontSize(fontTitle).FontWeight(600).SingleLine()
+			if x.week {
+				name.FontSize(fontBody)
+			}
+			if x.done {
+				name.FontWeight(500).TextColor(t.TextMuted)
+			}
 			if x.sub != "" {
 				ui.Text(c, x.sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			}
 		})
 	})
 	tile.OnClick(open)
+}
+
+// homeTileMarks 是这一周封面上叠的：读完了的底色、左上角几话、底下读到哪。
+func homeTileMarks(c *ui.Context, x homeTile) {
+	t := c.Theme()
+	if x.done {
+		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(readVeil(t))
+	}
+	if x.badge != "" {
+		ui.Row(c).Absolute().Top(7).Left(7).Height(20).Padding(0, 7).Radius(10).AlignItems(ui.Center).Background(t.Text).Children(func() {
+			ui.Text(c, x.badge).FontSize(fontSmall).Bold().FontFeatures("tnum").TextColor(t.Background).SingleLine()
+		})
+	}
+	if x.bar {
+		ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(4).Background(ui.RGBA(0, 0, 0, 0.3)).Children(func() {
+			ui.Box(c).Grow(float32(x.pct)).Basis(0).Background(ui.RGB(255, 255, 255))
+			ui.Box(c).Grow(float32(100 - x.pct)).Basis(0)
+		})
+	}
 }
 
 // homeTileMenu 是首页封面的右键菜单：打开详情，再加稍后再看、NSFW 两个开关（标记读到了才有）。
@@ -206,7 +247,7 @@ func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
 	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(y.read, x.read) })
 	tiles := make([]homeTile, 0, homeTiles)
 	for _, m := range works[:min(homeTiles, len(works))] {
-		tiles = append(tiles, homeTile{m, joinDot(m.readName, home.Elapsed(now-m.read)+"没看")})
+		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, home.Elapsed(now-m.read)+"没看")})
 	}
 	return homeBlock{
 		meta: "读到一半、" + strconv.Itoa(home.StaleDays) + " 天没打开",
@@ -227,7 +268,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	now := a.now.Unix()
 	tiles := make([]homeTile, 0, cols)
 	for _, m := range items[:min(cols, len(items))] {
-		tiles = append(tiles, homeTile{m, home.Ago(times[m.id], now) + "加的"})
+		tiles = append(tiles, homeTile{m: m, sub: home.Ago(times[m.id], now) + "加的"})
 	}
 	return homeBlock{
 		meta: strconv.Itoa(len(items)) + " 部",
@@ -260,7 +301,7 @@ func (a *app) randomBlock(p *homePage, _ float32) (homeBlock, bool) {
 		if sub == "" {
 			sub = "共 " + strconv.Itoa(m.total) + " 话"
 		}
-		tiles[i] = homeTile{m, sub}
+		tiles[i] = homeTile{m: m, sub: sub}
 	}
 	b := homeBlock{
 		meta: "书库里还没开始读的",

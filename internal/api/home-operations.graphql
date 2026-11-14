@@ -41,3 +41,33 @@ query RecentReads {
     }
   }
 }
+
+# 首页「这一周」：这 7 天抓到的书库章节，按抓取时间倒序分页取齐（网页版 RecentUpdates 加 fetchedAt 筛选）。
+query WeekUpdates($first: Int!, $offset: Int!, $since: LongString!) {
+  chapters(
+    filter: { inLibrary: { equalTo: true }, fetchedAt: { greaterThan: $since } }
+    order: [{ by: FETCHED_AT, byType: DESC }, { by: SOURCE_ORDER, byType: DESC }]
+    first: $first
+    offset: $offset
+  ) {
+    pageInfo {
+      hasNextPage
+    }
+    nodes {
+      id
+      name
+      fetchedAt
+      user {
+        isRead
+      }
+      manga {
+        id
+        title
+        thumbnailUrl
+        user {
+          inLibraryAt
+        }
+      }
+    }
+  }
+}
