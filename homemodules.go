@@ -121,6 +121,15 @@ func homeModuleView(c *ui.Context, m homeModule, b homeBlock) {
 	})
 }
 
+// homeAllButton 是模块标题右边的「全部 ›」玻璃按钮。
+func homeAllButton(c *ui.Context, key, label string, onClick func()) {
+	glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false).
+		Children(func() {
+			ui.Text(c, "全部").FontSize(fontBody).SingleLine()
+			ui.Icon(c, iconChevron).Size(14, 14)
+		}).OnClick(onClick)
+}
+
 // homeTile 是模块里的一张封面：3:4、圆角同书库，书名、一行小字；点了进详情，封面从这一格飞进去、返回时飞回来。
 type homeTile struct {
 	m   *manga
@@ -274,12 +283,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta: strconv.Itoa(len(items)) + " 部",
 		action: func(c *ui.Context) {
-			all := glassButton(ui.ButtonBase(c.Key("laterAll")).Label("稍后再看的全部").Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false).
-				Children(func() {
-					ui.Text(c, "全部").FontSize(fontBody).SingleLine()
-					ui.Icon(c, iconChevron).Size(14, 14)
-				})
-			all.OnClick(func() {
+			homeAllButton(c, "laterAll", "稍后再看的全部", func() {
 				// 侧栏切走不关详情：不收掉的话书库那栏还显示着它，看不到稍后再看（同 openFavorites）
 				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
 				a.shelfList.ScrollTo(0, ui.Start)
