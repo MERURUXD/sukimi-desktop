@@ -167,6 +167,18 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 			h.loading = false
 		}
 	}
+	a.homeStale()
+}
+
+// homeStale：阅读记录变了，首页下次显示时重取；在路上的那次作废，免得拿写之前的结果盖掉。
+func (a *app) homeStale() {
+	if p := a.homePage; p != nil {
+		p.stale = true
+		if p.loading {
+			p.gen++
+			p.loading = false
+		}
+	}
 }
 
 func (a *app) readerDetail() *detail {

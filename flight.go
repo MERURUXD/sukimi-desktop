@@ -30,10 +30,11 @@ type flight struct {
 	cellR         float32
 }
 
-// feedFlight 是从更新、历史一格的封面飞进详情、返回时飞回那一格要记的。
+// feedFlight 是从更新、历史、首页一格的封面飞进详情、返回时飞回那一格要记的；r 是那一格封面的圆角。
 type feedFlight struct {
 	slot string
 	from ui.Rect
+	r    float32
 }
 
 // flightTick 在主界面每帧开头调用：飞完了（或系统要求减少动画、换到别的栏）就收掉，

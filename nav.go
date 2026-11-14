@@ -19,6 +19,7 @@ type navItem struct {
 
 // 侧栏照设计稿分两组。设置不在这里，在底部服务端那一行。
 var navItems = []navItem{
+	{sectionHome, "首页", lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)},
 	{sectionLib, "书库", lucide(`<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>`)},
 	{sectionUpdate, "更新", lucide(`<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`)},
 	{sectionHistory, "历史", lucide(`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>`)},
@@ -150,7 +151,7 @@ func serverHost(addr string) string {
 func (a *app) navList(c *ui.Context, t *ui.Theme) {
 	for _, n := range navItems {
 		switch n.section {
-		case sectionLib:
+		case sectionHome:
 			navGroup(c, t, "阅读")
 		case sectionBrowse:
 			navGroup(c, t, "发现")

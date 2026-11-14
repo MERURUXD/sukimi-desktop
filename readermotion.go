@@ -53,6 +53,7 @@ type readerEntry struct {
 const (
 	entryHero = "hero" // 详情页头部的「继续阅读」
 	entryBar  = "bar"  // 详情页吸顶条里的「继续阅读」
+	entryHome = "home" // 首页页头的「继续阅读」，后面跟作品 id
 )
 
 func entryKey(kind string, id int) string { return kind + ":" + strconv.Itoa(id) }

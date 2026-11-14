@@ -50,7 +50,8 @@ type detail struct {
 	asc         bool      // 章节从第 1 话排起；默认新的在上面
 	resume      bool      // 从书库的「最近在读」点继续阅读：章节一到就打开该读的那话
 	from        string    // 从哪一栏打开的（历史、更新等），返回时回去；空是书库
-	slot        string    // 从更新、历史哪一格的封面打开的，返回时封面飞回那一格；空是没从封面打开
+	slot        string    // 从更新、历史、首页哪一格的封面打开的，返回时封面飞回那一格；空是没从封面打开
+	slotR       float32   // 那一格封面的圆角
 	sourceID    string
 	realURL     string
 	coverNotice string
@@ -213,12 +214,12 @@ func (a *app) openDetailFrom(m *manga, from string) {
 	}
 }
 
-// openDetailFromCover 从更新、历史一格的封面打开详情：封面从那一格飞进去，返回时飞回来。
+// openDetailFromCover 从更新、历史、首页一格的封面打开详情：封面从那一格飞进去，返回时飞回来。
 func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 	if d := a.openDetail(m); d != nil {
 		a.section = sectionLib
-		d.from, d.slot = from, ff.slot
-		a.flight = &flight{m: m, from: ff.from, toDetail: true, section: from, slot: ff.slot, cellR: feedCoverR}
+		d.from, d.slot, d.slotR = from, ff.slot, ff.r
+		a.flight = &flight{m: m, from: ff.from, toDetail: true, section: from, slot: ff.slot, cellR: ff.r}
 	}
 }
 
@@ -233,7 +234,7 @@ func (a *app) closeDetail() {
 		a.section = d.from
 		// 菜单、搜索里打开的不飞：原来那一栏没有这张封面
 		if d.slot != "" && d.hero.W > 0 {
-			a.flight = &flight{m: d.m, from: d.hero, section: d.from, slot: d.slot, cellR: feedCoverR}
+			a.flight = &flight{m: d.m, from: d.hero, section: d.from, slot: d.slot, cellR: d.slotR}
 		}
 		return
 	}
