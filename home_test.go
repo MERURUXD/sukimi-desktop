@@ -25,9 +25,9 @@ func homeHarness(t *testing.T) *harness {
 	return h
 }
 
-// onlyShelves 只留书库那几个封面模块：测它们怎么排、怎么点时，这一周里同名的封面和阅读统计不来打岔。
+// onlyShelves 只留书库那几个封面模块：测它们怎么排、怎么点时，这一周、下载里同名的封面和阅读统计不来打岔。
 func (h *harness) onlyShelves() {
-	h.a.cfg.Home.Hidden = []string{"week", "stats"}
+	h.a.cfg.Home.Hidden = []string{"week", "stats", "downloads"}
 }
 
 func (h *harness) homeLoaded() bool {
@@ -479,6 +479,10 @@ func TestHomeFrameTime(t *testing.T) {
 		t.Skip("没有演示素材：", err)
 	}
 	h.fake.Chapters = 8
+	// 首页露着下载模块时队列跟着轮询，量的时候用正式版的间隔
+	was := downloadsPoll
+	downloadsPoll = 2 * time.Second
+	t.Cleanup(func() { downloadsPoll = was })
 	h.tt.SetSize(1280, 900)
 	h.connect()
 	h.until("首页和封面", func() bool {

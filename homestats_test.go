@@ -150,6 +150,18 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 	}
 }
 
+func TestHomeModuleOrderPlacesStatsAndDownloads(t *testing.T) {
+	ids := homeModuleIDs()
+	if want := []string{"week", "stats", "stale", "later", "random", "downloads"}; !slices.Equal(ids, want) {
+		t.Fatalf("默认顺序 %v", ids)
+	}
+	// 上一版存下的顺序里没有这两个：放回默认位置
+	got := home.Normalize(home.Layout{Order: []string{"week", "random", "stale", "later"}}, ids).Order
+	if want := []string{"week", "stats", "random", "downloads", "stale", "later"}; !slices.Equal(got, want) {
+		t.Errorf("补上后 %v，想要 %v", got, want)
+	}
+}
+
 // 量一下大量阅读记录时阅读统计要取几页、多久，和算一次的耗时。
 func TestHomeStatsFetchSize(t *testing.T) {
 	if os.Getenv("SUKIMI_HOME_PERF") == "" {
@@ -187,4 +199,68 @@ func TestHomeStatsFetchSize(t *testing.T) {
 		h.a.homeStatsSum(h.a.homePage)
 	}
 	t.Logf("算一次统计（%d 话）：%.2f ms", len(h.a.homePage.stats.reads), float64(time.Since(start).Microseconds())/1000/20)
+}
+
+// 阅读统计和下载并排（藏起别的模块，紧凑排成一行）的截图：近 20 周每天读了几话随机散开。
+func TestHomeStatsVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	for _, c := range []struct {
+		name string
+		w    int
+		dark bool
+	}{{"stats-light-wide.png", 1280, false}, {"stats-dark-wide.png", 1280, true}, {"stats-light-narrow.png", 860, false}} {
+		h := homeHarness(t)
+		if err := useDemoData(h.fake, demoDataDir); err != nil {
+			t.Skip("没有演示素材：", err)
+		}
+		h.a.cfg.Home.Hidden = []string{"week", "stale", "later", "random"}
+		h.fake.Chapters = 8
+		// 拨到周三：最后一列后四格还没到，空着
+		y, mo, d := h.tt.Now().Date()
+		now := pinDay(h, time.Date(y, mo, d+(int(time.Wednesday)-int(h.tt.Now().Weekday())+6)%7+1, 0, 0, 0, 0, time.Local))
+		seed := uint32(7)
+		next := func(n int) int {
+			seed = seed*1664525 + 1013904223
+			return int(seed>>8) % n
+		}
+		for m := 1; m <= h.fake.Mangas; m++ {
+			for k := 1; k <= 8; k++ {
+				ago := next(140)
+				if next(3) == 0 {
+					ago = next(14) // 最近两周读得多一些
+				}
+				h.fake.SetChapter(apitest.ChapterID(m, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话", PageCount: 20,
+					Read: next(6) != 0, LastPage: 19, LastReadAt: now.Add(-time.Duration(ago)*24*time.Hour - time.Duration(next(10))*time.Hour).Unix()})
+			}
+		}
+		h.fake.SetQueue([]apitest.Download{
+			{Manga: 4, Chapter: apitest.ChapterID(4, 7), State: "DOWNLOADING", Progress: 0.32},
+			{Manga: 7, Chapter: apitest.ChapterID(7, 2), State: "QUEUED"},
+			{Manga: 2, Chapter: apitest.ChapterID(2, 8), State: "FINISHED", Progress: 1},
+		})
+		h.tt.SetSize(c.w, 900)
+		h.tt.SetDark(c.dark)
+		h.connect()
+		h.until("阅读统计和下载", func() bool {
+			return h.statsLoaded() && h.tt.HasText("阅读统计分组") && h.tt.HasText("下载分组")
+		})
+		head, _ := h.tt.Find("阅读统计分组")
+		h.tt.Wheel(700, 500, 0, head.Y-120)
+		h.tt.Advance(time.Second)
+		h.until("下载的封面", func() bool {
+			for _, id := range []int{4, 7, 2} {
+				if m := h.a.mangaRef(id, "", ""); m.image == nil {
+					return false
+				}
+			}
+			return true
+		})
+		h.tt.Move(1, 899)
+		h.tt.Advance(time.Second)
+		glassShaderOnCPU = true
+		saveShot(t, h, c.name)
+		glassShaderOnCPU = false
+	}
 }

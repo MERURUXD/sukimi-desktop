@@ -34,13 +34,14 @@ type homeBlock struct {
 	body   func(c *ui.Context)
 }
 
-// homeModules 的顺序就是默认顺序。下载在后面的提交里加进来。
+// homeModules 的顺序就是默认顺序。
 var homeModules = []homeModule{
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
 	{id: "stats", title: "阅读统计", span: home.Half, block: (*app).statsBlock},
 	{id: "stale", title: "好久没看", span: home.Half, block: (*app).staleBlock},
 	{id: "later", title: "稍后再看", span: home.Full, block: (*app).laterBlock},
 	{id: "random", title: "随机推荐", span: home.Half, block: (*app).randomBlock},
+	{id: "downloads", title: "下载", span: home.Half, block: (*app).downloadsBlock},
 }
 
 func homeModuleIDs() []string {

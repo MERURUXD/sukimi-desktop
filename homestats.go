@@ -54,10 +54,13 @@ type statsKey struct {
 func (a *app) homeShows(id string) bool { return !slices.Contains(a.cfg.Home.Hidden, id) }
 
 // homeLazy 取只在模块露出来时才要的数据：首页每一轮重取（homeStale、过了零点）阅读统计跟着取一次，
-// 之后才把模块加回来的，加回来那一帧取。
+// 之后才把模块加回来的，加回来那一帧取；下载队列和下载页同一份，露着就接着轮询（scheduleDownloads）。
 func (a *app) homeLazy(p *homePage) {
 	if a.homeShows("stats") && p.stats.gen != p.gen {
 		a.loadStats(p)
+	}
+	if a.homeShows("downloads") {
+		a.openDownloads()
 	}
 }
 
