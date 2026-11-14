@@ -50,6 +50,8 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 			len(h), offset+first < len(h), strings.Join(out, ",")), true
 	case "RecentReads":
 		return f.recentReads(), true
+	case "ReadStats":
+		return f.readStats(vars), true
 	case "FetchSourceManga":
 		return f.sourceManga(vars)
 	case "Downloads":
@@ -133,6 +135,22 @@ func (f *Server) recentReads() string {
 			id, m.Title, id, m.Author, cmp.Or(m.Status, "ONGOING"), m.Source, sourceName(m.Source), f.inLibrary(id), unread))
 	}
 	return `{"chapters":{"nodes":[` + strings.Join(out, ",") + `]}}`
+}
+
+// readStats 是首页阅读统计的查询：和历史同一份记录里 since 之后读的，按阅读时间倒序分页。
+func (f *Server) readStats(vars map[string]any) string {
+	first, offset := int(vars["first"].(float64)), int(vars["offset"].(float64))
+	since, _ := strconv.ParseInt(vars["since"].(string), 10, 64)
+	h := slices.DeleteFunc(f.history(), func(r read) bool { return r.at <= since })
+	var out []string
+	for _, r := range h[min(offset, len(h)):min(offset+first, len(h))] {
+		meta := ""
+		if v, ok := f.Hidden[r.c.ID]; ok {
+			meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
+		}
+		out = append(out, fmt.Sprintf(`{"mangaId":%d,"user":{"isRead":%t,"lastReadAt":"%d"},"meta":[%s]}`, r.c.ID/1000, r.c.Read, r.at, meta))
+	}
+	return fmt.Sprintf(`{"chapters":{"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`, offset+first < len(h), strings.Join(out, ","))
 }
 
 // Source 是假服务端上的一个图源。ID 为 0 的是本地图源。

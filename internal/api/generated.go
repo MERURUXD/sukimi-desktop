@@ -3620,6 +3620,91 @@ func (v *PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload) Get
 	return v.UserSettings
 }
 
+// ReadStatsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type ReadStatsChaptersChapterNodeList struct {
+	PageInfo ReadStatsChaptersChapterNodeListPageInfo           `json:"pageInfo"`
+	Nodes    []ReadStatsChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetPageInfo returns ReadStatsChaptersChapterNodeList.PageInfo, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeList) GetPageInfo() ReadStatsChaptersChapterNodeListPageInfo {
+	return v.PageInfo
+}
+
+// GetNodes returns ReadStatsChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeList) GetNodes() []ReadStatsChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// ReadStatsChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type ReadStatsChaptersChapterNodeListNodesChapterType struct {
+	MangaId int                                                                   `json:"mangaId"`
+	User    ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType   `json:"user"`
+	Meta    []ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType `json:"meta"`
+}
+
+// GetMangaId returns ReadStatsChaptersChapterNodeListNodesChapterType.MangaId, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListNodesChapterType) GetMangaId() int { return v.MangaId }
+
+// GetUser returns ReadStatsChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListNodesChapterType) GetUser() ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetMeta returns ReadStatsChaptersChapterNodeListNodesChapterType.Meta, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListNodesChapterType) GetMeta() []ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType {
+	return v.Meta
+}
+
+// ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType includes the requested fields of the GraphQL type ChapterMetaType.
+type ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType.Key, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType.Value, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType) GetValue() string {
+	return v.Value
+}
+
+// ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsRead     bool   `json:"isRead"`
+	LastReadAt string `json:"lastReadAt"`
+}
+
+// GetIsRead returns ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// GetLastReadAt returns ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType.LastReadAt, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetLastReadAt() string {
+	return v.LastReadAt
+}
+
+// ReadStatsChaptersChapterNodeListPageInfo includes the requested fields of the GraphQL type PageInfo.
+type ReadStatsChaptersChapterNodeListPageInfo struct {
+	// When paginating forwards, are there more items?
+	HasNextPage bool `json:"hasNextPage"`
+}
+
+// GetHasNextPage returns ReadStatsChaptersChapterNodeListPageInfo.HasNextPage, and is useful for accessing the field via an interface.
+func (v *ReadStatsChaptersChapterNodeListPageInfo) GetHasNextPage() bool { return v.HasNextPage }
+
+// ReadStatsResponse is returned by ReadStats on success.
+type ReadStatsResponse struct {
+	Chapters ReadStatsChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns ReadStatsResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *ReadStatsResponse) GetChapters() ReadStatsChaptersChapterNodeList { return v.Chapters }
+
 // RecentReadsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
 type RecentReadsChaptersChapterNodeList struct {
 	Nodes []RecentReadsChaptersChapterNodeListNodesChapterType `json:"nodes"`
@@ -14664,6 +14749,22 @@ func (v *__PersonalDownloadSettingsWriteInput) GetPatch() PersonalDownloadSettin
 	return v.Patch
 }
 
+// __ReadStatsInput is used internally by genqlient
+type __ReadStatsInput struct {
+	First  int    `json:"first"`
+	Offset int    `json:"offset"`
+	Since  string `json:"since"`
+}
+
+// GetFirst returns __ReadStatsInput.First, and is useful for accessing the field via an interface.
+func (v *__ReadStatsInput) GetFirst() int { return v.First }
+
+// GetOffset returns __ReadStatsInput.Offset, and is useful for accessing the field via an interface.
+func (v *__ReadStatsInput) GetOffset() int { return v.Offset }
+
+// GetSince returns __ReadStatsInput.Since, and is useful for accessing the field via an interface.
+func (v *__ReadStatsInput) GetSince() string { return v.Since }
+
 // __RefreshTokenInput is used internally by genqlient
 type __RefreshTokenInput struct {
 	RefreshToken string `json:"refreshToken"`
@@ -17045,6 +17146,59 @@ func PersonalDownloadSettingsWrite(
 	}
 
 	data_ = &PersonalDownloadSettingsWriteResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by ReadStats.
+const ReadStats_Operation = `
+query ReadStats ($first: Int!, $offset: Int!, $since: LongString!) {
+	chapters(filter: {lastReadAt:{greaterThan:$since}}, order: [{by:LAST_READ_AT,byType:DESC},{by:ID,byType:DESC}], first: $first, offset: $offset) {
+		pageInfo {
+			hasNextPage
+		}
+		nodes {
+			mangaId
+			user {
+				isRead
+				lastReadAt
+			}
+			meta {
+				key
+				value
+			}
+		}
+	}
+}
+`
+
+// 首页「阅读统计」：近 20 周读过的章节（含没读完的，「本周读过」要算），按阅读时间倒序分页取齐。
+// 只要作品、读完没有、什么时候读的；历史里删掉的不算，所以带章节元数据。
+func ReadStats(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	first int,
+	offset int,
+	since string,
+) (data_ *ReadStatsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReadStats",
+		Query:  ReadStats_Operation,
+		Variables: &__ReadStatsInput{
+			First:  first,
+			Offset: offset,
+			Since:  since,
+		},
+	}
+
+	data_ = &ReadStatsResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

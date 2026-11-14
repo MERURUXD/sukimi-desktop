@@ -29,6 +29,7 @@ type downloads struct {
 	loaded    bool
 	loading   bool
 	polling   bool
+	slow      bool // 下一次是隔 downloadsIdlePoll 才取
 	pollID    int
 	err       string
 	list      ui.ListState
@@ -60,14 +61,17 @@ type downloadRow struct {
 	d     *download
 }
 
-// downloadsPoll 是在下载页时重取队列的间隔；测试里调短。
-var downloadsPoll = 2 * time.Second
+// downloadsPoll 是在下载页时重取队列的间隔，downloadsIdlePoll 是只在首页、队列闲着时的；测试里调短。
+var (
+	downloadsPoll     = 2 * time.Second
+	downloadsIdlePoll = 30 * time.Second
+)
 
 func (a *app) openDownloads() *downloads {
 	if a.downloads == nil {
 		a.downloads = &downloads{}
 	}
-	if q := a.downloads; !q.polling && !q.loading && q.command == nil && q.err == "" {
+	if q := a.downloads; (!q.polling || q.slow && a.section == sectionDownload) && !q.loading && q.command == nil && q.err == "" {
 		a.loadDownloads()
 	}
 	return a.downloads
@@ -79,8 +83,7 @@ func (a *app) loadDownloads() {
 	if q == nil || q.loading || q.command != nil {
 		return
 	}
-	q.loading = true
-	q.polling = true
+	q.loading, q.polling, q.slow = true, true, false
 	q.pollID++
 	s, ctx := a.session, a.sessionCtx
 	revision := q.revision
@@ -104,15 +107,22 @@ func (a *app) loadDownloads() {
 	})
 }
 
+// scheduleDownloads 隔一会儿再取：在下载页、或首页露着下载模块时接着取。只在首页、队列取到了又没有在下或排队的，
+// 隔 downloadsIdlePoll 才取一次，看得到别处加进来的任务就行；这时进了下载页立刻重取（openDownloads）。
 func (a *app) scheduleDownloads(q *downloads) {
 	q.pollID++
 	q.polling = true
+	q.slow = a.section != sectionDownload && q.loaded && q.err == "" && q.pending() == 0
+	wait := downloadsPoll
+	if q.slow {
+		wait = downloadsIdlePoll
+	}
 	gen, pollID := a.gen, q.pollID
-	time.AfterFunc(downloadsPoll, func() {
+	time.AfterFunc(wait, func() {
 		a.post(func() {
 			if gen == a.gen && q == a.downloads && pollID == q.pollID {
 				q.polling = false
-				if a.section == sectionDownload {
+				if a.section == sectionDownload || a.homeWantsQueue() {
 					a.loadDownloads()
 				}
 			}

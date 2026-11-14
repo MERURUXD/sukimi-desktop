@@ -34,12 +34,14 @@ type homeBlock struct {
 	body   func(c *ui.Context)
 }
 
-// homeModules 的顺序就是默认顺序。阅读统计、下载在后面的 PR 里加进来。
+// homeModules 的顺序就是默认顺序。
 var homeModules = []homeModule{
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
+	{id: "stats", title: "阅读统计", span: home.Half, block: (*app).statsBlock},
 	{id: "stale", title: "好久没看", span: home.Half, block: (*app).staleBlock},
 	{id: "later", title: "稍后再看", span: home.Full, block: (*app).laterBlock},
 	{id: "random", title: "随机推荐", span: home.Half, block: (*app).randomBlock},
+	{id: "downloads", title: "下载", span: home.Half, block: (*app).downloadsBlock},
 }
 
 func homeModuleIDs() []string {
@@ -118,6 +120,15 @@ func homeModuleView(c *ui.Context, m homeModule, b homeBlock) {
 		sectionHead(c, m.title, b.meta, right).MinHeight(ctrlH)
 		b.body(c)
 	})
+}
+
+// homeAllButton 是模块标题右边的「全部 ›」玻璃按钮。
+func homeAllButton(c *ui.Context, key, label string, onClick func()) {
+	glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false).
+		Children(func() {
+			ui.Text(c, "全部").FontSize(fontBody).SingleLine()
+			ui.Icon(c, iconChevron).Size(14, 14)
+		}).OnClick(onClick)
 }
 
 // homeTile 是模块里的一张封面：3:4、圆角同书库，书名、一行小字；点了进详情，封面从这一格飞进去、返回时飞回来。
@@ -273,12 +284,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta: strconv.Itoa(len(items)) + " 部",
 		action: func(c *ui.Context) {
-			all := glassButton(ui.ButtonBase(c.Key("laterAll")).Label("稍后再看的全部").Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false).
-				Children(func() {
-					ui.Text(c, "全部").FontSize(fontBody).SingleLine()
-					ui.Icon(c, iconChevron).Size(14, 14)
-				})
-			all.OnClick(func() {
+			homeAllButton(c, "laterAll", "稍后再看的全部", func() {
 				// 侧栏切走不关详情：不收掉的话书库那栏还显示着它，看不到稍后再看（同 openFavorites）
 				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
 				a.shelfList.ScrollTo(0, ui.Start)
