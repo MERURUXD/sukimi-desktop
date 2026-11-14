@@ -113,6 +113,7 @@ func (a *app) roundEnded() {
 		a.loadLastCheck(u)
 	}
 	a.loadLibrary()
+	a.homeStale() // 读完的作品有了新的一话，回到继续阅读里
 }
 
 // pollUpdates 在检查进行中定时查进度。推送连着也查：断线重连时可能正好漏了最后一条，

@@ -202,6 +202,15 @@ func (a *app) homeHero(c *ui.Context, p *homePage) {
 		switch {
 		case ok:
 			a.homeReading(c, p, r)
+			// 重取失败时留着上次的，但得说出来：stale 已经清掉，不点重试就一直是旧的
+			if p.err != "" {
+				ui.Row(c).Gap(10).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, p.err).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
+					if softButton(c, "重试").Clicked() {
+						a.loadHome(p)
+					}
+				})
+			}
 		case !p.loaded && p.err == "":
 			ui.Box(c).Height(160).Center().Children(func() { ui.Spinner(c) })
 		case p.err != "":

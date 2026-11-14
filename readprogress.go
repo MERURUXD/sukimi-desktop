@@ -116,9 +116,17 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 		changes.mangas = map[int]progressManga{}
 	}
 	changes.mangas[u.manga] = progressManga{unread: u.n, revision: changes.revision}
+	// 拿一话空白的试一下这次写的是什么：读了（翻过页或标了已读）就算这部读过、刚读过；
+	// 首页的随机推荐、好久没看看的是书库里这两项，书库不会因为读了一页重读
+	probe := chapter{}
+	change(&probe)
+	touched := probe.read || probe.lastPage > 0
 	for _, m := range a.mangas {
 		if m.id == u.manga {
 			m.unread = u.n
+			if touched {
+				m.everRead, m.read = true, a.now.Unix()
+			}
 		}
 	}
 	a.libraryRev++ // 未读数变了，书库要重排、重新筛选

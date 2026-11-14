@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -388,4 +389,72 @@ func TestHomeVisual(t *testing.T) {
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	shot(h, "home-light-empty.png")
+}
+
+// 读了一部还没开始读的，回首页随机推荐里就不再有它；书库不重读
+func TestHomeRandomDropsWorkOnceRead(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas = 4
+	h.fake.SetManga(4, apitest.Manga{Title: "没读过 4", Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
+	for k := 1; k <= 2; k++ {
+		h.fake.SetChapter(apitest.ChapterID(4, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
+	}
+	h.tt.SetSize(1280, 1400)
+	h.connect()
+	h.until("随机推荐", func() bool {
+		return h.homeLoaded() && h.tt.HasText("随机推荐分组") && h.tt.HasText("没读过 4")
+	})
+	h.a.saved(unreadCount{4, 2}, []int{apitest.ChapterID(4, 1)}, func(c *chapter) { c.lastPage = 3 })
+	h.until("随机推荐收起", func() bool { return !h.tt.HasText("随机推荐分组") })
+}
+
+// 一轮检查更新完，首页重取继续阅读：读完的作品有了新的一话要回来
+func TestHomeRefetchesAfterUpdateRound(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	before := h.fake.Requests("RecentReads")
+	h.a.roundEnded()
+	h.until("首页重取", func() bool { return h.fake.Requests("RecentReads") > before && !h.a.homePage.loading })
+}
+
+// 已经有继续阅读时重取失败：留着上次的，同时报错、给重试
+func TestHomeRefreshFailureShowsRetry(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
+	var broken atomic.Bool
+	broken.Store(true)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "RecentReads" && broken.Load() {
+			return []byte(`{"errors":[{"message":"断了"}]}`)
+		}
+		return body
+	})
+	h.a.homeStale()
+	h.until("报错", func() bool {
+		return h.hasTextLike("继续阅读载入失败", "") && h.tt.HasText("重试") && h.tt.HasText("继续阅读《虚构作品 1》第 2 话")
+	})
+	broken.Store(false)
+	h.click("重试")
+	h.until("恢复", func() bool {
+		return h.a.homePage.loaded && h.a.homePage.err == "" && !h.hasTextLike("继续阅读载入失败", "")
+	})
+}
+
+// 详情没关就从侧栏切到首页，点「全部」要看到稍后再看，不是那个详情
+func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
+	h.tt.SetSize(1280, 1400)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("稍后再看的全部") })
+	h.click("《虚构作品 1》的详情")
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.section == sectionLib })
+	h.a.section = sectionHome // 侧栏切栏只改 section，不关详情
+	h.until("首页", func() bool { return h.tt.HasText("稍后再看的全部") })
+	h.click("稍后再看的全部")
+	h.until("书库的稍后再看", func() bool {
+		return h.a.section == sectionLib && h.a.shelf.category == laterCategory && h.a.detail == nil
+	})
 }

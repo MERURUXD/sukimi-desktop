@@ -238,7 +238,8 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 					ui.Icon(c, iconChevron).Size(14, 14)
 				})
 			all.OnClick(func() {
-				a.section, a.shelf.category = sectionLib, laterCategory
+				// 侧栏切走不关详情：不收掉的话书库那栏还显示着它，看不到稍后再看（同 openFavorites）
+				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
 				a.shelfList.ScrollTo(0, ui.Start)
 			})
 		},
