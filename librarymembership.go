@@ -244,12 +244,10 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 			}
 			a.categoryWrite.failed = false
 			for _, n := range r.UpdateMangasCategories.Mangas {
-				var categories []int
-				for _, c := range n.Categories.Nodes {
-					categories = append(categories, c.Id)
-				}
+				cats := n.Categories.Nodes
+				categories, shelved := shelfSplit(len(cats), func(i int) int { return cats[i].Id }, func(i int) bool { return isShelfCategory(cats[i].Meta) })
 				for _, m := range a.libraryMangaRefs(n.Id) {
-					m.categories = slices.Clone(categories)
+					m.categories, m.shelved = slices.Clone(categories), shelved
 				}
 			}
 			a.libraryRev++

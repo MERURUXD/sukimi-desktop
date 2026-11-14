@@ -661,6 +661,36 @@ func (v *CreateCategoryResponse) GetCreateCategory() *CreateCategoryCreateCatego
 	return v.CreateCategory
 }
 
+// CreateShelfCategoryCreateCategoryCreateCategoryPayload includes the requested fields of the GraphQL type CreateCategoryPayload.
+type CreateShelfCategoryCreateCategoryCreateCategoryPayload struct {
+	Category CreateShelfCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType `json:"category"`
+}
+
+// GetCategory returns CreateShelfCategoryCreateCategoryCreateCategoryPayload.Category, and is useful for accessing the field via an interface.
+func (v *CreateShelfCategoryCreateCategoryCreateCategoryPayload) GetCategory() CreateShelfCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType {
+	return v.Category
+}
+
+// CreateShelfCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType includes the requested fields of the GraphQL type CategoryType.
+type CreateShelfCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns CreateShelfCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType.Id, and is useful for accessing the field via an interface.
+func (v *CreateShelfCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType) GetId() int {
+	return v.Id
+}
+
+// CreateShelfCategoryResponse is returned by CreateShelfCategory on success.
+type CreateShelfCategoryResponse struct {
+	CreateCategory *CreateShelfCategoryCreateCategoryCreateCategoryPayload `json:"createCategory"`
+}
+
+// GetCreateCategory returns CreateShelfCategoryResponse.CreateCategory, and is useful for accessing the field via an interface.
+func (v *CreateShelfCategoryResponse) GetCreateCategory() *CreateShelfCategoryCreateCategoryCreateCategoryPayload {
+	return v.CreateCategory
+}
+
 // CurrentUserResponse is returned by CurrentUser on success.
 type CurrentUserResponse struct {
 	User CurrentUserUserUserType `json:"user"`
@@ -1757,9 +1787,10 @@ func (v *LibraryCategoriesCategoryNodeList) GetNodes() []LibraryCategoriesCatego
 
 // LibraryCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
 type LibraryCategoriesCategoryNodeListNodesCategoryType struct {
-	Id      int    `json:"id"`
-	Name    string `json:"name"`
-	Default bool   `json:"default"`
+	Id      int                                                                      `json:"id"`
+	Name    string                                                                   `json:"name"`
+	Default bool                                                                     `json:"default"`
+	Meta    []LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType `json:"meta"`
 }
 
 // GetId returns LibraryCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
@@ -1770,6 +1801,27 @@ func (v *LibraryCategoriesCategoryNodeListNodesCategoryType) GetName() string { 
 
 // GetDefault returns LibraryCategoriesCategoryNodeListNodesCategoryType.Default, and is useful for accessing the field via an interface.
 func (v *LibraryCategoriesCategoryNodeListNodesCategoryType) GetDefault() bool { return v.Default }
+
+// GetMeta returns LibraryCategoriesCategoryNodeListNodesCategoryType.Meta, and is useful for accessing the field via an interface.
+func (v *LibraryCategoriesCategoryNodeListNodesCategoryType) GetMeta() []LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType {
+	return v.Meta
+}
+
+// LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType includes the requested fields of the GraphQL type CategoryMetaType.
+type LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Key, and is useful for accessing the field via an interface.
+func (v *LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Value, and is useful for accessing the field via an interface.
+func (v *LibraryCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetValue() string {
+	return v.Value
+}
 
 // LibraryChapterStatesChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
 type LibraryChapterStatesChaptersChapterNodeList struct {
@@ -1893,11 +1945,33 @@ func (v *LibraryMangaFieldsCategoriesCategoryNodeList) GetNodes() []LibraryManga
 
 // LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
 type LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType struct {
-	Id int `json:"id"`
+	Id   int                                                                                 `json:"id"`
+	Meta []LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType `json:"meta"`
 }
 
 // GetId returns LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
 func (v *LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType) GetId() int { return v.Id }
+
+// GetMeta returns LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType.Meta, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryType) GetMeta() []LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType {
+	return v.Meta
+}
+
+// LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType includes the requested fields of the GraphQL type CategoryMetaType.
+type LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Key, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Value, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetValue() string {
+	return v.Value
+}
 
 // LibraryMangaFieldsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
 type LibraryMangaFieldsChaptersChapterNodeList struct {
@@ -4036,12 +4110,34 @@ func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload
 
 // SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType includes the requested fields of the GraphQL type CategoryType.
 type SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType struct {
-	Id int `json:"id"`
+	Id   int                                                                                                                                                     `json:"id"`
+	Meta []SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType `json:"meta"`
 }
 
 // GetId returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType.Id, and is useful for accessing the field via an interface.
 func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType) GetId() int {
 	return v.Id
+}
+
+// GetMeta returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType.Meta, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryType) GetMeta() []SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType {
+	return v.Meta
+}
+
+// SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType includes the requested fields of the GraphQL type CategoryMetaType.
+type SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Key, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType.Value, and is useful for accessing the field via an interface.
+func (v *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayloadMangasMangaTypeCategoriesCategoryNodeListNodesCategoryTypeMetaCategoryMetaType) GetValue() string {
+	return v.Value
 }
 
 // SetPageBookmarksResponse is returned by SetPageBookmarks on success.
@@ -11965,6 +12061,48 @@ func (v *StopDownloaderStopDownloaderStopDownloaderPayloadDownloadStatus) GetSta
 	return v.State
 }
 
+// TagShelfCategoryResponse is returned by TagShelfCategory on success.
+type TagShelfCategoryResponse struct {
+	SetCategoryMeta *TagShelfCategorySetCategoryMetaSetCategoryMetaPayload `json:"setCategoryMeta"`
+}
+
+// GetSetCategoryMeta returns TagShelfCategoryResponse.SetCategoryMeta, and is useful for accessing the field via an interface.
+func (v *TagShelfCategoryResponse) GetSetCategoryMeta() *TagShelfCategorySetCategoryMetaSetCategoryMetaPayload {
+	return v.SetCategoryMeta
+}
+
+// TagShelfCategorySetCategoryMetaSetCategoryMetaPayload includes the requested fields of the GraphQL type SetCategoryMetaPayload.
+type TagShelfCategorySetCategoryMetaSetCategoryMetaPayload struct {
+	Meta TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType `json:"meta"`
+}
+
+// GetMeta returns TagShelfCategorySetCategoryMetaSetCategoryMetaPayload.Meta, and is useful for accessing the field via an interface.
+func (v *TagShelfCategorySetCategoryMetaSetCategoryMetaPayload) GetMeta() TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType {
+	return v.Meta
+}
+
+// TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType includes the requested fields of the GraphQL type CategoryMetaType.
+type TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType struct {
+	CategoryId int    `json:"categoryId"`
+	Key        string `json:"key"`
+	Value      string `json:"value"`
+}
+
+// GetCategoryId returns TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType.CategoryId, and is useful for accessing the field via an interface.
+func (v *TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType) GetCategoryId() int {
+	return v.CategoryId
+}
+
+// GetKey returns TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType.Key, and is useful for accessing the field via an interface.
+func (v *TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType.Value, and is useful for accessing the field via an interface.
+func (v *TagShelfCategorySetCategoryMetaSetCategoryMetaPayloadMetaCategoryMetaType) GetValue() string {
+	return v.Value
+}
+
 // TrackRecordFields includes the GraphQL fields of TrackRecordType requested by the fragment TrackRecordFields.
 type TrackRecordFields struct {
 	Id              int     `json:"id"`
@@ -13891,6 +14029,14 @@ type __CreateCategoryInput struct {
 // GetName returns __CreateCategoryInput.Name, and is useful for accessing the field via an interface.
 func (v *__CreateCategoryInput) GetName() string { return v.Name }
 
+// __CreateShelfCategoryInput is used internally by genqlient
+type __CreateShelfCategoryInput struct {
+	Name string `json:"name"`
+}
+
+// GetName returns __CreateShelfCategoryInput.Name, and is useful for accessing the field via an interface.
+func (v *__CreateShelfCategoryInput) GetName() string { return v.Name }
+
 // __DeleteCategoryInput is used internally by genqlient
 type __DeleteCategoryInput struct {
 	Id int `json:"id"`
@@ -14281,6 +14427,18 @@ type __SourcePreferencesInput struct {
 // GetId returns __SourcePreferencesInput.Id, and is useful for accessing the field via an interface.
 func (v *__SourcePreferencesInput) GetId() string { return v.Id }
 
+// __TagShelfCategoryInput is used internally by genqlient
+type __TagShelfCategoryInput struct {
+	Id  int    `json:"id"`
+	Key string `json:"key"`
+}
+
+// GetId returns __TagShelfCategoryInput.Id, and is useful for accessing the field via an interface.
+func (v *__TagShelfCategoryInput) GetId() int { return v.Id }
+
+// GetKey returns __TagShelfCategoryInput.Key, and is useful for accessing the field via an interface.
+func (v *__TagShelfCategoryInput) GetKey() string { return v.Key }
+
 // __TrackedMangaIdsInput is used internally by genqlient
 type __TrackedMangaIdsInput struct {
 	Ids []int `json:"ids"`
@@ -14449,6 +14607,10 @@ fragment LibraryMangaFields on MangaType {
 	categories {
 		nodes {
 			id
+			meta {
+				key
+				value
+			}
 		}
 	}
 	user {
@@ -14741,6 +14903,43 @@ func CreateCategory(
 	}
 
 	data_ = &CreateCategoryResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by CreateShelfCategory.
+const CreateShelfCategory_Operation = `
+mutation CreateShelfCategory ($name: String!) {
+	createCategory(input: {name:$name,includeInUpdate:EXCLUDE,includeInDownload:EXCLUDE}) {
+		category {
+			id
+		}
+	}
+}
+`
+
+// 搁置分类（网页版 features/shelf）：排除自动更新和自动下载，建好后打上 sukimi.shelf 元数据。
+func CreateShelfCategory(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	name string,
+) (data_ *CreateShelfCategoryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "CreateShelfCategory",
+		Query:  CreateShelfCategory_Operation,
+		Variables: &__CreateShelfCategoryInput{
+			Name: name,
+		},
+	}
+
+	data_ = &CreateShelfCategoryResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -15641,6 +15840,10 @@ query Library {
 			id
 			name
 			default
+			meta {
+				key
+				value
+			}
 		}
 	}
 	mangas(condition: {inLibrary:true}) {
@@ -15658,6 +15861,10 @@ fragment LibraryMangaFields on MangaType {
 	categories {
 		nodes {
 			id
+			meta {
+				key
+				value
+			}
 		}
 	}
 	user {
@@ -15988,6 +16195,10 @@ fragment LibraryMangaFields on MangaType {
 	categories {
 		nodes {
 			id
+			meta {
+				key
+				value
+			}
 		}
 	}
 	user {
@@ -16855,6 +17066,10 @@ mutation SetLibraryCategories ($ids: [Int!]!, $add: [Int!], $remove: [Int!]) {
 			categories {
 				nodes {
 					id
+					meta {
+						key
+						value
+					}
 				}
 			}
 		}
@@ -17231,6 +17446,46 @@ func StopDownloader(
 	}
 
 	data_ = &StopDownloaderResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by TagShelfCategory.
+const TagShelfCategory_Operation = `
+mutation TagShelfCategory ($id: Int!, $key: String!) {
+	setCategoryMeta(input: {meta:{categoryId:$id,key:$key,value:"1"}}) {
+		meta {
+			categoryId
+			key
+			value
+		}
+	}
+}
+`
+
+func TagShelfCategory(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+	key string,
+) (data_ *TagShelfCategoryResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "TagShelfCategory",
+		Query:  TagShelfCategory_Operation,
+		Variables: &__TagShelfCategoryInput{
+			Id:  id,
+			Key: key,
+		},
+	}
+
+	data_ = &TagShelfCategoryResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

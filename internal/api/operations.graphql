@@ -35,6 +35,7 @@ query Library {
       id
       name
       default
+      meta { key value }
     }
   }
   mangas(condition: { inLibrary: true }) {
@@ -53,6 +54,7 @@ fragment LibraryMangaFields on MangaType {
   categories {
     nodes {
       id
+      meta { key value }
     }
   }
   user {

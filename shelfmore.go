@@ -16,6 +16,7 @@ type shelfFilter struct {
 	read    int    // 见 readFilters
 	dl      int    // 见 dlFilters
 	status  int    // 见 statusFilters
+	shelved int    // 见 shelvedFilters
 	sources string // 选中的图源 id，排好序用逗号连起来（shelf 要能直接比较）；空是全部
 }
 
@@ -23,12 +24,14 @@ var (
 	readFilters   = []string{"全部", "未开始", "有未读", "已追平"}
 	dlFilters     = []string{"全部", "有下载", "无下载"}
 	statusFilters = []string{"全部", "连载中", "已完结"}
+	// 搁置的作品平时照常列出（同网页版），这里可以只看或排除它们
+	shelvedFilters = []string{"全部", "已搁置", "未搁置"}
 )
 
 // active 是设了几组条件，筛选按钮的角标用。
 func (f shelfFilter) active() int {
 	n := 0
-	for _, v := range []int{f.read, f.dl, f.status} {
+	for _, v := range []int{f.read, f.dl, f.status, f.shelved} {
 		if v != 0 {
 			n++
 		}
@@ -59,6 +62,9 @@ func (f shelfFilter) pass(m *manga) bool {
 	}
 	done := m.status == api.MangaStatusCompleted || m.status == api.MangaStatusPublishingFinished
 	if f.status == 1 && (done || m.status != api.MangaStatusOngoing) || f.status == 2 && !done {
+		return false
+	}
+	if f.shelved == 1 && !m.shelved || f.shelved == 2 && m.shelved {
 		return false
 	}
 	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
@@ -147,6 +153,11 @@ func (a *app) filterPanel(c *ui.Context) {
 			group("连载状态", func() {
 				capsuleTabs(c.Key("status"), &d.status, statusFilters...).Label("连载状态").AlignSelf(ui.Start)
 			})
+			if d.shelved != 0 || slices.ContainsFunc(a.mangas, func(m *manga) bool { return m.shelved }) {
+				group("搁置", func() {
+					capsuleTabs(c.Key("shelved"), &d.shelved, shelvedFilters...).Label("搁置").AlignSelf(ui.Start)
+				})
+			}
 			if srcs := a.shelfSources(); len(srcs) > 1 {
 				// 图源可多选：没选只是普通胶囊，选了带勾、底色加深、字变实；一个都不选是全部
 				group("图源", func() {
@@ -256,7 +267,8 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 		mark,
 		{label: "改分类…", do: func() { a.openCategorySheet([]int{m.id}) }},
 		{label: "下载没读的话", do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
-	}, append(append(append(a.favoriteMenuItem(m.id), a.laterMenuItem(m.id)...), withoutIcons(a.nsfwMenuItem(m))...), pick,
+	}, append(append(append(append(a.favoriteMenuItem(m.id), withoutIcons(a.shelveMenuItem(m.id))...), a.laterMenuItem(m.id)...),
+		withoutIcons(a.nsfwMenuItem(m))...), pick,
 		menuItem{separator: true},
 		menuItem{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }},
 	)...)
@@ -264,7 +276,7 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 
 // pickBar 是多选时底部的玻璃操作栏，替换「最近在读」条，位置和高度一样是浮层条（52 / 42 / 5）。
 // 书库和详情页的章节多选共用：count 是选了几个，unit 是量词，all 是全选或全不选，actions 画中间的按钮。
-// widest 是动作都带字时条要多宽：书库七个动作要 1120，章节的少，760 就够。
+// widest 是动作都带字时条要多宽：书库八个动作要 1240，章节的少，760 就够。
 func pickBar(c *ui.Context, w, widest float32, count int, unit string, allPicked bool, all, exit func(), actions func(none, compact bool)) {
 	// 窗口窄到放不下时条跟着变窄，动作按钮只留图标
 	barW := min(widest, w-sideRoom-2*edge)
@@ -336,7 +348,7 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 			allPicked = false
 		}
 	}
-	pickBar(c, w, 1120, n, "部", allPicked, func() {
+	pickBar(c, w, 1240, n, "部", allPicked, func() {
 		a.picked = map[int]bool{}
 		if !allPicked {
 			for _, m := range a.visible {
@@ -365,6 +377,14 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 			if barAction(c, favLabel, favIcon, false, none, compact).Clicked() {
 				a.setFavorites(ids, !allFav)
 			}
+		}
+		allShelf := a.allShelved(ids)
+		shelfLabel, shelfIcon := "搁置", iconArchive
+		if allShelf {
+			shelfLabel, shelfIcon = "取消搁置", iconArchiveRestore
+		}
+		if barAction(c, shelfLabel, shelfIcon, false, none || a.libraryWriting, compact).Clicked() {
+			a.setShelved(ids, !allShelf)
 		}
 		if a.marksReady(marks.NSFW) {
 			var picked []*manga

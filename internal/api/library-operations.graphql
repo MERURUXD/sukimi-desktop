@@ -36,6 +36,7 @@ mutation SetLibraryCategories($ids: [Int!]!, $add: [Int!], $remove: [Int!]) {
       categories {
         nodes {
           id
+          meta { key value }
         }
       }
     }

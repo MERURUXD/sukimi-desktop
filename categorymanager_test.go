@@ -54,7 +54,7 @@ func categoryVisibleIDs(m *categoryManager) []int {
 func TestCategoryManagerRetainsFullDataAndProtectsHiddenCategories(t *testing.T) {
 	h := categoryManagerHarness(t, categoryFixture())
 	m := h.a.categoryManager
-	if len(m.items) != 6 || len(h.a.categories) != 6 || !slices.Equal(categoryVisibleIDs(m), []int{1, 2, 3}) {
+	if len(m.items) != 6 || len(h.a.categories) != 4 || !slices.Equal(categoryVisibleIDs(m), []int{1, 2, 3}) {
 		t.Fatal("完整分类没有保留，或可见分类没有按标记过滤")
 	}
 	c := m.find(2)
