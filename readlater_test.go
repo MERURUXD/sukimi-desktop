@@ -78,11 +78,14 @@ func TestLaterToggleFromDetail(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
+	// 稍后再看收在详情页的「更多」菜单里
+	h.click("更多操作")
 	h.click("稍后再看")
 	h.until("加入稍后再看", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(1))
-		return ok && h.a.isLater(1) && h.tt.HasText("移出稍后再看")
+		return ok && h.a.isLater(1)
 	})
+	h.click("更多操作")
 	value, _ := h.fake.GlobalMeta(laterKey(1))
 	if at, err := strconv.ParseInt(value, 10, 64); err != nil || at <= 0 {
 		t.Fatalf("加入时间写成了 %q，网页版要整数秒", value)

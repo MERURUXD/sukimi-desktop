@@ -577,7 +577,7 @@ func (a *app) libraryView(c *ui.Context) {
 				empty := "没有符合条件的作品"
 				switch {
 				case a.shelf.category == laterCategory && len(a.laterItems()) == 0:
-					empty = "还没有稍后再看的作品。在作品详情页点时钟按钮，或右键封面加入。"
+					empty = "还没有稍后再看的作品。在作品详情页的「更多」里加入，或右键封面加入。"
 				case a.shelf.category == favoriteCategory && len(a.favoriteItems()) == 0:
 					empty = "还没有特别关心的作品。在作品详情页点星标，或右键封面设置。"
 				case a.shelf.category != laterCategory && len(a.mangas) == 0:

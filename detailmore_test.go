@@ -1,8 +1,11 @@
 package main
 
 import (
-	"github.com/egoist/mygo"
+	"slices"
 	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/egoist/mygo"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -64,4 +67,41 @@ func TestDetailTagSearchesEverywhere(t *testing.T) {
 	h := detailHarness(t, 2)
 	h.click("搜索标签 奇幻")
 	h.until("全局搜索", func() bool { return h.a.section == sectionSearch && h.a.search != nil && h.a.search.q == "奇幻" })
+}
+
+// 详情页按钮行只露书库、特别关心和「更多」；稍后再看、迁移、网页收在「更多」里，迁移只对书库里的作品列出。
+func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Later) })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	for _, gone := range []string{"迁移到其他图源", "在浏览器打开", "稍后再看"} {
+		if h.tt.HasText(gone) {
+			t.Fatalf("%s 还露在按钮行上", gone)
+		}
+	}
+	h.click("更多操作")
+	labels := func() []string {
+		var out []string
+		for _, it := range h.a.menu.items {
+			out = append(out, it.label)
+		}
+		return out
+	}
+	if got := labels(); !slices.Equal(got, []string{"稍后再看", "迁移到其他图源…", "", "在浏览器打开"}) {
+		t.Fatalf("书库里的作品「更多」是 %q", got)
+	}
+	h.a.menu = nil
+	h.a.detail = nil
+	h.tt.Frame()
+	m := h.a.mangaRef(601, "虚构作品 601", "")
+	h.a.openDetail(m)
+	h.until("不在书库的详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	h.click("更多操作")
+	if got := labels(); !slices.Equal(got, []string{"稍后再看", "", "在浏览器打开"}) {
+		t.Fatalf("不在书库的作品「更多」是 %q", got)
+	}
 }

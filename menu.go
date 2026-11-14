@@ -1,6 +1,10 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // popMenu 是自绘的玻璃右键菜单。mygo 自己画的菜单（PopoverMenu）样子跟主题走、换不了材质，
 // 设计约定里右键菜单属于导航层要用玻璃，所以自己画在 Overlay 里。开着时只有一个，记在 app.menu。
@@ -19,6 +23,7 @@ type menuItem struct {
 	label     string
 	danger    bool
 	separator bool
+	icon      *ui.SVG // 可选；一份菜单里有一项带图标，没带的也空出图标位，字才对齐
 	do        func()
 }
 
@@ -85,6 +90,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 		}
 	}
 	tall := float32(2 * menuPad)
+	iconed := slices.ContainsFunc(m.items, func(it menuItem) bool { return it.icon != nil })
 	for _, it := range m.items {
 		if it.separator {
 			tall += 8
@@ -121,7 +127,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 				if it.danger {
 					fg = dangerText(t)
 				}
-				item := ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, 10).Radius(menuItemR).
+				item := ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, 10).Gap(10).Radius(menuItemR).
 					AlignItems(ui.Center).Justify(ui.Start)
 				if item.Hovered() {
 					m.hi = i
@@ -129,6 +135,12 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 				item.Children(func() {
 					if m.hi == i {
 						rowSlide(c, m, ui.RGBA(128, 128, 128, 0.16), menuItemR)
+					}
+					switch {
+					case it.icon != nil:
+						ui.Icon(c, it.icon).Size(15, 15).Shrink(0).TextColor(fg)
+					case iconed:
+						ui.Box(c).Size(15, 15).Shrink(0)
 					}
 					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine()
 				})

@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,11 +13,13 @@ var (
 	// 稍后再看：没加是带加号的钟，加了是带勾的钟，和网页版一样
 	iconClockPlus  = lucide(`<path d="M12 6v6l3.644 1.822"/><path d="M16 19h6"/><path d="M19 16v6"/><path d="M21.92 13.267a10 10 0 1 0-8.653 8.653"/>`)
 	iconClockCheck = lucide(`<path d="M12 6v6l4 2"/><path d="M22 12a10 10 0 1 0-11 9.95"/><path d="m22 16-5.5 5.5L14 19"/>`)
-	iconGlobe      = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>`)
-	iconLink       = lucide(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
-	iconCircle     = lucide(`<circle cx="12" cy="12" r="4"/>`)
-	iconCopy       = lucide(`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`)
-	iconBookmark   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`))
+	// 在书库：书上带勾，同 lucide 的 book-check
+	iconLibraryCheck = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m9 9.5 2 2 4-4"/>`)
+	iconGlobe        = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>`)
+	iconLink         = lucide(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
+	iconCircle       = lucide(`<circle cx="12" cy="12" r="4"/>`)
+	iconCopy         = lucide(`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`)
+	iconBookmark     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`))
 )
 
 // detailEscape 是详情页的 Esc：先退多选，再返回。封面放大和简介面板是对话框，自己接 Esc。
@@ -95,66 +96,61 @@ func (a *app) inLibrary(m *manga) bool {
 	return slices.ContainsFunc(a.mangas, func(x *manga) bool { return x.id == m.id })
 }
 
-// heroActions 是主钮后面的书库操作、迁移和网页入口。
+// heroActions 是主钮后面的按钮：书库、特别关心常用，露在外面；稍后再看、迁移、网页这些收进「更多」，
+// 以后的搁置、NSFW 也放进去，按钮行不再变长。
 func (a *app) heroActions(c *ui.Context, d *detail) {
-	if a.inLibrary(d.m) {
-		b := pill(c, "在书库", iconCheck).Tooltip("已在书库，点了改分类或移出").Checked(true)
+	inLib := a.inLibrary(d.m)
+	if inLib {
+		// 在书库是状态不是动作，只放图标（染灰表示已在），全称在悬停提示和读屏标签里
+		b := glassButton(iconPill(c.Key("in-library"), "在书库", iconLibraryCheck).Tooltip("已在书库，点了改分类或移出").
+			Size(36, 36).Radius(18).Shrink(0).Checked(true), c.Theme(), true)
 		if b.Clicked() {
 			remove := "移出书库"
 			if a.removalConfirmed([]int{d.m.id}) {
 				remove = "确定移出书库"
 			}
 			a.openMenuBelow(b, "library-actions", "书库操作", []menuItem{
-				{label: "改分类…", do: func() { a.openCategorySheet([]int{d.m.id}) }},
-				{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
+				{label: "改分类…", icon: iconFolders, do: func() { a.openCategorySheet([]int{d.m.id}) }},
+				{label: remove, icon: iconTrash, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
 			})
 		}
 	} else {
 		a.addPill(c, d.m)
 	}
 	a.favoritePill(c, d.m)
-	a.laterPill(c, d.m.id)
-	// 迁移要从书库里的那一部开始（功能层要求），不在书库时按钮是灰的
-	inLib := a.inLibrary(d.m)
-	tip := "迁移到其他图源"
-	if !inLib {
-		tip = "加入书库后才能迁移"
-	}
-	mig := iconPill(c, "迁移到其他图源", iconMigrate).Tooltip(tip).Size(36, 36).Radius(18).Shrink(0).Disabled(!inLib)
-	if !inLib {
-		mig.Opacity(0.45)
-	}
-	if mig.Clicked() && inLib {
-		from := d.m
-		if lib := a.mangaByID(d.m.id); lib != nil {
-			from = lib
-		}
-		a.openMigration(from)
-	}
-	if iconPill(c, "在浏览器打开", iconGlobe).Size(36, 36).Radius(18).Shrink(0).Clicked() {
-		if err := openMangaURL(d.realURL, c.Services().OpenURL); err != nil {
-			a.message = err.Error()
-		}
+	more := iconPill(c.Key("detail-more"), "更多操作", iconMore).Size(36, 36).Radius(18).Shrink(0)
+	if more.Clicked() {
+		a.openMenuBelow(more, "detail-more", "更多操作", a.detailMoreItems(d, c.Services().OpenURL))
 	}
 }
 
-// laterPill 是详情页的稍后再看开关，加了染灰；还没读到标记（或查不到账号）时不显示。
-func (a *app) laterPill(c *ui.Context, id int) {
-	if !a.marksReady(marks.Later) {
-		return
+// detailMoreItems 是详情页「更多」菜单：稍后再看、迁移、在浏览器打开。
+// 迁移要从书库里的那一部开始（功能层要求），不在书库时不列。
+func (a *app) detailMoreItems(d *detail, openURL func(string)) []menuItem {
+	items := a.laterMenuItem(d.m.id)
+	for i := range items {
+		items[i].icon = iconClockPlus
+		if a.isLater(d.m.id) {
+			items[i].icon = iconClockCheck
+		}
 	}
-	on := a.isLater(id)
-	icon, label, tip := iconClockPlus, "稍后再看", "稍后再看"
-	if on {
-		icon, label, tip = iconClockCheck, "移出稍后再看", "已在稍后再看，点了移出"
+	if a.inLibrary(d.m) {
+		items = append(items, menuItem{label: "迁移到其他图源…", icon: iconMigrate, do: func() {
+			from := d.m
+			if lib := a.mangaByID(d.m.id); lib != nil {
+				from = lib
+			}
+			a.openMigration(from)
+		}})
 	}
-	b := glassButton(iconPill(c.Key("later"), label, icon).Tooltip(tip).Size(36, 36).Radius(18).Shrink(0).Checked(on), c.Theme(), on)
-	if a.markPending(marks.Later, id) {
-		b.Disabled(true)
+	if len(items) > 0 {
+		items = append(items, menuItem{separator: true})
 	}
-	if b.Clicked() {
-		a.toggleLater(id)
-	}
+	return append(items, menuItem{label: "在浏览器打开", icon: iconGlobe, do: func() {
+		if err := openMangaURL(d.realURL, openURL); err != nil {
+			a.message = err.Error()
+		}
+	}})
 }
 
 // heroCover 是详情页的大封面，点了放大。悬停时右下角出放大的小圆钮。

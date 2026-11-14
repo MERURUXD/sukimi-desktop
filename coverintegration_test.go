@@ -15,6 +15,7 @@ func TestCoverAndBrowserExistingEntrypoints(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.until("详情封面", func() bool { return h.a.detail.m.image != nil })
 	h.settle()
+	h.click("更多操作")
 	h.click("在浏览器打开")
 	if urls := h.tt.OpenedURLs(); len(urls) != 1 || urls[0] != "https://example.test/manga/1" {
 		t.Fatalf("没有打开作品真实网页 %q", urls)
