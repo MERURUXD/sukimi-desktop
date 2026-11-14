@@ -309,7 +309,8 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		if n := len(p.chapters.Bookmarked); n > 0 {
 			items = append(items, item{"书签 " + strconv.Itoa(n) + " 话", &o.bookmarks})
 		}
-		if n := len(p.categories) + len(p.shelves); n > 0 {
+		// 搁置分类不算用户的分类：不计入「复制分类」，换源后照样保持搁置，同网页版
+		if n := len(p.categories); n > 0 {
 			items = append(items, item{"分类 " + strconv.Itoa(n) + " 个", &o.categories})
 		}
 		if p.tracks > 0 {

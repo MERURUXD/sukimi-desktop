@@ -142,9 +142,7 @@ func readCategorySnapshot(ctx context.Context, s *api.Session) categorySnapshot 
 	}
 	snapshot.libraryErr = err
 	if err == nil {
-		for _, n := range library.Categories.Nodes {
-			snapshot.categories = append(snapshot.categories, category{id: n.Id, name: n.Name, isDefault: n.Default})
-		}
+		snapshot.categories = libraryCategories(library)
 		for _, n := range library.Mangas.Nodes {
 			snapshot.mangas = append(snapshot.mangas, libraryManga(n.LibraryMangaFields))
 		}
@@ -176,7 +174,9 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 	if snapshot.categoryErr == nil {
 		a.categories = nil
 		for _, c := range m.items {
-			a.categories = append(a.categories, c.category)
+			if c.editable() || c.isDefault {
+				a.categories = append(a.categories, c.category)
+			}
 		}
 		a.libraryRev++
 		a.pruneCategoryRefs()

@@ -2,6 +2,7 @@ package apitest
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -154,7 +155,12 @@ func (f *Server) categories(id int) []int {
 func (f *Server) categoryJSON(id int) string {
 	var cats []string
 	for _, id := range f.categories(id) {
-		cats = append(cats, fmt.Sprintf(`{"id":%d}`, id))
+		var meta []string
+		c := f.categoryState[id]
+		for _, key := range slices.Sorted(maps.Keys(c.Meta)) {
+			meta = append(meta, fmt.Sprintf(`{"key":%q,"value":%q}`, key, c.Meta[key]))
+		}
+		cats = append(cats, fmt.Sprintf(`{"id":%d,"meta":[%s]}`, id, strings.Join(meta, ",")))
 	}
 	return strings.Join(cats, ",")
 }

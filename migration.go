@@ -383,10 +383,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		}
 	}
 	if r.library != nil {
-		var cats []category
-		for _, c := range r.library.Categories.Nodes {
-			cats = append(cats, category{id: c.Id, name: c.Name, isDefault: c.Default})
-		}
+		cats := libraryCategories(r.library)
 		var books []*manga
 		for _, b := range r.library.Mangas.Nodes {
 			books = append(books, libraryManga(b.LibraryMangaFields))

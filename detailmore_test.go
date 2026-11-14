@@ -90,7 +90,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 		}
 		return out
 	}
-	if got := labels(); !slices.Equal(got, []string{"稍后再看", "迁移到其他图源…", "标为 NSFW", "", "在浏览器打开"}) {
+	if got := labels(); !slices.Equal(got, []string{"稍后再看", "迁移到其他图源…", "搁置", "标为 NSFW", "", "在浏览器打开"}) {
 		t.Fatalf("书库里的作品「更多」是 %q", got)
 	}
 	h.a.menu = nil

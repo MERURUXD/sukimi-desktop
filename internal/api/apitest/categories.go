@@ -15,7 +15,9 @@ type Category struct {
 	Order           int
 	Default         bool
 	IncludeInUpdate string
-	Meta            map[string]string
+	// IncludeInDownload 只记搁置分类建出来时的值，书库查询不返回
+	IncludeInDownload string
+	Meta              map[string]string
 }
 
 func (f *Server) initCategories() {
@@ -104,7 +106,7 @@ func (f *Server) categoryListJSON() string {
 
 func (f *Server) serveCategoryManagement(op string, vars map[string]any) (string, bool) {
 	switch op {
-	case "CategoriesFull", "CreateCategory", "UpdateCategory", "DeleteCategory", "MoveCategory":
+	case "CategoriesFull", "CreateCategory", "CreateShelfCategory", "TagShelfCategory", "UpdateCategory", "DeleteCategory", "MoveCategory":
 	default:
 		return "", false
 	}
@@ -115,7 +117,11 @@ func (f *Server) serveCategoryManagement(op string, vars map[string]any) (string
 	if f.failWrites {
 		return "!分类管理写入失败（测试）", true
 	}
-	if op == "CreateCategory" {
+	if f.FailShelfTags > 0 && op == "TagShelfCategory" {
+		f.FailShelfTags--
+		return "!搁置标记写入失败（测试）", true
+	}
+	if op == "CreateCategory" || op == "CreateShelfCategory" {
 		name, _ := vars["name"].(string)
 		if strings.TrimSpace(name) == "" {
 			return "!分类名称不能为空（测试）", true
@@ -125,6 +131,9 @@ func (f *Server) serveCategoryManagement(op string, vars map[string]any) (string
 			order = max(order, category.Order+1)
 		}
 		category := Category{ID: f.nextCategoryID, Name: name, Order: order, IncludeInUpdate: "UNSET"}
+		if op == "CreateShelfCategory" {
+			category.IncludeInUpdate, category.IncludeInDownload = "EXCLUDE", "EXCLUDE"
+		}
 		f.nextCategoryID++
 		f.categoryState[category.ID] = category
 		return `{"createCategory":{"category":` + f.categoryInfoJSON(category) + `}}`, true
@@ -141,6 +150,16 @@ func (f *Server) serveCategoryManagement(op string, vars map[string]any) (string
 		return "!默认分类不可修改（测试）", true
 	}
 	switch op {
+	case "TagShelfCategory":
+		key, _ := vars["key"].(string)
+		category.Meta = maps.Clone(category.Meta)
+		if category.Meta == nil {
+			category.Meta = map[string]string{}
+		}
+		category.Meta[key] = "1"
+		f.categoryState[category.ID] = category
+		b, _ := json.Marshal(map[string]any{"categoryId": category.ID, "key": key, "value": "1"})
+		return `{"setCategoryMeta":{"meta":` + string(b) + `}}`, true
 	case "UpdateCategory":
 		patch, _ := vars["patch"].(map[string]any)
 		for key, value := range patch {
@@ -195,4 +214,18 @@ func (f *Server) serveCategoryManagement(op string, vars map[string]any) (string
 		return `{"updateCategoryOrder":{"categories":[` + strings.Join(result, ",") + `]}}`, true
 	}
 	return "", false
+}
+
+// CategoryList 是现在的分类，按顺序排；测试看搁置分类建没建、带没带标记。
+func (f *Server) CategoryList() []Category {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.orderedCategories()
+}
+
+// MangaCategories 是作品现在所在的分类。
+func (f *Server) MangaCategories(id int) []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.categories(id)
 }

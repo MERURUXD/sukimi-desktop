@@ -1,0 +1,12 @@
+# 搁置分类（网页版 features/shelf）：排除自动更新和自动下载，建好后打上 sukimi.shelf 元数据。
+mutation CreateShelfCategory($name: String!) {
+  createCategory(input: { name: $name, includeInUpdate: EXCLUDE, includeInDownload: EXCLUDE }) {
+    category { id }
+  }
+}
+
+mutation TagShelfCategory($id: Int!, $key: String!) {
+  setCategoryMeta(input: { meta: { categoryId: $id, key: $key, value: "1" } }) {
+    meta { categoryId key value }
+  }
+}

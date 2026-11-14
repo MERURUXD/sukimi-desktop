@@ -104,6 +104,8 @@ type Server struct {
 	// Extra 回答上面都没接的操作（返回 JSON 的 data 部分，"!" 开头是报错），界面测试临时补几个操作用；
 	// 调用时持着锁
 	Extra func(op string, vars map[string]any) (string, bool)
+	// FailShelfTags 是接下来几次给搁置分类打标记要失败
+	FailShelfTags int
 
 	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state        map[int]Chapter

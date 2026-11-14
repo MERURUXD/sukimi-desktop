@@ -143,6 +143,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string)) []menuItem {
 			a.openMigration(from)
 		}})
 	}
+	items = append(items, a.shelveMenuItem(d.m.id)...)
 	items = append(items, a.nsfwMenuItem(d.m)...)
 	if len(items) > 0 {
 		items = append(items, menuItem{separator: true})

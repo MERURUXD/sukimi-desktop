@@ -145,6 +145,7 @@ type app struct {
 	laterList       laterList
 	awayState       awayState // 离开期间特别关心更新了的提示，见 favorite.go
 	nsfwRevealed    bool      // Shift + H 临时显示全部 NSFW，不保存，见 nsfw.go
+	toastNext       string    // 后台写完要弹的提示，下一帧弹出（见 shelve.go）
 	downloadChanges downloadChanges
 	progressChanges progressChanges
 	tracking        *trackingState
@@ -331,6 +332,7 @@ func (a *app) mainView(c *ui.Context) {
 	}
 	// 临时显示全部 NSFW，同网页版的 Shift + H
 	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal(c) })
+	a.showQueuedToast(c)
 	a.flightTick(c)
 	a.entry.rect = ui.Rect{} // 阅读器的入口每次构建重新报位置，这次没建的就是不在了
 	root := ui.Box(c).Fill().Background(t.Background)

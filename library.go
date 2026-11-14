@@ -20,7 +20,8 @@ type manga struct {
 	id                  int
 	title, author, path string
 	search              string // 小写的书名和作者，搜索用
-	categories          []int
+	categories          []int  // 用户的分类，不含搁置分类
+	shelved             bool   // 在搁置分类里，见 shelve.go
 	unread, downloaded  int
 	added, read         int64 // 加入书库、最近阅读
 	updated             int64 // 最新一话抓到或发布的时间，取较晚的
@@ -222,10 +223,7 @@ func (a *app) loadLibrary() {
 				}
 			}
 		}
-		var cats []category
-		for _, c := range r.Categories.Nodes {
-			cats = append(cats, category{id: c.Id, name: c.Name, isDefault: c.Default})
-		}
+		cats := libraryCategories(r)
 		mangas := make([]*manga, len(r.Mangas.Nodes))
 		for i, n := range r.Mangas.Nodes {
 			mangas[i] = libraryManga(n.LibraryMangaFields)
@@ -318,9 +316,8 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 	}
 	m.author = strings.Join(slices.DeleteFunc([]string{deref(n.Author), deref(n.Artist)}, func(s string) bool { return s == "" }), " / ")
 	m.search = strings.ToLower(m.title + "\n" + m.author)
-	for _, c := range n.Categories.Nodes {
-		m.categories = append(m.categories, c.Id)
-	}
+	cats := n.Categories.Nodes
+	m.categories, m.shelved = shelfSplit(len(cats), func(i int) int { return cats[i].Id }, func(i int) bool { return isShelfCategory(cats[i].Meta) })
 	if c := n.User.LastReadChapter; c != nil {
 		m.read = seconds(c.User.LastReadAt, false)
 	}
