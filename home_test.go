@@ -166,7 +166,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	// 4 一话都没读：进随机推荐
 	h.fake.SetManga(4, apitest.Manga{Title: "虚构作品 4", Author: "甲作者", Unread: 2, Source: 1, Status: "ONGOING", InLibraryAt: 1_700_004_000})
 	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
-	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-72*time.Hour).Unix(), 10))
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(h.tt.Now().Add(-72*time.Hour).Unix(), 10)) // 按测试时钟算：界面的「现在」比真时钟早一点，用真时钟会不满 3 天
 	h.onlyShelves()
 	h.connect()
 	h.until("首页的三个模块", func() bool {
