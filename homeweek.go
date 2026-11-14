@@ -28,14 +28,19 @@ const (
 // weekPage 是这一周的更新一页取几话；整周要取齐，测试里调小测翻页。
 var weekPage = 1000
 
-// homeWeek 是这一周的数据和界面状态。更新整周取齐了才换上，取的途中、取坏了都留着上一份。
+// homeWeek 是这一周（周、月两种看法）的数据和界面状态。更新取齐了才换上，取的途中、取坏了都留着上一份。
+// 周、月共用一份更新：看过月视图后从月历第一格起取，周视图从里面挑这 7 天的，不再单独取一遍。
 type homeWeek struct {
-	ups     []home.Update
-	start   int64 // ups 是从哪天零点起取的
-	want    int64 // 正在取或最近一次要取的那一周；换了一天和它对不上就重取
-	loaded  bool
-	loading bool
-	err     string
+	ups       []home.Update
+	start     int64 // ups 是从哪天零点起取的
+	want      int64 // 正在取或最近一次要取的起点；看了月视图、起点变早了就重取
+	asOf      int64 // 要取的时候这一周从哪天起；换了一天和它对不上就整个首页重取
+	seq       int   // 每取一次加一，起点变了以后之前在路上的作废
+	loaded    bool
+	loading   bool
+	err       string
+	mode      int  // weekMode 或 monthMode，这次运行里记着
+	monthSeen bool // 看过月视图：之后都连月历一起取
 
 	reads      []home.WeekRead // 最近阅读里这一周的，来自继续阅读那份 RecentReads
 	readsFull  bool            // RecentReads 取满了，更早几天的阅读可能没取到
@@ -49,7 +54,20 @@ type homeWeek struct {
 
 	tray weekCell // 展开的那一格，lane 为空是没展开
 	day  int      // 窄窗口选的哪一天
+
+	month     home.Month
+	monthKey  weekLanesKey
+	monthTray time.Time // 月历里展开的那天（MonthDay.Date），零值是没展开
 }
+
+const (
+	weekMode = iota
+	monthMode
+)
+
+func (w *homeWeek) trayOpen() bool { return w.tray.lane != "" || !w.monthTray.IsZero() }
+
+func (w *homeWeek) closeTray() { w.tray, w.monthTray = weekCell{}, time.Time{} }
 
 type weekWork struct{ title, cover, source string }
 
@@ -70,12 +88,13 @@ func (w *homeWeek) work(id int, title, cover, source string) {
 	w.works[id] = weekWork{title, cover, source}
 }
 
-// loadWeek 从这一周第一天零点起按抓取时间倒序一页页取齐（网页版 useWeekUpdates）。gen 同继续阅读那份，
-// 进度、历史一变（homeStale）两边一起作废。
+// loadWeek 从这一周第一天（看过月视图就从月历第一格）零点起按抓取时间倒序一页页取齐（网页版 useWeekUpdates）。
+// gen 同继续阅读那份，进度、历史一变（homeStale）两边一起作废。
 func (a *app) loadWeek(p *homePage) {
 	w := &p.week
-	gen, start := p.gen, home.WeekStart(a.now)
-	w.loading, w.want = true, start
+	w.seq++
+	gen, seq, start := p.gen, w.seq, home.Since(a.now, w.monthSeen)
+	w.loading, w.want, w.asOf = true, start, home.WeekStart(a.now)
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		var ups []home.Update
@@ -107,7 +126,7 @@ func (a *app) loadWeek(p *homePage) {
 			offset += len(nodes)
 		}
 		return func() {
-			if gen != p.gen {
+			if gen != p.gen || seq != w.seq {
 				return
 			}
 			w.loading = false
@@ -182,11 +201,15 @@ func (a *app) weekManga(p *homePage, id int) *manga {
 
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
+	if wk.mode == monthMode {
+		return a.monthBlock(p, w), true
+	}
+	toggle := func(c *ui.Context) { a.weekSwitch(c, p) }
 	if !wk.loaded {
 		if wk.err == "" {
 			return homeBlock{}, false
 		}
-		return homeBlock{body: func(c *ui.Context) { a.weekError(c, p) }}, true
+		return homeBlock{action: toggle, body: func(c *ui.Context) { a.weekError(c, p) }}, true
 	}
 	lanes := a.weekLanes(p)
 	if len(lanes) == 0 {
@@ -194,11 +217,12 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 		if wk.err == "" {
 			return homeBlock{}, false
 		}
-		return homeBlock{body: func(c *ui.Context) { a.weekError(c, p) }}, true
+		return homeBlock{action: toggle, body: func(c *ui.Context) { a.weekError(c, p) }}, true
 	}
 	partial := home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now)
 	return homeBlock{
-		meta: home.Summary(lanes, partial),
+		meta:   home.Summary(lanes, partial),
+		action: toggle,
 		body: func(c *ui.Context) {
 			if wk.err != "" {
 				a.weekError(c, p)
@@ -210,6 +234,13 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 			}
 		},
 	}, true
+}
+
+// weekSwitch 是标题右边的「周 / 月」；换了就收起展开着的托盘。头一次换到月由 openHome 去取月历那些天的。
+func (a *app) weekSwitch(c *ui.Context, p *homePage) {
+	if capsuleTabs(c.Key("weekMode"), &p.week.mode, "周", "月").Label("按周或按月看").Shrink(0).Changed() {
+		p.week.closeTray()
+	}
 }
 
 // weekError：取坏了。有上一份时留着它显示，但得说出来。
@@ -293,7 +324,10 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 					lane(l)
 				}
 			})
-			a.weekTray(c, p, open, openDay, days[openDay], w)
+			a.dayTray(c, p, dayTray{
+				title: days[openDay].Name + " · " + open.Name, meta: open.TrayMeta(openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
+				lane: open.ID, kind: open.Kind, entries: open.Days[openDay],
+			}, w, weekTrayX)
 		})
 	})
 }
@@ -409,40 +443,49 @@ var weekGo = map[string]struct {
 	home.LaneRecent:   {"去历史", func(a *app) { a.section = sectionHistory }},
 }
 
-// weekTray 是一格展开的玻璃托盘：标题、副文、去哪儿和收起，下面这一格的全部封面。
-// 放在下面几行所在的那一格网格里，盖在它们上面。w 是这一周模块的宽。
-func (a *app) weekTray(c *ui.Context, p *homePage, l home.Lane, day int, d home.Day, w float32) {
+// dayTray 是展开一天的玻璃托盘里放的：标题、副文、封面格的槽位前缀、去哪儿（按 lane 找 weekGo），和那天的作品。
+type dayTray struct {
+	title, meta, slot, lane string
+	kind                    home.LaneKind
+	entries                 []home.Entry
+}
+
+// dayTray 画一格展开的玻璃托盘：标题、副文、去哪儿和收起，下面这一格的全部封面。周、月共用。
+// 放在下面几行所在的那一格网格里，盖在它们上面。w 是这一周模块的宽，left 是托盘左边让出的宽。
+func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 	t := c.Theme()
-	title := d.Name + " · " + l.Name
-	tray := navGlass(ui.Column(c.Key("tray")).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, weekTrayX).
-		Padding(20, 22, 24, 22).Radius(sheetR)).Label(title)
+	tray := navGlass(ui.Column(c.Key("tray")).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, left).
+		Padding(20, 22, 24, 22).Radius(sheetR)).Label(d.title)
 	popIn(c, tray.TransformOrigin(0.5, 0), 0.98, -8, ui.ElementTransition{})
 	tray.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(0, 0, 18, 0).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				ui.Text(c, title).FontSize(fontTitle).Bold().SingleLine()
-				ui.Text(c, l.TrayMeta(day)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, d.title).FontSize(fontTitle).Bold().SingleLine()
+				ui.Text(c, d.meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
-			g := weekGo[l.ID]
+			g := weekGo[d.lane]
 			weekIconButton(c, g.label, g.label, iconArrowUpRight).OnClick(func() { g.do(a) })
-			weekIconButton(c, "收起", "收起（Esc）", iconClose).OnClick(func() { p.week.tray = weekCell{} })
+			weekIconButton(c, "收起", "收起（Esc）", iconClose).OnClick(p.week.closeTray)
 		})
-		inner := w - weekTrayX - 44 - 2
+		inner := w - left - 44 - 2
 		cols := max(1, int((inner+16)/(weekTileMin+16)))
-		open, done := l.Split(day)
+		open, done := d.entries, []home.Entry(nil)
+		if d.kind == home.Updates {
+			open, done = home.SplitDone(d.entries)
+		}
 		group := func(head string, entries []home.Entry, top float32) {
 			ui.Column(c).Margin(top, 0, 0, 0).Children(func() {
 				if head != "" {
 					ui.Text(c, head).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Margin(0, 0, 12, 0).SingleLine()
 				}
-				a.weekTileGrid(c, "week:"+l.ID+"-"+strconv.Itoa(day), a.weekTiles(p, l, entries), cols, 16, 20)
+				a.weekTileGrid(c, d.slot, a.weekTiles(p, d.kind, entries), cols, 16, 20)
 			})
 		}
 		if len(open) > 0 && len(done) > 0 {
 			group("没读完 · "+strconv.Itoa(len(open))+" 部", open, 0)
 			group("读完了 · "+strconv.Itoa(len(done))+" 部", done, 26)
 		} else {
-			group("", l.Days[day], 0)
+			group("", d.entries, 0)
 		}
 	})
 }
@@ -459,16 +502,16 @@ func weekIconButton(c *ui.Context, label, tip string, icon *ui.SVG) ui.Element {
 var iconArrowUpRight = lucide(`<path d="M7 17 17 7"/><path d="M7 7h10v10"/>`)
 
 // weekTiles 把一格里的几部换成封面格：更新的标几话、读完了蒙一层；阅读的画进度条。
-func (a *app) weekTiles(p *homePage, l home.Lane, entries []home.Entry) []homeTile {
+func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) []homeTile {
 	tiles := make([]homeTile, len(entries))
 	for i, e := range entries {
 		x := homeTile{m: a.weekManga(p, e.Manga), week: true}
 		switch {
-		case l.Kind == home.Reads && e.Pct >= 100:
+		case kind == home.Reads && e.Pct >= 100:
 			x.sub, x.bar, x.pct = e.Chapter+" · 读完了", true, 100
-		case l.Kind == home.Reads && e.Pct >= 0:
+		case kind == home.Reads && e.Pct >= 0:
 			x.sub, x.bar, x.pct = e.Chapter+" · 读到 "+strconv.Itoa(e.Pct)+"%", true, e.Pct
-		case l.Kind == home.Reads:
+		case kind == home.Reads:
 			x.sub = e.Chapter
 		case e.Chapters > 1:
 			x.sub, x.badge, x.done = strconv.Itoa(e.Chapters)+" 话", "+"+strconv.Itoa(e.Chapters), e.Done()
@@ -553,7 +596,7 @@ func (a *app) weekTabs(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 				ui.Text(c, l.CellSub(wk.day)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 			// 窄窗口没有托盘，一排放不下的往下接着排，不然多出来的看不到
-			tiles := a.weekTiles(p, l, entries)
+			tiles := a.weekTiles(p, l.Kind, entries)
 			a.weekTileGrid(c, "weekd:"+l.ID+"-"+strconv.Itoa(wk.day), tiles, cols, tileGapX, tileGapY)
 		})
 	}

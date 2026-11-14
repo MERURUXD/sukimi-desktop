@@ -1,0 +1,297 @@
+package main
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/egoist/mygo/ui"
+)
+
+// dayName 是 t 那天的「M 月 D 日」，照需求直接拼，不借 internal/home。
+func dayName(t time.Time) string {
+	return strconv.Itoa(int(t.Month())) + " 月 " + strconv.Itoa(t.Day()) + " 日"
+}
+
+// todayCell 是假服务端默认数据下今天那一格的读屏标签：三部今天都抓到第 2 话。
+func todayCell() string { return dayName(time.Now()) + "（今天），3 部更新 3 话" }
+
+func monthMeta(n int) string {
+	return strconv.Itoa(int(time.Now().Month())) + " 月 · 新章节 " + strconv.Itoa(n) + " 话"
+}
+
+// toMonth 切到月视图，等月历那些天取齐。
+func (h *harness) toMonth() {
+	h.t.Helper()
+	h.click("月")
+	h.until("月历", func() bool { return h.weekLoaded() && h.tt.HasText(todayCell()) })
+}
+
+func TestHomeMonthSwitchTogglesViewsAndMeta(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
+	if got := h.a.homePage.week.start; got != home.WeekStart(time.Now()) {
+		t.Errorf("没看月视图时就从 %v 起取，该只取这一周", time.Unix(got, 0))
+	}
+	weekCell := today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。"
+	h.click(weekCell + "点开看全部")
+	h.until("周视图的托盘", func() bool { return h.tt.HasText(today().Name + " · 更新") })
+	before := h.fake.Requests("WeekUpdates")
+
+	h.toMonth()
+	if h.fake.Requests("WeekUpdates") != before+1 {
+		t.Errorf("头一次切到月该取一次月历那些天，取了 %d 次", h.fake.Requests("WeekUpdates")-before)
+	}
+	for _, s := range []string{monthMeta(3), "周一", "周日", strconv.Itoa(int(time.Now().Month())) + " 月的更新日历"} {
+		if !h.tt.HasText(s) {
+			t.Errorf("月视图没有 %q；界面文字 %q", s, h.tt.Texts())
+		}
+	}
+	if h.tt.HasText(weekCell+"点开看全部") || h.tt.HasText(weekCell+"已展开") || h.tt.HasText(today().Name+" · 更新") {
+		t.Error("切到月，周视图的格子或托盘还在")
+	}
+	if got, want := h.a.homePage.week.start, home.Since(time.Now(), true); got != want {
+		t.Errorf("月视图的更新从 %v 起，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
+	}
+
+	fetched := h.fake.Requests("WeekUpdates")
+	h.click("周")
+	h.until("周视图", func() bool { return h.tt.HasText(weekCell + "点开看全部") })
+	if !h.tt.HasText("新章节 3 话 · 读了 3 部") || h.tt.HasText(monthMeta(3)) {
+		t.Errorf("切回周，副文没换回来；界面文字 %q", h.tt.Texts())
+	}
+	if h.tt.HasText(today().Name + " · 更新") {
+		t.Error("切回周，之前的托盘又开着")
+	}
+	h.click("月")
+	h.until("又到月", func() bool { return h.tt.HasText(todayCell()) })
+	h.click("周")
+	h.until("又回周", func() bool { return h.tt.HasText(weekCell + "点开看全部") })
+	h.tt.Advance(time.Second)
+	if n := h.fake.Requests("WeekUpdates"); n != fetched {
+		t.Errorf("周、月来回切，又取了 %d 次更新", n-fetched)
+	}
+}
+
+func TestHomeMonthCellsAndTray(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.toMonth()
+	if !h.tt.HasText("3 话") {
+		t.Errorf("今天那格没写几话；界面文字 %q", h.tt.Texts())
+	}
+	for id := 1; id <= 3; id++ {
+		if h.a.mangaByID(id) == nil {
+			t.Fatalf("书库里没有 %d", id)
+		}
+	}
+	title := dayName(time.Now()) + " · 更新"
+
+	// 没更新的、还没到的日子不是按钮：点了不出托盘
+	y, m, d := time.Now().Date()
+	tomorrow := time.Date(y, m, d+1, 12, 0, 0, 0, time.Local)
+	empty := []string{dayName(tomorrow) + "，还没到"}
+	if home.MonthStart(time.Now()) < time.Date(y, m, d, 0, 0, 0, 0, time.Local).Unix() {
+		yesterday := time.Date(y, m, d-1, 12, 0, 0, 0, time.Local)
+		empty = append(empty, dayName(yesterday)+"，没有更新")
+	}
+	for _, s := range empty {
+		if !h.tt.HasText(s) {
+			t.Fatalf("没有 %q；界面文字 %q", s, h.tt.Texts())
+		}
+		_ = h.tt.Click(s)
+		h.tt.Advance(time.Second)
+		if h.tt.HasText(title) || h.a.homePage.week.trayOpen() {
+			t.Errorf("点 %q 开了托盘", s)
+		}
+	}
+
+	open := func() {
+		h.t.Helper()
+		h.click(todayCell())
+		h.until("托盘", func() bool { return h.tt.HasText(title) })
+	}
+	closed := func(how string) {
+		h.t.Helper()
+		h.until(how+"收起", func() bool { return !h.tt.HasText(title) && !h.a.homePage.week.trayOpen() })
+	}
+	open()
+	for _, s := range []string{"3 部 · 3 话 · 2 部没读完", "没读完 · 2 部", "读完了 · 1 部",
+		"虚构作品 1，第 2 话", "虚构作品 3，第 2 话", "虚构作品 2，第 2 话，已读", "去更新页", "收起"} {
+		if !h.tt.HasText(s) {
+			t.Errorf("托盘里没有 %q；界面文字 %q", s, h.tt.Texts())
+		}
+	}
+	h.click(todayCell())
+	closed("再点一下")
+	open()
+	h.tt.Key(0, ui.KeyEscape)
+	closed("Esc ")
+	open()
+	h.click("收起")
+	closed("收起按钮")
+	open()
+	h.click("去更新页")
+	h.until("更新页", func() bool { return h.a.section == sectionUpdate })
+}
+
+func TestHomeMonthTrayTileOpensDetailAndReturns(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.toMonth()
+	h.click(todayCell())
+	h.until("托盘", func() bool { return h.tt.HasText("虚构作品 3，第 2 话") })
+	h.click("虚构作品 3，第 2 话")
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText("返回首页") })
+	if s, want := h.a.detail.slot, "month:"+time.Now().Format("0102")+":3"; s != want {
+		t.Errorf("从月历托盘打开的详情记的那一格 %q，想要 %q", s, want)
+	}
+	h.click("返回首页")
+	h.until("回到首页", func() bool {
+		return h.a.detail == nil && h.a.section == sectionHome && h.tt.HasText(dayName(time.Now())+" · 更新") && h.tt.HasText("虚构作品 3，第 2 话")
+	})
+}
+
+func TestHomeMonthNarrow(t *testing.T) {
+	h := weekHarness(t, 860, 1400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	if h.a.homePage.wide {
+		t.Fatal("860 宽该是窄窗口")
+	}
+	h.toMonth()
+	if !h.tt.HasText(monthMeta(3)) || !h.tt.HasText("周一") {
+		t.Errorf("窄窗口的月视图不全；界面文字 %q", h.tt.Texts())
+	}
+	h.click(todayCell())
+	h.until("托盘", func() bool {
+		return h.tt.HasText(dayName(time.Now())+" · 更新") && h.tt.HasText("虚构作品 3，第 2 话")
+	})
+}
+
+// 读过一话（homeStale）、过了零点，月历那些天都重取，起点跟着日子走
+func TestHomeMonthRefetches(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.toMonth()
+	before := h.fake.Requests("WeekUpdates")
+	id := apitest.ChapterID(3, 2)
+	c := h.fake.ChapterState(id)
+	c.Read = true
+	h.fake.SetChapter(id, c)
+	h.a.homeStale()
+	h.until("读过后重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
+	h.until("读完的那部", func() bool { return h.tt.HasText(todayCell()) })
+	h.click(todayCell())
+	h.until("托盘", func() bool { return h.tt.HasText("3 部 · 3 话 · 1 部没读完") })
+	if got, want := h.a.homePage.week.start, home.Since(h.tt.Now(), true); got != want {
+		t.Errorf("重取的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
+	}
+
+	before = h.fake.Requests("WeekUpdates")
+	h.tt.Advance(24 * time.Hour)
+	h.until("第二天重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
+	if got, want := h.a.homePage.week.start, home.Since(h.tt.Now(), true); got != want {
+		t.Errorf("第二天的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
+	}
+	if !h.tt.HasText(dayName(h.tt.Now()) + "（今天），没有更新") {
+		t.Errorf("第二天的今天那格不对；界面文字 %q", h.tt.Texts())
+	}
+}
+
+// 月视图取坏了：露出报错和重试，模块不消失，切回周的分段还在
+func TestHomeMonthFailureShowsRetry(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "WeekUpdates" {
+			return []byte(`{"errors":[{"message":"断了"}]}`)
+		}
+		return body
+	})
+	before := h.fake.Requests("WeekUpdates")
+	h.click("月")
+	h.until("报错", func() bool { return h.tt.HasText("重试这一周") && !h.a.homePage.week.loading })
+	h.tt.Advance(time.Second)
+	if n := h.fake.Requests("WeekUpdates") - before; n != 1 {
+		t.Errorf("取坏了自己又试了：取了 %d 次", n)
+	}
+	h.click("周")
+	h.until("周视图还在", func() bool {
+		return h.tt.HasText(today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。点开看全部")
+	})
+}
+
+// monthCovered：月历里叠着的迷你封面都拿到了。
+func (h *harness) monthCovered() bool {
+	p := h.a.homePage
+	if p == nil || !p.week.loaded {
+		return false
+	}
+	for _, d := range h.a.weekMonth(p).Days {
+		for _, e := range d.Entries[:min(weekStack, len(d.Entries))] {
+			if h.a.weekManga(p, e.Manga).image == nil {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// 月视图截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test -run HomeMonthVisual
+func TestHomeMonthVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	shot := func(h *harness, name string) {
+		glassShaderOnCPU = true
+		defer func() { glassShaderOnCPU = false }()
+		saveShot(t, h, name)
+	}
+	open := func(dark bool, w int) *harness {
+		h := homeHarness(t)
+		if err := useDemoData(h.fake, demoDataDir); err != nil {
+			t.Skip("没有演示素材：", err)
+		}
+		h.fake.Chapters = 40
+		h.tt.SetSize(w, 900)
+		h.tt.SetDark(dark)
+		h.connect()
+		h.until("这一周", func() bool { return h.homeLoaded() && h.weekLoaded() })
+		h.click("月")
+		h.until("月历和封面", func() bool {
+			return h.weekLoaded() && h.a.homePage.week.start <= home.MonthStart(h.tt.Now()) && h.monthCovered()
+		})
+		head, _ := h.tt.Find("这一周分组")
+		h.tt.Wheel(700, 500, 0, head.Y-90)
+		h.tt.Move(1, 899)
+		h.tt.Advance(2 * time.Second)
+		return h
+	}
+	h := open(false, 1280)
+	shot(h, "month-light-wide.png")
+
+	h = open(true, 1280)
+	for _, s := range h.tt.Texts() {
+		if strings.Contains(s, "（今天），") && strings.Contains(s, "部更新") {
+			h.click(s)
+			break
+		}
+	}
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	h.until("托盘的封面", h.tilesCovered)
+	shot(h, "month-dark-wide-tray.png")
+
+	h = open(false, 860)
+	shot(h, "month-light-narrow.png")
+}
