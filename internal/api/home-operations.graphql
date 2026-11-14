@@ -71,3 +71,29 @@ query WeekUpdates($first: Int!, $offset: Int!, $since: LongString!) {
     }
   }
 }
+
+# 首页「阅读统计」：近 20 周读过的章节（含没读完的，「本周读过」要算），按阅读时间倒序分页取齐。
+# 只要作品、读完没有、什么时候读的；历史里删掉的不算，所以带章节元数据。
+query ReadStats($first: Int!, $offset: Int!, $since: LongString!) {
+  chapters(
+    filter: { lastReadAt: { greaterThan: $since } }
+    order: [{ by: LAST_READ_AT, byType: DESC }, { by: ID, byType: DESC }]
+    first: $first
+    offset: $offset
+  ) {
+    pageInfo {
+      hasNextPage
+    }
+    nodes {
+      mangaId
+      user {
+        isRead
+        lastReadAt
+      }
+      meta {
+        key
+        value
+      }
+    }
+  }
+}
