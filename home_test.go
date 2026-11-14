@@ -237,6 +237,85 @@ func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 
 // 首页截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test -run HomeVisual
 // 用演示素材的封面（虚构作品），模糊的横幅、遮罩和渐变才看得出来。
+func TestHomeAfterUILogin(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.a.landing, h.a.section = sectionHome, sectionHome
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.login(apitest.Password)
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
+}
+
+// 读了几页回来，页头跟着变：继续阅读的进度要重取
+func TestHomeRefreshesAfterReading(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Pages = 6
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("读到第 3 页") })
+	before := h.fake.Requests("RecentReads")
+	h.click("继续阅读《虚构作品 1》第 2 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.a.reader != nil && h.a.reader.cur >= 0 })
+	h.tt.Key(0, ui.KeyRight)
+	h.until("记下进度", func() bool { return h.hasSave(itoa(apitest.ChapterID(1, 2)) + ":3") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("首页重取", func() bool {
+		return h.a.section == sectionHome && h.fake.Requests("RecentReads") > before && h.tt.HasText("读到第 4 页")
+	})
+}
+
+func TestHomeProgressBarWhenPagesKnown(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 20, LastPage: 4,
+		LastReadAt: time.Now().Add(-time.Hour).Unix()})
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("5 / 20 页") })
+	if r, _ := h.a.homePage.current(); !r.Target.Bar || r.Target.Pct != 0.25 {
+		t.Errorf("知道页数却没有进度条：%+v", r.Target)
+	}
+	// 进度条画在那一行下面 8 像素：读过的四分之一染强调色，后面是轨道色
+	name, _ := h.tt.Find("第 2 话")
+	page, _ := h.tt.Find("5 / 20 页")
+	h.settle()
+	img := h.tt.Image()
+	y := int(max(name.Y+name.H, page.Y+page.H) + 8 + 1)
+	x0, x1 := name.X, page.X+page.W
+	read, rest := img.At(int(x0+(x1-x0)*0.1), y), img.At(int(x0+(x1-x0)*0.9), y)
+	if read == rest {
+		t.Errorf("进度条读过的部分没画出来：%v 和 %v 一样", read, rest)
+	}
+}
+
+func TestHomeLaterAllGoesToLaterTab(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
+	h.tt.SetSize(1280, 1400)
+	h.connect()
+	h.until("稍后再看", func() bool { return h.homeLoaded() && h.tt.HasText("稍后再看的全部") })
+	h.click("稍后再看的全部")
+	h.until("书库的稍后再看", func() bool { return h.a.section == sectionLib && h.a.shelf.category == laterCategory })
+}
+
+// 历史里删掉的作品，回首页好久没看里也不再有，不用等书库重读
+func TestHomeStaleDropsWorkRemovedFromHistory(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("第 2 话 · 1 年没看") })
+	h.click("历史")
+	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("虚构作品 2") })
+	removeHistoryRow(t, h, "虚构作品 2")
+	h.until("移除", func() bool { return h.fake.Requests("HideHistory") == 1 && !h.a.history.hiding })
+	libraryLoads := h.fake.Requests("Library")
+	h.click("首页")
+	h.until("首页重取", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
+	if h.tt.HasText("好久没看分组") || h.tt.HasText("第 2 话 · 1 年没看") {
+		t.Errorf("历史里删掉的还在好久没看里：%q", h.tt.Texts())
+	}
+	if h.fake.Requests("Library") != libraryLoads {
+		t.Error("为这个重读了书库")
+	}
+}
+
 // tilesCovered：界面上露出书名的书库作品都拿到了封面。
 func (h *harness) tilesCovered() bool {
 	texts := h.tt.Texts()
@@ -271,6 +350,12 @@ func TestHomeVisual(t *testing.T) {
 				t.Skip("没有演示素材：", err)
 			}
 			h.fake.Chapters = 8
+			// 页头那部知道页数才有进度条；再放几部稍后再看，模块区才排得满
+			h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 24, LastPage: 8,
+				LastReadAt: time.Now().Add(-6 * time.Hour).Unix()})
+			for i, id := range []int{9, 12, 15, 18, 21} {
+				h.fake.SetGlobalMeta(laterKey(id), strconv.FormatInt(time.Now().Add(-time.Duration(i+1)*26*time.Hour).Unix(), 10))
+			}
 			h.tt.SetSize(size.w, size.h)
 			h.tt.SetDark(dark)
 			h.connect()
@@ -281,11 +366,14 @@ func TestHomeVisual(t *testing.T) {
 				r, ok := h.a.homePage.current()
 				return ok && h.a.homeManga(r).image != nil && h.tilesCovered()
 			})
+			h.tt.Move(1, float32(size.h)-1) // 指针别停在封面上，不然那格是悬停抬起的样子
 			h.tt.Advance(2 * time.Second)
 			shot(h, "home-"+mode+"-"+size.name+".png")
 			h.tt.Wheel(700, 500, 0, 700)
 			h.tt.Advance(time.Second)
 			h.until("滚下去的封面", h.tilesCovered)
+			h.tt.Move(1, float32(size.h)-1)
+			h.tt.Advance(time.Second)
 			shot(h, "home-"+mode+"-"+size.name+"-modules.png")
 		}
 	}
