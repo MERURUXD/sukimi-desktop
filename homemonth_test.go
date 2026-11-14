@@ -415,3 +415,24 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	}
 	t.Logf("排一次月历（%d 话）：%.2f ms", len(h.a.homePage.week.ups), float64(time.Since(start).Microseconds())/1000/20)
 }
+
+// 这七天什么都没有时，标题和「周 / 月」还在，能切到月历；从月切回空的周也还能再切回来
+func TestHomeWeekEmptyKeepsMonthSwitch(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "WeekUpdates" || op == "RecentReads" {
+			return emptyNodes(t, body)
+		}
+		return body
+	})
+	h.a.homeStale()
+	h.until("空的一周", func() bool {
+		return h.weekLoaded() && h.tt.HasText("这一周分组") && h.tt.HasText("这七天没有新章节，也没有阅读记录") && h.tt.HasText("按周或按月看")
+	})
+	h.click("月")
+	h.until("月历", func() bool { return h.a.homePage.week.mode == 1 && h.tt.HasText("按周或按月看") })
+	h.click("周")
+	h.until("回到周", func() bool { return h.a.homePage.week.mode == 0 && h.tt.HasText("按周或按月看") })
+}

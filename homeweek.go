@@ -213,11 +213,15 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	lanes := a.weekLanes(p)
 	if len(lanes) == 0 {
-		// 上次是空的、这次重取失败：照样露出报错和重试，不然分不清是没东西还是没取到
-		if wk.err == "" {
-			return homeBlock{}, false
-		}
-		return homeBlock{action: toggle, body: func(c *ui.Context) { a.weekError(c, p) }}, true
+		// 这一周空着也留着标题和「周 / 月」：月初几天有更新时，只有从这里进得了月历；
+		// 取坏了照样露出报错和重试，不然分不清是没东西还是没取到
+		return homeBlock{action: toggle, body: func(c *ui.Context) {
+			if wk.err != "" {
+				a.weekError(c, p)
+				return
+			}
+			ui.Text(c, "这七天没有新章节，也没有阅读记录").FontSize(fontBody).TextColor(c.Theme().TextMuted).Margin(18, 0, 0, 0)
+		}}, true
 	}
 	partial := home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now)
 	return homeBlock{
