@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -76,6 +77,9 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 		}
 		if edit.Clicked() {
 			d.tags = tagEditor{open: true}
+			if !a.marksReady(marks.Tags) {
+				a.loadMarks(marks.Tags) // 上次没读到（比如断网），打开时再读一次
+			}
 		}
 		if d.source == "" {
 			return

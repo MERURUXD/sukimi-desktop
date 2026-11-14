@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -144,4 +145,58 @@ func TestTagSaveFailureRollsBack(t *testing.T) {
 	h.until("失败", func() bool { return h.a.message != "" && !h.a.tagBusy })
 	h.fake.SetFailWrites(false)
 	h.until("纠正", func() bool { return slices.Equal(h.a.tagEdit(1).Add, []string{"甲"}) })
+}
+
+// 写的途中重读（比如改完标签马上进设置）：服务端还是旧值，本机先改的不能被盖回去，写完也还在（Codex 审核指出）。
+func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {
+	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
+	h.fake.MetaDelay = 300 * time.Millisecond
+	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "乙") })
+	h.a.loadMarks(marks.Tags)
+	h.until("重读回来", func() bool { return !h.a.marks.loads[marks.Tags].busy })
+	if !slices.Equal(h.a.tagEdit(1).Add, []string{"甲", "乙"}) {
+		t.Fatalf("重读盖掉了正在写的 %v", h.a.tagEdit(1).Add)
+	}
+	h.until("写完", func() bool { return !h.a.tagBusy })
+	h.fake.MetaDelay = 0
+	h.a.loadMarks(marks.Tags)
+	h.until("再读", func() bool { return !h.a.marks.loads[marks.Tags].busy })
+	if v, _ := h.fake.GlobalMeta(tagsKey(1)); v != `{"add":["甲","乙"],"hide":[]}` || !slices.Equal(h.a.tagEdit(1).Add, []string{"甲", "乙"}) {
+		t.Fatalf("写完后 服务端 %s 本机 %v", v, h.a.tagEdit(1).Add)
+	}
+}
+
+// 标签没读到时打开「编辑标签」会再读一次（Codex 审核指出）。
+func TestTagSheetRetriesFailedLoad(t *testing.T) {
+	h := tagsHarness(t, nil)
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	l := h.a.marks.loads[marks.Tags]
+	l.ok, l.err = false, "断网（测试）"
+	h.click("编辑标签")
+	h.until("重读成功", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText("我的标签") })
+}
+
+// 稍后再看里不在书库的作品也能按标签搜、筛（Codex 审核指出）。
+func TestTagsIndexLaterStrays(t *testing.T) {
+	h := tagsHarness(t, map[string]string{laterKey(9): "1800000001", tagsKey(9): `{"add":["热血"]}`})
+	h.a.loadMarks(marks.Later)
+	h.until("稍后再看", func() bool { return h.tt.HasText("稍后再看 1") })
+	h.click("稍后再看 1")
+	h.until("列出", func() bool { return len(h.a.visible) == 1 })
+	h.a.shelf.query = "热血"
+	h.tt.Frame()
+	if got := visibleIDs(h); !slices.Equal(got, []int{9}) {
+		t.Fatalf("搜不到不在书库的 %v", got)
+	}
+	h.a.shelf.query = ""
+	var f shelfFilter
+	f.cycleTag("热血")
+	f.cycleTag("热血")
+	h.a.shelf.filter = f
+	h.tt.Frame()
+	if got := visibleIDs(h); len(got) != 0 {
+		t.Fatalf("排除热血还留着 %v", got)
+	}
 }

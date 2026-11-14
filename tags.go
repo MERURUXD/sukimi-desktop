@@ -43,7 +43,8 @@ func (a *app) shownTags(id int, genre []string) []string {
 // 书库或标签变了时调；改了 search 要让书库重算。
 func (a *app) indexTags() {
 	edits := a.tagEdits()
-	for _, m := range a.mangas {
+	// 稍后再看里不在书库的那几部也用同一套搜索和筛选
+	for _, m := range append(slices.Clone(a.mangas), a.laterList.items...) {
 		e := edits[m.id]
 		parts := append([]string{m.title, m.author, m.sourceName}, marks.TagsOf(m.genre, e)...)
 		m.filterTags = marks.FilterTags(m.genre, e)
@@ -71,9 +72,13 @@ func (a *app) saveTags(changes map[int]string) {
 	if m.wrote == nil {
 		m.wrote = map[string]int{}
 	}
+	if m.inflight == nil {
+		m.inflight = map[string]int{}
+	}
 	for id, v := range changes {
 		key := marks.Key(marks.Tags, *m.user, id)
 		m.wrote[key] = m.seq
+		m.inflight[key]++
 		if v == "" {
 			delete(m.values, key)
 			w[key] = nil
@@ -126,6 +131,20 @@ func (a *app) flushTags() {
 		}
 		return func() {
 			a.tagBusy = false
+			// 写完了：之前发出的重读不能再拿旧值盖它，之后发出的照常以服务端为准
+			m := &a.marks
+			m.seq++
+			if m.wrote == nil { // 写的途中换了会话，markState 已经清空
+				m.wrote = map[string]int{}
+			}
+			for key := range w {
+				if m.inflight[key] > 1 {
+					m.inflight[key]--
+				} else {
+					delete(m.inflight, key)
+				}
+				m.wrote[key] = m.seq
+			}
 			if err != nil {
 				a.message = "保存标签失败：" + err.Error()
 				a.loadMarks(marks.Tags)
@@ -165,8 +184,8 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 		})
 		if !a.marksReady(marks.Tags) {
 			msg := "正在加载标签…"
-			if l := a.marks.loads[marks.Tags]; l != nil && l.err != "" || a.marks.noUser {
-				msg = "标签加载失败，关掉再打开试试"
+			if l := a.marks.loads[marks.Tags]; l != nil && l.err != "" && !l.busy || a.marks.noUser {
+				msg = "标签加载失败，关掉再打开会重试"
 			}
 			ui.Text(c, msg).FontSize(fontBody).TextColor(t.TextMuted)
 			return

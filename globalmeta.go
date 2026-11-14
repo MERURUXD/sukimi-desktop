@@ -33,6 +33,8 @@ type markState struct {
 	timesRev int
 	nsfw     marks.NSFWMarks // nsfwMarks 的结果，rev 变了重算
 	nsfwRev  int
+	// 键 → 排着队或正在发的标签写入数（tags.go 先改本机再发）。不为 0 时重读不盖它，写完再记 wrote
+	inflight map[string]int
 	tags     map[int]marks.TagEdit // tagEdits 的结果，rev 变了重算
 	tagsRev  int
 }
@@ -92,12 +94,12 @@ func (a *app) loadMarks(feature string) {
 				m.values = map[string]string{}
 			}
 			for key := range m.values {
-				if _, ok := fresh[key]; !ok && strings.HasPrefix(key, prefix) && m.wrote[key] <= sent {
+				if _, ok := fresh[key]; !ok && strings.HasPrefix(key, prefix) && m.wrote[key] <= sent && m.inflight[key] == 0 {
 					delete(m.values, key)
 				}
 			}
 			for key, value := range fresh {
-				if m.wrote[key] <= sent {
+				if m.wrote[key] <= sent && m.inflight[key] == 0 {
 					m.values[key] = value
 				}
 			}
