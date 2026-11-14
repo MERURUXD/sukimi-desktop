@@ -65,7 +65,7 @@ type homeRow struct {
 
 // homeRows 按配置的顺序算出这一帧要显示的模块，排成一行行。w 是模块区的宽。
 func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
-	l := home.Normalize(a.cfg.Home, homeModuleIDs())
+	l := a.homeLayout()
 	half := w
 	if cols == 2 {
 		half = (w - homeColGap) / 2
@@ -81,7 +81,12 @@ func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
 		if m.span == home.Half {
 			mw = half
 		}
-		if b, ok := m.block(a, p, mw); ok {
+		b, ok := m.block(a, p, mw)
+		if !ok && p.editing {
+			// 编辑时没内容的也露出来：不然下载这种多半空着的没法挪、没法藏，有了任务才冒出来
+			b, ok = homeBlock{body: homeEmptyBody}, true
+		}
+		if ok {
 			blocks[id] = b
 			ids = append(ids, id)
 		}
@@ -99,10 +104,15 @@ func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
 	return rows
 }
 
-func (a *app) homeRowView(c *ui.Context, r homeRow, cols int) {
-	ui.Row(c).Gap(homeColGap).Padding(homeRowGap, shelfRight, 0, pageLeft).AlignItems(ui.Start).Children(func() {
+func (a *app) homeRowView(c *ui.Context, p *homePage, r homeRow, cols int) {
+	row := ui.Row(c).Gap(homeColGap).Padding(homeRowGap, shelfRight, 0, pageLeft).AlignItems(ui.Start)
+	if p.editing {
+		// 同一行两块的淡底一样高
+		row.AlignItems(ui.Stretch)
+	}
+	row.Children(func() {
 		for i, m := range r.mods {
-			homeModuleView(c, m, r.blocks[i])
+			a.homeModuleView(c, p, m, r.blocks[i])
 		}
 		// 两列时单独一个半宽的占左边一半，右边空着
 		if cols == 2 && len(r.mods) == 1 && r.mods[0].span == home.Half {
@@ -111,11 +121,19 @@ func (a *app) homeRowView(c *ui.Context, r homeRow, cols int) {
 	})
 }
 
-func homeModuleView(c *ui.Context, m homeModule, b homeBlock) {
+func (a *app) homeModuleView(c *ui.Context, p *homePage, m homeModule, b homeBlock) {
 	ui.Column(c.Key(m.id)).Grow(1).Basis(0).MinWidth(0).Gap(18).Children(func() {
+		homeEditFill(c, p.editing)
 		var right func()
-		if b.action != nil {
-			right = func() { b.action(c) }
+		if b.action != nil || p.editing {
+			right = func() {
+				if b.action != nil {
+					b.action(c)
+				}
+				if p.editing {
+					a.homeEditButtons(c, m)
+				}
+			}
 		}
 		sectionHead(c, m.title, b.meta, right).MinHeight(ctrlH)
 		b.body(c)

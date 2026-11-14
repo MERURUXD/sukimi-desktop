@@ -39,6 +39,7 @@ type homePage struct {
 	wide    bool     // 上一帧模块区排得下两列；页头的高也跟着它
 	barW    float32  // 进度那一行的宽：窄窗口里收短，右端不压到右上角那张清楚的封面
 	keys    []string // 这一帧列表里各项的键，和 homeView 画的一一对应
+	editing bool     // 编辑首页：只在这一次停在首页时有，离开首页就收（app.view）
 	week    homeWeek
 	stats   homeStats
 	list    ui.ListState
@@ -186,7 +187,7 @@ func (a *app) homeView(c *ui.Context) {
 	}
 	p.barW = min(homeBarW, max(box.LayoutBounds().W-artW-24-pageLeft, 200))
 	rows := a.homeRows(p, max(w, 0), cols)
-	// 列表的每一项：页头、模块的一行行、最底下留白
+	// 列表的每一项：页头、模块的一行行、编辑时藏起来的那排，最底下是「编辑首页」
 	type item struct {
 		key  string
 		view func()
@@ -195,12 +196,18 @@ func (a *app) homeView(c *ui.Context) {
 		ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Children(func() {
 			pageTitle(c, "首页", "")
 			a.homeHero(c, p)
+			if p.editing {
+				homeEditHint(c)
+			}
 		})
 	}}}
 	for _, r := range rows {
-		items = append(items, item{r.key, func() { a.homeRowView(c, r, cols) }})
+		items = append(items, item{r.key, func() { a.homeRowView(c, p, r, cols) }})
 	}
-	items = append(items, item{"foot", func() { ui.Box(c).Height(72) }})
+	if hidden := a.homeLayout().Hidden; p.editing && len(hidden) > 0 {
+		items = append(items, item{"hidden", func() { a.homeHiddenRow(c, hidden) }})
+	}
+	items = append(items, item{"foot", func() { a.homeEditBar(c, p) }})
 	p.keys = p.keys[:0]
 	for _, it := range items {
 		p.keys = append(p.keys, it.key)
@@ -321,7 +328,7 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 	if p.opening != 0 {
 		return
 	}
-	p.opening = r.Target.Chapter.ID
+	p.opening, p.editing = r.Target.Chapter.ID, false
 	m := a.homeManga(r)
 	a.readChapterByID(m, r.Target.Chapter.ID, entryKey(entryHome, m.id), func() { p.opening = 0 })
 }
