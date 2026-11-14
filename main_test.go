@@ -58,6 +58,8 @@ func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server strin
 	}
 	h.a = newApp(cfg, h.store, h.post)
 	h.a.offlineRoot = t.TempDir() // 离线副本只写进测试的临时目录
+	// 连上后正式版先进首页；多数界面测试是从书库点进去的，这里让它们照旧从书库开始，首页的测试自己改回来
+	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { h.a.stop() })
 	h.a.bangumiClient = offlineBangumi(t)
 	h.tt = newTester(h.a.view)
@@ -276,7 +278,10 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	t.Cleanup(func() { h.a.stop() })
 	h.tt = newTester(h.a.view)
 	h.a.start()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	// 正式的默认：连上后进首页
+	h.until("首页", func() bool {
+		return h.a.section == sectionHome && h.tt.HasText("继续阅读") && h.tt.HasText("虚构作品 1")
+	})
 }
 
 func TestExpiredLoginReturnsToLogin(t *testing.T) {

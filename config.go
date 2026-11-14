@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
 // config 是存在数据目录里的设置。令牌不在这里，单独加密存放（见 api.FileTokens）。
@@ -41,6 +43,8 @@ type config struct {
 	// 设置 › 外观里调过的玻璃参数，没调过的主题是 nil，用默认（glassDefaults）
 	GlassLight *glassTuning `json:"glassLight,omitempty"`
 	GlassDark  *glassTuning `json:"glassDark,omitempty"`
+	// 首页模块的顺序和藏起来的，空着用默认；读的时候过一遍 home.Normalize，坏值、旧值也排得出
+	Home home.Layout `json:"home,omitzero"`
 }
 
 // option 是设置里的一个选项：存进配置的值和界面上的名字。第一个是默认。

@@ -31,6 +31,10 @@ type manga struct {
 	total               int   // 一共几话
 	status              api.MangaStatus
 	source, sourceName  string
+	// 首页「好久没看」「还没开始读」用：最近读的那话叫什么、在历史里删掉过没有，有没有标了已读的章节
+	readName  string
+	readHides []hideMark
+	everRead  bool
 
 	// 封面：格子第一次出现时才排队下载；是后台缩好的小图，见 cover.go。画的地方用 app.cover 取
 	image     *ui.Bitmap
@@ -324,7 +328,12 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 	m.categories, m.shelved = shelfSplit(len(cats), func(i int) int { return cats[i].Id }, func(i int) bool { return isShelfCategory(cats[i].Meta) })
 	if c := n.User.LastReadChapter; c != nil {
 		m.read = seconds(c.User.LastReadAt, false)
+		m.readName = c.Name
+		for _, x := range c.Meta {
+			m.readHides = appendHide(m.readHides, x.Key, x.Value)
+		}
 	}
+	m.everRead = n.User.LatestReadChapter != nil
 	// fetchedAt 是秒，uploadDate 是毫秒。
 	if c := n.LatestFetchedChapter; c != nil {
 		m.updated = seconds(c.FetchedAt, false)

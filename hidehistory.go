@@ -43,6 +43,13 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 			}
 			// 使正在路上的历史读取作废，重新读取才能包含刚保存的元数据。
 			a.loadHistory(h, 0)
+			a.homeStale() // 首页的继续阅读也不再显示这条
+			// 书库不重读，好久没看认的是作品身上那份标记，跟着补上
+			for _, m := range a.mangas {
+				if m.id == entry.manga {
+					m.readHides = append(m.readHides, hideMark{key, latest})
+				}
+			}
 		}
 	})
 }

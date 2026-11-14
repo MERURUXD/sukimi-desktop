@@ -1,0 +1,460 @@
+package main
+
+import (
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/egoist/mygo/ui"
+)
+
+// homeHarness 和正式版一样连上后进首页。假服务端默认三部：
+// 1 读到第 2 话第 3 页（7 小时前）、3 读到第 1 话第 3 页（21 小时前）、2 全读完了；
+// 书库里三部的阅读时间都是 2025 年的，读到一半的 2 算好久没看。
+func homeHarness(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.a.landing, h.a.section = sectionHome, sectionHome
+	return h
+}
+
+func (h *harness) homeLoaded() bool {
+	p := h.a.homePage
+	return h.a.section == sectionHome && p != nil && p.loaded && len(h.a.mangas) > 0
+}
+
+// hasTextLike：界面上有以 prefix 开头、suffix 结尾的文字；读过多久随假服务端的时间走，只核对格式。
+func (h *harness) hasTextLike(prefix, suffix string) bool {
+	for _, s := range h.tt.Texts() {
+		if strings.HasPrefix(s, prefix) && strings.HasSuffix(s, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestHomeIsWhereConnectingLands(t *testing.T) {
+	a := newApp(loadConfig(t.TempDir()), nil, func(func()) {})
+	t.Cleanup(a.stop)
+	if a.landing != sectionHome || a.section != sectionHome {
+		t.Errorf("正式版连上后进 %q，侧栏选中 %q，应是首页", a.landing, a.section)
+	}
+	if navItems[0].section != sectionHome {
+		t.Errorf("首页不在侧栏「阅读」第一项：%v", navItems[0].section)
+	}
+}
+
+func TestHomeShowsContinueReadingAndStale(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("好久没看分组") })
+	if !h.hasTextLike("继续阅读 · ", "小时前读过") {
+		t.Errorf("眉题没写多久前读过：%q", h.tt.Texts())
+	}
+	for _, s := range []string{"虚构作品 1", "乙作者 · 竹林书屋 · 连载中", "第 2 话", "读到第 3 页", "1/2", "第 2 话 · 1 年没看"} {
+		if !h.tt.HasText(s) {
+			t.Errorf("首页没有 %q；界面文字 %q", s, h.tt.Texts())
+		}
+	}
+	// 页头在轮的两部不再出现在好久没看里，读完的 2 也不在继续阅读里
+	if p := h.a.homePage; len(p.reads) != 2 || p.reads[0].Manga != 1 || p.reads[1].Manga != 3 {
+		t.Errorf("继续阅读 %+v", p.reads)
+	}
+	if h.tt.HasText("下一话 · ") {
+		t.Error("没读完的这一话不该标成下一话")
+	}
+}
+
+func TestHomeSwitcherCyclesAndWraps(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.click("下一部：虚构作品 3")
+	h.until("第二部", func() bool { return h.tt.HasText("2/2") && h.tt.HasText("继续阅读《虚构作品 3》第 1 话") })
+	h.click("下一部：虚构作品 1")
+	h.until("绕回第一部", func() bool { return h.tt.HasText("1/2") && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
+	h.click("上一部：虚构作品 3")
+	h.until("往回绕到最后一部", func() bool { return h.tt.HasText("2/2") })
+}
+
+func TestHomeContinueOpensTargetChapterAndComesBack(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.click("继续阅读《虚构作品 1》第 2 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 2 话") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到首页", func() bool {
+		return h.a.screen == screenMain && h.a.section == sectionHome && h.tt.HasText("继续阅读")
+	})
+}
+
+func TestHomeContinueAfterFinishedChapterOpensNext(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Chapters = 3
+	h.connect()
+	// 作品 2 读完了前两话，第 3 话是下一话
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("1/3") })
+	h.click("下一部：虚构作品 2")
+	h.until("作品 2", func() bool { return h.tt.HasText("下一话 · ") && h.tt.HasText("2/3") })
+	if !h.tt.HasText("尚未开始") {
+		t.Errorf("还没开始读的下一话不该有页码：%q", h.tt.Texts())
+	}
+	h.click("继续阅读《虚构作品 2》下一话，第 3 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 2 · 第 3 话") })
+}
+
+func TestHomeDetailOpensAndReturnsHome(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.click("《虚构作品 1》的详情")
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.section == sectionLib && h.tt.HasText("返回首页") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到首页", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
+
+	// 模块里的封面点开、返回也回首页，封面飞回那一格
+	h.until("好久没看", func() bool { return h.tt.HasText("第 2 话 · 1 年没看") })
+	h.click("虚构作品 2")
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText("返回首页") })
+	if d := h.a.detail; d.slot != "stale:2" || d.slotR != coverR {
+		t.Errorf("从首页封面打开的详情记的那一格 %q、圆角 %v", d.slot, d.slotR)
+	}
+	h.click("返回首页")
+	h.until("回到首页", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
+}
+
+func TestHomeEmptyWhenNothingRead(t *testing.T) {
+	h := homeHarness(t)
+	// 历史里全删掉了：首页和历史页一样都不显示
+	h.fake.Hidden = map[int]int64{}
+	for m := 1; m <= 3; m++ {
+		for k := 1; k <= 2; k++ {
+			h.fake.Hidden[apitest.ChapterID(m, k)] = time.Now().Add(24 * time.Hour).Unix()
+		}
+	}
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	for _, s := range []string{"还没开始读", "去书库", "浏览图源"} {
+		if !h.tt.HasText(s) {
+			t.Errorf("空的首页没有 %q；界面文字 %q", s, h.tt.Texts())
+		}
+	}
+	if _, ok := h.a.homePage.current(); ok {
+		t.Error("没有继续阅读还铺了大图")
+	}
+	h.click("去书库")
+	h.until("书库", func() bool { return h.a.section == sectionLib })
+}
+
+func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas = 4
+	// 4 一话都没读：进随机推荐
+	h.fake.SetManga(4, apitest.Manga{Title: "虚构作品 4", Author: "甲作者", Unread: 2, Source: 1, Status: "ONGOING", InLibraryAt: 1_700_004_000})
+	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-72*time.Hour).Unix(), 10))
+	h.connect()
+	h.until("首页的三个模块", func() bool {
+		return h.homeLoaded() && h.tt.HasText("好久没看分组") && h.tt.HasText("随机推荐分组") && h.tt.HasText("稍后再看分组")
+	})
+	if !h.tt.HasText("3 天前加的") {
+		t.Errorf("稍后再看没写加入多久：%q", h.tt.Texts())
+	}
+
+	h.tt.SetSize(1280, 900)
+	h.tt.Frame()
+	h.tt.Frame()
+	stale, _ := h.tt.Find("好久没看分组")
+	random, _ := h.tt.Find("随机推荐分组")
+	later, _ := h.tt.Find("稍后再看分组")
+	if stale.Y != random.Y || random.X <= stale.X+homeColMin {
+		t.Errorf("宽窗口里两个半宽的没并排：好久没看 %v，随机推荐 %v", stale, random)
+	}
+	if later.Y <= stale.Y || later.X != stale.X {
+		t.Errorf("整宽的稍后再看没另起一行：%v", later)
+	}
+
+	h.tt.SetSize(860, 900)
+	h.tt.Frame()
+	h.tt.Frame()
+	stale, _ = h.tt.Find("好久没看分组")
+	later, _ = h.tt.Find("稍后再看分组")
+	if later.Y <= stale.Y || later.X != stale.X {
+		t.Errorf("窄窗口没排成一列：好久没看 %v，稍后再看 %v", stale, later)
+	}
+	if h.a.homePage.wide {
+		t.Error("窄窗口还按宽窗口的页头排")
+	}
+}
+
+func TestHomeRandomShuffleChangesFirst(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas = 8
+	for id := 4; id <= 8; id++ {
+		h.fake.SetManga(id, apitest.Manga{Title: "没读过 " + strconv.Itoa(id), Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
+		for k := 1; k <= 2; k++ {
+			h.fake.SetChapter(apitest.ChapterID(id, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
+		}
+	}
+	h.connect()
+	h.until("随机推荐", func() bool { return h.homeLoaded() && h.tt.HasText("随机推荐换一批") })
+	p := h.a.homePage
+	// 按界面上的先后排（封面的读屏标签和书名各出现一次，挨着的去重）；换一批保证打头那部换掉
+	shown := func() []string {
+		var out []string
+		for _, s := range h.tt.Texts() {
+			if strings.HasPrefix(s, "没读过 ") && (len(out) == 0 || out[len(out)-1] != s) {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	before := shown()
+	if len(before) != homeTiles {
+		t.Fatalf("随机推荐该放 %d 部，放了 %v", homeTiles, before)
+	}
+	h.tt.Scroll(600, 500, 0, 600)
+	h.settle()
+	h.click("随机推荐换一批")
+	h.until("换了一批", func() bool { return p.batch == 1 && len(shown()) == homeTiles && shown()[0] != before[0] })
+}
+
+func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.connect()
+	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
+	if r, _ := h.a.homePage.current(); r.Manga != 1 || !h.a.nsfwBlurred(h.a.homeManga(r)) {
+		t.Errorf("页头那部标了 NSFW 却不模糊：%+v", r)
+	}
+}
+
+func TestHomeAfterUILogin(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.a.landing, h.a.section = sectionHome, sectionHome
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.login(apitest.Password)
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
+}
+
+// 读了几页回来，页头跟着变：继续阅读的进度要重取
+func TestHomeRefreshesAfterReading(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Pages = 6
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("读到第 3 页") })
+	before := h.fake.Requests("RecentReads")
+	h.click("继续阅读《虚构作品 1》第 2 话")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.a.reader != nil && h.a.reader.cur >= 0 })
+	h.tt.Key(0, ui.KeyRight)
+	h.until("记下进度", func() bool { return h.hasSave(itoa(apitest.ChapterID(1, 2)) + ":3") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("首页重取", func() bool {
+		return h.a.section == sectionHome && h.fake.Requests("RecentReads") > before && h.tt.HasText("读到第 4 页")
+	})
+}
+
+func TestHomeProgressBarWhenPagesKnown(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 20, LastPage: 4,
+		LastReadAt: time.Now().Add(-time.Hour).Unix()})
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("5 / 20 页") })
+	if r, _ := h.a.homePage.current(); !r.Target.Bar || r.Target.Pct != 0.25 {
+		t.Errorf("知道页数却没有进度条：%+v", r.Target)
+	}
+	// 进度条画在那一行下面 8 像素：读过的四分之一染强调色，后面是轨道色
+	name, _ := h.tt.Find("第 2 话")
+	page, _ := h.tt.Find("5 / 20 页")
+	h.settle()
+	img := h.tt.Image()
+	y := int(max(name.Y+name.H, page.Y+page.H) + 8 + 1)
+	x0, x1 := name.X, page.X+page.W
+	read, rest := img.At(int(x0+(x1-x0)*0.1), y), img.At(int(x0+(x1-x0)*0.9), y)
+	if read == rest {
+		t.Errorf("进度条读过的部分没画出来：%v 和 %v 一样", read, rest)
+	}
+}
+
+func TestHomeLaterAllGoesToLaterTab(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
+	h.tt.SetSize(1280, 1400)
+	h.connect()
+	h.until("稍后再看", func() bool { return h.homeLoaded() && h.tt.HasText("稍后再看的全部") })
+	h.click("稍后再看的全部")
+	h.until("书库的稍后再看", func() bool { return h.a.section == sectionLib && h.a.shelf.category == laterCategory })
+}
+
+// 历史里删掉的作品，回首页好久没看里也不再有，不用等书库重读
+func TestHomeStaleDropsWorkRemovedFromHistory(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("第 2 话 · 1 年没看") })
+	h.click("历史")
+	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("虚构作品 2") })
+	removeHistoryRow(t, h, "虚构作品 2")
+	h.until("移除", func() bool { return h.fake.Requests("HideHistory") == 1 && !h.a.history.hiding })
+	libraryLoads := h.fake.Requests("Library")
+	h.click("首页")
+	h.until("首页重取", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
+	if h.tt.HasText("好久没看分组") || h.tt.HasText("第 2 话 · 1 年没看") {
+		t.Errorf("历史里删掉的还在好久没看里：%q", h.tt.Texts())
+	}
+	if h.fake.Requests("Library") != libraryLoads {
+		t.Error("为这个重读了书库")
+	}
+}
+
+// tilesCovered：界面上露出书名的书库作品都拿到了封面。
+func (h *harness) tilesCovered() bool {
+	texts := h.tt.Texts()
+	for _, m := range h.a.mangas {
+		if m.image == nil && slices.Contains(texts, m.title) {
+			return false
+		}
+	}
+	return true
+}
+
+// 首页截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test -run HomeVisual
+// 用演示素材的封面（虚构作品），模糊的横幅、遮罩和渐变才看得出来。
+func TestHomeVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	shot := func(h *harness, name string) {
+		glassShaderOnCPU = true
+		defer func() { glassShaderOnCPU = false }()
+		saveShot(t, h, name)
+	}
+	for _, dark := range []bool{false, true} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		for _, size := range []struct {
+			name string
+			w, h int
+		}{{"wide", 1280, 900}, {"narrow", 860, 900}} {
+			h := homeHarness(t)
+			if err := useDemoData(h.fake, demoDataDir); err != nil {
+				t.Skip("没有演示素材：", err)
+			}
+			h.fake.Chapters = 8
+			// 页头那部知道页数才有进度条；再放几部稍后再看，模块区才排得满
+			h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 24, LastPage: 8,
+				LastReadAt: time.Now().Add(-6 * time.Hour).Unix()})
+			for i, id := range []int{9, 12, 15, 18, 21} {
+				h.fake.SetGlobalMeta(laterKey(id), strconv.FormatInt(time.Now().Add(-time.Duration(i+1)*26*time.Hour).Unix(), 10))
+			}
+			h.tt.SetSize(size.w, size.h)
+			h.tt.SetDark(dark)
+			h.connect()
+			h.until("首页和封面", func() bool {
+				if !h.homeLoaded() {
+					return false
+				}
+				r, ok := h.a.homePage.current()
+				return ok && h.a.homeManga(r).image != nil && h.tilesCovered()
+			})
+			h.tt.Move(1, float32(size.h)-1) // 指针别停在封面上，不然那格是悬停抬起的样子
+			h.tt.Advance(2 * time.Second)
+			shot(h, "home-"+mode+"-"+size.name+".png")
+			h.tt.Wheel(700, 500, 0, 700)
+			h.tt.Advance(time.Second)
+			h.until("滚下去的封面", h.tilesCovered)
+			h.tt.Move(1, float32(size.h)-1)
+			h.tt.Advance(time.Second)
+			shot(h, "home-"+mode+"-"+size.name+"-modules.png")
+		}
+	}
+	h := homeHarness(t)
+	h.fake.Hidden = map[int]int64{}
+	for m := 1; m <= 3; m++ {
+		for k := 1; k <= 2; k++ {
+			h.fake.Hidden[apitest.ChapterID(m, k)] = time.Now().Add(24 * time.Hour).Unix()
+		}
+	}
+	h.tt.SetSize(1280, 900)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	shot(h, "home-light-empty.png")
+}
+
+// 读了一部还没开始读的，回首页随机推荐里就不再有它；书库不重读
+func TestHomeRandomDropsWorkOnceRead(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas = 4
+	h.fake.SetManga(4, apitest.Manga{Title: "没读过 4", Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
+	for k := 1; k <= 2; k++ {
+		h.fake.SetChapter(apitest.ChapterID(4, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
+	}
+	h.tt.SetSize(1280, 1400)
+	h.connect()
+	h.until("随机推荐", func() bool {
+		return h.homeLoaded() && h.tt.HasText("随机推荐分组") && h.tt.HasText("没读过 4")
+	})
+	h.a.saved(unreadCount{4, 2}, []int{apitest.ChapterID(4, 1)}, func(c *chapter) { c.lastPage = 3 })
+	h.until("随机推荐收起", func() bool { return !h.tt.HasText("随机推荐分组") })
+}
+
+// 一轮检查更新完，首页重取继续阅读：读完的作品有了新的一话要回来
+func TestHomeRefetchesAfterUpdateRound(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	before := h.fake.Requests("RecentReads")
+	h.a.roundEnded()
+	h.until("首页重取", func() bool { return h.fake.Requests("RecentReads") > before && !h.a.homePage.loading })
+}
+
+// 已经有继续阅读时重取失败：留着上次的，同时报错、给重试
+func TestHomeRefreshFailureShowsRetry(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
+	var broken atomic.Bool
+	broken.Store(true)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "RecentReads" && broken.Load() {
+			return []byte(`{"errors":[{"message":"断了"}]}`)
+		}
+		return body
+	})
+	h.a.homeStale()
+	h.until("报错", func() bool {
+		return h.hasTextLike("继续阅读载入失败", "") && h.tt.HasText("重试") && h.tt.HasText("继续阅读《虚构作品 1》第 2 话")
+	})
+	broken.Store(false)
+	h.click("重试")
+	h.until("恢复", func() bool {
+		return h.a.homePage.loaded && h.a.homePage.err == "" && !h.hasTextLike("继续阅读载入失败", "")
+	})
+}
+
+// 详情没关就从侧栏切到首页，点「全部」要看到稍后再看，不是那个详情
+func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-time.Hour).Unix(), 10))
+	h.tt.SetSize(1280, 1400)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("稍后再看的全部") })
+	h.click("《虚构作品 1》的详情")
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.section == sectionLib })
+	h.a.section = sectionHome // 侧栏切栏只改 section，不关详情
+	h.until("首页", func() bool { return h.tt.HasText("稍后再看的全部") })
+	h.click("稍后再看的全部")
+	h.until("书库的稍后再看", func() bool {
+		return h.a.section == sectionLib && h.a.shelf.category == laterCategory && h.a.detail == nil
+	})
+}

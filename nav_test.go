@@ -200,7 +200,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	t.Cleanup(a.stop)
 	a.session = api.NewSession("http://127.0.0.1:0", api.AuthNone, nil, nil)
 	a.stop() // 取消后台请求，避免触网
-	a.screen = screenMain
+	a.screen, a.section = screenMain, sectionLib
 	a.server = "https://sukimi.example.com"
 	a.live = true
 	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 12, 16)))

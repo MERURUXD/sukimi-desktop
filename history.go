@@ -158,6 +158,30 @@ func hiddenBy(key string, user *int) bool {
 	return key == hiddenKeyPrefix+"."+strconv.Itoa(*user) || *user == 0 && key == hiddenKeyPrefix
 }
 
+// hideMark 是一话的章节元数据里的移除标记，读到时还不知道当前账号，先都留着。
+type hideMark struct {
+	key string
+	at  int64
+}
+
+func appendHide(marks []hideMark, key, value string) []hideMark {
+	if !strings.HasPrefix(key, hiddenKeyPrefix) {
+		return marks
+	}
+	return append(marks, hideMark{key, seconds(value, false)})
+}
+
+// hiddenAt 是 marks 里当前账号的移除时间。
+func hiddenAt(marks []hideMark, user *int) []int64 {
+	var out []int64
+	for _, m := range marks {
+		if hiddenBy(m.key, user) {
+			out = append(out, m.at)
+		}
+	}
+	return out
+}
+
 // build 按天分组，同一天同一部只留最后读的那一话（和网页版、Mihon 一样）。
 func (h *history) build(now time.Time) historyBuild {
 	q := strings.ToLower(strings.TrimSpace(h.query))

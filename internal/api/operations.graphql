@@ -67,6 +67,13 @@ fragment LibraryMangaFields on MangaType {
       user {
         lastReadAt
       }
+      # 首页「好久没看」：读到哪一话、历史里删掉没有
+      name
+      meta { key value }
+    }
+    # 首页「还没开始读」：导入的已读章节只有已读标记，没有阅读时间
+    latestReadChapter {
+      id
     }
   }
   latestFetchedChapter {

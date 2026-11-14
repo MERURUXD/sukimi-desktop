@@ -25,6 +25,7 @@ const (
 
 // 侧栏的几栏
 const (
+	sectionHome     = "home"
 	sectionLib      = "library"
 	sectionUpdate   = "updates"
 	sectionHistory  = "history"
@@ -59,6 +60,7 @@ type app struct {
 	username, password string
 
 	section        string
+	landing        string // 连上以后先进哪一栏，见 enterMain
 	mangas         []*manga
 	categories     []category
 	shelf          shelf
@@ -90,6 +92,7 @@ type app struct {
 	job            *updateJob
 	updates        *updates
 	history        *history
+	homePage       *homePage
 	browse         *browse
 	search         *search
 	downloads      *downloads
@@ -164,7 +167,7 @@ type app struct {
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
-	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionLib, settingsTab: tabGeneral,
+	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
@@ -208,6 +211,7 @@ func (a *app) resetSession() {
 	a.wasLive = false
 	a.entry, a.motion = readerEntry{}, nil
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
+	a.homePage = nil
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
 	a.shelf.filter, a.filterOpen, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, popMotion{}, false, nil
@@ -240,7 +244,7 @@ func (a *app) saveConfig() {
 }
 
 func (a *app) enterMain() {
-	a.screen, a.section, a.message = screenMain, sectionLib, ""
+	a.screen, a.section, a.message = screenMain, a.landing, ""
 	if a.cfg.OfflineLocked {
 		a.cfg.OfflineLocked = false
 		a.saveConfig()
@@ -348,8 +352,11 @@ func (a *app) mainView(c *ui.Context) {
 	root.Children(func() {
 		// 屏幕缩放只有画的时候拿得到：封面小图按它定缩到多大（thumbPx）
 		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
-		if a.section == sectionLib {
+		switch a.section {
+		case sectionLib:
 			a.detailBackdrop(c, root.LayoutBounds().H)
+		case sectionHome:
+			a.homeBackdrop(c, root.LayoutBounds().W)
 		}
 		ui.Column(c.Key("content")).Fill().Children(func() {
 			a.downloadFeedback(c)
@@ -357,6 +364,8 @@ func (a *app) mainView(c *ui.Context) {
 				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
 			}
 			switch a.section {
+			case sectionHome:
+				a.homeView(c)
 			case sectionUpdate:
 				a.updatesView(c)
 			case sectionSettings:

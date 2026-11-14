@@ -91,7 +91,7 @@ func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
 	})
 	from := cover.Bounds()
 	a.flyingTo(m, false, slot, cover)
-	cover.OnClick(func() { a.openDetailFromCover(m, section, feedFlight{slot: slot, from: from}) })
+	cover.OnClick(func() { a.openDetailFromCover(m, section, feedFlight{slot: slot, from: from, r: feedCoverR}) })
 }
 
 // feedStack 是几话合成一组时的封面：后面露出两层，像叠在一起的几话，右下角的数字是话数（照网页版）。
