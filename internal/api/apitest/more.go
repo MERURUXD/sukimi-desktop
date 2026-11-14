@@ -43,8 +43,8 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 				meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
 			}
 			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"pageCount":%d,"user":{"isRead":%t,"lastPageRead":%d,"lastReadAt":"%d"},`+
-				`"meta":[%s],"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail"}}`,
-				c.ID, c.Name, c.PageCount, c.Read, c.LastPage, at, meta, c.ID/1000, m.Title, c.ID/1000))
+				`"meta":[%s],"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","sourceId":"%d"}}`,
+				c.ID, c.Name, c.PageCount, c.Read, c.LastPage, at, meta, c.ID/1000, m.Title, c.ID/1000, m.Source))
 		}
 		return fmt.Sprintf(`{"chapters":{"totalCount":%d,"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`,
 			len(h), offset+first < len(h), strings.Join(out, ",")), true

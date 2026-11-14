@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
@@ -155,4 +156,25 @@ func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
 	if px() == blurred {
 		t.Fatal("最近在读的缩略图没有模糊")
 	}
+}
+
+// 历史里不在书库的作品，也要按图源判定（Codex 审核指出）。
+func TestNSFWHistoryStrayFollowsSource(t *testing.T) {
+	h := historyHarness(t, func(f *apitest.Server) { f.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"), "1") })
+	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
+	// 假作品 2 在图源 3；从书库里拿掉，只剩历史里的那份
+	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
+	for _, r := range h.a.history.rows {
+		if r.manga != 2 {
+			continue
+		}
+		if r.source != "3" {
+			t.Fatalf("历史没带上图源：%q", r.source)
+		}
+		if !h.a.nsfwBlurred(h.a.strayFrom(h.a.mangaRef(r.manga, r.title, r.cover), r.source)) {
+			t.Fatal("整个图源标了，历史里的作品没模糊")
+		}
+		return
+	}
+	t.Fatal("历史里没有作品 2")
 }

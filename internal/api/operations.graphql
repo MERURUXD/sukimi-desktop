@@ -286,6 +286,7 @@ query History($first: Int!, $offset: Int!) {
         id
         title
         thumbnailUrl
+        sourceId
       }
     }
   }
