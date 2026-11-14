@@ -160,7 +160,8 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings("外观")
-	if h.tt.HasText("模糊") {
+	// 下面「隐私」一节也有「模糊」二字，这里看玻璃一节自己的预览
+	if h.tt.HasText("玻璃预览") {
 		t.Fatal("玻璃调参默认就展开了")
 	}
 	h.click("调整")

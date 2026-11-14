@@ -31,6 +31,8 @@ type markState struct {
 
 	times    map[string]map[int]int64 // markTimes 的结果，rev 变了重算
 	timesRev int
+	nsfw     marks.NSFWMarks // nsfwMarks 的结果，rev 变了重算
+	nsfwRev  int
 }
 
 type markLoad struct {
@@ -194,9 +196,23 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 		done(errNoMarkUser)
 		return
 	}
+	keys := make([]string, len(ids))
+	for i, id := range ids {
+		keys[i] = marks.Key(feature, *m.user, id)
+	}
+	a.writeMarkKeys(feature, keys, value, done)
+}
+
+// writeMarkKeys 同 writeMarks，直接给键（NSFW 的键不是「功能.账号.作品」那一种）。
+// 正在写的键跳过；全都在写时什么都不发，也不调 done。
+func (a *app) writeMarkKeys(feature string, all []string, value *string, done func(error)) {
+	m := &a.marks
+	if m.user == nil {
+		done(errNoMarkUser)
+		return
+	}
 	var keys []string
-	for _, id := range ids {
-		key := marks.Key(feature, *m.user, id)
+	for _, key := range all {
 		if !m.pending[key] && !slices.Contains(keys, key) {
 			keys = append(keys, key)
 		}

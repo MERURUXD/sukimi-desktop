@@ -239,6 +239,7 @@ func (a *app) loadLibrary() {
 			a.startCoverWorkers()
 			a.loadMarks(marks.Later)
 			a.loadMarks(marks.Favorite)
+			a.loadMarks(marks.NSFW)
 		}
 	})
 }
@@ -640,7 +641,7 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.title)
+				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.title), m, hover || menuOn || tile.FocusWithin())
 			}
 			if a.picking {
 				pickDot(c, picked, 8)
@@ -719,10 +720,13 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 		AlignItems(ui.Center).Radius(30).Label("最近在读")
 	navGlass(bar).Children(func() {
 		open := ui.ButtonBase(c).Label("打开 "+m.title+" 的详情").Grow(1).MinWidth(0).Height(48).Padding(0, 10, 0, 4).Gap(12).
-			Radius(24).AlignItems(ui.Center).Children(func() {
+			Radius(24).AlignItems(ui.Center)
+		// 这条不用悬停就一直露着，NSFW 的封面和格子里一样模糊，指上去才看清
+		show := open.Hovered() || open.Focused()
+		open.Children(func() {
 			ui.Box(c).Size(33, 44).Radius(6).Clip().Shrink(0).Background(t.Surface).Children(func() {
 				if img := a.cover(m); img != nil {
-					ui.Image(c, img).Fill().Fit(ui.Cover)
+					a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, show)
 				}
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {

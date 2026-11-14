@@ -1605,6 +1605,7 @@ type HistoryChaptersChapterNodeListNodesChapterTypeMangaMangaType struct {
 	Id           int     `json:"id"`
 	Title        string  `json:"title"`
 	ThumbnailUrl *string `json:"thumbnailUrl"`
+	SourceId     string  `json:"sourceId"`
 }
 
 // GetId returns HistoryChaptersChapterNodeListNodesChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
@@ -1618,6 +1619,11 @@ func (v *HistoryChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetTitle(
 // GetThumbnailUrl returns HistoryChaptersChapterNodeListNodesChapterTypeMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
 func (v *HistoryChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetThumbnailUrl() *string {
 	return v.ThumbnailUrl
+}
+
+// GetSourceId returns HistoryChaptersChapterNodeListNodesChapterTypeMangaMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *HistoryChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetSourceId() string {
+	return v.SourceId
 }
 
 // HistoryChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType includes the requested fields of the GraphQL type ChapterMetaType.
@@ -15462,6 +15468,7 @@ query History ($first: Int!, $offset: Int!) {
 				id
 				title
 				thumbnailUrl
+				sourceId
 			}
 		}
 	}

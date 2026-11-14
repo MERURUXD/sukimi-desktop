@@ -147,7 +147,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 					continue
 				}
 				seen[n.Id] = true
-				p.items = append(p.items, a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)))
+				p.items = append(p.items, a.strayFrom(a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)), p.src.id))
 				p.inLib[n.Id] = n.User.InLibrary
 			}
 		}
@@ -252,7 +252,7 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 	card.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if m.image != nil {
-				ui.Image(c, m.image).Fill().Fit(ui.Cover)
+				a.nsfwImage(ui.Image(c, m.image).Fill().Fit(ui.Cover), m, hover)
 			} else if rs := []rune(m.title); len(rs) > 0 {
 				ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4).
 					Absolute().Top(0).Left(0).Right(0).Bottom(0).TextAlign(ui.Center)

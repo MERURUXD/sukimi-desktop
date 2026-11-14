@@ -20,6 +20,7 @@ const hiddenKeyPrefix = "suwayomi-web.historyHiddenAt"
 type read struct {
 	id, manga       int
 	title, cover    string
+	source          string // 图源 id，整个图源标了 NSFW 时用
 	name            string
 	pages, lastPage int // pages 为 0 表示服务端还没数过；lastPage 从 0 起
 	done            bool
@@ -127,7 +128,7 @@ func (a *app) loadHistory(h *history, offset int) {
 			rows := make([]read, 0, len(r.Chapters.Nodes))
 			for _, n := range r.Chapters.Nodes {
 				x := read{
-					id: n.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl), name: n.Name,
+					id: n.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl), source: n.Manga.SourceId, name: n.Name,
 					pages: max(n.PageCount, 0), lastPage: n.User.LastPageRead, done: n.User.IsRead,
 					at: seconds(n.User.LastReadAt, false),
 				}
@@ -306,7 +307,7 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEntry, now time.Time) {
 	t := c.Theme()
 	r := e.r
-	m := a.mangaRef(r.manga, r.title, r.cover)
+	m := a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source)
 	stat := readStat(r)
 	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
 	slot := "his" + day + "#" + strconv.Itoa(r.manga)
@@ -362,7 +363,7 @@ func (a *app) readFromHistory(h *history, r *read) {
 		return
 	}
 	h.opening = r.id
-	a.readChapterByID(a.mangaRef(r.manga, r.title, r.cover), r.id, entryKey(entryHistory, r.id), func() { h.opening = 0 })
+	a.readChapterByID(a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source), r.id, entryKey(entryHistory, r.id), func() { h.opening = 0 })
 }
 
 func (a *app) historyBar(c *ui.Context) {

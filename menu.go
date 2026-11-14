@@ -27,6 +27,14 @@ type menuItem struct {
 	do        func()
 }
 
+// withoutIcons 去掉图标：同一项放进不带图标的菜单（封面右键）时，别让整份菜单空出图标位。
+func withoutIcons(items []menuItem) []menuItem {
+	for i := range items {
+		items[i].icon = nil
+	}
+	return items
+}
+
 // 菜单的圆角和内边距和阅读器的换话菜单共用（menuR、menuPad）
 const (
 	popMenuW  = 188

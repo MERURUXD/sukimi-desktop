@@ -256,7 +256,7 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 		mark,
 		{label: "改分类…", do: func() { a.openCategorySheet([]int{m.id}) }},
 		{label: "下载没读的话", do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
-	}, append(append(a.favoriteMenuItem(m.id), a.laterMenuItem(m.id)...), pick,
+	}, append(append(append(a.favoriteMenuItem(m.id), a.laterMenuItem(m.id)...), withoutIcons(a.nsfwMenuItem(m))...), pick,
 		menuItem{separator: true},
 		menuItem{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }},
 	)...)
@@ -264,10 +264,11 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 
 // pickBar 是多选时底部的玻璃操作栏，替换「最近在读」条，位置和高度一样是浮层条（52 / 42 / 5）。
 // 书库和详情页的章节多选共用：count 是选了几个，unit 是量词，all 是全选或全不选，actions 画中间的按钮。
-func pickBar(c *ui.Context, w float32, count int, unit string, allPicked bool, all, exit func(), actions func(none, compact bool)) {
-	// 窗口最窄时内容区放不下 760，条跟着变窄，动作按钮只留图标
-	barW := min(760, w-sideRoom-2*edge)
-	compact := barW < 700
+// widest 是动作都带字时条要多宽：书库七个动作要 1120，章节的少，760 就够。
+func pickBar(c *ui.Context, w, widest float32, count int, unit string, allPicked bool, all, exit func(), actions func(none, compact bool)) {
+	// 窗口窄到放不下时条跟着变窄，动作按钮只留图标
+	barW := min(widest, w-sideRoom-2*edge)
+	compact := barW < widest-60
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
 		AlignItems(ui.Center).Radius(barH / 2).Label("多选操作")
@@ -279,7 +280,7 @@ func pickBar(c *ui.Context, w float32, count int, unit string, allPicked bool, a
 		if count > 0 {
 			s = "已选 " + strconv.Itoa(count) + " " + unit
 		}
-		ui.Text(c, s).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Margin(0, 6, 0, 12)
+		ui.Text(c, s).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0).Margin(0, 6, 0, 12)
 		label := "全选"
 		if allPicked {
 			label = "全不选"
@@ -335,7 +336,7 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 			allPicked = false
 		}
 	}
-	pickBar(c, w, n, "部", allPicked, func() {
+	pickBar(c, w, 1120, n, "部", allPicked, func() {
 		a.picked = map[int]bool{}
 		if !allPicked {
 			for _, m := range a.visible {
@@ -363,6 +364,22 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 		if a.marksReady(marks.Favorite) {
 			if barAction(c, favLabel, favIcon, false, none, compact).Clicked() {
 				a.setFavorites(ids, !allFav)
+			}
+		}
+		if a.marksReady(marks.NSFW) {
+			var picked []*manga
+			for _, id := range ids {
+				if m := a.mangaByID(id); m != nil {
+					picked = append(picked, m)
+				}
+			}
+			allN := a.allNSFW(picked)
+			nLabel, nIcon := "标为 NSFW", iconEyeOff
+			if allN {
+				nLabel, nIcon = "取消 NSFW", iconEye
+			}
+			if barAction(c, nLabel, nIcon, false, none, compact).Clicked() {
+				a.setNSFW(picked, !allN)
 			}
 		}
 		for _, x := range []struct {

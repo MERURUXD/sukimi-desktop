@@ -216,6 +216,7 @@ func (a *app) lookSettings(c *ui.Context) {
 	settingRow(c, "减少动画", "跟随 Windows「设置 › 辅助功能 › 视觉效果 › 动画效果」，关掉后过渡和流动背景都停下", func() {
 		ui.Text(c, "跟随系统").FontSize(fontSmall).TextColor(c.Theme().TextMuted)
 	})
+	a.nsfwSettings(c)
 }
 
 // readerKeys 是阅读器里的操作，照 reader.go 实际接的输入列，没接的不写。

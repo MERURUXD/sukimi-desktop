@@ -144,6 +144,7 @@ type app struct {
 	marks           markState // 稍后再看等作品标记，见 globalmeta.go
 	laterList       laterList
 	awayState       awayState // 离开期间特别关心更新了的提示，见 favorite.go
+	nsfwRevealed    bool      // Shift + H 临时显示全部 NSFW，不保存，见 nsfw.go
 	downloadChanges downloadChanges
 	progressChanges progressChanges
 	tracking        *trackingState
@@ -216,7 +217,7 @@ func (a *app) resetSession() {
 	a.removeConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
-	a.marks, a.laterList, a.awayState = markState{}, laterList{}, awayState{}
+	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
 	a.progressChanges = progressChanges{}
 	a.tracking = nil
 	a.bangumi = nil
@@ -328,6 +329,8 @@ func (a *app) mainView(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyBack, a.closeSource)
 		c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeSource)
 	}
+	// 临时显示全部 NSFW，同网页版的 Shift + H
+	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal(c) })
 	a.flightTick(c)
 	a.entry.rect = ui.Rect{} // 阅读器的入口每次构建重新报位置，这次没建的就是不在了
 	root := ui.Box(c).Fill().Background(t.Background)
