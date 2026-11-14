@@ -35,8 +35,9 @@ type homePage struct {
 	cur     int  // 页头在显示第几部
 	opening int  // 正在打开的那话
 	seed    string
-	batch   int  // 随机推荐换了几批
-	wide    bool // 上一帧模块区排得下两列；页头的高也跟着它
+	batch   int     // 随机推荐换了几批
+	wide    bool    // 上一帧模块区排得下两列；页头的高也跟着它
+	barW    float32 // 进度那一行的宽：窄窗口里收短，右端不压到右上角那张清楚的封面
 	rowKeys []string
 	list    ui.ListState
 	scroll  ui.ScrollState
@@ -166,6 +167,11 @@ func (a *app) homeView(c *ui.Context) {
 		cols = 2
 	}
 	p.wide = cols == 2
+	artW := float32(homeArtW)
+	if !p.wide {
+		artW = homeArtWN
+	}
+	p.barW = min(homeBarW, max(box.LayoutBounds().W-artW-24-pageLeft, 200))
 	rows := a.homeRows(p, max(w, 0), cols)
 	p.rowKeys = p.rowKeys[:0]
 	for _, r := range rows {
@@ -223,7 +229,7 @@ func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead) {
 		ui.Text(c, r.meta).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 	}
 	accent, on := coverAccent(m, t)
-	ui.Column(c).MaxWidth(homeBarW).Gap(8).Margin(8, 0, 0, 0).Children(func() {
+	ui.Column(c).MaxWidth(p.barW).Gap(8).Margin(8, 0, 0, 0).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).MinWidth(0).Children(func() {
 				if r.Target.Next {

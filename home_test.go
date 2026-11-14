@@ -235,8 +235,6 @@ func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 	}
 }
 
-// 首页截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test -run HomeVisual
-// 用演示素材的封面（虚构作品），模糊的横幅、遮罩和渐变才看得出来。
 func TestHomeAfterUILogin(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.a.landing, h.a.section = sectionHome, sectionHome
@@ -327,6 +325,8 @@ func (h *harness) tilesCovered() bool {
 	return true
 }
 
+// 首页截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test -run HomeVisual
+// 用演示素材的封面（虚构作品），模糊的横幅、遮罩和渐变才看得出来。
 func TestHomeVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("只在导出界面截图时运行")
