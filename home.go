@@ -235,7 +235,7 @@ func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead) {
 		})
 		if r.Target.Bar {
 			ui.Row(c).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
-				ui.Box(c).Grow(r.Target.Pct).Basis(0).Background(accent)
+				ui.Box(c).Grow(r.Target.Pct).Basis(0).Height(3).Background(accent)
 				ui.Box(c).Grow(1 - r.Target.Pct).Basis(0)
 			})
 		}
