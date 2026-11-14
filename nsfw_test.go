@@ -178,3 +178,24 @@ func TestNSFWHistoryStrayFollowsSource(t *testing.T) {
 	}
 	t.Fatal("历史里没有作品 2")
 }
+
+// 标记还没读到时不知道哪部算，先全部模糊，不先露出来（Codex 审核指出）。
+func TestNSFWBlursEverythingUntilMarksLoad(t *testing.T) {
+	h := nsfwHarness(t, nil)
+	m1 := h.a.mangaByID(1)
+	if h.a.nsfwBlurred(m1) {
+		t.Fatal("读到标记后没标的也模糊了")
+	}
+	h.a.marks.loads[marks.NSFW].ok = false // 当作还没读到或读失败
+	if !h.a.nsfwBlurred(m1) {
+		t.Fatal("没读到标记时封面露出来了")
+	}
+	h.a.nsfwRevealed = true
+	if h.a.nsfwBlurred(m1) {
+		t.Fatal("临时全显时还模糊")
+	}
+	h.a.nsfwRevealed, h.a.marks.noUser = false, true
+	if h.a.nsfwBlurred(m1) {
+		t.Fatal("取不到账号、标记用不了时不该全部模糊")
+	}
+}

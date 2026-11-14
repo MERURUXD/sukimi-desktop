@@ -52,8 +52,16 @@ func (a *app) nsfwReason(m *manga) marks.NSFWReason {
 func (a *app) isNSFW(m *manga) bool { return a.nsfwReason(m) != marks.NotNSFW }
 
 // nsfwBlurred：这部的封面要模糊。悬停时由各格子自己放开。
+// 标记还没读到（或读失败）时不知道哪部算，全部先模糊，免得先露出来再糊上；
+// 取不到账号时标记用不了，不模糊。
 func (a *app) nsfwBlurred(m *manga) bool {
-	return a.cfg.nsfwBlur() && !a.nsfwRevealed && a.isNSFW(m)
+	if !a.cfg.nsfwBlur() || a.nsfwRevealed {
+		return false
+	}
+	if !a.marksReady(marks.NSFW) {
+		return !a.marks.noUser
+	}
+	return a.isNSFW(m)
 }
 
 // nsfwImage 画一张可能要模糊的封面：模糊时放大一点，边上不透出底色；show 为真（悬停、聚焦）时看清。
