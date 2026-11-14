@@ -133,3 +133,26 @@ func TestNSFWWholeSourceCoversStrays(t *testing.T) {
 		t.Fatal("整个图源标了，图源里的作品没模糊")
 	}
 }
+
+// 书库底部「最近在读」条一直露着，NSFW 的封面也要模糊（Codex 审核指出）。
+func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
+	// 假作品 3 是最近读的那部
+	h := nsfwHarness(t, map[string]string{marks.NSFWMangaKey(apitest.UserID, 3): "1"})
+	h.until("封面", h.coversLoaded)
+	h.tt.Frame()
+	if !h.tt.HasText("最近在读") || !h.a.nsfwBlurred(h.a.mangaByID(3)) {
+		t.Fatal("最近在读条或判定不对")
+	}
+	// 渲染出来的缩略图要是模糊过的：比对开关前后同一块像素
+	r, ok := h.tt.Find("打开 虚构作品 3 的详情")
+	if !ok {
+		t.Fatal("找不到最近在读条")
+	}
+	px := func() any { return h.tt.Image().At(int(r.X+20), int(r.Y+r.H/2)) }
+	blurred := px()
+	h.a.nsfwRevealed = true
+	h.tt.Frame()
+	if px() == blurred {
+		t.Fatal("最近在读的缩略图没有模糊")
+	}
+}
