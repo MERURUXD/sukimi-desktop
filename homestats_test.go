@@ -106,6 +106,27 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	}
 }
 
+// 先取到空结果、再重取失败：错误和重试要露出来，点重试能把新读的补上
+func TestHomeStatsEmptyThenFailureShowsRetry(t *testing.T) {
+	h, _ := statsHarness(t)
+	h.fake.Hidden = map[int]int64{}
+	for m := 1; m <= 3; m++ {
+		for k := 1; k <= 2; k++ {
+			h.fake.Hidden[apitest.ChapterID(m, k)] = h.tt.Now().Add(time.Hour).Unix()
+		}
+	}
+	h.connect()
+	h.until("首页", h.statsLoaded)
+
+	h.fake.FailDownload("ReadStats", 1)
+	h.a.homeStale()
+	h.until("重试按钮", func() bool { return h.statsLoaded() && h.tt.HasText("重试阅读统计") })
+
+	h.fake.Hidden = nil
+	h.click("重试阅读统计")
+	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("本周读完 3 话") })
+}
+
 func TestHomeStatsRefetches(t *testing.T) {
 	h, now := statsHarness(t)
 	h.connect()

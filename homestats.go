@@ -137,15 +137,16 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 	st := &p.stats
 	const meta = "按读完的章节算"
-	if !st.loaded {
+	// 取坏了总要留着重试：空结果重取失败时 gen 已更新，回到首页也不会自己再取
+	var sum home.Stats
+	if st.loaded {
+		sum = a.homeStatsSum(p)
+	}
+	if !sum.Any {
 		if st.err == "" {
 			return homeBlock{}, false
 		}
 		return homeBlock{meta: meta, body: func(c *ui.Context) { a.statsError(c, p) }}, true
-	}
-	sum := a.homeStatsSum(p)
-	if !sum.Any {
-		return homeBlock{}, false
 	}
 	return homeBlock{meta: meta, body: func(c *ui.Context) {
 		if st.err != "" {
