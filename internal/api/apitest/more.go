@@ -48,6 +48,8 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 		}
 		return fmt.Sprintf(`{"chapters":{"totalCount":%d,"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`,
 			len(h), offset+first < len(h), strings.Join(out, ",")), true
+	case "RecentReads":
+		return f.recentReads(), true
 	case "FetchSourceManga":
 		return f.sourceManga(vars)
 	case "Downloads":
@@ -90,18 +92,47 @@ func (f *Server) history() []read {
 	var out []read
 	for i := 1; i <= f.Mangas; i++ {
 		for _, c := range f.chapters(i) {
-			if c.LastReadAt == 0 {
-				continue
+			if at := f.readAt(c); at != 0 {
+				out = append(out, read{c, at})
 			}
-			at := c.LastReadAt
-			if !f.historyTimes[c.ID] {
-				at = f.now().Add(-time.Duration(i)*7*time.Hour).Unix() + int64(c.Order)*60
-			}
-			out = append(out, read{c, at})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b read) int { return cmp.Compare(b.at, a.at) })
 	return out
+}
+
+// readAt 是历史里这一话的阅读时间（见 history），没读过是 0。
+func (f *Server) readAt(c Chapter) int64 {
+	if c.LastReadAt == 0 || f.historyTimes[c.ID] {
+		return c.LastReadAt
+	}
+	return f.now().Add(-time.Duration(c.ID/1000)*7*time.Hour).Unix() + int64(c.Order)*60
+}
+
+// recentReads 是首页继续阅读的查询：和历史同一份记录，作品带上作者、状态、图源和第一话未读。
+func (f *Server) recentReads() string {
+	var out []string
+	h := f.history()
+	for _, r := range h[:min(150, len(h))] {
+		c, id := r.c, r.c.ID/1000
+		m := f.manga(id)
+		meta := ""
+		if v, ok := f.Hidden[c.ID]; ok {
+			meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
+		}
+		unread := `null`
+		if i := slices.IndexFunc(f.chapters(id), func(ch Chapter) bool { return !ch.Read }); i >= 0 {
+			u := f.chapters(id)[i]
+			unread = fmt.Sprintf(`{"id":%d,"name":%q,"pageCount":%d,"user":{"lastPageRead":%d,"lastReadAt":"%d"}}`,
+				u.ID, u.Name, u.PageCount, u.LastPage, f.readAt(u))
+		}
+		out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"pageCount":%d,"user":{"isRead":%t,"lastPageRead":%d,"lastReadAt":"%d"},"meta":[%s],`+
+			`"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"status":%q,`+
+			`"source":{"id":"%d","displayName":%q},"user":{"inLibrary":%t,"firstUnreadChapter":%s}}}`,
+			c.ID, c.Name, c.PageCount, c.Read, c.LastPage, r.at, meta,
+			id, m.Title, id, m.Author, cmp.Or(m.Status, "ONGOING"), m.Source, sourceName(m.Source), f.inLibrary(id), unread))
+	}
+	return `{"chapters":{"nodes":[` + strings.Join(out, ",") + `]}}`
 }
 
 // Source 是假服务端上的一个图源。ID 为 0 的是本地图源。

@@ -178,16 +178,31 @@ func (f *Server) libraryMangaJSON(id int) string {
 			break
 		}
 	}
+	// 作品的阅读时间是 Manga 里单独设的，最近读的那话取章节里阅读时间最晚的，名字和删除标记跟它走
+	chapters := f.chapters(id)
+	last, latestRead := Chapter{Name: "第 1 话"}, `null`
+	for _, ch := range chapters {
+		if ch.LastReadAt > last.LastReadAt {
+			last = ch
+		}
+		if ch.Read {
+			latestRead = fmt.Sprintf(`{"id":%d}`, ch.ID)
+		}
+	}
 	lastRead := `null`
 	if m.LastReadAt != 0 {
-		lastRead = fmt.Sprintf(`{"user":{"lastReadAt":"%d"}}`, m.LastReadAt)
+		meta := ""
+		if at, ok := f.Hidden[last.ID]; ok && last.ID != 0 {
+			meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, at)
+		}
+		lastRead = fmt.Sprintf(`{"name":%q,"meta":[%s],"user":{"lastReadAt":"%d"}}`, last.Name, meta, m.LastReadAt)
 	}
 	return fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,"genre":%s,`+
-		`"categories":{"nodes":[%s]},"user":{"inLibrary":%t,"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s},`+
+		`"categories":{"nodes":[%s]},"user":{"inLibrary":%t,"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s,"latestReadChapter":%s},`+
 		`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"},`+
 		`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
-		id, m.Title, id, m.Author, genreJSON(m), f.categoryJSON(id), f.inLibrary(id), f.inLibraryAt(id), m.Unread, f.downloadCount(id), lastRead,
-		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName(m.Source), f.count(id))
+		id, m.Title, id, m.Author, genreJSON(m), f.categoryJSON(id), f.inLibrary(id), f.inLibraryAt(id), m.Unread, f.downloadCount(id), lastRead, latestRead,
+		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName(m.Source), len(chapters))
 }
 
 // sourceName 是假图源 id 对应的名字，没有这个图源时是空的。

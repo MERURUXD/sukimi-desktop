@@ -2025,11 +2025,12 @@ func (v *LibraryMangaFieldsSourceSourceType) GetDisplayName() string { return v.
 
 // LibraryMangaFieldsUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
 type LibraryMangaFieldsUserMangaUserType struct {
-	InLibrary       bool                                                           `json:"inLibrary"`
-	InLibraryAt     string                                                         `json:"inLibraryAt"`
-	UnreadCount     int                                                            `json:"unreadCount"`
-	DownloadCount   int                                                            `json:"downloadCount"`
-	LastReadChapter *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType `json:"lastReadChapter"`
+	InLibrary         bool                                                             `json:"inLibrary"`
+	InLibraryAt       string                                                           `json:"inLibraryAt"`
+	UnreadCount       int                                                              `json:"unreadCount"`
+	DownloadCount     int                                                              `json:"downloadCount"`
+	LastReadChapter   *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType   `json:"lastReadChapter"`
+	LatestReadChapter *LibraryMangaFieldsUserMangaUserTypeLatestReadChapterChapterType `json:"latestReadChapter"`
 }
 
 // GetInLibrary returns LibraryMangaFieldsUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
@@ -2049,14 +2050,47 @@ func (v *LibraryMangaFieldsUserMangaUserType) GetLastReadChapter() *LibraryManga
 	return v.LastReadChapter
 }
 
+// GetLatestReadChapter returns LibraryMangaFieldsUserMangaUserType.LatestReadChapter, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserType) GetLatestReadChapter() *LibraryMangaFieldsUserMangaUserTypeLatestReadChapterChapterType {
+	return v.LatestReadChapter
+}
+
 // LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
 type LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType struct {
-	User LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType `json:"user"`
+	User LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType   `json:"user"`
+	Name string                                                                             `json:"name"`
+	Meta []LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType `json:"meta"`
 }
 
 // GetUser returns LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType.User, and is useful for accessing the field via an interface.
 func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType) GetUser() LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType {
 	return v.User
+}
+
+// GetName returns LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType.Name, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType) GetName() string {
+	return v.Name
+}
+
+// GetMeta returns LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType.Meta, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterType) GetMeta() []LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType {
+	return v.Meta
+}
+
+// LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType includes the requested fields of the GraphQL type ChapterMetaType.
+type LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType.Key, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType.Value, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeMetaChapterMetaType) GetValue() string {
+	return v.Value
 }
 
 // LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
@@ -2068,6 +2102,14 @@ type LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUse
 func (v *LibraryMangaFieldsUserMangaUserTypeLastReadChapterChapterTypeUserChapterUserType) GetLastReadAt() string {
 	return v.LastReadAt
 }
+
+// LibraryMangaFieldsUserMangaUserTypeLatestReadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
+type LibraryMangaFieldsUserMangaUserTypeLatestReadChapterChapterType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns LibraryMangaFieldsUserMangaUserTypeLatestReadChapterChapterType.Id, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFieldsUserMangaUserTypeLatestReadChapterChapterType) GetId() int { return v.Id }
 
 // LibraryMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
 type LibraryMangasMangaNodeList struct {
@@ -3577,6 +3619,216 @@ type PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload struct {
 func (v *PersonalDownloadSettingsWriteSetUserSettingsSetUserSettingsPayload) GetUserSettings() personalDownloadSettingsWire {
 	return v.UserSettings
 }
+
+// RecentReadsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type RecentReadsChaptersChapterNodeList struct {
+	Nodes []RecentReadsChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns RecentReadsChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeList) GetNodes() []RecentReadsChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type RecentReadsChaptersChapterNodeListNodesChapterType struct {
+	Id        int                                                                     `json:"id"`
+	Name      string                                                                  `json:"name"`
+	PageCount int                                                                     `json:"pageCount"`
+	User      RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType   `json:"user"`
+	Meta      []RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType `json:"meta"`
+	Manga     RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType        `json:"manga"`
+}
+
+// GetId returns RecentReadsChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetName returns RecentReadsChaptersChapterNodeListNodesChapterType.Name, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetName() string { return v.Name }
+
+// GetPageCount returns RecentReadsChaptersChapterNodeListNodesChapterType.PageCount, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetPageCount() int { return v.PageCount }
+
+// GetUser returns RecentReadsChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetUser() RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetMeta returns RecentReadsChaptersChapterNodeListNodesChapterType.Meta, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetMeta() []RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType {
+	return v.Meta
+}
+
+// GetManga returns RecentReadsChaptersChapterNodeListNodesChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetManga() RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType struct {
+	Id           int                                                                               `json:"id"`
+	Title        string                                                                            `json:"title"`
+	ThumbnailUrl *string                                                                           `json:"thumbnailUrl"`
+	Author       *string                                                                           `json:"author"`
+	Status       MangaStatus                                                                       `json:"status"`
+	Source       *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType `json:"source"`
+	User         RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetId() int { return v.Id }
+
+// GetTitle returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.Title, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetTitle() string {
+	return v.Title
+}
+
+// GetThumbnailUrl returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetThumbnailUrl() *string {
+	return v.ThumbnailUrl
+}
+
+// GetAuthor returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.Author, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetAuthor() *string {
+	return v.Author
+}
+
+// GetStatus returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.Status, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetStatus() MangaStatus {
+	return v.Status
+}
+
+// GetSource returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.Source, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetSource() *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType {
+	return v.Source
+}
+
+// GetUser returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetUser() RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType struct {
+	Id          string `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
+// GetId returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType.Id, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType) GetId() string {
+	return v.Id
+}
+
+// GetDisplayName returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType) GetDisplayName() string {
+	return v.DisplayName
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType struct {
+	InLibrary          bool                                                                                                            `json:"inLibrary"`
+	FirstUnreadChapter *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType `json:"firstUnreadChapter"`
+}
+
+// GetInLibrary returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType) GetInLibrary() bool {
+	return v.InLibrary
+}
+
+// GetFirstUnreadChapter returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.FirstUnreadChapter, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType) GetFirstUnreadChapter() *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType {
+	return v.FirstUnreadChapter
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
+type RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType struct {
+	Id        int                                                                                                                               `json:"id"`
+	Name      string                                                                                                                            `json:"name"`
+	PageCount int                                                                                                                               `json:"pageCount"`
+	User      RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType `json:"user"`
+}
+
+// GetId returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.Id, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType) GetId() int {
+	return v.Id
+}
+
+// GetName returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.Name, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType) GetName() string {
+	return v.Name
+}
+
+// GetPageCount returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.PageCount, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType) GetPageCount() int {
+	return v.PageCount
+}
+
+// GetUser returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.User, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType) GetUser() RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType struct {
+	LastPageRead int    `json:"lastPageRead"`
+	LastReadAt   string `json:"lastReadAt"`
+}
+
+// GetLastPageRead returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType) GetLastPageRead() int {
+	return v.LastPageRead
+}
+
+// GetLastReadAt returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType.LastReadAt, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType) GetLastReadAt() string {
+	return v.LastReadAt
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType includes the requested fields of the GraphQL type ChapterMetaType.
+type RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType.Key, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType.Value, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType) GetValue() string {
+	return v.Value
+}
+
+// RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsRead       bool   `json:"isRead"`
+	LastPageRead int    `json:"lastPageRead"`
+	LastReadAt   string `json:"lastReadAt"`
+}
+
+// GetIsRead returns RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
+	return v.IsRead
+}
+
+// GetLastPageRead returns RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType.LastPageRead, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetLastPageRead() int {
+	return v.LastPageRead
+}
+
+// GetLastReadAt returns RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType.LastReadAt, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetLastReadAt() string {
+	return v.LastReadAt
+}
+
+// RecentReadsResponse is returned by RecentReads on success.
+type RecentReadsResponse struct {
+	Chapters RecentReadsChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns RecentReadsResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *RecentReadsResponse) GetChapters() RecentReadsChaptersChapterNodeList { return v.Chapters }
 
 // RefreshTokenRefreshTokenRefreshTokenPayload includes the requested fields of the GraphQL type RefreshTokenPayload.
 type RefreshTokenRefreshTokenRefreshTokenPayload struct {
@@ -14651,6 +14903,14 @@ fragment LibraryMangaFields on MangaType {
 			user {
 				lastReadAt
 			}
+			name
+			meta {
+				key
+				value
+			}
+		}
+		latestReadChapter {
+			id
 		}
 	}
 	latestFetchedChapter {
@@ -15906,6 +16166,14 @@ fragment LibraryMangaFields on MangaType {
 			user {
 				lastReadAt
 			}
+			name
+			meta {
+				key
+				value
+			}
+		}
+		latestReadChapter {
+			id
 		}
 	}
 	latestFetchedChapter {
@@ -16241,6 +16509,14 @@ fragment LibraryMangaFields on MangaType {
 			user {
 				lastReadAt
 			}
+			name
+			meta {
+				key
+				value
+			}
+		}
+		latestReadChapter {
+			id
 		}
 	}
 	latestFetchedChapter {
@@ -16644,6 +16920,74 @@ func PersonalDownloadSettingsWrite(
 	}
 
 	data_ = &PersonalDownloadSettingsWriteResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by RecentReads.
+const RecentReads_Operation = `
+query RecentReads {
+	chapters(filter: {lastReadAt:{greaterThan:"0"}}, order: [{by:LAST_READ_AT,byType:DESC}], first: 150) {
+		nodes {
+			id
+			name
+			pageCount
+			user {
+				isRead
+				lastPageRead
+				lastReadAt
+			}
+			meta {
+				key
+				value
+			}
+			manga {
+				id
+				title
+				thumbnailUrl
+				author
+				status
+				source {
+					id
+					displayName
+				}
+				user {
+					inLibrary
+					firstUnreadChapter {
+						id
+						name
+						pageCount
+						user {
+							lastPageRead
+							lastReadAt
+						}
+					}
+				}
+			}
+		}
+	}
+}
+`
+
+// 首页继续阅读：最近读过的章节（按阅读时间倒序），按作品去重。
+// 历史里删掉的记录首页也不显示，所以带章节元数据；读完了要接下一话，所以带第一话未读。
+func RecentReads(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *RecentReadsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "RecentReads",
+		Query:  RecentReads_Operation,
+	}
+
+	data_ = &RecentReadsResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
