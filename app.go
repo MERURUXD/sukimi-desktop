@@ -326,6 +326,10 @@ func (a *app) mainView(c *ui.Context) {
 	if a.section != sectionSettings || a.settingsTab != tabServer {
 		a.askOut = false
 	}
+	// 编辑首页只在这一次停在首页时有：切走（含点开详情）就收起；进阅读器在 homeContinue 收
+	if p := a.homePage; p != nil && a.section != sectionHome {
+		p.editing = false
+	}
 	// 详情页的 Esc 放在窗口一级：从别的栏的右键菜单打开时，焦点留在已经没了的那一行上，
 	// 挂在页面里收不到。简介面板开着时 Esc 先关面板。
 	if d := a.detail; a.section == sectionLib && d != nil && !d.sheet && !d.zoom {

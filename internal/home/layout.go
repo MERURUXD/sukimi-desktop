@@ -62,3 +62,56 @@ func Pack(ids []string, span func(string) Span, cols int) [][]string {
 	}
 	return rows
 }
+
+// 编辑首页的几步都从 Normalize 之后的布局算起，存回去时顺序一律是没藏的在前、藏起的在后（同设计稿），
+// 藏起的之间按藏起的先后。
+
+// Visible 是没藏起来的模块，按顺序。
+func (l Layout) Visible() []string {
+	var out []string
+	for _, id := range l.Order {
+		if !slices.Contains(l.Hidden, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func stored(visible, hidden []string) Layout {
+	return Layout{Order: slices.Concat(visible, hidden), Hidden: hidden}
+}
+
+// Move 把 id 和没藏起来的里前一个（d < 0）或后一个（d > 0）对调；已经在头上、尾上，或藏着、不认识的不动。
+func Move(l Layout, ids []string, id string, d int) Layout {
+	l = Normalize(l, ids)
+	v := l.Visible()
+	i := slices.Index(v, id)
+	j := i + 1
+	if d < 0 {
+		j = i - 1
+	}
+	if i >= 0 && j >= 0 && j < len(v) {
+		v[i], v[j] = v[j], v[i]
+	}
+	return stored(v, l.Hidden)
+}
+
+// Hide 藏起 id，排在藏起来的最后。
+func Hide(l Layout, ids []string, id string) Layout {
+	l = Normalize(l, ids)
+	if !slices.Contains(l.Order, id) || slices.Contains(l.Hidden, id) {
+		return stored(l.Visible(), l.Hidden)
+	}
+	return stored(slices.DeleteFunc(l.Visible(), func(x string) bool { return x == id }), append(l.Hidden, id))
+}
+
+// Restore 把藏起来的 id 加回来，接在没藏的最后：加回的那块出现在页面最底下，就在点它的地方上面，
+// 不会跳回中间某处让人找（同设计稿）。
+func Restore(l Layout, ids []string, id string) Layout {
+	l = Normalize(l, ids)
+	if !slices.Contains(l.Hidden, id) {
+		return stored(l.Visible(), l.Hidden)
+	}
+	hidden := slices.DeleteFunc(slices.Clone(l.Hidden), func(x string) bool { return x == id })
+	return stored(append(l.Visible(), id), hidden)
+}
