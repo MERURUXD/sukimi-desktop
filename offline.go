@@ -619,13 +619,10 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 					ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
 				}
 			})
-			n := ui.Text(c, strconv.Itoa(ch.order)).FontSize(fontSmall).FontFeatures("tnum").Width(chNumW).TextAlign(ui.End)
 			name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
 			if ch.read {
-				n.TextColor(t.TextMuted)
 				name.TextColor(t.TextMuted)
 			} else {
-				n.FontWeight(600)
 				name.FontWeight(600)
 			}
 			ui.Text(c, prog).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Width(chProgW)

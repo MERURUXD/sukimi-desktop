@@ -618,10 +618,9 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 	}
 }
 
-// 章节行不要表头，每列定宽：标记 | 话数 | 章节名 | 本机 | 下载 | 书签 | 进度 | 日期，图标和日期上下对齐。
+// 章节行不要表头，每列定宽：标记 | 章节名 | 本机 | 下载 | 书签 | 进度 | 日期，图标和日期上下对齐。
 const (
 	chMarkW = 14
-	chNumW  = 28
 	chIconW = 18
 	chProgW = 130
 	chDateW = 84
@@ -679,13 +678,10 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 					}
 				}
 			})
-			n := ui.Text(c, strconv.Itoa(ch.order)).FontSize(fontSmall).FontFeatures("tnum").Width(chNumW).TextAlign(ui.End)
 			name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
 			if ch.read {
-				n.TextColor(t.TextMuted)
 				name.TextColor(t.TextMuted)
 			} else {
-				n.FontWeight(600)
 				name.FontWeight(600)
 			}
 			ui.Box(c).Width(chIconW).Center().Children(func() {
