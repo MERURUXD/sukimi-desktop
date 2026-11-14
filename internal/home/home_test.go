@@ -177,6 +177,25 @@ func TestNormalize(t *testing.T) {
 			t.Errorf("%s：%+v", c.name, got)
 		}
 	}
+
+	// 上一版存下的顺序里没有后加的模块：放回默认位置，不补到最后
+	ids = []string{"week", "stats", "stale", "later", "random", "downloads"}
+	added := []struct {
+		name string
+		in   Layout
+		want []string
+	}{
+		{"上一版的默认顺序", Layout{Order: []string{"stale", "later", "random"}}, ids},
+		{"上一版调过顺序", Layout{Order: []string{"random", "stale", "later"}, Hidden: []string{"later"}},
+			[]string{"week", "stats", "random", "downloads", "stale", "later"}},
+		{"已经挪过的不动", Layout{Order: []string{"stale", "week", "later", "random", "stats", "downloads"}},
+			[]string{"stale", "week", "later", "random", "stats", "downloads"}},
+	}
+	for _, c := range added {
+		if got := Normalize(c.in, ids); !reflect.DeepEqual(got.Order, c.want) {
+			t.Errorf("%s：%v，想要 %v", c.name, got.Order, c.want)
+		}
+	}
 }
 
 func TestPack(t *testing.T) {
