@@ -25,9 +25,9 @@ func homeHarness(t *testing.T) *harness {
 	return h
 }
 
-// withoutWeek 藏起这一周：测别的模块怎么排、怎么点时，这一周里同名的封面不来打岔。
-func (h *harness) withoutWeek() {
-	h.a.cfg.Home.Hidden = []string{"week"}
+// onlyShelves 只留书库那几个封面模块：测它们怎么排、怎么点时，这一周里同名的封面和阅读统计不来打岔。
+func (h *harness) onlyShelves() {
+	h.a.cfg.Home.Hidden = []string{"week", "stats"}
 }
 
 func (h *harness) homeLoaded() bool {
@@ -118,7 +118,7 @@ func TestHomeContinueAfterFinishedChapterOpensNext(t *testing.T) {
 
 func TestHomeDetailOpensAndReturnsHome(t *testing.T) {
 	h := homeHarness(t)
-	h.withoutWeek()
+	h.onlyShelves()
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	h.click("《虚构作品 1》的详情")
@@ -167,7 +167,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	h.fake.SetManga(4, apitest.Manga{Title: "虚构作品 4", Author: "甲作者", Unread: 2, Source: 1, Status: "ONGOING", InLibraryAt: 1_700_004_000})
 	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
 	h.fake.SetGlobalMeta(laterKey(2), strconv.FormatInt(time.Now().Add(-72*time.Hour).Unix(), 10))
-	h.withoutWeek()
+	h.onlyShelves()
 	h.connect()
 	h.until("首页的三个模块", func() bool {
 		return h.homeLoaded() && h.tt.HasText("好久没看分组") && h.tt.HasText("随机推荐分组") && h.tt.HasText("稍后再看分组")
@@ -211,7 +211,7 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 			h.fake.SetChapter(apitest.ChapterID(id, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
 		}
 	}
-	h.withoutWeek()
+	h.onlyShelves()
 	h.connect()
 	h.until("随机推荐", func() bool { return h.homeLoaded() && h.tt.HasText("随机推荐换一批") })
 	p := h.a.homePage
@@ -547,6 +547,16 @@ func TestHomeFrameTime(t *testing.T) {
 	h.tt.Advance(time.Second)
 	measure("月、托盘开着：静止重画", func(int) { h.tt.Frame() })
 	measure("月、托盘开着：每帧滚 2 像素", scroll)
+
+	// 收起托盘，滚到阅读统计整块露出来（宽窗口里和好久没看并排）
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("阅读统计", func() bool { return h.a.homePage.stats.loaded && h.tt.HasText("阅读统计分组") })
+	head, _ = h.tt.Find("阅读统计分组")
+	h.tt.Wheel(700, 500, 0, head.Y-90)
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	measure("阅读统计：静止重画", func(int) { h.tt.Frame() })
+	measure("阅读统计：每帧滚 2 像素", scroll)
 }
 
 // weekCovered：这一周宽窗口格子里叠着的封面都拿到了。

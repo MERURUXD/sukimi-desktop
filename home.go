@@ -40,6 +40,7 @@ type homePage struct {
 	barW    float32 // 进度那一行的宽：窄窗口里收短，右端不压到右上角那张清楚的封面
 	rowKeys []string
 	week    homeWeek
+	stats   homeStats
 	list    ui.ListState
 	scroll  ui.ScrollState
 }
@@ -67,6 +68,7 @@ func (a *app) openHome() *homePage {
 			// 头一次换到月视图：起点提前到月历第一格，只重取更新；取坏了不在这里一直重试，等用户点重试
 			a.loadWeek(p)
 		}
+		a.homeLazy(p)
 		return p
 	}
 	// 随机推荐每次启动换一个种子，同一次运行里切走再回来还是同一批（网页版每次打开页面换种子）
@@ -82,6 +84,7 @@ func (a *app) openHome() *homePage {
 	}
 	a.homePage = p
 	a.loadHome(p)
+	a.homeLazy(p)
 	return p
 }
 
