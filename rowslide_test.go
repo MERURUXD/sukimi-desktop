@@ -81,3 +81,30 @@ func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 		t.Errorf("第一项没有当场暗下：%d，应为 %d", l, bare)
 	}
 }
+
+// 高亮往上飞到一半指针折返回原来那项时，底色从当前位置滑回去，不瞬移：
+// 折返那一帧新旧两项不能同时亮着（建项时改高亮会这样）。
+func TestMenuHighlightTurnsBackSmoothly(t *testing.T) {
+	tt, ys, x := slideMenu(t, false)
+	tt.Move(x, ys[2])
+	tt.Frame()
+	tt.Advance(time.Second)
+	bare := lum(tt.Image(), x, ys[0])
+	lit := lum(tt.Image(), x, ys[2])
+	tt.Move(x, ys[0])
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	tt.Move(x, ys[2])
+	tt.Frame()
+	if l := lum(tt.Image(), x, ys[2]); l == lit {
+		t.Errorf("折返那一帧底色已经回到第三项：%d", l)
+	}
+	tt.Advance(time.Second)
+	img := tt.Image()
+	if l := lum(img, x, ys[2]); l != lit {
+		t.Errorf("走完后第三项的底色是 %d，应为 %d", l, lit)
+	}
+	if l := lum(img, x, ys[0]); l != bare {
+		t.Errorf("走完后第一项还有底色：%d", l)
+	}
+}
