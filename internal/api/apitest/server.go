@@ -104,6 +104,8 @@ type Server struct {
 	// Extra 回答上面都没接的操作（返回 JSON 的 data 部分，"!" 开头是报错），界面测试临时补几个操作用；
 	// 调用时持着锁
 	Extra func(op string, vars map[string]any) (string, bool)
+	// MetaDelay 是写、删全局元数据的响应延迟，测写的途中又重读
+	MetaDelay time.Duration
 	// FailShelfTags 是接下来几次给搁置分类打标记要失败
 	FailShelfTags int
 
@@ -212,6 +214,8 @@ func (f *Server) responseDelay(operation string, offset float64) time.Duration {
 		return f.writeDelay
 	case operation == "ChapterPages":
 		return f.pagesDelay
+	case operation == "SetGlobalMeta" || operation == "SetGlobalMetas" || operation == "DeleteGlobalMetas":
+		return f.MetaDelay
 	case isDownloadWrite(operation):
 		return f.DownloadDelay
 	case operation == "UpdatesFeed" && offset > 0:
@@ -309,11 +313,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if m.Description != "" {
 			desc = m.Description
 		}
-		genre := `["奇幻","日常"]`
-		if len(m.Genre) > 0 {
-			b, _ := json.Marshal(m.Genre)
-			genre = string(b)
-		}
+		genre := genreJSON(m)
 		chapters := f.chapters(id)
 		lastRead := "null"
 		for _, c := range chapters {
@@ -770,4 +770,13 @@ func hsv(h, s, v float64) (uint8, uint8, uint8) {
 		r, g, b = v, p, q
 	}
 	return uint8(r * 255), uint8(g * 255), uint8(b * 255)
+}
+
+// genreJSON 是作品的题材：默认「奇幻」「日常」，演示数据用作品自己的。
+func genreJSON(m Manga) string {
+	if len(m.Genre) == 0 {
+		return `["奇幻","日常"]`
+	}
+	b, _ := json.Marshal(m.Genre)
+	return string(b)
 }

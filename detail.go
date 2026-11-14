@@ -45,6 +45,7 @@ type detail struct {
 	opened      time.Time // 第一次显示的时间，内容从这时起依次上移淡入
 	hero        ui.Rect   // 上一帧大封面在窗口里的位置，返回书库时封面从这里飞回去
 	sheet       bool      // 完整简介的面板开着
+	tags        tagEditor // 「编辑标签」面板
 	filter      int       // 章节筛选，见 chapterFilters
 	asc         bool      // 章节从第 1 话排起；默认新的在上面
 	resume      bool      // 从书库的「最近在读」点继续阅读：章节一到就打开该读的那话
@@ -336,6 +337,7 @@ func (a *app) detailView(c *ui.Context) {
 		}
 	})
 	a.descSheet(c, d)
+	a.tagSheet(c, d)
 	a.coverZoom(c, d, h)
 }
 
@@ -787,7 +789,7 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 				d.sheet = false
 			}
 		})
-		if meta := joinNonEmpty(" · ", d.author, strings.Join(d.genres, " · ")); meta != "" {
+		if meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · ")); meta != "" {
 			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 		}
 		ui.Scroll(c).Grow(1).Shrink(1).Margin(6, 0, 0, 0).Children(func() {

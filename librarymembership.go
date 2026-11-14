@@ -157,7 +157,7 @@ func (a *app) acceptLibraryManga(fresh, target *manga, downloadRevision uint64) 
 		a.mangas = append(a.mangas, target)
 	}
 	delete(a.removedLibrary, fresh.id)
-	a.libraryRev++
+	a.indexTags()
 }
 
 func (a *app) libraryMangaRefs(id int) []*manga {

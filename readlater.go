@@ -74,7 +74,7 @@ func (a *app) syncLater(fetched bool) {
 			for _, m := range fresh {
 				l.items = append(l.items, a.laterRef(m))
 			}
-			a.libraryRev++
+			a.indexTags()
 			a.startCoverWorkers()
 			a.sweepLater()
 		}

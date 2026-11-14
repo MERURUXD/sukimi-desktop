@@ -131,6 +131,11 @@ func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetArtist()
 	return v.LibraryMangaFields.Artist
 }
 
+// GetGenre returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Genre, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetGenre() []string {
+	return v.LibraryMangaFields.Genre
+}
+
 // GetCategories returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Categories, and is useful for accessing the field via an interface.
 func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
 	return v.LibraryMangaFields.Categories
@@ -202,6 +207,8 @@ type __premarshalAddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType stru
 
 	Artist *string `json:"artist"`
 
+	Genre []string `json:"genre"`
+
 	Categories LibraryMangaFieldsCategoriesCategoryNodeList `json:"categories"`
 
 	User LibraryMangaFieldsUserMangaUserType `json:"user"`
@@ -233,6 +240,7 @@ func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) __premarsha
 	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
 	retval.Author = v.LibraryMangaFields.Author
 	retval.Artist = v.LibraryMangaFields.Artist
+	retval.Genre = v.LibraryMangaFields.Genre
 	retval.Categories = v.LibraryMangaFields.Categories
 	retval.User = v.LibraryMangaFields.User
 	retval.LatestFetchedChapter = v.LibraryMangaFields.LatestFetchedChapter
@@ -1880,6 +1888,7 @@ type LibraryMangaFields struct {
 	ThumbnailUrl          *string                                             `json:"thumbnailUrl"`
 	Author                *string                                             `json:"author"`
 	Artist                *string                                             `json:"artist"`
+	Genre                 []string                                            `json:"genre"`
 	Categories            LibraryMangaFieldsCategoriesCategoryNodeList        `json:"categories"`
 	User                  LibraryMangaFieldsUserMangaUserType                 `json:"user"`
 	LatestFetchedChapter  *LibraryMangaFieldsLatestFetchedChapterChapterType  `json:"latestFetchedChapter"`
@@ -1903,6 +1912,9 @@ func (v *LibraryMangaFields) GetAuthor() *string { return v.Author }
 
 // GetArtist returns LibraryMangaFields.Artist, and is useful for accessing the field via an interface.
 func (v *LibraryMangaFields) GetArtist() *string { return v.Artist }
+
+// GetGenre returns LibraryMangaFields.Genre, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetGenre() []string { return v.Genre }
 
 // GetCategories returns LibraryMangaFields.Categories, and is useful for accessing the field via an interface.
 func (v *LibraryMangaFields) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
@@ -2095,6 +2107,11 @@ func (v *LibraryMangasMangaNodeListNodesMangaType) GetArtist() *string {
 	return v.LibraryMangaFields.Artist
 }
 
+// GetGenre returns LibraryMangasMangaNodeListNodesMangaType.Genre, and is useful for accessing the field via an interface.
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetGenre() []string {
+	return v.LibraryMangaFields.Genre
+}
+
 // GetCategories returns LibraryMangasMangaNodeListNodesMangaType.Categories, and is useful for accessing the field via an interface.
 func (v *LibraryMangasMangaNodeListNodesMangaType) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
 	return v.LibraryMangaFields.Categories
@@ -2166,6 +2183,8 @@ type __premarshalLibraryMangasMangaNodeListNodesMangaType struct {
 
 	Artist *string `json:"artist"`
 
+	Genre []string `json:"genre"`
+
 	Categories LibraryMangaFieldsCategoriesCategoryNodeList `json:"categories"`
 
 	User LibraryMangaFieldsUserMangaUserType `json:"user"`
@@ -2197,6 +2216,7 @@ func (v *LibraryMangasMangaNodeListNodesMangaType) __premarshalJSON() (*__premar
 	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
 	retval.Author = v.LibraryMangaFields.Author
 	retval.Artist = v.LibraryMangaFields.Artist
+	retval.Genre = v.LibraryMangaFields.Genre
 	retval.Categories = v.LibraryMangaFields.Categories
 	retval.User = v.LibraryMangaFields.User
 	retval.LatestFetchedChapter = v.LibraryMangaFields.LatestFetchedChapter
@@ -2733,6 +2753,11 @@ func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetArtist() *string {
 	return v.LibraryMangaFields.Artist
 }
 
+// GetGenre returns MangasByIdsMangasMangaNodeListNodesMangaType.Genre, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetGenre() []string {
+	return v.LibraryMangaFields.Genre
+}
+
 // GetCategories returns MangasByIdsMangasMangaNodeListNodesMangaType.Categories, and is useful for accessing the field via an interface.
 func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetCategories() LibraryMangaFieldsCategoriesCategoryNodeList {
 	return v.LibraryMangaFields.Categories
@@ -2804,6 +2829,8 @@ type __premarshalMangasByIdsMangasMangaNodeListNodesMangaType struct {
 
 	Artist *string `json:"artist"`
 
+	Genre []string `json:"genre"`
+
 	Categories LibraryMangaFieldsCategoriesCategoryNodeList `json:"categories"`
 
 	User LibraryMangaFieldsUserMangaUserType `json:"user"`
@@ -2835,6 +2862,7 @@ func (v *MangasByIdsMangasMangaNodeListNodesMangaType) __premarshalJSON() (*__pr
 	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
 	retval.Author = v.LibraryMangaFields.Author
 	retval.Artist = v.LibraryMangaFields.Artist
+	retval.Genre = v.LibraryMangaFields.Genre
 	retval.Categories = v.LibraryMangaFields.Categories
 	retval.User = v.LibraryMangaFields.User
 	retval.LatestFetchedChapter = v.LibraryMangaFields.LatestFetchedChapter
@@ -14604,6 +14632,7 @@ fragment LibraryMangaFields on MangaType {
 	thumbnailUrl
 	author
 	artist
+	genre
 	categories {
 		nodes {
 			id
@@ -15858,6 +15887,7 @@ fragment LibraryMangaFields on MangaType {
 	thumbnailUrl
 	author
 	artist
+	genre
 	categories {
 		nodes {
 			id
@@ -16192,6 +16222,7 @@ fragment LibraryMangaFields on MangaType {
 	thumbnailUrl
 	author
 	artist
+	genre
 	categories {
 		nodes {
 			id
