@@ -166,3 +166,34 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 		t.Errorf("藏起来了还取了 %d 次", n)
 	}
 }
+
+// 首页上取坏了一次：切到别的页再回来照样重取，不卡在取坏之前
+func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
+	h := dlHarness(t, nil)
+	h.fake.FailDownload("Downloads", 1)
+	h.connect()
+	h.until("取坏了", func() bool { return h.homeLoaded() && h.a.downloads != nil && h.a.downloads.err != "" })
+	h.a.section = sectionHistory
+	h.runFor(100 * time.Millisecond)
+	h.a.section = sectionHome
+	h.until("回首页重取", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") && h.a.downloads.err == "" })
+}
+
+// 窗口藏到托盘时不轮询，回来那一帧接着取
+func TestHomeDownloadsPauseWhileAway(t *testing.T) {
+	h := dlHarness(t, nil)
+	h.connect()
+	h.until("下载", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，40%") })
+	h.a.awayState.away = true
+	h.runFor(100 * time.Millisecond)
+	before := h.fake.Requests("Downloads")
+	h.runFor(300 * time.Millisecond)
+	if n := h.fake.Requests("Downloads") - before; n > 0 {
+		t.Errorf("藏到托盘了还取了 %d 次", n)
+	}
+	q := apitest.FakeQueue(3)
+	q[0].Progress = 0.8
+	h.fake.SetQueue(q)
+	h.a.awayState.away = false
+	h.until("回来接着取", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，80%") })
+}

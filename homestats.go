@@ -59,8 +59,8 @@ func (a *app) homeLazy(p *homePage) {
 	if a.homeShows("stats") && p.stats.gen != p.gen {
 		a.loadStats(p)
 	}
-	if a.homeShows("downloads") {
-		a.openDownloads()
+	if a.homeWantsQueue() {
+		a.homeQueue()
 	}
 }
 

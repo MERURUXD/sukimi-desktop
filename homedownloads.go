@@ -106,7 +106,18 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	row.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: miniR}) })
 }
 
-// homeWantsQueue：首页正露着下载模块，下载队列要接着轮询。
+// homeQueue 在首页露着下载模块时取队列。和 openDownloads 不同，上次取坏了也照样再取：
+// 首页没有「重试载入」，不重取的话模块和侧栏的数字就一直停在取坏之前。
+func (a *app) homeQueue() {
+	if a.downloads == nil {
+		a.downloads = &downloads{}
+	}
+	if q := a.downloads; !q.polling && !q.loading && q.command == nil {
+		a.loadDownloads()
+	}
+}
+
+// homeWantsQueue：首页正露着下载模块，下载队列要接着轮询。窗口藏到托盘、最小化时不算露着，回来那一帧再取。
 func (a *app) homeWantsQueue() bool {
-	return a.section == sectionHome && a.reader == nil && a.homeShows("downloads")
+	return a.section == sectionHome && a.reader == nil && !a.awayState.away && a.homeShows("downloads")
 }

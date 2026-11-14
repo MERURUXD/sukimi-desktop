@@ -107,12 +107,12 @@ func (a *app) loadDownloads() {
 	})
 }
 
-// scheduleDownloads 隔一会儿再取：在下载页、或首页露着下载模块时接着取。只在首页、又没有在下或排队的，
+// scheduleDownloads 隔一会儿再取：在下载页、或首页露着下载模块时接着取。只在首页、队列取到了又没有在下或排队的，
 // 隔 downloadsIdlePoll 才取一次，看得到别处加进来的任务就行；这时进了下载页立刻重取（openDownloads）。
 func (a *app) scheduleDownloads(q *downloads) {
 	q.pollID++
 	q.polling = true
-	q.slow = a.section != sectionDownload && q.pending() == 0
+	q.slow = a.section != sectionDownload && q.loaded && q.err == "" && q.pending() == 0
 	wait := downloadsPoll
 	if q.slow {
 		wait = downloadsIdlePoll
