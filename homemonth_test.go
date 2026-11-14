@@ -18,11 +18,18 @@ func dayName(t time.Time) string {
 }
 
 // todayCell 是假服务端默认数据下今天那一格的读屏标签：三部今天都抓到第 2 话。
-func todayCell() string { return dayName(time.Now()) + "（今天），3 部更新 3 话" }
+func todayCell() string { return todayCellAt(time.Now()) }
 
-func monthMeta(n int) string {
-	return strconv.Itoa(int(time.Now().Month())) + " 月 · 新章节 " + strconv.Itoa(n) + " 话"
+func todayCellAt(now time.Time) string { return dayName(now) + "（今天），3 部更新 3 话" }
+
+func monthMeta(n int) string { return monthMetaAt(time.Now(), n) }
+
+func monthMetaAt(now time.Time, n int) string {
+	return strconv.Itoa(int(now.Month())) + " 月 · 新章节 " + strconv.Itoa(n) + " 话"
 }
+
+// needsMonthFetch：月历第一格比这一周早，切到月要多取一次。月初几天这一周已经盖住了月历前面那些天，不用取。
+func needsMonthFetch(now time.Time) bool { return home.Since(now, true) < home.WeekStart(now) }
 
 // toMonth 切到月视图，等月历那些天取齐。
 func (h *harness) toMonth() {
@@ -44,8 +51,12 @@ func TestHomeMonthSwitchTogglesViewsAndMeta(t *testing.T) {
 	before := h.fake.Requests("WeekUpdates")
 
 	h.toMonth()
-	if h.fake.Requests("WeekUpdates") != before+1 {
-		t.Errorf("头一次切到月该取一次月历那些天，取了 %d 次", h.fake.Requests("WeekUpdates")-before)
+	want := 0
+	if needsMonthFetch(time.Now()) {
+		want = 1
+	}
+	if n := h.fake.Requests("WeekUpdates") - before; n != want {
+		t.Errorf("头一次切到月该取 %d 次月历那些天，取了 %d 次", want, n)
 	}
 	for _, s := range []string{monthMeta(3), "周一", "周日", strconv.Itoa(int(time.Now().Month())) + " 月的更新日历"} {
 		if !h.tt.HasText(s) {
@@ -83,6 +94,7 @@ func TestHomeMonthCellsAndTray(t *testing.T) {
 	h.connect()
 	h.until("这一周", h.weekLoaded)
 	h.toMonth()
+	h.until("迷你封面", h.monthCovered)
 	if !h.tt.HasText("3 话") {
 		t.Errorf("今天那格没写几话；界面文字 %q", h.tt.Texts())
 	}
@@ -220,6 +232,11 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	})
 	before := h.fake.Requests("WeekUpdates")
 	h.click("月")
+	if !needsMonthFetch(time.Now()) {
+		// 月初切到月不用再取，那就让它重取一次来出错
+		h.until("月历", func() bool { return h.tt.HasText(todayCell()) })
+		h.a.homeStale()
+	}
 	h.until("报错", func() bool { return h.tt.HasText("重试这一周") && !h.a.homePage.week.loading })
 	h.tt.Advance(time.Second)
 	if n := h.fake.Requests("WeekUpdates") - before; n != 1 {
@@ -229,6 +246,59 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	h.until("周视图还在", func() bool {
 		return h.tt.HasText(today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。点开看全部")
 	})
+}
+
+// pinDay 把测试窗口和假服务端的时钟拨到 day 那天上午十点（只能往后拨）。
+func pinDay(h *harness, day time.Time) time.Time {
+	h.t.Helper()
+	at := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
+	if d := at.Sub(h.tt.Now()); d > 0 {
+		h.tt.Advance(d)
+	} else {
+		h.t.Fatalf("拨不回 %v", at)
+	}
+	h.fake.Now = h.tt.Now()
+	return h.tt.Now()
+}
+
+// 下个月 1 号：这一周比月历第一格早，切到月不用再取，月历照样画全
+func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	y, m, _ := h.tt.Now().Date()
+	now := pinDay(h, time.Date(y, m+1, 1, 0, 0, 0, 0, time.Local))
+	if needsMonthFetch(now) {
+		t.Fatalf("%v 的这一周该比月历第一格早", now)
+	}
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	before := h.fake.Requests("WeekUpdates")
+	h.click("月")
+	h.until("月历", func() bool { return h.tt.HasText(todayCellAt(now)) && h.tt.HasText(monthMetaAt(now, 3)) })
+	h.tt.Advance(time.Second)
+	if n := h.fake.Requests("WeekUpdates") - before; n != 0 {
+		t.Errorf("1 号切到月又取了 %d 次", n)
+	}
+}
+
+// 月底那天开着月视图，过了零点进下个月：重取，月历换成下个月的
+func TestHomeMonthRefetchesNextMonth(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	y, m, _ := h.tt.Now().Date()
+	last := pinDay(h, time.Date(y, m+2, 0, 0, 0, 0, 0, time.Local))
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	h.click("月")
+	h.until("这个月", func() bool {
+		return h.weekLoaded() && h.tt.HasText(todayCellAt(last)) && h.tt.HasText(monthMetaAt(last, 3))
+	})
+	before := h.fake.Requests("WeekUpdates")
+	next := pinDay(h, last.AddDate(0, 0, 1))
+	h.until("下个月", func() bool {
+		return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() && h.tt.HasText(todayCellAt(next)) && h.tt.HasText(monthMetaAt(next, 3))
+	})
+	if got, want := h.a.homePage.week.start, home.Since(next, true); got != want {
+		t.Errorf("下个月的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
+	}
 }
 
 // monthCovered：月历里叠着的迷你封面都拿到了。
