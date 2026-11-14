@@ -239,6 +239,7 @@ func (a *app) loadLibrary() {
 			a.startCoverWorkers()
 			a.loadMarks(marks.Later)
 			a.loadMarks(marks.Favorite)
+			a.loadMarks(marks.NSFW)
 		}
 	})
 }
@@ -640,7 +641,7 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.title)
+				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.title), m, hover || menuOn || tile.FocusWithin())
 			}
 			if a.picking {
 				pickDot(c, picked, 8)

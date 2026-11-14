@@ -28,6 +28,8 @@ type config struct {
 	// 回来时提示离开期间更新了的特别关心，见 favorite.go；只是本机的便利，同网页版存在浏览器里
 	LeftAt   int64 `json:"leftAt,omitempty"`
 	LeftUser int   `json:"leftUser,omitempty"`
+	// 书库、更新、历史、浏览里模糊 NSFW 封面，"off" 为关，默认开；同网页版只存在本机
+	NSFWBlur string `json:"nsfwBlur,omitempty"`
 	// 浏览页固定在顶上的图源 id，只存本机
 	PinnedSources []string `json:"pinnedSources,omitempty"`
 	// 离线阅读：保存位置（空着用默认，见 main.go）、占用上限（GB，0 用默认）、读完几天后删本机副本（0 不删）
@@ -99,6 +101,17 @@ func (c *config) setChapterNotice(on bool) {
 		c.ChapterNotice = ""
 	} else {
 		c.ChapterNotice = "off"
+	}
+}
+
+// nsfwBlur 是列表里模糊不模糊 NSFW 封面；没选过时默认开。
+func (c *config) nsfwBlur() bool { return c.NSFWBlur != "off" }
+
+func (c *config) setNSFWBlur(on bool) {
+	if on {
+		c.NSFWBlur = ""
+	} else {
+		c.NSFWBlur = "off"
 	}
 }
 

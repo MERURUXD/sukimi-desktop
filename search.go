@@ -137,7 +137,7 @@ func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaRespons
 	default:
 		h.state, h.more = searchOK, r.FetchSourceManga.HasNextPage
 		for _, n := range r.FetchSourceManga.Mangas {
-			m := a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl))
+			m := a.strayFrom(a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)), h.src.id)
 			h.items = append(h.items, m)
 			h.inLib[n.Id] = n.User.InLibrary
 			h.meta[n.Id] = mangaStatus[n.Status]

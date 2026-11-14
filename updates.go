@@ -333,6 +333,14 @@ func (a *app) mangaRef(id int, title, cover string) *manga {
 	return m
 }
 
+// strayFrom 给图源里搜到的、不在书库的作品记上图源：整个图源标了 NSFW 时它们也算。
+func (a *app) strayFrom(m *manga, source string) *manga {
+	if m.source == "" {
+		m.source = source
+	}
+	return m
+}
+
 // build 把章节按抓取的日子分组，同一天同一部的几话合成一项；
 // 每天里有没读的排前面，同一档保持抓取时间新的在前。
 func (u *updates) build(now time.Time) []updateDay {

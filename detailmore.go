@@ -143,6 +143,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string)) []menuItem {
 			a.openMigration(from)
 		}})
 	}
+	items = append(items, a.nsfwMenuItem(d.m)...)
 	if len(items) > 0 {
 		items = append(items, menuItem{separator: true})
 	}
@@ -261,7 +262,7 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 		}
 	}
 	slices.Sort(idx)
-	pickBar(c, w, len(idx), "话", allPicked, func() {
+	pickBar(c, w, 760, len(idx), "话", allPicked, func() {
 		d.picked = map[int]bool{}
 		if !allPicked {
 			for _, i := range d.rows {
