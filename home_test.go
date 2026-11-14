@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
@@ -526,6 +527,26 @@ func TestHomeFrameTime(t *testing.T) {
 	h.tt.Advance(time.Second)
 	measure("托盘开着：静止重画", func(int) { h.tt.Frame() })
 	measure("托盘开着：每帧滚 2 像素", scroll)
+
+	h.click("月")
+	h.until("月历和封面", func() bool {
+		w := h.a.homePage.week
+		return w.loaded && !w.loading && w.start <= home.MonthStart(h.tt.Now()) && h.monthCovered()
+	})
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	measure("月：静止重画", func(int) { h.tt.Frame() })
+	measure("月：每帧滚 2 像素", scroll)
+	for _, s := range h.tt.Texts() {
+		if strings.Contains(s, "（今天），") && strings.Contains(s, "部更新") {
+			h.click(s)
+			break
+		}
+	}
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	measure("月、托盘开着：静止重画", func(int) { h.tt.Frame() })
+	measure("月、托盘开着：每帧滚 2 像素", scroll)
 }
 
 // weekCovered：这一周宽窗口格子里叠着的封面都拿到了。

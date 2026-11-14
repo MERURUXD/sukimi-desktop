@@ -295,3 +295,53 @@ func TestHomeMonthVisual(t *testing.T) {
 	h = open(false, 860)
 	shot(h, "month-light-narrow.png")
 }
+
+// 月历那些天的更新有多少、取几页、要多久：假服务端放 72 部 × 100 话，按每两话一天往前排。
+// SUKIMI_HOME_PERF=1 go test -run HomeMonthFetchSize -v
+func TestHomeMonthFetchSize(t *testing.T) {
+	if os.Getenv("SUKIMI_HOME_PERF") == "" {
+		t.Skip("只在量耗时时运行")
+	}
+	h := homeHarness(t)
+	h.fake.Mangas, h.fake.Chapters = 72, 100
+	h.tt.SetSize(1280, 900)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	weekReq, weekUps := h.fake.Requests("WeekUpdates"), len(h.a.homePage.week.ups)
+	start := time.Now()
+	before := h.fake.Requests("WeekUpdates")
+	h.click("月")
+	h.until("月历", func() bool {
+		w := h.a.homePage.week
+		return w.loaded && !w.loading && w.start <= home.MonthStart(h.tt.Now())
+	})
+	first := time.Since(start)
+	pages := h.fake.Requests("WeekUpdates") - before
+	t.Logf("周视图：%d 话，%d 页", weekUps, weekReq)
+	t.Logf("头一次切到月：%d 话，%d 页（一页 %d），%.0f ms", len(h.a.homePage.week.ups), pages, weekPage, float64(first.Microseconds())/1000)
+	var weekMs, readsMs []float64
+	for range 5 {
+		start := time.Now()
+		h.a.homeStale()
+		var w, r time.Duration
+		h.until("重取", func() bool {
+			p := h.a.homePage
+			if w == 0 && !p.stale && p.week.loaded && !p.week.loading {
+				w = time.Since(start)
+			}
+			if r == 0 && !p.stale && !p.loading {
+				r = time.Since(start)
+			}
+			return w > 0 && r > 0
+		})
+		weekMs = append(weekMs, float64(w.Microseconds())/1000)
+		readsMs = append(readsMs, float64(r.Microseconds())/1000)
+	}
+	t.Logf("homeStale 后重取 5 次：月历那些天 %v ms；同时取的最近阅读 %v ms", weekMs, readsMs)
+	start = time.Now()
+	for range 20 {
+		h.a.homePage.week.rev++ // 逼着重排月历
+		h.a.weekMonth(h.a.homePage)
+	}
+	t.Logf("排一次月历（%d 话）：%.2f ms", len(h.a.homePage.week.ups), float64(time.Since(start).Microseconds())/1000/20)
+}
