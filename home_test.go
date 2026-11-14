@@ -501,14 +501,31 @@ func TestHomeFrameTime(t *testing.T) {
 		}
 		t.Logf("%s：平均 %.1f ms，最慢 %.1f ms（%d 帧）", name, float64(total.Microseconds())/n/1000, float64(worst.Microseconds())/1000, n)
 	}
-	measure("静止重画", func(int) { h.tt.Frame() })
-	measure("每帧滚 2 像素", func(i int) {
+	scroll := func(i int) {
 		dy := float32(2)
 		if i%2 == 1 {
 			dy = -2
 		}
 		h.tt.Scroll(700, 500, 0, dy)
-	})
+	}
+	measure("静止重画", func(int) { h.tt.Frame() })
+	measure("每帧滚 2 像素", scroll)
+	// 滚到这一周整块露出来，再开一个托盘
+	head, _ := h.tt.Find("这一周分组")
+	h.tt.Wheel(700, 500, 0, head.Y-90)
+	h.tt.Advance(time.Second)
+	measure("这一周：静止重画", func(int) { h.tt.Frame() })
+	measure("这一周：每帧滚 2 像素", scroll)
+	for _, s := range h.tt.Texts() {
+		if strings.HasPrefix(s, today().Name+" 更新：") {
+			h.click(s)
+			break
+		}
+	}
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+	measure("托盘开着：静止重画", func(int) { h.tt.Frame() })
+	measure("托盘开着：每帧滚 2 像素", scroll)
 }
 
 // weekCovered：这一周宽窗口格子里叠着的封面都拿到了。

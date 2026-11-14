@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -282,4 +284,37 @@ func TestHomeWeekRefetchesAfterProgress(t *testing.T) {
 	before := h.fake.Requests("WeekUpdates")
 	h.a.saved(unreadCount{3, 1}, []int{apitest.ChapterID(3, 2)}, func(c *chapter) { c.read = true })
 	h.until("重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
+}
+
+// 动画开着（正式版默认）：托盘弹出后完全不透明、点得到，悬停的格子散开，收起后不留东西
+func TestHomeWeekTrayWithMotion(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.fake.Mangas = 5
+	for id := 4; id <= 5; id++ {
+		h.fake.SetManga(id, apitest.Manga{Title: "虚构作品 " + string(rune('0'+id)), Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
+	}
+	h.connect()
+	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
+	d := today().Name
+	cell := strings.TrimSuffix(h.cellLabel(d+" 更新："), "点开看全部")
+	if !strings.Contains(cell, "等 5 部") {
+		t.Fatalf("更新那格该有五部：%q", cell)
+	}
+	r, _ := h.tt.Find(cell + "点开看全部")
+	h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	h.tt.Advance(time.Second)
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") != "" {
+		saveShot(t, h, "week-light-hover-fan.png")
+	}
+	h.click(cell + "点开看全部")
+	h.tt.Advance(time.Second)
+	h.until("托盘", func() bool { return h.tt.HasText(d+" · 更新") && h.tt.HasText("虚构作品 4，第 2 话") })
+	h.click("收起")
+	h.tt.Advance(time.Second)
+	h.until("收起", func() bool { return !h.tt.HasText(d+" · 更新") && h.tt.HasText(cell+"点开看全部") })
+	h.click(cell + "点开看全部")
+	h.tt.Advance(time.Second)
+	h.click("虚构作品 4，第 2 话")
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 4 })
 }
