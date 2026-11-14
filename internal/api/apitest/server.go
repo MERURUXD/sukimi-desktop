@@ -375,6 +375,17 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data(fmt.Sprintf(`{"chapters":{"totalCount":%d,"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`,
 			len(feed), offset+first < len(feed), strings.Join(out, ",")))
+	case "WeekUpdates":
+		first, offset := int(req.Variables["first"].(float64)), int(req.Variables["offset"].(float64))
+		since, _ := strconv.ParseInt(req.Variables["since"].(string), 10, 64)
+		feed := slices.DeleteFunc(f.feed(), func(c fed) bool { return c.fetched <= since })
+		var out []string
+		for i := offset; i < min(offset+first, len(feed)); i++ {
+			c := feed[i]
+			out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"fetchedAt":"%d","user":{"isRead":%t},"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","user":{"inLibraryAt":"%d"}}}`,
+				c.id, f.chapter(c.id).Name, c.fetched, f.chapter(c.id).Read, c.manga, f.manga(c.manga).Title, c.manga, f.inLibraryAt(c.manga)))
+		}
+		data(fmt.Sprintf(`{"chapters":{"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`, offset+first < len(feed), strings.Join(out, ",")))
 	case "LastUpdate":
 		if f.lastUpdate == 0 {
 			f.lastUpdate = f.now().Add(-3 * time.Hour).UnixMilli()
