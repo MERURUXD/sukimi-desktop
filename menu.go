@@ -126,20 +126,29 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 			close()
 		}
 		panel.Children(func() {
+			// 先把所有项建出来、读完悬停，再建内容：边建边改 hi 的话，指针折返那一帧
+			// 新旧两项会同时亮着，飞到一半的底色就被抢走而瞬移。
+			rows := make([]ui.Element, len(m.items))
 			for i, it := range m.items {
 				if it.separator {
 					ui.Box(c).Height(8)
+					continue
+				}
+				rows[i] = ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, 10).Gap(10).Radius(menuItemR).
+					AlignItems(ui.Center).Justify(ui.Start)
+				if rows[i].Hovered() {
+					m.hi = i
+				}
+			}
+			for i, it := range m.items {
+				if it.separator {
 					continue
 				}
 				fg := t.Text
 				if it.danger {
 					fg = dangerText(t)
 				}
-				item := ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, 10).Gap(10).Radius(menuItemR).
-					AlignItems(ui.Center).Justify(ui.Start)
-				if item.Hovered() {
-					m.hi = i
-				}
+				item := rows[i]
 				item.Children(func() {
 					if m.hi == i {
 						rowSlide(c, m, ui.RGBA(128, 128, 128, 0.16), menuItemR)

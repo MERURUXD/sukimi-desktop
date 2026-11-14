@@ -82,15 +82,20 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 		// 评分这类选项多的放不下时在菜单里滚
 		ui.Scroll(c).Shrink(1).Children(func() {
 			ui.Column(c).Padding(menuPad - 1).Children(func() {
+				// 先建出所有项、读完悬停再上底色：边建边改 hi，指针折返那一帧新旧两项会同时亮着，底色瞬移。
+				rows := make([]ui.Element, len(items))
 				for i, it := range items {
 					if it.gap {
 						ui.Box(c).Height(menuGap)
 					}
-					item := ui.ButtonBase(c.Key(i)).Label(it.label).Checked(it.on).Height(menuItemH).Padding(0, 10).Gap(10).
+					rows[i] = ui.ButtonBase(c.Key(i)).Label(it.label).Checked(it.on).Height(menuItemH).Padding(0, 10).Gap(10).
 						Radius(menuItemR).AlignItems(ui.Center)
-					if item.Hovered() {
+					if rows[i].Hovered() {
 						m.hi = i
 					}
+				}
+				for i, it := range items {
+					item := rows[i]
 					fill := ui.RGBA(128, 128, 128, 0.16)
 					if m.hi == i && !slide {
 						item.Background(fill)
