@@ -124,7 +124,8 @@ func Progress(c Chapter) int {
 	case c.Read:
 		return 100
 	case c.Pages > 0:
-		return min(100, int((float64(c.LastPage+1)/float64(c.Pages))*100+0.5))
+		// 没标读完就不到 100：长的一话读到倒数第二页四舍五入也会成 100，界面会当成读完了
+		return min(99, int((float64(c.LastPage+1)/float64(c.Pages))*100+0.5))
 	}
 	return -1
 }

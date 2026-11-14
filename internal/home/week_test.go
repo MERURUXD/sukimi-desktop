@@ -118,7 +118,8 @@ func TestProgress(t *testing.T) {
 		{Chapter{Pages: 20, LastPage: 7}, 40},
 		{Chapter{Pages: 3, LastPage: 0}, 33},
 		{Chapter{LastPage: 9}, -1},
-		{Chapter{Pages: 5, LastPage: 9}, 100},
+		{Chapter{Pages: 5, LastPage: 9}, 99},     // 没标读完，翻到头也不算读完
+		{Chapter{Pages: 200, LastPage: 198}, 99}, // 99.5% 不能四舍五入成读完
 	}
 	for _, c := range cases {
 		if got := Progress(c.c); got != c.want {

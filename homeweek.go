@@ -190,7 +190,11 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	lanes := a.weekLanes(p)
 	if len(lanes) == 0 {
-		return homeBlock{}, false
+		// 上次是空的、这次重取失败：照样露出报错和重试，不然分不清是没东西还是没取到
+		if wk.err == "" {
+			return homeBlock{}, false
+		}
+		return homeBlock{body: func(c *ui.Context) { a.weekError(c, p) }}, true
 	}
 	partial := home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now)
 	return homeBlock{
@@ -548,7 +552,8 @@ func (a *app) weekTabs(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 				ui.Spacer(c)
 				ui.Text(c, l.CellSub(wk.day)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
-			tiles := a.weekTiles(p, l, entries[:min(cols, len(entries))])
+			// 窄窗口没有托盘，一排放不下的往下接着排，不然多出来的看不到
+			tiles := a.weekTiles(p, l, entries)
 			a.weekTileGrid(c, "weekd:"+l.ID+"-"+strconv.Itoa(wk.day), tiles, cols, tileGapX, tileGapY)
 		})
 	}

@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -317,4 +319,75 @@ func TestHomeWeekTrayWithMotion(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.click("虚构作品 4，第 2 话")
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 4 })
+}
+
+// 窄窗口没有托盘：一天里的作品比一排多时往下接着排，一部都不能丢
+func TestHomeWeekNarrowShowsEveryEntry(t *testing.T) {
+	h := weekHarness(t, 1000, 2400)
+	h.fake.Mangas = 8
+	y, m, d := time.Now().Date()
+	at := time.Date(y, m, d, 10, 0, 0, 0, time.Local).Unix()
+	for id := 4; id <= 8; id++ {
+		h.fake.SetManga(id, apitest.Manga{Title: "读过 " + strconv.Itoa(id), Source: 1, InLibraryAt: 1_700_000_000})
+		h.fake.SetChapter(apitest.ChapterID(id, 1), apitest.Chapter{Order: 1, Name: "第 1 话", PageCount: 10, LastPage: 1, LastReadAt: at})
+	}
+	h.connect()
+	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
+	if cols := tileCols(1000 - pageLeft - shelfRight); cols >= 7 {
+		t.Fatalf("窗口太宽，一排就放得下 %d 部，测不到换行", cols)
+	}
+	for id := 4; id <= 8; id++ {
+		if !h.hasTextLike("读过 "+strconv.Itoa(id)+"，第 1 话", "") {
+			t.Errorf("今天读的「读过 %d」没显示出来；界面文字 %q", id, h.tt.Texts())
+		}
+	}
+}
+
+// 移出书库后这一周要重取：只取书库里的更新，缓存里的不会自己消失
+func TestHomeWeekRefetchesAfterLibraryRemoval(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", h.weekLoaded)
+	before := h.fake.Requests("WeekUpdates")
+	h.a.removeLibrary([]int{3})
+	h.until("移出", func() bool { return h.fake.Requests("RemoveLibraryMangas") == 1 && h.a.mangaByID(3) == nil })
+	h.until("重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
+}
+
+// 上次这一周是空的、这次重取失败：模块不能整个藏起来，要露出报错和重试
+func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	var broken atomic.Bool
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		switch {
+		case op == "WeekUpdates" && broken.Load():
+			return []byte(`{"errors":[{"message":"断了"}]}`)
+		case op == "WeekUpdates" || op == "RecentReads":
+			return emptyNodes(t, body)
+		}
+		return body
+	})
+	h.a.homeStale()
+	h.until("空的一周", func() bool { return h.weekLoaded() && !h.tt.HasText("这一周分组") })
+	broken.Store(true)
+	h.a.homeStale()
+	h.until("报错", func() bool { return h.tt.HasText("重试这一周") })
+}
+
+// emptyNodes 把回包里 chapters 的列表清空、标成没有下一页。
+func emptyNodes(t *testing.T, body []byte) []byte {
+	t.Helper()
+	var r map[string]any
+	if err := json.Unmarshal(body, &r); err != nil {
+		t.Fatal(err)
+	}
+	ch := r["data"].(map[string]any)["chapters"].(map[string]any)
+	ch["nodes"] = []any{}
+	if pi, ok := ch["pageInfo"].(map[string]any); ok {
+		pi["hasNextPage"] = false
+	}
+	out, _ := json.Marshal(r)
+	return out
 }
