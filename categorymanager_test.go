@@ -391,7 +391,8 @@ func TestCategoryManagerOldLibraryCannotRestoreDeletedCategory(t *testing.T) {
 	h.a.confirmCategoryDeletion()
 	categoryManagerDone(h)
 	close(release)
-	h.until("旧书库回调返回", func() bool { return *applied == 2 })
+	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	h.until("旧书库回调返回", func() bool { return *applied >= 2 && !h.a.busy })
 	if h.a.categoryManager.find(1) != nil || slices.Contains(h.a.mangaByID(1).categories, 1) || slices.ContainsFunc(h.a.categories, func(c category) bool { return c.id == 1 }) {
 		t.Fatal("旧书库响应恢复了已删除分类")
 	}

@@ -3946,6 +3946,42 @@ func (v *SetGlobalMetaSetGlobalMetaSetGlobalMetaPayloadMetaGlobalMetaType) GetVa
 	return v.Value
 }
 
+// SetGlobalMetasResponse is returned by SetGlobalMetas on success.
+type SetGlobalMetasResponse struct {
+	SetGlobalMetas *SetGlobalMetasSetGlobalMetasSetGlobalMetasPayload `json:"setGlobalMetas"`
+}
+
+// GetSetGlobalMetas returns SetGlobalMetasResponse.SetGlobalMetas, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetasResponse) GetSetGlobalMetas() *SetGlobalMetasSetGlobalMetasSetGlobalMetasPayload {
+	return v.SetGlobalMetas
+}
+
+// SetGlobalMetasSetGlobalMetasSetGlobalMetasPayload includes the requested fields of the GraphQL type SetGlobalMetasPayload.
+type SetGlobalMetasSetGlobalMetasSetGlobalMetasPayload struct {
+	Metas []SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType `json:"metas"`
+}
+
+// GetMetas returns SetGlobalMetasSetGlobalMetasSetGlobalMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetasSetGlobalMetasSetGlobalMetasPayload) GetMetas() []SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType {
+	return v.Metas
+}
+
+// SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType.Value, and is useful for accessing the field via an interface.
+func (v *SetGlobalMetasSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType) GetValue() string {
+	return v.Value
+}
+
 // SetLibraryCategoriesResponse is returned by SetLibraryCategories on success.
 type SetLibraryCategoriesResponse struct {
 	UpdateMangasCategories *SetLibraryCategoriesUpdateMangasCategoriesUpdateMangasCategoriesPayload `json:"updateMangasCategories"`
@@ -14183,6 +14219,14 @@ func (v *__SetGlobalMetaInput) GetKey() string { return v.Key }
 // GetValue returns __SetGlobalMetaInput.Value, and is useful for accessing the field via an interface.
 func (v *__SetGlobalMetaInput) GetValue() string { return v.Value }
 
+// __SetGlobalMetasInput is used internally by genqlient
+type __SetGlobalMetasInput struct {
+	Metas []MetaInput `json:"metas"`
+}
+
+// GetMetas returns __SetGlobalMetasInput.Metas, and is useful for accessing the field via an interface.
+func (v *__SetGlobalMetasInput) GetMetas() []MetaInput { return v.Metas }
+
 // __SetLibraryCategoriesInput is used internally by genqlient
 type __SetLibraryCategoriesInput struct {
 	Ids    []int `json:"ids"`
@@ -16746,6 +16790,44 @@ func SetGlobalMeta(
 	}
 
 	data_ = &SetGlobalMetaResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SetGlobalMetas.
+const SetGlobalMetas_Operation = `
+mutation SetGlobalMetas ($metas: [MetaInput!]!) {
+	setGlobalMetas(input: {metas:$metas}) {
+		metas {
+			key
+			value
+		}
+	}
+}
+`
+
+// 一次写多个键（特别关心的多选），一个请求要么都写上要么都没写。
+func SetGlobalMetas(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	metas []MetaInput,
+) (data_ *SetGlobalMetasResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetGlobalMetas",
+		Query:  SetGlobalMetas_Operation,
+		Variables: &__SetGlobalMetasInput{
+			Metas: metas,
+		},
+	}
+
+	data_ = &SetGlobalMetasResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

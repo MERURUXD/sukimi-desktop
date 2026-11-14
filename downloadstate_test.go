@@ -23,7 +23,8 @@ func TestDeletedDownloadSurvivesOldLibraryResponse(t *testing.T) {
 	h.a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{2001, 2002}})
 	h.until("删除下载", func() bool { return h.a.downloadSnapshot() > 0 && !h.a.downloadBusy() })
 	close(release)
-	h.until("旧书库回调已执行", func() bool { return *applied == 2 })
+	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	h.until("旧书库回调已执行", func() bool { return *applied >= 2 && !h.a.busy })
 	if h.a.mangas[1].downloaded != 0 {
 		t.Fatal("旧书库响应恢复了下载角标")
 	}

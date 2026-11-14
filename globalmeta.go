@@ -176,6 +176,11 @@ func (a *app) setMark(feature string, id int, value string, done func(error)) {
 	a.writeMarks(feature, []int{id}, &value, done)
 }
 
+// setMarks 给一批作品写同一个值，一个请求写完（多选设特别关心）。
+func (a *app) setMarks(feature string, ids []int, value string, done func(error)) {
+	a.writeMarks(feature, ids, &value, done)
+}
+
 // deleteMarks 删一批标记，没有的键服务端照样当成功。
 func (a *app) deleteMarks(feature string, ids []int, done func(error)) {
 	a.writeMarks(feature, ids, nil, done)
@@ -208,9 +213,16 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		var err error
-		if value != nil {
+		switch {
+		case value != nil && len(keys) == 1:
 			_, err = api.SetGlobalMeta(ctx, s, keys[0], *value)
-		} else {
+		case value != nil:
+			metas := make([]api.MetaInput, len(keys))
+			for i, key := range keys {
+				metas[i] = api.MetaInput{Key: key, Value: *value}
+			}
+			_, err = api.SetGlobalMetas(ctx, s, metas)
+		default:
 			_, err = api.DeleteGlobalMetas(ctx, s, keys)
 		}
 		return func() {
@@ -243,7 +255,10 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 
 // marksChanged 在某功能的标记变了以后同步用到它的页面；fetched 表示是重新读的（不是本机写的）。
 func (a *app) marksChanged(feature string, fetched bool) {
-	if feature == marks.Later {
+	switch feature {
+	case marks.Later:
 		a.syncLater(fetched)
+	case marks.Favorite:
+		a.checkAway()
 	}
 }

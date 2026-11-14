@@ -350,7 +350,7 @@ func (a *app) cardMenu(m *manga, inLib bool) []menuItem {
 		if a.removalConfirmed([]int{m.id}) {
 			remove = "确定移出书库"
 		}
-		items = []menuItem{{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }}}
+		items = append([]menuItem{{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }}}, a.favoriteMenuItem(m.id)...)
 	}
 	items = append(items, a.laterMenuItem(m.id)...)
 	return append(items, menuItem{label: "打开详情", do: func() { a.openDetailFrom(m, a.section) }})

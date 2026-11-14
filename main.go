@@ -117,6 +117,13 @@ func main() {
 			}
 		})
 		mygo.App.OnSecondInstance(func([]string, string) { show() })
+		// 藏到托盘、最小化算离开，重新出现算回来：离开够久就提示期间更新了的特别关心
+		leave := func() { win.Update(a.leaveWindow) }
+		back := func() { win.Update(a.backToWindow) }
+		win.OnHide(leave)
+		win.OnMinimize(leave)
+		win.OnShow(back)
+		win.OnRestore(back)
 		addTray(show)
 		a.start()
 	})

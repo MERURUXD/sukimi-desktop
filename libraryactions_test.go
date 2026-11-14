@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -169,7 +170,8 @@ func TestLibraryAddOldSnapshotCannotRemoveNewMembership(t *testing.T) {
 	h.a.prepareLibraryAdd(m)
 	h.until("新作品加入完成", func() bool { return h.a.libraryAdd == nil && h.a.inLibrary(m) })
 	close(release)
-	h.until("旧书库响应返回", func() bool { return *applied == 4 && !h.a.busy })
+	// 入库后还会重读标记，回来的结果不止 4 个
+	h.until("旧书库响应返回", func() bool { return *applied >= 4 && !h.a.busy })
 	if !h.a.inLibrary(m) || len(h.a.mangas) != 4 {
 		t.Fatal("旧书库快照覆盖了新加入的作品")
 	}
@@ -257,7 +259,8 @@ func TestLibraryCategoryOldSnapshotCannotUndoSavedCategories(t *testing.T) {
 	h.a.changeLibraryCategory([]int{3}, 1, true)
 	h.until("分类保存完成", func() bool { return !h.a.libraryWriting })
 	close(release)
-	h.until("分类旧快照返回", func() bool { return *applied == 2 })
+	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	h.until("分类旧快照返回", func() bool { return *applied >= 2 && !h.a.busy })
 	if !slices.Equal(h.a.mangaByID(3).categories, []int{1}) {
 		t.Fatal("旧书库快照恢复了变更前的分类")
 	}
@@ -374,7 +377,8 @@ func TestLibraryOldQueryCannotUndoBulkMark(t *testing.T) {
 	h.a.markLibrary([]int{1}, true)
 	h.until("标记成功", func() bool { return !h.a.libraryWriting && h.a.mangas[0].unread == 0 })
 	close(release)
-	h.until("旧快照回调已执行", func() bool { return *applied == 2 })
+	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
+	h.until("旧快照回调已执行", func() bool { return *applied >= 2 && !h.a.busy })
 	if h.a.mangas[0].unread != 0 {
 		t.Fatal("旧书库响应覆盖了批量已读结果")
 	}
@@ -386,6 +390,15 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 	h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
 	h.a.loadLibrary()
 	h.until("初始书库", func() bool { return !h.a.busy && len(h.a.mangas) == 3 })
+	// 书库载完会读稍后再看、特别关心的标记，等它们回来，不然会算进各测试要数的结果里
+	h.until("初始标记", func() bool {
+		for _, f := range []string{marks.Later, marks.Favorite} {
+			if !h.a.marksReady(f) || h.a.marks.loads[f].busy {
+				return false
+			}
+		}
+		return true
+	})
 	return h
 }
 

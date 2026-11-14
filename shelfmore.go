@@ -256,7 +256,7 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 		mark,
 		{label: "改分类…", do: func() { a.openCategorySheet([]int{m.id}) }},
 		{label: "下载没读的话", do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
-	}, append(a.laterMenuItem(m.id), pick,
+	}, append(append(a.favoriteMenuItem(m.id), a.laterMenuItem(m.id)...), pick,
 		menuItem{separator: true},
 		menuItem{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }},
 	)...)
@@ -354,6 +354,16 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 				a.togglePicking()
 			}
 			return
+		}
+		allFav := a.allFavorite(ids)
+		favLabel, favIcon := "特别关心", iconStar
+		if allFav {
+			favLabel, favIcon = "取消特别关心", iconStarFill
+		}
+		if a.marksReady(marks.Favorite) {
+			if barAction(c, favLabel, favIcon, false, none, compact).Clicked() {
+				a.setFavorites(ids, !allFav)
+			}
 		}
 		for _, x := range []struct {
 			label, what string

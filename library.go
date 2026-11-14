@@ -24,6 +24,7 @@ type manga struct {
 	unread, downloaded  int
 	added, read         int64 // 加入书库、最近阅读
 	updated             int64 // 最新一话抓到或发布的时间，取较晚的
+	fetched             int64 // 最新一话抓到的时间：特别关心的离开提示只看这个
 	total               int   // 一共几话
 	status              api.MangaStatus
 	source, sourceName  string
@@ -108,11 +109,11 @@ func (m *manga) inCategory(id, defaultID int) bool {
 func (s shelf) apply(all []*manga, defaultID int) []*manga { return s.applyBy(all, defaultID, nil) }
 
 // applyBy 同 apply；added 不是 nil 时「加入时间」按它排（稍后再看按加入稍后再看的时间）。
-// 稍后再看标签传进来的就是那几部，不再按分类筛。
+// 稍后再看、特别关心标签传进来的就是那几部，不再按分类筛。
 func (s shelf) applyBy(all []*manga, defaultID int, added func(*manga) int64) []*manga {
 	q := strings.ToLower(strings.TrimSpace(s.query))
 	category := s.category
-	if category == laterCategory {
+	if category == laterCategory || category == favoriteCategory {
 		category = allCategories
 	}
 	var out []*manga
@@ -237,6 +238,7 @@ func (a *app) loadLibrary() {
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.startCoverWorkers()
 			a.loadMarks(marks.Later)
+			a.loadMarks(marks.Favorite)
 		}
 	})
 }
@@ -296,7 +298,7 @@ func (a *app) pruneCategoryRefs() {
 }
 
 func (a *app) validateLibraryCategory() {
-	if a.shelf.category != laterCategory && !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == a.shelf.category }) {
+	if a.shelf.category != laterCategory && a.shelf.category != favoriteCategory && !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == a.shelf.category }) {
 		a.shelf.category = allCategories
 	}
 }
@@ -324,6 +326,7 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 	// fetchedAt 是秒，uploadDate 是毫秒。
 	if c := n.LatestFetchedChapter; c != nil {
 		m.updated = seconds(c.FetchedAt, false)
+		m.fetched = m.updated
 	}
 	if c := n.LatestUploadedChapter; c != nil {
 		m.updated = max(m.updated, seconds(c.UploadDate, true))
@@ -449,19 +452,28 @@ func (a *app) refreshShelf() {
 		return
 	}
 	def := a.defaultCategory()
-	later := a.laterItems()
-	visible := a.shelf.apply(a.mangas, def)
-	if a.shelf.category == laterCategory {
+	later, favorites := a.laterItems(), a.favoriteItems()
+	var visible []*manga
+	switch a.shelf.category {
+	case laterCategory:
 		times := a.markTimes(marks.Later)
 		visible = a.shelf.applyBy(later, def, func(m *manga) int64 { return times[m.id] })
+	case favoriteCategory:
+		visible = a.shelf.apply(favorites, def)
+	default:
+		visible = a.shelf.apply(a.mangas, def)
 	}
-	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, visible: visible, tabs: a.tabs(def, len(later))}
+	if a.shelf.category != favoriteCategory {
+		// 排序时特别关心置顶，同网页版默认的「特别关心排在最前」；不在书库的标记不算
+		visible = favoritesFirst(visible, a.markTimes(marks.Favorite))
+	}
+	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, visible: visible, tabs: a.tabs(def, len(favorites), len(later))}
 	a.visible = a.cache.visible
 }
 
-// tabs 是书库顶部的分类：全部，再加有作品的分类，最后是稍后再看（later 部）。
-// 只有默认分类、也没有稍后再看时不显示分类。
-func (a *app) tabs(def, later int) []tab {
+// tabs 是书库顶部的分类：全部，再加有作品的分类，最后是特别关心（favorites 部）和稍后再看（later 部）。
+// 只有默认分类、也没有特别关心和稍后再看时不显示分类。
+func (a *app) tabs(def, favorites, later int) []tab {
 	tabs := []tab{{allCategories, "全部 " + strconv.Itoa(len(a.mangas))}}
 	onlyDefault := true
 	for _, c := range a.categories {
@@ -482,11 +494,19 @@ func (a *app) tabs(def, later int) []tab {
 		}
 		tabs = append(tabs, tab{c.id, name + " " + strconv.Itoa(n)})
 	}
-	if later > 0 || a.shelf.category == laterCategory {
+	showFavorite := favorites > 0 || a.shelf.category == favoriteCategory
+	showLater := later > 0 || a.shelf.category == laterCategory
+	if showFavorite || showLater {
 		if onlyDefault {
 			tabs = tabs[:1] // 只有默认分类时它和「全部」一样，不另列
 		}
-		return append(tabs, tab{laterCategory, "稍后再看 " + strconv.Itoa(later)})
+		if showFavorite {
+			tabs = append(tabs, tab{favoriteCategory, "特别关心 " + strconv.Itoa(favorites)})
+		}
+		if showLater {
+			tabs = append(tabs, tab{laterCategory, "稍后再看 " + strconv.Itoa(later)})
+		}
+		return tabs
 	}
 	if onlyDefault {
 		return nil
@@ -558,6 +578,8 @@ func (a *app) libraryView(c *ui.Context) {
 				switch {
 				case a.shelf.category == laterCategory && len(a.laterItems()) == 0:
 					empty = "还没有稍后再看的作品。在作品详情页点时钟按钮，或右键封面加入。"
+				case a.shelf.category == favoriteCategory && len(a.favoriteItems()) == 0:
+					empty = "还没有特别关心的作品。在作品详情页点星标，或右键封面设置。"
 				case a.shelf.category != laterCategory && len(a.mangas) == 0:
 					empty = "书库里还没有作品"
 				}
@@ -862,8 +884,11 @@ func (a *app) libraryTabs(c *ui.Context) {
 		if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Shrink(0).Changed() {
 			a.shelf.category = tabs[i].id
 			a.shelfList.ScrollTo(0, ui.Start)
-			if a.shelf.category == laterCategory {
+			switch a.shelf.category {
+			case laterCategory:
 				a.loadMarks(marks.Later) // 网页版那边加的，切过来时取到
+			case favoriteCategory:
+				a.loadMarks(marks.Favorite)
 			}
 		}
 	}

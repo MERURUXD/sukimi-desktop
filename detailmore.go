@@ -112,6 +112,7 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 	} else {
 		a.addPill(c, d.m)
 	}
+	a.favoritePill(c, d.m)
 	a.laterPill(c, d.m.id)
 	// 迁移要从书库里的那一部开始（功能层要求），不在书库时按钮是灰的
 	inLib := a.inLibrary(d.m)

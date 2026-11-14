@@ -319,7 +319,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			items = append(items, item{"稍后看", &o.later})
 		}
 		if p.favorite {
-			items = append(items, item{"收藏", &o.favorite})
+			items = append(items, item{"特别关心", &o.favorite})
 		}
 		group := func(title string, body func()) {
 			ui.Column(c).Gap(8).Padding(16, 8, 0).Children(func() {

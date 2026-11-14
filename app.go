@@ -143,6 +143,7 @@ type app struct {
 	bookmarks       bookmarkState
 	marks           markState // 稍后再看等作品标记，见 globalmeta.go
 	laterList       laterList
+	awayState       awayState // 离开期间特别关心更新了的提示，见 favorite.go
 	downloadChanges downloadChanges
 	progressChanges progressChanges
 	tracking        *trackingState
@@ -215,7 +216,7 @@ func (a *app) resetSession() {
 	a.removeConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
-	a.marks, a.laterList = markState{}, laterList{}
+	a.marks, a.laterList, a.awayState = markState{}, laterList{}, awayState{}
 	a.progressChanges = progressChanges{}
 	a.tracking = nil
 	a.bangumi = nil
@@ -240,6 +241,7 @@ func (a *app) enterMain() {
 	}
 	a.syncOffline()
 	a.offlineExpire()
+	a.startAway()
 	a.loadLibrary()
 	a.subscribe()
 	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
@@ -396,6 +398,7 @@ func (a *app) mainView(c *ui.Context) {
 		a.sourcePrefsSheet(c)
 		a.migrationSheetView(c)
 		b := root.LayoutBounds()
+		a.awayView(c, b.W)
 		a.menuView(c, b.W, b.H)
 		a.sweepMenus()
 		a.readerCover(c, b.W, b.H)

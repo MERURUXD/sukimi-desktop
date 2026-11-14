@@ -24,6 +24,10 @@ type config struct {
 	// 新章节提醒的基线：提醒到的最新一话的抓取时间（秒，同 fetchedAt，是服务端的钟）。
 	// 0 表示这台服务端还没记过，头一次只记不提醒
 	NoticeSince int64 `json:"noticeSince,omitempty"`
+	// 上次离开（窗口藏起、最小化、退出）的时间（秒，本机的钟）和当时的账号，
+	// 回来时提示离开期间更新了的特别关心，见 favorite.go；只是本机的便利，同网页版存在浏览器里
+	LeftAt   int64 `json:"leftAt,omitempty"`
+	LeftUser int   `json:"leftUser,omitempty"`
 	// 浏览页固定在顶上的图源 id，只存本机
 	PinnedSources []string `json:"pinnedSources,omitempty"`
 	// 离线阅读：保存位置（空着用默认，见 main.go）、占用上限（GB，0 用默认）、读完几天后删本机副本（0 不删）

@@ -46,6 +46,7 @@ var quitWait = 2 * time.Second
 
 // readyToQuit 在程序要退出时调用，返回假就先不退：进度写完或超时后由 finishQuit 再退一次。
 func (a *app) readyToQuit() bool {
+	a.leaveWindow()
 	switch a.quitting {
 	case quitDone:
 		return true

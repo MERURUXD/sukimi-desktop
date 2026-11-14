@@ -78,8 +78,8 @@ func (a *app) connect() {
 				a.off = &offlineState{store: local}
 			}
 			if a.cfg.Server != addr {
-				// 提醒的基线是上一台服务端的钟，换了就重新记
-				a.cfg.Server, a.cfg.NoticeSince = addr, 0
+				// 提醒的基线是上一台服务端的钟，换了就重新记；离开时间对的是上一台的特别关心
+				a.cfg.Server, a.cfg.NoticeSince, a.cfg.LeftAt = addr, 0, 0
 				a.saveConfig()
 			}
 			switch {
