@@ -74,12 +74,19 @@ type Group[T any] struct {
 
 // ByDay 按天、再按作品分组：每天里一部只占一项，项按最新那条的时间排，最新的在前；超出这一周的丢掉。
 func ByDay[T any](records []T, at func(T) int64, manga func(T) int, now time.Time) [WeekDays][]Group[T] {
+	var days [WeekDays][]Group[T]
+	copy(days[:], groupDays(records, at, manga, func(t int64) int { return DayIndex(t, now) }, WeekDays))
+	return days
+}
+
+// groupDays 是 ByDay 的底子：day 把时间换成第几格（-1 丢掉），共 n 格。
+func groupDays[T any](records []T, at func(T) int64, manga func(T) int, day func(int64) int, n int) [][]Group[T] {
 	sorted := slices.Clone(records)
 	slices.SortStableFunc(sorted, func(a, b T) int { return cmp.Compare(at(b), at(a)) })
-	var days [WeekDays][]Group[T]
+	days := make([][]Group[T], n)
 	for _, r := range sorted {
-		d := DayIndex(at(r), now)
-		if d < 0 {
+		d := day(at(r))
+		if d < 0 || d >= n {
 			continue
 		}
 		id := manga(r)
@@ -166,22 +173,32 @@ const (
 
 func updateLane(id, name string, ups []Update, now time.Time) Lane {
 	l := Lane{ID: id, Name: name, Kind: Updates}
-	for d, groups := range ByDay(ups, func(u Update) int64 { return u.At }, func(u Update) int { return u.Manga }, now) {
-		for _, g := range groups {
-			e := Entry{Manga: g.Manga, Chapter: g.Items[0].Chapter, Chapters: len(g.Items)}
-			for _, u := range g.Items {
-				if !u.Read {
-					e.Unread++
-				}
-			}
-			l.Days[d] = append(l.Days[d], e)
-		}
+	for d, groups := range ByDay(ups, updateAt, updateManga, now) {
+		l.Days[d] = updateEntries(groups)
 		// 没读完的排在前面，同一类里仍按时间（网页版 updateLane）
 		slices.SortStableFunc(l.Days[d], func(a, b Entry) int {
 			return cmp.Compare(boolInt(a.Done()), boolInt(b.Done()))
 		})
 	}
 	return l
+}
+
+func updateAt(u Update) int64  { return u.At }
+func updateManga(u Update) int { return u.Manga }
+
+// updateEntries 把一天里按作品分好的更新换成格子里的项：当天几话、几话没读、最新那话。
+func updateEntries(groups []Group[Update]) []Entry {
+	var out []Entry
+	for _, g := range groups {
+		e := Entry{Manga: g.Manga, Chapter: g.Items[0].Chapter, Chapters: len(g.Items)}
+		for _, u := range g.Items {
+			if !u.Read {
+				e.Unread++
+			}
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func boolInt(b bool) int {
@@ -230,9 +247,11 @@ func (l Lane) Empty() bool {
 }
 
 // Chapters 是第 day 天的新章节话数；阅读的行是 0。
-func (l Lane) Chapters(day int) int {
+func (l Lane) Chapters(day int) int { return chapters(l.Days[day]) }
+
+func chapters(entries []Entry) int {
 	n := 0
-	for _, e := range l.Days[day] {
+	for _, e := range entries {
 		n += e.Chapters
 	}
 	return n
@@ -273,17 +292,24 @@ func (l Lane) CellSub(day int) string {
 	return strconv.Itoa(l.Chapters(day)) + " 话新章节"
 }
 
-// Split 把一格分成没读完的和读完了的（更新的行；阅读的行都算没读完）。格子里已经没读完的在前。
+// Split 把一格分成没读完的和读完了的（更新的行；阅读的行都算没读完）。
 func (l Lane) Split(day int) (open, done []Entry) {
-	d := l.Days[day]
 	if l.Kind == Reads {
-		return d, nil
+		return l.Days[day], nil
 	}
-	i := slices.IndexFunc(d, Entry.Done)
-	if i < 0 {
-		return d, nil
+	return SplitDone(l.Days[day])
+}
+
+// SplitDone 把一天的更新分成没读完的和读完了的，各自保持原来的先后。
+func SplitDone(entries []Entry) (open, done []Entry) {
+	for _, e := range entries {
+		if e.Done() {
+			done = append(done, e)
+		} else {
+			open = append(open, e)
+		}
 	}
-	return d[:i], d[i:]
+	return open, done
 }
 
 // TrayMeta 是托盘标题下面的小字：「N 部 · M 话 · K 部没读完 / 都读完了」或「读了 N 部」。
@@ -291,12 +317,17 @@ func (l Lane) TrayMeta(day int) string {
 	if l.Kind == Reads {
 		return l.CellSub(day)
 	}
-	open, _ := l.Split(day)
+	return UpdatesMeta(l.Days[day])
+}
+
+// UpdatesMeta 是一天更新的托盘副文：「N 部 · M 话 · K 部没读完 / 都读完了」。
+func UpdatesMeta(entries []Entry) string {
+	open, _ := SplitDone(entries)
 	left := "都读完了"
 	if len(open) > 0 {
 		left = strconv.Itoa(len(open)) + " 部没读完"
 	}
-	return strconv.Itoa(len(l.Days[day])) + " 部 · " + strconv.Itoa(l.Chapters(day)) + " 话 · " + left
+	return strconv.Itoa(len(entries)) + " 部 · " + strconv.Itoa(chapters(entries)) + " 话 · " + left
 }
 
 // Summary 是「这一周」标题右边的副文：新章节几话、读了几部；更早几天不全时注明。

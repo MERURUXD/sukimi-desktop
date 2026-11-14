@@ -370,7 +370,7 @@ func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
 		return body
 	})
 	h.a.homeStale()
-	h.until("空的一周", func() bool { return h.weekLoaded() && !h.tt.HasText("这一周分组") })
+	h.until("空的一周", func() bool { return h.weekLoaded() && h.tt.HasText("这七天没有新章节，也没有阅读记录") })
 	broken.Store(true)
 	h.a.homeStale()
 	h.until("报错", func() bool { return h.tt.HasText("重试这一周") })

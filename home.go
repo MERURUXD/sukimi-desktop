@@ -54,12 +54,18 @@ type homeRead struct {
 
 func (a *app) openHome() *homePage {
 	if p := a.homePage; p != nil {
+		w := &p.week
 		// 过了零点，这一周换了一天：重取更新，格子也挪一天
-		if p.week.want != 0 && p.week.want != home.WeekStart(a.now) {
+		if w.asOf != 0 && w.asOf != home.WeekStart(a.now) {
 			p.stale = true
 		}
-		if p.stale && !p.loading && !p.week.loading {
+		w.monthSeen = w.monthSeen || w.mode == monthMode
+		switch {
+		case p.stale && !p.loading && !w.loading:
 			a.loadHome(p)
+		case !p.stale && w.want != home.Since(a.now, w.monthSeen):
+			// 头一次换到月视图：起点提前到月历第一格，只重取更新；取坏了不在这里一直重试，等用户点重试
+			a.loadWeek(p)
 		}
 		return p
 	}
