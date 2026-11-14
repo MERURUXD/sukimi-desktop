@@ -35,10 +35,10 @@ type homePage struct {
 	cur     int  // 页头在显示第几部
 	opening int  // 正在打开的那话
 	seed    string
-	batch   int     // 随机推荐换了几批
-	wide    bool    // 上一帧模块区排得下两列；页头的高也跟着它
-	barW    float32 // 进度那一行的宽：窄窗口里收短，右端不压到右上角那张清楚的封面
-	rowKeys []string
+	batch   int      // 随机推荐换了几批
+	wide    bool     // 上一帧模块区排得下两列；页头的高也跟着它
+	barW    float32  // 进度那一行的宽：窄窗口里收短，右端不压到右上角那张清楚的封面
+	keys    []string // 这一帧列表里各项的键，和 homeView 画的一一对应
 	week    homeWeek
 	stats   homeStats
 	list    ui.ListState
@@ -74,13 +74,10 @@ func (a *app) openHome() *homePage {
 	// 随机推荐每次启动换一个种子，同一次运行里切走再回来还是同一批（网页版每次打开页面换种子）
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36)}
 	p.list.Key = func(i int) any {
-		switch k := i - 1; {
-		case i == 0:
-			return "head"
-		case k < len(p.rowKeys):
-			return p.rowKeys[k]
+		if i < len(p.keys) {
+			return p.keys[i]
 		}
-		return "foot"
+		return i
 	}
 	a.homePage = p
 	a.loadHome(p)
@@ -189,24 +186,27 @@ func (a *app) homeView(c *ui.Context) {
 	}
 	p.barW = min(homeBarW, max(box.LayoutBounds().W-artW-24-pageLeft, 200))
 	rows := a.homeRows(p, max(w, 0), cols)
-	p.rowKeys = p.rowKeys[:0]
+	// 列表的每一项：页头、模块的一行行、最底下留白
+	type item struct {
+		key  string
+		view func()
+	}
+	items := []item{{"head", func() {
+		ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Children(func() {
+			pageTitle(c, "首页", "")
+			a.homeHero(c, p)
+		})
+	}}}
 	for _, r := range rows {
-		p.rowKeys = append(p.rowKeys, r.key)
+		items = append(items, item{r.key, func() { a.homeRowView(c, r, cols) }})
+	}
+	items = append(items, item{"foot", func() { ui.Box(c).Height(72) }})
+	p.keys = p.keys[:0]
+	for _, it := range items {
+		p.keys = append(p.keys, it.key)
 	}
 	box.Children(func() {
-		ui.List(c, &p.list, 1+len(rows)+1, func(i int) {
-			switch k := i - 1; {
-			case i == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Children(func() {
-					pageTitle(c, "首页", "")
-					a.homeHero(c, p)
-				})
-			case k < len(rows):
-				a.homeRowView(c, rows[k], cols)
-			default:
-				ui.Box(c).Height(72)
-			}
-		}).TrackScroll(&p.scroll).Fill()
+		ui.List(c, &p.list, len(items), func(i int) { items[i].view() }).TrackScroll(&p.scroll).Fill()
 	})
 }
 
