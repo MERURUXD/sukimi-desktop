@@ -309,11 +309,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if m.Description != "" {
 			desc = m.Description
 		}
-		genre := `["奇幻","日常"]`
-		if len(m.Genre) > 0 {
-			b, _ := json.Marshal(m.Genre)
-			genre = string(b)
-		}
+		genre := genreJSON(m)
 		chapters := f.chapters(id)
 		lastRead := "null"
 		for _, c := range chapters {
@@ -770,4 +766,13 @@ func hsv(h, s, v float64) (uint8, uint8, uint8) {
 		r, g, b = v, p, q
 	}
 	return uint8(r * 255), uint8(g * 255), uint8(b * 255)
+}
+
+// genreJSON 是作品的题材：默认「奇幻」「日常」，演示数据用作品自己的。
+func genreJSON(m Manga) string {
+	if len(m.Genre) == 0 {
+		return `["奇幻","日常"]`
+	}
+	b, _ := json.Marshal(m.Genre)
+	return string(b)
 }

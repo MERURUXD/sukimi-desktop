@@ -260,6 +260,7 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 func (a *app) librarySettings(c *ui.Context) {
 	a.categorySettings(c)
 	a.libraryUpdateSettings(c)
+	a.tagManager(c)
 }
 
 func (a *app) sourceSettings(c *ui.Context) {

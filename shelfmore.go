@@ -18,6 +18,7 @@ type shelfFilter struct {
 	status  int    // 见 statusFilters
 	shelved int    // 见 shelvedFilters
 	sources string // 选中的图源 id，排好序用逗号连起来（shelf 要能直接比较）；空是全部
+	tags    string // 按标签筛：一行一个「1 名字」（包含）或「2 名字」（排除），排好序；空是不限
 }
 
 var (
@@ -37,6 +38,9 @@ func (f shelfFilter) active() int {
 		}
 	}
 	if f.sources != "" {
+		n++
+	}
+	if f.tags != "" {
 		n++
 	}
 	return n
@@ -67,6 +71,9 @@ func (f shelfFilter) pass(m *manga) bool {
 	if f.shelved == 1 && !m.shelved || f.shelved == 2 && m.shelved {
 		return false
 	}
+	if f.tags != "" && !marks.MatchTags(m.filterTags, f.tagPicks()) {
+		return false
+	}
 	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
 }
 
@@ -85,8 +92,57 @@ func (f *shelfFilter) toggleSource(id string) {
 	f.sources = strings.Join(ids, ",")
 }
 
+// tagPicks 是筛选里选中的标签：名字 → 1 包含、2 排除。
+func (f shelfFilter) tagPicks() map[string]int {
+	out := map[string]int{}
+	for _, line := range strings.Split(f.tags, "\n") {
+		if pick, name, ok := strings.Cut(line, " "); ok {
+			out[name], _ = strconv.Atoi(pick)
+		}
+	}
+	return out
+}
+
+// cycleTag 把一个标签从不限换到包含、再到排除、再回不限，同网页版的三态。
+func (f *shelfFilter) cycleTag(name string) {
+	picks := f.tagPicks()
+	picks[name] = (picks[name] + 1) % 3
+	var lines []string
+	for k, v := range picks {
+		if v != 0 {
+			lines = append(lines, strconv.Itoa(v)+" "+k)
+		}
+	}
+	slices.Sort(lines)
+	f.tags = strings.Join(lines, "\n")
+}
+
 func (f shelfFilter) hasSource(id string) bool {
 	return f.sources != "" && slices.Contains(strings.Split(f.sources, ","), id)
+}
+
+// shelfTags 是书库里出现过的标签（合并了自建标签、归一过的）和各自的部数，多的在前；部数相同按名字。
+func (a *app) shelfTags() []marks.TagCount {
+	var out []marks.TagCount
+	at := map[string]int{}
+	for _, m := range a.mangas {
+		for _, name := range m.filterTags {
+			k := strings.ToLower(name)
+			if i, ok := at[k]; ok {
+				out[i].Count++
+				continue
+			}
+			at[k] = len(out)
+			out = append(out, marks.TagCount{Name: name, Count: 1})
+		}
+	}
+	slices.SortFunc(out, func(x, y marks.TagCount) int {
+		if x.Count != y.Count {
+			return y.Count - x.Count
+		}
+		return naturalCompare(x.Name, y.Name)
+	})
+	return out
 }
 
 // shelfSources 是书库里出现过的图源，按名字排。
@@ -158,6 +214,19 @@ func (a *app) filterPanel(c *ui.Context) {
 					capsuleTabs(c.Key("shelved"), &d.shelved, shelvedFilters...).Label("搁置").AlignSelf(ui.Start)
 				})
 			}
+			if tags := a.shelfTags(); len(tags) > 0 {
+				// 点一下包含、再点排除、再点不限；包含的满足任一，排除的一个都不能有
+				picks := d.tagPicks()
+				group("标签", func() {
+					ui.Row(c).Gap(8).Wrap().Children(func() {
+						for _, tg := range tags {
+							if triChip(c, tg.Name, picks[tg.Name]).Clicked() {
+								d.cycleTag(tg.Name)
+							}
+						}
+					})
+				})
+			}
 			if srcs := a.shelfSources(); len(srcs) > 1 {
 				// 图源可多选：没选只是普通胶囊，选了带勾、底色加深、字变实；一个都不选是全部
 				group("图源", func() {
@@ -217,6 +286,30 @@ func chip(c *ui.Context, label string, on bool) ui.Element {
 			return
 		}
 		ui.Text(c, label).FontSize(fontBody).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+	})
+	return b
+}
+
+// triChip 是三态的筛选胶囊：pick 0 不限、1 包含（带勾）、2 排除（带划掉的眼睛，字变淡）。
+func triChip(c *ui.Context, label string, pick int) ui.Element {
+	t := c.Theme()
+	state := []string{"", "，包含", "，排除"}[pick]
+	b := ui.ButtonBase(c.Key("tri"+label)).Label(label+state).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
+	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+	if pick != 0 {
+		bg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
+	}
+	b.Background(bg).Children(func() {
+		switch pick {
+		case 1:
+			ui.Icon(c, iconCheck).Size(11, 11)
+			ui.Text(c, label).FontSize(fontBody).FontWeight(600).SingleLine()
+		case 2:
+			ui.Icon(c, iconEyeOff).Size(12, 12)
+			ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+		default:
+			ui.Text(c, label).FontSize(fontBody).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+		}
 	})
 	return b
 }

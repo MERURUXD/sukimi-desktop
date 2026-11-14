@@ -50,24 +50,32 @@ func (d *detail) pick(i int, shift bool) {
 	d.anchor = i
 }
 
-// tagRow 是标签胶囊和「来自」图源：标签点了去全局搜索它，图源名点了进图源。
-// 只占一行，放不下的标签被裁掉，完整的在「更多」面板里。
+// tagRow 是标签胶囊、「编辑标签」和「来自」图源：标签点了去全局搜索它，图源名点了进图源。
+// 标签是来源标签去掉隐藏的再加自己加的（见 tags.go），只占一行，放不下的被裁掉，完整的在「更多」面板里。
 func (a *app) tagRow(c *ui.Context, d *detail) {
 	t := c.Theme()
-	if len(d.genres) == 0 && d.source == "" {
-		return
-	}
-	ui.Row(c).Gap(6).Margin(6, 0, 0, 0).AlignItems(ui.Center).ClipX().Children(func() {
-		for _, g := range d.genres {
-			b := ui.ButtonBase(c.Key("tag"+g)).Label("搜索标签 "+g).Height(24).Padding(0, 10).Radius(12).Shrink(0).Background(fillColor(t)).
-				Children(func() { ui.Text(c, g).FontSize(fontSmall).SingleLine() })
-			if b.Hovered() {
-				b.Background(ui.RGBA(128, 128, 128, 0.24))
+	tags := a.shownTags(d.m.id, d.genres)
+	ui.Row(c).Gap(6).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(1).MinWidth(0).ClipX().Children(func() {
+			for _, g := range tags {
+				b := ui.ButtonBase(c.Key("tag"+g)).Label("搜索标签 "+g).Height(24).Padding(0, 10).Radius(12).Shrink(0).Background(fillColor(t)).
+					Children(func() { ui.Text(c, g).FontSize(fontSmall).SingleLine() })
+				if b.Hovered() {
+					b.Background(ui.RGBA(128, 128, 128, 0.24))
+				}
+				if b.Clicked() {
+					a.searchInput = g
+					a.startSearch()
+				}
 			}
-			if b.Clicked() {
-				a.searchInput = g
-				a.startSearch()
-			}
+		})
+		edit := ui.ButtonBase(c.Key("edittags")).Label("编辑标签").Tooltip("编辑标签").Size(24, 24).Radius(12).Center().Shrink(0).
+			Background(fillColor(t)).Children(func() { ui.Icon(c, iconPencil).Size(11, 11) })
+		if edit.Hovered() {
+			edit.Background(ui.RGBA(128, 128, 128, 0.24))
+		}
+		if edit.Clicked() {
+			d.tags = tagEditor{open: true}
 		}
 		if d.source == "" {
 			return

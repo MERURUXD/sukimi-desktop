@@ -143,9 +143,12 @@ type app struct {
 	bookmarks       bookmarkState
 	marks           markState // 稍后再看等作品标记，见 globalmeta.go
 	laterList       laterList
-	awayState       awayState // 离开期间特别关心更新了的提示，见 favorite.go
-	nsfwRevealed    bool      // Shift + H 临时显示全部 NSFW，不保存，见 nsfw.go
-	toastNext       string    // 后台写完要弹的提示，下一帧弹出（见 shelve.go）
+	awayState       awayState  // 离开期间特别关心更新了的提示，见 favorite.go
+	nsfwRevealed    bool       // Shift + H 临时显示全部 NSFW，不保存，见 nsfw.go
+	toastNext       string     // 后台写完要弹的提示，下一帧弹出（见 shelve.go）
+	tagQueue        []tagWrite // 排队等发的标签写入，见 tags.go
+	tagBusy         bool
+	tagManage       tagManage
 	downloadChanges downloadChanges
 	progressChanges progressChanges
 	tracking        *trackingState
@@ -219,6 +222,7 @@ func (a *app) resetSession() {
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
+	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
 	a.progressChanges = progressChanges{}
 	a.tracking = nil
 	a.bangumi = nil

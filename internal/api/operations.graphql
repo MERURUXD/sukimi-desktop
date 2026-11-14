@@ -51,6 +51,7 @@ fragment LibraryMangaFields on MangaType {
   thumbnailUrl
   author
   artist
+  genre
   categories {
     nodes {
       id

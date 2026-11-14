@@ -22,6 +22,8 @@ type manga struct {
 	search              string // 小写的书名和作者，搜索用
 	categories          []int  // 用户的分类，不含搁置分类
 	shelved             bool   // 在搁置分类里，见 shelve.go
+	genre               []string
+	filterTags          []string // 筛选用的标签，见 indexTags
 	unread, downloaded  int
 	added, read         int64 // 加入书库、最近阅读
 	updated             int64 // 最新一话抓到或发布的时间，取较晚的
@@ -238,6 +240,7 @@ func (a *app) loadLibrary() {
 			a.loadMarks(marks.Later)
 			a.loadMarks(marks.Favorite)
 			a.loadMarks(marks.NSFW)
+			a.loadMarks(marks.Tags)
 		}
 	})
 }
@@ -271,7 +274,7 @@ func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, downloadRe
 		delete(a.removedLibrary, fresh.id)
 	}
 	a.mangas, a.categories = mangas, cats
-	a.libraryRev++
+	a.indexTags()
 	a.pruneCategoryRefs()
 	a.validateLibraryCategory()
 }
@@ -316,6 +319,7 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 	}
 	m.author = strings.Join(slices.DeleteFunc([]string{deref(n.Author), deref(n.Artist)}, func(s string) bool { return s == "" }), " / ")
 	m.search = strings.ToLower(m.title + "\n" + m.author)
+	m.genre = n.Genre
 	cats := n.Categories.Nodes
 	m.categories, m.shelved = shelfSplit(len(cats), func(i int) int { return cats[i].Id }, func(i int) bool { return isShelfCategory(cats[i].Meta) })
 	if c := n.User.LastReadChapter; c != nil {

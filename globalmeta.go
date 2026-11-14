@@ -33,6 +33,8 @@ type markState struct {
 	timesRev int
 	nsfw     marks.NSFWMarks // nsfwMarks 的结果，rev 变了重算
 	nsfwRev  int
+	tags     map[int]marks.TagEdit // tagEdits 的结果，rev 变了重算
+	tagsRev  int
 }
 
 type markLoad struct {
@@ -276,5 +278,7 @@ func (a *app) marksChanged(feature string, fetched bool) {
 		a.syncLater(fetched)
 	case marks.Favorite:
 		a.checkAway()
+	case marks.Tags:
+		a.indexTags()
 	}
 }
