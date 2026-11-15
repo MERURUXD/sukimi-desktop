@@ -173,6 +173,10 @@ type homeTile struct {
 	badge string
 	bar   bool
 	pct   int
+	// 这一周托盘里的：match 是从叠放飞来的那几张的身份（其余为 nil），没有的第 order 格从小一点淡入，字晚一点淡入
+	match  any
+	motion weekMotion
+	order  int
 }
 
 // homeTiles 排一排 cols 张封面，不够的空着，格子和排满时一样宽。
@@ -214,9 +218,12 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 		if hover || menuOn {
 			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
 		}
+		weekTileCover(c, cover, x)
 		from = cover.Bounds()
 		a.flyingTo(m, false, slot, cover)
-		ui.Column(c).Gap(2).MinWidth(0).Children(func() {
+		text := ui.Column(c).Gap(2).MinWidth(0)
+		enterPose(c, text, x.motion, ui.Pose{Fade: 1}, weekTextFade)
+		text.Children(func() {
 			name := ui.Text(c, m.title).FontSize(fontTitle).FontWeight(600).SingleLine()
 			if x.week {
 				name.FontSize(fontBody)
