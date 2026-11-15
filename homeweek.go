@@ -56,6 +56,11 @@ type homeWeek struct {
 	// 托盘每换一次（点开、换一格、收起）moves 加一；构建时看到它变了，就从那一帧起算动效的时间（weekmotion.go）
 	moves, movesSeen int
 	movedAt          time.Time
+	// 封面飞的两头（weekmotion.go）：叠放的每张上一帧排在哪；这次展开托盘里飞来的那几张排在哪（排过了叠放那张才藏）；
+	// 刚收起时托盘里那几张在哪，叠放的从那里飞回
+	stackAt  map[weekCoverMatch]stackFrom
+	tileAt   map[weekCoverMatch]ui.Rect
+	backFrom map[weekCoverMatch]ui.Rect
 
 	month     home.Month
 	monthKey  weekLanesKey
@@ -70,6 +75,7 @@ func (w *homeWeek) setTray(cell weekCell) {
 	if cell != w.tray {
 		w.tray = cell
 		w.moves++
+		w.backFrom, w.tileAt = w.tileAt, nil
 	}
 }
 
@@ -398,16 +404,18 @@ func boolF(b bool) float32 {
 
 // weekStack 叠最多三张迷你封面：第一张在最上面，后两张往右错开、转一点；悬停时散开（网页版 wk-k）。
 // 设计稿每张带投影，CPU 上画 21 格 × 3 张的模糊投影每帧多十毫秒左右，不画；转开的角度已经分得出层次。
-// 展开时这几张飞进了托盘，原位不留：一个 Match 同一时间只能有一个元素。
+// 展开时这几张飞进了托盘，原位不留；托盘里那张排好之前（头一帧）先留着，免得空一帧。
 func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entries []home.Entry, fan float32, open, hover bool) {
 	t := c.Theme()
-	n := min(weekStack, len(entries))
-	if open {
-		n = 0
-	}
+	w := &p.week
+	mo := w.motion(c)
 	reduce := c.Preferences().ReduceMotion
-	for k := n - 1; k >= 0; k-- {
+	for k := min(weekStack, len(entries)) - 1; k >= 0; k-- {
 		e := entries[k]
+		key := weekCoverMatch{l.ID, day, e.Manga}
+		if _, flown := w.tileAt[key]; open && (reduce || flown) {
+			continue
+		}
 		m := a.weekManga(p, e.Manga)
 		x := float32(k) * lerp(14, 24, fan)
 		deg := float32(k) * lerp(3, 7, fan)
@@ -416,10 +424,7 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 		if deg != 0 {
 			cover.Rotate(deg)
 		}
-		if !reduce {
-			// 只认 Colors：悬停散开时 Left、Rotate 每帧都在变，交给 Transition 会拖在后面
-			cover.Transition(ui.ElementTransition{Match: weekCoverMatch{l.ID, day, e.Manga}, Fly: true, Animation: &weekFlySpring, Colors: true})
-		}
+		weekStackCover(c, w, cover, key, deg, mo)
 		cover.Children(func() {
 			if img := a.cover(m); img != nil {
 				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover)
@@ -468,21 +473,32 @@ func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 	if d.week {
 		key = "tray:" + d.slot // 换一格是另一只托盘：旧的淡出、新的进来，各自的封面各飞各的
 	}
-	tray := navGlass(ui.Column(c.Key(key)).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, left).
-		Padding(20, 22, 24, 22).Radius(sheetR)).Label(d.title)
+	tray := ui.Column(c.Key(key)).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, left).
+		Padding(20, 22, 24, 22).Radius(sheetR).Label(d.title)
 	head := func(e ui.Element) {}
+	glass := func() {}
 	switch {
 	case !d.week:
+		navGlass(tray)
 		popIn(c, tray.TransformOrigin(0.5, 0), 0.98, -8, ui.ElementTransition{})
-	case !c.Preferences().ReduceMotion:
-		// 只淡入淡出，不缩放：玻璃跟着缩放要重新采样背后；收起时留一份不占位置的拷贝淡出，下面的内容同时往上收
+	case c.Preferences().ReduceMotion:
+		navGlass(tray)
+	default:
+		// 玻璃单独一层淡入，不带着里面的东西：飞来的封面一路都是实的，标题、其余格子各按各的晚一点淡入。
+		// 只淡不缩放：玻璃跟着缩放要重新采样背后。收起时整只留一份不占位置的拷贝淡出，下面的内容同时往上收
+		tray.Border(1, ui.Transparent) // 占住玻璃那 1 DIP 的边，排版和不分层时一样
 		tray.Transition(ui.ElementTransition{Colors: true, Exit: &ui.Motion{}, ExitDuration: weekTrayExit, ExitEase: flightEase})
-		enterPose(c, tray, d.motion, ui.Pose{Fade: 1}, weekFade)
+		glass = func() {
+			// 绝对定位的默认画在流里的兄弟之上，压到 -1 才在内容底下
+			g := navGlass(ui.Box(c).Absolute().Top(-1).Left(-1).Right(-1).Bottom(-1).Radius(sheetR).ZIndex(-1))
+			enterPose(c, g, d.motion, ui.Pose{Fade: 1}, weekFade)
+		}
 		headFade := weekFade
 		headFade.Delay = weekHeadDelay
 		head = func(e ui.Element) { enterPose(c, e, d.motion, ui.Pose{Fade: 1}, headFade) }
 	}
 	tray.Children(func() {
+		glass()
 		bar := ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(0, 0, 18, 0)
 		head(bar)
 		bar.Children(func() {
@@ -512,7 +528,7 @@ func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 						x := &tiles[i]
 						x.motion, x.order = d.motion, first+i
 						if d.match != nil {
-							x.match = d.match(x.m.id)
+							x.match, x.wk = d.match(x.m.id), &p.week
 						}
 					}
 				}

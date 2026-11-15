@@ -143,6 +143,39 @@ func TestWeekTrayCoverFliesAndModulesFollow(t *testing.T) {
 	}
 }
 
+// 飞到一半滚动窗口：封面跟着内容一起走，不在后面追着晃（实机反馈过）。同样点开两次，一次中途滚一下，
+// 再过一帧两次的红封面上下差的正好是内容滚过的距离
+func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
+	at := func(scroll float32) (red ui.Rect, head float32) {
+		h, cell := weekMotionHarness(t, false)
+		h.tt.SetSize(1280, 1000)
+		h.tt.Advance(time.Second)
+		h.click(cell + "点开看全部")
+		h.tt.Move(1270, 990) // 指针别停在格子上：悬停的封面会抬起 3
+		h.tt.Advance(80 * time.Millisecond)
+		if scroll != 0 {
+			h.tt.Wheel(1270, 990, 0, scroll)
+		}
+		h.tt.Advance(60 * time.Millisecond)
+		red, ok := h.redBox()
+		if !ok {
+			t.Fatal("中途找不到红封面")
+		}
+		r, _ := h.tt.Find("这一周分组")
+		return red, r.Y
+	}
+	still, stillY := at(0)
+	moved, movedY := at(120)
+	scrolled := stillY - movedY
+	if scrolled < 60 {
+		t.Fatalf("没滚动起来：%v", scrolled)
+	}
+	// 旧的按窗口坐标追目标时，内容滚了 84 封面只挪 6；跟着内容走的差几像素以内
+	if d := still.Y - moved.Y - scrolled; d > 5 || d < -5 {
+		t.Errorf("内容滚了 %v，封面只挪了 %v：飞的封面没跟着内容走", scrolled, still.Y-moved.Y)
+	}
+}
+
 // 收起：托盘那一帧就脱离排版（文字没了、格子回到「点开看全部」），下面的模块再弹回去，封面飞回叠放
 func TestWeekTrayCloseLeavesLayoutFirst(t *testing.T) {
 	h, cell := weekMotionHarness(t, false)
@@ -173,6 +206,45 @@ func TestWeekTrayCloseLeavesLayoutFirst(t *testing.T) {
 	}
 	if h.tt.FramePending() {
 		t.Error("收起停下后还在要帧")
+	}
+}
+
+// 托盘开着、封面整个露在窗口里，点进详情再返回：首页停在原处，托盘那格还在原来的位置（实机反馈过被拉到下面）
+func TestWeekTrayDetailBackKeepsScroll(t *testing.T) {
+	h, _ := weekMotionHarness(t, false)
+	h.tt.SetSize(1280, 900)
+	h.tt.Advance(time.Second)
+	d := today().Name
+	h.click(h.cellLabel(d + " 最近阅读："))
+	h.tt.Advance(time.Second)
+	head, _ := h.tt.Find(d + " · 最近阅读")
+	h.tt.Wheel(700, 500, 0, head.Y-120)
+	h.tt.Advance(time.Second)
+	tile := ""
+	for _, s := range h.tt.Texts() {
+		if len(s) > len("虚构作品") && s[:len("虚构作品")] == "虚构作品" && bytes.ContainsRune([]byte(s), '，') {
+			tile = s
+			break
+		}
+	}
+	if tile == "" {
+		t.Fatalf("托盘里找不到格子；界面文字 %q", h.tt.Texts())
+	}
+	before, _ := h.tt.Find(tile)
+	if before.Y < 0 || before.Y+before.H > 900 {
+		t.Fatalf("格子 %v 没整个露在窗口里", before)
+	}
+	h.tt.Move(1, 899)
+	h.click(tile)
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.tt.Advance(time.Second)
+	h.click("返回首页")
+	h.until("回到首页", func() bool { return h.a.detail == nil && h.tt.HasText(tile) })
+	for _, step := range []time.Duration{0, 100 * time.Millisecond, time.Second} {
+		h.tt.Advance(step)
+		if after, ok := h.tt.Find(tile); !ok || after.Y != before.Y {
+			t.Fatalf("返回后 %v 那格从 %v 挪到了 %v（找到 %v）", step, before.Y, after.Y, ok)
+		}
 	}
 }
 
