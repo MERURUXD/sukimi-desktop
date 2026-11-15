@@ -55,6 +55,12 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 		t.Error("进编辑没收起这一周的托盘")
 	}
 	for _, m := range homeModules {
+		if m.off {
+			if _, ok := h.tt.Access("把「" + m.title + "」加回首页"); !ok {
+				t.Errorf("默认藏起的 %q 不在藏起来的那排", m.title)
+			}
+			continue
+		}
 		for _, label := range []string{"「" + m.title + "」往前挪", "「" + m.title + "」往后挪", "藏起「" + m.title + "」"} {
 			if _, ok := h.tt.Access(label); !ok {
 				t.Errorf("编辑时没有 %q", label)
@@ -103,8 +109,7 @@ func TestHomeEditMovesAndPersists(t *testing.T) {
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
-	ids := homeModuleIDs()
-	first, last := "「"+homeModules[0].title+"」往前挪", "「"+homeModules[len(ids)-1].title+"」往后挪"
+	first, last := "「这一周」往前挪", "「下载」往后挪"
 	for _, label := range []string{first, last} {
 		if b, ok := h.tt.Access(label); !ok || !b.Disabled {
 			t.Errorf("%q 应是用不了的：%+v", label, b)
@@ -120,7 +125,7 @@ func TestHomeEditMovesAndPersists(t *testing.T) {
 	}
 	h.click("「好久没看」往前挪")
 	h.tt.Frame()
-	if want := []string{"week", "stale", "stats", "later", "random", "downloads"}; !slices.Equal(h.a.cfg.Home.Order, want) {
+	if want := []string{"week", "stale", "stats", "later", "random", "downloads", "month"}; !slices.Equal(h.a.cfg.Home.Order, want) {
 		t.Fatalf("挪完存下的顺序 %v，想要 %v", h.a.cfg.Home.Order, want)
 	}
 	stale, _ = h.tt.Find("好久没看分组")
@@ -153,7 +158,7 @@ func TestHomeEditHidesRestoresAndResets(t *testing.T) {
 	h.enterHomeEdit()
 	h.click("藏起「好久没看」")
 	h.tt.Frame()
-	if l := h.a.cfg.Home; !slices.Equal(l.Hidden, []string{"stale"}) || l.Order[len(l.Order)-1] != "stale" {
+	if l := h.a.cfg.Home; !slices.Equal(l.Hidden, []string{"month", "stale"}) || l.Order[len(l.Order)-1] != "stale" {
 		t.Fatalf("藏起后存下 %+v", l)
 	}
 	if h.tt.HasText("好久没看分组") || !h.tt.HasText("藏起来的") {
@@ -170,7 +175,7 @@ func TestHomeEditHidesRestoresAndResets(t *testing.T) {
 	}
 	h.click("把「好久没看」加回首页")
 	h.tt.Frame()
-	if l := h.a.cfg.Home; !slices.Equal(l.Hidden, []string{"week"}) {
+	if l := h.a.cfg.Home; !slices.Equal(l.Hidden, []string{"month", "week"}) {
 		t.Fatalf("加回后藏着的 %v", l.Hidden)
 	}
 	if got, want := h.homeOrder(), []string{"stats", "later", "random", "downloads", "stale"}; !slices.Equal(got, want) {
@@ -189,7 +194,7 @@ func TestHomeEditHidesRestoresAndResets(t *testing.T) {
 	if b := loadConfig(filepath.Dir(h.a.cfg.path)); b.Home.Order != nil || b.Home.Hidden != nil {
 		t.Errorf("恢复默认没存进文件：%+v", b.Home)
 	}
-	if got := h.homeOrder(); !slices.Equal(got, homeModuleIDs()) {
+	if got := h.homeOrder(); !slices.Equal(got, homeDefaults().Visible()) {
 		t.Errorf("恢复默认后顺序 %v", got)
 	}
 }
@@ -198,11 +203,11 @@ func TestHomeEditHideAllKeepsWayBack(t *testing.T) {
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
-	for _, m := range homeModules {
-		h.click("藏起「" + m.title + "」")
+	for _, id := range homeDefaults().Visible() {
+		h.click("藏起「" + homeModuleByID(id).title + "」")
 		h.tt.Frame()
 	}
-	if got := h.a.cfg.Home.Hidden; !slices.Equal(got, homeModuleIDs()) {
+	if got := h.a.cfg.Home.Hidden; !slices.Equal(got, append([]string{"month"}, homeDefaults().Visible()...)) {
 		t.Fatalf("全藏起后 %v", got)
 	}
 	h.homeBottom()

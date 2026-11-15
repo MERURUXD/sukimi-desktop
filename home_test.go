@@ -532,7 +532,7 @@ func TestHomeFrameTime(t *testing.T) {
 	measure("托盘开着：静止重画", func(int) { h.tt.Frame() })
 	measure("托盘开着：每帧滚 2 像素", scroll)
 
-	h.click("月")
+	h.showMonth()
 	h.until("月历和封面", func() bool {
 		w := h.a.homePage.week
 		return w.loaded && !w.loading && w.start <= home.MonthStart(h.tt.Now()) && h.monthCovered()

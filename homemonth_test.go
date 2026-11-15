@@ -31,19 +31,28 @@ func monthMetaAt(now time.Time, n int) string {
 // needsMonthFetch：月历第一格比这一周早，切到月要多取一次。月初几天这一周已经盖住了月历前面那些天，不用取。
 func needsMonthFetch(now time.Time) bool { return home.Since(now, true) < home.WeekStart(now) }
 
-// toMonth 切到月视图，等月历那些天取齐。
+// showMonth 把本月更新加回首页，排在最前，免得在这一周下面滚出窗口。
+func (h *harness) showMonth() {
+	h.post(func() { h.a.setHomeLayout(home.Layout{Order: []string{"month", "week"}}) })
+}
+
+// toMonth 加回本月更新，等月历那些天取齐。
 func (h *harness) toMonth() {
 	h.t.Helper()
-	h.click("月")
+	h.showMonth()
 	h.until("月历", func() bool { return h.weekLoaded() && h.tt.HasText(todayCell()) })
 }
 
-func TestHomeMonthSwitchTogglesViewsAndMeta(t *testing.T) {
+// 本月更新默认藏起；加回后和这一周共用一份更新，只把起点提前一次，两块同时在
+func TestHomeMonthModuleSharesUpdates(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
+	if h.tt.HasText("本月更新分组") || h.tt.HasText("按周或按月看") {
+		t.Errorf("本月更新该默认藏起、这一周不再有周 / 月切换；界面文字 %q", h.tt.Texts())
+	}
 	if got := h.a.homePage.week.start; got != home.WeekStart(time.Now()) {
-		t.Errorf("没看月视图时就从 %v 起取，该只取这一周", time.Unix(got, 0))
+		t.Errorf("本月更新藏着时就从 %v 起取，该只取这一周", time.Unix(got, 0))
 	}
 	weekCell := today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。"
 	h.click(weekCell + "点开看全部")
@@ -56,36 +65,27 @@ func TestHomeMonthSwitchTogglesViewsAndMeta(t *testing.T) {
 		want = 1
 	}
 	if n := h.fake.Requests("WeekUpdates") - before; n != want {
-		t.Errorf("头一次切到月该取 %d 次月历那些天，取了 %d 次", want, n)
+		t.Errorf("加回本月更新该取 %d 次月历那些天，取了 %d 次", want, n)
 	}
-	for _, s := range []string{monthMeta(3), "周一", "周日", strconv.Itoa(int(time.Now().Month())) + " 月的更新日历"} {
+	for _, s := range []string{"本月更新分组", monthMeta(3), "周一", "周日", strconv.Itoa(int(time.Now().Month())) + " 月的更新日历",
+		"这一周分组", "新章节 3 话 · 读了 3 部", weekCell + "已展开"} {
 		if !h.tt.HasText(s) {
-			t.Errorf("月视图没有 %q；界面文字 %q", s, h.tt.Texts())
+			t.Errorf("两块该同时在，没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
-	}
-	if h.tt.HasText(weekCell+"点开看全部") || h.tt.HasText(weekCell+"已展开") || h.tt.HasText(today().Name+" · 更新") {
-		t.Error("切到月，周视图的格子或托盘还在")
 	}
 	if got, want := h.a.homePage.week.start, home.Since(time.Now(), true); got != want {
 		t.Errorf("月视图的更新从 %v 起，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
 
+	// 再藏起、加回，不再重取
 	fetched := h.fake.Requests("WeekUpdates")
-	h.click("周")
-	h.until("周视图", func() bool { return h.tt.HasText(weekCell + "点开看全部") })
-	if !h.tt.HasText("新章节 3 话 · 读了 3 部") || h.tt.HasText(monthMeta(3)) {
-		t.Errorf("切回周，副文没换回来；界面文字 %q", h.tt.Texts())
-	}
-	if h.tt.HasText(today().Name + " · 更新") {
-		t.Error("切回周，之前的托盘又开着")
-	}
-	h.click("月")
-	h.until("又到月", func() bool { return h.tt.HasText(todayCell()) })
-	h.click("周")
-	h.until("又回周", func() bool { return h.tt.HasText(weekCell + "点开看全部") })
+	h.post(func() { h.a.setHomeLayout(home.Hide(h.a.cfg.Home, homeDefaults(), "month")) })
+	h.until("藏起", func() bool { return !h.tt.HasText("本月更新分组") })
+	h.showMonth()
+	h.until("又加回", func() bool { return h.tt.HasText(todayCell()) })
 	h.tt.Advance(time.Second)
 	if n := h.fake.Requests("WeekUpdates"); n != fetched {
-		t.Errorf("周、月来回切，又取了 %d 次更新", n-fetched)
+		t.Errorf("本月更新藏起又加回，又取了 %d 次更新", n-fetched)
 	}
 }
 
@@ -219,7 +219,7 @@ func TestHomeMonthRefetches(t *testing.T) {
 	}
 }
 
-// 月视图取坏了：露出报错和重试，模块不消失，切回周的分段还在
+// 本月更新取坏了：两块都露出报错和重试，模块不消失，这一周留着上一份
 func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -231,21 +231,22 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 		return body
 	})
 	before := h.fake.Requests("WeekUpdates")
-	h.click("月")
+	h.showMonth()
 	if !needsMonthFetch(time.Now()) {
-		// 月初切到月不用再取，那就让它重取一次来出错
+		// 月初加回不用再取，那就让它重取一次来出错
 		h.until("月历", func() bool { return h.tt.HasText(todayCell()) })
 		h.a.homeStale()
 	}
-	h.until("报错", func() bool { return h.tt.HasText("重试这一周") && !h.a.homePage.week.loading })
+	h.until("报错", func() bool {
+		return h.tt.HasText("重试本月更新") && h.tt.HasText("重试这一周") && !h.a.homePage.week.loading
+	})
 	h.tt.Advance(time.Second)
 	if n := h.fake.Requests("WeekUpdates") - before; n != 1 {
 		t.Errorf("取坏了自己又试了：取了 %d 次", n)
 	}
-	h.click("周")
-	h.until("周视图还在", func() bool {
-		return h.tt.HasText(today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。点开看全部")
-	})
+	if !h.tt.HasText(today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。点开看全部") {
+		t.Errorf("取坏了，这一周的上一份没留着；界面文字 %q", h.tt.Texts())
+	}
 }
 
 // pinDay 把测试窗口和假服务端的时钟拨到 day 那天上午十点（只能往后拨）。
@@ -272,7 +273,7 @@ func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
 	h.connect()
 	h.until("这一周", h.weekLoaded)
 	before := h.fake.Requests("WeekUpdates")
-	h.click("月")
+	h.showMonth()
 	h.until("月历", func() bool { return h.tt.HasText(todayCellAt(now)) && h.tt.HasText(monthMetaAt(now, 3)) })
 	h.tt.Advance(time.Second)
 	if n := h.fake.Requests("WeekUpdates") - before; n != 0 {
@@ -287,7 +288,7 @@ func TestHomeMonthRefetchesNextMonth(t *testing.T) {
 	last := pinDay(h, time.Date(y, m+2, 0, 0, 0, 0, 0, time.Local))
 	h.connect()
 	h.until("这一周", h.weekLoaded)
-	h.click("月")
+	h.showMonth()
 	h.until("这个月", func() bool {
 		return h.weekLoaded() && h.tt.HasText(todayCellAt(last)) && h.tt.HasText(monthMetaAt(last, 3))
 	})
@@ -337,11 +338,11 @@ func TestHomeMonthVisual(t *testing.T) {
 		h.tt.SetDark(dark)
 		h.connect()
 		h.until("这一周", func() bool { return h.homeLoaded() && h.weekLoaded() })
-		h.click("月")
+		h.showMonth()
 		h.until("月历和封面", func() bool {
 			return h.weekLoaded() && h.a.homePage.week.start <= home.MonthStart(h.tt.Now()) && h.monthCovered()
 		})
-		head, _ := h.tt.Find("这一周分组")
+		head, _ := h.tt.Find("本月更新分组")
 		h.tt.Wheel(700, 500, 0, head.Y-90)
 		h.tt.Move(1, 899)
 		h.tt.Advance(2 * time.Second)
@@ -380,7 +381,7 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	weekReq, weekUps := h.fake.Requests("WeekUpdates"), len(h.a.homePage.week.ups)
 	start := time.Now()
 	before := h.fake.Requests("WeekUpdates")
-	h.click("月")
+	h.showMonth()
 	h.until("月历", func() bool {
 		w := h.a.homePage.week
 		return w.loaded && !w.loading && w.start <= home.MonthStart(h.tt.Now())
@@ -416,8 +417,8 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	t.Logf("排一次月历（%d 话）：%.2f ms", len(h.a.homePage.week.ups), float64(time.Since(start).Microseconds())/1000/20)
 }
 
-// 这七天什么都没有时，标题和「周 / 月」还在，能切到月历；从月切回空的周也还能再切回来
-func TestHomeWeekEmptyKeepsMonthSwitch(t *testing.T) {
+// 这七天什么都没有时，这一周留着标题写明没有，不整块消失
+func TestHomeWeekEmptyShowsMessage(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
 	h.until("首页", h.homeLoaded)
@@ -429,10 +430,6 @@ func TestHomeWeekEmptyKeepsMonthSwitch(t *testing.T) {
 	})
 	h.a.homeStale()
 	h.until("空的一周", func() bool {
-		return h.weekLoaded() && h.tt.HasText("这一周分组") && h.tt.HasText("这七天没有新章节，也没有阅读记录") && h.tt.HasText("按周或按月看")
+		return h.weekLoaded() && h.tt.HasText("这一周分组") && h.tt.HasText("这七天没有新章节，也没有阅读记录")
 	})
-	h.click("月")
-	h.until("月历", func() bool { return h.a.homePage.week.mode == 1 && h.tt.HasText("按周或按月看") })
-	h.click("周")
-	h.until("回到周", func() bool { return h.a.homePage.week.mode == 0 && h.tt.HasText("按周或按月看") })
 }

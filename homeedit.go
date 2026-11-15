@@ -11,7 +11,7 @@ import (
 // 藏起的排在底下能加回，另有「恢复默认」。每一步都马上存进本机配置；编辑状态本身不存。
 
 // homeLayout 是按配置排好的布局：坏值、旧值都排得出（home.Normalize）。
-func (a *app) homeLayout() home.Layout { return home.Normalize(a.cfg.Home, homeModuleIDs()) }
+func (a *app) homeLayout() home.Layout { return home.Normalize(a.cfg.Home, homeDefaults()) }
 
 func (a *app) setHomeLayout(l home.Layout) {
 	a.cfg.Home = l
@@ -66,7 +66,7 @@ const homeEditHintPull = 28 // 说明和第一行模块之间
 
 // homeEditButtons 是编辑时模块标题行右边的前移、后移、藏起。挪动只在没藏的模块里对调，头一个不能前移、最后一个不能后移。
 func (a *app) homeEditButtons(c *ui.Context, m homeModule) {
-	ids := homeModuleIDs()
+	ids := homeDefaults()
 	v := a.homeLayout().Visible()
 	ui.Row(c).Gap(2).Shrink(0).Children(func() {
 		homeEditIcon(c, "editUp", "「"+m.title+"」往前挪", iconUp, len(v) > 0 && v[0] == m.id, func() {
@@ -108,7 +108,7 @@ func (a *app) homeHiddenRow(c *ui.Context, hidden []string) {
 				Children(func() {
 					ui.Icon(c, iconPlus).Size(14, 14)
 					ui.Text(c, m.title).FontSize(fontBody).SingleLine()
-				}).OnClick(func() { a.setHomeLayout(home.Restore(a.cfg.Home, homeModuleIDs(), id)) })
+				}).OnClick(func() { a.setHomeLayout(home.Restore(a.cfg.Home, homeDefaults(), id)) })
 		}
 	})
 }

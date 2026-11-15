@@ -61,7 +61,7 @@ func (a *app) openHome() *homePage {
 		if w.asOf != 0 && w.asOf != home.WeekStart(a.now) {
 			p.stale = true
 		}
-		w.monthSeen = w.monthSeen || w.mode == monthMode
+		w.monthSeen = w.monthSeen || a.homeShows("month")
 		switch {
 		case p.stale && !p.loading && !w.loading:
 			a.loadHome(p)
@@ -81,6 +81,7 @@ func (a *app) openHome() *homePage {
 		return i
 	}
 	a.homePage = p
+	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
 	a.loadHome(p)
 	a.homeLazy(p)
 	return p

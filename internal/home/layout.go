@@ -19,8 +19,10 @@ type Layout struct {
 // Normalize 让坏值、旧值也排得出：不认识的、重复的 id 去掉，缺的放回默认位置，
 // 接在默认顺序里排它前面、又已经在的那个后面，前面都没有就放最前。后加的模块（如这一周）
 // 这样在存过顺序的人那里也出现在该在的地方，而不是补到最后（网页版 normalizeHomeOrder 把它们放最前）。
-// ids 是全部模块的默认顺序。
-func Normalize(l Layout, ids []string) Layout {
+// def 是默认布局：Order 是全部模块的默认顺序，Hidden 是默认藏起的。默认藏起的模块只要存下的顺序里还没有它
+// （没存过、上一版还没有它、刚恢复默认），就一并藏起；用户加回过的已在顺序里，不再藏。
+func Normalize(l Layout, def Layout) Layout {
+	ids := def.Order
 	known := func(list []string) []string {
 		var out []string
 		for _, id := range list {
@@ -31,6 +33,12 @@ func Normalize(l Layout, ids []string) Layout {
 		return out
 	}
 	order := known(l.Order)
+	hidden := known(l.Hidden)
+	for _, id := range def.Hidden {
+		if !slices.Contains(order, id) && !slices.Contains(hidden, id) {
+			hidden = append(hidden, id)
+		}
+	}
 	for i, id := range ids {
 		if slices.Contains(order, id) {
 			continue
@@ -44,7 +52,7 @@ func Normalize(l Layout, ids []string) Layout {
 		}
 		order = slices.Insert(order, at, id)
 	}
-	return Layout{Order: order, Hidden: known(l.Hidden)}
+	return Layout{Order: order, Hidden: hidden}
 }
 
 // Pack 把要显示的模块按顺序排成一行行：一列时一个一行；两列时整宽的独占一行，
@@ -82,8 +90,8 @@ func stored(visible, hidden []string) Layout {
 }
 
 // Move 把 id 和没藏起来的里前一个（d < 0）或后一个（d > 0）对调；已经在头上、尾上，或藏着、不认识的不动。
-func Move(l Layout, ids []string, id string, d int) Layout {
-	l = Normalize(l, ids)
+func Move(l Layout, def Layout, id string, d int) Layout {
+	l = Normalize(l, def)
 	v := l.Visible()
 	i := slices.Index(v, id)
 	j := i + 1
@@ -97,8 +105,8 @@ func Move(l Layout, ids []string, id string, d int) Layout {
 }
 
 // Hide 藏起 id，排在藏起来的最后。
-func Hide(l Layout, ids []string, id string) Layout {
-	l = Normalize(l, ids)
+func Hide(l Layout, def Layout, id string) Layout {
+	l = Normalize(l, def)
 	if !slices.Contains(l.Order, id) || slices.Contains(l.Hidden, id) {
 		return stored(l.Visible(), l.Hidden)
 	}
@@ -107,8 +115,8 @@ func Hide(l Layout, ids []string, id string) Layout {
 
 // Restore 把藏起来的 id 加回来，接在没藏的最后：加回的那块出现在页面最底下，就在点它的地方上面，
 // 不会跳回中间某处让人找（同设计稿）。
-func Restore(l Layout, ids []string, id string) Layout {
-	l = Normalize(l, ids)
+func Restore(l Layout, def Layout, id string) Layout {
+	l = Normalize(l, def)
 	if !slices.Contains(l.Hidden, id) {
 		return stored(l.Visible(), l.Hidden)
 	}
