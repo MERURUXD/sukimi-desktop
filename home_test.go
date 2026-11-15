@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -466,6 +467,47 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	h.until("书库的稍后再看", func() bool {
 		return h.a.section == sectionLib && h.a.shelf.category == laterCategory && h.a.detail == nil
 	})
+}
+
+// 滚动首页时页头不能每帧在 CPU 上重画一张遮罩：mygo 的遮罩按元素落在像素格里的小数位置记缓存，
+// 滚轮滑动时页头每帧落在不同的小数位置，每帧要重画一张遮罩、再传一张纹理，真显卡上每帧多近十毫秒。
+// 这里比较按整像素滚和按小数像素滚每帧分配的内存（Tester 的 CPU 光栅本身每帧就分配几兆，只看两者的差）：
+// 多层 Masks 重画时小数像素那边每帧多一兆半以上，不重画时差不多。
+// 只守得住多层 Masks；单道渐变遮罩的重画发生在 GPU 后端建遮罩纹理时，Tester 量不到，所以页头的淡出用着色器效果。
+func TestHomeScrollKeepsHeroMask(t *testing.T) {
+	h := homeHarness(t)
+	h.tt.SetSize(1280, 900)
+	h.connect()
+	h.until("首页和页头封面", func() bool {
+		r, ok := h.a.homePage.current()
+		return h.homeLoaded() && ok && h.a.homeManga(r).image != nil
+	})
+	h.tt.Move(1, 899)
+	h.tt.Advance(2 * time.Second)
+	const n = 20
+	perFrame := func(dy float32) uint64 {
+		scroll := func() {
+			for range n {
+				h.tt.Scroll(700, 500, 0, dy)
+			}
+		}
+		scroll() // 先热身
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		scroll()
+		runtime.ReadMemStats(&after)
+		return (after.TotalAlloc - before.TotalAlloc) / n
+	}
+	whole := perFrame(1)
+	frac := perFrame(0.37)
+	if y := h.a.homePage.scroll.Y; y < 2*n*(1+0.37)-0.01 {
+		t.Fatalf("没滚动：滚到 %.2f", y)
+	}
+	t.Logf("每帧分配：整像素 %d KB，小数像素 %d KB", whole>>10, frac>>10)
+	if frac > whole+768<<10 {
+		t.Errorf("按小数像素滚动时每帧比整像素多分配 %d KB，页头的遮罩多半在每帧重画", (frac-whole)>>10)
+	}
 }
 
 // 首页每帧耗时（Tester 的 CPU 光栅，1280×900，演示素材；玻璃不在 CPU 上模拟着色器）：SUKIMI_HOME_PERF=1 go test -run HomeFrameTime -v

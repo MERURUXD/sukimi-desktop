@@ -7,6 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 // 首页（用户 11-14 定按「首页模块版」做）：页头是继续阅读，同一张封面重度模糊铺成一条、
@@ -383,7 +384,6 @@ func (a *app) homeBackdrop(c *ui.Context, w float32) {
 		k.A = uint8(alpha * 255)
 		return k
 	}
-	black := ui.RGB(0, 0, 0)
 	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
 		ui.Box(c).Absolute().Top(top).Left(0).Right(0).Height(bandH).Clip().IgnoreInput(true).Children(func() {
 			// 模糊图比那一条大一圈（同设计稿：宽 120%、高 160%，居中）。σ 64 的模糊画在缩小四倍的盒子里再放大回来：
@@ -392,11 +392,11 @@ func (a *app) homeBackdrop(c *ui.Context, w float32) {
 			ui.Box(c).Absolute().Left(w/2-bw/2).Top(bandH/2-bh/2).Size(bw, bh).
 				Transform(ui.Scaling(homeBlurShrink, homeBlurShrink)).Blur(64 / homeBlurShrink).Opacity(0.95).
 				Children(func() { ui.Image(c, img).Fill().Fit(ui.Cover) })
-			// 清楚的那张往左、往下淡出，侧栏底下只剩模糊的
-			ui.Box(c).Absolute().Top(0).Right(0).Size(artW, bannerH).Masks(
-				ui.Mask{Image: ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{{Color: ui.Transparent, At: 0}, {Color: black, At: 0.34}}}, Composite: ui.MaskIntersect},
-				ui.Mask{Image: ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{{Color: black, At: 0.58}, {Color: ui.Transparent, At: 1}}}},
-			).Children(func() { a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false) })
+			// 清楚的那张往左、往下淡出，侧栏底下只剩模糊的。淡出用着色器效果在显卡上乘，不用渐变遮罩：
+			// 遮罩（多层 Masks 和带遮罩的裁剪）都先在 CPU 上画成一张遮罩图，缓存按盒子落在像素格里的小数位置记，
+			// 滚轮滑动时每帧都落在新位置，每帧重画再传纹理，真显卡上页头露着时一帧多出近十毫秒（TestHomeScrollKeepsHeroMask）
+			ui.Box(c).Absolute().Top(0).Right(0).Size(artW, bannerH).Effect(homeArtFade.Effect(shader.Options{})).
+				Children(func() { a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false) })
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
 				{Color: tone(0.5), At: 0}, {Color: tone(0.42), At: 0.4}, {Color: tone(0), At: sideEnd}}})
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
@@ -406,3 +406,14 @@ func (a *app) homeBackdrop(c *ui.Context, w float32) {
 }
 
 const homeBlurShrink = 4
+
+// 页头清楚封面的两道淡出：左边 0–34% 由透明到实，底部最后 42% 由实到透明（原先两道渐变遮罩的 0.34 与 0.58–1），两道相乘
+var homeArtFade = shader.MustCompile(`package main
+
+func ColorEffect(pos vec2, color vec4) vec4 {
+	s := rectSize()
+	ax := clamp(pos.x/(0.34*s.x), 0, 1)
+	ay := clamp((s.y-pos.y)/(0.42*s.y), 0, 1)
+	return color * (ax * ay)
+}
+`)
