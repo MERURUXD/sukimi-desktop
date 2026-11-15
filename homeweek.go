@@ -425,18 +425,29 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 		m := a.weekManga(p, e.Manga)
 		x := float32(k) * lerp(14, 24, fan)
 		deg := float32(k) * lerp(3, 7, fan)
-		cover := ui.Box(c).Absolute().Left(x).Top(float32(k)*3).Size(weekCoverW, weekCoverH).Radius(miniR).Clip().
+		// 旋转的圆角裁剪在 D3D11 上会逐帧生成 CPU 遮罩，普通封面的圆角直接画在图片上。
+		cover := ui.Box(c).Absolute().Left(x).Top(float32(k)*3).Size(weekCoverW, weekCoverH).Radius(miniR).
 			Background(t.Surface).TransformOrigin(0.5, 0.5)
 		if deg != 0 {
 			cover.Rotate(deg)
 		}
 		weekStackCover(c, w, cover, key, deg, mo)
+		blurred := !hover && a.nsfwBlurred(m)
+		if blurred {
+			// 隐私模糊会放大图片，仍需裁剪以免溢出。
+			cover.Clip()
+		}
 		cover.Children(func() {
 			if img := a.cover(m); img != nil {
-				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover)
+				art := ui.Image(c, img).Fill().Fit(ui.Cover)
+				if blurred {
+					blurNSFWImage(art)
+				} else {
+					art.Radius(miniR)
+				}
 			}
 			if l.Kind == home.Updates && e.Done() {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(readVeil(t))
+				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(miniR).Background(readVeil(t))
 			}
 		})
 	}
