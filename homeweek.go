@@ -61,6 +61,7 @@ type homeWeek struct {
 	stackAt  map[weekCoverMatch]stackFrom
 	tileAt   map[weekCoverMatch]ui.Rect
 	backFrom map[weekCoverMatch]ui.Rect
+	backLane string // 刚收起的托盘是哪一行的：飞回的封面要压过下面几行
 
 	month     home.Month
 	monthKey  weekLanesKey
@@ -73,9 +74,9 @@ func (w *homeWeek) closeTray() { w.setTray(weekCell{}); w.monthTray = time.Time{
 
 func (w *homeWeek) setTray(cell weekCell) {
 	if cell != w.tray {
+		w.backFrom, w.tileAt, w.backLane = w.tileAt, nil, w.tray.lane
 		w.tray = cell
 		w.moves++
-		w.backFrom, w.tileAt = w.tileAt, nil
 	}
 }
 
@@ -290,7 +291,12 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 	open, openDay, isOpen := p.week.openCell(lanes)
 	m := p.week.motion(c)
 	lane := func(l home.Lane) {
-		ui.Column(c.Key("lane:"+l.ID)).Margin(0, 0, weekColGap, 0).Children(func() {
+		col := ui.Column(c.Key("lane:"+l.ID)).Margin(0, 0, weekColGap, 0)
+		if m.moving && p.week.backLane == l.ID {
+			// 飞回的封面是用姿势挪的，画的先后还按树：不提上来会被下面几行（画在后面）的叠放封面盖住
+			col.ZIndex(1)
+		}
+		col.Children(func() {
 			weekRow(c, func() {
 				ui.Text(c, l.Name).FontSize(fontTitle).Bold().SingleLine()
 				ui.Text(c, l.Total()).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()

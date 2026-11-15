@@ -343,7 +343,9 @@ func (a *app) detailView(c *ui.Context) {
 }
 
 func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
-	ui.List(c, &d.list, n, func(row int) {
+	// 单独的 key：不然和首页、更新、历史的列表排在树的同一个位置，mygo 当成同一个元素接着用，
+	// 返回时那一页的列表带着详情页的内容高度，把恢复的滚动位置当成越界，一下跳到最底下
+	ui.List(c.Key("detailList"), &d.list, n, func(row int) {
 		switch {
 		case row == 0:
 			a.detailHero(c, d)
