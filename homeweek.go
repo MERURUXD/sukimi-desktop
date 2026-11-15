@@ -53,6 +53,9 @@ type homeWeek struct {
 
 	tray weekCell // 展开的那一格，lane 为空是没展开
 	day  int      // 窄窗口选的哪一天
+	// 托盘每换一次（点开、换一格、收起）moves 加一；构建时看到它变了，就从那一帧起算动效的时间（weekmotion.go）
+	moves, movesSeen int
+	movedAt          time.Time
 
 	month     home.Month
 	monthKey  weekLanesKey
@@ -61,7 +64,14 @@ type homeWeek struct {
 
 func (w *homeWeek) trayOpen() bool { return w.tray.lane != "" || !w.monthTray.IsZero() }
 
-func (w *homeWeek) closeTray() { w.tray, w.monthTray = weekCell{}, time.Time{} }
+func (w *homeWeek) closeTray() { w.setTray(weekCell{}); w.monthTray = time.Time{} }
+
+func (w *homeWeek) setTray(cell weekCell) {
+	if cell != w.tray {
+		w.tray = cell
+		w.moves++
+	}
+}
 
 type weekWork struct{ title, cover, source string }
 
@@ -220,7 +230,7 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 				a.weekError(c, p, "重试这一周")
 			}
 			if p.wide {
-				a.weekGrid(c, p, lanes, w)
+				weekFit(c, wk.motion(c), func() { a.weekGrid(c, p, lanes, w) })
 			} else {
 				a.weekTabs(c, p, lanes, w)
 			}
@@ -272,12 +282,46 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 	t := c.Theme()
 	days := home.Days(a.now)
 	open, openDay, isOpen := p.week.openCell(lanes)
+	m := p.week.motion(c)
 	lane := func(l home.Lane) {
 		ui.Column(c.Key("lane:"+l.ID)).Margin(0, 0, weekColGap, 0).Children(func() {
 			weekRow(c, func() {
 				ui.Text(c, l.Name).FontSize(fontTitle).Bold().SingleLine()
 				ui.Text(c, l.Total()).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 			}, func(i int) { a.weekCell(c, p, l, i, days[i], isOpen && open.ID == l.ID && openDay == i) })
+		})
+	}
+	// 每一行下面一格网格，装着下面几行和这一行的托盘（同设计稿，托盘盖在下面几行上）：后画的托盘在上面、先接住指针；
+	// 这一格的高取两者大的那个，托盘伸出最后一行时把下面的模块推开，不压上去。
+	// 网格一直都在，换哪一格展开下面几行都不换父元素：收起的托盘要在原地留一份拷贝淡出，下面几行的封面也不会被当成新出现的
+	var from func(i int)
+	from = func(i int) {
+		if i == len(lanes) {
+			return
+		}
+		l := lanes[i]
+		lane(l)
+		ui.Grid(c.Key("under:" + l.ID)).Columns(1).Children(func() {
+			ui.Column(c).RowStart(1).ColumnStart(1).Children(func() { from(i + 1) })
+			if !isOpen || open.ID != l.ID {
+				return
+			}
+			entries := open.Days[openDay]
+			stacked := map[int]bool{}
+			for _, e := range entries[:min(weekStack, len(entries))] {
+				stacked[e.Manga] = true
+			}
+			a.dayTray(c, p, dayTray{
+				title: days[openDay].Name + " · " + open.Name, meta: open.TrayMeta(openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
+				lane: open.ID, kind: open.Kind, entries: entries,
+				week: true, motion: m,
+				match: func(id int) any {
+					if !stacked[id] {
+						return nil
+					}
+					return weekCoverMatch{open.ID, openDay, id}
+				},
+			}, w, weekTrayX)
 		})
 	}
 	ui.Column(c).Label("这一周").Children(func() {
@@ -290,30 +334,7 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 				ui.Text(c, days[i].Date).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
 			})
 		})
-		after := len(lanes)
-		for i, l := range lanes {
-			lane(l)
-			if isOpen && l.ID == open.ID {
-				after = i + 1
-				break
-			}
-		}
-		if after == len(lanes) && !isOpen {
-			return
-		}
-		// 托盘盖在下面几行上（同设计稿）：下面几行和托盘放进网格的同一格，后画的托盘在上面、先接住指针；
-		// 这一格的高取两者大的那个，托盘伸出最后一行时把下面的模块推开，不压上去
-		ui.Grid(c).Columns(1).Children(func() {
-			ui.Column(c).RowStart(1).ColumnStart(1).Children(func() {
-				for _, l := range lanes[after:] {
-					lane(l)
-				}
-			})
-			a.dayTray(c, p, dayTray{
-				title: days[openDay].Name + " · " + open.Name, meta: open.TrayMeta(openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
-				lane: open.ID, kind: open.Kind, entries: open.Days[openDay],
-			}, w, weekTrayX)
-		})
+		from(0)
 	})
 }
 
@@ -347,12 +368,9 @@ func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.
 			b.Background(ui.RGBA(128, 128, 128, 0.12))
 		}
 		fan := b.Animate(weekFanKey{}, boolF(b.Hovered() || b.Focused()), 220*time.Millisecond)
-		shown := b.Animate(weekShownKey{}, boolF(!open), 150*time.Millisecond)
 		b.Children(func() {
 			ui.Box(c).Height(weekStackH).AlignSelf(ui.Stretch).IgnoreInput(true).Children(func() {
-				if shown > 0 {
-					a.weekStack(c, p, l, entries, fan, shown, b.Hovered())
-				}
+				a.weekStack(c, p, l, day, entries, fan, open, b.Hovered())
 			})
 			ui.Column(c).Gap(2).AlignSelf(ui.Stretch).MinWidth(0).Children(func() {
 				ui.Text(c, title).FontSize(fontBody).FontWeight(600).SingleLine()
@@ -361,16 +379,15 @@ func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.
 		})
 		b.OnClick(func() {
 			if open {
-				p.week.tray = weekCell{}
+				p.week.setTray(weekCell{})
 			} else {
-				p.week.tray = weekCell{l.ID, day}
+				p.week.setTray(weekCell{l.ID, day})
 			}
 		})
 	})
 }
 
 type weekFanKey struct{}
-type weekShownKey struct{}
 
 func boolF(b bool) float32 {
 	if b {
@@ -381,9 +398,14 @@ func boolF(b bool) float32 {
 
 // weekStack 叠最多三张迷你封面：第一张在最上面，后两张往右错开、转一点；悬停时散开（网页版 wk-k）。
 // 设计稿每张带投影，CPU 上画 21 格 × 3 张的模糊投影每帧多十毫秒左右，不画；转开的角度已经分得出层次。
-func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, entries []home.Entry, fan, shown float32, hover bool) {
+// 展开时这几张飞进了托盘，原位不留：一个 Match 同一时间只能有一个元素。
+func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entries []home.Entry, fan float32, open, hover bool) {
 	t := c.Theme()
 	n := min(weekStack, len(entries))
+	if open {
+		n = 0
+	}
+	reduce := c.Preferences().ReduceMotion
 	for k := n - 1; k >= 0; k-- {
 		e := entries[k]
 		m := a.weekManga(p, e.Manga)
@@ -394,8 +416,9 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, entries []home.
 		if deg != 0 {
 			cover.Rotate(deg)
 		}
-		if shown < 1 {
-			cover.Opacity(shown)
+		if !reduce {
+			// 只认 Colors：悬停散开时 Left、Rotate 每帧都在变，交给 Transition 会拖在后面
+			cover.Transition(ui.ElementTransition{Match: weekCoverMatch{l.ID, day, e.Manga}, Fly: true, Animation: &weekFlySpring, Colors: true})
 		}
 		cover.Children(func() {
 			if img := a.cover(m); img != nil {
@@ -407,14 +430,11 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, entries []home.
 		})
 	}
 	if len(entries) > weekStack {
-		pill := ui.Row(c).Absolute().Top(-8).Left(68).Height(18).Padding(0, 7).Radius(9).AlignItems(ui.Center).Background(t.Text).
+		ui.Row(c).Absolute().Top(-8).Left(68).Height(18).Padding(0, 7).Radius(9).AlignItems(ui.Center).Background(t.Text).
 			Children(func() {
 				ui.Text(c, "+"+strconv.Itoa(len(entries)-weekStack)).FontSize(fontSmall).Bold().FontFeatures("tnum").
 					TextColor(t.Background).SingleLine()
 			})
-		if shown < 1 {
-			pill.Opacity(shown)
-		}
 	}
 }
 
@@ -429,21 +449,43 @@ var weekGo = map[string]struct {
 }
 
 // dayTray 是展开一天的玻璃托盘里放的：标题、副文、封面格的槽位前缀、去哪儿（按 lane 找 weekGo），和那天的作品。
+// week 是这一周的托盘：照网页版的动效进出（weekmotion.go），match 给出从叠放飞来的那几张的身份（其余的给 nil）；
+// 月历的托盘仍是一般的弹出。
 type dayTray struct {
 	title, meta, slot, lane string
 	kind                    home.LaneKind
 	entries                 []home.Entry
+	week                    bool
+	motion                  weekMotion
+	match                   func(manga int) any
 }
 
 // dayTray 画一格展开的玻璃托盘：标题、副文、去哪儿和收起，下面这一格的全部封面。周、月共用。
 // 放在下面几行所在的那一格网格里，盖在它们上面。w 是这一周模块的宽，left 是托盘左边让出的宽。
 func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 	t := c.Theme()
-	tray := navGlass(ui.Column(c.Key("tray")).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, left).
+	key := "tray"
+	if d.week {
+		key = "tray:" + d.slot // 换一格是另一只托盘：旧的淡出、新的进来，各自的封面各飞各的
+	}
+	tray := navGlass(ui.Column(c.Key(key)).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, left).
 		Padding(20, 22, 24, 22).Radius(sheetR)).Label(d.title)
-	popIn(c, tray.TransformOrigin(0.5, 0), 0.98, -8, ui.ElementTransition{})
+	head := func(e ui.Element) {}
+	switch {
+	case !d.week:
+		popIn(c, tray.TransformOrigin(0.5, 0), 0.98, -8, ui.ElementTransition{})
+	case !c.Preferences().ReduceMotion:
+		// 只淡入淡出，不缩放：玻璃跟着缩放要重新采样背后；收起时留一份不占位置的拷贝淡出，下面的内容同时往上收
+		tray.Transition(ui.ElementTransition{Colors: true, Exit: &ui.Motion{}, ExitDuration: weekTrayExit, ExitEase: flightEase})
+		enterPose(c, tray, d.motion, ui.Pose{Fade: 1}, weekFade)
+		headFade := weekFade
+		headFade.Delay = weekHeadDelay
+		head = func(e ui.Element) { enterPose(c, e, d.motion, ui.Pose{Fade: 1}, headFade) }
+	}
 	tray.Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(0, 0, 18, 0).Children(func() {
+		bar := ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(0, 0, 18, 0)
+		head(bar)
+		bar.Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, d.title).FontSize(fontTitle).Bold().SingleLine()
 				ui.Text(c, d.meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
@@ -458,19 +500,30 @@ func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 		if d.kind == home.Updates {
 			open, done = home.SplitDone(d.entries)
 		}
-		group := func(head string, entries []home.Entry, top float32) {
+		// first 是这一段第一格在整只托盘里排第几，错开淡入接着上一段数
+		group := func(name string, entries []home.Entry, top float32, first int) {
 			ui.Column(c).Margin(top, 0, 0, 0).Children(func() {
-				if head != "" {
-					ui.Text(c, head).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Margin(0, 0, 12, 0).SingleLine()
+				if name != "" {
+					head(ui.Text(c, name).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Margin(0, 0, 12, 0).SingleLine())
 				}
-				a.weekTileGrid(c, d.slot, a.weekTiles(p, d.kind, entries), cols, 16, 20)
+				tiles := a.weekTiles(p, d.kind, entries)
+				if d.week {
+					for i := range tiles {
+						x := &tiles[i]
+						x.motion, x.order = d.motion, first+i
+						if d.match != nil {
+							x.match = d.match(x.m.id)
+						}
+					}
+				}
+				a.weekTileGrid(c, d.slot, tiles, cols, 16, 20)
 			})
 		}
 		if len(open) > 0 && len(done) > 0 {
-			group("没读完 · "+strconv.Itoa(len(open))+" 部", open, 0)
-			group("读完了 · "+strconv.Itoa(len(done))+" 部", done, 26)
+			group("没读完 · "+strconv.Itoa(len(open))+" 部", open, 0, 0)
+			group("读完了 · "+strconv.Itoa(len(done))+" 部", done, 26, len(open))
 		} else {
-			group("", d.entries, 0)
+			group("", d.entries, 0, 0)
 		}
 	})
 }
