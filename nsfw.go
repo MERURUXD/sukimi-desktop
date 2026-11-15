@@ -69,6 +69,10 @@ func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
 	if show || !a.nsfwBlurred(m) {
 		return img
 	}
+	return blurNSFWImage(img)
+}
+
+func blurNSFWImage(img ui.Element) ui.Element {
 	return img.Blur(nsfwBlurSigma).Transform(ui.Scaling(nsfwBlurScale, nsfwBlurScale))
 }
 

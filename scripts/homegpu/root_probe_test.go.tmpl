@@ -142,7 +142,11 @@ func TestHomeGPUProbe(t *testing.T) {
 				},
 			}
 			var firstErr string
-			var prevSeq uint64
+			initialFrame, ok := h.tt.SukimiGPULast()
+			if !ok || initialFrame.Error != "" {
+				t.Fatal("首帧 GPU 结果无效：", initialFrame.Error)
+			}
+			prevSeq := initialFrame.Seq
 			consume := func(index int, start time.Time, beforeY float32) (homeGPUSample, bool) {
 				afterY := h.a.homePage.scroll.Y
 				actual := afterY - beforeY
@@ -155,8 +159,8 @@ func TestHomeGPUProbe(t *testing.T) {
 					firstErr = fmt.Sprintf("第 %d 帧没有 GPU 结果", index)
 					return homeGPUSample{}, false
 				}
-				if f.Seq <= prevSeq {
-					firstErr = fmt.Sprintf("第 %d 帧 GPU 序号未前进：%d <= %d", index, f.Seq, prevSeq)
+				if f.Seq != prevSeq+1 {
+					firstErr = fmt.Sprintf("第 %d 次滚动需要恰好一帧：GPU 序号 %d -> %d", index, prevSeq, f.Seq)
 					return homeGPUSample{}, false
 				}
 				prevSeq = f.Seq

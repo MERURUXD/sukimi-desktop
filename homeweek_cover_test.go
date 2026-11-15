@@ -55,7 +55,7 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 			for y := range 120 {
 				for x := range 160 {
 					outside := x < inset-1 || x > inset+weekCoverW || y < inset-1 || y > inset+weekCoverH
-					corner := x == inset && y == inset
+					corner := (x == inset || x == inset+weekCoverW-1) && (y == inset || y == inset+weekCoverH-1)
 					if (outside || corner) && img.RGBAAt(x, y) != base {
 						t.Fatalf("封面溢出或圆角被填满，位置 (%d,%d)", x, y)
 					}

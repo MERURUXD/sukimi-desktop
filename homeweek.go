@@ -440,10 +440,11 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 		cover.Children(func() {
 			if img := a.cover(m); img != nil {
 				art := ui.Image(c, img).Fill().Fit(ui.Cover)
-				if !blurred {
+				if blurred {
+					blurNSFWImage(art)
+				} else {
 					art.Radius(miniR)
 				}
-				a.nsfwImage(art, m, hover)
 			}
 			if l.Kind == home.Updates && e.Done() {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(miniR).Background(readVeil(t))

@@ -23,6 +23,8 @@ Windows，D3D11 硬件设备，拒绝 WARP。窗口始终不可见。使用 `ui.
 
 [原始逐帧数据与汇总](home-scroll-2026-11-15.json)保留每帧实际滚动量、GPU 序号、整帧、提交和 GPU 耗时。整帧从 `Tester.Scroll` 前计时，到同步离屏渲染完成。GPU 耗时由 D3D11 timestamp query 得到。profile 单独运行，不纳入上表。
 
+其中 `submit_ms` 是整个 `Offscreen.Render` 的墙钟时间，包括 CPU 生成绘制指令和等待 GPU 完成，不是纯 CPU 提交时间。每次计量滚动恰好生成一帧，脚本同时断言序号增量为 1。
+
 基线 profile 中 `raster.ClipMask` 累计 5.54 CPU 秒，占总采样 43.66%，包括初始化和 400 个 GPU 滚动帧。改后同场景 profile 中该路径没有采样。初始化仍会使用软件光栅，因此完整 profile 的软件绘制采样不能解释为 GPU 测量阶段的工作。
 
 这些结果不包含 `Present`、DWM 合成、显示刷新、输入延迟，也不代表真实服务端或其他显卡的帧率。
