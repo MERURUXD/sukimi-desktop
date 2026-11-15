@@ -390,9 +390,9 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 	h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
 	h.a.loadLibrary()
 	h.until("初始书库", func() bool { return !h.a.busy && len(h.a.mangas) == 3 })
-	// 书库载完会读稍后再看、特别关心的标记，等它们回来，不然会算进各测试要数的结果里
+	// 书库载完会读四种标记，要全部等回来，不然晚到的会算进各测试要数的结果里
 	h.until("初始标记", func() bool {
-		for _, f := range []string{marks.Later, marks.Favorite} {
+		for _, f := range []string{marks.Later, marks.Favorite, marks.NSFW, marks.Tags} {
 			if !h.a.marksReady(f) || h.a.marks.loads[f].busy {
 				return false
 			}
