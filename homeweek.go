@@ -426,7 +426,8 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 		x := float32(k) * lerp(14, 24, fan)
 		deg := float32(k) * lerp(3, 7, fan)
 		// 旋转的圆角裁剪在 D3D11 上会逐帧生成 CPU 遮罩，普通封面的圆角直接画在图片上。
-		cover := ui.Box(c).Absolute().Left(x).Top(float32(k)*3).Size(weekCoverW, weekCoverH).Radius(miniR).
+		// 展开时只剩角标，封面回来不能把角标上一帧的位置当成自己的。
+		cover := ui.Box(c.Key(key)).Absolute().Left(x).Top(float32(k)*3).Size(weekCoverW, weekCoverH).Radius(miniR).
 			Background(t.Surface).TransformOrigin(0.5, 0.5)
 		if deg != 0 {
 			cover.Rotate(deg)
@@ -452,7 +453,7 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 		})
 	}
 	if len(entries) > weekStack {
-		ui.Row(c).Absolute().Top(-8).Left(68).Height(18).Padding(0, 7).Radius(9).AlignItems(ui.Center).Background(t.Text).
+		ui.Row(c.Key("overflow")).Absolute().Top(-8).Left(68).Height(18).Padding(0, 7).Radius(9).AlignItems(ui.Center).Background(t.Text).
 			Children(func() {
 				ui.Text(c, "+"+strconv.Itoa(len(entries)-weekStack)).FontSize(fontSmall).Bold().FontFeatures("tnum").
 					TextColor(t.Background).SingleLine()

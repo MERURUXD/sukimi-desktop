@@ -7,9 +7,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -230,6 +232,61 @@ func TestWeekTrayCloseLeavesLayoutFirst(t *testing.T) {
 	}
 	if h.tt.FramePending() {
 		t.Error("收起停下后还在要帧")
+	}
+}
+
+func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
+	for _, via := range []string{"叉号", "原格子"} {
+		t.Run(via, func(t *testing.T) {
+			h := homeHarness(t)
+			h.a.cfg.setNSFWBlur(false)
+			h.fake.Mangas = 4
+			for id := 1; id <= 4; id++ {
+				h.fake.SetChapter(apitest.ChapterID(id, 2), apitest.Chapter{Order: 2, Name: "第 2 话"})
+			}
+			pinReads(h, map[int]int{2: 20})
+			h.tt.SetSize(1280, 1300)
+			h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+			red, gray := solidPNG(color.RGBA{255, 0, 0, 255}), solidPNG(color.RGBA{90, 90, 90, 255})
+			h.fake.CoverImage = func(id int) []byte {
+				if id == 2 {
+					return red
+				}
+				return gray
+			}
+			h.connect()
+			h.until("四部更新和封面", func() bool { return h.weekLoaded() && h.weekCovered() && h.tt.HasText("+1") })
+			h.tt.Move(1279, 1299)
+			h.tt.Advance(time.Second)
+			stack, ok := h.redBox()
+			if !ok {
+				t.Fatal("叠放里没有第三张封面")
+			}
+			cell := strings.TrimSuffix(h.cellLabel(today().Name+" 更新："), "点开看全部")
+			h.click(cell + "点开看全部")
+			h.tt.Advance(time.Second)
+			button := "收起"
+			if via == "原格子" {
+				button = cell + "已展开"
+			}
+			open, ok := h.redBox()
+			if !ok || open.Y < stack.Y+100 {
+				t.Fatalf("第三张封面没有进入托盘：叠放 %v、展开 %v", stack, open)
+			}
+			h.click(button)
+			for _, elapsed := range []time.Duration{0, 16 * time.Millisecond, 16 * time.Millisecond} {
+				h.tt.Advance(elapsed)
+				if r, ok := h.redBox(); !ok || r.Y < stack.Y+60 {
+					t.Fatalf("第三张封面在收起起步时闪回原位：%v（叠放 %v，托盘 %v）", r, stack, open)
+				}
+			}
+			h.tt.Move(1279, 1299)
+			h.tt.Advance(time.Second)
+			cellBox, _ := h.tt.Find(cell + "点开看全部")
+			if r, ok := h.redBox(); !ok || r.X < cellBox.X || r.X+r.W > cellBox.X+cellBox.W || r.Y < cellBox.Y || r.Y+r.H > cellBox.Y+cellBox.H {
+				t.Fatalf("第三张封面没有飞回原格子：封面 %v，格子 %v", r, cellBox)
+			}
+		})
 	}
 }
 
