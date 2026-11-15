@@ -44,7 +44,8 @@ func finishMigration(t *testing.T, h *harness, m *migrationState, options migrat
 	if m.phase != migrationRunning {
 		t.Fatal("没有开始迁移：", m.message)
 	}
-	h.until("迁移执行结束", func() bool { return !h.a.migrationActive() })
+	// 迁移收尾会顺带同步追踪进度，等它走完；不然紧接着再迁移会被「正在同步追踪」挡下
+	h.until("迁移执行结束", func() bool { return !h.a.migrationActive() && !h.a.trackingPending() })
 }
 
 func migrationWrites(h *harness) []int {
@@ -68,6 +69,9 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 	migrationChapter(h, 1001, 1.5, true, true)
 	migrationChapter(h, 4001, 1.5001, false, false)
 	migrationChapter(h, 4002, 99, true, true)
+	// 目标留一话没读：读完的作品会被自动移出稍后再看，那就核对不了迁来的标记
+	h.fake.Chapters = 3
+	migrationChapter(h, 4003, 100, false, false)
 	h.fake.SetDownloaded(1001, true)
 	h.fake.SetGlobalMeta("sukimi.nsfw.1.m.1", "1")
 	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
