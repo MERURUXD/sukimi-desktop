@@ -1,0 +1,286 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"testing"
+	"time"
+)
+
+type homeGPUResult struct {
+	Label       string          `json:"label"`
+	Scenario    string          `json:"scenario"`
+	FrameMS     homeGPUSeries   `json:"frame_ms"`
+	SubmitMS    homeGPUSeries   `json:"submit_ms"`
+	GPUMS       homeGPUSeries   `json:"gpu_ms"`
+	Error       string          `json:"error,omitempty"`
+	WorkCounts  homeGPUWork     `json:"workcounts"`
+	Accelerated bool            `json:"accelerated"`
+	Samples     []homeGPUSample `json:"samples"`
+	Screenshot  string          `json:"screenshot,omitempty"`
+}
+
+type homeGPUSeries struct {
+	P50 float64 `json:"p50"`
+	P90 float64 `json:"p90"`
+}
+
+type homeGPUWork struct {
+	Warmup    int `json:"warmup"`
+	Measured  int `json:"measured"`
+	Rendered  int `json:"rendered"`
+	Scrolls   int `json:"scrolls"`
+	Snapshots int `json:"snapshots"`
+	Errors    int `json:"errors"`
+}
+
+type homeGPUSample struct {
+	Index    int     `json:"index"`
+	Seq      uint64  `json:"seq"`
+	ScrollY  float32 `json:"scroll_y"`
+	ActualDY float32 `json:"actual_dy"`
+	FrameMS  float64 `json:"frame_ms"`
+	SubmitMS float64 `json:"submit_ms"`
+	GPUMS    float64 `json:"gpu_ms"`
+}
+
+// TestHomeGPUProbe 由 Measure-HomeGpu.ps1 通过 overlay 注入。
+// 它只使用 homeHarness、useDemoData 和虚构假服务端。
+func TestHomeGPUProbe(t *testing.T) {
+	label := os.Getenv("SUKIMI_GPU_LABEL")
+	if label == "" {
+		t.Skip("未设置 SUKIMI_GPU_LABEL")
+	}
+	jsonlPath := os.Getenv("SUKIMI_GPU_JSONL")
+	artifacts := os.Getenv("SUKIMI_GPU_ARTIFACTS")
+	if jsonlPath == "" || artifacts == "" {
+		t.Fatal("缺少 SUKIMI_GPU_JSONL 或 SUKIMI_GPU_ARTIFACTS")
+	}
+	if err := os.MkdirAll(filepath.Dir(jsonlPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(artifacts, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.OpenFile(jsonlPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	enc := json.NewEncoder(out)
+
+	for _, scenario := range []string{"hero", "modules"} {
+		t.Run(scenario, func(t *testing.T) {
+			runtime.LockOSThread()
+			defer runtime.UnlockOSThread()
+
+			h := homeHarness(t)
+			if err := useDemoData(h.fake, demoDataDir); err != nil {
+				t.Fatal("没有演示素材：", err)
+			}
+			h.fake.Chapters = 8
+			h.tt.SetSize(1280, 900)
+			h.tt.SetScale(1.25)
+			h.connect()
+			h.until("首页和封面", func() bool {
+				p := h.a.homePage
+				if p == nil || !h.homeLoaded() || !h.weekCovered() {
+					return false
+				}
+				r, ok := p.current()
+				return ok && h.a.homeManga(r).image != nil
+			})
+			h.tt.Move(1, 899)
+			h.tt.Advance(2 * time.Second)
+
+			heroHidden := float32(homeBannerH + homeFade + 10)
+			switch scenario {
+			case "hero":
+				// 先离开 clamp 区，再围绕约 100 DIP 做 ±0.37 的往复。
+				h.tt.Scroll(700, 500, 0, 100)
+				h.tt.Advance(time.Second)
+			case "modules":
+				head, ok := h.tt.Find("阅读统计分组")
+				if !ok {
+					t.Fatal("找不到阅读统计分组")
+				}
+				delta := max(head.Y-90, heroHidden)
+				h.tt.Wheel(700, 500, 0, delta)
+				h.tt.Advance(time.Second)
+				// 首页内容到底时再向上留出往复空间，避免第 0 帧被 clamp。
+				h.tt.Scroll(700, 500, 0, -40)
+				h.tt.Advance(time.Second)
+				if y := h.a.homePage.scroll.Y; y <= heroHidden {
+					t.Fatalf("modules 页头未完全隐藏：scroll.Y=%.4f，需要 > %.4f", y, heroHidden)
+				}
+			}
+
+			if err := h.tt.SukimiGPUEnable(); err != nil {
+				t.Fatal(err)
+			}
+			defer h.tt.SukimiGPUDisable()
+			if !h.tt.SukimiGPUAccelerated() {
+				t.Fatal("目标 Tester 未进入 accelerated GPU 分支")
+			}
+			h.tt.Frame()
+
+			result := homeGPUResult{
+				Label:       label,
+				Scenario:    scenario,
+				Accelerated: true,
+				WorkCounts: homeGPUWork{
+					Warmup:   8,
+					Measured: 40,
+					Scrolls:  48,
+				},
+			}
+			var firstErr string
+			var prevSeq uint64
+			consume := func(index int, start time.Time, beforeY float32) (homeGPUSample, bool) {
+				afterY := h.a.homePage.scroll.Y
+				actual := afterY - beforeY
+				if math.Abs(float64(actual)) <= 0.01 {
+					firstErr = fmt.Sprintf("第 %d 帧滚动无效：%.4f -> %.4f", index, beforeY, afterY)
+					return homeGPUSample{}, false
+				}
+				f, ok := h.tt.SukimiGPULast()
+				if !ok {
+					firstErr = fmt.Sprintf("第 %d 帧没有 GPU 结果", index)
+					return homeGPUSample{}, false
+				}
+				if f.Seq <= prevSeq {
+					firstErr = fmt.Sprintf("第 %d 帧 GPU 序号未前进：%d <= %d", index, f.Seq, prevSeq)
+					return homeGPUSample{}, false
+				}
+				prevSeq = f.Seq
+				if f.Error != "" {
+					firstErr = fmt.Sprintf("第 %d 帧 GPU 错误：%s", index, f.Error)
+					return homeGPUSample{}, false
+				}
+				if f.GPU <= 0 {
+					firstErr = fmt.Sprintf("第 %d 帧 GPU timestamp 无效：%v", index, f.GPU)
+					return homeGPUSample{}, false
+				}
+				return homeGPUSample{
+					Index:    index,
+					Seq:      f.Seq,
+					ScrollY:  afterY,
+					ActualDY: actual,
+					FrameMS:  durationMS(time.Since(start)),
+					SubmitMS: durationMS(f.Submit),
+					GPUMS:    durationMS(f.GPU),
+				}, true
+			}
+			scroll := func(index int) (homeGPUSample, bool) {
+				dy := float32(0.37)
+				if index%2 == 1 {
+					dy = -dy
+				}
+				beforeY := h.a.homePage.scroll.Y
+				start := time.Now()
+				h.tt.Scroll(700, 500, 0, dy)
+				return consume(index, start, beforeY)
+			}
+
+			for i := 0; i < 8; i++ {
+				if _, ok := scroll(i); !ok {
+					break
+				}
+			}
+
+			var frames, submits, gpus []float64
+			if firstErr == "" {
+				for i := 0; i < 40; i++ {
+					s, ok := scroll(i)
+					if !ok {
+						break
+					}
+					result.Samples = append(result.Samples, s)
+					frames = append(frames, s.FrameMS)
+					submits = append(submits, s.SubmitMS)
+					gpus = append(gpus, s.GPUMS)
+					result.WorkCounts.Rendered++
+				}
+			}
+
+			screenshot := filepath.Join(artifacts, label+"-"+scenario+".png")
+			if firstErr == "" {
+				pix, stride, w, hgt, err := h.tt.SukimiGPUSnapshot()
+				if err != nil {
+					firstErr = err.Error()
+				} else if err := writeBGRAPNG(screenshot, pix, stride, w, hgt); err != nil {
+					firstErr = err.Error()
+				} else {
+					result.Screenshot = screenshot
+					result.WorkCounts.Snapshots = 1
+				}
+			}
+			if firstErr != "" {
+				result.Error = firstErr
+				result.WorkCounts.Errors = 1
+				t.Error(firstErr)
+			}
+			result.FrameMS = series(frames)
+			result.SubmitMS = series(submits)
+			result.GPUMS = series(gpus)
+			if err := enc.Encode(result); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func durationMS(d time.Duration) float64 {
+	return float64(d) / float64(time.Millisecond)
+}
+
+func series(v []float64) homeGPUSeries {
+	if len(v) == 0 {
+		return homeGPUSeries{}
+	}
+	s := append([]float64(nil), v...)
+	sort.Float64s(s)
+	return homeGPUSeries{P50: percentile(s, 50), P90: percentile(s, 90)}
+}
+
+func percentile(sorted []float64, p float64) float64 {
+	i := int(math.Ceil(p/100*float64(len(sorted)))) - 1
+	if i < 0 {
+		i = 0
+	}
+	if i >= len(sorted) {
+		i = len(sorted) - 1
+	}
+	return sorted[i]
+}
+
+func writeBGRAPNG(path string, pix []byte, stride, w, h int) error {
+	if w <= 0 || h <= 0 || stride < w*4 || len(pix) < stride*h {
+		return fmt.Errorf("BGRA 缓冲尺寸无效：%dx%d stride=%d len=%d", w, h, stride, len(pix))
+	}
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		src := pix[y*stride : y*stride+w*4]
+		dst := img.Pix[y*img.Stride : y*img.Stride+w*4]
+		for x := 0; x < w; x++ {
+			i := x * 4
+			dst[i+0] = src[i+2]
+			dst[i+1] = src[i+1]
+			dst[i+2] = src[i+0]
+			dst[i+3] = src[i+3]
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return png.Encode(f, img)
+}

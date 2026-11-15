@@ -1,0 +1,175 @@
+//go:build windows
+
+package ui
+
+import (
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo/internal/gpu/d3d11"
+	"github.com/egoist/mygo/internal/scene"
+)
+
+// SukimiGPUFrame 是一帧离屏 GPU 测量的结果。
+type SukimiGPUFrame struct {
+	GPU    time.Duration
+	Submit time.Duration
+	Seq    uint64
+	Width  int
+	Height int
+	Error  string
+}
+
+type sukimiGPUHook struct {
+	off  *d3d11.Offscreen
+	w, h int
+	seq  uint64
+	last SukimiGPUFrame
+	have bool
+}
+
+var sukimiGPUHooks sync.Map // map[*headless]*sukimiGPUHook
+
+// SukimiGPUEnable 为目标 Tester 打开离屏 GPU 渲染。
+// 它拒绝 WARP，确保 Painter.Accelerated 走真实 GPU 分支。
+func (t *Tester) SukimiGPUEnable() error {
+	if t == nil || t.h == nil {
+		return errors.New("Tester 为空")
+	}
+	if old, ok := sukimiGPUHooks.LoadAndDelete(t.h); ok {
+		old.(*sukimiGPUHook).release()
+	}
+	if t.h.last == nil {
+		t.Frame()
+	}
+	s := t.h.last
+	if s == nil || s.Width <= 0 || s.Height <= 0 {
+		return errors.New("Tester 没有可用场景")
+	}
+	off, err := d3d11.NewOffscreen(s.Width, s.Height)
+	if err != nil {
+		return err
+	}
+	if off.Software() {
+		off.Release()
+		return errors.New("D3D11 回退到 WARP，拒绝离屏 GPU 测量")
+	}
+	sukimiGPUHooks.Store(t.h, &sukimiGPUHook{off: off, w: s.Width, h: s.Height})
+	return nil
+}
+
+// SukimiGPUDisable 关闭目标 Tester 的离屏 GPU 渲染。
+func (t *Tester) SukimiGPUDisable() {
+	if t == nil || t.h == nil {
+		return
+	}
+	if old, ok := sukimiGPUHooks.LoadAndDelete(t.h); ok {
+		old.(*sukimiGPUHook).release()
+	}
+}
+
+// SukimiGPUAccelerated 报告目标 Tester 是否已走真实 GPU hook。
+func (t *Tester) SukimiGPUAccelerated() bool {
+	if t == nil || t.h == nil {
+		return false
+	}
+	return t.h.accelerated()
+}
+
+// SukimiGPULast 返回最近一帧的 GPU timestamp 和 wall 时间。
+func (t *Tester) SukimiGPULast() (SukimiGPUFrame, bool) {
+	if t == nil || t.h == nil {
+		return SukimiGPUFrame{}, false
+	}
+	v, ok := sukimiGPUHooks.Load(t.h)
+	if !ok {
+		return SukimiGPUFrame{}, false
+	}
+	g := v.(*sukimiGPUHook)
+	return g.last, g.have
+}
+
+// SukimiGPUSnapshot 读取当前离屏 back buffer，返回 BGRA、stride、宽高。
+func (t *Tester) SukimiGPUSnapshot() ([]byte, int, int, int, error) {
+	if t == nil || t.h == nil {
+		return nil, 0, 0, 0, errors.New("Tester 为空")
+	}
+	v, ok := sukimiGPUHooks.Load(t.h)
+	if !ok {
+		return nil, 0, 0, 0, errors.New("离屏 GPU 未启用")
+	}
+	g := v.(*sukimiGPUHook)
+	if g.off == nil {
+		return nil, 0, 0, 0, errors.New("离屏 GPU 已关闭")
+	}
+	pix, stride, err := g.off.Read()
+	if err != nil {
+		return nil, 0, 0, 0, err
+	}
+	return pix, stride, g.w, g.h, nil
+}
+
+func (g *sukimiGPUHook) release() {
+	if g.off != nil {
+		g.off.Release()
+		g.off = nil
+	}
+}
+
+func (g *sukimiGPUHook) render(s *scene.Scene) {
+	if s == nil || s.Width <= 0 || s.Height <= 0 {
+		g.seq++
+		g.last = SukimiGPUFrame{Seq: g.seq, Error: "场景为空或尺寸无效"}
+		g.have = true
+		return
+	}
+	g.seq++
+	if g.off == nil || s.Width != g.w || s.Height != g.h {
+		if g.off != nil {
+			g.off.Release()
+			g.off = nil
+		}
+		off, err := d3d11.NewOffscreen(s.Width, s.Height)
+		if err != nil {
+			g.last = SukimiGPUFrame{Seq: g.seq, Width: s.Width, Height: s.Height, Error: err.Error()}
+			g.have = true
+			return
+		}
+		if off.Software() {
+			off.Release()
+			g.last = SukimiGPUFrame{Seq: g.seq, Width: s.Width, Height: s.Height, Error: "D3D11 回退到 WARP，拒绝离屏 GPU 测量"}
+			g.have = true
+			return
+		}
+		g.off, g.w, g.h = off, s.Width, s.Height
+	}
+	start := time.Now()
+	gpu, err := g.off.Render(s)
+	submit := time.Since(start)
+	g.last = SukimiGPUFrame{GPU: gpu, Submit: submit, Seq: g.seq, Width: s.Width, Height: s.Height}
+	if err != nil {
+		g.last.Error = err.Error()
+	}
+	g.have = true
+}
+
+// sukimiGPURender 由 overlay 后的 headless.present 调用。
+// 返回 true 表示已交给 GPU，必须跳过 h.img.Render。
+func (h *headless) sukimiGPURender(s *scene.Scene) bool {
+	v, ok := sukimiGPUHooks.Load(h)
+	if !ok {
+		return false
+	}
+	v.(*sukimiGPUHook).render(s)
+	return true
+}
+
+// accelerated 让 Painter.Accelerated 对目标 Tester 返回 true。
+func (h *headless) accelerated() bool {
+	v, ok := sukimiGPUHooks.Load(h)
+	if !ok {
+		return false
+	}
+	return v.(*sukimiGPUHook).off != nil
+}
