@@ -175,6 +175,7 @@ type homeTile struct {
 	pct   int
 	// 这一周托盘里的：match 是从叠放飞来的那几张的身份（其余为 nil），没有的第 order 格从小一点淡入，字晚一点淡入
 	match  any
+	wk     *homeWeek // 飞的两头记在这里
 	motion weekMotion
 	order  int
 }
