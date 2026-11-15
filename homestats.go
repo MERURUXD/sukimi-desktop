@@ -51,7 +51,7 @@ type statsKey struct {
 }
 
 // homeShows：这个模块没被藏起来。藏起来的不取数据。
-func (a *app) homeShows(id string) bool { return !slices.Contains(a.cfg.Home.Hidden, id) }
+func (a *app) homeShows(id string) bool { return !slices.Contains(a.homeLayout().Hidden, id) }
 
 // homeLazy 取只在模块露出来时才要的数据：首页每一轮重取（homeStale、过了零点）阅读统计跟着取一次，
 // 之后才把模块加回来的，加回来那一帧取；下载队列和下载页同一份，露着就接着轮询（scheduleDownloads）。

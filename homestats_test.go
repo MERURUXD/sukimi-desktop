@@ -173,13 +173,16 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 
 func TestHomeModuleOrderPlacesStatsAndDownloads(t *testing.T) {
 	ids := homeModuleIDs()
-	if want := []string{"week", "stats", "stale", "later", "random", "downloads"}; !slices.Equal(ids, want) {
+	if want := []string{"week", "month", "stats", "stale", "later", "random", "downloads"}; !slices.Equal(ids, want) {
 		t.Fatalf("默认顺序 %v", ids)
 	}
-	// 上一版存下的顺序里没有这两个：放回默认位置
-	got := home.Normalize(home.Layout{Order: []string{"week", "random", "stale", "later"}}, ids).Order
-	if want := []string{"week", "stats", "random", "downloads", "stale", "later"}; !slices.Equal(got, want) {
-		t.Errorf("补上后 %v，想要 %v", got, want)
+	// 上一版存下的顺序里没有这几个：放回默认位置；本月更新默认藏起
+	got := home.Normalize(home.Layout{Order: []string{"week", "random", "stale", "later"}}, homeDefaults())
+	if want := []string{"week", "month", "stats", "random", "downloads", "stale", "later"}; !slices.Equal(got.Order, want) {
+		t.Errorf("补上后 %v，想要 %v", got.Order, want)
+	}
+	if want := []string{"month"}; !slices.Equal(got.Hidden, want) {
+		t.Errorf("藏起的 %v，想要 %v", got.Hidden, want)
 	}
 }
 

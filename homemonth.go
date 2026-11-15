@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 这一周的月视图（设计稿 HomeDash 的 monthCells）：本月的更新日历，6 行 × 7 天，
+// 本月更新（设计稿 HomeDash 这一周的月视图 monthCells，拆成了单独的模块）：本月的更新日历，6 行 × 7 天，
 // 每天叠最多三张迷你封面和几话；点有更新的那天，在那一行下面弹出和周视图一样的托盘。规则在 internal/home/month.go。
 const (
 	monthCellH  = 84 // 一格最矮，窄窗口 74
@@ -32,31 +32,32 @@ func (a *app) weekMonth(p *homePage) home.Month {
 	return w.month
 }
 
-// monthBlock 是月视图那一块。选了月就一直显示（没有更新也画空的日历），不然切回周的分段也跟着没了。
-func (a *app) monthBlock(p *homePage, w float32) homeBlock {
+// monthBlock 是本月更新那一块。没加回首页时不画；加回了就一直显示（没有更新也画空的日历），
+// 免得用户刚加回来却看不到它在哪。
+func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
-	b := homeBlock{action: func(c *ui.Context) { a.weekSwitch(c, p) }}
-	// 取的还只是这一周（刚换到月、月历那些天还在路上）时不画日历：更早的日子会显得没有更新
+	var b homeBlock
+	// 取的还只是这一周（刚加回本月更新、月历那些天还在路上）时不画日历：更早的日子会显得没有更新
 	if !wk.loaded || wk.start > home.MonthStart(a.now) {
 		b.meta = strconv.Itoa(int(a.now.Month())) + " 月"
 		b.body = func(c *ui.Context) {
 			if wk.err != "" {
-				a.weekError(c, p)
+				a.weekError(c, p, "重试本月更新")
 				return
 			}
 			ui.Box(c).Height(320).Center().Children(func() { ui.Spinner(c) })
 		}
-		return b
+		return b, true
 	}
 	mon := a.weekMonth(p)
 	b.meta = mon.Summary()
 	b.body = func(c *ui.Context) {
 		if wk.err != "" {
-			a.weekError(c, p)
+			a.weekError(c, p, "重试本月更新")
 		}
 		a.monthGrid(c, p, mon, w)
 	}
-	return b
+	return b, true
 }
 
 // openMonthDay 是月历里展开着的那一格；数据刷新后那天没了更新，就当收起。

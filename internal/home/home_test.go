@@ -173,7 +173,7 @@ func TestNormalize(t *testing.T) {
 			Layout{Order: []string{"random", "stale", "later"}, Hidden: []string{"later"}}},
 	}
 	for _, c := range cases {
-		if got := Normalize(c.in, ids); !reflect.DeepEqual(got, c.want) {
+		if got := Normalize(c.in, Layout{Order: ids}); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s：%+v", c.name, got)
 		}
 	}
@@ -192,8 +192,27 @@ func TestNormalize(t *testing.T) {
 			[]string{"stale", "week", "later", "random", "stats", "downloads"}},
 	}
 	for _, c := range added {
-		if got := Normalize(c.in, ids); !reflect.DeepEqual(got.Order, c.want) {
+		if got := Normalize(c.in, Layout{Order: ids}); !reflect.DeepEqual(got.Order, c.want) {
 			t.Errorf("%s：%v，想要 %v", c.name, got.Order, c.want)
+		}
+	}
+	// 默认藏起的：存下的顺序里没有它（没存过、上一版没有、恢复默认）就藏起；加回过的在顺序里，不再藏
+	def := Layout{Order: []string{"week", "month", "stats"}, Hidden: []string{"month"}}
+	off := []struct {
+		name string
+		in   Layout
+		want Layout
+	}{
+		{"没存过", Layout{}, Layout{Order: []string{"week", "month", "stats"}, Hidden: []string{"month"}}},
+		{"上一版没有它", Layout{Order: []string{"stats", "week"}, Hidden: []string{"stats"}},
+			Layout{Order: []string{"stats", "week", "month"}, Hidden: []string{"stats", "month"}}},
+		{"加回过", Layout{Order: []string{"month", "week", "stats"}}, Layout{Order: []string{"month", "week", "stats"}}},
+		{"加回后又藏起", Layout{Order: []string{"week", "stats", "month"}, Hidden: []string{"month"}},
+			Layout{Order: []string{"week", "stats", "month"}, Hidden: []string{"month"}}},
+	}
+	for _, c := range off {
+		if got := Normalize(c.in, def); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s：%+v，想要 %+v", c.name, got, c.want)
 		}
 	}
 }

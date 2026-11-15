@@ -28,8 +28,8 @@ const (
 // weekPage 是这一周的更新一页取几话；整周要取齐，测试里调小测翻页。
 var weekPage = 1000
 
-// homeWeek 是这一周（周、月两种看法）的数据和界面状态。更新取齐了才换上，取的途中、取坏了都留着上一份。
-// 周、月共用一份更新：看过月视图后从月历第一格起取，周视图从里面挑这 7 天的，不再单独取一遍。
+// homeWeek 是这一周和本月更新两个模块的数据和界面状态。更新取齐了才换上，取的途中、取坏了都留着上一份。
+// 两个模块共用一份更新：本月更新露过以后从月历第一格起取，这一周从里面挑这 7 天的，不再单独取一遍。
 type homeWeek struct {
 	ups       []home.Update
 	start     int64 // ups 是从哪天零点起取的
@@ -39,8 +39,7 @@ type homeWeek struct {
 	loaded    bool
 	loading   bool
 	err       string
-	mode      int  // weekMode 或 monthMode，这次运行里记着
-	monthSeen bool // 看过月视图：之后都连月历一起取
+	monthSeen bool // 本月更新露过：之后都连月历一起取
 
 	reads      []home.WeekRead // 最近阅读里这一周的，来自继续阅读那份 RecentReads
 	readsFull  bool            // RecentReads 取满了，更早几天的阅读可能没取到
@@ -59,11 +58,6 @@ type homeWeek struct {
 	monthKey  weekLanesKey
 	monthTray time.Time // 月历里展开的那天（MonthDay.Date），零值是没展开
 }
-
-const (
-	weekMode = iota
-	monthMode
-)
 
 func (w *homeWeek) trayOpen() bool { return w.tray.lane != "" || !w.monthTray.IsZero() }
 
@@ -131,7 +125,7 @@ func (a *app) loadWeek(p *homePage) {
 			}
 			w.loading = false
 			if err != nil {
-				w.err = "这一周载入失败：" + err.Error()
+				w.err = "更新载入失败：" + err.Error()
 				return
 			}
 			for id, x := range works {
@@ -201,23 +195,18 @@ func (a *app) weekManga(p *homePage, id int) *manga {
 
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
-	if wk.mode == monthMode {
-		return a.monthBlock(p, w), true
-	}
-	toggle := func(c *ui.Context) { a.weekSwitch(c, p) }
 	if !wk.loaded {
 		if wk.err == "" {
 			return homeBlock{}, false
 		}
-		return homeBlock{action: toggle, body: func(c *ui.Context) { a.weekError(c, p) }}, true
+		return homeBlock{body: func(c *ui.Context) { a.weekError(c, p, "重试这一周") }}, true
 	}
 	lanes := a.weekLanes(p)
 	if len(lanes) == 0 {
-		// 这一周空着也留着标题和「周 / 月」：月初几天有更新时，只有从这里进得了月历；
 		// 取坏了照样露出报错和重试，不然分不清是没东西还是没取到
-		return homeBlock{action: toggle, body: func(c *ui.Context) {
+		return homeBlock{body: func(c *ui.Context) {
 			if wk.err != "" {
-				a.weekError(c, p)
+				a.weekError(c, p, "重试这一周")
 				return
 			}
 			ui.Text(c, "这七天没有新章节，也没有阅读记录").FontSize(fontBody).TextColor(c.Theme().TextMuted).Margin(18, 0, 0, 0)
@@ -225,11 +214,10 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	partial := home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now)
 	return homeBlock{
-		meta:   home.Summary(lanes, partial),
-		action: toggle,
+		meta: home.Summary(lanes, partial),
 		body: func(c *ui.Context) {
 			if wk.err != "" {
-				a.weekError(c, p)
+				a.weekError(c, p, "重试这一周")
 			}
 			if p.wide {
 				a.weekGrid(c, p, lanes, w)
@@ -240,18 +228,11 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	}, true
 }
 
-// weekSwitch 是标题右边的「周 / 月」；换了就收起展开着的托盘。头一次换到月由 openHome 去取月历那些天的。
-func (a *app) weekSwitch(c *ui.Context, p *homePage) {
-	if capsuleTabs(c.Key("weekMode"), &p.week.mode, "周", "月").Label("按周或按月看").Shrink(0).Changed() {
-		p.week.closeTray()
-	}
-}
-
-// weekError：取坏了。有上一份时留着它显示，但得说出来。
-func (a *app) weekError(c *ui.Context, p *homePage) {
+// weekError：取坏了。有上一份时留着它显示，但得说出来。retry 是按钮上的字，两个模块各说各的。
+func (a *app) weekError(c *ui.Context, p *homePage, retry string) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, p.week.err).FontSize(fontSmall).TextColor(c.Theme().Danger).SingleLine().MinWidth(0).Shrink(1)
-		if softButton(c, "重试这一周").Clicked() {
+		if softButton(c, retry).Clicked() {
 			a.homeStale()
 		}
 	})

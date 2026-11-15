@@ -24,6 +24,7 @@ const (
 type homeModule struct {
 	id, title string
 	span      home.Span
+	off       bool // 默认藏起：在「编辑首页」里加回才出现
 	block     func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
 }
 
@@ -37,6 +38,8 @@ type homeBlock struct {
 // homeModules 的顺序就是默认顺序。
 var homeModules = []homeModule{
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
+	// 月历和这一周共用一份更新；默认藏起，免得首页一上来就是两大块整宽的
+	{id: "month", title: "本月更新", span: home.Full, off: true, block: (*app).monthBlock},
 	{id: "stats", title: "阅读统计", span: home.Half, block: (*app).statsBlock},
 	{id: "stale", title: "好久没看", span: home.Half, block: (*app).staleBlock},
 	{id: "later", title: "稍后再看", span: home.Full, block: (*app).laterBlock},
@@ -50,6 +53,17 @@ func homeModuleIDs() []string {
 		ids[i] = m.id
 	}
 	return ids
+}
+
+// homeDefaults 是默认布局：模块表的顺序，藏起默认藏起的。
+func homeDefaults() home.Layout {
+	l := home.Layout{Order: homeModuleIDs()}
+	for _, m := range homeModules {
+		if m.off {
+			l.Hidden = append(l.Hidden, m.id)
+		}
+	}
+	return l
 }
 
 func homeModuleByID(id string) homeModule {
