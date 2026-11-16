@@ -9,8 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// libSrcSettings 是「书库」分栏的自动检查更新和「来源与扩展」分栏的来源、Cloudflare 两组。
-// 读写都交给 LibrarySourceSettingsController（它自己串行、复核权限），这里只管界面上的状态。
 type libSrcSettings struct {
 	ctrl     *LibrarySourceSettingsController
 	loading  bool
@@ -20,7 +18,7 @@ type libSrcSettings struct {
 	saveErr  string
 	failed   string
 	retry    func()
-	restart  bool // 改了内置浏览器内核，服务端重启后才生效
+	restart  bool
 	access   api.LibrarySourceSettingsAccess
 	settings api.LibrarySourceSettingsSnapshot
 }

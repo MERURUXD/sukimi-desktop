@@ -9,7 +9,6 @@ import (
 	"strconv"
 )
 
-// Tracker 是追踪网站的公开资料，不包含登录凭据。
 type Tracker struct {
 	ID                      int           `json:"id"`
 	Name                    string        `json:"name"`
@@ -103,7 +102,6 @@ func (f *Server) trackingState() *trackingState {
 	return f.tracking
 }
 
-// SetTrackers 替换网站资料；分数和状态列表会复制，已有记录保留。
 func (f *Server) SetTrackers(trackers []Tracker) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -116,7 +114,6 @@ func (f *Server) SetTrackers(trackers []Tracker) {
 	}
 }
 
-// SetTracks 替换本地和远端记录；同一漫画和网站只保留最后一条。
 func (f *Server) SetTracks(records []Track) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -138,35 +135,31 @@ func (f *Server) SetTracks(records []Track) {
 	}
 }
 
-// SetTrackSearch 预置搜索目录，只有实际成功搜索才会进入绑定缓存。
+// 仅预置搜索目录，不预先写入绑定缓存。
 func (f *Server) SetTrackSearch(trackerID int, query string, results []TrackSearch) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trackingState().catalog[trackSearchKey{trackerID, query}] = append([]TrackSearch{}, results...)
 }
 
-// SetRemoteTrack 只改变远端，FetchTrack 成功后才会更新本地。
 func (f *Server) SetRemoteTrack(record Track) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trackingState().remote[trackRemoteKey{record.TrackerID, record.RemoteID}] = trackDates(record)
 }
 
-// SetTrackChapterNumber 单独设定同步用的话数，不改变章节排序。
 func (f *Server) SetTrackChapterNumber(chapterID int, number float64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trackingState().chapterNumbers[chapterID] = number
 }
 
-// FailTracker 让指定网站的 operation 失败 times 次，0 清除失败。
 func (f *Server) FailTracker(trackerID int, operation string, times int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trackingState().failures[trackFailureKey{op: operation, id: trackerID}] = times
 }
 
-// FailTrack 让指定记录的 operation 失败 times 次，0 清除失败。
 func (f *Server) FailTrack(recordID int, operation string, times int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -159,7 +159,7 @@ func TestRecordNeverUnreadsAndMergesPending(t *testing.T) {
 	saveChapter(t, s, 7, 71, "a", "b")
 	s.Record(Progress{Chapter: 71, Page: 1, Read: true, At: 10}, true)
 	s.Record(Progress{Chapter: 71, Page: 0, At: 20}, true)
-	s.Record(Progress{Chapter: 999, Page: 3, At: 20}, true) // 清单里没有的不管
+	s.Record(Progress{Chapter: 999, Page: 3, At: 20}, true)
 
 	c := s.Mangas()[0].Chapters[0]
 	if !c.Read || c.LastPage != 1 || c.DoneAt != 10 {
@@ -228,7 +228,6 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
 		t.Fatal("原来的位置不该留东西")
 	}
-	// 再往回搬一份到已经有内容的地方
 	other := t.TempDir()
 	o := open(t, other)
 	o.PutManga(work(), 1)

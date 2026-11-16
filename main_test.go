@@ -32,7 +32,7 @@ type harness struct {
 	pending []func()
 	wake    chan struct{}
 
-	down atomic.Bool // 为真时假服务端不接连接，像断了网
+	down atomic.Bool // 为真时拒绝连接，模拟断网
 }
 
 func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server string) *harness {
@@ -57,8 +57,8 @@ func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server strin
 		cfg.Server = h.url
 	}
 	h.a = newApp(cfg, h.store, h.post)
-	h.a.offlineRoot = t.TempDir() // 离线副本只写进测试的临时目录
-	// 连上后正式版先进首页；多数界面测试是从书库点进去的，这里让它们照旧从书库开始，首页的测试自己改回来
+	h.a.offlineRoot = t.TempDir()
+	// 正式版默认先进首页；多数测试从书库入口开始，这里覆盖为书库（首页测试自行改回）
 	h.a.landing, h.a.section = sectionLib, sectionLib
 	t.Cleanup(func() { h.a.stop() })
 	h.a.bangumiClient = offlineBangumi(t)
@@ -87,8 +87,7 @@ func offlineBangumi(t *testing.T) *bangumi.Client {
 	return client
 }
 
-// newTester 开一个 1000×700 的测试窗口，按「减少动画」跑：测试工具每帧都用 CPU 整画一遍，
-// 详情页打开那一秒的动画要画六十来帧，一个测试就多两三秒。测动画本身的测试自己把它关掉。
+// 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
 func newTester(view func(*ui.Context)) *ui.Tester {
 	tt := ui.NewTester(view, 1000, 700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
@@ -105,7 +104,6 @@ func (h *harness) post(fn func()) {
 	}
 }
 
-// until 执行排队的后台结果，直到 cond 成立。
 func (h *harness) until(what string, cond func() bool) {
 	h.t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -178,7 +176,6 @@ func (h *harness) clickSettingControl(name string) {
 	h.tt.Frame()
 }
 
-// openSettings 从侧栏进设置，换到 tab 那一分栏。
 func (h *harness) openSettings(tab string) {
 	h.t.Helper()
 	h.click("设置")
@@ -241,7 +238,6 @@ func TestWrongPasswordStaysOnLogin(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
 	h.until("登录页", func() bool { return h.a.screen == screenLogin })
-	// 这次用回车提交
 	h.typeInto("用户名", apitest.Username)
 	h.typeInto("密码", "wrong")
 	h.tt.Key(0, ui.KeyEnter)
@@ -267,16 +263,15 @@ func TestSavedLoginRestoresOnStart(t *testing.T) {
 	if err := s.Login(context.Background(), apitest.Username, apitest.Password); err != nil {
 		t.Fatal(err)
 	}
-	// 同一个假服务端和令牌，模拟重启后自动连接
+	// 复用同一服务端与令牌模拟重启
 	h := &harness{t: t, fake: first.fake, url: first.url, store: first.store, wake: make(chan struct{}, 1)}
 	cfg := loadConfig(t.TempDir())
 	cfg.Server = h.url
 	h.a = newApp(cfg, h.store, h.post)
-	h.a.offlineRoot = t.TempDir() // 离线副本只写进测试的临时目录
+	h.a.offlineRoot = t.TempDir()
 	t.Cleanup(func() { h.a.stop() })
 	h.tt = newTester(h.a.view)
 	h.a.start()
-	// 正式的默认：连上后进首页
 	h.until("首页", func() bool {
 		return h.a.section == sectionHome && h.tt.HasText("继续阅读") && h.tt.HasText("虚构作品 1")
 	})
@@ -406,7 +401,6 @@ func TestSidebarSwitchesSections(t *testing.T) {
 	h.until("更新页", func() bool { return h.tt.HasText("检查更新") })
 	h.click("设置")
 	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
-	// 设置页里侧栏换成了分栏，「书库」是设置的一个分栏，不是回书库
 	h.click("书库")
 	h.until("书库分栏", func() bool { return h.tt.HasText("新分类名") })
 	if h.a.section != sectionSettings {
@@ -416,7 +410,6 @@ func TestSidebarSwitchesSections(t *testing.T) {
 	h.until("回到更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText("检查更新") })
 }
 
-// 设置页里返回、Esc、鼠标侧键、Alt+← 都回到进设置前的那一栏；焦点在设置侧栏里也一样
 func TestSettingsBackKeys(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -435,7 +428,6 @@ func TestSettingsBackKeys(t *testing.T) {
 		h.tt.Key(back.mods, back.key)
 		h.until(back.name+"回到更新页", func() bool { return h.a.section == sectionUpdate })
 	}
-	// 从详情页进设置，回来还是那部作品
 	h.click("书库")
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
@@ -446,7 +438,6 @@ func TestSettingsBackKeys(t *testing.T) {
 	h.until("回到详情", func() bool { return h.a.section == sectionLib && h.a.detail != nil })
 }
 
-// 还没做的分栏列出之后放什么，不画假控件
 func TestSettingsTodoTabsListItems(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -466,7 +457,6 @@ func TestSettingsTodoTabsListItems(t *testing.T) {
 	}
 }
 
-// 退出登录要再点一次「确定退出」；取消、换分栏都不退出
 func TestSignOutNeedsConfirm(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.connect()
@@ -532,7 +522,6 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 	}
 	h.click("更多")
 	h.until("简介面板", func() bool { return h.tt.HasText("关闭简介") })
-	// 面板开着时 Esc 先关面板，再按一次才回书库
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 关面板", func() bool { return !h.tt.HasText("关闭简介") })
 	if h.a.detail == nil {
@@ -552,7 +541,6 @@ func TestSettingsAreSaved(t *testing.T) {
 	h.click("左到右")
 	h.click("长条")
 	h.until("长条", func() bool { return h.tt.HasText("长条从上往下读，没有翻页方向") })
-	// 长条时翻页方向点了不变
 	h.click("右到左")
 	h.tt.Frame()
 	if h.a.cfg.Reading != "strip" || h.a.cfg.PagedDir != "ltr" {
@@ -590,7 +578,6 @@ func TestSettingsDefaults(t *testing.T) {
 	}
 }
 
-// 阅读方式拆成分页 / 长条和翻页方向：换到长条再换回分页，还是原来的方向
 func TestReadingRule(t *testing.T) {
 	for _, step := range []struct {
 		from        config
@@ -620,7 +607,6 @@ func TestReadingRule(t *testing.T) {
 	}
 }
 
-// search 把书库搜索框换成 text。
 func (h *harness) search(text string) {
 	h.t.Helper()
 	h.click("搜索")
@@ -654,7 +640,7 @@ func TestLibraryCategoriesAndSearch(t *testing.T) {
 	h.click("全部 12")
 	h.until("全部", func() bool { return len(h.a.visible) == 12 })
 	h.search("乙作者")
-	h.until("搜作者", func() bool { return len(h.a.visible) == 4 }) // 1、4、7、10
+	h.until("搜作者", func() bool { return len(h.a.visible) == 4 })
 	h.search("没有这部")
 	h.until("没结果", func() bool { return h.tt.HasText("没有符合条件的作品") })
 	// 没结果时切分类会把列表滚回顶，不能因为上一帧是空的就崩

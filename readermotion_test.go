@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// motionHarness 开着动画停在「虚构作品 2」的详情页（3 话、每话 3 页，左到右分页）。
 func motionHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -28,14 +27,12 @@ func motionHarness(t *testing.T) *harness {
 	return h
 }
 
-// expanding 等到阅读器开始展开。
 func (h *harness) expanding() *readerMotion {
 	h.t.Helper()
 	h.until("阅读器展开", func() bool { return h.a.screen == screenReader && h.a.motion.entering() })
 	return h.a.motion
 }
 
-// shrinking 等到阅读器开始收回。
 func (h *harness) shrinking() *readerMotion {
 	h.t.Helper()
 	h.until("阅读器收回", func() bool {
@@ -51,7 +48,6 @@ func sameRow(door, line ui.Rect) bool {
 	return near(door.Y, line.Y) && near(door.H, line.H) && door.X > sideRoom && door.X+door.W <= line.X+line.W
 }
 
-// 点章节行：阅读器从那一行展开，框外还是拍下的详情页；走完铺满窗口，栏才出来。
 func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	h := motionHarness(t)
 	row, ok := h.tt.Access("第 1 话 · 已读")
@@ -67,7 +63,7 @@ func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	if h.tt.HasText("1 / 3") {
 		t.Error("展开时不该出底栏")
 	}
-	// 侧栏那一块离入口远，先是拍下的主界面，走完才被盖住
+	// 侧栏坐标暂未被展开框覆盖
 	far := image.Pt(60, 660)
 	h.tt.Advance(100 * time.Millisecond)
 	rect, _, _, _ := m.pose(h.tt.Now())
@@ -88,7 +84,6 @@ func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	}
 }
 
-// 按 Esc：进度当场写掉，阅读器收回正在读的那一话的行；读到了后面一话，就收回后面那一行。
 func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 	h := motionHarness(t)
 	h.click("第 1 话 · 已读")
@@ -98,7 +93,6 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 	h.click("下一话")
 	h.until("第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
 
-	// 同一帧里按了两下返回：只收一次
 	h.a.closeReader()
 	first := h.a.motion
 	h.a.closeReader()
@@ -117,7 +111,6 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 	if !sameRow(m.door, row.Bounds) {
 		t.Errorf("收回的地方 %v，第 2 话那一行在 %v", m.door, row.Bounds)
 	}
-	// 那一行自己不画了，样子交给缩回来的框，落到位时正好接上
 	h.tt.Advance(40 * time.Millisecond)
 	if m.face == nil {
 		t.Error("收回时该存下入口的样子给框画")
@@ -132,7 +125,6 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 	}
 }
 
-// 减少动画时照原样直接换，不建过渡。
 func TestReaderMotionOffWithReducedMotion(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	if h.a.motion != nil {
@@ -144,7 +136,6 @@ func TestReaderMotionOffWithReducedMotion(t *testing.T) {
 	}
 }
 
-// 认不到入口（入口滚走了、不在这一页）：整屏略缩着淡入，不从窗口左上角长出来。
 func TestReaderMotionWithoutEntry(t *testing.T) {
 	h := motionHarness(t)
 	h.a.openChapter(h.a.detail, 0, "")
@@ -160,7 +151,6 @@ func TestReaderMotionWithoutEntry(t *testing.T) {
 	h.until("阅读器", func() bool { return h.a.motion == nil && h.tt.HasText("1 / 3") })
 }
 
-// 更新页的一格也是入口：从它展开，读完收回同一格。
 func TestReaderMotionFromUpdates(t *testing.T) {
 	h := updatesHarness(t, 3)
 	h.expandGroup("虚构作品 1")
@@ -187,7 +177,6 @@ func TestReaderMotionFromUpdates(t *testing.T) {
 	h.until("回到更新页", func() bool { return h.a.motion == nil && h.tt.HasText("检查更新") })
 }
 
-// 书库底下「最近在读」的继续阅读：先进详情页再进阅读器，入口算详情页头部的按钮。
 func TestReaderMotionFromLibraryResume(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -211,7 +200,6 @@ func TestReaderMotionFromLibraryResume(t *testing.T) {
 	h.until("阅读器", func() bool { return h.a.motion == nil && h.tt.HasText(" / 3") })
 }
 
-// 展开到一半按 Esc 直接回去；收回到一半又点一话，照常再进。
 func TestReaderMotionInterrupted(t *testing.T) {
 	h := motionHarness(t)
 	h.click("第 1 话 · 已读")
@@ -236,7 +224,7 @@ func TestReaderMotionInterrupted(t *testing.T) {
 	h.until("第 3 话", func() bool { return h.a.motion == nil && h.at("第 3 话", "1 / 3") })
 }
 
-// 导出进、出两个方向的中间帧，交付前自己看。
+// SUKIMI_UI_ARTIFACTS=目录 go test -run TestReaderMotionArtifacts
 func TestReaderMotionArtifacts(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {

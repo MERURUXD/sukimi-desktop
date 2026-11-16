@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 右键菜单和居中面板进场到一半的截图：SUKIMI_UI_ARTIFACTS=目录 go test -run SheetMotionVisual
-// 看玻璃是不是跟着面板一起缩放、淡入（saveShot 会先等动画走完，这里不能用）。
+// 截取进场中间帧：SUKIMI_UI_ARTIFACTS=目录 go test -run SheetMotionVisual
+// 不能用会等待动画结束的 saveShot。
 func TestSheetMotionVisual(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {

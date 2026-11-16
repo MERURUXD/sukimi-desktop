@@ -61,7 +61,6 @@ func (f *Server) downloadSettingsOrDefault() *downloadSettingsState {
 	return f.downloadSettings
 }
 
-// SetDownloadSettingsAccount 配置当前账号的权限和旧版 schema 行为。
 func (f *Server) SetDownloadSettingsAccount(legacy, admin, manage bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -69,7 +68,6 @@ func (f *Server) SetDownloadSettingsAccount(legacy, admin, manage bool) {
 	state.legacy, state.admin, state.manage = legacy, admin, manage
 }
 
-// SetDownloadSettingsAdvanced 在全局或新账号个人设置里插入一条虚构的转换规则。
 func (f *Server) SetDownloadSettingsAdvanced(personal bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

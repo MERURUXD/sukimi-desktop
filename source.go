@@ -12,8 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sourcePage 是进了一个图源后的封面网格：热门、最新或图源内搜索，滚到底接着取下一页。
-// 取作品会让服务端去图源抓取（出网，慢且可能失败），结果也记进服务端数据库（不进书库），和网页版浏览时一样。
+// 拉取列表会触发服务端向图源抓取并写入数据库（不进书库），耗时较长且可能失败。
 type sourcePage struct {
 	src          source
 	tab          int
@@ -21,21 +20,21 @@ type sourcePage struct {
 	searched     string
 	searchActive bool
 	filters      sourceFilterState
-	filterInputs map[string]*string // 筛选面板里文字条件的输入框，开面板和重置时清掉
+	filterInputs map[string]*string // 开面板和重置时清空，避免残留旧输入指针
 	filterMotion popMotion
 	requestKey   string
 
 	items   []*manga
-	inLib   map[int]bool // 服务端说在书库里的（本机书库没载入的也算）
-	page    int          // 已取到第几页，从 1 起
+	inLib   map[int]bool // 服务端返回的在库标记，包含本机书库尚未载入的作品
+	page    int          // 从 1 起（0 表示未载入）
 	more    bool
 	loading bool
 	err     string
-	gen     int // 换列表时加一，在路上的旧页作废
+	gen     int
 
 	list  ui.ListState
 	ctrlY float32
-	backY float32 // 标题行上一帧在窗口里的高度，返回按钮按它画
+	backY float32
 	cols  int
 }
 
@@ -72,7 +71,6 @@ func (a *app) openSource(s source, kind api.FetchSourceMangaType) {
 	a.loadSourcePage(p, true)
 }
 
-// searchSource 在图源里搜 q，从全局搜索的「查看全部」或图源页的搜索框来。
 func (a *app) searchSource(p *sourcePage, q string) {
 	if p == nil {
 		return
@@ -86,7 +84,6 @@ func (a *app) searchSource(p *sourcePage, q string) {
 	a.loadSourcePage(p, true)
 }
 
-// loadSourcePage 取下一页；fresh 为真时从第 1 页重新取（换了分段或搜索词）。
 func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	if p == nil {
 		return
@@ -151,7 +148,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	})
 }
 
-// sourceTimeout 是图源取一页最多等多久；图源在国外、慢的时候常要好几秒。
+// 跨站抓取常需数秒，单独放宽超时避免过早中断。
 var sourceTimeout = 20 * time.Second
 
 func (a *app) closeSource() {
@@ -183,7 +180,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 			case row == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
 					head := ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(ctrlH, ctrlH).Shrink(0) // 返回按钮的位置，按钮在 sourceBar 里画（要盖在拖动条上面）
+						ui.Box(c).Size(ctrlH, ctrlH).Shrink(0) // 占位用；实际返回按钮在 sourceBar 中绘制以盖住窗口拖动条
 						ui.Text(c, p.src.name).FontSize(fontPage).Bold().SingleLine().MinWidth(0)
 						note := langName(langGroup(p.src.lang))
 						if p.src.version != "" {
@@ -251,7 +248,6 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 				ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4).
 					Absolute().Top(0).Left(0).Right(0).Bottom(0).TextAlign(ui.Center)
 			}
-			// 浮在封面上，深浅色都用深底白字才看得清
 			if inLib {
 				ui.Row(c).Absolute().Left(8).Top(8).Height(22).Padding(0, 8).Gap(4).Radius(11).AlignItems(ui.Center).
 					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Children(func() {
@@ -259,7 +255,6 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 					ui.Text(c, "在书库").FontSize(fontSmall).FontWeight(600).TextColor(ui.Hex("#ffffff"))
 				})
 			} else if hover || adding {
-				// 检查同名、写入时圆钮里转圈，鼠标移开也留着
 				add := ui.ButtonBase(c).Label("加入书库").Tooltip("加入书库").Absolute().Right(8).Top(8).Size(30, 30).Radius(15).Center().
 					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Disabled(adding).Children(func() {
 					if adding {
@@ -287,7 +282,6 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 	card.OnClick(func() { a.openDetailFrom(m, a.section) })
 }
 
-// sourceBar 是图源页的返回按钮和吸顶的控件条，画在拖动条上面才点得到。
 func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 	if p.ctrlY == 0 {
 		return
@@ -304,7 +298,7 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
 	tabs := p.tabs()
 	if len(tabs) == 3 && tabs[1] == "" {
-		// 不支持最新的图源搜过之后：只显示热门和搜索结果，下标照旧
+		// 映射 tab 下标（0→0, 1→2），跳过占位的「最新」段。
 		sel := min(p.tab, 1)
 		if capsuleTabs(c.Key("kind2"), &sel, "热门", "搜索结果").Label("列表").Shrink(0).Changed() {
 			p.tab = sel * 2

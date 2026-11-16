@@ -2,17 +2,15 @@ package main
 
 import "github.com/egoist/mygo/ui"
 
-// choiceMenu 是从玻璃按钮里长出来的选项菜单（书库排序、设置里的下拉），变形跟筛选面板同一套 popMorph，
-// 照 prism 的 PopupMenu：菜单盖在按钮上、上边对齐，按钮连字带图标缩成水滴沉进去，选了再缩回按钮。
-// 开着的记在 app.menus 里，按 key 分；关的动画放完才删，换一个开时上一个还能缩回去。
+// 开着的菜单按 key 记在 app.menus 里，退场动画放完才删，以便切开另一个菜单时上一个还能缩回。
 type choiceMenu struct {
 	open   bool
 	motion popMotion
-	hi     int  // 悬停或方向键所在的那一项，-1 是还没有
-	seen   bool // 这一帧画过；按钮这一帧没画（换了页、关了所在的面板、按钮被藏起来）就不留，见 sweepMenus
+	hi     int  // 高亮项索引，-1 为无
+	seen   bool // 帧存活标记，按钮未绘制时由 sweepMenus 清理
 }
 
-// menuChoice 是选项菜单里的一项；gap 为真时它前面空一段（设计约定不用分隔线）。
+// gap 为真时在项前留白（设计约定不用分隔线）。
 type menuChoice struct {
 	label string
 	on    bool
@@ -20,11 +18,8 @@ type menuChoice struct {
 	do    func()
 }
 
-// menuGap 是两组选项之间空出的高度，跟右键菜单的分隔一样。
 const menuGap = 8
 
-// choiceMenu 接在按钮 b 后面调用：点按钮开关菜单，菜单的项每帧由 items 给。src 是按钮的样子（水滴装成它），
-// at 是菜单和按钮对齐的角（AnchorTopEnd 或 AnchorTopStart，按钮靠哪边用哪个）。菜单至少和按钮一样宽。
 func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, label string, src popSource, items []menuChoice) {
 	m := a.menus[key]
 	if b.Clicked() {
@@ -79,7 +74,6 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 			}
 		})
 	}, func() {
-		// 评分这类选项多的放不下时在菜单里滚
 		ui.Scroll(c).Shrink(1).Children(func() {
 			ui.Column(c).Padding(menuPad - 1).Children(func() {
 				// 先建出所有项、读完悬停再上底色：边建边改 hi，指针折返那一帧新旧两项会同时亮着，底色瞬移。
@@ -119,7 +113,7 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 	}
 }
 
-// sweepMenus 在每帧画完后调用：这一帧按钮没画的菜单直接丢掉，免得按钮再出现时菜单自己开着或补放关的动画。
+// 每帧末清理未绘制按钮对应的菜单，防止按钮重新出现时误保留或补播退场动画。
 func (a *app) sweepMenus() {
 	for k, m := range a.menus {
 		if !m.seen {

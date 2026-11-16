@@ -12,15 +12,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// screen 是窗口当前显示的界面。
 type screen int
 
 const (
-	screenConnect screen = iota // 填服务端地址；连接中或连接失败也停在这里
+	screenConnect screen = iota // 连接中或失败也停在这里
 	screenLogin
-	screenMain // 带侧栏的主界面，显示哪一栏看 section
+	screenMain
 	screenReader
-	screenOffline // 连不上服务端时的离线书架，只看得到存在本机的，见 offline.go
+	screenOffline
 )
 
 const (
@@ -34,20 +33,19 @@ const (
 )
 
 type app struct {
-	// post 把后台 goroutine 的结果送回界面线程：正式运行时是 Window.Update，测试里由测试排队执行。
-	post  func(func())
-	store api.TokenStore
-	cfg   *config
-	// setAppearance 切换浅色 / 深色；正式运行时是 mygo.Theme.SetSource，测试里只记下来
+	// post 把后台结果送回界面线程（正式版为 Window.Update，测试排队执行）。
+	post          func(func())
+	store         api.TokenStore
+	cfg           *config
 	setAppearance func(mygo.ThemeSource)
 	shell         shell
 	quitting      quitState
-	atLogin       bool // 开机启动开没开，以系统里的为准，见 start
+	atLogin       bool
 
 	screen  screen
 	server  string
 	busy    bool
-	message string // 当前界面的提示或错误
+	message string
 
 	info    api.ServerInfo
 	session *api.Session
@@ -59,11 +57,11 @@ type app struct {
 	username, password string
 
 	section        string
-	landing        string // 连上以后先进哪一栏，见 enterMain
+	landing        string
 	mangas         []*manga
 	categories     []category
 	shelf          shelf
-	libraryRev     int // 书库数据换了就加一，见 shelfCache
+	libraryRev     int
 	libraryWriting bool
 	libraryAdd     *libraryAddition
 	catSheet       *categorySheet
@@ -77,17 +75,17 @@ type app struct {
 	removedLibrary map[int]bool
 	removeUntil    time.Time
 	cache          shelfCache
-	visible        []*manga // 书库显示的作品，按 shelfCols 一排排放进 shelfList
+	visible        []*manga
 	shelfList      ui.ListState
-	shelfCols      int     // 书库一排几格，按上一帧的宽度算
-	shelfCtrlY     float32 // 书库控件那一行上一帧在窗口里的高度，见 libraryBar
+	shelfCols      int
+	shelfCtrlY     float32
 	coverJobs      chan<- coverJob
-	covers         map[*ui.Bitmap]*coverUse // 内存里的封面小图各占多少、最近哪帧用过，见 cover.go
+	covers         map[*ui.Bitmap]*coverUse
 	coverBytes     int
-	now            time.Time // 这一帧的时间
-	scale          float32   // 屏幕缩放，画过一帧才知道，见 mainView
+	now            time.Time
+	scale          float32 // 仅 Draw 阶段能读取，供封面尺寸计算
 	live           bool
-	wasLive        bool // 这个会话里推送连上过：再连上就是断过，要补查
+	wasLive        bool // 会话内推送曾连上：再连上表示断过线，需补查
 	job            *updateJob
 	updates        *updates
 	history        *history
@@ -95,17 +93,17 @@ type app struct {
 	browse         *browse
 	search         *search
 	downloads      *downloads
-	searchInput    string                 // 侧栏搜索框里的字
-	icons          map[string]*manga      // 图源、扩展的图标，按地址共用
-	strays         map[int]*manga         // 不在书库里的作品（历史、浏览、下载里的），按 id 共用一份封面
-	menu           *popMenu               // 开着的右键菜单，见 menu.go
-	menus          map[string]*choiceMenu // 从按钮里长出来的选项菜单（排序、设置里的下拉），见 morphmenu.go
-	filterOpen     bool                   // 书库筛选面板开着；改的是 filterDraft，点应用才写进 shelf
-	filterMotion   popMotion              // 筛选面板从按钮里长出来、缩回去的进度
+	searchInput    string
+	icons          map[string]*manga // 图源与扩展图标（按地址共用）
+	strays         map[int]*manga    // 非书库作品按 id 共用封面缓存
+	menu           *popMenu
+	menus          map[string]*choiceMenu
+	filterOpen     bool
+	filterMotion   popMotion
 	filterDraft    shelfFilter
-	picking        bool         // 书库在多选
-	picked         map[int]bool // 多选选中的作品 id
-	sysLangs       []string     // 系统的显示语言，扩展语言筛选的默认值用；测试里是空的
+	picking        bool
+	picked         map[int]bool
+	sysLangs       []string // 系统首选语言，作扩展筛选默认值（测试为空）
 
 	extensionStores *extensionStores
 	sourcePrefs     *sourcePreferences
@@ -115,40 +113,39 @@ type app struct {
 	migrationSearch *migrationSearch
 	migSheet        *migrationSheet
 
-	// 设置页：选中的分栏（见 settingsTabs）、进设置前所在的那一栏（返回时回去）
 	downloadSettings          *downloadSettingsState
 	libSrc                    *libSrcSettings
-	dlSaving                  string                // 下载设置正在写或写失败的那一组，错误行跟着它
-	settingTexts              map[string]*textDraft // 设置里输入框还没保存的字，见 settingText
+	dlSaving                  string // 正在写入或写入失败的下载设置组
+	settingTexts              map[string]*textDraft
 	clientUpdate              *aboutUpdate
 	syncView                  *syncView
 	backupView                *backupView
-	syncBackend               syncSettingsBackend // 测试换成假的；nil 时走服务端
+	syncBackend               syncSettingsBackend // nil 时走服务端；测试可替换
 	licensesOpen              bool
 	settingsTab, settingsBack string
-	glassTunerOpen            bool   // 设置 › 外观 › 玻璃的调参展开着
-	settingsSeen              string // 上一帧显示的设置分栏
-	settingsFresh             bool   // 这一帧刚切到当前分栏
+	glassTunerOpen            bool
+	settingsSeen              string
+	settingsFresh             bool
 	drafts                    settingsDrafts
-	askOut                    bool // 设置里点了「退出登录」，等确认
+	askOut                    bool
 
-	detail          *detail     // 书库里打开的作品详情，nil 表示在看封面
-	flight          *flight     // 正在飞的封面，见 flight.go
-	shift           *themeShift // 正在进行的深浅色过渡，见 themeshift.go
-	themeOverride   string      // 「跟随系统」时用侧栏按钮临时换的外观（light / dark），只在这次运行里有效
+	detail          *detail
+	flight          *flight
+	shift           *themeShift
+	themeOverride   string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
 	syncer          *progress.Syncer
 	reader          *reader
-	entry           readerEntry   // 阅读器是从哪个入口点开的，见 readermotion.go
-	motion          *readerMotion // 正在进行的进出阅读器的过渡
-	reduceMotion    bool          // 系统要求减少动画，每帧记下：点击回调里拿不到
+	entry           readerEntry
+	motion          *readerMotion
+	reduceMotion    bool // 点击回调内无法读取 Context，每帧缓存
 	readerRequest   int
 	bookmarks       bookmarkState
-	marks           markState // 稍后再看等作品标记，见 globalmeta.go
+	marks           markState
 	laterList       laterList
-	awayState       awayState  // 离开期间特别关心更新了的提示，见 favorite.go
-	nsfwRevealed    bool       // Shift + H 临时显示全部 NSFW，不保存，见 nsfw.go
-	toastNext       string     // 后台写完要弹的提示，下一帧弹出（见 shelve.go）
-	tagQueue        []tagWrite // 排队等发的标签写入，见 tags.go
+	awayState       awayState
+	nsfwRevealed    bool // Shift + H 临时显示全部 NSFW，不持久化
+	toastNext       string
+	tagQueue        []tagWrite
 	tagBusy         bool
 	tagManage       tagManage
 	downloadChanges downloadChanges
@@ -158,11 +155,10 @@ type app struct {
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
 
-	// 离线阅读：offlineRoot 是保存位置（空着就没有离线功能，测试里指到临时目录），
-	// off 是当前这台服务端的本机副本，连上或进了离线书架才有
+	// offlineRoot 为空时禁用离线功能；off 为当前服务端的本机副本状态
 	offlineRoot   string
 	off           *offlineState
-	offlineMoving bool // 正在把离线副本搬到新的保存位置
+	offlineMoving bool
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
@@ -175,7 +171,6 @@ func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
 	return a
 }
 
-// start 在窗口建好后调用：存过地址就直接连。
 func (a *app) start() {
 	if a.shell.openAtLogin != nil {
 		a.atLogin = a.shell.openAtLogin()
@@ -198,7 +193,6 @@ func (a *app) later(fn func() func()) {
 	}()
 }
 
-// resetSession 停掉上一个会话的后台任务（封面下载、订阅），清空它的数据。
 func (a *app) resetSession() {
 	if a.stop != nil {
 		a.stop()
@@ -235,7 +229,7 @@ func (a *app) resetSession() {
 	}
 }
 
-// saveConfig 存设置；存不进去只记日志，界面照常用内存里的值。
+// 写盘失败仅记日志，界面继续使用内存配置。
 func (a *app) saveConfig() {
 	if err := a.cfg.save(); err != nil {
 		log.Printf("设置没存上：%v", err)
@@ -256,7 +250,7 @@ func (a *app) enterMain() {
 	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
 }
 
-// 设计约定：强调色深色模式用白、浅色模式用墨，不用 mygo 默认的蓝。
+// 强调色使用黑白单色系，覆盖 mygo 默认蓝色。
 var (
 	lightTheme = monochrome(ui.LightTheme())
 	darkTheme  = monochrome(ui.DarkTheme())
@@ -267,7 +261,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#f5f5f5"), ui.Hex("#ffffff"), ui.Hex("#d4d4d4"), ui.Hex("#171717")
 	} else {
 		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#171717"), ui.Hex("#262626"), ui.Hex("#000000"), ui.Hex("#ffffff")
-		// 浅色底不用纯白：玻璃不带阴影（11-09 起），白玻璃浮在浅灰上才分得出来
+		// 浅色底不用纯白，否则无阴影的白玻璃无法与背景区分
 		t.Background = ui.Hex("#efefef")
 	}
 	t.Focus = t.Accent
@@ -277,8 +271,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 func (a *app) view(c *ui.Context) {
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
 	a.motionTick(c)
-	// 帧开始时的主题是程序当前的外观（跟随系统，或设置里强制的浅色 / 深色）；
-	// 刚切换时还要按旧外观再画一帧给过渡拍下来（shiftTick）
+	// 刚切换主题时需先按旧外观画一帧供 shiftTick 截图过渡
 	if a.shiftTick(c, c.Theme().Dark) {
 		c.SetTheme(darkTheme)
 	} else {
@@ -292,7 +285,7 @@ func (a *app) view(c *ui.Context) {
 	case screenMain:
 		a.mainView(c)
 	case screenOffline:
-		if a.off == nil { // 书架没了就回连接页，不留空壳
+		if a.off == nil {
 			a.screen = screenConnect
 			a.connectView(c)
 			break
@@ -308,12 +301,11 @@ func (a *app) view(c *ui.Context) {
 	}
 }
 
-// mainView 是铺满窗口的当前那一栏，上面浮着侧栏和窗口按钮。
-// 各栏占满整个窗口、自己留出侧栏的位置，详情页封面取色的背景才能铺到侧栏底下。
+// 各栏占满整个窗口并自行留出侧栏位置，详情页封面取色背景才能铺到侧栏底下。
 func (a *app) mainView(c *ui.Context) {
 	t := c.Theme()
-	// 侧栏的 ui.Sidebar 直接改 a.section，换栏时没有地方能拿到原来那一栏，所以每帧记下；
-	// 返回的快捷键在窗口一级，焦点在设置侧栏里时也能用。退出登录的确认离开服务端分栏就作废。
+	// ui.Sidebar 直接修改 a.section 而不触发回调，只能每帧记录；
+	// 返回快捷键挂在窗口一级，焦点在设置侧栏时也可触发。
 	if a.section == sectionSettings {
 		c.OnShortcut(0, ui.KeyEscape, a.leaveSettings)
 		c.OnShortcut(0, ui.KeyBack, a.leaveSettings)
@@ -325,30 +317,27 @@ func (a *app) mainView(c *ui.Context) {
 	if a.section != sectionSettings || a.settingsTab != tabServer {
 		a.askOut = false
 	}
-	// 编辑首页只在这一次停在首页时有：切走（含点开详情）就收起；进阅读器在 homeContinue 收
+	// 编辑首页仅在停留在首页期间有效；进阅读器在 homeContinue 收起
 	if p := a.homePage; p != nil && a.section != sectionHome {
 		p.editing = false
 	}
-	// 详情页的 Esc 放在窗口一级：从别的栏的右键菜单打开时，焦点留在已经没了的那一行上，
-	// 挂在页面里收不到。简介面板开着时 Esc 先关面板。
+	// 详情页 Esc 挂在窗口一级：从别栏右键打开时焦点留在已销毁的行上，挂在页内收不到
 	if d := a.detail; a.section == sectionLib && d != nil && !d.sheet && !d.zoom {
 		c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
 	} else if a.section == sectionLib && d == nil && a.picking {
 		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
 	} else if p := a.homePage; a.section == sectionHome && p != nil && p.week.trayOpen() {
-		// 这一周的托盘：焦点多半留在点开它的那一格上，不在托盘里，放在窗口一级
+		// 焦点多半留在触发格上而非托盘内，挂在窗口一级
 		c.OnShortcut(0, ui.KeyEscape, p.week.closeTray)
 	}
-	// 图源页返回浏览：鼠标侧键、Alt+←，和设置页一样放在窗口一级
 	if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
 		c.OnShortcut(0, ui.KeyBack, a.closeSource)
 		c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeSource)
 	}
-	// 临时显示全部 NSFW，同网页版的 Shift + H
 	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal(c) })
 	a.showQueuedToast(c)
 	a.flightTick(c)
-	a.entry.rect = ui.Rect{} // 阅读器的入口每次构建重新报位置，这次没建的就是不在了
+	a.entry.rect = ui.Rect{} // 阅读器入口每帧重报位置，未重建即视为消失
 	root := ui.Box(c).Fill().Background(t.Background)
 	if s := a.shift; s != nil && s.stage == shiftShoot {
 		root.Effect(shotCamera{&s.screenShot})
@@ -356,7 +345,7 @@ func (a *app) mainView(c *ui.Context) {
 		root.Effect(shotCamera{&m.screenShot})
 	}
 	root.Children(func() {
-		// 屏幕缩放只有画的时候拿得到：封面小图按它定缩到多大（thumbPx）
+		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
 		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
 		switch a.section {
 		case sectionLib:
@@ -392,12 +381,12 @@ func (a *app) mainView(c *ui.Context) {
 				}
 			}
 		})
-		// 飞着的封面是内容，盖住格子，但在侧栏、窗口按钮和各页顶栏这些玻璃底下
+		// 飞行封面位于内容之上，但必须在侧栏、窗口按钮和顶栏玻璃之下
 		a.flightView(c)
 		a.windowChrome(c)
-		a.sidebar(c) // 盖在拖动条上面，设置页侧栏顶上的返回才点得到；侧栏自己的空白照样能拖窗口
+		a.sidebar(c) // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
 		if a.section == sectionLib && a.detail != nil {
-			a.detailBar(c) // 盖在拖动条上面才点得到
+			a.detailBar(c) // 盖在拖动条之上以接收点击
 		}
 		if a.section == sectionLib && a.detail == nil {
 			a.libraryBar(c)

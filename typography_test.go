@@ -10,11 +10,6 @@ import (
 	"testing"
 )
 
-// TestTypographyRules 用语法树检查字号层级和分组标题规则：
-//  1. 全应用只允许用 fontSmall / fontBody / fontTitle / fontHead / fontPage 五档字号常量
-//     （仅图标首字块允许按尺寸比例 size * k 计算）。
-//  2. 页面分组标题只留 sectionHead 一种实现（侧栏分组为 navGroup），不允许再出现旧的
-//     feedDayHead / settingsGroup / groupHead 或手写「…分组」读屏标签。
 func TestTypographyRules(t *testing.T) {
 	allowedFonts := map[string]bool{
 		"fontSmall": true,

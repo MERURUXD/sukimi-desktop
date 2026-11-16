@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// fakeShell 记下程序对窗口、退出、开机启动做了什么。都在测试线程上调用。
 type fakeShell struct {
 	hidden, quits int
 	atLogin       bool
@@ -37,7 +36,6 @@ func (f *fakeShell) install(a *app) {
 	}
 }
 
-// turnedPage：第 6 部第 1 话翻到第 2 页，进度还等着写（progressDelay 调成一小时）。
 func turnedPage(t *testing.T, onClose string) (*harness, *fakeShell) {
 	t.Helper()
 	h := progressHarness(t, 6)
@@ -123,7 +121,6 @@ func TestQuitGivesUpAfterTimeout(t *testing.T) {
 	}
 }
 
-// 写完先退了，到点的计时器不能再退一次
 func TestLateTimeoutDoesNotQuitAgain(t *testing.T) {
 	setQuitWait(t, 300*time.Millisecond)
 	h, f := turnedPage(t, "quit")

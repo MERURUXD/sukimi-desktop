@@ -10,8 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 排序菜单跟筛选面板一样从按钮里长出来：刚点开只在按钮附近，长好后盖住按钮、能用方向键选，
-// 选了缩回按钮，按钮显示新的排序。设 SUKIMI_MORPH_ARTIFACTS 存几帧图看样子。
+// 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
 func TestSortMenuGrowsFromButton(t *testing.T) {
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
@@ -44,7 +43,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到排序菜单；界面文字 %q", h.tt.Texts())
 	}
-	// 菜单左下角离按钮最远：刚点开时还是书库原样，长好后被菜单盖住
+	// 菜单左下角离按钮最远，用于验证菜单从按钮长出而非直接全屏出现
 	x, y := int(menu.X+20), int(menu.Y+menu.H-12)
 	if early.RGBAAt(x, y) != closed.RGBAAt(x, y) {
 		t.Error("刚点开菜单就盖到了离按钮最远的角，没有从按钮里长出来")
@@ -53,7 +52,6 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 		t.Error("菜单长好后没盖住左下角")
 	}
 
-	// 方向键从最后一项往上走，回车选中「降序」
 	h.tt.Key(0, ui.KeyUp)
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Frame()
@@ -74,7 +72,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	}
 }
 
-// 设置里的下拉选了一项就去保存，保存时按钮不能点；菜单还是要缩回按钮里，不能一下没了。
+// 选中后按钮因保存禁用时，仍应播完缩回动画。
 func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
@@ -93,7 +91,6 @@ func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 	}
 }
 
-// 菜单开着换页：按钮不画了，菜单跟着丢掉，回来时不会自己开着。
 func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 	h := shelfHarness(t)
 	h.click("排序")

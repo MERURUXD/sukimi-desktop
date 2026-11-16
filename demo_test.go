@@ -14,7 +14,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 )
 
-// 素材目录不在时退回色块图：资料和图片都不动。
 func TestDemoDataMissingKeepsGenerated(t *testing.T) {
 	fake := apitest.New("NONE")
 	if err := useDemoData(fake, t.TempDir()); err == nil {
@@ -25,8 +24,7 @@ func TestDemoDataMissingKeepsGenerated(t *testing.T) {
 	}
 }
 
-// 项目里的素材要齐：48 张封面都在、至少有一张内页，开发版演示才不会退回色块图。
-// 素材不进 Git，没拷过来时跳过。
+// 素材目录不进 Git，缺席时跳过。
 func TestDemoDataInRepoComplete(t *testing.T) {
 	if _, err := os.Stat(demoDataDir); err != nil {
 		t.Skip("项目里没有演示素材")
@@ -36,7 +34,6 @@ func TestDemoDataInRepoComplete(t *testing.T) {
 	}
 }
 
-// 用一份小的假素材，确认书库、图源作品和内页都换成了素材里的。
 func TestDemoDataServesAssets(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "covers"), 0755)

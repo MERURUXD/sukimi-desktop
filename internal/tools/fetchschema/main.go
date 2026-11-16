@@ -130,7 +130,7 @@ func main() {
 		log.Fatal(err)
 	}
 	sdl := printSDL(s)
-	// 用 gqlparser 校验并统一格式，genqlient 读的也是它解析的结果
+	// 与 genqlient 共用 gqlparser 校验并格式化输出
 	if _, err := gqlparser.LoadSchema(&ast.Source{Name: *out, Input: sdl}); err != nil {
 		log.Fatalf("生成的 schema 无效：%v", err)
 	}

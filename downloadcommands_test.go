@@ -135,7 +135,6 @@ func TestDownloadRetryPartialFailureKeepsRetryTargetAndPreventsDuplicate(t *test
 	if slices.Contains(queueIDs(h.fake.DownloadQueue()), 1002) {
 		t.Fatal("第二步失败仍显示服务端存在目标话")
 	}
-	// 轮询成功不能吞掉操作错误。
 	h.a.loadDownloads()
 	h.until("轮询结束", func() bool { return !h.a.downloads.loading })
 	if !h.tt.HasText("重试下载操作") {

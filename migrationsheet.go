@@ -6,19 +6,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// migrationSheet 是「迁移到其他图源」面板的界面状态。迁移本身的状态在 a.migration（功能层），
-// 面板关掉后迁移照样在后台跑完；再从详情页打开时接着显示。
+// 仅保存面板界面状态；迁移执行状态在 a.migration，关闭面板后仍在后台运行并在重开时恢复显示。
 type migrationSheet struct {
 	open    bool
 	from    *manga
-	to      *manga // 选中的那一部；nil 时是找候选
-	fixed   bool   // 从同名提示进来的：目标已定，不能换一部
+	to      *manga
+	fixed   bool
 	query   string
 	allLang bool
 	options migrationOptions
 }
 
-// openMigration 从详情页打开：先在其他图源里按书名找。上一次迁移还在跑或停在结果上，就接着显示那一次。
 func (a *app) openMigration(from *manga) {
 	if from == nil {
 		return
@@ -32,7 +30,6 @@ func (a *app) openMigration(from *manga) {
 	a.searchMigration(from, from.title, false)
 }
 
-// openMigrationTo 从同名提示打开：旧的是书库里那一部，目标是刚才要加入的那一部，直接读预览。
 func (a *app) openMigrationTo(from, to *manga) {
 	if from == nil || to == nil {
 		return
@@ -64,7 +61,6 @@ func (a *app) pickMigrationTarget(s *migrationSheet, to *manga) {
 	s.to, s.options = to, defaultMigrationOptions()
 }
 
-// closeMigrationSheet 关面板。没开始执行的预览和搜索一并取消；执行中的留着在后台做完。
 func (a *app) closeMigrationSheet() {
 	if a.migSheet == nil {
 		return
@@ -168,7 +164,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 				case searchOK:
 					for i, m := range h.items {
 						if i == 3 {
-							break // 一个图源最多列三部，找同一部通常就在前面
+							break // 每个图源只展示前 3 条匹配，避免长结果冲散候选列表
 						}
 						a.migrationHitRow(c, s, h, m)
 					}
@@ -246,7 +242,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	a.wantCover(s.from)
 	a.wantCover(s.to)
 	if m != nil && s.to.sourceName == "" && m.preview.to.Source != nil {
-		s.to.sourceName = m.preview.to.Source.DisplayName // 目标不是从候选里点的（没带图源名），用预览里读到的
+		s.to.sourceName = m.preview.to.Source.DisplayName // 从同名提示打开或恢复时目标可能缺少图源名，用预览结果补全
 	}
 	toMeta := s.to.sourceName
 	if m != nil && m.phase == migrationLoading {
@@ -305,7 +301,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		if n := len(p.chapters.Bookmarked); n > 0 {
 			items = append(items, item{"书签 " + strconv.Itoa(n) + " 话", &o.bookmarks})
 		}
-		// 搁置分类不算用户的分类：不计入「复制分类」，换源后照样保持搁置，同网页版
+		// 搁置分类不展示为可选项，迁移时固定保留（同网页版）。
 		if n := len(p.categories); n > 0 {
 			items = append(items, item{"分类 " + strconv.Itoa(n) + " 个", &o.categories})
 		}
@@ -343,7 +339,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			if capsuleTabs(c.Key("mig-old"), &keep, "移出书库", "两部都留着").Label("旧的那部").AlignSelf(ui.Start).Disabled(busy).Changed() && !busy {
 				o.keepOld = keep == 1
 				if o.keepOld {
-					o.deleteDownloads = false // 留着旧的，下载也原样留着
+					o.deleteDownloads = false
 				}
 			}
 			if n := len(p.downloaded); n > 0 && !o.keepOld {
@@ -398,7 +394,6 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 		})
 	case migrationReady:
 		if m.message != "" {
-			// 有书库操作、下载、书签或追踪正在写，功能层不让开始
 			ui.Text(c, m.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
 		}
 	}

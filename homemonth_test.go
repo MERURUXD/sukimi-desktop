@@ -12,12 +12,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// dayName 是 t 那天的「M 月 D 日」，照需求直接拼，不借 internal/home。
+// 独立拼接日期字符串以校验格式化输出，不复用 internal/home
 func dayName(t time.Time) string {
 	return strconv.Itoa(int(t.Month())) + " 月 " + strconv.Itoa(t.Day()) + " 日"
 }
 
-// todayCell 是假服务端默认数据下今天那一格的读屏标签：三部今天都抓到第 2 话。
 func todayCell() string { return todayCellAt(time.Now()) }
 
 func todayCellAt(now time.Time) string { return dayName(now) + "（今天），3 部更新 3 话" }
@@ -28,22 +27,20 @@ func monthMetaAt(now time.Time, n int) string {
 	return strconv.Itoa(int(now.Month())) + " 月 · 新章节 " + strconv.Itoa(n) + " 话"
 }
 
-// needsMonthFetch：月历第一格比这一周早，切到月要多取一次。月初几天这一周已经盖住了月历前面那些天，不用取。
+// 月初数日内周起点可能早于月历首格，此时切换月视图无需额外拉取
 func needsMonthFetch(now time.Time) bool { return home.Since(now, true) < home.WeekStart(now) }
 
-// showMonth 把本月更新加回首页，排在最前，免得在这一周下面滚出窗口。
+// 将 month 置于首位以确保其留在视口内
 func (h *harness) showMonth() {
 	h.post(func() { h.a.setHomeLayout(home.Layout{Order: []string{"month", "week"}}) })
 }
 
-// toMonth 加回本月更新，等月历那些天取齐。
 func (h *harness) toMonth() {
 	h.t.Helper()
 	h.showMonth()
 	h.until("月历", func() bool { return h.weekLoaded() && h.tt.HasText(todayCell()) })
 }
 
-// 本月更新默认藏起；加回后和这一周共用一份更新，只把起点提前一次，两块同时在
 func TestHomeMonthModuleSharesUpdates(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -77,7 +74,6 @@ func TestHomeMonthModuleSharesUpdates(t *testing.T) {
 		t.Errorf("月视图的更新从 %v 起，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
 
-	// 再藏起、加回，不再重取
 	fetched := h.fake.Requests("WeekUpdates")
 	h.post(func() { h.a.setHomeLayout(home.Hide(h.a.cfg.Home, homeDefaults(), "month")) })
 	h.until("藏起", func() bool { return !h.tt.HasText("本月更新分组") })
@@ -105,7 +101,6 @@ func TestHomeMonthCellsAndTray(t *testing.T) {
 	}
 	title := dayName(time.Now()) + " · 更新"
 
-	// 没更新的、还没到的日子不是按钮：点了不出托盘
 	y, m, d := time.Now().Date()
 	tomorrow := time.Date(y, m, d+1, 12, 0, 0, 0, time.Local)
 	empty := []string{dayName(tomorrow) + "，还没到"}
@@ -188,7 +183,6 @@ func TestHomeMonthNarrow(t *testing.T) {
 	})
 }
 
-// 读过一话（homeStale）、过了零点，月历那些天都重取，起点跟着日子走
 func TestHomeMonthRefetches(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -219,7 +213,6 @@ func TestHomeMonthRefetches(t *testing.T) {
 	}
 }
 
-// 本月更新取坏了：两块都露出报错和重试，模块不消失，这一周留着上一份
 func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -233,7 +226,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	before := h.fake.Requests("WeekUpdates")
 	h.showMonth()
 	if !needsMonthFetch(time.Now()) {
-		// 月初加回不用再取，那就让它重取一次来出错
+		// 月初启用月视图本无需重取，手动标旧以触发一次失败请求
 		h.until("月历", func() bool { return h.tt.HasText(todayCell()) })
 		h.a.homeStale()
 	}
@@ -249,7 +242,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	}
 }
 
-// pinDay 把测试窗口和假服务端的时钟拨到 day 那天上午十点（只能往后拨）。
+// 仅支持向后拨动测试与假服务端时钟
 func pinDay(h *harness, day time.Time) time.Time {
 	h.t.Helper()
 	at := time.Date(day.Year(), day.Month(), day.Day(), 10, 0, 0, 0, time.Local)
@@ -262,7 +255,6 @@ func pinDay(h *harness, day time.Time) time.Time {
 	return h.tt.Now()
 }
 
-// 下个月 1 号：这一周比月历第一格早，切到月不用再取，月历照样画全
 func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	y, m, _ := h.tt.Now().Date()
@@ -281,7 +273,6 @@ func TestHomeMonthFirstOfMonthNeedsNoFetch(t *testing.T) {
 	}
 }
 
-// 月底那天开着月视图，过了零点进下个月：重取，月历换成下个月的
 func TestHomeMonthRefetchesNextMonth(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	y, m, _ := h.tt.Now().Date()
@@ -302,7 +293,6 @@ func TestHomeMonthRefetchesNextMonth(t *testing.T) {
 	}
 }
 
-// monthCovered：月历里叠着的迷你封面都拿到了。
 func (h *harness) monthCovered() bool {
 	p := h.a.homePage
 	if p == nil || !p.week.loaded {
@@ -318,7 +308,7 @@ func (h *harness) monthCovered() bool {
 	return true
 }
 
-// 月视图截图对照设计稿：SUKIMI_UI_ARTIFACTS=目录 go test -run HomeMonthVisual
+// 设 SUKIMI_UI_ARTIFACTS=目录 go test -run HomeMonthVisual 可导出截图。
 func TestHomeMonthVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("只在导出界面截图时运行")
@@ -367,8 +357,7 @@ func TestHomeMonthVisual(t *testing.T) {
 	shot(h, "month-light-narrow.png")
 }
 
-// 月历那些天的更新有多少、取几页、要多久：假服务端放 72 部 × 100 话，按每两话一天往前排。
-// SUKIMI_HOME_PERF=1 go test -run HomeMonthFetchSize -v
+// 设 SUKIMI_HOME_PERF=1 go test -run HomeMonthFetchSize -v 可运行性能基准。
 func TestHomeMonthFetchSize(t *testing.T) {
 	if os.Getenv("SUKIMI_HOME_PERF") == "" {
 		t.Skip("只在量耗时时运行")
@@ -411,13 +400,12 @@ func TestHomeMonthFetchSize(t *testing.T) {
 	t.Logf("homeStale 后重取 5 次：月历那些天 %v ms；同时取的最近阅读 %v ms", weekMs, readsMs)
 	start = time.Now()
 	for range 20 {
-		h.a.homePage.week.rev++ // 逼着重排月历
+		h.a.homePage.week.rev++
 		h.a.weekMonth(h.a.homePage)
 	}
 	t.Logf("排一次月历（%d 话）：%.2f ms", len(h.a.homePage.week.ups), float64(time.Since(start).Microseconds())/1000/20)
 }
 
-// 这七天什么都没有时，这一周留着标题写明没有，不整块消失
 func TestHomeWeekEmptyShowsMessage(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()

@@ -15,8 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// weekHarness 是宽窗口的首页，假服务端的三部：今天都抓到第 2 话（2 读完了，1、3 没读）；
-// 读过的几话钉在固定的日子：1 和 2 今天，3 昨天（默认按 i×7 小时前排，凌晨跑会跨到前一天）。
+// 固定阅读日期，避免默认相对时间在凌晨运行跨日导致用例波动
 func weekHarness(t *testing.T, w, h int) *harness {
 	t.Helper()
 	hh := homeHarness(t)
@@ -25,7 +24,6 @@ func weekHarness(t *testing.T, w, h int) *harness {
 	return hh
 }
 
-// pinReads 把 manga 读过的那几话的阅读时间改到 daysAgo 天前上午十点（同一部的几话差一分钟）。
 func pinReads(h *harness, days map[int]int) {
 	y, m, d := time.Now().Date()
 	for manga, ago := range days {
@@ -48,7 +46,7 @@ func today() home.Day { return home.Days(time.Now())[0] }
 
 func TestHomeWeekLanesFromFakeData(t *testing.T) {
 	saved := weekPage
-	weekPage = 2 // 三话分两页，翻页要取齐才换上
+	weekPage = 2
 	t.Cleanup(func() { weekPage = saved })
 	h := weekHarness(t, 1280, 1400)
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
@@ -74,7 +72,6 @@ func TestHomeWeekLanesFromFakeData(t *testing.T) {
 	if h.tt.HasText(today().Name + " 更新：虚构作品 1") {
 		t.Error("特别关心的更新又出现在更新那行")
 	}
-	// 这一周排在模块区最前
 	week, _ := h.tt.Find("这一周分组")
 	stale, _ := h.tt.Find("好久没看分组")
 	if week.Y >= stale.Y {
@@ -94,7 +91,6 @@ func TestHomeWeekHidesEmptyLanes(t *testing.T) {
 	}
 }
 
-// 上一版存下的首页顺序里没有这一周：它照样排在最前
 func TestHomeWeekFirstForSavedLayout(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.a.cfg.Home = home.Layout{Order: []string{"random", "stale", "later"}}
@@ -146,7 +142,6 @@ func TestHomeWeekTrayOpensSwitchesAndCloses(t *testing.T) {
 	h.click("收起")
 	closed("收起按钮")
 
-	// 托盘盖在下面几行上，换一格点上面那行的
 	open()
 	h.click(d + " 特别关心：虚构作品 1，1 话新章节。点开看全部")
 	h.until("换到特别关心", func() bool {
@@ -203,7 +198,6 @@ func TestHomeWeekTrayTileOpensDetailAndReturns(t *testing.T) {
 		t.Errorf("从托盘打开的详情记的那一格 %q", s)
 	}
 	h.click("返回首页")
-	// 托盘还开着，封面才有地方飞回去
 	h.until("回到首页", func() bool {
 		return h.a.detail == nil && h.a.section == sectionHome && h.tt.HasText(d+" · 更新") && h.tt.HasText("虚构作品 3，第 2 话")
 	})
@@ -235,7 +229,6 @@ func TestHomeWeekNarrowDayTabs(t *testing.T) {
 	h.until("没有记录的那天", func() bool { return h.tt.HasText("这一天没有更新，也没有阅读记录") })
 }
 
-// 最近阅读一次只取 150 话：取满了、最旧的还在这一周里，副文要说更早几天可能不全
 func TestHomeWeekPartialNote(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -265,7 +258,6 @@ func TestHomeWeekPartialNote(t *testing.T) {
 	h.until("不全", func() bool { return h.tt.HasText("新章节 3 话 · 读了 3 部 · 更早几天可能不全") })
 }
 
-// 过了零点，这一周挪一天，更新重取
 func TestHomeWeekRefetchesNextDay(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -278,7 +270,6 @@ func TestHomeWeekRefetchesNextDay(t *testing.T) {
 	}
 }
 
-// 读过一话回来，这一周的更新也重取（读完的那话不再算没读）
 func TestHomeWeekRefetchesAfterProgress(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -288,7 +279,6 @@ func TestHomeWeekRefetchesAfterProgress(t *testing.T) {
 	h.until("重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
 }
 
-// 动画开着（正式版默认）：托盘弹出后完全不透明、点得到，悬停的格子散开，收起后不留东西
 func TestHomeWeekTrayWithMotion(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
@@ -321,7 +311,6 @@ func TestHomeWeekTrayWithMotion(t *testing.T) {
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 4 })
 }
 
-// 窄窗口没有托盘：一天里的作品比一排多时往下接着排，一部都不能丢
 func TestHomeWeekNarrowShowsEveryEntry(t *testing.T) {
 	h := weekHarness(t, 1000, 2400)
 	h.fake.Mangas = 8
@@ -343,7 +332,6 @@ func TestHomeWeekNarrowShowsEveryEntry(t *testing.T) {
 	}
 }
 
-// 移出书库后这一周要重取：只取书库里的更新，缓存里的不会自己消失
 func TestHomeWeekRefetchesAfterLibraryRemoval(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -354,7 +342,6 @@ func TestHomeWeekRefetchesAfterLibraryRemoval(t *testing.T) {
 	h.until("重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
 }
 
-// 上次这一周是空的、这次重取失败：模块不能整个藏起来，要露出报错和重试
 func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
@@ -376,7 +363,6 @@ func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
 	h.until("报错", func() bool { return h.tt.HasText("重试这一周") })
 }
 
-// emptyNodes 把回包里 chapters 的列表清空、标成没有下一页。
 func emptyNodes(t *testing.T, body []byte) []byte {
 	t.Helper()
 	var r map[string]any

@@ -36,7 +36,6 @@ func TestUnknownServerVersionIsAllowedWithHint(t *testing.T) {
 	})
 }
 
-// 界面上写的版本号要和打包用的 mygo.json 一致
 func TestAppVersionMatchesMygoJSON(t *testing.T) {
 	b, err := os.ReadFile("mygo.json")
 	if err != nil {

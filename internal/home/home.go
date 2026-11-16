@@ -1,18 +1,15 @@
-// Package home 是首页的纯规则：继续阅读挑哪几部、读到哪、好久没看和还没开始读怎么算、
-// 随机推荐怎么挑、模块怎么排。规则照抄网页版 features/home（reading.ts、picks.ts、preferences.ts），
-// 不共用代码。时间都是秒。
+// Package home 实现首页规则（对齐网页版 features/home，时间单位均为秒）。
 package home
 
 import (
 	"strconv"
 )
 
-// StaleDays 天以上没打开的，从「继续阅读」挪到「好久没看」。
 const StaleDays = 14
 
 const staleSec = StaleDays * 86400
 
-// Chapter 是一话的阅读状态。LastPage 从 0 起；Pages 为 0 是服务端还没数过；LastReadAt 为 0 是没读过。
+// LastPage 从 0 起；Pages 为 0 表示未知，LastReadAt 为 0 表示未读。
 type Chapter struct {
 	ID         int
 	Name       string
@@ -22,17 +19,15 @@ type Chapter struct {
 	LastReadAt int64
 }
 
-// Target 是「继续阅读」要打开的那一话和它的进度文字。
 type Target struct {
 	Chapter Chapter
-	Next    bool    // 最近读的那话读完了，打开的是下一话
-	Page    string  // 「尚未开始」「读到第 3 页」「12 / 30 页」
-	Bar     bool    // 页数知道、也开始读了才画进度条
-	Pct     float32 // 0 到 1
+	Next    bool // 已接续到第一话未读
+	Page    string
+	Bar     bool
+	Pct     float32 // 0..1
 }
 
-// ReadingTarget 是接着读哪一话：没读完就是这一话，读完了就是第一话未读；都读完了 ok 为 false。
-// 标题、页码和进度都取实际要打开的那话（网页版 readingTarget）。
+// 对齐网页版 readingTarget；全读完时 ok 为 false。
 func ReadingTarget(last Chapter, firstUnread *Chapter) (t Target, ok bool) {
 	ch := last
 	if last.Read {
@@ -42,7 +37,7 @@ func ReadingTarget(last Chapter, firstUnread *Chapter) (t Target, ok bool) {
 		ch = *firstUnread
 	}
 	t = Target{Chapter: ch, Next: ch.ID != last.ID}
-	// 还没读过就不给进度：一条空进度条看不出意思，文字已经说明
+	// 未读过时不画空进度条
 	if ch.LastReadAt <= 0 {
 		t.Page = "尚未开始"
 		return t, true
@@ -58,7 +53,7 @@ func ReadingTarget(last Chapter, firstUnread *Chapter) (t Target, ok bool) {
 	return t, true
 }
 
-// Read 是最近读过的一话（服务端按阅读时间倒序给）。Visible 为假是在历史里删掉了、之后没再读。
+// 输入须按阅读时间倒序；Visible 为假表示已在历史记录中移除且之后未再读。
 type Read struct {
 	Manga       int
 	Chapter     Chapter
@@ -66,14 +61,11 @@ type Read struct {
 	Visible     bool
 }
 
-// Reading 是继续阅读的一部：最近读的那话和要打开的那话。
 type Reading struct {
 	Read
 	Target Target
 }
 
-// Continue 挑继续阅读：删掉的记录不算，按作品去重留最近读的那话，
-// 最近 StaleDays 天里读过、还有得读的，最多 n 部，最近读的在前。
 func Continue(reads []Read, now int64, n int) []Reading {
 	seen := map[int]bool{}
 	var out []Reading
@@ -95,10 +87,9 @@ func Continue(reads []Read, now int64, n int) []Reading {
 	return out
 }
 
-// Recent：两周内读过，算继续阅读而不是好久没看。
 func Recent(lastReadAt, now int64) bool { return now-lastReadAt <= staleSec }
 
-// Visible：最近读的时间晚于历史里删掉它时记下的时间（网页版 isVisible）；hiddenAt 是当前账号的那几个。
+// 对齐网页版 isVisible；hiddenAt 为当前账号在历史中移除该话的时间戳。
 func Visible(lastReadAt int64, hiddenAt []int64) bool {
 	for _, h := range hiddenAt {
 		if lastReadAt <= h {
@@ -108,24 +99,20 @@ func Visible(lastReadAt int64, hiddenAt []int64) bool {
 	return true
 }
 
-// Work 是书库里一部作品首页要看的几样。EverRead 是有标了已读的章节：
-// Tachiyomi 时期导入的已读章节只有这个标记，没有阅读时间。
 type Work struct {
 	Unread     int
 	LastReadAt int64
-	EverRead   bool
-	Visible    bool // 最近读的那话没在历史里删掉
+	// EverRead 表示存在仅带已读标记、无阅读时间的章节（如 Tachiyomi 导入）
+	EverRead bool
+	Visible  bool
 }
 
-// Stale：读到一半、超过 StaleDays 天没打开（网页版 isStale）。
 func Stale(w Work, now int64) bool {
 	return w.Unread > 0 && w.LastReadAt > 0 && now-w.LastReadAt > staleSec && w.Visible
 }
 
-// NotStarted：还有章节、一话都没读过，既没有阅读时间也没有标了已读的（网页版 notStarted）。
 func NotStarted(w Work) bool { return w.Unread > 0 && w.LastReadAt <= 0 && !w.EverRead }
 
-// Ago 是「多久以前」：刚刚、N 分钟前、N 小时前、昨天、N 天前，再早按月、按年。
 func Ago(at, now int64) string {
 	d := now - at
 	switch {
@@ -141,7 +128,6 @@ func Ago(at, now int64) string {
 	return Elapsed(d) + "前"
 }
 
-// Elapsed 是一段一天以上的时长：N 天，满 30 天按月，满 365 天按年。
 func Elapsed(d int64) string {
 	days := max(d/86400, 1)
 	switch {

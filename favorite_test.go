@@ -20,11 +20,10 @@ func visibleIDs(h *harness) []int {
 	return ids
 }
 
-// 网页版标的特别关心：标签只列书库里的，别的账号和写坏的不算，「全部」里置顶。
 func TestFavoriteTabListsLibraryMarksAndPinsThem(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
-	h.fake.SetGlobalMeta(favoriteKey(9), "1800000000") // 不在书库：移出书库后标记保留但不列
+	h.fake.SetGlobalMeta(favoriteKey(9), "1800000000") // 非书库作品不列出
 	h.fake.SetGlobalMeta("sukimi.favorite.2.1", "1800000000")
 	h.fake.SetGlobalMeta(favoriteKey(2), "坏值")
 	h.connect()
@@ -34,7 +33,6 @@ func TestFavoriteTabListsLibraryMarksAndPinsThem(t *testing.T) {
 	}
 	h.click("特别关心 1")
 	h.until("特别关心的作品", func() bool { return h.a.shelf.category == favoriteCategory && slices.Equal(visibleIDs(h), []int{3}) })
-	// 标签夹在分类和稍后再看之间
 	h.fake.SetGlobalMeta(laterKey(1), "1800000000")
 	h.a.loadMarks(marks.Later)
 	h.until("两个标签都在", func() bool { return h.tt.HasText("稍后再看 1") })
@@ -70,7 +68,6 @@ func TestFavoriteToggleFromDetail(t *testing.T) {
 	})
 }
 
-// 多选设特别关心一个请求写完；不在书库的（稍后再看里混进来的）跳过。
 func TestFavoriteBulkSetsInOneRequestAndSkipsOutsideLibrary(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -111,7 +108,7 @@ func TestFavoriteHiddenWithoutAccount(t *testing.T) {
 	}
 }
 
-// 上次离开后抓到新章节、还没读完的特别关心才提示；假作品 1 最新一话抓得比 2、3 晚。
+// 假数据中作品 1 最新章节抓取时间晚于作品 2。
 func TestFavoriteAwayPromptAfterLongAbsence(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "self") // 换了服务端会清掉离开时间
 	m1, m2 := apitest.FakeManga(1), apitest.FakeManga(2)
@@ -144,8 +141,6 @@ func TestFavoriteAwayPromptSkipsShortAbsenceAndOtherAccount(t *testing.T) {
 	}
 }
 
-// 藏到托盘再回来：离开时记下时间，回来够久就重新载入书库再比较。
-// 换了服务端：上一台的离开时间不拿来比。
 func TestFavoriteAwayClearedOnServerSwitch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.a.cfg.LeftAt, h.a.cfg.LeftUser = 1, apitest.UserID
@@ -168,18 +163,16 @@ func TestFavoriteAwayRecordsLeaveAndReloadsOnReturn(t *testing.T) {
 		t.Fatalf("离开时间没记下：%d %d", h.a.cfg.LeftAt, h.a.cfg.LeftUser)
 	}
 	first := h.a.cfg.LeftAt
-	h.a.leaveWindow() // 藏起又最小化：离开时间不往后挪
+	h.a.leaveWindow()
 	if h.a.cfg.LeftAt != first {
 		t.Fatal("重复的离开事件改了离开时间")
 	}
-	// 回来得太快：不重新载入书库
 	loads := h.fake.Requests("Library")
 	h.a.backToWindow()
 	h.settle()
 	if h.fake.Requests("Library") != loads || h.a.awayState.shown != 0 {
 		t.Fatal("离开没多久也重新载入或提示了")
 	}
-	// 假装离开了很久，期间作品 1 抓到新一话
 	h.a.leaveWindow()
 	h.a.cfg.LeftAt = apitest.FakeManga(1).FetchedAt - 10
 	h.a.backToWindow()

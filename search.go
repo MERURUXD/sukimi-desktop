@@ -11,15 +11,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sectionSearch 是侧栏搜索的结果页。不在侧栏的导航项里，进来时导航项都不选中。
 const sectionSearch = "search"
 
-// 每个图源搜一次都要服务端去外部网站抓，同时只搜这么几个；每个最多等 searchWaitFor。
+// 限制并发搜索的图源数，避免服务端同时抓取过多外部站点。
 const searchParallel = 3
 
 var searchWaitFor = 10 * time.Second
 
-// 搜索各图源的状态
 const (
 	searchWait = iota
 	searchOK
@@ -27,32 +25,29 @@ const (
 	searchFail
 )
 
-// searchHit 是一个图源的搜索结果。
 type searchHit struct {
 	src   source
 	state int
 	items []*manga
-	meta  map[int]string // 卡片下面那行：连载状态
+	meta  map[int]string
 	inLib map[int]bool
-	more  bool // 不止这一页，「查看全部」进图源里看
+	more  bool
 	err   string
 }
 
-// search 是搜索结果页：书库里的在最前，之后每个图源一组，先回来的先显示。
 type search struct {
-	q       string // 搜的词
-	back    string // 从哪一栏进来的，清除搜索时回去
+	q       string
+	back    string
 	gen     int
-	pending bool // 图源列表还没取到，取到再搜
+	pending bool
 	hits    []*searchHit
-	order   []*searchHit // 回来的先后，「还在找」的排在后面
+	order   []*searchHit
 	lang    langFilter
 	list    ui.ListState
 	ctrlY   float32
-	cols    int // 每组一行几个，按上一帧的宽度算（tileCols），和书库的格子一样大
+	cols    int
 }
 
-// perRow 是每组一行放几个结果；宽度还没量到时先按 6 个。
 func (s *search) perRow() int {
 	if s.cols > 0 {
 		return s.cols
@@ -163,8 +158,6 @@ func (a *app) retrySearch(s *search, h *searchHit) {
 	})
 }
 
-// shown 是按语言筛过、按回来先后排的图源：有结果的、失败的在前（先回来的先显示），还在找的在后；
-// 没结果的不成组，只在页尾列名字。
 func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 	pass := func(h *searchHit) bool {
 		return langPass(s.lang.current(nil), langGroup(h.src.lang))
@@ -188,7 +181,6 @@ func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 	return groups, waiting, none
 }
 
-// libraryHits 是书库里书名或作者对得上的，最多 n 部（一行放得下的）。
 func (a *app) libraryHits(q string, n int) []*manga {
 	q = strings.ToLower(q)
 	var out []*manga
@@ -205,7 +197,6 @@ func (a *app) libraryHits(q string, n int) []*manga {
 
 var iconChevronRight = iconChevron
 
-// searchView 整页一个列表：第 0 行标题和控件的位置，然后书库里那组、各图源各一组，最后是没结果的图源。
 func (a *app) searchView(c *ui.Context) {
 	s, t := a.search, c.Theme()
 	if s == nil {
@@ -242,7 +233,6 @@ func (a *app) searchView(c *ui.Context) {
 	}).Grow(1)
 }
 
-// searchGroup 是一个图源（h 为 nil 时是书库）的一组：头行、一行结果（个数同书库一排的格数），或骨架、失败和重试。
 func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) {
 	t := c.Theme()
 	name, sub := "书库", strconv.Itoa(len(lib))+" 部"
@@ -296,7 +286,6 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 					}
 					m := items[k]
 					if h == nil {
-						// 书库里那组不用「在书库」角标，下面一行是未读
 						meta := "已读完"
 						if m.unread > 0 {
 							meta = strconv.Itoa(m.unread) + " 话未读"
@@ -308,7 +297,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 				}
 			})
 		case h.state == searchWait:
-			// 骨架：封面和一条字的位置，不做呼吸动画
+			// 静态占位骨架，不做呼吸动画
 			ui.Row(c).Gap(tileGapX).IgnoreInput(true).Children(func() {
 				for range cols {
 					ui.Column(c).Grow(1).Basis(0).Gap(10).Children(func() {
@@ -328,7 +317,6 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 	})
 }
 
-// warnText 是搜索失败这类提示的字色，比主题的红柔和。
 func warnText(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return ui.Hex("#ff9f8f")
@@ -342,7 +330,6 @@ func (a *app) searchBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&s.list, s.ctrlY)
-	// 左边是还在找几个图源，右边按语言筛
 	stickyBar(c, stuck, s.ctrlY, 0, func(k float32) {
 		t := c.Theme()
 		groups, waiting, none := s.shown()

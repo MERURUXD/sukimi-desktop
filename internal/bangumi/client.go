@@ -37,9 +37,8 @@ type Client struct {
 	http    http.Client
 }
 
-// NewClient 的空地址使用公开端点，nil 客户端使用标准传输。
-// 复制客户端并禁用 CookieJar 和重定向，防止跨服务复用会话或跳转到别处。
-// 自定义 Transport 须由调用方保证不会注入凭据；客户端不会改写传入对象。
+// NewClient 禁用 CookieJar 与重定向以防跨服务泄露会话，且不修改传入的 client；
+// 自定义 Transport 须由调用方保证不会注入凭据。
 func NewClient(baseURL string, client *http.Client) (*Client, error) {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL

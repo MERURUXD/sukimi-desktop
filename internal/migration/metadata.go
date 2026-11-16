@@ -42,7 +42,6 @@ func validMetadataScope(user, from, to int) bool {
 	return user >= 0 && from > 0 && to > 0 && from != to
 }
 
-// MetadataKeys 列出本次迁移需要读取的账号级漫画元数据键。
 func MetadataKeys(user, from, to int) []string {
 	if !validMetadataScope(user, from, to) {
 		return nil
@@ -56,7 +55,6 @@ func MetadataKeys(user, from, to int) []string {
 	return keys
 }
 
-// PlanMetadata 只读当前账号和两部漫画的精确键，不改变输入元数据。
 func PlanMetadata(user, from, to int, metas map[string]string, opts MetadataOptions) MetadataPlan {
 	if !validMetadataScope(user, from, to) {
 		return MetadataPlan{}
@@ -117,7 +115,7 @@ func (plan *MetadataPlan) mergeTags(metas map[string]string, oldKey, newKey stri
 		Hide []string `json:"hide"`
 	}{mergeTagList(to.Add, from.Add), mergeTagList(to.Hide, from.Hide)}
 	if len(merged.Add) > 0 || len(merged.Hide) > 0 {
-		value, _ := json.Marshal(merged) // 两个字符串列表总能编码。
+		value, _ := json.Marshal(merged)
 		if string(value) != newValue {
 			plan.Set[newKey] = string(value)
 		}

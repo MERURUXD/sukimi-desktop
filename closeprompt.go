@@ -2,7 +2,6 @@ package main
 
 import "github.com/egoist/mygo/ui"
 
-// closeAsk 是第一次点关闭时问的那一次：选了就记进设置，Esc 或点空白等于没关窗口。
 type closeAsk struct {
 	pick string
 	open bool

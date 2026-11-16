@@ -11,8 +11,7 @@ import (
 
 func init() { pollEvery = 20 * time.Millisecond }
 
-// updatesHarness：mangas 部、每部 5 话，进到更新页。假书库里第 1 话是加入书库时抓的，不算更新；
-// 第 4、5 话今天抓的，第 2、3 话昨天。
+// 假数据：第 1 话为入库时抓取，第 4、5 话为今天，第 2、3 话为昨天。
 func updatesHarness(t *testing.T, mangas int) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -26,7 +25,6 @@ func updatesHarness(t *testing.T, mangas int) *harness {
 	return h
 }
 
-// shown 把各天和各项写成「今天」「m4x2」（第 4 部，这天 2 话）好比较。
 func (h *harness) shown() []string {
 	u := h.a.updates
 	var out []string
@@ -43,7 +41,6 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
 	h.fake.Now = h.tt.Now()
-	// 第 3 部今天的两话都读过了，排到今天的最后
 	for _, k := range []int{4, 5} {
 		c := apitest.FakeChapters(3, 5)[k-1]
 		c.Read = true
@@ -60,7 +57,6 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	if h.tt.HasText("第 1 话") {
 		t.Error("加入书库时一并抓到的第 1 话也列出来了")
 	}
-	// 两话合成一组，收着时只有摘要，点开才列出各话
 	if !h.tt.HasText("第 5 话 等 2 话 · 2 话未读") || !h.tt.HasText("第 5 话 等 2 话") {
 		t.Errorf("没有组的摘要；界面文字 %q", h.tt.Texts())
 	}
@@ -85,7 +81,7 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 }
 
 func TestUpdatesLoadMoreWithoutDuplicates(t *testing.T) {
-	h := updatesHarness(t, 40) // 200 条，加入书库时抓的 40 条不显示
+	h := updatesHarness(t, 40) // 共 200 条，剔除入库时抓取的 40 条后余 160 条
 	u := h.a.updates
 	h.until("取完", func() bool {
 		u.list.ScrollToEnd()
@@ -110,17 +106,16 @@ func TestUpdatesStalePageDropped(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
 	h.fake.SetMoreDelay(100 * time.Millisecond)
-	h.a.loadUpdates(u, u.raw, updatesPage) // 下一页在路上时整个重取
+	h.a.loadUpdates(u, u.raw, updatesPage)
 	h.a.loadUpdates(u, 0, updatesPage)
 	h.until("重取完", func() bool { return !u.loading })
-	time.Sleep(200 * time.Millisecond) // 等旧的下一页回来
+	time.Sleep(200 * time.Millisecond)
 	h.until("处理完", func() bool { return true })
 	if u.raw != updatesPage {
 		t.Errorf("重取后还接上了旧的下一页：服务端给过 %d 条，应为 %d", u.raw, updatesPage)
 	}
 }
 
-// expandGroup 点开 title 那部最上面的一组（今天的），等展开的动画走完。
 func (h *harness) expandGroup(title string) {
 	h.t.Helper()
 	h.click(title)
@@ -133,7 +128,7 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	h.click("虚构作品 1 第 5 话，未读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 5 话") })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.tt.Key(0, ui.KeyPageDown) // 最后一页，标已读
+	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到更新页", func() bool { return h.a.screen == screenMain && h.tt.HasText("检查更新") })
 	if h.a.detail != nil {
@@ -147,7 +142,7 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 		}
 		return false
 	})
-	if m := h.a.mangaByID(1); m.unread != 3 { // 第 1 话读过，第 2～4 话没读
+	if m := h.a.mangaByID(1); m.unread != 3 {
 		t.Errorf("书库里第 1 部未读 %d 话，应为 3", m.unread)
 	}
 }
@@ -184,7 +179,6 @@ func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 	}
 }
 
-// 刚加进书库一部长的，加入时抓到的几十话排在最上面、都不算更新；第一页全被它占了也要接着往下取
 func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
@@ -201,7 +195,6 @@ func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 	}
 }
 
-// 列表滚过标题后控件吸顶，吸住的「检查更新」在窗口顶上、拖动条那一带也点得到
 func TestUpdatesBarSticksAndStaysClickable(t *testing.T) {
 	h := updatesHarness(t, 10)
 	h.tt.SetSize(1280, 800)
@@ -217,7 +210,6 @@ func TestUpdatesBarSticksAndStaysClickable(t *testing.T) {
 	h.until("开始检查", func() bool { return h.fake.Requests("UpdateLibrary") > feeds && h.tt.HasText("检查中…") })
 }
 
-// 更新页里右键一部作品，「查看作品详情」打开它在书库里的详情页
 func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 	h := updatesHarness(t, 3)
 	if err := h.tt.RightClick("虚构作品 2"); err != nil {
@@ -230,11 +222,10 @@ func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 	})
 }
 
-// 接着取的那页失败时，失败提示和重试在滚到的底部看得见，不是只在已经滚出去的顶上
 func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
-	u.err = "更新载入失败：虚构的错误" // 假服务端不会让更新列表失败，直接设成失败后的状态
+	u.err = "更新载入失败：虚构的错误" // 假服务端不支持仅让翻页失败，直接注入错误状态
 	h.until("滚到底", func() bool {
 		u.list.ScrollToEnd()
 		r, ok := h.tt.Find("重试")
@@ -245,7 +236,7 @@ func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	}
 }
 
-// setUpdates 把更新列表直接换成 rows（假服务端的更新固定每部每天两话）。
+// 假服务端固定每部每天两话，此处直接替换列表以构造多话场景。
 func (h *harness) setUpdates(rows ...update) {
 	u := h.a.updates
 	u.rows, u.more = rows, false
@@ -253,7 +244,6 @@ func (h *harness) setUpdates(rows ...update) {
 	h.tt.Frame()
 }
 
-// 一部同一天出了好几话：合成一组，点开列出全部，点哪话读哪话
 func TestUpdatesManyChaptersExpand(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 8, 3
@@ -286,7 +276,6 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 8 话") })
 }
 
-// 这天只出了一话：直接显示那一话和图源，点书名读那一话
 func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h := updatesHarness(t, 1)
 	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", h.tt.Now().Unix() - 60, false})
@@ -300,7 +289,6 @@ func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("虚构作品 1 · 第 4 话") })
 }
 
-// 点封面进详情页，封面飞过去；返回时回到更新页，封面飞回那一格
 func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 	h := updatesHarness(t, 3)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
@@ -332,7 +320,6 @@ func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 	}
 }
 
-// 窗口窄到内容区不够两列时退成一列；大屏最多三列
 func TestUpdatesNarrowWindowOneColumn(t *testing.T) {
 	h := updatesHarness(t, 3)
 	cols := func() int {
@@ -352,7 +339,6 @@ func TestUpdatesNarrowWindowOneColumn(t *testing.T) {
 	h.until("大屏三列", func() bool { return cols() == 3 })
 }
 
-// 列数：默认窗口两列、最小窗口一列，大屏最多三列，每格不窄过 feedCellMin
 func TestFeedCols(t *testing.T) {
 	for w, want := range map[float32]int{576: 1, 816: 2, 1300: 3, 1764: 3, 2300: 3} {
 		if got := feedColsFor(w); got != want {

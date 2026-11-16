@@ -13,7 +13,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// fakeTokens 依次发出 tokens 里的令牌，被拒绝一次就换下一个。
 type fakeTokens struct {
 	mu       sync.Mutex
 	tokens   []string
@@ -38,7 +37,6 @@ func (f *fakeTokens) Reject(t string) {
 	}
 }
 
-// fakeWS 是假的 graphql-transport-ws 服务端：每条连接交给 conn 处理，记下每次 connection_init 带的令牌。
 type fakeWS struct {
 	t     *testing.T
 	mu    sync.Mutex
@@ -231,7 +229,7 @@ func TestLiveNoLoginServerSendsNoAuth(t *testing.T) {
 	}
 }
 
-// 真服务端（v2.4.2435 实测）对无效令牌照常 ack，订阅时才回 error 报 Unauthorized。
+// 真服务端对无效令牌照常 ack，订阅时才回 error 报 Unauthorized。
 func TestLiveUnauthorizedAfterAckRenews(t *testing.T) {
 	ws := &fakeWS{t: t}
 	ws.conn = func(n int, c *websocket.Conn, read func() wsMessage, send func(wsMessage)) {

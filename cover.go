@@ -12,17 +12,12 @@ import (
 	xdraw "golang.org/x/image/draw"
 )
 
-// 封面只留一份缩好的小图，像素一直放在内存里。
-// 原来留的是原图：显示一秒后丢掉 CPU 里的像素，之后每换一种大小（书库格子 → 更新页小封面 → 详情页背景）、
-// 或者滚走几秒显卡收回纹理再滚回来，mygo 都要在界面线程把原图重新解码一遍，一张二三十毫秒，滚动和进出详情就一卡一卡的。
-// 小图在下载封面的后台 goroutine 里缩好，界面线程只剩上传；代价是每张多占几百 KB 内存，所以有总量上限（coverBudget）。
+// 封面在后台缩成小图后常驻内存，避免多尺寸切换或纹理回收后在界面线程重解码原图导致卡顿；总量受 coverBudget 限制。
 const (
-	// 小图的宽（DIP，再乘屏幕缩放）：比书库最宽的格子和详情页大封面（coverW）略宽，
-	// 这些地方画出来都不到缩小一半，用不着 mygo 再做更小的一级
+	// 比书库最宽的格子和详情页大封面（coverW）略宽，各处绘制均不到缩小一半，避免 mygo 生成更小一级缩放。
 	coverThumbW = 256
-	// 封面像素总量的上限：超了就把最久没显示的丢掉，再出现时重新下载
 	coverBudget = 192 << 20
-	// 这么久以内显示过的不丢：正在屏幕上，或者刚滚过去马上可能滚回来
+	// 最近显示过的不驱逐，避免刚滚出视野就被释放后立刻重新下载。
 	coverKeep = 5 * time.Second
 )
 
@@ -31,13 +26,12 @@ type coverUse struct {
 	bytes int
 }
 
-// cover 是 m 的封面（还没取到是 nil）：画封面的地方调用，顺手排队下载、记下这一帧用过（wantCover）。
 func (a *app) cover(m *manga) *ui.Bitmap {
 	a.wantCover(m)
 	return m.image
 }
 
-// thumbPx 是现在该缩到多宽（像素）。屏幕缩放要画过一帧才知道（见 mainView），之前按 1.5 算。
+// 首帧绘制前尚未拿到屏幕缩放（见 mainView），暂按 1.5 计算。
 func (a *app) thumbPx() int {
 	s := a.scale
 	if s == 0 {
@@ -57,7 +51,7 @@ func (a *app) coverLanded(bmp *ui.Bitmap, size int) {
 	}
 }
 
-// trimCovers 丢到上限的四分之三，免得每来一张就丢一张。
+// 清理至上限的 3/4，避免每次超限都触发驱逐。
 func (a *app) trimCovers() {
 	type entry struct {
 		bmp *ui.Bitmap
@@ -104,12 +98,11 @@ func (a *app) trimCovers() {
 	}
 }
 
-// makeCover 把下载到的封面解出来、取主色、缩成宽不超过 maxW 的小图；size 是小图像素占的字节数。
-// 在后台 goroutine 里跑。
+// 在后台 goroutine 中运行，避免阻塞界面线程。
 func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, pal flowPalette, err error) {
 	img, _, decodeErr := image.Decode(bytes.NewReader(data))
 	if decodeErr != nil || exifTurned(data) {
-		// 标准库解不了的格式、相机拍的带旋转标记的照片：交给 mygo 整张解（它会转正），不缩
+		// 标准库不支持的格式或带 EXIF 旋转标记的图片交给 mygo 整张解码（会自动转正），不预缩放。
 		if bmp, err = ui.DecodeBitmap(data); err != nil {
 			return nil, 0, 0, 0, false, flowPalette{}, err
 		}
@@ -124,7 +117,7 @@ func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float3
 	pal = coverPalette(img)
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
-	// 高也收住：长条图当封面时不至于缩完还有几千像素高
+	// 限制最大高度，避免长条图缩完仍占过多像素内存。
 	if maxH := 2 * maxW; w > maxW || h > maxH {
 		k := min(float64(maxW)/float64(w), float64(maxH)/float64(h))
 		w, h = max(1, int(float64(w)*k+0.5)), max(1, int(float64(h)*k+0.5))
@@ -138,7 +131,7 @@ func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float3
 	return ui.NewBitmap(thumb), 4 * w * h, hue, sat, tinted, pal, nil
 }
 
-// exifTurned：JPEG 的 EXIF 里写着要旋转或镜像着看（方向不是 1）。
+// 检查 JPEG EXIF Orientation 是否要求旋转或镜像（值 2~8）。
 func exifTurned(jpg []byte) bool {
 	if len(jpg) < 4 || jpg[0] != 0xff || jpg[1] != 0xd8 {
 		return false

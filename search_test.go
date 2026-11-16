@@ -32,7 +32,7 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 	for _, g := range groups {
 		names = append(names, g.src.name)
 	}
-	// 本地图源只有书库外的作品，失败的图源成组带重试，搜不到的在页尾
+	// 本地图源「月見書房」只含书库外作品
 	if !slices.Contains(names, "月見書房") || !slices.Contains(none, "Comic Atlas") {
 		t.Errorf("分组 %q，没结果 %q", names, none)
 	}

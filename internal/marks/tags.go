@@ -16,10 +16,9 @@ import (
 // 显示、搜索、筛选都用「来源标签去掉隐藏的，再加上自己加的」。
 const Tags = "tags"
 
-// TagMax 是标签名最长多少（按 JS 的 UTF-16 长度）：来源偶尔把一整句简介塞进标签。
+// 按 JS UTF-16 长度上限截断，防止图源将整段简介写入标签。
 const TagMax = 30
 
-// TagEdit 是一部作品的标签改动。
 type TagEdit struct {
 	Add  []string
 	Hide []string
@@ -27,7 +26,7 @@ type TagEdit struct {
 
 func (e TagEdit) empty() bool { return len(e.Add) == 0 && len(e.Hide) == 0 }
 
-// CleanTag 去掉首尾空白、合并中间空白、截到 TagMax；空串表示无效。同网页版 cleanTag。
+// 对齐网页版 cleanTag，空串表示无效。
 func CleanTag(s string) string {
 	s = strings.Join(strings.FieldsFunc(s, jsSpace), " ")
 	units := utf16.Encode([]rune(s))
@@ -36,7 +35,7 @@ func CleanTag(s string) string {
 	}
 	cut := units[:TagMax]
 	if utf16.IsSurrogate(rune(cut[TagMax-1])) && cut[TagMax-1] < 0xdc00 {
-		cut = cut[:TagMax-1] // 不留半个字
+		cut = cut[:TagMax-1] // 避免截断 UTF-16 代理对
 	}
 	return string(utf16.Decode(cut))
 }
@@ -44,7 +43,6 @@ func CleanTag(s string) string {
 // jsSpace 近似 JS 正则的 \s：Unicode 空白再加 BOM。
 func jsSpace(r rune) bool { return unicode.IsSpace(r) || r == '\ufeff' }
 
-// sameTag：不分大小写，Romance 和 romance 算同一个。
 func sameTag(a, b string) bool { return strings.ToLower(a) == strings.ToLower(b) }
 
 func hasTag(list []string, name string) bool {
@@ -61,7 +59,7 @@ func uniqTags(list []string) []string {
 	return out
 }
 
-// ParseTags 取出某账号的「作品 id → 改动」；别的账号的键、写坏的键和值直接忽略，同网页版 parseTags。
+// ParseTags 对齐网页版 parseTags，忽略无效键与值。
 func ParseTags(user int, metas map[string]string) map[int]TagEdit {
 	prefix := Prefix(Tags, user)
 	out := map[int]TagEdit{}
@@ -107,7 +105,6 @@ func parseTagValue(value string) (TagEdit, bool) {
 	return edit, true
 }
 
-// jsonStrings 是 JSON 数组里的字符串，别的类型的项丢掉；不是数组就是空。
 func jsonStrings(v any) []string {
 	list, _ := v.([]any)
 	var out []string
@@ -119,7 +116,7 @@ func jsonStrings(v any) []string {
 	return out
 }
 
-// SerializeTags 是要写入的值；什么改动都没有时返回 ""，由调用方删掉这个键。
+// 无任何改动时返回 ""，由调用方删除该键。
 func SerializeTags(e TagEdit) string {
 	if e.empty() {
 		return ""
@@ -141,7 +138,6 @@ func orEmpty(s []string) []string {
 	return s
 }
 
-// SourceTags 是来源标签原样去重后分成显示的和隐藏的。
 func SourceTags(genre []string, e TagEdit) (shown, hidden []string) {
 	for _, g := range uniqTags(genre) {
 		if hasTag(e.Hide, g) {
@@ -153,7 +149,6 @@ func SourceTags(genre []string, e TagEdit) (shown, hidden []string) {
 	return shown, hidden
 }
 
-// TagsOf 是最终的标签：来源标签去掉隐藏的，后面接自己加的；和来源重复的不再列一次。
 func TagsOf(genre []string, e TagEdit) []string {
 	shown, _ := SourceTags(genre, e)
 	out := slices.Clone(shown)
@@ -165,12 +160,11 @@ func TagsOf(genre []string, e TagEdit) []string {
 	return out
 }
 
-// HasTag：作品上已经有这个标签（显示中的来源标签或自己加的）。
 func HasTag(genre []string, e TagEdit, name string) bool {
 	return hasTag(TagsOf(genre, e), CleanTag(name))
 }
 
-// AddTag 加一个标签；和被隐藏的来源标签同名时直接取消隐藏，不重复存一份。
+// 与已隐藏的来源标签同名时直接取消隐藏。
 func AddTag(e TagEdit, name string) TagEdit {
 	tag := CleanTag(name)
 	switch {
@@ -184,12 +178,10 @@ func AddTag(e TagEdit, name string) TagEdit {
 	return TagEdit{Add: append(slices.Clone(e.Add), tag), Hide: e.Hide}
 }
 
-// RemoveTag 去掉一个自己加的标签。
 func RemoveTag(e TagEdit, name string) TagEdit {
 	return TagEdit{Add: without(e.Add, name), Hide: e.Hide}
 }
 
-// HideSource 隐藏或恢复一个来源标签。
 func HideSource(e TagEdit, name string, hide bool) TagEdit {
 	rest := without(e.Hide, name)
 	if hide {
@@ -208,14 +200,12 @@ func without(list []string, name string) []string {
 	return out
 }
 
-// TagCount 是一个标签用在几部上。
 type TagCount struct {
 	Name  string
 	Count int
 }
 
-// TagUsage 是所有作品里自己加过的标签和各用在几部上（不在书库的也算），用得多的在前；
-// 大小写不同的算一个，显示先见到的写法。作品按 id 先后看。
+// 按作品 id 升序扫描，大小写不同合并计数并保留首次见到的写法。
 func TagUsage(edits map[int]TagEdit) []TagCount {
 	var out []TagCount
 	at := map[string]int{}
@@ -243,8 +233,7 @@ func sortedIDs(edits map[int]TagEdit) []int {
 	return ids
 }
 
-// RenameTag 把自己加的一个标签改名，位置不变；改成已有的名字就是合并。
-// 和这部隐藏的来源标签同名时不去取消隐藏：批量改名只动自己的标签。
+// 不触及已隐藏的来源标签，避免批量改名意外取消隐藏。
 func RenameTag(e TagEdit, from, to string) TagEdit {
 	name := CleanTag(to)
 	if name == "" || !hasTag(e.Add, from) {
@@ -260,7 +249,6 @@ func RenameTag(e TagEdit, from, to string) TagEdit {
 	return TagEdit{Add: uniqTags(add), Hide: e.Hide}
 }
 
-// ChangedTags 对每部作品套用同一个改动，只返回真的变了的：作品 id → 新的值（"" 是删掉这个键）。
 func ChangedTags(edits map[int]TagEdit, change func(TagEdit) TagEdit) map[int]string {
 	out := map[int]string{}
 	for id, e := range edits {
@@ -271,8 +259,7 @@ func ChangedTags(edits map[int]TagEdit, change func(TagEdit) TagEdit) map[int]st
 	return out
 }
 
-// FilterTags 是筛选、统计用的标签：来源标签按口味屏的规则归一（同义合并、去掉「连载中」这类词），
-// 自己加的只做同义合并：是特意写上的，哪怕是「完结」也要能筛出来。
+// 自建标签仅做同义归一而不剔除停用词，避免用户手动标注的「完结」等无法用于筛选。
 func FilterTags(genre []string, e TagEdit) []string {
 	shown, _ := SourceTags(genre, e)
 	var out []string
@@ -292,7 +279,7 @@ func canonicalAll(list []string) []string {
 	return out
 }
 
-// MatchTags：包含的标签满足任一即可（没选包含时不限），排除的一个都不能有。picks 是名字 → 1 包含、2 排除。
+// picks 值为 1 表示包含（任一命中），2 表示排除。
 func MatchTags(names []string, picks map[string]int) bool {
 	own := map[string]bool{}
 	for _, n := range names {
@@ -314,12 +301,10 @@ func MatchTags(names []string, picks map[string]int) bool {
 	return !include || hit
 }
 
-// 口味归一照网页版 features/gallery/taste.ts。
+// 口味归一照网页版 features/gallery/taste.ts；以下两个表均使用小写键。
 
-// stopTags 是不算题材的标签（小写比较）。
 var stopTags = map[string]bool{}
 
-// tagAlias 是同义写法 → 归一后的中文名（小写比较）。
 var tagAlias = map[string]string{}
 
 func init() {
@@ -329,7 +314,6 @@ func init() {
 	} {
 		stopTags[s] = true
 	}
-	// 第一列是归一后的中文名，其余是各来源常见的写法
 	for _, row := range [][]string{
 		{"恋爱", "romance", "爱情", "恋爱"},
 		{"喜剧", "comedy", "搞笑", "喜剧"},
@@ -360,7 +344,6 @@ func init() {
 
 func squash(s string) string { return strings.Join(strings.FieldsFunc(s, jsSpace), " ") }
 
-// CanonicalTag 把同义写法归一成一个名字（Romance、爱情 → 恋爱）；不在表里的原样返回。
 func CanonicalTag(raw string) string {
 	t := squash(raw)
 	if name, ok := tagAlias[strings.ToLower(t)]; ok {
@@ -369,10 +352,8 @@ func CanonicalTag(raw string) string {
 	return t
 }
 
-// IsStopTag：「漫画」「连载中」这类不算题材的词。
 func IsStopTag(name string) bool { return stopTags[strings.ToLower(squash(name))] }
 
-// GenresOf 是一部作品的题材：归一、去掉无意义的标签、去重。
 func GenresOf(raw []string) []string {
 	var out []string
 	for _, g := range raw {

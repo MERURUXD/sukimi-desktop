@@ -13,8 +13,7 @@ import (
 
 type sentNotice struct{ id, title, body string }
 
-// noticeHarness 连上 mangas 部、每部 5 话的假书库，等提醒的基线记下。发出的通知记在返回的切片里。
-// 假书库里第 n 部的前 n%3 话读过。
+// 假书库第 n 部的前 n%3 话已读。
 func noticeHarness(t *testing.T, mangas int) (*harness, *[]sentNotice) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -37,14 +36,12 @@ func TestChapterNoticeFirstConnectOnlyRecordsBaseline(t *testing.T) {
 	}
 }
 
-// 开机补查：上次关掉之后服务端抓到的章节，连上后第一次取列表就提醒
 func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
 	h.fake.Now = h.tt.Now()
 	var sent []string
 	h.a.shell.notify = func(id, _, _ string) { sent = append(sent, id) }
-	// 上次记的基线比假书库里的章节都早
 	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
 	h.connect()
 	h.until("提醒", func() bool { return len(sent) > 0 })
@@ -56,7 +53,6 @@ func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
 	}
 }
 
-// 检查到一半时不提醒、不挪基线，留给这一轮结束
 func TestChapterNoticeWaitsForRoundEnd(t *testing.T) {
 	a := newApp(loadConfig(t.TempDir()), &api.MemoryTokens{}, func(func()) {})
 	var sent []string
@@ -83,7 +79,6 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	h.click("更新")
 	h.click("检查更新")
 	h.until("开始检查", func() bool { return h.a.job != nil && h.a.job.running })
-	// 检查到一半时列表重取了：这一轮还没完，不提醒，基线也不动，留给结束时一起算
 	u := h.a.updates
 	feeds := h.fake.Requests("UpdatesFeed")
 	h.a.loadUpdates(u, 0, updatesPage)
@@ -99,7 +94,6 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	if !slices.Equal(*sent, want) {
 		t.Errorf("通知 %v，应为 %v", *sent, want)
 	}
-	// 同一批不再提醒第二遍
 	h.a.loadUpdates(u, 0, updatesPage)
 	h.until("再取一次", func() bool { return !u.loading })
 	if len(*sent) != 1 {
@@ -107,11 +101,9 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	}
 }
 
-// 推送断过又连上时补查：服务端自己查完了一轮，客户端没收到结束的推送
 func TestChapterNoticeCatchesUpAfterReconnect(t *testing.T) {
 	h, sent := noticeHarness(t, 4)
 	libs := h.fake.Requests("Library")
-	// 没有新的一轮时重连不折腾
 	feeds := h.fake.Requests("UpdatesFeed")
 	status := h.fake.Requests("LastUpdate")
 	h.until("检查时间", func() bool { return h.a.updates.lastCheck > 0 })
@@ -151,7 +143,6 @@ func TestChapterNoticeQuietWhenFocusedOrOff(t *testing.T) {
 		t.Errorf("人就在窗口前也发了通知：%v", *sent)
 	}
 
-	// 在设置里关掉：新章节不提醒，基线照样前进，再打开时不把攒下的倒出来
 	focused = false
 	h.click("设置")
 	h.clickSettingControl("新章节提醒")
@@ -176,13 +167,12 @@ func TestChapterNoticeQuietWhenFocusedOrOff(t *testing.T) {
 	h.until("提醒", func() bool { return len(*sent) == 1 })
 }
 
-// 换了服务端，基线是上一台的钟，要重新只记不提醒
 func TestChapterNoticeBaselineResetsOnNewServer(t *testing.T) {
 	h, sent := noticeHarness(t, 3)
 	old := h.a.cfg.NoticeSince
 	other := apitest.New("NONE")
 	other.Mangas, other.Chapters = 3, 5
-	// B 的章节都比 A 的基线新
+	// B 的时间戳故意设在 A 的基线之后
 	other.Now = h.tt.Now().AddDate(0, 0, 3)
 	srv := httptest.NewServer(other)
 	defer srv.Close()
@@ -198,7 +188,6 @@ func TestChapterNotices(t *testing.T) {
 	row := func(manga, k int, fetched int64, read bool) update {
 		return update{id: manga*1000 + k, manga: manga, name: "第 " + itoa(k) + " 话", title: "作品 " + itoa(manga), fetched: fetched, read: read}
 	}
-	// 新的在前；100 是基线
 	rows := []update{row(1, 3, 130, false), row(2, 9, 130, false), row(1, 2, 120, false), row(3, 1, 110, true), row(4, 1, 105, false), row(5, 7, 100, false), row(6, 1, 90, false)}
 	got := chapterNotices(rows, 100)
 	want := []chapterNotice{
@@ -209,7 +198,6 @@ func TestChapterNotices(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("3 部：%v，应为 %v", got, want)
 	}
-	// 多一部就合成一条，点了一样进「更新」
 	got = chapterNotices(append([]update{row(7, 1, 140, false)}, rows...), 100)
 	want = []chapterNotice{{noticeChapters, "4 部漫画有新章节", "作品 7、作品 1、作品 2 等"}}
 	if !slices.Equal(got, want) {
@@ -220,7 +208,6 @@ func TestChapterNotices(t *testing.T) {
 	}
 }
 
-// 书库还是空的时候也记基线，之后的第一批新章节才提醒得到；刚入库时一并抓到的不算
 func TestChapterNoticeFromEmptyLibrary(t *testing.T) {
 	a := newApp(loadConfig(t.TempDir()), &api.MemoryTokens{}, func(func()) {})
 	var sent []string
@@ -229,7 +216,7 @@ func TestChapterNoticeFromEmptyLibrary(t *testing.T) {
 	if a.cfg.NoticeSince == 0 || len(sent) != 0 {
 		t.Fatalf("空列表没记基线：%d，通知 %v", a.cfg.NoticeSince, sent)
 	}
-	// 入库时抓到的章节被更新列表滤掉了，只把基线带到那一刻
+	// 入库自带章节被更新流滤掉，仅推进基线
 	a.noticeFeed(nil, 500)
 	if a.cfg.NoticeSince != 500 || len(sent) != 0 {
 		t.Fatalf("刚入库的作品：基线 %d，通知 %v", a.cfg.NoticeSince, sent)
@@ -250,7 +237,6 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 	}
 	h.a.noticeClicked(noticeChapters + "-3")
 	h.until("更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText("检查更新") })
-	// 正在读的时候不打断
 	h.a.screen = screenReader
 	h.a.section = sectionLib
 	h.a.noticeClicked(noticeChapters)

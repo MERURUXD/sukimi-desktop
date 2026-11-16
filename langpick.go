@@ -8,12 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// langFilter 是可多选的语言筛选，照网页版扩展页：一个按钮，点开面板勾语言。
-// 没动过（chosen 为假）时用调用方给的默认值；picked 为空是全部语言。
-// 「多语言」不进筛选，选哪种语言都显示。
+// chosen 为 false 时使用调用方默认值；chosen 为 true 且 picked 为空表示全部语言。
 type langFilter struct {
 	chosen bool
-	picked []string // langGroup 的结果，按勾选的先后
+	picked []string
 	open   bool
 	motion popMotion
 }
@@ -35,7 +33,6 @@ func (f *langFilter) toggle(g string, def []string) {
 	f.picked, f.chosen = cur, true
 }
 
-// pass：语言 g 在选中的语言里。没选（全部）和多语言总是通过。
 func langPass(set []string, g string) bool {
 	return len(set) == 0 || g == "all" || slices.Contains(set, g)
 }
@@ -45,7 +42,6 @@ type langCount struct {
 	n    int
 }
 
-// countLangs 数各语言有几个（不含多语言），多的在前，一样多的照 langOrder。
 func countLangs(langs []string) []langCount {
 	m := map[string]int{}
 	for _, l := range langs {
@@ -66,8 +62,6 @@ func countLangs(langs []string) []langCount {
 	return out
 }
 
-// langPicker 是语言按钮和它的面板。def 是没动过时的默认值，nil 表示默认全部（这时不给「恢复默认」）。
-// 改了就生效，列表跟着变，不用再点确定。
 func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) {
 	t := c.Theme()
 	cur := f.current(def)
@@ -79,8 +73,7 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	default:
 		text = strconv.Itoa(len(cur)) + " 种语言"
 	}
-	// 只有图标，像书库的筛选：从按钮里长出面板的按钮不带字，字在变形时没处放。
-	// 只看部分语言时染灰，右上角带选了几种；选的是什么在悬停提示和读屏名字里
+	// 从按钮变形展开面板时文字无处过渡，触发按钮仅保留图标，已选语言写入无障碍标签。
 	narrowed := len(cur) > 0
 	b := glassButton(iconPill(c.Key("langpick"), "语言："+text, iconGlobe).Size(ctrlH, ctrlH).Shrink(0), t, narrowed)
 	if narrowed {

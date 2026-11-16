@@ -8,7 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 )
 
-// dlHarness 只留下载模块：别的模块里同名的封面不来打岔。
+// 隐藏其余模块以避免同名封面干扰点击
 func dlHarness(t *testing.T, q []apitest.Download) *harness {
 	t.Helper()
 	h := homeHarness(t)
@@ -19,7 +19,7 @@ func dlHarness(t *testing.T, q []apitest.Download) *harness {
 	return h
 }
 
-// runFor 照常执行后台结果、画帧，过 d 这么久（真实时间：下载队列的轮询用的是真时钟）。
+// 下载队列轮询使用真实时钟而非 Tester 虚拟时钟，故等待真实流逝 d 时长
 func (h *harness) runFor(d time.Duration) {
 	start := time.Now()
 	h.until("过一会儿", func() bool { return time.Since(start) >= d })
@@ -48,7 +48,6 @@ func TestHomeDownloadsOnlyWithTasks(t *testing.T) {
 }
 
 func TestHomeDownloadsRows(t *testing.T) {
-	// 默认队列：1 的第 1 话下到 40%，第 2 话失败，其余四话排队
 	h := dlHarness(t, nil)
 	h.connect()
 	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") })
@@ -57,11 +56,9 @@ func TestHomeDownloadsRows(t *testing.T) {
 			t.Errorf("下载模块没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
 	}
-	// 只放三行
 	if h.tt.HasText("虚构作品 2，第 2 话，排队中") {
 		t.Error("超过三行了")
 	}
-	// 失败的排最前，然后是下载中
 	fail, _ := h.tt.Find("虚构作品 1，第 2 话，下载失败")
 	going, _ := h.tt.Find("虚构作品 1，第 1 话，40%")
 	if fail.Y >= going.Y {
@@ -132,7 +129,6 @@ func TestHomeDownloadsRowOpensDetailAndReturns(t *testing.T) {
 	h.until("回到首页", func() bool { return h.a.detail == nil && h.a.section == sectionHome && h.tt.HasText("下载分组") })
 }
 
-// 首页露着下载模块时队列接着轮询：服务端那边变了，模块跟着变；都下完了模块收起来
 func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()
@@ -146,7 +142,6 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.fake.SetQueue([]apitest.Download{{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "FINISHED", Progress: 1}})
 	h.until("都下完了", func() bool { return h.queueLoaded() && !h.tt.HasText("下载分组") })
 
-	// 闲着时只在首页隔很久才取；进下载页立刻重取，不等那一轮
 	before := h.fake.Requests("Downloads")
 	h.runFor(300 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
@@ -156,7 +151,6 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	h.a.section = sectionDownload
 	h.until("下载页立刻重取", func() bool { return h.fake.Requests("Downloads") > before && h.tt.HasText("正在下载分组") })
 
-	// 藏起来了、或在别的页：不再跟着取
 	h.a.section = sectionHome
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "downloads")
 	h.runFor(200 * time.Millisecond)
@@ -167,7 +161,6 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	}
 }
 
-// 首页上取坏了一次：切到别的页再回来照样重取，不卡在取坏之前
 func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.fake.FailDownload("Downloads", 1)
@@ -179,7 +172,6 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h.until("回首页重取", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") && h.a.downloads.err == "" })
 }
 
-// 窗口藏到托盘时不轮询，回来那一帧接着取
 func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()

@@ -10,8 +10,6 @@ import (
 
 var iconArrowDown = lucide(`<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`)
 
-// sourceFilterButton 是图源页控件条里的筛选圆钮，跟书库的一样：设了条件时染灰，右上角带设了几项。
-// 面板里改的是草稿，点「显示结果」才生效；点外面或 Esc 是关掉不生效。
 func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	t := c.Theme()
 	n := countSourceFilterChanges(p.filters.applied)
@@ -41,7 +39,6 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	}, func() { a.sourceFilterPanel(c, p) })
 }
 
-// countSourceFilterChanges 数改了几项；分组里的按里面改的那一项算。
 func countSourceFilterChanges(changes []api.FilterChangeInput) int {
 	n := 0
 	for _, ch := range changes {
@@ -78,7 +75,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		})
 	})
 	if st.err != "" {
-		// 重新载入失败：条件可能不是最新的，功能层不让应用，先重试
+		// 重载失败时条件可能已过期，提示重试且禁用应用按钮。
 		ui.Row(c).Padding(10, 20, 0).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, st.err).FontSize(fontSmall).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
 			if !st.loading {
@@ -98,7 +95,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 			p.filterInputs = nil
 		}
 		ui.Spacer(c)
-		// 图源的结果是一页页取的，事先不知道有几部，按钮不写数
+		// 分页结果总数未知，应用按钮不显示数量。
 		label := "显示结果"
 		off := st.loading || st.err != "" || len(st.model) == 0
 		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).Disabled(off).
@@ -116,7 +113,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	})
 }
 
-// sourceFilterItems 画一层条件。挨着的勾选和三态并成一排可换行的胶囊（扩展常把题材列成一长串）。
+// 连续的勾选/三态合并为自动换行的胶囊组，避免长题材列表占满竖向空间。
 func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilter, parent string, path []int) {
 	t := c.Theme()
 	var run []int
@@ -135,7 +132,6 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 	group := func(key, title string, body func()) {
 		ui.Column(c.Key("g" + key)).Gap(8).Children(func() {
 			if title != "" {
-				// 分组里面的小标题用灰字，和分组自己的标题分出层级（不画框和线）
 				head := ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
 				if len(path) > 0 {
 					head.TextColor(t.TextMuted).Opacity(1)
@@ -157,7 +153,6 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 				ui.Text(c.Key("h"+key), f.name).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 			}
 		case sourceFilterSeparator:
-			// 不画分隔线，分组只靠留白
 		case sourceFilterText:
 			group(key, f.name, func() { a.sourceFilterText(c, p, f, key, fp) })
 		case sourceFilterSelect:
@@ -209,7 +204,6 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 	case "on":
 		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22)))
 	case "exc":
-		// 排除用低饱和的警示色加细边，和书库那组胶囊同一套
 		b.Background(ui.RGBA(240, 120, 100, pickAlpha(t.Dark, 0.1, 0.06))).Border(1, excludeColor(t).Alpha(pickAlpha(t.Dark, 0.42, 0.32)))
 	default:
 		b.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09)))
@@ -239,7 +233,6 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 	}
 }
 
-// excludeColor 用低饱和粉/砖红色标识「排除」胶囊，避免在界面中过于抢眼。
 func excludeColor(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return ui.Hex("#F0A79C")
@@ -308,7 +301,7 @@ func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key
 				case on:
 					sel.Ascending = !v.sort.Ascending
 				case v.sort != nil:
-					sel.Ascending = v.sort.Ascending // 换字段时沿用当前方向；图源不给各字段的默认方向
+					sel.Ascending = v.sort.Ascending // 图源不提供各排序字段的默认方向，切换字段时沿用当前方向
 				}
 				a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, sort: &sel})
 			}
@@ -316,7 +309,7 @@ func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key
 	})
 }
 
-// sourceFilterText 的输入框绑在页面上一份常驻的字符串上（输入框要每帧同一个指针），改了再写进草稿。
+// TextInput 需要跨帧稳定的字符串指针，因此绑定到 p.filterInputs 再同步草稿。
 func (a *app) sourceFilterText(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
 	v := sourceFilterValueAt(p, f, key)
 	if p.filterInputs == nil {

@@ -18,8 +18,6 @@ func shelfCategories(f *apitest.Server) []apitest.Category {
 	return out
 }
 
-// 第一次搁置时建隐藏分类（排除更新和下载、打上 sukimi.shelf），作品原来的分类不动；
-// 书库标签和分类菜单里看不到它，取消时只从它里面拿出来。
 func TestShelveFromDetailCreatesHiddenCategory(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -54,7 +52,6 @@ func TestShelveFromDetailCreatesHiddenCategory(t *testing.T) {
 	}
 }
 
-// 别的设备建过搁置分类就直接用（只认元数据不认名称）；只在搁置分类里的作品仍归默认分类。
 func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetCategories([]apitest.Category{
@@ -65,7 +62,7 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	})
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
-	h.a.setShelved([]int{3, 999}, true) // 999 不在书库，跳过
+	h.a.setShelved([]int{3, 999}, true)
 	h.until("搁置", func() bool { return h.a.isShelved(3) && !h.a.libraryWriting })
 	if len(shelfCategories(h.fake)) != 1 || !slices.Equal(h.fake.MangaCategories(3), []int{7}) {
 		t.Fatalf("没用已有的搁置分类：%v %v", shelfCategories(h.fake), h.fake.MangaCategories(3))
@@ -77,7 +74,6 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	if !h.a.mangaByID(3).inCategory(h.a.defaultCategory(), h.a.defaultCategory()) {
 		t.Fatal("只在搁置分类里的作品不算默认分类了")
 	}
-	// 筛选里可以只看搁置的
 	h.a.shelf.filter = shelfFilter{shelved: 1}
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{3}) {
@@ -90,7 +86,6 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	}
 }
 
-// 新分类两次都没打上标记就成了普通分类：确认还是空的再删掉，提示里说清两次的原因。
 func TestShelveRollsBackUntaggedCategory(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.FailShelfTags = 2
@@ -110,7 +105,6 @@ func TestShelveRollsBackUntaggedCategory(t *testing.T) {
 	}
 }
 
-// 第一次没打上、重试打上了就照常搁置。
 func TestShelveRetriesTagOnce(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.FailShelfTags = 1
@@ -123,7 +117,6 @@ func TestShelveRetriesTagOnce(t *testing.T) {
 	}
 }
 
-// 书库多选栏：都已搁置时按钮变成取消。
 func TestShelveFromLibraryPickBar(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.SetSize(1600, 900)

@@ -10,16 +10,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 自建标签：和网页版共用服务端全局元数据，一部作品一个键，规则见 internal/marks/tags.go。
-// 详情页的标签行显示合并后的标签，点「编辑标签」改；书库搜索和筛选也用合并后的；
-// 设置 › 书库里统一改名、合并或删除自己加的标签。
+// 自建标签按作品存服务端全局元数据（与网页版互通，规则见 internal/marks/tags.go）。
 
 var iconPencil = lucide(`<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/><path d="m15 5 4 4"/>`)
 
-// tagSuggestMax 是「用过的标签」最多列几个，再多就靠输入筛。
 const tagSuggestMax = 12
 
-// tagEdits 是当前账号所有作品的标签改动，没读到时是空的。跟着 markState.rev 重算。
 func (a *app) tagEdits() map[int]marks.TagEdit {
 	m := &a.marks
 	if m.tags != nil && m.tagsRev == m.rev {
@@ -34,13 +30,11 @@ func (a *app) tagEdits() map[int]marks.TagEdit {
 
 func (a *app) tagEdit(id int) marks.TagEdit { return a.tagEdits()[id] }
 
-// shownTags 是一部作品显示的标签：来源标签去掉隐藏的，再加自己加的。标签还没读到时只有来源标签。
 func (a *app) shownTags(id int, genre []string) []string {
 	return marks.TagsOf(genre, a.tagEdit(id))
 }
 
-// indexTags 把合并后的标签放进书库作品的搜索文本里：原名和归一后的名字都能搜到，隐藏的来源标签不参与。
-// 书库或标签变了时调；改了 search 要让书库重算。
+// 将可见来源标签与自建标签（含归一名称）写入 search；隐藏来源标签不参与。
 func (a *app) indexTags() {
 	edits := a.tagEdits()
 	// 稍后再看里不在书库的那几部也用同一套搜索和筛选
@@ -54,11 +48,10 @@ func (a *app) indexTags() {
 	a.libraryRev++
 }
 
-// tagWrite 是排队等发的一批标签写入：键 → 新值，nil 是删。
+// nil 值表示删除该键。
 type tagWrite map[string]*string
 
-// saveTags 写一批作品的标签：作品 id → 新的值（"" 是删键）。先改本机再按顺序发请求：
-// 连点几下时下一次读到的已经是上一次的结果，请求也不会后发先至把新值盖回旧值。失败时重读，纠正本机。
+// 乐观更新本机后入队串行发送，防止连续点击时读取旧值或请求乱序覆盖；失败则重读服务端纠正。
 func (a *app) saveTags(changes map[int]string) {
 	m := &a.marks
 	if m.user == nil || !a.marksReady(marks.Tags) || len(changes) == 0 {
@@ -94,7 +87,6 @@ func (a *app) saveTags(changes map[int]string) {
 	a.flushTags()
 }
 
-// flushTags 一次只发一批，发完再发下一批。
 func (a *app) flushTags() {
 	if a.tagBusy || len(a.tagQueue) == 0 {
 		return
@@ -134,7 +126,7 @@ func (a *app) flushTags() {
 			// 写完了：之前发出的重读不能再拿旧值盖它，之后发出的照常以服务端为准
 			m := &a.marks
 			m.seq++
-			if m.wrote == nil { // 写的途中换了会话，markState 已经清空
+			if m.wrote == nil { // 写入途中切换了会话
 				m.wrote = map[string]int{}
 			}
 			for key := range w {
@@ -166,7 +158,6 @@ type tagEditor struct {
 	input string
 }
 
-// tagSheet 是详情页的标签编辑面板：来源标签点一下隐藏或恢复，自己的标签可加可删，每次改动立即保存。
 func (a *app) tagSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
 	ui.DialogBase(c, &d.tags.open, func(backdrop, panel ui.Element) {
@@ -269,7 +260,6 @@ func tagGroup(c *ui.Context, title, hint string, body func()) {
 	})
 }
 
-// tagChip 是标签胶囊：off 是被隐藏的来源标签（带划掉的眼睛、字变淡），strong 是实底。
 func tagChip(c *ui.Context, key, text, label string, off, strong bool) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
@@ -289,18 +279,16 @@ func tagChip(c *ui.Context, key, text, label string, off, strong bool) ui.Elemen
 			txt.TextColor(t.TextMuted)
 		}
 		if strong && strings.HasPrefix(key, "mine") {
-			ui.Icon(c, iconClose).Size(9, 9).Opacity(0.6) // 自己的标签点了是移除
+			ui.Icon(c, iconClose).Size(9, 9).Opacity(0.6)
 		}
 	})
 	return b
 }
 
-// tagManager 是设置 › 书库里的「标签」：自己加过的标签和各用在几部上，可以统一改名（改成已有的就合并）或从所有作品删除。
-// 来源标签按作品隐藏，不在这里管；新加标签在详情页。
 func (a *app) tagManager(c *ui.Context) {
 	t := c.Theme()
 	if a.settingsFresh {
-		a.loadMarks(marks.Tags) // 网页版那边改过的，进来时取到
+		a.loadMarks(marks.Tags)
 	}
 	sectionHead(c, "标签", "统一改名或删除自己加的标签；改成已有的名字会合并", nil).Margin(30, 0, 6, 0)
 	if !a.marksReady(marks.Tags) {
@@ -366,7 +354,6 @@ func (a *app) tagManager(c *ui.Context) {
 	}
 }
 
-// tagManage 是设置里标签管理的状态：正在改名的、等再点一次确认删除的。
 type tagManage struct {
 	editing, text, confirm string
 }

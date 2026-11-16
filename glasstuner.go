@@ -27,7 +27,6 @@ var glassParams = []glassParam{
 	{"内侧细线", "", 0, 0.5, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Hair }},
 }
 
-// applyGlassConfig 把配置里调过的玻璃参数用上，没调过的主题用默认。
 func applyGlassConfig(cfg *config) {
 	for _, dark := range []bool{false, true} {
 		v := glassDefaults(dark)
@@ -45,8 +44,6 @@ func glassSaved(cfg *config, dark bool) **glassTuning {
 	return &cfg.GlassLight
 }
 
-// glassSettings 是设置 › 外观里的玻璃一节：平时收着，只一行说用的是默认还是调过的；
-// 展开后上面一块彩色预览，下面按现在的主题调，深浅色各存一套。以后可能收成几个预设。
 func (a *app) glassSettings(c *ui.Context) {
 	t := c.Theme()
 	dark := t.Dark
@@ -104,8 +101,6 @@ func (a *app) glassSettings(c *ui.Context) {
 	}
 }
 
-// glassPreview 是调玻璃时看的一块：左边一段是页面底色，右边彩色条纹，上面放一条吸顶条样的玻璃和一块面板，
-// 背后有素有花、有深有浅。
 func glassPreview(c *ui.Context) {
 	t := c.Theme()
 	stripes := []ui.Color{

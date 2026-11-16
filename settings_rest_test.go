@@ -11,8 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 )
 
-// fakeServerSettings 是假服务端上书库与图源、自动备份这几组设置（虚构值）。读的时候整份给，
-// 写的时候把补丁合进去再整份给，和真服务端一样以写后的值为准。调用时假服务端持着锁。
+// 模拟真实服务端整份读取与补丁合并回写语义（all/merge 假定已持有 s.mu）。
 type fakeServerSettings struct {
 	mu     sync.Mutex
 	values map[string]any
@@ -149,7 +148,6 @@ func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 	clickControl(h, "使用 FlareSolverr")
 	h.until("细项出来", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText("会话名称") })
 
-	// 改数字：先出「保存」，填错不写，填对写进去
 	d := h.a.draftText("par", "6")
 	d.text = "abc"
 	h.tt.Frame()
@@ -224,7 +222,6 @@ func TestAboutCheckUpdateAndLicenses(t *testing.T) {
 	h.until("关掉", func() bool { return !h.a.licensesOpen })
 }
 
-// fakeSyncBackend 是假的同步服务端（虚构地址和账号）。只记下收到的 API Key 有没有、是什么，测完就丢。
 type fakeSyncBackend struct {
 	mu       sync.Mutex
 	settings api.SyncSettings
@@ -232,7 +229,7 @@ type fakeSyncBackend struct {
 	last     *api.SyncStatus
 	keys     []string
 	connects []api.KoSyncCredentials
-	next     *api.SyncStatus // 开始同步后，读几次才轮到它（模拟服务端还没记上新的一次）
+	next     *api.SyncStatus // 延迟数次读取后才切换为新状态，模拟服务端落库延迟
 	lag      int
 }
 
@@ -318,7 +315,6 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 		t.Fatalf("PT1H 应显示成 60 分钟：%+v", d)
 	}
 
-	// API Key：填了才写，写完输入框清空
 	h.a.settingTexts["sy-key"].text = "demo-key-123"
 	h.tt.Frame()
 	h.click("保存")
@@ -352,7 +348,6 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == api.KoreaderChecksumFilename
 	})
 
-	// KOReader：密码只在表单里，连上就清掉
 	s := h.a.syncView
 	s.koAddr, s.koUser, s.koPass = "https://ko.example.com", "reader-demo", "demo-ko-pass"
 	h.tt.Frame()
@@ -400,7 +395,6 @@ func TestSettingsRestVisual(t *testing.T) {
 			h.until(tab.id, func() bool { return h.tt.HasText(tab.wait) })
 			saveShot(t, h, "settings-"+tab.id+"-"+mode+".png")
 			if dark {
-				// 往下滚一屏看下半截
 				h.tt.Scroll(600, 400, 0, 560)
 				h.tt.Frame()
 				saveShot(t, h, "settings-"+tab.id+"-"+mode+"-2.png")

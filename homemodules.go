@@ -11,20 +11,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 首页模块区：宽窗口两列、窄窗口一列，模块各自定好半宽或整宽，半宽的自动补空位，只靠留白不加框。
 const (
-	homeColMin = 420 // 一列最窄：两列放不下就排成一列
+	homeColMin = 420
 	homeColGap = 48
 	homeRowGap = 56
-	homeTiles  = 3 // 半宽模块一排几张封面
+	homeTiles  = 3
 )
 
-// homeModule 是模块表里的一项。block 算出这一块这次画什么，w 是这一块的宽；
-// 没有内容时 ok 为假，整块不出现。顺序和藏起来的由 config.Home 定（home.Normalize）。
 type homeModule struct {
 	id, title string
 	span      home.Span
-	off       bool // 默认藏起：在「编辑首页」里加回才出现
+	off       bool
 	block     func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
 }
 
@@ -36,7 +33,7 @@ type homeBlock struct {
 
 var homeModules = []homeModule{
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
-	// 月历和这一周共用一份更新；默认藏起，免得首页一上来就是两大块整宽的
+	// 与 week 共用更新数据，默认隐藏避免首页出现两个整宽大模块
 	{id: "month", title: "本月更新", span: home.Full, off: true, block: (*app).monthBlock},
 	{id: "stats", title: "阅读统计", span: home.Half, block: (*app).statsBlock},
 	{id: "stale", title: "好久没看", span: home.Half, block: (*app).staleBlock},
@@ -67,14 +64,12 @@ func homeModuleByID(id string) homeModule {
 	return homeModules[slices.IndexFunc(homeModules, func(m homeModule) bool { return m.id == id })]
 }
 
-// homeRow 是模块区的一行：一个整宽的，或者一两个半宽的。
 type homeRow struct {
 	key    string
 	mods   []homeModule
 	blocks []homeBlock
 }
 
-// homeRows 按配置的顺序算出这一帧要显示的模块，排成一行行。w 是模块区的宽。
 func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
 	l := a.homeLayout()
 	half := w
@@ -94,7 +89,7 @@ func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
 		}
 		b, ok := m.block(a, p, mw)
 		if !ok && p.editing {
-			// 编辑时没内容的也露出来：不然下载这种多半空着的没法挪、没法藏，有了任务才冒出来
+			// 编辑态下空模块仍占位，否则如下载队列等平时为空的模块无法调整顺序或隐藏
 			b, ok = homeBlock{body: homeEmptyBody}, true
 		}
 		if ok {
@@ -118,14 +113,13 @@ func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
 func (a *app) homeRowView(c *ui.Context, p *homePage, r homeRow, cols int) {
 	row := ui.Row(c).Gap(homeColGap).Padding(homeRowGap, shelfRight, 0, pageLeft).AlignItems(ui.Start)
 	if p.editing {
-		// 同一行两块的淡底一样高
+		// 等高以对齐编辑态淡底
 		row.AlignItems(ui.Stretch)
 	}
 	row.Children(func() {
 		for i, m := range r.mods {
 			a.homeModuleView(c, p, m, r.blocks[i])
 		}
-		// 两列时单独一个半宽的占左边一半，右边空着
 		if cols == 2 && len(r.mods) == 1 && r.mods[0].span == home.Half {
 			ui.Box(c).Grow(1).Basis(0)
 		}
@@ -159,24 +153,21 @@ func homeAllButton(c *ui.Context, key, label string, onClick func()) {
 		}).OnClick(onClick)
 }
 
-// homeTile 是模块里的一张封面：3:4、圆角同书库，书名、一行小字；点了进详情，封面从这一格飞进去、返回时飞回来。
 type homeTile struct {
-	m   *manga
-	sub string
-	// 这一周的格子：书名小一号；读完了蒙一层底色、书名变灰，几话的角标，阅读的进度条
+	m     *manga
+	sub   string
 	week  bool
 	done  bool
 	badge string
 	bar   bool
 	pct   int
-	// 这一周托盘里的：match 是从叠放飞来的那几张的身份（其余为 nil），没有的第 order 格从小一点淡入，字晚一点淡入
+	// 托盘格动效参数：match 非空表示从叠放飞入，其余按 order 依次进场
 	match  any
-	wk     *homeWeek // 飞的两头记在这里
+	wk     *homeWeek
 	motion weekMotion
 	order  int
 }
 
-// homeTiles 排一排 cols 张封面，不够的空着，格子和排满时一样宽。
 func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, cols int) {
 	ui.Row(c).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
 		for i := range cols {
@@ -192,7 +183,7 @@ func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, cols i
 func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 	t := c.Theme()
 	m := x.m
-	// 读屏标签放在能聚焦的这一格上，封面还没下载完也有
+	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
 	label := m.title
 	if x.week {
 		label += "，" + x.sub
@@ -262,7 +253,7 @@ func (a *app) homeTileMenu(m *manga, open func()) []menuItem {
 	return items
 }
 
-// homeWorks 是书库里能推荐的：搁置了的不想看，不推。
+// 排除已搁置作品。
 func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 	var out []*manga
 	for _, m := range a.mangas {
@@ -278,7 +269,7 @@ func (a *app) homeWork(p *homePage, m *manga) home.Work {
 		Visible: home.Visible(m.read, hiddenAt(m.readHides, p.user))}
 }
 
-// staleBlock：读到一半、两周多没打开的，最近读过的在前；页头正在轮的几部不再重复。
+// 排除页头轮播中已展示的作品，避免重复。
 func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
 	now := a.now.Unix()
 	shown := map[int]bool{}
@@ -300,7 +291,6 @@ func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
 	}, true
 }
 
-// laterBlock：稍后再看，最近加入的在前，排满一排；「全部」去书库的稍后再看标签。
 func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	items := a.laterItems()
 	if len(items) == 0 {
@@ -328,7 +318,6 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	}, true
 }
 
-// randomBlock：书库里一话都没读过的，随机挑三部；「换一批」换的时候打头那部一定换（home.PickBatch）。
 func (a *app) randomBlock(p *homePage, _ float32) (homeBlock, bool) {
 	works := a.homeWorks(func(m *manga) bool { return home.NotStarted(a.homeWork(p, m)) })
 	if len(works) == 0 {

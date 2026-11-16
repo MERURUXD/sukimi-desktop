@@ -18,7 +18,6 @@ var (
 	iconChevronDown = lucide(`<path d="m6 9 6 6 6-6"/>`)
 )
 
-// trackSheetsView 画右栏开着的面板；解除绑定的确认挂在追踪数据上，详情页开着就看它。
 func (a *app) trackSheetsView(c *ui.Context) {
 	d := a.detail
 	if d == nil || a.section != sectionLib {
@@ -116,7 +115,6 @@ func trackScoreText(r api.TrackRecordFields) string {
 	return "未评分"
 }
 
-// editTrackSheet 是一条追踪记录：哪些项出现由网站决定（日期、不公开、能否删远端记录、评分档位）。每改一项就写一次。
 func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView) {
 	t := c.Theme()
 	tk, ok := v.tracker(sh.trackerID)
@@ -255,7 +253,6 @@ func dateOr(s string) string {
 	return s
 }
 
-// searchTrackSheet：在追踪网站搜索并绑定，或换评分条目（只改本机匹配，不动追踪记录），两者共用。
 func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView) {
 	t := c.Theme()
 	bgmSearch := sh.kind == trackSheetBgmSearch
@@ -381,7 +378,6 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 	})
 }
 
-// bgmInfoSheet 是评分条目的详情：公开接口给的名字、排名、各状态人数和标签；没绑定时在这里也能确认或排除。
 func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView) {
 	t := c.Theme()
 	s := v.subject
@@ -449,7 +445,6 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 	})
 }
 
-// unbindSheet 是解除绑定的确认：网站支持删记录时多一个勾选，默认不删。
 func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	t := c.Theme()
 	conf := mt.confirmation

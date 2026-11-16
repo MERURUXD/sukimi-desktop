@@ -41,7 +41,6 @@ func TestNextToRead(t *testing.T) {
 	}
 }
 
-// 头部高度固定：书名、简介长短不同，按钮和章节标题的位置都不变。
 func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
@@ -73,7 +72,6 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	}
 }
 
-// 书库底部「最近在读」条上的继续阅读：不停在详情页，章节一到就打开该读的那话
 func TestNowReadingResumes(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
@@ -110,9 +108,7 @@ func makeTestPNG(t *testing.T, fill func(x, y int) color.RGBA) []byte {
 	return buf.Bytes()
 }
 
-// 封面四色提取：明暗差至少 0.3，最亮颜色不超过 0.72，权重归一；全透明图不报错且标记未取到。
 func TestCoverPalette(t *testing.T) {
-	// 偏白单色封面：应该补出 4 色、限制最大亮度、并拉开明暗差
 	whiteImg := image.NewRGBA(image.Rect(0, 0, 48, 48))
 	for y := range 48 {
 		for x := range 48 {
@@ -140,7 +136,6 @@ func TestCoverPalette(t *testing.T) {
 		t.Errorf("首尾亮度差太小：%v（%v → %v）", l3-l0, l0, l3)
 	}
 
-	// 四块鲜艳颜色的封面
 	quadImg := image.NewRGBA(image.Rect(0, 0, 48, 48))
 	quads := [4]color.RGBA{
 		{220, 60, 70, 255},
@@ -172,7 +167,6 @@ func TestCoverPalette(t *testing.T) {
 		}
 	}
 
-	// 全透明图片
 	empty := image.NewRGBA(image.Rect(0, 0, 16, 16))
 	if coverPalette(empty).ok {
 		t.Error("全透明图不应该取到四色调色盘")
@@ -180,7 +174,7 @@ func TestCoverPalette(t *testing.T) {
 }
 
 func backdropSignature(img *image.RGBA) [12]uint32 {
-	// 采样详情页右上方与左侧背景区域的平均颜色（避开文字与大封面），检验流动背景画面是否变化
+	// 采样避开文字与大封面的背景区域
 	var sig [12]uint32
 	rects := [4]image.Rectangle{
 		image.Rect(580, 60, 660, 120),
@@ -203,7 +197,6 @@ func backdropSignature(img *image.RGBA) [12]uint32 {
 	return sig
 }
 
-// 详情页流动背景：开启时随时间缓慢变化；窗口失焦、隐藏、滚出视野、系统减少动画或关闭设置开关时立即停下，恢复时不跳帧。
 func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 40
@@ -229,7 +222,6 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Advance(600 * time.Millisecond)
 
-	// 1. 正常情况下随时间流动，背景像素发生改变
 	t0 := h.a.detail.flowTime
 	sig0 := backdropSignature(h.tt.Image())
 	h.tt.Advance(1500 * time.Millisecond)
@@ -242,7 +234,6 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("流动背景推进 %v 秒后背景采样没有变化：%v", t1-t0, sig1)
 	}
 
-	// 2. 窗口不在前台时停下，回到前台后从停下的地方接着走，不跳帧
 	h.tt.SetWindowActive(false)
 	h.tt.Frame()
 	tPause := h.a.detail.flowTime
@@ -261,7 +252,6 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("窗口回到前台后没有恢复流动：%v", h.a.detail.flowTime)
 	}
 
-	// 3. 窗口隐藏时停下
 	h.tt.SetWindowHidden(true)
 	h.tt.Frame()
 	tHide := h.a.detail.flowTime
@@ -276,7 +266,6 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("窗口恢复显示后没有继续流动：%v", h.a.detail.flowTime)
 	}
 
-	// 4. 背景随页面一起上移，滚出视野时停下，滚回顶部后恢复流动
 	h.tt.Wheel(600, 400, 0, 1400)
 	h.tt.Advance(time.Second)
 	h.until("背景滚出视野", func() bool {
@@ -310,7 +299,6 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("滚回顶部后背景没有回到顶部：%v", backImg.RGBAAt(2, 80))
 	}
 
-	// 5. 系统开启减少动画时停下
 	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	h.tt.Frame()
 	tReduced := h.a.detail.flowTime
@@ -321,7 +309,6 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 
-	// 6. 设置 › 外观 开关关闭后持久化并停止流动，再打开恢复流动
 	h.openSettings("外观")
 	if h.tt.HasText("（还没做）") {
 		t.Errorf("外观页仍留有「（还没做）」文案")
@@ -355,7 +342,6 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	}
 }
 
-// Kage 着色器路径（flowShader）在不同时刻下可正常绘制且画面随时间推进。
 func TestDetailFlowShaderOnCPU(t *testing.T) {
 	flowShaderOnCPU = true
 	defer func() { flowShaderOnCPU = false }()

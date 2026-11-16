@@ -5,51 +5,43 @@ import (
 	"time"
 )
 
-// 阅读统计：服务端只记每话最后一次读的时间，不记时长，所以只数话、部、天。
-// 热力图是近 HeatWeeks 周，一列一周（周一在上），最后一列是这一周；「本周」也按日历周算，
-// 周一到今天，和热力图最后一列对得上（这一周模块是滚动的 7 天，两边的数可以不同）。
+// 服务端仅记录每话最后阅读时间而无时长，故按话/部/天统计；
+// 「本周」按周一至今的日历周计算（与「这一周」滚动 7 天不同），以对齐热力图最后一列。
 
-// HeatWeeks 是热力图有几周。
 const HeatWeeks = 20
 
-// HeatDays 是热力图的格数。
 const HeatDays = HeatWeeks * 7
 
-// StatRead 是统计窗口里读过的一话：At 是最后一次读的时间（秒），Read 是读完了。
 type StatRead struct {
 	Manga int
-	At    int64
+	At    int64 // 秒
 	Read  bool
 }
 
-// heatFirst 是热力图第一格那天的年月日：这一周的周一往前 HeatWeeks-1 周（日可以是负数，交给 time.Date 进位）。
 func heatFirst(now time.Time) (int, time.Month, int) {
 	y, m, d := now.Date()
 	return y, m, d - mondayOffset(now) - (HeatWeeks-1)*7
 }
 
-// mondayOffset 是今天离这一周的周一几天：周一 0，周日 6。
 func mondayOffset(t time.Time) int { return (int(t.Weekday()) + 6) % 7 }
 
-// StatsSince 是统计从哪天零点起取：热力图第一格本地零点的秒数。
 func StatsSince(now time.Time) int64 {
 	y, m, d := heatFirst(now)
 	return time.Date(y, m, d, 0, 0, 0, 0, now.Location()).Unix()
 }
 
-// Stats 是阅读统计的一份结果。
 type Stats struct {
-	// Heat 是每天读完几话，第 w 周（从早到晚）的第 d 天（周一为 0）在 w*7+d；今天之后的是 -1
+	// 按列存放（第 w 周周一为 0 位于 w*7+d）；今天之后为 -1
 	Heat      [HeatDays]int
-	WeekDone  int // 本周读完几话
-	WeekWorks int // 本周读过几部（读完没读完都算）
-	Streak    int // 连续几天读完过一话，到今天，今天还没有就到昨天；最多数到热力图第一格
+	WeekDone  int
+	WeekWorks int // 含未读完
+	Streak    int // 截至今天或昨天（今日未读完时）的连续阅读天数，上限至热力图起点
 	Month     time.Month
-	MonthDone int  // 本月读完几话
-	Any       bool // 窗口里有阅读记录
+	MonthDone int
+	Any       bool
 }
 
-// Summarize 按本地日历日把读过的各话数进热力图和三个数。时钟稍快导致的「未来」时间算今天（同 DayIndex）。
+// 略超前于 now 的未来时间戳归入今天。
 func Summarize(reads []StatRead, now time.Time) Stats {
 	loc := now.Location()
 	y, m, d := heatFirst(now)
@@ -98,8 +90,7 @@ func Summarize(reads []StatRead, now time.Time) Stats {
 	return s
 }
 
-// HeatLevel 是一格画多深：今天之后 -1（不画），没读 0，然后 1 话、2～3、4～6、7 话以上。
-// 用固定档而不是按分位数：一天读一话的人不该和一天读十话的人看着一样深，档位也不随数据跳。
+// 采用固定档位而非按分位数划分，避免色阶随个人阅读量或数据波动漂移。
 func HeatLevel(n int) int {
 	switch {
 	case n < 0:
@@ -116,7 +107,6 @@ func HeatLevel(n int) int {
 	return 4
 }
 
-// Footer 是热力图下面的小字：「近 20 周 · M 月读完 N 话」。
 func (s Stats) Footer() string {
 	return "近 " + strconv.Itoa(HeatWeeks) + " 周 · " + strconv.Itoa(int(s.Month)) + " 月读完 " + strconv.Itoa(s.MonthDone) + " 话"
 }

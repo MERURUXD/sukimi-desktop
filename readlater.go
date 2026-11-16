@@ -11,15 +11,12 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-// laterCategory 是书库「稍后再看」标签的 shelf.category：和网页版一样放在书库分类后面，
-// 不在书库的作品也列在里面。
 const laterCategory = -2
 
-// laterList 是稍后再看里的作品。标记只有 id 和加入时间，作品按 id 另取（MangasByIds）；
-// 在书库的用书库那一份，不在的放进 strays，封面都共用。
+// 标记仅存 id 与加入时间，作品详情通过 MangasByIds 另取；不在书库的暂存 strays 并共享封面。
 type laterList struct {
 	items []*manga
-	got   []int // 上次取的 id（排好序）：标记里出现了没取过的才重取
+	got   []int // 已排序的已拉取 id 列表，增量判重用
 	query int
 	busy  bool
 	err   string
@@ -27,14 +24,13 @@ type laterList struct {
 	sweeping map[int]bool
 }
 
-// syncLater 在稍后再看的标记变了以后跟上：重新读到的标记（fetched）连作品一起重取，
-// 未读数、阅读时间要最新的才判断得了读完没有；本机加了一部也要取它的数据，本机删的直接从列表里滤掉。
+// fetched 为真时强制重取，以获得最新未读数与阅读时间用于 sweepLater 判断；本机新增则补取，删除直接滤除。
 func (a *app) syncLater(fetched bool) {
 	l := &a.laterList
 	times := a.markTimes(marks.Later)
 	ids := slices.Sorted(maps.Keys(times))
 	if !fetched && !slices.ContainsFunc(ids, func(id int) bool { return !slices.Contains(l.got, id) }) {
-		a.libraryRev++ // 书库缓存里的标签数、稍后再看的格子要重算
+		a.libraryRev++
 		return
 	}
 	l.query++
@@ -45,7 +41,7 @@ func (a *app) syncLater(fetched bool) {
 		return
 	}
 	l.busy = true
-	// 和书库载入一样：取的途中本机标了已读、删了下载的，回来时补上，不让旧数据盖掉
+	// 防止在途请求覆盖本机新写入的下载或进度状态
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
@@ -81,8 +77,7 @@ func (a *app) syncLater(fetched bool) {
 	})
 }
 
-// laterRef 换成同一部作品已有的那一份：书库里的以书库为准（进度跟着本机的写入走），
-// 临时的就地更新，详情页、封面下载回调手里的还是同一个。
+// 复用书库或 strays 中的已有指针，保持详情与封面回调引用同一对象。
 func (a *app) laterRef(fresh *manga) *manga {
 	if m := a.mangaByID(fresh.id); m != nil {
 		return m
@@ -99,7 +94,6 @@ func (a *app) laterRef(fresh *manga) *manga {
 	return fresh
 }
 
-// laterItems 是稍后再看里现在还标着的作品；本机刚删的不等重取。
 func (a *app) laterItems() []*manga {
 	if !a.marksReady(marks.Later) {
 		return nil
@@ -114,8 +108,7 @@ func (a *app) laterItems() []*manga {
 	return out
 }
 
-// sweepLater 把加入之后读完了已有章节的自动移出（网页版的默认做法）。在数据回来、
-// 关掉详情页这些时候调，不在画界面时调。
+// 自动移出加入后已读完的作品（对齐网页版）；仅在数据到达或关闭详情时调用，禁止在渲染中触发。
 func (a *app) sweepLater() {
 	l := &a.laterList
 	times := a.markTimes(marks.Later)
@@ -149,7 +142,7 @@ func (a *app) isLater(id int) bool {
 	return ok
 }
 
-// toggleLater 加入或移出稍后再看。值是加入时间（秒），和网页版一样。
+// 标记值为 Unix 秒，对齐网页版。
 func (a *app) toggleLater(id int) {
 	if !a.marksReady(marks.Later) || a.markPending(marks.Later, id) {
 		return
@@ -173,7 +166,6 @@ func (a *app) toggleLater(id int) {
 	a.setMark(marks.Later, id, strconv.FormatInt(now.Unix(), 10), failed("没能加入稍后再看"))
 }
 
-// laterMenuItem 是封面右键菜单里加入 / 移出稍后再看的那一项；还没读到标记时不显示。
 func (a *app) laterMenuItem(id int) []menuItem {
 	if !a.marksReady(marks.Later) {
 		return nil

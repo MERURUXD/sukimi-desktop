@@ -10,25 +10,20 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// liquid 是全应用的玻璃：导航层的浮层（navGlass）和胶囊按钮（glassButton）都用它。
-// 材质照 lumno 的液态玻璃（kubai087/glasswork，MIT，许可证见第三方清单）：背后轻轻模糊，
-// 饱和度和亮度拉高，玻璃从背后取色而不发白；边缘一圈把背后往里弯、带很淡的色散。
-// 只用一圈很淡的细线勾轮廓，不要 lumno 的边缘光。底色浓度跟着背后走（lumno 的 adapt.js）：背后越花越浓，越艳越少拉饱和度，
-// 并且不低于让字够 4.5:1 的那一档。这些都在着色器里按背后的画面现算，不用把画面读回来。
-// 字色读不到着色器算的结果，所以不像 lumno 那样随背后换深浅，跟主题走，靠底色下限保证看得清。
-// 变形时的粘连玻璃（googlass.go）用同一个着色器，两边画得一样，切换那一下才不跳。
+// liquid 材质参考 lumno（kubai087/glasswork，MIT，许可证见第三方清单），去掉了边缘光；
+// 无法从着色器回读结果来动态切字色，故字色随主题固定，在着色器内按背后亮度保底 4.5:1 对比度。
+// 须与变形粘连玻璃（googlass.go）共用同一着色器与参数，避免切换跳变。
 type liquid struct {
-	tint        ui.Color // 选中时染的灰，按透明度混进去
+	tint        ui.Color
 	interactive bool
-	grow, hover float32 // 按下胀大、悬停的程度，0 到 1
-	gone        float32 // 淡出了多少：0 是整块玻璃，1 是没有。吸顶条吸住、松开时过渡用，零值就是平常的玻璃
-	rev         int     // glassRev：参数改了，材质跟着变，元素才会重画
+	grow, hover float32
+	gone        float32 // 淡出进度（0 整块，1 消失），用于吸顶条过渡
+	rev         int     // 关联 glassRev，调参后触发材质重绘
 }
 
 type liquidPressKey struct{}
 type liquidHoverKey struct{}
 
-// BuildMaterial 跟着元素的按下、悬停走，150 / 120 毫秒。
 func (g liquid) BuildMaterial(e ui.Element) ui.Material {
 	g.rev = glassRev
 	if !g.interactive {
@@ -51,7 +46,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		return
 	}
 	if g.grow > 0 {
-		// 按下时左右胀 1.1、上下胀 0.45 DIP，跟 mygo glass 量的 macOS 一样
+		// 匹配 mygo glass 实测的 macOS 按下外扩量
 		dx, dy := 1.1*g.grow, 0.45*g.grow
 		box = ui.Rect{X: box.X - dx, Y: box.Y - dy, W: box.W + 2*dx, H: box.H + 2*dy}
 		for i := range radii {
@@ -61,7 +56,6 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		}
 	}
 	if p.Preferences().ReduceTransparency {
-		// 系统要求减少透明：换成不透明的面
 		c := p.Theme().Surface
 		if g.tint.A > 0 {
 			c = c.Mix(g.tint, float32(g.tint.A)/255*0.88)
@@ -74,7 +68,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		paintGlassCheap(p, box, radii, g.hover, g.tint, 1-g.gone)
 		return
 	}
-	// 外侧那圈暗线画在盒子外面半个 DIP，着色器多画出 glassPad
+	// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
 	area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
 	shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
 	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint, 1-g.gone)
@@ -91,24 +85,20 @@ func (g liquid) String() string {
 	return s
 }
 
-// glassPad 是着色器在玻璃外多画的一圈，放外侧暗线。
 const glassPad = 1
 
-// glassShaderOnCPU 让没有 GPU 时（测试、虚拟机）也跑 glassShader。它在 CPU 上逐像素解释执行，
-// 每个像素还要读背后几十次，铺满侧栏、吸顶条要几秒一帧，所以平时换成 paintGlassCheap；
-// 只有玻璃自己的测试打开它。
+// 测试开关：无 GPU 时 glassShader 在 CPU 上逐像素解释执行且多次采样背景、帧耗极高，平时走 paintGlassCheap。
 var glassShaderOnCPU = false
 
-// paintGlassCheap 是没有 GPU 时的玻璃：用 mygo glass 的效果（CPU 上是原生 Go，快），
-// 调色、底色、折射照同一套数值换算，底色按最浓那档（不读背后，宁可浓也要看得清），没有色散。
+// 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
 func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, on ui.Color, amount float32) {
 	l := glassLookFor(p.Theme().Dark)
-	// 这个效果没有整体透明度，淡出时把各项都往「什么都不做」收：底色、细线、模糊、折射归零，调色归一
+	// glass.Effect 无整体透明度参数，淡出时将各效果参数线性收敛至恒等变换
 	l.Dense, l.Hair, l.Blur, l.Edge = l.Dense*amount, l.Hair*amount, l.Blur*amount, l.Edge*amount
 	l.Sat, l.Bri = lerp(1, l.Sat, amount), lerp(1, l.Bri, amount)
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
-	// 底色和选中的灰两层合成一层：先混底色 a1，再混灰 a2
+	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
 	a1 := l.Dense
 	tint := [4]float32{l.Tint * a1, l.Tint * a1, l.Tint * a1, a1}
 	if on.A > 0 {
@@ -125,8 +115,7 @@ func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32
 		}
 	}
 	s := p.Scale()
-	// glass 的调色：亮度从 low 到 high、颜色离亮度拉开 (high-low)×saturation 倍；
-	// CSS 的 brightness(b) saturate(s) 就是 low 0、high b、saturation s
+	// glass.Effect 的调色参数映射：CSS brightness(b) saturate(s) 对应 low=0, high=b, sat=s
 	p.Effect(glass.Effect, box, radii, l.Blur*s, [5][4]float32{
 		{rim * s, l.Edge * rim * s, min(l.Hair*(1+0.5*hover), 1), 1},
 		tint,
@@ -136,23 +125,22 @@ func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32
 	})
 }
 
-// glassTuning 是设置 › 外观里能调的玻璃参数，深浅色各一套，存在配置里。长度按 DIP。
+// 玻璃可调参数（长度单位为 DIP）。
 type glassTuning struct {
-	Tint       float32 `json:"tint"`       // 底色的灰：1 是白
-	Thin       float32 `json:"thin"`       // 背后最素时底色浓度
-	Dense      float32 `json:"dense"`      // 背后最花时底色浓度
-	Blur       float32 `json:"blur"`       // 背后模糊
-	Sat        float32 `json:"sat"`        // 饱和度，按 CSS saturate
-	Bri        float32 `json:"bri"`        // 亮度，按 CSS brightness
-	Rim        float32 `json:"rim"`        // 折射边宽上限；小块收到短边的 1/3.5
-	Edge       float32 `json:"edge"`       // 最外沿往里取几个边宽处的画面
-	Dispersion float32 `json:"dispersion"` // 红光多弯、蓝光少弯的比例
-	Hair       float32 `json:"hair"`       // 内侧那圈亮细线
+	Tint       float32 `json:"tint"`
+	Thin       float32 `json:"thin"`
+	Dense      float32 `json:"dense"`
+	Blur       float32 `json:"blur"`
+	Sat        float32 `json:"sat"`
+	Bri        float32 `json:"bri"`
+	Rim        float32 `json:"rim"`        // 折射边宽上限，小元素自动收窄至短边的 1/3.5
+	Edge       float32 `json:"edge"`       // 外沿采样偏移倍率（相对折射边宽）
+	Dispersion float32 `json:"dispersion"` // 红蓝通道相对绿通道的折射偏移比例
+	Hair       float32 `json:"hair"`
 }
 
-// glassDefaults 是两种主题的默认值。起点是 lumno（glasswork 的 glass.css），之后用户在设置 › 外观 › 玻璃里
-// 对着真窗口手调（11-11）：去掉边缘光；底色比 lumno 浓得多，浅色才不会太通透、深色按钮才和底色分得开；
-// 模糊留在 lumno 的 2；折射边宽 30、强度 1.3；色散 0.03。深色背后素时底色反而比背后花时浓（0.8 对 0.68）也是手调的结果。
+// 默认值在 lumno 基础上调高了底色浓度以保证文字与按钮轮廓清晰；
+// 深色模式下 Thin(0.8) 高于 Dense(0.68) 属故意权衡，避免纯暗底上按钮与背景融在一起。
 func glassDefaults(dark bool) glassTuning {
 	if dark {
 		return glassTuning{Tint: 0.12, Thin: 0.8, Dense: 0.68, Blur: 2, Sat: 1.6, Bri: 1, Rim: 30, Edge: 1.3, Dispersion: 0.03, Hair: 0.1}
@@ -160,8 +148,7 @@ func glassDefaults(dark bool) glassTuning {
 	return glassTuning{Tint: 1, Thin: 0.5, Dense: 0.8, Blur: 2, Sat: 1.6, Bri: 1.06, Rim: 30, Edge: 1.3, Dispersion: 0.03, Hair: 0.11}
 }
 
-// glassTuned 是现在用的参数（[0] 浅色、[1] 深色），从配置读进来，设置页里改了直接写这里。
-// glassRev 每改一次加一，带进材质里，好让没重建的玻璃也重画。
+// [0] 浅色、[1] 深色；glassRev 递增以触发未重建元素的材质重绘。
 var (
 	glassTuned = [2]glassTuning{glassDefaults(false), glassDefaults(true)}
 	glassRev   int
@@ -179,11 +166,10 @@ func b2i(b bool) int {
 	return 0
 }
 
-// glassLook 是画一块玻璃要的全部数值：能调的，加上不让调的外侧暗线和字色。
 type glassLook struct {
 	glassTuning
-	outline float32    // 外侧半个 DIP 的暗线
-	ink     [3]float32 // 玻璃上的字，按它算底色下限
+	outline float32
+	ink     [3]float32 // 固定字色，用于计算 4.5:1 保底底色下限
 }
 
 func glassLookFor(dark bool) glassLook {
@@ -193,8 +179,7 @@ func glassLookFor(dark bool) glassLook {
 	return glassLook{glassTuned[0], 0.12, [3]float32{29, 29, 31}}
 }
 
-// 边缘折射照 lumno 的 lens.js：边宽小块收到短边的 1/3.5，往里按 (1-深度)^2.6 减弱；
-// 短边不到 32 的太小，没有平的中间，不弯。
+// 边缘折射参考 lumno lens.js；短边不足 lensMin 时无平坦中心区，不做折射弯曲。
 const (
 	lensRimShare = 3.5
 	lensPower    = 2.6
@@ -208,7 +193,6 @@ func (l glassLook) rimFor(side float32) float32 {
 	return min(l.Rim, side/lensRimShare)
 }
 
-// glassShape 是玻璃的形状，相对着色器画的那块：一块圆角矩形，或者再粘上一颗水滴（googlass.go）。
 type glassShape struct {
 	platter    ui.Rect
 	radii      [4]float32 // 左上、右上、右下、左下
@@ -217,17 +201,15 @@ type glassShape struct {
 	merge      float32
 }
 
-// paintGlass 用 glassShader 在 area 里画玻璃。hover 是悬停的程度，on 是选中时染的灰，amount 是整块的不透明度（平常 1）。
 func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui.Color, amount float32) {
 	l := glassLookFor(p.Theme().Dark)
-	// 悬停：细线亮一点、整块微微提亮，跟 mygo 的可交互玻璃一样
 	hairK := 1 + 0.5*hover
 	bri := l.Bri + 0.02*hover
 	hair := l.Hair
 	if p.Preferences().HighContrast {
 		hair = min(hair+0.3, 1)
 	}
-	// 取样范围是两块的外接框：刚开时面板藏在水滴（按钮）里，取样跟按钮一样；开好时水滴沉进面板，跟面板一样
+	// 取样框取 platter 与 drop 的并集：初开时按按钮取样，开好后水滴沉入面板则与面板一致
 	sample := sh.platter
 	if sh.drop.W > 0 && sh.drop.H > 0 {
 		x0, y0 := min(sample.X, sh.drop.X), min(sample.Y, sh.drop.Y)
@@ -267,8 +249,7 @@ func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui
 	})
 }
 
-// inkTarget 是字（0～255 的灰）要跟底下有 4.5:1 时底下的灰：深色字要底下至少这么亮，浅色字至多这么亮。
-// 返回 (那一档的灰, 是否浅色字)。照 lumno 的 tintFloor，只是二分换成了直接解。
+// 解析满足 4.5:1 对比度的目标灰度阈值，返回 [阈值灰度, 是否浅色字]。
 func inkTarget(ink [3]float32) []float32 {
 	channel := func(v float32) float64 {
 		c := float64(v) / 255
@@ -286,7 +267,6 @@ func inkTarget(ink [3]float32) []float32 {
 		lg = 4.5*(lk+0.05) - 0.05
 	}
 	lg = min(max(lg, 0), 1)
-	// 相对亮度换回 sRGB 的灰
 	g := lg * 12.92
 	if lg > 0.0031308 {
 		g = 1.055*math.Pow(lg, 1/2.4) - 0.055
@@ -297,8 +277,6 @@ func inkTarget(ink [3]float32) []float32 {
 	return []float32{float32(g), 0}
 }
 
-// glassShader 画玻璃：形状、读背后定底色浓度、透镜与色散、CSS filter 那一串调色、底色、内外两圈细线。
-// 形状是一块圆角矩形，或者跟水滴平滑地合成一块（Drop 宽高为 0 时没有水滴）。
 var glassShader = shader.MustCompile(`package main
 
 var Platter vec4
@@ -374,7 +352,7 @@ func contourR(d float, r float, b float) float {
 	return (1 - d) * (r + (b-r)*d*(2-d))
 }
 
-// within 是离拐角两条边 x、y 的一点是否在深度 d 那条等深线里面
+// 判断拐角局部坐标 (x,y) 是否在深度 d 的等深线内
 func within(x float, y float, d float, r float, b float) bool {
 	inset := d * b
 	if x < inset || y < inset {
@@ -388,14 +366,14 @@ func within(x float, y float, d float, r float, b float) bool {
 	return (cn-x)*(cn-x)+(cn-y)*(cn-y) <= cr*cr
 }
 
-// cornerBend 是离拐角两条边 x、y 的一点往里弯的方向（相对拐角，指向里面）和强度
+// 返回 (bend.xy, strength)
 func cornerBend(x float, y float, r float, b float) vec3 {
 	if within(x, y, 1, r, b) {
 		return vec3(0)
 	}
 	depth := 0.0
 	if within(x, y, 0, r, b) {
-		// 等深线一层套一层，二分找到这一点在哪一层；14 次比一个像素还细
+		// 14 次二分精度已小于 1 像素
 		lo := 0.0
 		hi := 1.0
 		for i := 0; i < 14; i++ {
@@ -424,8 +402,7 @@ func cornerBend(x float, y float, r float, b float) vec3 {
 	return vec3(0, s, s)
 }
 
-// lensAt 是这一点往里弯多少（DIP 的位移，不含色散）。只有面板一块的地方按圆角等深线算；
-// 跟水滴粘连处取合起来的形状的法线，强度按离边的距离。
+// 仅面板区域用圆角等深线折射，与水滴粘连处改用场梯度以免接缝。
 func lensAt(p vec2, t float) vec2 {
 	if Rim <= 0 {
 		return vec2(0)
@@ -460,8 +437,7 @@ func chroma(c vec3) float {
 	return max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))
 }
 
-// 读背后 5×3 个点，去掉最暗、最亮各两个求平均（lumno 的 adapt.js）：
-// 返回底色浓度、留下几成饱和度、字要的底色下限
+// 采样背后 5×3 点并剔除最暗/最亮各两点求截尾均值（lumno adapt.js），返回 (density, keep, need)。
 func adapt() vec3 {
 	sum := vec3(0)
 	lo0 := vec4(0, 0, 0, 2)
@@ -471,8 +447,7 @@ func adapt() vec3 {
 	for j := 0; j < 3; j++ {
 		for i := 0; i < 5; i++ {
 			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
-			// lumno 读的是缩到 1/8 的壁纸，每个点约是 8 像素见方的平均；这里背后只模糊了 2，
-			// 每个点再取四角平均，不然封面的细节会被当成背后很花，底色一下就浓了
+			// lumno 采样缩至 1/8 的壁纸，此处背景仅模糊 2px，故每点再取四角平均以免封面细节误判为高花纹度
 			c := (backdropSample(at+vec2(-3, -3)).rgb + backdropSample(at+vec2(3, -3)).rgb +
 				backdropSample(at+vec2(-3, 3)).rgb + backdropSample(at+vec2(3, 3)).rgb) / 4
 			v := vec4(c, luma(c))
@@ -503,7 +478,7 @@ func adapt() vec3 {
 	}
 	density := clamp(near*0.55+texture*0.7+c*0.3, 0.0, 1.0)
 	keep := clamp(1.0-c*0.75, 0.45, 1.0)
-	// 浅色字看最亮处，深色字看最暗处；底色混进去多少，那里才够 4.5:1
+	// 按最坏极值（浅色字取最亮处、深色字取最暗处）求满足 4.5:1 所需的最小底色混入度
 	spread := texture / 2
 	need := 0.0
 	if Ink.y > 0.5 {
@@ -531,7 +506,6 @@ func saturateBy(c vec3, s float) vec3 {
 	return clamp(vec3(l)+(c-vec3(l))*s, vec3(0), vec3(1))
 }
 
-// CSS 的 saturate、contrast、brightness、saturate(keep)，每步都截到 0～1
 func tone(c vec3, keep float) vec3 {
 	c = saturateBy(c, Tone.x)
 	c = clamp((c-vec3(0.5))*Tone.y+vec3(0.5), vec3(0), vec3(1))
@@ -543,7 +517,6 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	d := field(pos)
 	ps := pixelScale()
 	a := clamp(0.5-d*ps, 0.0, 1.0)
-	// 外侧半个 DIP 的暗线
 	ring := clamp(0.5-(d-0.5)*ps, 0.0, 1.0) - a
 	if a <= 0.0 {
 		return vec4(0, 0, 0, Lines.y*ring) * Amount
@@ -567,9 +540,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	tintA := min(0.95, max(ad.z, Density.x+(Density.y-Density.x)*ad.x))
 	c = mix(c, Tint, tintA)
 	c = mix(c, OnTint.rgb, OnTint.a)
-	// 内侧一圈很淡的细线
 	c = mix(c, vec3(1), Lines.x*clamp(0.5-(t-0.5)*ps, 0.0, 1.0))
-	// 预乘过的颜色整个乘上 Amount，盖回去就是和背后原样的画面按比例混
+	// 预乘输出整体乘 Amount 以线性淡入淡出
 	return (vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)) * Amount
 }
 `)

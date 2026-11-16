@@ -11,61 +11,57 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 首页「这一周」（照网页版 WeekSection）：宽窗口是 7 天 × 三行的格子，每格叠最多三张封面，
-// 点一格在那一行下面弹出玻璃托盘；窄窗口按天切换。规则在 internal/home/week.go。
 const (
-	weekLabelW  = 112 // 行名那一栏
+	weekLabelW  = 112
 	weekColGap  = 6
 	weekCellH   = 140
 	weekStackH  = 78
 	weekCoverW  = 48
 	weekCoverH  = 64
-	weekStack   = 3 // 一格最多叠几张
+	weekStack   = 3
 	weekTrayX   = weekLabelW + weekColGap
-	weekTileMin = 112 // 托盘里一格最窄
+	weekTileMin = 112
 )
 
-// weekPage 是这一周的更新一页取几话；整周要取齐，测试里调小测翻页。
+// 分页大小，测试可调小以验证翻页。
 var weekPage = 1000
 
-// homeWeek 是这一周和本月更新两个模块的数据和界面状态。更新取齐了才换上，取的途中、取坏了都留着上一份。
-// 两个模块共用一份更新：本月更新露过以后从月历第一格起取，这一周从里面挑这 7 天的，不再单独取一遍。
+// 这一周与本月更新共用更新数据：启用月历后起点提前至月初，周视图直接从中截取 7 天。
 type homeWeek struct {
 	ups       []home.Update
-	start     int64 // ups 是从哪天零点起取的
-	want      int64 // 正在取或最近一次要取的起点；看了月视图、起点变早了就重取
-	asOf      int64 // 要取的时候这一周从哪天起；换了一天和它对不上就整个首页重取
-	seq       int   // 每取一次加一，起点变了以后之前在路上的作废
+	start     int64 // ups 的起始零点
+	want      int64 // 目标起点；月历启用导致起点提前时触发重取
+	asOf      int64 // 抓取时对应的本周起点，跨日后触发整个首页重取
+	seq       int
 	loaded    bool
 	loading   bool
 	err       string
-	monthSeen bool // 本月更新露过：之后都连月历一起取
+	monthSeen bool // 启用过月视图后保持从月初起取
 
-	reads      []home.WeekRead // 最近阅读里这一周的，来自继续阅读那份 RecentReads
-	readsFull  bool            // RecentReads 取满了，更早几天的阅读可能没取到
+	reads      []home.WeekRead
+	readsFull  bool // RecentReads 触及上限，更早几天可能不全
 	oldestRead int64
 
-	works map[int]weekWork // 作品 id → 书名、封面，书库里还没有的（或不在书库的）用它
+	works map[int]weekWork // 非书库或未入库作品元数据兜底
 
-	rev      int // ups、reads 换了就加一，lanes 跟着重算
+	rev      int
 	lanes    []home.Lane
 	lanesKey weekLanesKey
 
-	tray weekCell // 展开的那一格，lane 为空是没展开
-	day  int      // 窄窗口选的哪一天
-	// 托盘每换一次（点开、换一格、收起）moves 加一；构建时看到它变了，就从那一帧起算动效的时间（weekmotion.go）
+	tray weekCell
+	day  int
+	// 托盘切换时递增，驱动 weekmotion.go 的动效计时
 	moves, movesSeen int
 	movedAt          time.Time
-	// 封面飞的两头（weekmotion.go）：叠放的每张上一帧排在哪；这次展开托盘里飞来的那几张排在哪（排过了叠放那张才藏）；
-	// 刚收起时托盘里那几张在哪，叠放的从那里飞回
+	// FLIP 飞行起止坐标（weekmotion.go）
 	stackAt  map[weekCoverMatch]stackFrom
 	tileAt   map[weekCoverMatch]ui.Rect
 	backFrom map[weekCoverMatch]ui.Rect
-	backLane string // 刚收起的托盘是哪一行的：飞回的封面要压过下面几行
+	backLane string // 刚收起托盘所在行，飞回封面需提层以压过下方行
 
 	month     home.Month
 	monthKey  weekLanesKey
-	monthTray time.Time // 月历里展开的那天（MonthDay.Date），零值是没展开
+	monthTray time.Time
 }
 
 func (w *homeWeek) trayOpen() bool { return w.tray.lane != "" || !w.monthTray.IsZero() }
@@ -99,8 +95,6 @@ func (w *homeWeek) work(id int, title, cover, source string) {
 	w.works[id] = weekWork{title, cover, source}
 }
 
-// loadWeek 从这一周第一天（看过月视图就从月历第一格）零点起按抓取时间倒序一页页取齐（网页版 useWeekUpdates）。
-// gen 同继续阅读那份，进度、历史一变（homeStale）两边一起作废。
 func (a *app) loadWeek(p *homePage) {
 	w := &p.week
 	w.seq++
@@ -156,7 +150,6 @@ func (a *app) loadWeek(p *homePage) {
 
 var errWeekIncomplete = errors.New("这一周的更新没取全，请重试")
 
-// fillWeekReads 从继续阅读那份最近阅读里挑出这一周读过的（历史里删掉的不要）。
 func (p *homePage) fillWeekReads(r *api.RecentReadsResponse, reads []home.Read) {
 	w := &p.week
 	w.reads = w.reads[:0]
@@ -180,10 +173,9 @@ func (p *homePage) fillWeekReads(r *api.RecentReadsResponse, reads []home.Read) 
 	w.rev++
 }
 
-// recentReadsLimit 是 RecentReads 一次取几话（home-operations.graphql 里的 first）。
+// 须与 home-operations.graphql 中 RecentReads 的 first 一致。
 const recentReadsLimit = 150
 
-// weekLanes 是这一周的三行；数据、日子、特别关心标记都没变时用上次排好的。
 func (a *app) weekLanes(p *homePage) []home.Lane {
 	w := &p.week
 	key := weekLanesKey{w.rev, a.marks.rev, home.WeekStart(a.now)}
@@ -195,7 +187,6 @@ func (a *app) weekLanes(p *homePage) []home.Lane {
 	return w.lanes
 }
 
-// openCell 是展开着的那一格；数据刷新后那一格空了、整行没了，就当收起。
 func (w *homeWeek) openCell(lanes []home.Lane) (home.Lane, int, bool) {
 	for _, l := range lanes {
 		if l.ID == w.tray.lane && len(l.Days[w.tray.day]) > 0 {
@@ -245,7 +236,6 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	}, true
 }
 
-// weekError：取坏了。有上一份时留着它显示，但得说出来。retry 是按钮上的字，两个模块各说各的。
 func (a *app) weekError(c *ui.Context, p *homePage, retry string) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, p.week.err).FontSize(fontSmall).TextColor(c.Theme().Danger).SingleLine().MinWidth(0).Shrink(1)
@@ -255,7 +245,6 @@ func (a *app) weekError(c *ui.Context, p *homePage, retry string) {
 	})
 }
 
-// 这一周的几种底色（同设计稿）：今天那一列、展开着的那一格、没有记录的那天的字。
 func weekToday(t *ui.Theme) ui.Color    { return weekInk(t, 0.06, 0.04) }
 func weekSelected(t *ui.Theme) ui.Color { return weekInk(t, 0.16, 0.09) }
 func weekFaint(t *ui.Theme) ui.Color    { return weekInk(t, 0.34, 0.34) }
@@ -269,7 +258,7 @@ func weekInk(t *ui.Theme, inDark, inLight float32) ui.Color {
 
 func readVeil(t *ui.Theme) ui.Color {
 	k := t.Background
-	k.A = 140 // 0.55
+	k.A = 140
 	return k
 }
 
@@ -300,9 +289,8 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 			}, func(i int) { a.weekCell(c, p, l, i, days[i], isOpen && open.ID == l.ID && openDay == i) })
 		})
 	}
-	// 每一行下面一格网格，装着下面几行和这一行的托盘（同设计稿，托盘盖在下面几行上）：后画的托盘在上面、先接住指针；
-	// 这一格的高取两者大的那个，托盘伸出最后一行时把下面的模块推开，不压上去。
-	// 网格一直都在，换哪一格展开下面几行都不换父元素：收起的托盘要在原地留一份拷贝淡出，下面几行的封面也不会被当成新出现的
+	// 托盘与后续行置于同一 Grid 单元格以覆盖后续行，并在末行展开时撑开下方模块；
+	// 网格结构固定保持不变，防止切换展开格时后续行变更父节点而丢失 Exit 拷贝或重播进场
 	var from func(i int)
 	from = func(i int) {
 		if i == len(lanes) {
@@ -405,9 +393,8 @@ func boolF(b bool) float32 {
 	return 0
 }
 
-// weekStack 叠最多三张迷你封面：第一张在最上面，后两张往右错开、转一点；悬停时散开（网页版 wk-k）。
-// 设计稿每张带投影，CPU 上画 21 格 × 3 张的模糊投影每帧多十毫秒左右，不画；转开的角度已经分得出层次。
-// 展开时这几张飞进了托盘，原位不留；托盘里那张排好之前（头一帧）先留着，免得空一帧。
+// CPU 上画 21 格 × 3 张模糊投影每帧多十毫秒左右，改以旋转角度区分层次；
+// 展开时封面飞入托盘，原位待托盘首帧排好后再隐藏（避免空一帧）。
 func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entries []home.Entry, fan float32, open, hover bool) {
 	t := c.Theme()
 	w := &p.week
@@ -467,9 +454,7 @@ var weekGo = map[string]struct {
 	home.LaneRecent:   {"去历史", func(a *app) { a.section = sectionHistory }},
 }
 
-// dayTray 是展开一天的玻璃托盘里放的：标题、副文、封面格的槽位前缀、去哪儿（按 lane 找 weekGo），和那天的作品。
-// week 是这一周的托盘：照网页版的动效进出（weekmotion.go），match 给出从叠放飞来的那几张的身份（其余的给 nil）；
-// 月历的托盘仍是一般的弹出。
+// week 非空时走 weekmotion.go 的进出场动效，月历托盘则使用普通 popIn 弹出。
 type dayTray struct {
 	title, meta, slot, lane string
 	kind                    home.LaneKind
@@ -479,13 +464,11 @@ type dayTray struct {
 	match                   func(manga int) any
 }
 
-// dayTray 画一格展开的玻璃托盘：标题、副文、去哪儿和收起，下面这一格的全部封面。周、月共用。
-// 放在下面几行所在的那一格网格里，盖在它们上面。w 是这一周模块的宽，left 是托盘左边让出的宽。
 func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 	t := c.Theme()
 	key := "tray"
 	if d.week {
-		key = "tray:" + d.slot // 换一格是另一只托盘：旧的淡出、新的进来，各自的封面各飞各的
+		key = "tray:" + d.slot // 区分不同格子，切换时旧托盘淡出、新托盘与封面各自飞入
 	}
 	tray := ui.Column(c.Key(key)).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, left).
 		Padding(20, 22, 24, 22).Radius(sheetR).Label(d.title)
@@ -498,12 +481,11 @@ func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 	case c.Preferences().ReduceMotion:
 		navGlass(tray)
 	default:
-		// 玻璃单独一层淡入，不带着里面的东西：飞来的封面一路都是实的，标题、其余格子各按各的晚一点淡入。
-		// 只淡不缩放：玻璃跟着缩放要重新采样背后。收起时整只留一份不占位置的拷贝淡出，下面的内容同时往上收
-		tray.Border(1, ui.Transparent) // 占住玻璃那 1 DIP 的边，排版和不分层时一样
+		// 玻璃单独淡入且不缩放（缩放玻璃会每帧重采样背景），避免连带淡入飞行中的封面
+		tray.Border(1, ui.Transparent) // 占位 1 DIP 边框，保持与非分层时一致的排版尺寸
 		tray.Transition(ui.ElementTransition{Colors: true, Exit: &ui.Motion{}, ExitDuration: weekTrayExit, ExitEase: flightEase})
 		glass = func() {
-			// 绝对定位的默认画在流里的兄弟之上，压到 -1 才在内容底下
+			// 压在流式兄弟之下，避免绝对定位盖住内容
 			g := navGlass(ui.Box(c).Absolute().Top(-1).Left(-1).Right(-1).Bottom(-1).Radius(sheetR).ZIndex(-1))
 			enterPose(c, g, d.motion, ui.Pose{Fade: 1}, weekFade)
 		}
@@ -530,7 +512,6 @@ func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 		if d.kind == home.Updates {
 			open, done = home.SplitDone(d.entries)
 		}
-		// first 是这一段第一格在整只托盘里排第几，错开淡入接着上一段数
 		group := func(name string, entries []home.Entry, top float32, first int) {
 			ui.Column(c).Margin(top, 0, 0, 0).Children(func() {
 				if name != "" {
@@ -593,7 +574,6 @@ func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) [
 	return tiles
 }
 
-// weekTileGrid 把封面格排成 cols 列，不够一排的空着，格子和排满时一样宽。
 func (a *app) weekTileGrid(c *ui.Context, slot string, tiles []homeTile, cols int, gapX, gapY float32) {
 	ui.Column(c).Gap(gapY).Children(func() {
 		for r := 0; r < len(tiles); r += cols {
@@ -661,7 +641,6 @@ func (a *app) weekTabs(c *ui.Context, p *homePage, lanes []home.Lane, w float32)
 				ui.Spacer(c)
 				ui.Text(c, l.CellSub(wk.day)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
-			// 窄窗口没有托盘，一排放不下的往下接着排，不然多出来的看不到
 			tiles := a.weekTiles(p, l.Kind, entries)
 			a.weekTileGrid(c, "weekd:"+l.ID+"-"+strconv.Itoa(wk.day), tiles, cols, tileGapX, tileGapY)
 		})

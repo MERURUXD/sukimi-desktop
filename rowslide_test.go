@@ -13,7 +13,6 @@ func lum(img *image.RGBA, x, y float32) int {
 	return int(p.R) + int(p.G) + int(p.B)
 }
 
-// slideMenu 开一个三项的右键菜单，返回测试窗口和每一项中间的纵坐标、横坐标。
 func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 	t.Helper()
 	a := &app{}
@@ -35,12 +34,11 @@ func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 			t.Fatalf("菜单里没有%s", s)
 		}
 		ys = append(ys, r.Y+r.H/2)
-		x = r.X + r.W - 20 // 项右边没有字的地方，只看底色
+		x = r.X + r.W - 20 // 避开左侧文字，采样纯底色区域
 	}
 	return tt, ys, x
 }
 
-// 高亮从第一项换到第三项时滑过第二项，走完停在第三项。
 func TestMenuHighlightSlides(t *testing.T) {
 	tt, ys, x := slideMenu(t, false)
 	img := tt.Image()
@@ -64,7 +62,6 @@ func TestMenuHighlightSlides(t *testing.T) {
 	}
 }
 
-// 减少动画时高亮直接换过去。
 func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 	tt, ys, x := slideMenu(t, true)
 	img := tt.Image()
@@ -81,8 +78,7 @@ func TestMenuHighlightJumpsWhenReduced(t *testing.T) {
 	}
 }
 
-// 高亮往上飞到一半指针折返回原来那项时，底色从当前位置滑回去，不瞬移：
-// 折返那一帧新旧两项不能同时亮着（建项时改高亮会这样）。
+// 防止建项期间改高亮导致折返帧新旧两项同时亮起并瞬移。
 func TestMenuHighlightTurnsBackSmoothly(t *testing.T) {
 	tt, ys, x := slideMenu(t, false)
 	tt.Move(x, ys[2])

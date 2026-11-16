@@ -9,11 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 首页「下载」：服务端下载队列的前几话，有没下完的才出现。数据就是下载页那份（a.downloads），
-// 首页露着这个模块时也接着轮询（scheduleDownloads）。
-const homeDownloads = 3 // 最多几行，同设计稿
+const homeDownloads = 3
 
-// downloadsBlock：没下完的（下载中、排队、失败）在前，按下载页的分组顺序；还有空行再放服务端还留在队列里的已下完。
 func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 	q := a.downloads
 	if q == nil || !q.loaded {
@@ -45,7 +42,7 @@ func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 	}, true
 }
 
-// homeDownloadState 是一行右边的字和进度条填到哪：措辞同下载页（note）。
+// 文案对齐下载页 note
 func homeDownloadState(q *downloads, d download) (string, float32) {
 	pct := float32(min(max(d.progress, 0), 1))
 	switch d.state {
@@ -104,8 +101,7 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	row.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: miniR}) })
 }
 
-// homeQueue 在首页露着下载模块时取队列。和 openDownloads 不同，上次取坏了也照样再取：
-// 首页没有「重试载入」，不重取的话模块和侧栏的数字就一直停在取坏之前。
+// 与 openDownloads 不同，此处失败后下次切回仍会自动重取：首页无手动重试入口，避免数字与模块永久停在旧状态。
 func (a *app) homeQueue() {
 	if a.downloads == nil {
 		a.downloads = &downloads{}
@@ -115,7 +111,7 @@ func (a *app) homeQueue() {
 	}
 }
 
-// homeWantsQueue：首页正露着下载模块，下载队列要接着轮询。窗口藏到托盘、最小化时不算露着，回来那一帧再取。
+// 仅在首页下载模块实际可见时轮询；窗口最小化或隐入托盘期间暂停。
 func (a *app) homeWantsQueue() bool {
 	return a.section == sectionHome && a.reader == nil && !a.awayState.away && a.homeShows("downloads")
 }

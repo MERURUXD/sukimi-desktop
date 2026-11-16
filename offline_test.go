@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// offlineHarness 连上假服务端、打开「虚构作品 2」的详情：共 3 话，前两话读完了，第 3 话没读。
 func offlineHarness(t *testing.T) (*harness, int) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -69,7 +68,7 @@ func TestSavedChapterIsReadFromThisComputer(t *testing.T) {
 
 func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h, id := offlineHarness(t)
-	h.down.Store(true) // 存的时候服务端断了
+	h.down.Store(true)
 	h.rowMenu("第 3 话 · 未读", "存到本机")
 	h.until("报错", func() bool { return !h.a.offlineQueued(id) && strings.Contains(h.a.message, "没存到本机") })
 	if h.a.offlineHas(id) {
@@ -82,7 +81,7 @@ func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 	h.saveToThisComputer("第 3 话 · 未读", id)
 
 	h.down.Store(true)
-	h.a.connect() // 像重开程序时连不上
+	h.a.connect()
 	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText("离线书架") })
 	if !h.tt.HasText("虚构作品 2") || !h.tt.HasText("本机 1 话") || h.tt.HasText("虚构作品 1") {
 		t.Fatalf("书架上只该有存过的那一部：%q", h.tt.Texts())
@@ -111,7 +110,6 @@ func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("书架", func() bool { return h.tt.HasText("重新连接") })
-	// 还断着就点重新连接：等的时候和失败之后书架都在
 	h.click("重新连接")
 	if h.tt.Frame(); !h.a.busy || !h.tt.HasText("本机 1 话") {
 		t.Fatalf("重连途中书架不该空：%q", h.tt.Texts())
@@ -166,7 +164,7 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 上限只比现在多一点：再存一话就超，先删读完的第 1 话，刚存的和没读的留着
+	// 触发上限清理，验证优先删除最早读完的第 1 话。
 	if err := storeChapter(ctx, s, st, second, st.Usage()+1, step); err != nil {
 		t.Fatal(err)
 	}

@@ -129,7 +129,7 @@ func (a coverActions) load(path string) (image.Image, error) {
 	if a.fetch == nil {
 		return nil, errors.New("尚未连接服务端，无法获取封面")
 	}
-	// 显示用的 Bitmap 可能已释放像素，始终从当前会话重新取原图。
+	// 内存缓存为缩略图（且可能已释放），保存或复制时始终从当前会话重新获取原图。
 	data, err := a.fetch(a.ctx, path)
 	if err != nil {
 		return nil, errors.New("封面下载失败，请稍后重试")
@@ -169,7 +169,6 @@ func coverFileName(title string) string {
 	return "封面-" + name + ".png"
 }
 
-// openMangaURL 只接 API 的 realUrl；调用者传 services.OpenURL，测试传无副作用的方法。
 func openMangaURL(realURL string, openURL func(string)) error {
 	if strings.TrimSpace(realURL) == "" {
 		return errors.New("这部作品没有可用的网页地址")

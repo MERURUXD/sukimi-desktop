@@ -4,12 +4,10 @@ package d3d11
 
 import "errors"
 
-// Software 报告 Offscreen 是否回退到 WARP。
 func (o *Offscreen) Software() bool {
 	return o != nil && o.r != nil && o.r.Software()
 }
 
-// Read 读取当前 back buffer，供测量脚本导出 PNG。
 func (o *Offscreen) Read() ([]byte, int, error) {
 	if o == nil || o.r == nil {
 		return nil, 0, errors.New("Offscreen 已关闭")

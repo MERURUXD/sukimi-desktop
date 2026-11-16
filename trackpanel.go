@@ -11,15 +11,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 详情页右栏照网页版：Bangumi 是主角，进度、打分、站内评分分布放在一起；其他追踪网站收成最下面一行。
-// 追踪记录和登录状态来自服务端，站内评分直接查 bgm.tv 的公开接口（本机缓存，见 tracking_bangumi.go）。
+// 追踪记录与登录状态来自服务端；Bangumi 站内评分直连 bgm.tv 公开接口并本地缓存（见 tracking_bangumi.go）。
 
 type trackSheetKind int
 
 const (
 	trackSheetAll trackSheetKind = iota + 1
 	trackSheetEdit
-	trackSheetSearch    // 在追踪网站搜索并绑定
+	trackSheetSearch
 	trackSheetBgmSearch // 换评分条目：只改本机匹配，不动追踪记录
 	trackSheetBgmInfo
 )
@@ -38,7 +37,6 @@ type trackSheet struct {
 
 var bgmWords = [11]string{"", "不忍直视", "很差", "差", "较差", "不过不失", "还行", "推荐", "力荐", "神作", "超神作"}
 
-// trackStatusNames 把服务端给的英文状态换成中文，没见过的照原样显示。
 var trackStatusNames = map[string]string{
 	"reading": "在读", "completed": "读完", "on hold": "搁置", "on_hold": "搁置", "paused": "搁置",
 	"dropped": "弃坑", "plan to read": "想读", "plan_to_read": "想读", "planning": "想读", "wish": "想读",
@@ -62,9 +60,9 @@ func isBangumiTracker(t api.TrackerFields) bool {
 }
 
 type trackView struct {
-	trackers  []api.TrackerFields // 登录过的（含过期的）
+	trackers  []api.TrackerFields
 	records   []api.TrackRecordFields
-	bgm       *api.TrackerFields // 已登录、没过期的 Bangumi
+	bgm       *api.TrackerFields
 	bgmRecord *api.TrackRecordFields
 	public    *mangaBangumi
 	subject   *bangumi.Subject
@@ -123,7 +121,6 @@ func (v trackView) tracker(id int) (api.TrackerFields, bool) {
 	return api.TrackerFields{}, false
 }
 
-// loadTrackPanel 在打开详情时取追踪网站、这部的绑定记录；公开评分等记录回来后再查（绑定了就按绑定的条目查）。
 func (a *app) loadTrackPanel(mangaID int) {
 	if a.session == nil {
 		return
@@ -195,7 +192,6 @@ func (a *app) publicMessage(id int) string {
 	return ""
 }
 
-// bgmBoundHead 是绑定了 Bangumi 时的头一行和星星打分；手动改话数放在「详细」里。
 func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 	t := c.Theme()
 	r := *v.bgmRecord
@@ -246,7 +242,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 						b.OnClick(func() {
 							next := strconv.Itoa(val)
 							if score == val {
-								next = "0" // 再点同一分清掉
+								next = "0"
 							}
 							a.updateTrack(d.m.id, r.Id, trackPatch{score: &next})
 						})
@@ -262,7 +258,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 	})
 }
 
-// tenPointScores：网站的评分档位是 0–10 的整数，才画得成五颗星。
+// 仅当评分档位为 0–10 的整数（升序或降序）时才画得成五颗星。
 func tenPointScores(scores []string) bool {
 	if len(scores) != 11 {
 		return false
@@ -370,7 +366,6 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 	})
 }
 
-// ratingMeta 是「推荐 · #812 · 1.3k 人」；long 时写全「排名」「人评分」，给详情面板用。
 func ratingMeta(r bangumi.Rating, long bool) string {
 	var parts []string
 	if r.HasScore() {

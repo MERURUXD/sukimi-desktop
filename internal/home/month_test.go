@@ -38,7 +38,6 @@ func TestMonthGridStart(t *testing.T) {
 		if d0.Weekday() != time.Monday || d0.After(one) || one.Sub(d0) >= 7*24*time.Hour {
 			t.Errorf("%s：第一格 %v（%v）不是 1 号当天或之前最近的周一", c.name, d0, d0.Weekday())
 		}
-		// 42 格天天相连，跨夏令时也不重不漏
 		for i := 1; i < len(m.Days); i++ {
 			prev, cur := m.Days[i-1].Date, m.Days[i].Date
 			if next := time.Date(prev.Year(), prev.Month(), prev.Day()+1, 12, 0, 0, 0, prev.Location()); !cur.Equal(next) {
@@ -110,7 +109,6 @@ func TestMonthBuckets(t *testing.T) {
 	if !reflect.DeepEqual(byDay, want) {
 		t.Errorf("按天分 %+v\n想要 %+v", byDay, want)
 	}
-	// 本月的话数不算 10/31 那格
 	if m.Chapters() != 5 || m.Summary() != "11 月 · 新章节 5 话" {
 		t.Errorf("本月 %d 话，副文 %q", m.Chapters(), m.Summary())
 	}

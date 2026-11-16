@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 图标取自 Lucide（ISC 许可），和网页版导航用的同一套。
+// 图标取自 Lucide（ISC 许可）。
 func lucide(shapes string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
 }
@@ -17,7 +17,6 @@ type navItem struct {
 	icon           *ui.SVG
 }
 
-// 侧栏照设计稿分两组。设置不在这里，在底部服务端那一行。
 var navItems = []navItem{
 	{sectionHome, "首页", lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)},
 	{sectionLib, "书库", lucide(`<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>`)},
@@ -33,11 +32,10 @@ var (
 	iconServer   = lucide(`<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01"/><path d="M7 16.5h.01"/>`)
 )
 
-// 选中项、悬停的底：半透明，玻璃底下颜色各不相同，实色的浅灰在深色玻璃上几乎看不出
+// 半透明底色以适应玻璃下方各异的内容背景（深色玻璃上实色浅灰对比不足）
 func navSelected(t *ui.Theme) ui.Color { return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.16)) }
 
-// navThemes 是侧栏局部用的主题。自带侧栏有焦点时选中项铺强调色，图标和字用 AccentText；
-// 强调色深色模式是白，整行白底太跳。这里让 AccentText 跟正文同色，选中项的底色在 nav 里改回浅灰。
+// 覆盖 AccentText 为正文色：mygo 默认侧栏聚焦时会用 AccentText 配合浅色强调底色（深色模式下为白底黑字）。
 var navThemes = map[bool]*ui.Theme{false: navTheme(lightTheme), true: navTheme(darkTheme)}
 
 func navTheme(t *ui.Theme) *ui.Theme {
@@ -46,14 +44,12 @@ func navTheme(t *ui.Theme) *ui.Theme {
 	return &n
 }
 
-// sidebar 是浮在左边的玻璃侧栏，离窗口边 edge。空白处能拖窗口，和标题栏一样。
-// 固定 key：前面详情背景和飞行封面进出时不能顶掉侧栏（以及里面算高度的 box）的状态。
+// 固定 key：前面详情背景和飞行封面进出时不能顶掉侧栏（以及内部算高度的 box）的状态。
 func (a *app) sidebar(c *ui.Context) {
 	side := ui.Column(c.Key("sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(12, 0, 0).
 		Radius(chromeR).DragWindow()
 	sideH := side.LayoutBounds().H
 	navGlass(side).Children(func() {
-		// 设置页里侧栏换成分栏列表，同一块玻璃
 		if a.section == sectionSettings {
 			a.settingsHead(c)
 			a.nav(c, &a.settingsTab, "设置分栏", max(sideH-46, 0), a.settingsNav)
@@ -69,8 +65,6 @@ func (a *app) sidebar(c *ui.Context) {
 	})
 }
 
-// globalSearch 是侧栏顶上搜所有图源的搜索框：回车进搜索结果页。在结果页时框里留着词，
-// 底色深一档、带清除，导航项都不选中。
 func (a *app) globalSearch(c *ui.Context) {
 	t := c.Theme()
 	here := a.section == sectionSearch
@@ -95,9 +89,8 @@ func (a *app) globalSearch(c *ui.Context) {
 	})
 }
 
-// nav 是侧栏里的一个 ui.Sidebar：选中项绑在 selected 上，list 画里面的项，方向键能走到最底下那一行。
-// 侧栏会滚动，里面的 Spacer 撑不开；按上一帧侧栏的高度给内容定最小高度，最底下那一行才落到底。
-// 主导航和设置分栏各用一个，label 不同，各自的状态不串；切回另一边时 box 上一帧没建，用 fallbackH 接住那一帧。
+// ui.Sidebar 会滚动，内部 Spacer 撑不开，按上一帧高度定 MinHeight 让底行落到底部；
+// 不同 label 隔离主导航与设置分栏状态，切换首帧旧 box 尚未构建时用 fallbackH 兜底。
 func (a *app) nav(c *ui.Context, selected *string, label string, fallbackH float32, list func(*ui.Context, *ui.Theme)) {
 	t := navThemes[c.Theme().Dark]
 	box := ui.Themed(c.Key(label), t).Background(ui.Transparent).Grow(1)
@@ -113,8 +106,7 @@ func (a *app) nav(c *ui.Context, selected *string, label string, fallbackH float
 	})
 }
 
-// serverStatus 是侧栏最底下一行：连着哪台服务端、实时推送通没通。gear 时右边是设置，
-// 设置也是侧栏的一项（只有图标），方向键照样走得到；设置页里已经在设置了，不带。
+// 设置按钮使用 SidebarItem 以纳入侧栏方向键导航。
 func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 	dot, live := t.TextMuted, "实时推送未连接"
 	if a.live {
@@ -134,7 +126,7 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 		if !gear {
 			return
 		}
-		// 字是空的，图标靠左内边距居中
+		// 无文字，靠左内边距让图标居中
 		item := ui.SidebarItem(c, sectionSettings, iconSettings, "").Label("设置").Tooltip("设置").
 			Size(32, 32).Padding(0, 0, 0, 8).Gap(0).Radius(16)
 		if a.section == sectionSettings {
@@ -173,7 +165,7 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 					ui.Badge(c, s).Label(s + " 话更新没读")
 				}
 			}
-			// 下载后面是还没下完的话数，灰字不用角标：它不是要处理的事
+			// 用灰字而非角标，区分非待办信息
 			if n.section == sectionDownload && a.downloads != nil {
 				if k := a.downloads.pending(); k > 0 {
 					s := strconv.Itoa(k)
@@ -186,7 +178,7 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 	a.serverStatus(c, t, true)
 }
 
-// navGroup 是侧栏里的分组标题。分组可能和其中一项同名（设置里的「服务端」），读屏时说「…分组」好区分。
+// 读屏标签加「分组」后缀，避免与同名侧栏项（如设置里的「服务端」）混淆。
 func navGroup(c *ui.Context, t *ui.Theme, s string) {
 	ui.Text(c, s).Label(s+"分组").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
 }

@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// startLibraryAdd 是各处「加入书库」入口共用的点击：上一次失败还挂着、换了一部再点时先放下旧的。
 func (a *app) startLibraryAdd(m *manga) {
 	if op := a.libraryAdd; op != nil {
 		switch {
@@ -27,7 +26,6 @@ func (a *app) addingPhase(m *manga) (libraryAddPhase, bool) {
 	return 0, false
 }
 
-// addPill 是详情页不在书库时的「加入书库」：检查同名、写入时转圈并禁用；同名面板开着时按钮不动。
 func (a *app) addPill(c *ui.Context, m *manga) {
 	t := c.Theme()
 	phase, adding := a.addingPhase(m)
@@ -69,7 +67,6 @@ func linkButton(c *ui.Context, label string, do func()) {
 		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600) }).OnClick(do)
 }
 
-// sameTitleSheet 是书库里已有同名漫画时弹的面板。「迁移」把旧的那部迁到这一部；点一行去那一部的详情。
 func (a *app) sameTitleSheet(c *ui.Context) {
 	op := a.libraryAdd
 	if op == nil || !op.sheet {
@@ -94,7 +91,6 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 			ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(14, 8, 0, 8)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
-			// 同名的有几部时，点了先选从哪一部迁过来
 			mig := pill(c, "迁移", iconMigrate).Disabled(saving)
 			if mig.Clicked() && !saving {
 				if len(op.matches) == 1 {
@@ -127,7 +123,7 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 			}).OnClick(func() { a.confirmLibraryAdd(op) })
 		})
 	})
-	// 点面板外面、按 Esc 关掉：没在写入就当取消；写入中关掉的，结果出来后失败会显示在按钮下面
+	// 写入中关闭弹窗不取消请求，失败后改为行内提示
 	if !op.sheet && a.libraryAdd == op && op.phase != libraryAddSaving {
 		a.cancelLibraryAdd()
 	}
@@ -186,7 +182,6 @@ func sheetHead(c *ui.Context, title string, close func()) {
 	})
 }
 
-// softPill 是面板底部只有字的次要按钮（取消之类），和主按钮一样高。
 func softPill(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := glassButton(ui.ButtonBase(c.Key("soft-"+label)).Label(label).Height(36).Padding(0, 16).Radius(18), t, false).

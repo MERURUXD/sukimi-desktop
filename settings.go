@@ -50,7 +50,6 @@ func currentSettingsTab(id string) settingsTab {
 	return settingsTabs[0]
 }
 
-// leaveSettings 回到进设置前的那一栏；从详情页进来的，回去还是那部作品的详情。
 func (a *app) leaveSettings() {
 	a.section = a.settingsBack
 	if a.section == "" || a.section == sectionSettings {
@@ -91,7 +90,6 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 
 func (a *app) settingsView(c *ui.Context) {
 	t, tab := c.Theme(), currentSettingsTab(a.settingsTab)
-	// 每个分栏各自滚动，换分栏时回到顶上
 	ui.Scroll(c.Key("settings-" + tab.id)).Fill().Children(func() {
 		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
 			ui.Column(c).MaxWidth(settingsW).Children(func() {
@@ -126,7 +124,6 @@ func (a *app) settingsView(c *ui.Context) {
 	})
 }
 
-// settingLine 是设置里的一行：左边名称和提示，右边控件；窄了控件换到下一行。行间只靠留白。
 func settingLine(c *ui.Context, left, control func()) ui.Element {
 	return ui.Row(c).Wrap().GapX(24).GapY(10).AlignItems(ui.Center).MinHeight(52).Padding(8, 0).Children(func() {
 		ui.Column(c).Grow(1).Basis(220).MinWidth(0).Gap(3).Children(left)
@@ -369,7 +366,7 @@ func (a *app) applyAppearance() {
 	a.setAppearance(mygo.ThemeSource(appearances[pick(appearances, a.cfg.Appearance)].value))
 }
 
-// setAtLogin 按开关改系统的开机启动项。不存进配置：用户可能在任务管理器里关掉，以系统的为准。
+// 不存进配置：用户可能在任务管理器里关掉，以系统的为准。
 func (a *app) setAtLogin() {
 	if a.shell.setOpenAtLogin == nil {
 		return

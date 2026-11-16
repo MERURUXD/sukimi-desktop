@@ -9,12 +9,10 @@ import (
 )
 
 var (
-	iconZoom    = lucide(`<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>`)
-	iconMigrate = lucide(`<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>`)
-	// 稍后再看：没加是带加号的钟，加了是带勾的钟，和网页版一样
-	iconClockPlus  = lucide(`<path d="M12 6v6l3.644 1.822"/><path d="M16 19h6"/><path d="M19 16v6"/><path d="M21.92 13.267a10 10 0 1 0-8.653 8.653"/>`)
-	iconClockCheck = lucide(`<path d="M12 6v6l4 2"/><path d="M22 12a10 10 0 1 0-11 9.95"/><path d="m22 16-5.5 5.5L14 19"/>`)
-	// 在书库：书上带勾，同 lucide 的 book-check
+	iconZoom         = lucide(`<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>`)
+	iconMigrate      = lucide(`<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>`)
+	iconClockPlus    = lucide(`<path d="M12 6v6l3.644 1.822"/><path d="M16 19h6"/><path d="M19 16v6"/><path d="M21.92 13.267a10 10 0 1 0-8.653 8.653"/>`)
+	iconClockCheck   = lucide(`<path d="M12 6v6l4 2"/><path d="M22 12a10 10 0 1 0-11 9.95"/><path d="m22 16-5.5 5.5L14 19"/>`)
 	iconLibraryCheck = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m9 9.5 2 2 4-4"/>`)
 	iconGlobe        = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>`)
 	iconLink         = lucide(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
@@ -23,7 +21,7 @@ var (
 	iconBookmark     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`))
 )
 
-// detailEscape 是详情页的 Esc：先退多选，再返回。封面放大和简介面板是对话框，自己接 Esc。
+// 封面放大与简介面板为 DialogBase 对话框，自行拦截 Esc，不经此处处理。
 func (a *app) detailEscape() {
 	switch d := a.detail; {
 	case d == nil:
@@ -38,7 +36,6 @@ func (d *detail) togglePicking() {
 	d.picking, d.picked, d.anchor = !d.picking, map[int]bool{}, -1
 }
 
-// pick 是多选时点了第 i 话。按住 Shift 点，把上次点的那话到这话之间（按现在列表的顺序）都选上。
 func (d *detail) pick(i int, shift bool) {
 	from, to := slices.Index(d.rows, d.anchor), slices.Index(d.rows, i)
 	if shift && from >= 0 && to >= 0 {
@@ -51,8 +48,6 @@ func (d *detail) pick(i int, shift bool) {
 	d.anchor = i
 }
 
-// tagRow 是标签胶囊、「编辑标签」和「来自」图源：标签点了去全局搜索它，图源名点了进图源。
-// 标签是来源标签去掉隐藏的再加自己加的（见 tags.go），只占一行，放不下的被裁掉，完整的在「更多」面板里。
 func (a *app) tagRow(c *ui.Context, d *detail) {
 	t := c.Theme()
 	tags := a.shownTags(d.m.id, d.genres)
@@ -78,7 +73,7 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 		if edit.Clicked() {
 			d.tags = tagEditor{open: true}
 			if !a.marksReady(marks.Tags) {
-				a.loadMarks(marks.Tags) // 上次没读到（比如断网），打开时再读一次
+				a.loadMarks(marks.Tags)
 			}
 		}
 		if d.source == "" {
@@ -103,16 +98,13 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 	})
 }
 
-// inLibrary：作品在书库里。书库外的作品（浏览、搜索里点开的）详情页的按钮是「加入书库」。
 func (a *app) inLibrary(m *manga) bool {
 	return slices.ContainsFunc(a.mangas, func(x *manga) bool { return x.id == m.id })
 }
 
-// heroActions 是主钮后面的按钮：书库、特别关心常用，露在外面；次要操作收进「更多」，按钮行不再变长。
 func (a *app) heroActions(c *ui.Context, d *detail) {
 	inLib := a.inLibrary(d.m)
 	if inLib {
-		// 在书库是状态不是动作，只放图标（染灰表示已在），全称在悬停提示和读屏标签里
 		b := glassButton(iconPill(c.Key("in-library"), "在书库", iconLibraryCheck).Tooltip("已在书库，点了改分类或移出").
 			Size(36, 36).Radius(18).Shrink(0).Checked(true), c.Theme(), true)
 		if b.Clicked() {
@@ -135,7 +127,7 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 	}
 }
 
-// 迁移要从书库里的那一部开始（功能层要求），不在书库时不列。
+// 迁移必须从书库内的作品发起，非书库作品不显示。
 func (a *app) detailMoreItems(d *detail, openURL func(string)) []menuItem {
 	items := a.laterMenuItem(d.m.id)
 	for i := range items {
@@ -187,7 +179,7 @@ func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 	return cover
 }
 
-// loadFullCover 在放大封面时取原图：平时留的是缩过的小图（cover.go），放大了会糊。取到之前先放小图。
+// 平时缓存的是缩略图，放大时另取原图以避免模糊。
 func (a *app) loadFullCover(d *detail) {
 	s, ctx, path := a.session, a.sessionCtx, d.m.path
 	a.later(func() func() {
@@ -214,7 +206,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 		return
 	}
 	if !d.zoom {
-		d.full = nil // 原图只在放大时留着
+		d.full = nil
 	} else if d.full != nil {
 		img = d.full
 	}
@@ -290,7 +282,6 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 			a.downloadChapters(d, idx)
 		}
 		if a.off != nil {
-			// 选中的都在本机了，这颗就是删
 			var kept []int
 			for _, i := range idx {
 				if a.offlineHas(d.chapters[i].id) {
@@ -316,7 +307,6 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 	})
 }
 
-// pickCorners 是多选时一行的圆角：连着选中的几话合成一整块，只在整块上下两端留圆角。
 func pickCorners(above, below bool) []float32 {
 	const r = 6
 	top, bottom := float32(r), float32(r)

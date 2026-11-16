@@ -14,7 +14,6 @@ import (
 
 const homeEditHintText = "正在编辑首页：用箭头调顺序，眼睛图标先藏起来。半宽、整宽是每个模块定好的。"
 
-// homeEditHarness 开一个够高的窗口，模块区不用滚就都在。
 func homeEditHarness(t *testing.T) *harness {
 	t.Helper()
 	h := homeHarness(t)
@@ -22,7 +21,6 @@ func homeEditHarness(t *testing.T) *harness {
 	return h
 }
 
-// homeBottom 滚到首页最底下：「编辑首页」在那里。
 func (h *harness) homeBottom() {
 	h.a.homePage.list.ScrollToEnd()
 	h.tt.Frame()
@@ -67,11 +65,9 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 			}
 		}
 	}
-	// 淡底画在模块底下，模块本身不挪：标题的横向位置和平时一样
 	if after, _ := h.tt.Find("好久没看分组"); after.X != before.X || after.W != before.W {
 		t.Errorf("进编辑后标题从 %+v 挪到了 %+v", before, after)
 	}
-	// 稍后再看是空的：编辑时照样露出来，能挪能藏
 	if !h.tt.HasText("稍后再看分组") || !h.tt.HasText("现在没有内容，有了才会出现在首页") {
 		t.Errorf("编辑时空着的稍后再看没露出来：%q", h.tt.Texts())
 	}
@@ -94,7 +90,6 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 		t.Error("离开首页再回来还在编辑")
 	}
 
-	// 从页头进阅读器读完回来，也不在编辑了
 	h.enterHomeEdit()
 	h.click("继续阅读《虚构作品 1》第 2 话")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
@@ -139,7 +134,6 @@ func TestHomeEditMovesAndPersists(t *testing.T) {
 	if got := h.homeOrder(); !slices.Equal(got, want) {
 		t.Fatalf("再挪一次 %v，想要 %v", got, want)
 	}
-	// 换一个程序读同一份配置，还是这个顺序
 	b := newApp(loadConfig(filepath.Dir(h.a.cfg.path)), nil, func(func()) {})
 	t.Cleanup(b.stop)
 	if got := b.homeLayout().Visible(); !slices.Equal(got, want) {
@@ -169,7 +163,6 @@ func TestHomeEditHidesRestoresAndResets(t *testing.T) {
 	}
 	h.click("藏起「这一周」")
 	h.tt.Frame()
-	// 这一周藏了，阅读统计成了头一个
 	if b, _ := h.tt.Access("「阅读统计」往前挪"); !b.Disabled {
 		t.Error("藏起这一周后阅读统计应不能再往前挪")
 	}
@@ -293,7 +286,6 @@ func TestHomeEditVisual(t *testing.T) {
 		h.until("编辑", func() bool { return h.tt.HasText("藏起来的") })
 		h.a.homePage.list.ScrollTo(0, ui.Start)
 		h.tt.Frame()
-		// 说明那行停在窗口上方：说明、模块的按钮、淡底都在画面里
 		hint, _ := h.tt.Find(homeEditHintText)
 		h.tt.Wheel(700, 500, 0, hint.Y-90)
 		h.tt.Advance(time.Second)
@@ -308,7 +300,6 @@ func TestHomeEditVisual(t *testing.T) {
 	}
 }
 
-// 淡底：平时没有，进编辑后垫上；不减少动画时淡入，减少动画时第一帧就在。
 func TestHomeEditFill(t *testing.T) {
 	for _, reduce := range []bool{true, false} {
 		h := homeEditHarness(t)

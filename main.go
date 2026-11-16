@@ -12,7 +12,6 @@ import (
 )
 
 func main() {
-	// 已经开着一个：把它的窗口叫出来，这个直接退
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
@@ -33,7 +32,6 @@ func main() {
 			if err != nil {
 				log.Fatalf("演示服务端起不来：%v", err)
 			}
-			// 演示用内存里的设置和令牌，不碰真实数据
 			cfg, store, title = &config{Server: url}, &api.MemoryTokens{}, "Sukimi（演示）"
 		}
 		var win *mygo.Window
@@ -41,22 +39,19 @@ func main() {
 		a.offlineRoot = offlineRoot(cfg, os.Getenv("SUKIMI_DEMO") != "")
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()
-		// 窗口出来前就用存下的外观，免得先闪一下系统的颜色
+		// 窗口出来前先套用外观，避免闪一下系统默认颜色
 		a.applyAppearance()
 		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:     title,
-			Width:     1100,
-			Height:    720,
-			MinWidth:  860, // 侧栏浮在左边占了 240，再窄书库的控件行就挤了
-			MinHeight: 480,
-			// 下次打开时回到上次的位置和大小
-			StateKey: "main",
-			Content:  ui.View(a.view),
-			// 标题栏和窗口按钮都自己画（chrome.go），整个窗口就是内容
+			Title:             title,
+			Width:             1100,
+			Height:            720,
+			MinWidth:          860, // 侧栏浮在左边占了 240，再窄书库的控件行就挤了
+			MinHeight:         480,
+			StateKey:          "main",
+			Content:           ui.View(a.view),
 			TitleBarStyle:     mygo.TitleBarHidden,
 			HideWindowButtons: true,
-			// 开机自己启动时只待在托盘里
-			Hidden: mygo.App.WasOpenedAtLogin(),
+			Hidden:            mygo.App.WasOpenedAtLogin(),
 		})
 		show := func() { win.Show(); win.Focus() }
 		// 通知排着队一条条发：几部各发一条时先后不能乱；第一次发时系统可能要等用户允许，也别卡住界面
@@ -102,7 +97,6 @@ func main() {
 			focused: func() bool { return win.IsVisible() && win.IsFocused() },
 		}
 		mygo.App.OnNotificationClick(func(id string) {
-			// 自己发的通知都把窗口叫出来，新章节的再进「更新」
 			show()
 			win.Update(func() { a.noticeClicked(id) })
 		})
@@ -117,7 +111,6 @@ func main() {
 			}
 		})
 		mygo.App.OnSecondInstance(func([]string, string) { show() })
-		// 藏到托盘、最小化算离开，重新出现算回来：离开够久就提示期间更新了的特别关心
 		leave := func() { win.Update(a.leaveWindow) }
 		back := func() { win.Update(a.backToWindow) }
 		win.OnHide(leave)
@@ -132,8 +125,7 @@ func main() {
 	}
 }
 
-// offlineRoot 是离线副本的保存位置：设置里改过用改的，否则 %LOCALAPPDATA%\Sukimi；
-// 和设置、令牌所在的数据目录（%APPDATA%）分开，不跟着漫游。演示放在临时目录，不碰真的。
+// 默认放在 %LOCALAPPDATA%\Sukimi（os.UserCacheDir），与 %APPDATA% 的配置/令牌分离，避免离线副本随漫游同步。
 func offlineRoot(cfg *config, demo bool) string {
 	if demo {
 		return filepath.Join(os.TempDir(), "sukimi-demo")
@@ -149,7 +141,6 @@ func offlineRoot(cfg *config, demo bool) string {
 	return filepath.Join(dir, "Sukimi")
 }
 
-// addTray 加托盘图标：左键打开窗口，右键出菜单。加不上只记日志，程序照常用。
 func addTray(show func()) {
 	icon, err := trayIcon()
 	if err != nil {

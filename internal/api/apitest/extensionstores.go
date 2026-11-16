@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// ExtensionStore 是假服务端保存的扩展仓库，地址只作标识，不会被请求。
+// 地址只作标识，不会被请求。
 type ExtensionStore struct {
 	IndexURL   string `json:"indexUrl"`
 	Name       string `json:"name"`
@@ -23,7 +23,7 @@ func (f *Server) initExtensionStores() {
 	}
 }
 
-// SetExtensionStores 模拟另一个客户端修改仓库；空列表不会恢复默认数据。
+// 传入空列表不会恢复默认数据。
 func (f *Server) SetExtensionStores(stores []ExtensionStore) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

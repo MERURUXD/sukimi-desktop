@@ -62,7 +62,7 @@ var (
 	ErrBackupRestoreState     = errors.New("服务端返回了未知的恢复状态")
 )
 
-// BackupSettingsAccess 是自动备份设置所需的账号能力。旧版服务端没有账号时按管理员处理。
+// BackupSettingsAccess：旧版服务端没有账号时按管理员处理。
 type BackupSettingsAccess struct {
 	Legacy          bool
 	CanManageGlobal bool

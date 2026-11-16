@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// offlineSettings 是设置 › 下载里「离线阅读」那一组：保存位置、占用上限、读完后自动删除。都只存在本机配置里。
+// 离线阅读设置仅保存在本机配置，不提交服务端。
 func (a *app) offlineSettings(c *ui.Context) {
 	st := a.offStore()
 	meta := ""
@@ -86,7 +86,7 @@ func (a *app) openOfflineDir() error {
 	return a.shell.openPath(a.offlineRoot)
 }
 
-// pickOfflineDir 让用户选新的保存位置，把已经存的搬过去。正在存的时候不给改：搬到一半会写进旧位置。
+// 正在下载离线副本时禁止更改目录，避免迁移过程中继续写入旧位置。
 func (a *app) pickOfflineDir() error {
 	if o := a.off; o != nil && len(o.jobs) > 0 {
 		return errors.New("还有章节正在存到本机，存完再改位置")

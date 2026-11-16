@@ -21,13 +21,13 @@ const (
 	libraryAddFailed
 )
 
-// libraryAddition 只保留待接界面需要的入库状态；迁移仍是独立操作，不会在同名检查后自动执行。
+// 迁移为独立操作，不会在同名检查后自动触发。
 type libraryAddition struct {
 	target  *manga
 	phase   libraryAddPhase
 	matches []*manga
 	err     string
-	sheet   bool // 同名面板开着；写入中关掉的，失败改在加入按钮那里说
+	sheet   bool
 }
 
 // titleKey 与网页版一致：NFKC、转小写，去掉标点、符号和空白；空标题不参与同名比较。
@@ -55,7 +55,6 @@ func sameTitleMangas(library []*manga, target *manga) []*manga {
 	return matches
 }
 
-// prepareLibraryAdd 检查同名后才决定是否入库；没有界面时，同名结果只停在待确认状态。
 func (a *app) prepareLibraryAdd(target *manga) {
 	if target == nil || target.id <= 0 || a.session == nil || a.inLibrary(target) || a.libraryAdd != nil || !a.startLibraryAction() {
 		return

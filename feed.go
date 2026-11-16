@@ -7,24 +7,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 更新和历史两页同一种排法（11-10 用户定方案 A，格子照网页版宽屏的样子）：
-// 按天分组，每组几列等高的格子。左右边和其他页一样，不限宽居中；窗口宽了加列（最多三列），
-// 窄了退成一列。点封面进详情，点格子别处读。
 const (
-	feedCoverW  = 80 // 封面宽，2:3
+	feedCoverW  = 80
 	feedCoverH  = 120
-	feedPad     = 10 // 格子的内边距，封面上下各留这么多
+	feedPad     = 10
 	feedRowH    = feedCoverH + 2*feedPad
-	feedCoverR  = 8                    // 封面圆角
-	feedItemR   = feedCoverR + feedPad // 格子圆角，和封面同心
-	feedGapX    = 24                   // 左右两格之间
-	feedGapY    = 4                    // 上下两排之间
-	feedStackUp = 8                    // 几话的组，封面上面给叠层留的
-	feedCellMin = 396                  // 格子最窄：放不下就少排一列（默认窗口正好两列）
-	feedColsMax = 3                    // 最多三列：再多一屏太碎（11-10 用户定）
+	feedCoverR  = 8
+	feedItemR   = feedCoverR + feedPad
+	feedGapX    = 24
+	feedGapY    = 4
+	feedStackUp = 8   // 多话叠层顶部预留高度
+	feedCellMin = 396 // 保证默认窗口排两列
+	feedColsMax = 3   // 上限三列，避免大屏过碎
 )
 
-// feedLine 是整页列表里的一行：第 day 天的日期标题（from 为 -1），或这天第 from 到 to 项（不含 to）排成的一排。
+// from == -1 表示第 day 天的日期标题；否则为该天 [from, to) 项组成的一排。
 type feedLine struct{ day, from, to int }
 
 func feedLayout(sizes []int, cols int) []feedLine {
@@ -38,12 +35,10 @@ func feedLayout(sizes []int, cols int) []feedLine {
 	return out
 }
 
-// feedColsFor：内容区宽 w 时排几列：每格不窄过 feedCellMin，最多 feedColsMax 列。
 func feedColsFor(w float32) int {
 	return min(feedColsMax, max(1, int((w+feedGapX)/(feedCellMin+feedGapX))))
 }
 
-// feedCols 按 box 上一帧的宽度定列数，还没排过版时按两列。
 func feedCols(box ui.Element) int {
 	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
 		return feedColsFor(w)
@@ -51,8 +46,7 @@ func feedCols(box ui.Element) int {
 	return 2
 }
 
-// feedRow 是一排：cols 格，每格画 cell(i)；最后一排空着的格子留出同样的宽。
-// 顶端对齐：几话的组展开时只撑高自己那一格，旁边的不跟着拉高。
+// 顶端对齐，避免同排展开多话时牵连邻格拉高；末排不足补齐占位以保持等宽。
 func feedRow(c *ui.Context, line feedLine, cols int, cell func(i int)) {
 	ui.Row(c).Gap(feedGapX).Padding(0, shelfRight, feedGapY, pageLeft).AlignItems(ui.Start).Children(func() {
 		for k := 0; k < cols; k++ {
@@ -65,8 +59,7 @@ func feedRow(c *ui.Context, line feedLine, cols int, cell func(i int)) {
 	})
 }
 
-// feedCell 是一格的外框，各格等宽；里面是 feedHead 那一行，几话的组下面还挂着展开的各话。
-// 内边距放在里面那行上，外框不带，空格子才和有内容的一样宽。
+// 外框不设内边距而放到 feedHead 上，确保空占位格与内容格等宽。
 func feedCell(c *ui.Context, key any) ui.Element {
 	return ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0)
 }
@@ -75,8 +68,7 @@ func feedHead(e ui.Element) ui.Element {
 	return e.Height(feedRowH).Padding(0, 14, 0, feedPad).Gap(18).Radius(feedItemR).AlignItems(ui.Center)
 }
 
-// feedCover 是一格左边的封面，点了进详情页（照网页版：点封面看详情，点别处读）。
-// 封面从这一格飞进详情，返回时飞回来；slot 认是哪一格，同一部可能在几天里都有。
+// slot 区分同一作品出现在不同天时的具体格子，用于封面飞行动画定位。
 func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
 	cover := ui.ButtonBase(c.Key("cover")).Label("查看《"+m.title+"》的详情").Tooltip("查看详情").
 		Size(feedCoverW, feedCoverH).Shrink(0).Radius(feedCoverR).Clip().Background(c.Theme().Surface)
@@ -92,7 +84,6 @@ func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
 	cover.OnClick(func() { a.openDetailFromCover(m, section, feedFlight{slot: slot, from: from, r: feedCoverR}) })
 }
 
-// feedStack 是几话合成一组时的封面：后面露出两层，像叠在一起的几话，右下角的数字是话数（照网页版）。
 func (a *app) feedStack(c *ui.Context, m *manga, n int, section, slot string) {
 	t := c.Theme()
 	layer := func(inset, up float32, alpha float32) {
@@ -101,7 +92,6 @@ func (a *app) feedStack(c *ui.Context, m *manga, n int, section, slot string) {
 		ui.Box(c).Absolute().Left(inset).Top(-up).Size(feedCoverW-2*inset, feedCoverH).Radius(feedCoverR).Background(fill).
 			IgnoreInput(true)
 	}
-	// 上面空出叠层露出来的那一截，封面往下挪一点，整组还在格子里居中
 	ui.Box(c).Size(feedCoverW, feedCoverH).Shrink(0).Margin(feedStackUp, 0, 0, 0).Children(func() {
 		layer(12, 10, 0.15)
 		layer(6, 5, 0.3)
@@ -114,8 +104,7 @@ func (a *app) feedStack(c *ui.Context, m *manga, n int, section, slot string) {
 	})
 }
 
-// feedTitle 是格子里第一行的书名：fontTitle、500，读过的淡一档。
-// 网页版没读的加粗，这里不加粗（11-10 用户嫌更新页字重太重），靠圆点和字色分。
+// 未读项不加粗（与网页版不同），靠圆点和字色区分。
 func feedTitle(c *ui.Context, title string, muted bool) {
 	name := ui.Text(c, title).FontSize(fontTitle).FontWeight(500).SingleLine().MinWidth(0)
 	if muted {

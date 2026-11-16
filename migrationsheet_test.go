@@ -7,7 +7,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 )
 
-// migrationSheetHarness 走界面连上假服务端（面板要画在主界面上），再放一部别的图源的同名作品 4。
 func migrationSheetHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")

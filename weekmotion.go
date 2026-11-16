@@ -7,10 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 这一周托盘展开、收起的动效，参数照网页版 WeekSection（design/motion.ts 的 spring.default / spring.fast / fade）：
-// 叠放的封面和托盘里同一部的那张，展开时飞进托盘、收起时飞回；首页下面的模块是列表的另一行，
-// 列表的行不会跟着 Transition 滑，所以让这一周这一块的高度自己弹到新高，下面的行跟着排；
-// 收起的托盘靠 Exit 留一份不占位置的拷贝淡出，下面的模块同时往上收。
+// 参数对齐网页版 WeekSection（design/motion.ts）。
+// 首页下方的模块是 ui.List 的后续行，列表行不随 Transition 滑动，因此通过 weekFit 动画调整本周模块高度来推动下方模块；
+// 收起的托盘靠 Exit 保留不占位的拷贝淡出。
 //
 // 封面飞不用 mygo 的 Match + Fly：那是按窗口坐标追目标，飞的途中一滚动，目标跟着走、弹簧在后面追，封面上下晃。
 // 改成 FLIP：记下两头上一帧排在哪，新出现的那张先用姿势摆回旧位置，再弹回原位；姿势相对它自己，跟着内容一起滚。
@@ -20,9 +19,8 @@ var (
 	weekFade       = ui.Animation{Duration: 200 * time.Millisecond, Ease: flightEase}
 )
 
-// webSpring 把网页版（Motion）的「时长 + 回弹」换成 mygo 的弹簧。两边同名不同义：Motion 的时长是弹到离终点千分之一的时间，
-// mygo 照 SwiftUI 是不带阻尼时一来回的周期，直接照搬数字要慢三成左右。
-// 阻尼比都是 1 − 回弹，按 Motion 的算法反推出角频率，再换成周期。
+// Motion 的时长为收敛至 0.1% 的耗时，mygo（同 SwiftUI）为无阻尼固有周期，直接沿用会慢约三成；
+// 按阻尼比 1 - bounce 从 Motion 算法反推角频率后换算为周期。
 func webSpring(d time.Duration, bounce float64) ui.Animation {
 	z, s := 1-bounce, d.Seconds()
 	w := math.Log(z*s/math.Sqrt(1-z*z)/0.001) / (z * s)
@@ -30,17 +28,16 @@ func webSpring(d time.Duration, bounce float64) ui.Animation {
 }
 
 const (
-	weekTileFrom   = 0.92 // 没有叠放封面可飞的格子从这么大长出来
+	weekTileFrom   = 0.92
 	weekTileStep   = 25 * time.Millisecond
-	weekTileSteps  = 12 // 再往后的格子不再更晚
+	weekTileSteps  = 12 // 超过该数量不再累加延迟
 	weekHeadDelay  = 100 * time.Millisecond
 	weekTextDelay  = 150 * time.Millisecond
 	weekTrayExit   = 200 * time.Millisecond
-	weekEnterSince = 150 * time.Millisecond // 点开后这么久以内刚出现的才从起点进来：从详情回来、滚回来时不重放
-	weekMoveSince  = time.Second            // 点开、收起后这么久以内托盘里的姿势和这一块的高度在动，之后照常排版
+	weekEnterSince = 150 * time.Millisecond // 仅此窗口内新出现的元素播进场动画，避免从详情返回或滚动重现时重播
+	weekMoveSince  = time.Second            // 动效截止窗口，超时后恢复常规排版
 )
 
-// weekCoverMatch 是叠放的一张封面和托盘里同一部的那张共用的身份：两头的位置按它记在 homeWeek 里。
 type weekCoverMatch struct {
 	lane  string
 	day   int
@@ -49,11 +46,9 @@ type weekCoverMatch struct {
 
 type weekFitKey struct{}
 
-// weekMotion 是这一帧这一周的动效状态：fresh 是刚点开或收起（刚出现的从起点进来），moving 是还在动的那段时间。
-// 系统要求减少动画时都是假，什么都直接到位。
+// fresh 仅在刚切换后的短暂窗口为真，用于区分新进场元素与滚动/返回重现的元素。
 type weekMotion struct{ fresh, moving bool }
 
-// motion 在每次构建时对一下托盘换过没有：换了就从这一帧起计时（同一帧重建几次结果一样）。
 func (w *homeWeek) motion(c *ui.Context) weekMotion {
 	if c.Preferences().ReduceMotion {
 		return weekMotion{}
@@ -66,8 +61,7 @@ func (w *homeWeek) motion(c *ui.Context) weekMotion {
 	return weekMotion{fresh: d < weekEnterSince, moving: d < weekMoveSince}
 }
 
-// enterPose 让 e 刚出现时摆在 from，下一帧起按 an 回到原位。用的是只重画不重建的姿势；
-// 「刚出现」看上一帧有没有排过它，同一帧重建几次都认得出来。
+// 借助 LayoutBounds()==0 判断首次排版（同帧多次重建亦稳定），通过 Pose 做纯绘制级回摆进场。
 func enterPose(c *ui.Context, e ui.Element, m weekMotion, from ui.Pose, an ui.Animation) {
 	if !m.moving {
 		return
@@ -80,8 +74,7 @@ func enterPose(c *ui.Context, e ui.Element, m weekMotion, from ui.Pose, an ui.An
 	e.AnimatePose(p, an)
 }
 
-// weekFit 包住这一周的格子：托盘一变，这一块的高度从上一帧的高弹到新的，下面的模块跟着挪。
-// 量的是上一帧里面排出来的高，所以换的那一帧先停在原来的高，下一帧才开始弹；平时不定高，照常排版。
+// 量取上一帧内部高度做弹簧过渡（切换当帧先维持旧高，次帧起弹）；动效结束后解除固定高度恢复常规排版。
 func weekFit(c *ui.Context, m weekMotion, body func()) {
 	outer := ui.Column(c.Key("weekFit"))
 	var inner ui.Element
@@ -99,14 +92,12 @@ func weekFit(c *ui.Context, m weekMotion, body func()) {
 
 var weekTextFade = func() ui.Animation { a := weekFade; a.Delay = weekTextDelay; return a }()
 
-// flipPose 是把一个排在 to 的元素摆到 from 那里的姿势（按中心对齐，元素的变换原点要在中心），再转 deg 度。
-// 叠放的和托盘里的封面都是 3:4，等比缩放就对得上。
+// 需配合中心 TransformOrigin，利用叠放与托盘封面均为 3:4 比例做等比缩放。
 func flipPose(from, to ui.Rect, deg float32) ui.Pose {
 	return ui.Pose{X: from.X + from.W/2 - to.X - to.W/2, Y: from.Y + from.H/2 - to.Y - to.H/2, Scale: from.W / to.W, Rotate: deg}
 }
 
-// weekTileCover 给托盘里一格的封面接上动效：叠放过来的那几张从叠放的位置飞来，其余的错开一点从 0.92 长出来、淡入。
-// 飞来的那张头一帧还没排版、不知道落在哪，先藏着（叠放那张这一帧还画着）；下一帧摆回叠放处，再弹回原位。
+// 飞入封面首帧尚无 LayoutBounds，先隐藏（叠放封面同帧仍保留避免空帧），次帧起用 FLIP 姿势弹回。
 func weekTileCover(c *ui.Context, cover ui.Element, x homeTile) {
 	k, ok := x.match.(weekCoverMatch)
 	if !ok || x.wk == nil {
@@ -126,7 +117,7 @@ func weekTileCover(c *ui.Context, cover ui.Element, x homeTile) {
 		if w.tileAt == nil {
 			w.tileAt = map[weekCoverMatch]ui.Rect{}
 		}
-		w.tileAt[k] = r // 收起时从这里飞回去
+		w.tileAt[k] = r
 	}
 	switch {
 	case seen:
@@ -146,14 +137,12 @@ func weekTileCover(c *ui.Context, cover ui.Element, x homeTile) {
 	}
 }
 
-// stackFrom 是叠放的一张封面上一帧排在哪（转之前的框）、转了几度。
 type stackFrom struct {
-	r   ui.Rect
+	r   ui.Rect // 旋转前的布局框
 	deg float32
 }
 
-// weekStackCover 给叠放的一张封面接上动效。记下它在哪，托盘里那张飞来时用；刚收起的那张从托盘里那格飞回来：
-// 头一帧还没排版先藏着（托盘的拷贝这时还在原处淡出），下一帧摆到托盘那格、转正，再弹回叠放的样子。
+// 飞回封面首帧先隐藏（托盘拷贝此时在原处淡出），次帧起从托盘位置转正并弹回叠放状态。
 func weekStackCover(c *ui.Context, w *homeWeek, cover ui.Element, k weekCoverMatch, deg float32, m weekMotion) {
 	if c.Preferences().ReduceMotion {
 		return

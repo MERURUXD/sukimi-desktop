@@ -14,29 +14,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 离线阅读：把整话存到这台电脑上（internal/offline），之后读这一话不再找服务端；
-// 连不上服务端时进「离线书架」，只看得到存过的。界面上叫「存到本机」「本机副本」，
-// 「下载」留给服务端那头的下载（downloadcommands.go）。
-
-// offlineState 是当前这台服务端的离线副本在界面这头的状态。
+// 本机离线缓存文案统一用「存到本机」「本机副本」，与服务端下载（downloadcommands.go）区分。
 type offlineState struct {
 	store   *offline.Store
-	jobs    []offlineJob // 排着队要存的话；running 时 jobs[0] 正在存
+	jobs    []offlineJob
 	running bool
-	done    int // 正在存的那一话到了几页，共 total 页（还不知道是 0）
+	done    int
 	total   int
 
-	// 断网书架（screenOffline）
 	shelf []offlineWork
-	open  *detail // 点开的那一部，nil 是在看书架
-	note  string  // 为什么在这里：连不上服务端的原因
+	open  *detail
+	note  string
 }
 
 type offlineJob struct {
 	manga, chapter int
 	title, name    string
-	cover          string         // 封面地址，清单里还没有封面时顺手存
-	snapshot       *offline.Manga // 一批里第一话带着作品和整份章节，存之前先记进清单
+	cover          string
+	snapshot       *offline.Manga // 仅同批首话携带快照，避免重复写入清单。
 }
 
 type offlineWork struct {
@@ -98,7 +93,7 @@ func (a *app) saveOffline(d *detail, idx []int) {
 	a.pumpOffline()
 }
 
-// pumpOffline 存队首的那一话，存完接着下一话。一次只存一话：取页面列表可能让服务端出网去抓。
+// 串行保存：取页面列表可能触发服务端向图源抓取，一次只存一话。
 func (a *app) pumpOffline() {
 	o := a.off
 	if o == nil || o.running || len(o.jobs) == 0 || a.session == nil {
@@ -123,7 +118,7 @@ func (a *app) pumpOffline() {
 			if err != nil {
 				a.message = fmt.Sprintf("《%s》%s 没存到本机：%v", job.title, job.name, err)
 				if errors.Is(err, errOfflineFull) {
-					o.jobs = nil // 后面的也存不下，不一话话地报
+					o.jobs = nil // 空间已满时清空后续队列，避免逐话报错
 				} else if len(o.jobs) > 0 && o.jobs[0].snapshot == nil {
 					o.jobs[0].snapshot = job.snapshot // 清单可能还没记上，交给下一话
 				}
@@ -133,7 +128,6 @@ func (a *app) pumpOffline() {
 	})
 }
 
-// storeChapter 在后台把一话整话存到本机：页全到齐才算（offline.Writer）。占用到了上限先删最早读完的。
 func storeChapter(ctx context.Context, s *api.Session, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
 	if job.snapshot != nil {
 		if err := st.PutManga(*job.snapshot, time.Now().Unix()); err != nil {
@@ -193,7 +187,7 @@ func (a *app) deleteOffline(ids []int) {
 	})
 }
 
-// offlineSeen 在详情载入后调用：这部作品本机存着，就把服务端刚给的章节和进度记进清单，断网时看到的才是新的。
+// 若本机已存该作品，刷新清单中的章节和进度，保证断网时目录是最新的。
 func (a *app) offlineSeen(d *detail) {
 	st := a.offStore()
 	if st == nil || !st.Tracks(d.m.id) {
@@ -220,14 +214,12 @@ func (a *app) offlineExpire() {
 	})
 }
 
-// pageList 是一话的页：local 时在本机，paths 只是占着页数。
+// local 为 true 时 paths 仅以长度表示总页数，实际图片从本机读取。
 type pageList struct {
 	paths []string
 	local bool
 }
 
-// pageLoader 返回取一话页面列表的函数（在后台调用）：本机有整话就用本机的，不找服务端；
-// 没有会话（断网书架）又没存的话读不了。
 func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, error) {
 	s, st := a.session, a.offStore()
 	return func(ctx context.Context, chapter int) (pageList, error) {
@@ -258,7 +250,6 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) (*ui.
 	}
 }
 
-// keepProgress 把读本机副本时没写上服务端的进度记在本机（断网，或写失败），连上后回传（syncOffline）。
 func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 	p := offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}
 	if err := st.Record(p, true); err != nil {
@@ -282,7 +273,7 @@ func (a *app) keepProgress(st *offline.Store, w progress.Write) {
 	}
 }
 
-// replay 是离线记下的进度 p 对上服务端现在的状态后要写的：取读得更远的，已读的不动、不改回未读。
+// 合并规则：服务端已读则跳过，否则只前进不回退进度。
 func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write, bool) {
 	switch {
 	case serverRead:
@@ -295,8 +286,6 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 	return progress.Write{}, false
 }
 
-// syncOffline 在连上服务端后把离线记下的进度传回去。先读服务端现在的状态再比（replay）；
-// 这次没传上的留着，下次连上再传。
 func (a *app) syncOffline() {
 	st, s, ctx := a.offStore(), a.session, a.sessionCtx
 	if st == nil || s == nil {
@@ -314,7 +303,7 @@ func (a *app) syncOffline() {
 			byManga[id] = append(byManga[id], p)
 		}
 		for manga, ps := range byManga {
-			if manga == 0 { // 清单里已经没有这一话，传不了也用不着留
+			if manga == 0 { // 清单已无此话记录，无法匹配作品，直接清理待同步项
 				for _, p := range ps {
 					st.Settle(p)
 				}
@@ -327,7 +316,7 @@ func (a *app) syncOffline() {
 			for _, p := range ps {
 				k := slices.IndexFunc(r.Chapters.Nodes, func(n api.MangaDetailChaptersChapterNodeListNodesChapterType) bool { return n.Id == p.Chapter })
 				if k < 0 {
-					st.Settle(p) // 服务端已经没有这一话
+					st.Settle(p)
 					continue
 				}
 				n := r.Chapters.Nodes[k]
@@ -370,7 +359,6 @@ func (a *app) syncOffline() {
 	})
 }
 
-// home 是离开阅读器后回去的界面：断网书架里打开的回书架。
 func (a *app) home() screen {
 	if a.session == nil {
 		return screenOffline
@@ -378,7 +366,6 @@ func (a *app) home() screen {
 	return screenMain
 }
 
-// showOffline 在连不上服务端、本机又存着东西时进断网书架。why 是连不上的原因。
 func (a *app) showOffline(st *offline.Store, why string) {
 	o := &offlineState{store: st, note: why}
 	for _, m := range st.Mangas() {
@@ -433,7 +420,6 @@ func (a *app) openOfflineWork(w offlineWork) {
 	}
 }
 
-// offlineNext 是断网时「继续阅读」指向的那一话：按平常的规则找，没存的就往后找第一话存了的，再不行找最后一话存了的。
 func (a *app) offlineNext(d *detail) (int, string) {
 	i, verb := nextToRead(d.chapters, d.lastRead)
 	if i < 0 || a.offlineHas(d.chapters[i].id) {
@@ -484,7 +470,7 @@ func (a *app) offlineView(c *ui.Context) {
 			})
 		})
 		a.windowChrome(c)
-		a.closePromptView(c) // 第一次点关闭时的提示，这里也要能答
+		a.closePromptView(c)
 	})
 }
 
@@ -517,7 +503,7 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 			ui.Row(c.Key(at)).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
 				for k := at; k < at+cols; k++ {
 					if k >= len(o.shelf) {
-						ui.Box(c).Grow(1).Basis(0) // 最后一排补空，格子才一样宽
+						ui.Box(c).Grow(1).Basis(0)
 						continue
 					}
 					a.offlineTile(c, o.shelf[k])
@@ -552,7 +538,7 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 		Children(func() { ui.Icon(c, iconBack).Size(18, 18) })
 	back.OnClick(func() { o.open = nil })
 	var rows []int
-	for i := len(d.chapters) - 1; i >= 0; i-- { // 新的在上面，和详情页一样
+	for i := len(d.chapters) - 1; i >= 0; i-- {
 		if a.offlineHas(d.chapters[i].id) {
 			rows = append(rows, i)
 		}

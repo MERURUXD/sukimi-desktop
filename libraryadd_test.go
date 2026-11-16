@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// addHarness 连上假服务端后打开一部不在书库的虚构作品详情。
 func addHarness(t *testing.T, title string) (*harness, *manga) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")

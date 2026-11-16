@@ -19,8 +19,7 @@ func hash(s string) uint32 {
 	return h ^ h>>16
 }
 
-// Pick 按种子随机挑 n 个。每项按「种子:id」单独打分再取分数最小的，而不是洗整个数组：
-// 数据重取时列表多一项少一项，已选中的大多不变，画面不会整批跳。
+// Pick 按「seed:id」独立打分取最小 n 项而非整体洗牌，使列表增减时结果稳定。
 func Pick[T any](items []T, n int, seed string, id func(T) int) []T {
 	type scored struct {
 		t T
@@ -38,8 +37,7 @@ func Pick[T any](items []T, n int, seed string, id func(T) int) []T {
 	return out
 }
 
-// PickBatch 是第 batch 批（从 0 起）：随机挑 n 个，顺序也随机；从第 1 批起第一个不和上一批的第一个相同，
-// 换一批时打头的那部一定换。上一批也按同样规则得出，所以从第 0 批逐批推过来。
+// PickBatch 从第 0 批递推，确保相邻两批的首项不同。
 func PickBatch[T any](items []T, n int, seed string, batch int, id func(T) int) []T {
 	var cur []T
 	prev, has := 0, false

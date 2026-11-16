@@ -7,42 +7,39 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 深浅色切换：侧栏顶上一颗太阳 / 月亮按钮，点了以后新外观从按钮那里一圈圆扩散到整个窗口。
-// mygo 没有现成的整屏过渡，这里分两步：
-//  1. 拍：点击后的那一帧仍按旧外观画，根元素挂 shotCamera（readermotion.go），把画出来的整屏存进一张 Canvas；
-//  2. 揭：之后界面按新外观照常画，最上面盖着那张旧画面，中间挖一个越来越大的圆洞。
-// 外观设置在点击时就已经写好、生效，过渡只管怎么显示；拍不到（没画、窗口变了大小）就直接换，不卡住。
+// mygo 无内置整屏主题过渡，通过两步实现：
+//  1. 拍：点击后首帧仍按旧外观绘制，经根元素 shotCamera（readermotion.go）截存整屏；
+//  2. 揭：随后按新外观绘制，在最上层叠加旧画面并挖出扩散圆洞。
+// 主题设置已在点击时生效；若截屏失败或窗口尺寸变化则直接结束过渡，不阻塞。
 
 const (
 	shiftDuration = 560 * time.Millisecond
-	// 拍照最多等这么多次构建；一帧可能构建好几次，所以不是 1
+	// 一帧可能构建多次，拍照阶段最多等待构建次数
 	shiftPatience = 8
-	// 拍好以后等新外观生效最多这么久，到时间还没变就当没换
+	// 截屏后等待新外观生效的超时，避免「跟随系统」下主题未变化时卡住
 	shiftWait = 250 * time.Millisecond
 )
 
-// 半径匀速时面积越涨越快，看着像越来越急；先快后慢，扫到远处的角时收住
+// 半径匀速时面积按平方增长会显得越来越快，故采用先快后慢曲线使扫角收尾自然
 var shiftEase = ui.CubicBezier(0.3, 0, 0.1, 1)
 
 type shiftStage int
 
 const (
-	shiftShoot  shiftStage = iota // 还按旧外观画，等 shiftCamera 拍下来
-	shiftReveal                   // 旧画面盖在上面，圆洞往外扩
+	shiftShoot shiftStage = iota
+	shiftReveal
 )
 
-// themeShift 是一次正在进行的外观过渡。
 type themeShift struct {
-	screenShot // 旧外观的最后一帧
-	stage      shiftStage
-	fromDark   bool
-	origin     ui.Point  // 圆心，窗口坐标
-	builds     int       // 拍照阶段构建了几次，见 shiftPatience
-	shotAt     time.Time // 发现拍到了的那一帧，见 shiftWait
-	start      time.Time // 第一次按新外观构建的那一帧
+	screenShot
+	stage    shiftStage
+	fromDark bool
+	origin   ui.Point // 窗口坐标
+	builds   int
+	shotAt   time.Time
+	start    time.Time
 }
 
-// beginShift 在换外观之前调用：记下现在是深是浅、从哪里扩散。减少动画时不做过渡。
 func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point) {
 	a.shift = nil
 	if !reduceMotion && a.screen == screenMain {
@@ -50,7 +47,7 @@ func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point) {
 	}
 }
 
-// shiftTick 在每次构建开头调用，dark 是程序现在的外观，返回这次构建该按深色还是浅色画。
+// 返回本次构建应使用的深浅色状态（拍照与等待期间维持旧外观）。
 func (a *app) shiftTick(c *ui.Context, dark bool) bool {
 	s := a.shift
 	if s == nil {
@@ -64,7 +61,7 @@ func (a *app) shiftTick(c *ui.Context, dark bool) bool {
 	if s.stage == shiftShoot && s.shot {
 		s.stage, s.shotAt = shiftReveal, now
 	}
-	// 没拍到，或者拍到了但新外观还没到（选了「跟随系统」而系统和现在一样时永远不会到）：照旧外观画着等
+	// 截屏未完成，或新外观尚未到达（「跟随系统」下系统主题未变时永不到达）时保持旧外观等待
 	if s.stage == shiftShoot || dark == s.fromDark {
 		if s.builds++; s.stage == shiftShoot && s.builds > shiftPatience || s.stage == shiftReveal && now.Sub(s.shotAt) > shiftWait {
 			a.shift = nil
@@ -84,7 +81,6 @@ func (a *app) shiftTick(c *ui.Context, dark bool) bool {
 	return dark
 }
 
-// shiftCover 画在主界面所有东西上面：旧画面，从圆心挖开一个洞露出底下的新外观。
 func (a *app) shiftCover(c *ui.Context) {
 	s := a.shift
 	if s == nil || s.stage != shiftReveal {
@@ -103,7 +99,6 @@ func (a *app) shiftCover(c *ui.Context) {
 			old()
 			return
 		}
-		// 洞要盖到离圆心最远的那个角
 		dx, dy := max(s.origin.X-r.X, r.X+r.W-s.origin.X), max(s.origin.Y-r.Y, r.Y+r.H-s.origin.Y)
 		far := float32(math.Hypot(float64(dx), float64(dy)))
 		var hole ui.Path
@@ -113,8 +108,7 @@ func (a *app) shiftCover(c *ui.Context) {
 	})
 }
 
-// toggleTheme 把外观换到另一边，从 origin 扩散开。设置里选的是浅色或深色时改设置；
-// 选的是「跟随系统」时不动设置，只在这次运行里临时换（themeOverride），下次打开照旧跟系统。
+// 设定为「跟随系统」时不改配置，仅写入本次运行的临时覆盖 themeOverride。
 func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
 	a.beginShift(dark, reduceMotion, origin)
 	to := "dark"
@@ -138,13 +132,12 @@ type (
 	toggleMoonKey  struct{}
 )
 
-// 太阳变月亮的弹簧：不冲过头，月牙的缺口冲过头会抖
+// 无过冲弹簧，防止月牙缺口动画抖动
 var toggleMorph = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond}}
 
 const toggleSize = 28
 
-// themeToggle 是侧栏顶行右端的深浅色切换按钮。它在玻璃侧栏里面，不再叠一层玻璃，
-// 悬停时铺侧栏选中项那种半透明灰。图标自己画（paintSunMoon）：浅色是太阳、深色是月亮，切换时一个变成另一个。
+// 置于玻璃侧栏内，不重复叠加玻璃材质。
 func (a *app) themeToggle(c *ui.Context) {
 	t := c.Theme()
 	dark, reduce := t.Dark, c.Preferences().ReduceMotion
@@ -156,7 +149,7 @@ func (a *app) themeToggle(c *ui.Context) {
 	if a.followsSystem() {
 		tip += "（只在这次运行，设置仍是跟随系统）"
 	}
-	// 读屏标签跟着外观变，身份不能跟着变，不然切换那一下动画值全丢
+	// 读屏标签随外观变，Key 必须保持固定以保留切换动画状态
 	b := ui.ButtonBase(c.Key("themeToggle")).Label(label).Tooltip(tip).Size(toggleSize, toggleSize).Radius(toggleSize / 2).Shrink(0)
 	level := func(on bool) float32 {
 		if on {
@@ -176,13 +169,11 @@ func (a *app) themeToggle(c *ui.Context) {
 	b.OnClick(func() { a.toggleTheme(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}) })
 }
 
-// paintSunMoon 在 r 正中画太阳（moon 0）到月亮（moon 1）之间的样子，线条照 Lucide 的 24 格、1.8 线宽。
-// 太阳的圆变大，旁边一个圆滑过来在它上面咬出月牙，光芒一边转一边缩回去。
-// 悬停时太阳的光芒转八分之一圈、伸长一点；月亮歪一下头，右上角亮一颗星。按下整个缩一点。
+// 按 Lucide 24×24 网格与 1.8 线宽绘制太阳（moon=0）到月亮（moon=1）的变形图标。
 func paintSunMoon(p *ui.Painter, r ui.Rect, moon, hover, press float32) {
 	moon = min(max(moon, 0), 1)
 	const icon = 17
-	u := float32(icon) / 24 * (1 - 0.1*press) // Lucide 的一格是多少 DIP
+	u := float32(icon) / 24 * (1 - 0.1*press)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	ink, width := p.Theme().Text, 1.8*u
 	at := func(deg float64, dist float32) (float32, float32) {
@@ -203,7 +194,6 @@ func paintSunMoon(p *ui.Painter, r ui.Rect, moon, hover, press float32) {
 		p.StrokePath(&rays, width, ink.Alpha(sun))
 	}
 
-	// 咬月牙的圆从右上方过来；还没碰到时就是一个整圆
 	dir := float64(-45 - 16*hover*moon)
 	p.StrokePath(crescent(cx, cy, lerp(4, 8.4, moon)*u, lerp(16, 6, moon)*u, 7.4*u, dir*math.Pi/180), width, ink)
 
@@ -216,14 +206,13 @@ func paintSunMoon(p *ui.Painter, r ui.Rect, moon, hover, press float32) {
 	}
 }
 
-// crescent 是圆心 (cx, cy)、半径 r 的圆，被 dir 方向上圆心相距 d、半径 cut 的另一个圆咬掉一块之后的轮廓。
-// 底下是玻璃，没有固定的底色可以拿来盖，所以缺口是真的算出来的：外圆上绕远的那段弧，接咬它的圆落在里面的那段弧。
+// 底层为半透明玻璃无法用背景色圆遮盖，故精确求交以外圆大弧与内咬圆弧拼接月牙轮廓。
 func crescent(cx, cy, r, d, cut float32, dir float64) *ui.Path {
 	path := &ui.Path{}
 	if d >= r+cut || d <= 0 {
 		return path.Circle(cx, cy, r)
 	}
-	// 两圆交点连线离外圆圆心 a；交点在外圆上是 dir±alpha，在咬它的圆上是 (dir+π)∓beta
+	// 两圆交点连线距外圆心 a；交点在外圆位于 dir±alpha，在咬圆位于 (dir+π)∓beta
 	a := (r*r - cut*cut + d*d) / (2 * d)
 	alpha := math.Acos(float64(min(max(a/r, -1), 1)))
 	beta := math.Acos(float64(min(max((d-a)/cut, -1), 1)))
