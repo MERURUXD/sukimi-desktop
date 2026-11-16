@@ -223,7 +223,9 @@ query UpdatesFeed($first: Int!, $offset: Int!) {
       manga {
         id
         title
+        thumbnailUrl
         source {
+          id
           displayName
         }
         user {

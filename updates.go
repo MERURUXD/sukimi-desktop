@@ -24,7 +24,8 @@ type updateJob struct {
 type update struct {
 	id, manga           int
 	name, title, source string
-	fetched             int64 // 秒
+	cover, sourceID     string // 提醒带封面用
+	fetched             int64  // 秒
 	read, downloaded    bool
 }
 
@@ -204,7 +205,12 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 				if fetched <= seconds(n.Manga.User.InLibraryAt, false) {
 					continue
 				}
-				rows = append(rows, update{n.Id, n.Manga.Id, n.Name, n.Manga.Title, sourceName(n.Manga.Source), fetched, n.User.IsRead, n.User.IsDownloaded})
+				var sourceID string
+				if n.Manga.Source != nil {
+					sourceID = n.Manga.Source.Id
+				}
+				rows = append(rows, update{n.Id, n.Manga.Id, n.Name, n.Manga.Title, sourceName(n.Manga.Source), deref(n.Manga.ThumbnailUrl), sourceID,
+					fetched, n.User.IsRead, n.User.IsDownloaded})
 			}
 			if offset == 0 {
 				u.rows, u.raw = rows, 0

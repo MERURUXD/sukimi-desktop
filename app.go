@@ -82,6 +82,7 @@ type app struct {
 	shelfCols      int
 	shelfCtrlY     float32
 	coverJobs      chan<- coverJob
+	heldNotices    []func() // 封面已取好、等 NSFW 标记读到再发的通知
 	covers         map[*ui.Bitmap]*coverUse
 	coverBytes     int
 	now            time.Time
@@ -203,7 +204,7 @@ func (a *app) resetSession() {
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
-	a.wasLive, a.libraryLoaded = false, false
+	a.wasLive, a.libraryLoaded, a.heldNotices = false, false, nil
 	a.entry, a.motion = readerEntry{}, nil
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.homePage = nil

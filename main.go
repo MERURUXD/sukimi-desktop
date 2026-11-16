@@ -87,9 +87,9 @@ func main() {
 			},
 			close:     win.Close,
 			maximized: win.IsMaximized,
-			notify: func(id, title, body string) {
+			notify: func(id, title, body string, image []byte) {
 				select {
-				case notices <- mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body}):
+				case notices <- mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body, Image: image}):
 				default:
 					log.Printf("通知排不上，丢掉一条")
 				}

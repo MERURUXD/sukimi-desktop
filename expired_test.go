@@ -14,7 +14,7 @@ func TestExpiredLoginNotifiesWhenHidden(t *testing.T) {
 		h := newHarness(t, "UI_LOGIN", nil, "")
 		var got []notice
 		h.a.shell.visible = func() bool { return !hidden }
-		h.a.shell.notify = func(id, title, _ string) { got = append(got, notice{id, title}) }
+		h.a.shell.notify = func(id, title, _ string, _ []byte) { got = append(got, notice{id, title}) }
 		h.connect()
 		h.until("登录页", func() bool { return h.a.screen == screenLogin })
 		h.login(apitest.Password)
