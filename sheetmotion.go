@@ -30,7 +30,6 @@ var (
 type popInKey struct{}
 type popInFadeKey struct{}
 
-// sheetDim 是一般面板背后压暗的浓度。
 func sheetDim(t *ui.Theme) float32 { return pickAlpha(t.Dark, 0.35, 0.18) }
 
 // popIn 让 e 从 from 倍大小、往下 rise 的地方弹到原样，同时淡入，返回淡入到多少（0 到 1）；

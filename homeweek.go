@@ -260,7 +260,6 @@ func weekToday(t *ui.Theme) ui.Color    { return weekInk(t, 0.06, 0.04) }
 func weekSelected(t *ui.Theme) ui.Color { return weekInk(t, 0.16, 0.09) }
 func weekFaint(t *ui.Theme) ui.Color    { return weekInk(t, 0.34, 0.34) }
 
-// weekInk 是深色模式下的白、浅色模式下的黑，透明度分别取 inDark、inLight。
 func weekInk(t *ui.Theme, inDark, inLight float32) ui.Color {
 	if t.Dark {
 		return ui.RGBA(255, 255, 255, inDark)
@@ -268,14 +267,12 @@ func weekInk(t *ui.Theme, inDark, inLight float32) ui.Color {
 	return ui.RGBA(0, 0, 0, inLight)
 }
 
-// readVeil 是读完了的封面上蒙的一层底色。
 func readVeil(t *ui.Theme) ui.Color {
 	k := t.Background
 	k.A = 140 // 0.55
 	return k
 }
 
-// weekRow 是格子的一行：行名一栏，后面 7 天等宽。
 func weekRow(c *ui.Context, label func(), day func(i int)) ui.Element {
 	return ui.Row(c).Gap(weekColGap).AlignItems(ui.Stretch).Children(func() {
 		ui.Column(c).Width(weekLabelW).Shrink(0).Padding(0, 8, 0, 0).Gap(4).Justify(ui.Center).Children(label)
@@ -461,7 +458,6 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 	}
 }
 
-// weekGo 是托盘里「去哪儿」那颗按钮：特别关心去书库的特别关心标签，更新去更新页，最近阅读去历史。
 var weekGo = map[string]struct {
 	label string
 	do    func(a *app)
@@ -573,7 +569,6 @@ func weekIconButton(c *ui.Context, label, tip string, icon *ui.SVG) ui.Element {
 
 var iconArrowUpRight = lucide(`<path d="M7 17 17 7"/><path d="M7 7h10v10"/>`)
 
-// weekTiles 把一格里的几部换成封面格：更新的标几话、读完了蒙一层；阅读的画进度条。
 func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) []homeTile {
 	tiles := make([]homeTile, len(entries))
 	for i, e := range entries {
@@ -615,7 +610,6 @@ func (a *app) weekTileGrid(c *ui.Context, slot string, tiles []homeTile, cols in
 	})
 }
 
-// weekTabs 是窄窗口的这一周：一排按天切换，下面是那天每一行的封面。
 func (a *app) weekTabs(c *ui.Context, p *homePage, lanes []home.Lane, w float32) {
 	t := c.Theme()
 	wk := &p.week

@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// glassParam 是设置页里一个玻璃参数的滑块。
 type glassParam struct {
 	label, hint string
 	min, max    float64

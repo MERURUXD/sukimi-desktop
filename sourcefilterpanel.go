@@ -239,6 +239,7 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 	}
 }
 
+// excludeColor 用低饱和粉/砖红色标识「排除」胶囊，避免在界面中过于抢眼。
 func excludeColor(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return ui.Hex("#F0A79C")

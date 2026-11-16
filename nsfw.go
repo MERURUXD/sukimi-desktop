@@ -76,7 +76,6 @@ func blurNSFWImage(img ui.Element) ui.Element {
 	return img.Blur(nsfwBlurSigma).Transform(ui.Scaling(nsfwBlurScale, nsfwBlurScale))
 }
 
-// toggleNSFWReveal 临时显示全部 NSFW 封面，再按一次恢复。
 func (a *app) toggleNSFWReveal(c *ui.Context) {
 	a.nsfwRevealed = !a.nsfwRevealed
 	if a.nsfwRevealed {
@@ -130,7 +129,6 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 	}
 }
 
-// setNSFWCategory、setNSFWSource 把整个分类、来源设成（或取消）NSFW。
 func (a *app) setNSFWCategory(id int, on bool) {
 	if a.marksReady(marks.NSFW) {
 		a.writeNSFWWhole(marks.NSFWCategoryKey(*a.marks.user, id), on, "分类")
@@ -157,7 +155,6 @@ func (a *app) writeNSFWWhole(key string, on bool, what string) {
 	})
 }
 
-// nsfwKeyPending：这个键正在写，开关置灰。
 func (a *app) nsfwKeyPending(key string) bool { return a.marks.pending[key] }
 
 // nsfwMenuItem 是作品的「标为 NSFW」开关（详情页「更多」、书库右键）；因分类、来源算的注明来由，
@@ -178,7 +175,6 @@ func (a *app) nsfwMenuItem(m *manga) []menuItem {
 	return []menuItem{{label: label, icon: icon, do: func() { a.setNSFW([]*manga{m}, want) }}}
 }
 
-// allNSFW：选中的都已是 NSFW，多选栏的按钮该变成取消。
 func (a *app) allNSFW(ms []*manga) bool {
 	for _, m := range ms {
 		if !a.isNSFW(m) {

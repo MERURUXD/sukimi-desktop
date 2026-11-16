@@ -130,7 +130,6 @@ func (a *app) toggleTheme(dark, reduceMotion bool, origin ui.Point) {
 	a.applyAppearance()
 }
 
-// followsSystem：设置里的外观是「跟随系统」（没选过也是）。
 func (a *app) followsSystem() bool { return pick(appearances, a.cfg.Appearance) == 0 }
 
 type (

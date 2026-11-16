@@ -144,7 +144,7 @@ func formatName(opts [][2]string, mime string) string {
 	return strings.TrimPrefix(mime, "image/")
 }
 
-// conversionRules：服务端规则带超时、请求头这类高级选项时，这里只看不改，免得把它们抹掉。
+// conversionRules：任一改动都会整份提交；服务端规则带超时、请求头等高级选项时只看不改，免得抹掉。
 func (a *app) conversionRules(c *ui.Context, key, hint string, list api.DownloadConversionList, off bool, save func([]api.DownloadConversion)) {
 	t := c.Theme()
 	if list.HasAdvancedOptions {

@@ -108,8 +108,7 @@ func (a *app) inLibrary(m *manga) bool {
 	return slices.ContainsFunc(a.mangas, func(x *manga) bool { return x.id == m.id })
 }
 
-// heroActions 是主钮后面的按钮：书库、特别关心常用，露在外面；稍后再看、迁移、网页这些收进「更多」，
-// 以后的搁置、NSFW 也放进去，按钮行不再变长。
+// heroActions 是主钮后面的按钮：书库、特别关心常用，露在外面；次要操作收进「更多」，按钮行不再变长。
 func (a *app) heroActions(c *ui.Context, d *detail) {
 	inLib := a.inLibrary(d.m)
 	if inLib {
@@ -136,7 +135,6 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 	}
 }
 
-// detailMoreItems 是详情页「更多」菜单：稍后再看、迁移、在浏览器打开。
 // 迁移要从书库里的那一部开始（功能层要求），不在书库时不列。
 func (a *app) detailMoreItems(d *detail, openURL func(string)) []menuItem {
 	items := a.laterMenuItem(d.m.id)
@@ -167,7 +165,6 @@ func (a *app) detailMoreItems(d *detail, openURL func(string)) []menuItem {
 	}})
 }
 
-// heroCover 是详情页的大封面，点了放大。悬停时右下角出放大的小圆钮。
 func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 	t := c.Theme()
 	cover := ui.ButtonBase(c.Key("cover")).Label("放大封面").Size(coverW, coverH).Radius(coverR).Clip().Background(t.Surface).
@@ -210,7 +207,6 @@ func (a *app) loadFullCover(d *detail) {
 	})
 }
 
-// coverZoom 是放大的封面：压暗背景，封面按原比例放到窗口放得下的最大，点空白或 Esc 关（对话框自己接）。
 func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 	img := a.cover(d.m)
 	if img == nil {
@@ -263,7 +259,6 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 	})
 }
 
-// chapterPickBar 是章节多选的操作栏，和书库多选同一个构件。
 func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 	var idx []int
 	allPicked := len(d.rows) > 0

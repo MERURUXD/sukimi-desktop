@@ -49,7 +49,6 @@ func (a *app) dragStrip(c *ui.Context) {
 	ui.Box(c.Key("dragStrip")).Absolute().Top(0).Left(0).Right(capsRoom).Height(dragH).DragWindow()
 }
 
-// windowButtons 是自绘的最小化、最大化、关闭，装在玻璃胶囊里。
 // 最大化按钮标了 MaximizeButton，Windows 11 悬停时照样弹出贴靠布局；关闭走 Window.Close，和点系统的关闭一样会问 OnClose。
 func (a *app) windowButtons(c *ui.Context) ui.Element {
 	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽

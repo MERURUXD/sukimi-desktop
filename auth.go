@@ -230,7 +230,6 @@ func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) 
 	})
 }
 
-// 正在连接或登录时回车不重复提交
 func (a *app) submitConnect() {
 	if !a.busy {
 		a.connect()

@@ -80,7 +80,6 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint, 1-g.gone)
 }
 
-// String 给检查器看。
 func (g liquid) String() string {
 	s := "liquid"
 	if g.tint.A > 0 {
@@ -202,7 +201,6 @@ const (
 	lensMin      = 32
 )
 
-// rimFor 是短边 side 的一块玻璃的折射边宽。
 func (l glassLook) rimFor(side float32) float32 {
 	if side < lensMin {
 		return 0

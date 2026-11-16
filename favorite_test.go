@@ -10,7 +10,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-// favoriteKey 是假服务端当前账号的特别关心键。
 func favoriteKey(id int) string { return marks.Key(marks.Favorite, apitest.UserID, id) }
 
 func visibleIDs(h *harness) []int {

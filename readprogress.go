@@ -84,7 +84,6 @@ func (a *app) progressFailed(err error) {
 	}
 }
 
-// unreadCount 是服务端写完后回的那部作品的未读话数。
 type unreadCount struct{ manga, n int }
 
 type progressManga struct {
@@ -237,7 +236,6 @@ func (a *app) trackProgress() {
 	sync.Set(w)
 }
 
-// spot 是跟踪到的位置：这一话的第几页、是不是读到了结尾。
 type spot struct {
 	num int
 	end bool

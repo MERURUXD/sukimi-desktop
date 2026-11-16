@@ -77,7 +77,6 @@ func (a *app) isShelved(id int) bool {
 	return m != nil && m.shelved
 }
 
-// allShelved：选中的书库作品都已搁置，按钮该变成取消。
 func (a *app) allShelved(ids []int) bool {
 	targets := a.shelveTargets(ids)
 	for _, id := range targets {
@@ -219,7 +218,6 @@ func rollbackShelf(ctx context.Context, s *api.Session, id int) string {
 
 func errText(err error) string { return strings.TrimSpace(err.Error()) }
 
-// showQueuedToast 把后台写完时要说的一句话弹出来。
 func (a *app) showQueuedToast(c *ui.Context) {
 	if a.toastNext != "" {
 		c.Toast(a.toastNext)

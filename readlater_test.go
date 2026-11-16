@@ -14,7 +14,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-// laterKey 是假服务端当前账号的稍后再看键。
 func laterKey(id int) string { return marks.Key(marks.Later, apitest.UserID, id) }
 
 func laterIDs(h *harness) []int {

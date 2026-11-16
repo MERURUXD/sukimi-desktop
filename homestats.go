@@ -190,7 +190,6 @@ func statsView(c *ui.Context, s home.Stats, w float32) {
 	})
 }
 
-// statFigure 是一个数：大号数字、旁边的单位，下面一行说明。读屏念成「本周读完 23 话」。
 func statFigure(c *ui.Context, n int, unit, label string) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Label(label + " " + strconv.Itoa(n) + " " + unit).Children(func() {

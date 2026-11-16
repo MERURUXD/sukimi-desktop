@@ -56,7 +56,6 @@ func homeEmptyBody(c *ui.Context) {
 	ui.Text(c, "现在没有内容，有了才会出现在首页").FontSize(fontBody).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
 }
 
-// homeEditHint 是编辑时模块区上面的一行说明，和第一行模块挨得比平时近（同设计稿：上 48、下 -28）。
 func homeEditHint(c *ui.Context) {
 	ui.Text(c, "正在编辑首页：用箭头调顺序，眼睛图标先藏起来。半宽、整宽是每个模块定好的。").
 		FontSize(fontBody).TextColor(c.Theme().TextMuted).Wrap().Margin(48, 0, homeEditHintPull-homeRowGap, 0)
@@ -81,7 +80,6 @@ func (a *app) homeEditButtons(c *ui.Context, m homeModule) {
 	})
 }
 
-// homeEditIcon 是只有图标的透明圆按钮，悬停铺一层灰，同「也在读」的箭头；用不了的淡到三成。
 func homeEditIcon(c *ui.Context, key, label string, icon *ui.SVG, off bool, do func()) {
 	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(ctrlH, ctrlH).Radius(ctrlR).Center().Disabled(off)
 	if b.Hovered() && !off {
@@ -96,7 +94,6 @@ func homeEditIcon(c *ui.Context, key, label string, icon *ui.SVG, off bool, do f
 	b.OnClick(do)
 }
 
-// homeHiddenRow 是编辑时藏起来的那排：点一个加回来，接在没藏的最后。
 func (a *app) homeHiddenRow(c *ui.Context, hidden []string) {
 	t := c.Theme()
 	ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Padding(48, shelfRight, 0, pageLeft).Children(func() {
@@ -113,8 +110,7 @@ func (a *app) homeHiddenRow(c *ui.Context, hidden []string) {
 	})
 }
 
-// homeEditBar 是页面最底下居中的「编辑首页」；编辑时换成主按钮「完成」，左边多一个「恢复默认」。
-// 模块全藏起来时它还在，总能回来。
+// homeEditBar 在页面最底下；模块全藏起来时它还在，总能回来。
 func (a *app) homeEditBar(c *ui.Context, p *homePage) {
 	t := c.Theme()
 	ui.Row(c).Gap(10).Justify(ui.Center).Padding(56, shelfRight, 72, pageLeft).Children(func() {

@@ -166,7 +166,6 @@ func (a *app) homeManga(r homeRead) *manga {
 	return a.strayFrom(a.mangaRef(r.Manga, r.title, r.cover), r.source)
 }
 
-// current 是页头正在显示的那一部；没有继续阅读时 ok 为假。
 func (p *homePage) current() (homeRead, bool) {
 	if p == nil || len(p.reads) == 0 {
 		return homeRead{}, false
@@ -189,7 +188,6 @@ func (a *app) homeView(c *ui.Context) {
 	}
 	p.barW = min(homeBarW, max(box.LayoutBounds().W-artW-24-pageLeft, 200))
 	rows := a.homeRows(p, max(w, 0), cols)
-	// 列表的每一项：页头、模块的一行行、编辑时藏起来的那排，最底下是「编辑首页」
 	type item struct {
 		key  string
 		view func()
@@ -219,7 +217,6 @@ func (a *app) homeView(c *ui.Context) {
 	})
 }
 
-// homeHero 是页头左边那一栏：继续阅读，或者还没有可接着读的时候的引导。
 func (a *app) homeHero(c *ui.Context, p *homePage) {
 	t := c.Theme()
 	ui.Column(c).Margin(28, 0, 0, 0).MaxWidth(homeTextW).Gap(8).Children(func() {
@@ -335,7 +332,6 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 	a.readChapterByID(m, r.Target.Chapter.ID, entryKey(entryHome, m.id), func() { p.opening = 0 })
 }
 
-// homeNothing 是没有可接着读的时候：不铺大图，给去书库、去浏览的入口。
 func (a *app) homeNothing(c *ui.Context, p *homePage) {
 	t := c.Theme()
 	title, hint := "还没开始读", "在书库里挑一部开始读，读到一半的会出现在这里"

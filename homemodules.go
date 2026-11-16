@@ -28,14 +28,12 @@ type homeModule struct {
 	block     func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
 }
 
-// homeBlock 是一个模块这一帧的内容：标题右边的副文和按钮，标题下面的内容。
 type homeBlock struct {
 	meta   string
 	action func(c *ui.Context)
 	body   func(c *ui.Context)
 }
 
-// homeModules 的顺序就是默认顺序。
 var homeModules = []homeModule{
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
 	// 月历和这一周共用一份更新；默认藏起，免得首页一上来就是两大块整宽的
@@ -55,7 +53,6 @@ func homeModuleIDs() []string {
 	return ids
 }
 
-// homeDefaults 是默认布局：模块表的顺序，藏起默认藏起的。
 func homeDefaults() home.Layout {
 	l := home.Layout{Order: homeModuleIDs()}
 	for _, m := range homeModules {
@@ -154,7 +151,6 @@ func (a *app) homeModuleView(c *ui.Context, p *homePage, m homeModule, b homeBlo
 	})
 }
 
-// homeAllButton 是模块标题右边的「全部 ›」玻璃按钮。
 func homeAllButton(c *ui.Context, key, label string, onClick func()) {
 	glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false).
 		Children(func() {
@@ -240,7 +236,6 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 	tile.OnClick(open)
 }
 
-// homeTileMarks 是这一周封面上叠的：读完了的底色、左上角几话、底下读到哪。
 func homeTileMarks(c *ui.Context, x homeTile) {
 	t := c.Theme()
 	if x.done {
@@ -259,7 +254,6 @@ func homeTileMarks(c *ui.Context, x homeTile) {
 	}
 }
 
-// homeTileMenu 是首页封面的右键菜单：打开详情，再加稍后再看、NSFW 两个开关（标记读到了才有）。
 func (a *app) homeTileMenu(m *manga, open func()) []menuItem {
 	items := []menuItem{{label: "打开详情", do: open}}
 	if more := append(a.laterMenuItem(m.id), withoutIcons(a.nsfwMenuItem(m))...); len(more) > 0 {

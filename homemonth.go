@@ -21,7 +21,6 @@ const (
 
 var monthWeekdays = [7]string{"周一", "周二", "周三", "周四", "周五", "周六", "周日"}
 
-// weekMonth 是月历；数据和日子都没变时用上次排好的。
 func (a *app) weekMonth(p *homePage) home.Month {
 	w := &p.week
 	key := weekLanesKey{rev: w.rev, start: home.WeekStart(a.now)}
@@ -118,7 +117,6 @@ func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
 	})
 }
 
-// monthCell 是月历的一格：左上角几号，下面叠最多三张迷你封面和「N 话」。没有更新的那天不是按钮。
 func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, open bool) {
 	t := c.Theme()
 	minH := float32(monthCellH)

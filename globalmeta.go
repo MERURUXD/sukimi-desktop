@@ -172,7 +172,6 @@ func (a *app) markTimes(feature string) map[int]int64 {
 	return t
 }
 
-// markPending：这部作品的这个标记正在写。
 func (a *app) markPending(feature string, id int) bool {
 	return a.marks.user != nil && a.marks.pending[marks.Key(feature, *a.marks.user, id)]
 }
