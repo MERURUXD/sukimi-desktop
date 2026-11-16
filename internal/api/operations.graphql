@@ -218,6 +218,7 @@ query UpdatesFeed($first: Int!, $offset: Int!) {
       fetchedAt
       user {
         isRead
+        isDownloaded
       }
       manga {
         id
@@ -365,6 +366,17 @@ query Downloads {
 query DownloadUnreadIds($ids: [Int!]!) {
   chapters(filter: { mangaId: { in: $ids }, isRead: { equalTo: false }, isDownloaded: { equalTo: false } }, order: [{ by: SOURCE_ORDER, byType: ASC }]) {
     nodes { id }
+  }
+}
+
+# 章节离开下载队列后查它是下完了还是被移出了，结果形状同 DeleteDownloads。
+query ChapterDownloads($ids: [Int!]!) {
+  chapters(filter: { id: { in: $ids } }) {
+    nodes {
+      id
+      user { isDownloaded }
+      manga { id user { downloadCount } }
+    }
   }
 }
 

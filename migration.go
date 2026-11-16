@@ -392,7 +392,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		a.acceptLibrarySnapshot(books, cats, dl, progress)
 		a.startCoverWorkers()
 	}
-	a.savedDownloads(r.deleted)
+	a.savedDownloads(deletedDownloads(r.deleted))
 	for _, book := range []*migrationBook{r.from, r.to} {
 		if book == nil {
 			continue

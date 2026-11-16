@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -116,7 +117,7 @@ func (a *app) scheduleDownloads(q *downloads) {
 		a.post(func() {
 			if gen == a.gen && q == a.downloads && pollID == q.pollID {
 				q.polling = false
-				if a.section == sectionDownload || a.homeWantsQueue() {
+				if a.section == sectionDownload || a.homeWantsQueue() || a.updatesWantQueue() {
 					a.loadDownloads()
 				}
 			}
@@ -130,12 +131,20 @@ func (a *app) applyDownloads(q *downloads, r *api.DownloadsResponse) {
 	slices.SortStableFunc(r.DownloadStatus.Queue, func(x, y api.DownloadsDownloadStatusQueueDownloadType) int {
 		return cmp.Compare(x.Position, y.Position)
 	})
+	was := map[int]bool{}
+	for _, d := range q.queue {
+		was[d.chapter] = true
+	}
 	q.queue = nil
 	for _, n := range r.DownloadStatus.Queue {
+		delete(was, n.Chapter.Id)
 		q.queue = append(q.queue, download{
 			chapter: n.Chapter.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl),
 			name: n.Chapter.Name, pages: max(n.Chapter.PageCount, 0), progress: n.Progress, state: n.State, tries: n.Tries,
 		})
+	}
+	if len(was) > 0 {
+		a.leftQueue(slices.Sorted(maps.Keys(was)))
 	}
 }
 

@@ -278,6 +278,15 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 			ids = append(ids, d.chapters[i].id)
 		}
 	}
+	a.markChapterIDs(ids, read, func(err error) {
+		if a.detail == d {
+			a.message = "没标上：" + err.Error()
+		}
+	})
+}
+
+// markChapterIDs 把章节标为已读或未读（未读同时清掉读到的页），成功后同步各处缓存和追踪进度。
+func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 	if len(ids) == 0 || !a.startLibraryWrite() {
 		return
 	}
@@ -295,9 +304,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 			}
 			a.libraryWriting = false
 			if err != nil {
-				if a.detail == d {
-					a.message = "没标上：" + err.Error()
-				}
+				failed(err)
 				return
 			}
 			cs := r.UpdateChapters.Chapters

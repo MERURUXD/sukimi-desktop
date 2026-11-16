@@ -52,6 +52,20 @@ func (f *Server) SetDownloaded(id int, downloaded bool) {
 	f.downloadedChapters[id] = downloaded
 }
 
+// FinishDownload 模拟服务端下完一话：移出队列并记为已下载。
+func (f *Server) FinishDownload(id int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Queue == nil {
+		f.Queue = append([]Download{}, FakeQueue(f.Mangas)...)
+	}
+	f.Queue = slices.DeleteFunc(f.Queue, func(d Download) bool { return d.Chapter == id })
+	if f.downloadedChapters == nil {
+		f.downloadedChapters = map[int]bool{}
+	}
+	f.downloadedChapters[id] = true
+}
+
 func (f *Server) isDownloaded(id int) bool {
 	if v, ok := f.downloadedChapters[id]; ok {
 		return v
@@ -86,6 +100,13 @@ func (f *Server) serveDownloads(op string, vars map[string]any) (string, bool) {
 					nodes = append(nodes, fmt.Sprintf(`{"id":%d}`, c.ID))
 				}
 			}
+		}
+		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true
+	}
+	if op == "ChapterDownloads" {
+		var nodes []string
+		for _, id := range downloadIDs(vars) {
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"user":{"isDownloaded":%t},"manga":{"id":%d,"user":{"downloadCount":%d}}}`, id, f.isDownloaded(id), id/1000, f.downloadCount(id/1000)))
 		}
 		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true
 	}

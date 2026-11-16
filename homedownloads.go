@@ -101,8 +101,9 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	row.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: miniR}) })
 }
 
-// 与 openDownloads 不同，此处失败后下次切回仍会自动重取：首页无手动重试入口，避免数字与模块永久停在旧状态。
-func (a *app) homeQueue() {
+// 首页下载模块和更新页的行尾进度用。与 openDownloads 不同，此处失败后下次切回仍会自动重取：
+// 这两处都没有手动重试入口，避免数字与进度永久停在旧状态。
+func (a *app) watchQueue() {
 	if a.downloads == nil {
 		a.downloads = &downloads{}
 	}
@@ -114,4 +115,8 @@ func (a *app) homeQueue() {
 // 仅在首页下载模块实际可见时轮询；窗口最小化或隐入托盘期间暂停。
 func (a *app) homeWantsQueue() bool {
 	return a.section == sectionHome && a.reader == nil && !a.awayState.away && a.homeShows("downloads")
+}
+
+func (a *app) updatesWantQueue() bool {
+	return a.section == sectionUpdate && a.reader == nil && !a.awayState.away
 }

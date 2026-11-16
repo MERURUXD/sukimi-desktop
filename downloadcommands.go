@@ -100,7 +100,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 			if refreshErr != nil {
 				q.err = "下载队列载入失败：" + refreshErr.Error()
 			}
-			a.savedDownloads(deleted)
+			a.savedDownloads(deletedDownloads(deleted))
 			if err != nil {
 				q.actionErr, q.failed = cmd.label()+"失败："+err.Error(), &cmd
 			} else if cmd.kind == downloadUnread && count == 0 {

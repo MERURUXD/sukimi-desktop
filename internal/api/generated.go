@@ -571,6 +571,82 @@ func (v *ChangeExtensionUpdateExtensionUpdateExtensionPayloadExtensionExtensionT
 	return v.HasUpdate
 }
 
+// ChapterDownloadsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
+type ChapterDownloadsChaptersChapterNodeList struct {
+	Nodes []ChapterDownloadsChaptersChapterNodeListNodesChapterType `json:"nodes"`
+}
+
+// GetNodes returns ChapterDownloadsChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeList) GetNodes() []ChapterDownloadsChaptersChapterNodeListNodesChapterType {
+	return v.Nodes
+}
+
+// ChapterDownloadsChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
+type ChapterDownloadsChaptersChapterNodeListNodesChapterType struct {
+	Id    int                                                                        `json:"id"`
+	User  ChapterDownloadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+	Manga ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType      `json:"manga"`
+}
+
+// GetId returns ChapterDownloadsChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetUser returns ChapterDownloadsChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeListNodesChapterType) GetUser() ChapterDownloadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
+	return v.User
+}
+
+// GetManga returns ChapterDownloadsChaptersChapterNodeListNodesChapterType.Manga, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeListNodesChapterType) GetManga() ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType {
+	return v.Manga
+}
+
+// ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType struct {
+	Id   int                                                                                    `json:"id"`
+	User ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+}
+
+// GetId returns ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetId() int {
+	return v.Id
+}
+
+// GetUser returns ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType.User, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetUser() ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType {
+	return v.User
+}
+
+// ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
+type ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType struct {
+	DownloadCount int `json:"downloadCount"`
+}
+
+// GetDownloadCount returns ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.DownloadCount, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType) GetDownloadCount() int {
+	return v.DownloadCount
+}
+
+// ChapterDownloadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
+type ChapterDownloadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
+	IsDownloaded bool `json:"isDownloaded"`
+}
+
+// GetIsDownloaded returns ChapterDownloadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsDownloaded, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsDownloaded() bool {
+	return v.IsDownloaded
+}
+
+// ChapterDownloadsResponse is returned by ChapterDownloads on success.
+type ChapterDownloadsResponse struct {
+	Chapters ChapterDownloadsChaptersChapterNodeList `json:"chapters"`
+}
+
+// GetChapters returns ChapterDownloadsResponse.Chapters, and is useful for accessing the field via an interface.
+func (v *ChapterDownloadsResponse) GetChapters() ChapterDownloadsChaptersChapterNodeList {
+	return v.Chapters
+}
+
 // ChapterPagesFetchChapterPagesFetchChapterPagesPayload includes the requested fields of the GraphQL type FetchChapterPagesPayload.
 type ChapterPagesFetchChapterPagesFetchChapterPagesPayload struct {
 	Pages []string `json:"pages"`
@@ -14255,12 +14331,18 @@ func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMan
 
 // UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
 type UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
-	IsRead bool `json:"isRead"`
+	IsRead       bool `json:"isRead"`
+	IsDownloaded bool `json:"isDownloaded"`
 }
 
 // GetIsRead returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
 func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
 	return v.IsRead
+}
+
+// GetIsDownloaded returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsDownloaded, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsDownloaded() bool {
+	return v.IsDownloaded
 }
 
 // UpdatesFeedChaptersChapterNodeListPageInfo includes the requested fields of the GraphQL type PageInfo.
@@ -14478,6 +14560,14 @@ func (v *__ChangeExtensionInput) GetId() string { return v.Id }
 
 // GetPatch returns __ChangeExtensionInput.Patch, and is useful for accessing the field via an interface.
 func (v *__ChangeExtensionInput) GetPatch() UpdateExtensionPatchInput { return v.Patch }
+
+// __ChapterDownloadsInput is used internally by genqlient
+type __ChapterDownloadsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __ChapterDownloadsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__ChapterDownloadsInput) GetIds() []int { return v.Ids }
 
 // __ChapterPagesInput is used internally by genqlient
 type __ChapterPagesInput struct {
@@ -15322,6 +15412,52 @@ func ChangeExtension(
 	return data_, err_
 }
 
+// The query executed by ChapterDownloads.
+const ChapterDownloads_Operation = `
+query ChapterDownloads ($ids: [Int!]!) {
+	chapters(filter: {id:{in:$ids}}) {
+		nodes {
+			id
+			user {
+				isDownloaded
+			}
+			manga {
+				id
+				user {
+					downloadCount
+				}
+			}
+		}
+	}
+}
+`
+
+// 章节离开下载队列后查它是下完了还是被移出了，结果形状同 DeleteDownloads。
+func ChapterDownloads(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *ChapterDownloadsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ChapterDownloads",
+		Query:  ChapterDownloads_Operation,
+		Variables: &__ChapterDownloadsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &ChapterDownloadsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The mutation executed by ChapterPages.
 const ChapterPages_Operation = `
 mutation ChapterPages ($chapterId: Int!) {
@@ -15694,7 +15830,7 @@ query DownloadUnreadIds ($ids: [Int!]!) {
 }
 `
 
-// 只查所选作品里未读且尚未下载的话，不触发图源抓取。
+// 只查本地已知章节，不触发图源抓取。
 func DownloadUnreadIds(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -15745,7 +15881,6 @@ query Downloads {
 }
 `
 
-// 下载队列，按 position 排。
 func Downloads(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -16189,7 +16324,6 @@ query History ($first: Int!, $offset: Int!) {
 }
 `
 
-// 历史：读过的章节，最近读的在前，分页取（和网页版一样）。按天、按作品合并在本机做。
 // meta 里有网页版「从历史记录移除」留下的标记，键里带账号 id（见 CurrentUser）。
 func History(
 	ctx_ context.Context,
@@ -16620,7 +16754,6 @@ query MangaDetail ($id: Int!) {
 }
 `
 
-// 详情页：作品信息和全部章节一次取，章节按来源顺序从旧到新。
 func MangaDetail(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -16762,7 +16895,7 @@ fragment LibraryMangaFields on MangaType {
 }
 `
 
-// 按 id 取作品，字段和书库一样，不在书库的也能取到（稍后再看的列表用）。
+// 不在书库的作品也能取到（用于稍后再看列表）。
 func MangasByIds(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -17179,8 +17312,7 @@ query ReadStats ($first: Int!, $offset: Int!, $since: LongString!) {
 }
 `
 
-// 首页「阅读统计」：近 20 周读过的章节（含没读完的，「本周读过」要算），按阅读时间倒序分页取齐。
-// 只要作品、读完没有、什么时候读的；历史里删掉的不算，所以带章节元数据。
+// 历史里删掉的不算，所以带章节元数据（含未读完，用于计算「本周读过」）。
 func ReadStats(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -17255,7 +17387,6 @@ query RecentReads {
 }
 `
 
-// 首页继续阅读：最近读过的章节（按阅读时间倒序），按作品去重。
 // 历史里删掉的记录首页也不显示，所以带章节元数据；读完了要接下一话，所以带第一话未读。
 func RecentReads(
 	ctx_ context.Context,
@@ -17685,7 +17816,7 @@ mutation SetGlobalMetas ($metas: [MetaInput!]!) {
 }
 `
 
-// 一次写多个键（特别关心的多选），一个请求要么都写上要么都没写。
+// 单个请求原子写入多个键。
 func SetGlobalMetas(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -18025,7 +18156,6 @@ query Sources {
 }
 `
 
-// 浏览页：已装扩展提供的图源。
 func Sources(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -18588,6 +18718,7 @@ query UpdatesFeed ($first: Int!, $offset: Int!) {
 			fetchedAt
 			user {
 				isRead
+				isDownloaded
 			}
 			manga {
 				id
@@ -18604,7 +18735,6 @@ query UpdatesFeed ($first: Int!, $offset: Int!) {
 }
 `
 
-// 更新页：书库里的作品最近抓到的章节，新的在前，分页取。
 // inLibraryAt 用来去掉加入书库（或迁移）时一并抓到的旧章节。
 func UpdatesFeed(
 	ctx_ context.Context,
