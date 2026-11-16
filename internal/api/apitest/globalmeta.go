@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// serveGlobalMeta 回答全局元数据的按前缀查、单键写、批量写、批量删，和稍后再看列表按 id 取作品。
-// 和迁移搬标记共用 globalMetas，迁移搬过去的标记在列表里看得到。
+// 与迁移逻辑共用 globalMetas。
 func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) {
 	var response map[string]any
 	switch op {
@@ -106,7 +105,7 @@ func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) 
 	return string(encoded), true
 }
 
-// MetaWrites 是收到的全局元数据写入和删除请求数，预置的不算。
+// 仅统计收到的写入与删除请求数，不含预置数据。
 func (f *Server) MetaWrites() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -8,8 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// downloadSettingsView 是「下载」分栏：上面是本机的离线阅读（settings_offline.go），下面接服务端的下载设置。
-// 读写都走 download_settings.go：它一次只写一组，写完以服务端读回的为准。
+// 读写由 download_settings.go 串行处理，一次仅写一组并以服务端读回为准。
 func (a *app) downloadSettingsView(c *ui.Context) {
 	a.offlineSettings(c)
 
@@ -144,8 +143,7 @@ func formatName(opts [][2]string, mime string) string {
 	return strings.TrimPrefix(mime, "image/")
 }
 
-// conversionRules 一条规则一行：左边源格式，右边目标格式、质量和删除。改哪一处都把整份规则交上去。
-// 服务端规则带超时、请求头这类高级选项时，这里只看不改，免得把它们抹掉。
+// conversionRules：任一改动都会整份提交；服务端规则带超时、请求头等高级选项时只看不改，免得抹掉。
 func (a *app) conversionRules(c *ui.Context, key, hint string, list api.DownloadConversionList, off bool, save func([]api.DownloadConversion)) {
 	t := c.Theme()
 	if list.HasAdvancedOptions {
@@ -237,7 +235,6 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 	}
 	add := ui.ButtonBase(c.Key(key+"-add")).Label("添加一种源格式…").Height(32).Padding(0, 14).Gap(6).Radius(16).
 		AlignItems(ui.Center).AlignSelf(ui.Start).Margin(6, 0, 0, 0).Children(face)
-	// 不是玻璃按钮：水滴的底是按钮此刻的底色，悬停时是悬停色
 	src := popSource{fill: ui.Transparent, glyph: func() { ui.Row(c).Padding(0, 14).Gap(6).AlignItems(ui.Center).Children(face) }}
 	if add.Hovered() {
 		add.Background(fillColor(t))

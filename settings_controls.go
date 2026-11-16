@@ -7,9 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置页「服务端设置」各分栏共用的控件：开关、文字或数字输入、下拉选项、共用说明。
-
-// sharedNote 是共用设置组标题下那行字。旧服务端没有账号，谁都能改。
+// 旧服务端没有账号，所有人都可修改共用设置。
 func sharedNote(c *ui.Context, legacy, canManage bool) {
 	s := "所有连这台服务端的人共用，改了对大家都生效"
 	switch {
@@ -27,7 +25,6 @@ func personalNote(c *ui.Context, legacy bool) {
 	}
 }
 
-// settingSwitch 是右边一个开关的一行，点了返回 true（值由调用方去存）。
 func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {
 	changed := false
 	settingRow(c, label, hint, func() {
@@ -41,7 +38,7 @@ func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {
 	return changed
 }
 
-// textDraft 是输入框里还没保存的字。服务端上的值变了、而用户没动过时跟着变；保存失败字还在。
+// 仅在用户未编辑（text == base）时跟随服务端值更新，保存失败保留输入。
 type textDraft struct{ text, base string }
 
 func (a *app) draftText(key, value string) *textDraft {
@@ -64,14 +61,12 @@ func (a *app) draftText(key, value string) *textDraft {
 
 type textOpts struct {
 	unit, placeholder string
-	width             float32 // 0 时按 wide / 数字给默认宽度
+	width             float32
 	wide, number      bool
-	password          bool // 填新的才替换，留空不改（如 API Key）
+	password          bool // 留空不改，填新值才替换（如 API Key）
 	off               bool
 }
 
-// settingText 是右边一个输入框的一行。改过之后出现「撤销」「保存」，回车也是保存；
-// 点保存时调 save，返回错误就弹提示、字留着。
 func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textOpts, save func(string) error) {
 	d := a.draftText(key, value)
 	commit := func() {
@@ -115,7 +110,6 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	})
 }
 
-// parseCount 读非负整数，错了给一句能看懂的话。
 func parseCount(s, what string) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 0 {
@@ -128,7 +122,6 @@ type settingError struct{ s string }
 
 func (e *settingError) Error() string { return e.s }
 
-// settingPick 是右边一个下拉的一行：选项多时用玻璃菜单，不铺一长排分段。
 func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string)) {
 	shown := value
 	for _, o := range opts {
@@ -145,7 +138,6 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 	})
 }
 
-// pickButton 是下拉按钮：显示选中的那项，点开的菜单从按钮里长出来（choiceMenu）。选项字太长时按钮最宽 240，省略。
 func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, items []menuChoice) {
 	t := c.Theme()
 	face := func() {
@@ -155,7 +147,7 @@ func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, item
 	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label+"："+shown).Height(32).MaxWidth(240).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
 		AlignItems(ui.Center), t, false).Disabled(off).Children(face)
 	if off {
-		// 选了一项后在保存，按钮变成不能点：菜单照样缩回按钮里
+		// 保存中禁用按钮时强制收起菜单
 		b.Opacity(0.45)
 		if m := a.menus[key]; m != nil {
 			m.open = false
@@ -168,7 +160,6 @@ func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, item
 	a.choiceMenu(c, key, b, ui.AnchorTopEnd, label, popSource{glass: true, glyph: glyph}, items)
 }
 
-// settingsSaveState 是一组设置的保存状态：组标题右边转圈，失败时组下面一行红字加重试。
 func saveProblem(c *ui.Context, err string, retry func()) {
 	if err != "" {
 		problemLine(c, err, retry)

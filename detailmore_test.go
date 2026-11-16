@@ -21,7 +21,6 @@ func detailHarness(t *testing.T, chapters int) *harness {
 	return h
 }
 
-// Shift 点选中间所有话；Esc 先关封面放大，再退多选，最后才回书库
 func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	h := detailHarness(t, 6)
 	d := h.a.detail
@@ -51,7 +50,6 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	h.until("回书库", func() bool { return h.a.detail == nil })
 }
 
-// 窗口最窄时多选操作栏不超出内容区
 func TestPickBarFitsNarrowWindow(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.tt.SetSize(860, 700)
@@ -69,7 +67,6 @@ func TestDetailTagSearchesEverywhere(t *testing.T) {
 	h.until("全局搜索", func() bool { return h.a.section == sectionSearch && h.a.search != nil && h.a.search.q == "奇幻" })
 }
 
-// 详情页按钮行只露书库、特别关心和「更多」；稍后再看、迁移、网页收在「更多」里，迁移只对书库里的作品列出。
 func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()

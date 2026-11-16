@@ -43,16 +43,15 @@ func TestOnLeave(t *testing.T) {
 	}
 }
 
-// rig 是测试用的写入器：计时器手动触发，后台结果排进 posts 由测试执行。
 type rig struct {
 	t      *testing.T
 	s      *Syncer
 	mu     sync.Mutex
 	posts  []func()
 	timers []func()
-	saved  []Write // 服务端收到的，按收到的顺序
+	saved  []Write
 	done   []Write
-	gate   chan struct{} // 非 nil 时每次写入要等它放行
+	gate   chan struct{} // 非 nil 时阻塞写入
 }
 
 func newRig(t *testing.T) *rig {
@@ -85,7 +84,6 @@ func newRig(t *testing.T) *rig {
 	return r
 }
 
-// fire 让到目前为止的计时器都到点。
 func (r *rig) fire() {
 	ts := r.timers
 	r.timers = nil
@@ -94,7 +92,6 @@ func (r *rig) fire() {
 	}
 }
 
-// settle 执行后台送回的结果，直到写完 n 个。
 func (r *rig) settle(n int) {
 	r.t.Helper()
 	deadline := time.Now().Add(2 * time.Second)

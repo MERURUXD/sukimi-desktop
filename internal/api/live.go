@@ -43,8 +43,7 @@ const (
 	closeForbidden    = 4403
 )
 
-// Subscribe 订阅 query，每条推送的 data 交给 onData（在后台 goroutine 里调用，界面要用 Window.Update 转回去）。
-// 一直运行到 ctx 结束，或遇到重连解决不了的错误：没有令牌（需重新登录）、查询本身出错、服务端结束了订阅。
+// Subscribe 持续重连直到 ctx 取消或遇到永久错误；onData 在后台 goroutine 中调用。
 func (l *Live) Subscribe(ctx context.Context, query string, vars map[string]any, onData func(json.RawMessage)) error {
 	wait := or(l.RetryInitial, defaultRetryInit)
 	for {
@@ -81,7 +80,6 @@ type wsMessage struct {
 	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
-// once 连一次，返回时连接已关闭。acked 表示这次是否连上过。
 func (l *Live) once(ctx context.Context, query string, vars map[string]any, onData func(json.RawMessage)) (acked bool, err error) {
 	token, err := l.Tokens.AccessToken(ctx)
 	if errors.Is(err, ErrNoToken) {
@@ -223,7 +221,7 @@ func (l *Live) subscriptionError(token, msg string) (bool, error) {
 	return true, &permanentError{fmt.Errorf("订阅出错：%s", firstLine(msg))}
 }
 
-// firstLine 只留错误的第一行，服务端会把整段 Java 调用栈放进消息里。
+// 服务端错误消息会附带整段 Java 调用栈，只保留第一行。
 func firstLine(s string) string {
 	s, _, _ = strings.Cut(s, "\n")
 	return strings.TrimRight(s, "\r")

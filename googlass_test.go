@@ -7,8 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 变形中途会在面板玻璃（navGlass）和自写的粘连玻璃（gooGlass）之间切换，开好时也换回 navGlass；
-// 只剩面板一块时两者得画得一样，不然切换那一下会跳。浅色、深色都比：中间、透镜那圈、亮边、圆角、阴影。
+// 变形收尾时会从 gooGlass 切回 navGlass；只剩面板一块时两者必须像素一致，防止切换跳变。
 func TestGooGlassMatchesPanelGlass(t *testing.T) {
 	fullGlass(t)
 	stripes := []ui.Color{ui.RGB(230, 60, 60), ui.RGB(30, 30, 30), ui.RGB(60, 120, 230), ui.RGB(250, 250, 250)}
@@ -17,7 +16,7 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			th := c.Theme()
 			ui.Box(c).Size(400, 300).Background(th.Background).Children(func() {
-				// 花的底，透镜和模糊的差别才看得出来
+				// 高反差条纹以验证透镜折射与模糊
 				ui.Row(c).Absolute().Left(0).Top(0).Size(400, 300).Children(func() {
 					for i := range 20 {
 						ui.Box(c).Size(20, 300).Background(stripes[i%len(stripes)])

@@ -9,9 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// coverTint 从封面取主色：按色相分 24 档，饱和、不太暗也不太亮的像素分量重，取最重的那档。
-// 封面几乎是灰的（黑白漫画常见）时 ok 为 false，那些地方的强调色照旧用黑白。
-// 在下载封面的后台 goroutine 里算（makeCover），img 是解出来的原图。
+// 从封面提取主色（在 makeCover 后台 goroutine 执行）；黑白漫画等低饱和封面返回 ok=false 以回退主题黑白强调色。
 func coverTint(img image.Image) (hue, sat float32, ok bool) {
 	b := img.Bounds()
 	if b.Empty() {
@@ -25,7 +23,7 @@ func coverTint(img image.Image) (hue, sat float32, ok bool) {
 			r, g, bl, _ := img.At(b.Min.X+(2*gx+1)*b.Dx()/(2*grid), b.Min.Y+(2*gy+1)*b.Dy()/(2*grid)).RGBA()
 			h, s, l := toHSL(float64(r)/0xffff, float64(g)/0xffff, float64(bl)/0xffff)
 			samples++
-			w := s * (1 - math.Abs(2*l-1)) // 灰、近黑、近白的几乎不算
+			w := s * (1 - math.Abs(2*l-1))
 			if w <= 0 {
 				continue
 			}
@@ -53,8 +51,6 @@ func coverTint(img image.Image) (hue, sat float32, ok bool) {
 	return float32(h * 360), float32(ss[top] / weight[top]), true
 }
 
-// coverAccent 是有封面色的地方的强调色和压在上面的字色，照设计稿：
-// 深色模式取浅一档配黑字，浅色模式取深一档配白字。没取到封面色时用主题的黑白。
 func coverAccent(m *manga, t *ui.Theme) (accent, onAccent ui.Color) {
 	if !m.tinted {
 		return t.Accent, t.AccentText
@@ -65,7 +61,6 @@ func coverAccent(m *manga, t *ui.Theme) (accent, onAccent ui.Color) {
 	return hsl(m.hue, min(m.sat+0.15, 0.8), 0.32), ui.Hex("#ffffff")
 }
 
-// coverWash 是「下一话」那行的淡底。
 func coverWash(m *manga, t *ui.Theme) ui.Color {
 	if !m.tinted {
 		return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.1))
@@ -98,7 +93,7 @@ func toHSL(r, g, b float64) (h, s, l float64) {
 	return h, min(s, 1), l
 }
 
-// hsl：h 是 0–360 度，s、l 是 0–1。
+// h ∈ [0, 360)，s, l ∈ [0, 1]。
 func hsl(h, s, l float32) ui.Color {
 	f := func(n float64) uint8 {
 		k := math.Mod(n+float64(h)/30, 12)
@@ -112,19 +107,17 @@ const (
 	flowSampleGrid = 48
 	maxFlowLuma    = 0.72
 	minFlowGap     = 0.1
-	flowSpeed      = 0.5 // 详情页流动速度，对齐网页版 CoverFlow speed=0.5
+	flowSpeed      = 0.5 // 对齐网页版 CoverFlow speed=0.5
 )
 
-// flowPalette 是从封面取出的 4 种主色与权重（开方归一，按亮度从暗到亮排），给详情页流动背景用。
+// colors 与 weights 已开方归一并按亮度升序排列。
 type flowPalette struct {
 	colors  [4][3]float32
 	weights [4]float32
 	ok      bool
 }
 
-// coverPalette 照网页版 palette.ts 的规则从封面取 4 种主色与面积权重：
-// 第一种取面积最大；之后按「面积 × (0.2 + 鲜艳度)」挑与已选色距离 > 0.22 的颜色；
-// 不足 4 种时用明暗变体补齐，限制最大亮度并拉开至少 0.3 的首尾亮度差，流动时才看得出层次。
+// 按网页版 palette.ts 规则提取 4 色与权重，并保证首尾亮度差 ≥ 0.3 以保持流动层次。
 func coverPalette(img image.Image) flowPalette {
 	b := img.Bounds()
 	if b.Empty() {
@@ -145,7 +138,7 @@ func coverPalette(img image.Image) flowPalette {
 			if pa < 0x8000 {
 				continue
 			}
-			// RGBA() 返回预乘 16 位值，还原成 0–255 再按高 4 位分桶
+			// image.Color.RGBA() 返回预乘 16 位值，反预乘后按高 4 位分桶
 			r8 := min(255, (uint64(pr)*255+uint64(pa)/2)/uint64(pa))
 			g8 := min(255, (uint64(pg)*255+uint64(pa)/2)/uint64(pa))
 			b8 := min(255, (uint64(pb)*255+uint64(pa)/2)/uint64(pa))
@@ -312,7 +305,6 @@ func capFlowRGB(rgb [3]float64) [3]float64 {
 	return rgb
 }
 
-// flowCenters 算 4 个色心在流动时刻 flowTime、宽高比 asp 下的李萨如轨道位置。
 func flowCenters(flowTime, asp float32) (p01, p23 [4]float32) {
 	t := float64(flowTime) * 0.26
 	hx, hy := float64(asp)*0.5, 0.5
@@ -331,7 +323,7 @@ func flowCenters(flowTime, asp float32) (p01, p23 [4]float32) {
 	return p01, p23
 }
 
-// paintFlowCPU 在无 GPU 时把流动色块算进小尺寸 RGBA 缓冲，和 flowShader 用同一套公式。
+// 无 GPU 时的 CPU 回退，公式需与 flowShader 保持一致。
 func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -367,11 +359,10 @@ func paintFlowCPU(img *image.RGBA, pal flowPalette, flowTime, asp float32) {
 	}
 }
 
-// flowShaderOnCPU 让没有 GPU 时（测试）也能跑一遍 flowShader。
+// 测试开关：强制在 CPU 上执行 flowShader。
 var flowShaderOnCPU = false
 
-// flowShader 对齐网页版 CoverFlow.tsx 的着色器：4 个色心沿李萨如轨道缓慢游走，
-// 坐标加正弦扭曲后按距离平方反比混色，再加微弱抖动消除 8 位色深色带。
+// 对齐网页版 CoverFlow.tsx：4 色心 IDW 混色，末行哈希抖动用于消除 8 位色带。
 var flowShader = shader.MustCompile(`package main
 
 var C0 vec3

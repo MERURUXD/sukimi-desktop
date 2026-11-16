@@ -9,25 +9,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// source 是服务端上一个图源（已装扩展提供的）。
 type source struct {
 	id, name, lang, icon string
 	ext, version         string
 	latest, nsfw         bool
 }
 
-// local：本地图源（服务端本地文件夹里的漫画），id 是 0，没有扩展。
 func (s source) local() bool { return s.id == "0" }
 
-// extension 是扩展仓库里的一个扩展，状态是服务端上次检查仓库时记下的。
 type extension struct {
 	pkg, name, lang, version, icon string
 	installed, update, nsfw        bool
 }
 
-// browse 是浏览页：图源和扩展两个分段，语言、搜索只在本机筛。
 type browse struct {
-	tab     int // 0 图源、1 扩展
+	tab     int
 	srcLang langFilter
 	extLang langFilter // 只筛可安装的扩展：装上的总要看得到、能卸载
 	query   string
@@ -42,20 +38,18 @@ type browse struct {
 	list  ui.ListState
 	ctrlY float32
 
-	open *sourcePage // 进了哪个图源，nil 是在列表
+	open *sourcePage
 }
 
-// loadState 是一次只读查询的进度。
 type loadState struct {
 	loading, loaded bool
 	err             string
 }
 
-// browseRow 是浏览页列表里的一行：分组标题（title 不空）或一个图源 / 扩展。
 type browseRow struct {
 	title string
 	count int
-	all   bool // 「有更新」那组带「全部更新」
+	all   bool
 	src   *source
 	ext   *extension
 }
@@ -93,7 +87,6 @@ func (a *app) loadExtensions() {
 	})
 }
 
-// langGroup 把图源的语言代码归成几组：中文的各种写法算一组，多语言和本地图源算「多语言」。
 func langGroup(lang string) string {
 	l := strings.ToLower(lang)
 	switch {
@@ -105,7 +98,6 @@ func langGroup(lang string) string {
 	return l
 }
 
-// 语言的中文名；不认识的写代码本身。
 var langNames = map[string]string{"zh": "中文", "ja": "日文", "en": "English", "ko": "韩文", "all": "多语言"}
 
 func langName(g string) string {
@@ -115,7 +107,6 @@ func langName(g string) string {
 	return strings.ToUpper(g)
 }
 
-// langOrder 是分组和语言按钮的顺序：中、日、英在前，其余按代码，多语言最后。
 func langOrder(groups []string) []string {
 	rank := func(g string) int {
 		switch g {
@@ -139,7 +130,6 @@ func langOrder(groups []string) []string {
 	return slices.Compact(groups)
 }
 
-// sourceLangs 是各图源的语言，扩展的只数可安装的（语言筛选只管它们）。
 func (b *browse) sourceLangs() []langCount {
 	ls := make([]string, len(b.sources))
 	for i, s := range b.sources {
@@ -158,8 +148,7 @@ func (b *browse) extLangs() []langCount {
 	return countLangs(ls)
 }
 
-// defaultExtLangs 是扩展语言没选过时的默认值，照网页版：已装扩展的语言加系统语言，
-// 只留可安装的扩展里有的，免得勾上了却什么都看不到。
+// 默认仅预选可安装扩展中存在的语言，避免勾上却无结果（对齐网页版）。
 func (a *app) defaultExtLangs(b *browse) []string {
 	want := slices.Clone(a.sysLangs)
 	for _, e := range b.exts {
@@ -167,7 +156,7 @@ func (a *app) defaultExtLangs(b *browse) []string {
 			want = append(want, e.lang)
 		}
 	}
-	// 系统语言是 zh-Hans-CN、pt-BR 这样的完整标签，整个和去掉地区的都算：pt-BR 对上 pt-br 和 pt
+	// 系统语言带地区后缀（如 pt-BR），需同时匹配完整标签与基础语言代码。
 	var groups []string
 	for _, l := range want {
 		base, _, _ := strings.Cut(l, "-")
@@ -187,8 +176,6 @@ func (b *browse) match(name string) bool {
 	return q == "" || strings.Contains(strings.ToLower(name), q)
 }
 
-// rows 把图源按固定、语言分组，扩展按有更新、已安装、可安装分组。
-// extLangs 是扩展分段当前选中的语言。
 func (b *browse) rows(pins, extLangs []string) []browseRow {
 	var out []browseRow
 	group := func(title string, rows []browseRow, all bool) {
@@ -255,7 +242,6 @@ var (
 	iconRepo   = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>`)
 )
 
-// browseView 整页一个列表：第 0 行标题和给控件留的位置，之后是分组标题和各行，最后是页脚。
 func (a *app) browseView(c *ui.Context) {
 	b := a.openBrowse()
 	if b.open != nil {
@@ -326,7 +312,6 @@ func (a *app) browseView(c *ui.Context) {
 	}).Grow(1)
 }
 
-// primarySmall 是分组标题右边的小主按钮（高 28），黑白。
 func primarySmall(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(label)).Label(label).Height(28).Padding(0, 12).Radius(14).Background(t.Accent).
@@ -337,7 +322,6 @@ func primarySmall(c *ui.Context, label string) ui.Element {
 	return b
 }
 
-// iconTile 是图源、扩展的图标：服务端给的图，没取到前是带首字的色块。
 func (a *app) iconTile(c *ui.Context, path, name string, size, r float32) {
 	t := c.Theme()
 	m := a.iconRef(path)
@@ -352,7 +336,7 @@ func (a *app) iconTile(c *ui.Context, path, name string, size, r float32) {
 	})
 }
 
-// iconRef 是按地址共用的一张小图（图源、扩展图标），借 manga 的封面下载。
+// 借用 manga 封面缓存加载图源/扩展图标。
 func (a *app) iconRef(path string) *manga {
 	if m := a.icons[path]; m != nil {
 		return m
@@ -365,7 +349,6 @@ func (a *app) iconRef(path string) *manga {
 	return m
 }
 
-// nsfwTag 是名字后面的「18+」小标签。
 func nsfwTag(c *ui.Context) {
 	t := c.Theme()
 	ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
@@ -373,7 +356,6 @@ func nsfwTag(c *ui.Context) {
 	})
 }
 
-// sourceRow 是一个图源：点了进图源（热门）；悬停时右边出来「热门」「最新」和图钉，固定了的图钉一直在。
 func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 	t := c.Theme()
 	pinned := slices.Contains(a.cfg.PinnedSources, s.id)
@@ -429,7 +411,7 @@ func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 	row.OnClick(func() { a.openSource(*s, api.FetchSourceMangaTypePopular) })
 }
 
-// togglePin 固定 / 取消固定一个图源。只存在本机设置里，不写服务端。
+// 固定状态仅保存在本机配置，不同步到服务端。
 func (a *app) togglePin(id string) {
 	if i := slices.Index(a.cfg.PinnedSources, id); i >= 0 {
 		a.cfg.PinnedSources = slices.Delete(a.cfg.PinnedSources, i, i+1)
@@ -439,7 +421,6 @@ func (a *app) togglePin(id string) {
 	a.saveConfig()
 }
 
-// extRow 是一个扩展：有更新的是主按钮「更新」，已装的悬停才出「卸载」，没装的是「安装」。
 func (a *app) extRow(c *ui.Context, e *extension) {
 	t := c.Theme()
 	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
@@ -503,11 +484,10 @@ func (a *app) browseBar(c *ui.Context) {
 	stickyBar(c, stuck, b.ctrlY, barGroupW(searchMinW, ctrlH), func(float32) { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
 }
 
-// browseTabs 是控件行的左半：图源 / 扩展分段和语言。
 func (a *app) browseTabs(c *ui.Context, b *browse) {
 	ext := "扩展"
 	if n := b.updates(); n > 0 {
-		ext += " " + strconv.Itoa(n) // 有几个扩展能更新
+		ext += " " + strconv.Itoa(n)
 	}
 	if capsuleTabs(c.Key("tab"), &b.tab, "图源", ext).Label("浏览内容").Shrink(0).Margin(0, 8, 0, 0).Changed() {
 		b.query = ""
@@ -520,7 +500,6 @@ func (a *app) browseTabs(c *ui.Context, b *browse) {
 	}
 }
 
-// browseTools 是右半：搜索；扩展分段多一个仓库按钮。
 func (a *app) browseTools(c *ui.Context, b *browse) {
 	placeholder := "找图源"
 	if b.tab == 1 {

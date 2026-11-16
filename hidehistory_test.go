@@ -28,7 +28,6 @@ func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
 	if h.fake.Requests("HideHistory") != 1 {
 		t.Fatal("没有保存历史隐藏标记")
 	}
-	// 再取一次仍不出现，不能只把画面上的一行删掉。
 	h.a.loadHistory(h.a.history, 0)
 	h.until("重取后仍隐藏", func() bool { return !h.a.history.loading })
 	if h.tt.HasText("虚构作品 1") {

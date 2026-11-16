@@ -12,23 +12,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// backupView 是「备份」分栏的界面状态：手动备份、从文件恢复，和服务端的自动备份设置。
 type backupView struct {
 	ctrl    *backupController
 	loading bool
 	loaded  bool
 	err     string
 	snap    backupSettingsSnapshot
-	saving  string // 正在保存的那一组
+	saving  string
 	failed  string
 	saveErr string
 	retry   func()
 
 	creating bool
-	notice   string // 备份存好了、恢复完了这类一行字
-	problem  string // 备份或恢复失败
+	notice   string
+	problem  string
 
-	// 恢复：先校验文件，确认后才上传恢复。文件路径只在这次恢复里用
 	checking  bool
 	validated *api.ValidatedBackup
 	path      string
@@ -103,7 +101,6 @@ func (a *app) openDialog() func(mygo.OpenDialogOptions) ([]string, error) {
 
 var backupFilter = []mygo.FileFilter{{Name: "Tachiyomi 备份", Extensions: []string{"tachibk"}}}
 
-// createBackup 先问存到哪，再让服务端生成、下载到那个文件。下到一半失败就删掉半截的文件。
 func (a *app) createBackup() {
 	s := a.backupView
 	if s == nil || s.creating || s.checking || s.restoring {
@@ -143,7 +140,6 @@ func (a *app) createBackup() {
 	})
 }
 
-// pickRestoreFile 选文件并让服务端先校验：看缺哪些图源、追踪，确认面板里列出来。
 func (a *app) pickRestoreFile() {
 	s := a.backupView
 	if s == nil || s.creating || s.checking || s.restoring {
@@ -206,7 +202,6 @@ func (a *app) startRestore() {
 	})
 }
 
-// pollRestore 每秒读一次恢复进度，直到成功或失败；成功后重读书库。
 func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
 	s := a.backupView
 	ctx, ctrl := a.sessionCtx, s.ctrl
@@ -390,7 +385,6 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 }
 
-// restoreSheet 是选了备份文件后的确认面板：缺哪些图源和追踪、要不要连设置一起恢复。
 func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 	if !s.sheet || s.validated == nil {
 		return

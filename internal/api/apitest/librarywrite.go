@@ -110,7 +110,6 @@ func (f *Server) libraryIDs() []int {
 	return ids
 }
 
-// SetManga 覆盖虚构作品的资料，不改变入库状态，也不算一次写入。
 func (f *Server) SetManga(id int, m Manga) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -120,7 +119,6 @@ func (f *Server) SetManga(id int, m Manga) {
 	f.mangaState[id] = m
 }
 
-// SetNow 调整假服务端的时钟，测试重复入库和移出后重加。
 func (f *Server) SetNow(now time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -205,7 +203,6 @@ func (f *Server) libraryMangaJSON(id int) string {
 		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName(m.Source), len(chapters))
 }
 
-// sourceName 是假图源 id 对应的名字，没有这个图源时是空的。
 func sourceName(id int) string {
 	for _, source := range FakeSources {
 		if source.ID == id {

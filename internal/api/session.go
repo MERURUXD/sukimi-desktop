@@ -31,7 +31,6 @@ var (
 	ErrBadLogin        = errors.New("用户名或密码不对")
 )
 
-// ServerInfo 是 Probe 查到的服务端信息。
 type ServerInfo struct {
 	Name, Version string
 	Auth          AuthKind
@@ -63,8 +62,7 @@ type Session struct {
 	epoch   int // 每次登录、退出加一；请求发出后会话换了就不重放
 }
 
-// NewSession 建立会话。base 是服务端地址（https://…），auth 来自 Probe。
-// onSignedOut 在续期令牌失效时调用（后台 goroutine 里），可为 nil。
+// onSignedOut 在续期令牌失效时于后台 goroutine 调用，可为 nil。
 func NewSession(base string, auth AuthKind, store TokenStore, onSignedOut func()) *Session {
 	base = strings.TrimRight(base, "/")
 	hc := serverHTTPClient(30 * time.Second)
@@ -95,7 +93,6 @@ func sameOriginURL(a, b *url.URL) bool {
 		a.User == nil && b.User == nil
 }
 
-// Probe 匿名查询服务端版本和登录方式，不需要令牌。
 func Probe(ctx context.Context, base string) (ServerInfo, error) {
 	base = strings.TrimRight(base, "/")
 	c := graphql.NewClient(base+"/api/graphql", serverHTTPClient(15*time.Second))
@@ -123,7 +120,7 @@ func Probe(ctx context.Context, base string) (ServerInfo, error) {
 	return info, nil
 }
 
-// Login 用账号密码换令牌。密码只用这一次，不保存。
+// Login 不保存密码。
 func (s *Session) Login(ctx context.Context, username, password string) error {
 	epoch := s.currentEpoch()
 	r, err := Login(ctx, s.anon, username, password)
@@ -164,7 +161,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 	return nil
 }
 
-// Restore 用保存的续期令牌恢复会话。没有保存或已失效时返回 ErrNoToken，需要登录。
+// Restore 无有效续期令牌时返回 ErrNoToken。
 func (s *Session) Restore(ctx context.Context) error {
 	if s.auth == AuthNone {
 		return nil
@@ -173,7 +170,6 @@ func (s *Session) Restore(ctx context.Context) error {
 	return err
 }
 
-// SignOut 清掉内存和本机保存的令牌。
 func (s *Session) SignOut() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -186,13 +182,12 @@ func (s *Session) signOutLocked() {
 	s.store.Clear()
 }
 
-// AccessToken 返回可用的 access token，快过期时先续期。无登录的服务端返回 ""。
+// AccessToken 在无登录的服务端返回 ""。
 func (s *Session) AccessToken(ctx context.Context) (string, error) {
 	tok, _, err := s.tokenAndEpoch(ctx)
 	return tok, err
 }
 
-// Reject 记下服务端拒绝了 token；还是当前令牌的话作废它，下次重新续期。
 func (s *Session) Reject(token string) {
 	s.rejectAt(token, s.currentEpoch())
 }
@@ -205,8 +200,7 @@ func (s *Session) rejectAt(token string, epoch int) {
 	}
 }
 
-// refresh 换新的 access token。stale 是调用方手里已不能用的令牌：
-// 排队等锁期间别人已经换过了，就直接用新的，不重复续期。
+// refreshAt 在 stale 与当前令牌不同时直接复用后者，避免等锁后重复续期。
 func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (string, error) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
@@ -264,7 +258,6 @@ func (s *Session) setAccess(tok string) {
 	}
 }
 
-// MakeRequest 让 Session 当 graphql.Client 用：带上令牌，令牌失效时续期后重试一次。
 func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *graphql.Response) error {
 	tok, epoch, err := s.tokenAndEpoch(ctx)
 	if err != nil {
@@ -322,7 +315,6 @@ func hasGraphQLResult(data json.RawMessage) bool {
 	return false
 }
 
-// Fetch 带令牌 GET 服务端上的文件（封面、漫画页），path 是服务端给的相对路径。
 func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 	if !strings.HasPrefix(path, "/") {
 		return nil, errors.New("服务端文件路径无效")
@@ -389,7 +381,6 @@ func (s *Session) currentEpoch() int {
 	return s.epoch
 }
 
-// Live 返回用这个会话鉴权的订阅连接。
 func (s *Session) Live() *Live { return &Live{URL: s.base, Tokens: s} }
 
 type bearer struct {
@@ -404,7 +395,7 @@ func (b bearer) Do(r *http.Request) (*http.Response, error) {
 	return b.c.Do(r)
 }
 
-// isUnauthorized 认两种失效：HTTP 401，以及 200 里带 Unauthorized 的 GraphQL 错误（Suwayomi 两种都会发）。
+// Suwayomi 会在 HTTP 200 中以 GraphQL Unauthorized 错误返回鉴权失效。
 func isUnauthorized(err error) bool {
 	if err == nil {
 		return false
@@ -428,7 +419,7 @@ func isHTTPStatus(err error, code int) bool {
 	return errors.As(err, &h) && h.StatusCode == code
 }
 
-// jwtExpiry 读 JWT 里的 exp。只用来安排续期时间，不校验签名。
+// 不校验 JWT 签名，仅读取 exp 安排续期时间。
 func jwtExpiry(tok string) (time.Time, bool) {
 	parts := strings.Split(tok, ".")
 	if len(parts) != 3 {

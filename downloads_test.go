@@ -31,7 +31,6 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 	if !h.tt.HasText("5 话没下完") {
 		t.Error("侧栏「下载」后面没有话数")
 	}
-	// 停在下载页时会接着重取：服务端那边排队的下完了一话
 	q := apitest.FakeQueue(3)
 	q[2].State = "FINISHED"
 	h.fake.SetQueue(q)

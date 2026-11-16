@@ -25,7 +25,7 @@ type Rating struct {
 	Counts [10]int
 }
 
-// HasScore 沿用网页版以正分数判断有无评分的规则；请求失败由 error 表达。
+// HasScore 沿用网页版以正分数判断有无评分的规则。
 func (r Rating) HasScore() bool { return r.Score > 0 }
 
 type Subject struct {
@@ -45,7 +45,7 @@ type Tag struct {
 	Count int
 }
 
-// DisplayName 保留原始简繁，中文名为空时才回退原名。
+// DisplayName 保留原始简繁不做转换。
 func (s Subject) DisplayName() string {
 	if s.NameCN != "" {
 		return s.NameCN
@@ -56,8 +56,7 @@ func (s Subject) DisplayName() string {
 // SearchResult 保留接口顺序及书籍类结果，包含小说、画集和漫画单行本。
 type SearchResult []Subject
 
-// BestMatch 沿用网页版的漫画系列、任意漫画、任意系列优先级。
-// 普通书籍仍可手动选择，但不自动猜作匹配。
+// BestMatch 沿用网页版优先级（漫画系列 > 漫画 > 系列），不自动匹配普通书籍。
 func (r SearchResult) BestMatch() (Subject, bool) {
 	for _, matches := range []func(Subject) bool{
 		func(s Subject) bool { return s.Platform == "漫画" && s.Series },
@@ -73,7 +72,6 @@ func (r SearchResult) BestMatch() (Subject, bool) {
 	return Subject{}, false
 }
 
-// ParseSubjectID 只接受正整数或三个 Bangumi 域名的完整条目 URL，不发请求。
 func ParseSubjectID(input string) (int64, error) {
 	value := strings.TrimSpace(input)
 	if u, err := url.Parse(value); err == nil && u.IsAbs() {

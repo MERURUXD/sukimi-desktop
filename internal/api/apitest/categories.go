@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Category 是假服务端的分类，Meta 用来模拟其他客户端创建的隐藏分类。
+// Meta 用来模拟其他客户端创建的隐藏分类。
 type Category struct {
 	ID              int
 	Name            string
@@ -32,7 +32,6 @@ func (f *Server) initCategories() {
 	f.nextCategoryID = 3
 }
 
-// SetCategories 模拟服务端已有的分类顺序和元数据，不与其他实例共用数据。
 func (f *Server) SetCategories(categories []Category) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -216,14 +215,12 @@ func (f *Server) serveCategoryManagement(op string, vars map[string]any) (string
 	return "", false
 }
 
-// CategoryList 是现在的分类，按顺序排；测试看搁置分类建没建、带没带标记。
 func (f *Server) CategoryList() []Category {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.orderedCategories()
 }
 
-// MangaCategories 是作品现在所在的分类。
 func (f *Server) MangaCategories(id int) []int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

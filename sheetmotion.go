@@ -6,20 +6,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 居中面板（DialogBase）和右键菜单的进出场：没有从哪颗按钮长出来，就照 macOS 的面板，
-// 背景压暗淡进来，面板从小一点、透明弹到原样；关上时整个一起淡出。
-// 关上那一帧它们就不再建了，靠 Exit 留一份拷贝淡出去，不用自己拖着不关。
-// 进场用元素上的动画值（AnimateTo），元素第一次建出来时先跳到起点：一帧可能重建好几次，
-// 「第一帧摆姿势、下一帧弹回」会被同一帧的重建盖掉；动画值是存着的，盖不掉。
+// 退场靠 Exit 留拷贝淡出，关闭当帧即可销毁元素；
+// 进场用 AnimateTo 而非首帧摆 Pose：同一帧可能重建多次，临时 Pose 会被覆盖，动画值持久存储不会丢。
 const (
-	// 11-09 用户嫌慢：幅度小、时间短，一下就到位
 	sheetEnterScale = 0.97
-	sheetEnterY     = 4 // 进场时从下面一点升上来
+	sheetEnterY     = 4
 	menuEnterScale  = 0.95
 )
 
 var (
-	// 弹簧不冲过头，干脆停住
+	// 无过冲弹簧
 	popInSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond}}
 	popInFade   = ui.Animation{Duration: 90 * time.Millisecond, NonMotion: true}
 
@@ -30,12 +26,9 @@ var (
 type popInKey struct{}
 type popInFadeKey struct{}
 
-// sheetDim 是一般面板背后压暗的浓度。
 func sheetDim(t *ui.Theme) float32 { return pickAlpha(t.Dark, 0.35, 0.18) }
 
-// popIn 让 e 从 from 倍大小、往下 rise 的地方弹到原样，同时淡入，返回淡入到多少（0 到 1）；
-// exit 是关上时怎么走。缩放绕 e 的 TransformOrigin。系统要求减少动画时直接出现、直接消失，
-// 连淡入淡出也不要（设置里「减少动画」说的是过渡都停下）。
+// 缩放绕 e 的 TransformOrigin；ReduceMotion 时跳过含淡入淡出在内的全部过渡。
 func popIn(c *ui.Context, e ui.Element, from, rise float32, exit ui.ElementTransition) float32 {
 	if c.Preferences().ReduceMotion {
 		return 1
@@ -61,8 +54,7 @@ func popIn(c *ui.Context, e ui.Element, from, rise float32, exit ui.ElementTrans
 	return a
 }
 
-// sheetEnter 给 DialogBase 的背景压暗 dim（黑色的透明度），并接上进出场。
-// 面板关上时的淡出交给背景的 Exit：面板在背景里面，一起走。
+// 退场淡出挂在 backdrop 上，随其子元素 panel 一同淡出。
 func sheetEnter(c *ui.Context, backdrop, panel ui.Element, dim float32) {
 	a := popIn(c, panel.TransformOrigin(0.5, 0.5), sheetEnterScale, sheetEnterY, ui.ElementTransition{})
 	backdrop.Background(ui.RGBA(0, 0, 0, dim*a))

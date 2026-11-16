@@ -9,25 +9,21 @@ import (
 	"strings"
 )
 
-// 功能名，即键的第二段。
 const (
 	Later    = "later"
 	Favorite = "favorite"
 )
 
-// Prefix 是某账号某功能的键前缀。没登录的服务端上账号 id 是 0，同样适用。
+// 无登录服务端 user 传 0。
 func Prefix(feature string, user int) string {
 	return "sukimi." + feature + "." + strconv.Itoa(user) + "."
 }
 
-// Key 是某账号给某个对象（多是作品 id）打的标记的键。
 func Key(feature string, user, id int) string {
 	return Prefix(feature, user) + strconv.Itoa(id)
 }
 
-// Times 从全局元数据里取出某账号某功能的「对象 id → 时间（秒）」，稍后再看、特别关心的值都是时间。
-// 别的账号的键、别的客户端写坏的键和值直接忽略。解析照网页版的 Number()：
-// 前后空白不算、空串是 0、小数和指数写法也认，所以不比网页版严，网页版列得出的这里也列得出。
+// 键与值按网页版 Number() 解析，避免比网页版更严导致漏认。
 func Times(feature string, user int, metas map[string]string) map[int]int64 {
 	prefix := Prefix(feature, user)
 	out := map[int]int64{}

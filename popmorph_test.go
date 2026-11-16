@@ -12,12 +12,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 筛选面板从按钮里长出来：刚点开时只盖住按钮附近，长好后盖满整块面板；关掉后缩回去、按钮回来。
-// 设 SUKIMI_MORPH_ARTIFACTS 会把每一帧存成图，调手感时看。
+// 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
 func TestFilterPanelGrowsFromButton(t *testing.T) {
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	// 封面有悬停效果，对比前后的图之前都把鼠标挪到顶上的空白处
+	// 封面有悬停效果，截图比对前将指针移至顶部空白处
 	idle := func() { h.tt.Move(600, 40); h.tt.Advance(time.Second) }
 	idle()
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
@@ -41,8 +40,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 变形时的玻璃是自写的着色器，测试里在 CPU 上一个个像素解释着画，一帧要一两秒；
-	// 平时只截下面断言要用的帧，存图看手感时才每帧都截
+	// 玻璃着色器在 CPU 上逐像素解释执行耗时较高，平时只截取断言所需帧
 	needed := map[string]bool{"open-16ms": true, "open-48ms": true}
 	steps := func(name string, at ...int) {
 		t.Helper()
@@ -56,7 +54,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 		}
 	}
 	shot("closed")
-	// 按钮里图标旁边的一点：开头那帧和关完都该是按钮原样，不跳
+	// 采样按钮内图标旁像素，校验开合首尾不跳变
 	btn, ok := h.tt.Find("筛选")
 	if !ok {
 		t.Fatal("找不到筛选按钮")
@@ -76,7 +74,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到筛选面板；界面文字 %q", h.tt.Texts())
 	}
-	// 面板左下角离按钮最远：刚点开时还是书库原样，长好后被面板盖住
+	// 采样离按钮最远的左下角，校验面板从按钮长出而非直接铺满
 	x, y := int(panel.X+30), int(panel.Y+panel.H-30)
 	if !near(frames["open-16ms"], frames["closed"]) {
 		t.Errorf("刚点开那帧按钮就变了样：%v → %v", frames["closed"].RGBAAt(bx, by), frames["open-16ms"].RGBAAt(bx, by))
@@ -111,7 +109,6 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 		t.Error("面板缩回后按钮没恢复原样")
 	}
 
-	// 关到一半又点开：接着开，最后照样开好、能点
 	h.click("筛选")
 	h.tt.Advance(time.Second)
 	idle()

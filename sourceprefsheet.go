@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sourcePrefsSheet 是图源页右上角齿轮打开的设置面板。开关、勾选、单选、多选一改就写；文本要点「保存」。
 func (a *app) sourcePrefsSheet(c *ui.Context) {
 	p := a.sourcePrefs
 	if p == nil || !a.prefsOpen {
@@ -78,7 +77,7 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 		}
 		summary = strings.ReplaceAll(summary, "%s", label)
 	}
-	// inRow：和控件并排时标题占剩下的宽；上下排时不能给 Basis，不然在竖排里变成了高度
+	// inRow 为真时用 Grow(1).Basis(0) 占剩余宽度；竖排时不能设 Basis(0)，否则会压成零高度。
 	text := func(inRow bool) {
 		col := ui.Column(c).MinWidth(0).Gap(2)
 		if inRow {
@@ -102,7 +101,7 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				text(true)
 				want := sourcePreferenceBool(!on)
-				// 开关跟着服务端的值走，点一下按当前值取反写一次
+				// 使用临时变量 shown，使界面状态仅在服务端确认后更新。
 				shown := on
 				if row.kind == sourcePrefSwitch {
 					ui.Switch(c.Key("sw"), &shown).Label(title).Disabled(off).OnClick(func() { save(want) })

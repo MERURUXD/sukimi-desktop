@@ -10,44 +10,43 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-// markState 是当前账号的作品标记（稍后再看等），和网页版共用服务端的全局元数据，键名见 internal/marks。
-// 按功能整批读（按键前缀查），写是一次一键、删是一批；有变化就加 rev，书库缓存和各页据此重算。
+// markState 维护与网页版共用的服务端全局元数据标记（键格式见 internal/marks）；
+// rev 递增驱动派生缓存重算。
 type markState struct {
-	// 当前账号 id。旧服务端没有账号查询时和网页版一样用 0（单用户）；
-	// 别的原因查不到时标记功能都不可用：回落成 0 会写到别的账号的键下
+	// 旧服务端没有账号查询时和网页版一样用 0（单用户）；
+	// 别的原因查不到时标记功能禁用：回落成 0 会误写到其他账号的键下
 	user    *int
 	noUser  bool
 	asking  bool
-	waiting []func() // 等账号查到后再做的读取
+	waiting []func()
 
-	values  map[string]string    // 读过的功能下的全部键
-	loads   map[string]*markLoad // 功能 → 读取状态
-	pending map[string]bool      // 正在写或删的键：按钮置灰，不重复发
+	values  map[string]string
+	loads   map[string]*markLoad
+	pending map[string]bool // 正在写入或删除的键，防止重复提交
 	// 键 → 本机最近一次写成的序号。读取带着发出时的序号，回来时比它新写过的键以本机为准，
 	// 不然写之前发出的读取会把刚写的盖回去
 	wrote map[string]int
 	seq   int
 	rev   int
 
-	times    map[string]map[int]int64 // markTimes 的结果，rev 变了重算
+	times    map[string]map[int]int64
 	timesRev int
-	nsfw     marks.NSFWMarks // nsfwMarks 的结果，rev 变了重算
+	nsfw     marks.NSFWMarks
 	nsfwRev  int
 	// 键 → 排着队或正在发的标签写入数（tags.go 先改本机再发）。不为 0 时重读不盖它，写完再记 wrote
 	inflight map[string]int
-	tags     map[int]marks.TagEdit // tagEdits 的结果，rev 变了重算
+	tags     map[int]marks.TagEdit
 	tagsRev  int
 }
 
 type markLoad struct {
 	busy, ok bool
-	again    bool // 读取途中又要读（如迁移刚搬了标记）：这次回来后再读一遍
+	again    bool // 并发请求读取时标记，本次完成后再重读
 	err      string
 }
 
 var errNoMarkUser = errors.New("还没取得当前账号，无法保存标记")
 
-// loadMarks 重新读某功能的全部标记；头一次先查当前账号。读完调 marksChanged。
 func (a *app) loadMarks(feature string) {
 	m := &a.marks
 	if m.user == nil {
@@ -110,7 +109,6 @@ func (a *app) loadMarks(feature string) {
 	})
 }
 
-// askMarkUser 查当前账号，查到后做 then。查不到就记下，功能不显示；下次读取时再查。
 func (a *app) askMarkUser(then func()) {
 	m := &a.marks
 	m.waiting = append(m.waiting, then)
@@ -142,20 +140,18 @@ func (a *app) askMarkUser(then func()) {
 	})
 }
 
-// legacyServer：服务端没有 user 查询（旧版单用户服务端），判断照网页版 auth.ts 的 isMissingField。
+// 对齐网页版 auth.ts 的 isMissingField，识别旧版无 user 查询的服务端。
 func legacyServer(err error) bool {
 	return missingField.MatchString(err.Error())
 }
 
 var missingField = regexp.MustCompile(`(?i)FieldUndefined|Cannot query field|is undefined`)
 
-// marksReady：某功能的标记读到过，可以显示和改了。
 func (a *app) marksReady(feature string) bool {
 	l := a.marks.loads[feature]
 	return a.marks.user != nil && l != nil && l.ok
 }
 
-// markTimes 是某功能的「作品 id → 时间（秒）」，没读到时是空的。
 func (a *app) markTimes(feature string) map[int]int64 {
 	m := &a.marks
 	if m.times == nil || m.timesRev != m.rev {
@@ -172,28 +168,24 @@ func (a *app) markTimes(feature string) map[int]int64 {
 	return t
 }
 
-// markPending：这部作品的这个标记正在写。
 func (a *app) markPending(feature string, id int) bool {
 	return a.marks.user != nil && a.marks.pending[marks.Key(feature, *a.marks.user, id)]
 }
 
-// setMark 写一个标记；done 在界面线程上调，写成了 err 是 nil。
 func (a *app) setMark(feature string, id int, value string, done func(error)) {
 	a.writeMarks(feature, []int{id}, &value, done)
 }
 
-// setMarks 给一批作品写同一个值，一个请求写完（多选设特别关心）。
 func (a *app) setMarks(feature string, ids []int, value string, done func(error)) {
 	a.writeMarks(feature, ids, &value, done)
 }
 
-// deleteMarks 删一批标记，没有的键服务端照样当成功。
+// 服务端对不存在的键也视为删除成功。
 func (a *app) deleteMarks(feature string, ids []int, done func(error)) {
 	a.writeMarks(feature, ids, nil, done)
 }
 
-// writeMarks：value 为 nil 是删。写成后才改本机的值（和网页版一样不抢先改），
-// 失败时什么都不动，按钮回到原样。
+// value 为 nil 表示删除；不抢先改本机状态，写入成功后再更新本地缓存。
 func (a *app) writeMarks(feature string, ids []int, value *string, done func(error)) {
 	m := &a.marks
 	if m.user == nil {
@@ -207,8 +199,7 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 	a.writeMarkKeys(feature, keys, value, done)
 }
 
-// writeMarkKeys 同 writeMarks，直接给键（NSFW 的键不是「功能.账号.作品」那一种）。
-// 正在写的键跳过；全都在写时什么都不发，也不调 done。
+// 直接按键名批量写删（NSFW 等非标准键格式用）；若所有键均在 pending 中则直接返回且不调用 done。
 func (a *app) writeMarkKeys(feature string, all []string, value *string, done func(error)) {
 	m := &a.marks
 	if m.user == nil {
@@ -273,7 +264,7 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 	})
 }
 
-// marksChanged 在某功能的标记变了以后同步用到它的页面；fetched 表示是重新读的（不是本机写的）。
+// fetched 表示来自远端重读而非本地写入。
 func (a *app) marksChanged(feature string, fetched bool) {
 	switch feature {
 	case marks.Later:

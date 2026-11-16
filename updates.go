@@ -13,56 +13,50 @@ import (
 
 const updatesPage = 60
 
-// pollEvery 是推送断开时查检查进度的间隔；测试里调短。
+// 后台检查更新的轮询间隔；测试中会调短。
 var pollEvery = 3 * time.Second
 
-// updateJob 是服务端检查更新的进度。推送、开始检查的回应和轮询都换算成它。
 type updateJob struct {
 	running     bool
 	done, total int
 }
 
-// update 是更新页里的一话。
 type update struct {
 	id, manga           int
-	name, title, source string // source 是图源名，可能是空的
-	fetched             int64  // 秒
+	name, title, source string
+	fetched             int64 // 秒
 	read                bool
 }
 
-// updates 是更新页：已经取到的章节和检查更新的状态。
 type updates struct {
-	rows      []update // 服务端给的顺序，已去掉加入书库时一并抓到的
-	raw       int      // 服务端给过的条数，下一页从这里接着取
+	rows      []update // 服务端返回顺序，已剔除入库时初始抓取的章节
+	raw       int      // 服务端累计返回的原始条数（含被过滤项），作为下次分页 offset
 	total     int
 	more      bool
 	loading   bool
 	stale     bool
 	err       string
-	gen       int   // 整个重取时加一，之前在路上的下一页作废
-	lastCheck int64 // 毫秒，0 表示还不知道
-	opening   int   // 正在打开的那话，0 表示没有
+	gen       int
+	lastCheck int64 // 毫秒，0 表示未知
+	opening   int
 	list      ui.ListState
-	lines     []feedLine // 这一帧的列表行，按 built 和列数排
-	ctrlY     float32    // 标题下控件那一行上一帧在窗口里的高度，见 updatesBar
+	lines     []feedLine
+	ctrlY     float32
 
-	// 一部同一天出了好几话时合成一组，展开着的那些：键是日子和作品 id（新抓到一话时组里最新那话会变）
+	// 键为「日期#作品 id」，避免新抓取章节改变首话后折叠状态丢失
 	open map[string]*bool
 
-	// 拍平成列表行的结果，按 rev 和日期缓存
 	rev, builtRev int
 	builtDay      string
 	built         []updateDay
 }
 
-// updateDay 是一天抓到的更新：每部一项，项是这部这天各话在 rows 里的下标（新的在前）。
 type updateDay struct {
 	label  string
-	count  int // 一共几话
+	count  int
 	groups [][]int
 }
 
-// subscribe 订阅检查更新的进度。
 func (a *app) subscribe() {
 	live := a.session.Live()
 	gen, ctx := a.gen, a.sessionCtx
@@ -94,7 +88,6 @@ func (a *app) subscribe() {
 	})
 }
 
-// jobChanged 记下检查进度；一轮检查结束时重取更新列表、检查时间和书库。
 func (a *app) jobChanged(j updateJob) {
 	was := a.job != nil && a.job.running
 	a.job = &j
@@ -106,18 +99,16 @@ func (a *app) jobChanged(j updateJob) {
 	}
 }
 
-// roundEnded 在一轮检查结束后重取更新列表、检查时间和书库；新章节的提醒跟着列表走（noticeFeed）。
 func (a *app) roundEnded() {
 	if u := a.updates; u != nil {
 		a.loadUpdates(u, 0, max(updatesPage, u.raw))
 		a.loadLastCheck(u)
 	}
 	a.loadLibrary()
-	a.homeStale() // 读完的作品有了新的一话，回到继续阅读里
+	a.homeStale()
 }
 
-// pollUpdates 在检查进行中定时查进度。推送连着也查：断线重连时可能正好漏了最后一条，
-// 那样会一直显示在检查。
+// 即使推送已连接也定时轮询：断线重连期间可能漏掉结束推送，避免一直卡在「检查中」。
 func (a *app) pollUpdates() {
 	gen, s, ctx := a.gen, a.session, a.sessionCtx
 	time.AfterFunc(pollEvery, func() {
@@ -143,7 +134,6 @@ func (a *app) pollUpdates() {
 	})
 }
 
-// openUpdates 第一次进更新页时取列表、检查时间和有没有正在进行的检查。
 func (a *app) openUpdates() *updates {
 	if a.updates != nil {
 		if a.updates.stale && !a.updates.loading {
@@ -185,7 +175,6 @@ func (a *app) openUpdates() *updates {
 	return u
 }
 
-// loadUpdates 从第 offset 条起取 first 条；offset 为 0 是整个重取，换掉已有的。
 func (a *app) loadUpdates(u *updates, offset, first int) {
 	if offset == 0 {
 		u.gen++
@@ -257,7 +246,6 @@ func (a *app) checkUpdates() {
 	})
 }
 
-// readUpdate 打开更新页里的一话：先取这部的章节，不显示详情页，读完按 Esc 回到更新页。
 func (a *app) readUpdate(u *updates, row update) {
 	if u.opening != 0 {
 		return
@@ -266,15 +254,13 @@ func (a *app) readUpdate(u *updates, row update) {
 	a.readChapterByID(a.mangaRef(row.manga, row.title, ""), row.id, entryKey(entryUpdate, row.id), func() { u.opening = 0 })
 }
 
-// 更新、历史、下载页里的一格作阅读器的入口，后面跟话的 id
 const (
 	entryUpdate   = "upd"
 	entryHistory  = "his"
 	entryDownload = "dl"
 )
 
-// readChapterByID 直接打开 m 的 chapterID 那一话：先取这部的章节，不显示详情页，
-// 读完按 Esc 回到原来那一栏。from 是点的哪个入口（见 readerEntry）。取到之后（不论成败）调 done。
+// 不经详情页直接拉取章节列表并打开指定话；无论成功失败都会调用 done。
 func (a *app) readChapterByID(m *manga, chapterID int, from string, done func()) {
 	if a.libraryWriting {
 		a.message = "正在更新书库，请稍后再试"
@@ -318,7 +304,7 @@ func (a *app) mangaByID(id int) *manga {
 	return nil
 }
 
-// mangaRef 是 id 那部作品：书库里有就用书库的，没有就用一份临时的（同一个会话里按 id 共用，封面只下一次）。
+// 优先返回书库对象，否则在 strays 中按 id 复用临时对象以共享封面缓存。
 func (a *app) mangaRef(id int, title, cover string) *manga {
 	if m := a.mangaByID(id); m != nil {
 		return m
@@ -334,7 +320,7 @@ func (a *app) mangaRef(id int, title, cover string) *manga {
 	return m
 }
 
-// strayFrom 给图源里搜到的、不在书库的作品记上图源：整个图源标了 NSFW 时它们也算。
+// 为非书库临时对象补充 source id，使整源 NSFW 规则可生效。
 func (a *app) strayFrom(m *manga, source string) *manga {
 	if m.source == "" {
 		m.source = source
@@ -342,8 +328,6 @@ func (a *app) strayFrom(m *manga, source string) *manga {
 	return m
 }
 
-// build 把章节按抓取的日子分组，同一天同一部的几话合成一项；
-// 每天里有没读的排前面，同一档保持抓取时间新的在前。
 func (u *updates) build(now time.Time) []updateDay {
 	today := now.Format(time.DateOnly)
 	if u.built != nil && u.builtRev == u.rev && u.builtDay == today {
@@ -375,8 +359,7 @@ func (u *updates) build(now time.Time) []updateDay {
 	return out
 }
 
-// lead 是整页列表里更新各行前面有几项：标题，一行也没有时（载入失败或还没有更新）再加一行提示。
-// 已经有行时载入失败的提示在底部，见 updatesView。
+// 无任何更新行时顶部多占一项显示空/错误提示；已有行时失败提示改在列表底部。
 func (u *updates) lead() int {
 	if len(u.rows) == 0 && (u.err != "" || !u.loading && !u.more) {
 		return 2
@@ -384,7 +367,6 @@ func (u *updates) lead() int {
 	return 1
 }
 
-// unread 数已取到的更新里有几话没读；后面还有没取的页时 more 为真，实际可能更多。
 func (u *updates) unread() (n int, more bool) {
 	for _, r := range u.rows {
 		if !r.read {
@@ -394,7 +376,6 @@ func (u *updates) unread() (n int, more bool) {
 	return n, u.more
 }
 
-// readRank：组里有没读的排 0，全读完排 1。
 func (u *updates) readRank(g []int) int {
 	for _, k := range g {
 		if !u.rows[k].read {
@@ -404,7 +385,6 @@ func (u *updates) readRank(g []int) int {
 	return 1
 }
 
-// dayLabel 是抓取那天：今天、昨天，今年的写月日。
 func dayLabel(sec int64, now time.Time) string {
 	t := time.Unix(sec, 0).In(now.Location())
 	y, m, d := now.Date()
@@ -420,7 +400,6 @@ func dayLabel(sec int64, now time.Time) string {
 	return t.Format("2006 年 1 月 2 日")
 }
 
-// ago 是「多久以前」，给上次检查时间用。
 func ago(t, now time.Time) string {
 	d := now.Sub(t)
 	switch {
@@ -439,11 +418,8 @@ var (
 	iconChevron = lucide(`<path d="m9 6 6 6-6 6"/>`)
 )
 
-// 行悬停时的底色，深浅色都只是一层淡灰
 var rowHover = ui.RGBA(128, 128, 128, 0.1)
 
-// updatesView 和书库一样整页一个列表：第 0 行是标题和给控件留的位置，
-// 之后是可能有的一行提示、按天分组、几列排的各项，最后是底部的转圈或提示。控件在 updatesBar 里。
 func (a *app) updatesView(c *ui.Context) {
 	u, t, now := a.openUpdates(), c.Theme(), c.Now()
 	days := u.build(now)
@@ -456,8 +432,7 @@ func (a *app) updatesView(c *ui.Context) {
 	u.lines = feedLayout(sizes, cols)
 	lead := u.lead()
 	n := lead + len(u.lines) + 1
-	// 快到底时接着取下一页。刚加进书库的长篇，加入时抓到的几十话都不算更新，
-	// 可能占满整页，这时列表是空的也要接着取
+	// 刚入库的长篇初始章节会被过滤，即使当前列表为空也必须继续翻页，直到拿到后续更新或无更多页
 	if _, last := u.list.Visible(); u.more && !u.loading && u.err == "" && last >= n-6 {
 		a.loadUpdates(u, u.raw, updatesPage)
 	}
@@ -473,14 +448,12 @@ func (a *app) updatesView(c *ui.Context) {
 			case k < 0:
 				a.updatesNote(c, u)
 			case k == len(u.lines):
-				// 内容左边和各项里的封面对齐
 				foot := ui.Column(c).Padding(28, shelfRight, 64, pageLeft+feedPad).AlignItems(ui.Start)
 				foot.Children(func() {
 					switch {
 					case u.loading:
 						ui.Spinner(c)
 					case u.err != "" && len(days) > 0:
-						// 接着取的那页失败了：提示放在滚到的底部，标题下面的那行已经滚出去看不见
 						a.loadFailed(c, u)
 					case u.more && u.err == "":
 						ui.Text(c, "滚到底会接着载入更早的更新").FontSize(fontSmall).TextColor(t.TextMuted)
@@ -499,7 +472,6 @@ func (a *app) updatesView(c *ui.Context) {
 	})
 }
 
-// updatesNote 是还没有一行更新时控件行下面的提示：载入失败可以重试，或者还没有更新。
 func (a *app) updatesNote(c *ui.Context, u *updates) {
 	t := c.Theme()
 	note := ui.Column(c).Padding(56, shelfRight, 0, pageLeft+feedPad)
@@ -513,7 +485,6 @@ func (a *app) updatesNote(c *ui.Context, u *updates) {
 	})
 }
 
-// loadFailed 是「更新载入失败」和重试，重试整个重取。
 func (a *app) loadFailed(c *ui.Context, u *updates) {
 	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
 		ui.Text(c, u.err).FontSize(fontBody).Wrap()
@@ -530,12 +501,11 @@ func (a *app) updatesBar(c *ui.Context) {
 	stickyBar(c, stuck, u.ctrlY, 0, func(k float32) { a.updatesStatus(c, u, k) }, func() { a.updatesCheck(c) })
 }
 
-// barStatus 是控件行左边那组只有状态字时的一行：吸住后字不贴着玻璃的圆角，k 是吸住的程度（stickyProgress）。
+// 左端状态行按吸顶进度 k 动态留出内边距，防止文字贴到玻璃胶囊圆角。
 func barStatus(c *ui.Context, k float32) ui.Element {
 	return ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Padding(0, 12*k)
 }
 
-// updatesStatus 是控件行的左半：检查状态。
 func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
@@ -552,9 +522,8 @@ func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
 		if u.lastCheck > 0 {
 			ui.Text(c, "上次检查："+ago(time.UnixMilli(u.lastCheck), c.Now())).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			ui.Text(c, "·").FontSize(fontSmall).TextColor(t.TextMuted)
-			c.After(time.Minute) // 「几分钟前」要跟着走
+			c.After(time.Minute) // 定时刷新「几分钟前」相对时间
 		}
-		// 圆点和侧栏底部服务端那行同一个颜色
 		dot, live := t.TextMuted, "实时推送未连接"
 		if a.live {
 			dot, live = t.Success, "实时推送已连接"
@@ -566,8 +535,6 @@ func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
 	})
 }
 
-// updatesCheck 是右半的主按钮「检查更新」。
-// 这页没有封面色可跟，主按钮用黑白（主题里的强调色就是正文色）。
 func (a *app) updatesCheck(c *ui.Context) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
@@ -575,7 +542,6 @@ func (a *app) updatesCheck(c *ui.Context) {
 	check := ui.ButtonBase(c).Height(ctrlH).Padding(0, 16, 0, 13).Gap(7).Radius(ctrlR).Shrink(0)
 	switch {
 	case running:
-		// 检查中换成禁用的玻璃按钮，跟书库那颗检查更新一样
 		label, bg, fg = "检查中…", ui.Transparent, t.TextMuted
 		glassButton(check, t, false).Disabled(true)
 	case check.Hovered():
@@ -587,8 +553,6 @@ func (a *app) updatesCheck(c *ui.Context) {
 	}).OnClick(a.checkUpdates)
 }
 
-// updateRowView 是一部作品这天的更新，照网页版：一话的直接是那一话；几话的合成一组，
-// 点开往下展开各话。点封面进详情，点一话读那一话。
 func (a *app) updateRowView(c *ui.Context, u *updates, day string, g []int, now time.Time) {
 	first := u.rows[g[0]]
 	slot := "upd" + day + "#" + strconv.Itoa(first.manga)
@@ -603,14 +567,12 @@ func (a *app) updateRowView(c *ui.Context, u *updates, day string, g []int, now 
 	})
 }
 
-// updateMenu 是一格的右键菜单。
 func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) bool {
 	return a.rowMenu(row, slot, title+" 的操作", func() []menuItem {
 		return []menuItem{{label: "查看作品详情", do: func() { a.openDetailFrom(m, sectionUpdate) }}}
 	})
 }
 
-// updateSingle 是这天只出了一话：书名、话名、图源和时间三行。
 func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *manga, slot, at string) {
 	state := "已读"
 	if !ch.read {
@@ -642,8 +604,6 @@ func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
-// updateGroup 是这天出了几话：叠起来的封面带话数，「最新一话 等 N 话 · M 话未读」，
-// 右边的箭头表示能展开；点开在下面列出各话，新的在前（和网页版一样）。
 func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *manga, slot, at string) {
 	t := c.Theme()
 	first := u.rows[g[0]]
@@ -699,7 +659,6 @@ func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *man
 	}
 }
 
-// updateNested 是展开的组里的一话：左边空出封面的宽，话名和时间两行，点了读这一话。
 func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 	t := c.Theme()
 	state := "已读"
@@ -707,7 +666,7 @@ func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 		state = "未读"
 	}
 	at := time.Unix(ch.fetched, 0).Format("15:04")
-	// 读屏名字带上书名：几部都有「第 5 话」，单念话名分不清是哪部的
+	// 读屏标签带书名以区分不同作品的同名章节
 	row := ui.ButtonBase(c.Key(ch.id)).Label(ch.title+" "+ch.name+"，"+state).Padding(6, 14, 6, feedPad).Gap(18).
 		Radius(feedItemR).AlignItems(ui.Center).Justify(ui.Start)
 	if row.Hovered() {
@@ -735,7 +694,7 @@ func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
-// unreadDot 是没读的那个圆点；读过时留出同样的位置，行与行对齐。
+// 已读时保留空白占位以保持各行对齐
 func unreadDot(c *ui.Context, on bool, size float32) {
 	dot := ui.Box(c).Size(size, size).Radius(size / 2).Shrink(0)
 	if on {
@@ -743,7 +702,7 @@ func unreadDot(c *ui.Context, on bool, size float32) {
 	}
 }
 
-// sourceName 是作品的图源名；服务端可能不给图源（图源被卸载了），这时是空的。
+// 图源被卸载时服务端可能返回 nil。
 func sourceName[T any, P interface {
 	*T
 	GetDisplayName() string

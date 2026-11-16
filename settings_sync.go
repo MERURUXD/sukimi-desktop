@@ -11,22 +11,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// syncView 是「同步」分栏的界面状态。读写都交给 syncSettingsController（每次写前复核权限）。
 type syncView struct {
 	ctrl     *syncSettingsController
 	loading  bool
 	loaded   bool
 	err      string
-	saving   string // 正在保存的那一组
-	failed   string // 保存失败的那一组
+	saving   string
+	failed   string
 	saveErr  string
 	retry    func()
 	snap     syncSettingsSnapshot
-	starting bool // 点了立即同步，等服务端跑完
+	starting bool
 	polls    int
 	prev     time.Time // 点同步前那一次的开始时间：读回来还是它，就是新的这次还没记上
 
-	// KOReader 连接表单。密码是用户自己的 KOReader 密码，只在这块内存里，连上就清掉，不写盘不进日志
+	// 密码仅暂存于内存，连接成功后立即清空，不写盘不进日志
 	koAddr, koUser, koPass string
 	connecting             bool
 	koErr                  string
@@ -119,7 +118,7 @@ func (a *app) startSyncNow() {
 	})
 }
 
-// pollSync 隔一会儿读一次上次同步的状态，直到结束；最多看两分钟，之后让用户自己再点。
+// 最多轮询约两分钟（60 次），超时停止以免服务端未更新时无限等待。
 func (a *app) pollSync(delay time.Duration) {
 	s := a.syncView
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
@@ -197,12 +196,12 @@ func (a *app) disconnectKoSync() {
 	})
 }
 
-// syncPollEvery 是立即同步后多久读一次进度；测试调短。
+// 测试会调短此轮询间隔，故设为变量。
 var syncPollEvery = 2 * time.Second
 
 var isoMinutesPattern = regexp.MustCompile(`^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$`)
 
-// isoMinutes 把服务端的 ISO 8601 时长（PT1H、P1D）换成分钟；带小数或秒数不整的认不出，原样显示。
+// 仅解析整天/整小时/整分钟（及 60 倍数秒）的 ISO 8601 时长，其余原样回显。
 func isoMinutes(s string) (int, bool) {
 	m := isoMinutesPattern.FindStringSubmatch(s)
 	if m == nil {
@@ -291,7 +290,6 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		a.saveSync("SyncYomi", api.SyncSettingsPatch{SyncYomiHost: &v}, nil)
 		return nil
 	})
-	// API Key 读不回来：输入框总是空的，填了新的才替换
 	a.settingText(c, "sy-key", "API Key", "读不回来；填新的会替换，留空不改", "", textOpts{password: true, placeholder: "••••••••", off: off}, func(v string) error {
 		if v == "" {
 			return nil

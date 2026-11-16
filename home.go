@@ -10,55 +10,51 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// 首页（用户 11-14 定按「首页模块版」做）：页头是继续阅读，同一张封面重度模糊铺成一条、
-// 穿过侧栏，右上角一张清楚的封面；下面是模块区（homemodules.go）。规则在 internal/home。
 const (
-	homeReads    = 4   // 继续阅读最多几部，‹ 1/4 › 切换
-	homeBannerH  = 440 // 页头那条的高（不算往下淡出的 80），窄窗口 400
+	homeReads    = 4
+	homeBannerH  = 440 // 不含 homeFade
 	homeBannerHN = 400
 	homeFade     = 80
-	homeArtW     = 330 // 右上角清楚封面的宽（3:4），窄窗口 300
+	homeArtW     = 330
 	homeArtWN    = 300
-	homeTextW    = 460 // 继续阅读那一栏最宽
-	homeBarW     = 380 // 进度那一行最宽
+	homeTextW    = 460
+	homeBarW     = 380
 )
 
-// homePage 是首页的状态。书库、稍后再看的数据直接用 app 上的，这里只有继续阅读要单独取的最近阅读。
 type homePage struct {
-	reads   []homeRead // 继续阅读，最近读的在前
-	anyRead bool       // 有没删掉的阅读记录：没有继续阅读时分「还没开始读」和「都读完了」
+	reads   []homeRead
+	anyRead bool // 区分「还没开始读」与「都读完了」
 	loaded  bool
 	loading bool
 	err     string
-	gen     int  // 重取时加一，之前在路上的作废
-	stale   bool // 读过、标过已读，下次进首页重取
-	user    *int // 当前账号，历史里删掉的记录按它认；nil 是查不到，不藏
-	cur     int  // 页头在显示第几部
-	opening int  // 正在打开的那话
+	gen     int
+	stale   bool // 进度或历史变更后标记，下次进首页重取
+	user    *int // 过滤历史隐藏记录用；nil 表示未查到，不隐藏
+	cur     int
+	opening int
 	seed    string
-	batch   int      // 随机推荐换了几批
-	wide    bool     // 上一帧模块区排得下两列；页头的高也跟着它
-	barW    float32  // 进度那一行的宽：窄窗口里收短，右端不压到右上角那张清楚的封面
-	keys    []string // 这一帧列表里各项的键，和 homeView 画的一一对应
-	editing bool     // 编辑首页：只在这一次停在首页时有，离开首页就收（app.view）
+	batch   int
+	wide    bool    // 上一帧模块区是否双列，页头高度据此联动
+	barW    float32 // 窄窗口收短以避免与右上角封面重叠
+	keys    []string
+	editing bool // 仅当前停留有效，离开首页即重置
 	week    homeWeek
 	stats   homeStats
 	list    ui.ListState
 	scroll  ui.ScrollState
 }
 
-// homeRead 是继续阅读的一部。作品按 id 每帧去书库里找（mangaRef）：最近阅读可能比书库先到。
+// 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
 type homeRead struct {
 	home.Reading
 	title, cover, source string
-	meta                 string // 作者 · 图源 · 状态
+	meta                 string
 	at                   int64
 }
 
 func (a *app) openHome() *homePage {
 	if p := a.homePage; p != nil {
 		w := &p.week
-		// 过了零点，这一周换了一天：重取更新，格子也挪一天
 		if w.asOf != 0 && w.asOf != home.WeekStart(a.now) {
 			p.stale = true
 		}
@@ -67,13 +63,13 @@ func (a *app) openHome() *homePage {
 		case p.stale && !p.loading && !w.loading:
 			a.loadHome(p)
 		case !p.stale && w.want != home.Since(a.now, w.monthSeen):
-			// 头一次换到月视图：起点提前到月历第一格，只重取更新；取坏了不在这里一直重试，等用户点重试
+			// 首次切入月视图时将起点提前至月初，仅触发一次以免失败时死循环重试
 			a.loadWeek(p)
 		}
 		a.homeLazy(p)
 		return p
 	}
-	// 随机推荐每次启动换一个种子，同一次运行里切走再回来还是同一批（网页版每次打开页面换种子）
+	// 单次运行内保持同一种子（网页版每次打开页面换种子）
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36)}
 	p.list.Key = func(i int) any {
 		if i < len(p.keys) {
@@ -88,7 +84,6 @@ func (a *app) openHome() *homePage {
 	return p
 }
 
-// loadHome 取最近阅读和这一周的更新；头一次先查当前账号，历史里删掉的记录要按它认。
 func (a *app) loadHome(p *homePage) {
 	p.gen++
 	gen := p.gen
@@ -158,7 +153,7 @@ func (p *homePage) fill(r *api.RecentReadsResponse, user *int, now int64) {
 			meta: joinDot(deref(mg.Author), sourceName, mangaStatus[mg.Status]),
 		})
 	}
-	// 重取后还停在同一部上：在第 3 部点了继续阅读，读完回来它排到了最前，页头跟着它走
+	// 刷新后跟随此前正在看的作品，即使排序位置已前移
 	p.cur = max(0, slices.IndexFunc(p.reads, func(r homeRead) bool { return r.Manga == was.Manga }))
 }
 
@@ -166,7 +161,6 @@ func (a *app) homeManga(r homeRead) *manga {
 	return a.strayFrom(a.mangaRef(r.Manga, r.title, r.cover), r.source)
 }
 
-// current 是页头正在显示的那一部；没有继续阅读时 ok 为假。
 func (p *homePage) current() (homeRead, bool) {
 	if p == nil || len(p.reads) == 0 {
 		return homeRead{}, false
@@ -189,7 +183,6 @@ func (a *app) homeView(c *ui.Context) {
 	}
 	p.barW = min(homeBarW, max(box.LayoutBounds().W-artW-24-pageLeft, 200))
 	rows := a.homeRows(p, max(w, 0), cols)
-	// 列表的每一项：页头、模块的一行行、编辑时藏起来的那排，最底下是「编辑首页」
 	type item struct {
 		key  string
 		view func()
@@ -219,7 +212,6 @@ func (a *app) homeView(c *ui.Context) {
 	})
 }
 
-// homeHero 是页头左边那一栏：继续阅读，或者还没有可接着读的时候的引导。
 func (a *app) homeHero(c *ui.Context, p *homePage) {
 	t := c.Theme()
 	ui.Column(c).Margin(28, 0, 0, 0).MaxWidth(homeTextW).Gap(8).Children(func() {
@@ -227,7 +219,7 @@ func (a *app) homeHero(c *ui.Context, p *homePage) {
 		switch {
 		case ok:
 			a.homeReading(c, p, r)
-			// 重取失败时留着上次的，但得说出来：stale 已经清掉，不点重试就一直是旧的
+			// 刷新失败时仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
 			if p.err != "" {
 				ui.Row(c).Gap(10).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, p.err).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
@@ -303,7 +295,6 @@ func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead) {
 	})
 }
 
-// homeSwitcher 是「详情」后面切「也在读」的 ‹ 1/4 ›：不加底，悬停才铺一层灰，首尾相接。
 func (a *app) homeSwitcher(c *ui.Context, p *homePage) {
 	n := len(p.reads)
 	step := func(d int) { p.cur = ((p.cur+d)%n + n) % n }
@@ -325,7 +316,6 @@ func (a *app) homeSwitcher(c *ui.Context, p *homePage) {
 	})
 }
 
-// homeContinue 打开继续阅读的那一话：和历史一样先取这部的章节，读完按 Esc 回到首页。
 func (a *app) homeContinue(p *homePage, r homeRead) {
 	if p.opening != 0 {
 		return
@@ -335,7 +325,6 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 	a.readChapterByID(m, r.Target.Chapter.ID, entryKey(entryHome, m.id), func() { p.opening = 0 })
 }
 
-// homeNothing 是没有可接着读的时候：不铺大图，给去书库、去浏览的入口。
 func (a *app) homeNothing(c *ui.Context, p *homePage) {
 	t := c.Theme()
 	title, hint := "还没开始读", "在书库里挑一部开始读，读到一半的会出现在这里"
@@ -355,9 +344,6 @@ func (a *app) homeNothing(c *ui.Context, p *homePage) {
 	})
 }
 
-// homeBackdrop 是页头那一条：同一张封面放大重度模糊铺满窗口宽（侧栏底下也有），右上角一张清楚的，
-// 左边压一层底色让字看得清，往下淡回底色。跟着页面一起滚。和 detailBackdrop 一样套在零高度的盒子里，画在页面底下。
-// w 是窗口宽。
 func (a *app) homeBackdrop(c *ui.Context, w float32) {
 	p := a.homePage
 	r, ok := p.current()
@@ -386,15 +372,13 @@ func (a *app) homeBackdrop(c *ui.Context, w float32) {
 	}
 	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
 		ui.Box(c).Absolute().Top(top).Left(0).Right(0).Height(bandH).Clip().IgnoreInput(true).Children(func() {
-			// 模糊图比那一条大一圈（同设计稿：宽 120%、高 160%，居中）。σ 64 的模糊画在缩小四倍的盒子里再放大回来：
-			// 模糊要先把整块画进一张位图，整窗口宽的位图每帧重画太浪费，缩小后只有十六分之一
+			// 在 1/4 缩小盒中做模糊再放大，将每帧模糊位图开销降至 1/16
 			bw, bh := 1.2*w/homeBlurShrink, 1.6*bandH/homeBlurShrink
 			ui.Box(c).Absolute().Left(w/2-bw/2).Top(bandH/2-bh/2).Size(bw, bh).
 				Transform(ui.Scaling(homeBlurShrink, homeBlurShrink)).Blur(64 / homeBlurShrink).Opacity(0.95).
 				Children(func() { ui.Image(c, img).Fill().Fit(ui.Cover) })
-			// 清楚的那张往左、往下淡出，侧栏底下只剩模糊的。淡出用着色器效果在显卡上乘，不用渐变遮罩：
-			// 遮罩（多层 Masks 和带遮罩的裁剪）都先在 CPU 上画成一张遮罩图，缓存按盒子落在像素格里的小数位置记，
-			// 滚轮滑动时每帧都落在新位置，每帧重画再传纹理，真显卡上页头露着时一帧多出近十毫秒（TestHomeScrollKeepsHeroMask）
+			// 用着色器在 GPU 乘透明梯度而不用渐变遮罩：后者会按像素小数偏移键在 CPU 每帧重绘遮罩并上传纹理，
+			// 滚动时每帧增耗近 10ms（见 TestHomeScrollKeepsHeroMask）
 			ui.Box(c).Absolute().Top(0).Right(0).Size(artW, bannerH).Effect(homeArtFade.Effect(shader.Options{})).
 				Children(func() { a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false) })
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
@@ -407,7 +391,6 @@ func (a *app) homeBackdrop(c *ui.Context, w float32) {
 
 const homeBlurShrink = 4
 
-// 页头清楚封面的两道淡出：左边 0–34% 由透明到实，底部最后 42% 由实到透明（原先两道渐变遮罩的 0.34 与 0.58–1），两道相乘
 var homeArtFade = shader.MustCompile(`package main
 
 func ColorEffect(pos vec2, color vec4) vec4 {

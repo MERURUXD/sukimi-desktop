@@ -7,16 +7,14 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 )
 
-// noticeChapters 是新章节通知的 id：逐部发的后面跟作品 id，合成一条的就是它本身。点了进「更新」。
 const noticeChapters = "new-chapters"
 
-// 这么多部以内逐部通知，再多合成一条：一次查出十几部时不刷屏
+// 超过此数量合并为一条汇总通知，避免刷屏。
 const noticeEach = 3
 
 type chapterNotice struct{ id, title, body string }
 
-// chapterNotices 把 rows（新的在前）里 since 之后抓到、还没读的章节写成通知。
-// 在别处读过的不提醒。
+// rows 须按抓取时间降序排列（新的在前）。
 func chapterNotices(rows []update, since int64) []chapterNotice {
 	type group struct {
 		first update
@@ -54,8 +52,7 @@ func chapterNotices(rows []update, since int64) []chapterNotice {
 	return out
 }
 
-// noticeFeed 在更新列表整个重取之后调用：比基线新的章节发通知，基线挪到 newest（这一页里最新的抓取时间，秒）。
-// 开机、一轮检查结束、断线重连都会重取列表，所以只挂在这一处。
+// 仅挂在全量重取列表之后（开机、检查结束、重连均经此），newest 为秒级时间戳。
 func (a *app) noticeFeed(rows []update, newest int64) {
 	// 检查到一半时先不算：这一轮结束还会重取，到时一起提醒
 	if a.job != nil && a.job.running {
@@ -82,16 +79,13 @@ func (a *app) noticeFeed(rows []update, newest int64) {
 	}
 }
 
-// noticeClicked 在点了系统通知之后调用（窗口已经叫出来）。新章节的通知进「更新」；
-// 正在阅读器里或还没登录时不动，只是把窗口叫出来。
 func (a *app) noticeClicked(id string) {
 	if strings.HasPrefix(id, noticeChapters) && a.screen == screenMain {
 		a.section = sectionUpdate
 	}
 }
 
-// catchUp 在推送断过又连上之后调用：断着的时候（睡眠、断网）服务端可能自己查完了一轮，
-// 结束的那条推送收不到。检查时间变了就当一轮结束处理。
+// 推送断线期间服务端可能已自发完成一轮更新检查，重连后靠对比检查时间补查。
 func (a *app) catchUp() {
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {

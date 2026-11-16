@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// readerHarness 用 3 话、每话 3 页的假书库，按 mode 打开第 manga 部的 row 那一行。
 func readerHarness(t *testing.T, mode string, manga int, row string) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -76,7 +75,6 @@ func TestJumpChapterButtons(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 2 话 · 已读")
 	h.click("下一话")
 	h.until("跳到第 3 话", func() bool { return h.at("第 3 话", "1 / 3") })
-	// 最后一话的「下一话」还在，只是点不动
 	h.click("下一话")
 	h.tt.Frame()
 	if !h.at("第 3 话", "1 / 3") || len(h.a.reader.fetching) != 0 {
@@ -86,7 +84,6 @@ func TestJumpChapterButtons(t *testing.T) {
 	h.until("跳回第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
 }
 
-// 右到左时底栏两头对调：下一话在左边，和往左翻是下一页一致。
 func TestNextChapterButtonSidesFollowDirection(t *testing.T) {
 	for _, c := range []struct {
 		mode     string
@@ -99,7 +96,6 @@ func TestNextChapterButtonSidesFollowDirection(t *testing.T) {
 		if (next.X < prev.X) != c.nextLeft {
 			t.Errorf("%s：下一话在 x=%v，上一话在 x=%v", c.mode, next.X, prev.X)
 		}
-		// 进度也跟着反过来：右到左时第 1 页那段在最右边
 		first, _ := h.tt.Find("跳到第 1 页")
 		last, _ := h.tt.Find("跳到第 3 页")
 		if (first.X > last.X) != c.nextLeft {
@@ -108,7 +104,6 @@ func TestNextChapterButtonSidesFollowDirection(t *testing.T) {
 	}
 }
 
-// 一话页数太多时分段点不准，换成滑条，右到左时从右往左。
 func TestManyPagesUseSlider(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 1, segMax+1
@@ -136,7 +131,6 @@ func TestProgressSegmentJumpsToPage(t *testing.T) {
 func TestStripRunsIntoNextChapter(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	r := h.a.reader
-	// 一话只有 3 页，一打开就快到末尾了，下一话先接上
 	h.until("接上第 2 话", func() bool { return len(r.pages) >= 6 })
 	r.list.ScrollToEnd()
 	h.until("滚到底进了后面的话", func() bool { return r.pages[r.index].ch >= 1 && r.mode == "strip" })
@@ -188,7 +182,7 @@ func TestPagedZoomDragAndReset(t *testing.T) {
 	}
 	h.tt.Pinch(500, 400, 2)
 	h.tt.Frame()
-	// 假漫画页是竖的，放大后上下超出窗口，能上下拖
+	// 假漫画页为竖图，放大后竖向溢出可拖动
 	before := r.panY
 	h.tt.Press(500, 400)
 	h.tt.Move(500, 350)
@@ -213,7 +207,6 @@ func TestWheelTurnsPages(t *testing.T) {
 	h.until("滚轮往下是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
 }
 
-// 方向键和分页 / 长条按钮都记进设置；从长条点回「分页」还是原来的方向。
 func TestModeAndDirectionButtonsSave(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
 	saved := func() string { return loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json")).Reading }
@@ -227,7 +220,6 @@ func TestModeAndDirectionButtonsSave(t *testing.T) {
 	if got := saved(); got != "strip" {
 		t.Errorf("长条没记住：%q", got)
 	}
-	// 长条时方向键点不动
 	h.click("左到右")
 	h.tt.Frame()
 	if h.a.reader.mode != "strip" {
@@ -240,7 +232,6 @@ func TestModeAndDirectionButtonsSave(t *testing.T) {
 	}
 }
 
-// 关掉再打开还是长条；这时点「分页」回到上次分页用的方向。
 func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click("长条")
@@ -260,7 +251,6 @@ func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
 	h.until("回到分页", func() bool { return h.a.reader.mode == "ltr" })
 }
 
-// 鼠标停在顶栏、底栏或窗口按钮上不动，栏不藏。
 func TestReaderBarsStayWhileHovered(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.until("底栏", func() bool { return h.tt.HasText("预加载 3 页") })
@@ -288,7 +278,6 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 	if !h.tt.HasText("第 1 话 · 在读") || !h.tt.HasText("第 3 话 · 未读") {
 		t.Errorf("菜单项不对：%q", h.tt.Texts())
 	}
-	// 新的在上
 	if c3, _ := h.tt.Find("第 3 话 · 未读"); func() bool { c1, _ := h.tt.Find("第 1 话 · 在读"); return c3.Y > c1.Y }() {
 		t.Error("最新的一话不在最上面")
 	}
@@ -304,7 +293,6 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 	}
 }
 
-// 弹层开着时 Esc 先关弹层，点外面只关弹层、不翻页；开着时顶栏不自动藏。
 func TestReaderPopoversCloseFirst(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click("换话")
@@ -314,7 +302,6 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 	if h.a.screen != screenReader || h.tt.HasText("第 1 话 · 在读") {
 		t.Fatalf("Esc 没先关菜单：界面 %v，文字 %q", h.a.screen, h.tt.Texts())
 	}
-	// 菜单开着时直接点「阅读设置」，一下就换成设置面板
 	h.click("换话")
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 1 话 · 在读") })
 	h.click("阅读设置")
@@ -323,7 +310,7 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 	if !h.tt.HasText("返回") {
 		t.Error("设置面板开着，顶栏藏起来了")
 	}
-	h.tt.ClickAt(900, 400) // 左到右时点右边本来是下一页
+	h.tt.ClickAt(900, 400)
 	h.tt.Frame()
 	if h.tt.HasText("翻页回到整页") {
 		t.Error("点外面没关设置面板")
@@ -337,7 +324,7 @@ func TestSettingsPanelAdjustsStripWidth(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.click("阅读设置")
 	h.until("设置面板", func() bool { return h.tt.HasText("长条宽度") && h.tt.HasText("50%") })
-	// 滑条在「长条宽度」那行字下面，按在最左端是最窄
+	// 滑条位于标签下方
 	label, _ := h.tt.Find("长条宽度")
 	h.tt.ClickAt(label.X+1, label.Y+label.H+16)
 	h.tt.Frame()
@@ -353,7 +340,7 @@ func TestStripScrollsWithWheel(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
-	// 鼠标滚轮一格要滑一会儿才到，得让时间走
+	// 滚轮平滑滚动需要推进时间才完成
 	for range 3 {
 		h.tt.Wheel(500, 400, 0, 300)
 		h.tt.Advance(500 * time.Millisecond)
@@ -366,7 +353,7 @@ func TestStaleChapterResultIsDropped(t *testing.T) {
 	r := h.a.reader
 	h.click("上一话")
 	h.until("换成第 1 话", func() bool { return h.at("第 1 话", "1 / 3") && len(r.fetching) == 0 })
-	// 模拟换话之前发出的「接上第 3 话」晚到：这时只有第 1 话，后面不能直接接第 3 话
+	// 模拟换话前发出的预取第 3 话在切回第 1 话后晚到
 	r.pages = r.pages[:3]
 	h.a.fetchChapter(r, 2, joinAppend)
 	h.until("晚到的结果处理完", func() bool { return len(r.fetching) == 0 })
@@ -389,7 +376,6 @@ func TestLastChapterNoticeClearsOnTurnBack(t *testing.T) {
 
 func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	// 条漫：一页比好几屏还高
 	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 1, 10, 400, 8000
 	h.a.cfg.Reading = "strip"
 	h.connect()
@@ -401,7 +387,6 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 	if r.pages[ahead].loading || r.pages[ahead].image != nil {
 		t.Fatalf("还没滚就载入了第 %d 页", ahead+1)
 	}
-	// 在第一页里往下滚，直到第二页露出来：第一张没变，但该多预载一页了
 	for range 100 {
 		if _, last := r.list.Visible(); last >= 1 {
 			break
@@ -415,8 +400,7 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 	}
 }
 
-// 换话菜单从换话钮里长出来；长好后鼠标还停在按钮上，按钮的提示不能冒出来把菜单顶掉
-// （mygo 里提示一出来，挂在同一个按钮上的弹层就不画了）。
+// 验证弹层展开且指针悬停在锚点按钮上时，Tooltip 不会把弹层顶掉（mygo 限制）。
 func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
@@ -429,7 +413,6 @@ func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 		t.Fatalf("换话菜单没开着：%q", h.tt.Texts())
 	}
 	img := h.tt.Image()
-	// 菜单是一块浅色玻璃，跟阅读器的底色分得开
 	in, out := img.RGBAAt(int(item.X+item.W/2), int(item.Y+item.H/2)), img.RGBAAt(500, 500)
 	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
 	if d(in.R, out.R)+d(in.G, out.G)+d(in.B, out.B) < 9 {

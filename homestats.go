@@ -10,8 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 首页「阅读统计」：本周读完几话、读过几部、连续几天，和近 20 周每天读完几话的深浅方格。
-// 服务端只记每话最后一次读的时间，规则在 internal/home/stats.go。
+// 服务端仅记录每话最后一次阅读时间（规则见 internal/home/stats.go）。
 const (
 	heatCell   = 14
 	heatGap    = 3
@@ -19,17 +18,15 @@ const (
 	heatLegend = 12
 )
 
-// heatAlpha 是热力图五档的墨色透明度（同设计稿 HEAT_A）。
 var heatAlpha = [5]float32{0.07, 0.22, 0.4, 0.62, 0.9}
 
-// statsPage 是阅读统计一页取几话；20 周的要取齐，测试里调小测翻页。
+// 分页大小，测试可调小以验证翻页。
 var statsPage = 1000
 
-// homeStats 是阅读统计的数据。只在模块没藏起来时取（homeLazy），取的途中、取坏了都留着上一份。
 type homeStats struct {
 	reads   []statRead
-	gen     int // 为哪一轮首页取的（homePage.gen）：首页重取了它也跟着重取
-	seq     int // 每取一次加一，之前在路上的作废
+	gen     int // 关联 homePage.gen，首页重取时跟随重取
+	seq     int
 	loaded  bool
 	loading bool
 	err     string
@@ -38,7 +35,7 @@ type homeStats struct {
 	sumKey  statsKey
 }
 
-// statRead 是取回来的一话，带着历史里删掉它的标记：当前账号要等继续阅读那边查到，所以算的时候再认。
+// 需等继续阅读查到当前 user 后才能识别隐藏标记，故延后至汇总时过滤。
 type statRead struct {
 	home.StatRead
 	hides []hideMark
@@ -46,15 +43,12 @@ type statRead struct {
 
 type statsKey struct {
 	rev  int
-	day  int // 年 × 1000 + 一年里第几天
+	day  int
 	user int
 }
 
-// homeShows：这个模块没被藏起来。藏起来的不取数据。
 func (a *app) homeShows(id string) bool { return !slices.Contains(a.homeLayout().Hidden, id) }
 
-// homeLazy 取只在模块露出来时才要的数据：首页每一轮重取（homeStale、过了零点）阅读统计跟着取一次，
-// 之后才把模块加回来的，加回来那一帧取；下载队列和下载页同一份，露着就接着轮询（scheduleDownloads）。
 func (a *app) homeLazy(p *homePage) {
 	if a.homeShows("stats") && p.stats.gen != p.gen {
 		a.loadStats(p)
@@ -64,7 +58,6 @@ func (a *app) homeLazy(p *homePage) {
 	}
 }
 
-// loadStats 从热力图第一格零点起按阅读时间倒序一页页取齐。
 func (a *app) loadStats(p *homePage) {
 	st := &p.stats
 	st.seq++
@@ -114,7 +107,6 @@ func (a *app) loadStats(p *homePage) {
 
 var errStatsIncomplete = errors.New("阅读统计没取全，请重试")
 
-// homeStatsSum 是这一帧的统计；数据、日子、当前账号都没变时用上次算好的。历史里删掉的不算（同网页版档案）。
 func (a *app) homeStatsSum(p *homePage) home.Stats {
 	st := &p.stats
 	key := statsKey{st.rev, a.now.Year()*1000 + a.now.YearDay(), -1}
@@ -133,11 +125,10 @@ func (a *app) homeStatsSum(p *homePage) home.Stats {
 	return st.sum
 }
 
-// statsBlock：近 20 周一话都没读过就不出现。
 func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 	st := &p.stats
 	const meta = "按读完的章节算"
-	// 取坏了总要留着重试：空结果重取失败时 gen 已更新，回到首页也不会自己再取
+	// 空结果后若重取失败须保留重试入口：此时 gen 已更新，切回首页不会自动再取
 	var sum home.Stats
 	if st.loaded {
 		sum = a.homeStatsSum(p)
@@ -173,7 +164,6 @@ func statsView(c *ui.Context, s home.Stats, w float32) {
 			statFigure(c, s.WeekWorks, "部", "本周读过")
 			statFigure(c, s.Streak, "天", "连续在读")
 		})
-		// 窗口很窄、一列也放不下 20 周时方格跟着缩，不出横向滚动
 		cell := float32(heatCell)
 		if full := float32(home.HeatWeeks*heatCell + (home.HeatWeeks-1)*heatGap); w > 0 && w < full {
 			cell = max(6, (w-(home.HeatWeeks-1)*heatGap)/home.HeatWeeks)
@@ -190,7 +180,6 @@ func statsView(c *ui.Context, s home.Stats, w float32) {
 	})
 }
 
-// statFigure 是一个数：大号数字、旁边的单位，下面一行说明。读屏念成「本周读完 23 话」。
 func statFigure(c *ui.Context, n int, unit, label string) {
 	t := c.Theme()
 	ui.Column(c).Gap(2).Label(label + " " + strconv.Itoa(n) + " " + unit).Children(func() {
@@ -202,7 +191,7 @@ func statFigure(c *ui.Context, n int, unit, label string) {
 	})
 }
 
-// heatMap 是近 20 周的方格，一列一周、周一在上，整块画成一张图：140 个盒子每帧排版太浪费，读屏也只要一句话。
+// 用单次 Draw 自绘以省去 140 个独立盒子的每帧排版开销。
 func heatMap(c *ui.Context, s home.Stats, cell float32) ui.Element {
 	t := c.Theme()
 	var ink [5]ui.Color

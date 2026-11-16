@@ -24,7 +24,7 @@ import (
 	"sync"
 )
 
-// Chapter 是清单里的一话。作品的章节整份都记着（不只是存了的），离线时换话、判断最后一话才对。
+// 作品需保存完整章节列表（含未离线章节），以便离线时判断换话及末话。
 type Chapter struct {
 	ID         int    `json:"id"`
 	Order      int    `json:"order"`
@@ -34,53 +34,50 @@ type Chapter struct {
 	Read       bool   `json:"read,omitempty"`
 	LastReadAt int64  `json:"lastReadAt,omitempty"`
 
-	Pages   int   `json:"pages,omitempty"` // 大于 0 表示本机有整话
+	Pages   int   `json:"pages,omitempty"` // > 0 表示本机有整话
 	Bytes   int64 `json:"bytes,omitempty"`
 	SavedAt int64 `json:"savedAt,omitempty"`
-	DoneAt  int64 `json:"doneAt,omitempty"` // 读完的时间（本机的钟），占用超了先删最早读完的
+	DoneAt  int64 `json:"doneAt,omitempty"` // 本机时钟的读完时间，Trim 时优先清理最早读完的
 }
 
-// Saved：本机有这一话。
 func (c Chapter) Saved() bool { return c.Pages > 0 }
 
-// Manga 是清单里的一部作品，Chapters 按来源顺序从旧到新。
+// Chapters 按来源顺序从旧到新。
 type Manga struct {
 	ID       int       `json:"id"`
 	Title    string    `json:"title"`
 	Author   string    `json:"author,omitempty"`
-	LastRead int       `json:"lastRead,omitempty"` // 最近读的那一话的 id
+	LastRead int       `json:"lastRead,omitempty"`
 	Cover    bool      `json:"cover,omitempty"`
 	Chapters []Chapter `json:"chapters"`
 }
 
-// Progress 是一次阅读进度，At 是本机记下的时间（秒）。
 type Progress struct {
 	Chapter int   `json:"chapter"`
 	Page    int   `json:"page"`
 	Read    bool  `json:"read,omitempty"`
-	At      int64 `json:"at"`
+	At      int64 `json:"at"` // 本机时间（秒）
 }
 
 type index struct {
 	Mangas  []*Manga   `json:"mangas"`
-	Pending []Progress `json:"pending,omitempty"` // 还没回传给服务端的进度，一话一条
+	Pending []Progress `json:"pending,omitempty"` // 待回传进度，每话一条
 }
 
-// Store 是一台服务端的离线副本。方法可以在任何 goroutine 里调用。
+// Store 管理单台服务端的离线副本，所有方法均可并发调用。
 type Store struct {
 	mu    sync.Mutex
 	dir   string
 	idx   index
-	saved map[int]int // 章节 id → 所在作品 id，只含本机有的
+	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
 }
 
-// Dir 是 root 下放 server 这台服务端离线副本的目录。
 func Dir(root, server string) string {
 	sum := sha256.Sum256([]byte(strings.TrimRight(server, "/")))
 	return filepath.Join(root, "offline", hex.EncodeToString(sum[:8]))
 }
 
-// Open 打开（没有就等第一次写时再建）root 下 server 的离线副本。
+// Open 在清单不存在时不创建目录，延后到首次写入时建立。
 func Open(root, server string) (*Store, error) {
 	if root == "" || server == "" {
 		return nil, errors.New("没有离线保存位置")
@@ -118,7 +115,6 @@ func (s *Store) chapterDir(manga, chapter int) string {
 
 func pageName(n int) string { return fmt.Sprintf("%04d", n) }
 
-// save 先写临时文件再改名，写到一半断电也不会留下半份清单。
 func (s *Store) save() error {
 	b, err := json.Marshal(&s.idx)
 	if err != nil {
@@ -164,9 +160,8 @@ func clone(m *Manga) Manga {
 	return out
 }
 
-// PutManga 记下作品和它整份的章节（服务端刚给的）。本机副本按章节 id 接着留；
-// 服务端已经没有、本机还存着的话也留着，按来源顺序插回去。进度取读得更远的：
-// 有没回传的离线进度时本机的可能更新。now 是本机时间（秒）。
+// PutManga 用服务端新数据更新作品清单：保留本机已离线章节（含服务端已删除的），
+// 若存在待回传进度则保留更远的阅读进度；now 为本机时间（秒）。
 func (s *Store) PutManga(in Manga, now int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -211,7 +206,6 @@ func (s *Store) PutManga(in Manga, now int64) error {
 	return s.save()
 }
 
-// further：a 比 b 读得更远。已读比未读远，都没读完比页码。
 func further(a, b Chapter) bool {
 	if a.Read != b.Read {
 		return a.Read
@@ -219,7 +213,6 @@ func further(a, b Chapter) bool {
 	return !a.Read && a.LastPage > b.LastPage
 }
 
-// SaveCover 存作品的封面原图，离线书架用。
 func (s *Store) SaveCover(manga int, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -237,12 +230,10 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 	return s.save()
 }
 
-// Cover 读作品的封面原图。
 func (s *Store) Cover(manga int) ([]byte, error) {
 	return os.ReadFile(filepath.Join(s.mangaDir(manga), "cover"))
 }
 
-// Has：本机有这一话的整话。
 func (s *Store) Has(chapter int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -250,7 +241,6 @@ func (s *Store) Has(chapter int) bool {
 	return ok
 }
 
-// Pages 是本机这一话的页数，没有是 0。
 func (s *Store) Pages(chapter int) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -260,7 +250,7 @@ func (s *Store) Pages(chapter int) int {
 	return 0
 }
 
-// Page 读本机这一话的第 n 页（从 0 起）。
+// n 从 0 起。
 func (s *Store) Page(chapter, n int) ([]byte, error) {
 	s.mu.Lock()
 	manga, ok := s.saved[chapter]
@@ -271,7 +261,6 @@ func (s *Store) Page(chapter, n int) ([]byte, error) {
 	return os.ReadFile(filepath.Join(s.chapterDir(manga, chapter), pageName(n)))
 }
 
-// Mangas 是有本机副本的作品，各带整份章节。
 func (s *Store) Mangas() []Manga {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -284,14 +273,13 @@ func (s *Store) Mangas() []Manga {
 	return out
 }
 
-// Tracks：清单里有这部作品，它的章节和进度变了要跟着记（PutManga、Record）。
+// Tracks 判断该作品是否在离线清单中，用于决定是否同步更新其章节与进度。
 func (s *Store) Tracks(manga int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.manga(manga) != nil
 }
 
-// HasCover：这部作品的封面存过了。
 func (s *Store) HasCover(manga int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -299,7 +287,6 @@ func (s *Store) HasCover(manga int) bool {
 	return m != nil && m.Cover
 }
 
-// MangaOf 是清单里这一话所在作品的 id，没有是 0。
 func (s *Store) MangaOf(chapter int) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -309,7 +296,6 @@ func (s *Store) MangaOf(chapter int) int {
 	return 0
 }
 
-// Usage 是本机副本一共占多少字节（只算页图）。
 func (s *Store) Usage() int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -326,7 +312,6 @@ func (s *Store) usage() int64 {
 	return n
 }
 
-// Count 是本机一共存了几话。
 func (s *Store) Count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -342,7 +327,7 @@ type Writer struct {
 	bytes          int64
 }
 
-// Begin 开始存一话；作品和这一话要先用 PutManga 记进清单。上次没写完的残留先清掉。
+// 调用前须已通过 PutManga 将该作品和章节记入清单。
 func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 	s.mu.Lock()
 	m, c := s.chapter(chapter)
@@ -360,7 +345,6 @@ func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 	return w, nil
 }
 
-// Add 写下一页。
 func (w *Writer) Add(data []byte) error {
 	if len(data) == 0 {
 		return errors.New("页面是空的")
@@ -373,10 +357,9 @@ func (w *Writer) Add(data []byte) error {
 	return nil
 }
 
-// Abort 丢掉写了一半的。
 func (w *Writer) Abort() { os.RemoveAll(w.tmp) }
 
-// Commit 把写好的一话换上去并记进清单；now 是本机时间（秒）。
+// now 为本机时间（秒）。
 func (w *Writer) Commit(now int64) error {
 	if w.pages == 0 {
 		w.Abort()
@@ -405,7 +388,6 @@ func (w *Writer) Commit(now int64) error {
 	return s.save()
 }
 
-// Delete 删掉这些话的本机副本。一部作品的副本删光了，封面和它在清单里的记录也一起删。
 func (s *Store) Delete(chapters ...int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -445,8 +427,7 @@ func (s *Store) delete(chapters []int) error {
 	return first
 }
 
-// Record 记下读到了哪：清单里的进度只往前走（已读不会改回未读）。queue 为真时还排进待回传的，
-// 同一话只留一条。清单里没有的话不管。
+// Record 仅单向推进已读状态（已读不退回未读）；queue 为真时按章节合并写入待回传队列。
 func (s *Store) Record(p Progress, queue bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -475,14 +456,13 @@ func (s *Store) Record(p Progress, queue bool) error {
 	return s.save()
 }
 
-// Pending 是还没回传给服务端的进度。
 func (s *Store) Pending() []Progress {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.idx.Pending)
 }
 
-// Settle 在 p 回传完（或用不着回传）后把它划掉；这期间又记了新的就留着下次传。
+// Settle 仅当队列中的记录仍等于 p 时移除，期间有新记录则保留待下次同步。
 func (s *Store) Settle(p Progress) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -494,7 +474,7 @@ func (s *Store) Settle(p Progress) error {
 	return s.delete(nil) // 顺手收掉只为等回传才留着的作品
 }
 
-// Trim 让占用不超过 limit：从最早读完的删起，keep 那一话不删。读完的删光了还超就返回 false。
+// Trim 仅清理已读离线话且不删 keep；删尽后仍超 limit 时返回 false。
 func (s *Store) Trim(limit int64, keep int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -514,7 +494,7 @@ func (s *Store) Trim(limit int64, keep int) bool {
 	return true
 }
 
-// Expire 删掉在 before（秒）之前读完的副本，返回删了几话。
+// before 为时间戳（秒），返回删除的章节数。
 func (s *Store) Expire(before int64) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -532,8 +512,7 @@ func (s *Store) Expire(before int64) int {
 	return len(ids)
 }
 
-// MoveRoot 把 from 下所有服务端的离线副本搬到 to 下。to 里已经有离线副本时不搬，免得盖掉。
-// 同一个盘上是改名；跨盘改不了名，就逐个文件复制过去再删原来的。
+// MoveRoot 将 offline 目录迁至 to（跨卷时回退为复制后删除），目标已有内容时拒绝覆盖。
 func MoveRoot(from, to string) error {
 	src, dst := filepath.Join(from, "offline"), filepath.Join(to, "offline")
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
@@ -553,7 +532,7 @@ func MoveRoot(from, to string) error {
 		return nil
 	}
 	if err := copyTree(src, dst); err != nil {
-		os.RemoveAll(dst) // 复制到一半的是刚建的，原来的还在
+		os.RemoveAll(dst)
 		return err
 	}
 	return os.RemoveAll(src)

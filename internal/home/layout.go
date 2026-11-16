@@ -2,7 +2,7 @@ package home
 
 import "slices"
 
-// Span 是模块在宽窗口两列时占半宽还是整宽，由模块自己定，不给用户调。
+// Span 由模块自身决定，不提供给用户调整。
 type Span int
 
 const (
@@ -10,17 +10,13 @@ const (
 	Full
 )
 
-// Layout 是用户排的模块顺序和藏起来的模块，存在本机配置里。
 type Layout struct {
 	Order  []string `json:"order,omitempty"`
 	Hidden []string `json:"hidden,omitempty"`
 }
 
-// Normalize 让坏值、旧值也排得出：不认识的、重复的 id 去掉，缺的放回默认位置，
-// 接在默认顺序里排它前面、又已经在的那个后面，前面都没有就放最前。后加的模块（如这一周）
-// 这样在存过顺序的人那里也出现在该在的地方，而不是补到最后（网页版 normalizeHomeOrder 把它们放最前）。
-// def 是默认布局：Order 是全部模块的默认顺序，Hidden 是默认藏起的。默认藏起的模块只要存下的顺序里还没有它
-// （没存过、上一版还没有它、刚恢复默认），就一并藏起；用户加回过的已在顺序里，不再藏。
+// Normalize 将缺失模块插入其默认前驱之后（与网页版 normalizeHomeOrder 放到最前不同），使新模块落回默认位置；
+// def.Hidden 中尚未出现在 Order 里的模块（首次、旧配置或重置）会一并隐藏，用户曾恢复的不再隐藏。
 func Normalize(l Layout, def Layout) Layout {
 	ids := def.Order
 	known := func(list []string) []string {
@@ -55,8 +51,7 @@ func Normalize(l Layout, def Layout) Layout {
 	return Layout{Order: order, Hidden: hidden}
 }
 
-// Pack 把要显示的模块按顺序排成一行行：一列时一个一行；两列时整宽的独占一行，
-// 半宽的放进最早还空着一格的那行（CSS 网格的 row dense），后面的半宽能补前面的空位。
+// Pack 在两列时采用 CSS grid row-dense 方式填充半宽模块。
 func Pack(ids []string, span func(string) Span, cols int) [][]string {
 	var rows [][]string
 	for _, id := range ids {
@@ -71,10 +66,6 @@ func Pack(ids []string, span func(string) Span, cols int) [][]string {
 	return rows
 }
 
-// 编辑首页的几步都从 Normalize 之后的布局算起，存回去时顺序一律是没藏的在前、藏起的在后（同设计稿），
-// 藏起的之间按藏起的先后。
-
-// Visible 是没藏起来的模块，按顺序。
 func (l Layout) Visible() []string {
 	var out []string
 	for _, id := range l.Order {
@@ -85,11 +76,11 @@ func (l Layout) Visible() []string {
 	return out
 }
 
+// 保存布局时固定将可见模块排在前面、隐藏模块按隐藏顺序排在后面。
 func stored(visible, hidden []string) Layout {
 	return Layout{Order: slices.Concat(visible, hidden), Hidden: hidden}
 }
 
-// Move 把 id 和没藏起来的里前一个（d < 0）或后一个（d > 0）对调；已经在头上、尾上，或藏着、不认识的不动。
 func Move(l Layout, def Layout, id string, d int) Layout {
 	l = Normalize(l, def)
 	v := l.Visible()
@@ -104,7 +95,6 @@ func Move(l Layout, def Layout, id string, d int) Layout {
 	return stored(v, l.Hidden)
 }
 
-// Hide 藏起 id，排在藏起来的最后。
 func Hide(l Layout, def Layout, id string) Layout {
 	l = Normalize(l, def)
 	if !slices.Contains(l.Order, id) || slices.Contains(l.Hidden, id) {
@@ -113,8 +103,7 @@ func Hide(l Layout, def Layout, id string) Layout {
 	return stored(slices.DeleteFunc(l.Visible(), func(x string) bool { return x == id }), append(l.Hidden, id))
 }
 
-// Restore 把藏起来的 id 加回来，接在没藏的最后：加回的那块出现在页面最底下，就在点它的地方上面，
-// 不会跳回中间某处让人找（同设计稿）。
+// Restore 将恢复的模块放在可见列表末尾，使它紧邻操作位置上方出现，不跳回中间。
 func Restore(l Layout, def Layout, id string) Layout {
 	l = Normalize(l, def)
 	if !slices.Contains(l.Hidden, id) {

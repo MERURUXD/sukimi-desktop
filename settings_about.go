@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// aboutUpdate 是「关于」里检查客户端更新的状态。只在点了按钮时才去问 GitHub。
+// 仅在用户点击按钮时才向 GitHub 检查更新，不自动请求。
 type aboutUpdate struct {
 	checking bool
 	done     bool

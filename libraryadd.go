@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// startLibraryAdd 是各处「加入书库」入口共用的点击：上一次失败还挂着、换了一部再点时先放下旧的。
 func (a *app) startLibraryAdd(m *manga) {
 	if op := a.libraryAdd; op != nil {
 		switch {
@@ -20,7 +19,6 @@ func (a *app) startLibraryAdd(m *manga) {
 	a.prepareLibraryAdd(m)
 }
 
-// addingPhase 是 m 正在走的入库阶段；没在加的返回 false。
 func (a *app) addingPhase(m *manga) (libraryAddPhase, bool) {
 	if op := a.libraryAdd; op != nil && op.target.id == m.id {
 		return op.phase, true
@@ -28,7 +26,6 @@ func (a *app) addingPhase(m *manga) (libraryAddPhase, bool) {
 	return 0, false
 }
 
-// addPill 是详情页不在书库时的「加入书库」：检查同名、写入时转圈并禁用；同名面板开着时按钮不动。
 func (a *app) addPill(c *ui.Context, m *manga) {
 	t := c.Theme()
 	phase, adding := a.addingPhase(m)
@@ -52,7 +49,6 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 	b.OnClick(func() { a.startLibraryAdd(m) })
 }
 
-// addFailLine 是没有同名、直接写入失败时按钮上面那一行：原因、重试、取消。
 func (a *app) addFailLine(c *ui.Context, m *manga) {
 	op := a.libraryAdd
 	if phase, adding := a.addingPhase(m); !adding || phase != libraryAddFailed || op.sheet {
@@ -66,13 +62,11 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 	})
 }
 
-// linkButton 是一行里只有字的小按钮。
 func linkButton(c *ui.Context, label string, do func()) {
 	ui.ButtonBase(c.Key(label)).Label(label).Height(24).Padding(0, 2).Shrink(0).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600) }).OnClick(do)
 }
 
-// sameTitleSheet 是书库里已有同名漫画时弹的面板。「迁移」把旧的那部迁到这一部；点一行去那一部的详情。
 func (a *app) sameTitleSheet(c *ui.Context) {
 	op := a.libraryAdd
 	if op == nil || !op.sheet {
@@ -97,7 +91,6 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 			ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(14, 8, 0, 8)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
-			// 同名的有几部时，点了先选从哪一部迁过来
 			mig := pill(c, "迁移", iconMigrate).Disabled(saving)
 			if mig.Clicked() && !saving {
 				if len(op.matches) == 1 {
@@ -130,13 +123,12 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 			}).OnClick(func() { a.confirmLibraryAdd(op) })
 		})
 	})
-	// 点面板外面、按 Esc 关掉：没在写入就当取消；写入中关掉的，结果出来后失败会显示在按钮下面
+	// 写入中关闭弹窗不取消请求，失败后改为行内提示
 	if !op.sheet && a.libraryAdd == op && op.phase != libraryAddSaving {
 		a.cancelLibraryAdd()
 	}
 }
 
-// sameTitleRow 是同名面板里已在书库的一部：迷你封面、书名、图源和话数、读到哪。
 func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 	t := c.Theme()
 	a.wantCover(m)
@@ -181,7 +173,6 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 	})
 }
 
-// sheetHead 是弹出面板的标题行和右上角的关闭钮。
 func sheetHead(c *ui.Context, title string, close func()) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Children(func() {
@@ -191,7 +182,6 @@ func sheetHead(c *ui.Context, title string, close func()) {
 	})
 }
 
-// softPill 是面板底部只有字的次要按钮（取消之类），和主按钮一样高。
 func softPill(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := glassButton(ui.ButtonBase(c.Key("soft-"+label)).Label(label).Height(36).Padding(0, 16).Radius(18), t, false).

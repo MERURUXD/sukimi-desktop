@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo/internal/scene"
 )
 
-// SukimiGPUFrame 是一帧离屏 GPU 测量的结果。
 type SukimiGPUFrame struct {
 	GPU    time.Duration
 	Submit time.Duration
@@ -31,8 +30,7 @@ type sukimiGPUHook struct {
 
 var sukimiGPUHooks sync.Map // map[*headless]*sukimiGPUHook
 
-// SukimiGPUEnable 为目标 Tester 打开离屏 GPU 渲染。
-// 它拒绝 WARP，确保 Painter.Accelerated 走真实 GPU 分支。
+// 拒绝 WARP，确保 Painter.Accelerated 走真实 GPU 分支。
 func (t *Tester) SukimiGPUEnable() error {
 	if t == nil || t.h == nil {
 		return errors.New("Tester 为空")
@@ -59,7 +57,6 @@ func (t *Tester) SukimiGPUEnable() error {
 	return nil
 }
 
-// SukimiGPUDisable 关闭目标 Tester 的离屏 GPU 渲染。
 func (t *Tester) SukimiGPUDisable() {
 	if t == nil || t.h == nil {
 		return
@@ -69,7 +66,6 @@ func (t *Tester) SukimiGPUDisable() {
 	}
 }
 
-// SukimiGPUAccelerated 报告目标 Tester 是否已走真实 GPU hook。
 func (t *Tester) SukimiGPUAccelerated() bool {
 	if t == nil || t.h == nil {
 		return false
@@ -77,7 +73,6 @@ func (t *Tester) SukimiGPUAccelerated() bool {
 	return t.h.accelerated()
 }
 
-// SukimiGPULast 返回最近一帧的 GPU timestamp 和 wall 时间。
 func (t *Tester) SukimiGPULast() (SukimiGPUFrame, bool) {
 	if t == nil || t.h == nil {
 		return SukimiGPUFrame{}, false
@@ -90,7 +85,6 @@ func (t *Tester) SukimiGPULast() (SukimiGPUFrame, bool) {
 	return g.last, g.have
 }
 
-// SukimiGPUSnapshot 读取当前离屏 back buffer，返回 BGRA、stride、宽高。
 func (t *Tester) SukimiGPUSnapshot() ([]byte, int, int, int, error) {
 	if t == nil || t.h == nil {
 		return nil, 0, 0, 0, errors.New("Tester 为空")
@@ -165,7 +159,6 @@ func (h *headless) sukimiGPURender(s *scene.Scene) bool {
 	return true
 }
 
-// accelerated 让 Painter.Accelerated 对目标 Tester 返回 true。
 func (h *headless) accelerated() bool {
 	v, ok := sukimiGPUHooks.Load(h)
 	if !ok {
