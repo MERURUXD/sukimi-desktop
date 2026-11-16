@@ -31,7 +31,7 @@ var settingsTabs = []settingsTab{
 	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
 	{id: "look", label: "外观", desc: "主题、玻璃、动效", group: "应用", view: (*app).lookSettings},
 	{id: "read", label: "阅读", desc: "阅读方式、翻页方向、操作", group: "应用", view: (*app).readSettings},
-	{id: "library", label: "书库", desc: "分类、自动检查更新、标签", group: "内容与数据", view: (*app).librarySettings},
+	{id: "library", label: "书库", desc: "分类、自动检查更新、标签、稍后再看", group: "内容与数据", view: (*app).librarySettings},
 	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载、图片转换", group: "内容与数据", view: (*app).downloadSettingsView},
 	{id: "sources", label: "来源与扩展", desc: "扩展仓库、来源、Cloudflare 验证", group: "内容与数据", view: (*app).sourceSettings},
 	{id: "backup", label: "备份", desc: ".tachibk 文件，和 Tachiyomi / Mihon 通用", group: "内容与数据", view: (*app).backupSettingsView},

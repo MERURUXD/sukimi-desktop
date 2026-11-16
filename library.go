@@ -461,8 +461,8 @@ func (a *app) refreshShelf() {
 	default:
 		visible = a.shelf.apply(a.mangas, def)
 	}
-	if a.shelf.category != favoriteCategory {
-		// 特别关心默认置顶（对齐网页版）；仅书库内作品生效
+	if a.shelf.category != favoriteCategory && a.cfg.favoriteFirst() {
+		// 仅书库内作品生效
 		visible = favoritesFirst(visible, a.markTimes(marks.Favorite))
 	}
 	a.cache = shelfCache{shelf: a.shelf, rev: a.libraryRev, marks: a.marks.rev, visible: visible, tabs: a.tabs(def, len(favorites), len(later))}
@@ -629,11 +629,19 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 			}
 			if a.picking {
 				pickDot(c, picked, 8)
-			} else if m.downloaded > 0 {
-				ui.Box(c).Absolute().Right(8).Top(8).Size(22, 22).Radius(11).Center().
-					Background(ui.RGBA(0, 0, 0, 0.42)).TextColor(ui.Hex("#ffffff")).Label("有已下载的章节").Children(func() {
-					ui.Icon(c, iconDownloaded).Size(12, 12)
-				})
+			} else {
+				// 照网页版：右上角一列，特别关心的星在上，已下载在下；画在模糊层之上
+				favorite := a.isFavorite(m.id) && a.inLibrary(m)
+				if favorite || m.downloaded > 0 {
+					ui.Column(c).Absolute().Right(8).Top(8).Gap(4).Children(func() {
+						if favorite {
+							coverBadge(c, "特别关心", iconStarFill)
+						}
+						if m.downloaded > 0 {
+							coverBadge(c, "有已下载的章节", iconDownloaded)
+						}
+					})
+				}
 			}
 		})
 		switch {
@@ -670,6 +678,11 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	if !since.IsZero() && a.flight.m != m {
 		rise(c, tile, since, 0, 0)
 	}
+}
+
+func coverBadge(c *ui.Context, label string, icon *ui.SVG) {
+	ui.Box(c).Size(22, 22).Radius(11).Center().Background(ui.RGBA(0, 0, 0, 0.42)).TextColor(ui.Hex("#ffffff")).Label(label).
+		Children(func() { ui.Icon(c, icon).Size(12, 12) })
 }
 
 func pickDot(c *ui.Context, on bool, inset float32) {
@@ -903,6 +916,14 @@ func (a *app) libraryTools(c *ui.Context) {
 		items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
 			a.shelf.desc = dir.desc
 			a.saveSort()
+		}})
+	}
+	if a.marksReady(marks.Favorite) {
+		on := a.cfg.favoriteFirst()
+		items = append(items, menuChoice{label: "特别关心排在最前", on: on, gap: true, do: func() {
+			a.cfg.FavoriteFirst = onOff(!on)
+			a.saveConfig()
+			a.libraryRev++
 		}})
 	}
 	// 弹出水滴动画复刻按钮外观，跟随按钮当前宽度

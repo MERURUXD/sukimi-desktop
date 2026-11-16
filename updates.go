@@ -569,7 +569,7 @@ func (a *app) updateRowView(c *ui.Context, u *updates, day string, g []int, now 
 
 func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) bool {
 	return a.rowMenu(row, slot, title+" 的操作", func() []menuItem {
-		return []menuItem{{label: "查看作品详情", do: func() { a.openDetailFrom(m, sectionUpdate) }}}
+		return append([]menuItem{{label: "查看作品详情", do: func() { a.openDetailFrom(m, sectionUpdate) }}}, a.markMenuItems(m.id)...)
 	})
 }
 
