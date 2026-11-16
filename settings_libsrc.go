@@ -255,6 +255,15 @@ func (a *app) librarySettings(c *ui.Context) {
 	a.categorySettings(c)
 	a.libraryUpdateSettings(c)
 	a.tagManager(c)
+	sectionHead(c, "稍后再看", "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, "读完后自动移出", "加入后把已有章节读完的作品自动移出稍后再看。列表存在服务端，这个开关只存本机", func() {
+		on := a.cfg.laterAutoRemove()
+		if ui.Switch(c.Key("读完后自动移出"), &on).Label("读完后自动移出稍后再看").Changed() {
+			a.cfg.LaterAutoRemove = onOff(on)
+			a.saveConfig()
+			a.sweepLater()
+		}
+	})
 }
 
 func (a *app) sourceSettings(c *ui.Context) {

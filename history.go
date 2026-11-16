@@ -320,12 +320,12 @@ func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEnt
 	feedCell(c, slot).Children(func() {
 		row := feedHead(ui.Row(c)).Label(r.title + "，" + r.name + "，" + stat + "，" + day + " " + at + "。打开继续阅读")
 		menuOn := a.rowMenu(row, slot, r.title+" 的操作", func() []menuItem {
-			return []menuItem{
+			items := []menuItem{
 				{label: "继续阅读", do: func() { a.readFromHistory(h, r) }},
 				{label: "查看详情", do: func() { a.openDetailFrom(m, sectionHistory) }},
-				{separator: true},
-				{label: "从历史记录移除", danger: true, do: func() { a.hideHistory(h, *r, now) }},
 			}
+			return append(append(items, a.markMenuItems(r.manga)...),
+				menuItem{separator: true}, menuItem{label: "从历史记录移除", danger: true, do: func() { a.hideHistory(h, *r, now) }})
 		})
 		lit := row.Hovered() || row.FocusWithin() || menuOn
 		if lit {

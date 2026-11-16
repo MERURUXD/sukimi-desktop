@@ -24,10 +24,13 @@ type config struct {
 	// 新章节提醒基线：最新一话抓取时间（秒，服务端时钟）；0 表示头一次连接只记不提醒
 	NoticeSince int64 `json:"noticeSince,omitempty"`
 	// 上次离开时的本机时间戳（秒）与账号 ID，仅存本机
-	LeftAt        int64    `json:"leftAt,omitempty"`
-	LeftUser      int      `json:"leftUser,omitempty"`
-	NSFWBlur      string   `json:"nsfwBlur,omitempty"`
-	PinnedSources []string `json:"pinnedSources,omitempty"`
+	LeftAt   int64  `json:"leftAt,omitempty"`
+	LeftUser int    `json:"leftUser,omitempty"`
+	NSFWBlur string `json:"nsfwBlur,omitempty"`
+	// 同网页版只存本机，"off" 为关，默认开
+	LaterAutoRemove string   `json:"laterAutoRemove,omitempty"`
+	FavoriteFirst   string   `json:"favoriteFirst,omitempty"`
+	PinnedSources   []string `json:"pinnedSources,omitempty"`
 	// nil 表示没选过、用默认；空切片表示全部语言
 	SourceLangs *[]string `json:"sourceLangs,omitempty"`
 	ExtLangs    *[]string `json:"extLangs,omitempty"`
@@ -107,6 +110,19 @@ func (c *config) setNSFWBlur(on bool) {
 	} else {
 		c.NSFWBlur = "off"
 	}
+}
+
+// laterAutoRemove：读完的作品自动移出稍后再看。
+func (c *config) laterAutoRemove() bool { return c.LaterAutoRemove != "off" }
+
+// favoriteFirst：书库里特别关心排在最前（特别关心标签内不受影响）。
+func (c *config) favoriteFirst() bool { return c.FavoriteFirst != "off" }
+
+func onOff(on bool) string {
+	if on {
+		return ""
+	}
+	return "off"
 }
 
 const offlineDefaultGB = 5

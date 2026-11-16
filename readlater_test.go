@@ -250,3 +250,26 @@ func TestLaterVisual(t *testing.T) {
 	h.tt.SetDark(false)
 	save("later-detail-light.png")
 }
+
+// 「读完后自动移出」关掉时读完的留着；在设置里打开就立刻移出
+func TestLaterAutoRemoveSwitch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 5
+	h.fake.SetGlobalMeta(laterKey(4), "1700000000")
+	h.a.cfg.LaterAutoRemove = "off"
+	h.connect()
+	h.until("稍后再看载入", func() bool { return slices.Contains(h.a.laterList.got, 4) && !h.a.laterList.busy })
+	h.tt.Advance(100 * time.Millisecond)
+	if _, ok := h.fake.GlobalMeta(laterKey(4)); !ok {
+		t.Fatal("关掉自动移出后读完的还是被移出了")
+	}
+	h.openSettings("书库")
+	h.click("读完后自动移出稍后再看")
+	h.until("打开后移出读完的", func() bool {
+		_, ok := h.fake.GlobalMeta(laterKey(4))
+		return !ok
+	})
+	if h.a.cfg.LaterAutoRemove != "" {
+		t.Errorf("开关存成了 %q", h.a.cfg.LaterAutoRemove)
+	}
+}

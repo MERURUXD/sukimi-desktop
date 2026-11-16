@@ -190,3 +190,48 @@ func TestFavoritesFirstKeepsOrderWithinGroups(t *testing.T) {
 		t.Fatalf("置顶后是 %v", ids)
 	}
 }
+
+// 书库封面右上角带星标；排序菜单里能关掉「特别关心排在最前」
+func TestFavoriteBadgeAndFirstSwitch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
+	h.connect()
+	h.until("特别关心置顶", func() bool { got := visibleIDs(h); return len(got) == 3 && got[0] == 3 })
+	if _, ok := h.tt.Find("特别关心"); !ok {
+		t.Fatalf("封面上没有特别关心的星标；界面文字 %q", h.tt.Texts())
+	}
+	h.click("排序")
+	h.tt.Advance(time.Second)
+	h.click("特别关心排在最前")
+	h.until("不再置顶", func() bool { return visibleIDs(h)[0] != 3 })
+	if h.a.cfg.FavoriteFirst != "off" {
+		t.Errorf("开关存成了 %q", h.a.cfg.FavoriteFirst)
+	}
+}
+
+// 更新、历史的右键菜单里能设特别关心、加稍后再看
+func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
+	h := updatesHarness(t, 1)
+	h.until("标记载入", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.Later) })
+	pick := func(row, item string) {
+		t.Helper()
+		if err := h.tt.RightClick(row); err != nil {
+			t.Fatal(err)
+		}
+		h.tt.Frame()
+		h.click(item)
+	}
+	pick("虚构作品 1，2 话，2 话没读，今天 00:30", "特别关心")
+	h.until("设为特别关心", func() bool { _, ok := h.fake.GlobalMeta(favoriteKey(1)); return ok })
+	pick("虚构作品 1，2 话，2 话没读，今天 00:30", "稍后再看")
+	h.until("加入稍后再看", func() bool { _, ok := h.fake.GlobalMeta(laterKey(1)); return ok })
+
+	hh := historyHarness(t, nil)
+	hh.until("标记载入", func() bool { return hh.a.marksReady(marks.Later) })
+	if err := hh.tt.RightClick("虚构作品 1"); err != nil {
+		t.Fatal(err)
+	}
+	hh.tt.Frame()
+	hh.click("稍后再看")
+	hh.until("历史里加入稍后再看", func() bool { _, ok := hh.fake.GlobalMeta(laterKey(1)); return ok })
+}
