@@ -52,6 +52,28 @@ func (f *Server) SetDownloaded(id int, downloaded bool) {
 	f.downloadedChapters[id] = downloaded
 }
 
+// FinishDownload 模拟服务端下完一话并记为已下载；stay 为真时留在队列里标 FINISHED，否则移出队列。
+func (f *Server) FinishDownload(id int, stay bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Queue == nil {
+		f.Queue = append([]Download{}, FakeQueue(f.Mangas)...)
+	}
+	if stay {
+		for i := range f.Queue {
+			if f.Queue[i].Chapter == id {
+				f.Queue[i].State, f.Queue[i].Progress = "FINISHED", 1
+			}
+		}
+	} else {
+		f.Queue = slices.DeleteFunc(f.Queue, func(d Download) bool { return d.Chapter == id })
+	}
+	if f.downloadedChapters == nil {
+		f.downloadedChapters = map[int]bool{}
+	}
+	f.downloadedChapters[id] = true
+}
+
 func (f *Server) isDownloaded(id int) bool {
 	if v, ok := f.downloadedChapters[id]; ok {
 		return v

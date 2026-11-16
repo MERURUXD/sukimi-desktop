@@ -101,6 +101,10 @@ func (a *app) runDownload(cmd downloadCommand) {
 				q.err = "下载队列载入失败：" + refreshErr.Error()
 			}
 			a.savedDownloads(deleted)
+			// 入队的话可能在下次看到队列前就下完了，删掉的也要去掉勾：都以更新列表重取为准
+			if err == nil && (cmd.kind == downloadEnqueue || cmd.kind == downloadDelete) {
+				a.updatesDownloadsChanged()
+			}
 			if err != nil {
 				q.actionErr, q.failed = cmd.label()+"失败："+err.Error(), &cmd
 			} else if cmd.kind == downloadUnread && count == 0 {

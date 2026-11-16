@@ -25,7 +25,7 @@ type update struct {
 	id, manga           int
 	name, title, source string
 	fetched             int64 // 秒
-	read                bool
+	read, downloaded    bool
 }
 
 type updates struct {
@@ -204,7 +204,7 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 				if fetched <= seconds(n.Manga.User.InLibraryAt, false) {
 					continue
 				}
-				rows = append(rows, update{n.Id, n.Manga.Id, n.Name, n.Manga.Title, sourceName(n.Manga.Source), fetched, n.User.IsRead})
+				rows = append(rows, update{n.Id, n.Manga.Id, n.Name, n.Manga.Title, sourceName(n.Manga.Source), fetched, n.User.IsRead, n.User.IsDownloaded})
 			}
 			if offset == 0 {
 				u.rows, u.raw = rows, 0
@@ -217,6 +217,20 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			u.rev++
 		}
 	})
+}
+
+// updatesDownloadsChanged 在下载完成、入队或删除后调用：更新页的已下载以服务端列表为准，
+// 正在看就重取（重取会作废在途的旧请求），没在看就等下次打开时重取。
+func (a *app) updatesDownloadsChanged() {
+	u := a.updates
+	if u == nil {
+		return
+	}
+	if a.section == sectionUpdate {
+		a.loadUpdates(u, 0, max(updatesPage, u.raw))
+	} else {
+		u.stale = true
+	}
 }
 
 func (a *app) loadLastCheck(u *updates) {
@@ -414,14 +428,20 @@ func ago(t, now time.Time) string {
 }
 
 var (
-	iconRefresh = lucide(`<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>`)
-	iconChevron = lucide(`<path d="m9 6 6 6-6 6"/>`)
+	iconBookCheck   = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m9 9.5 2 2 4-4"/>`)
+	iconBookOpen    = lucide(`<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>`)
+	iconCircleCheck = lucide(`<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>`)
+	iconRefresh     = lucide(`<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>`)
+	iconChevron     = lucide(`<path d="m9 6 6 6-6 6"/>`)
 )
 
 var rowHover = ui.RGBA(128, 128, 128, 0.1)
 
 func (a *app) updatesView(c *ui.Context) {
 	u, t, now := a.openUpdates(), c.Theme(), c.Now()
+	if a.updatesWantQueue() {
+		a.watchQueue()
+	}
 	days := u.build(now)
 	box := ui.Box(c).Grow(1)
 	cols := feedCols(box)
@@ -599,6 +619,7 @@ func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *
 			}
 			feedMeta(c, joinDot(ch.source, at))
 		})
+		a.updateActions(c, ch, row.Hovered() || row.FocusWithin() || menuOn)
 	})
 	row.OnClick(func() { a.readUpdate(u, ch) })
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
@@ -690,8 +711,67 @@ func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 				feedMeta(c, at)
 			}
 		})
+		a.updateActions(c, ch, row.Hovered() || row.FocusWithin())
 	}).OnClick(func() { a.readUpdate(u, ch) })
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
+}
+
+// 照网页版：标已读 / 未读只在悬停或聚焦时露出（位置一直留着），下载一直在；排队、下载中换成进度，下完了是一个勾。
+func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
+	t := c.Theme()
+	tip, icon := "标为已读", iconBookCheck
+	if ch.read {
+		tip, icon = "标为未读", iconBookOpen
+	}
+	// 读屏名字带上书名和话名：同一屏有好多个「标为已读」
+	mark := feedIconButton(c, "mark", "把 "+ch.title+" "+ch.name+" "+tip, tip, icon).Disabled(a.libraryWriting)
+	if !hover && !mark.Focused() {
+		mark.Opacity(0)
+	}
+	mark.OnClick(func() {
+		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.message = "没标上：" + err.Error() })
+	})
+	ui.Box(c).Width(feedQueueW).Height(ctrlH).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+		q := a.queuedDownload(ch.id)
+		switch {
+		case q != nil && q.state != api.DownloadStateFinished:
+			text := "排队中"
+			switch q.state {
+			case api.DownloadStateError:
+				text = "下载失败"
+			case api.DownloadStateDownloading:
+				text = "下载中 " + strconv.Itoa(int(q.progress*100)) + "%"
+			}
+			ui.Text(c, text).FontSize(fontSmall).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
+		case ch.downloaded || q != nil:
+			ui.Box(c).Size(ctrlH, ctrlH).Center().Children(func() {
+				ui.Icon(c, iconCircleCheck).Size(18, 18).TextColor(t.TextMuted).Label("已下载")
+			})
+		default:
+			feedIconButton(c, "download", "下载 "+ch.title+" "+ch.name, "下载", iconDownloaded).Disabled(a.downloadBusy()).
+				OnClick(func() { a.runDownload(downloadCommand{kind: downloadEnqueue, ids: []int{ch.id}}) })
+		}
+	})
+}
+
+func feedIconButton(c *ui.Context, key, label, tip string, icon *ui.SVG) ui.Element {
+	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0)
+	if b.Hovered() {
+		b.Background(rowHover)
+	}
+	return b.Children(func() { ui.Icon(c, icon).Size(18, 18).TextColor(c.Theme().TextMuted) })
+}
+
+func (a *app) queuedDownload(chapter int) *download {
+	if a.downloads == nil {
+		return nil
+	}
+	for i := range a.downloads.queue {
+		if a.downloads.queue[i].chapter == chapter {
+			return &a.downloads.queue[i]
+		}
+	}
+	return nil
 }
 
 // 已读时保留空白占位以保持各行对齐
