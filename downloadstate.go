@@ -62,13 +62,23 @@ func (a *app) savedDownloads(states []chapterDownload) {
 	a.libraryRev++
 }
 
-// leftQueue 查离开下载队列的那些话：下完了还是被移出了，各处的已下载标记跟着改。
-func (a *app) leftQueue(ids []int) {
+// settleDownloads 查下完或离开队列的那些话：下完了还是被移出了，各处的已下载标记跟着改。
+func (a *app) settleDownloads(q *downloads, ids []int) {
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		r, err := api.ChapterDownloads(ctx, s, ids)
-		if err != nil || ctx.Err() != nil {
+		if ctx.Err() != nil {
 			return nil
+		}
+		if err != nil {
+			return func() {
+				if q.settling == nil {
+					q.settling = map[int]bool{}
+				}
+				for _, id := range ids {
+					q.settling[id] = true
+				}
+			}
 		}
 		var states []chapterDownload
 		for _, ch := range r.Chapters.Nodes {

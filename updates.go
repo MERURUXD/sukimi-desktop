@@ -182,6 +182,8 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 	}
 	gen := u.gen
 	u.loading = true
+	// 在途时本机记下的下载变化比这次结果新，结果到了再补回去
+	downloads := a.downloadSnapshot()
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		r, err := api.UpdatesFeed(ctx, s, first, offset)
@@ -212,6 +214,7 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			} else {
 				u.rows = append(u.rows, rows...)
 			}
+			a.restoreUpdateDownloads(u, downloads)
 			u.raw += len(r.Chapters.Nodes)
 			u.total, u.more = r.Chapters.TotalCount, r.Chapters.PageInfo.HasNextPage
 			u.rev++
@@ -720,7 +723,7 @@ func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
 	ui.Box(c).Width(feedQueueW).Height(ctrlH).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		q := a.queuedDownload(ch.id)
 		switch {
-		case q != nil:
+		case q != nil && q.state != api.DownloadStateFinished:
 			text := "排队中"
 			switch q.state {
 			case api.DownloadStateError:
@@ -729,7 +732,7 @@ func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
 				text = "下载中 " + strconv.Itoa(int(q.progress*100)) + "%"
 			}
 			ui.Text(c, text).FontSize(fontSmall).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
-		case ch.downloaded:
+		case ch.downloaded || q != nil:
 			ui.Box(c).Size(ctrlH, ctrlH).Center().Children(func() {
 				ui.Icon(c, iconCircleCheck).Size(18, 18).TextColor(t.TextMuted).Label("已下载")
 			})

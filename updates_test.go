@@ -1,7 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -384,10 +390,80 @@ func TestUpdatesRowMarkAndDownload(t *testing.T) {
 	if h.a.reader != nil {
 		t.Fatal("点下载进了阅读器")
 	}
-	h.fake.FinishDownload(id)
+	h.fake.FinishDownload(id, false)
 	h.until("下完后显示已下载", func() bool {
 		h.tt.Advance(50 * time.Millisecond)
 		_, ok := h.tt.Find("已下载")
 		return row().downloaded && ok
 	})
+}
+
+// 下完后还留在队列里（FINISHED）也算下完；查下载状态失败了下次轮询再查
+func TestUpdatesDownloadFinishedAndRetry(t *testing.T) {
+	// 队列里没有在下的时候按空闲间隔轮询，重查跟着下一次轮询
+	was := downloadsIdlePoll
+	downloadsIdlePoll = 20 * time.Millisecond
+	t.Cleanup(func() { downloadsIdlePoll = was })
+	for _, stay := range []bool{true, false} {
+		h := updatesHarness(t, 1)
+		h.fake.Queue = []apitest.Download{}
+		h.expandGroup("虚构作品 1")
+		id := apitest.ChapterID(1, 4)
+		h.click("下载 虚构作品 1 第 4 话")
+		h.until("排进下载队列", func() bool { return h.tt.HasText("排队中") })
+		h.fake.FailDownload("ChapterDownloads", 1)
+		h.fake.FinishDownload(id, stay)
+		h.until("查失败后重试成已下载", func() bool {
+			h.tt.Advance(50 * time.Millisecond)
+			for _, r := range h.a.updates.rows {
+				if r.id == id {
+					_, ok := h.tt.Find("已下载")
+					return r.downloaded && ok
+				}
+			}
+			return false
+		})
+		if h.tt.HasText("排队中") {
+			t.Errorf("stay=%v：下完的还显示排队中", stay)
+		}
+	}
+}
+
+// 更新列表在途时下载状态变了，旧结果不能把新的已下载盖回去
+func TestUpdatesFeedKeepsNewerDownloadState(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 5, 3
+	h.fake.Now = h.tt.Now()
+	var hold atomic.Bool
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var req struct{ OperationName string }
+		json.Unmarshal(body, &req)
+		if req.OperationName == "UpdatesFeed" && hold.Load() {
+			entered <- struct{}{}
+			<-release
+		}
+		h.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	h.url = srv.URL
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
+	h.click("更新")
+	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+
+	id := apitest.ChapterID(1, 4)
+	hold.Store(true)
+	h.a.loadUpdates(h.a.updates, 0, updatesPage)
+	<-entered
+	h.a.savedDownloads([]chapterDownload{{chapter: id, manga: 1, downloaded: true, count: 1}})
+	close(release)
+	h.until("列表重取完", func() bool { return !h.a.updates.loading })
+	for _, r := range h.a.updates.rows {
+		if r.id == id && !r.downloaded {
+			t.Fatal("在途的旧结果盖掉了刚记下的已下载")
+		}
+	}
 }
