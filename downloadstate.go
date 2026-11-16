@@ -39,6 +39,11 @@ func deletedDownloads(r *api.DeleteDownloadsResponse) []chapterDownload {
 }
 
 func (a *app) savedDownloads(states []chapterDownload) {
+	a.savedDownloadsAsOf(states, a.downloadSnapshot())
+}
+
+// savedDownloadsAsOf 记下 asOf 那一刻发出的查询结果：之后本机又记过的章节和作品不被这份旧结果盖掉。
+func (a *app) savedDownloadsAsOf(states []chapterDownload, asOf uint64) {
 	if len(states) == 0 {
 		return
 	}
@@ -50,8 +55,12 @@ func (a *app) savedDownloads(states []chapterDownload) {
 	since := d.revision
 	d.revision++
 	for _, ch := range states {
-		d.chapters[ch.chapter] = downloadedChapter{ch.downloaded, d.revision}
-		d.mangas[ch.manga] = downloadedManga{ch.count, d.revision}
+		if d.chapters[ch.chapter].revision <= asOf {
+			d.chapters[ch.chapter] = downloadedChapter{ch.downloaded, d.revision}
+		}
+		if d.mangas[ch.manga].revision <= asOf {
+			d.mangas[ch.manga] = downloadedManga{ch.count, d.revision}
+		}
 	}
 	a.restoreLibraryDownloads(a.mangas, since)
 	a.restoreDetailDownloads(a.detail, since)
@@ -64,7 +73,7 @@ func (a *app) savedDownloads(states []chapterDownload) {
 
 // settleDownloads 查下完或离开队列的那些话：下完了还是被移出了，各处的已下载标记跟着改。
 func (a *app) settleDownloads(q *downloads, ids []int) {
-	s, ctx := a.session, a.sessionCtx
+	s, ctx, asOf := a.session, a.sessionCtx, a.downloadSnapshot()
 	a.later(func() func() {
 		r, err := api.ChapterDownloads(ctx, s, ids)
 		if ctx.Err() != nil {
@@ -84,7 +93,7 @@ func (a *app) settleDownloads(q *downloads, ids []int) {
 		for _, ch := range r.Chapters.Nodes {
 			states = append(states, chapterDownload{ch.Id, ch.Manga.Id, ch.User.IsDownloaded, ch.Manga.User.DownloadCount})
 		}
-		return func() { a.savedDownloads(states) }
+		return func() { a.savedDownloadsAsOf(states, asOf) }
 	})
 }
 

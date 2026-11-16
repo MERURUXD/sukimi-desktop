@@ -467,3 +467,22 @@ func TestUpdatesFeedKeepsNewerDownloadState(t *testing.T) {
 		}
 	}
 }
+
+// 查下载状态在途时本机删了那一话，晚到的旧结果不能把它记回已下载
+func TestSettledDownloadsKeepNewerLocalChange(t *testing.T) {
+	h := updatesHarness(t, 1)
+	id := apitest.ChapterID(1, 4)
+	asOf := h.a.downloadSnapshot()
+	h.a.savedDownloads([]chapterDownload{{chapter: id, manga: 1, downloaded: false, count: 0}})
+	h.a.savedDownloadsAsOf([]chapterDownload{{chapter: id, manga: 1, downloaded: true, count: 1}}, asOf)
+	if c := h.a.downloadChanges.chapters[id]; c.value {
+		t.Fatal("晚到的旧结果把刚删掉的一话记回了已下载")
+	}
+	if m := h.a.downloadChanges.mangas[1]; m.count != 0 {
+		t.Fatalf("作品已下载数被旧结果改成 %d", m.count)
+	}
+	h.a.savedDownloadsAsOf([]chapterDownload{{chapter: apitest.ChapterID(1, 5), manga: 2, downloaded: true, count: 1}}, asOf)
+	if !h.a.downloadChanges.chapters[apitest.ChapterID(1, 5)].value {
+		t.Fatal("没被本机改过的章节也没记上")
+	}
+}
