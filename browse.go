@@ -62,7 +62,7 @@ type browseRow struct {
 
 func (a *app) openBrowse() *browse {
 	if a.browse == nil {
-		a.browse = &browse{}
+		a.browse = &browse{srcLang: loadLangFilter(a.cfg.SourceLangs), extLang: loadLangFilter(a.cfg.ExtLangs)}
 		a.loadSources()
 		a.loadExtensions() // 分段上要显示有几个扩展能更新
 	}
@@ -514,9 +514,13 @@ func (a *app) browseTabs(c *ui.Context, b *browse) {
 		b.list.ScrollTo(0, ui.Start)
 	}
 	if b.tab == 0 {
-		langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs())
-	} else {
-		langPicker(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs())
+		if langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
+			a.cfg.SourceLangs = b.srcLang.saved()
+			a.saveConfig()
+		}
+	} else if langPicker(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs()) {
+		a.cfg.ExtLangs = b.extLang.saved()
+		a.saveConfig()
 	}
 }
 

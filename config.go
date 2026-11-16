@@ -34,6 +34,9 @@ type config struct {
 	NSFWBlur string `json:"nsfwBlur,omitempty"`
 	// 浏览页固定在顶上的图源 id，只存本机
 	PinnedSources []string `json:"pinnedSources,omitempty"`
+	// 浏览页图源、扩展的语言筛选，存的是 langGroup 的结果；nil 是没选过（用默认），空是全部语言
+	SourceLangs *[]string `json:"sourceLangs,omitempty"`
+	ExtLangs    *[]string `json:"extLangs,omitempty"`
 	// 离线阅读：保存位置（空着用默认，见 main.go）、占用上限（GB，0 用默认）、读完几天后删本机副本（0 不删）
 	OfflineDir        string `json:"offlineDir,omitempty"`
 	OfflineLimitGB    int    `json:"offlineLimitGB,omitempty"`
