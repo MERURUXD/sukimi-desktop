@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,8 +38,6 @@ type downloads struct {
 	failed    *downloadCommand
 	actionErr string
 	notice    string
-	// 下完或离开队列、还没查到下载状态的章节；查失败时留到下次轮询再查
-	settling map[int]bool
 }
 
 var downloadGroups = []struct {
@@ -133,29 +130,25 @@ func (a *app) applyDownloads(q *downloads, r *api.DownloadsResponse) {
 	slices.SortStableFunc(r.DownloadStatus.Queue, func(x, y api.DownloadsDownloadStatusQueueDownloadType) int {
 		return cmp.Compare(x.Position, y.Position)
 	})
-	// 上次还没下完、这次下完了（FINISHED）或离开了队列的，要查下载状态；上次没查成的一起再查
-	settle := q.settling
-	if settle == nil {
-		settle = map[int]bool{}
-	}
-	q.settling = nil
+	was := map[int]bool{}
 	for _, d := range q.queue {
 		if d.state != api.DownloadStateFinished {
-			settle[d.chapter] = true
+			was[d.chapter] = true
 		}
 	}
 	q.queue = nil
 	for _, n := range r.DownloadStatus.Queue {
 		if n.State != api.DownloadStateFinished {
-			delete(settle, n.Chapter.Id)
+			delete(was, n.Chapter.Id)
 		}
 		q.queue = append(q.queue, download{
 			chapter: n.Chapter.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl),
 			name: n.Chapter.Name, pages: max(n.Chapter.PageCount, 0), progress: n.Progress, state: n.State, tries: n.Tries,
 		})
 	}
-	if len(settle) > 0 {
-		a.settleDownloads(q, slices.Sorted(maps.Keys(settle)))
+	// 上次还没下完的这次下完了或离开了队列：更新页的已下载以服务端列表为准，重取一次
+	if len(was) > 0 {
+		a.updatesDownloadsChanged()
 	}
 }
 

@@ -182,8 +182,6 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 	}
 	gen := u.gen
 	u.loading = true
-	// 在途时本机记下的下载变化比这次结果新，结果到了再补回去
-	downloads := a.downloadSnapshot()
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		r, err := api.UpdatesFeed(ctx, s, first, offset)
@@ -214,12 +212,25 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			} else {
 				u.rows = append(u.rows, rows...)
 			}
-			a.restoreUpdateDownloads(u, downloads)
 			u.raw += len(r.Chapters.Nodes)
 			u.total, u.more = r.Chapters.TotalCount, r.Chapters.PageInfo.HasNextPage
 			u.rev++
 		}
 	})
+}
+
+// updatesDownloadsChanged 在下载完成、入队或删除后调用：更新页的已下载以服务端列表为准，
+// 正在看就重取（重取会作废在途的旧请求），没在看就等下次打开时重取。
+func (a *app) updatesDownloadsChanged() {
+	u := a.updates
+	if u == nil {
+		return
+	}
+	if a.section == sectionUpdate {
+		a.loadUpdates(u, 0, max(updatesPage, u.raw))
+	} else {
+		u.stale = true
+	}
 }
 
 func (a *app) loadLastCheck(u *updates) {

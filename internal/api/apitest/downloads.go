@@ -111,13 +111,6 @@ func (f *Server) serveDownloads(op string, vars map[string]any) (string, bool) {
 		}
 		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true
 	}
-	if op == "ChapterDownloads" {
-		var nodes []string
-		for _, id := range downloadIDs(vars) {
-			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"user":{"isDownloaded":%t},"manga":{"id":%d,"user":{"downloadCount":%d}}}`, id, f.isDownloaded(id), id/1000, f.downloadCount(id/1000)))
-		}
-		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true
-	}
 	if !isDownloadWrite(op) {
 		return "", false
 	}

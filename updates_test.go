@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -398,9 +397,9 @@ func TestUpdatesRowMarkAndDownload(t *testing.T) {
 	})
 }
 
-// 下完后还留在队列里（FINISHED）也算下完；查下载状态失败了下次轮询再查
-func TestUpdatesDownloadFinishedAndRetry(t *testing.T) {
-	// 队列里没有在下的时候按空闲间隔轮询，重查跟着下一次轮询
+// 下完后还留在队列里（FINISHED）或离开队列都算下完
+func TestUpdatesDownloadFinished(t *testing.T) {
+	// 队列里没有在下的时候按空闲间隔轮询
 	was := downloadsIdlePoll
 	downloadsIdlePoll = 20 * time.Millisecond
 	t.Cleanup(func() { downloadsIdlePoll = was })
@@ -411,9 +410,8 @@ func TestUpdatesDownloadFinishedAndRetry(t *testing.T) {
 		id := apitest.ChapterID(1, 4)
 		h.click("下载 虚构作品 1 第 4 话")
 		h.until("排进下载队列", func() bool { return h.tt.HasText("排队中") })
-		h.fake.FailDownload("ChapterDownloads", 1)
 		h.fake.FinishDownload(id, stay)
-		h.until("查失败后重试成已下载", func() bool {
+		h.until("下完后显示已下载", func() bool {
 			h.tt.Advance(50 * time.Millisecond)
 			for _, r := range h.a.updates.rows {
 				if r.id == id {
@@ -429,23 +427,22 @@ func TestUpdatesDownloadFinishedAndRetry(t *testing.T) {
 	}
 }
 
-// 更新列表在途时下载状态变了，旧结果不能把新的已下载盖回去
-func TestUpdatesFeedKeepsNewerDownloadState(t *testing.T) {
+// 入队后还没看到队列就下完离开了，也要查到已下载
+func TestUpdatesDownloadFinishedBeforeQueueSeen(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 5, 3
 	h.fake.Now = h.tt.Now()
-	var hold atomic.Bool
-	entered, release := make(chan struct{}, 1), make(chan struct{})
+	h.fake.Queue = []apitest.Download{}
+	id := apitest.ChapterID(1, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		var req struct{ OperationName string }
 		json.Unmarshal(body, &req)
-		if req.OperationName == "UpdatesFeed" && hold.Load() {
-			entered <- struct{}{}
-			<-release
-		}
 		h.fake.ServeHTTP(w, r)
+		if req.OperationName == "EnqueueDownloads" {
+			h.fake.FinishDownload(id, false)
+		}
 	}))
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
@@ -453,36 +450,15 @@ func TestUpdatesFeedKeepsNewerDownloadState(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
 	h.click("更新")
 	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
-
-	id := apitest.ChapterID(1, 4)
-	hold.Store(true)
-	h.a.loadUpdates(h.a.updates, 0, updatesPage)
-	<-entered
-	h.a.savedDownloads([]chapterDownload{{chapter: id, manga: 1, downloaded: true, count: 1}})
-	close(release)
-	h.until("列表重取完", func() bool { return !h.a.updates.loading })
-	for _, r := range h.a.updates.rows {
-		if r.id == id && !r.downloaded {
-			t.Fatal("在途的旧结果盖掉了刚记下的已下载")
+	h.expandGroup("虚构作品 1")
+	h.click("下载 虚构作品 1 第 4 话")
+	h.until("没进过队列的也显示已下载", func() bool {
+		h.tt.Advance(50 * time.Millisecond)
+		for _, r := range h.a.updates.rows {
+			if r.id == id {
+				return r.downloaded
+			}
 		}
-	}
-}
-
-// 查下载状态在途时本机删了那一话，晚到的旧结果不能把它记回已下载
-func TestSettledDownloadsKeepNewerLocalChange(t *testing.T) {
-	h := updatesHarness(t, 1)
-	id := apitest.ChapterID(1, 4)
-	asOf := h.a.downloadSnapshot()
-	h.a.savedDownloads([]chapterDownload{{chapter: id, manga: 1, downloaded: false, count: 0}})
-	h.a.savedDownloadsAsOf([]chapterDownload{{chapter: id, manga: 1, downloaded: true, count: 1}}, asOf)
-	if c := h.a.downloadChanges.chapters[id]; c.value {
-		t.Fatal("晚到的旧结果把刚删掉的一话记回了已下载")
-	}
-	if m := h.a.downloadChanges.mangas[1]; m.count != 0 {
-		t.Fatalf("作品已下载数被旧结果改成 %d", m.count)
-	}
-	h.a.savedDownloadsAsOf([]chapterDownload{{chapter: apitest.ChapterID(1, 5), manga: 2, downloaded: true, count: 1}}, asOf)
-	if !h.a.downloadChanges.chapters[apitest.ChapterID(1, 5)].value {
-		t.Fatal("没被本机改过的章节也没记上")
-	}
+		return false
+	})
 }

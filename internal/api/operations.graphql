@@ -369,17 +369,6 @@ query DownloadUnreadIds($ids: [Int!]!) {
   }
 }
 
-# 章节离开下载队列后查它是下完了还是被移出了，结果形状同 DeleteDownloads。
-query ChapterDownloads($ids: [Int!]!) {
-  chapters(filter: { id: { in: $ids } }) {
-    nodes {
-      id
-      user { isDownloaded }
-      manga { id user { downloadCount } }
-    }
-  }
-}
-
 mutation EnqueueDownloads($ids: [Int!]!) {
   enqueueChapterDownloads(input: { ids: $ids }) { downloadStatus { state } }
 }
