@@ -54,7 +54,7 @@ func (a *app) homeLazy(p *homePage) {
 		a.loadStats(p)
 	}
 	if a.homeWantsQueue() {
-		a.homeQueue()
+		a.watchQueue()
 	}
 }
 

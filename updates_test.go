@@ -1,6 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -256,7 +261,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 	at := h.tt.Now().Unix() - 60
 	var rows []update
 	for k := 8; k >= 2; k-- {
-		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", at, k == 2})
+		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", at, k == 2, false})
 	}
 	h.setUpdates(rows...)
 	if !h.tt.HasText("第 8 话 等 7 话 · 6 话未读") || !h.tt.HasText("7") {
@@ -278,7 +283,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 
 func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h := updatesHarness(t, 1)
-	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", h.tt.Now().Unix() - 60, false})
+	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", h.tt.Now().Unix() - 60, false, false})
 	if !h.tt.HasText("第 4 话") || h.tt.HasText("第 4 话 等 1 话") {
 		t.Fatalf("一话的没有直接显示；界面文字 %q", h.tt.Texts())
 	}
@@ -348,4 +353,112 @@ func TestFeedCols(t *testing.T) {
 			t.Errorf("内容宽 %v 排 %d 列，每格窄过 %d", w, n, feedCellMin)
 		}
 	}
+}
+
+// 行尾照网页版：点标已读、下载都不进阅读器；下载排队时显示进度，下完（离开队列）后变成已下载
+func TestUpdatesRowMarkAndDownload(t *testing.T) {
+	h := updatesHarness(t, 1)
+	h.fake.Queue = []apitest.Download{}
+	h.expandGroup("虚构作品 1")
+	id := apitest.ChapterID(1, 5)
+	row := func() update {
+		for _, r := range h.a.updates.rows {
+			if r.id == id {
+				return r
+			}
+		}
+		t.Fatalf("更新里没有第 5 话")
+		return update{}
+	}
+	read := row().read
+	mark, undo := "把 虚构作品 1 第 5 话 标为已读", "把 虚构作品 1 第 5 话 标为未读"
+	if read {
+		mark, undo = undo, mark
+	}
+	h.click(mark)
+	h.until("标记写到服务端", func() bool { return h.fake.ChapterState(id).Read != read && row().read != read })
+	if h.a.reader != nil {
+		t.Fatal("点行尾的标已读进了阅读器")
+	}
+	if _, ok := h.tt.Find(undo); !ok {
+		t.Errorf("标完按钮没换成「%s」；界面文字 %q", undo, h.tt.Texts())
+	}
+
+	h.click("下载 虚构作品 1 第 5 话")
+	h.until("排进下载队列", func() bool { return h.tt.HasText("排队中") })
+	if h.a.reader != nil {
+		t.Fatal("点下载进了阅读器")
+	}
+	h.fake.FinishDownload(id, false)
+	h.until("下完后显示已下载", func() bool {
+		h.tt.Advance(50 * time.Millisecond)
+		_, ok := h.tt.Find("已下载")
+		return row().downloaded && ok
+	})
+}
+
+// 下完后还留在队列里（FINISHED）或离开队列都算下完
+func TestUpdatesDownloadFinished(t *testing.T) {
+	// 队列里没有在下的时候按空闲间隔轮询
+	was := downloadsIdlePoll
+	downloadsIdlePoll = 20 * time.Millisecond
+	t.Cleanup(func() { downloadsIdlePoll = was })
+	for _, stay := range []bool{true, false} {
+		h := updatesHarness(t, 1)
+		h.fake.Queue = []apitest.Download{}
+		h.expandGroup("虚构作品 1")
+		id := apitest.ChapterID(1, 4)
+		h.click("下载 虚构作品 1 第 4 话")
+		h.until("排进下载队列", func() bool { return h.tt.HasText("排队中") })
+		h.fake.FinishDownload(id, stay)
+		h.until("下完后显示已下载", func() bool {
+			h.tt.Advance(50 * time.Millisecond)
+			for _, r := range h.a.updates.rows {
+				if r.id == id {
+					_, ok := h.tt.Find("已下载")
+					return r.downloaded && ok
+				}
+			}
+			return false
+		})
+		if h.tt.HasText("排队中") {
+			t.Errorf("stay=%v：下完的还显示排队中", stay)
+		}
+	}
+}
+
+// 入队后还没看到队列就下完离开了，也要查到已下载
+func TestUpdatesDownloadFinishedBeforeQueueSeen(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 5, 3
+	h.fake.Now = h.tt.Now()
+	h.fake.Queue = []apitest.Download{}
+	id := apitest.ChapterID(1, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var req struct{ OperationName string }
+		json.Unmarshal(body, &req)
+		h.fake.ServeHTTP(w, r)
+		if req.OperationName == "EnqueueDownloads" {
+			h.fake.FinishDownload(id, false)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	h.url = srv.URL
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
+	h.click("更新")
+	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	h.expandGroup("虚构作品 1")
+	h.click("下载 虚构作品 1 第 4 话")
+	h.until("没进过队列的也显示已下载", func() bool {
+		h.tt.Advance(50 * time.Millisecond)
+		for _, r := range h.a.updates.rows {
+			if r.id == id {
+				return r.downloaded
+			}
+		}
+		return false
+	})
 }
