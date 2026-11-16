@@ -27,6 +27,8 @@ type config struct {
 	LeftAt   int64  `json:"leftAt,omitempty"`
 	LeftUser int    `json:"leftUser,omitempty"`
 	NSFWBlur string `json:"nsfwBlur,omitempty"`
+	// 首页不显示 NSFW 作品，同网页版默认开、只存本机
+	NSFWHide string `json:"nsfwHide,omitempty"`
 	// 同网页版只存本机，"off" 为关，默认开
 	LaterAutoRemove string   `json:"laterAutoRemove,omitempty"`
 	FavoriteFirst   string   `json:"favoriteFirst,omitempty"`
@@ -103,6 +105,8 @@ func (c *config) setChapterNotice(on bool) {
 }
 
 func (c *config) nsfwBlur() bool { return c.NSFWBlur != "off" }
+
+func (c *config) nsfwHide() bool { return c.NSFWHide != "off" }
 
 func (c *config) setNSFWBlur(on bool) {
 	if on {

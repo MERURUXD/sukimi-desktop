@@ -86,6 +86,7 @@ type weekCell struct {
 type weekLanesKey struct {
 	rev, marks int
 	start      int64
+	hide       homeHideKey
 }
 
 func (w *homeWeek) work(id int, title, cover, source string) {
@@ -150,11 +151,10 @@ func (a *app) loadWeek(p *homePage) {
 
 var errWeekIncomplete = errors.New("这一周的更新没取全，请重试")
 
-func (p *homePage) fillWeekReads(r *api.RecentReadsResponse, reads []home.Read) {
+func (p *homePage) fillWeekReads(nodes []recentNode, full bool, reads []home.Read) {
 	w := &p.week
 	w.reads = w.reads[:0]
-	nodes := r.Chapters.Nodes
-	w.readsFull, w.oldestRead = len(nodes) >= recentReadsLimit, 0
+	w.readsFull, w.oldestRead = full, 0
 	for i, n := range nodes {
 		x := reads[i]
 		if w.oldestRead == 0 || (x.Chapter.LastReadAt > 0 && x.Chapter.LastReadAt < w.oldestRead) {
@@ -178,13 +178,27 @@ const recentReadsLimit = 150
 
 func (a *app) weekLanes(p *homePage) []home.Lane {
 	w := &p.week
-	key := weekLanesKey{w.rev, a.marks.rev, home.WeekStart(a.now)}
+	key := weekLanesKey{w.rev, a.marks.rev, home.WeekStart(a.now), a.homeHideKey()}
 	if key != w.lanesKey {
 		fav := a.markTimes(marks.Favorite)
-		w.lanes = home.Week(w.ups, func(id int) bool { _, ok := fav[id]; return ok }, w.reads, a.now)
+		w.lanes = home.Week(a.weekUps(p), func(id int) bool { _, ok := fav[id]; return ok }, w.reads, a.now)
 		w.lanesKey = key
 	}
 	return w.lanes
+}
+
+// weekUps 是这一周和月历用的更新，去掉首页要隐藏的 NSFW 作品（阅读那一半在 fillHome 里已经筛过）。
+func (a *app) weekUps(p *homePage) []home.Update {
+	if !a.homeHideKey().on {
+		return p.week.ups
+	}
+	var out []home.Update
+	for _, u := range p.week.ups {
+		if !a.homeHidden(a.weekManga(p, u.Manga)) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 func (w *homeWeek) openCell(lanes []home.Lane) (home.Lane, int, bool) {

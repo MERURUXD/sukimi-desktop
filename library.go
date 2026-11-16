@@ -461,6 +461,9 @@ func (a *app) refreshShelf() {
 	default:
 		visible = a.shelf.apply(a.mangas, def)
 	}
+	if f := a.shelf.filter; f.nsfw != 0 {
+		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a.isNSFW(m)) })
+	}
 	if a.shelf.category != favoriteCategory && a.cfg.favoriteFirst() {
 		// 仅书库内作品生效
 		visible = favoritesFirst(visible, a.markTimes(marks.Favorite))

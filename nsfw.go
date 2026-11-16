@@ -60,6 +60,22 @@ func (a *app) nsfwBlurred(m *manga) bool {
 	return a.isNSFW(m)
 }
 
+// homeHidden：首页里不出现的 NSFW 作品（同网页版「隐藏 NSFW 内容」，Shift + H 临时显示时也放开）。
+// 统计照算，只从列出作品的地方去掉。
+func (a *app) homeHidden(m *manga) bool {
+	return a.cfg.nsfwHide() && !a.nsfwRevealed && a.isNSFW(m)
+}
+
+// homeHideKey 变了，首页按作品筛过的缓存就要重算。
+type homeHideKey struct {
+	on         bool
+	marks, lib int
+}
+
+func (a *app) homeHideKey() homeHideKey {
+	return homeHideKey{a.cfg.nsfwHide() && !a.nsfwRevealed, a.marks.rev, a.libraryRev}
+}
+
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
 	if show || !a.nsfwBlurred(m) {
 		return img
@@ -186,6 +202,10 @@ func (a *app) nsfwSettings(c *ui.Context) {
 		}
 	}
 	sectionHead(c, "隐私", "NSFW 内容的显示方式", nil).Margin(30, 0, 6, 0)
+	if settingSwitch(c, "隐藏 NSFW 内容", "首页不显示，阅读统计照算；开关只存在这台电脑", a.cfg.nsfwHide(), false) {
+		a.cfg.NSFWHide = onOff(!a.cfg.nsfwHide())
+		a.saveConfig()
+	}
 	if settingSwitch(c, "列表里模糊 NSFW 封面", "书库、更新、历史和浏览里模糊，鼠标指上去看清；开关只存在这台电脑", a.cfg.nsfwBlur(), false) {
 		a.cfg.setNSFWBlur(!a.cfg.nsfwBlur())
 		a.saveConfig()

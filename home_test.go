@@ -232,11 +232,44 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 
 func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 	h := homeHarness(t)
+	h.a.cfg.NSFWHide = "off"
 	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
 	h.connect()
 	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
 	if r, _ := h.a.homePage.current(); r.Manga != 1 || !h.a.nsfwBlurred(h.a.homeManga(r)) {
 		t.Errorf("页头那部标了 NSFW 却不模糊：%+v", r)
+	}
+}
+
+func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.connect()
+	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
+	h.settle()
+	has1 := func() bool {
+		return slices.ContainsFunc(h.a.homePage.reads, func(r homeRead) bool { return r.Manga == 1 })
+	}
+	if has1() {
+		t.Fatal("默认隐藏 NSFW，继续阅读里却还有那部")
+	}
+	if h.tt.HasText("继续阅读《虚构作品 1》第 2 话") {
+		t.Fatal("隐藏的作品还在首页")
+	}
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.settle()
+	if !has1() {
+		t.Fatal("Shift + H 临时全显后继续阅读里该有那部")
+	}
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.settle()
+	if has1() {
+		t.Fatal("再按 Shift + H 没重新隐藏")
+	}
+	h.a.cfg.NSFWHide = "off"
+	h.settle()
+	if !has1() {
+		t.Fatal("关掉隐藏后那部没回来")
 	}
 }
 
