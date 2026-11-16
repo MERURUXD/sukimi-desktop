@@ -26,7 +26,20 @@ func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 	if open == 0 {
 		return homeBlock{}, false
 	}
-	rows = rows[:min(homeDownloads, len(rows))]
+	// 只挑要显示的几条做 NSFW 判断：队列可能很长，逐条查会拖慢每一帧；任务数不涉及作品，照算全部
+	var shown []download
+	for _, d := range rows {
+		if len(shown) == homeDownloads {
+			break
+		}
+		if !a.homeHidden(a.mangaRef(d.manga, d.title, d.cover)) {
+			shown = append(shown, d)
+		}
+	}
+	if len(shown) == 0 {
+		return homeBlock{}, false
+	}
+	rows = shown
 	return homeBlock{
 		meta: strconv.Itoa(open) + " 个任务",
 		action: func(c *ui.Context) {

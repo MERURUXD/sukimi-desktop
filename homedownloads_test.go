@@ -6,6 +6,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
 // 隐藏其余模块以避免同名封面干扰点击
@@ -191,4 +192,22 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h.fake.SetQueue(q)
 	h.a.awayState.away = false
 	h.until("回来接着取", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，80%") })
+}
+
+func TestHomeDownloadsHideNSFW(t *testing.T) {
+	h := dlHarness(t, nil)
+	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.connect()
+	h.until("下载模块", func() bool { return h.homeLoaded() && h.queueLoaded() && h.tt.HasText("下载分组") })
+	if h.hasTextLike("虚构作品 1，", "") {
+		t.Fatal("首页下载模块里还有隐藏的 NSFW 作品")
+	}
+	if !h.hasTextLike("虚构作品 2，", "") {
+		t.Fatal("没标 NSFW 的下载也不见了")
+	}
+	h.a.cfg.NSFWHide = "off"
+	h.settle()
+	if !h.hasTextLike("虚构作品 1，", "") {
+		t.Fatal("关掉隐藏后那部的下载没回来")
+	}
 }

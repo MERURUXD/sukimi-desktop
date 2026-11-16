@@ -118,6 +118,12 @@ func (a *app) loadHome(p *homePage) {
 
 type recentNode = api.RecentReadsChaptersChapterNodeListNodesChapterType
 
+func (a *app) syncHomeHide() {
+	if p := a.homePage; p != nil && p.recent != nil && p.hideKey != a.homeHideKey() {
+		a.fillHome(p)
+	}
+}
+
 // fillHome 按当前的隐藏 NSFW 设置重新挑继续阅读和这一周的阅读：同网页版从源头去掉，被去掉的由后面的补上。
 func (a *app) fillHome(p *homePage) {
 	p.hideKey = a.homeHideKey()
@@ -191,9 +197,7 @@ func (p *homePage) current() (homeRead, bool) {
 
 func (a *app) homeView(c *ui.Context) {
 	p := a.openHome()
-	if p.recent != nil && p.hideKey != a.homeHideKey() {
-		a.fillHome(p)
-	}
+	a.syncHomeHide()
 	box := ui.Box(c).Grow(1)
 	w := box.LayoutBounds().W - pageLeft - shelfRight
 	cols := 1
@@ -374,6 +378,8 @@ func (a *app) homeNothing(c *ui.Context, p *homePage) {
 }
 
 func (a *app) homeBackdrop(c *ui.Context, w float32) {
+	// 背景比前景先画：隐藏设置刚变时在这里就重筛，免得刚藏起来的那部封面在背景里留一帧
+	a.syncHomeHide()
 	p := a.homePage
 	r, ok := p.current()
 	if !ok || w <= 0 {

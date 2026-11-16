@@ -14,6 +14,7 @@ import (
 
 func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 	h := homeHarness(t)
+	h.a.cfg.NSFWHide = "off" // 测的是模糊，作品得留在首页
 	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
 	h.connect()
 	h.until("封面和隐私标记", func() bool {
