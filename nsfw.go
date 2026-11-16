@@ -74,9 +74,10 @@ func (a *app) homeHidden(m *manga) bool {
 	return a.homeHidePending() || a.isNSFW(m)
 }
 
-// 同模糊：开着隐藏、标记还没读到时一律先不列，等读到再填，免得敏感作品先露一下；取不到账号、标记用不了时不拦。
+// 开着隐藏时，书库和标记都到了才判断得全（整个分类、图源标的 NSFW 要靠书库里的分类和图源，首页各查询不带这些），
+// 之前一律先不列，免得敏感作品先露一下；取不到账号、标记用不了时不拦。书库载入成功后总会接着读标记。
 func (a *app) homeHidePending() bool {
-	return a.cfg.nsfwHide() && !a.nsfwRevealed && !a.marksReady(marks.NSFW) && !a.marks.noUser
+	return a.cfg.nsfwHide() && !a.nsfwRevealed && !a.marks.noUser && (!a.libraryLoaded || !a.marksReady(marks.NSFW))
 }
 
 // homeHideKey 变了，首页按作品筛过的缓存就要重算。

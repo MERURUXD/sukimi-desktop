@@ -91,10 +91,6 @@ func (a *app) loadHome(p *homePage) {
 	p.gen++
 	gen := p.gen
 	p.loading, p.stale = true, false
-	// 隐藏 NSFW 要等标记；平时由书库载入后顺带读，书库失败时首页得自己发起
-	if a.homeHidePending() {
-		a.loadMarks(marks.NSFW)
-	}
 	a.loadWeek(p)
 	s, ctx, known := a.session, a.sessionCtx, p.user
 	a.later(func() func() {
@@ -260,10 +256,18 @@ func (a *app) homeHero(c *ui.Context, p *homePage) {
 					}
 				})
 			}
-		case a.homeHidePending() && p.loaded && !a.marksLoading(marks.NSFW):
-			ui.Text(c, "NSFW 标记没读到，开着「隐藏 NSFW 内容」时先不列作品").FontSize(fontBody).TextColor(t.Danger).Wrap()
+		case a.homeHidePending() && p.loaded && !a.busy && !a.marksLoading(marks.NSFW):
+			what := "NSFW 标记没读到"
+			if !a.libraryLoaded {
+				what = "书库没载入"
+			}
+			ui.Text(c, what+"，开着「隐藏 NSFW 内容」时先不列作品").FontSize(fontBody).TextColor(t.Danger).Wrap()
 			if softButton(c, "重试").Clicked() {
-				a.loadMarks(marks.NSFW)
+				if a.libraryLoaded {
+					a.loadMarks(marks.NSFW)
+				} else {
+					a.loadLibrary()
+				}
 			}
 		case (!p.loaded || a.homeHidePending()) && p.err == "":
 			ui.Box(c).Height(160).Center().Children(func() { ui.Spinner(c) })

@@ -284,14 +284,16 @@ func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	}
 }
 
-func TestHomeReadsNSFWMarksWhenLibraryFails(t *testing.T) {
+func TestHomeWaitsForLibraryBeforeListing(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.FailDownload("Library", 1)
 	h.connect()
-	h.until("首页不靠书库也读到标记", func() bool {
-		p := h.a.homePage
-		return p != nil && p.loaded && h.a.marksReady(marks.NSFW) && len(p.reads) > 0
-	})
+	h.until("书库失败的提示", func() bool { return h.tt.HasText("书库没载入，开着「隐藏 NSFW 内容」时先不列作品") })
+	if p := h.a.homePage; len(p.reads) != 0 || len(h.a.weekUps(p)) != 0 {
+		t.Fatal("书库没载入时首页先列出了作品")
+	}
+	h.click("重试")
+	h.until("重试后照常列出", func() bool { return h.homeLoaded() && len(h.a.homePage.reads) > 0 })
 }
 
 func TestHomeAfterUILogin(t *testing.T) {

@@ -231,7 +231,7 @@ func (a *app) loadLibrary() {
 			if query != a.libraryQuery {
 				return
 			}
-			a.busy = false
+			a.busy, a.libraryLoaded = false, true
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.startCoverWorkers()
 			a.loadMarks(marks.Later)
