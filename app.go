@@ -63,6 +63,7 @@ type app struct {
 	shelf          shelf
 	libraryRev     int
 	libraryLoaded  bool // 这次连接里书库至少载入成功过一次
+	byID           mangaIndex
 	libraryWriting bool
 	libraryAdd     *libraryAddition
 	catSheet       *categorySheet

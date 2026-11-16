@@ -99,7 +99,7 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 }
 
 func (a *app) inLibrary(m *manga) bool {
-	return slices.ContainsFunc(a.mangas, func(x *manga) bool { return x.id == m.id })
+	return a.mangaByID(m.id) != nil
 }
 
 func (a *app) heroActions(c *ui.Context, d *detail) {

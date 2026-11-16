@@ -309,11 +309,39 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 	})
 }
 
+// 首页、筛选每帧要对大量作品查书库，线性扫会变成平方级，故按 id 建索引。
+// a.mangas 有好几处直接重新赋值或增删，索引不靠调用方维护：切片换了底层数组或长度变了就重建，查到的位置对不上也重建。
+type mangaIndex struct {
+	of []*manga
+	at map[int]int
+}
+
+func (ix *mangaIndex) stale(mangas []*manga) bool {
+	return ix.at == nil || len(ix.of) != len(mangas) || len(mangas) > 0 && &ix.of[0] != &mangas[0]
+}
+
+func (ix *mangaIndex) build(mangas []*manga) {
+	ix.of, ix.at = mangas, make(map[int]int, len(mangas))
+	for i, m := range mangas {
+		ix.at[m.id] = i
+	}
+}
+
 func (a *app) mangaByID(id int) *manga {
-	for _, m := range a.mangas {
-		if m.id == id {
-			return m
-		}
+	ix := &a.byID
+	if ix.stale(a.mangas) {
+		ix.build(a.mangas)
+	}
+	i, ok := ix.at[id]
+	if !ok {
+		return nil
+	}
+	if m := a.mangas[i]; m.id == id {
+		return m
+	}
+	ix.build(a.mangas)
+	if i, ok := ix.at[id]; ok {
+		return a.mangas[i]
 	}
 	return nil
 }

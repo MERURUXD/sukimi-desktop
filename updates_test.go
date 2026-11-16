@@ -462,3 +462,28 @@ func TestUpdatesDownloadFinishedBeforeQueueSeen(t *testing.T) {
 		return false
 	})
 }
+
+func TestMangaByIDIndexFollowsLibraryChanges(t *testing.T) {
+	a := &app{}
+	m1, m2, m3 := &manga{id: 1}, &manga{id: 2}, &manga{id: 3}
+	a.mangas = []*manga{m1, m2}
+	if a.mangaByID(2) != m2 || a.mangaByID(3) != nil {
+		t.Fatal("初次查找不对")
+	}
+	a.mangas = append(a.mangas, m3)
+	if a.mangaByID(3) != m3 {
+		t.Fatal("追加后查不到")
+	}
+	a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return m.id == 1 })
+	if a.mangaByID(1) != nil || a.mangaByID(3) != m3 {
+		t.Fatal("删除后索引没跟上")
+	}
+	a.mangas[0], a.mangas[1] = a.mangas[1], a.mangas[0]
+	if a.mangaByID(2) != m2 || a.mangaByID(3) != m3 {
+		t.Fatal("原地换位后索引没跟上")
+	}
+	a.mangas = []*manga{m1}
+	if a.mangaByID(1) != m1 || a.mangaByID(2) != nil {
+		t.Fatal("整个换掉后索引没跟上")
+	}
+}
