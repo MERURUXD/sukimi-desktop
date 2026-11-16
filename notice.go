@@ -118,14 +118,21 @@ func (a *app) sendNotices(ns []chapterNotice) {
 		send(make([][]byte, len(ns)))
 		return
 	}
+	// 后台只读这份路径拷贝：作品对象会在界面线程被书库快照就地改写
+	paths := make([]string, len(ms))
+	for i, m := range ms {
+		if m != nil {
+			paths[i] = m.path
+		}
+	}
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		images := make([][]byte, len(ns))
-		for i, m := range ms {
-			if m == nil {
+		for i, p := range paths {
+			if p == "" {
 				continue
 			}
-			if data, err := s.Fetch(ctx, m.path); err == nil {
+			if data, err := s.Fetch(ctx, p); err == nil {
 				images[i] = noticeImage(data)
 			}
 		}
@@ -157,8 +164,9 @@ func (a *app) noticeCoverShown(m *manga) bool {
 	if !a.cfg.nsfwBlur() {
 		return true
 	}
+	// 取不到账号时标记用不了，判断不了就不带（应用里那时不模糊，但通知会留在应用外）
 	if !a.marksReady(marks.NSFW) {
-		return a.marks.noUser
+		return false
 	}
 	// 整个分类标为 NSFW 要靠书库对象里的分类才判断得出
 	return a.mangaByID(m.id) != nil && !a.isNSFW(m)
