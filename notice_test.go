@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"image"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
 type sentNotice struct{ id, title, body string }
@@ -20,7 +23,7 @@ func noticeHarness(t *testing.T, mangas int) (*harness, *[]sentNotice) {
 	h.fake.Mangas, h.fake.Chapters = mangas, 5
 	h.fake.Now = h.tt.Now()
 	sent := &[]sentNotice{}
-	h.a.shell.notify = func(id, title, body string) { *sent = append(*sent, sentNotice{id, title, body}) }
+	h.a.shell.notify = func(id, title, body string, _ []byte) { *sent = append(*sent, sentNotice{id, title, body}) }
 	h.connect()
 	h.until("基线", func() bool { return h.a.cfg.NoticeSince > 0 && len(h.a.mangas) == mangas })
 	return h, sent
@@ -41,7 +44,7 @@ func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
 	h.fake.Mangas, h.fake.Chapters = 3, 5
 	h.fake.Now = h.tt.Now()
 	var sent []string
-	h.a.shell.notify = func(id, _, _ string) { sent = append(sent, id) }
+	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
 	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
 	h.connect()
 	h.until("提醒", func() bool { return len(sent) > 0 })
@@ -56,7 +59,7 @@ func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
 func TestChapterNoticeWaitsForRoundEnd(t *testing.T) {
 	a := newApp(loadConfig(t.TempDir()), &api.MemoryTokens{}, func(func()) {})
 	var sent []string
-	a.shell.notify = func(id, _, _ string) { sent = append(sent, id) }
+	a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
 	a.cfg.NoticeSince = 100
 	rows := []update{{id: 1, manga: 7, name: "第 2 话", title: "作品 7", fetched: 200}}
 	a.job = &updateJob{running: true, total: 3}
@@ -191,15 +194,15 @@ func TestChapterNotices(t *testing.T) {
 	rows := []update{row(1, 3, 130, false), row(2, 9, 130, false), row(1, 2, 120, false), row(3, 1, 110, true), row(4, 1, 105, false), row(5, 7, 100, false), row(6, 1, 90, false)}
 	got := chapterNotices(rows, 100)
 	want := []chapterNotice{
-		{noticeChapters + "-1", "作品 1", "新章节：第 3 话 等 2 话"},
-		{noticeChapters + "-2", "作品 2", "新章节：第 9 话"},
-		{noticeChapters + "-4", "作品 4", "新章节：第 1 话"},
+		{noticeChapters + "-1", "作品 1", "新章节：第 3 话 等 2 话", 1, "", ""},
+		{noticeChapters + "-2", "作品 2", "新章节：第 9 话", 2, "", ""},
+		{noticeChapters + "-4", "作品 4", "新章节：第 1 话", 4, "", ""},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("3 部：%v，应为 %v", got, want)
 	}
 	got = chapterNotices(append([]update{row(7, 1, 140, false)}, rows...), 100)
-	want = []chapterNotice{{noticeChapters, "4 部漫画有新章节", "作品 7、作品 1、作品 2 等"}}
+	want = []chapterNotice{{noticeChapters, "4 部漫画有新章节", "作品 7、作品 1、作品 2 等", 0, "", ""}}
 	if !slices.Equal(got, want) {
 		t.Errorf("4 部：%v，应为 %v", got, want)
 	}
@@ -211,7 +214,7 @@ func TestChapterNotices(t *testing.T) {
 func TestChapterNoticeFromEmptyLibrary(t *testing.T) {
 	a := newApp(loadConfig(t.TempDir()), &api.MemoryTokens{}, func(func()) {})
 	var sent []string
-	a.shell.notify = func(id, _, _ string) { sent = append(sent, id) }
+	a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
 	a.noticeFeed(nil, 0)
 	if a.cfg.NoticeSince == 0 || len(sent) != 0 {
 		t.Fatalf("空列表没记基线：%d，通知 %v", a.cfg.NoticeSince, sent)
@@ -244,4 +247,68 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 		t.Error("在阅读器里点通知改了栏")
 	}
 	h.a.screen = screenMain
+}
+
+func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = h.tt.Now()
+	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 2), "1")
+	images := map[string][]byte{}
+	var order []string
+	h.a.shell.notify = func(id, _, _ string, image []byte) {
+		images[id] = image
+		order = append(order, id)
+	}
+	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
+	h.connect()
+	h.until("提醒", func() bool { return len(order) == 3 })
+	for _, k := range []int{1, 3} {
+		id := noticeChapters + "-" + itoa(k)
+		img, _, err := image.Decode(bytes.NewReader(images[id]))
+		if err != nil {
+			t.Fatalf("%s 没带上能解开的封面：%v", id, err)
+		}
+		if b := img.Bounds(); max(b.Dx(), b.Dy()) > noticeImageMax {
+			t.Errorf("%s 封面没缩小：%v", id, b)
+		}
+	}
+	if images[noticeChapters+"-2"] != nil {
+		t.Error("NSFW 作品的通知带了封面")
+	}
+	h.a.cfg.setNSFWBlur(false)
+	h.a.sendNotices([]chapterNotice{{id: "x", manga: 2}})
+	h.until("关了模糊再发", func() bool { return len(order) == 4 })
+	if images["x"] == nil {
+		t.Error("关了模糊，NSFW 作品的通知也该带封面")
+	}
+}
+
+func TestChapterNoticeSentWhenLibraryFails(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = h.tt.Now()
+	h.fake.FailDownload("Library", 1)
+	var sent []string
+	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
+	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
+	h.connect()
+	h.until("书库失败也照发提醒", func() bool { return len(sent) == 3 })
+}
+
+func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
+	h, sent := noticeHarness(t, 3)
+	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
+	focused := false
+	h.a.shell.focused = func() bool { return focused }
+	// 作品 1 有封面，提醒会先在后台取封面；取的途中人回到了窗口前
+	h.a.sendNotices([]chapterNotice{{id: "x", title: "作品 1", manga: 1}})
+	focused = true
+	h.runFor(300 * time.Millisecond)
+	if len(*sent) != 0 {
+		t.Fatalf("回到窗口前之后还是发了：%v", *sent)
+	}
+	focused = false
+	h.a.sendNotices([]chapterNotice{{id: "y", title: "作品 1", manga: 1}})
+	h.until("不在窗口前照发", func() bool { return len(*sent) == 1 })
 }

@@ -261,7 +261,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 	at := h.tt.Now().Unix() - 60
 	var rows []update
 	for k := 8; k >= 2; k-- {
-		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", at, k == 2, false})
+		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", "", "", at, k == 2, false})
 	}
 	h.setUpdates(rows...)
 	if !h.tt.HasText("第 8 话 等 7 话 · 6 话未读") || !h.tt.HasText("7") {
@@ -283,7 +283,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 
 func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h := updatesHarness(t, 1)
-	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", h.tt.Now().Unix() - 60, false, false})
+	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", h.tt.Now().Unix() - 60, false, false})
 	if !h.tt.HasText("第 4 话") || h.tt.HasText("第 4 话 等 1 话") {
 		t.Fatalf("一话的没有直接显示；界面文字 %q", h.tt.Texts())
 	}

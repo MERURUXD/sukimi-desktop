@@ -219,6 +219,7 @@ func (a *app) loadLibrary() {
 			return func() {
 				if query == a.libraryQuery {
 					a.busy, a.message = false, "书库载入失败："+err.Error()
+					a.flushNotices()
 				}
 			}
 		}

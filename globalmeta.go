@@ -81,6 +81,7 @@ func (a *app) loadMarks(feature string) {
 			}
 			if err != nil {
 				l.err = err.Error()
+				a.flushNotices()
 				return
 			}
 			fresh := map[string]string{}
@@ -128,6 +129,7 @@ func (a *app) askMarkUser(then func()) {
 			case err != nil && legacyServer(err):
 			case err != nil || r == nil || r.User.Id < 0:
 				m.noUser = true
+				a.flushNotices()
 				return
 			default:
 				id = r.User.Id
@@ -279,5 +281,7 @@ func (a *app) marksChanged(feature string, fetched bool) {
 		a.checkAway()
 	case marks.Tags:
 		a.indexTags()
+	case marks.NSFW:
+		a.flushNotices()
 	}
 }

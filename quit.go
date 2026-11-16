@@ -18,7 +18,7 @@ type shell struct {
 	checkUpdate      func(context.Context) (clientUpdate, error)  // nil 时默认调用 checkClientUpdate
 	saveCover        func(mygo.SaveDialogOptions) (string, error) // nil 时默认调用 mygo.Dialog.Save
 	openFile         func(mygo.OpenDialogOptions) ([]string, error)
-	notify           func(id, title, body string)
+	notify           func(id, title, body string, image []byte) // image 为编码好的 PNG / JPEG，可为空
 	// close 走窗口关闭流程，会触发 OnClose
 	minimize, toggleMaximize, close func()
 	maximized                       func() bool

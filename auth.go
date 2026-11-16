@@ -137,7 +137,7 @@ func (a *app) expired(s *api.Session) {
 	a.resetSession()
 	a.screen, a.message = screenLogin, "登录已过期，请重新登录"
 	if a.shell.visible != nil && !a.shell.visible() && a.shell.notify != nil {
-		a.shell.notify(noticeExpired, "Sukimi 需要重新登录", "登录已过期，点这里打开 Sukimi 重新登录")
+		a.shell.notify(noticeExpired, "Sukimi 需要重新登录", "登录已过期，点这里打开 Sukimi 重新登录", nil)
 	}
 }
 

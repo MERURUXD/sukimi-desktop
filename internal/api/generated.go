@@ -14215,10 +14215,11 @@ func (v *UpdatesFeedChaptersChapterNodeListNodesChapterType) GetManga() UpdatesF
 
 // UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType includes the requested fields of the GraphQL type MangaType.
 type UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType struct {
-	Id     int                                                                               `json:"id"`
-	Title  string                                                                            `json:"title"`
-	Source *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType `json:"source"`
-	User   UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
+	Id           int                                                                               `json:"id"`
+	Title        string                                                                            `json:"title"`
+	ThumbnailUrl *string                                                                           `json:"thumbnailUrl"`
+	Source       *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType `json:"source"`
+	User         UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType `json:"user"`
 }
 
 // GetId returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
@@ -14227,6 +14228,11 @@ func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetId
 // GetTitle returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType.Title, and is useful for accessing the field via an interface.
 func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetTitle() string {
 	return v.Title
+}
+
+// GetThumbnailUrl returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetThumbnailUrl() *string {
+	return v.ThumbnailUrl
 }
 
 // GetSource returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType.Source, and is useful for accessing the field via an interface.
@@ -14241,7 +14247,13 @@ func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaType) GetUs
 
 // UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType includes the requested fields of the GraphQL type SourceType.
 type UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType struct {
+	Id          string `json:"id"`
 	DisplayName string `json:"displayName"`
+}
+
+// GetId returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType.Id, and is useful for accessing the field via an interface.
+func (v *UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType) GetId() string {
+	return v.Id
 }
 
 // GetDisplayName returns UpdatesFeedChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
@@ -18600,7 +18612,9 @@ query UpdatesFeed ($first: Int!, $offset: Int!) {
 			manga {
 				id
 				title
+				thumbnailUrl
 				source {
+					id
 					displayName
 				}
 				user {

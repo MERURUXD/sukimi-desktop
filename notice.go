@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"image"
+	"image/png"
 	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	xdraw "golang.org/x/image/draw"
 )
 
 const noticeChapters = "new-chapters"
@@ -12,7 +17,15 @@ const noticeChapters = "new-chapters"
 // 超过此数量合并为一条汇总通知，避免刷屏。
 const noticeEach = 3
 
-type chapterNotice struct{ id, title, body string }
+// 通知封面的长边像素，够 Windows 通知大图标在高缩放下清晰。
+const noticeImageMax = 256
+
+// manga 为 0 表示多部合并的汇总通知，不带封面。
+type chapterNotice struct {
+	id, title, body string
+	manga           int
+	cover, source   string
+}
 
 // rows 须按抓取时间降序排列（新的在前）。
 func chapterNotices(rows []update, since int64) []chapterNotice {
@@ -39,7 +52,7 @@ func chapterNotices(rows []update, since int64) []chapterNotice {
 		for _, g := range groups[:noticeEach] {
 			titles = append(titles, g.first.title)
 		}
-		return []chapterNotice{{noticeChapters, strconv.Itoa(len(groups)) + " 部漫画有新章节", strings.Join(titles, "、") + " 等"}}
+		return []chapterNotice{{id: noticeChapters, title: strconv.Itoa(len(groups)) + " 部漫画有新章节", body: strings.Join(titles, "、") + " 等"}}
 	}
 	var out []chapterNotice
 	for _, g := range groups {
@@ -47,7 +60,8 @@ func chapterNotices(rows []update, since int64) []chapterNotice {
 		if g.n > 1 {
 			body += " 等 " + strconv.Itoa(g.n) + " 话"
 		}
-		out = append(out, chapterNotice{noticeChapters + "-" + strconv.Itoa(g.first.manga), g.first.title, body})
+		f := g.first
+		out = append(out, chapterNotice{noticeChapters + "-" + strconv.Itoa(f.manga), f.title, body, f.manga, f.cover, f.sourceID})
 	}
 	return out
 }
@@ -74,9 +88,110 @@ func (a *app) noticeFeed(rows []update, newest int64) {
 	if a.shell.focused != nil && a.shell.focused() {
 		return
 	}
-	for _, n := range chapterNotices(rows, since) {
-		a.shell.notify(n.id, n.title, n.body)
+	a.sendNotices(chapterNotices(rows, since))
+}
+
+// 封面在后台取完再按原顺序一起发，几部各发一条时先后不乱；取不到的照发不带封面。
+// 能不能带封面要等 NSFW 标记读到才判断得了：开机补发时标记多半还在路上，先攒着（见 flushNotices）。
+func (a *app) sendNotices(ns []chapterNotice) {
+	ms := make([]*manga, len(ns))
+	any := false
+	for i, n := range ns {
+		if n.manga == 0 {
+			continue
+		}
+		// 开机补发时书库多半还没载入，封面地址和图源取自更新列表本身
+		if m := a.strayFrom(a.mangaRef(n.manga, n.title, n.cover), n.source); m.path != "" {
+			ms[i], any = m, true
+		}
 	}
+	send := func(images [][]byte) {
+		// 取封面、等标记期间人可能回到了窗口前或关了提醒：发之前按当下再判断一次，不发就丢掉
+		if !a.cfg.chapterNotice() || a.shell.notify == nil || a.shell.focused != nil && a.shell.focused() {
+			return
+		}
+		for i, n := range ns {
+			var img []byte
+			if ms[i] != nil && a.noticeCoverShown(ms[i]) {
+				img = images[i]
+			}
+			a.shell.notify(n.id, n.title, n.body, img)
+		}
+	}
+	if !any || a.session == nil {
+		send(make([][]byte, len(ns)))
+		return
+	}
+	// 后台只读这份路径拷贝：作品对象会在界面线程被书库快照就地改写
+	paths := make([]string, len(ms))
+	for i, m := range ms {
+		if m != nil {
+			paths[i] = m.path
+		}
+	}
+	s, ctx := a.session, a.sessionCtx
+	a.later(func() func() {
+		images := make([][]byte, len(ns))
+		for i, p := range paths {
+			if p == "" {
+				continue
+			}
+			if data, err := s.Fetch(ctx, p); err == nil {
+				images[i] = noticeImage(data)
+			}
+		}
+		return func() {
+			a.heldNotices = append(a.heldNotices, func() { send(images) })
+			a.flushNotices()
+		}
+	})
+}
+
+// 书库载入失败、标记读到或读失败、取不到账号时都会调到这里；标记总在书库载入成功后才读，标记到了分类也齐了。
+// 书库和标记都没在读、标记又没到，就是等不来了：照发，判断不了的不带封面。
+func (a *app) flushNotices() {
+	if len(a.heldNotices) == 0 {
+		return
+	}
+	if a.cfg.nsfwBlur() && !a.marks.noUser && !a.marksReady(marks.NSFW) && (a.busy || a.marksLoading(marks.NSFW)) {
+		return
+	}
+	held := a.heldNotices
+	a.heldNotices = nil
+	for _, send := range held {
+		send()
+	}
+}
+
+// 通知留在系统通知中心、在应用外显示，不跟 Shift + H 的临时全显走：开着模糊时 NSFW 作品和标记还没读到的一律不带封面。
+func (a *app) noticeCoverShown(m *manga) bool {
+	if !a.cfg.nsfwBlur() {
+		return true
+	}
+	// 取不到账号时标记用不了，判断不了就不带（应用里那时不模糊，但通知会留在应用外）
+	if !a.marksReady(marks.NSFW) {
+		return false
+	}
+	// 整个分类标为 NSFW 要靠书库对象里的分类才判断得出
+	return a.mangaByID(m.id) != nil && !a.isNSFW(m)
+}
+
+// noticeImage 把封面缩到通知图标用得上的大小并统一转成 PNG（服务端封面可能是系统通知不认的 WebP）；解不开返回 nil。
+func noticeImage(data []byte) []byte {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	b := img.Bounds()
+	k := min(1, float64(noticeImageMax)/float64(max(b.Dx(), b.Dy())))
+	w, h := max(1, int(float64(b.Dx())*k+0.5)), max(1, int(float64(b.Dy())*k+0.5))
+	thumb := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(thumb, thumb.Bounds(), img, b, xdraw.Src, nil)
+	var buf bytes.Buffer
+	if png.Encode(&buf, thumb) != nil {
+		return nil
+	}
+	return buf.Bytes()
 }
 
 func (a *app) noticeClicked(id string) {
