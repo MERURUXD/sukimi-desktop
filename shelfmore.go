@@ -208,7 +208,7 @@ func (a *app) filterPanel(c *ui.Context) {
 					capsuleTabs(c.Key("shelved"), &d.shelved, shelvedFilters...).Label("搁置").AlignSelf(ui.Start)
 				})
 			}
-			if a.marksReady(marks.NSFW) && (d.nsfw != 0 || slices.ContainsFunc(a.mangas, a.isNSFW)) {
+			if a.marksReady(marks.NSFW) && (d.nsfw != 0 || slices.ContainsFunc(a.mangas, a.libNSFW)) {
 				group("NSFW", func() { capsuleTabs(c.Key("nsfw"), &d.nsfw, nsfwFilters...).Label("NSFW").AlignSelf(ui.Start) })
 			}
 			if tags := a.shelfTags(); len(tags) > 0 {
@@ -239,7 +239,7 @@ func (a *app) filterPanel(c *ui.Context) {
 	// 本机已持有全量书库，直接计数而不排序以保持帧率
 	q, def, n := strings.ToLower(strings.TrimSpace(a.shelf.query)), a.defaultCategory(), 0
 	for _, m := range a.mangas {
-		if m.inCategory(a.shelf.category, def) && (q == "" || strings.Contains(m.search, q)) && d.pass(m) && d.passNSFW(a.isNSFW(m)) {
+		if m.inCategory(a.shelf.category, def) && (q == "" || strings.Contains(m.search, q)) && d.pass(m) && d.passNSFW(a.libNSFW(m)) {
 			n++
 		}
 	}

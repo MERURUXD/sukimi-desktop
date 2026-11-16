@@ -49,6 +49,11 @@ func (a *app) nsfwReason(m *manga) marks.NSFWReason {
 
 func (a *app) isNSFW(m *manga) bool { return a.nsfwReason(m) != marks.NotNSFW }
 
+// libNSFW 只用于 a.mangas 里的书库对象：省去 mangaByID 的线性查找，逐帧遍历整个书库时不至于变成平方级。
+func (a *app) libNSFW(m *manga) bool {
+	return a.marksReady(marks.NSFW) && a.nsfwMarks().Reason(m.id, m.categories, m.source) != marks.NotNSFW
+}
+
 // 标记未就绪时先全部模糊，避免未遮挡封面闪现；取不到账号时跳过。
 func (a *app) nsfwBlurred(m *manga) bool {
 	if !a.cfg.nsfwBlur() || a.nsfwRevealed {
