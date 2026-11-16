@@ -357,6 +357,7 @@ query Downloads {
         id
         title
         thumbnailUrl
+        sourceId
       }
     }
   }

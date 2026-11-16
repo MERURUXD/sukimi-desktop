@@ -14,6 +14,7 @@ import (
 type download struct {
 	chapter, manga int
 	title, cover   string
+	source         string // 图源 id，不在书库的作品靠它判断整源 NSFW
 	name           string
 	pages          int
 	progress       float64
@@ -142,7 +143,7 @@ func (a *app) applyDownloads(q *downloads, r *api.DownloadsResponse) {
 			delete(was, n.Chapter.Id)
 		}
 		q.queue = append(q.queue, download{
-			chapter: n.Chapter.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl),
+			chapter: n.Chapter.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl), source: n.Manga.SourceId,
 			name: n.Chapter.Name, pages: max(n.Chapter.PageCount, 0), progress: n.Progress, state: n.State, tries: n.Tries,
 		})
 	}
@@ -249,7 +250,7 @@ func (q *downloads) note(d *download) string {
 
 func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 	t := c.Theme()
-	m := a.mangaRef(d.manga, d.title, d.cover)
+	m := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	note := q.note(d)
 	key := "dl" + strconv.Itoa(d.chapter)
 	state := map[api.DownloadState]string{api.DownloadStateError: "失败", api.DownloadStateFinished: "已下完",
@@ -351,7 +352,7 @@ func (a *app) readDownload(q *downloads, d *download) {
 		return
 	}
 	q.opening = d.chapter
-	a.readChapterByID(a.mangaRef(d.manga, d.title, d.cover), d.chapter, entryKey(entryDownload, d.chapter), func() { q.opening = 0 })
+	a.readChapterByID(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source), d.chapter, entryKey(entryDownload, d.chapter), func() { q.opening = 0 })
 }
 
 func (a *app) downloadsBar(c *ui.Context) {

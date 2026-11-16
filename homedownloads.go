@@ -32,7 +32,7 @@ func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 		if len(shown) == homeDownloads {
 			break
 		}
-		if !a.homeHidden(a.mangaRef(d.manga, d.title, d.cover)) {
+		if !a.homeHidden(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)) {
 			shown = append(shown, d)
 		}
 	}
@@ -74,7 +74,7 @@ func homeDownloadState(q *downloads, d download) (string, float32) {
 
 func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	t := c.Theme()
-	m := a.mangaRef(d.manga, d.title, d.cover)
+	m := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	state, pct := homeDownloadState(q, d)
 	sub := d.name
 	if d.state == api.DownloadStateDownloading && d.pages > 0 {

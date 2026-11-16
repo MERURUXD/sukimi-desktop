@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -209,5 +210,20 @@ func TestHomeDownloadsHideNSFW(t *testing.T) {
 	h.settle()
 	if !h.hasTextLike("虚构作品 1，", "") {
 		t.Fatal("关掉隐藏后那部的下载没回来")
+	}
+}
+
+func TestHomeDownloadsHideNSFWSourceOutsideLibrary(t *testing.T) {
+	h := dlHarness(t, nil)
+	// 假作品 2 属于图源 3；拿出书库后只能靠队列带回的图源判断
+	h.fake.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"), "1")
+	h.connect()
+	h.until("下载模块", func() bool { return h.homeLoaded() && h.queueLoaded() && h.tt.HasText("下载分组") })
+	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
+	delete(h.a.strays, 2)
+	h.a.libraryRev++
+	h.settle()
+	if h.hasTextLike("虚构作品 2，", "") {
+		t.Fatal("整源标了 NSFW、不在书库的作品还出现在首页下载模块")
 	}
 }

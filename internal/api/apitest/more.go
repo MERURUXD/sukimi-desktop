@@ -62,8 +62,8 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 		for i, d := range q {
 			m := f.manga(d.Manga)
 			out = append(out, fmt.Sprintf(`{"position":%d,"progress":%g,"state":%q,"tries":%d,"chapter":{"id":%d,"name":%q,"pageCount":%d},`+
-				`"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail"}}`,
-				i, d.Progress, d.State, d.Tries, d.Chapter, f.chapter(d.Chapter).Name, f.Pages, d.Manga, m.Title, d.Manga))
+				`"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","sourceId":"%d"}}`,
+				i, d.Progress, d.State, d.Tries, d.Chapter, f.chapter(d.Chapter).Name, f.Pages, d.Manga, m.Title, d.Manga, m.Source))
 		}
 		state := "STARTED"
 		if f.DownloaderStopped {
