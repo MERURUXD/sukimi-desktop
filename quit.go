@@ -104,7 +104,6 @@ func (a *app) allowClose() bool {
 		return a.quitting == quitDone
 	}
 	if a.cfg.OnClose == "" {
-		// 还没问过：先问一次，窗口这次不关
 		a.closeAsk = &closeAsk{pick: "tray", open: true}
 		return false
 	}

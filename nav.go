@@ -143,7 +143,6 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 	})
 }
 
-// serverHost 是地址去掉开头的协议，界面上显示用。
 func serverHost(addr string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(addr, "https://"), "http://")
 }

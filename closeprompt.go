@@ -61,7 +61,6 @@ func (a *app) closePromptView(c *ui.Context) {
 	}
 }
 
-// answerClose 记下选择，再照它关一次窗口。
 func (a *app) answerClose(pick string) {
 	a.closeAsk = nil
 	a.cfg.OnClose = pick

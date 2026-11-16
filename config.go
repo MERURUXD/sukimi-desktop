@@ -82,7 +82,6 @@ func (c *config) setReading(mode string) {
 	c.Reading = mode
 }
 
-// flowBackdrop 是详情页背景是否缓慢流动；没选过时默认开。
 func (c *config) flowBackdrop() bool {
 	return c.FlowBackdrop != "off"
 }
@@ -95,7 +94,6 @@ func (c *config) setFlowBackdrop(on bool) {
 	}
 }
 
-// chapterNotice 是新章节提醒开没开；没选过时默认开。
 func (c *config) chapterNotice() bool {
 	return c.ChapterNotice != "off"
 }
@@ -108,7 +106,6 @@ func (c *config) setChapterNotice(on bool) {
 	}
 }
 
-// nsfwBlur 是列表里模糊不模糊 NSFW 封面；没选过时默认开。
 func (c *config) nsfwBlur() bool { return c.NSFWBlur != "off" }
 
 func (c *config) setNSFWBlur(on bool) {

@@ -45,7 +45,6 @@ func (a *app) openMigrationTo(from, to *manga) {
 	}
 }
 
-// migrationTarget 找回迁移目标的那一部：书库里有就用书库的（有封面、图源名），没有就按预览补一份。
 func (a *app) migrationTarget(m *migrationState) *manga {
 	if t := a.mangaByID(m.pair.to); t != nil {
 		return t
@@ -115,7 +114,6 @@ func (a *app) migrationSheetView(c *ui.Context) {
 	}
 }
 
-// migrationCandidates 是找候选：可改搜索词、包括其他语言；每个图源先回来的先显示，没找到的合成一句。
 func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	t := c.Theme()
 	from := s.from
@@ -188,7 +186,6 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(10, 8, 0, 8)
 }
 
-// migrationSourceRow 是还在找或出错的图源，一个图源一行。
 func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, failed bool) {
 	t := c.Theme()
 	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, 10).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -240,7 +237,6 @@ func miniCover(c *ui.Context, m *manga, w, h float32) {
 	})
 }
 
-// migrationPreviewView 是选中一部之后：先读它的章节（服务端去图源抓），对上了才能点迁移。
 func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	t := c.Theme()
 	m := a.migration
@@ -361,7 +357,6 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	a.migrationFooter(c, s, m)
 }
 
-// migrationFooter 是结果和按钮：进行中、完成、失败、冲突都在这一块说。
 func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationState) {
 	t := c.Theme()
 	switch m.phase {

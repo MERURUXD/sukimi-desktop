@@ -15,12 +15,11 @@ const appVersion = "0.1.0"
 // settingsW 是设置内容的最宽，再宽一行里名称和控件离得太远。
 const settingsW = 640
 
-// settingsTab 是设置页的一个分栏。侧栏和内容区都从 settingsTabs 读。
 type settingsTab struct {
 	id, label, desc string
-	group           string                  // 侧栏里的分组标题
-	view            func(*app, *ui.Context) // nil 表示还没做
-	items           []string                // 还没做的分栏：之后放什么
+	group           string
+	view            func(*app, *ui.Context)
+	items           []string
 }
 
 const (
@@ -59,7 +58,6 @@ func (a *app) leaveSettings() {
 	}
 }
 
-// settingsHead 是设置页侧栏顶上那一行：返回和「设置」。
 func (a *app) settingsHead(c *ui.Context) {
 	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
 	ui.Row(c).Height(32).Gap(4).Padding(0, 10, 0, 8).AlignItems(ui.Center).Children(func() {
@@ -75,7 +73,6 @@ func (a *app) settingsHead(c *ui.Context) {
 	})
 }
 
-// settingsNav 是设置页侧栏里的分栏，分组照 settingsTabs 的顺序。
 func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 	group := ""
 	for _, tab := range settingsTabs {
@@ -156,7 +153,6 @@ func settingHint(c *ui.Context, s string) ui.Element {
 	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
 }
 
-// optionTabs 把一组选项画成胶囊分段；选了就存进配置，再调 then（可为 nil）。
 func (a *app) optionTabs(c *ui.Context, label string, opts []option, value *string, then func()) {
 	i := pick(opts, *value)
 	if capsuleTabs(c.Key(label), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
@@ -325,7 +321,6 @@ func (a *app) serverSettings(c *ui.Context) {
 	if login {
 		sectionHead(c, "账号", "", nil).Margin(30, 0, 6, 0)
 		settingRow(c, "退出登录", "删掉这台电脑上保存的登录凭据，下次打开要重新登录", func() {
-			// 退出后要重新输密码，先确认一次
 			if !a.askOut {
 				softButton(c, "退出登录").OnClick(func() { a.askOut = true })
 				return
@@ -366,7 +361,6 @@ func (a *app) openDataDirectory() {
 	})
 }
 
-// applyAppearance 让整个程序（含标题栏）跟着「外观」设置走。
 func (a *app) applyAppearance() {
 	if a.themeOverride != "" && a.followsSystem() {
 		a.setAppearance(mygo.ThemeSource(a.themeOverride))

@@ -535,7 +535,6 @@ func barStatus(c *ui.Context, k float32) ui.Element {
 	return ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Padding(0, 12*k)
 }
 
-// updatesStatus 是控件行的左半：检查状态。
 func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
@@ -603,14 +602,12 @@ func (a *app) updateRowView(c *ui.Context, u *updates, day string, g []int, now 
 	})
 }
 
-// updateMenu 是一格的右键菜单。
 func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) bool {
 	return a.rowMenu(row, slot, title+" 的操作", func() []menuItem {
 		return []menuItem{{label: "查看作品详情", do: func() { a.openDetailFrom(m, sectionUpdate) }}}
 	})
 }
 
-// updateSingle 是这天只出了一话：书名、话名、图源和时间三行。
 func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *manga, slot, at string) {
 	state := "已读"
 	if !ch.read {
@@ -699,7 +696,6 @@ func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *man
 	}
 }
 
-// updateNested 是展开的组里的一话：左边空出封面的宽，话名和时间两行，点了读这一话。
 func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 	t := c.Theme()
 	state := "已读"

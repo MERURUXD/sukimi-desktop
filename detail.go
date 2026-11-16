@@ -572,7 +572,6 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	})
 }
 
-// chapterHead 是章节的标题、筛选、排序和多选。
 func (a *app) chapterHead(c *ui.Context, d *detail) {
 	t := c.Theme()
 	unread, downloaded, bookmarked := 0, 0, 0
@@ -757,7 +756,6 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	rise(c, line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
 }
 
-// detailFooter 收住章节列表：最近一次更新和操作提示。
 func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 	latest := int64(0)
 	for _, ch := range d.chapters {
@@ -774,7 +772,6 @@ func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
 }
 
-// descSheet 是「更多」打开的玻璃面板：完整的书名、作者、标签和简介，长了在面板里滚。
 func (a *app) descSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
 	ui.DialogBase(c, &d.sheet, func(backdrop, panel ui.Element) {
@@ -797,7 +794,6 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 	})
 }
 
-// descLines 是简介排在宽 w 里有几行。
 func descLines(c *ui.Context, desc string, w float32) int {
 	_, h := c.MeasureText(w, ui.Span{Text: desc, Size: fontBody})
 	_, line := c.MeasureText(w, ui.Span{Text: "字", Size: fontBody})

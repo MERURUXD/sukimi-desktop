@@ -17,12 +17,12 @@ type syncView struct {
 	loading  bool
 	loaded   bool
 	err      string
-	saving   string // 正在保存的那一组
-	failed   string // 保存失败的那一组
+	saving   string
+	failed   string
 	saveErr  string
 	retry    func()
 	snap     syncSettingsSnapshot
-	starting bool // 点了立即同步，等服务端跑完
+	starting bool
 	polls    int
 	prev     time.Time // 点同步前那一次的开始时间：读回来还是它，就是新的这次还没记上
 
@@ -291,7 +291,6 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		a.saveSync("SyncYomi", api.SyncSettingsPatch{SyncYomiHost: &v}, nil)
 		return nil
 	})
-	// API Key 读不回来：输入框总是空的，填了新的才替换
 	a.settingText(c, "sy-key", "API Key", "读不回来；填新的会替换，留空不改", "", textOpts{password: true, placeholder: "••••••••", off: off}, func(v string) error {
 		if v == "" {
 			return nil

@@ -32,7 +32,6 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 			a.menu = nil
 		}
 	}
-	// 面板盖在按钮上，右上角对齐，从按钮里长出来，跟书库的筛选一样
 	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) }}
 	if n > 0 {
 		src.fill = glassTintFill(glassOnTint(t))
@@ -54,9 +53,6 @@ func countSourceFilterChanges(changes []api.FilterChangeInput) int {
 	return n
 }
 
-// sourceFilterPanel 是图源的筛选面板。条件由图源扩展给出，种类和层级各家不同，这里按类型画：
-// 排序是带方向的胶囊，选项少的单选用分段、多的用胶囊，三态和勾选是胶囊，文字是输入框，分组带小标题。
-// 外面的玻璃和大小由 sourceFilterButton 里的 popMorph 给。
 func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	t := c.Theme()
 	st := &p.filters
@@ -181,7 +177,6 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 	flush()
 }
 
-// sourceFilterValueAt 是草稿里的值，没改过就是图源给的默认值。
 func sourceFilterValueAt(p *sourcePage, f sourceFilter, key string) sourceFilterValue {
 	if v, ok := p.filters.draft[key]; ok && f.valid(v) {
 		return v
@@ -195,7 +190,6 @@ func (a *app) setSourceFilterDraft(c *ui.Context, p *sourcePage, path []int, v s
 	}
 }
 
-// sourceFilterChip：勾选是开 / 关；三态是不管 → 包含（勾）→ 排除（叉）→ 不管。
 func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
 	t := c.Theme()
 	v := sourceFilterValueAt(p, f, key)
@@ -245,7 +239,6 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 	}
 }
 
-// excludeColor 是「排除」胶囊的字和边：深色里偏粉、浅色里偏砖红，都不抢眼。
 func excludeColor(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return ui.Hex("#F0A79C")
@@ -253,7 +246,6 @@ func excludeColor(t *ui.Theme) ui.Color {
 	return ui.Hex("#9A3A31")
 }
 
-// sourceFilterSelect：选项少又短的用分段，多的用一排单选胶囊。
 func (a *app) sourceFilterSelect(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
 	v := sourceFilterValueAt(p, f, key)
 	short := len(f.options) <= 4
@@ -278,7 +270,6 @@ func (a *app) sourceFilterSelect(c *ui.Context, p *sourcePage, f sourceFilter, k
 	})
 }
 
-// sourceFilterSort：点一个字段选它，再点选中的那个换升降；箭头朝下是降序。
 func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
 	t := c.Theme()
 	v := sourceFilterValueAt(p, f, key)

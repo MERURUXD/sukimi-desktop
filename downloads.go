@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// download 是下载队列里的一话。
 type download struct {
 	chapter, manga int
 	title, cover   string
@@ -25,7 +24,7 @@ type download struct {
 // downloads 是下载页：服务端的下载队列，在这一页时定时重取（推送以后接）。
 type downloads struct {
 	queue     []download // 按 position
-	running   bool       // 下载器在跑
+	running   bool
 	loaded    bool
 	loading   bool
 	polling   bool
@@ -77,7 +76,6 @@ func (a *app) openDownloads() *downloads {
 	return a.downloads
 }
 
-// loadDownloads 取一次队列；之后只要还停在下载页就隔 downloadsPoll 再取。
 func (a *app) loadDownloads() {
 	q := a.downloads
 	if q == nil || q.loading || q.command != nil {
@@ -145,7 +143,6 @@ func (a *app) applyDownloads(q *downloads, r *api.DownloadsResponse) {
 	}
 }
 
-// counts 是各状态有几话。
 func (q *downloads) counts() map[api.DownloadState]int {
 	n := map[api.DownloadState]int{}
 	for _, d := range q.queue {
@@ -214,7 +211,6 @@ func (a *app) downloadsView(c *ui.Context) {
 	}).Grow(1)
 }
 
-// downloadNote 是右边状态列的那行字，失败时是原因。
 func (q *downloads) note(d *download) string {
 	pages := func(k int) string {
 		if d.pages == 0 {
@@ -243,7 +239,6 @@ func (q *downloads) note(d *download) string {
 	return "排队中"
 }
 
-// downloadRowView 是一话：迷你封面、作品和话名、状态和进度、操作。
 func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 	t := c.Theme()
 	m := a.mangaRef(d.manga, d.title, d.cover)
@@ -328,7 +323,6 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 			}
 		})
 	})
-	// 回车是主操作：失败的重试，下完的开始阅读
 	row.OnShortcut(0, ui.KeyEnter, func() {
 		switch d.state {
 		case api.DownloadStateError:
@@ -345,7 +339,6 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 	}
 }
 
-// readDownload 打开下完的那一话，读完回到下载页。
 func (a *app) readDownload(q *downloads, d *download) {
 	if q.opening != 0 {
 		return
@@ -363,7 +356,6 @@ func (a *app) downloadsBar(c *ui.Context) {
 	stickyBar(c, stuck, q.ctrlY, 0, func(k float32) { a.downloadsStatus(c, q, k) }, func() { a.downloadsTools(c, q) })
 }
 
-// downloadsStatus 是控件行的左半：状态点和几话在下、排队、失败。
 func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
 	t := c.Theme()
 	n := q.counts()
@@ -394,7 +386,6 @@ func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
 	})
 }
 
-// downloadsTools 是右半：全部暂停 / 继续和「更多」。
 // 清空队列收在「更多」里：一下删掉所有排队的，不放在顺手就能点到的地方。
 func (a *app) downloadsTools(c *ui.Context, q *downloads) {
 	t := c.Theme()

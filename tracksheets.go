@@ -205,7 +205,6 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		}
 		if tk.SupportsPrivateTracking {
 			field("不公开", func() {
-				// 开关跟着服务端的记录走；点一下按记录取反写一次
 				sh.private = rec.Private
 				want := !rec.Private
 				ui.Switch(c.Key("private"), &sh.private).Label("不公开（只有自己能看到）").

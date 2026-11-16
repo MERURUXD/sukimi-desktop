@@ -16,9 +16,9 @@ type libSrcSettings struct {
 	loading  bool
 	loaded   bool
 	err      string
-	saving   string // 正在保存哪一组，空是没在保存
+	saving   string
 	saveErr  string
-	failed   string // 失败的那一组，重试时用
+	failed   string
 	retry    func()
 	restart  bool // 改了内置浏览器内核，服务端重启后才生效
 	access   api.LibrarySourceSettingsAccess
@@ -89,7 +89,6 @@ func (a *app) saveLibSrcPersonal(group string, p api.PersonalLibraryUpdateSettin
 	})
 }
 
-// libSrcHead 是一组的标题、共用或个人的说明和这一组的保存结果。
 func (a *app) libSrcHead(c *ui.Context, s *libSrcSettings, title string, shared bool) {
 	sectionHead(c, title, "", spinRight(c, s.saving == title)).Margin(30, 0, 6, 0)
 	if shared {
@@ -102,7 +101,6 @@ func (a *app) libSrcHead(c *ui.Context, s *libSrcSettings, title string, shared 
 	}
 }
 
-// libSrcLoading 没载入时画转圈或错误；载入了返回 true。
 func libSrcLoading(c *ui.Context, s *libSrcSettings, reload func()) bool {
 	if s == nil {
 		return false
@@ -120,7 +118,6 @@ func libSrcLoading(c *ui.Context, s *libSrcSettings, reload func()) bool {
 
 var updateIntervals = [][2]string{{"0", "关闭"}, {"6", "每 6 小时"}, {"12", "每 12 小时"}, {"24", "每天"}, {"48", "每 2 天"}, {"72", "每 3 天"}, {"168", "每周"}}
 
-// libraryUpdateSettings 接在「书库」分栏的分类管理下面。
 func (a *app) libraryUpdateSettings(c *ui.Context) {
 	if a.settingsFresh && a.libSrc != nil {
 		a.loadLibSrc()
@@ -173,7 +170,6 @@ func hasOption(opts [][2]string, v string) bool {
 	return false
 }
 
-// sourceServerSettings 接在「来源与扩展」分栏的扩展仓库下面。
 func (a *app) sourceServerSettings(c *ui.Context) {
 	if a.settingsFresh && a.libSrc != nil {
 		a.loadLibSrc()

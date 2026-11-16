@@ -190,8 +190,6 @@ func (h *harness) openSettings(tab string) {
 	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label == tab })
 }
 
-// coversLoaded：屏幕上的封面都载入了。
-// openReader 点开作品详情，再点一话。
 func (h *harness) openReader(title, row string) {
 	h.t.Helper()
 	h.until("书库", func() bool { return h.tt.HasText(title) })

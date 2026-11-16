@@ -62,8 +62,6 @@ func homeDownloadState(q *downloads, d download) (string, float32) {
 	return "排队中", 0
 }
 
-// homeDownloadRow 是一话：迷你封面、书名和状态、话名（下载中带页数）、进度条。只有悬停底色，不加框。
-// 点了进那部的详情，封面从这里飞进去。
 func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	t := c.Theme()
 	m := a.mangaRef(d.manga, d.title, d.cover)

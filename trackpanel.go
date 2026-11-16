@@ -24,7 +24,6 @@ const (
 	trackSheetBgmInfo
 )
 
-// trackSheet 是右栏开着的那个面板。query、pick 是搜索面板的输入和选中项；status 是编辑面板分段控件绑定的值。
 type trackSheet struct {
 	kind      trackSheetKind
 	mangaID   int
@@ -37,7 +36,6 @@ type trackSheet struct {
 	open      bool
 }
 
-// bgmWords 是 Bangumi 十分制每一分的叫法。
 var bgmWords = [11]string{"", "不忍直视", "很差", "差", "较差", "不过不失", "还行", "推荐", "力荐", "神作", "超神作"}
 
 // trackStatusNames 把服务端给的英文状态换成中文，没见过的照原样显示。
@@ -63,7 +61,6 @@ func isBangumiTracker(t api.TrackerFields) bool {
 	return strings.Contains(strings.ToLower(t.Name), "bangumi")
 }
 
-// trackView 是右栏一帧要用的数据，从追踪和公开评分两份状态里拼出来。
 type trackView struct {
 	trackers  []api.TrackerFields // 登录过的（含过期的）
 	records   []api.TrackRecordFields
@@ -137,7 +134,6 @@ func (a *app) loadTrackPanel(mangaID int) {
 	a.loadMangaTracks(mangaID)
 }
 
-// trackAside 是详情页右栏。
 func (a *app) trackAside(c *ui.Context, d *detail) {
 	t := c.Theme()
 	id := d.m.id
@@ -290,7 +286,6 @@ func readToText(r api.TrackRecordFields, total int) string {
 	return "读到 " + n + " 话"
 }
 
-// bgmGuessHead 是没绑定 Bangumi 时的头一行：按书名猜的条目，右边换一个或手动搜索。
 func (a *app) bgmGuessHead(c *ui.Context, d *detail, v trackView) {
 	t := c.Theme()
 	sub := "正在匹配…"
@@ -318,7 +313,6 @@ func (a *app) bgmGuessHead(c *ui.Context, d *detail, v trackView) {
 	})
 }
 
-// bgmRating 是站内评分和 1–10 分的分布；自己打的那一分标亮、下面写「你」。
 func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 	t := c.Theme()
 	s := v.subject
@@ -408,7 +402,6 @@ func shortCount(n int) string {
 	return strconv.Itoa(n)
 }
 
-// otherTrackersRow 是收起来的其他追踪网站：叠着小图标，登录过期的加个红点，点开看全部。
 func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 	t := c.Theme()
 	var names []string
@@ -446,7 +439,6 @@ func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 	}).OnClick(func() { a.openTrackSheet(trackSheetAll, d.m.id, 0, 0) })
 }
 
-// trackerBadge 是追踪网站的圆形字母标，颜色按名字定。
 func trackerBadge(c *ui.Context, name string, size float32) ui.Element {
 	g := "?"
 	if rs := []rune(name); len(rs) > 0 {
@@ -468,7 +460,6 @@ func trackerBadge(c *ui.Context, name string, size float32) ui.Element {
 
 func bgmBadge(c *ui.Context, size float32) { trackerBadge(c, "Bangumi", size) }
 
-// moreLink 是行末「详细 ›」这类小字链接；aria 是读屏念的全称。
 func moreLink(c *ui.Context, label, aria string, do func()) {
 	t := c.Theme()
 	ui.ButtonBase(c.Key("more-" + label)).Label(aria).Height(24).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() {
@@ -477,7 +468,6 @@ func moreLink(c *ui.Context, label, aria string, do func()) {
 	}).OnClick(do)
 }
 
-// chipButton 是一行里的次要胶囊按钮，高 32。
 func chipButton(c *ui.Context, label string, do func()) {
 	t := c.Theme()
 	b := glassButton(ui.ButtonBase(c.Key("chip-"+label)).Label(label).Height(32).Padding(0, 14).Radius(16), t, false).

@@ -39,7 +39,6 @@ type offlineJob struct {
 	snapshot       *offline.Manga // 一批里第一话带着作品和整份章节，存之前先记进清单
 }
 
-// offlineWork 是断网书架上的一部：本机存了 saved 话。
 type offlineWork struct {
 	m     *manga
 	saved int
@@ -56,13 +55,11 @@ func (a *app) offStore() *offline.Store {
 	return a.off.store
 }
 
-// offlineHas：本机有这一话的整话。
 func (a *app) offlineHas(chapter int) bool {
 	st := a.offStore()
 	return st != nil && st.Has(chapter)
 }
 
-// offlineQueued：这一话排着队或正在存。
 func (a *app) offlineQueued(chapter int) bool {
 	return a.off != nil && slices.ContainsFunc(a.off.jobs, func(j offlineJob) bool { return j.chapter == chapter })
 }
@@ -78,7 +75,6 @@ func offlineManga(d *detail) offline.Manga {
 	return m
 }
 
-// saveOffline 把详情页里这些话排进队，一话一话存到本机。
 func (a *app) saveOffline(d *detail, idx []int) {
 	o := a.off
 	if o == nil || a.session == nil {
@@ -182,7 +178,6 @@ func storeChapter(ctx context.Context, s *api.Session, st *offline.Store, job of
 	return nil
 }
 
-// deleteOffline 删掉这些话的本机副本。
 func (a *app) deleteOffline(ids []int) {
 	st := a.offStore()
 	if st == nil || len(ids) == 0 {
@@ -213,7 +208,6 @@ func (a *app) offlineSeen(d *detail) {
 	})
 }
 
-// offlineExpire 按设置删掉读完超过 N 天的本机副本。
 func (a *app) offlineExpire() {
 	st, days := a.offStore(), a.cfg.OfflineExpireDays
 	if st == nil || days <= 0 {
@@ -250,7 +244,6 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 	}
 }
 
-// pageFetcher 返回取一页图的函数（在后台调用），chapter 是章节 id。
 func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) (*ui.Bitmap, error) {
 	s, st := a.session, a.offStore()
 	return func(ctx context.Context, p page, chapter int) (*ui.Bitmap, error) {
@@ -423,7 +416,6 @@ func (a *app) showOffline(st *offline.Store, why string) {
 	}
 }
 
-// openOfflineWork 点开断网书架上的一部：章节和进度照清单现在的。
 func (a *app) openOfflineWork(w offlineWork) {
 	o := a.off
 	for _, m := range o.store.Mangas() {
@@ -472,7 +464,6 @@ func sizeText(n int64) string {
 	return "0 MB"
 }
 
-// offlineView 是断网书架：连不上服务端时只看得到存在本机的，能读、能重新连接。
 func (a *app) offlineView(c *ui.Context) {
 	o, t := a.off, c.Theme()
 	if o.open != nil {
@@ -555,7 +546,6 @@ func (a *app) offlineTile(c *ui.Context, w offlineWork) {
 	tile.OnClick(func() { a.openOfflineWork(w) })
 }
 
-// offlineWorkView 是断网书架里点开的一部：封面、书名、继续阅读，下面只列本机存了的话。
 func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 	o, t := a.off, c.Theme()
 	back := glassButton(ui.ButtonBase(c.Key("back")).Label("返回离线书架").Tooltip("返回离线书架（Esc）").Size(barH, barH).Radius(barH/2).Center(), t, false).

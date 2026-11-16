@@ -154,7 +154,6 @@ func (a *app) flushTags() {
 	})
 }
 
-// editTags 改一部作品的标签。
 func (a *app) editTags(id int, change func(marks.TagEdit) marks.TagEdit) {
 	old := a.tagEdit(id)
 	if v := marks.SerializeTags(change(old)); v != marks.SerializeTags(old) {
@@ -162,7 +161,6 @@ func (a *app) editTags(id int, change func(marks.TagEdit) marks.TagEdit) {
 	}
 }
 
-// tagEditor 是详情页「编辑标签」的状态。
 type tagEditor struct {
 	open  bool
 	input string
@@ -258,7 +256,6 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 	})
 }
 
-// tagGroup 是面板里的一组标签：标题、右边的小字提示、能换行的胶囊。
 func tagGroup(c *ui.Context, title, hint string, body func()) {
 	t := c.Theme()
 	ui.Column(c.Key(title)).Gap(10).Children(func() {

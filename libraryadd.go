@@ -20,7 +20,6 @@ func (a *app) startLibraryAdd(m *manga) {
 	a.prepareLibraryAdd(m)
 }
 
-// addingPhase 是 m 正在走的入库阶段；没在加的返回 false。
 func (a *app) addingPhase(m *manga) (libraryAddPhase, bool) {
 	if op := a.libraryAdd; op != nil && op.target.id == m.id {
 		return op.phase, true
@@ -52,7 +51,6 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 	b.OnClick(func() { a.startLibraryAdd(m) })
 }
 
-// addFailLine 是没有同名、直接写入失败时按钮上面那一行：原因、重试、取消。
 func (a *app) addFailLine(c *ui.Context, m *manga) {
 	op := a.libraryAdd
 	if phase, adding := a.addingPhase(m); !adding || phase != libraryAddFailed || op.sheet {
@@ -66,7 +64,6 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 	})
 }
 
-// linkButton 是一行里只有字的小按钮。
 func linkButton(c *ui.Context, label string, do func()) {
 	ui.ButtonBase(c.Key(label)).Label(label).Height(24).Padding(0, 2).Shrink(0).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600) }).OnClick(do)
@@ -136,7 +133,6 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 	}
 }
 
-// sameTitleRow 是同名面板里已在书库的一部：迷你封面、书名、图源和话数、读到哪。
 func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 	t := c.Theme()
 	a.wantCover(m)
@@ -181,7 +177,6 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 	})
 }
 
-// sheetHead 是弹出面板的标题行和右上角的关闭钮。
 func sheetHead(c *ui.Context, title string, close func()) {
 	t := c.Theme()
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Children(func() {

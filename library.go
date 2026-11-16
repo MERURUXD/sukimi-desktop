@@ -112,7 +112,6 @@ func (m *manga) inCategory(id, defaultID int) bool {
 	return slices.Contains(m.categories, id)
 }
 
-// apply 返回符合条件的作品，排好序。
 func (s shelf) apply(all []*manga, defaultID int) []*manga { return s.applyBy(all, defaultID, nil) }
 
 // applyBy 同 apply；added 不是 nil 时「加入时间」按它排（稍后再看按加入稍后再看的时间）。
@@ -886,7 +885,6 @@ const (
 	sortMinW   = 45 // 内边距 12×2、图标 15、间距 6，字被缩没之后的宽度
 )
 
-// libraryTabs 是书库标题下面那行的左半：分类和作品数。
 func (a *app) libraryTabs(c *ui.Context) {
 	t := c.Theme()
 	if tabs := a.cache.tabs; tabs != nil {
@@ -914,7 +912,6 @@ func (a *app) libraryTabs(c *ui.Context) {
 	ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Margin(0, 10, 0, 4).MinWidth(0).Ellipsis(" ").Shrink(1000)
 }
 
-// libraryTools 是右半：搜索、排序、筛选、多选、检查更新。
 func (a *app) libraryTools(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {

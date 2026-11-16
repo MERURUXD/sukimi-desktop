@@ -269,7 +269,6 @@ func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
 	})
 }
 
-// leaveReader 真的回到主界面。
 func (a *app) leaveReader() {
 	a.progress().Flush()
 	a.reader, a.screen = nil, a.home()

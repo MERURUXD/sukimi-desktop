@@ -123,7 +123,6 @@ func todo(c *ui.Context, what string) {
 	c.Toast(what + "还没做，之后补上")
 }
 
-// todoLink 是一个小字链接，点了提示 what 还没做。
 func todoLink(c *ui.Context, text, what string) {
 	l := ui.ButtonBase(c).Label(what).Height(24).Padding(0, 4).Radius(12).Children(func() {
 		ui.Text(c, text).FontSize(fontSmall).TextColor(c.Theme().TextMuted).SingleLine()

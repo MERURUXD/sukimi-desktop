@@ -45,7 +45,6 @@ type browse struct {
 	open *sourcePage // 进了哪个图源，nil 是在列表
 }
 
-// loadState 是一次只读查询的进度。
 type loadState struct {
 	loading, loaded bool
 	err             string
@@ -105,7 +104,6 @@ func langGroup(lang string) string {
 	return l
 }
 
-// 语言的中文名；不认识的写代码本身。
 var langNames = map[string]string{"zh": "中文", "ja": "日文", "en": "English", "ko": "韩文", "all": "多语言"}
 
 func langName(g string) string {
@@ -187,8 +185,6 @@ func (b *browse) match(name string) bool {
 	return q == "" || strings.Contains(strings.ToLower(name), q)
 }
 
-// rows 把图源按固定、语言分组，扩展按有更新、已安装、可安装分组。
-// extLangs 是扩展分段当前选中的语言。
 func (b *browse) rows(pins, extLangs []string) []browseRow {
 	var out []browseRow
 	group := func(title string, rows []browseRow, all bool) {
@@ -255,7 +251,6 @@ var (
 	iconRepo   = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>`)
 )
 
-// browseView 整页一个列表：第 0 行标题和给控件留的位置，之后是分组标题和各行，最后是页脚。
 func (a *app) browseView(c *ui.Context) {
 	b := a.openBrowse()
 	if b.open != nil {
@@ -326,7 +321,6 @@ func (a *app) browseView(c *ui.Context) {
 	}).Grow(1)
 }
 
-// primarySmall 是分组标题右边的小主按钮（高 28），黑白。
 func primarySmall(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(label)).Label(label).Height(28).Padding(0, 12).Radius(14).Background(t.Accent).
@@ -337,7 +331,6 @@ func primarySmall(c *ui.Context, label string) ui.Element {
 	return b
 }
 
-// iconTile 是图源、扩展的图标：服务端给的图，没取到前是带首字的色块。
 func (a *app) iconTile(c *ui.Context, path, name string, size, r float32) {
 	t := c.Theme()
 	m := a.iconRef(path)
@@ -365,7 +358,6 @@ func (a *app) iconRef(path string) *manga {
 	return m
 }
 
-// nsfwTag 是名字后面的「18+」小标签。
 func nsfwTag(c *ui.Context) {
 	t := c.Theme()
 	ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
@@ -373,7 +365,6 @@ func nsfwTag(c *ui.Context) {
 	})
 }
 
-// sourceRow 是一个图源：点了进图源（热门）；悬停时右边出来「热门」「最新」和图钉，固定了的图钉一直在。
 func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 	t := c.Theme()
 	pinned := slices.Contains(a.cfg.PinnedSources, s.id)
@@ -439,7 +430,6 @@ func (a *app) togglePin(id string) {
 	a.saveConfig()
 }
 
-// extRow 是一个扩展：有更新的是主按钮「更新」，已装的悬停才出「卸载」，没装的是「安装」。
 func (a *app) extRow(c *ui.Context, e *extension) {
 	t := c.Theme()
 	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
@@ -503,11 +493,10 @@ func (a *app) browseBar(c *ui.Context) {
 	stickyBar(c, stuck, b.ctrlY, barGroupW(searchMinW, ctrlH), func(float32) { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
 }
 
-// browseTabs 是控件行的左半：图源 / 扩展分段和语言。
 func (a *app) browseTabs(c *ui.Context, b *browse) {
 	ext := "扩展"
 	if n := b.updates(); n > 0 {
-		ext += " " + strconv.Itoa(n) // 有几个扩展能更新
+		ext += " " + strconv.Itoa(n)
 	}
 	if capsuleTabs(c.Key("tab"), &b.tab, "图源", ext).Label("浏览内容").Shrink(0).Margin(0, 8, 0, 0).Changed() {
 		b.query = ""
@@ -520,7 +509,6 @@ func (a *app) browseTabs(c *ui.Context, b *browse) {
 	}
 }
 
-// browseTools 是右半：搜索；扩展分段多一个仓库按钮。
 func (a *app) browseTools(c *ui.Context, b *browse) {
 	placeholder := "找图源"
 	if b.tab == 1 {

@@ -22,7 +22,7 @@ type sourcePage struct {
 	searchActive bool
 	filters      sourceFilterState
 	filterInputs map[string]*string // 筛选面板里文字条件的输入框，开面板和重置时清掉
-	filterMotion popMotion          // 筛选面板从按钮里长出来、缩回去的进度
+	filterMotion popMotion
 	requestKey   string
 
 	items   []*manga
@@ -39,7 +39,6 @@ type sourcePage struct {
 	cols  int
 }
 
-// kind 是当前分段对应的列表。
 func (p *sourcePage) kind() api.FetchSourceMangaType {
 	switch {
 	case p.tab == 2:
@@ -50,7 +49,6 @@ func (p *sourcePage) kind() api.FetchSourceMangaType {
 	return api.FetchSourceMangaTypePopular
 }
 
-// tabs 是分段的名字：不支持「最新」的图源没有那一段，搜过才有「搜索结果」。
 func (p *sourcePage) tabs() []string {
 	tabs := []string{"热门"}
 	if p.src.latest {
@@ -65,7 +63,6 @@ func (p *sourcePage) tabs() []string {
 	return tabs
 }
 
-// openSource 进图源，kind 是热门或最新。
 func (a *app) openSource(s source, kind api.FetchSourceMangaType) {
 	p := &sourcePage{src: s}
 	if kind == api.FetchSourceMangaTypeLatest && s.latest {
@@ -168,7 +165,6 @@ var (
 	iconCheck = lucide(`<path d="m5 12 5 5 9-10"/>`)
 )
 
-// sourceView 和书库一样整页一个列表：第 0 行标题和控件的位置，之后每行一排封面，最后是页脚。
 func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 	t := c.Theme()
 	box := ui.Box(c).Grow(1)
@@ -233,8 +229,6 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 	})
 }
 
-// coverCard 是浏览、搜索里的一部作品：封面、书名（lines 行），下面可有一行灰字。
-// 在书库里的封面左上角一个「在书库」，不在的悬停时右上角出来「加入书库」。点了进详情。
 func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines int) {
 	if a.removedLibrary[m.id] {
 		inLib = false
@@ -307,7 +301,6 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 	stickyBar(c, stuck, p.ctrlY, barGroupW(searchMinW, ctrlH, ctrlH), func(float32) { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
 }
 
-// sourceTabs 是控件行的左半：热门 / 最新（/ 搜索结果）。
 func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
 	tabs := p.tabs()
 	if len(tabs) == 3 && tabs[1] == "" {
@@ -322,7 +315,6 @@ func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
 	}
 }
 
-// sourceTools 是右半：图源内搜索、筛选、图源设置。
 func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
 	t := c.Theme()
 	ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
@@ -342,7 +334,6 @@ func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
 
 }
 
-// cardMenu 是图源和搜索结果里一部漫画的右键菜单；已在书库的那部换成移出书库（点两次确认）。
 func (a *app) cardMenu(m *manga, inLib bool) []menuItem {
 	items := []menuItem{{label: "加入书库", do: func() { a.startLibraryAdd(m) }}}
 	if inLib {

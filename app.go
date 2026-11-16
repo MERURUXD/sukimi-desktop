@@ -23,7 +23,6 @@ const (
 	screenOffline // 连不上服务端时的离线书架，只看得到存在本机的，见 offline.go
 )
 
-// 侧栏的几栏
 const (
 	sectionHome     = "home"
 	sectionLib      = "library"

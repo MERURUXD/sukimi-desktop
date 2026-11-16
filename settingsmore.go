@@ -43,7 +43,6 @@ func problemLine(c *ui.Context, s string, retry func()) {
 	})
 }
 
-// spinRight 给正在读写服务端的分组标题右边挂一个转圈。
 func spinRight(c *ui.Context, busy bool) func() {
 	if !busy {
 		return nil
@@ -209,7 +208,6 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				})
 				toolButton(c, "delete", "删除「"+k.name+"」", iconTrash, off, func() { a.requestCategoryDeletion(id) })
 			}
-			// 开关跟着服务端的值走，点了才写
 			shown := inc
 			ui.Switch(c.Key("inc"), &shown).Label("「"+k.name+"」检查更新").Margin(0, 0, 0, 6).
 				Disabled(busy || m.remove != nil).OnClick(func() { a.toggleCategoryUpdate(id) })
@@ -219,7 +217,6 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 
 func (a categoryAction) idle() bool { return a == categoryIdle }
 
-// extensionSettings 是「来源与扩展」分栏：扩展仓库的列表、移除确认和添加。
 func (a *app) extensionSettings(c *ui.Context) {
 	t := c.Theme()
 	if a.settingsFresh && a.extensionStores != nil {

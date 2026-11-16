@@ -11,23 +11,22 @@ import (
 // 按天分组，每组几列等高的格子。左右边和其他页一样，不限宽居中；窗口宽了加列（最多三列），
 // 窄了退成一列。点封面进详情，点格子别处读。
 const (
-	feedCoverW  = 80                     // 封面宽，2:3
-	feedCoverH  = 120                    //
-	feedPad     = 10                     // 格子的内边距，封面上下各留这么多
-	feedRowH    = feedCoverH + 2*feedPad // 一格的高
-	feedCoverR  = 8                      // 封面圆角
-	feedItemR   = feedCoverR + feedPad   // 格子圆角，和封面同心
-	feedGapX    = 24                     // 左右两格之间
-	feedGapY    = 4                      // 上下两排之间
-	feedStackUp = 8                      // 几话的组，封面上面给叠层留的
-	feedCellMin = 396                    // 格子最窄：放不下就少排一列（默认窗口正好两列）
-	feedColsMax = 3                      // 最多三列：再多一屏太碎（11-10 用户定）
+	feedCoverW  = 80 // 封面宽，2:3
+	feedCoverH  = 120
+	feedPad     = 10 // 格子的内边距，封面上下各留这么多
+	feedRowH    = feedCoverH + 2*feedPad
+	feedCoverR  = 8                    // 封面圆角
+	feedItemR   = feedCoverR + feedPad // 格子圆角，和封面同心
+	feedGapX    = 24                   // 左右两格之间
+	feedGapY    = 4                    // 上下两排之间
+	feedStackUp = 8                    // 几话的组，封面上面给叠层留的
+	feedCellMin = 396                  // 格子最窄：放不下就少排一列（默认窗口正好两列）
+	feedColsMax = 3                    // 最多三列：再多一屏太碎（11-10 用户定）
 )
 
 // feedLine 是整页列表里的一行：第 day 天的日期标题（from 为 -1），或这天第 from 到 to 项（不含 to）排成的一排。
 type feedLine struct{ day, from, to int }
 
-// feedLayout 按每天几项、一排几列把各项排成列表行。
 func feedLayout(sizes []int, cols int) []feedLine {
 	var out []feedLine
 	for d, n := range sizes {
@@ -72,7 +71,6 @@ func feedCell(c *ui.Context, key any) ui.Element {
 	return ui.Column(c.Key(key)).Grow(1).Basis(0).MinWidth(0)
 }
 
-// feedHead 给一格的那一行套上样式：封面在左，右边几行字；所有格子一样高。
 func feedHead(e ui.Element) ui.Element {
 	return e.Height(feedRowH).Padding(0, 14, 0, feedPad).Gap(18).Radius(feedItemR).AlignItems(ui.Center)
 }
@@ -125,7 +123,6 @@ func feedTitle(c *ui.Context, title string, muted bool) {
 	}
 }
 
-// feedLine2 是第二行：章节名之类，fontBody；没读的用正文色，读过的淡一档。
 func feedLine2(c *ui.Context, s string, strong bool) {
 	t := c.Theme()
 	line := ui.Text(c, s).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
@@ -134,12 +131,10 @@ func feedLine2(c *ui.Context, s string, strong bool) {
 	}
 }
 
-// feedMeta 是格子里最后一行的小字：图源和时间。
 func feedMeta(c *ui.Context, s string) {
 	ui.Text(c, s).FontSize(fontSmall).TextColor(faintText(c.Theme())).FontFeatures("tnum").SingleLine().MinWidth(0)
 }
 
-// joinDot 用「 · 」连起不空的几段。
 func joinDot(parts ...string) string {
 	var out []string
 	for _, p := range parts {

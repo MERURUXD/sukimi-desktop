@@ -171,7 +171,6 @@ func appendHide(marks []hideMark, key, value string) []hideMark {
 	return append(marks, hideMark{key, seconds(value, false)})
 }
 
-// hiddenAt 是 marks 里当前账号的移除时间。
 func hiddenAt(marks []hideMark, user *int) []int64 {
 	var out []int64
 	for _, m := range marks {

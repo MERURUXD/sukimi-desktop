@@ -77,7 +77,6 @@ func (f shelfFilter) pass(m *manga) bool {
 	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
 }
 
-// toggleSource 选上或去掉一个图源。
 func (f *shelfFilter) toggleSource(id string) {
 	var ids []string
 	if f.sources != "" {
@@ -145,7 +144,6 @@ func (a *app) shelfTags() []marks.TagCount {
 	return out
 }
 
-// shelfSources 是书库里出现过的图源，按名字排。
 func (a *app) shelfSources() [][2]string {
 	seen := map[string]bool{}
 	var out [][2]string
@@ -271,7 +269,6 @@ func (a *app) filterPanel(c *ui.Context) {
 	})
 }
 
-// chip 是筛选面板里能勾选的胶囊。
 func chip(c *ui.Context, label string, on bool) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(label)).Label(label).Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
@@ -314,7 +311,6 @@ func triChip(c *ui.Context, label string, pick int) ui.Element {
 	return b
 }
 
-// togglePicking 开关多选；开的时候清掉上次选的。
 func (a *app) togglePicking() {
 	a.picking = !a.picking
 	a.picked = map[int]bool{}

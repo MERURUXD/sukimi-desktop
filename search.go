@@ -60,7 +60,6 @@ func (s *search) perRow() int {
 	return 6
 }
 
-// startSearch 用侧栏框里的词搜所有图源。
 func (a *app) startSearch() {
 	q := strings.TrimSpace(a.searchInput)
 	if q == "" {
@@ -85,7 +84,6 @@ func (a *app) startSearch() {
 	a.searchSources(s)
 }
 
-// clearSearch 清掉侧栏框里的词，回到进来之前那一栏。
 func (a *app) clearSearch() {
 	a.searchInput = ""
 	if a.section == sectionSearch && a.search != nil {
@@ -96,7 +94,6 @@ func (a *app) clearSearch() {
 	}
 }
 
-// searchSources 在图源列表到了之后给每个图源排一次搜索。
 func (a *app) searchSources(s *search) {
 	b := a.browse
 	if !s.pending || b == nil || !b.srcState.loaded {
@@ -149,7 +146,6 @@ func ctxTimedOut(err error) bool {
 	return strings.Contains(err.Error(), context.DeadlineExceeded.Error())
 }
 
-// retrySearch 只重搜这一个图源。
 func (a *app) retrySearch(s *search, h *searchHit) {
 	h.state, h.err, h.items = searchWait, "", nil
 	s.order = slices.DeleteFunc(s.order, func(x *searchHit) bool { return x == h })

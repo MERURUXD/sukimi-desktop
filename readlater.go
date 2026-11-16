@@ -144,7 +144,6 @@ func (a *app) sweepLater() {
 	})
 }
 
-// isLater：这部作品标着稍后再看。
 func (a *app) isLater(id int) bool {
 	_, ok := a.markTimes(marks.Later)[id]
 	return ok

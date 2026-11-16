@@ -19,13 +19,11 @@ const (
 	awayShow   = 8 * time.Second
 )
 
-// isFavorite：这部作品标着特别关心。
 func (a *app) isFavorite(id int) bool {
 	_, ok := a.markTimes(marks.Favorite)[id]
 	return ok
 }
 
-// favoriteItems 是书库里标着特别关心的作品，书库的顺序。
 func (a *app) favoriteItems() []*manga {
 	if !a.marksReady(marks.Favorite) {
 		return nil

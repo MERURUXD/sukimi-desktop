@@ -13,9 +13,9 @@ import (
 // 「多语言」不进筛选，选哪种语言都显示。
 type langFilter struct {
 	chosen bool
-	picked []string  // langGroup 的结果，按勾选的先后
-	open   bool      // 面板开着
-	motion popMotion // 面板从按钮里长出来、缩回去的进度
+	picked []string // langGroup 的结果，按勾选的先后
+	open   bool
+	motion popMotion
 }
 
 func (f *langFilter) current(def []string) []string {
@@ -89,7 +89,6 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	if b.Clicked() {
 		f.open = !f.open
 	}
-	// 面板盖在按钮上，左上角对齐，从按钮里长出来，跟书库的筛选一样
 	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconGlobe).Size(15, 15) }}
 	if narrowed {
 		src.fill = glassTintFill(glassOnTint(t))
@@ -121,7 +120,6 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	})
 }
 
-// countChip 是带数量的勾选胶囊，没选是浅底灰字，选了带勾、底色加深、字变实。
 func countChip(c *ui.Context, label string, n int, on bool) ui.Element {
 	t := c.Theme()
 	num := strconv.Itoa(n)

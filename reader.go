@@ -668,7 +668,6 @@ func barIcon(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) u
 	return barIconBase(c, label, icon, size, on).Tooltip(label)
 }
 
-// barIconBase 同 barIcon，不带悬停提示。
 func barIconBase(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(label)).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
@@ -852,7 +851,6 @@ func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
 	}, func() { a.readerSettingsBody(c) })
 }
 
-// readerSettingsBody 是阅读设置面板里的东西。
 func (a *app) readerSettingsBody(c *ui.Context) {
 	r, t := a.reader, c.Theme()
 	ui.Column(c).Padding(panelPad - 1).Gap(14).Children(func() {

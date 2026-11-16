@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// lum 是 (x, y) 那一点的亮度。
 func lum(img *image.RGBA, x, y float32) int {
 	p := img.RGBAAt(int(x), int(y))
 	return int(p.R) + int(p.G) + int(p.B)

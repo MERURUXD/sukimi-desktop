@@ -69,7 +69,6 @@ func (s *fakeServerSettings) serve(op string, vars map[string]any) (string, bool
 	return "", false
 }
 
-// lastWrite 是最后一次写入的补丁。
 func (h *harness) lastWrite(s *fakeServerSettings) map[string]any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -89,7 +88,6 @@ func serverSettingsHarness(t *testing.T) (*harness, *fakeServerSettings) {
 	return h, s
 }
 
-// scrollInto 把写着 text 的那一处滚进窗口里。
 func scrollInto(h *harness, text string) {
 	h.t.Helper()
 	for range 20 {
@@ -109,14 +107,12 @@ func scrollInto(h *harness, text string) {
 	}
 }
 
-// clickControl 点设置里 name 那一行右边的控件；那一行在窗口外时先滚进来。
 func clickControl(h *harness, name string) {
 	h.t.Helper()
 	scrollInto(h, name)
 	h.clickSettingControl(name)
 }
 
-// pickMenu 点开 label 那个下拉，再点菜单里的 item。
 func pickMenu(h *harness, label, item string) {
 	h.t.Helper()
 	h.click(label)

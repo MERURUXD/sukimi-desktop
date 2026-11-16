@@ -7,8 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置页「服务端设置」各分栏共用的控件：开关、文字或数字输入、下拉选项、共用说明。
-
 // sharedNote 是共用设置组标题下那行字。旧服务端没有账号，谁都能改。
 func sharedNote(c *ui.Context, legacy, canManage bool) {
 	s := "所有连这台服务端的人共用，改了对大家都生效"
@@ -27,7 +25,6 @@ func personalNote(c *ui.Context, legacy bool) {
 	}
 }
 
-// settingSwitch 是右边一个开关的一行，点了返回 true（值由调用方去存）。
 func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {
 	changed := false
 	settingRow(c, label, hint, func() {
@@ -115,7 +112,6 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	})
 }
 
-// parseCount 读非负整数，错了给一句能看懂的话。
 func parseCount(s, what string) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 0 {
@@ -168,7 +164,6 @@ func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, item
 	a.choiceMenu(c, key, b, ui.AnchorTopEnd, label, popSource{glass: true, glyph: glyph}, items)
 }
 
-// settingsSaveState 是一组设置的保存状态：组标题右边转圈，失败时组下面一行红字加重试。
 func saveProblem(c *ui.Context, err string, retry func()) {
 	if err != "" {
 		problemLine(c, err, retry)

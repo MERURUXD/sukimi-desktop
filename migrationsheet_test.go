@@ -19,7 +19,6 @@ func migrationSheetHarness(t *testing.T) *harness {
 	return h
 }
 
-// openMigrationPreview 从详情页的入口打开迁移面板，等候选找完，再选虚构作品 4 读预览。
 func openMigrationPreview(t *testing.T, h *harness) *migrationSheet {
 	t.Helper()
 	h.a.openMigration(h.a.mangaByID(1))

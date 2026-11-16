@@ -26,7 +26,6 @@ const (
 	coverKeep = 5 * time.Second
 )
 
-// coverUse 记一张封面占多少内存、最近哪一帧显示过。
 type coverUse struct {
 	seen  time.Time
 	bytes int
@@ -47,7 +46,6 @@ func (a *app) thumbPx() int {
 	return int(coverThumbW*min(max(s, 1), 3) + 0.5)
 }
 
-// coverLanded 在封面下好后记账，超了上限就丢掉最久没显示的。
 func (a *app) coverLanded(bmp *ui.Bitmap, size int) {
 	if a.covers == nil {
 		a.covers = map[*ui.Bitmap]*coverUse{}
