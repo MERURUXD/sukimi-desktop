@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -53,6 +54,37 @@ func TestBrowseSourcesGroupedPinnedAndFiltered(t *testing.T) {
 	h.click("日文，1 个")
 	if got := browseShown(h); !slices.Equal(got, []string{"#日文", "月見書房", "#多语言", "本地漫画"}) {
 		t.Errorf("只看日文 %q", got)
+	}
+	if got := h.a.cfg.SourceLangs; got == nil || !slices.Equal(*got, []string{"ja"}) {
+		t.Errorf("存下的图源语言 %v", got)
+	}
+}
+
+// 语言筛选存本机：重新打开浏览页还是上次选的；「全部语言」和没选过要分开记
+func TestBrowseLangFilterRemembered(t *testing.T) {
+	h := browseHarness(t)
+	h.click("语言：全部语言")
+	h.click("日文，1 个")
+	h.a.browse = nil
+	if got := h.a.openBrowse().srcLang.current(nil); !slices.Equal(got, []string{"ja"}) {
+		t.Errorf("重开后图源语言 %q", got)
+	}
+
+	f := langFilter{}
+	f.picked, f.chosen = nil, true
+	data, err := json.Marshal(config{SourceLangs: f.saved()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back config
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if g := loadLangFilter(back.SourceLangs); !g.chosen || len(g.picked) != 0 {
+		t.Errorf("「全部语言」存回来是 %+v（%s）", g, data)
+	}
+	if g := loadLangFilter(config{}.ExtLangs); g.chosen {
+		t.Errorf("没选过的读回来却算选过 %+v", g)
 	}
 }
 

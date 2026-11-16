@@ -16,6 +16,25 @@ type langFilter struct {
 	motion popMotion
 }
 
+// saved 为 nil 表示没选过，空切片表示全部语言。
+func loadLangFilter(saved *[]string) langFilter {
+	if saved == nil {
+		return langFilter{}
+	}
+	return langFilter{chosen: true, picked: slices.Clone(*saved)}
+}
+
+func (f *langFilter) saved() *[]string {
+	if !f.chosen {
+		return nil
+	}
+	picked := slices.Clone(f.picked)
+	if picked == nil {
+		picked = []string{}
+	}
+	return &picked
+}
+
 func (f *langFilter) current(def []string) []string {
 	if f.chosen {
 		return f.picked
@@ -62,7 +81,8 @@ func countLangs(langs []string) []langCount {
 	return out
 }
 
-func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) {
+// 返回 true 表示这次改了选择，调用方负责存进配置。
+func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
 	t := c.Theme()
 	cur := f.current(def)
 	text := "全部语言"
@@ -97,20 +117,22 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 						on := slices.Contains(cur, lc.lang)
 						if countChip(c, langName(lc.lang), lc.n, on).Clicked() {
 							f.toggle(lc.lang, def)
+							changed = true
 						}
 					}
 				})
 			})
 			ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
 				if softButton(c, "全部语言").Clicked() {
-					f.picked, f.chosen = nil, true
+					f.picked, f.chosen, changed = nil, true, true
 				}
 				if def != nil && softButton(c, "恢复默认").Clicked() {
-					f.picked, f.chosen = nil, false
+					f.picked, f.chosen, changed = nil, false, true
 				}
 			})
 		})
 	})
+	return changed
 }
 
 func countChip(c *ui.Context, label string, n int, on bool) ui.Element {

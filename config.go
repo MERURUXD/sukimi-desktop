@@ -28,6 +28,9 @@ type config struct {
 	LeftUser      int      `json:"leftUser,omitempty"`
 	NSFWBlur      string   `json:"nsfwBlur,omitempty"`
 	PinnedSources []string `json:"pinnedSources,omitempty"`
+	// nil 表示没选过、用默认；空切片表示全部语言
+	SourceLangs *[]string `json:"sourceLangs,omitempty"`
+	ExtLangs    *[]string `json:"extLangs,omitempty"`
 	// OfflineLimitGB 为 0 时用默认上限；OfflineExpireDays 为 0 时不自动清理
 	OfflineDir        string `json:"offlineDir,omitempty"`
 	OfflineLimitGB    int    `json:"offlineLimitGB,omitempty"`
