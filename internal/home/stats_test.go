@@ -91,7 +91,6 @@ func TestSummarizeWeekCounts(t *testing.T) {
 	if s.WeekDone != 4 || s.WeekWorks != 3 {
 		t.Errorf("本周读完 %d 话、读过 %d 部，想要 4、3", s.WeekDone, s.WeekWorks)
 	}
-	// 本周读完等于热力图最后一列加起来
 	sum := 0
 	for _, n := range s.Heat[(HeatWeeks-1)*7:] {
 		sum += max(n, 0)
@@ -145,7 +144,6 @@ func TestSummarizeStreak(t *testing.T) {
 			t.Errorf("%s：连续 %d 天，想要 %d", c.name, got, c.want)
 		}
 	}
-	// 天天都读，数到热力图第一格为止
 	var all []StatRead
 	for i := range 400 {
 		all = append(all, StatRead{1, time.Date(2026, 11, 15-i, 12, 0, 0, 0, loc).Unix(), true})

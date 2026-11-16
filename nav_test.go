@@ -9,13 +9,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置是侧栏最底下服务端那一行的图标，方向键也要能从上面几项走到它，再走回来
 func TestNavArrowsReachSettings(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	// 在设置页上「设置」两个字先找到的是页面标题，所以在书库里量
-	if r, _ := h.tt.Find("设置"); r.Y < 600 { // 窗口高 700
+	if r, _ := h.tt.Find("设置"); r.Y < 600 {
 		t.Errorf("设置没放到侧栏最底下：在 y=%v", r.Y)
 	}
 	// 点「更新」让侧栏拿到焦点；「书库」两个字页面标题里也有，点它会点到标题上
@@ -28,7 +27,6 @@ func TestNavArrowsReachSettings(t *testing.T) {
 		h.until("换到 "+step.want, func() bool { return h.a.section == step.want })
 	}
 	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
-	// 设置页里侧栏换成分栏，方向键在分栏里走
 	h.click("外观")
 	for _, step := range []struct {
 		key  ui.Key
@@ -41,7 +39,6 @@ func TestNavArrowsReachSettings(t *testing.T) {
 	h.until("回到进设置前的更新页", func() bool { return h.a.section == sectionUpdate })
 }
 
-// 侧栏有焦点时，选中项在深色模式下不铺白底（mygo 侧栏默认铺强调色，我们的强调色深色是白）
 func TestNavSelectedNotWhiteInDark(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
@@ -66,7 +63,6 @@ func TestNavSelectedNotWhiteInDark(t *testing.T) {
 	}
 }
 
-// 没进过更新页，侧栏也显示有几话更新没读；读掉一话就少一
 func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 5, 3
@@ -84,7 +80,6 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.until("少一话", func() bool { return h.a.screen == screenMain && h.tt.HasText("10 话更新没读") })
 }
 
-// 书库控件滚动后吸顶成玻璃条；在条里搜索、筛到列表回顶，控件回到标题下面也不丢输入焦点
 func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 14
@@ -95,7 +90,7 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	h.tt.Advance(time.Second) // 滚轮是平滑滚动，测试时钟要走
 	h.until("吸顶", h.a.shelfStuck)
 	h.click("搜索")
-	h.tt.Type("虚构作品 12") // 只剩一部，列表回顶，控件回到标题下面
+	h.tt.Type("虚构作品 12")
 	h.tt.Advance(time.Second)
 	h.until("筛完回顶", func() bool { return !h.a.shelfStuck() })
 	h.tt.Type("3")
@@ -104,7 +99,6 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	}
 }
 
-// 大屏上吸顶的控件拆成左右两颗胶囊，中间空着露出内容；封面不随窗口变宽越排越密
 func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 60
@@ -123,7 +117,6 @@ func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
 	}
 }
 
-// 控件行往顶上滚时右边那组跟着滚动往左让，赶在升进窗口按钮那一带之前让完；减少动画时不做中间那段
 func TestStickyBarFollowsScroll(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 60
@@ -149,7 +142,6 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 	if !(mid < rest && mid > 1280-capsRoom) {
 		t.Errorf("让到一半时右缘在 %v，应在停着的 %v 和窗口按钮左边 %v 之间", mid, rest, 1280-capsRoom)
 	}
-	// 控件行的顶刚到窗口按钮的底：这时已经让完
 	h.tt.Wheel(700, 300, 0, 14)
 	h.tt.Advance(time.Second)
 	if d := h.a.shelfCtrlY - shelfPad - edge; d > barH || h.a.shelfStuck() {
@@ -160,7 +152,6 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 	}
 }
 
-// 各页停在页首时控件行离吸住的距离都在过渡起点之外：没有残留的玻璃，右边那组也没偏
 func TestStickyBarRestsClear(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 20
@@ -194,7 +185,6 @@ func TestStickyBarRestsClear(t *testing.T) {
 	check("搜索", h.a.search.ctrlY)
 }
 
-// 封面飞行动画期间（进出详情页、飞完收起），侧栏底部的连接状态和设置不能短暂闪到上面
 func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	a := newApp(&config{}, &api.MemoryTokens{}, func(func()) {})
 	t.Cleanup(a.stop)
@@ -255,7 +245,6 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	tt.Frame()
 	checkBottom("飞回结束")
 
-	// 从设置页按 Esc 返回时，主导航切回来那一帧也不能闪到上面
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)

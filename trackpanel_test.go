@@ -16,7 +16,7 @@ var fakeTrackers = []apitest.Tracker{
 	{ID: 3, Name: "MyAnimeList", IsTokenExpired: true},
 }
 
-// trackPanelHarness 打开虚构作品 1 的详情，窗口放宽到右栏出得来；公开评分接假的 bgm.tv。
+// 需将窗口放宽到 1400x900 才能显示右侧追踪栏。
 func trackPanelHarness(t *testing.T, trackers []apitest.Tracker) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")

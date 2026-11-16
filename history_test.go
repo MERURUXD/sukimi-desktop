@@ -10,8 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// historyHarness：3 部、每部 3 话，进到历史页。假书库里第 1 部读完第 1 话、第 2 话读到第 3 页；
-// 第 2 部读完前两话；第 3 部第 1 话读到第 3 页。
+// 假数据默认阅读状态：作品 1 至第 2 话第 3 页，作品 2 读完前 2 话，作品 3 至第 1 话第 3 页。
 func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -28,7 +27,6 @@ func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 	return h
 }
 
-// historyShown 是列表里的作品行，写成「m1:1002」（作品:留下的那一话）。
 func historyShown(h *harness) []string {
 	var out []string
 	for _, g := range h.a.history.build(h.tt.Now()).days {
@@ -67,7 +65,6 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 	}
 }
 
-// 网页版「从历史记录移除」留下的标记要认：移除之后没再读就不显示
 func TestHistoryRespectsWebHidden(t *testing.T) {
 	far := int64(4_000_000_000)
 	h := historyHarness(t, func(f *apitest.Server) {
@@ -76,7 +73,6 @@ func TestHistoryRespectsWebHidden(t *testing.T) {
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
 		t.Errorf("移除过的还在：%q", got)
 	}
-	// 查不到账号时不知道是谁移除的，全都显示
 	h = historyHarness(t, func(f *apitest.Server) {
 		f.Hidden = map[int]int64{apitest.ChapterID(2, 2): far}
 		f.NoUser = true
@@ -125,7 +121,6 @@ func TestHistoryMenuClosesOnEscape(t *testing.T) {
 	}
 }
 
-// 点封面进详情页，返回历史时封面飞回那一格；没读完的有继续阅读按钮
 func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
@@ -150,7 +145,6 @@ func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 	}
 }
 
-// 悬停时露出的移除按钮把这一项从历史里拿掉
 func TestHistoryHoverRemove(t *testing.T) {
 	h := historyHarness(t, nil)
 	h.click("移除《虚构作品 3》这条记录")

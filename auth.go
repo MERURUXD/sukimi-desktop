@@ -49,7 +49,6 @@ func (a *app) connect() {
 			}
 		}
 		if old, _ := api.ServerTooOld(info.Version); old {
-			// 太旧的服务端缺字段，进去也是一串报错，先说清楚要升级
 			return func() {
 				a.busy, a.message = false, "服务端版本 "+info.Version+" 太旧，Sukimi 需要 "+api.MinServerVersion+" 或更新的版本，请先升级服务端"
 			}
@@ -131,7 +130,6 @@ func (a *app) login() {
 	})
 }
 
-// expired 在续期令牌失效时调用，回到登录页。窗口缩在托盘里时看不到，再发一条系统通知。
 func (a *app) expired(s *api.Session) {
 	if s != a.session || a.screen == screenLogin {
 		return
@@ -143,7 +141,6 @@ func (a *app) expired(s *api.Session) {
 	}
 }
 
-// noticeExpired 是「登录已过期」通知的 id，点了它打开窗口。
 const noticeExpired = "login-expired"
 
 func (a *app) signOut() {
@@ -161,15 +158,13 @@ func (a *app) changeServer() {
 	a.screen, a.message = screenConnect, ""
 }
 
-// formFrame 是连接页和登录页共用的样子：居中一栏，底下垫两团中性的氛围光（没有封面可取色），
-// 窗口底部写着版本和要求的服务端版本。
 func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 	t := c.Theme()
 	root := ui.Box(c).Fill().Background(t.Background)
 	size := root.LayoutBounds()
 	root.Children(func() {
 		for _, g := range []struct{ x, y, r, dark, light float32 }{{0.32, 0.3, 0.42, 0.16, 0.09}, {0.7, 0.72, 0.36, 0.08, 0.05}} {
-			// 渐变到同色的全透明，不到 ui.Transparent（黑的），免得边上发灰
+			// 渐变到同色全透明而非 ui.Transparent（透明黑），避免边缘发灰
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).IgnoreInput(true).RadialGradient(ui.RadialGradient{
 				Stops:  []ui.GradientStop{{Color: t.Text.Alpha(pickAlpha(t.Dark, g.dark, g.light))}, {Color: t.Text.Alpha(0), At: 1}},
 				Center: ui.Point{X: g.x, Y: g.y},
@@ -190,12 +185,10 @@ func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 	})
 }
 
-// formInput 是表单里的一个输入框：上方可见的小标签（ui.Field，点它也聚焦输入框），胶囊形，有焦点时描边；
-// 下面一行提示。
 func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
 	t := c.Theme()
 	ui.Field(c, label, func() {
-		// 边一直留着 1.5 宽，有焦点时 TextInput 自己把它换成强调色，没焦点时透明
+		// 预留 1.5 透明边框，聚焦时由 TextInput 替换为强调色避免跳动
 		input().Label(label).Description(hint).Height(48).Padding(0, 20).Radius(24).FontSize(fontBody).
 			Background(fillColor(t)).Border(1.5, t.Text.Alpha(0))
 		if hint != "" {
@@ -204,10 +197,9 @@ func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
 	}).FontSize(fontBody).Gap(8).Margin(26, 0, 0, 0)
 }
 
-// formSubmit 是表单底下的提示和主按钮。提示固定至少占一行，出现时按钮不跳；
-// 忙时按钮里转圈、点不动（submit 自己挡着重复提交）。
 func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) {
 	t := c.Theme()
+	// 固定预留一行高度，错误信息出现时按钮不下跳
 	ui.Text(c, a.message).FontSize(fontBody).LineHeight(1.5).TextColor(t.Danger).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
 	text := label
 	if a.busy {
@@ -230,7 +222,6 @@ func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) 
 	})
 }
 
-// 正在连接或登录时回车不重复提交
 func (a *app) submitConnect() {
 	if !a.busy {
 		a.connect()

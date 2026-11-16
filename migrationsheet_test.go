@@ -7,7 +7,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 )
 
-// migrationSheetHarness 走界面连上假服务端（面板要画在主界面上），再放一部别的图源的同名作品 4。
 func migrationSheetHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -19,7 +18,6 @@ func migrationSheetHarness(t *testing.T) *harness {
 	return h
 }
 
-// openMigrationPreview 从详情页的入口打开迁移面板，等候选找完，再选虚构作品 4 读预览。
 func openMigrationPreview(t *testing.T, h *harness) *migrationSheet {
 	t.Helper()
 	h.a.openMigration(h.a.mangaByID(1))

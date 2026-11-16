@@ -28,7 +28,6 @@ func pngOf(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-// 大封面在后台缩成小图：界面线程上不再有整张原图要解、要缩
 func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 	bmp, size, _, _, tinted, pal, err := makeCover(pngOf(t, 720, 1080), 320)
 	if err != nil {
@@ -47,7 +46,6 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 	if sum < 0.99 || sum > 1.01 {
 		t.Errorf("四色调色盘权重和为 %v，应接近 1", sum)
 	}
-	// 本来就小的不放大
 	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 30, 40), 320)
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +53,6 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 	if w, h := bmp.Size(); w != 30 || h != 40 {
 		t.Errorf("小图被改成了 %d×%d", w, h)
 	}
-	// 长条图高也收住
 	bmp, _, _, _, _, _, err = makeCover(pngOf(t, 400, 4000), 320)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +65,7 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 	}
 }
 
-// 带旋转标记的照片不走自己缩的那条路（缩了就不会转正了）
+// 含 EXIF 旋转标记的 JPEG 需走 mygo 解码路径以保留转正逻辑。
 func TestExifTurned(t *testing.T) {
 	var plain bytes.Buffer
 	if err := jpeg.Encode(&plain, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil); err != nil {
@@ -100,7 +97,6 @@ func TestExifTurned(t *testing.T) {
 	}
 }
 
-// 封面内存超了上限：最久没显示的丢掉、能重新下载，刚显示过的留着
 func TestTrimCoversDropsLeastRecentlyShown(t *testing.T) {
 	a := newApp(&config{}, nil, func(fn func()) { fn() })
 	t.Cleanup(a.stop)
@@ -112,12 +108,12 @@ func TestTrimCoversDropsLeastRecentlyShown(t *testing.T) {
 	a.coverLanded(old.image, coverBudget/2)
 	a.now = a.now.Add(time.Minute)
 	a.coverLanded(mid.image, coverBudget/4)
-	a.wantCover(old) // 没超上限，只是记下用过
+	a.wantCover(old)
 	if old.image == nil || mid.image == nil {
 		t.Fatal("没超上限就丢了封面")
 	}
 	a.now = a.now.Add(time.Minute)
-	a.wantCover(mid) // mid 刚显示过，old 是一分钟前
+	a.wantCover(mid)
 	a.coverLanded(fresh.image, coverBudget/2)
 	if old.image != nil || old.requested {
 		t.Error("最久没显示的封面没丢，或者丢了之后不能重新下载")

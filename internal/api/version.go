@@ -5,13 +5,11 @@ import (
 	"strconv"
 )
 
-// MinServerVersion 是 Sukimi 支持的最低服务端版本，查询和写入按这一版的接口写。
 const MinServerVersion = "v2.4.2366"
 
 var versionRE = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)`)
 
-// ServerTooOld 比较服务端报的版本号和 MinServerVersion。认不出版本号时 known 为假，
-// 不当作太旧：自己编译的、预览版的版本号写法不一定一样，拦下来反而用不了。
+// ServerTooOld 在版本号无法识别时返回 known=false 且不判为过旧，以免拦截自编译或预览版服务端。
 func ServerTooOld(version string) (old, known bool) {
 	v, ok := parseVersion(version)
 	if !ok {

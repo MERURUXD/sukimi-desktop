@@ -14,7 +14,6 @@ var (
 	cryptprotectNoUI  = 0x1
 )
 
-// dataBlob 是 DATA_BLOB。
 type dataBlob struct {
 	size uint32
 	data *byte
@@ -27,8 +26,7 @@ func blobOf(b []byte) *dataBlob {
 	return &dataBlob{size: uint32(len(b)), data: &b[0]}
 }
 
-// protect 用 DPAPI 按当前 Windows 用户加密：换台电脑或换个账号都解不开。
-// 额外的 entropy 让别的程序不能直接用同一用户身份解开这个文件。
+// protect 用 DPAPI 按当前 Windows 用户加密，并加 entropy 防止本机其他程序直接解密。
 func protect(plain []byte) ([]byte, error) {
 	var out dataBlob
 	r, _, err := procProtectData.Call(
@@ -53,7 +51,6 @@ func unprotect(sealed []byte) ([]byte, error) {
 	return takeBlob(out), nil
 }
 
-// takeBlob 复制系统分配的结果并释放它。
 func takeBlob(b dataBlob) []byte {
 	defer procLocalFree.Call(uintptr(unsafe.Pointer(b.data)))
 	return append([]byte(nil), unsafe.Slice(b.data, b.size)...)

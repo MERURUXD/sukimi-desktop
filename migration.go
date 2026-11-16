@@ -272,9 +272,9 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
 			a.libraryWriting = false
-			a.loadMarks(marks.Later) // 稍后再看、特别关心的标记可能搬到了新作品上
+			a.loadMarks(marks.Later)
 			a.loadMarks(marks.Favorite)
-			a.loadMarks(marks.NSFW) // 手动标记搬到了新作品上
+			a.loadMarks(marks.NSFW)
 			a.loadMarks(marks.Tags)
 			m.warnings, m.step = result.warnings, ""
 			m.removeAttempted = result.removalNeedsRead()

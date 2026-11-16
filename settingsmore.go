@@ -13,8 +13,7 @@ var (
 	iconRename = lucide(`<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>`)
 )
 
-// settingsDrafts 是设置页里还没提交的输入。写服务端是异步的，提交后先记下发出去的内容，
-// 等写完再看服务端上有没有，有了才清空输入框，失败时字还在。
+// 异步提交后暂存已发内容，待服务端确认写回后再清空输入，失败时保留草稿。
 type settingsDrafts struct {
 	newCat, newCatSent string
 	newCatBefore       int // 提交前同名分类有几个，服务端可能允许重名
@@ -29,7 +28,6 @@ func (a *app) categoryTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library"
 }
 
-// problemText 是要标红的结果：进行中和完成的不显示，留下来的都是要用户看的。
 func problemText(s string) bool {
 	return s != "" && !strings.HasPrefix(s, "正在") && !strings.HasSuffix(s, "完成")
 }
@@ -43,7 +41,6 @@ func problemLine(c *ui.Context, s string, retry func()) {
 	})
 }
 
-// spinRight 给正在读写服务端的分组标题右边挂一个转圈。
 func spinRight(c *ui.Context, busy bool) func() {
 	if !busy {
 		return nil
@@ -65,7 +62,6 @@ func toolButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do fun
 	b.OnClick(do)
 }
 
-// solidButton 是一行里的主按钮（保存、删除），黑底白字或白底黑字，不用颜色。
 func solidButton(c *ui.Context, label string, off bool, do func()) {
 	t := c.Theme()
 	ui.ButtonBase(c.Key("solid-"+label)).Label(label).Height(32).Padding(0, 16).Radius(16).Shrink(0).Background(t.Text).Disabled(off).
@@ -82,8 +78,6 @@ func rowText(c *ui.Context, title, sub string, subColor ui.Color) {
 	})
 }
 
-// categorySettings 是「书库」分栏：分类按服务端的顺序列出来，默认分类和网页版书架只看不改。
-// 顺序一次挪一格，不做拖动；改名和删除都在原地。
 func (a *app) categorySettings(c *ui.Context) {
 	if a.settingsFresh && a.categoryManager != nil {
 		a.loadCategoryManager()
@@ -155,7 +149,6 @@ func (a *app) submitNewCategory() {
 	a.createCategory(d.newCat)
 }
 
-// manageCategoryRow 是一个分类。pos 是它在能改的分类里的位置，-1 表示默认分类或网页版书架这种固定的。
 func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCategory, pos, total int, busy bool) {
 	t := c.Theme()
 	d := &a.drafts
@@ -209,7 +202,6 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				})
 				toolButton(c, "delete", "删除「"+k.name+"」", iconTrash, off, func() { a.requestCategoryDeletion(id) })
 			}
-			// 开关跟着服务端的值走，点了才写
 			shown := inc
 			ui.Switch(c.Key("inc"), &shown).Label("「"+k.name+"」检查更新").Margin(0, 0, 0, 6).
 				Disabled(busy || m.remove != nil).OnClick(func() { a.toggleCategoryUpdate(id) })
@@ -219,7 +211,6 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 
 func (a categoryAction) idle() bool { return a == categoryIdle }
 
-// extensionSettings 是「来源与扩展」分栏：扩展仓库的列表、移除确认和添加。
 func (a *app) extensionSettings(c *ui.Context) {
 	t := c.Theme()
 	if a.settingsFresh && a.extensionStores != nil {
@@ -305,7 +296,6 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 	})
 }
 
-// trackingSettings 是「追踪」分栏：只看服务端上各追踪网站的登录状态。桌面端先不做登录，去网页版登。
 func (a *app) trackingSettings(c *ui.Context) {
 	t := c.Theme()
 	tr := a.trackingData()

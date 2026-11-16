@@ -8,7 +8,6 @@ import (
 	"sync"
 )
 
-// ErrNoToken 表示本机没有可用的续期令牌，需要重新登录。
 var ErrNoToken = errors.New("没有保存的登录令牌")
 
 // TokenStore 保存续期令牌（refresh token）。access token 只在内存里，不经过这里。
@@ -18,9 +17,7 @@ type TokenStore interface {
 	Clear() error
 }
 
-// FileTokens 把续期令牌用 DPAPI 加密后存成文件，放在数据目录里。
-// 不用凭据管理器：它有每个登录会话的总量上限，凭据多的电脑上会写不进去（11-02 实测）。
-// 开发版和正式版的数据目录不同，令牌也各存各的。
+// FileTokens 用 DPAPI 加密后存文件；不用 Windows 凭据管理器，因其在凭据较多时会受登录会话上限限制而写入失败。
 type FileTokens struct{ Path string }
 
 func (f FileTokens) Load() (string, error) {
@@ -47,7 +44,6 @@ func (f FileTokens) Save(token string) error {
 	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
 		return err
 	}
-	// 先写临时文件再改名，写到一半断电也不会留下半个令牌
 	tmp := f.Path + ".tmp"
 	if err := os.WriteFile(tmp, sealed, 0o600); err != nil {
 		return err
@@ -62,7 +58,7 @@ func (f FileTokens) Clear() error {
 	return nil
 }
 
-// MemoryTokens 是只在内存里的 TokenStore，给测试用，也在找不到数据目录时兜底。
+// MemoryTokens 仅在内存中保存令牌，用于测试及找不到数据目录时的兜底。
 type MemoryTokens struct {
 	mu    sync.Mutex
 	token string

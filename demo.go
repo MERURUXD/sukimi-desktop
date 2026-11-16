@@ -12,20 +12,18 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 )
 
-// demoDataDir 是项目里的宣传片素材（封面、内页），相对工作目录：mygo dev 和 go test 都在项目根目录跑。
-// 可用 SUKIMI_DEMO_DATA 换别的地方。素材不打进程序：正式版不该多出十几 MB 用不上的图。
+// 素材不打进二进制以免增大正式版体积，默认相对项目根目录读取（可用 SUKIMI_DEMO_DATA 覆盖）。
 const demoDataDir = "demo-data"
 
-// startDemo 在本机起一个虚构的服务端，给离线演示用：不连真服务端，不读写本机令牌和设置。
-// 设环境变量 SUKIMI_DEMO=1 运行开发版即可。图片尺寸和延迟按真漫画页设，用来看翻页手感。
+// SUKIMI_DEMO=1 启动本地虚构服务端演示，不连真服务端也不读写真实配置/令牌。
 func startDemo() (string, error) {
 	fake := apitest.New("NONE")
 	fake.Mangas, fake.Chapters, fake.Pages = 12, 8, 24
-	fake.CheckTime = 5 * time.Second // 检查更新大约 5 秒完成
+	fake.CheckTime = 5 * time.Second
 	fake.CoverWidth, fake.CoverHeight = 300, 400
 	fake.PageWidth, fake.PageHeight = 1600, 2400
 	fake.Delay = 150 * time.Millisecond
-	fake.BadPages = map[int]bool{6: true} // 第 7 页故意坏掉，看失败提示
+	fake.BadPages = map[int]bool{6: true} // 故意损坏第 7 页以演示加载失败提示
 	dir := os.Getenv("SUKIMI_DEMO_DATA")
 	if dir == "" {
 		dir = demoDataDir
@@ -41,8 +39,7 @@ func startDemo() (string, error) {
 	return "http://" + ln.Addr().String(), nil
 }
 
-// useDemoData 把宣传片素材里的书名、简介、封面和内页换进假服务端，看起来更像真书库。
-// 书库里放全部在库的作品；图源里的作品从全部 48 部里轮着取，不在库的三部也能在那里看到。
+// 在库作品进书库，图源从全部 demoWorks 轮取以展示未入库作品。
 func useDemoData(fake *apitest.Server, dir string) error {
 	covers := map[int][]byte{}
 	for _, w := range demoWorks {
@@ -54,7 +51,7 @@ func useDemoData(fake *apitest.Server, dir string) error {
 	}
 	var pages [][]byte
 	names, _ := filepath.Glob(filepath.Join(dir, "pages", "*.webp"))
-	for _, name := range names { // Glob 按文件名排好序
+	for _, name := range names {
 		b, err := os.ReadFile(name)
 		if err != nil {
 			return err

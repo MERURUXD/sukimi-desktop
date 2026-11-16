@@ -11,14 +11,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// fullGlass 让这个测试在 CPU 上也跑 glassShader（平时没有 GPU 时换成便宜的画法）。
 func fullGlass(t *testing.T) {
 	saved := glassShaderOnCPU
 	glassShaderOnCPU = true
 	t.Cleanup(func() { glassShaderOnCPU = saved })
 }
 
-// renderGlass 在 400×300 的底上画一块玻璃，底由 back 画。
 func renderGlass(dark bool, back func(c *ui.Context), m ui.Material, box ui.Rect) *image.RGBA {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Size(400, 300).Background(c.Theme().Background).Children(func() {
@@ -53,7 +51,6 @@ func grayOf(c color.RGBA) float32 {
 	return (float32(c.R)*0.299 + float32(c.G)*0.587 + float32(c.B)*0.114) / 255
 }
 
-// 底色有下限：背后再黑，浅色主题的玻璃也得亮到深色字有 4.5:1；背后再白，深色主题的玻璃也得暗到浅色字有 4.5:1。
 func TestGlassTintKeepsTextLegible(t *testing.T) {
 	fullGlass(t)
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
@@ -67,8 +64,6 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 	}
 }
 
-// 背后花的时候底色按最暗处算下限：黑白条纹上，暗的那条也得亮到深色字有 4.5:1，
-// 而同样平均亮度的纯灰上只需要薄薄一层。
 func TestGlassTintFollowsBackdrop(t *testing.T) {
 	fullGlass(t)
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
@@ -87,7 +82,6 @@ func TestGlassTintFollowsBackdrop(t *testing.T) {
 	if g := grayOf(pixelAt(busy, 220, 140)); g < target-0.02 {
 		t.Errorf("条纹上暗的那条只有 %.3f，深色字要底下至少 %.3f", g, target)
 	}
-	// 纯灰上没有起伏，底色到不了背后最花时那一档
 	v := glassDefaults(false)
 	base := float32(128) / 255 * v.Bri
 	if g := grayOf(pixelAt(renderGlass(false, flatBack(ui.RGB(128, 128, 128)), liquid{}, box), 200, 140)); g > base+(1-base)*v.Dense-0.02 {
@@ -95,7 +89,6 @@ func TestGlassTintFollowsBackdrop(t *testing.T) {
 	}
 }
 
-// 选中的按钮染一层灰，跟没选中的不一样。
 func TestGlassOnTint(t *testing.T) {
 	fullGlass(t)
 	box := ui.Rect{X: 40, Y: 40, W: 120, H: 36}
@@ -107,13 +100,12 @@ func TestGlassOnTint(t *testing.T) {
 	}
 }
 
-// 玻璃截图：SUKIMI_UI_ARTIFACTS=目录 go test -run GlassLookVisual
-// 用演示素材的封面（虚构作品），玻璃底下有颜色，饱和度、底色和折射的差别才看得出来。
+// 设 SUKIMI_UI_ARTIFACTS=目录 go test -run GlassLookVisual 可导出截图。
 func TestGlassLookVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("只在导出界面截图时运行")
 	}
-	// 着色器在 CPU 上几秒一帧，等加载时用便宜的画法，只在截图那几帧打开
+	// 着色器在 CPU 上较慢，等待加载时走降级绘制，仅截图帧开启
 	shot := func(h *harness, name string) {
 		glassShaderOnCPU = true
 		defer func() { glassShaderOnCPU = false }()
@@ -153,7 +145,6 @@ func TestGlassLookVisual(t *testing.T) {
 	}
 }
 
-// 设置 › 外观里拖玻璃的滑块：马上用上、按现在的主题存进配置，另一个主题不动；恢复默认清掉存的。
 func TestGlassTunerSavesPerTheme(t *testing.T) {
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
 	h := newHarness(t, "NONE", nil, "")
@@ -167,7 +158,7 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	h.click("调整")
 	h.until("玻璃一节", func() bool { return h.tt.HasText("模糊") })
 	r, _ := h.tt.Find("模糊")
-	// 滑块在这一行最右边、宽 220，按在最左端是 0
+	// 滑块在行最右、宽 220，点击最左端将值设为 0
 	h.tt.ClickAt(pageLeft+settingsW-219, r.Y+r.H/2)
 	h.tt.Frame()
 	if glassTuned[0].Blur != 0 {

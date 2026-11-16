@@ -12,7 +12,7 @@ mutation SetGlobalMeta($key: String!, $value: String!) {
   }
 }
 
-# 一次写多个键（特别关心的多选），一个请求要么都写上要么都没写。
+# 单个请求原子写入多个键。
 mutation SetGlobalMetas($metas: [MetaInput!]!) {
   setGlobalMetas(input: { metas: $metas }) {
     metas { key value }
@@ -25,7 +25,7 @@ mutation DeleteGlobalMetas($keys: [String!]!) {
   }
 }
 
-# 按 id 取作品，字段和书库一样，不在书库的也能取到（稍后再看的列表用）。
+# 不在书库的作品也能取到（用于稍后再看列表）。
 query MangasByIds($ids: [Int!]!) {
   mangas(filter: { id: { in: $ids } }) {
     nodes { ...LibraryMangaFields }

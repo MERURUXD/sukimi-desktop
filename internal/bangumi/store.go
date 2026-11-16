@@ -134,7 +134,6 @@ func (s *Store) subjectLocked(id int64) SubjectView {
 	return view
 }
 
-// Subject 只读内存快照，不触发请求或磁盘写入。
 func (s *Store) Subject(id int64) SubjectView {
 	s.mu.Lock()
 	defer s.mu.Unlock()

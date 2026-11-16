@@ -21,7 +21,6 @@ type chapterState struct {
 	read, bookmarked bool
 }
 
-// PlanChapters 按目标章节顺序列出需要新增的已读状态和书签。
 func PlanChapters(from, to []Chapter) Plan {
 	states := make(map[float64]chapterState, len(from))
 	for _, c := range from {

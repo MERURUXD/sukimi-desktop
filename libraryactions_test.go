@@ -40,7 +40,6 @@ func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
 			t.Fatalf("章节 %d 没恢复为从头未读", id)
 		}
 	}
-	// 原本已经未读、但读到一半的话也要清零。
 	c := h.fake.ChapterState(1002)
 	c.LastPage = 3
 	h.fake.SetChapter(1002, c)

@@ -4,19 +4,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// gooGlass 是弹出面板变形时的玻璃：面板那块和带图标的水滴粘成一整块，靠近时边缘平滑地融在一起，
-// 像 FlClash（prism_ui）那样。mygo 的 glass.Group 也能粘，但它按最小的一块（水滴）算材质、
-// 每块只能一个圆角；这里跟 navGlass 用同一个着色器（liquidglass.go 的 glassShader）画合起来的形状，
-// 只剩面板一块时跟 navGlass 画得一样。
-//
-// 元素的盒子要正好包住两块（加上粘连鼓出来的余量和 glassPad），两块的位置相对这个盒子。
+// 不用 mygo 的 glass.Group：它会按最小块（水滴）算材质且每块仅支持单圆角。
+// 改用与 navGlass 相同的 glassShader 绘制融合形状，仅剩面板时与 navGlass 像素一致。
+// 宿主元素盒子需正好包住两块及粘连外扩余量（见 gooBounds），platter/drop 相对该盒子定位。
 type gooGlass struct {
 	platter, drop   ui.Rect
 	platterR, dropR float32
-	merge           float32 // 两块相距多远以内粘在一起
-	// hover 是水滴所从出的玻璃按钮被悬停的程度：刚点开那一刻水滴还得是按钮悬停时的样子
-	hover float32
-	rev   int // glassRev：参数改了，材质跟着变，元素才会重画
+	merge           float32 // 粘连平滑半径
+	hover           float32 // 原按钮悬停度，使刚点开时水滴延续按钮的高亮边
+	rev             int     // 关联 glassRev，确保调参后触发材质重绘
 }
 
 func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
@@ -24,7 +20,6 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 		return
 	}
 	if p.Preferences().ReduceTransparency {
-		// 系统要求减少透明：换成不透明的面
 		c := p.Theme().Surface
 		at := func(r ui.Rect) ui.Rect { return ui.Rect{X: box.X + r.X, Y: box.Y + r.Y, W: r.W, H: r.H} }
 		p.FillRadii(at(g.platter), [4]float32{g.platterR, g.platterR, g.platterR, g.platterR}, c)
@@ -35,7 +30,7 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	}
 	r := g.platterR
 	if !p.Accelerated() && !glassShaderOnCPU {
-		// 没有 GPU 时面板是 paintGlassCheap 画的；这里两块各画各的，不粘
+		// 无 GPU 时与 navGlass 一致走 paintGlassCheap，两块分开画不粘连
 		at := func(rc ui.Rect) ui.Rect { return ui.Rect{X: box.X + rc.X, Y: box.Y + rc.Y, W: rc.W, H: rc.H} }
 		paintGlassCheap(p, at(g.platter), [4]float32{r, r, r, r}, g.hover, ui.Color{}, 1)
 		if g.drop.W > 0 && g.drop.H > 0 {
@@ -50,7 +45,7 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	}, g.hover, ui.Color{}, 1)
 }
 
-// gooBounds 是包住两块的盒子（相对它们所在的坐标），多留出粘连鼓出来的地方和外侧暗线。
+// 返回包住两块的局部包围盒，额外预留 smin 外鼓余量（merge/4）与外侧暗线（glassPad）。
 func gooBounds(a, b ui.Rect, merge float32) ui.Rect {
 	pad := float32(glassPad)
 	if b.W > 0 && b.H > 0 {

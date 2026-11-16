@@ -13,77 +13,68 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// page 是阅读器里的一页。阅读器把读过去的几话接成一串，翻到一话末尾就接着下一话。
 type page struct {
-	ch      int // 第几话，d.chapters 的下标
-	num     int // 这一话里的第几页，从 0 起
-	total   int // 这一话共几页
+	ch      int // d.chapters 下标
+	num     int // 从 0 起
+	total   int
 	path    string
-	local   bool       // 读的是本机副本（offline.go），path 空着
-	image   *ui.Bitmap // 只留当前页附近几张，翻远了就丢掉，免得长章节占满内存
-	aspect  float32    // 宽 / 高，载入过一次就记着：长条里丢掉图片后占位还是原来的高度，不会跳
+	local   bool       // 为真时读本机副本，path 为空
+	image   *ui.Bitmap // 仅保留窗口附近页，远离后释放以控制内存
+	aspect  float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
 	loading bool
-	err     string // 失败原因；有原因就不自动重试，等用户点「重试」
+	err     string // 非空时阻止自动重试，仅在手动重试时清空
 }
 
-// key 在接上前后几话后也不变，长条的 ListState 靠它保持位置。
+// 接上前后章节后仍不变，长条 ListState 依赖它保持滚动位置。
 func (p page) key(d *detail) any { return [2]int{d.chapters[p.ch].id, p.num} }
 
 type reader struct {
 	d     *detail
-	mode  string // 见 readingModes
+	mode  string
 	pages []page
 	index int
-	// fetching 是正在取页面列表的话和取到后怎么接，免得同一话接两次；
-	// 取的途中又要别的接法（如预取下一话时点了「下一话」）就改成新的
+	// ch -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
 	fetching      map[int]int
-	notice        string // 顶栏上的提示，如换话失败
+	notice        string
 	bookmarkError string
 
-	// 进度：cur 是正在记进度的那一话（-1 还没有），共 curTotal 页；打开时停在 openedPage，翻过页 turned 才为真；
-	// back 是往回翻进这一话的
+	// cur == -1 表示尚未开始记录进度；openedPage/turned/back 供 readprogress 判断翻页状态。
 	cur        int
 	curTotal   int
 	openedPage int
 	turned     bool
 	back       bool
-	tracked    spot // 上次跟踪到的位置，没变就不再记
+	tracked    spot
 
-	// 分页的缩放：1 是整页放进窗口；pan 是图片中心偏离窗口中心多少
 	zoom, panX, panY float32
 	dragging         bool
 	dragX, dragY     float32
-	viewW, viewH     float32 // 上一帧看图区域的大小，缩放和拖动按它算
+	viewW, viewH     float32 // 上一帧看图区域尺寸
 
-	// 长条
 	list        ui.ListState
-	stripWidth  float64 // 占窗口宽度的百分比；float64 才能直接绑在设置面板的滑条上
-	lastVisible int     // 上一帧看得见的最后一张
+	stripWidth  float64 // float64 以直接绑定 ui.Slider
+	lastVisible int
 
-	// 顶栏、底栏在鼠标停下 barIdle 后隐藏，鼠标一动就出来
 	barSince   time.Time
 	barHovered bool
 	px, py     float32
 
 	pop       readerPop
-	chList    ui.ListState // 换话菜单
-	chMotion  popMotion    // 换话菜单从话名按钮里长出来、缩回去的进度
-	setMotion popMotion    // 阅读设置从设置按钮里长出来、缩回去的进度
-	// seek 绑在一话页数太多时代替分段的滑条上，只在换了页时跟着改：
-	// 每帧按当前页重设的话，拖动的值还没送到 OnChange 就被盖掉了
+	chList    ui.ListState
+	chMotion  popMotion
+	setMotion popMotion
+	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
 	seek float64
 }
 
-// readerPop 是阅读器里开着的弹层，同一时间最多一个。
 type readerPop uint8
 
 const (
-	popNone     readerPop = iota
-	popChapters           // 换话菜单
-	popSettings           // 阅读设置
+	popNone readerPop = iota
+	popChapters
+	popSettings
 )
 
-// toggle 开或关弹层 p；开着别的就换成 p。
 func (r *reader) toggle(p readerPop) {
 	if r.pop == p {
 		r.pop = popNone
@@ -95,13 +86,13 @@ func (r *reader) toggle(p readerPop) {
 const barIdle = 3 * time.Second
 
 const (
-	preloadAhead = 3 // 往后预载几页；离已接上的最后一页这么近时，先把下一话接上
-	keepBehind   = 2 // 往前留几页
+	preloadAhead = 3 // 预载后方页数；接近末尾时触发衔接下一话
+	keepBehind   = 2 // 保留前方已读页数
 	maxZoom      = 5
-	stripDefault = 50 // 长条默认占窗口宽度的一半
+	stripDefault = 50
 	stripMin     = 20
 	stripMax     = 100
-	segMax       = 60 // 一话超过这么多页，分段太细点不准，改用滑条
+	segMax       = 60 // 单话超过此页数时底栏改为滑条，避免分段过细
 )
 
 func (a *app) newReader(d *detail) *reader {
@@ -114,8 +105,7 @@ func (a *app) newReader(d *detail) *reader {
 	return r
 }
 
-// openChapter 打开详情页里的第 i 话；读到一半的从上次那页接着看。页面列表到了才进阅读器，
-// 这之前停在详情页，出错也在详情页提示。from 是点的哪个入口（见 readerEntry），阅读器从它那里展开；空着是没有入口。
+// 取得页面列表前保持在详情页；from 为入场动画锚点键（空则无展开动画）。
 func (a *app) openChapter(d *detail, i int, from string) {
 	if a.libraryWriting {
 		a.message = "正在更新书库，请稍后再试"
@@ -184,7 +174,6 @@ const (
 	joinReplace         // 换成这一话，从第一页或上次读到的那页看
 )
 
-// fetchChapter 取第 ch 话的页面列表，按 how 接进阅读器。
 func (a *app) fetchChapter(r *reader, ch, how int) {
 	if old, ok := r.fetching[ch]; ok {
 		r.fetching[ch] = max(old, how)
@@ -224,7 +213,6 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 				r.pages = append(add, r.pages...)
 				r.index = len(add) - 1
 			case joinReplace:
-				// 跳到读了一半的那话，和从详情页打开一样从上次那页接着看
 				r.pages, r.index = add, 0
 				if c := r.d.chapters[ch]; c.inProgress() && c.lastPage < len(add) {
 					r.index = c.lastPage
@@ -240,7 +228,6 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 	})
 }
 
-// window 是要留图片的页：分页时是当前页前后几张，长条时是看得见的几张再往前后各多留一些。
 func (r *reader) window() (lo, hi int) {
 	lo, hi = r.index, r.index
 	if r.mode == "strip" {
@@ -251,7 +238,6 @@ func (r *reader) window() (lo, hi int) {
 	return lo - keepBehind, hi + preloadAhead
 }
 
-// readerMoved 在换了页（或长条滚动了）后调用：预载附近的图、丢掉远的，快到末尾时先把下一话接上。
 func (a *app) readerMoved() {
 	r, fetch, ctx := a.reader, a.pageFetcher(), a.sessionCtx
 	lo, hi := r.window()
@@ -300,7 +286,6 @@ func (a *app) readerMoved() {
 	a.trackProgress()
 }
 
-// fetchPage 下载并解码一页。大图解码放在后台，界面线程只接现成的位图，翻页才不卡。
 func fetchPage(ctx context.Context, s *api.Session, path string) (*ui.Bitmap, error) {
 	data, err := s.Fetch(ctx, path)
 	if err != nil {
@@ -333,8 +318,6 @@ func (a *app) retryPage(i int) {
 	a.readerMoved()
 }
 
-// turn 往后（delta > 0）或往前翻页。分页在一话的最后一页再往后翻就进了已接上的下一话；
-// 在第一页往前翻，把上一话接到前面。长条按页滚动。
 func (a *app) turn(delta int) {
 	r := a.reader
 	if r == nil {
@@ -354,14 +337,13 @@ func (a *app) turn(delta int) {
 		case next == len(r.d.chapters):
 			r.notice = "已经是最后一话"
 		case r.mode != "strip":
-			// 下一话还在取，到了就翻过去
 			a.fetchChapter(r, next, joinAppendGo)
 		}
 	}
 	a.show(to)
 }
 
-// show 换到 r.pages 的第 i 页。翻页、点进度条都走这里，预载和进度才不会漏。
+// 所有跳转均经此处，确保重置缩放并触发预载与进度记录。
 func (a *app) show(i int) {
 	r := a.reader
 	r.index = i
@@ -372,7 +354,6 @@ func (a *app) show(i int) {
 	a.readerMoved()
 }
 
-// forward 是「看下一页」方向的按键和点击区：右到左时是左边。
 func (r *reader) forward(left bool) int {
 	if left == (r.mode == "rtl") {
 		return 1
@@ -380,7 +361,6 @@ func (r *reader) forward(left bool) int {
 	return -1
 }
 
-// goChapter 换到第 ch 话，从第一页或上次读到的那页看。
 func (a *app) goChapter(ch int) {
 	r := a.reader
 	if ch < 0 || ch >= len(r.d.chapters) || ch == r.pages[r.index].ch {
@@ -389,7 +369,6 @@ func (a *app) goChapter(ch int) {
 	a.fetchChapter(r, ch, joinReplace)
 }
 
-// setMode 换阅读方式，记进设置（规则见 config.setReading）。
 func (a *app) setMode(mode string) {
 	r := a.reader
 	if mode == r.mode {
@@ -410,7 +389,6 @@ func (a *app) resetZoom() {
 	r.zoom, r.panX, r.panY, r.dragging = 1, 0, 0, false
 }
 
-// zoomAt 以窗口里 (x, y) 那一点为中心缩放，那一点下面的内容不动。
 func (r *reader) zoomAt(x, y, scale float32) {
 	z := min(maxZoom, max(1, r.zoom*scale))
 	cx, cy := x-r.viewW/2, y-r.viewH/2
@@ -420,14 +398,12 @@ func (r *reader) zoomAt(x, y, scale float32) {
 	r.clampPan()
 }
 
-// clampPan 让放大的图不会被拖出窗口：图比窗口大的方向最多拖到边对齐。
 func (r *reader) clampPan() {
 	w, h := r.shownSize()
 	mx, my := max(0, (w-r.viewW)/2), max(0, (h-r.viewH)/2)
 	r.panX, r.panY = min(mx, max(-mx, r.panX)), min(my, max(-my, r.panY))
 }
 
-// shownSize 是当前页按现在的缩放画出来多大。
 func (r *reader) shownSize() (float32, float32) {
 	p := r.pages[r.index]
 	if p.aspect == 0 || r.viewW == 0 || r.viewH == 0 {
@@ -440,7 +416,6 @@ func (r *reader) shownSize() (float32, float32) {
 	return w * r.zoom, h * r.zoom
 }
 
-// pagedInput 处理分页的缩放和拖动：Ctrl+滚轮、触控板捏合缩放；放大后拖动看别处，没放大时滚轮翻页。
 func (a *app) pagedInput(ev ui.InputEvent) bool {
 	r := a.reader
 	switch {
@@ -477,7 +452,6 @@ func (a *app) pagedInput(ev ui.InputEvent) bool {
 	return true
 }
 
-// stripInput：长条里 Ctrl+滚轮、捏合调宽度，其余照常滚动。
 func (a *app) stripInput(ev ui.InputEvent) bool {
 	r := a.reader
 	switch {
@@ -503,7 +477,6 @@ var (
 	iconSettings2 = lucide(`<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`)
 )
 
-// readerBackground 跟主题，数值照设计稿 ReaderFloat。
 func readerBackground(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return ui.Hex("#0B0B0C")
@@ -512,14 +485,14 @@ func readerBackground(t *ui.Theme) ui.Color {
 }
 
 const (
-	readerBarW = 920 // 底栏最宽
-	sideGap    = 8   // 顶栏右块和窗口按钮胶囊之间的空
-	menuR      = 12  // 换话菜单的圆角，项的圆角 = menuR - menuPad
+	readerBarW = 920
+	sideGap    = 8
+	menuR      = 12
 	menuPad    = 4
 	menuW      = 280
 	menuMaxH   = 340
 	menuRowH   = 34
-	panelPad   = 18 // 阅读设置面板的内边距
+	panelPad   = 18
 )
 
 func (a *app) readerView(c *ui.Context) {
@@ -584,7 +557,6 @@ func (a *app) readerView(c *ui.Context) {
 	}
 }
 
-// pageBody 画还没有图的一页：失败提示或转圈。
 func (a *app) pageBody(c *ui.Context, i int) {
 	if msg := a.reader.pages[i].err; msg != "" {
 		t := c.Theme()
@@ -615,7 +587,6 @@ func (a *app) pagedView(c *ui.Context, showBar bool) {
 		if r.zoom > 1 {
 			return
 		}
-		// 点左右两边翻页，悬停时边上出一个玻璃圆钮，告诉人这里能点；放大后改成拖动，不翻页
 		for _, left := range []bool{true, false} {
 			zone := ui.Column(c).Absolute().Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(ui.Center)
 			icon := iconChevron
@@ -655,20 +626,17 @@ func (a *app) stripView(c *ui.Context) {
 			ui.Box(c).WidthPercent(w).AspectRatio(aspect).Children(func() { a.pageBody(c, i) })
 		})
 	}).Fill()
-	// 当前页是看得见的第一张。条漫一页可能有好几屏高，所以看得见的范围（不只是第一张）变了
-	// 就预载附近的、接下一话
+	// 条漫单页可能跨越多屏，需同时比较 last 变化以驱动预载和续话
 	if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
 		r.index, r.lastVisible = first, last
 		a.readerMoved()
 	}
 }
 
-// barIcon 是浮层条里的圆形图标按钮，悬停提示 label；on 是选中，铺一层淡底。
 func barIcon(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	return barIconBase(c, label, icon, size, on).Tooltip(label)
 }
 
-// barIconBase 同 barIcon，不带悬停提示。
 func barIconBase(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(label)).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
@@ -686,8 +654,6 @@ func barDivider(c *ui.Context) {
 	ui.Box(c).Size(1, 22).Shrink(0).Margin(0, 4).Background(c.Theme().Border)
 }
 
-// readerTop 是顶上的两块玻璃：左边返回、封面、书名和换话，右边阅读方式、方向和阅读设置。
-// 两块放在一行里，窄窗口时左边那块让，不会压到右边；行的空白处能拖窗口。
 func (a *app) readerTop(c *ui.Context) ui.Element {
 	r, t := a.reader, c.Theme()
 	p := r.pages[r.index]
@@ -695,7 +661,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	var left, chapters, tools, settings ui.Element
 	row := ui.Row(c).Absolute().Top(edge).Left(edge).Right(14 + capsW + sideGap).Height(barH).Gap(12).DragWindow()
 	row.Children(func() {
-		// 玻璃的 1 像素边算在尺寸里，内边距少 1，和窗口按钮胶囊一样
+		// 减 1 像素内边距以计入玻璃描边宽度
 		left = ui.Row(c).MaxWidth(520).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
 			AlignItems(ui.Center).DragWindow()
 		navGlass(left).Children(func() {
@@ -705,8 +671,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 					ui.Image(c, img).Fill().Fit(ui.Cover)
 				}
 			})
-			// 书名和话名只是字，读屏和测试按「书名 · 话名」找得到；换话用后面的图标钮，菜单从它里面长出来
-			// （会变形弹出面板的按钮不带字）
+			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
 			ui.Column(c).Label(r.d.m.title+" · "+chName).MinWidth(0).Shrink(1).Padding(0, 6).Gap(1).Children(func() {
 				ui.Text(c, r.d.m.title).FontSize(fontBody).FontWeight(700).SingleLine()
 				ui.Text(c, chName).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
@@ -733,7 +698,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		ui.Spacer(c)
 		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
 		navGlass(tools).Children(func() {
-			if a.session != nil { // 书签记在服务端，断网时不放
+			if a.session != nil {
 				a.pageBookmarkButton(c, r, p)
 			}
 			paged := r.mode != "strip"
@@ -769,8 +734,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	return row
 }
 
-// popover 把弹层的枚举接到 popMorph 的开关上：点外面、按 Esc 时当场关掉开关，这里跟着关。
-// 面板从 anchor 那颗按钮里长出来；顶栏的按钮不是玻璃，水滴的底是按钮此刻的底色，glyph 画按钮上的东西。
+// 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc），并匹配按钮当前底色作为变形起点。
 func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *popMotion, glyph func(), radius float32,
 	panel func(p ui.Element), body func()) {
 	t := c.Theme()
@@ -788,8 +752,6 @@ func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *p
 	}
 }
 
-// chapterMenu 是点换话钮弹出的换话菜单，新的在上，在左块下面左对齐，从换话钮里长出来。
-// 点了换到那一话，读了一半的从上次那页接着看。
 func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 	r, t := a.reader, c.Theme()
 	chs := r.d.chapters
@@ -842,8 +804,6 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 	})
 }
 
-// readerSettings 是阅读设置面板，在右块下面右对齐：长条时调宽度，分页时说明怎么缩放。
-// 面板从 anchor（设置按钮）里长出来。
 func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
 	r := a.reader
 	glyph := func() { ui.Icon(c, iconSettings2).Size(20, 20) }
@@ -852,7 +812,6 @@ func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
 	}, func() { a.readerSettingsBody(c) })
 }
 
-// readerSettingsBody 是阅读设置面板里的东西。
 func (a *app) readerSettingsBody(c *ui.Context) {
 	r, t := a.reader, c.Theme()
 	ui.Column(c).Padding(panelPad - 1).Gap(14).Children(func() {
@@ -871,13 +830,12 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 	})
 }
 
-// segState 是底栏进度里一页的状态，颜色按它查（segColor）。
 type segState uint8
 
 const (
-	segPending segState = iota // 在当前页之后，图还没载
-	segLoaded                  // 在当前页之后，图已经载好
-	segRead                    // 在当前页之前
+	segPending segState = iota
+	segLoaded
+	segRead
 	segCurrent
 )
 
@@ -905,13 +863,11 @@ func segColor(s segState, t *ui.Theme, accent ui.Color) ui.Color {
 	return trackColor(t)
 }
 
-// readerBottom 是底栏：上一话、页码、这一话每页一段的进度、预加载几页、下一话。
-// 右到左时整条进度从右往左，两头的按钮对调，和翻页方向一致。
 func (a *app) readerBottom(c *ui.Context) ui.Element {
 	r, t := a.reader, c.Theme()
 	w := min(readerBarW, r.viewW-32)
 	if w <= 0 {
-		return ui.Element{} // 第一帧还不知道窗口多宽
+		return ui.Element{}
 	}
 	p := r.pages[r.index]
 	rtl := r.mode == "rtl"
@@ -937,7 +893,6 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 	})
 }
 
-// chapterButton 是底栏两头换话的按钮，箭头朝外：after 为真时箭头在字后面、朝右，否则在前面、朝左。
 func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) {
 	b := ui.ButtonBase(c.Key(label)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).Disabled(!enabled)
 	switch {
@@ -957,7 +912,6 @@ func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) 
 	})
 }
 
-// pageProgress 是当前这一话的进度：每页一段，点一段跳到那页；页太多时分段点不准，换成滑条。
 func (a *app) pageProgress(c *ui.Context, rtl bool) {
 	r, t := a.reader, c.Theme()
 	ch := r.pages[r.index].ch

@@ -47,7 +47,6 @@ func fakeSourcePreferences() []map[string]any {
 	}
 }
 
-// SetSourceFilters 用虚构结构模拟图源升级，数据会复制到此服务端实例。
 func (f *Server) SetSourceFilters(source string, filters []map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -57,7 +56,6 @@ func (f *Server) SetSourceFilters(source string, filters []map[string]any) {
 	f.sourceFilters[source] = copySourceConfig(filters)
 }
 
-// SetSourcePreferences 模拟其他客户端修改图源的共享设置。
 func (f *Server) SetSourcePreferences(source string, prefs []map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

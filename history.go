@@ -11,37 +11,33 @@ import (
 
 const historyPage = 60
 
-// hiddenKeyPrefix 是网页版「从历史记录移除」写在章节元数据里的键，后面跟账号 id。
-// 服务端改不了阅读时间，网页版记下移除时的阅读时间：之后没再读过就不显示，重新读了又出现。
-// 桌面端认同一个标记，两边看到的历史一致。
+// 与网页版共用的章节元数据键（后缀为账号 ID），记录移除时的阅读时间戳；此后未重读则隐藏。
 const hiddenKeyPrefix = "suwayomi-web.historyHiddenAt"
 
-// read 是历史里的一话。时间是秒。
 type read struct {
 	id, manga       int
 	title, cover    string
-	source          string // 图源 id，整个图源标了 NSFW 时用
+	source          string
 	name            string
 	pages, lastPage int // pages 为 0 表示服务端还没数过；lastPage 从 0 起
 	done            bool
-	at              int64
-	hidden          bool // 网页版移除过、之后没再读
+	at              int64 // 秒
+	hidden          bool
 }
 
-// history 是历史页：已经取到的阅读记录、筛选和列表状态。
 type history struct {
-	rows    []read // 服务端给的顺序（最近读的在前），含移除过的
+	rows    []read // 按服务端返回倒序（含已隐藏项）
 	more    bool
 	loading bool
 	err     string
-	gen     int  // 整个重取时加一，之前在路上的下一页作废
-	user    *int // 当前账号；nil 表示查不到，这时不藏任何记录
-	seg     int  // 0 全部、1 未读完，绑在分段控件上
+	gen     int
+	user    *int // nil 表示尚未取得当前账号，此时不隐藏任何记录
+	seg     int
 	query   string
 	list    ui.ListState
-	lines   []feedLine // 这一帧的列表行，按 built.days 和列数排
+	lines   []feedLine
 	ctrlY   float32
-	opening int // 正在打开的那话
+	opening int
 	hiding  bool
 	stale   bool
 
@@ -49,25 +45,22 @@ type history struct {
 	built historyBuild
 }
 
-// historyBuild 是按条件筛过、按天分好的记录，条件和数据都没变时沿用。
 type historyBuild struct {
 	rev, seg int
 	query    string
 	today    string
 	days     []historyGroup
-	shown    int // 一共几项
+	shown    int
 }
 
-// historyGroup 是一天里各部读的最后一话，最近读的在前。
 type historyGroup struct {
 	label   string
 	entries []historyEntry
 }
 
-// historyEntry 是一部这天读的最后一话；more 是这天这部还读了几话（不算移除过的）。
 type historyEntry struct {
 	r    *read
-	more int
+	more int // 不含已隐藏的章节
 }
 
 func (a *app) openHistory() *history {
@@ -97,7 +90,6 @@ func (a *app) openHistory() *history {
 	return h
 }
 
-// loadHistory 从第 offset 条起取一页；offset 为 0 是整个重取。头一次先查当前账号，移除标记的键要用。
 func (a *app) loadHistory(h *history, offset int) {
 	if offset == 0 {
 		h.gen++
@@ -150,7 +142,7 @@ func (a *app) loadHistory(h *history, offset int) {
 	})
 }
 
-// hiddenBy：键是不是当前账号的移除标记。不知道是谁时不藏；旧版不分账号的键只对单用户（id 0）有效。
+// 不明账号时不隐藏；兼容旧版无账号后缀的键（仅对单用户 id 0 生效）。
 func hiddenBy(key string, user *int) bool {
 	if user == nil {
 		return false
@@ -158,7 +150,7 @@ func hiddenBy(key string, user *int) bool {
 	return key == hiddenKeyPrefix+"."+strconv.Itoa(*user) || *user == 0 && key == hiddenKeyPrefix
 }
 
-// hideMark 是一话的章节元数据里的移除标记，读到时还不知道当前账号，先都留着。
+// 解析书库时可能尚未取得当前账号，先暂存所有移除标记待后续按账号过滤。
 type hideMark struct {
 	key string
 	at  int64
@@ -171,7 +163,6 @@ func appendHide(marks []hideMark, key, value string) []hideMark {
 	return append(marks, hideMark{key, seconds(value, false)})
 }
 
-// hiddenAt 是 marks 里当前账号的移除时间。
 func hiddenAt(marks []hideMark, user *int) []int64 {
 	var out []int64
 	for _, m := range marks {
@@ -182,7 +173,7 @@ func hiddenAt(marks []hideMark, user *int) []int64 {
 	return out
 }
 
-// build 按天分组，同一天同一部只留最后读的那一话（和网页版、Mihon 一样）。
+// 按天每部仅保留最后读的一话（对齐网页版与 Mihon）。
 func (h *history) build(now time.Time) historyBuild {
 	q := strings.ToLower(strings.TrimSpace(h.query))
 	today := now.Format(time.DateOnly)
@@ -191,7 +182,7 @@ func (h *history) build(now time.Time) historyBuild {
 		return b
 	}
 	b = historyBuild{rev: h.rev, seg: h.seg, query: q, today: today}
-	// seen 记这天这部留下的那一项在哪：天的下标、项的下标；筛掉了是 -1
+	// day == -1 表示该项已被筛选排除，同日更早章节不再计数
 	type at struct{ day, entry int }
 	seen := map[string]at{}
 	for i := range h.rows {
@@ -202,13 +193,11 @@ func (h *history) build(now time.Time) historyBuild {
 		d := historyDay(r.at, now)
 		key := d + "#" + strconv.Itoa(r.manga)
 		if p, ok := seen[key]; ok {
-			// 同一天这部后面更早读的几话不再出现，只在留下的那项里记个数
 			if p.day >= 0 {
 				b.days[p.day].entries[p.entry].more++
 			}
 			continue
 		}
-		// 筛选只看留下的这一话
 		if h.seg == 1 && r.done || q != "" && !strings.Contains(strings.ToLower(r.title), q) {
 			seen[key] = at{-1, -1}
 			continue
@@ -225,7 +214,6 @@ func (h *history) build(now time.Time) historyBuild {
 	return b
 }
 
-// historyDay 是读的那天：今天、昨天，更早的带上星期，翻找「上周三读的那部」时好认。
 func historyDay(sec int64, now time.Time) string {
 	d := dayLabel(sec, now)
 	if d == "今天" || d == "昨天" {
@@ -236,7 +224,6 @@ func historyDay(sec int64, now time.Time) string {
 
 var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
 
-// readStat 是读到哪了：读完了、读到第几页（不知道页数时不编比例），字照网页版。
 func readStat(r *read) string {
 	switch {
 	case r.done:
@@ -247,14 +234,12 @@ func readStat(r *read) string {
 	return "读到第 " + strconv.Itoa(r.lastPage+1) + " 页"
 }
 
-// faintText 比 TextMuted 再淡一档，给「已读完」和时间用，比书名、章节都弱。
 func faintText(t *ui.Theme) ui.Color {
 	f := t.TextMuted
 	f.A = uint8(float32(f.A) * 0.7)
 	return f
 }
 
-// historyView 和更新页一样整页一个列表：第 0 行是标题和给控件留的位置，之后是按天分组、几列排的各项，最后是页脚。
 func (a *app) historyView(c *ui.Context) {
 	h, now := a.openHistory(), c.Now()
 	b := h.build(now)
@@ -293,7 +278,6 @@ func (a *app) historyView(c *ui.Context) {
 	})
 }
 
-// historyFoot：转圈、载入失败、空着时的说明，或提示往下滚还有。
 func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 	t := c.Theme()
 	foot := ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
@@ -326,8 +310,6 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 	})
 }
 
-// historyRowView 是一部作品那天读的最后一话，照网页版：书名；话名、读到哪、时间；这天还读了几话。
-// 右边没读完的有继续读的按钮，悬停时露出移除。点封面进详情，点别处接着读那一话。
 func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEntry, now time.Time) {
 	t := c.Theme()
 	r := e.r
@@ -365,7 +347,6 @@ func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEnt
 			if !r.done {
 				iconPill(c, "继续阅读《"+r.title+"》", iconPlay).Tooltip("继续阅读").OnClick(func() { a.readFromHistory(h, r) })
 			}
-			// 移除只在悬停或键盘移进这一格时露出来，平时不占眼
 			bin := ui.ButtonBase(c.Key("hide")).Label("移除《"+r.title+"》这条记录").Tooltip("从历史记录移除").
 				Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0).TextColor(t.TextMuted)
 			if bin.Hovered() {
@@ -381,7 +362,6 @@ func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEnt
 	})
 }
 
-// readFromHistory 接着读历史里的那一话：和更新页一样先取这部的章节，读完按 Esc 回到历史。
 func (a *app) readFromHistory(h *history, r *read) {
 	if h.opening != 0 {
 		return
@@ -396,7 +376,6 @@ func (a *app) historyBar(c *ui.Context) {
 		return
 	}
 	stuck := barStuck(&h.list, h.ctrlY)
-	// 左边是范围，右边是搜索，不放统计数字
 	stickyBar(c, stuck, h.ctrlY, barGroupW(searchMinW), func(float32) {
 		if capsuleTabs(c.Key("range"), &h.seg, "全部", "未读完").Label("范围").Shrink(0).Changed() {
 			h.list.ScrollTo(0, ui.Start)
@@ -404,7 +383,6 @@ func (a *app) historyBar(c *ui.Context) {
 	}, func() { searchBox(c, &h.query, "在历史里找", 220) })
 }
 
-// searchBox 是控件行右边的搜索胶囊：有字时右边带清除，Esc 也清除。
 func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
 	t := c.Theme()
 	ui.Row(c.Key(placeholder)).Width(w).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).

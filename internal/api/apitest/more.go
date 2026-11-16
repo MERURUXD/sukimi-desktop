@@ -9,13 +9,12 @@ import (
 	"time"
 )
 
-// UserID 是假服务端上当前账号的 id。
 const UserID = 1
 
 // HiddenKey 是网页版记「从历史记录移除」的章节元数据键，带账号 id。
 const HiddenKey = "suwayomi-web.historyHiddenAt.1"
 
-// serveMore 回答历史、浏览、下载用到的查询；不认识的返回 false，以「!」开头的是报错信息。
+// 返回值以「!」开头表示向客户端返回错误。
 func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 	for _, serve := range []func(string, map[string]any) (string, bool){f.serveTracking, f.serveCategoryManagement, f.serveSourceConfig, f.serveExtensionStores, f.serveExtensions, f.serveBookmarks, f.serveHistoryWrite, f.serveLibraryWrite, f.serveMigration, f.serveGlobalMeta, f.serveDownloadSettings} {
 		if v, ok := serve(op, vars); ok {
@@ -87,9 +86,7 @@ type read struct {
 	at int64
 }
 
-// history 是读过的各话，最近读的在前。FakeChapters 里读过的那几话阅读时间是固定的旧日子，
-// 这里换成从 now 往前排：第 i 部在 i×7 小时前，演示和测试里能看到今天、昨天和更早几组。
-// 写过或 SetChapter 设过的用它自己的时间。
+// 将 FakeChapters 的固定时间换成相对 now 的时间（第 i 部在 i×7 小时前），已写入或 SetChapter 设过的保留原时间。
 func (f *Server) history() []read {
 	var out []read
 	for i := 1; i <= f.Mangas; i++ {
@@ -103,7 +100,6 @@ func (f *Server) history() []read {
 	return out
 }
 
-// readAt 是历史里这一话的阅读时间（见 history），没读过是 0。
 func (f *Server) readAt(c Chapter) int64 {
 	if c.LastReadAt == 0 || f.historyTimes[c.ID] {
 		return c.LastReadAt
@@ -111,7 +107,6 @@ func (f *Server) readAt(c Chapter) int64 {
 	return f.now().Add(-time.Duration(c.ID/1000)*7*time.Hour).Unix() + int64(c.Order)*60
 }
 
-// recentReads 是首页继续阅读的查询：和历史同一份记录，作品带上作者、状态、图源和第一话未读。
 func (f *Server) recentReads() string {
 	var out []string
 	h := f.history()
@@ -137,7 +132,6 @@ func (f *Server) recentReads() string {
 	return `{"chapters":{"nodes":[` + strings.Join(out, ",") + `]}}`
 }
 
-// readStats 是首页阅读统计的查询：和历史同一份记录里 since 之后读的，按阅读时间倒序分页。
 func (f *Server) readStats(vars map[string]any) string {
 	first, offset := int(vars["first"].(float64)), int(vars["offset"].(float64))
 	since, _ := strconv.ParseInt(vars["since"].(string), 10, 64)
@@ -153,7 +147,7 @@ func (f *Server) readStats(vars map[string]any) string {
 	return fmt.Sprintf(`{"chapters":{"pageInfo":{"hasNextPage":%t},"nodes":[%s]}}`, offset+first < len(h), strings.Join(out, ","))
 }
 
-// Source 是假服务端上的一个图源。ID 为 0 的是本地图源。
+// ID 为 0 表示本地图源。
 type Source struct {
 	ID         int
 	Name, Lang string
@@ -170,7 +164,6 @@ var FakeSources = []Source{
 	{0, "本地漫画", "localsourcelang", "", false},
 }
 
-// Extension 是扩展仓库里的一个扩展。
 type Extension struct {
 	Pkg, Name, Lang, Version string
 	Installed, Update, NSFW  bool
@@ -190,7 +183,7 @@ var FakeExtensions = []Extension{
 	{"fake.truyen", "Truyện Mới", "vi", "1.1.0", false, false, false},
 }
 
-// Download 是下载队列里的一话。State 是 QUEUED、DOWNLOADING、ERROR 或 FINISHED。
+// State 取值为 QUEUED、DOWNLOADING、ERROR 或 FINISHED。
 type Download struct {
 	Manga, Chapter int
 	State          string
@@ -198,7 +191,6 @@ type Download struct {
 	Tries          int
 }
 
-// FakeQueue 是默认的下载队列：一话在下、一话失败，其余排队，都是前几部的。
 func FakeQueue(mangas int) []Download {
 	var q []Download
 	for i := 1; i <= min(mangas, 3); i++ {
@@ -215,14 +207,12 @@ func FakeQueue(mangas int) []Download {
 	return q
 }
 
-// 每个图源有 SourcePages 页、每页 SourcePageSize 部。作品 id 是 第几个图源×100 + 序号 + 500，
-// 前两部是书库里的第 1、2 部（在书库）。
 const (
 	SourcePages    = 3
 	SourcePageSize = 20
 )
 
-// FailingSource 搜索时总是报错，NoResultSource 搜不到东西，测失败重试和「没有结果」。
+// 分别用于模拟搜索报错与无结果。
 const (
 	FailingSource  = 5
 	NoResultSource = 4
@@ -274,7 +264,6 @@ func (f *Server) sourceManga(vars map[string]any) (string, bool) {
 	return fmt.Sprintf(`{"fetchSourceManga":{"hasNextPage":%t,"mangas":[%s]}}`, from+SourcePageSize < len(ids), strings.Join(out, ",")), true
 }
 
-// SetQueue 换掉下载队列，模拟服务端那边下载有了进展。
 func (f *Server) SetQueue(q []Download) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

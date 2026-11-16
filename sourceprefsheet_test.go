@@ -17,7 +17,7 @@ func prefsSheetHarness(t *testing.T) *harness {
 	return h
 }
 
-// clickPrefControl 点 name 那一项右边的控件（开关、勾选）；标题文字本身不能点。
+// 标题本身不可点击，按行高与面板右缘定位右侧控件。
 func clickPrefControl(h *harness, name string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)
@@ -28,7 +28,6 @@ func clickPrefControl(h *harness, name string) {
 	h.tt.Frame()
 }
 
-// typePref 点 name 下面的输入框再打字。
 func typePref(h *harness, name, text string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)

@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// SetExtension 设置单个扩展状态，测试可模拟另一台客户端的装卸。
 func (f *Server) SetExtension(e Extension) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -29,7 +28,7 @@ func extensionJSON(e Extension, index int) string {
 		e.Pkg, e.Name, e.Lang, e.Version, 100+index, e.Installed, e.Update, warning(e.NSFW))
 }
 
-// serveExtensions 在 serveMore 前调用，读写都使用同一份扩展状态。调用者持有 f.mu。
+// 须在 serveMore 前调用以共用同一份扩展状态；调用者须持有 f.mu。
 func (f *Server) serveExtensions(op string, vars map[string]any) (string, bool) {
 	switch op {
 	case "ChangeExtension", "UpgradeExtensions", "Extensions", "Sources":

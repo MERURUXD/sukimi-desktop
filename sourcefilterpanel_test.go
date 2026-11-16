@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// sourcePanelHarness 进虚构图源，打开筛选面板等它载入。
 func sourcePanelHarness(t *testing.T) (*harness, *sourcePage) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
@@ -30,7 +29,6 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 			t.Fatalf("面板里没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
-	// 三态转一圈：包含 → 排除 → 不管
 	h.click("已完结：不限，点一下只看有的")
 	h.until("包含", func() bool { return p.filters.draft["3"].tri == api.TriStateInclude })
 	h.click("已完结：包含，再点排除")
@@ -38,7 +36,7 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 	h.click("已完结：排除，再点取消")
 	h.until("取消", func() bool { return p.filters.draft["3"].tri == api.TriStateIgnore })
 
-	// 小标题和输入框同名，点小标题下面那一行
+	// 标题与输入框同名，坐标下移以点中输入框。
 	r, _ := h.tt.Find("书名包含")
 	h.tt.ClickAt(r.X+40, r.Y+r.H+8+17)
 	h.tt.Frame()
@@ -72,7 +70,7 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	h, p := sourcePanelHarness(t)
 	h.click("奇数")
 	h.until("草稿", func() bool { return p.filters.draft["4"].index == 2 })
-	// 面板盖在按钮上（从按钮里长出来），用 Esc 关
+	// 面板覆盖原按钮，改用 Esc 关闭。
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("关掉", func() bool { return !p.filters.editing })
 	if len(p.filters.applied) != 0 || p.tab != 0 {

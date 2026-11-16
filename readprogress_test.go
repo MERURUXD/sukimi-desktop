@@ -9,10 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 测试里不用真等 0.6 秒
 func init() { progressDelay = 30 * time.Millisecond }
 
-// progressHarness：3 话、每话 3 页，6 部作品，左到右，停在第 manga 部的详情页。
 // 假书库第 2 部：第 1、2 话读完，第 3 话没读；第 6 部一话都没读。
 func progressHarness(t *testing.T, manga int) *harness {
 	t.Helper()
@@ -41,7 +39,6 @@ func (h *harness) read(row string) {
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 }
 
-// saves 是假服务端收到的 SaveProgress，写成「章节 id:页码:已读」好比较。
 func (h *harness) saves() []string {
 	var out []string
 	for _, w := range h.fake.Writes() {
@@ -114,7 +111,7 @@ func TestTurningBackBeforeDelayWritesNothing(t *testing.T) {
 	defer func() { progressDelay = 30 * time.Millisecond }()
 	h.read("开始阅读 · 第 1 话")
 	h.tt.Key(0, ui.KeyPageDown)
-	h.tt.Key(0, ui.KeyPageUp) // 回到服务端记着的第 1 页，不用写了
+	h.tt.Key(0, ui.KeyPageUp)
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain && !h.a.progress().Pending() })
 	if s := h.saves(); len(s) != 0 {
@@ -177,7 +174,6 @@ func TestMarkChaptersFromDetail(t *testing.T) {
 		t.Errorf("标未读应同时把页码清零：%+v", last)
 	}
 
-	// 全部标为已读：多选、全选、标为已读
 	h.click("多选")
 	h.click("全选")
 	h.click("标为已读")
@@ -252,13 +248,12 @@ func TestUnreadCountUpdatesAfterDetailClosed(t *testing.T) {
 	m := h.a.detail.m
 	h.read("第 3 话")
 	h.tt.Key(0, ui.KeyPageDown)
-	h.tt.Key(0, ui.KeyPageDown) // 最后一页，标已读
-	h.tt.Key(0, ui.KeyEscape)   // 写还在路上就关掉阅读器和详情页
+	h.tt.Key(0, ui.KeyPageDown)
+	h.tt.Key(0, ui.KeyEscape) // 趁写入尚未完成先关闭阅读器和详情页
 	h.click("返回书库")
 	h.until("书库未读数", func() bool { return m.unread == 0 && h.fake.ChapterState(apitest.ChapterID(2, 3)).Read })
 }
 
-// 只有一页的话一打开就在最后一页，关掉阅读器也要标已读（最后一话没有「下一话」可以补标）
 func TestSinglePageChapterMarkedReadOnClose(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.fake.Pages = 1
@@ -268,7 +263,6 @@ func TestSinglePageChapterMarkedReadOnClose(t *testing.T) {
 	h.until("标已读", func() bool { return h.fake.ChapterState(apitest.ChapterID(6, 3)).Read })
 }
 
-// 往回翻进上一话末页再翻回来，只是看了一眼，上一话不算读完
 func TestPeekingBackDoesNotMarkPreviousRead(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.read("第 2 话")
@@ -283,7 +277,6 @@ func TestPeekingBackDoesNotMarkPreviousRead(t *testing.T) {
 	}
 }
 
-// 提前接上下一话时阅读器会再跟踪一次当前页，同一条进度不该再写一遍
 func TestSameProgressWrittenOnce(t *testing.T) {
 	h := progressHarness(t, 6)
 	h.fake.Pages = 6
@@ -293,7 +286,7 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	h.fake.SetPagesDelay(150 * time.Millisecond)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
-	h.tt.Key(0, ui.KeyPageDown) // 快到末尾，提前接上第 2 话
+	h.tt.Key(0, ui.KeyPageDown)
 	h.until("接上第 2 话", func() bool { return len(h.a.reader.pages) == 12 })
 	time.Sleep(5 * progressDelay)
 	h.until("写完", func() bool { return !h.a.progress().Pending() })

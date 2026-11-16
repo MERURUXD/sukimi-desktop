@@ -14,7 +14,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-// laterKey 是假服务端当前账号的稍后再看键。
 func laterKey(id int) string { return marks.Key(marks.Later, apitest.UserID, id) }
 
 func laterIDs(h *harness) []int {
@@ -28,10 +27,10 @@ func laterIDs(h *harness) []int {
 
 func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	// 书库里只有 1～3；9 不在书库。都在读完之前加入，不会被自动移出
+	// 9 不在书库；均未读完，不会被 sweepLater 移出
 	h.fake.SetGlobalMeta(laterKey(2), "1800000000")
 	h.fake.SetGlobalMeta(laterKey(9), "1800000001")
-	h.fake.SetGlobalMeta("sukimi.later.2.3", "1800000000") // 别的账号
+	h.fake.SetGlobalMeta("sukimi.later.2.3", "1800000000")
 	h.fake.SetGlobalMeta(laterKey(3), "坏值")
 	h.connect()
 	h.until("稍后再看标签", func() bool { return h.tt.HasText("稍后再看 2") })
@@ -43,7 +42,7 @@ func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 	if !h.tt.HasText("虚构作品 9") {
 		t.Fatal("不在书库的作品没显示")
 	}
-	// 按「加入时间」排是加入稍后再看的时间，9 加得晚排前面
+	// 按「加入时间」排应依据加入稍后再看的时间而非入库时间
 	h.a.shelf.sort, h.a.shelf.desc = "added", true
 	h.tt.Frame()
 	if h.a.visible[0].id != 9 {
@@ -56,7 +55,7 @@ func TestLaterAutoRemovesWorksReadAfterAdding(t *testing.T) {
 	// 假作品 4 没有未读，最近一次读在 1750003000：加入早于它的算读完了，晚于它的不算
 	h.fake.SetGlobalMeta(laterKey(4), "1700000000")
 	h.fake.Mangas = 5
-	h.fake.SetGlobalMeta(laterKey(2), "1700000000") // 还有没读的
+	h.fake.SetGlobalMeta(laterKey(2), "1700000000")
 	h.connect()
 	h.until("读完的自动移出", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(4))
@@ -78,7 +77,6 @@ func TestLaterToggleFromDetail(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	// 稍后再看收在详情页的「更多」菜单里
 	h.click("更多操作")
 	h.click("稍后再看")
 	h.until("加入稍后再看", func() bool {
@@ -114,7 +112,6 @@ func TestLaterHiddenWithoutAccount(t *testing.T) {
 	}
 }
 
-// 写之前发出的读取晚回来，不能把刚写的盖掉。
 func TestLaterOldReadDoesNotUndoWrite(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.until("标记读到", func() bool { return h.a.marksReady(marks.Later) && !h.a.marks.loads[marks.Later].busy })
@@ -130,7 +127,6 @@ func TestLaterOldReadDoesNotUndoWrite(t *testing.T) {
 	}
 }
 
-// 书库是空的也要进得了稍后再看；不在书库的那部右键没有书库操作。
 func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 0
@@ -159,7 +155,6 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 	h.click("移出稍后再看")
 	h.until("移出", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(9))
-		// 书库也是空的，整页回到空书库的样子
 		return !ok && h.tt.HasText("书库里还没有作品")
 	})
 }
@@ -200,7 +195,6 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 	}
 }
 
-// 旧版服务端没有 user 查询，和网页版一样当单用户（账号 0）。
 func TestLaterUsesAccountZeroOnLegacyServer(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.NoUser = true

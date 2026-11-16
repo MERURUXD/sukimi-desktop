@@ -15,12 +15,11 @@ const appVersion = "0.1.0"
 // settingsW 是设置内容的最宽，再宽一行里名称和控件离得太远。
 const settingsW = 640
 
-// settingsTab 是设置页的一个分栏。侧栏和内容区都从 settingsTabs 读。
 type settingsTab struct {
 	id, label, desc string
-	group           string                  // 侧栏里的分组标题
-	view            func(*app, *ui.Context) // nil 表示还没做
-	items           []string                // 还没做的分栏：之后放什么
+	group           string
+	view            func(*app, *ui.Context)
+	items           []string
 }
 
 const (
@@ -51,7 +50,6 @@ func currentSettingsTab(id string) settingsTab {
 	return settingsTabs[0]
 }
 
-// leaveSettings 回到进设置前的那一栏；从详情页进来的，回去还是那部作品的详情。
 func (a *app) leaveSettings() {
 	a.section = a.settingsBack
 	if a.section == "" || a.section == sectionSettings {
@@ -59,7 +57,6 @@ func (a *app) leaveSettings() {
 	}
 }
 
-// settingsHead 是设置页侧栏顶上那一行：返回和「设置」。
 func (a *app) settingsHead(c *ui.Context) {
 	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
 	ui.Row(c).Height(32).Gap(4).Padding(0, 10, 0, 8).AlignItems(ui.Center).Children(func() {
@@ -75,7 +72,6 @@ func (a *app) settingsHead(c *ui.Context) {
 	})
 }
 
-// settingsNav 是设置页侧栏里的分栏，分组照 settingsTabs 的顺序。
 func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 	group := ""
 	for _, tab := range settingsTabs {
@@ -94,7 +90,6 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 
 func (a *app) settingsView(c *ui.Context) {
 	t, tab := c.Theme(), currentSettingsTab(a.settingsTab)
-	// 每个分栏各自滚动，换分栏时回到顶上
 	ui.Scroll(c.Key("settings-" + tab.id)).Fill().Children(func() {
 		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
 			ui.Column(c).MaxWidth(settingsW).Children(func() {
@@ -129,7 +124,6 @@ func (a *app) settingsView(c *ui.Context) {
 	})
 }
 
-// settingLine 是设置里的一行：左边名称和提示，右边控件；窄了控件换到下一行。行间只靠留白。
 func settingLine(c *ui.Context, left, control func()) ui.Element {
 	return ui.Row(c).Wrap().GapX(24).GapY(10).AlignItems(ui.Center).MinHeight(52).Padding(8, 0).Children(func() {
 		ui.Column(c).Grow(1).Basis(220).MinWidth(0).Gap(3).Children(left)
@@ -156,7 +150,6 @@ func settingHint(c *ui.Context, s string) ui.Element {
 	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
 }
 
-// optionTabs 把一组选项画成胶囊分段；选了就存进配置，再调 then（可为 nil）。
 func (a *app) optionTabs(c *ui.Context, label string, opts []option, value *string, then func()) {
 	i := pick(opts, *value)
 	if capsuleTabs(c.Key(label), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
@@ -325,7 +318,6 @@ func (a *app) serverSettings(c *ui.Context) {
 	if login {
 		sectionHead(c, "账号", "", nil).Margin(30, 0, 6, 0)
 		settingRow(c, "退出登录", "删掉这台电脑上保存的登录凭据，下次打开要重新登录", func() {
-			// 退出后要重新输密码，先确认一次
 			if !a.askOut {
 				softButton(c, "退出登录").OnClick(func() { a.askOut = true })
 				return
@@ -366,7 +358,6 @@ func (a *app) openDataDirectory() {
 	})
 }
 
-// applyAppearance 让整个程序（含标题栏）跟着「外观」设置走。
 func (a *app) applyAppearance() {
 	if a.themeOverride != "" && a.followsSystem() {
 		a.setAppearance(mygo.ThemeSource(a.themeOverride))
@@ -375,7 +366,7 @@ func (a *app) applyAppearance() {
 	a.setAppearance(mygo.ThemeSource(appearances[pick(appearances, a.cfg.Appearance)].value))
 }
 
-// setAtLogin 按开关改系统的开机启动项。不存进配置：用户可能在任务管理器里关掉，以系统的为准。
+// 不存进配置：用户可能在任务管理器里关掉，以系统的为准。
 func (a *app) setAtLogin() {
 	if a.shell.setOpenAtLogin == nil {
 		return

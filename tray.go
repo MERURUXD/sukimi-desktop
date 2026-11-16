@@ -10,8 +10,7 @@ import (
 //go:embed resources/icon.png
 var appIcon []byte
 
-// trayIcon 把 1024 像素的程序图标缩成托盘用的 32 像素：系统缩大图会糊成一团，
-// 这里每格取平均（按预乘透明度算，边缘不发黑）。
+// 将 1024px 图标箱式平均缩为 32px（避免系统缩大图发糊，且按预乘 RGBA 求均值避免边缘发黑）。
 func trayIcon() ([]byte, error) {
 	src, err := png.Decode(bytes.NewReader(appIcon))
 	if err != nil {

@@ -4,24 +4,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 窗口骨架（设计约定的方案 C）：标题栏自绘，侧栏和窗口按钮是浮在内容上的玻璃。
-// 尺寸集中在这里，各页引用。
 const (
-	edge     = 12                  // 浮层离窗口边
-	sideW    = 216                 // 侧栏宽
-	sideRoom = edge + sideW        // 侧栏连同左边的空，内容从这之后开始
-	pageLeft = sideRoom + 24       // 各页内容的左边距
-	barH     = 44                  // 顶上浮层条的高：窗口按钮框、吸顶条、详情页的返回都是这个高，上下边才齐
-	barBtn   = 36                  // 条里的按钮：条高 44 减去上下各 4 的内边距
-	barPad   = (barH - barBtn) / 2 // 条里按钮离条边的空，圆角同心：条圆角 22 = 按钮 18 + 4
-	ctrlH    = barBtn              // 页面控件行里的按钮、搜索框、分段控件：跟条里的按钮一样大，吸顶后正好装进条里
-	ctrlR    = ctrlH / 2           // 控件行里胶囊的圆角
-	capsW    = 3*barBtn + 2*barPad // 窗口按钮胶囊宽
-	capsRoom = 14 + capsW + 12     // 顶上一行右边让给窗口按钮的宽度
-	dragH    = edge + barH         // 顶上能拖动窗口的高度，和窗口按钮胶囊的底边齐
-	chromeR  = 18                  // 侧栏圆角
-	itemR    = chromeR - 8         // 侧栏选中项：侧栏内边距 8，圆角同心
-	capsR    = barH / 2            // 浮层条的圆角：高的一半
+	edge     = 12
+	sideW    = 216
+	sideRoom = edge + sideW
+	pageLeft = sideRoom + 24
+	barH     = 44 // 顶层浮条统一高度，与窗口按钮胶囊对齐
+	barBtn   = 36
+	barPad   = (barH - barBtn) / 2 // 同心圆角内边距
+	ctrlH    = barBtn              // 与条内按钮等高，吸顶后可直接收进顶条
+	ctrlR    = ctrlH / 2
+	capsW    = 3*barBtn + 2*barPad
+	capsRoom = 14 + capsW + 12
+	dragH    = edge + barH
+	chromeR  = 18
+	itemR    = chromeR - 8
+	capsR    = barH / 2
 )
 
 var (
@@ -31,15 +29,13 @@ var (
 	iconClose    = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 )
 
-// navGlass 给导航层的浮层（侧栏、窗口按钮、返回、吸顶条、弹出面板）铺玻璃（liquidglass.go）。
-// 不加阴影（11-09 用户定）：弹出面板从按钮里变形长出来时阴影跟不上形状，看着像另一块东西。
-// 边缘光和内外两圈细线都画在着色器里；那 1 DIP 的透明边只是占住原来亮边的位置，排版不变。
+// navGlass 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；
+// 1 DIP 透明边用于占位，保持排版尺寸一致。
 func navGlass(e ui.Element) ui.Element {
 	return e.Material(liquid{}).Border(1, ui.Transparent)
 }
 
-// windowChrome 画在每个界面的最上层：顶上一条拖窗口的地方和右上角的窗口按钮。
-// 拖动条盖在内容上，所以顶上 dragH 以内不放要点的东西，非放不可的（如详情页的返回）画在它之后。
+// 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。
 func (a *app) windowChrome(c *ui.Context) {
 	a.dragStrip(c)
 	a.windowButtons(c)
@@ -49,8 +45,7 @@ func (a *app) dragStrip(c *ui.Context) {
 	ui.Box(c.Key("dragStrip")).Absolute().Top(0).Left(0).Right(capsRoom).Height(dragH).DragWindow()
 }
 
-// windowButtons 是自绘的最小化、最大化、关闭，装在玻璃胶囊里。
-// 最大化按钮标了 MaximizeButton，Windows 11 悬停时照样弹出贴靠布局；关闭走 Window.Close，和点系统的关闭一样会问 OnClose。
+// MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
 func (a *app) windowButtons(c *ui.Context) ui.Element {
 	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽
 	caps := ui.Row(c.Key("windowButtons")).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
@@ -66,7 +61,6 @@ func (a *app) windowButtons(c *ui.Context) ui.Element {
 		}
 		button(label, icon, a.shell.toggleMaximize).MaximizeButton()
 		if close := button("关闭", iconClose, a.shell.close); close.Hovered() {
-			// 和系统的关闭按钮一样悬停变红
 			close.Background(ui.Hex("#c42b1c")).TextColor(ui.Hex("#ffffff"))
 		}
 	})

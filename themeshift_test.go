@@ -15,7 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shiftHarness 开着动画进书库；外观切换像真窗口那样，下一帧才传到界面上。
+// shiftHarness 开着动画进书库，并模拟真窗口在下一帧异步传回主题变化。
 func shiftHarness(t *testing.T) (h *harness, sources *[]mygo.ThemeSource, arrive func()) {
 	h = newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
@@ -41,7 +41,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 
 	saved := func() string { return loadConfig(filepath.Dir(h.a.cfg.path)).Appearance }
 
-	// 设置是「跟随系统」：只在这次运行里换，设置不动
+	// 跟随系统时只作用于本次运行
 	h.click("切换到深色")
 	if !h.a.followsSystem() || saved() != "" || len(got) != 1 || got[0] != "dark" {
 		t.Fatalf("跟随系统时点了以后设置 %q、存下 %q，切换调用 %q", h.a.cfg.Appearance, saved(), got)
@@ -53,7 +53,6 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	if _, ok := h.tt.Access("切换到浅色"); !ok {
 		t.Errorf("深色下按钮该叫「切换到浅色」；界面文字 %q", h.tt.Texts())
 	}
-	// 设置页的侧栏顶上也有这颗按钮
 	h.openSettings("外观")
 	h.click("切换到浅色")
 	if !h.a.followsSystem() || saved() != "" || got[len(got)-1] != "light" {
@@ -61,7 +60,6 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	}
 	h.tt.SetDark(false)
 
-	// 设置里选了明确的外观：按钮改的就是设置
 	h.click("深色")
 	if h.a.cfg.Appearance != "dark" || h.a.themeOverride != "" || got[len(got)-1] != "dark" {
 		t.Fatalf("设置里选深色后：设置 %q 临时 %q 调用 %q", h.a.cfg.Appearance, h.a.themeOverride, got)
@@ -73,7 +71,6 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	}
 	h.tt.SetDark(false)
 
-	// 选回「跟随系统」是真的跟系统，之前临时换的不再算数
 	h.a.themeOverride = "dark"
 	h.click("跟随系统")
 	if got[len(got)-1] != "system" || h.a.themeOverride != "" {
@@ -81,7 +78,6 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	}
 }
 
-// 过渡：点完先照旧外观拍一帧，新外观到了以后从按钮那里一圈圆扩开，圆里是新的、圆外还是旧的。
 func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	h, sources, arrive := shiftHarness(t)
 	btn, ok := h.tt.Access("切换到深色")
@@ -99,7 +95,6 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	if cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2; s.origin != (ui.Point{X: cx, Y: cy}) {
 		t.Errorf("圆心 %v，按钮中心 (%v, %v)", s.origin, cx, cy)
 	}
-	// 页面底下两处空白：近的先被扫到
 	near, far := image.Pt(300, 690), image.Pt(990, 690)
 	dist := func(p image.Point) float64 {
 		return math.Hypot(float64(p.X)-float64(s.origin.X), float64(p.Y)-float64(s.origin.Y))
@@ -135,13 +130,12 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	}
 }
 
-// 起点没有接缝：拍下来盖在上面的旧画面和点击前的实时画面一模一样（按钮自己那一块按下后会变，不比），
-// 侧栏、窗口按钮这些玻璃也在里面。进设置页时那边的按钮直接是月亮，不从太阳重播一遍。
+// skip 排除按钮自身（按下状态会变）；并验证切到设置页时按钮保持月亮态不重播变形。
 func TestThemeShiftStartsSeamless(t *testing.T) {
 	h, _, _ := shiftHarness(t)
 	btn, _ := h.tt.Access("切换到深色")
 	h.tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-	h.tt.Advance(300 * time.Millisecond) // 悬停走完，提示气泡还没出来
+	h.tt.Advance(300 * time.Millisecond) // 悬停走完但提示气泡尚未弹出
 	before := h.tt.Image()
 	h.click("切换到深色")
 	if s := h.a.shift; s == nil || s.stage != shiftReveal {
@@ -183,7 +177,6 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 	}
 }
 
-// 外观其实没变（选了「跟随系统」而系统和现在一样）：等一会儿就收掉，不一直盖着旧画面。
 func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	h, _, _ := shiftHarness(t)
 	h.openSettings("外观")
@@ -197,7 +190,7 @@ func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	}
 }
 
-// 导出按钮各状态和两个方向的过渡中间帧，交付前自己看。
+// 设 SUKIMI_UI_ARTIFACTS=目录 可导出中间帧。
 func TestThemeShiftArtifacts(t *testing.T) {
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
 	if dir == "" {
@@ -218,7 +211,6 @@ func TestThemeShiftArtifacts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 侧栏顶上那一块，放大四倍看图标
 	corner := func() image.Image {
 		src := h.tt.Image().SubImage(image.Rect(0, 0, 480, 200))
 		out := image.NewRGBA(image.Rect(0, 0, 960, 400))

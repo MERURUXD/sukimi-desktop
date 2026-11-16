@@ -1,13 +1,12 @@
 package main
 
-// demoWork 是宣传片素材里的一部虚构作品（照 sukimi-promo 的 works.ts 抄来），
-// 编号对应 demo-data/covers/<编号>.webp。书名、封面是用户做的恶搞作品，作者、题材、简介也都是编的。
+// demoWork 为虚构演示作品，no 对应 demo-data/covers/<no>.webp。
 type demoWork struct {
 	no            int
 	title, author string
 	genre         []string
 	blurb         string
-	lib           bool // 在书库里；不在的三部只在图源里出现
+	lib           bool // false 时仅出现在图源页
 }
 
 const (

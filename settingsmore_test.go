@@ -16,7 +16,6 @@ func openSettingsTab(h *harness, id string) {
 	h.tt.Frame()
 }
 
-// hoverRow 把鼠标移到写着 text 的那一行上，悬停才出来的按钮就能点了。
 func hoverRow(h *harness, text string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(text)

@@ -21,7 +21,6 @@ func browseHarness(t *testing.T) *harness {
 	return h
 }
 
-// browseShown 把浏览页的行写成「#中文」（分组）和名字。
 func browseShown(h *harness) []string {
 	var out []string
 	b := h.a.browse
@@ -104,7 +103,6 @@ func TestBrowseExtensionsGrouped(t *testing.T) {
 	}
 }
 
-// 扩展语言照网页版：默认只看已装扩展的语言和系统语言，可多选，「全部语言」「恢复默认」
 func TestBrowseExtensionLanguages(t *testing.T) {
 	h := browseHarness(t)
 	h.a.sysLangs = []string{"fr-FR"}

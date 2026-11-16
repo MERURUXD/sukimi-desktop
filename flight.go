@@ -6,9 +6,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 封面飞入飞出和内容上移淡入，时长和曲线照网页版（0.45 秒、cubic-bezier(0.2, 0, 0, 1)）。
-// 不用 mygo 的 Transition Match：飞的封面画在它自己的层级上，飞回书库时会被后面的格子盖住。
-// 这里在内容上面、导航层的玻璃（侧栏、窗口按钮、顶栏）底下另画一张封面，飞的时候把真的那张藏起来，飞完再换回去。
+// 不用 mygo 的 Transition Match：飞回书库时会被后续格子遮挡。
+// 在内容之上、导航玻璃之下另画飞行封面，期间隐藏原封面（参数对齐网页版）。
 
 const (
 	flightDuration = 450 * time.Millisecond
@@ -17,28 +16,24 @@ const (
 
 var flightEase = ui.CubicBezier(0.2, 0, 0, 1)
 
-// flight 是正在飞的封面。from、to 是窗口里的位置；to 要等目标那张封面排好版才知道，
-// 之前一直是零，这期间封面停在 from。
+// to 在目标封面完成排版前为零值，期间停在 from。
 type flight struct {
 	m        *manga
 	from, to ui.Rect
 	toDetail bool
-	start    time.Time // 第一帧时才定
-	// 飞回的不是书库格子时：section 是飞回的那一栏，slot 是那一栏里哪一格（同一部可能在几天里都有），
-	// cellR 是那一格封面的圆角。都空着是书库
+	start    time.Time
+	// 非书库格子的飞回目标；都空着表示书库（slot 区分同作品在不同格子的实例）。
 	section, slot string
 	cellR         float32
 }
 
-// feedFlight 是从更新、历史、首页一格的封面飞进详情、返回时飞回那一格要记的；r 是那一格封面的圆角。
 type feedFlight struct {
 	slot string
 	from ui.Rect
 	r    float32
 }
 
-// flightTick 在主界面每帧开头调用：飞完了（或系统要求减少动画、换到别的栏）就收掉，
-// 这一帧里真的封面直接显示，不会空一帧。
+// 必须在主界面每帧开头调用，保证飞完当帧真封面立即恢复显示，不空帧。
 func (a *app) flightTick(c *ui.Context) {
 	f := a.flight
 	if f == nil {
@@ -57,8 +52,6 @@ func (a *app) flightTick(c *ui.Context) {
 	}
 }
 
-// flyingTo：这张封面是 f 要飞去的，记下它的位置并先藏起来。slot 是这张封面在哪一格，
-// 飞回时要对得上（书库格子和详情大封面是空的）。
 func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element) {
 	f := a.flight
 	if f == nil || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
@@ -68,7 +61,6 @@ func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element) {
 	cover.Opacity(0)
 }
 
-// flightView 画飞着的封面，放在内容之后、导航层之前：盖住所有格子，从玻璃底下飞过。
 func (a *app) flightView(c *ui.Context) {
 	f := a.flight
 	if f == nil || f.from.W == 0 {
@@ -77,7 +69,7 @@ func (a *app) flightView(c *ui.Context) {
 	t := c.Theme()
 	k := flightEase(min(float32(c.Now().Sub(f.start))/float32(flightDuration), 1))
 	c.AnimationFrame()
-	small := f.cellR // 小的那头（书库格子、更新历史的封面）的圆角
+	small := f.cellR
 	if small == 0 {
 		small = 6
 	}
@@ -94,7 +86,7 @@ func (a *app) flightView(c *ui.Context) {
 			radius = lerp(10, small, k)
 		}
 	case !f.toDetail:
-		// 要飞回的格子不在屏幕上（从搜索、浏览打开的详情，或那一格滚走了），就地淡出
+		// 返回目标不在屏幕内（如从搜索/浏览打开，或已滚出视口）时就地淡出
 		alpha = 1 - k
 	}
 	ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(radius).Clip().Opacity(alpha).IgnoreInput(true).
@@ -107,8 +99,7 @@ func (a *app) flightView(c *ui.Context) {
 
 func lerp(a, b, k float32) float32 { return a + (b-a)*k }
 
-// rise 让刚出现的内容上移 dy 并淡入：从 since 起等 delay，再用 riseDuration 走完。
-// 之后才出现的（比如往下滚出来的章节）早过了时间，不再动。
+// 仅在 since+delay 后的一段时间内生效，之后滚入视口的元素（如后续章节）直接静止显示。
 func rise(c *ui.Context, e ui.Element, since time.Time, delay time.Duration, dy float32) {
 	v := riseProgress(c, since, delay)
 	if v >= 1 {
@@ -120,7 +111,6 @@ func rise(c *ui.Context, e ui.Element, since time.Time, delay time.Duration, dy 
 	}
 }
 
-// riseProgress 是 rise 走到哪了：0 还没开始，1 走完；没走完时要下一帧。
 func riseProgress(c *ui.Context, since time.Time, delay time.Duration) float32 {
 	k := float32(c.Now().Sub(since)-delay) / float32(riseDuration)
 	if since.IsZero() || k >= 1 || c.Preferences().ReduceMotion {

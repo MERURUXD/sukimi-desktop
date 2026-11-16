@@ -22,7 +22,6 @@ func tagsHarness(t *testing.T, metas map[string]string) *harness {
 	return h
 }
 
-// 网页版加的标签：详情页显示合并后的（隐藏的来源标签不显示），书库按它搜得到。
 func TestTagsFromWebShowInDetailAndSearch(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["热血"],"hide":["日常"]}`})
 	if got := h.a.shownTags(1, h.a.mangaByID(1).genre); !slices.Equal(got, []string{"奇幻", "热血"}) {
@@ -33,7 +32,7 @@ func TestTagsFromWebShowInDetailAndSearch(t *testing.T) {
 	if got := visibleIDs(h); !slices.Equal(got, []int{1}) {
 		t.Fatalf("按自建标签搜 %v", got)
 	}
-	h.a.shelf.query = "日常" // 1 隐藏了，2、3 还有
+	h.a.shelf.query = "日常"
 	h.tt.Frame()
 	if got := visibleIDs(h); slices.Contains(got, 1) || len(got) != 2 {
 		t.Fatalf("隐藏的来源标签还能搜到 %v", got)
@@ -48,7 +47,6 @@ func TestTagsFromWebShowInDetailAndSearch(t *testing.T) {
 	}
 }
 
-// 详情页编辑：加自己的标签、隐藏来源标签、移除，每次立即存；全删光时删键。
 func TestTagSheetEditsAndSaves(t *testing.T) {
 	h := tagsHarness(t, nil)
 	h.click("虚构作品 2")
@@ -76,7 +74,6 @@ func TestTagSheetEditsAndSaves(t *testing.T) {
 	}
 }
 
-// 书库筛选：包含满足任一，排除的一个都不能有；用的是归一后的名字（Romance → 恋爱）。
 func TestTagFilterIncludeExclude(t *testing.T) {
 	h := tagsHarness(t, map[string]string{
 		tagsKey(1): `{"add":["Romance"]}`,
@@ -90,7 +87,7 @@ func TestTagFilterIncludeExclude(t *testing.T) {
 		t.Fatalf("包含恋爱 %v", got)
 	}
 	f.cycleTag("后宫")
-	f.cycleTag("后宫") // 第二下是排除
+	f.cycleTag("后宫")
 	h.a.shelf.filter = f
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{1}) {
@@ -106,7 +103,6 @@ func TestTagFilterIncludeExclude(t *testing.T) {
 
 func sortedInts(s []int) []int { s = slices.Clone(s); slices.Sort(s); return s }
 
-// 设置里改名成已有的就合并，删除从所有作品去掉；一次写完。
 func TestTagManagerRenameMergeDelete(t *testing.T) {
 	h := tagsHarness(t, map[string]string{
 		tagsKey(1): `{"add":["甲","乙"]}`,
@@ -134,7 +130,6 @@ func TestTagManagerRenameMergeDelete(t *testing.T) {
 	})
 }
 
-// 写失败时提示并重读，本机先改的回到服务端的值。
 func TestTagSaveFailureRollsBack(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
 	h.fake.SetFailWrites(true)
@@ -147,7 +142,6 @@ func TestTagSaveFailureRollsBack(t *testing.T) {
 	h.until("纠正", func() bool { return slices.Equal(h.a.tagEdit(1).Add, []string{"甲"}) })
 }
 
-// 写的途中重读（比如改完标签马上进设置）：服务端还是旧值，本机先改的不能被盖回去，写完也还在（Codex 审核指出）。
 func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
 	h.fake.MetaDelay = 300 * time.Millisecond
@@ -166,7 +160,6 @@ func TestTagEditSurvivesRefreshDuringWrite(t *testing.T) {
 	}
 }
 
-// 标签没读到时打开「编辑标签」会再读一次（Codex 审核指出）。
 func TestTagSheetRetriesFailedLoad(t *testing.T) {
 	h := tagsHarness(t, nil)
 	h.click("虚构作品 1")
@@ -178,7 +171,6 @@ func TestTagSheetRetriesFailedLoad(t *testing.T) {
 	h.until("重读成功", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText("我的标签") })
 }
 
-// 稍后再看里不在书库的作品也能按标签搜、筛（Codex 审核指出）。
 func TestTagsIndexLaterStrays(t *testing.T) {
 	h := tagsHarness(t, map[string]string{laterKey(9): "1800000001", tagsKey(9): `{"add":["热血"]}`})
 	h.a.loadMarks(marks.Later)

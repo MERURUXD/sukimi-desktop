@@ -82,7 +82,6 @@ fragment LibraryMangaFields on MangaType {
   latestUploadedChapter {
     uploadDate
   }
-  # 书库筛选用：连载状态、图源、总话数
   status
   source {
     id
@@ -93,7 +92,6 @@ fragment LibraryMangaFields on MangaType {
   }
 }
 
-# 详情页：作品信息和全部章节一次取，章节按来源顺序从旧到新。
 query MangaDetail($id: Int!) {
   manga(id: $id) {
     id
@@ -202,7 +200,6 @@ mutation MarkChapters(
   }
 }
 
-# 更新页：书库里的作品最近抓到的章节，新的在前，分页取。
 # inLibraryAt 用来去掉加入书库（或迁移）时一并抓到的旧章节。
 query UpdatesFeed($first: Int!, $offset: Int!) {
   chapters(
@@ -266,7 +263,6 @@ mutation UpdateLibrary {
   }
 }
 
-# 历史：读过的章节，最近读的在前，分页取（和网页版一样）。按天、按作品合并在本机做。
 # meta 里有网页版「从历史记录移除」留下的标记，键里带账号 id（见 CurrentUser）。
 query History($first: Int!, $offset: Int!) {
   chapters(
@@ -309,7 +305,6 @@ query CurrentUser {
   }
 }
 
-# 浏览页：已装扩展提供的图源。
 query Sources {
   sources {
     nodes {
@@ -344,7 +339,6 @@ query Extensions {
   }
 }
 
-# 下载队列，按 position 排。
 query Downloads {
   downloadStatus {
     state
@@ -367,7 +361,7 @@ query Downloads {
   }
 }
 
-# 只查所选作品里未读且尚未下载的话，不触发图源抓取。
+# 只查本地已知章节，不触发图源抓取。
 query DownloadUnreadIds($ids: [Int!]!) {
   chapters(filter: { mangaId: { in: $ids }, isRead: { equalTo: false }, isDownloaded: { equalTo: false } }, order: [{ by: SOURCE_ORDER, byType: ASC }]) {
     nodes { id }

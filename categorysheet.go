@@ -7,14 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// categorySheet 是开着的改分类面板：给哪几部改。每点一行就写一次服务端，没有「保存」。
 type categorySheet struct {
 	ids   []int
 	title string
 	open  bool
 }
 
-// categoryWrite 是改分类的最近一次写入：正在写哪个分类，失败了重试时按原样再写一次。
 type categoryWrite struct {
 	id      int
 	add     bool
@@ -90,7 +88,6 @@ func (a *app) categorySheetView(c *ui.Context) {
 	}
 }
 
-// categoryRow 是一个分类：两态方框，选的几部都在才打勾；多部里只有一些在时右边写几部已在。
 func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryChoice, busy bool) {
 	t := c.Theme()
 	some := 0

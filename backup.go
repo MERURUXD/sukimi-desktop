@@ -7,7 +7,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 )
 
-// backupController 是设置页将来接入备份功能时的窄适配层，不把备份状态塞进 app。
 type backupController struct {
 	client *api.BackupClient
 }

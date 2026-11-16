@@ -26,7 +26,6 @@ const (
 	Password = "demo-pass"
 )
 
-// Server 实现 http.Handler，用 httptest.NewServer 起服务。
 type Server struct {
 	mu        sync.Mutex
 	auth      string // NONE、UI_LOGIN、SIMPLE_LOGIN
@@ -36,51 +35,45 @@ type Server struct {
 	seq       int
 	lastAuth  string
 
-	Version  string        // 服务端报的版本号，默认 api.MinServerVersion 那一版
-	TTL      time.Duration // access token 有效期，默认 5 分钟
-	Mangas   int           // 书库里的作品数，默认 3
-	Chapters int           // 每部的话数，默认 2
-	Pages    int           // 每话页数，默认 5
+	Version  string // 零值默认 "v2.4.2366"
+	TTL      time.Duration
+	Mangas   int
+	Chapters int
+	Pages    int
 
-	// 图片尺寸，默认封面 30×40、漫画页 60×90；演示模式调成真漫画的大小
 	CoverWidth, CoverHeight int
 	PageWidth, PageHeight   int
-	Delay                   time.Duration // 每张图的响应延迟，模拟网络
-	BadPages                map[int]bool  // 这些页返回坏数据，测失败提示
-	// 演示用真图：返回 nil 时照旧现画。封面按作品 id，内页按章节 id 和页号（从 0 起）
+	Delay                   time.Duration
+	BadPages                map[int]bool
+	// 返回 nil 时回退自动生成；page 从 0 起
 	CoverImage func(manga int) []byte
 	PageImage  func(chapter, page int) []byte
-	// Describe 改写没被 SetManga 覆盖过的作品资料（书名、简介等），演示用；
-	// 不像 SetManga 那样把作品记进已知列表，图源里的作品不会算进分类数量
+	// 与 SetManga 不同，Describe 不会把作品记入已知列表（不会计入分类数量）
 	Describe func(id int, m Manga) Manga
 
-	writeDelay time.Duration // 写进度、标已读的响应延迟，测写入排队
-	moreDelay  time.Duration // 更新列表第二页起的响应延迟，测翻页途中整个重取
-	pagesDelay time.Duration // 取一话页面列表的响应延迟
+	writeDelay time.Duration
+	moreDelay  time.Duration
+	pagesDelay time.Duration
 	failWrites bool
 
-	// Now 是更新页章节抓取时间的基准，界面测试设成 Tester 的时钟，零值用当前时间
+	// Now 为零值时使用 time.Now()
 	Now time.Time
-	// Added 是刚加进书库的那部（0 表示没有）：有 AddedChapters 话，都是加入那一刻抓的，
-	// 排在更新列表最上面但都不算更新
+	// Added 指定刚入库的作品 id，其 AddedChapters 话抓于入库时刻且不计为更新
 	Added, AddedChapters int
-	// CheckTime 是检查更新要多久；0 表示每查一次进度完成一部
+	// 0 表示每次轮询完成一部
 	CheckTime time.Duration
 
-	// 检查更新：全部完成后记下检查时间（毫秒）
 	job        job
 	jobStart   time.Time
 	lastUpdate int64
-	fetchedAt  map[int]int64 // NewChapter 设过的抓取时间（秒），按章节 id
+	fetchedAt  map[int]int64 // 秒
 	ops        map[string]int
 	imgCount   int
 
-	// Hidden 是网页版「从历史记录移除」写在章节元数据里的标记：章节 id → 移除时的阅读时间（秒），
-	// 记在 UserID 那个账号名下
+	// Hidden 模拟「从历史记录移除」元数据：章节 id → 移除时阅读时间（秒），记于 UserID 名下
 	Hidden map[int]int64
-	// NoUser 让查当前账号报错，模拟查不到账号的服务端
 	NoUser bool
-	// Queue 是下载队列，nil 时用 FakeQueue；DownloaderStopped 表示下载器停着
+	// Queue 为 nil 时使用 FakeQueue
 	Queue              []Download
 	DownloaderStopped  bool
 	DownloadDelay      time.Duration
@@ -101,15 +94,11 @@ type Server struct {
 	globalMetas        map[string]string
 	metaWrites         int
 	downloadSettings   *downloadSettingsState
-	// Extra 回答上面都没接的操作（返回 JSON 的 data 部分，"!" 开头是报错），界面测试临时补几个操作用；
-	// 调用时持着锁
-	Extra func(op string, vars map[string]any) (string, bool)
-	// MetaDelay 是写、删全局元数据的响应延迟，测写的途中又重读
-	MetaDelay time.Duration
-	// FailShelfTags 是接下来几次给搁置分类打标记要失败
+	// Extra 处理未内置的操作，返回值以「!」开头表示错误；调用时持有 f.mu
+	Extra         func(op string, vars map[string]any) (string, bool)
+	MetaDelay     time.Duration
 	FailShelfTags int
 
-	// 写过的章节状态（按章节 id）和收到的写入，没写过的用 FakeChapters 的
 	state        map[int]Chapter
 	historyTimes map[int]bool
 	writes       []Write
@@ -118,7 +107,6 @@ type Server struct {
 	images map[string][]byte
 }
 
-// New 建一个登录方式为 auth（NONE、UI_LOGIN 等）的假服务端。
 func New(auth string) *Server {
 	return &Server{
 		auth: auth, valid: map[string]bool{}, TTL: 5 * time.Minute, Mangas: 3, Chapters: 2, Pages: 5,
@@ -127,7 +115,6 @@ func New(auth string) *Server {
 	}
 }
 
-// JWT 造一个只带 exp 的令牌，签名是假的。
 func JWT(exp time.Time, n int) string {
 	enc := base64.RawURLEncoding.EncodeToString
 	payload, _ := json.Marshal(map[string]int64{"exp": exp.Unix(), "n": int64(n)})
@@ -141,35 +128,30 @@ func (f *Server) issue() string {
 	return t
 }
 
-// ExpireAll 作废所有 access token，模拟令牌到期。
 func (f *Server) ExpireAll() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.valid = map[string]bool{}
 }
 
-// RevokeRefresh 作废续期令牌，模拟 60 天到期或在别处退出。
 func (f *Server) RevokeRefresh() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.refresh = ""
 }
 
-// RefreshToken 返回当前有效的续期令牌。
 func (f *Server) RefreshToken() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.refresh
 }
 
-// Refreshes 返回续期请求的次数。
 func (f *Server) Refreshes() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.refreshes
 }
 
-// LastAuth 返回最近一个需要鉴权的请求带的 Authorization 头。
 func (f *Server) LastAuth() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -308,7 +290,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if m.Category == 2 {
 			status = "COMPLETED"
 		}
-		// 默认简介故意写得很长，测「更多」；演示数据用作品自己的简介和题材
+		// 默认简介需超过三行以覆盖展开/收起逻辑
 		desc := "这是" + m.Title + "的简介，内容全是虚构的。" + strings.Repeat("这句话重复几遍，让简介超过三行，好看展开和收起。", 8) + "\n第二段用来看换行。"
 		if m.Description != "" {
 			desc = m.Description
@@ -445,7 +427,6 @@ func (j job) json() string {
 	return fmt.Sprintf(`{"jobsInfo":{"isRunning":%t,"finishedJobs":%d,"totalJobs":%d}}`, j.running, j.finished, j.total)
 }
 
-// inLibraryAt 是第 i 部加入书库的时间（秒）。
 func (f *Server) inLibraryAt(i int) int64 {
 	if at, ok := f.libraryAddedAt[i]; ok {
 		return at
@@ -456,7 +437,6 @@ func (f *Server) inLibraryAt(i int) int64 {
 	return f.manga(i).InLibraryAt
 }
 
-// count 是第 i 部的话数。
 func (f *Server) count(i int) int {
 	if i == f.Added {
 		return f.AddedChapters
@@ -504,8 +484,6 @@ func (f *Server) feed() []fed {
 	return out
 }
 
-// NewChapter 让 id 那一话变成后台检查刚抓到的：抓取时间比已有的都新（每调一次再晚一分钟），
-// 检查时间也跟着更新，像服务端自己查完了一轮。
 func (f *Server) NewChapter(id int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -517,35 +495,30 @@ func (f *Server) NewChapter(id int) {
 	f.lastUpdate = at.UnixMilli()
 }
 
-// Requests 是收到某个操作的次数。
 func (f *Server) Requests(op string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.ops[op]
 }
 
-// ImageRequests 是收到的图片请求数（封面和漫画页）。
 func (f *Server) ImageRequests() int {
 	f.imgMu.Lock()
 	defer f.imgMu.Unlock()
 	return f.imgCount
 }
 
-// Manga 是假书库里第 i 部作品的数据，测试用它算出该有的排序和筛选结果。
 type Manga struct {
 	Title, Author         string
-	Category              int // 0 表示没分类（归默认分类），1「在追」，2「完结」
+	Category              int // 0 为未分类，1「在追」，2「完结」
 	Unread, Downloaded    int
 	InLibraryAt           int64  // 秒
-	LastReadAt, FetchedAt int64  // 秒；LastReadAt 为 0 表示没读过
-	Status                string // ONGOING 或 COMPLETED：「完结」分类里的是完结的
-	Source                int    // FakeSources 里的 id，前三个图源轮着
-	// 详情页的题材和简介，空的用默认的（简介很长，测「更多」）
-	Genre       []string
-	Description string
+	LastReadAt, FetchedAt int64  // 秒；LastReadAt 为 0 表示未读
+	Status                string // ONGOING 或 COMPLETED
+	Source                int
+	Genre                 []string
+	Description           string
 }
 
-// FakeManga 按编号造出固定的数据：编号越小越近更新，加入书库越早。
 func FakeManga(i int) Manga {
 	m := Manga{
 		Title:       fmt.Sprintf("虚构作品 %d", i),
@@ -568,7 +541,6 @@ func FakeManga(i int) Manga {
 	return m
 }
 
-// Chapter 是假书库里一话的数据。
 type Chapter struct {
 	ID, Order           int
 	Name                string
@@ -576,11 +548,10 @@ type Chapter struct {
 	Read                bool
 	Bookmarked          bool
 	PageBookmarks       map[string]string
-	LastReadAt          int64 // 秒，0 表示没读过
+	LastReadAt          int64 // 秒，0 表示未读
 	UploadDate          int64 // 毫秒
 }
 
-// Write 是假服务端收到的一次写入。没带的字段是 nil。
 type Write struct {
 	Op       string // SaveProgress 或 MarkChapters
 	IDs      []int
@@ -588,21 +559,18 @@ type Write struct {
 	Read     *bool
 }
 
-// Writes 返回收到的全部写入，按收到的顺序。
 func (f *Server) Writes() []Write {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]Write(nil), f.writes...)
 }
 
-// ChapterState 返回 id 那一话现在的状态（含写入过的）。
 func (f *Server) ChapterState(id int) Chapter {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.chapter(id)
 }
 
-// SetChapter 预先设定 id 那一话的状态，不算一次写入。
 func (f *Server) SetChapter(id int, c Chapter) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -667,11 +635,9 @@ func (f *Server) chapterJSON(id int) string {
 		id, c.Read, c.LastPage, id/1000, unread)
 }
 
-// ChapterID 是第 manga 部第 k 话（从 1 起）的 id。
+// k 从 1 起。
 func ChapterID(manga, k int) int { return manga*1000 + k }
 
-// FakeChapters 造出第 manga 部的 n 话：前 manga%3 话读完了，
-// 编号为奇数的作品下一话读到第 3 页（lastPageRead 从 0 起，是 2）。
 func FakeChapters(manga, n int) []Chapter {
 	read := manga % 3
 	out := make([]Chapter, n)
@@ -691,7 +657,6 @@ func FakeChapters(manga, n int) []Chapter {
 	return out
 }
 
-// serveImage 返回当场生成的图片：每张颜色不同，带斜纹；小图用 PNG，大图用 JPEG（和真漫画页一样）。
 func (f *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 	if f.Delay > 0 {
 		time.Sleep(f.Delay)
@@ -739,7 +704,6 @@ func (f *Server) serveImage(w http.ResponseWriter, r *http.Request) {
 
 func drawImage(n, wd, ht int) []byte {
 	img := image.NewRGBA(image.Rect(0, 0, wd, ht))
-	// 每张一个色相，竖向渐暗，加斜纹，翻页时一眼能看出换了页
 	hue := float64(n*47%360) / 360
 	for y := range ht {
 		shade := 1 - 0.5*float64(y)/float64(ht)
@@ -783,7 +747,6 @@ func hsv(h, s, v float64) (uint8, uint8, uint8) {
 	return uint8(r * 255), uint8(g * 255), uint8(b * 255)
 }
 
-// genreJSON 是作品的题材：默认「奇幻」「日常」，演示数据用作品自己的。
 func genreJSON(m Manga) string {
 	if len(m.Genre) == 0 {
 		return `["奇幻","日常"]`

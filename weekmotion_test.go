@@ -15,8 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// weekMotionHarness 是开着动画的宽窗口首页：虚构作品 3 的封面是纯红，只出现在今天的更新那一格（它的阅读挪到 20 天前），
-// 好在截图里认出它飞到了哪；窗口够高，下面的阅读统计一直在列表里排着。
+// 将作品 3 设为纯红封面并移出近期阅读，使其仅出现在今日更新格中以便像素追踪
 func weekMotionHarness(t *testing.T, reduce bool) (*harness, string) {
 	t.Helper()
 	h := homeHarness(t)
@@ -50,7 +49,6 @@ func solidPNG(c color.RGBA) []byte {
 	return b.Bytes()
 }
 
-// redBox 是这一周模块里纯红那张封面现在画在哪（只看这一周标题到阅读统计标题之间）。
 func (h *harness) redBox() (ui.Rect, bool) {
 	top, _ := h.tt.Find("这一周分组")
 	bottom, _ := h.tt.Find("阅读统计分组")
@@ -71,7 +69,6 @@ func (h *harness) redBox() (ui.Rect, bool) {
 	return ui.Rect{X: float32(x0) / s, Y: float32(y0) / s, W: float32(x1-x0+1) / s, H: float32(y1-y0+1) / s}, true
 }
 
-// redShown 是红封面外框里真画成红色的比例：被别的东西盖住一块就小于 1。
 func (h *harness) redShown() float64 {
 	r, ok := h.redBox()
 	if !ok {
@@ -100,7 +97,6 @@ func (h *harness) statsY() float32 {
 	return r.Y
 }
 
-// midShot 存一张中途帧到 SUKIMI_UI_ARTIFACTS（不先等动画停）。
 func midShot(t *testing.T, h *harness, name string) {
 	t.Helper()
 	dir := os.Getenv("SUKIMI_UI_ARTIFACTS")
@@ -123,7 +119,6 @@ func near(a, b ui.Rect) bool {
 	return d(a.X, b.X) && d(a.Y, b.Y) && d(a.W, b.W) && d(a.H, b.H)
 }
 
-// trayCover 是托盘里虚构作品 3 那格的封面该在的地方：格子上面 3:4 的那块。
 func (h *harness) trayCover() ui.Rect {
 	h.t.Helper()
 	tile, ok := h.tt.Find("虚构作品 3，第 2 话")
@@ -133,7 +128,6 @@ func (h *harness) trayCover() ui.Rect {
 	return ui.Rect{X: tile.X, Y: tile.Y, W: tile.W, H: tile.W * 4 / 3}
 }
 
-// 展开：叠放的封面飞进托盘那一格，下面的模块弹到新位置；中途两者都在起止之间，停下后不再要帧
 func TestWeekTrayCoverFliesAndModulesFollow(t *testing.T) {
 	h, cell := weekMotionHarness(t, false)
 	stack, _ := h.redBox()
@@ -165,15 +159,13 @@ func TestWeekTrayCoverFliesAndModulesFollow(t *testing.T) {
 	}
 }
 
-// 飞到一半滚动窗口：封面跟着内容一起走，不在后面追着晃（实机反馈过）。同样点开两次，一次中途滚一下，
-// 再过一帧两次的红封面上下差的正好是内容滚过的距离
 func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
 	at := func(scroll float32) (red ui.Rect, head float32) {
 		h, cell := weekMotionHarness(t, false)
 		h.tt.SetSize(1280, 1000)
 		h.tt.Advance(time.Second)
 		h.click(cell + "点开看全部")
-		h.tt.Move(1270, 990) // 指针别停在格子上：悬停的封面会抬起 3
+		h.tt.Move(1270, 990) // 避开封面格子，防止悬停抬起 3 DIP 影响像素坐标
 		h.tt.Advance(80 * time.Millisecond)
 		if scroll != 0 {
 			h.tt.Wheel(1270, 990, 0, scroll)
@@ -192,13 +184,12 @@ func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
 	if scrolled < 60 {
 		t.Fatalf("没滚动起来：%v", scrolled)
 	}
-	// 旧的按窗口坐标追目标时，内容滚了 84 封面只挪 6；跟着内容走的差几像素以内
+	// 旧 Match+Fly 实现中内容滚 84px 时封面仅挪 6px；FLIP 跟随内容误差仅几像素
 	if d := still.Y - moved.Y - scrolled; d > 5 || d < -5 {
 		t.Errorf("内容滚了 %v，封面只挪了 %v：飞的封面没跟着内容走", scrolled, still.Y-moved.Y)
 	}
 }
 
-// 收起：托盘那一帧就脱离排版（文字没了、格子回到「点开看全部」），下面的模块再弹回去，封面飞回叠放
 func TestWeekTrayCloseLeavesLayoutFirst(t *testing.T) {
 	h, cell := weekMotionHarness(t, false)
 	d := today().Name
@@ -219,7 +210,7 @@ func TestWeekTrayCloseLeavesLayoutFirst(t *testing.T) {
 		t.Errorf("收起途中下面的模块在 %v，没在 %v 和 %v 之间", y, openY, closedY)
 	}
 	midShot(t, h, "week-close-100ms.png")
-	// 飞回去的路上要压过下面「最近阅读」那一行的叠放封面（实机反馈过被盖住）；转着的封面外框四角本来就空一点
+	// 飞回时须压过下方行叠放封面；旋转外框四角有空隙，故阈值取 0.85
 	if f := h.redShown(); f < 0.85 {
 		t.Errorf("飞回的红封面只露出 %.0f%%：被下面一行盖住了", f*100)
 	}
@@ -290,7 +281,6 @@ func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
 	}
 }
 
-// 减少动画：点开、收起都在一帧里到位，不飞、不弹、不要后面的帧
 func TestWeekTrayReduceMotionIsInstant(t *testing.T) {
 	h, cell := weekMotionHarness(t, true)
 	d := today().Name

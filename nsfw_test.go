@@ -37,7 +37,6 @@ func TestNSFWMarksFromWebDecideBlur(t *testing.T) {
 	if !h.a.nsfwBlurred(m2) || h.a.nsfwBlurred(m1) {
 		t.Fatal("模糊的不对")
 	}
-	// Shift + H 临时全显，再按恢复
 	h.tt.Key(ui.Shift, ui.KeyH)
 	h.tt.Frame()
 	if !h.a.nsfwRevealed || h.a.nsfwBlurred(m2) {
@@ -54,7 +53,6 @@ func TestNSFWMarksFromWebDecideBlur(t *testing.T) {
 	}
 }
 
-// 设单部：和分类、来源一致时删掉手动键，不一致时写手动标记，同网页版。
 func TestNSFWSetMangaWritesOnlyWhatDiffers(t *testing.T) {
 	u := apitest.UserID
 	h := nsfwHarness(t, map[string]string{
@@ -62,7 +60,7 @@ func TestNSFWSetMangaWritesOnlyWhatDiffers(t *testing.T) {
 		marks.NSFWMangaKey(u, 3):    "1",
 	})
 	m1, m2, m3 := h.a.mangaByID(1), h.a.mangaByID(2), h.a.mangaByID(3)
-	h.a.setNSFW([]*manga{m1, m2}, true) // 1 要写 "1"；2 已经因来源算，不写
+	h.a.setNSFW([]*manga{m1, m2}, true)
 	h.until("标上", func() bool { return h.a.isNSFW(m1) })
 	if v, _ := h.fake.GlobalMeta(marks.NSFWMangaKey(u, 1)); v != "1" {
 		t.Fatalf("作品 1 写成了 %q", v)
@@ -70,7 +68,7 @@ func TestNSFWSetMangaWritesOnlyWhatDiffers(t *testing.T) {
 	if _, ok := h.fake.GlobalMeta(marks.NSFWMangaKey(u, 2)); ok {
 		t.Fatal("已经因来源算的也写了手动键")
 	}
-	h.a.setNSFW([]*manga{m2, m3}, false) // 2 写 "0" 放行；3 跟着来源本来不算，删掉手动键
+	h.a.setNSFW([]*manga{m2, m3}, false)
 	h.until("取消", func() bool { return !h.a.isNSFW(m2) && !h.a.isNSFW(m3) })
 	if v, _ := h.fake.GlobalMeta(marks.NSFWMangaKey(u, 2)); v != "0" {
 		t.Fatalf("作品 2 放行写成了 %q", v)
@@ -101,7 +99,7 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	h := nsfwHarness(t, nil)
 	h.openSettings("外观")
 	h.until("来源列表", func() bool { return h.tt.HasText("整个来源视为 NSFW") })
-	h.tt.Wheel(600, 400, 0, 300) // 隐私在外观下面
+	h.tt.Wheel(600, 400, 0, 300)
 	h.tt.Frame()
 	h.clickSettingControl("列表里模糊 NSFW 封面")
 	if h.a.cfg.nsfwBlur() {
@@ -126,7 +124,6 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	})
 }
 
-// 图源里搜到的、不在书库的作品，整个图源标了 NSFW 也算。
 func TestNSFWWholeSourceCoversStrays(t *testing.T) {
 	h := nsfwHarness(t, map[string]string{marks.NSFWSourceKey(apitest.UserID, "5"): "1"})
 	m := h.a.strayFrom(h.a.mangaRef(777, "图源里的作品", ""), "5")
@@ -135,7 +132,6 @@ func TestNSFWWholeSourceCoversStrays(t *testing.T) {
 	}
 }
 
-// 书库底部「最近在读」条一直露着，NSFW 的封面也要模糊（Codex 审核指出）。
 func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
 	// 假作品 3 是最近读的那部
 	h := nsfwHarness(t, map[string]string{marks.NSFWMangaKey(apitest.UserID, 3): "1"})
@@ -144,7 +140,6 @@ func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
 	if !h.tt.HasText("最近在读") || !h.a.nsfwBlurred(h.a.mangaByID(3)) {
 		t.Fatal("最近在读条或判定不对")
 	}
-	// 渲染出来的缩略图要是模糊过的：比对开关前后同一块像素
 	r, ok := h.tt.Find("打开 虚构作品 3 的详情")
 	if !ok {
 		t.Fatal("找不到最近在读条")
@@ -158,11 +153,10 @@ func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
 	}
 }
 
-// 历史里不在书库的作品，也要按图源判定（Codex 审核指出）。
 func TestNSFWHistoryStrayFollowsSource(t *testing.T) {
 	h := historyHarness(t, func(f *apitest.Server) { f.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"), "1") })
 	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
-	// 假作品 2 在图源 3；从书库里拿掉，只剩历史里的那份
+	// 假作品 2 属于图源 3
 	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
 	for _, r := range h.a.history.rows {
 		if r.manga != 2 {
@@ -179,14 +173,13 @@ func TestNSFWHistoryStrayFollowsSource(t *testing.T) {
 	t.Fatal("历史里没有作品 2")
 }
 
-// 标记还没读到时不知道哪部算，先全部模糊，不先露出来（Codex 审核指出）。
 func TestNSFWBlursEverythingUntilMarksLoad(t *testing.T) {
 	h := nsfwHarness(t, nil)
 	m1 := h.a.mangaByID(1)
 	if h.a.nsfwBlurred(m1) {
 		t.Fatal("读到标记后没标的也模糊了")
 	}
-	h.a.marks.loads[marks.NSFW].ok = false // 当作还没读到或读失败
+	h.a.marks.loads[marks.NSFW].ok = false
 	if !h.a.nsfwBlurred(m1) {
 		t.Fatal("没读到标记时封面露出来了")
 	}

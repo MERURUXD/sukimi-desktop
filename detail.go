@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// chapter 是详情页里的一话。时间换算成秒。
+// chapter 的时间戳单位为秒。
 type chapter struct {
 	id, order       int
 	name, scanlator string
@@ -24,12 +24,10 @@ type chapter struct {
 	lastReadAt      int64
 }
 
-// inProgress：读了一部分还没读完。
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
-// detail 是打开的作品详情页。
 type detail struct {
-	m           *manga // 书库里的那一部，封面直接用它的
+	m           *manga
 	loading     bool
 	err         string
 	author      string
@@ -37,33 +35,33 @@ type detail struct {
 	source      string
 	desc        string
 	genres      []string
-	lastRead    int       // 服务端给的最近阅读的那一话；没读过的作品也可能给，要看阅读时间
+	lastRead    int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
 	chapters    []chapter // 按来源顺序从旧到新
 	list        ui.ListState
 	scroll      ui.ScrollState
-	rows        []int     // 这一帧列表里的章节下标，按筛选和排序算；列表第 k 行是 rows[k-2]
-	opened      time.Time // 第一次显示的时间，内容从这时起依次上移淡入
-	hero        ui.Rect   // 上一帧大封面在窗口里的位置，返回书库时封面从这里飞回去
-	sheet       bool      // 完整简介的面板开着
-	tags        tagEditor // 「编辑标签」面板
-	filter      int       // 章节筛选，见 chapterFilters
-	asc         bool      // 章节从第 1 话排起；默认新的在上面
-	resume      bool      // 从书库的「最近在读」点继续阅读：章节一到就打开该读的那话
-	from        string    // 从哪一栏打开的（历史、更新等），返回时回去；空是书库
-	slot        string    // 从更新、历史、首页哪一格的封面打开的，返回时封面飞回那一格；空是没从封面打开
-	slotR       float32   // 那一格封面的圆角
+	rows        []int // 列表第 k 行对应 chapters[rows[k-2]]
+	opened      time.Time
+	hero        ui.Rect
+	sheet       bool
+	tags        tagEditor
+	filter      int
+	asc         bool
+	resume      bool
+	from        string // 为空表示从书库打开
+	slot        string // 为空表示非封面网格入口打开
+	slotR       float32
 	sourceID    string
 	realURL     string
 	coverNotice string
-	zoom        bool         // 封面放大着
-	full        *ui.Bitmap   // 放大时用的原图，见 loadFullCover
-	picking     bool         // 章节在多选
-	picked      map[int]bool // 多选选中的章节下标
-	anchor      int          // 多选上次点的那话，Shift 区间选从这里起；-1 是还没点
+	zoom        bool
+	full        *ui.Bitmap
+	picking     bool
+	picked      map[int]bool
+	anchor      int // Shift 区间选起点；-1 表示未选
 	user        *int
 	userLoading bool
-	flowTime    float64   // 流动背景累计走过的时间（秒），暂停时冻结
-	flowAt      time.Time // 上一帧推进流动背景的时间，暂停时清零
+	flowTime    float64   // 流动背景累计时间（秒），暂停时冻结
+	flowAt      time.Time // 上一帧时间戳，暂停时清零
 	flowImg     *image.RGBA
 	flowBmp     *ui.Bitmap
 	flowKey     flowCacheKey
@@ -75,7 +73,7 @@ type flowCacheKey struct {
 	asp float32
 }
 
-// 连载状态的中文名，和网页版一样；UNKNOWN 不显示。
+// UNKNOWN 不显示，其余与网页版对齐。
 var mangaStatus = map[api.MangaStatus]string{
 	api.MangaStatusOngoing:            "连载中",
 	api.MangaStatusCompleted:          "已完结",
@@ -85,8 +83,7 @@ var mangaStatus = map[api.MangaStatus]string{
 	api.MangaStatusLicensed:           "已授权",
 }
 
-// nextToRead 是「继续阅读」指向的那一话和按钮上的字，规则照网页版：
-// 读到一半的那话 → 上次读完的下一话 → 第一话未读；从没读过是「开始阅读」，全读完是「重新阅读」。
+// 优先级（对齐网页版）：读到一半 → 上次读完的下一话 → 首个未读。
 func nextToRead(chapters []chapter, lastReadID int) (int, string) {
 	if len(chapters) == 0 {
 		return -1, ""
@@ -129,7 +126,6 @@ func (a *app) openDetail(m *manga) *detail {
 	}
 	d := &detail{m: m, loading: true}
 	a.loadTrackPanel(m.id)
-	// 第 0 行是头部，第 1 行是章节标题和筛选，之后是 rows 里的章节，最后是页脚
 	d.list.Key = func(i int) any {
 		switch {
 		case i == 0:
@@ -163,7 +159,6 @@ func (a *app) openDetail(m *manga) *detail {
 			a.offlineSeen(d)
 			if d.resume {
 				if i, _ := nextToRead(d.chapters, d.lastRead); i >= 0 {
-					// 从书库直接接着读的，详情页头部的按钮就是入口
 					a.openChapter(d, i, entryHero)
 				}
 			}
@@ -206,7 +201,6 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 	}
 }
 
-// openDetailFrom 从别的栏打开详情：详情页挂在书库下面，返回时回到 from 那一栏。
 func (a *app) openDetailFrom(m *manga, from string) {
 	if d := a.openDetail(m); d != nil {
 		a.section = sectionLib
@@ -214,7 +208,6 @@ func (a *app) openDetailFrom(m *manga, from string) {
 	}
 }
 
-// openDetailFromCover 从更新、历史、首页一格的封面打开详情：封面从那一格飞进去，返回时飞回来。
 func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 	if d := a.openDetail(m); d != nil {
 		a.section = sectionLib
@@ -229,7 +222,7 @@ func (a *app) closeDetail() {
 		return
 	}
 	a.detail = nil
-	a.sweepLater() // 在详情里读完了已有章节的，回来时移出稍后再看
+	a.sweepLater()
 	if d.from != "" {
 		a.section = d.from
 		// 菜单、搜索里打开的不飞：原来那一栏没有这张封面
@@ -243,7 +236,6 @@ func (a *app) closeDetail() {
 	}
 }
 
-// backLabel 是详情页返回按钮的名字。
 func (d *detail) backLabel() string {
 	for _, n := range navItems {
 		if n.section == d.from {
@@ -253,7 +245,6 @@ func (d *detail) backLabel() string {
 	return "返回书库"
 }
 
-// upTo 是第 0 到第 i 话的下标。
 func (d *detail) upTo(i int) []int {
 	out := make([]int, i+1)
 	for k := range out {
@@ -262,7 +253,6 @@ func (d *detail) upTo(i int) []int {
 	return out
 }
 
-// shortDate 显示章节日期：今年的只写月日。
 func shortDate(sec int64, now time.Time) string {
 	if sec <= 0 {
 		return ""
@@ -279,19 +269,17 @@ var (
 	iconPlay = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>`))
 )
 
-// 详情页内容依次出现的间隔
 const riseStep = 80 * time.Millisecond
 
-// 头部三栏都和大封面一样高，标题、简介多长都不会把下面推下去
+// 头部三栏固定为封面高度，保证标题、简介长度不影响下方章节列表位置。
 const (
 	coverW = 220
 	coverH = coverW * 4 / 3
 	asideW = 272
-	// 中间一栏至少这么宽才放得下两个按钮和进度；窗口再窄就不放 Bangumi 那栏
+	// 中间一栏最低宽度以容纳按钮和进度，低于总宽阈值时隐藏右侧追踪栏。
 	infoMinW = 400
 )
 
-// 章节筛选。
 var chapterFilters = []string{"全部", "未读", "已下载", "书签"}
 
 var (
@@ -300,7 +288,6 @@ var (
 	iconMulti    = lucide(`<path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>`)
 )
 
-// detailView 整页是一个列表：第 0 行是头部，第 1 行是章节标题和筛选，后面每行一话，最后是页脚，一起滚。
 func (a *app) detailView(c *ui.Context) {
 	d := a.detail
 	if d.opened.IsZero() {
@@ -309,7 +296,7 @@ func (a *app) detailView(c *ui.Context) {
 	d.rows = d.rows[:0]
 	if !d.loading && d.err == "" {
 		for k := range d.chapters {
-			i := len(d.chapters) - 1 - k // 默认新的在上面
+			i := len(d.chapters) - 1 - k
 			if d.asc {
 				i = k
 			}
@@ -322,11 +309,11 @@ func (a *app) detailView(c *ui.Context) {
 	}
 	n := 1
 	if !d.loading && d.err == "" {
-		n++ // 章节的表头
+		n++
 	}
 	n += len(d.rows)
 	if len(d.rows) > 0 {
-		n++ // 页脚
+		n++
 	}
 	now := c.Now()
 	box := ui.Box(c).Grow(1)
@@ -360,10 +347,8 @@ func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
 	}).TrackScroll(&d.scroll).Fill()
 }
 
-// detailBar 是左上角的返回，属于导航层，不跟着滚。头部滚出去后变成吸顶的玻璃胶囊，带上书名和继续阅读。
-// 没吸住时返回是单独一个玻璃圆钮，大小和窗口按钮框的高一样（barH），上下边才齐；吸住后它缩到 barBtn 装进胶囊里。
-// 胶囊只有内容那么宽（书名最宽 detailBarTitleW），不拉成通栏：大屏上一整条细长的玻璃不好看。
-// 画在拖动条上面才点得到，所以自己的空白处也能拖窗口；外面那层只管右边不越过窗口按钮，指针透下去。
+// 盖在拖动条上方才能响应点击，因此自身需带 DragWindow；外层 PassThrough 且右侧让出 capsRoom，避免挡住窗口按钮或底层点击。
+// 未吸顶时返回钮用 barH 对齐窗口按钮外框高度，吸顶后缩为 barBtn 装入胶囊。
 func (a *app) detailBar(c *ui.Context) {
 	d, t := a.detail, c.Theme()
 	first, _ := d.list.Visible()
@@ -413,7 +398,7 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 func (a *app) detailHero(c *ui.Context, d *detail) {
 	ui.Column(c).Padding(dragH+16, 32, 0, pageLeft).Children(func() {
 		row := ui.Row(c).Height(coverH).Gap(32).AlignItems(ui.Stretch)
-		// 窗口窄时中间一栏挤不下按钮，先不放右边 Bangumi 那栏；宽度用上一帧的
+		// LayoutBounds 取上一帧宽度，窄窗口时隐藏右侧追踪栏以保住中间信息栏。
 		wide := row.LayoutBounds().W >= coverW+asideW+2*32+infoMinW
 		row.Children(func() {
 			cover := a.heroCover(c, d)
@@ -429,11 +414,7 @@ func (a *app) detailHero(c *ui.Context, d *detail) {
 	})
 }
 
-// detailBackdrop 照设计稿把封面色铺在详情页顶部（侧栏和窗口按钮底下也有），跟着页面一起滚：
-// 从封面取 4 种主色沿李萨如轨道缓慢游走，往下淡回底色，章节列表落在干净的底上；
-// 未取到四色调色盘时退回静态模糊封面。
-// 绝对定位的元素画在兄弟元素上面，所以套在一个零高度的盒子里：盒子在页面前面画，背景就在页面底下。
-// 高度 h 用上一帧窗口内容的高度。
+// 外层零高度盒子排在页面内容之前，使绝对定位的背景压在页面底下；h 为上一帧内容高度。
 func (a *app) detailBackdrop(c *ui.Context, h float32) {
 	d := a.detail
 	if d == nil || h <= 0 {
@@ -515,8 +496,6 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{Tint: tint})
 }
 
-// detailInfo 是头部中间一栏。每行都只占一行（长了省略），简介固定三行高，按钮压在最底下，
-// 所以这一栏的高度不随内容变；完整的书名和简介在「更多」打开的面板里看。
 func (a *app) detailInfo(c *ui.Context, d *detail) {
 	t := c.Theme()
 	kicker := "漫画"
@@ -539,7 +518,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 			ui.Button(c, "重试").AlignSelf(ui.Start).OnClick(func() { a.openDetail(d.m) })
 		default:
 			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
-			// 三行放不下才给「更多」；宽度要等排过一次版才知道
+			// 宽度取上一帧排版结果，超三行才显示「更多」。
 			if w := text.LayoutBounds().W; w > 0 && descLines(c, d.desc, w) > 3 {
 				more := ui.ButtonBase(c).Label("更多：看完整简介").Height(24).AlignSelf(ui.Start).Children(func() {
 					ui.Text(c, "更多").FontSize(fontSmall).FontWeight(600)
@@ -572,7 +551,6 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	})
 }
 
-// chapterHead 是章节的标题、筛选、排序和多选。
 func (a *app) chapterHead(c *ui.Context, d *detail) {
 	t := c.Theme()
 	unread, downloaded, bookmarked := 0, 0, 0
@@ -621,7 +599,6 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 	}
 }
 
-// 章节行不要表头，每列定宽：标记 | 章节名 | 本机 | 下载 | 书签 | 进度 | 日期，图标和日期上下对齐。
 const (
 	chMarkW = 14
 	chIconW = 18
@@ -629,8 +606,6 @@ const (
 	chDateW = 84
 )
 
-// chapterRow 是一话，列见 chMarkW 那组常量。下一话那行铺淡淡的封面色，其他行不铺底。
-// 多选时单击是选，选中的圆点换成勾，连着选中的几话合成一整块浅底。
 func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	t := c.Theme()
 	ch := d.chapters[i]
@@ -658,7 +633,7 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 		hover := r.Hovered()
 		switch {
 		case picked:
-			k := row - 2 // 列表第 k 行是 rows[k-2]，见 detail.rows
+			k := row - 2
 			above := k > 0 && d.picked[d.rows[k-1]]
 			below := k+1 < len(d.rows) && d.picked[d.rows[k+1]]
 			r.Radius(pickCorners(above, below)...).Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))).Checked(true)
@@ -753,11 +728,10 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			r.Background(rowHover)
 		}
 	})
-	// 打开时看得到的前几行跟着头部依次出现；往下滚出来的早过了时间，不再动
+	// 限制行号上限，避免长列表靠后的行入场延迟过长。
 	rise(c, line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
 }
 
-// detailFooter 收住章节列表：最近一次更新和操作提示。
 func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 	latest := int64(0)
 	for _, ch := range d.chapters {
@@ -774,7 +748,6 @@ func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
 }
 
-// descSheet 是「更多」打开的玻璃面板：完整的书名、作者、标签和简介，长了在面板里滚。
 func (a *app) descSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
 	ui.DialogBase(c, &d.sheet, func(backdrop, panel ui.Element) {
@@ -797,7 +770,6 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 	})
 }
 
-// descLines 是简介排在宽 w 里有几行。
 func descLines(c *ui.Context, desc string, w float32) int {
 	_, h := c.MeasureText(w, ui.Span{Text: desc, Size: fontBody})
 	_, line := c.MeasureText(w, ui.Span{Text: "字", Size: fontBody})

@@ -10,26 +10,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// shelfFilter 是书库筛选面板里的条件，只在本机算。0 都是「全部」。
-// 三种阅读进度互不重叠：未开始是没有阅读记录，有未读是读过但还有没读的，已追平是没有剩下没读的。
+// 各整数条件 0 均表示「全部」；三种阅读进度互斥。
 type shelfFilter struct {
-	read    int    // 见 readFilters
-	dl      int    // 见 dlFilters
-	status  int    // 见 statusFilters
-	shelved int    // 见 shelvedFilters
-	sources string // 选中的图源 id，排好序用逗号连起来（shelf 要能直接比较）；空是全部
-	tags    string // 按标签筛：一行一个「1 名字」（包含）或「2 名字」（排除），排好序；空是不限
+	read    int
+	dl      int
+	status  int
+	shelved int
+	sources string // 排好序逗号分隔，使 shelf 可直接按值比较；空表示全部
+	tags    string // 排好序按行存储「1 名字」（包含）或「2 名字」（排除），使 shelf 可直接按值比较；空表示不限
 }
 
 var (
 	readFilters   = []string{"全部", "未开始", "有未读", "已追平"}
 	dlFilters     = []string{"全部", "有下载", "无下载"}
 	statusFilters = []string{"全部", "连载中", "已完结"}
-	// 搁置的作品平时照常列出（同网页版），这里可以只看或排除它们
+	// 搁置作品默认正常列出（对齐网页版），仅通过此处筛选隔离
 	shelvedFilters = []string{"全部", "已搁置", "未搁置"}
 )
 
-// active 是设了几组条件，筛选按钮的角标用。
 func (f shelfFilter) active() int {
 	n := 0
 	for _, v := range []int{f.read, f.dl, f.status, f.shelved} {
@@ -77,7 +75,6 @@ func (f shelfFilter) pass(m *manga) bool {
 	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
 }
 
-// toggleSource 选上或去掉一个图源。
 func (f *shelfFilter) toggleSource(id string) {
 	var ids []string
 	if f.sources != "" {
@@ -92,7 +89,6 @@ func (f *shelfFilter) toggleSource(id string) {
 	f.sources = strings.Join(ids, ",")
 }
 
-// tagPicks 是筛选里选中的标签：名字 → 1 包含、2 排除。
 func (f shelfFilter) tagPicks() map[string]int {
 	out := map[string]int{}
 	for _, line := range strings.Split(f.tags, "\n") {
@@ -103,7 +99,6 @@ func (f shelfFilter) tagPicks() map[string]int {
 	return out
 }
 
-// cycleTag 把一个标签从不限换到包含、再到排除、再回不限，同网页版的三态。
 func (f *shelfFilter) cycleTag(name string) {
 	picks := f.tagPicks()
 	picks[name] = (picks[name] + 1) % 3
@@ -121,7 +116,6 @@ func (f shelfFilter) hasSource(id string) bool {
 	return f.sources != "" && slices.Contains(strings.Split(f.sources, ","), id)
 }
 
-// shelfTags 是书库里出现过的标签（合并了自建标签、归一过的）和各自的部数，多的在前；部数相同按名字。
 func (a *app) shelfTags() []marks.TagCount {
 	var out []marks.TagCount
 	at := map[string]int{}
@@ -145,7 +139,6 @@ func (a *app) shelfTags() []marks.TagCount {
 	return out
 }
 
-// shelfSources 是书库里出现过的图源，按名字排。
 func (a *app) shelfSources() [][2]string {
 	seen := map[string]bool{}
 	var out [][2]string
@@ -164,8 +157,7 @@ var (
 	iconTrash   = lucide(`<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>`)
 )
 
-// filterButton 是吸顶条里的筛选圆钮：设了条件时是选中的底色，右上角带设了几组。
-// 点它打开面板；面板里改的是草稿，点「显示 N 部」才生效，点外面或 Esc 是关掉不生效。
+// 面板内修改的是草稿 filterDraft，仅点击应用时生效，关闭则丢弃。
 func (a *app) filterButton(c *ui.Context) {
 	t := c.Theme()
 	n := a.shelf.filter.active()
@@ -182,7 +174,6 @@ func (a *app) filterButton(c *ui.Context) {
 		a.filterDraft = a.shelf.filter
 		a.menu = nil
 	}
-	// 面板盖在按钮上，右上角对齐，从按钮里长出来
 	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) }}
 	if n > 0 {
 		src.fill = glassTintFill(glassOnTint(t))
@@ -192,7 +183,6 @@ func (a *app) filterButton(c *ui.Context) {
 	}, func() { a.filterPanel(c) })
 }
 
-// filterPanel 是筛选面板的内容：中间几组条件可滚，底部的重置和应用一直在。
 func (a *app) filterPanel(c *ui.Context) {
 	t := c.Theme()
 	d := &a.filterDraft
@@ -215,7 +205,6 @@ func (a *app) filterPanel(c *ui.Context) {
 				})
 			}
 			if tags := a.shelfTags(); len(tags) > 0 {
-				// 点一下包含、再点排除、再点不限；包含的满足任一，排除的一个都不能有
 				picks := d.tagPicks()
 				group("标签", func() {
 					ui.Row(c).Gap(8).Wrap().Children(func() {
@@ -228,7 +217,6 @@ func (a *app) filterPanel(c *ui.Context) {
 				})
 			}
 			if srcs := a.shelfSources(); len(srcs) > 1 {
-				// 图源可多选：没选只是普通胶囊，选了带勾、底色加深、字变实；一个都不选是全部
 				group("图源", func() {
 					ui.Row(c).Gap(8).Wrap().Children(func() {
 						for _, s := range srcs {
@@ -241,7 +229,7 @@ func (a *app) filterPanel(c *ui.Context) {
 			}
 		})
 	})
-	// 「显示 N 部」按草稿在本机书库里算，书库是全部取到本机的，这个数是准的。面板开着每帧都算，只数不排序
+	// 本机已持有全量书库，直接计数而不排序以保持帧率
 	q, def, n := strings.ToLower(strings.TrimSpace(a.shelf.query)), a.defaultCategory(), 0
 	for _, m := range a.mangas {
 		if m.inCategory(a.shelf.category, def) && (q == "" || strings.Contains(m.search, q)) && d.pass(m) {
@@ -271,7 +259,6 @@ func (a *app) filterPanel(c *ui.Context) {
 	})
 }
 
-// chip 是筛选面板里能勾选的胶囊。
 func chip(c *ui.Context, label string, on bool) ui.Element {
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(label)).Label(label).Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
@@ -290,7 +277,6 @@ func chip(c *ui.Context, label string, on bool) ui.Element {
 	return b
 }
 
-// triChip 是三态的筛选胶囊：pick 0 不限、1 包含（带勾）、2 排除（带划掉的眼睛，字变淡）。
 func triChip(c *ui.Context, label string, pick int) ui.Element {
 	t := c.Theme()
 	state := []string{"", "，包含", "，排除"}[pick]
@@ -314,14 +300,12 @@ func triChip(c *ui.Context, label string, pick int) ui.Element {
 	return b
 }
 
-// togglePicking 开关多选；开的时候清掉上次选的。
 func (a *app) togglePicking() {
 	a.picking = !a.picking
 	a.picked = map[int]bool{}
 	a.removeConfirm = nil
 }
 
-// tileMenu 是书库封面的右键菜单。稍后再看里不在书库的那几部没有书库操作，换成加入书库。
 func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 	pick := menuItem{label: "选择", do: func() {
 		a.picking, a.picked = true, map[int]bool{m.id: true}
@@ -367,11 +351,8 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 	)...)
 }
 
-// pickBar 是多选时底部的玻璃操作栏，替换「最近在读」条，位置和高度一样是浮层条（52 / 42 / 5）。
-// 书库和详情页的章节多选共用：count 是选了几个，unit 是量词，all 是全选或全不选，actions 画中间的按钮。
-// widest 是动作都带字时条要多宽：书库八个动作要 1240，章节的少，760 就够。
+// widest 为完整展开所有按钮文字所需的宽度，低于该值时切换为仅图标紧凑模式。
 func pickBar(c *ui.Context, w, widest float32, count int, unit string, allPicked bool, all, exit func(), actions func(none, compact bool)) {
-	// 窗口窄到放不下时条跟着变窄，动作按钮只留图标
 	barW := min(widest, w-sideRoom-2*edge)
 	compact := barW < widest-60
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
@@ -404,7 +385,6 @@ func pickBar(c *ui.Context, w, widest float32, count int, unit string, allPicked
 	})
 }
 
-// barAction 是操作栏里的一个按钮（高 42，透明底）；没选东西时不能点。
 func barAction(c *ui.Context, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
 	t := c.Theme()
 	fg := t.Text
@@ -429,7 +409,6 @@ func barAction(c *ui.Context, label string, icon *ui.SVG, danger, none, compact 
 	return b
 }
 
-// shelfPickBar 是书库多选的操作栏。全选的是当前筛出来的。
 func (a *app) shelfPickBar(c *ui.Context, w float32) {
 	n, allPicked := 0, len(a.visible) > 0
 	var ids []int

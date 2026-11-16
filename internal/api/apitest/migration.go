@@ -12,7 +12,6 @@ type migrationMeta struct {
 	Value string `json:"value"`
 }
 
-// SetGlobalMeta 预置稍后看、收藏或标签等全局元数据，不计为写入请求。
 func (f *Server) SetGlobalMeta(key, value string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -22,7 +21,6 @@ func (f *Server) SetGlobalMeta(key, value string) {
 	f.globalMetas[key] = value
 }
 
-// GlobalMeta 读回假服务端上的全局元数据，区分空值和缺失。
 func (f *Server) GlobalMeta(key string) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

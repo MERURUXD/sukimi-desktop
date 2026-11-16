@@ -10,16 +10,15 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 )
 
-// progressDelay 是翻页后等多久再写进度，和网页版一样；测试里调短。
+// 翻页防抖延迟（对齐网页版），测试中会调短。
 var progressDelay = 600 * time.Millisecond
 
-// progress 返回这个会话的进度写入器，换会话时 resetSession 丢掉它，没写完的跟着作废。
+// 会话级进度同步器；resetSession 时丢弃以作废未完成写入。
 func (a *app) progress() *progress.Syncer {
 	if a.syncer != nil {
 		return a.syncer
 	}
 	s, ctx, gen := a.session, a.sessionCtx, a.gen
-	// 写的时候要把结果记回本地，按章节 id 找回所在的作品和那一话
 	a.syncer = &progress.Syncer{
 		Delay: progressDelay,
 		Post:  a.post,
@@ -51,17 +50,17 @@ func (a *app) progress() *progress.Syncer {
 						a.syncTrackProgressMany([]int{res.(unreadCount).manga})
 					}
 					if st != nil {
-						// 清单里的进度跟着走，断网时接得上；清单里没有的话它自己不管
+						// 若章节已存本机则同步记录离线进度
 						st.Record(offline.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()}, false)
 					}
 				case st != nil && st.Has(w.Chapter):
-					// 读的是本机副本：断网或没写上都先记在本机，连上后回传
+					// 本机副本写服务端失败时先记离线进度，待连上后回传
 					a.keepProgress(st, w)
 				default:
 					a.progressFailed(err)
 				}
 			}
-			// 等着退出时，期间新记下的（如接上下一话后又记了一次）也马上写；写失败也算写完了，别干等到超时
+			// 等待退出时，期间新记下的进度（如衔接下一话后产生的）也立即冲洗；失败也推进退出，避免干等超时
 			if a.quitting == quitFlushing {
 				if a.syncer != nil {
 					a.syncer.Flush()
@@ -84,7 +83,6 @@ func (a *app) progressFailed(err error) {
 	}
 }
 
-// unreadCount 是服务端写完后回的那部作品的未读话数。
 type unreadCount struct{ manga, n int }
 
 type progressManga struct {
@@ -107,8 +105,7 @@ func (a *app) restoreLibraryProgress(mangas []*manga, since uint64) {
 	}
 }
 
-// saved 把写上了的结果记下：未读数按服务端回的记进书库（详情页可能已经关了、书库也可能重新载入过，
-// 所以按 id 找）；详情页、阅读器（从更新页打开时不经过详情页）、更新页各有一份章节状态，都改掉。
+// 进度写成功后同步更新书库、详情、阅读器（从更新/历史进入时不经详情）、更新与历史各处缓存。
 func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 	changes := &a.progressChanges
 	changes.revision++
@@ -116,8 +113,7 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 		changes.mangas = map[int]progressManga{}
 	}
 	changes.mangas[u.manga] = progressManga{unread: u.n, revision: changes.revision}
-	// 拿一话空白的试一下这次写的是什么：读了（翻过页或标了已读）就算这部读过、刚读过；
-	// 首页的随机推荐、好久没看看的是书库里这两项，书库不会因为读了一页重读
+	// 用空白 chapter 探测此次变更类型，同步更新书库条目的 everRead/read，避免为首页推荐重拉全量书库。
 	probe := chapter{}
 	change(&probe)
 	touched := probe.read || probe.lastPage > 0
@@ -129,7 +125,7 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 			}
 		}
 	}
-	a.libraryRev++ // 未读数变了，书库要重排、重新筛选
+	a.libraryRev++
 	ds := []*detail{a.detail}
 	if rd := a.readerDetail(); rd != a.detail {
 		ds = append(ds, rd)
@@ -178,7 +174,7 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 	a.homeStale()
 }
 
-// homeStale：阅读记录变了，首页下次显示时重取；在路上的那次作废，免得拿写之前的结果盖掉。
+// 标记首页陈旧并递增 gen 作废在途请求，防止旧快照覆盖新记录。
 func (a *app) homeStale() {
 	if p := a.homePage; p != nil {
 		p.stale = true
@@ -196,7 +192,6 @@ func (a *app) readerDetail() *detail {
 	return a.reader.d
 }
 
-// trackProgress 在阅读器换了页后调用，按 progress 的规则决定写不写。
 func (a *app) trackProgress() {
 	if a.libraryWriting {
 		return
@@ -211,8 +206,7 @@ func (a *app) trackProgress() {
 		r.cur, r.openedPage, r.turned = p.ch, p.num, false
 		r.tracked = spot{num: -1}
 	}
-	// 位置没变就不再记：接上下一话等也会走到这里，那时服务端可能还没回，
-	// 拿它记着的页码比会把在路上的那条再写一遍
+	// 位置未变时跳过：衔接下一话等事件也会触发此处，此时前序写入可能尚在途，避免以旧章态重复写入
 	at := spot{p.num, r.atEnd()}
 	if at == r.tracked {
 		return
@@ -237,19 +231,16 @@ func (a *app) trackProgress() {
 	sync.Set(w)
 }
 
-// spot 是跟踪到的位置：这一话的第几页、是不是读到了结尾。
 type spot struct {
 	num int
 	end bool
 }
 
-// justLooking：进到这一话后还没翻页，又是重看已读的（不把上次的页码盖成第 1 页）
-// 或往回翻进来的（停在末页不算读完），这时什么都不写。
+// 重看已读章节或回退到上一话时，未翻页前不写进度，防止覆盖原页码或误标已读。
 func (r *reader) justLooking(c chapter) bool {
 	return !r.turned && (c.read || r.back)
 }
 
-// atEnd：读到了当前这一话的最后一页。长条里最后一页露出来就算。
 func (r *reader) atEnd() bool {
 	p := r.pages[r.index]
 	if p.num == p.total-1 {
@@ -262,7 +253,6 @@ func (r *reader) atEnd() bool {
 	return false
 }
 
-// leaveChapter：从第 from 话换到第 to 话。往后换等于 from 读完了；换话时马上写。
 func (a *app) leaveChapter(from, to int) {
 	if a.libraryWriting {
 		return
@@ -281,7 +271,6 @@ func (a *app) leaveChapter(from, to int) {
 	sync.Flush()
 }
 
-// markChapters 把详情页里这些话标为已读或未读。标未读时页码一起清零，和网页版一样。
 func (a *app) markChapters(d *detail, idx []int, read bool) {
 	var ids []int
 	for _, i := range idx {
