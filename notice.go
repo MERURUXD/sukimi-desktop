@@ -106,6 +106,10 @@ func (a *app) sendNotices(ns []chapterNotice) {
 		}
 	}
 	send := func(images [][]byte) {
+		// 取封面、等标记期间人可能回到了窗口前或关了提醒：发之前按当下再判断一次，不发就丢掉
+		if !a.cfg.chapterNotice() || a.shell.notify == nil || a.shell.focused != nil && a.shell.focused() {
+			return
+		}
 		for i, n := range ns {
 			var img []byte
 			if ms[i] != nil && a.noticeCoverShown(ms[i]) {

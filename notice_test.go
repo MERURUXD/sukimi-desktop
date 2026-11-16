@@ -295,3 +295,20 @@ func TestChapterNoticeSentWhenLibraryFails(t *testing.T) {
 	h.connect()
 	h.until("书库失败也照发提醒", func() bool { return len(sent) == 3 })
 }
+
+func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
+	h, sent := noticeHarness(t, 3)
+	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
+	focused := false
+	h.a.shell.focused = func() bool { return focused }
+	// 作品 1 有封面，提醒会先在后台取封面；取的途中人回到了窗口前
+	h.a.sendNotices([]chapterNotice{{id: "x", title: "作品 1", manga: 1}})
+	focused = true
+	h.runFor(300 * time.Millisecond)
+	if len(*sent) != 0 {
+		t.Fatalf("回到窗口前之后还是发了：%v", *sent)
+	}
+	focused = false
+	h.a.sendNotices([]chapterNotice{{id: "y", title: "作品 1", manga: 1}})
+	h.until("不在窗口前照发", func() bool { return len(*sent) == 1 })
+}
