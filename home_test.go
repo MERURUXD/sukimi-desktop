@@ -31,7 +31,8 @@ func (h *harness) onlyShelves() {
 
 func (h *harness) homeLoaded() bool {
 	p := h.a.homePage
-	return h.a.section == sectionHome && p != nil && p.loaded && len(h.a.mangas) > 0
+	// 默认隐藏 NSFW：标记读到前首页先不列作品
+	return h.a.section == sectionHome && p != nil && p.loaded && len(h.a.mangas) > 0 && (h.a.marksReady(marks.NSFW) || h.a.marks.noUser)
 }
 
 // 匹配受服务端时间影响的相对时间等动态文案
@@ -252,6 +253,16 @@ func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	}
 	if has1() {
 		t.Fatal("默认隐藏 NSFW，继续阅读里却还有那部")
+	}
+	h.a.marks.loads[marks.NSFW].ok = false
+	h.settle()
+	if len(h.a.homePage.reads) != 0 || len(h.a.homeWorks(func(*manga) bool { return true })) != 0 {
+		t.Fatal("标记没读到时首页先列出了作品")
+	}
+	h.a.marks.loads[marks.NSFW].ok = true
+	h.settle()
+	if len(h.a.homePage.reads) == 0 || has1() {
+		t.Fatal("标记读到后首页没按隐藏规则填回来")
 	}
 	if h.tt.HasText("继续阅读《虚构作品 1》第 2 话") {
 		t.Fatal("隐藏的作品还在首页")

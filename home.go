@@ -6,6 +6,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -251,7 +252,12 @@ func (a *app) homeHero(c *ui.Context, p *homePage) {
 					}
 				})
 			}
-		case !p.loaded && p.err == "":
+		case a.homeHidePending() && a.marksFailed(marks.NSFW):
+			ui.Text(c, "NSFW 标记没读到，开着「隐藏 NSFW 内容」时先不列作品").FontSize(fontBody).TextColor(t.Danger).Wrap()
+			if softButton(c, "重试").Clicked() {
+				a.loadMarks(marks.NSFW)
+			}
+		case (!p.loaded || a.homeHidePending()) && p.err == "":
 			ui.Box(c).Height(160).Center().Children(func() { ui.Spinner(c) })
 		case p.err != "":
 			ui.Text(c, p.err).FontSize(fontBody).TextColor(t.Danger).Wrap()

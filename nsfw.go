@@ -68,17 +68,25 @@ func (a *app) nsfwBlurred(m *manga) bool {
 // homeHidden：首页里不出现的 NSFW 作品（同网页版「隐藏 NSFW 内容」，Shift + H 临时显示时也放开）。
 // 统计照算，只从列出作品的地方去掉。
 func (a *app) homeHidden(m *manga) bool {
-	return a.cfg.nsfwHide() && !a.nsfwRevealed && a.isNSFW(m)
+	if !a.cfg.nsfwHide() || a.nsfwRevealed {
+		return false
+	}
+	return a.homeHidePending() || a.isNSFW(m)
+}
+
+// 同模糊：开着隐藏、标记还没读到时一律先不列，等读到再填，免得敏感作品先露一下；取不到账号、标记用不了时不拦。
+func (a *app) homeHidePending() bool {
+	return a.cfg.nsfwHide() && !a.nsfwRevealed && !a.marksReady(marks.NSFW) && !a.marks.noUser
 }
 
 // homeHideKey 变了，首页按作品筛过的缓存就要重算。
 type homeHideKey struct {
-	on         bool
-	marks, lib int
+	on, pending bool
+	marks, lib  int
 }
 
 func (a *app) homeHideKey() homeHideKey {
-	return homeHideKey{a.cfg.nsfwHide() && !a.nsfwRevealed, a.marks.rev, a.libraryRev}
+	return homeHideKey{a.cfg.nsfwHide() && !a.nsfwRevealed, a.homeHidePending(), a.marks.rev, a.libraryRev}
 }
 
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {

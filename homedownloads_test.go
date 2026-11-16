@@ -165,7 +165,10 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.fake.FailDownload("Downloads", 1)
 	h.connect()
-	h.until("取坏了", func() bool { return h.homeLoaded() && h.a.downloads != nil && h.a.downloads.err != "" })
+	// 不等 NSFW 标记：标记读到前队列可能已经自己重取好了
+	h.until("取坏了", func() bool {
+		return h.a.homePage != nil && h.a.homePage.loaded && h.a.downloads != nil && h.a.downloads.err != ""
+	})
 	h.a.section = sectionHistory
 	h.runFor(100 * time.Millisecond)
 	h.a.section = sectionHome

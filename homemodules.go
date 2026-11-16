@@ -255,6 +255,9 @@ func (a *app) homeTileMenu(m *manga, open func()) []menuItem {
 
 // 排除已搁置作品和要隐藏的 NSFW 作品。
 func (a *app) homeWorks(pick func(*manga) bool) []*manga {
+	if a.homeHidePending() {
+		return nil
+	}
 	var out []*manga
 	hide := a.cfg.nsfwHide() && !a.nsfwRevealed
 	for _, m := range a.mangas {

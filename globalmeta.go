@@ -147,6 +147,11 @@ func legacyServer(err error) bool {
 
 var missingField = regexp.MustCompile(`(?i)FieldUndefined|Cannot query field|is undefined`)
 
+func (a *app) marksFailed(feature string) bool {
+	l := a.marks.loads[feature]
+	return l != nil && l.err != "" && !l.busy
+}
+
 func (a *app) marksReady(feature string) bool {
 	l := a.marks.loads[feature]
 	return a.marks.user != nil && l != nil && l.ok
