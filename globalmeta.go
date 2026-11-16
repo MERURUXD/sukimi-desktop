@@ -147,9 +147,10 @@ func legacyServer(err error) bool {
 
 var missingField = regexp.MustCompile(`(?i)FieldUndefined|Cannot query field|is undefined`)
 
-func (a *app) marksFailed(feature string) bool {
+// 包括还在查当前账号的阶段：那时读取尚未真正发出。
+func (a *app) marksLoading(feature string) bool {
 	l := a.marks.loads[feature]
-	return l != nil && l.err != "" && !l.busy
+	return a.marks.asking || l != nil && l.busy
 }
 
 func (a *app) marksReady(feature string) bool {

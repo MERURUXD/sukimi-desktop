@@ -284,6 +284,16 @@ func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	}
 }
 
+func TestHomeReadsNSFWMarksWhenLibraryFails(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.FailDownload("Library", 1)
+	h.connect()
+	h.until("首页不靠书库也读到标记", func() bool {
+		p := h.a.homePage
+		return p != nil && p.loaded && h.a.marksReady(marks.NSFW) && len(p.reads) > 0
+	})
+}
+
 func TestHomeAfterUILogin(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
 	h.a.landing, h.a.section = sectionHome, sectionHome
