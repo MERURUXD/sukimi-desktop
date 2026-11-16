@@ -39,6 +39,10 @@ type downloads struct {
 	failed    *downloadCommand
 	actionErr string
 	notice    string
+
+	// 首页下载模块按作品记下藏不藏：队列每次轮询都整个换掉，判断结果只随书库、标记和隐藏开关变
+	homeHide    map[int]bool
+	homeHideKey homeHideKey
 }
 
 var downloadGroups = []struct {

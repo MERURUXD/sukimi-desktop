@@ -26,13 +26,21 @@ func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 	if open == 0 {
 		return homeBlock{}, false
 	}
-	// 只挑要显示的几条做 NSFW 判断：队列可能很长，逐条查会拖慢每一帧；任务数不涉及作品，照算全部
+	// 任务数不涉及作品，照算全部
+	if key := a.homeHideKey(); q.homeHide == nil || q.homeHideKey != key {
+		q.homeHide, q.homeHideKey = map[int]bool{}, key
+	}
 	var shown []download
 	for _, d := range rows {
 		if len(shown) == homeDownloads {
 			break
 		}
-		if !a.homeHidden(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)) {
+		hidden, ok := q.homeHide[d.manga]
+		if !ok {
+			hidden = a.homeHidden(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source))
+			q.homeHide[d.manga] = hidden
+		}
+		if !hidden {
 			shown = append(shown, d)
 		}
 	}
