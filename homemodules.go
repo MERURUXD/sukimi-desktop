@@ -253,11 +253,15 @@ func (a *app) homeTileMenu(m *manga, open func()) []menuItem {
 	return items
 }
 
-// 排除已搁置作品。
+// 排除已搁置作品和要隐藏的 NSFW 作品。
 func (a *app) homeWorks(pick func(*manga) bool) []*manga {
+	if a.homeHidePending() {
+		return nil
+	}
 	var out []*manga
+	hide := a.cfg.nsfwHide() && !a.nsfwRevealed
 	for _, m := range a.mangas {
-		if !m.shelved && pick(m) {
+		if !m.shelved && !(hide && a.libNSFW(m)) && pick(m) {
 			out = append(out, m)
 		}
 	}
@@ -292,12 +296,11 @@ func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
 }
 
 func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
-	items := a.laterItems()
+	items := slices.DeleteFunc(slices.Clone(a.laterItems()), a.homeHidden)
 	if len(items) == 0 {
 		return homeBlock{}, false
 	}
 	times := a.markTimes(marks.Later)
-	items = slices.Clone(items)
 	slices.SortStableFunc(items, func(x, y *manga) int { return cmp.Compare(times[y.id], times[x.id]) })
 	cols := tileCols(w)
 	now := a.now.Unix()

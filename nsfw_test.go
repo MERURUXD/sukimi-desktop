@@ -192,3 +192,27 @@ func TestNSFWBlursEverythingUntilMarksLoad(t *testing.T) {
 		t.Fatal("取不到账号、标记用不了时不该全部模糊")
 	}
 }
+
+func TestNSFWLibraryFilter(t *testing.T) {
+	u := apitest.UserID
+	h := nsfwHarness(t, map[string]string{marks.NSFWSourceKey(u, "3"): "1", marks.NSFWMangaKey(u, 3): "1"})
+	ids := func(nsfw int) []int {
+		h.a.shelf.filter.nsfw = nsfw
+		h.a.refreshShelf()
+		var out []int
+		for _, m := range h.a.visible {
+			out = append(out, m.id)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := ids(1); !slices.Equal(got, []int{2, 3}) {
+		t.Errorf("只看 NSFW：%v", got)
+	}
+	if got := ids(2); !slices.Equal(got, []int{1}) {
+		t.Errorf("排除 NSFW：%v", got)
+	}
+	if got := ids(0); len(got) != 3 {
+		t.Errorf("全部：%v", got)
+	}
+}

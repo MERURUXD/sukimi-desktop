@@ -176,7 +176,8 @@ func (b *browse) match(name string) bool {
 	return q == "" || strings.Contains(strings.ToLower(name), q)
 }
 
-func (b *browse) rows(pins, extLangs []string) []browseRow {
+// nsfw 为用户标为 NSFW 的图源：按语言另成分组排在普通分组之后（对齐网页版）。
+func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow {
 	var out []browseRow
 	group := func(title string, rows []browseRow, all bool) {
 		if len(rows) > 0 {
@@ -186,8 +187,8 @@ func (b *browse) rows(pins, extLangs []string) []browseRow {
 	}
 	if b.tab == 0 {
 		var pinned []browseRow
-		byLang := map[string][]browseRow{}
-		var order []string
+		byLang, nsfwByLang := map[string][]browseRow{}, map[string][]browseRow{}
+		var order, nsfwOrder []string
 		for i := range b.sources {
 			s := &b.sources[i]
 			if !b.match(s.name) || !langPass(b.srcLang.current(nil), langGroup(s.lang)) {
@@ -198,12 +199,20 @@ func (b *browse) rows(pins, extLangs []string) []browseRow {
 				continue
 			}
 			g := langGroup(s.lang)
+			if nsfw[s.id] && !s.local() {
+				nsfwByLang[g] = append(nsfwByLang[g], browseRow{src: s})
+				nsfwOrder = append(nsfwOrder, g)
+				continue
+			}
 			byLang[g] = append(byLang[g], browseRow{src: s})
 			order = append(order, g)
 		}
 		group("固定", pinned, false)
 		for _, g := range langOrder(order) {
 			group(langName(g), byLang[g], false)
+		}
+		for _, g := range langOrder(nsfwOrder) {
+			group(langName(g)+" · NSFW", nsfwByLang[g], false)
 		}
 		return out
 	}
@@ -249,7 +258,7 @@ func (a *app) browseView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	rows := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)))
+	rows := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
 	state := b.srcState
 	if b.tab == 1 {
 		state = b.extState

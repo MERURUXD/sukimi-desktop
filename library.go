@@ -231,7 +231,7 @@ func (a *app) loadLibrary() {
 			if query != a.libraryQuery {
 				return
 			}
-			a.busy = false
+			a.busy, a.libraryLoaded = false, true
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.startCoverWorkers()
 			a.loadMarks(marks.Later)
@@ -460,6 +460,9 @@ func (a *app) refreshShelf() {
 		visible = a.shelf.apply(favorites, def)
 	default:
 		visible = a.shelf.apply(a.mangas, def)
+	}
+	if f := a.shelf.filter; f.nsfw != 0 {
+		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a.isNSFW(m)) })
 	}
 	if a.shelf.category != favoriteCategory && a.cfg.favoriteFirst() {
 		// 仅书库内作品生效

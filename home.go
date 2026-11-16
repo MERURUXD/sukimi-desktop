@@ -6,6 +6,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -31,6 +32,8 @@ type homePage struct {
 	stale   bool // 进度或历史变更后标记，下次进首页重取
 	user    *int // 过滤历史隐藏记录用；nil 表示未查到，不隐藏
 	cur     int
+	recent  *api.RecentReadsResponse // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛
+	hideKey homeHideKey
 	opening int
 	seed    string
 	batch   int
@@ -107,14 +110,38 @@ func (a *app) loadHome(p *homePage) {
 				p.err = "继续阅读载入失败：" + err.Error()
 				return
 			}
-			p.err, p.loaded = "", true
-			p.fill(r, user, a.now.Unix())
+			p.err, p.loaded, p.recent = "", true, r
+			a.fillHome(p)
 		}
 	})
 }
 
-func (p *homePage) fill(r *api.RecentReadsResponse, user *int, now int64) {
-	nodes := r.Chapters.Nodes
+type recentNode = api.RecentReadsChaptersChapterNodeListNodesChapterType
+
+func (a *app) syncHomeHide() {
+	if p := a.homePage; p != nil && p.recent != nil && p.hideKey != a.homeHideKey() {
+		a.fillHome(p)
+	}
+}
+
+// fillHome 按当前的隐藏 NSFW 设置重新挑继续阅读和这一周的阅读：同网页版从源头去掉，被去掉的由后面的补上。
+func (a *app) fillHome(p *homePage) {
+	p.hideKey = a.homeHideKey()
+	var nodes []recentNode
+	for _, n := range p.recent.Chapters.Nodes {
+		var source string
+		if n.Manga.Source != nil {
+			source = n.Manga.Source.Id
+		}
+		if !a.homeHidden(a.strayFrom(a.mangaRef(n.Manga.Id, n.Manga.Title, deref(n.Manga.ThumbnailUrl)), source)) {
+			nodes = append(nodes, n)
+		}
+	}
+	p.fill(nodes, len(p.recent.Chapters.Nodes) >= recentReadsLimit, p.user, a.now.Unix())
+}
+
+// full：服务端给的条数到了上限，更早几天的阅读可能不全。
+func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 	reads := make([]home.Read, len(nodes))
 	p.anyRead = false
 	for i, n := range nodes {
@@ -135,7 +162,7 @@ func (p *homePage) fill(r *api.RecentReadsResponse, user *int, now int64) {
 		}
 		p.anyRead = p.anyRead || reads[i].Visible
 	}
-	p.fillWeekReads(r, reads)
+	p.fillWeekReads(nodes, full, reads)
 	was, _ := p.current()
 	p.reads = nil
 	for _, x := range home.Continue(reads, now, homeReads) {
@@ -170,6 +197,7 @@ func (p *homePage) current() (homeRead, bool) {
 
 func (a *app) homeView(c *ui.Context) {
 	p := a.openHome()
+	a.syncHomeHide()
 	box := ui.Box(c).Grow(1)
 	w := box.LayoutBounds().W - pageLeft - shelfRight
 	cols := 1
@@ -228,7 +256,20 @@ func (a *app) homeHero(c *ui.Context, p *homePage) {
 					}
 				})
 			}
-		case !p.loaded && p.err == "":
+		case a.homeHidePending() && p.loaded && !a.busy && !a.marksLoading(marks.NSFW):
+			what := "NSFW 标记没读到"
+			if !a.libraryLoaded {
+				what = "书库没载入"
+			}
+			ui.Text(c, what+"，开着「隐藏 NSFW 内容」时先不列作品").FontSize(fontBody).TextColor(t.Danger).Wrap()
+			if softButton(c, "重试").Clicked() {
+				if a.libraryLoaded {
+					a.loadMarks(marks.NSFW)
+				} else {
+					a.loadLibrary()
+				}
+			}
+		case (!p.loaded || a.homeHidePending()) && p.err == "":
 			ui.Box(c).Height(160).Center().Children(func() { ui.Spinner(c) })
 		case p.err != "":
 			ui.Text(c, p.err).FontSize(fontBody).TextColor(t.Danger).Wrap()
@@ -345,6 +386,8 @@ func (a *app) homeNothing(c *ui.Context, p *homePage) {
 }
 
 func (a *app) homeBackdrop(c *ui.Context, w float32) {
+	// 背景比前景先画：隐藏设置刚变时在这里就重筛，免得刚藏起来的那部封面在背景里留一帧
+	a.syncHomeHide()
 	p := a.homePage
 	r, ok := p.current()
 	if !ok || w <= 0 {

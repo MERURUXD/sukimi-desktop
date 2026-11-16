@@ -21,9 +21,9 @@ var monthWeekdays = [7]string{"周一", "周二", "周三", "周四", "周五", 
 
 func (a *app) weekMonth(p *homePage) home.Month {
 	w := &p.week
-	key := weekLanesKey{rev: w.rev, start: home.WeekStart(a.now)}
+	key := weekLanesKey{rev: w.rev, start: home.WeekStart(a.now), hide: a.homeHideKey()}
 	if key != w.monthKey {
-		w.month = home.MonthOf(w.ups, a.now)
+		w.month = home.MonthOf(a.weekUps(p), a.now)
 		w.monthKey = key
 	}
 	return w.month

@@ -62,6 +62,8 @@ type app struct {
 	categories     []category
 	shelf          shelf
 	libraryRev     int
+	libraryLoaded  bool // 这次连接里书库至少载入成功过一次
+	byID           mangaIndex
 	libraryWriting bool
 	libraryAdd     *libraryAddition
 	catSheet       *categorySheet
@@ -201,7 +203,7 @@ func (a *app) resetSession() {
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
-	a.wasLive = false
+	a.wasLive, a.libraryLoaded = false, false
 	a.entry, a.motion = readerEntry{}, nil
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.homePage = nil

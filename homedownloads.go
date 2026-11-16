@@ -26,7 +26,28 @@ func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 	if open == 0 {
 		return homeBlock{}, false
 	}
-	rows = rows[:min(homeDownloads, len(rows))]
+	// 任务数不涉及作品，照算全部
+	if key := a.homeHideKey(); q.homeHide == nil || q.homeHideKey != key {
+		q.homeHide, q.homeHideKey = map[int]bool{}, key
+	}
+	var shown []download
+	for _, d := range rows {
+		if len(shown) == homeDownloads {
+			break
+		}
+		hidden, ok := q.homeHide[d.manga]
+		if !ok {
+			hidden = a.homeHidden(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source))
+			q.homeHide[d.manga] = hidden
+		}
+		if !hidden {
+			shown = append(shown, d)
+		}
+	}
+	if len(shown) == 0 {
+		return homeBlock{}, false
+	}
+	rows = shown
 	return homeBlock{
 		meta: strconv.Itoa(open) + " 个任务",
 		action: func(c *ui.Context) {
@@ -61,7 +82,7 @@ func homeDownloadState(q *downloads, d download) (string, float32) {
 
 func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	t := c.Theme()
-	m := a.mangaRef(d.manga, d.title, d.cover)
+	m := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	state, pct := homeDownloadState(q, d)
 	sub := d.name
 	if d.state == api.DownloadStateDownloading && d.pages > 0 {

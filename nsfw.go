@@ -49,6 +49,11 @@ func (a *app) nsfwReason(m *manga) marks.NSFWReason {
 
 func (a *app) isNSFW(m *manga) bool { return a.nsfwReason(m) != marks.NotNSFW }
 
+// libNSFW 只用于 a.mangas 里的书库对象：省去 mangaByID 的线性查找，逐帧遍历整个书库时不至于变成平方级。
+func (a *app) libNSFW(m *manga) bool {
+	return a.marksReady(marks.NSFW) && a.nsfwMarks().Reason(m.id, m.categories, m.source) != marks.NotNSFW
+}
+
 // 标记未就绪时先全部模糊，避免未遮挡封面闪现；取不到账号时跳过。
 func (a *app) nsfwBlurred(m *manga) bool {
 	if !a.cfg.nsfwBlur() || a.nsfwRevealed {
@@ -58,6 +63,31 @@ func (a *app) nsfwBlurred(m *manga) bool {
 		return !a.marks.noUser
 	}
 	return a.isNSFW(m)
+}
+
+// homeHidden：首页里不出现的 NSFW 作品（同网页版「隐藏 NSFW 内容」，Shift + H 临时显示时也放开）。
+// 统计照算，只从列出作品的地方去掉。
+func (a *app) homeHidden(m *manga) bool {
+	if !a.cfg.nsfwHide() || a.nsfwRevealed {
+		return false
+	}
+	return a.homeHidePending() || a.isNSFW(m)
+}
+
+// 开着隐藏时，书库和标记都到了才判断得全（整个分类、图源标的 NSFW 要靠书库里的分类和图源，首页各查询不带这些），
+// 之前一律先不列，免得敏感作品先露一下；取不到账号、标记用不了时不拦。书库载入成功后总会接着读标记。
+func (a *app) homeHidePending() bool {
+	return a.cfg.nsfwHide() && !a.nsfwRevealed && !a.marks.noUser && (!a.libraryLoaded || !a.marksReady(marks.NSFW))
+}
+
+// homeHideKey 变了，首页按作品筛过的缓存就要重算。
+type homeHideKey struct {
+	on, pending bool
+	marks, lib  int
+}
+
+func (a *app) homeHideKey() homeHideKey {
+	return homeHideKey{a.cfg.nsfwHide() && !a.nsfwRevealed, a.homeHidePending(), a.marks.rev, a.libraryRev}
 }
 
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
@@ -186,6 +216,10 @@ func (a *app) nsfwSettings(c *ui.Context) {
 		}
 	}
 	sectionHead(c, "隐私", "NSFW 内容的显示方式", nil).Margin(30, 0, 6, 0)
+	if settingSwitch(c, "隐藏 NSFW 内容", "首页不显示，阅读统计照算；开关只存在这台电脑", a.cfg.nsfwHide(), false) {
+		a.cfg.NSFWHide = onOff(!a.cfg.nsfwHide())
+		a.saveConfig()
+	}
 	if settingSwitch(c, "列表里模糊 NSFW 封面", "书库、更新、历史和浏览里模糊，鼠标指上去看清；开关只存在这台电脑", a.cfg.nsfwBlur(), false) {
 		a.cfg.setNSFWBlur(!a.cfg.nsfwBlur())
 		a.saveConfig()

@@ -1016,6 +1016,7 @@ type DownloadsDownloadStatusQueueDownloadTypeMangaMangaType struct {
 	Id           int     `json:"id"`
 	Title        string  `json:"title"`
 	ThumbnailUrl *string `json:"thumbnailUrl"`
+	SourceId     string  `json:"sourceId"`
 }
 
 // GetId returns DownloadsDownloadStatusQueueDownloadTypeMangaMangaType.Id, and is useful for accessing the field via an interface.
@@ -1027,6 +1028,11 @@ func (v *DownloadsDownloadStatusQueueDownloadTypeMangaMangaType) GetTitle() stri
 // GetThumbnailUrl returns DownloadsDownloadStatusQueueDownloadTypeMangaMangaType.ThumbnailUrl, and is useful for accessing the field via an interface.
 func (v *DownloadsDownloadStatusQueueDownloadTypeMangaMangaType) GetThumbnailUrl() *string {
 	return v.ThumbnailUrl
+}
+
+// GetSourceId returns DownloadsDownloadStatusQueueDownloadTypeMangaMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *DownloadsDownloadStatusQueueDownloadTypeMangaMangaType) GetSourceId() string {
+	return v.SourceId
 }
 
 // DownloadsResponse is returned by Downloads on success.
@@ -15745,6 +15751,7 @@ query Downloads {
 				id
 				title
 				thumbnailUrl
+				sourceId
 			}
 		}
 	}

@@ -31,7 +31,8 @@ func (h *harness) onlyShelves() {
 
 func (h *harness) homeLoaded() bool {
 	p := h.a.homePage
-	return h.a.section == sectionHome && p != nil && p.loaded && len(h.a.mangas) > 0
+	// 默认隐藏 NSFW：标记读到前首页先不列作品
+	return h.a.section == sectionHome && p != nil && p.loaded && len(h.a.mangas) > 0 && (h.a.marksReady(marks.NSFW) || h.a.marks.noUser)
 }
 
 // 匹配受服务端时间影响的相对时间等动态文案
@@ -232,12 +233,67 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 
 func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 	h := homeHarness(t)
+	h.a.cfg.NSFWHide = "off"
 	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
 	h.connect()
 	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
 	if r, _ := h.a.homePage.current(); r.Manga != 1 || !h.a.nsfwBlurred(h.a.homeManga(r)) {
 		t.Errorf("页头那部标了 NSFW 却不模糊：%+v", r)
 	}
+}
+
+func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.connect()
+	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
+	h.settle()
+	has1 := func() bool {
+		return slices.ContainsFunc(h.a.homePage.reads, func(r homeRead) bool { return r.Manga == 1 })
+	}
+	if has1() {
+		t.Fatal("默认隐藏 NSFW，继续阅读里却还有那部")
+	}
+	h.a.marks.loads[marks.NSFW].ok = false
+	h.settle()
+	if len(h.a.homePage.reads) != 0 || len(h.a.homeWorks(func(*manga) bool { return true })) != 0 {
+		t.Fatal("标记没读到时首页先列出了作品")
+	}
+	h.a.marks.loads[marks.NSFW].ok = true
+	h.settle()
+	if len(h.a.homePage.reads) == 0 || has1() {
+		t.Fatal("标记读到后首页没按隐藏规则填回来")
+	}
+	if h.tt.HasText("继续阅读《虚构作品 1》第 2 话") {
+		t.Fatal("隐藏的作品还在首页")
+	}
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.settle()
+	if !has1() {
+		t.Fatal("Shift + H 临时全显后继续阅读里该有那部")
+	}
+	h.tt.Key(ui.Shift, ui.KeyH)
+	h.settle()
+	if has1() {
+		t.Fatal("再按 Shift + H 没重新隐藏")
+	}
+	h.a.cfg.NSFWHide = "off"
+	h.settle()
+	if !has1() {
+		t.Fatal("关掉隐藏后那部没回来")
+	}
+}
+
+func TestHomeWaitsForLibraryBeforeListing(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.FailDownload("Library", 1)
+	h.connect()
+	h.until("书库失败的提示", func() bool { return h.tt.HasText("书库没载入，开着「隐藏 NSFW 内容」时先不列作品") })
+	if p := h.a.homePage; len(p.reads) != 0 || len(h.a.weekUps(p)) != 0 {
+		t.Fatal("书库没载入时首页先列出了作品")
+	}
+	h.click("重试")
+	h.until("重试后照常列出", func() bool { return h.homeLoaded() && len(h.a.homePage.reads) > 0 })
 }
 
 func TestHomeAfterUILogin(t *testing.T) {

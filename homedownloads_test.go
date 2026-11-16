@@ -1,11 +1,13 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
 // 隐藏其余模块以避免同名封面干扰点击
@@ -165,7 +167,10 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.fake.FailDownload("Downloads", 1)
 	h.connect()
-	h.until("取坏了", func() bool { return h.homeLoaded() && h.a.downloads != nil && h.a.downloads.err != "" })
+	// 不等 NSFW 标记：标记读到前队列可能已经自己重取好了
+	h.until("取坏了", func() bool {
+		return h.a.homePage != nil && h.a.homePage.loaded && h.a.downloads != nil && h.a.downloads.err != ""
+	})
 	h.a.section = sectionHistory
 	h.runFor(100 * time.Millisecond)
 	h.a.section = sectionHome
@@ -188,4 +193,37 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h.fake.SetQueue(q)
 	h.a.awayState.away = false
 	h.until("回来接着取", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，80%") })
+}
+
+func TestHomeDownloadsHideNSFW(t *testing.T) {
+	h := dlHarness(t, nil)
+	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.connect()
+	h.until("下载模块", func() bool { return h.homeLoaded() && h.queueLoaded() && h.tt.HasText("下载分组") })
+	if h.hasTextLike("虚构作品 1，", "") {
+		t.Fatal("首页下载模块里还有隐藏的 NSFW 作品")
+	}
+	if !h.hasTextLike("虚构作品 2，", "") {
+		t.Fatal("没标 NSFW 的下载也不见了")
+	}
+	h.a.cfg.NSFWHide = "off"
+	h.settle()
+	if !h.hasTextLike("虚构作品 1，", "") {
+		t.Fatal("关掉隐藏后那部的下载没回来")
+	}
+}
+
+func TestHomeDownloadsHideNSFWSourceOutsideLibrary(t *testing.T) {
+	h := dlHarness(t, nil)
+	// 假作品 2 属于图源 3；拿出书库后只能靠队列带回的图源判断
+	h.fake.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"), "1")
+	h.connect()
+	h.until("下载模块", func() bool { return h.homeLoaded() && h.queueLoaded() && h.tt.HasText("下载分组") })
+	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
+	delete(h.a.strays, 2)
+	h.a.libraryRev++
+	h.settle()
+	if h.hasTextLike("虚构作品 2，", "") {
+		t.Fatal("整源标了 NSFW、不在书库的作品还出现在首页下载模块")
+	}
 }

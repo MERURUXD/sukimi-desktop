@@ -16,6 +16,7 @@ type shelfFilter struct {
 	dl      int
 	status  int
 	shelved int
+	nsfw    int    // 判定依赖服务端标记，不在 pass 内，由调用方用 passNSFW 另判
 	sources string // 排好序逗号分隔，使 shelf 可直接按值比较；空表示全部
 	tags    string // 排好序按行存储「1 名字」（包含）或「2 名字」（排除），使 shelf 可直接按值比较；空表示不限
 }
@@ -26,11 +27,12 @@ var (
 	statusFilters = []string{"全部", "连载中", "已完结"}
 	// 搁置作品默认正常列出（对齐网页版），仅通过此处筛选隔离
 	shelvedFilters = []string{"全部", "已搁置", "未搁置"}
+	nsfwFilters    = []string{"全部", "NSFW", "非 NSFW"}
 )
 
 func (f shelfFilter) active() int {
 	n := 0
-	for _, v := range []int{f.read, f.dl, f.status, f.shelved} {
+	for _, v := range []int{f.read, f.dl, f.status, f.shelved, f.nsfw} {
 		if v != 0 {
 			n++
 		}
@@ -74,6 +76,8 @@ func (f shelfFilter) pass(m *manga) bool {
 	}
 	return f.sources == "" || slices.Contains(strings.Split(f.sources, ","), m.source)
 }
+
+func (f shelfFilter) passNSFW(nsfw bool) bool { return f.nsfw == 0 || (f.nsfw == 1) == nsfw }
 
 func (f *shelfFilter) toggleSource(id string) {
 	var ids []string
@@ -204,6 +208,9 @@ func (a *app) filterPanel(c *ui.Context) {
 					capsuleTabs(c.Key("shelved"), &d.shelved, shelvedFilters...).Label("搁置").AlignSelf(ui.Start)
 				})
 			}
+			if a.marksReady(marks.NSFW) && (d.nsfw != 0 || slices.ContainsFunc(a.mangas, a.libNSFW)) {
+				group("NSFW", func() { capsuleTabs(c.Key("nsfw"), &d.nsfw, nsfwFilters...).Label("NSFW").AlignSelf(ui.Start) })
+			}
 			if tags := a.shelfTags(); len(tags) > 0 {
 				picks := d.tagPicks()
 				group("标签", func() {
@@ -232,7 +239,7 @@ func (a *app) filterPanel(c *ui.Context) {
 	// 本机已持有全量书库，直接计数而不排序以保持帧率
 	q, def, n := strings.ToLower(strings.TrimSpace(a.shelf.query)), a.defaultCategory(), 0
 	for _, m := range a.mangas {
-		if m.inCategory(a.shelf.category, def) && (q == "" || strings.Contains(m.search, q)) && d.pass(m) {
+		if m.inCategory(a.shelf.category, def) && (q == "" || strings.Contains(m.search, q)) && d.pass(m) && d.passNSFW(a.libNSFW(m)) {
 			n++
 		}
 	}

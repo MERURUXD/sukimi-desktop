@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +25,7 @@ func browseHarness(t *testing.T) *harness {
 func browseShown(h *harness) []string {
 	var out []string
 	b := h.a.browse
-	for _, r := range b.rows(h.a.cfg.PinnedSources, b.extLang.current(h.a.defaultExtLangs(b))) {
+	for _, r := range b.rows(h.a.cfg.PinnedSources, b.extLang.current(h.a.defaultExtLangs(b)), h.a.nsfwMarks().Sources) {
 		switch {
 		case r.title != "":
 			out = append(out, "#"+r.title)
@@ -172,4 +173,19 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 603 && !h.a.detail.loading })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到图源", func() bool { return h.a.section == sectionBrowse && h.a.browse.open != nil })
+}
+
+func TestBrowseNSFWSourcesGroupedLast(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.fake.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "2"), "1")
+	h.connect()
+	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
+	h.click("浏览")
+	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	got := browseShown(h)
+	want := []string{"#中文", "青空漫画", "#日文", "月見書房", "#English", "MangaHarbor", "Comic Atlas", "#多语言", "本地漫画", "#中文 · NSFW", "竹林书屋"}
+	if !slices.Equal(got, want) {
+		t.Errorf("图源 %q，应为 %q", got, want)
+	}
 }
