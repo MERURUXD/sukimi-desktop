@@ -297,7 +297,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 				}
 			})
 		case h.state == searchWait:
-				ui.Row(c).Gap(tileGapX).IgnoreInput(true).Children(func() {
+			ui.Row(c).Gap(tileGapX).IgnoreInput(true).Children(func() {
 				for range cols {
 					ui.Column(c).Grow(1).Basis(0).Gap(10).Children(func() {
 						ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Background(fillColor(t))
