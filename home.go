@@ -55,7 +55,6 @@ type homeRead struct {
 func (a *app) openHome() *homePage {
 	if p := a.homePage; p != nil {
 		w := &p.week
-		// 跨日后重取
 		if w.asOf != 0 && w.asOf != home.WeekStart(a.now) {
 			p.stale = true
 		}

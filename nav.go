@@ -126,7 +126,6 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 		if !gear {
 			return
 		}
-		// 无文字，靠左内边距让图标居中
 		item := ui.SidebarItem(c, sectionSettings, iconSettings, "").Label("设置").Tooltip("设置").
 			Size(32, 32).Padding(0, 0, 0, 8).Gap(0).Radius(16)
 		if a.section == sectionSettings {
