@@ -276,3 +276,31 @@ func TestReadSettingsPicksSave(t *testing.T) {
 		t.Errorf("设置页没存下：%q %q %d", c.readerFit(), c.readerBg(), c.readerPreload())
 	}
 }
+
+func TestAutoNextOffTrimsAppendedChapterInStrip(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h.until("长条接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
+	h.a.setAutoNext(false)
+	h.tt.Frame()
+	if n := len(h.a.reader.pages); n != 3 {
+		t.Fatalf("关了自动进下一话，已接上的下一话还在：%d 页", n)
+	}
+}
+
+func TestExpiredSessionReleasesReaderState(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "ltr"
+	awake, full := 0, false
+	h.a.shell.keepAwake = func() func() { awake++; return func() { awake-- } }
+	h.a.shell.setFullScreen = func(v bool) { full = v }
+	h.a.shell.fullScreen = func() bool { return full }
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.toggleFullScreen()
+	h.a.expired(h.a.session)
+	if awake != 0 || full {
+		t.Errorf("登录过期离开阅读器没还原：常亮 %d，全屏 %v", awake, full)
+	}
+}

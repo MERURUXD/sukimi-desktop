@@ -46,8 +46,22 @@ func (a *app) setPreload(n int) {
 func (a *app) setAutoNext(on bool) {
 	a.cfg.setAutoNext(on)
 	a.saveConfig()
-	if r := a.reader; r != nil {
+	if a.reader != nil {
+		a.trimAhead()
 		a.readerMoved() // 长条刚打开时要补接下一话
+	}
+}
+
+// 长条滚动不经过 turn 的话界判断：关了自动进下一话时，已经接在后面的几话要摘掉，不然照样滚得进去。
+func (a *app) trimAhead() {
+	r := a.reader
+	if r.mode != "strip" || a.cfg.autoNext() {
+		return
+	}
+	ch := r.pages[r.index].ch
+	if end := slices.IndexFunc(r.pages, func(p page) bool { return p.ch > ch }); end > 0 {
+		r.pages = r.pages[:end]
+		r.lastVisible = min(r.lastVisible, end-1)
 	}
 }
 
@@ -59,7 +73,7 @@ func (a *app) setKeepAwake(on bool) {
 
 // 屏幕常亮只在看得见的阅读器里、开关开着时生效：关窗默认缩到托盘，不能一直亮着。
 func (a *app) syncAwake() {
-	want := a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
+	want := a.reader != nil && a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
 	switch {
 	case want && a.awakeRelease == nil && a.shell.keepAwake != nil:
 		a.awakeRelease = a.shell.keepAwake()
@@ -142,7 +156,11 @@ func (a *app) reloadChapter() {
 				return // 途中换了话
 			}
 			n, cur := r.pages[lo].total, r.pages[r.index]
+			r.reloads++
 			add := pagesOf(ch, list)
+			for k := range add {
+				add[k].reload = r.reloads
+			}
 			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
 			switch {
 			case cur.ch == ch:

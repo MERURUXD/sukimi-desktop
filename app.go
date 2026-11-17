@@ -209,6 +209,9 @@ func (a *app) resetSession() {
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.wasLive, a.libraryLoaded, a.heldNotices = false, false, nil
 	a.entry, a.motion = readerEntry{}, nil
+	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
+	a.syncAwake()
+	a.leaveFullScreen()
 	a.history, a.strays, a.menu, a.browse, a.icons = nil, nil, nil, nil, nil
 	a.homePage = nil
 	a.search, a.searchInput, a.downloads = nil, "", nil

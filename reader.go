@@ -22,6 +22,7 @@ type page struct {
 	image   *ui.Bitmap // 仅保留窗口附近页，远离后释放以控制内存
 	aspect  float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
 	width   float32    // 原图像素宽，「原始大小」用
+	reload  int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
 	loading bool
 	err     string // 非空时阻止自动重试，仅在手动重试时清空
 }
@@ -49,6 +50,7 @@ type reader struct {
 	tapX, tapY float32 // 长条里按下的位置，松开时没挪远才算点击
 	tapDown    bool
 	reloading  bool
+	reloads    int
 
 	fit     string // 分页的适配方式
 	preload int
@@ -204,7 +206,8 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
 			first, last := r.pages[0].ch, r.pages[len(r.pages)-1].ch
 			if how == joinAppend || how == joinAppendGo {
-				if ch != last+1 {
+				// 等着的时候关了自动进下一话：长条不再接
+				if ch != last+1 || how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
 					return
 				}
 			} else if how == joinPrepend && ch != first-1 {
@@ -271,7 +274,7 @@ func (a *app) readerMoved() {
 			return func() {
 				// 接上前后几话会挪动下标，按 key 找回这一页
 				k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
-				if a.reader != r || k < 0 {
+				if a.reader != r || k < 0 || r.pages[k].reload != want.reload {
 					return
 				}
 				p := &r.pages[k]
@@ -399,6 +402,7 @@ func (a *app) setMode(mode string) {
 	a.cfg.setReading(mode)
 	r.mode = mode
 	a.saveConfig()
+	a.trimAhead()
 	a.resetZoom()
 	if mode == "strip" {
 		r.list.ScrollTo(r.index, ui.Start)

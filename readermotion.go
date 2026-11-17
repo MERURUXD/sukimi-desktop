@@ -214,8 +214,10 @@ func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
 		root.Effect(shotCamera{&m.screenShot})
 	}
 	// 从最外层读取窗口尺寸：内层 frame 在展开首帧尚处于缩放态且未排版，否则底栏首帧会延迟显示。
-	if b := root.LayoutBounds(); b.W > 0 {
-		a.reader.viewW, a.reader.viewH = b.W, b.H
+	if r, b := a.reader, root.LayoutBounds(); b.W > 0 && (b.W != r.viewW || b.H != r.viewH) {
+		// 窗口改了大小，适配后的页面尺寸跟着变，偏移要收回到新范围里
+		r.viewW, r.viewH = b.W, b.H
+		r.clampPan()
 	}
 	return root.Children(func() {
 		back := ui.Box(c.Key("back")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true)
