@@ -121,8 +121,9 @@ type homeWeek struct {
 	backFrom map[weekCoverMatch]ui.Rect
 	backLane string // 刚收起托盘所在行，飞回封面需提层以压过下方行
 
-	// 浮层朝上还是朝下、多高，在它出现的那一帧定下：之后按实测高度或滚动位置再判，会在指针下翻来翻去
+	// 浮层朝上还是朝下、多高，只在它出现、窗口改高或内容变多变少时定：随滚动位置再判，会在指针下翻来翻去
 	popSlot  string
+	popKey   popFit
 	popUp    bool
 	popH     float32
 	popOwner string // 最近一次开浮层的模块，收起动画途中它的卡片仍要压在别的卡片上
@@ -809,6 +810,9 @@ func popSide(anchorY, anchorH, h float32, view ui.Rect) (up bool, height float32
 	return up, min(h, max(room, popMinH))
 }
 
+// popFit 是浮层朝向和高度依赖的、不随滚动变的量：可见区高度和内容要的高度。
+type popFit struct{ viewH, need float32 }
+
 type weekPopup struct {
 	title, meta, slot, lane, owner string
 	kind                           home.LaneKind
@@ -830,10 +834,11 @@ func (a *app) weekPop(c *ui.Context, p *homePage, d weekPopup, body ui.Element, 
 	cols := popCols(bodyW, len(d.entries))
 	pw := popWidth(cols)
 	need := popHeight(cols, len(open), len(done))
-	if w.popSlot != d.slot {
+	view := p.scroll.Bounds(c)
+	if fit := (popFit{view.H, need}); w.popSlot != d.slot || w.popKey != fit {
 		b := body.Bounds()
-		w.popSlot, w.popOwner = d.slot, d.owner
-		w.popUp, w.popH = popSide(b.Y+d.anchor.Y, d.anchor.H, need, p.scroll.Bounds(c))
+		w.popSlot, w.popKey, w.popOwner = d.slot, fit, d.owner
+		w.popUp, w.popH = popSide(b.Y+d.anchor.Y, d.anchor.H, need, view)
 	}
 	key := "tray"
 	if d.flip {

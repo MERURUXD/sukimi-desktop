@@ -605,3 +605,20 @@ func emptyNodes(t *testing.T, body []byte) []byte {
 	out, _ := json.Marshal(r)
 	return out
 }
+
+// 浮层开着时窗口改矮：朝向和高度按新的可见区重定，不伸出窗口。
+func TestHomeWeekPopRefitsWhenWindowShrinks(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
+	h.click(today().Name + " 最近阅读：虚构作品 1 等 2 部，读了 2 部。点开看全部")
+	tile := "虚构作品 2，第 2 话 · 读完了"
+	h.until("浮层", func() bool { return h.tt.HasText(tile) })
+	h.tt.SetSize(1280, 640)
+	h.tt.Frame()
+	h.tt.Advance(time.Second)
+	r, ok := h.tt.Find(tile)
+	if !ok || r.Y < 0 || r.Y+r.H > 640 {
+		t.Errorf("窗口改成 640 高后浮层里的作品在 %v（找到 %v），伸出了窗口", r, ok)
+	}
+}
