@@ -10,8 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const homeReads = 4
-
 type homePage struct {
 	reads   []homeRead
 	anyRead bool // 区分「还没开始读」与「都读完了」
@@ -40,9 +38,10 @@ type homePage struct {
 // 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
 type homeRead struct {
 	home.Reading
-	title, cover, source string
-	meta                 string
-	at                   int64
+	title, cover, source       string
+	author, sourceName, status string
+	unread                     int
+	at                         int64
 }
 
 func (a *app) openHome() *homePage {
@@ -161,7 +160,7 @@ func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 		}
 		p.reads = append(p.reads, homeRead{
 			Reading: x, title: mg.Title, cover: deref(mg.ThumbnailUrl), source: source, at: x.Chapter.LastReadAt,
-			meta: joinDot(deref(mg.Author), sourceName, mangaStatus[mg.Status]),
+			author: deref(mg.Author), sourceName: sourceName, status: mangaStatus[mg.Status], unread: mg.User.UnreadCount,
 		})
 	}
 	// 刷新后跟随此前正在看的作品，即使排序位置已前移
@@ -228,125 +227,4 @@ func (a *app) homeNotice(c *ui.Context, p *homePage) {
 			retry()
 		}
 	})
-}
-
-// continueBlock 在没读过、在载入时也占着位置（卡片可以被移除，整页的报错在 homeNotice）。
-func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
-	return homeBlock{body: func(c *ui.Context) {
-		ui.Column(c).Grow(1).Padding(homeCardPad).Gap(8).Radius(chromeR).Background(homeCardColor(c.Theme())).Children(func() {
-			r, ok := p.current()
-			switch {
-			case ok:
-				a.homeReading(c, p, r, w)
-			case !p.loaded || a.homeHidePending():
-				ui.Box(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
-			default:
-				a.homeNothing(c, p)
-			}
-		})
-	}}, true
-}
-
-func eyebrow(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(c.Theme().TextMuted).SingleLine()
-}
-
-func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead, w float32) {
-	t := c.Theme()
-	m := a.homeManga(r)
-	ch := r.Target.Chapter
-	eyebrow(c, "继续阅读 · "+home.Ago(r.at, a.now.Unix())+"读过")
-	ui.Text(c, m.title).FontSize(fontPage).Bold().SingleLine().MinWidth(0)
-	if r.meta != "" {
-		ui.Text(c, r.meta).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
-	}
-	accent, on := coverAccent(m, t)
-	ui.Column(c).MaxWidth(min(w-2*homeCardPad, 380)).Gap(8).Margin(8, 0, 0, 0).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-				if r.Target.Next {
-					ui.Text(c, "下一话 · ").FontSize(fontBody).FontWeight(600).SingleLine().Shrink(0)
-				}
-				ui.Text(c, ch.Name).FontSize(fontBody).SingleLine().MinWidth(0)
-			})
-			ui.Text(c, r.Target.Page).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().Shrink(0)
-		})
-		if r.Target.Bar {
-			ui.Row(c).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
-				ui.Box(c).Grow(r.Target.Pct).Basis(0).Height(3).Background(accent)
-				ui.Box(c).Grow(1 - r.Target.Pct).Basis(0)
-			})
-		}
-	})
-	ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-		label := "继续阅读《" + m.title + "》"
-		if r.Target.Next {
-			label += "下一话，"
-		}
-		label += ch.Name
-		key := entryKey(entryHome, m.id)
-		goOn := ui.ButtonBase(c.Key("continue")).Label(label).Height(ctrlH).Padding(0, 18, 0, 16).Gap(8).Radius(ctrlR).Background(accent).
-			Children(func() {
-				ui.Icon(c, iconPlay).Size(14, 14).TextColor(on)
-				ui.Text(c, "继续阅读").FontSize(fontBody).FontWeight(600).TextColor(on)
-			})
-		goOn.OnClick(func() { a.homeContinue(p, r) })
-		a.entryAt(key, goOn, ctrlR)
-		detail := glassButton(ui.ButtonBase(c.Key("detail")).Label("《"+m.title+"》的详情").Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).
-			Children(func() { ui.Text(c, "详情").FontSize(fontBody).SingleLine() })
-		detail.OnClick(func() { a.openDetailFrom(m, sectionHome) })
-		if len(p.reads) > 1 {
-			a.homeSwitcher(c, p)
-		}
-	})
-}
-
-func (a *app) homeSwitcher(c *ui.Context, p *homePage) {
-	n := len(p.reads)
-	step := func(d int) { p.cur = ((p.cur+d)%n + n) % n }
-	arrow := func(d int, verb string, icon *ui.SVG) {
-		other := p.reads[((p.cur+d)%n+n)%n]
-		label := verb + "：" + other.title
-		b := ui.ButtonBase(c.Key(verb)).Label(label).Tooltip(label).Size(32, 32).Radius(16).Center().
-			Children(func() { ui.Icon(c, icon).Size(16, 16) })
-		if b.Hovered() {
-			b.Background(ui.RGBA(128, 128, 128, 0.2))
-		}
-		b.OnClick(func() { step(d) })
-	}
-	ui.Row(c).Margin(0, 0, 0, 6).AlignItems(ui.Center).Label("也在读").Children(func() {
-		arrow(-1, "上一部", iconBack)
-		ui.Text(c, strconv.Itoa(p.cur%n+1)+"/"+strconv.Itoa(n)).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").
-			MinWidth(28).TextAlign(ui.Center).SingleLine()
-		arrow(1, "下一部", iconChevron)
-	})
-}
-
-func (a *app) homeContinue(p *homePage, r homeRead) {
-	if p.opening != 0 {
-		return
-	}
-	p.opening, p.editing = r.Target.Chapter.ID, false
-	m := a.homeManga(r)
-	a.readChapterByID(m, r.Target.Chapter.ID, entryKey(entryHome, m.id), func() { p.opening = 0 })
-}
-
-func (a *app) homeNothing(c *ui.Context, p *homePage) {
-	t := c.Theme()
-	title, hint := "还没开始读", "在书库里挑一部开始读，读到一半的会出现在这里"
-	if p.anyRead {
-		title, hint = "最近的都读完了", "两周内读过、还没读完的会出现在这里"
-	}
-	eyebrow(c, "继续阅读")
-	ui.Text(c, title).FontSize(fontPage).Bold().SingleLine()
-	ui.Text(c, hint).FontSize(fontBody).TextColor(t.TextMuted).Wrap()
-	ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-		lib := ui.ButtonBase(c.Key("toLibrary")).Label("去书库").Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
-			Children(func() { ui.Text(c, "去书库").FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-		lib.OnClick(func() { a.section = sectionLib })
-		browse := glassButton(ui.ButtonBase(c.Key("toBrowse")).Label("浏览图源").Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).
-			Children(func() { ui.Text(c, "浏览图源").FontSize(fontBody).SingleLine() })
-		browse.OnClick(func() { a.section = sectionBrowse })
-	})
-
 }

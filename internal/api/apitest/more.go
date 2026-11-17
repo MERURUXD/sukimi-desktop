@@ -117,7 +117,12 @@ func (f *Server) recentReads() string {
 		if v, ok := f.Hidden[c.ID]; ok {
 			meta = fmt.Sprintf(`{"key":%q,"value":"%d"}`, HiddenKey, v)
 		}
-		unread := `null`
+		unread, unreadCount := `null`, 0
+		for _, ch := range f.chapters(id) {
+			if !ch.Read {
+				unreadCount++
+			}
+		}
 		if i := slices.IndexFunc(f.chapters(id), func(ch Chapter) bool { return !ch.Read }); i >= 0 {
 			u := f.chapters(id)[i]
 			unread = fmt.Sprintf(`{"id":%d,"name":%q,"pageCount":%d,"user":{"lastPageRead":%d,"lastReadAt":"%d"}}`,
@@ -125,9 +130,9 @@ func (f *Server) recentReads() string {
 		}
 		out = append(out, fmt.Sprintf(`{"id":%d,"name":%q,"pageCount":%d,"user":{"isRead":%t,"lastPageRead":%d,"lastReadAt":"%d"},"meta":[%s],`+
 			`"manga":{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"status":%q,`+
-			`"source":{"id":"%d","displayName":%q},"user":{"inLibrary":%t,"firstUnreadChapter":%s}}}`,
+			`"source":{"id":"%d","displayName":%q},"user":{"inLibrary":%t,"unreadCount":%d,"firstUnreadChapter":%s}}}`,
 			c.ID, c.Name, c.PageCount, c.Read, c.LastPage, r.at, meta,
-			id, m.Title, id, m.Author, cmp.Or(m.Status, "ONGOING"), m.Source, sourceName(m.Source), f.inLibrary(id), unread))
+			id, m.Title, id, m.Author, cmp.Or(m.Status, "ONGOING"), m.Source, sourceName(m.Source), f.inLibrary(id), unreadCount, unread))
 	}
 	return `{"chapters":{"nodes":[` + strings.Join(out, ",") + `]}}`
 }
