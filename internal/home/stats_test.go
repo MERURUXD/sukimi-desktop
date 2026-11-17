@@ -1,6 +1,7 @@
 package home
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -16,12 +17,14 @@ func TestStatsSince(t *testing.T) {
 		now  time.Time
 		want time.Time
 	}{
-		// 2026-11-15 是周日，这一周的周一是 11-09，往前 19 周是 06-29
-		{"周日", time.Date(2026, 11, 15, 22, 0, 0, 0, shanghai), time.Date(2026, 6, 29, 0, 0, 0, 0, shanghai)},
-		{"周一零点", time.Date(2026, 11, 9, 0, 0, 0, 0, shanghai), time.Date(2026, 6, 29, 0, 0, 0, 0, shanghai)},
+		// 2026-11-15 是周日，这一周的周一是 11-09，往前 52 周是 2025-11-10
+		{"周日", time.Date(2026, 11, 15, 22, 0, 0, 0, shanghai), time.Date(2025, 11, 10, 0, 0, 0, 0, shanghai)},
+		{"周一零点", time.Date(2026, 11, 9, 0, 0, 0, 0, shanghai), time.Date(2025, 11, 10, 0, 0, 0, 0, shanghai)},
 		// 中间隔着进、退夏令时，按日历往前数，起点还是周一零点
-		{"跨夏令时", time.Date(2026, 3, 10, 8, 0, 0, 0, ny), time.Date(2025, 10, 27, 0, 0, 0, 0, ny)},
-		{"跨年", time.Date(2027, 1, 2, 12, 0, 0, 0, shanghai), time.Date(2026, 8, 17, 0, 0, 0, 0, shanghai)},
+		{"跨夏令时", time.Date(2026, 3, 10, 8, 0, 0, 0, ny), time.Date(2025, 3, 10, 0, 0, 0, 0, ny)},
+		{"跨年", time.Date(2027, 1, 2, 12, 0, 0, 0, shanghai), time.Date(2025, 12, 29, 0, 0, 0, 0, shanghai)},
+		// 2012 是闰年，12-31 是周一：热力图从 01-02 起，今年读完要从元旦算
+		{"闰年年底的周一", time.Date(2012, 12, 31, 9, 0, 0, 0, shanghai), time.Date(2012, 1, 1, 0, 0, 0, 0, shanghai)},
 	}
 	for _, c := range cases {
 		if got := StatsSince(c.now); got != c.want.Unix() {
@@ -30,26 +33,43 @@ func TestStatsSince(t *testing.T) {
 	}
 }
 
+func dayIndex(s Stats, m time.Month, d int) int {
+	for i := range HeatDays {
+		if day := s.Day(i); day.Month() == m && day.Day() == d {
+			return i
+		}
+	}
+	return -1
+}
+
 func TestSummarizeHeat(t *testing.T) {
 	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Fatal(err)
 	}
 	at := func(m time.Month, d, h, min int) int64 { return time.Date(2026, m, d, h, min, 0, 0, ny).Unix() }
-	// 2026-11-04 是周三：最后一列是 11-02（周一，退夏令时次日）到 11-08，周四起还没到
+	// 2026-11-04 是周三：最后一列是 11-02（周一，退夏令时次日）到 11-08，周四起还没到；第一格是 2025-11-03
 	now := time.Date(2026, 11, 4, 20, 0, 0, 0, ny)
 	last := (HeatWeeks - 1) * 7
 	reads := []StatRead{
-		{1, at(11, 4, 0, 5), true},   // 今天
-		{1, at(11, 4, 23, 59), true}, // 今天
-		{2, at(11, 5, 1, 0), true},   // 时钟快了的未来算今天
-		{2, at(11, 1, 23, 30), true}, // 退夏令时那天（25 小时）的末尾，还是上周日
-		{3, at(11, 1, 0, 30), true},  // 同一天开头
-		{3, at(3, 8, 3, 0), true},    // 进夏令时那天，在窗口外
-		{4, at(11, 3, 12, 0), false}, // 读了没读完：不进热力图
-		{5, 0, true},                 // 没有时间
+		{1, at(11, 4, 0, 5), true},                                // 今天
+		{1, at(11, 4, 23, 59), true},                              // 今天
+		{2, at(11, 5, 1, 0), true},                                // 时钟快了的未来算今天
+		{2, at(11, 1, 23, 30), true},                              // 退夏令时那天（25 小时）的末尾，还是上周日
+		{3, at(11, 1, 0, 30), true},                               // 同一天开头
+		{3, at(3, 8, 3, 0), true},                                 // 进夏令时那天（23 小时）
+		{3, at(3, 8, 23, 30), true},                               // 同一天末尾
+		{4, at(11, 3, 12, 0), false},                              // 读了没读完：不进热力图
+		{5, 0, true},                                              // 没有时间
+		{6, time.Date(2025, 11, 2, 12, 0, 0, 0, ny).Unix(), true}, // 窗口前一天
 	}
 	s := Summarize(reads, now)
+	if got := s.Day(0); got.Year() != 2025 || got.Month() != 11 || got.Day() != 3 || got.Weekday() != time.Monday {
+		t.Errorf("第一格 %v，想要 2025-11-03 周一", got)
+	}
+	if s.Today != last+2 {
+		t.Errorf("今天在第 %d 格，想要 %d", s.Today, last+2)
+	}
 	for _, c := range []struct {
 		name string
 		i    int
@@ -58,6 +78,7 @@ func TestSummarizeHeat(t *testing.T) {
 		{"今天（周三）", last + 2, 3},
 		{"周二只读了一半", last + 1, 0},
 		{"上周日（退夏令时那天）", last - 1, 2},
+		{"进夏令时那天", dayIndex(s, 3, 8), 2},
 		{"周四还没到", last + 3, -1},
 		{"周日还没到", last + 6, -1},
 		{"第一格", 0, 0},
@@ -66,12 +87,32 @@ func TestSummarizeHeat(t *testing.T) {
 			t.Errorf("%s：第 %d 格 %d，想要 %d", c.name, c.i, got, c.want)
 		}
 	}
-	// 进夏令时那天的一格：窗口从 2026-06-22 起，三月的不算
-	if !s.Any {
-		t.Error("窗口里有记录")
+	if s.Done(0) != 7 || s.Done(last) != 3 {
+		t.Errorf("一年读完 %d、本周 %d，想要 7、3", s.Done(0), s.Done(last))
 	}
-	if got := Summarize(nil, now); got.Any || got.Streak != 0 || got.WeekDone != 0 {
+	if got := Summarize(nil, now); got.Any || got.Streak != 0 || got.WeekDone != 0 || got.Longest != 0 {
 		t.Errorf("没有记录 %+v", got)
+	}
+}
+
+func TestSummarizeDayWorks(t *testing.T) {
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	at := func(d, h int) int64 { return time.Date(2026, 11, d, h, 0, 0, 0, loc).Unix() }
+	now := time.Date(2026, 11, 18, 21, 0, 0, 0, loc)
+	s := Summarize([]StatRead{
+		{1, at(17, 9), true},
+		{2, at(17, 10), true},
+		{2, at(17, 11), true},
+		{3, at(17, 12), true},
+		{4, at(17, 13), false}, // 没读完不算这天读的作品
+	}, now)
+	want := []WorkCount{{Manga: 2, N: 2}, {Manga: 3, N: 1}, {Manga: 1, N: 1}}
+	got := s.Works[s.Today-1]
+	if !slices.EqualFunc(got, want, func(a, b WorkCount) bool { return a.Manga == b.Manga && a.N == b.N }) {
+		t.Errorf("昨天的作品 %+v，想要话多的在前、同数时后读的在前 %+v", got, want)
+	}
+	if len(s.Works[s.Today]) != 0 {
+		t.Errorf("今天没读 %+v", s.Works[s.Today])
 	}
 }
 
@@ -88,35 +129,65 @@ func TestSummarizeWeekCounts(t *testing.T) {
 		{4, at(8, 23), true},  // 上周日
 		{1, at(10, 9), true},
 	}, now)
-	if s.WeekDone != 4 || s.WeekWorks != 3 {
-		t.Errorf("本周读完 %d 话、读过 %d 部，想要 4、3", s.WeekDone, s.WeekWorks)
+	if s.WeekDone != 4 || !slices.Equal(s.WeekWorks, []int{1, 3, 2}) {
+		t.Errorf("本周读完 %d 话、读过 %v，想要 4、最近读的在前 [1 3 2]", s.WeekDone, s.WeekWorks)
 	}
-	sum := 0
-	for _, n := range s.Heat[(HeatWeeks-1)*7:] {
-		sum += max(n, 0)
-	}
-	if sum != s.WeekDone {
+	if sum := s.Done((HeatWeeks - 1) * 7); sum != s.WeekDone {
 		t.Errorf("最后一列合计 %d，本周读完 %d", sum, s.WeekDone)
 	}
-	if s.MonthDone != 5 || s.Month != time.November || s.Footer() != "近 20 周 · 11 月读完 5 话" {
-		t.Errorf("本月 %d 月 %d 话，底下的字 %q", s.Month, s.MonthDone, s.Footer())
+	if s.MonthDone != 5 || s.Month != time.November {
+		t.Errorf("本月 %d 月 %d 话", s.Month, s.MonthDone)
 	}
 }
 
-func TestSummarizeMonthFooter(t *testing.T) {
+func TestSummarizeMonthAndLastMonth(t *testing.T) {
 	loc, _ := time.LoadLocation("Asia/Shanghai")
-	// 12-02 是周三：上个月最后两天在同一列，不算本月
-	now := time.Date(2026, 12, 2, 10, 0, 0, 0, loc)
-	s := Summarize([]StatRead{
-		{1, time.Date(2026, 12, 1, 0, 0, 0, 0, loc).Unix(), true},
-		{1, time.Date(2026, 11, 30, 23, 59, 0, 0, loc).Unix(), true},
-		{2, time.Date(2026, 12, 2, 8, 0, 0, 0, loc).Unix(), false},
-	}, now)
-	if got := s.Footer(); got != "近 20 周 · 12 月读完 1 话" {
-		t.Errorf("底下的字 %q", got)
+	day := func(y int, m time.Month, d int) int64 { return time.Date(y, m, d, 20, 0, 0, 0, loc).Unix() }
+	cases := []struct {
+		name            string
+		now             time.Time
+		reads           []StatRead
+		month, prevSame int
+	}{
+		// 12-02 是周三：上个月最后两天在同一列，不算本月
+		{"月初", time.Date(2026, 12, 2, 23, 0, 0, 0, loc), []StatRead{
+			{1, day(2026, 12, 1), true}, {1, day(2026, 11, 30), true}, {2, day(2026, 12, 2), false},
+			{1, day(2026, 11, 1), true}, {1, day(2026, 11, 2), true}, {1, day(2026, 11, 3), true},
+		}, 1, 2},
+		// 1 月比去年 12 月
+		{"跨年", time.Date(2027, 1, 10, 9, 0, 0, 0, loc), []StatRead{
+			{1, day(2027, 1, 3), true}, {1, day(2026, 12, 10), true}, {1, day(2026, 12, 11), true},
+		}, 1, 1},
+		// 3-31 比 2 月：2 月没有 31 日，整个 2 月都算同期，3 月的不算
+		{"上月没有这一天", time.Date(2026, 3, 31, 9, 0, 0, 0, loc), []StatRead{
+			{1, day(2026, 2, 28), true}, {1, day(2026, 2, 1), true}, {1, day(2026, 3, 1), true}, {1, day(2026, 1, 31), true},
+		}, 1, 2},
+		{"上月同一日之后的不算", time.Date(2026, 11, 15, 9, 0, 0, 0, loc), []StatRead{
+			{1, day(2026, 10, 15), true}, {1, day(2026, 10, 16), true}, {1, day(2026, 10, 1), false},
+		}, 0, 1},
 	}
-	if s.WeekDone != 2 {
-		t.Errorf("本周读完 %d，想要 2（周一 11-30 也是本周）", s.WeekDone)
+	for _, c := range cases {
+		s := Summarize(c.reads, c.now)
+		if s.MonthDone != c.month || s.PrevSame != c.prevSame {
+			t.Errorf("%s：本月 %d、上月同期 %d，想要 %d、%d", c.name, s.MonthDone, s.PrevSame, c.month, c.prevSame)
+		}
+	}
+}
+
+func TestSummarizeYear(t *testing.T) {
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	day := func(y int, m time.Month, d int) int64 { return time.Date(y, m, d, 20, 0, 0, 0, loc).Unix() }
+	s := Summarize([]StatRead{
+		{1, day(2026, 1, 1), true}, {1, day(2026, 1, 20), true}, {1, day(2026, 6, 1), true},
+		{1, day(2026, 6, 2), false}, {1, day(2025, 12, 31), true},
+	}, time.Date(2026, 11, 15, 9, 0, 0, 0, loc))
+	if s.YearDone != 3 || s.YearMonths != [12]int{2, 0, 0, 0, 0, 1} {
+		t.Errorf("今年 %d 话，逐月 %v", s.YearDone, s.YearMonths)
+	}
+	// 热力图从 2012-01-02 起，元旦读的只进今年
+	s = Summarize([]StatRead{{1, day(2012, 1, 1), true}, {1, day(2012, 1, 2), true}}, time.Date(2012, 12, 31, 9, 0, 0, 0, loc))
+	if s.YearDone != 2 || s.Done(0) != 1 {
+		t.Errorf("闰年年底：今年 %d、热力图 %d，想要 2、1", s.YearDone, s.Done(0))
 	}
 }
 
@@ -149,8 +220,43 @@ func TestSummarizeStreak(t *testing.T) {
 		all = append(all, StatRead{1, time.Date(2026, 11, 15-i, 12, 0, 0, 0, loc).Unix(), true})
 	}
 	s := Summarize(all, now)
-	if want := (HeatWeeks-1)*7 + 7; s.Streak != want {
-		t.Errorf("天天读：连续 %d 天，想要 %d（周日是最后一列第 7 格）", s.Streak, want)
+	if want := (HeatWeeks-1)*7 + 7; s.Streak != want || s.Longest != want || s.LongestEnd != s.Today {
+		t.Errorf("天天读：连续 %d 天、最长 %d 天到第 %d 格，想要 %d（周日是最后一列第 7 格）", s.Streak, s.Longest, s.LongestEnd, want)
+	}
+}
+
+func TestSummarizeLongest(t *testing.T) {
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	day := func(m time.Month, d int) int64 { return time.Date(2026, m, d, 20, 0, 0, 0, loc).Unix() }
+	var reads []StatRead
+	for d := 1; d <= 5; d++ {
+		reads = append(reads, StatRead{1, day(3, d), true}, StatRead{1, day(8, 10+d), true})
+	}
+	reads = append(reads, StatRead{1, day(8, 16), false}) // 没读完接不上
+	s := Summarize(reads, time.Date(2026, 11, 15, 9, 0, 0, 0, loc))
+	if end := s.Day(s.LongestEnd); s.Longest != 5 || end.Month() != 8 || end.Day() != 15 {
+		t.Errorf("最长 %d 天，到 %v；想要 5 天、并列取较晚的到 8-15", s.Longest, end)
+	}
+}
+
+func TestSummarizeTop(t *testing.T) {
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	now := time.Date(2026, 11, 15, 9, 0, 0, 0, loc)
+	ago := func(d int) int64 { return now.AddDate(0, 0, -d).Unix() }
+	s := Summarize([]StatRead{
+		{1, ago(0), true}, {1, ago(29), true}, // 第 30 天（含今天）还算
+		{2, ago(30), true}, {2, ago(30), true}, {2, ago(31), true}, // 30 天前的不算
+		{3, ago(3), true}, {3, ago(4), true},
+		{4, ago(1), true},
+		{5, ago(2), true},
+		{6, ago(2), false},
+	}, now)
+	ids := make([]int, len(s.Top))
+	for i, w := range s.Top {
+		ids[i] = w.Manga
+	}
+	if !slices.Equal(ids, []int{1, 3, 4, 5}) || s.TopWorks != 4 || s.Top[1].N != 2 {
+		t.Errorf("近 30 天 %+v，共 %d 部；想要 1、3（同数后读的在前）、4、5", s.Top, s.TopWorks)
 	}
 }
 

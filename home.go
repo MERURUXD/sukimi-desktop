@@ -8,18 +8,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
-)
-
-const (
-	homeReads    = 4
-	homeBannerH  = 440 // 不含 homeFade
-	homeBannerHN = 400
-	homeFade     = 80
-	homeArtW     = 330
-	homeArtWN    = 300
-	homeTextW    = 460
-	homeBarW     = 380
 )
 
 type homePage struct {
@@ -37,22 +25,23 @@ type homePage struct {
 	opening int
 	seed    string
 	batch   int
-	wide    bool    // 上一帧模块区是否双列，页头高度据此联动
-	barW    float32 // 窄窗口收短以避免与右上角封面重叠
-	keys    []string
-	editing bool // 仅当前停留有效，离开首页即重置
+	editing bool     // 仅当前停留有效，离开首页即重置
+	ctrlY   float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
+	adding  bool     // 添加小组件面板开着
+	shown   []string // 本帧画出来的卡片，挪位按它找相邻的
+	addAt   ui.Rect
 	week    homeWeek
 	stats   homeStats
-	list    ui.ListState
 	scroll  ui.ScrollState
 }
 
 // 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
 type homeRead struct {
 	home.Reading
-	title, cover, source string
-	meta                 string
-	at                   int64
+	title, cover, source       string
+	author, sourceName, status string
+	unread                     int
+	at                         int64
 }
 
 func (a *app) openHome() *homePage {
@@ -74,12 +63,6 @@ func (a *app) openHome() *homePage {
 	}
 	// 单次运行内保持同一种子（网页版每次打开页面换种子）
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36)}
-	p.list.Key = func(i int) any {
-		if i < len(p.keys) {
-			return p.keys[i]
-		}
-		return i
-	}
 	a.homePage = p
 	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
 	a.loadHome(p)
@@ -177,7 +160,7 @@ func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 		}
 		p.reads = append(p.reads, homeRead{
 			Reading: x, title: mg.Title, cover: deref(mg.ThumbnailUrl), source: source, at: x.Chapter.LastReadAt,
-			meta: joinDot(deref(mg.Author), sourceName, mangaStatus[mg.Status]),
+			author: deref(mg.Author), sourceName: sourceName, status: mangaStatus[mg.Status], unread: mg.User.UnreadCount,
 		})
 	}
 	// 刷新后跟随此前正在看的作品，即使排序位置已前移
@@ -199,247 +182,49 @@ func (a *app) homeView(c *ui.Context) {
 	p := a.openHome()
 	a.syncHomeHide()
 	box := ui.Box(c).Grow(1)
-	w := box.LayoutBounds().W - pageLeft - shelfRight
-	cols := 1
-	if w >= 2*homeColMin+homeColGap {
-		cols = 2
-	}
-	p.wide = cols == 2
-	artW := float32(homeArtW)
-	if !p.wide {
-		artW = homeArtWN
-	}
-	p.barW = min(homeBarW, max(box.LayoutBounds().W-artW-24-pageLeft, 200))
-	rows := a.homeRows(p, max(w, 0), cols)
-	type item struct {
-		key  string
-		view func()
-	}
-	items := []item{{"head", func() {
-		ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Children(func() {
-			pageTitle(c, "首页", "")
-			a.homeHero(c, p)
-			if p.editing {
-				homeEditHint(c)
-			}
-		})
-	}}}
-	for _, r := range rows {
-		items = append(items, item{r.key, func() { a.homeRowView(c, p, r, cols) }})
-	}
-	if hidden := a.homeLayout().Hidden; p.editing && len(hidden) > 0 {
-		items = append(items, item{"hidden", func() { a.homeHiddenRow(c, hidden) }})
-	}
-	items = append(items, item{"foot", func() { a.homeEditBar(c, p) }})
-	p.keys = p.keys[:0]
-	for _, it := range items {
-		p.keys = append(p.keys, it.key)
-	}
+	full := max(box.LayoutBounds().W-pageLeft-shelfRight, 0)
+	cards, gridH := a.homeCards(p, full)
 	box.Children(func() {
-		ui.List(c, &p.list, len(items), func(i int) { items[i].view() }).TrackScroll(&p.scroll).Fill()
-	})
-}
-
-func (a *app) homeHero(c *ui.Context, p *homePage) {
-	t := c.Theme()
-	ui.Column(c).Margin(28, 0, 0, 0).MaxWidth(homeTextW).Gap(8).Children(func() {
-		r, ok := p.current()
-		switch {
-		case ok:
-			a.homeReading(c, p, r)
-			// 刷新失败时仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
-			if p.err != "" {
-				ui.Row(c).Gap(10).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, p.err).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
-					if softButton(c, "重试").Clicked() {
-						a.loadHome(p)
-					}
-				})
-			}
-		case a.homeHidePending() && p.loaded && !a.busy && !a.marksLoading(marks.NSFW):
-			what := "NSFW 标记没读到"
-			if !a.libraryLoaded {
-				what = "书库没载入"
-			}
-			ui.Text(c, what+"，开着「隐藏 NSFW 内容」时先不列作品").FontSize(fontBody).TextColor(t.Danger).Wrap()
-			if softButton(c, "重试").Clicked() {
-				if a.libraryLoaded {
-					a.loadMarks(marks.NSFW)
-				} else {
-					a.loadLibrary()
-				}
-			}
-		case (!p.loaded || a.homeHidePending()) && p.err == "":
-			ui.Box(c).Height(160).Center().Children(func() { ui.Spinner(c) })
-		case p.err != "":
-			ui.Text(c, p.err).FontSize(fontBody).TextColor(t.Danger).Wrap()
-			if softButton(c, "重试").Clicked() {
-				a.loadHome(p)
-			}
-		default:
-			a.homeNothing(c, p)
-		}
-	})
-}
-
-func eyebrow(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(c.Theme().TextMuted).SingleLine()
-}
-
-func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead) {
-	t := c.Theme()
-	m := a.homeManga(r)
-	ch := r.Target.Chapter
-	eyebrow(c, "继续阅读 · "+home.Ago(r.at, a.now.Unix())+"读过")
-	ui.Text(c, m.title).FontSize(fontPage).Bold().SingleLine().MinWidth(0)
-	if r.meta != "" {
-		ui.Text(c, r.meta).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
-	}
-	accent, on := coverAccent(m, t)
-	ui.Column(c).MaxWidth(p.barW).Gap(8).Margin(8, 0, 0, 0).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-				if r.Target.Next {
-					ui.Text(c, "下一话 · ").FontSize(fontBody).FontWeight(600).SingleLine().Shrink(0)
-				}
-				ui.Text(c, ch.Name).FontSize(fontBody).SingleLine().MinWidth(0)
+		ui.Scroll(c).TrackScroll(&p.scroll).Fill().Children(func() {
+			ui.Column(c).Padding(shelfTop, shelfRight, homeBottom, pageLeft).Children(func() {
+				a.homeTitle(c, p)
+				a.homeNotice(c, p)
+				a.homeGrid(c, p, cards, gridH)
 			})
-			ui.Text(c, r.Target.Page).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().Shrink(0)
-		})
-		if r.Target.Bar {
-			ui.Row(c).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
-				ui.Box(c).Grow(r.Target.Pct).Basis(0).Height(3).Background(accent)
-				ui.Box(c).Grow(1 - r.Target.Pct).Basis(0)
-			})
-		}
-	})
-	ui.Row(c).Gap(10).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-		label := "继续阅读《" + m.title + "》"
-		if r.Target.Next {
-			label += "下一话，"
-		}
-		label += ch.Name
-		key := entryKey(entryHome, m.id)
-		goOn := ui.ButtonBase(c.Key("continue")).Label(label).Height(ctrlH).Padding(0, 18, 0, 16).Gap(8).Radius(ctrlR).Background(accent).
-			Children(func() {
-				ui.Icon(c, iconPlay).Size(14, 14).TextColor(on)
-				ui.Text(c, "继续阅读").FontSize(fontBody).FontWeight(600).TextColor(on)
-			})
-		goOn.OnClick(func() { a.homeContinue(p, r) })
-		a.entryAt(key, goOn, ctrlR)
-		detail := glassButton(ui.ButtonBase(c.Key("detail")).Label("《"+m.title+"》的详情").Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).
-			Children(func() { ui.Text(c, "详情").FontSize(fontBody).SingleLine() })
-		detail.OnClick(func() { a.openDetailFrom(m, sectionHome) })
-		if len(p.reads) > 1 {
-			a.homeSwitcher(c, p)
-		}
-	})
-}
-
-func (a *app) homeSwitcher(c *ui.Context, p *homePage) {
-	n := len(p.reads)
-	step := func(d int) { p.cur = ((p.cur+d)%n + n) % n }
-	arrow := func(d int, verb string, icon *ui.SVG) {
-		other := p.reads[((p.cur+d)%n+n)%n]
-		label := verb + "：" + other.title
-		b := ui.ButtonBase(c.Key(verb)).Label(label).Tooltip(label).Size(32, 32).Radius(16).Center().
-			Children(func() { ui.Icon(c, icon).Size(16, 16) })
-		if b.Hovered() {
-			b.Background(ui.RGBA(128, 128, 128, 0.2))
-		}
-		b.OnClick(func() { step(d) })
-	}
-	ui.Row(c).Margin(0, 0, 0, 6).AlignItems(ui.Center).Label("也在读").Children(func() {
-		arrow(-1, "上一部", iconBack)
-		ui.Text(c, strconv.Itoa(p.cur%n+1)+"/"+strconv.Itoa(n)).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").
-			MinWidth(28).TextAlign(ui.Center).SingleLine()
-		arrow(1, "下一部", iconChevron)
-	})
-}
-
-func (a *app) homeContinue(p *homePage, r homeRead) {
-	if p.opening != 0 {
-		return
-	}
-	p.opening, p.editing = r.Target.Chapter.ID, false
-	m := a.homeManga(r)
-	a.readChapterByID(m, r.Target.Chapter.ID, entryKey(entryHome, m.id), func() { p.opening = 0 })
-}
-
-func (a *app) homeNothing(c *ui.Context, p *homePage) {
-	t := c.Theme()
-	title, hint := "还没开始读", "在书库里挑一部开始读，读到一半的会出现在这里"
-	if p.anyRead {
-		title, hint = "最近的都读完了", "两周内读过、还没读完的会出现在这里"
-	}
-	eyebrow(c, "继续阅读")
-	ui.Text(c, title).FontSize(fontPage).Bold().SingleLine()
-	ui.Text(c, hint).FontSize(fontBody).TextColor(t.TextMuted).Wrap()
-	ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-		lib := ui.ButtonBase(c.Key("toLibrary")).Label("去书库").Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
-			Children(func() { ui.Text(c, "去书库").FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-		lib.OnClick(func() { a.section = sectionLib })
-		browse := glassButton(ui.ButtonBase(c.Key("toBrowse")).Label("浏览图源").Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).
-			Children(func() { ui.Text(c, "浏览图源").FontSize(fontBody).SingleLine() })
-		browse.OnClick(func() { a.section = sectionBrowse })
-	})
-}
-
-func (a *app) homeBackdrop(c *ui.Context, w float32) {
-	// 背景比前景先画：隐藏设置刚变时在这里就重筛，免得刚藏起来的那部封面在背景里留一帧
-	a.syncHomeHide()
-	p := a.homePage
-	r, ok := p.current()
-	if !ok || w <= 0 {
-		return
-	}
-	m := a.homeManga(r)
-	img := a.cover(m)
-	if img == nil {
-		return
-	}
-	bannerH, artW, sideEnd := float32(homeBannerH), float32(homeArtW), float32(0.66)
-	if !p.wide {
-		bannerH, artW, sideEnd = homeBannerHN, homeArtWN, 0.72
-	}
-	bandH := bannerH + homeFade
-	top := -p.scroll.Y
-	if top+bandH <= 0 {
-		return
-	}
-	base := c.Theme().Background
-	tone := func(alpha float32) ui.Color {
-		k := base
-		k.A = uint8(alpha * 255)
-		return k
-	}
-	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
-		ui.Box(c).Absolute().Top(top).Left(0).Right(0).Height(bandH).Clip().IgnoreInput(true).Children(func() {
-			// 在 1/4 缩小盒中做模糊再放大，将每帧模糊位图开销降至 1/16
-			bw, bh := 1.2*w/homeBlurShrink, 1.6*bandH/homeBlurShrink
-			ui.Box(c).Absolute().Left(w/2-bw/2).Top(bandH/2-bh/2).Size(bw, bh).
-				Transform(ui.Scaling(homeBlurShrink, homeBlurShrink)).Blur(64 / homeBlurShrink).Opacity(0.95).
-				Children(func() { ui.Image(c, img).Fill().Fit(ui.Cover) })
-			// 用着色器在 GPU 乘透明梯度而不用渐变遮罩：后者会按像素小数偏移键在 CPU 每帧重绘遮罩并上传纹理，
-			// 滚动时每帧增耗近 10ms（见 TestHomeScrollKeepsHeroMask）
-			ui.Box(c).Absolute().Top(0).Right(0).Size(artW, bannerH).Effect(homeArtFade.Effect(shader.Options{})).
-				Children(func() { a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false) })
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-				{Color: tone(0.5), At: 0}, {Color: tone(0.42), At: 0.4}, {Color: tone(0), At: sideEnd}}})
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: tone(0), At: 0}, {Color: tone(0), At: (bannerH - 200) / bandH}, {Color: base, At: 1}}})
 		})
 	})
 }
 
-const homeBlurShrink = 4
+const homeBottom = 72
 
-var homeArtFade = shader.MustCompile(`package main
-
-func ColorEffect(pos vec2, color vec4) vec4 {
-	s := rectSize()
-	ax := clamp(pos.x/(0.34*s.x), 0, 1)
-	ay := clamp((s.y-pos.y)/(0.42*s.y), 0, 1)
-	return color * (ax * ay)
+// homeNotice 放整页共有的状态：卡片可以被移除，这些提示不能跟着某张卡走。
+func (a *app) homeNotice(c *ui.Context, p *homePage) {
+	t := c.Theme()
+	msg, retry := "", func() {}
+	switch {
+	case a.homeHidePending() && p.loaded && !a.busy && !a.marksLoading(marks.NSFW):
+		what := "NSFW 标记没读到"
+		if !a.libraryLoaded {
+			what = "书库没载入"
+		}
+		msg = what + "，开着「隐藏 NSFW 内容」时先不列作品"
+		retry = func() {
+			if a.libraryLoaded {
+				a.loadMarks(marks.NSFW)
+			} else {
+				a.loadLibrary()
+			}
+		}
+	case p.err != "":
+		// 刷新失败时卡片里仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
+		msg, retry = p.err, func() { a.loadHome(p) }
+	default:
+		return
+	}
+	ui.Row(c).Gap(10).Margin(0, 0, homeTitleGap, 0).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, msg).FontSize(fontBody).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
+		if softButton(c, "重试").Clicked() {
+			retry()
+		}
+	})
 }
-`)

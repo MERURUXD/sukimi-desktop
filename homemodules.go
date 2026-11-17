@@ -2,29 +2,39 @@ package main
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
-	"strings"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
+// 卡片的实底色；继续阅读铺模糊封面（bare），不用这个底。
+func homeCardColor(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return ui.Hex("#212121")
+	}
+	return ui.Hex("#fafafa")
+}
+
 const (
-	homeColMin = 420
-	homeColGap = 48
-	homeRowGap = 56
-	homeTiles  = 3
+	homeCardPad  = 20
+	homeHeadGap  = 18
+	homeTitleGap = 24
 )
 
 type homeModule struct {
 	id, title string
-	span      home.Span
+	span      home.Span // 默认宽度，用户可在编辑首页里改
 	off       bool
+	bare      bool // 卡片自己画底（继续阅读的模糊封面），不套实底和标题行
 	block     func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
 }
 
+// w 是卡片内容区的实际宽度，各模块按它分档排版。
 type homeBlock struct {
 	meta   string
 	action func(c *ui.Context)
@@ -32,6 +42,7 @@ type homeBlock struct {
 }
 
 var homeModules = []homeModule{
+	{id: "continue", title: "继续阅读", span: home.Full, bare: true, block: (*app).continueBlock},
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
 	// 与 week 共用更新数据，默认隐藏避免首页出现两个整宽大模块
 	{id: "month", title: "本月更新", span: home.Full, off: true, block: (*app).monthBlock},
@@ -42,107 +53,68 @@ var homeModules = []homeModule{
 	{id: "downloads", title: "下载", span: home.Half, block: (*app).downloadsBlock},
 }
 
-func homeModuleIDs() []string {
-	ids := make([]string, len(homeModules))
-	for i, m := range homeModules {
-		ids[i] = m.id
-	}
-	return ids
-}
-
-func homeDefaults() home.Layout {
-	l := home.Layout{Order: homeModuleIDs()}
+func homeDefaults() home.Default {
+	d := home.Default{Span: map[string]home.Span{}}
 	for _, m := range homeModules {
+		d.Order = append(d.Order, m.id)
+		d.Span[m.id] = m.span
 		if m.off {
-			l.Hidden = append(l.Hidden, m.id)
+			d.Hidden = append(d.Hidden, m.id)
 		}
 	}
-	return l
+	return d
 }
 
 func homeModuleByID(id string) homeModule {
 	return homeModules[slices.IndexFunc(homeModules, func(m homeModule) bool { return m.id == id })]
 }
 
-type homeRow struct {
-	key    string
-	mods   []homeModule
-	blocks []homeBlock
+type homeCard struct {
+	mod   homeModule
+	cell  home.Cell
+	block homeBlock
+	empty bool // 只在编辑模式里露出来的空模块
 }
 
-func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
+func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 	l := a.homeLayout()
-	half := w
-	if cols == 2 {
-		half = (w - homeColGap) / 2
-	}
-	blocks := map[string]homeBlock{}
+	def := homeDefaults()
+	span := func(id string) home.Span { return l.SpanOf(def, id) }
+	vis := l.Visible()
 	var ids []string
-	for _, id := range l.Order {
-		if slices.Contains(l.Hidden, id) {
-			continue
-		}
+	blocks := map[string]homeCard{}
+	for _, id := range vis {
 		m := homeModuleByID(id)
-		mw := w
-		if m.span == home.Half {
-			mw = half
+		inner := full
+		if span(id) == home.Half {
+			inner = home.HalfW(full)
 		}
-		b, ok := m.block(a, p, mw)
-		if !ok && p.editing {
-			// 编辑态下空模块仍占位，否则如下载队列等平时为空的模块无法调整顺序或隐藏
-			b, ok = homeBlock{body: homeEmptyBody}, true
+		if !m.bare {
+			inner -= 2 * homeCardPad
 		}
-		if ok {
-			blocks[id] = b
-			ids = append(ids, id)
-		}
-	}
-	span := func(id string) home.Span { return homeModuleByID(id).span }
-	var rows []homeRow
-	for _, r := range home.Pack(ids, span, cols) {
-		row := homeRow{key: strings.Join(r, "+")}
-		for _, id := range r {
-			row.mods = append(row.mods, homeModuleByID(id))
-			row.blocks = append(row.blocks, blocks[id])
-		}
-		rows = append(rows, row)
-	}
-	return rows
-}
-
-func (a *app) homeRowView(c *ui.Context, p *homePage, r homeRow, cols int) {
-	row := ui.Row(c).Gap(homeColGap).Padding(homeRowGap, shelfRight, 0, pageLeft).AlignItems(ui.Start)
-	if p.editing {
-		// 等高以对齐编辑态淡底
-		row.AlignItems(ui.Stretch)
-	}
-	row.Children(func() {
-		for i, m := range r.mods {
-			a.homeModuleView(c, p, m, r.blocks[i])
-		}
-		if cols == 2 && len(r.mods) == 1 && r.mods[0].span == home.Half {
-			ui.Box(c).Grow(1).Basis(0)
-		}
-	})
-}
-
-func (a *app) homeModuleView(c *ui.Context, p *homePage, m homeModule, b homeBlock) {
-	ui.Column(c.Key(m.id)).Grow(1).Basis(0).MinWidth(0).Gap(18).Children(func() {
-		homeEditFill(c, p.editing)
-		var right func()
-		if b.action != nil || p.editing {
-			right = func() {
-				if b.action != nil {
-					b.action(c)
-				}
-				if p.editing {
-					a.homeEditButtons(c, m)
-				}
+		b, ok := m.block(a, p, max(inner, 0))
+		card := homeCard{mod: m, block: b}
+		if !ok {
+			if !p.editing {
+				continue
 			}
+			// 编辑态下空模块仍占位，否则如下载队列等平时为空的模块无法调整顺序或移除
+			card.block, card.empty = homeBlock{body: homeEmptyBody(m)}, true
 		}
-		sectionHead(c, m.title, b.meta, right).MinHeight(ctrlH)
-		b.body(c)
-	})
+		blocks[id] = card
+		ids = append(ids, id)
+	}
+	cells, h := home.Place(ids, span, full)
+	out := make([]homeCard, len(cells))
+	for i, cell := range cells {
+		k := blocks[cell.ID]
+		k.cell = cell
+		if k.mod.bare && k.empty {
+			k.mod.bare = false
+		}
+		out[i] = k
+	}
+	return out, h
 }
 
 func homeAllButton(c *ui.Context, key, label string, onClick func()) {
@@ -168,16 +140,72 @@ type homeTile struct {
 	order  int
 }
 
-func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, cols int) {
-	ui.Row(c).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
-		for i := range cols {
-			if i >= len(tiles) {
-				ui.Box(c).Grow(1).Basis(0)
-				continue
+// 封面行只排一行，封面由行高定：正文 250 减书名和小字两行 46，封面最高 204 × 153。
+const (
+	homeTileMaxW = 153
+	homeTileGap  = 16
+)
+
+// 让封面不超过 homeTileMaxW 宽的最少张数；w 是卡片内容区宽。
+func homeTileCount(w float32) int {
+	return max(1, int(math.Ceil(float64((w+homeTileGap)/(homeTileMaxW+homeTileGap)))))
+}
+
+func homeTileWidth(w float32, n int) float32 {
+	return (w - homeTileGap*float32(n-1)) / float32(n)
+}
+
+var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEase}
+
+// batch 只有随机推荐用：换批时整排换 key，旧的逐张淡出下沉，等它们走完新的再逐张浮上来。
+func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, n int, w float32, batch int) {
+	tw := homeTileWidth(w, n)
+	swap := module == "random" && !c.Preferences().ReduceMotion
+	ui.Row(c).Gap(homeTileGap).AlignItems(ui.Start).Children(func() {
+		for i, x := range tiles {
+			slot := module + ":" + strconv.Itoa(x.m.id)
+			if module == "random" {
+				slot = module + "#" + strconv.Itoa(batch) + ":" + strconv.Itoa(x.m.id)
 			}
-			a.homeTileView(c, module+":"+strconv.Itoa(tiles[i].m.id), tiles[i])
+			tile := a.homeCoverTile(c, slot, x, tw)
+			if swap {
+				an := homeSwapAnim
+				an.Delay = time.Duration(i) * 30 * time.Millisecond
+				away := &ui.Motion{Y: 8}
+				// Colors 只为把位置和尺寸排除在外：改窗口宽时封面直接到位，不带错开延迟
+				tile.Transition(ui.ElementTransition{Animation: &an, Enter: away, Exit: away, AfterExits: true, Colors: true})
+			}
 		}
 	})
+}
+
+func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) ui.Element {
+	t := c.Theme()
+	m := x.m
+	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
+	tile := ui.Column(c.Key(slot)).Label(m.title).Gap(8).Width(w).Shrink(0).Focusable()
+	hover := tile.Hovered()
+	var from ui.Rect
+	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) }
+	menuOn := a.rowMenu(tile, slot, m.title+" 的操作", func() []menuItem { return a.homeTileMenu(m, open) })
+	tile.Children(func() {
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
+			if img := a.cover(m); img != nil {
+				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover || menuOn || tile.FocusWithin())
+			}
+		})
+		if hover || menuOn {
+			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
+		}
+		from = cover.Bounds()
+		a.flyingTo(m, false, slot, cover)
+		ui.Column(c).Gap(2).MinWidth(0).Children(func() {
+			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
+			ui.Text(c, x.sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		})
+	})
+	tile.OnClick(open)
+	return tile
 }
 
 func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
@@ -273,8 +301,8 @@ func (a *app) homeWork(p *homePage, m *manga) home.Work {
 		Visible: home.Visible(m.read, hiddenAt(m.readHides, p.user))}
 }
 
-// 排除页头轮播中已展示的作品，避免重复。
-func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
+// 排除继续阅读和也在读里已有的作品，避免重复。
+func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	now := a.now.Unix()
 	shown := map[int]bool{}
 	for _, r := range p.reads {
@@ -285,13 +313,14 @@ func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
 		return homeBlock{}, false
 	}
 	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(y.read, x.read) })
-	tiles := make([]homeTile, 0, homeTiles)
-	for _, m := range works[:min(homeTiles, len(works))] {
+	n := homeTileCount(w)
+	tiles := make([]homeTile, 0, n)
+	for _, m := range works[:min(n, len(works))] {
 		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, home.Elapsed(now-m.read)+"没看")})
 	}
 	return homeBlock{
 		meta: "读到一半、" + strconv.Itoa(home.StaleDays) + " 天没打开",
-		body: func(c *ui.Context) { a.homeTileRow(c, "stale", tiles, homeTiles) },
+		body: func(c *ui.Context) { a.homeTileRow(c, "stale", tiles, n, w, 0) },
 	}, true
 }
 
@@ -302,10 +331,10 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	}
 	times := a.markTimes(marks.Later)
 	slices.SortStableFunc(items, func(x, y *manga) int { return cmp.Compare(times[y.id], times[x.id]) })
-	cols := tileCols(w)
+	n := homeTileCount(w)
 	now := a.now.Unix()
-	tiles := make([]homeTile, 0, cols)
-	for _, m := range items[:min(cols, len(items))] {
+	tiles := make([]homeTile, 0, n)
+	for _, m := range items[:min(n, len(items))] {
 		tiles = append(tiles, homeTile{m: m, sub: home.Ago(times[m.id], now) + "加的"})
 	}
 	return homeBlock{
@@ -317,16 +346,18 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 				a.shelfList.ScrollTo(0, ui.Start)
 			})
 		},
-		body: func(c *ui.Context) { a.homeTileRow(c, "later", tiles, cols) },
+		body: func(c *ui.Context) { a.homeTileRow(c, "later", tiles, n, w, 0) },
 	}, true
 }
 
-func (a *app) randomBlock(p *homePage, _ float32) (homeBlock, bool) {
+func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	works := a.homeWorks(func(m *manga) bool { return home.NotStarted(a.homeWork(p, m)) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}
-	picked := home.PickBatch(works, homeTiles, p.seed+":random", p.batch, func(m *manga) int { return m.id })
+	n := homeTileCount(w)
+	batch := p.batch
+	picked := home.PickBatch(works, n, p.seed+":random", batch, func(m *manga) int { return m.id })
 	tiles := make([]homeTile, len(picked))
 	for i, m := range picked {
 		sub := m.sourceName
@@ -337,9 +368,9 @@ func (a *app) randomBlock(p *homePage, _ float32) (homeBlock, bool) {
 	}
 	b := homeBlock{
 		meta: "书库里还没开始读的",
-		body: func(c *ui.Context) { a.homeTileRow(c, "random", tiles, homeTiles) },
+		body: func(c *ui.Context) { a.homeTileRow(c, "random", tiles, n, w, batch) },
 	}
-	if len(works) > homeTiles {
+	if len(works) > n {
 		b.action = func(c *ui.Context) {
 			glassButton(ui.ButtonBase(c.Key("shuffle")).Label("随机推荐换一批").Height(ctrlH).Padding(0, 14, 0, 12).Gap(6).Radius(ctrlR), c.Theme(), false).
 				Children(func() {

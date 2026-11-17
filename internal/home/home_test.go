@@ -2,7 +2,6 @@ package home
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -173,7 +172,7 @@ func TestNormalize(t *testing.T) {
 			Layout{Order: []string{"random", "stale", "later"}, Hidden: []string{"later"}}},
 	}
 	for _, c := range cases {
-		if got := Normalize(c.in, Layout{Order: ids}); !reflect.DeepEqual(got, c.want) {
+		if got := Normalize(c.in, Default{Order: ids}); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s：%+v", c.name, got)
 		}
 	}
@@ -192,12 +191,12 @@ func TestNormalize(t *testing.T) {
 			[]string{"stale", "week", "later", "random", "stats", "downloads"}},
 	}
 	for _, c := range added {
-		if got := Normalize(c.in, Layout{Order: ids}); !reflect.DeepEqual(got.Order, c.want) {
+		if got := Normalize(c.in, Default{Order: ids}); !reflect.DeepEqual(got.Order, c.want) {
 			t.Errorf("%s：%v，想要 %v", c.name, got.Order, c.want)
 		}
 	}
 	// 默认藏起的：存下的顺序里没有它（没存过、上一版没有、恢复默认）就藏起；加回过的在顺序里，不再藏
-	def := Layout{Order: []string{"week", "month", "stats"}, Hidden: []string{"month"}}
+	def := Default{Order: []string{"week", "month", "stats"}, Hidden: []string{"month"}}
 	off := []struct {
 		name string
 		in   Layout
@@ -213,34 +212,6 @@ func TestNormalize(t *testing.T) {
 	for _, c := range off {
 		if got := Normalize(c.in, def); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s：%+v，想要 %+v", c.name, got, c.want)
-		}
-	}
-}
-
-func TestPack(t *testing.T) {
-	span := func(id string) Span {
-		if strings.HasPrefix(id, "F") {
-			return Full
-		}
-		return Half
-	}
-	cases := []struct {
-		ids  []string
-		cols int
-		want string
-	}{
-		{[]string{"h1", "F1", "h2"}, 2, "h1 h2|F1"},
-		{[]string{"F1", "h1", "h2", "h3"}, 2, "F1|h1 h2|h3"},
-		{[]string{"h1", "F1", "F2", "h2", "h3"}, 2, "h1 h2|F1|F2|h3"},
-		{[]string{"h1", "F1", "h2"}, 1, "h1|F1|h2"},
-	}
-	for _, c := range cases {
-		var rows []string
-		for _, r := range Pack(c.ids, span, c.cols) {
-			rows = append(rows, strings.Join(r, " "))
-		}
-		if got := strings.Join(rows, "|"); got != c.want {
-			t.Errorf("Pack(%v, %d) = %s，想要 %s", c.ids, c.cols, got, c.want)
 		}
 	}
 }

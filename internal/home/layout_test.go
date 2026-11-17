@@ -1,37 +1,112 @@
 package home
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
 
 func TestLayoutEdits(t *testing.T) {
-	ids := []string{"a", "b", "c", "d"}
+	def := Default{Order: []string{"a", "b", "c", "d"}}
 	cases := []struct {
 		name string
 		got  Layout
 		want Layout
 	}{
-		{"往后挪", Move(Layout{}, Layout{Order: ids}, "a", 1), Layout{Order: []string{"b", "a", "c", "d"}}},
-		{"往前挪", Move(Layout{}, Layout{Order: ids}, "c", -1), Layout{Order: []string{"a", "c", "b", "d"}}},
-		{"头一个不能往前", Move(Layout{}, Layout{Order: ids}, "a", -1), Layout{Order: []string{"a", "b", "c", "d"}}},
-		{"最后一个不能往后", Move(Layout{}, Layout{Order: ids}, "d", 1), Layout{Order: []string{"a", "b", "c", "d"}}},
+		{"往后挪", Move(Layout{}, def, "a", 1), Layout{Order: []string{"b", "a", "c", "d"}}},
+		{"往前挪", Move(Layout{}, def, "c", -1), Layout{Order: []string{"a", "c", "b", "d"}}},
+		{"头一个不能往前", Move(Layout{}, def, "a", -1), Layout{Order: []string{"a", "b", "c", "d"}}},
+		{"最后一个不能往后", Move(Layout{}, def, "d", 1), Layout{Order: []string{"a", "b", "c", "d"}}},
 		// 只设了藏起、没存过顺序的：藏着的 b 不占位，a 和 c 对调，存回去 b 排到最后
-		{"跳过藏着的", Move(Layout{Hidden: []string{"b"}}, Layout{Order: ids}, "a", 1),
+		{"跳过藏着的", Move(Layout{Hidden: []string{"b"}}, def, "a", 1),
 			Layout{Order: []string{"c", "a", "d", "b"}, Hidden: []string{"b"}}},
-		{"藏着的不动", Move(Layout{Hidden: []string{"b"}}, Layout{Order: ids}, "b", 1),
+		{"藏着的不动", Move(Layout{Hidden: []string{"b"}}, def, "b", 1),
 			Layout{Order: []string{"a", "c", "d", "b"}, Hidden: []string{"b"}}},
-		{"藏起排到最后", Hide(Layout{Hidden: []string{"d"}}, Layout{Order: ids}, "a"),
+		{"拖到指定位置", MoveTo(Layout{}, def, "d", 1), Layout{Order: []string{"a", "d", "b", "c"}}},
+		{"拖出界夹到头", MoveTo(Layout{}, def, "b", -3), Layout{Order: []string{"b", "a", "c", "d"}}},
+		{"藏起排到最后", Hide(Layout{Hidden: []string{"d"}}, def, "a"),
 			Layout{Order: []string{"b", "c", "d", "a"}, Hidden: []string{"d", "a"}}},
-		{"不认识的不藏", Hide(Layout{}, Layout{Order: ids}, "x"), Layout{Order: []string{"a", "b", "c", "d"}}},
-		{"加回接在没藏的最后", Restore(Layout{Hidden: []string{"a", "c"}}, Layout{Order: ids}, "a"),
+		{"不认识的不藏", Hide(Layout{}, def, "x"), Layout{Order: []string{"a", "b", "c", "d"}}},
+		{"加回接在没藏的最后", Restore(Layout{Hidden: []string{"a", "c"}}, def, "a"),
 			Layout{Order: []string{"b", "d", "a", "c"}, Hidden: []string{"c"}}},
-		{"没藏的不用加回", Restore(Layout{Order: []string{"b", "a", "c", "d"}}, Layout{Order: ids}, "a"),
+		{"没藏的不用加回", Restore(Layout{Order: []string{"b", "a", "c", "d"}}, def, "a"),
 			Layout{Order: []string{"b", "a", "c", "d"}}},
+		{"挪动保留宽度和样式", Move(Layout{Size: map[string]Span{"a": Full}, Style: map[string]string{"a": "ticket"}}, def, "a", 1),
+			Layout{Order: []string{"b", "a", "c", "d"}, Size: map[string]Span{"a": Full}, Style: map[string]string{"a": "ticket"}}},
 	}
 	for _, c := range cases {
 		if !reflect.DeepEqual(c.got, c.want) {
 			t.Errorf("%s：%+v，想要 %+v", c.name, c.got, c.want)
 		}
+	}
+}
+
+func TestLayoutSpan(t *testing.T) {
+	def := Default{Order: []string{"a", "b"}, Span: map[string]Span{"a": Full}}
+	l := SetSpan(Layout{}, def, "a", Half)
+	if l.SpanOf(def, "a") != Half || l.SpanOf(def, "b") != Half {
+		t.Fatalf("改成半宽后 %+v", l)
+	}
+	if back := SetSpan(l, def, "a", Full); back.Size != nil {
+		t.Errorf("改回默认宽度应去掉记录：%+v", back.Size)
+	}
+	if x := SetSpan(Layout{}, def, "x", Full); x.Size != nil {
+		t.Errorf("不认识的模块不记宽度：%+v", x.Size)
+	}
+	// 旧配置没有宽度字段，新加的继续阅读按默认前驱落到最前
+	old := Normalize(Layout{Order: []string{"b"}}, Default{Order: []string{"continue", "b"}})
+	if !reflect.DeepEqual(old.Order, []string{"continue", "b"}) {
+		t.Errorf("旧配置补上新模块 %v", old.Order)
+	}
+	b, err := json.Marshal(SetStyle(l, def, "a", "ticket"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"order":["a","b"],"size":{"a":"half"},"style":{"a":"ticket"}}`; string(b) != want {
+		t.Errorf("存盘 %s，想要 %s", b, want)
+	}
+	var round Layout
+	if err := json.Unmarshal(b, &round); err != nil || round.Size["a"] != Half || round.Style["a"] != "ticket" {
+		t.Errorf("读回 %+v %v", round, err)
+	}
+}
+
+func TestPlace(t *testing.T) {
+	span := map[string]Span{"F": Full, "G": Full}
+	of := func(id string) Span { return span[id] }
+	at := func(cells []Cell) map[string][3]float32 {
+		m := map[string][3]float32{}
+		for _, c := range cells {
+			m[c.ID] = [3]float32{c.X, c.Y, c.W}
+		}
+		return m
+	}
+	const row = CardH + CardGap
+	// 默认窗口 1100：内容区 816，半宽 398
+	cells, h := Place([]string{"F", "a", "b", "c", "G", "d"}, of, 816)
+	want := map[string][3]float32{
+		"F": {0, 0, 816}, "a": {0, row, 398}, "b": {418, row, 398},
+		"c": {0, 2 * row, 398}, // 后面紧跟整宽，右格留空
+		"G": {0, 3 * row, 816}, "d": {0, 4 * row, 398},
+	}
+	if got := at(cells); !reflect.DeepEqual(got, want) {
+		t.Errorf("816 宽排成 %v，想要 %v", got, want)
+	}
+	if h != 5*row-CardGap {
+		t.Errorf("网格高 %v", h)
+	}
+	// 最小窗口 860：内容区 576，半宽 278 < 380，半宽卡片各占一行、按整宽排
+	cells, h = Place([]string{"a", "b"}, of, 576)
+	if got := at(cells); !reflect.DeepEqual(got, map[string][3]float32{"a": {0, 0, 576}, "b": {0, row, 576}}) {
+		t.Errorf("576 宽排成 %v", got)
+	}
+	if h != 2*row-CardGap {
+		t.Errorf("网格高 %v", h)
+	}
+	if HalfW(1156) != 568 || HalfW(780) != 380 || HalfW(779) != 779 {
+		t.Errorf("半宽 %v %v %v", HalfW(1156), HalfW(780), HalfW(779))
+	}
+	if _, h := Place(nil, of, 816); h != 0 {
+		t.Errorf("没有卡片时网格高 %v", h)
 	}
 }

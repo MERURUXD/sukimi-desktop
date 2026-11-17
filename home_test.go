@@ -63,7 +63,7 @@ func TestHomeShowsContinueReadingAndStale(t *testing.T) {
 	if !h.hasTextLike("继续阅读 · ", "小时前读过") {
 		t.Errorf("眉题没写多久前读过：%q", h.tt.Texts())
 	}
-	for _, s := range []string{"虚构作品 1", "乙作者 · 竹林书屋 · 连载中", "第 2 话", "读到第 3 页", "1/2", "第 2 话 · 1 年没看"} {
+	for _, s := range []string{"虚构作品 1", "乙作者 · 竹林书屋 · 连载中", "第 2 话", "读到第 3 页 · 页数未知", "还剩 1 话未读", "第 2 话 · 1 年没看"} {
 		if !h.tt.HasText(s) {
 			t.Errorf("首页没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -71,21 +71,19 @@ func TestHomeShowsContinueReadingAndStale(t *testing.T) {
 	if p := h.a.homePage; len(p.reads) != 2 || p.reads[0].Manga != 1 || p.reads[1].Manga != 3 {
 		t.Errorf("继续阅读 %+v", p.reads)
 	}
-	if h.tt.HasText("下一话 · ") {
+	if h.tt.HasText("下一话") {
 		t.Error("没读完的这一话不该标成下一话")
 	}
 }
 
-func TestHomeSwitcherCyclesAndWraps(t *testing.T) {
+func TestHomeQueueSwitchesWork(t *testing.T) {
 	h := homeHarness(t)
 	h.connect()
 	h.until("首页", h.homeLoaded)
-	h.click("下一部：虚构作品 3")
-	h.until("第二部", func() bool { return h.tt.HasText("2/2") && h.tt.HasText("继续阅读《虚构作品 3》第 1 话") })
-	h.click("下一部：虚构作品 1")
-	h.until("绕回第一部", func() bool { return h.tt.HasText("1/2") && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
-	h.click("上一部：虚构作品 3")
-	h.until("往回绕到最后一部", func() bool { return h.tt.HasText("2/2") })
+	h.click("切换到《虚构作品 3》")
+	h.until("第二部", func() bool { return h.a.homePage.cur == 1 && h.tt.HasText("继续阅读《虚构作品 3》第 1 话") })
+	h.click("切换到《虚构作品 1》")
+	h.until("回到第一部", func() bool { return h.a.homePage.cur == 0 && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
 }
 
 func TestHomeContinueOpensTargetChapterAndComesBack(t *testing.T) {
@@ -105,9 +103,9 @@ func TestHomeContinueAfterFinishedChapterOpensNext(t *testing.T) {
 	h.fake.Chapters = 3
 	h.connect()
 	// 作品 2 读完了前两话，第 3 话是下一话
-	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("1/3") })
-	h.click("下一部：虚构作品 2")
-	h.until("作品 2", func() bool { return h.tt.HasText("下一话 · ") && h.tt.HasText("2/3") })
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("切换到《虚构作品 2》") })
+	h.click("切换到《虚构作品 2》")
+	h.until("作品 2", func() bool { return h.tt.HasText("下一话") && h.tt.HasText("还剩 1 话未读") })
 	if !h.tt.HasText("尚未开始") {
 		t.Errorf("还没开始读的下一话不该有页码：%q", h.tt.Texts())
 	}
@@ -172,36 +170,56 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 		t.Errorf("稍后再看没写加入多久：%q", h.tt.Texts())
 	}
 
-	h.tt.SetSize(1280, 900)
+	// 1280 宽：内容区 996，半宽 488。顺序是 继续阅读 | 好久没看 | 稍后再看（整宽）| 随机推荐：
+	// 好久没看后面紧跟整宽，右格留空，随机推荐不回填上去
+	h.tt.SetSize(1280, 1600)
 	h.tt.Frame()
 	h.tt.Frame()
 	stale, _ := h.tt.Find("好久没看分组")
 	random, _ := h.tt.Find("随机推荐分组")
 	later, _ := h.tt.Find("稍后再看分组")
-	if stale.Y != random.Y || random.X <= stale.X+homeColMin {
-		t.Errorf("宽窗口里两个半宽的没并排：好久没看 %v，随机推荐 %v", stale, random)
+	if !(stale.Y < later.Y && later.Y < random.Y) || later.X != stale.X || random.X != stale.X {
+		t.Errorf("没按顺序排：好久没看 %v，稍后再看 %v，随机推荐 %v", stale, later, random)
 	}
-	if later.Y <= stale.Y || later.X != stale.X {
-		t.Errorf("整宽的稍后再看没另起一行：%v", later)
-	}
-
-	h.tt.SetSize(860, 900)
+	// 把随机推荐挪到稍后再看前面，两张半宽并排
+	h.a.homeMove("random", -1)
 	h.tt.Frame()
 	h.tt.Frame()
 	stale, _ = h.tt.Find("好久没看分组")
-	later, _ = h.tt.Find("稍后再看分组")
-	if later.Y <= stale.Y || later.X != stale.X {
-		t.Errorf("窄窗口没排成一列：好久没看 %v，稍后再看 %v", stale, later)
+	random, _ = h.tt.Find("随机推荐分组")
+	if stale.Y != random.Y || random.X-stale.X != 488+home.CardGap {
+		t.Errorf("两张半宽没并排：好久没看 %v，随机推荐 %v", stale, random)
 	}
-	if h.a.homePage.wide {
-		t.Error("窄窗口还按宽窗口的页头排")
+
+	// 860 宽：内容区 576，半宽放不下两张，各占一行
+	h.tt.SetSize(860, 1600)
+	h.tt.Frame()
+	h.tt.Frame()
+	stale, _ = h.tt.Find("好久没看分组")
+	random, _ = h.tt.Find("随机推荐分组")
+	if random.Y <= stale.Y || random.X != stale.X {
+		t.Errorf("窄窗口没排成一列：好久没看 %v，随机推荐 %v", stale, random)
+	}
+}
+
+func TestHomeTileCount(t *testing.T) {
+	// 卡宽 → 张数，见 PLAN「封面行模块」
+	for card, want := range map[float32]int{380: 3, 398: 3, 568: 4, 576: 4, 808: 5, 816: 5, 1156: 7, 1636: 10} {
+		w := card - 2*homeCardPad
+		n := homeTileCount(w)
+		if n != want {
+			t.Errorf("卡宽 %v 放了 %d 张，想要 %d", card, n, want)
+		}
+		if tw := homeTileWidth(w, n); tw > homeTileMaxW || tw*4/3 > 204 {
+			t.Errorf("卡宽 %v 的封面 %v 宽，超出行高", card, tw)
+		}
 	}
 }
 
 func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 	h := homeHarness(t)
-	h.fake.Mangas = 8
-	for id := 4; id <= 8; id++ {
+	h.fake.Mangas = 14
+	for id := 4; id <= 14; id++ {
 		h.fake.SetManga(id, apitest.Manga{Title: "没读过 " + strconv.Itoa(id), Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
 		for k := 1; k <= 2; k++ {
 			h.fake.SetChapter(apitest.ChapterID(id, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
@@ -221,14 +239,29 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 		}
 		return out
 	}
+	// 1000 宽的窗口放不下两张半宽卡片，随机推荐占满一行
+	n := homeTileCount(1000 - pageLeft - shelfRight - 2*homeCardPad)
 	before := shown()
-	if len(before) != homeTiles {
-		t.Fatalf("随机推荐该放 %d 部，放了 %v", homeTiles, before)
+	if len(before) != n {
+		t.Fatalf("随机推荐该放 %d 部，放了 %v", n, before)
 	}
 	h.tt.Scroll(600, 500, 0, 600)
 	h.settle()
 	h.click("随机推荐换一批")
-	h.until("换了一批", func() bool { return p.batch == 1 && len(shown()) == homeTiles && shown()[0] != before[0] })
+	h.until("换了一批", func() bool { return p.batch == 1 && len(shown()) == n && shown()[0] != before[0] })
+}
+
+func TestHomeRandomNoShuffleWhenAllFit(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas = 4
+	h.fake.SetManga(4, apitest.Manga{Title: "没读过 4", Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
+	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
+	h.onlyShelves()
+	h.connect()
+	h.until("随机推荐", func() bool { return h.homeLoaded() && h.tt.HasText("没读过 4") })
+	if h.tt.HasText("随机推荐换一批") {
+		t.Error("作品一排就放得下，不该有「换一批」")
+	}
 }
 
 func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
@@ -238,7 +271,7 @@ func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 	h.connect()
 	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
 	if r, _ := h.a.homePage.current(); r.Manga != 1 || !h.a.nsfwBlurred(h.a.homeManga(r)) {
-		t.Errorf("页头那部标了 NSFW 却不模糊：%+v", r)
+		t.Errorf("继续阅读那部标了 NSFW 却不模糊：%+v", r)
 	}
 }
 
@@ -331,16 +364,17 @@ func TestHomeProgressBarWhenPagesKnown(t *testing.T) {
 	if r, _ := h.a.homePage.current(); !r.Target.Bar || r.Target.Pct != 0.25 {
 		t.Errorf("知道页数却没有进度条：%+v", r.Target)
 	}
-	// 进度条位于该行下方 8px 处
-	name, _ := h.tt.Find("第 2 话")
-	page, _ := h.tt.Find("5 / 20 页")
+	// 20 格刻度按比例填：读到四分之一，头一格亮、末一格暗
 	h.settle()
+	ticks, ok := h.tt.Find("读到第 5 页，共 20 页")
+	if !ok {
+		t.Fatalf("没有进度刻度；界面文字 %q", h.tt.Texts())
+	}
 	img := h.tt.Image()
-	y := int(max(name.Y+name.H, page.Y+page.H) + 8 + 1)
-	x0, x1 := name.X, page.X+page.W
-	read, rest := img.At(int(x0+(x1-x0)*0.1), y), img.At(int(x0+(x1-x0)*0.9), y)
+	y := int(ticks.Y + ticks.H/2)
+	read, rest := img.At(int(ticks.X+ticks.W*0.02), y), img.At(int(ticks.X+ticks.W*0.98), y)
 	if read == rest {
-		t.Errorf("进度条读过的部分没画出来：%v 和 %v 一样", read, rest)
+		t.Errorf("刻度读过的部分没画出来：%v 和 %v 一样", read, rest)
 	}
 }
 
@@ -511,12 +545,12 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 }
 
 // mygo 的多层 Masks 按亚像素偏移建缓存，滚轮滚动时每帧都会失效重绘；
-// 通过比较整像素与小数像素滚动的内存分配差异检测多层 Masks 是否回退，单道渐变则靠着色器避免 GPU 侧重绘。
+// 继续阅读卡片的罩子要用渐变底色而不是遮罩：比较整像素与小数像素滚动的内存分配差异，检测是否回退成遮罩。
 func TestHomeScrollKeepsHeroMask(t *testing.T) {
 	h := homeHarness(t)
 	h.tt.SetSize(1280, 900)
 	h.connect()
-	h.until("首页和页头封面", func() bool {
+	h.until("首页和继续阅读封面", func() bool {
 		r, ok := h.a.homePage.current()
 		return h.homeLoaded() && ok && h.a.homeManga(r).image != nil
 	})
@@ -544,7 +578,7 @@ func TestHomeScrollKeepsHeroMask(t *testing.T) {
 	}
 	t.Logf("每帧分配：整像素 %d KB，小数像素 %d KB", whole>>10, frac>>10)
 	if frac > whole+768<<10 {
-		t.Errorf("按小数像素滚动时每帧比整像素多分配 %d KB，页头的遮罩多半在每帧重画", (frac-whole)>>10)
+		t.Errorf("按小数像素滚动时每帧比整像素多分配 %d KB，继续阅读卡片的罩子多半在每帧重画", (frac-whole)>>10)
 	}
 }
 
@@ -645,9 +679,6 @@ func (h *harness) weekCovered() bool {
 	if p == nil || !p.week.loaded {
 		return false
 	}
-	if !p.wide { // 窄窗口不叠封面
-		return true
-	}
 	for _, l := range h.a.weekLanes(p) {
 		for _, d := range l.Days {
 			for _, e := range d[:min(weekStack, len(d))] {
@@ -669,53 +700,4 @@ func (h *harness) cellLabel(prefix string) string {
 	}
 	h.t.Fatalf("没有 %q 开头的格子；界面文字 %q", prefix, h.tt.Texts())
 	return ""
-}
-
-// 设 SUKIMI_UI_ARTIFACTS=目录 go test -run HomeWeekVisual 可导出截图。
-func TestHomeWeekVisual(t *testing.T) {
-	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
-	}
-	shot := func(h *harness, name string) {
-		glassShaderOnCPU = true
-		defer func() { glassShaderOnCPU = false }()
-		saveShot(t, h, name)
-	}
-	open := func(dark bool, w int) *harness {
-		h := homeHarness(t)
-		if err := useDemoData(h.fake, demoDataDir); err != nil {
-			t.Skip("没有演示素材：", err)
-		}
-		h.fake.Chapters = 8
-		for _, id := range []int{2, 5, 9} {
-			h.fake.SetGlobalMeta(favoriteKey(id), "1700000000")
-		}
-		h.tt.SetSize(w, 900)
-		h.tt.SetDark(dark)
-		h.connect()
-		h.until("这一周和封面", func() bool { return h.homeLoaded() && h.a.marksReady(marks.Favorite) && h.weekCovered() })
-		head, _ := h.tt.Find("这一周分组")
-		h.tt.Wheel(700, 500, 0, head.Y-90)
-		h.tt.Move(1, 899)
-		h.tt.Advance(2 * time.Second)
-		h.until("滚下去的封面", func() bool { return h.weekCovered() && h.tilesCovered() })
-		return h
-	}
-	h := open(false, 1280)
-	shot(h, "week-light-wide.png")
-	h.click(h.cellLabel("今天 更新："))
-	h.tt.Move(1, 899)
-	h.tt.Advance(time.Second)
-	h.until("托盘的封面", h.tilesCovered)
-	shot(h, "week-light-wide-tray.png")
-
-	h = open(true, 1280)
-	h.click(h.cellLabel("今天 特别关心："))
-	h.tt.Move(1, 899)
-	h.tt.Advance(time.Second)
-	h.until("托盘的封面", h.tilesCovered)
-	shot(h, "week-dark-wide-tray.png")
-
-	h = open(false, 860)
-	shot(h, "week-light-narrow.png")
 }

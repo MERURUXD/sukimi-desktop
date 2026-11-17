@@ -1,14 +1,17 @@
 package main
 
 import (
+	"cmp"
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/egoist/mygo/ui"
 )
 
 // 固定至下一个周三 10:00，使测试数据稳定落在本周前三天与上周日
@@ -59,9 +62,10 @@ func TestHomeStatsFromFakeData(t *testing.T) {
 	h, now := statsHarness(t)
 	h.connect()
 	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
-	footer := "近 20 周 · " + strconv.Itoa(int(now.Month())) + " 月读完 " + strconv.Itoa(statsMonth(now)) + " 话"
-	for _, s := range []string{"按读完的章节算", "本周读完 3 话", "本周读过 2 部", "连续在读 4 天", footer, "少", "多",
-		"近 20 周每天读完的章节，越深读得越多"} {
+	// 窗口 1000：卡片整行 716，热力图放得下 34 周
+	month := strconv.Itoa(int(now.Month())) + " 月读完 " + strconv.Itoa(statsMonth(now)) + " 话，比上月同期多 " + strconv.Itoa(statsMonth(now)) + " 话"
+	for _, s := range []string{"按读完的章节算", "本周读完 3 话", "本周读过 2 部", "连续在读 4 天", month, "近 34 周读完 4 话", "少", "多",
+		"近 34 周每天读完的章节，越深读得越多"} {
 		if !h.tt.HasText(s) {
 			t.Errorf("阅读统计没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -161,13 +165,66 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 	}
 }
 
+func TestHomeStatsEnterRollsOnce(t *testing.T) {
+	h, _ := statsHarness(t)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.connect()
+	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+	// 数字从 0 长出来，读屏标签一开始就是终值
+	if !h.tt.HasText("近 34 周读完 0 话") || !h.tt.HasText("本周读完 3 话") {
+		t.Fatalf("刚出现时：%q", h.tt.Texts())
+	}
+	h.tt.Advance(2 * time.Second)
+	if !h.tt.HasText("近 34 周读完 4 话") {
+		t.Fatalf("入场过后：%q", h.tt.Texts())
+	}
+	h.tt.Frame()
+	if h.tt.FramePending() {
+		t.Error("入场播完还在要帧")
+	}
+	before := h.fake.Requests("ReadStats")
+	h.a.homeStale()
+	h.until("重取", func() bool { return h.fake.Requests("ReadStats") > before && h.statsLoaded() })
+	if !h.tt.HasText("近 34 周读完 4 话") {
+		t.Errorf("重取后又从 0 播了一遍：%q", h.tt.Texts())
+	}
+}
+
+func TestHomeStatsWidthRules(t *testing.T) {
+	// 设计稿「卡片版」各窗口宽度：卡片外宽 → 几项数字、几周、右边放不放「读得最多」
+	for _, c := range []struct {
+		card    float32
+		figures int
+		weeks   int
+		side    bool
+	}{
+		{398, 3, 17, false},
+		{568, 4, 26, false},
+		{576, 4, 27, false},
+		{808, 5, 39, false},
+		{816, 5, 39, false},
+		{1156, 6, 53, false},
+		{1636, 6, 53, true},
+	} {
+		inner := c.card - 2*homeCardPad
+		if got := statsFigures(c.card); got != c.figures {
+			t.Errorf("卡宽 %v：%d 项数字，想要 %d", c.card, got, c.figures)
+		}
+		if got := heatWeeks(inner); got != c.weeks {
+			t.Errorf("卡宽 %v：%d 周，想要 %d", c.card, got, c.weeks)
+		}
+		if got := statsSide(inner); got != c.side {
+			t.Errorf("卡宽 %v：读得最多 %v，想要 %v", c.card, got, c.side)
+		}
+	}
+}
 func TestHomeModuleOrderPlacesStatsAndDownloads(t *testing.T) {
-	ids := homeModuleIDs()
-	if want := []string{"week", "month", "stats", "stale", "later", "random", "downloads"}; !slices.Equal(ids, want) {
+	ids := homeDefaults().Order
+	if want := []string{"continue", "week", "month", "stats", "stale", "later", "random", "downloads"}; !slices.Equal(ids, want) {
 		t.Fatalf("默认顺序 %v", ids)
 	}
 	got := home.Normalize(home.Layout{Order: []string{"week", "random", "stale", "later"}}, homeDefaults())
-	if want := []string{"week", "month", "stats", "random", "downloads", "stale", "later"}; !slices.Equal(got.Order, want) {
+	if want := []string{"continue", "week", "month", "stats", "random", "downloads", "stale", "later"}; !slices.Equal(got.Order, want) {
 		t.Errorf("补上后 %v，想要 %v", got.Order, want)
 	}
 	if want := []string{"month"}; !slices.Equal(got.Hidden, want) {
@@ -187,7 +244,7 @@ func TestHomeStatsFetchSize(t *testing.T) {
 	for m := 1; m <= 100; m++ {
 		for k := 1; k <= 50; k++ {
 			i := (m-1)*50 + k
-			at := now.Add(-time.Duration(i%140)*24*time.Hour - time.Duration(i%13)*time.Hour).Unix()
+			at := now.Add(-time.Duration(i%371)*24*time.Hour - time.Duration(i%13)*time.Hour).Unix()
 			h.fake.SetChapter(apitest.ChapterID(m, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话", PageCount: 20,
 				Read: i%5 != 0, LastPage: 19, LastReadAt: at})
 		}
@@ -214,22 +271,36 @@ func TestHomeStatsFetchSize(t *testing.T) {
 	t.Logf("算一次统计（%d 话）：%.2f ms", len(h.a.homePage.stats.reads), float64(time.Since(start).Microseconds())/1000/20)
 }
 
-// 设 SUKIMI_UI_ARTIFACTS=目录 可导出截图。
+// 设 SUKIMI_UI_ARTIFACTS=目录 可导出截图：按设计稿「卡片版」的几种窗口宽度出图，外加一张悬停浮层。
 func TestHomeStatsVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("只在导出界面截图时运行")
 	}
 	for _, c := range []struct {
-		name string
-		w    int
-		dark bool
-	}{{"stats-light-wide.png", 1280, false}, {"stats-dark-wide.png", 1280, true}, {"stats-light-narrow.png", 860, false}} {
+		name  string
+		w     int
+		full  bool
+		dark  bool
+		hover bool
+	}{
+		{"stats-860.png", 860, false, false, false},
+		{"stats-1100-half.png", 1100, false, false, false},
+		{"stats-1100-full-dark.png", 1100, true, true, false},
+		{"stats-1440-half-dark.png", 1440, false, true, false},
+		{"stats-1440-full.png", 1440, true, false, false},
+		{"stats-1920-full.png", 1920, true, false, false},
+		{"stats-1920-full-dark.png", 1920, true, true, false},
+		{"stats-hover.png", 1440, true, false, true},
+	} {
 		h := homeHarness(t)
-		if err := useDemoData(h.fake, demoDataDir); err != nil {
+		if err := useDemoData(h.fake, cmp.Or(os.Getenv("SUKIMI_DEMO_DATA"), demoDataDir)); err != nil {
 			t.Skip("没有演示素材：", err)
 		}
-		h.a.cfg.Home.Hidden = []string{"week", "stale", "later", "random"}
-		h.fake.Chapters = 8
+		h.a.cfg.Home.Hidden = []string{"continue", "week", "stale", "later", "random", "downloads"}
+		if c.full {
+			h.a.cfg.Home = home.SetSpan(h.a.cfg.Home, homeDefaults(), "stats", home.Full)
+		}
+		h.fake.Chapters = 12
 		// 拨到周三，使最后一列后四格留空
 		y, mo, d := h.tt.Now().Date()
 		now := pinDay(h, time.Date(y, mo, d+(int(time.Wednesday)-int(h.tt.Now().Weekday())+6)%7+1, 0, 0, 0, 0, time.Local))
@@ -239,41 +310,79 @@ func TestHomeStatsVisual(t *testing.T) {
 			return int(seed>>8) % n
 		}
 		for m := 1; m <= h.fake.Mangas; m++ {
-			for k := 1; k <= 8; k++ {
-				ago := next(140)
+			for k := 1; k <= h.fake.Chapters; k++ {
+				ago := next(371)
 				if next(3) == 0 {
-					ago = next(14)
+					ago = next(30)
 				}
 				h.fake.SetChapter(apitest.ChapterID(m, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话", PageCount: 20,
 					Read: next(6) != 0, LastPage: 19, LastReadAt: now.Add(-time.Duration(ago)*24*time.Hour - time.Duration(next(10))*time.Hour).Unix()})
 			}
 		}
-		h.fake.SetQueue([]apitest.Download{
-			{Manga: 4, Chapter: apitest.ChapterID(4, 7), State: "DOWNLOADING", Progress: 0.32},
-			{Manga: 7, Chapter: apitest.ChapterID(7, 2), State: "QUEUED"},
-			{Manga: 2, Chapter: apitest.ChapterID(2, 8), State: "FINISHED", Progress: 1},
-		})
-		h.tt.SetSize(c.w, 900)
+		h.tt.SetSize(c.w, 700)
 		h.tt.SetDark(c.dark)
 		h.connect()
-		h.until("阅读统计和下载", func() bool {
-			return h.statsLoaded() && h.tt.HasText("阅读统计分组") && h.tt.HasText("下载分组")
-		})
-		head, _ := h.tt.Find("阅读统计分组")
-		h.tt.Wheel(700, 500, 0, head.Y-120)
-		h.tt.Advance(time.Second)
-		h.until("下载的封面", func() bool {
-			for _, id := range []int{4, 7, 2} {
-				if m := h.a.mangaRef(id, "", ""); m.image == nil {
-					return false
+		h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+		h.until("统计里的封面", func() bool {
+			s := h.a.homePage.stats.sum
+			top := make([]int, len(s.Top))
+			for i, w := range s.Top {
+				top[i] = w.Manga
+			}
+			for _, ids := range [][]int{s.WeekWorks, top} {
+				for _, m := range h.a.statWorks(ids, 3) {
+					if h.a.cover(m) == nil {
+						return false
+					}
 				}
 			}
 			return true
 		})
-		h.tt.Move(1, 899)
+		h.tt.Advance(2 * time.Second)
+		if c.hover {
+			heat, ok := h.tt.Find("近一年每天读完的章节，越深读得越多")
+			if !ok {
+				t.Fatalf("找不到热力图：%q", h.tt.Texts())
+			}
+			// 倒数第三列第三行
+			h.tt.Move(heat.X+heat.W-2*heatStep-heatCell/2, heat.Y+heatTop+2*heatStep+heatCell/2)
+			h.tt.Advance(time.Second)
+		} else {
+			h.tt.Move(1, 699)
+		}
 		h.tt.Advance(time.Second)
 		glassShaderOnCPU = true
 		saveShot(t, h, c.name)
 		glassShaderOnCPU = false
+	}
+}
+
+// 热力图每列从周一排起：标着「一」「三」「五」的那几行，悬停出来的日期正是周一、周三、周五。
+func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
+	h, _ := statsHarness(t)
+	h.connect()
+	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+	h.tt.Advance(5 * time.Second)
+	heat, ok := h.tt.Find("近 34 周每天读完的章节，越深读得越多")
+	if !ok {
+		t.Fatalf("没找到热力图；界面文字 %q", h.tt.Texts())
+	}
+	for _, day := range []string{"一", "三", "五"} {
+		label, ok := h.tt.Find(day)
+		if !ok {
+			t.Fatalf("没有星期标签 %q", day)
+		}
+		h.tt.Move(heat.X+heat.W-heatStep-heatCell/2, label.Y+label.H/2)
+		h.tt.Advance(time.Second)
+		want := "周" + day
+		hit := false
+		for _, s := range h.tt.Texts() {
+			if strings.Contains(s, " 日 "+want) {
+				hit = true
+			}
+		}
+		if !hit {
+			t.Errorf("标着「%s」的那行悬停出来不是%s：%q", day, want, h.tt.Texts())
+		}
 	}
 }
