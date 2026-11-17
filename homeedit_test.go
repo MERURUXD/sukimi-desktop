@@ -222,6 +222,30 @@ func TestHomeEditRemoveAllKeepsWayBack(t *testing.T) {
 	}
 }
 
+// 最小窗口高 480、模块全移除时，添加面板不伸出窗口，底部的恢复默认还点得到。
+func TestHomeEditAddPanelFitsShortWindow(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	for _, id := range h.homeOrder() {
+		h.click("从首页移除「" + homeModuleByID(id).title + "」")
+		h.tt.Frame()
+	}
+	h.tt.SetSize(860, 480)
+	h.tt.Frame()
+	h.click("添加小组件")
+	h.tt.Frame()
+	h.tt.Frame()
+	if r, ok := h.tt.Find("恢复默认排列"); !ok || r.Y+r.H > 480 {
+		t.Fatalf("恢复默认排列在 %v，伸出了 480 高的窗口", r)
+	}
+	h.click("恢复默认排列")
+	h.tt.Frame()
+	if l := h.a.cfg.Home; l.Order != nil || l.Hidden != nil {
+		t.Errorf("恢复默认后存下 %+v", l)
+	}
+}
+
 func TestHomeEditRestoringDownloadsPollsThem(t *testing.T) {
 	h := homeEditHarness(t)
 	h.a.cfg.Home.Hidden = []string{"downloads"}

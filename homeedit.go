@@ -79,30 +79,37 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 		if t.Dark {
 			dim = ui.RGBA(0, 0, 0, 0.32)
 		}
-		ui.Box(c.Key("homeAddDim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(dim).OnClick(close)
-		panel := ui.Column(c.Key("homeAddPanel")).Absolute().Top(p.addAt.Y + p.addAt.H + 8).Right(capsRoom).Width(homeAddW).
+		shade := ui.Box(c.Key("homeAddDim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(dim).OnClick(close)
+		top := max(p.addAt.Y+p.addAt.H+8, edge)
+		panel := ui.Column(c.Key("homeAddPanel")).Absolute().Top(top).Right(capsRoom).Width(homeAddW).
 			Padding(16 - 1).Gap(6).Radius(homeAddR).Label("添加小组件")
+		// 窗口矮、移除的模块多时列表滚动，免得下面的按钮伸出窗口点不到
+		if winH := shade.LayoutBounds().H; winH > 0 {
+			panel.MaxHeight(max(winH-top-edge, 160))
+		}
 		navGlass(panel).Focus()
 		popIn(c, panel.TransformOrigin(1, 0), menuEnterScale, 0, menuExit)
 		panel.OnShortcut(0, ui.KeyEscape, close)
 		panel.Children(func() {
-			ui.Text(c, "添加小组件").FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(t.TextMuted).Padding(0, 8, 4, 8)
+			ui.Text(c, "添加小组件").FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(t.TextMuted).Padding(0, 8, 4, 8).Shrink(0)
 			if len(hidden) == 0 {
 				ui.Text(c, "所有小组件都在首页上了").FontSize(fontBody).TextColor(t.TextMuted).Padding(8)
 			}
-			for _, id := range hidden {
-				m := homeModuleByID(id)
-				ui.Row(c.Key("add:" + id)).Padding(8).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
-						ui.Text(c, homeEmptyHint[id]).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			ui.Scroll(c.Key("homeAddList")).Shrink(1).MinHeight(0).Children(func() {
+				for _, id := range hidden {
+					m := homeModuleByID(id)
+					ui.Row(c.Key("add:" + id)).Padding(8).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+							ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
+							ui.Text(c, homeEmptyHint[id]).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+						})
+						ui.ButtonBase(c.Key("add")).Label("添加「"+m.title+"」").Size(28, 28).Radius(14).Center().Shrink(0).Background(t.Text).
+							Children(func() { ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.Background) }).
+							OnClick(func() { a.setHomeLayout(home.Restore(a.cfg.Home, def, id)) })
 					})
-					ui.ButtonBase(c.Key("add")).Label("添加「"+m.title+"」").Size(28, 28).Radius(14).Center().Shrink(0).Background(t.Text).
-						Children(func() { ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.Background) }).
-						OnClick(func() { a.setHomeLayout(home.Restore(a.cfg.Home, def, id)) })
-				})
-			}
-			reset := ui.ButtonBase(c.Key("homeReset")).Label("恢复默认排列").Height(32).Padding(0, 8).Radius(8).Margin(4, 0, 0, 0).AlignSelf(ui.Start).
+				}
+			})
+			reset := ui.ButtonBase(c.Key("homeReset")).Label("恢复默认排列").Height(32).Padding(0, 8).Radius(8).Margin(4, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).
 				Children(func() { ui.Text(c, "恢复默认排列").FontSize(fontBody).TextColor(t.TextMuted).SingleLine() })
 			if reset.Hovered() {
 				reset.Background(rowHover)
