@@ -311,7 +311,7 @@ func TestReaderPaging(t *testing.T) {
 		t.Errorf("没有打开第 1 话：%q", h.tt.Texts())
 	}
 	r := h.a.reader
-	h.until("预载", func() bool { return r.pages[0].image != nil && r.pages[preloadAhead].image != nil })
+	h.until("预载", func() bool { return r.pages[0].image != nil && r.pages[preloadDefault].image != nil })
 
 	for range 4 {
 		h.tt.Key(0, ui.KeyRight)

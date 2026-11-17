@@ -138,6 +138,8 @@ type app struct {
 	themeOverride   string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
 	syncer          *progress.Syncer
 	reader          *reader
+	awakeRelease    func() // 阅读时屏幕常亮的解除函数
+	readerFull      bool   // 全屏是阅读器开的，退出时还原
 	entry           readerEntry
 	motion          *readerMotion
 	reduceMotion    bool // 点击回调内无法读取 Context，每帧缓存

@@ -85,8 +85,11 @@ func main() {
 					win.Maximize()
 				}
 			},
-			close:     win.Close,
-			maximized: win.IsMaximized,
+			close:         win.Close,
+			maximized:     win.IsMaximized,
+			keepAwake:     func() func() { return mygo.Power.KeepAwake("正在阅读", true) },
+			setFullScreen: win.SetFullScreen,
+			fullScreen:    win.IsFullScreen,
 			notify: func(id, title, body string, image []byte) {
 				select {
 				case notices <- mygo.NewNotification(mygo.NotificationOptions{ID: id, Title: title, Body: body, Image: image}):

@@ -12,15 +12,22 @@ import (
 
 // config 保存在数据目录的 config.json；认证令牌单独加密存放在 api.FileTokens。
 type config struct {
-	path          string
-	Server        string `json:"server"`
-	Reading       string `json:"reading,omitempty"`
-	PagedDir      string `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
-	Appearance    string `json:"appearance,omitempty"`
-	OnClose       string `json:"onClose,omitempty"` // 空表示尚未询问
-	LibrarySort   string `json:"librarySort,omitempty"`
-	FlowBackdrop  string `json:"flowBackdrop,omitempty"`
-	ChapterNotice string `json:"chapterNotice,omitempty"`
+	path     string
+	Server   string `json:"server"`
+	Reading  string `json:"reading,omitempty"`
+	PagedDir string `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
+	// 阅读器偏好，取值与网页版同名项一致；空为默认
+	ReaderFit      string `json:"readerFit,omitempty"`
+	ReaderBg       string `json:"readerBg,omitempty"`
+	ReaderTap      string `json:"readerTap,omitempty"`
+	ReaderPreload  int    `json:"readerPreload,omitempty"`
+	ReaderAutoNext string `json:"readerAutoNext,omitempty"` // "off" 为关
+	ReaderAwake    string `json:"readerAwake,omitempty"`    // "off" 为关
+	Appearance     string `json:"appearance,omitempty"`
+	OnClose        string `json:"onClose,omitempty"` // 空表示尚未询问
+	LibrarySort    string `json:"librarySort,omitempty"`
+	FlowBackdrop   string `json:"flowBackdrop,omitempty"`
+	ChapterNotice  string `json:"chapterNotice,omitempty"`
 	// 新章节提醒基线：最新一话抓取时间（秒，服务端时钟）；0 表示头一次连接只记不提醒
 	NoticeSince int64 `json:"noticeSince,omitempty"`
 	// 上次离开时的本机时间戳（秒）与账号 ID，仅存本机

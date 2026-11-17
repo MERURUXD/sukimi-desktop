@@ -248,6 +248,8 @@ func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
 func (a *app) leaveReader() {
 	a.progress().Flush()
 	a.reader, a.screen = nil, a.home()
+	a.syncAwake()
+	a.leaveFullScreen()
 }
 
 func (a *app) closeReader() {

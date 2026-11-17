@@ -305,14 +305,14 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 	h.click("换话")
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 1 话 · 在读") })
 	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("翻页回到整页") && !h.tt.HasText("第 1 话 · 在读") })
+	h.until("设置面板", func() bool { return h.tt.HasText("缩放适配") && !h.tt.HasText("第 1 话 · 在读") })
 	h.tt.Advance(barIdle + time.Second)
 	if !h.tt.HasText("返回") {
 		t.Error("设置面板开着，顶栏藏起来了")
 	}
 	h.tt.ClickAt(900, 400)
 	h.tt.Frame()
-	if h.tt.HasText("翻页回到整页") {
+	if h.tt.HasText("缩放适配") {
 		t.Error("点外面没关设置面板")
 	}
 	if !h.at("第 1 话", "1 / 3") {
@@ -323,12 +323,11 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 func TestSettingsPanelAdjustsStripWidth(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("长条宽度") && h.tt.HasText("50%") })
-	// 滑条位于标签下方
-	label, _ := h.tt.Find("长条宽度")
-	h.tt.ClickAt(label.X+1, label.Y+label.H+16)
+	h.until("设置面板", func() bool { return h.tt.HasText("长条宽度") && h.tt.HasText("宽度 50%") })
+	slider, _ := h.tt.Find("长条宽度")
+	h.tt.ClickAt(slider.X+1, slider.Y+slider.H/2)
 	h.tt.Frame()
-	if h.a.reader.stripWidth != stripMin || !h.tt.HasText("20%") {
+	if h.a.reader.stripWidth != stripMin || !h.tt.HasText("宽度 20%") {
 		t.Errorf("滑条没调到最窄：%v；%q", h.a.reader.stripWidth, h.tt.Texts())
 	}
 	if h.a.reader.index != 0 {
@@ -384,7 +383,7 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	r := h.a.reader
 	h.until("第一页的图", func() bool { return r.pages[0].image != nil })
-	ahead := preloadAhead + 1
+	ahead := preloadDefault + 1
 	if r.pages[ahead].loading || r.pages[ahead].image != nil {
 		t.Fatalf("还没滚就载入了第 %d 页", ahead+1)
 	}
