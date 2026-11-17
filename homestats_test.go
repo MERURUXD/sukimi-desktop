@@ -162,12 +162,12 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 }
 
 func TestHomeModuleOrderPlacesStatsAndDownloads(t *testing.T) {
-	ids := homeModuleIDs()
-	if want := []string{"week", "month", "stats", "stale", "later", "random", "downloads"}; !slices.Equal(ids, want) {
+	ids := homeDefaults().Order
+	if want := []string{"continue", "week", "month", "stats", "stale", "later", "random", "downloads"}; !slices.Equal(ids, want) {
 		t.Fatalf("默认顺序 %v", ids)
 	}
 	got := home.Normalize(home.Layout{Order: []string{"week", "random", "stale", "later"}}, homeDefaults())
-	if want := []string{"week", "month", "stats", "random", "downloads", "stale", "later"}; !slices.Equal(got.Order, want) {
+	if want := []string{"continue", "week", "month", "stats", "random", "downloads", "stale", "later"}; !slices.Equal(got.Order, want) {
 		t.Errorf("补上后 %v，想要 %v", got.Order, want)
 	}
 	if want := []string{"month"}; !slices.Equal(got.Hidden, want) {

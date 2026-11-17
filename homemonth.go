@@ -9,7 +9,6 @@ import (
 )
 
 const (
-	monthCellH  = 84
 	monthCellHN = 74
 	monthRowGap = 4
 	monthCoverW = 21
@@ -115,10 +114,7 @@ func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
 
 func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, open bool) {
 	t := c.Theme()
-	minH := float32(monthCellH)
-	if !p.wide {
-		minH = monthCellHN
-	}
+	minH := float32(monthCellHN)
 	num := func() {
 		n := ui.Text(c, d.Num()).FontSize(fontSmall).FontFeatures("tnum").SingleLine()
 		switch {
