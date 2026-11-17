@@ -2,15 +2,15 @@ package main
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
-
-const homeTiles = 3
 
 // 卡片的实底色；继续阅读铺模糊封面（bare），不用这个底。
 func homeCardColor(t *ui.Theme) ui.Color {
@@ -140,16 +140,72 @@ type homeTile struct {
 	order  int
 }
 
-func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, cols int) {
-	ui.Row(c).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
-		for i := range cols {
-			if i >= len(tiles) {
-				ui.Box(c).Grow(1).Basis(0)
-				continue
+// 封面行只排一行，封面由行高定：正文 250 减书名和小字两行 46，封面最高 204 × 153。
+const (
+	homeTileMaxW = 153
+	homeTileGap  = 16
+)
+
+// 让封面不超过 homeTileMaxW 宽的最少张数；w 是卡片内容区宽。
+func homeTileCount(w float32) int {
+	return max(1, int(math.Ceil(float64((w+homeTileGap)/(homeTileMaxW+homeTileGap)))))
+}
+
+func homeTileWidth(w float32, n int) float32 {
+	return (w - homeTileGap*float32(n-1)) / float32(n)
+}
+
+var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEase}
+
+// batch 只有随机推荐用：换批时整排换 key，旧的逐张淡出下沉，等它们走完新的再逐张浮上来。
+func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, n int, w float32, batch int) {
+	tw := homeTileWidth(w, n)
+	swap := module == "random" && !c.Preferences().ReduceMotion
+	ui.Row(c).Gap(homeTileGap).AlignItems(ui.Start).Children(func() {
+		for i, x := range tiles {
+			slot := module + ":" + strconv.Itoa(x.m.id)
+			if module == "random" {
+				slot = module + "#" + strconv.Itoa(batch) + ":" + strconv.Itoa(x.m.id)
 			}
-			a.homeTileView(c, module+":"+strconv.Itoa(tiles[i].m.id), tiles[i])
+			tile := a.homeCoverTile(c, slot, x, tw)
+			if swap {
+				an := homeSwapAnim
+				an.Delay = time.Duration(i) * 30 * time.Millisecond
+				away := &ui.Motion{Y: 8}
+				// Colors 只为把位置和尺寸排除在外：改窗口宽时封面直接到位，不带错开延迟
+				tile.Transition(ui.ElementTransition{Animation: &an, Enter: away, Exit: away, AfterExits: true, Colors: true})
+			}
 		}
 	})
+}
+
+func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) ui.Element {
+	t := c.Theme()
+	m := x.m
+	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
+	tile := ui.Column(c.Key(slot)).Label(m.title).Gap(8).Width(w).Shrink(0).Focusable()
+	hover := tile.Hovered()
+	var from ui.Rect
+	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) }
+	menuOn := a.rowMenu(tile, slot, m.title+" 的操作", func() []menuItem { return a.homeTileMenu(m, open) })
+	tile.Children(func() {
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
+			if img := a.cover(m); img != nil {
+				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover || menuOn || tile.FocusWithin())
+			}
+		})
+		if hover || menuOn {
+			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
+		}
+		from = cover.Bounds()
+		a.flyingTo(m, false, slot, cover)
+		ui.Column(c).Gap(2).MinWidth(0).Children(func() {
+			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
+			ui.Text(c, x.sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		})
+	})
+	tile.OnClick(open)
+	return tile
 }
 
 func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
@@ -246,7 +302,7 @@ func (a *app) homeWork(p *homePage, m *manga) home.Work {
 }
 
 // 排除页头轮播中已展示的作品，避免重复。
-func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
+func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	now := a.now.Unix()
 	shown := map[int]bool{}
 	for _, r := range p.reads {
@@ -257,13 +313,14 @@ func (a *app) staleBlock(p *homePage, _ float32) (homeBlock, bool) {
 		return homeBlock{}, false
 	}
 	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(y.read, x.read) })
-	tiles := make([]homeTile, 0, homeTiles)
-	for _, m := range works[:min(homeTiles, len(works))] {
+	n := homeTileCount(w)
+	tiles := make([]homeTile, 0, n)
+	for _, m := range works[:min(n, len(works))] {
 		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, home.Elapsed(now-m.read)+"没看")})
 	}
 	return homeBlock{
 		meta: "读到一半、" + strconv.Itoa(home.StaleDays) + " 天没打开",
-		body: func(c *ui.Context) { a.homeTileRow(c, "stale", tiles, homeTiles) },
+		body: func(c *ui.Context) { a.homeTileRow(c, "stale", tiles, n, w, 0) },
 	}, true
 }
 
@@ -274,10 +331,10 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	}
 	times := a.markTimes(marks.Later)
 	slices.SortStableFunc(items, func(x, y *manga) int { return cmp.Compare(times[y.id], times[x.id]) })
-	cols := tileCols(w)
+	n := homeTileCount(w)
 	now := a.now.Unix()
-	tiles := make([]homeTile, 0, cols)
-	for _, m := range items[:min(cols, len(items))] {
+	tiles := make([]homeTile, 0, n)
+	for _, m := range items[:min(n, len(items))] {
 		tiles = append(tiles, homeTile{m: m, sub: home.Ago(times[m.id], now) + "加的"})
 	}
 	return homeBlock{
@@ -289,16 +346,18 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 				a.shelfList.ScrollTo(0, ui.Start)
 			})
 		},
-		body: func(c *ui.Context) { a.homeTileRow(c, "later", tiles, cols) },
+		body: func(c *ui.Context) { a.homeTileRow(c, "later", tiles, n, w, 0) },
 	}, true
 }
 
-func (a *app) randomBlock(p *homePage, _ float32) (homeBlock, bool) {
+func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	works := a.homeWorks(func(m *manga) bool { return home.NotStarted(a.homeWork(p, m)) })
 	if len(works) == 0 {
 		return homeBlock{}, false
 	}
-	picked := home.PickBatch(works, homeTiles, p.seed+":random", p.batch, func(m *manga) int { return m.id })
+	n := homeTileCount(w)
+	batch := p.batch
+	picked := home.PickBatch(works, n, p.seed+":random", batch, func(m *manga) int { return m.id })
 	tiles := make([]homeTile, len(picked))
 	for i, m := range picked {
 		sub := m.sourceName
@@ -309,9 +368,9 @@ func (a *app) randomBlock(p *homePage, _ float32) (homeBlock, bool) {
 	}
 	b := homeBlock{
 		meta: "书库里还没开始读的",
-		body: func(c *ui.Context) { a.homeTileRow(c, "random", tiles, homeTiles) },
+		body: func(c *ui.Context) { a.homeTileRow(c, "random", tiles, n, w, batch) },
 	}
-	if len(works) > homeTiles {
+	if len(works) > n {
 		b.action = func(c *ui.Context) {
 			glassButton(ui.ButtonBase(c.Key("shuffle")).Label("随机推荐换一批").Height(ctrlH).Padding(0, 14, 0, 12).Gap(6).Radius(ctrlR), c.Theme(), false).
 				Children(func() {

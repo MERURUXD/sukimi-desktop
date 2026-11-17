@@ -9,9 +9,29 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const homeDownloads = 3
+// 一列 4 行正好占满正文 250 高；卡片够宽就分几列，先竖着排满一列再排下一列。
+const (
+	homeDLRowH   = 59
+	homeDLRowGap = 4
+	homeDLPerCol = 4
+	homeDLColGap = 24
+	homeDLColMin = 340
+	homeDLColMax = 480
+	homeDLPadX   = 10 // 行的悬停底伸出内容区，文字仍和标题对齐
+)
 
-func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
+// 宽 w 的内容区最多能分几列。
+func homeDLFit(w float32) int {
+	return max(1, int((w+homeDLColGap)/(homeDLColMin+homeDLColGap)))
+}
+
+// 不多于 rows 行需要的列数，列宽平分但不超过 homeDLColMax，靠左排。
+func homeDLCols(w float32, rows int) (int, float32) {
+	n := min(homeDLFit(w), max(1, (rows+homeDLPerCol-1)/homeDLPerCol))
+	return n, min(homeDLColMax, (w-homeDLColGap*float32(n-1))/float32(n))
+}
+
+func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 	q := a.downloads
 	if q == nil || !q.loaded {
 		return homeBlock{}, false
@@ -32,7 +52,7 @@ func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 	}
 	var shown []download
 	for _, d := range rows {
-		if len(shown) == homeDownloads {
+		if len(shown) == homeDLFit(w)*homeDLPerCol {
 			break
 		}
 		hidden, ok := q.homeHide[d.manga]
@@ -47,16 +67,24 @@ func (a *app) downloadsBlock(_ *homePage, _ float32) (homeBlock, bool) {
 	if len(shown) == 0 {
 		return homeBlock{}, false
 	}
-	rows = shown
+	cols, colW := homeDLCols(w, len(shown))
+	meta := strconv.Itoa(open) + " 个任务"
+	if !q.running {
+		meta += " · 已暂停"
+	}
 	return homeBlock{
-		meta: strconv.Itoa(open) + " 个任务",
+		meta: meta,
 		action: func(c *ui.Context) {
 			homeAllButton(c, "dlAll", "去下载页", func() { a.section = sectionDownload })
 		},
 		body: func(c *ui.Context) {
-			ui.Column(c).Gap(4).Margin(-4, -10, 0, -10).Children(func() {
-				for _, d := range rows {
-					a.homeDownloadRow(c, q, d)
+			ui.Row(c).Gap(homeDLColGap-2*homeDLPadX).Margin(0, -homeDLPadX).AlignItems(ui.Start).Children(func() {
+				for k := range cols {
+					ui.Column(c).Width(colW + 2*homeDLPadX).Gap(homeDLRowGap).Children(func() {
+						for _, d := range shown[k*homeDLPerCol : min((k+1)*homeDLPerCol, len(shown))] {
+							a.homeDownloadRow(c, q, d)
+						}
+					})
 				}
 			})
 		},
@@ -89,7 +117,7 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 		sub += " · " + strconv.Itoa(int(float64(pct)*float64(d.pages))) + " / " + strconv.Itoa(d.pages) + " 页"
 	}
 	slot := "dl:" + strconv.Itoa(d.chapter)
-	row := ui.Row(c.Key(slot)).Padding(8, 10).Gap(12).Radius(10).AlignItems(ui.Center).Focusable().
+	row := ui.Row(c.Key(slot)).Height(homeDLRowH).Padding(6, homeDLPadX).Gap(12).Radius(10).AlignItems(ui.Center).Focusable().
 		Label(d.title + "，" + d.name + "，" + state)
 	if row.Hovered() || row.FocusWithin() {
 		row.Background(rowHover)
@@ -103,7 +131,7 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 		})
 		from = cover.Bounds()
 		a.flyingTo(m, false, slot, cover)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
 				ui.Text(c, d.title).FontSize(fontBody).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
 				ui.Text(c, state).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().Shrink(0)

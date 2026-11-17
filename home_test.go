@@ -204,10 +204,24 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 	}
 }
 
+func TestHomeTileCount(t *testing.T) {
+	// 卡宽 → 张数，见 PLAN「封面行模块」
+	for card, want := range map[float32]int{380: 3, 398: 3, 568: 4, 576: 4, 808: 5, 816: 5, 1156: 7, 1636: 10} {
+		w := card - 2*homeCardPad
+		n := homeTileCount(w)
+		if n != want {
+			t.Errorf("卡宽 %v 放了 %d 张，想要 %d", card, n, want)
+		}
+		if tw := homeTileWidth(w, n); tw > homeTileMaxW || tw*4/3 > 204 {
+			t.Errorf("卡宽 %v 的封面 %v 宽，超出行高", card, tw)
+		}
+	}
+}
+
 func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 	h := homeHarness(t)
-	h.fake.Mangas = 8
-	for id := 4; id <= 8; id++ {
+	h.fake.Mangas = 14
+	for id := 4; id <= 14; id++ {
 		h.fake.SetManga(id, apitest.Manga{Title: "没读过 " + strconv.Itoa(id), Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
 		for k := 1; k <= 2; k++ {
 			h.fake.SetChapter(apitest.ChapterID(id, k), apitest.Chapter{Order: k, Name: "第 " + strconv.Itoa(k) + " 话"})
@@ -227,14 +241,29 @@ func TestHomeRandomShuffleChangesFirst(t *testing.T) {
 		}
 		return out
 	}
+	// 1000 宽的窗口放不下两张半宽卡片，随机推荐占满一行
+	n := homeTileCount(1000 - pageLeft - shelfRight - 2*homeCardPad)
 	before := shown()
-	if len(before) != homeTiles {
-		t.Fatalf("随机推荐该放 %d 部，放了 %v", homeTiles, before)
+	if len(before) != n {
+		t.Fatalf("随机推荐该放 %d 部，放了 %v", n, before)
 	}
 	h.tt.Scroll(600, 500, 0, 600)
 	h.settle()
 	h.click("随机推荐换一批")
-	h.until("换了一批", func() bool { return p.batch == 1 && len(shown()) == homeTiles && shown()[0] != before[0] })
+	h.until("换了一批", func() bool { return p.batch == 1 && len(shown()) == n && shown()[0] != before[0] })
+}
+
+func TestHomeRandomNoShuffleWhenAllFit(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas = 4
+	h.fake.SetManga(4, apitest.Manga{Title: "没读过 4", Unread: 2, Source: 1, InLibraryAt: 1_700_000_000})
+	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
+	h.onlyShelves()
+	h.connect()
+	h.until("随机推荐", func() bool { return h.homeLoaded() && h.tt.HasText("没读过 4") })
+	if h.tt.HasText("随机推荐换一批") {
+		t.Error("作品一排就放得下，不该有「换一批」")
+	}
 }
 
 func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
