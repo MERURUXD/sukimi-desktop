@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/egoist/mygo/ui"
 )
@@ -132,6 +133,31 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	h.tt.Frame()
 	if h.a.homeSpan("stale") != home.Half || h.a.cfg.Home.Size != nil {
 		t.Errorf("改回默认宽度后 %+v", h.a.cfg.Home)
+	}
+}
+
+// 编辑模式外空模块不画：往前挪要越过它，和屏幕上相邻的那张换位。
+func TestHomeMoveSkipsEmptyModules(t *testing.T) {
+	h := homeEditHarness(t)
+	h.fake.Mangas = 4
+	h.fake.SetManga(4, apitest.Manga{Title: "虚构作品 4", Author: "甲作者", Unread: 2, Source: 1, Status: "ONGOING", InLibraryAt: 1_700_004_000})
+	h.fake.SetChapter(apitest.ChapterID(4, 1), apitest.Chapter{Order: 1, Name: "第 1 话"})
+	h.onlyShelves()
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("随机推荐分组") })
+	if h.tt.HasText("稍后再看分组") {
+		t.Fatal("稍后再看该是空的")
+	}
+	h.rowMenu("随机推荐", "往前挪")
+	h.tt.Frame()
+	got := h.homeOrder()
+	if slices.Index(got, "random") > slices.Index(got, "stale") {
+		t.Errorf("随机推荐没越过空着的稍后再看挪到好久没看前面：%v", got)
+	}
+	random, _ := h.tt.Find("随机推荐分组")
+	stale, _ := h.tt.Find("好久没看分组")
+	if !(random.Y < stale.Y || (random.Y == stale.Y && random.X < stale.X)) {
+		t.Errorf("屏幕上随机推荐 %v 没排到好久没看 %v 前面", random, stale)
 	}
 }
 

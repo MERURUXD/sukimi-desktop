@@ -27,9 +27,10 @@ type homePage struct {
 	opening int
 	seed    string
 	batch   int
-	editing bool    // 仅当前停留有效，离开首页即重置
-	ctrlY   float32 // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
-	adding  bool    // 添加小组件面板开着
+	editing bool     // 仅当前停留有效，离开首页即重置
+	ctrlY   float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
+	adding  bool     // 添加小组件面板开着
+	shown   []string // 本帧画出来的卡片，挪位按它找相邻的
 	addAt   ui.Rect
 	week    homeWeek
 	stats   homeStats

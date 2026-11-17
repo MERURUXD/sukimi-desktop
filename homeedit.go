@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -117,6 +118,10 @@ const (
 )
 
 func (a *app) homeGrid(c *ui.Context, p *homePage, cards []homeCard, h float32) {
+	p.shown = p.shown[:0]
+	for _, k := range cards {
+		p.shown = append(p.shown, k.mod.id)
+	}
 	ui.Box(c.Key("homeGrid")).Height(h).Children(func() {
 		for i, k := range cards {
 			a.homeCardView(c, p, k, i, len(cards))
@@ -156,8 +161,15 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, k homeCard, i, n int) {
 	})
 }
 
+// homeMove 和屏幕上相邻的那张卡换位：编辑模式外空模块不画，按布局顺序挪会跟看不见的空模块对调。
 func (a *app) homeMove(id string, d int) {
-	a.setHomeLayout(home.Move(a.cfg.Home, homeDefaults(), id, d))
+	shown := a.homePage.shown
+	i := slices.Index(shown, id)
+	if i < 0 || i+d < 0 || i+d >= len(shown) {
+		return
+	}
+	at := slices.Index(a.homeLayout().Visible(), shown[i+d])
+	a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, at))
 }
 
 func (a *app) homeSpan(id string) home.Span { return a.homeLayout().SpanOf(homeDefaults(), id) }
