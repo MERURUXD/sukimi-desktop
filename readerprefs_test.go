@@ -181,6 +181,14 @@ func TestKeepAwakeAndFullScreenFollowReader(t *testing.T) {
 		t.Fatal("关了开关没解除常亮")
 	}
 	h.a.setKeepAwake(true)
+	h.a.leaveWindow()
+	if awake != 0 {
+		t.Fatal("窗口藏到托盘后还常亮")
+	}
+	h.a.backToWindow()
+	if awake != 1 {
+		t.Fatal("窗口回来没再常亮")
+	}
 	h.tt.Key(0, ui.KeyF)
 	h.tt.Frame()
 	if !full {
@@ -199,7 +207,7 @@ func TestSavePageWritesOriginalBytes(t *testing.T) {
 	var asked mygo.SaveDialogOptions
 	h.a.shell.saveCover = func(o mygo.SaveDialogOptions) (string, error) {
 		asked = o
-		return filepath.Join(dir, "页面"), nil
+		return filepath.Join(dir, "页面.png"), nil
 	}
 	h.click("阅读设置")
 	h.until("设置面板", func() bool { return h.tt.HasText("保存这一页") })
@@ -230,5 +238,41 @@ func TestReloadChapterKeepsPage(t *testing.T) {
 	})
 	if !h.at("第 1 话", "2 / 3") {
 		t.Error("重新载入后没停在原来那页")
+	}
+}
+
+func TestWidePageScrollsSideways(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.PageWidth, h.fake.PageHeight = 180, 90
+	h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+	h.tt.Frame()
+	r := h.a.reader
+	w, _ := r.shownSize()
+	edge := (w - r.viewW) / 2
+	if r.panX != -edge {
+		t.Fatalf("右到左的宽页没从右边看起：%v，应为 %v", r.panX, -edge)
+	}
+	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Frame()
+	if r.index != 0 || r.panX <= -edge {
+		t.Fatalf("竖着滚没往阅读方向横移：第 %d 页，偏移 %v", r.index, r.panX)
+	}
+}
+
+func TestReadSettingsPicksSave(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings("阅读")
+	pickMenu(h, "缩放适配：适应屏幕", "原始大小")
+	pickMenu(h, "背景：跟随外观", "白色")
+	pickMenu(h, "预加载页数：3 页", "6 页")
+	c := savedConfig(h)
+	if c.readerFit() != "original" || c.readerBg() != "white" || c.readerPreload() != 6 {
+		t.Errorf("设置页没存下：%q %q %d", c.readerFit(), c.readerBg(), c.readerPreload())
 	}
 }

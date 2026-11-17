@@ -140,6 +140,7 @@ type app struct {
 	reader          *reader
 	awakeRelease    func() // 阅读时屏幕常亮的解除函数
 	readerFull      bool   // 全屏是阅读器开的，退出时还原
+	windowAway      bool   // 窗口藏到托盘或最小化了
 	entry           readerEntry
 	motion          *readerMotion
 	reduceMotion    bool // 点击回调内无法读取 Context，每帧缓存

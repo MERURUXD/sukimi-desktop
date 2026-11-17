@@ -482,7 +482,15 @@ func (a *app) pagedInput(ev ui.InputEvent) bool {
 		r.clampPan()
 	case ev.Kind == ui.InputScroll && r.overflows():
 		x, y := r.panX, r.panY
-		r.panX, r.panY = r.panX-ev.DX, r.panY-ev.DY
+		dx, dy := ev.DX, ev.DY
+		if _, h := r.shownSize(); h <= r.viewH+0.5 && dx == 0 {
+			// 只是横向放不下（宽页适应高度、原始大小）：竖着滚就顺着阅读方向横移
+			dx, dy = dy, 0
+			if r.mode == "rtl" {
+				dx = -dx
+			}
+		}
+		r.panX, r.panY = r.panX-dx, r.panY-dy
 		r.clampPan()
 		// 滚到头再滚才翻页；触控板一甩就到头，不跟着翻
 		if x == r.panX && y == r.panY && !ev.Precise {
@@ -500,7 +508,7 @@ func (a *app) pagedInput(ev ui.InputEvent) bool {
 		case ev.DY < 0:
 			a.turn(-1)
 		}
-	case ev.Kind == ui.InputPointerDown && ev.Button == 0 && r.zoom > 1:
+	case ev.Kind == ui.InputPointerDown && ev.Button == 0 && (r.zoom > 1 || r.overflows()):
 		r.dragging, r.dragX, r.dragY = true, ev.X, ev.Y
 	case ev.Kind == ui.InputPointerMove && r.dragging:
 		r.panX, r.panY = r.panX+ev.X-r.dragX, r.panY+ev.Y-r.dragY
@@ -624,10 +632,10 @@ func (a *app) readerView(c *ui.Context) {
 
 func (a *app) pageBody(c *ui.Context, i int) {
 	if msg := a.reader.pages[i].err; msg != "" {
-		t := c.Theme()
+		ink, muted := readerInk(c.Theme(), a.cfg.readerBg())
 		ui.Column(c).Fill().Center().Gap(12).Padding(80, 24).Children(func() {
-			ui.Text(c, "这一页载入失败").TextColor(t.Text)
-			ui.Text(c, msg).TextColor(t.TextMuted).Wrap().MaxWidth(560).TextAlign(ui.Center)
+			ui.Text(c, "这一页载入失败").TextColor(ink)
+			ui.Text(c, msg).TextColor(muted).Wrap().MaxWidth(560).TextAlign(ui.Center)
 			ui.Button(c, "重试").OnClick(func() { a.retryPage(i) })
 		})
 		return

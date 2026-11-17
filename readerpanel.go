@@ -27,20 +27,23 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 					full = "退出全屏"
 				}
 				if a.shell.setFullScreen != nil {
-					panelButton(c, full).Tooltip(full + "（F）").OnClick(a.toggleFullScreen)
+					softButton(c, full).Tooltip(full + "（F）").OnClick(a.toggleFullScreen)
 				}
 				reload := "重新载入本话"
 				if r.reloading {
 					reload = "正在重新载入…"
 				}
-				panelButton(c, reload).Disabled(r.reloading).Tooltip("重新取页面列表和图片，停在这一页").OnClick(a.reloadChapter)
-				panelButton(c, "保存这一页").OnClick(a.savePage)
+				softButton(c, reload).Disabled(r.reloading).Tooltip("重新取页面列表和图片，停在这一页").OnClick(a.reloadChapter)
+				softButton(c, "保存这一页").OnClick(a.savePage)
 			})
 			if strip {
-				panelGroup(c, "长条", fmt.Sprintf("宽度 %d%%", int(math.Round(r.stripWidth))))
-				ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label("长条宽度")
+				panelGroup(c, "长条")
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label("长条宽度").Grow(1)
+					ui.Textf(c, "宽度 %d%%", int(math.Round(r.stripWidth))).FontSize(fontSmall).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+				})
 			} else {
-				panelGroup(c, "缩放适配", "Z")
+				panelGroup(c, "缩放适配")
 				// 面板窄，用短名；设置页里是全称
 				i := pick(readerFits, r.fit)
 				if capsuleTabs(c.Key("缩放适配"), &i, "整页", "宽度", "高度", "原图").Label("缩放适配").Changed() {
@@ -49,17 +52,17 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				panelHint(c, "Ctrl + 滚轮或双指捏合缩放；比窗口大时滚轮先移动画面，到头再翻页")
 			}
 
-			panelGroup(c, "背景", "")
+			panelGroup(c, "背景")
 			a.bgSwatches(c)
 
-			panelGroup(c, "点击分区", "")
+			panelGroup(c, "点击分区")
 			z := pick(readerTaps, a.cfg.readerTap())
 			if capsuleTabs(c.Key("点击分区"), &z, labels(readerTaps)...).Label("点击分区").Changed() {
 				a.setTapZones(readerTaps[z].value)
 			}
 			panelHint(c, tapHint(a.cfg.readerTap()))
 
-			panelGroup(c, "翻页与加载", "")
+			panelGroup(c, "翻页与加载")
 			panelLine(c, "预加载页数", func() { a.preloadStepper(c) })
 			panelLine(c, "读完自动进下一话", func() {
 				on := a.cfg.autoNext()
@@ -94,15 +97,9 @@ func tapHint(z string) string {
 	return "分页左右分，长条上下分"
 }
 
-// 字样同侧栏小分组 navGroup；面板里的控件不缩进，所以不带它的左右内边距
-func panelGroup(c *ui.Context, title, meta string) {
-	t := c.Theme()
-	ui.Row(c).Margin(8, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Grow(1)
-		if meta != "" {
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
-		}
-	})
+// 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距
+func panelGroup(c *ui.Context, title string) {
+	navGroup(c, c.Theme(), title).Padding(8, 0, 0)
 }
 
 func panelHint(c *ui.Context, s string) {
@@ -114,15 +111,6 @@ func panelLine(c *ui.Context, label string, control func()) {
 		ui.Text(c, label).FontSize(fontBody).Grow(1).MinWidth(0)
 		control()
 	})
-}
-
-func panelButton(c *ui.Context, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 14).Radius(16).Background(fillColor(t))
-	if b.Hovered() {
-		b.Background(rowHover)
-	}
-	return b.Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 }
 
 func (a *app) bgSwatches(c *ui.Context) {
@@ -167,7 +155,7 @@ func (a *app) bookmarkChips(c *ui.Context) {
 	r := a.reader
 	p := r.pages[r.index]
 	marks := parsePageBookmarks(r.d.chapters[p.ch].meta[pageBookmarkKey(*r.d.user)])
-	panelGroup(c, "本话书签", "")
+	panelGroup(c, "本话书签")
 	if len(marks) == 0 {
 		panelHint(c, "点顶栏的书签按钮或按 B，给这一页加书签")
 		return
@@ -179,11 +167,9 @@ func (a *app) bookmarkChips(c *ui.Context) {
 				continue
 			}
 			label := fmt.Sprintf("第 %d 页", n+1)
-			b := panelButton(c, label).Label("跳到书签" + label)
-			if n == p.num {
-				b.Background(navSelected(c.Theme()))
-			}
-			b.OnClick(func() { a.show(lo + n) })
+			glassButton(ui.ButtonBase(c.Key(label)).Label("跳到书签"+label).Height(32).Padding(0, 14).Radius(16), c.Theme(), n == p.num).
+				OnClick(func() { a.show(lo + n) }).
+				Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 		}
 	})
 }

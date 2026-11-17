@@ -57,9 +57,9 @@ func (a *app) setKeepAwake(on bool) {
 	a.syncAwake()
 }
 
-// 屏幕常亮只在阅读器里、开关开着时生效。
+// 屏幕常亮只在看得见的阅读器里、开关开着时生效：关窗默认缩到托盘，不能一直亮着。
 func (a *app) syncAwake() {
-	want := a.screen == screenReader && a.cfg.keepAwake()
+	want := a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
 	switch {
 	case want && a.awakeRelease == nil && a.shell.keepAwake != nil:
 		a.awakeRelease = a.shell.keepAwake()
@@ -194,8 +194,9 @@ func (a *app) savePage() {
 		case path == "":
 			return nil
 		}
-		if filepath.Ext(path) == "" {
-			path += ext
+		// 不替用户补扩展名：补了可能盖掉对话框没问过的同名文件
+		if got := strings.ToLower(filepath.Ext(path)); got != ext && !(ext == ".jpg" && got == ".jpeg") {
+			return report("请选择以 " + ext + " 结尾的文件名")
 		}
 		if err := os.WriteFile(path, data, 0o666); err != nil {
 			return report("没能保存这一页，请检查文件是否可写")

@@ -178,6 +178,6 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 }
 
 // 读屏标签加「分组」后缀，避免与同名侧栏项（如设置里的「服务端」）混淆。
-func navGroup(c *ui.Context, t *ui.Theme, s string) {
-	ui.Text(c, s).Label(s+"分组").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
+func navGroup(c *ui.Context, t *ui.Theme, s string) ui.Element {
+	return ui.Text(c, s).Label(s+"分组").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
 }
