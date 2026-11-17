@@ -13,6 +13,7 @@ const staleSec = StaleDays * 86400
 type Chapter struct {
 	ID         int
 	Name       string
+	Number     float64 // 服务端解析出的话号，解析不出时 ≤ 0
 	Pages      int
 	LastPage   int
 	Read       bool

@@ -135,12 +135,12 @@ func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 		at := seconds(n.User.LastReadAt, false)
 		reads[i] = home.Read{
 			Manga: n.Manga.Id,
-			Chapter: home.Chapter{ID: n.Id, Name: n.Name, Pages: max(n.PageCount, 0), LastPage: n.User.LastPageRead,
+			Chapter: home.Chapter{ID: n.Id, Name: n.Name, Number: n.ChapterNumber, Pages: max(n.PageCount, 0), LastPage: n.User.LastPageRead,
 				Read: n.User.IsRead, LastReadAt: at},
 			Visible: home.Visible(at, hiddenAt(hides, user)),
 		}
 		if u := n.Manga.User.FirstUnreadChapter; u != nil {
-			reads[i].FirstUnread = &home.Chapter{ID: u.Id, Name: u.Name, Pages: max(u.PageCount, 0), LastPage: u.User.LastPageRead,
+			reads[i].FirstUnread = &home.Chapter{ID: u.Id, Name: u.Name, Number: u.ChapterNumber, Pages: max(u.PageCount, 0), LastPage: u.User.LastPageRead,
 				LastReadAt: seconds(u.User.LastReadAt, false)}
 		}
 		p.anyRead = p.anyRead || reads[i].Visible

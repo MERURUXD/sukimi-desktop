@@ -3723,12 +3723,13 @@ func (v *RecentReadsChaptersChapterNodeList) GetNodes() []RecentReadsChaptersCha
 
 // RecentReadsChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
 type RecentReadsChaptersChapterNodeListNodesChapterType struct {
-	Id        int                                                                     `json:"id"`
-	Name      string                                                                  `json:"name"`
-	PageCount int                                                                     `json:"pageCount"`
-	User      RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType   `json:"user"`
-	Meta      []RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType `json:"meta"`
-	Manga     RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType        `json:"manga"`
+	Id            int                                                                     `json:"id"`
+	Name          string                                                                  `json:"name"`
+	ChapterNumber float64                                                                 `json:"chapterNumber"`
+	PageCount     int                                                                     `json:"pageCount"`
+	User          RecentReadsChaptersChapterNodeListNodesChapterTypeUserChapterUserType   `json:"user"`
+	Meta          []RecentReadsChaptersChapterNodeListNodesChapterTypeMetaChapterMetaType `json:"meta"`
+	Manga         RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaType        `json:"manga"`
 }
 
 // GetId returns RecentReadsChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
@@ -3736,6 +3737,11 @@ func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetId() int { retur
 
 // GetName returns RecentReadsChaptersChapterNodeListNodesChapterType.Name, and is useful for accessing the field via an interface.
 func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetName() string { return v.Name }
+
+// GetChapterNumber returns RecentReadsChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
+	return v.ChapterNumber
+}
 
 // GetPageCount returns RecentReadsChaptersChapterNodeListNodesChapterType.PageCount, and is useful for accessing the field via an interface.
 func (v *RecentReadsChaptersChapterNodeListNodesChapterType) GetPageCount() int { return v.PageCount }
@@ -3839,10 +3845,11 @@ func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMan
 
 // RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType includes the requested fields of the GraphQL type ChapterType.
 type RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType struct {
-	Id        int                                                                                                                               `json:"id"`
-	Name      string                                                                                                                            `json:"name"`
-	PageCount int                                                                                                                               `json:"pageCount"`
-	User      RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType `json:"user"`
+	Id            int                                                                                                                               `json:"id"`
+	Name          string                                                                                                                            `json:"name"`
+	ChapterNumber float64                                                                                                                           `json:"chapterNumber"`
+	PageCount     int                                                                                                                               `json:"pageCount"`
+	User          RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterTypeUserChapterUserType `json:"user"`
 }
 
 // GetId returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.Id, and is useful for accessing the field via an interface.
@@ -3853,6 +3860,11 @@ func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMan
 // GetName returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.Name, and is useful for accessing the field via an interface.
 func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType) GetName() string {
 	return v.Name
+}
+
+// GetChapterNumber returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType) GetChapterNumber() float64 {
+	return v.ChapterNumber
 }
 
 // GetPageCount returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType.PageCount, and is useful for accessing the field via an interface.
@@ -17244,6 +17256,7 @@ query RecentReads {
 		nodes {
 			id
 			name
+			chapterNumber
 			pageCount
 			user {
 				isRead
@@ -17270,6 +17283,7 @@ query RecentReads {
 					firstUnreadChapter {
 						id
 						name
+						chapterNumber
 						pageCount
 						user {
 							lastPageRead
