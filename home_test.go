@@ -63,7 +63,7 @@ func TestHomeShowsContinueReadingAndStale(t *testing.T) {
 	if !h.hasTextLike("继续阅读 · ", "小时前读过") {
 		t.Errorf("眉题没写多久前读过：%q", h.tt.Texts())
 	}
-	for _, s := range []string{"虚构作品 1", "乙作者 · 竹林书屋 · 连载中", "第 2 话", "读到第 3 页", "1/2", "第 2 话 · 1 年没看"} {
+	for _, s := range []string{"虚构作品 1", "乙作者 · 竹林书屋 · 连载中", "第 2 话", "读到第 3 页 · 页数未知", "还剩 1 话未读", "第 2 话 · 1 年没看"} {
 		if !h.tt.HasText(s) {
 			t.Errorf("首页没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -71,21 +71,19 @@ func TestHomeShowsContinueReadingAndStale(t *testing.T) {
 	if p := h.a.homePage; len(p.reads) != 2 || p.reads[0].Manga != 1 || p.reads[1].Manga != 3 {
 		t.Errorf("继续阅读 %+v", p.reads)
 	}
-	if h.tt.HasText("下一话 · ") {
+	if h.tt.HasText("下一话") {
 		t.Error("没读完的这一话不该标成下一话")
 	}
 }
 
-func TestHomeSwitcherCyclesAndWraps(t *testing.T) {
+func TestHomeQueueSwitchesWork(t *testing.T) {
 	h := homeHarness(t)
 	h.connect()
 	h.until("首页", h.homeLoaded)
-	h.click("下一部：虚构作品 3")
-	h.until("第二部", func() bool { return h.tt.HasText("2/2") && h.tt.HasText("继续阅读《虚构作品 3》第 1 话") })
-	h.click("下一部：虚构作品 1")
-	h.until("绕回第一部", func() bool { return h.tt.HasText("1/2") && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
-	h.click("上一部：虚构作品 3")
-	h.until("往回绕到最后一部", func() bool { return h.tt.HasText("2/2") })
+	h.click("切换到《虚构作品 3》")
+	h.until("第二部", func() bool { return h.a.homePage.cur == 1 && h.tt.HasText("继续阅读《虚构作品 3》第 1 话") })
+	h.click("切换到《虚构作品 1》")
+	h.until("回到第一部", func() bool { return h.a.homePage.cur == 0 && h.tt.HasText("继续阅读《虚构作品 1》第 2 话") })
 }
 
 func TestHomeContinueOpensTargetChapterAndComesBack(t *testing.T) {
@@ -105,9 +103,9 @@ func TestHomeContinueAfterFinishedChapterOpensNext(t *testing.T) {
 	h.fake.Chapters = 3
 	h.connect()
 	// 作品 2 读完了前两话，第 3 话是下一话
-	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("1/3") })
-	h.click("下一部：虚构作品 2")
-	h.until("作品 2", func() bool { return h.tt.HasText("下一话 · ") && h.tt.HasText("2/3") })
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("切换到《虚构作品 2》") })
+	h.click("切换到《虚构作品 2》")
+	h.until("作品 2", func() bool { return h.tt.HasText("下一话") && h.tt.HasText("还剩 1 话未读") })
 	if !h.tt.HasText("尚未开始") {
 		t.Errorf("还没开始读的下一话不该有页码：%q", h.tt.Texts())
 	}
@@ -366,16 +364,17 @@ func TestHomeProgressBarWhenPagesKnown(t *testing.T) {
 	if r, _ := h.a.homePage.current(); !r.Target.Bar || r.Target.Pct != 0.25 {
 		t.Errorf("知道页数却没有进度条：%+v", r.Target)
 	}
-	// 进度条位于该行下方 8px 处
-	name, _ := h.tt.Find("第 2 话")
-	page, _ := h.tt.Find("5 / 20 页")
+	// 20 格刻度按比例填：读到四分之一，头一格亮、末一格暗
 	h.settle()
+	ticks, ok := h.tt.Find("读到第 5 页，共 20 页")
+	if !ok {
+		t.Fatalf("没有进度刻度；界面文字 %q", h.tt.Texts())
+	}
 	img := h.tt.Image()
-	y := int(max(name.Y+name.H, page.Y+page.H) + 8 + 1)
-	x0, x1 := name.X, page.X+page.W
-	read, rest := img.At(int(x0+(x1-x0)*0.1), y), img.At(int(x0+(x1-x0)*0.9), y)
+	y := int(ticks.Y + ticks.H/2)
+	read, rest := img.At(int(ticks.X+ticks.W*0.02), y), img.At(int(ticks.X+ticks.W*0.98), y)
 	if read == rest {
-		t.Errorf("进度条读过的部分没画出来：%v 和 %v 一样", read, rest)
+		t.Errorf("刻度读过的部分没画出来：%v 和 %v 一样", read, rest)
 	}
 }
 
@@ -546,12 +545,12 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 }
 
 // mygo 的多层 Masks 按亚像素偏移建缓存，滚轮滚动时每帧都会失效重绘；
-// 通过比较整像素与小数像素滚动的内存分配差异检测多层 Masks 是否回退，单道渐变则靠着色器避免 GPU 侧重绘。
+// 继续阅读卡片的罩子要用渐变底色而不是遮罩：比较整像素与小数像素滚动的内存分配差异，检测是否回退成遮罩。
 func TestHomeScrollKeepsHeroMask(t *testing.T) {
 	h := homeHarness(t)
 	h.tt.SetSize(1280, 900)
 	h.connect()
-	h.until("首页和页头封面", func() bool {
+	h.until("首页和继续阅读封面", func() bool {
 		r, ok := h.a.homePage.current()
 		return h.homeLoaded() && ok && h.a.homeManga(r).image != nil
 	})
@@ -579,7 +578,7 @@ func TestHomeScrollKeepsHeroMask(t *testing.T) {
 	}
 	t.Logf("每帧分配：整像素 %d KB，小数像素 %d KB", whole>>10, frac>>10)
 	if frac > whole+768<<10 {
-		t.Errorf("按小数像素滚动时每帧比整像素多分配 %d KB，页头的遮罩多半在每帧重画", (frac-whole)>>10)
+		t.Errorf("按小数像素滚动时每帧比整像素多分配 %d KB，继续阅读卡片的罩子多半在每帧重画", (frac-whole)>>10)
 	}
 }
 

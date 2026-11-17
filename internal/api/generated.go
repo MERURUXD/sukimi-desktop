@@ -3818,12 +3818,18 @@ func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeSourceS
 // RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType includes the requested fields of the GraphQL type MangaUserType.
 type RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType struct {
 	InLibrary          bool                                                                                                            `json:"inLibrary"`
+	UnreadCount        int                                                                                                             `json:"unreadCount"`
 	FirstUnreadChapter *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserTypeFirstUnreadChapterChapterType `json:"firstUnreadChapter"`
 }
 
 // GetInLibrary returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
 func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType) GetInLibrary() bool {
 	return v.InLibrary
+}
+
+// GetUnreadCount returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.UnreadCount, and is useful for accessing the field via an interface.
+func (v *RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType) GetUnreadCount() int {
+	return v.UnreadCount
 }
 
 // GetFirstUnreadChapter returns RecentReadsChaptersChapterNodeListNodesChapterTypeMangaMangaTypeUserMangaUserType.FirstUnreadChapter, and is useful for accessing the field via an interface.
@@ -17260,6 +17266,7 @@ query RecentReads {
 				}
 				user {
 					inLibrary
+					unreadCount
 					firstUnreadChapter {
 						id
 						name

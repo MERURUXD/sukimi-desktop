@@ -26,6 +26,7 @@ query RecentReads {
         }
         user {
           inLibrary
+          unreadCount
           firstUnreadChapter {
             id
             name
