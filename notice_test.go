@@ -75,6 +75,7 @@ func TestChapterNoticeWaitsForRoundEnd(t *testing.T) {
 }
 
 func TestChapterNoticeAfterCheckRound(t *testing.T) {
+	heavyTest(t)
 	h, sent := noticeHarness(t, 3)
 	h.fake.CheckTime = time.Second
 	base := h.a.cfg.NoticeSince

@@ -116,6 +116,7 @@ func TestTicketPageUnknownHasNoBarcode(t *testing.T) {
 
 // 票据三档都能继续阅读、看详情、切换也在读。
 func TestTicketActionsInEveryTier(t *testing.T) {
+	heavyTest(t)
 	for _, tc := range []struct {
 		name string
 		w    float32

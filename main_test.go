@@ -87,6 +87,15 @@ func offlineBangumi(t *testing.T) *bangumi.Client {
 	return client
 }
 
+// heavyTest 标出重测试（单跑约 0.8 s 以上，多是开着动画或逐像素比对的），快速层（go test -short、testall -quick）跳过，
+// 全套照跑。新测试单跑超过这个量级也要标上。
+func heavyTest(t *testing.T) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("重测试，快速层跳过")
+	}
+}
+
 // 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
 func newTester(view func(*ui.Context)) *ui.Tester {
 	return ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
@@ -665,6 +674,7 @@ func TestReloadKeepsCoverWorkers(t *testing.T) {
 }
 
 func TestLibrarySortIsRemembered(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 12
 	h.connect()

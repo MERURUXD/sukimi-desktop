@@ -79,6 +79,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 }
 
 func TestThemeShiftRevealsFromTheButton(t *testing.T) {
+	heavyTest(t)
 	h, sources, arrive := shiftHarness(t)
 	btn, ok := h.tt.Access("切换到深色")
 	if !ok {
@@ -132,6 +133,7 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 
 // skip 排除按钮自身（按下状态会变）；并验证切到设置页时按钮保持月亮态不重播变形。
 func TestThemeShiftStartsSeamless(t *testing.T) {
+	heavyTest(t)
 	h, _, _ := shiftHarness(t)
 	btn, _ := h.tt.Access("切换到深色")
 	h.tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)

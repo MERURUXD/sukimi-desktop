@@ -134,6 +134,7 @@ func (h *harness) trayCover() ui.Rect {
 }
 
 func TestWeekTrayCoverFliesOverCards(t *testing.T) {
+	heavyTest(t)
 	h, cell := weekMotionHarness(t, false)
 	stack, _ := h.redBox()
 	closedY := h.statsY()
@@ -161,6 +162,7 @@ func TestWeekTrayCoverFliesOverCards(t *testing.T) {
 }
 
 func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
+	heavyTest(t)
 	at := func(scroll float32) (red ui.Rect, head float32) {
 		h, cell := weekMotionHarness(t, false)
 		h.tt.SetSize(1280, 1000)
@@ -191,6 +193,7 @@ func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
 }
 
 func TestWeekTrayCloseFliesBack(t *testing.T) {
+	heavyTest(t)
 	h, cell := weekMotionHarness(t, false)
 	d := today().Name
 	stack, _ := h.redBox()
@@ -216,6 +219,7 @@ func TestWeekTrayCloseFliesBack(t *testing.T) {
 }
 
 func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
+	heavyTest(t)
 	for _, via := range []string{"叉号", "原格子"} {
 		t.Run(via, func(t *testing.T) {
 			h := homeHarness(t)

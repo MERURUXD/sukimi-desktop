@@ -14,6 +14,7 @@ import (
 )
 
 func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	h.click("多选")
 	h.click("虚构作品 1")

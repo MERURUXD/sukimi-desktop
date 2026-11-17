@@ -85,6 +85,7 @@ func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 }
 
 func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
+	heavyTest(t)
 	h := motionHarness(t)
 	h.click("第 1 话 · 已读")
 	h.expanding()
@@ -152,6 +153,7 @@ func TestReaderMotionWithoutEntry(t *testing.T) {
 }
 
 func TestReaderMotionFromUpdates(t *testing.T) {
+	heavyTest(t)
 	h := updatesHarness(t, 3)
 	h.expandGroup("虚构作品 1")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
@@ -201,6 +203,7 @@ func TestReaderMotionFromLibraryResume(t *testing.T) {
 }
 
 func TestReaderMotionInterrupted(t *testing.T) {
+	heavyTest(t)
 	h := motionHarness(t)
 	h.click("第 1 话 · 已读")
 	h.expanding()

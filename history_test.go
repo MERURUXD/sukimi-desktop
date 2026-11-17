@@ -122,6 +122,7 @@ func TestHistoryMenuClosesOnEscape(t *testing.T) {
 }
 
 func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
+	heavyTest(t)
 	h := historyHarness(t, nil)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
 	if _, ok := h.tt.Find("继续阅读《虚构作品 1》"); !ok {

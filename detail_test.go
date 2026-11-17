@@ -198,6 +198,7 @@ func backdropSignature(img *image.RGBA) [12]uint32 {
 }
 
 func TestDetailBackdropFlowsAndPauses(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 40
 	quadPNG := makeTestPNG(t, func(x, y int) color.RGBA {

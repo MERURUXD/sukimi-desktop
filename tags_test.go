@@ -48,6 +48,7 @@ func TestTagsFromWebShowInDetailAndSearch(t *testing.T) {
 }
 
 func TestTagSheetEditsAndSaves(t *testing.T) {
+	heavyTest(t)
 	h := tagsHarness(t, nil)
 	h.click("虚构作品 2")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })

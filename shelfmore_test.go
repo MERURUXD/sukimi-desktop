@@ -52,6 +52,7 @@ func shelfHarness(t *testing.T) *harness {
 }
 
 func TestShelfFilterAppliesOnlyOnConfirm(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	h.click("筛选")
 	h.click("已追平")
@@ -93,6 +94,7 @@ func TestShelfPickAndEscape(t *testing.T) {
 }
 
 func TestShelfTileMenu(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	if err := h.tt.RightClick("虚构作品 3"); err != nil {
 		t.Fatal(err)

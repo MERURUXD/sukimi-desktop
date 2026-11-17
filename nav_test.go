@@ -186,6 +186,7 @@ func TestStickyBarRestsClear(t *testing.T) {
 }
 
 func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
+	heavyTest(t)
 	a := newApp(&config{}, &api.MemoryTokens{}, func(func()) {})
 	t.Cleanup(a.stop)
 	a.session = api.NewSession("http://127.0.0.1:0", api.AuthNone, nil, nil)

@@ -375,6 +375,7 @@ func TestLastChapterNoticeClearsOnTurnBack(t *testing.T) {
 }
 
 func TestStripLoadsAheadWithinTallPage(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 1, 10, 400, 8000
 	h.a.cfg.Reading = "strip"

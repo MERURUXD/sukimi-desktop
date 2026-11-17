@@ -22,6 +22,7 @@ func nsfwHarness(t *testing.T, metas map[string]string) *harness {
 
 // 假作品 1 在分类 1、图源 2；2 在分类 2、图源 3；3 在默认分类、图源 1。
 func TestNSFWMarksFromWebDecideBlur(t *testing.T) {
+	heavyTest(t)
 	u := apitest.UserID
 	h := nsfwHarness(t, map[string]string{
 		marks.NSFWCategoryKey(u, 1): "1", // 作品 1 因分类算

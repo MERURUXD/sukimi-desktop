@@ -15,6 +15,7 @@ func (h *harness) sheetOpen() bool {
 
 // 编辑模式里点一下继续阅读打开面板：左右翻样式、选大小都直接存进布局，Esc 关面板但不退出编辑。
 func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
@@ -105,6 +106,7 @@ func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 
 // 拖卡片换位不算点一下，不打开面板。
 func TestHomeSheetNotOpenedByDrag(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
@@ -119,6 +121,7 @@ func TestHomeSheetNotOpenedByDrag(t *testing.T) {
 
 // 最小窗口里面板缩小预览，不伸出窗口，完成按钮点得到。
 func TestHomeSheetFitsSmallWindow(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()

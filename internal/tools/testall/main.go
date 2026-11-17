@@ -1,12 +1,13 @@
 // testall 跑全仓测试，根包按进程分片并行：
 //
-//	go run ./internal/tools/testall          # 等同 CGO_ENABLED=0 go test ./...
+//	go run ./internal/tools/testall          # 全套，等同 CGO_ENABLED=0 go test ./...
+//	go run ./internal/tools/testall -quick   # 快速层：跳过 heavyTest 标出的重测试（-short）
 //	go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH 里
 //
 // 根包的界面测试几乎全花在 Tester 的 CPU 光栅化上，单进程串行要 6～7 分钟。
 // mygo 的 Tester 共用包级状态（文字排版、窗口按钮），同一进程里 t.Parallel 会数据竞争，
 // 所以只编译一次测试程序，起多个进程各跑一份互不重叠的测试。
-// 每次跑完把各测试耗时记进用户缓存目录，下次按耗时均衡分片。
+// 每次跑完把各测试耗时记进用户缓存目录（全套和快速层各一份），下次按耗时均衡分片。
 package main
 
 import (
@@ -35,6 +36,7 @@ const unknownCost = 0.3
 var (
 	shards = flag.Int("n", max(2, runtime.NumCPU()/3), "根包测试分几个进程")
 	race   = flag.Bool("race", false, "开竞态检测")
+	quick  = flag.Bool("quick", false, "快速层：带 -short 跑，跳过重测试")
 	run    = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于顶层测试名）")
 )
 
@@ -48,9 +50,12 @@ func main() {
 		fatal(err)
 	}
 	env := append(os.Environ(), "CGO_ENABLED="+map[bool]string{false: "0", true: "1"}[*race])
-	var raceArgs []string
+	var raceArgs, shortArgs []string
 	if *race {
 		raceArgs = []string{"-race"}
+	}
+	if *quick {
+		shortArgs = []string{"-short"}
 	}
 
 	pkgs := goList(env)
@@ -66,7 +71,7 @@ func main() {
 	var wg sync.WaitGroup
 	if *run == "" && len(others) > 0 {
 		wg.Go(func() {
-			cmd := exec.Command("go", append(append([]string{"test"}, raceArgs...), others...)...)
+			cmd := exec.Command("go", append(append(append([]string{"test"}, raceArgs...), shortArgs...), others...)...)
 			cmd.Env = env
 			otherOut, otherErr = cmd.CombinedOutput()
 		})
@@ -91,12 +96,12 @@ func main() {
 
 	results := make([]shardResult, len(groups))
 	for i, g := range groups {
-		wg.Go(func() { results[i] = runShard(bin, env, g) })
+		wg.Go(func() { results[i] = runShard(bin, env, g, *quick) })
 	}
 	wg.Wait()
 
 	if *run == "" {
-		// 全量跑时重建记录，删掉的测试不再留着
+		// 不筛选时重建记录，删掉的测试不再留着
 		times = map[string]float64{}
 	}
 	failed := false
@@ -212,16 +217,20 @@ type shardResult struct {
 	times map[string]float64
 }
 
-func runShard(bin string, env []string, names []string) shardResult {
+func runShard(bin string, env []string, names []string, short bool) shardResult {
 	start := time.Now()
-	cmd := exec.Command(bin, "-test.run", "^("+strings.Join(names, "|")+")$", "-test.v", "-test.count=1", "-test.timeout=10m")
+	args := []string{"-test.run", "^(" + strings.Join(names, "|") + ")$", "-test.v", "-test.count=1", "-test.timeout=10m"}
+	if short {
+		args = append(args, "-test.short")
+	}
+	cmd := exec.Command(bin, args...)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	r := shardResult{out: out, err: err, wall: time.Since(start), times: map[string]float64{}}
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
-		if m := resultLine.FindStringSubmatch(sc.Text()); m != nil && m[1] != "SKIP" {
+		if m := resultLine.FindStringSubmatch(sc.Text()); m != nil {
 			if s, err := strconv.ParseFloat(m[3], 64); err == nil {
 				r.times[m[2]] = s
 			}
@@ -255,7 +264,11 @@ func timesPath() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "sukimi-desktop", "test-times.json")
+	name := "test-times.json"
+	if *quick {
+		name = "test-times-quick.json"
+	}
+	return filepath.Join(dir, "sukimi-desktop", name)
 }
 
 func loadTimes() map[string]float64 {

@@ -9,6 +9,7 @@ import (
 
 // 变形收尾时会从 gooGlass 切回 navGlass；只剩面板一块时两者必须像素一致，防止切换跳变。
 func TestGooGlassMatchesPanelGlass(t *testing.T) {
+	heavyTest(t)
 	fullGlass(t)
 	stripes := []ui.Color{ui.RGB(230, 60, 60), ui.RGB(30, 30, 30), ui.RGB(60, 120, 230), ui.RGB(250, 250, 250)}
 	panel := ui.Rect{X: 50, Y: 40, W: 300, H: 200}

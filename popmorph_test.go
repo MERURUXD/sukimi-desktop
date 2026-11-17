@@ -14,6 +14,7 @@ import (
 
 // 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
 func TestFilterPanelGrowsFromButton(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	// 封面有悬停效果，截图比对前将指针移至顶部空白处

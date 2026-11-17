@@ -85,6 +85,7 @@ func TestHomeMonthModuleSharesUpdates(t *testing.T) {
 }
 
 func TestHomeMonthCellsAndTray(t *testing.T) {
+	heavyTest(t)
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
 	h.until("这一周", h.weekLoaded)
@@ -148,6 +149,7 @@ func TestHomeMonthCellsAndTray(t *testing.T) {
 }
 
 func TestHomeMonthTrayTileOpensDetailAndReturns(t *testing.T) {
+	heavyTest(t)
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
 	h.until("这一周", h.weekLoaded)

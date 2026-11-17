@@ -50,6 +50,7 @@ func grayOf(c color.RGBA) float32 {
 }
 
 func TestGlassTintKeepsTextLegible(t *testing.T) {
+	heavyTest(t)
 	fullGlass(t)
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	light := inkTarget(glassLookFor(false).ink)[0]
@@ -63,6 +64,7 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 }
 
 func TestGlassTintFollowsBackdrop(t *testing.T) {
+	heavyTest(t)
 	fullGlass(t)
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	target := inkTarget(glassLookFor(false).ink)[0]
@@ -88,6 +90,7 @@ func TestGlassTintFollowsBackdrop(t *testing.T) {
 }
 
 func TestGlassOnTint(t *testing.T) {
+	heavyTest(t)
 	fullGlass(t)
 	box := ui.Rect{X: 40, Y: 40, W: 120, H: 36}
 	th := ui.LightTheme()

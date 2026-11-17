@@ -31,6 +31,7 @@ func (h *harness) enterHomeEdit() {
 func (h *harness) homeOrder() []string { return h.a.homeLayout().Visible() }
 
 func TestHomeEditEntersAndExits(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("好久没看分组") })
@@ -112,6 +113,7 @@ func (h *harness) drag(x, y, x1, y1 float32) {
 }
 
 func TestHomeEditDragReorders(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
@@ -156,6 +158,7 @@ func TestHomeEditDragReorders(t *testing.T) {
 
 // 不开减少动画：编辑时卡片抖动（相邻反相），拖动照样换位、落进格子
 func TestHomeEditJigglesWithMotion(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.connect()
@@ -202,6 +205,7 @@ func TestHomeEditJigglesWithMotion(t *testing.T) {
 func abs(v float32) float32 { return max(v, -v) }
 
 func TestHomeEditDragEscPutsBack(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
@@ -276,6 +280,7 @@ func TestHomeLongPressLiftsCard(t *testing.T) {
 }
 
 func TestHomeEditHandleDragSnaps(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
@@ -377,6 +382,7 @@ func TestHomeEditShots(t *testing.T) {
 }
 
 func TestHomeEditMovesResizesAndPersists(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("好久没看分组") })
@@ -450,6 +456,7 @@ func TestHomeMoveSkipsEmptyModules(t *testing.T) {
 }
 
 func TestHomeEditRemovesRestoresAndResets(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
@@ -512,6 +519,7 @@ func TestHomeEditRemoveAllKeepsWayBack(t *testing.T) {
 
 // 最小窗口高 480、模块全移除时，添加面板不伸出窗口，底部的恢复默认还点得到。
 func TestHomeEditAddPanelFitsShortWindow(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
@@ -535,6 +543,7 @@ func TestHomeEditAddPanelFitsShortWindow(t *testing.T) {
 }
 
 func TestHomeEditRestoringDownloadsPollsThem(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.a.cfg.Home.Hidden = []string{"downloads"}
 	h.connect()
@@ -552,6 +561,7 @@ func TestHomeEditRestoringDownloadsPollsThem(t *testing.T) {
 }
 
 func TestHomeEditRestoringStatsFetchesThem(t *testing.T) {
+	heavyTest(t)
 	h, _ := statsHarness(t)
 	h.tt.SetSize(1280, 3200)
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "stats")
@@ -574,6 +584,7 @@ func TestHomeEditRestoringStatsFetchesThem(t *testing.T) {
 
 // 拖把手途中按 Esc 退出编辑：改宽手势跟着作废，之后再动指针卡片不跟着变宽、也不存。
 func TestHomeEditEscDuringResizeEndsIt(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()

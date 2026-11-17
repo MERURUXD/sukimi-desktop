@@ -181,6 +181,7 @@ func TestHomeWeekFirstForSavedLayout(t *testing.T) {
 }
 
 func TestHomeWeekTrayOpensSwitchesAndCloses(t *testing.T) {
+	heavyTest(t)
 	h := weekHarness(t, 1280, 1400)
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
@@ -238,6 +239,7 @@ func TestHomeWeekTrayOpensSwitchesAndCloses(t *testing.T) {
 }
 
 func TestHomeWeekTrayGoTo(t *testing.T) {
+	heavyTest(t)
 	h := weekHarness(t, 1280, 1400)
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
@@ -315,6 +317,7 @@ func halfWeek(t *testing.T, height int) *harness {
 }
 
 func TestHomeWeekNarrowDayTabs(t *testing.T) {
+	heavyTest(t)
 	h := halfWeek(t, 1400)
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
@@ -403,6 +406,7 @@ func TestHomeWeekRefetchesAfterProgress(t *testing.T) {
 }
 
 func TestHomeWeekTrayWithMotion(t *testing.T) {
+	heavyTest(t)
 	h := weekHarness(t, 1280, 1400)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.fake.Mangas = 5
@@ -435,6 +439,7 @@ func TestHomeWeekTrayWithMotion(t *testing.T) {
 }
 
 func TestHomeWeekNarrowShowsEveryEntry(t *testing.T) {
+	heavyTest(t)
 	const last = 12
 	h := halfWeek(t, 2400)
 	h.fake.Mangas = last

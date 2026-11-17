@@ -193,6 +193,7 @@ func TestHomeDownloadsRowOpensDetailAndReturns(t *testing.T) {
 }
 
 func TestHomeDownloadsFollowQueue(t *testing.T) {
+	heavyTest(t)
 	h := dlHarness(t, nil)
 	h.connect()
 	h.until("下载", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，40%") })

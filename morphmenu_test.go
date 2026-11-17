@@ -12,6 +12,7 @@ import (
 
 // 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
 func TestSortMenuGrowsFromButton(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Move(600, 40)
@@ -74,6 +75,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 
 // 选中后按钮因保存禁用时，仍应播完缩回动画。
 func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
+	heavyTest(t)
 	h, _ := serverSettingsHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	openSettingsTab(h, "library")
