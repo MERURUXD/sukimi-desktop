@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -19,6 +21,12 @@ func (a *app) setHomeLayout(l home.Layout) {
 func (p *homePage) toggleHomeEdit() {
 	p.editing, p.adding = !p.editing, false
 	p.week.closeTray()
+}
+
+func (p *homePage) startHomeEdit() {
+	if !p.editing {
+		p.toggleHomeEdit()
+	}
 }
 
 // 卡片换位、改宽时滑到新位置；减少动画时 AnimateTo 直接到位。
@@ -124,48 +132,286 @@ const (
 	homeAddR = 20
 )
 
+// 拖动的手感照设计稿：移动超过 homeSlop 才算拖，平时长按 homeHoldFor 拎起。
+const (
+	homeSlop      = 5
+	homeHoldFor   = 450 * time.Millisecond
+	homeBeat      = 150 * time.Millisecond // 抖动每半拍
+	homeJiggle    = 0.6                    // 抖动的位移，约等于设计稿 ±0.3° 时半宽卡片边缘的摆幅
+	homeLiftScale = 1.03
+	homeLiftFade  = 0.06
+)
+
+var (
+	homeLift     = webSpring(200*time.Millisecond, 0.12)
+	homeSlotMove = webSpring(300*time.Millisecond, 0.12)
+	homeWobble   = ui.Animation{Duration: homeBeat, Ease: ui.EaseInOut}
+)
+
+type homeSlideH struct{}
+
+type homeGesture int
+
+const (
+	homeIdle   homeGesture = iota
+	homeArmed              // 按住了卡片：平时等长按，编辑模式里等移动过 homeSlop
+	homeLifted             // 拎着卡片跟手
+	homeSpent              // 这次按压作废了（没按够就移动、Esc 放回），等松手
+	homeSizing             // 拖右下角把手改宽
+)
+
+// homeDrag 是一次按在卡片或把手上的操作，坐标都在网格里。
+type homeDrag struct {
+	gesture    homeGesture
+	id         string
+	since      time.Time
+	x0, y0     float32 // 按下处
+	px, py     float32 // 指针现在
+	offX, offY float32 // 按下处离卡片左上角
+	w0         float32 // 改宽前的宽度
+	moved      bool    // 把手拖动过：松手按吸到的那档改宽，不算单击
+	at         int     // 拎着时的落点，见 home.DropAt
+	front      string  // 最后放下的那张，落位途中仍压在别的上面
+}
+
+func (d *homeDrag) width(full float32) float32 {
+	return min(max(d.w0+d.px-d.x0, home.HalfW(full)), full)
+}
+
+// end 结束这次按压，只留下 front。
+func (d *homeDrag) end() { *d = homeDrag{front: d.front} }
+
 func (a *app) homeGrid(c *ui.Context, p *homePage, cards []homeCard, h float32) {
+	t := c.Theme()
+	grid := ui.Box(c.Key("homeGrid"))
+	d := ui.Local(grid, "drag", func() homeDrag { return homeDrag{} })
+	full := grid.LayoutBounds().W
+	if d.gesture == homeSizing && !p.editing {
+		// 改宽只在编辑模式里收尾（homeEditChrome）；途中 Esc 等退出了编辑就作废，免得松手后还跟着指针改宽
+		d.end()
+	}
+	if d.gesture != homeIdle {
+		// 只在按着时读：读了指针，指针每动一下都要重建视图
+		d.px, d.py, _ = grid.PointerPosition()
+	}
 	p.shown = p.shown[:0]
 	for _, k := range cards {
 		p.shown = append(p.shown, k.mod.id)
 	}
-	ui.Box(c.Key("homeGrid")).Height(h).Children(func() {
+	cards, h = a.homeLive(d, cards, h, full)
+	// 抖动按固定节拍换向，只在换向时重建视图，两拍之间的过渡只重画。
+	// 设计稿是旋转 ±0.3°，但旋转会带着封面的圆角裁剪一起转，D3D11 上每帧在 CPU 上重生成遮罩
+	// （1280×2000 全部卡片露出时整帧 2.1 → 10.0 ms），所以改成斜向小幅位移。
+	var jiggle float32
+	if p.editing && !c.Preferences().ReduceMotion {
+		beat := c.Now().UnixNano() / int64(homeBeat)
+		jiggle = homeJiggle
+		if beat%2 == 1 {
+			jiggle = -homeJiggle
+		}
+		c.After(time.Duration((beat+1)*int64(homeBeat) - c.Now().UnixNano()))
+	}
+	grid.Height(grid.AnimateTo(homeSlideH{}, h, homeSlide)).Children(func() {
+		for _, k := range cards {
+			if d.gesture == homeLifted && k.mod.id == d.id {
+				slot := ui.Box(c.Key("homeSlot")).Absolute().Height(home.CardH).Radius(chromeR).Background(homeSlotColor(t))
+				slot.Left(slot.AnimateTo(homeSlideX{}, k.cell.X, homeSlotMove)).
+					Top(slot.AnimateTo(homeSlideY{}, k.cell.Y, homeSlotMove)).
+					Width(slot.AnimateTo(homeSlideW{}, k.cell.W, homeSlotMove))
+			}
+		}
 		for i, k := range cards {
-			a.homeCardView(c, p, k, i, len(cards))
+			// 相邻卡片反相
+			j := jiggle
+			if i%2 == 1 {
+				j = -jiggle
+			}
+			a.homeCardView(c, p, d, grid, k, i, len(cards), full, j)
 		}
 	})
 }
 
-func (a *app) homeCardView(c *ui.Context, p *homePage, k homeCard, i, n int) {
+func homeSlotColor(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return ui.RGBA(255, 255, 255, 0.06)
+	}
+	return ui.RGBA(0, 0, 0, 0.05)
+}
+
+// homeLive 按拖动中的样子重排：拎着时按落点排，改宽时按松手会吸到的那档排。
+func (a *app) homeLive(d *homeDrag, cards []homeCard, h, full float32) ([]homeCard, float32) {
+	if d.gesture != homeLifted && d.gesture != homeSizing {
+		return cards, h
+	}
+	ids := make([]string, len(cards))
+	byID := map[string]homeCard{}
+	for i, k := range cards {
+		ids[i] = k.mod.id
+		byID[k.mod.id] = k
+	}
+	me, ok := byID[d.id]
+	if !ok {
+		d.end()
+		return cards, h
+	}
+	l, def := a.homeLayout(), homeDefaults()
+	span := func(id string) home.Span { return l.SpanOf(def, id) }
+	if d.gesture == homeLifted {
+		d.at = home.DropAt(ids, d.id, span, full, d.px-d.offX+me.cell.W/2, d.py-d.offY+home.CardH/2)
+		ids = slices.Insert(slices.DeleteFunc(ids, func(id string) bool { return id == d.id }), d.at, d.id)
+	} else {
+		snap := home.SnapSpan(d.width(full), full, span(d.id))
+		span = func(id string) home.Span {
+			if id == d.id {
+				return snap
+			}
+			return l.SpanOf(def, id)
+		}
+	}
+	cells, h := home.Place(ids, span, full)
+	out := make([]homeCard, len(cells))
+	for i, cell := range cells {
+		k := byID[cell.ID]
+		k.cell = cell
+		out[i] = k
+	}
+	return out, h
+}
+
+// homeBlockAt 按改宽时跟手的宽度重排卡片内容。
+func (a *app) homeBlockAt(p *homePage, k homeCard, w float32) homeBlock {
+	if k.empty {
+		return k.block
+	}
+	if !k.mod.bare {
+		w -= 2 * homeCardPad
+	}
+	if b, ok := k.mod.block(a, p, max(w, 0)); ok {
+		return b
+	}
+	return k.block
+}
+
+func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Element, k homeCard, i, n int, full, jiggle float32) {
 	t := c.Theme()
 	m := k.mod
+	mine := d.id == m.id
+	lifted := mine && d.gesture == homeLifted
+	sizing := mine && d.gesture == homeSizing
+	w0 := k.cell.W
+	if sizing {
+		k.cell.W = d.width(full)
+		k.block = a.homeBlockAt(p, k, k.cell.W)
+	}
 	card := ui.Column(c.Key("card:" + m.id)).Absolute().Height(home.CardH).Radius(chromeR).Role(ui.RoleGroup).Label(m.title).Focusable()
-	card.Left(card.AnimateTo(homeSlideX{}, k.cell.X, homeSlide)).
-		Top(card.AnimateTo(homeSlideY{}, k.cell.Y, homeSlide)).
-		Width(card.AnimateTo(homeSlideW{}, k.cell.W, homeSlide))
+	var x, y, w float32
+	if lifted {
+		// 跟手不带过渡；Jump 记着速度，松手后弹簧顺着这股劲落进占位
+		x, y = card.Jump(homeSlideX{}, d.px-d.offX), card.Jump(homeSlideY{}, d.py-d.offY)
+	} else {
+		x, y = card.AnimateTo(homeSlideX{}, k.cell.X, homeSlide), card.AnimateTo(homeSlideY{}, k.cell.Y, homeSlide)
+	}
+	if sizing {
+		w = card.Jump(homeSlideW{}, k.cell.W)
+	} else {
+		w = card.AnimateTo(homeSlideW{}, k.cell.W, homeSlide)
+	}
+	card.Left(x).Top(y).Width(w)
+	a.homeHold(c, p, d, grid, card, m.id, x, y)
+	pose, motion := ui.Pose{}, homeWobble
+	switch {
+	case lifted:
+		pose, motion = ui.Pose{Scale: homeLiftScale, Fade: homeLiftFade}, homeLift
+	case !sizing:
+		pose.X, pose.Y = jiggle, -jiggle
+	}
+	card.AnimatePose(pose, motion)
 	if !m.bare {
 		card.Padding(homeCardPad).Gap(homeHeadGap).Background(homeCardColor(t))
 	}
-	if p.week.raises(c, m.id) {
+	switch {
+	case lifted:
+		card.ZIndex(3).Cursor(ui.CursorGrabbing)
+	case sizing || p.editing && d.front == m.id:
+		card.ZIndex(2)
+	case p.week.raises(c, m.id):
 		// 浮层伸出卡片压在后面的卡片上：卡片互为兄弟，提层即可
 		card.ZIndex(1)
+	}
+	if p.editing && !lifted {
+		card.Cursor(ui.CursorGrab)
 	}
 	a.rowMenu(card, "card:"+m.id, "「"+m.title+"」的操作", func() []menuItem { return a.homeCardMenu(p, m, i, n) })
 	card.OnShortcut(ui.Ctrl, ui.KeyLeft, func() { a.homeMove(m.id, -1) })
 	card.OnShortcut(ui.Ctrl, ui.KeyRight, func() { a.homeMove(m.id, 1) })
 	card.Children(func() {
+		// 编辑模式里内容不接指针，按在卡片哪里都是拖卡片
 		if !m.bare {
 			var right func()
 			if k.block.action != nil {
 				right = func() { k.block.action(c) }
 			}
-			sectionHead(c, m.title, k.block.meta, right).MinHeight(ctrlH).Shrink(0)
+			sectionHead(c, m.title, k.block.meta, right).MinHeight(ctrlH).Shrink(0).IgnoreInput(p.editing)
 		}
-		ui.Column(c).Grow(1).MinHeight(0).Children(func() { k.block.body(c) })
-		if p.editing {
-			a.homeEditChrome(c, m)
+		ui.Column(c).Grow(1).MinHeight(0).IgnoreInput(p.editing).Children(func() { k.block.body(c) })
+		if p.editing && !lifted {
+			a.homeEditChrome(c, d, grid, m, w0, full)
 		}
 	})
+}
+
+// homeHold 跟着卡片上的按压走：平时长按拎起并进编辑，编辑模式里拖过 homeSlop 拎起；
+// 松手按落点换位，系统收走按压或按 Esc 就放回原位。平时按在卡片里的按钮、封面上的按压
+// 归它们自己，不算在卡片上。x、y 是卡片这一帧在网格里的位置。
+func (a *app) homeHold(c *ui.Context, p *homePage, d *homeDrag, grid, card ui.Element, id string, x, y float32) {
+	b, held := card.PressedButton()
+	held = held && b == 0
+	card.Dragged() // 按着时指针一动就出帧
+	if d.gesture == homeIdle {
+		if held {
+			gx, gy, _ := grid.PointerPosition()
+			*d = homeDrag{gesture: homeArmed, id: id, since: c.Now(), x0: gx, y0: gy, px: gx, py: gy, offX: gx - x, offY: gy - y, front: d.front}
+			if !p.editing {
+				c.After(homeHoldFor)
+			}
+		}
+		return
+	}
+	if d.id != id || d.gesture == homeSizing {
+		return
+	}
+	if !held {
+		if d.gesture == homeLifted && !card.PressCanceled() {
+			a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, d.at))
+		}
+		if d.gesture == homeLifted || d.gesture == homeSpent {
+			d.front = id
+		}
+		d.end()
+		c.Invalidate()
+		return
+	}
+	switch d.gesture {
+	case homeArmed:
+		far := math.Hypot(float64(d.px-d.x0), float64(d.py-d.y0)) > homeSlop
+		long := c.Now().Sub(d.since)
+		switch {
+		case p.editing && far:
+			d.gesture = homeLifted
+			c.Invalidate()
+		case p.editing:
+		case far:
+			d.gesture = homeSpent // 没按够就移动是普通操作，不拎
+		case long >= homeHoldFor:
+			p.startHomeEdit()
+			d.gesture = homeLifted
+			c.Invalidate()
+		default:
+			c.After(homeHoldFor - long)
+		}
+	case homeLifted:
+		card.OnShortcut(0, ui.KeyEscape, func() { d.gesture = homeSpent })
+	}
 }
 
 // homeMove 和屏幕上相邻的那张卡换位：编辑模式外空模块不画，按布局顺序挪会跟看不见的空模块对调。
@@ -215,25 +461,70 @@ const (
 	homeHandleD  = 40
 )
 
-// 编辑模式里卡片左上角的移除钮和右下角的改宽把手，都压在卡片内容上。
-func (a *app) homeEditChrome(c *ui.Context, m homeModule) {
+// 编辑模式里卡片左上角的移除钮和右下角的改宽把手，都压在卡片内容上。w0 是卡片改宽前的宽度。
+func (a *app) homeEditChrome(c *ui.Context, d *homeDrag, grid ui.Element, m homeModule, w0, full float32) {
 	t := c.Theme()
 	def := homeDefaults()
 	rm := ui.ButtonBase(c.Key("homeRemove")).Label("从首页移除「"+m.title+"」").Tooltip("从首页移除").
 		Absolute().Left(homeRemoveAt).Top(homeRemoveAt).Size(homeRemoveD, homeRemoveD).Radius(homeRemoveD / 2).Center().ZIndex(2)
 	navGlass(rm).Children(func() { ui.Icon(c, iconMinus).Size(12, 12) }).
 		OnClick(func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) })
+	span := a.homeSpan(m.id)
 	next := "整宽"
-	if a.homeSpan(m.id) == home.Full {
+	if span == home.Full {
 		next = "半宽"
 	}
+	ink, glow := ui.RGBA(17, 17, 17, 0.82), ui.RGBA(255, 255, 255, 0.9)
+	if t.Dark {
+		ink, glow = ui.RGBA(255, 255, 255, 0.9), ui.RGBA(0, 0, 0, 0.5)
+	}
 	handle := ui.ButtonBase(c.Key("homeResize")).Label("「"+m.title+"」改成"+next).Tooltip("改成"+next).
-		Absolute().Right(0).Bottom(0).Size(homeHandleD, homeHandleD).ZIndex(2).
-		Children(func() { ui.Icon(c, iconResizeHandle).Size(homeHandleD, homeHandleD).TextColor(t.TextMuted) })
+		Absolute().Right(0).Bottom(0).Size(homeHandleD, homeHandleD).ZIndex(2).Cursor(ui.CursorResizeEW).
+		Children(func() {
+			for _, g := range iconResizeGlow {
+				ui.Icon(c, g).Size(homeHandleD, homeHandleD).TextColor(glow).Absolute().Left(0).Top(0)
+			}
+			ui.Icon(c, iconResizeHandle).Size(homeHandleD, homeHandleD).TextColor(ink).Absolute().Left(0).Top(0)
+		})
+	// 钉在原地的 Draggable：拖过了就不算单击，单击和拖动由松手时一并定夺
+	handle.Draggable(nil, ui.DraggableOptions{Axis: ui.Horizontal, Bounds: &ui.Rect{}, Rigid: true})
+	b, held := handle.PressedButton()
+	held = held && b == 0
+	switch {
+	case held && d.gesture == homeIdle:
+		gx, gy, _ := grid.PointerPosition()
+		*d = homeDrag{gesture: homeSizing, id: m.id, x0: gx, y0: gy, px: gx, py: gy, w0: w0, front: d.front}
+		c.Invalidate()
+	case d.gesture != homeSizing || d.id != m.id:
+	case held:
+		d.moved = d.moved || handle.Dragging()
+		snap := "半宽"
+		if home.SnapSpan(d.width(full), full, span) == home.Full {
+			snap = "整宽"
+		}
+		chip := ui.Box(c.Key("homeSnap")).Absolute().Right(homeSnapRight).Bottom(homeSnapBottom).Height(homeSnapH).
+			Padding(0, 10).Radius(homeSnapH/2).Center().ZIndex(2).TransformOrigin(1, 0.5).AccessHidden(true)
+		navGlass(chip).Children(func() { ui.Text(c, snap).FontSize(fontSmall).FontWeight(600).SingleLine() })
+		popIn(c, chip, homeSnapFrom, 0, menuExit)
+	default:
+		if d.moved {
+			a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.SnapSpan(d.width(full), full, span)))
+		}
+		d.end()
+		c.Invalidate()
+	}
 	handle.OnShortcut(0, ui.KeyLeft, func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Half)) })
 	handle.OnShortcut(0, ui.KeyRight, func() { a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.Full)) })
 	handle.OnClick(func() { a.toggleHomeSpan(m.id) })
 }
+
+// 吸附提示在把手左边
+const (
+	homeSnapRight  = homeHandleD + 4
+	homeSnapBottom = 10
+	homeSnapH      = 26
+	homeSnapFrom   = 0.8
+)
 
 // 每个模块平时什么时候会有东西，编辑模式里空卡片照写。
 var homeEmptyHint = map[string]string{
@@ -260,5 +551,11 @@ func homeEmptyBody(m homeModule) func(c *ui.Context) {
 var (
 	iconMinus = lucide(`<path d="M5 12h14"/>`)
 	// 顺着卡片右下圆角的一道弧，40 见方
-	iconResizeHandle = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"><path d="M33 13 V20 A13 13 0 0 1 20 33 H13"/></svg>`))
+	iconResizeHandle = resizeArc(4.5, 1)
+	// 弧外一圈淡光晕，深浅底上都看得清；用加粗的半透明描边叠出来，不用模糊滤镜
+	iconResizeGlow = []*ui.SVG{resizeArc(10.5, 0.3), resizeArc(7.5, 0.5)}
 )
+
+func resizeArc(width, opacity float64) *ui.SVG {
+	return ui.MustParseSVG(fmt.Appendf(nil, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="%g" stroke-opacity="%g" stroke-linecap="round"><path d="M33 13 V20 A13 13 0 0 1 20 33 H13"/></svg>`, width, opacity))
+}
