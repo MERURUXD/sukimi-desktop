@@ -425,6 +425,15 @@ func (a *app) homeMove(id string, d int) {
 	a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, at))
 }
 
+// homeStyleOf 是模块 id 现在的样式 id；存的不在它的样式表 styles 里（旧版本或手改的配置）时按默认。
+func (a *app) homeStyleOf(id string, styles []homeStyle) string {
+	s := a.cfg.Home.Style[id] // 不走 homeLayout：它按模块表归一，模块表又引用到这里，成了初始化环
+	if slices.ContainsFunc(styles, func(x homeStyle) bool { return x.id == s }) {
+		return s
+	}
+	return ""
+}
+
 func (a *app) homeSpan(id string) home.Span { return a.homeLayout().SpanOf(homeDefaults(), id) }
 
 func (a *app) toggleHomeSpan(id string) {

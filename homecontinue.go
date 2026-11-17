@@ -94,6 +94,8 @@ func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{body: func(c *ui.Context) {
 		r, ok := p.current()
 		switch {
+		case ok && a.homeStyleOf("continue", contStyles) == "ticket":
+			a.contTicket(c, p, r, w)
 		case ok:
 			a.contCard(c, p, r, w)
 		case !p.loaded || a.homeHidePending():
