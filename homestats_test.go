@@ -5,8 +5,8 @@ import (
 	"os"
 	"slices"
 	"strconv"
-	"testing"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
