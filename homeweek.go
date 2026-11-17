@@ -11,18 +11,79 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// 卡片固定高，正文区一律 weekBodyH；这一周和本月更新都在这块里绝对定位排格子。
 const (
-	weekLabelW  = 112
-	weekColGap  = 6
-	weekCellH   = 140
-	weekStackH  = 78
-	weekCoverW  = 48
-	weekCoverH  = 64
-	weekStack   = 3
-	weekTrayX   = weekLabelW + weekColGap
-	weekTileMin = 112
-	weekGridMin = 500 - 2*homeCardPad // 卡宽不到 500 时按天切
+	weekBodyH     = home.CardH - 2*homeCardPad - ctrlH - homeHeadGap
+	weekLabelW    = 72
+	weekColGap    = 6
+	weekHeadH     = 22
+	weekRowsTop   = weekHeadH + weekColGap
+	weekRowMax    = 96
+	weekCellPad   = 8
+	weekCoverW    = 30
+	weekCoverH    = 40
+	weekStack     = 3
+	weekFanW      = 54 // 三张叠放散开后的外框
+	weekFanH      = 44
+	weekCountH    = 14
+	weekTextX     = weekCellPad + weekFanW + weekCellPad
+	weekWideCol   = 140                 // 每格到这么宽，叠放封面旁边写得下书名
+	weekDateCol   = 80                  // 表头星期旁边带日期
+	weekListMax   = 500 - 2*homeCardPad // 卡宽不到 500 放不下 7 列，按天切
+	weekTabsH     = 52                  // 按天档的分段控件
+	weekDayTop    = weekTabsH + 14      // 按天档第一行的位置
+	weekDayGap    = 8                   // 按天档行间距
+	weekDayRowMax = 64                  // 按天档行高上限
+	weekDayW      = 36                  // 按天档封面
+	weekDayH      = 48
 )
+
+type weekTier int
+
+const (
+	weekByDay weekTier = iota
+	weekNarrow
+	weekWide
+)
+
+type weekGeom struct {
+	tier weekTier
+	col  float32
+}
+
+// w 是卡片内容区宽（卡宽 − 40），所以每格宽 = (卡宽 − 154) / 7。
+func weekGeomOf(w float32) weekGeom {
+	col := (w - weekLabelW - 7*weekColGap) / 7
+	switch {
+	case w < weekListMax:
+		return weekGeom{weekByDay, col}
+	case col >= weekWideCol:
+		return weekGeom{weekWide, col}
+	}
+	return weekGeom{weekNarrow, col}
+}
+
+func (g weekGeom) colX(day int) float32 {
+	return weekLabelW + weekColGap + float32(day)*(g.col+weekColGap)
+}
+
+// 行高按行数平分（三行 70），一两行时封顶，免得格子空得发虚。
+func weekRowH(lanes int) float32 {
+	n := float32(max(lanes, 1))
+	return min(weekRowMax, (weekBodyH-weekRowsTop-(n-1)*weekColGap)/n)
+}
+
+func weekRowY(i int, h float32) float32 { return weekRowsTop + float32(i)*(h+weekColGap) }
+
+func weekDayRowH(lanes int) float32 {
+	n := float32(max(lanes, 1))
+	return min(weekDayRowMax, (weekBodyH-weekDayTop-(n-1)*weekDayGap)/n)
+}
+
+// 按天档一行横排放得下几张封面；放不下时最后一格换成「+N」。
+func weekDayFit(w float32) int {
+	return max(1, int((w-weekLabelW-weekDayGap+weekColGap)/(weekDayW+weekColGap)))
+}
 
 // 分页大小，测试可调小以验证翻页。
 var weekPage = 1000
@@ -60,6 +121,12 @@ type homeWeek struct {
 	backFrom map[weekCoverMatch]ui.Rect
 	backLane string // 刚收起托盘所在行，飞回封面需提层以压过下方行
 
+	// 浮层朝上还是朝下、多高，在它出现的那一帧定下：之后按实测高度或滚动位置再判，会在指针下翻来翻去
+	popSlot  string
+	popUp    bool
+	popH     float32
+	popOwner string // 最近一次开浮层的模块，收起动画途中它的卡片仍要压在别的卡片上
+
 	month     home.Month
 	monthKey  weekLanesKey
 	monthTray time.Time
@@ -67,7 +134,10 @@ type homeWeek struct {
 
 func (w *homeWeek) trayOpen() bool { return w.tray.lane != "" || !w.monthTray.IsZero() }
 
-func (w *homeWeek) closeTray() { w.setTray(weekCell{}); w.monthTray = time.Time{} }
+func (w *homeWeek) closeTray() {
+	w.setTray(weekCell{})
+	w.monthTray, w.popSlot = time.Time{}, ""
+}
 
 func (w *homeWeek) setTray(cell weekCell) {
 	if cell != w.tray {
@@ -75,6 +145,29 @@ func (w *homeWeek) setTray(cell weekCell) {
 		w.tray = cell
 		w.moves++
 	}
+	if cell.lane != "" {
+		w.monthTray, w.popOwner = time.Time{}, "week"
+	}
+}
+
+// 这一周和本月更新只开一个浮层。
+func (w *homeWeek) setMonthTray(day time.Time) {
+	if !day.IsZero() {
+		w.setTray(weekCell{})
+		w.popOwner = "month"
+	}
+	w.monthTray = day
+}
+
+// raises 说模块的卡片要不要压在别的卡片上：浮层开着，或刚收起、浮层和飞回的封面还在动。
+func (w *homeWeek) raises(c *ui.Context, id string) bool {
+	switch id {
+	case "week":
+		return w.tray.lane != "" || w.popOwner == id && w.motion(c).moving
+	case "month":
+		return !w.monthTray.IsZero() || w.popOwner == id && w.motion(c).moving
+	}
+	return false
 }
 
 type weekWork struct{ title, cover, source string }
@@ -216,53 +309,57 @@ func (a *app) weekManga(p *homePage, id int) *manga {
 	return a.strayFrom(a.mangaRef(id, x.title, x.cover), x.source)
 }
 
+// 更新没取到时阅读记录照常排（它们来自另一个请求），报错放在标题行。
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
-	if !wk.loaded {
-		if wk.err == "" {
-			return homeBlock{}, false
-		}
-		return homeBlock{body: func(c *ui.Context) { a.weekError(c, p, "重试这一周") }}, true
+	if !wk.loaded && wk.err == "" {
+		return homeBlock{}, false
 	}
 	lanes := a.weekLanes(p)
-	if len(lanes) == 0 {
-		// 取坏了照样露出报错和重试，不然分不清是没东西还是没取到
-		return homeBlock{body: func(c *ui.Context) {
-			if wk.err != "" {
-				a.weekError(c, p, "重试这一周")
-				return
-			}
-			ui.Text(c, "这七天没有新章节，也没有阅读记录").FontSize(fontBody).TextColor(c.Theme().TextMuted).Margin(18, 0, 0, 0)
-		}}, true
+	var b homeBlock
+	switch {
+	case wk.err != "":
+		b.action = func(c *ui.Context) { a.weekError(c, p, "重试这一周") }
+	case len(lanes) > 0:
+		b.meta = home.Summary(lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
 	}
-	partial := home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now)
-	return homeBlock{
-		meta: home.Summary(lanes, partial),
-		body: func(c *ui.Context) {
-			if wk.err != "" {
-				a.weekError(c, p, "重试这一周")
-			}
-			if w >= weekGridMin {
-				weekFit(c, wk.motion(c), func() { a.weekGrid(c, p, lanes, w) })
+	switch {
+	case len(lanes) == 0 && wk.err != "":
+		b.body = func(*ui.Context) {}
+	case len(lanes) == 0:
+		b.body = func(c *ui.Context) {
+			t := c.Theme()
+			ui.Column(c).Grow(1).Center().Gap(6).Children(func() {
+				ui.Text(c, "这七天没有新章节，也没有阅读记录").FontSize(fontBody).FontWeight(600).SingleLine()
+				ui.Text(c, "书库里的作品出新话、或者读了点什么，会按天排在这里").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			})
+		}
+	default:
+		g := weekGeomOf(w)
+		b.body = func(c *ui.Context) {
+			if g.tier == weekByDay {
+				a.weekByDay(c, p, lanes, w)
 			} else {
-				a.weekTabs(c, p, lanes, w)
+				a.weekGrid(c, p, lanes, w, g)
 			}
-		},
-	}, true
+		}
+	}
+	return b, true
 }
 
+// 报错跟重试放在标题行右边；按钮上只写「重试」，读屏标签分得清是哪个模块。
 func (a *app) weekError(c *ui.Context, p *homePage, retry string) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, p.week.err).FontSize(fontSmall).TextColor(c.Theme().Danger).SingleLine().MinWidth(0).Shrink(1)
-		if softButton(c, retry).Clicked() {
-			a.homeStale()
-		}
-	})
+	t := c.Theme()
+	ui.Text(c, p.week.err).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
+	glassButton(ui.ButtonBase(c.Key(retry)).Label(retry).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
+		Children(func() { ui.Text(c, "重试").FontSize(fontBody).SingleLine() }).
+		OnClick(a.homeStale)
 }
 
 func weekToday(t *ui.Theme) ui.Color    { return weekInk(t, 0.06, 0.04) }
 func weekSelected(t *ui.Theme) ui.Color { return weekInk(t, 0.16, 0.09) }
 func weekFaint(t *ui.Theme) ui.Color    { return weekInk(t, 0.34, 0.34) }
+func weekSoft(t *ui.Theme) ui.Color     { return weekInk(t, 0.08, 0.05) }
 
 func weekInk(t *ui.Theme, inDark, inLight float32) ui.Color {
 	if t.Dark {
@@ -271,94 +368,106 @@ func weekInk(t *ui.Theme, inDark, inLight float32) ui.Color {
 	return ui.RGBA(0, 0, 0, inLight)
 }
 
+var weekHover = ui.RGBA(128, 128, 128, 0.12)
+
 func readVeil(t *ui.Theme) ui.Color {
 	k := t.Background
 	k.A = 140
 	return k
 }
 
-func weekRow(c *ui.Context, label func(), day func(i int)) ui.Element {
-	return ui.Row(c).Gap(weekColGap).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Width(weekLabelW).Shrink(0).Padding(0, 8, 0, 0).Gap(4).Justify(ui.Center).Children(label)
-		for i := range home.WeekDays {
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() { day(i) })
-		}
-	})
+func dayHas(lanes []home.Lane, day int) int {
+	n := 0
+	for _, l := range lanes {
+		n += len(l.Days[day])
+	}
+	return n
 }
 
-func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32) {
+func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32, g weekGeom) {
 	t := c.Theme()
+	wk := &p.week
 	days := home.Days(a.now)
-	open, openDay, isOpen := p.week.openCell(lanes)
-	m := p.week.motion(c)
-	lane := func(l home.Lane) {
-		col := ui.Column(c.Key("lane:"+l.ID)).Margin(0, 0, weekColGap, 0)
-		if m.moving && p.week.backLane == l.ID {
-			// 飞回的封面是用姿势挪的，画的先后还按树：不提上来会被下面几行（画在后面）的叠放封面盖住
-			col.ZIndex(1)
-		}
-		col.Children(func() {
-			weekRow(c, func() {
-				ui.Text(c, l.Name).FontSize(fontTitle).Bold().SingleLine()
-				ui.Text(c, l.Total()).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
-			}, func(i int) { a.weekCell(c, p, l, i, days[i], isOpen && open.ID == l.ID && openDay == i) })
-		})
-	}
-	// 托盘与后续行置于同一 Grid 单元格以覆盖后续行，并在末行展开时撑开下方模块；
-	// 网格结构固定保持不变，防止切换展开格时后续行变更父节点而丢失 Exit 拷贝或重播进场
-	var from func(i int)
-	from = func(i int) {
-		if i == len(lanes) {
-			return
-		}
-		l := lanes[i]
-		lane(l)
-		ui.Grid(c.Key("under:" + l.ID)).Columns(1).Children(func() {
-			ui.Column(c).RowStart(1).ColumnStart(1).Children(func() { from(i + 1) })
-			if !isOpen || open.ID != l.ID {
-				return
-			}
-			entries := open.Days[openDay]
-			stacked := map[int]bool{}
-			for _, e := range entries[:min(weekStack, len(entries))] {
-				stacked[e.Manga] = true
-			}
-			a.dayTray(c, p, dayTray{
-				title: days[openDay].Name + " · " + open.Name, meta: open.TrayMeta(openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
-				lane: open.ID, kind: open.Kind, entries: entries,
-				week: true, motion: m,
-				match: func(id int) any {
-					if !stacked[id] {
-						return nil
-					}
-					return weekCoverMatch{open.ID, openDay, id}
-				},
-			}, w, weekTrayX)
-		})
-	}
-	ui.Column(c).Label("这一周").Children(func() {
-		weekRow(c, func() {}, func(i int) {
-			ui.Row(c).Gap(6).Padding(0, 10, 10, 10).AlignItems(ui.Baseline).Children(func() {
-				name := ui.Text(c, days[i].Name).FontSize(fontBody).FontWeight(500).SingleLine().Shrink(0)
+	open, openDay, isOpen := wk.openCell(lanes)
+	m := wk.motion(c)
+	rowH := weekRowH(len(lanes))
+	pressed := false
+	body := ui.Box(c.Key("weekBody")).Height(weekBodyH).Label("这一周")
+	body.Children(func() {
+		ui.Box(c).Absolute().Left(g.colX(0)).Top(-4).Width(g.col).Height(weekRowY(len(lanes)-1, rowH) + rowH + 8).
+			Radius(coverR).Background(weekToday(t)).IgnoreInput(true)
+		for i, d := range days {
+			head := ui.Row(c).Absolute().Left(g.colX(i)).Top(0).Width(g.col).Height(weekHeadH).Padding(0, weekCellPad).Gap(6).
+				AlignItems(ui.Baseline).IgnoreInput(true)
+			head.Children(func() {
+				name := ui.Text(c, d.Name).FontSize(fontSmall).FontWeight(500).SingleLine().Shrink(0)
+				if g.col >= weekDateCol {
+					name.FontSize(fontBody)
+				}
 				if i == 0 {
 					name.Bold()
 				}
-				ui.Text(c, days[i].Date).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
+				if dayHas(lanes, i) == 0 {
+					name.TextColor(weekFaint(t))
+				}
+				if g.col >= weekDateCol {
+					ui.Text(c, d.Date).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
+				}
 			})
-		})
-		from(0)
+		}
+		for i, l := range lanes {
+			row := ui.Box(c.Key("lane:" + l.ID)).Absolute().Left(0).Top(weekRowY(i, rowH)).Width(w).Height(rowH)
+			if m.moving && wk.backLane == l.ID {
+				// 飞回的封面是用姿势挪的，画的先后还按树：不提上来会被下面几行的叠放封面盖住
+				row.ZIndex(1)
+			}
+			row.Children(func() {
+				ui.Column(c).Absolute().Left(0).Top(0).Width(weekLabelW).Height(rowH).Justify(ui.Center).Gap(2).Children(func() {
+					ui.Text(c, l.Name).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, l.Total()).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+				})
+				for day := range home.WeekDays {
+					if a.weekCell(c, p, l, day, days[day], g, rowH, isOpen && open.ID == l.ID && openDay == day) {
+						pressed = true
+					}
+				}
+			})
+		}
+		if !isOpen {
+			return
+		}
+		idx := 0
+		for i, l := range lanes {
+			if l.ID == open.ID {
+				idx = i
+			}
+		}
+		entries := open.Days[openDay]
+		stacked := map[int]bool{}
+		for _, e := range entries[:min(weekStack, len(entries))] {
+			stacked[e.Manga] = true
+		}
+		a.weekPop(c, p, weekPopup{
+			title: days[openDay].Name + " · " + open.Name, meta: open.TrayMeta(openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
+			lane: open.ID, kind: open.Kind, entries: entries, owner: "week",
+			anchor: ui.Rect{X: g.colX(openDay), Y: weekRowY(idx, rowH), W: g.col, H: rowH},
+			flip:   true, motion: m,
+			match: func(id int) any {
+				if !stacked[id] {
+					return nil
+				}
+				return weekCoverMatch{open.ID, openDay, id}
+			},
+		}, body, w, pressed)
 	})
 }
 
-func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.Day, open bool) {
+// weekCell 返回这一帧有没有按在格子上：按在格子上由格子自己切换浮层，不算点在浮层外面。
+func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.Day, g weekGeom, rowH float32, open bool) bool {
 	t := c.Theme()
 	entries := l.Days[day]
-	slot := ui.Column(c).MinHeight(weekCellH).Radius(coverR)
-	if day == 0 && len(entries) > 0 {
-		slot.Background(weekToday(t))
-	}
 	if len(entries) == 0 {
-		return
+		return false
 	}
 	first := a.weekManga(p, entries[0].Manga).title
 	title := first
@@ -370,33 +479,55 @@ func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.
 	if open {
 		state = "已展开"
 	}
-	slot.Children(func() {
-		b := ui.ButtonBase(c.Key("cell:"+l.ID+":"+strconv.Itoa(day))).Label(d.Name+" "+l.Name+"："+title+"，"+sub+"。"+state).
-			Expanded(open).Column().Grow(1).Padding(14, 10, 10, 10).Gap(8).Radius(coverR).AlignItems(ui.Start)
-		switch {
-		case open:
-			b.Background(weekSelected(t))
-		case b.Hovered():
-			b.Background(ui.RGBA(128, 128, 128, 0.12))
-		}
-		fan := b.Animate(weekFanKey{}, boolF(b.Hovered() || b.Focused()), 220*time.Millisecond)
-		b.Children(func() {
-			ui.Box(c).Height(weekStackH).AlignSelf(ui.Stretch).IgnoreInput(true).Children(func() {
-				a.weekStack(c, p, l, day, entries, fan, open, b.Hovered())
-			})
-			ui.Column(c).Gap(2).AlignSelf(ui.Stretch).MinWidth(0).Children(func() {
+	unread := l.Kind == home.Reads
+	for _, e := range entries {
+		unread = unread || !e.Done()
+	}
+	ink := t.TextMuted
+	if unread {
+		ink = t.Text
+	}
+	b := ui.ButtonBase(c.Key("cell:" + l.ID + ":" + strconv.Itoa(day))).Label(d.Name + " " + l.Name + "：" + title + "，" + sub + "。" + state).
+		Expanded(open).Absolute().Left(g.colX(day)).Top(0).Width(g.col).Height(rowH).Radius(coverR)
+	switch {
+	case open:
+		b.Background(weekSelected(t))
+	case b.Hovered():
+		b.Background(weekHover)
+	}
+	fan := b.Animate(weekFanKey{}, boolF(b.Hovered() || b.Focused()), 220*time.Millisecond)
+	wide := g.tier == weekWide
+	top := (rowH - weekFanH - weekCountH - 4) / 2
+	if wide {
+		top = (rowH - weekFanH + 2) / 2
+	}
+	b.Children(func() {
+		ui.Box(c).Absolute().Left(weekCellPad).Top(top).Size(weekFanW, weekFanH).IgnoreInput(true).Children(func() {
+			a.weekStack(c, p, l, day, entries, fan, open, b.Hovered())
+		})
+		if wide {
+			ui.Column(c).Absolute().Left(weekTextX).Right(weekCellPad).Top(0).Bottom(0).Justify(ui.Center).Gap(2).MinWidth(0).
+				IgnoreInput(true).Children(func() {
 				ui.Text(c, title).FontSize(fontBody).FontWeight(600).SingleLine()
-				ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, sub).FontSize(fontSmall).TextColor(ink).FontFeatures("tnum").SingleLine()
 			})
-		})
-		b.OnClick(func() {
-			if open {
-				p.week.setTray(weekCell{})
-			} else {
-				p.week.setTray(weekCell{l.ID, day})
-			}
-		})
+			return
+		}
+		count := strconv.Itoa(l.Chapters(day)) + " 话"
+		if l.Kind == home.Reads {
+			count = strconv.Itoa(len(entries)) + " 部"
+		}
+		ui.Text(c, count).Absolute().Left(weekCellPad).Top(top + weekFanH + 4).FontSize(fontSmall).FontWeight(600).TextColor(ink).
+			FontFeatures("tnum").SingleLine().IgnoreInput(true)
 	})
+	b.OnClick(func() {
+		if open {
+			p.week.closeTray()
+		} else {
+			p.week.setTray(weekCell{l.ID, day})
+		}
+	})
+	return b.PressedInside()
 }
 
 type weekFanKey struct{}
@@ -409,7 +540,7 @@ func boolF(b bool) float32 {
 }
 
 // CPU 上画 21 格 × 3 张模糊投影每帧多十毫秒左右，改以旋转角度区分层次；
-// 展开时封面飞入托盘，原位待托盘首帧排好后再隐藏（避免空一帧）。
+// 展开时封面飞入浮层，原位待浮层首帧排好后再隐藏（避免空一帧）。
 func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entries []home.Entry, fan float32, open, hover bool) {
 	t := c.Theme()
 	w := &p.week
@@ -422,11 +553,11 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 			continue
 		}
 		m := a.weekManga(p, e.Manga)
-		x := float32(k) * lerp(14, 24, fan)
-		deg := float32(k) * lerp(3, 7, fan)
+		x := float32(k) * lerp(8, 12, fan)
+		deg := float32(k) * lerp(3, 6, fan)
 		// 旋转的圆角裁剪在 D3D11 上会逐帧生成 CPU 遮罩，普通封面的圆角直接画在图片上。
 		// 展开时只剩角标，封面回来不能把角标上一帧的位置当成自己的。
-		cover := ui.Box(c.Key(key)).Absolute().Left(x).Top(float32(k)*3).Size(weekCoverW, weekCoverH).Radius(miniR).
+		cover := ui.Box(c.Key(key)).Absolute().Left(x).Top(float32(k)).Size(weekCoverW, weekCoverH).Radius(miniR).
 			Background(t.Surface).TransformOrigin(0.5, 0.5)
 		if deg != 0 {
 			cover.Rotate(deg)
@@ -452,12 +583,144 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 		})
 	}
 	if len(entries) > weekStack {
-		ui.Row(c.Key("overflow")).Absolute().Top(-8).Left(68).Height(18).Padding(0, 7).Radius(9).AlignItems(ui.Center).Background(t.Text).
-			Children(func() {
-				ui.Text(c, "+"+strconv.Itoa(len(entries)-weekStack)).FontSize(fontSmall).Bold().FontFeatures("tnum").
-					TextColor(t.Background).SingleLine()
-			})
+		ui.Row(c.Key("overflow")).Absolute().Top(-7).Left(weekCoverW).Height(16).Padding(0, 5).Radius(8).AlignItems(ui.Center).Background(t.Text).
+			ZIndex(1).Children(func() {
+			ui.Text(c, "+"+strconv.Itoa(len(entries)-weekStack)).FontSize(fontSmall).Bold().FontFeatures("tnum").
+				TextColor(t.Background).SingleLine()
+		})
 	}
+}
+
+// 按天档：上面 7 段选一天，下面每行横排封面；点行弹同一个浮层。
+func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32) {
+	t := c.Theme()
+	wk := &p.week
+	days := home.Days(a.now)
+	wk.day = min(max(wk.day, 0), home.WeekDays-1)
+	if wk.tray.lane != "" && wk.tray.day != wk.day {
+		wk.closeTray()
+	}
+	open, _, isOpen := wk.openCell(lanes)
+	rh := weekDayRowH(len(lanes))
+	fit := weekDayFit(w)
+	pressed := false
+	body := ui.Box(c.Key("weekBody")).Height(weekBodyH).Label("这一周")
+	body.Children(func() {
+		seg := ui.SegmentedBase(c, &wk.day, home.WeekDays)
+		seg.Track.Absolute().Left(0).Top(0).Width(w).Height(weekTabsH).Padding(4).Gap(2).Radius(14).Background(weekSoft(t)).
+			Label("选哪一天").Children(func() {
+			for i, d := range days {
+				n := dayHas(lanes, i)
+				label := d.Name + "（" + d.Date + "），没有"
+				if n > 0 {
+					label = d.Name + "（" + d.Date + "），" + strconv.Itoa(n) + " 项"
+				}
+				on := i == wk.day
+				s := seg.Segment(i).Grow(1).Basis(0).MinWidth(0).Column().Justify(ui.Center).AlignItems(ui.Center).Gap(1).Radius(10).Label(label)
+				switch {
+				case on && t.Dark:
+					s.Background(ui.RGBA(255, 255, 255, 0.18))
+				case on:
+					s.Background(ui.Hex("#ffffff")).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12))
+				case s.Hovered():
+					s.Background(weekHover)
+				}
+				s.Children(func() {
+					name := ui.Text(c, d.Name).FontSize(fontSmall).FontWeight(500).SingleLine()
+					date := ui.Text(c, d.Date).FontSize(fontSmall).TextColor(weekFaint(t)).FontFeatures("tnum").SingleLine()
+					switch {
+					case on:
+						name.Bold()
+						date.TextColor(t.TextMuted)
+					case n == 0:
+						name.TextColor(weekFaint(t))
+					}
+				})
+			}
+		})
+		for i, l := range lanes {
+			entries := l.Days[wk.day]
+			y := float32(weekDayTop) + float32(i)*(rh+weekDayGap)
+			if len(entries) == 0 {
+				ui.Column(c.Key("day:" + l.ID)).Absolute().Left(0).Top(y).Width(weekLabelW).Height(rh).Justify(ui.Center).Gap(2).Children(func() {
+					ui.Text(c, l.Name).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, "这天没有").FontSize(fontSmall).TextColor(weekFaint(t)).SingleLine()
+				})
+				continue
+			}
+			on := isOpen && open.ID == l.ID
+			state := "点开看全部"
+			if on {
+				state = "已展开"
+			}
+			sub := strconv.Itoa(l.Chapters(wk.day)) + " 话"
+			if l.Kind == home.Reads {
+				sub = "读了 " + strconv.Itoa(len(entries)) + " 部"
+			}
+			b := ui.ButtonBase(c.Key("day:" + l.ID)).Label(days[wk.day].Name + " " + l.Name + "：" + strconv.Itoa(len(entries)) + " 部，" + sub + "。" + state).
+				Expanded(on).Absolute().Left(0).Top(y).Width(w).Height(rh).Row().Gap(weekDayGap).Justify(ui.Start).AlignItems(ui.Center).Radius(coverR)
+			switch {
+			case on:
+				b.Background(weekSelected(t))
+			case b.Hovered():
+				b.Background(weekHover)
+			}
+			shown := entries
+			if len(entries) > fit {
+				shown = entries[:fit-1]
+			}
+			hover := b.Hovered()
+			b.Children(func() {
+				ui.Column(c).Width(weekLabelW).Shrink(0).Justify(ui.Center).Gap(2).Children(func() {
+					ui.Text(c, l.Name).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+				})
+				ui.Row(c).Gap(weekColGap).AlignItems(ui.Center).IgnoreInput(true).Children(func() {
+					for _, e := range shown {
+						m := a.weekManga(p, e.Manga)
+						ui.Box(c).Size(weekDayW, weekDayH).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
+							if img := a.cover(m); img != nil {
+								a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover)
+							}
+							if l.Kind == home.Updates && e.Done() {
+								ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(readVeil(t))
+							}
+						})
+					}
+					if len(shown) < len(entries) {
+						ui.Box(c).Size(weekDayW, weekDayH).Shrink(0).Radius(miniR).Center().Background(weekSoft(t)).Children(func() {
+							ui.Text(c, "+"+strconv.Itoa(len(entries)-len(shown))).FontSize(fontSmall).Bold().FontFeatures("tnum").SingleLine()
+						})
+					}
+				})
+			})
+			b.OnClick(func() {
+				if on {
+					wk.closeTray()
+				} else {
+					wk.setTray(weekCell{l.ID, wk.day})
+				}
+			})
+			if b.PressedInside() {
+				pressed = true
+			}
+		}
+		if !isOpen {
+			return
+		}
+		idx := 0
+		for i, l := range lanes {
+			if l.ID == open.ID {
+				idx = i
+			}
+		}
+		a.weekPop(c, p, weekPopup{
+			title: days[wk.day].Name + " · " + open.Name, meta: open.TrayMeta(wk.day), slot: "weekd:" + open.ID + "-" + strconv.Itoa(wk.day),
+			lane: open.ID, kind: open.Kind, entries: open.Days[wk.day], owner: "week",
+			anchor: ui.Rect{X: weekLabelW + weekDayGap, Y: weekDayTop + float32(idx)*(rh+weekDayGap), W: 3 * weekLabelW, H: rh},
+			motion: wk.motion(c),
+		}, body, w, pressed)
+	})
 }
 
 var weekGo = map[string]struct {
@@ -469,30 +732,141 @@ var weekGo = map[string]struct {
 	home.LaneRecent:   {"去历史", func(a *app) { a.section = sectionHistory }},
 }
 
-// week 非空时走 weekmotion.go 的进出场动效，月历托盘则使用普通 popIn 弹出。
-type dayTray struct {
-	title, meta, slot, lane string
-	kind                    home.LaneKind
-	entries                 []home.Entry
-	week                    bool
-	motion                  weekMotion
-	match                   func(manga int) any
+// 浮层：玻璃，贴在 anchor（所在模块正文里的格子）下方或上方，夹在卡片左右边以内，可以伸出卡片压在别的卡片上。
+const (
+	popGap     = 6
+	popPadX    = 20
+	popPadT    = 18
+	popPadB    = 22
+	popTileW   = 80
+	popTileGap = 16
+	popRowGap  = 18
+	popMaxW    = 560
+	popMaxCols = 5
+	popEdge    = 12  // 离可见区上下边留的空
+	popMinH    = 240 // 上下都放不下时至少这么高，里面滚动
+	// 以下按字号估的高度，只用来定朝向和要不要内滚
+	popHeadH  = 40 + 16
+	popGroupH = 16 + 12
+	popGroupY = 26
+	popTileH  = popTileW*4/3 + 8 + 20 + 2 + 17
+)
+
+func popCols(bodyW float32, n int) int {
+	most := int((min(bodyW, popMaxW) - 2*popPadX + popTileGap) / (popTileW + popTileGap))
+	return min(max(most, 2), popMaxCols, max(n, 2))
 }
 
-func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
-	t := c.Theme()
-	key := "tray"
-	if d.week {
-		key = "tray:" + d.slot // 区分不同格子，切换时旧托盘淡出、新托盘与封面各自飞入
+func popWidth(cols int) float32 {
+	return float32(cols)*(popTileW+popTileGap) - popTileGap + 2*popPadX
+}
+
+func popHeight(cols int, groups ...int) float32 {
+	named := 0
+	for _, n := range groups {
+		if n > 0 {
+			named++
+		}
 	}
-	tray := ui.Column(c.Key(key)).RowStart(1).ColumnStart(1).AlignSelf(ui.Start).Margin(0, 0, weekColGap, left).
-		Padding(20, 22, 24, 22).Radius(sheetR).Label(d.title)
+	h := float32(popPadT + popHeadH + popPadB)
+	first := true
+	for _, n := range groups {
+		if n == 0 {
+			continue
+		}
+		rows := float32((n + cols - 1) / cols)
+		h += rows*popTileH + (rows-1)*popRowGap
+		if named > 1 {
+			h += popGroupH
+		}
+		if !first {
+			h += popGroupY
+		}
+		first = false
+	}
+	return h
+}
+
+// popX 让浮层横向对着 anchor 居中，再夹进正文左右边。
+func popX(anchor ui.Rect, bodyW, w float32) float32 {
+	return max(min(anchor.X+anchor.W/2-w/2, bodyW-w), 0)
+}
+
+// popSide 定浮层朝哪边：下方放得下就在下方，否则上方放得下或比下方宽裕就翻上去；
+// 两边都放不下时高度截到那一边的空间（至少 popMinH），里面滚动。
+// anchorY 是 anchor 在窗口里的上边，view 是首页滚动区在窗口里的可见范围。
+func popSide(anchorY, anchorH, h float32, view ui.Rect) (up bool, height float32) {
+	if view.H <= 0 {
+		return false, h
+	}
+	below := view.Y + view.H - popEdge - (anchorY + anchorH + popGap)
+	above := anchorY - popGap - (view.Y + popEdge)
+	up = h > below && (h <= above || above > below)
+	room := below
+	if up {
+		room = above
+	}
+	return up, min(h, max(room, popMinH))
+}
+
+type weekPopup struct {
+	title, meta, slot, lane, owner string
+	kind                           home.LaneKind
+	entries                        []home.Entry
+	anchor                         ui.Rect // 在模块正文里的位置
+	flip                           bool    // 封面从叠放飞进来（weekmotion.go）；否则普通弹出
+	motion                         weekMotion
+	match                          func(manga int) any
+}
+
+// trigger：这一帧按在了切换浮层的格子上，交给格子自己切换，不算点在外面。
+func (a *app) weekPop(c *ui.Context, p *homePage, d weekPopup, body ui.Element, bodyW float32, trigger bool) {
+	t := c.Theme()
+	w := &p.week
+	open, done := d.entries, []home.Entry(nil)
+	if d.kind == home.Updates {
+		open, done = home.SplitDone(d.entries)
+	}
+	cols := popCols(bodyW, len(d.entries))
+	pw := popWidth(cols)
+	need := popHeight(cols, len(open), len(done))
+	if w.popSlot != d.slot {
+		b := body.Bounds()
+		w.popSlot, w.popOwner = d.slot, d.owner
+		w.popUp, w.popH = popSide(b.Y+d.anchor.Y, d.anchor.H, need, p.scroll.Bounds(c))
+	}
+	key := "tray"
+	if d.flip {
+		key = "tray:" + d.slot // 区分不同格子，切换时旧浮层淡出、新浮层与封面各自飞入
+	}
+	x := popX(d.anchor, bodyW, pw)
+	tray := ui.Column(c.Key(key)).Absolute().Left(x).Width(pw).MaxHeight(w.popH).ZIndex(2).
+		Padding(popPadT-1, popPadX-1, popPadB-1, popPadX-1).Radius(sheetR).Label(d.title)
+	if w.popUp {
+		tray.Bottom(weekBodyH - d.anchor.Y + popGap)
+	} else {
+		tray.Top(d.anchor.Y + d.anchor.H + popGap)
+	}
+	scroll := need > w.popH+1
+	if scroll {
+		tray.Height(w.popH)
+	}
+	if tray.PressedOutside() && !trigger && a.menu == nil {
+		// 浮层压在别的卡片上，点外面就收；右键菜单开着时那一下是给菜单的
+		w.closeTray()
+		c.Invalidate()
+	}
+	origin := (d.anchor.X + d.anchor.W/2 - x) / pw
+	oy, rise := float32(0), float32(-8)
+	if w.popUp {
+		oy, rise = 1, 8
+	}
 	head := func(e ui.Element) {}
 	glass := func() {}
 	switch {
-	case !d.week:
+	case !d.flip:
 		navGlass(tray)
-		popIn(c, tray.TransformOrigin(0.5, 0), 0.98, -8, ui.ElementTransition{})
+		popIn(c, tray.TransformOrigin(origin, oy), 0.98, rise, ui.ElementTransition{})
 	case c.Preferences().ReduceMotion:
 		navGlass(tray)
 	default:
@@ -510,55 +884,57 @@ func (a *app) dayTray(c *ui.Context, p *homePage, d dayTray, w, left float32) {
 	}
 	tray.Children(func() {
 		glass()
-		bar := ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(0, 0, 18, 0)
+		bar := ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(0, 0, 16, 0).Shrink(0)
 		head(bar)
 		bar.Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, d.title).FontSize(fontTitle).Bold().SingleLine()
 				ui.Text(c, d.meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 			g := weekGo[d.lane]
 			weekIconButton(c, g.label, g.label, iconArrowUpRight).OnClick(func() { g.do(a) })
-			weekIconButton(c, "收起", "收起（Esc）", iconClose).OnClick(p.week.closeTray)
+			weekIconButton(c, "收起", "收起（Esc）", iconClose).OnClick(w.closeTray)
 		})
-		inner := w - left - 44 - 2
-		cols := max(1, int((inner+16)/(weekTileMin+16)))
-		open, done := d.entries, []home.Entry(nil)
-		if d.kind == home.Updates {
-			open, done = home.SplitDone(d.entries)
-		}
 		group := func(name string, entries []home.Entry, top float32, first int) {
-			ui.Column(c).Margin(top, 0, 0, 0).Children(func() {
+			ui.Column(c).Margin(top, 0, 0, 0).Shrink(0).Children(func() {
 				if name != "" {
 					head(ui.Text(c, name).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Margin(0, 0, 12, 0).SingleLine())
 				}
 				tiles := a.weekTiles(p, d.kind, entries)
-				if d.week {
+				if d.flip {
 					for i := range tiles {
 						x := &tiles[i]
 						x.motion, x.order = d.motion, first+i
 						if d.match != nil {
-							x.match, x.wk = d.match(x.m.id), &p.week
+							x.match, x.wk = d.match(x.m.id), w
 						}
 					}
 				}
-				a.weekTileGrid(c, d.slot, tiles, cols, 16, 20)
+				a.weekTileGrid(c, d.slot, tiles, cols, popTileGap, popRowGap)
 			})
 		}
-		if len(open) > 0 && len(done) > 0 {
-			group("没读完 · "+strconv.Itoa(len(open))+" 部", open, 0, 0)
-			group("读完了 · "+strconv.Itoa(len(done))+" 部", done, 26, len(open))
+		groups := func() {
+			if len(open) > 0 && len(done) > 0 {
+				group("没读完 · "+strconv.Itoa(len(open))+" 部", open, 0, 0)
+				group("读完了 · "+strconv.Itoa(len(done))+" 部", done, popGroupY, len(open))
+			} else {
+				group("", d.entries, 0, 0)
+			}
+		}
+		if scroll {
+			ui.Scroll(c).Grow(1).MinHeight(0).Children(func() { ui.Column(c).Children(groups) })
 		} else {
-			group("", d.entries, 0, 0)
+			groups()
 		}
 	})
 }
 
 func weekIconButton(c *ui.Context, label, tip string, icon *ui.SVG) ui.Element {
-	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(tip).Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0).
-		Children(func() { ui.Icon(c, icon).Size(16, 16) })
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(tip).Size(32, 32).Radius(16).Center().Shrink(0).Background(weekSoft(t)).
+		Children(func() { ui.Icon(c, icon).Size(14, 14) })
 	if b.Hovered() {
-		b.Background(ui.RGBA(128, 128, 128, 0.2))
+		b.Background(weekHover)
 	}
 	return b
 }
@@ -603,64 +979,4 @@ func (a *app) weekTileGrid(c *ui.Context, slot string, tiles []homeTile, cols in
 			})
 		}
 	})
-}
-
-func (a *app) weekTabs(c *ui.Context, p *homePage, lanes []home.Lane, w float32) {
-	t := c.Theme()
-	wk := &p.week
-	days := home.Days(a.now)
-	wk.day = min(max(wk.day, 0), home.WeekDays-1)
-	seg := ui.SegmentedBase(c, &wk.day, home.WeekDays)
-	seg.Track.AlignSelf(ui.Start).Padding(4).Gap(2).Radius(18).Background(fillColor(t)).Label("选哪一天").Children(func() {
-		for i, d := range days {
-			n := 0
-			for _, l := range lanes {
-				n += len(l.Days[i])
-			}
-			label := d.Name + "（" + d.Date + "），没有"
-			if n > 0 {
-				label = d.Name + "（" + d.Date + "），" + strconv.Itoa(n) + " 项"
-			}
-			on := i == wk.day
-			s := seg.Segment(i).Height(28).Padding(0, 10).Radius(14).Label(label)
-			switch {
-			case on && t.Dark:
-				s.Background(ui.RGBA(255, 255, 255, 0.18))
-			case on:
-				s.Background(ui.Hex("#ffffff")).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12))
-			case s.Hovered():
-				s.Background(ui.RGBA(128, 128, 128, 0.12))
-			}
-			s.Children(func() {
-				name := ui.Text(c, d.Name).FontSize(fontBody).SingleLine()
-				switch {
-				case on:
-					name.FontWeight(600)
-				case n == 0:
-					name.TextColor(weekFaint(t))
-				}
-			})
-		}
-	})
-	cols := tileCols(w)
-	any := false
-	for _, l := range lanes {
-		entries := l.Days[wk.day]
-		if len(entries) == 0 {
-			continue
-		}
-		any = true
-		ui.Column(c.Key("day:"+l.ID)).Margin(22-18, 0, 0, 0).Gap(12).Children(func() {
-			ui.Row(c).AlignItems(ui.Baseline).Children(func() {
-				ui.Text(c, l.Name).FontSize(fontTitle).Bold().SingleLine()
-				ui.Spacer(c)
-				ui.Text(c, l.CellSub(wk.day)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-			})
-			tiles := a.weekTiles(p, l.Kind, entries)
-			a.weekTileGrid(c, "weekd:"+l.ID+"-"+strconv.Itoa(wk.day), tiles, cols, tileGapX, tileGapY)
-		})
-	}
-	if !any {
-		ui.Text(c, "这一天没有更新，也没有阅读记录").FontSize(fontBody).TextColor(t.TextMuted)
-	}
 }

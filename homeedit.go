@@ -146,7 +146,7 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, k homeCard, i, n int) {
 	if !m.bare {
 		card.Padding(homeCardPad).Gap(homeHeadGap).Background(homeCardColor(t))
 	}
-	if p.week.trayOpen() && (m.id == "week" || m.id == "month") {
+	if p.week.raises(c, m.id) {
 		// 浮层伸出卡片压在后面的卡片上：卡片互为兄弟，提层即可
 		card.ZIndex(1)
 	}

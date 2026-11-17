@@ -7,9 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 参数对齐网页版 WeekSection（design/motion.ts）。
-// 首页下方的模块是 ui.List 的后续行，列表行不随 Transition 滑动，因此通过 weekFit 动画调整本周模块高度来推动下方模块；
-// 收起的托盘靠 Exit 保留不占位的拷贝淡出。
+// 参数对齐网页版 WeekSection（design/motion.ts）。浮层压在卡片上不占位，收起时靠 Exit 保留的拷贝淡出。
 //
 // 封面飞不用 mygo 的 Match + Fly：那是按窗口坐标追目标，飞的途中一滚动，目标跟着走、弹簧在后面追，封面上下晃。
 // 改成 FLIP：记下两头上一帧排在哪，新出现的那张先用姿势摆回旧位置，再弹回原位；姿势相对它自己，跟着内容一起滚。
@@ -44,8 +42,6 @@ type weekCoverMatch struct {
 	manga int
 }
 
-type weekFitKey struct{}
-
 // fresh 仅在刚切换后的短暂窗口为真，用于区分新进场元素与滚动/返回重现的元素。
 type weekMotion struct{ fresh, moving bool }
 
@@ -72,22 +68,6 @@ func enterPose(c *ui.Context, e ui.Element, m weekMotion, from ui.Pose, an ui.An
 		c.Invalidate()
 	}
 	e.AnimatePose(p, an)
-}
-
-// 量取上一帧内部高度做弹簧过渡（切换当帧先维持旧高，次帧起弹）；动效结束后解除固定高度恢复常规排版。
-func weekFit(c *ui.Context, m weekMotion, body func()) {
-	outer := ui.Column(c.Key("weekFit"))
-	var inner ui.Element
-	outer.Children(func() { inner = ui.Column(c).Shrink(0).Children(body) })
-	h := inner.LayoutBounds().H
-	if h <= 0 {
-		return
-	}
-	if !m.moving {
-		outer.Jump(weekFitKey{}, h)
-		return
-	}
-	outer.Height(outer.AnimateTo(weekFitKey{}, h, weekPushSpring))
 }
 
 var weekTextFade = func() ui.Animation { a := weekFade; a.Delay = weekTextDelay; return a }()

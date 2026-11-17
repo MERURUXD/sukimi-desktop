@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"strconv"
@@ -35,6 +36,80 @@ func pinReads(h *harness, days map[int]int) {
 				h.fake.SetChapter(id, c)
 			}
 		}
+	}
+}
+
+func TestWeekGeomTiers(t *testing.T) {
+	for _, c := range []struct {
+		card float32
+		tier weekTier
+		date bool
+	}{
+		{398, weekByDay, false}, {499, weekByDay, false},
+		{500, weekNarrow, false}, {713, weekNarrow, false}, {714, weekNarrow, true}, {816, weekNarrow, true}, {1133, weekNarrow, true},
+		{1134, weekWide, true}, {1636, weekWide, true},
+	} {
+		g := weekGeomOf(c.card - 2*homeCardPad)
+		if want := (c.card - 154) / 7; g.tier != c.tier || g.col != want || (g.col >= weekDateCol) != c.date {
+			t.Errorf("卡宽 %v：档 %v、每格 %v，想要档 %v、每格 %v、带日期 %v", c.card, g.tier, g.col, c.tier, want, c.date)
+		}
+	}
+	for n, want := range map[int]float32{1: 96, 2: 96, 3: 70} {
+		if got := weekRowH(n); got != want {
+			t.Errorf("%d 行时行高 %v，想要 %v", n, got, want)
+		}
+	}
+	if y := weekRowY(2, weekRowH(3)) + weekRowH(3); y > weekBodyH {
+		t.Errorf("三行排到 %v，超出正文 %v", y, weekBodyH)
+	}
+}
+
+func TestPopPlacement(t *testing.T) {
+	view := ui.Rect{Y: 40, H: 860}
+	for _, c := range []struct {
+		name          string
+		anchorY, need float32
+		up            bool
+		h             float32
+	}{
+		{"下方放得下", 200, 400, false, 400},
+		{"下方放不下、上方放得下就翻上去", 700, 400, true, 400},
+		{"两边都放不下时去宽裕的一边、截到那边的高度", 300, 800, false, 900 - 12 - 376},
+		{"上方更宽裕", 520, 800, true, 520 - 6 - 52},
+		{"很高时至少留 popMinH", 860, 2000, true, 860 - 6 - 52},
+	} {
+		up, h := popSide(c.anchorY, 70, c.need, view)
+		if up != c.up || h != c.h {
+			t.Errorf("%s：朝上 %v、高 %v，想要 %v、%v", c.name, up, h, c.up, c.h)
+		}
+	}
+	if up, h := popSide(860, 70, 400, ui.Rect{}); up || h != 400 {
+		t.Errorf("还不知道可见区时该放下方：朝上 %v、高 %v", up, h)
+	}
+	if up, h := popSide(890-popGap-popEdge, 70, 2000, ui.Rect{Y: 880, H: 100}); up || h != popMinH {
+		t.Errorf("上下都只剩一点时至少 %v 高：朝上 %v、高 %v", popMinH, up, h)
+	}
+	for _, c := range []struct {
+		x, want float32
+	}{{0, 0}, {300, 300 + 50 - 200}, {700, 776 - 400}} {
+		if got := popX(ui.Rect{X: c.x, W: 100}, 776, 400); got != c.want {
+			t.Errorf("格子在 %v 时浮层在 %v，想要 %v", c.x, got, c.want)
+		}
+	}
+	if got := popX(ui.Rect{X: 100, W: 100}, 300, 400); got != 0 {
+		t.Errorf("浮层比正文宽时贴左边，却在 %v", got)
+	}
+	for _, c := range []struct {
+		bodyW float32
+		n     int
+		cols  int
+	}{{776, 8, 5}, {776, 3, 3}, {776, 1, 2}, {358, 8, 3}, {200, 8, 2}} {
+		if got := popCols(c.bodyW, c.n); got != c.cols {
+			t.Errorf("正文 %v、%d 部时一排 %d 部，想要 %d", c.bodyW, c.n, got, c.cols)
+		}
+	}
+	if w := popWidth(5); w != 5*96-16+40 {
+		t.Errorf("五列浮层宽 %v", w)
 	}
 }
 
@@ -139,6 +214,11 @@ func TestHomeWeekTrayOpensSwitchesAndCloses(t *testing.T) {
 	closed("Esc ")
 
 	open()
+	head, _ := h.tt.Find("这一周分组")
+	h.tt.ClickAt(head.X+head.W+300, head.Y+head.H/2)
+	closed("点浮层外面")
+
+	open()
 	h.click("收起")
 	closed("收起按钮")
 
@@ -203,30 +283,73 @@ func TestHomeWeekTrayTileOpensDetailAndReturns(t *testing.T) {
 	})
 }
 
+// 浮层伸出这一周的卡片底边、压在下面的卡片上，伸出去的那截也点得到。
+func TestHomeWeekPopOverCardsTakesClicks(t *testing.T) {
+	h := weekHarness(t, 1280, 1400)
+	h.connect()
+	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
+	head, _ := h.tt.Find("这一周分组")
+	stats, _ := h.tt.Find("阅读统计分组")
+	h.click(today().Name + " 最近阅读：虚构作品 1 等 2 部，读了 2 部。点开看全部")
+	tile := "虚构作品 2，第 2 话 · 读完了"
+	h.until("浮层", func() bool { return h.tt.HasText(tile) })
+	r, _ := h.tt.Find(tile)
+	if bottom := head.Y - homeCardPad + home.CardH; r.Y < bottom || r.Y > stats.Y+40 {
+		t.Fatalf("浮层里的作品在 %v，该伸出这一周的卡片（底边 %v）压到阅读统计（%v）上", r, bottom, stats.Y)
+	}
+	if y, _ := h.tt.Find("阅读统计分组"); y != stats {
+		t.Errorf("浮层把阅读统计挤开了：%v → %v", stats, y)
+	}
+	h.click(tile)
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 2 })
+}
+
+func halfWeek(t *testing.T, height int) *harness {
+	t.Helper()
+	h := weekHarness(t, 1280, height)
+	h.a.cfg.Home = home.Layout{Size: map[string]home.Span{"week": home.Half}}
+	if w := home.HalfW(1280-pageLeft-shelfRight) - 2*homeCardPad; weekGeomOf(w).tier != weekByDay {
+		t.Fatalf("半宽的这一周（正文 %v）不是按天档", w)
+	}
+	return h
+}
+
 func TestHomeWeekNarrowDayTabs(t *testing.T) {
-	h := weekHarness(t, 1000, 1400)
+	h := halfWeek(t, 1400)
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
 	days := home.Days(time.Now())
 	todayTab := days[0].Name + "（" + days[0].Date + "），5 项"
 	yesterday := days[1].Name + "（" + days[1].Date + "），1 项"
-	for _, s := range []string{todayTab, yesterday, days[2].Name + "（" + days[2].Date + "），没有", "虚构作品 2，第 2 话，已读", "3 话新章节", "读了 2 部"} {
+	todayReads := days[0].Name + " 最近阅读：2 部，读了 2 部。点开看全部"
+	for _, s := range []string{todayTab, yesterday, days[2].Name + "（" + days[2].Date + "），没有",
+		days[0].Name + " 更新：3 部，3 话。点开看全部", todayReads} {
 		if !h.tt.HasText(s) {
-			t.Errorf("窄窗口没有 %q；界面文字 %q", s, h.tt.Texts())
+			t.Errorf("按天档没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
 	}
-	if h.tt.HasText("虚构作品 3，第 1 话") {
-		t.Error("昨天读的出现在今天")
-	}
+	h.click(todayReads)
+	h.until("浮层", func() bool { return h.tt.HasText("虚构作品 2，第 2 话 · 读完了") })
 	h.click(yesterday)
+	yesterdayReads := days[1].Name + " 最近阅读：1 部，读了 1 部。点开看全部"
 	h.until("昨天", func() bool {
-		return h.tt.HasText("虚构作品 3，第 1 话") && !h.tt.HasText("虚构作品 2，第 2 话，已读")
+		return h.tt.HasText(yesterdayReads) && h.tt.HasText("这天没有") && !h.tt.HasText("虚构作品 2，第 2 话 · 读完了")
 	})
-	if h.tt.HasText("3 话新章节") {
-		t.Error("昨天没有更新，更新那行还在")
+	if h.a.homePage.week.trayOpen() {
+		t.Error("换了一天，前一天的浮层还开着")
 	}
+	h.click(yesterdayReads)
+	h.until("昨天的浮层", func() bool { return h.tt.HasText("虚构作品 3，第 1 话") })
 	h.click(days[2].Name + "（" + days[2].Date + "），没有")
-	h.until("没有记录的那天", func() bool { return h.tt.HasText("这一天没有更新，也没有阅读记录") })
+	h.until("没有记录的那天", func() bool {
+		n := 0
+		for _, s := range h.tt.Texts() {
+			if s == "这天没有" {
+				n++
+			}
+		}
+		return n == 2
+	})
 }
 
 func TestHomeWeekPartialNote(t *testing.T) {
@@ -312,23 +435,30 @@ func TestHomeWeekTrayWithMotion(t *testing.T) {
 }
 
 func TestHomeWeekNarrowShowsEveryEntry(t *testing.T) {
-	h := weekHarness(t, 1000, 2400)
-	h.fake.Mangas = 8
+	const last = 12
+	h := halfWeek(t, 2400)
+	h.fake.Mangas = last
 	y, m, d := time.Now().Date()
 	at := time.Date(y, m, d, 10, 0, 0, 0, time.Local).Unix()
-	for id := 4; id <= 8; id++ {
+	for id := 4; id <= last; id++ {
 		h.fake.SetManga(id, apitest.Manga{Title: "读过 " + strconv.Itoa(id), Source: 1, InLibraryAt: 1_700_000_000})
 		h.fake.SetChapter(apitest.ChapterID(id, 1), apitest.Chapter{Order: 1, Name: "第 1 话", PageCount: 10, LastPage: 1, LastReadAt: at})
 	}
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
-	if cols := tileCols(1000 - pageLeft - shelfRight); cols >= 7 {
-		t.Fatalf("窗口太宽，一排就放得下 %d 部，测不到换行", cols)
+	fit := weekDayFit(home.HalfW(1280-pageLeft-shelfRight) - 2*homeCardPad)
+	reads := last - 3 + 2
+	if reads <= fit {
+		t.Fatalf("一行放得下 %d 张，%d 部测不到「+N」", fit, reads)
 	}
-	for id := 4; id <= 8; id++ {
-		if !h.hasTextLike("读过 "+strconv.Itoa(id)+"，第 1 话", "") {
-			t.Errorf("今天读的「读过 %d」没显示出来；界面文字 %q", id, h.tt.Texts())
-		}
+	more := "+" + strconv.Itoa(reads-fit+1)
+	row := today().Name + " 最近阅读：" + strconv.Itoa(reads) + " 部，读了 " + strconv.Itoa(reads) + " 部。点开看全部"
+	if !h.tt.HasText(more) || !h.tt.HasText(row) {
+		t.Fatalf("放不下的该收成 %q；界面文字 %q", more, h.tt.Texts())
+	}
+	h.click(row)
+	for id := 4; id <= last; id++ {
+		h.until("浮层里全部列出", func() bool { return h.hasTextLike("读过 "+strconv.Itoa(id)+"，第 1 话", "") })
 	}
 }
 
@@ -361,6 +491,104 @@ func TestHomeWeekEmptyThenFailureShowsRetry(t *testing.T) {
 	broken.Store(true)
 	h.a.homeStale()
 	h.until("报错", func() bool { return h.tt.HasText("重试这一周") })
+}
+
+// 设 SUKIMI_UI_ARTIFACTS=目录 go test -run HomeWeekVisual 可导出这一周和本月更新各档宽度、浮层朝下 / 翻上去的截图；
+// 演示素材默认取工作目录的 demo-data，SUKIMI_DEMO_DATA 可指到别处。
+func TestHomeWeekVisual(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	shot := func(h *harness, name string) {
+		h.tt.Move(1, 1)
+		h.tt.Advance(time.Second)
+		// 按天档只画选中那天的封面，别的天不会去载
+		h.until("封面", func() bool { return (h.a.homeSpan("week") == home.Half || h.weekCovered()) && h.tilesCovered() })
+		glassShaderOnCPU = true
+		defer func() { glassShaderOnCPU = false }()
+		saveShot(t, h, name)
+	}
+	// at：模块标题滚到窗口里的这个高度
+	open := func(dark bool, w, ht int, l home.Layout, module string, at float32) *harness {
+		h := homeHarness(t)
+		if err := useDemoData(h.fake, cmp.Or(os.Getenv("SUKIMI_DEMO_DATA"), demoDataDir)); err != nil {
+			t.Skip("没有演示素材：", err)
+		}
+		h.fake.Chapters = 8
+		for _, id := range []int{2, 5, 9} {
+			h.fake.SetGlobalMeta(favoriteKey(id), "1700000000")
+		}
+		h.a.cfg.Home = l
+		h.tt.SetSize(w, ht)
+		h.tt.SetDark(dark)
+		h.connect()
+		h.until(module, func() bool {
+			return h.homeLoaded() && h.a.marksReady(marks.Favorite) && h.weekLoaded() && h.tt.HasText(module+"分组")
+		})
+		if module == "本月更新" {
+			h.until("月历封面", func() bool { return h.a.homePage.week.start <= home.MonthStart(h.tt.Now()) && h.monthCovered() })
+		}
+		head, _ := h.tt.Find(module + "分组")
+		h.tt.Wheel(float32(w)/2, float32(ht)/2, 0, head.Y-at)
+		h.tt.Advance(2 * time.Second)
+		return h
+	}
+	cell := func(h *harness, prefix string, last bool) string {
+		var s string
+		for _, x := range h.tt.Texts() {
+			if strings.HasPrefix(x, prefix) && strings.HasSuffix(x, "点开看全部") {
+				s = x
+				if !last {
+					break
+				}
+			}
+		}
+		if s == "" {
+			t.Fatalf("没有 %q 开头的格子；界面文字 %q", prefix, h.tt.Texts())
+		}
+		return s
+	}
+	half := home.Layout{Size: map[string]home.Span{"week": home.Half}}
+	month := home.Layout{Order: []string{"month", "week"}}
+
+	h := open(false, 1440, 1000, home.Layout{}, "这一周", 90)
+	shot(h, "week-light-1440.png")
+	h.click(cell(h, "今天 更新：", false))
+	shot(h, "week-light-1440-pop.png")
+
+	h = open(false, 1440, 900, home.Layout{}, "这一周", 900-home.CardH-40)
+	h.click(cell(h, "今天 ", true))
+	shot(h, "week-light-1440-flip.png")
+
+	h = open(true, 1100, 1000, home.Layout{}, "这一周", 90)
+	shot(h, "week-dark-1100.png")
+	h.click(cell(h, "今天 ", true))
+	shot(h, "week-dark-1100-pop.png")
+
+	h = open(false, 860, 1000, home.Layout{}, "这一周", 90)
+	shot(h, "week-light-860.png")
+
+	h = open(false, 1100, 1000, half, "这一周", 90)
+	shot(h, "week-light-half.png")
+	h.click(cell(h, "今天 ", false))
+	shot(h, "week-light-half-pop.png")
+
+	for _, c := range []struct {
+		name string
+		dark bool
+		w    int
+	}{{"month-light-1440", false, 1440}, {"month-dark-1100", true, 1100}, {"month-light-860", false, 860}} {
+		h = open(c.dark, c.w, 1000, month, "本月更新", 90)
+		shot(h, c.name+".png")
+	}
+	h = open(false, 1440, 1000, month, "本月更新", 90)
+	for _, s := range h.tt.Texts() {
+		if strings.Contains(s, "（今天），") && strings.Contains(s, "部更新") {
+			h.click(s)
+			break
+		}
+	}
+	shot(h, "month-light-1440-pop.png")
 }
 
 func emptyNodes(t *testing.T, body []byte) []byte {
