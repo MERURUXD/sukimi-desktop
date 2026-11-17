@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
 // 首页小组件按真实窗口宽度出图，对照设计稿自查。设了 SUKIMI_HOME_SHOTS（输出目录）才跑；
@@ -70,4 +72,11 @@ func TestHomeShots(t *testing.T) {
 	h.tt.SetDark(false)
 	h.tt.SetSize(860, 480)
 	save("sheet-860x480")
+	h.tt.SetSize(1100, 900)
+	h.a.toggleHomeSpan("continue")
+	h.a.setHomeLayout(home.SetStyle(h.a.cfg.Home, homeDefaults(), "continue", "ticket"))
+	save("sheet-ticket-1100")
+	h.tt.SetDark(true)
+	h.a.toggleHomeSpan("continue")
+	save("sheet-ticket-half-dark-1100")
 }
