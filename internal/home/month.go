@@ -1,6 +1,8 @@
 package home
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -98,6 +100,29 @@ func (m Month) Summary() string {
 		s += " · 新章节 " + strconv.Itoa(n) + " 话"
 	}
 	return s
+}
+
+type MonthTop struct{ Manga, Chapters int }
+
+// Top 是这个月新章节最多的前 n 部（只算本月的日子），话数相同按作品 id 排，免得每次重排换位。
+func (m Month) Top(n int) []MonthTop {
+	per := map[int]int{}
+	for _, d := range m.Days {
+		if !d.InMonth {
+			continue
+		}
+		for _, e := range d.Entries {
+			per[e.Manga] += e.Chapters
+		}
+	}
+	out := make([]MonthTop, 0, len(per))
+	for id, k := range per {
+		out = append(out, MonthTop{id, k})
+	}
+	slices.SortFunc(out, func(a, b MonthTop) int {
+		return cmp.Or(cmp.Compare(b.Chapters, a.Chapters), cmp.Compare(a.Manga, b.Manga))
+	})
+	return out[:min(n, len(out))]
 }
 
 // 月初时周视图可能早于月历第一格，month 为真时取两者较早的起点。
