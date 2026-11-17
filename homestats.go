@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -11,14 +13,47 @@ import (
 )
 
 // 服务端仅记录每话最后一次阅读时间（规则见 internal/home/stats.go）。
+// 卡片正文高度固定：数字行 46 + 热力图（月份 16 + 6 + 7 行格子）152 + 图例 16，间距 18，共 250。
 const (
-	heatCell   = 14
-	heatGap    = 3
-	heatR      = 3
-	heatLegend = 12
+	heatCell     = 16
+	heatGap      = 3
+	heatStep     = heatCell + heatGap
+	heatR        = 3
+	heatLegend   = 12
+	heatLabelW   = 16
+	heatLabelX   = heatLabelW + 8
+	heatMonthH   = 16
+	heatTop      = heatMonthH + 6
+	heatH        = heatTop + 7*heatStep - heatGap
+	statsGap     = 18
+	statsFigH    = 46
+	statsFigGap  = 16
+	statsSideMin = 272
+	statsSideGap = 24
+	heatTipW     = 220
+	heatTipLift  = 10
+	heatGrowTo   = 1.45
+	statsChipH   = 18
+	statsCoverW  = 15
+	statsCoverH  = 20
 )
 
 var heatAlpha = [5]float32{0.07, 0.22, 0.4, 0.62, 0.9}
+
+// 入场：格子逐列浮现，数字和小图形从 0 长到终值；动效参数对齐设计稿。
+const (
+	enterColStep = 14 * time.Millisecond
+	enterCellIn  = 320 * time.Millisecond
+	enterCellPop = 420 * time.Millisecond
+	enterRollAt  = 120 * time.Millisecond
+	enterRoll    = 900 * time.Millisecond
+)
+
+var (
+	heatHoverGrow = webSpring(180*time.Millisecond, 0.12)
+	heatTipSlide  = webSpring(220*time.Millisecond, 0.08)
+	heatTipFade   = ui.Animation{Duration: 160 * time.Millisecond, Ease: flightEase}
+)
 
 // 分页大小，测试可调小以验证翻页。
 var statsPage = 1000
@@ -33,6 +68,7 @@ type homeStats struct {
 	rev     int
 	sum     home.Stats
 	sumKey  statsKey
+	enterAt time.Time // 第一次取到的时刻；重取不重播入场
 }
 
 // 需等继续阅读查到当前 user 后才能识别隐藏标记，故延后至汇总时过滤。
@@ -99,13 +135,69 @@ func (a *app) loadStats(p *homePage) {
 				st.err = "阅读统计载入失败：" + err.Error()
 				return
 			}
+			if !st.loaded {
+				st.enterAt = a.now
+			}
 			st.reads, st.loaded, st.err = reads, true, ""
 			st.rev++
+			a.loadStatWorks(p, seq)
 		}
 	})
 }
 
 var errStatsIncomplete = errors.New("阅读统计没取全，请重试")
+
+// 统计里的作品多半在书库；不在的（浏览时读过没收藏的）另取书名和封面，暂存 strays。
+func (a *app) loadStatWorks(p *homePage, seq int) {
+	st := &p.stats
+	var ids []int
+	for _, r := range st.reads {
+		if a.statManga(r.Manga) == nil && !slices.Contains(ids, r.Manga) {
+			ids = append(ids, r.Manga)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	s, ctx := a.session, a.sessionCtx
+	a.later(func() func() {
+		r, err := api.MangasByIds(ctx, s, ids)
+		return func() {
+			if err != nil || r == nil || seq != st.seq {
+				return
+			}
+			for _, n := range r.Mangas.Nodes {
+				a.laterRef(libraryManga(n.LibraryMangaFields))
+			}
+			a.startCoverWorkers()
+		}
+	})
+}
+
+// 不经 mangaRef，免得为没取到的作品建出没有书名的 stray。
+func (a *app) statManga(id int) *manga {
+	if m := a.mangaByID(id); m != nil {
+		return m
+	}
+	if m := a.strays[id]; m != nil && m.title != "" {
+		return m
+	}
+	return nil
+}
+
+// 最多 n 部能在首页露出的作品，跳过没取到的和要隐藏的。
+func (a *app) statWorks(ids []int, n int) []*manga {
+	var out []*manga
+	for _, id := range ids {
+		if len(out) == n {
+			break
+		}
+		if m := a.statManga(id); m != nil && !a.homeHidden(m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
 
 func (a *app) homeStatsSum(p *homePage) home.Stats {
 	st := &p.stats
@@ -129,26 +221,24 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 	st := &p.stats
 	const meta = "按读完的章节算"
 	// 空结果后若重取失败须保留重试入口：此时 gen 已更新，切回首页不会自动再取
-	var sum home.Stats
-	if st.loaded {
-		sum = a.homeStatsSum(p)
-	}
-	if !sum.Any {
+	if !st.loaded || !a.homeStatsSum(p).Any {
 		if st.err == "" {
 			return homeBlock{}, false
 		}
-		return homeBlock{meta: meta, body: func(c *ui.Context) { a.statsError(c, p) }}, true
+		return homeBlock{meta: meta, body: func(c *ui.Context) {
+			ui.Column(c).Grow(1).Center().Children(func() { a.statsError(c, p) })
+		}}, true
 	}
-	return homeBlock{meta: meta, body: func(c *ui.Context) {
-		if st.err != "" {
-			a.statsError(c, p)
-		}
-		statsView(c, sum, w)
-	}}, true
+	b := homeBlock{meta: meta, body: func(c *ui.Context) { a.statsView(c, p, w) }}
+	if st.err != "" {
+		// 正文高度排满了，重取失败的提示放到标题行右边
+		b.action = func(c *ui.Context) { a.statsError(c, p) }
+	}
+	return b, true
 }
 
 func (a *app) statsError(c *ui.Context, p *homePage) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
 		ui.Text(c, p.stats.err).FontSize(fontSmall).TextColor(c.Theme().Danger).SingleLine().MinWidth(0).Shrink(1)
 		if softButton(c, "重试阅读统计").Clicked() {
 			a.loadStats(p)
@@ -156,60 +246,504 @@ func (a *app) statsError(c *ui.Context, p *homePage) {
 	})
 }
 
-func statsView(c *ui.Context, s home.Stats, w float32) {
-	t := c.Theme()
-	ui.Column(c).Children(func() {
-		ui.Row(c).Gap(32).Children(func() {
-			statFigure(c, s.WeekDone, "话", "本周读完")
-			statFigure(c, s.WeekWorks, "部", "本周读过")
-			statFigure(c, s.Streak, "天", "连续在读")
-		})
-		cell := float32(heatCell)
-		if full := float32(home.HeatWeeks*heatCell + (home.HeatWeeks-1)*heatGap); w > 0 && w < full {
-			cell = max(6, (w-(home.HeatWeeks-1)*heatGap)/home.HeatWeeks)
-		}
-		heatMap(c, s, cell).Margin(22, 0, 0, 0)
-		ui.Row(c).Gap(4).Margin(10, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, s.Footer()).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().Grow(1).MinWidth(0)
-			ui.Text(c, "少").FontSize(fontSmall).TextColor(t.TextMuted).Margin(0, 2, 0, 0)
-			for _, k := range heatAlpha {
-				ui.Box(c).Size(heatLegend, heatLegend).Radius(heatR).Shrink(0).Background(weekInk(t, k, k))
-			}
-			ui.Text(c, "多").FontSize(fontSmall).TextColor(t.TextMuted).Margin(0, 0, 0, 2)
-		})
-	})
-}
-
-func statFigure(c *ui.Context, n int, unit, label string) {
-	t := c.Theme()
-	ui.Column(c).Gap(2).Label(label + " " + strconv.Itoa(n) + " " + unit).Children(func() {
-		ui.Row(c).Gap(3).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, strconv.Itoa(n)).FontSize(fontHead).Bold().FontFeatures("tnum").SingleLine()
-			ui.Text(c, unit).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-		})
-		ui.Text(c, label).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-	})
-}
-
-// 用单次 Draw 自绘以省去 140 个独立盒子的每帧排版开销。
-func heatMap(c *ui.Context, s home.Stats, cell float32) ui.Element {
-	t := c.Theme()
-	var ink [5]ui.Color
-	for i, k := range heatAlpha {
-		ink[i] = weekInk(t, k, k)
+// 数字项按卡片外宽留：每项连小图形约 110 宽。
+func statsFigures(cardW float32) int {
+	switch {
+	case cardW < 480:
+		return 3
+	case cardW < 760:
+		return 4
+	case cardW < 1000:
+		return 5
 	}
-	step := cell + heatGap
-	r := min(heatR, cell/4)
-	return ui.Box(c).Size(home.HeatWeeks*step-heatGap, 7*step-heatGap).Shrink(0).
-		Role(ui.RoleImage).Label("近 20 周每天读完的章节，越深读得越多").
-		Draw(func(pt *ui.Painter, box ui.Rect) {
-			for i, n := range s.Heat {
-				lv := home.HeatLevel(n)
-				if lv < 0 {
+	return 6
+}
+
+// 格子大小由卡片高度定死，宽度只决定显示最近几周。
+func heatWeeks(inner float32) int {
+	return max(1, min(home.HeatWeeks, int((inner-heatLabelX+heatGap)/heatStep)))
+}
+
+func heatWidth(weeks int) float32 { return float32(weeks*heatStep - heatGap) }
+
+// 满一年后右边空出够宽，才放「近 30 天读得最多」。
+func statsSide(inner float32) bool {
+	return heatWeeks(inner) == home.HeatWeeks && inner-heatLabelX-heatWidth(home.HeatWeeks) >= statsSideMin
+}
+
+type statFigure struct {
+	rank  int // 卡片窄时按 rank 从小到大留，显示仍按固定顺序
+	label string
+	n     int
+	unit  string
+	aria  string
+	mini  func(c *ui.Context, k float32)
+	chip  string
+}
+
+type statsInk struct {
+	cell   [5]ui.Color
+	muted  ui.Color
+	track  ui.Color
+	soft   ui.Color
+	faint  ui.Color
+	strong ui.Color
+	card   ui.Color
+}
+
+func statsColors(t *ui.Theme) statsInk {
+	k := statsInk{
+		muted:  t.TextMuted,
+		track:  weekInk(t, 0.08, 0.06),
+		soft:   weekInk(t, 0.32, 0.32),
+		faint:  weekInk(t, 0.1, 0.1),
+		strong: weekInk(t, 0.9, 0.9),
+		card:   homeCardColor(t),
+	}
+	for i, x := range heatAlpha {
+		k.cell[i] = weekInk(t, x, x)
+	}
+	return k
+}
+
+// 入场进度：0 到 1，减少动画或已播完时为 1。
+func statsRoll(c *ui.Context, at time.Time) float32 {
+	if at.IsZero() || c.Preferences().ReduceMotion {
+		return 1
+	}
+	x := float32(c.Now().Sub(at)-enterRollAt) / float32(enterRoll)
+	if x >= 1 {
+		return 1
+	}
+	c.Invalidate()
+	return statsEase(clamp01(x))
+}
+
+func statsEase(x float32) float32 { return 1 - (1-x)*(1-x)*(1-x) }
+
+func statsRolled(n int, k float32) int { return int(statsRound(float32(n) * k)) }
+
+func statsRound(x float32) float32 { return float32(math.Round(float64(x))) }
+
+func statsSigned(n int) string {
+	if n < 0 {
+		return "−" + strconv.Itoa(-n)
+	}
+	return "+" + strconv.Itoa(n)
+}
+
+func (a *app) statsView(c *ui.Context, p *homePage, w float32) {
+	s := a.homeStatsSum(p)
+	k := statsRoll(c, p.stats.enterAt)
+	ink := statsColors(c.Theme())
+	weeks := heatWeeks(w)
+	from := (home.HeatWeeks - weeks) * 7
+	span := "近 " + strconv.Itoa(weeks) + " 周"
+	if weeks == home.HeatWeeks {
+		span = "近一年"
+	}
+	ui.Column(c).Gap(statsGap).Children(func() {
+		a.statsFigureRow(c, s, k, ink, statsFigures(w+2*homeCardPad))
+		ui.Row(c).Height(heatH).Children(func() {
+			heatDayLabels(c, ink)
+			a.heatMap(c, p, &s, weeks, ink, span)
+			if statsSide(w) {
+				a.statsTop(c, s, k, ink)
+			}
+		})
+		ui.Row(c).Height(heatMonthH).Width(heatLabelX+heatWidth(weeks)).Shrink(1).Padding(0, 0, 0, heatLabelX).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, span+"读完 "+strconv.Itoa(statsRolled(s.Done(from), k))+" 话").FontSize(fontSmall).TextColor(ink.muted).FontFeatures("tnum").SingleLine().Grow(1).MinWidth(0)
+			ui.Text(c, "少").FontSize(fontSmall).TextColor(ink.muted).Margin(0, 2, 0, 0)
+			for _, x := range ink.cell {
+				ui.Box(c).Size(heatLegend, heatLegend).Radius(heatR).Shrink(0).Background(x)
+			}
+			ui.Text(c, "多").FontSize(fontSmall).TextColor(ink.muted).Margin(0, 0, 0, 2)
+		})
+	})
+}
+
+func (a *app) statsFigureRow(c *ui.Context, s home.Stats, k float32, ink statsInk, count int) {
+	week := s.Heat[(home.HeatWeeks-1)*7:]
+	month := strconv.Itoa(int(s.Month)) + " 月读完"
+	delta := s.MonthDone - s.PrevSame
+	cmpText := "多 "
+	if delta < 0 {
+		cmpText = "少 "
+	}
+	figs := []statFigure{
+		{rank: 1, label: "本周读完", n: s.WeekDone, unit: "话", mini: func(c *ui.Context, k float32) { weekBars(c, week, s.Today%7, k, ink) }},
+		{rank: 4, label: "本周读过", n: len(s.WeekWorks), unit: "部", mini: func(c *ui.Context, k float32) { a.weekCovers(c, s.WeekWorks, k, ink) }},
+		{rank: 2, label: "连续在读", n: s.Streak, unit: "天", mini: func(c *ui.Context, k float32) { streakDots(c, s.Heat[max(0, s.Today-6):s.Today+1], k, ink) }},
+		{rank: 3, label: month, n: s.MonthDone, unit: "话", chip: "上月 " + statsSigned(delta),
+			aria: month + " " + strconv.Itoa(s.MonthDone) + " 话，比上月同期" + cmpText + strconv.Itoa(max(delta, -delta)) + " 话"},
+		{rank: 5, label: "最长连续", n: s.Longest, unit: "天"},
+		{rank: 6, label: "今年读完", n: s.YearDone, unit: "话", mini: func(c *ui.Context, k float32) { yearBars(c, s.YearMonths[:s.Month], k, ink) }},
+	}
+	if s.Longest > 0 {
+		end := strconv.Itoa(int(s.Day(s.LongestEnd).Month())) + " 月"
+		figs[4].chip, figs[4].aria = end, "最长连续 "+strconv.Itoa(s.Longest)+" 天，在 "+end
+	}
+	ui.Row(c).Height(statsFigH).Gap(statsFigGap).Children(func() {
+		for _, f := range figs {
+			if f.rank > count {
+				continue
+			}
+			if f.aria == "" {
+				f.aria = f.label + " " + strconv.Itoa(f.n) + " " + f.unit
+			}
+			statFigureView(c, f, k, ink)
+		}
+	})
+}
+
+func statFigureView(c *ui.Context, f statFigure, k float32, ink statsInk) {
+	ui.Column(c.Key("fig:" + f.label)).Grow(1).Basis(0).MinWidth(0).Gap(4).Clip().Label(f.aria).Children(func() {
+		ui.Text(c, f.label).FontSize(fontSmall).TextColor(ink.muted).SingleLine()
+		ui.Row(c).Height(26).Gap(8).AlignItems(ui.End).Children(func() {
+			ui.Row(c).Gap(3).AlignItems(ui.Baseline).Shrink(0).Children(func() {
+				// 先按终值排版再把滚动中的数字盖上去，数字涨位时不挤动旁边
+				ui.Box(c).Children(func() {
+					ui.Text(c, strconv.Itoa(f.n)).FontSize(fontHead).Bold().FontFeatures("tnum").SingleLine().Opacity(0)
+					ui.Text(c, strconv.Itoa(statsRolled(f.n, k))).FontSize(fontHead).Bold().FontFeatures("tnum").SingleLine().Absolute().Left(0).Top(0)
+				})
+				ui.Text(c, f.unit).FontSize(fontSmall).TextColor(ink.muted).SingleLine()
+			})
+			switch {
+			case f.chip != "":
+				ui.Box(c).Height(statsChipH).Padding(0, 7).Radius(statsChipH/2).Margin(0, 0, 4, 0).Center().Shrink(0).Background(ink.track).Opacity(k).
+					Children(func() { ui.Text(c, f.chip).FontSize(fontSmall).TextColor(ink.muted).FontFeatures("tnum").SingleLine() })
+			case f.mini != nil:
+				f.mini(c, k)
+			}
+		})
+	})
+}
+
+const (
+	miniBarW   = 5
+	miniBarGap = 2
+	miniBarH   = 22
+	miniDot    = 5
+	miniDotGap = 3
+	monthBarW  = 4
+)
+
+// 周一到周日的小柱，今天加深，还没到的几天画成矮灰条。
+func weekBars(c *ui.Context, week []int, today int, k float32, ink statsInk) {
+	top := 1
+	for _, n := range week {
+		top = max(top, n)
+	}
+	ui.Box(c).Size(7*miniBarW+6*miniBarGap, miniBarH).Margin(0, 0, 3, 0).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+		for i, n := range week {
+			h, col := float32(3), ink.soft
+			switch {
+			case n < 0:
+				col = ink.faint
+			default:
+				h = max(3, statsRound(float32(n)/float32(top)*miniBarH*k))
+				if i == today {
+					col = ink.strong
+				}
+			}
+			pt.Fill(ui.Rect{X: r.X + float32(i*(miniBarW+miniBarGap)), Y: r.Y + r.H - h, W: miniBarW, H: h}, col, 2)
+		}
+	})
+}
+
+func yearBars(c *ui.Context, months []int, k float32, ink statsInk) {
+	top := 1
+	for _, n := range months {
+		top = max(top, n)
+	}
+	n := len(months)
+	ui.Box(c).Size(float32(n*monthBarW+(n-1)*miniBarGap), miniBarH).Margin(0, 0, 3, 0).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+		for i, v := range months {
+			h := max(3, statsRound(float32(v)/float32(top)*miniBarH*k))
+			col := ink.soft
+			if i == n-1 {
+				col = ink.strong
+			}
+			pt.Fill(ui.Rect{X: r.X + float32(i*(monthBarW+miniBarGap)), Y: r.Y + r.H - h, W: monthBarW, H: h}, col, 2)
+		}
+	})
+}
+
+// 近 7 天的圆点：读完了实心，没读空心，依次弹出。
+func streakDots(c *ui.Context, days []int, k float32, ink statsInk) {
+	ui.Box(c).Size(7*miniDot+6*miniDotGap, miniDot).Margin(0, 0, 8, 0).Shrink(0).Draw(func(pt *ui.Painter, r ui.Rect) {
+		for j, n := range days {
+			sc := clamp01(k*9 - float32(j))
+			d := miniDot * sc
+			if d <= 0 {
+				continue
+			}
+			cx := r.X + float32(j*(miniDot+miniDotGap)) + miniDot/2
+			box := ui.Rect{X: cx - d/2, Y: r.Y + (miniDot-d)/2, W: d, H: d}
+			if n > 0 {
+				pt.Fill(box, ink.strong, d/2)
+			} else {
+				pt.Stroke(box, ink.soft, d/2, 1)
+			}
+		}
+	})
+}
+
+func (a *app) weekCovers(c *ui.Context, ids []int, k float32, ink statsInk) {
+	works := a.statWorks(ids, 3)
+	ui.Row(c).Margin(0, 0, 3, 0).Shrink(0).Children(func() {
+		for j, m := range works {
+			op := clamp01(k*3 - float32(j)*0.6)
+			dx := statsRound((1 - clamp01(k*2-float32(j)*0.3)) * -6)
+			box := ui.Box(c.Key("cover:"+strconv.Itoa(m.id))).Size(statsCoverW, statsCoverH).Radius(3).Clip().Shrink(0).
+				Border(1.5, ink.card).Background(ink.track).Opacity(op).Transform(ui.Translation(dx, 0))
+			if j > 0 {
+				box.Margin(0, 0, 0, -5)
+			}
+			box.Children(func() {
+				if img := a.cover(m); img != nil {
+					a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
+				}
+			})
+		}
+	})
+}
+
+func heatDayLabels(c *ui.Context, ink statsInk) {
+	ui.Column(c).Width(heatLabelW).Margin(0, 8, 0, 0).Padding(heatTop, 0, 0, 0).Gap(heatGap).Shrink(0).Children(func() {
+		for i, s := range []string{"", "一", "", "三", "", "五", ""} {
+			ui.Box(c).Height(heatCell).Justify(ui.Center).Children(func() {
+				if s != "" {
+					ui.Text(c.Key("day"+strconv.Itoa(i)), s).FontSize(fontSmall).TextColor(ink.muted).SingleLine()
+				}
+			})
+		}
+	})
+}
+
+type heatGrowKey struct{ i int }
+
+type (
+	heatTipX struct{}
+	heatTipY struct{}
+)
+
+type heatHover struct{ cur, prev, last int }
+
+// 用单次 Draw 自绘以省去 371 个独立盒子的每帧排版开销；最新一周贴右，卡片变窄时从左边裁掉旧的几周。
+func (a *app) heatMap(c *ui.Context, p *homePage, s *home.Stats, weeks int, ink statsInk, span string) {
+	full := heatWidth(weeks)
+	hidden := home.HeatWeeks - weeks
+	heat := s.Heat
+	box := ui.Box(c.Key("heat")).Width(full).Shrink(1).MinWidth(0).Height(heatH).
+		Role(ui.RoleImage).Label(span + "每天读完的章节，越深读得越多")
+	hv := ui.Local(box, "hover", func() heatHover { return heatHover{-1, -1, -1} })
+	boxW := box.LayoutBounds().W
+	if boxW <= 0 {
+		boxW = full
+	}
+	left := boxW - full
+	i := -1
+	if x, y, over := box.PointerPosition(); over && y >= heatTop {
+		col, row := int((x-left)/heatStep), int((y-heatTop)/heatStep)
+		if x >= left && col < weeks && row < 7 {
+			if j := (hidden+col)*7 + row; heat[j] >= 0 {
+				i = j
+			}
+		}
+	}
+	shown := hv.cur >= 0
+	if i != hv.cur {
+		if hv.cur >= 0 {
+			hv.prev = hv.cur
+		}
+		hv.cur = i
+		if i >= 0 {
+			box.Jump(heatGrowKey{i}, 0)
+			hv.last = i
+		}
+	}
+	grow := map[int]float32{}
+	if hv.cur >= 0 {
+		grow[hv.cur] = box.AnimateTo(heatGrowKey{hv.cur}, 1, heatHoverGrow)
+	}
+	if hv.prev >= 0 && hv.prev != hv.cur {
+		if g := box.AnimateTo(heatGrowKey{hv.prev}, 0, heatHoverGrow); g > 0.001 {
+			grow[hv.prev] = g
+		}
+	}
+	enterAt := p.stats.enterAt
+	box.Draw(func(pt *ui.Painter, r ui.Rect) {
+		x0 := r.X + r.W - full
+		t := time.Duration(math.MaxInt64)
+		if !enterAt.IsZero() && !pt.Preferences().ReduceMotion {
+			t = pt.Now().Sub(enterAt)
+		}
+		moving := false
+		pt.Clip(ui.Rect{X: r.X, Y: r.Y, W: r.W + 4, H: r.H + 4}, 0, func() {
+			var on []int
+			for col := range weeks {
+				d := t - time.Duration(col)*enterColStep
+				fade := clamp01(float32(d) / float32(enterCellIn))
+				pop := 0.4 + 0.6*statsEase(clamp01(float32(d)/float32(enterCellPop)))
+				if fade < 1 || pop < 1 {
+					moving = true
+				}
+				if fade <= 0 {
 					continue
 				}
-				x, y := box.X+float32(i/7)*step, box.Y+float32(i%7)*step
-				pt.Fill(ui.Rect{X: x, Y: y, W: cell, H: cell}, ink[lv], r)
+				for row := range 7 {
+					j := (hidden+col)*7 + row
+					lv := home.HeatLevel(heat[j])
+					if lv < 0 {
+						continue
+					}
+					if _, ok := grow[j]; ok {
+						on = append(on, j)
+						continue
+					}
+					cx, cy := x0+float32(col*heatStep)+heatCell/2, r.Y+heatTop+float32(row*heatStep)+heatCell/2
+					pt.Fill(heatSquare(cx, cy, heatCell*pop), fadeColor(ink.cell[lv], fade), heatR*pop)
+				}
+			}
+			// 放大的格子最后画，压在相邻格子上
+			for _, j := range on {
+				col, row := j/7-hidden, j%7
+				sz := heatCell * (1 + (heatGrowTo-1)*grow[j])
+				cx, cy := x0+float32(col*heatStep)+heatCell/2, r.Y+heatTop+float32(row*heatStep)+heatCell/2
+				pt.Fill(heatSquare(cx, cy, sz), ink.cell[home.HeatLevel(heat[j])], heatR*sz/heatCell)
 			}
 		})
+		if moving {
+			pt.AnimationFrame()
+		}
+	})
+	box.Children(func() {
+		heatMonths(c, s, hidden, weeks, left, ink)
+		if hv.last >= 0 {
+			a.heatTip(c, s, hv.last, hidden, left, boxW, shown, hv.cur >= 0, ink)
+		}
+	})
+}
+
+func heatSquare(cx, cy, size float32) ui.Rect {
+	return ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}
+}
+
+func fadeColor(col ui.Color, k float32) ui.Color {
+	col.A = uint8(float32(col.A)*k + 0.5)
+	return col
+}
+
+// 每月 1 日所在的那一列上方标月份；最后两列放不下就不标。
+func heatMonths(c *ui.Context, s *home.Stats, hidden, weeks int, left float32, ink statsInk) {
+	for col := range max(0, weeks-2) {
+		for row := range 7 {
+			d := s.Day((hidden+col)*7 + row)
+			if d.Day() != 1 {
+				continue
+			}
+			ui.Text(c.Key("month:"+strconv.Itoa(col)), strconv.Itoa(int(d.Month()))+" 月").FontSize(fontSmall).TextColor(ink.muted).SingleLine().
+				Absolute().Left(left + float32(col*heatStep)).Top(0)
+		}
+	}
+}
+
+var heatWeekdays = [7]string{"周一", "周二", "周三", "周四", "周五", "周六", "周日"}
+
+// 浮层一直挂着才能在格子间滑；刚从隐藏出现时直接跳到格子上方。
+func (a *app) heatTip(c *ui.Context, s *home.Stats, i, hidden int, left, boxW float32, shown, on bool, ink statsInk) {
+	col, row := i/7-hidden, i%7
+	cx := left + float32(col*heatStep) + heatCell/2
+	x := min(max(cx, left+heatTipW/2), boxW-heatTipW/2) - heatTipW/2
+	y := heatH - (heatTop + float32(row*heatStep) - heatTipLift)
+	tip := ui.Column(c.Key("heatTip")).Absolute().Width(heatTipW).Padding(10-1, 12-1, 12-1, 12-1).Gap(8).Radius(14).ZIndex(5).TransformOrigin(0.5, 1)
+	if !shown {
+		tip.Jump(heatTipX{}, x)
+		tip.Jump(heatTipY{}, y)
+	}
+	tip.Left(tip.AnimateTo(heatTipX{}, x, heatTipSlide)).Bottom(tip.AnimateTo(heatTipY{}, y, heatTipSlide))
+	pose := ui.Pose{}
+	if !on {
+		pose = ui.Pose{Scale: 0.94, Fade: 1}
+	}
+	navGlass(tip).AnimatePose(pose, heatTipFade)
+	n := s.Heat[i]
+	d := s.Day(i)
+	date := strconv.Itoa(int(d.Month())) + " 月 " + strconv.Itoa(d.Day()) + " 日 " + heatWeekdays[(int(d.Weekday())+6)%7]
+	if i == s.Today {
+		date = "今天 · " + date
+	}
+	head := "这天没读完章节"
+	if n > 0 {
+		head = "读完 " + strconv.Itoa(n) + " 话"
+	}
+	ids := make([]int, len(s.Works[i]))
+	count := map[int]int{}
+	for j, w := range s.Works[i] {
+		ids[j], count[w.Manga] = w.Manga, w.N
+	}
+	works := a.statWorks(ids, 3)
+	tip.Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
+			ui.Text(c, head).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Grow(1).MinWidth(0)
+			ui.Text(c, date).FontSize(fontSmall).TextColor(ink.muted).SingleLine().Shrink(0)
+		})
+		for _, m := range works {
+			ui.Row(c.Key("tip:" + strconv.Itoa(m.id))).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(18, 24).Radius(4).Clip().Shrink(0).Background(ink.track).Children(func() {
+					if img := a.cover(m); img != nil {
+						a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
+					}
+				})
+				ui.Text(c, m.title).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+				ui.Text(c, strconv.Itoa(count[m.id])+" 话").FontSize(fontSmall).TextColor(ink.muted).FontFeatures("tnum").SingleLine().Shrink(0)
+			})
+		}
+	})
+}
+
+func (a *app) statsTop(c *ui.Context, s home.Stats, k float32, ink statsInk) {
+	ids := make([]int, len(s.Top))
+	count := map[int]int{}
+	for j, w := range s.Top {
+		ids[j], count[w.Manga] = w.Manga, w.N
+	}
+	works := a.statWorks(ids, 3)
+	most := 1
+	for _, m := range works {
+		most = max(most, count[m.id])
+	}
+	ui.Column(c.Key("statsTop")).Grow(1).MinWidth(0).Margin(0, 0, 0, statsSideGap).Gap(10).Role(ui.RoleGroup).Label("近 30 天读得最多").Children(func() {
+		ui.Row(c).Height(heatMonthH).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "近 30 天读得最多").FontSize(fontSmall).TextColor(ink.muted).SingleLine().Grow(1).MinWidth(0)
+			ui.Text(c, "共 "+strconv.Itoa(s.TopWorks)+" 部").FontSize(fontSmall).TextColor(ink.muted).FontFeatures("tnum").SingleLine()
+		})
+		for j, m := range works {
+			n := count[m.id]
+			op := clamp01(k*3 - float32(j)*0.5)
+			dx := statsRound((1 - clamp01(k*2-float32(j)*0.3)) * 8)
+			bar := ink.soft
+			if j == 0 {
+				bar = ink.strong
+			}
+			pct := float32(n) / float32(most) * k
+			ui.Row(c.Key("top:" + strconv.Itoa(m.id))).Height(32).Gap(10).AlignItems(ui.Center).Opacity(op).Transform(ui.Translation(dx, 0)).Children(func() {
+				ui.Box(c).Size(24, 32).Radius(4).Clip().Shrink(0).Background(ink.track).Children(func() {
+					if img := a.cover(m); img != nil {
+						a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
+					}
+				})
+				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
+						ui.Text(c, m.title).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+						ui.Text(c, strconv.Itoa(statsRolled(n, k))+" 话").FontSize(fontSmall).TextColor(ink.muted).FontFeatures("tnum").SingleLine().Shrink(0)
+					})
+					ui.Box(c).Height(4).Radius(2).Background(ink.track).Draw(func(pt *ui.Painter, r ui.Rect) {
+						pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W * pct, H: r.H}, bar, 2)
+					})
+				})
+			})
+		}
+	})
 }
