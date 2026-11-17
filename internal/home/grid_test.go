@@ -37,6 +37,22 @@ func TestDropAt(t *testing.T) {
 	}
 }
 
+// 两个半宽后跟整宽：插在这对中间和插在它们后面，整宽卡的中心一样，按原位放回不能拆开这一对。
+func TestDropAtTieKeepsHalfPair(t *testing.T) {
+	span := func(id string) Span {
+		if id == "F" {
+			return Full
+		}
+		return Half
+	}
+	ids := []string{"a", "b", "F"}
+	cells, _ := Place(ids, span, 816)
+	f := cells[2]
+	if got := DropAt(ids, "F", span, 816, f.X+f.W/2, f.Y+CardH/2); got != 2 {
+		t.Errorf("整宽卡原位放下落在 %d，想要 2（不动）", got)
+	}
+}
+
 func TestSnapSpan(t *testing.T) {
 	cases := []struct {
 		w, full float32

@@ -62,7 +62,8 @@ func Place(ids []string, span func(string) Span, full float32) ([]Cell, float32)
 
 // DropAt 给拖着的卡片 id 找落点：把它试插到其余卡片的每个位置，按 Place 排好后
 // 取它的格子中心离 (cx, cy) 最近的那个，返回在其余卡片里的插入位置（即 MoveTo 的 at）。
-// 一样近时取靠前的。id 不在 ids 里时返回 -1。
+// 一样近时取离原位近的（半宽一对后跟整宽，插在这对中间和后面中心相同，原位放回不能拆开它们），
+// 再一样取靠前的。id 不在 ids 里时返回 -1。
 func DropAt(ids []string, id string, span func(string) Span, full, cx, cy float32) int {
 	i := slices.Index(ids, id)
 	if i < 0 {
@@ -74,8 +75,9 @@ func DropAt(ids []string, id string, span func(string) Span, full, cx, cy float3
 		cells, _ := Place(slices.Insert(slices.Clone(rest), at, id), span, full)
 		c := cells[at]
 		dx, dy := c.X+c.W/2-cx, c.Y+CardH/2-cy
-		if d := dx*dx + dy*dy; d < far {
-			best, far = at, d
+		d := dx*dx + dy*dy
+		if d < far-0.5 || d <= far+0.5 && abs(at-i) < abs(best-i) {
+			best, far = at, min(d, far)
 		}
 	}
 	return best
@@ -92,4 +94,11 @@ func SnapSpan(w, full float32, cur Span) Span {
 		return Full
 	}
 	return Half
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }

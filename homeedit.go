@@ -186,6 +186,10 @@ func (a *app) homeGrid(c *ui.Context, p *homePage, cards []homeCard, h float32) 
 	grid := ui.Box(c.Key("homeGrid"))
 	d := ui.Local(grid, "drag", func() homeDrag { return homeDrag{} })
 	full := grid.LayoutBounds().W
+	if d.gesture == homeSizing && !p.editing {
+		// 改宽只在编辑模式里收尾（homeEditChrome）；途中 Esc 等退出了编辑就作废，免得松手后还跟着指针改宽
+		d.end()
+	}
 	if d.gesture != homeIdle {
 		// 只在按着时读：读了指针，指针每动一下都要重建视图
 		d.px, d.py, _ = grid.PointerPosition()

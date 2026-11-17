@@ -571,3 +571,32 @@ func TestHomeEditRestoringStatsFetchesThem(t *testing.T) {
 		t.Errorf("加回的阅读统计应排在最后：%v", got)
 	}
 }
+
+// 拖把手途中按 Esc 退出编辑：改宽手势跟着作废，之后再动指针卡片不跟着变宽、也不存。
+func TestHomeEditEscDuringResizeEndsIt(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	r, ok := h.tt.Find("「阅读统计」改成整宽")
+	if !ok {
+		t.Fatal("没有改宽把手")
+	}
+	card, _ := h.tt.Find("阅读统计")
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	h.drag(x, y, x+100, y)
+	h.tt.Key(0, ui.KeyEscape)
+	h.settle()
+	if h.a.homePage.editing {
+		t.Fatal("Esc 没退出编辑")
+	}
+	h.tt.Move(x+300, y)
+	h.settle()
+	h.tt.Release(x+300, y)
+	h.settle()
+	if live, _ := h.tt.Find("阅读统计"); live.W != card.W {
+		t.Errorf("退出编辑后卡片还跟着指针改宽：%v，原来 %v", live.W, card.W)
+	}
+	if h.a.homeSpan("stats") != home.Half || h.a.cfg.Home.Size != nil {
+		t.Errorf("退出编辑后还改了宽度：%+v", h.a.cfg.Home)
+	}
+}
