@@ -152,21 +152,28 @@ func (a coverActions) load(path string) (image.Image, error) {
 }
 
 func coverFileName(title string) string {
+	if name := safeFileName(title, ""); name != "" {
+		return "封面-" + name + ".png"
+	}
+	return "封面.png"
+}
+
+// 换掉 Windows 文件名里不能用的字符，限 80 字；为空时给 fallback。
+func safeFileName(s, fallback string) string {
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || strings.ContainsRune(`<>:"/\|?*`, r) {
 			return '_'
 		}
 		return r
-	}, title)
+	}, s)
 	name = strings.Trim(name, " .\t\r\n")
-	if name == "" {
-		return "封面.png"
-	}
-	runes := []rune(name)
-	if len(runes) > 80 {
+	if runes := []rune(name); len(runes) > 80 {
 		name = string(runes[:80])
 	}
-	return "封面-" + name + ".png"
+	if name == "" {
+		return fallback
+	}
+	return name
 }
 
 func openMangaURL(realURL string, openURL func(string)) error {

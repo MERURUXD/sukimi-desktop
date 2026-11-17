@@ -1,0 +1,241 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo"
+)
+
+// 阅读器偏好的改动都即刻存盘；阅读器开着时同步到它身上。
+
+func (a *app) setFit(fit string) {
+	a.cfg.ReaderFit = fit
+	a.saveConfig()
+	if r := a.reader; r != nil {
+		r.fit = fit
+		a.resetZoom()
+	}
+}
+
+func (a *app) setReaderBg(bg string) {
+	a.cfg.ReaderBg = bg
+	a.saveConfig()
+}
+
+func (a *app) setTapZones(z string) {
+	a.cfg.ReaderTap = z
+	a.saveConfig()
+}
+
+func (a *app) setPreload(n int) {
+	n = min(preloadMax, max(preloadMin, n))
+	a.cfg.ReaderPreload = n
+	a.saveConfig()
+	if r := a.reader; r != nil {
+		r.preload = n
+		a.readerMoved()
+	}
+}
+
+func (a *app) setAutoNext(on bool) {
+	a.cfg.setAutoNext(on)
+	a.saveConfig()
+	if a.reader != nil {
+		a.trimAhead()
+		a.readerMoved() // 长条刚打开时要补接下一话
+	}
+}
+
+// 长条滚动不经过 turn 的话界判断：关了自动进下一话时，已经接在后面的几话要摘掉，不然照样滚得进去。
+func (a *app) trimAhead() {
+	r := a.reader
+	if r.mode != "strip" || a.cfg.autoNext() {
+		return
+	}
+	ch := r.pages[r.index].ch
+	if end := slices.IndexFunc(r.pages, func(p page) bool { return p.ch > ch }); end > 0 {
+		r.pages = r.pages[:end]
+		r.lastVisible = min(r.lastVisible, end-1)
+	}
+}
+
+func (a *app) setKeepAwake(on bool) {
+	a.cfg.setKeepAwake(on)
+	a.saveConfig()
+	a.syncAwake()
+}
+
+// 屏幕常亮只在看得见的阅读器里、开关开着时生效：关窗默认缩到托盘，不能一直亮着。
+func (a *app) syncAwake() {
+	want := a.reader != nil && a.screen == screenReader && a.cfg.keepAwake() && !a.windowAway
+	switch {
+	case want && a.awakeRelease == nil && a.shell.keepAwake != nil:
+		a.awakeRelease = a.shell.keepAwake()
+	case !want && a.awakeRelease != nil:
+		a.awakeRelease()
+		a.awakeRelease = nil
+	}
+}
+
+// 只记阅读器自己开的全屏，退出阅读器时还原。
+func (a *app) toggleFullScreen() {
+	if a.shell.setFullScreen == nil {
+		return
+	}
+	on := !a.shell.fullScreen()
+	a.shell.setFullScreen(on)
+	a.readerFull = on
+}
+
+func (a *app) leaveFullScreen() {
+	if a.readerFull && a.shell.setFullScreen != nil {
+		a.shell.setFullScreen(false)
+	}
+	a.readerFull = false
+}
+
+func (a *app) toggleMode() {
+	if a.reader.mode == "strip" {
+		a.setMode(a.cfg.pagedDir())
+	} else {
+		a.setMode("strip")
+	}
+}
+
+func (a *app) flipDir() {
+	switch a.reader.mode {
+	case "rtl":
+		a.setMode("ltr")
+	case "ltr":
+		a.setMode("rtl")
+	}
+}
+
+func (a *app) stepChapter(delta int) {
+	r := a.reader
+	a.goChapter(r.pages[r.index].ch + delta)
+}
+
+func (a *app) toggleCurrentBookmark() {
+	r := a.reader
+	p := r.pages[r.index]
+	if a.session == nil || r.d.user == nil || a.bookmarks.pages[pageBookmarkTarget{r.d.chapters[p.ch].id, pageBookmarkKey(*r.d.user)}].pending {
+		return
+	}
+	a.togglePageBookmark(r.d, p.ch, p.num)
+}
+
+// 重新取这一话的页面列表和图片，停在原来那页。
+func (a *app) reloadChapter() {
+	r := a.reader
+	if r.reloading {
+		return
+	}
+	ch := r.pages[r.index].ch
+	r.reloading, r.notice = true, ""
+	load, ctx, id := a.pageLoader(), a.sessionCtx, r.d.chapters[ch].id
+	a.later(func() func() {
+		list, err := load(ctx, id)
+		return func() {
+			if a.reader != r {
+				return
+			}
+			r.reloading = false
+			if err != nil {
+				r.notice = "重新载入失败：" + err.Error()
+				return
+			}
+			lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
+			if lo < 0 {
+				return // 途中换了话
+			}
+			n, cur := r.pages[lo].total, r.pages[r.index]
+			r.reloads++
+			add := pagesOf(ch, list)
+			for k := range add {
+				add[k].reload = r.reloads
+			}
+			r.pages = slices.Replace(r.pages, lo, lo+n, add...)
+			switch {
+			case cur.ch == ch:
+				r.index = lo + min(cur.num, len(add)-1)
+			case r.index >= lo+n:
+				r.index += len(add) - n
+			}
+			a.show(r.index)
+		}
+	})
+}
+
+// 原样存服务端（或本机副本）给的图，不重新编码。
+func (a *app) savePage() {
+	r := a.reader
+	p := r.pages[r.index]
+	c := r.d.chapters[p.ch]
+	name := fmt.Sprintf("%s %s 第%d页", r.d.m.title, c.name, p.num+1)
+	s, st, ctx, dialog := a.session, a.offStore(), a.sessionCtx, a.saveDialog()
+	report := func(text string) func() {
+		return func() {
+			if a.reader == r {
+				r.notice = text
+			}
+		}
+	}
+	a.later(func() func() {
+		var data []byte
+		var err error
+		switch {
+		case p.local:
+			data, err = st.Page(c.id, p.num)
+		case s == nil:
+			err = errors.New("没连上服务端")
+		default:
+			data, err = s.Fetch(ctx, p.path)
+		}
+		if err != nil {
+			return report("这一页没取到：" + err.Error())
+		}
+		ext := imageExt(data)
+		path, err := dialog(mygo.SaveDialogOptions{
+			Title: "这一页存到电脑", ButtonLabel: "保存", DefaultPath: safeFileName(name, "页面") + ext,
+			Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{strings.TrimPrefix(ext, ".")}}},
+		})
+		switch {
+		case err != nil:
+			return report("保存对话框打开失败，请重试")
+		case path == "":
+			return nil
+		}
+		// 不替用户补扩展名：补了可能盖掉对话框没问过的同名文件
+		if got := strings.ToLower(filepath.Ext(path)); got != ext && !(ext == ".jpg" && got == ".jpeg") {
+			return report("请选择以 " + ext + " 结尾的文件名")
+		}
+		if err := os.WriteFile(path, data, 0o666); err != nil {
+			return report("没能保存这一页，请检查文件是否可写")
+		}
+		return report("这一页已保存")
+	})
+}
+
+func imageExt(data []byte) string {
+	switch http.DetectContentType(data) {
+	case "image/png":
+		return ".png"
+	case "image/gif":
+		return ".gif"
+	case "image/webp":
+		return ".webp"
+	case "image/bmp":
+		return ".bmp"
+	}
+	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
+		return ".avif"
+	}
+	return ".jpg"
+}

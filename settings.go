@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -30,7 +32,7 @@ const (
 var settingsTabs = []settingsTab{
 	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
 	{id: "look", label: "外观", desc: "主题、玻璃、动效", group: "应用", view: (*app).lookSettings},
-	{id: "read", label: "阅读", desc: "阅读方式、翻页方向、操作", group: "应用", view: (*app).readSettings},
+	{id: "read", label: "阅读", desc: "阅读方式、显示、翻页、快捷键", group: "应用", view: (*app).readSettings},
 	{id: "library", label: "书库", desc: "分类、自动检查更新、标签、稍后再看", group: "内容与数据", view: (*app).librarySettings},
 	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载、图片转换", group: "内容与数据", view: (*app).downloadSettingsView},
 	{id: "sources", label: "来源与扩展", desc: "扩展仓库、来源、Cloudflare 验证", group: "内容与数据", view: (*app).sourceSettings},
@@ -217,8 +219,15 @@ var readerKeys = []struct {
 	name string
 	keys []string
 }{
-	{"分页里翻页", []string{"← →", "Page Up / Page Down", "空格", "滚轮", "点左右两边"}},
-	{"长条里翻页", []string{"↑ ↓", "Page Up / Page Down", "空格"}},
+	{"分页里翻页", []string{"← →", "Page Up / Page Down", "空格", "滚轮", "点击分区"}},
+	{"长条里翻页", []string{"↑ ↓", "Page Up / Page Down", "空格", "点击分区"}},
+	{"往回翻", []string{"Shift + 空格"}},
+	{"上一话 / 下一话", []string{"[ ]"}},
+	{"分页、长条互换", []string{"M"}},
+	{"切换缩放适配", []string{"Z"}},
+	{"切换翻页方向", []string{"D"}},
+	{"全屏", []string{"F"}},
+	{"本页书签", []string{"B"}},
 	{"缩放（翻页后恢复整页）", []string{"Ctrl + 滚轮", "双指捏合"}},
 	{"长条里调宽度", []string{"Ctrl + 滚轮", "双指捏合"}},
 	{"放大后移动", []string{"拖动", "滚轮"}},
@@ -257,6 +266,24 @@ func (a *app) readSettings(c *ui.Context) {
 	})
 	if strip {
 		row.Opacity(0.45)
+	}
+	a.settingPick(c, "缩放适配", "缩放适配", "分页时页面怎么放进窗口；比窗口大时滚轮先移动画面", pairs(readerFits), a.cfg.readerFit(), false, a.setFit)
+	a.settingPick(c, "阅读背景", "背景", "页面四周的底色", pairs(readerBgs), a.cfg.readerBg(), false, a.setReaderBg)
+	a.settingPick(c, "点击分区", "点击分区", tapHint(a.cfg.readerTap()), pairs(readerTaps), a.cfg.readerTap(), false, a.setTapZones)
+	preloads := make([][2]string, 0, preloadMax)
+	for n := preloadMin; n <= preloadMax; n++ {
+		preloads = append(preloads, [2]string{strconv.Itoa(n), fmt.Sprintf("%d 页", n)})
+	}
+	a.settingPick(c, "预加载页数", "预加载页数", "往后先取几页，多了更顺、更占流量", preloads, strconv.Itoa(a.cfg.readerPreload()), false,
+		func(v string) {
+			n, _ := strconv.Atoi(v)
+			a.setPreload(n)
+		})
+	if settingSwitch(c, "读完自动进下一话", "关了就停在末页，按 ] 或点「下一话」进下一话", a.cfg.autoNext(), false) {
+		a.setAutoNext(!a.cfg.autoNext())
+	}
+	if settingSwitch(c, "阅读时屏幕常亮", "看漫画时不熄屏、不睡眠", a.cfg.keepAwake(), false) {
+		a.setKeepAwake(!a.cfg.keepAwake())
 	}
 	sectionHead(c, "操作", "", nil).Margin(30, 0, 6, 0)
 	note := "← 是上一页，→ 是下一页"

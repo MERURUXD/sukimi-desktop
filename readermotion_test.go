@@ -79,7 +79,7 @@ func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	}
 	h.tt.Advance(flightDuration)
 	h.until("展开完出栏", func() bool { return h.a.motion == nil && h.tt.HasText("1 / 3") })
-	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, readerBackground(lightTheme)) {
+	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, readerBackground(lightTheme, "auto")) {
 		t.Errorf("走完整屏该是阅读器：窗口左边 %v", got)
 	}
 }

@@ -1,0 +1,306 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+func savedConfig(h *harness) *config {
+	return loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
+}
+
+func TestReaderPrefsDefaults(t *testing.T) {
+	var c config
+	if c.readerFit() != "screen" || c.readerBg() != "auto" || c.readerTap() != "auto" || c.readerPreload() != 3 ||
+		!c.autoNext() || !c.keepAwake() {
+		t.Errorf("默认值不对：%q %q %q %d %v %v", c.readerFit(), c.readerBg(), c.readerTap(), c.readerPreload(), c.autoNext(), c.keepAwake())
+	}
+	c = config{ReaderFit: "坏值", ReaderPreload: 99}
+	if c.readerFit() != "screen" || c.readerPreload() != preloadMax {
+		t.Errorf("坏值没回到默认或限住：%q %d", c.readerFit(), c.readerPreload())
+	}
+	if c.tapZones(false) != "lr" || c.tapZones(true) != "tb" {
+		t.Error("自动分区应分页左右、长条上下")
+	}
+}
+
+func TestFitWidthScrollsBeforeTurning(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+	h.tt.Key(0, ui.KeyZ)
+	h.tt.Frame()
+	r := h.a.reader
+	if r.fit != "width" || savedConfig(h).ReaderFit != "width" {
+		t.Fatalf("Z 没换到适应宽度：%q", r.fit)
+	}
+	_, height := r.shownSize()
+	top := (height - r.viewH) / 2
+	if r.panY != top {
+		t.Fatalf("长页没从顶上看：%v，应为 %v", r.panY, top)
+	}
+	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Frame()
+	if r.index != 0 || r.panY >= top {
+		t.Fatalf("滚轮没先往下移画面：第 %d 页，偏移 %v", r.index, r.panY)
+	}
+	r.panY = -top
+	h.tt.Wheel(500, 400, 0, 1)
+	h.until("滚到底再滚翻页", func() bool { return h.at("第 1 话", "2 / 3") })
+	if r.panY != top {
+		t.Errorf("翻页后没回到顶上：%v", r.panY)
+	}
+}
+
+func TestAutoNextOffStopsAtChapterEnd(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading, h.a.cfg.ReaderAutoNext = "ltr", "off"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	for range 4 {
+		h.tt.Key(0, ui.KeyPageDown)
+		h.tt.Frame()
+	}
+	h.until("停在末页并提示", func() bool { return h.at("第 1 话", "3 / 3") && h.tt.HasText(endNotice) })
+	h.tt.Key(0, ui.KeyBracketRight)
+	h.until("] 进下一话", func() bool { return h.at("第 2 话", "1 / 3") })
+	h.tt.Key(0, ui.KeyBracketLeft)
+	h.until("[ 回上一话", func() bool { return h.at("第 1 话", "1 / 3") })
+}
+
+func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading, h.a.cfg.ReaderAutoNext = "strip", "off"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.settle()
+	h.settle()
+	if n := len(h.a.reader.pages); n != 3 {
+		t.Fatalf("关了自动进下一话，长条还接了下一话：%d 页", n)
+	}
+	h.click("阅读设置")
+	h.until("设置面板", func() bool { return h.tt.HasText("读完自动进下一话") })
+	label, _ := h.tt.Find("读完自动进下一话")
+	h.tt.ClickAt(label.X+readerPanelW-2*panelPad-10, label.Y+label.H/2)
+	h.until("打开后接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
+	if !savedConfig(h).autoNext() {
+		t.Error("开关没存下")
+	}
+}
+
+func TestTapZonesTopBottomAndOff(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.setTapZones("tb")
+	h.tt.Frame()
+	h.tt.ClickAt(500, 560)
+	h.until("点下面是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
+	h.tt.ClickAt(500, 120)
+	h.until("点上面是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
+	h.a.setTapZones("off")
+	h.tt.Frame()
+	h.tt.ClickAt(500, 560)
+	h.tt.ClickAt(100, 400)
+	h.tt.Frame()
+	if h.a.reader.index != 0 {
+		t.Error("关了点击分区还在翻页")
+	}
+}
+
+func TestStripTapTurnsPage(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h.settle()
+	h.tt.ClickAt(500, 560)
+	h.until("点下面跳到下一页", func() bool { return h.a.reader.index == 1 })
+}
+
+func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h.tt.Key(0, ui.KeyD)
+	h.until("D 换方向", func() bool { return h.a.reader.mode == "ltr" })
+	h.tt.Key(0, ui.KeyM)
+	h.until("M 换长条", func() bool { return h.a.reader.mode == "strip" })
+	h.tt.Key(0, ui.KeyM)
+	h.until("M 回分页", func() bool { return h.a.reader.mode == "ltr" })
+	h.tt.Key(0, ui.KeyRight)
+	h.until("翻到第 2 页", func() bool { return h.at("第 1 话", "2 / 3") })
+	h.tt.Key(ui.Shift, ui.KeySpace)
+	h.until("Shift + 空格往回", func() bool { return h.at("第 1 话", "1 / 3") })
+}
+
+func TestPreloadStepperSaves(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.click("阅读设置")
+	h.until("设置面板", func() bool { return h.tt.HasText("预加载页数") })
+	h.click("多预加载一页")
+	h.until("预加载 4 页", func() bool { return h.tt.HasText("预加载 4 页") })
+	if h.a.reader.preload != 4 || savedConfig(h).ReaderPreload != 4 {
+		t.Errorf("预加载没改到：%d", h.a.reader.preload)
+	}
+}
+
+func TestBackgroundChoiceColorsReader(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.click("阅读设置")
+	h.until("设置面板", func() bool { return h.tt.HasText("黑色背景") })
+	h.click("黑色背景")
+	h.tt.ClickAt(500, 400) // 关面板
+	h.settle()
+	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, ui.Hex("#000000")) {
+		t.Errorf("背景没换成黑色：%v", got)
+	}
+	if savedConfig(h).ReaderBg != "black" {
+		t.Error("背景没存下")
+	}
+}
+
+func TestKeepAwakeAndFullScreenFollowReader(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "ltr"
+	awake, full := 0, false
+	h.a.shell.keepAwake = func() func() { awake++; return func() { awake-- } }
+	h.a.shell.setFullScreen = func(v bool) { full = v }
+	h.a.shell.fullScreen = func() bool { return full }
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	if awake != 1 {
+		t.Fatalf("进阅读器没常亮：%d", awake)
+	}
+	h.a.setKeepAwake(false)
+	if awake != 0 {
+		t.Fatal("关了开关没解除常亮")
+	}
+	h.a.setKeepAwake(true)
+	h.a.leaveWindow()
+	if awake != 0 {
+		t.Fatal("窗口藏到托盘后还常亮")
+	}
+	h.a.backToWindow()
+	if awake != 1 {
+		t.Fatal("窗口回来没再常亮")
+	}
+	h.tt.Key(0, ui.KeyF)
+	h.tt.Frame()
+	if !full {
+		t.Fatal("F 没进全屏")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	if awake != 0 || full {
+		t.Errorf("退出阅读器没还原：常亮 %d，全屏 %v", awake, full)
+	}
+}
+
+func TestSavePageWritesOriginalBytes(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	dir := t.TempDir()
+	var asked mygo.SaveDialogOptions
+	h.a.shell.saveCover = func(o mygo.SaveDialogOptions) (string, error) {
+		asked = o
+		return filepath.Join(dir, "页面.png"), nil
+	}
+	h.click("阅读设置")
+	h.until("设置面板", func() bool { return h.tt.HasText("保存这一页") })
+	h.click("保存这一页")
+	h.until("已保存", func() bool { return h.tt.HasText("这一页已保存") })
+	if !strings.HasSuffix(asked.DefaultPath, "第1页.png") || !strings.Contains(asked.DefaultPath, "虚构作品 2") {
+		t.Errorf("默认文件名不对：%q", asked.DefaultPath)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "页面.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(got, []byte("\x89PNG")) {
+		t.Error("存下的不是原图")
+	}
+}
+
+func TestReloadChapterKeepsPage(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.tt.Key(0, ui.KeyRight)
+	h.until("第 2 页", func() bool { return h.at("第 1 话", "2 / 3") })
+	h.until("这页载入", func() bool { return h.a.reader.pages[1].image != nil })
+	old := h.a.reader.pages[1].image
+	h.a.reloadChapter()
+	h.until("重新载入完", func() bool {
+		r := h.a.reader
+		return !r.reloading && r.pages[1].image != nil && r.pages[1].image != old
+	})
+	if !h.at("第 1 话", "2 / 3") {
+		t.Error("重新载入后没停在原来那页")
+	}
+}
+
+func TestWidePageScrollsSideways(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.PageWidth, h.fake.PageHeight = 180, 90
+	h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+	h.tt.Frame()
+	r := h.a.reader
+	w, _ := r.shownSize()
+	edge := (w - r.viewW) / 2
+	if r.panX != -edge {
+		t.Fatalf("右到左的宽页没从右边看起：%v，应为 %v", r.panX, -edge)
+	}
+	h.tt.Wheel(500, 400, 0, 1)
+	h.tt.Frame()
+	if r.index != 0 || r.panX <= -edge {
+		t.Fatalf("竖着滚没往阅读方向横移：第 %d 页，偏移 %v", r.index, r.panX)
+	}
+}
+
+func TestReadSettingsPicksSave(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings("阅读")
+	pickMenu(h, "缩放适配：适应屏幕", "原始大小")
+	pickMenu(h, "背景：跟随外观", "白色")
+	pickMenu(h, "预加载页数：3 页", "6 页")
+	c := savedConfig(h)
+	if c.readerFit() != "original" || c.readerBg() != "white" || c.readerPreload() != 6 {
+		t.Errorf("设置页没存下：%q %q %d", c.readerFit(), c.readerBg(), c.readerPreload())
+	}
+}
+
+func TestAutoNextOffTrimsAppendedChapterInStrip(t *testing.T) {
+	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
+	h.until("长条接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
+	h.a.setAutoNext(false)
+	h.tt.Frame()
+	if n := len(h.a.reader.pages); n != 3 {
+		t.Fatalf("关了自动进下一话，已接上的下一话还在：%d 页", n)
+	}
+}
+
+func TestExpiredSessionReleasesReaderState(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading = "ltr"
+	awake, full := 0, false
+	h.a.shell.keepAwake = func() func() { awake++; return func() { awake-- } }
+	h.a.shell.setFullScreen = func(v bool) { full = v }
+	h.a.shell.fullScreen = func() bool { return full }
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.toggleFullScreen()
+	h.a.expired(h.a.session)
+	if awake != 0 || full {
+		t.Errorf("登录过期离开阅读器没还原：常亮 %d，全屏 %v", awake, full)
+	}
+}

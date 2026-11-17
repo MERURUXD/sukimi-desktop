@@ -22,6 +22,10 @@ type shell struct {
 	// close 走窗口关闭流程，会触发 OnClose
 	minimize, toggleMaximize, close func()
 	maximized                       func() bool
+	// 阅读时屏幕常亮，返回解除函数；nil 时不做
+	keepAwake     func() (release func())
+	setFullScreen func(bool)
+	fullScreen    func() bool
 }
 
 func run(fn func()) {

@@ -21,6 +21,8 @@ type page struct {
 	local   bool       // 为真时读本机副本，path 为空
 	image   *ui.Bitmap // 仅保留窗口附近页，远离后释放以控制内存
 	aspect  float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
+	width   float32    // 原图像素宽，「原始大小」用
+	reload  int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
 	loading bool
 	err     string // 非空时阻止自动重试，仅在手动重试时清空
 }
@@ -45,6 +47,13 @@ type reader struct {
 	turned     bool
 	back       bool
 	tracked    spot
+	tapX, tapY float32 // 长条里按下的位置，松开时没挪远才算点击
+	tapDown    bool
+	reloading  bool
+	reloads    int
+
+	fit     string // 分页的适配方式
+	preload int
 
 	zoom, panX, panY float32
 	dragging         bool
@@ -86,7 +95,6 @@ func (r *reader) toggle(p readerPop) {
 const barIdle = 3 * time.Second
 
 const (
-	preloadAhead = 3 // 预载后方页数；接近末尾时触发衔接下一话
 	keepBehind   = 2 // 保留前方已读页数
 	maxZoom      = 5
 	stripDefault = 50
@@ -99,7 +107,8 @@ func (a *app) newReader(d *detail) *reader {
 	if d.user == nil && a.session != nil {
 		a.loadBookmarkUser(d)
 	}
-	r := &reader{d: d, mode: a.cfg.reading(), fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
+	r := &reader{d: d, mode: a.cfg.reading(), fit: a.cfg.readerFit(), preload: a.cfg.readerPreload(),
+		fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
 	r.chList.Key = func(i int) any { return d.chapters[len(d.chapters)-1-i].id }
 	return r
@@ -139,6 +148,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 				a.motion = &readerMotion{}
 			}
 			a.reader, a.screen = r, screenReader
+			a.syncAwake()
 			a.readerMoved()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, ui.Start)
@@ -196,7 +206,8 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
 			first, last := r.pages[0].ch, r.pages[len(r.pages)-1].ch
 			if how == joinAppend || how == joinAppendGo {
-				if ch != last+1 {
+				// 等着的时候关了自动进下一话：长条不再接
+				if ch != last+1 || how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
 					return
 				}
 			} else if how == joinPrepend && ch != first-1 {
@@ -218,8 +229,11 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 					r.index = c.lastPage
 				}
 			}
-			r.notice = ""
-			a.resetZoom()
+			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置
+			if how != joinAppend {
+				r.notice = ""
+				a.resetZoom()
+			}
 			if r.mode == "strip" && how >= joinPrepend {
 				r.list.ScrollTo(r.index, ui.Start)
 			}
@@ -235,7 +249,7 @@ func (r *reader) window() (lo, hi int) {
 			lo, hi = first, last
 		}
 	}
-	return lo - keepBehind, hi + preloadAhead
+	return lo - keepBehind, hi + r.preload
 }
 
 func (a *app) readerMoved() {
@@ -260,7 +274,7 @@ func (a *app) readerMoved() {
 			return func() {
 				// 接上前后几话会挪动下标，按 key 找回这一页
 				k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
-				if a.reader != r || k < 0 {
+				if a.reader != r || k < 0 || r.pages[k].reload != want.reload {
 					return
 				}
 				p := &r.pages[k]
@@ -270,16 +284,21 @@ func (a *app) readerMoved() {
 					return
 				}
 				w, h := bmp.Size()
-				p.aspect = float32(w) / float32(h)
+				fresh := p.aspect == 0
+				p.aspect, p.width = float32(w)/float32(h), float32(w)
+				if fresh && k == r.index && r.zoom == 1 {
+					r.homePan()
+				}
 				if lo, hi := r.window(); k >= lo && k <= hi {
 					p.image = bmp
 				}
 			}
 		})
 	}
-	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说
+	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
+	// 长条接上就会读进去，关了「读完自动进下一话」就不接
 	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) &&
-		(a.session != nil || a.offlineHas(r.d.chapters[last+1].id)) {
+		(r.mode != "strip" || a.cfg.autoNext()) && (a.session != nil || a.offlineHas(r.d.chapters[last+1].id)) {
 		a.fetchChapter(r, last+1, joinAppend)
 	}
 	r.seek = float64(r.pages[r.index].num + 1)
@@ -336,9 +355,15 @@ func (a *app) turn(delta int) {
 		switch next := r.pages[to].ch + 1; {
 		case next == len(r.d.chapters):
 			r.notice = "已经是最后一话"
+		case !a.cfg.autoNext():
+			r.notice = endNotice
 		case r.mode != "strip":
 			a.fetchChapter(r, next, joinAppendGo)
 		}
+	}
+	// 后面已接上下一话时，关了自动进下一话也停在本话末页
+	if delta > 0 && !a.cfg.autoNext() && r.pages[to].ch != r.pages[r.index].ch {
+		to, r.notice = r.index, endNotice
 	}
 	a.show(to)
 }
@@ -377,6 +402,7 @@ func (a *app) setMode(mode string) {
 	a.cfg.setReading(mode)
 	r.mode = mode
 	a.saveConfig()
+	a.trimAhead()
 	a.resetZoom()
 	if mode == "strip" {
 		r.list.ScrollTo(r.index, ui.Start)
@@ -384,9 +410,27 @@ func (a *app) setMode(mode string) {
 	a.readerMoved()
 }
 
+const endNotice = "这一话读完了，按 ] 进下一话"
+
 func (a *app) resetZoom() {
 	r := a.reader
-	r.zoom, r.panX, r.panY, r.dragging = 1, 0, 0, false
+	r.zoom, r.dragging = 1, false
+	r.homePan()
+}
+
+// 页面比窗口大时从起始角看：顶上，横向从阅读方向的起点
+func (r *reader) homePan() {
+	r.panX, r.panY = 0, 0
+	if r.fit == "screen" {
+		return
+	}
+	w, h := r.shownSize()
+	r.panY = max(0, (h-r.viewH)/2)
+	if mx := max(0, (w-r.viewW)/2); r.mode == "rtl" {
+		r.panX = -mx
+	} else {
+		r.panX = mx
+	}
 }
 
 func (r *reader) zoomAt(x, y, scale float32) {
@@ -410,10 +454,19 @@ func (r *reader) shownSize() (float32, float32) {
 		return r.viewW, r.viewH
 	}
 	w, h := r.viewW, r.viewW/p.aspect
-	if h > r.viewH {
+	switch {
+	case r.fit == "height" || r.fit == "screen" && h > r.viewH:
 		w, h = r.viewH*p.aspect, r.viewH
+	case r.fit == "original" && p.width > 0:
+		w, h = p.width, p.width/p.aspect
 	}
 	return w * r.zoom, h * r.zoom
+}
+
+// 适配后比窗口大（不算缩放）时滚轮先移动画面
+func (r *reader) overflows() bool {
+	w, h := r.shownSize()
+	return w > r.viewW+0.5 || h > r.viewH+0.5
 }
 
 func (a *app) pagedInput(ev ui.InputEvent) bool {
@@ -431,6 +484,27 @@ func (a *app) pagedInput(ev ui.InputEvent) bool {
 	case ev.Kind == ui.InputScroll && r.zoom > 1:
 		r.panX, r.panY = r.panX-ev.DX, r.panY-ev.DY
 		r.clampPan()
+	case ev.Kind == ui.InputScroll && r.overflows():
+		x, y := r.panX, r.panY
+		dx, dy := ev.DX, ev.DY
+		if _, h := r.shownSize(); h <= r.viewH+0.5 && dx == 0 {
+			// 只是横向放不下（宽页适应高度、原始大小）：竖着滚就顺着阅读方向横移
+			dx, dy = dy, 0
+			if r.mode == "rtl" {
+				dx = -dx
+			}
+		}
+		r.panX, r.panY = r.panX-dx, r.panY-dy
+		r.clampPan()
+		// 滚到头再滚才翻页；触控板一甩就到头，不跟着翻
+		if x == r.panX && y == r.panY && !ev.Precise {
+			switch {
+			case ev.DY > 0:
+				a.turn(1)
+			case ev.DY < 0:
+				a.turn(-1)
+			}
+		}
 	case ev.Kind == ui.InputScroll && !ev.Precise:
 		switch {
 		case ev.DY > 0:
@@ -438,7 +512,7 @@ func (a *app) pagedInput(ev ui.InputEvent) bool {
 		case ev.DY < 0:
 			a.turn(-1)
 		}
-	case ev.Kind == ui.InputPointerDown && ev.Button == 0 && r.zoom > 1:
+	case ev.Kind == ui.InputPointerDown && ev.Button == 0 && (r.zoom > 1 || r.overflows()):
 		r.dragging, r.dragX, r.dragY = true, ev.X, ev.Y
 	case ev.Kind == ui.InputPointerMove && r.dragging:
 		r.panX, r.panY = r.panX+ev.X-r.dragX, r.panY+ev.Y-r.dragY
@@ -477,13 +551,6 @@ var (
 	iconSettings2 = lucide(`<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`)
 )
 
-func readerBackground(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return ui.Hex("#0B0B0C")
-	}
-	return ui.Hex("#ECECEE")
-}
-
 const (
 	readerBarW = 920
 	sideGap    = 8
@@ -510,7 +577,17 @@ func (a *app) readerView(c *ui.Context) {
 		}
 		c.OnShortcut(0, ui.KeyPageDown, func() { a.turn(1) })
 		c.OnShortcut(0, ui.KeySpace, func() { a.turn(1) })
+		c.OnShortcut(ui.Shift, ui.KeySpace, func() { a.turn(-1) })
 		c.OnShortcut(0, ui.KeyPageUp, func() { a.turn(-1) })
+		c.OnShortcut(0, ui.KeyBracketLeft, func() { a.stepChapter(-1) })
+		c.OnShortcut(0, ui.KeyBracketRight, func() { a.stepChapter(1) })
+		c.OnShortcut(0, ui.KeyM, a.toggleMode)
+		c.OnShortcut(0, ui.KeyD, a.flipDir)
+		c.OnShortcut(0, ui.KeyF, a.toggleFullScreen)
+		c.OnShortcut(0, ui.KeyB, a.toggleCurrentBookmark)
+		if r.mode != "strip" {
+			c.OnShortcut(0, ui.KeyZ, func() { a.setFit(cycleOption(readerFits, r.fit)) })
+		}
 		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
 	}
 	now := c.Now()
@@ -523,7 +600,7 @@ func (a *app) readerView(c *ui.Context) {
 	if showBar && idle < barIdle {
 		c.After(barIdle - idle)
 	}
-	view := a.readerStage(c, readerBackground(t), func() {
+	view := a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
 		if r.mode == "strip" {
 			a.stripView(c)
 		} else {
@@ -559,10 +636,10 @@ func (a *app) readerView(c *ui.Context) {
 
 func (a *app) pageBody(c *ui.Context, i int) {
 	if msg := a.reader.pages[i].err; msg != "" {
-		t := c.Theme()
+		ink, muted := readerInk(c.Theme(), a.cfg.readerBg())
 		ui.Column(c).Fill().Center().Gap(12).Padding(80, 24).Children(func() {
-			ui.Text(c, "这一页载入失败").TextColor(t.Text)
-			ui.Text(c, msg).TextColor(t.TextMuted).Wrap().MaxWidth(560).TextAlign(ui.Center)
+			ui.Text(c, "这一页载入失败").TextColor(ink)
+			ui.Text(c, msg).TextColor(muted).Wrap().MaxWidth(560).TextAlign(ui.Center)
 			ui.Button(c, "重试").OnClick(func() { a.retryPage(i) })
 		})
 		return
@@ -578,25 +655,41 @@ func (a *app) pagedView(c *ui.Context, showBar bool) {
 		switch {
 		case p.image == nil:
 			a.pageBody(c, r.index)
-		case r.zoom == 1:
+		case r.zoom == 1 && r.fit == "screen":
 			ui.Image(c, p.image).Fill().Fit(ui.Contain).Label(label)
 		default:
 			w, h := r.shownSize()
 			ui.Image(c, p.image).Absolute().Left((r.viewW-w)/2+r.panX).Top((r.viewH-h)/2+r.panY).Size(w, h).Label(label)
 		}
-		if r.zoom > 1 {
+		zones := a.cfg.tapZones(false)
+		if r.zoom > 1 || zones == "off" {
 			return
 		}
-		for _, left := range []bool{true, false} {
-			zone := ui.Column(c).Absolute().Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(ui.Center)
-			icon := iconChevron
-			if left {
-				zone.Left(0).AlignItems(ui.Start)
-				icon = iconBack
+		// first 为真是左边或上边那块
+		for _, first := range []bool{true, false} {
+			zone := ui.Column(c).Absolute()
+			var icon *ui.SVG
+			var delta int
+			if zones == "tb" {
+				zone.Left(0).Right(0).HeightPercent(30).Padding(24, 0).AlignItems(ui.Center)
+				icon, delta = iconDown, 1
+				if first {
+					zone.Top(0).Justify(ui.Start)
+					icon, delta = iconUp, -1
+				} else {
+					zone.Bottom(0).Justify(ui.End)
+				}
 			} else {
-				zone.Right(0).AlignItems(ui.End)
+				zone.Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(ui.Center)
+				icon, delta = iconChevron, r.forward(first)
+				if first {
+					zone.Left(0).AlignItems(ui.Start)
+					icon = iconBack
+				} else {
+					zone.Right(0).AlignItems(ui.End)
+				}
 			}
-			zone.OnClick(func() { a.turn(r.forward(left)) })
+			zone.OnClick(func() { a.turn(delta) })
 			if showBar && zone.Hovered() {
 				zone.Children(func() {
 					navGlass(ui.Box(c).Size(52, 52).Radius(26).Center()).Children(func() {
@@ -606,6 +699,32 @@ func (a *app) pagedView(c *ui.Context, showBar bool) {
 			}
 		}
 	})
+}
+
+// 长条的点击分区：只看按下和松开，不接管输入，滚动、缩放照旧。
+func (a *app) stripTap(ev ui.InputEvent) {
+	r := a.reader
+	switch {
+	case ev.Kind == ui.InputPointerDown && ev.Button == 0:
+		r.tapDown, r.tapX, r.tapY = true, ev.X, ev.Y
+	case ev.Kind == ui.InputPointerUp && r.tapDown:
+		r.tapDown = false
+		// 挪远了是拖动；最右边是滚动条
+		if math.Hypot(float64(ev.X-r.tapX), float64(ev.Y-r.tapY)) > 6 || ev.X > r.viewW-16 {
+			return
+		}
+		pos, size := ev.Y, r.viewH
+		if a.cfg.tapZones(true) == "lr" {
+			pos, size = ev.X, r.viewW
+		}
+		switch z := a.cfg.tapZones(true); {
+		case z == "off":
+		case pos < size*0.3:
+			a.turn(-1)
+		case pos > size*0.7:
+			a.turn(1)
+		}
+	}
 }
 
 func (a *app) stripView(c *ui.Context) {
@@ -625,7 +744,7 @@ func (a *app) stripView(c *ui.Context) {
 			}
 			ui.Box(c).WidthPercent(w).AspectRatio(aspect).Children(func() { a.pageBody(c, i) })
 		})
-	}).Fill()
+	}).Fill().ObserveInput(a.stripTap)
 	// 条漫单页可能跨越多屏，需同时比较 last 变化以驱动预载和续话
 	if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
 		r.index, r.lastVisible = first, last
@@ -808,26 +927,8 @@ func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
 	r := a.reader
 	glyph := func() { ui.Icon(c, iconSettings2).Size(20, 20) }
 	r.popover(c, popSettings, anchor, &r.setMotion, glyph, sheetR, func(panel ui.Element) {
-		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(300).Label("阅读设置")
+		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(readerPanelW).Label("阅读设置")
 	}, func() { a.readerSettingsBody(c) })
-}
-
-func (a *app) readerSettingsBody(c *ui.Context) {
-	r, t := a.reader, c.Theme()
-	ui.Column(c).Padding(panelPad - 1).Gap(14).Children(func() {
-		ui.Text(c, "阅读设置").FontSize(fontTitle).FontWeight(700)
-		if r.mode != "strip" {
-			ui.Text(c, "Ctrl + 滚轮或双指捏合缩放，放大后拖动；翻页回到整页").FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
-			return
-		}
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "长条宽度").FontSize(fontBody).Grow(1)
-				ui.Textf(c, "%d%%", int(math.Round(r.stripWidth))).FontSize(fontBody).TextColor(t.TextMuted).FontFeatures("tnum")
-			})
-			ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label("长条宽度")
-		})
-	})
 }
 
 type segState uint8
@@ -884,7 +985,7 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 		}
 		ui.Textf(c, "%d / %d", p.num+1, p.total).Width(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
 		a.pageProgress(c, rtl)
-		ui.Textf(c, "预加载 %d 页", preloadAhead).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
+		ui.Textf(c, "预加载 %d 页", r.preload).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 		if rtl {
 			prev()
 		} else {

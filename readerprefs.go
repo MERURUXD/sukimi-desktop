@@ -1,0 +1,86 @@
+package main
+
+import "github.com/egoist/mygo/ui"
+
+// 阅读器偏好，选项值与网页版 features/reader/settings.ts 一致，首项为默认。
+var (
+	readerFits = []option{{"screen", "适应屏幕"}, {"width", "适应宽度"}, {"height", "适应高度"}, {"original", "原始大小"}}
+	// 网页版没有「跟随外观」，桌面端保留原来随深浅色的底色作默认
+	readerBgs  = []option{{"auto", "跟随外观"}, {"black", "黑色"}, {"gray", "深灰"}, {"white", "白色"}}
+	readerTaps = []option{{"auto", "自动"}, {"lr", "左右"}, {"tb", "上下"}, {"off", "关闭"}}
+)
+
+const (
+	preloadDefault = 3
+	preloadMin     = 1
+	preloadMax     = 10
+)
+
+func (c *config) readerFit() string { return readerFits[pick(readerFits, c.ReaderFit)].value }
+func (c *config) readerBg() string  { return readerBgs[pick(readerBgs, c.ReaderBg)].value }
+func (c *config) readerTap() string { return readerTaps[pick(readerTaps, c.ReaderTap)].value }
+
+func (c *config) readerPreload() int {
+	if c.ReaderPreload == 0 {
+		return preloadDefault
+	}
+	return min(preloadMax, max(preloadMin, c.ReaderPreload))
+}
+
+func (c *config) autoNext() bool      { return c.ReaderAutoNext != "off" }
+func (c *config) keepAwake() bool     { return c.ReaderAwake != "off" }
+func (c *config) setAutoNext(v bool)  { c.ReaderAutoNext = onOff(v) }
+func (c *config) setKeepAwake(v bool) { c.ReaderAwake = onOff(v) }
+
+// 点击分区：自动时分页左右分、长条上下分。
+func (c *config) tapZones(strip bool) string {
+	switch z := c.readerTap(); {
+	case z != "auto":
+		return z
+	case strip:
+		return "tb"
+	}
+	return "lr"
+}
+
+func pairs(opts []option) [][2]string {
+	out := make([][2]string, len(opts))
+	for i, o := range opts {
+		out[i] = [2]string{o.value, o.label}
+	}
+	return out
+}
+
+func cycleOption(opts []option, cur string) string {
+	return opts[(pick(opts, cur)+1)%len(opts)].value
+}
+
+// 背景上的文字色：选了黑、深灰时浅色外观下也用浅字，白底时用深字。
+func readerInk(t *ui.Theme, bg string) (ink, muted ui.Color) {
+	dark := t.Dark
+	switch bg {
+	case "black", "gray":
+		dark = true
+	case "white":
+		dark = false
+	}
+	if dark {
+		return ui.RGBA(255, 255, 255, 0.92), ui.RGBA(255, 255, 255, 0.6)
+	}
+	return ui.RGBA(0, 0, 0, 0.88), ui.RGBA(0, 0, 0, 0.55)
+}
+
+func readerBackground(t *ui.Theme, bg string) ui.Color {
+	switch bg {
+	case "black":
+		return ui.Hex("#000000")
+	case "gray":
+		return ui.Hex("#232427")
+	case "white":
+		return ui.Hex("#EDECE7")
+	}
+	if t.Dark {
+		return ui.Hex("#0B0B0C")
+	}
+	return ui.Hex("#ECECEE")
+}

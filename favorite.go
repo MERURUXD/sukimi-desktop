@@ -146,6 +146,8 @@ type awayState struct {
 }
 
 func (a *app) leaveWindow() {
+	a.windowAway = true
+	a.syncAwake()
 	w := &a.awayState
 	if w.away || a.screen != screenMain || a.marks.user == nil {
 		return
@@ -157,6 +159,8 @@ func (a *app) leaveWindow() {
 
 // 内存书库仍为离开前快照，需重载后再触发 checkAway 比较离开期间的更新。
 func (a *app) backToWindow() {
+	a.windowAway = false
+	a.syncAwake()
 	w := &a.awayState
 	if !w.away {
 		return
