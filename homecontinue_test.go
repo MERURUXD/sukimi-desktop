@@ -157,3 +157,34 @@ func TestContinueShots(t *testing.T) {
 	h.tt.SetDark(true)
 	save(h, "empty-half-dark-1100")
 }
+
+// 也在读放满 5 部时，最窄的半宽紧凑档和两栏档里小封面都不伸进卡片内边距。
+func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		win  float32
+		span home.Span
+	}{
+		{"半宽 380", 2*home.HalfMin + home.CardGap + pageLeft + shelfRight, home.Half},
+		{"两栏 640", 640 + pageLeft + shelfRight, home.Full},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := homeHarness(t)
+			h.fake.Mangas, h.fake.Chapters = 9, 4
+			h.a.cfg.Home.Size = map[string]home.Span{"continue": tc.span}
+			h.tt.SetSize(int(tc.win), 1200)
+			h.connect()
+			h.until("首页", h.homeLoaded)
+			h.tt.Frame()
+			card, _ := h.tt.Find("继续阅读")
+			right := card.X + card.W - homeCardPad
+			for _, x := range h.a.homePage.reads {
+				m := h.a.homeManga(x)
+				r, ok := h.tt.Find("切换到《" + m.title + "》")
+				if !ok || r.X < card.X || r.X+r.W > right || r.Y+r.H > card.Y+card.H {
+					t.Errorf("卡片 %v，《%s》的小封面在 %v（找到 %v）", card, m.title, r, ok)
+				}
+			}
+		})
+	}
+}

@@ -297,16 +297,15 @@ func (a *app) contActions(c *ui.Context, p *homePage, r homeRead, m *manga, mini
 			Children(func() { ui.Text(c, "详情").FontSize(fontBody).SingleLine() }).
 			OnClick(func() { a.openDetailFrom(m, sectionHome) })
 		if minis && len(p.reads) > 1 {
-			ui.Spacer(c)
 			a.contMinis(c, p)
 		}
 	})
 }
 
-// 也在读缩成一排小封面：当前这部抬高，其余半透明。
+// 也在读缩成一排小封面靠右：当前这部抬高，其余半透明。不用 Spacer，免得多算一道间距，最窄的 380 半宽放不下 5 部。
 func (a *app) contMinis(c *ui.Context, p *homePage) {
 	cur := p.cur % len(p.reads)
-	ui.Row(c).Height(ctrlH).Gap(6).AlignItems(ui.End).Shrink(0).Label("也在读").Children(func() {
+	ui.Row(c).Height(ctrlH).Gap(6).AlignItems(ui.End).Grow(1).Shrink(0).Justify(ui.End).Label("也在读").Children(func() {
 		for i, x := range p.reads {
 			m := a.homeManga(x)
 			b := ui.ButtonBase(c.Key("mini:"+strconv.Itoa(m.id))).Label("切换到《"+m.title+"》").Tooltip(m.title).
