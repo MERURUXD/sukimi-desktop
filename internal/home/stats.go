@@ -1,21 +1,32 @@
 package home
 
 import (
-	"strconv"
+	"cmp"
+	"slices"
 	"time"
 )
 
-// 服务端仅记录每话最后阅读时间而无时长，故按话/部/天统计；
+// 服务端仅记录每话最后阅读时间而无时长，故按话/部/天统计，热力图与各项数字只算读完的话；
 // 「本周」按周一至今的日历周计算（与「这一周」滚动 7 天不同），以对齐热力图最后一列。
+// 卡片多宽都按满一年汇总，显示几周由界面从右往左截取。
 
-const HeatWeeks = 20
+const HeatWeeks = 53
 
 const HeatDays = HeatWeeks * 7
+
+// TopDays 是「读得最多」回看的天数（含今天）。
+const TopDays = 30
 
 type StatRead struct {
 	Manga int
 	At    int64 // 秒
 	Read  bool
+}
+
+type WorkCount struct {
+	Manga int
+	N     int
+	last  int64
 }
 
 func heatFirst(now time.Time) (int, time.Month, int) {
@@ -25,61 +36,123 @@ func heatFirst(now time.Time) (int, time.Month, int) {
 
 func mondayOffset(t time.Time) int { return (int(t.Weekday()) + 6) % 7 }
 
+// StatsSince 是要取的最早一天零点：热力图第一格，闰年年底恰逢周一时元旦早于它，取元旦。
 func StatsSince(now time.Time) int64 {
 	y, m, d := heatFirst(now)
-	return time.Date(y, m, d, 0, 0, 0, 0, now.Location()).Unix()
+	first := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	jan1 := time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, now.Location())
+	return min(first.Unix(), jan1.Unix())
 }
 
 type Stats struct {
+	First time.Time // 第 0 格当天正午
+	Today int       // 今天所在格
 	// 按列存放（第 w 周周一为 0 位于 w*7+d）；今天之后为 -1
-	Heat      [HeatDays]int
+	Heat [HeatDays]int
+	// 每天读完的作品，话多的在前，同数时最近读的在前
+	Works     [HeatDays][]WorkCount
 	WeekDone  int
-	WeekWorks int // 含未读完
-	Streak    int // 截至今天或昨天（今日未读完时）的连续阅读天数，上限至热力图起点
-	Month     time.Month
-	MonthDone int
-	Any       bool
+	WeekWorks []int // 本周读过的作品（含未读完），最近读的在前
+	Streak    int   // 截至今天或昨天（今日未读完时）的连续阅读天数，上限至热力图起点
+	// 热力图范围内最长的一段连续阅读，并列取较晚的（同网页版 bestRun）
+	Longest    int
+	LongestEnd int
+	Month      time.Month
+	MonthDone  int
+	PrevSame   int // 上月 1 日至同一日（上月没有这天则到月底）读完的
+	YearDone   int
+	YearMonths [12]int
+	Top        []WorkCount // 近 TopDays 天读完最多的作品
+	TopWorks   int
+	Any        bool
 }
 
 // 略超前于 now 的未来时间戳归入今天。
 func Summarize(reads []StatRead, now time.Time) Stats {
 	loc := now.Location()
 	y, m, d := heatFirst(now)
-	first, today := civil(time.Date(y, m, d, 12, 0, 0, 0, loc)), civil(now)
-	ny, nm, _ := now.Date()
+	s := Stats{First: time.Date(y, m, d, 12, 0, 0, 0, loc)}
+	first, today := civil(s.First), civil(now)
+	ny, nm, nd := now.Date()
+	yearFirst := civil(time.Date(ny, time.January, 1, 12, 0, 0, 0, loc))
 	monthFirst := civil(time.Date(ny, nm, 1, 12, 0, 0, 0, loc))
+	prevFirst := civil(time.Date(ny, nm-1, 1, 12, 0, 0, 0, loc))
+	prevLast := min(prevFirst+int64(nd-1), monthFirst-1)
 	t := int(today - first)
 	week := t - mondayOffset(now)
-	s := Stats{Month: nm}
+	s.Today, s.Month = t, nm
 	for i := t + 1; i < HeatDays; i++ {
 		s.Heat[i] = -1
 	}
-	works := map[int]bool{}
+	type key struct{ day, manga int }
+	perDay := map[key]*WorkCount{}
+	weekLast := map[int]int64{}
+	top := map[int]*WorkCount{}
 	for _, r := range reads {
 		if r.At <= 0 {
 			continue
 		}
 		c := min(civil(time.Unix(r.At, 0).In(loc)), today)
 		i := int(c - first)
+		if c >= yearFirst {
+			s.Any = true
+			if r.Read {
+				s.YearDone++
+				s.YearMonths[time.Unix(r.At, 0).In(loc).Month()-1]++
+			}
+		}
 		if i < 0 {
 			continue
 		}
 		s.Any = true
 		if i >= week {
-			works[r.Manga] = true
+			weekLast[r.Manga] = max(weekLast[r.Manga], r.At)
 		}
 		if !r.Read {
 			continue
 		}
 		s.Heat[i]++
+		if w := perDay[key{i, r.Manga}]; w != nil {
+			w.N++
+			w.last = max(w.last, r.At)
+		} else {
+			perDay[key{i, r.Manga}] = &WorkCount{Manga: r.Manga, N: 1, last: r.At}
+		}
 		if i >= week {
 			s.WeekDone++
 		}
 		if c >= monthFirst {
 			s.MonthDone++
 		}
+		if c >= prevFirst && c <= prevLast {
+			s.PrevSame++
+		}
+		if i > t-TopDays {
+			if w := top[r.Manga]; w != nil {
+				w.N++
+				w.last = max(w.last, r.At)
+			} else {
+				top[r.Manga] = &WorkCount{Manga: r.Manga, N: 1, last: r.At}
+			}
+		}
 	}
-	s.WeekWorks = len(works)
+	for k, w := range perDay {
+		s.Works[k.day] = append(s.Works[k.day], *w)
+	}
+	for i := range s.Works {
+		slices.SortFunc(s.Works[i], byCount)
+	}
+	s.WeekWorks = make([]int, 0, len(weekLast))
+	for id := range weekLast {
+		s.WeekWorks = append(s.WeekWorks, id)
+	}
+	slices.SortFunc(s.WeekWorks, func(a, b int) int { return cmp.Or(cmp.Compare(weekLast[b], weekLast[a]), cmp.Compare(a, b)) })
+	for _, w := range top {
+		s.Top = append(s.Top, *w)
+	}
+	slices.SortFunc(s.Top, byCount)
+	s.TopWorks = len(s.Top)
+
 	i := t
 	if s.Heat[i] == 0 {
 		i--
@@ -87,7 +160,35 @@ func Summarize(reads []StatRead, now time.Time) Stats {
 	for ; i >= 0 && s.Heat[i] > 0; i-- {
 		s.Streak++
 	}
+	run := 0
+	for i := 0; i <= t; i++ {
+		if s.Heat[i] <= 0 {
+			run = 0
+			continue
+		}
+		if run++; run >= s.Longest {
+			s.Longest, s.LongestEnd = run, i
+		}
+	}
 	return s
+}
+
+func byCount(a, b WorkCount) int {
+	return cmp.Or(cmp.Compare(b.N, a.N), cmp.Compare(b.last, a.last), cmp.Compare(a.Manga, b.Manga))
+}
+
+// Day 是第 i 格的日期（正午）。
+func (s Stats) Day(i int) time.Time {
+	return time.Date(s.First.Year(), s.First.Month(), s.First.Day()+i, 12, 0, 0, 0, s.First.Location())
+}
+
+// Done 是从第 from 格到今天读完的话数。
+func (s Stats) Done(from int) int {
+	n := 0
+	for _, k := range s.Heat[max(from, 0):] {
+		n += max(k, 0)
+	}
+	return n
 }
 
 // 采用固定档位而非按分位数划分，避免色阶随个人阅读量或数据波动漂移。
@@ -105,8 +206,4 @@ func HeatLevel(n int) int {
 		return 3
 	}
 	return 4
-}
-
-func (s Stats) Footer() string {
-	return "近 " + strconv.Itoa(HeatWeeks) + " 周 · " + strconv.Itoa(int(s.Month)) + " 月读完 " + strconv.Itoa(s.MonthDone) + " 话"
 }
