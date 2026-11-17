@@ -19,8 +19,7 @@ import (
 func extensionHarness(t *testing.T) *harness {
 	t.Helper()
 	h := browseHarness(t)
-	h.until("扩展列表", func() bool { return h.a.browse.extState.loaded && !h.a.browse.extensionBusy() })
-	h.click("扩展 2")
+	h.openExtensions()
 	return h
 }
 
