@@ -170,9 +170,6 @@ func TestHomeMonthNarrow(t *testing.T) {
 	h := weekHarness(t, 860, 1400)
 	h.connect()
 	h.until("这一周", h.weekLoaded)
-	if h.a.homePage.wide {
-		t.Fatal("860 宽该是窄窗口")
-	}
 	h.toMonth()
 	if !h.tt.HasText(monthMeta(3)) || !h.tt.HasText("周一") {
 		t.Errorf("窄窗口的月视图不全；界面文字 %q", h.tt.Texts())

@@ -172,29 +172,35 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 		t.Errorf("稍后再看没写加入多久：%q", h.tt.Texts())
 	}
 
-	h.tt.SetSize(1280, 900)
+	// 1280 宽：内容区 996，半宽 488。顺序是 继续阅读 | 好久没看 | 稍后再看（整宽）| 随机推荐：
+	// 好久没看后面紧跟整宽，右格留空，随机推荐不回填上去
+	h.tt.SetSize(1280, 1600)
 	h.tt.Frame()
 	h.tt.Frame()
 	stale, _ := h.tt.Find("好久没看分组")
 	random, _ := h.tt.Find("随机推荐分组")
 	later, _ := h.tt.Find("稍后再看分组")
-	if stale.Y != random.Y || random.X <= stale.X+homeColMin {
-		t.Errorf("宽窗口里两个半宽的没并排：好久没看 %v，随机推荐 %v", stale, random)
+	if !(stale.Y < later.Y && later.Y < random.Y) || later.X != stale.X || random.X != stale.X {
+		t.Errorf("没按顺序排：好久没看 %v，稍后再看 %v，随机推荐 %v", stale, later, random)
 	}
-	if later.Y <= stale.Y || later.X != stale.X {
-		t.Errorf("整宽的稍后再看没另起一行：%v", later)
-	}
-
-	h.tt.SetSize(860, 900)
+	// 把随机推荐挪到稍后再看前面，两张半宽并排
+	h.a.homeMove("random", -1)
 	h.tt.Frame()
 	h.tt.Frame()
 	stale, _ = h.tt.Find("好久没看分组")
-	later, _ = h.tt.Find("稍后再看分组")
-	if later.Y <= stale.Y || later.X != stale.X {
-		t.Errorf("窄窗口没排成一列：好久没看 %v，稍后再看 %v", stale, later)
+	random, _ = h.tt.Find("随机推荐分组")
+	if stale.Y != random.Y || random.X-stale.X != 488+home.CardGap {
+		t.Errorf("两张半宽没并排：好久没看 %v，随机推荐 %v", stale, random)
 	}
-	if h.a.homePage.wide {
-		t.Error("窄窗口还按宽窗口的页头排")
+
+	// 860 宽：内容区 576，半宽放不下两张，各占一行
+	h.tt.SetSize(860, 1600)
+	h.tt.Frame()
+	h.tt.Frame()
+	stale, _ = h.tt.Find("好久没看分组")
+	random, _ = h.tt.Find("随机推荐分组")
+	if random.Y <= stale.Y || random.X != stale.X {
+		t.Errorf("窄窗口没排成一列：好久没看 %v，随机推荐 %v", stale, random)
 	}
 }
 
@@ -644,9 +650,6 @@ func (h *harness) weekCovered() bool {
 	p := h.a.homePage
 	if p == nil || !p.week.loaded {
 		return false
-	}
-	if !p.wide { // 窄窗口不叠封面
-		return true
 	}
 	for _, l := range h.a.weekLanes(p) {
 		for _, d := range l.Days {

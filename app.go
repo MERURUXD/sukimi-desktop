@@ -329,6 +329,8 @@ func (a *app) mainView(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
 	} else if a.section == sectionLib && d == nil && a.picking {
 		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
+	} else if p := a.homePage; a.section == sectionHome && p != nil && p.editing && !p.adding {
+		c.OnShortcut(0, ui.KeyEscape, p.toggleHomeEdit)
 	} else if p := a.homePage; a.section == sectionHome && p != nil && p.week.trayOpen() {
 		// 焦点多半留在触发格上而非托盘内，挂在窗口一级
 		c.OnShortcut(0, ui.KeyEscape, p.week.closeTray)
@@ -350,11 +352,8 @@ func (a *app) mainView(c *ui.Context) {
 	root.Children(func() {
 		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
 		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
-		switch a.section {
-		case sectionLib:
+		if a.section == sectionLib {
 			a.detailBackdrop(c, root.LayoutBounds().H)
-		case sectionHome:
-			a.homeBackdrop(c, root.LayoutBounds().W)
 		}
 		ui.Column(c.Key("content")).Fill().Children(func() {
 			a.downloadFeedback(c)
@@ -396,6 +395,8 @@ func (a *app) mainView(c *ui.Context) {
 			a.libraryFloat(c, root.LayoutBounds().W)
 		}
 		switch a.section {
+		case sectionHome:
+			a.homeBar(c)
 		case sectionUpdate:
 			a.updatesBar(c)
 		case sectionHistory:

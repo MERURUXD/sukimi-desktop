@@ -4,27 +4,37 @@ import (
 	"cmp"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
 
+const homeTiles = 3
+
+// 卡片的实底色；继续阅读铺模糊封面（bare），不用这个底。
+func homeCardColor(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return ui.Hex("#212121")
+	}
+	return ui.Hex("#fafafa")
+}
+
 const (
-	homeColMin = 420
-	homeColGap = 48
-	homeRowGap = 56
-	homeTiles  = 3
+	homeCardPad  = 20
+	homeHeadGap  = 18
+	homeTitleGap = 24
 )
 
 type homeModule struct {
 	id, title string
-	span      home.Span
+	span      home.Span // 默认宽度，用户可在编辑首页里改
 	off       bool
+	bare      bool // 卡片自己画底（继续阅读的模糊封面），不套实底和标题行
 	block     func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
 }
 
+// w 是卡片内容区的实际宽度，各模块按它分档排版。
 type homeBlock struct {
 	meta   string
 	action func(c *ui.Context)
@@ -32,6 +42,7 @@ type homeBlock struct {
 }
 
 var homeModules = []homeModule{
+	{id: "continue", title: "继续阅读", span: home.Full, bare: true, block: (*app).continueBlock},
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
 	// 与 week 共用更新数据，默认隐藏避免首页出现两个整宽大模块
 	{id: "month", title: "本月更新", span: home.Full, off: true, block: (*app).monthBlock},
@@ -42,107 +53,68 @@ var homeModules = []homeModule{
 	{id: "downloads", title: "下载", span: home.Half, block: (*app).downloadsBlock},
 }
 
-func homeModuleIDs() []string {
-	ids := make([]string, len(homeModules))
-	for i, m := range homeModules {
-		ids[i] = m.id
-	}
-	return ids
-}
-
-func homeDefaults() home.Layout {
-	l := home.Layout{Order: homeModuleIDs()}
+func homeDefaults() home.Default {
+	d := home.Default{Span: map[string]home.Span{}}
 	for _, m := range homeModules {
+		d.Order = append(d.Order, m.id)
+		d.Span[m.id] = m.span
 		if m.off {
-			l.Hidden = append(l.Hidden, m.id)
+			d.Hidden = append(d.Hidden, m.id)
 		}
 	}
-	return l
+	return d
 }
 
 func homeModuleByID(id string) homeModule {
 	return homeModules[slices.IndexFunc(homeModules, func(m homeModule) bool { return m.id == id })]
 }
 
-type homeRow struct {
-	key    string
-	mods   []homeModule
-	blocks []homeBlock
+type homeCard struct {
+	mod   homeModule
+	cell  home.Cell
+	block homeBlock
+	empty bool // 只在编辑模式里露出来的空模块
 }
 
-func (a *app) homeRows(p *homePage, w float32, cols int) []homeRow {
+func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 	l := a.homeLayout()
-	half := w
-	if cols == 2 {
-		half = (w - homeColGap) / 2
-	}
-	blocks := map[string]homeBlock{}
+	def := homeDefaults()
+	span := func(id string) home.Span { return l.SpanOf(def, id) }
+	vis := l.Visible()
 	var ids []string
-	for _, id := range l.Order {
-		if slices.Contains(l.Hidden, id) {
-			continue
-		}
+	blocks := map[string]homeCard{}
+	for _, id := range vis {
 		m := homeModuleByID(id)
-		mw := w
-		if m.span == home.Half {
-			mw = half
+		inner := full
+		if span(id) == home.Half {
+			inner = home.HalfW(full)
 		}
-		b, ok := m.block(a, p, mw)
-		if !ok && p.editing {
-			// 编辑态下空模块仍占位，否则如下载队列等平时为空的模块无法调整顺序或隐藏
-			b, ok = homeBlock{body: homeEmptyBody}, true
+		if !m.bare {
+			inner -= 2 * homeCardPad
 		}
-		if ok {
-			blocks[id] = b
-			ids = append(ids, id)
-		}
-	}
-	span := func(id string) home.Span { return homeModuleByID(id).span }
-	var rows []homeRow
-	for _, r := range home.Pack(ids, span, cols) {
-		row := homeRow{key: strings.Join(r, "+")}
-		for _, id := range r {
-			row.mods = append(row.mods, homeModuleByID(id))
-			row.blocks = append(row.blocks, blocks[id])
-		}
-		rows = append(rows, row)
-	}
-	return rows
-}
-
-func (a *app) homeRowView(c *ui.Context, p *homePage, r homeRow, cols int) {
-	row := ui.Row(c).Gap(homeColGap).Padding(homeRowGap, shelfRight, 0, pageLeft).AlignItems(ui.Start)
-	if p.editing {
-		// 等高以对齐编辑态淡底
-		row.AlignItems(ui.Stretch)
-	}
-	row.Children(func() {
-		for i, m := range r.mods {
-			a.homeModuleView(c, p, m, r.blocks[i])
-		}
-		if cols == 2 && len(r.mods) == 1 && r.mods[0].span == home.Half {
-			ui.Box(c).Grow(1).Basis(0)
-		}
-	})
-}
-
-func (a *app) homeModuleView(c *ui.Context, p *homePage, m homeModule, b homeBlock) {
-	ui.Column(c.Key(m.id)).Grow(1).Basis(0).MinWidth(0).Gap(18).Children(func() {
-		homeEditFill(c, p.editing)
-		var right func()
-		if b.action != nil || p.editing {
-			right = func() {
-				if b.action != nil {
-					b.action(c)
-				}
-				if p.editing {
-					a.homeEditButtons(c, m)
-				}
+		b, ok := m.block(a, p, max(inner, 0))
+		card := homeCard{mod: m, block: b}
+		if !ok {
+			if !p.editing {
+				continue
 			}
+			// 编辑态下空模块仍占位，否则如下载队列等平时为空的模块无法调整顺序或移除
+			card.block, card.empty = homeBlock{body: homeEmptyBody(m)}, true
 		}
-		sectionHead(c, m.title, b.meta, right).MinHeight(ctrlH)
-		b.body(c)
-	})
+		blocks[id] = card
+		ids = append(ids, id)
+	}
+	cells, h := home.Place(ids, span, full)
+	out := make([]homeCard, len(cells))
+	for i, cell := range cells {
+		k := blocks[cell.ID]
+		k.cell = cell
+		if k.mod.bare && k.empty {
+			k.mod.bare = false
+		}
+		out[i] = k
+	}
+	return out, h
 }
 
 func homeAllButton(c *ui.Context, key, label string, onClick func()) {

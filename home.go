@@ -8,19 +8,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/shader"
 )
 
-const (
-	homeReads    = 4
-	homeBannerH  = 440 // 不含 homeFade
-	homeBannerHN = 400
-	homeFade     = 80
-	homeArtW     = 330
-	homeArtWN    = 300
-	homeTextW    = 460
-	homeBarW     = 380
-)
+const homeReads = 4
 
 type homePage struct {
 	reads   []homeRead
@@ -37,13 +27,13 @@ type homePage struct {
 	opening int
 	seed    string
 	batch   int
-	wide    bool    // 上一帧模块区是否双列，页头高度据此联动
-	barW    float32 // 窄窗口收短以避免与右上角封面重叠
-	keys    []string
-	editing bool // 仅当前停留有效，离开首页即重置
+	editing bool     // 仅当前停留有效，离开首页即重置
+	ctrlY   float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
+	adding  bool     // 添加小组件面板开着
+	shown   []string // 本帧画出来的卡片，挪位按它找相邻的
+	addAt   ui.Rect
 	week    homeWeek
 	stats   homeStats
-	list    ui.ListState
 	scroll  ui.ScrollState
 }
 
@@ -74,12 +64,6 @@ func (a *app) openHome() *homePage {
 	}
 	// 单次运行内保持同一种子（网页版每次打开页面换种子）
 	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36)}
-	p.list.Key = func(i int) any {
-		if i < len(p.keys) {
-			return p.keys[i]
-		}
-		return i
-	}
 	a.homePage = p
 	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
 	a.loadHome(p)
@@ -199,94 +183,75 @@ func (a *app) homeView(c *ui.Context) {
 	p := a.openHome()
 	a.syncHomeHide()
 	box := ui.Box(c).Grow(1)
-	w := box.LayoutBounds().W - pageLeft - shelfRight
-	cols := 1
-	if w >= 2*homeColMin+homeColGap {
-		cols = 2
-	}
-	p.wide = cols == 2
-	artW := float32(homeArtW)
-	if !p.wide {
-		artW = homeArtWN
-	}
-	p.barW = min(homeBarW, max(box.LayoutBounds().W-artW-24-pageLeft, 200))
-	rows := a.homeRows(p, max(w, 0), cols)
-	type item struct {
-		key  string
-		view func()
-	}
-	items := []item{{"head", func() {
-		ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Children(func() {
-			pageTitle(c, "首页", "")
-			a.homeHero(c, p)
-			if p.editing {
-				homeEditHint(c)
-			}
-		})
-	}}}
-	for _, r := range rows {
-		items = append(items, item{r.key, func() { a.homeRowView(c, p, r, cols) }})
-	}
-	if hidden := a.homeLayout().Hidden; p.editing && len(hidden) > 0 {
-		items = append(items, item{"hidden", func() { a.homeHiddenRow(c, hidden) }})
-	}
-	items = append(items, item{"foot", func() { a.homeEditBar(c, p) }})
-	p.keys = p.keys[:0]
-	for _, it := range items {
-		p.keys = append(p.keys, it.key)
-	}
+	full := max(box.LayoutBounds().W-pageLeft-shelfRight, 0)
+	cards, gridH := a.homeCards(p, full)
 	box.Children(func() {
-		ui.List(c, &p.list, len(items), func(i int) { items[i].view() }).TrackScroll(&p.scroll).Fill()
+		ui.Scroll(c).TrackScroll(&p.scroll).Fill().Children(func() {
+			ui.Column(c).Padding(shelfTop, shelfRight, homeBottom, pageLeft).Children(func() {
+				a.homeTitle(c, p)
+				a.homeNotice(c, p)
+				a.homeGrid(c, p, cards, gridH)
+			})
+		})
 	})
 }
 
-func (a *app) homeHero(c *ui.Context, p *homePage) {
+const homeBottom = 72
+
+// homeNotice 放整页共有的状态：卡片可以被移除，这些提示不能跟着某张卡走。
+func (a *app) homeNotice(c *ui.Context, p *homePage) {
 	t := c.Theme()
-	ui.Column(c).Margin(28, 0, 0, 0).MaxWidth(homeTextW).Gap(8).Children(func() {
-		r, ok := p.current()
-		switch {
-		case ok:
-			a.homeReading(c, p, r)
-			// 刷新失败时仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
-			if p.err != "" {
-				ui.Row(c).Gap(10).Margin(6, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, p.err).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
-					if softButton(c, "重试").Clicked() {
-						a.loadHome(p)
-					}
-				})
+	msg, retry := "", func() {}
+	switch {
+	case a.homeHidePending() && p.loaded && !a.busy && !a.marksLoading(marks.NSFW):
+		what := "NSFW 标记没读到"
+		if !a.libraryLoaded {
+			what = "书库没载入"
+		}
+		msg = what + "，开着「隐藏 NSFW 内容」时先不列作品"
+		retry = func() {
+			if a.libraryLoaded {
+				a.loadMarks(marks.NSFW)
+			} else {
+				a.loadLibrary()
 			}
-		case a.homeHidePending() && p.loaded && !a.busy && !a.marksLoading(marks.NSFW):
-			what := "NSFW 标记没读到"
-			if !a.libraryLoaded {
-				what = "书库没载入"
-			}
-			ui.Text(c, what+"，开着「隐藏 NSFW 内容」时先不列作品").FontSize(fontBody).TextColor(t.Danger).Wrap()
-			if softButton(c, "重试").Clicked() {
-				if a.libraryLoaded {
-					a.loadMarks(marks.NSFW)
-				} else {
-					a.loadLibrary()
-				}
-			}
-		case (!p.loaded || a.homeHidePending()) && p.err == "":
-			ui.Box(c).Height(160).Center().Children(func() { ui.Spinner(c) })
-		case p.err != "":
-			ui.Text(c, p.err).FontSize(fontBody).TextColor(t.Danger).Wrap()
-			if softButton(c, "重试").Clicked() {
-				a.loadHome(p)
-			}
-		default:
-			a.homeNothing(c, p)
+		}
+	case p.err != "":
+		// 刷新失败时卡片里仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
+		msg, retry = p.err, func() { a.loadHome(p) }
+	default:
+		return
+	}
+	ui.Row(c).Gap(10).Margin(0, 0, homeTitleGap, 0).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, msg).FontSize(fontBody).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
+		if softButton(c, "重试").Clicked() {
+			retry()
 		}
 	})
+}
+
+// continueBlock 在没读过、在载入时也占着位置（卡片可以被移除，整页的报错在 homeNotice）。
+func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
+	return homeBlock{body: func(c *ui.Context) {
+		ui.Column(c).Grow(1).Padding(homeCardPad).Gap(8).Radius(chromeR).Background(homeCardColor(c.Theme())).Children(func() {
+			r, ok := p.current()
+			switch {
+			case ok:
+				a.homeReading(c, p, r, w)
+			case !p.loaded || a.homeHidePending():
+				ui.Box(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
+			default:
+				a.homeNothing(c, p)
+			}
+		})
+	}}, true
 }
 
 func eyebrow(c *ui.Context, s string) {
 	ui.Text(c, s).FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(c.Theme().TextMuted).SingleLine()
 }
 
-func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead) {
+func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead, w float32) {
 	t := c.Theme()
 	m := a.homeManga(r)
 	ch := r.Target.Chapter
@@ -296,7 +261,7 @@ func (a *app) homeReading(c *ui.Context, p *homePage, r homeRead) {
 		ui.Text(c, r.meta).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 	}
 	accent, on := coverAccent(m, t)
-	ui.Column(c).MaxWidth(p.barW).Gap(8).Margin(8, 0, 0, 0).Children(func() {
+	ui.Column(c).MaxWidth(min(w-2*homeCardPad, 380)).Gap(8).Margin(8, 0, 0, 0).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Grow(1).MinWidth(0).Children(func() {
 				if r.Target.Next {
@@ -383,63 +348,5 @@ func (a *app) homeNothing(c *ui.Context, p *homePage) {
 			Children(func() { ui.Text(c, "浏览图源").FontSize(fontBody).SingleLine() })
 		browse.OnClick(func() { a.section = sectionBrowse })
 	})
+
 }
-
-func (a *app) homeBackdrop(c *ui.Context, w float32) {
-	// 背景比前景先画：隐藏设置刚变时在这里就重筛，免得刚藏起来的那部封面在背景里留一帧
-	a.syncHomeHide()
-	p := a.homePage
-	r, ok := p.current()
-	if !ok || w <= 0 {
-		return
-	}
-	m := a.homeManga(r)
-	img := a.cover(m)
-	if img == nil {
-		return
-	}
-	bannerH, artW, sideEnd := float32(homeBannerH), float32(homeArtW), float32(0.66)
-	if !p.wide {
-		bannerH, artW, sideEnd = homeBannerHN, homeArtWN, 0.72
-	}
-	bandH := bannerH + homeFade
-	top := -p.scroll.Y
-	if top+bandH <= 0 {
-		return
-	}
-	base := c.Theme().Background
-	tone := func(alpha float32) ui.Color {
-		k := base
-		k.A = uint8(alpha * 255)
-		return k
-	}
-	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
-		ui.Box(c).Absolute().Top(top).Left(0).Right(0).Height(bandH).Clip().IgnoreInput(true).Children(func() {
-			// 在 1/4 缩小盒中做模糊再放大，将每帧模糊位图开销降至 1/16
-			bw, bh := 1.2*w/homeBlurShrink, 1.6*bandH/homeBlurShrink
-			ui.Box(c).Absolute().Left(w/2-bw/2).Top(bandH/2-bh/2).Size(bw, bh).
-				Transform(ui.Scaling(homeBlurShrink, homeBlurShrink)).Blur(64 / homeBlurShrink).Opacity(0.95).
-				Children(func() { ui.Image(c, img).Fill().Fit(ui.Cover) })
-			// 用着色器在 GPU 乘透明梯度而不用渐变遮罩：后者会按像素小数偏移键在 CPU 每帧重绘遮罩并上传纹理，
-			// 滚动时每帧增耗近 10ms（见 TestHomeScrollKeepsHeroMask）
-			ui.Box(c).Absolute().Top(0).Right(0).Size(artW, bannerH).Effect(homeArtFade.Effect(shader.Options{})).
-				Children(func() { a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false) })
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-				{Color: tone(0.5), At: 0}, {Color: tone(0.42), At: 0.4}, {Color: tone(0), At: sideEnd}}})
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: tone(0), At: 0}, {Color: tone(0), At: (bannerH - 200) / bandH}, {Color: base, At: 1}}})
-		})
-	})
-}
-
-const homeBlurShrink = 4
-
-var homeArtFade = shader.MustCompile(`package main
-
-func ColorEffect(pos vec2, color vec4) vec4 {
-	s := rectSize()
-	ax := clamp(pos.x/(0.34*s.x), 0, 1)
-	ay := clamp((s.y-pos.y)/(0.42*s.y), 0, 1)
-	return color * (ax * ay)
-}
-`)

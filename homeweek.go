@@ -21,6 +21,7 @@ const (
 	weekStack   = 3
 	weekTrayX   = weekLabelW + weekColGap
 	weekTileMin = 112
+	weekGridMin = 500 - 2*homeCardPad // 卡宽不到 500 时按天切
 )
 
 // 分页大小，测试可调小以验证翻页。
@@ -241,7 +242,7 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 			if wk.err != "" {
 				a.weekError(c, p, "重试这一周")
 			}
-			if p.wide {
+			if w >= weekGridMin {
 				weekFit(c, wk.motion(c), func() { a.weekGrid(c, p, lanes, w) })
 			} else {
 				a.weekTabs(c, p, lanes, w)
