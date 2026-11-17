@@ -1,9 +1,13 @@
 package main
 
 import (
+	"cmp"
+	"image/png"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -78,13 +82,297 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 		t.Error("离开首页再回来还在编辑")
 	}
 
+	// 编辑时卡片内容不接指针，按哪里都是拖卡片
 	h.enterHomeEdit()
-	h.click("继续阅读《虚构作品 1》第 2 话")
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	if err := h.tt.Click("继续阅读《虚构作品 1》第 2 话"); err == nil {
+		t.Error("编辑时还能点卡片里的按钮")
+	}
+}
+
+// 卡片中心，窗口 DIP
+func (h *harness) cardCenter(title string) (x, y float32) {
+	h.t.Helper()
+	r, ok := h.tt.Find(title)
+	if !ok {
+		h.t.Fatalf("没有卡片 %q", title)
+	}
+	return r.X + r.W/2, r.Y + r.H/2
+}
+
+// drag 按住 (x, y) 分几步挪到 (x1, y1)，不松手。
+func (h *harness) drag(x, y, x1, y1 float32) {
+	h.tt.Press(x, y)
+	h.tt.Frame()
+	const steps = 8
+	for i := 1; i <= steps; i++ {
+		f := float32(i) / steps
+		h.tt.Move(x+(x1-x)*f, y+(y1-y)*f)
+		h.tt.Advance(16 * time.Millisecond)
+	}
+}
+
+func TestHomeEditDragReorders(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	before := h.homeOrder()
+	sx, sy := h.cardCenter("阅读统计")
+	x, y := h.cardCenter("好久没看")
+	h.drag(x, y, sx, sy)
+	h.settle()
+	if got := h.homeOrder(); !slices.Equal(got, before) {
+		t.Fatalf("还没松手就改了顺序：%v", got)
+	}
+	if !h.a.homePage.editing {
+		t.Fatal("拖着拖着退出了编辑")
+	}
+	// 阅读统计让到右格
+	if nx, ny := h.cardCenter("阅读统计"); ny != sy || nx <= sx {
+		t.Errorf("阅读统计没让位：(%v,%v)，原来 (%v,%v)", nx, ny, sx, sy)
+	}
+	h.tt.Release(sx, sy)
+	h.settle()
+	got := h.homeOrder()
+	if slices.Index(got, "stale") != slices.Index(before, "stats") || slices.Index(got, "stats") != slices.Index(before, "stale") {
+		t.Errorf("松手后 %v，原来 %v", got, before)
+	}
+	if b := loadConfig(filepath.Dir(h.a.cfg.path)); !slices.Equal(b.Home.Visible(), got) {
+		t.Errorf("拖动换位没存进文件：%+v", b.Home)
+	}
+	if nx, ny := h.cardCenter("好久没看"); nx != sx || ny != sy {
+		t.Errorf("好久没看没落进阅读统计原来的格子：(%v,%v)", nx, ny)
+	}
+
+	// 没移动超过 5px 就是点了一下，不换位
+	x, y = h.cardCenter("稍后再看")
+	h.tt.Press(x, y)
+	h.tt.Move(x+3, y+3)
+	h.tt.Release(x+3, y+3)
+	h.settle()
+	if !slices.Equal(h.homeOrder(), got) {
+		t.Errorf("轻按了一下就换位：%v", h.homeOrder())
+	}
+}
+
+// 不开减少动画：编辑时卡片抖动（相邻反相），拖动照样换位、落进格子
+func TestHomeEditJigglesWithMotion(t *testing.T) {
+	h := homeEditHarness(t)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("好久没看分组") })
+	h.settle()
+	still, _ := h.tt.Find("阅读统计")
+	h.enterHomeEdit()
+	h.settle()
+	// 两拍各看一眼：同一张卡片位置不同，相邻两张往相反方向偏
+	h.tt.Advance(homeBeat)
+	a1, _ := h.tt.Find("阅读统计")
+	b1, _ := h.tt.Find("好久没看")
+	h.tt.Advance(homeBeat)
+	a2, _ := h.tt.Find("阅读统计")
+	b2, _ := h.tt.Find("好久没看")
+	if a1.X == a2.X || (a2.X-a1.X)*(b2.X-b1.X) >= 0 {
+		t.Errorf("没抖或相邻同相：阅读统计 %v→%v，好久没看 %v→%v", a1.X, a2.X, b1.X, b2.X)
+	}
+	if d := a1.X - still.X; d > homeJiggle+0.01 || d < -homeJiggle-0.01 {
+		t.Errorf("抖得太远：偏了 %v", d)
+	}
+
+	sx, sy := h.cardCenter("阅读统计")
+	x, y := h.cardCenter("好久没看")
+	h.drag(x, y, sx, sy)
+	h.tt.Release(sx, sy)
+	h.settle()
+	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
+		t.Errorf("开着动画拖动换位后 %v", got)
+	}
+	if nx, ny := h.cardCenter("好久没看"); abs(nx-sx) > 1 || abs(ny-sy) > 1 {
+		t.Errorf("没落进格子：(%v,%v)，想要 (%v,%v)", nx, ny, sx, sy)
+	}
+
+	h.click("完成编辑首页")
+	h.settle()
+	c1, _ := h.tt.Find("阅读统计")
+	h.tt.Advance(homeBeat)
+	if c2, _ := h.tt.Find("阅读统计"); c1 != c2 {
+		t.Errorf("退出编辑后还在抖：%+v → %+v", c1, c2)
+	}
+}
+
+func abs(v float32) float32 { return max(v, -v) }
+
+func TestHomeEditDragEscPutsBack(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	before := h.homeOrder()
+	x, y := h.cardCenter("好久没看")
+	h.drag(x, y, x, y+800)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到首页", func() bool { return h.a.screen == screenMain && h.a.section == sectionHome })
+	h.tt.Frame()
+	if !h.a.homePage.editing {
+		t.Fatal("拖动中按 Esc 退出了编辑")
+	}
+	h.tt.Release(x, y+800)
+	h.settle()
+	if got := h.homeOrder(); !slices.Equal(got, before) {
+		t.Errorf("Esc 后松手还是换了位：%v", got)
+	}
+	if nx, ny := h.cardCenter("好久没看"); nx != x || ny != y {
+		t.Errorf("Esc 后没回原位：(%v,%v)，原来 (%v,%v)", nx, ny, x, y)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
 	if h.a.homePage.editing {
-		t.Error("读完回到首页还在编辑")
+		t.Error("放回后再按 Esc 没退出编辑")
+	}
+}
+
+func TestHomeLongPressLiftsCard(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("好久没看分组") })
+	before := h.homeOrder()
+	// 按在标题上：卡片里的封面、按钮自己接按压
+	head, _ := h.tt.Find("好久没看分组")
+	x, y := head.X+head.W/2, head.Y+head.H/2
+
+	// 没按够就移动是普通操作
+	h.tt.Press(x, y)
+	h.tt.Frame()
+	h.tt.Advance(200 * time.Millisecond)
+	h.tt.Move(x, y+40)
+	h.tt.Advance(time.Second)
+	h.tt.Release(x, y+40)
+	h.settle()
+	if h.a.homePage.editing || !slices.Equal(h.homeOrder(), before) {
+		t.Fatalf("没按够长按就拎起了：编辑 %v，顺序 %v", h.a.homePage.editing, h.homeOrder())
+	}
+
+	sx, sy := h.cardCenter("阅读统计")
+	cx, cy := h.cardCenter("好久没看")
+	h.tt.Press(x, y)
+	h.tt.Frame()
+	h.tt.Advance(homeHoldFor + 50*time.Millisecond)
+	h.tt.Frame()
+	if !h.a.homePage.editing {
+		t.Fatal("长按没进编辑")
+	}
+	// 拎着的卡片跟手：按下处离卡片中心多远，挪到阅读统计中心时照样
+	tx, ty := sx+(x-cx), sy+(y-cy)
+	for i := 1; i <= 8; i++ {
+		f := float32(i) / 8
+		h.tt.Move(x+(tx-x)*f, y+(ty-y)*f)
+		h.tt.Advance(16 * time.Millisecond)
+	}
+	h.tt.Release(tx, ty)
+	h.settle()
+	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
+		t.Errorf("长按拎起拖到前面后 %v", got)
+	}
+	if !h.a.homePage.editing {
+		t.Error("放下后退出了编辑")
+	}
+}
+
+func TestHomeEditHandleDragSnaps(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	r, ok := h.tt.Find("「阅读统计」改成整宽")
+	if !ok {
+		t.Fatal("没有改宽把手")
+	}
+	card, _ := h.tt.Find("阅读统计")
+	x, y := r.X+r.W/2, r.Y+r.H/2
+
+	// 拖不过中线：松手吸回半宽，也不当成单击切到整宽
+	h.drag(x, y, x+100, y)
+	h.tt.Frame()
+	if live, _ := h.tt.Find("阅读统计"); live.W != card.W+100 {
+		t.Errorf("拖把手时宽度没跟手：%v，原来 %v", live.W, card.W)
+	}
+	if stale, _ := h.tt.Find("好久没看"); stale.Y != card.Y {
+		t.Errorf("还会吸回半宽，旁边的好久没看不该挪走：%+v", stale)
+	}
+	h.tt.Release(x+100, y)
+	h.settle()
+	if h.a.homeSpan("stats") != home.Half {
+		t.Errorf("没过中线松手成了 %v", h.a.homeSpan("stats"))
+	}
+
+	// 过了中线：旁边的卡片按整宽让开，松手吸到整宽
+	h.drag(x, y, x+300, y)
+	h.settle()
+	if stale, _ := h.tt.Find("好久没看"); stale.Y <= card.Y {
+		t.Errorf("要吸到整宽了，好久没看应挪到下一行：%+v", stale)
+	}
+	h.tt.Release(x+300, y)
+	h.settle()
+	if h.a.homeSpan("stats") != home.Full {
+		t.Fatalf("过了中线松手成了 %v", h.a.homeSpan("stats"))
+	}
+	if live, _ := h.tt.Find("阅读统计"); live.W != 2*card.W+home.CardGap {
+		t.Errorf("吸到整宽后宽 %v", live.W)
+	}
+}
+
+// 拖动中途和拖把手到一半各出一张图，对照设计稿自查；设了 SUKIMI_HOME_SHOTS 才跑，素材同 TestHomeShots。
+func TestHomeEditShots(t *testing.T) {
+	dir := os.Getenv("SUKIMI_HOME_SHOTS")
+	if dir == "" {
+		t.Skip("只在导出首页截图时运行")
+	}
+	h := homeHarness(t)
+	if demo := cmp.Or(os.Getenv("SUKIMI_DEMO_DATA"), demoDataDir); demo != "" {
+		if _, err := os.Stat(demo); err == nil {
+			if err := useDemoData(h.fake, demo); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	h.tt.SetSize(1100, 1500)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.until("封面", h.tilesCovered)
+	h.enterHomeEdit()
+	h.settle()
+	save := func(name string) {
+		t.Helper()
+		h.tt.Advance(time.Second)
+		h.tt.Frame()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, h.tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dark := range []bool{false, true} {
+		h.tt.SetDark(dark)
+		name := "light"
+		if dark {
+			name = "dark"
+		}
+		sx, sy := h.cardCenter("阅读统计")
+		x, y := h.cardCenter("好久没看")
+		h.drag(x, y, sx+60, sy+40)
+		save("drag-" + name)
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Release(sx+60, sy+40)
+		h.settle()
+
+		r, _ := h.tt.Find("「阅读统计」改成整宽")
+		hx, hy := r.X+r.W/2, r.Y+r.H/2
+		h.drag(hx, hy, hx+260, hy)
+		save("resize-" + name)
+		// 拖回起点再松手，不改宽
+		h.tt.Move(hx, hy)
+		h.tt.Frame()
+		h.tt.Release(hx, hy)
+		h.settle()
 	}
 }
 
