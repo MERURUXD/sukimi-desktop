@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -10,7 +11,7 @@ import (
 )
 
 // 首页小组件按真实窗口宽度出图，对照设计稿自查。设了 SUKIMI_HOME_SHOTS（输出目录）才跑；
-// 有演示素材时用演示书库，没有就用假服务端的默认三部。
+// 有演示素材时用演示书库（SUKIMI_DEMO_DATA 可指到别处，工作树里没有 demo-data），没有就用假服务端的默认三部。
 func TestHomeShots(t *testing.T) {
 	dir := os.Getenv("SUKIMI_HOME_SHOTS")
 	if dir == "" {
@@ -20,8 +21,9 @@ func TestHomeShots(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := homeHarness(t)
-	if _, err := os.Stat(demoDataDir); err == nil {
-		if err := useDemoData(h.fake, demoDataDir); err != nil {
+	demo := cmp.Or(os.Getenv("SUKIMI_DEMO_DATA"), demoDataDir)
+	if _, err := os.Stat(demo); err == nil {
+		if err := useDemoData(h.fake, demo); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -29,6 +31,7 @@ func TestHomeShots(t *testing.T) {
 	h.until("首页", h.homeLoaded)
 	save := func(name string) {
 		t.Helper()
+		h.until("封面", h.tilesCovered)
 		for range 3 {
 			h.tt.Advance(time.Second)
 			h.tt.Frame()
