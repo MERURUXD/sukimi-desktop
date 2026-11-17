@@ -148,3 +148,22 @@ func TestMonthBuckets(t *testing.T) {
 		t.Errorf("没有更新的月：%q", got)
 	}
 }
+
+func TestMonthTop(t *testing.T) {
+	now := time.Date(2026, 11, 17, 9, 0, 0, 0, time.Local)
+	at := func(m time.Month, d int) int64 { return time.Date(2026, m, d, 10, 0, 0, 0, time.Local).Unix() }
+	ups := []Update{
+		{2, "第 1 话", at(11, 4), true}, {2, "第 2 话", at(11, 4), true},
+		{1, "第 1 话", at(11, 2), false}, {1, "第 2 话", at(11, 3), false},
+		{3, "第 1 话", at(11, 5), false},
+		// 上个月补在月历里的格子不算
+		{4, "第 1 话", at(10, 27), false}, {4, "第 2 话", at(10, 28), false}, {4, "第 3 话", at(10, 29), false},
+	}
+	got := MonthOf(ups, now).Top(2)
+	if want := []MonthTop{{1, 2}, {2, 2}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("这个月更新最多 %v，想要 %v", got, want)
+	}
+	if n := len(MonthOf(nil, now).Top(5)); n != 0 {
+		t.Errorf("没有更新时列了 %d 部", n)
+	}
+}

@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -303,55 +302,6 @@ func (h *harness) monthCovered() bool {
 		}
 	}
 	return true
-}
-
-// 设 SUKIMI_UI_ARTIFACTS=目录 go test -run HomeMonthVisual 可导出截图。
-func TestHomeMonthVisual(t *testing.T) {
-	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
-		t.Skip("只在导出界面截图时运行")
-	}
-	shot := func(h *harness, name string) {
-		glassShaderOnCPU = true
-		defer func() { glassShaderOnCPU = false }()
-		saveShot(t, h, name)
-	}
-	open := func(dark bool, w int) *harness {
-		h := homeHarness(t)
-		if err := useDemoData(h.fake, demoDataDir); err != nil {
-			t.Skip("没有演示素材：", err)
-		}
-		h.fake.Chapters = 40
-		h.tt.SetSize(w, 900)
-		h.tt.SetDark(dark)
-		h.connect()
-		h.until("这一周", func() bool { return h.homeLoaded() && h.weekLoaded() })
-		h.showMonth()
-		h.until("月历和封面", func() bool {
-			return h.weekLoaded() && h.a.homePage.week.start <= home.MonthStart(h.tt.Now()) && h.monthCovered()
-		})
-		head, _ := h.tt.Find("本月更新分组")
-		h.tt.Wheel(700, 500, 0, head.Y-90)
-		h.tt.Move(1, 899)
-		h.tt.Advance(2 * time.Second)
-		return h
-	}
-	h := open(false, 1280)
-	shot(h, "month-light-wide.png")
-
-	h = open(true, 1280)
-	for _, s := range h.tt.Texts() {
-		if strings.Contains(s, "（今天），") && strings.Contains(s, "部更新") {
-			h.click(s)
-			break
-		}
-	}
-	h.tt.Move(1, 899)
-	h.tt.Advance(time.Second)
-	h.until("托盘的封面", h.tilesCovered)
-	shot(h, "month-dark-wide-tray.png")
-
-	h = open(false, 860)
-	shot(h, "month-light-narrow.png")
 }
 
 // 设 SUKIMI_HOME_PERF=1 go test -run HomeMonthFetchSize -v 可运行性能基准。
