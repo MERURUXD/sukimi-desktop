@@ -511,7 +511,7 @@ func (a *app) weekCovers(c *ui.Context, ids []int, k float32, ink statsInk) {
 
 func heatDayLabels(c *ui.Context, ink statsInk) {
 	ui.Column(c).Width(heatLabelW).Margin(0, 8, 0, 0).Padding(heatTop, 0, 0, 0).Gap(heatGap).Shrink(0).Children(func() {
-		for i, s := range []string{"", "一", "", "三", "", "五", ""} {
+		for i, s := range []string{"一", "", "三", "", "五", "", ""} {
 			ui.Box(c).Height(heatCell).Justify(ui.Center).Children(func() {
 				if s != "" {
 					ui.Text(c.Key("day"+strconv.Itoa(i)), s).FontSize(fontSmall).TextColor(ink.muted).SingleLine()

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
@@ -353,5 +354,35 @@ func TestHomeStatsVisual(t *testing.T) {
 		glassShaderOnCPU = true
 		saveShot(t, h, c.name)
 		glassShaderOnCPU = false
+	}
+}
+
+// 热力图每列从周一排起：标着「一」「三」「五」的那几行，悬停出来的日期正是周一、周三、周五。
+func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
+	h, _ := statsHarness(t)
+	h.connect()
+	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+	h.tt.Advance(5 * time.Second)
+	heat, ok := h.tt.Find("近 34 周每天读完的章节，越深读得越多")
+	if !ok {
+		t.Fatalf("没找到热力图；界面文字 %q", h.tt.Texts())
+	}
+	for _, day := range []string{"一", "三", "五"} {
+		label, ok := h.tt.Find(day)
+		if !ok {
+			t.Fatalf("没有星期标签 %q", day)
+		}
+		h.tt.Move(heat.X+heat.W-heatStep-heatCell/2, label.Y+label.H/2)
+		h.tt.Advance(time.Second)
+		want := "周" + day
+		hit := false
+		for _, s := range h.tt.Texts() {
+			if strings.Contains(s, " 日 "+want) {
+				hit = true
+			}
+		}
+		if !hit {
+			t.Errorf("标着「%s」的那行悬停出来不是%s：%q", day, want, h.tt.Texts())
+		}
 	}
 }
