@@ -30,8 +30,17 @@ type homeModule struct {
 	id, title string
 	span      home.Span // 默认宽度，用户可在编辑首页里改
 	off       bool
-	bare      bool // 卡片自己画底（继续阅读的模糊封面），不套实底和标题行
+	bare      bool        // 卡片自己画底（继续阅读的模糊封面），不套实底和标题行
+	styles    []homeStyle // 可选样式，第一项是默认；不止一项时编辑首页里能打开「编辑小组件」面板
 	block     func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
+}
+
+// homeStyle 的 id 存进布局；默认样式的 id 是 ""，不存。
+type homeStyle struct{ id, name, desc string }
+
+var contStyles = []homeStyle{
+	{"", "常规", "封面、进度和也在读，默认样式"},
+	{"ticket", "票据", "车票和邮票，带邮戳和条形码"},
 }
 
 // w 是卡片内容区的实际宽度，各模块按它分档排版。
@@ -42,7 +51,7 @@ type homeBlock struct {
 }
 
 var homeModules = []homeModule{
-	{id: "continue", title: "继续阅读", span: home.Full, bare: true, block: (*app).continueBlock},
+	{id: "continue", title: "继续阅读", span: home.Full, bare: true, block: (*app).continueBlock, styles: contStyles},
 	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
 	// 与 week 共用更新数据，默认隐藏避免首页出现两个整宽大模块
 	{id: "month", title: "本月更新", span: home.Full, off: true, block: (*app).monthBlock},

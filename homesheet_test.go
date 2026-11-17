@@ -1,0 +1,144 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/egoist/mygo/ui"
+)
+
+func (h *harness) sheetOpen() bool {
+	_, ok := h.tt.Access("编辑小组件：继续阅读")
+	return ok
+}
+
+// 编辑模式里点一下继续阅读打开面板：左右翻样式、选大小都直接存进布局，Esc 关面板但不退出编辑。
+func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	x, y := h.cardCenter("继续阅读")
+	h.tt.ClickAt(x, y)
+	h.settle()
+	if !h.sheetOpen() {
+		t.Fatalf("点继续阅读没打开编辑小组件面板；界面文字 %q", h.tt.Texts())
+	}
+	if !h.tt.HasText("常规") || !h.tt.HasText(contStyles[0].desc) {
+		t.Errorf("面板没写当前样式：%q", h.tt.Texts())
+	}
+
+	h.click("下一个样式")
+	h.settle()
+	if got := h.a.homeStyleOf("continue", contStyles); got != "ticket" {
+		t.Fatalf("翻到下一个样式后是 %q", got)
+	}
+	if b := loadConfig(filepath.Dir(h.a.cfg.path)); b.Home.Style["continue"] != "ticket" {
+		t.Errorf("样式没存进文件：%+v", b.Home)
+	}
+	if !h.tt.HasText("票据") {
+		t.Errorf("翻过去没换成票据的名字：%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyLeft)
+	h.settle()
+	if got := h.a.cfg.Home.Style; got != nil {
+		t.Errorf("← 翻回常规后还存着样式 %v", got)
+	}
+
+	h.click("半宽")
+	h.settle()
+	if h.a.homeSpan("continue") != home.Half {
+		t.Errorf("选半宽后是 %v", h.a.homeSpan("continue"))
+	}
+	h.click("整宽")
+	h.settle()
+	if h.a.homeSpan("continue") != home.Full || h.a.cfg.Home.Size != nil {
+		t.Errorf("选回整宽后 %+v", h.a.cfg.Home)
+	}
+
+	h.tt.Key(0, ui.KeyEscape)
+	h.settle()
+	if h.sheetOpen() {
+		t.Error("Esc 没关面板")
+	}
+	if !h.a.homePage.editing {
+		t.Error("Esc 关面板时把编辑也退出了")
+	}
+}
+
+// 平时右键也能打开；没有样式可选的模块菜单里没有这一项。完成和点外面都能关。
+func TestHomeSheetFromMenuAndClosing(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("这一周分组") })
+	h.rowMenu("继续阅读", "编辑小组件…")
+	h.settle()
+	if !h.sheetOpen() {
+		t.Fatal("右键「编辑小组件…」没打开面板")
+	}
+	h.click("完成编辑小组件")
+	h.settle()
+	if h.sheetOpen() {
+		t.Fatal("点完成没关面板")
+	}
+	if h.a.homePage.editing {
+		t.Error("平时打开的面板关掉后进了编辑模式")
+	}
+
+	x, y := h.cardCenter("这一周")
+	h.tt.RightClickAt(x, y)
+	h.settle()
+	if _, ok := h.tt.Access("编辑小组件…"); ok {
+		t.Error("这一周没有样式可选，菜单里不该有编辑小组件")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.settle()
+
+	h.rowMenu("继续阅读", "编辑小组件…")
+	h.settle()
+	h.tt.ClickAt(4, 4)
+	h.settle()
+	if h.sheetOpen() {
+		t.Error("点面板外面没关")
+	}
+}
+
+// 拖卡片换位不算点一下，不打开面板。
+func TestHomeSheetNotOpenedByDrag(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	x, y := h.cardCenter("继续阅读")
+	h.drag(x, y, x, y+400)
+	h.tt.Release(x, y+400)
+	h.settle()
+	if h.sheetOpen() {
+		t.Error("拖完卡片打开了编辑小组件面板")
+	}
+}
+
+// 最小窗口里面板缩小预览，不伸出窗口，完成按钮点得到。
+func TestHomeSheetFitsSmallWindow(t *testing.T) {
+	h := homeEditHarness(t)
+	h.connect()
+	h.enterHomeEdit()
+	h.tt.SetSize(860, 480)
+	h.settle()
+	h.rowMenu("继续阅读", "编辑小组件…")
+	h.settle()
+	for _, label := range []string{"完成编辑小组件", "整宽", "下一个样式"} {
+		r, ok := h.tt.Find(label)
+		if !ok || r.Y < 0 || r.Y+r.H > 480 || r.X < 0 || r.X+r.W > 860 {
+			t.Errorf("%q 在 %v（找到 %v），伸出了 860×480 的窗口", label, r, ok)
+		}
+	}
+}
+
+// 配置里存了不认识的样式（旧版本或手改的）就按默认画。
+func TestHomeStyleUnknownFallsBack(t *testing.T) {
+	h := homeEditHarness(t)
+	h.a.cfg.Home.Style = map[string]string{"continue": "bogus"}
+	if got := h.a.homeStyleOf("continue", contStyles); got != "" {
+		t.Errorf("不认识的样式得到 %q，想要默认", got)
+	}
+}

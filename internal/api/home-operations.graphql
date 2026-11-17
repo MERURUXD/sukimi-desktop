@@ -4,6 +4,7 @@ query RecentReads {
     nodes {
       id
       name
+      chapterNumber
       pageCount
       user {
         isRead
@@ -30,6 +31,7 @@ query RecentReads {
           firstUnreadChapter {
             id
             name
+            chapterNumber
             pageCount
             user {
               lastPageRead

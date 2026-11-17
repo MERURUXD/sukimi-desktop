@@ -322,14 +322,14 @@ func (a *app) mainView(c *ui.Context) {
 	}
 	// 编辑首页仅在停留在首页期间有效；进阅读器在 homeContinue 收起
 	if p := a.homePage; p != nil && a.section != sectionHome {
-		p.editing = false
+		p.editing, p.sheet = false, ""
 	}
 	// 详情页 Esc 挂在窗口一级：从别栏右键打开时焦点留在已销毁的行上，挂在页内收不到
 	if d := a.detail; a.section == sectionLib && d != nil && !d.sheet && !d.zoom {
 		c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
 	} else if a.section == sectionLib && d == nil && a.picking {
 		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
-	} else if p := a.homePage; a.section == sectionHome && p != nil && p.editing && !p.adding {
+	} else if p := a.homePage; a.section == sectionHome && p != nil && p.editing && !p.adding && p.sheet == "" {
 		c.OnShortcut(0, ui.KeyEscape, p.toggleHomeEdit)
 	} else if p := a.homePage; a.section == sectionHome && p != nil && p.week.trayOpen() {
 		// 焦点多半留在触发格上而非托盘内，挂在窗口一级

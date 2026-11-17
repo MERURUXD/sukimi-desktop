@@ -547,7 +547,14 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 // mygo 的多层 Masks 按亚像素偏移建缓存，滚轮滚动时每帧都会失效重绘；
 // 继续阅读卡片的罩子要用渐变底色而不是遮罩：比较整像素与小数像素滚动的内存分配差异，检测是否回退成遮罩。
 func TestHomeScrollKeepsHeroMask(t *testing.T) {
+	for _, style := range []string{"", "ticket"} {
+		t.Run("样式"+style, func(t *testing.T) { homeScrollKeepsHeroMask(t, style) })
+	}
+}
+
+func homeScrollKeepsHeroMask(t *testing.T, style string) {
 	h := homeHarness(t)
+	h.a.cfg.Home.Style = map[string]string{"continue": style}
 	h.tt.SetSize(1280, 900)
 	h.connect()
 	h.until("首页和继续阅读封面", func() bool {

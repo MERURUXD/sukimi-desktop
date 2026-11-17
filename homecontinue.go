@@ -94,6 +94,8 @@ func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{body: func(c *ui.Context) {
 		r, ok := p.current()
 		switch {
+		case ok && a.homeStyleOf("continue", contStyles) == "ticket":
+			a.contTicket(c, p, r, w)
 		case ok:
 			a.contCard(c, p, r, w)
 		case !p.loaded || a.homeHidePending():
@@ -109,6 +111,8 @@ func eyebrow(c *ui.Context, s string) ui.Element {
 }
 
 type (
+	contCoverXKey struct{}
+	contCoverYKey struct{}
 	contCoverWKey struct{}
 	contCoverHKey struct{}
 )
@@ -117,8 +121,8 @@ func (a *app) contCard(c *ui.Context, p *homePage, r homeRead, w float32) {
 	tier := contTierFor(w)
 	m := a.homeManga(r)
 	ui.Column(c).Grow(1).Radius(chromeR).Clip().Children(func() {
-		a.contBackdrop(c, m, w, tier)
-		a.contCover(c, m, tier)
+		a.contBackdrop(c, m, w, homeCardPad, contPlainVeil(c.Theme(), w, tier))
+		a.contCover(c, m, plainCover(tier))
 		if tier == contCompact {
 			a.contCompact(c, p, r, m)
 			return
@@ -132,8 +136,21 @@ func (a *app) contCard(c *ui.Context, p *homePage, r homeRead, w float32) {
 	})
 }
 
-// contBackdrop 铺放大、重度模糊的封面，再从封面一侧往右加厚罩子。
-func (a *app) contBackdrop(c *ui.Context, m *manga, w float32, tier contTier) {
+// 罩子从封面一侧往右加厚。按像素而不按百分比：宽屏下右栏照样看得清。
+func contPlainVeil(t *ui.Theme, w float32, tier contTier) ui.LinearGradient {
+	if tier == contCompact || w <= 0 {
+		return ui.LinearGradient{Angle: 135, Stops: []ui.GradientStop{
+			{Color: contVeil(t, 0.62), At: 0}, {Color: contVeil(t, 0.82), At: 0.45}, {Color: contVeil(t, 0.9), At: 1}}}
+	}
+	q := contQueueW(w)
+	at := func(px float32) float32 { return min(px/w, 1) }
+	return ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+		{Color: contVeil(t, 0.3), At: 0}, {Color: contVeil(t, 0.66), At: at(260)},
+		{Color: contVeil(t, 0.76), At: at(max(400, w-q-80))}, {Color: contVeil(t, 0.9), At: at(max(500, w-q))}}}
+}
+
+// contBackdrop 铺放大、重度模糊的封面，封面身后（左边在 coverX）加一团泛光，最上面盖罩子 veil。
+func (a *app) contBackdrop(c *ui.Context, m *manga, w, coverX float32, veil ui.LinearGradient) {
 	t := c.Theme()
 	const h = home.CardH
 	// Absolute 默认压在兄弟之上，背景要垫到文字下面
@@ -148,46 +165,54 @@ func (a *app) contBackdrop(c *ui.Context, m *manga, w float32, tier contTier) {
 			}
 			blurred(-60, -60, w+120, h+120, 64, 1)
 			// 封面身后的泛光，让封面附近颜色更浓
-			blurred(homeCardPad-56, -40, 340, 424, 56, 0.55)
+			blurred(coverX-56, -40, 340, 424, 56, 0.55)
 		}
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(ui.LinearGradient{Angle: 118, Stops: []ui.GradientStop{
 			{Color: ui.RGBA(255, 255, 255, pickAlpha(t.Dark, 0.05, 0.22)), At: 0}, {Color: ui.RGBA(255, 255, 255, 0), At: 0.38}}})
-		veil := ui.LinearGradient{Angle: 135, Stops: []ui.GradientStop{
-			{Color: contVeil(t, 0.62), At: 0}, {Color: contVeil(t, 0.82), At: 0.45}, {Color: contVeil(t, 0.9), At: 1}}}
-		if tier != contCompact && w > 0 {
-			// 按像素而不按百分比加厚：宽屏下右栏照样看得清
-			q := contQueueW(w)
-			at := func(px float32) float32 { return min(px/w, 1) }
-			veil = ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-				{Color: contVeil(t, 0.3), At: 0}, {Color: contVeil(t, 0.66), At: at(260)},
-				{Color: contVeil(t, 0.76), At: at(max(400, w-q-80))}, {Color: contVeil(t, 0.9), At: at(max(500, w-q))}}}
-		}
 		ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(veil)
 	})
 }
 
-func (a *app) contCover(c *ui.Context, m *manga, tier contTier) {
-	t := c.Theme()
-	w, h, r := float32(contCoverW), float32(contCoverH), float32(coverR)
+// coverFrame 是继续阅读封面的位置和样子；inset > 0 时画成邮票：纸色底、齿孔边，图片内缩 inset、不带圆角。
+type coverFrame struct{ x, y, w, h, r, inset float32 }
+
+func plainCover(tier contTier) coverFrame {
 	if tier == contCompact {
-		w, h, r = contSmallCoverW, contSmallCoverH, contSmallCoverR
+		return coverFrame{x: homeCardPad, y: homeCardPad, w: contSmallCoverW, h: contSmallCoverH, r: contSmallCoverR}
 	}
+	return coverFrame{x: homeCardPad, y: homeCardPad, w: contCoverW, h: contCoverH, r: coverR}
+}
+
+func (a *app) contCover(c *ui.Context, m *manga, f coverFrame) {
+	t := c.Theme()
 	slot := "continue:" + strconv.Itoa(m.id)
-	cover := ui.Box(c.Key("contCover")).Absolute().Left(homeCardPad).Top(homeCardPad).Radius(r).Clip().Background(t.Surface)
-	cover.Size(cover.AnimateTo(contCoverWKey{}, w, homeSlide), cover.AnimateTo(contCoverHKey{}, h, homeSlide))
-	hover := cover.Hovered()
-	if hover {
+	cover := ui.Box(c.Key("contCover")).Absolute()
+	cover.Left(cover.AnimateTo(contCoverXKey{}, f.x, homeSlide)).Top(cover.AnimateTo(contCoverYKey{}, f.y, homeSlide))
+	cover.Size(cover.AnimateTo(contCoverWKey{}, f.w, homeSlide), cover.AnimateTo(contCoverHKey{}, f.h, homeSlide))
+	if cover.Hovered() {
 		cover.Transform(ui.Translation(0, -3))
 	}
-	cover.Children(func() {
-		if img := a.cover(m); img != nil {
-			a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
-		}
-	})
-	from := cover.Bounds()
-	a.flyingTo(m, false, slot, cover)
+	art := func(e ui.Element) ui.Element {
+		return e.Clip().Background(t.Surface).Children(func() {
+			if img := a.cover(m); img != nil {
+				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
+			}
+		})
+	}
+	// 飞行只换图片那一块，邮票的纸边留在原位
+	pic := cover
+	if f.inset > 0 {
+		cover.Draw(stampPaper(stampPaperColor(t)))
+		cover.Children(func() {
+			pic = art(ui.Box(c).Absolute().Left(f.inset).Top(f.inset).Right(f.inset).Bottom(f.inset))
+		})
+	} else {
+		art(cover.Radius(f.r))
+	}
+	from := pic.Bounds()
+	a.flyingTo(m, false, slot, pic)
 	// 只给鼠标一个大点的目标，键盘和读屏走「详情」按钮
-	cover.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: r}) })
+	cover.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: f.r}) })
 }
 
 func (a *app) contInfo(c *ui.Context, p *homePage, r homeRead, m *manga, tier contTier) {
@@ -198,7 +223,7 @@ func (a *app) contInfo(c *ui.Context, p *homePage, r homeRead, m *manga, tier co
 		if meta := joinDot(r.author, r.sourceName, r.status); meta != "" {
 			ui.Text(c, meta).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0).Margin(6, 0, 0, 0)
 		}
-		a.contChapter(c, r, m, true).Margin(20, 0, 0, 0)
+		a.contChapter(c, r, m, true, nextPill(r)).Margin(20, 0, 0, 0)
 		ui.Box(c).Grow(1)
 		a.contProgress(c, r, m).MaxWidth(contProgressW)
 		a.contActions(c, p, r, m, tier == contTwo)
@@ -215,7 +240,7 @@ func (a *app) contCompact(c *ui.Context, p *homePage, r homeRead, m *manga) {
 				ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0).Margin(2, 0, 0, 0)
 			}
 			ui.Box(c).Grow(1)
-			a.contChapter(c, r, m, false)
+			a.contChapter(c, r, m, false, nextPill(r))
 		})
 		ui.Box(c).Grow(1)
 		a.contProgress(c, r, m)
@@ -223,7 +248,15 @@ func (a *app) contCompact(c *ui.Context, p *homePage, r homeRead, m *manga) {
 	})
 }
 
-func (a *app) contChapter(c *ui.Context, r homeRead, m *manga, big bool) ui.Element {
+func nextPill(r homeRead) string {
+	if r.Target.Next {
+		return "下一话"
+	}
+	return ""
+}
+
+// contChapter 是章节名一行，pill 不空时前面加一颗封面色胶囊。
+func (a *app) contChapter(c *ui.Context, r homeRead, m *manga, big bool, pill string) ui.Element {
 	t := c.Theme()
 	accent, _ := coverAccent(m, t)
 	row := ui.Row(c).Gap(8).AlignItems(ui.Center).MinWidth(0)
@@ -231,11 +264,11 @@ func (a *app) contChapter(c *ui.Context, r homeRead, m *manga, big bool) ui.Elem
 		row.Gap(10)
 	}
 	return row.Children(func() {
-		if r.Target.Next {
+		if pill != "" {
 			wash := accent
 			wash.A = uint8(pickAlpha(t.Dark, 0.2, 0.14) * 255)
 			ui.Row(c).Height(22).Padding(0, 9).Radius(11).Center().Shrink(0).Background(wash).Children(func() {
-				ui.Text(c, "下一话").FontSize(fontSmall).FontWeight(600).TextColor(accent).SingleLine()
+				ui.Text(c, pill).FontSize(fontSmall).FontWeight(600).TextColor(accent).SingleLine()
 			})
 		}
 		name := ui.Text(c, r.Target.Chapter.Name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
@@ -277,29 +310,36 @@ func (a *app) contProgress(c *ui.Context, r homeRead, m *manga) ui.Element {
 }
 
 func (a *app) contActions(c *ui.Context, p *homePage, r homeRead, m *manga, minis bool) {
-	t := c.Theme()
-	accent, on := coverAccent(m, t)
-	ch := r.Target.Chapter
 	ui.Row(c).Gap(10).Margin(24, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-		label := "继续阅读《" + m.title + "》"
-		if r.Target.Next {
-			label += "下一话，"
-		}
-		label += ch.Name
-		goOn := ui.ButtonBase(c.Key("continue")).Label(label).Height(ctrlH).Padding(0, 18, 0, 16).Gap(8).Radius(ctrlR).Shrink(0).Background(accent).
-			Children(func() {
-				ui.Icon(c, iconPlay).Size(14, 14).TextColor(on)
-				ui.Text(c, "继续阅读").FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
-			})
-		goOn.OnClick(func() { a.homeContinue(p, r) })
-		a.entryAt(entryKey(entryHome, m.id), goOn, ctrlR)
-		glassButton(ui.ButtonBase(c.Key("detail")).Label("《"+m.title+"》的详情").Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
-			Children(func() { ui.Text(c, "详情").FontSize(fontBody).SingleLine() }).
-			OnClick(func() { a.openDetailFrom(m, sectionHome) })
+		a.contButtons(c, p, r, m, false)
 		if minis && len(p.reads) > 1 {
 			a.contMinis(c, p)
 		}
 	})
+}
+
+// contButtons 是「继续阅读」主按钮和「详情」，常规与票据共用；tight 时主按钮省掉播放图标。
+func (a *app) contButtons(c *ui.Context, p *homePage, r homeRead, m *manga, tight bool) {
+	t := c.Theme()
+	accent, on := coverAccent(m, t)
+	ch := r.Target.Chapter
+	label := "继续阅读《" + m.title + "》"
+	if r.Target.Next {
+		label += "下一话，"
+	}
+	label += ch.Name
+	goOn := ui.ButtonBase(c.Key("continue")).Label(label).Height(ctrlH).Padding(0, 18, 0, 16).Gap(8).Radius(ctrlR).Shrink(0).Background(accent).
+		Children(func() {
+			if !tight {
+				ui.Icon(c, iconPlay).Size(14, 14).TextColor(on)
+			}
+			ui.Text(c, "继续阅读").FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
+		})
+	goOn.OnClick(func() { a.homeContinue(p, r) })
+	a.entryAt(entryKey(entryHome, m.id), goOn, ctrlR)
+	glassButton(ui.ButtonBase(c.Key("detail")).Label("《"+m.title+"》的详情").Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
+		Children(func() { ui.Text(c, "详情").FontSize(fontBody).SingleLine() }).
+		OnClick(func() { a.openDetailFrom(m, sectionHome) })
 }
 
 // 也在读缩成一排小封面靠右：当前这部抬高，其余半透明。不用 Spacer，免得多算一道间距，最窄的 380 半宽放不下 5 部。

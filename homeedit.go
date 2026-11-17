@@ -19,7 +19,7 @@ func (a *app) setHomeLayout(l home.Layout) {
 
 // 收起周托盘，防止其遮挡卡片上的编辑控件。
 func (p *homePage) toggleHomeEdit() {
-	p.editing, p.adding = !p.editing, false
+	p.editing, p.adding, p.sheet = !p.editing, false, ""
 	p.week.closeTray()
 }
 
@@ -70,6 +70,7 @@ func (a *app) homeBar(c *ui.Context) {
 			OnClick(p.toggleHomeEdit)
 	})
 	a.homeAddPanel(c, p)
+	a.homeSheet(c, p)
 }
 
 // 添加小组件面板：列出移除了的模块，加回的放在最后。
@@ -326,9 +327,7 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Elem
 		pose.X, pose.Y = jiggle, -jiggle
 	}
 	card.AnimatePose(pose, motion)
-	if !m.bare {
-		card.Padding(homeCardPad).Gap(homeHeadGap).Background(homeCardColor(t))
-	}
+	homeCardFrame(card, m, t)
 	switch {
 	case lifted:
 		card.ZIndex(3).Cursor(ui.CursorGrabbing)
@@ -346,18 +345,30 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Elem
 	card.OnShortcut(ui.Ctrl, ui.KeyRight, func() { a.homeMove(m.id, 1) })
 	card.Children(func() {
 		// 编辑模式里内容不接指针，按在卡片哪里都是拖卡片
-		if !m.bare {
-			var right func()
-			if k.block.action != nil {
-				right = func() { k.block.action(c) }
-			}
-			sectionHead(c, m.title, k.block.meta, right).MinHeight(ctrlH).Shrink(0).IgnoreInput(p.editing)
-		}
-		ui.Column(c).Grow(1).MinHeight(0).IgnoreInput(p.editing).Children(func() { k.block.body(c) })
+		homeCardFace(c, m, k.block, p.editing)
 		if p.editing && !lifted {
 			a.homeEditChrome(c, d, grid, m, w0, full)
 		}
 	})
+}
+
+// homeCardFrame 给卡片套实底和内边距；bare 的卡片（继续阅读）自己画底。
+func homeCardFrame(card ui.Element, m homeModule, t *ui.Theme) {
+	if !m.bare {
+		card.Padding(homeCardPad).Gap(homeHeadGap).Background(homeCardColor(t))
+	}
+}
+
+// homeCardFace 是卡片里的标题行和正文；inert 时内容不接指针。
+func homeCardFace(c *ui.Context, m homeModule, b homeBlock, inert bool) {
+	if !m.bare {
+		var right func()
+		if b.action != nil {
+			right = func() { b.action(c) }
+		}
+		sectionHead(c, m.title, b.meta, right).MinHeight(ctrlH).Shrink(0).IgnoreInput(inert)
+	}
+	ui.Column(c).Grow(1).MinHeight(0).IgnoreInput(inert).Children(func() { b.body(c) })
 }
 
 // homeHold 跟着卡片上的按压走：平时长按拎起并进编辑，编辑模式里拖过 homeSlop 拎起；
@@ -383,6 +394,10 @@ func (a *app) homeHold(c *ui.Context, p *homePage, d *homeDrag, grid, card ui.El
 	if !held {
 		if d.gesture == homeLifted && !card.PressCanceled() {
 			a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, d.at))
+		}
+		// 编辑模式里点一下（没拖）有样式可选的卡片，打开编辑小组件面板
+		if d.gesture == homeArmed && p.editing && !card.PressCanceled() && len(homeModuleByID(id).styles) > 1 {
+			p.openSheet(id)
 		}
 		if d.gesture == homeLifted || d.gesture == homeSpent {
 			d.front = id
@@ -425,6 +440,15 @@ func (a *app) homeMove(id string, d int) {
 	a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, at))
 }
 
+// homeStyleOf 是模块 id 现在的样式 id；存的不在它的样式表 styles 里（旧版本或手改的配置）时按默认。
+func (a *app) homeStyleOf(id string, styles []homeStyle) string {
+	s := a.cfg.Home.Style[id] // 不走 homeLayout：它按模块表归一，模块表又引用到这里，成了初始化环
+	if slices.ContainsFunc(styles, func(x homeStyle) bool { return x.id == s }) {
+		return s
+	}
+	return ""
+}
+
 func (a *app) homeSpan(id string) home.Span { return a.homeLayout().SpanOf(homeDefaults(), id) }
 
 func (a *app) toggleHomeSpan(id string) {
@@ -441,7 +465,11 @@ func (a *app) homeCardMenu(p *homePage, m homeModule, i, n int) []menuItem {
 	if a.homeSpan(m.id) == home.Full {
 		size = "改成半宽"
 	}
-	items := []menuItem{{label: size, do: func() { a.toggleHomeSpan(m.id) }}}
+	var items []menuItem
+	if len(m.styles) > 1 {
+		items = append(items, menuItem{label: "编辑小组件…", do: func() { p.openSheet(m.id) }})
+	}
+	items = append(items, menuItem{label: size, do: func() { a.toggleHomeSpan(m.id) }})
 	if i > 0 {
 		items = append(items, menuItem{label: "往前挪", do: func() { a.homeMove(m.id, -1) }})
 	}
