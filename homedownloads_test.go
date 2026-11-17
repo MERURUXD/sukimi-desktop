@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
@@ -58,13 +59,73 @@ func TestHomeDownloadsRows(t *testing.T) {
 			t.Errorf("下载模块没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
 	}
-	if h.tt.HasText("虚构作品 2，第 2 话，排队中") {
-		t.Error("超过三行了")
+	if !h.tt.HasText("虚构作品 2，第 2 话，排队中") || h.tt.HasText("虚构作品 3，第 1 话，排队中") {
+		t.Error("一列该正好排 4 行")
+	}
+	if h.tt.HasText("6 个任务 · 已暂停") {
+		t.Error("下载器开着，摘要不该写已暂停")
 	}
 	fail, _ := h.tt.Find("虚构作品 1，第 2 话，下载失败")
 	going, _ := h.tt.Find("虚构作品 1，第 1 话，40%")
 	if fail.Y >= going.Y {
 		t.Errorf("失败的 %v 没排在下载中的 %v 前面", fail, going)
+	}
+}
+
+func TestHomeDLCols(t *testing.T) {
+	cases := []struct {
+		card       float32
+		rows, cols int
+		colW       float32
+	}{
+		{398, 4, 1, 358},
+		{576, 4, 1, 480},
+		{816, 8, 2, 376},
+		{816, 3, 1, 480},
+		{1156, 12, 3, 356},
+		{1636, 10, 3, 480},
+		{1636, 16, 4, 381},
+	}
+	for _, c := range cases {
+		w := c.card - 2*homeCardPad
+		if fit := homeDLFit(w) * homeDLPerCol; c.rows > fit {
+			t.Fatalf("卡宽 %v 最多 %d 行，用例给了 %d", c.card, fit, c.rows)
+		}
+		if n, colW := homeDLCols(w, c.rows); n != c.cols || colW != c.colW {
+			t.Errorf("卡宽 %v、%d 行：%d 列 × %v，想要 %d 列 × %v", c.card, c.rows, n, colW, c.cols, c.colW)
+		}
+	}
+}
+
+func TestHomeDownloadsColumns(t *testing.T) {
+	h := dlHarness(t, nil)
+	h.a.cfg.Home.Size = map[string]home.Span{"downloads": home.Full}
+	h.tt.SetSize(1100, 900)
+	h.connect()
+	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText("虚构作品 3，第 1 话，排队中") })
+	first, _ := h.tt.Find("虚构作品 1，第 2 话，下载失败")
+	fourth, _ := h.tt.Find("虚构作品 2，第 2 话，排队中")
+	fifth, _ := h.tt.Find("虚构作品 3，第 1 话，排队中")
+	if fourth.X != first.X || fourth.Y <= first.Y {
+		t.Errorf("前 4 行该竖着排在第一列：第 1 行 %v，第 4 行 %v", first, fourth)
+	}
+	if fifth.X <= first.X || fifth.Y != first.Y {
+		t.Errorf("第 5 行该排到第二列顶上：第 1 行 %v，第 5 行 %v", first, fifth)
+	}
+	if _, colW := homeDLCols(1100-pageLeft-shelfRight-2*homeCardPad, 6); fifth.X-first.X != colW+homeDLColGap {
+		t.Errorf("两列错开 %v，想要列宽 %v 加列距 %v", fifth.X-first.X, colW, homeDLColGap)
+	}
+}
+
+func TestHomeDownloadsPausedMeta(t *testing.T) {
+	h := dlHarness(t, nil)
+	h.fake.DownloaderStopped = true
+	h.connect()
+	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") })
+	for _, s := range []string{"6 个任务 · 已暂停", "虚构作品 1，第 1 话，已暂停"} {
+		if !h.tt.HasText(s) {
+			t.Errorf("暂停时没有 %q；界面文字 %q", s, h.tt.Texts())
+		}
 	}
 }
 
