@@ -22,6 +22,13 @@ func browseHarness(t *testing.T) *harness {
 	return h
 }
 
+// openExtensions 等扩展列表在后台载完再点分段：「扩展」后面的更新数要等列表回来才有。
+func (h *harness) openExtensions() {
+	h.t.Helper()
+	h.until("扩展列表", func() bool { return h.a.browse.extState.loaded && !h.a.browse.extensionBusy() })
+	h.click("扩展 2")
+}
+
 func browseShown(h *harness) []string {
 	var out []string
 	b := h.a.browse
@@ -91,8 +98,7 @@ func TestBrowseLangFilterRemembered(t *testing.T) {
 
 func TestBrowseExtensionsGrouped(t *testing.T) {
 	h := browseHarness(t)
-	h.click("扩展 2")
-	h.until("扩展", func() bool { return h.a.browse.extState.loaded })
+	h.openExtensions()
 	got := browseShown(h)
 	want := []string{"#有更新", "青空漫画", "MangaHarbor", "#已安装", "竹林书屋", "Comic Atlas", "月見書房", "#可安装", "星砂漫画", "Paper Boat", "Multi Mirror"}
 	if !slices.Equal(got, want) {
@@ -107,8 +113,7 @@ func TestBrowseExtensionsGrouped(t *testing.T) {
 func TestBrowseExtensionLanguages(t *testing.T) {
 	h := browseHarness(t)
 	h.a.sysLangs = []string{"fr-FR"}
-	h.click("扩展 2")
-	h.until("扩展", func() bool { return h.a.browse.extState.loaded })
+	h.openExtensions()
 	avail := func() []string {
 		got := browseShown(h)
 		return got[slices.Index(got, "#可安装")+1:]

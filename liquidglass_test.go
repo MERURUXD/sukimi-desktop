@@ -18,14 +18,12 @@ func fullGlass(t *testing.T) {
 }
 
 func renderGlass(dark bool, back func(c *ui.Context), m ui.Material, box ui.Rect) *image.RGBA {
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func(c *ui.Context) {
 		ui.Box(c).Size(400, 300).Background(c.Theme().Background).Children(func() {
 			back(c)
 			ui.Box(c).Absolute().Left(box.X).Top(box.Y).Size(box.W, box.H).Radius(min(box.H/2, 24)).Material(m)
 		})
-	}, 400, 300)
-	tt.SetDark(dark)
-	tt.Frame()
+	}, 400, 300, ui.TesterOptions{Dark: dark})
 	return tt.Image()
 }
 

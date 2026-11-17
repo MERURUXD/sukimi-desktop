@@ -89,9 +89,7 @@ func offlineBangumi(t *testing.T) *bangumi.Client {
 
 // 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
 func newTester(view func(*ui.Context)) *ui.Tester {
-	tt := ui.NewTester(view, 1000, 700)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	return tt
+	return ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 }
 
 func (h *harness) post(fn func()) {

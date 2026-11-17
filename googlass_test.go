@@ -13,7 +13,7 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 	stripes := []ui.Color{ui.RGB(230, 60, 60), ui.RGB(30, 30, 30), ui.RGB(60, 120, 230), ui.RGB(250, 250, 250)}
 	panel := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	render := func(dark, goo bool) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTesterWith(func(c *ui.Context) {
 			th := c.Theme()
 			ui.Box(c).Size(400, 300).Background(th.Background).Children(func() {
 				// 高反差条纹以验证透镜折射与模糊
@@ -31,9 +31,7 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 				}
 				at().Material(gooGlass{platter: ui.Rect{W: panel.W, H: panel.H}, platterR: 24})
 			})
-		}, 400, 300)
-		tt.SetDark(dark)
-		tt.Frame()
+		}, 400, 300, ui.TesterOptions{Dark: dark})
 		return tt.Image()
 	}
 	points := map[string]image.Point{
