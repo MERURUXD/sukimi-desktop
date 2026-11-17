@@ -60,4 +60,14 @@ func TestHomeShots(t *testing.T) {
 	h.tt.SetSize(1100, 1800)
 	h.a.homePage.toggleHomeEdit()
 	save("edit-1100")
+
+	h.tt.SetSize(1100, 900)
+	h.a.homePage.openSheet("continue")
+	save("sheet-1100")
+	h.tt.SetDark(true)
+	h.a.toggleHomeSpan("continue")
+	save("sheet-half-dark-1100")
+	h.tt.SetDark(false)
+	h.tt.SetSize(860, 480)
+	save("sheet-860x480")
 }

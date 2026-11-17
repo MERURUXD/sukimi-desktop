@@ -28,6 +28,8 @@ type homePage struct {
 	editing bool     // 仅当前停留有效，离开首页即重置
 	ctrlY   float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
 	adding  bool     // 添加小组件面板开着
+	sheet   string   // 编辑小组件面板开着的模块，"" 是没开
+	full    float32  // 整宽卡片的宽，编辑小组件面板按它排预览
 	shown   []string // 本帧画出来的卡片，挪位按它找相邻的
 	addAt   ui.Rect
 	week    homeWeek
@@ -183,6 +185,7 @@ func (a *app) homeView(c *ui.Context) {
 	a.syncHomeHide()
 	box := ui.Box(c).Grow(1)
 	full := max(box.LayoutBounds().W-pageLeft-shelfRight, 0)
+	p.full = full
 	cards, gridH := a.homeCards(p, full)
 	box.Children(func() {
 		ui.Scroll(c).TrackScroll(&p.scroll).Fill().Children(func() {
