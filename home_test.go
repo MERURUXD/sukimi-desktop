@@ -271,7 +271,7 @@ func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 	h.connect()
 	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
 	if r, _ := h.a.homePage.current(); r.Manga != 1 || !h.a.nsfwBlurred(h.a.homeManga(r)) {
-		t.Errorf("页头那部标了 NSFW 却不模糊：%+v", r)
+		t.Errorf("继续阅读那部标了 NSFW 却不模糊：%+v", r)
 	}
 }
 

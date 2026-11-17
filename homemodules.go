@@ -301,7 +301,7 @@ func (a *app) homeWork(p *homePage, m *manga) home.Work {
 		Visible: home.Visible(m.read, hiddenAt(m.readHides, p.user))}
 }
 
-// 排除页头轮播中已展示的作品，避免重复。
+// 排除继续阅读和也在读里已有的作品，避免重复。
 func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	now := a.now.Unix()
 	shown := map[int]bool{}
