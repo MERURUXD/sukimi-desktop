@@ -145,6 +145,7 @@ type app struct {
 	motion          *readerMotion
 	reduceMotion    bool // 点击回调内无法读取 Context，每帧缓存
 	readerRequest   int
+	metaWrites      metaWriter // 按作品记住的阅读方式，写往服务端的队列
 	bookmarks       bookmarkState
 	marks           markState
 	laterList       laterList
@@ -230,6 +231,7 @@ func (a *app) resetSession() {
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
 	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
 	a.progressChanges = progressChanges{}
+	a.metaWrites = metaWriter{}
 	a.tracking = nil
 	a.bangumi = nil
 	// 本机副本跟着服务端走，不跟会话：登录过期再登上还是它。排着队的随旧会话作废

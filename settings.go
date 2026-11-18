@@ -239,7 +239,7 @@ func (a *app) readSettings(c *ui.Context) {
 	t := c.Theme()
 	strip := a.cfg.reading() == "strip"
 	sectionHead(c, "阅读方式", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "阅读方式", "所有作品共用；在阅读器顶栏切换也会记到这里", func() {
+	settingRow(c, "阅读方式", "打开作品时的默认；按作品记住时，阅读器里改的只记到那部作品", func() {
 		i := 0
 		if strip {
 			i = 1
@@ -269,6 +269,12 @@ func (a *app) readSettings(c *ui.Context) {
 		row.Opacity(0.45)
 	}
 	a.settingPick(c, "缩放适配", "缩放适配", "分页时页面怎么放进窗口；比窗口大时滚轮先移动画面", pairs(readerFits), a.cfg.readerFit(), false, a.setFit)
+	if settingSwitch(c, "按作品记住阅读方式", "阅读器里改的阅读方式、方向、拼版和缩放存进那部作品，网页版和别的设备也认；关着时改的是这里的默认", a.cfg.rememberLayout(), false) {
+		a.setRemember(!a.cfg.rememberLayout())
+	}
+	if settingSwitch(c, "只对这台电脑生效", "按作品的设置分开记：电脑上改的只对电脑生效，没改过的作品沿用通用设置", a.cfg.ReaderPerDevice, !a.cfg.rememberLayout()) {
+		a.setPerDevice(!a.cfg.ReaderPerDevice)
+	}
 	a.settingPick(c, "阅读背景", "背景", "页面四周的底色", pairs(readerBgs), a.cfg.readerBg(), false, a.setReaderBg)
 	a.settingPick(c, "点击分区", "点击分区", tapHint(a.cfg.readerTap()), pairs(readerTaps), a.cfg.readerTap(), false, a.setTapZones)
 	preloads := make([][2]string, 0, preloadMax)

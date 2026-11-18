@@ -1,0 +1,21 @@
+# 按作品记住的阅读设置：存在作品元数据里，键名与网页版一致（sukimi.reader.*），规则见根目录 readermeta.go。
+
+query ReaderMangaMeta($id: Int!) {
+  manga(id: $id) {
+    id
+    meta {
+      key
+      value
+    }
+  }
+}
+
+mutation SetReaderMeta($id: Int!, $metas: [MetaInput!]!) {
+  setMangaMetas(input: { items: [{ mangaIds: [$id], metas: $metas }] }) {
+    metas {
+      mangaId
+      key
+      value
+    }
+  }
+}

@@ -209,17 +209,16 @@ func TestWheelTurnsPages(t *testing.T) {
 
 func TestModeAndDirectionButtonsSave(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
-	saved := func() string { return loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json")).Reading }
+	// 按作品记住：记进这部作品的元数据
+	saved := func(field, want string) func() bool {
+		return func() bool { return h.fake.MangaMeta(2)["sukimi.reader."+field] == want }
+	}
 	h.click("右到左")
 	h.until("换成左到右", func() bool { return h.a.reader.mode == "ltr" && h.tt.HasText("左到右") })
-	if got := saved(); got != "ltr" {
-		t.Errorf("方向没记住：%q", got)
-	}
+	h.until("方向记住", saved("dir", "ltr"))
 	h.click("长条")
 	h.until("换成长条", func() bool { return h.a.reader.mode == "strip" })
-	if got := saved(); got != "strip" {
-		t.Errorf("长条没记住：%q", got)
-	}
+	h.until("长条记住", saved("mode", "webtoon"))
 	h.click("左到右")
 	h.tt.Frame()
 	if h.a.reader.mode != "strip" {
@@ -227,19 +226,19 @@ func TestModeAndDirectionButtonsSave(t *testing.T) {
 	}
 	h.click("分页")
 	h.until("回到分页", func() bool { return h.a.reader.mode == "ltr" })
-	if got := saved(); got != "ltr" {
-		t.Errorf("回到分页后没记住：%q", got)
-	}
+	h.until("回到分页记住", saved("mode", "single"))
 }
 
 func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	id := h.a.reader.d.m.id
 	h.click("长条")
 	h.until("换成长条", func() bool { return h.a.reader.mode == "strip" })
+	h.until("记进这部作品", func() bool { return h.fake.MangaMeta(id)["sukimi.reader.mode"] == "webtoon" })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	if got := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json")).PagedDir; got != "ltr" {
-		t.Errorf("分页方向没记住：%q", got)
+	if got := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json")); got.Reading != "ltr" {
+		t.Errorf("按作品记住时全局默认不该变：%q", got.Reading)
 	}
 	h.settle()
 	h.click("第 1 话 · 已读")

@@ -28,6 +28,7 @@ func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
 type detail struct {
 	m           *manga
+	readerMeta  map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
 	loading     bool
 	err         string
 	author      string

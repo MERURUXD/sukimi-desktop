@@ -16,7 +16,7 @@ const HiddenKey = "suwayomi-web.historyHiddenAt.1"
 
 // 返回值以「!」开头表示向客户端返回错误。
 func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
-	for _, serve := range []func(string, map[string]any) (string, bool){f.serveTracking, f.serveCategoryManagement, f.serveSourceConfig, f.serveExtensionStores, f.serveExtensions, f.serveBookmarks, f.serveHistoryWrite, f.serveLibraryWrite, f.serveMigration, f.serveGlobalMeta, f.serveDownloadSettings} {
+	for _, serve := range []func(string, map[string]any) (string, bool){f.serveTracking, f.serveCategoryManagement, f.serveSourceConfig, f.serveExtensionStores, f.serveExtensions, f.serveBookmarks, f.serveHistoryWrite, f.serveLibraryWrite, f.serveMigration, f.serveGlobalMeta, f.serveDownloadSettings, f.serveReaderMeta} {
 		if v, ok := serve(op, vars); ok {
 			return v, true
 		}

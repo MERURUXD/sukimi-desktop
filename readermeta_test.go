@@ -1,0 +1,232 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestLayoutMetaMatchesWeb(t *testing.T) {
+	cases := []struct {
+		l    layout
+		mode string
+	}{
+		{layout{mode: "rtl", dir: "rtl"}, "single"},
+		{layout{mode: "ltr", dir: "ltr", twoUp: true}, "double"},
+		{layout{mode: "strip", dir: "rtl", gap: true}, "vertical"},
+		{layout{mode: "strip", dir: "ltr"}, "webtoon"},
+	}
+	for _, tc := range cases {
+		tc.l.fit = "width"
+		f := tc.l.fields()
+		if f["mode"] != tc.mode || f["dir"] != tc.l.dir || f["fit"] != "width" {
+			t.Errorf("%+v 换成网页版的说法不对：%v", tc.l, f)
+		}
+		meta := map[string]string{"sukimi.reader.mode": f["mode"], "sukimi.reader.dir": f["dir"], "sukimi.reader.fit": f["fit"]}
+		if got := (layout{mode: "rtl", dir: "rtl", fit: "screen"}).withMeta(meta, false); got != tc.l {
+			t.Errorf("从元数据 %v 读回来是 %+v，应为 %+v", meta, got, tc.l)
+		}
+	}
+	def := layout{mode: "rtl", dir: "rtl", fit: "screen"}
+	if got := def.withMeta(map[string]string{"sukimi.reader.mode": "manga", "sukimi.reader.fit": ""}, false); got != def {
+		t.Errorf("认不出的值该忽略：%+v", got)
+	}
+	both := map[string]string{"sukimi.reader.mode": "webtoon", "sukimi.reader.desktop.mode": "double"}
+	if got := def.withMeta(both, true); got.mode != "rtl" || !got.twoUp {
+		t.Errorf("只对电脑生效时电脑自己的键优先：%+v", got)
+	}
+	if got := def.withMeta(both, false); got.mode != "strip" {
+		t.Errorf("没开只对电脑生效时不看电脑的键：%+v", got)
+	}
+	if got := def.withMeta(map[string]string{"sukimi.reader.dir": "ltr"}, true); got.mode != "ltr" {
+		t.Errorf("电脑没写过的键沿用通用键：%+v", got)
+	}
+}
+
+func TestRememberedLayoutOpensPerManga(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
+	h.a.cfg.Reading, h.a.cfg.ReaderGap = "ltr", true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	if r := h.a.reader; r.d.m.id != 2 || r.mode != "strip" || r.gap {
+		t.Fatalf("这部作品记着无缝长条，打开却是 %+v", r.layout)
+	}
+	if h.a.cfg.Reading != "ltr" || !h.a.cfg.ReaderGap {
+		t.Error("打开作品不该改全局默认")
+	}
+}
+
+func TestReaderChangeWritesOnlyThatField(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h.a.setDouble(true)
+	h.until("写进这部作品", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.mode"] == "double" })
+	if got := h.fake.MangaMeta(2); len(got) != 1 {
+		t.Errorf("只该写改了的那一项：%v", got)
+	}
+	if h.a.cfg.ReaderDouble || savedConfig(h).ReaderDouble {
+		t.Error("按作品记住时不改全局默认")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	h.a.closeDetail()
+	h.settle()
+	h.openReader("虚构作品 3", "第 1 话 · 读到第 3 页")
+	h.until("别的作品", func() bool { return h.a.screen == screenReader && h.a.reader.d.m.id == 3 })
+	if h.a.reader.twoUp {
+		t.Error("别的作品该沿用默认的单页")
+	}
+}
+
+func TestRememberOffChangesDefaults(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.a.cfg.Reading, h.a.cfg.ReaderRemember = "rtl", "off"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.setDouble(true)
+	h.until("双页", func() bool { return h.a.reader.twoUp })
+	if !savedConfig(h).ReaderDouble {
+		t.Error("不按作品记住时改的是全局默认")
+	}
+	if n := h.fake.Requests("SetReaderMeta") + h.fake.Requests("ReaderMangaMeta"); n != 0 {
+		t.Errorf("不按作品记住时不该读写作品元数据：%d 次", n)
+	}
+}
+
+func TestPerDeviceWritesDesktopKey(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.fit", "height")
+	h.fake.SetMangaMeta(2, "sukimi.reader.desktop.fit", "width")
+	h.a.cfg.Reading, h.a.cfg.ReaderPerDevice = "rtl", true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.fit != "width" {
+		t.Errorf("电脑自己的键优先：%q", h.a.reader.fit)
+	}
+	h.a.setFit("original")
+	h.until("写进电脑的键", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.desktop.fit"] == "original" })
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "height" {
+		t.Errorf("通用键不该动：%q", got)
+	}
+}
+
+func TestQuickChangesLandInOrder(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	entered, release := bookmarkRequestGate(t, h, "SetReaderMeta")
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.setFit("width")
+	<-entered // 第一次写入卡在服务端
+	h.a.setFit("height")
+	h.a.setFit("original")
+	h.a.setFit("width")
+	release()
+	h.until("写完", func() bool { return !h.a.metaWrites.busy() })
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "width" {
+		t.Errorf("服务端该停在最后一次的值：%q", got)
+	}
+	if n := h.fake.Requests("SetReaderMeta"); n != 2 {
+		t.Errorf("在途时又改了三次，只该再补写一次：共 %d 次", n)
+	}
+}
+
+func TestReopenWhileWriteInFlightKeepsNewValue(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	entered, release := bookmarkRequestGate(t, h, "SetReaderMeta")
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.setMode("strip")
+	<-entered
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	h.click("第 1 话 · 已读")
+	h.until("又进阅读器", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.mode != "strip" {
+		t.Errorf("还没写上的改动也该算数：%q", h.a.reader.mode)
+	}
+	release()
+	h.until("写完", func() bool { return !h.a.metaWrites.busy() })
+}
+
+func TestLayoutWriteFailureKeepsReading(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h.fake.SetFailWrites(true)
+	h.a.setDouble(true)
+	h.until("提示没存上", func() bool { return strings.Contains(h.a.reader.notice, "阅读方式没存到服务端") })
+	if !h.a.reader.twoUp || h.a.metaWrites.busy() {
+		t.Error("写失败时照新的看，队列清空")
+	}
+}
+
+func TestLayoutReadFailureStillOpens(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct{ OperationName string }
+		json.Unmarshal(body, &req)
+		if req.OperationName == "ReaderMangaMeta" {
+			w.Write([]byte(`{"errors":[{"message":"取不到（测试）"}],"data":null}`))
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		h.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	h.url = srv.URL
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("照样打开", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.mode != "ltr" {
+		t.Errorf("取不到时用默认：%q", h.a.reader.mode)
+	}
+}
+
+func TestSessionResetDropsQueuedLayout(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	entered, release := bookmarkRequestGate(t, h, "SetReaderMeta")
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.setFit("width")
+	<-entered
+	h.a.setFit("height") // 排在后面
+	h.a.signOut()
+	release()
+	h.until("在途的那次回来", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" })
+	h.settle()
+	if n := h.fake.Requests("SetReaderMeta"); n != 1 || h.a.metaWrites.busy() {
+		t.Errorf("换账号后排着的不该再发：%d 次", n)
+	}
+}
+
+func TestOfflineLayoutStaysLocal(t *testing.T) {
+	a := &app{cfg: &config{Reading: "rtl"}}
+	d := &detail{m: &manga{id: 2}}
+	if l := a.readerLayout(d); l.mode != "rtl" {
+		t.Fatalf("没连服务端用默认：%+v", l)
+	}
+}

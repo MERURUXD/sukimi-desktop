@@ -102,7 +102,7 @@ func TestInvertKeepsTranslucentColor(t *testing.T) {
 }
 
 func TestUnsizedSpreadIsNotChapterEnd(t *testing.T) {
-	r := &reader{cfg: &config{ReaderDouble: true}, mode: "rtl"}
+	r := &reader{cfg: &config{}, layout: layout{mode: "rtl", dir: "rtl", twoUp: true}}
 	r.pages = spreadPages([]float32{0.7, 0, 0})
 	r.index, r.lastVisible = 1, 1
 	if r.atEnd() {
@@ -349,7 +349,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.click("阅读设置")
 	h.until("面板", func() bool { return h.tt.HasText("双页") })
 	panelSwitchAt(h, "双页")
-	h.until("双页", func() bool { return h.a.cfg.ReaderDouble && h.tt.HasText("2-3 / 5") })
+	h.until("双页", func() bool { return h.a.reader.twoUp && h.tt.HasText("2-3 / 5") })
 	panelClick(h, "暖色") // 滚进可见区
 	// 文字和滑条同名，先找到的是文字；滑条在右边的控件区
 	slider, _ := h.tt.Find("暖色")
