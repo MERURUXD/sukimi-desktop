@@ -270,6 +270,26 @@ func TestDoubleLastSpreadMarksRead(t *testing.T) {
 	h.until("末页在这一屏里，标已读", func() bool { return h.fake.ChapterState(ch3).Read })
 }
 
+// 前面的页晚到尺寸让全局配对错开后，钉住的一屏照样按显示的那屏记进度
+func TestPinnedSpreadTracksShownPages(t *testing.T) {
+	h := progressHarness(t, 2)
+	h.a.cfg.ReaderDouble, h.a.cfg.ReaderOffset = true, "off"
+	h.fake.Pages = 6
+	ch3 := apitest.ChapterID(2, 3)
+	h.read("第 3 话")
+	h.until("第 1-2 页", func() bool { return h.tt.HasText("1-2 / 6") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 3-4 页", func() bool { return h.tt.HasText("3-4 / 6") })
+	r := h.a.reader
+	h.until("这一话都载完", func() bool {
+		return !slices.ContainsFunc(r.pages, func(p page) bool { return p.ch == r.cur && p.image == nil })
+	})
+	r.pages[slices.IndexFunc(r.pages, func(p page) bool { return p.ch == r.cur })].orig = 2 // 第 1 页其实是跨页
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 5-6 页", func() bool { return h.tt.HasText("5-6 / 6") })
+	h.until("末页这一屏显示了，标已读", func() bool { return h.fake.ChapterState(ch3).Read })
+}
+
 func TestPageControlsThroughUI(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 5

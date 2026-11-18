@@ -389,11 +389,10 @@ func (a *app) turn(delta int) {
 	if delta > 0 && !a.cfg.autoNext() && r.pages[to].ch != r.pages[r.index].ch {
 		to, pin, r.notice = r.index, cur, endNotice
 	}
-	a.show(to)
-	if r.double() && slices.Contains(pin, to) {
-		r.pin = pin
-		a.resetZoom() // 钉子换了一屏，尺寸跟着变
+	if !r.double() || !slices.Contains(pin, to) {
+		pin = nil
 	}
+	a.showSpread(to, pin)
 }
 
 func (r *reader) double() bool { return r.mode != "strip" && r.cfg.ReaderDouble }
@@ -403,10 +402,13 @@ func (r *reader) spread() []int {
 	return pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), r.index, r.pin)
 }
 
+func (a *app) show(i int) { a.showSpread(i, nil) }
+
 // 所有跳转均经此处，确保重置缩放并触发预载与进度记录。
-func (a *app) show(i int) {
+// 钉子要在 readerMoved 之前装上，预载和进度才按真正显示的这一屏算。
+func (a *app) showSpread(i int, pin []int) {
 	r := a.reader
-	r.index, r.pin = i, nil
+	r.index, r.pin = i, pin
 	a.resetZoom()
 	if r.mode == "strip" {
 		r.list.ScrollTo(i, ui.Start)
