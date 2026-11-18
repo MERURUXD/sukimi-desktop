@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -124,7 +125,7 @@ func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaRespons
 	case err != nil && ctxTimedOut(err):
 		h.state, h.err = searchFail, m.BrowseSearchTimeout(int(searchWaitFor.Seconds()))
 	case err != nil:
-		h.state, h.err = searchFail, m.BrowseSearchError(err.Error())
+		h.state, h.err = searchFail, m.BrowseSearchError(errorDetail(m, err))
 	case len(r.FetchSourceManga.Mangas) == 0:
 		h.state = searchNone
 	default:
@@ -139,7 +140,7 @@ func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaRespons
 }
 
 func ctxTimedOut(err error) bool {
-	return strings.Contains(err.Error(), context.DeadlineExceeded.Error())
+	return errors.Is(err, context.DeadlineExceeded)
 }
 
 func (a *app) retrySearch(s *search, h *searchHit) {

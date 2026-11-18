@@ -114,7 +114,7 @@ func (a *app) loadHistory(h *history, offset int) {
 			}
 			h.loading, h.user = false, user
 			if err != nil {
-				h.err = err.Error()
+				h.err = errorDetail(a.messages(), err)
 				return
 			}
 			h.err = ""

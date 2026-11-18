@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 )
 
@@ -37,6 +38,28 @@ func TestProbe(t *testing.T) {
 		if err != nil || info.Auth != want || info.Version != "v2.4.2366" {
 			t.Errorf("%s：Probe = %+v, %v", mode, info, err)
 		}
+	}
+}
+
+func TestRestoreServerErrorKeepsCauseWithoutExposingResponse(t *testing.T) {
+	const private = "synthetic-private-response"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, private)
+	}))
+	t.Cleanup(srv.Close)
+	store := &MemoryTokens{}
+	if err := store.Save("synthetic-refresh"); err != nil {
+		t.Fatal(err)
+	}
+	err := NewSession(srv.URL, AuthLogin, store, nil).Restore(t.Context())
+	var response *AuthResponseError
+	var cause *graphql.HTTPError
+	if !errors.As(err, &response) || response.StatusCode != http.StatusBadGateway || !errors.As(err, &cause) {
+		t.Fatal("续期失败没有保留安全状态及原始原因")
+	}
+	if strings.Contains(err.Error(), private) {
+		t.Fatal("续期错误显示了原始响应")
 	}
 }
 

@@ -430,7 +430,7 @@ func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.
 			case "Trackers":
 				h.a.loadTrackers()
 				h.until("坏网站响应", func() bool { return !h.a.tracking.loading })
-				if len(h.a.tracking.trackers) != 2 || h.a.tracking.message == "" {
+				if len(h.a.tracking.trackers) != 2 || h.a.tracking.problem == nil {
 					t.Fatal("坏响应清空网站")
 				}
 			case "MangaTracks":

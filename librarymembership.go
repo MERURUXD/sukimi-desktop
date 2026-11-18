@@ -125,7 +125,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				err = fmt.Errorf("%s", m.LibraryAddIncomplete())
 			}
 			if err != nil {
-				op.phase, op.err = libraryAddFailed, m.LibraryAddFailed(strings.TrimSpace(err.Error()))
+				op.phase, op.err = libraryAddFailed, m.LibraryAddFailed(strings.TrimSpace(errorDetail(a.messages(), err)))
 				// 详情页这一部的按钮旁边、同名面板里会自己说，不再在页顶重复一遍
 				if !op.sheet && (a.detail == nil || a.detail.m.id != op.target.id) {
 					a.message = op.err
@@ -239,7 +239,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 				a.categoryWrite.failed = true
 				// 改分类面板开着时在面板里说
 				if a.catSheet == nil {
-					a.message = m.LibraryCategoryChangeFailedDetail(strings.TrimSpace(err.Error()))
+					a.message = m.LibraryCategoryChangeFailedDetail(strings.TrimSpace(errorDetail(a.messages(), err)))
 				}
 				return
 			}

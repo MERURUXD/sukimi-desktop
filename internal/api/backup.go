@@ -444,7 +444,7 @@ func (b *BackupClient) DownloadBackup(ctx context.Context, artifact BackupArtifa
 	}
 	tok, epoch, err := b.session.tokenAndEpoch(ctx)
 	if err != nil {
-		return err
+		return backupSessionError(err)
 	}
 	client := b.httpClient(0, true)
 	for attempt := 0; ; attempt++ {
@@ -467,7 +467,7 @@ func (b *BackupClient) DownloadBackup(ctx context.Context, artifact BackupArtifa
 			b.session.rejectAt(tok, epoch)
 			tok, err = b.session.refreshAt(ctx, tok, epoch)
 			if err != nil {
-				return err
+				return backupSessionError(err)
 			}
 			if b.session.currentEpoch() != epoch {
 				return ErrBackupSessionChanged
@@ -893,7 +893,7 @@ func (b *BackupClient) upload(
 ) (backupUploadResult, error) {
 	tok, epoch, err := b.session.tokenAndEpoch(ctx)
 	if err != nil {
-		return backupUploadResult{}, err
+		return backupUploadResult{}, backupSessionError(err)
 	}
 	if epoch != sessionEpoch || b.session.currentEpoch() != epoch {
 		return backupUploadResult{}, ErrBackupSessionChanged
@@ -1287,6 +1287,15 @@ func readLimitedBackupResponse(r io.Reader, limit int64) ([]byte, error) {
 		return nil, ErrBackupResponseTooLarge
 	}
 	return body, nil
+}
+
+func backupSessionError(err error) error {
+	for _, safe := range [...]error{ErrNoToken, context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, safe) {
+			return categorizedRequestError{kind: safe, cause: err}
+		}
+	}
+	return categorizedRequestError{kind: ErrBackupRequestFailed, cause: err}
 }
 
 func backupBoundaryError(err error) bool {

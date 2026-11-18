@@ -25,7 +25,7 @@ type offlineState struct {
 
 	shelf []offlineWork
 	open  *detail
-	note  string
+	note  catalogError
 }
 
 type offlineJob struct {
@@ -61,9 +61,34 @@ func offlineErrorText(m locales.Messages, err error) string {
 	}
 	var page offlinePageError
 	if errors.As(err, &page) {
-		return m.OfflinePageFailed(page.page, errorDetail(m, page.cause))
+		return m.OfflinePageFailed(page.page, offlineErrorText(m, page.cause))
 	}
 	return errorDetail(m, err)
+}
+
+func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
+	var index *offline.IndexDecodeError
+	switch {
+	case errors.As(err, &index):
+		return m.OfflineStoreIndexDecodeFailed(errorDetail(m, index.Unwrap())), true
+	case errors.Is(err, offline.ErrNoLocation):
+		return m.OfflineStoreNoLocation(), true
+	case errors.Is(err, offline.ErrMangaNotListed):
+		return m.OfflineStoreMangaNotListed(), true
+	case errors.Is(err, offline.ErrChapterNotListed):
+		return m.OfflineStoreChapterNotListed(), true
+	case errors.Is(err, offline.ErrChapterNotSaved):
+		return m.OfflineStoreChapterNotSaved(), true
+	case errors.Is(err, offline.ErrEmptyPage):
+		return m.OfflineStoreEmptyPage(), true
+	case errors.Is(err, offline.ErrNoPages):
+		return m.ReaderNoPages(), true
+	case errors.Is(err, offline.ErrMoveTargetOccupied):
+		return m.OfflineStoreMoveTargetOccupied(), true
+	case errors.Is(err, offline.ErrMoveIntoSelf):
+		return m.OfflineStoreMoveIntoSelf(), true
+	}
+	return "", false
 }
 
 func (a *app) offStore() *offline.Store {
@@ -205,7 +230,8 @@ func (a *app) deleteOffline(ids []int) {
 		err := st.Delete(ids...)
 		return func() {
 			if err != nil {
-				a.message = a.messages().OfflineDeleteFailed(err.Error())
+				m := a.messages()
+				a.message = m.OfflineDeleteFailed(offlineErrorText(m, err))
 			}
 		}
 	})
@@ -220,7 +246,10 @@ func (a *app) offlineSeen(d *detail) {
 	m := offlineManga(d)
 	a.later(func() func() {
 		if err := st.PutManga(m, time.Now().Unix()); err != nil {
-			return func() { a.message = a.messages().OfflineManifestUpdateFailed(err.Error()) }
+			return func() {
+				m := a.messages()
+				a.message = m.OfflineManifestUpdateFailed(offlineErrorText(m, err))
+			}
 		}
 		return nil
 	})
@@ -246,7 +275,6 @@ type pageList struct {
 
 func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, error) {
 	s, st := a.session, a.offStore()
-	m := a.messages()
 	return func(ctx context.Context, chapter int) (pageList, error) {
 		if st != nil {
 			if n := st.Pages(chapter); n > 0 {
@@ -254,7 +282,7 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 			}
 		}
 		if s == nil {
-			return pageList{}, errors.New(m.OfflineNoCopyReader())
+			return pageList{}, catalogError(locales.Messages.OfflineNoCopyReader)
 		}
 		paths, err := chapterPages(ctx, s, chapter)
 		return pageList{paths: paths}, err
@@ -271,7 +299,7 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]by
 		data, err := st.Page(chapter, p.num)
 		if err != nil {
 			return nil, catalogErrorWithCause{func(msg locales.Messages) string {
-				return msg.OfflineCopyReadFailed(errorDetail(msg, err))
+				return msg.OfflineCopyReadFailed(offlineErrorText(msg, err))
 			}, err}
 		}
 		return data, nil
@@ -394,7 +422,7 @@ func (a *app) home() screen {
 	return screenMain
 }
 
-func (a *app) showOffline(st *offline.Store, why string) {
+func (a *app) showOffline(st *offline.Store, why catalogError) {
 	o := &offlineState{store: st, note: why}
 	for _, m := range st.Mangas() {
 		w := offlineWork{m: &manga{id: m.ID, title: m.Title, author: m.Author}}
@@ -406,7 +434,7 @@ func (a *app) showOffline(st *offline.Store, why string) {
 		o.shelf = append(o.shelf, w)
 	}
 	a.session, a.off = nil, o
-	a.screen, a.message = screenOffline, ""
+	a.screen, a.message, a.authProblem = screenOffline, "", nil
 	a.offlineExpire()
 	px := a.thumbPx()
 	for _, w := range o.shelf {
@@ -444,7 +472,7 @@ func (a *app) openOfflineWork(w offlineWork) {
 				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt, meta: map[string]string{},
 			})
 		}
-		o.open, a.message = d, ""
+		o.open, a.message, a.authProblem = d, "", nil
 	}
 }
 
@@ -466,16 +494,16 @@ func (a *app) offlineNext(d *detail) (int, detailReadAction) {
 	return -1, detailReadActionNone
 }
 
-func sizeText(n int64) string {
+func sizeText(m locales.Messages, n int64) string {
 	switch {
 	case n >= 1<<30:
-		return strconv.FormatFloat(float64(n)/(1<<30), 'f', 1, 64) + " GB"
+		return m.OfflineSizeGB(strconv.FormatFloat(float64(n)/(1<<30), 'f', 1, 64))
 	case n >= 1<<20:
-		return strconv.FormatFloat(float64(n)/(1<<20), 'f', 0, 64) + " MB"
+		return m.OfflineSizeMB(strconv.FormatFloat(float64(n)/(1<<20), 'f', 0, 64))
 	case n > 0:
-		return "不到 1 MB"
+		return m.OfflineSizeUnderMB()
 	}
-	return "0 MB"
+	return m.OfflineSizeMB("0")
 }
 
 func (a *app) offlineView(c *ui.Context) {
@@ -512,8 +540,8 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 	ui.Text(c, m.OfflineShelfTitle()).FontSize(fontPage).Bold()
 	ui.Text(c, m.OfflineShelfSummary(serverHost(a.server), len(o.shelf), saved)).
 		FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 0, 0, 0)
-	if o.note != "" {
-		ui.Text(c, o.note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(4, 0, 0, 0)
+	if o.note != nil {
+		ui.Text(c, o.note(m)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(4, 0, 0, 0)
 	}
 	ui.Row(c).Gap(8).Margin(18, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 		label := m.OfflineReconnect()
@@ -526,8 +554,8 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 			a.languagePicker(c)
 		}
 	})
-	if a.message != "" {
-		ui.Text(c, a.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(12, 0, 0, 0)
+	if message := a.authMessage(m); message != "" {
+		ui.Text(c, message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(12, 0, 0, 0)
 	}
 	cols := tileCols(w)
 	ui.Column(c).Gap(tileGapY).Margin(30, 0, 0, 0).Children(func() {

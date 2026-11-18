@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -159,18 +160,29 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 		t.Fatalf("打开开关：设了 %v，显示 %v", f.sets, h.a.atLogin)
 	}
 	f.setErr = errors.New("没有权限")
+	h.a.message = "先前的错误"
+	h.tt.Frame()
 	clickSwitch()
 	if !slices.Equal(f.sets, []bool{true, false}) {
 		t.Errorf("关掉开关：设了 %v", f.sets)
 	}
 	h.until("提示没设上", func() bool { return h.tt.HasText("开机启动没设上") })
+	if h.tt.HasText("先前的错误") {
+		t.Fatal("新的开机启动错误应替换先前的提示")
+	}
 	if !h.a.atLogin {
 		t.Error("没设上，开关却显示成关了")
 	}
 	f.setErr = nil
-	clickSwitch()
-	if h.a.atLogin || h.tt.HasText("开机启动没设上") {
-		t.Errorf("再关一次：显示 %v，提示还在 %v", h.a.atLogin, h.tt.HasText("开机启动没设上"))
+	h.tt.SetLocale("en")
+	m := locales.In("en")
+	problem := m.SettingsStartAtLoginFailed("没有权限")
+	if !h.tt.HasText(problem) || h.tt.HasText("开机启动没设上") {
+		t.Fatalf("切换语言后开机启动错误未更新：%q", h.tt.Texts())
+	}
+	h.clickSettingControl(m.SettingsStartAtLogin())
+	if h.a.atLogin || h.tt.HasText(problem) {
+		t.Errorf("再关一次：显示 %v，提示还在 %v", h.a.atLogin, h.tt.HasText(problem))
 	}
 }
 

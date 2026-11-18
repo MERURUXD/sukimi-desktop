@@ -235,7 +235,7 @@ func (a *app) loadLibrary() {
 		if err != nil {
 			return func() {
 				if query == a.libraryQuery {
-					a.busy, a.message = false, m.LibraryLibraryLoadFailed(err.Error())
+					a.busy, a.message = false, m.LibraryLibraryLoadFailed(errorDetail(m, err))
 					a.flushNotices()
 				}
 			}

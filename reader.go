@@ -379,9 +379,9 @@ func (a *app) readerMoved() {
 				if err != nil {
 					if processing {
 						m := a.messages()
-						p.err = m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), err.Error())
+						p.err = m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), errorDetail(m, err))
 					} else {
-						p.err = err.Error()
+						p.err = errorDetail(a.messages(), err)
 					}
 					return
 				}

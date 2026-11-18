@@ -389,7 +389,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 			}
 			a.strays[old.id] = old
 			a.mangas = slices.DeleteFunc(a.mangas, func(x *manga) bool { return x.id == old.id })
-			a.libraryRev++
+			a.indexTags()
 		}
 	}
 	if r.library != nil {

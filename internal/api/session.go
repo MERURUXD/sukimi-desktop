@@ -29,7 +29,48 @@ const (
 var (
 	ErrUnsupportedAuth = errors.New("服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN")
 	ErrBadLogin        = errors.New("用户名或密码不对")
+	ErrInvalidFilePath = errors.New("服务端文件路径无效")
 )
+
+type TokenSaveError struct{ cause error }
+
+func (e *TokenSaveError) Error() string { return "保存登录令牌失败：" + e.cause.Error() }
+func (e *TokenSaveError) Unwrap() error { return e.cause }
+
+type FileStatusError struct {
+	Path, Status string
+}
+
+func (e *FileStatusError) Error() string {
+	return fmt.Sprintf("取 %s 失败：%s", e.Path, e.Status)
+}
+
+type AuthResponseError struct {
+	StatusCode int
+	cause      error
+}
+
+func (e *AuthResponseError) Error() string {
+	if e.StatusCode != 0 {
+		return fmt.Sprintf("服务端认证请求失败（HTTP %d）", e.StatusCode)
+	}
+	return "服务端认证请求失败"
+}
+
+func (e *AuthResponseError) Unwrap() error { return e.cause }
+
+// 认证响应体可能含令牌或回显的凭据。保留错误链，展示时只用状态码。
+func authResponseError(err error) error {
+	var status *graphql.HTTPError
+	var list gqlerror.List
+	switch {
+	case errors.As(err, &status):
+		return &AuthResponseError{StatusCode: status.StatusCode, cause: err}
+	case errors.As(err, &list):
+		return &AuthResponseError{cause: err}
+	}
+	return err
+}
 
 type ServerInfo struct {
 	Name, Version string
@@ -102,7 +143,7 @@ func Probe(ctx context.Context, base string) (ServerInfo, error) {
 			// 连版本都要鉴权的只有 BASIC_AUTH
 			return ServerInfo{}, ErrUnsupportedAuth
 		}
-		return ServerInfo{}, err
+		return ServerInfo{}, authResponseError(err)
 	}
 	info := ServerInfo{Name: about.AboutServer.Name, Version: about.AboutServer.Version}
 	mode, err := ServerAuthMode(ctx, c)
@@ -115,7 +156,7 @@ func Probe(ctx context.Context, base string) (ServerInfo, error) {
 		// 要求登录的服务端不肯匿名告诉我们是哪种，登录后再核对（见 Login）
 		info.Auth = AuthLogin
 	default:
-		return info, err
+		return info, authResponseError(err)
 	}
 	return info, nil
 }
@@ -129,7 +170,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 		if errors.As(err, &gqlErrs) {
 			return ErrBadLogin
 		}
-		return err
+		return authResponseError(err)
 	}
 	// 匿名时分不清 UI_LOGIN 和 SIMPLE_LOGIN；SIMPLE_LOGIN 发的令牌在 Bearer 里不认
 	if s.currentEpoch() != epoch {
@@ -140,7 +181,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 		if isUnauthorized(err) {
 			return ErrUnsupportedAuth
 		}
-		return err
+		return authResponseError(err)
 	}
 	if mode.Settings.AuthMode != AuthModeUiLogin {
 		return ErrUnsupportedAuth
@@ -154,7 +195,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 		return err
 	}
 	if err := s.store.Save(r.Login.RefreshToken); err != nil {
-		return fmt.Errorf("保存登录令牌失败：%w", err)
+		return &TokenSaveError{cause: err}
 	}
 	s.epoch++
 	s.setAccess(r.Login.AccessToken)
@@ -225,7 +266,7 @@ func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (strin
 		var gqlErrs gqlerror.List
 		if !errors.As(err, &gqlErrs) && !isHTTPStatus(err, http.StatusUnauthorized) {
 			// 断网、服务端停机：保留登录态，下次再试
-			return "", err
+			return "", authResponseError(err)
 		}
 		s.mu.Lock()
 		if s.epoch != epoch {
@@ -317,7 +358,7 @@ func hasGraphQLResult(data json.RawMessage) bool {
 
 func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 	if !strings.HasPrefix(path, "/") {
-		return nil, errors.New("服务端文件路径无效")
+		return nil, ErrInvalidFilePath
 	}
 	get := func(tok string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+path, nil)
@@ -350,7 +391,7 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 		return nil, ErrNoToken
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("取 %s 失败：%s", path, res.Status)
+		return nil, &FileStatusError{Path: path, Status: res.Status}
 	}
 	data, err := io.ReadAll(res.Body)
 	if s.currentEpoch() != epoch {

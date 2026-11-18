@@ -185,7 +185,7 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 		case len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil):
 			a.otherTrackersRow(c, d, v)
 		}
-		for _, s := range []string{tr.message, mt.message, mt.result.message, a.publicMessage(id)} {
+		for _, s := range []string{errorDetail(locales.In(c.Locale()), tr.problem), mt.message, mt.result.message, a.publicMessage(id)} {
 			if s != "" {
 				ui.Text(c, s).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(-6, 0, 0, 0)
 			}
@@ -389,18 +389,21 @@ func ratingMeta(m locales.Messages, r bangumi.Rating, long bool) string {
 		parts = append(parts, rank)
 	}
 	if r.Total > 0 {
-		people := m.TrackingRatingsShort(shortCount(r.Total))
-		if long {
-			people = m.TrackingRatings(r.Total)
+		switch {
+		case long:
+			parts = append(parts, m.TrackingRatings(r.Total))
+		case r.Total < 1000:
+			parts = append(parts, m.TrackingRatingsShortCount(r.Total))
+		default:
+			parts = append(parts, m.TrackingRatingsShort(shortCount(m, r.Total)))
 		}
-		parts = append(parts, people)
 	}
 	return strings.Join(parts, " · ")
 }
 
-func shortCount(n int) string {
+func shortCount(m locales.Messages, n int) string {
 	if n >= 1000 {
-		return strconv.FormatFloat(float64(n)/1000, 'f', 1, 64) + "k"
+		return m.TrackingCountThousands(strconv.FormatFloat(float64(n)/1000, 'f', 1, 64))
 	}
 	return strconv.Itoa(n)
 }

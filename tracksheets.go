@@ -137,7 +137,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 				Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 			open.OnClick(func() {
 				if err := openMangaURLIn(rec.RemoteUrl, c.Services().OpenURL, locales.In(c.Locale())); err != nil {
-					mt.result.message = err.Error()
+					mt.result.message = errorDetail(a.messages(), err)
 				}
 			})
 		}
@@ -414,7 +414,7 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 			n    int
 		}{{locales.In(c.Locale()).TrackingStatusPlan(), col.Wish}, {locales.In(c.Locale()).TrackingStatusReading(), col.Doing}, {locales.In(c.Locale()).TrackingBgmRead(), col.Collect}, {locales.In(c.Locale()).TrackingStatusOnHold(), col.OnHold}, {locales.In(c.Locale()).TrackingBgmDropped(), col.Dropped}} {
 			ui.Column(c).Gap(2).Label(locales.In(c.Locale()).TrackingReadersByStatus(k.name, k.n)).Children(func() {
-				ui.Text(c, shortCount(k.n)).FontSize(fontTitle).FontWeight(600)
+				ui.Text(c, shortCount(locales.In(c.Locale()), k.n)).FontSize(fontTitle).FontWeight(600)
 				ui.Text(c, k.name).FontSize(fontSmall).TextColor(t.TextMuted)
 			})
 		}

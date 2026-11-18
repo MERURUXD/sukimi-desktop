@@ -24,6 +24,22 @@ import (
 	"sync"
 )
 
+var (
+	ErrNoLocation         = errors.New("没有离线保存位置")
+	ErrMangaNotListed     = errors.New("清单里没有这部作品")
+	ErrChapterNotListed   = errors.New("清单里没有这一话")
+	ErrChapterNotSaved    = errors.New("这一话没有存到本机")
+	ErrEmptyPage          = errors.New("页面是空的")
+	ErrNoPages            = errors.New("这一话没有页面")
+	ErrMoveTargetOccupied = errors.New("那个文件夹里已经有离线内容了")
+	ErrMoveIntoSelf       = errors.New("不能搬到离线目录自己里面")
+)
+
+type IndexDecodeError struct{ cause error }
+
+func (e *IndexDecodeError) Error() string { return "离线清单读不出：" + e.cause.Error() }
+func (e *IndexDecodeError) Unwrap() error { return e.cause }
+
 // 作品需保存完整章节列表（含未离线章节），以便离线时判断换话及末话。
 type Chapter struct {
 	ID         int    `json:"id"`
@@ -80,14 +96,14 @@ func Dir(root, server string) string {
 // Open 在清单不存在时不创建目录，延后到首次写入时建立。
 func Open(root, server string) (*Store, error) {
 	if root == "" || server == "" {
-		return nil, errors.New("没有离线保存位置")
+		return nil, ErrNoLocation
 	}
 	s := &Store{dir: Dir(root, server)}
 	b, err := os.ReadFile(filepath.Join(s.dir, "index.json"))
 	switch {
 	case err == nil:
 		if err := json.Unmarshal(b, &s.idx); err != nil {
-			return nil, fmt.Errorf("离线清单读不出：%w", err)
+			return nil, &IndexDecodeError{cause: err}
 		}
 	case !errors.Is(err, os.ErrNotExist):
 		return nil, err
@@ -218,7 +234,7 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 	defer s.mu.Unlock()
 	m := s.manga(manga)
 	if m == nil {
-		return errors.New("清单里没有这部作品")
+		return ErrMangaNotListed
 	}
 	if err := os.MkdirAll(s.mangaDir(manga), 0o755); err != nil {
 		return err
@@ -256,7 +272,7 @@ func (s *Store) Page(chapter, n int) ([]byte, error) {
 	manga, ok := s.saved[chapter]
 	s.mu.Unlock()
 	if !ok {
-		return nil, errors.New("这一话没有存到本机")
+		return nil, ErrChapterNotSaved
 	}
 	return os.ReadFile(filepath.Join(s.chapterDir(manga, chapter), pageName(n)))
 }
@@ -333,7 +349,7 @@ func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 	m, c := s.chapter(chapter)
 	s.mu.Unlock()
 	if c == nil || m.ID != manga {
-		return nil, errors.New("清单里没有这一话")
+		return nil, ErrChapterNotListed
 	}
 	w := &Writer{s: s, manga: manga, chapter: chapter, tmp: s.chapterDir(manga, chapter) + ".tmp"}
 	if err := os.RemoveAll(w.tmp); err != nil {
@@ -347,7 +363,7 @@ func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 
 func (w *Writer) Add(data []byte) error {
 	if len(data) == 0 {
-		return errors.New("页面是空的")
+		return ErrEmptyPage
 	}
 	if err := os.WriteFile(filepath.Join(w.tmp, pageName(w.pages)), data, 0o644); err != nil {
 		return err
@@ -363,7 +379,7 @@ func (w *Writer) Abort() { os.RemoveAll(w.tmp) }
 func (w *Writer) Commit(now int64) error {
 	if w.pages == 0 {
 		w.Abort()
-		return errors.New("这一话没有页面")
+		return ErrNoPages
 	}
 	s := w.s
 	s.mu.Lock()
@@ -371,7 +387,7 @@ func (w *Writer) Commit(now int64) error {
 	_, c := s.chapter(w.chapter)
 	if c == nil {
 		w.Abort()
-		return errors.New("清单里没有这一话")
+		return ErrChapterNotListed
 	}
 	final := s.chapterDir(w.manga, w.chapter)
 	if err := os.RemoveAll(final); err != nil {
@@ -519,10 +535,10 @@ func MoveRoot(from, to string) error {
 		return nil
 	}
 	if entries, _ := os.ReadDir(dst); len(entries) > 0 {
-		return errors.New("那个文件夹里已经有离线内容了")
+		return ErrMoveTargetOccupied
 	}
 	if rel, err := filepath.Rel(src, dst); err == nil && !strings.HasPrefix(rel, "..") {
-		return errors.New("不能搬到离线目录自己里面")
+		return ErrMoveIntoSelf
 	}
 	if err := os.MkdirAll(to, 0o755); err != nil {
 		return err

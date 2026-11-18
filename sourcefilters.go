@@ -104,7 +104,7 @@ func newBrowseError(kind browseErrorKind) error {
 func browseErrorText(m locales.Messages, err error) string {
 	var problem *browseError
 	if !errors.As(err, &problem) {
-		return err.Error()
+		return errorDetail(m, err)
 	}
 	switch problem.kind {
 	case browseErrSourceFiltersIncomplete:

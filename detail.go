@@ -181,7 +181,7 @@ func (a *app) openDetail(m *manga) *detail {
 			}
 			d.loading = false
 			if err != nil {
-				d.err = a.messages().DetailLoadFailed(err.Error())
+				d.err = a.messages().DetailLoadFailed(errorDetail(a.messages(), err))
 				return
 			}
 			d.fill(r)

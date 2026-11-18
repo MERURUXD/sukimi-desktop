@@ -13,12 +13,11 @@ import (
 type aboutUpdate struct {
 	checking bool
 	done     bool
-	err      string
+	err      error
 	result   clientUpdate
 }
 
 func (a *app) checkForUpdate() {
-	m := a.messages()
 	u := a.clientUpdate
 	if u == nil {
 		u = &aboutUpdate{}
@@ -27,7 +26,7 @@ func (a *app) checkForUpdate() {
 	if u.checking {
 		return
 	}
-	u.checking, u.err = true, ""
+	u.checking, u.err = true, nil
 	check := a.shell.checkUpdate
 	if check == nil {
 		check = checkClientUpdate
@@ -37,7 +36,7 @@ func (a *app) checkForUpdate() {
 		return func() {
 			u.checking, u.done = false, err == nil
 			if err != nil {
-				u.err = settingsErrorMessage(m, err)
+				u.err = err
 				return
 			}
 			u.result = r
@@ -54,8 +53,8 @@ func (a *app) aboutSettings(c *ui.Context) {
 	case u == nil:
 	case u.checking:
 		hint = m.SettingsAboutUpdateChecking()
-	case u.err != "":
-		hint = m.SettingsAboutUpdateError(u.err)
+	case u.err != nil:
+		hint = m.SettingsAboutUpdateError(settingsErrorMessage(m, u.err))
 	case u.result.State == clientUpdateUnpublished:
 		hint = m.SettingsAboutUpdateUnpublished()
 	case u.result.State == clientUpdateCurrent:

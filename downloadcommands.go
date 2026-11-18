@@ -135,7 +135,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 				a.applyDownloads(q, r)
 			}
 			if refreshErr != nil {
-				q.err = refreshErr.Error()
+				q.err = errorDetail(a.messages(), refreshErr)
 			}
 			a.savedDownloads(deleted)
 			// 入队的话可能在下次看到队列前就下完了，删掉的也要去掉勾：都以更新列表重取为准
@@ -143,7 +143,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 				a.updatesDownloadsChanged()
 			}
 			if err != nil {
-				q.actionErr, q.failed = err.Error(), &cmd
+				q.actionErr, q.failed = errorDetail(a.messages(), err), &cmd
 			} else if cmd.kind == downloadUnread && count == 0 {
 				q.notice = a.messages().DownloadsNoUnreadChapters()
 			} else {

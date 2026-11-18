@@ -522,10 +522,6 @@ func (a *app) ticketAlso(c *ui.Context, p *homePage, g ticketGeo) {
 				}
 				n++
 				m := a.homeManga(x)
-				lead := msgs.HomeReadLead()
-				if x.Target.Next {
-					lead = msgs.HomeNextChapterLead()
-				}
 				row := ui.ButtonBase(c.Key("queue:"+strconv.Itoa(m.id))).Label(msgs.HomeSwitchManga(m.title)).Grow(1).Basis(0).MinHeight(0).
 					Padding(0, 10, 0, 6).Gap(12).Radius(contRowR).AlignItems(ui.Center)
 				if row.Hovered() {
@@ -536,7 +532,7 @@ func (a *app) ticketAlso(c *ui.Context, p *homePage, g ticketGeo) {
 						Children(func() { a.contThumb(c, m) })
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 						ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0)
-						ui.Text(c, lead+x.Target.Chapter.Name+" · "+homeAgo(msgs, x.at, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+						ui.Text(c, homeAlsoReadingProgress(msgs, x, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 					})
 					ui.Text(c, "No."+ticketSerial(x.Target.Chapter.Number)).FontSize(fontSmall).LetterSpacing(1).FontFeatures("tnum").
 						TextColor(t.TextMuted).SingleLine().Shrink(0)

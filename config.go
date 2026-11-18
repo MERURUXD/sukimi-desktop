@@ -72,9 +72,9 @@ type config struct {
 type option struct{ value, label string }
 
 var (
-	readingModes = []option{{"rtl", "右到左"}, {"ltr", "左到右"}, {"strip", "长条"}}
-	appearances  = []option{{"system", "跟随系统"}, {"light", "浅色"}, {"dark", "深色"}}
-	closeActions = []option{{"tray", "缩到托盘"}, {"quit", "退出"}}
+	readingModes = []option{{value: "rtl"}, {value: "ltr"}, {value: "strip"}}
+	appearances  = []option{{value: "system"}, {value: "light"}, {value: "dark"}}
+	closeActions = []option{{value: "tray"}, {value: "quit"}}
 )
 
 func (c *config) reading() string {

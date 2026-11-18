@@ -3827,6 +3827,68 @@ func (msgs Messages) DownloadsViewDownloaded() string {
 	return Catalog.Format(msgs.locale, "downloadsViewDownloaded", nil)
 }
 
+// ErrorAuthHTTPStatus says "服务端认证请求失败（HTTP {status}）"
+// in the language the app shows.
+func ErrorAuthHTTPStatus(status string) string { return In(i18n.Locale()).ErrorAuthHTTPStatus(status) }
+
+// ErrorAuthHTTPStatus says "服务端认证请求失败（HTTP {status}）"
+// in the language of msgs.
+func (msgs Messages) ErrorAuthHTTPStatus(status string) string {
+	return Catalog.Format(msgs.locale, "errorAuthHTTPStatus", map[string]any{"status": status})
+}
+
+// ErrorAuthResponse says "服务端认证请求失败"
+// in the language the app shows.
+func ErrorAuthResponse() string { return In(i18n.Locale()).ErrorAuthResponse() }
+
+// ErrorAuthResponse says "服务端认证请求失败"
+// in the language of msgs.
+func (msgs Messages) ErrorAuthResponse() string {
+	return Catalog.Format(msgs.locale, "errorAuthResponse", nil)
+}
+
+// ErrorNoToken says "没有保存的登录令牌"
+// in the language the app shows.
+func ErrorNoToken() string { return In(i18n.Locale()).ErrorNoToken() }
+
+// ErrorNoToken says "没有保存的登录令牌"
+// in the language of msgs.
+func (msgs Messages) ErrorNoToken() string {
+	return Catalog.Format(msgs.locale, "errorNoToken", nil)
+}
+
+// ErrorServerFilePath says "服务端文件路径无效"
+// in the language the app shows.
+func ErrorServerFilePath() string { return In(i18n.Locale()).ErrorServerFilePath() }
+
+// ErrorServerFilePath says "服务端文件路径无效"
+// in the language of msgs.
+func (msgs Messages) ErrorServerFilePath() string {
+	return Catalog.Format(msgs.locale, "errorServerFilePath", nil)
+}
+
+// ErrorServerFileStatus says "取 {path} 失败：{status}"
+// in the language the app shows.
+func ErrorServerFileStatus(path string, status string) string {
+	return In(i18n.Locale()).ErrorServerFileStatus(path, status)
+}
+
+// ErrorServerFileStatus says "取 {path} 失败：{status}"
+// in the language of msgs.
+func (msgs Messages) ErrorServerFileStatus(path string, status string) string {
+	return Catalog.Format(msgs.locale, "errorServerFileStatus", map[string]any{"path": path, "status": status})
+}
+
+// ErrorTokenSave says "保存登录令牌失败：{detail}"
+// in the language the app shows.
+func ErrorTokenSave(detail string) string { return In(i18n.Locale()).ErrorTokenSave(detail) }
+
+// ErrorTokenSave says "保存登录令牌失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) ErrorTokenSave(detail string) string {
+	return Catalog.Format(msgs.locale, "errorTokenSave", map[string]any{"detail": detail})
+}
+
 // FeedDetailsFor says "查看《{title}》的详情"
 // in the language the app shows.
 func FeedDetailsFor(title string) string { return In(i18n.Locale()).FeedDetailsFor(title) }
@@ -4231,6 +4293,18 @@ func HomeAlsoReading() string { return In(i18n.Locale()).HomeAlsoReading() }
 // in the language of msgs.
 func (msgs Messages) HomeAlsoReading() string {
 	return Catalog.Format(msgs.locale, "homeAlsoReading", nil)
+}
+
+// HomeAlsoReadingProgress says "{next, select, next {下一话 {chapter} · {age}} other {读到{chapter} · {age}}}"
+// in the language the app shows.
+func HomeAlsoReadingProgress(next string, chapter string, age string) string {
+	return In(i18n.Locale()).HomeAlsoReadingProgress(next, chapter, age)
+}
+
+// HomeAlsoReadingProgress says "{next, select, next {下一话 {chapter} · {age}} other {读到{chapter} · {age}}}"
+// in the language of msgs.
+func (msgs Messages) HomeAlsoReadingProgress(next string, chapter string, age string) string {
+	return Catalog.Format(msgs.locale, "homeAlsoReadingProgress", map[string]any{"next": next, "chapter": chapter, "age": age})
 }
 
 // HomeBrowseSources says "浏览图源"
@@ -5129,16 +5203,6 @@ func (msgs Messages) HomeNextChapter() string {
 	return Catalog.Format(msgs.locale, "homeNextChapter", nil)
 }
 
-// HomeNextChapterLead says "下一话 "
-// in the language the app shows.
-func HomeNextChapterLead() string { return In(i18n.Locale()).HomeNextChapterLead() }
-
-// HomeNextChapterLead says "下一话 "
-// in the language of msgs.
-func (msgs Messages) HomeNextChapterLead() string {
-	return Catalog.Format(msgs.locale, "homeNextChapterLead", nil)
-}
-
 // HomeNextStyle says "下一个样式"
 // in the language the app shows.
 func HomeNextStyle() string { return In(i18n.Locale()).HomeNextStyle() }
@@ -5259,16 +5323,6 @@ func HomeRead() string { return In(i18n.Locale()).HomeRead() }
 // in the language of msgs.
 func (msgs Messages) HomeRead() string {
 	return Catalog.Format(msgs.locale, "homeRead", nil)
-}
-
-// HomeReadLead says "读到"
-// in the language the app shows.
-func HomeReadLead() string { return In(i18n.Locale()).HomeReadLead() }
-
-// HomeReadLead says "读到"
-// in the language of msgs.
-func (msgs Messages) HomeReadLead() string {
-	return Catalog.Format(msgs.locale, "homeReadLead", nil)
 }
 
 // HomeReadPage says "读到第 {page, number} 页"
@@ -5547,6 +5601,18 @@ func (msgs Messages) HomeStatsLongestAria(days int, month string) string {
 	return Catalog.Format(msgs.locale, "homeStatsLongestAria", map[string]any{"days": days, "month": month})
 }
 
+// HomeStatsLongestEmptyAria says "最长连续 {count, number, ::group-off} 天"
+// in the language the app shows.
+func HomeStatsLongestEmptyAria(count int) string {
+	return In(i18n.Locale()).HomeStatsLongestEmptyAria(count)
+}
+
+// HomeStatsLongestEmptyAria says "最长连续 {count, number, ::group-off} 天"
+// in the language of msgs.
+func (msgs Messages) HomeStatsLongestEmptyAria(count int) string {
+	return Catalog.Format(msgs.locale, "homeStatsLongestEmptyAria", map[string]any{"count": count})
+}
+
 // HomeStatsMonthAriaLess says "{month} {count, number} 话，比上月同期少 {delta, number} 话"
 // in the language the app shows.
 func HomeStatsMonthAriaLess(month string, count int, delta int) string {
@@ -5675,6 +5741,16 @@ func (msgs Messages) HomeStatsStreak() string {
 	return Catalog.Format(msgs.locale, "homeStatsStreak", nil)
 }
 
+// HomeStatsStreakAria says "连续在读 {count, number, ::group-off} 天"
+// in the language the app shows.
+func HomeStatsStreakAria(count int) string { return In(i18n.Locale()).HomeStatsStreakAria(count) }
+
+// HomeStatsStreakAria says "连续在读 {count, number, ::group-off} 天"
+// in the language of msgs.
+func (msgs Messages) HomeStatsStreakAria(count int) string {
+	return Catalog.Format(msgs.locale, "homeStatsStreakAria", map[string]any{"count": count})
+}
+
 // HomeStatsTodayPrefix says "今天 · "
 // in the language the app shows.
 func HomeStatsTodayPrefix() string { return In(i18n.Locale()).HomeStatsTodayPrefix() }
@@ -5715,6 +5791,16 @@ func (msgs Messages) HomeStatsWeekDone() string {
 	return Catalog.Format(msgs.locale, "homeStatsWeekDone", nil)
 }
 
+// HomeStatsWeekDoneAria says "本周读完 {count, number, ::group-off} 话"
+// in the language the app shows.
+func HomeStatsWeekDoneAria(count int) string { return In(i18n.Locale()).HomeStatsWeekDoneAria(count) }
+
+// HomeStatsWeekDoneAria says "本周读完 {count, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) HomeStatsWeekDoneAria(count int) string {
+	return Catalog.Format(msgs.locale, "homeStatsWeekDoneAria", map[string]any{"count": count})
+}
+
 // HomeStatsWeekRead says "本周读过"
 // in the language the app shows.
 func HomeStatsWeekRead() string { return In(i18n.Locale()).HomeStatsWeekRead() }
@@ -5723,6 +5809,16 @@ func HomeStatsWeekRead() string { return In(i18n.Locale()).HomeStatsWeekRead() }
 // in the language of msgs.
 func (msgs Messages) HomeStatsWeekRead() string {
 	return Catalog.Format(msgs.locale, "homeStatsWeekRead", nil)
+}
+
+// HomeStatsWeekReadAria says "本周读过 {count, number, ::group-off} 部"
+// in the language the app shows.
+func HomeStatsWeekReadAria(count int) string { return In(i18n.Locale()).HomeStatsWeekReadAria(count) }
+
+// HomeStatsWeekReadAria says "本周读过 {count, number, ::group-off} 部"
+// in the language of msgs.
+func (msgs Messages) HomeStatsWeekReadAria(count int) string {
+	return Catalog.Format(msgs.locale, "homeStatsWeekReadAria", map[string]any{"count": count})
 }
 
 // HomeStatsWorkUnit says "{count, plural, other {部}}"
@@ -5743,6 +5839,16 @@ func HomeStatsYearDone() string { return In(i18n.Locale()).HomeStatsYearDone() }
 // in the language of msgs.
 func (msgs Messages) HomeStatsYearDone() string {
 	return Catalog.Format(msgs.locale, "homeStatsYearDone", nil)
+}
+
+// HomeStatsYearDoneAria says "今年读完 {count, number, ::group-off} 话"
+// in the language the app shows.
+func HomeStatsYearDoneAria(count int) string { return In(i18n.Locale()).HomeStatsYearDoneAria(count) }
+
+// HomeStatsYearDoneAria says "今年读完 {count, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) HomeStatsYearDoneAria(count int) string {
+	return Catalog.Format(msgs.locale, "homeStatsYearDoneAria", map[string]any{"count": count})
 }
 
 // HomeStatusCancelled says "已腰斩"
@@ -7193,6 +7299,26 @@ func (msgs Messages) LibraryEmpty() string {
 	return Catalog.Format(msgs.locale, "libraryEmpty", nil)
 }
 
+// LibraryErrorMissingMarks says "服务端未返回标记"
+// in the language the app shows.
+func LibraryErrorMissingMarks() string { return In(i18n.Locale()).LibraryErrorMissingMarks() }
+
+// LibraryErrorMissingMarks says "服务端未返回标记"
+// in the language of msgs.
+func (msgs Messages) LibraryErrorMissingMarks() string {
+	return Catalog.Format(msgs.locale, "libraryErrorMissingMarks", nil)
+}
+
+// LibraryErrorNoMarkUser says "还没取得当前账号，无法保存标记"
+// in the language the app shows.
+func LibraryErrorNoMarkUser() string { return In(i18n.Locale()).LibraryErrorNoMarkUser() }
+
+// LibraryErrorNoMarkUser says "还没取得当前账号，无法保存标记"
+// in the language of msgs.
+func (msgs Messages) LibraryErrorNoMarkUser() string {
+	return Catalog.Format(msgs.locale, "libraryErrorNoMarkUser", nil)
+}
+
 // LibraryErrorSeparator says "；"
 // in the language the app shows.
 func LibraryErrorSeparator() string { return In(i18n.Locale()).LibraryErrorSeparator() }
@@ -7517,6 +7643,206 @@ func LibraryFinished() string { return In(i18n.Locale()).LibraryFinished() }
 // in the language of msgs.
 func (msgs Messages) LibraryFinished() string {
 	return Catalog.Format(msgs.locale, "libraryFinished", nil)
+}
+
+// LibraryGenreAction says "动作"
+// in the language the app shows.
+func LibraryGenreAction() string { return In(i18n.Locale()).LibraryGenreAction() }
+
+// LibraryGenreAction says "动作"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreAction() string {
+	return Catalog.Format(msgs.locale, "libraryGenreAction", nil)
+}
+
+// LibraryGenreAdventure says "冒险"
+// in the language the app shows.
+func LibraryGenreAdventure() string { return In(i18n.Locale()).LibraryGenreAdventure() }
+
+// LibraryGenreAdventure says "冒险"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreAdventure() string {
+	return Catalog.Format(msgs.locale, "libraryGenreAdventure", nil)
+}
+
+// LibraryGenreBoysLove says "耽美"
+// in the language the app shows.
+func LibraryGenreBoysLove() string { return In(i18n.Locale()).LibraryGenreBoysLove() }
+
+// LibraryGenreBoysLove says "耽美"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreBoysLove() string {
+	return Catalog.Format(msgs.locale, "libraryGenreBoysLove", nil)
+}
+
+// LibraryGenreComedy says "喜剧"
+// in the language the app shows.
+func LibraryGenreComedy() string { return In(i18n.Locale()).LibraryGenreComedy() }
+
+// LibraryGenreComedy says "喜剧"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreComedy() string {
+	return Catalog.Format(msgs.locale, "libraryGenreComedy", nil)
+}
+
+// LibraryGenreCooking says "美食"
+// in the language the app shows.
+func LibraryGenreCooking() string { return In(i18n.Locale()).LibraryGenreCooking() }
+
+// LibraryGenreCooking says "美食"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreCooking() string {
+	return Catalog.Format(msgs.locale, "libraryGenreCooking", nil)
+}
+
+// LibraryGenreDrama says "剧情"
+// in the language the app shows.
+func LibraryGenreDrama() string { return In(i18n.Locale()).LibraryGenreDrama() }
+
+// LibraryGenreDrama says "剧情"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreDrama() string {
+	return Catalog.Format(msgs.locale, "libraryGenreDrama", nil)
+}
+
+// LibraryGenreFantasy says "奇幻"
+// in the language the app shows.
+func LibraryGenreFantasy() string { return In(i18n.Locale()).LibraryGenreFantasy() }
+
+// LibraryGenreFantasy says "奇幻"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreFantasy() string {
+	return Catalog.Format(msgs.locale, "libraryGenreFantasy", nil)
+}
+
+// LibraryGenreGirlsLove says "百合"
+// in the language the app shows.
+func LibraryGenreGirlsLove() string { return In(i18n.Locale()).LibraryGenreGirlsLove() }
+
+// LibraryGenreGirlsLove says "百合"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreGirlsLove() string {
+	return Catalog.Format(msgs.locale, "libraryGenreGirlsLove", nil)
+}
+
+// LibraryGenreHealing says "治愈"
+// in the language the app shows.
+func LibraryGenreHealing() string { return In(i18n.Locale()).LibraryGenreHealing() }
+
+// LibraryGenreHealing says "治愈"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreHealing() string {
+	return Catalog.Format(msgs.locale, "libraryGenreHealing", nil)
+}
+
+// LibraryGenreHistorical says "历史"
+// in the language the app shows.
+func LibraryGenreHistorical() string { return In(i18n.Locale()).LibraryGenreHistorical() }
+
+// LibraryGenreHistorical says "历史"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreHistorical() string {
+	return Catalog.Format(msgs.locale, "libraryGenreHistorical", nil)
+}
+
+// LibraryGenreHorror says "恐怖"
+// in the language the app shows.
+func LibraryGenreHorror() string { return In(i18n.Locale()).LibraryGenreHorror() }
+
+// LibraryGenreHorror says "恐怖"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreHorror() string {
+	return Catalog.Format(msgs.locale, "libraryGenreHorror", nil)
+}
+
+// LibraryGenreIsekai says "异世界"
+// in the language the app shows.
+func LibraryGenreIsekai() string { return In(i18n.Locale()).LibraryGenreIsekai() }
+
+// LibraryGenreIsekai says "异世界"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreIsekai() string {
+	return Catalog.Format(msgs.locale, "libraryGenreIsekai", nil)
+}
+
+// LibraryGenreMusic says "音乐"
+// in the language the app shows.
+func LibraryGenreMusic() string { return In(i18n.Locale()).LibraryGenreMusic() }
+
+// LibraryGenreMusic says "音乐"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreMusic() string {
+	return Catalog.Format(msgs.locale, "libraryGenreMusic", nil)
+}
+
+// LibraryGenreMystery says "悬疑"
+// in the language the app shows.
+func LibraryGenreMystery() string { return In(i18n.Locale()).LibraryGenreMystery() }
+
+// LibraryGenreMystery says "悬疑"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreMystery() string {
+	return Catalog.Format(msgs.locale, "libraryGenreMystery", nil)
+}
+
+// LibraryGenrePsychological says "心理"
+// in the language the app shows.
+func LibraryGenrePsychological() string { return In(i18n.Locale()).LibraryGenrePsychological() }
+
+// LibraryGenrePsychological says "心理"
+// in the language of msgs.
+func (msgs Messages) LibraryGenrePsychological() string {
+	return Catalog.Format(msgs.locale, "libraryGenrePsychological", nil)
+}
+
+// LibraryGenreRomance says "恋爱"
+// in the language the app shows.
+func LibraryGenreRomance() string { return In(i18n.Locale()).LibraryGenreRomance() }
+
+// LibraryGenreRomance says "恋爱"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreRomance() string {
+	return Catalog.Format(msgs.locale, "libraryGenreRomance", nil)
+}
+
+// LibraryGenreSchoolLife says "校园"
+// in the language the app shows.
+func LibraryGenreSchoolLife() string { return In(i18n.Locale()).LibraryGenreSchoolLife() }
+
+// LibraryGenreSchoolLife says "校园"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreSchoolLife() string {
+	return Catalog.Format(msgs.locale, "libraryGenreSchoolLife", nil)
+}
+
+// LibraryGenreScienceFiction says "科幻"
+// in the language the app shows.
+func LibraryGenreScienceFiction() string { return In(i18n.Locale()).LibraryGenreScienceFiction() }
+
+// LibraryGenreScienceFiction says "科幻"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreScienceFiction() string {
+	return Catalog.Format(msgs.locale, "libraryGenreScienceFiction", nil)
+}
+
+// LibraryGenreSliceOfLife says "日常"
+// in the language the app shows.
+func LibraryGenreSliceOfLife() string { return In(i18n.Locale()).LibraryGenreSliceOfLife() }
+
+// LibraryGenreSliceOfLife says "日常"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreSliceOfLife() string {
+	return Catalog.Format(msgs.locale, "libraryGenreSliceOfLife", nil)
+}
+
+// LibraryGenreSports says "运动"
+// in the language the app shows.
+func LibraryGenreSports() string { return In(i18n.Locale()).LibraryGenreSports() }
+
+// LibraryGenreSports says "运动"
+// in the language of msgs.
+func (msgs Messages) LibraryGenreSports() string {
+	return Catalog.Format(msgs.locale, "libraryGenreSports", nil)
 }
 
 // LibraryHideNSFW says "隐藏 NSFW 内容"
@@ -10473,6 +10799,36 @@ func (msgs Messages) OfflineShelfTitle() string {
 	return Catalog.Format(msgs.locale, "offlineShelfTitle", nil)
 }
 
+// OfflineSizeGB says "{size} GB"
+// in the language the app shows.
+func OfflineSizeGB(size string) string { return In(i18n.Locale()).OfflineSizeGB(size) }
+
+// OfflineSizeGB says "{size} GB"
+// in the language of msgs.
+func (msgs Messages) OfflineSizeGB(size string) string {
+	return Catalog.Format(msgs.locale, "offlineSizeGB", map[string]any{"size": size})
+}
+
+// OfflineSizeMB says "{size} MB"
+// in the language the app shows.
+func OfflineSizeMB(size string) string { return In(i18n.Locale()).OfflineSizeMB(size) }
+
+// OfflineSizeMB says "{size} MB"
+// in the language of msgs.
+func (msgs Messages) OfflineSizeMB(size string) string {
+	return Catalog.Format(msgs.locale, "offlineSizeMB", map[string]any{"size": size})
+}
+
+// OfflineSizeUnderMB says "不到 1 MB"
+// in the language the app shows.
+func OfflineSizeUnderMB() string { return In(i18n.Locale()).OfflineSizeUnderMB() }
+
+// OfflineSizeUnderMB says "不到 1 MB"
+// in the language of msgs.
+func (msgs Messages) OfflineSizeUnderMB() string {
+	return Catalog.Format(msgs.locale, "offlineSizeUnderMB", nil)
+}
+
 // OfflineStorageFull says "本机离线空间到上限了，读完的也删光了；到设置 › …"
 // in the language the app shows.
 func OfflineStorageFull() string { return In(i18n.Locale()).OfflineStorageFull() }
@@ -10481,6 +10837,90 @@ func OfflineStorageFull() string { return In(i18n.Locale()).OfflineStorageFull()
 // in the language of msgs.
 func (msgs Messages) OfflineStorageFull() string {
 	return Catalog.Format(msgs.locale, "offlineStorageFull", nil)
+}
+
+// OfflineStoreChapterNotListed says "清单里没有这一话"
+// in the language the app shows.
+func OfflineStoreChapterNotListed() string { return In(i18n.Locale()).OfflineStoreChapterNotListed() }
+
+// OfflineStoreChapterNotListed says "清单里没有这一话"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreChapterNotListed() string {
+	return Catalog.Format(msgs.locale, "offlineStoreChapterNotListed", nil)
+}
+
+// OfflineStoreChapterNotSaved says "这一话没有存到本机"
+// in the language the app shows.
+func OfflineStoreChapterNotSaved() string { return In(i18n.Locale()).OfflineStoreChapterNotSaved() }
+
+// OfflineStoreChapterNotSaved says "这一话没有存到本机"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreChapterNotSaved() string {
+	return Catalog.Format(msgs.locale, "offlineStoreChapterNotSaved", nil)
+}
+
+// OfflineStoreEmptyPage says "页面是空的"
+// in the language the app shows.
+func OfflineStoreEmptyPage() string { return In(i18n.Locale()).OfflineStoreEmptyPage() }
+
+// OfflineStoreEmptyPage says "页面是空的"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreEmptyPage() string {
+	return Catalog.Format(msgs.locale, "offlineStoreEmptyPage", nil)
+}
+
+// OfflineStoreIndexDecodeFailed says "离线清单读不出：{detail}"
+// in the language the app shows.
+func OfflineStoreIndexDecodeFailed(detail string) string {
+	return In(i18n.Locale()).OfflineStoreIndexDecodeFailed(detail)
+}
+
+// OfflineStoreIndexDecodeFailed says "离线清单读不出：{detail}"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreIndexDecodeFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "offlineStoreIndexDecodeFailed", map[string]any{"detail": detail})
+}
+
+// OfflineStoreMangaNotListed says "清单里没有这部作品"
+// in the language the app shows.
+func OfflineStoreMangaNotListed() string { return In(i18n.Locale()).OfflineStoreMangaNotListed() }
+
+// OfflineStoreMangaNotListed says "清单里没有这部作品"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreMangaNotListed() string {
+	return Catalog.Format(msgs.locale, "offlineStoreMangaNotListed", nil)
+}
+
+// OfflineStoreMoveIntoSelf says "不能搬到离线目录自己里面"
+// in the language the app shows.
+func OfflineStoreMoveIntoSelf() string { return In(i18n.Locale()).OfflineStoreMoveIntoSelf() }
+
+// OfflineStoreMoveIntoSelf says "不能搬到离线目录自己里面"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreMoveIntoSelf() string {
+	return Catalog.Format(msgs.locale, "offlineStoreMoveIntoSelf", nil)
+}
+
+// OfflineStoreMoveTargetOccupied says "那个文件夹里已经有离线内容了"
+// in the language the app shows.
+func OfflineStoreMoveTargetOccupied() string {
+	return In(i18n.Locale()).OfflineStoreMoveTargetOccupied()
+}
+
+// OfflineStoreMoveTargetOccupied says "那个文件夹里已经有离线内容了"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreMoveTargetOccupied() string {
+	return Catalog.Format(msgs.locale, "offlineStoreMoveTargetOccupied", nil)
+}
+
+// OfflineStoreNoLocation says "没有离线保存位置"
+// in the language the app shows.
+func OfflineStoreNoLocation() string { return In(i18n.Locale()).OfflineStoreNoLocation() }
+
+// OfflineStoreNoLocation says "没有离线保存位置"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreNoLocation() string {
+	return Catalog.Format(msgs.locale, "offlineStoreNoLocation", nil)
 }
 
 // OfflineWorkLabel says "{title}，{count, plural, other {本机 # 话}}"
@@ -12325,6 +12765,324 @@ func (msgs Messages) SettingsBackupDownload() string {
 	return Catalog.Format(msgs.locale, "settingsBackupDownload", nil)
 }
 
+// SettingsBackupErrorChanged says "备份文件在校验后发生了变化"
+// in the language the app shows.
+func SettingsBackupErrorChanged() string { return In(i18n.Locale()).SettingsBackupErrorChanged() }
+
+// SettingsBackupErrorChanged says "备份文件在校验后发生了变化"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorChanged() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorChanged", nil)
+}
+
+// SettingsBackupErrorConfirmation says "恢复备份前需要确认本次校验结果"
+// in the language the app shows.
+func SettingsBackupErrorConfirmation() string {
+	return In(i18n.Locale()).SettingsBackupErrorConfirmation()
+}
+
+// SettingsBackupErrorConfirmation says "恢复备份前需要确认本次校验结果"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorConfirmation() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorConfirmation", nil)
+}
+
+// SettingsBackupErrorCrossOrigin says "备份地址不属于当前服务端"
+// in the language the app shows.
+func SettingsBackupErrorCrossOrigin() string {
+	return In(i18n.Locale()).SettingsBackupErrorCrossOrigin()
+}
+
+// SettingsBackupErrorCrossOrigin says "备份地址不属于当前服务端"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorCrossOrigin() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorCrossOrigin", nil)
+}
+
+// SettingsBackupErrorDownloadFailed says "下载备份失败"
+// in the language the app shows.
+func SettingsBackupErrorDownloadFailed() string {
+	return In(i18n.Locale()).SettingsBackupErrorDownloadFailed()
+}
+
+// SettingsBackupErrorDownloadFailed says "下载备份失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorDownloadFailed() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorDownloadFailed", nil)
+}
+
+// SettingsBackupErrorDownloadWrite says "写入备份文件失败"
+// in the language the app shows.
+func SettingsBackupErrorDownloadWrite() string {
+	return In(i18n.Locale()).SettingsBackupErrorDownloadWrite()
+}
+
+// SettingsBackupErrorDownloadWrite says "写入备份文件失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorDownloadWrite() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorDownloadWrite", nil)
+}
+
+// SettingsBackupErrorEmpty says "备份文件为空"
+// in the language the app shows.
+func SettingsBackupErrorEmpty() string { return In(i18n.Locale()).SettingsBackupErrorEmpty() }
+
+// SettingsBackupErrorEmpty says "备份文件为空"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorEmpty", nil)
+}
+
+// SettingsBackupErrorInvalidPatch says "自动备份设置无效"
+// in the language the app shows.
+func SettingsBackupErrorInvalidPatch() string {
+	return In(i18n.Locale()).SettingsBackupErrorInvalidPatch()
+}
+
+// SettingsBackupErrorInvalidPatch says "自动备份设置无效"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorInvalidPatch() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorInvalidPatch", nil)
+}
+
+// SettingsBackupErrorLegacyUserSwitch says "旧版服务端不支持恢复个人设置"
+// in the language the app shows.
+func SettingsBackupErrorLegacyUserSwitch() string {
+	return In(i18n.Locale()).SettingsBackupErrorLegacyUserSwitch()
+}
+
+// SettingsBackupErrorLegacyUserSwitch says "旧版服务端不支持恢复个人设置"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorLegacyUserSwitch() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorLegacyUserSwitch", nil)
+}
+
+// SettingsBackupErrorNoChanges says "没有要保存的自动备份设置"
+// in the language the app shows.
+func SettingsBackupErrorNoChanges() string { return In(i18n.Locale()).SettingsBackupErrorNoChanges() }
+
+// SettingsBackupErrorNoChanges says "没有要保存的自动备份设置"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorNoChanges() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorNoChanges", nil)
+}
+
+// SettingsBackupErrorNoSession says "备份功能需要已连接的会话"
+// in the language the app shows.
+func SettingsBackupErrorNoSession() string { return In(i18n.Locale()).SettingsBackupErrorNoSession() }
+
+// SettingsBackupErrorNoSession says "备份功能需要已连接的会话"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorNoSession() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorNoSession", nil)
+}
+
+// SettingsBackupErrorNotConfirmed says "服务端未确认自动备份设置已保存"
+// in the language the app shows.
+func SettingsBackupErrorNotConfirmed() string {
+	return In(i18n.Locale()).SettingsBackupErrorNotConfirmed()
+}
+
+// SettingsBackupErrorNotConfirmed says "服务端未确认自动备份设置已保存"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorNotConfirmed() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorNotConfirmed", nil)
+}
+
+// SettingsBackupErrorPermission says "当前账号没有管理服务端设置的权限"
+// in the language the app shows.
+func SettingsBackupErrorPermission() string { return In(i18n.Locale()).SettingsBackupErrorPermission() }
+
+// SettingsBackupErrorPermission says "当前账号没有管理服务端设置的权限"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorPermission() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorPermission", nil)
+}
+
+// SettingsBackupErrorRequestFailed says "备份服务端请求失败"
+// in the language the app shows.
+func SettingsBackupErrorRequestFailed() string {
+	return In(i18n.Locale()).SettingsBackupErrorRequestFailed()
+}
+
+// SettingsBackupErrorRequestFailed says "备份服务端请求失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorRequestFailed() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorRequestFailed", nil)
+}
+
+// SettingsBackupErrorResponseTooLarge says "备份服务端响应过大"
+// in the language the app shows.
+func SettingsBackupErrorResponseTooLarge() string {
+	return In(i18n.Locale()).SettingsBackupErrorResponseTooLarge()
+}
+
+// SettingsBackupErrorResponseTooLarge says "备份服务端响应过大"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorResponseTooLarge() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorResponseTooLarge", nil)
+}
+
+// SettingsBackupErrorRestoreFailed says "开始恢复备份失败"
+// in the language the app shows.
+func SettingsBackupErrorRestoreFailed() string {
+	return In(i18n.Locale()).SettingsBackupErrorRestoreFailed()
+}
+
+// SettingsBackupErrorRestoreFailed says "开始恢复备份失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorRestoreFailed() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorRestoreFailed", nil)
+}
+
+// SettingsBackupErrorRestoreResult says "恢复任务响应不完整"
+// in the language the app shows.
+func SettingsBackupErrorRestoreResult() string {
+	return In(i18n.Locale()).SettingsBackupErrorRestoreResult()
+}
+
+// SettingsBackupErrorRestoreResult says "恢复任务响应不完整"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorRestoreResult() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorRestoreResult", nil)
+}
+
+// SettingsBackupErrorRestoreState says "服务端返回了未知的恢复状态"
+// in the language the app shows.
+func SettingsBackupErrorRestoreState() string {
+	return In(i18n.Locale()).SettingsBackupErrorRestoreState()
+}
+
+// SettingsBackupErrorRestoreState says "服务端返回了未知的恢复状态"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorRestoreState() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorRestoreState", nil)
+}
+
+// SettingsBackupErrorRestoreStatus says "读取恢复进度失败"
+// in the language the app shows.
+func SettingsBackupErrorRestoreStatus() string {
+	return In(i18n.Locale()).SettingsBackupErrorRestoreStatus()
+}
+
+// SettingsBackupErrorRestoreStatus says "读取恢复进度失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorRestoreStatus() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorRestoreStatus", nil)
+}
+
+// SettingsBackupErrorSessionChanged says "连接会话已变化，请重新校验备份"
+// in the language the app shows.
+func SettingsBackupErrorSessionChanged() string {
+	return In(i18n.Locale()).SettingsBackupErrorSessionChanged()
+}
+
+// SettingsBackupErrorSessionChanged says "连接会话已变化，请重新校验备份"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorSessionChanged() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorSessionChanged", nil)
+}
+
+// SettingsBackupErrorSettings says "读取自动备份设置失败"
+// in the language the app shows.
+func SettingsBackupErrorSettings() string { return In(i18n.Locale()).SettingsBackupErrorSettings() }
+
+// SettingsBackupErrorSettings says "读取自动备份设置失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorSettings() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorSettings", nil)
+}
+
+// SettingsBackupErrorSettingsAccess says "读取备份设置权限失败"
+// in the language the app shows.
+func SettingsBackupErrorSettingsAccess() string {
+	return In(i18n.Locale()).SettingsBackupErrorSettingsAccess()
+}
+
+// SettingsBackupErrorSettingsAccess says "读取备份设置权限失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorSettingsAccess() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorSettingsAccess", nil)
+}
+
+// SettingsBackupErrorSettingsChanged says "备份设置权限或账号已变化，请重新载入"
+// in the language the app shows.
+func SettingsBackupErrorSettingsChanged() string {
+	return In(i18n.Locale()).SettingsBackupErrorSettingsChanged()
+}
+
+// SettingsBackupErrorSettingsChanged says "备份设置权限或账号已变化，请重新载入"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorSettingsChanged() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorSettingsChanged", nil)
+}
+
+// SettingsBackupErrorTooLarge says "备份文件超过大小上限"
+// in the language the app shows.
+func SettingsBackupErrorTooLarge() string { return In(i18n.Locale()).SettingsBackupErrorTooLarge() }
+
+// SettingsBackupErrorTooLarge says "备份文件超过大小上限"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorTooLarge() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorTooLarge", nil)
+}
+
+// SettingsBackupErrorURL says "服务端返回的备份地址无效"
+// in the language the app shows.
+func SettingsBackupErrorURL() string { return In(i18n.Locale()).SettingsBackupErrorURL() }
+
+// SettingsBackupErrorURL says "服务端返回的备份地址无效"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorURL() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorURL", nil)
+}
+
+// SettingsBackupErrorUploadFailed says "上传备份失败"
+// in the language the app shows.
+func SettingsBackupErrorUploadFailed() string {
+	return In(i18n.Locale()).SettingsBackupErrorUploadFailed()
+}
+
+// SettingsBackupErrorUploadFailed says "上传备份失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorUploadFailed() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorUploadFailed", nil)
+}
+
+// SettingsBackupErrorUploadUnauth says "登录已失效，请重新校验备份"
+// in the language the app shows.
+func SettingsBackupErrorUploadUnauth() string {
+	return In(i18n.Locale()).SettingsBackupErrorUploadUnauth()
+}
+
+// SettingsBackupErrorUploadUnauth says "登录已失效，请重新校验备份"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorUploadUnauth() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorUploadUnauth", nil)
+}
+
+// SettingsBackupErrorValidation says "校验备份失败"
+// in the language the app shows.
+func SettingsBackupErrorValidation() string { return In(i18n.Locale()).SettingsBackupErrorValidation() }
+
+// SettingsBackupErrorValidation says "校验备份失败"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorValidation() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorValidation", nil)
+}
+
+// SettingsBackupErrorValidationResult says "备份校验结果不完整"
+// in the language the app shows.
+func SettingsBackupErrorValidationResult() string {
+	return In(i18n.Locale()).SettingsBackupErrorValidationResult()
+}
+
+// SettingsBackupErrorValidationResult says "备份校验结果不完整"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorValidationResult() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorValidationResult", nil)
+}
+
 // SettingsBackupFailed says "备份失败：{detail}"
 // in the language the app shows.
 func SettingsBackupFailed(detail string) string {
@@ -13629,6 +14387,26 @@ func (msgs Messages) SettingsErrorSyncInvalid() string {
 	return Catalog.Format(msgs.locale, "settingsErrorSyncInvalid", nil)
 }
 
+// SettingsErrorSyncKOConnect says "连接 KOReader 同步账号失败"
+// in the language the app shows.
+func SettingsErrorSyncKOConnect() string { return In(i18n.Locale()).SettingsErrorSyncKOConnect() }
+
+// SettingsErrorSyncKOConnect says "连接 KOReader 同步账号失败"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncKOConnect() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncKOConnect", nil)
+}
+
+// SettingsErrorSyncKODisconnect says "断开 KOReader 同步账号失败"
+// in the language the app shows.
+func SettingsErrorSyncKODisconnect() string { return In(i18n.Locale()).SettingsErrorSyncKODisconnect() }
+
+// SettingsErrorSyncKODisconnect says "断开 KOReader 同步账号失败"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncKODisconnect() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncKODisconnect", nil)
+}
+
 // SettingsErrorSyncKOIncomplete says "KOReader 同步账号信息不完整"
 // in the language the app shows.
 func SettingsErrorSyncKOIncomplete() string { return In(i18n.Locale()).SettingsErrorSyncKOIncomplete() }
@@ -13649,6 +14427,16 @@ func (msgs Messages) SettingsErrorSyncKOLoad() string {
 	return Catalog.Format(msgs.locale, "settingsErrorSyncKOLoad", nil)
 }
 
+// SettingsErrorSyncKOResponse says "KOReader 同步状态响应不完整"
+// in the language the app shows.
+func SettingsErrorSyncKOResponse() string { return In(i18n.Locale()).SettingsErrorSyncKOResponse() }
+
+// SettingsErrorSyncKOResponse says "KOReader 同步状态响应不完整"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncKOResponse() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncKOResponse", nil)
+}
+
 // SettingsErrorSyncLastLoad says "未能载入上次同步状态"
 // in the language the app shows.
 func SettingsErrorSyncLastLoad() string { return In(i18n.Locale()).SettingsErrorSyncLastLoad() }
@@ -13667,6 +14455,74 @@ func SettingsErrorSyncLoad() string { return In(i18n.Locale()).SettingsErrorSync
 // in the language of msgs.
 func (msgs Messages) SettingsErrorSyncLoad() string {
 	return Catalog.Format(msgs.locale, "settingsErrorSyncLoad", nil)
+}
+
+// SettingsErrorSyncSettingsAccountAccess says "同步设置的账号或权限不明确"
+// in the language the app shows.
+func SettingsErrorSyncSettingsAccountAccess() string {
+	return In(i18n.Locale()).SettingsErrorSyncSettingsAccountAccess()
+}
+
+// SettingsErrorSyncSettingsAccountAccess says "同步设置的账号或权限不明确"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncSettingsAccountAccess() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncSettingsAccountAccess", nil)
+}
+
+// SettingsErrorSyncSettingsResponse says "同步设置响应不完整"
+// in the language the app shows.
+func SettingsErrorSyncSettingsResponse() string {
+	return In(i18n.Locale()).SettingsErrorSyncSettingsResponse()
+}
+
+// SettingsErrorSyncSettingsResponse says "同步设置响应不完整"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncSettingsResponse() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncSettingsResponse", nil)
+}
+
+// SettingsErrorSyncSettingsUnconfirmed says "服务端未确认同步设置已保存"
+// in the language the app shows.
+func SettingsErrorSyncSettingsUnconfirmed() string {
+	return In(i18n.Locale()).SettingsErrorSyncSettingsUnconfirmed()
+}
+
+// SettingsErrorSyncSettingsUnconfirmed says "服务端未确认同步设置已保存"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncSettingsUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncSettingsUnconfirmed", nil)
+}
+
+// SettingsErrorSyncSettingsWrite says "保存同步设置失败"
+// in the language the app shows.
+func SettingsErrorSyncSettingsWrite() string {
+	return In(i18n.Locale()).SettingsErrorSyncSettingsWrite()
+}
+
+// SettingsErrorSyncSettingsWrite says "保存同步设置失败"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncSettingsWrite() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncSettingsWrite", nil)
+}
+
+// SettingsErrorSyncTaskResponse says "同步任务响应不完整"
+// in the language the app shows.
+func SettingsErrorSyncTaskResponse() string { return In(i18n.Locale()).SettingsErrorSyncTaskResponse() }
+
+// SettingsErrorSyncTaskResponse says "同步任务响应不完整"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncTaskResponse() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncTaskResponse", nil)
+}
+
+// SettingsErrorSyncTaskStart says "启动同步失败"
+// in the language the app shows.
+func SettingsErrorSyncTaskStart() string { return In(i18n.Locale()).SettingsErrorSyncTaskStart() }
+
+// SettingsErrorSyncTaskStart says "启动同步失败"
+// in the language of msgs.
+func (msgs Messages) SettingsErrorSyncTaskStart() string {
+	return Catalog.Format(msgs.locale, "settingsErrorSyncTaskStart", nil)
 }
 
 // SettingsErrorWithDetail says "保存失败：{detail}"
@@ -16703,18 +17559,6 @@ func (msgs Messages) SettingsSyncLastFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsSyncLastFailed", map[string]any{"detail": detail})
 }
 
-// SettingsSyncLastFailedAt says "上次同步失败 · {date}"
-// in the language the app shows.
-func SettingsSyncLastFailedAt(date string) string {
-	return In(i18n.Locale()).SettingsSyncLastFailedAt(date)
-}
-
-// SettingsSyncLastFailedAt says "上次同步失败 · {date}"
-// in the language of msgs.
-func (msgs Messages) SettingsSyncLastFailedAt(date string) string {
-	return Catalog.Format(msgs.locale, "settingsSyncLastFailedAt", map[string]any{"date": date})
-}
-
 // SettingsSyncLastSuccess says "上次同步：成功 · {date}"
 // in the language the app shows.
 func SettingsSyncLastSuccess(date string) string {
@@ -16785,6 +17629,16 @@ func SettingsSyncRestoring() string { return In(i18n.Locale()).SettingsSyncResto
 // in the language of msgs.
 func (msgs Messages) SettingsSyncRestoring() string {
 	return Catalog.Format(msgs.locale, "settingsSyncRestoring", nil)
+}
+
+// SettingsSyncRetryFailure says "同步失败，请稍后重试"
+// in the language the app shows.
+func SettingsSyncRetryFailure() string { return In(i18n.Locale()).SettingsSyncRetryFailure() }
+
+// SettingsSyncRetryFailure says "同步失败，请稍后重试"
+// in the language of msgs.
+func (msgs Messages) SettingsSyncRetryFailure() string {
+	return Catalog.Format(msgs.locale, "settingsSyncRetryFailure", nil)
 }
 
 // SettingsSyncServerAddress says "服务地址"
@@ -17597,6 +18451,18 @@ func (msgs Messages) TrackingConfirmUnbind(service string) string {
 	return Catalog.Format(msgs.locale, "trackingConfirmUnbind", map[string]any{"service": service})
 }
 
+// TrackingCountThousands says "{count}k"
+// in the language the app shows.
+func TrackingCountThousands(count string) string {
+	return In(i18n.Locale()).TrackingCountThousands(count)
+}
+
+// TrackingCountThousands says "{count}k"
+// in the language of msgs.
+func (msgs Messages) TrackingCountThousands(count string) string {
+	return Catalog.Format(msgs.locale, "trackingCountThousands", map[string]any{"count": count})
+}
+
 // TrackingCounter says "{chapter} 话"
 // in the language the app shows.
 func TrackingCounter(chapter string) string { return In(i18n.Locale()).TrackingCounter(chapter) }
@@ -17723,6 +18589,102 @@ func TrackingErrorActionUnconfirmed() string {
 // in the language of msgs.
 func (msgs Messages) TrackingErrorActionUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "trackingErrorActionUnconfirmed", nil)
+}
+
+// TrackingErrorBgmCache says "Bangumi 缓存读写失败"
+// in the language the app shows.
+func TrackingErrorBgmCache() string { return In(i18n.Locale()).TrackingErrorBgmCache() }
+
+// TrackingErrorBgmCache says "Bangumi 缓存读写失败"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmCache() string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmCache", nil)
+}
+
+// TrackingErrorBgmHTTP says "Bangumi HTTP 状态 {status}"
+// in the language the app shows.
+func TrackingErrorBgmHTTP(status string) string {
+	return In(i18n.Locale()).TrackingErrorBgmHTTP(status)
+}
+
+// TrackingErrorBgmHTTP says "Bangumi HTTP 状态 {status}"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmHTTP(status string) string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmHTTP", map[string]any{"status": status})
+}
+
+// TrackingErrorBgmInput says "Bangumi 输入无效"
+// in the language the app shows.
+func TrackingErrorBgmInput() string { return In(i18n.Locale()).TrackingErrorBgmInput() }
+
+// TrackingErrorBgmInput says "Bangumi 输入无效"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmInput() string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmInput", nil)
+}
+
+// TrackingErrorBgmMissing says "Bangumi 条目暂不可公开访问"
+// in the language the app shows.
+func TrackingErrorBgmMissing() string { return In(i18n.Locale()).TrackingErrorBgmMissing() }
+
+// TrackingErrorBgmMissing says "Bangumi 条目暂不可公开访问"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmMissing() string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmMissing", nil)
+}
+
+// TrackingErrorBgmRateLimit says "Bangumi 请求被限流"
+// in the language the app shows.
+func TrackingErrorBgmRateLimit() string { return In(i18n.Locale()).TrackingErrorBgmRateLimit() }
+
+// TrackingErrorBgmRateLimit says "Bangumi 请求被限流"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmRateLimit() string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmRateLimit", nil)
+}
+
+// TrackingErrorBgmRequest says "Bangumi 请求失败: {detail}"
+// in the language the app shows.
+func TrackingErrorBgmRequest(detail string) string {
+	return In(i18n.Locale()).TrackingErrorBgmRequest(detail)
+}
+
+// TrackingErrorBgmRequest says "Bangumi 请求失败: {detail}"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmRequest(detail string) string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmRequest", map[string]any{"detail": detail})
+}
+
+// TrackingErrorBgmResponse says "Bangumi 响应无效"
+// in the language the app shows.
+func TrackingErrorBgmResponse() string { return In(i18n.Locale()).TrackingErrorBgmResponse() }
+
+// TrackingErrorBgmResponse says "Bangumi 响应无效"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmResponse() string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmResponse", nil)
+}
+
+// TrackingErrorBgmResponseRead says "Bangumi 读取响应失败: {detail}"
+// in the language the app shows.
+func TrackingErrorBgmResponseRead(detail string) string {
+	return In(i18n.Locale()).TrackingErrorBgmResponseRead(detail)
+}
+
+// TrackingErrorBgmResponseRead says "Bangumi 读取响应失败: {detail}"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmResponseRead(detail string) string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmResponseRead", map[string]any{"detail": detail})
+}
+
+// TrackingErrorBgmResponseSize says "Bangumi 响应过大"
+// in the language the app shows.
+func TrackingErrorBgmResponseSize() string { return In(i18n.Locale()).TrackingErrorBgmResponseSize() }
+
+// TrackingErrorBgmResponseSize says "Bangumi 响应过大"
+// in the language of msgs.
+func (msgs Messages) TrackingErrorBgmResponseSize() string {
+	return Catalog.Format(msgs.locale, "trackingErrorBgmResponseSize", nil)
 }
 
 // TrackingErrorDatesUnsupported says "该网站不支持阅读日期"
@@ -18317,6 +19279,18 @@ func TrackingRatingsShort(count string) string { return In(i18n.Locale()).Tracki
 // in the language of msgs.
 func (msgs Messages) TrackingRatingsShort(count string) string {
 	return Catalog.Format(msgs.locale, "trackingRatingsShort", map[string]any{"count": count})
+}
+
+// TrackingRatingsShortCount says "{count, number, ::group-off} 人"
+// in the language the app shows.
+func TrackingRatingsShortCount(count int) string {
+	return In(i18n.Locale()).TrackingRatingsShortCount(count)
+}
+
+// TrackingRatingsShortCount says "{count, number, ::group-off} 人"
+// in the language of msgs.
+func (msgs Messages) TrackingRatingsShortCount(count int) string {
+	return Catalog.Format(msgs.locale, "trackingRatingsShortCount", map[string]any{"count": count})
 }
 
 // TrackingReadTo says "读到 {chapter} 话"

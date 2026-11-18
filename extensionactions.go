@@ -129,7 +129,7 @@ func (b *browse) setSources(r *api.SourcesResponse, err error, ms ...locales.Mes
 	}
 	b.srcState = loadState{loaded: err == nil}
 	if err != nil {
-		b.srcState.err = m.BrowseSourcesLoadFailed(err.Error())
+		b.srcState.err = m.BrowseSourcesLoadFailed(errorDetail(m, err))
 		return
 	}
 	b.sources = nil
@@ -148,7 +148,7 @@ func (b *browse) setExtensions(r *api.ExtensionsResponse, err error, ms ...local
 	}
 	b.extState = loadState{loaded: err == nil}
 	if err != nil {
-		b.extState.err = m.BrowseExtensionsLoadFailed(err.Error())
+		b.extState.err = m.BrowseExtensionsLoadFailed(errorDetail(m, err))
 		return
 	}
 	b.exts = nil

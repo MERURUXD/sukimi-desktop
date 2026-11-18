@@ -198,7 +198,9 @@ func (a *app) syncTrackProgressMany(ids []int) {
 		return func() {
 			t.discovering--
 			if err != nil {
-				t.message = a.messages().TrackingAutoSyncError(errorDetail(a.messages(), err))
+				t.problem = catalogErrorWithCause{func(m locales.Messages) string {
+					return m.TrackingAutoSyncError(errorDetail(m, err))
+				}, err}
 			} else {
 				seen := map[int]bool{}
 				for _, record := range r.TrackRecords.Nodes {

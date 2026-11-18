@@ -97,7 +97,7 @@ func (a *app) loadDownloads() {
 				return
 			}
 			if err != nil {
-				q.err = err.Error()
+				q.err = errorDetail(a.messages(), err)
 			} else {
 				a.applyDownloads(q, r)
 			}

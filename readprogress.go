@@ -75,7 +75,7 @@ func (a *app) progress() *progress.Syncer {
 }
 
 func (a *app) progressFailed(err error) {
-	msg := a.messages().ReaderProgressSaveFailed(err.Error())
+	msg := a.messages().ReaderProgressSaveFailed(errorDetail(a.messages(), err))
 	if a.reader != nil {
 		a.reader.notice = msg
 	} else {
@@ -287,7 +287,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 	}
 	a.markChapterIDs(ids, read, func(err error) {
 		if a.detail == d {
-			a.message = a.messages().ReaderMarkFailed(err.Error())
+			a.message = a.messages().ReaderMarkFailed(errorDetail(a.messages(), err))
 		}
 	})
 }

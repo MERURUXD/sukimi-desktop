@@ -1,7 +1,7 @@
 package main
 
 import (
-	"strconv"
+	"errors"
 	"strings"
 	"time"
 
@@ -30,6 +30,14 @@ func homeAgo(m locales.Messages, at, now int64) string {
 		return m.HomeMonthsAgo(int(days / 30))
 	}
 	return m.HomeYearsAgo(int(days / 365))
+}
+
+func homeAlsoReadingProgress(m locales.Messages, r homeRead, now int64) string {
+	next := ""
+	if r.Target.Next {
+		next = "next"
+	}
+	return m.HomeAlsoReadingProgress(next, r.Target.Chapter.Name, homeAgo(m, r.at, now))
 }
 
 func homeDateLong(m locales.Messages, date time.Time) string {
@@ -252,10 +260,6 @@ func homeStatsDayUnit(m locales.Messages, count int) string {
 	return m.HomeStatsDayUnit(count)
 }
 
-func homeStatsFigureAria(m locales.Messages, label string, count int, unit string) string {
-	return label + " " + strconv.Itoa(count) + " " + unit
-}
-
 func homeStatsMonthChip(m locales.Messages, delta int) string {
 	switch {
 	case delta > 0:
@@ -278,16 +282,16 @@ func homeStatsMonthAria(m locales.Messages, month string, count, delta int) stri
 	}
 }
 
-func homeStatsErrorMessage(m locales.Messages, err string) string {
-	if err == errStatsIncomplete.Error() {
+func homeStatsErrorMessage(m locales.Messages, err error) string {
+	if errors.Is(err, errStatsIncomplete) {
 		return m.HomeStatsIncomplete()
 	}
-	return m.HomeStatsLoadFailed(err)
+	return m.HomeStatsLoadFailed(errorDetail(m, err))
 }
 
-func homeWeekErrorMessage(m locales.Messages, err string) string {
-	if err == errWeekIncomplete.Error() {
+func homeWeekErrorMessage(m locales.Messages, err error) string {
+	if errors.Is(err, errWeekIncomplete) {
 		return m.HomeWeekIncomplete()
 	}
-	return m.HomeWeekLoadFailed(err)
+	return m.HomeWeekLoadFailed(errorDetail(m, err))
 }

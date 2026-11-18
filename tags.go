@@ -37,13 +37,26 @@ func (a *app) shownTags(id int, genre []string) []string {
 // 将可见来源标签与自建标签（含归一名称）写入 search；隐藏来源标签不参与。
 func (a *app) indexTags() {
 	edits := a.tagEdits()
-	// 稍后再看里不在书库的那几部也用同一套搜索和筛选
-	for _, m := range append(slices.Clone(a.mangas), a.laterList.items...) {
+	index := func(m *manga) []string {
 		e := edits[m.id]
-		parts := append([]string{m.title, m.author, m.sourceName}, marks.TagsOf(m.genre, e)...)
+		originals := marks.TagsOf(m.genre, e)
+		parts := append([]string{m.title, m.author, m.sourceName}, originals...)
 		m.filterTags = marks.FilterTags(m.genre, e)
 		parts = append(parts, m.filterTags...)
 		m.search = strings.ToLower(strings.Join(parts, "\n"))
+		return originals
+	}
+	a.tagOriginals = make(map[string]bool)
+	for _, m := range a.mangas {
+		for _, name := range index(m) {
+			if shelfGenreMessages[name] != nil {
+				a.tagOriginals[name] = true
+			}
+		}
+	}
+	// 稍后再看里不在书库的那几部也用同一套搜索和筛选
+	for _, m := range a.laterList.items {
+		index(m)
 	}
 	a.libraryRev++
 }
@@ -138,7 +151,7 @@ func (a *app) flushTags() {
 				m.wrote[key] = m.seq
 			}
 			if err != nil {
-				a.message = a.messages().LibrarySaveTagsFailed(err.Error())
+				a.message = a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err))
 				a.loadMarks(marks.Tags)
 			}
 			a.flushTags()

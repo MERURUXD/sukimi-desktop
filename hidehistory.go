@@ -38,7 +38,7 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 		return func() {
 			h.hiding = false
 			if err != nil {
-				a.message = a.messages().HistoryHideFailed(err.Error())
+				a.message = a.messages().HistoryHideFailed(errorDetail(a.messages(), err))
 				return
 			}
 			// 刷新以包含刚保存的元数据，并作废在途翻页请求。

@@ -239,25 +239,36 @@ func (a *app) lookSettings(c *ui.Context) {
 	a.nsfwSettings(c)
 }
 
-// readerKeys 是阅读器里的操作，照 reader.go 实际接的输入列，没接的不写。
+type shortcutText func(locales.Messages) string
+
+func shortcutKey(key string) shortcutText {
+	return func(locales.Messages) string { return key }
+}
+
+func shortcutPageKeys(m locales.Messages) string {
+	return m.SettingsKeyPageUp() + " / " + m.SettingsKeyPageDown()
+}
+func shortcutShiftSpace(m locales.Messages) string { return "Shift + " + m.SettingsKeySpace() }
+func shortcutCtrlWheel(m locales.Messages) string  { return "Ctrl + " + m.SettingsKeyWheel() }
+
 var readerKeys = []struct {
-	name string
-	keys []string
+	name shortcutText
+	keys []shortcutText
 }{
-	{"分页里翻页", []string{"← →", "Page Up / Page Down", "空格", "滚轮", "点击分区"}},
-	{"长条里翻页", []string{"↑ ↓", "Page Up / Page Down", "空格", "点击分区"}},
-	{"往回翻", []string{"Shift + 空格"}},
-	{"上一话 / 下一话", []string{"[ ]"}},
-	{"分页、长条互换", []string{"M"}},
-	{"切换缩放适配", []string{"Z"}},
-	{"切换翻页方向", []string{"D"}},
-	{"全屏", []string{"F"}},
-	{"本页书签（双页时页码小的一页）", []string{"B"}},
-	{"双页时页码大的一页书签", []string{"Shift + B"}},
-	{"缩放（翻页后恢复整页）", []string{"Ctrl + 滚轮", "双指捏合"}},
-	{"长条里调宽度", []string{"Ctrl + 滚轮", "双指捏合"}},
-	{"放大后移动", []string{"拖动", "滚轮"}},
-	{"退出阅读器", []string{"Esc"}},
+	{locales.Messages.SettingsKeyPagedTurn, []shortcutText{shortcutKey("← →"), shortcutPageKeys, locales.Messages.SettingsKeySpace, locales.Messages.SettingsKeyWheel, locales.Messages.SettingsKeyTapZones}},
+	{locales.Messages.SettingsKeyStripTurn, []shortcutText{shortcutKey("↑ ↓"), shortcutPageKeys, locales.Messages.SettingsKeySpace, locales.Messages.SettingsKeyTapZones}},
+	{locales.Messages.SettingsKeyBack, []shortcutText{shortcutShiftSpace}},
+	{locales.Messages.SettingsKeyChapter, []shortcutText{shortcutKey("[ ]")}},
+	{locales.Messages.SettingsKeyMode, []shortcutText{shortcutKey("M")}},
+	{locales.Messages.SettingsKeyFit, []shortcutText{shortcutKey("Z")}},
+	{locales.Messages.SettingsKeyDirection, []shortcutText{shortcutKey("D")}},
+	{locales.Messages.SettingsKeyFullscreen, []shortcutText{shortcutKey("F")}},
+	{locales.Messages.SettingsKeyBookmarkSmall, []shortcutText{shortcutKey("B")}},
+	{locales.Messages.SettingsKeyBookmarkLarge, []shortcutText{shortcutKey("Shift + B")}},
+	{locales.Messages.SettingsKeyZoom, []shortcutText{shortcutCtrlWheel, locales.Messages.SettingsKeyPinch}},
+	{locales.Messages.SettingsKeyStripWidth, []shortcutText{shortcutCtrlWheel, locales.Messages.SettingsKeyPinch}},
+	{locales.Messages.SettingsKeyPan, []shortcutText{locales.Messages.SettingsKeyDrag, locales.Messages.SettingsKeyWheel}},
+	{locales.Messages.SettingsKeyExitReader, []shortcutText{shortcutKey("Esc")}},
 }
 
 func (a *app) readSettings(c *ui.Context) {
@@ -367,14 +378,14 @@ func (a *app) readSettings(c *ui.Context) {
 	}
 	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Margin(0, 0, 6, 0)
 	for _, k := range readerKeys {
-		name := settingsReaderKeyName(m, k.name)
+		name := k.name(m)
 		ui.Row(c).Wrap().GapX(24).GapY(8).AlignItems(ui.Center).MinHeight(40).Children(func() {
 			ui.Text(c, name).FontSize(fontBody).Grow(1).Basis(140).MinWidth(0)
 			ui.Row(c).Wrap().Gap(6).Children(func() {
 				for _, key := range k.keys {
-					key = settingsReaderKeyChip(m, key)
+					label := key(m)
 					ui.Box(c).Height(24).Padding(0, 10).Radius(12).Center().Background(fillColor(t)).Children(func() {
-						ui.Text(c, key).FontSize(fontSmall).SingleLine()
+						ui.Text(c, label).FontSize(fontSmall).SingleLine()
 					})
 				}
 			})
@@ -452,7 +463,7 @@ func (a *app) openDataDirectory() {
 		err := open()
 		return func() {
 			if err != nil {
-				a.message = a.messages().SettingsDataDirOpenFailed(err.Error())
+				a.message = a.messages().SettingsDataDirOpenFailed(errorDetail(a.messages(), err))
 			} else {
 				a.message = ""
 			}
@@ -473,9 +484,8 @@ func (a *app) setAtLogin() {
 	if a.shell.setOpenAtLogin == nil {
 		return
 	}
-	if err := a.shell.setOpenAtLogin(a.atLogin); err != nil {
-		a.message = a.messages().SettingsStartAtLoginFailed(err.Error())
-	} else if strings.HasPrefix(a.message, a.messages().SettingsStartAtLoginFailed("")) {
+	a.atLoginErr = a.shell.setOpenAtLogin(a.atLogin)
+	if a.atLoginErr != nil {
 		a.message = ""
 	}
 	if a.shell.openAtLogin != nil {

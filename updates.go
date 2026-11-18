@@ -193,7 +193,7 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			}
 			u.loading = false
 			if err != nil {
-				u.err = err.Error()
+				u.err = errorDetail(a.messages(), err)
 				return
 			}
 			u.err = ""
@@ -258,7 +258,7 @@ func (a *app) checkUpdates() {
 		r, err := api.UpdateLibrary(ctx, s)
 		return func() {
 			if err != nil {
-				a.message = a.messages().UpdatesCheckFailed(err.Error())
+				a.message = a.messages().UpdatesCheckFailed(errorDetail(a.messages(), err))
 				return
 			}
 			j := r.UpdateLibrary.UpdateStatus.JobsInfo
@@ -303,7 +303,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 				return
 			}
 			if err != nil {
-				a.message = a.messages().UpdatesOpenFailed(err.Error())
+				a.message = a.messages().UpdatesOpenFailed(errorDetail(a.messages(), err))
 				return
 			}
 			d.fill(r)
@@ -738,7 +738,7 @@ func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
 		mark.Opacity(0)
 	}
 	mark.OnClick(func() {
-		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.message = a.messages().UpdatesMarkFailed(err.Error()) })
+		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.message = a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err)) })
 	})
 	ui.Box(c).Width(feedQueueW).Height(ctrlH).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		q := a.queuedDownload(ch.id)

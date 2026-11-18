@@ -184,7 +184,7 @@ func (a *app) reloadChapter() {
 			}
 			r.reloading = false
 			if err != nil {
-				r.notice = a.messages().ReaderReloadFailed(err.Error())
+				r.notice = a.messages().ReaderReloadFailed(errorDetail(a.messages(), err))
 				return
 			}
 			lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
@@ -249,7 +249,7 @@ func (a *app) savePage() {
 				data, err = s.Fetch(ctx, p.path)
 			}
 			if err != nil {
-				return report(m.ReaderPageFetchFailed(p.num+1, err.Error()))
+				return report(m.ReaderPageFetchFailed(p.num+1, errorDetail(m, err)))
 			}
 			ext := imageExt(data)
 			path, err := dialog(mygo.SaveDialogOptions{

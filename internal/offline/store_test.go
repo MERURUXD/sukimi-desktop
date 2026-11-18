@@ -1,6 +1,8 @@
 package offline
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -232,8 +234,17 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	o := open(t, other)
 	o.PutManga(work(), 1)
 	saveChapter(t, o, 7, 72, "x")
-	if err := MoveRoot(other, to); err == nil {
-		t.Fatal("目标里已有离线内容时不能盖")
+	if err := MoveRoot(other, to); !errors.Is(err, ErrMoveTargetOccupied) {
+		t.Fatalf("目标里已有离线内容时不能覆盖，得到 %v", err)
+	}
+	if err := MoveRoot(to, filepath.Join(to, "offline", "nested")); !errors.Is(err, ErrMoveIntoSelf) {
+		t.Fatalf("不能搬进当前的离线目录，得到 %v", err)
+	}
+	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
+		t.Fatalf("迁移被拒后目标副本 = %q, %v", b, err)
+	}
+	if b, err := open(t, other).Page(72, 0); err != nil || string(b) != "x" {
+		t.Fatalf("迁移被拒后源副本 = %q, %v", b, err)
 	}
 }
 
@@ -246,5 +257,53 @@ func TestCopyTreeFallback(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dst, "k", "m1", "c2", "0000")); string(b) != "p" {
 		t.Fatal("跨盘时逐个文件复制")
+	}
+}
+
+func TestIndexDecodeErrorPreservesCause(t *testing.T) {
+	root := t.TempDir()
+	dir := Dir(root, server)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Open(root, server)
+	var index *IndexDecodeError
+	var syntax *json.SyntaxError
+	if !errors.As(err, &index) || !errors.As(err, &syntax) || errors.Unwrap(index) != syntax {
+		t.Fatalf("坏清单错误未保留解码原因：%v", err)
+	}
+}
+
+func TestStoreErrorsIdentifyFailedPreconditions(t *testing.T) {
+	if _, err := Open("", server); !errors.Is(err, ErrNoLocation) {
+		t.Fatalf("未指定保存位置，得到 %v", err)
+	}
+	st := open(t, t.TempDir())
+	if err := st.SaveCover(7, []byte("cover")); !errors.Is(err, ErrMangaNotListed) {
+		t.Fatalf("清单缺少作品，得到 %v", err)
+	}
+	if _, err := st.Begin(7, 71); !errors.Is(err, ErrChapterNotListed) {
+		t.Fatalf("清单缺少章节，得到 %v", err)
+	}
+	if _, err := st.Page(71, 0); !errors.Is(err, ErrChapterNotSaved) {
+		t.Fatalf("没有本机副本，得到 %v", err)
+	}
+	if err := st.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Abort()
+	if err := w.Add(nil); !errors.Is(err, ErrEmptyPage) {
+		t.Fatalf("空白页，得到 %v", err)
+	}
+	if err := w.Commit(100); !errors.Is(err, ErrNoPages) || st.Has(71) {
+		t.Fatalf("空章节不能保存，得到 %v", err)
 	}
 }

@@ -212,7 +212,7 @@ func TestUnreachableServerWithNothingSavedStaysOnConnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "self")
 	h.down.Store(true)
 	h.a.start()
-	h.until("连接失败", func() bool { return !h.a.busy && strings.Contains(h.a.message, "连不上服务端") })
+	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("连不上服务端") })
 	if h.a.screen != screenConnect {
 		t.Fatalf("本机什么都没存，不该进离线书架")
 	}
@@ -224,7 +224,7 @@ func TestSignedOutDoesNotOpenOfflineShelf(t *testing.T) {
 	h.a.signOut()
 	h.down.Store(true)
 	h.a.connect()
-	h.until("连接失败", func() bool { return !h.a.busy && h.a.message != "" })
+	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("连不上服务端") })
 	if h.a.screen == screenOffline {
 		t.Fatal("退出登录后连不上也不该给看本机存的")
 	}

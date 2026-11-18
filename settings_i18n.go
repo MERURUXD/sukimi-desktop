@@ -61,58 +61,6 @@ func settingsConversionFormatLabel(m locales.Messages, mime string) string {
 	}
 }
 
-func settingsReaderKeyName(m locales.Messages, name string) string {
-	switch name {
-	case "分页里翻页":
-		return m.SettingsKeyPagedTurn()
-	case "长条里翻页":
-		return m.SettingsKeyStripTurn()
-	case "往回翻":
-		return m.SettingsKeyBack()
-	case "上一话 / 下一话":
-		return m.SettingsKeyChapter()
-	case "分页、长条互换":
-		return m.SettingsKeyMode()
-	case "切换缩放适配":
-		return m.SettingsKeyFit()
-	case "切换翻页方向":
-		return m.SettingsKeyDirection()
-	case "全屏":
-		return m.SettingsKeyFullscreen()
-	case "本页书签（双页时页码小的一页）":
-		return m.SettingsKeyBookmarkSmall()
-	case "双页时页码大的一页书签":
-		return m.SettingsKeyBookmarkLarge()
-	case "缩放（翻页后恢复整页）":
-		return m.SettingsKeyZoom()
-	case "长条里调宽度":
-		return m.SettingsKeyStripWidth()
-	case "放大后移动":
-		return m.SettingsKeyPan()
-	case "退出阅读器":
-		return m.SettingsKeyExitReader()
-	default:
-		return name
-	}
-}
-
-func settingsReaderKeyChip(m locales.Messages, key string) string {
-	switch key {
-	case "空格":
-		return m.SettingsKeySpace()
-	case "滚轮":
-		return m.SettingsKeyWheel()
-	case "点击分区":
-		return m.SettingsKeyTapZones()
-	case "双指捏合":
-		return m.SettingsKeyPinch()
-	case "拖动":
-		return m.SettingsKeyDrag()
-	default:
-		return key
-	}
-}
-
 func settingsKoreaderStrategies(m locales.Messages) [][2]string {
 	return [][2]string{
 		{string(api.KoreaderConflictPrompt), m.SettingsKOStrategyPrompt()},
@@ -274,7 +222,7 @@ func settingsErrorMessage(m locales.Messages, err error) string {
 	}
 	var e *settingError
 	if !errors.As(err, &e) {
-		return err.Error()
+		return errorDetail(m, err)
 	}
 	switch e.key {
 	case settingsErrCount:
@@ -389,5 +337,5 @@ func settingsSaveErrorMessage(m locales.Messages, err error) string {
 	if errors.As(err, &e) {
 		return settingsErrorMessage(m, err)
 	}
-	return m.SettingsSaveFailed(err.Error())
+	return m.SettingsSaveFailed(errorDetail(m, err))
 }

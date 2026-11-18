@@ -11,7 +11,7 @@ func TestOldServerIsStoppedAtConnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Version = "v2.3.1"
 	h.connect()
-	h.until("提示太旧", func() bool { return strings.Contains(h.a.message, "v2.3.1 太旧") && h.tt.HasText(h.a.message) })
+	h.until("提示太旧", func() bool { return h.tt.HasText("v2.3.1 太旧") })
 	if h.a.screen != screenConnect || h.fake.Requests("Library") != 0 {
 		t.Errorf("太旧的服务端也连进去了：界面 %v", h.a.screen)
 	}

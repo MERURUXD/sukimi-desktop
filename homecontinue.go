@@ -403,10 +403,6 @@ func (a *app) contQueue(c *ui.Context, p *homePage, cur *manga, w float32) {
 				}
 				x := p.reads[i]
 				m := a.homeManga(x)
-				lead := msgs.HomeReadLead()
-				if x.Target.Next {
-					lead = msgs.HomeNextChapterLead()
-				}
 				row := ui.ButtonBase(c.Key("queue:"+strconv.Itoa(m.id))).Label(msgs.HomeSwitchManga(m.title)).Grow(1).Basis(0).MinHeight(0).
 					Padding(0, 10, 0, 8).Gap(12).Radius(contRowR).AlignItems(ui.Center).Selected(i == at)
 				switch {
@@ -420,7 +416,7 @@ func (a *app) contQueue(c *ui.Context, p *homePage, cur *manga, w float32) {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						// 选中的按钮默认换选中字色，这里只靠行底和圆点高亮
 						ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).TextColor(t.Text).SingleLine().MinWidth(0)
-						ui.Text(c, lead+x.Target.Chapter.Name+" · "+homeAgo(msgs, x.at, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+						ui.Text(c, homeAlsoReadingProgress(msgs, x, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 					})
 					if i == at {
 						ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(accent)

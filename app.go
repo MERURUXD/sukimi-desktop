@@ -8,6 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -41,6 +42,7 @@ type app struct {
 	shell         shell
 	quitting      quitState
 	atLogin       bool
+	atLoginErr    error
 
 	screen  screen
 	server  string
@@ -55,6 +57,7 @@ type app struct {
 	stop       context.CancelFunc
 
 	username, password string
+	authProblem        catalogError
 
 	section        string
 	landing        string
@@ -155,6 +158,7 @@ type app struct {
 	toastNext       string
 	tagQueue        []tagWrite
 	tagBusy         bool
+	tagOriginals    map[string]bool
 	tagManage       tagManage
 	downloadChanges downloadChanges
 	progressChanges progressChanges
@@ -202,6 +206,8 @@ func (a *app) later(fn func() func()) {
 }
 
 func (a *app) resetSession() {
+	a.authProblem = nil
+	a.atLoginErr = nil
 	if a.stop != nil {
 		a.stop()
 	}
@@ -231,6 +237,7 @@ func (a *app) resetSession() {
 	a.downloadChanges = downloadChanges{}
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false
 	a.tagQueue, a.tagBusy, a.tagManage = nil, false, tagManage{}
+	a.tagOriginals = nil
 	a.progressChanges = progressChanges{}
 	a.metaWrites, a.layoutIndex = metaWriter{}, nil
 	a.tracking = nil
@@ -366,8 +373,13 @@ func (a *app) mainView(c *ui.Context) {
 		}
 		ui.Column(c.Key("content")).Fill().Children(func() {
 			a.downloadFeedback(c)
-			if a.message != "" {
-				ui.Text(c, a.message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
+			message := a.message
+			if message == "" && a.section == sectionSettings && a.settingsTab == tabGeneral && a.atLoginErr != nil {
+				m := locales.In(c.Locale())
+				message = m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr))
+			}
+			if message != "" {
+				ui.Text(c, message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
 			}
 			switch a.section {
 			case sectionHome:
