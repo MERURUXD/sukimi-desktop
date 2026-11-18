@@ -152,7 +152,8 @@ func frostTuning(dark bool) glassTuning {
 	v.Rim, v.Edge, v.Dispersion, v.Hair = 0, 0, 0, 0
 	v.Sat, v.Bri, v.Blur = 1.2, 1, 12
 	if dark {
-		v.Tint = 0.2
+		// 无 GPU 的降级画法不按背后亮度补底色，Dense 要够白底上浅色字的 4.5:1
+		v.Tint, v.Dense = 0.2, 0.72
 	}
 	return v
 }

@@ -63,6 +63,26 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 	}
 }
 
+// 磨砂参数固定，着色器和无 GPU 降级两条路都要保住字的对比度。
+func TestFrostKeepsTextLegible(t *testing.T) {
+	heavyTest(t)
+	useGlassStyle(t, glassFrost)
+	saved := glassShaderOnCPU
+	t.Cleanup(func() { glassShaderOnCPU = saved })
+	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
+	light := inkTarget(glassLookFor(false, glassFrost).ink)[0]
+	dark := inkTarget(glassLookFor(true, glassFrost).ink)[0]
+	for _, shader := range []bool{false, true} {
+		glassShaderOnCPU = shader
+		if g := grayOf(pixelAt(renderGlass(false, flatBack(ui.RGB(0, 0, 0)), liquid{}, box), 200, 140)); g < light {
+			t.Errorf("着色器 %v：浅色磨砂压在黑底上只有 %.3f，深色字要底下至少 %.3f", shader, g, light)
+		}
+		if g := grayOf(pixelAt(renderGlass(true, flatBack(ui.RGB(255, 255, 255)), liquid{}, box), 200, 140)); g > dark {
+			t.Errorf("着色器 %v：深色磨砂压在白底上还有 %.3f，浅色字要底下至多 %.3f", shader, g, dark)
+		}
+	}
+}
+
 func TestGlassTintFollowsBackdrop(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
