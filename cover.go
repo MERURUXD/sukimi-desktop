@@ -102,8 +102,9 @@ func (a *app) trimCovers() {
 func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, pal flowPalette, err error) {
 	img, _, decodeErr := image.Decode(bytes.NewReader(data))
 	if decodeErr != nil || exifTurned(data) {
-		// 标准库不支持的格式或带 EXIF 旋转标记的图片交给 mygo 整张解码（会自动转正），不预缩放。
-		if bmp, err = ui.DecodeBitmap(data); err != nil {
+		// 标准库不支持的格式或带 EXIF 旋转标记的图片交给 mygo 解码（会自动转正）。
+		// 它只能按最长边限制，取下面的最大高度：竖封面与主路一样，横图最多宽到 2 倍。
+		if bmp, err = ui.DecodeBitmapScaled(data, 2*maxW); err != nil {
 			return nil, 0, 0, 0, false, flowPalette{}, err
 		}
 		if decodeErr == nil {

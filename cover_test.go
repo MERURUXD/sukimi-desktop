@@ -95,6 +95,13 @@ func TestExifTurned(t *testing.T) {
 	if bmp, _, _, _, _, _, err := makeCover(withExif(6), 4); err != nil || bmp == nil {
 		t.Errorf("带旋转标记的图没解出来：%v", err)
 	}
+	bmp, size, _, _, _, _, err := makeCover(withExif(6), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w, h := bmp.Size(); max(w, h) > 4 || size != 4*w*h {
+		t.Errorf("走 mygo 解码的封面没按最大高度缩：%d×%d，记账 %d 字节", w, h, size)
+	}
 }
 
 func TestTrimCoversDropsLeastRecentlyShown(t *testing.T) {
