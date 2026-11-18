@@ -69,6 +69,11 @@ func TestHomeDerivedCopy(t *testing.T) {
 	if got := homeUpdatesMeta(zh, entries); got != "2 部 · 3 话 · 1 部没读完" {
 		t.Errorf("更新摘要 = %q", got)
 	}
+	readingLane := home.Lane{Kind: home.Reads}
+	readingLane.Days[0] = []home.Entry{{Manga: 1, Chapter: "Chapter 5"}}
+	if got := homeWeekPopupMeta(locales.In("en"), readingLane, 0); got != "Read 1 title" {
+		t.Errorf("英文阅读摘要 = %q", got)
+	}
 	day := home.MonthDay{
 		Date:    time.Date(2026, time.November, 4, 12, 0, 0, 0, time.Local),
 		InMonth: true,

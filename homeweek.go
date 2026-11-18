@@ -455,7 +455,7 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32,
 		}
 		a.weekPop(c, p, weekPopup{
 			title: msgs.HomeWeekPopupTitle(homeWeekDayName(msgs, days[openDay].Date, openDay), homeLaneName(msgs, open)),
-			meta:  homeUpdatesMeta(msgs, open.Days[openDay]), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
+			meta:  homeWeekPopupMeta(msgs, open, openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
 			lane: open.ID, kind: open.Kind, entries: entries, owner: "week",
 			anchor: ui.Rect{X: g.colX(openDay), Y: weekRowY(idx, rowH), W: g.col, H: rowH},
 			flip:   true, motion: m,
@@ -729,7 +729,7 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 		}
 		a.weekPop(c, p, weekPopup{
 			title: msgs.HomeWeekPopupTitle(homeWeekDayName(msgs, days[wk.day].Date, wk.day), homeLaneName(msgs, open)),
-			meta:  homeUpdatesMeta(msgs, open.Days[wk.day]), slot: "weekd:" + open.ID + "-" + strconv.Itoa(wk.day),
+			meta:  homeWeekPopupMeta(msgs, open, wk.day), slot: "weekd:" + open.ID + "-" + strconv.Itoa(wk.day),
 			lane: open.ID, kind: open.Kind, entries: open.Days[wk.day], owner: "week",
 			anchor: ui.Rect{X: weekLabelW + weekDayGap, Y: weekDayTop + float32(idx)*(rh+weekDayGap), W: 3 * weekLabelW, H: rh},
 			motion: wk.motion(c),

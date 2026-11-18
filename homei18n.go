@@ -172,6 +172,13 @@ func homeCellSub(m locales.Messages, lane home.Lane, day int) string {
 	return m.HomeWeekCellUpdates(lane.CellCount(day))
 }
 
+func homeWeekPopupMeta(m locales.Messages, lane home.Lane, day int) string {
+	if lane.Kind == home.Reads {
+		return homeCellSub(m, lane, day)
+	}
+	return homeUpdatesMeta(m, lane.Days[day])
+}
+
 func homeUpdatesMeta(m locales.Messages, entries []home.Entry) string {
 	summary := home.SummarizeUpdates(entries)
 	return m.HomeUpdateSummary(summary.Works, summary.Chapters, summary.Unfinished)

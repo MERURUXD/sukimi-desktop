@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -251,7 +252,8 @@ func TestHomeWeekTrayOpensSwitchesAndCloses(t *testing.T) {
 	h.click(d + " 特别关心：虚构作品 1，1 话新章节。已展开")
 	h.click(d + " 最近阅读：虚构作品 1 等 2 部，读了 2 部。点开看全部")
 	h.until("最近阅读", func() bool {
-		return h.tt.HasText(d+" · 最近阅读") && h.tt.HasText("虚构作品 2，第 2 话 · 读完了")
+		return h.tt.HasText(d+" · 最近阅读") && h.tt.HasText("虚构作品 2，第 2 话 · 读完了") &&
+			slices.Contains(h.tt.Texts(), "读了 2 部") && !h.tt.HasText(" · 0 话 · ")
 	})
 }
 
@@ -349,7 +351,10 @@ func TestHomeWeekNarrowDayTabs(t *testing.T) {
 		}
 	}
 	h.click(todayReads)
-	h.until("浮层", func() bool { return h.tt.HasText("虚构作品 2，第 2 话 · 读完了") })
+	h.until("浮层", func() bool {
+		return h.tt.HasText("虚构作品 2，第 2 话 · 读完了") &&
+			slices.Contains(h.tt.Texts(), "读了 2 部") && !h.tt.HasText(" · 0 话 · ")
+	})
 	h.click(yesterday)
 	yesterdayReads := testDayName(days[1], 1) + " 最近阅读：1 部，读了 1 部。点开看全部"
 	h.until("昨天", func() bool {
@@ -359,7 +364,10 @@ func TestHomeWeekNarrowDayTabs(t *testing.T) {
 		t.Error("换了一天，前一天的浮层还开着")
 	}
 	h.click(yesterdayReads)
-	h.until("昨天的浮层", func() bool { return h.tt.HasText("虚构作品 3，第 1 话") })
+	h.until("昨天的浮层", func() bool {
+		return h.tt.HasText("虚构作品 3，第 1 话") &&
+			slices.Contains(h.tt.Texts(), "读了 1 部") && !h.tt.HasText(" · 0 话 · ")
+	})
 	h.click(testDayName(days[2], 2) + "（" + testDayDate(days[2]) + "），没有")
 	h.until("没有记录的那天", func() bool {
 		n := 0
