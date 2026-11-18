@@ -93,3 +93,23 @@ func TestLayoutIndexShot(t *testing.T) {
 	clickRowButton(h, "清除")
 	saveShot(t, h, "layout-clear.png")
 }
+
+// 阅读器里改的还没写上就打开设置页：先数到的不算数，写完再数
+func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	g.arm("SetReaderMeta")
+	h.a.setFit("width")
+	g.wait(t, "SetReaderMeta")
+	h.a.leaveReader()
+	h.settle()
+	h.openSettings("阅读")
+	h.until("先数到零", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.loaded })
+	g.release("SetReaderMeta")
+	h.until("写完重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+}

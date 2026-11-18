@@ -220,6 +220,7 @@ func (a *app) sendLayout(id int) {
 				return // 换了账号，旧账号的写入结果不再管
 			}
 			delete(w.flying, id)
+			a.layoutIndex = nil // 设置页的统计可能在写上之前数的，写完再数一次
 			if err != nil {
 				// 不退回界面：阅读器里照新的看，下次打开按服务端存着的来
 				if r := a.reader; r != nil && r.d.m.id == id {
