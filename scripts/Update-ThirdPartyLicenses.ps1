@@ -21,7 +21,7 @@ try {
     function Add-LicenseDirectory($component, $dir, $base) {
         if (!$seen.Add($dir)) { return }
         Get-ChildItem -LiteralPath $dir -File | Where-Object {
-            $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|PATENTS|COPYRIGHT)(\.|$)'
+            $_.Name -match '^(LICEN[CS]E|COPYING|NOTICE|PATENTS|COPYRIGHT|OFL)(\.|$)'
         } | ForEach-Object {
             $relative = $_.FullName.Substring($base.Length + 1).Replace('\', '/')
             $licenses[$component][$relative] = $_.FullName
@@ -51,8 +51,12 @@ try {
         }
     }
 
-    # 照着改写进来的代码，不是 Go 依赖，许可证放在 resources/ported/<目录>/
-    $ported = @{ 'github.com/kubai087/glasswork (ported code)' = 'resources/ported/glasswork' }
+    # 不是 Go 依赖的：照着改写进来的代码（resources/ported/）和嵌入的字体（resources/fonts/）
+    $ported = @{
+        'github.com/kubai087/glasswork (ported code)' = 'resources/ported/glasswork'
+        'Space Grotesk (font)' = 'resources/fonts/spacegrotesk'
+        'Noto Sans SC (font, subset)' = 'resources/fonts/notosanssc'
+    }
     foreach ($component in $ported.Keys) {
         $licenses[$component] = @{}
         $dir = Join-Path $root $ported[$component]

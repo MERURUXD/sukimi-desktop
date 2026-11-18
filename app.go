@@ -284,6 +284,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 		t.Background = ui.Hex("#efefef")
 	}
 	t.Focus = t.Accent
+	t.Font = appFont
 	return t
 }
 

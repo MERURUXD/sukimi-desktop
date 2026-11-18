@@ -158,6 +158,7 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	}
 	h.click("调整")
 	h.until("玻璃一节", func() bool { return h.tt.HasText("模糊") })
+	scrollInto(h, "模糊")
 	r, _ := h.tt.Find("模糊")
 	// 滑块在行最右、宽 220，点击最左端将值设为 0
 	h.tt.ClickAt(pageLeft+settingsW-219, r.Y+r.H/2)

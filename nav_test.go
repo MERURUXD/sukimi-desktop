@@ -142,7 +142,8 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 	if !(mid < rest && mid > 1280-capsRoom) {
 		t.Errorf("让到一半时右缘在 %v，应在停着的 %v 和窗口按钮左边 %v 之间", mid, rest, 1280-capsRoom)
 	}
-	h.tt.Wheel(700, 300, 0, 14)
+	// 滚到控件行正好进窗口按钮那一带的中间，距离按当前位置算，不随标题字体的行高变
+	h.tt.Wheel(700, 300, 0, h.a.shelfCtrlY-shelfPad-edge-barH/2)
 	h.tt.Advance(time.Second)
 	if d := h.a.shelfCtrlY - shelfPad - edge; d > barH || h.a.shelfStuck() {
 		t.Fatalf("没滚到窗口按钮那一带的边上：d=%v", d)
