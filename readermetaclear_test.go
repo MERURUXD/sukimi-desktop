@@ -1,8 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -71,7 +77,12 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 	clickRowButton(h, "全部清除")
 	h.until("报错", func() bool { return h.tt.HasText("清除失败：") })
 	h.fake.SetFailWrites(false)
-	clickRowButton(h, "重试")
+	clickRowButton(h, "重新清除")
+	h.until("重新确认", func() bool { return h.tt.HasText("全部清除") })
+	if h.fake.MetaClears() != 0 {
+		t.Fatal("清除失败后再清也要先确认")
+	}
+	clickRowButton(h, "全部清除")
 	h.until("重试清完", func() bool { return h.tt.HasText("已清除，所有作品改用上面的默认") })
 }
 
@@ -158,4 +169,39 @@ func TestLayoutIndexRecountsOnReentry(t *testing.T) {
 	h.openSettings("通用")
 	h.openSettings("阅读")
 	h.until("重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+}
+
+// 数过一次后再进来没数出来：「重试」只重数，绝不能删
+func TestLayoutCountRetryNeverClears(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
+	var failCount atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct{ OperationName string }
+		json.Unmarshal(body, &req)
+		if req.OperationName == "ReaderMetaIndex" && failCount.Load() {
+			w.Write([]byte(`{"errors":[{"message":"数不了（测试）"}],"data":null}`))
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		h.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	h.url = srv.URL
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.openSettings("阅读")
+	h.until("数出一部", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	failCount.Store(true)
+	h.openSettings("通用")
+	h.openSettings("阅读")
+	h.until("没数出来", func() bool { return h.tt.HasText("没数出来：") })
+	failCount.Store(false)
+	clickRowButton(h, "重试")
+	h.until("重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	if h.fake.MetaClears() != 0 || h.fake.MangaMeta(2)["sukimi.reader.mode"] != "webtoon" {
+		t.Fatal("统计的重试删了设置")
+	}
 }

@@ -17,7 +17,9 @@ type layoutIndex struct {
 	loading, confirm bool
 	loaded           bool
 	ids              []int // 单独记了阅读设置的作品
-	err, done        string
+	done             string
+	// 统计失败和清除失败分开记：统计的「重试」只重数，绝不能走到删除
+	countErr, clearErr string
 }
 
 // openLayoutIndex 在设置页第一次显示时开始统计。
@@ -34,7 +36,7 @@ func (a *app) loadLayoutIndex() {
 	if x == nil || x.loading || a.metaWrites.clearing {
 		return
 	}
-	x.loading, x.err, x.confirm = true, "", false
+	x.loading, x.countErr, x.clearErr, x.confirm = true, "", "", false
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		ids, err := rememberedMangas(ctx, s)
@@ -44,7 +46,7 @@ func (a *app) loadLayoutIndex() {
 			}
 			x.loading = false
 			if err != nil {
-				x.err = "没数出来：" + err.Error()
+				x.countErr = "没数出来：" + err.Error()
 				return
 			}
 			x.ids, x.loaded = ids, true
@@ -77,7 +79,7 @@ func (a *app) clearLayouts() {
 		return
 	}
 	if x := a.layoutIndex; x != nil {
-		x.confirm, x.err, x.done = false, "", ""
+		x.confirm, x.clearErr, x.done = false, "", ""
 	}
 	w.clearing = true
 	s, ctx, gen := a.session, a.sessionCtx, a.gen
@@ -96,7 +98,7 @@ func (a *app) clearLayouts() {
 			}
 			if x := a.layoutIndex; x != nil {
 				if err != nil {
-					x.err = "清除失败：" + err.Error()
+					x.clearErr = "清除失败：" + err.Error()
 				} else {
 					x.ids, x.done = nil, "已清除，所有作品改用上面的默认"
 				}
@@ -126,8 +128,10 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 		hint = "正在统计…"
 	case a.metaWrites.clearing:
 		hint = "正在清除…"
-	case x.err != "":
-		hint = x.err
+	case x.countErr != "":
+		hint = x.countErr
+	case x.clearErr != "":
+		hint = x.clearErr
 	case x.confirm:
 		hint = fmt.Sprintf("%d 部作品的阅读方式、方向和缩放会从服务端删除，所有设备（含网页版）都改用这里的默认", n)
 	case x.done != "":
@@ -138,18 +142,16 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 	settingRow(c, "单独记住的作品", hint, func() {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
 			switch {
-			case x.err != "" && !a.metaWrites.clearing:
-				softButton(c, "重试").OnClick(func() {
-					if x.loaded {
-						a.clearLayouts()
-					} else {
-						a.loadLayoutIndex()
-					}
-				})
+			case a.metaWrites.clearing || x.loading:
+			case x.countErr != "":
+				softButton(c, "重试").OnClick(a.loadLayoutIndex)
+			case x.clearErr != "":
+				// 清除失败后再清也要重新确认一次
+				softButton(c, "重新清除").OnClick(func() { x.confirm, x.clearErr = true, "" })
 			case x.confirm:
 				softButton(c, "取消").OnClick(func() { x.confirm = false })
 				softButton(c, "全部清除").OnClick(a.clearLayouts)
-			case n > 0 && !x.loading:
+			case n > 0:
 				b := softButton(c, "清除").Disabled(a.metaWrites.busy()).OnClick(func() { x.confirm, x.done = true, "" })
 				if a.metaWrites.busy() && !a.metaWrites.clearing {
 					b.Tooltip("还有阅读设置在保存，稍后再清")
