@@ -155,6 +155,12 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	if _, ok := h.fake.MangaMeta(2)["sukimi.reader.mode"]; ok {
 		t.Error("清除前记的该删掉")
 	}
+	// 关掉再打开按作品记住，阅读器要回到清除后改的那项，不是全局默认
+	h.a.setRemember(false)
+	h.a.setRemember(true)
+	if got := h.a.reader.layout.fit; got != "width" {
+		t.Errorf("清除途中改的设置从缓存里丢了，缩放是 %q", got)
+	}
 }
 
 // 网页版或别的设备后来记的：再进设置 › 阅读时重数

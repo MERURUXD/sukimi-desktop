@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -93,8 +94,17 @@ func (a *app) clearLayouts() {
 				return
 			}
 			w.clearing = false
-			if d := a.detail; err == nil && d != nil {
-				d.readerMeta = nil // 清除期间又改的还在队里，打开时照样盖上
+			if err == nil {
+				// 旧的作品设置作废；清除期间又改的排在队里，清完就写上，缓存里留着它们
+				ds := []*detail{a.detail}
+				if r := a.reader; r != nil {
+					ds = append(ds, r.d)
+				}
+				for _, d := range ds {
+					if d != nil {
+						d.readerMeta = maps.Clone(w.queued[d.m.id])
+					}
+				}
 			}
 			if x := a.layoutIndex; x != nil {
 				if err != nil {
