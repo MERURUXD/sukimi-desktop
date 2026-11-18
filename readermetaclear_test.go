@@ -113,3 +113,49 @@ func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
 	g.release("SetReaderMeta")
 	h.until("写完重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
 }
+
+// 清除还在途时阅读器里改的：排在清除后面，清完才写上，不被清掉
+func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.openSettings("阅读")
+	h.until("数出一部", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	g.arm("ClearReaderMeta")
+	h.a.clearLayouts()
+	g.wait(t, "ClearReaderMeta")
+	h.click("返回")
+	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.setFit("width")
+	if w := h.a.metaWrites; len(w.flying[2]) != 0 || len(w.queued[2]) == 0 {
+		t.Fatal("清除还没完，改动该排着不发")
+	}
+	g.release("ClearReaderMeta")
+	h.until("清除和写入都结束", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })
+	if got := h.fake.MangaMeta(2)["sukimi.reader.fit"]; got != "width" {
+		t.Errorf("清除途中改的该在清完后写上，实际 %q", got)
+	}
+	if _, ok := h.fake.MangaMeta(2)["sukimi.reader.mode"]; ok {
+		t.Error("清除前记的该删掉")
+	}
+}
+
+// 网页版或别的设备后来记的：再进设置 › 阅读时重数
+func TestLayoutIndexRecountsOnReentry(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.openSettings("阅读")
+	h.until("数到零", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.loaded })
+	h.fake.SetMangaMeta(3, "sukimi.reader.dir", "ltr")
+	h.openSettings("通用")
+	h.openSettings("阅读")
+	h.until("重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+}

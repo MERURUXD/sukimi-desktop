@@ -11,14 +11,16 @@ import (
 
 // 设置页里统计、清除按作品记住的阅读设置（同网页版「按漫画记住」那一节）。
 
+// 统计只是显示用的快照：每次进设置 › 阅读、阅读器里的写入结束都重数。清除本身的状态在
+// metaWriter 上（clearing），和写入排在同一队里，不随统计作废。
 type layoutIndex struct {
-	loading, clearing, confirm bool
-	loaded                     bool
-	ids                        []int // 单独记了阅读设置的作品
-	err, done                  string
+	loading, confirm bool
+	loaded           bool
+	ids              []int // 单独记了阅读设置的作品
+	err, done        string
 }
 
-// openLayoutIndex 在设置页第一次显示时开始统计；阅读器里又记了新的作品就作废重数。
+// openLayoutIndex 在设置页第一次显示时开始统计。
 func (a *app) openLayoutIndex() *layoutIndex {
 	if a.layoutIndex == nil && a.session != nil {
 		a.layoutIndex = &layoutIndex{}
@@ -29,10 +31,10 @@ func (a *app) openLayoutIndex() *layoutIndex {
 
 func (a *app) loadLayoutIndex() {
 	x := a.layoutIndex
-	if x == nil || x.loading || x.clearing {
+	if x == nil || x.loading || a.metaWrites.clearing {
 		return
 	}
-	x.loading, x.err = true, ""
+	x.loading, x.err, x.confirm = true, "", false
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		ids, err := rememberedMangas(ctx, s)
@@ -67,37 +69,52 @@ func rememberedMangas(ctx context.Context, s *api.Session) ([]int, error) {
 	return ids, nil
 }
 
-// clearLayouts 删掉所有作品单独记的阅读设置。清除前重新取一遍名单，刚记上的也一起删。
+// clearLayouts 删掉所有作品单独记的阅读设置。清除前重新取一遍名单，刚记上的也一起删；
+// 清除期间阅读器里改的排在后面，清完才写。
 func (a *app) clearLayouts() {
-	x := a.layoutIndex
-	if x == nil || x.clearing || a.metaWrites.busy() {
+	w := &a.metaWrites
+	if a.session == nil || w.busy() {
 		return
 	}
-	x.confirm, x.clearing, x.err, x.done = false, true, "", ""
-	s, ctx := a.session, a.sessionCtx
+	if x := a.layoutIndex; x != nil {
+		x.confirm, x.err, x.done = false, "", ""
+	}
+	w.clearing = true
+	s, ctx, gen := a.session, a.sessionCtx, a.gen
 	a.later(func() func() {
 		ids, err := rememberedMangas(ctx, s)
 		if err == nil && len(ids) > 0 {
 			_, err = api.ClearReaderMeta(ctx, s, ids, []string{readerMetaPrefix})
 		}
 		return func() {
-			if a.layoutIndex != x {
+			if gen != a.gen {
 				return
 			}
-			x.clearing = false
-			if err != nil {
-				x.err = "清除失败：" + err.Error()
-				return
+			w.clearing = false
+			if d := a.detail; err == nil && d != nil {
+				d.readerMeta = nil // 清除期间又改的还在队里，打开时照样盖上
 			}
-			x.ids, x.done = nil, "已清除，所有作品改用上面的默认"
-			if d := a.detail; d != nil {
-				d.readerMeta = nil
+			if x := a.layoutIndex; x != nil {
+				if err != nil {
+					x.err = "清除失败：" + err.Error()
+				} else {
+					x.ids, x.done = nil, "已清除，所有作品改用上面的默认"
+				}
+			}
+			for id := range w.queued {
+				a.sendLayout(id)
+			}
+			if a.quitting == quitFlushing {
+				a.finishTrackingQuit()
 			}
 		}
 	})
 }
 
 func (a *app) layoutIndexRow(c *ui.Context) {
+	if a.settingsFresh && a.layoutIndex != nil {
+		a.loadLayoutIndex() // 进这一栏时重数：网页版、别的设备可能记过
+	}
 	x := a.openLayoutIndex()
 	if x == nil {
 		return
@@ -107,7 +124,7 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 	switch {
 	case x.loading:
 		hint = "正在统计…"
-	case x.clearing:
+	case a.metaWrites.clearing:
 		hint = "正在清除…"
 	case x.err != "":
 		hint = x.err
@@ -121,7 +138,7 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 	settingRow(c, "单独记住的作品", hint, func() {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
 			switch {
-			case x.err != "" && !x.clearing:
+			case x.err != "" && !a.metaWrites.clearing:
 				softButton(c, "重试").OnClick(func() {
 					if x.loaded {
 						a.clearLayouts()
@@ -133,9 +150,8 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 				softButton(c, "取消").OnClick(func() { x.confirm = false })
 				softButton(c, "全部清除").OnClick(a.clearLayouts)
 			case n > 0 && !x.loading:
-				busy := x.clearing || a.metaWrites.busy()
-				b := softButton(c, "清除").Disabled(busy).OnClick(func() { x.confirm, x.done = true, "" })
-				if a.metaWrites.busy() {
+				b := softButton(c, "清除").Disabled(a.metaWrites.busy()).OnClick(func() { x.confirm, x.done = true, "" })
+				if a.metaWrites.busy() && !a.metaWrites.clearing {
 					b.Tooltip("还有阅读设置在保存，稍后再清")
 				}
 			}
