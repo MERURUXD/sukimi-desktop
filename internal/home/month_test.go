@@ -109,8 +109,8 @@ func TestMonthBuckets(t *testing.T) {
 	if !reflect.DeepEqual(byDay, want) {
 		t.Errorf("按天分 %+v\n想要 %+v", byDay, want)
 	}
-	if m.Chapters() != 5 || m.Summary() != "11 月 · 新章节 5 话" {
-		t.Errorf("本月 %d 话，副文 %q", m.Chapters(), m.Summary())
+	if m.Chapters() != 5 {
+		t.Errorf("本月 %d 话", m.Chapters())
 	}
 	cell := func(month time.Month, day int) MonthDay {
 		for _, d := range m.Days {
@@ -123,29 +123,30 @@ func TestMonthBuckets(t *testing.T) {
 	}
 	for _, c := range []struct {
 		d          MonthDay
-		num, label string
+		month, day int
 	}{
-		{cell(11, 1), "1", "11 月 1 日，2 部更新 3 话"},
-		{cell(11, 4), "4", "11 月 4 日（今天），1 部更新 1 话"},
-		{cell(11, 3), "3", "11 月 3 日，没有更新"},
-		{cell(11, 5), "5", "11 月 5 日，还没到"},
-		{cell(10, 31), "10/31", "10 月 31 日，1 部更新 1 话"},
-		{cell(10, 27), "10/27", "10 月 27 日，没有更新"},
-		{cell(12, 6), "12/6", "12 月 6 日，还没到"},
+		{cell(11, 1), 11, 1},
+		{cell(11, 4), 11, 4},
+		{cell(11, 3), 11, 3},
+		{cell(11, 5), 11, 5},
+		{cell(10, 31), 10, 31},
+		{cell(10, 27), 10, 27},
+		{cell(12, 6), 12, 6},
 	} {
-		if c.d.Num() != c.num || c.d.Label() != c.label {
-			t.Errorf("格子 %q %q，想要 %q %q", c.d.Num(), c.d.Label(), c.num, c.label)
+		if int(c.d.Date.Month()) != c.month || c.d.Date.Day() != c.day {
+			t.Errorf("格子 %v，想要 %d/%d", c.d.Date, c.month, c.day)
 		}
 	}
 	if cell(10, 31).InMonth || cell(10, 31).Future {
 		t.Error("上个月的格子算成了本月或还没到")
 	}
 	open, done := SplitDone(cell(11, 1).Entries)
-	if len(open) != 1 || open[0].Manga != 1 || len(done) != 1 || done[0].Manga != 2 || UpdatesMeta(cell(11, 1).Entries) != "2 部 · 3 话 · 1 部没读完" {
-		t.Errorf("托盘分段 %v / %v，副文 %q", open, done, UpdatesMeta(cell(11, 1).Entries))
+	if len(open) != 1 || open[0].Manga != 1 || len(done) != 1 || done[0].Manga != 2 ||
+		SummarizeUpdates(cell(11, 1).Entries) != (UpdatesSummary{Works: 2, Chapters: 3, Unfinished: 1}) {
+		t.Errorf("托盘分段 %v / %v，副文 %+v", open, done, SummarizeUpdates(cell(11, 1).Entries))
 	}
-	if got := MonthOf(nil, now).Summary(); got != "11 月" {
-		t.Errorf("没有更新的月：%q", got)
+	if got := MonthOf(nil, now); got.Month != time.November || got.Chapters() != 0 {
+		t.Errorf("没有更新的月：%s，%d 话", got.Month, got.Chapters())
 	}
 }
 

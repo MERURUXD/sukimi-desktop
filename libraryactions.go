@@ -12,11 +12,11 @@ func (a *app) startLibraryAction() bool {
 		return false
 	}
 	if a.writesPending() {
-		a.message = "正在保存阅读进度，请稍后再试"
+		a.message = a.messages().LibrarySaveProgressPending()
 		return false
 	}
 	if a.detail != nil && a.detail.loading {
-		a.message = "正在载入章节，请稍后再试"
+		a.message = a.messages().LibraryLoadingChapters()
 		return false
 	}
 	a.libraryWriting = true
@@ -64,7 +64,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 		return func() {
 			a.libraryWriting = false
 			if err != nil {
-				a.message = "没标上：" + err.Error()
+				a.message = a.messages().LibraryMarkFailed(err.Error())
 				return
 			}
 			if result != nil {
@@ -105,7 +105,7 @@ func (a *app) askRemoveLibrary(ids []int) {
 	if !a.removalConfirmed(ids) {
 		a.removeConfirm = slices.Clone(ids)
 		a.removeUntil = time.Now().Add(3 * time.Second)
-		a.message = "再次点「确定移出书库」确认，已下载的文件会保留"
+		a.message = a.messages().LibraryRemoveConfirmation()
 		return
 	}
 	a.removeLibrary(ids)
@@ -125,7 +125,7 @@ func (a *app) removeLibrary(ids []int) {
 		return func() {
 			a.libraryWriting = false
 			if err != nil {
-				a.message = "没移出书库：" + err.Error()
+				a.message = a.messages().LibraryRemoveFailed(err.Error())
 				return
 			}
 			removed := map[int]bool{}

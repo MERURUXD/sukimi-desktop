@@ -4,32 +4,38 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 // 旧服务端没有账号，所有人都可修改共用设置。
 func sharedNote(c *ui.Context, legacy, canManage bool) {
-	s := "所有连这台服务端的人共用，改了对大家都生效"
+	m := locales.In(c.Locale())
+	s := m.SettingsSharedEditable()
 	switch {
 	case legacy:
-		s = "所有连这台服务端的人共用"
+		s = m.SettingsSharedLegacy()
 	case !canManage:
-		s = "所有连这台服务端的人共用，只有管理员能改"
+		s = m.SettingsSharedReadOnly()
 	}
 	settingHint(c, s)
 }
 
 func personalNote(c *ui.Context, legacy bool) {
 	if !legacy {
-		settingHint(c, "只对当前账号生效")
+		settingHint(c, locales.In(c.Locale()).SettingsPersonalOnly())
 	}
 }
 
 func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {
+	return settingSwitchKey(c, label, label, hint, value, off)
+}
+
+func settingSwitchKey(c *ui.Context, key, label, hint string, value, off bool) bool {
 	changed := false
 	settingRow(c, label, hint, func() {
 		v := value
-		sw := ui.Switch(c.Key("sw-"+label), &v).Label(label).Disabled(off).Shrink(0)
+		sw := ui.Switch(c.Key("sw-"+key), &v).Label(label).Disabled(off).Shrink(0)
 		if off {
 			sw.Opacity(0.45)
 		}
@@ -68,13 +74,14 @@ type textOpts struct {
 }
 
 func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textOpts, save func(string) error) {
+	m := locales.In(c.Locale())
 	d := a.draftText(key, value)
 	commit := func() {
 		if o.off || d.text == d.base {
 			return
 		}
 		if err := save(strings.TrimSpace(d.text)); err != nil {
-			c.Toast(err.Error())
+			c.Toast(settingsErrorMessage(m, err))
 		}
 	}
 	w := o.width
@@ -90,8 +97,8 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	settingRow(c, label, hint, func() {
 		ui.Row(c.Key("txt-" + key)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if d.text != d.base && !o.off {
-				softButton(c, "撤销").OnClick(func() { d.text = d.base })
-				solidButton(c, "保存", false, commit)
+				settingsSoftButton(c, "settings-draft-undo-"+key, m.SettingsActionUndo()).OnClick(func() { d.text = d.base })
+				settingsSolidButton(c, "settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
 			}
 			in := ui.TextInput(c.Key("in"), &d.text).Label(label).Width(w).Height(34).Radius(17).FontSize(fontBody).Disabled(o.off).OnSubmit(commit)
 			if o.placeholder != "" {
@@ -110,19 +117,19 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	})
 }
 
-func parseCount(s, what string) (int, error) {
+func parseCount(m locales.Messages, s, what string) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 0 {
-		return 0, &settingError{what + "要填 0 或正整数"}
+		return 0, newSettingError(settingsErrCount, what+"要填 0 或正整数", what)
 	}
 	return n, nil
 }
 
-type settingError struct{ s string }
-
-func (e *settingError) Error() string { return e.s }
-
-func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string)) {
+func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string), customLabel ...string) {
+	pickerLabel := label
+	if len(customLabel) > 0 {
+		pickerLabel = customLabel[0]
+	}
 	shown := value
 	for _, o := range opts {
 		if o[0] == value {
@@ -134,17 +141,18 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 		for _, o := range opts {
 			items = append(items, menuChoice{label: o[1], on: o[0] == value, do: func() { set(o[0]) }})
 		}
-		a.pickButton(c, "pick-"+key, label, shown, off, items)
+		a.pickButton(c, "pick-"+key, pickerLabel, shown, off, items)
 	})
 }
 
 func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, items []menuChoice) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	face := func() {
 		ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
 		ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7).Shrink(0)
 	}
-	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label+"："+shown).Height(32).MaxWidth(240).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
+	b := glassButton(ui.ButtonBase(c.Key(key)).Label(m.SettingsPickerAria(label, shown)).Height(32).MaxWidth(240).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
 		AlignItems(ui.Center), t, false).Disabled(off).Children(face)
 	if off {
 		// 保存中禁用按钮时强制收起菜单
@@ -158,6 +166,12 @@ func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, item
 		ui.Row(c).Width(b.Bounds().W).Padding(0, 12, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
 	}
 	a.choiceMenu(c, key, b, ui.AnchorTopEnd, label, popSource{glass: true, glyph: glyph}, items)
+}
+
+func settingsSoftButton(c *ui.Context, key, label string) ui.Element {
+	t := c.Theme()
+	return glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
+		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 }
 
 func saveProblem(c *ui.Context, err string, retry func()) {

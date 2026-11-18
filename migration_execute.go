@@ -3,13 +3,13 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"sort"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type migrationMarks struct {
@@ -24,7 +24,7 @@ func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair)
 	}
 	id := u.User.Id
 	if id < 0 {
-		return 0, migrationMarks{}, errors.New("服务端未确认当前账号")
+		return 0, migrationMarks{}, catalogError(locales.Messages.MigrationErrorCurrentAccountUnconfirmed)
 	}
 	keys := migration.MetadataKeys(id, pair.from, pair.to)
 	r, err := api.MigrationMarks(ctx, s, keys)
@@ -32,7 +32,7 @@ func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair)
 		return 0, migrationMarks{}, err
 	}
 	if r.Metas.Nodes == nil {
-		return 0, migrationMarks{}, errors.New("服务端未返回作品标记")
+		return 0, migrationMarks{}, catalogError(locales.Messages.MigrationErrorMissingMarks)
 	}
 	got := migrationMarks{values: map[string]string{}}
 	for _, n := range r.Metas.Nodes {
@@ -58,7 +58,7 @@ func readMigrationTracks(ctx context.Context, s *api.Session, pair migrationPair
 		return out, err
 	}
 	if t.Trackers.Nodes == nil {
-		return out, errors.New("服务端未返回追踪网站列表")
+		return out, catalogError(locales.Messages.MigrationErrorMissingTrackers)
 	}
 	for _, row := range t.Trackers.Nodes {
 		out.trackers = append(out.trackers, row.TrackerFields)
@@ -68,7 +68,7 @@ func readMigrationTracks(ctx context.Context, s *api.Session, pair migrationPair
 		return out, err
 	}
 	if old.Manga.Id != pair.from || old.Manga.TrackRecords.Nodes == nil {
-		return out, errors.New("服务端未返回旧作品的追踪列表")
+		return out, catalogError(locales.Messages.MigrationErrorMissingOriginalTracks)
 	}
 	if len(old.Manga.TrackRecords.Nodes) == 0 {
 		return out, nil
@@ -78,7 +78,7 @@ func readMigrationTracks(ctx context.Context, s *api.Session, pair migrationPair
 		return out, err
 	}
 	if target.Manga.Id != pair.to || target.Manga.TrackRecords.Nodes == nil {
-		return out, errors.New("服务端未返回目标的追踪列表")
+		return out, catalogError(locales.Messages.MigrationErrorMissingTargetTracks)
 	}
 	taken := map[int]bool{}
 	for _, row := range target.Manga.TrackRecords.Nodes {
@@ -109,7 +109,7 @@ type migrationResult struct {
 	removeAttempted  bool
 	removed          bool
 	tracksAttempted  bool
-	warnings         []string
+	warnings         []migrationText
 	err, refreshErr  error
 }
 
@@ -141,7 +141,7 @@ func (r migrationResult) confirmedChapters(ids, fallback []int, hasFlag func(api
 func (r *migrationResult) refresh(ctx context.Context, s *api.Session, pair migrationPair) {
 	library, err := api.Library(ctx, s)
 	if err == nil && (library.Categories.Nodes == nil || library.Mangas.Nodes == nil) {
-		err = errors.New("服务端未返回完整书库")
+		err = catalogError(locales.Messages.MigrationErrorIncompleteLibrary)
 	}
 	if err == nil {
 		r.library = library
@@ -182,21 +182,21 @@ func (r migrationResult) removalNeedsRead() bool {
 		(r.from == nil || !r.from.User.InLibrary && r.to == nil)
 }
 
-func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, opts migrationOptions, progress func(string)) (out migrationResult) {
+func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, opts migrationOptions, progress func(migrationText)) (out migrationResult) {
 	defer func() {
 		if out.attempted && ctx.Err() == nil {
-			progress("重读迁移结果")
+			progress(locales.Messages.MigrationReloadResult)
 			out.refresh(ctx, s, pair)
 		}
 	}()
 	from, err := readMigrationBook(ctx, s, pair.from, false)
 	if err != nil {
-		out.err = fmt.Errorf("旧作品没载入：%w", err)
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadOriginalFailed(errorDetail(m, err)) }, err}
 		return
 	}
 	to, err := readMigrationBook(ctx, s, pair.to, false)
 	if err != nil {
-		out.err = fmt.Errorf("目标作品没载入：%w", err)
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadTargetFailed(errorDetail(m, err)) }, err}
 		return
 	}
 	if out.err = validateMigrationPair(from, to, false); out.err != nil {
@@ -205,13 +205,20 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	p := makeMigrationPreview(from, to)
 	user, marks, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {
-		out.err = fmt.Errorf("没能核对作品标记：%w", err)
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadMarksFailed(errorDetail(m, err)) }, err}
 		return
 	}
 	meta := migration.PlanMetadata(user, pair.from, pair.to, marks.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
 	out.cleanupKeys = slices.Clone(meta.Remove)
-	out.warnings = append(out.warnings, meta.Warnings...)
-	run := func(name string, action func() error) bool {
+	for _, warning := range meta.Warnings {
+		switch warning {
+		case migration.OriginalTagsInvalid:
+			out.warnings = append(out.warnings, locales.Messages.MigrationOriginalTagsInvalid)
+		case migration.TargetTagsInvalid:
+			out.warnings = append(out.warnings, locales.Messages.MigrationTargetTagsInvalid)
+		}
+	}
+	run := func(name migrationText, action func() error) bool {
 		if err := ctx.Err(); err != nil {
 			out.err = err
 			return false
@@ -219,21 +226,21 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		progress(name)
 		out.attempted = true
 		if err := action(); err != nil {
-			out.err = fmt.Errorf("%s没完成：%w", name, err)
+			out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationStepFailed(name(m), errorDetail(m, err)) }, err}
 			return false
 		}
 		return true
 	}
-	if len(meta.BeforeLibrary) > 0 && !run("复制手动分级标记", func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
+	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
 		return
 	}
-	if !to.User.InLibrary && !run("将目标加入书库", func() error {
+	if !to.User.InLibrary && !run(locales.Messages.MigrationAddTarget, func() error {
 		r, err := api.AddLibraryManga(ctx, s, pair.to)
 		if err != nil {
 			return err
 		}
 		if r.UpdateManga == nil || r.UpdateManga.Manga.Id != pair.to || !r.UpdateManga.Manga.User.InLibrary {
-			return errors.New("服务端未确认入库")
+			return catalogError(locales.Messages.MigrationErrorAddUnconfirmed)
 		}
 		out.added = libraryManga(r.UpdateManga.Manga.LibraryMangaFields)
 		return nil
@@ -244,7 +251,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	if opts.categories {
 		categories = append(categories, p.categories...)
 	}
-	if len(categories) > 0 && !run("复制分类", func() error {
+	if len(categories) > 0 && !run(locales.Messages.MigrationCopyCategories, func() error {
 		r, err := api.SetLibraryCategories(ctx, s, []int{pair.to}, categories, nil)
 		if err != nil {
 			return err
@@ -263,18 +270,18 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 				}
 			}
 		}
-		return errors.New("服务端未确认全部分类")
+		return catalogError(locales.Messages.MigrationErrorCategoriesUnconfirmed)
 	}) {
 		return
 	}
-	if len(meta.Set) > 0 && !run("复制作品标记", func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
+	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
 		return
 	}
 	if opts.tracks {
-		progress("复制追踪关联")
+		progress(locales.Messages.MigrationCopyTracking)
 		tracks, err := readMigrationTracks(ctx, s, pair)
 		if err != nil {
-			out.warnings = append(out.warnings, "没能读取追踪关联，旧关联保留")
+			out.warnings = append(out.warnings, locales.Messages.MigrationTrackingSkipped)
 		}
 		for _, record := range tracks.copy {
 			if ctx.Err() != nil {
@@ -289,14 +296,14 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 			out.attempted, out.tracksAttempted = true, true
 			r := runTrackCommand(ctx, s, pair.to, cmd, tracks.existing, true, tracks.trackers, true)
 			if r.err != nil {
-				out.warnings = append(out.warnings, t.Name+"未关联成功，旧关联保留")
+				out.warnings = append(out.warnings, func(msg locales.Messages) string { return msg.MigrationTrackCopyFailed(t.Name) })
 			}
 			if r.loaded {
 				tracks.existing = r.records
 			}
 		}
 	}
-	if opts.read && len(p.chapters.Read) > 0 && !run("复制已读进度", func() error {
+	if opts.read && len(p.chapters.Read) > 0 && !run(locales.Messages.MigrationCopyReadStatus, func() error {
 		out.plannedRead = p.chapters.Read
 		r, err := api.MarkChapters(ctx, s, p.chapters.Read, true, nil)
 		if err != nil {
@@ -311,7 +318,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}) {
 		return
 	}
-	if opts.bookmarks && len(p.chapters.Bookmarked) > 0 && !run("复制章节书签", func() error {
+	if opts.bookmarks && len(p.chapters.Bookmarked) > 0 && !run(locales.Messages.MigrationCopyBookmarks, func() error {
 		out.plannedBookmarks = p.chapters.Bookmarked
 		r, err := api.SetBookmarks(ctx, s, p.chapters.Bookmarked, true)
 		if err != nil {
@@ -326,7 +333,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 			}
 		}
 		if slices.ContainsFunc(p.chapters.Bookmarked, func(id int) bool { return !seen[id] }) {
-			return errors.New("服务端未确认全部书签")
+			return catalogError(locales.Messages.MigrationErrorBookmarksUnconfirmed)
 		}
 		out.bookmarked = p.chapters.Bookmarked
 		return nil
@@ -338,11 +345,11 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}
 	if opts.deleteDownloads {
 		if err := checkMigrationDownloads(ctx, s, pair.from); err != nil {
-			out.err = fmt.Errorf("删除旧下载没完成：%w", err)
+			out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationDeleteFailed(errorDetail(m, err)) }, err}
 			return
 		}
 	}
-	if opts.deleteDownloads && len(p.downloaded) > 0 && !run("删除旧下载", func() error {
+	if opts.deleteDownloads && len(p.downloaded) > 0 && !run(locales.Messages.MigrationDeleteDownloads, func() error {
 		r, err := api.DeleteDownloads(ctx, s, p.downloaded)
 		if err != nil {
 			return err
@@ -356,14 +363,14 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 			}
 		}
 		if slices.ContainsFunc(p.downloaded, func(id int) bool { return !seen[id] }) {
-			return errors.New("服务端未确认全部下载已删除")
+			return catalogError(locales.Messages.MigrationErrorDeleteDownloadsUnconfirmed)
 		}
 		out.deleted = r
 		return nil
 	}) {
 		return
 	}
-	if !run("移出旧作品", func() error {
+	if !run(locales.Messages.MigrationRemoveOriginal, func() error {
 		out.removeAttempted = true
 		r, err := api.RemoveLibraryMangas(ctx, s, []int{pair.from})
 		if err != nil {
@@ -377,11 +384,11 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 				}
 			}
 		}
-		return errors.New("服务端未确认旧作品已移出")
+		return catalogError(locales.Messages.MigrationErrorRemovalUnconfirmed)
 	}) {
 		return
 	}
-	if len(meta.Remove) > 0 && !run("清理已迁移的旧标记", func() error {
+	if len(meta.Remove) > 0 && !run(locales.Messages.MigrationCleanupMarkers, func() error {
 		return removeMigrationMarks(ctx, s, meta.Remove)
 	}) {
 		return
@@ -389,34 +396,34 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	return
 }
 
-func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migrationPair, keys []string, progress func(string)) (out migrationResult) {
+func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migrationPair, keys []string, progress func(migrationText)) (out migrationResult) {
 	defer func() {
 		if out.attempted && ctx.Err() == nil {
-			progress("重读迁移结果")
+			progress(locales.Messages.MigrationReloadResult)
 			out.refresh(ctx, s, pair)
 		}
 	}()
 	from, err := readMigrationBook(ctx, s, pair.from, false)
 	if err != nil {
-		out.err = fmt.Errorf("旧作品没载入：%w", err)
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadOriginalFailed(errorDetail(m, err)) }, err}
 		return
 	}
 	to, err := readMigrationBook(ctx, s, pair.to, false)
 	if err != nil {
-		out.err = fmt.Errorf("目标作品没载入：%w", err)
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadTargetFailed(errorDetail(m, err)) }, err}
 		return
 	}
 	if out.err = validateMigrationPair(from, to, true); out.err != nil {
 		return
 	}
 	if from.User.InLibrary {
-		out.err = errors.New("旧作品仍在书库，请重新迁移")
+		out.err = catalogError(locales.Messages.MigrationErrorOriginalStillInLibrary)
 		return
 	}
 	out.removed = true
 	_, marks, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {
-		out.err = fmt.Errorf("没能核对作品标记：%w", err)
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadMarksFailed(errorDetail(m, err)) }, err}
 		return
 	}
 	remaining := make([]string, 0, len(keys))
@@ -430,10 +437,10 @@ func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migration
 		out.attempted = true
 		return
 	}
-	progress("清理已迁移的旧标记")
+	progress(locales.Messages.MigrationCleanupMarkers)
 	out.attempted = true
 	if err := removeMigrationMarks(ctx, s, remaining); err != nil {
-		out.err = fmt.Errorf("清理已迁移的旧标记没完成：%w", err)
+		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationCleanupFailed(errorDetail(m, err)) }, err}
 	}
 	return
 }
@@ -452,7 +459,7 @@ func removeMigrationMarks(ctx context.Context, s *api.Session, keys []string) er
 			return nil
 		}
 	}
-	return errors.New("服务端未确认全部旧标记已清理")
+	return catalogError(locales.Messages.MigrationErrorCleanupUnconfirmed)
 }
 
 func checkMigrationDownloads(ctx context.Context, s *api.Session, old int) error {
@@ -462,11 +469,11 @@ func checkMigrationDownloads(ctx context.Context, s *api.Session, old int) error
 	}
 	d := r.DownloadStatus
 	if d.Queue == nil || d.State != api.DownloaderStateStarted && d.State != api.DownloaderStateStopped {
-		return errors.New("服务端未返回完整下载队列")
+		return catalogError(locales.Messages.MigrationErrorIncompleteQueue)
 	}
 	for _, q := range d.Queue {
 		if q.Manga.Id == old && (q.State == api.DownloadStateDownloading || d.State == api.DownloaderStateStarted && q.State == api.DownloadStateQueued) {
-			return errors.New("旧作品还有下载正在处理，请等待或暂停队列后重试")
+			return catalogError(locales.Messages.MigrationErrorOriginalDownloading)
 		}
 	}
 	return nil
@@ -487,7 +494,7 @@ func setMigrationMarks(ctx context.Context, s *api.Session, values map[string]st
 		return err
 	}
 	if r.SetGlobalMetas == nil {
-		return errors.New("服务端未确认标记保存")
+		return catalogError(locales.Messages.MigrationErrorMarksSaveUnconfirmed)
 	}
 	seen := map[string]bool{}
 	for _, m := range r.SetGlobalMetas.Metas {
@@ -496,7 +503,7 @@ func setMigrationMarks(ctx context.Context, s *api.Session, values map[string]st
 		}
 	}
 	if len(seen) != len(values) {
-		return errors.New("服务端未确认全部标记")
+		return catalogError(locales.Messages.MigrationErrorAllMarksUnconfirmed)
 	}
 	return nil
 }

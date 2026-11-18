@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,7 +72,7 @@ func feedHead(e ui.Element) ui.Element {
 
 // slot 区分同一作品出现在不同天时的具体格子，用于封面飞行动画定位。
 func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
-	cover := ui.ButtonBase(c.Key("cover")).Label("查看《"+m.title+"》的详情").Tooltip("查看详情").
+	cover := ui.ButtonBase(c.Key("cover")).Label(locales.In(c.Locale()).FeedDetailsFor(m.title)).Tooltip(locales.In(c.Locale()).CommonViewDetails()).
 		Size(feedCoverW, feedCoverH).Shrink(0).Radius(feedCoverR).Clip().Background(c.Theme().Surface)
 	img := a.cover(m)
 	show := cover.Hovered() || cover.Focused()

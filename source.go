@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,16 +49,20 @@ func (p *sourcePage) kind() api.FetchSourceMangaType {
 	return api.FetchSourceMangaTypePopular
 }
 
-func (p *sourcePage) tabs() []string {
-	tabs := []string{"热门"}
+func (p *sourcePage) tabs(ms ...locales.Messages) []string {
+	m := locales.In("zh-Hans")
+	if len(ms) > 0 {
+		m = ms[0]
+	}
+	tabs := []string{m.BrowseActionPopular()}
 	if p.src.latest {
-		tabs = append(tabs, "最新")
+		tabs = append(tabs, m.BrowseActionLatest())
 	}
 	if p.searchActive || p.searched != "" || len(p.filters.applied) > 0 {
 		for len(tabs) < 2 {
 			tabs = append(tabs, "") // 占住第二段的位置，下标和 kind 对得上
 		}
-		tabs = append(tabs, "搜索结果")
+		tabs = append(tabs, m.BrowseSearchResultsTab())
 	}
 	return tabs
 }
@@ -109,18 +114,19 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		p.list.ScrollTo(0, ui.Start)
 	}
 	if a.session == nil || a.sessionCtx == nil {
-		p.loading, p.err = false, "请先连接服务端，再浏览图源"
+		p.loading, p.err = false, a.messages().BrowseConnectBeforeBrowse()
 		return
 	}
 	gen, page := p.gen, p.page+1
 	p.loading, p.err = true, ""
 	s, ctx := a.session, a.sessionCtx
+	m := a.messages()
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		defer cancel()
 		r, err := api.FetchSourceManga(ctx, s, id, kind, page, q, filters)
 		if err == nil && (r == nil || r.FetchSourceManga == nil || r.FetchSourceManga.Mangas == nil) {
-			err = errors.New("图源作品响应不完整")
+			err = errors.New(m.BrowseSourceResponseIncomplete())
 		}
 		return func() {
 			if gen != p.gen {
@@ -128,7 +134,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 			}
 			p.loading = false
 			if err != nil {
-				p.err = "图源没有回应：" + err.Error()
+				p.err = m.BrowseSourceNoResponse(err.Error())
 				return
 			}
 			p.page, p.more = page, r.FetchSourceManga.HasNextPage
@@ -163,7 +169,7 @@ var (
 )
 
 func (a *app) sourceView(c *ui.Context, p *sourcePage) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	box := ui.Box(c).Grow(1)
 	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
 		p.cols = tileCols(w)
@@ -182,7 +188,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 					head := ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Box(c).Size(ctrlH, ctrlH).Shrink(0) // 占位用；实际返回按钮在 sourceBar 中绘制以盖住窗口拖动条
 						ui.Text(c, p.src.name).FontSize(fontPage).Bold().SingleLine().MinWidth(0)
-						note := langName(langGroup(p.src.lang))
+						note := languageName(m, langGroup(p.src.lang))
 						if p.src.version != "" {
 							note += " · v" + p.src.version
 						}
@@ -196,17 +202,17 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 					switch {
 					case p.err != "":
 						ui.Text(c, p.err).FontSize(fontBody).Wrap()
-						if softButton(c, "重试").Clicked() {
+						if softButton(c.Key("retry"), m.CommonRetry()).Clicked() {
 							a.loadSourcePage(p, len(p.items) == 0)
 						}
 					case p.loading:
 						ui.Spinner(c)
 					case len(p.items) == 0 && p.tab == 2:
-						ui.Text(c, "没有找到「"+p.searched+"」").FontSize(fontBody).TextColor(t.TextMuted)
+						ui.Text(c, m.BrowseSourceNoSearchResults(p.searched)).FontSize(fontBody).TextColor(t.TextMuted)
 					case len(p.items) == 0:
-						ui.Text(c, "这个图源没有给出作品").FontSize(fontBody).TextColor(t.TextMuted)
+						ui.Text(c, m.BrowseSourceEmpty()).FontSize(fontBody).TextColor(t.TextMuted)
 					case p.more:
-						ui.Text(c, "往下滚接着取下一页").FontSize(fontSmall).TextColor(t.TextMuted)
+						ui.Text(c, m.BrowseSourceMore()).FontSize(fontSmall).TextColor(t.TextMuted)
 					}
 				})
 			default:
@@ -227,17 +233,18 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 }
 
 func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines int) {
+	msgs := locales.In(c.Locale())
 	if a.removedLibrary[m.id] {
 		inLib = false
 	}
 	t := c.Theme()
 	a.wantCover(m)
-	label := m.title + "，打开详情"
+	label := msgs.BrowseCardOpenLabel(m.title)
 	if inLib {
-		label = m.title + "，已在书库，打开详情"
+		label = msgs.BrowseCardInLibraryLabel(m.title)
 	}
 	card := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Label(label)
-	menuOn := a.rowMenu(card, "card"+strconv.Itoa(m.id), m.title+" 的操作", func() []menuItem { return a.cardMenu(m, inLib) })
+	menuOn := a.rowMenu(card, "card"+strconv.Itoa(m.id), msgs.CommonItemActions(m.title), func() []menuItem { return a.cardMenu(msgs, m, inLib) })
 	hover := card.Hovered() || card.FocusWithin() || menuOn
 	_, adding := a.addingPhase(m)
 	card.Children(func() {
@@ -252,10 +259,10 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 				ui.Row(c).Absolute().Left(8).Top(8).Height(22).Padding(0, 8).Gap(4).Radius(11).AlignItems(ui.Center).
 					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Children(func() {
 					ui.Icon(c, iconCheck).Size(11, 11)
-					ui.Text(c, "在书库").FontSize(fontSmall).FontWeight(600).TextColor(ui.Hex("#ffffff"))
+					ui.Text(c, msgs.BrowseInLibrary()).FontSize(fontSmall).FontWeight(600).TextColor(ui.Hex("#ffffff"))
 				})
 			} else if hover || adding {
-				add := ui.ButtonBase(c).Label("加入书库").Tooltip("加入书库").Absolute().Right(8).Top(8).Size(30, 30).Radius(15).Center().
+				add := ui.ButtonBase(c.Key("add-library")).Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Absolute().Right(8).Top(8).Size(30, 30).Radius(15).Center().
 					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Disabled(adding).Children(func() {
 					if adding {
 						ui.Spinner(c).Size(14, 14).TextColor(ui.Hex("#ffffff"))
@@ -283,11 +290,12 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 }
 
 func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
+	m := locales.In(c.Locale())
 	if p.ctrlY == 0 {
 		return
 	}
 	if first, _ := p.list.Visible(); first == 0 {
-		back := glassButton(ui.ButtonBase(c).Label("返回浏览").Tooltip("返回（Alt+←）").Absolute().Left(pageLeft).Top(p.backY+2).
+		back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut()).Absolute().Left(pageLeft).Top(p.backY+2).
 			Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
 		back.OnClick(a.closeSource)
 	}
@@ -296,48 +304,49 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 }
 
 func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
-	tabs := p.tabs()
+	m := locales.In(c.Locale())
+	tabs := p.tabs(m)
 	if len(tabs) == 3 && tabs[1] == "" {
 		// 映射 tab 下标（0→0, 1→2），跳过占位的「最新」段。
 		sel := min(p.tab, 1)
-		if capsuleTabs(c.Key("kind2"), &sel, "热门", "搜索结果").Label("列表").Shrink(0).Changed() {
+		if capsuleTabs(c.Key("kind2"), &sel, m.BrowseActionPopular(), m.BrowseSearchResultsTab()).Label(m.BrowseSourceList()).Shrink(0).Changed() {
 			p.tab = sel * 2
 			a.loadSourcePage(p, true)
 		}
-	} else if capsuleTabs(c.Key("kind"), &p.tab, tabs...).Label("列表").Shrink(0).Changed() {
+	} else if capsuleTabs(c.Key("kind"), &p.tab, tabs...).Label(m.BrowseSourceList()).Shrink(0).Changed() {
 		a.loadSourcePage(p, true)
 	}
 }
 
 func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
 		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		in := ui.TextInput(c.Key("q"), &p.input).Label("在"+p.src.name+"里搜").Placeholder("在"+p.src.name+"里搜").
+		in := ui.TextInput(c.Key("q"), &p.input).Label(m.BrowseSearchInSource(p.src.name)).Placeholder(m.BrowseSearchInSource(p.src.name)).
 			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 		if in.Submitted() {
 			a.searchSource(p, p.input)
 		}
 	})
 	a.sourceFilterButton(c, p)
-	if iconPill(c, "图源设置", iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
+	if iconPill(c, m.BrowseSourceSettings(), iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 		a.openSourcePreferences(p.src.id)
 		a.prefsOpen = true
 	}
 
 }
 
-func (a *app) cardMenu(m *manga, inLib bool) []menuItem {
-	items := []menuItem{{label: "加入书库", do: func() { a.startLibraryAdd(m) }}}
+func (a *app) cardMenu(msgs locales.Messages, m *manga, inLib bool) []menuItem {
+	items := []menuItem{{label: msgs.BrowseAddToLibrary(), do: func() { a.startLibraryAdd(m) }}}
 	if inLib {
-		remove := "移出书库"
+		remove := msgs.BrowseRemoveFromLibrary()
 		if a.removalConfirmed([]int{m.id}) {
-			remove = "确定移出书库"
+			remove = msgs.BrowseConfirmRemoveFromLibrary()
 		}
 		items = append([]menuItem{{label: remove, danger: true, do: func() { a.askRemoveLibrary([]int{m.id}) }}}, a.favoriteMenuItem(m.id)...)
 		items = append(items, withoutIcons(a.shelveMenuItem(m.id))...)
 	}
 	items = append(items, a.laterMenuItem(m.id)...)
-	return append(items, menuItem{label: "打开详情", do: func() { a.openDetailFrom(m, a.section) }})
+	return append(items, menuItem{label: msgs.BrowseOpenDetails(), do: func() { a.openDetailFrom(m, a.section) }})
 }

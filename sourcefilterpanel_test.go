@@ -101,3 +101,26 @@ func TestSourceFilterPanelVisual(t *testing.T) {
 	h.tt.SetDark(true)
 	saveShot(t, h, "source-filters-dark.png")
 }
+
+func TestSourceFilterPanelEnglish(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	p := &sourcePage{
+		src:     source{id: "1", name: "Fictional Source"},
+		filters: sourceFilterState{loaded: true, model: []sourceFilter{}},
+	}
+	h.a.browse = &browse{open: p}
+	h.tt = newTester(func(c *ui.Context) {
+		h.a.sourceFilterButton(c, p)
+		h.a.sourceFilterPanel(c, p)
+	})
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	for _, want := range []string{"Filters", "This source has no filters.", "Reset", "Show results"} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文筛选面板缺少 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+	if h.tt.HasText("reset-filters") {
+		t.Errorf("界面显示了内部按钮标识；界面文字 %q", h.tt.Texts())
+	}
+}

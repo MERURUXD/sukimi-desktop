@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -45,6 +46,7 @@ func (a *app) openBackupView() *backupView {
 }
 
 func (a *app) loadBackupView() {
+	m := a.messages()
 	s := a.backupView
 	if s == nil || s.loading || s.saving != "" {
 		return
@@ -56,7 +58,7 @@ func (a *app) loadBackupView() {
 		return func() {
 			s.loading = false
 			if err != nil {
-				s.err = "备份设置未能载入：" + err.Error()
+				s.err = m.SettingsErrorBackupSettingsLoad(err.Error())
 				return
 			}
 			s.snap, s.loaded = snap, true
@@ -64,19 +66,20 @@ func (a *app) loadBackupView() {
 	})
 }
 
-func (a *app) saveBackupSettings(group string, p api.AutoBackupSettingsPatch) {
+func (a *app) saveBackupSettings(group settingsGroup, p api.AutoBackupSettingsPatch) {
+	m := a.messages()
 	s := a.backupView
 	if s == nil || !s.loaded || s.saving != "" {
 		return
 	}
-	s.saving, s.failed, s.saveErr = group, "", ""
+	s.saving, s.failed, s.saveErr = string(group), "", ""
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		got, err := ctrl.saveSettings(ctx, access, p)
 		return func() {
 			s.saving = ""
 			if err != nil {
-				s.failed, s.saveErr = group, "保存失败："+err.Error()
+				s.failed, s.saveErr = string(group), settingsSaveErrorMessage(m, err)
 				s.retry = func() { a.saveBackupSettings(group, p) }
 				return
 			}
@@ -99,9 +102,12 @@ func (a *app) openDialog() func(mygo.OpenDialogOptions) ([]string, error) {
 	return mygo.Dialog.Open
 }
 
-var backupFilter = []mygo.FileFilter{{Name: "Tachiyomi 备份", Extensions: []string{"tachibk"}}}
+func backupFileFilter(m locales.Messages) []mygo.FileFilter {
+	return []mygo.FileFilter{{Name: m.SettingsBackupFileFilter(), Extensions: []string{"tachibk"}}}
+}
 
 func (a *app) createBackup() {
+	m := a.messages()
 	s := a.backupView
 	if s == nil || s.creating || s.checking || s.restoring {
 		return
@@ -110,11 +116,11 @@ func (a *app) createBackup() {
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.saveDialog()
 	a.later(func() func() {
 		path, err := dialog(mygo.SaveDialogOptions{
-			Title: "备份存到电脑", ButtonLabel: "保存", Filters: backupFilter,
+			Title: m.SettingsBackupSaveDialogTitle(), ButtonLabel: m.SettingsActionSave(), Filters: backupFileFilter(m),
 			DefaultPath: "sukimi_" + time.Now().Format("2006-01-02") + ".tachibk",
 		})
 		if err != nil {
-			return func() { s.creating, s.problem = false, "保存对话框打开失败，请重试" }
+			return func() { s.creating, s.problem = false, m.SettingsRestoreSaveDialogFailed() }
 		}
 		if path == "" {
 			return func() { s.creating = false }
@@ -122,7 +128,7 @@ func (a *app) createBackup() {
 		tmp := path + ".part"
 		f, err := os.Create(tmp)
 		if err != nil {
-			return func() { s.creating, s.problem = false, "这个位置写不进去，换个文件夹试试" }
+			return func() { s.creating, s.problem = false, m.SettingsBackupPathWriteFailed() }
 		}
 		_, err = ctrl.createAndDownload(ctx, f)
 		if cerr := f.Close(); err == nil {
@@ -133,14 +139,15 @@ func (a *app) createBackup() {
 		}
 		if err != nil {
 			os.Remove(tmp)
-			return func() { s.creating, s.problem = false, "备份失败："+err.Error() }
+			return func() { s.creating, s.problem = false, m.SettingsBackupFailed(err.Error()) }
 		}
 		name := filepath.Base(path)
-		return func() { s.creating, s.notice = false, "已存为「"+name+"」" }
+		return func() { s.creating, s.notice = false, m.SettingsBackupSaved(name) }
 	})
 }
 
 func (a *app) pickRestoreFile() {
+	m := a.messages()
 	s := a.backupView
 	if s == nil || s.creating || s.checking || s.restoring {
 		return
@@ -148,9 +155,9 @@ func (a *app) pickRestoreFile() {
 	s.checking, s.notice, s.problem = true, "", ""
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.openDialog()
 	a.later(func() func() {
-		paths, err := dialog(mygo.OpenDialogOptions{Title: "选择备份文件", ButtonLabel: "选择", Filters: backupFilter})
+		paths, err := dialog(mygo.OpenDialogOptions{Title: m.SettingsChooseBackup(), ButtonLabel: m.SettingsRestoreSelectButton(), Filters: backupFileFilter(m)})
 		if err != nil {
-			return func() { s.checking, s.problem = false, "打开对话框失败，请重试" }
+			return func() { s.checking, s.problem = false, m.SettingsRestoreOpenDialogFailed() }
 		}
 		if len(paths) == 0 {
 			return func() { s.checking = false }
@@ -158,14 +165,14 @@ func (a *app) pickRestoreFile() {
 		path := paths[0]
 		f, err := os.Open(path)
 		if err != nil {
-			return func() { s.checking, s.problem = false, "这个文件打不开" }
+			return func() { s.checking, s.problem = false, m.SettingsRestoreUnopenable() }
 		}
 		v, err := ctrl.validate(ctx, f, filepath.Base(path))
 		f.Close()
 		return func() {
 			s.checking = false
 			if err != nil {
-				s.problem = "备份文件没通过检查：" + err.Error()
+				s.problem = m.SettingsBackupUnreadable(err.Error())
 				return
 			}
 			s.validated, s.path, s.sheet, s.opts = &v, path, true, api.RestoreOptions{}
@@ -174,6 +181,7 @@ func (a *app) pickRestoreFile() {
 }
 
 func (a *app) startRestore() {
+	m := a.messages()
 	s := a.backupView
 	if s == nil || s.validated == nil || s.restoring {
 		return
@@ -187,14 +195,14 @@ func (a *app) startRestore() {
 	a.later(func() func() {
 		f, err := os.Open(path)
 		if err != nil {
-			return func() { s.restoring, s.problem = false, "备份文件打不开了，可能被移走" }
+			return func() { s.restoring, s.problem = false, m.SettingsRestoreMoved() }
 		}
 		job, err := ctrl.restore(ctx, v, f, ctrl.confirm(v, opts))
 		f.Close()
 		return func() {
 			s.validated, s.path = nil, ""
 			if err != nil {
-				s.restoring, s.problem = false, "恢复没开始："+err.Error()
+				s.restoring, s.problem = false, m.SettingsRestoreNotStarted(err.Error())
 				return
 			}
 			a.pollRestore(job, 0)
@@ -203,6 +211,7 @@ func (a *app) startRestore() {
 }
 
 func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
+	m := a.messages()
 	s := a.backupView
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
@@ -214,7 +223,7 @@ func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
 		st, err := ctrl.status(ctx, job)
 		return func() {
 			if err != nil {
-				s.restoring, s.problem = false, "读不到恢复进度："+err.Error()+"（服务端那边可能还在恢复）"
+				s.restoring, s.problem = false, m.SettingsRestoreProgressFailed(err.Error())
 				return
 			}
 			s.status = st
@@ -224,34 +233,35 @@ func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
 			}
 			s.restoring = false
 			if st.Succeeded() {
-				s.notice = "恢复完成"
+				s.notice = m.SettingsRestoreComplete()
 				a.loadLibrary()
 			} else {
-				s.problem = "恢复失败，书库里已恢复的部分保留着"
+				s.problem = m.SettingsRestoreFailedKeep()
 			}
 		}
 	})
 }
 
-func restoreStep(st api.RestoreStatus) (string, float32) {
+func restoreStep(m locales.Messages, st api.RestoreStatus) (string, float32) {
 	pct := float32(0)
 	if st.TotalManga > 0 {
 		pct = float32(st.MangaProgress) / float32(st.TotalManga)
 	}
 	switch st.State {
 	case api.RestoreCategories:
-		return "正在恢复分类", 0
+		return m.SettingsRestoreRestoringCategories(), 0
 	case api.RestoreManga:
-		return "正在恢复漫画 " + strconv.Itoa(st.MangaProgress) + " / " + strconv.Itoa(st.TotalManga) + " 部", pct
+		return m.SettingsRestoreRestoringManga(st.MangaProgress, st.TotalManga), pct
 	case api.RestoreMeta:
-		return "正在恢复阅读进度", 1
+		return m.SettingsRestoreRestoringProgress(), 1
 	case api.RestoreSettings, api.RestoreUserSettings:
-		return "正在恢复设置", 1
+		return m.SettingsRestoreRestoringSettings(), 1
 	}
-	return "正在准备", 0
+	return m.SettingsRestorePreparing(), 0
 }
 
 func (a *app) backupSettingsView(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
 	if a.settingsFresh && a.backupView != nil {
 		a.loadBackupView()
@@ -262,33 +272,33 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	busy := s.creating || s.checking || s.restoring
 
-	sectionHead(c, "备份与恢复", "", spinRight(c, s.creating || s.checking)).Margin(30, 0, 6, 0)
-	createLabel := "备份并下载"
+	sectionHead(c, m.SettingsBackupAndRestore(), "", spinRight(c, s.creating || s.checking)).Margin(30, 0, 6, 0)
+	createLabel := m.SettingsBackupDownload()
 	if s.creating {
-		createLabel = "正在生成…"
+		createLabel = m.SettingsBackupGenerating()
 	}
-	settingRow(c, "立即备份", "包含书库、分类、阅读进度、历史、追踪和设置；生成后选个位置保存", func() {
-		b := softButton(c, createLabel)
+	settingRow(c, m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
+		b := settingsSoftButton(c, "settings-backup-create", createLabel)
 		b.Disabled(busy)
 		b.OnClick(a.createBackup)
 	})
 	if s.restoring {
-		label, pct := restoreStep(s.status)
+		label, pct := restoreStep(m, s.status)
 		settingLine(c, func() {
 			settingName(c, label)
-			settingHint(c, "恢复时可以继续用；关掉窗口不影响服务端那边")
+			settingHint(c, m.SettingsRestoreContinueHint())
 		}, func() {
 			ui.Box(c).Width(180).Height(4).Radius(2).Background(fillColor(t)).Shrink(0).Children(func() {
 				ui.Box(c).Width(180 * pct).Height(4).Radius(2).Background(t.Text)
 			})
 		})
 	} else {
-		label := "选择备份文件"
+		label := m.SettingsChooseBackup()
 		if s.checking {
-			label = "正在检查…"
+			label = m.SettingsChecking()
 		}
-		settingRow(c, "从文件恢复", "开始前先检查备份里缺哪些扩展", func() {
-			b := softButton(c, label)
+		settingRow(c, m.SettingsRestoreFromFile(), m.SettingsRestoreChooseFileHint(), func() {
+			b := settingsSoftButton(c, "settings-backup-restore-file", label)
 			b.Disabled(busy)
 			b.OnClick(a.pickRestoreFile)
 		})
@@ -301,61 +311,62 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	a.restoreSheet(c, s)
 
 	if s.err != "" {
-		sectionHead(c, "自动备份", "", nil).Margin(30, 0, 6, 0)
+		sectionHead(c, m.SettingsAutomaticBackup(), "", nil).Margin(30, 0, 6, 0)
 		problemLine(c, s.err, a.loadBackupView)
 		return
 	}
 	if !s.loaded {
-		sectionHead(c, "自动备份", "", nil).Margin(30, 0, 6, 0)
+		sectionHead(c, m.SettingsAutomaticBackup(), "", nil).Margin(30, 0, 6, 0)
 		ui.Spinner(c).Margin(12, 0)
 		return
 	}
 	acc := s.snap.Access
-	head := func(title string) {
-		sectionHead(c, title, "", spinRight(c, s.saving == title)).Margin(30, 0, 6, 0)
+	head := func(group settingsGroup) {
+		sectionHead(c, settingsGroupTitle(m, group), "", spinRight(c, s.saving == string(group))).Margin(30, 0, 6, 0)
 		sharedNote(c, acc.Legacy, acc.CanManageGlobal)
-		if s.failed == title {
+		if s.failed == string(group) {
 			saveProblem(c, s.saveErr, s.retry)
 		}
 	}
-	head("自动备份")
+	autoBackup := settingsGroupAutomaticBackup
+	head(autoBackup)
 	if !acc.CanManageGlobal {
 		return // 普通账号读不到自动备份设置
 	}
 	g := s.snap.Settings
 	off := s.saving != ""
-	save := func(group string, p api.AutoBackupSettingsPatch) error {
+	save := func(group settingsGroup, p api.AutoBackupSettingsPatch) error {
 		a.saveBackupSettings(group, p)
 		return nil
 	}
-	a.settingText(c, "bk-interval", "备份间隔", "0 为关闭", strconv.Itoa(g.Interval), textOpts{number: true, unit: "天", off: off}, func(v string) error {
-		n, err := parseCount(v, "间隔")
+	a.settingText(c, "bk-interval", m.SettingsBackupInterval(), m.SettingsBackupIntervalHint(), strconv.Itoa(g.Interval), textOpts{number: true, unit: m.SettingsDayUnit(), off: off}, func(v string) error {
+		n, err := parseCount(m, v, m.SettingsBackupInterval())
 		if err != nil {
 			return err
 		}
-		return save("自动备份", api.AutoBackupSettingsPatch{BackupInterval: &n})
+		return save(autoBackup, api.AutoBackupSettingsPatch{BackupInterval: &n})
 	})
-	a.settingText(c, "bk-time", "备份时间", "按服务端所在的时区，如 03:00", g.Time, textOpts{number: true, off: off || g.Interval == 0}, func(v string) error {
+	a.settingText(c, "bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off || g.Interval == 0}, func(v string) error {
 		if _, err := time.Parse("15:04", v); err != nil {
-			return &settingError{"时间要写成 03:00 这样"}
+			return localizedSettingError(m.SettingsBackupTimeError())
 		}
-		return save("自动备份", api.AutoBackupSettingsPatch{BackupTime: &v})
+		return save(autoBackup, api.AutoBackupSettingsPatch{BackupTime: &v})
 	})
-	a.settingText(c, "bk-ttl", "保留时间", "0 为永久保留", strconv.Itoa(g.TTL), textOpts{number: true, unit: "天", off: off || g.Interval == 0}, func(v string) error {
-		n, err := parseCount(v, "保留时间")
+	a.settingText(c, "bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off || g.Interval == 0}, func(v string) error {
+		n, err := parseCount(m, v, m.SettingsBackupRetention())
 		if err != nil {
 			return err
 		}
-		return save("自动备份", api.AutoBackupSettingsPatch{BackupTTL: &n})
+		return save(autoBackup, api.AutoBackupSettingsPatch{BackupTTL: &n})
 	})
-	a.settingText(c, "bk-path", "备份目录", "服务端电脑上的路径，留空用数据目录下的 backups", g.Path, textOpts{wide: true, placeholder: "默认", off: off}, func(v string) error {
+	a.settingText(c, "bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
 		if strings.ContainsRune(v, 0) {
-			return &settingError{"路径里有无效字符"}
+			return localizedSettingError(m.SettingsBackupPathInvalid())
 		}
-		return save("自动备份", api.AutoBackupSettingsPatch{BackupPath: &v})
+		return save(autoBackup, api.AutoBackupSettingsPatch{BackupPath: &v})
 	})
 
-	const inc = "自动备份包含"
+	inc := settingsGroupBackupIncludes
 	head(inc)
 	type item struct {
 		label, hint string
@@ -363,20 +374,20 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		patch       func(*api.AutoBackupSettingsPatch, *bool)
 	}
 	items := []item{
-		{"漫画", "", g.IncludeManga, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeManga = v }},
-		{"分类", "", g.IncludeCategories, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeCategories = v }},
-		{"章节和阅读进度", "", g.IncludeChapters, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeChapters = v }},
-		{"阅读历史", "", g.IncludeHistory, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeHistory = v }},
-		{"追踪", "", g.IncludeTracking, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeTracking = v }},
-		{"客户端数据", "各个前端存在服务端上的偏好", g.IncludeClientData, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeClientData = v }},
-		{"服务端设置", "", g.IncludeServerSettings, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
+		{m.SettingsManga(), "", g.IncludeManga, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeManga = v }},
+		{m.SettingsCategories(), "", g.IncludeCategories, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeCategories = v }},
+		{m.SettingsChaptersProgress(), "", g.IncludeChapters, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeChapters = v }},
+		{m.SettingsReadingHistory(), "", g.IncludeHistory, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeHistory = v }},
+		{m.SettingsRestoreTracking(), "", g.IncludeTracking, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeTracking = v }},
+		{m.SettingsClientData(), m.SettingsClientDataHint(), g.IncludeClientData, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeClientData = v }},
+		{m.SettingsServerSection(), "", g.IncludeServerSettings, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
 	}
 	if g.IncludeUserSettings != nil { // 旧服务端没有账号，也就没有这一项
-		items = append(items, item{"各账号的个人设置", "不包含的话，恢复后这些会回到默认值", *g.IncludeUserSettings,
+		items = append(items, item{m.SettingsUserSettings(), m.SettingsUserSettingsHint(), *g.IncludeUserSettings,
 			func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeUserSettings = v }})
 	}
-	for _, it := range items {
-		if settingSwitch(c, it.label, it.hint, it.v, off) {
+	for i, it := range items {
+		if settingSwitchKey(c, "settings-backup-include-"+strconv.Itoa(i), it.label, it.hint, it.v, off) {
 			nv := !it.v
 			var p api.AutoBackupSettingsPatch
 			it.patch(&p, &nv)
@@ -390,14 +401,15 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 		return
 	}
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	v := s.validated
 	ui.DialogBase(c, &s.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(480).MaxHeight(560).Padding(20).Gap(8).Radius(sheetR)).Label("从备份恢复")
-		ui.Text(c, "从「"+v.Name()+"」恢复？").FontSize(fontTitle).Bold().Wrap()
-		settingHint(c, "备份里的漫画、分类、章节进度会合并进当前书库，已有的不会删掉。恢复时可以继续用。")
+		navGlass(panel.Width(480).MaxHeight(560).Padding(20).Gap(8).Radius(sheetR)).Label(m.SettingsRestoreSheetTitle())
+		ui.Text(c, m.SettingsRestorePrompt(v.Name())).FontSize(fontTitle).Bold().Wrap()
+		settingHint(c, m.SettingsRestoreMergeHint())
 		if miss := v.MissingSources(); len(miss) > 0 {
-			ui.Text(c, "缺 "+strconv.Itoa(len(miss))+" 个图源的扩展，这些漫画能恢复，装上扩展才能读：").FontSize(fontBody).Wrap().Margin(8, 0, 0, 0)
+			ui.Text(c, m.SettingsMissingSources(len(miss))).FontSize(fontBody).Wrap().Margin(8, 0, 0, 0)
 			ui.Row(c).Wrap().Gap(6).Children(func() {
 				for _, m := range miss {
 					name := m.Name
@@ -415,18 +427,18 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 			for i, m := range miss {
 				names[i] = m.Name
 			}
-			settingHint(c, "没登录的追踪网站："+strings.Join(names, "、"))
+			settingHint(c, m.SettingsMissingTrackers(strings.Join(names, ", ")))
 		}
 		acc := a.backupView.snap.Access
-		if settingSwitch(c, "同时恢复服务端设置", "用备份里的值覆盖当前服务端设置，包括用的网页界面", s.opts.IncludeServerSettings, !acc.CanManageGlobal) {
+		if settingSwitchKey(c, "settings-restore-server-settings", m.SettingsRestoreServerSettings(), m.SettingsRestoreServerSettingsHint(), s.opts.IncludeServerSettings, !acc.CanManageGlobal) {
 			s.opts.IncludeServerSettings = !s.opts.IncludeServerSettings
 		}
-		if !acc.Legacy && settingSwitch(c, "同时恢复我的个人设置", "覆盖当前账号的同步、自动下载等设置", s.opts.IncludeUserSettings, false) {
+		if !acc.Legacy && settingSwitchKey(c, "settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(), s.opts.IncludeUserSettings, false) {
 			s.opts.IncludeUserSettings = !s.opts.IncludeUserSettings
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Margin(12, 0, 0, 0).Children(func() {
-			softButton(c, "取消").OnClick(func() { s.sheet, s.validated, s.path = false, nil, "" })
-			solidButton(c, "开始恢复", false, a.startRestore)
+			settingsSoftButton(c, "settings-restore-cancel", m.CommonCancel()).OnClick(func() { s.sheet, s.validated, s.path = false, nil, "" })
+			settingsSolidButton(c, "settings-restore-start", m.SettingsRestoreStart(), false, a.startRestore)
 		})
 	})
 	if !s.sheet && !s.restoring { // Esc 或点外面关掉：丢掉这次校验

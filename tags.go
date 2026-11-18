@@ -2,11 +2,11 @@ package main
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -138,7 +138,7 @@ func (a *app) flushTags() {
 				m.wrote[key] = m.seq
 			}
 			if err != nil {
-				a.message = "保存标签失败：" + err.Error()
+				a.message = a.messages().LibrarySaveTagsFailed(err.Error())
 				a.loadMarks(marks.Tags)
 			}
 			a.flushTags()
@@ -160,21 +160,22 @@ type tagEditor struct {
 
 func (a *app) tagSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ui.DialogBase(c, &d.tags.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(460).MaxHeight(560).Padding(20, 20, 24, 24).Gap(18).Radius(sheetR)).Label("编辑标签")
+		navGlass(panel.Width(460).MaxHeight(560).Padding(20, 20, 24, 24).Gap(18).Radius(sheetR)).Label(m.LibraryEditTags())
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "编辑标签").FontSize(fontTitle).Bold().Grow(1).MinWidth(0)
-			close := glassButton(ui.ButtonBase(c).Label("关闭编辑标签").Size(30, 30).Radius(15).Center(), t, false).
+			ui.Text(c, m.LibraryEditTags()).FontSize(fontTitle).Bold().Grow(1).MinWidth(0)
+			close := glassButton(ui.ButtonBase(c).Label(m.LibraryCloseTagEditor()).Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {
 				d.tags.open = false
 			}
 		})
 		if !a.marksReady(marks.Tags) {
-			msg := "正在加载标签…"
+			msg := m.LibraryLoadingTags()
 			if l := a.marks.loads[marks.Tags]; l != nil && l.err != "" && !l.busy || a.marks.noUser {
-				msg = "标签加载失败，关掉再打开会重试"
+				msg = m.LibraryTagsLoadFailed()
 			}
 			ui.Text(c, msg).FontSize(fontBody).TextColor(t.TextMuted)
 			return
@@ -185,12 +186,12 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 		ui.Scroll(c).Shrink(1).Children(func() {
 			ui.Column(c).Gap(18).Children(func() {
 				if len(source) > 0 {
-					tagGroup(c, "来源标签", "点一下隐藏", func() {
+					tagGroup(c, m.LibrarySourceTags(), m.LibraryTapToHide(), func() {
 						for _, name := range source {
 							off := slices.ContainsFunc(edit.Hide, func(x string) bool { return strings.EqualFold(x, name) })
-							label := "隐藏来源标签「" + name + "」"
+							label := m.LibraryHideSourceTag(name)
 							if off {
-								label = "恢复来源标签「" + name + "」"
+								label = m.LibraryRestoreSourceTag(name)
 							}
 							if tagChip(c, "src"+name, name, label, off, !off).Clicked() {
 								a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.HideSource(e, name, !off) })
@@ -198,12 +199,12 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 						}
 					})
 				}
-				tagGroup(c, "我的标签", "", func() {
+				tagGroup(c, m.LibraryMyTags(), "", func() {
 					if len(edit.Add) == 0 {
-						ui.Text(c, "还没有自己加的标签").FontSize(fontBody).TextColor(t.TextMuted)
+						ui.Text(c, m.LibraryNoCustomTags()).FontSize(fontBody).TextColor(t.TextMuted)
 					}
 					for _, name := range edit.Add {
-						if tagChip(c, "mine"+name, name, "移除标签「"+name+"」", false, true).Clicked() {
+						if tagChip(c, "mine"+name, name, m.LibraryRemoveTag(name), false, true).Clicked() {
 							a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) })
 						}
 					}
@@ -213,13 +214,13 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 					d.tags.input = ""
 				}
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.TextInput(c.Key("newtag"), &d.tags.input).Label("添加标签").Placeholder("添加标签").Grow(1).MinWidth(0).
+					ui.TextInput(c.Key("newtag"), &d.tags.input).Label(m.LibraryAddTag()).Placeholder(m.LibraryAddTag()).Grow(1).MinWidth(0).
 						Height(36).Radius(18).FontSize(fontBody).OnSubmit(func() {
 						if marks.CleanTag(d.tags.input) != "" {
 							add(d.tags.input)
 						}
 					})
-					b := softButton(c, "添加")
+					b := softButton(c, m.LibraryAdd())
 					if marks.CleanTag(d.tags.input) == "" {
 						b.Disabled(true).Opacity(0.4)
 					} else if b.Clicked() {
@@ -234,9 +235,9 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 					}
 				}
 				if len(suggest) > 0 {
-					tagGroup(c, "用过的标签", "", func() {
+					tagGroup(c, m.LibraryUsedTags(), "", func() {
 						for _, name := range suggest {
-							if tagChip(c, "use"+name, "+ "+name, "把「"+name+"」加入我的标签", false, false).Clicked() {
+							if tagChip(c, "use"+name, "+ "+name, m.LibraryAddTagToMine(name), false, false).Clicked() {
 								add(name)
 							}
 						}
@@ -287,21 +288,22 @@ func tagChip(c *ui.Context, key, text, label string, off, strong bool) ui.Elemen
 
 func (a *app) tagManager(c *ui.Context) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	sectionHead(c, "标签", "统一改名或删除自己加的标签；改成已有的名字会合并", nil).Margin(30, 0, 6, 0)
+	sectionHead(c, m.LibraryTags(), m.LibraryTagsHint(), nil).Margin(30, 0, 6, 0)
 	if !a.marksReady(marks.Tags) {
-		msg := "正在加载标签…"
+		msg := m.LibraryLoadingTags()
 		if a.marks.noUser {
-			msg = "取不到当前账号，标签用不了"
+			msg = m.LibraryTagsNoUser()
 		}
 		settingHint(c, msg).Margin(8, 0, 0, 0)
 		return
 	}
 	usage := marks.TagUsage(a.tagEdits())
 	if len(usage) == 0 {
-		settingHint(c, "还没有自己加的标签。在作品详情页的标签行可以添加。").Margin(8, 0, 0, 0)
+		settingHint(c, m.LibraryTagsEmpty()).Margin(8, 0, 0, 0)
 		return
 	}
 	tm := &a.tagManage
@@ -317,28 +319,28 @@ func (a *app) tagManager(c *ui.Context) {
 					}
 					a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 				}
-				ui.TextInput(c.Key("rename"), &tm.text).Label("重命名标签「" + name + "」").AutoFocus().Grow(1).MinWidth(0).
+				ui.TextInput(c.Key("rename"), &tm.text).Label(m.LibraryRenameTag(name)).AutoFocus().Grow(1).MinWidth(0).
 					Height(34).Radius(17).FontSize(fontBody).OnSubmit(commit)
-				if softButton(c, "保存").Clicked() {
+				if softButton(c, m.LibrarySave()).Clicked() {
 					commit()
 				}
-				if softButton(c, "取消").Clicked() {
+				if softButton(c, m.LibraryCancel()).Clicked() {
 					tm.editing = ""
 				}
 				return
 			}
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				ui.Text(c, name).FontSize(fontBody).FontWeight(600).SingleLine()
-				ui.Text(c, strconv.Itoa(u.Count)+" 部").FontSize(fontSmall).TextColor(t.TextMuted)
+				ui.Text(c, m.LibraryTagCount(u.Count)).FontSize(fontSmall).TextColor(t.TextMuted)
 			})
-			if iconPill(c.Key("edit"), "重命名标签「"+name+"」", iconPencil).Clicked() {
+			if iconPill(c.Key("edit"), m.LibraryRenameTag(name), iconPencil).Clicked() {
 				tm.editing, tm.text, tm.confirm = name, name, ""
 			}
-			del := "删除"
+			del := m.LibraryDelete()
 			if tm.confirm == name {
-				del = "再点一次删除"
+				del = m.LibraryDeleteAgain()
 			}
-			b := softButton(c, del).Label("从所有作品删除标签「" + name + "」")
+			b := softButton(c, del).Label(m.LibraryDeleteTagEverywhere(name))
 			if tm.confirm == name {
 				b.TextColor(dangerText(t))
 			}

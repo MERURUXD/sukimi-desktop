@@ -50,9 +50,9 @@ func TestHomeMonthModuleSharesUpdates(t *testing.T) {
 	if got := h.a.homePage.week.start; got != home.WeekStart(time.Now()) {
 		t.Errorf("本月更新藏着时就从 %v 起取，该只取这一周", time.Unix(got, 0))
 	}
-	weekCell := today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。"
+	weekCell := testDayName(today(), 0) + " 更新：虚构作品 3 等 3 部，3 话新章节。"
 	h.click(weekCell + "点开看全部")
-	h.until("周视图的托盘", func() bool { return h.tt.HasText(today().Name + " · 更新") })
+	h.until("周视图的托盘", func() bool { return h.tt.HasText(testDayName(today(), 0) + " · 更新") })
 	before := h.fake.Requests("WeekUpdates")
 
 	h.toMonth()
@@ -235,7 +235,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	if n := h.fake.Requests("WeekUpdates") - before; n != 1 {
 		t.Errorf("取坏了自己又试了：取了 %d 次", n)
 	}
-	if !h.tt.HasText(today().Name + " 更新：虚构作品 3 等 3 部，3 话新章节。点开看全部") {
+	if !h.tt.HasText(testDayName(today(), 0) + " 更新：虚构作品 3 等 3 部，3 话新章节。点开看全部") {
 		t.Errorf("取坏了，这一周的上一份没留着；界面文字 %q", h.tt.Texts())
 	}
 }

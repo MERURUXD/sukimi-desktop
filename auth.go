@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,7 +23,7 @@ func normalizeServer(s string) string {
 func (a *app) connect() {
 	addr := normalizeServer(a.server)
 	if addr == "" {
-		a.message = "请填写服务端地址"
+		a.message = a.messages().AuthAddressRequired()
 		return
 	}
 	// 在离线书架上重连：书架原样留着，连上了（进主界面或登录页）才换掉；连不上还是它
@@ -50,12 +51,12 @@ func (a *app) connect() {
 		}
 		if old, _ := api.ServerTooOld(info.Version); old {
 			return func() {
-				a.busy, a.message = false, "服务端版本 "+info.Version+" 太旧，Sukimi 需要 "+api.MinServerVersion+" 或更新的版本，请先升级服务端"
+				a.busy, a.message = false, a.messages().AuthServerTooOld(info.Version, api.MinServerVersion)
 			}
 		}
 		if err != nil {
 			return func() {
-				a.busy, a.message = false, connectError(err)
+				a.busy, a.message = false, connectError(a.messages(), err)
 				switch {
 				case errors.Is(err, api.ErrUnsupportedAuth):
 				case shelf != nil:
@@ -87,7 +88,7 @@ func (a *app) connect() {
 			case errors.Is(err, api.ErrNoToken):
 				a.screen = screenLogin
 			default:
-				a.message = connectError(err)
+				a.message = connectError(a.messages(), err)
 				if shelf != nil {
 					// 探测通了但会话没恢复：还留在书架上，书架按「没有会话」认离线
 					a.session, a.off = nil, shelf
@@ -97,11 +98,11 @@ func (a *app) connect() {
 	})
 }
 
-func connectError(err error) string {
+func connectError(m locales.Messages, err error) string {
 	if errors.Is(err, api.ErrUnsupportedAuth) {
-		return err.Error()
+		return m.AuthUnsupportedMethod()
 	}
-	return "连不上服务端：" + err.Error()
+	return m.AuthConnectFailed(err.Error())
 }
 
 func (a *app) login() {
@@ -109,7 +110,7 @@ func (a *app) login() {
 	user, pw := strings.TrimSpace(a.username), a.password
 	a.password = ""
 	if user == "" || pw == "" {
-		a.message = "请填写用户名和密码"
+		a.message = a.messages().AuthCredentialsRequired()
 		return
 	}
 	a.busy, a.message = true, ""
@@ -121,10 +122,12 @@ func (a *app) login() {
 			switch {
 			case err == nil:
 				a.enterMain()
-			case errors.Is(err, api.ErrBadLogin), errors.Is(err, api.ErrUnsupportedAuth):
-				a.message = err.Error()
+			case errors.Is(err, api.ErrBadLogin):
+				a.message = a.messages().AuthBadCredentials()
+			case errors.Is(err, api.ErrUnsupportedAuth):
+				a.message = a.messages().AuthUnsupportedMethod()
 			default:
-				a.message = "登录失败：" + err.Error()
+				a.message = a.messages().AuthLoginFailed(err.Error())
 			}
 		}
 	})
@@ -135,9 +138,10 @@ func (a *app) expired(s *api.Session) {
 		return
 	}
 	a.resetSession()
-	a.screen, a.message = screenLogin, "登录已过期，请重新登录"
+	m := a.messages()
+	a.screen, a.message = screenLogin, m.AuthExpired()
 	if a.shell.visible != nil && !a.shell.visible() && a.shell.notify != nil {
-		a.shell.notify(noticeExpired, "Sukimi 需要重新登录", "登录已过期，点这里打开 Sukimi 重新登录", nil)
+		a.shell.notify(noticeExpired, m.AuthExpiredTitle(), m.AuthExpiredBody(), nil)
 	}
 }
 
@@ -179,8 +183,11 @@ func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 				body()
 			})
 		})
-		ui.Text(c, "Sukimi "+appVersion+" · 需要 Suwayomi "+api.MinServerVersion+" 或更新").FontSize(fontSmall).
+		ui.Text(c, locales.In(c.Locale()).AuthVersionFootnote(appVersion, api.MinServerVersion)).FontSize(fontSmall).
 			TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center).Absolute().Left(0).Right(0).Bottom(22)
+		if a.hasLanguagePicker() {
+			ui.Row(c.Key("form-language")).Absolute().Left(24).Top(dragH + 4).Children(func() { a.languagePicker(c) })
+		}
 		a.windowChrome(c)
 	})
 }
@@ -236,38 +243,40 @@ func (a *app) submitLogin() {
 
 func (a *app) connectView(c *ui.Context) {
 	t := c.Theme()
-	a.formFrame(c, "连接服务端", func() {
-		ui.Text(c, "Sukimi 读的是你自己架的 Suwayomi 服务端，先填上它的地址").FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+	m := locales.In(c.Locale())
+	a.formFrame(c, m.AuthConnectTitle(), func() {
+		ui.Text(c, m.AuthConnectHint()).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 	}, func() {
-		formInput(c, "服务端地址", "没写 http:// 或 https:// 时按 https:// 连接",
+		formInput(c, m.AuthServerAddress(), m.AuthServerAddressHint(),
 			func() ui.Element {
 				return ui.TextInput(c.Key("server"), &a.server).Placeholder("https://suwayomi.example.com").AutoFocus().
 					Disabled(a.busy).OnSubmit(a.submitConnect)
 			})
-		a.formSubmit(c, "连接", "正在连接…", a.submitConnect)
+		a.formSubmit(c, m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
 	})
 }
 
 func (a *app) loginView(c *ui.Context) {
 	t := c.Theme()
-	a.formFrame(c, "登录", func() {
+	m := locales.In(c.Locale())
+	a.formFrame(c, m.AuthLogin(), func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconServer).Size(15, 15).Opacity(0.6).Shrink(0)
 			ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(a.server), a.info.Name, a.info.Version)).FontSize(fontBody).
 				TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
 	}, func() {
-		formInput(c, "用户名", "", func() ui.Element {
+		formInput(c, m.AuthUsername(), "", func() ui.Element {
 			return ui.TextInput(c.Key("username"), &a.username).AutoFocus().Disabled(a.busy)
 		})
-		formInput(c, "密码", "密码只用来换登录凭据，不会存在这台电脑上",
+		formInput(c, m.AuthPassword(), m.AuthPasswordHint(),
 			func() ui.Element {
 				return ui.TextInput(c.Key("password"), &a.password).Password().Disabled(a.busy).OnSubmit(a.submitLogin)
 			})
-		a.formSubmit(c, "登录", "正在登录…", a.submitLogin)
-		link := ui.ButtonBase(c.Key("换一个服务端")).Label("换一个服务端").Height(36).Padding(0, 16).Radius(18).
+		a.formSubmit(c, m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin)
+		link := ui.ButtonBase(c.Key("change-server")).Label(m.AuthChangeServer()).Height(36).Padding(0, 16).Radius(18).
 			Margin(12, 0, 0, 0).AlignSelf(ui.Center).Children(func() {
-			ui.Text(c, "换一个服务端").FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, m.AuthChangeServer()).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
 		})
 		if link.Hovered() {
 			link.Background(rowHover)

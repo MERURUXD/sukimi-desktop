@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -18,6 +19,20 @@ const (
 	nsfwBlurSigma = 18
 	nsfwBlurScale = 1.15
 )
+
+type nsfwWholeKind string
+
+const (
+	nsfwWholeCategory nsfwWholeKind = "category"
+	nsfwWholeSource   nsfwWholeKind = "source"
+)
+
+func (k nsfwWholeKind) label(m locales.Messages) string {
+	if k == nsfwWholeCategory {
+		return m.LibraryNSFWCategory()
+	}
+	return m.LibraryNSFWSource()
+}
 
 func (a *app) nsfwMarks() marks.NSFWMarks {
 	m := &a.marks
@@ -102,11 +117,12 @@ func blurNSFWImage(img ui.Element) ui.Element {
 }
 
 func (a *app) toggleNSFWReveal(c *ui.Context) {
+	m := locales.In(c.Locale())
 	a.nsfwRevealed = !a.nsfwRevealed
 	if a.nsfwRevealed {
-		c.Toast("已临时显示 NSFW 内容，再按 Shift + H 或重启后恢复")
+		c.Toast(m.LibraryNSFWRevealed())
 	} else {
-		c.Toast("已恢复模糊 NSFW 内容")
+		c.Toast(m.LibraryNSFWRestored())
 	}
 }
 
@@ -137,7 +153,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 	a.message = ""
 	failed := func(err error) {
 		if err != nil {
-			a.message = "没能修改 NSFW 标记：" + err.Error()
+			a.message = a.messages().LibraryNSFWMarkFailed(err.Error())
 		}
 	}
 	for _, v := range []string{"1", "0", ""} {
@@ -155,17 +171,17 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 
 func (a *app) setNSFWCategory(id int, on bool) {
 	if a.marksReady(marks.NSFW) {
-		a.writeNSFWWhole(marks.NSFWCategoryKey(*a.marks.user, id), on, "分类")
+		a.writeNSFWWhole(marks.NSFWCategoryKey(*a.marks.user, id), on, nsfwWholeCategory)
 	}
 }
 
 func (a *app) setNSFWSource(id string, on bool) {
 	if a.marksReady(marks.NSFW) {
-		a.writeNSFWWhole(marks.NSFWSourceKey(*a.marks.user, id), on, "来源")
+		a.writeNSFWWhole(marks.NSFWSourceKey(*a.marks.user, id), on, nsfwWholeSource)
 	}
 }
 
-func (a *app) writeNSFWWhole(key string, on bool, what string) {
+func (a *app) writeNSFWWhole(key string, on bool, what nsfwWholeKind) {
 	var value *string
 	if on {
 		one := "1"
@@ -174,7 +190,8 @@ func (a *app) writeNSFWWhole(key string, on bool, what string) {
 	a.message = ""
 	a.writeMarkKeys(marks.NSFW, []string{key}, value, func(err error) {
 		if err != nil {
-			a.message = "没能修改" + what + "的 NSFW 标记：" + err.Error()
+			m := a.messages()
+			a.message = m.LibraryNSFWKindMarkFailed(what.label(m), err.Error())
 		}
 	})
 }
@@ -186,14 +203,15 @@ func (a *app) nsfwMenuItem(m *manga) []menuItem {
 	if !a.marksReady(marks.NSFW) {
 		return nil
 	}
-	label, icon, want := "标为 NSFW", iconEyeOff, true
+	messages := a.messages()
+	label, icon, want := messages.LibraryMarkNSFW(), iconEyeOff, true
 	switch a.nsfwReason(m) {
 	case marks.NSFWManual:
-		label, icon, want = "取消 NSFW", iconEye, false
+		label, icon, want = messages.LibraryUnmarkNSFW(), iconEye, false
 	case marks.NSFWCategory:
-		label, icon, want = "取消 NSFW（来自分类）", iconEye, false
+		label, icon, want = messages.LibraryUnmarkNSFWCategory(), iconEye, false
 	case marks.NSFWSource:
-		label, icon, want = "取消 NSFW（来自来源）", iconEye, false
+		label, icon, want = messages.LibraryUnmarkNSFWSource(), iconEye, false
 	}
 	return []menuItem{{label: label, icon: icon, do: func() { a.setNSFW([]*manga{m}, want) }}}
 }
@@ -209,27 +227,28 @@ func (a *app) allNSFW(ms []*manga) bool {
 
 func (a *app) nsfwSettings(c *ui.Context) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.NSFW)
 		if a.browse == nil {
 			a.openBrowse()
 		}
 	}
-	sectionHead(c, "隐私", "NSFW 内容的显示方式", nil).Margin(30, 0, 6, 0)
-	if settingSwitch(c, "隐藏 NSFW 内容", "首页不显示，阅读统计照算；开关只存在这台电脑", a.cfg.nsfwHide(), false) {
+	sectionHead(c, m.LibraryPrivacy(), m.LibraryNSFWDescription(), nil).Margin(30, 0, 6, 0)
+	if settingSwitch(c, m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), a.cfg.nsfwHide(), false) {
 		a.cfg.NSFWHide = onOff(!a.cfg.nsfwHide())
 		a.saveConfig()
 	}
-	if settingSwitch(c, "列表里模糊 NSFW 封面", "书库、更新、历史和浏览里模糊，鼠标指上去看清；开关只存在这台电脑", a.cfg.nsfwBlur(), false) {
+	if settingSwitch(c, m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), a.cfg.nsfwBlur(), false) {
 		a.cfg.setNSFWBlur(!a.cfg.nsfwBlur())
 		a.saveConfig()
 	}
-	if settingSwitch(c, "临时显示全部", "任意页面按 Shift + H 切换；重启后恢复", a.nsfwRevealed, false) {
+	if settingSwitch(c, m.LibraryRevealTemporarily(), m.LibraryRevealTemporarilyHint(), a.nsfwRevealed, false) {
 		a.nsfwRevealed = !a.nsfwRevealed
 	}
 	if !a.marksReady(marks.NSFW) {
 		if a.marks.noUser {
-			settingHint(c, "取不到当前账号，分类和来源的 NSFW 标记用不了").Margin(8, 0, 0, 0)
+			settingHint(c, m.LibraryNSFWNoUser()).Margin(8, 0, 0, 0)
 		}
 		return
 	}
@@ -241,7 +260,7 @@ func (a *app) nsfwSettings(c *ui.Context) {
 		}
 	}
 	if len(cats) > 0 {
-		sectionHead(c, "整个分类视为 NSFW", "", nil).Margin(24, 0, 6, 0)
+		sectionHead(c, m.LibraryAllCategoryNSFW(), "", nil).Margin(24, 0, 6, 0)
 		for _, cat := range cats {
 			key := marks.NSFWCategoryKey(*a.marks.user, cat.id)
 			// 防止分类、来源与其他设置重名导致 UI 节点 key 冲突
@@ -263,12 +282,12 @@ func (a *app) nsfwSettings(c *ui.Context) {
 	if len(sources) == 0 {
 		return
 	}
-	sectionHead(c, "整个来源视为 NSFW", "", nil).Margin(24, 0, 6, 0)
-	ui.Text(c, "其中的作品全部视为 NSFW；个别作品可以在详情页的「更多」里单独取消").FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(0, 0, 6, 0)
+	sectionHead(c, m.LibraryAllSourceNSFW(), "", nil).Margin(24, 0, 6, 0)
+	ui.Text(c, m.LibraryAllSourceNSFWHint()).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(0, 0, 6, 0)
 	for _, s := range sources {
 		key := marks.NSFWSourceKey(*a.marks.user, s.id)
 		ui.Column(c.Key(key)).Children(func() {
-			if settingSwitch(c, s.name, langName(langGroup(s.lang)), k.Sources[s.id], a.nsfwKeyPending(key)) {
+			if settingSwitch(c, s.name, languageName(locales.In(c.Locale()), langGroup(s.lang)), k.Sources[s.id], a.nsfwKeyPending(key)) {
 				a.setNSFWSource(s.id, !k.Sources[s.id])
 			}
 		})

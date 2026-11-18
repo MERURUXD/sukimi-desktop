@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	xdraw "golang.org/x/image/draw"
 )
 
@@ -22,9 +23,10 @@ const noticeImageMax = 256
 
 // manga 为 0 表示多部合并的汇总通知，不带封面。
 type chapterNotice struct {
-	id, title, body string
-	manga           int
-	cover, source   string
+	id, title, chapter string
+	count, manga       int
+	cover, source      string
+	series             [noticeEach]string
 }
 
 // rows 须按抓取时间降序排列（新的在前）。
@@ -48,22 +50,31 @@ func chapterNotices(rows []update, since int64) []chapterNotice {
 		g.n++
 	}
 	if len(groups) > noticeEach {
-		var titles []string
-		for _, g := range groups[:noticeEach] {
-			titles = append(titles, g.first.title)
+		n := chapterNotice{id: noticeChapters, count: len(groups)}
+		for i, g := range groups[:noticeEach] {
+			n.series[i] = g.first.title
 		}
-		return []chapterNotice{{id: noticeChapters, title: strconv.Itoa(len(groups)) + " 部漫画有新章节", body: strings.Join(titles, "、") + " 等"}}
+		return []chapterNotice{n}
 	}
 	var out []chapterNotice
 	for _, g := range groups {
-		body := "新章节：" + g.first.name
-		if g.n > 1 {
-			body += " 等 " + strconv.Itoa(g.n) + " 话"
-		}
 		f := g.first
-		out = append(out, chapterNotice{noticeChapters + "-" + strconv.Itoa(f.manga), f.title, body, f.manga, f.cover, f.sourceID})
+		out = append(out, chapterNotice{
+			id: noticeChapters + "-" + strconv.Itoa(f.manga), title: f.title, chapter: f.name,
+			count: g.n, manga: f.manga, cover: f.cover, source: f.sourceID,
+		})
 	}
 	return out
+}
+
+func (n chapterNotice) text(m locales.Messages) (title, body string) {
+	if n.manga == 0 {
+		return m.NoticeSeriesCount(n.count), m.NoticeSeriesList(n.series[0], n.series[1], n.series[2])
+	}
+	if n.count > 1 {
+		return n.title, m.NoticeChapters(n.chapter, n.count)
+	}
+	return n.title, m.NoticeChapter(n.chapter)
 }
 
 // 仅挂在全量重取列表之后（开机、检查结束、重连均经此），newest 为秒级时间戳。
@@ -115,7 +126,8 @@ func (a *app) sendNotices(ns []chapterNotice) {
 			if ms[i] != nil && a.noticeCoverShown(ms[i]) {
 				img = images[i]
 			}
-			a.shell.notify(n.id, n.title, n.body, img)
+			title, body := n.text(a.messages())
+			a.shell.notify(n.id, title, body, img)
 		}
 	}
 	if !any || a.session == nil {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +25,7 @@ const (
 func sectionHead(c *ui.Context, title, meta string, right func()) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).Label(title + "分组").FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
+		ui.Text(c, title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
 		if meta != "" {
 			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
 		}
@@ -96,7 +97,7 @@ func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 
 func softButton(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
-	return glassButton(ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
+	return glassButton(ui.ButtonBase(c).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 }
 
@@ -106,7 +107,7 @@ func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 }
 
 func todo(c *ui.Context, what string) {
-	c.Toast(what + "还没做，之后补上")
+	c.Toast(locales.In(c.Locale()).CommonComingLater(what))
 }
 
 func todoLink(c *ui.Context, text, what string) {
@@ -116,4 +117,18 @@ func todoLink(c *ui.Context, text, what string) {
 	if l.Clicked() {
 		todo(c, what)
 	}
+}
+
+func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll string, actions []string) bool {
+	if width < widest-60 {
+		return true
+	}
+	statusW, _ := c.MeasureText(0, ui.Span{Text: status, Size: fontBody, Weight: 600})
+	selectW, _ := c.MeasureText(0, ui.Span{Text: selectAll, Size: fontBody})
+	required := statusW + selectW + float32(2*(barPad-1)+18+32+barBtn+4+3*6)
+	for _, label := range actions {
+		labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: fontBody})
+		required += labelW + 2*14 + 6 + 15 + 6
+	}
+	return width < required
 }

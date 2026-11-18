@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type mangaBangumi struct {
@@ -51,7 +51,7 @@ func (a *app) publicBangumiStore() (*bangumi.Store, error) {
 	}
 	store, err := bangumi.NewStore(client, bangumi.StoreOptions{Path: path})
 	if err != nil {
-		a.bangumiData().notice = "公开评分缓存无法读取，当前仅用内存缓存：" + err.Error()
+		a.bangumiData().notice = a.messages().TrackingBgmCacheError(errorDetail(a.messages(), err))
 		store, err = bangumi.NewStore(client, bangumi.StoreOptions{})
 	}
 	if err == nil {
@@ -63,7 +63,7 @@ func (a *app) publicBangumiStore() (*bangumi.Store, error) {
 func bangumiServerID(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return "", errors.New("服务端地址不可用")
+		return "", catalogError(locales.Messages.TrackingErrorInvalidServerAddress)
 	}
 	u.User, u.RawQuery, u.Fragment = nil, "", ""
 	u.ForceQuery = false
@@ -146,13 +146,13 @@ func (a *app) nextBangumi(mangaID int) {
 	request := m.queue[0]
 	store, err := a.publicBangumiStore()
 	if err != nil {
-		m.message = err.Error()
+		m.message = errorDetail(a.messages(), err)
 		m.queue, m.loading = nil, false
 		return
 	}
 	serverID, err := bangumiServerID(a.session.Live().URL)
 	if err != nil {
-		m.message = err.Error()
+		m.message = errorDetail(a.messages(), err)
 		m.queue, m.loading = nil, false
 		return
 	}
@@ -167,7 +167,7 @@ func (a *app) nextBangumi(mangaID int) {
 			u, userErr := api.CurrentUser(ctx, trackingClient{s})
 			err = userErr
 			if err == nil && u.User.Id <= 0 {
-				err = errors.New("无法确认当前账号")
+				err = catalogError(locales.Messages.TrackingErrorUnknownUser)
 			}
 			if err == nil {
 				key := bangumi.MatchKey{ServerID: serverID, AccountID: strconv.Itoa(u.User.Id), MangaID: int64(mangaID)}
@@ -193,7 +193,7 @@ func (a *app) nextBangumi(mangaID int) {
 			}
 			m.loading = false
 			if err != nil {
-				m.message = "公开评分没载入：" + err.Error()
+				m.message = a.messages().TrackingBgmLoadError(errorDetail(a.messages(), err))
 				if view.Match != nil {
 					m.view = view
 				}
@@ -216,7 +216,7 @@ func (a *app) searchBangumi(query string) {
 	}
 	store, err := a.publicBangumiStore()
 	if err != nil {
-		b.search.message = err.Error()
+		b.search.message = errorDetail(a.messages(), err)
 		return
 	}
 	b.search.loading = true
@@ -229,7 +229,7 @@ func (a *app) searchBangumi(query string) {
 			}
 			b.search.loading = false
 			if err != nil {
-				b.search.message = "公开条目没搜到：" + err.Error()
+				b.search.message = a.messages().TrackingBgmSearchError(errorDetail(a.messages(), err))
 				return
 			}
 			b.items, b.search.loaded = items, true

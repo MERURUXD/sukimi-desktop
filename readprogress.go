@@ -24,7 +24,7 @@ func (a *app) progress() *progress.Syncer {
 		Post:  a.post,
 		Save: func(w progress.Write) (any, error) {
 			if s == nil {
-				return nil, errors.New("没连着服务端")
+				return nil, errors.New(a.messages().ReaderNotConnected())
 			}
 			var read *bool
 			if w.Read {
@@ -75,7 +75,7 @@ func (a *app) progress() *progress.Syncer {
 }
 
 func (a *app) progressFailed(err error) {
-	msg := "进度没存上：" + err.Error()
+	msg := a.messages().ReaderProgressSaveFailed(err.Error())
 	if a.reader != nil {
 		a.reader.notice = msg
 	} else {
@@ -287,7 +287,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 	}
 	a.markChapterIDs(ids, read, func(err error) {
 		if a.detail == d {
-			a.message = "没标上：" + err.Error()
+			a.message = a.messages().ReaderMarkFailed(err.Error())
 		}
 	})
 }

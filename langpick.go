@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -83,19 +84,19 @@ func countLangs(langs []string) []langCount {
 
 // 返回 true 表示这次改了选择，调用方负责存进配置。
 func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	cur := f.current(def)
-	text := "全部语言"
+	text := m.BrowseAllLanguages()
 	switch len(cur) {
 	case 0:
 	case 1:
-		text = langName(cur[0])
+		text = languageName(m, cur[0])
 	default:
-		text = strconv.Itoa(len(cur)) + " 种语言"
+		text = m.BrowseLanguageCount(len(cur))
 	}
 	// 从按钮变形展开面板时文字无处过渡，触发按钮仅保留图标，已选语言写入无障碍标签。
 	narrowed := len(cur) > 0
-	b := glassButton(iconPill(c.Key("langpick"), "语言："+text, iconGlobe).Size(ctrlH, ctrlH).Shrink(0), t, narrowed)
+	b := glassButton(iconPill(c.Key("langpick"), m.BrowseLanguageFilter(text), iconGlobe).Size(ctrlH, ctrlH).Shrink(0), t, narrowed)
 	if narrowed {
 		b.Children(func() { countDot(c, strconv.Itoa(len(cur))) })
 	}
@@ -107,15 +108,15 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 		src.fill = glassTintFill(glassOnTint(t))
 	}
 	popMorph(c, b, &f.open, &f.motion, src, sheetR, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label("选择语言")
+		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label(m.BrowseChooseLanguage())
 	}, func() {
 		ui.Column(c).Shrink(1).MinHeight(0).Padding(20, 16, 18).Gap(10).Children(func() {
-			ui.Text(c, "显示这些语言").FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+			ui.Text(c, m.BrowseShowLanguages()).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
 			ui.Scroll(c).Shrink(1).Children(func() {
 				ui.Row(c).Gap(6).Wrap().Children(func() {
 					for _, lc := range counts {
 						on := slices.Contains(cur, lc.lang)
-						if countChip(c, langName(lc.lang), lc.n, on).Clicked() {
+						if countChip(c, m, lc.lang, lc.n, on).Clicked() {
 							f.toggle(lc.lang, def)
 							changed = true
 						}
@@ -123,10 +124,10 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 				})
 			})
 			ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-				if softButton(c, "全部语言").Clicked() {
+				if softButton(c.Key("all-languages"), m.BrowseAllLanguages()).Clicked() {
 					f.picked, f.chosen, changed = nil, true, true
 				}
-				if def != nil && softButton(c, "恢复默认").Clicked() {
+				if def != nil && softButton(c.Key("restore-defaults"), m.BrowseLanguageRestoreDefault()).Clicked() {
 					f.picked, f.chosen, changed = nil, false, true
 				}
 			})
@@ -135,10 +136,11 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	return changed
 }
 
-func countChip(c *ui.Context, label string, n int, on bool) ui.Element {
+func countChip(c *ui.Context, m locales.Messages, lang string, n int, on bool) ui.Element {
 	t := c.Theme()
+	label := languageName(m, lang)
 	num := strconv.Itoa(n)
-	b := ui.ButtonBase(c.Key(label)).Label(label+"，"+num+" 个").Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).
+	b := ui.ButtonBase(c.Key("language:"+lang)).Label(m.BrowseLanguageChip(label, n)).Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).
 		AlignItems(ui.Center)
 	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	fg := t.TextMuted

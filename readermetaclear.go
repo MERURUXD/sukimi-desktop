@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -46,7 +46,7 @@ func (a *app) loadLayoutIndex() {
 			}
 			x.loading = false
 			if err != nil {
-				x.countErr = "没数出来：" + err.Error()
+				x.countErr = a.messages().ReaderMetaCountFailed(err.Error())
 				return
 			}
 			x.ids, x.loaded = ids, true
@@ -108,9 +108,9 @@ func (a *app) clearLayouts() {
 			}
 			if x := a.layoutIndex; x != nil {
 				if err != nil {
-					x.clearErr = "清除失败：" + err.Error()
+					x.clearErr = a.messages().ReaderMetaClearFailed(err.Error())
 				} else {
-					x.ids, x.done = nil, "已清除，所有作品改用上面的默认"
+					x.ids, x.done = nil, a.messages().ReaderMetaCleared()
 				}
 			}
 			for id := range w.queued {
@@ -124,6 +124,7 @@ func (a *app) clearLayouts() {
 }
 
 func (a *app) layoutIndexRow(c *ui.Context) {
+	m := locales.In(c.Locale())
 	if a.settingsFresh && a.layoutIndex != nil {
 		a.loadLayoutIndex() // 进这一栏时重数：网页版、别的设备可能记过
 	}
@@ -132,39 +133,39 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 		return
 	}
 	n := len(x.ids)
-	hint := "阅读器里改的阅读方式、方向和缩放按作品保存"
+	hint := m.ReaderMetaHint()
 	switch {
 	case x.loading:
-		hint = "正在统计…"
+		hint = m.ReaderMetaCounting()
 	case a.metaWrites.clearing:
-		hint = "正在清除…"
+		hint = m.ReaderMetaClearing()
 	case x.countErr != "":
 		hint = x.countErr
 	case x.clearErr != "":
 		hint = x.clearErr
 	case x.confirm:
-		hint = fmt.Sprintf("%d 部作品的阅读方式、方向和缩放会从服务端删除，所有设备（含网页版）都改用这里的默认", n)
+		hint = m.ReaderMetaConfirm(n)
 	case x.done != "":
 		hint = x.done
 	case n > 0:
-		hint = fmt.Sprintf("已记住 %d 部作品的单独设置", n)
+		hint = m.ReaderMetaRemembered(n)
 	}
-	settingRow(c, "单独记住的作品", hint, func() {
+	settingRow(c, m.ReaderMetaRememberedManga(), hint, func() {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
 			switch {
 			case a.metaWrites.clearing || x.loading:
 			case x.countErr != "":
-				softButton(c, "重试").OnClick(a.loadLayoutIndex)
+				softButton(c, m.ReaderRetry()).OnClick(a.loadLayoutIndex)
 			case x.clearErr != "":
 				// 清除失败后再清也要重新确认一次
-				softButton(c, "重新清除").OnClick(func() { x.confirm, x.clearErr = true, "" })
+				softButton(c, m.ReaderClearAgain()).OnClick(func() { x.confirm, x.clearErr = true, "" })
 			case x.confirm:
-				softButton(c, "取消").OnClick(func() { x.confirm = false })
-				softButton(c, "全部清除").OnClick(a.clearLayouts)
+				softButton(c, m.ReaderCancel()).OnClick(func() { x.confirm = false })
+				softButton(c, m.ReaderClearAll()).OnClick(a.clearLayouts)
 			case n > 0:
-				b := softButton(c, "清除").Disabled(a.metaWrites.busy()).OnClick(func() { x.confirm, x.done = true, "" })
+				b := softButton(c, m.ReaderClear()).Disabled(a.metaWrites.busy()).OnClick(func() { x.confirm, x.done = true, "" })
 				if a.metaWrites.busy() && !a.metaWrites.clearing {
-					b.Tooltip("还有阅读设置在保存，稍后再清")
+					b.Tooltip(m.ReaderClearBusy())
 				}
 			}
 		})

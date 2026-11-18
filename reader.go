@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -132,8 +134,9 @@ func (a *app) newReader(d *detail) *reader {
 
 // 取得页面列表前保持在详情页；from 为入场动画锚点键（空则无展开动画）。
 func (a *app) openChapter(d *detail, i int, from string) {
+	m := a.messages()
 	if a.libraryWriting {
-		a.message = "正在更新书库，请稍后再试"
+		a.message = m.ReaderLibraryUpdating()
 		return
 	}
 	a.enterFrom(from)
@@ -170,7 +173,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			}
 			a.busy = false
 			if err != nil {
-				a.message = err.Error()
+				a.message = readerLoadMessage(m, err)
 				return
 			}
 			if w := &a.metaWrites; w.clears != clears {
@@ -206,12 +209,38 @@ func (a *app) openChapter(d *detail, i int, from string) {
 func chapterPages(ctx context.Context, s *api.Session, id int) ([]string, error) {
 	r, err := api.ChapterPages(ctx, s, id)
 	if err != nil {
-		return nil, fmt.Errorf("页面载入失败：%w", err)
+		return nil, readerPagesError{cause: err}
 	}
 	if len(r.FetchChapterPages.Pages) == 0 {
-		return nil, fmt.Errorf("这一话没有页面")
+		return nil, readerPagesError{cause: errReaderNoPages}
 	}
 	return r.FetchChapterPages.Pages, nil
+}
+
+var errReaderNoPages = errors.New("reader: chapter has no pages")
+
+type readerPagesError struct{ cause error }
+
+func (e readerPagesError) Error() string { return e.text(locales.In("")) }
+
+func (e readerPagesError) Unwrap() error { return e.cause }
+
+func (e readerPagesError) text(m locales.Messages) string {
+	if errors.Is(e.cause, errReaderNoPages) {
+		return m.ReaderNoPages()
+	}
+	return m.ReaderPagesLoadFailed(errorDetail(m, e.cause))
+}
+
+func readerLoadMessage(m locales.Messages, err error) string {
+	if errors.Is(err, errReaderNoPages) {
+		return m.ReaderNoPages()
+	}
+	var pagesErr readerPagesError
+	if errors.As(err, &pagesErr) {
+		return pagesErr.text(m)
+	}
+	return m.ReaderPagesLoadFailed(errorDetail(m, err))
 }
 
 func pagesOf(ch int, l pageList) []page {
@@ -246,7 +275,7 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 				return
 			}
 			if err != nil {
-				r.notice = r.d.chapters[ch].name + "：" + err.Error()
+				r.notice = readerLoadMessage(a.messages(), err)
 				return
 			}
 			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
@@ -323,7 +352,9 @@ func (a *app) readerMoved() {
 				data, err = fetch(ctx, want, key.([2]int)[0])
 			}
 			var shown shownPage
+			processing := false
 			if err == nil {
+				processing = true
 				shown, err = processPage(data, look)
 			}
 			if err != nil {
@@ -346,7 +377,12 @@ func (a *app) readerMoved() {
 					return
 				}
 				if err != nil {
-					p.err = err.Error()
+					if processing {
+						m := a.messages()
+						p.err = m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), err.Error())
+					} else {
+						p.err = err.Error()
+					}
 					return
 				}
 				p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
@@ -368,17 +404,20 @@ func (a *app) readerMoved() {
 }
 
 func decodePage(data []byte) (*ui.Bitmap, error) {
-	bmp, err := ui.DecodeBitmap(data)
-	if err != nil {
-		// 带上实际格式，分得清是坏图还是 mygo 不支持的格式（如 AVIF）
-		return nil, fmt.Errorf("图片解不开（%s，%d 字节）：%w", sniff(data), len(data), err)
+	return ui.DecodeBitmap(data)
+}
+
+func readerMediaFormat(m locales.Messages, data []byte) string {
+	format := sniff(data)
+	if brand, ok := strings.CutPrefix(format, "iso:"); ok {
+		return m.ReaderMediaBrand(brand)
 	}
-	return bmp, nil
+	return format
 }
 
 func sniff(data []byte) string {
 	if len(data) >= 12 && string(data[4:8]) == "ftyp" {
-		return "ISO 媒体，品牌 " + string(data[8:12]) // AVIF / HEIC
+		return "iso:" + string(data[8:12]) // AVIF / HEIC
 	}
 	if len(data) >= 2 && data[0] == 0xff && data[1] == 0x0a {
 		return "JPEG XL"
@@ -423,16 +462,16 @@ func (a *app) turn(delta int) {
 		to = len(r.pages) - 1
 		switch next := r.pages[to].ch + 1; {
 		case next == len(r.d.chapters):
-			r.notice = "已经是最后一话"
+			r.notice = a.messages().ReaderLastChapter()
 		case !a.cfg.autoNext():
-			r.notice = endNotice
+			r.notice = a.messages().ReaderEndNotice()
 		case r.mode != "strip":
 			a.fetchChapter(r, next, joinAppendGo)
 		}
 	}
 	// 后面已接上下一话时，关了自动进下一话也停在本话末页
 	if delta > 0 && !a.cfg.autoNext() && r.pages[to].ch != r.pages[r.index].ch {
-		to, pin, r.notice = r.index, cur, endNotice
+		to, pin, r.notice = r.index, cur, a.messages().ReaderEndNotice()
 	}
 	if !r.double() || !slices.Contains(pin, to) {
 		pin = nil
@@ -532,8 +571,6 @@ func (a *app) reflow() {
 	a.syncLook()
 	a.show(r.index)
 }
-
-const endNotice = "这一话读完了，按 ] 进下一话"
 
 func (a *app) resetZoom() {
 	r := a.reader
@@ -796,10 +833,11 @@ func (a *app) readerView(c *ui.Context) {
 func (a *app) pageBody(c *ui.Context, i int) {
 	if msg := a.reader.pages[i].err; msg != "" {
 		ink, muted := readerInk(c.Theme(), a.cfg.readerBg())
+		m := locales.In(c.Locale())
 		ui.Column(c).Fill().Center().Gap(12).Padding(80, 24).Children(func() {
-			ui.Text(c, "这一页载入失败").TextColor(ink)
+			ui.Text(c, m.ReaderPageLoadFailed()).TextColor(ink)
 			ui.Text(c, msg).TextColor(muted).Wrap().MaxWidth(560).TextAlign(ui.Center)
-			ui.Button(c, "重试").OnClick(func() { a.retryPage(i) })
+			ui.Button(c, m.ReaderRetry()).OnClick(func() { a.retryPage(i) })
 		})
 		return
 	}
@@ -807,7 +845,7 @@ func (a *app) pageBody(c *ui.Context, i int) {
 }
 
 func (a *app) pagedView(c *ui.Context, showBar bool) {
-	r := a.reader
+	r, m := a.reader, locales.In(c.Locale())
 	ui.Box(c).Fill().HandleInput(a.pagedInput).Children(func() {
 		sp := slices.Clone(r.spread())
 		if r.mode == "rtl" {
@@ -832,7 +870,7 @@ func (a *app) pagedView(c *ui.Context, showBar bool) {
 					case q.image != nil && r.halved():
 						a.halfImage(c, q, r.half).Fill()
 					case q.image != nil:
-						ui.Image(c, q.image).Fill().Fit(ui.Contain).Label(fmt.Sprintf("第 %d 页", q.num+1))
+						ui.Image(c, q.image).Fill().Fit(ui.Contain).Label(m.ReaderPage(q.num + 1))
 					default:
 						a.pageBody(c, i)
 					}
@@ -906,7 +944,7 @@ func (a *app) stripTap(ev ui.InputEvent) {
 }
 
 func (a *app) stripView(c *ui.Context) {
-	r := a.reader
+	r, m := a.reader, locales.In(c.Locale())
 	ui.List(c, &r.list, len(r.pages), func(i int) {
 		p := r.pages[i]
 		w := float32(r.stripWidth)
@@ -933,7 +971,7 @@ func (a *app) stripView(c *ui.Context) {
 				return
 			}
 			if p.image != nil {
-				ui.Image(c, p.image).WidthPercent(w).AspectRatio(p.aspect).Label(fmt.Sprintf("第 %d 页", p.num+1))
+				ui.Image(c, p.image).WidthPercent(w).AspectRatio(p.aspect).Label(m.ReaderPage(p.num + 1))
 				return
 			}
 			aspect := p.aspect
@@ -972,7 +1010,7 @@ func barDivider(c *ui.Context) {
 }
 
 func (a *app) readerTop(c *ui.Context) ui.Element {
-	r, t := a.reader, c.Theme()
+	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	p := r.pages[r.index]
 	chName := r.d.chapters[p.ch].name
 	var left, chapters, tools, settings ui.Element
@@ -982,7 +1020,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		left = ui.Row(c).MaxWidth(520).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
 			AlignItems(ui.Center).DragWindow()
 		navGlass(left).Children(func() {
-			barIcon(c, "返回", iconBack, 22, false).Tooltip("返回（Esc）").OnClick(a.closeReader)
+			barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
 			ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
 				if img := a.cover(r.d.m); img != nil {
 					ui.Image(c, img).Fill().Fit(ui.Cover)
@@ -993,13 +1031,13 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 				ui.Text(c, r.d.m.title).FontSize(fontBody).FontWeight(700).SingleLine()
 				ui.Text(c, chName).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 			})
-			chapters = barIconBase(c, "换话", iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {
+			chapters = barIconBase(c, m.ReaderChapters(), iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {
 				r.toggle(popChapters)
 				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, ui.Center)
 			})
 			// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
 			if r.chMotion.phase == popClosed {
-				chapters.Tooltip("换话")
+				chapters.Tooltip(m.ReaderChapters())
 			}
 			notice := r.notice
 			if r.bookmarkError != "" {
@@ -1019,15 +1057,15 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 				a.pageBookmarkButton(c, r, p)
 			}
 			paged := r.mode != "strip"
-			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
-			barIcon(c, "长条", iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
+			barIcon(c, m.ReaderPaged(), iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
+			barIcon(c, m.ReaderStrip(), iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
 			barDivider(c)
 			dir := r.dir
 			flip := "rtl"
 			if dir == "rtl" {
 				flip = "ltr"
 			}
-			b := ui.ButtonBase(c.Key("翻页方向")).Label("翻页方向").Tooltip("切换翻页方向").Height(barBtn).Padding(0, 14).Gap(6).
+			b := ui.ButtonBase(c.Key("翻页方向")).Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).Height(barBtn).Padding(0, 14).Gap(6).
 				Radius(barBtn / 2).Disabled(!paged)
 			switch {
 			case !paged:
@@ -1037,12 +1075,13 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			}
 			b.OnClick(func() { a.setMode(flip) }).Children(func() {
 				ui.Icon(c, iconDir).Size(18, 18)
-				ui.Text(c, readingModes[pick(readingModes, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
+				directions := readerDirectionOptions(m)
+				ui.Text(c, directions[pick(directions, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
 			})
 			barDivider(c)
-			settings = barIconBase(c, "阅读设置", iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
+			settings = barIconBase(c, m.ReaderSettings(), iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
 			if r.setMotion.phase == popClosed {
-				settings.Tooltip("阅读设置")
+				settings.Tooltip(m.ReaderSettings())
 			}
 		})
 	})
@@ -1070,28 +1109,29 @@ func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *p
 }
 
 func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
-	r, t := a.reader, c.Theme()
+	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	chs := r.d.chapters
 	cur := r.pages[r.index].ch
 	glyph := func() { ui.Icon(c, iconChapters).Size(20, 20) }
 	r.popover(c, popChapters, anchor, &r.chMotion, glyph, menuR, func(panel ui.Element) {
-		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label("换话菜单")
+		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label(m.ReaderChapterMenu())
 	}, func() {
 		h := min(menuMaxH-2*menuPad, float32(len(chs)*menuRowH))
 		ui.List(c, &r.chList, len(chs), func(row int) {
 			i := len(chs) - 1 - row
 			ch := chs[i]
-			status := "未读"
+			status := m.ReaderStatusUnread()
+			showStatus := i == cur || ch.inProgress() || ch.read
 			switch {
 			case i == cur:
-				status = "在读"
+				status = m.ReaderCurrentReading()
 			case ch.inProgress():
-				status = fmt.Sprintf("读到第 %d 页", ch.lastPage+1)
+				status = m.ReaderStatusAtPage(ch.lastPage + 1)
 			case ch.read:
-				status = "已读"
+				status = m.ReaderStatusRead()
 			}
 			if a.session == nil && !a.offlineHas(ch.id) {
-				status = "没存本机"
+				status, showStatus = m.ReaderStatusLocalMissing(), true
 			}
 			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuRowH).Padding(0, 10).Gap(10).
 				Radius(menuR - menuPad).Justify(ui.Start)
@@ -1113,7 +1153,7 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 				if i == cur {
 					name.FontWeight(600)
 				}
-				if status != "未读" {
+				if showStatus {
 					ui.Text(c, status).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 				}
 			})
@@ -1122,10 +1162,10 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 }
 
 func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
-	r := a.reader
+	r, m := a.reader, locales.In(c.Locale())
 	glyph := func() { ui.Icon(c, iconSettings2).Size(20, 20) }
 	r.popover(c, popSettings, anchor, &r.setMotion, glyph, sheetR, func(panel ui.Element) {
-		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(readerPanelW).Label("阅读设置")
+		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(readerPanelW).Label(m.ReaderSettings())
 	}, func() { a.readerSettingsBody(c) })
 }
 
@@ -1163,7 +1203,7 @@ func segColor(s segState, t *ui.Theme, accent ui.Color) ui.Color {
 }
 
 func (a *app) readerBottom(c *ui.Context) ui.Element {
-	r, t := a.reader, c.Theme()
+	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	w := min(readerBarW, r.viewW-32)
 	if w <= 0 {
 		return ui.Element{}
@@ -1172,9 +1212,9 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 	rtl := r.mode == "rtl"
 	bar := ui.Row(c).Absolute().Bottom(18).Left((r.viewW-w)/2).Width(w).Padding(8-1, 10-1).Gap(12).Radius(29).AlignItems(ui.Center)
 	return navGlass(bar).Children(func() {
-		prev := func() { chapterButton(c, "上一话", p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }
+		prev := func() { chapterButton(c, m.ReaderPreviousChapter(), p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }
 		next := func() {
-			chapterButton(c, "下一话", p.ch+1 < len(r.d.chapters), !rtl, func() { a.goChapter(p.ch + 1) })
+			chapterButton(c, m.ReaderNextChapter(), p.ch+1 < len(r.d.chapters), !rtl, func() { a.goChapter(p.ch + 1) })
 		}
 		if rtl {
 			next()
@@ -1187,7 +1227,7 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 		}
 		ui.Textf(c, "%s / %d", counter, p.total).MinWidth(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
 		a.pageProgress(c, rtl)
-		ui.Textf(c, "预加载 %d 页", r.preload).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
+		ui.Text(c, m.ReaderPreload(r.preload)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 		if rtl {
 			prev()
 		} else {
@@ -1216,7 +1256,7 @@ func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) 
 }
 
 func (a *app) pageProgress(c *ui.Context, rtl bool) {
-	r, t := a.reader, c.Theme()
+	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	ch := r.pages[r.index].ch
 	lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
 	n := r.pages[r.index].total
@@ -1231,13 +1271,13 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) {
 	// 方向给在外面这一行：滑条建的时候就要知道方向，建好再给，按下去还是按左到右算
 	ui.Row(c).Direction(dir).Grow(1).MinWidth(0).Height(barBtn).Gap(3).AlignItems(ui.Center).Children(func() {
 		if n > segMax {
-			ui.Slider(c.Key("跳页"), &r.seek, 1, float64(n)).Step(1).Grow(1).MinWidth(0).Label("跳页").
+			ui.Slider(c.Key("跳页"), &r.seek, 1, float64(n)).Step(1).Grow(1).MinWidth(0).Label(m.ReaderJumpPage()).
 				OnChange(func() { a.show(lo + min(n-1, max(0, int(math.Round(r.seek))-1))) })
 			return
 		}
 		for k := lo; k < lo+n; k++ {
 			s := segOf(k, r.spread(), r.pages[k])
-			seg := ui.ButtonBase(c).Label(fmt.Sprintf("跳到第 %d 页", r.pages[k].num+1)).Grow(1).Shrink(1).MinWidth(0).Height(barBtn)
+			seg := ui.ButtonBase(c).Label(m.ReaderJumpToPage(r.pages[k].num + 1)).Grow(1).Shrink(1).MinWidth(0).Height(barBtn)
 			h := float32(6)
 			switch {
 			case s == segCurrent:
@@ -1254,12 +1294,13 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) {
 
 // halfImage 显示宽页的一半：按半页的比例框住整张图，Cover 铺满后只露出要的那一半。
 func (a *app) halfImage(c *ui.Context, p page, half int) ui.Element {
-	x, name := float32(1), "前半"
+	m := locales.In(c.Locale())
+	x, label := float32(1), m.ReaderPageFirstHalf(p.num+1)
 	if (half == 0) == a.firstHalfLeft() {
 		x = 0
 	}
 	if half == 1 {
-		name = "后半"
+		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
-	return ui.Image(c, p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(fmt.Sprintf("第 %d 页%s", p.num+1, name))
+	return ui.Image(c, p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(label)
 }

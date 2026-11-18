@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,7 +26,7 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	if !h.sheetOpen() {
 		t.Fatalf("点继续阅读没打开编辑小组件面板；界面文字 %q", h.tt.Texts())
 	}
-	if !h.tt.HasText("常规") || !h.tt.HasText(contStyles[0].desc) {
+	if !h.tt.HasText("常规") || !h.tt.HasText(homeStyleDescription(locales.In("zh-Hans"), contStyles[0].id)) {
 		t.Errorf("面板没写当前样式：%q", h.tt.Texts())
 	}
 

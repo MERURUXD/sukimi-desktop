@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,25 +55,25 @@ func contQueueW(w float32) float32 {
 }
 
 type contProgress struct {
-	left, right string
+	started     bool
 	notStarted  bool
+	page, pages int
+	unread      int
 	filled      int // 刻度填几格，0 表示不画刻度
-	label       string
 }
 
 // 页数未知、下一话还没开始时不画空刻度；不写总话数（多个汉化组时不可靠），只写还剩几话。
 func progressOf(r homeRead) contProgress {
 	t := r.Target
-	rest := "还剩 " + strconv.Itoa(r.unread) + " 话未读"
 	switch {
-	case t.Chapter.LastReadAt <= 0:
-		return contProgress{left: "尚未开始", right: rest, notStarted: true, label: "这一话还没开始读"}
+	case !t.Started:
+		return contProgress{notStarted: true, unread: r.unread}
 	case t.Bar:
 		page := min(max(0, t.Chapter.LastPage)+1, t.Chapter.Pages)
-		return contProgress{left: rest, right: t.Page, filled: max(1, int(math.Round(float64(t.Pct*contTicks)))),
-			label: "读到第 " + strconv.Itoa(page) + " 页，共 " + strconv.Itoa(t.Chapter.Pages) + " 页"}
+		return contProgress{started: true, page: page, pages: t.Chapter.Pages, unread: r.unread,
+			filled: max(1, int(math.Round(float64(t.Pct*contTicks))))}
 	}
-	return contProgress{left: t.Page + " · 页数未知", right: rest, label: t.Page}
+	return contProgress{started: true, page: t.Page, unread: r.unread}
 }
 
 // 卡片罩子、刻度槽、行底都按文字色取透明度，铺在模糊封面上不发灰。
@@ -217,13 +218,14 @@ func (a *app) contCover(c *ui.Context, m *manga, f coverFrame) {
 
 func (a *app) contInfo(c *ui.Context, p *homePage, r homeRead, m *manga, tier contTier) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-		eyebrow(c, "继续阅读 · "+home.Ago(r.at, a.now.Unix())+"读过").Margin(4, 0, 0, 0)
+		eyebrow(c, msgs.HomeContinueRead(homeAgo(msgs, r.at, a.now.Unix()))).Margin(4, 0, 0, 0)
 		ui.Text(c, m.title).FontSize(fontPage).FontWeight(800).SingleLine().MinWidth(0).Margin(8, 0, 0, 0)
-		if meta := joinDot(r.author, r.sourceName, r.status); meta != "" {
+		if meta := joinDot(r.author, r.sourceName, homeMangaStatus(msgs, r.status)); meta != "" {
 			ui.Text(c, meta).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().MinWidth(0).Margin(6, 0, 0, 0)
 		}
-		a.contChapter(c, r, m, true, nextPill(r)).Margin(20, 0, 0, 0)
+		a.contChapter(c, r, m, true, nextPill(msgs, r)).Margin(20, 0, 0, 0)
 		ui.Box(c).Grow(1)
 		a.contProgress(c, r, m).MaxWidth(contProgressW)
 		a.contActions(c, p, r, m, tier == contTwo)
@@ -232,15 +234,16 @@ func (a *app) contInfo(c *ui.Context, p *homePage, r homeRead, m *manga, tier co
 
 func (a *app) contCompact(c *ui.Context, p *homePage, r homeRead, m *manga) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	ui.Column(c).Grow(1).Padding(homeCardPad).MinWidth(0).Children(func() {
 		ui.Column(c).Height(contSmallCoverH).Padding(0, 0, 0, contSmallCoverW+16).MinWidth(0).Children(func() {
-			eyebrow(c, "继续阅读 · "+home.Ago(r.at, a.now.Unix())+"读过").Margin(2, 0, 0, 0)
+			eyebrow(c, msgs.HomeContinueRead(homeAgo(msgs, r.at, a.now.Unix()))).Margin(2, 0, 0, 0)
 			ui.Text(c, m.title).FontSize(fontHead).Bold().SingleLine().MinWidth(0).Margin(6, 0, 0, 0)
-			if meta := joinDot(r.author, r.status); meta != "" {
+			if meta := joinDot(r.author, homeMangaStatus(msgs, r.status)); meta != "" {
 				ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0).Margin(2, 0, 0, 0)
 			}
 			ui.Box(c).Grow(1)
-			a.contChapter(c, r, m, false, nextPill(r))
+			a.contChapter(c, r, m, false, nextPill(msgs, r))
 		})
 		ui.Box(c).Grow(1)
 		a.contProgress(c, r, m)
@@ -248,9 +251,9 @@ func (a *app) contCompact(c *ui.Context, p *homePage, r homeRead, m *manga) {
 	})
 }
 
-func nextPill(r homeRead) string {
+func nextPill(m locales.Messages, r homeRead) string {
 	if r.Target.Next {
-		return "下一话"
+		return m.HomeNextChapter()
 	}
 	return ""
 }
@@ -281,23 +284,33 @@ func (a *app) contChapter(c *ui.Context, r homeRead, m *manga, big bool, pill st
 // 进度槽固定高，有没有刻度都不让下面的按钮跳动。
 func (a *app) contProgress(c *ui.Context, r homeRead, m *manga) ui.Element {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	accent, _ := coverAccent(m, t)
 	g := progressOf(r)
+	rest := msgs.HomeUnreadChapters(g.unread)
+	left, right, label := msgs.HomeNotStarted(), rest, msgs.HomeChapterNotStarted()
+	switch {
+	case g.pages > 0:
+		left, right = rest, msgs.HomePageCount(g.page, g.pages)
+		label = msgs.HomeReadPageOf(g.page, g.pages)
+	case g.started:
+		left, right, label = msgs.HomePageAndUnknown(g.page), rest, msgs.HomeReadPage(g.page)
+	}
 	return ui.Column(c).Height(contProgressH).Shrink(0).Children(func() {
 		ui.Box(c).Grow(1)
 		ui.Row(c).Gap(12).AlignItems(ui.Baseline).Children(func() {
-			left := ui.Text(c, g.left).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
+			leftText := ui.Text(c, left).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
 			if g.notStarted {
-				left.FontWeight(600).TextColor(accent)
+				leftText.FontWeight(600).TextColor(accent)
 			}
 			ui.Spacer(c)
-			ui.Text(c, g.right).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0)
+			ui.Text(c, right).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0)
 		})
 		if g.filled == 0 {
 			return
 		}
 		track := contInk(t, 0.11, 0.16)
-		ui.Row(c).Height(12).Gap(3).Margin(10, 0, 0, 0).Label(g.label).Children(func() {
+		ui.Row(c).Height(12).Gap(3).Margin(10, 0, 0, 0).Label(label).Children(func() {
 			for i := range contTicks {
 				k := track
 				if i < g.filled {
@@ -321,34 +334,36 @@ func (a *app) contActions(c *ui.Context, p *homePage, r homeRead, m *manga, mini
 // contButtons 是「继续阅读」主按钮和「详情」，常规与票据共用；tight 时主按钮省掉播放图标。
 func (a *app) contButtons(c *ui.Context, p *homePage, r homeRead, m *manga, tight bool) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	accent, on := coverAccent(m, t)
 	ch := r.Target.Chapter
-	label := "继续阅读《" + m.title + "》"
+	next := "other"
 	if r.Target.Next {
-		label += "下一话，"
+		next = "next"
 	}
-	label += ch.Name
+	label := msgs.HomeContinueAction(next, m.title, ch.Name)
 	goOn := ui.ButtonBase(c.Key("continue")).Label(label).Height(ctrlH).Padding(0, 18, 0, 16).Gap(8).Radius(ctrlR).Shrink(0).Background(accent).
 		Children(func() {
 			if !tight {
 				ui.Icon(c, iconPlay).Size(14, 14).TextColor(on)
 			}
-			ui.Text(c, "继续阅读").FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
+			ui.Text(c, msgs.CommonContinueReading()).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 		})
 	goOn.OnClick(func() { a.homeContinue(p, r) })
 	a.entryAt(entryKey(entryHome, m.id), goOn, ctrlR)
-	glassButton(ui.ButtonBase(c.Key("detail")).Label("《"+m.title+"》的详情").Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
-		Children(func() { ui.Text(c, "详情").FontSize(fontBody).SingleLine() }).
+	glassButton(ui.ButtonBase(c.Key("detail")).Label(msgs.HomeMangaDetails(m.title)).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
+		Children(func() { ui.Text(c, msgs.HomeDetails()).FontSize(fontBody).SingleLine() }).
 		OnClick(func() { a.openDetailFrom(m, sectionHome) })
 }
 
 // 也在读缩成一排小封面靠右：当前这部抬高，其余半透明。不用 Spacer，免得多算一道间距，最窄的 380 半宽放不下 5 部。
 func (a *app) contMinis(c *ui.Context, p *homePage) {
+	msgs := locales.In(c.Locale())
 	cur := p.cur % len(p.reads)
-	ui.Row(c).Height(ctrlH).Gap(6).AlignItems(ui.End).Grow(1).Shrink(0).Justify(ui.End).Label("也在读").Children(func() {
+	ui.Row(c).Height(ctrlH).Gap(6).AlignItems(ui.End).Grow(1).Shrink(0).Justify(ui.End).Label(msgs.HomeAlsoReading()).Children(func() {
 		for i, x := range p.reads {
 			m := a.homeManga(x)
-			b := ui.ButtonBase(c.Key("mini:"+strconv.Itoa(m.id))).Label("切换到《"+m.title+"》").Tooltip(m.title).
+			b := ui.ButtonBase(c.Key("mini:"+strconv.Itoa(m.id))).Label(msgs.HomeSwitchManga(m.title)).Tooltip(m.title).
 				Size(contMiniW, contMiniH).Radius(miniR).Clip().Background(c.Theme().Surface).Selected(i == cur)
 			if i == cur {
 				b.Transform(ui.Translation(0, -4))
@@ -370,12 +385,13 @@ func (a *app) contThumb(c *ui.Context, m *manga) {
 // 也在读完整队列，当前这部留在原位高亮，五行等高（不足五部时下面空着）。
 func (a *app) contQueue(c *ui.Context, p *homePage, cur *manga, w float32) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	accent, _ := coverAccent(cur, t)
 	at := p.cur % len(p.reads)
 	now := a.now.Unix()
-	ui.Column(c).Width(w).Shrink(0).Gap(8).Label("也在读").Children(func() {
+	ui.Column(c).Width(w).Shrink(0).Gap(8).Label(msgs.HomeAlsoReading()).Children(func() {
 		ui.Row(c).Padding(4, 8, 0, 8).AlignItems(ui.Baseline).Children(func() {
-			eyebrow(c, "也在读")
+			eyebrow(c, msgs.HomeAlsoReading())
 			ui.Spacer(c)
 			ui.Text(c, strconv.Itoa(at+1)+" / "+strconv.Itoa(len(p.reads))).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 		})
@@ -387,11 +403,11 @@ func (a *app) contQueue(c *ui.Context, p *homePage, cur *manga, w float32) {
 				}
 				x := p.reads[i]
 				m := a.homeManga(x)
-				lead := "读到"
+				lead := msgs.HomeReadLead()
 				if x.Target.Next {
-					lead = "下一话 "
+					lead = msgs.HomeNextChapterLead()
 				}
-				row := ui.ButtonBase(c.Key("queue:"+strconv.Itoa(m.id))).Label("切换到《"+m.title+"》").Grow(1).Basis(0).MinHeight(0).
+				row := ui.ButtonBase(c.Key("queue:"+strconv.Itoa(m.id))).Label(msgs.HomeSwitchManga(m.title)).Grow(1).Basis(0).MinHeight(0).
 					Padding(0, 10, 0, 8).Gap(12).Radius(contRowR).AlignItems(ui.Center).Selected(i == at)
 				switch {
 				case i == at:
@@ -404,7 +420,7 @@ func (a *app) contQueue(c *ui.Context, p *homePage, cur *manga, w float32) {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						// 选中的按钮默认换选中字色，这里只靠行底和圆点高亮
 						ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).TextColor(t.Text).SingleLine().MinWidth(0)
-						ui.Text(c, lead+x.Target.Chapter.Name+" · "+home.Ago(x.at, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+						ui.Text(c, lead+x.Target.Chapter.Name+" · "+homeAgo(msgs, x.at, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 					})
 					if i == at {
 						ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(accent)
@@ -428,9 +444,10 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 // 没读过时是实底卡片，右边叠三张空封面示意。
 func (a *app) contEmpty(c *ui.Context, p *homePage, w float32) {
 	t := c.Theme()
-	title, hint := "还没开始读", "在书库里挑一部开始读，读到一半的会出现在这里"
+	msgs := locales.In(c.Locale())
+	title, hint := msgs.HomeStartTitle(), msgs.HomeStartHint()
 	if p.anyRead {
-		title, hint = "最近的都读完了", "两周内读过、还没读完的会出现在这里"
+		title, hint = msgs.HomeCaughtUpTitle(), msgs.HomeCaughtUpHint()
 	}
 	gw, gh, right, textW := float32(150), float32(200), float32(100), min(460, w-2*contEmptyPad-260)
 	if contTierFor(w) == contCompact {
@@ -445,16 +462,16 @@ func (a *app) contEmpty(c *ui.Context, p *homePage, w float32) {
 				Transform(ui.Rotation(7).Then(ui.Translation(0.46*gw, 0)))
 			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(coverR).Background(contInk(t, 0.07, 0.08))
 		})
-		eyebrow(c, "继续阅读")
+		eyebrow(c, msgs.CommonContinueReading())
 		ui.Text(c, title).FontSize(fontPage).Bold().SingleLine()
 		ui.Text(c, hint).FontSize(fontBody).LineHeight(1.6).TextColor(t.TextMuted).Wrap().MaxWidth(max(textW, 0))
 		ui.Box(c).Grow(1)
 		ui.Row(c).Gap(10).Children(func() {
-			ui.ButtonBase(c.Key("toLibrary")).Label("去书库").Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
-				Children(func() { ui.Text(c, "去书库").FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) }).
+			ui.ButtonBase(c.Key("toLibrary")).Label(msgs.HomeGoLibrary()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
+				Children(func() { ui.Text(c, msgs.HomeGoLibrary()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) }).
 				OnClick(func() { a.section = sectionLib })
-			glassButton(ui.ButtonBase(c.Key("toBrowse")).Label("浏览图源").Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).
-				Children(func() { ui.Text(c, "浏览图源").FontSize(fontBody).SingleLine() }).
+			glassButton(ui.ButtonBase(c.Key("toBrowse")).Label(msgs.HomeBrowseSources()).Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).
+				Children(func() { ui.Text(c, msgs.HomeBrowseSources()).FontSize(fontBody).SingleLine() }).
 				OnClick(func() { a.section = sectionBrowse })
 		})
 	})

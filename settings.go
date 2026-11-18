@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -18,10 +19,30 @@ const appVersion = "0.1.0"
 const settingsW = 640
 
 type settingsTab struct {
-	id, label, desc string
-	group           string
-	view            func(*app, *ui.Context)
-	items           []string
+	id          string
+	label, desc func(locales.Messages) string
+	group       settingsNavGroup
+	view        func(*app, *ui.Context)
+	items       []string
+}
+
+type settingsNavGroup uint8
+
+const (
+	settingsAppGroup settingsNavGroup = iota + 1
+	settingsDataGroup
+	settingsServerGroup
+)
+
+func (group settingsNavGroup) label(m locales.Messages) string {
+	switch group {
+	case settingsDataGroup:
+		return m.SettingsDataGroup()
+	case settingsServerGroup:
+		return m.SettingsServerGroup()
+	default:
+		return m.SettingsAppGroup()
+	}
 }
 
 const (
@@ -30,17 +51,17 @@ const (
 )
 
 var settingsTabs = []settingsTab{
-	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
-	{id: "look", label: "外观", desc: "主题、玻璃、动效", group: "应用", view: (*app).lookSettings},
-	{id: "read", label: "阅读", desc: "阅读方式、显示、拼版与滤镜、快捷键", group: "应用", view: (*app).readSettings},
-	{id: "library", label: "书库", desc: "分类、自动检查更新、标签、稍后再看", group: "内容与数据", view: (*app).librarySettings},
-	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载、图片转换", group: "内容与数据", view: (*app).downloadSettingsView},
-	{id: "sources", label: "来源与扩展", desc: "扩展仓库、来源、Cloudflare 验证", group: "内容与数据", view: (*app).sourceSettings},
-	{id: "backup", label: "备份", desc: ".tachibk 文件，和 Tachiyomi / Mihon 通用", group: "内容与数据", view: (*app).backupSettingsView},
-	{id: "sync", label: "同步", desc: "SyncYomi、KOReader", group: "内容与数据", view: (*app).syncSettingsView},
-	{id: "tracking", label: "追踪", desc: "服务端上登录的追踪网站", group: "内容与数据", view: (*app).trackingSettings},
-	{id: tabServer, label: "服务端", desc: "地址、版本、登录", group: "服务端", view: (*app).serverSettings},
-	{id: "about", label: "关于", desc: "版本、检查更新、开源许可", group: "服务端", view: (*app).aboutSettings},
+	{id: tabGeneral, label: locales.Messages.SettingsTabGeneral, desc: locales.Messages.SettingsGeneralDescription, group: settingsAppGroup, view: (*app).generalSettings},
+	{id: "look", label: locales.Messages.SettingsTabLook, desc: locales.Messages.SettingsLookDescription, group: settingsAppGroup, view: (*app).lookSettings},
+	{id: "read", label: locales.Messages.SettingsTabRead, desc: locales.Messages.SettingsReadingDescription, group: settingsAppGroup, view: (*app).readSettings},
+	{id: "library", label: locales.Messages.SettingsTabLibrary, desc: locales.Messages.SettingsLibraryDescription, group: settingsDataGroup, view: (*app).librarySettings},
+	{id: "downloads", label: locales.Messages.SettingsTabDownloads, desc: locales.Messages.SettingsDownloadsDescription, group: settingsDataGroup, view: (*app).downloadSettingsView},
+	{id: "sources", label: locales.Messages.SettingsTabSources, desc: locales.Messages.SettingsSourcesDescription, group: settingsDataGroup, view: (*app).sourceSettings},
+	{id: "backup", label: locales.Messages.SettingsTabBackup, desc: locales.Messages.SettingsTabBackupDescription, group: settingsDataGroup, view: (*app).backupSettingsView},
+	{id: "sync", label: locales.Messages.SettingsTabSync, desc: locales.Messages.SettingsTabSyncDescription, group: settingsDataGroup, view: (*app).syncSettingsView},
+	{id: "tracking", label: locales.Messages.SettingsTabTracking, desc: locales.Messages.SettingsTabTrackingDescription, group: settingsDataGroup, view: (*app).trackingSettings},
+	{id: tabServer, label: locales.Messages.SettingsTabServer, desc: locales.Messages.SettingsServerDescription, group: settingsServerGroup, view: (*app).serverSettings},
+	{id: "about", label: locales.Messages.SettingsTabAbout, desc: locales.Messages.SettingsAboutDescription, group: settingsServerGroup, view: (*app).aboutSettings},
 }
 
 func currentSettingsTab(id string) settingsTab {
@@ -60,30 +81,32 @@ func (a *app) leaveSettings() {
 }
 
 func (a *app) settingsHead(c *ui.Context) {
+	m := locales.In(c.Locale())
 	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
 	ui.Row(c).Height(32).Gap(4).Padding(0, 10, 0, 8).AlignItems(ui.Center).Children(func() {
-		b := ui.ButtonBase(c.Key("返回")).Label("返回").Tooltip("返回（Esc、鼠标侧键）").Size(32, 32).Radius(16).Center().
+		b := ui.ButtonBase(c.Key("settings-back")).Label(m.SettingsActionBack()).Tooltip(m.SettingsActionBackTooltip()).Size(32, 32).Radius(16).Center().
 			Children(func() { ui.Icon(c, iconBack).Size(18, 18) })
 		if b.Hovered() {
 			b.Background(rowHover)
 		}
 		b.OnClick(a.leaveSettings)
-		ui.Text(c, "设置").FontSize(fontTitle).Bold()
+		ui.Text(c, m.SettingsTitle()).FontSize(fontTitle).Bold()
 		ui.Spacer(c)
 		a.themeToggle(c)
 	})
 }
 
 func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
-	group := ""
+	m := locales.In(c.Locale())
+	var group settingsNavGroup
 	for _, tab := range settingsTabs {
 		if tab.group != group {
 			group = tab.group
-			navGroup(c, t, group)
+			navGroup(c, t, group.label(m))
 		}
-		item := ui.SidebarItem(c, tab.id, nil, tab.label).Height(34).Padding(0, 10).Radius(itemR)
+		item := ui.SidebarItem(c, tab.id, nil, tab.label(m)).Height(34).Padding(0, 10).Radius(itemR)
 		if tab.id == a.settingsTab {
-			item.Background(ui.Transparent).Children(func() { rowSlide(c, "设置导航", navSelected(t), itemR) })
+			item.Background(ui.Transparent).Children(func() { rowSlide(c, "settings-nav", navSelected(t), itemR) })
 		}
 	}
 	ui.Spacer(c)
@@ -91,19 +114,21 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 }
 
 func (a *app) settingsView(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t, tab := c.Theme(), currentSettingsTab(a.settingsTab)
+	label, desc := tab.label(m), tab.desc(m)
 	ui.Scroll(c.Key("settings-" + tab.id)).Fill().Children(func() {
 		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
 			ui.Column(c).MaxWidth(settingsW).Children(func() {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tab.label).FontSize(fontPage).Bold()
+					ui.Text(c, label).FontSize(fontPage).Bold()
 					if tab.view == nil {
 						ui.Box(c).Height(22).Padding(0, 10).Radius(11).Center().Background(fillColor(t)).Children(func() {
-							ui.Text(c, "还没做").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, m.SettingsTodoBadge()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 						})
 					}
 				})
-				ui.Text(c, tab.desc).FontSize(fontBody).TextColor(t.TextMuted).Margin(6, 0, 0, 0)
+				ui.Text(c, desc).FontSize(fontBody).TextColor(t.TextMuted).Margin(6, 0, 0, 0)
 				if tab.view != nil {
 					// 切到这个分栏的第一帧：分栏进来时重读服务端，别处改过的能看到
 					a.settingsFresh = a.settingsSeen != tab.id
@@ -111,16 +136,13 @@ func (a *app) settingsView(c *ui.Context) {
 					tab.view(a, c)
 					return
 				}
-				sectionHead(c, "之后放在这里", "", nil).Margin(30, 0, 6, 0)
+				sectionHead(c, m.SettingsTodoSection(), "", nil).Margin(30, 0, 6, 0)
 				ui.Column(c).Gap(10).Children(func() {
 					for _, it := range tab.items {
-						ui.Row(c).Gap(10).Children(func() {
-							ui.Text(c, "•").FontSize(fontBody)
-							ui.Text(c, it).FontSize(fontBody).Wrap().Grow(1).MinWidth(0)
-						})
+						ui.Text(c, "• "+it).FontSize(fontBody).Wrap()
 					}
 				})
-				ui.Text(c, "还没做，之后补上").FontSize(fontSmall).TextColor(t.TextMuted).Margin(22, 0, 0, 0)
+				ui.Text(c, m.SettingsTodoTail()).FontSize(fontSmall).TextColor(t.TextMuted).Margin(22, 0, 0, 0)
 			})
 		})
 	})
@@ -152,9 +174,9 @@ func settingHint(c *ui.Context, s string) ui.Element {
 	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
 }
 
-func (a *app) optionTabs(c *ui.Context, label string, opts []option, value *string, then func()) {
+func (a *app) optionTabs(c *ui.Context, key, label string, opts []option, value *string, then func()) {
 	i := pick(opts, *value)
-	if capsuleTabs(c.Key(label), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
+	if capsuleTabs(c.Key(key), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
 		*value = opts[i].value
 		a.saveConfig()
 		if then != nil {
@@ -164,19 +186,20 @@ func (a *app) optionTabs(c *ui.Context, label string, opts []option, value *stri
 }
 
 func (a *app) generalSettings(c *ui.Context) {
-	sectionHead(c, "启动与关闭", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "开机时启动", "开机后在托盘里待命，不弹出窗口", func() {
-		if ui.Switch(c.Key("开机时启动"), &a.atLogin).Label("开机时启动").Changed() {
+	m := locales.In(c.Locale())
+	sectionHead(c, m.SettingsGeneralStartup(), "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, m.SettingsStartAtLogin(), m.SettingsStartAtLoginHint(), func() {
+		if ui.Switch(c.Key("settings-start-at-login"), &a.atLogin).Label(m.SettingsStartAtLogin()).Changed() {
 			a.setAtLogin()
 		}
 	})
-	settingRow(c, "关闭窗口时", "缩到托盘时 Sukimi 留在后台，托盘图标右键可以退出", func() {
-		a.optionTabs(c, "关闭窗口时", closeActions, &a.cfg.OnClose, nil)
+	settingRow(c, m.SettingsChangeWindowClose(), m.SettingsCloseWindowHint(), func() {
+		a.optionTabs(c, "settings-close-window", m.SettingsChangeWindowClose(), settingsCloseOptions(m), &a.cfg.OnClose, nil)
 	})
-	sectionHead(c, "通知", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "新章节提醒", "书库里出了新章节时发系统通知，超过 3 部合成一条，点开进「更新」；正在用 Sukimi 时不发", func() {
+	sectionHead(c, m.SettingsNotifications(), "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
 		on := a.cfg.chapterNotice()
-		if ui.Switch(c.Key("新章节提醒"), &on).Label("新章节提醒").Changed() {
+		if ui.Switch(c.Key("settings-chapter-notice"), &on).Label(m.SettingsNewChapterNotice()).Changed() {
 			a.cfg.setChapterNotice(on)
 			a.saveConfig()
 		}
@@ -184,12 +207,14 @@ func (a *app) generalSettings(c *ui.Context) {
 }
 
 func (a *app) lookSettings(c *ui.Context) {
-	sectionHead(c, "主题", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "外观", "跟随系统时随 Windows 的深浅色一起切换，标题栏也跟着变", func() {
+	m := locales.In(c.Locale())
+	a.languageSetting(c)
+	sectionHead(c, m.SettingsTheme(), "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, m.SettingsAppearance(), m.SettingsAppearanceHint(), func() {
 		// 不走 optionTabs：过渡要从这颗分段控件的位置扩散开
 		dark, reduce := c.Theme().Dark, c.Preferences().ReduceMotion
 		i := pick(appearances, a.cfg.Appearance)
-		tabs := capsuleTabs(c.Key("外观"), &i, labels(appearances)...).Label("外观").Shrink(0)
+		tabs := capsuleTabs(c.Key("settings-appearance"), &i, settingsAppearanceLabels(m)...).Label(m.SettingsAppearance()).Shrink(0)
 		if tabs.Changed() {
 			at := tabs.Bounds()
 			// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
@@ -200,16 +225,16 @@ func (a *app) lookSettings(c *ui.Context) {
 		}
 	})
 	a.glassSettings(c)
-	sectionHead(c, "动效", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "详情页流动背景", "封面取色的背景缓慢流动；窗口不在前台或滚出视野时停下", func() {
+	sectionHead(c, m.SettingsMotion(), "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, m.SettingsFlowBackdrop(), m.SettingsFlowBackdropHint(), func() {
 		on := a.cfg.flowBackdrop()
-		if ui.Switch(c.Key("详情页流动背景"), &on).Label("详情页流动背景").Changed() {
+		if ui.Switch(c.Key("settings-flow-backdrop"), &on).Label(m.SettingsFlowBackdrop()).Changed() {
 			a.cfg.setFlowBackdrop(on)
 			a.saveConfig()
 		}
 	})
-	settingRow(c, "减少动画", "跟随 Windows「设置 › 辅助功能 › 视觉效果 › 动画效果」，关掉后过渡和流动背景都停下", func() {
-		ui.Text(c, "跟随系统").FontSize(fontSmall).TextColor(c.Theme().TextMuted)
+	settingRow(c, m.SettingsReduceMotion(), m.SettingsReduceMotionHint(), func() {
+		ui.Text(c, m.SettingsFollowSystem()).FontSize(fontSmall).TextColor(c.Theme().TextMuted)
 	})
 	a.nsfwSettings(c)
 }
@@ -236,15 +261,16 @@ var readerKeys = []struct {
 }
 
 func (a *app) readSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
 	strip := a.cfg.reading() == "strip"
-	sectionHead(c, "阅读方式", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "阅读方式", "打开作品时的默认；按作品记住时，阅读器里改的只记到那部作品", func() {
+	sectionHead(c, m.SettingsReadingModeSection(), "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, m.SettingsReadingMode(), m.SettingsReadingModeHint(), func() {
 		i := 0
 		if strip {
 			i = 1
 		}
-		if capsuleTabs(c.Key("阅读方式"), &i, "分页", "长条").Label("阅读方式").Shrink(0).Changed() {
+		if capsuleTabs(c.Key("settings-reading-mode"), &i, m.SettingsReadingModePaged(), m.SettingsReadingModeStrip()).Label(m.SettingsReadingMode()).Shrink(0).Changed() {
 			mode := a.cfg.pagedDir()
 			if i == 1 {
 				mode = "strip"
@@ -253,14 +279,14 @@ func (a *app) readSettings(c *ui.Context) {
 			a.saveConfig()
 		}
 	})
-	hint := "日漫多是右到左；右到左时 ← 和点左边是下一页"
+	hint := m.SettingsPageDirectionHint()
 	if strip {
-		hint = "长条从上往下读，没有翻页方向"
+		hint = m.SettingsPageDirectionHintStrip()
 	}
-	dirs := []option{{"rtl", "右到左"}, {"ltr", "左到右"}}
-	row := settingRow(c, "翻页方向", hint, func() {
+	dirs := []option{{"rtl", m.SettingsRightToLeft()}, {"ltr", m.SettingsLeftToRight()}}
+	row := settingRow(c, m.SettingsPageDirection(), hint, func() {
 		i := pick(dirs, a.cfg.pagedDir())
-		if capsuleTabs(c.Key("翻页方向"), &i, labels(dirs)...).Label("翻页方向").Shrink(0).Disabled(strip).Changed() && !strip {
+		if capsuleTabs(c.Key("settings-page-direction"), &i, labels(dirs)...).Label(m.SettingsPageDirection()).Shrink(0).Disabled(strip).Changed() && !strip {
 			a.cfg.setReading(dirs[i].value)
 			a.saveConfig()
 		}
@@ -268,46 +294,46 @@ func (a *app) readSettings(c *ui.Context) {
 	if strip {
 		row.Opacity(0.45)
 	}
-	a.settingPick(c, "缩放适配", "缩放适配", "分页时页面怎么放进窗口；比窗口大时滚轮先移动画面", pairs(readerFits), a.cfg.readerFit(), false, a.setFit)
-	if settingSwitch(c, "按作品记住阅读方式", "阅读器里改的阅读方式、方向、拼版和缩放存进那部作品，网页版和别的设备也认；关着时改的是这里的默认", a.cfg.rememberLayout(), false) {
+	a.settingPick(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), pairs(readerFitOptions(m)), a.cfg.readerFit(), false, a.setFit)
+	if settingSwitchKey(c, "settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
 		a.setRemember(!a.cfg.rememberLayout())
 	}
-	if settingSwitch(c, "只对这台电脑生效", "按作品的设置分开记：电脑上改的只对电脑生效，没改过的作品沿用通用设置", a.cfg.ReaderPerDevice, !a.cfg.rememberLayout()) {
+	if settingSwitchKey(c, "settings-reader-per-device", m.SettingsPerDevice(), m.SettingsPerDeviceHint(), a.cfg.ReaderPerDevice, !a.cfg.rememberLayout()) {
 		a.setPerDevice(!a.cfg.ReaderPerDevice)
 	}
 	a.layoutIndexRow(c)
-	a.settingPick(c, "阅读背景", "背景", "页面四周的底色", pairs(readerBgs), a.cfg.readerBg(), false, a.setReaderBg)
-	a.settingPick(c, "点击分区", "点击分区", tapHint(a.cfg.readerTap()), pairs(readerTaps), a.cfg.readerTap(), false, a.setTapZones)
+	a.settingPick(c, "settings-reader-background", m.SettingsReadingBackground(), m.SettingsReadingBackgroundHint(), pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg, m.SettingsReadingBackgroundPicker())
+	a.settingPick(c, "settings-tap-zones", m.SettingsTapZones(), readerTapHint(m, a.cfg.readerTap()), pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
 	preloads := make([][2]string, 0, preloadMax)
 	for n := preloadMin; n <= preloadMax; n++ {
-		preloads = append(preloads, [2]string{strconv.Itoa(n), fmt.Sprintf("%d 页", n)})
+		preloads = append(preloads, [2]string{strconv.Itoa(n), m.SettingsPreloadPages(n)})
 	}
-	a.settingPick(c, "预加载页数", "预加载页数", "往后先取几页，多了更顺、更占流量", preloads, strconv.Itoa(a.cfg.readerPreload()), false,
+	a.settingPick(c, "settings-preload", m.SettingsPreload(), m.SettingsPreloadHint(), preloads, strconv.Itoa(a.cfg.readerPreload()), false,
 		func(v string) {
 			n, _ := strconv.Atoi(v)
 			a.setPreload(n)
 		})
-	if settingSwitch(c, "读完自动进下一话", "关了就停在末页，按 ] 或点「下一话」进下一话", a.cfg.autoNext(), false) {
+	if settingSwitchKey(c, "settings-auto-next", m.SettingsAutoNext(), m.SettingsAutoNextHint(), a.cfg.autoNext(), false) {
 		a.setAutoNext(!a.cfg.autoNext())
 	}
-	if settingSwitch(c, "阅读时屏幕常亮", "看漫画时不熄屏、不睡眠", a.cfg.keepAwake(), false) {
+	if settingSwitchKey(c, "settings-keep-awake", m.SettingsKeepAwake(), m.SettingsKeepAwakeHint(), a.cfg.keepAwake(), false) {
 		a.setKeepAwake(!a.cfg.keepAwake())
 	}
-	sectionHead(c, "拼版与页面处理", "", nil).Margin(30, 0, 6, 0)
+	sectionHead(c, m.SettingsImposition(), "", nil).Margin(30, 0, 6, 0)
 	cf := a.cfg
-	if settingSwitch(c, "双页", "分页时两页并排，跨页大图独占一屏", cf.ReaderDouble, false) {
+	if settingSwitchKey(c, "settings-reader-double", m.SettingsDoublePage(), m.SettingsDoublePageHint(), cf.ReaderDouble, false) {
 		a.setDouble(!cf.ReaderDouble)
 	}
-	if settingSwitch(c, "双页时首页单独显示", "封面单独一屏，后面的页才对得上跨页", cf.offsetFirst(), !cf.ReaderDouble) {
+	if settingSwitchKey(c, "settings-reader-first-page", m.SettingsFirstPageAlone(), m.SettingsFirstPageAloneHint(), cf.offsetFirst(), !cf.ReaderDouble) {
 		a.setOffsetFirst(!cf.offsetFirst())
 	}
-	if settingSwitch(c, "长条页间留缝", "关着是无缝长条，适合条漫", cf.ReaderGap, false) {
+	if settingSwitchKey(c, "settings-reader-gap", m.SettingsPageGap(), m.SettingsPageGapHint(), cf.ReaderGap, false) {
 		a.setGap(!cf.ReaderGap)
 	}
-	if settingSwitch(c, "自动裁掉白边", "裁掉页面四周的白边或黑边；无缝长条不裁", cf.ReaderCrop, false) {
+	if settingSwitchKey(c, "settings-reader-crop", m.SettingsCrop(), m.SettingsCropHint(), cf.ReaderCrop, false) {
 		a.setCrop(!cf.ReaderCrop)
 	}
-	if settingSwitch(c, "宽页拆成两半", "跨页大图按阅读方向分两次显示；双页和无缝长条不拆", cf.ReaderSplit, false) {
+	if settingSwitchKey(c, "settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
 		a.setSplit(!cf.ReaderSplit)
 	}
 	percents := func(lo, hi int) [][2]string {
@@ -317,34 +343,36 @@ func (a *app) readSettings(c *ui.Context) {
 		}
 		return out
 	}
-	a.settingPick(c, "滤镜亮度", "亮度", "调暗页面，晚上看不刺眼", percents(30, 100), strconv.Itoa(cf.bright()), false, func(v string) {
+	a.settingPick(c, "settings-filter-brightness", m.SettingsFilterBrightness(), m.SettingsBrightnessHint(), percents(30, 100), strconv.Itoa(cf.bright()), false, func(v string) {
 		n, _ := strconv.Atoi(v)
 		a.setFilters(n, cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert)
-	})
-	a.settingPick(c, "滤镜暖色", "暖色", "往黄褐偏，护眼", percents(0, 60), strconv.Itoa(cf.ReaderWarm), false, func(v string) {
+	}, m.SettingsFilterBrightnessPicker())
+	a.settingPick(c, "settings-filter-warmth", m.SettingsFilterWarmth(), m.SettingsWarmthHint(), percents(0, 60), strconv.Itoa(cf.ReaderWarm), false, func(v string) {
 		n, _ := strconv.Atoi(v)
 		a.setFilters(cf.bright(), n, cf.ReaderGray, cf.ReaderInvert)
-	})
-	if settingSwitch(c, "灰度", "", cf.ReaderGray, false) {
+	}, m.SettingsFilterWarmthPicker())
+	if settingSwitchKey(c, "settings-filter-grayscale", m.SettingsGrayscale(), "", cf.ReaderGray, false) {
 		a.setFilters(cf.bright(), cf.ReaderWarm, !cf.ReaderGray, cf.ReaderInvert)
 	}
-	if settingSwitch(c, "反色", "", cf.ReaderInvert, false) {
+	if settingSwitchKey(c, "settings-filter-invert", m.SettingsInvert(), "", cf.ReaderInvert, false) {
 		a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, !cf.ReaderInvert)
 	}
-	sectionHead(c, "操作", "", nil).Margin(30, 0, 6, 0)
-	note := "← 是上一页，→ 是下一页"
+	sectionHead(c, m.SettingsReaderOperations(), "", nil).Margin(30, 0, 6, 0)
+	note := m.SettingsReaderNoteLTR()
 	switch a.cfg.reading() {
 	case "rtl":
-		note = "现在是右到左：← 是下一页，→ 是上一页"
+		note = m.SettingsReaderNoteRTL()
 	case "strip":
-		note = "现在是长条：↓ 是下一页，↑ 是上一页"
+		note = m.SettingsReaderNoteStrip()
 	}
 	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Margin(0, 0, 6, 0)
 	for _, k := range readerKeys {
+		name := settingsReaderKeyName(m, k.name)
 		ui.Row(c).Wrap().GapX(24).GapY(8).AlignItems(ui.Center).MinHeight(40).Children(func() {
-			ui.Text(c, k.name).FontSize(fontBody).Grow(1).Basis(140).MinWidth(0)
+			ui.Text(c, name).FontSize(fontBody).Grow(1).Basis(140).MinWidth(0)
 			ui.Row(c).Wrap().Gap(6).Children(func() {
 				for _, key := range k.keys {
+					key = settingsReaderKeyChip(m, key)
 					ui.Box(c).Height(24).Padding(0, 10).Radius(12).Center().Background(fillColor(t)).Children(func() {
 						ui.Text(c, key).FontSize(fontSmall).SingleLine()
 					})
@@ -355,17 +383,18 @@ func (a *app) readSettings(c *ui.Context) {
 }
 
 func (a *app) serverSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
-	sectionHead(c, "当前服务端", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "地址", serverHost(a.server), func() {
-		softButton(c, "更换服务端").OnClick(a.changeServer)
+	sectionHead(c, m.SettingsServerCurrent(), "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, m.SettingsServerAddress(), serverHost(a.server), func() {
+		settingsSoftButton(c, "settings-change-server", m.SettingsServerChange()).OnClick(a.changeServer)
 	})
 	settingLine(c, func() {
-		settingName(c, "版本")
+		settingName(c, m.SettingsServerVersion())
 		version := a.info.Version
 		_, known := api.ServerTooOld(version)
 		if !known {
-			version += "（认不出版本号，可能不兼容）"
+			version += m.SettingsServerVersionUnknown()
 		}
 		hint := settingHint(c, strings.TrimSpace(a.info.Name+" "+version))
 		if !known {
@@ -373,15 +402,15 @@ func (a *app) serverSettings(c *ui.Context) {
 		}
 	}, nil)
 	login := a.info.Auth == api.AuthLogin
-	auth := "无需登录：这台服务端不要账号密码"
+	auth := m.SettingsServerNoAuth()
 	if login {
-		auth = "需要登录（UI_LOGIN）"
+		auth = m.SettingsServerLogin()
 	}
-	settingRow(c, "登录方式", auth, nil)
-	settingRow(c, "实时推送", "检查更新的进度由服务端推过来，断了会自己重连", func() {
-		dot, state := t.TextMuted, "未连接"
+	settingRow(c, m.SettingsServerAuth(), auth, nil)
+	settingRow(c, m.SettingsServerLive(), m.SettingsServerLiveHint(), func() {
+		dot, state := t.TextMuted, m.SettingsServerDisconnected()
 		if a.live {
-			dot, state = t.Success, "已连接"
+			dot, state = t.Success, m.SettingsServerConnected()
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
@@ -389,17 +418,17 @@ func (a *app) serverSettings(c *ui.Context) {
 		})
 	})
 	if login {
-		sectionHead(c, "账号", "", nil).Margin(30, 0, 6, 0)
-		settingRow(c, "退出登录", "删掉这台电脑上保存的登录凭据，下次打开要重新登录", func() {
+		sectionHead(c, m.SettingsServerAccount(), "", nil).Margin(30, 0, 6, 0)
+		settingRow(c, m.SettingsServerSignOut(), m.SettingsServerSignOutHint(), func() {
 			if !a.askOut {
-				softButton(c, "退出登录").OnClick(func() { a.askOut = true })
+				settingsSoftButton(c, "settings-sign-out", m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
 				return
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				softButton(c, "取消").OnClick(func() { a.askOut = false })
-				ok := ui.ButtonBase(c.Key("确定退出")).Label("确定退出").Height(32).Padding(0, 16).Radius(16).
+				settingsSoftButton(c, "settings-sign-out-cancel", m.CommonCancel()).OnClick(func() { a.askOut = false })
+				ok := ui.ButtonBase(c.Key("settings-sign-out-confirm")).Label(m.SettingsServerConfirmSignOut()).Height(32).Padding(0, 16).Radius(16).
 					Background(t.Text).TextColor(t.Background).Children(func() {
-					ui.Text(c, "确定退出").FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, m.SettingsServerConfirmSignOut()).FontSize(fontBody).FontWeight(600).SingleLine()
 				})
 				ok.OnClick(func() {
 					a.askOut = false
@@ -408,14 +437,14 @@ func (a *app) serverSettings(c *ui.Context) {
 			})
 		})
 	}
-	sectionHead(c, "服务端设置", "", nil).Margin(30, 0, 6, 0)
-	ui.Text(c, "网络、代理、登录方式、日志等服务端自己的设置之后补上。改了对所有连这台服务端的人生效，改之前会再确认一次。").
+	sectionHead(c, m.SettingsServerSection(), "", nil).Margin(30, 0, 6, 0)
+	ui.Text(c, m.SettingsServerSectionPlaceholder()).
 		FontSize(fontBody).LineHeight(20.0 / fontBody).TextColor(t.TextMuted).Wrap()
 }
 
 func (a *app) openDataDirectory() {
 	if a.shell.openDataDir == nil {
-		a.message = "数据目录不可用"
+		a.message = a.messages().SettingsDataDirUnavailable()
 		return
 	}
 	open := a.shell.openDataDir
@@ -423,7 +452,7 @@ func (a *app) openDataDirectory() {
 		err := open()
 		return func() {
 			if err != nil {
-				a.message = "数据目录打开失败：" + err.Error()
+				a.message = a.messages().SettingsDataDirOpenFailed(err.Error())
 			} else {
 				a.message = ""
 			}
@@ -445,8 +474,8 @@ func (a *app) setAtLogin() {
 		return
 	}
 	if err := a.shell.setOpenAtLogin(a.atLogin); err != nil {
-		a.message = "开机启动没设上：" + err.Error()
-	} else if strings.HasPrefix(a.message, "开机启动没设上") {
+		a.message = a.messages().SettingsStartAtLoginFailed(err.Error())
+	} else if strings.HasPrefix(a.message, a.messages().SettingsStartAtLoginFailed("")) {
 		a.message = ""
 	}
 	if a.shell.openAtLogin != nil {

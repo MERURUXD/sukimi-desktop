@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -68,7 +69,7 @@ func (a *app) setFavorites(ids []int, on bool) {
 	if !on {
 		a.deleteMarks(marks.Favorite, ids, func(err error) {
 			if err != nil {
-				a.message = "没能取消特别关心：" + err.Error()
+				a.message = a.messages().LibraryUnfavoriteFailed(err.Error())
 			}
 		})
 		return
@@ -79,7 +80,7 @@ func (a *app) setFavorites(ids []int, on bool) {
 	}
 	a.setMarks(marks.Favorite, ids, strconv.FormatInt(now.Unix(), 10), func(err error) {
 		if err != nil {
-			a.message = "没能设为特别关心：" + err.Error()
+			a.message = a.messages().LibraryFavoriteFailed(err.Error())
 		}
 	})
 }
@@ -103,9 +104,10 @@ func (a *app) favoriteMenuItem(id int) []menuItem {
 		return nil
 	}
 	on := a.isFavorite(id)
-	label := "特别关心"
+	messages := a.messages()
+	label := messages.LibraryFavorite()
 	if on {
-		label = "取消特别关心"
+		label = messages.LibraryUnfavorite()
 	}
 	return []menuItem{{label: label, do: func() { a.setFavorites([]int{id}, !on) }}}
 }
@@ -124,9 +126,10 @@ func (a *app) favoritePill(c *ui.Context, m *manga) {
 		return
 	}
 	on := a.isFavorite(m.id)
-	icon, label, tip := iconStar, "特别关心", "特别关心"
+	messages := locales.In(c.Locale())
+	icon, label, tip := iconStar, messages.LibraryFavorite(), messages.LibraryFavoriteTip()
 	if on {
-		icon, label, tip = iconStarFill, "取消特别关心", "已特别关心，点了取消"
+		icon, label, tip = iconStarFill, messages.LibraryUnfavorite(), messages.LibraryFavoritedTip()
 	}
 	b := glassButton(iconPill(c.Key("favorite"), label, icon).Tooltip(tip).Size(36, 36).Radius(18).Shrink(0).Checked(on), c.Theme(), on)
 	if a.markPending(marks.Favorite, m.id) {
@@ -236,13 +239,15 @@ func (a *app) awayView(c *ui.Context, w float32) {
 		return
 	}
 	t := c.Theme()
-	text := "离开期间 " + strconv.Itoa(n) + " 部特别关心更新了"
+	m := locales.In(c.Locale())
+	text := m.LibraryFavoriteUpdates(n)
+	openText := m.LibraryFavoriteUpdatesOpen(n)
 	barW := min(420, w-sideRoom-2*edge)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row(c.Key("away")).Absolute().Left(left).Bottom(20 + barH + 12).Width(barW).Height(barH).Padding(barPad).Gap(4).
 		AlignItems(ui.Center).Radius(barH / 2).Label(text)
 	navGlass(bar).Children(func() {
-		open := ui.ButtonBase(c.Key("away-open")).Label(text+"，去看看").Height(barBtn).Grow(1).MinWidth(0).Padding(0, 10, 0, 12).Gap(8).
+		open := ui.ButtonBase(c.Key("away-open")).Label(openText).Height(barBtn).Grow(1).MinWidth(0).Padding(0, 10, 0, 12).Gap(8).
 			Radius(barBtn / 2).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconStarFill).Size(16, 16).Shrink(0)
 			ui.Text(c, text).FontSize(fontBody).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
@@ -253,7 +258,7 @@ func (a *app) awayView(c *ui.Context, w float32) {
 			open.Background(rowHover)
 		}
 		open.OnClick(a.openFavorites)
-		closeB := ui.ButtonBase(c.Key("away-close")).Label("关闭提示").Tooltip("关闭提示").Size(barBtn, barBtn).Radius(barBtn / 2).Center().
+		closeB := ui.ButtonBase(c.Key("away-close")).Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
 			Shrink(0).TextColor(t.TextMuted).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
 		if closeB.Hovered() {
 			closeB.Background(rowHover)

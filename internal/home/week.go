@@ -3,8 +3,6 @@ package home
 import (
 	"cmp"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -39,24 +37,14 @@ func WeekStart(now time.Time) int64 {
 }
 
 type Day struct {
-	Name, Date string
+	Date time.Time
 }
-
-var weekdayNames = [7]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
 
 func Days(now time.Time) [WeekDays]Day {
 	var out [WeekDays]Day
 	y, m, d := now.Date()
 	for i := range out {
-		t := time.Date(y, m, d-i, 12, 0, 0, 0, now.Location())
-		name := weekdayNames[t.Weekday()]
-		switch i {
-		case 0:
-			name = "今天"
-		case 1:
-			name = "昨天"
-		}
-		out[i] = Day{name, strconv.Itoa(int(t.Month())) + "/" + strconv.Itoa(t.Day())}
+		out[i] = Day{Date: time.Date(y, m, d-i, 12, 0, 0, 0, now.Location())}
 	}
 	return out
 }
@@ -144,9 +132,9 @@ type Entry struct {
 func (e Entry) Done() bool { return e.Unread == 0 }
 
 type Lane struct {
-	ID, Name string
-	Kind     LaneKind
-	Days     [WeekDays][]Entry
+	ID   string
+	Kind LaneKind
+	Days [WeekDays][]Entry
 }
 
 const (
@@ -155,8 +143,8 @@ const (
 	LaneRecent   = "recent"
 )
 
-func updateLane(id, name string, ups []Update, now time.Time) Lane {
-	l := Lane{ID: id, Name: name, Kind: Updates}
+func updateLane(id string, ups []Update, now time.Time) Lane {
+	l := Lane{ID: id, Kind: Updates}
 	for d, groups := range ByDay(ups, updateAt, updateManga, now) {
 		l.Days[d] = updateEntries(groups)
 		// 没读完的排在前面（对齐网页版 updateLane）
@@ -192,7 +180,7 @@ func boolInt(b bool) int {
 }
 
 func readLane(reads []WeekRead, now time.Time) Lane {
-	l := Lane{ID: LaneRecent, Name: "最近阅读", Kind: Reads}
+	l := Lane{ID: LaneRecent, Kind: Reads}
 	for d, groups := range ByDay(reads, func(r WeekRead) int64 { return r.At }, func(r WeekRead) int { return r.Manga }, now) {
 		for _, g := range groups {
 			l.Days[d] = append(l.Days[d], Entry{Manga: g.Manga, Chapter: g.Items[0].Chapter, Pct: g.Items[0].Pct})
@@ -211,8 +199,8 @@ func Week(ups []Update, favorite func(manga int) bool, reads []WeekRead, now tim
 		}
 	}
 	all := []Lane{
-		updateLane(LaneFavorite, "特别关心", fav, now),
-		updateLane(LaneUpdates, "更新", rest, now),
+		updateLane(LaneFavorite, fav, now),
+		updateLane(LaneUpdates, rest, now),
 		readLane(reads, now),
 	}
 	return slices.DeleteFunc(all, func(l Lane) bool { return l.Empty() })
@@ -247,7 +235,7 @@ func (l Lane) Mangas() int {
 	return len(seen)
 }
 
-func (l Lane) weekChapters() int {
+func (l Lane) ChaptersTotal() int {
 	n := 0
 	for d := range l.Days {
 		n += l.Chapters(d)
@@ -255,18 +243,11 @@ func (l Lane) weekChapters() int {
 	return n
 }
 
-func (l Lane) Total() string {
+func (l Lane) CellCount(day int) int {
 	if l.Kind == Reads {
-		return strconv.Itoa(l.Mangas()) + " 部"
+		return len(l.Days[day])
 	}
-	return strconv.Itoa(l.weekChapters()) + " 话"
-}
-
-func (l Lane) CellSub(day int) string {
-	if l.Kind == Reads {
-		return "读了 " + strconv.Itoa(len(l.Days[day])) + " 部"
-	}
-	return strconv.Itoa(l.Chapters(day)) + " 话新章节"
+	return l.Chapters(day)
 }
 
 func (l Lane) Split(day int) (open, done []Entry) {
@@ -287,40 +268,35 @@ func SplitDone(entries []Entry) (open, done []Entry) {
 	return open, done
 }
 
-func (l Lane) TrayMeta(day int) string {
-	if l.Kind == Reads {
-		return l.CellSub(day)
-	}
-	return UpdatesMeta(l.Days[day])
+type UpdatesSummary struct {
+	Works      int
+	Chapters   int
+	Unfinished int
 }
 
-func UpdatesMeta(entries []Entry) string {
+func SummarizeUpdates(entries []Entry) UpdatesSummary {
 	open, _ := SplitDone(entries)
-	left := "都读完了"
-	if len(open) > 0 {
-		left = strconv.Itoa(len(open)) + " 部没读完"
-	}
-	return strconv.Itoa(len(entries)) + " 部 · " + strconv.Itoa(chapters(entries)) + " 话 · " + left
+	return UpdatesSummary{Works: len(entries), Chapters: chapters(entries), Unfinished: len(open)}
 }
 
-func Summary(lanes []Lane, partial bool) string {
-	var parts []string
-	chapters := 0
+type WeekSummary struct {
+	Chapters int
+	Reads    int
+	Partial  bool
+}
+
+func SummarizeWeek(lanes []Lane, partial bool) WeekSummary {
+	var summary WeekSummary
 	for _, l := range lanes {
 		if l.Kind == Updates {
-			chapters += l.weekChapters()
+			summary.Chapters += l.ChaptersTotal()
 		}
-	}
-	if chapters > 0 {
-		parts = append(parts, "新章节 "+strconv.Itoa(chapters)+" 话")
 	}
 	for _, l := range lanes {
 		if l.Kind == Reads {
-			parts = append(parts, "读了 "+strconv.Itoa(l.Mangas())+" 部")
+			summary.Reads += l.Mangas()
 		}
 	}
-	if partial {
-		parts = append(parts, "更早几天可能不全")
-	}
-	return strings.Join(parts, " · ")
+	summary.Partial = partial
+	return summary
 }

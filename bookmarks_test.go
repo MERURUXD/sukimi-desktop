@@ -91,6 +91,25 @@ func TestBookmarksMultiSelectAndRetry(t *testing.T) {
 	h.until("多选章节书签已取消", func() bool { return h.tt.HasText("书签 0") && h.tt.HasText("添加书签") })
 }
 
+func TestBookmarksEnglishChapterLabelsAndErrors(t *testing.T) {
+	h := detailHarness(t, 3)
+	h.a.shell.locale = func() string { return "en" }
+	h.tt.SetLocale("en")
+
+	bookmarkMenu(t, h, "第 2 话 · Read to page 3", "Add chapter bookmark")
+	h.until("英文章节书签", func() bool {
+		return h.tt.HasText("Bookmarked 1") && h.tt.HasText("Chapter bookmarked")
+	})
+	h.click("Bookmarked 1")
+
+	h.fake.SetFailWrites(true)
+	bookmarkMenu(t, h, "第 2 话 · Read to page 3", "Remove chapter bookmark")
+	h.until("英文章节书签错误", func() bool {
+		return h.tt.HasText("Could not save the chapter bookmarks") &&
+			h.tt.HasText("Chapter bookmarked")
+	})
+}
+
 func TestBookmarksPageUsesAccountMetadataWithoutChangingChapter(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
@@ -122,6 +141,26 @@ func TestBookmarksPageUsesAccountMetadataWithoutChangingChapter(t *testing.T) {
 	h.until("重新读取元数据", func() bool { return !h.a.detail.loading && h.a.detail.user != nil })
 	h.a.openChapter(h.a.detail, 0, "")
 	h.until("重新打开仍有本页书签", func() bool { return h.a.reader != nil && h.tt.HasText("取消本页书签") })
+}
+
+func TestBookmarksEnglishPageLabelsAndErrors(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.shell.locale = func() string { return "en" }
+	h.fake.Chapters, h.fake.Pages = 2, 3
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.tt.SetLocale("en")
+	h.until("英文账号", func() bool { return h.a.reader != nil && h.a.reader.d.user != nil })
+	h.until("英文本页书签按钮", func() bool { return h.tt.HasText("Bookmark this page") })
+
+	h.fake.SetFailWrites(true)
+	h.click("Bookmark this page")
+	h.until("英文本页书签错误", func() bool {
+		return h.tt.HasText("Could not save this page bookmark") && h.tt.HasText("Bookmark this page")
+	})
+	h.fake.SetFailWrites(false)
+	h.click("Bookmark this page")
+	h.until("英文本页书签成功", func() bool { return h.tt.HasText("Remove page bookmark") })
 }
 
 func TestBookmarksPageFailureCanRetry(t *testing.T) {

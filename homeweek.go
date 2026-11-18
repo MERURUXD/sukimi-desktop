@@ -8,6 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -232,7 +233,7 @@ func (a *app) loadWeek(p *homePage) {
 			}
 			w.loading = false
 			if err != nil {
-				w.err = "更新载入失败：" + err.Error()
+				w.err = err.Error()
 				return
 			}
 			for id, x := range works {
@@ -244,7 +245,7 @@ func (a *app) loadWeek(p *homePage) {
 	})
 }
 
-var errWeekIncomplete = errors.New("这一周的更新没取全，请重试")
+var errWeekIncomplete = errors.New("this week's updates are incomplete")
 
 func (p *homePage) fillWeekReads(nodes []recentNode, full bool, reads []home.Read) {
 	w := &p.week
@@ -313,6 +314,7 @@ func (a *app) weekManga(p *homePage, id int) *manga {
 // 更新没取到时阅读记录照常排（它们来自另一个请求），报错放在标题行。
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
+	m := a.messages()
 	if !wk.loaded && wk.err == "" {
 		return homeBlock{}, false
 	}
@@ -320,9 +322,9 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	var b homeBlock
 	switch {
 	case wk.err != "":
-		b.action = func(c *ui.Context) { a.weekError(c, p, "重试这一周") }
+		b.action = func(c *ui.Context) { a.weekError(c, p, m.HomeRetryWeek()) }
 	case len(lanes) > 0:
-		b.meta = home.Summary(lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
+		b.meta = homeWeekSummary(m, lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
 	}
 	switch {
 	case len(lanes) == 0 && wk.err != "":
@@ -330,9 +332,10 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	case len(lanes) == 0:
 		b.body = func(c *ui.Context) {
 			t := c.Theme()
+			m := locales.In(c.Locale())
 			ui.Column(c).Grow(1).Center().Gap(6).Children(func() {
-				ui.Text(c, "这七天没有新章节，也没有阅读记录").FontSize(fontBody).FontWeight(600).SingleLine()
-				ui.Text(c, "书库里的作品出新话、或者读了点什么，会按天排在这里").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+				ui.Text(c, m.HomeWeekEmptyTitle()).FontSize(fontBody).FontWeight(600).SingleLine()
+				ui.Text(c, m.HomeWeekEmptyHint()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 			})
 		}
 	default:
@@ -351,9 +354,10 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 // 报错跟重试放在标题行右边；按钮上只写「重试」，读屏标签分得清是哪个模块。
 func (a *app) weekError(c *ui.Context, p *homePage, retry string) {
 	t := c.Theme()
-	ui.Text(c, p.week.err).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
+	m := locales.In(c.Locale())
+	ui.Text(c, homeWeekErrorMessage(m, p.week.err)).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
 	glassButton(ui.ButtonBase(c.Key(retry)).Label(retry).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
-		Children(func() { ui.Text(c, "重试").FontSize(fontBody).SingleLine() }).
+		Children(func() { ui.Text(c, m.CommonRetry()).FontSize(fontBody).SingleLine() }).
 		OnClick(a.homeStale)
 }
 
@@ -387,13 +391,14 @@ func dayHas(lanes []home.Lane, day int) int {
 
 func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32, g weekGeom) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	wk := &p.week
 	days := home.Days(a.now)
 	open, openDay, isOpen := wk.openCell(lanes)
 	m := wk.motion(c)
 	rowH := weekRowH(len(lanes))
 	pressed := false
-	body := ui.Box(c.Key("weekBody")).Height(weekBodyH).Label("这一周")
+	body := ui.Box(c.Key("weekBody")).Height(weekBodyH).Label(msgs.HomeModuleWeek())
 	body.Children(func() {
 		ui.Box(c).Absolute().Left(g.colX(0)).Top(-4).Width(g.col).Height(weekRowY(len(lanes)-1, rowH) + rowH + 8).
 			Radius(coverR).Background(weekToday(t)).IgnoreInput(true)
@@ -401,7 +406,7 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32,
 			head := ui.Row(c).Absolute().Left(g.colX(i)).Top(0).Width(g.col).Height(weekHeadH).Padding(0, weekCellPad).Gap(6).
 				AlignItems(ui.Baseline).IgnoreInput(true)
 			head.Children(func() {
-				name := ui.Text(c, d.Name).FontSize(fontSmall).FontWeight(500).SingleLine().Shrink(0)
+				name := ui.Text(c, homeWeekDayName(msgs, d.Date, i)).FontSize(fontSmall).FontWeight(500).SingleLine().Shrink(0)
 				if g.col >= weekDateCol {
 					name.FontSize(fontBody)
 				}
@@ -412,7 +417,7 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32,
 					name.TextColor(weekFaint(t))
 				}
 				if g.col >= weekDateCol {
-					ui.Text(c, d.Date).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
+					ui.Text(c, homeDateShort(msgs, d.Date)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
 				}
 			})
 		}
@@ -424,8 +429,8 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32,
 			}
 			row.Children(func() {
 				ui.Column(c).Absolute().Left(0).Top(0).Width(weekLabelW).Height(rowH).Justify(ui.Center).Gap(2).Children(func() {
-					ui.Text(c, l.Name).FontSize(fontBody).FontWeight(600).SingleLine()
-					ui.Text(c, l.Total()).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+					ui.Text(c, homeLaneName(msgs, l)).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, homeLaneTotal(msgs, l)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 				})
 				for day := range home.WeekDays {
 					if a.weekCell(c, p, l, day, days[day], g, rowH, isOpen && open.ID == l.ID && openDay == day) {
@@ -449,7 +454,8 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32,
 			stacked[e.Manga] = true
 		}
 		a.weekPop(c, p, weekPopup{
-			title: days[openDay].Name + " · " + open.Name, meta: open.TrayMeta(openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
+			title: msgs.HomeWeekPopupTitle(homeWeekDayName(msgs, days[openDay].Date, openDay), homeLaneName(msgs, open)),
+			meta:  homeWeekPopupMeta(msgs, open, openDay), slot: "week:" + open.ID + "-" + strconv.Itoa(openDay),
 			lane: open.ID, kind: open.Kind, entries: entries, owner: "week",
 			anchor: ui.Rect{X: g.colX(openDay), Y: weekRowY(idx, rowH), W: g.col, H: rowH},
 			flip:   true, motion: m,
@@ -466,6 +472,7 @@ func (a *app) weekGrid(c *ui.Context, p *homePage, lanes []home.Lane, w float32,
 // weekCell 返回这一帧有没有按在格子上：按在格子上由格子自己切换浮层，不算点在浮层外面。
 func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.Day, g weekGeom, rowH float32, open bool) bool {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	entries := l.Days[day]
 	if len(entries) == 0 {
 		return false
@@ -473,12 +480,12 @@ func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.
 	first := a.weekManga(p, entries[0].Manga).title
 	title := first
 	if len(entries) > 1 {
-		title = first + " 等 " + strconv.Itoa(len(entries)) + " 部"
+		title = msgs.HomeWorksAndMore(first, len(entries))
 	}
-	sub := l.CellSub(day)
-	state := "点开看全部"
+	sub := homeCellSub(msgs, l, day)
+	state := msgs.HomeShowAll()
 	if open {
-		state = "已展开"
+		state = msgs.HomeExpanded()
 	}
 	unread := l.Kind == home.Reads
 	for _, e := range entries {
@@ -488,7 +495,8 @@ func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.
 	if unread {
 		ink = t.Text
 	}
-	b := ui.ButtonBase(c.Key("cell:" + l.ID + ":" + strconv.Itoa(day))).Label(d.Name + " " + l.Name + "：" + title + "，" + sub + "。" + state).
+	b := ui.ButtonBase(c.Key("cell:" + l.ID + ":" + strconv.Itoa(day))).
+		Label(msgs.HomeWeekCellLabel(homeWeekDayName(msgs, d.Date, day), homeLaneName(msgs, l), title, sub, state)).
 		Expanded(open).Absolute().Left(g.colX(day)).Top(0).Width(g.col).Height(rowH).Radius(coverR)
 	switch {
 	case open:
@@ -514,9 +522,9 @@ func (a *app) weekCell(c *ui.Context, p *homePage, l home.Lane, day int, d home.
 			})
 			return
 		}
-		count := strconv.Itoa(l.Chapters(day)) + " 话"
+		count := msgs.HomeChapters(l.Chapters(day))
 		if l.Kind == home.Reads {
-			count = strconv.Itoa(len(entries)) + " 部"
+			count = msgs.HomeWorks(len(entries))
 		}
 		ui.Text(c, count).Absolute().Left(weekCellPad).Top(top + weekFanH + 4).FontSize(fontSmall).FontWeight(600).TextColor(ink).
 			FontFeatures("tnum").SingleLine().IgnoreInput(true)
@@ -595,6 +603,7 @@ func (a *app) weekStack(c *ui.Context, p *homePage, l home.Lane, day int, entrie
 // 按天档：上面 7 段选一天，下面每行横排封面；点行弹同一个浮层。
 func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	wk := &p.week
 	days := home.Days(a.now)
 	wk.day = min(max(wk.day, 0), home.WeekDays-1)
@@ -605,16 +614,18 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 	rh := weekDayRowH(len(lanes))
 	fit := weekDayFit(w)
 	pressed := false
-	body := ui.Box(c.Key("weekBody")).Height(weekBodyH).Label("这一周")
+	body := ui.Box(c.Key("weekBody")).Height(weekBodyH).Label(msgs.HomeModuleWeek())
 	body.Children(func() {
 		seg := ui.SegmentedBase(c, &wk.day, home.WeekDays)
 		seg.Track.Absolute().Left(0).Top(0).Width(w).Height(weekTabsH).Padding(4).Gap(2).Radius(14).Background(weekSoft(t)).
-			Label("选哪一天").Children(func() {
+			Label(msgs.HomeChooseDay()).Children(func() {
 			for i, d := range days {
 				n := dayHas(lanes, i)
-				label := d.Name + "（" + d.Date + "），没有"
+				name := homeWeekDayName(msgs, d.Date, i)
+				date := homeDateShort(msgs, d.Date)
+				label := msgs.HomeWeekDayEmpty(name, date)
 				if n > 0 {
-					label = d.Name + "（" + d.Date + "），" + strconv.Itoa(n) + " 项"
+					label = msgs.HomeWeekDayItems(name, date, n)
 				}
 				on := i == wk.day
 				s := seg.Segment(i).Grow(1).Basis(0).MinWidth(0).Column().Justify(ui.Center).AlignItems(ui.Center).Gap(1).Radius(10).Label(label)
@@ -627,14 +638,14 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 					s.Background(weekHover)
 				}
 				s.Children(func() {
-					name := ui.Text(c, d.Name).FontSize(fontSmall).FontWeight(500).SingleLine()
-					date := ui.Text(c, d.Date).FontSize(fontSmall).TextColor(weekFaint(t)).FontFeatures("tnum").SingleLine()
+					nameText := ui.Text(c, name).FontSize(fontSmall).FontWeight(500).SingleLine()
+					dateText := ui.Text(c, date).FontSize(fontSmall).TextColor(weekFaint(t)).FontFeatures("tnum").SingleLine()
 					switch {
 					case on:
-						name.Bold()
-						date.TextColor(t.TextMuted)
+						nameText.Bold()
+						dateText.TextColor(t.TextMuted)
 					case n == 0:
-						name.TextColor(weekFaint(t))
+						nameText.TextColor(weekFaint(t))
 					}
 				})
 			}
@@ -644,21 +655,22 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 			y := float32(weekDayTop) + float32(i)*(rh+weekDayGap)
 			if len(entries) == 0 {
 				ui.Column(c.Key("day:" + l.ID)).Absolute().Left(0).Top(y).Width(weekLabelW).Height(rh).Justify(ui.Center).Gap(2).Children(func() {
-					ui.Text(c, l.Name).FontSize(fontBody).FontWeight(600).SingleLine()
-					ui.Text(c, "这天没有").FontSize(fontSmall).TextColor(weekFaint(t)).SingleLine()
+					ui.Text(c, homeLaneName(msgs, l)).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, msgs.HomeTodayEmpty()).FontSize(fontSmall).TextColor(weekFaint(t)).SingleLine()
 				})
 				continue
 			}
 			on := isOpen && open.ID == l.ID
-			state := "点开看全部"
+			state := msgs.HomeShowAll()
 			if on {
-				state = "已展开"
+				state = msgs.HomeExpanded()
 			}
-			sub := strconv.Itoa(l.Chapters(wk.day)) + " 话"
+			sub := msgs.HomeChapters(l.Chapters(wk.day))
 			if l.Kind == home.Reads {
-				sub = "读了 " + strconv.Itoa(len(entries)) + " 部"
+				sub = msgs.HomeWeekCellReads(len(entries))
 			}
-			b := ui.ButtonBase(c.Key("day:" + l.ID)).Label(days[wk.day].Name + " " + l.Name + "：" + strconv.Itoa(len(entries)) + " 部，" + sub + "。" + state).
+			b := ui.ButtonBase(c.Key("day:" + l.ID)).
+				Label(msgs.HomeWeekDayRowLabel(homeWeekDayName(msgs, days[wk.day].Date, wk.day), homeLaneName(msgs, l), len(entries), sub, state)).
 				Expanded(on).Absolute().Left(0).Top(y).Width(w).Height(rh).Row().Gap(weekDayGap).Justify(ui.Start).AlignItems(ui.Center).Radius(coverR)
 			switch {
 			case on:
@@ -673,7 +685,7 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 			hover := b.Hovered()
 			b.Children(func() {
 				ui.Column(c).Width(weekLabelW).Shrink(0).Justify(ui.Center).Gap(2).Children(func() {
-					ui.Text(c, l.Name).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, homeLaneName(msgs, l)).FontSize(fontBody).FontWeight(600).SingleLine()
 					ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 				})
 				ui.Row(c).Gap(weekColGap).AlignItems(ui.Center).IgnoreInput(true).Children(func() {
@@ -716,7 +728,8 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 			}
 		}
 		a.weekPop(c, p, weekPopup{
-			title: days[wk.day].Name + " · " + open.Name, meta: open.TrayMeta(wk.day), slot: "weekd:" + open.ID + "-" + strconv.Itoa(wk.day),
+			title: msgs.HomeWeekPopupTitle(homeWeekDayName(msgs, days[wk.day].Date, wk.day), homeLaneName(msgs, open)),
+			meta:  homeWeekPopupMeta(msgs, open, wk.day), slot: "weekd:" + open.ID + "-" + strconv.Itoa(wk.day),
 			lane: open.ID, kind: open.Kind, entries: open.Days[wk.day], owner: "week",
 			anchor: ui.Rect{X: weekLabelW + weekDayGap, Y: weekDayTop + float32(idx)*(rh+weekDayGap), W: 3 * weekLabelW, H: rh},
 			motion: wk.motion(c),
@@ -725,12 +738,11 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 }
 
 var weekGo = map[string]struct {
-	label string
-	do    func(a *app)
+	do func(a *app)
 }{
-	home.LaneFavorite: {"去书库的特别关心", (*app).openFavorites},
-	home.LaneUpdates:  {"去更新页", func(a *app) { a.section = sectionUpdate }},
-	home.LaneRecent:   {"去历史", func(a *app) { a.section = sectionHistory }},
+	home.LaneFavorite: {(*app).openFavorites},
+	home.LaneUpdates:  {func(a *app) { a.section = sectionUpdate }},
+	home.LaneRecent:   {func(a *app) { a.section = sectionHistory }},
 }
 
 // 浮层：玻璃，贴在 anchor（所在模块正文里的格子）下方或上方，夹在卡片左右边以内，可以伸出卡片压在别的卡片上。
@@ -826,6 +838,7 @@ type weekPopup struct {
 // trigger：这一帧按在了切换浮层的格子上，交给格子自己切换，不算点在外面。
 func (a *app) weekPop(c *ui.Context, p *homePage, d weekPopup, body ui.Element, bodyW float32, trigger bool) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	w := &p.week
 	open, done := d.entries, []home.Entry(nil)
 	if d.kind == home.Updates {
@@ -897,8 +910,9 @@ func (a *app) weekPop(c *ui.Context, p *homePage, d weekPopup, body ui.Element, 
 				ui.Text(c, d.meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 			g := weekGo[d.lane]
-			weekIconButton(c, g.label, g.label, iconArrowUpRight).OnClick(func() { g.do(a) })
-			weekIconButton(c, "收起", "收起（Esc）", iconClose).OnClick(w.closeTray)
+			action := homeLaneAction(msgs, d.lane)
+			weekIconButton(c, "laneAction", action, action, iconArrowUpRight).OnClick(func() { g.do(a) })
+			weekIconButton(c, "close", msgs.HomeCloseTray(), msgs.HomeCloseTrayShortcut(), iconClose).OnClick(w.closeTray)
 		})
 		group := func(name string, entries []home.Entry, top float32, first int) {
 			ui.Column(c).Margin(top, 0, 0, 0).Shrink(0).Children(func() {
@@ -920,8 +934,8 @@ func (a *app) weekPop(c *ui.Context, p *homePage, d weekPopup, body ui.Element, 
 		}
 		groups := func() {
 			if len(open) > 0 && len(done) > 0 {
-				group("没读完 · "+strconv.Itoa(len(open))+" 部", open, 0, 0)
-				group("读完了 · "+strconv.Itoa(len(done))+" 部", done, popGroupY, len(open))
+				group(msgs.HomeWeekUnfinishedGroup(len(open)), open, 0, 0)
+				group(msgs.HomeWeekFinishedGroup(len(done)), done, popGroupY, len(open))
 			} else {
 				group("", d.entries, 0, 0)
 			}
@@ -934,9 +948,9 @@ func (a *app) weekPop(c *ui.Context, p *homePage, d weekPopup, body ui.Element, 
 	})
 }
 
-func weekIconButton(c *ui.Context, label, tip string, icon *ui.SVG) ui.Element {
+func weekIconButton(c *ui.Context, key, label, tip string, icon *ui.SVG) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(tip).Size(32, 32).Radius(16).Center().Shrink(0).Background(weekSoft(t)).
+	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(32, 32).Radius(16).Center().Shrink(0).Background(weekSoft(t)).
 		Children(func() { ui.Icon(c, icon).Size(14, 14) })
 	if b.Hovered() {
 		b.Background(weekHover)
@@ -947,20 +961,21 @@ func weekIconButton(c *ui.Context, label, tip string, icon *ui.SVG) ui.Element {
 var iconArrowUpRight = lucide(`<path d="M7 17 17 7"/><path d="M7 7h10v10"/>`)
 
 func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) []homeTile {
+	m := a.messages()
 	tiles := make([]homeTile, len(entries))
 	for i, e := range entries {
 		x := homeTile{m: a.weekManga(p, e.Manga), week: true}
 		switch {
 		case kind == home.Reads && e.Pct >= 100:
-			x.sub, x.bar, x.pct = e.Chapter+" · 读完了", true, 100
+			x.sub, x.bar, x.pct = e.Chapter+" · "+m.HomeFinishedReading(), true, 100
 		case kind == home.Reads && e.Pct >= 0:
-			x.sub, x.bar, x.pct = e.Chapter+" · 读到 "+strconv.Itoa(e.Pct)+"%", true, e.Pct
+			x.sub, x.bar, x.pct = e.Chapter+" · "+m.HomeWeekReadingPercent(e.Pct), true, e.Pct
 		case kind == home.Reads:
 			x.sub = e.Chapter
 		case e.Chapters > 1:
-			x.sub, x.badge, x.done = strconv.Itoa(e.Chapters)+" 话", "+"+strconv.Itoa(e.Chapters), e.Done()
+			x.sub, x.badge, x.done = m.HomeChapters(e.Chapters), "+"+strconv.Itoa(e.Chapters), e.Done()
 			if e.Unread > 0 && e.Unread < e.Chapters {
-				x.sub += " · " + strconv.Itoa(e.Unread) + " 话没读"
+				x.sub += " · " + m.HomeUnreadShort(e.Unread)
 			}
 		default:
 			x.sub, x.done = e.Chapter, e.Done()

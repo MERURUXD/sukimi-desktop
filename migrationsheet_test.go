@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
 	"os"
 	"testing"
 
@@ -90,4 +92,18 @@ func TestMigrationSheetVisual(t *testing.T) {
 	h.a.pickMigrationTarget(h.a.migSheet, h.a.mangaRef(4, "虚构作品 4", ""))
 	h.until("迁移预览", func() bool { return h.tt.HasText("旧的那部") })
 	saveShot(t, h, "migrate-preview.png")
+}
+
+func TestMigrationRunningStepFollowsLanguage(t *testing.T) {
+	a := &app{}
+	state := &migrationState{phase: migrationRunning, step: locales.Messages.MigrationCopyBookmarks}
+	sheet := &migrationSheet{from: &manga{}, to: &manga{}}
+	tt := newTester(func(c *ui.Context) { a.migrationFooter(c, sheet, state) })
+	if !tt.HasText("复制章节书签") {
+		t.Fatalf("中文步骤未显示：%q", tt.Texts())
+	}
+	tt.SetLocale("en")
+	if !tt.HasText("Copy bookmarks") || tt.HasText("复制章节书签") {
+		t.Fatalf("切换语言后迁移步骤未刷新：%q", tt.Texts())
+	}
 }

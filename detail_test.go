@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,20 +25,55 @@ func TestNextToRead(t *testing.T) {
 		lastRead int
 		want     int
 		verb     string
+		action   detailReadAction
 	}{
-		{"没有章节", nil, 0, -1, ""},
-		{"从没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 1, 0, "开始阅读"},
-		{"服务端给了最近阅读但没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 2, 0, "开始阅读"},
-		{"读到一半", []chapter{ch(1, true, 0, 5), ch(2, false, 3, 9)}, 2, 1, "继续阅读"},
-		{"读完一话接下一话", []chapter{ch(1, true, 0, 5), ch(2, false, 0, 0), ch(3, false, 0, 0)}, 1, 1, "继续阅读"},
-		{"上次读的后面都读完了，回到第一话未读", []chapter{ch(1, false, 0, 0), ch(2, true, 0, 5)}, 2, 0, "继续阅读"},
-		{"手动标过已读", []chapter{ch(1, true, 0, 0), ch(2, false, 0, 0)}, 0, 1, "继续阅读"},
-		{"全读完", []chapter{ch(1, true, 0, 5), ch(2, true, 0, 6)}, 2, 0, "重新阅读"},
+		{"没有章节", nil, 0, -1, "", detailReadActionNone},
+		{"从没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 1, 0, "开始阅读", detailReadActionStart},
+		{"服务端给了最近阅读但没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 2, 0, "开始阅读", detailReadActionStart},
+		{"读到一半", []chapter{ch(1, true, 0, 5), ch(2, false, 3, 9)}, 2, 1, "继续阅读", detailReadActionContinue},
+		{"读完一话接下一话", []chapter{ch(1, true, 0, 5), ch(2, false, 0, 0), ch(3, false, 0, 0)}, 1, 1, "继续阅读", detailReadActionContinue},
+		{"上次读的后面都读完了，回到第一话未读", []chapter{ch(1, false, 0, 0), ch(2, true, 0, 5)}, 2, 0, "继续阅读", detailReadActionContinue},
+		{"手动标过已读", []chapter{ch(1, true, 0, 0), ch(2, false, 0, 0)}, 0, 1, "继续阅读", detailReadActionContinue},
+		{"全读完", []chapter{ch(1, true, 0, 5), ch(2, true, 0, 6)}, 2, 0, "重新阅读", detailReadActionRestart},
 	}
 	for _, c := range cases {
-		if i, verb := nextToRead(c.chapters, c.lastRead); i != c.want || verb != c.verb {
-			t.Errorf("%s：得到 %d %q，应为 %d %q", c.name, i, verb, c.want, c.verb)
+		i, action := nextToReadAction(c.chapters, c.lastRead)
+		verb := detailReadLabel(locales.In("zh-Hans"), action)
+		if i != c.want || action != c.action || verb != c.verb {
+			t.Errorf("%s：得到 %d %v %q，应为 %d %v %q",
+				c.name, i, action, verb, c.want, c.action, c.verb)
 		}
+	}
+}
+
+func TestDetailLocalizedMessagesAndDates(t *testing.T) {
+	en := locales.In("en")
+	if got := en.DetailChapterSummary(1, 1); got != "1 chapter · 1 unread" {
+		t.Errorf("单话复数为 %q", got)
+	}
+	if got := en.DetailChapterSummary(2, 2); got != "2 chapters · 2 unread" {
+		t.Errorf("多话复数为 %q", got)
+	}
+	if got := en.DetailPickSelected(1); got != "1 chapter selected" {
+		t.Errorf("单选计数为 %q", got)
+	}
+	if got := en.DetailPickSelected(3); got != "3 chapters selected" {
+		t.Errorf("多选计数为 %q", got)
+	}
+
+	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.Local)
+	thisYear := time.Date(2026, 3, 4, 12, 0, 0, 0, time.Local)
+	otherYear := time.Date(2025, 3, 4, 12, 0, 0, 0, time.Local)
+	current := chapterDate(en, thisYear.Unix(), now)
+	older := chapterDate(en, otherYear.Unix(), now)
+	if current == "" || strings.Contains(current, "2026") {
+		t.Errorf("今年日期应省略年份，得到 %q", current)
+	}
+	if !strings.Contains(older, "2025") {
+		t.Errorf("往年日期应包含年份，得到 %q", older)
+	}
+	if got := chapterDate(locales.In("zh-Hans"), otherYear.Unix(), now); got != "2025-03-04" {
+		t.Errorf("离线模块沿用的 shortDate 输出变了：%q", got)
 	}
 }
 
@@ -69,6 +105,46 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	b2, c2 := where()
 	if b0 != b1 || b1 != b2 || c0 != c1 || c1 != c2 {
 		t.Errorf("头部高度跟着内容变了：按钮 %v %v %v，章节标题 %v %v %v", b0, b1, b2, c0, c1, c2)
+	}
+}
+
+func TestDetailEnglishViewAndActions(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.tt.SetLocale("en")
+	h.click("虚构作品 1")
+	h.until("英文详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+
+	for _, want := range []string{
+		"Manga · Ongoing",
+		"Chapters",
+		"3 chapters · 2 unread",
+		"All 3",
+		"Unread 2",
+		"Downloaded 0",
+		"Bookmarked 0",
+		"Continue reading · 第 2 话",
+		"第 3 话 · Unread",
+		"第 2 话 · Read to page 3",
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文详情缺少 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+	for _, label := range []string{"Filter chapters", "Search tag 奇幻"} {
+		if _, ok := h.tt.Find(label); !ok {
+			t.Errorf("英文详情缺少读屏标签 %q", label)
+		}
+	}
+
+	h.click("More actions")
+	for _, want := range []string{"Migrate to another source…", "Open in browser"} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文「更多」缺少 %q；菜单 %q", want, h.tt.Texts())
+		}
 	}
 }
 

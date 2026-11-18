@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,10 +25,11 @@ func (a *app) openCategorySheet(ids []int) {
 	if len(ids) == 0 {
 		return
 	}
-	title := "给 " + strconv.Itoa(len(ids)) + " 部改分类"
+	m := a.messages()
+	title := m.LibraryEditCategoriesCount(len(ids))
 	if len(ids) == 1 {
 		if m := a.mangaByID(ids[0]); m != nil {
-			title = "「" + m.title + "」的分类"
+			title = a.messages().LibraryCategoriesForTitle(m.title)
 		}
 	}
 	a.categoryWrite = categoryWrite{}
@@ -40,6 +42,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	choices := a.libraryCategoryChoices(sh.ids)
 	w := a.categoryWrite
 	ui.DialogBase(c, &sh.open, func(backdrop, panel ui.Element) {
@@ -48,10 +51,10 @@ func (a *app) categorySheetView(c *ui.Context) {
 		sheetHead(c, sh.title, func() { sh.open = false })
 		ui.Box(c).Height(12)
 		if len(choices) == 0 {
-			ui.Text(c, "还没有自定义分类").FontSize(fontBody).TextColor(t.TextMuted).Margin(0, 10)
+			ui.Text(c, m.LibraryNoCustomCategories()).FontSize(fontBody).TextColor(t.TextMuted).Margin(0, 10)
 		}
 		ui.Scroll(c).Shrink(1).Children(func() {
-			ui.Column(c).Gap(2).Label("分类").Children(func() {
+			ui.Column(c).Gap(2).Label(m.LibraryCategories()).Children(func() {
 				for _, k := range choices {
 					a.categoryRow(c, sh, k, w.pending && w.id == k.id)
 				}
@@ -61,25 +64,25 @@ func (a *app) categorySheetView(c *ui.Context) {
 			name := ""
 			for _, k := range choices {
 				if k.id == w.id {
-					name = "「" + k.name + "」"
+					name = k.name
 				}
 			}
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(12, 8, 0, 8).Children(func() {
-				ui.Text(c, name+"修改失败").FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine()
-				linkButton(c, "重试", func() { a.changeLibraryCategory(sh.ids, w.id, w.add) })
+				ui.Text(c, m.LibraryCategoryChangeFailed(name)).FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine()
+				linkButton(c, m.LibraryRetry(), func() { a.changeLibraryCategory(sh.ids, w.id, w.add) })
 			})
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
-			manage := ui.ButtonBase(c.Key("manage")).Label("管理分类").Height(28).Padding(0, 2).
-				Children(func() { ui.Text(c, "管理分类…").FontSize(fontBody).TextColor(t.TextMuted) })
+			manage := ui.ButtonBase(c.Key("manage")).Label(m.LibraryManageCategories()).Height(28).Padding(0, 2).
+				Children(func() { ui.Text(c, m.LibraryManageCategoriesEllipsis()).FontSize(fontBody).TextColor(t.TextMuted) })
 			manage.OnClick(func() {
 				sh.open = false
 				a.closeDetail()
 				a.section, a.settingsTab = sectionSettings, "library"
 			})
 			ui.Spacer(c)
-			ui.ButtonBase(c.Key("done")).Label("完成").Height(36).Padding(0, 20).Radius(18).Background(t.Text).
-				Children(func() { ui.Text(c, "完成").FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
+			ui.ButtonBase(c.Key("done")).Label(m.LibraryDone()).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
+				Children(func() { ui.Text(c, m.LibraryDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
 				OnClick(func() { sh.open = false })
 		})
 	})
@@ -90,6 +93,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 
 func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryChoice, busy bool) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	some := 0
 	if len(sh.ids) > 1 && !k.inAll {
 		for _, id := range sh.ids {
@@ -116,7 +120,7 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
 		if some > 0 {
-			ui.Text(c, strconv.Itoa(some)+" 部已在").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, m.LibraryAlreadyInCategories(some)).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 		}
 	})
 	// 勾选框自己会翻 inAll，那是这一帧的副本；真正的变化等服务端回来

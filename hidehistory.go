@@ -10,17 +10,17 @@ import (
 // hideHistory 把同一天同一部的已加载记录一起隐藏，避免删掉最后一话后又露出前一话。
 func (a *app) hideHistory(h *history, entry read, now time.Time) {
 	if h.user == nil {
-		a.message = "还没取得当前账号，无法移除历史记录"
+		a.message = a.messages().HistoryUserNotReady()
 		return
 	}
 	if h.hiding {
 		return
 	}
-	day := historyDay(entry.at, now)
+	day := localDay(time.Unix(entry.at, 0).In(now.Location()))
 	ids := []int{}
 	latest := entry.at
 	for _, r := range h.rows {
-		if r.manga == entry.manga && historyDay(r.at, now) == day && !r.hidden {
+		if r.manga == entry.manga && localDay(time.Unix(r.at, 0).In(now.Location())).Equal(day) && !r.hidden {
 			ids = append(ids, r.id)
 			latest = max(latest, r.at)
 		}
@@ -38,7 +38,7 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 		return func() {
 			h.hiding = false
 			if err != nil {
-				a.message = "历史记录没移除：" + err.Error()
+				a.message = a.messages().HistoryHideFailed(err.Error())
 				return
 			}
 			// 刷新以包含刚保存的元数据，并作废在途翻页请求。

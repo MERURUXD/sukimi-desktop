@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -68,14 +69,15 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 		return homeBlock{}, false
 	}
 	cols, colW := homeDLCols(w, len(shown))
-	meta := strconv.Itoa(open) + " 个任务"
+	m := a.messages()
+	meta := m.HomeDownloadTasks(open)
 	if !q.running {
-		meta += " · 已暂停"
+		meta += " · " + m.HomeDownloadPaused()
 	}
 	return homeBlock{
 		meta: meta,
 		action: func(c *ui.Context) {
-			homeAllButton(c, "dlAll", "去下载页", func() { a.section = sectionDownload })
+			homeAllButton(c, "dlAll", m.HomeGoDownloads(), func() { a.section = sectionDownload })
 		},
 		body: func(c *ui.Context) {
 			ui.Row(c).Gap(homeDLColGap-2*homeDLPadX).Margin(0, -homeDLPadX).AlignItems(ui.Start).Children(func() {
@@ -92,33 +94,34 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 }
 
 // 文案对齐下载页 note
-func homeDownloadState(q *downloads, d download) (string, float32) {
+func homeDownloadState(m locales.Messages, q *downloads, d download) (string, float32) {
 	pct := float32(min(max(d.progress, 0), 1))
 	switch d.state {
 	case api.DownloadStateDownloading:
 		if !q.running {
-			return "已暂停", pct
+			return m.HomeDownloadPaused(), pct
 		}
 		return strconv.Itoa(int(pct*100)) + "%", pct
 	case api.DownloadStateFinished:
-		return "刚下完", 1
+		return m.HomeDownloadJustFinished(), 1
 	case api.DownloadStateError:
-		return "下载失败", 0
+		return m.HomeDownloadFailed(), 0
 	}
-	return "排队中", 0
+	return m.HomeDownloadQueued(), 0
 }
 
 func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	m := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
-	state, pct := homeDownloadState(q, d)
+	state, pct := homeDownloadState(msgs, q, d)
 	sub := d.name
 	if d.state == api.DownloadStateDownloading && d.pages > 0 {
-		sub += " · " + strconv.Itoa(int(float64(pct)*float64(d.pages))) + " / " + strconv.Itoa(d.pages) + " 页"
+		sub += msgs.HomeDownloadProgress(int(float64(pct)*float64(d.pages)), d.pages)
 	}
 	slot := "dl:" + strconv.Itoa(d.chapter)
 	row := ui.Row(c.Key(slot)).Height(homeDLRowH).Padding(6, homeDLPadX).Gap(12).Radius(10).AlignItems(ui.Center).Focusable().
-		Label(d.title + "，" + d.name + "，" + state)
+		Label(msgs.HomeDownloadRowLabel(d.title, d.name, state))
 	if row.Hovered() || row.FocusWithin() {
 		row.Background(rowHover)
 	}

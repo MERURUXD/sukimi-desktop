@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,7 +33,7 @@ type detail struct {
 	loading     bool
 	err         string
 	author      string
-	status      string
+	status      api.MangaStatus
 	source      string
 	desc        string
 	genres      []string
@@ -74,20 +75,19 @@ type flowCacheKey struct {
 	asp float32
 }
 
-// UNKNOWN 不显示，其余与网页版对齐。
-var mangaStatus = map[api.MangaStatus]string{
-	api.MangaStatusOngoing:            "连载中",
-	api.MangaStatusCompleted:          "已完结",
-	api.MangaStatusPublishingFinished: "连载结束",
-	api.MangaStatusOnHiatus:           "休刊",
-	api.MangaStatusCancelled:          "已腰斩",
-	api.MangaStatusLicensed:           "已授权",
-}
+type detailReadAction uint8
+
+const (
+	detailReadActionNone detailReadAction = iota
+	detailReadActionStart
+	detailReadActionContinue
+	detailReadActionRestart
+)
 
 // 优先级（对齐网页版）：读到一半 → 上次读完的下一话 → 首个未读。
-func nextToRead(chapters []chapter, lastReadID int) (int, string) {
+func nextToReadAction(chapters []chapter, lastReadID int) (int, detailReadAction) {
 	if len(chapters) == 0 {
-		return -1, ""
+		return -1, detailReadActionNone
 	}
 	last := -1
 	for i, c := range chapters {
@@ -96,12 +96,12 @@ func nextToRead(chapters []chapter, lastReadID int) (int, string) {
 		}
 	}
 	if last >= 0 && !chapters[last].read {
-		return last, "继续阅读"
+		return last, detailReadActionContinue
 	}
 	if last >= 0 {
 		for i := last + 1; i < len(chapters); i++ {
 			if !chapters[i].read {
-				return i, "继续阅读"
+				return i, detailReadActionContinue
 			}
 		}
 	}
@@ -110,19 +110,49 @@ func nextToRead(chapters []chapter, lastReadID int) (int, string) {
 		anyRead = anyRead || c.read
 	}
 	if last < 0 && !anyRead {
-		return 0, "开始阅读"
+		return 0, detailReadActionStart
 	}
 	for i, c := range chapters {
 		if !c.read {
-			return i, "继续阅读"
+			return i, detailReadActionContinue
 		}
 	}
-	return 0, "重新阅读"
+	return 0, detailReadActionRestart
+}
+
+func detailReadLabel(m locales.Messages, action detailReadAction) string {
+	switch action {
+	case detailReadActionStart:
+		return m.DetailReadStart()
+	case detailReadActionContinue:
+		return m.CommonContinueReading()
+	case detailReadActionRestart:
+		return m.DetailReadRestart()
+	}
+	return ""
+}
+
+func detailStatusLabel(m locales.Messages, status api.MangaStatus) string {
+	switch status {
+	case api.MangaStatusOngoing:
+		return m.DetailStatusOngoing()
+	case api.MangaStatusCompleted:
+		return m.DetailStatusCompleted()
+	case api.MangaStatusPublishingFinished:
+		return m.DetailStatusPublishingFinished()
+	case api.MangaStatusOnHiatus:
+		return m.DetailStatusOnHiatus()
+	case api.MangaStatusCancelled:
+		return m.DetailStatusCancelled()
+	case api.MangaStatusLicensed:
+		return m.DetailStatusLicensed()
+	}
+	return ""
 }
 
 func (a *app) openDetail(m *manga) *detail {
 	if a.libraryWriting {
-		a.message = "正在更新书库，请稍后再试"
+		a.message = a.messages().DetailLibraryUpdating()
 		return nil
 	}
 	d := &detail{m: m, loading: true}
@@ -151,7 +181,7 @@ func (a *app) openDetail(m *manga) *detail {
 			}
 			d.loading = false
 			if err != nil {
-				d.err = "详情载入失败：" + err.Error()
+				d.err = a.messages().DetailLoadFailed(err.Error())
 				return
 			}
 			d.fill(r)
@@ -159,7 +189,7 @@ func (a *app) openDetail(m *manga) *detail {
 			a.restoreDetailDownloads(d, downloadRevision)
 			a.offlineSeen(d)
 			if d.resume {
-				if i, _ := nextToRead(d.chapters, d.lastRead); i >= 0 {
+				if i, _ := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 					a.openChapter(d, i, entryHero)
 				}
 			}
@@ -178,7 +208,7 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 		}
 	}
 	d.author = strings.Join(names, " / ")
-	d.status = mangaStatus[mg.Status]
+	d.status = mg.Status
 	if mg.Source != nil {
 		d.source, d.sourceID = mg.Source.DisplayName, mg.Source.Id
 	}
@@ -237,13 +267,13 @@ func (a *app) closeDetail() {
 	}
 }
 
-func (d *detail) backLabel() string {
+func (d *detail) backLabel(m locales.Messages) string {
 	for _, n := range navItems {
 		if n.section == d.from {
-			return "返回" + n.label
+			return m.DetailBackTo(n.label(m))
 		}
 	}
-	return "返回书库"
+	return m.DetailBackToLibrary()
 }
 
 func (d *detail) upTo(i int) []int {
@@ -254,15 +284,17 @@ func (d *detail) upTo(i int) []int {
 	return out
 }
 
-func shortDate(sec int64, now time.Time) string {
-	if sec <= 0 {
-		return ""
+func detailChapterFilterLabel(m locales.Messages, filter, count int) string {
+	switch filter {
+	case 1:
+		return m.DetailChapterFilterUnread(count)
+	case 2:
+		return m.DetailChapterFilterDownloaded(count)
+	case 3:
+		return m.DetailChapterFilterBookmarked(count)
+	default:
+		return m.DetailChapterFilterAll(count)
 	}
-	t := time.Unix(sec, 0)
-	if t.Year() == now.Year() {
-		return t.Format("01-02")
-	}
-	return t.Format("2006-01-02")
 }
 
 var (
@@ -280,8 +312,6 @@ const (
 	// 中间一栏最低宽度以容纳按钮和进度，低于总宽阈值时隐藏右侧追踪栏。
 	infoMinW = 400
 )
-
-var chapterFilters = []string{"全部", "未读", "已下载", "书签"}
 
 var (
 	iconCheckAll = lucide(`<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>`)
@@ -361,6 +391,7 @@ func (a *app) detailBar(c *ui.Context) {
 const detailBarTitleW = 360
 
 func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
+	m := locales.In(c.Locale())
 	bar := ui.Row(c).Height(barH).MinWidth(0).Gap(10).AlignItems(ui.Center).Radius(capsR).DragWindow()
 	backSize := float32(barH)
 	if stuck {
@@ -368,7 +399,8 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 		backSize = barBtn
 	}
 	bar.Children(func() {
-		back := ui.ButtonBase(c).Label(d.backLabel()).Tooltip(d.backLabel()+"（Esc）").Size(backSize, backSize).Radius(backSize / 2).Center().
+		backLabel := d.backLabel(m)
+		back := ui.ButtonBase(c).Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Size(backSize, backSize).Radius(backSize / 2).Center().
 			Children(func() { ui.Icon(c, iconBack).Size(18, 18) }).OnClick(a.closeDetail)
 		if back.Hovered() {
 			back.Background(rowHover)
@@ -384,9 +416,10 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 			}
 		})
 		ui.Text(c, d.m.title).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
-		if i, verb := nextToRead(d.chapters, d.lastRead); i >= 0 {
+		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+			verb := detailReadLabel(m, action)
 			accent, on := coverAccent(d.m, t)
-			read := ui.ButtonBase(c).Label(verb+" · "+d.chapters[i].name).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).
+			read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).
 				Children(func() {
 					ui.Icon(c, iconPlay).Size(11, 11).TextColor(on)
 					ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
@@ -499,9 +532,10 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 
 func (a *app) detailInfo(c *ui.Context, d *detail) {
 	t := c.Theme()
-	kicker := "漫画"
-	if d.status != "" {
-		kicker += " · " + d.status
+	m := locales.In(c.Locale())
+	kicker := m.DetailManga()
+	if status := detailStatusLabel(m, d.status); status != "" {
+		kicker = m.DetailCategoryWithStatus(status)
 	}
 	ui.Text(c, kicker).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 	ui.Text(c, d.m.title).FontSize(fontPage).Bold().SingleLine().Tooltip(d.m.title)
@@ -513,16 +547,16 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	ui.Column(c).Height(90).Margin(10, 0, 0, 0).Shrink(0).Children(func() {
 		switch {
 		case d.loading:
-			ui.Spinner(c)
+			ui.Spinner(c).Label(m.CommonLoading())
 		case d.err != "":
 			ui.Text(c, d.err).FontSize(fontBody).TextColor(t.Danger).SingleLine()
-			ui.Button(c, "重试").AlignSelf(ui.Start).OnClick(func() { a.openDetail(d.m) })
+			ui.Button(c, m.CommonRetry()).AlignSelf(ui.Start).OnClick(func() { a.openDetail(d.m) })
 		default:
 			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
 			// 宽度取上一帧排版结果，超三行才显示「更多」。
 			if w := text.LayoutBounds().W; w > 0 && descLines(c, d.desc, w) > 3 {
-				more := ui.ButtonBase(c).Label("更多：看完整简介").Height(24).AlignSelf(ui.Start).Children(func() {
-					ui.Text(c, "更多").FontSize(fontSmall).FontWeight(600)
+				more := ui.ButtonBase(c).Label(m.DetailDescriptionMoreAccessible()).Height(24).AlignSelf(ui.Start).Children(func() {
+					ui.Text(c, m.DetailDescriptionMore()).FontSize(fontSmall).FontWeight(600)
 				})
 				if more.Clicked() {
 					d.sheet = true
@@ -534,14 +568,15 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	if d.loading || d.err != "" {
 		return
 	}
-	i, verb := nextToRead(d.chapters, d.lastRead)
+	i, action := nextToReadAction(d.chapters, d.lastRead)
 	if i < 0 {
 		return
 	}
+	verb := detailReadLabel(m, action)
 	ch := d.chapters[i]
 	a.addFailLine(c, d.m) // 头部高度固定，放在按钮上面才不会挤出去
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		read := ui.ButtonBase(c).Label(verb+" · "+ch.name).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
+		read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
 			Children(func() {
 				ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
 				ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
@@ -554,6 +589,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 
 func (a *app) chapterHead(c *ui.Context, d *detail) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	unread, downloaded, bookmarked := 0, 0, 0
 	for _, ch := range d.chapters {
 		if !ch.read {
@@ -566,35 +602,35 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 			bookmarked++
 		}
 	}
-	sectionHead(c, "章节", "共 "+strconv.Itoa(len(d.chapters))+" 话 · 未读 "+strconv.Itoa(unread), func() {
+	sectionHead(c, m.DetailChaptersHeading(), m.DetailChapterSummary(len(d.chapters), unread), func() {
 		counts := []int{len(d.chapters), unread, downloaded, bookmarked}
-		names := make([]string, len(chapterFilters))
-		for k, s := range chapterFilters {
-			names[k] = s + " " + strconv.Itoa(counts[k])
+		names := make([]string, len(counts))
+		for k, count := range counts {
+			names[k] = detailChapterFilterLabel(m, k, count)
 		}
-		if capsuleTabs(c, &d.filter, names...).Label("筛选章节").Changed() {
+		if capsuleTabs(c, &d.filter, names...).Label(m.DetailFilterChapters()).Changed() {
 			d.list.ScrollTo(0, ui.Start)
 		}
-		sort := "排序：最新在前"
+		sort := m.DetailSortNewest()
 		if d.asc {
-			sort = "排序：从第 1 话开始"
+			sort = m.DetailSortFirst()
 		}
 		iconPill(c, sort, iconSort).OnClick(func() { d.asc = !d.asc })
-		multi := glassButton(iconPill(c, "多选", iconMulti).Checked(d.picking), t, d.picking)
+		multi := glassButton(iconPill(c, m.DetailSelect(), iconMulti).Checked(d.picking), t, d.picking)
 		if multi.Clicked() {
 			d.togglePicking()
 		}
 	}).Padding(0, 0, 12, 12)
 	if len(d.rows) == 0 {
-		empty := "这部作品还没有章节"
+		empty := m.DetailNoChapters()
 		switch {
 		case len(d.chapters) == 0:
 		case d.filter == 1:
-			empty = "全部读完了"
+			empty = m.DetailAllRead()
 		case d.filter == 2:
-			empty = "还没有下载的章节"
+			empty = m.DetailNoDownloadedChapters()
 		case d.filter == 3:
-			empty = "还没有添加章节书签"
+			empty = m.DetailNoChapterBookmarks()
 		}
 		ui.Text(c, empty).FontSize(fontBody).TextColor(t.TextMuted).Padding(20, 12)
 	}
@@ -609,23 +645,24 @@ const (
 
 func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ch := d.chapters[i]
-	next, verb := nextToRead(d.chapters, d.lastRead)
-	isNext := next == i && verb != "重新阅读"
+	next, action := nextToReadAction(d.chapters, d.lastRead)
+	isNext := next == i && action != detailReadActionRestart
 	var prog string
 	switch {
 	case ch.inProgress() && ch.pages > 0:
-		prog = "读到 " + strconv.Itoa(ch.lastPage+1) + " / " + strconv.Itoa(ch.pages) + " 页"
+		prog = m.DetailPageProgress(ch.lastPage+1, ch.pages)
 	case ch.inProgress():
-		prog = "读到第 " + strconv.Itoa(ch.lastPage+1) + " 页"
+		prog = m.DetailPageProgressUnknownTotal(ch.lastPage + 1)
 	case isNext:
-		prog = "下一话"
+		prog = m.DetailNextChapter()
 	case ch.read:
-		prog = "已读"
+		prog = m.DetailRead()
 	}
-	label := ch.name + " · 未读"
+	label := m.DetailChapterRowUnread(ch.name)
 	if ch.read || ch.inProgress() {
-		label = ch.name + " · " + prog
+		label = m.DetailChapterRowProgress(ch.name, prog)
 	}
 	picked := d.picking && d.picked[i]
 	accent, _ := coverAccent(d.m, t)
@@ -666,19 +703,19 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			ui.Box(c).Width(chIconW).Center().Children(func() {
 				switch {
 				case a.offlineHas(ch.id):
-					ui.Icon(c, iconOffline).Size(14, 14).Opacity(0.6).Label("已存本机")
+					ui.Icon(c, iconOffline).Size(14, 14).Opacity(0.6).Label(m.DetailStoredLocally())
 				case a.offlineQueued(ch.id):
-					ui.Spinner(c).Size(13, 13).Label("正在存到本机")
+					ui.Spinner(c).Size(13, 13).Label(m.DetailSavingLocally())
 				}
 			})
 			ui.Box(c).Width(chIconW).Center().Children(func() {
 				if ch.downloaded {
-					ui.Icon(c, iconDownloaded).Size(14, 14).Opacity(0.6).Label("已下载")
+					ui.Icon(c, iconDownloaded).Size(14, 14).Opacity(0.6).Label(m.DetailDownloaded())
 				}
 			})
 			ui.Box(c).Width(chIconW).Center().Children(func() {
 				if ch.bookmarked {
-					ui.Icon(c, iconBookmark).Size(14, 14).Label("章节书签")
+					ui.Icon(c, iconBookmark).Size(14, 14).Label(m.DetailChapterBookmarked())
 				}
 			})
 			p := ui.Text(c, prog).FontSize(fontSmall).SingleLine().Width(chProgW)
@@ -687,7 +724,7 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			} else {
 				p.TextColor(t.TextMuted)
 			}
-			ui.Text(c, shortDate(ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+			ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
 		})
 		if d.picking {
 			if r.Clicked() {
@@ -697,31 +734,31 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 		}
 		r.OnClick(func() { a.openChapter(d, i, entryKey(entryChapter, ch.id)) })
 		a.entryAt(entryKey(entryChapter, ch.id), r, rowR)
-		menuOn := a.rowMenu(r, "chapter"+strconv.Itoa(ch.id), ch.name+" 的操作", func() []menuItem {
-			items := []menuItem{{label: "标为已读", do: func() { a.markChapters(d, []int{i}, true) }}}
+		menuOn := a.rowMenu(r, "chapter"+strconv.Itoa(ch.id), m.CommonItemActions(ch.name), func() []menuItem {
+			items := []menuItem{{label: m.DetailMarkRead(), do: func() { a.markChapters(d, []int{i}, true) }}}
 			if ch.read {
-				items[0] = menuItem{label: "标为未读", do: func() { a.markChapters(d, []int{i}, false) }}
+				items[0] = menuItem{label: m.DetailMarkUnread(), do: func() { a.markChapters(d, []int{i}, false) }}
 			}
 			if i > 0 {
-				items = append(items, menuItem{label: "这一话及之前都标为已读", do: func() { a.markChapters(d, d.upTo(i), true) }})
+				items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: func() { a.markChapters(d, d.upTo(i), true) }})
 			}
-			label := "添加章节书签"
+			label := m.DetailAddChapterBookmark()
 			if ch.bookmarked {
-				label = "取消章节书签"
+				label = m.DetailRemoveChapterBookmark()
 			}
 			if a.bookmarksPending(d, []int{i}) {
-				items = append(items, menuItem{label: "正在保存章节书签…"})
+				items = append(items, menuItem{label: m.DetailSavingChapterBookmark()})
 			} else {
 				items = append(items, menuItem{label: label, do: func() { a.setBookmarks(d, []int{i}, !ch.bookmarked) }})
 			}
 			switch {
 			case a.off == nil:
 			case a.offlineQueued(ch.id):
-				items = append(items, menuItem{label: "正在存到本机…"})
+				items = append(items, menuItem{label: m.DetailSavingLocallyBusy()})
 			case a.offlineHas(ch.id):
-				items = append(items, menuItem{label: "删除本机副本", do: func() { a.deleteOffline([]int{ch.id}) }})
+				items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), do: func() { a.deleteOffline([]int{ch.id}) }})
 			default:
-				items = append(items, menuItem{label: "存到本机", do: func() { a.saveOffline(d, []int{i}) }})
+				items = append(items, menuItem{label: m.DetailSaveLocally(), do: func() { a.saveOffline(d, []int{i}) }})
 			}
 			return items
 		})
@@ -734,29 +771,31 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 }
 
 func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
+	m := locales.In(c.Locale())
 	latest := int64(0)
 	for _, ch := range d.chapters {
 		latest = max(latest, ch.uploaded)
 	}
-	s := "单击一话开始阅读，右键标为已读或未读"
+	s := m.DetailFooterReadHint()
 	bottom := float32(56)
 	if d.picking {
-		s, bottom = "单击选一话，按住 Shift 点另一话选中中间所有话", 100 // 留出底部操作栏
+		s, bottom = m.DetailFooterSelectHint(), 100 // 留出底部操作栏
 	}
 	if latest > 0 {
-		s = "最近更新 " + shortDate(latest, now) + " · " + s
+		s = m.DetailRecentlyUpdated(chapterDate(m, latest, now), s)
 	}
 	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
 }
 
 func (a *app) descSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ui.DialogBase(c, &d.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label("简介")
+		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label(m.DetailDescriptionAccessible())
 		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 			ui.Text(c, d.m.title).FontSize(fontTitle).Bold().Wrap().Grow(1).MinWidth(0)
-			close := glassButton(ui.ButtonBase(c).Label("关闭简介").Size(30, 30).Radius(15).Center(), t, false).
+			close := glassButton(ui.ButtonBase(c).Label(m.DetailCloseDescription()).Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {
 				d.sheet = false

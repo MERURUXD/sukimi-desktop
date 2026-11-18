@@ -1,12 +1,13 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -108,7 +109,7 @@ func (a *app) syncBookmarks(origin *detail, since uint64) {
 // setBookmarks 只改章节书签；和阅读进度、页面书签分别写入。
 func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 	if d.m != nil && a.migrationOwns(d.m.id) {
-		a.bookmarkNotice(d, "正在迁移，请稍后再改章节书签")
+		a.bookmarkNotice(d, a.messages().DetailBookmarkMigrationBusy())
 		return
 	}
 	if a.bookmarksPending(d, idx) {
@@ -143,7 +144,7 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 				}
 			}
 			if len(seen) != len(ids) {
-				err = fmt.Errorf("服务端没有确认全部章节书签")
+				err = errors.New(a.messages().DetailBookmarkConfirmAllFailed())
 			}
 		}
 		return func() {
@@ -158,7 +159,7 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 				a.bookmarks.chapters[id] = state
 			}
 			if err != nil {
-				a.bookmarkNotice(d, "章节书签没保存："+err.Error()+"，请重试")
+				a.bookmarkNotice(d, a.messages().DetailBookmarkChapterSaveFailed(strings.TrimSpace(err.Error())))
 				return
 			}
 			a.syncBookmarks(d, since)
@@ -202,7 +203,7 @@ func (a *app) loadBookmarkUser(d *detail) {
 		return func() {
 			d.userLoading = false
 			if err != nil {
-				a.bookmarkNotice(d, "书签账号读取失败，请重试")
+				a.bookmarkNotice(d, a.messages().DetailBookmarkAccountLoadFailed())
 				return
 			}
 			d.user = &r.User.Id
@@ -213,7 +214,7 @@ func (a *app) loadBookmarkUser(d *detail) {
 
 func (a *app) togglePageBookmark(d *detail, ch, page int) {
 	if d.user == nil || ch < 0 || ch >= len(d.chapters) || page < 0 {
-		a.bookmarkNotice(d, "还没取得书签账号，无法保存本页书签，请重试读取账号")
+		a.bookmarkNotice(d, a.messages().DetailBookmarkAccountUnavailable())
 		return
 	}
 	a.bookmarkSnapshot()
@@ -242,7 +243,7 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 				confirmed = confirmed || m.ChapterId == target.chapter && m.Key == target.key && m.Value == value
 			}
 			if !confirmed {
-				err = fmt.Errorf("服务端没有确认本页书签")
+				err = errors.New(a.messages().DetailBookmarkConfirmPageFailed())
 			}
 		}
 		return func() {
@@ -255,7 +256,7 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 			}
 			a.bookmarks.pages[target] = state
 			if err != nil {
-				a.bookmarkNotice(d, "本页书签没保存："+err.Error()+"，请重试")
+				a.bookmarkNotice(d, a.messages().DetailBookmarkPageSaveFailed(strings.TrimSpace(err.Error())))
 				return
 			}
 			a.syncBookmarks(d, since)
@@ -265,27 +266,42 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 
 var iconBookmarkOutline = lucide(`<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>`)
 
+func pageBookmarkBarButton(c *ui.Context, key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
+		Children(func() { ui.Icon(c, icon).Size(size, size) })
+	switch {
+	case on:
+		b.Background(navSelected(t))
+	case b.Hovered():
+		b.Background(rowHover)
+	}
+	return b
+}
+
 func (a *app) pageBookmarkButton(c *ui.Context, r *reader, p page) {
+	m := locales.In(c.Locale())
 	d := r.d
 	if d.user == nil {
-		label := "重试读取书签账号"
+		label := m.DetailBookmarkRetryAccount()
 		if d.userLoading {
-			label = "正在读取书签账号…"
+			label = m.DetailBookmarkLoadingAccount()
 		}
-		barIcon(c, label, iconBookmarkOutline, 20, false).Disabled(d.userLoading).OnClick(func() { a.loadBookmarkUser(d) })
+		pageBookmarkBarButton(c, "bookmark-account", label, iconBookmarkOutline, 20, false).
+			Disabled(d.userLoading).OnClick(func() { a.loadBookmarkUser(d) })
 		return
 	}
 	a.bookmarkSnapshot()
 	target := pageBookmarkTarget{d.chapters[p.ch].id, pageBookmarkKey(*d.user)}
 	marked := slices.Contains(parsePageBookmarks(d.chapters[p.ch].meta[target.key]), p.num)
-	label, icon := "添加本页书签", iconBookmarkOutline
+	label, icon := m.DetailAddPageBookmark(), iconBookmarkOutline
 	if marked {
-		label, icon = "取消本页书签", iconBookmark
+		label, icon = m.DetailRemovePageBookmark(), iconBookmark
 	}
 	pending := a.bookmarks.pages[target].pending
 	if pending {
-		label = "正在保存本页书签…"
+		label = m.DetailBookmarkSavingPage()
 	}
-	barIcon(c, label, icon, 20, marked).Checked(marked).Disabled(pending).
+	pageBookmarkBarButton(c, "page-bookmark", label, icon, 20, marked).Checked(marked).Disabled(pending).
 		OnClick(func() { a.togglePageBookmark(d, p.ch, p.num) })
 }

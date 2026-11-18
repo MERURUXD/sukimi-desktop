@@ -115,16 +115,17 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 	}
 	op.phase, op.err = libraryAddSaving, ""
 	s, ctx, id := a.session, a.sessionCtx, op.target.id
+	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
 		r, err := api.AddLibraryManga(ctx, s, id)
 		return func() {
 			a.libraryWriting = false
 			if err == nil && (r.UpdateManga == nil || r.UpdateManga.Manga.Id != id || !r.UpdateManga.Manga.User.InLibrary) {
-				err = fmt.Errorf("服务端没有确认加入书库")
+				err = fmt.Errorf("%s", m.LibraryAddIncomplete())
 			}
 			if err != nil {
-				op.phase, op.err = libraryAddFailed, "没加入书库："+strings.TrimSpace(err.Error())
+				op.phase, op.err = libraryAddFailed, m.LibraryAddFailed(strings.TrimSpace(err.Error()))
 				// 详情页这一部的按钮旁边、同名面板里会自己说，不再在页顶重复一遍
 				if !op.sheet && (a.detail == nil || a.detail.m.id != op.target.id) {
 					a.message = op.err
@@ -208,7 +209,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 		return
 	}
 	if !slices.ContainsFunc(a.libraryCategoryChoices(ids), func(c libraryCategoryChoice) bool { return c.id == categoryID }) {
-		a.message = "分类或所选作品已经不在书库里，请重新选择"
+		a.message = a.messages().LibraryStaleCategorySelection()
 		return
 	}
 	if !a.startLibraryWrite() {
@@ -225,19 +226,20 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 		removals = []int{categoryID}
 	}
 	s, ctx := a.session, a.sessionCtx
+	m := a.messages()
 	a.later(func() func() {
 		r, err := api.SetLibraryCategories(ctx, s, ids, additions, removals)
 		return func() {
 			a.libraryWriting = false
 			a.categoryWrite.pending = false
 			if err == nil && r.UpdateMangasCategories == nil {
-				err = fmt.Errorf("服务端没有确认分类变更")
+				err = fmt.Errorf("%s", m.LibraryCategoryChangeNotConfirmed())
 			}
 			if err != nil {
 				a.categoryWrite.failed = true
 				// 改分类面板开着时在面板里说
 				if a.catSheet == nil {
-					a.message = "没改分类：" + strings.TrimSpace(err.Error())
+					a.message = m.LibraryCategoryChangeFailedDetail(strings.TrimSpace(err.Error()))
 				}
 				return
 			}

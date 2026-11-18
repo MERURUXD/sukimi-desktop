@@ -55,3 +55,54 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 		t.Errorf("清除后停在 %q，框里 %q", h.a.section, h.a.searchInput)
 	}
 }
+
+func TestGlobalSearchLanguageFilterKeepsWaitingHits(t *testing.T) {
+	s := &search{
+		lang: langFilter{chosen: true, picked: []string{"ja"}},
+		order: []*searchHit{
+			{src: source{name: "日文结果", lang: "ja"}, state: searchOK},
+			{src: source{name: "英文结果", lang: "en"}, state: searchOK},
+			{src: source{name: "日文无结果", lang: "ja"}, state: searchNone},
+		},
+		hits: []*searchHit{
+			{src: source{name: "日文等待", lang: "ja"}, state: searchWait},
+			{src: source{name: "韩文等待", lang: "ko"}, state: searchWait},
+		},
+	}
+	groups, waiting, none := s.shown()
+	if len(groups) != 2 || groups[0].src.name != "日文结果" || groups[1].src.name != "日文等待" || waiting != 1 || !slices.Equal(none, []string{"日文无结果"}) {
+		t.Fatalf("语言筛选后的分组 %v，等待 %d，无结果 %q", groups, waiting, none)
+	}
+}
+
+func TestSearchViewEnglish(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.mangas = []*manga{{id: 1, title: "Library Title", search: "virtual query", unread: 1}}
+	h.a.browse = &browse{srcState: loadState{loaded: true}}
+	h.a.search = &search{
+		q:    "virtual query",
+		cols: 3,
+		order: []*searchHit{
+			{
+				src:   source{id: "1", name: "Source Result", lang: "en"},
+				state: searchOK,
+				items: []*manga{{id: 2, title: "Source Title"}},
+
+				inLib: map[int]bool{},
+			},
+			{src: source{id: "2", name: "No Result Source", lang: "en"}, state: searchNone},
+		},
+		hits: []*searchHit{{src: source{id: "3", name: "Waiting Source", lang: "en"}, state: searchWait}},
+	}
+	h.tt = newTester(h.a.searchView)
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	for _, want := range []string{
+		"Search “virtual query”", "Library", "1 title", "1 unread chapter",
+		"Source Result", "Source Title", "Searching…", "No results: No Result Source",
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文搜索页缺少 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+}

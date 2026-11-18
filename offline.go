@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,9 +40,31 @@ type offlineWork struct {
 	saved int
 }
 
-var errOfflineFull = errors.New("本机离线空间到上限了，读完的也删光了；到设置 › 下载里调大上限，或删掉一些本机副本")
+var errOfflineFull = errors.New("offline storage full")
 
 var iconOffline = lucide(`<path d="M12 2v8"/><path d="m16 6-4 4-4-4"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/><path d="M10 18h.01"/>`)
+
+type offlinePageError struct {
+	page  int
+	cause error
+}
+
+func (e offlinePageError) Error() string {
+	return fmt.Sprintf("offline page %d: %v", e.page, e.cause)
+}
+
+func (e offlinePageError) Unwrap() error { return e.cause }
+
+func offlineErrorText(m locales.Messages, err error) string {
+	if errors.Is(err, errOfflineFull) {
+		return m.OfflineStorageFull()
+	}
+	var page offlinePageError
+	if errors.As(err, &page) {
+		return m.OfflinePageFailed(page.page, errorDetail(m, page.cause))
+	}
+	return errorDetail(m, err)
+}
 
 func (a *app) offStore() *offline.Store {
 	if a.off == nil {
@@ -73,7 +96,7 @@ func offlineManga(d *detail) offline.Manga {
 func (a *app) saveOffline(d *detail, idx []int) {
 	o := a.off
 	if o == nil || a.session == nil {
-		a.message = "没有离线保存位置，存不了"
+		a.message = a.messages().OfflineNoStorage()
 		return
 	}
 	var add []offlineJob
@@ -84,7 +107,7 @@ func (a *app) saveOffline(d *detail, idx []int) {
 		}
 	}
 	if len(add) == 0 {
-		a.message = "所选章节都已经在本机了"
+		a.message = a.messages().OfflineAlreadySaved()
 		return
 	}
 	snap := offlineManga(d)
@@ -116,7 +139,8 @@ func (a *app) pumpOffline() {
 			}
 			o.running, o.jobs = false, o.jobs[1:]
 			if err != nil {
-				a.message = fmt.Sprintf("《%s》%s 没存到本机：%v", job.title, job.name, err)
+				m := a.messages()
+				a.message = m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err))
 				if errors.Is(err, errOfflineFull) {
 					o.jobs = nil // 空间已满时清空后续队列，避免逐话报错
 				} else if len(o.jobs) > 0 && o.jobs[0].snapshot == nil {
@@ -158,7 +182,7 @@ func storeChapter(ctx context.Context, s *api.Session, st *offline.Store, job of
 		}
 		if err != nil {
 			w.Abort()
-			return fmt.Errorf("第 %d 页：%w", i+1, err)
+			return offlinePageError{page: i + 1, cause: err}
 		}
 		step(i+1, len(paths))
 	}
@@ -181,7 +205,7 @@ func (a *app) deleteOffline(ids []int) {
 		err := st.Delete(ids...)
 		return func() {
 			if err != nil {
-				a.message = "本机副本没删干净：" + err.Error()
+				a.message = a.messages().OfflineDeleteFailed(err.Error())
 			}
 		}
 	})
@@ -196,7 +220,7 @@ func (a *app) offlineSeen(d *detail) {
 	m := offlineManga(d)
 	a.later(func() func() {
 		if err := st.PutManga(m, time.Now().Unix()); err != nil {
-			return func() { a.message = "离线清单没更新：" + err.Error() }
+			return func() { a.message = a.messages().OfflineManifestUpdateFailed(err.Error()) }
 		}
 		return nil
 	})
@@ -222,6 +246,7 @@ type pageList struct {
 
 func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, error) {
 	s, st := a.session, a.offStore()
+	m := a.messages()
 	return func(ctx context.Context, chapter int) (pageList, error) {
 		if st != nil {
 			if n := st.Pages(chapter); n > 0 {
@@ -229,7 +254,7 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 			}
 		}
 		if s == nil {
-			return pageList{}, errors.New("这一话没有存到本机，连上服务端才能看")
+			return pageList{}, errors.New(m.OfflineNoCopyReader())
 		}
 		paths, err := chapterPages(ctx, s, chapter)
 		return pageList{paths: paths}, err
@@ -245,7 +270,9 @@ func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]by
 		}
 		data, err := st.Page(chapter, p.num)
 		if err != nil {
-			return nil, fmt.Errorf("本机副本读不出：%w", err)
+			return nil, catalogErrorWithCause{func(msg locales.Messages) string {
+				return msg.OfflineCopyReadFailed(errorDetail(msg, err))
+			}, err}
 		}
 		return data, nil
 	}
@@ -421,22 +448,22 @@ func (a *app) openOfflineWork(w offlineWork) {
 	}
 }
 
-func (a *app) offlineNext(d *detail) (int, string) {
-	i, verb := nextToRead(d.chapters, d.lastRead)
+func (a *app) offlineNext(d *detail) (int, detailReadAction) {
+	i, action := nextToReadAction(d.chapters, d.lastRead)
 	if i < 0 || a.offlineHas(d.chapters[i].id) {
-		return i, verb
+		return i, action
 	}
 	for k := i + 1; k < len(d.chapters); k++ {
 		if a.offlineHas(d.chapters[k].id) {
-			return k, verb
+			return k, action
 		}
 	}
 	for k := i - 1; k >= 0; k-- {
 		if a.offlineHas(d.chapters[k].id) {
-			return k, "重新阅读"
+			return k, detailReadActionRestart
 		}
 	}
-	return -1, ""
+	return -1, detailReadActionNone
 }
 
 func sizeText(n int64) string {
@@ -477,23 +504,27 @@ func (a *app) offlineView(c *ui.Context) {
 
 func (a *app) offlineShelf(c *ui.Context, w float32) {
 	o, t := a.off, c.Theme()
+	m := locales.In(c.Locale())
 	saved := 0
 	for _, x := range o.shelf {
 		saved += x.saved
 	}
-	ui.Text(c, "离线书架").FontSize(fontPage).Bold()
-	ui.Text(c, fmt.Sprintf("连不上 %s，这里是存在这台电脑上的 %d 部 %d 话。读到哪先记在本机，连上后传回服务端。",
-		serverHost(a.server), len(o.shelf), saved)).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 0, 0, 0)
+	ui.Text(c, m.OfflineShelfTitle()).FontSize(fontPage).Bold()
+	ui.Text(c, m.OfflineShelfSummary(serverHost(a.server), len(o.shelf), saved)).
+		FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 0, 0, 0)
 	if o.note != "" {
 		ui.Text(c, o.note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(4, 0, 0, 0)
 	}
 	ui.Row(c).Gap(8).Margin(18, 0, 0, 0).AlignItems(ui.Center).Children(func() {
-		label := "重新连接"
+		label := m.OfflineReconnect()
 		if a.busy {
-			label = "正在连接…"
+			label = m.OfflineConnecting()
 		}
 		pill(c.Key("reconnect"), label, iconServer).Label(label).Disabled(a.busy).OnClick(a.submitConnect)
-		softButton(c, "换一个服务端").Height(36).Radius(18).Disabled(a.busy).OnClick(a.changeServer)
+		softButton(c, m.OfflineChangeServer()).Height(36).Radius(18).Disabled(a.busy).OnClick(a.changeServer)
+		if a.hasLanguagePicker() {
+			a.languagePicker(c)
+		}
 	})
 	if a.message != "" {
 		ui.Text(c, a.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(12, 0, 0, 0)
@@ -516,26 +547,30 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 
 func (a *app) offlineTile(c *ui.Context, w offlineWork) {
 	t := c.Theme()
-	tile := ui.Column(c.Key(w.m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
+	m := locales.In(c.Locale())
+	tile := ui.Column(c.Key(w.m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable().
+		Label(m.OfflineWorkLabel(w.m.title, w.saved))
 	hover := tile.Hovered()
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if img := a.cover(w.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover)
+				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.OfflineCoverLabel(w.m.title))
 			}
 		})
 		if hover {
 			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
 		}
 		ui.Text(c, w.m.title).SingleLine().FontSize(fontBody).FontWeight(500)
-		ui.Text(c, "本机 "+strconv.Itoa(w.saved)+" 话").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		ui.Text(c, m.OfflineSavedChapterCount(w.saved)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 	})
 	tile.OnClick(func() { a.openOfflineWork(w) })
 }
 
 func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 	o, t := a.off, c.Theme()
-	back := glassButton(ui.ButtonBase(c.Key("back")).Label("返回离线书架").Tooltip("返回离线书架（Esc）").Size(barH, barH).Radius(barH/2).Center(), t, false).
+	m := locales.In(c.Locale())
+	back := glassButton(ui.ButtonBase(c.Key("back")).Label(m.OfflineBackToShelf()).
+		Tooltip(m.OfflineBackToShelfShortcut()).Size(barH, barH).Radius(barH/2).Center(), t, false).
 		Children(func() { ui.Icon(c, iconBack).Size(18, 18) })
 	back.OnClick(func() { o.open = nil })
 	var rows []int
@@ -548,18 +583,19 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 	ui.Row(c).Gap(28).Margin(20, 0, 0, 0).AlignItems(ui.End).Children(func() {
 		ui.Box(c).Size(150, 200).Shrink(0).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if img := a.cover(d.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover).Label(d.m.title + " 的封面")
+				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.OfflineCoverLabel(d.m.title))
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, "漫画 · 本机副本").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, m.OfflineLocalCopy()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 			ui.Text(c, d.m.title).FontSize(fontPage).Bold().SingleLine().Tooltip(d.m.title)
 			if d.author != "" {
 				ui.Text(c, d.author).FontSize(fontTitle).FontWeight(500).TextColor(accent).SingleLine()
 			}
-			if i, verb := a.offlineNext(d); i >= 0 {
+			if i, action := a.offlineNext(d); i >= 0 {
+				verb := detailReadLabel(m, action)
 				ch := d.chapters[i]
-				ui.ButtonBase(c.Key("read")).Label(verb+" · "+ch.name).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
+				ui.ButtonBase(c.Key("read")).Label(m.OfflineReadAction(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
 					AlignSelf(ui.Start).Background(accent).Children(func() {
 					ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
 					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
@@ -571,20 +607,20 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 	if a.message != "" {
 		ui.Text(c, a.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(16, 0, 0, 0)
 	}
-	sectionHead(c, "本机章节", "存了 "+strconv.Itoa(len(rows))+" 话 · 共 "+strconv.Itoa(len(d.chapters))+" 话", nil).Margin(36, 0, 12, 12)
+	sectionHead(c, m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Margin(36, 0, 12, 12)
 	now := c.Now()
 	for _, i := range rows {
 		ch := d.chapters[i]
 		prog := ""
 		switch {
 		case ch.inProgress() && ch.pages > 0:
-			prog = "读到 " + strconv.Itoa(ch.lastPage+1) + " / " + strconv.Itoa(ch.pages) + " 页"
+			prog = m.OfflineReadPages(ch.lastPage+1, ch.pages)
 		case ch.read:
-			prog = "已读"
+			prog = m.OfflineRead()
 		}
-		label := ch.name + " · 未读"
+		label := m.OfflineChapterUnread(ch.name)
 		if prog != "" {
-			label = ch.name + " · " + prog
+			label = m.OfflineChapterStatus(ch.name, prog)
 		}
 		r := ui.ButtonBase(c.Key(ch.id)).Label(label).Height(48).Padding(0, 12).Gap(10).Radius(rowR).Justify(ui.Start).AlignItems(ui.Center)
 		if r.Hovered() {
@@ -603,7 +639,7 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 				name.FontWeight(600)
 			}
 			ui.Text(c, prog).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Width(chProgW)
-			ui.Text(c, shortDate(ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+			ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
 		})
 	}
 }

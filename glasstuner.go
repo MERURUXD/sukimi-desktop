@@ -3,28 +3,29 @@ package main
 import (
 	"fmt"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 type glassParam struct {
-	label, hint string
-	min, max    float64
-	step        float64
-	format      string
-	field       func(*glassTuning) *float32
+	id       string
+	min, max float64
+	step     float64
+	format   string
+	field    func(*glassTuning) *float32
 }
 
 var glassParams = []glassParam{
-	{"底色灰度", "1 是白；深色玻璃抬高一点，按钮和底色才分得开", 0, 1, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Tint }},
-	{"底色（背后素）", "背后是纯色时铺多少底色", 0, 0.9, 0.01, "%.0f%%", func(v *glassTuning) *float32 { return &v.Thin }},
-	{"底色（背后花）", "背后越花越接近这一档；字看不清时会自动再加", 0, 0.95, 0.01, "%.0f%%", func(v *glassTuning) *float32 { return &v.Dense }},
-	{"模糊", "", 0, 20, 0.5, "%.1f", func(v *glassTuning) *float32 { return &v.Blur }},
-	{"饱和度", "背后很艳时会自动少拉一些", 1, 2.5, 0.05, "%.2f", func(v *glassTuning) *float32 { return &v.Sat }},
-	{"亮度", "", 0.6, 1.3, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Bri }},
-	{"折射边宽", "小按钮会按短边自动收窄", 0, 60, 1, "%.0f", func(v *glassTuning) *float32 { return &v.Rim }},
-	{"折射强度", "", 0, 2, 0.05, "%.2f", func(v *glassTuning) *float32 { return &v.Edge }},
-	{"色散", "折射边上的彩边", 0, 0.4, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Dispersion }},
-	{"内侧细线", "", 0, 0.5, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Hair }},
+	{"tint", 0, 1, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Tint }},
+	{"background-plain", 0, 0.9, 0.01, "%.0f%%", func(v *glassTuning) *float32 { return &v.Thin }},
+	{"background-busy", 0, 0.95, 0.01, "%.0f%%", func(v *glassTuning) *float32 { return &v.Dense }},
+	{"blur", 0, 20, 0.5, "%.1f", func(v *glassTuning) *float32 { return &v.Blur }},
+	{"saturation", 1, 2.5, 0.05, "%.2f", func(v *glassTuning) *float32 { return &v.Sat }},
+	{"brightness", 0.6, 1.3, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Bri }},
+	{"rim", 0, 60, 1, "%.0f", func(v *glassTuning) *float32 { return &v.Rim }},
+	{"edge-strength", 0, 2, 0.05, "%.2f", func(v *glassTuning) *float32 { return &v.Edge }},
+	{"dispersion", 0, 0.4, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Dispersion }},
+	{"hairline", 0, 0.5, 0.01, "%.2f", func(v *glassTuning) *float32 { return &v.Hair }},
 }
 
 func applyGlassConfig(cfg *config) {
@@ -45,30 +46,31 @@ func glassSaved(cfg *config, dark bool) **glassTuning {
 }
 
 func (a *app) glassSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
 	dark := t.Dark
-	mode := "浅色"
+	mode := m.SettingsGlassLight()
 	if dark {
-		mode = "深色"
+		mode = m.SettingsGlassDark()
 	}
 	tuned := *glassSaved(a.cfg, dark) != nil
-	sectionHead(c, "玻璃", "", nil).Margin(30, 0, 6, 0)
-	state := "默认"
+	sectionHead(c, m.SettingsGlass(), "", nil).Margin(30, 0, 6, 0)
+	state := m.SettingsGlassDefault()
 	if tuned {
-		state = "调过"
+		state = m.SettingsGlassTuned()
 	}
-	settingRow(c, "玻璃参数", mode+"玻璃现在用的是"+state+"的参数，深浅色各存一套", func() {
+	settingRow(c, m.SettingsGlassParams(), m.SettingsGlassParamsHint(mode, state), func() {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
-			if tuned && softButton(c, "恢复默认").Clicked() {
+			if tuned && settingsSoftButton(c, "settings-glass-reset", m.SettingsGlassRestoreDefault()).Clicked() {
 				*glassSaved(a.cfg, dark) = nil
 				setGlassTuning(dark, glassDefaults(dark))
 				a.saveConfig()
 			}
-			label := "调整"
+			label := m.SettingsGlassAdjust()
 			if a.glassTunerOpen {
-				label = "收起"
+				label = m.SettingsGlassCollapse()
 			}
-			if softButton(c, label).Clicked() {
+			if settingsSoftButton(c, "settings-glass-toggle", label).Clicked() {
 				a.glassTunerOpen = !a.glassTunerOpen
 			}
 		})
@@ -79,17 +81,18 @@ func (a *app) glassSettings(c *ui.Context) {
 	cur := glassTuned[b2i(dark)]
 	glassPreview(c)
 	for _, gp := range glassParams {
+		label, hint := settingsGlassParamText(m, gp.id)
 		f := gp.field(&cur)
 		v := float64(*f)
 		shown := v
 		if gp.format == "%.0f%%" {
 			shown = v * 100
 		}
-		settingRow(c, gp.label, gp.hint, func() {
+		settingRow(c, label, hint, func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, fmt.Sprintf(gp.format, shown)).FontSize(fontBody).TextColor(t.TextMuted).
 					FontFeatures("tnum").Width(44).TextAlign(ui.End)
-				if ui.Slider(c.Key("玻璃"+gp.label), &v, gp.min, gp.max).Step(gp.step).Width(220).Label(gp.label).Changed() {
+				if ui.Slider(c.Key("settings-glass-"+gp.id), &v, gp.min, gp.max).Step(gp.step).Width(220).Label(label).Changed() {
 					*f = float32(v)
 					setGlassTuning(dark, cur)
 					saved := cur
@@ -102,12 +105,13 @@ func (a *app) glassSettings(c *ui.Context) {
 }
 
 func glassPreview(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
 	stripes := []ui.Color{
 		ui.RGB(236, 92, 112), ui.RGB(28, 28, 34), ui.RGB(250, 214, 92), ui.RGB(72, 132, 230),
 		ui.RGB(245, 245, 245), ui.RGB(56, 178, 140), ui.RGB(150, 90, 210), ui.RGB(30, 30, 30),
 	}
-	ui.Box(c).Size(settingsW, 176).Radius(10).Clip().Margin(4, 0, 8, 0).Label("玻璃预览").Children(func() {
+	ui.Box(c).Size(settingsW, 176).Radius(10).Clip().Margin(4, 0, 8, 0).Label(m.SettingsGlassPreview()).Children(func() {
 		ui.Row(c).Absolute().Left(120).Top(0).Size(settingsW-120, 176).Children(func() {
 			for i := range 20 {
 				ui.Box(c).Size((settingsW-120)/20, 176).Background(stripes[i%len(stripes)])
@@ -115,18 +119,24 @@ func glassPreview(c *ui.Context) {
 		})
 		navGlass(ui.Row(c).Absolute().Left(16).Top(16).Size(settingsW-32, 44).Padding(4).Gap(6).Radius(22).AlignItems(ui.Center)).
 			Children(func() {
-				ui.Text(c, "全部 45").FontSize(fontBody).FontWeight(600).Padding(0, 12)
-				ui.Text(c, "在追 15").FontSize(fontBody).Padding(0, 12)
+				ui.Text(c, m.SettingsGlassPreviewAll(45)).FontSize(fontBody).FontWeight(600).Padding(0, 12)
+				ui.Text(c, m.SettingsGlassPreviewFollowing(15)).FontSize(fontBody).Padding(0, 12)
 				ui.Box(c).Grow(1)
-				for _, s := range []string{"排序", "筛选"} {
-					glassButton(ui.ButtonBase(c.Key("预览"+s)).Label(s).Height(36).Padding(0, 14).Radius(18), t, s == "筛选").
-						Children(func() { ui.Text(c, s).FontSize(fontBody).SingleLine() })
+				for _, item := range []struct {
+					key, label string
+					selected   bool
+				}{
+					{"sort", m.SettingsGlassPreviewSort(), false},
+					{"filter", m.SettingsGlassFilter(), true},
+				} {
+					glassButton(ui.ButtonBase(c.Key("settings-glass-preview-"+item.key)).Label(item.label).Height(36).Padding(0, 14).Radius(18), t, item.selected).
+						Children(func() { ui.Text(c, item.label).FontSize(fontBody).SingleLine() })
 				}
 			})
 		navGlass(ui.Column(c).Absolute().Right(16).Bottom(16).Width(260).Padding(14, 16).Gap(4).Radius(20)).
 			Children(func() {
-				ui.Text(c, "阅读进度").FontSize(fontSmall).TextColor(t.TextMuted)
-				ui.Text(c, "面板上的字要看得清").FontSize(fontBody).FontWeight(600)
+				ui.Text(c, m.SettingsGlassPreviewProgress()).FontSize(fontSmall).TextColor(t.TextMuted)
+				ui.Text(c, m.SettingsGlassPreviewCaption()).FontSize(fontBody).FontWeight(600)
 			})
 	})
 }

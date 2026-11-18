@@ -2,13 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // migrationSearch 每次查询新建一份，回包用指针身份判断是否还属于当前查询。
@@ -60,7 +59,9 @@ func (a *app) searchMigration(from *manga, query string, allLanguages bool) {
 			}
 		}
 		if currentID == "" {
-			return func() { a.finishMigrationSources(s, "", nil, errors.New("无法确认当前图源")) }
+			return func() {
+				a.finishMigrationSources(s, "", nil, catalogError(locales.Messages.MigrationErrorSourceUnknown))
+			}
 		}
 		r, err := api.Sources(ctx, sess)
 		return func() { a.finishMigrationSources(s, currentID, r, err) }
@@ -79,7 +80,7 @@ func (a *app) finishMigrationSources(s *migrationSearch, currentID string, r *ap
 		return
 	}
 	if err != nil {
-		s.srcState = loadState{err: "图源载入失败：" + err.Error()}
+		s.srcState = loadState{err: a.messages().MigrationSourcesLoadFailed(errorDetail(a.messages(), err))}
 		return
 	}
 	s.srcState = loadState{loaded: true}
@@ -131,15 +132,15 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 			}
 			switch {
 			case err != nil && ctxTimedOut(err):
-				hit.state, hit.err = searchFail, "出错：图源 "+strconv.Itoa(int(timeout.Seconds()))+" 秒没有回应"
+				hit.state, hit.err = searchFail, a.messages().MigrationSearchTimeout(int(timeout.Seconds()))
 			case err != nil:
-				hit.state, hit.err = searchFail, "出错："+err.Error()
+				hit.state, hit.err = searchFail, a.messages().MigrationSearchFailed(errorDetail(a.messages(), err))
 			default:
 				hit.state = searchNone
 				if r == nil || r.FetchSourceManga == nil {
 					return
 				}
-				hit.inLib, hit.meta = map[int]bool{}, map[int]string{}
+				hit.inLib = map[int]bool{}
 				for _, n := range r.FetchSourceManga.Mangas {
 					if n.Id == s.fromID {
 						continue
@@ -149,7 +150,7 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 						status: n.Status, source: src.id, sourceName: src.name,
 					}
 					hit.items = append(hit.items, m)
-					hit.inLib[n.Id], hit.meta[n.Id] = n.User.InLibrary, mangaStatus[n.Status]
+					hit.inLib[n.Id] = n.User.InLibrary
 				}
 				if len(hit.items) > 0 {
 					hit.state, hit.more = searchOK, r.FetchSourceManga.HasNextPage

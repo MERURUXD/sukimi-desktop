@@ -1,10 +1,6 @@
 // Package home 实现首页规则（对齐网页版 features/home，时间单位均为秒）。
 package home
 
-import (
-	"strconv"
-)
-
 const StaleDays = 14
 
 const staleSec = StaleDays * 86400
@@ -23,7 +19,9 @@ type Chapter struct {
 type Target struct {
 	Chapter Chapter
 	Next    bool // 已接续到第一话未读
-	Page    string
+	Started bool
+	Page    int
+	Pages   int
 	Bar     bool
 	Pct     float32 // 0..1
 }
@@ -40,16 +38,16 @@ func ReadingTarget(last Chapter, firstUnread *Chapter) (t Target, ok bool) {
 	t = Target{Chapter: ch, Next: ch.ID != last.ID}
 	// 未读过时不画空进度条
 	if ch.LastReadAt <= 0 {
-		t.Page = "尚未开始"
 		return t, true
 	}
 	page := max(0, ch.LastPage) + 1
+	t.Started = true
 	if ch.Pages <= 0 {
-		t.Page = "读到第 " + strconv.Itoa(page) + " 页"
+		t.Page = page
 		return t, true
 	}
 	cur := min(page, ch.Pages)
-	t.Page = strconv.Itoa(cur) + " / " + strconv.Itoa(ch.Pages) + " 页"
+	t.Page, t.Pages = cur, ch.Pages
 	t.Bar, t.Pct = true, float32(cur)/float32(ch.Pages)
 	return t, true
 }
@@ -113,29 +111,3 @@ func Stale(w Work, now int64) bool {
 }
 
 func NotStarted(w Work) bool { return w.Unread > 0 && w.LastReadAt <= 0 && !w.EverRead }
-
-func Ago(at, now int64) string {
-	d := now - at
-	switch {
-	case d < 60:
-		return "刚刚"
-	case d < 3600:
-		return strconv.FormatInt(d/60, 10) + " 分钟前"
-	case d < 86400:
-		return strconv.FormatInt(d/3600, 10) + " 小时前"
-	case d < 2*86400:
-		return "昨天"
-	}
-	return Elapsed(d) + "前"
-}
-
-func Elapsed(d int64) string {
-	days := max(d/86400, 1)
-	switch {
-	case days < 30:
-		return strconv.FormatInt(days, 10) + " 天"
-	case days < 365:
-		return strconv.FormatInt(days/30, 10) + " 个月"
-	}
-	return strconv.FormatInt(days/365, 10) + " 年"
-}

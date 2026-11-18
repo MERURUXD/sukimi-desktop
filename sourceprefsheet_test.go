@@ -94,3 +94,37 @@ func TestSourcePrefsSheetVisual(t *testing.T) {
 	h.until("草稿", func() bool { return h.tt.HasText("撤销") })
 	saveShot(t, h, "source-prefs-draft.png")
 }
+
+func TestSourcePrefsSheetEnglish(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.sourcePrefs = &sourcePreferences{
+		sourceID: "1",
+		title:    "Fictional Source",
+		state:    loadState{loaded: true},
+		items: []sourcePreference{{
+			position: 0,
+			kind:     sourcePrefText,
+			key:      "domain",
+			title:    "Domain",
+			summary:  "Mirror address",
+			visible:  true,
+			enabled:  true,
+			value:    sourcePreferenceText(""),
+			draft:    "https://mirror.example.test",
+		}},
+	}
+	h.a.prefsOpen = true
+	h.tt = newTester(h.a.sourcePrefsSheet)
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	for _, want := range []string{
+		"Fictional Source settings", "Domain", "Mirror address", "Undo", "Save",
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文图源设置缺少 %q；界面文字 %q", want, h.tt.Texts())
+		}
+	}
+	if h.tt.HasText("undo-preference") {
+		t.Errorf("界面显示了内部按钮标识；界面文字 %q", h.tt.Texts())
+	}
+}

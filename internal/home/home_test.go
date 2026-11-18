@@ -16,20 +16,22 @@ func TestReadingTarget(t *testing.T) {
 		ok          bool
 		id          int
 		isNext      bool
-		page        string
+		started     bool
+		page, pages int
 		bar         bool
 		pct         float32
 	}{
-		{"读到一半、知道页数", Chapter{ID: 1, Pages: 30, LastPage: 11, LastReadAt: 100}, nil, true, 1, false, "12 / 30 页", true, 0.4},
-		{"不知道页数不画条", Chapter{ID: 1, LastPage: 8, LastReadAt: 100}, nil, true, 1, false, "读到第 9 页", false, 0},
-		{"页码超过页数按页数算", Chapter{ID: 1, Pages: 5, LastPage: 9, LastReadAt: 100}, nil, true, 1, false, "5 / 5 页", true, 1},
-		{"读完了接下一话", Chapter{ID: 1, Read: true, LastReadAt: 100}, next, true, 2, true, "尚未开始", false, 0},
-		{"下一话也翻过几页", Chapter{ID: 1, Read: true, LastReadAt: 100}, &Chapter{ID: 2, Pages: 10, LastPage: 4, LastReadAt: 90}, true, 2, true, "5 / 10 页", true, 0.5},
-		{"都读完了", Chapter{ID: 1, Read: true, LastReadAt: 100}, nil, false, 0, false, "", false, 0},
+		{"读到一半、知道页数", Chapter{ID: 1, Pages: 30, LastPage: 11, LastReadAt: 100}, nil, true, 1, false, true, 12, 30, true, 0.4},
+		{"不知道页数不画条", Chapter{ID: 1, LastPage: 8, LastReadAt: 100}, nil, true, 1, false, true, 9, 0, false, 0},
+		{"页码超过页数按页数算", Chapter{ID: 1, Pages: 5, LastPage: 9, LastReadAt: 100}, nil, true, 1, false, true, 5, 5, true, 1},
+		{"读完了接下一话", Chapter{ID: 1, Read: true, LastReadAt: 100}, next, true, 2, true, false, 0, 0, false, 0},
+		{"下一话也翻过几页", Chapter{ID: 1, Read: true, LastReadAt: 100}, &Chapter{ID: 2, Pages: 10, LastPage: 4, LastReadAt: 90}, true, 2, true, true, 5, 10, true, 0.5},
+		{"都读完了", Chapter{ID: 1, Read: true, LastReadAt: 100}, nil, false, 0, false, false, 0, 0, false, 0},
 	}
 	for _, c := range cases {
 		got, ok := ReadingTarget(c.last, c.firstUnread)
-		if ok != c.ok || got.Chapter.ID != c.id || got.Next != c.isNext || got.Page != c.page || got.Bar != c.bar || got.Pct != c.pct {
+		if ok != c.ok || got.Chapter.ID != c.id || got.Next != c.isNext || got.Started != c.started ||
+			got.Page != c.page || got.Pages != c.pages || got.Bar != c.bar || got.Pct != c.pct {
 			t.Errorf("%s：得到 %+v %v", c.name, got, ok)
 		}
 	}
@@ -103,30 +105,6 @@ func TestStaleAndNotStarted(t *testing.T) {
 		if got := NotStarted(c.w); got != c.fresh {
 			t.Errorf("%s：NotStarted = %v", c.name, got)
 		}
-	}
-}
-
-func TestAgo(t *testing.T) {
-	now := int64(1000 * day)
-	cases := []struct {
-		ago  int64
-		want string
-	}{
-		{30, "刚刚"},
-		{5 * 60, "5 分钟前"},
-		{2 * 3600, "2 小时前"},
-		{30 * 3600, "昨天"},
-		{3 * day, "3 天前"},
-		{45 * day, "1 个月前"},
-		{400 * day, "1 年前"},
-	}
-	for _, c := range cases {
-		if got := Ago(now-c.ago, now); got != c.want {
-			t.Errorf("Ago(-%d) = %q，想要 %q", c.ago, got, c.want)
-		}
-	}
-	if got := Elapsed(21 * day); got != "21 天" {
-		t.Errorf("Elapsed = %q", got)
 	}
 }
 

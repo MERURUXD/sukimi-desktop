@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -185,7 +184,7 @@ func (a *app) reloadChapter() {
 			}
 			r.reloading = false
 			if err != nil {
-				r.notice = "重新载入失败：" + err.Error()
+				r.notice = a.messages().ReaderReloadFailed(err.Error())
 				return
 			}
 			lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
@@ -214,6 +213,7 @@ func (a *app) reloadChapter() {
 // 原样存服务端（或本机副本）给的图，不重新编码；双页时这一屏两页逐页问存哪里（同网页版）。
 func (a *app) savePage() {
 	r := a.reader
+	m := a.messages()
 	var ps []page
 	for _, i := range r.spread() {
 		ps = append(ps, r.pages[i])
@@ -222,7 +222,7 @@ func (a *app) savePage() {
 	title := r.d.m.title
 	names := make([]string, len(ps))
 	for k, p := range ps {
-		names[k] = fmt.Sprintf("%s %s 第%d页", title, r.d.chapters[p.ch].name, p.num+1)
+		names[k] = m.ReaderSaveName(title, r.d.chapters[p.ch].name, p.num+1)
 	}
 	ids := make([]int, len(ps))
 	for k, p := range ps {
@@ -244,30 +244,31 @@ func (a *app) savePage() {
 			case p.local:
 				data, err = st.Page(ids[k], p.num)
 			case s == nil:
-				err = errors.New("没连上服务端")
+				err = errors.New(m.ReaderNotConnected())
 			default:
 				data, err = s.Fetch(ctx, p.path)
 			}
 			if err != nil {
-				return report(fmt.Sprintf("第 %d 页没取到：%v", p.num+1, err))
+				return report(m.ReaderPageFetchFailed(p.num+1, err.Error()))
 			}
 			ext := imageExt(data)
 			path, err := dialog(mygo.SaveDialogOptions{
-				Title: fmt.Sprintf("第 %d 页存到电脑", p.num+1), ButtonLabel: "保存", DefaultPath: safeFileName(names[k], "页面") + ext,
-				Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{strings.TrimPrefix(ext, ".")}}},
+				Title: m.ReaderSavePageTitle(p.num + 1), ButtonLabel: m.ReaderSave(),
+				DefaultPath: safeFileName(names[k], m.ReaderPageFilenameFallback()) + ext,
+				Filters:     []mygo.FileFilter{{Name: m.ReaderImageFiles(), Extensions: []string{strings.TrimPrefix(ext, ".")}}},
 			})
 			switch {
 			case err != nil:
-				return report("保存对话框打开失败，请重试")
+				return report(m.ReaderSaveDialogFailed())
 			case path == "":
 				continue
 			}
 			// 不替用户补扩展名：补了可能盖掉对话框没问过的同名文件
 			if got := strings.ToLower(filepath.Ext(path)); got != ext && !(ext == ".jpg" && got == ".jpeg") {
-				return report("请选择以 " + ext + " 结尾的文件名")
+				return report(m.ReaderSaveExtension(ext))
 			}
 			if err := os.WriteFile(path, data, 0o666); err != nil {
-				return report(fmt.Sprintf("没能保存第 %d 页，请检查文件是否可写", p.num+1))
+				return report(m.ReaderSaveWriteFailed(p.num + 1))
 			}
 			saved++
 		}
@@ -275,9 +276,9 @@ func (a *app) savePage() {
 		case saved == 0:
 			return nil
 		case len(ps) > 1:
-			return report(fmt.Sprintf("已保存 %d 页", saved))
+			return report(m.ReaderPagesSaved(saved))
 		}
-		return report("这一页已保存")
+		return report(m.ReaderPageSaved())
 	})
 }
 

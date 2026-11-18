@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,13 +26,13 @@ const (
 )
 
 type searchHit struct {
-	src   source
-	state int
-	items []*manga
-	meta  map[int]string
-	inLib map[int]bool
-	more  bool
-	err   string
+	src    source
+	state  int
+	items  []*manga
+	status map[int]api.MangaStatus
+	inLib  map[int]bool
+	more   bool
+	err    string
 }
 
 type search struct {
@@ -98,7 +98,7 @@ func (a *app) searchSources(s *search) {
 	gen, q := s.gen, s.q
 	slots := make(chan struct{}, searchParallel)
 	for _, src := range b.sources {
-		h := &searchHit{src: src, meta: map[int]string{}, inLib: map[int]bool{}}
+		h := &searchHit{src: src, status: map[int]api.MangaStatus{}, inLib: map[int]bool{}}
 		s.hits = append(s.hits, h)
 		sess, ctx := a.session, a.sessionCtx
 		a.later(func() func() {
@@ -118,12 +118,13 @@ func (a *app) searchSources(s *search) {
 }
 
 func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaResponse, err error) {
+	m := a.messages()
 	s.order = append(s.order, h)
 	switch {
 	case err != nil && ctxTimedOut(err):
-		h.state, h.err = searchFail, "出错：图源 "+strconv.Itoa(int(searchWaitFor.Seconds()))+" 秒没有回应"
+		h.state, h.err = searchFail, m.BrowseSearchTimeout(int(searchWaitFor.Seconds()))
 	case err != nil:
-		h.state, h.err = searchFail, "出错："+err.Error()
+		h.state, h.err = searchFail, m.BrowseSearchError(err.Error())
 	case len(r.FetchSourceManga.Mangas) == 0:
 		h.state = searchNone
 	default:
@@ -132,7 +133,7 @@ func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaRespons
 			m := a.strayFrom(a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)), h.src.id)
 			h.items = append(h.items, m)
 			h.inLib[n.Id] = n.User.InLibrary
-			h.meta[n.Id] = mangaStatus[n.Status]
+			h.status[n.Id] = n.Status
 		}
 	}
 }
@@ -198,7 +199,7 @@ func (a *app) libraryHits(q string, n int) []*manga {
 var iconChevronRight = iconChevron
 
 func (a *app) searchView(c *ui.Context) {
-	s, t := a.search, c.Theme()
+	s, t, m := a.search, c.Theme(), locales.In(c.Locale())
 	if s == nil {
 		a.section = sectionLib
 		return
@@ -211,7 +212,7 @@ func (a *app) searchView(c *ui.Context) {
 		switch {
 		case i == 0:
 			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				ui.Text(c, "搜索「"+s.q+"」").FontSize(fontPage).Bold().SingleLine()
+				ui.Text(c, m.BrowseSearchTitle(s.q)).FontSize(fontPage).Bold().SingleLine()
 				s.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 			})
 		case i == 1:
@@ -222,7 +223,7 @@ func (a *app) searchView(c *ui.Context) {
 			ui.Column(c).Padding(36, shelfRight, 64, pageLeft).Children(func() {
 				switch {
 				case len(none) > 0:
-					ui.Text(c, "没有结果："+strings.Join(none, "、")).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+					ui.Text(c, m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 				case s.pending && a.browse != nil && a.browse.srcState.err != "":
 					ui.Text(c, a.browse.srcState.err).FontSize(fontBody).Wrap()
 				}
@@ -234,18 +235,18 @@ func (a *app) searchView(c *ui.Context) {
 }
 
 func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) {
-	t := c.Theme()
-	name, sub := "书库", strconv.Itoa(len(lib))+" 部"
+	t, m := c.Theme(), locales.In(c.Locale())
+	name, sub := m.BrowseLibrary(), m.BrowseResultCount(len(lib))
 	if h != nil {
 		name = h.src.name
 		switch h.state {
 		case searchOK:
-			sub = strconv.Itoa(len(h.items)) + " 部"
+			sub = m.BrowseResultCount(len(h.items))
 			if h.more {
-				sub = strconv.Itoa(len(h.items)) + "+ 部"
+				sub = m.BrowseResultCountMore(len(h.items))
 			}
 		case searchWait:
-			sub = "搜索中…"
+			sub = m.BrowseSearching()
 		default:
 			sub = ""
 		}
@@ -259,9 +260,9 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 		var right func()
 		if h != nil && h.state == searchOK && (h.more || len(h.items) > cols) {
 			right = func() {
-				all := ui.ButtonBase(c).Label("在 "+name+" 里查看全部").Height(28).Padding(0, 4).Gap(2).AlignItems(ui.Center).
+				all := ui.ButtonBase(c).Label(m.BrowseViewAllIn(name)).Height(28).Padding(0, 4).Gap(2).AlignItems(ui.Center).
 					TextColor(t.TextMuted).Children(func() {
-					ui.Text(c, "查看全部").FontSize(fontSmall).TextColor(t.TextMuted)
+					ui.Text(c, m.BrowseViewAll()).FontSize(fontSmall).TextColor(t.TextMuted)
 					ui.Icon(c, iconChevronRight).Size(14, 14)
 				})
 				all.OnClick(func() {
@@ -271,7 +272,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 				})
 			}
 		}
-		sectionHead(c, name, sub, right)
+		sectionHead(c, name, sub, right).Label(name)
 		switch {
 		case h == nil || h.state == searchOK:
 			ui.Row(c).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
@@ -284,16 +285,16 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 						ui.Box(c).Grow(1).Basis(0)
 						continue
 					}
-					m := items[k]
+					item := items[k]
 					if h == nil {
-						meta := "已读完"
-						if m.unread > 0 {
-							meta = strconv.Itoa(m.unread) + " 话未读"
+						meta := m.BrowseFinished()
+						if item.unread > 0 {
+							meta = m.BrowseUnreadCount(item.unread)
 						}
-						a.coverCard(c, m, false, meta, 1)
+						a.coverCard(c, item, false, meta, 1)
 						continue
 					}
-					a.coverCard(c, m, h.inLib[m.id] || a.mangaByID(m.id) != nil, h.meta[m.id], 1)
+					a.coverCard(c, item, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(locales.In(c.Locale()), h.status[item.id]), 1)
 				}
 			})
 		case h.state == searchWait:
@@ -308,7 +309,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 		default:
 			ui.Row(c).Height(44).Gap(12).Padding(0, 4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, h.err).FontSize(fontBody).TextColor(warnText(t)).SingleLine().MinWidth(0)
-				if softButton(c, "重试").Label("重试 " + name).Clicked() {
+				if softButton(c.Key("retry-source"), m.CommonRetry()).Label(m.BrowseRetrySource(name)).Clicked() {
 					a.retrySearch(s, h)
 				}
 			})
@@ -330,14 +331,14 @@ func (a *app) searchBar(c *ui.Context) {
 	}
 	stuck := barStuck(&s.list, s.ctrlY)
 	stickyBar(c, stuck, s.ctrlY, 0, func(k float32) {
-		t := c.Theme()
+		t, m := c.Theme(), locales.In(c.Locale())
 		groups, waiting, none := s.shown()
 		total := len(groups) + len(none)
 		barStatus(c, k).Children(func() {
-			text := "找完了 " + strconv.Itoa(total) + " 个图源"
+			text := m.BrowseSearchComplete(total)
 			if waiting > 0 || s.pending {
 				ui.Spinner(c).Size(13, 13)
-				text = "在 " + strconv.Itoa(total) + " 个图源里找 · 还有 " + strconv.Itoa(waiting) + " 个没回来"
+				text = m.BrowseSearchProgress(total, waiting)
 			}
 			ui.Text(c, text).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})

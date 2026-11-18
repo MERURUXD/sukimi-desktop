@@ -28,18 +28,18 @@ func TestContProgressTicksOnlyWhenPagesKnown(t *testing.T) {
 		return homeRead{Reading: home.Reading{Target: tg}, unread: 14}
 	}
 	known := progressOf(read(home.Chapter{ID: 1, Pages: 40, LastPage: 11, LastReadAt: 1}, nil))
-	if known.filled != 6 || known.right != "12 / 40 页" || known.left != "还剩 14 话未读" {
+	if known.filled != 6 || known.page != 12 || known.pages != 40 || known.unread != 14 {
 		t.Errorf("读到一半、页数已知：%+v", known)
 	}
 	if g := progressOf(read(home.Chapter{ID: 1, Pages: 300, LastPage: 0, LastReadAt: 1}, nil)); g.filled != 1 {
 		t.Errorf("刚开始读也该亮一格：%+v", g)
 	}
 	next := progressOf(read(home.Chapter{ID: 1, Read: true, LastReadAt: 1}, &home.Chapter{ID: 2, Pages: 20}))
-	if next.filled != 0 || !next.notStarted || next.left != "尚未开始" || next.right != "还剩 14 话未读" {
+	if next.filled != 0 || !next.notStarted || next.unread != 14 {
 		t.Errorf("下一话还没开始：%+v", next)
 	}
 	unknown := progressOf(read(home.Chapter{ID: 1, LastPage: 19, LastReadAt: 1}, nil))
-	if unknown.filled != 0 || unknown.left != "读到第 20 页 · 页数未知" || unknown.right != "还剩 14 话未读" {
+	if unknown.filled != 0 || !unknown.started || unknown.page != 20 || unknown.pages != 0 || unknown.unread != 14 {
 		t.Errorf("页数未知：%+v", unknown)
 	}
 }

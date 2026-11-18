@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -141,13 +142,14 @@ const toggleSize = 28
 func (a *app) themeToggle(c *ui.Context) {
 	t := c.Theme()
 	dark, reduce := t.Dark, c.Preferences().ReduceMotion
-	label := "切换到深色"
+	m := locales.In(c.Locale())
+	label := m.ThemeSwitchDark()
 	if dark {
-		label = "切换到浅色"
+		label = m.ThemeSwitchLight()
 	}
 	tip := label
 	if a.followsSystem() {
-		tip += "（只在这次运行，设置仍是跟随系统）"
+		tip = m.ThemeSystemOverride(label)
 	}
 	// 读屏标签随外观变，Key 必须保持固定以保留切换动画状态
 	b := ui.ButtonBase(c.Key("themeToggle")).Label(label).Tooltip(tip).Size(toggleSize, toggleSize).Radius(toggleSize / 2).Shrink(0)

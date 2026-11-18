@@ -3,6 +3,7 @@ package main
 import (
 	"strconv"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,7 +39,7 @@ func (a *app) openMigrationTo(from, to *manga) {
 	a.cancelMigrationSearch()
 	a.migSheet = &migrationSheet{open: true, from: from, to: to, fixed: true, options: defaultMigrationOptions()}
 	if a.prepareMigration(from.id, to.id) == nil && !a.migrationActive() {
-		a.message = "现在不能迁移，请先连接服务端"
+		a.message = a.messages().MigrationUiNeedConnection()
 	}
 }
 
@@ -55,7 +56,7 @@ func (a *app) migrationTarget(m *migrationState) *manga {
 
 func (a *app) pickMigrationTarget(s *migrationSheet, to *manga) {
 	if a.prepareMigration(s.from.id, to.id) == nil {
-		a.message = "有迁移正在进行，请等它做完"
+		a.message = a.messages().MigrationUiAlreadyRunning()
 		return
 	}
 	s.to, s.options = to, defaultMigrationOptions()
@@ -80,12 +81,12 @@ func (a *app) migrationSheetView(c *ui.Context) {
 	t := c.Theme()
 	ui.DialogBase(c, &s.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(600).MaxHeight(760).Padding(20, 12, 20, 12).Radius(sheetR)).Label("迁移到其他图源")
+		navGlass(panel.Width(600).MaxHeight(760).Padding(20, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).MigrationUiTitle())
 		m := a.migration
 		running := m != nil && m.phase == migrationRunning
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(0, 8).Children(func() {
 			if s.to != nil && !s.fixed && !running {
-				back := glassButton(ui.ButtonBase(c.Key("mig-back")).Label("换一部").Tooltip("换一部").Size(30, 30).Radius(15).Center(), t, false).
+				back := glassButton(ui.ButtonBase(c.Key("mig-back")).Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Size(30, 30).Radius(15).Center(), t, false).
 					Shrink(0).Children(func() { ui.Icon(c, iconBack).Size(14, 14) })
 				back.OnClick(func() {
 					a.cancelMigration()
@@ -95,8 +96,8 @@ func (a *app) migrationSheetView(c *ui.Context) {
 					}
 				})
 			}
-			ui.Text(c, "迁移到其他图源").FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
-			glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭迁移面板").Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
+			ui.Text(c, locales.In(c.Locale()).MigrationUiTitle()).FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
+			glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(locales.In(c.Locale()).MigrationUiClosePanel()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(a.closeMigrationSheet)
 		})
 		if s.to == nil {
@@ -113,25 +114,28 @@ func (a *app) migrationSheetView(c *ui.Context) {
 func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	t := c.Theme()
 	from := s.from
-	where := "现在"
-	if from.sourceName != "" {
-		where += "在「" + from.sourceName + "」"
+	msg := locales.In(c.Locale())
+	hint := msg.MigrationUiSearchHint()
+	switch {
+	case from.sourceName != "" && from.total > 0:
+		hint = msg.MigrationUiSearchFromWithCount(from.sourceName, from.total)
+	case from.sourceName != "":
+		hint = msg.MigrationUiSearchFrom(from.sourceName)
+	case from.total > 0:
+		hint = msg.MigrationUiSearchWithCount(from.total)
 	}
-	if from.total > 0 {
-		where += "，" + strconv.Itoa(from.total) + " 话"
-	}
-	ui.Text(c, where+"。在其他图源里按书名找：").FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
+	ui.Text(c, hint).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 8).Margin(0, 0, 10, 0).Children(func() {
 		ui.Row(c.Key("mig-q")).Grow(1).MinWidth(0).Height(34).Padding(0, 4, 0, 14).Gap(8).Radius(17).AlignItems(ui.Center).
 			Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-			in := ui.TextInput(c.Key("q"), &s.query).Label("在其他图源里搜").Grow(1).MinWidth(0).Padding(0).
+			in := ui.TextInput(c.Key("q"), &s.query).Label(locales.In(c.Locale()).MigrationUiSearchOtherSources()).Grow(1).MinWidth(0).Padding(0).
 				Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 			if in.Submitted() {
 				a.searchMigration(from, s.query, s.allLang)
 			}
 		})
-		if chip(c.Key("mig-lang"), "包括其他语言", s.allLang).Shrink(0).Clicked() {
+		if chip(c.Key("mig-lang"), locales.In(c.Locale()).MigrationUiIncludeLanguages(), s.allLang).Shrink(0).Clicked() {
 			s.allLang = !s.allLang
 			a.searchMigration(from, s.query, s.allLang)
 		}
@@ -143,7 +147,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	case ms.srcState.err != "":
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8, 8, 0).Children(func() {
 			ui.Text(c, ms.srcState.err).FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
-			softButton(c, "重试").OnClick(func() { a.searchMigration(from, s.query, s.allLang) })
+			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.searchMigration(from, s.query, s.allLang) })
 		})
 		return
 	case ms.srcState.loading:
@@ -158,7 +162,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 				case searchNone:
 					none++
 				case searchWait:
-					a.migrationSourceRow(c, h, "还在找…", false)
+					a.migrationSourceRow(c, h, locales.In(c.Locale()).MigrationUiSearching(), false)
 				case searchFail:
 					a.migrationSourceRow(c, h, h.err, true)
 				case searchOK:
@@ -172,12 +176,12 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 			}
 		})
 	})
-	note := "点一部看能带过去什么，还不会改动书库。"
+	note := locales.In(c.Locale()).MigrationUiPreviewHint()
 	if none > 0 {
-		note = "另有 " + strconv.Itoa(none) + " 个图源没找到。" + note
+		note = locales.In(c.Locale()).MigrationUiNoMatchCount(none, note)
 	}
 	if len(ms.hits) == 0 {
-		note = "没有别的图源可以找；可以勾上「包括其他语言」再试"
+		note = locales.In(c.Locale()).MigrationUiNoSources()
 	}
 	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(10, 8, 0, 8)
 }
@@ -196,7 +200,7 @@ func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, faile
 			}
 		})
 		if failed {
-			softButton(c, "重试").OnClick(func() { a.retryMigrationSearch(h) })
+			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.retryMigrationSearch(h) })
 		} else {
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
@@ -206,8 +210,8 @@ func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, faile
 func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m *manga) {
 	t := c.Theme()
 	a.wantCover(m)
-	meta := joinNonEmpty(" · ", h.src.name, h.meta[m.id])
-	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(m.id))).Label(m.title+"，"+meta+"。看能带过去什么").
+	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
+	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(m.id))).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).
 		Height(60).Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))
@@ -220,7 +224,9 @@ func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m 
 		})
 		if h.inLib[m.id] {
 			ui.Box(c).Height(22).Padding(0, 8).Radius(11).Center().Background(fillColor(t)).Shrink(0).
-				Children(func() { ui.Text(c, "在书库").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted) })
+				Children(func() {
+					ui.Text(c, locales.In(c.Locale()).MigrationUiInLibrary()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+				})
 		}
 	}).OnClick(func() { a.pickMigrationTarget(s, m) })
 }
@@ -246,13 +252,13 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	}
 	toMeta := s.to.sourceName
 	if m != nil && m.phase == migrationLoading {
-		toMeta = joinNonEmpty(" · ", toMeta, "正在读章节")
+		toMeta = joinNonEmpty(" · ", toMeta, locales.In(c.Locale()).MigrationUiLoadingChapters())
 	} else if m != nil && len(m.preview.to.chapters) > 0 {
-		toMeta = joinNonEmpty(" · ", toMeta, strconv.Itoa(len(m.preview.to.chapters))+" 话")
+		toMeta = joinNonEmpty(" · ", toMeta, locales.In(c.Locale()).MigrationUiChapterCount(len(m.preview.to.chapters)))
 	}
 	fromMeta := s.from.sourceName
 	if s.from.total > 0 {
-		fromMeta = joinNonEmpty(" · ", fromMeta, strconv.Itoa(s.from.total)+" 话")
+		fromMeta = joinNonEmpty(" · ", fromMeta, locales.In(c.Locale()).MigrationUiChapterCount(s.from.total))
 	}
 	ui.Row(c).Gap(14).AlignItems(ui.Center).Padding(16, 8, 4).Children(func() {
 		book := func(b *manga, meta string) {
@@ -268,15 +274,15 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	})
 	if m == nil {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(20, 8, 0).Children(func() {
-			ui.Text(c, "迁移预览没载入").FontSize(fontBody).TextColor(t.Danger).Grow(1)
-			softButton(c, "重试").OnClick(func() { a.pickMigrationTarget(s, s.to) })
+			ui.Text(c, locales.In(c.Locale()).MigrationUiPreviewFailed()).FontSize(fontBody).TextColor(t.Danger).Grow(1)
+			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.pickMigrationTarget(s, s.to) })
 		})
 		return
 	}
 	if m.phase == migrationLoading {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(28, 8, 30).Children(func() {
 			ui.Spinner(c).Size(14, 14)
-			ui.Text(c, "正在读「"+s.to.sourceName+"」这一部的章节…").FontSize(fontBody).TextColor(t.TextMuted)
+			ui.Text(c, locales.In(c.Locale()).MigrationUiFetchingChapters(s.to.sourceName)).FontSize(fontBody).TextColor(t.TextMuted)
 		})
 		a.migrationFooter(c, s, m)
 		return
@@ -284,9 +290,9 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	p := m.preview
 	if p.to.Id != 0 {
 		busy := m.phase == migrationRunning
-		text := "按话数对上 " + strconv.Itoa(p.chapters.Matched) + " 话。"
+		text := locales.In(c.Locale()).MigrationUiMatched(p.chapters.Matched)
 		if p.chapters.Matched < len(p.from.chapters) {
-			text += "旧的有些话在新图源里找不到，它们的已读和书签带不过去。"
+			text += locales.In(c.Locale()).MigrationUiUnmatchedHint()
 		}
 		ui.Text(c, text).FontSize(fontBody).LineHeight(1.5).Wrap().Margin(10, 8, 0, 8)
 		o := &s.options
@@ -296,23 +302,23 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		}
 		var items []item
 		if n := len(p.chapters.Read); n > 0 {
-			items = append(items, item{"已读 " + strconv.Itoa(n) + " 话", &o.read})
+			items = append(items, item{locales.In(c.Locale()).MigrationUiReadCount(n), &o.read})
 		}
 		if n := len(p.chapters.Bookmarked); n > 0 {
-			items = append(items, item{"书签 " + strconv.Itoa(n) + " 话", &o.bookmarks})
+			items = append(items, item{locales.In(c.Locale()).MigrationUiBookmarkCount(n), &o.bookmarks})
 		}
 		// 搁置分类不展示为可选项，迁移时固定保留（同网页版）。
 		if n := len(p.categories); n > 0 {
-			items = append(items, item{"分类 " + strconv.Itoa(n) + " 个", &o.categories})
+			items = append(items, item{locales.In(c.Locale()).MigrationUiCategoryCount(n), &o.categories})
 		}
 		if p.tracks > 0 {
-			items = append(items, item{"追踪 " + strconv.Itoa(p.tracks) + " 条", &o.tracks})
+			items = append(items, item{locales.In(c.Locale()).MigrationUiTrackCount(p.tracks), &o.tracks})
 		}
 		if p.later {
-			items = append(items, item{"稍后看", &o.later})
+			items = append(items, item{locales.In(c.Locale()).MigrationUiReadLater(), &o.later})
 		}
 		if p.favorite {
-			items = append(items, item{"特别关心", &o.favorite})
+			items = append(items, item{locales.In(c.Locale()).MigrationUiFavorite(), &o.favorite})
 		}
 		group := func(title string, body func()) {
 			ui.Column(c).Gap(8).Padding(16, 8, 0).Children(func() {
@@ -321,7 +327,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			})
 		}
 		if len(items) > 0 {
-			group("一起带过去", func() {
+			group(locales.In(c.Locale()).MigrationUiTransfer(), func() {
 				ui.Row(c).Gap(6).Wrap().Children(func() {
 					for i, it := range items {
 						if b := chip(c.Key(i), it.label, *it.on).Disabled(busy); b.Clicked() && !busy {
@@ -331,19 +337,19 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 				})
 			})
 		}
-		group("旧的那部", func() {
+		group(locales.In(c.Locale()).MigrationUiOriginal(), func() {
 			keep := 0
 			if o.keepOld {
 				keep = 1
 			}
-			if capsuleTabs(c.Key("mig-old"), &keep, "移出书库", "两部都留着").Label("旧的那部").AlignSelf(ui.Start).Disabled(busy).Changed() && !busy {
+			if capsuleTabs(c.Key("mig-old"), &keep, locales.In(c.Locale()).MigrationUiRemove(), locales.In(c.Locale()).MigrationUiKeepBoth()).Label(locales.In(c.Locale()).MigrationUiOriginal()).AlignSelf(ui.Start).Disabled(busy).Changed() && !busy {
 				o.keepOld = keep == 1
 				if o.keepOld {
 					o.deleteDownloads = false
 				}
 			}
 			if n := len(p.downloaded); n > 0 && !o.keepOld {
-				label := "同时删掉旧图源的 " + strconv.Itoa(n) + " 话下载"
+				label := locales.In(c.Locale()).MigrationUiDeleteDownloads(n)
 				if chip(c.Key("mig-dl"), label, o.deleteDownloads).AlignSelf(ui.Start).Disabled(busy).Clicked() && !busy {
 					o.deleteDownloads = !o.deleteDownloads
 				}
@@ -354,64 +360,65 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 }
 
 func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationState) {
+	msg := locales.In(c.Locale())
 	t := c.Theme()
 	switch m.phase {
 	case migrationRunning:
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
 			ui.Spinner(c).Size(14, 14)
-			step := m.step
-			if step == "" {
-				step = "正在迁移"
+			step := msg.MigrationUiInProgress()
+			if m.step != nil {
+				step = m.step(msg)
 			}
 			ui.Text(c, step+"…").FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, "关掉面板也会在后台做完").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, locales.In(c.Locale()).MigrationUiKeepsRunning()).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 		})
 	case migrationDone:
 		ui.Column(c).Gap(6).Padding(18, 8, 0).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconCheck).Size(14, 14)
-				msg := "迁移完成，旧的那部已移出书库"
+				msg := locales.In(c.Locale()).MigrationUiDone()
 				if m.options.keepOld {
-					msg = "已复制到「" + s.to.sourceName + "」这一部，旧的那部还在书库"
+					msg = locales.In(c.Locale()).MigrationUiCopied(s.to.sourceName)
 				}
 				ui.Text(c, msg).FontSize(fontBody).FontWeight(600).Wrap()
 			})
 			for _, w := range m.warnings {
-				ui.Text(c, w).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, w(msg)).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	case migrationFailed:
 		ui.Column(c).Gap(4).Padding(18, 8, 0).Children(func() {
-			ui.Text(c, m.message).FontSize(fontBody).TextColor(t.Danger).Wrap()
-			hint := "已经做完的部分不会重复做，重试只接着做没完成的。"
-			if m.refreshError != "" {
-				hint = "先重读一次，看旧的那部到底移出了没有，再决定要不要重试。"
+			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(t.Danger).Wrap()
+			hint := locales.In(c.Locale()).MigrationUiResumeHint()
+			if m.refreshError != nil {
+				hint = locales.In(c.Locale()).MigrationUiVerifyHint()
 			}
 			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 			for _, w := range m.warnings {
-				ui.Text(c, w).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, w(msg)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	case migrationReady:
-		if m.message != "" {
-			ui.Text(c, m.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
+		if m.message != nil {
+			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
 		}
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
 		ui.Spacer(c)
 		running := m.phase == migrationRunning
 		if m.phase == migrationDone {
-			softPill(c, "关闭").OnClick(a.closeMigrationSheet)
+			softPill(c, locales.In(c.Locale()).CommonClose()).OnClick(a.closeMigrationSheet)
 		} else {
-			softPill(c, "取消").Disabled(running).OnClick(a.closeMigrationSheet)
+			softPill(c, locales.In(c.Locale()).CommonCancel()).Disabled(running).OnClick(a.closeMigrationSheet)
 		}
-		label, off := "迁移", m.phase == migrationLoading
+		label, off := locales.In(c.Locale()).MigrationUiStart(), m.phase == migrationLoading
 		do := func() { a.confirmMigration(m, s.options) }
 		switch m.phase {
 		case migrationRunning:
-			label, off = "正在迁移…", true
+			label, off = locales.In(c.Locale()).MigrationUiWorking(), true
 		case migrationDone:
-			label = "打开新的这部"
+			label = locales.In(c.Locale()).MigrationUiOpenTarget()
 			do = func() {
 				to := s.to
 				a.closeMigrationSheet()
@@ -419,10 +426,10 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 				a.openDetailFrom(to, a.section)
 			}
 		case migrationFailed:
-			label = "重试"
+			label = locales.In(c.Locale()).CommonRetry()
 			do = func() { a.pickMigrationTarget(s, s.to) }
-			if m.refreshError != "" {
-				label = "重读结果"
+			if m.refreshError != nil {
+				label = locales.In(c.Locale()).MigrationUiReloadResult()
 				do = func() { a.refreshMigration(m) }
 			}
 		}

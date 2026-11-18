@@ -14,6 +14,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,7 +28,7 @@ func downloadHarness(t *testing.T) *harness {
 }
 
 func downloadRowLabel(d apitest.Download) string {
-	state := map[string]string{"ERROR": "失败", "DOWNLOADING": "下载中", "QUEUED": "排队", "FINISHED": "已下完"}[d.State]
+	state := downloadStateLabel(locales.In("zh-Hans"), api.DownloadState(d.State))
 	return apitest.FakeManga(d.Manga).Title + " 第 " + itoa(d.Chapter%1000) + " 话，" + state + "。按菜单键查看更多操作"
 }
 
@@ -285,14 +286,14 @@ func TestDownloadMutationFailuresAreVisibleAndRetryable(t *testing.T) {
 			h.fake.FailDownload(tc.op, 1)
 			h.a.runDownload(tc.cmd)
 			h.until("可重试错误", func() bool { return h.tt.HasText("重试下载操作") })
-			if !strings.Contains(strings.Join(h.tt.Texts(), " "), tc.cmd.label()+"失败") {
+			if !strings.Contains(strings.Join(h.tt.Texts(), " "), tc.cmd.label(locales.In("zh-Hans"))+"失败") {
 				t.Fatal("错误不可见")
 			}
 			if !slices.Equal(queueIDs(h.fake.DownloadQueue()), before) {
 				t.Fatal("失败改动了队列")
 			}
 			h.click("重试下载操作")
-			waitDownload(h, tc.cmd.label()+"完成")
+			waitDownload(h, tc.cmd.label(locales.In("zh-Hans"))+"完成")
 			if h.fake.Requests(tc.op) != 2 {
 				t.Fatal("没有重新发出目标操作")
 			}
@@ -366,7 +367,7 @@ func TestDownloadCancelledCommandDoesNotWrite(t *testing.T) {
 	h := downloadHarness(t)
 	ctx, cancel := context.WithCancel(h.a.sessionCtx)
 	cancel()
-	_, _, err := executeDownload(ctx, h.a.session, downloadCommand{kind: downloadRetry, ids: []int{1002}})
+	_, _, err := executeDownload(ctx, h.a.session, downloadCommand{kind: downloadRetry, ids: []int{1002}}, h.a.messages())
 	if err == nil || h.fake.Requests("DequeueDownloads") != 0 || h.fake.Requests("EnqueueDownloads") != 0 {
 		t.Fatal("已取消的会话仍然写入队列")
 	}

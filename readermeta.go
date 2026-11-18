@@ -1,7 +1,7 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -216,7 +216,7 @@ func (a *app) sendLayout(id int) {
 			}
 			for k, v := range sent {
 				if got[k] != v {
-					err = fmt.Errorf("服务端没有确认")
+					err = errors.New(a.messages().ReaderServerUnconfirmed())
 				}
 			}
 		}
@@ -229,7 +229,7 @@ func (a *app) sendLayout(id int) {
 			if err != nil {
 				// 不退回界面：阅读器里照新的看，下次打开按服务端存着的来
 				if r := a.reader; r != nil && r.d.m.id == id {
-					r.notice = "这部作品的阅读方式没存到服务端：" + err.Error()
+					r.notice = a.messages().ReaderLayoutSaveFailed(err.Error())
 				}
 			}
 			a.sendLayout(id)

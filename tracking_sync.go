@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type trackingChapter struct {
@@ -75,7 +76,7 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 	if kind == trackPush {
 		chapters, err := api.TrackingChapters(ctx, trackingClient{s}, mangaID)
 		if err == nil && chapters.Chapters.Nodes == nil {
-			err = errors.New("服务端未返回章节列表")
+			err = catalogError(locales.Messages.TrackingErrorMissingChapters)
 		}
 		if err != nil {
 			out.err = err
@@ -97,7 +98,7 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 			r, err := api.UpdateTrack(ctx, trackingClient{s}, api.UpdateTrackInput{RecordId: record.Id, LastChapterRead: &read})
 			if err == nil {
 				if r.UpdateTrack.TrackRecord == nil {
-					err = errors.New("服务端未确认推送结果，请重新载入")
+					err = catalogError(locales.Messages.TrackingErrorPushUnconfirmed)
 				} else {
 					err = out.accept(r.UpdateTrack.TrackRecord.TrackRecordFields, mangaID, record.TrackerId, record.Id, "")
 				}
@@ -129,7 +130,7 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 		if fresh && remote > 0 && ctx.Err() == nil {
 			r, err := api.TrackingChapters(ctx, trackingClient{s}, mangaID)
 			if err == nil && r.Chapters.Nodes == nil {
-				err = errors.New("服务端未返回章节列表")
+				err = catalogError(locales.Messages.TrackingErrorMissingChapters)
 			}
 			if err == nil {
 				var ids []int
@@ -167,12 +168,12 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 
 func confirmedTrackChapters(r *api.MarkChaptersResponse, mangaID int, ids []int) error {
 	if r == nil || r.UpdateChapters == nil || len(r.UpdateChapters.Chapters) != len(ids) {
-		return errors.New("服务端未确认全部本地已读标记，请重新载入章节")
+		return catalogError(locales.Messages.TrackingErrorPullUnconfirmed)
 	}
 	seen := map[int]bool{}
 	for _, ch := range r.UpdateChapters.Chapters {
 		if !slices.Contains(ids, ch.Id) || seen[ch.Id] || ch.Manga.Id != mangaID || !ch.User.IsRead {
-			return errors.New("服务端返回的本地已读标记不匹配，请重新载入章节")
+			return catalogError(locales.Messages.TrackingErrorPullMismatch)
 		}
 		seen[ch.Id] = true
 	}
@@ -192,12 +193,12 @@ func (a *app) syncTrackProgressMany(ids []int) {
 	a.later(func() func() {
 		r, err := api.TrackedMangaIds(ctx, trackingClient{s}, ids)
 		if err == nil && r.TrackRecords.Nodes == nil {
-			err = errors.New("服务端未返回绑定列表")
+			err = catalogError(locales.Messages.TrackingErrorMissingBindings)
 		}
 		return func() {
 			t.discovering--
 			if err != nil {
-				t.message = "自动同步没完成：" + err.Error()
+				t.message = a.messages().TrackingAutoSyncError(errorDetail(a.messages(), err))
 			} else {
 				seen := map[int]bool{}
 				for _, record := range r.TrackRecords.Nodes {

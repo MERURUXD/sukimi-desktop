@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"math"
 	"slices"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type trackCommandKind int
@@ -62,7 +62,7 @@ func (a *app) nextTrackCommand(id int) {
 	command := m.queue[0]
 	if command.kind == trackPull && !a.startLibraryWrite() {
 		m.queue = m.queue[1:]
-		m.result = trackingResult{message: "正在保存本地进度，请稍后再同步"}
+		m.result = trackingResult{message: a.messages().TrackingProgressBusy()}
 		a.nextTrackCommand(id)
 		return
 	}
@@ -84,7 +84,7 @@ func (a *app) nextTrackCommand(id int) {
 			}
 			m.result = trackingResult{changed: result.changed}
 			if result.err != nil {
-				m.result.message = "追踪操作未全部完成：" + result.err.Error()
+				m.result.message = a.messages().TrackingCommandFailed(errorDetail(a.messages(), result.err))
 			}
 			if command.kind == trackPull {
 				a.libraryWriting = false
@@ -111,7 +111,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 	if !trackersLoaded {
 		r, err := api.Trackers(ctx, trackingClient{s})
 		if err == nil && r.Trackers.Nodes == nil {
-			err = errors.New("服务端未返回追踪网站列表")
+			err = catalogError(locales.Messages.TrackingErrorMissingTrackerList)
 		}
 		if err != nil {
 			out.err = err
@@ -126,7 +126,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 	if !loaded || command.kind == trackPull {
 		r, err := api.MangaTracks(ctx, trackingClient{s}, mangaID)
 		if err == nil && (r.Manga.Id != mangaID || r.Manga.TrackRecords.Nodes == nil) {
-			err = errors.New("服务端未返回绑定记录列表")
+			err = catalogError(locales.Messages.TrackingErrorMissingRecords)
 		}
 		if err != nil {
 			out.err = err
@@ -145,7 +145,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 	if command.kind != trackBind {
 		index := slices.IndexFunc(out.records, func(r api.TrackRecordFields) bool { return r.Id == command.recordID })
 		if index < 0 {
-			out.err = errors.New("绑定记录已变更，请重新载入")
+			out.err = catalogError(locales.Messages.TrackingErrorRecordChanged)
 			return out
 		}
 		record = out.records[index]
@@ -163,11 +163,11 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 	switch command.kind {
 	case trackBind:
 		if strings.TrimSpace(command.remoteID) == "" {
-			out.err = errors.New("追踪条目编号不能为空")
+			out.err = catalogError(locales.Messages.TrackingErrorMissingRemoteID)
 			break
 		}
 		if command.private != nil && !tracker.SupportsPrivateTracking {
-			out.err = errors.New("该网站不支持私密追踪")
+			out.err = catalogError(locales.Messages.TrackingErrorPrivateUnsupported)
 			break
 		}
 		matched := false
@@ -183,7 +183,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 			}
 			r, err := api.SearchTracker(ctx, trackingClient{s}, tracker.Id, q)
 			if err == nil && r.SearchTracker.TrackSearches == nil {
-				err = errors.New("服务端未返回搜索结果列表")
+				err = catalogError(locales.Messages.TrackingErrorMissingSearchResults)
 			}
 			if err != nil {
 				out.err = err
@@ -200,7 +200,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 			break
 		}
 		if !matched {
-			out.err = errors.New("服务端搜索未找到目标条目，请换关键词后重试")
+			out.err = catalogError(locales.Messages.TrackingErrorMissingRemoteEntry)
 			break
 		}
 		if out.err = ctx.Err(); out.err != nil {
@@ -221,7 +221,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 		out.err = err
 		if err == nil {
 			if r.UpdateTrack.TrackRecord == nil {
-				out.err = errors.New("服务端未确认追踪修改，请重新载入")
+				out.err = catalogError(locales.Messages.TrackingErrorUpdateUnconfirmed)
 			} else {
 				out.err = out.accept(r.UpdateTrack.TrackRecord.TrackRecordFields, mangaID, tracker.Id, record.Id, "")
 			}
@@ -234,7 +234,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 		}
 	case trackUnbind:
 		if command.deleteRemote && !tracker.SupportsTrackDeletion {
-			out.err = errors.New("该网站不支持删除远端记录")
+			out.err = catalogError(locales.Messages.TrackingErrorRemoteDeleteUnsupported)
 			break
 		}
 		var deleteRemote *bool
@@ -244,7 +244,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 		r, err := api.UnbindTrack(ctx, trackingClient{s}, record.Id, deleteRemote)
 		out.err = err
 		if err == nil && r.UnbindTrack.TrackRecord != nil && r.UnbindTrack.TrackRecord.Id != record.Id {
-			out.err = errors.New("服务端未确认解除指定绑定，请重新载入")
+			out.err = catalogError(locales.Messages.TrackingErrorUnlinkUnconfirmed)
 		}
 		if out.err == nil {
 			out.records = slices.DeleteFunc(out.records, func(r api.TrackRecordFields) bool { return r.Id == record.Id })
@@ -259,7 +259,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 
 func (out *trackCommandResult) accept(r api.TrackRecordFields, mangaID, trackerID, recordID int, remoteID string) error {
 	if r.Id <= 0 || r.MangaId != mangaID || r.TrackerId != trackerID || recordID > 0 && r.Id != recordID || remoteID != "" && r.RemoteId != remoteID {
-		return errors.New("服务端未确认绑定记录，请重新载入")
+		return catalogError(locales.Messages.TrackingErrorLinkUnconfirmed)
 	}
 	i := slices.IndexFunc(out.records, func(old api.TrackRecordFields) bool { return old.Id == r.Id || old.TrackerId == r.TrackerId })
 	if i < 0 {
@@ -277,7 +277,7 @@ func (out *trackCommandResult) recover(ctx context.Context, s *api.Session, mang
 	}
 	r, err := api.MangaTracks(ctx, trackingClient{s}, mangaID)
 	if err == nil && (r.Manga.Id != mangaID || r.Manga.TrackRecords.Nodes == nil) {
-		err = errors.New("服务端未返回绑定记录列表")
+		err = catalogError(locales.Messages.TrackingErrorMissingRecords)
 	}
 	if err != nil {
 		out.loaded = false
@@ -302,25 +302,25 @@ func (c trackingClient) MakeRequest(ctx context.Context, request *graphql.Reques
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return errors.New("服务端未返回有效追踪结果")
+		return catalogError(locales.Messages.TrackingErrorInvalidRemoteResult)
 	}
 	if len(fields) == 0 {
-		return errors.New("服务端未确认追踪操作")
+		return catalogError(locales.Messages.TrackingErrorActionUnconfirmed)
 	}
 	for _, value := range fields {
 		if string(value) == "null" {
-			return errors.New("服务端未确认追踪操作")
+			return catalogError(locales.Messages.TrackingErrorActionUnconfirmed)
 		}
 	}
 	mutationFields := map[string]string{"BindTrack": "bindTrack", "UpdateTrack": "updateTrack", "FetchTrack": "fetchTrack", "UnbindTrack": "unbindTrack"}
 	if field := mutationFields[request.OpName]; field != "" {
 		var payload map[string]json.RawMessage
 		if err := json.Unmarshal(fields[field], &payload); err != nil {
-			return errors.New("服务端未确认追踪操作")
+			return catalogError(locales.Messages.TrackingErrorActionUnconfirmed)
 		}
 		record, present := payload["trackRecord"]
 		if !present || request.OpName != "UnbindTrack" && string(record) == "null" {
-			return errors.New("服务端未确认追踪记录")
+			return catalogError(locales.Messages.TrackingErrorRecordUnconfirmed)
 		}
 	}
 	return json.Unmarshal(raw, response.Data)
@@ -329,29 +329,29 @@ func (c trackingClient) MakeRequest(ctx context.Context, request *graphql.Reques
 func validateTrackPatch(t api.TrackerFields, r api.TrackRecordFields, p trackPatch) (api.UpdateTrackInput, error) {
 	input := api.UpdateTrackInput{RecordId: r.Id, Status: p.status, ScoreString: p.score, Private: p.private, StartDate: p.startDate, FinishDate: p.finishDate}
 	if p.status != nil && !slices.ContainsFunc(t.Statuses, func(s api.TrackerFieldsStatusesTrackStatusType) bool { return s.Value == *p.status }) {
-		return input, errors.New("该网站不支持所选状态")
+		return input, catalogError(locales.Messages.TrackingErrorUnsupportedStatus)
 	}
 	if p.score != nil && !slices.Contains(t.Scores, *p.score) {
-		return input, errors.New("评分不在网站提供的档位中")
+		return input, catalogError(locales.Messages.TrackingErrorInvalidScore)
 	}
 	if p.private != nil && !t.SupportsPrivateTracking {
-		return input, errors.New("该网站不支持私密追踪")
+		return input, catalogError(locales.Messages.TrackingErrorPrivateUnsupported)
 	}
 	if (p.startDate != nil || p.finishDate != nil) && !t.SupportsReadingDates {
-		return input, errors.New("该网站不支持阅读日期")
+		return input, catalogError(locales.Messages.TrackingErrorDatesUnsupported)
 	}
 	for _, date := range []*string{p.startDate, p.finishDate} {
 		if date != nil {
 			n, err := strconv.ParseInt(*date, 10, 64)
 			if err != nil || n < 0 || n > 8640000000000000 {
-				return input, errors.New("阅读日期必须是有效的毫秒时间戳")
+				return input, catalogError(locales.Messages.TrackingErrorInvalidDate)
 			}
 		}
 	}
 	if p.lastChapterRead != nil {
 		n := *p.lastChapterRead
 		if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
-			return input, errors.New("阅读进度必须是非负有限数")
+			return input, catalogError(locales.Messages.TrackingErrorInvalidProgress)
 		}
 		if r.TotalChapters > 0 {
 			n = math.Min(n, float64(r.TotalChapters))

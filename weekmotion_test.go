@@ -31,7 +31,7 @@ func weekMotionHarness(t *testing.T, reduce bool) (*harness, string) {
 	}
 	h.hideRedElsewhere()
 	h.connect()
-	d := today().Name
+	d := testDayName(today(), 0)
 	h.until("这一周", func() bool {
 		return h.weekLoaded() && h.tt.HasText("这一周分组") && h.tt.HasText("阅读统计分组")
 	})
@@ -195,7 +195,7 @@ func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
 func TestWeekTrayCloseFliesBack(t *testing.T) {
 	heavyTest(t)
 	h, cell := weekMotionHarness(t, false)
-	d := today().Name
+	d := testDayName(today(), 0)
 	stack, _ := h.redBox()
 	h.click(cell + "点开看全部")
 	h.tt.Advance(time.Second)
@@ -247,7 +247,7 @@ func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
 			if !ok {
 				t.Fatal("叠放里没有第三张封面")
 			}
-			cell := strings.TrimSuffix(h.cellLabel(today().Name+" 更新："), "点开看全部")
+			cell := strings.TrimSuffix(h.cellLabel(testDayName(today(), 0)+" 更新："), "点开看全部")
 			h.click(cell + "点开看全部")
 			h.tt.Advance(time.Second)
 			button := "收起"
@@ -277,7 +277,7 @@ func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
 
 func TestWeekTrayReduceMotionIsInstant(t *testing.T) {
 	h, cell := weekMotionHarness(t, true)
-	d := today().Name
+	d := testDayName(today(), 0)
 	stack, _ := h.redBox()
 	closedY := h.statsY()
 	h.click(cell + "点开看全部")
