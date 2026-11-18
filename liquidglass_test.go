@@ -133,7 +133,8 @@ func colorGap(a, b color.RGBA) int {
 	return max(d(a.R, b.R), d(a.G, b.G), d(a.B, b.B))
 }
 
-func TestGlassSolidIsSurface(t *testing.T) {
+// 实底不透出背后；面板同首页卡片，按钮和面板、页面都分得开。
+func TestGlassSolidIsOpaqueCard(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	box := ui.Rect{X: 40, Y: 40, W: 160, H: 100}
 	backs := map[string]func(c *ui.Context){"黑底": flatBack(ui.RGB(0, 0, 0)), "白底": flatBack(ui.RGB(255, 255, 255)), "条纹": stripeBack}
@@ -142,12 +143,22 @@ func TestGlassSolidIsSurface(t *testing.T) {
 		if dark {
 			th = ui.DarkTheme()
 		}
-		s := th.Surface
+		s := homeCardColor(th)
 		want := color.RGBA{s.R, s.G, s.B, 255}
+		var button color.RGBA
 		for name, back := range backs {
 			if got := pixelAt(renderGlass(dark, back, liquid{}, box), 120, 90); got != want {
-				t.Errorf("深色 %v，%s：实底画成 %v，应是界面底色 %v", dark, name, got, want)
+				t.Errorf("深色 %v，%s：实底面板画成 %v，应是卡片底色 %v", dark, name, got, want)
 			}
+			b := pixelAt(renderGlass(dark, back, liquid{interactive: true}, box), 120, 90)
+			if button != (color.RGBA{}) && b != button {
+				t.Errorf("深色 %v，%s：实底按钮透出了背后，%v 与 %v 不同", dark, name, b, button)
+			}
+			button = b
+		}
+		page := color.RGBA{th.Background.R, th.Background.G, th.Background.B, 255}
+		if colorGap(button, want) < 8 || colorGap(button, page) < 6 {
+			t.Errorf("深色 %v：实底按钮 %v 和面板 %v、页面 %v 分不开", dark, button, want, page)
 		}
 	}
 }

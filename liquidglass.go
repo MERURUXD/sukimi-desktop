@@ -57,11 +57,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	style := glassStyleNow
 	switch {
 	case style == glassSolid || p.Preferences().ReduceTransparency:
-		c := p.Theme().Surface
-		if g.tint.A > 0 {
-			c = c.Mix(g.tint, float32(g.tint.A)/255*0.88)
-		}
-		p.FillRadii(box, radii, c)
+		paintSolid(p, box, radii, g.interactive, g.tint)
 	case style == glassMygo:
 		// 不传 Interactive：按下外扩上面已做；悬停高亮边随之没有
 		glass.Glass{Tint: g.tint}.PaintMaterial(p, box, radii)
@@ -84,6 +80,18 @@ func (g liquid) String() string {
 		s += " interactive"
 	}
 	return s
+}
+
+// 实底面板同首页卡片，比页面亮一档；按钮再叠一层分段控件的灰，放在页面上和实底条上都分得开，且始终不透明。
+func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color) {
+	t := p.Theme()
+	p.FillRadii(box, radii, homeCardColor(t))
+	if interactive {
+		p.FillRadii(box, radii, fillColor(t))
+	}
+	if tint.A > 0 {
+		p.FillRadii(box, radii, tint)
+	}
 }
 
 const glassPad = 1

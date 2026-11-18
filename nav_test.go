@@ -172,7 +172,7 @@ func TestStickyBarGlassFadesWithStick(t *testing.T) {
 		k := img.Bounds().Dx() / 1280
 		return img.RGBAAt(int(r.X+r.W/2)*k, int(r.Y+r.H/2-barH/2+2)*k)
 	}
-	page, surface := lightTheme.Background, lightTheme.Surface
+	page, surface := lightTheme.Background, homeCardColor(lightTheme)
 	if got := inGroup(); got != (color.RGBA{page.R, page.G, page.B, 255}) {
 		t.Errorf("没吸住时控件行底下是 %v，应透出页面底色 %v", got, page)
 	}

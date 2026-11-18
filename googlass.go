@@ -31,8 +31,7 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	style := glassStyleNow
 	switch {
 	case style == glassSolid || p.Preferences().ReduceTransparency:
-		c := p.Theme().Surface
-		apart(func(r ui.Rect, radii [4]float32) { p.FillRadii(r, radii, c) })
+		apart(func(r ui.Rect, radii [4]float32) { paintSolid(p, r, radii, false, ui.Color{}) })
 	case style == glassMygo:
 		apart(func(r ui.Rect, radii [4]float32) { glass.Glass{}.PaintMaterial(p, r, radii) })
 	case !p.Accelerated() && !glassShaderOnCPU:
