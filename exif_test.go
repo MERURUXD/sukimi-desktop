@@ -80,13 +80,20 @@ func TestOrientNRGBA(t *testing.T) {
 	}
 }
 
-// 开着滤镜时走标准库解码，也要按 EXIF 转正，宽高比按转正后的算。
+// 开着滤镜时走标准库解码，转正结果要和不开时的 mygo 解码一致，宽高比按转正后的算。
 func TestProcessPageHonorsExifOrientation(t *testing.T) {
-	shown, err := processPage(jpegWithOrientation(t, 40, 20, 6), pageLook{bright: 90})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shown.w != 20 || shown.h != 40 || shown.orig != 0.5 {
-		t.Errorf("转正后应是 20×40、宽高比 0.5，得到 %d×%d、%v", shown.w, shown.h, shown.orig)
+	for o := uint16(1); o <= 8; o++ {
+		data := jpegWithOrientation(t, 40, 20, o)
+		plain, err := processPage(data, pageLook{bright: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown, err := processPage(data, pageLook{bright: 90})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shown.w != plain.w || shown.h != plain.h || shown.orig != plain.orig {
+			t.Errorf("方向 %d：滤镜路径 %d×%d、%v，mygo 路径 %d×%d、%v", o, shown.w, shown.h, shown.orig, plain.w, plain.h, plain.orig)
+		}
 	}
 }
