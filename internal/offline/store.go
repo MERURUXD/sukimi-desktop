@@ -2,9 +2,13 @@
 //
 // 一台服务端一个目录（<根>/offline/<服务端地址的摘要>/），里面：
 //
-//	index.json        清单
-//	m<作品 id>/cover   封面原图
+//	pending.json            待回传的进度
+//	m<作品 id>/manga.json    这部作品的清单（全部章节和进度）
+//	m<作品 id>/cover         封面原图
 //	m<作品 id>/c<章节 id>/0000 …   一话的页图，按页序号命名
+//
+// 清单按作品分文件：读本机副本时每翻一页都要记进度，整份清单一起写在大书库上要十几毫秒，
+// 按作品写只写几十 KB。旧版的单个 index.json 在 Open 时拆开。
 //
 // 文件名只用 id 和序号，不用服务端给的路径。一话先写进 c<id>.tmp，页全到齐才改名、再记进清单，
 // 所以清单里有的话一定是整话；中途断了重来一遍就行。删除只碰这里自己建的 m<id>、c<id> 目录。
@@ -62,6 +66,7 @@ func (c Chapter) Saved() bool { return c.Pages > 0 }
 // Chapters 按来源顺序从旧到新。
 type Manga struct {
 	ID       int       `json:"id"`
+	Seq      int       `json:"seq"` // 进清单的先后，离线书架按它排
 	Title    string    `json:"title"`
 	Author   string    `json:"author,omitempty"`
 	LastRead int       `json:"lastRead,omitempty"`
@@ -94,24 +99,88 @@ func Dir(root, server string) string {
 	return filepath.Join(root, "offline", hex.EncodeToString(sum[:8]))
 }
 
+const (
+	legacyIndex = "index.json"
+	pendingFile = "pending.json"
+	mangaFile   = "manga.json"
+)
+
 // Open 在清单不存在时不创建目录，延后到首次写入时建立。
 func Open(root, server string) (*Store, error) {
 	if root == "" || server == "" {
 		return nil, ErrNoLocation
 	}
 	s := &Store{dir: Dir(root, server)}
-	b, err := os.ReadFile(filepath.Join(s.dir, "index.json"))
-	switch {
-	case err == nil:
-		if err := json.Unmarshal(b, &s.idx); err != nil {
-			return nil, &IndexDecodeError{cause: err}
-		}
-	case !errors.Is(err, os.ErrNotExist):
+	sweepTrash(s.dir)
+	if err := s.load(); err != nil {
 		return nil, err
 	}
 	s.reindex()
-	sweepTrash(s.dir)
 	return s, nil
+}
+
+func (s *Store) load() error {
+	b, err := os.ReadFile(filepath.Join(s.dir, legacyIndex))
+	switch {
+	case err == nil:
+		return s.split(b)
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	if err := readJSON(filepath.Join(s.dir, pendingFile), &s.idx.Pending); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, e := range entries {
+		var id int
+		if !e.IsDir() || strings.Contains(e.Name(), trashMark) {
+			continue
+		}
+		if _, err := fmt.Sscanf(e.Name(), "m%d", &id); err != nil || e.Name() != fmt.Sprintf("m%d", id) {
+			continue
+		}
+		m := &Manga{}
+		switch err := readJSON(filepath.Join(s.dir, e.Name(), mangaFile), m); {
+		case errors.Is(err, os.ErrNotExist):
+			continue // 只剩没存完的 c<id>.tmp，不算在清单里
+		case err != nil:
+			return err
+		}
+		s.idx.Mangas = append(s.idx.Mangas, m)
+	}
+	slices.SortFunc(s.idx.Mangas, func(a, b *Manga) int { return a.Seq - b.Seq })
+	return nil
+}
+
+// split 把旧版的单个 index.json 拆成按作品的文件，都写好了才删旧文件；中途失败下次 Open 重拆。
+func (s *Store) split(b []byte) error {
+	if err := json.Unmarshal(b, &s.idx); err != nil {
+		return &IndexDecodeError{cause: err}
+	}
+	for i, m := range s.idx.Mangas {
+		m.Seq = i + 1
+		if err := s.saveManga(m); err != nil {
+			return err
+		}
+	}
+	if err := s.savePending(); err != nil {
+		return err
+	}
+	return os.Remove(filepath.Join(s.dir, legacyIndex))
+}
+
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return &IndexDecodeError{cause: err}
+	}
+	return nil
 }
 
 func (s *Store) reindex() {
@@ -133,19 +202,27 @@ func (s *Store) chapterDir(manga, chapter int) string {
 
 func pageName(n int) string { return fmt.Sprintf("%04d", n) }
 
-func (s *Store) save() error {
-	b, err := json.Marshal(&s.idx)
+func writeJSON(path string, v any) error {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := filepath.Join(s.dir, "index.json.tmp")
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(s.dir, "index.json"))
+	return os.Rename(tmp, path)
+}
+
+func (s *Store) saveManga(m *Manga) error {
+	return writeJSON(filepath.Join(s.mangaDir(m.ID), mangaFile), m)
+}
+
+func (s *Store) savePending() error {
+	return writeJSON(filepath.Join(s.dir, pendingFile), s.idx.Pending)
 }
 
 func (s *Store) manga(id int) *Manga {
@@ -217,11 +294,16 @@ func (s *Store) PutManga(in Manga, now int64) error {
 		}
 	}
 	if old != nil {
+		next.Seq = old.Seq
 		*old = next
-	} else {
-		s.idx.Mangas = append(s.idx.Mangas, &next)
+		return s.saveManga(old)
 	}
-	return s.save()
+	for _, m := range s.idx.Mangas {
+		next.Seq = max(next.Seq, m.Seq)
+	}
+	next.Seq++
+	s.idx.Mangas = append(s.idx.Mangas, &next)
+	return s.saveManga(&next)
 }
 
 func further(a, b Chapter) bool {
@@ -245,7 +327,7 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 		return err
 	}
 	m.Cover = true
-	return s.save()
+	return s.saveManga(m)
 }
 
 func (s *Store) Cover(manga int) ([]byte, error) {
@@ -386,7 +468,7 @@ func (w *Writer) Commit(now int64) error {
 	s := w.s
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, c := s.chapter(w.chapter)
+	m, c := s.chapter(w.chapter)
 	if c == nil {
 		w.Abort()
 		return ErrChapterNotListed
@@ -403,7 +485,7 @@ func (w *Writer) Commit(now int64) error {
 		c.DoneAt = now
 	}
 	s.saved[c.ID] = w.manga
-	return s.save()
+	return s.saveManga(m)
 }
 
 func (s *Store) Delete(chapters ...int) error {
@@ -471,6 +553,7 @@ func sweepTrash(dir string) {
 
 func (s *Store) delete(chapters []int, trash *[]string) error {
 	var first error
+	changed := map[*Manga]bool{}
 	for _, id := range chapters {
 		m, c := s.chapter(id)
 		if c == nil || !c.Saved() {
@@ -482,6 +565,7 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 		}
 		c.Pages, c.Bytes, c.SavedAt, c.DoneAt = 0, 0, 0, 0
 		delete(s.saved, id)
+		changed[m] = true
 	}
 	s.idx.Mangas = slices.DeleteFunc(s.idx.Mangas, func(m *Manga) bool {
 		if slices.ContainsFunc(m.Chapters, Chapter.Saved) {
@@ -493,13 +577,17 @@ func (s *Store) delete(chapters []int, trash *[]string) error {
 				return false
 			}
 		}
+		// 整个目录连同 manga.json 一起改名，清单里就没有它了
 		if s.trash(s.mangaDir(m.ID), trash) != nil {
 			return false
 		}
+		delete(changed, m)
 		return true
 	})
-	if err := s.save(); err != nil && first == nil {
-		first = err
+	for m := range changed {
+		if err := s.saveManga(m); err != nil && first == nil {
+			first = err
+		}
 	}
 	return first
 }
@@ -529,8 +617,12 @@ func (s *Store) Record(p Progress, queue bool) error {
 		} else {
 			s.idx.Pending = append(s.idx.Pending, p)
 		}
+		// 先写待回传：只写上这一份时回传照样带着读到的页；只写上作品清单就会漏回传
+		if err := s.savePending(); err != nil {
+			return err
+		}
 	}
-	return s.save()
+	return s.saveManga(m)
 }
 
 func (s *Store) Pending() []Progress {
@@ -549,7 +641,10 @@ func (s *Store) Settle(p Progress) error {
 	}
 	s.idx.Pending = slices.Delete(s.idx.Pending, i, i+1)
 	var trash []string
-	err := s.delete(nil, &trash) // 顺手收掉只为等回传才留着的作品
+	err := s.savePending()
+	if err == nil {
+		err = s.delete(nil, &trash) // 顺手收掉只为等回传才留着的作品
+	}
 	s.mu.Unlock()
 	return errors.Join(err, removeTrash(trash))
 }

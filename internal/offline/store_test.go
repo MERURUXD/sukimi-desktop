@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -372,5 +373,87 @@ func TestStoreErrorsIdentifyFailedPreconditions(t *testing.T) {
 	}
 	if err := w.Commit(100); !errors.Is(err, ErrNoPages) || st.Has(71) {
 		t.Fatalf("空章节不能保存，得到 %v", err)
+	}
+}
+
+// 旧版整份 index.json 打开时拆成按作品的文件：已存的话、待回传进度和书架顺序都不丢，旧文件删掉。
+func TestOpenSplitsLegacyIndex(t *testing.T) {
+	root := t.TempDir()
+	dir := Dir(root, server)
+	legacy := index{
+		Mangas: []*Manga{
+			{ID: 9, Title: "后存的放前面", Chapters: []Chapter{{ID: 91, Order: 1, Pages: 1, Bytes: 1}}},
+			{ID: 7, Title: "雨巷", Chapters: []Chapter{{ID: 71, Order: 1, LastPage: 2}}},
+		},
+		Pending: []Progress{{Chapter: 71, Page: 2, At: 5}},
+	}
+	b, _ := json.Marshal(legacy)
+	if err := os.MkdirAll(filepath.Join(dir, "m9", "c91"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "m9", "c91", "0000"), []byte("p"), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, legacyIndex), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // 第二次打开读的是拆好的文件
+		s := open(t, root)
+		if !s.Has(91) || s.MangaOf(71) != 7 || len(s.Pending()) != 1 {
+			t.Fatal("拆清单丢了已存的话或待回传进度")
+		}
+		if p, _ := s.Page(91, 0); string(p) != "p" {
+			t.Fatal("拆清单后页图读不出")
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, legacyIndex)); !os.IsNotExist(err) {
+		t.Fatal("拆完旧清单没删")
+	}
+	s := open(t, root)
+	s.PutManga(Manga{ID: 3, Title: "最后存的", Chapters: []Chapter{{ID: 31, Order: 1}}}, 1)
+	saveChapter(t, s, 3, 31, "x")
+	var ids []int
+	for _, m := range open(t, root).Mangas() {
+		ids = append(ids, m.ID)
+	}
+	if !slices.Equal(ids, []int{9, 3}) {
+		t.Fatalf("书架顺序不是进清单的先后：%v", ids)
+	}
+}
+
+// 记进度只写这部作品的清单，重开后进度和待回传都在。
+func TestRecordPersistsPerManga(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	s.PutManga(work(), 1)
+	s.PutManga(Manga{ID: 9, Title: "另一部", Chapters: []Chapter{{ID: 91, Order: 1}}}, 1)
+	saveChapter(t, s, 7, 71, "a")
+	other := filepath.Join(s.mangaDir(9), mangaFile)
+	before, _ := os.ReadFile(other)
+	if err := s.Record(Progress{Chapter: 71, Page: 4, At: 9}, true); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(other); string(after) != string(before) {
+		t.Fatal("记一部作品的进度改写了别的作品的清单")
+	}
+	r := open(t, root)
+	if p := r.Pending(); len(p) != 1 || p[0].Page != 4 {
+		t.Fatalf("重开后待回传不对：%v", p)
+	}
+	for _, m := range r.Mangas() {
+		if m.ID == 7 && (m.Chapters[0].LastPage != 4 || m.LastRead != 71) {
+			t.Fatal("重开后进度没留住")
+		}
+	}
+}
+
+func TestBrokenMangaFileFailsOpen(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	s.PutManga(work(), 1)
+	if err := os.WriteFile(filepath.Join(s.mangaDir(7), mangaFile), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var index *IndexDecodeError
+	if _, err := Open(root, server); !errors.As(err, &index) {
+		t.Fatalf("作品清单坏了没报出来：%v", err)
 	}
 }
