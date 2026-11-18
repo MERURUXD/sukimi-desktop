@@ -23,7 +23,7 @@ func normalizeServer(s string) string {
 func (a *app) connect() {
 	addr := normalizeServer(a.server)
 	if addr == "" {
-		a.message = a.messages().AuthAddressRequired()
+		a.authProblem = locales.Messages.AuthAddressRequired
 		return
 	}
 	// 在离线书架上重连：书架原样留着，连上了（进主界面或登录页）才换掉；连不上还是它
@@ -51,18 +51,19 @@ func (a *app) connect() {
 		}
 		if old, _ := api.ServerTooOld(info.Version); old {
 			return func() {
-				a.busy, a.message = false, a.messages().AuthServerTooOld(info.Version, api.MinServerVersion)
+				a.busy = false
+				a.authProblem = func(m locales.Messages) string { return m.AuthServerTooOld(info.Version, api.MinServerVersion) }
 			}
 		}
 		if err != nil {
 			return func() {
-				a.busy, a.message = false, connectError(a.messages(), err)
+				a.busy, a.authProblem = false, connectProblem(err)
 				switch {
 				case errors.Is(err, api.ErrUnsupportedAuth):
 				case shelf != nil:
-					shelf.note, a.message = a.message, ""
+					shelf.note, a.authProblem = a.authProblem, nil
 				case away && local != nil && local.Count() > 0:
-					a.showOffline(local, a.message)
+					a.showOffline(local, a.authProblem)
 				}
 			}
 		}
@@ -88,7 +89,7 @@ func (a *app) connect() {
 			case errors.Is(err, api.ErrNoToken):
 				a.screen = screenLogin
 			default:
-				a.message = connectError(a.messages(), err)
+				a.authProblem = connectProblem(err)
 				if shelf != nil {
 					// 探测通了但会话没恢复：还留在书架上，书架按「没有会话」认离线
 					a.session, a.off = nil, shelf
@@ -98,11 +99,18 @@ func (a *app) connect() {
 	})
 }
 
-func connectError(m locales.Messages, err error) string {
+func connectProblem(err error) catalogError {
 	if errors.Is(err, api.ErrUnsupportedAuth) {
-		return m.AuthUnsupportedMethod()
+		return locales.Messages.AuthUnsupportedMethod
 	}
-	return m.AuthConnectFailed(err.Error())
+	return func(m locales.Messages) string { return m.AuthConnectFailed(errorDetail(m, err)) }
+}
+
+func (a *app) authMessage(m locales.Messages) string {
+	if a.authProblem != nil {
+		return a.authProblem(m)
+	}
+	return a.message
 }
 
 func (a *app) login() {
@@ -110,10 +118,10 @@ func (a *app) login() {
 	user, pw := strings.TrimSpace(a.username), a.password
 	a.password = ""
 	if user == "" || pw == "" {
-		a.message = a.messages().AuthCredentialsRequired()
+		a.authProblem = locales.Messages.AuthCredentialsRequired
 		return
 	}
-	a.busy, a.message = true, ""
+	a.busy, a.message, a.authProblem = true, "", nil
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		err := s.Login(ctx, user, pw)
@@ -123,11 +131,11 @@ func (a *app) login() {
 			case err == nil:
 				a.enterMain()
 			case errors.Is(err, api.ErrBadLogin):
-				a.message = a.messages().AuthBadCredentials()
+				a.authProblem = locales.Messages.AuthBadCredentials
 			case errors.Is(err, api.ErrUnsupportedAuth):
-				a.message = a.messages().AuthUnsupportedMethod()
+				a.authProblem = locales.Messages.AuthUnsupportedMethod
 			default:
-				a.message = a.messages().AuthLoginFailed(err.Error())
+				a.authProblem = func(m locales.Messages) string { return m.AuthLoginFailed(errorDetail(m, err)) }
 			}
 		}
 	})
@@ -139,7 +147,7 @@ func (a *app) expired(s *api.Session) {
 	}
 	a.resetSession()
 	m := a.messages()
-	a.screen, a.message = screenLogin, m.AuthExpired()
+	a.screen, a.message, a.authProblem = screenLogin, "", locales.Messages.AuthExpired
 	if a.shell.visible != nil && !a.shell.visible() && a.shell.notify != nil {
 		a.shell.notify(noticeExpired, m.AuthExpiredTitle(), m.AuthExpiredBody(), nil)
 	}
@@ -207,7 +215,7 @@ func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
 func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) {
 	t := c.Theme()
 	// 固定预留一行高度，错误信息出现时按钮不下跳
-	ui.Text(c, a.message).FontSize(fontBody).LineHeight(1.5).TextColor(t.Danger).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
+	ui.Text(c, a.authMessage(locales.In(c.Locale()))).FontSize(fontBody).LineHeight(1.5).TextColor(t.Danger).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
 	text := label
 	if a.busy {
 		text = busyLabel

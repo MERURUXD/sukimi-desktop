@@ -69,7 +69,7 @@ func (a coverActions) save(title, path string) {
 			return nil
 		}
 		if err != nil {
-			return a.notice(err.Error())
+			return a.notice(errorDetail(m, err))
 		}
 		var out bytes.Buffer
 		if ext == ".png" {
@@ -99,7 +99,7 @@ func (a coverActions) copy(services ui.Services, path string) {
 			return nil
 		}
 		if err != nil {
-			return a.notice(err.Error())
+			return a.notice(errorDetail(m, err))
 		}
 		var out bytes.Buffer
 		if err := png.Encode(&out, img); err != nil {

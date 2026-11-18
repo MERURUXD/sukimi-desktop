@@ -237,7 +237,7 @@ func (a *app) filterPanel(c *ui.Context) {
 				group(m.LibraryTags(), func() {
 					ui.Row(c).Gap(8).Wrap().Children(func() {
 						for _, tg := range tags {
-							if triChip(c, tg.Name, picks[tg.Name]).Clicked() {
+							if triChip(c, tg.Name, a.shelfTagLabel(m, tg.Name), picks[tg.Name]).Clicked() {
 								d.cycleTag(tg.Name)
 							}
 						}
@@ -305,11 +305,11 @@ func chip(c *ui.Context, label string, on bool) ui.Element {
 	return b
 }
 
-func triChip(c *ui.Context, label string, pick int) ui.Element {
+func triChip(c *ui.Context, key, label string, pick int) ui.Element {
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	state := []string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick]
-	b := ui.ButtonBase(c.Key("tri"+label)).Label(label+state).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
+	b := ui.ButtonBase(c.Key("tri"+key)).Label(label+state).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
 	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	if pick != 0 {
 		bg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
@@ -488,7 +488,7 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 			run: func() {
 				a.deleteMarks(marks.Later, ids, func(err error) {
 					if err != nil {
-						a.message = a.messages().LibraryMoveOutLaterFailed(err.Error())
+						a.message = a.messages().LibraryMoveOutLaterFailed(errorDetail(a.messages(), err))
 					}
 				})
 				a.togglePicking()

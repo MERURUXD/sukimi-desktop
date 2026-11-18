@@ -162,6 +162,78 @@
       }
     }
   },
+  "@errorAuthHTTPStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "@errorServerFileStatus": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "@errorTokenSave": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@homeAlsoReadingProgress": {
+    "placeholders": {
+      "next": {
+        "type": "String"
+      },
+      "chapter": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "@homeStatsLongestEmptyAria": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@homeStatsStreakAria": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@homeStatsWeekDoneAria": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@homeStatsWeekReadAria": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@homeStatsYearDoneAria": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@libraryAllTab": {
     "placeholders": {
       "count": {
@@ -502,6 +574,41 @@
   "@readerWidthPercent": {
     "placeholders": {
       "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "@trackingCountThousands": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "@trackingErrorBgmHTTP": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "@trackingErrorBgmRequest": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@trackingErrorBgmResponseRead": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@trackingRatingsShortCount": {
+    "placeholders": {
+      "count": {
         "type": "int"
       }
     }
@@ -869,6 +976,12 @@
   "downloadsStatusQueued": "{count, plural, other {# 话排队}}",
   "downloadsTitle": "下载",
   "downloadsViewDownloaded": "在书库查看已下载",
+  "errorAuthHTTPStatus": "服务端认证请求失败（HTTP {status}）",
+  "errorAuthResponse": "服务端认证请求失败",
+  "errorNoToken": "没有保存的登录令牌",
+  "errorServerFilePath": "服务端文件路径无效",
+  "errorServerFileStatus": "取 {path} 失败：{status}",
+  "errorTokenSave": "保存登录令牌失败：{detail}",
   "feedDetailsFor": "查看《{title}》的详情",
   "formatCalendarDay": "{date, date, ::MMMd}",
   "formatCalendarYearDay": "{date, date, ::yMMMd}",
@@ -909,6 +1022,7 @@
   "homeAddedAt": "{age}加的",
   "homeAllWidgetsAdded": "所有小组件都在首页上了",
   "homeAlsoReading": "也在读",
+  "homeAlsoReadingProgress": "{next, select, next {下一话 {chapter} · {age}} other {读到{chapter} · {age}}}",
   "homeBrowseSources": "浏览图源",
   "homeCaughtUpHint": "两周内读过、还没读完的会出现在这里",
   "homeCaughtUpTitle": "最近的都读完了",
@@ -997,7 +1111,6 @@
   "homeMoveLater": "往后挪",
   "homeNewChapters": "新章节 {count, number} 话",
   "homeNextChapter": "下一话",
-  "homeNextChapterLead": "下一话 ",
   "homeNextStyle": "下一个样式",
   "homeNoContent": "现在没有内容",
   "homeNotOpenedFor": "{duration}没看",
@@ -1010,7 +1123,6 @@
   "homeRandomNewBatch": "随机推荐换一批",
   "homeRandomNewBatchShort": "换一批",
   "homeRead": "已读",
-  "homeReadLead": "读到",
   "homeReadPage": "读到第 {page, number} 页",
   "homeReadPageOf": "读到第 {page, number} 页，共 {total, number} 页",
   "homeReadWorks": "读了 {count, number} 部",
@@ -1038,6 +1150,7 @@
   "homeStatsLoadFailed": "阅读统计载入失败：{detail}",
   "homeStatsLongest": "最长连续",
   "homeStatsLongestAria": "最长连续 {days, number} 天，在 {month}",
+  "homeStatsLongestEmptyAria": "最长连续 {count, number, ::group-off} 天",
   "homeStatsMonthAriaLess": "{month} {count, number} 话，比上月同期少 {delta, number} 话",
   "homeStatsMonthAriaMore": "{month} {count, number} 话，比上月同期多 {delta, number} 话",
   "homeStatsMonthAriaSame": "{month} {count, number} 话，与上月同期持平",
@@ -1050,13 +1163,17 @@
   "homeStatsRangeWeeks": "近 {count, number} 周",
   "homeStatsRangeYear": "近一年",
   "homeStatsStreak": "连续在读",
+  "homeStatsStreakAria": "连续在读 {count, number, ::group-off} 天",
   "homeStatsTodayPrefix": "今天 · ",
   "homeStatsTop": "近 30 天读得最多",
   "homeStatsTopTotal": "共 {count, number} 部",
   "homeStatsWeekDone": "本周读完",
+  "homeStatsWeekDoneAria": "本周读完 {count, number, ::group-off} 话",
   "homeStatsWeekRead": "本周读过",
+  "homeStatsWeekReadAria": "本周读过 {count, number, ::group-off} 部",
   "homeStatsWorkUnit": "{count, plural, other {部}}",
   "homeStatsYearDone": "今年读完",
+  "homeStatsYearDoneAria": "今年读完 {count, number, ::group-off} 话",
   "homeStatusCancelled": "已腰斩",
   "homeStatusCompleted": "已完结",
   "homeStatusLicensed": "已授权",
@@ -1197,6 +1314,8 @@
   "libraryEditCategoriesCount": "给 {count} 部改分类",
   "libraryEditTags": "编辑标签",
   "libraryEmpty": "书库里还没有作品",
+  "libraryErrorMissingMarks": "服务端未返回标记",
+  "libraryErrorNoMarkUser": "还没取得当前账号，无法保存标记",
   "libraryErrorSeparator": "；",
   "libraryExitSelection": "退出多选",
   "libraryExitSelectionShortcut": "退出多选（Esc）",
@@ -1229,6 +1348,26 @@
   "libraryFilterShelved": "已搁置",
   "libraryFilterStatus": "连载状态",
   "libraryFinished": "已读完",
+  "libraryGenreAction": "动作",
+  "libraryGenreAdventure": "冒险",
+  "libraryGenreBoysLove": "耽美",
+  "libraryGenreComedy": "喜剧",
+  "libraryGenreCooking": "美食",
+  "libraryGenreDrama": "剧情",
+  "libraryGenreFantasy": "奇幻",
+  "libraryGenreGirlsLove": "百合",
+  "libraryGenreHealing": "治愈",
+  "libraryGenreHistorical": "历史",
+  "libraryGenreHorror": "恐怖",
+  "libraryGenreIsekai": "异世界",
+  "libraryGenreMusic": "音乐",
+  "libraryGenreMystery": "悬疑",
+  "libraryGenrePsychological": "心理",
+  "libraryGenreRomance": "恋爱",
+  "libraryGenreSchoolLife": "校园",
+  "libraryGenreScienceFiction": "科幻",
+  "libraryGenreSliceOfLife": "日常",
+  "libraryGenreSports": "运动",
   "libraryHideNSFW": "隐藏 NSFW 内容",
   "libraryHideNSFWHint": "首页不显示，阅读统计照算；开关只存在这台电脑",
   "libraryHideSourceTag": "隐藏来源标签「{name}」",
@@ -1511,7 +1650,18 @@
   "offlineSavedChapterCount": "{count, plural, other {本机 # 话}}",
   "offlineShelfSummary": "连不上 {host}，这里是存在这台电脑上的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}。读到哪先记在本机，连上后传回服务端。",
   "offlineShelfTitle": "离线书架",
+  "offlineSizeGB": "{size} GB",
+  "offlineSizeMB": "{size} MB",
+  "offlineSizeUnderMB": "不到 1 MB",
   "offlineStorageFull": "本机离线空间到上限了，读完的也删光了；到设置 › 下载里调大上限，或删掉一些本机副本",
+  "offlineStoreChapterNotListed": "清单里没有这一话",
+  "offlineStoreChapterNotSaved": "这一话没有存到本机",
+  "offlineStoreEmptyPage": "页面是空的",
+  "offlineStoreIndexDecodeFailed": "离线清单读不出：{detail}",
+  "offlineStoreMangaNotListed": "清单里没有这部作品",
+  "offlineStoreMoveIntoSelf": "不能搬到离线目录自己里面",
+  "offlineStoreMoveTargetOccupied": "那个文件夹里已经有离线内容了",
+  "offlineStoreNoLocation": "没有离线保存位置",
   "offlineWorkLabel": "{title}，{count, plural, other {本机 # 话}}",
   "readerAutoCrop": "自动裁掉白边",
   "readerAutoNext": "读完自动进下一话",
@@ -1693,6 +1843,34 @@
   "settingsBackupDirectory": "备份目录",
   "settingsBackupDirectoryHint": "服务端电脑上的路径，留空用数据目录下的 backups",
   "settingsBackupDownload": "备份并下载",
+  "settingsBackupErrorChanged": "备份文件在校验后发生了变化",
+  "settingsBackupErrorConfirmation": "恢复备份前需要确认本次校验结果",
+  "settingsBackupErrorCrossOrigin": "备份地址不属于当前服务端",
+  "settingsBackupErrorDownloadFailed": "下载备份失败",
+  "settingsBackupErrorDownloadWrite": "写入备份文件失败",
+  "settingsBackupErrorEmpty": "备份文件为空",
+  "settingsBackupErrorInvalidPatch": "自动备份设置无效",
+  "settingsBackupErrorLegacyUserSwitch": "旧版服务端不支持恢复个人设置",
+  "settingsBackupErrorNoChanges": "没有要保存的自动备份设置",
+  "settingsBackupErrorNoSession": "备份功能需要已连接的会话",
+  "settingsBackupErrorNotConfirmed": "服务端未确认自动备份设置已保存",
+  "settingsBackupErrorPermission": "当前账号没有管理服务端设置的权限",
+  "settingsBackupErrorRequestFailed": "备份服务端请求失败",
+  "settingsBackupErrorResponseTooLarge": "备份服务端响应过大",
+  "settingsBackupErrorRestoreFailed": "开始恢复备份失败",
+  "settingsBackupErrorRestoreResult": "恢复任务响应不完整",
+  "settingsBackupErrorRestoreState": "服务端返回了未知的恢复状态",
+  "settingsBackupErrorRestoreStatus": "读取恢复进度失败",
+  "settingsBackupErrorSessionChanged": "连接会话已变化，请重新校验备份",
+  "settingsBackupErrorSettings": "读取自动备份设置失败",
+  "settingsBackupErrorSettingsAccess": "读取备份设置权限失败",
+  "settingsBackupErrorSettingsChanged": "备份设置权限或账号已变化，请重新载入",
+  "settingsBackupErrorTooLarge": "备份文件超过大小上限",
+  "settingsBackupErrorURL": "服务端返回的备份地址无效",
+  "settingsBackupErrorUploadFailed": "上传备份失败",
+  "settingsBackupErrorUploadUnauth": "登录已失效，请重新校验备份",
+  "settingsBackupErrorValidation": "校验备份失败",
+  "settingsBackupErrorValidationResult": "备份校验结果不完整",
   "settingsBackupFailed": "备份失败：{detail}",
   "settingsBackupFileFilter": "Tachiyomi 备份",
   "settingsBackupGenerating": "正在生成…",
@@ -1816,10 +1994,19 @@
   "settingsErrorSyncAccountChanged": "同步设置账号或权限已变化，请重新载入",
   "settingsErrorSyncEmpty": "没有要保存的同步设置",
   "settingsErrorSyncInvalid": "同步设置值无效",
+  "settingsErrorSyncKOConnect": "连接 KOReader 同步账号失败",
+  "settingsErrorSyncKODisconnect": "断开 KOReader 同步账号失败",
   "settingsErrorSyncKOIncomplete": "KOReader 同步账号信息不完整",
   "settingsErrorSyncKOLoad": "未能载入 KOReader 同步状态",
+  "settingsErrorSyncKOResponse": "KOReader 同步状态响应不完整",
   "settingsErrorSyncLastLoad": "未能载入上次同步状态",
   "settingsErrorSyncLoad": "未能载入同步设置",
+  "settingsErrorSyncSettingsAccountAccess": "同步设置的账号或权限不明确",
+  "settingsErrorSyncSettingsResponse": "同步设置响应不完整",
+  "settingsErrorSyncSettingsUnconfirmed": "服务端未确认同步设置已保存",
+  "settingsErrorSyncSettingsWrite": "保存同步设置失败",
+  "settingsErrorSyncTaskResponse": "同步任务响应不完整",
+  "settingsErrorSyncTaskStart": "启动同步失败",
   "settingsErrorWithDetail": "保存失败：{detail}",
   "settingsExtensionAddFailed": "添加扩展仓库失败：{detail}",
   "settingsExtensionAdded": "扩展仓库添加完成",
@@ -2114,7 +2301,6 @@
   "settingsSyncEnableHint": "通过自建的 SyncYomi 和 Mihon 等设备同步",
   "settingsSyncHistory": "同步阅读历史",
   "settingsSyncLastFailed": "上次同步失败：{detail}",
-  "settingsSyncLastFailedAt": "上次同步失败 · {date}",
   "settingsSyncLastSuccess": "上次同步：成功 · {date}",
   "settingsSyncManga": "同步漫画",
   "settingsSyncMerging": "正在合并",
@@ -2122,6 +2308,7 @@
   "settingsSyncNotEnabled": "服务端说同步没有开启",
   "settingsSyncNow": "立即同步",
   "settingsSyncRestoring": "正在写回书库",
+  "settingsSyncRetryFailure": "同步失败，请稍后重试",
   "settingsSyncServerAddress": "服务地址",
   "settingsSyncStarting": "已开始",
   "settingsSyncStartingFailed": "没能开始同步：{detail}",
@@ -2200,6 +2387,7 @@
   "trackingCommandFailed": "追踪操作未全部完成：{detail}",
   "trackingConfirmAndBind": "确认并绑定追踪",
   "trackingConfirmUnbind": "解除和 {service} 的绑定？",
+  "trackingCountThousands": "{count}k",
   "trackingCounter": "{chapter} 话",
   "trackingCounterTotal": "{chapter} / {total, number, ::group-off} 话",
   "trackingDateUnset": "未设置",
@@ -2212,6 +2400,15 @@
   "trackingDistribution": "Bangumi 站内评分分布",
   "trackingDistributionMine": "Bangumi 站内评分分布，你打了 {score, number} 分",
   "trackingErrorActionUnconfirmed": "服务端未确认追踪操作",
+  "trackingErrorBgmCache": "Bangumi 缓存读写失败",
+  "trackingErrorBgmHTTP": "Bangumi HTTP 状态 {status}",
+  "trackingErrorBgmInput": "Bangumi 输入无效",
+  "trackingErrorBgmMissing": "Bangumi 条目暂不可公开访问",
+  "trackingErrorBgmRateLimit": "Bangumi 请求被限流",
+  "trackingErrorBgmRequest": "Bangumi 请求失败: {detail}",
+  "trackingErrorBgmResponse": "Bangumi 响应无效",
+  "trackingErrorBgmResponseRead": "Bangumi 读取响应失败: {detail}",
+  "trackingErrorBgmResponseSize": "Bangumi 响应过大",
   "trackingErrorDatesUnsupported": "该网站不支持阅读日期",
   "trackingErrorInvalidDate": "阅读日期必须是有效的毫秒时间戳",
   "trackingErrorInvalidProgress": "阅读进度必须是非负有限数",
@@ -2269,6 +2466,7 @@
   "trackingRatingWord": "{rating, plural, =1 {不忍直视} =2 {很差} =3 {差} =4 {较差} =5 {不过不失} =6 {还行} =7 {推荐} =8 {力荐} =9 {神作} =10 {超神作} other {#}}",
   "trackingRatings": "{count, number, ::group-off} 人评分",
   "trackingRatingsShort": "{count} 人",
+  "trackingRatingsShortCount": "{count, number, ::group-off} 人",
   "trackingReadTo": "读到 {chapter} 话",
   "trackingReadToTotal": "读到 {chapter} / {total, number, ::group-off} 话",
   "trackingReadersByStatus": "{status} {count, number, ::group-off} 人",

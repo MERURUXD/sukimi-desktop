@@ -17,16 +17,16 @@ type backupView struct {
 	ctrl    *backupController
 	loading bool
 	loaded  bool
-	err     string
+	err     catalogError
 	snap    backupSettingsSnapshot
 	saving  string
 	failed  string
-	saveErr string
+	saveErr catalogError
 	retry   func()
 
 	creating bool
-	notice   string
-	problem  string
+	notice   func(locales.Messages) string
+	problem  catalogError
 
 	checking  bool
 	validated *api.ValidatedBackup
@@ -46,19 +46,20 @@ func (a *app) openBackupView() *backupView {
 }
 
 func (a *app) loadBackupView() {
-	m := a.messages()
 	s := a.backupView
 	if s == nil || s.loading || s.saving != "" {
 		return
 	}
-	s.loading, s.err = true, ""
+	s.loading, s.err = true, nil
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		snap, err := ctrl.loadSettings(ctx)
 		return func() {
 			s.loading = false
 			if err != nil {
-				s.err = m.SettingsErrorBackupSettingsLoad(err.Error())
+				s.err = func(m locales.Messages) string {
+					return m.SettingsErrorBackupSettingsLoad(backupErrorDetail(m, err))
+				}
 				return
 			}
 			s.snap, s.loaded = snap, true
@@ -67,19 +68,21 @@ func (a *app) loadBackupView() {
 }
 
 func (a *app) saveBackupSettings(group settingsGroup, p api.AutoBackupSettingsPatch) {
-	m := a.messages()
 	s := a.backupView
 	if s == nil || !s.loaded || s.saving != "" {
 		return
 	}
-	s.saving, s.failed, s.saveErr = string(group), "", ""
+	s.saving, s.failed, s.saveErr = string(group), "", nil
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		got, err := ctrl.saveSettings(ctx, access, p)
 		return func() {
 			s.saving = ""
 			if err != nil {
-				s.failed, s.saveErr = string(group), settingsSaveErrorMessage(m, err)
+				s.failed = string(group)
+				s.saveErr = func(m locales.Messages) string {
+					return m.SettingsSaveFailed(backupErrorDetail(m, err))
+				}
 				s.retry = func() { a.saveBackupSettings(group, p) }
 				return
 			}
@@ -112,7 +115,7 @@ func (a *app) createBackup() {
 	if s == nil || s.creating || s.checking || s.restoring {
 		return
 	}
-	s.creating, s.notice, s.problem = true, "", ""
+	s.creating, s.notice, s.problem = true, nil, nil
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.saveDialog()
 	a.later(func() func() {
 		path, err := dialog(mygo.SaveDialogOptions{
@@ -120,7 +123,7 @@ func (a *app) createBackup() {
 			DefaultPath: "sukimi_" + time.Now().Format("2006-01-02") + ".tachibk",
 		})
 		if err != nil {
-			return func() { s.creating, s.problem = false, m.SettingsRestoreSaveDialogFailed() }
+			return func() { s.creating, s.problem = false, locales.Messages.SettingsRestoreSaveDialogFailed }
 		}
 		if path == "" {
 			return func() { s.creating = false }
@@ -128,21 +131,27 @@ func (a *app) createBackup() {
 		tmp := path + ".part"
 		f, err := os.Create(tmp)
 		if err != nil {
-			return func() { s.creating, s.problem = false, m.SettingsBackupPathWriteFailed() }
+			return func() { s.creating, s.problem = false, locales.Messages.SettingsBackupPathWriteFailed }
 		}
 		_, err = ctrl.createAndDownload(ctx, f)
-		if cerr := f.Close(); err == nil {
-			err = cerr
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
 		}
 		if err == nil {
 			err = os.Rename(tmp, path)
 		}
 		if err != nil {
 			os.Remove(tmp)
-			return func() { s.creating, s.problem = false, m.SettingsBackupFailed(err.Error()) }
+			return func() {
+				s.creating = false
+				s.problem = func(m locales.Messages) string { return m.SettingsBackupFailed(backupErrorDetail(m, err)) }
+			}
 		}
 		name := filepath.Base(path)
-		return func() { s.creating, s.notice = false, m.SettingsBackupSaved(name) }
+		return func() {
+			s.creating = false
+			s.notice = func(m locales.Messages) string { return m.SettingsBackupSaved(name) }
+		}
 	})
 }
 
@@ -152,12 +161,12 @@ func (a *app) pickRestoreFile() {
 	if s == nil || s.creating || s.checking || s.restoring {
 		return
 	}
-	s.checking, s.notice, s.problem = true, "", ""
+	s.checking, s.notice, s.problem = true, nil, nil
 	ctx, ctrl, dialog := a.sessionCtx, s.ctrl, a.openDialog()
 	a.later(func() func() {
 		paths, err := dialog(mygo.OpenDialogOptions{Title: m.SettingsChooseBackup(), ButtonLabel: m.SettingsRestoreSelectButton(), Filters: backupFileFilter(m)})
 		if err != nil {
-			return func() { s.checking, s.problem = false, m.SettingsRestoreOpenDialogFailed() }
+			return func() { s.checking, s.problem = false, locales.Messages.SettingsRestoreOpenDialogFailed }
 		}
 		if len(paths) == 0 {
 			return func() { s.checking = false }
@@ -165,14 +174,14 @@ func (a *app) pickRestoreFile() {
 		path := paths[0]
 		f, err := os.Open(path)
 		if err != nil {
-			return func() { s.checking, s.problem = false, m.SettingsRestoreUnopenable() }
+			return func() { s.checking, s.problem = false, locales.Messages.SettingsRestoreUnopenable }
 		}
 		v, err := ctrl.validate(ctx, f, filepath.Base(path))
 		f.Close()
 		return func() {
 			s.checking = false
 			if err != nil {
-				s.problem = m.SettingsBackupUnreadable(err.Error())
+				s.problem = func(m locales.Messages) string { return m.SettingsBackupUnreadable(backupErrorDetail(m, err)) }
 				return
 			}
 			s.validated, s.path, s.sheet, s.opts = &v, path, true, api.RestoreOptions{}
@@ -181,7 +190,6 @@ func (a *app) pickRestoreFile() {
 }
 
 func (a *app) startRestore() {
-	m := a.messages()
 	s := a.backupView
 	if s == nil || s.validated == nil || s.restoring {
 		return
@@ -190,19 +198,20 @@ func (a *app) startRestore() {
 	if !s.snap.Access.CanManageGlobal {
 		opts.IncludeServerSettings = false
 	}
-	s.sheet, s.restoring, s.problem, s.status = false, true, "", api.RestoreStatus{}
+	s.sheet, s.restoring, s.problem, s.status = false, true, nil, api.RestoreStatus{}
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		f, err := os.Open(path)
 		if err != nil {
-			return func() { s.restoring, s.problem = false, m.SettingsRestoreMoved() }
+			return func() { s.restoring, s.problem = false, locales.Messages.SettingsRestoreMoved }
 		}
 		job, err := ctrl.restore(ctx, v, f, ctrl.confirm(v, opts))
 		f.Close()
 		return func() {
 			s.validated, s.path = nil, ""
 			if err != nil {
-				s.restoring, s.problem = false, m.SettingsRestoreNotStarted(err.Error())
+				s.restoring = false
+				s.problem = func(m locales.Messages) string { return m.SettingsRestoreNotStarted(backupErrorDetail(m, err)) }
 				return
 			}
 			a.pollRestore(job, 0)
@@ -211,7 +220,6 @@ func (a *app) startRestore() {
 }
 
 func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
-	m := a.messages()
 	s := a.backupView
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
@@ -223,7 +231,8 @@ func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
 		st, err := ctrl.status(ctx, job)
 		return func() {
 			if err != nil {
-				s.restoring, s.problem = false, m.SettingsRestoreProgressFailed(err.Error())
+				s.restoring = false
+				s.problem = func(m locales.Messages) string { return m.SettingsRestoreProgressFailed(backupErrorDetail(m, err)) }
 				return
 			}
 			s.status = st
@@ -233,10 +242,10 @@ func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
 			}
 			s.restoring = false
 			if st.Succeeded() {
-				s.notice = m.SettingsRestoreComplete()
+				s.notice = locales.Messages.SettingsRestoreComplete
 				a.loadLibrary()
 			} else {
-				s.problem = m.SettingsRestoreFailedKeep()
+				s.problem = locales.Messages.SettingsRestoreFailedKeep
 			}
 		}
 	})
@@ -303,16 +312,16 @@ func (a *app) backupSettingsView(c *ui.Context) {
 			b.OnClick(a.pickRestoreFile)
 		})
 	}
-	if s.problem != "" {
-		problemLine(c, s.problem, nil)
-	} else if s.notice != "" {
-		settingHint(c, s.notice)
+	if s.problem != nil {
+		problemLine(c, s.problem(m), nil)
+	} else if s.notice != nil {
+		settingHint(c, s.notice(m))
 	}
 	a.restoreSheet(c, s)
 
-	if s.err != "" {
+	if s.err != nil {
 		sectionHead(c, m.SettingsAutomaticBackup(), "", nil).Margin(30, 0, 6, 0)
-		problemLine(c, s.err, a.loadBackupView)
+		problemLine(c, s.err(m), a.loadBackupView)
 		return
 	}
 	if !s.loaded {
@@ -324,8 +333,8 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	head := func(group settingsGroup) {
 		sectionHead(c, settingsGroupTitle(m, group), "", spinRight(c, s.saving == string(group))).Margin(30, 0, 6, 0)
 		sharedNote(c, acc.Legacy, acc.CanManageGlobal)
-		if s.failed == string(group) {
-			saveProblem(c, s.saveErr, s.retry)
+		if s.failed == string(group) && s.saveErr != nil {
+			saveProblem(c, s.saveErr(m), s.retry)
 		}
 	}
 	autoBackup := settingsGroupAutomaticBackup

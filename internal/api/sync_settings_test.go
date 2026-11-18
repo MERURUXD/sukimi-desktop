@@ -427,6 +427,18 @@ func TestSyncErrorsDoNotExposeExplicitSecrets(t *testing.T) {
 	}
 }
 
+func TestSyncRequestErrorPreservesCategoryAndCause(t *testing.T) {
+	cause := &json.SyntaxError{}
+	err := syncSettingsError(cause, ErrKoSyncResponse)
+	var syntax *json.SyntaxError
+	if !errors.Is(err, ErrKoSyncResponse) || !errors.As(err, &syntax) || syntax != cause {
+		t.Fatal("同步错误没有保留错误分类和原因")
+	}
+	if err.Error() != ErrKoSyncResponse.Error() {
+		t.Fatal("同步错误文本应只显示安全的错误分类")
+	}
+}
+
 func TestSyncSettingsPatchValidation(t *testing.T) {
 	invalidInterval := "15 minutes"
 	invalidStrategy := KoreaderSyncConflictStrategy("UNKNOWN")

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -101,13 +100,13 @@ func (a *app) setShelved(ids []int, on bool) {
 	}
 	a.message = ""
 	s, ctx := a.session, a.sessionCtx
-	m := a.messages()
 	a.later(func() func() {
-		err := shelve(ctx, s, ids, on, m)
+		err := shelve(ctx, s, ids, on)
 		return func() {
 			a.libraryWriting = false
+			m := a.messages()
 			if err != nil {
-				a.message = m.LibraryShelveFailed(err.Error())
+				a.message = m.LibraryShelveFailed(errorDetail(m, err))
 			} else {
 				a.toastNext = shelveDone(m, len(ids), on)
 			}
@@ -130,10 +129,10 @@ func shelveDone(m locales.Messages, n int, on bool) string {
 }
 
 // 先拉取最新分类（避免与多设备并发重复建分类），缺失时再创建。
-func shelve(ctx context.Context, s *api.Session, ids []int, on bool, m locales.Messages) error {
+func shelve(ctx context.Context, s *api.Session, ids []int, on bool) error {
 	cats, err := api.CategoriesFull(ctx, s)
 	if err == nil && (cats == nil || cats.Categories.Nodes == nil) {
-		err = errors.New(m.LibraryMissingCategories())
+		err = catalogError(locales.Messages.LibraryMissingCategories)
 	}
 	if err != nil {
 		return err
@@ -153,7 +152,7 @@ func shelve(ctx context.Context, s *api.Session, ids []int, on bool, m locales.M
 		return err
 	}
 	if len(shelf) == 0 {
-		id, err := createShelf(ctx, s, m)
+		id, err := createShelf(ctx, s)
 		if err != nil {
 			return err
 		}
@@ -164,13 +163,13 @@ func shelve(ctx context.Context, s *api.Session, ids []int, on bool, m locales.M
 }
 
 // 建分类后若打标失败需重试一次；仍失败则仅在该分类为空且未被他处打标时才安全回滚删除（对齐网页版）。
-func createShelf(ctx context.Context, s *api.Session, m locales.Messages) (int, error) {
+func createShelf(ctx context.Context, s *api.Session) (int, error) {
 	r, err := api.CreateShelfCategory(ctx, s, "搁置")
 	if err != nil {
 		return 0, err
 	}
 	if r == nil || r.CreateCategory == nil {
-		return 0, errors.New(m.LibraryCreateShelfFailed())
+		return 0, catalogError(locales.Messages.LibraryCreateShelfFailed)
 	}
 	id := r.CreateCategory.Category.Id
 	_, first := api.TagShelfCategory(ctx, s, id, shelfMetaKey)
@@ -181,36 +180,38 @@ func createShelf(ctx context.Context, s *api.Session, m locales.Messages) (int, 
 	if retry == nil {
 		return id, nil
 	}
-	tagErr := fmt.Errorf("%s", m.LibraryShelfTagFailed(errText(first), errText(retry)))
-	if why := rollbackShelf(ctx, s, id, m); why != "" {
-		return 0, fmt.Errorf("%s", m.LibraryShelfCleanupIncomplete(id, tagErr.Error(), why))
+	tagErr := catalogErrorWithCause{func(m locales.Messages) string {
+		return m.LibraryShelfTagFailed(strings.TrimSpace(errorDetail(m, first)), strings.TrimSpace(errorDetail(m, retry)))
+	}, errors.Join(first, retry)}
+	if why := rollbackShelf(ctx, s, id); why != nil {
+		return 0, catalogErrorWithCause{func(m locales.Messages) string {
+			return m.LibraryShelfCleanupIncomplete(id, errorDetail(m, tagErr), why(m))
+		}, tagErr}
 	}
 	return 0, tagErr
 }
 
-func rollbackShelf(ctx context.Context, s *api.Session, id int, m locales.Messages) string {
+func rollbackShelf(ctx context.Context, s *api.Session, id int) catalogError {
 	cats, err := api.CategoriesFull(ctx, s)
 	if err != nil || cats == nil {
-		return m.LibraryRollbackUnknown()
+		return locales.Messages.LibraryRollbackUnknown
 	}
 	i := slices.IndexFunc(cats.Categories.Nodes, func(c api.CategoriesFullCategoriesCategoryNodeListNodesCategoryType) bool {
 		return c.Id == id
 	})
 	switch {
 	case i < 0:
-		return m.LibraryRollbackUnknown()
+		return locales.Messages.LibraryRollbackUnknown
 	case cats.Categories.Nodes[i].Mangas.TotalCount != 0:
-		return m.LibraryRollbackKeptWithManga()
+		return locales.Messages.LibraryRollbackKeptWithManga
 	case isShelfCategory(cats.Categories.Nodes[i].Meta):
-		return m.LibraryRollbackKeptTagged()
+		return locales.Messages.LibraryRollbackKeptTagged
 	}
 	if d, err := api.DeleteCategory(ctx, s, id); err != nil || d == nil || d.DeleteCategory == nil || d.DeleteCategory.Category == nil {
-		return m.LibraryRollbackDeleteUnknown()
+		return locales.Messages.LibraryRollbackDeleteUnknown
 	}
-	return ""
+	return nil
 }
-
-func errText(err error) string { return strings.TrimSpace(err.Error()) }
 
 func (a *app) showQueuedToast(c *ui.Context) {
 	if a.toastNext != "" {

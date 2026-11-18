@@ -36,10 +36,12 @@ type trackingResult struct {
 }
 
 type trackingState struct {
-	trackingLoad
-	discovering int
-	trackers    []api.TrackerFields
-	mangas      map[int]*mangaTracking
+	loading, loaded bool
+	version         uint64
+	problem         error
+	discovering     int
+	trackers        []api.TrackerFields
+	mangas          map[int]*mangaTracking
 }
 
 func (a *app) trackingData() *trackingState {
@@ -79,6 +81,14 @@ func usableTracker(trackers []api.TrackerFields, id int) (api.TrackerFields, err
 	return api.TrackerFields{}, catalogError(locales.Messages.TrackingErrorTrackerUnavailable)
 }
 
+type trackerListError struct{ cause error }
+
+func (e trackerListError) Error() string { return e.text(locales.In("")) }
+func (e trackerListError) Unwrap() error { return e.cause }
+func (e trackerListError) text(m locales.Messages) string {
+	return m.TrackingTrackersLoadError(errorDetail(m, e.cause))
+}
+
 func (a *app) loadTrackers() {
 	if a.session == nil {
 		return
@@ -86,7 +96,7 @@ func (a *app) loadTrackers() {
 	t := a.trackingData()
 	t.version++
 	v := t.version
-	t.loading, t.message = true, ""
+	t.loading, t.problem = true, nil
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		r, err := api.Trackers(ctx, trackingClient{s})
@@ -99,7 +109,7 @@ func (a *app) loadTrackers() {
 			}
 			t.loading = false
 			if err != nil {
-				t.message = a.messages().TrackingTrackersLoadError(errorDetail(a.messages(), err))
+				t.problem = trackerListError{err}
 				return
 			}
 			t.trackers = nil

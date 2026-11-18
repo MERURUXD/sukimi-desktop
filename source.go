@@ -134,7 +134,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 			}
 			p.loading = false
 			if err != nil {
-				p.err = m.BrowseSourceNoResponse(err.Error())
+				p.err = m.BrowseSourceNoResponse(errorDetail(m, err))
 				return
 			}
 			p.page, p.more = page, r.FetchSourceManga.HasNextPage

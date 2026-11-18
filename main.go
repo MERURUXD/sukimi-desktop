@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -79,7 +78,7 @@ func main() {
 			setLocale:    mygo.App.SetLocale,
 			openDataDir: func() error {
 				if dir == "" {
-					return errors.New("找不到数据目录")
+					return catalogError(locales.Messages.SettingsDataDirUnavailable)
 				}
 				return mygo.Shell.OpenPath(dir)
 			},

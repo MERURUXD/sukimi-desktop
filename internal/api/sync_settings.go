@@ -133,21 +133,21 @@ type SyncStatus struct {
 }
 
 var (
-	errSyncSettingsAccess       = errors.New("同步设置的账号或权限不明确")
-	errSyncSettingsResponse     = errors.New("同步设置响应不完整")
-	errSyncSettingsRead         = errors.New("读取同步设置失败")
-	errSyncSettingsSave         = errors.New("保存同步设置失败")
-	errSyncSettingsUnconfirmed  = errors.New("服务端未确认同步设置已保存")
-	errSyncSettingsNoChanges    = errors.New("没有要保存的同步设置")
-	errInvalidSyncSettings      = errors.New("同步设置值无效")
-	errKoSyncResponse           = errors.New("KOReader 同步状态响应不完整")
-	errKoSyncRead               = errors.New("读取 KOReader 同步状态失败")
-	errKoSyncConnect            = errors.New("连接 KOReader 同步账号失败")
-	errKoSyncDisconnect         = errors.New("断开 KOReader 同步账号失败")
-	errInvalidKoSyncCredentials = errors.New("KOReader 同步账号信息不完整")
-	errSyncTaskResponse         = errors.New("同步任务响应不完整")
-	errStartSync                = errors.New("启动同步失败")
-	errReadSyncStatus           = errors.New("读取同步状态失败")
+	ErrSyncSettingsAccess       = errors.New("同步设置的账号或权限不明确")
+	ErrSyncSettingsResponse     = errors.New("同步设置响应不完整")
+	ErrSyncSettingsRead         = errors.New("读取同步设置失败")
+	ErrSyncSettingsSave         = errors.New("保存同步设置失败")
+	ErrSyncSettingsUnconfirmed  = errors.New("服务端未确认同步设置已保存")
+	ErrSyncSettingsNoChanges    = errors.New("没有要保存的同步设置")
+	ErrInvalidSyncSettings      = errors.New("同步设置值无效")
+	ErrKoSyncResponse           = errors.New("KOReader 同步状态响应不完整")
+	ErrKoSyncRead               = errors.New("读取 KOReader 同步状态失败")
+	ErrKoSyncConnect            = errors.New("连接 KOReader 同步账号失败")
+	ErrKoSyncDisconnect         = errors.New("断开 KOReader 同步账号失败")
+	ErrInvalidKoSyncCredentials = errors.New("KOReader 同步账号信息不完整")
+	ErrSyncTaskResponse         = errors.New("同步任务响应不完整")
+	ErrStartSync                = errors.New("启动同步失败")
+	ErrReadSyncStatus           = errors.New("读取同步状态失败")
 )
 
 const syncSettingsSelection = `
@@ -265,7 +265,7 @@ func ReadSyncSettings(ctx context.Context, c graphql.Client, access DownloadSett
 			Query:  syncSettingsLegacyReadOperation,
 		}, &graphql.Response{Data: &data})
 		if err != nil {
-			return SyncSettings{}, syncSettingsError(err, errSyncSettingsRead)
+			return SyncSettings{}, syncSettingsError(err, ErrSyncSettingsRead)
 		}
 		return syncSettingsFromWire(data.Settings)
 	}
@@ -276,7 +276,7 @@ func ReadSyncSettings(ctx context.Context, c graphql.Client, access DownloadSett
 		Query:  syncSettingsUserReadOperation,
 	}, &graphql.Response{Data: &data})
 	if err != nil {
-		return SyncSettings{}, syncSettingsError(err, errSyncSettingsRead)
+		return SyncSettings{}, syncSettingsError(err, ErrSyncSettingsRead)
 	}
 	return syncSettingsFromWire(data.UserSettings)
 }
@@ -295,7 +295,7 @@ func SaveSyncSettings(
 		return SyncSettings{}, err
 	}
 	if patch.IsEmpty() && newAPIKey == nil {
-		return SyncSettings{}, errSyncSettingsNoChanges
+		return SyncSettings{}, ErrSyncSettingsNoChanges
 	}
 
 	variables := syncSettingsPatchVariables(patch, newAPIKey)
@@ -308,10 +308,10 @@ func SaveSyncSettings(
 			Variables: map[string]any{"patch": variables},
 		}, &graphql.Response{Data: &data})
 		if err != nil {
-			return SyncSettings{}, syncSettingsError(err, errSyncSettingsSave)
+			return SyncSettings{}, syncSettingsError(err, ErrSyncSettingsSave)
 		}
 		if data.SetSettings == nil {
-			return SyncSettings{}, errSyncSettingsResponse
+			return SyncSettings{}, ErrSyncSettingsResponse
 		}
 		settings = data.SetSettings.Settings
 	} else {
@@ -322,10 +322,10 @@ func SaveSyncSettings(
 			Variables: map[string]any{"patch": variables},
 		}, &graphql.Response{Data: &data})
 		if err != nil {
-			return SyncSettings{}, syncSettingsError(err, errSyncSettingsSave)
+			return SyncSettings{}, syncSettingsError(err, ErrSyncSettingsSave)
 		}
 		if data.SetUserSettings == nil {
-			return SyncSettings{}, errSyncSettingsResponse
+			return SyncSettings{}, ErrSyncSettingsResponse
 		}
 		settings = data.SetUserSettings.UserSettings
 	}
@@ -335,7 +335,7 @@ func SaveSyncSettings(
 		return SyncSettings{}, err
 	}
 	if !matchesSyncSettingsPatch(value, patch) {
-		return SyncSettings{}, errSyncSettingsUnconfirmed
+		return SyncSettings{}, ErrSyncSettingsUnconfirmed
 	}
 	return value, nil
 }
@@ -350,7 +350,7 @@ func ReadKoSyncStatus(ctx context.Context, c graphql.Client, access DownloadSett
 		Query:  koSyncStatusOperation,
 	}, &graphql.Response{Data: &data})
 	if err != nil {
-		return KoSyncStatus{}, syncSettingsError(err, errKoSyncRead)
+		return KoSyncStatus{}, syncSettingsError(err, ErrKoSyncRead)
 	}
 	return koSyncStatusFromWire(data.KoSyncStatus)
 }
@@ -374,10 +374,10 @@ func ConnectKoSync(ctx context.Context, c graphql.Client, access DownloadSetting
 		}},
 	}, &graphql.Response{Data: &data})
 	if err != nil {
-		return KoSyncConnectResult{}, syncSettingsError(err, errKoSyncConnect)
+		return KoSyncConnectResult{}, syncSettingsError(err, ErrKoSyncConnect)
 	}
 	if data.ConnectKoSyncAccount == nil {
-		return KoSyncConnectResult{}, errKoSyncResponse
+		return KoSyncConnectResult{}, ErrKoSyncResponse
 	}
 	status, err := koSyncStatusFromWire(data.ConnectKoSyncAccount.Status)
 	if err != nil {
@@ -400,10 +400,10 @@ func DisconnectKoSync(ctx context.Context, c graphql.Client, access DownloadSett
 		Query:  disconnectKoSyncOperation,
 	}, &graphql.Response{Data: &data})
 	if err != nil {
-		return KoSyncStatus{}, syncSettingsError(err, errKoSyncDisconnect)
+		return KoSyncStatus{}, syncSettingsError(err, ErrKoSyncDisconnect)
 	}
 	if data.LogoutKoSyncAccount == nil {
-		return KoSyncStatus{}, errKoSyncResponse
+		return KoSyncStatus{}, ErrKoSyncResponse
 	}
 	return koSyncStatusFromWire(data.LogoutKoSyncAccount.Status)
 }
@@ -418,17 +418,17 @@ func StartSync(ctx context.Context, c graphql.Client, access DownloadSettingsAcc
 		Query:  startSyncOperation,
 	}, &graphql.Response{Data: &data})
 	if err != nil {
-		return "", syncSettingsError(err, errStartSync)
+		return "", syncSettingsError(err, ErrStartSync)
 	}
 	if data.StartSync == nil || data.StartSync.Result == nil {
-		return "", errSyncTaskResponse
+		return "", ErrSyncTaskResponse
 	}
 	result := StartSyncResult(*data.StartSync.Result)
 	switch result {
 	case StartSyncSuccess, StartSyncInProgress, StartSyncDisabled:
 		return result, nil
 	default:
-		return "", errSyncTaskResponse
+		return "", ErrSyncTaskResponse
 	}
 }
 
@@ -442,17 +442,17 @@ func ReadLastSyncStatus(ctx context.Context, c graphql.Client, access DownloadSe
 		Query:  lastSyncStatusOperation,
 	}, &graphql.Response{Data: &data})
 	if err != nil {
-		return nil, syncSettingsError(err, errReadSyncStatus)
+		return nil, syncSettingsError(err, ErrReadSyncStatus)
 	}
 	if data.LastSyncStatus == nil {
-		return nil, errSyncTaskResponse
+		return nil, ErrSyncTaskResponse
 	}
 	if bytes.Equal(bytes.TrimSpace(data.LastSyncStatus), []byte("null")) {
 		return nil, nil
 	}
 	var wire syncStatusWire
 	if err := json.Unmarshal(data.LastSyncStatus, &wire); err != nil {
-		return nil, errSyncTaskResponse
+		return nil, ErrSyncTaskResponse
 	}
 	status, err := wire.value()
 	if err != nil {
@@ -463,25 +463,25 @@ func ReadLastSyncStatus(ctx context.Context, c graphql.Client, access DownloadSe
 
 func ValidateSyncSettingsPatch(patch SyncSettingsPatch) error {
 	if patch.SyncYomiHost != nil && strings.ContainsRune(*patch.SyncYomiHost, 0) {
-		return errInvalidSyncSettings
+		return ErrInvalidSyncSettings
 	}
 	if patch.SyncInterval != nil && !validSyncInterval(*patch.SyncInterval) {
-		return errInvalidSyncSettings
+		return ErrInvalidSyncSettings
 	}
 	if patch.KoreaderSyncChecksumMethod != nil && !validKoreaderChecksumMethod(*patch.KoreaderSyncChecksumMethod) {
-		return errInvalidSyncSettings
+		return ErrInvalidSyncSettings
 	}
 	if patch.KoreaderSyncPercentageTolerance != nil {
 		value := *patch.KoreaderSyncPercentageTolerance
 		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1 {
-			return errInvalidSyncSettings
+			return ErrInvalidSyncSettings
 		}
 	}
 	if patch.KoreaderSyncStrategyForward != nil && !validKoreaderConflictStrategy(*patch.KoreaderSyncStrategyForward) {
-		return errInvalidSyncSettings
+		return ErrInvalidSyncSettings
 	}
 	if patch.KoreaderSyncStrategyBackward != nil && !validKoreaderConflictStrategy(*patch.KoreaderSyncStrategyBackward) {
-		return errInvalidSyncSettings
+		return ErrInvalidSyncSettings
 	}
 	return nil
 }
@@ -490,7 +490,7 @@ func ValidateKoSyncCredentials(credentials KoSyncCredentials) error {
 	if strings.TrimSpace(credentials.ServerAddress) == "" ||
 		strings.TrimSpace(credentials.Username) == "" ||
 		credentials.Password == "" {
-		return errInvalidKoSyncCredentials
+		return ErrInvalidKoSyncCredentials
 	}
 	return nil
 }
@@ -498,12 +498,12 @@ func ValidateKoSyncCredentials(credentials KoSyncCredentials) error {
 func validateSyncSettingsAccess(access DownloadSettingsAccess) error {
 	if access.Legacy {
 		if !access.CanManageGlobal {
-			return errSyncSettingsAccess
+			return ErrSyncSettingsAccess
 		}
 		return nil
 	}
 	if access.UserID <= 0 {
-		return errSyncSettingsAccess
+		return ErrSyncSettingsAccess
 	}
 	return nil
 }
@@ -557,7 +557,7 @@ func syncSettingsFromWire(wire *syncSettingsWire) (SyncSettings, error) {
 		wire.KoreaderSyncPercentageTolerance == nil ||
 		wire.KoreaderSyncStrategyForward == nil ||
 		wire.KoreaderSyncStrategyBackward == nil {
-		return SyncSettings{}, errSyncSettingsResponse
+		return SyncSettings{}, ErrSyncSettingsResponse
 	}
 
 	checksum := KoreaderSyncChecksumMethod(*wire.KoreaderSyncChecksumMethod)
@@ -572,7 +572,7 @@ func syncSettingsFromWire(wire *syncSettingsWire) (SyncSettings, error) {
 		math.IsInf(tolerance, 0) ||
 		tolerance < 0 ||
 		tolerance > 1 {
-		return SyncSettings{}, errSyncSettingsResponse
+		return SyncSettings{}, ErrSyncSettingsResponse
 	}
 
 	return SyncSettings{
@@ -680,20 +680,20 @@ type koSyncStatusWire struct {
 
 func koSyncStatusFromWire(wire *koSyncStatusWire) (KoSyncStatus, error) {
 	if wire == nil || wire.IsLoggedIn == nil || wire.ServerAddress == nil || wire.Username == nil {
-		return KoSyncStatus{}, errKoSyncResponse
+		return KoSyncStatus{}, ErrKoSyncResponse
 	}
 	serverAddress, err := syncNullableString(wire.ServerAddress)
 	if err != nil {
-		return KoSyncStatus{}, errKoSyncResponse
+		return KoSyncStatus{}, ErrKoSyncResponse
 	}
 	username, err := syncNullableString(wire.Username)
 	if err != nil {
-		return KoSyncStatus{}, errKoSyncResponse
+		return KoSyncStatus{}, ErrKoSyncResponse
 	}
 	if *wire.IsLoggedIn &&
 		(serverAddress == nil || strings.TrimSpace(*serverAddress) == "" ||
 			username == nil || strings.TrimSpace(*username) == "") {
-		return KoSyncStatus{}, errKoSyncResponse
+		return KoSyncStatus{}, ErrKoSyncResponse
 	}
 	return KoSyncStatus{
 		IsLoggedIn:    *wire.IsLoggedIn,
@@ -720,25 +720,25 @@ type syncStatusWire struct {
 
 func (wire syncStatusWire) value() (SyncStatus, error) {
 	if wire.State == nil || wire.StartDate == nil || wire.EndDate == nil {
-		return SyncStatus{}, errSyncTaskResponse
+		return SyncStatus{}, ErrSyncTaskResponse
 	}
 	state := SyncState(*wire.State)
 	if !validSyncState(state) {
-		return SyncStatus{}, errSyncTaskResponse
+		return SyncStatus{}, ErrSyncTaskResponse
 	}
 	start, err := syncTimestamp(*wire.StartDate)
 	if err != nil {
-		return SyncStatus{}, errSyncTaskResponse
+		return SyncStatus{}, ErrSyncTaskResponse
 	}
 	endText, err := syncNullableString(wire.EndDate)
 	if err != nil {
-		return SyncStatus{}, errSyncTaskResponse
+		return SyncStatus{}, ErrSyncTaskResponse
 	}
 	var end *time.Time
 	if endText != nil {
 		value, err := syncTimestamp(*endText)
 		if err != nil || value.Before(start) {
-			return SyncStatus{}, errSyncTaskResponse
+			return SyncStatus{}, ErrSyncTaskResponse
 		}
 		end = &value
 	}
@@ -751,7 +751,7 @@ func (wire syncStatusWire) value() (SyncStatus, error) {
 
 func syncNullableString(raw json.RawMessage) (*string, error) {
 	if raw == nil {
-		return nil, errSyncSettingsResponse
+		return nil, ErrSyncSettingsResponse
 	}
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return nil, nil
@@ -766,16 +766,16 @@ func syncNullableString(raw json.RawMessage) (*string, error) {
 func syncTimestamp(value string) (time.Time, error) {
 	millis, err := json.Number(value).Int64()
 	if err != nil || millis <= 0 {
-		return time.Time{}, errSyncTaskResponse
+		return time.Time{}, ErrSyncTaskResponse
 	}
 	return time.UnixMilli(millis), nil
 }
 
 func syncSettingsError(err, fallback error) error {
 	if errors.Is(err, ErrNoToken) {
-		return ErrNoToken
+		fallback = ErrNoToken
 	}
-	return fallback
+	return categorizedRequestError{kind: fallback, cause: err}
 }
 
 func validSyncState(state SyncState) bool {

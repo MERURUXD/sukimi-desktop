@@ -98,7 +98,7 @@ type homeWeek struct {
 	seq       int
 	loaded    bool
 	loading   bool
-	err       string
+	err       error
 	monthSeen bool // 启用过月视图后保持从月初起取
 
 	reads      []home.WeekRead
@@ -233,13 +233,13 @@ func (a *app) loadWeek(p *homePage) {
 			}
 			w.loading = false
 			if err != nil {
-				w.err = err.Error()
+				w.err = err
 				return
 			}
 			for id, x := range works {
 				w.work(id, x.title, x.cover, x.source)
 			}
-			w.ups, w.start, w.loaded, w.err = ups, start, true, ""
+			w.ups, w.start, w.loaded, w.err = ups, start, true, nil
 			w.rev++
 		}
 	})
@@ -315,19 +315,19 @@ func (a *app) weekManga(p *homePage, id int) *manga {
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
 	m := a.messages()
-	if !wk.loaded && wk.err == "" {
+	if !wk.loaded && wk.err == nil {
 		return homeBlock{}, false
 	}
 	lanes := a.weekLanes(p)
 	var b homeBlock
 	switch {
-	case wk.err != "":
+	case wk.err != nil:
 		b.action = func(c *ui.Context) { a.weekError(c, p, m.HomeRetryWeek()) }
 	case len(lanes) > 0:
 		b.meta = homeWeekSummary(m, lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
 	}
 	switch {
-	case len(lanes) == 0 && wk.err != "":
+	case len(lanes) == 0 && wk.err != nil:
 		b.body = func(*ui.Context) {}
 	case len(lanes) == 0:
 		b.body = func(c *ui.Context) {

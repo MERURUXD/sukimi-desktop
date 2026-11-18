@@ -18,8 +18,8 @@ type extensionStoreAction string
 
 const (
 	extensionStoreIdle   extensionStoreAction = ""
-	extensionStoreAdd    extensionStoreAction = "添加"
-	extensionStoreRemove extensionStoreAction = "移除"
+	extensionStoreAdd    extensionStoreAction = "add"
+	extensionStoreRemove extensionStoreAction = "remove"
 )
 
 type extensionStores struct {
@@ -72,7 +72,7 @@ func (e *extensionStores) setItems(r *api.ExtensionStoresResponse, err error, m 
 	}
 	e.state = loadState{loaded: err == nil}
 	if err != nil {
-		e.state.err = m.SettingsExtensionLoadFailed(err.Error())
+		e.state.err = m.SettingsExtensionLoadFailed(errorDetail(m, err))
 		return
 	}
 	e.items = nil
@@ -193,9 +193,9 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 			var problems []string
 			if actionErr != nil {
 				if action == extensionStoreAdd {
-					problems = append(problems, m.SettingsExtensionAddFailed(actionErr.Error()))
+					problems = append(problems, m.SettingsExtensionAddFailed(errorDetail(m, actionErr)))
 				} else {
-					problems = append(problems, m.SettingsExtensionRemoveFailed(actionErr.Error()))
+					problems = append(problems, m.SettingsExtensionRemoveFailed(errorDetail(m, actionErr)))
 				}
 			}
 			for _, message := range []string{e.state.err, b.extState.err, b.srcState.err} {

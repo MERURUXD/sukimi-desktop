@@ -32,6 +32,20 @@ func (e *HTTPError) Is(target error) bool {
 	return target == ErrRateLimited && e.StatusCode == http.StatusTooManyRequests
 }
 
+type RequestError struct {
+	Reading bool
+	cause   error
+}
+
+func (e *RequestError) Error() string {
+	if e.Reading {
+		return "Bangumi 读取响应失败: " + e.cause.Error()
+	}
+	return "Bangumi 请求失败: " + e.cause.Error()
+}
+
+func (e *RequestError) Unwrap() error { return e.cause }
+
 type Client struct {
 	baseURL string
 	http    http.Client
@@ -132,7 +146,7 @@ func (c *Client) request(ctx context.Context, method, path string, body []byte, 
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("Bangumi 请求失败: %w", err)
+		return &RequestError{cause: err}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -140,7 +154,7 @@ func (c *Client) request(ctx context.Context, method, path string, body []byte, 
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, MaxResponseBytes+1))
 	if err != nil {
-		return fmt.Errorf("Bangumi 读取响应失败: %w", err)
+		return &RequestError{Reading: true, cause: err}
 	}
 	if len(data) > MaxResponseBytes {
 		return ErrResponseTooLarge

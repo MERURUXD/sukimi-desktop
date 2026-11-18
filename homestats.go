@@ -65,7 +65,7 @@ type homeStats struct {
 	seq     int
 	loaded  bool
 	loading bool
-	err     string
+	err     error
 	rev     int
 	sum     home.Stats
 	sumKey  statsKey
@@ -133,13 +133,13 @@ func (a *app) loadStats(p *homePage) {
 			}
 			st.loading = false
 			if err != nil {
-				st.err = err.Error()
+				st.err = err
 				return
 			}
 			if !st.loaded {
 				st.enterAt = a.now
 			}
-			st.reads, st.loaded, st.err = reads, true, ""
+			st.reads, st.loaded, st.err = reads, true, nil
 			st.rev++
 			a.loadStatWorks(p, seq)
 		}
@@ -224,7 +224,7 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 	meta := m.HomeStatsBasis()
 	// 空结果后若重取失败须保留重试入口：此时 gen 已更新，切回首页不会自动再取
 	if !st.loaded || !a.homeStatsSum(p).Any {
-		if st.err == "" {
+		if st.err == nil {
 			return homeBlock{}, false
 		}
 		return homeBlock{meta: meta, body: func(c *ui.Context) {
@@ -232,7 +232,7 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 		}}, true
 	}
 	b := homeBlock{meta: meta, body: func(c *ui.Context) { a.statsView(c, p, w) }}
-	if st.err != "" {
+	if st.err != nil {
 		// 正文高度排满了，重取失败的提示放到标题行右边
 		b.action = func(c *ui.Context) { a.statsError(c, p) }
 	}
@@ -366,26 +366,29 @@ func (a *app) statsFigureRow(c *ui.Context, s home.Stats, k float32, ink statsIn
 	month := m.HomeStatsMonthDone(int(monthDate.Month()))
 	delta := s.MonthDone - s.PrevSame
 	figs := []statFigure{
-		{rank: 1, label: m.HomeStatsWeekDone(), n: s.WeekDone, unit: homeStatsChapterUnit(m, s.WeekDone), mini: func(c *ui.Context, k float32) { weekBars(c, week, s.Today%7, k, ink) }},
-		{rank: 4, label: m.HomeStatsWeekRead(), n: len(s.WeekWorks), unit: homeStatsWorkUnit(m, len(s.WeekWorks)), mini: func(c *ui.Context, k float32) { a.weekCovers(c, s.WeekWorks, k, ink) }},
-		{rank: 2, label: m.HomeStatsStreak(), n: s.Streak, unit: homeStatsDayUnit(m, s.Streak), mini: func(c *ui.Context, k float32) { streakDots(c, s.Heat[max(0, s.Today-6):s.Today+1], k, ink) }},
+		{rank: 1, label: m.HomeStatsWeekDone(), n: s.WeekDone, unit: homeStatsChapterUnit(m, s.WeekDone),
+			aria: m.HomeStatsWeekDoneAria(s.WeekDone), mini: func(c *ui.Context, k float32) { weekBars(c, week, s.Today%7, k, ink) }},
+		{rank: 4, label: m.HomeStatsWeekRead(), n: len(s.WeekWorks), unit: homeStatsWorkUnit(m, len(s.WeekWorks)),
+			aria: m.HomeStatsWeekReadAria(len(s.WeekWorks)), mini: func(c *ui.Context, k float32) { a.weekCovers(c, s.WeekWorks, k, ink) }},
+		{rank: 2, label: m.HomeStatsStreak(), n: s.Streak, unit: homeStatsDayUnit(m, s.Streak),
+			aria: m.HomeStatsStreakAria(s.Streak), mini: func(c *ui.Context, k float32) { streakDots(c, s.Heat[max(0, s.Today-6):s.Today+1], k, ink) }},
 		{rank: 3, label: month, n: s.MonthDone, unit: homeStatsChapterUnit(m, s.MonthDone), chip: homeStatsMonthChip(m, delta),
 			aria: homeStatsMonthAria(m, month, s.MonthDone, delta)},
 		{rank: 5, label: m.HomeStatsLongest(), n: s.Longest, unit: homeStatsDayUnit(m, s.Longest)},
-		{rank: 6, label: m.HomeStatsYearDone(), n: s.YearDone, unit: homeStatsChapterUnit(m, s.YearDone), mini: func(c *ui.Context, k float32) { yearBars(c, s.YearMonths[:s.Month], k, ink) }},
+		{rank: 6, label: m.HomeStatsYearDone(), n: s.YearDone, unit: homeStatsChapterUnit(m, s.YearDone),
+			aria: m.HomeStatsYearDoneAria(s.YearDone), mini: func(c *ui.Context, k float32) { yearBars(c, s.YearMonths[:s.Month], k, ink) }},
 	}
 	if s.Longest > 0 {
 		endDate := s.Day(s.LongestEnd)
 		end := homeMonthShort(m, endDate)
 		figs[4].chip, figs[4].aria = end, m.HomeStatsLongestAria(s.Longest, end)
+	} else {
+		figs[4].aria = m.HomeStatsLongestEmptyAria(s.Longest)
 	}
 	ui.Row(c).Height(statsFigH).Gap(statsFigGap).Children(func() {
 		for _, f := range figs {
 			if f.rank > count {
 				continue
-			}
-			if f.aria == "" {
-				f.aria = homeStatsFigureAria(m, f.label, f.n, f.unit)
 			}
 			statFigureView(c, f, k, ink)
 		}

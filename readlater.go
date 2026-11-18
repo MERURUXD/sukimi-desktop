@@ -62,7 +62,7 @@ func (a *app) syncLater(fetched bool) {
 			}
 			l.busy = false
 			if err != nil {
-				l.err = m.LibraryLaterLoadFailed(err.Error())
+				l.err = m.LibraryLaterLoadFailed(errorDetail(a.messages(), err))
 				return
 			}
 			l.err, l.got, l.items = "", ids, nil
@@ -136,7 +136,7 @@ func (a *app) sweepLater() {
 			delete(l.sweeping, id)
 		}
 		if err != nil {
-			a.message = a.messages().LibraryLaterSweepFailed(err.Error())
+			a.message = a.messages().LibraryLaterSweepFailed(errorDetail(a.messages(), err))
 		}
 	})
 }
@@ -154,7 +154,7 @@ func (a *app) toggleLater(id int) {
 	failed := func(format func(string) string) func(error) {
 		return func(err error) {
 			if err != nil {
-				a.message = format(err.Error())
+				a.message = format(errorDetail(a.messages(), err))
 			}
 		}
 	}

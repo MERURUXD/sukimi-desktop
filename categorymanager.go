@@ -174,7 +174,7 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 	messages := a.messages()
 	var problems []string
 	if snapshot.categoryErr != nil {
-		problems = append(problems, messages.LibraryCategoriesLoadFailed(snapshot.categoryErr.Error()))
+		problems = append(problems, messages.LibraryCategoriesLoadFailed(errorDetail(messages, snapshot.categoryErr)))
 	} else {
 		m.items = snapshot.items
 		if m.remove != nil {
@@ -187,7 +187,7 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 		}
 	}
 	if snapshot.libraryErr != nil {
-		problems = append(problems, messages.LibraryLibraryLoadFailed(snapshot.libraryErr.Error()))
+		problems = append(problems, messages.LibraryLibraryLoadFailed(errorDetail(messages, snapshot.libraryErr)))
 	} else {
 		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, downloadRevision, progressRevision)
 		a.startCoverWorkers()
@@ -329,7 +329,7 @@ func (a *app) writeCategory(change categoryChange) {
 			}
 			var problems []string
 			if err != nil {
-				problems = append(problems, messages.LibraryCategoryChangeUnconfirmed(change.action.label(messages), err.Error()))
+				problems = append(problems, messages.LibraryCategoryChangeUnconfirmed(change.action.label(messages), errorDetail(messages, err)))
 			}
 			if m.state.err != "" {
 				if err == nil {

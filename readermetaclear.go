@@ -46,7 +46,7 @@ func (a *app) loadLayoutIndex() {
 			}
 			x.loading = false
 			if err != nil {
-				x.countErr = a.messages().ReaderMetaCountFailed(err.Error())
+				x.countErr = a.messages().ReaderMetaCountFailed(errorDetail(a.messages(), err))
 				return
 			}
 			x.ids, x.loaded = ids, true
@@ -108,7 +108,7 @@ func (a *app) clearLayouts() {
 			}
 			if x := a.layoutIndex; x != nil {
 				if err != nil {
-					x.clearErr = a.messages().ReaderMetaClearFailed(err.Error())
+					x.clearErr = a.messages().ReaderMetaClearFailed(errorDetail(a.messages(), err))
 				} else {
 					x.ids, x.done = nil, a.messages().ReaderMetaCleared()
 				}

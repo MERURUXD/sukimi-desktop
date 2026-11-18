@@ -153,7 +153,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 	a.message = ""
 	failed := func(err error) {
 		if err != nil {
-			a.message = a.messages().LibraryNSFWMarkFailed(err.Error())
+			a.message = a.messages().LibraryNSFWMarkFailed(errorDetail(a.messages(), err))
 		}
 	}
 	for _, v := range []string{"1", "0", ""} {
@@ -191,7 +191,7 @@ func (a *app) writeNSFWWhole(key string, on bool, what nsfwWholeKind) {
 	a.writeMarkKeys(marks.NSFW, []string{key}, value, func(err error) {
 		if err != nil {
 			m := a.messages()
-			a.message = m.LibraryNSFWKindMarkFailed(what.label(m), err.Error())
+			a.message = m.LibraryNSFWKindMarkFailed(what.label(m), errorDetail(a.messages(), err))
 		}
 	})
 }

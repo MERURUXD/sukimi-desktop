@@ -94,7 +94,7 @@ func (a *app) loadHome(p *homePage) {
 			}
 			p.loading, p.user = false, user
 			if err != nil {
-				p.err = err.Error()
+				p.err = errorDetail(a.messages(), err)
 				return
 			}
 			p.err, p.loaded, p.recent = "", true, r

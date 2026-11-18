@@ -229,7 +229,7 @@ func (a *app) sendLayout(id int) {
 			if err != nil {
 				// 不退回界面：阅读器里照新的看，下次打开按服务端存着的来
 				if r := a.reader; r != nil && r.d.m.id == id {
-					r.notice = a.messages().ReaderLayoutSaveFailed(err.Error())
+					r.notice = a.messages().ReaderLayoutSaveFailed(errorDetail(a.messages(), err))
 				}
 			}
 			a.sendLayout(id)

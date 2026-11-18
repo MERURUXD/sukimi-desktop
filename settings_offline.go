@@ -16,7 +16,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 	st := a.offStore()
 	meta := ""
 	if st != nil {
-		meta = m.SettingsOfflineStored(st.Count(), sizeText(st.Usage()))
+		meta = m.SettingsOfflineStored(st.Count(), sizeText(m, st.Usage()))
 	}
 	sectionHead(c, m.SettingsOfflineReading(), meta, nil).Margin(30, 0, 6, 0)
 	if a.offlineRoot == "" {
@@ -112,7 +112,8 @@ func (a *app) pickOfflineDir() error {
 		a.post(func() {
 			a.offlineMoving = false
 			if err != nil {
-				a.message = a.messages().SettingsOfflineMoveFailed(err.Error())
+				m := a.messages()
+				a.message = m.SettingsOfflineMoveFailed(offlineErrorText(m, err))
 				return
 			}
 			a.offlineRoot, a.cfg.OfflineDir = to, to

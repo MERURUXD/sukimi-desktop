@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -302,14 +303,18 @@ func (a *app) trackingSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	tr := a.trackingData()
-	if a.settingsFresh || !tr.loaded && !tr.loading && tr.message == "" {
+	if a.settingsFresh || !tr.loaded && !tr.loading && tr.problem == nil {
 		a.loadTrackers()
 	}
 	sectionHead(c, m.SettingsTrackingSites(), "", spinRight(c, tr.loading && tr.loaded)).Margin(30, 0, 6, 0)
 	settingHint(c, m.SettingsTrackingHint())
-	if tr.message != "" {
-		detail := strings.TrimPrefix(tr.message, "追踪网站没载入：")
-		problemLine(c, m.SettingsTrackingLoadError(detail), a.loadTrackers)
+	if tr.problem != nil {
+		var listErr trackerListError
+		if errors.As(tr.problem, &listErr) {
+			problemLine(c, m.SettingsTrackingLoadError(errorDetail(m, listErr.cause)), a.loadTrackers)
+		} else {
+			problemLine(c, errorDetail(m, tr.problem), a.loadTrackers)
+		}
 		return
 	}
 	if tr.loading && !tr.loaded {

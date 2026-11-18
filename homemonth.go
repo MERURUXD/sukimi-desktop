@@ -41,21 +41,21 @@ func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
 	m := a.messages()
 	b := homeBlock{meta: homeMonthHeading(m, a.now)}
-	if wk.err != "" {
+	if wk.err != nil {
 		b.meta = ""
 		b.action = func(c *ui.Context) { a.weekError(c, p, m.HomeRetryMonth()) }
 	}
 	// 仅取了本周更新时（刚启用本月更新、月历数据尚未到达）先等加载，避免早期日子误显示为空
 	if !wk.loaded || wk.start > home.MonthStart(a.now) {
 		b.body = func(c *ui.Context) {
-			if wk.err == "" {
+			if wk.err == nil {
 				ui.Box(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
 			}
 		}
 		return b, true
 	}
 	mon := a.weekMonth(p)
-	if wk.err == "" {
+	if wk.err == nil {
 		b.meta = homeMonthSummary(m, mon, a.now)
 	}
 	b.body = func(c *ui.Context) { a.monthGrid(c, p, mon, w) }

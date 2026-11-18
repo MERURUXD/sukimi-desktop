@@ -159,7 +159,7 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 				a.bookmarks.chapters[id] = state
 			}
 			if err != nil {
-				a.bookmarkNotice(d, a.messages().DetailBookmarkChapterSaveFailed(strings.TrimSpace(err.Error())))
+				a.bookmarkNotice(d, a.messages().DetailBookmarkChapterSaveFailed(strings.TrimSpace(errorDetail(a.messages(), err))))
 				return
 			}
 			a.syncBookmarks(d, since)
@@ -256,7 +256,7 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 			}
 			a.bookmarks.pages[target] = state
 			if err != nil {
-				a.bookmarkNotice(d, a.messages().DetailBookmarkPageSaveFailed(strings.TrimSpace(err.Error())))
+				a.bookmarkNotice(d, a.messages().DetailBookmarkPageSaveFailed(strings.TrimSpace(errorDetail(a.messages(), err))))
 				return
 			}
 			a.syncBookmarks(d, since)

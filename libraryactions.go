@@ -64,7 +64,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 		return func() {
 			a.libraryWriting = false
 			if err != nil {
-				a.message = a.messages().LibraryMarkFailed(err.Error())
+				a.message = a.messages().LibraryMarkFailed(errorDetail(a.messages(), err))
 				return
 			}
 			if result != nil {
@@ -125,7 +125,7 @@ func (a *app) removeLibrary(ids []int) {
 		return func() {
 			a.libraryWriting = false
 			if err != nil {
-				a.message = a.messages().LibraryRemoveFailed(err.Error())
+				a.message = a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err))
 				return
 			}
 			removed := map[int]bool{}
@@ -147,7 +147,7 @@ func (a *app) removeLibrary(ids []int) {
 				}
 			}
 			a.mangas = slices.DeleteFunc(a.mangas, func(m *manga) bool { return removed[m.id] })
-			a.libraryRev++
+			a.indexTags()
 			a.homeStale() // 更新页仅展示书库内作品，移出后需标记陈旧以重取
 			a.removeConfirm = nil
 			if a.picking {

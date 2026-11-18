@@ -162,7 +162,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 	}
 	return append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
 		if err := openMangaURLIn(d.realURL, openURL, a.messages()); err != nil {
-			a.message = err.Error()
+			a.message = errorDetail(a.messages(), err)
 		}
 	}})
 }

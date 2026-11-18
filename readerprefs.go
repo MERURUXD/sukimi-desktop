@@ -7,10 +7,10 @@ import (
 
 // 阅读器偏好，选项值与网页版 features/reader/settings.ts 一致，首项为默认。
 var (
-	readerFits = []option{{"screen", "适应屏幕"}, {"width", "适应宽度"}, {"height", "适应高度"}, {"original", "原始大小"}}
+	readerFits = []option{{value: "screen"}, {value: "width"}, {value: "height"}, {value: "original"}}
 	// 网页版没有「跟随外观」，桌面端保留原来随深浅色的底色作默认
-	readerBgs  = []option{{"auto", "跟随外观"}, {"black", "黑色"}, {"gray", "深灰"}, {"white", "白色"}}
-	readerTaps = []option{{"auto", "自动"}, {"lr", "左右"}, {"tb", "上下"}, {"off", "关闭"}}
+	readerBgs  = []option{{value: "auto"}, {value: "black"}, {value: "gray"}, {value: "white"}}
+	readerTaps = []option{{value: "auto"}, {value: "lr"}, {value: "tb"}, {value: "off"}}
 )
 
 func readerFitOptions(m locales.Messages) []option {

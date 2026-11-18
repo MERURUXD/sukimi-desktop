@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // markState 维护与网页版共用的服务端全局元数据标记（键格式见 internal/marks）；
@@ -71,7 +72,7 @@ func (a *app) loadMarks(feature string) {
 	a.later(func() func() {
 		r, err := api.GlobalMetas(ctx, s, prefix)
 		if err == nil && (r == nil || r.Metas.Nodes == nil) {
-			err = errors.New("服务端未返回标记")
+			err = catalogError(locales.Messages.LibraryErrorMissingMarks)
 		}
 		return func() {
 			l.busy = false
@@ -80,7 +81,7 @@ func (a *app) loadMarks(feature string) {
 				defer a.loadMarks(feature)
 			}
 			if err != nil {
-				l.err = err.Error()
+				l.err = errorDetail(a.messages(), err)
 				a.flushNotices()
 				return
 			}

@@ -57,6 +57,8 @@ func (e catalogErrorWithCause) Unwrap() error { return e.cause }
 
 func errorDetail(m locales.Messages, err error) string {
 	switch e := err.(type) {
+	case nil:
+		return ""
 	case interface{ text(locales.Messages) string }:
 		return e.text(m)
 	case interface{ Unwrap() []error }:
@@ -66,6 +68,6 @@ func errorDetail(m locales.Messages, err error) string {
 		}
 		return strings.Join(parts, "\n")
 	default:
-		return err.Error()
+		return domainErrorDetail(m, err)
 	}
 }

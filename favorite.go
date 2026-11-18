@@ -69,7 +69,7 @@ func (a *app) setFavorites(ids []int, on bool) {
 	if !on {
 		a.deleteMarks(marks.Favorite, ids, func(err error) {
 			if err != nil {
-				a.message = a.messages().LibraryUnfavoriteFailed(err.Error())
+				a.message = a.messages().LibraryUnfavoriteFailed(errorDetail(a.messages(), err))
 			}
 		})
 		return
@@ -80,7 +80,7 @@ func (a *app) setFavorites(ids []int, on bool) {
 	}
 	a.setMarks(marks.Favorite, ids, strconv.FormatInt(now.Unix(), 10), func(err error) {
 		if err != nil {
-			a.message = a.messages().LibraryFavoriteFailed(err.Error())
+			a.message = a.messages().LibraryFavoriteFailed(errorDetail(a.messages(), err))
 		}
 	})
 }

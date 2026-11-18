@@ -17,10 +17,10 @@ type syncView struct {
 	ctrl     *syncSettingsController
 	loading  bool
 	loaded   bool
-	err      string
+	err      error
 	saving   string
 	failed   string
-	saveErr  string
+	saveErr  catalogError
 	retry    func()
 	snap     syncSettingsSnapshot
 	starting bool
@@ -30,7 +30,7 @@ type syncView struct {
 	// 密码仅暂存于内存，连接成功后立即清空，不写盘不进日志
 	koAddr, koUser, koPass string
 	connecting             bool
-	koErr                  string
+	koErr                  catalogError
 }
 
 func (a *app) openSyncView() *syncView {
@@ -46,19 +46,18 @@ func (a *app) openSyncView() *syncView {
 }
 
 func (a *app) loadSyncView() {
-	m := a.messages()
 	s := a.syncView
 	if s == nil || s.loading || s.saving != "" || s.connecting {
 		return
 	}
-	s.loading, s.err = true, ""
+	s.loading, s.err = true, nil
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		snap, err := ctrl.Load(ctx)
 		return func() {
 			s.loading = false
 			if err != nil {
-				s.err = settingsErrorMessage(m, err)
+				s.err = err
 				return
 			}
 			s.snap, s.loaded = snap, true
@@ -67,19 +66,19 @@ func (a *app) loadSyncView() {
 }
 
 func (a *app) saveSync(group settingsGroup, p api.SyncSettingsPatch, key *string) {
-	m := a.messages()
 	s := a.syncView
 	if s == nil || !s.loaded || s.saving != "" {
 		return
 	}
-	s.saving, s.failed, s.saveErr = string(group), "", ""
+	s.saving, s.failed, s.saveErr = string(group), "", nil
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		got, err := ctrl.Save(ctx, access, p, key)
 		return func() {
 			s.saving = ""
 			if err != nil {
-				s.failed, s.saveErr = string(group), settingsSaveErrorMessage(m, err)
+				s.failed = string(group)
+				s.saveErr = func(m locales.Messages) string { return settingsSaveErrorMessage(m, err) }
 				s.retry = func() { a.saveSync(group, p, key) }
 				return
 			}
@@ -95,12 +94,11 @@ func (a *app) saveSync(group settingsGroup, p api.SyncSettingsPatch, key *string
 }
 
 func (a *app) startSyncNow() {
-	m := a.messages()
 	s := a.syncView
 	if s == nil || s.starting {
 		return
 	}
-	s.starting, s.failed, s.saveErr = true, "", ""
+	s.starting, s.failed, s.saveErr = true, "", nil
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		r, err := ctrl.StartSync(ctx, access)
@@ -108,10 +106,11 @@ func (a *app) startSyncNow() {
 			switch {
 			case err != nil:
 				s.starting = false
-				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), m.SettingsSyncStartingFailed(settingsErrorMessage(m, err)), a.startSyncNow
+				s.failed, s.retry = string(settingsGroupSyncYomi), a.startSyncNow
+				s.saveErr = func(m locales.Messages) string { return m.SettingsSyncStartingFailed(settingsErrorMessage(m, err)) }
 			case r == api.StartSyncDisabled:
 				s.starting = false
-				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), m.SettingsSyncNotEnabled(), nil
+				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), locales.Messages.SettingsSyncNotEnabled, nil
 			default: // 开始了或本来就在同步：都去看进度
 				s.polls, s.prev = 0, time.Time{}
 				if st := s.snap.LastSyncStatus; st != nil {
@@ -150,17 +149,16 @@ func (a *app) pollSync(delay time.Duration) {
 }
 
 func (a *app) connectKoSync() {
-	m := a.messages()
 	s := a.syncView
 	if s == nil || s.connecting {
 		return
 	}
 	cred := api.KoSyncCredentials{ServerAddress: strings.TrimSpace(s.koAddr), Username: strings.TrimSpace(s.koUser), Password: s.koPass}
 	if cred.ServerAddress == "" || cred.Username == "" || cred.Password == "" {
-		s.koErr = m.SettingsKOFieldsRequired()
+		s.koErr = locales.Messages.SettingsKOFieldsRequired
 		return
 	}
-	s.connecting, s.koErr = true, ""
+	s.connecting, s.koErr = true, nil
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		r, err := ctrl.ConnectKoSync(ctx, access, cred)
@@ -168,13 +166,9 @@ func (a *app) connectKoSync() {
 			s.connecting = false
 			switch {
 			case err != nil:
-				s.koErr = m.SettingsKOConnectFailed(settingsErrorMessage(m, err))
+				s.koErr = func(m locales.Messages) string { return m.SettingsKOConnectFailed(settingsErrorMessage(m, err)) }
 			case !r.Status.IsLoggedIn:
-				msg := r.FailureMessage
-				if msg == "" {
-					msg = m.SettingsKOServerNotConnected()
-				}
-				s.koErr = m.SettingsKOConnectFailed(msg)
+				s.koErr = func(m locales.Messages) string { return m.SettingsKOConnectFailed(m.SettingsKOServerNotConnected()) }
 			default:
 				s.snap.KoSyncStatus, s.koPass = r.Status, ""
 			}
@@ -183,19 +177,18 @@ func (a *app) connectKoSync() {
 }
 
 func (a *app) disconnectKoSync() {
-	m := a.messages()
 	s := a.syncView
 	if s == nil || s.connecting {
 		return
 	}
-	s.connecting, s.koErr = true, ""
+	s.connecting, s.koErr = true, nil
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		st, err := ctrl.DisconnectKoSync(ctx, access)
 		return func() {
 			s.connecting = false
 			if err != nil {
-				s.koErr = m.SettingsKODisconnectFailed(settingsErrorMessage(m, err))
+				s.koErr = func(m locales.Messages) string { return m.SettingsKODisconnectFailed(settingsErrorMessage(m, err)) }
 				return
 			}
 			s.snap.KoSyncStatus = st
@@ -237,10 +230,7 @@ func syncStateText(locale string, m locales.Messages, st *api.SyncStatus) string
 	case api.SyncStateSuccess:
 		return m.SettingsSyncLastSuccess(at)
 	case api.SyncStateError:
-		if st.FailureMessage != "" {
-			return m.SettingsSyncLastFailed(st.FailureMessage)
-		}
-		return m.SettingsSyncLastFailedAt(at)
+		return m.SettingsSyncLastFailed(m.SettingsSyncRetryFailure())
 	case api.SyncStateCreatingBackup:
 		return m.SettingsSyncBackingUp()
 	case api.SyncStateDownloading:
@@ -264,9 +254,9 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	if s == nil {
 		return
 	}
-	if s.err != "" {
+	if s.err != nil {
 		sectionHead(c, m.SettingsSyncYomiTitle(), "", nil).Margin(30, 0, 6, 0)
-		problemLine(c, s.err, a.loadSyncView)
+		problemLine(c, settingsErrorMessage(m, s.err), a.loadSyncView)
 		return
 	}
 	if !s.loaded {
@@ -278,7 +268,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		sectionHead(c, settingsGroupTitle(m, group), "", spinRight(c, s.saving == string(group))).Margin(30, 0, 6, 0)
 		personalNote(c, s.snap.Access.Legacy)
 		if s.failed == string(group) {
-			saveProblem(c, s.saveErr, s.retry)
+			saveProblem(c, s.saveErr(m), s.retry)
 		}
 	}
 	busy := s.saving != ""
@@ -401,8 +391,8 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup
 			})
 		})
 	}
-	if s.koErr != "" {
-		problemLine(c, s.koErr, nil)
+	if s.koErr != nil {
+		problemLine(c, s.koErr(m), nil)
 	}
 
 	k := s.snap.Settings.KOReader
