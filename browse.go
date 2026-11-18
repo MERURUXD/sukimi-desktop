@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,12 +48,22 @@ type loadState struct {
 }
 
 type browseRow struct {
-	title string
+	group string
 	count int
 	all   bool
 	src   *source
 	ext   *extension
 }
+
+const (
+	browseGroupPinned    = "pinned"
+	browseGroupUpdates   = "updates"
+	browseGroupInstalled = "installed"
+	browseGroupAvailable = "available"
+
+	browseLanguageGroupPrefix     = "language:"
+	browseLanguageNSFWGroupPrefix = "language-nsfw:"
+)
 
 func (a *app) openBrowse() *browse {
 	if a.browse == nil {
@@ -71,7 +82,7 @@ func (a *app) loadSources() {
 	b.srcState.loading = true
 	a.later(func() func() {
 		r, err := api.Sources(ctx, s)
-		return func() { b.setSources(r, err) }
+		return func() { b.setSources(r, err, a.messages()) }
 	})
 }
 
@@ -83,7 +94,7 @@ func (a *app) loadExtensions() {
 	b.extState.loading = true
 	a.later(func() func() {
 		r, err := api.Extensions(ctx, s)
-		return func() { b.setExtensions(r, err) }
+		return func() { b.setExtensions(r, err, a.messages()) }
 	})
 }
 
@@ -98,13 +109,48 @@ func langGroup(lang string) string {
 	return l
 }
 
-var langNames = map[string]string{"zh": "中文", "ja": "日文", "en": "English", "ko": "韩文", "all": "多语言"}
-
-func langName(g string) string {
-	if n, ok := langNames[g]; ok {
-		return n
+func languageName(m locales.Messages, g string) string {
+	switch g {
+	case "zh":
+		return m.BrowseLanguageChinese()
+	case "ja":
+		return m.BrowseLanguageJapanese()
+	case "en":
+		return m.BrowseLanguageEnglish()
+	case "ko":
+		return m.BrowseLanguageKorean()
+	case "all":
+		return m.BrowseLanguageMultiple()
 	}
 	return strings.ToUpper(g)
+}
+
+func browseLanguageGroup(g string, nsfw bool) string {
+	prefix := browseLanguageGroupPrefix
+	if nsfw {
+		prefix = browseLanguageNSFWGroupPrefix
+	}
+	return prefix + g
+}
+
+func browseGroupTitle(m locales.Messages, code string) string {
+	switch code {
+	case browseGroupPinned:
+		return m.BrowseGroupPinned()
+	case browseGroupUpdates:
+		return m.BrowseGroupUpdates()
+	case browseGroupInstalled:
+		return m.BrowseGroupInstalled()
+	case browseGroupAvailable:
+		return m.BrowseGroupAvailable()
+	}
+	if g, ok := strings.CutPrefix(code, browseLanguageGroupPrefix); ok {
+		return languageName(m, g)
+	}
+	if g, ok := strings.CutPrefix(code, browseLanguageNSFWGroupPrefix); ok {
+		return m.BrowseLanguageNSFW(languageName(m, g))
+	}
+	return code
 }
 
 func langOrder(groups []string) []string {
@@ -179,9 +225,9 @@ func (b *browse) match(name string) bool {
 // nsfw 为用户标为 NSFW 的图源：按语言另成分组排在普通分组之后（对齐网页版）。
 func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow {
 	var out []browseRow
-	group := func(title string, rows []browseRow, all bool) {
+	group := func(code string, rows []browseRow, all bool) {
 		if len(rows) > 0 {
-			out = append(out, browseRow{title: title, count: len(rows), all: all})
+			out = append(out, browseRow{group: code, count: len(rows), all: all})
 			out = append(out, rows...)
 		}
 	}
@@ -207,12 +253,12 @@ func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow
 			byLang[g] = append(byLang[g], browseRow{src: s})
 			order = append(order, g)
 		}
-		group("固定", pinned, false)
+		group(browseGroupPinned, pinned, false)
 		for _, g := range langOrder(order) {
-			group(langName(g), byLang[g], false)
+			group(browseLanguageGroup(g, false), byLang[g], false)
 		}
 		for _, g := range langOrder(nsfwOrder) {
-			group(langName(g)+" · NSFW", nsfwByLang[g], false)
+			group(browseLanguageGroup(g, true), nsfwByLang[g], false)
 		}
 		return out
 	}
@@ -229,9 +275,9 @@ func (b *browse) rows(pins, extLangs []string, nsfw map[string]bool) []browseRow
 			avail = append(avail, browseRow{ext: e})
 		}
 	}
-	group("有更新", upd, len(upd) > 1)
-	group("已安装", inst, false)
-	group("可安装", avail, false)
+	group(browseGroupUpdates, upd, len(upd) > 1)
+	group(browseGroupInstalled, inst, false)
+	group(browseGroupAvailable, avail, false)
 	return out
 }
 
@@ -257,7 +303,7 @@ func (a *app) browseView(c *ui.Context) {
 		a.sourceView(c, b.open)
 		return
 	}
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	rows := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
 	state := b.srcState
 	if b.tab == 1 {
@@ -268,7 +314,7 @@ func (a *app) browseView(c *ui.Context) {
 		switch {
 		case i == 0:
 			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				pageTitle(c, "浏览", "")
+				pageTitle(c, m.BrowseTitle(), "")
 				if b.actionText != "" {
 					ui.Text(c, b.actionText).FontSize(fontBody).Wrap()
 				}
@@ -280,7 +326,7 @@ func (a *app) browseView(c *ui.Context) {
 				switch {
 				case state.err != "":
 					ui.Text(c, state.err).FontSize(fontBody).Wrap()
-					if softButton(c, "重试").Disabled(a.extensionBusy()).Clicked() {
+					if softButton(c, "retry").Label(m.CommonRetry()).Disabled(a.extensionBusy()).Clicked() {
 						if b.tab == 0 {
 							a.loadSources()
 						} else {
@@ -290,40 +336,41 @@ func (a *app) browseView(c *ui.Context) {
 				case state.loading:
 					ui.Spinner(c)
 				case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
-					ui.Text(c, "还没有图源").FontSize(fontTitle).FontWeight(600)
-					ui.Text(c, "在「扩展」里装上扩展，它提供的图源会列在这里").FontSize(fontSmall).TextColor(t.TextMuted)
+					ui.Text(c, m.BrowseNoSourcesTitle()).FontSize(fontTitle).FontWeight(600)
+					ui.Text(c, m.BrowseNoSourcesBody()).FontSize(fontSmall).TextColor(t.TextMuted)
 				case len(rows) == 0 && b.tab == 0:
-					ui.Text(c, "没有找到匹配的图源").FontSize(fontBody).TextColor(t.TextMuted)
+					ui.Text(c, m.BrowseNoMatchingSources()).FontSize(fontBody).TextColor(t.TextMuted)
 				case len(rows) == 0:
-					ui.Text(c, "没有找到匹配的扩展").FontSize(fontBody).TextColor(t.TextMuted)
+					ui.Text(c, m.BrowseNoMatchingExtensions()).FontSize(fontBody).TextColor(t.TextMuted)
 				}
 			})
-		case rows[k].title != "":
+		case rows[k].group != "":
 			r := rows[k]
 			var right func()
 			if r.all {
 				right = func() {
-					if primarySmall(c, "全部更新").Disabled(a.extensionBusy()).Clicked() {
+					if primarySmall(c, "update-all", m.BrowseUpdateAll()).Disabled(a.extensionBusy()).Clicked() {
 						a.upgradeExtensions()
 					}
 				}
 			}
-			sectionHead(c, r.title, strconv.Itoa(r.count), right).Padding(26, shelfRight, 6, pageLeft+10)
+			title := browseGroupTitle(m, r.group)
+			sectionHead(c, title, strconv.Itoa(r.count), right).Label(title).Padding(26, shelfRight, 6, pageLeft+10)
 		default:
 			ui.Column(c).Padding(0, shelfRight, 2, pageLeft).Children(func() {
 				if r := rows[k]; r.src != nil {
-					a.sourceRow(c, b, r.src)
+					a.sourceRow(c, m, b, r.src)
 				} else {
-					a.extRow(c, r.ext)
+					a.extRow(c, m, r.ext)
 				}
 			})
 		}
 	}).Grow(1)
 }
 
-func primarySmall(c *ui.Context, label string) ui.Element {
+func primarySmall(c *ui.Context, key, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Height(28).Padding(0, 12).Radius(14).Background(t.Accent).
+	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).Padding(0, 12).Radius(14).Background(t.Accent).
 		Children(func() { ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(t.AccentText) })
 	if b.Hovered() {
 		b.Background(t.AccentHover)
@@ -365,10 +412,11 @@ func nsfwTag(c *ui.Context) {
 	})
 }
 
-func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
+func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source) {
 	t := c.Theme()
 	pinned := slices.Contains(a.cfg.PinnedSources, s.id)
-	row := ui.Row(c.Key("src"+s.id)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).Label("打开图源 " + s.name)
+	row := ui.Row(c.Key("src"+s.id)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).
+		Label(m.BrowseOpenSource(s.name))
 	show := row.Hovered() || row.FocusWithin()
 	if show {
 		row.Background(rowHover)
@@ -382,26 +430,26 @@ func (a *app) sourceRow(c *ui.Context, b *browse, s *source) {
 					nsfwTag(c)
 				}
 			})
-			sub := langName(langGroup(s.lang)) + " · 扩展「" + s.ext + "」"
+			sub := m.BrowseSourceSubtitle(languageName(m, langGroup(s.lang)), s.ext)
 			if s.local() {
-				sub = "服务端本地文件夹里的漫画"
+				sub = m.BrowseLocalSource()
 			}
 			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		if show {
-			link := func(label string, kind api.FetchSourceMangaType) {
-				l := glassButton(ui.ButtonBase(c.Key(label)).Label(s.name+" "+label).Height(28).Padding(0, 12).Radius(14), t, false).
+			link := func(key, label string, kind api.FetchSourceMangaType) {
+				l := glassButton(ui.ButtonBase(c.Key(key)).Label(m.BrowseOpenSourceAction(s.name, label)).Height(28).Padding(0, 12).Radius(14), t, false).
 					Children(func() { ui.Text(c, label).FontSize(fontSmall).SingleLine() })
 				l.OnClick(func() { a.openSource(*s, kind) })
 			}
-			link("热门", api.FetchSourceMangaTypePopular)
+			link("popular", m.BrowseActionPopular(), api.FetchSourceMangaTypePopular)
 			if s.latest {
-				link("最新", api.FetchSourceMangaTypeLatest)
+				link("latest", m.BrowseActionLatest(), api.FetchSourceMangaTypeLatest)
 			}
 		}
-		label, icon := "固定 "+s.name+" 到顶上", iconPin
+		label, icon := m.BrowsePinSource(s.name), iconPin
 		if pinned {
-			label, icon = "取消固定 "+s.name, iconPinned
+			label, icon = m.BrowseUnpinSource(s.name), iconPinned
 		}
 		pin := ui.ButtonBase(c.Key("pin")).Label(label).Tooltip(label).Size(32, 32).Radius(16).Center().Shrink(0)
 		if pinned || show {
@@ -430,7 +478,7 @@ func (a *app) togglePin(id string) {
 	a.saveConfig()
 }
 
-func (a *app) extRow(c *ui.Context, e *extension) {
+func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 	t := c.Theme()
 	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
 	show := row.Hovered() || row.FocusWithin()
@@ -447,30 +495,30 @@ func (a *app) extRow(c *ui.Context, e *extension) {
 				}
 			})
 			// 服务端只说有没有新版本，不给新版本号
-			sub := langName(langGroup(e.lang)) + " · v" + e.version
+			sub := m.BrowseExtensionSubtitle(languageName(m, langGroup(e.lang)), e.version)
 			if e.installed && e.update {
-				sub += " · 有新版本"
+				sub = m.BrowseExtensionSubtitleWithUpdate(languageName(m, langGroup(e.lang)), e.version)
 			}
 			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		switch {
 		case e.installed && e.update:
-			b := ui.ButtonBase(c.Key("act")).Label("更新 "+e.name).Disabled(a.extensionBusy()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
-				Children(func() { ui.Text(c, "更新").FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
+			b := ui.ButtonBase(c.Key("act")).Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionBusy()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
+				Children(func() { ui.Text(c, m.BrowseActionUpdate()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 			if b.Clicked() {
 				a.changeExtension(e.pkg, extensionUpdate)
 			}
-			if show && softButton(c, "卸载").Label("卸载 "+e.name).Disabled(a.extensionBusy()).Clicked() {
+			if show && softButton(c, "uninstall").Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		case e.installed && !show:
 			ui.Box(c).Height(32)
 		case e.installed:
-			if softButton(c, "卸载").Label("卸载 " + e.name).Disabled(a.extensionBusy()).Clicked() {
+			if softButton(c, "uninstall").Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		default:
-			if softButton(c, "安装").Label("安装 " + e.name).Disabled(a.extensionBusy()).Clicked() {
+			if softButton(c, "install").Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionInstall)
 			}
 		}
@@ -494,11 +542,8 @@ func (a *app) browseBar(c *ui.Context) {
 }
 
 func (a *app) browseTabs(c *ui.Context, b *browse) {
-	ext := "扩展"
-	if n := b.updates(); n > 0 {
-		ext += " " + strconv.Itoa(n)
-	}
-	if capsuleTabs(c.Key("tab"), &b.tab, "图源", ext).Label("浏览内容").Shrink(0).Margin(0, 8, 0, 0).Changed() {
+	m := locales.In(c.Locale())
+	if capsuleTabs(c.Key("tab"), &b.tab, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Shrink(0).Margin(0, 8, 0, 0).Changed() {
 		b.query = ""
 		b.list.ScrollTo(0, ui.Start)
 	}
@@ -514,12 +559,13 @@ func (a *app) browseTabs(c *ui.Context, b *browse) {
 }
 
 func (a *app) browseTools(c *ui.Context, b *browse) {
-	placeholder := "找图源"
+	m := locales.In(c.Locale())
+	placeholder := m.BrowseSearchSources()
 	if b.tab == 1 {
-		placeholder = "找扩展"
+		placeholder = m.BrowseSearchExtensions()
 	}
 	searchBox(c, &b.query, placeholder, 180)
-	if b.tab == 1 && iconPill(c, "扩展仓库", iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
+	if b.tab == 1 && iconPill(c, m.BrowseExtensionRepositories(), iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 		a.section, a.settingsTab = sectionSettings, "sources"
 	}
 }

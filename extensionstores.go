@@ -1,12 +1,12 @@
 package main
 
 import (
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type extensionStore struct {
@@ -23,12 +23,13 @@ const (
 )
 
 type extensionStores struct {
-	items      []extensionStore
-	state      loadState
-	action     extensionStoreAction
-	remove     *extensionStore
-	actionText string
-	query      int
+	items         []extensionStore
+	state         loadState
+	action        extensionStoreAction
+	remove        *extensionStore
+	actionText    string
+	actionProblem bool
+	query         int
 }
 
 func (a *app) openExtensionStores() *extensionStores {
@@ -53,24 +54,25 @@ func (a *app) loadExtensionStores() {
 	e.query++
 	query := e.query
 	e.state = loadState{loading: true}
+	m := a.messages()
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		r, err := api.ExtensionStores(ctx, s)
 		return func() {
 			if a.extensionStores == e && e.query == query {
-				e.setItems(r, err)
+				e.setItems(r, err, m)
 			}
 		}
 	})
 }
 
-func (e *extensionStores) setItems(r *api.ExtensionStoresResponse, err error) {
+func (e *extensionStores) setItems(r *api.ExtensionStoresResponse, err error, m locales.Messages) {
 	if err == nil && (r == nil || r.ExtensionStores.Nodes == nil) {
-		err = fmt.Errorf("服务端未返回扩展仓库列表")
+		err = localizedSettingError(m.SettingsExtensionServerNoList())
 	}
 	e.state = loadState{loaded: err == nil}
 	if err != nil {
-		e.state.err = "扩展仓库载入失败：" + err.Error()
+		e.state.err = m.SettingsExtensionLoadFailed(err.Error())
 		return
 	}
 	e.items = nil
@@ -97,11 +99,13 @@ func (a *app) addExtensionStore(raw string) {
 	indexURL := strings.TrimSpace(raw)
 	u, err := url.Parse(indexURL)
 	if err != nil || u.Hostname() == "" || u.Scheme != "http" && u.Scheme != "https" || u.User != nil {
-		e.actionText = "请输入有效的 HTTP 或 HTTPS 扩展仓库地址"
+		e.actionText = a.messages().SettingsExtensionInvalidURL()
+		e.actionProblem = true
 		return
 	}
 	if e.contains(indexURL) {
-		e.actionText = "这个扩展仓库已经添加"
+		e.actionText = a.messages().SettingsExtensionDuplicate()
+		e.actionProblem = true
 		return
 	}
 	a.writeExtensionStore(indexURL, extensionStoreAdd)
@@ -114,7 +118,7 @@ func (a *app) requestExtensionStoreRemoval(indexURL string) {
 	}
 	for _, s := range e.items {
 		if s.indexURL == indexURL {
-			e.remove, e.actionText = &s, ""
+			e.remove, e.actionText, e.actionProblem = &s, "", false
 			return
 		}
 	}
@@ -123,6 +127,7 @@ func (a *app) requestExtensionStoreRemoval(indexURL string) {
 func (a *app) cancelExtensionStoreRemoval() {
 	if e := a.extensionStores; e != nil && e.action == extensionStoreIdle {
 		e.remove = nil
+		e.actionProblem = false
 	}
 }
 
@@ -137,8 +142,15 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 	if s == nil || e == nil || a.extensionBusy() {
 		return
 	}
+	m := a.messages()
 	e.query++
-	e.action, e.actionText, e.state.loading = action, "正在"+string(action)+"扩展仓库…", false
+	e.actionProblem = false
+	e.action, e.state.loading = action, false
+	if action == extensionStoreAdd {
+		e.actionText = m.SettingsExtensionAdding()
+	} else {
+		e.actionText = m.SettingsExtensionRemoving()
+	}
 	if a.browse == nil {
 		a.browse = &browse{}
 	}
@@ -151,7 +163,7 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 			actionErr = err
 			if err == nil {
 				if r == nil || r.AddExtensionStore == nil || r.AddExtensionStore.ExtensionStore.IndexUrl == "" {
-					actionErr = fmt.Errorf("服务端未确认添加扩展仓库")
+					actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmAdd())
 				} else {
 					expectedURL = r.AddExtensionStore.ExtensionStore.IndexUrl
 				}
@@ -160,7 +172,7 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 			r, err := api.RemoveExtensionStore(ctx, s, indexURL)
 			actionErr = err
 			if err == nil && (r == nil || r.RemoveExtensionStore == nil || r.RemoveExtensionStore.ExtensionStore != nil && r.RemoveExtensionStore.ExtensionStore.IndexUrl != indexURL) {
-				actionErr = fmt.Errorf("服务端未确认移除扩展仓库")
+				actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmRemove())
 			}
 		}
 		// 即使写失败也可能已经部分完成，仓库、扩展和图源均按服务端现状重读。
@@ -168,19 +180,23 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 		exts, extErr := api.Extensions(ctx, s)
 		sources, srcErr := api.Sources(ctx, s)
 		if extErr == nil && (exts == nil || exts.Extensions.Nodes == nil) {
-			extErr = fmt.Errorf("服务端未返回扩展列表")
+			extErr = localizedSettingError(m.SettingsExtensionServerNoExtensions())
 		}
 		if srcErr == nil && (sources == nil || sources.Sources.Nodes == nil) {
-			srcErr = fmt.Errorf("服务端未返回图源列表")
+			srcErr = localizedSettingError(m.SettingsExtensionServerNoSources())
 		}
 		return func() {
 			e.action = extensionStoreIdle
-			e.setItems(stores, storeErr)
-			b.setExtensions(exts, extErr)
-			b.setSources(sources, srcErr)
+			e.setItems(stores, storeErr, m)
+			b.setExtensions(exts, extErr, a.messages())
+			b.setSources(sources, srcErr, a.messages())
 			var problems []string
 			if actionErr != nil {
-				problems = append(problems, string(action)+"扩展仓库失败："+actionErr.Error())
+				if action == extensionStoreAdd {
+					problems = append(problems, m.SettingsExtensionAddFailed(actionErr.Error()))
+				} else {
+					problems = append(problems, m.SettingsExtensionRemoveFailed(actionErr.Error()))
+				}
 			}
 			for _, message := range []string{e.state.err, b.extState.err, b.srcState.err} {
 				if message != "" {
@@ -188,13 +204,23 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 				}
 			}
 			if actionErr == nil && e.state.loaded && e.contains(expectedURL) != (action == extensionStoreAdd) {
-				problems = append(problems, "服务端未完成"+string(action)+"扩展仓库，请重试")
+				actionLabel := m.SettingsActionAdd()
+				if action == extensionStoreRemove {
+					actionLabel = m.SettingsRemove()
+				}
+				problems = append(problems, m.SettingsExtensionNotCompleted(actionLabel))
 			}
-			e.actionText = "扩展仓库" + string(action) + "完成"
+			if action == extensionStoreAdd {
+				e.actionText = m.SettingsExtensionAdded()
+			} else {
+				e.actionText = m.SettingsExtensionRemoved()
+			}
 			if len(problems) > 0 {
-				e.actionText = strings.Join(problems, "；")
+				e.actionText = strings.Join(problems, m.SettingsListSeparator())
+				e.actionProblem = true
 			} else {
 				e.remove = nil
+				e.actionProblem = false
 			}
 		}
 	})

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -87,10 +87,11 @@ func (a *app) shelveMenuItem(id int) []menuItem {
 	if a.mangaByID(id) == nil {
 		return nil
 	}
+	m := a.messages()
 	if a.isShelved(id) {
-		return []menuItem{{label: "取消搁置", icon: iconArchiveRestore, do: func() { a.setShelved([]int{id}, false) }}}
+		return []menuItem{{label: m.LibraryUnshelve(), icon: iconArchiveRestore, do: func() { a.setShelved([]int{id}, false) }}}
 	}
-	return []menuItem{{label: "搁置", icon: iconArchive, do: func() { a.setShelved([]int{id}, true) }}}
+	return []menuItem{{label: m.LibraryShelve(), icon: iconArchive, do: func() { a.setShelved([]int{id}, true) }}}
 }
 
 func (a *app) setShelved(ids []int, on bool) {
@@ -100,14 +101,15 @@ func (a *app) setShelved(ids []int, on bool) {
 	}
 	a.message = ""
 	s, ctx := a.session, a.sessionCtx
+	m := a.messages()
 	a.later(func() func() {
-		err := shelve(ctx, s, ids, on)
+		err := shelve(ctx, s, ids, on, m)
 		return func() {
 			a.libraryWriting = false
 			if err != nil {
-				a.message = "没能修改搁置：" + err.Error()
+				a.message = m.LibraryShelveFailed(err.Error())
 			} else {
-				a.toastNext = shelveDone(len(ids), on)
+				a.toastNext = shelveDone(m, len(ids), on)
 			}
 			// 成功失败都重读：可能新建了分类，也可能只写成了一部分
 			a.loadLibrary()
@@ -115,23 +117,23 @@ func (a *app) setShelved(ids []int, on bool) {
 	})
 }
 
-func shelveDone(n int, on bool) string {
+func shelveDone(m locales.Messages, n int, on bool) string {
 	switch {
 	case n == 1 && on:
-		return "已搁置，自动更新会跳过它"
+		return m.LibraryShelvedOne()
 	case n == 1:
-		return "已取消搁置"
+		return m.LibraryUnshelvedOne()
 	case on:
-		return "已搁置 " + strconv.Itoa(n) + " 部，自动更新会跳过"
+		return m.LibraryShelvedCount(n)
 	}
-	return "已取消 " + strconv.Itoa(n) + " 部的搁置"
+	return m.LibraryUnshelvedCount(n)
 }
 
 // 先拉取最新分类（避免与多设备并发重复建分类），缺失时再创建。
-func shelve(ctx context.Context, s *api.Session, ids []int, on bool) error {
+func shelve(ctx context.Context, s *api.Session, ids []int, on bool, m locales.Messages) error {
 	cats, err := api.CategoriesFull(ctx, s)
 	if err == nil && (cats == nil || cats.Categories.Nodes == nil) {
-		err = errors.New("服务端未返回分类列表")
+		err = errors.New(m.LibraryMissingCategories())
 	}
 	if err != nil {
 		return err
@@ -151,7 +153,7 @@ func shelve(ctx context.Context, s *api.Session, ids []int, on bool) error {
 		return err
 	}
 	if len(shelf) == 0 {
-		id, err := createShelf(ctx, s)
+		id, err := createShelf(ctx, s, m)
 		if err != nil {
 			return err
 		}
@@ -162,13 +164,13 @@ func shelve(ctx context.Context, s *api.Session, ids []int, on bool) error {
 }
 
 // 建分类后若打标失败需重试一次；仍失败则仅在该分类为空且未被他处打标时才安全回滚删除（对齐网页版）。
-func createShelf(ctx context.Context, s *api.Session) (int, error) {
+func createShelf(ctx context.Context, s *api.Session, m locales.Messages) (int, error) {
 	r, err := api.CreateShelfCategory(ctx, s, "搁置")
 	if err != nil {
 		return 0, err
 	}
 	if r == nil || r.CreateCategory == nil {
-		return 0, errors.New("创建搁置分类失败")
+		return 0, errors.New(m.LibraryCreateShelfFailed())
 	}
 	id := r.CreateCategory.Category.Id
 	_, first := api.TagShelfCategory(ctx, s, id, shelfMetaKey)
@@ -179,31 +181,31 @@ func createShelf(ctx context.Context, s *api.Session) (int, error) {
 	if retry == nil {
 		return id, nil
 	}
-	tagErr := fmt.Errorf("首次打标失败：%s；重试失败：%s", errText(first), errText(retry))
-	if why := rollbackShelf(ctx, s, id); why != "" {
-		return 0, fmt.Errorf("%w；新建分类（ID %d）清理未完成：%s。分类可能仍然保留，请检查", tagErr, id, why)
+	tagErr := fmt.Errorf("%s", m.LibraryShelfTagFailed(errText(first), errText(retry)))
+	if why := rollbackShelf(ctx, s, id, m); why != "" {
+		return 0, fmt.Errorf("%s", m.LibraryShelfCleanupIncomplete(id, tagErr.Error(), why))
 	}
 	return 0, tagErr
 }
 
-func rollbackShelf(ctx context.Context, s *api.Session, id int) string {
+func rollbackShelf(ctx context.Context, s *api.Session, id int, m locales.Messages) string {
 	cats, err := api.CategoriesFull(ctx, s)
 	if err != nil || cats == nil {
-		return "无法确认新建分类的状态，已保留分类"
+		return m.LibraryRollbackUnknown()
 	}
 	i := slices.IndexFunc(cats.Categories.Nodes, func(c api.CategoriesFullCategoriesCategoryNodeListNodesCategoryType) bool {
 		return c.Id == id
 	})
 	switch {
 	case i < 0:
-		return "无法确认新建分类的状态，已保留分类"
+		return m.LibraryRollbackUnknown()
 	case cats.Categories.Nodes[i].Mangas.TotalCount != 0:
-		return "新建分类已有作品，已保留分类"
+		return m.LibraryRollbackKeptWithManga()
 	case isShelfCategory(cats.Categories.Nodes[i].Meta):
-		return "新建分类已有搁置标记，已保留分类"
+		return m.LibraryRollbackKeptTagged()
 	}
 	if d, err := api.DeleteCategory(ctx, s, id); err != nil || d == nil || d.DeleteCategory == nil || d.DeleteCategory.Category == nil {
-		return "无法确认新建分类已删除"
+		return m.LibraryRollbackDeleteUnknown()
 	}
 	return ""
 }

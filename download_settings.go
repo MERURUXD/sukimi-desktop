@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"math"
 	"slices"
 	"strings"
@@ -29,7 +28,7 @@ type downloadSettingsChange struct {
 	base     []api.DownloadConversion
 }
 
-var errDownloadSettingsBusy = errors.New("下载设置正在读取或保存")
+var errDownloadSettingsBusy = newSettingError(settingsErrDownloadBusy, "下载设置正在读取或保存")
 
 func (a *app) loadDownloadSettings() *downloadSettingsState {
 	if a.session == nil {
@@ -51,20 +50,20 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 			if err == nil {
 				personal = &p
 			} else {
-				personalErr = errors.New("个人下载设置未能载入")
+				personalErr = newSettingError(settingsErrDownloadPersonalLoad, "个人下载设置未能载入")
 			}
 			if access.CanManageGlobal {
 				g, err := api.ReadGlobalDownloadSettings(ctx, client)
 				if err == nil {
 					global = &g
 				} else {
-					globalErr = errors.New("全局下载设置未能载入")
+					globalErr = newSettingError(settingsErrDownloadGlobalLoad, "全局下载设置未能载入")
 				}
 			}
 		}
 		return func() {
 			if accountErr != nil {
-				s.accountErr = errors.New("未能确认下载设置权限，请重新载入")
+				s.accountErr = newSettingError(settingsErrDownloadAccessLoad, "未能确认下载设置权限，请重新载入")
 			}
 			s.access, s.global, s.personal = access, global, personal
 			s.globalErr, s.personalErr, s.loading = globalErr, personalErr, false
@@ -76,7 +75,7 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 func (a *app) saveGlobalDownloadSettings(p api.GlobalDownloadSettingsPatch) error {
 	s := a.downloadSettings
 	if a.session == nil || s == nil || s.global == nil || !s.access.CanManageGlobal {
-		return errors.New("全局下载设置未载入或没有修改权限")
+		return newSettingError(settingsErrDownloadGlobalMissing, "全局下载设置未载入或没有修改权限")
 	}
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
@@ -85,7 +84,7 @@ func (a *app) saveGlobalDownloadSettings(p api.GlobalDownloadSettingsPatch) erro
 	if p.Path != nil {
 		*p.Path = strings.TrimSpace(*p.Path)
 		if strings.ContainsRune(*p.Path, 0) {
-			return errors.New("下载目录包含无效字符")
+			return newSettingError(settingsErrDownloadPathInvalid, "下载目录包含无效字符")
 		}
 	}
 	rules, err := prepareDownloadRules(s.global.Conversions, p.Conversions)
@@ -103,7 +102,7 @@ func (a *app) saveGlobalDownloadSettings(p api.GlobalDownloadSettingsPatch) erro
 func (a *app) savePersonalDownloadSettings(p api.PersonalDownloadSettingsPatch) error {
 	s := a.downloadSettings
 	if a.session == nil || s == nil || s.personal == nil {
-		return errors.New("个人下载设置未载入")
+		return newSettingError(settingsErrDownloadPersonalMissing, "个人下载设置未载入")
 	}
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
@@ -111,7 +110,7 @@ func (a *app) savePersonalDownloadSettings(p api.PersonalDownloadSettingsPatch) 
 	p.Auto, p.SkipUnread = copySetting(p.Auto), copySetting(p.SkipUnread)
 	p.IgnoreReuploads, p.Limit = copySetting(p.IgnoreReuploads), copySetting(p.Limit)
 	if p.Limit != nil && (*p.Limit < 0 || *p.Limit > math.MaxInt32) {
-		return errors.New("自动下载话数须为非负整数，0 表示不限")
+		return newSettingError(settingsErrDownloadLimitInvalid, "自动下载话数须为非负整数，0 表示不限")
 	}
 	rules, err := prepareDownloadRules(s.personal.Conversions, p.Conversions)
 	if err != nil {
@@ -128,7 +127,7 @@ func (a *app) savePersonalDownloadSettings(p api.PersonalDownloadSettingsPatch) 
 func (a *app) retryDownloadSettingsSave() error {
 	s := a.downloadSettings
 	if a.session == nil || s == nil || s.failed == nil {
-		return errors.New("没有待重试的下载设置")
+		return newSettingError(settingsErrDownloadNoRetry, "没有待重试的下载设置")
 	}
 	if s.loading || s.saving {
 		return errDownloadSettingsBusy
@@ -161,17 +160,17 @@ func (a *app) startDownloadSettingsSave(s *downloadSettingsState, c downloadSett
 func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, access api.DownloadSettingsAccess) (*api.GlobalDownloadSettings, *api.PersonalDownloadSettings, error) {
 	now, err := api.ReadDownloadSettingsAccess(ctx, client)
 	if err != nil {
-		return nil, nil, errors.New("未能确认下载设置权限，未发出保存请求")
+		return nil, nil, newSettingError(settingsErrDownloadAccess, "未能确认下载设置权限，未发出保存请求")
 	}
 	if now != access || c.global != nil && !now.CanManageGlobal {
-		return nil, nil, errors.New("下载设置权限已变化，请重新载入")
+		return nil, nil, newSettingError(settingsErrDownloadAccessChanged, "下载设置权限已变化，请重新载入")
 	}
-	unsaved := errors.New("服务端未确认下载设置已保存，可重试或重新载入")
+	unsaved := newSettingError(settingsErrDownloadSaveUnconfirmed, "服务端未确认下载设置已保存，可重试或重新载入")
 	if p := c.global; p != nil {
 		if p.Conversions != nil {
 			fresh, err := api.ReadGlobalDownloadSettings(ctx, client)
 			if err != nil {
-				return nil, nil, errors.New("未能核对下载转换规则，未发出保存请求")
+				return nil, nil, newSettingError(settingsErrDownloadConversionCheck, "未能核对下载转换规则，未发出保存请求")
 			}
 			if err := c.checkRules(fresh.Conversions, *p.Conversions); err != nil {
 				return nil, nil, err
@@ -187,7 +186,7 @@ func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, a
 	if p.Conversions != nil {
 		fresh, err := api.ReadPersonalDownloadSettings(ctx, client, now.Legacy)
 		if err != nil {
-			return nil, nil, errors.New("未能核对阅读转换规则，未发出保存请求")
+			return nil, nil, newSettingError(settingsErrDownloadReadCheck, "未能核对阅读转换规则，未发出保存请求")
 		}
 		if err := c.checkRules(fresh.Conversions, *p.Conversions); err != nil {
 			return nil, nil, err
@@ -203,10 +202,10 @@ func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, a
 
 func (c downloadSettingsChange) checkRules(current api.DownloadConversionList, next []api.DownloadConversion) error {
 	if current.HasAdvancedOptions {
-		return errors.New("服务端规则含自定义请求头或超时设置，请在服务端编辑")
+		return newSettingError(settingsErrDownloadCustomHeaders, "服务端规则含自定义请求头或超时设置，请在服务端编辑")
 	}
 	if !slices.EqualFunc(c.base, current.Rules, equalDownloadRule) && !slices.EqualFunc(next, current.Rules, equalDownloadRule) {
-		return errors.New("转换规则已在别处更改，请重新载入")
+		return newSettingError(settingsErrDownloadRulesChanged, "转换规则已在别处更改，请重新载入")
 	}
 	return nil
 }
@@ -246,7 +245,7 @@ func prepareDownloadRules(current api.DownloadConversionList, proposed *[]api.Do
 		return nil, nil
 	}
 	if current.HasAdvancedOptions {
-		return nil, errors.New("服务端规则含自定义请求头或超时设置，请在服务端编辑")
+		return nil, newSettingError(settingsErrDownloadCustomHeaders, "服务端规则含自定义请求头或超时设置，请在服务端编辑")
 	}
 	previous := make(map[string]api.DownloadConversion, len(current.Rules))
 	for _, rule := range current.Rules {
@@ -256,7 +255,7 @@ func prepareDownloadRules(current api.DownloadConversionList, proposed *[]api.Do
 	next := cloneDownloadRules(*proposed)
 	for _, rule := range next {
 		if seen[rule.MIMEType] {
-			return nil, errors.New("每种源格式只能设置一条转换规则")
+			return nil, newSettingError(settingsErrDownloadDuplicate, "每种源格式只能设置一条转换规则")
 		}
 		seen[rule.MIMEType] = true
 		old, existed := previous[rule.MIMEType]
@@ -264,19 +263,19 @@ func prepareDownloadRules(current api.DownloadConversionList, proposed *[]api.Do
 		case "default", "image/webp", "image/avif", "image/heif", "image/png", "image/jpeg", "image/gif":
 		default:
 			if rule.MIMEType == "" || !existed {
-				return nil, errors.New("不支持的源图像格式")
+				return nil, newSettingError(settingsErrDownloadSource, "不支持的源图像格式")
 			}
 		}
 		switch rule.Target {
 		case "image/jpeg", "image/png", "image/webp":
 		default:
 			if rule.Target == "" || !existed || old.Target != rule.Target {
-				return nil, errors.New("不支持的目标图像格式")
+				return nil, newSettingError(settingsErrDownloadTarget, "不支持的目标图像格式")
 			}
 		}
 		if q := rule.Quality; q != nil && !(0 <= *q && *q <= 1) &&
 			(!existed || old.Quality == nil || *old.Quality != *q) {
-			return nil, errors.New("图像质量须在 0 到 1 之间，或使用默认值")
+			return nil, newSettingError(settingsErrDownloadQuality, "图像质量须在 0 到 1 之间，或使用默认值")
 		}
 	}
 	return &next, nil

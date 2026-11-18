@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,8 +35,8 @@ func browseShown(h *harness) []string {
 	b := h.a.browse
 	for _, r := range b.rows(h.a.cfg.PinnedSources, b.extLang.current(h.a.defaultExtLangs(b)), h.a.nsfwMarks().Sources) {
 		switch {
-		case r.title != "":
-			out = append(out, "#"+r.title)
+		case r.group != "":
+			out = append(out, "#"+browseGroupTitle(locales.In("zh-Hans"), r.group))
 		case r.src != nil:
 			out = append(out, r.src.name)
 		default:
@@ -192,5 +193,121 @@ func TestBrowseNSFWSourcesGroupedLast(t *testing.T) {
 	want := []string{"#中文", "青空漫画", "#日文", "月見書房", "#English", "MangaHarbor", "Comic Atlas", "#多语言", "本地漫画", "#中文 · NSFW", "竹林书屋"}
 	if !slices.Equal(got, want) {
 		t.Errorf("图源 %q，应为 %q", got, want)
+	}
+}
+
+func TestBrowseRowsKeepStableGroupCodes(t *testing.T) {
+	b := &browse{sources: []source{
+		{id: "1", name: "中文图源", lang: "zh"},
+		{id: "2", name: "日文图源", lang: "ja"},
+		{id: "3", name: "English source", lang: "en"},
+		{id: "0", name: "Local source", lang: "localsourcelang"},
+	}}
+	var sourceGroups []string
+	for _, row := range b.rows(nil, nil, nil) {
+		if row.group != "" {
+			sourceGroups = append(sourceGroups, row.group)
+		}
+	}
+	wantSourceGroups := []string{
+		browseLanguageGroup("zh", false),
+		browseLanguageGroup("ja", false),
+		browseLanguageGroup("en", false),
+		browseLanguageGroup("all", false),
+	}
+	if !slices.Equal(sourceGroups, wantSourceGroups) {
+		t.Fatalf("图源组代码 %q，应为 %q", sourceGroups, wantSourceGroups)
+	}
+	sourceGroups = sourceGroups[:0]
+	for _, row := range b.rows(nil, nil, map[string]bool{"1": true}) {
+		if row.group != "" {
+			sourceGroups = append(sourceGroups, row.group)
+		}
+	}
+	wantSourceGroups = []string{
+		browseLanguageGroup("ja", false),
+		browseLanguageGroup("en", false),
+		browseLanguageGroup("all", false),
+		browseLanguageGroup("zh", true),
+	}
+	if !slices.Equal(sourceGroups, wantSourceGroups) {
+		t.Fatalf("含 NSFW 的图源组代码 %q，应为 %q", sourceGroups, wantSourceGroups)
+	}
+
+	b = &browse{tab: 1, exts: []extension{
+		{pkg: "update", name: "Update", lang: "en", installed: true, update: true},
+		{pkg: "installed", name: "Installed", lang: "en", installed: true},
+		{pkg: "available", name: "Available", lang: "en"},
+	}}
+	var extensionGroups []string
+	for _, row := range b.rows(nil, nil, nil) {
+		if row.group != "" {
+			extensionGroups = append(extensionGroups, row.group)
+		}
+	}
+	if want := []string{browseGroupUpdates, browseGroupInstalled, browseGroupAvailable}; !slices.Equal(extensionGroups, want) {
+		t.Fatalf("扩展组代码 %q，应为 %q", extensionGroups, want)
+	}
+}
+
+func TestBrowseLangFilterKeepsStableCodes(t *testing.T) {
+	f := loadLangFilter(nil)
+	if got := f.current([]string{"zh", "en"}); !slices.Equal(got, []string{"zh", "en"}) {
+		t.Fatalf("默认语言筛选 %q", got)
+	}
+	f.toggle("ja", []string{"zh", "en"})
+	if saved := f.saved(); saved == nil || !slices.Equal(*saved, []string{"zh", "en", "ja"}) {
+		t.Fatalf("保存的语言代码 %v", saved)
+	}
+	f.picked, f.chosen = nil, true
+	if saved := f.saved(); saved == nil || len(*saved) != 0 {
+		t.Fatalf("全部语言没有保留为空切片 %v", saved)
+	}
+}
+
+func TestBrowseEnglishTextAndPlurals(t *testing.T) {
+	m := locales.In("en")
+	for _, test := range []struct {
+		got, want string
+	}{
+		{m.BrowseLanguageCount(1), "1 language"},
+		{m.BrowseLanguageCount(2), "2 languages"},
+		{m.BrowseResultCount(1), "1 title"},
+		{m.BrowseResultCount(2), "2 titles"},
+		{m.BrowseFilterWithCount(1), "Filter (1 active)"},
+		{m.BrowseFilterWithCount(2), "Filters (2 active)"},
+		{m.BrowseSearchTimeout(1), "Error: the source did not respond within 1 second."},
+		{m.BrowseExtensionBusy(string(extensionInstall)), "Installing extensions…"},
+		{browseErrorText(m, newBrowseError(browseErrPreferencePosition)), "This source setting position is invalid."},
+	} {
+		if test.got != test.want {
+			t.Errorf("英文文案 %q，应为 %q", test.got, test.want)
+		}
+	}
+	if got := newBrowseError(browseErrSourceFiltersIncomplete).Error(); got != "图源筛选分组过深，部分选项未载入，暂不能应用" {
+		t.Fatalf("中文源语言错误 %q", got)
+	}
+
+	h := newHarness(t, "NONE", nil, "")
+	h.a.section = sectionBrowse
+	h.a.browse = &browse{
+		sources:  []source{{id: "1", name: "Fictional Source", lang: "ja", ext: "Fictional Extension"}},
+		srcState: loadState{loaded: true},
+		extState: loadState{loaded: true},
+	}
+	h.tt = newTester(func(c *ui.Context) {
+		h.a.browseView(c)
+		h.a.browseTabs(c, h.a.browse)
+		h.a.browseTools(c, h.a.browse)
+	})
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	for _, want := range []string{
+		"Browse", "Sources", "Extensions", "Find sources",
+		"Japanese", "Fictional Source", "Extension: Fictional Extension",
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文浏览页缺少 %q；界面文字 %q", want, h.tt.Texts())
+		}
 	}
 }

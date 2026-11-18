@@ -642,7 +642,7 @@ func TestHomeFrameTime(t *testing.T) {
 	measure("这一周：静止重画", func(int) { h.tt.Frame() })
 	measure("这一周：每帧滚 2 像素", scroll)
 	for _, s := range h.tt.Texts() {
-		if strings.HasPrefix(s, today().Name+" 更新：") {
+		if strings.HasPrefix(s, testDayName(today(), 0)+" 更新：") {
 			h.click(s)
 			break
 		}

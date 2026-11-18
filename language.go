@@ -22,19 +22,25 @@ func windowTitle(m locales.Messages, demo bool) string {
 	return "Sukimi"
 }
 
+func (a *app) hasLanguagePicker() bool {
+	return a.shell.setLocale != nil && a.shell.chosenLocale != nil
+}
+
 func (a *app) languageSetting(c *ui.Context) {
-	if a.shell.setLocale == nil || a.shell.chosenLocale == nil {
-		return
+	if a.hasLanguagePicker() {
+		m := locales.In(c.Locale())
+		settingRow(c, m.SettingsLanguage(), "", func() { a.languagePicker(c) })
 	}
+}
+
+func (a *app) languagePicker(c *ui.Context) {
 	m := locales.In(c.Locale())
 	tags := [...]string{"", "zh-Hans", "en"}
 	current := max(0, slices.Index(tags[:], a.shell.chosenLocale()))
-	settingRow(c, m.SettingsLanguage(), "", func() {
-		tabs := capsuleTabs(c.Key("display-language"), &current, m.SettingsLanguageSystem(), "简体中文", "English")
-		if tabs.Label(m.SettingsLanguage()).Changed() {
-			a.shell.setLocale(tags[current])
-		}
-	})
+	tabs := capsuleTabs(c.Key("display-language"), &current, m.SettingsLanguageSystem(), "简体中文", "English")
+	if tabs.Label(m.SettingsLanguage()).Changed() {
+		a.shell.setLocale(tags[current])
+	}
 }
 
 // 业务错误携带消息函数。Error 保留源语言诊断，用户提示按当前语言格式化。

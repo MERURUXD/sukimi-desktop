@@ -210,7 +210,7 @@ func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, faile
 func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m *manga) {
 	t := c.Theme()
 	a.wantCover(m)
-	meta := joinNonEmpty(" · ", h.src.name, h.meta[m.id])
+	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
 	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(m.id))).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).
 		Height(60).Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
@@ -360,14 +360,15 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 }
 
 func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationState) {
+	msg := locales.In(c.Locale())
 	t := c.Theme()
 	switch m.phase {
 	case migrationRunning:
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
 			ui.Spinner(c).Size(14, 14)
-			step := m.step
-			if step == "" {
-				step = locales.In(c.Locale()).MigrationUiInProgress()
+			step := msg.MigrationUiInProgress()
+			if m.step != nil {
+				step = m.step(msg)
 			}
 			ui.Text(c, step+"…").FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
 			ui.Text(c, locales.In(c.Locale()).MigrationUiKeepsRunning()).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
@@ -383,24 +384,24 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 				ui.Text(c, msg).FontSize(fontBody).FontWeight(600).Wrap()
 			})
 			for _, w := range m.warnings {
-				ui.Text(c, w).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, w(msg)).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	case migrationFailed:
 		ui.Column(c).Gap(4).Padding(18, 8, 0).Children(func() {
-			ui.Text(c, m.message).FontSize(fontBody).TextColor(t.Danger).Wrap()
+			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(t.Danger).Wrap()
 			hint := locales.In(c.Locale()).MigrationUiResumeHint()
-			if m.refreshError != "" {
+			if m.refreshError != nil {
 				hint = locales.In(c.Locale()).MigrationUiVerifyHint()
 			}
 			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
 			for _, w := range m.warnings {
-				ui.Text(c, w).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, w(msg)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	case migrationReady:
-		if m.message != "" {
-			ui.Text(c, m.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
+		if m.message != nil {
+			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
 		}
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
@@ -427,7 +428,7 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 		case migrationFailed:
 			label = locales.In(c.Locale()).CommonRetry()
 			do = func() { a.pickMigrationTarget(s, s.to) }
-			if m.refreshError != "" {
+			if m.refreshError != nil {
 				label = locales.In(c.Locale()).MigrationUiReloadResult()
 				do = func() { a.refreshMigration(m) }
 			}

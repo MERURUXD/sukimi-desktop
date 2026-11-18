@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -44,6 +46,7 @@ func (a *app) openSyncView() *syncView {
 }
 
 func (a *app) loadSyncView() {
+	m := a.messages()
 	s := a.syncView
 	if s == nil || s.loading || s.saving != "" || s.connecting {
 		return
@@ -55,7 +58,7 @@ func (a *app) loadSyncView() {
 		return func() {
 			s.loading = false
 			if err != nil {
-				s.err = err.Error()
+				s.err = settingsErrorMessage(m, err)
 				return
 			}
 			s.snap, s.loaded = snap, true
@@ -63,19 +66,20 @@ func (a *app) loadSyncView() {
 	})
 }
 
-func (a *app) saveSync(group string, p api.SyncSettingsPatch, key *string) {
+func (a *app) saveSync(group settingsGroup, p api.SyncSettingsPatch, key *string) {
+	m := a.messages()
 	s := a.syncView
 	if s == nil || !s.loaded || s.saving != "" {
 		return
 	}
-	s.saving, s.failed, s.saveErr = group, "", ""
+	s.saving, s.failed, s.saveErr = string(group), "", ""
 	ctx, ctrl, access := a.sessionCtx, s.ctrl, s.snap.Access
 	a.later(func() func() {
 		got, err := ctrl.Save(ctx, access, p, key)
 		return func() {
 			s.saving = ""
 			if err != nil {
-				s.failed, s.saveErr = group, "保存失败："+err.Error()
+				s.failed, s.saveErr = string(group), settingsSaveErrorMessage(m, err)
 				s.retry = func() { a.saveSync(group, p, key) }
 				return
 			}
@@ -91,6 +95,7 @@ func (a *app) saveSync(group string, p api.SyncSettingsPatch, key *string) {
 }
 
 func (a *app) startSyncNow() {
+	m := a.messages()
 	s := a.syncView
 	if s == nil || s.starting {
 		return
@@ -103,10 +108,10 @@ func (a *app) startSyncNow() {
 			switch {
 			case err != nil:
 				s.starting = false
-				s.failed, s.saveErr, s.retry = "SyncYomi", "没能开始同步："+err.Error(), a.startSyncNow
+				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), m.SettingsSyncStartingFailed(settingsErrorMessage(m, err)), a.startSyncNow
 			case r == api.StartSyncDisabled:
 				s.starting = false
-				s.failed, s.saveErr, s.retry = "SyncYomi", "服务端说同步没有开启", nil
+				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), m.SettingsSyncNotEnabled(), nil
 			default: // 开始了或本来就在同步：都去看进度
 				s.polls, s.prev = 0, time.Time{}
 				if st := s.snap.LastSyncStatus; st != nil {
@@ -145,13 +150,14 @@ func (a *app) pollSync(delay time.Duration) {
 }
 
 func (a *app) connectKoSync() {
+	m := a.messages()
 	s := a.syncView
 	if s == nil || s.connecting {
 		return
 	}
 	cred := api.KoSyncCredentials{ServerAddress: strings.TrimSpace(s.koAddr), Username: strings.TrimSpace(s.koUser), Password: s.koPass}
 	if cred.ServerAddress == "" || cred.Username == "" || cred.Password == "" {
-		s.koErr = "地址、用户名和密码都要填"
+		s.koErr = m.SettingsKOFieldsRequired()
 		return
 	}
 	s.connecting, s.koErr = true, ""
@@ -162,13 +168,13 @@ func (a *app) connectKoSync() {
 			s.connecting = false
 			switch {
 			case err != nil:
-				s.koErr = "连接失败：" + err.Error()
+				s.koErr = m.SettingsKOConnectFailed(settingsErrorMessage(m, err))
 			case !r.Status.IsLoggedIn:
 				msg := r.FailureMessage
 				if msg == "" {
-					msg = "服务端没有连上"
+					msg = m.SettingsKOServerNotConnected()
 				}
-				s.koErr = "连接失败：" + msg
+				s.koErr = m.SettingsKOConnectFailed(msg)
 			default:
 				s.snap.KoSyncStatus, s.koPass = r.Status, ""
 			}
@@ -177,6 +183,7 @@ func (a *app) connectKoSync() {
 }
 
 func (a *app) disconnectKoSync() {
+	m := a.messages()
 	s := a.syncView
 	if s == nil || s.connecting {
 		return
@@ -188,7 +195,7 @@ func (a *app) disconnectKoSync() {
 		return func() {
 			s.connecting = false
 			if err != nil {
-				s.koErr = "断开失败：" + err.Error()
+				s.koErr = m.SettingsKODisconnectFailed(settingsErrorMessage(m, err))
 				return
 			}
 			s.snap.KoSyncStatus = st
@@ -214,45 +221,42 @@ func isoMinutes(s string) (int, bool) {
 	return n(1)*1440 + n(2)*60 + n(3) + n(4)/60, true
 }
 
-var koStrategies = [][2]string{
-	{string(api.KoreaderConflictPrompt), "询问"},
-	{string(api.KoreaderConflictKeepLocal), "保留本地进度"},
-	{string(api.KoreaderConflictKeepRemote), "用 KOReader 的进度"},
-	{string(api.KoreaderConflictDisabled), "不处理"},
-}
-
-func syncStateText(st *api.SyncStatus) string {
+func syncStateText(locale string, m locales.Messages, st *api.SyncStatus) string {
 	if st == nil {
-		return "还没同步过"
+		return m.SettingsSyncNever()
 	}
 	when := st.StartDate
 	if st.EndDate != nil {
 		when = *st.EndDate
 	}
 	at := when.Local().Format("01-02 15:04")
+	if locale != "" && i18n.Base(locale) != "zh" {
+		at = i18n.FormatDate(locale, when.Local(), i18n.DateOptions{Skeleton: "MMMdjm"})
+	}
 	switch st.State {
 	case api.SyncStateSuccess:
-		return "上次同步：成功 · " + at
+		return m.SettingsSyncLastSuccess(at)
 	case api.SyncStateError:
 		if st.FailureMessage != "" {
-			return "上次同步失败：" + st.FailureMessage
+			return m.SettingsSyncLastFailed(st.FailureMessage)
 		}
-		return "上次同步失败 · " + at
+		return m.SettingsSyncLastFailedAt(at)
 	case api.SyncStateCreatingBackup:
-		return "正在备份"
+		return m.SettingsSyncBackingUp()
 	case api.SyncStateDownloading:
-		return "正在下载"
+		return m.SettingsSyncDownloading()
 	case api.SyncStateMerging:
-		return "正在合并"
+		return m.SettingsSyncMerging()
 	case api.SyncStateUploading:
-		return "正在上传"
+		return m.SettingsSyncUploading()
 	case api.SyncStateRestoring:
-		return "正在写回书库"
+		return m.SettingsSyncRestoring()
 	}
-	return "已开始"
+	return m.SettingsSyncStarting()
 }
 
 func (a *app) syncSettingsView(c *ui.Context) {
+	m := locales.In(c.Locale())
 	if a.settingsFresh && a.syncView != nil {
 		a.loadSyncView()
 	}
@@ -261,40 +265,41 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		return
 	}
 	if s.err != "" {
-		sectionHead(c, "SyncYomi", "", nil).Margin(30, 0, 6, 0)
+		sectionHead(c, m.SettingsSyncYomiTitle(), "", nil).Margin(30, 0, 6, 0)
 		problemLine(c, s.err, a.loadSyncView)
 		return
 	}
 	if !s.loaded {
-		sectionHead(c, "SyncYomi", "", nil).Margin(30, 0, 6, 0)
+		sectionHead(c, m.SettingsSyncYomiTitle(), "", nil).Margin(30, 0, 6, 0)
 		ui.Spinner(c).Margin(12, 0)
 		return
 	}
-	head := func(title string) {
-		sectionHead(c, title, "", spinRight(c, s.saving == title)).Margin(30, 0, 6, 0)
+	head := func(group settingsGroup) {
+		sectionHead(c, settingsGroupTitle(m, group), "", spinRight(c, s.saving == string(group))).Margin(30, 0, 6, 0)
 		personalNote(c, s.snap.Access.Legacy)
-		if s.failed == title {
+		if s.failed == string(group) {
 			saveProblem(c, s.saveErr, s.retry)
 		}
 	}
 	busy := s.saving != ""
 
 	sy := s.snap.Settings.SyncYomi
-	head("SyncYomi")
-	if settingSwitch(c, "启用 SyncYomi", "通过自建的 SyncYomi 和 Mihon 等设备同步", sy.Enabled, busy) {
+	syncTitle := settingsGroupSyncYomi
+	head(syncTitle)
+	if settingSwitchKey(c, "settings-sync-enabled", m.SettingsSyncEnable(), m.SettingsSyncEnableHint(), sy.Enabled, busy) {
 		v := !sy.Enabled
-		a.saveSync("SyncYomi", api.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
+		a.saveSync(syncTitle, api.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
 	}
 	off := busy || !sy.Enabled
-	a.settingText(c, "sy-host", "服务地址", "", sy.Host, textOpts{wide: true, placeholder: "https://", off: off}, func(v string) error {
-		a.saveSync("SyncYomi", api.SyncSettingsPatch{SyncYomiHost: &v}, nil)
+	a.settingText(c, "sy-host", m.SettingsSyncServerAddress(), "", sy.Host, textOpts{wide: true, placeholder: "https://", off: off}, func(v string) error {
+		a.saveSync(syncTitle, api.SyncSettingsPatch{SyncYomiHost: &v}, nil)
 		return nil
 	})
-	a.settingText(c, "sy-key", "API Key", "读不回来；填新的会替换，留空不改", "", textOpts{password: true, placeholder: "••••••••", off: off}, func(v string) error {
+	a.settingText(c, "sy-key", "API Key", m.SettingsSyncAPIKeyHint(), "", textOpts{password: true, placeholder: "••••••••", off: off}, func(v string) error {
 		if v == "" {
 			return nil
 		}
-		a.saveSync("SyncYomi", api.SyncSettingsPatch{}, &v)
+		a.saveSync(syncTitle, api.SyncSettingsPatch{}, &v)
 		return nil
 	})
 	minutes, ok := isoMinutes(sy.Interval)
@@ -302,48 +307,49 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	if !ok {
 		shown = sy.Interval
 	}
-	a.settingText(c, "sy-interval", "自动同步间隔", "0 为只手动同步", shown, textOpts{number: true, unit: "分钟", off: off}, func(v string) error {
-		n, err := parseCount(v, "间隔")
+	a.settingText(c, "sy-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncAutoIntervalHint(), shown, textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
+		n, err := parseCount(m, v, m.SettingsSyncAutoInterval())
 		if err != nil {
 			return err
 		}
 		iso := fmt.Sprintf("PT%dM", n)
-		a.saveSync("SyncYomi", api.SyncSettingsPatch{SyncInterval: &iso}, nil)
+		a.saveSync(syncTitle, api.SyncSettingsPatch{SyncInterval: &iso}, nil)
 		return nil
 	})
 	d := sy.Data
 	for _, r := range []struct {
+		key   string
 		label string
 		v     bool
 		patch func(*api.SyncSettingsPatch, *bool)
 	}{
-		{"同步漫画", d.Manga, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataManga = v }},
-		{"同步章节和进度", d.Chapters, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataChapters = v }},
-		{"同步阅读历史", d.History, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataHistory = v }},
-		{"同步分类", d.Categories, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataCategories = v }},
-		{"同步追踪", d.Tracking, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataTracking = v }},
+		{"settings-sync-manga", m.SettingsSyncManga(), d.Manga, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataManga = v }},
+		{"settings-sync-chapters", m.SettingsSyncChapters(), d.Chapters, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataChapters = v }},
+		{"settings-sync-history", m.SettingsSyncHistory(), d.History, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataHistory = v }},
+		{"settings-sync-categories", m.SettingsSyncCategories(), d.Categories, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataCategories = v }},
+		{"settings-sync-tracking", m.SettingsSyncTracking(), d.Tracking, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataTracking = v }},
 	} {
-		if settingSwitch(c, r.label, "", r.v, off) {
+		if settingSwitchKey(c, r.key, r.label, "", r.v, off) {
 			nv := !r.v
 			var p api.SyncSettingsPatch
 			r.patch(&p, &nv)
-			a.saveSync("SyncYomi", p, nil)
+			a.saveSync(syncTitle, p, nil)
 		}
 	}
-	hint := syncStateText(s.snap.LastSyncStatus)
+	hint := syncStateText(c.Locale(), m, s.snap.LastSyncStatus)
 	if !sy.Enabled {
-		hint = "同步没有开启"
+		hint = m.SettingsSyncDisabled()
 	}
-	settingRow(c, "立即同步", hint, func() {
+	settingRow(c, m.SettingsSyncNow(), hint, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if s.starting {
 				ui.Spinner(c).Size(14, 14).Opacity(0.7)
 			}
-			label := "立即同步"
+			label := m.SettingsSyncNow()
 			if s.starting {
-				label = "正在同步…"
+				label = m.SettingsSyncSyncing()
 			}
-			b := softButton(c, label)
+			b := settingsSoftButton(c, "settings-sync-now", label)
 			b.Disabled(off || s.starting)
 			if off {
 				b.Opacity(0.45)
@@ -355,25 +361,26 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	a.koSyncSettings(c, s, head, busy)
 }
 
-func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(string), busy bool) {
-	const title = "KOReader 同步"
+func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup), busy bool) {
+	m := locales.In(c.Locale())
+	title := settingsGroupKOReader
 	head(title)
 	ko := s.snap.KoSyncStatus
 	if ko.IsLoggedIn {
-		who, addr := "已连接", ""
+		who, addr := m.SettingsKOConnected(), ""
 		if ko.Username != nil {
-			who = "已连接：" + *ko.Username
+			who = m.SettingsConnected(*ko.Username)
 		}
 		if ko.ServerAddress != nil {
 			addr = *ko.ServerAddress
 		}
 		settingRow(c, who, addr, func() {
-			b := softButton(c, "断开")
+			b := settingsSoftButton(c, "settings-ko-disconnect", m.SettingsDisconnect())
 			b.Disabled(s.connecting)
 			b.OnClick(a.disconnectKoSync)
 		})
 	} else {
-		settingHint(c, "填 KOReader 同步服务的地址和账号；密码只用来连接，Sukimi 不保存")
+		settingHint(c, m.SettingsKOIntro())
 		ui.Column(c).Gap(8).Margin(10, 0, 4, 0).Children(func() {
 			field := func(key, label, ph string, v *string, password bool) {
 				in := ui.TextInput(c.Key(key), v).Label(label).Placeholder(ph).Height(34).Radius(17).FontSize(fontBody).
@@ -382,15 +389,15 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(string), busy
 					in.Password()
 				}
 			}
-			field("ko-addr", "KOReader 同步地址", "同步服务地址，如 https://sync.example.com", &s.koAddr, false)
+			field("ko-addr", m.SettingsKOAddress(), m.SettingsKOAddressPlaceholder(), &s.koAddr, false)
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() { field("ko-user", "KOReader 用户名", "用户名", &s.koUser, false) })
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() { field("ko-pass", "KOReader 密码", "密码", &s.koPass, true) })
-				label := "连接"
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() { field("ko-user", m.SettingsKOUsername(), m.SettingsKOUsernamePlaceholder(), &s.koUser, false) })
+				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() { field("ko-pass", m.SettingsKOPassword(), m.SettingsKOPasswordPlaceholder(), &s.koPass, true) })
+				label := m.SettingsConnect()
 				if s.connecting {
-					label = "正在连接…"
+					label = m.SettingsConnecting()
 				}
-				solidButton(c, label, s.connecting, a.connectKoSync)
+				settingsSolidButton(c, "settings-ko-connect", label, s.connecting, a.connectKoSync)
 			})
 		})
 	}
@@ -400,12 +407,12 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(string), busy
 
 	k := s.snap.Settings.KOReader
 	save := func(p api.SyncSettingsPatch) { a.saveSync(title, p, nil) }
-	settingRow(c, "文档识别方式", "KOReader 判断是不是同一话的依据", func() {
+	settingRow(c, m.SettingsKODocumentMatch(), m.SettingsKODocumentMatchHint(), func() {
 		sel := 0
 		if k.ChecksumMethod == api.KoreaderChecksumFilename {
 			sel = 1
 		}
-		if capsuleTabs(c.Key("ko-doc"), &sel, "文件内容", "文件名").Label("文档识别方式").Shrink(0).Disabled(busy).Changed() && !busy {
+		if capsuleTabs(c.Key("ko-doc"), &sel, m.SettingsKOFileContent(), m.SettingsKOFilename()).Label(m.SettingsKODocumentMatch()).Shrink(0).Disabled(busy).Changed() && !busy {
 			m := api.KoreaderChecksumBinary
 			if sel == 1 {
 				m = api.KoreaderChecksumFilename
@@ -413,19 +420,19 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(string), busy
 			save(api.SyncSettingsPatch{KoreaderSyncChecksumMethod: &m})
 		}
 	})
-	a.settingPick(c, "ko-fwd", "KOReader 的进度更新时", "", koStrategies, string(k.StrategyForward), busy, func(v string) {
+	a.settingPick(c, "ko-fwd", m.SettingsKOForward(), "", settingsKoreaderStrategies(m), string(k.StrategyForward), busy, func(v string) {
 		st := api.KoreaderSyncConflictStrategy(v)
 		save(api.SyncSettingsPatch{KoreaderSyncStrategyForward: &st})
 	})
-	a.settingPick(c, "ko-back", "KOReader 的进度更旧时", "", koStrategies, string(k.StrategyBackward), busy, func(v string) {
+	a.settingPick(c, "ko-back", m.SettingsKOBackward(), "", settingsKoreaderStrategies(m), string(k.StrategyBackward), busy, func(v string) {
 		st := api.KoreaderSyncConflictStrategy(v)
 		save(api.SyncSettingsPatch{KoreaderSyncStrategyBackward: &st})
 	})
-	a.settingText(c, "ko-tol", "进度差异容忍度", "进度差小于这个比例（0–1）算一致", strconv.FormatFloat(k.PercentageTolerance, 'f', -1, 64),
+	a.settingText(c, "ko-tol", m.SettingsKOTolerance(), m.SettingsKOToleranceHint(), strconv.FormatFloat(k.PercentageTolerance, 'f', -1, 64),
 		textOpts{number: true, off: busy}, func(v string) error {
 			f, err := strconv.ParseFloat(v, 64)
 			if err != nil || f < 0 || f > 1 {
-				return &settingError{"容忍度要填 0 到 1 之间的小数"}
+				return localizedSettingError(m.SettingsKOToleranceError())
 			}
 			save(api.SyncSettingsPatch{KoreaderSyncPercentageTolerance: &f})
 			return nil

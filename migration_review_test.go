@@ -26,7 +26,7 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	})
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{later: true, categories: true})
-	if m.phase != migrationFailed || m.refreshError == "" {
+	if m.phase != migrationFailed || m.refreshError == nil {
 		t.Fatal("移出结果未确认时应等待重读")
 	}
 	if _, ok := h.fake.GlobalMeta(oldKey); !ok {

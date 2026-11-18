@@ -653,12 +653,13 @@ func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *man
 	msg := locales.In(c.Locale())
 	summary := msg.UpdatesGroupSummary(first.name, len(g))
 	chapters := msg.UpdatesChapterCount(len(g))
+	label := msg.UpdatesGroupLabel(first.title, chapters, day, at)
 	if unread > 0 {
 		summary = joinDot(summary, msg.UpdatesGroupUnread(unread))
-		chapters = joinDot(chapters, msg.UpdatesGroupUnread(unread))
+		label = msg.UpdatesGroupUnreadLabel(first.title, chapters, unread, day, at)
 	}
 	parts := ui.CollapsibleBase(c.Key("group"), open)
-	head := feedHead(parts.Trigger).Label(msg.UpdatesGroupLabel(first.title, chapters, day, at))
+	head := feedHead(parts.Trigger).Label(label)
 	menuOn := a.updateMenu(c, head, slot, first.title, m)
 	if head.Hovered() || head.FocusWithin() || menuOn {
 		head.Background(rowHover)

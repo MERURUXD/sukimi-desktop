@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"sync"
 
 	"github.com/Khan/genqlient/graphql"
@@ -30,26 +29,26 @@ func NewLibrarySourceSettingsController(client graphql.Client) *LibrarySourceSet
 
 func (c *LibrarySourceSettingsController) Load(ctx context.Context) error {
 	if c == nil {
-		return errors.New("书库与图源设置控制器不存在")
+		return newSettingError(settingsErrLibraryMissing, "书库与图源设置控制器不存在")
 	}
 	c.opMu.Lock()
 	defer c.opMu.Unlock()
 	if c.client == nil {
-		return errors.New("尚未连接服务端")
+		return newSettingError(settingsErrLibraryNoConnection, "尚未连接服务端")
 	}
 	access, err := api.ReadLibrarySourceSettingsAccess(ctx, c.client)
 	if err != nil {
 		c.mu.Lock()
 		c.loaded = false
 		c.mu.Unlock()
-		return errors.New("未能确认书库与图源设置权限，请重新载入")
+		return newSettingError(settingsErrLibraryAccess, "未能确认书库与图源设置权限，请重新载入")
 	}
 	settings, err := api.ReadLibrarySourceSettings(ctx, c.client, access)
 	if err != nil {
 		c.mu.Lock()
 		c.loaded = false
 		c.mu.Unlock()
-		return errors.New("书库与图源设置未能完整载入，请重试")
+		return newSettingError(settingsErrLibraryLoad, "书库与图源设置未能完整载入，请重试")
 	}
 	c.mu.Lock()
 	c.access, c.settings, c.loaded = access, settings, true
@@ -83,14 +82,14 @@ func (c *LibrarySourceSettingsController) Settings() (api.LibrarySourceSettingsS
 
 func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch api.GlobalLibrarySourceSettingsPatch) (LibrarySourceSettingsSaveResult, error) {
 	if c == nil {
-		return LibrarySourceSettingsSaveResult{}, errors.New("书库与图源设置控制器不存在")
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryMissing, "书库与图源设置控制器不存在")
 	}
 	c.opMu.Lock()
 	defer c.opMu.Unlock()
 	c.mu.Lock()
 	if !c.loaded || c.settings.Global == nil || !c.access.CanManageGlobal {
 		c.mu.Unlock()
-		return LibrarySourceSettingsSaveResult{}, errors.New("全局书库与图源设置未载入或没有修改权限")
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryGlobalMissing, "全局书库与图源设置未载入或没有修改权限")
 	}
 	current := *c.settings.Global
 	access := c.access
@@ -98,7 +97,7 @@ func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch 
 	c.mu.Unlock()
 	normalized, err := api.NormalizeGlobalLibrarySourceSettingsPatch(current, patch)
 	if err != nil {
-		return LibrarySourceSettingsSaveResult{}, err
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryInvalid, "书库与图源设置值无效")
 	}
 	if emptyGlobalLibrarySourcePatch(normalized) {
 		return LibrarySourceSettingsSaveResult{Settings: settings}, nil
@@ -107,12 +106,12 @@ func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch 
 		return LibrarySourceSettingsSaveResult{}, err
 	}
 	if !access.CanManageGlobal {
-		return LibrarySourceSettingsSaveResult{}, errors.New("全局设置权限已收回，请重新载入")
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryPermission, "全局设置权限已收回，请重新载入")
 	}
 
 	saved, err := api.SaveGlobalLibrarySourceSettings(ctx, c.client, normalized)
 	if err != nil || !matchesGlobalLibrarySourcePatch(normalized, saved) {
-		return LibrarySourceSettingsSaveResult{}, errors.New("服务端未确认全局书库与图源设置已保存")
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryGlobalSave, "服务端未确认全局书库与图源设置已保存")
 	}
 	restart := normalized.KCEFEnabled != nil && *normalized.KCEFEnabled != current.KCEFEnabled
 	c.mu.Lock()
@@ -127,14 +126,14 @@ func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch 
 
 func (c *LibrarySourceSettingsController) SavePersonal(ctx context.Context, patch api.PersonalLibraryUpdateSettingsPatch) (LibrarySourceSettingsSaveResult, error) {
 	if c == nil {
-		return LibrarySourceSettingsSaveResult{}, errors.New("书库与图源设置控制器不存在")
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryMissing, "书库与图源设置控制器不存在")
 	}
 	c.opMu.Lock()
 	defer c.opMu.Unlock()
 	c.mu.Lock()
 	if !c.loaded || c.settings.Personal == nil {
 		c.mu.Unlock()
-		return LibrarySourceSettingsSaveResult{}, errors.New("个人书库更新设置未载入")
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryPersonalMissing, "个人书库更新设置未载入")
 	}
 	access := c.access
 	settings := cloneLibrarySourceSettings(c.settings)
@@ -148,7 +147,7 @@ func (c *LibrarySourceSettingsController) SavePersonal(ctx context.Context, patc
 
 	saved, err := api.SavePersonalLibraryUpdateSettings(ctx, c.client, access.Legacy, patch)
 	if err != nil || !matchesPersonalLibraryUpdatePatch(patch, saved) {
-		return LibrarySourceSettingsSaveResult{}, errors.New("服务端未确认个人书库更新设置已保存")
+		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryPersonalSave, "服务端未确认个人书库更新设置已保存")
 	}
 	c.mu.Lock()
 	c.settings.Personal = &saved
@@ -160,10 +159,10 @@ func (c *LibrarySourceSettingsController) SavePersonal(ctx context.Context, patc
 func (c *LibrarySourceSettingsController) recheckAccess(ctx context.Context, access api.LibrarySourceSettingsAccess) error {
 	now, err := api.ReadLibrarySourceSettingsAccess(ctx, c.client)
 	if err != nil {
-		return errors.New("未能复核书库与图源设置权限，未发出保存请求")
+		return newSettingError(settingsErrAccessRecheck, "未能复核书库与图源设置权限，未发出保存请求")
 	}
 	if now != access {
-		return errors.New("账号或设置权限已变化，请重新载入")
+		return newSettingError(settingsErrAccountChanged, "账号或设置权限已变化，请重新载入")
 	}
 	return nil
 }

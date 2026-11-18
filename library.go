@@ -12,6 +12,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -61,18 +62,33 @@ type shelf struct {
 const allCategories = -1
 
 type librarySort struct {
-	key, label string
-	desc       bool
-	of         func(m *manga) int64 // nil 表示按书名
+	key  string
+	desc bool
+	of   func(m *manga) int64 // nil 表示按书名
 }
 
 // 没有数据（值为 0）的作品不论正序倒序都排在最后，和网页版一样。
 var librarySorts = []librarySort{
-	{"updated", "最近更新", true, func(m *manga) int64 { return m.updated }},
-	{"read", "最近阅读", true, func(m *manga) int64 { return m.read }},
-	{"added", "加入时间", true, func(m *manga) int64 { return m.added }},
-	{"title", "书名", false, nil},
-	{"unread", "未读数", true, func(m *manga) int64 { return int64(m.unread) }},
+	{"updated", true, func(m *manga) int64 { return m.updated }},
+	{"read", true, func(m *manga) int64 { return m.read }},
+	{"added", true, func(m *manga) int64 { return m.added }},
+	{"title", false, nil},
+	{"unread", true, func(m *manga) int64 { return int64(m.unread) }},
+}
+
+func librarySortLabel(m locales.Messages, key string) string {
+	switch key {
+	case "read":
+		return m.LibrarySortRead()
+	case "added":
+		return m.LibrarySortAdded()
+	case "title":
+		return m.LibrarySortTitle()
+	case "unread":
+		return m.LibrarySortUnread()
+	default:
+		return m.LibrarySortUpdated()
+	}
 }
 
 func sortIndex(key string) int {
@@ -209,16 +225,17 @@ func (a *app) loadLibrary() {
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	s, ctx := a.session, a.sessionCtx
+	m := a.messages()
 	a.busy = true
 	a.later(func() func() {
 		r, err := api.Library(ctx, s)
 		if err == nil && (r == nil || r.Categories.Nodes == nil || r.Mangas.Nodes == nil) {
-			err = fmt.Errorf("服务端未返回完整书库")
+			err = fmt.Errorf("%s", m.LibraryLibraryLoadIncomplete())
 		}
 		if err != nil {
 			return func() {
 				if query == a.libraryQuery {
-					a.busy, a.message = false, "书库载入失败："+err.Error()
+					a.busy, a.message = false, m.LibraryLibraryLoadFailed(err.Error())
 					a.flushNotices()
 				}
 			}
@@ -433,8 +450,38 @@ func (a *app) defaultCategory() int {
 }
 
 type tab struct {
-	id   int
-	name string
+	id    int
+	name  string
+	count int
+	kind  tabKind
+}
+
+type tabKind uint8
+
+const (
+	tabCategory tabKind = iota
+	tabAll
+	tabFavorite
+	tabLater
+)
+
+func (t tab) label(m locales.Messages) string {
+	switch t.kind {
+	case tabAll:
+		return m.LibraryAllTab(t.count)
+	case tabFavorite:
+		return m.LibraryFavoriteTab(t.count)
+	case tabLater:
+		return m.LibraryLaterTab(t.count)
+	case tabCategory:
+		name := t.name
+		if name == "" {
+			name = m.LibraryDefaultCategory()
+		}
+		return m.LibraryCategoryTab(t.count, name)
+	default:
+		return t.name
+	}
 }
 
 // 缓存每帧复用的筛选排序结果；修改作品数据后必须递增 libraryRev 触发重算。
@@ -474,7 +521,7 @@ func (a *app) refreshShelf() {
 }
 
 func (a *app) tabs(def, favorites, later int) []tab {
-	tabs := []tab{{allCategories, "全部 " + strconv.Itoa(len(a.mangas))}}
+	tabs := []tab{{id: allCategories, count: len(a.mangas), kind: tabAll}}
 	onlyDefault := true
 	for _, c := range a.categories {
 		n := 0
@@ -488,11 +535,11 @@ func (a *app) tabs(def, favorites, later int) []tab {
 		}
 		name := c.name
 		if c.isDefault {
-			name = "默认"
+			name = ""
 		} else {
 			onlyDefault = false
 		}
-		tabs = append(tabs, tab{c.id, name + " " + strconv.Itoa(n)})
+		tabs = append(tabs, tab{id: c.id, name: name, count: n, kind: tabCategory})
 	}
 	showFavorite := favorites > 0 || a.shelf.category == favoriteCategory
 	showLater := later > 0 || a.shelf.category == laterCategory
@@ -501,10 +548,10 @@ func (a *app) tabs(def, favorites, later int) []tab {
 			tabs = tabs[:1] // 只有默认分类时它和「全部」一样，不另列
 		}
 		if showFavorite {
-			tabs = append(tabs, tab{favoriteCategory, "特别关心 " + strconv.Itoa(favorites)})
+			tabs = append(tabs, tab{id: favoriteCategory, count: favorites, kind: tabFavorite})
 		}
 		if showLater {
-			tabs = append(tabs, tab{laterCategory, "稍后再看 " + strconv.Itoa(later)})
+			tabs = append(tabs, tab{id: laterCategory, count: later, kind: tabLater})
 		}
 		return tabs
 	}
@@ -533,13 +580,14 @@ func tileCols(w float32) int {
 // 用 List 自排网格而非 GridView，以便追踪第 0 行滚出状态来驱动吸顶控件条。
 func (a *app) libraryView(c *ui.Context) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
 		ui.Column(c).Grow(1).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(16).Children(func() {
-			pageTitle(c, "书库", "")
+			pageTitle(c, m.LibraryTitle(), "")
 			if a.busy {
 				ui.Spinner(c)
 			} else {
-				ui.Text(c, "书库里还没有作品").TextColor(t.TextMuted)
+				ui.Text(c, m.LibraryEmpty()).TextColor(t.TextMuted)
 			}
 		})
 		return
@@ -561,21 +609,21 @@ func (a *app) libraryView(c *ui.Context) {
 			switch {
 			case row == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, "书库", "")
+					pageTitle(c, m.LibraryTitle(), "")
 					// 占位并记录控件行 Y 坐标，实际控件仅在 libraryBar 中渲染一份以保持焦点。
 					a.shelfCtrlY = ui.Box(c).Height(ctrlH).Bounds().Y
 				})
 			case row == n-1:
 				ui.Box(c).Height(100) // 为底部「最近在读」浮条留出滚动余量
 			case len(a.visible) == 0:
-				empty := "没有符合条件的作品"
+				empty := m.LibraryNoMatch()
 				switch {
 				case a.shelf.category == laterCategory && len(a.laterItems()) == 0:
-					empty = "还没有稍后再看的作品。在作品详情页的「更多」里加入，或右键封面加入。"
+					empty = m.LibraryNoReadLater()
 				case a.shelf.category == favoriteCategory && len(a.favoriteItems()) == 0:
-					empty = "还没有特别关心的作品。在作品详情页点星标，或右键封面设置。"
+					empty = m.LibraryNoFavorites()
 				case a.shelf.category != laterCategory && len(a.mangas) == 0:
-					empty = "书库里还没有作品"
+					empty = m.LibraryNoLibrary()
 				}
 				ui.Text(c, empty).TextColor(t.TextMuted).Wrap().Padding(60, shelfRight, 0, pageLeft)
 			default:
@@ -619,12 +667,13 @@ func (a *app) shelfScrollTo(i int, align ui.Align) {
 
 func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	img := a.cover(m)
 	var from ui.Rect
 	key := "tile" + strconv.Itoa(m.id)
 	tile := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
 	hover := tile.Hovered()
-	menuOn := a.rowMenu(tile, key, m.title+" 的操作", func() []menuItem { return a.tileMenu(c, m) })
+	menuOn := a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(c, m) })
 	picked := a.picking && a.picked[m.id]
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
@@ -639,10 +688,10 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 				if favorite || m.downloaded > 0 {
 					ui.Column(c).Absolute().Right(8).Top(8).Gap(4).Children(func() {
 						if favorite {
-							coverBadge(c, "特别关心", iconStarFill)
+							coverBadge(c, msgs.LibraryFavoriteBadge(), iconStarFill)
 						}
 						if m.downloaded > 0 {
-							coverBadge(c, "有已下载的章节", iconDownloaded)
+							coverBadge(c, msgs.LibraryDownloadedBadge(), iconDownloaded)
 						}
 					})
 				}
@@ -662,11 +711,11 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 		ui.Text(c, m.title).SingleLine().FontSize(fontBody).FontWeight(500)
 		switch {
 		case m.read == 0 && m.total > 0:
-			ui.Text(c, "未开始 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, msgs.LibraryNotStarted(m.total)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		case m.unread == 0 && m.total > 0:
-			ui.Text(c, "已追平 · 共 "+strconv.Itoa(m.total)+" 话").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, msgs.LibraryCaughtUp(m.total)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		default:
-			unreadLine(c, m.unread, "已读完")
+			unreadLine(c, m.unread)
 		}
 	})
 	tile.OnClick(func() {
@@ -690,14 +739,15 @@ func coverBadge(c *ui.Context, label string, icon *ui.SVG) {
 }
 
 func pickDot(c *ui.Context, on bool, inset float32) {
+	m := locales.In(c.Locale())
 	d := ui.Box(c).Absolute().Right(inset).Top(inset).Size(22, 22).Radius(11).Center().Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.3))
 	if on {
-		d.Background(ui.Hex("#ffffff")).TextColor(ui.Hex("#111111")).Label("已选").Children(func() {
+		d.Background(ui.Hex("#ffffff")).TextColor(ui.Hex("#111111")).Label(m.LibrarySelected()).Children(func() {
 			ui.Icon(c, iconCheck).Size(13, 13)
 		})
 		return
 	}
-	d.Background(ui.RGBA(0, 0, 0, 0.25)).Border(1.5, ui.Hex("#ffffff")).Label("未选")
+	d.Background(ui.RGBA(0, 0, 0, 0.25)).Border(1.5, ui.Hex("#ffffff")).Label(m.LibraryNotSelected())
 }
 
 func (a *app) nowReading(c *ui.Context, w float32) {
@@ -711,12 +761,13 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 		return
 	}
 	t := c.Theme()
+	messages := locales.In(c.Locale())
 	const barW = 460
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row(c).Absolute().Left(left).Bottom(20).Width(barW).Height(60).Padding(0, 8, 0, 6).Gap(8).
-		AlignItems(ui.Center).Radius(30).Label("最近在读")
+		AlignItems(ui.Center).Radius(30).Label(messages.LibraryRecentlyReading())
 	navGlass(bar).Children(func() {
-		open := ui.ButtonBase(c).Label("打开 "+m.title+" 的详情").Grow(1).MinWidth(0).Height(48).Padding(0, 10, 0, 4).Gap(12).
+		open := ui.ButtonBase(c).Label(messages.LibraryOpenMangaDetails(m.title)).Grow(1).MinWidth(0).Height(48).Padding(0, 10, 0, 4).Gap(12).
 			Radius(24).AlignItems(ui.Center)
 		show := open.Hovered() || open.Focused()
 		open.Children(func() {
@@ -727,7 +778,7 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
-				unreadLine(c, m.unread, "已读完")
+				unreadLine(c, m.unread)
 			})
 		})
 		if open.Hovered() {
@@ -735,8 +786,8 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 		}
 		open.OnClick(func() { a.openDetail(m) })
 		accent, on := coverAccent(m, t)
-		ui.ButtonBase(c).Label("继续阅读 "+m.title).Height(36).Padding(0, 16).Radius(18).Shrink(0).Background(accent).
-			Children(func() { ui.Text(c, "继续阅读").FontSize(fontBody).FontWeight(600).TextColor(on) }).
+		ui.ButtonBase(c).Label(messages.LibraryContinueReadingManga(m.title)).Height(36).Padding(0, 16).Radius(18).Shrink(0).Background(accent).
+			Children(func() { ui.Text(c, messages.LibraryContinueReading()).FontSize(fontBody).FontWeight(600).TextColor(on) }).
 			OnClick(func() {
 				if d := a.openDetail(m); d != nil {
 					d.resume = true
@@ -754,15 +805,16 @@ func pageTitle(c *ui.Context, title, note string) ui.Element {
 	})
 }
 
-func unreadLine(c *ui.Context, unread int, none string) {
+func unreadLine(c *ui.Context, unread int) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if unread == 0 {
-			ui.Text(c, none).FontSize(fontSmall).TextColor(t.TextMuted)
+			ui.Text(c, m.LibraryFinished()).FontSize(fontSmall).TextColor(t.TextMuted)
 			return
 		}
 		ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
-		ui.Text(c, strconv.Itoa(unread)+" 话未读").FontSize(fontSmall)
+		ui.Text(c, m.LibraryUnreadChapters(unread)).FontSize(fontSmall)
 	})
 }
 
@@ -856,13 +908,14 @@ const (
 
 func (a *app) libraryTabs(c *ui.Context) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	if tabs := a.cache.tabs; tabs != nil {
 		i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
 		names := make([]string, len(tabs))
 		for k, t := range tabs {
-			names[k] = t.name
+			names[k] = t.label(m)
 		}
-		if capsuleTabs(c.Key("category"), &i, names...).Label("分类").Shrink(0).Changed() {
+		if capsuleTabs(c.Key("category"), &i, names...).Label(m.LibraryCategories()).Shrink(0).Changed() {
 			a.shelf.category = tabs[i].id
 			a.shelfList.ScrollTo(0, ui.Start)
 			switch a.shelf.category {
@@ -873,9 +926,9 @@ func (a *app) libraryTabs(c *ui.Context) {
 			}
 		}
 	}
-	count := strconv.Itoa(len(a.visible)) + " 部"
+	count := m.LibraryResultCount(len(a.visible))
 	if a.shelf.query != "" {
-		count = "找到 " + count
+		count = m.LibrarySearchResultsCount(len(a.visible))
 	}
 	// 用空格替代省略号，避免宽度缩至极限时残留孤立的「…」
 	ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Margin(0, 10, 0, 4).MinWidth(0).Ellipsis(" ").Shrink(1000)
@@ -883,32 +936,34 @@ func (a *app) libraryTabs(c *ui.Context) {
 
 func (a *app) libraryTools(c *ui.Context) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		ui.TextInput(c.Key("search"), &a.shelf.query).Label("搜索").Placeholder("在书库里找").
+		ui.TextInput(c.Key("search"), &a.shelf.query).Label(m.LibrarySearch()).Placeholder(m.LibrarySearchPlaceholder()).
 			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 	})
 	ls := librarySorts[sortIndex(a.shelf.sort)]
+	sortLabel := librarySortLabel(m, ls.key)
 	icon := iconSortAsc
 	if a.shelf.desc {
 		icon = iconSortDesc
 	}
 	// 设极小非零 Shrink 权重，使其仅在搜索框缩到底后才收缩。
-	sort := ui.ButtonBase(c).Label("排序").Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
+	sort := ui.ButtonBase(c).Label(m.LibrarySort()).Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
 	if a.menus["sort"] == nil {
-		sort.Tooltip("排序：" + ls.label)
+		sort.Tooltip(m.LibrarySortTooltip(sortLabel))
 	}
 	face := func() {
 		ui.Icon(c, icon).Size(15, 15).Shrink(0)
 		// 不换行且不设省略号，由外层 ClipX 渐进裁剪，避免略窄时整个文本突然变「…」
 		ui.Row(c).MinWidth(0).ClipX().Children(func() {
-			ui.Text(c, ls.label).FontSize(fontBody).NoWrap()
+			ui.Text(c, sortLabel).FontSize(fontBody).NoWrap()
 		})
 	}
 	glassButton(sort, t, false).Children(face)
 	var items []menuChoice
 	for _, s := range librarySorts {
-		items = append(items, menuChoice{label: s.label, on: s.key == ls.key, do: func() {
+		items = append(items, menuChoice{label: librarySortLabel(m, s.key), on: s.key == ls.key, do: func() {
 			a.shelf.sort, a.shelf.desc = s.key, s.desc
 			a.saveSort()
 		}})
@@ -916,7 +971,7 @@ func (a *app) libraryTools(c *ui.Context) {
 	for _, dir := range []struct {
 		label string
 		desc  bool
-	}{{"升序", false}, {"降序", true}} {
+	}{{m.LibrarySortAscending(), false}, {m.LibrarySortDescending(), true}} {
 		items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
 			a.shelf.desc = dir.desc
 			a.saveSort()
@@ -924,7 +979,7 @@ func (a *app) libraryTools(c *ui.Context) {
 	}
 	if a.marksReady(marks.Favorite) {
 		on := a.cfg.favoriteFirst()
-		items = append(items, menuChoice{label: "特别关心排在最前", on: on, gap: true, do: func() {
+		items = append(items, menuChoice{label: m.LibraryFavoriteFirst(), on: on, gap: true, do: func() {
 			a.cfg.FavoriteFirst = onOff(!on)
 			a.saveConfig()
 			a.libraryRev++
@@ -934,19 +989,19 @@ func (a *app) libraryTools(c *ui.Context) {
 	glyph := func() {
 		ui.Row(c).Width(sort.Bounds().W).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(face)
 	}
-	a.choiceMenu(c, "sort", sort, ui.AnchorTopEnd, "排序方式", popSource{glass: true, glyph: glyph}, items)
+	a.choiceMenu(c, "sort", sort, ui.AnchorTopEnd, m.LibrarySortMenu(), popSource{glass: true, glyph: glyph}, items)
 	a.filterButton(c)
-	multi := glassButton(iconPill(c, "多选", iconMulti).Size(ctrlH, ctrlH).Shrink(0).Checked(a.picking), t, a.picking)
+	multi := glassButton(iconPill(c, m.LibraryMultiSelect(), iconMulti).Size(ctrlH, ctrlH).Shrink(0).Checked(a.picking), t, a.picking)
 	if multi.Clicked() {
 		a.togglePicking()
 	}
-	check := iconPill(c, "检查更新", iconRefresh).Size(ctrlH, ctrlH).Shrink(0)
+	check := iconPill(c, m.LibraryCheckUpdates(), iconRefresh).Size(ctrlH, ctrlH).Shrink(0)
 	if a.job != nil && a.job.running {
-		check.Disabled(true).Tooltip("正在检查更新")
+		check.Disabled(true).Tooltip(m.LibraryCheckingUpdates())
 	}
 	if check.Clicked() {
 		a.checkUpdates()
-		c.Toast("开始检查更新，结果在「更新」里看")
+		c.Toast(m.LibraryCheckUpdatesStarted())
 	}
 
 }

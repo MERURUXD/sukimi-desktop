@@ -136,7 +136,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 			open := glassButton(ui.ButtonBase(c.Key("remote")).Label(locales.In(c.Locale()).TrackingOpenIn(tk.Name)).Tooltip(locales.In(c.Locale()).TrackingOpenIn(tk.Name)).Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 			open.OnClick(func() {
-				if err := openMangaURL(rec.RemoteUrl, c.Services().OpenURL); err != nil {
+				if err := openMangaURLIn(rec.RemoteUrl, c.Services().OpenURL, locales.In(c.Locale())); err != nil {
 					mt.result.message = err.Error()
 				}
 			})

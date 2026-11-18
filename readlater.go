@@ -44,10 +44,11 @@ func (a *app) syncLater(fetched bool) {
 	// 防止在途请求覆盖本机新写入的下载或进度状态
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
 	s, ctx := a.session, a.sessionCtx
+	m := a.messages()
 	a.later(func() func() {
 		r, err := api.MangasByIds(ctx, s, ids)
 		if err == nil && (r == nil || r.Mangas.Nodes == nil) {
-			err = errors.New("服务端未返回作品")
+			err = errors.New(m.LibraryNoMangaResponse())
 		}
 		var fresh []*manga
 		if err == nil {
@@ -61,7 +62,7 @@ func (a *app) syncLater(fetched bool) {
 			}
 			l.busy = false
 			if err != nil {
-				l.err = "稍后再看载入失败：" + err.Error()
+				l.err = m.LibraryLaterLoadFailed(err.Error())
 				return
 			}
 			l.err, l.got, l.items = "", ids, nil
@@ -135,7 +136,7 @@ func (a *app) sweepLater() {
 			delete(l.sweeping, id)
 		}
 		if err != nil {
-			a.message = "读完的作品没能移出稍后再看：" + err.Error()
+			a.message = a.messages().LibraryLaterSweepFailed(err.Error())
 		}
 	})
 }
@@ -150,32 +151,34 @@ func (a *app) toggleLater(id int) {
 	if !a.marksReady(marks.Later) || a.markPending(marks.Later, id) {
 		return
 	}
-	failed := func(what string) func(error) {
+	failed := func(format func(string) string) func(error) {
 		return func(err error) {
 			if err != nil {
-				a.message = what + "：" + err.Error()
+				a.message = format(err.Error())
 			}
 		}
 	}
 	a.message = ""
+	m := a.messages()
 	if a.isLater(id) {
-		a.deleteMarks(marks.Later, []int{id}, failed("没能移出稍后再看"))
+		a.deleteMarks(marks.Later, []int{id}, failed(m.LibraryMoveOutLaterFailed))
 		return
 	}
 	now := a.now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	a.setMark(marks.Later, id, strconv.FormatInt(now.Unix(), 10), failed("没能加入稍后再看"))
+	a.setMark(marks.Later, id, strconv.FormatInt(now.Unix(), 10), failed(m.LibraryAddLaterFailed))
 }
 
 func (a *app) laterMenuItem(id int) []menuItem {
 	if !a.marksReady(marks.Later) {
 		return nil
 	}
-	label := "稍后再看"
+	m := a.messages()
+	label := m.LibraryReadLater()
 	if a.isLater(id) {
-		label = "移出稍后再看"
+		label = m.LibraryRemoveFromLater()
 	}
 	return []menuItem{{label: label, do: func() { a.toggleLater(id) }}}
 }

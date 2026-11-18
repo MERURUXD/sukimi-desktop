@@ -48,11 +48,15 @@ func TestDayIndex(t *testing.T) {
 func TestDays(t *testing.T) {
 	// 2026-11-14 是周六
 	got := Days(time.Date(2026, 11, 14, 22, 0, 0, 0, time.Local))
-	want := [WeekDays]Day{{"今天", "11/14"}, {"昨天", "11/13"}, {"周四", "11/12"}, {"周三", "11/11"}, {"周二", "11/10"}, {"周一", "11/9"}, {"周日", "11/8"}}
+	day := func(n int) time.Time { return time.Date(2026, 11, n, 12, 0, 0, 0, time.Local) }
+	want := [WeekDays]Day{
+		{"今天", day(14)}, {"昨天", day(13)}, {"周四", day(12)}, {"周三", day(11)},
+		{"周二", day(10)}, {"周一", day(9)}, {"周日", day(8)},
+	}
 	if got != want {
 		t.Errorf("Days = %v", got)
 	}
-	if got := Days(time.Date(2026, 3, 2, 1, 0, 0, 0, time.Local)); got[2].Date != "2/28" || got[6].Date != "2/24" {
+	if got := Days(time.Date(2026, 3, 2, 1, 0, 0, 0, time.Local)); got[2].Date.Format("1/2") != "2/28" || got[6].Date.Format("1/2") != "2/24" {
 		t.Errorf("跨月 %v", got)
 	}
 }
@@ -150,31 +154,31 @@ func TestWeekLanes(t *testing.T) {
 	if got := []int{rest.Days[0][0].Manga, rest.Days[0][1].Manga}; !reflect.DeepEqual(got, []int{3, 2}) {
 		t.Errorf("没读完的该排在读完的前面：%v", got)
 	}
-	if fav.Total() != "2 话" || rest.Total() != "3 话" || rest.CellSub(0) != "2 话新章节" {
-		t.Errorf("总数 %q %q，格子 %q", fav.Total(), rest.Total(), rest.CellSub(0))
+	if fav.ChaptersTotal() != 2 || rest.ChaptersTotal() != 3 || rest.CellCount(0) != 2 {
+		t.Errorf("总数 %d %d，格子 %d", fav.ChaptersTotal(), rest.ChaptersTotal(), rest.CellCount(0))
 	}
 	open, done := rest.Split(0)
-	if len(open) != 1 || len(done) != 1 || rest.TrayMeta(0) != "2 部 · 2 话 · 1 部没读完" {
-		t.Errorf("分段 %v / %v，托盘 %q", open, done, rest.TrayMeta(0))
+	if len(open) != 1 || len(done) != 1 || SummarizeUpdates(rest.Days[0]) != (UpdatesSummary{Works: 2, Chapters: 2, Unfinished: 1}) {
+		t.Errorf("分段 %v / %v，托盘 %+v", open, done, SummarizeUpdates(rest.Days[0]))
 	}
-	if got := Week([]Update{{2, "第 3 话", at(0, 11), true}}, favorite, nil, now)[0].TrayMeta(0); got != "1 部 · 1 话 · 都读完了" {
-		t.Errorf("都读完了：%q", got)
+	if got := SummarizeUpdates(Week([]Update{{2, "第 3 话", at(0, 11), true}}, favorite, nil, now)[0].Days[0]); got != (UpdatesSummary{Works: 1, Chapters: 1}) {
+		t.Errorf("都读完了：%+v", got)
 	}
 
 	reads := []WeekRead{{5, "第 2 话", at(1, 9), 40}, {5, "第 1 话", at(1, 8), 100}, {6, "第 4 话", at(3, 9), 100}, {5, "第 3 话", at(3, 7), 10}}
 	all := Week(ups, favorite, reads, now)
 	rd := all[2]
-	if rd.ID != LaneRecent || rd.Total() != "2 部" || rd.CellSub(1) != "读了 1 部" || rd.TrayMeta(3) != "读了 2 部" {
-		t.Errorf("最近阅读 %q %q %q", rd.Total(), rd.CellSub(1), rd.TrayMeta(3))
+	if rd.ID != LaneRecent || rd.Mangas() != 2 || rd.CellCount(1) != 1 || rd.CellCount(3) != 2 {
+		t.Errorf("最近阅读 %d %d %d", rd.Mangas(), rd.CellCount(1), rd.CellCount(3))
 	}
 	if e := rd.Days[1]; len(e) != 1 || e[0].Chapter != "第 2 话" || e[0].Pct != 40 {
 		t.Errorf("一天里一部只留最近读的那话：%+v", e)
 	}
-	if got := Summary(all, false); got != "新章节 5 话 · 读了 2 部" {
-		t.Errorf("Summary = %q", got)
+	if got := SummarizeWeek(all, false); got != (WeekSummary{Chapters: 5, Reads: 2}) {
+		t.Errorf("SummarizeWeek = %+v", got)
 	}
-	if got := Summary(all[2:], true); got != "读了 2 部 · 更早几天可能不全" {
-		t.Errorf("只有阅读、不全：%q", got)
+	if got := SummarizeWeek(all[2:], true); got != (WeekSummary{Reads: 2, Partial: true}) {
+		t.Errorf("只有阅读、不全：%+v", got)
 	}
 	if got := Week(nil, favorite, nil, now); len(got) != 0 {
 		t.Errorf("整周都没有：%+v", got)

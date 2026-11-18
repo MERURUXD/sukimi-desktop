@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type sourceFilterKind string
@@ -52,7 +52,116 @@ type sourceFilterState struct {
 	gen     int
 }
 
-var errIncompleteSourceFilters = errors.New("图源筛选分组过深，部分选项未载入，暂不能应用")
+type browseErrorKind string
+
+const (
+	browseErrSourceFiltersIncomplete  browseErrorKind = "source-filters-incomplete"
+	browseErrSourceFiltersResponse    browseErrorKind = "source-filters-response"
+	browseErrSourceFiltersMissingType browseErrorKind = "source-filters-missing-type"
+	browseErrSourceFiltersUnsupported browseErrorKind = "source-filters-unsupported"
+	browseErrSourceFiltersNotOpen     browseErrorKind = "source-filters-not-open"
+	browseErrSourceFiltersPath        browseErrorKind = "source-filters-path"
+	browseErrSourcePageMissing        browseErrorKind = "source-page-missing"
+	browseErrSourceFiltersNotLoaded   browseErrorKind = "source-filters-not-loaded"
+
+	browseErrPreferenceNotEditable    browseErrorKind = "preference-not-editable"
+	browseErrPreferenceInvalidOption  browseErrorKind = "preference-invalid-option"
+	browseErrPreferenceInvalidValue   browseErrorKind = "preference-invalid-value"
+	browseErrPreferenceSourceRequired browseErrorKind = "preference-source-required"
+	browseErrPreferenceSourceMismatch browseErrorKind = "preference-source-mismatch"
+	browseErrPreferenceBusy           browseErrorKind = "preference-busy"
+	browseErrPreferencePosition       browseErrorKind = "preference-position"
+	browseErrPreferenceNotText        browseErrorKind = "preference-not-text"
+	browseErrPreferenceTextExplicit   browseErrorKind = "preference-text-explicit"
+	browseErrNotConnected             browseErrorKind = "not-connected"
+	browseErrPreferencesNotConfirmed  browseErrorKind = "preferences-not-confirmed"
+	browseErrPreferenceMissingItem    browseErrorKind = "preference-missing-item"
+	browseErrPreferencesMissingList   browseErrorKind = "preferences-missing-list"
+	browseErrPreferenceEmptyItem      browseErrorKind = "preference-empty-item"
+	browseErrPreferenceInvalidType    browseErrorKind = "preference-invalid-type"
+	browseErrExtensionResponse        browseErrorKind = "extension-response"
+	browseErrExtensionsResponse       browseErrorKind = "extensions-response"
+)
+
+type browseError struct {
+	kind   browseErrorKind
+	detail string
+}
+
+func (e *browseError) Error() string {
+	return browseErrorText(locales.In("zh-Hans"), e)
+}
+
+func (e *browseError) Is(target error) bool {
+	other, ok := target.(*browseError)
+	return ok && e.kind == other.kind
+}
+
+func newBrowseError(kind browseErrorKind) error {
+	return &browseError{kind: kind}
+}
+
+func browseErrorText(m locales.Messages, err error) string {
+	var problem *browseError
+	if !errors.As(err, &problem) {
+		return err.Error()
+	}
+	switch problem.kind {
+	case browseErrSourceFiltersIncomplete:
+		return m.BrowseSourceFilterLoadIncomplete()
+	case browseErrSourceFiltersResponse:
+		return m.BrowseSourceFilterResponseIncomplete()
+	case browseErrSourceFiltersMissingType:
+		return m.BrowseFiltersLoadMissingType()
+	case browseErrSourceFiltersUnsupported:
+		return m.BrowseFiltersLoadUnsupportedType(problem.detail)
+	case browseErrSourceFiltersNotOpen:
+		return m.BrowseFiltersLoadIncomplete()
+	case browseErrSourceFiltersPath:
+		return m.BrowseFilterPathInvalid()
+	case browseErrSourcePageMissing:
+		return m.BrowsePageMissing()
+	case browseErrSourceFiltersNotLoaded:
+		return m.BrowseFiltersLoadFirst()
+	case browseErrPreferenceNotEditable:
+		return m.BrowseSourcePreferenceNotEditable()
+	case browseErrPreferenceInvalidOption:
+		return m.BrowseSourcePreferenceInvalidOption()
+	case browseErrPreferenceInvalidValue:
+		return m.BrowseSourcePreferenceInvalidValue()
+	case browseErrPreferenceSourceRequired:
+		return m.BrowseSelectSourceRetry()
+	case browseErrPreferenceSourceMismatch:
+		return m.BrowseSourcePreferencesInvalidResponse()
+	case browseErrPreferenceBusy:
+		return m.BrowseSourcePreferencesBusy()
+	case browseErrPreferencePosition:
+		return m.BrowseSourcePreferenceInvalidPosition()
+	case browseErrPreferenceNotText:
+		return m.BrowseSourcePreferenceNotText()
+	case browseErrPreferenceTextExplicit:
+		return m.BrowseSourcePreferenceTextExplicit()
+	case browseErrNotConnected:
+		return m.BrowseNotConnected()
+	case browseErrPreferencesNotConfirmed:
+		return m.BrowseSourcePreferencesNotConfirmed()
+	case browseErrPreferenceMissingItem:
+		return m.BrowseSourcePreferencesMissingItem()
+	case browseErrPreferencesMissingList:
+		return m.BrowseSourcePreferencesMissingList()
+	case browseErrPreferenceEmptyItem:
+		return m.BrowseSourcePreferencesEmptyItem()
+	case browseErrPreferenceInvalidType:
+		return m.BrowseSourcePreferencesMissingType()
+	case browseErrExtensionResponse:
+		return m.BrowseExtensionsResponseIncomplete()
+	case browseErrExtensionsResponse:
+		return m.BrowseExtensionsSingleResponseIncomplete()
+	}
+	return string(problem.kind)
+}
+
+var errIncompleteSourceFilters = &browseError{kind: browseErrSourceFiltersIncomplete}
 
 // 生成代码的每层分组有不同的切片类型，只在边界转成同一种递归模型。
 func sourceFilterModel[T api.SourceFilterFields](fields []T) ([]sourceFilter, error) {
@@ -62,7 +171,7 @@ func sourceFilterModel[T api.SourceFilterFields](fields []T) ([]sourceFilter, er
 	model := make([]sourceFilter, 0, len(fields))
 	for _, field := range fields {
 		if any(field) == nil || field.GetTypename() == nil {
-			return nil, errors.New("图源筛选缺少类型")
+			return nil, newBrowseError(browseErrSourceFiltersMissingType)
 		}
 		f := sourceFilter{kind: sourceFilterKind(*field.GetTypename())}
 		if named, ok := any(field).(interface{ GetName() string }); ok {
@@ -115,7 +224,7 @@ func sourceFilterModel[T api.SourceFilterFields](fields []T) ([]sourceFilter, er
 			sourceFilterHeader, sourceFilterSeparator, sourceFilterGroup:
 			model = append(model, f)
 		default:
-			return nil, fmt.Errorf("不支持的图源筛选类型 %q", f.kind)
+			return nil, &browseError{kind: browseErrSourceFiltersUnsupported, detail: strconv.Quote(string(f.kind))}
 		}
 	}
 	return model, nil
@@ -333,7 +442,7 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 		return
 	}
 	if a.session == nil || a.sessionCtx == nil {
-		state.err = "请先连接服务端，再载入图源筛选"
+		state.err = a.messages().BrowseSourceFilterConnectFirst()
 		return
 	}
 	state.gen++
@@ -345,7 +454,7 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 		r, err := api.SourceFilters(ctx, s, id)
 		var model []sourceFilter
 		if err == nil && (r == nil || r.Source.Id != id || r.Source.Filters == nil) {
-			err = errors.New("图源筛选响应不完整或图源不符")
+			err = newBrowseError(browseErrSourceFiltersResponse)
 		}
 		if err == nil {
 			model, err = sourceFilterModel(r.Source.Filters)
@@ -354,9 +463,10 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 			if gen != state.gen || id != p.src.id {
 				return
 			}
+			m := a.messages()
 			state.loading = false
 			if err != nil {
-				state.err = "图源筛选载入失败：" + err.Error()
+				state.err = m.BrowseSourceFilterLoadFailed(browseErrorText(m, err))
 				return
 			}
 			if state.editing {
@@ -373,7 +483,7 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 
 func (p *sourcePage) setSourceFilter(path []int, value sourceFilterValue) error {
 	if !p.filters.editing || !p.filters.loaded {
-		return errors.New("请先打开并载入图源筛选")
+		return newBrowseError(browseErrSourceFiltersNotOpen)
 	}
 	list, key := p.filters.model, ""
 	for i, position := range path {
@@ -401,7 +511,7 @@ func (p *sourcePage) setSourceFilter(path []int, value sourceFilterValue) error 
 		}
 		list = f.children
 	}
-	return errors.New("图源筛选路径或选项无效")
+	return newBrowseError(browseErrSourceFiltersPath)
 }
 
 func (p *sourcePage) resetSourceFilterDraft() { p.filters.draft = sourceFilterValues{} }
@@ -413,10 +523,10 @@ func (p *sourcePage) cancelSourceFilters() {
 
 func (a *app) applySourceFilters(p *sourcePage) error {
 	if p == nil {
-		return errors.New("图源页面不存在")
+		return newBrowseError(browseErrSourcePageMissing)
 	}
 	if !p.filters.editing || !p.filters.loaded || p.filters.loading || p.filters.err != "" {
-		return errors.New("请先完成图源筛选载入")
+		return newBrowseError(browseErrSourceFiltersNotLoaded)
 	}
 	changes, err := sourceFilterChanges(p.filters.model, p.filters.draft)
 	if err != nil {

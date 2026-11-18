@@ -264,14 +264,15 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 // pageFetcher 取页面原始图片；解码和处理在 processPage。
 func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]byte, error) {
 	s, st := a.session, a.offStore()
-	m := a.messages()
 	return func(ctx context.Context, p page, chapter int) ([]byte, error) {
 		if !p.local {
 			return s.Fetch(ctx, p.path)
 		}
 		data, err := st.Page(chapter, p.num)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", m.OfflineCopyReadFailed(err.Error()), err)
+			return nil, catalogErrorWithCause{func(msg locales.Messages) string {
+				return msg.OfflineCopyReadFailed(errorDetail(msg, err))
+			}, err}
 		}
 		return data, nil
 	}
@@ -521,6 +522,9 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 		}
 		pill(c.Key("reconnect"), label, iconServer).Label(label).Disabled(a.busy).OnClick(a.submitConnect)
 		softButton(c, m.OfflineChangeServer()).Height(36).Radius(18).Disabled(a.busy).OnClick(a.changeServer)
+		if a.hasLanguagePicker() {
+			a.languagePicker(c)
+		}
 	})
 	if a.message != "" {
 		ui.Text(c, a.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(12, 0, 0, 0)

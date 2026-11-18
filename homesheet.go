@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,6 +48,7 @@ func (a *app) homeSheet(c *ui.Context, p *homePage) {
 		return
 	}
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	def := homeDefaults()
 	close := func() { p.sheet = "" }
 	style := a.homeStyleOf(m.id, m.styles)
@@ -79,7 +81,7 @@ func (a *app) homeSheet(c *ui.Context, p *homePage) {
 		}
 		s = max(s, homeSheetMinScale)
 		panel := ui.Column(c.Key("homeSheet")).Absolute().Width(pw).Padding(homeSheetPad - 1).Gap(homeSheetGap).Radius(homeSheetR).
-			Role(ui.RoleDialog).Label("编辑小组件：" + m.title)
+			Role(ui.RoleDialog).Label(msgs.HomeEditWidgetDialog(homeModuleTitle(msgs, m.id)))
 		if ph := panel.LayoutBounds().H; win.W > 0 {
 			panel.Left((win.W - pw) / 2).Top(max(edge, (win.H-ph)/2))
 		}
@@ -93,24 +95,27 @@ func (a *app) homeSheet(c *ui.Context, p *homePage) {
 		panel.Children(func() {
 			ui.Row(c).Height(ctrlH).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Row(c).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, m.title).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
-					ui.Text(c, "选样式和大小，首页上的卡片跟着变").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+					ui.Text(c, homeModuleTitle(msgs, m.id)).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
+					ui.Text(c, msgs.HomeEditWidgetDescription()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 				})
-				ui.ButtonBase(c.Key("homeSheetDone")).Label("完成编辑小组件").Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).Shrink(0).
-					Children(func() { ui.Text(c, "完成").FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine() }).
+				ui.ButtonBase(c.Key("homeSheetDone")).Label(msgs.HomeFinishWidget()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).Shrink(0).
+					Children(func() {
+						ui.Text(c, msgs.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine()
+					}).
 					OnClick(close)
 			})
 			ui.Row(c).Height(home.CardH * sa).AlignItems(ui.Center).Children(func() {
-				a.homeSheetArrow(c, "上一个样式", iconBack, at > 0, func() { pick(at - 1) })
+				a.homeSheetArrow(c, "prevStyle", msgs.HomePrevStyle(), iconBack, at > 0, func() { pick(at - 1) })
 				ui.Box(c).Grow(1).Center().Children(func() { a.homeSheetPreview(c, p, m, wa, sa) })
-				a.homeSheetArrow(c, "下一个样式", iconChevronRight, at < len(m.styles)-1, func() { pick(at + 1) })
+				a.homeSheetArrow(c, "nextStyle", msgs.HomeNextStyle(), iconChevronRight, at < len(m.styles)-1, func() { pick(at + 1) })
 			})
 			ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.styles[at].name).FontSize(fontTitle).FontWeight(600).SingleLine()
-				ui.Text(c, m.styles[at].desc).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-				ui.Row(c).Height(16).Gap(8).AlignItems(ui.Center).Role(ui.RoleTabList).Label("样式").Children(func() {
+				styleName := homeStyleName(msgs, m.styles[at].id)
+				ui.Text(c, styleName).FontSize(fontTitle).FontWeight(600).SingleLine()
+				ui.Text(c, homeStyleDescription(msgs, m.styles[at].id)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+				ui.Row(c).Height(16).Gap(8).AlignItems(ui.Center).Role(ui.RoleTabList).Label(msgs.HomeStyles()).Children(func() {
 					for i, st := range m.styles {
-						dot := ui.ButtonBase(c.Key("style:" + st.id)).Role(ui.RoleTab).Label(st.name).Selected(i == at).Height(homeSheetDotH).Radius(homeSheetDotH / 2)
+						dot := ui.ButtonBase(c.Key("style:" + st.id)).Role(ui.RoleTab).Label(homeStyleName(msgs, st.id)).Selected(i == at).Height(homeSheetDotH).Radius(homeSheetDotH / 2)
 						dw := float32(homeSheetDotW)
 						bg := t.Text.Alpha(0.2)
 						if i == at {
@@ -120,11 +125,11 @@ func (a *app) homeSheet(c *ui.Context, p *homePage) {
 					}
 				})
 			})
-			ui.Row(c).Gap(12).Justify(ui.Center).Role(ui.RoleRadioGroup).Label("大小").Children(func() {
+			ui.Row(c).Gap(12).Justify(ui.Center).Role(ui.RoleRadioGroup).Label(msgs.HomeSize()).Children(func() {
 				for _, z := range []struct {
 					span  home.Span
 					label string
-				}{{home.Half, "半宽"}, {home.Full, "整宽"}} {
+				}{{home.Half, msgs.HomeWidthHalf()}, {home.Full, msgs.HomeWidthFull()}} {
 					a.homeSheetSize(c, m, z.span, z.label, span == z.span)
 				}
 			})
@@ -151,9 +156,9 @@ func (a *app) homeSheetPreview(c *ui.Context, p *homePage, m homeModule, w, s fl
 	})
 }
 
-func (a *app) homeSheetArrow(c *ui.Context, label string, icon *ui.SVG, on bool, do func()) {
+func (a *app) homeSheetArrow(c *ui.Context, key, label string, icon *ui.SVG, on bool, do func()) {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Size(homeSheetArrow, homeSheetArrow).Radius(homeSheetArrow / 2).Center().Shrink(0).
+	b := ui.ButtonBase(c.Key(key)).Label(label).Size(homeSheetArrow, homeSheetArrow).Radius(homeSheetArrow / 2).Center().Shrink(0).
 		Background(t.Text.Alpha(0.06)).Disabled(!on)
 	if !on {
 		b.Opacity(0.4)
@@ -164,7 +169,11 @@ func (a *app) homeSheetArrow(c *ui.Context, label string, icon *ui.SVG, on bool,
 func (a *app) homeSheetSize(c *ui.Context, m homeModule, span home.Span, label string, on bool) {
 	t := c.Theme()
 	ink := func(al float32) ui.Color { return t.Text.Alpha(al) }
-	b := ui.ButtonBase(c.Key("size:"+label)).Role(ui.RoleRadio).Label(label).Selected(on).
+	key := "size:half"
+	if span == home.Full {
+		key = "size:full"
+	}
+	b := ui.ButtonBase(c.Key(key)).Role(ui.RoleRadio).Label(label).Selected(on).
 		Size(homeSheetSizeW, homeSheetSizeH).Radius(homeSheetSizeR).Center()
 	switch {
 	case on && t.Dark:

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,6 +33,7 @@ func (a *app) openLibSrc() *libSrcSettings {
 }
 
 func (a *app) loadLibSrc() {
+	m := a.messages()
 	s := a.libSrc
 	if s == nil || s.loading || s.saving != "" {
 		return
@@ -45,7 +47,7 @@ func (a *app) loadLibSrc() {
 		return func() {
 			s.loading = false
 			if err != nil {
-				s.err = err.Error()
+				s.err = settingsErrorMessage(m, err)
 				return
 			}
 			s.loaded, s.access, s.settings = ok, access, settings
@@ -53,19 +55,20 @@ func (a *app) loadLibSrc() {
 	})
 }
 
-func (a *app) saveLibSrc(group string, do func(context.Context, *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error)) {
+func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error)) {
+	m := a.messages()
 	s := a.libSrc
 	if s == nil || !s.loaded || s.saving != "" {
 		return
 	}
-	s.saving, s.saveErr, s.failed = group, "", ""
+	s.saving, s.saveErr, s.failed = string(group), "", ""
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		r, err := do(ctx, ctrl)
 		return func() {
 			s.saving = ""
 			if err != nil {
-				s.saveErr, s.failed = "保存失败："+err.Error(), group
+				s.saveErr, s.failed = settingsSaveErrorMessage(m, err), string(group)
 				s.retry = func() { a.saveLibSrc(group, do) }
 				return
 			}
@@ -75,26 +78,26 @@ func (a *app) saveLibSrc(group string, do func(context.Context, *LibrarySourceSe
 	})
 }
 
-func (a *app) saveLibSrcGlobal(group string, p api.GlobalLibrarySourceSettingsPatch) {
+func (a *app) saveLibSrcGlobal(group settingsGroup, p api.GlobalLibrarySourceSettingsPatch) {
 	a.saveLibSrc(group, func(ctx context.Context, c *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error) {
 		return c.SaveGlobal(ctx, p)
 	})
 }
 
-func (a *app) saveLibSrcPersonal(group string, p api.PersonalLibraryUpdateSettingsPatch) {
+func (a *app) saveLibSrcPersonal(group settingsGroup, p api.PersonalLibraryUpdateSettingsPatch) {
 	a.saveLibSrc(group, func(ctx context.Context, c *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error) {
 		return c.SavePersonal(ctx, p)
 	})
 }
 
-func (a *app) libSrcHead(c *ui.Context, s *libSrcSettings, title string, shared bool) {
-	sectionHead(c, title, "", spinRight(c, s.saving == title)).Margin(30, 0, 6, 0)
+func (a *app) libSrcHead(c *ui.Context, s *libSrcSettings, group settingsGroup, shared bool) {
+	sectionHead(c, settingsGroupTitle(locales.In(c.Locale()), group), "", spinRight(c, s.saving == string(group))).Margin(30, 0, 6, 0)
 	if shared {
 		sharedNote(c, s.access.Legacy, s.access.CanManageGlobal)
 	} else {
 		personalNote(c, s.access.Legacy)
 	}
-	if s.failed == title {
+	if s.failed == string(group) {
 		saveProblem(c, s.saveErr, s.retry)
 	}
 }
@@ -114,49 +117,60 @@ func libSrcLoading(c *ui.Context, s *libSrcSettings, reload func()) bool {
 	return true
 }
 
-var updateIntervals = [][2]string{{"0", "关闭"}, {"6", "每 6 小时"}, {"12", "每 12 小时"}, {"24", "每天"}, {"48", "每 2 天"}, {"72", "每 3 天"}, {"168", "每周"}}
+var updateIntervals = []string{"0", "6", "12", "24", "48", "72", "168"}
+
+func settingsUpdateIntervals(m locales.Messages) [][2]string {
+	out := make([][2]string, 0, len(updateIntervals)+1)
+	for _, value := range updateIntervals {
+		out = append(out, [2]string{value, settingsUpdateIntervalLabel(m, value)})
+	}
+	return out
+}
 
 func (a *app) libraryUpdateSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	if a.settingsFresh && a.libSrc != nil {
 		a.loadLibSrc()
 	}
 	s := a.openLibSrc()
 	if s != nil && !s.loaded {
-		sectionHead(c, "自动检查更新", "", nil).Margin(30, 0, 6, 0)
+		sectionHead(c, m.SettingsAutoCheckUpdates(), "", nil).Margin(30, 0, 6, 0)
 	}
 	if !libSrcLoading(c, s, a.loadLibSrc) {
 		return
 	}
 	busy := s.saving != ""
-	a.libSrcHead(c, s, "自动检查更新", true)
+	autoCheck := settingsGroupAutoCheck
+	a.libSrcHead(c, s, autoCheck, true)
 	if g := s.settings.Global; g != nil {
 		v := strconv.FormatFloat(g.UpdateInterval, 'f', -1, 64)
-		opts := updateIntervals
+		opts := settingsUpdateIntervals(m)
 		if !hasOption(opts, v) {
-			opts = append(append([][2]string{}, opts...), [2]string{v, "每 " + v + " 小时"})
+			opts = append(opts, [2]string{v, settingsUpdateIntervalLabel(m, v)})
 		}
-		a.settingPick(c, "freq", "检查频率", "服务端定时检查书库的新章节", opts, v, busy || !s.access.CanManageGlobal, func(k string) {
+		a.settingPick(c, "freq", m.SettingsCheckFrequency(), m.SettingsCheckFrequencyHint(), opts, v, busy || !s.access.CanManageGlobal, func(k string) {
 			h, _ := strconv.ParseFloat(k, 64)
-			a.saveLibSrcGlobal("自动检查更新", api.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
+			a.saveLibSrcGlobal(autoCheck, api.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
 		})
 	}
 	p := s.settings.Personal
 	if p == nil {
 		return
 	}
-	a.libSrcHead(c, s, "检查时", false)
-	sw := func(label, hint string, v bool, patch func(*api.PersonalLibraryUpdateSettingsPatch, *bool)) {
-		if settingSwitch(c, label, hint, v, busy) {
+	checking := settingsGroupCheck
+	a.libSrcHead(c, s, checking, false)
+	sw := func(key, label, hint string, v bool, patch func(*api.PersonalLibraryUpdateSettingsPatch, *bool)) {
+		if settingSwitchKey(c, key, label, hint, v, busy) {
 			nv := !v
 			var pp api.PersonalLibraryUpdateSettingsPatch
 			patch(&pp, &nv)
-			a.saveLibSrcPersonal("检查时", pp)
+			a.saveLibSrcPersonal(checking, pp)
 		}
 	}
-	sw("跳过有未读章节的漫画", "", p.ExcludeUnreadChapters, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeUnreadChapters = v })
-	sw("跳过还没开始读的漫画", "", p.ExcludeNotStarted, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeNotStarted = v })
-	sw("跳过已完结的漫画", "", p.ExcludeCompleted, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeCompleted = v })
-	sw("同时刷新漫画信息", "简介、作者和封面，检查会更慢", p.UpdateMangas, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.UpdateMangas = v })
+	sw("settings-skip-unread-update", m.SettingsSkipUnread(), "", p.ExcludeUnreadChapters, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeUnreadChapters = v })
+	sw("settings-skip-not-started", m.SettingsSkipNotStarted(), "", p.ExcludeNotStarted, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeNotStarted = v })
+	sw("settings-skip-completed", m.SettingsSkipCompleted(), "", p.ExcludeCompleted, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeCompleted = v })
+	sw("settings-refresh-manga", m.SettingsRefreshMangaInfo(), m.SettingsRefreshMangaInfoHint(), p.UpdateMangas, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.UpdateMangas = v })
 }
 
 func hasOption(opts [][2]string, v string) bool {
@@ -169,50 +183,52 @@ func hasOption(opts [][2]string, v string) bool {
 }
 
 func (a *app) sourceServerSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	if a.settingsFresh && a.libSrc != nil {
 		a.loadLibSrc()
 	}
 	s := a.openLibSrc()
 	if s != nil && !s.loaded {
-		sectionHead(c, "来源", "", nil).Margin(30, 0, 6, 0)
+		sectionHead(c, m.SettingsSourceSection(), "", nil).Margin(30, 0, 6, 0)
 	}
 	if !libSrcLoading(c, s, a.loadLibSrc) {
 		return
 	}
-	a.libSrcHead(c, s, "来源", true)
+	source := settingsGroupSources
+	a.libSrcHead(c, s, source, true)
 	g := s.settings.Global
 	if g == nil {
 		return // 普通账号读不到共用设置，只留说明
 	}
 	off := s.saving != "" || !s.access.CanManageGlobal
-	save := func(group string, p api.GlobalLibrarySourceSettingsPatch) error {
+	save := func(group settingsGroup, p api.GlobalLibrarySourceSettingsPatch) error {
 		a.saveLibSrcGlobal(group, p)
 		return nil
 	}
-	a.settingText(c, "par", "同时请求的来源数", "检查更新和下载时最多同时向几个来源发请求；调高更快，但更容易被限流",
+	a.settingText(c, "par", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(),
 		strconv.Itoa(g.MaxSourcesInParallel), textOpts{number: true, off: off}, func(v string) error {
-			n, err := parseCount(v, "来源数")
+			n, err := parseCount(m, v, m.SettingsSourceCount())
 			if err != nil || n == 0 {
-				return &settingError{"来源数要填正整数"}
+				return localizedSettingError(m.SettingsMaxSourcesError())
 			}
-			return save("来源", api.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
+			return save(source, api.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
 		})
-	a.settingText(c, "localpath", "本地漫画目录", "「本地」来源从这个文件夹读漫画，留空用数据目录下的 local",
-		g.LocalSourcePath, textOpts{wide: true, placeholder: "默认", off: off}, func(v string) error {
-			return save("来源", api.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &v})
+	a.settingText(c, "localpath", m.SettingsLocalMangaPath(), m.SettingsLocalMangaPathHint(),
+		g.LocalSourcePath, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
+			return save(source, api.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &v})
 		})
-	if settingSwitch(c, "内置浏览器内核（KCEF）", "部分来源登录或过验证时要用", g.KCEFEnabled, off) {
+	if settingSwitchKey(c, "settings-kcef", m.SettingsKCEF(), m.SettingsKCEFHint(), g.KCEFEnabled, off) {
 		v := !g.KCEFEnabled
-		save("来源", api.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &v})
+		save(source, api.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &v})
 	}
 	if s.restart {
-		settingHint(c, "内置浏览器内核的改动要等服务端重启后才生效")
+		settingHint(c, m.SettingsKCEFRestart())
 	}
 
-	const flare = "Cloudflare 验证（FlareSolverr）"
+	flare := settingsGroupFlareSolverr
 	a.libSrcHead(c, s, flare, true)
 	f := g.FlareSolverr
-	if settingSwitch(c, "使用 FlareSolverr", "来源报 Cloudflare 验证错误时再开；要另外运行 FlareSolverr 服务", f.Enabled, off) {
+	if settingSwitchKey(c, "settings-flare-enabled", m.SettingsUseFlareSolverr(), m.SettingsUseFlareSolverrHint(), f.Enabled, off) {
 		v := !f.Enabled
 		save(flare, api.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: api.FlareSolverrSettingsPatch{Enabled: &v}})
 	}
@@ -222,43 +238,44 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 	fp := func(p api.FlareSolverrSettingsPatch) error {
 		return save(flare, api.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: p})
 	}
-	a.settingText(c, "flare-url", "FlareSolverr 地址", "", f.URL, textOpts{wide: true, off: off}, func(v string) error {
+	a.settingText(c, "flare-url", m.SettingsFlareAddress(), "", f.URL, textOpts{wide: true, off: off}, func(v string) error {
 		if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
-			return &settingError{"地址要以 http:// 或 https:// 开头"}
+			return localizedSettingError(m.SettingsFlareAddressError())
 		}
 		return fp(api.FlareSolverrSettingsPatch{URL: &v})
 	})
-	a.settingText(c, "flare-timeout", "超时", "", strconv.Itoa(f.Timeout), textOpts{number: true, unit: "秒", off: off}, func(v string) error {
-		n, err := parseCount(v, "超时")
+	a.settingText(c, "flare-timeout", m.SettingsSettingTimeout(), "", strconv.Itoa(f.Timeout), textOpts{number: true, unit: m.SettingsSecondsUnit(), off: off}, func(v string) error {
+		n, err := parseCount(m, v, m.SettingsTimeoutField())
 		if err != nil {
 			return err
 		}
 		return fp(api.FlareSolverrSettingsPatch{Timeout: &n})
 	})
-	a.settingText(c, "flare-session", "会话名称", "", f.SessionName, textOpts{off: off}, func(v string) error {
+	a.settingText(c, "flare-session", m.SettingsSessionName(), "", f.SessionName, textOpts{off: off}, func(v string) error {
 		return fp(api.FlareSolverrSettingsPatch{SessionName: &v})
 	})
-	a.settingText(c, "flare-ttl", "会话保留", "", strconv.Itoa(f.SessionTTL), textOpts{number: true, unit: "分钟", off: off}, func(v string) error {
-		n, err := parseCount(v, "会话保留")
+	a.settingText(c, "flare-ttl", m.SettingsSessionRetention(), "", strconv.Itoa(f.SessionTTL), textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
+		n, err := parseCount(m, v, m.SettingsSessionRetention())
 		if err != nil {
 			return err
 		}
 		return fp(api.FlareSolverrSettingsPatch{SessionTTL: &n})
 	})
-	if settingSwitch(c, "直接用 FlareSolverr 的返回内容", "验证后请求仍然失败时，退回用 FlareSolverr 拿到的页面", f.ResponseFallback, off) {
+	if settingSwitchKey(c, "settings-flare-response", m.SettingsUseFlareResponse(), m.SettingsUseFlareResponseHint(), f.ResponseFallback, off) {
 		v := !f.ResponseFallback
 		fp(api.FlareSolverrSettingsPatch{ResponseFallback: &v})
 	}
 }
 
 func (a *app) librarySettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	a.categorySettings(c)
 	a.libraryUpdateSettings(c)
 	a.tagManager(c)
-	sectionHead(c, "稍后再看", "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, "读完后自动移出", "加入后把已有章节读完的作品自动移出稍后再看。列表存在服务端，这个开关只存本机", func() {
+	sectionHead(c, m.SettingsLaterSection(), "", nil).Margin(30, 0, 6, 0)
+	settingRow(c, m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {
 		on := a.cfg.laterAutoRemove()
-		if ui.Switch(c.Key("读完后自动移出"), &on).Label("读完后自动移出稍后再看").Changed() {
+		if ui.Switch(c.Key("settings-later-auto-remove"), &on).Label(m.SettingsLaterAutoRemoveSwitch()).Changed() {
 			a.cfg.LaterAutoRemove = onOff(on)
 			a.saveConfig()
 			a.sweepLater()

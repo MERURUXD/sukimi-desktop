@@ -161,7 +161,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 		items = append(items, menuItem{separator: true})
 	}
 	return append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
-		if err := openMangaURL(d.realURL, openURL); err != nil {
+		if err := openMangaURLIn(d.realURL, openURL, a.messages()); err != nil {
 			a.message = err.Error()
 		}
 	}})
@@ -250,7 +250,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 				})
 				if b.Clicked() {
 					s, ctx := a.session, a.sessionCtx
-					actions := coverActions{ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.shell.saveCover}
+					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.shell.saveCover}
 					if x.action == coverZoomSave {
 						actions.save(d.m.title, d.m.path)
 					} else {
@@ -350,14 +350,7 @@ func detailPickBar(c *ui.Context, w, widest float32, count int, allPicked bool, 
 	if allPicked {
 		label = m.DetailSelectNone()
 	}
-	statusW, _ := c.MeasureText(0, ui.Span{Text: status, Size: fontBody, Weight: 600})
-	selectW, _ := c.MeasureText(0, ui.Span{Text: label, Size: fontBody})
-	required := statusW + selectW + float32(2*(barPad-1)+18+32+barBtn+4+3*6)
-	for _, text := range actionLabels {
-		textW, _ := c.MeasureText(0, ui.Span{Text: text, Size: fontBody})
-		required += textW + 2*14 + 6 + 15 + 6
-	}
-	compact := barW < widest-60 || barW < required
+	compact := pickBarNeedsCompact(c, barW, widest, status, label, actionLabels)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
 		AlignItems(ui.Center).Radius(barH / 2).Label(m.DetailPickActions())

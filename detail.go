@@ -75,16 +75,6 @@ type flowCacheKey struct {
 	asp float32
 }
 
-// UNKNOWN 不显示，其余与网页版对齐。
-var mangaStatus = map[api.MangaStatus]string{
-	api.MangaStatusOngoing:            "连载中",
-	api.MangaStatusCompleted:          "已完结",
-	api.MangaStatusPublishingFinished: "连载结束",
-	api.MangaStatusOnHiatus:           "休刊",
-	api.MangaStatusCancelled:          "已腰斩",
-	api.MangaStatusLicensed:           "已授权",
-}
-
 type detailReadAction uint8
 
 const (

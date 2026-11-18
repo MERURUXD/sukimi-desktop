@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type categoryMeta struct {
@@ -30,12 +31,29 @@ type categoryAction string
 
 const (
 	categoryIdle   categoryAction = ""
-	categoryCreate categoryAction = "新建"
-	categoryRename categoryAction = "改名"
-	categoryUpdate categoryAction = "修改更新规则"
-	categoryMove   categoryAction = "移动"
-	categoryDelete categoryAction = "删除"
+	categoryCreate categoryAction = "create"
+	categoryRename categoryAction = "rename"
+	categoryUpdate categoryAction = "update"
+	categoryMove   categoryAction = "move"
+	categoryDelete categoryAction = "delete"
 )
+
+func (a categoryAction) label(m locales.Messages) string {
+	switch a {
+	case categoryCreate:
+		return m.LibraryCategoryActionCreate()
+	case categoryRename:
+		return m.LibraryCategoryActionRename()
+	case categoryUpdate:
+		return m.LibraryCategoryActionUpdate()
+	case categoryMove:
+		return m.LibraryCategoryActionMove()
+	case categoryDelete:
+		return m.LibraryCategoryActionDelete()
+	default:
+		return ""
+	}
+}
 
 type categoryManager struct {
 	items      []managedCategory
@@ -92,14 +110,15 @@ func (a *app) loadCategoryManager() {
 	progressRevision := a.progressSnapshot()
 	m.state, m.actionText = loadState{loading: true}, ""
 	s, ctx := a.session, a.sessionCtx
+	messages := a.messages()
 	a.later(func() func() {
-		snapshot := readCategorySnapshot(ctx, s)
+		snapshot := readCategorySnapshot(ctx, s, messages)
 		return func() {
 			if a.categoryManager != m || m.query != query {
 				return
 			}
 			if a.libraryQuery != libraryQuery || a.libraryWriting {
-				m.state = loadState{err: "书库已发生变更，请重试读取分类"}
+				m.state = loadState{err: messages.LibraryCategoriesChanged()}
 				return
 			}
 			a.busy = false
@@ -118,11 +137,11 @@ type categorySnapshot struct {
 	categoryErr, libraryErr error
 }
 
-func readCategorySnapshot(ctx context.Context, s *api.Session) categorySnapshot {
+func readCategorySnapshot(ctx context.Context, s *api.Session, m locales.Messages) categorySnapshot {
 	var snapshot categorySnapshot
 	cats, err := api.CategoriesFull(ctx, s)
 	if err == nil && (cats == nil || cats.Categories.Nodes == nil) {
-		err = fmt.Errorf("服务端未返回分类列表")
+		err = fmt.Errorf("%s", m.LibraryCategoryLoadIncomplete())
 	}
 	snapshot.categoryErr = err
 	if err == nil {
@@ -138,7 +157,7 @@ func readCategorySnapshot(ctx context.Context, s *api.Session) categorySnapshot 
 	}
 	library, err := api.Library(ctx, s)
 	if err == nil && (library == nil || library.Categories.Nodes == nil || library.Mangas.Nodes == nil) {
-		err = fmt.Errorf("服务端未返回完整书库")
+		err = fmt.Errorf("%s", m.LibraryLibraryLoadIncomplete())
 	}
 	snapshot.libraryErr = err
 	if err == nil {
@@ -151,9 +170,10 @@ func readCategorySnapshot(ctx context.Context, s *api.Session) categorySnapshot 
 }
 
 func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapshot, downloadRevision, progressRevision uint64) {
+	messages := a.messages()
 	var problems []string
 	if snapshot.categoryErr != nil {
-		problems = append(problems, "分类载入失败："+snapshot.categoryErr.Error())
+		problems = append(problems, messages.LibraryCategoriesLoadFailed(snapshot.categoryErr.Error()))
 	} else {
 		m.items = snapshot.items
 		if m.remove != nil {
@@ -166,7 +186,7 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 		}
 	}
 	if snapshot.libraryErr != nil {
-		problems = append(problems, "书库载入失败："+snapshot.libraryErr.Error())
+		problems = append(problems, messages.LibraryLibraryLoadFailed(snapshot.libraryErr.Error()))
 	} else {
 		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, downloadRevision, progressRevision)
 		a.startCoverWorkers()
@@ -184,23 +204,24 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 	}
 	m.state = loadState{loaded: len(problems) == 0}
 	if len(problems) > 0 {
-		m.state.err = strings.Join(problems, "；") + "；请重试读取"
+		m.state.err = strings.Join(problems, messages.LibraryErrorSeparator()) + messages.LibraryLibraryRetrySuffix()
 	}
 }
 
 func (a *app) categoryReady(id *int) bool {
 	m := a.categoryManager
+	messages := a.messages()
 	if a.session == nil || m == nil || m.action != categoryIdle || m.state.loading || a.libraryWriting {
 		return false
 	}
 	if !m.state.loaded {
-		m.actionText = "请先重试读取分类和书库，再执行操作"
+		m.actionText = messages.LibraryCategoryRetryBeforeAction()
 		return false
 	}
 	if id != nil {
 		c := m.find(*id)
 		if c == nil || !c.editable() {
-			m.actionText = "这个分类不能修改，请重新选择"
+			m.actionText = messages.LibraryCategoryNotEditable()
 			return false
 		}
 	}
@@ -213,7 +234,7 @@ func (a *app) createCategory(raw string) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		a.categoryManager.actionText = "请输入分类名称"
+		a.categoryManager.actionText = a.messages().LibraryNoCategoryName()
 		return
 	}
 	a.writeCategory(categoryChange{action: categoryCreate, name: name})
@@ -225,7 +246,7 @@ func (a *app) renameCategory(id int, raw string) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		a.categoryManager.actionText = "请输入分类名称"
+		a.categoryManager.actionText = a.messages().LibraryNoCategoryName()
 		return
 	}
 	a.writeCategory(categoryChange{action: categoryRename, id: id, name: name})
@@ -288,33 +309,34 @@ func (a *app) writeCategory(change categoryChange) {
 		return
 	}
 	m, s, ctx := a.categoryManager, a.session, a.sessionCtx
+	messages := a.messages()
 	m.query++
-	m.action, m.actionText, m.state.loading = change.action, "正在"+string(change.action)+"分类…", false
+	m.action, m.actionText, m.state.loading = change.action, messages.LibraryCategoryWorking(change.action.label(messages)), false
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	a.later(func() func() {
-		err := change.save(ctx, s)
+		err := change.save(ctx, s, messages)
 		// 写失败也可能已在服务端完成，两份缓存都重读，恢复只读入口不会重放写操作。
-		snapshot := readCategorySnapshot(ctx, s)
+		snapshot := readCategorySnapshot(ctx, s, messages)
 		return func() {
 			a.libraryWriting, m.action = false, categoryIdle
 			a.applyCategorySnapshot(m, snapshot, downloadRevision, progressRevision)
 			if err == nil && snapshot.categoryErr == nil && !change.matches(m) {
-				err = fmt.Errorf("重读结果未确认变更")
+				err = fmt.Errorf("%s", messages.LibraryRereadDidNotConfirm())
 			}
 			var problems []string
 			if err != nil {
-				problems = append(problems, string(change.action)+"分类未确认完成："+err.Error()+"；请核对后重试")
+				problems = append(problems, messages.LibraryCategoryChangeUnconfirmed(change.action.label(messages), err.Error()))
 			}
 			if m.state.err != "" {
 				if err == nil {
-					problems = append(problems, "分类写入已确认，刷新未完成")
+					problems = append(problems, messages.LibraryCategoryRefreshIncomplete())
 				}
 				problems = append(problems, m.state.err)
 			}
-			m.actionText = "分类" + string(change.action) + "完成"
+			m.actionText = messages.LibraryCategoryDone(change.action.label(messages))
 			if len(problems) > 0 {
-				m.actionText = strings.Join(problems, "；")
+				m.actionText = strings.Join(problems, messages.LibraryErrorSeparator())
 			} else {
 				m.remove = nil
 			}
@@ -325,8 +347,8 @@ func (a *app) writeCategory(change categoryChange) {
 	})
 }
 
-func (c *categoryChange) save(ctx context.Context, s *api.Session) error {
-	missing := fmt.Errorf("服务端未确认分类变更")
+func (c *categoryChange) save(ctx context.Context, s *api.Session, m locales.Messages) error {
+	missing := fmt.Errorf("%s", m.LibraryNoCategoryResponse())
 	switch c.action {
 	case categoryCreate:
 		r, err := api.CreateCategory(ctx, s, c.name)

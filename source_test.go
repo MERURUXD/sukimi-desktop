@@ -12,6 +12,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/egoist/mygo/ui"
 )
 
 func sourceStateHarness(t *testing.T) (*harness, *sourcePage) {
@@ -309,5 +310,32 @@ func TestSourcePageFailureRetryAndMalformedPayload(t *testing.T) {
 	h.until("第二页重试", func() bool { return !p.loading })
 	if p.err != "" || p.page != 2 || len(p.items) != 2*apitest.SourcePageSize {
 		t.Fatal("下一页重试失败或丢失结果")
+	}
+}
+
+func TestSourcePageEnglishChrome(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	p := &sourcePage{
+		src:   source{id: "1", name: "Fictional Source", lang: "ja", version: "1.2.3", latest: true},
+		page:  1,
+		cols:  3,
+		items: []*manga{{id: 1, title: "Fictional Title"}},
+		inLib: map[int]bool{},
+	}
+	h.a.browse = &browse{open: p}
+	h.tt = newTester(func(c *ui.Context) {
+		h.a.sourceView(c, p)
+		h.a.sourceTabs(c, p)
+		h.a.sourceTools(c, p)
+	})
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	for _, want := range []string{
+		"Popular", "Latest", "Search in Fictional Source", "Filters",
+		"Source settings", "Fictional Title", "Japanese · v1.2.3",
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文图源页缺少 %q；界面文字 %q", want, h.tt.Texts())
+		}
 	}
 }

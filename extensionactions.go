@@ -1,18 +1,18 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type extensionAction string
 
 const (
-	extensionInstall   extensionAction = "安装"
-	extensionUpdate    extensionAction = "更新"
-	extensionUninstall extensionAction = "卸载"
+	extensionInstall   extensionAction = "install"
+	extensionUpdate    extensionAction = "update"
+	extensionUninstall extensionAction = "uninstall"
 )
 
 // patch 只设置一个命令，避免同时发出安装、更新和卸载。
@@ -62,32 +62,33 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	if len(ids) == 0 {
 		return
 	}
-	b.extAction, b.actionText = action, "正在"+string(action)+"扩展…"
+	b.extAction, b.actionText = action, a.messages().BrowseExtensionBusy(string(action))
 	a.later(func() func() {
 		var actionErr error
 		if all {
 			r, err := api.UpgradeExtensions(ctx, s, ids)
 			actionErr = err
 			if err == nil && (r == nil || r.UpdateExtensions == nil || len(r.UpdateExtensions.Extensions) != len(ids)) {
-				actionErr = fmt.Errorf("服务端未返回全部扩展的更新结果")
+				actionErr = newBrowseError(browseErrExtensionsResponse)
 			}
 		} else {
 			r, err := api.ChangeExtension(ctx, s, ids[0], patch)
 			actionErr = err
 			if err == nil && (r == nil || r.UpdateExtension == nil || action != extensionUninstall && r.UpdateExtension.Extension == nil) {
-				actionErr = fmt.Errorf("服务端未返回扩展操作结果")
+				actionErr = newBrowseError(browseErrExtensionResponse)
 			}
 		}
 		// 批量操作也可能部分完成后报错，始终重读，保留服务端已经完成的变化。
 		exts, extErr := api.Extensions(ctx, s)
 		sources, srcErr := api.Sources(ctx, s)
 		return func() {
+			m := a.messages()
 			b.extAction = ""
-			b.setExtensions(exts, extErr)
-			b.setSources(sources, srcErr)
+			b.setExtensions(exts, extErr, m)
+			b.setSources(sources, srcErr, m)
 			var problems []string
 			if actionErr != nil {
-				problems = append(problems, string(action)+"扩展失败："+actionErr.Error())
+				problems = append(problems, m.BrowseExtensionFailed(string(action), browseErrorText(m, actionErr)))
 			}
 			if extErr != nil {
 				problems = append(problems, b.extState.err)
@@ -108,23 +109,27 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 						}
 					}
 					if !done && (found || action != extensionUninstall) {
-						problems = append(problems, "部分扩展未完成"+string(action)+"，请重试")
+						problems = append(problems, m.BrowseExtensionPartial(string(action)))
 						break
 					}
 				}
 			}
-			b.actionText = "扩展" + string(action) + "完成"
+			b.actionText = m.BrowseExtensionDone(string(action))
 			if len(problems) > 0 {
-				b.actionText = strings.Join(problems, "；")
+				b.actionText = strings.Join(problems, m.BrowseListSeparator())
 			}
 		}
 	})
 }
 
-func (b *browse) setSources(r *api.SourcesResponse, err error) {
+func (b *browse) setSources(r *api.SourcesResponse, err error, ms ...locales.Messages) {
+	m := locales.In("")
+	if len(ms) > 0 {
+		m = ms[0]
+	}
 	b.srcState = loadState{loaded: err == nil}
 	if err != nil {
-		b.srcState.err = "图源载入失败：" + err.Error()
+		b.srcState.err = m.BrowseSourcesLoadFailed(err.Error())
 		return
 	}
 	b.sources = nil
@@ -136,10 +141,14 @@ func (b *browse) setSources(r *api.SourcesResponse, err error) {
 	}
 }
 
-func (b *browse) setExtensions(r *api.ExtensionsResponse, err error) {
+func (b *browse) setExtensions(r *api.ExtensionsResponse, err error, ms ...locales.Messages) {
+	m := locales.In("")
+	if len(ms) > 0 {
+		m = ms[0]
+	}
 	b.extState = loadState{loaded: err == nil}
 	if err != nil {
-		b.extState.err = "扩展载入失败：" + err.Error()
+		b.extState.err = m.BrowseExtensionsLoadFailed(err.Error())
 		return
 	}
 	b.exts = nil

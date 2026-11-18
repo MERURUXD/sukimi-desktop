@@ -13,6 +13,15 @@ import (
 )
 
 func main() {
+	demo := os.Getenv("SUKIMI_DEMO") != ""
+	if demo {
+		dir, err := os.MkdirTemp("", "sukimi-demo-profile-")
+		if err != nil {
+			log.Fatalf("演示数据目录建不起来：%v", err)
+		}
+		defer os.RemoveAll(dir)
+		mygo.App.SetPath(mygo.PathUserData, dir)
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
@@ -27,7 +36,6 @@ func main() {
 			cfg = loadConfig(dir)
 			store = api.FileTokens{Path: filepath.Join(dir, "refresh-token")}
 		}
-		demo := os.Getenv("SUKIMI_DEMO") != ""
 		if demo {
 			url, err := startDemo()
 			if err != nil {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 
@@ -46,9 +45,6 @@ func (p sourcePreference) choices() []sourcePreferenceOption {
 	if value, ok := p.value.(sourcePreferenceText); p.kind == sourcePrefList && ok {
 		if !p.hasOption(string(value)) {
 			label := string(value)
-			if label == "" {
-				label = "未选择"
-			}
 			options = append(options, sourcePreferenceOption{string(value), label})
 		}
 	}
@@ -62,7 +58,7 @@ func (p sourcePreference) hasOption(value string) bool {
 func (p sourcePreference) change(value sourcePreferenceValue) (api.SourcePreferenceChangeInput, error) {
 	change := api.SourcePreferenceChangeInput{Position: p.position}
 	if !p.visible || !p.enabled {
-		return change, errors.New("此项图源设置不可修改")
+		return change, newBrowseError(browseErrPreferenceNotEditable)
 	}
 	switch p.kind {
 	case sourcePrefCheckBox, sourcePrefSwitch:
@@ -91,7 +87,7 @@ func (p sourcePreference) change(value sourcePreferenceValue) (api.SourcePrefere
 		if v, ok := value.(sourcePreferenceMulti); ok {
 			for _, s := range v {
 				if !p.hasOption(s) {
-					return change, errors.New("图源设置选项无效")
+					return change, newBrowseError(browseErrPreferenceInvalidOption)
 				}
 			}
 			// 空列表必须编码为 []，不能编码为 null 或省略写入。
@@ -99,7 +95,7 @@ func (p sourcePreference) change(value sourcePreferenceValue) (api.SourcePrefere
 			return change, nil
 		}
 	}
-	return change, errors.New("图源设置值类型或选项无效")
+	return change, newBrowseError(browseErrPreferenceInvalidValue)
 }
 
 type sourcePreferences struct {
@@ -108,6 +104,7 @@ type sourcePreferences struct {
 	state           loadState
 	writing         bool
 	actionText      string
+	actionFailed    bool
 }
 
 func (a *app) openSourcePreferences(sourceID string) *sourcePreferences {
@@ -127,7 +124,7 @@ func (a *app) loadSourcePreferences() {
 		return
 	}
 	if p.sourceID == "" {
-		p.state = loadState{err: "请选择图源后重试"}
+		p.state = loadState{err: a.messages().BrowseSelectSourceRetry()}
 		return
 	}
 	p.state = loadState{loading: true}
@@ -137,7 +134,7 @@ func (a *app) loadSourcePreferences() {
 		var items []sourcePreference
 		if err == nil {
 			if r == nil || r.Source.Id != id {
-				err = errors.New("服务端未返回对应图源")
+				err = newBrowseError(browseErrPreferenceSourceMismatch)
 			} else {
 				items, err = decodeSourcePreferences(r.Source.Preferences)
 			}
@@ -146,26 +143,27 @@ func (a *app) loadSourcePreferences() {
 			if a.sourcePrefs != p {
 				return
 			}
+			m := a.messages()
 			p.state = loadState{loaded: err == nil}
 			if err != nil {
-				p.state.err = "图源设置载入失败，请重试"
+				p.state.err = m.BrowseSourcePreferencesLoadFailed()
 				return
 			}
-			p.title, p.items, p.actionText = r.Source.DisplayName, items, ""
+			p.title, p.items, p.actionText, p.actionFailed = r.Source.DisplayName, items, "", false
 		}
 	})
 }
 
 func (p *sourcePreferences) editable(position int) (*sourcePreference, error) {
 	if p == nil || p.writing || p.state.loading || !p.state.loaded {
-		return nil, errors.New("图源设置正忙或尚未载入，请稍后重试")
+		return nil, newBrowseError(browseErrPreferenceBusy)
 	}
 	if position < 0 || position >= len(p.items) {
-		return nil, errors.New("图源设置位置无效")
+		return nil, newBrowseError(browseErrPreferencePosition)
 	}
 	row := &p.items[position]
 	if !row.visible || !row.enabled {
-		return nil, errors.New("此项图源设置不可修改")
+		return nil, newBrowseError(browseErrPreferenceNotEditable)
 	}
 	return row, nil
 }
@@ -176,7 +174,7 @@ func (a *app) editSourcePreferenceText(position int, draft string) error {
 		return err
 	}
 	if row.kind != sourcePrefText {
-		return errors.New("此项图源设置不是文本")
+		return newBrowseError(browseErrPreferenceNotText)
 	}
 	row.draft = draft
 	return nil
@@ -188,7 +186,7 @@ func (a *app) commitSourcePreferenceText(position int) error {
 		return err
 	}
 	if row.kind != sourcePrefText {
-		return errors.New("此项图源设置不是文本")
+		return newBrowseError(browseErrPreferenceNotText)
 	}
 	value := sourcePreferenceText(row.draft)
 	if row.value == value {
@@ -203,7 +201,7 @@ func (a *app) saveSourcePreference(position int, value sourcePreferenceValue) er
 		return err
 	}
 	if row.kind == sourcePrefText {
-		return errors.New("文本图源设置须显式确认后保存")
+		return newBrowseError(browseErrPreferenceTextExplicit)
 	}
 	return a.writeSourcePreference(row, value)
 }
@@ -211,24 +209,24 @@ func (a *app) saveSourcePreference(position int, value sourcePreferenceValue) er
 func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenceValue) error {
 	p, s, ctx := a.sourcePrefs, a.session, a.sessionCtx
 	if s == nil {
-		return errors.New("尚未连接服务端")
+		return newBrowseError(browseErrNotConnected)
 	}
 	change, err := row.change(value)
 	if err != nil {
 		return err
 	}
-	p.writing, p.actionText = true, "正在保存图源设置…"
+	p.writing, p.actionText, p.actionFailed = true, a.messages().BrowseSavingPreferences(), false
 	id, position, kind, key := p.sourceID, row.position, row.kind, row.key
 	a.later(func() func() {
 		r, err := api.UpdateSourcePreference(ctx, s, id, change)
 		var items []sourcePreference
 		if err == nil {
 			if r == nil || r.UpdateSourcePreference == nil || r.UpdateSourcePreference.Source.Id != id {
-				err = errors.New("服务端未确认图源设置")
+				err = newBrowseError(browseErrPreferencesNotConfirmed)
 			} else {
 				items, err = decodeSourcePreferences(r.UpdateSourcePreference.Source.Preferences)
 				if err == nil && (position >= len(items) || items[position].kind != kind || items[position].key != key) {
-					err = errors.New("服务端未返回对应设置项")
+					err = newBrowseError(browseErrPreferenceMissingItem)
 				}
 			}
 		}
@@ -236,9 +234,10 @@ func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenc
 			if a.sourcePrefs != p {
 				return
 			}
+			m := a.messages()
 			p.writing = false
 			if err != nil {
-				p.actionText = "图源设置保存失败，请重试"
+				p.actionText, p.actionFailed = m.BrowseSourcePreferencesSaveFailed(), true
 				return
 			}
 			// 完整响应也可能改变其他设置的可见性、选项与默认值。
@@ -248,7 +247,7 @@ func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenc
 					items[i].draft = p.items[i].draft
 				}
 			}
-			p.items, p.actionText = items, "图源设置已保存"
+			p.items, p.actionText, p.actionFailed = items, m.BrowseSourcePreferencesSaved(), false
 		}
 	})
 	return nil
@@ -271,17 +270,17 @@ func sourcePreferenceOr[T any](value *T, fallback T) T {
 
 func decodeSourcePreferences[P api.SourcePreferenceFields](fields []P) ([]sourcePreference, error) {
 	if fields == nil {
-		return nil, errors.New("服务端未返回图源设置列表")
+		return nil, newBrowseError(browseErrPreferencesMissingList)
 	}
 	items := make([]sourcePreference, 0, len(fields))
 	for position, field := range fields {
 		// 生成的接口可装入带类型的 nil 指针，调用 getter 前一起检查。
 		if any(field) == nil || reflect.ValueOf(field).Kind() == reflect.Pointer && reflect.ValueOf(field).IsNil() {
-			return nil, errors.New("服务端返回了空图源设置项")
+			return nil, newBrowseError(browseErrPreferenceEmptyItem)
 		}
 		meta, ok := any(field).(sourcePreferenceMetadata)
 		if !ok || field.GetTypename() == nil {
-			return nil, errors.New("服务端返回了无效图源设置类型")
+			return nil, newBrowseError(browseErrPreferenceInvalidType)
 		}
 		p := sourcePreference{position: position, kind: sourcePreferenceKind(*field.GetTypename()),
 			key: sourcePreferenceOr(meta.GetKey(), ""), title: sourcePreferenceOr(meta.GetTitle(), ""),
@@ -329,7 +328,7 @@ func decodeSourcePreferences[P api.SourcePreferenceFields](fields []P) ([]source
 			}
 		}
 		if p.value == nil {
-			return nil, errors.New("服务端返回了无效图源设置类型")
+			return nil, newBrowseError(browseErrPreferenceInvalidType)
 		}
 		if v, ok := any(field).(interface {
 			GetEntries() []string

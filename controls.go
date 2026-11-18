@@ -118,3 +118,17 @@ func todoLink(c *ui.Context, text, what string) {
 		todo(c, what)
 	}
 }
+
+func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll string, actions []string) bool {
+	if width < widest-60 {
+		return true
+	}
+	statusW, _ := c.MeasureText(0, ui.Span{Text: status, Size: fontBody, Weight: 600})
+	selectW, _ := c.MeasureText(0, ui.Span{Text: selectAll, Size: fontBody})
+	required := statusW + selectW + float32(2*(barPad-1)+18+32+barBtn+4+3*6)
+	for _, label := range actions {
+		labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: fontBody})
+		required += labelW + 2*14 + 6 + 15 + 6
+	}
+	return width < required
+}

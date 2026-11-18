@@ -140,7 +140,7 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 				if r == nil || r.FetchSourceManga == nil {
 					return
 				}
-				hit.inLib, hit.meta = map[int]bool{}, map[int]string{}
+				hit.inLib = map[int]bool{}
 				for _, n := range r.FetchSourceManga.Mangas {
 					if n.Id == s.fromID {
 						continue
@@ -150,7 +150,7 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 						status: n.Status, source: src.id, sourceName: src.name,
 					}
 					hit.items = append(hit.items, m)
-					hit.inLib[n.Id], hit.meta[n.Id] = n.User.InLibrary, mangaStatus[n.Status]
+					hit.inLib[n.Id] = n.User.InLibrary
 				}
 				if len(hit.items) > 0 {
 					hit.state, hit.more = searchOK, r.FetchSourceManga.HasNextPage

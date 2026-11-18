@@ -11,6 +11,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,14 +44,16 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 	if h.a.homePage.week.trayOpen() {
 		t.Error("进编辑没收起这一周的托盘")
 	}
+	messages := locales.In("zh-Hans")
 	for _, m := range homeModules {
 		if m.off {
 			continue
 		}
+		title := homeModuleTitle(messages, m.id)
 		want := map[string]bool{
-			"从首页移除「" + m.title + "」": true,
-			"「" + m.title + "」改成整宽":  m.span == home.Half,
-			"「" + m.title + "」改成半宽":  m.span == home.Full,
+			"从首页移除「" + title + "」": true,
+			"「" + title + "」改成整宽":  m.span == home.Half,
+			"「" + title + "」改成半宽":  m.span == home.Full,
 		}
 		for label, on := range want {
 			if _, ok := h.tt.Access(label); ok != on {
@@ -58,7 +61,7 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 			}
 		}
 	}
-	if !h.tt.HasText("现在没有内容") || !h.tt.HasText(homeEmptyHint["later"]) {
+	if !h.tt.HasText("现在没有内容") || !h.tt.HasText(homeEmptyHintText(locales.In("zh-Hans"), "later")) {
 		t.Errorf("编辑时空着的稍后再看没露出来：%q", h.tt.Texts())
 	}
 	h.click("完成编辑首页")
@@ -498,7 +501,7 @@ func TestHomeEditRemoveAllKeepsWayBack(t *testing.T) {
 	h.connect()
 	h.enterHomeEdit()
 	for _, id := range h.homeOrder() {
-		h.click("从首页移除「" + homeModuleByID(id).title + "」")
+		h.click("从首页移除「" + homeModuleTitle(locales.In("zh-Hans"), homeModuleByID(id).id) + "」")
 		h.tt.Frame()
 	}
 	if got := h.homeOrder(); len(got) != 0 {
@@ -524,7 +527,7 @@ func TestHomeEditAddPanelFitsShortWindow(t *testing.T) {
 	h.connect()
 	h.enterHomeEdit()
 	for _, id := range h.homeOrder() {
-		h.click("从首页移除「" + homeModuleByID(id).title + "」")
+		h.click("从首页移除「" + homeModuleTitle(locales.In("zh-Hans"), homeModuleByID(id).id) + "」")
 		h.tt.Frame()
 	}
 	h.tt.SetSize(860, 480)

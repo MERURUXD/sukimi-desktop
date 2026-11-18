@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -33,10 +34,11 @@ func problemText(s string) bool {
 }
 
 func problemLine(c *ui.Context, s string, retry func()) {
+	m := locales.In(c.Locale())
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0, 0, 0).Label(s).Children(func() {
 		ui.Text(c, s).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
 		if retry != nil {
-			linkButton(c, "重试", retry)
+			linkButton(c, m.CommonRetry(), retry)
 		}
 	})
 }
@@ -62,9 +64,9 @@ func toolButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do fun
 	b.OnClick(do)
 }
 
-func solidButton(c *ui.Context, label string, off bool, do func()) {
+func settingsSolidButton(c *ui.Context, key, label string, off bool, do func()) {
 	t := c.Theme()
-	ui.ButtonBase(c.Key("solid-"+label)).Label(label).Height(32).Padding(0, 16).Radius(16).Shrink(0).Background(t.Text).Disabled(off).
+	ui.ButtonBase(c.Key("solid-"+key)).Label(label).Height(32).Padding(0, 16).Radius(16).Shrink(0).Background(t.Text).Disabled(off).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.Background).SingleLine() }).
 		OnClick(do)
 }
@@ -79,6 +81,7 @@ func rowText(c *ui.Context, title, sub string, subColor ui.Color) {
 }
 
 func (a *app) categorySettings(c *ui.Context) {
+	msgs := locales.In(c.Locale())
 	if a.settingsFresh && a.categoryManager != nil {
 		a.loadCategoryManager()
 	}
@@ -101,7 +104,7 @@ func (a *app) categorySettings(c *ui.Context) {
 	if d.renameID != 0 && m.find(d.renameID) == nil {
 		d.renameID = 0
 	}
-	sectionHead(c, "分类", "", spinRight(c, busy && m.state.loaded)).Margin(30, 0, 6, 0)
+	sectionHead(c, msgs.SettingsCategories(), "", spinRight(c, busy && m.state.loaded)).Margin(30, 0, 6, 0)
 	if m.state.loading && !m.state.loaded {
 		ui.Spinner(c).Margin(12, 0)
 	}
@@ -120,9 +123,9 @@ func (a *app) categorySettings(c *ui.Context) {
 	}
 	if m.state.loaded {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(12, 0, 0, 0).Children(func() {
-			ui.TextInput(c.Key("new-cat"), &d.newCat).Label("新分类名").Placeholder("新分类名").Height(36).Radius(18).
+			ui.TextInput(c.Key("new-cat"), &d.newCat).Label(msgs.SettingsNewCategoryName()).Placeholder(msgs.SettingsNewCategoryName()).Height(36).Radius(18).
 				Grow(1).MinWidth(0).Disabled(busy).OnSubmit(a.submitNewCategory)
-			softButton(c, "新建").Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
+			settingsSoftButton(c, "settings-category-create", msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
 		})
 	}
 	if problemText(m.actionText) {
@@ -150,6 +153,7 @@ func (a *app) submitNewCategory() {
 }
 
 func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCategory, pos, total int, busy bool) {
+	msgs := locales.In(c.Locale())
 	t := c.Theme()
 	d := &a.drafts
 	id := k.id
@@ -162,31 +166,31 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 	row.Children(func() {
 		switch {
 		case deleting:
-			rowText(c, "删除「"+k.name+"」？", "里面的漫画回到「默认」", t.TextMuted)
-			softButton(c, "取消").Disabled(!m.action.idle()).OnClick(a.cancelCategoryDeletion)
-			solidButton(c, "删除", busy, a.confirmCategoryDeletion)
+			rowText(c, msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), t.TextMuted)
+			settingsSoftButton(c, "settings-category-delete-cancel", msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(a.cancelCategoryDeletion)
+			settingsSolidButton(c, "settings-category-delete-confirm", msgs.SettingsActionDelete(), busy, a.confirmCategoryDeletion)
 		case pos >= 0 && d.renameID == id:
 			cancel := func() { d.renameID, d.renameSent = 0, false }
 			save := func() {
 				d.renameSent = true
 				a.renameCategory(id, d.rename)
 			}
-			ui.TextInput(c.Key("rename"), &d.rename).Label("分类名").Height(36).Radius(18).Grow(1).MinWidth(0).AutoFocus().
+			ui.TextInput(c.Key("rename"), &d.rename).Label(msgs.SettingsCategoryName()).Height(36).Radius(18).Grow(1).MinWidth(0).AutoFocus().
 				Disabled(busy).OnSubmit(save).OnShortcut(0, ui.KeyEscape, cancel)
-			softButton(c, "取消").OnClick(cancel)
-			solidButton(c, "保存", busy || strings.TrimSpace(d.rename) == "", save)
+			settingsSoftButton(c, "settings-category-rename-cancel", msgs.CommonCancel()).OnClick(cancel)
+			settingsSolidButton(c, "settings-category-rename-save", msgs.SettingsActionSave(), busy || strings.TrimSpace(d.rename) == "", save)
 		default:
 			inc := k.includeInUpdate != api.IncludeOrExcludeExclude
-			meta := strconv.Itoa(k.count) + " 部"
+			meta := msgs.SettingsCategoryCount(k.count)
 			name := k.name
 			switch {
 			case k.isDefault:
-				name = "默认"
+				name = msgs.SettingsDefault()
 			case pos < 0:
 				// 网页版用来存书架的分类，在这里改了网页版会乱
-				meta += " · 网页版书架"
+				meta += msgs.SettingsWebShelfSuffix()
 			case !inc:
-				meta += " · 不检查更新"
+				meta += msgs.SettingsNoUpdateSuffix()
 			}
 			rowText(c, name, meta, t.TextMuted)
 			if pos < 0 {
@@ -194,16 +198,16 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 			}
 			if show {
 				off := busy || m.remove != nil
-				toolButton(c, "up", "把「"+k.name+"」往上挪", iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
-				toolButton(c, "down", "把「"+k.name+"」往下挪", iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
-				toolButton(c, "rename", "给「"+k.name+"」改名", iconRename, off, func() {
+				toolButton(c, "up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
+				toolButton(c, "down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
+				toolButton(c, "rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
 					d.renameID, d.rename, d.renameSent = id, k.name, false
 					m.actionText = ""
 				})
-				toolButton(c, "delete", "删除「"+k.name+"」", iconTrash, off, func() { a.requestCategoryDeletion(id) })
+				toolButton(c, "delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 			}
 			shown := inc
-			ui.Switch(c.Key("inc"), &shown).Label("「"+k.name+"」检查更新").Margin(0, 0, 0, 6).
+			ui.Switch(c.Key("inc"), &shown).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Margin(0, 0, 0, 6).
 				Disabled(busy || m.remove != nil).OnClick(func() { a.toggleCategoryUpdate(id) })
 		}
 	})
@@ -212,6 +216,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 func (a categoryAction) idle() bool { return a == categoryIdle }
 
 func (a *app) extensionSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
 	if a.settingsFresh && a.extensionStores != nil {
 		a.loadExtensionStores()
@@ -226,8 +231,8 @@ func (a *app) extensionSettings(c *ui.Context) {
 		}
 		d.repoSent = ""
 	}
-	sectionHead(c, "扩展仓库", "", spinRight(c, !idle)).Margin(30, 0, 6, 0)
-	settingHint(c, "只添加信任的仓库")
+	sectionHead(c, m.SettingsExtensionStores(), "", spinRight(c, !idle)).Margin(30, 0, 6, 0)
+	settingHint(c, m.SettingsTrustedRepositories())
 	if e.state.loading && !e.state.loaded {
 		ui.Spinner(c).Margin(12, 0)
 	}
@@ -240,7 +245,7 @@ func (a *app) extensionSettings(c *ui.Context) {
 		}
 	})
 	if e.state.loaded && len(e.items) == 0 {
-		ui.Text(c, "还没添加仓库，「浏览 › 扩展」里将没有可装的扩展。").FontSize(fontBody).TextColor(t.TextMuted).Wrap().Margin(8, 0, 0, 0)
+		ui.Text(c, m.SettingsNoExtensionStores()).FontSize(fontBody).TextColor(t.TextMuted).Wrap().Margin(8, 0, 0, 0)
 	}
 	if e.state.loaded {
 		add := func() {
@@ -250,24 +255,25 @@ func (a *app) extensionSettings(c *ui.Context) {
 			d.repoSent = d.repo
 			a.addExtensionStore(d.repo)
 		}
-		label := "添加"
+		label := m.SettingsActionAdd()
 		if e.action == extensionStoreAdd {
-			label = "正在添加…"
+			label = m.SettingsExtensionAdding()
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(12, 0, 0, 0).Children(func() {
-			ui.TextInput(c.Key("repo"), &d.repo).Label("扩展仓库地址").Placeholder("仓库索引地址（index.min.json / repo.json）").
+			ui.TextInput(c.Key("repo"), &d.repo).Label(m.SettingsExtensionStoreAddress()).Placeholder(m.SettingsExtensionStorePlaceholder()).
 				Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(busy).OnSubmit(add)
-			glassButton(ui.ButtonBase(c.Key("add-repo")).Label("添加").Height(32).Padding(0, 16).Radius(16), t, false).Shrink(0).
+			glassButton(ui.ButtonBase(c.Key("add-repo")).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).Shrink(0).
 				Disabled(busy || strings.TrimSpace(d.repo) == "").
 				Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() }).OnClick(add)
 		})
 	}
-	if problemText(e.actionText) {
+	if e.actionProblem {
 		problemLine(c, e.actionText, nil)
 	}
 }
 
 func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy bool) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
 	name := s.name
 	if name == "" {
@@ -276,9 +282,9 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 	removing := e.remove != nil && e.remove.indexURL == s.indexURL
 	ui.Row(c.Key("repo-"+s.indexURL)).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
 		if removing {
-			rowText(c, "移除「"+name+"」？", "已装的扩展不会卸载", t.TextMuted)
-			softButton(c, "取消").Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
-			solidButton(c, "移除", busy, a.confirmExtensionStoreRemoval)
+			rowText(c, m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), t.TextMuted)
+			settingsSoftButton(c, "settings-extension-remove-cancel", m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
+			settingsSolidButton(c, "settings-extension-remove-confirm", m.SettingsRemove(), busy, a.confirmExtensionStoreRemoval)
 			return
 		}
 		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
@@ -286,26 +292,28 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 				ui.Text(c, name).FontSize(fontBody).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
 				if s.legacy {
 					ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
-						ui.Text(c, "旧格式").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+						ui.Text(c, m.SettingsExtensionLegacy()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 					})
 				}
 			})
 			ui.Text(c, s.indexURL).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
-		toolButton(c, "remove", "移除仓库「"+name+"」", iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
+		toolButton(c, "remove", m.SettingsRemoveExtensionTooltip(name), iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
 	})
 }
 
 func (a *app) trackingSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
 	t := c.Theme()
 	tr := a.trackingData()
 	if a.settingsFresh || !tr.loaded && !tr.loading && tr.message == "" {
 		a.loadTrackers()
 	}
-	sectionHead(c, "追踪网站", "", spinRight(c, tr.loading && tr.loaded)).Margin(30, 0, 6, 0)
-	settingHint(c, "在网页版登录后这里会自动显示")
+	sectionHead(c, m.SettingsTrackingSites(), "", spinRight(c, tr.loading && tr.loaded)).Margin(30, 0, 6, 0)
+	settingHint(c, m.SettingsTrackingHint())
 	if tr.message != "" {
-		problemLine(c, "读不到追踪服务："+strings.TrimPrefix(tr.message, "追踪网站没载入："), a.loadTrackers)
+		detail := strings.TrimPrefix(tr.message, "追踪网站没载入：")
+		problemLine(c, m.SettingsTrackingLoadError(detail), a.loadTrackers)
 		return
 	}
 	if tr.loading && !tr.loaded {
@@ -314,15 +322,15 @@ func (a *app) trackingSettings(c *ui.Context) {
 	}
 	ui.Column(c).Margin(6, 0, 0, 0).Children(func() {
 		for _, k := range tr.trackers {
-			state, color := "已登录", t.TextMuted
+			state, color := m.SettingsTrackingLoggedIn(), t.TextMuted
 			switch {
 			case k.IsTokenExpired:
-				state, color = "登录已过期，到网页版重新登录", t.Danger
+				state, color = m.SettingsTrackingExpired(), t.Danger
 			case !k.IsLoggedIn:
-				state = "未登录，到网页版登录"
+				state = m.SettingsTrackingLoggedOut()
 			}
 			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.Id))).MinHeight(52).Padding(6, 10).Gap(12).AlignItems(ui.Center).
-				Label(k.Name + "：" + state)
+				Label(m.SettingsTrackingStatus(k.Name, state))
 			if !k.IsLoggedIn && !k.IsTokenExpired {
 				row.Opacity(0.55)
 			}

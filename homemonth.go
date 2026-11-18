@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,8 +26,6 @@ const (
 	monthTop     = 5
 )
 
-var monthWeekdays = [7]string{"周一", "周二", "周三", "周四", "周五", "周六", "周日"}
-
 func (a *app) weekMonth(p *homePage) home.Month {
 	w := &p.week
 	key := weekLanesKey{rev: w.rev, start: home.WeekStart(a.now), hide: a.homeHideKey()}
@@ -40,10 +39,11 @@ func (a *app) weekMonth(p *homePage) home.Month {
 // 已启用时即使本月无更新也画整张日历，避免刚加回时模块不可见。
 func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	wk := &p.week
-	b := homeBlock{meta: strconv.Itoa(int(a.now.Month())) + " 月"}
+	m := a.messages()
+	b := homeBlock{meta: homeMonthHeading(m, a.now)}
 	if wk.err != "" {
 		b.meta = ""
-		b.action = func(c *ui.Context) { a.weekError(c, p, "重试本月更新") }
+		b.action = func(c *ui.Context) { a.weekError(c, p, m.HomeRetryMonth()) }
 	}
 	// 仅取了本周更新时（刚启用本月更新、月历数据尚未到达）先等加载，避免早期日子误显示为空
 	if !wk.loaded || wk.start > home.MonthStart(a.now) {
@@ -56,7 +56,7 @@ func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	mon := a.weekMonth(p)
 	if wk.err == "" {
-		b.meta = mon.Summary()
+		b.meta = homeMonthSummary(m, mon, a.now)
 	}
 	b.body = func(c *ui.Context) { a.monthGrid(c, p, mon, w) }
 	return b, true
@@ -94,13 +94,21 @@ func (g monthGeom) cell(i int) ui.Rect {
 
 func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	g := monthGeomOf(w)
 	open, isOpen := p.week.openMonthDay(mon)
 	pressed := false
-	body := ui.Box(c.Key("monthBody")).Height(weekBodyH).Label(strconv.Itoa(int(mon.Month)) + " 月的更新日历")
+	monthDate := mon.Days[0].Date
+	for _, day := range mon.Days {
+		if day.InMonth {
+			monthDate = day.Date
+			break
+		}
+	}
+	body := ui.Box(c.Key("monthBody")).Height(weekBodyH).Label(m.HomeMonthCalendarAria(int(monthDate.Month())))
 	body.Children(func() {
-		for i, name := range monthWeekdays {
-			ui.Text(c, name).Absolute().Left(g.cell(i).X + 6).Top(0).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		for i := range home.WeekDays {
+			ui.Text(c, m.HomeWeekdayShort(mon.Days[i].Date)).Absolute().Left(g.cell(i).X + 6).Top(0).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		}
 		for i, d := range mon.Days {
 			if a.monthCell(c, p, d, g, i, isOpen && open == i) {
@@ -115,7 +123,8 @@ func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
 		}
 		d := mon.Days[open]
 		a.weekPop(c, p, weekPopup{
-			title: d.Name() + " · 更新", meta: home.UpdatesMeta(d.Entries), slot: "month:" + d.Date.Format("0102"),
+			title: m.HomeWeekPopupTitle(homeDateLong(m, d.Date), m.HomeLaneUpdates()), meta: homeUpdatesMeta(m, d.Entries),
+			slot: "month:" + d.Date.Format("0102"),
 			lane: home.LaneUpdates, kind: home.Updates, entries: d.Entries, owner: "month", anchor: g.cell(open),
 		}, body, w, pressed)
 	})
@@ -123,6 +132,7 @@ func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
 
 func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom, i int, open bool) bool {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	r := g.cell(i)
 	narrow := g.col < monthFanAt
 	pad, numW := float32(6), float32(30)
@@ -130,7 +140,10 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 		pad, numW = 4, 14
 	}
 	num := func() {
-		s := d.Num()
+		s := homeDateShort(m, d.Date)
+		if d.InMonth {
+			s = strconv.Itoa(d.Date.Day())
+		}
 		if narrow {
 			s = strconv.Itoa(d.Date.Day())
 		}
@@ -145,15 +158,16 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 		}
 	}
 	key := "mday:" + d.Date.Format("0102")
+	label := homeMonthDayLabel(m, d)
 	if len(d.Entries) == 0 {
-		cell := ui.Row(c.Key(key)).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Padding(0, pad).AlignItems(ui.Center).Radius(coverR).Label(d.Label())
+		cell := ui.Row(c.Key(key)).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Padding(0, pad).AlignItems(ui.Center).Radius(coverR).Label(label)
 		if d.Today {
 			cell.Background(weekToday(t))
 		}
 		cell.Children(num)
 		return false
 	}
-	b := ui.ButtonBase(c.Key(key)).Label(d.Label()).Expanded(open).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).
+	b := ui.ButtonBase(c.Key(key)).Label(label).Expanded(open).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).
 		Row().Padding(0, pad).Gap(6).AlignItems(ui.Center).Radius(coverR)
 	switch {
 	case open:
@@ -188,9 +202,9 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 		if g.col < monthCountAt {
 			return
 		}
-		count := strconv.Itoa(d.Chapters()) + " 话"
+		count := m.HomeChapters(d.Chapters())
 		if g.col >= monthPartsAt && len(d.Entries) > 1 {
-			count += " · " + strconv.Itoa(len(d.Entries)) + " 部"
+			count += " · " + m.HomeWorks(len(d.Entries))
 		}
 		ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0).Shrink(1)
 	})
@@ -211,9 +225,10 @@ func (a *app) monthSide(c *ui.Context, p *homePage, mon home.Month, g monthGeom)
 		return
 	}
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	most := float32(top[0].Chapters)
-	ui.Column(c.Key("monthTop")).Absolute().Left(g.calW + monthSideGap).Top(0).Width(monthSideW).Gap(8).Label("这个月更新最多").Children(func() {
-		ui.Text(c, "这个月更新最多").FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+	ui.Column(c.Key("monthTop")).Absolute().Left(g.calW + monthSideGap).Top(0).Width(monthSideW).Gap(8).Label(msgs.HomeMonthUpdatedMost()).Children(func() {
+		ui.Text(c, msgs.HomeMonthUpdatedMost()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		for _, x := range top {
 			m := a.weekManga(p, x.Manga)
 			ui.Row(c).Height(38).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -225,7 +240,7 @@ func (a *app) monthSide(c *ui.Context, p *homePage, mon home.Month, g monthGeom)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
 						ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
-						ui.Text(c, strconv.Itoa(x.Chapters)+" 话").FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().Shrink(0)
+						ui.Text(c, msgs.HomeChapters(x.Chapters)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().Shrink(0)
 					})
 					k := float32(x.Chapters) / most
 					ui.Row(c).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {

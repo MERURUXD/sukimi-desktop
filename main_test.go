@@ -15,6 +15,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -188,10 +189,10 @@ func (h *harness) openSettings(tab string) {
 	h.click("设置")
 	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText("设置分栏") })
 	// 已经在这一栏时，先找到的同名文字是页面大标题，压在拖动条下面点不到，不用再点
-	if currentSettingsTab(h.a.settingsTab).label != tab {
+	if currentSettingsTab(h.a.settingsTab).label(locales.In("")) != tab {
 		h.click(tab)
 	}
-	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label == tab })
+	h.until(tab+"分栏", func() bool { return currentSettingsTab(h.a.settingsTab).label(locales.In("")) == tab })
 }
 
 func (h *harness) openReader(title, row string) {
@@ -454,11 +455,11 @@ func TestSettingsTodoTabsListItems(t *testing.T) {
 		if tab.view != nil {
 			continue
 		}
-		h.click(tab.label)
-		h.until(tab.label+"分栏", func() bool { return h.a.settingsTab == tab.id })
-		for _, want := range append([]string{"还没做", "之后放在这里", "还没做，之后补上", tab.desc}, tab.items...) {
+		h.click(tab.label(locales.In("")))
+		h.until(tab.label(locales.In(""))+"分栏", func() bool { return h.a.settingsTab == tab.id })
+		for _, want := range append([]string{"还没做", "之后放在这里", "还没做，之后补上", tab.desc(locales.In(""))}, tab.items...) {
 			if !h.tt.HasText(want) {
-				t.Errorf("%s 分栏没有 %q；界面文字 %q", tab.label, want, h.tt.Texts())
+				t.Errorf("%s 分栏没有 %q；界面文字 %q", tab.label(locales.In("")), want, h.tt.Texts())
 			}
 		}
 	}

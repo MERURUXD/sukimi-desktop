@@ -5,17 +5,18 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 var iconArrowDown = lucide(`<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`)
 
 func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	n := countSourceFilterChanges(p.filters.applied)
-	label := "筛选"
+	label := m.BrowseFilter()
 	if n > 0 {
-		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
+		label = m.BrowseFilterWithCount(n)
 	}
 	b := glassButton(iconPill(c.Key("srcfilter"), label, iconFilter).Size(ctrlH, ctrlH).Shrink(0), t, n > 0)
 	if n > 0 {
@@ -35,7 +36,7 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 		src.fill = glassTintFill(glassOnTint(t))
 	}
 	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, 24, func(panel ui.Element) {
-		panel.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(380).MaxHeight(560).Label("筛选" + p.src.name)
+		panel.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(380).MaxHeight(560).Label(m.BrowseFilterPanel(p.src.name))
 	}, func() { a.sourceFilterPanel(c, p) })
 }
 
@@ -51,13 +52,13 @@ func countSourceFilterChanges(changes []api.FilterChangeInput) int {
 }
 
 func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	st := &p.filters
 	if !st.loaded {
 		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if st.err != "" && !st.loading {
 				ui.Text(c, st.err).FontSize(fontBody).Wrap().TextAlign(ui.Center)
-				if softButton(c, "重试").Clicked() {
+				if softButton(c, "retry").Label(m.CommonRetry()).Clicked() {
 					a.loadSourceFilters(p)
 				}
 				return
@@ -69,7 +70,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	ui.Scroll(c).Shrink(1).Children(func() {
 		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
 			if len(st.model) == 0 {
-				ui.Text(c, "这个图源没有筛选条件").FontSize(fontBody).TextColor(t.TextMuted)
+				ui.Text(c, m.BrowseNoFilterConditions()).FontSize(fontBody).TextColor(t.TextMuted)
 			}
 			a.sourceFilterItems(c, p, st.model, "", nil)
 		})
@@ -79,14 +80,14 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		ui.Row(c).Padding(10, 20, 0).Gap(10).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, st.err).FontSize(fontSmall).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
 			if !st.loading {
-				linkButton(c, "重试", func() { a.loadSourceFilters(p) })
+				linkButton(c, m.CommonRetry(), func() { a.loadSourceFilters(p) })
 			}
 		})
 	}
 	changes, err := sourceFilterChanges(st.model, st.draft)
 	ui.Row(c).Padding(12, 14, 14).Gap(8).AlignItems(ui.Center).Children(func() {
 		blank := err == nil && len(changes) == 0
-		reset := softButton(c, "重置").Disabled(blank)
+		reset := softButton(c, "reset-filters").Label(m.BrowseFilterReset()).Disabled(blank)
 		if blank {
 			reset.Opacity(0.4)
 		}
@@ -96,7 +97,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		}
 		ui.Spacer(c)
 		// 分页结果总数未知，应用按钮不显示数量。
-		label := "显示结果"
+		label := m.BrowseFilterShowResults()
 		off := st.loading || st.err != "" || len(st.model) == 0
 		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).Disabled(off).
 			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
@@ -107,7 +108,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		}
 		if apply.Clicked() {
 			if err := a.applySourceFilters(p); err != nil {
-				c.Toast(err.Error())
+				c.Toast(browseErrorText(m, err))
 			}
 		}
 	})
@@ -115,7 +116,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 
 // 连续的勾选/三态合并为自动换行的胶囊组，避免长题材列表占满竖向空间。
 func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilter, parent string, path []int) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	var run []int
 	flush := func() {
 		if len(run) == 0 {
@@ -162,7 +163,7 @@ func (a *app) sourceFilterItems(c *ui.Context, p *sourcePage, list []sourceFilte
 		case sourceFilterGroup:
 			group(key, f.name, func() {
 				if f.children == nil {
-					ui.Text(c, "这一组层级太深，暂不能改").FontSize(fontSmall).TextColor(t.TextMuted)
+					ui.Text(c, m.BrowseFilterGroupTooDeep()).FontSize(fontSmall).TextColor(t.TextMuted)
 					return
 				}
 				ui.Column(c).Gap(12).Children(func() { a.sourceFilterItems(c, p, f.children, key, fp) })
@@ -181,12 +182,12 @@ func sourceFilterValueAt(p *sourcePage, f sourceFilter, key string) sourceFilter
 
 func (a *app) setSourceFilterDraft(c *ui.Context, p *sourcePage, path []int, v sourceFilterValue) {
 	if err := p.setSourceFilter(path, v); err != nil {
-		c.Toast(err.Error())
+		c.Toast(browseErrorText(locales.In(c.Locale()), err))
 	}
 }
 
 func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	v := sourceFilterValueAt(p, f, key)
 	state := "off"
 	switch {
@@ -197,7 +198,14 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 	}
 	label := f.name
 	if f.kind == sourceFilterTriState {
-		label += map[string]string{"off": "：不限，点一下只看有的", "on": "：包含，再点排除", "exc": "：排除，再点取消"}[state]
+		switch state {
+		case "off":
+			label = m.BrowseTriStateNeutral(f.name)
+		case "on":
+			label = m.BrowseTriStateIncluded(f.name)
+		case "exc":
+			label = m.BrowseTriStateExcluded(f.name)
+		}
 	}
 	b := ui.ButtonBase(c.Key("c"+key)).Label(label).Checked(state != "off").Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
 	switch state {
@@ -265,18 +273,18 @@ func (a *app) sourceFilterSelect(c *ui.Context, p *sourcePage, f sourceFilter, k
 }
 
 func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	v := sourceFilterValueAt(p, f, key)
 	ui.Row(c.Key("o" + key)).Gap(6).Wrap().Children(func() {
 		for i, o := range f.options {
 			on := v.sort != nil && v.sort.Index == i
-			label := "按" + o + "排序"
+			label := m.BrowseSortBy(o)
 			if on {
-				dir := "从高到低"
+				dir := m.BrowseSortDescending()
 				if v.sort.Ascending {
-					dir = "从低到高"
+					dir = m.BrowseSortAscending()
 				}
-				label = "排序：" + o + "，" + dir + "，再点一次换方向"
+				label = m.BrowseSortActive(o, dir)
 			}
 			b := ui.ButtonBase(c.Key(i)).Label(label).Checked(on).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
 			if on {
@@ -311,6 +319,7 @@ func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key
 
 // TextInput 需要跨帧稳定的字符串指针，因此绑定到 p.filterInputs 再同步草稿。
 func (a *app) sourceFilterText(c *ui.Context, p *sourcePage, f sourceFilter, key string, path []int) {
+	m := locales.In(c.Locale())
 	v := sourceFilterValueAt(p, f, key)
 	if p.filterInputs == nil {
 		p.filterInputs = map[string]*string{}
@@ -321,7 +330,7 @@ func (a *app) sourceFilterText(c *ui.Context, p *sourcePage, f sourceFilter, key
 		s = &text
 		p.filterInputs[key] = s
 	}
-	ui.TextInput(c.Key("t"+key), s).Label(f.name).Placeholder("不限").Height(34).Radius(17).FontSize(fontBody)
+	ui.TextInput(c.Key("t"+key), s).Label(f.name).Placeholder(m.BrowseFilterAny()).Height(34).Radius(17).FontSize(fontBody)
 	if *s != v.text {
 		a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, text: *s})
 	}

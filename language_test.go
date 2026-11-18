@@ -3,17 +3,25 @@ package main
 import (
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestConnectionScreenLanguageChangeKeepsAddress(t *testing.T) {
 	h := newHarness(t, "", nil, "")
 	h.a.server = "https://demo.invalid"
-	h.tt.SetLocale("zh-Hans")
+	chosen := "zh-Hans"
+	h.a.shell.chosenLocale = func() string { return chosen }
+	h.a.shell.setLocale = func(tag string) { chosen = tag }
+	h.tt.SetLocale(chosen)
 	if _, ok := h.tt.Find("连接服务端"); !ok {
 		t.Fatal("连接页没有显示中文标题")
 	}
-	h.tt.SetLocale("en")
+	if err := h.tt.Click("English"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.SetLocale(chosen)
 	if _, ok := h.tt.Find("Connect to your server"); !ok {
 		t.Fatalf("连接页没有更新标题：%q", h.tt.Texts())
 	}
@@ -43,4 +51,51 @@ func TestLanguagePreferenceSelector(t *testing.T) {
 	if chosen != "" {
 		t.Fatalf("选择跟随系统后保存了 %q", chosen)
 	}
+}
+
+func TestLibraryLanguageSwitchUpdatesViewAndCounts(t *testing.T) {
+	h := libraryUIHarness(t)
+	if _, ok := h.tt.Find("书库"); !ok {
+		t.Fatal("默认语言没有显示中文书库标题")
+	}
+
+	h.tt.SetLocale("en")
+	for _, text := range []string{"Library", "Recently updated", "Filters", "Select"} {
+		if _, ok := h.tt.Find(text); !ok {
+			t.Fatalf("切到英文后没有显示 %q：%q", text, h.tt.Texts())
+		}
+	}
+
+	h.tt.SetLocale("zh-Hans")
+	if _, ok := h.tt.Find("书库"); !ok {
+		t.Fatalf("切回中文后没有重建书库标题：%q", h.tt.Texts())
+	}
+}
+
+func TestLibraryMessagesFormatCountsAndNames(t *testing.T) {
+	zh, en := locales.In("zh-Hans"), locales.In("en")
+	if got := zh.LibraryFavoriteUpdates(2); got != "离开期间 2 部特别关心更新了" {
+		t.Fatalf("中文动态计数为 %q", got)
+	}
+	if got := en.LibraryFavoriteUpdates(1); got != "1 favorite manga was updated while you were away" {
+		t.Fatalf("英文单数动态计数为 %q", got)
+	}
+	if got := en.LibraryFavoriteUpdates(2); got != "2 favorite manga were updated while you were away" {
+		t.Fatalf("英文复数动态计数为 %q", got)
+	}
+	if got := en.LibraryCategoryTab(3, "Reading"); got != "Reading 3" {
+		t.Fatalf("英文分类名或计数被改写：%q", got)
+	}
+}
+
+func TestLibraryEnglishBulkBarKeepsExitReachable(t *testing.T) {
+	h := libraryUIHarness(t)
+	h.until("书库标记", func() bool { return h.a.marksReady(marks.Favorite) && h.a.marksReady(marks.NSFW) })
+	h.tt.SetLocale("en")
+	h.tt.SetSize(1536, 800)
+	h.a.togglePicking()
+	h.a.picked = map[int]bool{1: true, 2: true}
+	h.tt.Frame()
+	h.click("Exit selection")
+	h.until("退出英文书库多选", func() bool { return !h.a.picking })
 }

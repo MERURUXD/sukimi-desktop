@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -46,7 +47,8 @@ func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
 		later: func(work func() func()) {
 			go func() { h.pending <- work() }()
 		},
-		report: func(message string) { h.message, h.notices = message, h.notices+1 },
+		report:   func(message string) { h.message, h.notices = message, h.notices+1 },
+		messages: locales.In("zh-Hans"),
 		saveDialog: func(mygo.SaveDialogOptions) (string, error) {
 			return "", errors.New("测试没有设置保存位置")
 		},
@@ -327,6 +329,21 @@ func TestCoverActionsMissingCoverOrSession(t *testing.T) {
 				t.Fatalf("提示 %q，应包含 %q", h.message, tc.message)
 			}
 		})
+	}
+}
+
+func TestCoverActionsUseSelectedLanguage(t *testing.T) {
+	h := newCoverActionHarness(t, nil)
+	h.a.messages = locales.In("en")
+	h.a.fetch = nil
+	if _, err := h.a.load("/cover"); err == nil || err.Error() != "Connect to the server before loading covers." {
+		t.Fatalf("英文封面错误为 %v", err)
+	}
+	if _, err := h.a.load(""); err == nil || err.Error() != "This manga has no usable cover." {
+		t.Fatalf("英文缺图错误为 %v", err)
+	}
+	if got := coverFileNameIn(locales.In("en"), "Moon Rabbit"); got != "Cover-Moon Rabbit.png" {
+		t.Fatalf("英文封面文件名为 %q", got)
 	}
 }
 

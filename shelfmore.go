@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,14 +22,26 @@ type shelfFilter struct {
 	tags    string // 排好序按行存储「1 名字」（包含）或「2 名字」（排除），使 shelf 可直接按值比较；空表示不限
 }
 
-var (
-	readFilters   = []string{"全部", "未开始", "有未读", "已追平"}
-	dlFilters     = []string{"全部", "有下载", "无下载"}
-	statusFilters = []string{"全部", "连载中", "已完结"}
-	// 搁置作品默认正常列出（对齐网页版），仅通过此处筛选隔离
-	shelvedFilters = []string{"全部", "已搁置", "未搁置"}
-	nsfwFilters    = []string{"全部", "NSFW", "非 NSFW"}
-)
+func readFilters(m locales.Messages) []string {
+	return []string{m.LibraryFilterAll(), m.LibraryFilterNotStarted(), m.LibraryFilterHasUnread(), m.LibraryFilterCaughtUp()}
+}
+
+func downloadFilters(m locales.Messages) []string {
+	return []string{m.LibraryFilterAll(), m.LibraryFilterDownloaded(), m.LibraryFilterNotDownloaded()}
+}
+
+func statusFilters(m locales.Messages) []string {
+	return []string{m.LibraryFilterAll(), m.LibraryFilterOngoing(), m.LibraryFilterCompleted()}
+}
+
+// 搁置作品默认正常列出（对齐网页版），仅通过此处筛选隔离。
+func shelvedFilters(m locales.Messages) []string {
+	return []string{m.LibraryFilterAll(), m.LibraryFilterShelved(), m.LibraryFilterNotShelved()}
+}
+
+func nsfwFilters(m locales.Messages) []string {
+	return []string{m.LibraryFilterAll(), m.LibraryFilterNSFW(), m.LibraryFilterNotNSFW()}
+}
 
 func (f shelfFilter) active() int {
 	n := 0
@@ -164,10 +177,11 @@ var (
 // 面板内修改的是草稿 filterDraft，仅点击应用时生效，关闭则丢弃。
 func (a *app) filterButton(c *ui.Context) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	n := a.shelf.filter.active()
-	label := "筛选"
+	label := m.LibraryFilter()
 	if n > 0 {
-		label = "筛选（已设 " + strconv.Itoa(n) + " 项）"
+		label = m.LibraryFilterActiveCount(n)
 	}
 	b := glassButton(iconPill(c, label, iconFilter).Size(ctrlH, ctrlH).Shrink(0), t, n > 0)
 	if n > 0 {
@@ -183,12 +197,13 @@ func (a *app) filterButton(c *ui.Context) {
 		src.fill = glassTintFill(glassOnTint(t))
 	}
 	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, 24, func(p ui.Element) {
-		p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(360).MaxHeight(560).Label("筛选书库")
+		p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(360).MaxHeight(560).Label(m.LibraryFilterLibrary())
 	}, func() { a.filterPanel(c) })
 }
 
 func (a *app) filterPanel(c *ui.Context) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	d := &a.filterDraft
 	ui.Scroll(c).Shrink(1).Children(func() {
 		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
@@ -198,22 +213,28 @@ func (a *app) filterPanel(c *ui.Context) {
 					body()
 				})
 			}
-			group("阅读进度", func() { capsuleTabs(c.Key("read"), &d.read, readFilters...).Label("阅读进度").AlignSelf(ui.Start) })
-			group("下载状态", func() { capsuleTabs(c.Key("dl"), &d.dl, dlFilters...).Label("下载状态").AlignSelf(ui.Start) })
-			group("连载状态", func() {
-				capsuleTabs(c.Key("status"), &d.status, statusFilters...).Label("连载状态").AlignSelf(ui.Start)
+			group(m.LibraryFilterReadingProgress(), func() {
+				capsuleTabs(c.Key("read"), &d.read, readFilters(m)...).Label(m.LibraryFilterReadingProgress()).AlignSelf(ui.Start)
+			})
+			group(m.LibraryFilterDownloadStatus(), func() {
+				capsuleTabs(c.Key("dl"), &d.dl, downloadFilters(m)...).Label(m.LibraryFilterDownloadStatus()).AlignSelf(ui.Start)
+			})
+			group(m.LibraryFilterStatus(), func() {
+				capsuleTabs(c.Key("status"), &d.status, statusFilters(m)...).Label(m.LibraryFilterStatus()).AlignSelf(ui.Start)
 			})
 			if d.shelved != 0 || slices.ContainsFunc(a.mangas, func(m *manga) bool { return m.shelved }) {
-				group("搁置", func() {
-					capsuleTabs(c.Key("shelved"), &d.shelved, shelvedFilters...).Label("搁置").AlignSelf(ui.Start)
+				group(m.LibraryFilterShelved(), func() {
+					capsuleTabs(c.Key("shelved"), &d.shelved, shelvedFilters(m)...).Label(m.LibraryFilterShelved()).AlignSelf(ui.Start)
 				})
 			}
 			if a.marksReady(marks.NSFW) && (d.nsfw != 0 || slices.ContainsFunc(a.mangas, a.libNSFW)) {
-				group("NSFW", func() { capsuleTabs(c.Key("nsfw"), &d.nsfw, nsfwFilters...).Label("NSFW").AlignSelf(ui.Start) })
+				group(m.LibraryFilterNSFW(), func() {
+					capsuleTabs(c.Key("nsfw"), &d.nsfw, nsfwFilters(m)...).Label(m.LibraryFilterNSFW()).AlignSelf(ui.Start)
+				})
 			}
 			if tags := a.shelfTags(); len(tags) > 0 {
 				picks := d.tagPicks()
-				group("标签", func() {
+				group(m.LibraryTags(), func() {
 					ui.Row(c).Gap(8).Wrap().Children(func() {
 						for _, tg := range tags {
 							if triChip(c, tg.Name, picks[tg.Name]).Clicked() {
@@ -224,7 +245,7 @@ func (a *app) filterPanel(c *ui.Context) {
 				})
 			}
 			if srcs := a.shelfSources(); len(srcs) > 1 {
-				group("图源", func() {
+				group(m.LibrarySource(), func() {
 					ui.Row(c).Gap(8).Wrap().Children(func() {
 						for _, s := range srcs {
 							if chip(c, s[1], d.hasSource(s[0])).Clicked() {
@@ -244,7 +265,7 @@ func (a *app) filterPanel(c *ui.Context) {
 		}
 	}
 	ui.Row(c).Padding(12, 14, 14).Gap(8).AlignItems(ui.Center).Children(func() {
-		reset := softButton(c, "重置").Disabled(*d == shelfFilter{})
+		reset := softButton(c, m.LibraryReset()).Disabled(*d == shelfFilter{})
 		if *d == (shelfFilter{}) {
 			reset.Opacity(0.4)
 		}
@@ -252,7 +273,7 @@ func (a *app) filterPanel(c *ui.Context) {
 			*d = shelfFilter{}
 		}
 		ui.Spacer(c)
-		label := "显示 " + strconv.Itoa(n) + " 部"
+		label := m.LibraryFilterApply(n)
 		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).
 			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 		if apply.Hovered() {
@@ -286,7 +307,8 @@ func chip(c *ui.Context, label string, on bool) ui.Element {
 
 func triChip(c *ui.Context, label string, pick int) ui.Element {
 	t := c.Theme()
-	state := []string{"", "，包含", "，排除"}[pick]
+	m := locales.In(c.Locale())
+	state := []string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick]
 	b := ui.ButtonBase(c.Key("tri"+label)).Label(label+state).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
 	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	if pick != 0 {
@@ -314,34 +336,35 @@ func (a *app) togglePicking() {
 }
 
 func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
-	pick := menuItem{label: "选择", do: func() {
+	messages := locales.In(c.Locale())
+	pick := menuItem{label: messages.LibrarySelect(), do: func() {
 		a.picking, a.picked = true, map[int]bool{m.id: true}
 	}}
 	if !a.inLibrary(m) {
 		items := []menuItem{
-			{label: "打开详情", do: func() { a.openDetail(m) }},
-			{label: "加入书库", do: func() { a.startLibraryAdd(m) }},
+			{label: messages.LibraryOpenDetails(), do: func() { a.openDetail(m) }},
+			{label: messages.LibraryAddToLibrary(), do: func() { a.startLibraryAdd(m) }},
 			{separator: true},
 		}
 		return append(append(items, a.laterMenuItem(m.id)...), pick)
 	}
-	second := "继续阅读"
+	second := messages.LibraryContinueReading()
 	switch {
 	case m.read == 0:
-		second = "从第 1 话开始"
+		second = messages.LibraryStartFirstChapter()
 	case m.unread == 0:
-		second = "从头重新阅读"
+		second = messages.LibraryReadAgain()
 	}
-	mark := menuItem{label: "全部标为已读", do: func() { a.markLibrary([]int{m.id}, true) }}
+	mark := menuItem{label: messages.LibraryMarkAllRead(), do: func() { a.markLibrary([]int{m.id}, true) }}
 	if m.unread == 0 {
-		mark = menuItem{label: "全部标为未读", do: func() { a.markLibrary([]int{m.id}, false) }}
+		mark = menuItem{label: messages.LibraryMarkAllUnread(), do: func() { a.markLibrary([]int{m.id}, false) }}
 	}
-	remove := "移出书库"
+	remove := messages.LibraryRemoveFromLibrary()
 	if a.removalConfirmed([]int{m.id}) {
-		remove = "确定移出书库"
+		remove = messages.LibraryConfirmRemoveFromLibrary()
 	}
 	return append([]menuItem{
-		{label: "打开详情", do: func() { a.openDetail(m) }},
+		{label: messages.LibraryOpenDetails(), do: func() { a.openDetail(m) }},
 		{label: second, do: func() {
 			if d := a.openDetail(m); d != nil {
 				d.resume = true
@@ -349,8 +372,8 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 		}},
 		{separator: true},
 		mark,
-		{label: "改分类…", do: func() { a.openCategorySheet([]int{m.id}) }},
-		{label: "下载没读的话", do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
+		{label: messages.LibraryEditCategories(), do: func() { a.openCategorySheet([]int{m.id}) }},
+		{label: messages.LibraryDownloadUnread(), do: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{m.id}}) }},
 	}, append(append(append(append(a.favoriteMenuItem(m.id), withoutIcons(a.shelveMenuItem(m.id))...), a.laterMenuItem(m.id)...),
 		withoutIcons(a.nsfwMenuItem(m))...), pick,
 		menuItem{separator: true},
@@ -359,31 +382,49 @@ func (a *app) tileMenu(c *ui.Context, m *manga) []menuItem {
 }
 
 // widest 为完整展开所有按钮文字所需的宽度，低于该值时切换为仅图标紧凑模式。
-func pickBar(c *ui.Context, w, widest float32, count int, unit string, allPicked bool, all, exit func(), actions func(none, compact bool)) {
+type shelfPickAction struct {
+	key, label string
+	icon       *ui.SVG
+	danger     bool
+	disabled   bool
+	run        func()
+}
+
+func pickBar(c *ui.Context, w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
+	m := locales.In(c.Locale())
 	barW := min(widest, w-sideRoom-2*edge)
-	compact := barW < widest-60
+	status := m.LibrarySelectionHintCovers()
+	if count > 0 {
+		unit := m.LibraryUnitTitles()
+		if count == 1 {
+			unit = m.LibraryUnitTitle()
+		}
+		status = m.LibrarySelectedCount(count, unit)
+	}
+	selectLabel := m.LibrarySelectAll()
+	if allPicked {
+		selectLabel = m.LibraryDeselectAll()
+	}
+	labels := make([]string, 0, len(actions))
+	for _, action := range actions {
+		labels = append(labels, action.label)
+	}
+	compact := pickBarNeedsCompact(c, barW, widest, status, selectLabel, labels)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
 	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
-		AlignItems(ui.Center).Radius(barH / 2).Label("多选操作")
+		AlignItems(ui.Center).Radius(barH / 2).Label(m.LibrarySelectionActions())
 	navGlass(bar).Children(func() {
-		s := "点封面来选"
-		if unit == "话" {
-			s = "点一话来选"
-		}
-		if count > 0 {
-			s = "已选 " + strconv.Itoa(count) + " " + unit
-		}
-		ui.Text(c, s).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0).Margin(0, 6, 0, 12)
-		label := "全选"
-		if allPicked {
-			label = "全不选"
-		}
-		if softButton(c, label).Clicked() {
+		ui.Text(c, status).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0).Margin(0, 6, 0, 12)
+		if softButton(c, selectLabel).Clicked() {
 			all()
 		}
 		ui.Spacer(c)
-		actions(count == 0, compact)
-		exitB := ui.ButtonBase(c.Key("exit")).Label("退出多选").Tooltip("退出多选（Esc）").Size(barBtn, barBtn).Radius(barBtn/2).Center().
+		for _, action := range actions {
+			if barAction(c, action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact).Clicked() {
+				action.run()
+			}
+		}
+		exitB := ui.ButtonBase(c.Key("exit")).Label(m.LibraryExitSelection()).Tooltip(m.LibraryExitSelectionShortcut()).Size(barBtn, barBtn).Radius(barBtn/2).Center().
 			Margin(0, 0, 0, 4).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
 		if exitB.Hovered() {
 			exitB.Background(rowHover)
@@ -392,13 +433,13 @@ func pickBar(c *ui.Context, w, widest float32, count int, unit string, allPicked
 	})
 }
 
-func barAction(c *ui.Context, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
+func barAction(c *ui.Context, key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
 	t := c.Theme()
 	fg := t.Text
 	if danger {
 		fg = dangerText(t)
 	}
-	b := ui.ButtonBase(c.Key(label)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).AlignItems(ui.Center).
+	b := ui.ButtonBase(c.Key(key)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).AlignItems(ui.Center).
 		TextColor(fg).Disabled(none).Children(func() {
 		ui.Icon(c, icon).Size(15, 15)
 		if !compact {
@@ -417,6 +458,7 @@ func barAction(c *ui.Context, label string, icon *ui.SVG, danger, none, compact 
 }
 
 func (a *app) shelfPickBar(c *ui.Context, w float32) {
+	messages := locales.In(c.Locale())
 	n, allPicked := 0, len(a.visible) > 0
 	var ids []int
 	for _, m := range a.visible {
@@ -427,90 +469,72 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 			allPicked = false
 		}
 	}
-	pickBar(c, w, 1240, n, "部", allPicked, func() {
+	actions := a.shelfPickActions(messages, ids)
+	pickBar(c, w, 1240, n, allPicked, func() {
 		a.picked = map[int]bool{}
 		if !allPicked {
 			for _, m := range a.visible {
 				a.picked[m.id] = true
 			}
 		}
-	}, a.togglePicking, func(none, compact bool) {
-		// 稍后再看里混着不在书库的，书库操作对它们不成立，只给移出稍后再看
-		if a.shelf.category == laterCategory {
-			if barAction(c, "移出稍后再看", iconTrash, false, none, compact).Clicked() {
+	}, a.togglePicking, actions)
+}
+
+func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction {
+	// 稍后再看里也有未入库的作品，只能移出稍后再看。
+	if a.shelf.category == laterCategory {
+		return []shelfPickAction{{
+			key: "remove-later", label: m.LibraryRemoveFromLater(), icon: iconTrash,
+			run: func() {
 				a.deleteMarks(marks.Later, ids, func(err error) {
 					if err != nil {
-						a.message = "没能移出稍后再看：" + err.Error()
+						a.message = a.messages().LibraryMoveOutLaterFailed(err.Error())
 					}
 				})
 				a.togglePicking()
-			}
-			return
-		}
+			},
+		}}
+	}
+	var actions []shelfPickAction
+	if a.marksReady(marks.Favorite) {
 		allFav := a.allFavorite(ids)
-		favLabel, favIcon := "特别关心", iconStar
+		label, icon := m.LibraryFavorite(), iconStar
 		if allFav {
-			favLabel, favIcon = "取消特别关心", iconStarFill
+			label, icon = m.LibraryUnfavorite(), iconStarFill
 		}
-		if a.marksReady(marks.Favorite) {
-			if barAction(c, favLabel, favIcon, false, none, compact).Clicked() {
-				a.setFavorites(ids, !allFav)
+		actions = append(actions, shelfPickAction{key: "favorite", label: label, icon: icon, run: func() { a.setFavorites(ids, !allFav) }})
+	}
+	allShelf := a.allShelved(ids)
+	label, icon := m.LibraryShelve(), iconArchive
+	if allShelf {
+		label, icon = m.LibraryUnshelve(), iconArchiveRestore
+	}
+	actions = append(actions, shelfPickAction{key: "shelve", label: label, icon: icon, disabled: a.libraryWriting, run: func() { a.setShelved(ids, !allShelf) }})
+	if a.marksReady(marks.NSFW) {
+		var picked []*manga
+		for _, id := range ids {
+			if item := a.mangaByID(id); item != nil {
+				picked = append(picked, item)
 			}
 		}
-		allShelf := a.allShelved(ids)
-		shelfLabel, shelfIcon := "搁置", iconArchive
-		if allShelf {
-			shelfLabel, shelfIcon = "取消搁置", iconArchiveRestore
+		allNSFW := a.allNSFW(picked)
+		label, icon := m.LibraryMarkNSFW(), iconEyeOff
+		if allNSFW {
+			label, icon = m.LibraryUnmarkNSFW(), iconEye
 		}
-		if barAction(c, shelfLabel, shelfIcon, false, none || a.libraryWriting, compact).Clicked() {
-			a.setShelved(ids, !allShelf)
-		}
-		if a.marksReady(marks.NSFW) {
-			var picked []*manga
-			for _, id := range ids {
-				if m := a.mangaByID(id); m != nil {
-					picked = append(picked, m)
-				}
-			}
-			allN := a.allNSFW(picked)
-			nLabel, nIcon := "标为 NSFW", iconEyeOff
-			if allN {
-				nLabel, nIcon = "取消 NSFW", iconEye
-			}
-			if barAction(c, nLabel, nIcon, false, none, compact).Clicked() {
-				a.setNSFW(picked, !allN)
-			}
-		}
-		for _, x := range []struct {
-			label, what string
-			icon        *ui.SVG
-			danger      bool
-		}{
-			{"标为已读", "标为已读", iconCheckAll, false},
-			{"标为未读", "标为未读", iconCircle, false},
-			{"改分类", "改分类", iconFolders, false},
-			{"下载没读的", "下载", iconDownloaded, false},
-			{"移出书库", "移出书库", iconTrash, true},
-		} {
-			label := x.label
-			if x.what == "移出书库" && a.removalConfirmed(ids) {
-				label = "确定移出书库"
-			}
-			disabled := none || a.libraryWriting || x.what == "下载" && a.downloadBusy()
-			if barAction(c, label, x.icon, x.danger, disabled, compact).Clicked() {
-				switch x.what {
-				case "下载":
-					a.runDownload(downloadCommand{kind: downloadUnread, ids: ids})
-				case "标为已读":
-					a.markLibrary(ids, true)
-				case "标为未读":
-					a.markLibrary(ids, false)
-				case "移出书库":
-					a.askRemoveLibrary(ids)
-				case "改分类":
-					a.openCategorySheet(ids)
-				}
-			}
-		}
-	})
+		actions = append(actions, shelfPickAction{key: "nsfw", label: label, icon: icon, run: func() { a.setNSFW(picked, !allNSFW) }})
+	}
+	removeLabel := m.LibraryRemoveFromLibrary()
+	if a.removalConfirmed(ids) {
+		removeLabel = m.LibraryConfirmRemoveFromLibrary()
+	}
+	writePending := a.libraryWriting
+	return append(actions,
+		shelfPickAction{key: "mark-read", label: m.LibraryBulkMarkRead(), icon: iconCheckAll, disabled: writePending, run: func() { a.markLibrary(ids, true) }},
+		shelfPickAction{key: "mark-unread", label: m.LibraryBulkMarkUnread(), icon: iconCircle, disabled: writePending, run: func() { a.markLibrary(ids, false) }},
+		shelfPickAction{key: "categories", label: m.LibraryBulkEditCategories(), icon: iconFolders, disabled: writePending, run: func() { a.openCategorySheet(ids) }},
+		shelfPickAction{key: "download", label: m.LibraryBulkDownloadUnread(), icon: iconDownloaded, disabled: writePending || a.downloadBusy(),
+			run: func() { a.runDownload(downloadCommand{kind: downloadUnread, ids: ids}) }},
+		shelfPickAction{key: "remove", label: removeLabel, icon: iconTrash, disabled: writePending, danger: true, run: func() { a.askRemoveLibrary(ids) }},
+	)
 }

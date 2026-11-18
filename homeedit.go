@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,9 +40,10 @@ type (
 )
 
 func (a *app) homeTitle(c *ui.Context, p *homePage) {
+	m := locales.In(c.Locale())
 	row := ui.Row(c).Height(ctrlH).Margin(0, 0, homeTitleGap, 0).AlignItems(ui.Center)
 	p.ctrlY = row.Bounds().Y
-	row.Children(func() { ui.Text(c, "首页").FontSize(fontPage).Bold().SingleLine() })
+	row.Children(func() { ui.Text(c, m.HomeHome()).FontSize(fontPage).Bold().SingleLine() })
 }
 
 // homeBar 画在窗口拖动条之后才点得到；跟着标题行滚动，右边让出窗口按钮。
@@ -51,22 +53,25 @@ func (a *app) homeBar(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ui.Row(c.Key("homeBar")).Absolute().Top(p.ctrlY).Right(capsRoom).Height(ctrlH).Gap(10).AlignItems(ui.Center).Children(func() {
 		if !p.editing {
-			glassButton(ui.ButtonBase(c.Key("homeEdit")).Label("编辑首页").Height(ctrlH).Padding(0, 16).Radius(ctrlR), t, false).
-				Children(func() { ui.Text(c, "编辑首页").FontSize(fontBody).SingleLine() }).
+			glassButton(ui.ButtonBase(c.Key("homeEdit")).Label(m.HomeEdit()).Height(ctrlH).Padding(0, 16).Radius(ctrlR), t, false).
+				Children(func() { ui.Text(c, m.HomeEdit()).FontSize(fontBody).SingleLine() }).
 				OnClick(p.toggleHomeEdit)
 			return
 		}
-		add := glassButton(ui.ButtonBase(c.Key("homeAdd")).Label("添加小组件").Height(ctrlH).Padding(0, 16, 0, 12).Gap(6).Radius(ctrlR), t, false).
+		add := glassButton(ui.ButtonBase(c.Key("homeAdd")).Label(m.HomeAddWidget()).Height(ctrlH).Padding(0, 16, 0, 12).Gap(6).Radius(ctrlR), t, false).
 			Children(func() {
 				ui.Icon(c, iconPlus).Size(14, 14)
-				ui.Text(c, "添加小组件").FontSize(fontBody).SingleLine()
+				ui.Text(c, m.HomeAddWidget()).FontSize(fontBody).SingleLine()
 			})
 		p.addAt = add.Bounds()
 		add.OnClick(func() { p.adding = !p.adding })
-		ui.ButtonBase(c.Key("homeDone")).Label("完成编辑首页").Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
-			Children(func() { ui.Text(c, "完成").FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine() }).
+		ui.ButtonBase(c.Key("homeDone")).Label(m.HomeFinishEditing()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
+			Children(func() {
+				ui.Text(c, m.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine()
+			}).
 			OnClick(p.toggleHomeEdit)
 	})
 	a.homeAddPanel(c, p)
@@ -80,6 +85,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 		return
 	}
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	def := homeDefaults()
 	hidden := a.homeLayout().Hidden
 	close := func() { p.adding = false }
@@ -91,7 +97,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 		shade := ui.Box(c.Key("homeAddDim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(dim).OnClick(close)
 		top := max(p.addAt.Y+p.addAt.H+8, edge)
 		panel := ui.Column(c.Key("homeAddPanel")).Absolute().Top(top).Right(capsRoom).Width(homeAddW).
-			Padding(16 - 1).Gap(6).Radius(homeAddR).Label("添加小组件")
+			Padding(16 - 1).Gap(6).Radius(homeAddR).Label(m.HomeAddWidget())
 		// 窗口矮、移除的模块多时列表滚动，免得下面的按钮伸出窗口点不到
 		if winH := shade.LayoutBounds().H; winH > 0 {
 			panel.MaxHeight(max(winH-top-edge, 160))
@@ -100,26 +106,27 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 		popIn(c, panel.TransformOrigin(1, 0), menuEnterScale, 0, menuExit)
 		panel.OnShortcut(0, ui.KeyEscape, close)
 		panel.Children(func() {
-			ui.Text(c, "添加小组件").FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(t.TextMuted).Padding(0, 8, 4, 8).Shrink(0)
+			ui.Text(c, m.HomeAddWidget()).FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(t.TextMuted).Padding(0, 8, 4, 8).Shrink(0)
 			if len(hidden) == 0 {
-				ui.Text(c, "所有小组件都在首页上了").FontSize(fontBody).TextColor(t.TextMuted).Padding(8)
+				ui.Text(c, m.HomeAllWidgetsAdded()).FontSize(fontBody).TextColor(t.TextMuted).Padding(8)
 			}
 			ui.Scroll(c.Key("homeAddList")).Shrink(1).MinHeight(0).Children(func() {
 				for _, id := range hidden {
-					m := homeModuleByID(id)
+					module := homeModuleByID(id)
+					title := homeModuleTitle(m, id)
 					ui.Row(c.Key("add:" + id)).Padding(8).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
-							ui.Text(c, homeEmptyHint[id]).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+							ui.Text(c, title).FontSize(fontBody).FontWeight(600).SingleLine()
+							ui.Text(c, homeEmptyHintText(m, module.id)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 						})
-						ui.ButtonBase(c.Key("add")).Label("添加「"+m.title+"」").Size(28, 28).Radius(14).Center().Shrink(0).Background(t.Text).
+						ui.ButtonBase(c.Key("add")).Label(m.HomeAddWidgetTitle(title)).Size(28, 28).Radius(14).Center().Shrink(0).Background(t.Text).
 							Children(func() { ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.Background) }).
 							OnClick(func() { a.setHomeLayout(home.Restore(a.cfg.Home, def, id)) })
 					})
 				}
 			})
-			reset := ui.ButtonBase(c.Key("homeReset")).Label("恢复默认排列").Height(32).Padding(0, 8).Radius(8).Margin(4, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).
-				Children(func() { ui.Text(c, "恢复默认排列").FontSize(fontBody).TextColor(t.TextMuted).SingleLine() })
+			reset := ui.ButtonBase(c.Key("homeReset")).Label(m.HomeResetLayout()).Height(32).Padding(0, 8).Radius(8).Margin(4, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).
+				Children(func() { ui.Text(c, m.HomeResetLayout()).FontSize(fontBody).TextColor(t.TextMuted).SingleLine() })
 			if reset.Hovered() {
 				reset.Background(rowHover)
 			}
@@ -295,6 +302,7 @@ func (a *app) homeBlockAt(p *homePage, k homeCard, w float32) homeBlock {
 
 func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Element, k homeCard, i, n int, full, jiggle float32) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	m := k.mod
 	mine := d.id == m.id
 	lifted := mine && d.gesture == homeLifted
@@ -304,7 +312,7 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Elem
 		k.cell.W = d.width(full)
 		k.block = a.homeBlockAt(p, k, k.cell.W)
 	}
-	card := ui.Column(c.Key("card:" + m.id)).Absolute().Height(home.CardH).Radius(chromeR).Role(ui.RoleGroup).Label(m.title).Focusable()
+	card := ui.Column(c.Key("card:" + m.id)).Absolute().Height(home.CardH).Radius(chromeR).Role(ui.RoleGroup).Label(homeModuleTitle(msgs, m.id)).Focusable()
 	var x, y, w float32
 	if lifted {
 		// 跟手不带过渡；Jump 记着速度，松手后弹簧顺着这股劲落进占位
@@ -340,7 +348,7 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Elem
 	if p.editing && !lifted {
 		card.Cursor(ui.CursorGrab)
 	}
-	a.rowMenu(card, "card:"+m.id, "「"+m.title+"」的操作", func() []menuItem { return a.homeCardMenu(p, m, i, n) })
+	a.rowMenu(card, "card:"+m.id, msgs.HomeModuleActionsQuoted(homeModuleTitle(msgs, m.id)), func() []menuItem { return a.homeCardMenu(p, m, i, n) })
 	card.OnShortcut(ui.Ctrl, ui.KeyLeft, func() { a.homeMove(m.id, -1) })
 	card.OnShortcut(ui.Ctrl, ui.KeyRight, func() { a.homeMove(m.id, 1) })
 	card.Children(func() {
@@ -362,11 +370,12 @@ func homeCardFrame(card ui.Element, m homeModule, t *ui.Theme) {
 // homeCardFace 是卡片里的标题行和正文；inert 时内容不接指针。
 func homeCardFace(c *ui.Context, m homeModule, b homeBlock, inert bool) {
 	if !m.bare {
+		msgs := locales.In(c.Locale())
 		var right func()
 		if b.action != nil {
 			right = func() { b.action(c) }
 		}
-		sectionHead(c, m.title, b.meta, right).MinHeight(ctrlH).Shrink(0).IgnoreInput(inert)
+		sectionHead(c, homeModuleTitle(msgs, m.id), b.meta, right).MinHeight(ctrlH).Shrink(0).IgnoreInput(inert)
 	}
 	ui.Column(c).Grow(1).MinHeight(0).IgnoreInput(inert).Children(func() { b.body(c) })
 }
@@ -460,27 +469,28 @@ func (a *app) toggleHomeSpan(id string) {
 }
 
 func (a *app) homeCardMenu(p *homePage, m homeModule, i, n int) []menuItem {
+	msgs := a.messages()
 	def := homeDefaults()
-	size := "改成整宽"
+	size := msgs.HomeMakeFull()
 	if a.homeSpan(m.id) == home.Full {
-		size = "改成半宽"
+		size = msgs.HomeMakeHalf()
 	}
 	var items []menuItem
 	if len(m.styles) > 1 {
-		items = append(items, menuItem{label: "编辑小组件…", do: func() { p.openSheet(m.id) }})
+		items = append(items, menuItem{label: msgs.HomeEditWidget(), do: func() { p.openSheet(m.id) }})
 	}
 	items = append(items, menuItem{label: size, do: func() { a.toggleHomeSpan(m.id) }})
 	if i > 0 {
-		items = append(items, menuItem{label: "往前挪", do: func() { a.homeMove(m.id, -1) }})
+		items = append(items, menuItem{label: msgs.HomeMoveEarlier(), do: func() { a.homeMove(m.id, -1) }})
 	}
 	if i < n-1 {
-		items = append(items, menuItem{label: "往后挪", do: func() { a.homeMove(m.id, 1) }})
+		items = append(items, menuItem{label: msgs.HomeMoveLater(), do: func() { a.homeMove(m.id, 1) }})
 	}
 	if !p.editing {
-		items = append(items, menuItem{label: "编辑首页", do: p.toggleHomeEdit})
+		items = append(items, menuItem{label: msgs.HomeEdit(), do: p.toggleHomeEdit})
 	}
 	return append(items, menuItem{separator: true},
-		menuItem{label: "从首页移除", danger: true, do: func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) }})
+		menuItem{label: msgs.HomeRemoveFromHome(), danger: true, do: func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) }})
 }
 
 const (
@@ -492,21 +502,23 @@ const (
 // 编辑模式里卡片左上角的移除钮和右下角的改宽把手，都压在卡片内容上。w0 是卡片改宽前的宽度。
 func (a *app) homeEditChrome(c *ui.Context, d *homeDrag, grid ui.Element, m homeModule, w0, full float32) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	title := homeModuleTitle(msgs, m.id)
 	def := homeDefaults()
-	rm := ui.ButtonBase(c.Key("homeRemove")).Label("从首页移除「"+m.title+"」").Tooltip("从首页移除").
+	rm := ui.ButtonBase(c.Key("homeRemove")).Label(msgs.HomeRemoveModule(title)).Tooltip(msgs.HomeRemoveFromHome()).
 		Absolute().Left(homeRemoveAt).Top(homeRemoveAt).Size(homeRemoveD, homeRemoveD).Radius(homeRemoveD / 2).Center().ZIndex(2)
 	navGlass(rm).Children(func() { ui.Icon(c, iconMinus).Size(12, 12) }).
 		OnClick(func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) })
 	span := a.homeSpan(m.id)
-	next := "整宽"
+	next := msgs.HomeWidthFull()
 	if span == home.Full {
-		next = "半宽"
+		next = msgs.HomeWidthHalf()
 	}
 	ink, glow := ui.RGBA(17, 17, 17, 0.82), ui.RGBA(255, 255, 255, 0.9)
 	if t.Dark {
 		ink, glow = ui.RGBA(255, 255, 255, 0.9), ui.RGBA(0, 0, 0, 0.5)
 	}
-	handle := ui.ButtonBase(c.Key("homeResize")).Label("「"+m.title+"」改成"+next).Tooltip("改成"+next).
+	handle := ui.ButtonBase(c.Key("homeResize")).Label(msgs.HomeResizeModule(title, next)).Tooltip(msgs.HomeResizeTooltip(next)).
 		Absolute().Right(0).Bottom(0).Size(homeHandleD, homeHandleD).ZIndex(2).Cursor(ui.CursorResizeEW).
 		Children(func() {
 			for _, g := range iconResizeGlow {
@@ -526,9 +538,9 @@ func (a *app) homeEditChrome(c *ui.Context, d *homeDrag, grid ui.Element, m home
 	case d.gesture != homeSizing || d.id != m.id:
 	case held:
 		d.moved = d.moved || handle.Dragging()
-		snap := "半宽"
+		snap := msgs.HomeWidthHalf()
 		if home.SnapSpan(d.width(full), full, span) == home.Full {
-			snap = "整宽"
+			snap = msgs.HomeWidthFull()
 		}
 		chip := ui.Box(c.Key("homeSnap")).Absolute().Right(homeSnapRight).Bottom(homeSnapBottom).Height(homeSnapH).
 			Padding(0, 10).Radius(homeSnapH/2).Center().ZIndex(2).TransformOrigin(1, 0.5).AccessHidden(true)
@@ -554,24 +566,13 @@ const (
 	homeSnapFrom   = 0.8
 )
 
-// 每个模块平时什么时候会有东西，编辑模式里空卡片照写。
-var homeEmptyHint = map[string]string{
-	"continue":  "读到一半的作品会出现在这里",
-	"week":      "这七天有新章节或阅读记录时才有",
-	"month":     "这个月有更新时才有",
-	"stats":     "读完章节后才有",
-	"stale":     "读到一半、两周没打开的作品",
-	"later":     "加进稍后再看的作品",
-	"random":    "书库里还没开始读的作品",
-	"downloads": "有没下完的任务时才出现在首页",
-}
-
 func homeEmptyBody(m homeModule) func(c *ui.Context) {
 	return func(c *ui.Context) {
 		t := c.Theme()
+		msgs := locales.In(c.Locale())
 		ui.Column(c).Grow(1).Center().Gap(6).Children(func() {
-			ui.Text(c, "现在没有内容").FontSize(fontBody).FontWeight(600).SingleLine()
-			ui.Text(c, homeEmptyHint[m.id]).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			ui.Text(c, msgs.HomeNoContent()).FontSize(fontBody).FontWeight(600).SingleLine()
+			ui.Text(c, homeEmptyHintText(msgs, m.id)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
 	}
 }

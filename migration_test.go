@@ -94,7 +94,7 @@ func TestMigrationPreviewAndMove(t *testing.T) {
 	opts := defaultMigrationOptions()
 	opts.categories, opts.tracks = false, false
 	finishMigration(t, h, m, opts)
-	if m.phase != migrationDone || m.refreshError != "" {
+	if m.phase != migrationDone || m.refreshError != nil {
 		t.Fatal(m.message, m.refreshError)
 	}
 	got := h.a.mangaByID(4)
@@ -155,7 +155,7 @@ func TestMigrationFailureKeepsOldAndRetryUsesCurrentState(t *testing.T) {
 	opts.tracks, opts.deleteDownloads = false, true
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, opts)
-	if m.phase != migrationFailed || !strings.Contains(m.message, "删除旧下载") || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil {
+	if m.phase != migrationFailed || !strings.Contains(m.message.String(), "删除旧下载") || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil {
 		t.Fatal("中途失败没保留旧作品或没显示已完成的入库：", m.message)
 	}
 	if c := h.fake.ChapterState(4001); !c.Read || !c.Bookmarked {
@@ -185,14 +185,14 @@ func TestMigrationRefreshDoesNotReplayWrites(t *testing.T) {
 	})
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{})
-	if m.phase != migrationDone || m.refreshError == "" {
+	if m.phase != migrationDone || m.refreshError == nil {
 		t.Fatal("写入成功与结果读回失败没有区分：", m.message)
 	}
 	before := migrationWrites(h)
 	breakReads.Store(false)
 	h.a.refreshMigration(m)
 	h.until("迁移结果重读", func() bool { return !h.a.migrationActive() })
-	if m.refreshError != "" || m.phase != migrationDone || !slices.Equal(before, migrationWrites(h)) || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
+	if m.refreshError != nil || m.phase != migrationDone || !slices.Equal(before, migrationWrites(h)) || h.a.mangaByID(4) == nil || h.a.mangaByID(1) != nil {
 		t.Fatal("重读没恢复缓存，或重放了写入：", m.refreshError)
 	}
 }
@@ -213,14 +213,14 @@ func TestMigrationRefreshRecoversUnconfirmedProgress(t *testing.T) {
 	})
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{read: true})
-	if m.phase != migrationFailed || m.refreshError == "" || h.a.progressSnapshot() != 0 || h.a.mangaByID(1) == nil {
+	if m.phase != migrationFailed || m.refreshError == nil || h.a.progressSnapshot() != 0 || h.a.mangaByID(1) == nil {
 		t.Fatal("已读未获确认时应保留旧作并等待读回")
 	}
 	before := migrationWrites(h)
 	breakReads.Store(false)
 	h.a.refreshMigration(m)
 	h.until("重读已写入的进度", func() bool { return !h.a.migrationActive() })
-	if m.refreshError != "" || h.a.progressChanges.mangas[4].revision == 0 || !slices.Equal(before, migrationWrites(h)) || h.fake.Requests("TrackedMangaIds") != 0 {
+	if m.refreshError != nil || h.a.progressChanges.mangas[4].revision == 0 || !slices.Equal(before, migrationWrites(h)) || h.fake.Requests("TrackedMangaIds") != 0 {
 		t.Fatal("重读未恢复已确认的本地进度，或触发了写入")
 	}
 }
@@ -292,7 +292,7 @@ func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 	}
 	m = h.a.prepareMigration(1, 4)
 	h.until("移出前失败后手动移出", func() bool { return m.phase != migrationLoading })
-	if m.phase != migrationFailed || !strings.Contains(m.message, "旧作品不在书库") || h.fake.Requests("RemoveMigrationMarks") != 0 {
+	if m.phase != migrationFailed || !strings.Contains(m.message.String(), "旧作品不在书库") || h.fake.Requests("RemoveMigrationMarks") != 0 {
 		t.Fatal("移出前失败后手动移出旧作不应进入清理重试：", m.message)
 	}
 }
@@ -308,7 +308,7 @@ func TestMigrationDoesNotDeleteDownloadsDuringOldDownload(t *testing.T) {
 	})
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{deleteDownloads: true})
-	if m.phase != migrationFailed || !strings.Contains(m.message, "旧作品还有下载") || h.fake.Requests("DeleteDownloads") != 0 || h.a.mangaByID(1) == nil {
+	if m.phase != migrationFailed || !strings.Contains(m.message.String(), "旧作品还有下载") || h.fake.Requests("DeleteDownloads") != 0 || h.a.mangaByID(1) == nil {
 		t.Fatal("旧作品的下载正在进行时未保留旧作品和下载：", m.message)
 	}
 }
@@ -387,7 +387,7 @@ func TestMigrationTracksPreserveExistingAndReportSkippedBinding(t *testing.T) {
 		t.Fatal("预览应排除目标已绑定的网站")
 	}
 	finishMigration(t, h, m, migrationOptions{tracks: true})
-	if m.phase != migrationDone || len(m.warnings) != 1 || !strings.Contains(m.warnings[0], three.Name) {
+	if m.phase != migrationDone || len(m.warnings) != 1 || !strings.Contains(m.warnings[0].String(), three.Name) {
 		t.Fatal("部分追踪失败没有提示，或阻止了其他迁移：", m.message, m.warnings)
 	}
 	r, err := api.MangaTracks(context.Background(), h.a.session, 4)

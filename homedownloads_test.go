@@ -9,6 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // 隐藏其余模块以避免同名封面干扰点击
@@ -145,8 +146,9 @@ func TestHomeDownloadState(t *testing.T) {
 		{running, download{state: api.DownloadStateError, progress: 0.3, tries: 3}, "下载失败", 0},
 		{running, download{state: api.DownloadStateDownloading, progress: 1.2}, "100%", 1},
 	}
+	m := locales.In("zh-Hans")
 	for _, c := range cases {
-		if s, p := homeDownloadState(c.q, c.d); s != c.state || p != c.pct {
+		if s, p := homeDownloadState(m, c.q, c.d); s != c.state || p != c.pct {
 			t.Errorf("%v：%q %v，想要 %q %v", c.d.state, s, p, c.state, c.pct)
 		}
 	}

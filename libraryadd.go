@@ -3,6 +3,7 @@ package main
 import (
 	"strconv"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,14 +29,15 @@ func (a *app) addingPhase(m *manga) (libraryAddPhase, bool) {
 
 func (a *app) addPill(c *ui.Context, m *manga) {
 	t := c.Theme()
+	messages := locales.In(c.Locale())
 	phase, adding := a.addingPhase(m)
 	busy := adding && (phase == libraryAddChecking || phase == libraryAddSaving && !a.libraryAdd.sheet)
-	label := "加入书库"
+	label := messages.LibraryAddToLibrary()
 	switch {
 	case busy && phase == libraryAddChecking:
-		label = "正在检查…"
+		label = messages.LibraryCheckingAdd()
 	case busy:
-		label = "正在加入…"
+		label = messages.LibraryAdding()
 	}
 	b := glassButton(ui.ButtonBase(c.Key("add-library")).Label(label).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), t, false).
 		Disabled(busy).Children(func() {
@@ -55,10 +57,11 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 		return
 	}
 	t := c.Theme()
+	messages := locales.In(c.Locale())
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Margin(0, 0, 8, 0).Label(op.err).Children(func() {
 		ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).SingleLine().Shrink(1).MinWidth(0)
-		linkButton(c, "重试", func() { a.confirmLibraryAdd(op) })
-		linkButton(c, "取消", a.cancelLibraryAdd)
+		linkButton(c, messages.LibraryRetry(), func() { a.confirmLibraryAdd(op) })
+		linkButton(c, messages.LibraryCancel(), a.cancelLibraryAdd)
 	})
 }
 
@@ -73,16 +76,17 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	saving := op.phase == libraryAddSaving
 	ui.DialogBase(c, &op.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(480).Padding(20, 12, 20, 12).Gap(0).Radius(sheetR)).Label("书库里已有同名漫画")
-		sheetHead(c, "书库里已有同名漫画", func() { a.cancelLibraryAdd() })
-		where := "这一版"
+		navGlass(panel.Width(480).Padding(20, 12, 20, 12).Gap(0).Radius(sheetR)).Label(m.LibrarySameTitleTitle())
+		sheetHead(c, m.LibrarySameTitleTitle(), func() { a.cancelLibraryAdd() })
+		where := m.LibraryThisVersion()
 		if op.target.sourceName != "" {
-			where = "「" + op.target.sourceName + "」这一版"
+			where = m.LibraryThisVersionFromSource(op.target.sourceName)
 		}
-		ui.Text(c, "可以把旧版的进度迁移到"+where+"，也可以两部都留着。").FontSize(fontBody).LineHeight(1.6).
+		ui.Text(c, m.LibrarySameTitleExplanation(where)).FontSize(fontBody).LineHeight(1.6).
 			TextColor(t.TextMuted).Wrap().Margin(8, 8, 14, 8)
 		for _, m := range op.matches {
 			a.sameTitleRow(c, m)
@@ -91,7 +95,7 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 			ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(14, 8, 0, 8)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
-			mig := pill(c, "迁移", iconMigrate).Disabled(saving)
+			mig := pill(c, m.LibrarySameTitleMigrate(), iconMigrate).Disabled(saving)
 			if mig.Clicked() && !saving {
 				if len(op.matches) == 1 {
 					a.openMigrationTo(op.matches[0], op.target)
@@ -100,18 +104,18 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 					for _, m := range op.matches {
 						items = append(items, menuItem{label: joinNonEmpty(" · ", m.title, m.sourceName), do: func() { a.openMigrationTo(m, op.target) }})
 					}
-					a.openMenuBelow(mig, "same-migrate", "从哪一部迁过来", items)
+					a.openMenuBelow(mig, "same-migrate", m.LibraryChooseSource(), items)
 				}
 			}
 			ui.Spacer(c)
-			cancel := softPill(c, "取消").Disabled(saving)
+			cancel := softPill(c, m.LibraryCancel()).Disabled(saving)
 			cancel.OnClick(a.cancelLibraryAdd)
-			label := "只加入书库"
+			label := m.LibraryOnlyAddToLibrary()
 			switch op.phase {
 			case libraryAddSaving:
-				label = "正在加入…"
+				label = m.LibraryAdding()
 			case libraryAddFailed:
-				label = "重试"
+				label = m.LibraryRetry()
 			}
 			accent, on := coverAccent(op.target, t)
 			ui.ButtonBase(c.Key("only-add")).Label(label).Height(36).Padding(0, 20).Gap(8).Radius(18).Background(accent).
@@ -131,19 +135,20 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 
 func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 	t := c.Theme()
+	messages := locales.In(c.Locale())
 	a.wantCover(m)
 	meta := m.sourceName
 	if m.total > 0 {
-		meta = joinNonEmpty(" · ", meta, strconv.Itoa(m.total)+" 话")
+		meta = joinNonEmpty(" · ", meta, messages.LibraryChapterCount(m.total))
 	}
 	state := ""
 	switch {
 	case m.unread > 0:
-		state = strconv.Itoa(m.unread) + " 话未读"
+		state = messages.LibraryUnreadChapters(m.unread)
 	case m.total > 0:
-		state = "已读完"
+		state = messages.LibraryFinished()
 	}
-	row := ui.ButtonBase(c.Key("same-"+strconv.Itoa(m.id))).Label(joinNonEmpty("，", m.title, meta, state)+"。打开详情").
+	row := ui.ButtonBase(c.Key("same-"+strconv.Itoa(m.id))).Label(joinNonEmpty(messages.LibraryListSeparator(), m.title, meta, state)+messages.LibraryOpenDetailsSuffix()).
 		Height(60).Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))
@@ -175,9 +180,10 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 
 func sheetHead(c *ui.Context, title string, close func()) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Children(func() {
 		ui.Text(c, title).FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
-		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label("关闭").Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
+		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.LibraryCloseSheet()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(close)
 	})
 }

@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -124,11 +125,11 @@ func ticketPage(ch home.Chapter) (page, pages int) {
 
 type ticketField struct{ k, v string }
 
-func ticketFields(r homeRead, now int64) []ticketField {
+func ticketFields(m locales.Messages, r homeRead, now int64) []ticketField {
 	ch := r.Target.Chapter
-	no := "番外"
+	no := m.HomeTicketExtra()
 	if ch.Number > 0 {
-		no = "第 " + strconv.FormatFloat(ch.Number, 'f', -1, 64)
+		no = m.HomeTicketNumber(strconv.FormatFloat(ch.Number, 'f', -1, 64))
 	}
 	page, pages := ticketPage(ch)
 	of := "?"
@@ -136,10 +137,10 @@ func ticketFields(r homeRead, now int64) []ticketField {
 		of = strconv.Itoa(pages)
 	}
 	return []ticketField{
-		{"话", no},
-		{"页", strconv.Itoa(page) + " / " + of},
-		{"上次", home.Ago(r.at, now)},
-		{"未读", strconv.Itoa(r.unread) + " 话"},
+		{m.HomeTicketChapter(), no},
+		{m.HomeTicketPage(), strconv.Itoa(page) + " / " + of},
+		{m.HomeTicketLastRead(), homeAgo(m, r.at, now)},
+		{m.HomeTicketUnread(), m.HomeChapters(r.unread)},
 	}
 }
 
@@ -322,10 +323,11 @@ func ticketPerf(c *ui.Context, perfX float32) {
 // ticketMark 是邮戳：双圈，中间三行字转 −14°（圈是圆的，转不转一样）。
 func (a *app) ticketMark(c *ui.Context, r homeRead, g ticketGeo) {
 	ink := ticketInk(c.Theme())
+	m := locales.In(c.Locale())
 	page, pages := ticketPage(r.Target.Chapter)
-	state, mid := "已读", strconv.Itoa(page)
+	state, mid := m.HomeTicketRead(), strconv.Itoa(page)
 	if page == 0 {
-		state = "未读"
+		state = m.HomeTicketUnread()
 	}
 	if pages > 0 {
 		mid += "/" + strconv.Itoa(pages)
@@ -337,7 +339,7 @@ func (a *app) ticketMark(c *ui.Context, r homeRead, g ticketGeo) {
 		ui.Column(c).Gap(1).AlignItems(ui.Center).Transform(ui.Rotation(ticketMarkAngle)).Children(func() {
 			ui.Text(c, state).FontSize(fontSmall).FontWeight(600).LetterSpacing(2).TextColor(ink).SingleLine()
 			ui.Text(c, mid).FontSize(fontHead).FontWeight(800).FontFeatures("tnum").LineHeight(1.1).TextColor(ink).SingleLine()
-			ui.Text(c, home.Ago(r.at, a.now.Unix())).FontSize(fontSmall).LetterSpacing(1).TextColor(ink).SingleLine()
+			ui.Text(c, homeAgo(m, r.at, a.now.Unix())).FontSize(fontSmall).LetterSpacing(1).TextColor(ink).SingleLine()
 		})
 	})
 }
@@ -374,13 +376,14 @@ func ticketEyebrow(c *ui.Context, s string) ui.Element {
 
 func (a *app) ticketMain(c *ui.Context, p *homePage, r homeRead, m *manga, g ticketGeo, tier contTier) {
 	t := c.Theme()
-	fields := ticketFields(r, a.now.Unix())
+	msgs := locales.In(c.Locale())
+	fields := ticketFields(msgs, r, a.now.Unix())
 	if g.mainW < ticketFourCols {
 		fields = fields[:2]
 	}
 	ui.Column(c).Absolute().Left(g.mainX).Top(ticketMainY).Bottom(ticketMainY).Width(g.mainW).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Baseline).Children(func() {
-			ticketEyebrow(c, "SUKIMI · 继续阅读")
+			ticketEyebrow(c, msgs.HomeTicketEyebrow())
 			ui.Spacer(c)
 			ticketEyebrow(c, "No."+ticketSerial(r.Target.Chapter.Number))
 		})
@@ -390,7 +393,7 @@ func (a *app) ticketMain(c *ui.Context, p *homePage, r homeRead, m *manga, g tic
 				ui.Text(c, r.author).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().Shrink(0)
 			}
 		})
-		a.contChapter(c, r, m, true, ticketLead(r)).Margin(12, 0, 0, 0)
+		a.contChapter(c, r, m, true, ticketLead(msgs, r)).Margin(12, 0, 0, 0)
 		ticketFieldGrid(c, fields, 16).Margin(24, 0, 0, 0)
 		ui.Box(c).Grow(1)
 		a.ticketBarcode(c, r, m, g.mainW)
@@ -404,15 +407,16 @@ func (a *app) ticketMain(c *ui.Context, p *homePage, r homeRead, m *manga, g tic
 }
 
 func (a *app) ticketCompact(c *ui.Context, p *homePage, r homeRead, m *manga, g ticketGeo) {
+	msgs := locales.In(c.Locale())
 	ui.Column(c).Absolute().Left(g.mainX).Top(ticketMainY).Bottom(ticketMainY).Width(g.mainW).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
-			ticketEyebrow(c, "继续阅读")
+			ticketEyebrow(c, msgs.CommonContinueReading())
 			ui.Spacer(c)
 			ticketEyebrow(c, "No."+ticketSerial(r.Target.Chapter.Number))
 		})
 		ui.Text(c, m.title).FontSize(fontHead).FontWeight(800).SingleLine().MinWidth(0).Margin(8, 0, 0, 0)
-		a.contChapter(c, r, m, false, ticketLead(r)).Margin(8, 0, 0, 0)
-		ticketFieldGrid(c, ticketFields(r, a.now.Unix())[:2], 12).Margin(16, 0, 0, 0)
+		a.contChapter(c, r, m, false, ticketLead(msgs, r)).Margin(8, 0, 0, 0)
+		ticketFieldGrid(c, ticketFields(msgs, r, a.now.Unix())[:2], 12).Margin(16, 0, 0, 0)
 		ui.Box(c).Grow(1)
 		if len(p.reads) > 1 {
 			ui.Row(c).Margin(0, 0, 10, 0).Children(func() { a.ticketMinis(c, p, false) })
@@ -421,11 +425,11 @@ func (a *app) ticketCompact(c *ui.Context, p *homePage, r homeRead, m *manga, g 
 	})
 }
 
-func ticketLead(r homeRead) string {
+func ticketLead(m locales.Messages, r homeRead) string {
 	if r.Target.Next {
-		return "下一话"
+		return m.HomeNextChapter()
 	}
-	return "读到"
+	return m.HomeTicketReading()
 }
 
 func ticketFieldGrid(c *ui.Context, fields []ticketField, gap float32) ui.Element {
@@ -443,6 +447,7 @@ func ticketFieldGrid(c *ui.Context, fields []ticketField, gap float32) ui.Elemen
 // ticketBarcode 每页一根竖条；页数未知不画，只留空位让按钮不跳。
 func (a *app) ticketBarcode(c *ui.Context, r homeRead, m *manga, w float32) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	page, pages := ticketPage(r.Target.Chapter)
 	box := ui.Box(c).Height(ticketBarH).Shrink(0)
 	bars := ticketBars(m.id, pages, page, w)
@@ -454,9 +459,9 @@ func (a *app) ticketBarcode(c *ui.Context, r homeRead, m *manga, w float32) {
 	if t.Dark {
 		on, off = ui.RGBA(255, 255, 255, 0.88), ui.RGBA(255, 255, 255, 0.2)
 	}
-	label := "这一话还没开始读"
+	label := msgs.HomeChapterNotStarted()
 	if page > 0 {
-		label = "读到第 " + strconv.Itoa(page) + " 页，共 " + strconv.Itoa(pages) + " 页"
+		label = msgs.HomeReadPageOf(page, pages)
 	}
 	box.Label(label).Draw(func(p *ui.Painter, rc ui.Rect) {
 		for _, b := range bars {
@@ -474,8 +479,9 @@ func (a *app) ticketBarcode(c *ui.Context, r homeRead, m *manga, w float32) {
 
 // ticketMinis 是另外几部的小封面（不含当前这部），点了切过去。
 func (a *app) ticketMinis(c *ui.Context, p *homePage, right bool) {
+	msgs := locales.In(c.Locale())
 	cur := p.cur % len(p.reads)
-	row := ui.Row(c).Height(ctrlH).Gap(6).AlignItems(ui.Center).Label("也在读")
+	row := ui.Row(c).Height(ctrlH).Gap(6).AlignItems(ui.Center).Label(msgs.HomeAlsoReading())
 	if right {
 		row.Grow(1).Justify(ui.End)
 	}
@@ -485,7 +491,7 @@ func (a *app) ticketMinis(c *ui.Context, p *homePage, right bool) {
 				continue
 			}
 			m := a.homeManga(x)
-			b := ui.ButtonBase(c.Key("mini:"+strconv.Itoa(m.id))).Label("切换到《"+m.title+"》").Tooltip(m.title).
+			b := ui.ButtonBase(c.Key("mini:"+strconv.Itoa(m.id))).Label(msgs.HomeSwitchManga(m.title)).Tooltip(m.title).
 				Size(contMiniW, contMiniH).Radius(miniR).Clip().Shrink(0).Background(c.Theme().Surface)
 			if b.Hovered() {
 				b.Transform(ui.Translation(0, -2))
@@ -499,11 +505,12 @@ func (a *app) ticketMinis(c *ui.Context, p *homePage, right bool) {
 // ticketAlso 是三栏时竖排的「也在读」：另外最多四部，每行带票号。
 func (a *app) ticketAlso(c *ui.Context, p *homePage, g ticketGeo) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	cur := p.cur % len(p.reads)
 	now := a.now.Unix()
-	ui.Row(c).Absolute().Left(g.alsoX()).Top(homeCardPad).Size(ticketAlsoW, home.CardH-2*homeCardPad).Gap(10).AlignItems(ui.Stretch).Label("也在读").Children(func() {
+	ui.Row(c).Absolute().Left(g.alsoX()).Top(homeCardPad).Size(ticketAlsoW, home.CardH-2*homeCardPad).Gap(10).AlignItems(ui.Stretch).Label(msgs.HomeAlsoReading()).Children(func() {
 		ui.Column(c).Padding(6, 0, 0, 0).Gap(4).Shrink(0).Children(func() {
-			for _, ch := range "也在读" {
+			for _, ch := range msgs.HomeTicketAlsoReadingVertical() {
 				ui.Text(c, string(ch)).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 			}
 		})
@@ -515,11 +522,11 @@ func (a *app) ticketAlso(c *ui.Context, p *homePage, g ticketGeo) {
 				}
 				n++
 				m := a.homeManga(x)
-				lead := "读到"
+				lead := msgs.HomeReadLead()
 				if x.Target.Next {
-					lead = "下一话 "
+					lead = msgs.HomeNextChapterLead()
 				}
-				row := ui.ButtonBase(c.Key("queue:"+strconv.Itoa(m.id))).Label("切换到《"+m.title+"》").Grow(1).Basis(0).MinHeight(0).
+				row := ui.ButtonBase(c.Key("queue:"+strconv.Itoa(m.id))).Label(msgs.HomeSwitchManga(m.title)).Grow(1).Basis(0).MinHeight(0).
 					Padding(0, 10, 0, 6).Gap(12).Radius(contRowR).AlignItems(ui.Center)
 				if row.Hovered() {
 					row.Background(contInk(t, 0.035, 0.07))
@@ -529,7 +536,7 @@ func (a *app) ticketAlso(c *ui.Context, p *homePage, g ticketGeo) {
 						Children(func() { a.contThumb(c, m) })
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 						ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0)
-						ui.Text(c, lead+x.Target.Chapter.Name+" · "+home.Ago(x.at, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+						ui.Text(c, lead+x.Target.Chapter.Name+" · "+homeAgo(msgs, x.at, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 					})
 					ui.Text(c, "No."+ticketSerial(x.Target.Chapter.Number)).FontSize(fontSmall).LetterSpacing(1).FontFeatures("tnum").
 						TextColor(t.TextMuted).SingleLine().Shrink(0)

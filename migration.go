@@ -54,6 +54,15 @@ type migrationPreview struct {
 	later, favorite bool
 }
 
+type migrationText func(locales.Messages) string
+
+func (text migrationText) String() string {
+	if text == nil {
+		return ""
+	}
+	return text(locales.In(""))
+}
+
 type migrationState struct {
 	pair                          migrationPair
 	phase                         migrationPhase
@@ -61,9 +70,9 @@ type migrationState struct {
 	options                       migrationOptions
 	sourceRemoved                 bool
 	cleanupKeys                   []string
-	step, message                 string
-	warnings                      []string
-	refreshError                  string
+	step, message                 migrationText
+	warnings                      []migrationText
+	refreshError                  migrationText
 	removeAttempted               bool
 	pendingRead, pendingBookmarks []int
 	cancelPreview                 context.CancelFunc
@@ -208,7 +217,8 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 			}
 			m.cancelPreview = nil
 			if err != nil {
-				m.phase, m.message = migrationFailed, a.messages().MigrationPreviewError(errorDetail(a.messages(), err))
+				m.phase = migrationFailed
+				m.message = func(msg locales.Messages) string { return msg.MigrationPreviewError(errorDetail(msg, err)) }
 				return
 			}
 			m.preview, m.phase = p, migrationReady
@@ -241,21 +251,21 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 	if options.keepOld {
 		options.deleteDownloads = false
 	}
-	if conflict := a.migrationConflict(m.pair); conflict != "" {
+	if conflict := a.migrationConflict(m.pair); conflict != nil {
 		m.message = conflict
 		return
 	}
 	if !a.startLibraryWrite() {
-		m.message = a.messages().MigrationBusy()
+		m.message = locales.Messages.MigrationBusy
 		return
 	}
-	m.options, m.phase, m.message = options, migrationRunning, ""
-	m.step = a.messages().MigrationValidatePair()
+	m.options, m.phase, m.message = options, migrationRunning, nil
+	m.step = locales.Messages.MigrationValidatePair
 	s, ctx, gen := a.session, a.sessionCtx, a.gen
-	pair, msg := m.pair, a.messages()
+	pair := m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
-		report := func(step string) {
+		report := func(step migrationText) {
 			a.post(func() {
 				if gen == a.gen && a.migration == m && m.phase == migrationRunning {
 					m.step = step
@@ -264,9 +274,9 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		}
 		var result migrationResult
 		if m.sourceRemoved {
-			result = executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, msg, report)
+			result = executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, report)
 		} else {
-			result = executeMigration(ctx, s, pair, options, msg, report)
+			result = executeMigration(ctx, s, pair, options, report)
 		}
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
@@ -275,7 +285,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 			a.loadMarks(marks.Favorite)
 			a.loadMarks(marks.NSFW)
 			a.loadMarks(marks.Tags)
-			m.warnings, m.step = result.warnings, ""
+			m.warnings, m.step = result.warnings, nil
 			m.removeAttempted = result.removalNeedsRead()
 			if result.err != nil && (m.sourceRemoved || result.removeAttempted && result.removed || m.removeAttempted) {
 				m.sourceRemoved = m.sourceRemoved || result.removed
@@ -285,12 +295,12 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 			} else {
 				m.sourceRemoved, m.cleanupKeys = false, nil
 			}
-			m.phase, m.message = migrationDone, a.messages().MigrationDone()
+			m.phase, m.message = migrationDone, locales.Messages.MigrationDone
 			if options.keepOld {
-				m.message = a.messages().MigrationCopied()
+				m.message = locales.Messages.MigrationCopied
 			}
 			if result.err != nil {
-				m.phase, m.message = migrationFailed, errorDetail(a.messages(), result.err)
+				m.phase, m.message = migrationFailed, func(msg locales.Messages) string { return errorDetail(msg, result.err) }
 			}
 			if result.tracksAttempted && a.tracking != nil {
 				if t := a.tracking.mangas[pair.to]; t != nil {
@@ -306,34 +316,34 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 	})
 }
 
-func (a *app) migrationConflict(pair migrationPair) string {
+func (a *app) migrationConflict(pair migrationPair) migrationText {
 	if a.downloadBusy() {
-		return a.messages().MigrationDownloadBusy()
+		return locales.Messages.MigrationDownloadBusy
 	}
 	for _, state := range a.bookmarks.chapters {
 		if state.pending {
-			return a.messages().MigrationBookmarkBusy()
+			return locales.Messages.MigrationBookmarkBusy
 		}
 	}
 	if a.tracking != nil {
 		if a.tracking.discovering > 0 {
-			return a.messages().MigrationTrackingBusy()
+			return locales.Messages.MigrationTrackingBusy
 		}
 		for _, id := range []int{pair.from, pair.to} {
 			if t := a.tracking.mangas[id]; t != nil && (t.running || len(t.queue) > 0) {
-				return a.messages().MigrationTrackingBusy()
+				return locales.Messages.MigrationTrackingBusy
 			}
 		}
 	}
-	return ""
+	return nil
 }
 
 func (a *app) refreshMigration(m *migrationState) {
-	if m == nil || a.migration != m || m.refreshError == "" || a.migrationActive() || a.session == nil || a.quitting != quitRunning || a.migrationConflict(m.pair) != "" || !a.startLibraryWrite() {
+	if m == nil || a.migration != m || m.refreshError == nil || a.migrationActive() || a.session == nil || a.quitting != quitRunning || a.migrationConflict(m.pair) != nil || !a.startLibraryWrite() {
 		return
 	}
 	phase := m.phase
-	m.phase, m.step = migrationRunning, a.messages().MigrationReloadResult()
+	m.phase, m.step = migrationRunning, locales.Messages.MigrationReloadResult
 	s, ctx, pair := a.session, a.sessionCtx, m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	result := migrationResult{plannedRead: m.pendingRead, plannedBookmarks: m.pendingBookmarks, removeAttempted: m.removeAttempted}
@@ -342,20 +352,20 @@ func (a *app) refreshMigration(m *migrationState) {
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
 			a.libraryWriting = false
-			m.phase, m.step = phase, ""
+			m.phase, m.step = phase, nil
 			m.removeAttempted = result.removalNeedsRead()
 			if result.removed {
 				if len(m.cleanupKeys) > 0 {
 					m.sourceRemoved = true
-					m.phase, m.message = migrationFailed, a.messages().MigrationNeedsCleanup()
+					m.phase, m.message = migrationFailed, locales.Messages.MigrationNeedsCleanup
 				} else {
-					m.phase, m.message = migrationDone, a.messages().MigrationDone()
+					m.phase, m.message = migrationDone, locales.Messages.MigrationDone
 				}
 			} else if !m.removeAttempted && !m.sourceRemoved {
 				m.cleanupKeys = nil
 			}
 			if len(result.readIDs()) > 0 {
-				m.warnings = append(m.warnings, a.messages().MigrationStatusReloaded())
+				m.warnings = append(m.warnings, locales.Messages.MigrationStatusReloaded)
 			}
 			a.finishMigrationQuit()
 		}
@@ -443,9 +453,11 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		}
 		a.syncBookmarks(nil, since)
 	}
-	m.refreshError = ""
+	m.refreshError = nil
 	if r.refreshErr != nil {
-		m.refreshError = a.messages().MigrationRefreshError(errorDetail(a.messages(), r.refreshErr))
+		m.refreshError = func(msg locales.Messages) string {
+			return msg.MigrationRefreshError(errorDetail(msg, r.refreshErr))
+		}
 	}
 }
 

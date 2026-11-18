@@ -7,6 +7,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -40,10 +41,11 @@ type homePage struct {
 // 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
 type homeRead struct {
 	home.Reading
-	title, cover, source       string
-	author, sourceName, status string
-	unread                     int
-	at                         int64
+	title, cover, source string
+	author, sourceName   string
+	status               api.MangaStatus
+	unread               int
+	at                   int64
 }
 
 func (a *app) openHome() *homePage {
@@ -92,7 +94,7 @@ func (a *app) loadHome(p *homePage) {
 			}
 			p.loading, p.user = false, user
 			if err != nil {
-				p.err = "继续阅读载入失败：" + err.Error()
+				p.err = err.Error()
 				return
 			}
 			p.err, p.loaded, p.recent = "", true, r
@@ -162,7 +164,7 @@ func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 		}
 		p.reads = append(p.reads, homeRead{
 			Reading: x, title: mg.Title, cover: deref(mg.ThumbnailUrl), source: source, at: x.Chapter.LastReadAt,
-			author: deref(mg.Author), sourceName: sourceName, status: mangaStatus[mg.Status], unread: mg.User.UnreadCount,
+			author: deref(mg.Author), sourceName: sourceName, status: mg.Status, unread: mg.User.UnreadCount,
 		})
 	}
 	// 刷新后跟随此前正在看的作品，即使排序位置已前移
@@ -203,14 +205,15 @@ const homeBottom = 72
 // homeNotice 放整页共有的状态：卡片可以被移除，这些提示不能跟着某张卡走。
 func (a *app) homeNotice(c *ui.Context, p *homePage) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	msg, retry := "", func() {}
 	switch {
 	case a.homeHidePending() && p.loaded && !a.busy && !a.marksLoading(marks.NSFW):
-		what := "NSFW 标记没读到"
+		what := m.HomeNsfwMarksFailed()
 		if !a.libraryLoaded {
-			what = "书库没载入"
+			what = m.HomeLibraryFailed()
 		}
-		msg = what + "，开着「隐藏 NSFW 内容」时先不列作品"
+		msg = m.HomeHiddenNsfwNotice(what)
 		retry = func() {
 			if a.libraryLoaded {
 				a.loadMarks(marks.NSFW)
@@ -220,13 +223,13 @@ func (a *app) homeNotice(c *ui.Context, p *homePage) {
 		}
 	case p.err != "":
 		// 刷新失败时卡片里仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
-		msg, retry = p.err, func() { a.loadHome(p) }
+		msg, retry = m.HomeContinueLoadFailed(p.err), func() { a.loadHome(p) }
 	default:
 		return
 	}
 	ui.Row(c).Gap(10).Margin(0, 0, homeTitleGap, 0).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, msg).FontSize(fontBody).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
-		if softButton(c, "重试").Clicked() {
+		if softButton(c, m.CommonRetry()).Clicked() {
 			retry()
 		}
 	})

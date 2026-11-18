@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,10 +14,10 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 	if p == nil || !a.prefsOpen {
 		return
 	}
-	t := c.Theme()
-	title := "图源设置"
+	t, m := c.Theme(), locales.In(c.Locale())
+	title := m.BrowseSourcePreferencesTitle()
 	if p.title != "" {
-		title = p.title + " 设置"
+		title = m.BrowseSourcePreferencesTitleNamed(p.title)
 	}
 	ui.DialogBase(c, &a.prefsOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
@@ -30,10 +31,10 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 				case p.state.err != "":
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0).Children(func() {
 						ui.Text(c, p.state.err).FontSize(fontBody).TextColor(t.Danger).Grow(1).SingleLine()
-						linkButton(c, "重试", a.loadSourcePreferences)
+						linkButton(c, m.CommonRetry(), a.loadSourcePreferences)
 					})
 				case len(p.items) == 0:
-					ui.Text(c, "这个图源没有可以改的设置").FontSize(fontBody).TextColor(t.TextMuted).Margin(8, 0)
+					ui.Text(c, m.BrowseSourcePreferencesEmpty()).FontSize(fontBody).TextColor(t.TextMuted).Margin(8, 0)
 				}
 				for i := range p.items {
 					if p.items[i].visible {
@@ -44,7 +45,7 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 		})
 		if p.actionText != "" {
 			s := ui.Text(c, p.actionText).FontSize(fontSmall).Margin(12, 8, 0, 8).Wrap()
-			if strings.Contains(p.actionText, "失败") {
+			if p.actionFailed {
 				s.TextColor(t.Danger)
 			} else {
 				s.TextColor(t.TextMuted)
@@ -54,12 +55,12 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 }
 
 func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
-	t := c.Theme()
+	t, m := c.Theme(), locales.In(c.Locale())
 	row := &p.items[i]
 	off := !row.enabled || p.writing
 	save := func(v sourcePreferenceValue) {
 		if err := a.saveSourcePreference(i, v); err != nil {
-			p.actionText = err.Error()
+			p.actionText, p.actionFailed = browseErrorText(m, err), true
 		}
 	}
 	title := row.title
@@ -74,6 +75,9 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			if o.value == string(v) {
 				label = o.label
 			}
+		}
+		if label == "" {
+			label = m.BrowseSourcePreferenceUnselected()
 		}
 		summary = strings.ReplaceAll(summary, "%s", label)
 	}
@@ -117,6 +121,9 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 					label = o.label
 				}
 			}
+			if label == "" {
+				label = m.BrowseSourcePreferenceUnselected()
+			}
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				text(true)
 				var items []menuChoice
@@ -150,9 +157,10 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 				ui.TextInput(c.Key("text"), &row.draft).Label(title).Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(off).
 					OnSubmit(func() { a.commitPrefText(p, i) })
 				if dirty {
-					softButton(c, "撤销").OnClick(func() { row.draft = string(value) })
-					ui.ButtonBase(c.Key("save")).Label("保存").Height(32).Padding(0, 16).Radius(16).Background(t.Text).Disabled(off).
-						Children(func() { ui.Text(c, "保存").FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
+					softButton(c, "undo-preference").Label(m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })
+					label := m.BrowseSourcePreferenceSave()
+					ui.ButtonBase(c.Key("save")).Label(label).Height(32).Padding(0, 16).Radius(16).Background(t.Text).Disabled(off).
+						Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
 						OnClick(func() { a.commitPrefText(p, i) })
 				}
 			})
@@ -162,6 +170,6 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 
 func (a *app) commitPrefText(p *sourcePreferences, i int) {
 	if err := a.commitSourcePreferenceText(i); err != nil {
-		p.actionText = err.Error()
+		p.actionText, p.actionFailed = browseErrorText(a.messages(), err), true
 	}
 }

@@ -64,6 +64,7 @@ func TestPickBarFitsNarrowWindow(t *testing.T) {
 func TestDetailEnglishSelectionAndZoom(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.tt.SetLocale("en")
+	h.tt.SetSize(860, 700)
 	h.click("Select")
 	h.until("英文多选栏", func() bool { return h.tt.HasText("Select a chapter") })
 	for _, want := range []string{"Chapter selection actions", "Select all", "Exit selection"} {

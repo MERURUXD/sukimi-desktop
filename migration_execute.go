@@ -109,7 +109,7 @@ type migrationResult struct {
 	removeAttempted  bool
 	removed          bool
 	tracksAttempted  bool
-	warnings         []string
+	warnings         []migrationText
 	err, refreshErr  error
 }
 
@@ -182,10 +182,10 @@ func (r migrationResult) removalNeedsRead() bool {
 		(r.from == nil || !r.from.User.InLibrary && r.to == nil)
 }
 
-func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, opts migrationOptions, msg locales.Messages, progress func(string)) (out migrationResult) {
+func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, opts migrationOptions, progress func(migrationText)) (out migrationResult) {
 	defer func() {
 		if out.attempted && ctx.Err() == nil {
-			progress(msg.MigrationReloadResult())
+			progress(locales.Messages.MigrationReloadResult)
 			out.refresh(ctx, s, pair)
 		}
 	}()
@@ -213,12 +213,12 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	for _, warning := range meta.Warnings {
 		switch warning {
 		case migration.OriginalTagsInvalid:
-			out.warnings = append(out.warnings, msg.MigrationOriginalTagsInvalid())
+			out.warnings = append(out.warnings, locales.Messages.MigrationOriginalTagsInvalid)
 		case migration.TargetTagsInvalid:
-			out.warnings = append(out.warnings, msg.MigrationTargetTagsInvalid())
+			out.warnings = append(out.warnings, locales.Messages.MigrationTargetTagsInvalid)
 		}
 	}
-	run := func(name string, action func() error) bool {
+	run := func(name migrationText, action func() error) bool {
 		if err := ctx.Err(); err != nil {
 			out.err = err
 			return false
@@ -226,15 +226,15 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		progress(name)
 		out.attempted = true
 		if err := action(); err != nil {
-			out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationStepFailed(name, errorDetail(m, err)) }, err}
+			out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationStepFailed(name(m), errorDetail(m, err)) }, err}
 			return false
 		}
 		return true
 	}
-	if len(meta.BeforeLibrary) > 0 && !run(msg.MigrationCopyAgeRating(), func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
+	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
 		return
 	}
-	if !to.User.InLibrary && !run(msg.MigrationAddTarget(), func() error {
+	if !to.User.InLibrary && !run(locales.Messages.MigrationAddTarget, func() error {
 		r, err := api.AddLibraryManga(ctx, s, pair.to)
 		if err != nil {
 			return err
@@ -251,7 +251,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	if opts.categories {
 		categories = append(categories, p.categories...)
 	}
-	if len(categories) > 0 && !run(msg.MigrationCopyCategories(), func() error {
+	if len(categories) > 0 && !run(locales.Messages.MigrationCopyCategories, func() error {
 		r, err := api.SetLibraryCategories(ctx, s, []int{pair.to}, categories, nil)
 		if err != nil {
 			return err
@@ -274,14 +274,14 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}) {
 		return
 	}
-	if len(meta.Set) > 0 && !run(msg.MigrationCopyMarks(), func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
+	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
 		return
 	}
 	if opts.tracks {
-		progress(msg.MigrationCopyTracking())
+		progress(locales.Messages.MigrationCopyTracking)
 		tracks, err := readMigrationTracks(ctx, s, pair)
 		if err != nil {
-			out.warnings = append(out.warnings, msg.MigrationTrackingSkipped())
+			out.warnings = append(out.warnings, locales.Messages.MigrationTrackingSkipped)
 		}
 		for _, record := range tracks.copy {
 			if ctx.Err() != nil {
@@ -296,14 +296,14 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 			out.attempted, out.tracksAttempted = true, true
 			r := runTrackCommand(ctx, s, pair.to, cmd, tracks.existing, true, tracks.trackers, true)
 			if r.err != nil {
-				out.warnings = append(out.warnings, msg.MigrationTrackCopyFailed(t.Name))
+				out.warnings = append(out.warnings, func(msg locales.Messages) string { return msg.MigrationTrackCopyFailed(t.Name) })
 			}
 			if r.loaded {
 				tracks.existing = r.records
 			}
 		}
 	}
-	if opts.read && len(p.chapters.Read) > 0 && !run(msg.MigrationCopyReadStatus(), func() error {
+	if opts.read && len(p.chapters.Read) > 0 && !run(locales.Messages.MigrationCopyReadStatus, func() error {
 		out.plannedRead = p.chapters.Read
 		r, err := api.MarkChapters(ctx, s, p.chapters.Read, true, nil)
 		if err != nil {
@@ -318,7 +318,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}) {
 		return
 	}
-	if opts.bookmarks && len(p.chapters.Bookmarked) > 0 && !run(msg.MigrationCopyBookmarks(), func() error {
+	if opts.bookmarks && len(p.chapters.Bookmarked) > 0 && !run(locales.Messages.MigrationCopyBookmarks, func() error {
 		out.plannedBookmarks = p.chapters.Bookmarked
 		r, err := api.SetBookmarks(ctx, s, p.chapters.Bookmarked, true)
 		if err != nil {
@@ -349,7 +349,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 			return
 		}
 	}
-	if opts.deleteDownloads && len(p.downloaded) > 0 && !run(msg.MigrationDeleteDownloads(), func() error {
+	if opts.deleteDownloads && len(p.downloaded) > 0 && !run(locales.Messages.MigrationDeleteDownloads, func() error {
 		r, err := api.DeleteDownloads(ctx, s, p.downloaded)
 		if err != nil {
 			return err
@@ -370,7 +370,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}) {
 		return
 	}
-	if !run(msg.MigrationRemoveOriginal(), func() error {
+	if !run(locales.Messages.MigrationRemoveOriginal, func() error {
 		out.removeAttempted = true
 		r, err := api.RemoveLibraryMangas(ctx, s, []int{pair.from})
 		if err != nil {
@@ -388,7 +388,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}) {
 		return
 	}
-	if len(meta.Remove) > 0 && !run(msg.MigrationCleanupMarkers(), func() error {
+	if len(meta.Remove) > 0 && !run(locales.Messages.MigrationCleanupMarkers, func() error {
 		return removeMigrationMarks(ctx, s, meta.Remove)
 	}) {
 		return
@@ -396,10 +396,10 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	return
 }
 
-func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migrationPair, keys []string, msg locales.Messages, progress func(string)) (out migrationResult) {
+func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migrationPair, keys []string, progress func(migrationText)) (out migrationResult) {
 	defer func() {
 		if out.attempted && ctx.Err() == nil {
-			progress(msg.MigrationReloadResult())
+			progress(locales.Messages.MigrationReloadResult)
 			out.refresh(ctx, s, pair)
 		}
 	}()
@@ -437,7 +437,7 @@ func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migration
 		out.attempted = true
 		return
 	}
-	progress(msg.MigrationCleanupMarkers())
+	progress(locales.Messages.MigrationCleanupMarkers)
 	out.attempted = true
 	if err := removeMigrationMarks(ctx, s, remaining); err != nil {
 		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationCleanupFailed(errorDetail(m, err)) }, err}

@@ -14,9 +14,9 @@ func localDay(t time.Time) time.Time {
 func feedDayLabel(m locales.Messages, day, now time.Time, weekday bool) string {
 	today := localDay(now)
 	switch {
-	case !day.Before(today):
+	case day.Equal(today):
 		return m.FormatToday()
-	case !day.Before(today.AddDate(0, 0, -1)):
+	case day.Equal(today.AddDate(0, 0, -1)):
 		return m.FormatYesterday()
 	case day.Year() != now.Year() && weekday:
 		return m.FormatHistoryYearDay(day)

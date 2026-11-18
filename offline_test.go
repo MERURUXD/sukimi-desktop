@@ -142,7 +142,9 @@ func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 	}
 
 	h.click("虚构作品 2")
-	h.until("local chapters", func() bool { return h.tt.HasText("Local chapters") })
+	h.until("local chapters", func() bool {
+		return h.tt.HasText("Local chapters") && h.tt.HasText("虚构作品 2 cover")
+	})
 	for _, want := range []string{
 		"Back to offline shelf",
 		"虚构作品 2 cover",

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,6 +18,7 @@ type aboutUpdate struct {
 }
 
 func (a *app) checkForUpdate() {
+	m := a.messages()
 	u := a.clientUpdate
 	if u == nil {
 		u = &aboutUpdate{}
@@ -35,7 +37,7 @@ func (a *app) checkForUpdate() {
 		return func() {
 			u.checking, u.done = false, err == nil
 			if err != nil {
-				u.err = err.Error()
+				u.err = settingsErrorMessage(m, err)
 				return
 			}
 			u.result = r
@@ -44,44 +46,45 @@ func (a *app) checkForUpdate() {
 }
 
 func (a *app) aboutSettings(c *ui.Context) {
-	sectionHead(c, "Sukimi", "版本 "+appVersion, nil).Margin(30, 0, 6, 0)
+	m := locales.In(c.Locale())
+	sectionHead(c, "Sukimi", m.SettingsAboutVersion(appVersion), nil).Margin(30, 0, 6, 0)
 	u := a.clientUpdate
-	hint := "从 GitHub Releases 查有没有新版本"
+	hint := m.SettingsAboutUpdateHint()
 	switch {
 	case u == nil:
 	case u.checking:
-		hint = "正在检查…"
+		hint = m.SettingsAboutUpdateChecking()
 	case u.err != "":
-		hint = "没查到：" + u.err
+		hint = m.SettingsAboutUpdateError(u.err)
 	case u.result.State == clientUpdateUnpublished:
-		hint = "还没有发布过正式版本"
+		hint = m.SettingsAboutUpdateUnpublished()
 	case u.result.State == clientUpdateCurrent:
-		hint = "已经是最新版本"
+		hint = m.SettingsAboutUpdateCurrent()
 	case u.result.State == clientUpdateAvailable:
-		hint = "有新版本 " + strings.TrimPrefix(u.result.Latest, "v") + "，到发布页下载安装包"
+		hint = m.SettingsAboutUpdateAvailable(strings.TrimPrefix(u.result.Latest, "v"))
 	}
-	settingRow(c, "检查更新", hint, func() {
+	settingRow(c, m.SettingsAboutUpdateCheck(), hint, func() {
 		ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
 			if u != nil && u.done && u.result.State == clientUpdateAvailable && u.result.Page != "" {
 				page := u.result.Page
-				solidButton(c, "去下载", false, func() { c.Services().OpenURL(page) })
+				settingsSolidButton(c, "settings-client-download", m.SettingsActionDownload(), false, func() { c.Services().OpenURL(page) })
 			}
-			label := "检查更新"
+			label := m.SettingsActionCheckUpdate()
 			if u != nil && u.checking {
-				label = "正在检查…"
+				label = m.SettingsAboutUpdateChecking()
 			}
-			b := softButton(c, label)
+			b := settingsSoftButton(c, "settings-client-check", label)
 			if u != nil && u.checking {
 				b.Disabled(true)
 			}
 			b.OnClick(a.checkForUpdate)
 		})
 	})
-	settingRow(c, "数据目录", "设置和加密后的登录凭据存在这里", func() {
-		softButton(c, "打开文件夹").OnClick(a.openDataDirectory)
+	settingRow(c, m.SettingsDataDirectory(), m.SettingsDataDirectoryHint(), func() {
+		settingsSoftButton(c, "settings-data-directory", m.SettingsActionOpenFolder()).OnClick(a.openDataDirectory)
 	})
-	settingRow(c, "开源许可", "Sukimi 用到的开源组件（mygo、Lucide 图标等）和它们的许可", func() {
-		softButton(c, "查看").OnClick(func() { a.licensesOpen = true })
+	settingRow(c, m.SettingsAboutLicensesTitle(), m.SettingsAboutLicensesHint(), func() {
+		settingsSoftButton(c, "settings-licenses-open", m.SettingsActionView()).OnClick(func() { a.licensesOpen = true })
 	})
 	a.licensesSheet(c)
 }
@@ -102,18 +105,19 @@ func (a *app) licensesSheet(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	ui.DialogBase(c, &a.licensesOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(620).MaxHeight(560).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label("开源许可")
+		navGlass(panel.Width(620).MaxHeight(560).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label(m.SettingsAboutLicensesTitle())
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "开源许可").FontSize(fontTitle).Bold().Grow(1)
-			close := glassButton(ui.ButtonBase(c).Label("关闭开源许可").Size(30, 30).Radius(15).Center(), t, false).
+			ui.Text(c, m.SettingsAboutLicensesTitle()).FontSize(fontTitle).Bold().Grow(1)
+			close := glassButton(ui.ButtonBase(c.Key("settings-licenses-close")).Label(m.SettingsAboutLicensesCloseAria()).Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {
 				a.licensesOpen = false
 			}
 		})
-		ui.Text(c, "下面是打包进 Sukimi 的开源组件和它们的许可原文。").FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+		ui.Text(c, m.SettingsAboutLicensesIntro()).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 		ui.Scroll(c).Grow(1).Shrink(1).Margin(6, 0, 0, 0).Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
 				for _, p := range licenseParagraphs() {

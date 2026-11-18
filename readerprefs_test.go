@@ -92,7 +92,9 @@ func TestAutoNextOffStopsAtChapterEnd(t *testing.T) {
 		h.tt.Key(0, ui.KeyPageDown)
 		h.tt.Frame()
 	}
-	h.until("停在末页并提示", func() bool { return h.at("第 1 话", "3 / 3") && h.tt.HasText(endNotice) })
+	h.until("停在末页并提示", func() bool {
+		return h.at("第 1 话", "3 / 3") && h.tt.HasText(h.a.messages().ReaderEndNotice())
+	})
 	h.tt.Key(0, ui.KeyBracketRight)
 	h.until("] 进下一话", func() bool { return h.at("第 2 话", "1 / 3") })
 	h.tt.Key(0, ui.KeyBracketLeft)

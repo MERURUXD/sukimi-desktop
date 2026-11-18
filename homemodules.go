@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,20 +28,20 @@ const (
 )
 
 type homeModule struct {
-	id, title string
-	span      home.Span // 默认宽度，用户可在编辑首页里改
-	off       bool
-	bare      bool        // 卡片自己画底（继续阅读的模糊封面），不套实底和标题行
-	styles    []homeStyle // 可选样式，第一项是默认；不止一项时编辑首页里能打开「编辑小组件」面板
-	block     func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
+	id     string
+	span   home.Span // 默认宽度，用户可在编辑首页里改
+	off    bool
+	bare   bool        // 卡片自己画底（继续阅读的模糊封面），不套实底和标题行
+	styles []homeStyle // 可选样式，第一项是默认；不止一项时编辑首页里能打开「编辑小组件」面板
+	block  func(a *app, p *homePage, w float32) (b homeBlock, ok bool)
 }
 
 // homeStyle 的 id 存进布局；默认样式的 id 是 ""，不存。
-type homeStyle struct{ id, name, desc string }
+type homeStyle struct{ id string }
 
 var contStyles = []homeStyle{
-	{"", "常规", "封面、进度和也在读，默认样式"},
-	{"ticket", "票据", "车票和邮票，带邮戳和条形码"},
+	{""},
+	{"ticket"},
 }
 
 // w 是卡片内容区的实际宽度，各模块按它分档排版。
@@ -51,15 +52,15 @@ type homeBlock struct {
 }
 
 var homeModules = []homeModule{
-	{id: "continue", title: "继续阅读", span: home.Full, bare: true, block: (*app).continueBlock, styles: contStyles},
-	{id: "week", title: "这一周", span: home.Full, block: (*app).weekBlock},
+	{id: "continue", span: home.Full, bare: true, block: (*app).continueBlock, styles: contStyles},
+	{id: "week", span: home.Full, block: (*app).weekBlock},
 	// 与 week 共用更新数据，默认隐藏避免首页出现两个整宽大模块
-	{id: "month", title: "本月更新", span: home.Full, off: true, block: (*app).monthBlock},
-	{id: "stats", title: "阅读统计", span: home.Half, block: (*app).statsBlock},
-	{id: "stale", title: "好久没看", span: home.Half, block: (*app).staleBlock},
-	{id: "later", title: "稍后再看", span: home.Full, block: (*app).laterBlock},
-	{id: "random", title: "随机推荐", span: home.Half, block: (*app).randomBlock},
-	{id: "downloads", title: "下载", span: home.Half, block: (*app).downloadsBlock},
+	{id: "month", span: home.Full, off: true, block: (*app).monthBlock},
+	{id: "stats", span: home.Half, block: (*app).statsBlock},
+	{id: "stale", span: home.Half, block: (*app).staleBlock},
+	{id: "later", span: home.Full, block: (*app).laterBlock},
+	{id: "random", span: home.Half, block: (*app).randomBlock},
+	{id: "downloads", span: home.Half, block: (*app).downloadsBlock},
 }
 
 func homeDefaults() home.Default {
@@ -127,9 +128,10 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 }
 
 func homeAllButton(c *ui.Context, key, label string, onClick func()) {
+	m := locales.In(c.Locale())
 	glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false).
 		Children(func() {
-			ui.Text(c, "全部").FontSize(fontBody).SingleLine()
+			ui.Text(c, m.CommonAll()).FontSize(fontBody).SingleLine()
 			ui.Icon(c, iconChevron).Size(14, 14)
 		}).OnClick(onClick)
 }
@@ -190,13 +192,14 @@ func (a *app) homeTileRow(c *ui.Context, module string, tiles []homeTile, n int,
 
 func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) ui.Element {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	m := x.m
 	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
 	tile := ui.Column(c.Key(slot)).Label(m.title).Gap(8).Width(w).Shrink(0).Focusable()
 	hover := tile.Hovered()
 	var from ui.Rect
 	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) }
-	menuOn := a.rowMenu(tile, slot, m.title+" 的操作", func() []menuItem { return a.homeTileMenu(m, open) })
+	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if img := a.cover(m); img != nil {
@@ -219,20 +222,21 @@ func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) u
 
 func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 	t := c.Theme()
+	msgs := locales.In(c.Locale())
 	m := x.m
 	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
 	label := m.title
 	if x.week {
 		label += "，" + x.sub
 		if x.done {
-			label += "，已读"
+			label += "，" + msgs.HomeRead()
 		}
 	}
 	tile := ui.Column(c.Key(slot)).Label(label).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
 	hover := tile.Hovered()
 	var from ui.Rect
 	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) }
-	menuOn := a.rowMenu(tile, slot, m.title+" 的操作", func() []menuItem { return a.homeTileMenu(m, open) })
+	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if img := a.cover(m); img != nil {
@@ -283,7 +287,7 @@ func homeTileMarks(c *ui.Context, x homeTile) {
 }
 
 func (a *app) homeTileMenu(m *manga, open func()) []menuItem {
-	items := []menuItem{{label: "打开详情", do: open}}
+	items := []menuItem{{label: a.messages().HomeOpenDetails(), do: open}}
 	if more := append(a.laterMenuItem(m.id), withoutIcons(a.nsfwMenuItem(m))...); len(more) > 0 {
 		items = append(append(items, menuItem{separator: true}), more...)
 	}
@@ -313,6 +317,7 @@ func (a *app) homeWork(p *homePage, m *manga) home.Work {
 // 排除继续阅读和也在读里已有的作品，避免重复。
 func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	now := a.now.Unix()
+	msgs := a.messages()
 	shown := map[int]bool{}
 	for _, r := range p.reads {
 		shown[r.Manga] = true
@@ -325,15 +330,16 @@ func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
 	n := homeTileCount(w)
 	tiles := make([]homeTile, 0, n)
 	for _, m := range works[:min(n, len(works))] {
-		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, home.Elapsed(now-m.read)+"没看")})
+		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-m.read)))})
 	}
 	return homeBlock{
-		meta: "读到一半、" + strconv.Itoa(home.StaleDays) + " 天没打开",
+		meta: msgs.HomeHalfwayStale(home.StaleDays),
 		body: func(c *ui.Context) { a.homeTileRow(c, "stale", tiles, n, w, 0) },
 	}, true
 }
 
 func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
+	msgs := a.messages()
 	items := slices.DeleteFunc(slices.Clone(a.laterItems()), a.homeHidden)
 	if len(items) == 0 {
 		return homeBlock{}, false
@@ -344,12 +350,12 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 	now := a.now.Unix()
 	tiles := make([]homeTile, 0, n)
 	for _, m := range items[:min(n, len(items))] {
-		tiles = append(tiles, homeTile{m: m, sub: home.Ago(times[m.id], now) + "加的"})
+		tiles = append(tiles, homeTile{m: m, sub: msgs.HomeAddedAt(homeAgo(msgs, times[m.id], now))})
 	}
 	return homeBlock{
-		meta: strconv.Itoa(len(items)) + " 部",
+		meta: msgs.HomeWorks(len(items)),
 		action: func(c *ui.Context) {
-			homeAllButton(c, "laterAll", "稍后再看的全部", func() {
+			homeAllButton(c, "laterAll", msgs.HomeLaterAll(), func() {
 				// 侧栏切走不关详情：不收掉的话书库那栏还显示着它，看不到稍后再看（同 openFavorites）
 				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
 				a.shelfList.ScrollTo(0, ui.Start)
@@ -360,6 +366,7 @@ func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
 }
 
 func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
+	msgs := a.messages()
 	works := a.homeWorks(func(m *manga) bool { return home.NotStarted(a.homeWork(p, m)) })
 	if len(works) == 0 {
 		return homeBlock{}, false
@@ -371,20 +378,20 @@ func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	for i, m := range picked {
 		sub := m.sourceName
 		if sub == "" {
-			sub = "共 " + strconv.Itoa(m.total) + " 话"
+			sub = msgs.HomeTotalChapters(m.total)
 		}
 		tiles[i] = homeTile{m: m, sub: sub}
 	}
 	b := homeBlock{
-		meta: "书库里还没开始读的",
+		meta: msgs.HomeEmptyRandom(),
 		body: func(c *ui.Context) { a.homeTileRow(c, "random", tiles, n, w, batch) },
 	}
 	if len(works) > n {
 		b.action = func(c *ui.Context) {
-			glassButton(ui.ButtonBase(c.Key("shuffle")).Label("随机推荐换一批").Height(ctrlH).Padding(0, 14, 0, 12).Gap(6).Radius(ctrlR), c.Theme(), false).
+			glassButton(ui.ButtonBase(c.Key("shuffle")).Label(msgs.HomeRandomNewBatch()).Height(ctrlH).Padding(0, 14, 0, 12).Gap(6).Radius(ctrlR), c.Theme(), false).
 				Children(func() {
 					ui.Icon(c, iconShuffle).Size(15, 15)
-					ui.Text(c, "换一批").FontSize(fontBody).SingleLine()
+					ui.Text(c, msgs.HomeRandomNewBatchShort()).FontSize(fontBody).SingleLine()
 				}).OnClick(func() { p.batch++ })
 		}
 	}

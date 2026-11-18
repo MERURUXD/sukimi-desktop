@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -30,9 +31,11 @@ type coverActions struct {
 	later      func(func() func())
 	report     func(string)
 	saveDialog func(mygo.SaveDialogOptions) (string, error)
+	messages   locales.Messages
 }
 
 func (a coverActions) save(title, path string) {
+	m := a.messages
 	a.later(func() func() {
 		if a.ctx.Err() != nil {
 			return nil
@@ -42,24 +45,24 @@ func (a coverActions) save(title, path string) {
 			dialog = mygo.Dialog.Save
 		}
 		selected, err := dialog(mygo.SaveDialogOptions{
-			Title: "封面存到电脑", ButtonLabel: "保存", DefaultPath: coverFileName(title),
+			Title: m.LibraryCoverSaveTitle(), ButtonLabel: m.LibraryCoverSaveButton(), DefaultPath: coverFileNameIn(m, title),
 			Filters: []mygo.FileFilter{
-				{Name: "PNG 图片", Extensions: []string{"png"}},
-				{Name: "JPEG 图片", Extensions: []string{"jpg", "jpeg"}},
+				{Name: m.LibraryCoverFilterPNG(), Extensions: []string{"png"}},
+				{Name: m.LibraryCoverFilterJPEG(), Extensions: []string{"jpg", "jpeg"}},
 			},
 		})
 		if a.ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
-			return a.notice("保存对话框打开失败，请重试")
+			return a.notice(m.LibraryCoverDialogFailed())
 		}
 		if selected == "" {
 			return nil
 		}
 		ext := strings.ToLower(filepath.Ext(selected))
 		if ext != ".png" && ext != ".jpg" && ext != ".jpeg" {
-			return a.notice("请选择以 .png、.jpg 或 .jpeg 结尾的文件名")
+			return a.notice(m.LibraryCoverExtensionRequired())
 		}
 		img, err := a.load(path)
 		if a.ctx.Err() != nil {
@@ -78,17 +81,18 @@ func (a coverActions) save(title, path string) {
 			return nil
 		}
 		if err != nil {
-			return a.notice("封面编码失败，请重试")
+			return a.notice(m.LibraryCoverEncodeFailed())
 		}
 		// 不补扩展名、不另选目录，只写保存对话框确认过的路径。
 		if err := os.WriteFile(selected, out.Bytes(), 0o666); err != nil {
-			return a.notice("封面保存失败，请检查文件是否可写")
+			return a.notice(m.LibraryCoverSaveFailed())
 		}
-		return a.notice("封面已保存")
+		return a.notice(m.LibraryCoverSaved())
 	})
 }
 
 func (a coverActions) copy(services ui.Services, path string) {
+	m := a.messages
 	a.later(func() func() {
 		img, err := a.load(path)
 		if a.ctx.Err() != nil {
@@ -99,13 +103,13 @@ func (a coverActions) copy(services ui.Services, path string) {
 		}
 		var out bytes.Buffer
 		if err := png.Encode(&out, img); err != nil {
-			return a.notice("封面编码失败，请重试")
+			return a.notice(m.LibraryCoverEncodeFailed())
 		}
 		data := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, out.Bytes())))
 		return func() {
 			if a.ctx.Err() == nil {
 				services.WriteClipboardData(data)
-				a.report("图片已复制")
+				a.report(m.LibraryCopiedImage())
 			}
 		}
 	})
@@ -120,42 +124,47 @@ func (a coverActions) notice(text string) func() {
 }
 
 func (a coverActions) load(path string) (image.Image, error) {
+	m := a.messages
 	if err := a.ctx.Err(); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(path) == "" {
-		return nil, errors.New("这部作品没有可用的封面")
+		return nil, errors.New(m.LibraryCoverNoURL())
 	}
 	if a.fetch == nil {
-		return nil, errors.New("尚未连接服务端，无法获取封面")
+		return nil, errors.New(m.LibraryCoverNoSource())
 	}
 	// 内存缓存为缩略图（且可能已释放），保存或复制时始终从当前会话重新获取原图。
 	data, err := a.fetch(a.ctx, path)
 	if err != nil {
-		return nil, errors.New("封面下载失败，请稍后重试")
+		return nil, errors.New(m.LibraryCoverDownloadFailed())
 	}
 	if err := a.ctx.Err(); err != nil {
 		return nil, err
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, errors.New("封面不是可识别的图片")
+		return nil, errors.New(m.LibraryCoverDecodeFailed())
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 64_000_000 {
-		return nil, errors.New("封面尺寸过大，无法处理")
+		return nil, errors.New(m.LibraryCoverTooLarge())
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return nil, errors.New("封面图片不完整或已损坏")
+		return nil, errors.New(m.LibraryCorruptCover())
 	}
 	return img, nil
 }
 
 func coverFileName(title string) string {
+	return coverFileNameIn(locales.In(""), title)
+}
+
+func coverFileNameIn(m locales.Messages, title string) string {
 	if name := safeFileName(title, ""); name != "" {
-		return "封面-" + name + ".png"
+		return m.LibraryCoverFilename(name)
 	}
-	return "封面.png"
+	return m.LibraryCoverFilenameDefault()
 }
 
 // 换掉 Windows 文件名里不能用的字符，限 80 字；为空时给 fallback。
@@ -177,19 +186,23 @@ func safeFileName(s, fallback string) string {
 }
 
 func openMangaURL(realURL string, openURL func(string)) error {
+	return openMangaURLIn(realURL, openURL, locales.In(""))
+}
+
+func openMangaURLIn(realURL string, openURL func(string), m locales.Messages) error {
 	if strings.TrimSpace(realURL) == "" {
-		return errors.New("这部作品没有可用的网页地址")
+		return errors.New(m.LibraryInvalidCoverURL())
 	}
 	u, err := url.Parse(realURL)
 	if err != nil || !ui.SafeToOpen(realURL) || strings.ContainsFunc(realURL, unicode.IsSpace) ||
 		u.Hostname() == "" || u.User != nil || u.Opaque != "" ||
 		(!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
-		return errors.New("作品网页地址无效，只能打开 http 或 https 网页")
+		return errors.New(m.LibraryCoverURLInvalid())
 	}
 	if port := u.Port(); port != "" {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
-			return errors.New("作品网页地址的端口无效")
+			return errors.New(m.LibraryCoverURLPortInvalid())
 		}
 	}
 	openURL(realURL)

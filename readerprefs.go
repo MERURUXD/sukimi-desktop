@@ -1,6 +1,9 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
 
 // 阅读器偏好，选项值与网页版 features/reader/settings.ts 一致，首项为默认。
 var (
@@ -9,6 +12,49 @@ var (
 	readerBgs  = []option{{"auto", "跟随外观"}, {"black", "黑色"}, {"gray", "深灰"}, {"white", "白色"}}
 	readerTaps = []option{{"auto", "自动"}, {"lr", "左右"}, {"tb", "上下"}, {"off", "关闭"}}
 )
+
+func readerFitOptions(m locales.Messages) []option {
+	return []option{
+		{"screen", m.ReaderFitScreen()},
+		{"width", m.ReaderFitWidth()},
+		{"height", m.ReaderFitHeight()},
+		{"original", m.ReaderFitOriginal()},
+	}
+}
+
+func readerFitPanelOptions(m locales.Messages) []option {
+	return []option{
+		{"screen", m.ReaderFitScreenShort()},
+		{"width", m.ReaderFitWidthShort()},
+		{"height", m.ReaderFitHeightShort()},
+		{"original", m.ReaderFitOriginalShort()},
+	}
+}
+
+func readerBgOptions(m locales.Messages) []option {
+	return []option{
+		{"auto", m.ReaderBackgroundAuto()},
+		{"black", m.ReaderBackgroundBlack()},
+		{"gray", m.ReaderBackgroundGray()},
+		{"white", m.ReaderBackgroundWhite()},
+	}
+}
+
+func readerTapOptions(m locales.Messages) []option {
+	return []option{
+		{"auto", m.ReaderTapAutomatic()},
+		{"lr", m.ReaderTapHorizontal()},
+		{"tb", m.ReaderTapVertical()},
+		{"off", m.ReaderTapOff()},
+	}
+}
+
+func readerDirectionOptions(m locales.Messages) []option {
+	return []option{
+		{"rtl", m.ReaderDirectionRTL()},
+		{"ltr", m.ReaderDirectionLTR()},
+	}
+}
 
 const (
 	preloadDefault = 3

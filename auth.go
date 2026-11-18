@@ -185,6 +185,9 @@ func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 		})
 		ui.Text(c, locales.In(c.Locale()).AuthVersionFootnote(appVersion, api.MinServerVersion)).FontSize(fontSmall).
 			TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center).Absolute().Left(0).Right(0).Bottom(22)
+		if a.hasLanguagePicker() {
+			ui.Row(c.Key("form-language")).Absolute().Left(24).Top(dragH + 4).Children(func() { a.languagePicker(c) })
+		}
 		a.windowChrome(c)
 	})
 }

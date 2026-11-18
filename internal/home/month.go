@@ -3,7 +3,6 @@ package home
 import (
 	"cmp"
 	"slices"
-	"strconv"
 	"time"
 )
 
@@ -59,31 +58,6 @@ func MonthOf(ups []Update, now time.Time) Month {
 
 func (d MonthDay) Chapters() int { return chapters(d.Entries) }
 
-func (d MonthDay) Num() string {
-	if d.InMonth {
-		return strconv.Itoa(d.Date.Day())
-	}
-	return strconv.Itoa(int(d.Date.Month())) + "/" + strconv.Itoa(d.Date.Day())
-}
-
-func (d MonthDay) Name() string {
-	return strconv.Itoa(int(d.Date.Month())) + " 月 " + strconv.Itoa(d.Date.Day()) + " 日"
-}
-
-func (d MonthDay) Label() string {
-	s := d.Name()
-	if d.Today {
-		s += "（今天）"
-	}
-	switch {
-	case len(d.Entries) > 0:
-		return s + "，" + strconv.Itoa(len(d.Entries)) + " 部更新 " + strconv.Itoa(d.Chapters()) + " 话"
-	case d.Future:
-		return s + "，还没到"
-	}
-	return s + "，没有更新"
-}
-
 func (m Month) Chapters() int {
 	n := 0
 	for _, d := range m.Days {
@@ -92,14 +66,6 @@ func (m Month) Chapters() int {
 		}
 	}
 	return n
-}
-
-func (m Month) Summary() string {
-	s := strconv.Itoa(int(m.Month)) + " 月"
-	if n := m.Chapters(); n > 0 {
-		s += " · 新章节 " + strconv.Itoa(n) + " 话"
-	}
-	return s
 }
 
 type MonthTop struct{ Manga, Chapters int }

@@ -13,6 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -119,6 +120,22 @@ func (h *harness) weekLoaded() bool {
 
 func today() home.Day { return home.Days(time.Now())[0] }
 
+func testDayName(d home.Day, offset int) string {
+	m := locales.In("zh-Hans")
+	switch offset {
+	case 0:
+		return m.FormatToday()
+	case 1:
+		return m.FormatYesterday()
+	default:
+		return m.HomeWeekdayShort(d.Date)
+	}
+}
+
+func testDayDate(d home.Day) string {
+	return homeDateShort(locales.In("zh-Hans"), d.Date)
+}
+
 func TestHomeWeekLanesFromFakeData(t *testing.T) {
 	saved := weekPage
 	weekPage = 2
@@ -144,7 +161,7 @@ func TestHomeWeekLanesFromFakeData(t *testing.T) {
 			t.Errorf("这一周没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
 	}
-	if h.tt.HasText(today().Name + " 更新：虚构作品 1") {
+	if h.tt.HasText(testDayName(today(), 0) + " 更新：虚构作品 1") {
 		t.Error("特别关心的更新又出现在更新那行")
 	}
 	week, _ := h.tt.Find("这一周分组")
@@ -188,7 +205,7 @@ func TestHomeWeekTrayOpensSwitchesAndCloses(t *testing.T) {
 	h.until("这一周", func() bool {
 		return h.weekLoaded() && h.a.marksReady(marks.Favorite) && h.tt.HasText("这一周分组")
 	})
-	d := today().Name
+	d := testDayName(today(), 0)
 	cell := d + " 更新：虚构作品 3 等 2 部，2 话新章节。"
 	open := func() {
 		h.t.Helper()
@@ -246,7 +263,7 @@ func TestHomeWeekTrayGoTo(t *testing.T) {
 	h.until("这一周", func() bool {
 		return h.weekLoaded() && h.a.marksReady(marks.Favorite) && h.tt.HasText("这一周分组")
 	})
-	d := today().Name
+	d := testDayName(today(), 0)
 	for _, c := range []struct {
 		cell, button, section string
 	}{
@@ -271,7 +288,7 @@ func TestHomeWeekTrayTileOpensDetailAndReturns(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
-	d := today().Name
+	d := testDayName(today(), 0)
 	h.click(d + " 更新：虚构作品 3 等 3 部，3 话新章节。点开看全部")
 	h.until("托盘", func() bool { return h.tt.HasText("虚构作品 3，第 2 话") })
 	h.click("虚构作品 3，第 2 话")
@@ -292,7 +309,7 @@ func TestHomeWeekPopOverCardsTakesClicks(t *testing.T) {
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
 	head, _ := h.tt.Find("这一周分组")
 	stats, _ := h.tt.Find("阅读统计分组")
-	h.click(today().Name + " 最近阅读：虚构作品 1 等 2 部，读了 2 部。点开看全部")
+	h.click(testDayName(today(), 0) + " 最近阅读：虚构作品 1 等 2 部，读了 2 部。点开看全部")
 	tile := "虚构作品 2，第 2 话 · 读完了"
 	h.until("浮层", func() bool { return h.tt.HasText(tile) })
 	r, _ := h.tt.Find(tile)
@@ -322,11 +339,11 @@ func TestHomeWeekNarrowDayTabs(t *testing.T) {
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
 	days := home.Days(time.Now())
-	todayTab := days[0].Name + "（" + days[0].Date + "），5 项"
-	yesterday := days[1].Name + "（" + days[1].Date + "），1 项"
-	todayReads := days[0].Name + " 最近阅读：2 部，读了 2 部。点开看全部"
-	for _, s := range []string{todayTab, yesterday, days[2].Name + "（" + days[2].Date + "），没有",
-		days[0].Name + " 更新：3 部，3 话。点开看全部", todayReads} {
+	todayTab := testDayName(days[0], 0) + "（" + testDayDate(days[0]) + "），5 项"
+	yesterday := testDayName(days[1], 1) + "（" + testDayDate(days[1]) + "），1 项"
+	todayReads := testDayName(days[0], 0) + " 最近阅读：2 部，读了 2 部。点开看全部"
+	for _, s := range []string{todayTab, yesterday, testDayName(days[2], 2) + "（" + testDayDate(days[2]) + "），没有",
+		testDayName(days[0], 0) + " 更新：3 部，3 话。点开看全部", todayReads} {
 		if !h.tt.HasText(s) {
 			t.Errorf("按天档没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -334,7 +351,7 @@ func TestHomeWeekNarrowDayTabs(t *testing.T) {
 	h.click(todayReads)
 	h.until("浮层", func() bool { return h.tt.HasText("虚构作品 2，第 2 话 · 读完了") })
 	h.click(yesterday)
-	yesterdayReads := days[1].Name + " 最近阅读：1 部，读了 1 部。点开看全部"
+	yesterdayReads := testDayName(days[1], 1) + " 最近阅读：1 部，读了 1 部。点开看全部"
 	h.until("昨天", func() bool {
 		return h.tt.HasText(yesterdayReads) && h.tt.HasText("这天没有") && !h.tt.HasText("虚构作品 2，第 2 话 · 读完了")
 	})
@@ -343,7 +360,7 @@ func TestHomeWeekNarrowDayTabs(t *testing.T) {
 	}
 	h.click(yesterdayReads)
 	h.until("昨天的浮层", func() bool { return h.tt.HasText("虚构作品 3，第 1 话") })
-	h.click(days[2].Name + "（" + days[2].Date + "），没有")
+	h.click(testDayName(days[2], 2) + "（" + testDayDate(days[2]) + "），没有")
 	h.until("没有记录的那天", func() bool {
 		n := 0
 		for _, s := range h.tt.Texts() {
@@ -415,7 +432,7 @@ func TestHomeWeekTrayWithMotion(t *testing.T) {
 	}
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
-	d := today().Name
+	d := testDayName(today(), 0)
 	cell := strings.TrimSuffix(h.cellLabel(d+" 更新："), "点开看全部")
 	if !strings.Contains(cell, "等 5 部") {
 		t.Fatalf("更新那格该有五部：%q", cell)
@@ -457,7 +474,7 @@ func TestHomeWeekNarrowShowsEveryEntry(t *testing.T) {
 		t.Fatalf("一行放得下 %d 张，%d 部测不到「+N」", fit, reads)
 	}
 	more := "+" + strconv.Itoa(reads-fit+1)
-	row := today().Name + " 最近阅读：" + strconv.Itoa(reads) + " 部，读了 " + strconv.Itoa(reads) + " 部。点开看全部"
+	row := testDayName(today(), 0) + " 最近阅读：" + strconv.Itoa(reads) + " 部，读了 " + strconv.Itoa(reads) + " 部。点开看全部"
 	if !h.tt.HasText(more) || !h.tt.HasText(row) {
 		t.Fatalf("放不下的该收成 %q；界面文字 %q", more, h.tt.Texts())
 	}
@@ -616,7 +633,7 @@ func TestHomeWeekPopRefitsWhenWindowShrinks(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
 	h.until("这一周", func() bool { return h.weekLoaded() && h.tt.HasText("这一周分组") })
-	h.click(today().Name + " 最近阅读：虚构作品 1 等 2 部，读了 2 部。点开看全部")
+	h.click(testDayName(today(), 0) + " 最近阅读：虚构作品 1 等 2 部，读了 2 部。点开看全部")
 	tile := "虚构作品 2，第 2 话 · 读完了"
 	h.until("浮层", func() bool { return h.tt.HasText(tile) })
 	h.tt.SetSize(1280, 640)
