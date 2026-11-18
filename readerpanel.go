@@ -34,7 +34,11 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 					reload = "正在重新载入…"
 				}
 				softButton(c, reload).Disabled(r.reloading).Tooltip("重新取页面列表和图片，停在这一页").OnClick(a.reloadChapter)
-				softButton(c, "保存这一页").OnClick(a.savePage)
+				save := "保存这一页"
+				if len(r.spread()) > 1 {
+					save = "保存这两页"
+				}
+				softButton(c, save).OnClick(a.savePage)
 			})
 			if strip {
 				panelGroup(c, "长条")

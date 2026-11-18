@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -192,5 +193,88 @@ func TestFilterChangeReprocessesWithoutRefetch(t *testing.T) {
 	}
 	if !savedConfig(h).ReaderGray {
 		t.Error("灰度没存下")
+	}
+}
+
+func TestCropKeepsFittedPageInView(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	margins := marginPNG(t, 120, 600, image.Rect(10, 150, 110, 450))
+	h.fake.PageImage = func(int, int) []byte { return margins }
+	h.a.cfg.Reading, h.a.cfg.ReaderFit = "ltr", "width"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
+	h.tt.Frame()
+	r := h.a.reader
+	_, tall := r.shownSize()
+	r.panY = -(tall - r.viewH) / 2 // 看到底
+	h.a.setCrop(true)
+	h.until("裁好", func() bool { return r.pages[0].look.crop && r.pages[0].aspect > 0.25 })
+	h.tt.Frame()
+	_, short := r.shownSize()
+	if lim := (short - r.viewH) / 2; r.panY < -lim-0.5 || r.panY > lim+0.5 {
+		t.Errorf("裁边后偏移 %v 超出范围 ±%v，页面跑出窗口", r.panY, lim)
+	}
+}
+
+func TestDoublePinClearedOnChapterSwitch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 5
+	h.a.cfg.Reading, h.a.cfg.ReaderDouble = "ltr", true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 2-3 页", func() bool { return h.tt.HasText("2-3 / 5") })
+	h.tt.Key(0, ui.KeyBracketRight)
+	h.until("换到第 2 话", func() bool { return h.a.reader.pages[h.a.reader.index].ch == 1 })
+	if r := h.a.reader; r.pin != nil {
+		t.Errorf("换话后还留着旧钉子 %v", r.pin)
+	}
+}
+
+func TestDoubleLastSpreadMarksRead(t *testing.T) {
+	h := progressHarness(t, 2)
+	h.a.cfg.ReaderDouble = true
+	h.fake.Pages = 3
+	ch3 := apitest.ChapterID(2, 3)
+	h.read("第 3 话")
+	h.until("首页单独", func() bool { return h.tt.HasText("1 / 3") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 2-3 页", func() bool { return h.tt.HasText("2-3 / 3") })
+	h.until("末页在这一屏里，标已读", func() bool { return h.fake.ChapterState(ch3).Read })
+}
+
+func TestPageControlsThroughUI(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 5
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 2 页", func() bool { return h.tt.HasText("2 / 5") })
+	h.click("阅读设置")
+	h.until("面板", func() bool { return h.tt.HasText("双页") })
+	panelSwitchAt(h, "双页")
+	h.until("双页", func() bool { return h.a.cfg.ReaderDouble && h.tt.HasText("2-3 / 5") })
+	panelClick(h, "暖色") // 滚进可见区
+	// 文字和滑条同名，先找到的是文字；滑条在右边的控件区
+	slider, _ := h.tt.Find("暖色")
+	h.tt.ClickAt(slider.X+readerPanelW-2*panelPad-60, slider.Y+slider.H/2)
+	h.tt.Frame()
+	if h.a.cfg.ReaderWarm == 0 || !savedConfig(h).look(false).filtered() {
+		t.Errorf("拖暖色滑条没改到：%d", h.a.cfg.ReaderWarm)
+	}
+	h.tt.ClickAt(500, 400)
+	h.a.leaveReader()
+	h.settle()
+	h.openSettings("阅读")
+	h.tt.Wheel(600, 400, 0, 600)
+	h.tt.Frame()
+	pickMenu(h, "亮度：100%", "70%")
+	if savedConfig(h).bright() != 70 {
+		t.Errorf("设置页亮度没存下：%d", savedConfig(h).bright())
 	}
 }

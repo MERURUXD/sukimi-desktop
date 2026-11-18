@@ -179,12 +179,23 @@ func (a *app) reloadChapter() {
 }
 
 // 原样存服务端（或本机副本）给的图，不重新编码。
+// 原样存服务端（或本机副本）给的图，不重新编码；双页时这一屏两页逐页问存哪里（同网页版）。
 func (a *app) savePage() {
 	r := a.reader
-	p := r.pages[r.index]
-	c := r.d.chapters[p.ch]
-	name := fmt.Sprintf("%s %s 第%d页", r.d.m.title, c.name, p.num+1)
+	var ps []page
+	for _, i := range r.spread() {
+		ps = append(ps, r.pages[i])
+	}
 	s, st, ctx, dialog := a.session, a.offStore(), a.sessionCtx, a.saveDialog()
+	title := r.d.m.title
+	names := make([]string, len(ps))
+	for k, p := range ps {
+		names[k] = fmt.Sprintf("%s %s 第%d页", title, r.d.chapters[p.ch].name, p.num+1)
+	}
+	ids := make([]int, len(ps))
+	for k, p := range ps {
+		ids[k] = r.d.chapters[p.ch].id
+	}
 	report := func(text string) func() {
 		return func() {
 			if a.reader == r {
@@ -193,36 +204,46 @@ func (a *app) savePage() {
 		}
 	}
 	a.later(func() func() {
-		var data []byte
-		var err error
-		switch {
-		case p.local:
-			data, err = st.Page(c.id, p.num)
-		case s == nil:
-			err = errors.New("没连上服务端")
-		default:
-			data, err = s.Fetch(ctx, p.path)
+		saved := 0
+		for k, p := range ps {
+			var data []byte
+			var err error
+			switch {
+			case p.local:
+				data, err = st.Page(ids[k], p.num)
+			case s == nil:
+				err = errors.New("没连上服务端")
+			default:
+				data, err = s.Fetch(ctx, p.path)
+			}
+			if err != nil {
+				return report(fmt.Sprintf("第 %d 页没取到：%v", p.num+1, err))
+			}
+			ext := imageExt(data)
+			path, err := dialog(mygo.SaveDialogOptions{
+				Title: fmt.Sprintf("第 %d 页存到电脑", p.num+1), ButtonLabel: "保存", DefaultPath: safeFileName(names[k], "页面") + ext,
+				Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{strings.TrimPrefix(ext, ".")}}},
+			})
+			switch {
+			case err != nil:
+				return report("保存对话框打开失败，请重试")
+			case path == "":
+				continue
+			}
+			// 不替用户补扩展名：补了可能盖掉对话框没问过的同名文件
+			if got := strings.ToLower(filepath.Ext(path)); got != ext && !(ext == ".jpg" && got == ".jpeg") {
+				return report("请选择以 " + ext + " 结尾的文件名")
+			}
+			if err := os.WriteFile(path, data, 0o666); err != nil {
+				return report(fmt.Sprintf("没能保存第 %d 页，请检查文件是否可写", p.num+1))
+			}
+			saved++
 		}
-		if err != nil {
-			return report("这一页没取到：" + err.Error())
-		}
-		ext := imageExt(data)
-		path, err := dialog(mygo.SaveDialogOptions{
-			Title: "这一页存到电脑", ButtonLabel: "保存", DefaultPath: safeFileName(name, "页面") + ext,
-			Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{strings.TrimPrefix(ext, ".")}}},
-		})
 		switch {
-		case err != nil:
-			return report("保存对话框打开失败，请重试")
-		case path == "":
+		case saved == 0:
 			return nil
-		}
-		// 不替用户补扩展名：补了可能盖掉对话框没问过的同名文件
-		if got := strings.ToLower(filepath.Ext(path)); got != ext && !(ext == ".jpg" && got == ".jpeg") {
-			return report("请选择以 " + ext + " 结尾的文件名")
-		}
-		if err := os.WriteFile(path, data, 0o666); err != nil {
-			return report("没能保存这一页，请检查文件是否可写")
+		case len(ps) > 1:
+			return report(fmt.Sprintf("已保存 %d 页", saved))
 		}
 		return report("这一页已保存")
 	})

@@ -61,6 +61,9 @@ type reader struct {
 	preload int
 	look    pageLook // 当前的页面处理设置
 	pin     []int    // 双页时钉住的一屏，见 spreads.go
+	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
+	shapeKnown     bool
+	shownW, shownH float32
 	// 滤镜滑条绑定的值，打开阅读器时取自设置
 	bright, warm float64
 
@@ -242,6 +245,7 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 			}
 			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置
 			if how != joinAppend {
+				r.pin = nil // 下标挪了或换了一话，旧钉子对不上
 				r.notice = ""
 				a.resetZoom()
 			}
@@ -305,11 +309,7 @@ func (a *app) readerMoved() {
 					p.err = err.Error()
 					return
 				}
-				fresh := p.aspect == 0
 				p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
-				if fresh && slices.Contains(r.spread(), k) && r.zoom == 1 {
-					r.homePan()
-				}
 				if lo, hi := r.window(); k >= lo && k <= hi {
 					p.image, p.data, p.look = shown.bmp, data, look
 				}
@@ -508,6 +508,22 @@ func (r *reader) shownSize() (float32, float32) {
 		w, h = width, width/aspect
 	}
 	return w * r.zoom, h * r.zoom
+}
+
+// settlePan 在这一屏显示尺寸变了时校正偏移：比例刚知道就从起始角看，否则收回到新范围里。
+func (r *reader) settlePan() {
+	aspect, _ := r.spreadShape()
+	known := aspect > 0
+	w, h := r.shownSize()
+	if known == r.shapeKnown && w == r.shownW && h == r.shownH {
+		return
+	}
+	if known && !r.shapeKnown && r.zoom == 1 {
+		r.homePan()
+	} else {
+		r.clampPan()
+	}
+	r.shapeKnown, r.shownW, r.shownH = known, w, h
 }
 
 // 适配后比窗口大（不算缩放）时滚轮先移动画面
@@ -1052,7 +1068,7 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 		if sp := r.spread(); len(sp) > 1 {
 			counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
 		}
-		ui.Textf(c, "%s / %d", counter, p.total).Width(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
+		ui.Textf(c, "%s / %d", counter, p.total).MinWidth(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
 		a.pageProgress(c, rtl)
 		ui.Textf(c, "预加载 %d 页", r.preload).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 		if rtl {
