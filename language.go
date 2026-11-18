@@ -43,7 +43,6 @@ func (a *app) languagePicker(c *ui.Context) {
 	}
 }
 
-// 业务错误携带消息函数。Error 保留源语言诊断，用户提示按当前语言格式化。
 type catalogError func(locales.Messages) string
 
 func (e catalogError) Error() string                  { return e(locales.In("")) }

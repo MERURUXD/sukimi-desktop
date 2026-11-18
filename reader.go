@@ -221,15 +221,16 @@ var errReaderNoPages = errors.New("reader: chapter has no pages")
 
 type readerPagesError struct{ cause error }
 
-// chapterPages 也供离线保存使用；Error 保持旧文案，阅读器另按 cause 本地化。
-func (e readerPagesError) Error() string {
-	if errors.Is(e.cause, errReaderNoPages) {
-		return "这一话没有页面"
-	}
-	return "页面载入失败：" + e.cause.Error()
-}
+func (e readerPagesError) Error() string { return e.text(locales.In("")) }
 
 func (e readerPagesError) Unwrap() error { return e.cause }
+
+func (e readerPagesError) text(m locales.Messages) string {
+	if errors.Is(e.cause, errReaderNoPages) {
+		return m.ReaderNoPages()
+	}
+	return m.ReaderPagesLoadFailed(errorDetail(m, e.cause))
+}
 
 func readerLoadMessage(m locales.Messages, err error) string {
 	if errors.Is(err, errReaderNoPages) {
@@ -237,12 +238,9 @@ func readerLoadMessage(m locales.Messages, err error) string {
 	}
 	var pagesErr readerPagesError
 	if errors.As(err, &pagesErr) {
-		if errors.Is(pagesErr.cause, errReaderNoPages) {
-			return m.ReaderNoPages()
-		}
-		return m.ReaderPagesLoadFailed(pagesErr.cause.Error())
+		return pagesErr.text(m)
 	}
-	return m.ReaderPagesLoadFailed(err.Error())
+	return m.ReaderPagesLoadFailed(errorDetail(m, err))
 }
 
 func pagesOf(ch int, l pageList) []page {

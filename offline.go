@@ -61,9 +61,9 @@ func offlineErrorText(m locales.Messages, err error) string {
 	}
 	var page offlinePageError
 	if errors.As(err, &page) {
-		return m.OfflinePageFailed(page.page, page.cause.Error())
+		return m.OfflinePageFailed(page.page, errorDetail(m, page.cause))
 	}
-	return err.Error()
+	return errorDetail(m, err)
 }
 
 func (a *app) offStore() *offline.Store {

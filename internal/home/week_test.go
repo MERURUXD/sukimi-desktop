@@ -50,8 +50,7 @@ func TestDays(t *testing.T) {
 	got := Days(time.Date(2026, 11, 14, 22, 0, 0, 0, time.Local))
 	day := func(n int) time.Time { return time.Date(2026, 11, n, 12, 0, 0, 0, time.Local) }
 	want := [WeekDays]Day{
-		{"今天", day(14)}, {"昨天", day(13)}, {"周四", day(12)}, {"周三", day(11)},
-		{"周二", day(10)}, {"周一", day(9)}, {"周日", day(8)},
+		{day(14)}, {day(13)}, {day(12)}, {day(11)}, {day(10)}, {day(9)}, {day(8)},
 	}
 	if got != want {
 		t.Errorf("Days = %v", got)

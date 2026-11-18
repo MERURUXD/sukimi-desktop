@@ -37,25 +37,14 @@ func WeekStart(now time.Time) int64 {
 }
 
 type Day struct {
-	Name string // 兼容按天视图的旧调用方；应用界面按 Date 在渲染时取词。
 	Date time.Time
 }
-
-var weekdayNames = [7]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
 
 func Days(now time.Time) [WeekDays]Day {
 	var out [WeekDays]Day
 	y, m, d := now.Date()
 	for i := range out {
-		t := time.Date(y, m, d-i, 12, 0, 0, 0, now.Location())
-		name := weekdayNames[t.Weekday()]
-		switch i {
-		case 0:
-			name = "今天"
-		case 1:
-			name = "昨天"
-		}
-		out[i] = Day{Name: name, Date: t}
+		out[i] = Day{Date: time.Date(y, m, d-i, 12, 0, 0, 0, now.Location())}
 	}
 	return out
 }

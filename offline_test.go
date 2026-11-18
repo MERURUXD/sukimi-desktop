@@ -291,3 +291,10 @@ func TestOfflineSettingsShowLocationAndSaveAutoDelete(t *testing.T) {
 		t.Errorf("打开后该出天数那一行：%q", h.tt.Texts())
 	}
 }
+
+func TestOfflineReportsReaderPageErrorsInCurrentLanguage(t *testing.T) {
+	err := readerPagesError{cause: errReaderNoPages}
+	if got := offlineErrorText(locales.In("en"), err); got != "This chapter has no pages." {
+		t.Fatalf("英文本机副本错误是 %q", got)
+	}
+}
