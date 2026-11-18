@@ -247,6 +247,10 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置
 			if how != joinAppend {
 				r.pin = nil // 下标挪了或换了一话，旧钉子对不上
+				r.half = 0
+				if how == joinPrepend {
+					r.half = 1 // 往回翻进上一话的末页，拆开的话停在后一半
+				}
 				r.notice = ""
 				a.resetZoom()
 			}
@@ -431,8 +435,14 @@ func (r *reader) maySplit() bool {
 // halved 为真时分页正显示当前页的一半
 func (r *reader) halved() bool { return r.mode != "strip" && r.splits(r.index) }
 
-// firstHalfLeft 判断先读的一半是不是左半：从右往左读时先看右半
-func (a *app) firstHalfLeft() bool { return a.cfg.pagedDir() != "rtl" }
+// firstHalfLeft 判断先读的一半是不是左半：从右往左读时先看右半；长条照切回分页时的方向
+func (a *app) firstHalfLeft() bool {
+	dir := a.reader.mode
+	if dir == "strip" {
+		dir = a.cfg.pagedDir()
+	}
+	return dir != "rtl"
+}
 
 func (r *reader) double() bool { return r.mode != "strip" && r.cfg.ReaderDouble }
 
@@ -869,14 +879,20 @@ func (a *app) stripView(c *ui.Context) {
 		if a.cfg.ReaderGap {
 			row.Padding(8, 0) // 页间 16，同网页版纵向连续
 		}
-		// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算
-		if p.image != nil && r.splits(i) {
+		// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算。
+		// 只按宽窄定排法、不看图在不在：滑出窗口释放了图，行高也不变，滚动位置不跳
+		split := r.splits(i)
+		if split {
 			row.Gap(16)
 		}
 		row.Children(func() {
-			if p.image != nil && r.splits(i) {
+			if split {
 				for h := range 2 {
-					a.halfImage(c, p, h).WidthPercent(w).AspectRatio(p.aspect / 2)
+					if p.image != nil {
+						a.halfImage(c, p, h).WidthPercent(w).AspectRatio(p.aspect / 2)
+					} else if box := ui.Box(c).WidthPercent(w).AspectRatio(p.aspect / 2); h == 0 {
+						box.Children(func() { a.pageBody(c, i) }) // 转圈、报错只放一份
+					}
 				}
 				return
 			}

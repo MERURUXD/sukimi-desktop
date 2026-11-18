@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
@@ -36,12 +38,12 @@ func twoTonePNG(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-// wideAt 让每话第 n 页（从 0 数）是左红右蓝的跨页大图
-func wideAt(t *testing.T, h *harness, n int) {
+// wideAt 让每话这几页（从 0 数）是左红右蓝的跨页大图
+func wideAt(t *testing.T, h *harness, ns ...int) {
 	wide := twoTonePNG(t)
 	tall := marginPNG(t, 60, 90, image.Rect(0, 0, 0, 0))
 	h.fake.PageImage = func(_, page int) []byte {
-		if page == n {
+		if slices.Contains(ns, page) {
 			return wide
 		}
 		return tall
@@ -159,4 +161,100 @@ func TestSplitStripStacksHalves(t *testing.T) {
 	if got := shownColor(t, h, "第 1 页前半"); !halfColorIs(got, splitLeft) {
 		t.Errorf("左到右时长条也先读左半：%v", got)
 	}
+}
+
+func TestSplitHalfFollowsChapterSwitch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	wideAt(t, h, 0, 2)
+	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "ltr", true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("首页前半", func() bool { _, ok := h.tt.Find("第 1 页前半"); return ok })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("首页后半", func() bool { _, ok := h.tt.Find("第 1 页后半"); return ok })
+	h.tt.Key(0, ui.KeyBracketRight)
+	h.until("下一话从前半看起", func() bool {
+		_, ok := h.tt.Find("第 1 页前半")
+		return ok && h.tt.HasText("第 2 话")
+	})
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("往回翻进上一话末页的后半", func() bool {
+		_, ok := h.tt.Find("第 3 页后半")
+		return ok && h.tt.HasText("第 1 话")
+	})
+}
+
+// 往回翻进还没载完的宽页：先记成后一半，载完判定是宽页就停在后一半
+func TestSplitBackIntoUnloadedWidePage(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	wide, tall := twoTonePNG(t), marginPNG(t, 60, 90, image.Rect(0, 0, 0, 0))
+	gate := make(chan struct{})
+	h.fake.PageImage = func(_, page int) []byte {
+		if page == 1 {
+			<-gate
+			return wide
+		}
+		return tall
+	}
+	defer func() {
+		select {
+		case <-gate:
+		default:
+			close(gate)
+		}
+	}()
+	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "ltr", true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.show(2)
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("第 2 页", func() bool { return h.tt.HasText("2 / 3") })
+	close(gate)
+	h.until("载完停在后半", func() bool { _, ok := h.tt.Find("第 2 页后半"); return ok })
+}
+
+// 长条里拆开的宽页滑出窗口释放了图，行高不变，后面的页不跟着挪
+func TestSplitStripRowKeepsHeightWhenReleased(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	wideAt(t, h, 0)
+	h.a.cfg.Reading, h.a.cfg.ReaderSplit, h.a.cfg.ReaderGap = "strip", true, true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("载入", func() bool {
+		r := h.a.reader
+		return h.a.screen == screenReader && r.pages[0].image != nil && r.pages[1].image != nil
+	})
+	h.tt.Frame()
+	before, ok := h.tt.Find("第 2 页")
+	if !ok {
+		t.Fatalf("找不到第 2 页；界面文字 %q", h.tt.Texts())
+	}
+	h.a.reader.pages[0].image = nil
+	h.tt.Frame()
+	if after, _ := h.tt.Find("第 2 页"); after.Y != before.Y {
+		t.Errorf("释放第 1 页的图后第 2 页从 %v 挪到了 %v", before.Y, after.Y)
+	}
+}
+
+func TestSplitShots(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	wideAt(t, h, 1)
+	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "rtl", true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[1].image != nil })
+	h.tt.Key(0, ui.KeyPageDown)
+	saveShot(t, h, "split-paged.png")
+	h.a.setGap(true)
+	h.a.setMode("strip")
+	h.a.show(1)
+	saveShot(t, h, "split-strip.png")
 }
