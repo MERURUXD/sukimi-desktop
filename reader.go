@@ -61,6 +61,7 @@ type reader struct {
 	preload int
 	look    pageLook // 当前的页面处理设置
 	pin     []int    // 双页时钉住的一屏，见 spreads.go
+	half    int      // 分页时拆开的宽页正看哪一半（按阅读顺序，0 先读）；当前页不拆时不起作用
 	// 上一帧这一屏显示的尺寸；变了（载入、裁边、换钉子、改窗口）就在 settlePan 里校正偏移
 	shapeKnown     bool
 	shownW, shownH float32
@@ -246,6 +247,10 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置
 			if how != joinAppend {
 				r.pin = nil // 下标挪了或换了一话，旧钉子对不上
+				r.half = 0
+				if how == joinPrepend {
+					r.half = 1 // 往回翻进上一话的末页，拆开的话停在后一半
+				}
 				r.notice = ""
 				a.resetZoom()
 			}
@@ -361,6 +366,11 @@ func (a *app) turn(delta int) {
 		return
 	}
 	r.notice = ""
+	// 拆开的宽页先在两半之间走
+	if h := r.half + delta; r.halved() && (delta == 1 || delta == -1) && h >= 0 && h <= 1 {
+		a.showSpread(r.index, nil, h)
+		return
+	}
 	// 双页时从当前这一屏接着走，不按全局重新配对
 	cur := r.spread()
 	to, pin := cur[len(cur)-1]+1, []int(nil)
@@ -396,7 +406,42 @@ func (a *app) turn(delta int) {
 	if !r.double() || !slices.Contains(pin, to) {
 		pin = nil
 	}
-	a.showSpread(to, pin)
+	// 往回翻停在后一半：宽窄还不知道的页也先这么记，载完判定是宽页就停对了
+	half := 0
+	switch {
+	case to == r.index:
+		half = r.half // 到头没翻动，留在原来那半
+	case delta < 0:
+		half = 1
+	}
+	a.showSpread(to, pin, half)
+}
+
+// splits 判断第 i 页是否拆成两半：双页时跨页大图本来就独占一屏，无缝长条拆开会错开接缝。
+func (r *reader) splits(i int) bool {
+	return r.maySplit() && pageWide(r.pages[i])
+}
+
+func (r *reader) maySplit() bool {
+	if !r.cfg.ReaderSplit {
+		return false
+	}
+	if r.mode == "strip" {
+		return r.cfg.ReaderGap
+	}
+	return !r.double()
+}
+
+// halved 为真时分页正显示当前页的一半
+func (r *reader) halved() bool { return r.mode != "strip" && r.splits(r.index) }
+
+// firstHalfLeft 判断先读的一半是不是左半：从右往左读时先看右半；长条照切回分页时的方向
+func (a *app) firstHalfLeft() bool {
+	dir := a.reader.mode
+	if dir == "strip" {
+		dir = a.cfg.pagedDir()
+	}
+	return dir != "rtl"
 }
 
 func (r *reader) double() bool { return r.mode != "strip" && r.cfg.ReaderDouble }
@@ -406,13 +451,13 @@ func (r *reader) spread() []int {
 	return pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), r.index, r.pin)
 }
 
-func (a *app) show(i int) { a.showSpread(i, nil) }
+func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 
 // 所有跳转均经此处，确保重置缩放并触发预载与进度记录。
 // 钉子要在 readerMoved 之前装上，预载和进度才按真正显示的这一屏算。
-func (a *app) showSpread(i int, pin []int) {
+func (a *app) showSpread(i int, pin []int, half int) {
 	r := a.reader
-	r.index, r.pin = i, pin
+	r.index, r.pin, r.half = i, pin, half
 	a.resetZoom()
 	if r.mode == "strip" {
 		r.list.ScrollTo(i, ui.Start)
@@ -441,7 +486,7 @@ func (a *app) setMode(mode string) {
 		return
 	}
 	a.cfg.setReading(mode)
-	r.mode = mode
+	r.mode, r.half = mode, 0
 	a.saveConfig()
 	a.trimAhead()
 	a.syncLook()
@@ -502,6 +547,9 @@ func (r *reader) spreadShape() (aspect, width float32) {
 			return 0, 0
 		}
 		aspect, width = aspect+p.aspect, width+p.width
+	}
+	if r.halved() {
+		return aspect / 2, width / 2
 	}
 	return aspect, width
 }
@@ -735,15 +783,21 @@ func (a *app) pagedView(c *ui.Context, showBar bool) {
 			for _, i := range sp {
 				q := r.pages[i]
 				slot := ui.Box(c).Height(h).Shrink(0)
-				if aspect > 0 {
+				switch {
+				case r.halved():
+					slot.Width(w)
+				case aspect > 0:
 					slot.Width(h * q.aspect)
-				} else {
+				default:
 					slot.Width(w / float32(len(sp)))
 				}
 				slot.Children(func() {
-					if q.image != nil {
+					switch {
+					case q.image != nil && r.halved():
+						a.halfImage(c, q, r.half).Fill()
+					case q.image != nil:
 						ui.Image(c, q.image).Fill().Fit(ui.Contain).Label(fmt.Sprintf("第 %d 页", q.num+1))
-					} else {
+					default:
 						a.pageBody(c, i)
 					}
 				})
@@ -825,7 +879,23 @@ func (a *app) stripView(c *ui.Context) {
 		if a.cfg.ReaderGap {
 			row.Padding(8, 0) // 页间 16，同网页版纵向连续
 		}
+		// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算。
+		// 只按宽窄定排法、不看图在不在：滑出窗口释放了图，行高也不变，滚动位置不跳
+		split := r.splits(i)
+		if split {
+			row.Gap(16)
+		}
 		row.Children(func() {
+			if split {
+				for h := range 2 {
+					if p.image != nil {
+						a.halfImage(c, p, h).WidthPercent(w).AspectRatio(p.aspect / 2)
+					} else if box := ui.Box(c).WidthPercent(w).AspectRatio(p.aspect / 2); h == 0 {
+						box.Children(func() { a.pageBody(c, i) }) // 转圈、报错只放一份
+					}
+				}
+				return
+			}
 			if p.image != nil {
 				ui.Image(c, p.image).WidthPercent(w).AspectRatio(p.aspect).Label(fmt.Sprintf("第 %d 页", p.num+1))
 				return
@@ -1144,4 +1214,16 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) {
 			})
 		}
 	})
+}
+
+// halfImage 显示宽页的一半：按半页的比例框住整张图，Cover 铺满后只露出要的那一半。
+func (a *app) halfImage(c *ui.Context, p page, half int) ui.Element {
+	x, name := float32(1), "前半"
+	if (half == 0) == a.firstHalfLeft() {
+		x = 0
+	}
+	if half == 1 {
+		name = "后半"
+	}
+	return ui.Image(c, p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(fmt.Sprintf("第 %d 页%s", p.num+1, name))
 }

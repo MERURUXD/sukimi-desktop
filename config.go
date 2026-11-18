@@ -27,6 +27,7 @@ type config struct {
 	ReaderOffset   string `json:"readerOffset,omitempty"`   // 双页时首页单独，"off" 为关
 	ReaderGap      bool   `json:"readerGap,omitempty"`      // 长条页间留缝（网页版「纵向连续」）
 	ReaderCrop     bool   `json:"readerCrop,omitempty"`
+	ReaderSplit    bool   `json:"readerSplit,omitempty"` // 跨页大图拆成两半，按阅读方向分两次显示
 	// 滤镜：亮度 0 表示 100%
 	ReaderBright  int    `json:"readerBright,omitempty"`
 	ReaderWarm    int    `json:"readerWarm,omitempty"`

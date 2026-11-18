@@ -300,6 +300,9 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitch(c, "自动裁掉白边", "裁掉页面四周的白边或黑边；无缝长条不裁", cf.ReaderCrop, false) {
 		a.setCrop(!cf.ReaderCrop)
 	}
+	if settingSwitch(c, "宽页拆成两半", "跨页大图按阅读方向分两次显示；双页和无缝长条不拆", cf.ReaderSplit, false) {
+		a.setSplit(!cf.ReaderSplit)
+	}
 	percents := func(lo, hi int) [][2]string {
 		var out [][2]string
 		for v := hi; v >= lo; v -= 10 {
