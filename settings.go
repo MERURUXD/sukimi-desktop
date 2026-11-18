@@ -32,7 +32,7 @@ const (
 var settingsTabs = []settingsTab{
 	{id: tabGeneral, label: "通用", desc: "开机启动、关闭窗口、通知", group: "应用", view: (*app).generalSettings},
 	{id: "look", label: "外观", desc: "主题、玻璃、动效", group: "应用", view: (*app).lookSettings},
-	{id: "read", label: "阅读", desc: "阅读方式、显示、翻页、快捷键", group: "应用", view: (*app).readSettings},
+	{id: "read", label: "阅读", desc: "阅读方式、显示、拼版与滤镜、快捷键", group: "应用", view: (*app).readSettings},
 	{id: "library", label: "书库", desc: "分类、自动检查更新、标签、稍后再看", group: "内容与数据", view: (*app).librarySettings},
 	{id: "downloads", label: "下载", desc: "离线阅读、服务端下载、图片转换", group: "内容与数据", view: (*app).downloadSettingsView},
 	{id: "sources", label: "来源与扩展", desc: "扩展仓库、来源、Cloudflare 验证", group: "内容与数据", view: (*app).sourceSettings},
@@ -227,7 +227,8 @@ var readerKeys = []struct {
 	{"切换缩放适配", []string{"Z"}},
 	{"切换翻页方向", []string{"D"}},
 	{"全屏", []string{"F"}},
-	{"本页书签", []string{"B"}},
+	{"本页书签（双页时页码小的一页）", []string{"B"}},
+	{"双页时页码大的一页书签", []string{"Shift + B"}},
 	{"缩放（翻页后恢复整页）", []string{"Ctrl + 滚轮", "双指捏合"}},
 	{"长条里调宽度", []string{"Ctrl + 滚轮", "双指捏合"}},
 	{"放大后移动", []string{"拖动", "滚轮"}},
@@ -284,6 +285,41 @@ func (a *app) readSettings(c *ui.Context) {
 	}
 	if settingSwitch(c, "阅读时屏幕常亮", "看漫画时不熄屏、不睡眠", a.cfg.keepAwake(), false) {
 		a.setKeepAwake(!a.cfg.keepAwake())
+	}
+	sectionHead(c, "拼版与页面处理", "", nil).Margin(30, 0, 6, 0)
+	cf := a.cfg
+	if settingSwitch(c, "双页", "分页时两页并排，跨页大图独占一屏", cf.ReaderDouble, false) {
+		a.setDouble(!cf.ReaderDouble)
+	}
+	if settingSwitch(c, "双页时首页单独显示", "封面单独一屏，后面的页才对得上跨页", cf.offsetFirst(), !cf.ReaderDouble) {
+		a.setOffsetFirst(!cf.offsetFirst())
+	}
+	if settingSwitch(c, "长条页间留缝", "关着是无缝长条，适合条漫", cf.ReaderGap, false) {
+		a.setGap(!cf.ReaderGap)
+	}
+	if settingSwitch(c, "自动裁掉白边", "裁掉页面四周的白边或黑边；无缝长条不裁", cf.ReaderCrop, false) {
+		a.setCrop(!cf.ReaderCrop)
+	}
+	percents := func(lo, hi int) [][2]string {
+		var out [][2]string
+		for v := hi; v >= lo; v -= 10 {
+			out = append(out, [2]string{strconv.Itoa(v), fmt.Sprintf("%d%%", v)})
+		}
+		return out
+	}
+	a.settingPick(c, "滤镜亮度", "亮度", "调暗页面，晚上看不刺眼", percents(30, 100), strconv.Itoa(cf.bright()), false, func(v string) {
+		n, _ := strconv.Atoi(v)
+		a.setFilters(n, cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert)
+	})
+	a.settingPick(c, "滤镜暖色", "暖色", "往黄褐偏，护眼", percents(0, 60), strconv.Itoa(cf.ReaderWarm), false, func(v string) {
+		n, _ := strconv.Atoi(v)
+		a.setFilters(cf.bright(), n, cf.ReaderGray, cf.ReaderInvert)
+	})
+	if settingSwitch(c, "灰度", "", cf.ReaderGray, false) {
+		a.setFilters(cf.bright(), cf.ReaderWarm, !cf.ReaderGray, cf.ReaderInvert)
+	}
+	if settingSwitch(c, "反色", "", cf.ReaderInvert, false) {
+		a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, !cf.ReaderInvert)
 	}
 	sectionHead(c, "操作", "", nil).Margin(30, 0, 6, 0)
 	note := "← 是上一页，→ 是下一页"

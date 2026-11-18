@@ -236,17 +236,18 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 	}
 }
 
-func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) (*ui.Bitmap, error) {
+// pageFetcher 取页面原始图片；解码和处理在 processPage。
+func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]byte, error) {
 	s, st := a.session, a.offStore()
-	return func(ctx context.Context, p page, chapter int) (*ui.Bitmap, error) {
+	return func(ctx context.Context, p page, chapter int) ([]byte, error) {
 		if !p.local {
-			return fetchPage(ctx, s, p.path)
+			return s.Fetch(ctx, p.path)
 		}
 		data, err := st.Page(chapter, p.num)
 		if err != nil {
 			return nil, fmt.Errorf("本机副本读不出：%w", err)
 		}
-		return decodePage(data)
+		return data, nil
 	}
 }
 

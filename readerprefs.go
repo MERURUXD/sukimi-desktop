@@ -27,6 +27,24 @@ func (c *config) readerPreload() int {
 	return min(preloadMax, max(preloadMin, c.ReaderPreload))
 }
 
+func (c *config) offsetFirst() bool { return c.ReaderOffset != "off" }
+
+func (c *config) bright() int {
+	if c.ReaderBright == 0 {
+		return 100
+	}
+	return min(100, max(30, c.ReaderBright))
+}
+
+// 长条无缝时不裁边，免得条漫接缝错开（同网页版 Webtoon 模式）
+func (c *config) look(strip bool) pageLook {
+	return pageLook{
+		crop:   c.ReaderCrop && (!strip || c.ReaderGap),
+		bright: c.bright(), warm: min(60, max(0, c.ReaderWarm)),
+		gray: c.ReaderGray, invert: c.ReaderInvert,
+	}
+}
+
 func (c *config) autoNext() bool      { return c.ReaderAutoNext != "off" }
 func (c *config) keepAwake() bool     { return c.ReaderAwake != "off" }
 func (c *config) setAutoNext(v bool)  { c.ReaderAutoNext = onOff(v) }

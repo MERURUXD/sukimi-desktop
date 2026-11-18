@@ -15,6 +15,29 @@ func savedConfig(h *harness) *config {
 	return loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
 }
 
+// panelClick 在阅读设置面板里滚到这一项再点；面板比窗口矮时要滚。
+func panelClick(h *harness, label string) {
+	h.t.Helper()
+	for range 20 {
+		if r, ok := h.tt.Find(label); ok && r.Y > 60 && r.Y+r.H < 600 {
+			h.click(label)
+			return
+		}
+		h.tt.Wheel(700, 300, 0, 120)
+		h.tt.Frame()
+	}
+	h.t.Fatalf("面板里滚不到 %q", label)
+}
+
+// panelSwitchAt 点面板里一行开关（文字和开关同名，点右边的开关）。
+func panelSwitchAt(h *harness, label string) {
+	h.t.Helper()
+	panelClick(h, label) // 先滚进可见区
+	r, _ := h.tt.Find(label)
+	h.tt.ClickAt(r.X+readerPanelW-2*panelPad-10, r.Y+r.H/2)
+	h.tt.Frame()
+}
+
 func TestReaderPrefsDefaults(t *testing.T) {
 	var c config
 	if c.readerFit() != "screen" || c.readerBg() != "auto" || c.readerTap() != "auto" || c.readerPreload() != 3 ||
@@ -89,8 +112,7 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 	}
 	h.click("阅读设置")
 	h.until("设置面板", func() bool { return h.tt.HasText("读完自动进下一话") })
-	label, _ := h.tt.Find("读完自动进下一话")
-	h.tt.ClickAt(label.X+readerPanelW-2*panelPad-10, label.Y+label.H/2)
+	panelSwitchAt(h, "读完自动进下一话")
 	h.until("打开后接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
 	if !savedConfig(h).autoNext() {
 		t.Error("开关没存下")
@@ -140,7 +162,7 @@ func TestPreloadStepperSaves(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click("阅读设置")
 	h.until("设置面板", func() bool { return h.tt.HasText("预加载页数") })
-	h.click("多预加载一页")
+	panelClick(h, "多预加载一页")
 	h.until("预加载 4 页", func() bool { return h.tt.HasText("预加载 4 页") })
 	if h.a.reader.preload != 4 || savedConfig(h).ReaderPreload != 4 {
 		t.Errorf("预加载没改到：%d", h.a.reader.preload)
@@ -151,7 +173,7 @@ func TestBackgroundChoiceColorsReader(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click("阅读设置")
 	h.until("设置面板", func() bool { return h.tt.HasText("黑色背景") })
-	h.click("黑色背景")
+	panelClick(h, "黑色背景")
 	h.tt.ClickAt(500, 400) // 关面板
 	h.settle()
 	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, ui.Hex("#000000")) {

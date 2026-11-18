@@ -23,11 +23,20 @@ type config struct {
 	ReaderPreload  int    `json:"readerPreload,omitempty"`
 	ReaderAutoNext string `json:"readerAutoNext,omitempty"` // "off" 为关
 	ReaderAwake    string `json:"readerAwake,omitempty"`    // "off" 为关
-	Appearance     string `json:"appearance,omitempty"`
-	OnClose        string `json:"onClose,omitempty"` // 空表示尚未询问
-	LibrarySort    string `json:"librarySort,omitempty"`
-	FlowBackdrop   string `json:"flowBackdrop,omitempty"`
-	ChapterNotice  string `json:"chapterNotice,omitempty"`
+	ReaderDouble   bool   `json:"readerDouble,omitempty"`   // 分页时两页并排
+	ReaderOffset   string `json:"readerOffset,omitempty"`   // 双页时首页单独，"off" 为关
+	ReaderGap      bool   `json:"readerGap,omitempty"`      // 长条页间留缝（网页版「纵向连续」）
+	ReaderCrop     bool   `json:"readerCrop,omitempty"`
+	// 滤镜：亮度 0 表示 100%
+	ReaderBright  int    `json:"readerBright,omitempty"`
+	ReaderWarm    int    `json:"readerWarm,omitempty"`
+	ReaderGray    bool   `json:"readerGray,omitempty"`
+	ReaderInvert  bool   `json:"readerInvert,omitempty"`
+	Appearance    string `json:"appearance,omitempty"`
+	OnClose       string `json:"onClose,omitempty"` // 空表示尚未询问
+	LibrarySort   string `json:"librarySort,omitempty"`
+	FlowBackdrop  string `json:"flowBackdrop,omitempty"`
+	ChapterNotice string `json:"chapterNotice,omitempty"`
 	// 新章节提醒基线：最新一话抓取时间（秒，服务端时钟）；0 表示头一次连接只记不提醒
 	NoticeSince int64 `json:"noticeSince,omitempty"`
 	// 上次离开时的本机时间戳（秒）与账号 ID，仅存本机
