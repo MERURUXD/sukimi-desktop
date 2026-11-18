@@ -589,6 +589,42 @@ func (v *ChapterPagesResponse) GetFetchChapterPages() *ChapterPagesFetchChapterP
 	return v.FetchChapterPages
 }
 
+// ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayload includes the requested fields of the GraphQL type DeleteMangaMetasPayload.
+type ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayload struct {
+	Metas []ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType `json:"metas"`
+}
+
+// GetMetas returns ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayload) GetMetas() []ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType {
+	return v.Metas
+}
+
+// ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType includes the requested fields of the GraphQL type MangaMetaType.
+type ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType struct {
+	MangaId int    `json:"mangaId"`
+	Key     string `json:"key"`
+}
+
+// GetMangaId returns ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType.MangaId, and is useful for accessing the field via an interface.
+func (v *ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType) GetMangaId() int {
+	return v.MangaId
+}
+
+// GetKey returns ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType.Key, and is useful for accessing the field via an interface.
+func (v *ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayloadMetasMangaMetaType) GetKey() string {
+	return v.Key
+}
+
+// ClearReaderMetaResponse is returned by ClearReaderMeta on success.
+type ClearReaderMetaResponse struct {
+	DeleteMangaMetas *ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayload `json:"deleteMangaMetas"`
+}
+
+// GetDeleteMangaMetas returns ClearReaderMetaResponse.DeleteMangaMetas, and is useful for accessing the field via an interface.
+func (v *ClearReaderMetaResponse) GetDeleteMangaMetas() *ClearReaderMetaDeleteMangaMetasDeleteMangaMetasPayload {
+	return v.DeleteMangaMetas
+}
+
 type ContentWarning string
 
 const (
@@ -3744,6 +3780,54 @@ type ReaderMangaMetaResponse struct {
 
 // GetManga returns ReaderMangaMetaResponse.Manga, and is useful for accessing the field via an interface.
 func (v *ReaderMangaMetaResponse) GetManga() ReaderMangaMetaMangaMangaType { return v.Manga }
+
+// ReaderMetaIndexMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
+type ReaderMetaIndexMangasMangaNodeList struct {
+	Nodes []ReaderMetaIndexMangasMangaNodeListNodesMangaType `json:"nodes"`
+}
+
+// GetNodes returns ReaderMetaIndexMangasMangaNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *ReaderMetaIndexMangasMangaNodeList) GetNodes() []ReaderMetaIndexMangasMangaNodeListNodesMangaType {
+	return v.Nodes
+}
+
+// ReaderMetaIndexMangasMangaNodeListNodesMangaType includes the requested fields of the GraphQL type MangaType.
+type ReaderMetaIndexMangasMangaNodeListNodesMangaType struct {
+	Id   int                                                                 `json:"id"`
+	Meta []ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType `json:"meta"`
+}
+
+// GetId returns ReaderMetaIndexMangasMangaNodeListNodesMangaType.Id, and is useful for accessing the field via an interface.
+func (v *ReaderMetaIndexMangasMangaNodeListNodesMangaType) GetId() int { return v.Id }
+
+// GetMeta returns ReaderMetaIndexMangasMangaNodeListNodesMangaType.Meta, and is useful for accessing the field via an interface.
+func (v *ReaderMetaIndexMangasMangaNodeListNodesMangaType) GetMeta() []ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType {
+	return v.Meta
+}
+
+// ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType includes the requested fields of the GraphQL type MangaMetaType.
+type ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType.Key, and is useful for accessing the field via an interface.
+func (v *ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType.Value, and is useful for accessing the field via an interface.
+func (v *ReaderMetaIndexMangasMangaNodeListNodesMangaTypeMetaMangaMetaType) GetValue() string {
+	return v.Value
+}
+
+// ReaderMetaIndexResponse is returned by ReaderMetaIndex on success.
+type ReaderMetaIndexResponse struct {
+	Mangas ReaderMetaIndexMangasMangaNodeList `json:"mangas"`
+}
+
+// GetMangas returns ReaderMetaIndexResponse.Mangas, and is useful for accessing the field via an interface.
+func (v *ReaderMetaIndexResponse) GetMangas() ReaderMetaIndexMangasMangaNodeList { return v.Mangas }
 
 // RecentReadsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
 type RecentReadsChaptersChapterNodeList struct {
@@ -14605,6 +14689,18 @@ type __ChapterPagesInput struct {
 // GetChapterId returns __ChapterPagesInput.ChapterId, and is useful for accessing the field via an interface.
 func (v *__ChapterPagesInput) GetChapterId() int { return v.ChapterId }
 
+// __ClearReaderMetaInput is used internally by genqlient
+type __ClearReaderMetaInput struct {
+	Ids      []int    `json:"ids"`
+	Prefixes []string `json:"prefixes"`
+}
+
+// GetIds returns __ClearReaderMetaInput.Ids, and is useful for accessing the field via an interface.
+func (v *__ClearReaderMetaInput) GetIds() []int { return v.Ids }
+
+// GetPrefixes returns __ClearReaderMetaInput.Prefixes, and is useful for accessing the field via an interface.
+func (v *__ClearReaderMetaInput) GetPrefixes() []string { return v.Prefixes }
+
 // __CopyMigrationMarksInput is used internally by genqlient
 type __CopyMigrationMarksInput struct {
 	Metas []MetaInput `json:"metas"`
@@ -15483,6 +15579,45 @@ func ChapterPages(
 	}
 
 	data_ = &ChapterPagesResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by ClearReaderMeta.
+const ClearReaderMeta_Operation = `
+mutation ClearReaderMeta ($ids: [Int!]!, $prefixes: [String!]!) {
+	deleteMangaMetas(input: {items:[{mangaIds:$ids,prefixes:$prefixes}]}) {
+		metas {
+			mangaId
+			key
+		}
+	}
+}
+`
+
+func ClearReaderMeta(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+	prefixes []string,
+) (data_ *ClearReaderMetaResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ClearReaderMeta",
+		Query:  ClearReaderMeta_Operation,
+		Variables: &__ClearReaderMetaInput{
+			Ids:      ids,
+			Prefixes: prefixes,
+		},
+	}
+
+	data_ = &ClearReaderMetaResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -17372,6 +17507,43 @@ func ReaderMangaMeta(
 	}
 
 	data_ = &ReaderMangaMetaResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by ReaderMetaIndex.
+const ReaderMetaIndex_Operation = `
+query ReaderMetaIndex {
+	mangas {
+		nodes {
+			id
+			meta {
+				key
+				value
+			}
+		}
+	}
+}
+`
+
+// 统计哪些作品单独记了阅读设置：服务端不能按元数据筛，只好全取回来本地数（同网页版）。
+func ReaderMetaIndex(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *ReaderMetaIndexResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReaderMetaIndex",
+		Query:  ReaderMetaIndex_Operation,
+	}
+
+	data_ = &ReaderMetaIndexResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

@@ -142,7 +142,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 	request := a.readerRequest
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
 	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
-	inFlight, stamp := a.metaWrites.pending(d.m.id), a.metaWrites.seq
+	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
 	a.busy, a.message = true, ""
 	a.later(func() func() {
 		// 和页面列表一起取，进了阅读器就不会读到一半换模式
@@ -173,7 +173,10 @@ func (a *app) openChapter(d *detail, i int, from string) {
 				a.message = err.Error()
 				return
 			}
-			if metaErr != nil {
+			if w := &a.metaWrites; w.clears != clears {
+				// 途中清除过：查回来的可能是清除前的，只认清除开始后的改动
+				d.readerMeta = w.since(d.m.id, w.clearedAt)
+			} else if metaErr != nil {
 				log.Printf("作品的阅读设置没取到，沿用记着的：%v", metaErr)
 			} else if meta != nil {
 				maps.Copy(meta, inFlight)

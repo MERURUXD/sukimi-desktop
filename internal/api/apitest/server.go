@@ -93,6 +93,7 @@ type Server struct {
 	tracking           *trackingState
 	globalMetas        map[string]string
 	mangaMetas         map[int]map[string]string
+	metaClears         int
 	metaWrites         int
 	downloadSettings   *downloadSettingsState
 	// Extra 处理未内置的操作，返回值以「!」开头表示错误；调用时持有 f.mu

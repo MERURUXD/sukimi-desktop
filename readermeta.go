@@ -112,6 +112,11 @@ type metaWriter struct {
 	// 每次改动的序号和值：打开途中才写完的改动，查回来的旧值也盖不掉它
 	seq     int
 	changed map[int]map[string]metaChange
+	// 正在清除所有作品的阅读设置：这期间改的排着，清完再发，免得先写上又被清掉
+	clearing bool
+	// 清除成功的次数和那次开始时的改动序号：序号之前的改动连同服务端存着的都已删掉，
+	// 跨过一次清除查回来的元数据作废，只认之后的改动
+	clears, clearedAt int
 }
 
 type metaChange struct {
@@ -140,7 +145,7 @@ func (w *metaWriter) pending(id int) map[string]string {
 	return out
 }
 
-func (w *metaWriter) busy() bool { return len(w.queued) > 0 || len(w.flying) > 0 }
+func (w *metaWriter) busy() bool { return w.clearing || len(w.queued) > 0 || len(w.flying) > 0 }
 
 // keepLayout 记下阅读器里改的阅读方式。按作品记住且连着服务端时只写这部作品改了的那几项，
 // 不动全局默认（同网页版）；否则改全局默认。
@@ -162,13 +167,14 @@ func (a *app) keepLayout(before layout) {
 		return
 	}
 	id := r.d.m.id
+	a.layoutIndex = nil // 设置页的统计作废，下次打开重数
 	if r.d.readerMeta == nil {
 		r.d.readerMeta = map[string]string{}
 	}
 	maps.Copy(r.d.readerMeta, set)
 	w := &a.metaWrites
 	if w.queued == nil {
-		*w = metaWriter{queued: map[int]map[string]string{}, flying: map[int]map[string]string{}, changed: map[int]map[string]metaChange{}}
+		w.queued, w.flying, w.changed = map[int]map[string]string{}, map[int]map[string]string{}, map[int]map[string]metaChange{}
 	}
 	if w.queued[id] == nil {
 		w.queued[id] = map[string]string{}
@@ -186,7 +192,7 @@ func (a *app) keepLayout(before layout) {
 
 func (a *app) sendLayout(id int) {
 	w := &a.metaWrites
-	if len(w.flying[id]) > 0 || len(w.queued[id]) == 0 {
+	if w.clearing || len(w.flying[id]) > 0 || len(w.queued[id]) == 0 {
 		return
 	}
 	sent := w.queued[id]
@@ -219,6 +225,7 @@ func (a *app) sendLayout(id int) {
 				return // 换了账号，旧账号的写入结果不再管
 			}
 			delete(w.flying, id)
+			a.layoutIndex = nil // 设置页的统计可能在写上之前数的，写完再数一次
 			if err != nil {
 				// 不退回界面：阅读器里照新的看，下次打开按服务端存着的来
 				if r := a.reader; r != nil && r.d.m.id == id {
