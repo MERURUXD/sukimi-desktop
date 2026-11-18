@@ -275,6 +275,7 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitch(c, "只对这台电脑生效", "按作品的设置分开记：电脑上改的只对电脑生效，没改过的作品沿用通用设置", a.cfg.ReaderPerDevice, !a.cfg.rememberLayout()) {
 		a.setPerDevice(!a.cfg.ReaderPerDevice)
 	}
+	a.layoutIndexRow(c)
 	a.settingPick(c, "阅读背景", "背景", "页面四周的底色", pairs(readerBgs), a.cfg.readerBg(), false, a.setReaderBg)
 	a.settingPick(c, "点击分区", "点击分区", tapHint(a.cfg.readerTap()), pairs(readerTaps), a.cfg.readerTap(), false, a.setTapZones)
 	preloads := make([][2]string, 0, preloadMax)

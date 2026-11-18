@@ -1,0 +1,95 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func layoutSettings(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
+	h.fake.SetMangaMeta(3, "sukimi.reader.desktop.fit", "width")
+	h.fake.SetMangaMeta(3, "别的客户端.键", "留着")
+	h.fake.SetMangaMeta(4, "别的客户端.键", "留着")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.openSettings("阅读")
+	return h
+}
+
+// clickRowButton 点设置页里单独记住那一行的按钮；行在下面时先滚过去
+func clickRowButton(h *harness, label string) {
+	h.t.Helper()
+	for range 10 {
+		if r, ok := h.tt.Find(label); ok && r.Y > 0 && r.Y+r.H < 680 {
+			h.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			h.tt.Frame()
+			return
+		}
+		h.tt.Wheel(600, 400, 0, 200)
+		h.tt.Frame()
+	}
+	h.t.Fatalf("找不到「%s」；界面文字 %q", label, h.tt.Texts())
+}
+
+func TestLayoutIndexCountsAndClears(t *testing.T) {
+	h := layoutSettings(t)
+	h.until("数出两部", func() bool { return h.tt.HasText("已记住 2 部作品的单独设置") })
+	h.fake.SetMangaMeta(5, "sukimi.reader.dir", "ltr") // 统计之后别处又记了一部
+	clickRowButton(h, "清除")
+	h.until("先确认", func() bool { return h.tt.HasText("全部清除") })
+	if h.fake.MetaClears() != 0 {
+		t.Fatal("没确认就删了")
+	}
+	clickRowButton(h, "全部清除")
+	h.until("清完", func() bool { return h.tt.HasText("已清除，所有作品改用上面的默认") })
+	for _, id := range []int{2, 3, 5} {
+		for k := range h.fake.MangaMeta(id) {
+			if strings.HasPrefix(k, readerMetaPrefix) {
+				t.Errorf("作品 %d 还留着 %s", id, k)
+			}
+		}
+	}
+	if h.fake.MangaMeta(3)["别的客户端.键"] != "留着" || h.fake.MangaMeta(4)["别的客户端.键"] != "留着" {
+		t.Error("别的元数据不该删")
+	}
+}
+
+func TestLayoutIndexCancelAndFailure(t *testing.T) {
+	h := layoutSettings(t)
+	h.until("数出两部", func() bool { return h.tt.HasText("已记住 2 部作品的单独设置") })
+	clickRowButton(h, "清除")
+	clickRowButton(h, "取消")
+	if !h.tt.HasText("已记住 2 部作品的单独设置") || h.fake.MetaClears() != 0 {
+		t.Fatal("取消后不该删")
+	}
+	h.fake.SetFailWrites(true)
+	clickRowButton(h, "清除")
+	clickRowButton(h, "全部清除")
+	h.until("报错", func() bool { return h.tt.HasText("清除失败：") })
+	h.fake.SetFailWrites(false)
+	clickRowButton(h, "重试")
+	h.until("重试清完", func() bool { return h.tt.HasText("已清除，所有作品改用上面的默认") })
+}
+
+func TestLayoutIndexRecountsAfterReaderChange(t *testing.T) {
+	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h.a.layoutIndex = &layoutIndex{loaded: true}
+	h.a.setFit("width")
+	if h.a.layoutIndex != nil {
+		t.Error("阅读器里又记了作品，设置页的统计该作废重数")
+	}
+}
+
+func TestLayoutIndexShot(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	h := layoutSettings(t)
+	h.until("数出两部", func() bool { return h.tt.HasText("已记住 2 部作品的单独设置") })
+	clickRowButton(h, "清除")
+	saveShot(t, h, "layout-clear.png")
+}

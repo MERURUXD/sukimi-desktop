@@ -162,6 +162,7 @@ func (a *app) keepLayout(before layout) {
 		return
 	}
 	id := r.d.m.id
+	a.layoutIndex = nil // 设置页的统计作废，下次打开重数
 	if r.d.readerMeta == nil {
 		r.d.readerMeta = map[string]string{}
 	}

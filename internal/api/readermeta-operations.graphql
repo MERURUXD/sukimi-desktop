@@ -19,3 +19,25 @@ mutation SetReaderMeta($id: Int!, $metas: [MetaInput!]!) {
     }
   }
 }
+
+# 统计哪些作品单独记了阅读设置：服务端不能按元数据筛，只好全取回来本地数（同网页版）。
+query ReaderMetaIndex {
+  mangas {
+    nodes {
+      id
+      meta {
+        key
+        value
+      }
+    }
+  }
+}
+
+mutation ClearReaderMeta($ids: [Int!]!, $prefixes: [String!]!) {
+  deleteMangaMetas(input: { items: [{ mangaIds: $ids, prefixes: $prefixes }] }) {
+    metas {
+      mangaId
+      key
+    }
+  }
+}

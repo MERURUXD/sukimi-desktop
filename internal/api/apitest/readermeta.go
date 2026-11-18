@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 )
 
 type mangaMeta struct {
@@ -22,6 +23,38 @@ func (f *Server) serveReaderMeta(op string, vars map[string]any) (string, bool) 
 			nodes = append(nodes, mangaMeta{id, k, f.mangaMetas[id][k]})
 		}
 		out, _ := json.Marshal(map[string]any{"manga": map[string]any{"id": id, "meta": nodes}})
+		return string(out), true
+	case "ReaderMetaIndex":
+		nodes := []map[string]any{}
+		for _, id := range slices.Sorted(maps.Keys(f.mangaMetas)) {
+			meta := []mangaMeta{}
+			for _, k := range slices.Sorted(maps.Keys(f.mangaMetas[id])) {
+				meta = append(meta, mangaMeta{id, k, f.mangaMetas[id][k]})
+			}
+			nodes = append(nodes, map[string]any{"id": id, "meta": meta})
+		}
+		out, _ := json.Marshal(map[string]any{"mangas": map[string]any{"nodes": nodes}})
+		return string(out), true
+	case "ClearReaderMeta":
+		if f.failWrites {
+			return "!作品元数据删除失败（测试）", true
+		}
+		removed := []map[string]any{}
+		prefixes, _ := vars["prefixes"].([]any)
+		for _, raw := range vars["ids"].([]any) {
+			id := int(raw.(float64))
+			for k := range f.mangaMetas[id] {
+				for _, p := range prefixes {
+					if pre, _ := p.(string); strings.HasPrefix(k, pre) {
+						delete(f.mangaMetas[id], k)
+						removed = append(removed, map[string]any{"mangaId": id, "key": k})
+						break
+					}
+				}
+			}
+		}
+		f.metaClears++
+		out, _ := json.Marshal(map[string]any{"deleteMangaMetas": map[string]any{"metas": removed}})
 		return string(out), true
 	case "SetReaderMeta":
 		if f.failWrites {
@@ -72,4 +105,11 @@ func (f *Server) SetMangaMeta(id int, key, value string) {
 		f.mangaMetas[id] = map[string]string{}
 	}
 	f.mangaMetas[id][key] = value
+}
+
+// MetaClears 是清除作品阅读设置的请求次数。
+func (f *Server) MetaClears() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.metaClears
 }
