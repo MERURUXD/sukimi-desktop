@@ -122,6 +122,55 @@ func TestDeleteRemovesOnlyOwnFilesAndPrunesEmptyManga(t *testing.T) {
 	}
 }
 
+// 删页图慢，删的时候界面线程还要来记进度：真正删文件得在锁外，清单先不再列它。
+func TestDeleteRemovesFilesOutsideLock(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "a")
+	saveChapter(t, s, 7, 72, "b")
+	removing, release := make(chan string), make(chan struct{})
+	removeDir = func(dir string) error {
+		removing <- dir
+		<-release
+		return os.RemoveAll(dir)
+	}
+	t.Cleanup(func() { removeDir = os.RemoveAll })
+	done := make(chan error)
+	go func() { done <- s.Delete(71) }()
+	dir := <-removing
+	if s.Has(71) || !s.Has(72) {
+		t.Fatal("删文件时清单还列着要删的话")
+	}
+	if err := s.Record(Progress{Chapter: 72, Page: 3, At: 5}, true); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("回收目录没删掉")
+	}
+}
+
+// 删到一半退出留下的回收目录，下次打开时清掉。
+func TestOpenSweepsLeftoverTrash(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "a")
+	left := s.chapterDir(7, 72) + trashMark + "1"
+	if err := os.MkdirAll(left, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !open(t, root).Has(71) {
+		t.Fatal("重开后存好的话不见了")
+	}
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Fatal("上次没删完的回收目录还在")
+	}
+}
+
 func TestPutMangaKeepsCopiesAndFurtherProgress(t *testing.T) {
 	s := open(t, t.TempDir())
 	s.PutManga(work(), 1)

@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -109,6 +110,7 @@ func Open(root, server string) (*Store, error) {
 		return nil, err
 	}
 	s.reindex()
+	sweepTrash(s.dir)
 	return s, nil
 }
 
@@ -406,18 +408,53 @@ func (w *Writer) Commit(now int64) error {
 
 func (s *Store) Delete(chapters ...int) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.delete(chapters)
+	var trash []string
+	err := s.delete(chapters, &trash)
+	s.mu.Unlock()
+	removeTrash(trash)
+	return err
 }
 
-func (s *Store) delete(chapters []int) error {
+// 删一话几百页要几十毫秒，界面线程也会来拿锁记进度：锁里只把目录改名成回收名并移出清单，
+// 真正删文件在放锁后（removeTrash）。改名后清单立刻不再列它，不会出现列着却缺页的话；
+// 删到一半退出留下的回收目录，下次 Open 时清掉。
+const trashMark = ".del"
+
+func (s *Store) trash(dir string, trash *[]string) error {
+	to := fmt.Sprintf("%s%s%d", dir, trashMark, time.Now().UnixNano())
+	if err := os.Rename(dir, to); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	*trash = append(*trash, to)
+	return nil
+}
+
+var removeDir = os.RemoveAll
+
+func removeTrash(dirs []string) {
+	for _, d := range dirs {
+		removeDir(d)
+	}
+}
+
+func sweepTrash(dir string) {
+	for _, pattern := range []string{"*" + trashMark + "*", filepath.Join("m*", "*"+trashMark+"*")} {
+		found, _ := filepath.Glob(filepath.Join(dir, pattern))
+		removeTrash(found)
+	}
+}
+
+func (s *Store) delete(chapters []int, trash *[]string) error {
 	var first error
 	for _, id := range chapters {
 		m, c := s.chapter(id)
 		if c == nil || !c.Saved() {
 			continue
 		}
-		if err := os.RemoveAll(s.chapterDir(m.ID, id)); err != nil && first == nil {
+		if err := s.trash(s.chapterDir(m.ID, id), trash); err != nil && first == nil {
 			first = err
 			continue
 		}
@@ -434,7 +471,9 @@ func (s *Store) delete(chapters []int) error {
 				return false
 			}
 		}
-		os.RemoveAll(s.mangaDir(m.ID))
+		if s.trash(s.mangaDir(m.ID), trash) != nil {
+			return false
+		}
 		return true
 	})
 	if err := s.save(); err != nil && first == nil {
@@ -480,6 +519,8 @@ func (s *Store) Pending() []Progress {
 
 // Settle 仅当队列中的记录仍等于 p 时移除，期间有新记录则保留待下次同步。
 func (s *Store) Settle(p Progress) error {
+	var trash []string
+	defer func() { removeTrash(trash) }() // 先注册的后跑：放锁后才删
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.pending(p.Chapter)
@@ -487,11 +528,13 @@ func (s *Store) Settle(p Progress) error {
 		return nil
 	}
 	s.idx.Pending = slices.Delete(s.idx.Pending, i, i+1)
-	return s.delete(nil) // 顺手收掉只为等回传才留着的作品
+	return s.delete(nil, &trash) // 顺手收掉只为等回传才留着的作品
 }
 
 // Trim 仅清理已读离线话且不删 keep；删尽后仍超 limit 时返回 false。
 func (s *Store) Trim(limit int64, keep int) bool {
+	var trash []string
+	defer func() { removeTrash(trash) }() // 先注册的后跑：放锁后才删
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for s.usage() > limit {
@@ -503,7 +546,7 @@ func (s *Store) Trim(limit int64, keep int) bool {
 				}
 			}
 		}
-		if oldest.ID == 0 || s.delete([]int{oldest.ID}) != nil {
+		if oldest.ID == 0 || s.delete([]int{oldest.ID}, &trash) != nil {
 			return false
 		}
 	}
@@ -512,6 +555,8 @@ func (s *Store) Trim(limit int64, keep int) bool {
 
 // before 为时间戳（秒），返回删除的章节数。
 func (s *Store) Expire(before int64) int {
+	var trash []string
+	defer func() { removeTrash(trash) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var ids []int
@@ -522,7 +567,7 @@ func (s *Store) Expire(before int64) int {
 			}
 		}
 	}
-	if len(ids) == 0 || s.delete(ids) != nil {
+	if len(ids) == 0 || s.delete(ids, &trash) != nil {
 		return 0
 	}
 	return len(ids)
