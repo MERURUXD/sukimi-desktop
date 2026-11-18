@@ -1,0 +1,92 @@
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"testing"
+)
+
+// jpegWithOrientation 生成 w×h 的 JPEG，orientation 为 0 时不带 EXIF 段。
+func jpegWithOrientation(t *testing.T, w, h int, orientation uint16) []byte {
+	t.Helper()
+	var plain bytes.Buffer
+	if err := jpeg.Encode(&plain, image.NewRGBA(image.Rect(0, 0, w, h)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if orientation == 0 {
+		return plain.Bytes()
+	}
+	tiff := []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1}
+	tiff = binary.BigEndian.AppendUint16(tiff, 0x0112)
+	tiff = append(tiff, 0, 3, 0, 0, 0, 1)
+	tiff = binary.BigEndian.AppendUint16(tiff, orientation)
+	tiff = append(tiff, 0, 0, 0, 0, 0, 0)
+	seg := append([]byte("Exif\x00\x00"), tiff...)
+	out := []byte{0xff, 0xd8, 0xff, 0xe1}
+	out = binary.BigEndian.AppendUint16(out, uint16(len(seg)+2))
+	out = append(out, seg...)
+	return append(out, plain.Bytes()[2:]...)
+}
+
+func TestExifOrientation(t *testing.T) {
+	for _, c := range []struct {
+		tag  uint16
+		want int
+	}{{0, 1}, {1, 1}, {6, 6}, {8, 8}, {9, 1}} {
+		if got := exifOrientation(jpegWithOrientation(t, 8, 8, c.tag)); got != c.want {
+			t.Errorf("标记 %d 读成 %d，应是 %d", c.tag, got, c.want)
+		}
+	}
+	if exifOrientation([]byte("不是图")) != 1 {
+		t.Error("坏数据没按不转处理")
+	}
+}
+
+func TestOrientNRGBA(t *testing.T) {
+	const w, h = 3, 2
+	src := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			src.SetNRGBA(x, y, color.NRGBA{uint8(x), uint8(y), 0, 255})
+		}
+	}
+	// 显示后左上角、右上角分别来自原图哪个像素
+	corners := map[int][2]image.Point{
+		1: {{0, 0}, {w - 1, 0}},
+		2: {{w - 1, 0}, {0, 0}},
+		3: {{w - 1, h - 1}, {0, h - 1}},
+		4: {{0, h - 1}, {w - 1, h - 1}},
+		5: {{0, 0}, {0, h - 1}},
+		6: {{0, h - 1}, {0, 0}},
+		7: {{w - 1, h - 1}, {w - 1, 0}},
+		8: {{w - 1, 0}, {w - 1, h - 1}},
+	}
+	for o, want := range corners {
+		out := orientNRGBA(src, o)
+		dw, dh := out.Rect.Dx(), out.Rect.Dy()
+		if (o >= 5) != (dw == h && dh == w) {
+			t.Errorf("方向 %d 转出 %d×%d", o, dw, dh)
+			continue
+		}
+		for i, at := range []image.Point{{0, 0}, {dw - 1, 0}} {
+			c := out.NRGBAAt(at.X, at.Y)
+			if got := (image.Point{int(c.R), int(c.G)}); got != want[i] {
+				t.Errorf("方向 %d 的 %v 来自原图 %v，应是 %v", o, at, got, want[i])
+			}
+		}
+	}
+}
+
+// 开着滤镜时走标准库解码，也要按 EXIF 转正，宽高比按转正后的算。
+func TestProcessPageHonorsExifOrientation(t *testing.T) {
+	shown, err := processPage(jpegWithOrientation(t, 40, 20, 6), pageLook{bright: 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown.w != 20 || shown.h != 40 || shown.orig != 0.5 {
+		t.Errorf("转正后应是 20×40、宽高比 0.5，得到 %d×%d、%v", shown.w, shown.h, shown.orig)
+	}
+}

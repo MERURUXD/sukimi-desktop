@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"image"
 	"image/draw"
 	"slices"
@@ -101,7 +100,7 @@ func (a *app) trimCovers() {
 // 在后台 goroutine 中运行，避免阻塞界面线程。
 func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, pal flowPalette, err error) {
 	img, _, decodeErr := image.Decode(bytes.NewReader(data))
-	if decodeErr != nil || exifTurned(data) {
+	if decodeErr != nil || exifOrientation(data) > 1 {
 		// 标准库不支持的格式或带 EXIF 旋转标记的图片交给 mygo 解码（会自动转正）。
 		// 它只能按最长边限制，取下面的最大高度：竖封面与主路一样，横图最多宽到 2 倍。
 		if bmp, err = ui.DecodeBitmapScaled(data, 2*maxW); err != nil {
@@ -130,48 +129,4 @@ func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float3
 		xdraw.CatmullRom.Scale(thumb, thumb.Bounds(), img, b, xdraw.Src, nil)
 	}
 	return ui.NewBitmap(thumb), 4 * w * h, hue, sat, tinted, pal, nil
-}
-
-// 检查 JPEG EXIF Orientation 是否要求旋转或镜像（值 2~8）。
-func exifTurned(jpg []byte) bool {
-	if len(jpg) < 4 || jpg[0] != 0xff || jpg[1] != 0xd8 {
-		return false
-	}
-	for p := 2; p+4 <= len(jpg) && jpg[p] == 0xff; {
-		marker, n := jpg[p+1], int(binary.BigEndian.Uint16(jpg[p+2:]))
-		if marker == 0xda || n < 2 || p+2+n > len(jpg) { // 到图像数据了，或者段长不对
-			return false
-		}
-		if seg := jpg[p+4 : p+2+n]; marker == 0xe1 && bytes.HasPrefix(seg, []byte("Exif\x00\x00")) {
-			return tiffTurned(seg[6:])
-		}
-		p += 2 + n
-	}
-	return false
-}
-
-func tiffTurned(t []byte) bool {
-	if len(t) < 8 {
-		return false
-	}
-	var order binary.ByteOrder = binary.BigEndian
-	if t[0] == 'I' {
-		order = binary.LittleEndian
-	}
-	at := int(order.Uint32(t[4:]))
-	if at < 8 || at+2 > len(t) {
-		return false
-	}
-	count := int(order.Uint16(t[at:]))
-	for i := range count {
-		e := at + 2 + 12*i
-		if e+12 > len(t) {
-			return false
-		}
-		if order.Uint16(t[e:]) == 0x0112 { // Orientation
-			v := order.Uint16(t[e+8:])
-			return v >= 2 && v <= 8
-		}
-	}
-	return false
 }

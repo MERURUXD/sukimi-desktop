@@ -52,14 +52,18 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 		w, h := bmp.Size()
 		return shownPage{bmp, w, h, float32(w) / float32(h)}, nil
 	}
-	out, orig := lookImage(img, look)
+	out, orig := lookImage(img, look, exifOrientation(data))
 	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}, nil
 }
 
-// lookImage 裁边、套滤镜，orig 是裁之前的宽高比。
-func lookImage(img image.Image, look pageLook) (*image.NRGBA, float32) {
+// lookImage 裁边、套滤镜，再按 EXIF 方向 o 转正；orig 是裁之前、转正后的宽高比。
+// 裁边和滤镜都与方向无关，放在转正前做，转正只搬一次已经裁小的像素。
+func lookImage(img image.Image, look pageLook, o int) (*image.NRGBA, float32) {
 	b := img.Bounds()
 	orig := float32(b.Dx()) / float32(b.Dy())
+	if o >= 5 {
+		orig = 1 / orig
+	}
 	if look.crop {
 		if box, ok := contentBox(img); ok {
 			b = box
@@ -71,7 +75,7 @@ func lookImage(img image.Image, look pageLook) (*image.NRGBA, float32) {
 	if look.filtered() {
 		applyFilters(out.Pix, look)
 	}
-	return out, orig
+	return orientNRGBA(out, o), orig
 }
 
 const (

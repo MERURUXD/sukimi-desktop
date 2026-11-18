@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"image"
 	"image/color"
-	"image/jpeg"
 	"image/png"
 	"testing"
 	"time"
@@ -65,37 +63,13 @@ func TestMakeCoverShrinksLargeCovers(t *testing.T) {
 	}
 }
 
-// 含 EXIF 旋转标记的 JPEG 需走 mygo 解码路径以保留转正逻辑。
-func TestExifTurned(t *testing.T) {
-	var plain bytes.Buffer
-	if err := jpeg.Encode(&plain, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil); err != nil {
-		t.Fatal(err)
-	}
-	if exifTurned(plain.Bytes()) {
-		t.Error("没有 EXIF 的图被当成要旋转")
-	}
-	withExif := func(orientation uint16) []byte {
-		tiff := []byte{'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1}
-		tiff = binary.BigEndian.AppendUint16(tiff, 0x0112)
-		tiff = append(tiff, 0, 3, 0, 0, 0, 1)
-		tiff = binary.BigEndian.AppendUint16(tiff, orientation)
-		tiff = append(tiff, 0, 0, 0, 0, 0, 0)
-		seg := append([]byte("Exif\x00\x00"), tiff...)
-		out := []byte{0xff, 0xd8, 0xff, 0xe1}
-		out = binary.BigEndian.AppendUint16(out, uint16(len(seg)+2))
-		out = append(out, seg...)
-		return append(out, plain.Bytes()[2:]...)
-	}
-	if exifTurned(withExif(1)) {
-		t.Error("方向正常的图被当成要旋转")
-	}
-	if !exifTurned(withExif(6)) {
-		t.Error("要转 90° 的图没认出来")
-	}
-	if bmp, _, _, _, _, _, err := makeCover(withExif(6), 4); err != nil || bmp == nil {
+// 含 EXIF 旋转标记的封面走 mygo 解码，按最大高度缩。
+func TestCoverWithExifOrientation(t *testing.T) {
+	data := jpegWithOrientation(t, 8, 8, 6)
+	if bmp, _, _, _, _, _, err := makeCover(data, 4); err != nil || bmp == nil {
 		t.Errorf("带旋转标记的图没解出来：%v", err)
 	}
-	bmp, size, _, _, _, _, err := makeCover(withExif(6), 2)
+	bmp, size, _, _, _, _, err := makeCover(data, 2)
 	if err != nil {
 		t.Fatal(err)
 	}

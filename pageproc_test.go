@@ -95,7 +95,7 @@ func TestInvertKeepsTranslucentColor(t *testing.T) {
 	for i := 0; i < len(img.Pix); i += 4 {
 		img.Pix[i+3] = 128 // 半透明黑
 	}
-	out, _ := lookImage(img, pageLook{bright: 100, invert: true})
+	out, _ := lookImage(img, pageLook{bright: 100, invert: true}, 1)
 	if got := out.NRGBAAt(0, 0); got != (color.NRGBA{255, 255, 255, 128}) {
 		t.Errorf("半透明黑反色应是半透明白：%v", got)
 	}
