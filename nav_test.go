@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"image/color"
 	"testing"
 	"time"
 
@@ -150,6 +151,36 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 	}
 	if at := right(); at > 1280-capsRoom {
 		t.Errorf("控件行进窗口按钮那一带时右缘在 %v，压着窗口按钮（左边 %v）", at, 1280-capsRoom)
+	}
+}
+
+// 吸顶条的玻璃没吸住时完全透明、吸住后整块画上；用实底材质才能精确比对。
+func TestStickyBarGlassFadesWithStick(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	useGlassStyle(t, glassSolid) // 建应用时会按配置重设材质
+	h.fake.Mangas = 60
+	h.tt.SetSize(1280, 500)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	// 左侧组上沿内边距里、分段控件正上方，避开圆头和控件
+	inGroup := func() color.RGBA {
+		r, ok := h.tt.Find("全部 60")
+		if !ok {
+			t.Fatal("没有全部 60")
+		}
+		img := h.tt.Image()
+		k := img.Bounds().Dx() / 1280
+		return img.RGBAAt(int(r.X+r.W/2)*k, int(r.Y+r.H/2-barH/2+2)*k)
+	}
+	page, surface := lightTheme.Background, homeCardColor(lightTheme)
+	if got := inGroup(); got != (color.RGBA{page.R, page.G, page.B, 255}) {
+		t.Errorf("没吸住时控件行底下是 %v，应透出页面底色 %v", got, page)
+	}
+	h.tt.Wheel(700, 300, 0, 400)
+	h.tt.Advance(time.Second)
+	h.until("吸顶", h.a.shelfStuck)
+	if got := inGroup(); got != (color.RGBA{surface.R, surface.G, surface.B, 255}) {
+		t.Errorf("吸住后控件行底下是 %v，应是整块实底 %v", got, surface)
 	}
 }
 

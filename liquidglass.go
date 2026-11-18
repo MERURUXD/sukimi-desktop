@@ -17,8 +17,7 @@ type liquid struct {
 	tint        ui.Color
 	interactive bool
 	grow, hover float32
-	gone        float32 // 淡出进度（0 整块，1 消失），用于吸顶条过渡
-	rev         int     // 关联 glassRev，调参后触发材质重绘
+	rev         int // 关联 glassRev，调参后触发材质重绘
 }
 
 type liquidPressKey struct{}
@@ -55,23 +54,21 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 			}
 		}
 	}
-	if p.Preferences().ReduceTransparency {
-		c := p.Theme().Surface
-		if g.tint.A > 0 {
-			c = c.Mix(g.tint, float32(g.tint.A)/255*0.88)
-		}
-		c.A = uint8(float32(c.A) * (1 - g.gone))
-		p.FillRadii(box, radii, c)
-		return
+	style := glassStyleNow
+	switch {
+	case style == glassSolid || p.Preferences().ReduceTransparency:
+		paintSolid(p, box, radii, g.interactive, g.tint)
+	case style == glassMygo:
+		// 不传 Interactive：按下外扩上面已做；悬停高亮边随之没有
+		glass.Glass{Tint: g.tint}.PaintMaterial(p, box, radii)
+	case !p.Accelerated() && !glassShaderOnCPU:
+		paintGlassCheap(p, box, radii, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
+	default:
+		// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
+		area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
+		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
+		paintGlass(p, area, glassShape{platter: shape, radii: radii}, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
 	}
-	if !p.Accelerated() && !glassShaderOnCPU {
-		paintGlassCheap(p, box, radii, g.hover, g.tint, 1-g.gone)
-		return
-	}
-	// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
-	area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
-	shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
-	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint, 1-g.gone)
 }
 
 func (g liquid) String() string {
@@ -85,17 +82,25 @@ func (g liquid) String() string {
 	return s
 }
 
+// 实底面板同首页卡片，比页面亮一档；按钮再叠一层分段控件的灰，放在页面上和实底条上都分得开，且始终不透明。
+func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color) {
+	t := p.Theme()
+	p.FillRadii(box, radii, homeCardColor(t))
+	if interactive {
+		p.FillRadii(box, radii, fillColor(t))
+	}
+	if tint.A > 0 {
+		p.FillRadii(box, radii, tint)
+	}
+}
+
 const glassPad = 1
 
 // 测试开关：无 GPU 时 glassShader 在 CPU 上逐像素解释执行且多次采样背景、帧耗极高，平时走 paintGlassCheap。
 var glassShaderOnCPU = false
 
 // 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
-func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, on ui.Color, amount float32) {
-	l := glassLookFor(p.Theme().Dark)
-	// glass.Effect 无整体透明度参数，淡出时将各效果参数线性收敛至恒等变换
-	l.Dense, l.Hair, l.Blur, l.Edge = l.Dense*amount, l.Hair*amount, l.Blur*amount, l.Edge*amount
-	l.Sat, l.Bri = lerp(1, l.Sat, amount), lerp(1, l.Bri, amount)
+func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on ui.Color) {
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
 	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
@@ -148,11 +153,40 @@ func glassDefaults(dark bool) glassTuning {
 	return glassTuning{Tint: 1, Thin: 0.5, Dense: 0.8, Blur: 2, Sat: 1.6, Bri: 1.06, Rim: 30, Edge: 1.3, Dispersion: 0.03, Hair: 0.11}
 }
 
+// 磨砂不吃用户调参：只铺底色加重模糊，没有折射、色散和内侧细线。
+// 液态玻璃在深色底上靠折射边和细线勾出轮廓，磨砂没有，故深色底色提亮到能和页面分开。
+func frostTuning(dark bool) glassTuning {
+	v := glassDefaults(dark)
+	v.Rim, v.Edge, v.Dispersion, v.Hair = 0, 0, 0, 0
+	v.Sat, v.Bri, v.Blur = 1.2, 1, 12
+	if dark {
+		// 无 GPU 的降级画法不按背后亮度补底色，Dense 要够白底上浅色字的 4.5:1
+		v.Tint, v.Dense = 0.2, 0.72
+	}
+	return v
+}
+
+// 导航与浮层玻璃的材质，顺序同 glassStyles。
+type glassStyle uint8
+
+const (
+	glassLiquid glassStyle = iota
+	glassMygo              // mygo 自带的 glass.Glass
+	glassFrost
+	glassSolid
+)
+
 // [0] 浅色、[1] 深色；glassRev 递增以触发未重建元素的材质重绘。
 var (
-	glassTuned = [2]glassTuning{glassDefaults(false), glassDefaults(true)}
-	glassRev   int
+	glassTuned    = [2]glassTuning{glassDefaults(false), glassDefaults(true)}
+	glassStyleNow glassStyle
+	glassRev      int
 )
+
+func setGlassStyle(s glassStyle) {
+	glassStyleNow = s
+	glassRev++
+}
 
 func setGlassTuning(dark bool, v glassTuning) {
 	glassTuned[b2i(dark)] = v
@@ -172,11 +206,15 @@ type glassLook struct {
 	ink     [3]float32 // 固定字色，用于计算 4.5:1 保底底色下限
 }
 
-func glassLookFor(dark bool) glassLook {
-	if dark {
-		return glassLook{glassTuned[1], 0.28, [3]float32{245, 245, 247}}
+func glassLookFor(dark bool, s glassStyle) glassLook {
+	v := glassTuned[b2i(dark)]
+	if s == glassFrost {
+		v = frostTuning(dark)
 	}
-	return glassLook{glassTuned[0], 0.12, [3]float32{29, 29, 31}}
+	if dark {
+		return glassLook{v, 0.28, [3]float32{245, 245, 247}}
+	}
+	return glassLook{v, 0.12, [3]float32{29, 29, 31}}
 }
 
 // 边缘折射参考 lumno lens.js；短边不足 lensMin 时无平坦中心区，不做折射弯曲。
@@ -201,8 +239,7 @@ type glassShape struct {
 	merge      float32
 }
 
-func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui.Color, amount float32) {
-	l := glassLookFor(p.Theme().Dark)
+func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32, on ui.Color) {
 	hairK := 1 + 0.5*hover
 	bri := l.Bri + 0.02*hover
 	hair := l.Hair
@@ -243,7 +280,6 @@ func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui
 			"Ink":          inkTarget(l.ink),
 			"Lines":        []float32{min(hair*hairK, 1), l.outline},
 			"OnTint":       onTint[:],
-			"Amount":       amount,
 		},
 		BackdropBlur: l.Blur,
 	})
@@ -296,7 +332,6 @@ var Density vec2
 var Ink vec2
 var Lines vec2
 var OnTint vec4
-var Amount float
 
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
@@ -519,7 +554,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	a := clamp(0.5-d*ps, 0.0, 1.0)
 	ring := clamp(0.5-(d-0.5)*ps, 0.0, 1.0) - a
 	if a <= 0.0 {
-		return vec4(0, 0, 0, Lines.y*ring) * Amount
+		return vec4(0, 0, 0, Lines.y*ring)
 	}
 	t := max(-d, 0.0)
 	ad := adapt()
@@ -541,7 +576,6 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	c = mix(c, Tint, tintA)
 	c = mix(c, OnTint.rgb, OnTint.a)
 	c = mix(c, vec3(1), Lines.x*clamp(0.5-(t-0.5)*ps, 0.0, 1.0))
-	// 预乘输出整体乘 Amount 以线性淡入淡出
-	return (vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)) * Amount
+	return vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)
 }
 `)

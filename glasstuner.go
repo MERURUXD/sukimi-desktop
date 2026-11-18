@@ -36,6 +36,16 @@ func applyGlassConfig(cfg *config) {
 		}
 		setGlassTuning(dark, v)
 	}
+	setGlassStyle(cfg.glassStyle())
+}
+
+func glassStyleOptions(m locales.Messages) []option {
+	return []option{
+		{"liquid", m.SettingsGlassStyleLiquid()},
+		{"mygo", m.SettingsGlassStyleStandard()},
+		{"frost", m.SettingsGlassStyleFrost()},
+		{"solid", m.SettingsGlassStyleSolid()},
+	}
 }
 
 func glassSaved(cfg *config, dark bool) **glassTuning {
@@ -55,6 +65,16 @@ func (a *app) glassSettings(c *ui.Context) {
 	}
 	tuned := *glassSaved(a.cfg, dark) != nil
 	sectionHead(c, m.SettingsGlass(), "", nil).Margin(30, 0, 6, 0)
+	style := a.cfg.glassStyle()
+	a.settingPick(c, "settings-glass-style", m.SettingsGlassStyle(), m.SettingsGlassStyleHint(), pairs(glassStyleOptions(m)), glassStyles[style].value, false, func(v string) {
+		a.cfg.GlassStyle = v
+		setGlassStyle(a.cfg.glassStyle())
+		a.saveConfig()
+	})
+	// 其余材质不读这套参数
+	if style != glassLiquid {
+		return
+	}
 	state := m.SettingsGlassDefault()
 	if tuned {
 		state = m.SettingsGlassTuned()
