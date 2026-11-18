@@ -32,17 +32,17 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	if !p.Accelerated() && !glassShaderOnCPU {
 		// 无 GPU 时与 navGlass 一致走 paintGlassCheap，两块分开画不粘连
 		at := func(rc ui.Rect) ui.Rect { return ui.Rect{X: box.X + rc.X, Y: box.Y + rc.Y, W: rc.W, H: rc.H} }
-		paintGlassCheap(p, at(g.platter), [4]float32{r, r, r, r}, g.hover, ui.Color{}, 1)
+		paintGlassCheap(p, at(g.platter), [4]float32{r, r, r, r}, g.hover, ui.Color{})
 		if g.drop.W > 0 && g.drop.H > 0 {
 			dr := g.dropR
-			paintGlassCheap(p, at(g.drop), [4]float32{dr, dr, dr, dr}, g.hover, ui.Color{}, 1)
+			paintGlassCheap(p, at(g.drop), [4]float32{dr, dr, dr, dr}, g.hover, ui.Color{})
 		}
 		return
 	}
 	paintGlass(p, box, glassShape{
 		platter: g.platter, radii: [4]float32{r, r, r, r},
 		drop: g.drop, dropRadius: g.dropR, merge: g.merge,
-	}, g.hover, ui.Color{}, 1)
+	}, g.hover, ui.Color{})
 }
 
 // 返回包住两块的局部包围盒，额外预留 smin 外鼓余量（merge/4）与外侧暗线（glassPad）。

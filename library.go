@@ -851,18 +851,20 @@ func stickyBar(c *ui.Context, stuck bool, y, rightMin float32, left func(k float
 		if stuck {
 			g.DragWindow()
 		}
-		if k > 0 {
-			// 仅淡入/淡出玻璃材质本身，不连带改变内部控件不透明度
-			g.Material(liquid{gone: 1 - k})
-		}
-		return g.Children(kids)
+		return g.Children(func() {
+			// 玻璃单独做一层垫底淡入，不连带内部控件；没吸住时也建出来（透明度 0 不画），元素树才不变
+			navGlass(ui.Box(c).Absolute().Top(-1).Left(-1).Right(-1).Bottom(-1).Radius(capsR).ZIndex(-1).PassThrough()).Opacity(k)
+			kids()
+		})
 	}
+	// 只裁左右以保留上下悬停膨胀空间；左右各外放 1 DIP，留住玻璃画在盒子外的暗线
+	clipSides := func(e ui.Element) ui.Element { return e.ClipInset(-barH, -1, -barH, -1, 0) }
 	bar.Children(func() {
-		// 窗口窄时优先让右侧收缩到底，再裁剪左侧；需同时设 MinWidth 与 ClipX 才能触发内部收缩，且只裁左右以保留上下悬停膨胀空间。
-		group("left", func() { left(k) }).Shrink(1).MinWidth(0).ClipX()
+		// 窗口窄时优先让右侧收缩到底，再裁剪左侧；MinWidth 让组能比内容窄
+		clipSides(group("left", func() { left(k) }).Shrink(1).MinWidth(0))
 		ui.Box(c).Grow(1).PassThrough()
 		if r := group("right", right); rightMin > 0 {
-			r.Shrink(1000).MinWidth(rightMin).ClipX()
+			clipSides(r.Shrink(1000).MinWidth(rightMin))
 		} else {
 			r.Shrink(0)
 		}

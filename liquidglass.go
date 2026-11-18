@@ -17,8 +17,7 @@ type liquid struct {
 	tint        ui.Color
 	interactive bool
 	grow, hover float32
-	gone        float32 // 淡出进度（0 整块，1 消失），用于吸顶条过渡
-	rev         int     // 关联 glassRev，调参后触发材质重绘
+	rev         int // 关联 glassRev，调参后触发材质重绘
 }
 
 type liquidPressKey struct{}
@@ -60,18 +59,17 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 		if g.tint.A > 0 {
 			c = c.Mix(g.tint, float32(g.tint.A)/255*0.88)
 		}
-		c.A = uint8(float32(c.A) * (1 - g.gone))
 		p.FillRadii(box, radii, c)
 		return
 	}
 	if !p.Accelerated() && !glassShaderOnCPU {
-		paintGlassCheap(p, box, radii, g.hover, g.tint, 1-g.gone)
+		paintGlassCheap(p, box, radii, g.hover, g.tint)
 		return
 	}
 	// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
 	area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
 	shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
-	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint, 1-g.gone)
+	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint)
 }
 
 func (g liquid) String() string {
@@ -91,11 +89,8 @@ const glassPad = 1
 var glassShaderOnCPU = false
 
 // 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
-func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, on ui.Color, amount float32) {
+func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, on ui.Color) {
 	l := glassLookFor(p.Theme().Dark)
-	// glass.Effect 无整体透明度参数，淡出时将各效果参数线性收敛至恒等变换
-	l.Dense, l.Hair, l.Blur, l.Edge = l.Dense*amount, l.Hair*amount, l.Blur*amount, l.Edge*amount
-	l.Sat, l.Bri = lerp(1, l.Sat, amount), lerp(1, l.Bri, amount)
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
 	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
@@ -201,7 +196,7 @@ type glassShape struct {
 	merge      float32
 }
 
-func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui.Color, amount float32) {
+func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui.Color) {
 	l := glassLookFor(p.Theme().Dark)
 	hairK := 1 + 0.5*hover
 	bri := l.Bri + 0.02*hover
@@ -243,7 +238,6 @@ func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui
 			"Ink":          inkTarget(l.ink),
 			"Lines":        []float32{min(hair*hairK, 1), l.outline},
 			"OnTint":       onTint[:],
-			"Amount":       amount,
 		},
 		BackdropBlur: l.Blur,
 	})
@@ -296,7 +290,6 @@ var Density vec2
 var Ink vec2
 var Lines vec2
 var OnTint vec4
-var Amount float
 
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
@@ -519,7 +512,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	a := clamp(0.5-d*ps, 0.0, 1.0)
 	ring := clamp(0.5-(d-0.5)*ps, 0.0, 1.0) - a
 	if a <= 0.0 {
-		return vec4(0, 0, 0, Lines.y*ring) * Amount
+		return vec4(0, 0, 0, Lines.y*ring)
 	}
 	t := max(-d, 0.0)
 	ad := adapt()
@@ -541,7 +534,6 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	c = mix(c, Tint, tintA)
 	c = mix(c, OnTint.rgb, OnTint.a)
 	c = mix(c, vec3(1), Lines.x*clamp(0.5-(t-0.5)*ps, 0.0, 1.0))
-	// 预乘输出整体乘 Amount 以线性淡入淡出
-	return (vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)) * Amount
+	return vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)
 }
 `)
