@@ -64,6 +64,7 @@ type config struct {
 	OfflineLocked bool         `json:"offlineLocked,omitempty"`
 	GlassLight    *glassTuning `json:"glassLight,omitempty"`
 	GlassDark     *glassTuning `json:"glassDark,omitempty"`
+	GlassStyle    string       `json:"glassStyle,omitempty"`
 	// 读取时经 home.Normalize 兼容旧值与坏值
 	Home home.Layout `json:"home,omitzero"`
 }
@@ -75,10 +76,16 @@ var (
 	readingModes = []option{{value: "rtl"}, {value: "ltr"}, {value: "strip"}}
 	appearances  = []option{{value: "system"}, {value: "light"}, {value: "dark"}}
 	closeActions = []option{{value: "tray"}, {value: "quit"}}
+	// 下标即 glassStyle
+	glassStyles = []option{{value: "liquid"}, {value: "mygo"}, {value: "frost"}, {value: "solid"}}
 )
 
 func (c *config) reading() string {
 	return readingModes[pick(readingModes, c.Reading)].value
+}
+
+func (c *config) glassStyle() glassStyle {
+	return glassStyle(pick(glassStyles, c.GlassStyle))
 }
 
 func (c *config) pagedDir() string {

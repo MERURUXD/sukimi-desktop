@@ -54,22 +54,25 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 			}
 		}
 	}
-	if p.Preferences().ReduceTransparency {
+	style := glassStyleNow
+	switch {
+	case style == glassSolid || p.Preferences().ReduceTransparency:
 		c := p.Theme().Surface
 		if g.tint.A > 0 {
 			c = c.Mix(g.tint, float32(g.tint.A)/255*0.88)
 		}
 		p.FillRadii(box, radii, c)
-		return
+	case style == glassMygo:
+		// 不传 Interactive：按下外扩上面已做；悬停高亮边随之没有
+		glass.Glass{Tint: g.tint}.PaintMaterial(p, box, radii)
+	case !p.Accelerated() && !glassShaderOnCPU:
+		paintGlassCheap(p, box, radii, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
+	default:
+		// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
+		area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
+		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
+		paintGlass(p, area, glassShape{platter: shape, radii: radii}, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
 	}
-	if !p.Accelerated() && !glassShaderOnCPU {
-		paintGlassCheap(p, box, radii, g.hover, g.tint)
-		return
-	}
-	// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
-	area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
-	shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
-	paintGlass(p, area, glassShape{platter: shape, radii: radii}, g.hover, g.tint)
 }
 
 func (g liquid) String() string {
@@ -89,8 +92,7 @@ const glassPad = 1
 var glassShaderOnCPU = false
 
 // 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
-func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, on ui.Color) {
-	l := glassLookFor(p.Theme().Dark)
+func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on ui.Color) {
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
 	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
@@ -143,11 +145,39 @@ func glassDefaults(dark bool) glassTuning {
 	return glassTuning{Tint: 1, Thin: 0.5, Dense: 0.8, Blur: 2, Sat: 1.6, Bri: 1.06, Rim: 30, Edge: 1.3, Dispersion: 0.03, Hair: 0.11}
 }
 
+// 磨砂不吃用户调参：只铺底色加重模糊，没有折射、色散和内侧细线。
+// 液态玻璃在深色底上靠折射边和细线勾出轮廓，磨砂没有，故深色底色提亮到能和页面分开。
+func frostTuning(dark bool) glassTuning {
+	v := glassDefaults(dark)
+	v.Rim, v.Edge, v.Dispersion, v.Hair = 0, 0, 0, 0
+	v.Sat, v.Bri, v.Blur = 1.2, 1, 12
+	if dark {
+		v.Tint = 0.2
+	}
+	return v
+}
+
+// 导航与浮层玻璃的材质，顺序同 glassStyles。
+type glassStyle uint8
+
+const (
+	glassLiquid glassStyle = iota
+	glassMygo              // mygo 自带的 glass.Glass
+	glassFrost
+	glassSolid
+)
+
 // [0] 浅色、[1] 深色；glassRev 递增以触发未重建元素的材质重绘。
 var (
-	glassTuned = [2]glassTuning{glassDefaults(false), glassDefaults(true)}
-	glassRev   int
+	glassTuned    = [2]glassTuning{glassDefaults(false), glassDefaults(true)}
+	glassStyleNow glassStyle
+	glassRev      int
 )
+
+func setGlassStyle(s glassStyle) {
+	glassStyleNow = s
+	glassRev++
+}
 
 func setGlassTuning(dark bool, v glassTuning) {
 	glassTuned[b2i(dark)] = v
@@ -167,11 +197,15 @@ type glassLook struct {
 	ink     [3]float32 // 固定字色，用于计算 4.5:1 保底底色下限
 }
 
-func glassLookFor(dark bool) glassLook {
-	if dark {
-		return glassLook{glassTuned[1], 0.28, [3]float32{245, 245, 247}}
+func glassLookFor(dark bool, s glassStyle) glassLook {
+	v := glassTuned[b2i(dark)]
+	if s == glassFrost {
+		v = frostTuning(dark)
 	}
-	return glassLook{glassTuned[0], 0.12, [3]float32{29, 29, 31}}
+	if dark {
+		return glassLook{v, 0.28, [3]float32{245, 245, 247}}
+	}
+	return glassLook{v, 0.12, [3]float32{29, 29, 31}}
 }
 
 // 边缘折射参考 lumno lens.js；短边不足 lensMin 时无平坦中心区，不做折射弯曲。
@@ -196,8 +230,7 @@ type glassShape struct {
 	merge      float32
 }
 
-func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, hover float32, on ui.Color) {
-	l := glassLookFor(p.Theme().Dark)
+func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32, on ui.Color) {
 	hairK := 1 + 0.5*hover
 	bri := l.Bri + 0.02*hover
 	hair := l.Hair

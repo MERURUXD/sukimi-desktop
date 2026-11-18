@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,30 +20,31 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	if box.W <= 0 || box.H <= 0 || g.platter.W <= 0 || g.platter.H <= 0 {
 		return
 	}
-	if p.Preferences().ReduceTransparency {
-		c := p.Theme().Surface
+	// 除着色器外的画法都不会粘连，面板和水滴分开画
+	apart := func(paint func(r ui.Rect, radii [4]float32)) {
 		at := func(r ui.Rect) ui.Rect { return ui.Rect{X: box.X + r.X, Y: box.Y + r.Y, W: r.W, H: r.H} }
-		p.FillRadii(at(g.platter), [4]float32{g.platterR, g.platterR, g.platterR, g.platterR}, c)
+		paint(at(g.platter), [4]float32{g.platterR, g.platterR, g.platterR, g.platterR})
 		if g.drop.W > 0 && g.drop.H > 0 {
-			p.FillRadii(at(g.drop), [4]float32{g.dropR, g.dropR, g.dropR, g.dropR}, c)
+			paint(at(g.drop), [4]float32{g.dropR, g.dropR, g.dropR, g.dropR})
 		}
-		return
 	}
-	r := g.platterR
-	if !p.Accelerated() && !glassShaderOnCPU {
-		// 无 GPU 时与 navGlass 一致走 paintGlassCheap，两块分开画不粘连
-		at := func(rc ui.Rect) ui.Rect { return ui.Rect{X: box.X + rc.X, Y: box.Y + rc.Y, W: rc.W, H: rc.H} }
-		paintGlassCheap(p, at(g.platter), [4]float32{r, r, r, r}, g.hover, ui.Color{})
-		if g.drop.W > 0 && g.drop.H > 0 {
-			dr := g.dropR
-			paintGlassCheap(p, at(g.drop), [4]float32{dr, dr, dr, dr}, g.hover, ui.Color{})
-		}
-		return
+	style := glassStyleNow
+	switch {
+	case style == glassSolid || p.Preferences().ReduceTransparency:
+		c := p.Theme().Surface
+		apart(func(r ui.Rect, radii [4]float32) { p.FillRadii(r, radii, c) })
+	case style == glassMygo:
+		apart(func(r ui.Rect, radii [4]float32) { glass.Glass{}.PaintMaterial(p, r, radii) })
+	case !p.Accelerated() && !glassShaderOnCPU:
+		l := glassLookFor(p.Theme().Dark, style)
+		apart(func(r ui.Rect, radii [4]float32) { paintGlassCheap(p, r, radii, l, g.hover, ui.Color{}) })
+	default:
+		r := g.platterR
+		paintGlass(p, box, glassShape{
+			platter: g.platter, radii: [4]float32{r, r, r, r},
+			drop: g.drop, dropRadius: g.dropR, merge: g.merge,
+		}, glassLookFor(p.Theme().Dark, style), g.hover, ui.Color{})
 	}
-	paintGlass(p, box, glassShape{
-		platter: g.platter, radii: [4]float32{r, r, r, r},
-		drop: g.drop, dropRadius: g.dropR, merge: g.merge,
-	}, g.hover, ui.Color{})
 }
 
 // 返回包住两块的局部包围盒，额外预留 smin 外鼓余量（merge/4）与外侧暗线（glassPad）。

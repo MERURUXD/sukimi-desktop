@@ -15187,6 +15187,66 @@ func (msgs Messages) SettingsGlassSaturationHint() string {
 	return Catalog.Format(msgs.locale, "settingsGlassSaturationHint", nil)
 }
 
+// SettingsGlassStyle says "材质"
+// in the language the app shows.
+func SettingsGlassStyle() string { return In(i18n.Locale()).SettingsGlassStyle() }
+
+// SettingsGlassStyle says "材质"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyle() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyle", nil)
+}
+
+// SettingsGlassStyleFrost says "磨砂"
+// in the language the app shows.
+func SettingsGlassStyleFrost() string { return In(i18n.Locale()).SettingsGlassStyleFrost() }
+
+// SettingsGlassStyleFrost says "磨砂"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyleFrost() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyleFrost", nil)
+}
+
+// SettingsGlassStyleHint says "侧栏、顶栏和弹出面板用的材质"
+// in the language the app shows.
+func SettingsGlassStyleHint() string { return In(i18n.Locale()).SettingsGlassStyleHint() }
+
+// SettingsGlassStyleHint says "侧栏、顶栏和弹出面板用的材质"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyleHint() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyleHint", nil)
+}
+
+// SettingsGlassStyleLiquid says "液态玻璃"
+// in the language the app shows.
+func SettingsGlassStyleLiquid() string { return In(i18n.Locale()).SettingsGlassStyleLiquid() }
+
+// SettingsGlassStyleLiquid says "液态玻璃"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyleLiquid() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyleLiquid", nil)
+}
+
+// SettingsGlassStyleSolid says "实底"
+// in the language the app shows.
+func SettingsGlassStyleSolid() string { return In(i18n.Locale()).SettingsGlassStyleSolid() }
+
+// SettingsGlassStyleSolid says "实底"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyleSolid() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyleSolid", nil)
+}
+
+// SettingsGlassStyleStandard says "标准玻璃"
+// in the language the app shows.
+func SettingsGlassStyleStandard() string { return In(i18n.Locale()).SettingsGlassStyleStandard() }
+
+// SettingsGlassStyleStandard says "标准玻璃"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassStyleStandard() string {
+	return Catalog.Format(msgs.locale, "settingsGlassStyleStandard", nil)
+}
+
 // SettingsGlassTint says "底色灰度"
 // in the language the app shows.
 func SettingsGlassTint() string { return In(i18n.Locale()).SettingsGlassTint() }

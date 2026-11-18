@@ -53,11 +53,11 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
-	light := inkTarget(glassLookFor(false).ink)[0]
+	light := inkTarget(glassLookFor(false, glassLiquid).ink)[0]
 	if g := grayOf(pixelAt(renderGlass(false, flatBack(ui.RGB(0, 0, 0)), liquid{}, box), 200, 140)); g < light-0.02 {
 		t.Errorf("浅色玻璃压在黑底上只有 %.3f，深色字要底下至少 %.3f", g, light)
 	}
-	dark := inkTarget(glassLookFor(true).ink)[0]
+	dark := inkTarget(glassLookFor(true, glassLiquid).ink)[0]
 	if g := grayOf(pixelAt(renderGlass(true, flatBack(ui.RGB(255, 255, 255)), liquid{}, box), 200, 140)); g > dark+0.02 {
 		t.Errorf("深色玻璃压在白底上还有 %.3f，浅色字要底下至多 %.3f", g, dark)
 	}
@@ -67,7 +67,7 @@ func TestGlassTintFollowsBackdrop(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
-	target := inkTarget(glassLookFor(false).ink)[0]
+	target := inkTarget(glassLookFor(false, glassLiquid).ink)[0]
 	busy := renderGlass(false, func(c *ui.Context) {
 		ui.Row(c).Absolute().Left(0).Top(0).Size(400, 300).Children(func() {
 			for i := range 10 {
@@ -98,6 +98,69 @@ func TestGlassOnTint(t *testing.T) {
 	on := pixelAt(renderGlass(false, stripeBack, liquid{tint: glassOnTint(th)}, box), 100, 58)
 	if plain == on {
 		t.Errorf("选中前后一样：%v", on)
+	}
+}
+
+var glassStyleNames = map[glassStyle]string{glassLiquid: "液态玻璃", glassMygo: "标准玻璃", glassFrost: "磨砂", glassSolid: "实底"}
+
+func useGlassStyle(t *testing.T, s glassStyle) {
+	setGlassStyle(s)
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
+}
+
+func colorGap(a, b color.RGBA) int {
+	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
+	return max(d(a.R, b.R), d(a.G, b.G), d(a.B, b.B))
+}
+
+func TestGlassSolidIsSurface(t *testing.T) {
+	useGlassStyle(t, glassSolid)
+	box := ui.Rect{X: 40, Y: 40, W: 160, H: 100}
+	backs := map[string]func(c *ui.Context){"黑底": flatBack(ui.RGB(0, 0, 0)), "白底": flatBack(ui.RGB(255, 255, 255)), "条纹": stripeBack}
+	for _, dark := range []bool{false, true} {
+		th := ui.LightTheme()
+		if dark {
+			th = ui.DarkTheme()
+		}
+		s := th.Surface
+		want := color.RGBA{s.R, s.G, s.B, 255}
+		for name, back := range backs {
+			if got := pixelAt(renderGlass(dark, back, liquid{}, box), 120, 90); got != want {
+				t.Errorf("深色 %v，%s：实底画成 %v，应是界面底色 %v", dark, name, got, want)
+			}
+		}
+	}
+}
+
+// 标准玻璃和磨砂铺在页面底色上中间就要看得出来，各材质选中的按钮也要和没选中的分得开。
+func TestGlassStylesStandOut(t *testing.T) {
+	heavyTest(t)
+	saved := glassShaderOnCPU
+	t.Cleanup(func() { glassShaderOnCPU = saved; applyGlassConfig(&config{}) })
+	box := ui.Rect{X: 40, Y: 40, W: 160, H: 100}
+	for _, shader := range []bool{false, true} {
+		glassShaderOnCPU = shader
+		for s, name := range glassStyleNames {
+			setGlassStyle(s)
+			for _, dark := range []bool{false, true} {
+				th := lightTheme
+				if dark {
+					th = darkTheme
+				}
+				page := th.Background
+				back := flatBack(page)
+				plain := pixelAt(renderGlass(dark, back, liquid{}, box), 120, 90)
+				on := pixelAt(renderGlass(dark, back, liquid{tint: glassOnTint(th)}, box), 120, 90)
+				bg := color.RGBA{page.R, page.G, page.B, 255}
+				// 液态玻璃靠折射边和细线勾轮廓，中间本就接近页面底色；实底是界面底色，另有测试
+				if g := colorGap(plain, bg); (s == glassMygo || s == glassFrost) && g < 8 {
+					t.Errorf("着色器 %v，%s，深色 %v：玻璃 %v 和页面底色 %v 只差 %d", shader, name, dark, plain, bg, g)
+				}
+				if g := colorGap(on, plain); g < 6 {
+					t.Errorf("着色器 %v，%s，深色 %v：选中 %v 和没选中 %v 只差 %d", shader, name, dark, on, plain, g)
+				}
+			}
+		}
 	}
 }
 
@@ -177,5 +240,37 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	h.tt.Frame()
 	if glassTuned[0] != glassDefaults(false) || h.a.cfg.GlassLight != nil {
 		t.Errorf("恢复默认后：%+v，存的 %+v", glassTuned[0], h.a.cfg.GlassLight)
+	}
+}
+
+func TestGlassStyleSettingSaves(t *testing.T) {
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings("外观")
+	if !h.tt.HasText("玻璃参数") {
+		t.Fatal("液态玻璃时没有玻璃参数一行")
+	}
+	scrollInto(h, "材质")
+	pickMenu(h, "材质：液态玻璃", "磨砂")
+	if glassStyleNow != glassFrost {
+		t.Fatalf("选了磨砂，现在的材质是 %v", glassStyleNow)
+	}
+	if h.tt.HasText("玻璃参数") {
+		t.Error("磨砂不读调参，玻璃参数一行不该显示")
+	}
+	reloaded := savedConfig(h)
+	if reloaded.glassStyle() != glassFrost {
+		t.Fatalf("没存下：%q", reloaded.GlassStyle)
+	}
+	applyGlassConfig(&config{})
+	applyGlassConfig(reloaded)
+	if glassStyleNow != glassFrost {
+		t.Errorf("重新读配置后材质是 %v", glassStyleNow)
+	}
+	pickMenu(h, "材质：磨砂", "液态玻璃")
+	if glassStyleNow != glassLiquid || !h.tt.HasText("玻璃参数") {
+		t.Errorf("切回液态玻璃后材质 %v，玻璃参数一行显示 %v", glassStyleNow, h.tt.HasText("玻璃参数"))
 	}
 }

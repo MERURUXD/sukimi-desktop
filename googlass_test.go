@@ -13,6 +13,7 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 	fullGlass(t)
 	stripes := []ui.Color{ui.RGB(230, 60, 60), ui.RGB(30, 30, 30), ui.RGB(60, 120, 230), ui.RGB(250, 250, 250)}
 	panel := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
 	render := func(dark, goo bool) *image.RGBA {
 		tt := ui.NewTesterWith(func(c *ui.Context) {
 			th := c.Theme()
@@ -43,14 +44,16 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 		"上边": {200, 41},
 		"外面": {200, 250},
 	}
-	for _, dark := range []bool{false, true} {
-		want, got := render(dark, false), render(dark, true)
-		k := want.Bounds().Dx() / 400
-		for name, p := range points {
-			a, b := want.RGBAAt(p.X*k, p.Y*k), got.RGBAAt(p.X*k, p.Y*k)
-			d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
-			if d(a.R, b.R) > 3 || d(a.G, b.G) > 3 || d(a.B, b.B) > 3 {
-				t.Errorf("深色 %v，%s：面板玻璃 %v，粘连玻璃 %v", dark, name, a, b)
+	for s, style := range glassStyleNames {
+		setGlassStyle(s)
+		for _, dark := range []bool{false, true} {
+			want, got := render(dark, false), render(dark, true)
+			k := want.Bounds().Dx() / 400
+			for name, p := range points {
+				a, b := want.RGBAAt(p.X*k, p.Y*k), got.RGBAAt(p.X*k, p.Y*k)
+				if colorGap(a, b) > 3 {
+					t.Errorf("%s，深色 %v，%s：面板玻璃 %v，粘连玻璃 %v", style, dark, name, a, b)
+				}
 			}
 		}
 	}
