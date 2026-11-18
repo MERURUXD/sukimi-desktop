@@ -153,9 +153,27 @@ func TestDeleteRemovesFilesOutsideLock(t *testing.T) {
 	}
 }
 
-// 删到一半退出留下的回收目录，下次打开时清掉。
+// 锁外删文件失败也要报出来：没腾出空间不能当作删好了。
+func TestDeleteReportsRemovalFailure(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "a")
+	saveChapter(t, s, 7, 72, "b")
+	s.Record(Progress{Chapter: 71, Read: true, At: 1}, false)
+	fail := errors.New("虚构的删除失败")
+	removeDir = func(string) error { return fail }
+	t.Cleanup(func() { removeDir = os.RemoveAll })
+	if err := s.Delete(72); !errors.Is(err, fail) {
+		t.Fatalf("删除失败没报出来：%v", err)
+	}
+	if s.Trim(0, 0) {
+		t.Fatal("文件没删掉，Trim 却说腾够了")
+	}
+}
+
+// 删到一半退出留下的回收目录，下次打开时清掉；保存位置名里带通配符也照样清。
 func TestOpenSweepsLeftoverTrash(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "[虚构漫画]")
 	s := open(t, root)
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 71, "a")
