@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -35,11 +37,11 @@ type page struct {
 func (p page) key(d *detail) any { return [2]int{d.chapters[p.ch].id, p.num} }
 
 type reader struct {
-	cfg   *config
-	d     *detail
-	mode  string
-	pages []page
-	index int
+	cfg    *config
+	d      *detail
+	layout // 阅读方式、方向、拼版、缩放：打开时取全局默认，按作品记住时盖上作品的设置
+	pages  []page
+	index  int
 	// ch -> join* 方式；在途请求收到更急的接法时升级覆盖，避免重复请求。
 	fetching      map[int]int
 	notice        string
@@ -57,7 +59,6 @@ type reader struct {
 	reloading  bool
 	reloads    int
 
-	fit     string // 分页的适配方式
 	preload int
 	look    pageLook // 当前的页面处理设置
 	pin     []int    // 双页时钉住的一屏，见 spreads.go
@@ -120,8 +121,8 @@ func (a *app) newReader(d *detail) *reader {
 	if d.user == nil && a.session != nil {
 		a.loadBookmarkUser(d)
 	}
-	mode := a.cfg.reading()
-	r := &reader{cfg: a.cfg, d: d, mode: mode, fit: a.cfg.readerFit(), preload: a.cfg.readerPreload(), look: a.cfg.look(mode == "strip"),
+	l := a.readerLayout(d)
+	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
 		fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
 	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
@@ -139,10 +140,30 @@ func (a *app) openChapter(d *detail, i int, from string) {
 	ch := d.chapters[i]
 	a.readerRequest++
 	request := a.readerRequest
-	load, ctx := a.pageLoader(), a.sessionCtx
+	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
+	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
+	inFlight, stamp := a.metaWrites.pending(d.m.id), a.metaWrites.seq
 	a.busy, a.message = true, ""
 	a.later(func() func() {
+		// 和页面列表一起取，进了阅读器就不会读到一半换模式
+		type metaResult struct {
+			meta map[string]string
+			err  error
+		}
+		got := make(chan metaResult, 1)
+		go func() {
+			m, err := loadMeta()
+			got <- metaResult{m, err}
+		}()
 		paths, err := load(ctx, ch.id)
+		// 页面列表到了只再等一小会儿：存在本机的话不用网络就能读，服务端连不上时不能卡到请求超时
+		var mr metaResult
+		select {
+		case mr = <-got:
+		case <-time.After(readerMetaWait):
+			mr.err = errors.New("等太久")
+		}
+		meta, metaErr := mr.meta, mr.err
 		return func() {
 			if request != a.readerRequest {
 				return
@@ -151,6 +172,13 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			if err != nil {
 				a.message = err.Error()
 				return
+			}
+			if metaErr != nil {
+				log.Printf("作品的阅读设置没取到，沿用记着的：%v", metaErr)
+			} else if meta != nil {
+				maps.Copy(meta, inFlight)
+				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
+				d.readerMeta = meta
 			}
 			ch = d.chapters[i]
 			r := a.newReader(d)
@@ -427,7 +455,7 @@ func (r *reader) maySplit() bool {
 		return false
 	}
 	if r.mode == "strip" {
-		return r.cfg.ReaderGap
+		return r.gap
 	}
 	return !r.double()
 }
@@ -439,12 +467,12 @@ func (r *reader) halved() bool { return r.mode != "strip" && r.splits(r.index) }
 func (a *app) firstHalfLeft() bool {
 	dir := a.reader.mode
 	if dir == "strip" {
-		dir = a.cfg.pagedDir()
+		dir = a.reader.dir
 	}
 	return dir != "rtl"
 }
 
-func (r *reader) double() bool { return r.mode != "strip" && r.cfg.ReaderDouble }
+func (r *reader) double() bool { return r.mode != "strip" && r.twoUp }
 
 // spread 是当前显示的一屏（单页时只有当前页）。
 func (r *reader) spread() []int {
@@ -485,16 +513,21 @@ func (a *app) setMode(mode string) {
 	if mode == r.mode {
 		return
 	}
-	a.cfg.setReading(mode)
-	r.mode, r.half = mode, 0
-	a.saveConfig()
+	before := r.layout
+	r.mode = mode
+	if mode != "strip" {
+		r.dir = mode
+	}
+	a.keepLayout(before)
+	a.reflow()
+}
+
+// reflow 在阅读方式变了之后按新的排一遍，停在当前页
+func (a *app) reflow() {
+	r := a.reader
 	a.trimAhead()
 	a.syncLook()
-	a.resetZoom()
-	if mode == "strip" {
-		r.list.ScrollTo(r.index, ui.Start)
-	}
-	a.readerMoved()
+	a.show(r.index)
 }
 
 const endNotice = "这一话读完了，按 ] 进下一话"
@@ -876,7 +909,7 @@ func (a *app) stripView(c *ui.Context) {
 		w := float32(r.stripWidth)
 		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
 		row := ui.Column(c).AlignItems(ui.Center).HandleInput(a.stripInput)
-		if a.cfg.ReaderGap {
+		if r.gap {
 			row.Padding(8, 0) // 页间 16，同网页版纵向连续
 		}
 		// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算。
@@ -983,10 +1016,10 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 				a.pageBookmarkButton(c, r, p)
 			}
 			paged := r.mode != "strip"
-			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(a.cfg.pagedDir()) })
+			barIcon(c, "分页", iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
 			barIcon(c, "长条", iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
 			barDivider(c)
-			dir := a.cfg.pagedDir()
+			dir := r.dir
 			flip := "rtl"
 			if dir == "rtl" {
 				flip = "ltr"

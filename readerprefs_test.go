@@ -59,9 +59,10 @@ func TestFitWidthScrollsBeforeTurning(t *testing.T) {
 	h.tt.Key(0, ui.KeyZ)
 	h.tt.Frame()
 	r := h.a.reader
-	if r.fit != "width" || savedConfig(h).ReaderFit != "width" {
+	if r.fit != "width" {
 		t.Fatalf("Z 没换到适应宽度：%q", r.fit)
 	}
+	h.until("记进这部作品", func() bool { return h.fake.MangaMeta(2)["sukimi.reader.fit"] == "width" })
 	_, height := r.shownSize()
 	top := (height - r.viewH) / 2
 	if r.panY != top {

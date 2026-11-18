@@ -46,11 +46,11 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 					ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label("长条宽度").Grow(1)
 					ui.Textf(c, "宽度 %d%%", int(math.Round(r.stripWidth))).FontSize(fontSmall).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 				})
-				panelSwitch(c, "页间留缝", a.cfg.ReaderGap, a.setGap)
+				panelSwitch(c, "页间留缝", r.gap, a.setGap)
 			} else {
 				panelGroup(c, "拼版")
-				panelSwitch(c, "双页", a.cfg.ReaderDouble, a.setDouble)
-				if a.cfg.ReaderDouble {
+				panelSwitch(c, "双页", r.twoUp, a.setDouble)
+				if r.twoUp {
 					panelSwitch(c, "首页单独显示", a.cfg.offsetFirst(), a.setOffsetFirst)
 					panelHint(c, "跨页大图独占一屏；Shift + B 给页码大的那页加书签")
 				}
@@ -63,13 +63,24 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				panelHint(c, "Ctrl + 滚轮或双指捏合缩放；比窗口大时滚轮先移动画面，到头再翻页")
 			}
 
+			if a.session != nil {
+				panelGroup(c, "记住设置")
+				panelSwitch(c, "按作品记住阅读方式", a.cfg.rememberLayout(), a.setRemember)
+				if a.cfg.rememberLayout() {
+					panelSwitch(c, "只对这台电脑生效", a.cfg.ReaderPerDevice, a.setPerDevice)
+					panelHint(c, "阅读方式、方向、拼版和缩放按作品存在服务端，换设备也一样")
+				} else {
+					panelHint(c, "关着时这里改的是所有作品的默认")
+				}
+			}
+
 			panelGroup(c, "页面处理")
 			panelSwitch(c, "自动裁掉白边", a.cfg.ReaderCrop, a.setCrop)
 			panelSwitch(c, "宽页拆成两半", a.cfg.ReaderSplit, a.setSplit)
 			switch {
-			case strip && !a.cfg.ReaderGap:
+			case strip && !r.gap:
 				panelHint(c, "无缝长条不裁边也不拆页，免得条漫接缝错开")
-			case !strip && a.cfg.ReaderDouble && a.cfg.ReaderSplit:
+			case !strip && r.twoUp && a.cfg.ReaderSplit:
 				panelHint(c, "双页时跨页大图本来就独占一屏，不拆")
 			case a.cfg.ReaderSplit:
 				panelHint(c, "跨页大图按阅读方向分两次显示")

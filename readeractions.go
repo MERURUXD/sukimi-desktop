@@ -14,12 +14,44 @@ import (
 
 // 阅读器偏好的改动都即刻存盘；阅读器开着时同步到它身上。
 
+// 阅读方式、方向、拼版、缩放：阅读器开着时改这部作品的（见 keepLayout），设置页里改全局默认。
+
 func (a *app) setFit(fit string) {
-	a.cfg.ReaderFit = fit
+	r := a.reader
+	if r == nil {
+		a.cfg.ReaderFit = fit
+		a.saveConfig()
+		return
+	}
+	before := r.layout
+	r.fit = fit
+	a.keepLayout(before)
+	a.resetZoom()
+}
+
+// 改了记不记、按不按设备记，开着的阅读器换成新规则下的阅读方式：
+// 否则关掉记住后再改一项，会把这部作品的设置整个当成全局默认存下。
+// 中途打开记住时用这次会话记着的作品设置，下次打开再向服务端核对。
+func (a *app) setRemember(on bool) {
+	a.cfg.ReaderRemember = onOff(on)
 	a.saveConfig()
-	if r := a.reader; r != nil {
-		r.fit = fit
-		a.resetZoom()
+	a.relayout()
+}
+
+func (a *app) setPerDevice(on bool) {
+	a.cfg.ReaderPerDevice = on
+	a.saveConfig()
+	a.relayout()
+}
+
+func (a *app) relayout() {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	if l := a.readerLayout(r.d); l != r.layout {
+		r.layout = l
+		a.reflow()
 	}
 }
 
@@ -102,7 +134,7 @@ func (a *app) leaveFullScreen() {
 
 func (a *app) toggleMode() {
 	if a.reader.mode == "strip" {
-		a.setMode(a.cfg.pagedDir())
+		a.setMode(a.reader.dir)
 	} else {
 		a.setMode("strip")
 	}
@@ -269,11 +301,17 @@ func imageExt(data []byte) string {
 // 拼版、页面处理的设置。改了处理设置时已载入的页先照旧显示，后台按新设置重做，不再下载。
 
 func (a *app) setDouble(on bool) {
-	a.cfg.ReaderDouble = on
-	a.saveConfig()
-	if a.reader != nil {
-		a.show(a.reader.index)
+	r := a.reader
+	if r == nil {
+		a.cfg.ReaderDouble = on
+		a.saveConfig()
+		return
 	}
+	before := r.layout
+	r.twoUp = on
+	a.keepLayout(before)
+	a.syncLook()
+	a.show(r.index)
 }
 
 func (a *app) setOffsetFirst(on bool) {
@@ -293,8 +331,15 @@ func (a *app) setSplit(on bool) {
 }
 
 func (a *app) setGap(on bool) {
-	a.cfg.ReaderGap = on
-	a.saveConfig()
+	r := a.reader
+	if r == nil {
+		a.cfg.ReaderGap = on
+		a.saveConfig()
+		return
+	}
+	before := r.layout
+	r.gap = on
+	a.keepLayout(before)
 	a.syncLook()
 }
 
@@ -321,7 +366,7 @@ func (a *app) syncLook() {
 	if r == nil {
 		return
 	}
-	if look := a.cfg.look(r.mode == "strip"); look != r.look {
+	if look := a.cfg.look(r.mode == "strip" && !r.gap); look != r.look {
 		r.look = look
 		a.readerMoved()
 	}

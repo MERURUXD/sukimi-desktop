@@ -37,9 +37,10 @@ func (c *config) bright() int {
 }
 
 // 长条无缝时不裁边，免得条漫接缝错开（同网页版 Webtoon 模式）
-func (c *config) look(strip bool) pageLook {
+// look 是页面处理设置；seamless 为无缝长条，不裁边
+func (c *config) look(seamless bool) pageLook {
 	return pageLook{
-		crop:   c.ReaderCrop && (!strip || c.ReaderGap),
+		crop:   c.ReaderCrop && !seamless,
 		bright: c.bright(), warm: min(60, max(0, c.ReaderWarm)),
 		gray: c.ReaderGray, invert: c.ReaderInvert,
 	}

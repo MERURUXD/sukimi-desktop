@@ -126,19 +126,19 @@ func TestSplitLastPageReadOnSecondHalf(t *testing.T) {
 }
 
 func TestSplitOnlyWhereItFits(t *testing.T) {
-	r := &reader{cfg: &config{ReaderSplit: true}, mode: "rtl", pages: []page{{orig: 1.6}, {orig: 0.7}, {}}}
+	r := &reader{cfg: &config{ReaderSplit: true}, layout: layout{mode: "rtl", dir: "rtl"}, pages: []page{{orig: 1.6}, {orig: 0.7}, {}}}
 	if !r.splits(0) || r.splits(1) || r.splits(2) {
 		t.Error("单页时只拆已知的宽页")
 	}
-	r.cfg.ReaderDouble = true
+	r.twoUp = true
 	if r.splits(0) {
 		t.Error("双页时宽页本来就独占一屏，不拆")
 	}
-	r.cfg.ReaderDouble, r.mode = false, "strip"
+	r.twoUp, r.mode = false, "strip"
 	if r.splits(0) {
 		t.Error("无缝长条不拆")
 	}
-	r.cfg.ReaderGap = true
+	r.gap = true
 	if !r.splits(0) {
 		t.Error("留缝的长条要拆")
 	}

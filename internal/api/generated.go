@@ -3711,6 +3711,40 @@ type ReadStatsResponse struct {
 // GetChapters returns ReadStatsResponse.Chapters, and is useful for accessing the field via an interface.
 func (v *ReadStatsResponse) GetChapters() ReadStatsChaptersChapterNodeList { return v.Chapters }
 
+// ReaderMangaMetaMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type ReaderMangaMetaMangaMangaType struct {
+	Id   int                                              `json:"id"`
+	Meta []ReaderMangaMetaMangaMangaTypeMetaMangaMetaType `json:"meta"`
+}
+
+// GetId returns ReaderMangaMetaMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *ReaderMangaMetaMangaMangaType) GetId() int { return v.Id }
+
+// GetMeta returns ReaderMangaMetaMangaMangaType.Meta, and is useful for accessing the field via an interface.
+func (v *ReaderMangaMetaMangaMangaType) GetMeta() []ReaderMangaMetaMangaMangaTypeMetaMangaMetaType {
+	return v.Meta
+}
+
+// ReaderMangaMetaMangaMangaTypeMetaMangaMetaType includes the requested fields of the GraphQL type MangaMetaType.
+type ReaderMangaMetaMangaMangaTypeMetaMangaMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns ReaderMangaMetaMangaMangaTypeMetaMangaMetaType.Key, and is useful for accessing the field via an interface.
+func (v *ReaderMangaMetaMangaMangaTypeMetaMangaMetaType) GetKey() string { return v.Key }
+
+// GetValue returns ReaderMangaMetaMangaMangaTypeMetaMangaMetaType.Value, and is useful for accessing the field via an interface.
+func (v *ReaderMangaMetaMangaMangaTypeMetaMangaMetaType) GetValue() string { return v.Value }
+
+// ReaderMangaMetaResponse is returned by ReaderMangaMeta on success.
+type ReaderMangaMetaResponse struct {
+	Manga ReaderMangaMetaMangaMangaType `json:"manga"`
+}
+
+// GetManga returns ReaderMangaMetaResponse.Manga, and is useful for accessing the field via an interface.
+func (v *ReaderMangaMetaResponse) GetManga() ReaderMangaMetaMangaMangaType { return v.Manga }
+
 // RecentReadsChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
 type RecentReadsChaptersChapterNodeList struct {
 	Nodes []RecentReadsChaptersChapterNodeListNodesChapterType `json:"nodes"`
@@ -4568,6 +4602,48 @@ func (v *SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaTy
 
 // GetValue returns SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType.Value, and is useful for accessing the field via an interface.
 func (v *SetPageBookmarksSetChapterMetasSetChapterMetasPayloadMetasChapterMetaType) GetValue() string {
+	return v.Value
+}
+
+// SetReaderMetaResponse is returned by SetReaderMeta on success.
+type SetReaderMetaResponse struct {
+	SetMangaMetas *SetReaderMetaSetMangaMetasSetMangaMetasPayload `json:"setMangaMetas"`
+}
+
+// GetSetMangaMetas returns SetReaderMetaResponse.SetMangaMetas, and is useful for accessing the field via an interface.
+func (v *SetReaderMetaResponse) GetSetMangaMetas() *SetReaderMetaSetMangaMetasSetMangaMetasPayload {
+	return v.SetMangaMetas
+}
+
+// SetReaderMetaSetMangaMetasSetMangaMetasPayload includes the requested fields of the GraphQL type SetMangaMetasPayload.
+type SetReaderMetaSetMangaMetasSetMangaMetasPayload struct {
+	Metas []SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType `json:"metas"`
+}
+
+// GetMetas returns SetReaderMetaSetMangaMetasSetMangaMetasPayload.Metas, and is useful for accessing the field via an interface.
+func (v *SetReaderMetaSetMangaMetasSetMangaMetasPayload) GetMetas() []SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType {
+	return v.Metas
+}
+
+// SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType includes the requested fields of the GraphQL type MangaMetaType.
+type SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType struct {
+	MangaId int    `json:"mangaId"`
+	Key     string `json:"key"`
+	Value   string `json:"value"`
+}
+
+// GetMangaId returns SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType.MangaId, and is useful for accessing the field via an interface.
+func (v *SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType) GetMangaId() int {
+	return v.MangaId
+}
+
+// GetKey returns SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType.Key, and is useful for accessing the field via an interface.
+func (v *SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType) GetKey() string {
+	return v.Key
+}
+
+// GetValue returns SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType.Value, and is useful for accessing the field via an interface.
+func (v *SetReaderMetaSetMangaMetasSetMangaMetasPayloadMetasMangaMetaType) GetValue() string {
 	return v.Value
 }
 
@@ -14807,6 +14883,14 @@ func (v *__ReadStatsInput) GetOffset() int { return v.Offset }
 // GetSince returns __ReadStatsInput.Since, and is useful for accessing the field via an interface.
 func (v *__ReadStatsInput) GetSince() string { return v.Since }
 
+// __ReaderMangaMetaInput is used internally by genqlient
+type __ReaderMangaMetaInput struct {
+	Id int `json:"id"`
+}
+
+// GetId returns __ReaderMangaMetaInput.Id, and is useful for accessing the field via an interface.
+func (v *__ReaderMangaMetaInput) GetId() int { return v.Id }
+
 // __RefreshTokenInput is used internally by genqlient
 type __RefreshTokenInput struct {
 	RefreshToken string `json:"refreshToken"`
@@ -14942,6 +15026,18 @@ func (v *__SetPageBookmarksInput) GetKey() string { return v.Key }
 
 // GetValue returns __SetPageBookmarksInput.Value, and is useful for accessing the field via an interface.
 func (v *__SetPageBookmarksInput) GetValue() string { return v.Value }
+
+// __SetReaderMetaInput is used internally by genqlient
+type __SetReaderMetaInput struct {
+	Id    int         `json:"id"`
+	Metas []MetaInput `json:"metas"`
+}
+
+// GetId returns __SetReaderMetaInput.Id, and is useful for accessing the field via an interface.
+func (v *__SetReaderMetaInput) GetId() int { return v.Id }
+
+// GetMetas returns __SetReaderMetaInput.Metas, and is useful for accessing the field via an interface.
+func (v *__SetReaderMetaInput) GetMetas() []MetaInput { return v.Metas }
 
 // __SourceFiltersInput is used internally by genqlient
 type __SourceFiltersInput struct {
@@ -17249,6 +17345,44 @@ func ReadStats(
 	return data_, err_
 }
 
+// The query executed by ReaderMangaMeta.
+const ReaderMangaMeta_Operation = `
+query ReaderMangaMeta ($id: Int!) {
+	manga(id: $id) {
+		id
+		meta {
+			key
+			value
+		}
+	}
+}
+`
+
+func ReaderMangaMeta(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+) (data_ *ReaderMangaMetaResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReaderMangaMeta",
+		Query:  ReaderMangaMeta_Operation,
+		Variables: &__ReaderMangaMetaInput{
+			Id: id,
+		},
+	}
+
+	data_ = &ReaderMangaMetaResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by RecentReads.
 const RecentReads_Operation = `
 query RecentReads {
@@ -17832,6 +17966,46 @@ func SetPageBookmarks(
 	}
 
 	data_ = &SetPageBookmarksResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SetReaderMeta.
+const SetReaderMeta_Operation = `
+mutation SetReaderMeta ($id: Int!, $metas: [MetaInput!]!) {
+	setMangaMetas(input: {items:[{mangaIds:[$id],metas:$metas}]}) {
+		metas {
+			mangaId
+			key
+			value
+		}
+	}
+}
+`
+
+func SetReaderMeta(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+	metas []MetaInput,
+) (data_ *SetReaderMetaResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetReaderMeta",
+		Query:  SetReaderMeta_Operation,
+		Variables: &__SetReaderMetaInput{
+			Id:    id,
+			Metas: metas,
+		},
+	}
+
+	data_ = &SetReaderMetaResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
