@@ -33,7 +33,18 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	case style == glassSolid || p.Preferences().ReduceTransparency:
 		apart(func(r ui.Rect, radii [4]float32) { paintSolid(p, r, radii, false, ui.Color{}) })
 	case style == glassMygo:
-		apart(func(r ui.Rect, radii [4]float32) { glass.Glass{}.PaintMaterial(p, r, radii) })
+		// mygo 的玻璃没有粘连，两块叠着画会看出玻璃叠玻璃：水滴只画面板外的部分
+		at := func(r ui.Rect) ui.Rect { return ui.Rect{X: box.X + r.X, Y: box.Y + r.Y, W: r.W, H: r.H} }
+		pl, pr := at(g.platter), g.platterR
+		glass.Glass{}.PaintMaterial(p, pl, [4]float32{pr, pr, pr, pr})
+		if g.drop.W > 0 && g.drop.H > 0 {
+			d, dr := at(g.drop), g.dropR
+			var outside ui.Path
+			roundRectPath(&outside, d, dr)
+			roundRectPath(&outside, pl, pr)
+			outside.FillRule(ui.EvenOdd)
+			p.ClipPath(&outside, func() { glass.Glass{}.PaintMaterial(p, d, [4]float32{dr, dr, dr, dr}) })
+		}
 	case !p.Accelerated() && !glassShaderOnCPU:
 		l := glassLookFor(p.Theme().Dark, style)
 		apart(func(r ui.Rect, radii [4]float32) { paintGlassCheap(p, r, radii, l, g.hover, ui.Color{}) })
@@ -44,6 +55,17 @@ func (g gooGlass) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 			drop: g.drop, dropRadius: g.dropR, merge: g.merge,
 		}, glassLookFor(p.Theme().Dark, style), g.hover, ui.Color{})
 	}
+}
+
+// 追加一条圆角矩形子路径，圆角用三次贝塞尔近似四分之一圆。
+func roundRectPath(path *ui.Path, r ui.Rect, rad float32) {
+	rad = min(rad, r.W/2, r.H/2)
+	k := rad * (1 - 0.5523)
+	x0, y0, x1, y1 := r.X, r.Y, r.X+r.W, r.Y+r.H
+	path.MoveTo(x0+rad, y0).LineTo(x1-rad, y0).CubeTo(x1-k, y0, x1, y0+k, x1, y0+rad).
+		LineTo(x1, y1-rad).CubeTo(x1, y1-k, x1-k, y1, x1-rad, y1).
+		LineTo(x0+rad, y1).CubeTo(x0+k, y1, x0, y1-k, x0, y1-rad).
+		LineTo(x0, y0+rad).CubeTo(x0, y0+k, x0+k, y0, x0+rad, y0).Close()
 }
 
 // 返回包住两块的局部包围盒，额外预留 smin 外鼓余量（merge/4）与外侧暗线（glassPad）。

@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -56,5 +57,34 @@ func TestGooGlassMatchesPanelGlass(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// 标准玻璃不粘连：水滴压在面板上的部分只该有一层玻璃，伸出面板的部分照常画。
+func TestMygoDropOnlyOutsidePanel(t *testing.T) {
+	setGlassStyle(glassMygo)
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
+	platter := ui.Rect{X: 20, Y: 60, W: 300, H: 200}
+	drop := ui.Rect{X: 120, Y: 30, W: 100, H: 60} // 上半截伸出面板
+	render := func(withDrop bool) *image.RGBA {
+		g := gooGlass{platter: platter, platterR: 24}
+		if withDrop {
+			g.drop, g.dropR = drop, 30
+		}
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Box(c).Size(400, 300).Background(ui.RGB(239, 239, 239)).Children(func() {
+				ui.Box(c).Absolute().Left(0).Top(0).Size(400, 300).Material(g)
+			})
+		}, 400, 300, ui.TesterOptions{})
+		return tt.Image()
+	}
+	plain, both := render(false), render(true)
+	k := plain.Bounds().Dx() / 400
+	at := func(img *image.RGBA, x, y int) color.RGBA { return img.RGBAAt(x*k, y*k) }
+	if a, b := at(plain, 170, 75), at(both, 170, 75); colorGap(a, b) > 2 {
+		t.Errorf("重叠处叠了第二层玻璃：只有面板 %v，加上水滴 %v", a, b)
+	}
+	if a, b := at(plain, 170, 45), at(both, 170, 45); colorGap(a, b) < 4 {
+		t.Errorf("伸出面板的水滴没画出来：%v 与 %v", a, b)
 	}
 }
