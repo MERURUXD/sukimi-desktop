@@ -1,0 +1,61 @@
+package locales
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/i18n"
+)
+
+func TestEnglishCatalogIsComplete(t *testing.T) {
+	source := catalogEntries(t, "zh-Hans")
+	english := catalogEntries(t, "en")
+	if !slices.Equal(slices.Sorted(maps.Keys(source)), slices.Sorted(maps.Keys(english))) {
+		t.Fatal("简体中文和英文词典需要包含同一组消息")
+	}
+	for key, zh := range source {
+		if !maps.Equal(argNames(t, zh), argNames(t, english[key])) {
+			t.Errorf("%s 的中英占位符不一致", key)
+		}
+	}
+}
+
+func catalogEntries(t *testing.T, tag string) map[string]string {
+	t.Helper()
+	data, err := files.ReadFile(tag + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatal(err)
+	}
+	messages := make(map[string]string)
+	for key, value := range raw {
+		if strings.HasPrefix(key, "@") {
+			continue
+		}
+		var message string
+		if err := json.Unmarshal(value, &message); err != nil || strings.TrimSpace(message) == "" {
+			t.Fatalf("%s 的 %s 文案无效", tag, key)
+		}
+		messages[key] = message
+	}
+	return messages
+}
+
+func argNames(t *testing.T, text string) map[string]bool {
+	t.Helper()
+	message, err := i18n.ParseMessage(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make(map[string]bool)
+	for _, arg := range message.Args() {
+		names[arg.Name] = true
+	}
+	return names
+}

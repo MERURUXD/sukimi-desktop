@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,16 +52,16 @@ func (a *app) windowButtons(c *ui.Context) ui.Element {
 	caps := ui.Row(c.Key("windowButtons")).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
 	return navGlass(caps).Children(func() {
 		button := func(label string, icon *ui.SVG, do func()) ui.Element {
-			return ui.ButtonBase(c.Key(label)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
+			return ui.ButtonBase(c).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
 				Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(func() { run(do) })
 		}
-		button("最小化", iconMinimize, a.shell.minimize)
-		icon, label := iconMaximize, "最大化"
+		button(locales.In(c.Locale()).ChromeMinimize(), iconMinimize, a.shell.minimize)
+		icon, label := iconMaximize, locales.In(c.Locale()).ChromeMaximize()
 		if a.shell.maximized != nil && a.shell.maximized() {
-			icon, label = iconRestore, "还原"
+			icon, label = iconRestore, locales.In(c.Locale()).ChromeRestore()
 		}
 		button(label, icon, a.shell.toggleMaximize).MaximizeButton()
-		if close := button("关闭", iconClose, a.shell.close); close.Hovered() {
+		if close := button(locales.In(c.Locale()).ChromeClose(), iconClose, a.shell.close); close.Hovered() {
 			close.Background(ui.Hex("#c42b1c")).TextColor(ui.Hex("#ffffff"))
 		}
 	})

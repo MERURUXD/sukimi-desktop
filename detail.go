@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -240,7 +241,7 @@ func (a *app) closeDetail() {
 func (d *detail) backLabel() string {
 	for _, n := range navItems {
 		if n.section == d.from {
-			return "返回" + n.label
+			return "返回" + n.label(locales.In(""))
 		}
 	}
 	return "返回书库"

@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type sentNotice struct{ id, title, body string }
@@ -193,17 +194,31 @@ func TestChapterNotices(t *testing.T) {
 		return update{id: manga*1000 + k, manga: manga, name: "第 " + itoa(k) + " 话", title: "作品 " + itoa(manga), fetched: fetched, read: read}
 	}
 	rows := []update{row(1, 3, 130, false), row(2, 9, 130, false), row(1, 2, 120, false), row(3, 1, 110, true), row(4, 1, 105, false), row(5, 7, 100, false), row(6, 1, 90, false)}
-	got := chapterNotices(rows, 100)
-	want := []chapterNotice{
-		{noticeChapters + "-1", "作品 1", "新章节：第 3 话 等 2 话", 1, "", ""},
-		{noticeChapters + "-2", "作品 2", "新章节：第 9 话", 2, "", ""},
-		{noticeChapters + "-4", "作品 4", "新章节：第 1 话", 4, "", ""},
+	type displayedNotice struct{ id, title, body string }
+	render := func(notices []chapterNotice, tag string) []displayedNotice {
+		var out []displayedNotice
+		for _, n := range notices {
+			title, body := n.text(locales.In(tag))
+			out = append(out, displayedNotice{n.id, title, body})
+		}
+		return out
+	}
+	notices := chapterNotices(rows, 100)
+	got := render(notices, "zh-Hans")
+	want := []displayedNotice{
+		{noticeChapters + "-1", "作品 1", "新章节：第 3 话 等 2 话"},
+		{noticeChapters + "-2", "作品 2", "新章节：第 9 话"},
+		{noticeChapters + "-4", "作品 4", "新章节：第 1 话"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("3 部：%v，应为 %v", got, want)
 	}
-	got = chapterNotices(append([]update{row(7, 1, 140, false)}, rows...), 100)
-	want = []chapterNotice{{noticeChapters, "4 部漫画有新章节", "作品 7、作品 1、作品 2 等", 0, "", ""}}
+	if english := render(notices, "en"); len(english) != 3 ||
+		english[0].body != "New chapters: 第 3 话 and 1 other chapter" || english[1].body != "New chapter: 第 9 话" {
+		t.Errorf("英文通知 %v", english)
+	}
+	got = render(chapterNotices(append([]update{row(7, 1, 140, false)}, rows...), 100), "zh-Hans")
+	want = []displayedNotice{{noticeChapters, "4 部漫画有新章节", "作品 7、作品 1、作品 2 等"}}
 	if !slices.Equal(got, want) {
 		t.Errorf("4 部：%v，应为 %v", got, want)
 	}

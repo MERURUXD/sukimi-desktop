@@ -4,6 +4,7 @@ package locales
 
 import (
 	"embed"
+	"time"
 
 	"github.com/egoist/mygo/i18n"
 
@@ -224,11 +225,11 @@ func (msgs Messages) AuthPassword() string {
 	return Catalog.Format(msgs.locale, "authPassword", nil)
 }
 
-// AuthPasswordHint says "密码只用于获取登录凭据。"
+// AuthPasswordHint says "密码仅用于登录，应用不会将其保存在本机。"
 // in the language the app shows.
 func AuthPasswordHint() string { return In(i18n.Locale()).AuthPasswordHint() }
 
-// AuthPasswordHint says "密码只用于获取登录凭据。"
+// AuthPasswordHint says "密码仅用于登录，应用不会将其保存在本机。"
 // in the language of msgs.
 func (msgs Messages) AuthPasswordHint() string {
 	return Catalog.Format(msgs.locale, "authPasswordHint", nil)
@@ -296,6 +297,96 @@ func AuthVersionFootnote(appVersion string, minVersion string) string {
 // in the language of msgs.
 func (msgs Messages) AuthVersionFootnote(appVersion string, minVersion string) string {
 	return Catalog.Format(msgs.locale, "authVersionFootnote", map[string]any{"appVersion": appVersion, "minVersion": minVersion})
+}
+
+// ChromeClose says "关闭"
+// in the language the app shows.
+func ChromeClose() string { return In(i18n.Locale()).ChromeClose() }
+
+// ChromeClose says "关闭"
+// in the language of msgs.
+func (msgs Messages) ChromeClose() string {
+	return Catalog.Format(msgs.locale, "chromeClose", nil)
+}
+
+// ChromeMaximize says "最大化"
+// in the language the app shows.
+func ChromeMaximize() string { return In(i18n.Locale()).ChromeMaximize() }
+
+// ChromeMaximize says "最大化"
+// in the language of msgs.
+func (msgs Messages) ChromeMaximize() string {
+	return Catalog.Format(msgs.locale, "chromeMaximize", nil)
+}
+
+// ChromeMinimize says "最小化"
+// in the language the app shows.
+func ChromeMinimize() string { return In(i18n.Locale()).ChromeMinimize() }
+
+// ChromeMinimize says "最小化"
+// in the language of msgs.
+func (msgs Messages) ChromeMinimize() string {
+	return Catalog.Format(msgs.locale, "chromeMinimize", nil)
+}
+
+// ChromeRestore says "还原"
+// in the language the app shows.
+func ChromeRestore() string { return In(i18n.Locale()).ChromeRestore() }
+
+// ChromeRestore says "还原"
+// in the language of msgs.
+func (msgs Messages) ChromeRestore() string {
+	return Catalog.Format(msgs.locale, "chromeRestore", nil)
+}
+
+// CloseMinimizeToTray says "缩到托盘"
+// in the language the app shows.
+func CloseMinimizeToTray() string { return In(i18n.Locale()).CloseMinimizeToTray() }
+
+// CloseMinimizeToTray says "缩到托盘"
+// in the language of msgs.
+func (msgs Messages) CloseMinimizeToTray() string {
+	return Catalog.Format(msgs.locale, "closeMinimizeToTray", nil)
+}
+
+// ClosePromptHint says "以后可以在「设置 › 通用」里改"
+// in the language the app shows.
+func ClosePromptHint() string { return In(i18n.Locale()).ClosePromptHint() }
+
+// ClosePromptHint says "以后可以在「设置 › 通用」里改"
+// in the language of msgs.
+func (msgs Messages) ClosePromptHint() string {
+	return Catalog.Format(msgs.locale, "closePromptHint", nil)
+}
+
+// CloseQuitSukimi says "退出 Sukimi"
+// in the language the app shows.
+func CloseQuitSukimi() string { return In(i18n.Locale()).CloseQuitSukimi() }
+
+// CloseQuitSukimi says "退出 Sukimi"
+// in the language of msgs.
+func (msgs Messages) CloseQuitSukimi() string {
+	return Catalog.Format(msgs.locale, "closeQuitSukimi", nil)
+}
+
+// CloseWindowPrompt says "关闭窗口时要怎么做？"
+// in the language the app shows.
+func CloseWindowPrompt() string { return In(i18n.Locale()).CloseWindowPrompt() }
+
+// CloseWindowPrompt says "关闭窗口时要怎么做？"
+// in the language of msgs.
+func (msgs Messages) CloseWindowPrompt() string {
+	return Catalog.Format(msgs.locale, "closeWindowPrompt", nil)
+}
+
+// CloseWindowPromptLabel says "关闭窗口时要怎么做"
+// in the language the app shows.
+func CloseWindowPromptLabel() string { return In(i18n.Locale()).CloseWindowPromptLabel() }
+
+// CloseWindowPromptLabel says "关闭窗口时要怎么做"
+// in the language of msgs.
+func (msgs Messages) CloseWindowPromptLabel() string {
+	return Catalog.Format(msgs.locale, "closeWindowPromptLabel", nil)
 }
 
 // CommonAll says "全部"
@@ -388,6 +479,16 @@ func (msgs Messages) CommonLoading() string {
 	return Catalog.Format(msgs.locale, "commonLoading", nil)
 }
 
+// CommonOpening says "正在打开…"
+// in the language the app shows.
+func CommonOpening() string { return In(i18n.Locale()).CommonOpening() }
+
+// CommonOpening says "正在打开…"
+// in the language of msgs.
+func (msgs Messages) CommonOpening() string {
+	return Catalog.Format(msgs.locale, "commonOpening", nil)
+}
+
 // CommonRetry says "重试"
 // in the language the app shows.
 func CommonRetry() string { return In(i18n.Locale()).CommonRetry() }
@@ -398,6 +499,16 @@ func (msgs Messages) CommonRetry() string {
 	return Catalog.Format(msgs.locale, "commonRetry", nil)
 }
 
+// CommonSectionGroup says "{name}分组"
+// in the language the app shows.
+func CommonSectionGroup(name string) string { return In(i18n.Locale()).CommonSectionGroup(name) }
+
+// CommonSectionGroup says "{name}分组"
+// in the language of msgs.
+func (msgs Messages) CommonSectionGroup(name string) string {
+	return Catalog.Format(msgs.locale, "commonSectionGroup", map[string]any{"name": name})
+}
+
 // CommonViewDetails says "查看详情"
 // in the language the app shows.
 func CommonViewDetails() string { return In(i18n.Locale()).CommonViewDetails() }
@@ -406,6 +517,98 @@ func CommonViewDetails() string { return In(i18n.Locale()).CommonViewDetails() }
 // in the language of msgs.
 func (msgs Messages) CommonViewDetails() string {
 	return Catalog.Format(msgs.locale, "commonViewDetails", nil)
+}
+
+// FeedDetailsFor says "查看《{title}》的详情"
+// in the language the app shows.
+func FeedDetailsFor(title string) string { return In(i18n.Locale()).FeedDetailsFor(title) }
+
+// FeedDetailsFor says "查看《{title}》的详情"
+// in the language of msgs.
+func (msgs Messages) FeedDetailsFor(title string) string {
+	return Catalog.Format(msgs.locale, "feedDetailsFor", map[string]any{"title": title})
+}
+
+// FormatCalendarDay says "{date, date, ::MMMd}"
+// in the language the app shows.
+func FormatCalendarDay(date time.Time) string { return In(i18n.Locale()).FormatCalendarDay(date) }
+
+// FormatCalendarDay says "{date, date, ::MMMd}"
+// in the language of msgs.
+func (msgs Messages) FormatCalendarDay(date time.Time) string {
+	return Catalog.Format(msgs.locale, "formatCalendarDay", map[string]any{"date": date})
+}
+
+// FormatCalendarYearDay says "{date, date, ::yMMMd}"
+// in the language the app shows.
+func FormatCalendarYearDay(date time.Time) string {
+	return In(i18n.Locale()).FormatCalendarYearDay(date)
+}
+
+// FormatCalendarYearDay says "{date, date, ::yMMMd}"
+// in the language of msgs.
+func (msgs Messages) FormatCalendarYearDay(date time.Time) string {
+	return Catalog.Format(msgs.locale, "formatCalendarYearDay", map[string]any{"date": date})
+}
+
+// FormatDaysAgo says "{count, number, ::group-off} 天前"
+// in the language the app shows.
+func FormatDaysAgo(count int) string { return In(i18n.Locale()).FormatDaysAgo(count) }
+
+// FormatDaysAgo says "{count, number, ::group-off} 天前"
+// in the language of msgs.
+func (msgs Messages) FormatDaysAgo(count int) string {
+	return Catalog.Format(msgs.locale, "formatDaysAgo", map[string]any{"count": count})
+}
+
+// FormatHistoryDay says "{date, date, ::MMMEd}"
+// in the language the app shows.
+func FormatHistoryDay(date time.Time) string { return In(i18n.Locale()).FormatHistoryDay(date) }
+
+// FormatHistoryDay says "{date, date, ::MMMEd}"
+// in the language of msgs.
+func (msgs Messages) FormatHistoryDay(date time.Time) string {
+	return Catalog.Format(msgs.locale, "formatHistoryDay", map[string]any{"date": date})
+}
+
+// FormatHistoryYearDay says "{date, date, ::yMMMEd}"
+// in the language the app shows.
+func FormatHistoryYearDay(date time.Time) string { return In(i18n.Locale()).FormatHistoryYearDay(date) }
+
+// FormatHistoryYearDay says "{date, date, ::yMMMEd}"
+// in the language of msgs.
+func (msgs Messages) FormatHistoryYearDay(date time.Time) string {
+	return Catalog.Format(msgs.locale, "formatHistoryYearDay", map[string]any{"date": date})
+}
+
+// FormatHoursAgo says "{count, number, ::group-off} 小时前"
+// in the language the app shows.
+func FormatHoursAgo(count int) string { return In(i18n.Locale()).FormatHoursAgo(count) }
+
+// FormatHoursAgo says "{count, number, ::group-off} 小时前"
+// in the language of msgs.
+func (msgs Messages) FormatHoursAgo(count int) string {
+	return Catalog.Format(msgs.locale, "formatHoursAgo", map[string]any{"count": count})
+}
+
+// FormatJustNow says "刚刚"
+// in the language the app shows.
+func FormatJustNow() string { return In(i18n.Locale()).FormatJustNow() }
+
+// FormatJustNow says "刚刚"
+// in the language of msgs.
+func (msgs Messages) FormatJustNow() string {
+	return Catalog.Format(msgs.locale, "formatJustNow", nil)
+}
+
+// FormatMinutesAgo says "{count, number, ::group-off} 分钟前"
+// in the language the app shows.
+func FormatMinutesAgo(count int) string { return In(i18n.Locale()).FormatMinutesAgo(count) }
+
+// FormatMinutesAgo says "{count, number, ::group-off} 分钟前"
+// in the language of msgs.
+func (msgs Messages) FormatMinutesAgo(count int) string {
+	return Catalog.Format(msgs.locale, "formatMinutesAgo", map[string]any{"count": count})
 }
 
 // FormatToday says "今天"
@@ -428,6 +631,454 @@ func (msgs Messages) FormatYesterday() string {
 	return Catalog.Format(msgs.locale, "formatYesterday", nil)
 }
 
+// HistoryEmpty says "还没有阅读记录"
+// in the language the app shows.
+func HistoryEmpty() string { return In(i18n.Locale()).HistoryEmpty() }
+
+// HistoryEmpty says "还没有阅读记录"
+// in the language of msgs.
+func (msgs Messages) HistoryEmpty() string {
+	return Catalog.Format(msgs.locale, "historyEmpty", nil)
+}
+
+// HistoryEmptyHint says "读过的漫画会按日子列在这里"
+// in the language the app shows.
+func HistoryEmptyHint() string { return In(i18n.Locale()).HistoryEmptyHint() }
+
+// HistoryEmptyHint says "读过的漫画会按日子列在这里"
+// in the language of msgs.
+func (msgs Messages) HistoryEmptyHint() string {
+	return Catalog.Format(msgs.locale, "historyEmptyHint", nil)
+}
+
+// HistoryEntryLabel says "{title}，{chapter}，{state}，{date} {time}。打开继续阅读"
+// in the language the app shows.
+func HistoryEntryLabel(title string, chapter string, state string, date string, time_ string) string {
+	return In(i18n.Locale()).HistoryEntryLabel(title, chapter, state, date, time_)
+}
+
+// HistoryEntryLabel says "{title}，{chapter}，{state}，{date} {time}。打开继续阅读"
+// in the language of msgs.
+func (msgs Messages) HistoryEntryLabel(title string, chapter string, state string, date string, time_ string) string {
+	return Catalog.Format(msgs.locale, "historyEntryLabel", map[string]any{"title": title, "chapter": chapter, "state": state, "date": date, "time": time_})
+}
+
+// HistoryFinished says "已读完"
+// in the language the app shows.
+func HistoryFinished() string { return In(i18n.Locale()).HistoryFinished() }
+
+// HistoryFinished says "已读完"
+// in the language of msgs.
+func (msgs Messages) HistoryFinished() string {
+	return Catalog.Format(msgs.locale, "historyFinished", nil)
+}
+
+// HistoryFinishedRecent says "最近的都读完了"
+// in the language the app shows.
+func HistoryFinishedRecent() string { return In(i18n.Locale()).HistoryFinishedRecent() }
+
+// HistoryFinishedRecent says "最近的都读完了"
+// in the language of msgs.
+func (msgs Messages) HistoryFinishedRecent() string {
+	return Catalog.Format(msgs.locale, "historyFinishedRecent", nil)
+}
+
+// HistoryHide says "从历史记录移除"
+// in the language the app shows.
+func HistoryHide() string { return In(i18n.Locale()).HistoryHide() }
+
+// HistoryHide says "从历史记录移除"
+// in the language of msgs.
+func (msgs Messages) HistoryHide() string {
+	return Catalog.Format(msgs.locale, "historyHide", nil)
+}
+
+// HistoryHideFailed says "历史记录没移除：{detail}"
+// in the language the app shows.
+func HistoryHideFailed(detail string) string { return In(i18n.Locale()).HistoryHideFailed(detail) }
+
+// HistoryHideFailed says "历史记录没移除：{detail}"
+// in the language of msgs.
+func (msgs Messages) HistoryHideFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "historyHideFailed", map[string]any{"detail": detail})
+}
+
+// HistoryHideTitle says "移除《{title}》这条记录"
+// in the language the app shows.
+func HistoryHideTitle(title string) string { return In(i18n.Locale()).HistoryHideTitle(title) }
+
+// HistoryHideTitle says "移除《{title}》这条记录"
+// in the language of msgs.
+func (msgs Messages) HistoryHideTitle(title string) string {
+	return Catalog.Format(msgs.locale, "historyHideTitle", map[string]any{"title": title})
+}
+
+// HistoryLoadFailed says "历史载入失败：{detail}"
+// in the language the app shows.
+func HistoryLoadFailed(detail string) string { return In(i18n.Locale()).HistoryLoadFailed(detail) }
+
+// HistoryLoadFailed says "历史载入失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) HistoryLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "historyLoadFailed", map[string]any{"detail": detail})
+}
+
+// HistoryMore says "往下滚接着取更早的记录"
+// in the language the app shows.
+func HistoryMore() string { return In(i18n.Locale()).HistoryMore() }
+
+// HistoryMore says "往下滚接着取更早的记录"
+// in the language of msgs.
+func (msgs Messages) HistoryMore() string {
+	return Catalog.Format(msgs.locale, "historyMore", nil)
+}
+
+// HistoryNoMatch says "没有找到「{query}」"
+// in the language the app shows.
+func HistoryNoMatch(query string) string { return In(i18n.Locale()).HistoryNoMatch(query) }
+
+// HistoryNoMatch says "没有找到「{query}」"
+// in the language of msgs.
+func (msgs Messages) HistoryNoMatch(query string) string {
+	return Catalog.Format(msgs.locale, "historyNoMatch", map[string]any{"query": query})
+}
+
+// HistoryOpenTitle says "继续阅读《{title}》"
+// in the language the app shows.
+func HistoryOpenTitle(title string) string { return In(i18n.Locale()).HistoryOpenTitle(title) }
+
+// HistoryOpenTitle says "继续阅读《{title}》"
+// in the language of msgs.
+func (msgs Messages) HistoryOpenTitle(title string) string {
+	return Catalog.Format(msgs.locale, "historyOpenTitle", map[string]any{"title": title})
+}
+
+// HistoryRange says "范围"
+// in the language the app shows.
+func HistoryRange() string { return In(i18n.Locale()).HistoryRange() }
+
+// HistoryRange says "范围"
+// in the language of msgs.
+func (msgs Messages) HistoryRange() string {
+	return Catalog.Format(msgs.locale, "historyRange", nil)
+}
+
+// HistoryReadMore says "这天还读了 {count, number, ::group-off} 话"
+// in the language the app shows.
+func HistoryReadMore(count int) string { return In(i18n.Locale()).HistoryReadMore(count) }
+
+// HistoryReadMore says "这天还读了 {count, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) HistoryReadMore(count int) string {
+	return Catalog.Format(msgs.locale, "historyReadMore", map[string]any{"count": count})
+}
+
+// HistoryReadPage says "读到第 {page, number, ::group-off} 页"
+// in the language the app shows.
+func HistoryReadPage(page int) string { return In(i18n.Locale()).HistoryReadPage(page) }
+
+// HistoryReadPage says "读到第 {page, number, ::group-off} 页"
+// in the language of msgs.
+func (msgs Messages) HistoryReadPage(page int) string {
+	return Catalog.Format(msgs.locale, "historyReadPage", map[string]any{"page": page})
+}
+
+// HistoryReadProgress says "读到 {page, number, ::group-off} / {total, number, ::group-off} 页"
+// in the language the app shows.
+func HistoryReadProgress(page int, total int) string {
+	return In(i18n.Locale()).HistoryReadProgress(page, total)
+}
+
+// HistoryReadProgress says "读到 {page, number, ::group-off} / {total, number, ::group-off} 页"
+// in the language of msgs.
+func (msgs Messages) HistoryReadProgress(page int, total int) string {
+	return Catalog.Format(msgs.locale, "historyReadProgress", map[string]any{"page": page, "total": total})
+}
+
+// HistorySearch says "在历史里找"
+// in the language the app shows.
+func HistorySearch() string { return In(i18n.Locale()).HistorySearch() }
+
+// HistorySearch says "在历史里找"
+// in the language of msgs.
+func (msgs Messages) HistorySearch() string {
+	return Catalog.Format(msgs.locale, "historySearch", nil)
+}
+
+// HistorySearchHint says "只按漫画名找；换个关键词，或者切回「全部」再找"
+// in the language the app shows.
+func HistorySearchHint() string { return In(i18n.Locale()).HistorySearchHint() }
+
+// HistorySearchHint says "只按漫画名找；换个关键词，或者切回「全部」再找"
+// in the language of msgs.
+func (msgs Messages) HistorySearchHint() string {
+	return Catalog.Format(msgs.locale, "historySearchHint", nil)
+}
+
+// HistorySeriesCount says "{count, number, ::group-off} 部"
+// in the language the app shows.
+func HistorySeriesCount(count int) string { return In(i18n.Locale()).HistorySeriesCount(count) }
+
+// HistorySeriesCount says "{count, number, ::group-off} 部"
+// in the language of msgs.
+func (msgs Messages) HistorySeriesCount(count int) string {
+	return Catalog.Format(msgs.locale, "historySeriesCount", map[string]any{"count": count})
+}
+
+// HistoryUnfinished says "未读完"
+// in the language the app shows.
+func HistoryUnfinished() string { return In(i18n.Locale()).HistoryUnfinished() }
+
+// HistoryUnfinished says "未读完"
+// in the language of msgs.
+func (msgs Messages) HistoryUnfinished() string {
+	return Catalog.Format(msgs.locale, "historyUnfinished", nil)
+}
+
+// HistoryUnfinishedHint says "读到一半的漫画会出现在这里"
+// in the language the app shows.
+func HistoryUnfinishedHint() string { return In(i18n.Locale()).HistoryUnfinishedHint() }
+
+// HistoryUnfinishedHint says "读到一半的漫画会出现在这里"
+// in the language of msgs.
+func (msgs Messages) HistoryUnfinishedHint() string {
+	return Catalog.Format(msgs.locale, "historyUnfinishedHint", nil)
+}
+
+// HistoryUserNotReady says "还没取得当前账号，无法移除历史记录"
+// in the language the app shows.
+func HistoryUserNotReady() string { return In(i18n.Locale()).HistoryUserNotReady() }
+
+// HistoryUserNotReady says "还没取得当前账号，无法移除历史记录"
+// in the language of msgs.
+func (msgs Messages) HistoryUserNotReady() string {
+	return Catalog.Format(msgs.locale, "historyUserNotReady", nil)
+}
+
+// NavBrowse says "浏览"
+// in the language the app shows.
+func NavBrowse() string { return In(i18n.Locale()).NavBrowse() }
+
+// NavBrowse says "浏览"
+// in the language of msgs.
+func (msgs Messages) NavBrowse() string {
+	return Catalog.Format(msgs.locale, "navBrowse", nil)
+}
+
+// NavDiscoverGroup says "发现"
+// in the language the app shows.
+func NavDiscoverGroup() string { return In(i18n.Locale()).NavDiscoverGroup() }
+
+// NavDiscoverGroup says "发现"
+// in the language of msgs.
+func (msgs Messages) NavDiscoverGroup() string {
+	return Catalog.Format(msgs.locale, "navDiscoverGroup", nil)
+}
+
+// NavDownloads says "下载"
+// in the language the app shows.
+func NavDownloads() string { return In(i18n.Locale()).NavDownloads() }
+
+// NavDownloads says "下载"
+// in the language of msgs.
+func (msgs Messages) NavDownloads() string {
+	return Catalog.Format(msgs.locale, "navDownloads", nil)
+}
+
+// NavHistory says "历史"
+// in the language the app shows.
+func NavHistory() string { return In(i18n.Locale()).NavHistory() }
+
+// NavHistory says "历史"
+// in the language of msgs.
+func (msgs Messages) NavHistory() string {
+	return Catalog.Format(msgs.locale, "navHistory", nil)
+}
+
+// NavHome says "首页"
+// in the language the app shows.
+func NavHome() string { return In(i18n.Locale()).NavHome() }
+
+// NavHome says "首页"
+// in the language of msgs.
+func (msgs Messages) NavHome() string {
+	return Catalog.Format(msgs.locale, "navHome", nil)
+}
+
+// NavLibrary says "书库"
+// in the language the app shows.
+func NavLibrary() string { return In(i18n.Locale()).NavLibrary() }
+
+// NavLibrary says "书库"
+// in the language of msgs.
+func (msgs Messages) NavLibrary() string {
+	return Catalog.Format(msgs.locale, "navLibrary", nil)
+}
+
+// NavLiveOffline says "实时推送未连接"
+// in the language the app shows.
+func NavLiveOffline() string { return In(i18n.Locale()).NavLiveOffline() }
+
+// NavLiveOffline says "实时推送未连接"
+// in the language of msgs.
+func (msgs Messages) NavLiveOffline() string {
+	return Catalog.Format(msgs.locale, "navLiveOffline", nil)
+}
+
+// NavLiveOnline says "实时推送已连接"
+// in the language the app shows.
+func NavLiveOnline() string { return In(i18n.Locale()).NavLiveOnline() }
+
+// NavLiveOnline says "实时推送已连接"
+// in the language of msgs.
+func (msgs Messages) NavLiveOnline() string {
+	return Catalog.Format(msgs.locale, "navLiveOnline", nil)
+}
+
+// NavNavigation says "导航"
+// in the language the app shows.
+func NavNavigation() string { return In(i18n.Locale()).NavNavigation() }
+
+// NavNavigation says "导航"
+// in the language of msgs.
+func (msgs Messages) NavNavigation() string {
+	return Catalog.Format(msgs.locale, "navNavigation", nil)
+}
+
+// NavPendingDownloads says "{count, number, ::group-off} 话没下完"
+// in the language the app shows.
+func NavPendingDownloads(count int) string { return In(i18n.Locale()).NavPendingDownloads(count) }
+
+// NavPendingDownloads says "{count, number, ::group-off} 话没下完"
+// in the language of msgs.
+func (msgs Messages) NavPendingDownloads(count int) string {
+	return Catalog.Format(msgs.locale, "navPendingDownloads", map[string]any{"count": count})
+}
+
+// NavReadingGroup says "阅读"
+// in the language the app shows.
+func NavReadingGroup() string { return In(i18n.Locale()).NavReadingGroup() }
+
+// NavReadingGroup says "阅读"
+// in the language of msgs.
+func (msgs Messages) NavReadingGroup() string {
+	return Catalog.Format(msgs.locale, "navReadingGroup", nil)
+}
+
+// NavSearch says "搜索漫画"
+// in the language the app shows.
+func NavSearch() string { return In(i18n.Locale()).NavSearch() }
+
+// NavSearch says "搜索漫画"
+// in the language of msgs.
+func (msgs Messages) NavSearch() string {
+	return Catalog.Format(msgs.locale, "navSearch", nil)
+}
+
+// NavSearchAll says "搜索漫画（所有图源）"
+// in the language the app shows.
+func NavSearchAll() string { return In(i18n.Locale()).NavSearchAll() }
+
+// NavSearchAll says "搜索漫画（所有图源）"
+// in the language of msgs.
+func (msgs Messages) NavSearchAll() string {
+	return Catalog.Format(msgs.locale, "navSearchAll", nil)
+}
+
+// NavSettings says "设置"
+// in the language the app shows.
+func NavSettings() string { return In(i18n.Locale()).NavSettings() }
+
+// NavSettings says "设置"
+// in the language of msgs.
+func (msgs Messages) NavSettings() string {
+	return Catalog.Format(msgs.locale, "navSettings", nil)
+}
+
+// NavSettingsTabs says "设置分栏"
+// in the language the app shows.
+func NavSettingsTabs() string { return In(i18n.Locale()).NavSettingsTabs() }
+
+// NavSettingsTabs says "设置分栏"
+// in the language of msgs.
+func (msgs Messages) NavSettingsTabs() string {
+	return Catalog.Format(msgs.locale, "navSettingsTabs", nil)
+}
+
+// NavUnreadUpdates says "{count, number, ::group-off} 话更新没读"
+// in the language the app shows.
+func NavUnreadUpdates(count int) string { return In(i18n.Locale()).NavUnreadUpdates(count) }
+
+// NavUnreadUpdates says "{count, number, ::group-off} 话更新没读"
+// in the language of msgs.
+func (msgs Messages) NavUnreadUpdates(count int) string {
+	return Catalog.Format(msgs.locale, "navUnreadUpdates", map[string]any{"count": count})
+}
+
+// NavUnreadUpdatesMore says "{count, number, ::group-off}+ 话更新没读"
+// in the language the app shows.
+func NavUnreadUpdatesMore(count int) string { return In(i18n.Locale()).NavUnreadUpdatesMore(count) }
+
+// NavUnreadUpdatesMore says "{count, number, ::group-off}+ 话更新没读"
+// in the language of msgs.
+func (msgs Messages) NavUnreadUpdatesMore(count int) string {
+	return Catalog.Format(msgs.locale, "navUnreadUpdatesMore", map[string]any{"count": count})
+}
+
+// NavUpdates says "更新"
+// in the language the app shows.
+func NavUpdates() string { return In(i18n.Locale()).NavUpdates() }
+
+// NavUpdates says "更新"
+// in the language of msgs.
+func (msgs Messages) NavUpdates() string {
+	return Catalog.Format(msgs.locale, "navUpdates", nil)
+}
+
+// NoticeChapter says "新章节：{chapter}"
+// in the language the app shows.
+func NoticeChapter(chapter string) string { return In(i18n.Locale()).NoticeChapter(chapter) }
+
+// NoticeChapter says "新章节：{chapter}"
+// in the language of msgs.
+func (msgs Messages) NoticeChapter(chapter string) string {
+	return Catalog.Format(msgs.locale, "noticeChapter", map[string]any{"chapter": chapter})
+}
+
+// NoticeChapters says "新章节：{chapter} 等 {count, number, ::group-off} 话"
+// in the language the app shows.
+func NoticeChapters(chapter string, count int) string {
+	return In(i18n.Locale()).NoticeChapters(chapter, count)
+}
+
+// NoticeChapters says "新章节：{chapter} 等 {count, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) NoticeChapters(chapter string, count int) string {
+	return Catalog.Format(msgs.locale, "noticeChapters", map[string]any{"chapter": chapter, "count": count})
+}
+
+// NoticeSeriesCount says "{count, number, ::group-off} 部漫画有新章节"
+// in the language the app shows.
+func NoticeSeriesCount(count int) string { return In(i18n.Locale()).NoticeSeriesCount(count) }
+
+// NoticeSeriesCount says "{count, number, ::group-off} 部漫画有新章节"
+// in the language of msgs.
+func (msgs Messages) NoticeSeriesCount(count int) string {
+	return Catalog.Format(msgs.locale, "noticeSeriesCount", map[string]any{"count": count})
+}
+
+// NoticeSeriesList says "{first}、{second}、{third} 等"
+// in the language the app shows.
+func NoticeSeriesList(first string, second string, third string) string {
+	return In(i18n.Locale()).NoticeSeriesList(first, second, third)
+}
+
+// NoticeSeriesList says "{first}、{second}、{third} 等"
+// in the language of msgs.
+func (msgs Messages) NoticeSeriesList(first string, second string, third string) string {
+	return Catalog.Format(msgs.locale, "noticeSeriesList", map[string]any{"first": first, "second": second, "third": third})
+}
+
 // SettingsLanguage says "界面语言"
 // in the language the app shows.
 func SettingsLanguage() string { return In(i18n.Locale()).SettingsLanguage() }
@@ -446,4 +1097,328 @@ func SettingsLanguageSystem() string { return In(i18n.Locale()).SettingsLanguage
 // in the language of msgs.
 func (msgs Messages) SettingsLanguageSystem() string {
 	return Catalog.Format(msgs.locale, "settingsLanguageSystem", nil)
+}
+
+// UpdatesBusy says "正在更新书库，请稍后再试"
+// in the language the app shows.
+func UpdatesBusy() string { return In(i18n.Locale()).UpdatesBusy() }
+
+// UpdatesBusy says "正在更新书库，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) UpdatesBusy() string {
+	return Catalog.Format(msgs.locale, "updatesBusy", nil)
+}
+
+// UpdatesChapterCount says "{count, number, ::group-off} 话"
+// in the language the app shows.
+func UpdatesChapterCount(count int) string { return In(i18n.Locale()).UpdatesChapterCount(count) }
+
+// UpdatesChapterCount says "{count, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) UpdatesChapterCount(count int) string {
+	return Catalog.Format(msgs.locale, "updatesChapterCount", map[string]any{"count": count})
+}
+
+// UpdatesCheck says "检查更新"
+// in the language the app shows.
+func UpdatesCheck() string { return In(i18n.Locale()).UpdatesCheck() }
+
+// UpdatesCheck says "检查更新"
+// in the language of msgs.
+func (msgs Messages) UpdatesCheck() string {
+	return Catalog.Format(msgs.locale, "updatesCheck", nil)
+}
+
+// UpdatesCheckFailed says "检查更新没开始：{detail}"
+// in the language the app shows.
+func UpdatesCheckFailed(detail string) string { return In(i18n.Locale()).UpdatesCheckFailed(detail) }
+
+// UpdatesCheckFailed says "检查更新没开始：{detail}"
+// in the language of msgs.
+func (msgs Messages) UpdatesCheckFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "updatesCheckFailed", map[string]any{"detail": detail})
+}
+
+// UpdatesCheckProgress says "正在检查：{done, number, ::group-off} / {total, number, ::group-off}"
+// in the language the app shows.
+func UpdatesCheckProgress(done int, total int) string {
+	return In(i18n.Locale()).UpdatesCheckProgress(done, total)
+}
+
+// UpdatesCheckProgress says "正在检查：{done, number, ::group-off} / {total, number, ::group-off}"
+// in the language of msgs.
+func (msgs Messages) UpdatesCheckProgress(done int, total int) string {
+	return Catalog.Format(msgs.locale, "updatesCheckProgress", map[string]any{"done": done, "total": total})
+}
+
+// UpdatesChecking says "检查中…"
+// in the language the app shows.
+func UpdatesChecking() string { return In(i18n.Locale()).UpdatesChecking() }
+
+// UpdatesChecking says "检查中…"
+// in the language of msgs.
+func (msgs Messages) UpdatesChecking() string {
+	return Catalog.Format(msgs.locale, "updatesChecking", nil)
+}
+
+// UpdatesDownload says "下载"
+// in the language the app shows.
+func UpdatesDownload() string { return In(i18n.Locale()).UpdatesDownload() }
+
+// UpdatesDownload says "下载"
+// in the language of msgs.
+func (msgs Messages) UpdatesDownload() string {
+	return Catalog.Format(msgs.locale, "updatesDownload", nil)
+}
+
+// UpdatesDownloadFailed says "下载失败"
+// in the language the app shows.
+func UpdatesDownloadFailed() string { return In(i18n.Locale()).UpdatesDownloadFailed() }
+
+// UpdatesDownloadFailed says "下载失败"
+// in the language of msgs.
+func (msgs Messages) UpdatesDownloadFailed() string {
+	return Catalog.Format(msgs.locale, "updatesDownloadFailed", nil)
+}
+
+// UpdatesDownloaded says "已下载"
+// in the language the app shows.
+func UpdatesDownloaded() string { return In(i18n.Locale()).UpdatesDownloaded() }
+
+// UpdatesDownloaded says "已下载"
+// in the language of msgs.
+func (msgs Messages) UpdatesDownloaded() string {
+	return Catalog.Format(msgs.locale, "updatesDownloaded", nil)
+}
+
+// UpdatesDownloading says "下载中 {percent, number, ::group-off}%"
+// in the language the app shows.
+func UpdatesDownloading(percent int) string { return In(i18n.Locale()).UpdatesDownloading(percent) }
+
+// UpdatesDownloading says "下载中 {percent, number, ::group-off}%"
+// in the language of msgs.
+func (msgs Messages) UpdatesDownloading(percent int) string {
+	return Catalog.Format(msgs.locale, "updatesDownloading", map[string]any{"percent": percent})
+}
+
+// UpdatesEmpty says "还没有更新"
+// in the language the app shows.
+func UpdatesEmpty() string { return In(i18n.Locale()).UpdatesEmpty() }
+
+// UpdatesEmpty says "还没有更新"
+// in the language of msgs.
+func (msgs Messages) UpdatesEmpty() string {
+	return Catalog.Format(msgs.locale, "updatesEmpty", nil)
+}
+
+// UpdatesEmptyHint says "书库里的漫画出了新章节会列在这里，按抓取的日子分组"
+// in the language the app shows.
+func UpdatesEmptyHint() string { return In(i18n.Locale()).UpdatesEmptyHint() }
+
+// UpdatesEmptyHint says "书库里的漫画出了新章节会列在这里，按抓取的日子分组"
+// in the language of msgs.
+func (msgs Messages) UpdatesEmptyHint() string {
+	return Catalog.Format(msgs.locale, "updatesEmptyHint", nil)
+}
+
+// UpdatesEnqueueLabel says "下载 {title} {chapter}"
+// in the language the app shows.
+func UpdatesEnqueueLabel(title string, chapter string) string {
+	return In(i18n.Locale()).UpdatesEnqueueLabel(title, chapter)
+}
+
+// UpdatesEnqueueLabel says "下载 {title} {chapter}"
+// in the language of msgs.
+func (msgs Messages) UpdatesEnqueueLabel(title string, chapter string) string {
+	return Catalog.Format(msgs.locale, "updatesEnqueueLabel", map[string]any{"title": title, "chapter": chapter})
+}
+
+// UpdatesEntryLabel says "{title}，{chapter}，{state}，{date} {time}。打开阅读"
+// in the language the app shows.
+func UpdatesEntryLabel(title string, chapter string, state string, date string, time_ string) string {
+	return In(i18n.Locale()).UpdatesEntryLabel(title, chapter, state, date, time_)
+}
+
+// UpdatesEntryLabel says "{title}，{chapter}，{state}，{date} {time}。打开阅读"
+// in the language of msgs.
+func (msgs Messages) UpdatesEntryLabel(title string, chapter string, state string, date string, time_ string) string {
+	return Catalog.Format(msgs.locale, "updatesEntryLabel", map[string]any{"title": title, "chapter": chapter, "state": state, "date": date, "time": time_})
+}
+
+// UpdatesGroupLabel says "{title}，{chapters}，{date} {time}"
+// in the language the app shows.
+func UpdatesGroupLabel(title string, chapters string, date string, time_ string) string {
+	return In(i18n.Locale()).UpdatesGroupLabel(title, chapters, date, time_)
+}
+
+// UpdatesGroupLabel says "{title}，{chapters}，{date} {time}"
+// in the language of msgs.
+func (msgs Messages) UpdatesGroupLabel(title string, chapters string, date string, time_ string) string {
+	return Catalog.Format(msgs.locale, "updatesGroupLabel", map[string]any{"title": title, "chapters": chapters, "date": date, "time": time_})
+}
+
+// UpdatesGroupSummary says "{chapter} 等 {count, number, ::group-off} 话"
+// in the language the app shows.
+func UpdatesGroupSummary(chapter string, count int) string {
+	return In(i18n.Locale()).UpdatesGroupSummary(chapter, count)
+}
+
+// UpdatesGroupSummary says "{chapter} 等 {count, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) UpdatesGroupSummary(chapter string, count int) string {
+	return Catalog.Format(msgs.locale, "updatesGroupSummary", map[string]any{"chapter": chapter, "count": count})
+}
+
+// UpdatesGroupUnread says "{count, number, ::group-off} 话未读"
+// in the language the app shows.
+func UpdatesGroupUnread(count int) string { return In(i18n.Locale()).UpdatesGroupUnread(count) }
+
+// UpdatesGroupUnread says "{count, number, ::group-off} 话未读"
+// in the language of msgs.
+func (msgs Messages) UpdatesGroupUnread(count int) string {
+	return Catalog.Format(msgs.locale, "updatesGroupUnread", map[string]any{"count": count})
+}
+
+// UpdatesLastCheck says "上次检查：{time}"
+// in the language the app shows.
+func UpdatesLastCheck(time_ string) string { return In(i18n.Locale()).UpdatesLastCheck(time_) }
+
+// UpdatesLastCheck says "上次检查：{time}"
+// in the language of msgs.
+func (msgs Messages) UpdatesLastCheck(time_ string) string {
+	return Catalog.Format(msgs.locale, "updatesLastCheck", map[string]any{"time": time_})
+}
+
+// UpdatesLoadFailed says "更新载入失败：{detail}"
+// in the language the app shows.
+func UpdatesLoadFailed(detail string) string { return In(i18n.Locale()).UpdatesLoadFailed(detail) }
+
+// UpdatesLoadFailed says "更新载入失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) UpdatesLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "updatesLoadFailed", map[string]any{"detail": detail})
+}
+
+// UpdatesMarkFailed says "没标上：{detail}"
+// in the language the app shows.
+func UpdatesMarkFailed(detail string) string { return In(i18n.Locale()).UpdatesMarkFailed(detail) }
+
+// UpdatesMarkFailed says "没标上：{detail}"
+// in the language of msgs.
+func (msgs Messages) UpdatesMarkFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "updatesMarkFailed", map[string]any{"detail": detail})
+}
+
+// UpdatesMarkLabel says "把 {title} {chapter} {action}"
+// in the language the app shows.
+func UpdatesMarkLabel(title string, chapter string, action string) string {
+	return In(i18n.Locale()).UpdatesMarkLabel(title, chapter, action)
+}
+
+// UpdatesMarkLabel says "把 {title} {chapter} {action}"
+// in the language of msgs.
+func (msgs Messages) UpdatesMarkLabel(title string, chapter string, action string) string {
+	return Catalog.Format(msgs.locale, "updatesMarkLabel", map[string]any{"title": title, "chapter": chapter, "action": action})
+}
+
+// UpdatesMarkRead says "标为已读"
+// in the language the app shows.
+func UpdatesMarkRead() string { return In(i18n.Locale()).UpdatesMarkRead() }
+
+// UpdatesMarkRead says "标为已读"
+// in the language of msgs.
+func (msgs Messages) UpdatesMarkRead() string {
+	return Catalog.Format(msgs.locale, "updatesMarkRead", nil)
+}
+
+// UpdatesMarkUnread says "标为未读"
+// in the language the app shows.
+func UpdatesMarkUnread() string { return In(i18n.Locale()).UpdatesMarkUnread() }
+
+// UpdatesMarkUnread says "标为未读"
+// in the language of msgs.
+func (msgs Messages) UpdatesMarkUnread() string {
+	return Catalog.Format(msgs.locale, "updatesMarkUnread", nil)
+}
+
+// UpdatesNestedLabel says "{title} {chapter}，{state}"
+// in the language the app shows.
+func UpdatesNestedLabel(title string, chapter string, state string) string {
+	return In(i18n.Locale()).UpdatesNestedLabel(title, chapter, state)
+}
+
+// UpdatesNestedLabel says "{title} {chapter}，{state}"
+// in the language of msgs.
+func (msgs Messages) UpdatesNestedLabel(title string, chapter string, state string) string {
+	return Catalog.Format(msgs.locale, "updatesNestedLabel", map[string]any{"title": title, "chapter": chapter, "state": state})
+}
+
+// UpdatesOpenFailed says "打开失败：{detail}"
+// in the language the app shows.
+func UpdatesOpenFailed(detail string) string { return In(i18n.Locale()).UpdatesOpenFailed(detail) }
+
+// UpdatesOpenFailed says "打开失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) UpdatesOpenFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "updatesOpenFailed", map[string]any{"detail": detail})
+}
+
+// UpdatesProgressLabel says "检查进度"
+// in the language the app shows.
+func UpdatesProgressLabel() string { return In(i18n.Locale()).UpdatesProgressLabel() }
+
+// UpdatesProgressLabel says "检查进度"
+// in the language of msgs.
+func (msgs Messages) UpdatesProgressLabel() string {
+	return Catalog.Format(msgs.locale, "updatesProgressLabel", nil)
+}
+
+// UpdatesQueued says "排队中"
+// in the language the app shows.
+func UpdatesQueued() string { return In(i18n.Locale()).UpdatesQueued() }
+
+// UpdatesQueued says "排队中"
+// in the language of msgs.
+func (msgs Messages) UpdatesQueued() string {
+	return Catalog.Format(msgs.locale, "updatesQueued", nil)
+}
+
+// UpdatesRead says "已读"
+// in the language the app shows.
+func UpdatesRead() string { return In(i18n.Locale()).UpdatesRead() }
+
+// UpdatesRead says "已读"
+// in the language of msgs.
+func (msgs Messages) UpdatesRead() string {
+	return Catalog.Format(msgs.locale, "updatesRead", nil)
+}
+
+// UpdatesScrollMore says "滚到底会接着载入更早的更新"
+// in the language the app shows.
+func UpdatesScrollMore() string { return In(i18n.Locale()).UpdatesScrollMore() }
+
+// UpdatesScrollMore says "滚到底会接着载入更早的更新"
+// in the language of msgs.
+func (msgs Messages) UpdatesScrollMore() string {
+	return Catalog.Format(msgs.locale, "updatesScrollMore", nil)
+}
+
+// UpdatesUnread says "未读"
+// in the language the app shows.
+func UpdatesUnread() string { return In(i18n.Locale()).UpdatesUnread() }
+
+// UpdatesUnread says "未读"
+// in the language of msgs.
+func (msgs Messages) UpdatesUnread() string {
+	return Catalog.Format(msgs.locale, "updatesUnread", nil)
+}
+
+// UpdatesViewDetails says "查看作品详情"
+// in the language the app shows.
+func UpdatesViewDetails() string { return In(i18n.Locale()).UpdatesViewDetails() }
+
+// UpdatesViewDetails says "查看作品详情"
+// in the language of msgs.
+func (msgs Messages) UpdatesViewDetails() string {
+	return Catalog.Format(msgs.locale, "updatesViewDetails", nil)
 }

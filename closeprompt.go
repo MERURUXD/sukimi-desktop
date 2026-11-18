@@ -1,6 +1,9 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
 
 type closeAsk struct {
 	pick string
@@ -15,10 +18,10 @@ func (a *app) closePromptView(c *ui.Context) {
 	t := c.Theme()
 	ui.DialogBase(c, &q.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR)).Label("关闭窗口时要怎么做")
-		ui.Text(c, "关闭窗口时要怎么做？").FontSize(fontTitle).Bold().Margin(0, 10)
+		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).CloseWindowPromptLabel())
+		ui.Text(c, locales.In(c.Locale()).CloseWindowPrompt()).FontSize(fontTitle).Bold().Margin(0, 10)
 		ui.RadioGroup(c, func() {
-			for _, o := range []option{{"tray", "缩到托盘"}, {"quit", "退出 Sukimi"}} {
+			for _, o := range []option{{"tray", locales.In(c.Locale()).CloseMinimizeToTray()}, {"quit", locales.In(c.Locale()).CloseQuitSukimi()}} {
 				on := q.pick == o.value
 				row := ui.RadioBase(c.Key("close-"+o.value), &q.pick, o.value).Label(o.label).Height(44).Padding(0, 10).Gap(12).
 					Radius(rowR).AlignItems(ui.Center)
@@ -42,13 +45,13 @@ func (a *app) closePromptView(c *ui.Context) {
 				})
 			}
 		}).Gap(2).Margin(14, 0, 0, 0)
-		ui.Text(c, "以后可以在「设置 › 通用」里改").FontSize(fontSmall).TextColor(t.TextMuted).Margin(12, 10, 0, 10)
+		ui.Text(c, locales.In(c.Locale()).ClosePromptHint()).FontSize(fontSmall).TextColor(t.TextMuted).Margin(12, 10, 0, 10)
 		ui.Row(c).Gap(8).Margin(18, 8, 0, 8).Children(func() {
 			ui.Spacer(c)
-			softPill(c, "取消").OnClick(func() { q.open = false })
-			ok := "缩到托盘"
+			softPill(c, locales.In(c.Locale()).CommonCancel()).OnClick(func() { q.open = false })
+			ok := locales.In(c.Locale()).CloseMinimizeToTray()
 			if q.pick == "quit" {
-				ok = "退出"
+				ok = locales.In(c.Locale()).AppTrayQuit()
 			}
 			ui.ButtonBase(c.Key("close-ok")).Label(ok).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
 				Children(func() { ui.Text(c, ok).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).

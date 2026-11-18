@@ -8,12 +8,14 @@ import (
 
 // 自绘在 Overlay 中以套用玻璃材质（mygo 自带 PopoverMenu 无法换材质）。
 type popMenu struct {
-	key    any // 触发行保持高亮的标识
-	x, y   float32
-	label  string
-	items  []menuItem
-	hi     int
-	ox, oy float32 // 缩放动画原点（窗口坐标）
+	key        any // 触发行保持高亮的标识
+	x, y       float32
+	label      string
+	items      []menuItem
+	hi         int
+	ox, oy     float32 // 缩放动画原点（窗口坐标）
+	width      float32
+	alignRight bool
 }
 
 // separator 仅占位留白，按设计约定不画分隔线。
@@ -52,7 +54,7 @@ func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, 
 
 func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuItem) {
 	b := e.Bounds()
-	a.menu = &popMenu{key: key, x: b.X + b.W - popMenuW, y: b.Y + b.H + 4, label: label, items: items,
+	a.menu = &popMenu{key: key, x: b.X + b.W, y: b.Y + b.H + 4, alignRight: true, label: label, items: items,
 		ox: b.X + b.W, oy: b.Y + b.H}
 }
 
@@ -98,18 +100,39 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 			tall += menuItemH
 		}
 	}
+	if m.width == 0 {
+		m.width = popMenuW
+		for _, it := range m.items {
+			if it.separator {
+				continue
+			}
+			textWidth, _ := c.MeasureText(0, ui.Span{Text: it.label, Size: fontBody})
+			padding := float32(2*menuPad + 20)
+			if iconed {
+				padding += 15 + 10
+			}
+			m.width = max(m.width, textWidth+padding)
+		}
+	}
+	width := m.width
+	if w > 2*edge {
+		width = min(width, w-2*edge)
+	}
 	x, y := m.x, m.y
+	if m.alignRight {
+		x -= width
+	}
 	if w > 0 {
-		x = max(edge, min(x, w-popMenuW-edge))
+		x = max(edge, min(x, w-width-edge))
 	}
 	if h > 0 {
 		y = max(edge, min(y, h-tall-edge))
 	}
 	ui.Overlay(c, func() {
-		panel := ui.Column(c.Key("popmenu")).Absolute().Left(x).Top(y).Width(popMenuW).Padding(menuPad - 1).Radius(menuR).Label(m.label)
+		panel := ui.Column(c.Key("popmenu")).Absolute().Left(x).Top(y).Width(width).Padding(menuPad - 1).Radius(menuR).Label(m.label)
 		navGlass(panel).Focus()
 		// 菜单贴边避让后原点未必在角上，按相对坐标算 TransformOrigin
-		popIn(c, panel.TransformOrigin(clamp01((m.ox-x)/popMenuW), clamp01((m.oy-y)/tall)), menuEnterScale, 0, menuExit)
+		popIn(c, panel.TransformOrigin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)), menuEnterScale, 0, menuExit)
 		panel.OnShortcut(0, ui.KeyEscape, close)
 		panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
 		panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })
@@ -151,7 +174,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 					case iconed:
 						ui.Box(c).Size(15, 15).Shrink(0)
 					}
-					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine()
+					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine().MinWidth(0)
 				})
 				item.OnClick(func() { run(it) })
 			}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,7 +54,7 @@ type updates struct {
 }
 
 type updateDay struct {
-	label  string
+	date   time.Time
 	count  int
 	groups [][]int
 }
@@ -154,9 +155,9 @@ func (a *app) openUpdates() *updates {
 			ln := u.lines[k]
 			g := u.built[ln.day]
 			if ln.from < 0 {
-				return "d" + g.label
+				return "d" + g.date.Format(time.DateOnly)
 			}
-			return "m" + g.label + "#" + strconv.Itoa(u.rows[g.groups[ln.from][0]].manga)
+			return "m" + g.date.Format(time.DateOnly) + "#" + strconv.Itoa(u.rows[g.groups[ln.from][0]].manga)
 		}
 		return "foot"
 	}
@@ -192,7 +193,7 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			}
 			u.loading = false
 			if err != nil {
-				u.err = "更新载入失败：" + err.Error()
+				u.err = err.Error()
 				return
 			}
 			u.err = ""
@@ -257,7 +258,7 @@ func (a *app) checkUpdates() {
 		r, err := api.UpdateLibrary(ctx, s)
 		return func() {
 			if err != nil {
-				a.message = "检查更新没开始：" + err.Error()
+				a.message = a.messages().UpdatesCheckFailed(err.Error())
 				return
 			}
 			j := r.UpdateLibrary.UpdateStatus.JobsInfo
@@ -283,7 +284,7 @@ const (
 // 不经详情页直接拉取章节列表并打开指定话；无论成功失败都会调用 done。
 func (a *app) readChapterByID(m *manga, chapterID int, from string, done func()) {
 	if a.libraryWriting {
-		a.message = "正在更新书库，请稍后再试"
+		a.message = a.messages().UpdatesBusy()
 		done()
 		return
 	}
@@ -302,7 +303,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 				return
 			}
 			if err != nil {
-				a.message = "打开失败：" + err.Error()
+				a.message = a.messages().UpdatesOpenFailed(err.Error())
 				return
 			}
 			d.fill(r)
@@ -383,9 +384,9 @@ func (u *updates) build(now time.Time) []updateDay {
 	}
 	out := []updateDay{}
 	for i := 0; i < len(u.rows); {
-		day := dayLabel(u.rows[i].fetched, now)
+		day := localDay(time.Unix(u.rows[i].fetched, 0).In(now.Location()))
 		j := i
-		for j < len(u.rows) && dayLabel(u.rows[j].fetched, now) == day {
+		for j < len(u.rows) && localDay(time.Unix(u.rows[j].fetched, 0).In(now.Location())).Equal(day) {
 			j++
 		}
 		var groups [][]int
@@ -400,7 +401,7 @@ func (u *updates) build(now time.Time) []updateDay {
 			}
 		}
 		slices.SortStableFunc(groups, func(x, y []int) int { return u.readRank(x) - u.readRank(y) })
-		out = append(out, updateDay{label: day, count: j - i, groups: groups})
+		out = append(out, updateDay{date: day, count: j - i, groups: groups})
 		i = j
 	}
 	u.built, u.builtRev, u.builtDay = out, u.rev, today
@@ -431,34 +432,6 @@ func (u *updates) readRank(g []int) int {
 		}
 	}
 	return 1
-}
-
-func dayLabel(sec int64, now time.Time) string {
-	t := time.Unix(sec, 0).In(now.Location())
-	y, m, d := now.Date()
-	midnight := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
-	switch {
-	case !t.Before(midnight):
-		return "今天"
-	case !t.Before(midnight.AddDate(0, 0, -1)):
-		return "昨天"
-	case t.Year() == now.Year():
-		return t.Format("1 月 2 日")
-	}
-	return t.Format("2006 年 1 月 2 日")
-}
-
-func ago(t, now time.Time) string {
-	d := now.Sub(t)
-	switch {
-	case d < time.Minute:
-		return "刚刚"
-	case d < time.Hour:
-		return strconv.Itoa(int(d.Minutes())) + " 分钟前"
-	case d < 24*time.Hour:
-		return strconv.Itoa(int(d.Hours())) + " 小时前"
-	}
-	return strconv.Itoa(int(d.Hours()/24)) + " 天前"
 }
 
 var (
@@ -496,7 +469,7 @@ func (a *app) updatesView(c *ui.Context) {
 			switch {
 			case i == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, "更新", "")
+					pageTitle(c, locales.In(c.Locale()).NavUpdates(), "")
 					u.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 				})
 			case k < 0:
@@ -510,17 +483,17 @@ func (a *app) updatesView(c *ui.Context) {
 					case u.err != "" && len(days) > 0:
 						a.loadFailed(c, u)
 					case u.more && u.err == "":
-						ui.Text(c, "滚到底会接着载入更早的更新").FontSize(fontSmall).TextColor(t.TextMuted)
+						ui.Text(c, locales.In(c.Locale()).UpdatesScrollMore()).FontSize(fontSmall).TextColor(t.TextMuted)
 					}
 				})
 			default:
 				ln := u.lines[k]
 				d := days[ln.day]
 				if ln.from < 0 {
-					sectionHead(c, d.label, strconv.Itoa(d.count)+" 话", nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
+					sectionHead(c, feedDayLabel(locales.In(c.Locale()), d.date, now, false), locales.In(c.Locale()).UpdatesChapterCount(d.count), nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
 					return
 				}
-				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.label, d.groups[j], now) })
+				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.date, d.groups[j], now) })
 			}
 		}).Fill()
 	})
@@ -534,15 +507,15 @@ func (a *app) updatesNote(c *ui.Context, u *updates) {
 		return
 	}
 	note.Gap(6).Children(func() {
-		ui.Text(c, "还没有更新").FontSize(fontTitle).FontWeight(600)
-		ui.Text(c, "书库里的漫画出了新章节会列在这里，按抓取的日子分组").FontSize(fontSmall).TextColor(t.TextMuted)
+		ui.Text(c, locales.In(c.Locale()).UpdatesEmpty()).FontSize(fontTitle).FontWeight(600)
+		ui.Text(c, locales.In(c.Locale()).UpdatesEmptyHint()).FontSize(fontSmall).TextColor(t.TextMuted)
 	})
 }
 
 func (a *app) loadFailed(c *ui.Context, u *updates) {
 	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
-		ui.Text(c, u.err).FontSize(fontBody).Wrap()
-		softButton(c, "重试").OnClick(func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
+		ui.Text(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err)).FontSize(fontBody).Wrap()
+		softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
 	})
 }
 
@@ -565,22 +538,22 @@ func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
 	running := a.job != nil && a.job.running
 	barStatus(c, k).Children(func() {
 		if running {
-			ui.Text(c, "正在检查："+strconv.Itoa(a.job.done)+" / "+strconv.Itoa(a.job.total)).
+			ui.Text(c, locales.In(c.Locale()).UpdatesCheckProgress(a.job.done, a.job.total)).
 				FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 			if a.job.total > 0 {
-				ui.Progress(c, float64(a.job.done)/float64(a.job.total)).Label("检查进度").
+				ui.Progress(c, float64(a.job.done)/float64(a.job.total)).Label(locales.In(c.Locale()).UpdatesProgressLabel()).
 					Width(140).Height(4).Radius(2).Shrink(0).Margin(0, 0, 0, 2).Background(trackColor(t))
 			}
 			return
 		}
 		if u.lastCheck > 0 {
-			ui.Text(c, "上次检查："+ago(time.UnixMilli(u.lastCheck), c.Now())).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, locales.In(c.Locale()).UpdatesLastCheck(ago(locales.In(c.Locale()), time.UnixMilli(u.lastCheck), c.Now()))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			ui.Text(c, "·").FontSize(fontSmall).TextColor(t.TextMuted)
 			c.After(time.Minute) // 定时刷新「几分钟前」相对时间
 		}
-		dot, live := t.TextMuted, "实时推送未连接"
+		dot, live := t.TextMuted, locales.In(c.Locale()).NavLiveOffline()
 		if a.live {
-			dot, live = t.Success, "实时推送已连接"
+			dot, live = t.Success, locales.In(c.Locale()).NavLiveOnline()
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
@@ -592,11 +565,11 @@ func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
 func (a *app) updatesCheck(c *ui.Context) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
-	label, bg, fg := "检查更新", t.Accent, t.AccentText
+	label, bg, fg := locales.In(c.Locale()).UpdatesCheck(), t.Accent, t.AccentText
 	check := ui.ButtonBase(c).Height(ctrlH).Padding(0, 16, 0, 13).Gap(7).Radius(ctrlR).Shrink(0)
 	switch {
 	case running:
-		label, bg, fg = "检查中…", ui.Transparent, t.TextMuted
+		label, bg, fg = locales.In(c.Locale()).UpdatesChecking(), ui.Transparent, t.TextMuted
 		glassButton(check, t, false).Disabled(true)
 	case check.Hovered():
 		bg = t.AccentHover
@@ -607,9 +580,10 @@ func (a *app) updatesCheck(c *ui.Context) {
 	}).OnClick(a.checkUpdates)
 }
 
-func (a *app) updateRowView(c *ui.Context, u *updates, day string, g []int, now time.Time) {
+func (a *app) updateRowView(c *ui.Context, u *updates, date time.Time, g []int, now time.Time) {
 	first := u.rows[g[0]]
-	slot := "upd" + day + "#" + strconv.Itoa(first.manga)
+	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
+	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(first.manga)
 	m := a.mangaRef(first.manga, first.title, "")
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
 	feedCell(c, slot).Children(func() {
@@ -621,19 +595,19 @@ func (a *app) updateRowView(c *ui.Context, u *updates, day string, g []int, now 
 	})
 }
 
-func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) bool {
-	return a.rowMenu(row, slot, title+" 的操作", func() []menuItem {
-		return append([]menuItem{{label: "查看作品详情", do: func() { a.openDetailFrom(m, sectionUpdate) }}}, a.markMenuItems(m.id)...)
+func (a *app) updateMenu(c *ui.Context, row ui.Element, slot, title string, m *manga) bool {
+	return a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
+		return append([]menuItem{{label: locales.In(c.Locale()).UpdatesViewDetails(), do: func() { a.openDetailFrom(m, sectionUpdate) }}}, a.markMenuItems(m.id)...)
 	})
 }
 
 func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *manga, slot, at string) {
-	state := "已读"
+	state := locales.In(c.Locale()).UpdatesRead()
 	if !ch.read {
-		state = "未读"
+		state = locales.In(c.Locale()).UpdatesUnread()
 	}
-	row := feedHead(ui.Row(c)).Label(ch.title + "，" + ch.name + "，" + state + "，" + day + " " + at + "。打开阅读")
-	menuOn := a.updateMenu(row, slot, ch.title, m)
+	row := feedHead(ui.Row(c)).Label(locales.In(c.Locale()).UpdatesEntryLabel(ch.title, ch.name, state, day, at))
+	menuOn := a.updateMenu(c, row, slot, ch.title, m)
 	if row.Hovered() || row.FocusWithin() || menuOn {
 		row.Background(rowHover)
 	}
@@ -647,7 +621,7 @@ func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *
 				feedTitle(c, ch.title, ch.read)
 			})
 			if u.opening == ch.id {
-				feedLine2(c, "正在打开…", false)
+				feedLine2(c, locales.In(c.Locale()).CommonOpening(), false)
 			} else {
 				feedLine2(c, ch.name, !ch.read)
 			}
@@ -676,16 +650,16 @@ func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *man
 		open = new(bool)
 		u.open[slot] = open
 	}
-	n := strconv.Itoa(len(g))
-	summary := first.name + " 等 " + n + " 话"
-	label := first.title + "，" + n + " 话"
+	msg := locales.In(c.Locale())
+	summary := msg.UpdatesGroupSummary(first.name, len(g))
+	chapters := msg.UpdatesChapterCount(len(g))
 	if unread > 0 {
-		summary += " · " + strconv.Itoa(unread) + " 话未读"
-		label += "，" + strconv.Itoa(unread) + " 话没读"
+		summary = joinDot(summary, msg.UpdatesGroupUnread(unread))
+		chapters = joinDot(chapters, msg.UpdatesGroupUnread(unread))
 	}
 	parts := ui.CollapsibleBase(c.Key("group"), open)
-	head := feedHead(parts.Trigger).Label(label + "，" + day + " " + at)
-	menuOn := a.updateMenu(head, slot, first.title, m)
+	head := feedHead(parts.Trigger).Label(msg.UpdatesGroupLabel(first.title, chapters, day, at))
+	menuOn := a.updateMenu(c, head, slot, first.title, m)
 	if head.Hovered() || head.FocusWithin() || menuOn {
 		head.Background(rowHover)
 	}
@@ -716,13 +690,13 @@ func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *man
 
 func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 	t := c.Theme()
-	state := "已读"
+	state := locales.In(c.Locale()).UpdatesRead()
 	if !ch.read {
-		state = "未读"
+		state = locales.In(c.Locale()).UpdatesUnread()
 	}
 	at := time.Unix(ch.fetched, 0).Format("15:04")
 	// 读屏标签带书名以区分不同作品的同名章节
-	row := ui.ButtonBase(c.Key(ch.id)).Label(ch.title+" "+ch.name+"，"+state).Padding(6, 14, 6, feedPad).Gap(18).
+	row := ui.ButtonBase(c.Key(ch.id)).Label(locales.In(c.Locale()).UpdatesNestedLabel(ch.title, ch.name, state)).Padding(6, 14, 6, feedPad).Gap(18).
 		Radius(feedItemR).AlignItems(ui.Center).Justify(ui.Start)
 	if row.Hovered() {
 		row.Background(rowHover)
@@ -740,7 +714,7 @@ func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 				}
 			})
 			if u.opening == ch.id {
-				feedMeta(c, "正在打开…")
+				feedMeta(c, locales.In(c.Locale()).CommonOpening())
 			} else {
 				feedMeta(c, at)
 			}
@@ -753,36 +727,36 @@ func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
 // 照网页版：标已读 / 未读只在悬停或聚焦时露出（位置一直留着），下载一直在；排队、下载中换成进度，下完了是一个勾。
 func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
 	t := c.Theme()
-	tip, icon := "标为已读", iconBookCheck
+	tip, icon := locales.In(c.Locale()).UpdatesMarkRead(), iconBookCheck
 	if ch.read {
-		tip, icon = "标为未读", iconBookOpen
+		tip, icon = locales.In(c.Locale()).UpdatesMarkUnread(), iconBookOpen
 	}
 	// 读屏名字带上书名和话名：同一屏有好多个「标为已读」
-	mark := feedIconButton(c, "mark", "把 "+ch.title+" "+ch.name+" "+tip, tip, icon).Disabled(a.libraryWriting)
+	mark := feedIconButton(c, "mark", locales.In(c.Locale()).UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon).Disabled(a.libraryWriting)
 	if !hover && !mark.Focused() {
 		mark.Opacity(0)
 	}
 	mark.OnClick(func() {
-		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.message = "没标上：" + err.Error() })
+		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.message = a.messages().UpdatesMarkFailed(err.Error()) })
 	})
 	ui.Box(c).Width(feedQueueW).Height(ctrlH).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		q := a.queuedDownload(ch.id)
 		switch {
 		case q != nil && q.state != api.DownloadStateFinished:
-			text := "排队中"
+			text := locales.In(c.Locale()).UpdatesQueued()
 			switch q.state {
 			case api.DownloadStateError:
-				text = "下载失败"
+				text = locales.In(c.Locale()).UpdatesDownloadFailed()
 			case api.DownloadStateDownloading:
-				text = "下载中 " + strconv.Itoa(int(q.progress*100)) + "%"
+				text = locales.In(c.Locale()).UpdatesDownloading(int(q.progress * 100))
 			}
 			ui.Text(c, text).FontSize(fontSmall).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
 		case ch.downloaded || q != nil:
 			ui.Box(c).Size(ctrlH, ctrlH).Center().Children(func() {
-				ui.Icon(c, iconCircleCheck).Size(18, 18).TextColor(t.TextMuted).Label("已下载")
+				ui.Icon(c, iconCircleCheck).Size(18, 18).TextColor(t.TextMuted).Label(locales.In(c.Locale()).UpdatesDownloaded())
 			})
 		default:
-			feedIconButton(c, "download", "下载 "+ch.title+" "+ch.name, "下载", iconDownloaded).Disabled(a.downloadBusy()).
+			feedIconButton(c, "download", locales.In(c.Locale()).UpdatesEnqueueLabel(ch.title, ch.name), locales.In(c.Locale()).UpdatesDownload(), iconDownloaded).Disabled(a.downloadBusy()).
 				OnClick(func() { a.runDownload(downloadCommand{kind: downloadEnqueue, ids: []int{ch.id}}) })
 		}
 	})

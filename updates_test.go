@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -34,7 +35,7 @@ func (h *harness) shown() []string {
 	u := h.a.updates
 	var out []string
 	for _, d := range u.build(h.tt.Now()) {
-		out = append(out, d.label)
+		out = append(out, feedDayLabel(locales.In(""), d.date, h.tt.Now(), false))
 		for _, g := range d.groups {
 			out = append(out, "m"+itoa(u.rows[g[0]].manga)+"x"+itoa(len(g)))
 		}
@@ -486,5 +487,22 @@ func TestMangaByIDIndexFollowsLibraryChanges(t *testing.T) {
 	a.mangas = []*manga{m1}
 	if a.mangaByID(1) != m1 || a.mangaByID(2) != nil {
 		t.Fatal("整个换掉后索引没跟上")
+	}
+}
+
+func TestUpdatesLanguageChangeKeepsExpandedGroup(t *testing.T) {
+	h := updatesHarness(t, 1)
+	at := h.tt.Now().Unix()
+	h.setUpdates(
+		update{id: 8101, manga: 1, name: "Chapter 2", title: "Example manga", fetched: at},
+		update{id: 8102, manga: 1, name: "Chapter 1", title: "Example manga", fetched: at},
+	)
+	h.expandGroup("Example manga")
+	h.tt.SetLocale("en")
+	if h.a.section != sectionUpdate || !h.tt.HasText("Today") {
+		t.Fatalf("切换语言后没有停在英文更新页：%q", h.tt.Texts())
+	}
+	if _, ok := h.tt.Find("Example manga, Chapter 1, Unread"); !ok {
+		t.Fatalf("切换语言后展开的分组没有保留：%q", h.tt.Texts())
 	}
 }

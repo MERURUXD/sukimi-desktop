@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +25,7 @@ const (
 func sectionHead(c *ui.Context, title, meta string, right func()) ui.Element {
 	t := c.Theme()
 	return ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).Label(title + "分组").FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
+		ui.Text(c, title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
 		if meta != "" {
 			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
 		}
@@ -96,7 +97,7 @@ func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 
 func softButton(c *ui.Context, label string) ui.Element {
 	t := c.Theme()
-	return glassButton(ui.ButtonBase(c.Key(label)).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
+	return glassButton(ui.ButtonBase(c).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 }
 

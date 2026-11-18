@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,17 +14,18 @@ func lucide(shapes string) *ui.SVG {
 }
 
 type navItem struct {
-	section, label string
-	icon           *ui.SVG
+	section string
+	label   func(locales.Messages) string
+	icon    *ui.SVG
 }
 
 var navItems = []navItem{
-	{sectionHome, "首页", lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)},
-	{sectionLib, "书库", lucide(`<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>`)},
-	{sectionUpdate, "更新", lucide(`<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`)},
-	{sectionHistory, "历史", lucide(`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>`)},
-	{sectionBrowse, "浏览", lucide(`<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>`)},
-	{sectionDownload, "下载", lucide(`<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>`)},
+	{sectionHome, locales.Messages.NavHome, lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)},
+	{sectionLib, locales.Messages.NavLibrary, lucide(`<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>`)},
+	{sectionUpdate, locales.Messages.NavUpdates, lucide(`<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`)},
+	{sectionHistory, locales.Messages.NavHistory, lucide(`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>`)},
+	{sectionBrowse, locales.Messages.NavBrowse, lucide(`<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>`)},
+	{sectionDownload, locales.Messages.NavDownloads, lucide(`<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>`)},
 }
 
 var (
@@ -52,7 +54,7 @@ func (a *app) sidebar(c *ui.Context) {
 	navGlass(side).Children(func() {
 		if a.section == sectionSettings {
 			a.settingsHead(c)
-			a.nav(c, &a.settingsTab, "设置分栏", max(sideH-46, 0), a.settingsNav)
+			a.nav(c, &a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), max(sideH-46, 0), a.settingsNav)
 			return
 		}
 		ui.Row(c).Height(32).Padding(0, 10, 0, 18).AlignItems(ui.Center).Children(func() {
@@ -61,7 +63,7 @@ func (a *app) sidebar(c *ui.Context) {
 			a.themeToggle(c)
 		})
 		a.globalSearch(c)
-		a.nav(c, &a.section, "导航", max(sideH-92, 0), a.navList)
+		a.nav(c, &a.section, "main-nav", locales.In(c.Locale()).NavNavigation(), max(sideH-92, 0), a.navList)
 	})
 }
 
@@ -74,7 +76,7 @@ func (a *app) globalSearch(c *ui.Context) {
 	}
 	box.Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6).Shrink(0)
-		in := ui.TextInput(c.Key("global"), &a.searchInput).Label("搜索漫画（所有图源）").Placeholder("搜索漫画").
+		in := ui.TextInput(c.Key("global"), &a.searchInput).Label(locales.In(c.Locale()).NavSearchAll()).Placeholder(locales.In(c.Locale()).NavSearch()).
 			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 		if in.Submitted() {
 			a.startSearch()
@@ -83,17 +85,17 @@ func (a *app) globalSearch(c *ui.Context) {
 			return
 		}
 		in.OnShortcut(0, ui.KeyEscape, a.clearSearch)
-		clear := ui.ButtonBase(c).Label("清除搜索").Tooltip("清除搜索（Esc）").Size(22, 22).Radius(11).Center().Shrink(0).
+		clear := ui.ButtonBase(c).Label(locales.In(c.Locale()).CommonClearSearch()).Tooltip(locales.In(c.Locale()).CommonClearSearchShortcut()).Size(22, 22).Radius(11).Center().Shrink(0).
 			Background(fillColor(t)).Children(func() { ui.Icon(c, iconClose).Size(10, 10) })
 		clear.OnClick(a.clearSearch)
 	})
 }
 
 // ui.Sidebar 会滚动，内部 Spacer 撑不开，按上一帧高度定 MinHeight 让底行落到底部；
-// 不同 label 隔离主导航与设置分栏状态，切换首帧旧 box 尚未构建时用 fallbackH 兜底。
-func (a *app) nav(c *ui.Context, selected *string, label string, fallbackH float32, list func(*ui.Context, *ui.Theme)) {
+// 不同 key 隔离主导航与设置分栏状态，切换首帧旧 box 尚未构建时用 fallbackH 兜底。
+func (a *app) nav(c *ui.Context, selected *string, key, label string, fallbackH float32, list func(*ui.Context, *ui.Theme)) {
 	t := navThemes[c.Theme().Dark]
-	box := ui.Themed(c.Key(label), t).Background(ui.Transparent).Grow(1)
+	box := ui.Themed(c.Key(key), t).Background(ui.Transparent).Grow(1)
 	h := box.LayoutBounds().H
 	if h <= 0 {
 		h = fallbackH
@@ -108,9 +110,9 @@ func (a *app) nav(c *ui.Context, selected *string, label string, fallbackH float
 
 // 设置按钮使用 SidebarItem 以纳入侧栏方向键导航。
 func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
-	dot, live := t.TextMuted, "实时推送未连接"
+	dot, live := t.TextMuted, locales.In(c.Locale()).NavLiveOffline()
 	if a.live {
-		dot, live = t.Success, "实时推送已连接"
+		dot, live = t.Success, locales.In(c.Locale()).NavLiveOnline()
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8, 0, 0, 2).Children(func() {
 		ui.Box(c).Size(30, 30).Radius(15).Center().Shrink(0).Background(fillColor(t)).Children(func() {
@@ -126,7 +128,7 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 		if !gear {
 			return
 		}
-		item := ui.SidebarItem(c, sectionSettings, iconSettings, "").Label("设置").Tooltip("设置").
+		item := ui.SidebarItem(c, sectionSettings, iconSettings, "").Label(locales.In(c.Locale()).NavSettings()).Tooltip(locales.In(c.Locale()).NavSettings()).
 			Size(32, 32).Padding(0, 0, 0, 8).Gap(0).Radius(16)
 		if a.section == sectionSettings {
 			item.Background(navSelected(t))
@@ -142,11 +144,11 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 	for _, n := range navItems {
 		switch n.section {
 		case sectionHome:
-			navGroup(c, t, "阅读")
+			navGroup(c, t, locales.In(c.Locale()).NavReadingGroup())
 		case sectionBrowse:
-			navGroup(c, t, "发现")
+			navGroup(c, t, locales.In(c.Locale()).NavDiscoverGroup())
 		}
-		item := ui.SidebarItem(c, n.section, n.icon, n.label).Height(34).Padding(0, 10).Gap(12).Radius(itemR)
+		item := ui.SidebarItem(c, n.section, n.icon, n.label(locales.In(c.Locale()))).Height(34).Padding(0, 10).Gap(12).Radius(itemR)
 		on := n.section == a.section
 		if on {
 			item.Background(ui.Transparent)
@@ -161,14 +163,19 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 					if more {
 						s += "+"
 					}
-					ui.Badge(c, s).Label(s + " 话更新没读")
+					m := locales.In(c.Locale())
+					label := m.NavUnreadUpdates(k)
+					if more {
+						label = m.NavUnreadUpdatesMore(k)
+					}
+					ui.Badge(c, s).Label(label)
 				}
 			}
 			// 用灰字而非角标，区分非待办信息
 			if n.section == sectionDownload && a.downloads != nil {
 				if k := a.downloads.pending(); k > 0 {
 					s := strconv.Itoa(k)
-					ui.Text(c, s).Label(s + " 话没下完").FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
+					ui.Text(c, s).Label(locales.In(c.Locale()).NavPendingDownloads(k)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
 				}
 			}
 		})
@@ -179,5 +186,5 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 
 // 读屏标签加「分组」后缀，避免与同名侧栏项（如设置里的「服务端」）混淆。
 func navGroup(c *ui.Context, t *ui.Theme, s string) ui.Element {
-	return ui.Text(c, s).Label(s+"分组").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
+	return ui.Text(c, s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
 }

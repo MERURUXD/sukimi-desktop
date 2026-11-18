@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,7 +55,7 @@ type historyBuild struct {
 }
 
 type historyGroup struct {
-	label   string
+	date    time.Time
 	entries []historyEntry
 }
 
@@ -79,9 +80,9 @@ func (a *app) openHistory() *history {
 			ln := h.lines[k]
 			g := h.built.days[ln.day]
 			if ln.from < 0 {
-				return "d" + g.label
+				return "d" + g.date.Format(time.DateOnly)
 			}
-			return g.label + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
+			return g.date.Format(time.DateOnly) + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
 		}
 		return "foot"
 	}
@@ -113,7 +114,7 @@ func (a *app) loadHistory(h *history, offset int) {
 			}
 			h.loading, h.user = false, user
 			if err != nil {
-				h.err = "历史载入失败：" + err.Error()
+				h.err = err.Error()
 				return
 			}
 			h.err = ""
@@ -190,8 +191,8 @@ func (h *history) build(now time.Time) historyBuild {
 		if r.hidden {
 			continue
 		}
-		d := historyDay(r.at, now)
-		key := d + "#" + strconv.Itoa(r.manga)
+		d := localDay(time.Unix(r.at, 0).In(now.Location()))
+		key := d.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
 		if p, ok := seen[key]; ok {
 			if p.day >= 0 {
 				b.days[p.day].entries[p.entry].more++
@@ -202,8 +203,8 @@ func (h *history) build(now time.Time) historyBuild {
 			seen[key] = at{-1, -1}
 			continue
 		}
-		if n := len(b.days); n == 0 || b.days[n-1].label != d {
-			b.days = append(b.days, historyGroup{label: d})
+		if n := len(b.days); n == 0 || !b.days[n-1].date.Equal(d) {
+			b.days = append(b.days, historyGroup{date: d})
 		}
 		g := &b.days[len(b.days)-1]
 		seen[key] = at{len(b.days) - 1, len(g.entries)}
@@ -214,24 +215,16 @@ func (h *history) build(now time.Time) historyBuild {
 	return b
 }
 
-func historyDay(sec int64, now time.Time) string {
-	d := dayLabel(sec, now)
-	if d == "今天" || d == "昨天" {
-		return d
-	}
-	return d + " " + weekdays[time.Unix(sec, 0).In(now.Location()).Weekday()]
-}
-
 var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
 
-func readStat(r *read) string {
+func readStat(m locales.Messages, r *read) string {
 	switch {
 	case r.done:
-		return "已读完"
+		return m.HistoryFinished()
 	case r.pages > 0:
-		return "读到 " + strconv.Itoa(min(r.lastPage+1, r.pages)) + " / " + strconv.Itoa(r.pages) + " 页"
+		return m.HistoryReadProgress(min(r.lastPage+1, r.pages), r.pages)
 	}
-	return "读到第 " + strconv.Itoa(r.lastPage+1) + " 页"
+	return m.HistoryReadPage(r.lastPage + 1)
 }
 
 func faintText(t *ui.Theme) ui.Color {
@@ -260,7 +253,7 @@ func (a *app) historyView(c *ui.Context) {
 			switch {
 			case i == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, "历史", "")
+					pageTitle(c, locales.In(c.Locale()).NavHistory(), "")
 					h.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 				})
 			case k == len(h.lines):
@@ -269,10 +262,10 @@ func (a *app) historyView(c *ui.Context) {
 				ln := h.lines[k]
 				g := b.days[ln.day]
 				if ln.from < 0 {
-					sectionHead(c, g.label, strconv.Itoa(len(g.entries))+" 部", nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
+					sectionHead(c, feedDayLabel(locales.In(c.Locale()), g.date, now, true), locales.In(c.Locale()).HistorySeriesCount(len(g.entries)), nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
 					return
 				}
-				feedRow(c, ln, cols, func(j int) { a.historyRowView(c, h, g.label, g.entries[j], now) })
+				feedRow(c, ln, cols, func(j int) { a.historyRowView(c, h, g.date, g.entries[j], now) })
 			}
 		}).Fill()
 	})
@@ -284,48 +277,49 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 	foot.Children(func() {
 		switch {
 		case h.err != "":
-			ui.Text(c, h.err).FontSize(fontBody).Wrap()
-			if softButton(c, "重试").Clicked() {
+			ui.Text(c, locales.In(c.Locale()).HistoryLoadFailed(h.err)).FontSize(fontBody).Wrap()
+			if softButton(c, locales.In(c.Locale()).CommonRetry()).Clicked() {
 				a.loadHistory(h, 0)
 			}
 		case h.loading:
 			ui.Spinner(c)
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
-			title, hint := "最近的都读完了", "读到一半的漫画会出现在这里"
+			title, hint := locales.In(c.Locale()).HistoryFinishedRecent(), locales.In(c.Locale()).HistoryUnfinishedHint()
 			switch {
 			case q != "":
-				title, hint = "没有找到「"+q+"」", "只按漫画名找；换个关键词，或者切回「全部」再找"
+				title, hint = locales.In(c.Locale()).HistoryNoMatch(q), locales.In(c.Locale()).HistorySearchHint()
 			case h.seg == 0:
-				title, hint = "还没有阅读记录", "读过的漫画会按日子列在这里"
+				title, hint = locales.In(c.Locale()).HistoryEmpty(), locales.In(c.Locale()).HistoryEmptyHint()
 			}
 			ui.Text(c, title).FontSize(fontTitle).FontWeight(600).Margin(32, 0, 0, 0)
 			ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted)
-			if q != "" && softButton(c, "清除搜索").Clicked() {
+			if q != "" && softButton(c, locales.In(c.Locale()).CommonClearSearch()).Clicked() {
 				h.query = ""
 			}
 		case h.more:
-			ui.Text(c, "往下滚接着取更早的记录").FontSize(fontSmall).TextColor(faintText(t))
+			ui.Text(c, locales.In(c.Locale()).HistoryMore()).FontSize(fontSmall).TextColor(faintText(t))
 		}
 	})
 }
 
-func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEntry, now time.Time) {
+func (a *app) historyRowView(c *ui.Context, h *history, day time.Time, e historyEntry, now time.Time) {
 	t := c.Theme()
 	r := e.r
 	m := a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source)
-	stat := readStat(r)
+	msg := locales.In(c.Locale())
+	stat := readStat(msg, r)
 	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
-	slot := "his" + day + "#" + strconv.Itoa(r.manga)
+	slot := "his" + day.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
 	feedCell(c, slot).Children(func() {
-		row := feedHead(ui.Row(c)).Label(r.title + "，" + r.name + "，" + stat + "，" + day + " " + at + "。打开继续阅读")
-		menuOn := a.rowMenu(row, slot, r.title+" 的操作", func() []menuItem {
+		row := feedHead(ui.Row(c)).Label(msg.HistoryEntryLabel(r.title, r.name, stat, feedDayLabel(msg, day, now, true), at))
+		menuOn := a.rowMenu(row, slot, msg.CommonItemActions(r.title), func() []menuItem {
 			items := []menuItem{
-				{label: "继续阅读", do: func() { a.readFromHistory(h, r) }},
-				{label: "查看详情", do: func() { a.openDetailFrom(m, sectionHistory) }},
+				{label: locales.In(c.Locale()).CommonContinueReading(), do: func() { a.readFromHistory(h, r) }},
+				{label: locales.In(c.Locale()).CommonViewDetails(), do: func() { a.openDetailFrom(m, sectionHistory) }},
 			}
 			return append(append(items, a.markMenuItems(r.manga)...),
-				menuItem{separator: true}, menuItem{label: "从历史记录移除", danger: true, do: func() { a.hideHistory(h, *r, now) }})
+				menuItem{separator: true}, menuItem{label: locales.In(c.Locale()).HistoryHide(), danger: true, do: func() { a.hideHistory(h, *r, now) }})
 		})
 		lit := row.Hovered() || row.FocusWithin() || menuOn
 		if lit {
@@ -336,18 +330,18 @@ func (a *app) historyRowView(c *ui.Context, h *history, day string, e historyEnt
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				feedTitle(c, r.title, false)
 				if h.opening == r.id {
-					feedLine2(c, "正在打开…", false)
+					feedLine2(c, locales.In(c.Locale()).CommonOpening(), false)
 				} else {
 					feedLine2(c, joinDot(r.name, stat, at), false)
 				}
 				if e.more > 0 {
-					feedMeta(c, "这天还读了 "+strconv.Itoa(e.more)+" 话")
+					feedMeta(c, msg.HistoryReadMore(e.more))
 				}
 			})
 			if !r.done {
-				iconPill(c, "继续阅读《"+r.title+"》", iconPlay).Tooltip("继续阅读").OnClick(func() { a.readFromHistory(h, r) })
+				iconPill(c, msg.HistoryOpenTitle(r.title), iconPlay).Tooltip(locales.In(c.Locale()).CommonContinueReading()).OnClick(func() { a.readFromHistory(h, r) })
 			}
-			bin := ui.ButtonBase(c.Key("hide")).Label("移除《"+r.title+"》这条记录").Tooltip("从历史记录移除").
+			bin := ui.ButtonBase(c.Key("hide")).Label(msg.HistoryHideTitle(r.title)).Tooltip(locales.In(c.Locale()).HistoryHide()).
 				Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0).TextColor(t.TextMuted)
 			if bin.Hovered() {
 				bin.TextColor(t.Danger)
@@ -377,15 +371,15 @@ func (a *app) historyBar(c *ui.Context) {
 	}
 	stuck := barStuck(&h.list, h.ctrlY)
 	stickyBar(c, stuck, h.ctrlY, barGroupW(searchMinW), func(float32) {
-		if capsuleTabs(c.Key("range"), &h.seg, "全部", "未读完").Label("范围").Shrink(0).Changed() {
+		if capsuleTabs(c.Key("range"), &h.seg, locales.In(c.Locale()).CommonAll(), locales.In(c.Locale()).HistoryUnfinished()).Label(locales.In(c.Locale()).HistoryRange()).Shrink(0).Changed() {
 			h.list.ScrollTo(0, ui.Start)
 		}
-	}, func() { searchBox(c, &h.query, "在历史里找", 220) })
+	}, func() { searchBox(c, &h.query, locales.In(c.Locale()).HistorySearch(), 220) })
 }
 
 func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
 	t := c.Theme()
-	ui.Row(c.Key(placeholder)).Width(w).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
+	ui.Row(c.Key(query)).Width(w).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
 		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 		in := ui.TextInput(c.Key("q"), query).Label(placeholder).Placeholder(placeholder).
@@ -394,7 +388,7 @@ func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
 			return
 		}
 		in.OnShortcut(0, ui.KeyEscape, func() { *query = "" })
-		clear := ui.ButtonBase(c).Label("清除搜索").Tooltip("清除搜索（Esc）").Size(24, 24).Radius(12).Center().Shrink(0).
+		clear := ui.ButtonBase(c).Label(locales.In(c.Locale()).CommonClearSearch()).Tooltip(locales.In(c.Locale()).CommonClearSearchShortcut()).Size(24, 24).Radius(12).Center().Shrink(0).
 			TextColor(t.TextMuted).Children(func() { ui.Icon(c, iconClose).Size(10, 10) })
 		if clear.Hovered() {
 			clear.Background(ui.RGBA(128, 128, 128, 0.2))
