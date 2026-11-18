@@ -8,6 +8,9 @@ import (
 )
 
 type shell struct {
+	locale           func() string
+	chosenLocale     func() string
+	setLocale        func(string)
 	show, hide, quit func()
 	visible          func() bool
 	focused          func() bool

@@ -184,6 +184,7 @@ func (a *app) generalSettings(c *ui.Context) {
 }
 
 func (a *app) lookSettings(c *ui.Context) {
+	a.languageSetting(c)
 	sectionHead(c, "主题", "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, "外观", "跟随系统时随 Windows 的深浅色一起切换，标题栏也跟着变", func() {
 		// 不走 optionTabs：过渡要从这颗分段控件的位置扩散开

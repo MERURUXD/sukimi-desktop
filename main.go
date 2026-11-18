@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -26,23 +27,23 @@ func main() {
 			cfg = loadConfig(dir)
 			store = api.FileTokens{Path: filepath.Join(dir, "refresh-token")}
 		}
-		title := "Sukimi"
-		if os.Getenv("SUKIMI_DEMO") != "" {
+		demo := os.Getenv("SUKIMI_DEMO") != ""
+		if demo {
 			url, err := startDemo()
 			if err != nil {
 				log.Fatalf("演示服务端起不来：%v", err)
 			}
-			cfg, store, title = &config{Server: url}, &api.MemoryTokens{}, "Sukimi（演示）"
+			cfg, store = &config{Server: url}, &api.MemoryTokens{}
 		}
 		var win *mygo.Window
 		a := newApp(cfg, store, func(fn func()) { win.Update(fn) })
-		a.offlineRoot = offlineRoot(cfg, os.Getenv("SUKIMI_DEMO") != "")
+		a.offlineRoot = offlineRoot(cfg, demo)
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()
 		// 窗口出来前先套用外观，避免闪一下系统默认颜色
 		a.applyAppearance()
 		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:             title,
+			Title:             windowTitle(locales.In(mygo.App.Locale()), demo),
 			Width:             1100,
 			Height:            720,
 			MinWidth:          860, // 侧栏浮在左边占了 240，再窄书库的控件行就挤了
@@ -53,6 +54,7 @@ func main() {
 			HideWindowButtons: true,
 			Hidden:            mygo.App.WasOpenedAtLogin(),
 		})
+		mygo.App.OnLocaleChanged(func(tag string) { win.SetTitle(windowTitle(locales.In(tag), demo)) })
 		show := func() { win.Show(); win.Focus() }
 		// 通知排着队一条条发：几部各发一条时先后不能乱；第一次发时系统可能要等用户允许，也别卡住界面
 		notices := make(chan *mygo.Notification, 16)
@@ -64,6 +66,9 @@ func main() {
 			}
 		}()
 		a.shell = shell{
+			locale:       mygo.App.Locale,
+			chosenLocale: mygo.App.ChosenLocale,
+			setLocale:    mygo.App.SetLocale,
 			openDataDir: func() error {
 				if dir == "" {
 					return errors.New("找不到数据目录")
@@ -154,15 +159,15 @@ func addTray(show func()) {
 		log.Printf("托盘图标加不上：%v", err)
 		return
 	}
-	menu := mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "打开 Sukimi", Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
-		mygo.Separator(),
-		{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-	})
 	tray.OnClick(show)
 	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
 	tray.OnRightClick(func() {
-		tray.SetMenu(menu)
+		m := locales.In(mygo.App.Locale())
+		tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+			{Label: m.AppTrayOpen(), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+			mygo.Separator(),
+			{Label: m.AppTrayQuit(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		}))
 		defer tray.SetMenu(nil)
 		tray.PopUpMenu()
 	})
