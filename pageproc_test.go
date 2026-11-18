@@ -89,6 +89,30 @@ func TestFiltersFollowCSS(t *testing.T) {
 	}
 }
 
+func TestInvertKeepsTranslucentColor(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 2, 2))
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i+3] = 128 // 半透明黑
+	}
+	out, _ := lookImage(img, pageLook{bright: 100, invert: true})
+	if got := out.NRGBAAt(0, 0); got != (color.NRGBA{255, 255, 255, 128}) {
+		t.Errorf("半透明黑反色应是半透明白：%v", got)
+	}
+}
+
+func TestUnsizedSpreadIsNotChapterEnd(t *testing.T) {
+	r := &reader{cfg: &config{ReaderDouble: true}, mode: "rtl"}
+	r.pages = spreadPages([]float32{0.7, 0, 0})
+	r.index, r.lastVisible = 1, 1
+	if r.atEnd() {
+		t.Error("第 2 页尺寸未知，2-3 页的配对只是暂定，不该算读到底")
+	}
+	r.pages[1].orig, r.pages[2].orig = 0.7, 0.7
+	if !r.atEnd() {
+		t.Error("两页都是窄页，这一屏含末页，应算读到底")
+	}
+}
+
 func spreadPages(chapters ...[]float32) []page {
 	var ps []page
 	for ch, aspects := range chapters {

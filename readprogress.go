@@ -243,9 +243,13 @@ func (r *reader) justLooking(c chapter) bool {
 
 func (r *reader) atEnd() bool {
 	p := r.pages[r.index]
-	for _, i := range r.spread() {
-		if q := r.pages[i]; q.ch == p.ch && q.num == q.total-1 {
-			return true // 双页时末页在这一屏里也算读到底
+	// 双页时末页在这一屏里也算读到底；但图没载完不知道宽窄时配对只是暂定，
+	// 载完可能拆开（跨页大图独占一屏），这时还不能算末页看过了
+	if sp := r.spread(); len(sp) == 1 || !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
+		for _, i := range sp {
+			if q := r.pages[i]; q.ch == p.ch && q.num == q.total-1 {
+				return true
+			}
 		}
 	}
 	if r.mode == "strip" && r.lastVisible < len(r.pages) {

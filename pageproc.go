@@ -52,6 +52,12 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 		w, h := bmp.Size()
 		return shownPage{bmp, w, h, float32(w) / float32(h)}, nil
 	}
+	out, orig := lookImage(img, look)
+	return shownPage{ui.NewBitmap(out), out.Rect.Dx(), out.Rect.Dy(), orig}, nil
+}
+
+// lookImage 裁边、套滤镜，orig 是裁之前的宽高比。
+func lookImage(img image.Image, look pageLook) (*image.NRGBA, float32) {
 	b := img.Bounds()
 	orig := float32(b.Dx()) / float32(b.Dy())
 	if look.crop {
@@ -59,12 +65,13 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 			b = box
 		}
 	}
-	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	// 用不预乘的 NRGBA：滤镜按直通色计算，半透明像素反色后才不会变色
+	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(out, out.Bounds(), img, b.Min, draw.Src)
 	if look.filtered() {
 		applyFilters(out.Pix, look)
 	}
-	return shownPage{ui.NewBitmap(out), b.Dx(), b.Dy(), orig}, nil
+	return out, orig
 }
 
 const (
@@ -173,7 +180,7 @@ func cropFrac(lum []float64, w, h int) ([4]float64, bool) {
 	return box, box != [4]float64{0, 0, 1, 1}
 }
 
-// applyFilters 按 CSS filter 的顺序与公式处理 RGBA 像素：invert → grayscale → sepia（暖色）→ brightness。
+// applyFilters 按 CSS filter 的顺序与公式处理 NRGBA 像素：invert → grayscale → sepia（暖色）→ brightness。
 func applyFilters(pix []byte, l pageLook) {
 	a := float64(min(60, l.warm)) / 100
 	k := float64(max(30, min(100, l.bright))) / 100

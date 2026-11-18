@@ -313,6 +313,7 @@ func (a *app) readerMoved() {
 				if lo, hi := r.window(); k >= lo && k <= hi {
 					p.image, p.data, p.look = shown.bmp, data, look
 				}
+				a.trackProgress() // 宽窄定下来，双页这一屏是否含末页才作数
 			}
 		})
 	}
