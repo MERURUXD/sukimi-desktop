@@ -107,7 +107,7 @@ func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 }
 
 func todo(c *ui.Context, what string) {
-	c.Toast(what + "还没做，之后补上")
+	c.Toast(locales.In(c.Locale()).CommonComingLater(what))
 }
 
 func todoLink(c *ui.Context, text, what string) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -34,4 +35,32 @@ func (a *app) languageSetting(c *ui.Context) {
 			a.shell.setLocale(tags[current])
 		}
 	})
+}
+
+// 业务错误携带消息函数。Error 保留源语言诊断，用户提示按当前语言格式化。
+type catalogError func(locales.Messages) string
+
+func (e catalogError) Error() string                  { return e(locales.In("")) }
+func (e catalogError) text(m locales.Messages) string { return e(m) }
+
+type catalogErrorWithCause struct {
+	catalogError
+	cause error
+}
+
+func (e catalogErrorWithCause) Unwrap() error { return e.cause }
+
+func errorDetail(m locales.Messages, err error) string {
+	switch e := err.(type) {
+	case interface{ text(locales.Messages) string }:
+		return e.text(m)
+	case interface{ Unwrap() []error }:
+		var parts []string
+		for _, cause := range e.Unwrap() {
+			parts = append(parts, errorDetail(m, cause))
+		}
+		return strings.Join(parts, "\n")
+	default:
+		return err.Error()
+	}
 }

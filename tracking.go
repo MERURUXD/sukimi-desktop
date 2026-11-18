@@ -1,11 +1,11 @@
 package main
 
 import (
-	"errors"
 	"slices"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type trackingLoad struct {
@@ -57,26 +57,26 @@ func (a *app) mangaTracking(id int) *mangaTracking {
 	return t.mangas[id]
 }
 
-func trackerNotice(t api.TrackerFields) string {
+func trackerNotice(t api.TrackerFields) error {
 	if t.IsTokenExpired {
-		return "追踪登录已过期，请到网页版重新登录"
+		return catalogError(locales.Messages.TrackingReauth)
 	}
 	if !t.IsLoggedIn {
-		return "请先到网页版登录追踪网站"
+		return catalogError(locales.Messages.TrackingSignInOnWeb)
 	}
-	return ""
+	return nil
 }
 
 func usableTracker(trackers []api.TrackerFields, id int) (api.TrackerFields, error) {
 	for _, t := range trackers {
 		if t.Id == id {
-			if notice := trackerNotice(t); notice != "" {
-				return t, errors.New(notice)
+			if notice := trackerNotice(t); notice != nil {
+				return t, notice
 			}
 			return t, nil
 		}
 	}
-	return api.TrackerFields{}, errors.New("追踪网站不可用，请重新载入")
+	return api.TrackerFields{}, catalogError(locales.Messages.TrackingErrorTrackerUnavailable)
 }
 
 func (a *app) loadTrackers() {
@@ -91,7 +91,7 @@ func (a *app) loadTrackers() {
 	a.later(func() func() {
 		r, err := api.Trackers(ctx, trackingClient{s})
 		if err == nil && r.Trackers.Nodes == nil {
-			err = errors.New("服务端未返回追踪网站列表")
+			err = catalogError(locales.Messages.TrackingErrorMissingTrackerList)
 		}
 		return func() {
 			if t.version != v {
@@ -99,7 +99,7 @@ func (a *app) loadTrackers() {
 			}
 			t.loading = false
 			if err != nil {
-				t.message = "追踪网站没载入：" + err.Error()
+				t.message = a.messages().TrackingTrackersLoadError(errorDetail(a.messages(), err))
 				return
 			}
 			t.trackers = nil
@@ -126,7 +126,7 @@ func (a *app) loadMangaTracks(id int) {
 	a.later(func() func() {
 		r, err := api.MangaTracks(ctx, trackingClient{s}, id)
 		if err == nil && (r.Manga.Id != id || r.Manga.TrackRecords.Nodes == nil) {
-			err = errors.New("服务端未返回绑定记录列表")
+			err = catalogError(locales.Messages.TrackingErrorMissingRecords)
 		}
 		return func() {
 			if m.version != v {
@@ -134,7 +134,7 @@ func (a *app) loadMangaTracks(id int) {
 			}
 			m.loading = false
 			if err != nil {
-				m.message = "绑定记录没载入：" + err.Error()
+				m.message = a.messages().TrackingRecordsLoadError(errorDetail(a.messages(), err))
 				return
 			}
 			m.records = nil
@@ -165,7 +165,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 		return
 	}
 	if _, err := usableTracker(a.trackingData().trackers, trackerID); err != nil {
-		search.message = err.Error()
+		search.message = errorDetail(a.messages(), err)
 		return
 	}
 	search.loading = true
@@ -173,7 +173,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 	a.later(func() func() {
 		r, err := api.SearchTracker(ctx, trackingClient{s}, trackerID, q)
 		if err == nil && r.SearchTracker.TrackSearches == nil {
-			err = errors.New("服务端未返回搜索结果列表")
+			err = catalogError(locales.Messages.TrackingErrorMissingSearchResults)
 		}
 		return func() {
 			if search.version != v {
@@ -181,7 +181,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 			}
 			search.loading = false
 			if err != nil {
-				search.message = "没搜到追踪条目：" + err.Error()
+				search.message = a.messages().TrackingSearchError(errorDetail(a.messages(), err))
 				return
 			}
 			search.items = nil
@@ -232,7 +232,7 @@ func (a *app) askDeleteRemoteTrack(mangaID int) {
 			}
 		}
 	}
-	m.result = trackingResult{message: "该网站不支持删除远端记录，或尚未登录"}
+	m.result = trackingResult{message: a.messages().TrackingCannotDelete()}
 }
 
 func (a *app) confirmUnbindTrack(mangaID int, confirmation *trackRemoval) {

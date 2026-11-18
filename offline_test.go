@@ -1,12 +1,15 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,6 +20,7 @@ func offlineHarness(t *testing.T) (*harness, int) {
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.tt.SetLocale("zh-Hans")
 	h.click("虚构作品 2")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText("第 3 话 · 未读") })
 	h.settle()
@@ -73,6 +77,82 @@ func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h.until("报错", func() bool { return !h.a.offlineQueued(id) && strings.Contains(h.a.message, "没存到本机") })
 	if h.a.offlineHas(id) {
 		t.Fatal("没存完整的不该算本机有")
+	}
+}
+
+func TestOfflineMessagesUseCurrentLanguage(t *testing.T) {
+	a := &app{shell: shell{locale: func() string { return "en" }}}
+	m := a.messages()
+	err := offlinePageError{page: 2, cause: errors.New("read failed")}
+	detail := offlineErrorText(m, err)
+	if detail != "Page 2: read failed" {
+		t.Fatalf("页面错误没有按当前语言显示：%q", detail)
+	}
+	got := m.OfflineSaveFailed("Demo", "Chapter 1", detail)
+	want := `Couldn't save "Demo" · Chapter 1 to this computer: Page 2: read failed`
+	if got != want {
+		t.Fatalf("保存错误没有按当前语言显示：%q", got)
+	}
+}
+
+func TestOfflineDateFormatFollowsLocale(t *testing.T) {
+	now := time.Date(2026, time.November, 18, 12, 0, 0, 0, time.Local)
+	recent := time.Date(2026, time.March, 4, 12, 0, 0, 0, time.Local).Unix()
+	older := time.Date(2025, time.March, 4, 12, 0, 0, 0, time.Local).Unix()
+	for _, tc := range []struct {
+		name   string
+		locale string
+		sec    int64
+		want   string
+	}{
+		{"中文今年", "zh-Hans", recent, "03-04"},
+		{"中文往年", "zh-Hans", older, "2025-03-04"},
+		{"英文今年", "en", recent, "Mar 4"},
+		{"英文往年", "en", older, "Mar 4, 2025"},
+	} {
+		if got := chapterDate(locales.In(tc.locale), tc.sec, now); got != tc.want {
+			t.Errorf("%s：日期是 %q，想要 %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
+	h, id := offlineHarness(t)
+	h.saveToThisComputer("第 3 话 · 未读", id)
+	h.tt.SetLocale("en")
+	h.a.shell.locale = func() string { return "en" }
+	h.down.Store(true)
+	h.a.connect()
+	h.until("offline shelf", func() bool {
+		return h.a.screen == screenOffline && h.tt.HasText("Offline shelf")
+	})
+	h.tt.Frame()
+	for _, want := range []string{
+		"Could not connect to",
+		"1 title",
+		"1 chapter",
+		"Reconnect",
+		"Use a different server",
+		"1 chapter on this computer",
+		"虚构作品 2, 1 chapter on this computer",
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文书架缺少 %q：%q", want, h.tt.Texts())
+		}
+	}
+
+	h.click("虚构作品 2")
+	h.until("local chapters", func() bool { return h.tt.HasText("Local chapters") })
+	for _, want := range []string{
+		"Back to offline shelf",
+		"虚构作品 2 cover",
+		"Manga · Local copy",
+		"1 chapter stored · 3 chapters total",
+		"第 3 话 · Unread",
+	} {
+		if !h.tt.HasText(want) {
+			t.Errorf("英文本机副本缺少 %q：%q", want, h.tt.Texts())
+		}
 	}
 }
 

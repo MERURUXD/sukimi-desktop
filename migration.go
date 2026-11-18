@@ -2,13 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type migrationPhase uint8
@@ -81,7 +80,7 @@ func readMigrationBook(ctx context.Context, s *api.Session, id int, fetch bool) 
 			return out, err
 		}
 		if r.FetchMangaAndChapters == nil || r.FetchMangaAndChapters.Chapters == nil {
-			return out, errors.New("服务端未返回目标章节")
+			return out, catalogError(locales.Messages.MigrationErrorMissingTargetChapters)
 		}
 		out.MigrationMangaFields = r.FetchMangaAndChapters.Manga.MigrationMangaFields
 		for _, ch := range r.FetchMangaAndChapters.Chapters {
@@ -93,7 +92,7 @@ func readMigrationBook(ctx context.Context, s *api.Session, id int, fetch bool) 
 			return out, err
 		}
 		if r.Chapters.Nodes == nil {
-			return out, errors.New("服务端未返回章节列表")
+			return out, catalogError(locales.Messages.MigrationErrorMissingChapters)
 		}
 		out.MigrationMangaFields = r.Manga.MigrationMangaFields
 		for _, ch := range r.Chapters.Nodes {
@@ -101,23 +100,23 @@ func readMigrationBook(ctx context.Context, s *api.Session, id int, fetch bool) 
 		}
 	}
 	if out.Id != id || out.SourceId == "" || out.Categories.Nodes == nil {
-		return migrationBook{}, errors.New("服务端未返回完整作品信息")
+		return migrationBook{}, catalogError(locales.Messages.MigrationErrorMissingManga)
 	}
 	return out, nil
 }
 
 func validateMigrationPair(from, to migrationBook, sourceRemoved bool) error {
 	if !from.User.InLibrary && !sourceRemoved {
-		return errors.New("旧作品已不在书库，请重新选择")
+		return catalogError(locales.Messages.MigrationErrorOriginalRemoved)
 	}
 	if sourceRemoved && !to.User.InLibrary {
-		return errors.New("目标作品不在书库，请重新选择")
+		return catalogError(locales.Messages.MigrationErrorTargetRemoved)
 	}
 	if from.SourceId == to.SourceId || to.SourceId == "0" {
-		return errors.New("请选择其他非本地图源的作品")
+		return catalogError(locales.Messages.MigrationErrorChooseOtherSource)
 	}
 	if to.Source == nil {
-		return errors.New("目标图源已不可用，请重新选择")
+		return catalogError(locales.Messages.MigrationErrorTargetSourceUnavailable)
 	}
 	return nil
 }
@@ -179,7 +178,7 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 		old, err := readMigrationBook(ctx, s, from, false)
 		var p migrationPreview
 		if err == nil && !old.User.InLibrary && !m.sourceRemoved {
-			err = errors.New("旧作品不在书库")
+			err = catalogError(locales.Messages.MigrationErrorOriginalMissing)
 		}
 		if err == nil {
 			target, targetErr := readMigrationBook(ctx, s, to, false)
@@ -209,7 +208,7 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 			}
 			m.cancelPreview = nil
 			if err != nil {
-				m.phase, m.message = migrationFailed, "迁移预览没载入："+err.Error()
+				m.phase, m.message = migrationFailed, a.messages().MigrationPreviewError(errorDetail(a.messages(), err))
 				return
 			}
 			m.preview, m.phase = p, migrationReady
@@ -247,13 +246,13 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		return
 	}
 	if !a.startLibraryWrite() {
-		m.message = "有书库或进度操作正在进行，请稍后再迁移"
+		m.message = a.messages().MigrationBusy()
 		return
 	}
 	m.options, m.phase, m.message = options, migrationRunning, ""
-	m.step = "核对新旧作品"
+	m.step = a.messages().MigrationValidatePair()
 	s, ctx, gen := a.session, a.sessionCtx, a.gen
-	pair := m.pair
+	pair, msg := m.pair, a.messages()
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
 		report := func(step string) {
@@ -265,9 +264,9 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		}
 		var result migrationResult
 		if m.sourceRemoved {
-			result = executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, report)
+			result = executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, msg, report)
 		} else {
-			result = executeMigration(ctx, s, pair, options, report)
+			result = executeMigration(ctx, s, pair, options, msg, report)
 		}
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
@@ -286,12 +285,12 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 			} else {
 				m.sourceRemoved, m.cleanupKeys = false, nil
 			}
-			m.phase, m.message = migrationDone, "迁移完成"
+			m.phase, m.message = migrationDone, a.messages().MigrationDone()
 			if options.keepOld {
-				m.message = "已复制到新图源"
+				m.message = a.messages().MigrationCopied()
 			}
 			if result.err != nil {
-				m.phase, m.message = migrationFailed, result.err.Error()
+				m.phase, m.message = migrationFailed, errorDetail(a.messages(), result.err)
 			}
 			if result.tracksAttempted && a.tracking != nil {
 				if t := a.tracking.mangas[pair.to]; t != nil {
@@ -309,20 +308,20 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 
 func (a *app) migrationConflict(pair migrationPair) string {
 	if a.downloadBusy() {
-		return "正在处理下载，请稍后再迁移"
+		return a.messages().MigrationDownloadBusy()
 	}
 	for _, state := range a.bookmarks.chapters {
 		if state.pending {
-			return "正在保存章节书签，请稍后再迁移"
+			return a.messages().MigrationBookmarkBusy()
 		}
 	}
 	if a.tracking != nil {
 		if a.tracking.discovering > 0 {
-			return "正在同步追踪，请稍后再迁移"
+			return a.messages().MigrationTrackingBusy()
 		}
 		for _, id := range []int{pair.from, pair.to} {
 			if t := a.tracking.mangas[id]; t != nil && (t.running || len(t.queue) > 0) {
-				return "正在同步追踪，请稍后再迁移"
+				return a.messages().MigrationTrackingBusy()
 			}
 		}
 	}
@@ -334,7 +333,7 @@ func (a *app) refreshMigration(m *migrationState) {
 		return
 	}
 	phase := m.phase
-	m.phase, m.step = migrationRunning, "重读迁移结果"
+	m.phase, m.step = migrationRunning, a.messages().MigrationReloadResult()
 	s, ctx, pair := a.session, a.sessionCtx, m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	result := migrationResult{plannedRead: m.pendingRead, plannedBookmarks: m.pendingBookmarks, removeAttempted: m.removeAttempted}
@@ -348,15 +347,15 @@ func (a *app) refreshMigration(m *migrationState) {
 			if result.removed {
 				if len(m.cleanupKeys) > 0 {
 					m.sourceRemoved = true
-					m.phase, m.message = migrationFailed, "迁移结果已确认，请重试清理旧标记"
+					m.phase, m.message = migrationFailed, a.messages().MigrationNeedsCleanup()
 				} else {
-					m.phase, m.message = migrationDone, "迁移完成"
+					m.phase, m.message = migrationDone, a.messages().MigrationDone()
 				}
 			} else if !m.removeAttempted && !m.sourceRemoved {
 				m.cleanupKeys = nil
 			}
 			if len(result.readIDs()) > 0 {
-				m.warnings = append(m.warnings, "已读状态已重读，追踪进度可手动同步")
+				m.warnings = append(m.warnings, a.messages().MigrationStatusReloaded())
 			}
 			a.finishMigrationQuit()
 		}
@@ -446,7 +445,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 	}
 	m.refreshError = ""
 	if r.refreshErr != nil {
-		m.refreshError = fmt.Sprintf("迁移结果没读全：%v；请重读，写入不会重放", r.refreshErr)
+		m.refreshError = a.messages().MigrationRefreshError(errorDetail(a.messages(), r.refreshErr))
 	}
 }
 

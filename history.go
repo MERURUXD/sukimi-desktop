@@ -215,8 +215,6 @@ func (h *history) build(now time.Time) historyBuild {
 	return b
 }
 
-var weekdays = [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
-
 func readStat(m locales.Messages, r *read) string {
 	switch {
 	case r.done:

@@ -1,6 +1,169 @@
 {
   "@@locale": "zh-Hans",
+  "@detailBackTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailBackTooltip": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailBookmarkChapterSaveFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailBookmarkPageSaveFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailCategoryWithStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailChapterFilterAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailChapterFilterBookmarked": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailChapterFilterDownloaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailChapterFilterUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailChapterRowProgress": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "progress": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailChapterRowUnread": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailChapterSummary": {
+    "placeholders": {
+      "chapters": {
+        "type": "int"
+      },
+      "unread": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailCoverOf": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailLoadFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailOpenSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailPageProgress": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailPageProgressUnknownTotal": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailPickSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@detailReadWithChapter": {
+    "placeholders": {
+      "verb": {
+        "type": "String"
+      },
+      "chapter": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailRecentlyUpdated": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "hint": {
+        "type": "String"
+      }
+    }
+  },
+  "@detailTagSearch": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
   "appDemoTitle": "Sukimi（演示）",
+  "appKeepAwake": "正在阅读",
   "appTrayOpen": "打开 Sukimi",
   "appTrayQuit": "退出",
   "authAddressRequired": "请填写服务端地址",
@@ -40,6 +203,7 @@
   "commonClearSearch": "清除搜索",
   "commonClearSearchShortcut": "清除搜索（Esc）",
   "commonClose": "关闭",
+  "commonComingLater": "{feature}还没做，之后补上",
   "commonContinueReading": "继续阅读",
   "commonDone": "完成",
   "commonItemActions": "{name} 的操作",
@@ -48,9 +212,183 @@
   "commonRetry": "重试",
   "commonSectionGroup": "{name}分组",
   "commonViewDetails": "查看详情",
+  "detailAddBookmarks": "添加书签",
+  "detailAddChapterBookmark": "添加章节书签",
+  "detailAddPageBookmark": "添加本页书签",
+  "detailAllRead": "全部读完了",
+  "detailBackTo": "返回{name}",
+  "detailBackToLibrary": "返回书库",
+  "detailBackTooltip": "{label}（Esc）",
+  "detailBookmarkAccountLoadFailed": "书签账号读取失败，请重试",
+  "detailBookmarkAccountUnavailable": "尚未取得书签账号，无法保存本页书签，请重试读取账号",
+  "detailBookmarkChapterSaveFailed": "章节书签没保存：{detail}，请重试",
+  "detailBookmarkConfirmAllFailed": "服务端没有确认全部章节书签",
+  "detailBookmarkConfirmPageFailed": "服务端没有确认本页书签",
+  "detailBookmarkLoadingAccount": "正在读取书签账号…",
+  "detailBookmarkMigrationBusy": "正在迁移，请稍后再改章节书签",
+  "detailBookmarkPageSaveFailed": "本页书签没保存：{detail}，请重试",
+  "detailBookmarkRetryAccount": "重试读取书签账号",
+  "detailBookmarkSavingPage": "正在保存本页书签…",
+  "detailCategoryWithStatus": "漫画 · {status}",
+  "detailChangeCategories": "改分类…",
+  "detailChapterBookmarked": "章节书签",
+  "detailChapterFilterAll": "全部 {count}",
+  "detailChapterFilterBookmarked": "书签 {count}",
+  "detailChapterFilterDownloaded": "已下载 {count}",
+  "detailChapterFilterUnread": "未读 {count}",
+  "detailChapterRowProgress": "{name} · {progress}",
+  "detailChapterRowUnread": "{name} · 未读",
+  "detailChapterSummary": "共 {chapters} 话 · 未读 {unread}",
+  "detailChaptersHeading": "章节",
+  "detailCloseDescription": "关闭简介",
+  "detailCloseEsc": "关闭（Esc）",
+  "detailConfirmRemoveLibrary": "确定移出书库",
+  "detailCopyImage": "复制图片",
+  "detailCoverOf": "{title} 的封面",
+  "detailDeleteLocalCopy": "删除本机副本",
+  "detailDescriptionAccessible": "简介",
+  "detailDescriptionMore": "更多",
+  "detailDescriptionMoreAccessible": "更多：查看完整简介",
+  "detailDownload": "下载",
+  "detailDownloaded": "已下载",
+  "detailEditTags": "编辑标签",
+  "detailExitSelect": "退出多选",
+  "detailExitSelectTooltip": "退出多选（Esc）",
+  "detailFilterChapters": "筛选章节",
+  "detailFooterReadHint": "单击一话开始阅读，右键标为已读或未读",
+  "detailFooterSelectHint": "单击选一话，按住 Shift 点另一话选中中间所有话",
+  "detailFrom": "来自",
+  "detailInLibrary": "在书库",
+  "detailInLibraryTooltip": "已在书库，点了改分类或移出",
+  "detailLibraryActions": "书库操作",
+  "detailLibraryUpdating": "正在更新书库，请稍后再试",
+  "detailLoadFailed": "详情载入失败：{detail}",
+  "detailManga": "漫画",
+  "detailMarkRead": "标为已读",
+  "detailMarkThroughRead": "将本话及之前标为已读",
+  "detailMarkUnread": "标为未读",
+  "detailMigrate": "迁移到其他图源…",
+  "detailMoreActions": "更多操作",
+  "detailNextChapter": "下一话",
+  "detailNoChapterBookmarks": "还没有添加章节书签",
+  "detailNoChapters": "这部作品还没有章节",
+  "detailNoDownloadedChapters": "还没有下载的章节",
+  "detailOpenInBrowser": "在浏览器打开",
+  "detailOpenSource": "在图源中打开 {source}",
+  "detailPageProgress": "读到 {page} / {total} 页",
+  "detailPageProgressUnknownTotal": "读到第 {page} 页",
+  "detailPickActions": "多选操作",
+  "detailPickEmpty": "点一话来选",
+  "detailPickSelected": "已选 {count} 话",
+  "detailRead": "已读",
+  "detailReadRestart": "重新阅读",
+  "detailReadStart": "开始阅读",
+  "detailReadWithChapter": "{verb} · {chapter}",
+  "detailRecentlyUpdated": "最近更新 {date} · {hint}",
+  "detailRemoveBookmarks": "取消书签",
+  "detailRemoveChapterBookmark": "取消章节书签",
+  "detailRemoveLibrary": "移出书库",
+  "detailRemovePageBookmark": "取消本页书签",
+  "detailSaveImage": "存到电脑",
+  "detailSaveLocally": "存到本机",
+  "detailSavingChapterBookmark": "正在保存章节书签…",
+  "detailSavingLocally": "正在存到本机",
+  "detailSavingLocallyBusy": "正在存到本机…",
+  "detailSelect": "多选",
+  "detailSelectAll": "全选",
+  "detailSelectNone": "全不选",
+  "detailSortFirst": "排序：从第 1 话开始",
+  "detailSortNewest": "排序：最新在前",
+  "detailStatusCancelled": "已腰斩",
+  "detailStatusCompleted": "已完结",
+  "detailStatusLicensed": "已授权",
+  "detailStatusOnHiatus": "休刊",
+  "detailStatusOngoing": "连载中",
+  "detailStatusPublishingFinished": "连载结束",
+  "detailStoredLocally": "已存本机",
+  "detailTagSearch": "搜索标签 {tag}",
+  "detailZoomCover": "放大封面",
+  "detailZoomedCover": "放大的封面",
+  "downloadsCancelDownload": "取消下载",
+  "downloadsChapterCount": "{count, plural, other {# 话}}",
+  "downloadsClearQueued": "{count, plural, other {清空队列（# 话）}}",
+  "downloadsCommandDelete": "删除已下载章节",
+  "downloadsCommandDeleteProgress": "正在删除已下载章节…",
+  "downloadsCommandDeleteSuccess": "删除已下载章节完成",
+  "downloadsCommandEnqueue": "加入下载队列",
+  "downloadsCommandEnqueueProgress": "正在加入下载队列…",
+  "downloadsCommandEnqueueSuccess": "加入下载队列完成",
+  "downloadsCommandFailed": "{action}失败：{detail}",
+  "downloadsCommandRemove": "移出下载队列",
+  "downloadsCommandRemoveProgress": "正在移出下载队列…",
+  "downloadsCommandRemoveSuccess": "移出下载队列完成",
+  "downloadsCommandRetry": "重试下载",
+  "downloadsCommandRetryProgress": "正在重试下载…",
+  "downloadsCommandRetrySuccess": "重试下载完成",
+  "downloadsCommandStart": "继续下载",
+  "downloadsCommandStartProgress": "正在继续下载…",
+  "downloadsCommandStartSuccess": "继续下载完成",
+  "downloadsCommandStop": "暂停下载",
+  "downloadsCommandStopProgress": "正在暂停下载…",
+  "downloadsCommandStopSuccess": "暂停下载完成",
+  "downloadsCommandTop": "置顶下载",
+  "downloadsCommandTopProgress": "正在置顶下载…",
+  "downloadsCommandTopSuccess": "置顶下载完成",
+  "downloadsCommandUnread": "下载未读章节",
+  "downloadsCommandUnreadProgress": "正在下载未读章节…",
+  "downloadsCommandUnreadSuccess": "下载未读章节完成",
+  "downloadsDeleteChapter": "删除已下载的这一话",
+  "downloadsDeleteFinished": "删除已下载的章节",
+  "downloadsDismissFeedback": "关闭下载提示",
+  "downloadsEmptyHint": "在详情页选几话，点「下载」就会排到这里",
+  "downloadsEmptyTitle": "没有要下载的",
+  "downloadsFailed": "下载失败",
+  "downloadsFailedAfterRetries": "{tries, plural, other {下载失败，已重试 # 次}}",
+  "downloadsFinished": "已下完",
+  "downloadsFinishedPages": "{pages, plural, other {# 页 · 已下完}}",
+  "downloadsGroupDownloading": "正在下载",
+  "downloadsGroupFailed": "失败",
+  "downloadsGroupFinished": "最近完成",
+  "downloadsGroupQueued": "排队",
+  "downloadsItemAccessible": "{title} {chapter}，{state}。按菜单键查看更多操作",
+  "downloadsMissingResult": "服务端没有返回操作结果",
+  "downloadsMore": "更多",
+  "downloadsMoreActions": "更多操作",
+  "downloadsMoveToTop": "置顶",
+  "downloadsNoUnreadChapters": "没有需要下载的未读章节",
+  "downloadsOpening": "正在打开…",
+  "downloadsOperationUnsupported": "不支持的下载操作",
+  "downloadsPauseAll": "全部暂停",
+  "downloadsPausedProgress": "已暂停 · {progress}",
+  "downloadsProgressPages": "{current, number} / {pages, number} 页",
+  "downloadsProgressPercent": "{percent, number}%",
+  "downloadsQueueActions": "下载队列的更多操作",
+  "downloadsQueueEmpty": "队列是空的",
+  "downloadsQueueLoadFailed": "下载队列载入失败：{detail}",
+  "downloadsQueuedNote": "排队中",
+  "downloadsRemoveFromQueue": "移出队列",
+  "downloadsResumeAll": "全部继续",
+  "downloadsRetryAction": "重试下载操作",
+  "downloadsRetryAllFailed": "重试全部失败",
+  "downloadsRetryChapter": "重试 {chapter}",
+  "downloadsRetryLoad": "重试载入",
+  "downloadsSelectedAlreadyDownloaded": "所选章节都已下载",
+  "downloadsStartReading": "开始阅读",
+  "downloadsStateDownloading": "下载中",
+  "downloadsStateFailed": "失败",
+  "downloadsStateFinished": "已下完",
+  "downloadsStateQueued": "排队",
+  "downloadsStatusDownloading": "{count, plural, other {# 话下载中}}",
+  "downloadsStatusFailed": "{count, plural, other {# 话失败}}",
+  "downloadsStatusPaused": "已暂停",
+  "downloadsStatusQueued": "{count, plural, other {# 话排队}}",
+  "downloadsTitle": "下载",
+  "downloadsViewDownloaded": "在书库查看已下载",
   "feedDetailsFor": "查看《{title}》的详情",
   "formatCalendarDay": "{date, date, ::MMMd}",
   "formatCalendarYearDay": "{date, date, ::yMMMd}",
+  "formatChapterDateShort": "01-02",
+  "formatChapterDateWithYear": "2006-01-02",
   "formatDaysAgo": "{count, number, ::group-off} 天前",
   "formatHistoryDay": "{date, date, ::MMMEd}",
   "formatHistoryYearDay": "{date, date, ::yMMMEd}",
@@ -81,6 +419,111 @@
   "historyUnfinished": "未读完",
   "historyUnfinishedHint": "读到一半的漫画会出现在这里",
   "historyUserNotReady": "还没取得当前账号，无法移除历史记录",
+  "migrationAddTarget": "将目标加入书库",
+  "migrationBookmarkBusy": "正在保存章节书签，请稍后再迁移",
+  "migrationBusy": "有书库或进度操作正在进行，请稍后再迁移",
+  "migrationCleanupFailed": "清理已迁移的旧标记没完成：{detail}",
+  "migrationCleanupMarkers": "清理已迁移的旧标记",
+  "migrationCopied": "已复制到新图源",
+  "migrationCopyAgeRating": "复制手动分级标记",
+  "migrationCopyBookmarks": "复制章节书签",
+  "migrationCopyCategories": "复制分类",
+  "migrationCopyMarks": "复制作品标记",
+  "migrationCopyReadStatus": "复制已读进度",
+  "migrationCopyTracking": "复制追踪关联",
+  "migrationDeleteDownloads": "删除旧下载",
+  "migrationDeleteFailed": "删除旧下载没完成：{detail}",
+  "migrationDone": "迁移完成",
+  "migrationDownloadBusy": "正在处理下载，请稍后再迁移",
+  "migrationErrorAddUnconfirmed": "服务端未确认入库",
+  "migrationErrorAllMarksUnconfirmed": "服务端未确认全部标记",
+  "migrationErrorBookmarksUnconfirmed": "服务端未确认全部书签",
+  "migrationErrorCategoriesUnconfirmed": "服务端未确认全部分类",
+  "migrationErrorChooseOtherSource": "请选择其他非本地图源的作品",
+  "migrationErrorCleanupUnconfirmed": "服务端未确认全部旧标记已清理",
+  "migrationErrorCurrentAccountUnconfirmed": "服务端未确认当前账号",
+  "migrationErrorDeleteDownloadsUnconfirmed": "服务端未确认全部下载已删除",
+  "migrationErrorIncompleteLibrary": "服务端未返回完整书库",
+  "migrationErrorIncompleteQueue": "服务端未返回完整下载队列",
+  "migrationErrorMarksSaveUnconfirmed": "服务端未确认标记保存",
+  "migrationErrorMissingChapters": "服务端未返回章节列表",
+  "migrationErrorMissingManga": "服务端未返回完整作品信息",
+  "migrationErrorMissingMarks": "服务端未返回作品标记",
+  "migrationErrorMissingOriginalTracks": "服务端未返回旧作品的追踪列表",
+  "migrationErrorMissingTargetChapters": "服务端未返回目标章节",
+  "migrationErrorMissingTargetTracks": "服务端未返回目标的追踪列表",
+  "migrationErrorMissingTrackers": "服务端未返回追踪网站列表",
+  "migrationErrorOriginalDownloading": "旧作品还有下载正在处理，请等待或暂停队列后重试",
+  "migrationErrorOriginalMissing": "旧作品不在书库",
+  "migrationErrorOriginalRemoved": "旧作品已不在书库，请重新选择",
+  "migrationErrorOriginalStillInLibrary": "旧作品仍在书库，请重新迁移",
+  "migrationErrorRemovalUnconfirmed": "服务端未确认旧作品已移出",
+  "migrationErrorSourceUnknown": "无法确认当前图源",
+  "migrationErrorTargetRemoved": "目标作品不在书库，请重新选择",
+  "migrationErrorTargetSourceUnavailable": "目标图源已不可用，请重新选择",
+  "migrationNeedsCleanup": "迁移结果已确认，请重试清理旧标记",
+  "migrationOriginalTagsInvalid": "旧漫画的标签数据损坏，已保留新旧标签原数据。",
+  "migrationPreviewError": "迁移预览没载入：{detail}",
+  "migrationReadMarksFailed": "没能核对作品标记：{detail}",
+  "migrationReadOriginalFailed": "旧作品没载入：{detail}",
+  "migrationReadTargetFailed": "目标作品没载入：{detail}",
+  "migrationRefreshError": "迁移结果没读全：{detail}；请重读，写入不会重放",
+  "migrationReloadResult": "重读迁移结果",
+  "migrationRemoveOriginal": "移出旧作品",
+  "migrationSearchFailed": "出错：{detail}",
+  "migrationSearchTimeout": "出错：图源 {seconds, number, ::group-off} 秒没有回应",
+  "migrationSourcesLoadFailed": "图源载入失败：{detail}",
+  "migrationStatusReloaded": "已读状态已重读，追踪进度可手动同步",
+  "migrationStepFailed": "{step}没完成：{detail}",
+  "migrationTargetTagsInvalid": "目标漫画的标签数据损坏，已保留新旧标签原数据。",
+  "migrationTrackCopyFailed": "{service}未关联成功，旧关联保留",
+  "migrationTrackingBusy": "正在同步追踪，请稍后再迁移",
+  "migrationTrackingSkipped": "没能读取追踪关联，旧关联保留",
+  "migrationUiAlreadyRunning": "有迁移正在进行，请等它做完",
+  "migrationUiBookmarkCount": "书签 {count, number, ::group-off} 话",
+  "migrationUiCategoryCount": "分类 {count, number, ::group-off} 个",
+  "migrationUiChapterCount": "{count, number, ::group-off} 话",
+  "migrationUiChooseDifferent": "换一部",
+  "migrationUiClosePanel": "关闭迁移面板",
+  "migrationUiCopied": "已复制到「{source}」这一部，旧的那部还在书库",
+  "migrationUiDeleteDownloads": "同时删掉旧图源的 {count, number, ::group-off} 话下载",
+  "migrationUiDone": "迁移完成，旧的那部已移出书库",
+  "migrationUiFavorite": "特别关心",
+  "migrationUiFetchingChapters": "正在读「{source}」这一部的章节…",
+  "migrationUiInLibrary": "在书库",
+  "migrationUiInProgress": "正在迁移",
+  "migrationUiIncludeLanguages": "包括其他语言",
+  "migrationUiKeepBoth": "两部都留着",
+  "migrationUiKeepsRunning": "关掉面板也会在后台做完",
+  "migrationUiLoadingChapters": "正在读章节",
+  "migrationUiMatched": "按话数对上 {count, number, ::group-off} 话。",
+  "migrationUiNeedConnection": "现在不能迁移，请先连接服务端",
+  "migrationUiNoMatchCount": "另有 {count, number, ::group-off} 个图源没找到。{next}",
+  "migrationUiNoSources": "没有别的图源可以找；可以勾上「包括其他语言」再试",
+  "migrationUiOpenTarget": "打开新的这部",
+  "migrationUiOriginal": "旧的那部",
+  "migrationUiPreviewFailed": "迁移预览没载入",
+  "migrationUiPreviewHint": "点一部看能带过去什么，还不会改动书库。",
+  "migrationUiPreviewResult": "{title}，{meta}。看能带过去什么",
+  "migrationUiReadCount": "已读 {count, number, ::group-off} 话",
+  "migrationUiReadLater": "稍后看",
+  "migrationUiReloadResult": "重读结果",
+  "migrationUiRemove": "移出书库",
+  "migrationUiResumeHint": "已经做完的部分不会重复做，重试只接着做没完成的。",
+  "migrationUiSearchFrom": "当前图源「{source}」。在其他图源里按书名搜索。",
+  "migrationUiSearchFromWithCount": "当前图源「{source}」，共 {count, number, ::group-off} 话。在其他图源里按书名搜索。",
+  "migrationUiSearchHint": "在其他图源里按书名搜索。",
+  "migrationUiSearchOtherSources": "在其他图源里搜",
+  "migrationUiSearchWithCount": "当前作品共 {count, number, ::group-off} 话。在其他图源里按书名搜索。",
+  "migrationUiSearching": "还在找…",
+  "migrationUiStart": "迁移",
+  "migrationUiTitle": "迁移到其他图源",
+  "migrationUiTrackCount": "追踪 {count, number, ::group-off} 条",
+  "migrationUiTransfer": "一起带过去",
+  "migrationUiUnmatchedHint": "旧的有些话在新图源里找不到，它们的已读和书签带不过去。",
+  "migrationUiVerifyHint": "先重读一次，看旧的那部到底移出了没有，再决定要不要重试。",
+  "migrationUiWorking": "正在迁移…",
+  "migrationValidatePair": "核对新旧作品",
   "navBrowse": "浏览",
   "navDiscoverGroup": "发现",
   "navDownloads": "下载",
@@ -103,8 +546,164 @@
   "noticeChapters": "新章节：{chapter} 等 {count, number, ::group-off} 话",
   "noticeSeriesCount": "{count, number, ::group-off} 部漫画有新章节",
   "noticeSeriesList": "{first}、{second}、{third} 等",
+  "offlineAlreadySaved": "所选章节都已经在本机了",
+  "offlineBackToShelf": "返回离线书架",
+  "offlineBackToShelfShortcut": "返回离线书架（Esc）",
+  "offlineChangeServer": "换一个服务端",
+  "offlineChapterStatus": "{name} · {status}",
+  "offlineChapterUnread": "{name} · 未读",
+  "offlineChaptersStored": "{saved, plural, other {存了 # 话}} · {total, plural, other {共 # 话}}",
+  "offlineConnecting": "正在连接…",
+  "offlineCopyReadFailed": "本机副本读不出：{detail}",
+  "offlineCoverLabel": "{title} 的封面",
+  "offlineDeleteFailed": "本机副本没删干净：{detail}",
+  "offlineLocalChapters": "本机章节",
+  "offlineLocalCopy": "漫画 · 本机副本",
+  "offlineManifestUpdateFailed": "离线清单没更新：{detail}",
+  "offlineNoCopyReader": "这一话没有存到本机，连上服务端才能看",
+  "offlineNoStorage": "没有离线保存位置，存不了",
+  "offlinePageFailed": "第 {page, number} 页：{detail}",
+  "offlineRead": "已读",
+  "offlineReadAction": "{verb} · {chapter}",
+  "offlineReadPages": "读到 {page, number} / {pages, number} 页",
+  "offlineReconnect": "重新连接",
+  "offlineSaveFailed": "《{title}》{chapter} 没存到本机：{detail}",
+  "offlineSavedChapterCount": "{count, plural, other {本机 # 话}}",
+  "offlineShelfSummary": "连不上 {host}，这里是存在这台电脑上的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}。读到哪先记在本机，连上后传回服务端。",
+  "offlineShelfTitle": "离线书架",
+  "offlineStorageFull": "本机离线空间到上限了，读完的也删光了；到设置 › 下载里调大上限，或删掉一些本机副本",
+  "offlineWorkLabel": "{title}，{count, plural, other {本机 # 话}}",
   "settingsLanguage": "界面语言",
   "settingsLanguageSystem": "跟随系统",
+  "themeSwitchDark": "切换到深色",
+  "themeSwitchLight": "切换到浅色",
+  "themeSystemOverride": "{action}（只在这次运行，设置仍是跟随系统）",
+  "trackingAlsoOn": "也追踪到 {services}",
+  "trackingAutoSyncError": "自动同步没完成：{detail}",
+  "trackingBangumiAndTracking": "Bangumi 与追踪",
+  "trackingBangumiDetails": "Bangumi 条目详情",
+  "trackingBangumiSubject": "Bangumi 条目：{name}",
+  "trackingBgmCacheError": "公开评分缓存无法读取，当前仅用内存缓存：{detail}",
+  "trackingBgmDropped": "抛弃",
+  "trackingBgmEntry": "Bangumi 追踪记录",
+  "trackingBgmEntryAction": "{action} Bangumi 条目",
+  "trackingBgmLoadError": "公开评分没载入：{detail}",
+  "trackingBgmOnlyRatings": "只改这里显示的评分，不动追踪记录",
+  "trackingBgmRead": "读过",
+  "trackingBgmSearchError": "公开条目没搜到：{detail}",
+  "trackingCannotDelete": "该网站不支持删除远端记录，或尚未登录",
+  "trackingCertifyAndLink": "就是这部，绑定追踪",
+  "trackingChangeMatch": "换一个",
+  "trackingChooseAnother": "换一个条目",
+  "trackingChooseEntry": "先选条目",
+  "trackingClearRating": "不评分",
+  "trackingCommandFailed": "追踪操作未全部完成：{detail}",
+  "trackingConfirmAndBind": "确认并绑定追踪",
+  "trackingConfirmUnbind": "解除和 {service} 的绑定？",
+  "trackingCounter": "{chapter} 话",
+  "trackingCounterTotal": "{chapter} / {total, number, ::group-off} 话",
+  "trackingDateUnset": "未设置",
+  "trackingDates": "日期",
+  "trackingDecrement": "少一话",
+  "trackingDeleteRemote": "同时删除 {service} 上的记录",
+  "trackingDetach": "解除",
+  "trackingDetachDelete": "解除并删除",
+  "trackingDetails": "详细",
+  "trackingDistribution": "Bangumi 站内评分分布",
+  "trackingDistributionMine": "Bangumi 站内评分分布，你打了 {score, number} 分",
+  "trackingErrorActionUnconfirmed": "服务端未确认追踪操作",
+  "trackingErrorDatesUnsupported": "该网站不支持阅读日期",
+  "trackingErrorInvalidDate": "阅读日期必须是有效的毫秒时间戳",
+  "trackingErrorInvalidProgress": "阅读进度必须是非负有限数",
+  "trackingErrorInvalidRemoteResult": "服务端未返回有效追踪结果",
+  "trackingErrorInvalidScore": "评分不在网站提供的档位中",
+  "trackingErrorInvalidServerAddress": "服务端地址不可用",
+  "trackingErrorLinkUnconfirmed": "服务端未确认绑定记录，请重新载入",
+  "trackingErrorMissingBindings": "服务端未返回绑定列表",
+  "trackingErrorMissingChapters": "服务端未返回章节列表",
+  "trackingErrorMissingRecords": "服务端未返回绑定记录列表",
+  "trackingErrorMissingRemoteEntry": "服务端搜索未找到目标条目，请换关键词后重试",
+  "trackingErrorMissingRemoteID": "追踪条目编号不能为空",
+  "trackingErrorMissingSearchResults": "服务端未返回搜索结果列表",
+  "trackingErrorMissingTrackerList": "服务端未返回追踪网站列表",
+  "trackingErrorPrivateUnsupported": "该网站不支持私密追踪",
+  "trackingErrorPullMismatch": "服务端返回的本地已读标记不匹配，请重新载入章节",
+  "trackingErrorPullUnconfirmed": "服务端未确认全部本地已读标记，请重新载入章节",
+  "trackingErrorPushUnconfirmed": "服务端未确认推送结果，请重新载入",
+  "trackingErrorRecordChanged": "绑定记录已变更，请重新载入",
+  "trackingErrorRecordUnconfirmed": "服务端未确认追踪记录",
+  "trackingErrorRemoteDeleteUnsupported": "该网站不支持删除远端记录",
+  "trackingErrorTrackerUnavailable": "追踪网站不可用，请重新载入",
+  "trackingErrorUnknownUser": "无法确认当前账号",
+  "trackingErrorUnlinkUnconfirmed": "服务端未确认解除指定绑定，请重新载入",
+  "trackingErrorUnsupportedStatus": "该网站不支持所选状态",
+  "trackingErrorUpdateUnconfirmed": "服务端未确认追踪修改，请重新载入",
+  "trackingExpired": "登录已过期，去网页版重新登录",
+  "trackingGoToSettings": "去设置",
+  "trackingIncrement": "多一话",
+  "trackingLink": "绑定",
+  "trackingLinkPrivately": "绑定为不公开",
+  "trackingManualSearch": "手动搜索",
+  "trackingMatchNotFound": "没找到对应条目",
+  "trackingMatchRejected": "已排除自动匹配的条目",
+  "trackingMatching": "正在匹配…",
+  "trackingMore": "更多",
+  "trackingMyScore": "我的评分",
+  "trackingNotLinked": "还没绑定",
+  "trackingNotSignedIn": "还没登录追踪网站",
+  "trackingNotSignedInAria": "还没登录追踪网站，去设置 › 追踪",
+  "trackingOn": "追踪到 {services}",
+  "trackingOpenAll": "{summary}，打开全部追踪",
+  "trackingOpenBangumi": "在 Bangumi 打开",
+  "trackingOpenIn": "在 {service} 打开",
+  "trackingPickBgm": "换一个 Bangumi 条目",
+  "trackingPossibleMatch": "可能是「{name}」",
+  "trackingPrivate": "不公开",
+  "trackingPrivateHint": "不公开（只有自己能看到）",
+  "trackingProgress": "读到",
+  "trackingProgressBusy": "正在保存本地进度，请稍后再同步",
+  "trackingPull": "同步到本地",
+  "trackingPush": "同步到网站",
+  "trackingRank": "排名 {rank}",
+  "trackingRating": "评分",
+  "trackingRatingWord": "{rating, plural, =1 {不忍直视} =2 {很差} =3 {差} =4 {较差} =5 {不过不失} =6 {还行} =7 {推荐} =8 {力荐} =9 {神作} =10 {超神作} other {#}}",
+  "trackingRatings": "{count, number, ::group-off} 人评分",
+  "trackingRatingsShort": "{count} 人",
+  "trackingReadTo": "读到 {chapter} 话",
+  "trackingReadToTotal": "读到 {chapter} / {total, number, ::group-off} 话",
+  "trackingReadersByStatus": "{status} {count, number, ::group-off} 人",
+  "trackingReadingDates": "开始 {start} · 读完 {finish}",
+  "trackingReadingStatus": "阅读状态",
+  "trackingReauth": "追踪登录已过期，请到网页版重新登录",
+  "trackingRecordFor": "{service} 追踪记录",
+  "trackingRecordsLoadError": "绑定记录没载入：{detail}",
+  "trackingScore": "{score} 分",
+  "trackingSearchAndLink": "搜索绑定",
+  "trackingSearchEmpty": "没有结果，换个关键词试试",
+  "trackingSearchError": "没搜到追踪条目：{detail}",
+  "trackingSearchIn": "在 {service} 搜索并绑定",
+  "trackingSearchQuery": "搜索关键词",
+  "trackingSearchResults": "搜索结果",
+  "trackingService": "追踪网站",
+  "trackingServiceSeparator": "、",
+  "trackingSignInOnWeb": "请先到网页版登录追踪网站",
+  "trackingSiteRating": "站内",
+  "trackingStatus": "状态",
+  "trackingStatusCompleted": "读完",
+  "trackingStatusDropped": "弃坑",
+  "trackingStatusOnHold": "搁置",
+  "trackingStatusPlan": "想读",
+  "trackingStatusReading": "在读",
+  "trackingStatusRereading": "重读",
+  "trackingTitle": "追踪",
+  "trackingTotal": "共 {count, number, ::group-off} 话",
+  "trackingTrackersLoadError": "追踪网站没载入：{detail}",
+  "trackingUnbind": "解除绑定",
+  "trackingUnbindService": "解除和 {service} 的绑定",
+  "trackingUnrated": "未评分",
+  "trackingUseEntry": "用这个条目",
+  "trackingWrongTitle": "不是这部",
+  "trackingYou": "你",
   "updatesBusy": "正在更新书库，请稍后再试",
   "updatesChapterCount": "{count, number, ::group-off} 话",
   "updatesCheck": "检查更新",

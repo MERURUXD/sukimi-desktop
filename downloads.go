@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,16 +48,14 @@ type downloads struct {
 
 var downloadGroups = []struct {
 	state api.DownloadState
-	label string
 }{
-	{api.DownloadStateError, "失败"},
-	{api.DownloadStateDownloading, "正在下载"},
-	{api.DownloadStateQueued, "排队"},
-	{api.DownloadStateFinished, "最近完成"},
+	{api.DownloadStateError},
+	{api.DownloadStateDownloading},
+	{api.DownloadStateQueued},
+	{api.DownloadStateFinished},
 }
 
 type downloadRow struct {
-	label string
 	count int
 	state api.DownloadState
 	d     *download
@@ -98,7 +97,7 @@ func (a *app) loadDownloads() {
 				return
 			}
 			if err != nil {
-				q.err = "下载队列载入失败：" + err.Error()
+				q.err = err.Error()
 			} else {
 				a.applyDownloads(q, r)
 			}
@@ -168,13 +167,14 @@ func (q *downloads) counts() map[api.DownloadState]int {
 func (q *downloads) rows() []downloadRow {
 	var out []downloadRow
 	n := q.counts()
-	for _, g := range downloadGroups {
-		if n[g.state] == 0 {
+	for _, group := range downloadGroups {
+		state := group.state
+		if n[state] == 0 {
 			continue
 		}
-		out = append(out, downloadRow{label: g.label, count: n[g.state], state: g.state})
+		out = append(out, downloadRow{count: n[state], state: state})
 		for i := range q.queue {
-			if q.queue[i].state == g.state {
+			if q.queue[i].state == state {
 				out = append(out, downloadRow{d: &q.queue[i]})
 			}
 		}
@@ -189,15 +189,21 @@ func (q *downloads) pending() int {
 
 var iconMore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`))
 
+func downloadSoftButton(c *ui.Context, key, label string) ui.Element {
+	return glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(32).Padding(0, 16).Radius(16), c.Theme(), false).
+		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
+}
+
 func (a *app) downloadsView(c *ui.Context) {
 	q, t := a.openDownloads(), c.Theme()
+	m := locales.In(c.Locale())
 	rows := q.rows()
 	ui.List(c, &q.list, 1+len(rows)+1, func(i int) {
 		k := i - 1
 		switch {
 		case i == 0:
 			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				pageTitle(c, "下载", "")
+				pageTitle(c, m.DownloadsTitle(), "")
 				q.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 			})
 		case k == len(rows):
@@ -207,92 +213,123 @@ func (a *app) downloadsView(c *ui.Context) {
 				case !q.loaded:
 					ui.Spinner(c)
 				case len(rows) == 0:
-					ui.Text(c, "没有要下载的").FontSize(fontTitle).FontWeight(600).Margin(88, 0, 0, 0)
-					ui.Text(c, "在详情页选几话，点「下载」就会排到这里").FontSize(fontSmall).TextColor(t.TextMuted)
+					ui.Text(c, m.DownloadsEmptyTitle()).FontSize(fontTitle).FontWeight(600).Margin(88, 0, 0, 0)
+					ui.Text(c, m.DownloadsEmptyHint()).FontSize(fontSmall).TextColor(t.TextMuted)
 				}
 			})
-		case rows[k].label != "":
+		case rows[k].d == nil:
 			r := rows[k]
 			var right func()
 			if r.state == api.DownloadStateFinished {
-				right = func() { softButton(c, "在书库查看已下载").OnClick(a.showDownloadedLibrary) }
+				right = func() {
+					downloadSoftButton(c, "downloads-view-downloaded", m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
+				}
 			}
-			sectionHead(c, r.label, strconv.Itoa(r.count)+" 话", right).Padding(22, shelfRight+10, 4, pageLeft+10)
+			sectionHead(c, downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
+				Padding(22, shelfRight+10, 4, pageLeft+10)
 		default:
 			ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.downloadRowView(c, q, rows[k].d) })
 		}
 	}).Grow(1)
 }
 
-func (q *downloads) note(d *download) string {
+func downloadGroupLabel(m locales.Messages, state api.DownloadState) string {
+	switch state {
+	case api.DownloadStateError:
+		return m.DownloadsGroupFailed()
+	case api.DownloadStateDownloading:
+		return m.DownloadsGroupDownloading()
+	case api.DownloadStateQueued:
+		return m.DownloadsGroupQueued()
+	case api.DownloadStateFinished:
+		return m.DownloadsGroupFinished()
+	}
+	return ""
+}
+
+func downloadStateLabel(m locales.Messages, state api.DownloadState) string {
+	switch state {
+	case api.DownloadStateError:
+		return m.DownloadsStateFailed()
+	case api.DownloadStateDownloading:
+		return m.DownloadsStateDownloading()
+	case api.DownloadStateQueued:
+		return m.DownloadsStateQueued()
+	case api.DownloadStateFinished:
+		return m.DownloadsStateFinished()
+	}
+	return ""
+}
+
+func (q *downloads) note(d *download, m locales.Messages) string {
 	pages := func(k int) string {
 		if d.pages == 0 {
-			return strconv.Itoa(int(d.progress*100)) + "%"
+			return m.DownloadsProgressPercent(int(d.progress * 100))
 		}
-		return strconv.Itoa(k) + " / " + strconv.Itoa(d.pages) + " 页"
+		return m.DownloadsProgressPages(k, d.pages)
 	}
 	switch d.state {
 	case api.DownloadStateError:
 		if d.tries > 0 {
-			return "下载失败，已重试 " + strconv.Itoa(d.tries) + " 次"
+			return m.DownloadsFailedAfterRetries(d.tries)
 		}
-		return "下载失败"
+		return m.DownloadsFailed()
 	case api.DownloadStateFinished:
 		if d.pages > 0 {
-			return strconv.Itoa(d.pages) + " 页 · 已下完"
+			return m.DownloadsFinishedPages(d.pages)
 		}
-		return "已下完"
+		return m.DownloadsFinished()
 	case api.DownloadStateDownloading:
 		s := pages(int(d.progress * float64(d.pages)))
 		if !q.running {
-			s = "已暂停 · " + s
+			s = m.DownloadsPausedProgress(s)
 		}
 		return s
 	}
-	return "排队中"
+	return m.DownloadsQueuedNote()
 }
 
 func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 	t := c.Theme()
-	m := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
-	note := q.note(d)
+	m := locales.In(c.Locale())
+	ref := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
+	note := q.note(d, m)
 	key := "dl" + strconv.Itoa(d.chapter)
-	state := map[api.DownloadState]string{api.DownloadStateError: "失败", api.DownloadStateFinished: "已下完",
-		api.DownloadStateDownloading: "下载中", api.DownloadStateQueued: "排队"}[d.state]
+	state := downloadStateLabel(m, d.state)
 	row := ui.Row(c.Key(key)).Height(60).Padding(0, 8).Gap(14).Radius(8).AlignItems(ui.Center).
-		Label(d.title + " " + d.name + "，" + state + "。按菜单键查看更多操作")
+		Label(m.DownloadsItemAccessible(d.title, d.name, state))
 	items := func() []menuItem {
-		detail := menuItem{label: "查看详情", do: func() { a.openDetailFrom(m, sectionDownload) }}
+		detail := menuItem{label: m.CommonViewDetails(), do: func() { a.openDetailFrom(ref, sectionDownload) }}
 		switch d.state {
 		case api.DownloadStateFinished:
-			return []menuItem{{label: "开始阅读", do: func() { a.readDownload(q, d) }}, detail, {separator: true},
-				{label: "删除已下载的这一话", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{d.chapter}}) }}}
+			return []menuItem{{label: m.DownloadsStartReading(), do: func() { a.readDownload(q, d) }}, detail, {separator: true},
+				{label: m.DownloadsDeleteChapter(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{d.chapter}}) }}}
 		case api.DownloadStateError:
-			return []menuItem{{label: "重试", do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}}) }}, detail, {separator: true},
-				{label: "移出队列", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
+			return []menuItem{{label: m.CommonRetry(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}}) }}, detail, {separator: true},
+				{label: m.DownloadsRemoveFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
 		case api.DownloadStateDownloading:
-			return []menuItem{detail, {separator: true}, {label: "取消下载", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
+			return []menuItem{detail, {separator: true}, {label: m.DownloadsCancelDownload(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
 		}
-		return []menuItem{{label: "置顶", do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: []int{d.chapter}}) }}, detail, {separator: true},
-			{label: "移出队列", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
+		return []menuItem{{label: m.DownloadsMoveToTop(), do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: []int{d.chapter}}) }}, detail, {separator: true},
+			{label: m.DownloadsRemoveFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
 	}
-	menuOn := a.rowMenu(row, key, d.title+" "+d.name+" 的操作", items)
+	menuOn := a.rowMenu(row, key, m.CommonItemActions(d.title+" "+d.name), items)
 	show := row.Hovered() || row.FocusWithin() || menuOn
 	if show {
 		row.Background(rowHover)
 	}
 	row.Children(func() {
 		ui.Box(c).Size(36, 50).Shrink(0).Radius(miniR).Background(t.Surface).Clip().Children(func() {
-			a.wantCover(m)
-			if m.image != nil {
-				ui.Image(c, m.image).Fill().Fit(ui.Cover)
+			a.wantCover(ref)
+			if ref.image != nil {
+				ui.Image(c, ref.image).Fill().Fit(ui.Cover)
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Text(c, d.title).FontSize(fontBody).FontWeight(500).SingleLine()
 			sub := d.name
 			if q.opening == d.chapter {
-				sub = "正在打开…"
+				sub = m.DownloadsOpening()
 			}
 			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
@@ -316,14 +353,17 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 		})
 		ui.Row(c).Width(64).Shrink(0).Justify(ui.End).Children(func() {
 			if d.state == api.DownloadStateError {
-				b := glassButton(ui.ButtonBase(c).Label("重试 "+d.name).Disabled(q.command != nil).Height(30).Padding(0, 14).Radius(15), t, false).
-					Children(func() { ui.Text(c, "重试").FontSize(fontBody) })
+				key := "downloads-retry-" + strconv.Itoa(d.chapter)
+				label := m.DownloadsRetryChapter(d.name)
+				b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Disabled(q.command != nil).Height(30).Padding(0, 14).Radius(15), t, false).
+					Children(func() { ui.Text(c, m.CommonRetry()).FontSize(fontBody) })
 				if b.Clicked() {
 					a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}})
 				}
 				return
 			}
-			more := ui.ButtonBase(c).Label("更多操作").Tooltip("更多操作").Size(32, 32).Radius(16).Center()
+			key := "downloads-more-" + strconv.Itoa(d.chapter)
+			more := ui.ButtonBase(c.Key(key)).Label(m.DownloadsMoreActions()).Tooltip(m.DownloadsMoreActions()).Size(32, 32).Radius(16).Center()
 			if show {
 				more.Children(func() { ui.Icon(c, iconMore).Size(16, 16) })
 			}
@@ -331,7 +371,7 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 				more.Background(ui.RGBA(128, 128, 128, 0.2))
 			}
 			if more.Clicked() {
-				a.openMenuBelow(more, key, d.title+" "+d.name+" 的操作", items())
+				a.openMenuBelow(more, key, m.CommonItemActions(d.title+" "+d.name), items())
 			}
 		})
 	})
@@ -370,6 +410,7 @@ func (a *app) downloadsBar(c *ui.Context) {
 
 func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	n := q.counts()
 	barStatus(c, k).Children(func() {
 		dot := t.TextMuted
@@ -380,19 +421,19 @@ func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
 		var parts []string
 		if k := n[api.DownloadStateDownloading]; k > 0 {
 			if q.running {
-				parts = append(parts, strconv.Itoa(k)+" 话下载中")
+				parts = append(parts, m.DownloadsStatusDownloading(k))
 			} else {
-				parts = append(parts, "已暂停")
+				parts = append(parts, m.DownloadsStatusPaused())
 			}
 		}
 		if k := n[api.DownloadStateQueued]; k > 0 {
-			parts = append(parts, strconv.Itoa(k)+" 话排队")
+			parts = append(parts, m.DownloadsStatusQueued(k))
 		}
 		if k := n[api.DownloadStateError]; k > 0 {
-			parts = append(parts, strconv.Itoa(k)+" 话失败")
+			parts = append(parts, m.DownloadsStatusFailed(k))
 		}
 		if len(parts) == 0 {
-			parts = []string{"队列是空的"}
+			parts = []string{m.DownloadsQueueEmpty()}
 		}
 		ui.Text(c, strings.Join(parts, " · ")).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 	})
@@ -400,10 +441,11 @@ func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
 
 func (a *app) downloadsTools(c *ui.Context, q *downloads) {
 	t := c.Theme()
+	m := locales.In(c.Locale())
 	n := q.counts()
-	label := "全部暂停"
+	label := m.DownloadsPauseAll()
 	if !q.running {
-		label = "全部继续"
+		label = m.DownloadsResumeAll()
 	}
 	main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0).Background(t.Accent).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
@@ -417,20 +459,22 @@ func (a *app) downloadsTools(c *ui.Context, q *downloads) {
 		}
 		a.runDownload(downloadCommand{kind: kind})
 	}
-	more := iconPill(c, "更多", iconMore).Size(ctrlH, ctrlH).Shrink(0)
+	more := glassButton(ui.ButtonBase(c.Key("downloads-more")).Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).
+		Size(ctrlH, ctrlH).Radius(ctrlR).Center(), t, false).
+		Children(func() { ui.Icon(c, iconMore).Size(15, 15) }).Shrink(0)
 	if more.Clicked() {
 		var items []menuItem
 		if k := n[api.DownloadStateQueued]; k > 0 {
 			ids := q.ids(api.DownloadStateQueued)
-			items = append(items, menuItem{label: "清空队列（" + strconv.Itoa(k) + " 话）", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
+			items = append(items, menuItem{label: m.DownloadsClearQueued(k), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
 		}
 		if ids := q.ids(api.DownloadStateError); len(ids) > 0 {
-			items = append(items, menuItem{label: "重试全部失败", do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
+			items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
 		}
 		if ids := q.ids(api.DownloadStateFinished); len(ids) > 0 {
-			items = append(items, menuItem{label: "删除已下载的章节", danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+			items = append(items, menuItem{label: m.DownloadsDeleteFinished(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
 		}
-		items = append(items, menuItem{label: "在书库查看已下载", do: a.showDownloadedLibrary})
-		a.openMenuBelow(more, "dlmore", "下载队列的更多操作", items)
+		items = append(items, menuItem{label: m.DownloadsViewDownloaded(), do: a.showDownloadedLibrary})
+		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), items)
 	}
 }

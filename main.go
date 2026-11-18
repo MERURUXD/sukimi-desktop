@@ -92,7 +92,7 @@ func main() {
 			},
 			close:         win.Close,
 			maximized:     win.IsMaximized,
-			keepAwake:     func() func() { return mygo.Power.KeepAwake("正在阅读", true) },
+			keepAwake:     func() func() { return mygo.Power.KeepAwake(a.messages().AppKeepAwake(), true) },
 			setFullScreen: win.SetFullScreen,
 			fullScreen:    win.IsFullScreen,
 			notify: func(id, title, body string, image []byte) {
@@ -159,17 +159,25 @@ func addTray(show func()) {
 		log.Printf("托盘图标加不上：%v", err)
 		return
 	}
-	tray.OnClick(show)
-	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
-	tray.OnRightClick(func() {
-		m := locales.In(mygo.App.Locale())
-		tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+	menuFor := func(tag string) *mygo.Menu {
+		m := locales.In(tag)
+		return mygo.NewMenu([]*mygo.MenuItem{
 			{Label: m.AppTrayOpen(), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
 			mygo.Separator(),
 			{Label: m.AppTrayQuit(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-		}))
+		})
+	}
+	menu := menuFor(mygo.App.Locale())
+	stopLocale := mygo.App.OnLocaleChanged(func(tag string) { menu = menuFor(tag) })
+	tray.OnClick(show)
+	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
+	tray.OnRightClick(func() {
+		tray.SetMenu(menu)
 		defer tray.SetMenu(nil)
 		tray.PopUpMenu()
 	})
-	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { tray.Destroy() })
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		stopLocale()
+		tray.Destroy()
+	})
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,19 +36,26 @@ type trackSheet struct {
 	open      bool
 }
 
-var bgmWords = [11]string{"", "不忍直视", "很差", "差", "较差", "不过不失", "还行", "推荐", "力荐", "神作", "超神作"}
-
-var trackStatusNames = map[string]string{
-	"reading": "在读", "completed": "读完", "on hold": "搁置", "on_hold": "搁置", "paused": "搁置",
-	"dropped": "弃坑", "plan to read": "想读", "plan_to_read": "想读", "planning": "想读", "wish": "想读",
-	"rereading": "重读", "repeating": "重读",
+var trackStatusNames = map[string]func(locales.Messages) string{
+	"reading":      locales.Messages.TrackingStatusReading,
+	"completed":    locales.Messages.TrackingStatusCompleted,
+	"on hold":      locales.Messages.TrackingStatusOnHold,
+	"on_hold":      locales.Messages.TrackingStatusOnHold,
+	"paused":       locales.Messages.TrackingStatusOnHold,
+	"dropped":      locales.Messages.TrackingStatusDropped,
+	"plan to read": locales.Messages.TrackingStatusPlan,
+	"plan_to_read": locales.Messages.TrackingStatusPlan,
+	"planning":     locales.Messages.TrackingStatusPlan,
+	"wish":         locales.Messages.TrackingStatusPlan,
+	"rereading":    locales.Messages.TrackingStatusRereading,
+	"repeating":    locales.Messages.TrackingStatusRereading,
 }
 
-func trackStatusName(t api.TrackerFields, value int) string {
+func trackStatusName(m locales.Messages, t api.TrackerFields, value int) string {
 	for _, s := range t.Statuses {
 		if s.Value == value {
-			if zh, ok := trackStatusNames[strings.ToLower(s.Name)]; ok {
-				return zh
+			if label, ok := trackStatusNames[strings.ToLower(s.Name)]; ok {
+				return label(m)
 			}
 			return s.Name
 		}
@@ -141,7 +149,7 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 	}
 	v := a.trackView(id)
 	tr := a.trackingData()
-	ui.Column(c).Gap(14).Label("Bangumi 与追踪").Children(func() {
+	ui.Column(c).Gap(14).Label(locales.In(c.Locale()).TrackingBangumiAndTracking()).Children(func() {
 		switch {
 		case v.bgmRecord != nil:
 			a.bgmBoundHead(c, d, v)
@@ -154,24 +162,24 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 		if v.bgm != nil && v.bgmRecord == nil && v.subject != nil && !v.rejected {
 			ui.Row(c).Gap(8).Wrap().Children(func() {
 				accent, on := coverAccent(d.m, t)
-				ui.ButtonBase(c.Key("bgm-bind")).Label("确认并绑定追踪").Height(32).Padding(0, 14).Gap(6).Radius(16).
+				ui.ButtonBase(c.Key("bgm-bind")).Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Height(32).Padding(0, 14).Gap(6).Radius(16).
 					Background(accent).Disabled(mt.running).Children(func() {
 					ui.Icon(c, iconLink).Size(14, 14).TextColor(on)
-					ui.Text(c, "确认并绑定追踪").FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
+					ui.Text(c, locales.In(c.Locale()).TrackingConfirmAndBind()).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 				}).OnClick(func() { a.bindBangumiTrack(id, v.bgm.Id) })
-				chipButton(c, "不是这部", func() { a.setBangumiMatch(id, 0) })
+				chipButton(c, locales.In(c.Locale()).TrackingWrongTitle(), func() { a.setBangumiMatch(id, 0) })
 			})
 		}
 		switch {
 		case tr.loaded && len(v.trackers) == 0:
-			others := ui.ButtonBase(c.Key("no-login")).Label("还没登录追踪网站，去设置 › 追踪").Height(40).Padding(0, 10).
+			others := ui.ButtonBase(c.Key("no-login")).Label(locales.In(c.Locale()).TrackingNotSignedInAria()).Height(40).Padding(0, 10).
 				Margin(-4, -10, 0, -10).Gap(8).Radius(rowR).AlignItems(ui.Center)
 			if others.Hovered() {
 				others.Background(fillColor(t))
 			}
 			others.Children(func() {
-				ui.Text(c, "还没登录追踪网站").FontSize(fontBody).TextColor(t.TextMuted).Grow(1).SingleLine()
-				ui.Text(c, "去设置").FontSize(fontBody).FontWeight(600).SingleLine()
+				ui.Text(c, locales.In(c.Locale()).TrackingNotSignedIn()).FontSize(fontBody).TextColor(t.TextMuted).Grow(1).SingleLine()
+				ui.Text(c, locales.In(c.Locale()).TrackingGoToSettings()).FontSize(fontBody).FontWeight(600).SingleLine()
 				ui.Icon(c, iconChevron).Size(14, 14).Opacity(0.5)
 			}).OnClick(func() { a.section, a.settingsTab = sectionSettings, "tracking" })
 		case len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil):
@@ -200,14 +208,14 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "Bangumi").FontSize(fontBody).FontWeight(600).SingleLine()
-				if s := trackStatusName(*v.bgm, r.Status); s != "" {
+				if s := trackStatusName(locales.In(c.Locale()), *v.bgm, r.Status); s != "" {
 					ui.Text(c, s).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Height(18).Padding(0, 8).Radius(9).
 						Background(fillColor(t)).Center()
 				}
 			})
-			ui.Text(c, readToText(r, d.m.total)).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, readToText(locales.In(c.Locale()), r, d.m.total)).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
 		})
-		moreLink(c, "详细", "Bangumi 追踪记录", func() { a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerId, r.Id) })
+		moreLink(c, locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), func() { a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerId, r.Id) })
 	})
 	if !tenPointScores(v.bgm.Scores) {
 		return
@@ -215,7 +223,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 	score := int(math.Round(r.Score))
 	accent, _ := coverAccent(d.m, t)
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(2).Label("我的评分").Children(func() {
+		ui.Row(c).Gap(2).Label(locales.In(c.Locale()).TrackingMyScore()).Children(func() {
 			for i := 0; i < 5; i++ {
 				fill := float32(0)
 				switch {
@@ -233,7 +241,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 					}
 					for half := 1; half <= 2; half++ {
 						val := i*2 + half
-						b := ui.ButtonBase(c.Key("star-"+strconv.Itoa(val))).Label(strconv.Itoa(val)+" 分").Absolute().Top(0).Size(13, 26)
+						b := ui.ButtonBase(c.Key("star-"+strconv.Itoa(val))).Label(locales.In(c.Locale()).TrackingScore(strconv.Itoa(val))).Absolute().Top(0).Size(13, 26)
 						if half == 1 {
 							b.Left(0)
 						} else {
@@ -250,9 +258,9 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 				})
 			}
 		})
-		label := "未评分"
+		label := locales.In(c.Locale()).TrackingUnrated()
 		if score > 0 && score <= 10 {
-			label = strconv.Itoa(score) + " · " + bgmWords[score]
+			label = strconv.Itoa(score) + " · " + locales.In(c.Locale()).TrackingRatingWord(score)
 		}
 		ui.Text(c, label).FontSize(fontBody).SingleLine()
 	})
@@ -271,29 +279,29 @@ func tenPointScores(scores []string) bool {
 	return true
 }
 
-func readToText(r api.TrackRecordFields, total int) string {
+func readToText(m locales.Messages, r api.TrackRecordFields, total int) string {
 	n := strconv.FormatFloat(r.LastChapterRead, 'f', -1, 64)
 	if r.TotalChapters > 0 {
 		total = r.TotalChapters
 	}
 	if total > 0 {
-		return "读到 " + n + " / " + strconv.Itoa(total) + " 话"
+		return m.TrackingReadToTotal(n, total)
 	}
-	return "读到 " + n + " 话"
+	return m.TrackingReadTo(n)
 }
 
 func (a *app) bgmGuessHead(c *ui.Context, d *detail, v trackView) {
 	t := c.Theme()
-	sub := "正在匹配…"
+	sub := locales.In(c.Locale()).TrackingMatching()
 	switch {
 	case v.rejected:
-		sub = "已排除自动匹配的条目"
+		sub = locales.In(c.Locale()).TrackingMatchRejected()
 	case v.subject != nil && v.sure:
 		sub = v.subject.DisplayName()
 	case v.subject != nil:
-		sub = "可能是「" + v.subject.DisplayName() + "」"
+		sub = locales.In(c.Locale()).TrackingPossibleMatch(v.subject.DisplayName())
 	case v.public != nil && !v.public.loading:
-		sub = "没找到对应条目"
+		sub = locales.In(c.Locale()).TrackingMatchNotFound()
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		bgmBadge(c, 28)
@@ -301,11 +309,11 @@ func (a *app) bgmGuessHead(c *ui.Context, d *detail, v trackView) {
 			ui.Text(c, "Bangumi").FontSize(fontBody).FontWeight(600).SingleLine()
 			ui.Text(c, sub).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().Tooltip(sub)
 		})
-		link := "换一个"
+		link := locales.In(c.Locale()).TrackingChangeMatch()
 		if v.subject == nil {
-			link = "手动搜索"
+			link = locales.In(c.Locale()).TrackingManualSearch()
 		}
-		moreLink(c, link, link+" Bangumi 条目", func() { a.openBgmSearch(d) })
+		moreLink(c, link, locales.In(c.Locale()).TrackingBgmEntryAction(link), func() { a.openBgmSearch(d) })
 	})
 }
 
@@ -318,19 +326,19 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 	}
 	ui.Column(c).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, "站内").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+			ui.Text(c, locales.In(c.Locale()).TrackingSiteRating()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
 			score := "—"
 			if s.Rating.HasScore() {
 				score = strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
 			}
 			ui.Text(c, score).FontSize(fontHead).Bold().SingleLine()
-			ui.Text(c, ratingMeta(s.Rating, false)).FontSize(fontSmall).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
-			moreLink(c, "更多", "Bangumi 条目详情", func() { a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0) })
+			ui.Text(c, ratingMeta(locales.In(c.Locale()), s.Rating, false)).FontSize(fontSmall).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
+			moreLink(c, locales.In(c.Locale()).TrackingMore(), locales.In(c.Locale()).TrackingBangumiDetails(), func() { a.openTrackSheet(trackSheetBgmInfo, d.m.id, 0, 0) })
 		})
 		peak := slices.Max(s.Rating.Counts[:])
-		aria := "Bangumi 站内评分分布"
+		aria := locales.In(c.Locale()).TrackingDistribution()
 		if mine > 0 {
-			aria += "，你打了 " + strconv.Itoa(mine) + " 分"
+			aria = locales.In(c.Locale()).TrackingDistributionMine(mine)
 		}
 		ui.Column(c).Label(aria).Children(func() {
 			ui.Row(c).Height(44).Gap(3).AlignItems(ui.End).Children(func() {
@@ -350,7 +358,7 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 					label := ""
 					switch {
 					case mine == i+1:
-						label = "你"
+						label = locales.In(c.Locale()).TrackingYou()
 					case i == 0 || i == 4 || i == 9:
 						label = strconv.Itoa(i + 1)
 					}
@@ -366,24 +374,24 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 	})
 }
 
-func ratingMeta(r bangumi.Rating, long bool) string {
+func ratingMeta(m locales.Messages, r bangumi.Rating, long bool) string {
 	var parts []string
 	if r.HasScore() {
 		if n := int(math.Round(r.Score)); n >= 1 && n <= 10 {
-			parts = append(parts, bgmWords[n])
+			parts = append(parts, m.TrackingRatingWord(n))
 		}
 	}
 	if r.Rank > 0 {
 		rank := "#" + strconv.Itoa(r.Rank)
 		if long {
-			rank = "排名 " + rank
+			rank = m.TrackingRank(rank)
 		}
 		parts = append(parts, rank)
 	}
 	if r.Total > 0 {
-		people := shortCount(r.Total) + " 人"
+		people := m.TrackingRatingsShort(shortCount(r.Total))
 		if long {
-			people = strconv.Itoa(r.Total) + " 人评分"
+			people = m.TrackingRatings(r.Total)
 		}
 		parts = append(parts, people)
 	}
@@ -408,11 +416,11 @@ func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 		names = append(names, tk.Name)
 		expired = expired || tk.IsTokenExpired
 	}
-	text := "也追踪到 " + strings.Join(names, "、")
+	text := locales.In(c.Locale()).TrackingAlsoOn(strings.Join(names, locales.In(c.Locale()).TrackingServiceSeparator()))
 	if v.bgm == nil {
-		text = "追踪到 " + strings.Join(names, "、")
+		text = locales.In(c.Locale()).TrackingOn(strings.Join(names, locales.In(c.Locale()).TrackingServiceSeparator()))
 	}
-	row := ui.ButtonBase(c.Key("all-trackers")).Label(text+"，打开全部追踪").Height(40).Padding(0, 10).Margin(-4, -10, 0, -10).
+	row := ui.ButtonBase(c.Key("all-trackers")).Label(locales.In(c.Locale()).TrackingOpenAll(text)).Height(40).Padding(0, 10).Margin(-4, -10, 0, -10).
 		Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))

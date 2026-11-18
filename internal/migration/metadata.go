@@ -13,11 +13,18 @@ type MetadataOptions struct {
 	Later, Favorite, KeepOld bool
 }
 
+type MetadataWarning uint8
+
+const (
+	OriginalTagsInvalid MetadataWarning = iota
+	TargetTagsInvalid
+)
+
 type MetadataPlan struct {
 	BeforeLibrary map[string]string // 入库前先写手动 NSFW 标记，避免新版本入库后短暂暴露。
 	Set           map[string]string
 	Remove        []string // 目标写入成功后才清理旧键。
-	Warnings      []string
+	Warnings      []MetadataWarning
 }
 
 type metaKind string
@@ -101,10 +108,10 @@ func (plan *MetadataPlan) mergeTags(metas map[string]string, oldKey, newKey stri
 		to, toOK = parseTagEdit(newValue)
 	}
 	if !fromOK {
-		plan.Warnings = append(plan.Warnings, "旧漫画的标签数据损坏，已保留新旧标签原数据。")
+		plan.Warnings = append(plan.Warnings, OriginalTagsInvalid)
 	}
 	if !toOK {
-		plan.Warnings = append(plan.Warnings, "目标漫画的标签数据损坏，已保留新旧标签原数据。")
+		plan.Warnings = append(plan.Warnings, TargetTagsInvalid)
 	}
 	if !fromOK || !toOK {
 		return

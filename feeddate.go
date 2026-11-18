@@ -42,3 +42,15 @@ func ago(m locales.Messages, t, now time.Time) string {
 		return m.FormatDaysAgo(int(d.Hours() / 24))
 	}
 }
+
+func chapterDate(m locales.Messages, sec int64, now time.Time) string {
+	if sec <= 0 {
+		return ""
+	}
+	t := time.Unix(sec, 0).In(now.Location())
+	layout := m.FormatChapterDateShort()
+	if t.Year() != now.Year() {
+		layout = m.FormatChapterDateWithYear()
+	}
+	return t.Format(layout)
+}

@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -28,8 +29,43 @@ type downloadCommand struct {
 	ids  []int
 }
 
-func (cmd downloadCommand) label() string {
-	return [...]string{"加入下载队列", "下载未读章节", "继续下载", "暂停下载", "重试下载", "移出下载队列", "置顶下载", "删除已下载章节"}[cmd.kind]
+func (cmd downloadCommand) label(m locales.Messages) string {
+	return [...]string{
+		m.DownloadsCommandEnqueue(),
+		m.DownloadsCommandUnread(),
+		m.DownloadsCommandStart(),
+		m.DownloadsCommandStop(),
+		m.DownloadsCommandRetry(),
+		m.DownloadsCommandRemove(),
+		m.DownloadsCommandTop(),
+		m.DownloadsCommandDelete(),
+	}[cmd.kind]
+}
+
+func (cmd downloadCommand) progress(m locales.Messages) string {
+	return [...]string{
+		m.DownloadsCommandEnqueueProgress(),
+		m.DownloadsCommandUnreadProgress(),
+		m.DownloadsCommandStartProgress(),
+		m.DownloadsCommandStopProgress(),
+		m.DownloadsCommandRetryProgress(),
+		m.DownloadsCommandRemoveProgress(),
+		m.DownloadsCommandTopProgress(),
+		m.DownloadsCommandDeleteProgress(),
+	}[cmd.kind]
+}
+
+func (cmd downloadCommand) success(m locales.Messages) string {
+	return [...]string{
+		m.DownloadsCommandEnqueueSuccess(),
+		m.DownloadsCommandUnreadSuccess(),
+		m.DownloadsCommandStartSuccess(),
+		m.DownloadsCommandStopSuccess(),
+		m.DownloadsCommandRetrySuccess(),
+		m.DownloadsCommandRemoveSuccess(),
+		m.DownloadsCommandTopSuccess(),
+		m.DownloadsCommandDeleteSuccess(),
+	}[cmd.kind]
 }
 
 func (a *app) downloadBusy() bool {
@@ -54,7 +90,7 @@ func (a *app) downloadChapters(d *detail, idx []int) {
 		}
 	}
 	if len(ids) == 0 {
-		a.downloadNotice("所选章节都已下载")
+		a.downloadNotice(a.messages().DownloadsSelectedAlreadyDownloaded())
 		return
 	}
 	a.runDownload(downloadCommand{kind: downloadEnqueue, ids: ids})
@@ -85,8 +121,9 @@ func (a *app) runDownload(cmd downloadCommand) {
 	q.pollID++
 	q.polling = false
 	s, ctx := a.session, a.sessionCtx
+	m := a.messages()
 	a.later(func() func() {
-		deleted, count, err := executeDownload(ctx, s, cmd)
+		deleted, count, err := executeDownload(ctx, s, cmd, m)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -98,7 +135,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 				a.applyDownloads(q, r)
 			}
 			if refreshErr != nil {
-				q.err = "下载队列载入失败：" + refreshErr.Error()
+				q.err = refreshErr.Error()
 			}
 			a.savedDownloads(deleted)
 			// 入队的话可能在下次看到队列前就下完了，删掉的也要去掉勾：都以更新列表重取为准
@@ -106,18 +143,18 @@ func (a *app) runDownload(cmd downloadCommand) {
 				a.updatesDownloadsChanged()
 			}
 			if err != nil {
-				q.actionErr, q.failed = cmd.label()+"失败："+err.Error(), &cmd
+				q.actionErr, q.failed = err.Error(), &cmd
 			} else if cmd.kind == downloadUnread && count == 0 {
-				q.notice = "没有需要下载的未读章节"
+				q.notice = a.messages().DownloadsNoUnreadChapters()
 			} else {
-				q.notice = cmd.label() + "完成"
+				q.notice = cmd.success(a.messages())
 			}
 			a.scheduleDownloads(q)
 		}
 	})
 }
 
-func executeDownload(ctx context.Context, s *api.Session, cmd downloadCommand) (*api.DeleteDownloadsResponse, int, error) {
+func executeDownload(ctx context.Context, s *api.Session, cmd downloadCommand, m locales.Messages) (*api.DeleteDownloadsResponse, int, error) {
 	ids := cmd.ids
 	var err error
 	switch cmd.kind {
@@ -139,43 +176,43 @@ func executeDownload(ctx context.Context, s *api.Session, cmd downloadCommand) (
 			return nil, 0, err
 		}
 		r, e := api.EnqueueDownloads(ctx, s, ids)
-		err = downloadResultError(e, r != nil && r.EnqueueChapterDownloads != nil)
+		err = downloadResultError(e, r != nil && r.EnqueueChapterDownloads != nil, m)
 	case downloadRetry:
 		r, e := api.DequeueDownloads(ctx, s, ids)
-		if err = downloadResultError(e, r != nil && r.DequeueChapterDownloads != nil); err == nil {
+		if err = downloadResultError(e, r != nil && r.DequeueChapterDownloads != nil, m); err == nil {
 			if err := ctx.Err(); err != nil {
 				return nil, 0, err
 			}
 			out, e := api.EnqueueDownloads(ctx, s, ids)
-			err = downloadResultError(e, out != nil && out.EnqueueChapterDownloads != nil)
+			err = downloadResultError(e, out != nil && out.EnqueueChapterDownloads != nil, m)
 		}
 	case downloadRemove:
 		r, e := api.DequeueDownloads(ctx, s, ids)
-		err = downloadResultError(e, r != nil && r.DequeueChapterDownloads != nil)
+		err = downloadResultError(e, r != nil && r.DequeueChapterDownloads != nil, m)
 	case downloadTop:
 		r, e := api.ReorderDownload(ctx, s, ids[0], 0)
-		err = downloadResultError(e, r != nil && r.ReorderChapterDownload != nil)
+		err = downloadResultError(e, r != nil && r.ReorderChapterDownload != nil, m)
 	case downloadStart:
 		r, e := api.StartDownloader(ctx, s)
-		err = downloadResultError(e, r != nil && r.StartDownloader != nil)
+		err = downloadResultError(e, r != nil && r.StartDownloader != nil, m)
 	case downloadStop:
 		r, e := api.StopDownloader(ctx, s)
-		err = downloadResultError(e, r != nil && r.StopDownloader != nil)
+		err = downloadResultError(e, r != nil && r.StopDownloader != nil, m)
 	case downloadDelete:
 		r, e := api.DeleteDownloads(ctx, s, ids)
-		return r, len(ids), downloadResultError(e, r != nil && r.DeleteDownloadedChapters != nil)
+		return r, len(ids), downloadResultError(e, r != nil && r.DeleteDownloadedChapters != nil, m)
 	default:
-		err = fmt.Errorf("不支持的下载操作")
+		err = errors.New(m.DownloadsOperationUnsupported())
 	}
 	return nil, len(ids), err
 }
 
-func downloadResultError(err error, present bool) error {
+func downloadResultError(err error, present bool, m locales.Messages) error {
 	if err != nil {
 		return err
 	}
 	if !present {
-		return fmt.Errorf("服务端没有返回操作结果")
+		return errors.New(m.DownloadsMissingResult())
 	}
 	return nil
 }
@@ -186,22 +223,28 @@ func (a *app) downloadFeedback(c *ui.Context) {
 		return
 	}
 	ui.Row(c.Key("download-feedback")).Padding(dragH, 40, 0, pageLeft).Gap(10).AlignItems(ui.Center).Children(func() {
+		m := locales.In(c.Locale())
 		switch {
 		case q.command != nil:
-			ui.Text(c, "正在"+q.command.label()+"…").FontSize(fontBody)
+			ui.Text(c, q.command.progress(m)).FontSize(fontBody)
 		case q.actionErr != "":
-			ui.Text(c, q.actionErr).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
+			action := ""
 			if q.failed != nil {
-				softButton(c, "重试下载操作").OnClick(func() { a.runDownload(*q.failed) })
+				action = q.failed.label(m)
+			}
+			ui.Text(c, m.DownloadsCommandFailed(action, q.actionErr)).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
+			if q.failed != nil {
+				downloadSoftButton(c, "downloads-retry-action", m.DownloadsRetryAction()).OnClick(func() { a.runDownload(*q.failed) })
 			}
 		case q.err != "" && a.section == sectionDownload:
-			ui.Text(c, q.err).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
-			softButton(c, "重试载入").Disabled(q.loading).OnClick(a.loadDownloads)
+			ui.Text(c, m.DownloadsQueueLoadFailed(q.err)).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
+			downloadSoftButton(c, "downloads-retry-load", m.DownloadsRetryLoad()).Disabled(q.loading).OnClick(a.loadDownloads)
 		default:
 			ui.Text(c, q.notice).FontSize(fontBody).Wrap()
 		}
 		if q.err == "" || a.section != sectionDownload {
-			softButton(c, "关闭下载提示").Disabled(q.command != nil).OnClick(func() { q.notice, q.actionErr, q.failed = "", "", nil })
+			downloadSoftButton(c, "downloads-dismiss", m.DownloadsDismissFeedback()).Disabled(q.command != nil).
+				OnClick(func() { q.notice, q.actionErr, q.failed = "", "", nil })
 		}
 	})
 }
