@@ -65,8 +65,14 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 
 			panelGroup(c, "页面处理")
 			panelSwitch(c, "自动裁掉白边", a.cfg.ReaderCrop, a.setCrop)
-			if strip && !a.cfg.ReaderGap {
-				panelHint(c, "无缝长条不裁，免得条漫接缝错开")
+			panelSwitch(c, "宽页拆成两半", a.cfg.ReaderSplit, a.setSplit)
+			switch {
+			case strip && !a.cfg.ReaderGap:
+				panelHint(c, "无缝长条不裁边也不拆页，免得条漫接缝错开")
+			case !strip && a.cfg.ReaderDouble && a.cfg.ReaderSplit:
+				panelHint(c, "双页时跨页大图本来就独占一屏，不拆")
+			case a.cfg.ReaderSplit:
+				panelHint(c, "跨页大图按阅读方向分两次显示")
 			}
 			a.filterControls(c)
 

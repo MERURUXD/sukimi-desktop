@@ -284,6 +284,14 @@ func (a *app) setOffsetFirst(on bool) {
 	}
 }
 
+func (a *app) setSplit(on bool) {
+	a.cfg.ReaderSplit = on
+	a.saveConfig()
+	if r := a.reader; r != nil {
+		a.showSpread(r.index, r.pin, 0) // 尺寸和进度都按新的这一屏重算
+	}
+}
+
 func (a *app) setGap(on bool) {
 	a.cfg.ReaderGap = on
 	a.saveConfig()

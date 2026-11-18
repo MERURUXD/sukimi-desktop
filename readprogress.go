@@ -248,7 +248,8 @@ func (r *reader) atEnd() bool {
 	if sp := r.spread(); len(sp) == 1 || !slices.ContainsFunc(sp, func(i int) bool { return r.pages[i].orig == 0 }) {
 		for _, i := range sp {
 			if q := r.pages[i]; q.ch == p.ch && q.num == q.total-1 {
-				return true
+				// 末页拆成两半时读到后一半才算；宽窄未知时可能要拆，先不算
+				return r.mode == "strip" || r.half == 1 || !r.maySplit() || q.orig != 0 && !pageWide(q)
 			}
 		}
 	}
