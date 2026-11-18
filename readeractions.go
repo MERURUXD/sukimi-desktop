@@ -29,14 +29,30 @@ func (a *app) setFit(fit string) {
 	a.resetZoom()
 }
 
+// 改了记不记、按不按设备记，开着的阅读器换成新规则下的阅读方式：
+// 否则关掉记住后再改一项，会把这部作品的设置整个当成全局默认存下。
+// 中途打开记住时用这次会话记着的作品设置，下次打开再向服务端核对。
 func (a *app) setRemember(on bool) {
 	a.cfg.ReaderRemember = onOff(on)
 	a.saveConfig()
+	a.relayout()
 }
 
 func (a *app) setPerDevice(on bool) {
 	a.cfg.ReaderPerDevice = on
 	a.saveConfig()
+	a.relayout()
+}
+
+func (a *app) relayout() {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	if l := a.readerLayout(r.d); l != r.layout {
+		r.layout = l
+		a.reflow()
+	}
 }
 
 func (a *app) setReaderBg(bg string) {

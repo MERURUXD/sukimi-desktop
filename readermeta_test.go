@@ -6,8 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -229,4 +232,153 @@ func TestOfflineLayoutStaysLocal(t *testing.T) {
 	if l := a.readerLayout(d); l.mode != "rtl" {
 		t.Fatalf("没连服务端用默认：%+v", l)
 	}
+}
+
+// opGate 拦住指定操作，arm 之后来的请求卡住，直到 release
+type opGate struct {
+	mu      sync.Mutex
+	armed   map[string]chan struct{}
+	entered chan string
+}
+
+func gateOps(t *testing.T, h *harness) *opGate {
+	t.Helper()
+	g := &opGate{armed: map[string]chan struct{}{}, entered: make(chan string, 10)}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var req struct{ OperationName string }
+		json.Unmarshal(body, &req)
+		g.mu.Lock()
+		hold := g.armed[req.OperationName]
+		g.mu.Unlock()
+		if hold != nil {
+			g.entered <- req.OperationName
+			<-hold
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		h.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		g.mu.Lock()
+		for op, c := range g.armed {
+			close(c)
+			delete(g.armed, op)
+		}
+		g.mu.Unlock()
+		srv.Close()
+	})
+	h.url = srv.URL
+	return g
+}
+
+func (g *opGate) arm(op string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.armed[op] = make(chan struct{})
+}
+
+func (g *opGate) release(op string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if c := g.armed[op]; c != nil {
+		close(c)
+		delete(g.armed, op)
+	}
+}
+
+func (g *opGate) wait(t *testing.T, op string) {
+	t.Helper()
+	select {
+	case got := <-g.entered:
+		if got != op {
+			t.Fatalf("先卡住的是 %s，不是 %s", got, op)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("等不到 %s", op)
+	}
+}
+
+func TestRememberOffMidReadKeepsDefaults(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("按作品打开成长条", func() bool { return h.a.screen == screenReader && h.a.reader.mode == "strip" })
+	h.a.setRemember(false)
+	if h.a.reader.mode != "rtl" {
+		t.Errorf("关掉记住后该换回默认：%q", h.a.reader.mode)
+	}
+	h.a.setFit("width")
+	if got := savedConfig(h); got.Reading != "rtl" || got.ReaderFit != "width" {
+		t.Errorf("只该改缩放的默认，阅读方式不该被这部作品带走：%q %q", got.Reading, got.ReaderFit)
+	}
+}
+
+// 打开途中才写完的改动：查元数据时还没写上、页面列表回来前写完，照样按新的打开
+func TestWriteSettlingDuringOpenStillApplies(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	g.arm("SetReaderMeta")
+	h.a.setFit("width")
+	g.wait(t, "SetReaderMeta")
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.settle()
+	g.arm("ChapterPages")
+	h.click("第 1 话 · 已读")
+	g.wait(t, "ChapterPages") // 元数据已查回旧值
+	g.release("SetReaderMeta")
+	h.until("写完", func() bool { return !h.a.metaWrites.busy() })
+	g.release("ChapterPages")
+	h.until("又进阅读器", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.fit != "width" {
+		t.Errorf("打开途中写完的改动被旧结果盖掉：%q", h.a.reader.fit)
+	}
+}
+
+func TestQuitWaitsForLayoutWrite(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	g.arm("SetReaderMeta")
+	h.a.setFit("width")
+	g.wait(t, "SetReaderMeta")
+	quits := 0
+	h.a.shell.quit = func() { quits++ }
+	if h.a.readyToQuit() {
+		t.Fatal("阅读方式还没写完就退出")
+	}
+	g.release("SetReaderMeta")
+	h.until("写完后退出", func() bool { return quits == 1 })
+	if h.fake.MangaMeta(2)["sukimi.reader.fit"] != "width" {
+		t.Error("退出前没写上")
+	}
+}
+
+func TestRememberShots(t *testing.T) {
+	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
+		t.Skip("只在导出界面截图时运行")
+	}
+	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
+	h.click("阅读设置")
+	h.until("面板", func() bool { return h.tt.HasText("双页") })
+	r, _ := h.tt.Find("双页")
+	h.tt.Wheel(r.X, r.Y, 0, 250)
+	saveShot(t, h, "remember-panel.png")
+	h.tt.ClickAt(500, 400)
+	h.a.leaveReader()
+	h.settle()
+	h.openSettings("阅读")
+	saveShot(t, h, "remember-settings.png")
 }

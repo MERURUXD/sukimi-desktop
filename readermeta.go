@@ -105,6 +105,25 @@ func (c *config) rememberLayout() bool { return c.ReaderRemember != "off" }
 type metaWriter struct {
 	queued map[int]map[string]string
 	flying map[int]map[string]string
+	// 每次改动的序号和值：打开途中才写完的改动，查回来的旧值也盖不掉它
+	seq     int
+	changed map[int]map[string]metaChange
+}
+
+type metaChange struct {
+	value string
+	seq   int
+}
+
+// since 返回序号 seq 之后改过的键
+func (w *metaWriter) since(id, seq int) map[string]string {
+	out := map[string]string{}
+	for k, c := range w.changed[id] {
+		if c.seq > seq {
+			out[k] = c.value
+		}
+	}
+	return out
 }
 
 // pending 是还没确认写上的键，打开阅读器时盖在服务端查回来的值上
@@ -143,13 +162,21 @@ func (a *app) keepLayout(before layout) {
 		r.d.readerMeta = map[string]string{}
 	}
 	maps.Copy(r.d.readerMeta, set)
-	if a.metaWrites.queued == nil {
-		a.metaWrites = metaWriter{queued: map[int]map[string]string{}, flying: map[int]map[string]string{}}
+	w := &a.metaWrites
+	if w.queued == nil {
+		*w = metaWriter{queued: map[int]map[string]string{}, flying: map[int]map[string]string{}, changed: map[int]map[string]metaChange{}}
 	}
-	if a.metaWrites.queued[id] == nil {
-		a.metaWrites.queued[id] = map[string]string{}
+	if w.queued[id] == nil {
+		w.queued[id] = map[string]string{}
 	}
-	maps.Copy(a.metaWrites.queued[id], set)
+	if w.changed[id] == nil {
+		w.changed[id] = map[string]metaChange{}
+	}
+	w.seq++
+	for k, v := range set {
+		w.queued[id][k] = v
+		w.changed[id][k] = metaChange{v, w.seq}
+	}
 	a.sendLayout(id)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -139,6 +140,8 @@ func (a *app) openChapter(d *detail, i int, from string) {
 	a.readerRequest++
 	request := a.readerRequest
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
+	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
+	inFlight, stamp := a.metaWrites.pending(d.m.id), a.metaWrites.seq
 	a.busy, a.message = true, ""
 	a.later(func() func() {
 		// 和页面列表一起取，进了阅读器就不会读到一半换模式
@@ -166,6 +169,8 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			if metaErr != nil {
 				log.Printf("作品的阅读设置没取到，沿用记着的：%v", metaErr)
 			} else if meta != nil {
+				maps.Copy(meta, inFlight)
+				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
 				d.readerMeta = meta
 			}
 			ch = d.chapters[i]
@@ -502,18 +507,20 @@ func (a *app) setMode(mode string) {
 		return
 	}
 	before := r.layout
-	r.mode, r.half = mode, 0
+	r.mode = mode
 	if mode != "strip" {
 		r.dir = mode
 	}
 	a.keepLayout(before)
+	a.reflow()
+}
+
+// reflow 在阅读方式变了之后按新的排一遍，停在当前页
+func (a *app) reflow() {
+	r := a.reader
 	a.trimAhead()
 	a.syncLook()
-	a.resetZoom()
-	if mode == "strip" {
-		r.list.ScrollTo(r.index, ui.Start)
-	}
-	a.readerMoved()
+	a.show(r.index)
 }
 
 const endNotice = "这一话读完了，按 ] 进下一话"
