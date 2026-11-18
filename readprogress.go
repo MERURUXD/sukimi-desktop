@@ -243,8 +243,10 @@ func (r *reader) justLooking(c chapter) bool {
 
 func (r *reader) atEnd() bool {
 	p := r.pages[r.index]
-	if p.num == p.total-1 {
-		return true
+	for _, i := range r.spread() {
+		if q := r.pages[i]; q.ch == p.ch && q.num == q.total-1 {
+			return true // 双页时末页在这一屏里也算读到底
+		}
 	}
 	if r.mode == "strip" && r.lastVisible < len(r.pages) {
 		q := r.pages[r.lastVisible]

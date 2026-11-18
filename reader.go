@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -21,8 +22,11 @@ type page struct {
 	local   bool       // 为真时读本机副本，path 为空
 	image   *ui.Bitmap // 仅保留窗口附近页，远离后释放以控制内存
 	aspect  float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
-	width   float32    // 原图像素宽，「原始大小」用
+	width   float32    // 处理后的像素宽，「原始大小」用
+	orig    float32    // 原图宽高比：裁边后比例会变，拼双页仍按原图判断
+	data    []byte     // 原始图片，随 image 一起释放；改滤镜、裁边时据此重新处理，不再下载
 	reload  int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
+	look    pageLook   // image 是按哪套处理设置做的
 	loading bool
 	err     string // 非空时阻止自动重试，仅在手动重试时清空
 }
@@ -31,6 +35,7 @@ type page struct {
 func (p page) key(d *detail) any { return [2]int{d.chapters[p.ch].id, p.num} }
 
 type reader struct {
+	cfg   *config
 	d     *detail
 	mode  string
 	pages []page
@@ -54,6 +59,10 @@ type reader struct {
 
 	fit     string // 分页的适配方式
 	preload int
+	look    pageLook // 当前的页面处理设置
+	pin     []int    // 双页时钉住的一屏，见 spreads.go
+	// 滤镜滑条绑定的值，打开阅读器时取自设置
+	bright, warm float64
 
 	zoom, panX, panY float32
 	dragging         bool
@@ -107,8 +116,10 @@ func (a *app) newReader(d *detail) *reader {
 	if d.user == nil && a.session != nil {
 		a.loadBookmarkUser(d)
 	}
-	r := &reader{d: d, mode: a.cfg.reading(), fit: a.cfg.readerFit(), preload: a.cfg.readerPreload(),
+	mode := a.cfg.reading()
+	r := &reader{cfg: a.cfg, d: d, mode: mode, fit: a.cfg.readerFit(), preload: a.cfg.readerPreload(), look: a.cfg.look(mode == "strip"),
 		fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
+	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
 	r.chList.Key = func(i int) any { return d.chapters[len(d.chapters)-1-i].id }
 	return r
@@ -258,16 +269,23 @@ func (a *app) readerMoved() {
 	for i := range r.pages {
 		p := &r.pages[i]
 		if i < lo || i > hi {
-			p.image = nil
+			p.image, p.data = nil, nil
 			continue
 		}
-		if p.image != nil || p.loading || p.err != "" {
+		if p.image != nil && p.look == r.look || p.loading || p.err != "" {
 			continue
 		}
 		p.loading = true
-		want, key := *p, p.key(r.d)
+		want, key, look := *p, p.key(r.d), r.look
 		a.later(func() func() {
-			bmp, err := fetch(ctx, want, key.([2]int)[0])
+			data, err := want.data, error(nil)
+			if data == nil {
+				data, err = fetch(ctx, want, key.([2]int)[0])
+			}
+			var shown shownPage
+			if err == nil {
+				shown, err = processPage(data, look)
+			}
 			if err != nil {
 				log.Printf("页面载入失败：%v", err)
 			}
@@ -279,18 +297,21 @@ func (a *app) readerMoved() {
 				}
 				p := &r.pages[k]
 				p.loading = false
+				if look != r.look {
+					a.readerMoved() // 处理途中改了设置，按新的再做一次
+					return
+				}
 				if err != nil {
 					p.err = err.Error()
 					return
 				}
-				w, h := bmp.Size()
 				fresh := p.aspect == 0
-				p.aspect, p.width = float32(w)/float32(h), float32(w)
-				if fresh && k == r.index && r.zoom == 1 {
+				p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
+				if fresh && slices.Contains(r.spread(), k) && r.zoom == 1 {
 					r.homePan()
 				}
 				if lo, hi := r.window(); k >= lo && k <= hi {
-					p.image = bmp
+					p.image, p.data, p.look = shown.bmp, data, look
 				}
 			}
 		})
@@ -303,14 +324,6 @@ func (a *app) readerMoved() {
 	}
 	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress()
-}
-
-func fetchPage(ctx context.Context, s *api.Session, path string) (*ui.Bitmap, error) {
-	data, err := s.Fetch(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	return decodePage(data)
 }
 
 func decodePage(data []byte) (*ui.Bitmap, error) {
@@ -343,7 +356,17 @@ func (a *app) turn(delta int) {
 		return
 	}
 	r.notice = ""
-	to := r.index + delta
+	// 双页时从当前这一屏接着走，不按全局重新配对
+	cur := r.spread()
+	to, pin := cur[len(cur)-1]+1, []int(nil)
+	if delta < 0 {
+		to = cur[0] - 1
+		if prev := prevOf(r.pages, r.double(), r.cfg.offsetFirst(), cur); prev != nil {
+			to, pin = prev[0], prev
+		}
+	} else if to < len(r.pages) {
+		pin = spreadFrom(r.pages, r.double(), r.cfg.offsetFirst(), to)
+	}
 	if to < 0 {
 		if prev := r.pages[0].ch - 1; prev >= 0 {
 			a.fetchChapter(r, prev, joinPrepend)
@@ -363,15 +386,26 @@ func (a *app) turn(delta int) {
 	}
 	// 后面已接上下一话时，关了自动进下一话也停在本话末页
 	if delta > 0 && !a.cfg.autoNext() && r.pages[to].ch != r.pages[r.index].ch {
-		to, r.notice = r.index, endNotice
+		to, pin, r.notice = r.index, cur, endNotice
 	}
 	a.show(to)
+	if r.double() && slices.Contains(pin, to) {
+		r.pin = pin
+		a.resetZoom() // 钉子换了一屏，尺寸跟着变
+	}
+}
+
+func (r *reader) double() bool { return r.mode != "strip" && r.cfg.ReaderDouble }
+
+// spread 是当前显示的一屏（单页时只有当前页）。
+func (r *reader) spread() []int {
+	return pickSpread(r.pages, r.double(), r.cfg.offsetFirst(), r.index, r.pin)
 }
 
 // 所有跳转均经此处，确保重置缩放并触发预载与进度记录。
 func (a *app) show(i int) {
 	r := a.reader
-	r.index = i
+	r.index, r.pin = i, nil
 	a.resetZoom()
 	if r.mode == "strip" {
 		r.list.ScrollTo(i, ui.Start)
@@ -403,6 +437,7 @@ func (a *app) setMode(mode string) {
 	r.mode = mode
 	a.saveConfig()
 	a.trimAhead()
+	a.syncLook()
 	a.resetZoom()
 	if mode == "strip" {
 		r.list.ScrollTo(r.index, ui.Start)
@@ -448,17 +483,29 @@ func (r *reader) clampPan() {
 	r.panX, r.panY = min(mx, max(-mx, r.panX)), min(my, max(-my, r.panY))
 }
 
+// spreadShape 是这一屏并排后的宽高比与像素宽；有一页还不知道比例时为 0。
+func (r *reader) spreadShape() (aspect, width float32) {
+	for _, i := range r.spread() {
+		p := r.pages[i]
+		if p.aspect == 0 {
+			return 0, 0
+		}
+		aspect, width = aspect+p.aspect, width+p.width
+	}
+	return aspect, width
+}
+
 func (r *reader) shownSize() (float32, float32) {
-	p := r.pages[r.index]
-	if p.aspect == 0 || r.viewW == 0 || r.viewH == 0 {
+	aspect, width := r.spreadShape()
+	if aspect == 0 || r.viewW == 0 || r.viewH == 0 {
 		return r.viewW, r.viewH
 	}
-	w, h := r.viewW, r.viewW/p.aspect
+	w, h := r.viewW, r.viewW/aspect
 	switch {
 	case r.fit == "height" || r.fit == "screen" && h > r.viewH:
-		w, h = r.viewH*p.aspect, r.viewH
-	case r.fit == "original" && p.width > 0:
-		w, h = p.width, p.width/p.aspect
+		w, h = r.viewH*aspect, r.viewH
+	case r.fit == "original" && width > 0:
+		w, h = width, width/aspect
 	}
 	return w * r.zoom, h * r.zoom
 }
@@ -584,7 +631,8 @@ func (a *app) readerView(c *ui.Context) {
 		c.OnShortcut(0, ui.KeyM, a.toggleMode)
 		c.OnShortcut(0, ui.KeyD, a.flipDir)
 		c.OnShortcut(0, ui.KeyF, a.toggleFullScreen)
-		c.OnShortcut(0, ui.KeyB, a.toggleCurrentBookmark)
+		c.OnShortcut(0, ui.KeyB, func() { a.toggleCurrentBookmark(false) })
+		c.OnShortcut(ui.Shift, ui.KeyB, func() { a.toggleCurrentBookmark(true) })
 		if r.mode != "strip" {
 			c.OnShortcut(0, ui.KeyZ, func() { a.setFit(cycleOption(readerFits, r.fit)) })
 		}
@@ -649,18 +697,31 @@ func (a *app) pageBody(c *ui.Context, i int) {
 
 func (a *app) pagedView(c *ui.Context, showBar bool) {
 	r := a.reader
-	p := r.pages[r.index]
-	label := fmt.Sprintf("第 %d 页", p.num+1)
 	ui.Box(c).Fill().HandleInput(a.pagedInput).Children(func() {
-		switch {
-		case p.image == nil:
-			a.pageBody(c, r.index)
-		case r.zoom == 1 && r.fit == "screen":
-			ui.Image(c, p.image).Fill().Fit(ui.Contain).Label(label)
-		default:
-			w, h := r.shownSize()
-			ui.Image(c, p.image).Absolute().Left((r.viewW-w)/2+r.panX).Top((r.viewH-h)/2+r.panY).Size(w, h).Label(label)
+		sp := slices.Clone(r.spread())
+		if r.mode == "rtl" {
+			slices.Reverse(sp)
 		}
+		w, h := r.shownSize()
+		aspect, _ := r.spreadShape()
+		ui.Row(c).Absolute().Left((r.viewW-w)/2+r.panX).Top((r.viewH-h)/2+r.panY).Size(w, h).Children(func() {
+			for _, i := range sp {
+				q := r.pages[i]
+				slot := ui.Box(c).Height(h).Shrink(0)
+				if aspect > 0 {
+					slot.Width(h * q.aspect)
+				} else {
+					slot.Width(w / float32(len(sp)))
+				}
+				slot.Children(func() {
+					if q.image != nil {
+						ui.Image(c, q.image).Fill().Fit(ui.Contain).Label(fmt.Sprintf("第 %d 页", q.num+1))
+					} else {
+						a.pageBody(c, i)
+					}
+				})
+			}
+		})
 		zones := a.cfg.tapZones(false)
 		if r.zoom > 1 || zones == "off" {
 			return
@@ -733,7 +794,11 @@ func (a *app) stripView(c *ui.Context) {
 		p := r.pages[i]
 		w := float32(r.stripWidth)
 		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
-		ui.Column(c).AlignItems(ui.Center).HandleInput(a.stripInput).Children(func() {
+		row := ui.Column(c).AlignItems(ui.Center).HandleInput(a.stripInput)
+		if a.cfg.ReaderGap {
+			row.Padding(8, 0) // 页间 16，同网页版纵向连续
+		}
+		row.Children(func() {
 			if p.image != nil {
 				ui.Image(c, p.image).WidthPercent(w).AspectRatio(p.aspect).Label(fmt.Sprintf("第 %d 页", p.num+1))
 				return
@@ -940,11 +1005,11 @@ const (
 	segCurrent
 )
 
-func segOf(k, cur int, p page) segState {
+func segOf(k int, cur []int, p page) segState {
 	switch {
-	case k == cur:
+	case slices.Contains(cur, k):
 		return segCurrent
-	case k < cur:
+	case k < cur[0]:
 		return segRead
 	case p.image != nil:
 		return segLoaded
@@ -983,7 +1048,11 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 		} else {
 			prev()
 		}
-		ui.Textf(c, "%d / %d", p.num+1, p.total).Width(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
+		counter := strconv.Itoa(p.num + 1)
+		if sp := r.spread(); len(sp) > 1 {
+			counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
+		}
+		ui.Textf(c, "%s / %d", counter, p.total).Width(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
 		a.pageProgress(c, rtl)
 		ui.Textf(c, "预加载 %d 页", r.preload).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 		if rtl {
@@ -1034,7 +1103,7 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) {
 			return
 		}
 		for k := lo; k < lo+n; k++ {
-			s := segOf(k, r.index, r.pages[k])
+			s := segOf(k, r.spread(), r.pages[k])
 			seg := ui.ButtonBase(c).Label(fmt.Sprintf("跳到第 %d 页", r.pages[k].num+1)).Grow(1).Shrink(1).MinWidth(0).Height(barBtn)
 			h := float32(6)
 			switch {

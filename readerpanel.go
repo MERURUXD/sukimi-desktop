@@ -42,7 +42,14 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 					ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label("长条宽度").Grow(1)
 					ui.Textf(c, "宽度 %d%%", int(math.Round(r.stripWidth))).FontSize(fontSmall).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 				})
+				panelSwitch(c, "页间留缝", a.cfg.ReaderGap, a.setGap)
 			} else {
+				panelGroup(c, "拼版")
+				panelSwitch(c, "双页", a.cfg.ReaderDouble, a.setDouble)
+				if a.cfg.ReaderDouble {
+					panelSwitch(c, "首页单独显示", a.cfg.offsetFirst(), a.setOffsetFirst)
+					panelHint(c, "跨页大图独占一屏；Shift + B 给页码大的那页加书签")
+				}
 				panelGroup(c, "缩放适配")
 				// 面板窄，用短名；设置页里是全称
 				i := pick(readerFits, r.fit)
@@ -51,6 +58,13 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				}
 				panelHint(c, "Ctrl + 滚轮或双指捏合缩放；比窗口大时滚轮先移动画面，到头再翻页")
 			}
+
+			panelGroup(c, "页面处理")
+			panelSwitch(c, "自动裁掉白边", a.cfg.ReaderCrop, a.setCrop)
+			if strip && !a.cfg.ReaderGap {
+				panelHint(c, "无缝长条不裁，免得条漫接缝错开")
+			}
+			a.filterControls(c)
 
 			panelGroup(c, "背景")
 			a.bgSwatches(c)
@@ -64,18 +78,8 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 
 			panelGroup(c, "翻页与加载")
 			panelLine(c, "预加载页数", func() { a.preloadStepper(c) })
-			panelLine(c, "读完自动进下一话", func() {
-				on := a.cfg.autoNext()
-				if ui.Switch(c.Key("读完自动进下一话"), &on).Label("读完自动进下一话").Changed() {
-					a.setAutoNext(on)
-				}
-			})
-			panelLine(c, "阅读时屏幕常亮", func() {
-				on := a.cfg.keepAwake()
-				if ui.Switch(c.Key("阅读时屏幕常亮"), &on).Label("阅读时屏幕常亮").Changed() {
-					a.setKeepAwake(on)
-				}
-			})
+			panelSwitch(c, "读完自动进下一话", a.cfg.autoNext(), a.setAutoNext)
+			panelSwitch(c, "阅读时屏幕常亮", a.cfg.keepAwake(), a.setKeepAwake)
 
 			if a.session != nil && r.d.user != nil {
 				a.bookmarkChips(c)
@@ -172,4 +176,36 @@ func (a *app) bookmarkChips(c *ui.Context) {
 				Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 		}
 	})
+}
+
+func panelSwitch(c *ui.Context, label string, on bool, set func(bool)) {
+	panelLine(c, label, func() {
+		v := on
+		if ui.Switch(c.Key(label), &v).Label(label).Changed() {
+			set(v)
+		}
+	})
+}
+
+// 滤镜滑条绑在阅读器上，松手前每一档都存一次、重做一遍窗口里的几页。
+func (a *app) filterControls(c *ui.Context) {
+	r, t := a.reader, c.Theme()
+	cf := a.cfg
+	set := func() { a.setFilters(int(r.bright), int(r.warm), cf.ReaderGray, cf.ReaderInvert) }
+	slider := func(label string, v *float64, lo, hi float64) {
+		panelLine(c, label, func() {
+			ui.Slider(c.Key(label), v, lo, hi).Step(5).Label(label).Width(150).OnChange(set)
+			ui.Textf(c, "%d%%", int(*v)).Width(40).TextAlign(ui.End).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
+		})
+	}
+	slider("亮度", &r.bright, 30, 100)
+	slider("暖色", &r.warm, 0, 60)
+	panelSwitch(c, "灰度", cf.ReaderGray, func(v bool) { a.setFilters(cf.bright(), cf.ReaderWarm, v, cf.ReaderInvert) })
+	panelSwitch(c, "反色", cf.ReaderInvert, func(v bool) { a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, v) })
+	if cf.look(false).filtered() {
+		softButton(c, "滤镜恢复默认").OnClick(func() {
+			r.bright, r.warm = 100, 0
+			a.setFilters(100, 0, false, false)
+		})
+	}
 }

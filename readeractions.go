@@ -122,9 +122,14 @@ func (a *app) stepChapter(delta int) {
 	a.goChapter(r.pages[r.index].ch + delta)
 }
 
-func (a *app) toggleCurrentBookmark() {
+// 双页时 B 是页码小的一页，Shift + B 是页码大的一页（同网页版）。
+func (a *app) toggleCurrentBookmark(later bool) {
 	r := a.reader
-	p := r.pages[r.index]
+	sp := r.spread()
+	p := r.pages[sp[0]]
+	if later {
+		p = r.pages[sp[len(sp)-1]]
+	}
 	if a.session == nil || r.d.user == nil || a.bookmarks.pages[pageBookmarkTarget{r.d.chapters[p.ch].id, pageBookmarkKey(*r.d.user)}].pending {
 		return
 	}
@@ -238,4 +243,57 @@ func imageExt(data []byte) string {
 		return ".avif"
 	}
 	return ".jpg"
+}
+
+// 拼版、页面处理的设置。改了处理设置时已载入的页先照旧显示，后台按新设置重做，不再下载。
+
+func (a *app) setDouble(on bool) {
+	a.cfg.ReaderDouble = on
+	a.saveConfig()
+	if a.reader != nil {
+		a.show(a.reader.index)
+	}
+}
+
+func (a *app) setOffsetFirst(on bool) {
+	a.cfg.ReaderOffset = onOff(on)
+	a.saveConfig()
+	if a.reader != nil {
+		a.show(a.reader.index)
+	}
+}
+
+func (a *app) setGap(on bool) {
+	a.cfg.ReaderGap = on
+	a.saveConfig()
+	a.syncLook()
+}
+
+func (a *app) setCrop(on bool) {
+	a.cfg.ReaderCrop = on
+	a.saveConfig()
+	a.syncLook()
+}
+
+func (a *app) setFilters(bright, warm int, gray, invert bool) {
+	a.cfg.ReaderBright, a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert = bright, warm, gray, invert
+	if bright >= 100 {
+		a.cfg.ReaderBright = 0
+	}
+	a.saveConfig()
+	if r := a.reader; r != nil {
+		r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
+	}
+	a.syncLook()
+}
+
+func (a *app) syncLook() {
+	r := a.reader
+	if r == nil {
+		return
+	}
+	if look := a.cfg.look(r.mode == "strip"); look != r.look {
+		r.look = look
+		a.readerMoved()
+	}
 }

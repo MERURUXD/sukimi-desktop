@@ -1,0 +1,196 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 白底中间一块黑：四周都是白边
+func marginPNG(t *testing.T, w, h int, inner image.Rectangle) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			c := color.RGBA{255, 255, 255, 255}
+			if (image.Point{x, y}).In(inner) {
+				c = color.RGBA{20, 20, 20, 255}
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestCropFindsContent(t *testing.T) {
+	data := marginPNG(t, 200, 300, image.Rect(30, 45, 170, 255))
+	img, _, _ := image.Decode(bytes.NewReader(data))
+	box, ok := contentBox(img)
+	if !ok {
+		t.Fatal("有白边却说不用裁")
+	}
+	// 内容 30–170 × 45–255，外留 0.6% 的边
+	if box.Min.X < 27 || box.Min.X > 30 || box.Max.X < 170 || box.Max.X > 173 || box.Min.Y < 42 || box.Max.Y > 258 {
+		t.Errorf("裁的范围不对：%v", box)
+	}
+	shown, err := processPage(data, pageLook{crop: true, bright: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shown.w >= 200 || shown.h >= 300 || shown.orig != float32(200)/300 {
+		t.Errorf("裁后尺寸 %d×%d、原图比例 %v 不对", shown.w, shown.h, shown.orig)
+	}
+}
+
+func TestCropKeepsBlankAndTinyMargins(t *testing.T) {
+	blank := marginPNG(t, 100, 100, image.Rectangle{})
+	img, _, _ := image.Decode(bytes.NewReader(blank))
+	if _, ok := contentBox(img); ok {
+		t.Error("纯白页被裁了")
+	}
+	// 只剩一条内容：留下的不到一半，那个方向不裁
+	thin := marginPNG(t, 100, 100, image.Rect(0, 48, 100, 52))
+	img, _, _ = image.Decode(bytes.NewReader(thin))
+	if box, ok := contentBox(img); ok && box.Dy() < 50 {
+		t.Errorf("把留白页裁成了一条：%v", box)
+	}
+}
+
+func TestFiltersFollowCSS(t *testing.T) {
+	px := func(l pageLook, r, g, b byte) []byte {
+		p := []byte{r, g, b, 255}
+		applyFilters(p, l)
+		return p[:3]
+	}
+	if got := px(pageLook{bright: 100, invert: true}, 10, 200, 255); !slices.Equal(got, []byte{245, 55, 0}) {
+		t.Errorf("反色：%v", got)
+	}
+	if got := px(pageLook{bright: 50}, 200, 100, 0); !slices.Equal(got, []byte{100, 50, 0}) {
+		t.Errorf("亮度 50%%：%v", got)
+	}
+	if got := px(pageLook{bright: 100, gray: true}, 255, 0, 0); got[0] != got[1] || got[1] != got[2] || got[0] != 54 {
+		t.Errorf("灰度：%v", got)
+	}
+	if got := px(pageLook{bright: 100, warm: 60}, 128, 128, 128); !(got[0] > got[1] && got[1] > got[2]) {
+		t.Errorf("暖色没往黄褐偏：%v", got)
+	}
+	if !(pageLook{bright: 100}).plain() || (pageLook{bright: 100, warm: 5}).plain() {
+		t.Error("plain 判断不对")
+	}
+}
+
+func spreadPages(chapters ...[]float32) []page {
+	var ps []page
+	for ch, aspects := range chapters {
+		for n, a := range aspects {
+			ps = append(ps, page{ch: ch, num: n, total: len(aspects), orig: a})
+		}
+	}
+	return ps
+}
+
+func TestSpreadsPairPages(t *testing.T) {
+	ps := spreadPages([]float32{0.7, 0.7, 0.7, 1.5, 0.7, 0.7}, []float32{0.7, 0.7})
+	got := chapterSpreads(ps, true, true, 2)
+	want := [][]int{{0}, {1, 2}, {3}, {4, 5}}
+	if !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("首页单独、宽页独占：%v", got)
+	}
+	got = chapterSpreads(ps, true, false, 0)
+	want = [][]int{{0, 1}, {2}, {3}, {4, 5}}
+	if !slices.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("首页不单独：%v", got)
+	}
+	// 不跨话配对
+	if s := spreadFrom(ps, true, false, 5); !slices.Equal(s, []int{5}) {
+		t.Errorf("跨话配了对：%v", s)
+	}
+	if s := chapterSpreads(ps, true, true, 7); !slices.EqualFunc(s, [][]int{{6}, {7}}, slices.Equal) {
+		t.Errorf("下一话：%v", s)
+	}
+}
+
+func TestSpreadPinAndPrev(t *testing.T) {
+	ps := spreadPages([]float32{0.7, 0.7, 0.7, 0.7, 0.7})
+	// 从第 2 页落脚翻到的 [2 3] 和全局的 [1 2] [3 4] 错一位，钉住后照旧显示
+	if s := pickSpread(ps, true, true, 2, []int{2, 3}); !slices.Equal(s, []int{2, 3}) {
+		t.Errorf("钉子没生效：%v", s)
+	}
+	if s := pickSpread(ps, true, true, 2, nil); !slices.Equal(s, []int{1, 2}) {
+		t.Errorf("没钉子时按全局：%v", s)
+	}
+	// 往前一屏只取比当前屏小的页
+	if s := prevOf(ps, true, true, []int{2, 3}); !slices.Equal(s, []int{1}) {
+		t.Errorf("往前一屏：%v", s)
+	}
+	if prevOf(ps, true, true, []int{0}) != nil {
+		t.Error("第一页还有前一屏")
+	}
+	// 宽页混进钉子就不认
+	ps[3].orig = 1.5
+	if s := pickSpread(ps, true, true, 2, []int{2, 3}); !slices.Equal(s, []int{1, 2}) {
+		t.Errorf("宽页钉子没作废：%v", s)
+	}
+}
+
+func TestDoublePageTurnsBySpread(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 5
+	h.a.cfg.Reading, h.a.cfg.ReaderDouble = "rtl", true
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.until("首页单独", func() bool { return h.tt.HasText("1 / 5") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 2-3 页", func() bool { return h.tt.HasText("2-3 / 5") })
+	h.until("两页都载入", func() bool { return h.a.reader.pages[1].image != nil && h.a.reader.pages[2].image != nil })
+	h.tt.Frame()
+	// 右到左：页码大的在左边
+	p2, _ := h.tt.Find("第 2 页")
+	p3, _ := h.tt.Find("第 3 页")
+	if p3.X >= p2.X {
+		t.Errorf("右到左时第 3 页该在左边：%v %v", p2, p3)
+	}
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("第 4-5 页", func() bool { return h.tt.HasText("4-5 / 5") })
+	if !h.a.reader.atEnd() {
+		t.Error("末页在这一屏里却不算读到底")
+	}
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("往回一屏", func() bool { return h.tt.HasText("2-3 / 5") })
+}
+
+func TestFilterChangeReprocessesWithoutRefetch(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.until("窗口里的页都载完", func() bool {
+		r := h.a.reader
+		lo, hi := r.window()
+		for i := max(0, lo); i <= min(hi, len(r.pages)-1); i++ {
+			if r.pages[i].image == nil {
+				return false
+			}
+		}
+		return len(r.pages) == 6 && !r.pages[hi].loading
+	})
+	before, old := h.fake.ImageRequests(), h.a.reader.pages[0].image
+	h.a.setFilters(100, 0, true, false)
+	h.until("按灰度重做", func() bool {
+		p := h.a.reader.pages[0]
+		return p.image != old && p.image != nil && p.look.gray
+	})
+	if got := h.fake.ImageRequests(); got != before {
+		t.Errorf("改滤镜又下载了 %d 张", got-before)
+	}
+	if !savedConfig(h).ReaderGray {
+		t.Error("灰度没存下")
+	}
+}
