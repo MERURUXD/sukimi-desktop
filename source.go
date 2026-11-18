@@ -202,7 +202,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 					switch {
 					case p.err != "":
 						ui.Text(c, p.err).FontSize(fontBody).Wrap()
-						if softButton(c, "retry").Label(m.CommonRetry()).Clicked() {
+						if softButton(c.Key("retry"), m.CommonRetry()).Clicked() {
 							a.loadSourcePage(p, len(p.items) == 0)
 						}
 					case p.loading:

@@ -58,7 +58,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if st.err != "" && !st.loading {
 				ui.Text(c, st.err).FontSize(fontBody).Wrap().TextAlign(ui.Center)
-				if softButton(c, "retry").Label(m.CommonRetry()).Clicked() {
+				if softButton(c.Key("retry"), m.CommonRetry()).Clicked() {
 					a.loadSourceFilters(p)
 				}
 				return
@@ -87,7 +87,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	changes, err := sourceFilterChanges(st.model, st.draft)
 	ui.Row(c).Padding(12, 14, 14).Gap(8).AlignItems(ui.Center).Children(func() {
 		blank := err == nil && len(changes) == 0
-		reset := softButton(c, "reset-filters").Label(m.BrowseFilterReset()).Disabled(blank)
+		reset := softButton(c.Key("reset-filters"), m.BrowseFilterReset()).Disabled(blank)
 		if blank {
 			reset.Opacity(0.4)
 		}

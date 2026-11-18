@@ -124,10 +124,10 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 				})
 			})
 			ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-				if softButton(c, "all-languages").Label(m.BrowseAllLanguages()).Clicked() {
+				if softButton(c.Key("all-languages"), m.BrowseAllLanguages()).Clicked() {
 					f.picked, f.chosen, changed = nil, true, true
 				}
-				if def != nil && softButton(c, "restore-defaults").Label(m.BrowseLanguageRestoreDefault()).Clicked() {
+				if def != nil && softButton(c.Key("restore-defaults"), m.BrowseLanguageRestoreDefault()).Clicked() {
 					f.picked, f.chosen, changed = nil, false, true
 				}
 			})

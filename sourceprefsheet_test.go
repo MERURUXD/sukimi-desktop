@@ -124,4 +124,7 @@ func TestSourcePrefsSheetEnglish(t *testing.T) {
 			t.Errorf("英文图源设置缺少 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
+	if h.tt.HasText("undo-preference") {
+		t.Errorf("界面显示了内部按钮标识；界面文字 %q", h.tt.Texts())
+	}
 }

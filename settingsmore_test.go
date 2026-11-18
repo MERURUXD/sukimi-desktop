@@ -68,19 +68,30 @@ func TestCategorySettingsCreateRenameMoveToggleDelete(t *testing.T) {
 
 func TestCategorySettingsFailureStaysInline(t *testing.T) {
 	h := libraryUIHarness(t)
+	h.tt.SetLocale("en")
 	openSettingsTab(h, "library")
 	h.until("分类列表", func() bool { return h.tt.HasText("在追") })
 	h.fake.SetFailWrites(true)
-	h.click("「在追」检查更新")
+	h.click("Check “在追” for updates")
 	h.until("失败", func() bool {
-		return h.a.categoryManager.action == categoryIdle && problemText(h.a.categoryManager.actionText)
+		return h.a.categoryManager.action == categoryIdle && h.a.categoryManager.actionProblem
 	})
 	h.tt.Frame()
 	if !h.tt.HasText(h.a.categoryManager.actionText) || h.a.message != "" {
 		t.Fatalf("失败应当只在分栏里说；页顶 %q，界面 %q", h.a.message, h.tt.Texts())
 	}
+	h.fake.SetFailWrites(false)
+	h.click("Check “在追” for updates")
+	h.until("重试成功", func() bool {
+		k := h.a.categoryManager.find(1)
+		return h.a.categoryManager.action == categoryIdle && k.includeInUpdate == api.IncludeOrExcludeExclude
+	})
+	m := h.a.categoryManager
+	if m.actionProblem || m.actionText == "" || h.tt.HasText(m.actionText) || h.a.message != "" {
+		t.Fatalf("英文成功提示不应显示为错误；页顶 %q，界面 %q", h.a.message, h.tt.Texts())
+	}
 	hoverRow(h, "完结")
-	h.click("给「完结」改名")
+	h.click("Rename “完结”")
 	h.until("改名框", func() bool { return h.a.drafts.renameID == 2 })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 取消改名", func() bool { return h.a.drafts.renameID == 0 && h.a.section == sectionSettings })

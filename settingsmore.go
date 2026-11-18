@@ -29,10 +29,6 @@ func (a *app) categoryTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library"
 }
 
-func problemText(s string) bool {
-	return s != "" && !strings.HasPrefix(s, "正在") && !strings.HasSuffix(s, "完成")
-}
-
 func problemLine(c *ui.Context, s string, retry func()) {
 	m := locales.In(c.Locale())
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0, 0, 0).Label(s).Children(func() {
@@ -128,7 +124,7 @@ func (a *app) categorySettings(c *ui.Context) {
 			settingsSoftButton(c, "settings-category-create", msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
 		})
 	}
-	if problemText(m.actionText) {
+	if m.actionProblem {
 		problemLine(c, m.actionText, nil)
 	}
 }
@@ -202,7 +198,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				toolButton(c, "down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
 				toolButton(c, "rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
 					d.renameID, d.rename, d.renameSent = id, k.name, false
-					m.actionText = ""
+					m.actionText, m.actionProblem = "", false
 				})
 				toolButton(c, "delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 			}

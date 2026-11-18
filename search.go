@@ -309,7 +309,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 		default:
 			ui.Row(c).Height(44).Gap(12).Padding(0, 4).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, h.err).FontSize(fontBody).TextColor(warnText(t)).SingleLine().MinWidth(0)
-				if softButton(c, "retry-source").Label(m.BrowseRetrySource(name)).Clicked() {
+				if softButton(c.Key("retry-source"), m.CommonRetry()).Label(m.BrowseRetrySource(name)).Clicked() {
 					a.retrySearch(s, h)
 				}
 			})

@@ -56,12 +56,13 @@ func (a categoryAction) label(m locales.Messages) string {
 }
 
 type categoryManager struct {
-	items      []managedCategory
-	state      loadState
-	action     categoryAction
-	actionText string
-	remove     *managedCategory
-	query      int
+	items         []managedCategory
+	state         loadState
+	action        categoryAction
+	actionText    string
+	actionProblem bool
+	remove        *managedCategory
+	query         int
 }
 
 func (m *categoryManager) visibleItems() []managedCategory {
@@ -108,7 +109,7 @@ func (a *app) loadCategoryManager() {
 	a.libraryQuery++
 	libraryQuery, downloadRevision := a.libraryQuery, a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	m.state, m.actionText = loadState{loading: true}, ""
+	m.state, m.actionText, m.actionProblem = loadState{loading: true}, "", false
 	s, ctx := a.session, a.sessionCtx
 	messages := a.messages()
 	a.later(func() func() {
@@ -215,13 +216,13 @@ func (a *app) categoryReady(id *int) bool {
 		return false
 	}
 	if !m.state.loaded {
-		m.actionText = messages.LibraryCategoryRetryBeforeAction()
+		m.actionText, m.actionProblem = messages.LibraryCategoryRetryBeforeAction(), true
 		return false
 	}
 	if id != nil {
 		c := m.find(*id)
 		if c == nil || !c.editable() {
-			m.actionText = messages.LibraryCategoryNotEditable()
+			m.actionText, m.actionProblem = messages.LibraryCategoryNotEditable(), true
 			return false
 		}
 	}
@@ -234,7 +235,7 @@ func (a *app) createCategory(raw string) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		a.categoryManager.actionText = a.messages().LibraryNoCategoryName()
+		a.categoryManager.actionText, a.categoryManager.actionProblem = a.messages().LibraryNoCategoryName(), true
 		return
 	}
 	a.writeCategory(categoryChange{action: categoryCreate, name: name})
@@ -246,7 +247,7 @@ func (a *app) renameCategory(id int, raw string) {
 	}
 	name := strings.TrimSpace(raw)
 	if name == "" {
-		a.categoryManager.actionText = a.messages().LibraryNoCategoryName()
+		a.categoryManager.actionText, a.categoryManager.actionProblem = a.messages().LibraryNoCategoryName(), true
 		return
 	}
 	a.writeCategory(categoryChange{action: categoryRename, id: id, name: name})
@@ -281,7 +282,8 @@ func (a *app) requestCategoryDeletion(id int) {
 		return
 	}
 	copy := *a.categoryManager.find(id)
-	a.categoryManager.remove, a.categoryManager.actionText = &copy, ""
+	m := a.categoryManager
+	m.remove, m.actionText, m.actionProblem = &copy, "", false
 }
 
 func (a *app) cancelCategoryDeletion() {
@@ -311,7 +313,8 @@ func (a *app) writeCategory(change categoryChange) {
 	m, s, ctx := a.categoryManager, a.session, a.sessionCtx
 	messages := a.messages()
 	m.query++
-	m.action, m.actionText, m.state.loading = change.action, messages.LibraryCategoryWorking(change.action.label(messages)), false
+	m.action, m.actionText, m.actionProblem = change.action, messages.LibraryCategoryWorking(change.action.label(messages)), false
+	m.state.loading = false
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	a.later(func() func() {
@@ -335,7 +338,8 @@ func (a *app) writeCategory(change categoryChange) {
 				problems = append(problems, m.state.err)
 			}
 			m.actionText = messages.LibraryCategoryDone(change.action.label(messages))
-			if len(problems) > 0 {
+			m.actionProblem = len(problems) > 0
+			if m.actionProblem {
 				m.actionText = strings.Join(problems, messages.LibraryErrorSeparator())
 			} else {
 				m.remove = nil

@@ -120,4 +120,7 @@ func TestSourceFilterPanelEnglish(t *testing.T) {
 			t.Errorf("英文筛选面板缺少 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
+	if h.tt.HasText("reset-filters") {
+		t.Errorf("界面显示了内部按钮标识；界面文字 %q", h.tt.Texts())
+	}
 }

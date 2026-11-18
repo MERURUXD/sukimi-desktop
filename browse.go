@@ -326,7 +326,7 @@ func (a *app) browseView(c *ui.Context) {
 				switch {
 				case state.err != "":
 					ui.Text(c, state.err).FontSize(fontBody).Wrap()
-					if softButton(c, "retry").Label(m.CommonRetry()).Disabled(a.extensionBusy()).Clicked() {
+					if softButton(c.Key("retry"), m.CommonRetry()).Disabled(a.extensionBusy()).Clicked() {
 						if b.tab == 0 {
 							a.loadSources()
 						} else {
@@ -508,17 +508,17 @@ func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 			if b.Clicked() {
 				a.changeExtension(e.pkg, extensionUpdate)
 			}
-			if show && softButton(c, "uninstall").Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
+			if show && softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		case e.installed && !show:
 			ui.Box(c).Height(32)
 		case e.installed:
-			if softButton(c, "uninstall").Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
+			if softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		default:
-			if softButton(c, "install").Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
+			if softButton(c.Key("install"), m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
 				a.changeExtension(e.pkg, extensionInstall)
 			}
 		}

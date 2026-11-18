@@ -311,3 +311,22 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 		}
 	}
 }
+
+func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	e := &extension{pkg: "fake.extension", name: "Fictional Extension", lang: "en"}
+	h.tt = newTester(func(c *ui.Context) {
+		h.a.extRow(c, locales.In(c.Locale()), e)
+	})
+	for _, test := range []struct{ locale, install string }{
+		{"zh-Hans", "安装"},
+		{"en", "Install"},
+	} {
+		h.tt.SetLocale(test.locale)
+		h.tt.Frame()
+		texts := h.tt.Texts()
+		if !slices.Contains(texts, test.install) || slices.Contains(texts, "install") {
+			t.Errorf("%s 应显示安装文案 %q；界面文字 %q", test.locale, test.install, texts)
+		}
+	}
+}

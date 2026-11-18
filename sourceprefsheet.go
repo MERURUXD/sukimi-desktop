@@ -157,7 +157,7 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 				ui.TextInput(c.Key("text"), &row.draft).Label(title).Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(off).
 					OnSubmit(func() { a.commitPrefText(p, i) })
 				if dirty {
-					softButton(c, "undo-preference").Label(m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })
+					softButton(c.Key("undo-preference"), m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })
 					label := m.BrowseSourcePreferenceSave()
 					ui.ButtonBase(c.Key("save")).Label(label).Height(32).Padding(0, 16).Radius(16).Background(t.Text).Disabled(off).
 						Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
