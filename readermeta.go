@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 )
@@ -12,6 +13,9 @@ import (
 // features/reader/remote.ts 逐字一致，两边改的互相认得。其余阅读偏好仍是本机全局设置。
 
 const readerMetaPrefix = "sukimi.reader."
+
+// 打开阅读器时页面列表到了之后最多再等作品设置这么久，过了就按记着的打开
+var readerMetaWait = 2 * time.Second
 
 // 网页版的取值；别的客户端或旧版本写的认不出来的值一律不用
 var readerMetaValid = map[string][]string{

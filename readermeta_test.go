@@ -382,3 +382,21 @@ func TestRememberShots(t *testing.T) {
 	h.openSettings("阅读")
 	saveShot(t, h, "remember-settings.png")
 }
+
+// 服务端连不上时，作品设置查不回来也不卡着：页面列表到了等一小会儿就按记着的打开
+func TestLayoutLookupDoesNotHoldOpening(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	g := gateOps(t, h)
+	old := readerMetaWait
+	readerMetaWait = 50 * time.Millisecond
+	t.Cleanup(func() { readerMetaWait = old })
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	g.arm("ReaderMangaMeta") // 一直不回
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("照样打开", func() bool { return h.a.screen == screenReader })
+	if h.a.reader.mode != "ltr" {
+		t.Errorf("查不回来时用默认：%q", h.a.reader.mode)
+	}
+}

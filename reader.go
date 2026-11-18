@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -155,7 +156,13 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			got <- metaResult{m, err}
 		}()
 		paths, err := load(ctx, ch.id)
-		mr := <-got
+		// 页面列表到了只再等一小会儿：存在本机的话不用网络就能读，服务端连不上时不能卡到请求超时
+		var mr metaResult
+		select {
+		case mr = <-got:
+		case <-time.After(readerMetaWait):
+			mr.err = errors.New("等太久")
+		}
 		meta, metaErr := mr.meta, mr.err
 		return func() {
 			if request != a.readerRequest {
