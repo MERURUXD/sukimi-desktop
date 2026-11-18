@@ -114,6 +114,9 @@ type metaWriter struct {
 	changed map[int]map[string]metaChange
 	// 正在清除所有作品的阅读设置：这期间改的排着，清完再发，免得先写上又被清掉
 	clearing bool
+	// 清除成功的次数和那次开始时的改动序号：序号之前的改动连同服务端存着的都已删掉，
+	// 跨过一次清除查回来的元数据作废，只认之后的改动
+	clears, clearedAt int
 }
 
 type metaChange struct {

@@ -211,3 +211,34 @@ func TestLayoutCountRetryNeverClears(t *testing.T) {
 		t.Fatal("统计的重试删了设置")
 	}
 }
+
+// 打开途中清除成功：清除前查回来的旧设置不能再盖回缓存、带进阅读器
+func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
+	g := gateOps(t, h)
+	h.a.cfg.Reading = "rtl"
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.openSettings("阅读")
+	h.until("数出一部", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	g.arm("ClearReaderMeta")
+	h.a.clearLayouts()
+	g.wait(t, "ClearReaderMeta")
+	h.click("返回")
+	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
+	g.arm("ChapterPages")
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	g.wait(t, "ChapterPages") // 元数据已按清除前查回：还是 webtoon
+	g.release("ClearReaderMeta")
+	h.until("清完", func() bool { return h.fake.MetaClears() == 1 && !h.a.metaWrites.busy() })
+	g.release("ChapterPages")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	if m := h.a.reader.layout.mode; m != "rtl" {
+		t.Errorf("清除后还按清除前的设置打开，模式是 %q", m)
+	}
+	if v, ok := h.a.reader.d.readerMeta["sukimi.reader.mode"]; ok {
+		t.Errorf("缓存里还留着清掉的设置 %q", v)
+	}
+}

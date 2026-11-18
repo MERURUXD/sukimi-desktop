@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -83,7 +82,7 @@ func (a *app) clearLayouts() {
 		x.confirm, x.clearErr, x.done = false, "", ""
 	}
 	w.clearing = true
-	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	s, ctx, gen, start := a.session, a.sessionCtx, a.gen, w.seq
 	a.later(func() func() {
 		ids, err := rememberedMangas(ctx, s)
 		if err == nil && len(ids) > 0 {
@@ -96,13 +95,14 @@ func (a *app) clearLayouts() {
 			w.clearing = false
 			if err == nil {
 				// 旧的作品设置作废；清除期间又改的排在队里，清完就写上，缓存里留着它们
+				w.clears, w.clearedAt = w.clears+1, start
 				ds := []*detail{a.detail}
 				if r := a.reader; r != nil {
 					ds = append(ds, r.d)
 				}
 				for _, d := range ds {
 					if d != nil {
-						d.readerMeta = maps.Clone(w.queued[d.m.id])
+						d.readerMeta = w.since(d.m.id, start)
 					}
 				}
 			}
