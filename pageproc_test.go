@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
@@ -217,6 +218,52 @@ func TestFilterChangeReprocessesWithoutRefetch(t *testing.T) {
 	}
 	if !savedConfig(h).ReaderGray {
 		t.Error("灰度没存下")
+	}
+}
+
+func TestFilterChangeKeepsInFlightDownload(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	img := marginPNG(t, 120, 600, image.Rect(10, 150, 110, 450))
+	gate := make(chan struct{})
+	var mu sync.Mutex
+	got := map[[2]int]int{}
+	h.fake.PageImage = func(ch, n int) []byte {
+		<-gate
+		mu.Lock()
+		got[[2]int{ch, n}]++
+		mu.Unlock()
+		return img
+	}
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("第一页在下载", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].loading })
+	h.a.setFilters(100, 0, true, false)
+	close(gate)
+	h.until("按灰度载出", func() bool { p := h.a.reader.pages[0]; return p.image != nil && p.look.gray })
+	h.settle()
+	mu.Lock()
+	defer mu.Unlock()
+	for k, n := range got {
+		if n > 1 {
+			t.Errorf("章节 %d 第 %d 页下载了 %d 次", k[0], k[1]+1, n)
+		}
+	}
+}
+
+// 从载完的页跳到没载完的页，载完时回到起点（顶上），不沿用上一页的偏移判断
+func TestJumpToUnloadedPageStartsAtTop(t *testing.T) {
+	r := &reader{cfg: &config{}, mode: "ltr", fit: "width", zoom: 1, viewW: 800, viewH: 600}
+	r.pages = []page{{num: 0, total: 2, aspect: 0.5, width: 400}, {num: 1, total: 2}}
+	a := &app{reader: r}
+	r.settlePan()
+	r.index = 1
+	a.resetZoom()
+	r.pages[1].aspect, r.pages[1].width = 0.4, 400 // 载完前没画过一帧
+	r.settlePan()
+	if want := (800/float32(0.4) - 600) / 2; r.panY != want {
+		t.Errorf("该停在顶上（panY=%v），实际 %v", want, r.panY)
 	}
 }
 

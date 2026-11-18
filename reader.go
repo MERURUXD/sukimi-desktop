@@ -302,7 +302,11 @@ func (a *app) readerMoved() {
 				p := &r.pages[k]
 				p.loading = false
 				if look != r.look {
-					a.readerMoved() // 处理途中改了设置，按新的再做一次
+					// 处理途中改了设置，留下取到的原图按新的再做一次，不重新下载
+					if lo, hi := r.window(); data != nil && k >= lo && k <= hi {
+						p.data = data
+					}
+					a.readerMoved()
 					return
 				}
 				if err != nil {
@@ -454,6 +458,10 @@ func (a *app) resetZoom() {
 	r := a.reader
 	r.zoom, r.dragging = 1, false
 	r.homePan()
+	// 以回到起点时的尺寸为准：目标页还没载完时尺寸未知，载完后 settlePan 才会再回起点
+	aspect, _ := r.spreadShape()
+	r.shapeKnown = aspect > 0
+	r.shownW, r.shownH = r.shownSize()
 }
 
 // 页面比窗口大时从起始角看：顶上，横向从阅读方向的起点
