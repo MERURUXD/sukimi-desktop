@@ -350,11 +350,12 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			}
 		})
 	})
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(16, 8, 0, 8).Children(func() {
-		if !bgmSearch && tk.SupportsPrivateTracking {
-			ui.Switch(c.Key("bind-private"), &sh.private).Label(locales.In(c.Locale()).TrackingLinkPrivately())
-			ui.Text(c, locales.In(c.Locale()).TrackingLinkPrivately()).FontSize(fontBody)
+	if !bgmSearch && tk.SupportsPrivateTracking {
+		if checkRow(c, "bind-private", locales.In(c.Locale()).TrackingLinkPrivately(), "", sh.private, false, nil).Margin(8, 0, 0, 0).Clicked() {
+			sh.private = !sh.private
 		}
+	}
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(16, 8, 0, 8).Children(func() {
 		ui.Spacer(c)
 		softPill(c, locales.In(c.Locale()).CommonCancel()).OnClick(func() { sh.open = false })
 		ok := locales.In(c.Locale()).TrackingLink()
