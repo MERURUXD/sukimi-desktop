@@ -16533,18 +16533,6 @@ func (msgs Messages) SettingsReadingBackgroundHint() string {
 	return Catalog.Format(msgs.locale, "settingsReadingBackgroundHint", nil)
 }
 
-// SettingsReadingBackgroundPicker says "背景"
-// in the language the app shows.
-func SettingsReadingBackgroundPicker() string {
-	return In(i18n.Locale()).SettingsReadingBackgroundPicker()
-}
-
-// SettingsReadingBackgroundPicker says "背景"
-// in the language of msgs.
-func (msgs Messages) SettingsReadingBackgroundPicker() string {
-	return Catalog.Format(msgs.locale, "settingsReadingBackgroundPicker", nil)
-}
-
 // SettingsReadingDescription says "阅读方式、显示、拼版与滤镜、快捷键"
 // in the language the app shows.
 func SettingsReadingDescription() string { return In(i18n.Locale()).SettingsReadingDescription() }

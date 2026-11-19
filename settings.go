@@ -185,6 +185,16 @@ func (a *app) optionTabs(c *ui.Context, key, label string, opts []option, value 
 	}
 }
 
+// 立即生效的几选一，选项少且短时用分段控件；放不下时 settingLine 会把它换到名称下面。
+func (a *app) settingTabs(c *ui.Context, key, label, hint string, opts []option, value string, set func(string)) {
+	settingRow(c, label, hint, func() {
+		i := pick(opts, value)
+		if capsuleTabs(c.Key(key), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
+			set(opts[i].value)
+		}
+	})
+}
+
 func (a *app) generalSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	sectionHead(c, m.SettingsGeneralStartup(), "", nil).Margin(30, 0, 6, 0)
@@ -305,7 +315,7 @@ func (a *app) readSettings(c *ui.Context) {
 	if strip {
 		row.Opacity(0.45)
 	}
-	a.settingPick(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), pairs(readerFitOptions(m)), a.cfg.readerFit(), false, a.setFit)
+	a.settingTabs(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), readerFitOptions(m), a.cfg.readerFit(), a.setFit)
 	if settingSwitchKey(c, "settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
 		a.setRemember(!a.cfg.rememberLayout())
 	}
@@ -313,8 +323,8 @@ func (a *app) readSettings(c *ui.Context) {
 		a.setPerDevice(!a.cfg.ReaderPerDevice)
 	}
 	a.layoutIndexRow(c)
-	a.settingPick(c, "settings-reader-background", m.SettingsReadingBackground(), m.SettingsReadingBackgroundHint(), pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg, m.SettingsReadingBackgroundPicker())
-	a.settingPick(c, "settings-tap-zones", m.SettingsTapZones(), readerTapHint(m, a.cfg.readerTap()), pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
+	a.settingTabs(c, "settings-reader-background", m.SettingsReadingBackground(), m.SettingsReadingBackgroundHint(), readerBgOptions(m), a.cfg.readerBg(), a.setReaderBg)
+	a.settingTabs(c, "settings-tap-zones", m.SettingsTapZones(), readerTapHint(m, a.cfg.readerTap()), readerTapOptions(m), a.cfg.readerTap(), a.setTapZones)
 	preloads := make([][2]string, 0, preloadMax)
 	for n := preloadMin; n <= preloadMax; n++ {
 		preloads = append(preloads, [2]string{strconv.Itoa(n), m.SettingsPreloadPages(n)})
