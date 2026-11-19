@@ -271,12 +271,21 @@ func (a *app) sourceFilterSelect(c *ui.Context, p *sourcePage, f sourceFilter, k
 		}
 		return
 	}
-	ui.Row(c.Key("s" + key)).Gap(6).Wrap().Children(func() {
-		for i, o := range f.options {
-			if chip(c.Key(i), o, i == v.index).Clicked() && i != v.index {
+	// 选项多或长时铺开会占满面板，收进下拉：当前值留在按钮上
+	shown := locales.In(c.Locale()).BrowseSourcePreferenceUnselected()
+	items := make([]menuChoice, len(f.options))
+	for i, o := range f.options {
+		if i == v.index {
+			shown = o
+		}
+		items[i] = menuChoice{label: o, on: i == v.index, do: func() {
+			if i != v.index {
 				a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, index: i})
 			}
-		}
+		}}
+	}
+	ui.Row(c.Key("s" + key)).Children(func() {
+		a.pickButtonAt(c, "srcfilter-"+key, f.name, shown, false, ui.AnchorTopStart, items)
 	})
 }
 

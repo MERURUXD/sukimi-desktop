@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/egoist/mygo/ui"
@@ -10,7 +11,16 @@ import (
 
 func sourcePanelHarness(t *testing.T) (*harness, *sourcePage) {
 	t.Helper()
+	return sourcePanelHarnessWith(t, nil)
+}
+
+// filters 非空时换掉假图源的筛选项（面板等「顺序」出现，换的筛选里须有这一项）。
+func sourcePanelHarnessWith(t *testing.T, filters []map[string]any) (*harness, *sourcePage) {
+	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
+	if filters != nil {
+		h.fake.SetSourceFilters("1", filters)
+	}
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.section = sectionBrowse
@@ -80,6 +90,32 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	h.until("重新打开", func() bool { return h.tt.HasText("顺序") })
 	if _, ok := p.filters.draft["4"]; ok {
 		t.Fatal("重新打开还留着上次没应用的草稿")
+	}
+}
+
+// 选项多的单选收进下拉：在筛选面板里打开下拉选一项，面板不能跟着关掉，选的只进草稿。
+func TestSourceFilterLongSelectIsPicker(t *testing.T) {
+	h, p := sourcePanelHarnessWith(t, []map[string]any{
+		{"__typename": "SelectFilter", "name": "题材", "values": []string{"全部", "热血", "恋爱", "悬疑", "日常", "科幻"}, "selectDefault": 0},
+		{"__typename": "SortFilter", "name": "顺序", "values": []string{"编号"}, "sortDefault": nil},
+	})
+	if h.tt.HasText("悬疑") {
+		t.Fatal("六个选项不该铺开成胶囊")
+	}
+	h.click("题材：全部")
+	h.until("下拉", func() bool { return h.tt.HasText("悬疑") })
+	saveShot(t, h, "source-filter-select.png")
+	h.click("悬疑")
+	h.until("草稿", func() bool { return p.filters.draft["0"].index == 3 })
+	h.tt.Advance(time.Second)
+	if !p.filters.editing || !h.tt.HasText("顺序") {
+		t.Fatal("在下拉里选了一项，筛选面板却关了")
+	}
+	if !hasLabel(h, "题材：悬疑") {
+		t.Fatalf("下拉按钮没显示选中的值；界面文字 %q", h.tt.Texts())
+	}
+	if len(p.filters.applied) != 0 {
+		t.Fatal("没点显示结果就生效了")
 	}
 }
 

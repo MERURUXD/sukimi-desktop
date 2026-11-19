@@ -146,6 +146,11 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 }
 
 func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, items []menuChoice) {
+	a.pickButtonAt(c, key, label, shown, off, ui.AnchorTopEnd, items)
+}
+
+// at 是菜单对齐按钮的哪个角：靠右的控件列往左展开，靠左排的字段往右展开。
+func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at ui.Anchor, items []menuChoice) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	face := func() {
@@ -165,7 +170,7 @@ func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, item
 	glyph := func() {
 		ui.Row(c).Width(b.Bounds().W).Padding(0, 12, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
 	}
-	a.choiceMenu(c, key, b, ui.AnchorTopEnd, label, popSource{glass: true, glyph: glyph}, items)
+	a.choiceMenu(c, key, b, at, label, popSource{glass: true, glyph: glyph}, items)
 }
 
 func settingsSoftButton(c *ui.Context, key, label string) ui.Element {
