@@ -350,7 +350,8 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			}
 			if n := len(p.downloaded); n > 0 && !o.keepOld {
 				label := locales.In(c.Locale()).MigrationUiDeleteDownloads(n)
-				if chip(c.Key("mig-dl"), label, o.deleteDownloads).AlignSelf(ui.Start).Disabled(busy).Clicked() && !busy {
+				// 勾选框贴着分组标题的左边，悬停底往外伸
+				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -10).Clicked() && !busy {
 					o.deleteDownloads = !o.deleteDownloads
 				}
 			}

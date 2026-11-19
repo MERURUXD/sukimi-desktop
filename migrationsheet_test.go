@@ -80,6 +80,29 @@ func TestMigrationSheetFromSameTitle(t *testing.T) {
 	}
 }
 
+func TestMigrationSheetDeleteDownloadsIsCheckbox(t *testing.T) {
+	h := migrationSheetHarness(t)
+	h.fake.SetDownloaded(1001, true)
+	s := openMigrationPreview(t, h)
+	label := "同时删掉旧图源的 1 话下载"
+	h.until("删下载选项", func() bool { return h.tt.HasText(label) })
+	if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {
+		t.Fatalf("「%s」应是勾选框", label)
+	}
+	h.click(label)
+	if !s.options.deleteDownloads {
+		t.Fatal("勾上后没有记下要删下载")
+	}
+	if h.fake.Requests("DeleteDownloads") != 0 {
+		t.Fatal("还没点迁移就删了下载")
+	}
+	saveShot(t, h, "migrate-delete-downloads.png")
+	h.click(label)
+	if s.options.deleteDownloads {
+		t.Fatal("再点一下没有取消")
+	}
+}
+
 func TestMigrationSheetVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("只在导出界面截图时运行")
