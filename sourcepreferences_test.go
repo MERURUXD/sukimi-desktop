@@ -12,6 +12,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/egoist/mygo/ui"
 )
 
 func sourcePreferencesHarness(t *testing.T, setup func(*apitest.Server)) *harness {
@@ -502,5 +503,31 @@ func TestSourcePreferenceDomainNilBoundaries(t *testing.T) {
 	}
 	if items, err := decodeSourcePreferences([]api.SourcePreferenceFields{}); err != nil || len(items) != 0 {
 		t.Fatal("合法空列表被拒绝")
+	}
+}
+
+// 偏好点了就写服务端，扩展声明成勾选框的也画成开关。
+func TestSourcePreferenceCheckBoxShowsAsSwitch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.openSourcePreferences("1")
+	h.until("图源设置载入", func() bool { return h.a.sourcePrefs.state.loaded })
+	h.a.prefsOpen = true
+	h.until("图源设置面板", func() bool { return h.tt.HasText("保留彩图") })
+	for _, title := range []string{"保留彩图", "紧凑页码"} {
+		if _, ok := h.tt.AccessByRole(ui.RoleSwitch, title); !ok {
+			t.Fatalf("「%s」应画成开关", title)
+		}
+		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, title); ok {
+			t.Fatalf("「%s」不该再是勾选框", title)
+		}
+	}
+	before := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value
+	el, _ := h.tt.AccessByRole(ui.RoleSwitch, "保留彩图")
+	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	sourcePreferenceDone(h)
+	if got := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value; got == before {
+		t.Fatal("点开关没有写入")
 	}
 }
