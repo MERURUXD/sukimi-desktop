@@ -104,7 +104,7 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 			group = tab.group
 			navGroup(c, t, group.label(m))
 		}
-		item := ui.SidebarItem(c, tab.id, nil, tab.label(m)).Height(34).Padding(0, 10).Radius(itemR)
+		item := ui.SidebarItem(c, tab.id, nil, tab.label(m)).Height(34).Padding(0, 12).Radius(itemR)
 		if tab.id == a.settingsTab {
 			item.Background(ui.Transparent).Children(func() { rowSlide(c, "settings-nav", navSelected(t), itemR) })
 		}

@@ -131,7 +131,7 @@ func glassPreview(c *ui.Context) {
 		ui.RGB(236, 92, 112), ui.RGB(28, 28, 34), ui.RGB(250, 214, 92), ui.RGB(72, 132, 230),
 		ui.RGB(245, 245, 245), ui.RGB(56, 178, 140), ui.RGB(150, 90, 210), ui.RGB(30, 30, 30),
 	}
-	ui.Box(c).Size(settingsW, 176).Radius(10).Clip().Margin(4, 0, 8, 0).Label(m.SettingsGlassPreview()).Children(func() {
+	ui.Box(c).Size(settingsW, 176).Radius(12).Clip().Margin(4, 0, 8, 0).Label(m.SettingsGlassPreview()).Children(func() {
 		ui.Row(c).Absolute().Left(120).Top(0).Size(settingsW-120, 176).Children(func() {
 			for i := range 20 {
 				ui.Box(c).Size((settingsW-120)/20, 176).Background(stripes[i%len(stripes)])

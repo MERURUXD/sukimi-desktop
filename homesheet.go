@@ -18,7 +18,7 @@ const (
 	homeSheetArrowGap = 12
 	homeSheetSizeW    = 120
 	homeSheetSizeH    = 64
-	homeSheetSizeR    = 14
+	homeSheetSizeR    = 16
 	homeSheetDotH     = 8
 	homeSheetDotW     = 8
 	homeSheetDotOn    = 20

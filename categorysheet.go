@@ -109,7 +109,7 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 		row.Background(fillColor(t))
 	}
 	row.Children(func() {
-		box := ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0)
+		box := ui.Box(c).Size(20, 20).Radius(4).Center().Shrink(0)
 		if k.inAll {
 			box.Background(t.Text).TextColor(t.Background).Children(func() { ui.Icon(c, iconCheck).Size(12, 12) })
 		} else {

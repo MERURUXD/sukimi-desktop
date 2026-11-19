@@ -70,7 +70,7 @@ func (a *app) sidebar(c *ui.Context) {
 func (a *app) globalSearch(c *ui.Context) {
 	t := c.Theme()
 	here := a.section == sectionSearch
-	box := ui.Row(c).Height(32).Margin(10, 10, 4).Padding(0, 6, 0, 10).Gap(8).Radius(16).AlignItems(ui.Center).Background(fillColor(t))
+	box := ui.Row(c).Height(32).Margin(10, navInset-1, 4).Padding(0, 6, 0, 12).Gap(8).Radius(16).AlignItems(ui.Center).Background(fillColor(t))
 	if here {
 		box.Background(navSelected(t))
 	}
@@ -104,7 +104,7 @@ func (a *app) nav(c *ui.Context, selected *string, key, label string, fallbackH 
 	box.Children(func() {
 		ui.Sidebar(c, selected, func() {
 			ui.Column(c).MinHeight(max(tall, 0)).Gap(t.Space(0.5)).Children(func() { list(c, t) })
-		}).Grow(1).Background(ui.Transparent).Label(label)
+		}).Grow(1).Padding(t.Space(2.5), navInset-1).Background(ui.Transparent).Label(label)
 	})
 }
 
@@ -114,7 +114,7 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 	if a.live {
 		dot, live = t.Success, locales.In(c.Locale()).NavLiveOnline()
 	}
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8, 0, 0, 2).Children(func() {
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8, 0, 0, 4).Children(func() {
 		ui.Box(c).Size(30, 30).Radius(15).Center().Shrink(0).Background(fillColor(t)).Children(func() {
 			ui.Icon(c, iconServer).Size(15, 15)
 		})
@@ -148,7 +148,7 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 		case sectionBrowse:
 			navGroup(c, t, locales.In(c.Locale()).NavDiscoverGroup())
 		}
-		item := ui.SidebarItem(c, n.section, n.icon, n.label(locales.In(c.Locale()))).Height(34).Padding(0, 10).Gap(12).Radius(itemR)
+		item := ui.SidebarItem(c, n.section, n.icon, n.label(locales.In(c.Locale()))).Height(34).Padding(0, 12).Gap(12).Radius(itemR)
 		on := n.section == a.section
 		if on {
 			item.Background(ui.Transparent)
@@ -186,5 +186,5 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 
 // 读屏标签加「分组」后缀，避免与同名侧栏项（如设置里的「服务端」）混淆。
 func navGroup(c *ui.Context, t *ui.Theme, s string) ui.Element {
-	return ui.Text(c, s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 10, 4)
+	return ui.Text(c, s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 12, 4)
 }

@@ -6,9 +6,9 @@ import (
 )
 
 const (
-	coverR = 10
+	coverR = 12
 	rowR   = 12
-	miniR  = 5
+	miniR  = 4
 	sheetR = 24
 )
 

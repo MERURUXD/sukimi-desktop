@@ -120,7 +120,7 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 		sub += msgs.HomeDownloadProgress(int(float64(pct)*float64(d.pages)), d.pages)
 	}
 	slot := "dl:" + strconv.Itoa(d.chapter)
-	row := ui.Row(c.Key(slot)).Height(homeDLRowH).Padding(6, homeDLPadX).Gap(12).Radius(10).AlignItems(ui.Center).Focusable().
+	row := ui.Row(c.Key(slot)).Height(homeDLRowH).Padding(6, homeDLPadX).Gap(12).Radius(rowR).AlignItems(ui.Center).Focusable().
 		Label(msgs.HomeDownloadRowLabel(d.title, d.name, state))
 	if row.Hovered() || row.FocusWithin() {
 		row.Background(rowHover)

@@ -476,7 +476,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 			box := ui.CheckboxBase(c.Key("del-remote"), &del).Label(locales.In(c.Locale()).TrackingDeleteRemote(name)).Height(44).Padding(0, 10).Gap(10).
 				Radius(rowR).AlignItems(ui.Center).Margin(12, 0, 0, 0)
 			box.Children(func() {
-				b := ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0)
+				b := ui.Box(c).Size(20, 20).Radius(4).Center().Shrink(0)
 				if conf.deleteRemote {
 					b.Background(t.Text).TextColor(t.Background).Children(func() { ui.Icon(c, iconCheck).Size(12, 12) })
 				} else {

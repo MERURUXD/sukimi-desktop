@@ -12,7 +12,7 @@ const (
 	feedCoverW  = 80
 	feedQueueW  = 84 // 行尾下载那一格：放得下「下载中 100%」
 	feedCoverH  = 120
-	feedPad     = 10
+	feedPad     = 12
 	feedRowH    = feedCoverH + 2*feedPad
 	feedCoverR  = 8
 	feedItemR   = feedCoverR + feedPad
