@@ -397,18 +397,14 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup
 
 	k := s.snap.Settings.KOReader
 	save := func(p api.SyncSettingsPatch) { a.saveSync(title, p, nil) }
-	settingRow(c, m.SettingsKODocumentMatch(), m.SettingsKODocumentMatchHint(), func() {
-		sel := 0
-		if k.ChecksumMethod == api.KoreaderChecksumFilename {
-			sel = 1
-		}
-		if capsuleTabs(c.Key("ko-doc"), &sel, m.SettingsKOFileContent(), m.SettingsKOFilename()).Label(m.SettingsKODocumentMatch()).Shrink(0).Disabled(busy).Changed() && !busy {
-			m := api.KoreaderChecksumBinary
-			if sel == 1 {
-				m = api.KoreaderChecksumFilename
-			}
-			save(api.SyncSettingsPatch{KoreaderSyncChecksumMethod: &m})
-		}
+	docs := [][2]string{{string(api.KoreaderChecksumBinary), m.SettingsKOFileContent()}, {string(api.KoreaderChecksumFilename), m.SettingsKOFilename()}}
+	doc := api.KoreaderChecksumBinary
+	if k.ChecksumMethod == api.KoreaderChecksumFilename {
+		doc = api.KoreaderChecksumFilename
+	}
+	a.settingPick(c, "ko-doc", m.SettingsKODocumentMatch(), m.SettingsKODocumentMatchHint(), docs, string(doc), busy, func(v string) {
+		cm := api.KoreaderSyncChecksumMethod(v)
+		save(api.SyncSettingsPatch{KoreaderSyncChecksumMethod: &cm})
 	})
 	a.settingPick(c, "ko-fwd", m.SettingsKOForward(), "", settingsKoreaderStrategies(m), string(k.StrategyForward), busy, func(v string) {
 		st := api.KoreaderSyncConflictStrategy(v)

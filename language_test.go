@@ -18,9 +18,7 @@ func TestConnectionScreenLanguageChangeKeepsAddress(t *testing.T) {
 	if _, ok := h.tt.Find("连接服务端"); !ok {
 		t.Fatal("连接页没有显示中文标题")
 	}
-	if err := h.tt.Click("English"); err != nil {
-		t.Fatal(err)
-	}
+	pickMenu(h, "界面语言：简体中文", "English")
 	h.tt.SetLocale(chosen)
 	if _, ok := h.tt.Find("Connect to your server"); !ok {
 		t.Fatalf("连接页没有更新标题：%q", h.tt.Texts())
@@ -38,16 +36,21 @@ func TestLanguagePreferenceSelector(t *testing.T) {
 	}}
 	tt := newTester(func(c *ui.Context) { a.languageSetting(c) })
 	tt.SetLocale("zh-Hans")
-	if err := tt.Click("English"); err != nil {
-		t.Fatal(err)
+	pick := func(button, item string) {
+		t.Helper()
+		if err := tt.Click(button); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click(item); err != nil {
+			t.Fatal(err)
+		}
 	}
+	pick("界面语言：跟随系统", "English")
 	if chosen != "en" {
 		t.Fatalf("选择英文后保存了 %q", chosen)
 	}
 	tt.SetLocale("en")
-	if err := tt.Click("System default"); err != nil {
-		t.Fatal(err)
-	}
+	pick("Display language: English", "System default")
 	if chosen != "" {
 		t.Fatalf("选择跟随系统后保存了 %q", chosen)
 	}

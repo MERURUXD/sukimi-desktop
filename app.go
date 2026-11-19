@@ -319,6 +319,8 @@ func (a *app) view(c *ui.Context) {
 			a.readerView(c)
 		}
 	}
+	// 连接、登录和离线书架上也有下拉（界面语言），放在这里各屏都清理
+	a.sweepMenus()
 }
 
 // 各栏占满整个窗口并自行留出侧栏位置，详情页封面取色背景才能铺到侧栏底下。
@@ -439,7 +441,6 @@ func (a *app) mainView(c *ui.Context) {
 		b := root.LayoutBounds()
 		a.awayView(c, b.W)
 		a.menuView(c, b.W, b.H)
-		a.sweepMenus()
 		a.readerCover(c, b.W, b.H)
 		a.shiftCover(c)
 	})

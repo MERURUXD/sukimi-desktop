@@ -16,8 +16,8 @@ func settingsCloseOptions(m locales.Messages) []option {
 	}
 }
 
-func settingsAppearanceLabels(m locales.Messages) []string {
-	return []string{m.SettingsAppearanceSystem(), m.SettingsAppearanceLight(), m.SettingsAppearanceDark()}
+func settingsAppearanceOptions(m locales.Messages) [][2]string {
+	return [][2]string{{"system", m.SettingsAppearanceSystem()}, {"light", m.SettingsAppearanceLight()}, {"dark", m.SettingsAppearanceDark()}}
 }
 
 func settingsUpdateIntervalLabel(m locales.Messages, value string) string {

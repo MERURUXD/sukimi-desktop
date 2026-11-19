@@ -546,23 +546,21 @@ func TestSettingsAreSaved(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings("阅读")
-	h.click("左到右")
-	h.click("长条")
+	pickMenu(h, "翻页方向：右到左", "左到右")
+	pickMenu(h, "阅读方式：分页", "长条")
 	h.until("长条", func() bool { return h.tt.HasText("长条从上往下读，没有翻页方向") })
-	h.click("右到左")
+	h.click("翻页方向：左到右")
 	h.tt.Frame()
-	if h.a.cfg.Reading != "strip" || h.a.cfg.PagedDir != "ltr" {
-		t.Errorf("长条时点了翻页方向：阅读 %q 方向 %q", h.a.cfg.Reading, h.a.cfg.PagedDir)
+	if h.a.menus["pick-settings-page-direction"] != nil || h.a.cfg.Reading != "strip" || h.a.cfg.PagedDir != "ltr" {
+		t.Errorf("长条时点开了翻页方向：阅读 %q 方向 %q", h.a.cfg.Reading, h.a.cfg.PagedDir)
 	}
-	h.click("分页")
+	pickMenu(h, "阅读方式：长条", "分页")
 	h.until("回到分页", func() bool { return h.a.cfg.Reading == "ltr" })
-	h.click("长条")
-	h.tt.Frame()
+	pickMenu(h, "阅读方式：分页", "长条")
 	h.openSettings("外观")
-	h.click("深色")
+	pickMenu(h, "外观：跟随系统", "深色")
 	h.openSettings("通用")
-	h.click("退出")
-	h.tt.Frame()
+	pickMenu(h, "关闭窗口时：缩到托盘", "退出")
 
 	reloaded := loadConfig(strings.TrimSuffix(h.a.cfg.path, "config.json"))
 	if reloaded.Reading != "strip" || reloaded.Appearance != "dark" || reloaded.OnClose != "quit" {

@@ -551,7 +551,7 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 		pill(c.Key("reconnect"), label, iconServer).Label(label).Disabled(a.busy).OnClick(a.submitConnect)
 		softButton(c, m.OfflineChangeServer()).Height(36).Radius(18).Disabled(a.busy).OnClick(a.changeServer)
 		if a.hasLanguagePicker() {
-			a.languagePicker(c)
+			a.languagePicker(c, ui.AnchorTopStart)
 		}
 	})
 	if message := a.authMessage(m); message != "" {

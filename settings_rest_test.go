@@ -117,7 +117,17 @@ func pickMenu(h *harness, label, item string) {
 	h.t.Helper()
 	h.click(label)
 	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
-	h.click(item)
+	// 菜单浮在最上层、最后建出；页面里有同名文字（如「跟随系统」）时点菜单里那一项
+	var hit *ui.AccessInfo
+	for _, n := range h.tt.AccessAll() {
+		if n.Name == item {
+			hit = &n
+		}
+	}
+	if hit == nil {
+		h.t.Fatalf("菜单里没有 %q；界面文字 %q", item, h.tt.Texts())
+	}
+	h.tt.ClickAt(hit.Bounds.X+hit.Bounds.W/2, hit.Bounds.Y+hit.Bounds.H/2)
 	h.tt.Frame()
 }
 
@@ -368,8 +378,8 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	}
 	h.until("同步完", func() bool { return !h.a.syncView.starting && h.tt.HasText("上次同步：成功 · 11-08 09:20") })
 
-	scrollInto(h, "文件名")
-	h.click("文件名")
+	scrollInto(h, "文档识别方式：文件内容")
+	pickMenu(h, "文档识别方式：文件内容", "文件名")
 	h.until("存识别方式", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == api.KoreaderChecksumFilename
 	})

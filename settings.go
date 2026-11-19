@@ -173,27 +173,6 @@ func settingHint(c *ui.Context, s string) ui.Element {
 	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
 }
 
-func (a *app) optionTabs(c *ui.Context, key, label string, opts []option, value *string, then func()) {
-	i := pick(opts, *value)
-	if capsuleTabs(c.Key(key), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
-		*value = opts[i].value
-		a.saveConfig()
-		if then != nil {
-			then()
-		}
-	}
-}
-
-// 立即生效的几选一，选项少且短时用分段控件；放不下时 settingLine 会把它换到名称下面。
-func (a *app) settingTabs(c *ui.Context, key, label, hint string, opts []option, value string, set func(string)) {
-	settingRow(c, label, hint, func() {
-		i := pick(opts, value)
-		if capsuleTabs(c.Key(key), &i, labels(opts)...).Label(label).Shrink(0).Changed() {
-			set(opts[i].value)
-		}
-	})
-}
-
 func (a *app) generalSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	sectionHead(c, m.SettingsGeneralStartup(), "", nil).Margin(30, 0, 6, 0)
@@ -202,8 +181,9 @@ func (a *app) generalSettings(c *ui.Context) {
 			a.setAtLogin()
 		}
 	})
-	settingRow(c, m.SettingsChangeWindowClose(), m.SettingsCloseWindowHint(), func() {
-		a.optionTabs(c, "settings-close-window", m.SettingsChangeWindowClose(), settingsCloseOptions(m), &a.cfg.OnClose, nil)
+	a.settingPick(c, "settings-close-window", m.SettingsChangeWindowClose(), m.SettingsCloseWindowHint(), pairs(settingsCloseOptions(m)), closeActions[pick(closeActions, a.cfg.OnClose)].value, false, func(v string) {
+		a.cfg.OnClose = v
+		a.saveConfig()
 	})
 	sectionHead(c, m.SettingsNotifications(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
@@ -219,20 +199,16 @@ func (a *app) lookSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	a.languageSetting(c)
 	sectionHead(c, m.SettingsTheme(), "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, m.SettingsAppearance(), m.SettingsAppearanceHint(), func() {
-		// 不走 optionTabs：过渡要从这颗分段控件的位置扩散开
-		dark, reduce := c.Theme().Dark, c.Preferences().ReduceMotion
-		i := pick(appearances, a.cfg.Appearance)
-		tabs := capsuleTabs(c.Key("settings-appearance"), &i, settingsAppearanceLabels(m)...).Label(m.SettingsAppearance()).Shrink(0)
-		if tabs.Changed() {
-			at := tabs.Bounds()
-			// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
-			a.cfg.Appearance, a.themeOverride = appearances[i].value, ""
-			a.saveConfig()
-			a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
-			a.applyAppearance()
-		}
-	})
+	dark, reduce := c.Theme().Dark, c.Preferences().ReduceMotion
+	// 选项的回调在下一次输入时才跑，那时 at 已是这次构建的按钮位置；过渡从按钮中心扩散开
+	var at ui.Rect
+	at = a.settingPick(c, "settings-appearance", m.SettingsAppearance(), m.SettingsAppearanceHint(), settingsAppearanceOptions(m), appearances[pick(appearances, a.cfg.Appearance)].value, false, func(v string) {
+		// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
+		a.cfg.Appearance, a.themeOverride = v, ""
+		a.saveConfig()
+		a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
+		a.applyAppearance()
+	}).Bounds()
 	a.glassSettings(c)
 	sectionHead(c, m.SettingsMotion(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsFlowBackdrop(), m.SettingsFlowBackdropHint(), func() {
@@ -285,36 +261,28 @@ func (a *app) readSettings(c *ui.Context) {
 	t := c.Theme()
 	strip := a.cfg.reading() == "strip"
 	sectionHead(c, m.SettingsReadingModeSection(), "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, m.SettingsReadingMode(), m.SettingsReadingModeHint(), func() {
-		i := 0
-		if strip {
-			i = 1
+	modes := [][2]string{{"paged", m.SettingsReadingModePaged()}, {"strip", m.SettingsReadingModeStrip()}}
+	mode := "paged"
+	if strip {
+		mode = "strip"
+	}
+	a.settingPick(c, "settings-reading-mode", m.SettingsReadingMode(), m.SettingsReadingModeHint(), modes, mode, false, func(v string) {
+		if v == "paged" {
+			v = a.cfg.pagedDir()
 		}
-		if capsuleTabs(c.Key("settings-reading-mode"), &i, m.SettingsReadingModePaged(), m.SettingsReadingModeStrip()).Label(m.SettingsReadingMode()).Shrink(0).Changed() {
-			mode := a.cfg.pagedDir()
-			if i == 1 {
-				mode = "strip"
-			}
-			a.cfg.setReading(mode)
-			a.saveConfig()
-		}
+		a.cfg.setReading(v)
+		a.saveConfig()
 	})
 	hint := m.SettingsPageDirectionHint()
 	if strip {
 		hint = m.SettingsPageDirectionHintStrip()
 	}
-	dirs := []option{{"rtl", m.SettingsRightToLeft()}, {"ltr", m.SettingsLeftToRight()}}
-	row := settingRow(c, m.SettingsPageDirection(), hint, func() {
-		i := pick(dirs, a.cfg.pagedDir())
-		if capsuleTabs(c.Key("settings-page-direction"), &i, labels(dirs)...).Label(m.SettingsPageDirection()).Shrink(0).Disabled(strip).Changed() && !strip {
-			a.cfg.setReading(dirs[i].value)
-			a.saveConfig()
-		}
+	dirs := [][2]string{{"rtl", m.SettingsRightToLeft()}, {"ltr", m.SettingsLeftToRight()}}
+	a.settingPick(c, "settings-page-direction", m.SettingsPageDirection(), hint, dirs, a.cfg.pagedDir(), strip, func(v string) {
+		a.cfg.setReading(v)
+		a.saveConfig()
 	})
-	if strip {
-		row.Opacity(0.45)
-	}
-	a.settingTabs(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), readerFitOptions(m), a.cfg.readerFit(), a.setFit)
+	a.settingPick(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), pairs(readerFitOptions(m)), a.cfg.readerFit(), false, a.setFit)
 	if settingSwitchKey(c, "settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
 		a.setRemember(!a.cfg.rememberLayout())
 	}
@@ -322,8 +290,8 @@ func (a *app) readSettings(c *ui.Context) {
 		a.setPerDevice(!a.cfg.ReaderPerDevice)
 	}
 	a.layoutIndexRow(c)
-	a.settingTabs(c, "settings-reader-background", m.SettingsReadingBackground(), m.SettingsReadingBackgroundHint(), readerBgOptions(m), a.cfg.readerBg(), a.setReaderBg)
-	a.settingTabs(c, "settings-tap-zones", m.SettingsTapZones(), readerTapHint(m, a.cfg.readerTap()), readerTapOptions(m), a.cfg.readerTap(), a.setTapZones)
+	a.settingPick(c, "settings-reader-background", m.SettingsReadingBackground(), m.SettingsReadingBackgroundHint(), pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg)
+	a.settingPick(c, "settings-tap-zones", m.SettingsTapZones(), readerTapHint(m, a.cfg.readerTap()), pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
 	preloads := make([][2]string, 0, preloadMax)
 	for n := preloadMin; n <= preloadMax; n++ {
 		preloads = append(preloads, [2]string{strconv.Itoa(n), m.SettingsPreloadPages(n)})

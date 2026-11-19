@@ -294,20 +294,13 @@ func TestReadSettingsPicksSave(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings("阅读")
-	for _, label := range []string{"缩放适配", "阅读背景", "点击分区"} {
-		if _, ok := h.tt.AccessByRole(ui.RoleRadioGroup, label); !ok {
-			if _, ok := h.tt.AccessByRole(ui.RoleTabList, label); !ok {
-				t.Errorf("「%s」应是铺开的分段控件", label)
-			}
-		}
-	}
-	scrollInto(h, "原始大小")
-	h.click("原始大小")
-	scrollInto(h, "白色")
-	h.click("白色")
-	scrollInto(h, "上下")
-	h.click("上下")
-	saveShot(t, h, "read-settings-tabs.png")
+	scrollInto(h, "缩放适配：适应屏幕")
+	pickMenu(h, "缩放适配：适应屏幕", "原始大小")
+	scrollInto(h, "阅读背景：跟随外观")
+	pickMenu(h, "阅读背景：跟随外观", "白色")
+	scrollInto(h, "点击分区：自动")
+	pickMenu(h, "点击分区：自动", "上下")
+	scrollInto(h, "预加载页数：3 页")
 	pickMenu(h, "预加载页数：3 页", "6 页")
 	c := savedConfig(h)
 	if c.readerFit() != "original" || c.readerBg() != "white" || c.readerTap() != "tb" || c.readerPreload() != 6 {

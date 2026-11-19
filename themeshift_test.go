@@ -60,7 +60,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	}
 	h.tt.SetDark(false)
 
-	h.click("深色")
+	pickMenu(h, "外观：跟随系统", "深色")
 	if h.a.cfg.Appearance != "dark" || h.a.themeOverride != "" || got[len(got)-1] != "dark" {
 		t.Fatalf("设置里选深色后：设置 %q 临时 %q 调用 %q", h.a.cfg.Appearance, h.a.themeOverride, got)
 	}
@@ -72,7 +72,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	h.tt.SetDark(false)
 
 	h.a.themeOverride = "dark"
-	h.click("跟随系统")
+	pickMenu(h, "外观：浅色", "跟随系统")
 	if got[len(got)-1] != "system" || h.a.themeOverride != "" {
 		t.Errorf("选回跟随系统：调用 %q，临时 %q", got, h.a.themeOverride)
 	}
@@ -182,9 +182,16 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	h, _, _ := shiftHarness(t)
 	h.openSettings("外观")
-	h.click("浅色")
+	btn, ok := h.tt.Access("外观：跟随系统")
+	if !ok {
+		t.Fatal("外观下拉不见了")
+	}
+	pickMenu(h, "外观：跟随系统", "浅色")
 	if h.a.shift == nil {
 		t.Fatal("换外观该起过渡")
+	}
+	if cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2; h.a.shift.origin != (ui.Point{X: cx, Y: cy}) {
+		t.Errorf("过渡圆心 %v，该从下拉按钮中心 (%v, %v) 扩散", h.a.shift.origin, cx, cy)
 	}
 	h.tt.Advance(shiftWait + 50*time.Millisecond)
 	if h.a.shift != nil {

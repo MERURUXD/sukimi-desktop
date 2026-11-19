@@ -125,7 +125,9 @@ func parseCount(m locales.Messages, s, what string) (int, error) {
 	return n, nil
 }
 
-func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string)) {
+// 设置页的几选一一律用下拉，与网页版一致；返回按钮供调用方取位置。
+func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string)) ui.Element {
+	var b ui.Element
 	shown := value
 	for _, o := range opts {
 		if o[0] == value {
@@ -137,21 +139,24 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 		for _, o := range opts {
 			items = append(items, menuChoice{label: o[1], on: o[0] == value, do: func() { set(o[0]) }})
 		}
-		a.pickButton(c, "pick-"+key, label, shown, off, items)
+		b = a.pickButton(c, "pick-"+key, label, shown, off, items)
 	})
+	return b
 }
 
-func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, items []menuChoice) {
-	a.pickButtonAt(c, key, label, shown, off, ui.AnchorTopEnd, items)
+func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, items []menuChoice) ui.Element {
+	return a.pickButtonAt(c, key, label, shown, off, ui.AnchorTopEnd, items)
 }
+
+var iconChevronsUpDown = lucide(`<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>`)
 
 // at 是菜单对齐按钮的哪个角：靠右的控件列往左展开，靠左排的字段往右展开。
-func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at ui.Anchor, items []menuChoice) {
+func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at ui.Anchor, items []menuChoice) ui.Element {
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	face := func() {
 		ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
-		ui.Icon(c, iconChevronDown).Size(12, 12).Opacity(0.7).Shrink(0)
+		ui.Icon(c, iconChevronsUpDown).Size(14, 14).Opacity(0.6).Shrink(0)
 	}
 	b := glassButton(ui.ButtonBase(c.Key(key)).Label(m.SettingsPickerAria(label, shown)).Height(32).MaxWidth(240).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
 		AlignItems(ui.Center), t, false).Disabled(off).Children(face)
@@ -167,6 +172,7 @@ func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at
 		ui.Row(c).Width(b.Bounds().W).Padding(0, 12, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
 	}
 	a.choiceMenu(c, key, b, at, label, popSource{glass: true, glyph: glyph}, items)
+	return b
 }
 
 func settingsSoftButton(c *ui.Context, key, label string) ui.Element {
