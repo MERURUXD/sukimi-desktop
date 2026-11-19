@@ -7,9 +7,9 @@ import (
 
 const (
 	coverR = 10
-	rowR   = 10
+	rowR   = 12
 	miniR  = 5
-	sheetR = 20
+	sheetR = 24
 )
 
 // 全应用字号仅限这五档常量（由 TestTypographyRules 静态检查约束）。

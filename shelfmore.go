@@ -204,7 +204,7 @@ func (a *app) filterButton(c *ui.Context) {
 	if n > 0 {
 		src.tint = glassOnTint(t)
 	}
-	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, 24, func(p ui.Element) {
+	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, sheetR, func(p ui.Element) {
 		p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(360).MaxHeight(560).Label(m.LibraryFilterLibrary())
 	}, func() { a.filterPanel(c) })
 }

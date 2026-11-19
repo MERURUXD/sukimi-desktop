@@ -43,7 +43,7 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	if n > 0 {
 		src.tint = glassOnTint(t)
 	}
-	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, 24, func(panel ui.Element) {
+	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, sheetR, func(panel ui.Element) {
 		panel.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(380).MaxHeight(560).Label(m.BrowseFilterPanel(p.src.name))
 	}, func() { a.sourceFilterPanel(c, p) })
 }
