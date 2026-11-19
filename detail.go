@@ -315,7 +315,6 @@ const (
 
 var (
 	iconCheckAll = lucide(`<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>`)
-	iconSort     = lucide(`<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/>`)
 	iconMulti    = lucide(`<path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>`)
 )
 
@@ -615,7 +614,11 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 		if d.asc {
 			sort = m.DetailSortFirst()
 		}
-		iconPill(c, sort, iconSort).OnClick(func() { d.asc = !d.asc })
+		icon := iconSortDesc
+		if d.asc {
+			icon = iconSortAsc
+		}
+		iconPill(c, sort, icon).OnClick(func() { d.asc = !d.asc })
 		multi := glassButton(iconPill(c, m.DetailSelect(), iconMulti).Checked(d.picking), t, d.picking)
 		if multi.Clicked() {
 			d.togglePicking()
