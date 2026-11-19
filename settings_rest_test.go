@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/egoist/mygo/ui"
 )
 
 // 模拟真实服务端整份读取与补丁合并回写语义（all/merge 假定已持有 s.mu）。
@@ -199,6 +200,31 @@ func TestAutoBackupSettingsSave(t *testing.T) {
 	})
 	if w := h.lastWrite(s); w["autoBackupIncludeTracking"] != false || len(w) != 1 {
 		t.Fatalf("应只写追踪这一项，写了 %v", w)
+	}
+}
+
+// 恢复选项是这次恢复的表单回答：勾上只记下，点「开始恢复」才用上。
+func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
+	h, _ := serverSettingsHarness(t)
+	openSettingsTab(h, "backup")
+	h.until("备份设置", func() bool { return h.tt.HasText("备份间隔") })
+	b := h.a.backupView
+	b.validated, b.sheet = &api.ValidatedBackup{}, true
+	h.until("恢复对话框", func() bool { return h.tt.HasText("开始恢复") })
+	for _, label := range []string{"同时恢复服务端设置", "同时恢复我的个人设置"} {
+		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {
+			t.Fatalf("「%s」应是勾选框", label)
+		}
+	}
+	h.click("同时恢复我的个人设置")
+	h.click("同时恢复服务端设置")
+	if !b.opts.IncludeUserSettings || !b.opts.IncludeServerSettings || b.restoring {
+		t.Fatalf("勾选后应只记下选项、不开始恢复：%+v restoring=%v", b.opts, b.restoring)
+	}
+	saveShot(t, h, "restore-sheet.png")
+	h.click("同时恢复服务端设置")
+	if b.opts.IncludeServerSettings {
+		t.Fatal("再点一下没有取消")
 	}
 }
 

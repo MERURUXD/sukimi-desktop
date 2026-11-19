@@ -439,12 +439,23 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 			settingHint(c, m.SettingsMissingTrackers(strings.Join(names, ", ")))
 		}
 		acc := a.backupView.snap.Access
-		if settingSwitchKey(c, "settings-restore-server-settings", m.SettingsRestoreServerSettings(), m.SettingsRestoreServerSettingsHint(), s.opts.IncludeServerSettings, !acc.CanManageGlobal) {
-			s.opts.IncludeServerSettings = !s.opts.IncludeServerSettings
-		}
-		if !acc.Legacy && settingSwitchKey(c, "settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(), s.opts.IncludeUserSettings, false) {
-			s.opts.IncludeUserSettings = !s.opts.IncludeUserSettings
-		}
+		// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸
+		ui.Column(c).Margin(4, -10, 0, -10).Children(func() {
+			hint := m.SettingsRestoreServerSettingsHint()
+			if !acc.CanManageGlobal {
+				hint = m.SettingsSharedReadOnly()
+			}
+			server := checkRow(c, "settings-restore-server-settings", m.SettingsRestoreServerSettings(), hint, s.opts.IncludeServerSettings, !acc.CanManageGlobal, nil)
+			if !acc.CanManageGlobal {
+				server.Opacity(0.45)
+			}
+			if server.Clicked() && acc.CanManageGlobal {
+				s.opts.IncludeServerSettings = !s.opts.IncludeServerSettings
+			}
+			if !acc.Legacy && checkRow(c, "settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(), s.opts.IncludeUserSettings, false, nil).Clicked() {
+				s.opts.IncludeUserSettings = !s.opts.IncludeUserSettings
+			}
+		})
 		ui.Row(c).Gap(8).Justify(ui.End).Margin(12, 0, 0, 0).Children(func() {
 			settingsSoftButton(c, "settings-restore-cancel", m.CommonCancel()).OnClick(func() { s.sheet, s.validated, s.path = false, nil, "" })
 			settingsSolidButton(c, "settings-restore-start", m.SettingsRestoreStart(), false, a.startRestore)
