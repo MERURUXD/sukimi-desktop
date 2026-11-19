@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -339,5 +340,30 @@ func TestExpiredSessionReleasesReaderState(t *testing.T) {
 	h.a.expired(h.a.session)
 	if awake != 0 || full {
 		t.Errorf("登录过期离开阅读器没还原：常亮 %d，全屏 %v", awake, full)
+	}
+}
+
+// 设置页的滤镜亮度、暖色和阅读器面板一样用滑块，拖动即存。
+func TestReadSettingsFilterSliders(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings("阅读")
+	scrollInto(h, "滤镜暖色")
+	for _, label := range []string{"滤镜亮度", "滤镜暖色"} {
+		if _, ok := h.tt.AccessByRole(ui.RoleSlider, label); !ok {
+			t.Fatalf("「%s」应是滑块", label)
+		}
+	}
+	el, _ := h.tt.AccessByRole(ui.RoleSlider, "滤镜亮度")
+	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.Key(0, ui.KeyLeft)
+	h.tt.Frame()
+	saveShot(t, h, "read-settings-sliders.png")
+	if b := savedConfig(h).bright(); b >= 100 || b < 30 || b%5 != 0 {
+		t.Fatalf("拖亮度后存的是 %d", b)
+	}
+	if !h.tt.HasText(strconv.Itoa(savedConfig(h).bright()) + "%") {
+		t.Fatalf("滑块旁没显示当前百分比；界面文字 %q", h.tt.Texts())
 	}
 }

@@ -211,15 +211,20 @@ func panelSwitch(c *ui.Context, label string, on bool, set func(bool)) {
 }
 
 // 滤镜滑条绑在阅读器上，松手前每一档都存一次、重做一遍窗口里的几页。
+// 滤镜的百分比滑块，阅读器面板和设置页共用。
+func percentSlider(c *ui.Context, label string, v *float64, lo, hi float64, changed func()) {
+	ui.Row(c.Key(label)).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Slider(c.Key("slider"), v, lo, hi).Step(5).Label(label).Width(150).OnChange(changed)
+		ui.Textf(c, "%d%%", int(*v)).Width(40).TextAlign(ui.End).FontSize(fontSmall).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+	})
+}
+
 func (a *app) filterControls(c *ui.Context) {
-	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
+	r, m := a.reader, locales.In(c.Locale())
 	cf := a.cfg
 	set := func() { a.setFilters(int(r.bright), int(r.warm), cf.ReaderGray, cf.ReaderInvert) }
 	slider := func(label string, v *float64, lo, hi float64) {
-		panelLine(c, label, func() {
-			ui.Slider(c.Key(label), v, lo, hi).Step(5).Label(label).Width(150).OnChange(set)
-			ui.Textf(c, "%d%%", int(*v)).Width(40).TextAlign(ui.End).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
-		})
+		panelLine(c, label, func() { percentSlider(c, label, v, lo, hi, set) })
 	}
 	slider(m.ReaderBrightness(), &r.bright, 30, 100)
 	slider(m.ReaderWarmth(), &r.warm, 0, 60)

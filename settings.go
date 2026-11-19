@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -357,21 +356,13 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitchKey(c, "settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
 		a.setSplit(!cf.ReaderSplit)
 	}
-	percents := func(lo, hi int) [][2]string {
-		var out [][2]string
-		for v := hi; v >= lo; v -= 10 {
-			out = append(out, [2]string{strconv.Itoa(v), fmt.Sprintf("%d%%", v)})
-		}
-		return out
-	}
-	a.settingPick(c, "settings-filter-brightness", m.SettingsFilterBrightness(), m.SettingsBrightnessHint(), percents(30, 100), strconv.Itoa(cf.bright()), false, func(v string) {
-		n, _ := strconv.Atoi(v)
-		a.setFilters(n, cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert)
-	}, m.SettingsFilterBrightnessPicker())
-	a.settingPick(c, "settings-filter-warmth", m.SettingsFilterWarmth(), m.SettingsWarmthHint(), percents(0, 60), strconv.Itoa(cf.ReaderWarm), false, func(v string) {
-		n, _ := strconv.Atoi(v)
-		a.setFilters(cf.bright(), n, cf.ReaderGray, cf.ReaderInvert)
-	}, m.SettingsFilterWarmthPicker())
+	bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
+	settingRow(c, m.SettingsFilterBrightness(), m.SettingsBrightnessHint(), func() {
+		percentSlider(c, m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
+	})
+	settingRow(c, m.SettingsFilterWarmth(), m.SettingsWarmthHint(), func() {
+		percentSlider(c, m.SettingsFilterWarmth(), &warm, 0, 60, func() { a.setFilters(cf.bright(), int(warm), cf.ReaderGray, cf.ReaderInvert) })
+	})
 	if settingSwitchKey(c, "settings-filter-grayscale", m.SettingsGrayscale(), "", cf.ReaderGray, false) {
 		a.setFilters(cf.bright(), cf.ReaderWarm, !cf.ReaderGray, cf.ReaderInvert)
 	}

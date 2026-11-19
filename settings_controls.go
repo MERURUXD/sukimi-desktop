@@ -125,11 +125,7 @@ func parseCount(m locales.Messages, s, what string) (int, error) {
 	return n, nil
 }
 
-func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string), customLabel ...string) {
-	pickerLabel := label
-	if len(customLabel) > 0 {
-		pickerLabel = customLabel[0]
-	}
+func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string)) {
 	shown := value
 	for _, o := range opts {
 		if o[0] == value {
@@ -141,7 +137,7 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 		for _, o := range opts {
 			items = append(items, menuChoice{label: o[1], on: o[0] == value, do: func() { set(o[0]) }})
 		}
-		a.pickButton(c, "pick-"+key, pickerLabel, shown, off, items)
+		a.pickButton(c, "pick-"+key, label, shown, off, items)
 	})
 }
 

@@ -14755,18 +14755,6 @@ func (msgs Messages) SettingsFilterBrightness() string {
 	return Catalog.Format(msgs.locale, "settingsFilterBrightness", nil)
 }
 
-// SettingsFilterBrightnessPicker says "亮度"
-// in the language the app shows.
-func SettingsFilterBrightnessPicker() string {
-	return In(i18n.Locale()).SettingsFilterBrightnessPicker()
-}
-
-// SettingsFilterBrightnessPicker says "亮度"
-// in the language of msgs.
-func (msgs Messages) SettingsFilterBrightnessPicker() string {
-	return Catalog.Format(msgs.locale, "settingsFilterBrightnessPicker", nil)
-}
-
 // SettingsFilterWarmth says "滤镜暖色"
 // in the language the app shows.
 func SettingsFilterWarmth() string { return In(i18n.Locale()).SettingsFilterWarmth() }
@@ -14775,16 +14763,6 @@ func SettingsFilterWarmth() string { return In(i18n.Locale()).SettingsFilterWarm
 // in the language of msgs.
 func (msgs Messages) SettingsFilterWarmth() string {
 	return Catalog.Format(msgs.locale, "settingsFilterWarmth", nil)
-}
-
-// SettingsFilterWarmthPicker says "暖色"
-// in the language the app shows.
-func SettingsFilterWarmthPicker() string { return In(i18n.Locale()).SettingsFilterWarmthPicker() }
-
-// SettingsFilterWarmthPicker says "暖色"
-// in the language of msgs.
-func (msgs Messages) SettingsFilterWarmthPicker() string {
-	return Catalog.Format(msgs.locale, "settingsFilterWarmthPicker", nil)
 }
 
 // SettingsFirstPageAlone says "双页时首页单独显示"

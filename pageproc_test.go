@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -364,8 +365,17 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.openSettings("阅读")
 	h.tt.Wheel(600, 400, 0, 600)
 	h.tt.Frame()
-	pickMenu(h, "亮度：100%", "70%")
-	if savedConfig(h).bright() != 70 {
-		t.Errorf("设置页亮度没存下：%d", savedConfig(h).bright())
+	// 面板里拖出的暖色在设置页的滑块旁原样显示
+	if warm := strconv.Itoa(h.a.cfg.ReaderWarm) + "%"; !h.tt.HasText(warm) {
+		t.Errorf("设置页没显示面板里设的暖色 %s", warm)
+	}
+	el, ok := h.tt.AccessByRole(ui.RoleSlider, "滤镜亮度")
+	if !ok {
+		t.Fatal("设置页亮度应是滑块")
+	}
+	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.Frame()
+	if b := savedConfig(h).bright(); b >= 100 || b < 30 {
+		t.Errorf("设置页亮度没存下：%d", b)
 	}
 }
