@@ -749,11 +749,7 @@ var (
 const (
 	readerBarW = 920
 	sideGap    = 8
-	menuR      = 12
-	menuPad    = 4
 	menuW      = 280
-	menuMaxH   = 340
-	menuRowH   = 34
 	panelPad   = 18
 )
 
@@ -1116,7 +1112,7 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 	r.popover(c, popChapters, anchor, &r.chMotion, glyph, menuR, func(panel ui.Element) {
 		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label(m.ReaderChapterMenu())
 	}, func() {
-		h := min(menuMaxH-2*menuPad, float32(len(chs)*menuRowH))
+		h := min(menuMaxH-2*menuPad, float32(len(chs)*menuItemH))
 		ui.List(c, &r.chList, len(chs), func(row int) {
 			i := len(chs) - 1 - row
 			ch := chs[i]
@@ -1133,8 +1129,8 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 			if a.session == nil && !a.offlineHas(ch.id) {
 				status, showStatus = m.ReaderStatusLocalMissing(), true
 			}
-			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuRowH).Padding(0, 10).Gap(10).
-				Radius(menuR - menuPad).Justify(ui.Start)
+			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).
+				Radius(menuItemR).Justify(ui.Start)
 			switch {
 			case i == cur:
 				item.Background(navSelected(t))

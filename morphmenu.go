@@ -82,7 +82,7 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 					if it.gap {
 						ui.Box(c).Height(menuGap)
 					}
-					rows[i] = ui.ButtonBase(c.Key(i)).Label(it.label).Checked(it.on).Height(menuItemH).Padding(0, 10).Gap(10).
+					rows[i] = ui.ButtonBase(c.Key(i)).Label(it.label).Checked(it.on).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).
 						Radius(menuItemR).AlignItems(ui.Center)
 					if rows[i].Hovered() {
 						m.hi = i

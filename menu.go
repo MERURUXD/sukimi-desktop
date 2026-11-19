@@ -35,10 +35,16 @@ func withoutIcons(items []menuItem) []menuItem {
 	return items
 }
 
+// 右键菜单、选项菜单与阅读器换话菜单共用；比例照网页版 .opt 菜单（外 24、内边距 12、项 12）。
+// 内边距须与外圆角同量级：内边距太小时外圆角只能跟着缩，菜单就显得局促。
 const (
-	popMenuW  = 188
-	menuItemH = 32
+	menuR     = 24
+	menuPad   = 12
 	menuItemR = menuR - menuPad
+	menuItemH = 36
+	menuRowX  = 12 // 菜单项左右内边距与图标文字间距
+	menuMaxH  = 360
+	popMenuW  = 220
 )
 
 func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, byKey bool) {
@@ -107,9 +113,9 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 				continue
 			}
 			textWidth, _ := c.MeasureText(0, ui.Span{Text: it.label, Size: fontBody})
-			padding := float32(2*menuPad + 20)
+			padding := float32(2*menuPad + 2*menuRowX)
 			if iconed {
-				padding += 15 + 10
+				padding += 15 + menuRowX
 			}
 			m.width = max(m.width, textWidth+padding)
 		}
@@ -149,7 +155,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 					ui.Box(c).Height(8)
 					continue
 				}
-				rows[i] = ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, 10).Gap(10).Radius(menuItemR).
+				rows[i] = ui.ButtonBase(c.Key(i)).Label(it.label).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).Radius(menuItemR).
 					AlignItems(ui.Center).Justify(ui.Start)
 				if rows[i].Hovered() {
 					m.hi = i
