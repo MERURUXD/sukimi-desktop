@@ -243,7 +243,7 @@ func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 	if d := a.openDetail(m); d != nil {
 		a.section = sectionLib
 		d.from, d.slot, d.slotR = from, ff.slot, ff.r
-		a.flight = &flight{m: m, from: ff.from, toDetail: true, section: from, slot: ff.slot, cellR: ff.r}
+		a.flight = &flight{m: m, from: ff.from, toDetail: true, section: from, slot: ff.slot, cellR: ff.r, cellShadow: ff.sh}
 	}
 }
 
@@ -437,7 +437,7 @@ func (a *app) detailHero(c *ui.Context, d *detail) {
 		row.Children(func() {
 			cover := a.heroCover(c, d)
 			d.hero = cover.Bounds()
-			a.flyingTo(d.m, true, "", cover)
+			a.flyingTo(d.m, true, "", cover, coverShadow{})
 			info := ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() { a.detailInfo(c, d) })
 			rise(c, info, d.opened, 0, 10)
 			if wide {

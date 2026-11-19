@@ -25,12 +25,43 @@ type flight struct {
 	// 非书库格子的飞回目标；都空着表示书库（slot 区分同作品在不同格子的实例）。
 	section, slot string
 	cellR         float32
+	// 格子那一端的阴影（悬停抬起时有）；详情页那一端固定是 heroShadow。
+	cellShadow coverShadow
 }
 
 type feedFlight struct {
 	slot string
 	from ui.Rect
 	r    float32
+	sh   coverShadow
+}
+
+// coverShadow 为黑色投影；飞行封面在两端真封面的阴影之间插值，落地那帧与真封面一致、不跳。
+type coverShadow struct{ y, blur, alpha float32 }
+
+func heroShadow(t *ui.Theme) coverShadow { return coverShadow{14, 34, pickAlpha(t.Dark, 0.5, 0.22)} }
+
+var liftShadow = coverShadow{10, 24, 0.25}
+
+func (s coverShadow) on(e ui.Element) ui.Element {
+	if s.alpha <= 0 {
+		return e
+	}
+	return e.Shadow(0, s.y, s.blur, 0, ui.RGBA(0, 0, 0, s.alpha))
+}
+
+func (s coverShadow) mix(o coverShadow, k float32) coverShadow {
+	return coverShadow{lerp(s.y, o.y, k), lerp(s.blur, o.blur, k), lerp(s.alpha, o.alpha, k)}
+}
+
+// liftCover 为书库与首页格子封面的悬停抬起，返回此刻的阴影供飞行对齐。
+func liftCover(cover ui.Element, on bool) coverShadow {
+	if !on {
+		return coverShadow{}
+	}
+	cover.Transform(ui.Translation(0, -3))
+	liftShadow.on(cover)
+	return liftShadow
 }
 
 // 必须在主界面每帧开头调用，保证飞完当帧真封面立即恢复显示，不空帧。
@@ -52,12 +83,16 @@ func (a *app) flightTick(c *ui.Context) {
 	}
 }
 
-func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element) {
+// sh 为目标封面此刻的阴影，详情页大封面传零值（那一端固定用 heroShadow）。
+func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, sh coverShadow) {
 	f := a.flight
 	if f == nil || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
 		return
 	}
 	f.to = cover.Bounds()
+	if !toDetail {
+		f.cellShadow = sh
+	}
 	cover.Opacity(0)
 }
 
@@ -69,28 +104,29 @@ func (a *app) flightView(c *ui.Context) {
 	t := c.Theme()
 	k := flightEase(min(float32(c.Now().Sub(f.start))/float32(flightDuration), 1))
 	c.AnimationFrame()
-	small := f.cellR
-	if small == 0 {
-		small = 6
+	cellR := f.cellR
+	if cellR == 0 {
+		cellR = coverR // 书库格子
 	}
-	r, radius, alpha := f.from, float32(10), float32(1)
+	// 圆角与阴影从起点那张真封面的样子插值到终点那张，两端各与真封面一致。
+	fromR, toR := float32(coverR), cellR
+	fromSh, toSh := heroShadow(t), f.cellShadow
 	if f.toDetail {
-		radius = small
+		fromR, toR = toR, fromR
+		fromSh, toSh = toSh, fromSh
 	}
+	r, radius, sh, alpha := f.from, fromR, fromSh, float32(1)
 	switch {
 	case f.to.W > 0:
 		r = ui.Rect{X: lerp(f.from.X, f.to.X, k), Y: lerp(f.from.Y, f.to.Y, k), W: lerp(f.from.W, f.to.W, k), H: lerp(f.from.H, f.to.H, k)}
-		if f.toDetail {
-			radius = lerp(small, 10, k)
-		} else {
-			radius = lerp(10, small, k)
-		}
+		radius = lerp(fromR, toR, k)
+		sh = fromSh.mix(toSh, k)
 	case !f.toDetail:
 		// 返回目标不在屏幕内（如从搜索/浏览打开，或已滚出视口）时就地淡出
 		alpha = 1 - k
 	}
-	ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(radius).Clip().Opacity(alpha).IgnoreInput(true).
-		Background(t.Surface).Shadow(0, 18*k, 40, 0, ui.RGBA(0, 0, 0, 0.3)).Children(func() {
+	sh.on(ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(radius).Clip().Opacity(alpha).IgnoreInput(true).
+		Background(t.Surface)).Children(func() {
 		if img := a.cover(f.m); img != nil {
 			ui.Image(c, img).Fill().Fit(ui.Cover)
 		}

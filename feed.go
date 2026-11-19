@@ -82,7 +82,7 @@ func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
 		}
 	})
 	from := cover.Bounds()
-	a.flyingTo(m, false, slot, cover)
+	a.flyingTo(m, false, slot, cover, coverShadow{})
 	cover.OnClick(func() { a.openDetailFromCover(m, section, feedFlight{slot: slot, from: from, r: feedCoverR}) })
 }
 

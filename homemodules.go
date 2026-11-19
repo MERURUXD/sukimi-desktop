@@ -198,7 +198,8 @@ func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) u
 	tile := ui.Column(c.Key(slot)).Label(m.title).Gap(8).Width(w).Shrink(0).Focusable()
 	hover := tile.Hovered()
 	var from ui.Rect
-	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) }
+	var sh coverShadow
+	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) }
 	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
@@ -206,11 +207,9 @@ func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) u
 				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover || menuOn || tile.FocusWithin())
 			}
 		})
-		if hover || menuOn {
-			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
-		}
+		sh = liftCover(cover, hover || menuOn)
 		from = cover.Bounds()
-		a.flyingTo(m, false, slot, cover)
+		a.flyingTo(m, false, slot, cover, sh)
 		ui.Column(c).Gap(2).MinWidth(0).Children(func() {
 			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
 			ui.Text(c, x.sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
@@ -235,7 +234,8 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 	tile := ui.Column(c.Key(slot)).Label(label).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
 	hover := tile.Hovered()
 	var from ui.Rect
-	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) }
+	var sh coverShadow
+	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) }
 	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
 	tile.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
@@ -244,12 +244,10 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 			}
 			homeTileMarks(c, x)
 		})
-		if hover || menuOn {
-			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
-		}
+		sh = liftCover(cover, hover || menuOn)
 		weekTileCover(c, cover, x)
 		from = cover.Bounds()
-		a.flyingTo(m, false, slot, cover)
+		a.flyingTo(m, false, slot, cover, sh)
 		text := ui.Column(c).Gap(2).MinWidth(0)
 		enterPose(c, text, x.motion, ui.Pose{Fade: 1}, weekTextFade)
 		text.Children(func() {

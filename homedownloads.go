@@ -133,7 +133,7 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 			}
 		})
 		from = cover.Bounds()
-		a.flyingTo(m, false, slot, cover)
+		a.flyingTo(m, false, slot, cover, coverShadow{})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
 				ui.Text(c, d.title).FontSize(fontBody).FontWeight(600).SingleLine().Grow(1).MinWidth(0)

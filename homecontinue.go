@@ -211,7 +211,7 @@ func (a *app) contCover(c *ui.Context, m *manga, f coverFrame) {
 		art(cover.Radius(f.r))
 	}
 	from := pic.Bounds()
-	a.flyingTo(m, false, slot, pic)
+	a.flyingTo(m, false, slot, pic, coverShadow{})
 	// 只给鼠标一个大点的目标，键盘和读屏走「详情」按钮
 	cover.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: f.r}) })
 }

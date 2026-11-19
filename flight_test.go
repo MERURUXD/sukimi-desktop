@@ -1,0 +1,49 @@
+package main
+
+import (
+	"image"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 飞回书库落地那帧换成真封面时不能跳：阴影、圆角与悬停抬起都要和格子封面一致。
+func TestFlightBackLandsWithoutJump(t *testing.T) {
+	heavyTest(t)
+	h := shelfHarness(t)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.click("虚构作品 1") // 指针留在格子上，飞回时目标封面是悬停抬起的
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	if h.a.flight == nil || h.a.flight.toDetail {
+		t.Fatal("返回书库没有起飞")
+	}
+	var last *image.RGBA
+	var to ui.Rect
+	for range 60 {
+		if h.a.flight == nil {
+			break
+		}
+		to = h.a.flight.to
+		h.tt.Advance(16 * time.Millisecond)
+		img := h.tt.Image()
+		if h.a.flight == nil {
+			if to.W == 0 {
+				t.Fatal("飞回目标封面没排出来")
+			}
+			worst := 0
+			for y := int(to.Y) - 40; y < int(to.Y+to.H)+60; y++ {
+				for x := int(to.X) - 50; x < int(to.X+to.W)+50; x++ {
+					worst = max(worst, colorGap(img.RGBAAt(x, y), last.RGBAAt(x, y)))
+				}
+			}
+			if worst > 8 {
+				t.Errorf("落地那帧封面附近跳变：最大色差 %d", worst)
+			}
+			return
+		}
+		last = img
+	}
+	t.Fatal("飞回动画超时没结束")
+}

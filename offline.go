@@ -585,9 +585,7 @@ func (a *app) offlineTile(c *ui.Context, w offlineWork) {
 				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.OfflineCoverLabel(w.m.title))
 			}
 		})
-		if hover {
-			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
-		}
+		liftCover(cover, hover)
 		ui.Text(c, w.m.title).SingleLine().FontSize(fontBody).FontWeight(500)
 		ui.Text(c, m.OfflineSavedChapterCount(w.saved)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 	})

@@ -670,6 +670,7 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	msgs := locales.In(c.Locale())
 	img := a.cover(m)
 	var from ui.Rect
+	var sh coverShadow
 	key := "tile" + strconv.Itoa(m.id)
 	tile := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
 	hover := tile.Hovered()
@@ -700,14 +701,14 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 		switch {
 		case a.picking && !picked:
 			cover.Opacity(0.55)
-		case !a.picking && (hover || menuOn):
-			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
+		default:
+			sh = liftCover(cover, !a.picking && (hover || menuOn))
 		}
 		if picked {
 			cover.Border(2, t.Text)
 		}
 		from = cover.Bounds()
-		a.flyingTo(m, false, "", cover)
+		a.flyingTo(m, false, "", cover, sh)
 		ui.Text(c, m.title).SingleLine().FontSize(fontBody).FontWeight(500)
 		switch {
 		case m.read == 0 && m.total > 0:
@@ -724,7 +725,7 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 			return
 		}
 		if d := a.openDetail(m); d != nil {
-			a.flight = &flight{m: m, from: from, toDetail: true}
+			a.flight = &flight{m: m, from: from, toDetail: true, cellShadow: sh}
 		}
 	})
 	// 封面飞回时其余格子淡入，避免视觉干扰

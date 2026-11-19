@@ -273,9 +273,7 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 				add.OnClick(func() { a.startLibraryAdd(m) })
 			}
 		})
-		if hover {
-			cover.Transform(ui.Translation(0, -3)).Shadow(0, 10, 24, 0, ui.RGBA(0, 0, 0, 0.25))
-		}
+		liftCover(cover, hover)
 		title := ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).LineHeight(1.35)
 		if lines > 1 {
 			title.Wrap().MaxLines(lines)

@@ -170,8 +170,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	cover := ui.ButtonBase(c.Key("cover")).Label(m.DetailZoomCover()).Size(coverW, coverH).Radius(coverR).Clip().Background(t.Surface).
-		Shadow(0, 14, 34, 0, ui.RGBA(0, 0, 0, pickAlpha(t.Dark, 0.5, 0.22)))
+	cover := heroShadow(t).on(ui.ButtonBase(c.Key("cover")).Label(m.DetailZoomCover()).Size(coverW, coverH).Radius(coverR).Clip().Background(t.Surface))
 	show := cover.Hovered() || cover.Focused()
 	img := a.cover(d.m)
 	cover.Children(func() {
