@@ -317,10 +317,11 @@ type popMotion struct {
 	cornerP     springChannel
 	cornerDelay float64
 
-	dipX      impulseChannel
-	dipY      impulseChannel
-	dropTug   impulseChannel
-	dropCatch impulseChannel
+	dipX       impulseChannel
+	dipY       impulseChannel
+	dropTug    impulseChannel
+	dropCatch  impulseChannel
+	dropRecoil impulseChannel // 拉伸、伸展、过冲各用一条通道，ω 固定，打断时残余脉冲不会因换 ω 被放大
 
 	contentReveal springChannel
 	contentBlur   springChannel
@@ -355,6 +356,7 @@ func (e *popMotion) resetToClosed(cfg morphConfig) {
 	e.dipY = impulseChannel{}
 	e.dropTug = impulseChannel{}
 	e.dropCatch = impulseChannel{}
+	e.dropRecoil = impulseChannel{}
 	e.contentReveal = springChannel{}
 	e.contentBlur = springChannel{}
 	e.glyphOpacity = springChannel{val: 1}
@@ -384,6 +386,7 @@ func (e *popMotion) settleOpen(cfg morphConfig) {
 	e.dipY = impulseChannel{}
 	e.dropTug = impulseChannel{}
 	e.dropCatch = impulseChannel{}
+	e.dropRecoil = impulseChannel{}
 	e.contentReveal = springChannel{val: 1}
 	e.contentBlur = springChannel{}
 	if cfg.ExternalTrigger {
@@ -470,7 +473,7 @@ func (e *popMotion) kickCloseImpulses(cfg morphConfig) {
 		if cfg.ExternalTrigger {
 			e.dropCatch.impulseTo(morphCatchAmp*progress, morphCatchOmega, 3)
 		}
-		e.dropTug.impulseTo(-1.0*progress, morphRecoilOmega, morphRecoilOrder)
+		e.dropRecoil.impulseTo(-1.0*progress, morphRecoilOmega, morphRecoilOrder)
 	}
 
 	// 内容 0.1s 淡出并糊到 8px。网页版图标直接跳到 0.2 再回来；这里保持透明度连续，
@@ -493,6 +496,7 @@ func (e *popMotion) initOpeningChannels(cfg morphConfig) {
 	e.dipY = impulseChannel{}
 	e.dropTug = impulseChannel{}
 	e.dropCatch = impulseChannel{}
+	e.dropRecoil = impulseChannel{}
 	hovered := cfg.AnchorHovered || e.pendingHover
 	e.pendingHover = false
 	if cfg.ReduceMotion {
@@ -605,6 +609,7 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 			e.dipY = impulseChannel{}
 			e.dropTug = impulseChannel{}
 			e.dropCatch = impulseChannel{}
+			e.dropRecoil = impulseChannel{}
 			e.contentBlur = springChannel{}
 			e.glyphBlur = springChannel{}
 			e.hoverAlpha = springChannel{}
@@ -737,6 +742,7 @@ func (e *popMotion) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 	e.dipY.step(dt)
 	e.dropTug.step(dt)
 	e.dropCatch.step(dt)
+	e.dropRecoil.step(dt)
 
 	if e.targetOpen {
 		// 网页版内容透明度就是面板进度：与主弹簧同参，从任意中途状态续上。
@@ -813,6 +819,7 @@ func (e *popMotion) checkConverged(cfg morphConfig) bool {
 		!springNear(e.cornerP, targetP, morphNormPosEps, morphNormVelEps) ||
 		!e.dipX.within(morphPxPosEps, morphPxVelEps) || !e.dipY.within(morphPxPosEps, morphPxVelEps) ||
 		!e.dropTug.within(morphTugPosEps, morphTugVelEps) || !e.dropCatch.within(morphTugPosEps, morphTugVelEps) ||
+		!e.dropRecoil.within(morphTugPosEps, morphTugVelEps) ||
 		!springNear(e.contentReveal, targetP, morphAlphaPosEps, morphAlphaVelEps) ||
 		!springNear(e.contentBlur, 0.0, morphPxPosEps, morphPxVelEps) ||
 		!springNear(e.glyphOpacity, glyphTarget, morphAlphaPosEps, morphAlphaVelEps) ||
@@ -922,7 +929,7 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 	cP := max(float32(0), float32(e.cornerP.val))
 	dipX := float32(e.dipX.val)
 	dipY := float32(e.dipY.val)
-	tug := float32(e.dropTug.val + e.dropCatch.val)
+	tug := float32(e.dropTug.val + e.dropCatch.val + e.dropRecoil.val)
 
 	anchorShortest := min(anchorW, anchorH)
 	anchorLongest := max(anchorW, anchorH)

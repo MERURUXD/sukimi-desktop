@@ -798,3 +798,33 @@ func BenchmarkMorphContourPath(b *testing.B) {
 		_ = morphContourPath(platter, 24, drop, 16, 28)
 	}
 }
+
+// 外部触发展开途中任意时刻收起：残余脉冲不因换 ω 放大（曾到 1.17）。拉伸还在上升时叠上伸展，允许略超满幅。
+func TestMorphExternalInterruptTugBounded(t *testing.T) {
+	cfg := morphConfig{
+		AnchorRect: ui.Rect{X: 284, Y: -48, W: 36, H: 36}, AnchorRadius: 18,
+		CardRect: ui.Rect{X: 0, Y: 0, W: 320, H: 420}, CardRadius: 24, ExternalTrigger: true,
+	}
+	for _, at := range []int{16, 32, 48, 64, 96, 160} {
+		t0 := time.Unix(1000, 0)
+		var e popMotion
+		cfg.Open = true
+		e.update(t0, cfg)
+		for ms := 16; ms <= at; ms += 16 {
+			e.update(t0.Add(time.Duration(ms)*time.Millisecond), cfg)
+		}
+		cfg.Open = false
+		for ms := at + 8; ms <= at+800; ms += 8 {
+			e.update(t0.Add(time.Duration(ms)*time.Millisecond), cfg)
+			if sum := e.dropTug.val + e.dropCatch.val + e.dropRecoil.val; math.Abs(sum) > 1.1 {
+				t.Fatalf("%dms 收起后 %dms 水滴脉冲叠加到 %.3f，超过满幅", at, ms, sum)
+			}
+			if e.closed() {
+				break
+			}
+		}
+		if !e.closed() {
+			t.Fatalf("%dms 收起后 0.8s 仍未收完", at)
+		}
+	}
+}

@@ -223,7 +223,7 @@ func TestMorphCompareWeb(t *testing.T) {
 			fmt.Fprintf(&b, "%4d | %5.2f %5.2f | %5.2f %5.2f | %6.1f %6.1f | %5.2f %5.2f | %5.2f %5.2f | %5.2f %5.2f | %5.2f %5.2f\n",
 				ms, e.openP.val, w.progress, e.cornerP.val, w.corner, e.dipY.val, dipAmp*w.dipEnv,
 				e.contentReveal.val, w.contentOp, e.contentBlur.val, w.contentBlur,
-				e.glyphOpacity.val, w.glyphOp, e.dropTug.val+e.dropCatch.val, webTug)
+				e.glyphOpacity.val, w.glyphOp, e.dropTug.val+e.dropCatch.val+e.dropRecoil.val, webTug)
 		}
 
 		fmt.Fprintf(&b, "\n== %s 收起 ==\n", c.name)
@@ -254,7 +254,7 @@ func TestMorphCompareWeb(t *testing.T) {
 				webTug = w.catchBell*math.Min(18, dist*0.16)/math.Min(19, dist*0.25) - w.overshootEnv
 			}
 			fmt.Fprintf(&b, "%4d | %5.2f %5.2f | %6.1f %6.1f | %5.2f %5.2f | %5.2f %5.2f | %5.2f %5.2f | %5.2f %5.2f | %5.2f %5.2f\n",
-				ms, e.openP.val, w.openP, dip, dipMag*w.dipEnv, e.dropTug.val+e.dropCatch.val, webTug,
+				ms, e.openP.val, w.openP, dip, dipMag*w.dipEnv, e.dropTug.val+e.dropCatch.val+e.dropRecoil.val, webTug,
 				e.contentReveal.val, w.contentOp, e.contentBlur.val, w.contentBlur,
 				e.glyphOpacity.val, w.glyphOp, f.GlassAlpha, webGlass)
 		}
