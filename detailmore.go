@@ -400,8 +400,7 @@ func detailBarAction(c *ui.Context, key, label string, icon *ui.SVG, danger, non
 }
 
 func pickCorners(above, below bool) []float32 {
-	const r = 6
-	top, bottom := float32(r), float32(r)
+	top, bottom := float32(rowR), float32(rowR)
 	if above {
 		top = 0
 	}

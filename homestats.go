@@ -19,7 +19,7 @@ const (
 	heatCell     = 16
 	heatGap      = 3
 	heatStep     = heatCell + heatGap
-	heatR        = 3
+	heatR        = 4
 	heatLegend   = 12
 	heatLabelW   = 16
 	heatLabelX   = heatLabelW + 8
@@ -494,7 +494,7 @@ func (a *app) weekCovers(c *ui.Context, ids []int, k float32, ink statsInk) {
 		for j, m := range works {
 			op := clamp01(k*3 - float32(j)*0.6)
 			dx := statsRound((1 - clamp01(k*2-float32(j)*0.3)) * -6)
-			box := ui.Box(c.Key("cover:"+strconv.Itoa(m.id))).Size(statsCoverW, statsCoverH).Radius(3).Clip().Shrink(0).
+			box := ui.Box(c.Key("cover:"+strconv.Itoa(m.id))).Size(statsCoverW, statsCoverH).Radius(miniR).Clip().Shrink(0).
 				Border(1.5, ink.card).Background(ink.track).Opacity(op).Transform(ui.Translation(dx, 0))
 			if j > 0 {
 				box.Margin(0, 0, 0, -5)
@@ -662,7 +662,7 @@ func (a *app) heatTip(c *ui.Context, s *home.Stats, i, hidden int, left, boxW fl
 	cx := left + float32(col*heatStep) + heatCell/2
 	x := min(max(cx, left+heatTipW/2), boxW-heatTipW/2) - heatTipW/2
 	y := heatH - (heatTop + float32(row*heatStep) - heatTipLift)
-	tip := ui.Column(c.Key("heatTip")).Absolute().Width(heatTipW).Padding(10-1, 12-1, 12-1, 12-1).Gap(8).Radius(14).ZIndex(5).TransformOrigin(0.5, 1)
+	tip := ui.Column(c.Key("heatTip")).Absolute().Width(heatTipW).Padding(10-1, 12-1, 12-1, 12-1).Gap(8).Radius(16).ZIndex(5).TransformOrigin(0.5, 1)
 	if !shown {
 		tip.Jump(heatTipX{}, x)
 		tip.Jump(heatTipY{}, y)

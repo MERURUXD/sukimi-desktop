@@ -422,7 +422,7 @@ func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source)
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		a.iconTile(c, s.icon, s.name, 36, 10)
+		a.iconTile(c, s.icon, s.name, 36, 8)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, s.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
@@ -486,7 +486,7 @@ func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		a.iconTile(c, e.icon, e.name, 36, 10)
+		a.iconTile(c, e.icon, e.name, 36, 8)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, e.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)

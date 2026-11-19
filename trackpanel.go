@@ -347,7 +347,7 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 					if peak > 0 {
 						h = max(4, float32(n)/float32(peak)*44)
 					}
-					bar := ui.Box(c).Grow(1).Basis(0).Height(h).Radius(2).Background(trackColor(t))
+					bar := ui.Box(c).Grow(1).Basis(0).Height(h).Radius(4).Background(trackColor(t))
 					if mine == i+1 {
 						bar.Background(t.Text)
 					}

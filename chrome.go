@@ -18,8 +18,9 @@ const (
 	capsW    = 3*barBtn + 2*barPad
 	capsRoom = 14 + capsW + 12
 	dragH    = edge + barH
-	chromeR  = 18
-	itemR    = chromeR - 8
+	chromeR  = 20
+	navInset = 8 // 侧栏项离侧栏边缘的距离（含玻璃 1 DIP 透明边）
+	itemR    = chromeR - navInset
 	capsR    = barH / 2
 )
 

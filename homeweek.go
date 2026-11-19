@@ -617,7 +617,7 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 	body := ui.Box(c.Key("weekBody")).Height(weekBodyH).Label(msgs.HomeModuleWeek())
 	body.Children(func() {
 		seg := ui.SegmentedBase(c, &wk.day, home.WeekDays)
-		seg.Track.Absolute().Left(0).Top(0).Width(w).Height(weekTabsH).Padding(4).Gap(2).Radius(14).Background(weekSoft(t)).
+		seg.Track.Absolute().Left(0).Top(0).Width(w).Height(weekTabsH).Padding(4).Gap(2).Radius(16).Background(weekSoft(t)).
 			Label(msgs.HomeChooseDay()).Children(func() {
 			for i, d := range days {
 				n := dayHas(lanes, i)
@@ -628,7 +628,7 @@ func (a *app) weekByDay(c *ui.Context, p *homePage, lanes []home.Lane, w float32
 					label = msgs.HomeWeekDayItems(name, date, n)
 				}
 				on := i == wk.day
-				s := seg.Segment(i).Grow(1).Basis(0).MinWidth(0).Column().Justify(ui.Center).AlignItems(ui.Center).Gap(1).Radius(10).Label(label)
+				s := seg.Segment(i).Grow(1).Basis(0).MinWidth(0).Column().Justify(ui.Center).AlignItems(ui.Center).Gap(1).Radius(16 - 4).Label(label)
 				switch {
 				case on && t.Dark:
 					s.Background(ui.RGBA(255, 255, 255, 0.18))

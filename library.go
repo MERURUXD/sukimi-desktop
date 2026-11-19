@@ -772,7 +772,7 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 			Radius(24).AlignItems(ui.Center)
 		show := open.Hovered() || open.Focused()
 		open.Children(func() {
-			ui.Box(c).Size(33, 44).Radius(6).Clip().Shrink(0).Background(t.Surface).Children(func() {
+			ui.Box(c).Size(33, 44).Radius(miniR).Clip().Shrink(0).Background(t.Surface).Children(func() {
 				if img := a.cover(m); img != nil {
 					a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, show)
 				}
