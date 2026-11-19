@@ -17,31 +17,61 @@ const (
 )
 
 const (
-	morphSeedRatio        = 0.41
-	morphDropShareRatio   = 0.25
-	morphDefaultBlendK    = 28.0
-	morphMergeFadeDepth   = 8.0
-	morphCornerLagSec     = 0.07
-	morphCornerArcFactor  = 0.48
-	morphReduceFadeSec    = 0.15
-	morphMaxAnimSec       = 1.2
-	morphOpenStiffness    = 400.0
-	morphOpenDamping      = 0.754
-	morphCloseStiffness   = 210.0
-	morphCloseDamping     = 0.86
-	morphCloseTailDamping = 1.12
+	morphSeedRatio       = 0.41
+	morphDropShareRatio  = 0.25
+	morphDefaultBlendK   = 28.0
+	morphMergeFadeDepth  = 8.0
+	morphCornerLagSec    = 0.07
+	morphCornerArcFactor = 0.48
+	morphReduceFadeSec   = 0.15
+	morphMaxAnimSec      = 1.2
+	morphOpenStiffness   = 400.0
+	morphOpenDamping     = 0.754
+	// 收起主弹簧取网页版水滴弹簧 165/0.8；网页版靠 0.4–0.5s 的 ringing 把约 1.5% 的越界压回，
+	// 这里改为 openP 落到 0.15 以下逐步加阻尼、触底截停，着陆不回弹。
+	morphCloseStiffness   = 165.0
+	morphCloseDamping     = 0.80
+	morphCloseTailDamping = 0.90
+	morphCloseTailStart   = 0.15
+	morphCloseTailFull    = 0.065
 	morphCornerOpenStiff  = 324.0
 	morphCornerOpenDamp   = 0.75
 	morphCornerCloseStiff = 240.0
 	morphCornerCloseDamp  = 0.85
 	morphTrackStiffness   = 1225.0
 	morphTrackDamping     = 1.0
-	morphDipOmega         = 33.333333333333336 // peak = 3 / omega = 0.090s
-	morphTugOmega         = 31.57894736842105  // peak = 3 / omega = 0.095s
-	morphNormPosEps       = 1e-3
-	morphNormVelEps       = 1e-2
-	morphPxPosEps         = 0.05
-	morphPxVelEps         = 0.5
+
+	// 脉冲通道的峰值时刻 = 阶数 / ω，对齐网页版各包络的峰值时刻与锐度。
+	morphOpenDipOmega  = 3 / 0.090 // 网页版 0.098s、锐度 3.3
+	morphCloseDipOmega = 3 / 0.075 // 网页版 0.072s、锐度 2.4
+	morphOpenTugOmega  = 3 / 0.055 // 网页版外部拉伸在进度 0.35 达峰，约 0.055s
+	morphCatchOmega    = 3 / 0.070 // 网页版外部收起时水滴先伸向面板（约 0.08s 达峰），与过冲叠加后拟合为 0.07s
+	morphCatchAmp      = 0.7
+	morphRecoilOrder   = 5
+	morphRecoilOmega   = morphRecoilOrder / 0.176 // 网页版收起水滴越过按钮 0.176s 达峰、锐度 4.9
+
+	// 光学通道，均对照网页版 motion.ts 的定时曲线拟合。
+	morphOpenBlurStiffness   = 400.0 // 展开内容模糊 4px 退到 0，含网页版 0.069s 的小鼓包
+	morphOpenBlurKick        = 6.0
+	morphFadeOutStiffness    = 2500.0 // 收起内容 0.1s 淡出、模糊到 8px（网页版 easeOutCubic 0.1s）
+	morphFadeOutKick         = 40.0
+	morphCloseBlurPx         = 8.0
+	morphGlyphFadeEndP       = 0.25 // 展开时面板进度每走 0.25，图标淡完一遍
+	morphGlyphBlurPx         = 4.0
+	morphGlyphBackStiffness  = 169.0 // 收起图标回到 1，网页版从 0.2 起 0.47s ease
+	morphGlyphBackKick       = 4.0
+	morphBareFadeInStiffness = 2250.0 // 裸按钮的玻璃 0.1s 显出
+	morphBareAbsorbP         = 0.015  // 收起到这里（约 0.3s）裸按钮的玻璃才开始淡出
+	morphBareAbsorbStiffness = 1600.0
+
+	morphNormPosEps  = 1e-3
+	morphNormVelEps  = 1e-2
+	morphAlphaPosEps = 0.004 // 不到 1/255 的透明度差看不出来
+	morphAlphaVelEps = 0.05
+	morphTugPosEps   = 0.01 // 水滴拉伸 / 过冲最多 22px，剩 0.01 时不到 0.25px
+	morphTugVelEps   = 0.1
+	morphPxPosEps    = 0.05
+	morphPxVelEps    = 0.5
 )
 
 type morphConfig struct {
@@ -100,66 +130,105 @@ type springChannel struct {
 	vel float64
 }
 
-// impulseChannel 表示二阶串联临界阻尼脉冲通道（(t/peak)^3 * exp(3*(1-t/peak)) 闭式响应）：
-// 初速度为 0 因而起动平缓不跳帧；被打断时保留现有 (val, vel, drive, driveVel) 直接叠加新冲量。
+// impulseChannel 是三级串联的临界阻尼振子，输出级为 (val, vel)。冲量打进上游某一级的速度：
+// 隔一级（order 3）响应为 (t/peak)^3·e^{3(1-t/peak)}，隔两级（order 5）为五次方，
+// 后者对应网页版锐度 4.9 的收起过冲。初速为 0，起动不跳帧；被打断时保留各级状态直接叠加新冲量。
+// ω 随最近一次冲量走，换 ω 时状态连续，只改之后的衰减快慢。
 type impulseChannel struct {
-	val      float64
-	vel      float64
-	drive    float64
-	driveVel float64
+	val   float64
+	vel   float64
+	up    [4]float64 // 上游两级的 (x, v)：up[0:2] 是最上一级，up[2:4] 直接驱动输出级
+	omega float64
 }
 
-var morphPulseKickScale = 2.0 * math.Exp(3) / 9.0
+const morphPulseStages = 3
 
-func (ch *impulseChannel) impulseTo(wantAmp, omega0 float64) {
+// morphPulseUnitKick 是让 order 阶包络峰值为 1 所需的冲量：峰值 = (order)^order·e^{-order} / (order!·ω)。
+func morphPulseUnitKick(order int, omega float64) float64 {
+	fact := 1.0
+	for k := 2; k <= order; k++ {
+		fact *= float64(k)
+	}
+	o := float64(order)
+	return omega * fact * math.Exp(o) / math.Pow(o, o)
+}
+
+func (ch *impulseChannel) state() [2 * morphPulseStages]float64 {
+	return [2 * morphPulseStages]float64{ch.up[0], ch.up[1], ch.up[2], ch.up[3], ch.val, ch.vel}
+}
+
+func (ch *impulseChannel) setState(y [2 * morphPulseStages]float64) {
+	ch.up = [4]float64{y[0], y[1], y[2], y[3]}
+	ch.val, ch.vel = y[4], y[5]
+}
+
+// impulseTo 把通道朝峰值 wantAmp 补一记冲量；order 取 3 或 5，峰值时刻为 order / ω。
+func (ch *impulseChannel) impulseTo(wantAmp, omega0 float64, order int) {
 	if omega0 <= 0 || wantAmp == 0 {
 		return
 	}
-	unitKick := morphPulseKickScale * omega0
-	totalImpulse := (ch.driveVel + 2*omega0*ch.drive) + (ch.vel + 2*omega0*ch.val)
-	proj := totalImpulse / unitKick
-	delta := wantAmp - proj
+	ch.omega = omega0
+	first := morphPulseStages - (order+1)/2
+	y := ch.state()
+	unitKick := morphPulseUnitKick(order, omega0)
+	totalImpulse := 0.0
+	for i := first; i < morphPulseStages; i++ {
+		totalImpulse += y[2*i+1] + 2*omega0*y[2*i]
+	}
+	delta := wantAmp - totalImpulse/unitKick
 	if wantAmp*delta > 0 {
-		ch.driveVel += delta * unitKick
+		y[2*first+1] += delta * unitKick
+		ch.setState(y)
 	}
 }
 
-func (ch *impulseChannel) step(dt, omega0 float64) {
+// step 精确推进 dt：系统矩阵 A 满足 A+ωI 幂零（6 维里 6 次方为零），
+// 故 exp(A·dt) = e^{-ω·dt}·Σ_{k<6} (N·dt)^k / k!，任意 dt 一步到位且满足半群律。
+func (ch *impulseChannel) step(dt float64) {
+	omega0 := ch.omega
 	if dt <= 0 || math.IsNaN(dt) {
 		return
 	}
-	if math.IsInf(dt, 1) || omega0 <= 0 {
+	y := ch.state()
+	if y == ([2 * morphPulseStages]float64{}) {
+		return
+	}
+	if math.IsInf(dt, 1) || omega0 <= 0 || omega0*dt > 100 {
 		*ch = impulseChannel{}
 		return
 	}
-	if ch.val == 0 && ch.vel == 0 && ch.drive == 0 && ch.driveVel == 0 {
-		return
-	}
-	if omega0*dt > 100 {
-		*ch = impulseChannel{}
-		return
+	w2 := omega0 * omega0
+	acc, term := y, y
+	for k := 1; k < 2*morphPulseStages; k++ {
+		var next [2 * morphPulseStages]float64
+		prevX := 0.0
+		for i := range morphPulseStages {
+			x, v := term[2*i], term[2*i+1]
+			next[2*i] = omega0*x + v
+			next[2*i+1] = -w2*x - omega0*v + w2*prevX
+			prevX = x
+		}
+		s := dt / float64(k)
+		for j := range next {
+			term[j] = next[j] * s
+			acc[j] += term[j]
+		}
 	}
 	decay := math.Exp(-omega0 * dt)
-	bd := ch.driveVel + omega0*ch.drive
-	bx := ch.vel + omega0*ch.val
-	w2 := omega0 * omega0
-	t2 := dt * dt
-	u := ch.val + bx*dt + 0.5*w2*ch.drive*t2 + (1.0/6.0)*w2*bd*t2*dt
-	du := bx + w2*ch.drive*dt + 0.5*w2*bd*t2
-	ch.drive = decay * (ch.drive + bd*dt)
-	ch.driveVel = decay * (ch.driveVel - omega0*bd*dt)
-	ch.val = decay * u
-	ch.vel = decay * (du - omega0*u)
+	for j := range acc {
+		acc[j] *= decay
+	}
+	ch.setState(acc)
 }
 
-func (ch *impulseChannel) settled() bool {
-	return math.Abs(ch.val) < morphPxPosEps && math.Abs(ch.vel) < morphPxVelEps &&
-		math.Abs(ch.drive) < morphPxPosEps && math.Abs(ch.driveVel) < morphPxVelEps
-}
-
-func (ch *impulseChannel) settledNorm() bool {
-	return math.Abs(ch.val) < morphNormPosEps && math.Abs(ch.vel) < morphNormVelEps &&
-		math.Abs(ch.drive) < morphNormPosEps && math.Abs(ch.driveVel) < morphNormVelEps
+func (ch *impulseChannel) within(posEps, velEps float64) bool {
+	y := ch.state()
+	for i := range morphPulseStages {
+		if math.Abs(y[2*i]) >= posEps || math.Abs(y[2*i+1]) >= velEps {
+			return false
+		}
+	}
+	return true
 }
 
 // stepSpring 使用解析闭式解推进二阶阻尼弹簧（支持欠阻尼、临界阻尼与过阻尼），
@@ -248,14 +317,17 @@ type popMotion struct {
 	cornerP     springChannel
 	cornerDelay float64
 
-	dipX    impulseChannel
-	dipY    impulseChannel
-	dropTug impulseChannel
+	dipX      impulseChannel
+	dipY      impulseChannel
+	dropTug   impulseChannel
+	dropCatch impulseChannel
 
 	contentReveal springChannel
 	contentBlur   springChannel
 	glyphOpacity  springChannel
 	glyphBlur     springChannel
+	glyphFrom     float64 // 这次展开开始时的图标透明度与面板进度
+	glyphFromP    float64
 	glassAlpha    springChannel
 	hoverAlpha    springChannel
 
@@ -282,6 +354,7 @@ func (e *popMotion) resetToClosed(cfg morphConfig) {
 	e.dipX = impulseChannel{}
 	e.dipY = impulseChannel{}
 	e.dropTug = impulseChannel{}
+	e.dropCatch = impulseChannel{}
 	e.contentReveal = springChannel{}
 	e.contentBlur = springChannel{}
 	e.glyphOpacity = springChannel{val: 1}
@@ -310,6 +383,7 @@ func (e *popMotion) settleOpen(cfg morphConfig) {
 	e.dipX = impulseChannel{}
 	e.dipY = impulseChannel{}
 	e.dropTug = impulseChannel{}
+	e.dropCatch = impulseChannel{}
 	e.contentReveal = springChannel{val: 1}
 	e.contentBlur = springChannel{}
 	if cfg.ExternalTrigger {
@@ -377,10 +451,10 @@ func (e *popMotion) kickOpenImpulses(cfg morphConfig) {
 	absDY := math.Abs(dy)
 	if absDY > 1e-3 {
 		ampY := math.Copysign(min(1.0, absDY/30.0)*23.0+0.124*absDY, dy)
-		e.dipY.impulseTo(ampY, morphDipOmega)
+		e.dipY.impulseTo(ampY, morphOpenDipOmega, 3)
 	}
 	if cfg.ExternalTrigger {
-		e.dropTug.impulseTo(1.0, morphTugOmega)
+		e.dropTug.impulseTo(1.0, morphOpenTugOmega, 3)
 	}
 }
 
@@ -391,13 +465,20 @@ func (e *popMotion) kickCloseImpulses(cfg morphConfig) {
 	dist := math.Hypot(curDX, curDY)
 	if dist > 1e-3 {
 		dipMag := min(0.21*dist, 22.0)
-		e.dipX.impulseTo(dipMag*(curDX/dist), morphDipOmega)
-		e.dipY.impulseTo(dipMag*(curDY/dist), morphDipOmega)
+		e.dipX.impulseTo(dipMag*(curDX/dist), morphCloseDipOmega, 3)
+		e.dipY.impulseTo(dipMag*(curDY/dist), morphCloseDipOmega, 3)
 		if cfg.ExternalTrigger {
-			e.dropTug.impulseTo(-0.75*progress, morphTugOmega)
-		} else {
-			e.dropTug.impulseTo(-1.0*progress, morphTugOmega)
+			e.dropCatch.impulseTo(morphCatchAmp*progress, morphCatchOmega, 3)
 		}
+		e.dropTug.impulseTo(-1.0*progress, morphRecoilOmega, morphRecoilOrder)
+	}
+
+	// 内容 0.1s 淡出并糊到 8px。网页版图标直接跳到 0.2 再回来；这里保持透明度连续，
+	// 改给一记初速，48ms 起与网页版曲线重合。
+	e.contentReveal.vel = min(e.contentReveal.vel, -morphFadeOutKick*e.contentReveal.val)
+	e.contentBlur.vel = max(e.contentBlur.vel, morphFadeOutKick*(morphCloseBlurPx-e.contentBlur.val))
+	if !cfg.ExternalTrigger {
+		e.glyphOpacity.vel = max(e.glyphOpacity.vel, morphGlyphBackKick*(1-e.glyphOpacity.val))
 	}
 }
 
@@ -411,6 +492,7 @@ func (e *popMotion) initOpeningChannels(cfg morphConfig) {
 	e.dipX = impulseChannel{}
 	e.dipY = impulseChannel{}
 	e.dropTug = impulseChannel{}
+	e.dropCatch = impulseChannel{}
 	hovered := cfg.AnchorHovered || e.pendingHover
 	e.pendingHover = false
 	if cfg.ReduceMotion {
@@ -428,9 +510,10 @@ func (e *popMotion) initOpeningChannels(cfg morphConfig) {
 	}
 	e.cornerDelay = morphCornerLagSec
 	e.contentReveal = springChannel{}
-	e.contentBlur = springChannel{val: 4, vel: 20}
+	e.contentBlur = springChannel{val: 4, vel: morphOpenBlurKick}
 	e.glyphOpacity = springChannel{val: 1}
 	e.glyphBlur = springChannel{}
+	e.glyphFrom, e.glyphFromP = 1, 0
 	if cfg.HasGlass {
 		e.glassAlpha = springChannel{val: 1}
 	} else {
@@ -521,6 +604,7 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 			e.dipX = impulseChannel{}
 			e.dipY = impulseChannel{}
 			e.dropTug = impulseChannel{}
+			e.dropCatch = impulseChannel{}
 			e.contentBlur = springChannel{}
 			e.glyphBlur = springChannel{}
 			e.hoverAlpha = springChannel{}
@@ -543,6 +627,7 @@ func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 				} else {
 					e.cornerDelay = 0
 				}
+				e.glyphFrom, e.glyphFromP = e.glyphOpacity.val, e.openP.val
 				e.kickOpenImpulses(cfg)
 			}
 		} else {
@@ -632,8 +717,8 @@ func (e *popMotion) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 	} else {
 		e.cornerDelay = 0
 		damping := morphCloseDamping
-		if e.openP.val < 0.28 && e.openP.vel <= 0 {
-			tail := morphSmoothstep64(0.28, 0.12, e.openP.val)
+		if e.openP.val < morphCloseTailStart && e.openP.vel <= 0 {
+			tail := 1 - morphSmoothstep64(morphCloseTailFull, morphCloseTailStart, e.openP.val)
 			damping = morphCloseDamping + (morphCloseTailDamping-morphCloseDamping)*tail
 		}
 		e.openP.val, e.openP.vel = stepSpring(e.openP.val, e.openP.vel, 0.0, dt, morphCloseStiffness, damping)
@@ -648,44 +733,45 @@ func (e *popMotion) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 		}
 	}
 
-	e.dipX.step(dt, morphDipOmega)
-	e.dipY.step(dt, morphDipOmega)
-	e.dropTug.step(dt, morphTugOmega)
+	e.dipX.step(dt)
+	e.dipY.step(dt)
+	e.dropTug.step(dt)
+	e.dropCatch.step(dt)
 
 	if e.targetOpen {
-		e.contentReveal.val, e.contentReveal.vel = stepSpring(e.contentReveal.val, e.contentReveal.vel, 1.0, dt, 360.0, 0.95)
-		e.contentBlur.val, e.contentBlur.vel = stepSpring(e.contentBlur.val, e.contentBlur.vel, 0.0, dt, 280.0, 1.0)
+		// 网页版内容透明度就是面板进度：与主弹簧同参，从任意中途状态续上。
+		e.contentReveal.val, e.contentReveal.vel = stepSpring(e.contentReveal.val, e.contentReveal.vel, 1.0, dt, morphOpenStiffness, morphOpenDamping)
+		e.contentBlur.val, e.contentBlur.vel = stepSpring(e.contentBlur.val, e.contentBlur.vel, 0.0, dt, morphOpenBlurStiffness, 1.0)
 	} else {
-		e.contentReveal.val, e.contentReveal.vel = stepSpring(e.contentReveal.val, e.contentReveal.vel, 0.0, dt, 1400.0, 1.0)
+		e.contentReveal.val, e.contentReveal.vel = stepSpring(e.contentReveal.val, e.contentReveal.vel, 0.0, dt, morphFadeOutStiffness, 1.0)
 		blurTarget := 0.0
 		if e.contentReveal.val > 0.02 {
-			blurTarget = 8.0
+			blurTarget = morphCloseBlurPx
 		}
-		e.contentBlur.val, e.contentBlur.vel = stepSpring(e.contentBlur.val, e.contentBlur.vel, blurTarget, dt, 1200.0, 1.0)
+		e.contentBlur.val, e.contentBlur.vel = stepSpring(e.contentBlur.val, e.contentBlur.vel, blurTarget, dt, morphFadeOutStiffness, 1.0)
 	}
 
 	if cfg.ExternalTrigger {
 		e.glyphOpacity.val, e.glyphOpacity.vel = stepSpring(e.glyphOpacity.val, e.glyphOpacity.vel, 1.0, dt, 600.0, 1.0)
 		e.glyphBlur.val, e.glyphBlur.vel = stepSpring(e.glyphBlur.val, e.glyphBlur.vel, 0.0, dt, 600.0, 1.0)
 	} else if e.targetOpen {
-		e.glyphOpacity.val, e.glyphOpacity.vel = stepSpring(e.glyphOpacity.val, e.glyphOpacity.vel, 0.0, dt, 1600.0, 1.0)
-		gBlurTarget := 0.0
-		if e.glyphOpacity.val > 0.02 {
-			gBlurTarget = 4.0
-		}
-		e.glyphBlur.val, e.glyphBlur.vel = stepSpring(e.glyphBlur.val, e.glyphBlur.vel, gBlurTarget, dt, 1200.0, 1.0)
+		// 网页版图标随面板进度线性淡出、同时糊开；从开始展开时的进度与透明度起算，打断后从当前值接上。
+		fade := morphClamp01_64((e.openP.val - e.glyphFromP) / morphGlyphFadeEndP)
+		e.glyphOpacity = springChannel{val: e.glyphFrom * (1 - fade)}
+		e.glyphBlur.val = max(e.glyphBlur.val*(1-fade), morphGlyphBlurPx*fade)
+		e.glyphBlur.vel = 0
 	} else {
-		e.glyphOpacity.val, e.glyphOpacity.vel = stepSpring(e.glyphOpacity.val, e.glyphOpacity.vel, 1.0, dt, 220.0, 0.95)
+		e.glyphOpacity.val, e.glyphOpacity.vel = stepSpring(e.glyphOpacity.val, e.glyphOpacity.vel, 1.0, dt, morphGlyphBackStiffness, 1.0)
 		e.glyphBlur.val, e.glyphBlur.vel = stepSpring(e.glyphBlur.val, e.glyphBlur.vel, 0.0, dt, 400.0, 1.0)
 	}
 
 	glassTarget := 1.0
-	if !cfg.HasGlass && !e.targetOpen && e.openP.val <= 0.35 {
+	if !cfg.HasGlass && !e.targetOpen && e.openP.val <= morphBareAbsorbP {
 		glassTarget = 0.0
 	}
-	glassStiff := 1225.0
+	glassStiff := morphBareFadeInStiffness
 	if glassTarget == 0 {
-		glassStiff = 600.0
+		glassStiff = morphBareAbsorbStiffness
 	}
 	e.glassAlpha.val, e.glassAlpha.vel = stepSpring(e.glassAlpha.val, e.glassAlpha.vel, glassTarget, dt, glassStiff, 1.0)
 
@@ -721,15 +807,18 @@ func (e *popMotion) checkConverged(cfg morphConfig) bool {
 		}
 	}
 
+	// 图标淡没了之后它的模糊看不见，不必等它归零。
+	glyphBlurDone := glyphTarget == 0 || springNear(e.glyphBlur, 0.0, morphPxPosEps, morphPxVelEps)
 	if !springNear(e.openP, targetP, morphNormPosEps, morphNormVelEps) ||
 		!springNear(e.cornerP, targetP, morphNormPosEps, morphNormVelEps) ||
-		!e.dipX.settled() || !e.dipY.settled() || !e.dropTug.settledNorm() ||
-		!springNear(e.contentReveal, targetP, morphNormPosEps, morphNormVelEps) ||
+		!e.dipX.within(morphPxPosEps, morphPxVelEps) || !e.dipY.within(morphPxPosEps, morphPxVelEps) ||
+		!e.dropTug.within(morphTugPosEps, morphTugVelEps) || !e.dropCatch.within(morphTugPosEps, morphTugVelEps) ||
+		!springNear(e.contentReveal, targetP, morphAlphaPosEps, morphAlphaVelEps) ||
 		!springNear(e.contentBlur, 0.0, morphPxPosEps, morphPxVelEps) ||
-		!springNear(e.glyphOpacity, glyphTarget, morphNormPosEps, morphNormVelEps) ||
-		!springNear(e.glyphBlur, 0.0, morphPxPosEps, morphPxVelEps) ||
-		!springNear(e.glassAlpha, glassTarget, morphNormPosEps, morphNormVelEps) ||
-		!springNear(e.hoverAlpha, hoverTarget, morphNormPosEps, morphNormVelEps) {
+		!springNear(e.glyphOpacity, glyphTarget, morphAlphaPosEps, morphAlphaVelEps) ||
+		!glyphBlurDone ||
+		!springNear(e.glassAlpha, glassTarget, morphAlphaPosEps, morphAlphaVelEps) ||
+		!springNear(e.hoverAlpha, hoverTarget, morphAlphaPosEps, morphAlphaVelEps) {
 		return false
 	}
 
@@ -833,7 +922,7 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 	cP := max(float32(0), float32(e.cornerP.val))
 	dipX := float32(e.dipX.val)
 	dipY := float32(e.dipY.val)
-	tug := float32(e.dropTug.val)
+	tug := float32(e.dropTug.val + e.dropCatch.val)
 
 	anchorShortest := min(anchorW, anchorH)
 	anchorLongest := max(anchorW, anchorH)

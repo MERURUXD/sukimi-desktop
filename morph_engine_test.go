@@ -26,7 +26,7 @@ func TestMorphSpringAnalyticalAndLargeStep(t *testing.T) {
 		{"欠阻尼展开", morphOpenStiffness, morphOpenDamping},
 		{"欠阻尼收起", morphCloseStiffness, morphCloseDamping},
 		{"临界阻尼跟踪", morphTrackStiffness, morphTrackDamping},
-		{"过阻尼收尾", morphCloseStiffness, morphCloseTailDamping},
+		{"收尾加阻尼", morphCloseStiffness, morphCloseTailDamping},
 	}
 
 	for _, tc := range cases {
@@ -57,20 +57,54 @@ func TestMorphSpringAnalyticalAndLargeStep(t *testing.T) {
 		}
 	}
 
-	// 验证二阶脉冲通道：初速为 0、在 3/omega 精确达峰且满足半群律
-	var pulse impulseChannel
-	pulse.impulseTo(25.0, morphDipOmega)
-	peakT := 3.0 / morphDipOmega
-	pulse.step(peakT, morphDipOmega)
-	if !approx64(pulse.val, 25.0, 1e-9) || !approx64(pulse.vel, 0, 1e-7) {
-		t.Fatalf("脉冲通道达峰误差：val=%v vel=%v", pulse.val, pulse.vel)
+	// 脉冲通道：三阶、五阶包络都初速为 0、在 order/ω 精确达峰（与闭式包络逐点一致）且满足半群律
+	for _, order := range []int{3, 5} {
+		omega := float64(order) / 0.09
+		var pulse impulseChannel
+		pulse.impulseTo(25.0, omega, order)
+		peakT := float64(order) / omega
+		for _, frac := range []float64{0.3, 0.7, 1.6} {
+			var at impulseChannel
+			at.impulseTo(25.0, omega, order)
+			at.step(peakT * frac)
+			want := 25 * math.Pow(frac, float64(order)) * math.Exp(float64(order)*(1-frac))
+			if !approx64(at.val, want, 1e-9) {
+				t.Fatalf("%d 阶包络在 %.1f 倍峰值时刻处 %v，应为 %v", order, frac, at.val, want)
+			}
+		}
+		pulse.step(peakT)
+		if !approx64(pulse.val, 25.0, 1e-9) || !approx64(pulse.vel, 0, 1e-7) {
+			t.Fatalf("%d 阶脉冲达峰误差：val=%v vel=%v", order, pulse.val, pulse.vel)
+		}
+		var split impulseChannel
+		split.impulseTo(25.0, omega, order)
+		split.step(0.037)
+		split.step(peakT - 0.037)
+		if !approx64(split.val, pulse.val, 1e-10) || !approx64(split.vel, pulse.vel, 1e-8) {
+			t.Fatalf("%d 阶脉冲半群律不一致：split=(%v,%v) single=(%v,%v)", order, split.val, split.vel, pulse.val, pulse.vel)
+		}
 	}
-	var split impulseChannel
-	split.impulseTo(25.0, morphDipOmega)
-	split.step(0.037, morphDipOmega)
-	split.step(peakT-0.037, morphDipOmega)
-	if !approx64(split.val, pulse.val, 1e-11) || !approx64(split.vel, pulse.vel, 1e-10) {
-		t.Fatalf("脉冲通道半群律不一致：split=(%v,%v) single=(%v,%v)", split.val, split.vel, pulse.val, pulse.vel)
+
+	// 三阶脉冲未散时以另一个 ω 补一记反向五阶冲量：位置与速度不跳，之后按新 ω 衰减干净
+	var swap impulseChannel
+	swap.impulseTo(1.0, morphOpenTugOmega, 3)
+	swap.step(0.04)
+	val, vel := swap.val, swap.vel
+	swap.impulseTo(-1.0, morphRecoilOmega, morphRecoilOrder)
+	if swap.val != val || swap.vel != vel {
+		t.Fatalf("换 ω 加冲量时状态跳变：(%v,%v) -> (%v,%v)", val, vel, swap.val, swap.vel)
+	}
+	// 新冲量打在最上一级，输出级要过五阶才感到它：头 4ms 与不补冲量的参照几乎重合
+	ref := swap
+	ref.up = [4]float64{0, 0, ref.up[2], ref.up[3]}
+	swap.step(0.004)
+	ref.step(0.004)
+	if math.Abs(swap.val-ref.val) > 1e-3 {
+		t.Fatalf("补冲量后首个 4ms 偏离参照过多：%v vs %v", swap.val, ref.val)
+	}
+	swap.step(1.5)
+	if !swap.within(morphNormPosEps, morphNormVelEps) {
+		t.Fatalf("换 ω 后 1.5s 仍未衰减干净：%+v", swap)
 	}
 }
 

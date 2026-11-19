@@ -406,9 +406,13 @@ func TestPopMorphReaderExternalTriggerPinch(t *testing.T) {
 	if r.chMotion.lastFrame.Merge <= 0.5 {
 		t.Fatalf("外部触发器 48ms 应处于液桥阶段，实际 Merge=%v", r.chMotion.lastFrame.Merge)
 	}
-	if colorGap(bridgeImg.RGBAAt(gapX, gapY), closedImg.RGBAAt(gapX, gapY)) < 4 {
-		t.Errorf("外部触发器桥接期间隙未形成液桥：closed=%v bridge=%v",
-			closedImg.RGBAAt(gapX, gapY), bridgeImg.RGBAAt(gapX, gapY))
+	// 平底上玻璃内部与背景几乎同色，只有边缘看得出；沿按钮下方竖向扫一段，找到玻璃边即算液桥已伸过间隙。
+	maxGap := 0
+	for y := int(btn.Y + btn.H + 2); y <= int(btn.Y+btn.H+24); y++ {
+		maxGap = max(maxGap, colorGap(bridgeImg.RGBAAt(gapX, y), closedImg.RGBAAt(gapX, y)))
+	}
+	if maxGap < 4 {
+		t.Errorf("外部触发器桥接期按钮下方未出现液桥：最大色差 %d", maxGap)
 	}
 
 	// 推进至掐断完成并停稳
