@@ -472,18 +472,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 		navGlass(panel.Width(420).Padding(22, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).TrackingUnbindService(name))
 		ui.Text(c, locales.In(c.Locale()).TrackingConfirmUnbind(name)).FontSize(fontTitle).Bold().Margin(0, 10).Wrap()
 		if tk.SupportsTrackDeletion {
-			del := conf.deleteRemote
-			box := ui.CheckboxBase(c.Key("del-remote"), &del).Label(locales.In(c.Locale()).TrackingDeleteRemote(name)).Height(44).Padding(0, 10).Gap(10).
-				Radius(rowR).AlignItems(ui.Center).Margin(12, 0, 0, 0)
-			box.Children(func() {
-				b := ui.Box(c).Size(20, 20).Radius(4).Center().Shrink(0)
-				if conf.deleteRemote {
-					b.Background(t.Text).TextColor(t.Background).Children(func() { ui.Icon(c, iconCheck).Size(12, 12) })
-				} else {
-					b.Border(1.5, t.TextMuted)
-				}
-				ui.Text(c, locales.In(c.Locale()).TrackingDeleteRemote(name)).FontSize(fontBody)
-			})
+			box := checkRow(c, "del-remote", locales.In(c.Locale()).TrackingDeleteRemote(name), "", conf.deleteRemote, false, nil).Margin(12, 0, 0, 0)
 			box.OnClick(func() {
 				if conf.deleteRemote {
 					a.askUnbindTrack(d.m.id, conf.recordID)

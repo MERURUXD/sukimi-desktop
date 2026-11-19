@@ -103,19 +103,7 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 		}
 	}
 	want := !k.inAll
-	row := ui.CheckboxBase(c.Key("cat-"+strconv.Itoa(k.id)), &k.inAll).Label(k.name).Height(44).Padding(0, 10).Gap(12).
-		Radius(rowR).AlignItems(ui.Center).Disabled(a.libraryWriting)
-	if row.Hovered() {
-		row.Background(fillColor(t))
-	}
-	row.Children(func() {
-		box := ui.Box(c).Size(20, 20).Radius(4).Center().Shrink(0)
-		if k.inAll {
-			box.Background(t.Text).TextColor(t.Background).Children(func() { ui.Icon(c, iconCheck).Size(12, 12) })
-		} else {
-			box.Border(1.5, t.TextMuted)
-		}
-		ui.Text(c, k.name).FontSize(fontBody).FontWeight(500).Grow(1).MinWidth(0).SingleLine()
+	row := checkRow(c, "cat-"+strconv.Itoa(k.id), k.name, "", k.inAll, a.libraryWriting, func() {
 		if busy {
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
@@ -123,6 +111,6 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 			ui.Text(c, m.LibraryAlreadyInCategories(some)).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 		}
 	})
-	// 勾选框自己会翻 inAll，那是这一帧的副本；真正的变化等服务端回来
+	// 真正的变化等服务端回来
 	row.OnClick(func() { a.changeLibraryCategory(sh.ids, k.id, want) })
 }

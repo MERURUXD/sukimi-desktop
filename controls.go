@@ -87,6 +87,38 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 	})
 }
 
+// 表单与对话框里的勾选框行：整行可点，悬停铺底。勾选框自己翻的是副本 v，调用方按 Clicked 改真值（写服务端的等回来再变）。
+// hint 写在名称下面；extra 画在行尾。
+func checkRow(c *ui.Context, key, label, hint string, on, off bool, extra func()) ui.Element {
+	t := c.Theme()
+	v := on
+	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
+		Radius(rowR).AlignItems(ui.Center).Disabled(off)
+	if !off && row.Hovered() {
+		row.Background(fillColor(t))
+	}
+	if hint != "" {
+		row.Padding(8, 10)
+	}
+	return row.Children(func() {
+		box := ui.Box(c).Size(20, 20).Radius(4).Center().Shrink(0)
+		if on {
+			box.Background(t.Text).TextColor(t.Background).Children(func() { ui.Icon(c, iconCheck).Size(12, 12) })
+		} else {
+			box.Border(1.5, t.TextMuted)
+		}
+		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+			ui.Text(c, label).FontSize(fontBody).FontWeight(500).Wrap()
+			if hint != "" {
+				settingHint(c, hint)
+			}
+		})
+		if extra != nil {
+			extra()
+		}
+	})
+}
+
 func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 	return glassButton(ui.ButtonBase(c).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), c.Theme(), false).
 		Children(func() {
