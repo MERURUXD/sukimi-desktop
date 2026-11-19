@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -12,7 +13,7 @@ import (
 
 // liquid 材质参考 lumno（kubai087/glasswork，MIT，许可证见第三方清单），去掉了边缘光；
 // 无法从着色器回读结果来动态切字色，故字色随主题固定，在着色器内按背后亮度保底 4.5:1 对比度。
-// 须与变形粘连玻璃（googlass.go）共用同一着色器与参数，避免切换跳变。
+// 须与形变材质（morph_material.go）共用同一着色器与参数，避免切换跳变。
 type liquid struct {
 	tint        ui.Color
 	interactive bool
@@ -59,15 +60,16 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	case style == glassSolid || p.Preferences().ReduceTransparency:
 		paintSolid(p, box, radii, g.interactive, g.tint)
 	case style == glassMygo:
-		// 不传 Interactive：按下外扩上面已做；悬停高亮边随之没有
-		glass.Glass{Tint: g.tint}.PaintMaterial(p, box, radii)
+		paintStandardGlassSingle(p, box, radii, g.hover, g.tint)
 	case !p.Accelerated() && !glassShaderOnCPU:
 		paintGlassCheap(p, box, radii, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
 	default:
 		// 外侧暗线画在盒子外 0.5 DIP，着色器区域外扩 glassPad
 		area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
 		shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
-		paintGlass(p, area, glassShape{platter: shape, radii: radii}, glassLookFor(p.Theme().Dark, style), g.hover, g.tint)
+		paintLiquidGlass(p, area, glassShape{
+			platter: shape, radii: radii, platterTint: g.tint, alpha: 1, frost: style == glassFrost,
+		}, glassLookFor(p.Theme().Dark, style), g.hover)
 	}
 }
 
@@ -82,22 +84,54 @@ func (g liquid) String() string {
 	return s
 }
 
-// 实底面板同首页卡片，比页面亮一档；按钮再叠一层分段控件的灰，放在页面上和实底条上都分得开，且始终不透明。
-func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color) {
-	t := p.Theme()
-	p.FillRadii(box, radii, homeCardColor(t))
+// compositeOpaque 按 mygo 栅格混合舍入把半透明前景色叠到不透明底色上，保持 Alpha=255。
+func compositeOpaque(bg, fg ui.Color) ui.Color {
+	if fg.A == 0 {
+		return bg
+	}
+	if fg.A == 255 {
+		return fg
+	}
+	out := bg.Mix(fg, float32(fg.A)/255)
+	out.A = 255
+	return out
+}
+
+// solidSurfaceColor 计算实底面板或按钮叠完 fillColor 与选中染灰后的最终不透明实色。
+// 面板同首页卡片比页面亮一档；按钮再叠一层分段控件的灰，放在页面和实底条上都分得开。
+func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color) ui.Color {
+	c := homeCardColor(t)
 	if interactive {
-		p.FillRadii(box, radii, fillColor(t))
+		c = compositeOpaque(c, fillColor(t))
 	}
 	if tint.A > 0 {
-		p.FillRadii(box, radii, tint)
+		c = compositeOpaque(c, tint)
+	}
+	return c
+}
+
+func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color) {
+	t := p.Theme()
+	p.FillRadii(box, radii, solidSurfaceColor(t, interactive, tint))
+	if p.Preferences().HighContrast {
+		p.Stroke(box, t.Border, max(radii[0], radii[1], radii[2], radii[3]), 1)
 	}
 }
 
 const glassPad = 1
 
-// 测试开关：无 GPU 时 glassShader 在 CPU 上逐像素解释执行且多次采样背景、帧耗极高，平时走 paintGlassCheap。
+// 测试开关：无 GPU 时着色器在 CPU 上逐像素解释执行、帧耗较高，平时走快速降级路径。
 var glassShaderOnCPU = false
+
+// tintPremulOrEffect 计算玻璃选中染灰的直通 RGBA，按 0.88*(1+0.1*hover) 调节透明度。
+func glassTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
+	if c.A == 0 {
+		return [4]float32{}
+	}
+	out, _ := p.EffectColor(c)
+	out[3] = min(out[3]*0.88*(1+0.1*hover), 1)
+	return out
+}
 
 // 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
 func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on ui.Color) {
@@ -107,8 +141,8 @@ func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, 
 	a1 := l.Dense
 	tint := [4]float32{l.Tint * a1, l.Tint * a1, l.Tint * a1, a1}
 	if on.A > 0 {
-		c, _ := p.EffectColor(on)
-		a2 := min(c[3]*0.88*(1+0.1*hover), 1)
+		c := glassTintRGBA(p, on, hover)
+		a2 := c[3]
 		for i := range 3 {
 			tint[i] = tint[i]*(1-a2) + c[i]*a2
 		}
@@ -232,14 +266,31 @@ func (l glassLook) rimFor(side float32) float32 {
 }
 
 type glassShape struct {
-	platter    ui.Rect
-	radii      [4]float32 // 左上、右上、右下、左下
-	drop       ui.Rect
-	dropRadius float32
-	merge      float32
+	platter     ui.Rect
+	radii       [4]float32 // 左上、右上、右下、左下
+	drop        ui.Rect
+	dropRadius  float32
+	merge       float32
+	platterTint ui.Color
+	dropTint    ui.Color
+	styleMix    float32
+	alpha       float32
+	frost       bool
 }
 
+// paintGlass 兼容旧调用方（googlass.go），透传至零分配的 paintLiquidGlass。
 func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32, on ui.Color) {
+	sh.platterTint = on
+	sh.alpha = 1
+	sh.frost = glassStyleNow == glassFrost
+	paintLiquidGlass(p, area, sh, l, hover)
+}
+
+func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {
+	alpha := min(max(sh.alpha, 0), 1)
+	if area.W <= 0 || area.H <= 0 || sh.platter.W <= 0 || sh.platter.H <= 0 || alpha <= 0.001 {
+		return
+	}
 	hairK := 1 + 0.5*hover
 	bri := l.Bri + 0.02*hover
 	hair := l.Hair
@@ -248,45 +299,56 @@ func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover f
 	}
 	// 取样框取 platter 与 drop 的并集：初开时按按钮取样，开好后水滴沉入面板则与面板一致
 	sample := sh.platter
-	if sh.drop.W > 0 && sh.drop.H > 0 {
+	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
+	if hasDrop {
 		x0, y0 := min(sample.X, sh.drop.X), min(sample.Y, sh.drop.Y)
 		x1, y1 := max(sample.X+sample.W, sh.drop.X+sh.drop.W), max(sample.Y+sample.H, sh.drop.Y+sh.drop.H)
 		sample = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 	}
 	rim := l.rimFor(min(sample.W, sample.H))
-	var onTint [4]float32
-	if on.A > 0 {
-		c, _ := p.EffectColor(on)
-		onTint = c
-		onTint[3] = min(onTint[3]*0.88*(1+0.1*hover), 1)
+	plHover := hover
+	if hasDrop {
+		plHover = 0
 	}
-	rect := func(r ui.Rect) []float32 { return []float32{r.X, r.Y, r.W, r.H} }
+	plTint := glassTintRGBA(p, sh.platterTint, plHover)
+	drTint := glassTintRGBA(p, sh.dropTint, hover)
+	ink := inkTarget(l.ink)
+
+	v := glassValuesPool.Get().(*shader.Values)
+	fillLiquidGlassValues(v, sh, l, sample, rim, hair, hairK, bri, ink, plTint, drTint, alpha)
 	glassShader.Draw(p, area, shader.Options{
-		Uniforms: map[string]any{
-			"Platter":      rect(sh.platter),
-			"PlatterRadii": sh.radii[:],
-			"Drop":         rect(sh.drop),
-			"DropRadius":   sh.dropRadius,
-			"Merge":        sh.merge,
-			"Sample":       rect(sample),
-			"Rim":          rim,
-			"Shift":        l.Edge * rim,
-			"Power":        float32(lensPower),
-			"Dispersion":   l.Dispersion,
-			"Tone":         []float32{l.Sat, 1, bri},
-			"Tint":         []float32{l.Tint, l.Tint, l.Tint},
-			"TintLevel":    l.Tint,
-			"Density":      []float32{l.Thin, l.Dense},
-			"Ink":          inkTarget(l.ink),
-			"Lines":        []float32{min(hair*hairK, 1), l.outline},
-			"OnTint":       onTint[:],
-		},
+		Values:       v,
 		BackdropBlur: l.Blur,
 	})
+	glassValuesPool.Put(v)
+}
+
+func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, sample ui.Rect, rim, hair, hairK, bri float32, ink [2]float32, plTint, drTint [4]float32, alpha float32) {
+	v.Vec4(uGlassPlatter, sh.platter.X, sh.platter.Y, sh.platter.W, sh.platter.H).
+		Vec4(uGlassPlatterRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
+		Vec4(uGlassDrop, sh.drop.X, sh.drop.Y, sh.drop.W, sh.drop.H).
+		Float(uGlassDropRadius, sh.dropRadius).
+		Float(uGlassMerge, sh.merge).
+		Vec4(uGlassSample, sample.X, sample.Y, sample.W, sample.H).
+		Float(uGlassRim, rim).
+		Float(uGlassShift, l.Edge*rim).
+		Float(uGlassPower, lensPower).
+		Float(uGlassDispersion, l.Dispersion).
+		Vec3(uGlassTone, l.Sat, 1, bri).
+		Vec3(uGlassTint, l.Tint, l.Tint, l.Tint).
+		Float(uGlassTintLevel, l.Tint).
+		Vec2(uGlassDensity, l.Thin, l.Dense).
+		Vec2(uGlassInk, ink[0], ink[1]).
+		Vec2(uGlassLines, min(hair*hairK, 1), l.outline).
+		Vec4(uGlassPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
+		Vec4(uGlassDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
+		Float(uGlassStyleMix, min(max(sh.styleMix, 0), 1)).
+		Float(uGlassAlpha, alpha).
+		Bool(uGlassFrostMode, sh.frost)
 }
 
 // 解析满足 4.5:1 对比度的目标灰度阈值，返回 [阈值灰度, 是否浅色字]。
-func inkTarget(ink [3]float32) []float32 {
+func inkTarget(ink [3]float32) [2]float32 {
 	channel := func(v float32) float64 {
 		c := float64(v) / 255
 		if c <= 0.03928 {
@@ -308,9 +370,9 @@ func inkTarget(ink [3]float32) []float32 {
 		g = 1.055*math.Pow(lg, 1/2.4) - 0.055
 	}
 	if light {
-		return []float32{float32(g), 1}
+		return [2]float32{float32(g), 1}
 	}
-	return []float32{float32(g), 0}
+	return [2]float32{float32(g), 0}
 }
 
 var glassShader = shader.MustCompile(`package main
@@ -331,7 +393,11 @@ var TintLevel float
 var Density vec2
 var Ink vec2
 var Lines vec2
-var OnTint vec4
+var PlatterTint vec4
+var DropTint vec4
+var StyleMix float
+var Alpha float
+var FrostMode bool
 
 func cornerRadius(q vec2, r vec4) float {
 	if q.x < 0.0 {
@@ -346,35 +412,60 @@ func cornerRadius(q vec2, r vec4) float {
 	return r.z
 }
 
-func sdBox(p vec2, r vec4, rad float) float {
-	h := r.zw / 2
+// sdBoxGrad 返回 vec3(有向距离, 外法线x, 外法线y)，解析求导消除有限差分噪点与多点采样。
+func sdBoxGrad(p vec2, r vec4, rad float) vec3 {
+	h := r.zw * 0.5
 	rd := min(rad, min(h.x, h.y))
-	q := abs(p-r.xy-h) - (h - vec2(rd, rd))
-	return length(max(q, vec2(0, 0))) + min(max(q.x, q.y), 0.0) - rd
-}
-
-func sdPlatter(p vec2) float {
-	return sdBox(p, Platter, cornerRadius(p-Platter.xy-Platter.zw/2, PlatterRadii))
-}
-
-func smin(a float, b float, k float) float {
-	if k <= 0.0 {
-		return min(a, b)
+	rel := p - r.xy - h
+	sx := 1.0
+	if rel.x < 0.0 {
+		sx = -1.0
 	}
-	h := clamp(0.5+0.5*(b-a)/k, 0.0, 1.0)
-	return mix(b, a, h) - k*h*(1.0-h)
+	sy := 1.0
+	if rel.y < 0.0 {
+		sy = -1.0
+	}
+	q := abs(rel) - (h - vec2(rd, rd))
+	m := max(q, vec2(0.0, 0.0))
+	outside := length(m)
+	dist := outside + min(max(q.x, q.y), 0.0) - rd
+	nx := 0.0
+	ny := 0.0
+	if outside > 0.00001 {
+		nx = sx * m.x / outside
+		ny = sy * m.y / outside
+	} else if q.x > q.y {
+		nx = sx
+	} else if q.y > q.x {
+		ny = sy
+	} else {
+		nx = sx * 0.70710678
+		ny = sy * 0.70710678
+	}
+	return vec3(dist, nx, ny)
 }
 
 func hasDrop() bool {
 	return Drop.z > 0.0 && Drop.w > 0.0
 }
 
-func field(p vec2) float {
-	a := sdPlatter(p)
+// fieldInfo 返回 vec4(距离, 解析梯度x, 解析梯度y, smin混合权重h)。
+func fieldInfo(p vec2) vec4 {
+	a := sdBoxGrad(p, Platter, cornerRadius(p-Platter.xy-Platter.zw*0.5, PlatterRadii))
 	if !hasDrop() {
-		return a
+		return vec4(a.x, a.y, a.z, 1.0)
 	}
-	return smin(a, sdBox(p, Drop, DropRadius), Merge)
+	b := sdBoxGrad(p, Drop, DropRadius)
+	if Merge <= 0.001 {
+		if a.x <= b.x {
+			return vec4(a.x, a.y, a.z, 1.0)
+		}
+		return vec4(b.x, b.y, b.z, 0.0)
+	}
+	h := clamp(0.5+0.5*(b.x-a.x)/Merge, 0.0, 1.0)
+	d := mix(b.x, a.x, h) - Merge*h*(1.0-h)
+	n := mix(b.yz, a.yz, h)
+	return vec4(d, n.x, n.y, h)
 }
 
 // 圆角折射照 lumno 的 lens.js：透镜带里的等深线是外轮廓往里收的圆角，深度 d（0 外沿到 1 带的内沿）处
@@ -384,7 +475,7 @@ func contourR(d float, r float, b float) float {
 	if r >= b {
 		return r - d*b
 	}
-	return (1 - d) * (r + (b-r)*d*(2-d))
+	return (1.0 - d) * (r + (b-r)*d*(2.0-d))
 }
 
 // 判断拐角局部坐标 (x,y) 是否在深度 d 的等深线内
@@ -403,16 +494,16 @@ func within(x float, y float, d float, r float, b float) bool {
 
 // 返回 (bend.xy, strength)
 func cornerBend(x float, y float, r float, b float) vec3 {
-	if within(x, y, 1, r, b) {
-		return vec3(0)
+	if within(x, y, 1.0, r, b) {
+		return vec3(0.0, 0.0, 0.0)
 	}
 	depth := 0.0
-	if within(x, y, 0, r, b) {
+	if within(x, y, 0.0, r, b) {
 		// 14 次二分精度已小于 1 像素
 		lo := 0.0
 		hi := 1.0
 		for i := 0; i < 14; i++ {
-			mid := (lo + hi) / 2
+			mid := (lo + hi) * 0.5
 			if within(x, y, mid, r, b) {
 				lo = mid
 			} else {
@@ -421,47 +512,70 @@ func cornerBend(x float, y float, r float, b float) vec3 {
 		}
 		depth = lo
 	}
-	s := pow(1-depth, Power)
+	s := pow(max(1.0-depth, 0.00001), Power)
 	cr := contourR(depth, r, b)
 	cn := depth*b + cr
-	if x < cn && y < cn && cr > 0 {
+	if x < cn && y < cn && cr > 0.0 {
 		v := vec2(cn-x, cn-y)
 		l := length(v)
-		if l > 0 {
+		if l > 0.0 {
 			return vec3(v/l*s, s)
 		}
 	}
 	if x < y {
-		return vec3(s, 0, s)
+		return vec3(s, 0.0, s)
 	}
-	return vec3(0, s, s)
+	return vec3(0.0, s, s)
 }
 
-// 仅面板区域用圆角等深线折射，与水滴粘连处改用场梯度以免接缝。
-func lensAt(p vec2, t float) vec2 {
-	if Rim <= 0 {
-		return vec2(0)
+func rectBend(p vec2, r vec4, rad float) vec2 {
+	half := r.zw * 0.5
+	q := p - r.xy - half
+	sx := 1.0
+	if q.x < 0.0 {
+		sx = -1.0
 	}
-	alone := !hasDrop() || sdBox(p, Drop, DropRadius)-sdPlatter(p) > Merge
-	if alone {
-		h := Platter.zw / 2
-		q := p - Platter.xy - h
-		r := min(cornerRadius(q, PlatterRadii), min(h.x, h.y))
-		b := min(Rim, min(h.x, h.y))
-		local := max(h-abs(q), vec2(0))
-		bend := cornerBend(local.x, local.y, r, b)
-		return -sign(q) * bend.xy * Shift
+	sy := 1.0
+	if q.y < 0.0 {
+		sy = -1.0
 	}
-	if t >= Rim {
-		return vec2(0)
+	rd := min(rad, min(half.x, half.y))
+	b := min(Rim, min(half.x, half.y))
+	local := max(half-abs(q), vec2(0.0, 0.0))
+	bend := cornerBend(local.x, local.y, rd, b)
+	return -vec2(sx, sy) * bend.xy * Shift
+}
+
+// 纯块区用精确 cornerBend，液桥颈部随 wNeck 平滑过渡到解析 smin 梯度折射，消除接缝。
+func lensAt(p vec2, info vec4) vec2 {
+	if Rim <= 0.0 {
+		return vec2(0.0, 0.0)
 	}
-	e := 1.0 / pixelScale()
-	n := vec2(field(p+vec2(e, 0))-field(p-vec2(e, 0)), field(p+vec2(0, e))-field(p-vec2(0, e)))
-	l := length(n)
-	if l < 0.00001 {
-		return vec2(0)
+	if !hasDrop() || Merge <= 0.001 {
+		if info.w >= 0.5 {
+			return rectBend(p, Platter, cornerRadius(p-Platter.xy-Platter.zw*0.5, PlatterRadii))
+		}
+		return rectBend(p, Drop, DropRadius)
 	}
-	return -n / l * Shift * pow(1.0-t/Rim, Power)
+	h := info.w
+	wNeck := smoothstep(0.0, 1.0, 4.0*h*(1.0-h))
+	pureBend := vec2(0.0, 0.0)
+	if wNeck < 0.9999 {
+		if h >= 0.5 {
+			pureBend = rectBend(p, Platter, cornerRadius(p-Platter.xy-Platter.zw*0.5, PlatterRadii))
+		} else {
+			pureBend = rectBend(p, Drop, DropRadius)
+		}
+	}
+	gradBend := vec2(0.0, 0.0)
+	t := max(-info.x, 0.0)
+	if wNeck > 0.0001 && t < Rim {
+		l := length(info.yz)
+		if l >= 0.00001 {
+			gradBend = -info.yz / l * Shift * pow(max(1.0-t/Rim, 0.00001), Power)
+		}
+	}
+	return mix(pureBend, gradBend, wNeck)
 }
 
 func luma(c vec3) float {
@@ -473,18 +587,24 @@ func chroma(c vec3) float {
 }
 
 // 采样背后 5×3 点并剔除最暗/最亮各两点求截尾均值（lumno adapt.js），返回 (density, keep, need)。
+// 磨砂模式（Blur=12 已 4x 降采样）用 15 点单采替代 60 点四角超采样。
 func adapt() vec3 {
-	sum := vec3(0)
-	lo0 := vec4(0, 0, 0, 2)
-	lo1 := vec4(0, 0, 0, 2)
-	hi0 := vec4(0, 0, 0, -1)
-	hi1 := vec4(0, 0, 0, -1)
+	sum := vec3(0.0, 0.0, 0.0)
+	lo0 := vec4(0.0, 0.0, 0.0, 2.0)
+	lo1 := vec4(0.0, 0.0, 0.0, 2.0)
+	hi0 := vec4(0.0, 0.0, 0.0, -1.0)
+	hi1 := vec4(0.0, 0.0, 0.0, -1.0)
 	for j := 0; j < 3; j++ {
 		for i := 0; i < 5; i++ {
 			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
-			// lumno 采样缩至 1/8 的壁纸，此处背景仅模糊 2px，故每点再取四角平均以免封面细节误判为高花纹度
-			c := (backdropSample(at+vec2(-3, -3)).rgb + backdropSample(at+vec2(3, -3)).rgb +
-				backdropSample(at+vec2(-3, 3)).rgb + backdropSample(at+vec2(3, 3)).rgb) / 4
+			c := vec3(0.0, 0.0, 0.0)
+			if FrostMode {
+				c = backdropSample(at).rgb
+			} else {
+				// lumno 采样缩至 1/8 的壁纸，此处背景仅模糊 2px，故每点再取四角平均以免封面细节误判为高花纹度
+				c = (backdropSample(at+vec2(-3.0, -3.0)).rgb + backdropSample(at+vec2(3.0, -3.0)).rgb +
+					backdropSample(at+vec2(-3.0, 3.0)).rgb + backdropSample(at+vec2(3.0, 3.0)).rgb) * 0.25
+			}
 			v := vec4(c, luma(c))
 			sum += c
 			if v.w < lo0.w {
@@ -514,7 +634,7 @@ func adapt() vec3 {
 	density := clamp(near*0.55+texture*0.7+c*0.3, 0.0, 1.0)
 	keep := clamp(1.0-c*0.75, 0.45, 1.0)
 	// 按最坏极值（浅色字取最亮处、深色字取最暗处）求满足 4.5:1 所需的最小底色混入度
-	spread := texture / 2
+	spread := texture * 0.5
 	need := 0.0
 	if Ink.y > 0.5 {
 		b := min(1.0, l+spread)
@@ -538,35 +658,40 @@ func adapt() vec3 {
 
 func saturateBy(c vec3, s float) vec3 {
 	l := dot(c, vec3(0.213, 0.715, 0.072))
-	return clamp(vec3(l)+(c-vec3(l))*s, vec3(0), vec3(1))
+	return clamp(vec3(l)+(c-vec3(l))*s, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 }
 
 func tone(c vec3, keep float) vec3 {
 	c = saturateBy(c, Tone.x)
-	c = clamp((c-vec3(0.5))*Tone.y+vec3(0.5), vec3(0), vec3(1))
-	c = clamp(c*Tone.z, vec3(0), vec3(1))
+	c = clamp((c-vec3(0.5))*Tone.y+vec3(0.5), vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+	c = clamp(c*Tone.z, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 	return saturateBy(c, keep)
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
-	d := field(pos)
+	alpha := clamp(Alpha, 0.0, 1.0)
+	if alpha <= 0.001 {
+		return vec4(0.0, 0.0, 0.0, 0.0)
+	}
+	info := fieldInfo(pos)
+	d := info.x
 	ps := pixelScale()
 	a := clamp(0.5-d*ps, 0.0, 1.0)
 	ring := clamp(0.5-(d-0.5)*ps, 0.0, 1.0) - a
 	if a <= 0.0 {
-		return vec4(0, 0, 0, Lines.y*ring)
+		return vec4(0.0, 0.0, 0.0, Lines.y*ring*alpha)
 	}
 	t := max(-d, 0.0)
 	ad := adapt()
 	var c vec3
-	k := vec2(0)
-	if t < Rim+1 {
-		k = lensAt(pos, t)
+	k := vec2(0.0, 0.0)
+	if Rim > 0.0 && t < Rim+1.0 {
+		k = lensAt(pos, info)
 	}
-	if k.x != 0 || k.y != 0 {
-		r := backdropSample(pos + k*(1+Dispersion)).r
+	if k.x != 0.0 || k.y != 0.0 {
+		r := backdropSample(pos + k*(1.0+Dispersion)).r
 		g := backdropSample(pos + k).g
-		b := backdropSample(pos + k*(1-Dispersion)).b
+		b := backdropSample(pos + k*(1.0-Dispersion)).b
 		c = vec3(r, g, b)
 	} else {
 		c = backdropSample(pos).rgb
@@ -574,8 +699,497 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	c = tone(c, ad.y)
 	tintA := min(0.95, max(ad.z, Density.x+(Density.y-Density.x)*ad.x))
 	c = mix(c, Tint, tintA)
-	c = mix(c, OnTint.rgb, OnTint.a)
-	c = mix(c, vec3(1), Lines.x*clamp(0.5-(t-0.5)*ps, 0.0, 1.0))
-	return vec4(c*a, a) + vec4(0, 0, 0, Lines.y*ring)
+	pt := vec4(PlatterTint.rgb*PlatterTint.a, PlatterTint.a)
+	activeTint := pt
+	if hasDrop() {
+		dt := vec4(DropTint.rgb*DropTint.a, DropTint.a)
+		dropEff := mix(dt, pt, clamp(StyleMix, 0.0, 1.0))
+		activeTint = mix(dropEff, pt, info.w)
+	}
+	c = c*(1.0-activeTint.a) + activeTint.rgb
+	if Lines.x > 0.0 {
+		c = mix(c, vec3(1.0, 1.0, 1.0), Lines.x*clamp(0.5-(t-0.5)*ps, 0.0, 1.0))
+	}
+	return (vec4(c*a, a) + vec4(0.0, 0.0, 0.0, Lines.y*ring)) * alpha
 }
 `)
+
+var (
+	uGlassPlatter      = glassShader.Uniform("Platter")
+	uGlassPlatterRadii = glassShader.Uniform("PlatterRadii")
+	uGlassDrop         = glassShader.Uniform("Drop")
+	uGlassDropRadius   = glassShader.Uniform("DropRadius")
+	uGlassMerge        = glassShader.Uniform("Merge")
+	uGlassSample       = glassShader.Uniform("Sample")
+	uGlassRim          = glassShader.Uniform("Rim")
+	uGlassShift        = glassShader.Uniform("Shift")
+	uGlassPower        = glassShader.Uniform("Power")
+	uGlassDispersion   = glassShader.Uniform("Dispersion")
+	uGlassTone         = glassShader.Uniform("Tone")
+	uGlassTint         = glassShader.Uniform("Tint")
+	uGlassTintLevel    = glassShader.Uniform("TintLevel")
+	uGlassDensity      = glassShader.Uniform("Density")
+	uGlassInk          = glassShader.Uniform("Ink")
+	uGlassLines        = glassShader.Uniform("Lines")
+	uGlassPlatterTint  = glassShader.Uniform("PlatterTint")
+	uGlassDropTint     = glassShader.Uniform("DropTint")
+	uGlassStyleMix     = glassShader.Uniform("StyleMix")
+	uGlassAlpha        = glassShader.Uniform("Alpha")
+	uGlassFrostMode    = glassShader.Uniform("FrostMode")
+
+	glassValuesPool = sync.Pool{New: func() any { return glassShader.NewValues() }}
+)
+
+// standardMaterial 与 mygo plugins/glass 的 material 逐字段一致（长度单位为物理像素）。
+type standardMaterial struct {
+	blur, bezel, refraction, rim, rimWidth, low, high, curve, saturation float32
+}
+
+// standardGlassMaterial 复刻 mygo plugins/glass 的 paneMaterial(m, s, 0, false, dark) 并补齐悬停与高对比度语义。
+func standardGlassMaterial(m, s, hover float32, highContrast, dark bool) standardMaterial {
+	bezel := min(36, m/2)
+	mat := standardMaterial{
+		bezel:      bezel * s,
+		refraction: 1.6 * bezel * s,
+		rim:        0.35,
+		rimWidth:   1,
+	}
+	if dark {
+		mat.blur = min(max(m*0.035, 1), 10) * s
+		mat.low, mat.high, mat.curve, mat.saturation = 0.15, 0.51, 2, 2.2
+	} else {
+		mat.blur = min(max(m*0.035, 1), 10) * s
+		mat.low, mat.high, mat.curve, mat.saturation = 0.541, 1, 1.2, 1
+	}
+	if highContrast {
+		mat.rim = min(mat.rim+0.15, 1)
+		mat.rimWidth = max(mat.rimWidth, 1.5)
+	}
+	if hover > 0 {
+		mat.rim = min(mat.rim+0.18*hover, 1)
+		mat.low = min(mat.low+0.02*hover, 1)
+		mat.high = min(mat.high+0.02*hover, 1)
+	}
+	return mat
+}
+
+func standardEffectParams(mat standardMaterial, tint, wideTint [4]float32) [5][4]float32 {
+	return [5][4]float32{
+		{mat.bezel, mat.refraction, mat.rim, mat.rimWidth},
+		tint,
+		{mat.low, mat.high, mat.curve, mat.saturation},
+		{0, 1},
+		wideTint,
+	}
+}
+
+type standardGlassShape struct {
+	platter     ui.Rect
+	radii       [4]float32
+	drop        ui.Rect
+	dropRadius  float32
+	merge       float32
+	platterTint ui.Color
+	dropTint    ui.Color
+	styleMix    float32
+	alpha       float32
+	minSide     float32
+}
+
+func paintStandardGlassSingle(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, tint ui.Color) {
+	if !p.Accelerated() && !glassShaderOnCPU {
+		s := p.Scale()
+		mat := standardGlassMaterial(min(box.W, box.H), s, hover, p.Preferences().HighContrast, p.Theme().Dark)
+		var c, w [4]float32
+		if tint.A > 0 {
+			c, w = p.EffectColor(tint)
+			a := min(0.88*(1+0.1*hover), 1)
+			c[3] = min(c[3]*a, 1)
+			w[3] = min(w[3]*a, 1)
+		}
+		p.Effect(glass.Effect, box, radii, mat.blur, standardEffectParams(mat, c, w))
+		return
+	}
+	area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
+	shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
+	paintStandardGlass(p, area, standardGlassShape{
+		platter: shape, radii: radii, platterTint: tint,
+		styleMix: 1, alpha: 1, minSide: min(box.W, box.H),
+	}, hover)
+}
+
+func paintStandardGlass(p *ui.Painter, area ui.Rect, sh standardGlassShape, hover float32) {
+	alpha := min(max(sh.alpha, 0), 1)
+	if area.W <= 0 || area.H <= 0 || sh.platter.W <= 0 || sh.platter.H <= 0 || alpha <= 0.001 {
+		return
+	}
+	s := p.Scale()
+	minSide := sh.minSide
+	if minSide <= 0 {
+		minSide = min(sh.platter.W, sh.platter.H)
+	}
+	mat := standardGlassMaterial(minSide, s, hover, p.Preferences().HighContrast, p.Theme().Dark)
+	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
+	plHover := hover
+	if hasDrop {
+		plHover = 0
+	}
+	plTint := glassTintRGBA(p, sh.platterTint, plHover)
+	drTint := glassTintRGBA(p, sh.dropTint, hover)
+
+	v := standardGlassValuesPool.Get().(*shader.Values)
+	v.Vec4(uStdPlatter, sh.platter.X, sh.platter.Y, sh.platter.W, sh.platter.H).
+		Vec4(uStdPlatterRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
+		Vec4(uStdDrop, sh.drop.X, sh.drop.Y, sh.drop.W, sh.drop.H).
+		Float(uStdDropRadius, sh.dropRadius).
+		Float(uStdMerge, sh.merge).
+		Float(uStdBezel, mat.bezel/s).
+		Float(uStdRefraction, mat.refraction/s).
+		Float(uStdRim, mat.rim).
+		Float(uStdRimWidth, mat.rimWidth/s).
+		Float(uStdLow, mat.low).
+		Float(uStdHigh, mat.high).
+		Float(uStdCurve, mat.curve).
+		Float(uStdSaturation, mat.saturation).
+		Vec4(uStdPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
+		Vec4(uStdDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
+		Float(uStdStyleMix, min(max(sh.styleMix, 0), 1)).
+		Float(uStdAlpha, alpha)
+	standardGlassShader.Draw(p, area, shader.Options{
+		Values:       v,
+		BackdropBlur: mat.blur / s,
+	})
+	standardGlassValuesPool.Put(v)
+}
+
+var standardGlassShader = shader.MustCompile(`package main
+
+var Platter vec4
+var PlatterRadii vec4
+var Drop vec4
+var DropRadius float
+var Merge float
+var Bezel float
+var Refraction float
+var Rim float
+var RimWidth float
+var Low float
+var High float
+var Curve float
+var Saturation float
+var PlatterTint vec4
+var DropTint vec4
+var StyleMix float
+var Alpha float
+
+func cornerRadius(q vec2, r vec4) float {
+	if q.x < 0.0 {
+		if q.y < 0.0 {
+			return r.x
+		}
+		return r.w
+	}
+	if q.y < 0.0 {
+		return r.y
+	}
+	return r.z
+}
+
+func sdBox(p vec2, r vec4, rad float) float {
+	h := r.zw * 0.5
+	rd := min(rad, min(h.x, h.y))
+	q := abs(p-r.xy-h) - (h - vec2(rd, rd))
+	return length(max(q, vec2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - rd
+}
+
+// glassNormalGrad 使用 1.5 倍圆角半径求平滑法线，与 mygo plugins/glass 的 glassNormal 一致。
+func glassNormalGrad(p vec2, r vec4, rad float) vec2 {
+	h := r.zw * 0.5
+	rd := min(rad*1.5, min(h.x, h.y))
+	rel := p - r.xy - h
+	sx := 1.0
+	if rel.x < 0.0 {
+		sx = -1.0
+	}
+	sy := 1.0
+	if rel.y < 0.0 {
+		sy = -1.0
+	}
+	q := abs(rel) - (h - vec2(rd, rd))
+	m := max(q, vec2(0.0, 0.0))
+	outside := length(m)
+	if outside > 0.00001 {
+		return vec2(sx*m.x/outside, sy*m.y/outside)
+	}
+	if q.x > q.y {
+		return vec2(sx, 0.0)
+	}
+	if q.y > q.x {
+		return vec2(0.0, sy)
+	}
+	return vec2(sx*0.70710678, sy*0.70710678)
+}
+
+func hasDrop() bool {
+	return Drop.z > 0.0 && Drop.w > 0.0
+}
+
+// glassLens 精确复刻 plugins/glass 的折射率 1.5 斯涅尔公式。
+func glassLens(t float, bezel float) float {
+	if bezel <= 0.0 || t >= bezel {
+		return 0.0
+	}
+	u := 1.0 - max(t, 0.0)/bezel
+	v := max(1.0-u*u*u*u, 0.0)
+	a := sqrt(v * sqrt(v))
+	b := u * u * u
+	n := sqrt(a*a + b*b)
+	if n <= 0.00001 {
+		return 0.0
+	}
+	s := b / n
+	c := a / n
+	st := s / 1.5
+	ct := sqrt(max(1.0-st*st, 0.0))
+	return (s*ct - c*st) / (c*ct + s*st) / 1.1180340
+}
+
+func glassTone(c vec3) vec3 {
+	l := 0.2126*c.r + 0.7152*c.g + 0.0722*c.b
+	base := max(1.0-l, 0.0)
+	pw := 0.0
+	if base > 0.0 {
+		pw = pow(base, Curve)
+	}
+	t := Low + (High-Low)*(1.0-pw)
+	k := (High - Low) * Saturation
+	return clamp(vec3(t)+(c-vec3(l))*k, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
+}
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	alpha := clamp(Alpha, 0.0, 1.0)
+	if alpha <= 0.001 {
+		return vec4(0.0, 0.0, 0.0, 0.0)
+	}
+	plRad := cornerRadius(pos-Platter.xy-Platter.zw*0.5, PlatterRadii)
+	da := sdBox(pos, Platter, plRad)
+	d := da
+	h := 1.0
+	if hasDrop() {
+		db := sdBox(pos, Drop, DropRadius)
+		if Merge <= 0.001 {
+			if db < da {
+				d = db
+				h = 0.0
+			}
+		} else {
+			h = clamp(0.5+0.5*(db-da)/Merge, 0.0, 1.0)
+			d = mix(db, da, h) - Merge*h*(1.0-h)
+		}
+	}
+	a := clamp(0.5-d*pixelScale(), 0.0, 1.0)
+	if a <= 0.0 {
+		return vec4(0.0, 0.0, 0.0, 0.0)
+	}
+	t := max(-d, 0.0)
+	n := vec2(0.0, 1.0)
+	if t < Bezel || t < 3.0*RimWidth {
+		na := glassNormalGrad(pos, Platter, plRad)
+		if !hasDrop() {
+			n = na
+		} else if Merge <= 0.001 {
+			if h < 0.5 {
+				n = glassNormalGrad(pos, Drop, DropRadius)
+			} else {
+				n = na
+			}
+		} else {
+			nb := glassNormalGrad(pos, Drop, DropRadius)
+			nRaw := mix(nb, na, h)
+			nl := length(nRaw)
+			if nl >= 0.00001 {
+				n = nRaw / nl
+			}
+		}
+	}
+	q := pos
+	if t < Bezel {
+		q = pos - n*(Refraction*glassLens(t, Bezel))
+	}
+	c := glassTone(backdropSample(q).rgb)
+	pt := vec4(PlatterTint.rgb*PlatterTint.a, PlatterTint.a)
+	activeTint := pt
+	if hasDrop() {
+		dt := vec4(DropTint.rgb*DropTint.a, DropTint.a)
+		dropEff := mix(dt, pt, clamp(StyleMix, 0.0, 1.0))
+		activeTint = mix(dropEff, pt, h)
+	}
+	c = c*(1.0-activeTint.a) + activeTint.rgb
+	if Rim > 0.0 && t < 3.0*RimWidth {
+		r := t / RimWidth
+		lit := Rim * exp(-r*r)
+		l := abs(n.y)
+		c = c + (vec3(l, l, l) - c)*lit
+	}
+	return vec4(c*a, a) * alpha
+}
+`)
+
+var (
+	uStdPlatter      = standardGlassShader.Uniform("Platter")
+	uStdPlatterRadii = standardGlassShader.Uniform("PlatterRadii")
+	uStdDrop         = standardGlassShader.Uniform("Drop")
+	uStdDropRadius   = standardGlassShader.Uniform("DropRadius")
+	uStdMerge        = standardGlassShader.Uniform("Merge")
+	uStdBezel        = standardGlassShader.Uniform("Bezel")
+	uStdRefraction   = standardGlassShader.Uniform("Refraction")
+	uStdRim          = standardGlassShader.Uniform("Rim")
+	uStdRimWidth     = standardGlassShader.Uniform("RimWidth")
+	uStdLow          = standardGlassShader.Uniform("Low")
+	uStdHigh         = standardGlassShader.Uniform("High")
+	uStdCurve        = standardGlassShader.Uniform("Curve")
+	uStdSaturation   = standardGlassShader.Uniform("Saturation")
+	uStdPlatterTint  = standardGlassShader.Uniform("PlatterTint")
+	uStdDropTint     = standardGlassShader.Uniform("DropTint")
+	uStdStyleMix     = standardGlassShader.Uniform("StyleMix")
+	uStdAlpha        = standardGlassShader.Uniform("Alpha")
+
+	standardGlassValuesPool = sync.Pool{New: func() any { return standardGlassShader.NewValues() }}
+)
+
+type solidMorphShape struct {
+	platter      ui.Rect
+	radii        [4]float32
+	drop         ui.Rect
+	dropRadius   float32
+	merge        float32
+	platterColor ui.Color
+	dropColor    ui.Color
+	styleMix     float32
+	alpha        float32
+}
+
+func paintSolidMorph(p *ui.Painter, area ui.Rect, sh solidMorphShape) {
+	alpha := min(max(sh.alpha, 0), 1)
+	if area.W <= 0 || area.H <= 0 || sh.platter.W <= 0 || sh.platter.H <= 0 || alpha <= 0.001 {
+		return
+	}
+	plCol, _ := p.EffectColor(sh.platterColor)
+	drCol, _ := p.EffectColor(sh.dropColor)
+	var borderCol [4]float32
+	var borderW float32
+	if p.Preferences().HighContrast {
+		borderCol, _ = p.EffectColor(p.Theme().Border)
+		s := p.Scale()
+		borderW = max(float32(math.Round(float64(s))), 1) / s
+	}
+
+	v := solidMorphValuesPool.Get().(*shader.Values)
+	v.Vec4(uSolidPlatter, sh.platter.X, sh.platter.Y, sh.platter.W, sh.platter.H).
+		Vec4(uSolidPlatterRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
+		Vec4(uSolidDrop, sh.drop.X, sh.drop.Y, sh.drop.W, sh.drop.H).
+		Float(uSolidDropRadius, sh.dropRadius).
+		Float(uSolidMerge, sh.merge).
+		Vec4(uSolidPlatterColor, plCol[0], plCol[1], plCol[2], plCol[3]).
+		Vec4(uSolidDropColor, drCol[0], drCol[1], drCol[2], drCol[3]).
+		Vec4(uSolidBorderColor, borderCol[0], borderCol[1], borderCol[2], borderCol[3]).
+		Float(uSolidBorderWidth, borderW).
+		Float(uSolidStyleMix, min(max(sh.styleMix, 0), 1)).
+		Float(uSolidAlpha, alpha)
+	solidMorphShader.Draw(p, area, shader.Options{Values: v})
+	solidMorphValuesPool.Put(v)
+}
+
+// 实底形变着色器不读取背景，避免任何背景抓图与模糊开销。
+var solidMorphShader = shader.MustCompile(`package main
+
+var Platter vec4
+var PlatterRadii vec4
+var Drop vec4
+var DropRadius float
+var Merge float
+var PlatterColor vec4
+var DropColor vec4
+var BorderColor vec4
+var BorderWidth float
+var StyleMix float
+var Alpha float
+
+func cornerRadius(q vec2, r vec4) float {
+	if q.x < 0.0 {
+		if q.y < 0.0 {
+			return r.x
+		}
+		return r.w
+	}
+	if q.y < 0.0 {
+		return r.y
+	}
+	return r.z
+}
+
+func sdBox(p vec2, r vec4, rad float) float {
+	h := r.zw * 0.5
+	rd := min(rad, min(h.x, h.y))
+	q := abs(p-r.xy-h) - (h - vec2(rd, rd))
+	return length(max(q, vec2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - rd
+}
+
+func hasDrop() bool {
+	return Drop.z > 0.0 && Drop.w > 0.0
+}
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	alpha := clamp(Alpha, 0.0, 1.0)
+	if alpha <= 0.001 {
+		return vec4(0.0, 0.0, 0.0, 0.0)
+	}
+	da := sdBox(pos, Platter, cornerRadius(pos-Platter.xy-Platter.zw*0.5, PlatterRadii))
+	d := da
+	h := 1.0
+	if hasDrop() {
+		db := sdBox(pos, Drop, DropRadius)
+		if Merge <= 0.001 {
+			if db < da {
+				d = db
+				h = 0.0
+			}
+		} else {
+			h = clamp(0.5+0.5*(db-da)/Merge, 0.0, 1.0)
+			d = mix(db, da, h) - Merge*h*(1.0-h)
+		}
+	}
+	ps := pixelScale()
+	cov := clamp(0.5-d*ps, 0.0, 1.0)
+	if cov <= 0.0 {
+		return vec4(0.0, 0.0, 0.0, 0.0)
+	}
+	c := PlatterColor.rgb
+	if hasDrop() {
+		dropEff := mix(DropColor.rgb, PlatterColor.rgb, clamp(StyleMix, 0.0, 1.0))
+		c = mix(dropEff, PlatterColor.rgb, h)
+	}
+	if BorderColor.a > 0.0 && BorderWidth > 0.0 {
+		innerCov := clamp(0.5-(d+BorderWidth)*ps, 0.0, 1.0)
+		borderMix := (1.0 - innerCov) * BorderColor.a
+		c = mix(c, BorderColor.rgb, borderMix)
+	}
+	return vec4(c*cov, cov) * alpha
+}
+`)
+
+var (
+	uSolidPlatter      = solidMorphShader.Uniform("Platter")
+	uSolidPlatterRadii = solidMorphShader.Uniform("PlatterRadii")
+	uSolidDrop         = solidMorphShader.Uniform("Drop")
+	uSolidDropRadius   = solidMorphShader.Uniform("DropRadius")
+	uSolidMerge        = solidMorphShader.Uniform("Merge")
+	uSolidPlatterColor = solidMorphShader.Uniform("PlatterColor")
+	uSolidDropColor    = solidMorphShader.Uniform("DropColor")
+	uSolidBorderColor  = solidMorphShader.Uniform("BorderColor")
+	uSolidBorderWidth  = solidMorphShader.Uniform("BorderWidth")
+	uSolidStyleMix     = solidMorphShader.Uniform("StyleMix")
+	uSolidAlpha        = solidMorphShader.Uniform("Alpha")
+
+	solidMorphValuesPool = sync.Pool{New: func() any { return solidMorphShader.NewValues() }}
+)

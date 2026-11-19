@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 func fullGlass(t *testing.T) {
@@ -303,5 +305,243 @@ func TestGlassStyleSettingSaves(t *testing.T) {
 	pickMenu(h, "材质：磨砂", "液态玻璃")
 	if glassStyleNow != glassLiquid || !h.tt.HasText("玻璃参数") {
 		t.Errorf("切回液态玻璃后材质 %v，玻璃参数一行显示 %v", glassStyleNow, h.tt.HasText("玻璃参数"))
+	}
+}
+
+func TestStandardGlassMatchesMygoGlass(t *testing.T) {
+	heavyTest(t)
+	useGlassStyle(t, glassMygo)
+	saved := glassShaderOnCPU
+	t.Cleanup(func() { glassShaderOnCPU = saved })
+	box := ui.Rect{X: 50, Y: 40, W: 280, H: 180}
+	points := map[string]image.Point{
+		"中间": {190, 130},
+		"左斜": {60, 130},
+		"上边": {190, 41},
+		"圆角": {60, 50},
+		"外面": {190, 240},
+	}
+	for _, shader := range []bool{false, true} {
+		glassShaderOnCPU = shader
+		for _, dark := range []bool{false, true} {
+			th := lightTheme
+			if dark {
+				th = darkTheme
+			}
+			for _, on := range []bool{false, true} {
+				var tint ui.Color
+				if on {
+					tint = glassOnTint(th)
+				}
+				want := renderGlass(dark, stripeBack, glass.Glass{Tint: tint}, box)
+				got := renderGlass(dark, stripeBack, liquid{tint: tint}, box)
+				for name, pt := range points {
+					a, b := pixelAt(want, pt.X, pt.Y), pixelAt(got, pt.X, pt.Y)
+					if gap := colorGap(a, b); gap > 2 {
+						t.Errorf("着色器=%v 深色=%v 选中=%v %s: glass.Glass=%v, liquid=%v (差=%d)", shader, dark, on, name, a, b, gap)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestStandardGlassHoverHighlight(t *testing.T) {
+	heavyTest(t)
+	useGlassStyle(t, glassMygo)
+	saved := glassShaderOnCPU
+	t.Cleanup(func() { glassShaderOnCPU = saved })
+	box := ui.Rect{X: 40, Y: 30, W: 240, H: 100}
+	for _, shader := range []bool{false, true} {
+		glassShaderOnCPU = shader
+		renderBtn := func(hover bool, tint ui.Color, useMygo bool) *image.RGBA {
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Box(c).Size(400, 300).Background(ui.RGB(0, 0, 0)).Children(func() {
+					b := ui.ButtonBase(c).Absolute().Left(box.X).Top(box.Y).Size(box.W, box.H).Radius(20)
+					if useMygo {
+						b.Material(glass.Glass{Interactive: true, Tint: tint})
+					} else {
+						b.Material(liquid{interactive: true, tint: tint})
+					}
+				})
+			}, 400, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			if hover {
+				tt.Move(box.X+box.W/2, box.Y+box.H/2)
+			} else {
+				tt.Move(5, 5)
+			}
+			tt.Frame()
+			return tt.Image()
+		}
+		idle := renderBtn(false, ui.Color{}, false)
+		hovered := renderBtn(true, ui.Color{}, false)
+		mygoHovered := renderBtn(true, ui.Color{}, true)
+		rimIdle := pixelAt(idle, 160, 31)
+		rimHover := pixelAt(hovered, 160, 31)
+		if rimHover.R <= rimIdle.R {
+			t.Errorf("着色器=%v: 悬停高亮边未变亮，idle=%v hover=%v", shader, rimIdle, rimHover)
+		}
+		midIdle := pixelAt(idle, 160, 80)
+		midHover := pixelAt(hovered, 160, 80)
+		if midHover.R <= midIdle.R {
+			t.Errorf("着色器=%v: 悬停中心表面未提亮，idle=%v hover=%v", shader, midIdle, midHover)
+		}
+		for _, pt := range []image.Point{{160, 31}, {160, 80}, {41, 80}} {
+			a, b := pixelAt(mygoHovered, pt.X, pt.Y), pixelAt(hovered, pt.X, pt.Y)
+			if gap := colorGap(a, b); gap > 2 {
+				t.Errorf("着色器=%v 悬停点 %v: glass.Glass=%v liquid=%v (差=%d)", shader, pt, a, b, gap)
+			}
+		}
+	}
+}
+
+func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
+	useGlassStyle(t, glassSolid)
+	for _, dark := range []bool{false, true} {
+		th := lightTheme
+		if dark {
+			th = darkTheme
+		}
+		for _, interactive := range []bool{false, true} {
+			for _, tint := range []ui.Color{{}, glassOnTint(th)} {
+				want := solidSurfaceColor(th, interactive, tint)
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					ui.Box(c).Size(120, 80).Background(th.Background).Children(func() {
+						ui.Box(c).Absolute().Left(20).Top(16).Size(80, 48).Radius(16).
+							Material(liquid{interactive: interactive, tint: tint})
+					})
+				}, 120, 80, ui.TesterOptions{Dark: dark})
+				got := tt.Image().RGBAAt(60, 40)
+				wantRGBA := color.RGBA{want.R, want.G, want.B, 255}
+				if got != wantRGBA {
+					t.Errorf("深色=%v 交互=%v tint=%v: got=%v want=%v", dark, interactive, tint, got, wantRGBA)
+				}
+			}
+		}
+	}
+	// 高对比度模式下沿轮廓描 1 DIP 边
+	th := lightTheme
+	hc := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Size(120, 80).Background(th.Background).Children(func() {
+			ui.Box(c).Absolute().Left(20).Top(16).Size(80, 48).Radius(16).Material(liquid{})
+		})
+	}, 120, 80, ui.TesterOptions{Preferences: ui.Preferences{HighContrast: true}})
+	edge := hc.Image().RGBAAt(60, 16)
+	mid := hc.Image().RGBAAt(60, 40)
+	if colorGap(edge, mid) < 4 {
+		t.Errorf("高对比度实底未描出边框：edge=%v mid=%v", edge, mid)
+	}
+	if solidMorphShader == nil {
+		t.Fatal("solidMorphShader 为空")
+	}
+}
+
+func TestGlassShaderNoLensSeam(t *testing.T) {
+	heavyTest(t)
+	fullGlass(t)
+	useGlassStyle(t, glassLiquid)
+	// 验证 smin 液桥中段与边缘折射连续性（不再在 sdDrop - sdPlatter == Merge 处跳变）
+	pl := ui.Rect{X: 110, Y: 40, W: 200, H: 180}
+	dr := ui.Rect{X: 70, Y: 100, W: 64, H: 64}
+	img := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Size(400, 300).Background(c.Theme().Background).Children(func() {
+			stripeBack(c)
+			ui.Box(c).Absolute().Left(0).Top(0).Size(400, 300).Draw(func(p *ui.Painter, _ ui.Rect) {
+				paintLiquidGlass(p, ui.Rect{W: 400, H: 300}, glassShape{
+					platter: pl, radii: [4]float32{24, 24, 24, 24},
+					drop: dr, dropRadius: 32, merge: 48,
+					dropTint: glassOnTint(p.Theme()), styleMix: 0.35, alpha: 1,
+				}, glassLookFor(p.Theme().Dark, glassLiquid), 0)
+			})
+		})
+	}, 400, 300, ui.TesterOptions{}).Image()
+
+	// 沿着上液桥边缘附近（y=106）从水滴区 x=80 扫到面板区 x=160，检查相邻像素无剧烈断裂
+	maxJump := 0
+	prev := pixelAt(img, 80, 106)
+	for x := 81; x <= 160; x++ {
+		cur := pixelAt(img, x, 106)
+		// 跳过条纹背景本身边界导致的渐变，但液桥内单步色差应受控
+		if g := colorGap(prev, cur); g > maxJump {
+			maxJump = g
+		}
+		prev = cur
+	}
+	if maxJump > 90 {
+		t.Errorf("液桥折射扫描出现异常接缝跳变：maxJump=%d", maxJump)
+	}
+}
+
+func TestGlassUniformsZeroAlloc(t *testing.T) {
+	box := ui.Rect{X: 2, Y: 2, W: 8, H: 8}
+	shape := ui.Rect{X: glassPad, Y: glassPad, W: box.W, H: box.H}
+	radii := [4]float32{4, 4, 4, 4}
+	l := glassLookFor(false, glassLiquid)
+	tint := glassOnTint(lightTheme)
+
+	var liqAllocs, stdAllocs, solidAllocs float64
+	ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, _ ui.Rect) {
+			for range 64 {
+				paintLiquidGlass(p, box, glassShape{platter: shape, radii: radii, platterTint: tint, alpha: 1}, l, 0.5)
+				paintStandardGlass(p, box, standardGlassShape{platter: shape, radii: radii, platterTint: tint, styleMix: 1, alpha: 1, minSide: 8}, 0.5)
+				paintSolidMorph(p, box, solidMorphShape{platter: shape, radii: radii, platterColor: lightTheme.Surface, dropColor: lightTheme.Accent, alpha: 1})
+			}
+			liqAllocs = testing.AllocsPerRun(20, func() {
+				paintLiquidGlass(p, box, glassShape{platter: shape, radii: radii, platterTint: tint, alpha: 1}, l, 0.5)
+			})
+			stdAllocs = testing.AllocsPerRun(20, func() {
+				paintStandardGlass(p, box, standardGlassShape{platter: shape, radii: radii, platterTint: tint, styleMix: 1, alpha: 1, minSide: 8}, 0.5)
+			})
+			solidAllocs = testing.AllocsPerRun(20, func() {
+				paintSolidMorph(p, box, solidMorphShape{platter: shape, radii: radii, platterColor: lightTheme.Surface, dropColor: lightTheme.Accent, alpha: 1})
+			})
+		})
+	}, 16, 16, ui.TesterOptions{}).Frame()
+
+	if liqAllocs > 0 || stdAllocs > 0 || solidAllocs > 0 {
+		t.Errorf("Uniform 填充应为零分配：liquid=%.1f standard=%.1f solid=%.1f", liqAllocs, stdAllocs, solidAllocs)
+	}
+}
+
+func BenchmarkGlassUniforms(b *testing.B) {
+	sh := glassShape{
+		platter:    ui.Rect{X: glassPad, Y: glassPad, W: 180, H: 80},
+		radii:      [4]float32{20, 20, 20, 20},
+		drop:       ui.Rect{X: 12, Y: 24, W: 44, H: 44},
+		dropRadius: 22,
+		merge:      36,
+		alpha:      1,
+	}
+	l := glassLookFor(false, glassLiquid)
+	ink := inkTarget(l.ink)
+	tint := [4]float32{0.2, 0.5, 0.9, 0.2}
+	b.ReportAllocs()
+	for b.Loop() {
+		v := glassValuesPool.Get().(*shader.Values)
+		fillLiquidGlassValues(v, sh, l, sh.platter, 20, l.Hair, 1.5, l.Bri, ink, tint, tint, 1)
+		glassValuesPool.Put(v)
+	}
+}
+
+func BenchmarkSolidMorph(b *testing.B) {
+	saved := glassShaderOnCPU
+	glassShaderOnCPU = true
+	b.Cleanup(func() { glassShaderOnCPU = saved; applyGlassConfig(&config{}) })
+	setGlassStyle(glassSolid)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Size(240, 160).Background(c.Theme().Background).Children(func() {
+			ui.Box(c).Absolute().Left(10).Top(10).Size(220, 140).Material(morphSurface{
+				Platter: ui.Rect{X: 70, Y: 10, W: 140, H: 120}, PlatterR: 20,
+				Drop: ui.Rect{X: 10, Y: 48, W: 44, H: 44}, DropR: 22,
+				Merge: 40, StyleMix: 0.4, Alpha: 1, DropInteractive: true,
+			})
+		})
+	}, 240, 160, ui.TesterOptions{})
+	tt.Image()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Frame()
 	}
 }
