@@ -269,6 +269,39 @@ func TestMorphWideCapsuleFirstFrameNoBulge(t *testing.T) {
 			t.Fatalf("展开收敛后状态异常：settled=%v merge=%v", final.Settled, final.Merge)
 		}
 	}
+
+	// 右上角圆按钮触发高面板（如书库「筛选」360x440）：验证 48ms..128ms（含 80ms/96ms）全程保持连续 smin 液桥不断裂
+	var eTall popMotion
+	tallCfg := morphConfig{
+		Open:         true,
+		AnchorRect:   ui.Rect{X: 324, Y: 0, W: 36, H: 36},
+		AnchorRadius: 18,
+		CardRect:     ui.Rect{X: 0, Y: 0, W: 360, H: 440},
+		CardRadius:   24,
+		HasGlass:     true,
+	}
+	eTall.update(t0, tallCfg)
+	for _, ms := range []int{16, 32, 48, 64, 80, 96, 112, 128} {
+		f := eTall.update(t0.Add(time.Duration(ms)*time.Millisecond), tallCfg)
+		if ms >= 48 && ms <= 128 {
+			// 在水滴中心与面板中心连线上采样，不能出现两条负区间被正值（smin > 0）截断为两块孤岛
+			dc := ui.Point{X: f.Drop.X + f.Drop.W*0.5, Y: f.Drop.Y + f.Drop.H*0.5}
+			pc := ui.Point{X: f.Platter.X + f.Platter.W*0.5, Y: f.Platter.Y + f.Platter.H*0.5}
+			maxSegSDF := float32(-1e9)
+			for i := 1; i < 32; i++ {
+				tVal := float32(i) / 32.0
+				pt := ui.Point{X: dc.X + (pc.X-dc.X)*tVal, Y: dc.Y + (pc.Y-dc.Y)*tVal}
+				d, _ := sminDist(sdRoundRect(pt, f.Platter, f.PlatterR), sdRoundRect(pt, f.Drop, f.DropR), f.Merge)
+				if d > maxSegSDF {
+					maxSegSDF = d
+				}
+			}
+			if maxSegSDF >= 0 {
+				t.Fatalf("%dms 液桥在中途断裂成孤岛：连线最大 smin=%v (merge=%v platter=%v drop=%v)",
+					ms, maxSegSDF, f.Merge, f.Platter, f.Drop)
+			}
+		}
+	}
 }
 
 func TestMorphClosingNoRebound(t *testing.T) {

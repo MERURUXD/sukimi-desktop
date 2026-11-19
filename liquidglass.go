@@ -278,14 +278,6 @@ type glassShape struct {
 	frost       bool
 }
 
-// paintGlass 兼容旧调用方（googlass.go），透传至零分配的 paintLiquidGlass。
-func paintGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32, on ui.Color) {
-	sh.platterTint = on
-	sh.alpha = 1
-	sh.frost = glassStyleNow == glassFrost
-	paintLiquidGlass(p, area, sh, l, hover)
-}
-
 func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, hover float32) {
 	alpha := min(max(sh.alpha, 0), 1)
 	if area.W <= 0 || area.H <= 0 || sh.platter.W <= 0 || sh.platter.H <= 0 || alpha <= 0.001 {

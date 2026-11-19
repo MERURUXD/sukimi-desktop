@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/plugins/render"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
 )
 
 func TestMorphSurfaceSingleMatchesStatic(t *testing.T) {
@@ -608,3 +609,72 @@ func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkStandardGlassUniforms(b *testing.B) {
+	sh := standardGlassShape{
+		platter:    ui.Rect{X: glassPad, Y: glassPad, W: 180, H: 80},
+		radii:      [4]float32{20, 20, 20, 20},
+		drop:       ui.Rect{X: 12, Y: 24, W: 44, H: 44},
+		dropRadius: 22,
+		merge:      36,
+		styleMix:   0.5,
+		alpha:      1,
+		minSide:    44,
+	}
+	mat := standardGlassMaterial(sh.minSide, 1, 0.5, false, false)
+	tint := [4]float32{0.2, 0.5, 0.9, 0.2}
+	b.ReportAllocs()
+	for b.Loop() {
+		v := standardGlassValuesPool.Get().(*shader.Values)
+		v.Vec4(uStdPlatter, sh.platter.X, sh.platter.Y, sh.platter.W, sh.platter.H).
+			Vec4(uStdPlatterRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
+			Vec4(uStdDrop, sh.drop.X, sh.drop.Y, sh.drop.W, sh.drop.H).
+			Float(uStdDropRadius, sh.dropRadius).
+			Float(uStdMerge, sh.merge).
+			Float(uStdBezel, mat.bezel).
+			Float(uStdRefraction, mat.refraction).
+			Float(uStdRim, mat.rim).
+			Float(uStdRimWidth, mat.rimWidth).
+			Float(uStdLow, mat.low).
+			Float(uStdHigh, mat.high).
+			Float(uStdCurve, mat.curve).
+			Float(uStdSaturation, mat.saturation).
+			Vec4(uStdPlatterTint, tint[0], tint[1], tint[2], tint[3]).
+			Vec4(uStdDropTint, tint[0], tint[1], tint[2], tint[3]).
+			Float(uStdStyleMix, sh.styleMix).
+			Float(uStdAlpha, sh.alpha)
+		standardGlassValuesPool.Put(v)
+	}
+}
+
+func BenchmarkSolidMorphUniforms(b *testing.B) {
+	sh := solidMorphShape{
+		platter:    ui.Rect{X: glassPad, Y: glassPad, W: 180, H: 80},
+		radii:      [4]float32{20, 20, 20, 20},
+		drop:       ui.Rect{X: 12, Y: 24, W: 44, H: 44},
+		dropRadius: 22,
+		merge:      36,
+		styleMix:   0.5,
+		alpha:      1,
+	}
+	col := [4]float32{0.9, 0.9, 0.9, 1}
+	b.ReportAllocs()
+	for b.Loop() {
+		v := solidMorphValuesPool.Get().(*shader.Values)
+		v.Vec4(uSolidPlatter, sh.platter.X, sh.platter.Y, sh.platter.W, sh.platter.H).
+			Vec4(uSolidPlatterRadii, sh.radii[0], sh.radii[1], sh.radii[2], sh.radii[3]).
+			Vec4(uSolidDrop, sh.drop.X, sh.drop.Y, sh.drop.W, sh.drop.H).
+			Float(uSolidDropRadius, sh.dropRadius).
+			Float(uSolidMerge, sh.merge).
+			Vec4(uSolidPlatterColor, col[0], col[1], col[2], col[3]).
+			Vec4(uSolidDropColor, col[0], col[1], col[2], col[3]).
+			Vec4(uSolidBorderColor, 0, 0, 0, 0).
+			Float(uSolidBorderWidth, 0).
+			Float(uSolidStyleMix, sh.styleMix).
+			Float(uSolidAlpha, sh.alpha)
+		solidMorphValuesPool.Put(v)
+	}
+}
+
+func BenchmarkGlassStandardUniforms(b *testing.B) { BenchmarkStandardGlassUniforms(b) }
+func BenchmarkMorphSolidUniforms(b *testing.B)    { BenchmarkSolidMorphUniforms(b) }

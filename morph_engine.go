@@ -920,7 +920,11 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 			merge = baseBlendK * emerge * pinch
 		}
 	} else {
-		room := anchorLongest*0.125 + baseBlendK + morphMergeFadeDepth
+		overlapBlendK := baseBlendK
+		if cfg.BlendK <= 0 {
+			overlapBlendK = 56.0
+		}
+		room := anchorLongest*0.125 + morphDefaultBlendK + morphMergeFadeDepth
 		sunkX := anchorCX + (cardCX-anchorCX)*morphDropShareRatio
 		sunkY := anchorCY + (cardCY-anchorCY)*morphDropShareRatio
 		targetDropX := cardCX
@@ -936,8 +940,9 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 		dropW := max(float32(0), anchorW*dropScale)
 		dropH := max(float32(0), anchorH*dropScale)
 		overshoot := min(float32(19), distAC*0.25) * tug
-		dropCX := anchorCX + (targetDropX-anchorCX)*u + dirX*overshoot
-		dropCY := anchorCY + (targetDropY-anchorCY)*u + dirY*overshoot
+		tether := morphSmoothstep(0.05, 0.45, u) * 0.40
+		dropCX := anchorCX + (targetDropX-anchorCX)*u + dirX*overshoot + dipX*tether
+		dropCY := anchorCY + (targetDropY-anchorCY)*u + dirY*overshoot + dipY*tether
 		drop = ui.Rect{X: dropCX - dropW*0.5, Y: dropCY - dropH*0.5, W: dropW, H: dropH}
 		endDropR := min(dropW, dropH) * 0.5
 		dropR = min(anchorR+(endDropR-anchorR)*u, endDropR)
@@ -947,7 +952,7 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 		emerge := morphSmoothstep(0, 16, -platterInDrop)
 		sink := 1 - morphSmoothstep(0, 16, dropInPlatter)
 		tailFade := 1 - morphSmoothstep(0.92, 1.0, u)
-		merge = baseBlendK * emerge * sink * tailFade
+		merge = overlapBlendK * emerge * sink * tailFade
 	}
 
 	var containMargin float32

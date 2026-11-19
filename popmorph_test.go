@@ -607,19 +607,20 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	}
 
 	// 1. 四种材质 × 浅/深色（开中帧 + 停稳帧）
-	for s, name := range map[glassStyle]string{
-		glassLiquid: "liquid",
-		glassMygo:   "mygo",
-		glassFrost:  "frost",
-		glassSolid:  "solid",
-	} {
+	for _, s := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
+		name := map[glassStyle]string{
+			glassLiquid: "liquid",
+			glassMygo:   "mygo",
+			glassFrost:  "frost",
+			glassSolid:  "solid",
+		}[s]
 		for _, dark := range []bool{false, true} {
 			mode := "light"
 			if dark {
 				mode = "dark"
 			}
-			setGlassStyle(s)
 			h := shelfHarness(t)
+			setGlassStyle(s)
 			h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 			h.tt.SetDark(dark)
 			h.tt.Move(600, 40)
@@ -630,25 +631,42 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 		}
 	}
 
-	// 2. 宽胶囊 sort + 带角标 filter + 打断反转关键帧
-	setGlassStyle(glassLiquid)
+	// 2. 宽胶囊 sort + 带角标 filter + 打断反转 + 开合全程内容 SDF 遮罩裁剪关键帧
 	h := shelfHarness(t)
+	setGlassStyle(glassLiquid)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.a.shelf.filter.read = 1
 	h.tt.Move(600, 40)
 	h.tt.Advance(time.Second)
 
 	h.click("排序")
-	shotAt(h, 80*time.Millisecond, "wide-sort-mid.png")
+	shotAt(h, 16*time.Millisecond, "wide-sort-first.png")
+	shotAt(h, 64*time.Millisecond, "wide-sort-mid.png")
 	shotAt(h, time.Second, "wide-sort-settled.png")
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
 
 	shotAt(h, 0, "badge-filter-closed.png")
 	h.click("筛选（已设 1 项）")
-	shotAt(h, 16*time.Millisecond, "badge-filter-16ms.png")
-	shotAt(h, 48*time.Millisecond, "badge-filter-64ms.png")
+	img16 := shaderStep(h.tt, 16*time.Millisecond)
+	saveMorphPNG(t, dir, "badge-filter-16ms.png", img16)
+	saveMorphPNG(t, dir, "open-016ms.png", img16)
+	img64 := shaderStep(h.tt, 48*time.Millisecond)
+	saveMorphPNG(t, dir, "badge-filter-64ms.png", img64)
+	saveMorphPNG(t, dir, "open-064ms.png", img64)
+	saveMorphPNG(t, dir, "interrupt-open-64ms.png", img64)
 	shotAt(h, 64*time.Millisecond, "badge-filter-128ms.png")
+	shotAt(h, 224*time.Millisecond, "open-352ms.png")
+	shotAt(h, time.Second, "open-settled.png")
+
+	h.tt.Key(0, ui.KeyEscape)
+	shotAt(h, 32*time.Millisecond, "close-032ms.png")
+	shotAt(h, 64*time.Millisecond, "close-096ms.png")
+	shotAt(h, 128*time.Millisecond, "close-224ms.png")
+	h.tt.Advance(time.Second)
+
+	h.click("筛选（已设 1 项）")
+	h.tt.Advance(64 * time.Millisecond)
 	h.tt.Key(0, ui.KeyEscape)
 	shotAt(h, 48*time.Millisecond, "interrupt-closing-48ms.png")
 	h.click("筛选（已设 1 项）")
