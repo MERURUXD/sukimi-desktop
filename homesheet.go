@@ -14,7 +14,6 @@ const (
 	homeSheetW        = 720
 	homeSheetPad      = 20
 	homeSheetGap      = 16
-	homeSheetR        = 24
 	homeSheetArrow    = 32
 	homeSheetArrowGap = 12
 	homeSheetSizeW    = 120
@@ -80,7 +79,7 @@ func (a *app) homeSheet(c *ui.Context, p *homePage) {
 			s = min(s, (win.H-2*edge-homeSheetChrome)/home.CardH)
 		}
 		s = max(s, homeSheetMinScale)
-		panel := ui.Column(c.Key("homeSheet")).Absolute().Width(pw).Padding(homeSheetPad - 1).Gap(homeSheetGap).Radius(homeSheetR).
+		panel := ui.Column(c.Key("homeSheet")).Absolute().Width(pw).Padding(homeSheetPad - 1).Gap(homeSheetGap).Radius(sheetR).
 			Role(ui.RoleDialog).Label(msgs.HomeEditWidgetDialog(homeModuleTitle(msgs, m.id)))
 		if ph := panel.LayoutBounds().H; win.W > 0 {
 			panel.Left((win.W - pw) / 2).Top(max(edge, (win.H-ph)/2))

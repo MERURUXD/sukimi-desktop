@@ -97,7 +97,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 		shade := ui.Box(c.Key("homeAddDim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(dim).OnClick(close)
 		top := max(p.addAt.Y+p.addAt.H+8, edge)
 		panel := ui.Column(c.Key("homeAddPanel")).Absolute().Top(top).Right(capsRoom).Width(homeAddW).
-			Padding(16 - 1).Gap(6).Radius(homeAddR).Label(m.HomeAddWidget())
+			Padding(menuPad - 1).Gap(6).Radius(menuR).Label(m.HomeAddWidget())
 		// 窗口矮、移除的模块多时列表滚动，免得下面的按钮伸出窗口点不到
 		if winH := shade.LayoutBounds().H; winH > 0 {
 			panel.MaxHeight(max(winH-top-edge, 160))
@@ -125,7 +125,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 					})
 				}
 			})
-			reset := ui.ButtonBase(c.Key("homeReset")).Label(m.HomeResetLayout()).Height(32).Padding(0, 8).Radius(8).Margin(4, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).
+			reset := ui.ButtonBase(c.Key("homeReset")).Label(m.HomeResetLayout()).Height(32).Padding(0, 8).Radius(menuItemR).Margin(4, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).
 				Children(func() { ui.Text(c, m.HomeResetLayout()).FontSize(fontBody).TextColor(t.TextMuted).SingleLine() })
 			if reset.Hovered() {
 				reset.Background(rowHover)
@@ -135,10 +135,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 	})
 }
 
-const (
-	homeAddW = 360
-	homeAddR = 20
-)
+const homeAddW = 360 // 圆角、内边距与菜单同一组常量
 
 // 拖动的手感照设计稿：移动超过 homeSlop 才算拖，平时长按 homeHoldFor 拎起。
 const (
