@@ -10,8 +10,12 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// morphContourPathFn 由 Wave 2 接入 morphContourPath；Wave 1 独立分支为 nil 时回退为圆角矩形组合路径。
+// morphContourPathFn 接入连续 SDF 融合轮廓提取；保留包级钩子以供测试替换验证回退分支。
 var morphContourPathFn func(platter ui.Rect, platterR float32, drop ui.Rect, dropR, merge float32) ui.Path
+
+func init() {
+	morphContourPathFn = morphContourPath
+}
 
 // morphSurface 统一绘制形变阶段与静态单块的液态玻璃、标准玻璃、磨砂、实底及减少透明度回退。
 // Platter 与 Drop 均以宿主元素 box 左上角为原点（DIP）。

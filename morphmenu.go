@@ -108,7 +108,7 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 			})
 		})
 	})
-	if !m.open && m.motion.phase == popClosed {
+	if !m.open && m.motion.closed() {
 		delete(a.menus, key)
 	}
 }

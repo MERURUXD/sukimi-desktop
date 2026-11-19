@@ -85,11 +85,18 @@ func TestMorphSDFConsistencyAndContainMargin(t *testing.T) {
 		{X: 36, Y: 46},   // 左圆角圆心
 		{X: 185, Y: 100}, // 远外部
 	}
+	refSDRound := func(p ui.Point, r ui.Rect, radius float32) float32 {
+		hx, hy := r.W/2, r.H/2
+		rd := min(radius, hx, hy)
+		qx, qy := max(p.X-r.X-hx, -(p.X-r.X-hx))-(hx-rd), max(p.Y-r.Y-hy, -(p.Y-r.Y-hy))-(hy-rd)
+		mx, my := max(qx, 0), max(qy, 0)
+		return float32(math.Hypot(float64(mx), float64(my))) + min(max(qx, qy), 0) - rd
+	}
 	for _, pt := range pts {
 		got := sdRoundRect(pt, r, 16)
-		want := sdRound(pt, r, 16)
+		want := refSDRound(pt, r, 16)
 		if !approx32(got, want, 1e-5) {
-			t.Errorf("点 %v sdRoundRect=%v 与 sdRound=%v 不一致", pt, got, want)
+			t.Errorf("点 %v sdRoundRect=%v 与参考值=%v 不一致", pt, got, want)
 		}
 	}
 
@@ -211,7 +218,10 @@ func TestMorphWideCapsuleFirstFrameNoBulge(t *testing.T) {
 		{X: 60, Y: 40, W: 280, H: 400}, // 竖长面板
 		{X: 40, Y: 40, W: 400, H: 120}, // 横宽面板
 	} {
-		var e morphEngine
+		var e popMotion
+		if !e.closed() {
+			t.Fatal("零值 popMotion 应处于 closed()")
+		}
 		cfg := morphConfig{
 			Open:         true,
 			AnchorRect:   ui.Rect{X: 200, Y: 40, W: 140, H: 32},
@@ -263,7 +273,7 @@ func TestMorphWideCapsuleFirstFrameNoBulge(t *testing.T) {
 
 func TestMorphClosingNoRebound(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	var e morphEngine
+	var e popMotion
 	cfg := morphConfig{
 		Open:         true,
 		AnchorRect:   ui.Rect{X: 300, Y: 40, W: 36, H: 36},
@@ -275,12 +285,18 @@ func TestMorphClosingNoRebound(t *testing.T) {
 	e.update(t0, cfg)
 	t1 := t0.Add(time.Second)
 	opened := e.update(t1, cfg)
-	if !opened.Settled || opened.Phase != morphEngineOpen {
+	if !opened.Settled || opened.Phase != popOpen {
 		t.Fatalf("1s 后应已展开停稳：phase=%v", opened.Phase)
 	}
 
+	// 在 Open 稳态闲置 5s 后触发关闭，不得因空闲 dt 跳过整段收起动画
+	tCloseStart := t1.Add(5 * time.Second)
 	cfg.Open = false
-	now := t1
+	closeStart := e.update(tCloseStart, cfg)
+	if closeStart.Phase != popClosing || closeStart.OpenP < 0.99 {
+		t.Fatalf("稳态闲置后触发关闭应从满开状态起播：phase=%v openP=%v", closeStart.Phase, closeStart.OpenP)
+	}
+	now := tCloseStart
 	prevP := float32(2.0)
 	sawTail := false
 	var last morphFrame
@@ -298,18 +314,18 @@ func TestMorphClosingNoRebound(t *testing.T) {
 			}
 		}
 		prevP = f.OpenP
-		if f.Phase == morphEngineClosed {
+		if f.Phase == popClosed {
 			break
 		}
 	}
-	if !sawTail || last.Phase != morphEngineClosed {
+	if !sawTail || !e.closed() || last.Phase != popClosed {
 		t.Fatalf("关闭未在 1.28s 内平稳收敛：phase=%v sawTail=%v", last.Phase, sawTail)
 	}
 }
 
 func TestMorphInterruptionsFiveTimesContinuity(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	var e morphEngine
+	var e popMotion
 	cfg := morphConfig{
 		Open:          true,
 		AnchorRect:    ui.Rect{X: 320, Y: 40, W: 36, H: 36},
@@ -395,20 +411,20 @@ func TestMorphInterruptionsFiveTimesContinuity(t *testing.T) {
 	for range 1400 {
 		now = now.Add(time.Millisecond)
 		cur := e.update(now, cfg)
-		if cur.Phase == morphEngineClosed {
+		if cur.Phase == popClosed {
 			break
 		}
 		checkContinuous(cur, "收尾步")
 		prev = cur
 	}
-	if e.phase != morphEngineClosed {
+	if e.phase != popClosed {
 		t.Fatalf("5 次打断后未能正常收敛回 Closed，当前 phase=%v", e.phase)
 	}
 }
 
 func TestMorphDynamicResizeAndReposition(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	var e morphEngine
+	var e popMotion
 	cfg := morphConfig{
 		Open:         true,
 		AnchorRect:   ui.Rect{X: 300, Y: 40, W: 36, H: 36},
@@ -455,10 +471,12 @@ func TestMorphDynamicResizeAndReposition(t *testing.T) {
 
 func TestMorphExternalTriggerPinchAndRebound(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	var e morphEngine
 	anchor := ui.Rect{X: 100, Y: 20, W: 36, H: 36}
 	card := ui.Rect{X: 100, Y: 68, W: 220, H: 300}
-	cfg := morphConfig{
+
+	// 1. 外部裸触发器（如阅读器顶栏，HasGlass=false）：液桥掐断并吸入面板，不留 1.0x 玻璃水滴残影
+	var bare popMotion
+	bareCfg := morphConfig{
 		Open:            true,
 		AnchorRect:      anchor,
 		AnchorRadius:    18,
@@ -468,27 +486,32 @@ func TestMorphExternalTriggerPinchAndRebound(t *testing.T) {
 		ExternalTrigger: true,
 	}
 
-	f0 := e.update(t0, cfg)
+	f0 := bare.update(t0, bareCfg)
 	if f0.Merge != 0 || f0.Drop != anchor {
-		t.Fatalf("外部触发首帧应 Merge=0 且水滴锚在按钮处：merge=%v drop=%v", f0.Merge, f0.Drop)
+		t.Fatalf("外部裸触发首帧应 Merge=0 且水滴锚在按钮处：merge=%v drop=%v", f0.Merge, f0.Drop)
 	}
 
 	now := t0
 	var maxTugDist float32
-	var bridgedBeforePinch, pinched bool
+	var bridgedBeforePinch, shrinkingToNear, pinched bool
 	for range 80 {
 		now = now.Add(16 * time.Millisecond)
-		f := e.update(now, cfg)
-		dy := (f.Drop.Y + f.Drop.H*0.5) - (anchor.Y + anchor.H*0.5)
-		if dy > maxTugDist {
-			maxTugDist = dy
+		f := bare.update(now, bareCfg)
+		if f.Drop.W > 0 {
+			dy := (f.Drop.Y + f.Drop.H*0.5) - (anchor.Y + anchor.H*0.5)
+			if dy > maxTugDist {
+				maxTugDist = dy
+			}
+			if f.OpenP > 0.36 && f.OpenP < 0.68 && f.Drop.W < anchor.W*0.95 {
+				shrinkingToNear = true
+			}
 		}
 		if f.OpenP > 0.12 && f.OpenP < 0.36 && f.Merge > 1.0 {
 			bridgedBeforePinch = true
 		}
-		if f.OpenP >= 0.68 {
-			if f.Merge > 0.01 {
-				t.Fatalf("openP=%v >= 0.68 时应已完成液桥掐断，实际 Merge=%v", f.OpenP, f.Merge)
+		if f.OpenP >= 0.70 {
+			if f.Merge > 0.01 || f.Drop.W > 0 || f.Drop.H > 0 {
+				t.Fatalf("外部裸触发 openP=%v >= 0.70 时应彻底吸入面板不留残影：merge=%v drop=%v", f.OpenP, f.Merge, f.Drop)
 			}
 			pinched = true
 		}
@@ -499,40 +522,63 @@ func TestMorphExternalTriggerPinchAndRebound(t *testing.T) {
 	if maxTugDist <= 1.0 {
 		t.Fatalf("externalTrigger 展开初水滴未向面板方向弹性拉长：maxTugDist=%v", maxTugDist)
 	}
-	if !bridgedBeforePinch || !pinched {
-		t.Fatalf("externalTrigger 桥接或掐断未发生：bridged=%v pinched=%v", bridgedBeforePinch, pinched)
+	if !bridgedBeforePinch || !shrinkingToNear || !pinched {
+		t.Fatalf("externalTrigger 裸触发桥接/缩收/掐断异常：bridged=%v shrinking=%v pinched=%v",
+			bridgedBeforePinch, shrinkingToNear, pinched)
 	}
 
-	settled := e.update(now, cfg)
-	if !approx32(settled.Drop.W, anchor.W, 1e-2) || !approx32(settled.Drop.H, anchor.H, 1e-2) ||
-		!approx32(settled.Drop.X, anchor.X, 1e-2) || !approx32(settled.Drop.Y, anchor.Y, 1e-2) {
-		t.Fatalf("停稳后水滴未回弹回原按钮 1.0 尺寸：%v vs %v", settled.Drop, anchor)
+	settledBare := bare.update(now, bareCfg)
+	if settledBare.Drop != (ui.Rect{}) || settledBare.Merge != 0 {
+		t.Fatalf("外部裸触发停稳后不应留玻璃水滴：drop=%v merge=%v", settledBare.Drop, settledBare.Merge)
 	}
-	if settled.GlyphOpacity != 1 {
-		t.Fatalf("外部触发图标应保持可见，实际 GlyphOpacity=%v", settled.GlyphOpacity)
+	if settledBare.GlyphOpacity != 1 {
+		t.Fatalf("外部触发图标应保持可见，实际 GlyphOpacity=%v", settledBare.GlyphOpacity)
 	}
 
-	// 关闭时应能重新经过液桥并最终稳收至 Closed
-	cfg.Open = false
+	// 关闭时应重新经由液桥再平稳收拢至 Closed
+	bareCfg.Open = false
 	rebridged := false
 	for range 80 {
 		now = now.Add(16 * time.Millisecond)
-		f := e.update(now, cfg)
+		f := bare.update(now, bareCfg)
 		if f.OpenP > 0.1 && f.OpenP < 0.45 && f.Merge > 0.5 {
 			rebridged = true
 		}
-		if f.Phase == morphEngineClosed {
+		if f.Phase == popClosed {
 			break
 		}
 	}
-	if !rebridged || e.phase != morphEngineClosed {
-		t.Fatalf("externalTrigger 关闭未平滑收拢：rebridged=%v phase=%v", rebridged, e.phase)
+	if !rebridged || !bare.closed() {
+		t.Fatalf("externalTrigger 关闭未平滑收拢：rebridged=%v phase=%v", rebridged, bare.phase)
+	}
+
+	// 2. 外部玻璃触发器（HasGlass=true）：在 [0.38, 0.68] 掐断并回弹回原按钮 1.0 尺寸
+	var glassPop popMotion
+	glassCfg := bareCfg
+	glassCfg.Open = true
+	glassCfg.HasGlass = true
+	tG := t0
+	glassPop.update(tG, glassCfg)
+	for range 80 {
+		tG = tG.Add(16 * time.Millisecond)
+		f := glassPop.update(tG, glassCfg)
+		if f.OpenP >= 0.68 && f.Merge > 0.01 {
+			t.Fatalf("外部玻璃触发 openP=%v >= 0.68 时应已掐断：merge=%v", f.OpenP, f.Merge)
+		}
+		if f.Settled {
+			break
+		}
+	}
+	settledGlass := glassPop.update(tG, glassCfg)
+	if !approx32(settledGlass.Drop.W, anchor.W, 1e-2) || !approx32(settledGlass.Drop.H, anchor.H, 1e-2) ||
+		!approx32(settledGlass.Drop.X, anchor.X, 1e-2) || !approx32(settledGlass.Drop.Y, anchor.Y, 1e-2) {
+		t.Fatalf("外部玻璃触发停稳后水滴未回弹回原按钮 1.0 尺寸：%v vs %v", settledGlass.Drop, anchor)
 	}
 }
 
 func TestMorphReduceMotion(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	var e morphEngine
+	var e popMotion
 	card := ui.Rect{X: 100, Y: 40, W: 300, H: 260}
 	cfg := morphConfig{
 		Open:         true,
@@ -545,7 +591,7 @@ func TestMorphReduceMotion(t *testing.T) {
 	}
 
 	f0 := e.update(t0, cfg)
-	if f0.Platter != card || f0.ContentZoom != 1 || f0.ContentBlur != 0 || f0.Merge != 0 || f0.GlassAlpha != 0 {
+	if !f0.ReduceMotion || f0.Platter != card || f0.ContentZoom != 1 || f0.ContentBlur != 0 || f0.Merge != 0 || f0.GlassAlpha != 0 {
 		t.Fatalf("ReduceMotion 首帧不应有形变或模糊：%+v", f0)
 	}
 
@@ -567,21 +613,22 @@ func TestMorphReduceMotion(t *testing.T) {
 		t.Fatalf("ReduceMotion 关闭中点应仅交叉淡出：%+v", fCloseMid)
 	}
 	fCloseEnd := e.update(t0.Add(300*time.Millisecond), cfg)
-	if fCloseEnd.Phase != morphEngineClosed || fCloseEnd.Visible {
+	if fCloseEnd.Phase != popClosed || fCloseEnd.Visible {
 		t.Fatalf("ReduceMotion 关闭 150ms 后应回到 Closed：%+v", fCloseEnd)
 	}
 }
 
 func TestMorphSameFrameIdempotentAndLayoutDefer(t *testing.T) {
 	t0 := time.Unix(1000, 0)
-	var e morphEngine
+	var e popMotion
 	cfg := morphConfig{
-		Open:         true,
-		AnchorRect:   ui.Rect{X: 300, Y: 40, W: 36, H: 36},
-		AnchorRadius: 18,
-		CardRect:     ui.Rect{}, // 首帧尚未排版
-		CardRadius:   24,
-		HasGlass:     true,
+		Open:          true,
+		AnchorRect:    ui.Rect{X: 300, Y: 40, W: 36, H: 36},
+		AnchorRadius:  18,
+		CardRect:      ui.Rect{}, // 首帧尚未排版
+		CardRadius:    24,
+		HasGlass:      true,
+		AnchorHovered: true,
 	}
 
 	pre := e.update(t0, cfg)
@@ -589,12 +636,17 @@ func TestMorphSameFrameIdempotentAndLayoutDefer(t *testing.T) {
 		t.Fatalf("面板尚未排版出尺寸前不应绘制可见帧")
 	}
 
-	// 100ms 后才排版出尺寸，此时应从 0 进度起播
+	// 100ms 后才排版出尺寸，此时应初始化全部通道并从 0 进度起播（即使此时 AnchorHovered 因遮挡变为 false）
 	tLayout := t0.Add(100 * time.Millisecond)
 	cfg.CardRect = ui.Rect{X: 100, Y: 40, W: 236, H: 300}
+	cfg.AnchorHovered = false
 	first := e.update(tLayout, cfg)
 	if first.OpenP != 0 || first.Merge != 0 {
 		t.Fatalf("排版就绪当帧应从 openP=0 起播：openP=%v merge=%v", first.OpenP, first.Merge)
+	}
+	if first.GlyphOpacity != 1 || first.GlassAlpha != 1 || first.HoverAlpha != 1 || first.ContentBlur != 4 {
+		t.Fatalf("延迟布局次帧通道初值未正确初始化：glyph=%v glass=%v hover=%v blur=%v",
+			first.GlyphOpacity, first.GlassAlpha, first.HoverAlpha, first.ContentBlur)
 	}
 
 	tNext := tLayout.Add(48 * time.Millisecond)
@@ -606,7 +658,7 @@ func TestMorphSameFrameIdempotentAndLayoutDefer(t *testing.T) {
 	}
 
 	// 1.2s 安全上限：即使中途目标持续微调未收敛，到 1.2s 后也应安全进入停稳态
-	var eCap morphEngine
+	var eCap popMotion
 	base := time.Unix(2000, 0)
 	capCfg := morphConfig{
 		Open:         true,
@@ -623,13 +675,13 @@ func TestMorphSameFrameIdempotentAndLayoutDefer(t *testing.T) {
 		capCfg.CardRect.H = 300 + float32(i%2)*20
 		_ = eCap.update(now, capCfg)
 	}
-	if eCap.phase != morphEngineOpen {
+	if eCap.phase != popOpen {
 		t.Fatalf("超过 1.2s 安全上限后未强制收敛至 Open，当前 phase=%v", eCap.phase)
 	}
 }
 
 func BenchmarkMorphEngineEval(b *testing.B) {
-	var e morphEngine
+	var e popMotion
 	t0 := time.Unix(1000, 0)
 	cfg := morphConfig{
 		Open:         true,
@@ -649,7 +701,7 @@ func BenchmarkMorphEngineEval(b *testing.B) {
 }
 
 func BenchmarkMorphEngineUpdate(b *testing.B) {
-	var e morphEngine
+	var e popMotion
 	now := time.Unix(1000, 0)
 	cfg := morphConfig{
 		Open:         true,

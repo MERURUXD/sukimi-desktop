@@ -226,10 +226,10 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 	}
 	add := ui.ButtonBase(c.Key(key+"-add")).Label(m.SettingsActionAddSourceFormat()).Height(32).Padding(0, 14).Gap(6).Radius(16).
 		AlignItems(ui.Center).AlignSelf(ui.Start).Margin(6, 0, 0, 0).Children(face)
-	src := popSource{fill: ui.Transparent, glyph: func() { ui.Row(c).Padding(0, 14).Gap(6).AlignItems(ui.Center).Children(face) }}
+	src := popSource{tint: ui.Transparent, glyph: func() { ui.Row(c).Padding(0, 14).Gap(6).AlignItems(ui.Center).Children(face) }}
 	if add.Hovered() {
 		add.Background(fillColor(t))
-		src.fill = fillColor(t)
+		src.tint = fillColor(t)
 	}
 	items := make([]menuChoice, 0, len(left))
 	for _, o := range left {
