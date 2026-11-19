@@ -1045,7 +1045,9 @@ func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 
 		platterInDrop := morphContainMargin(platter, platterR, drop, dropR)
 		dropInPlatter := morphContainMargin(drop, dropR, platter, platterR)
-		emerge := morphSmoothstep(0, 16, -platterInDrop)
+		// 融合半径随面板伸出水滴的量渐变，过渡宽度取融合半径本身：外鼓（约 k/4）跟着几何一起缩，
+		// 收起末尾面板沉进水滴时轮廓连续收拢；若按固定 16px 熄灭，k=56 的外鼓会在两三帧内消失，看起来是尺寸突跳。
+		emerge := morphSmoothstep(0, overlapBlendK, -platterInDrop)
 		sink := 1 - morphSmoothstep(0, 16, dropInPlatter)
 		tailFade := 1 - morphSmoothstep(0.92, 1.0, u)
 		merge = overlapBlendK * emerge * sink * tailFade

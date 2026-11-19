@@ -828,3 +828,54 @@ func TestMorphExternalInterruptTugBounded(t *testing.T) {
 		}
 	}
 }
+
+// morphOutlineBounds 按 0.5px 网格求面板与水滴 smin 并集等值线（d<=0）的外接矩形，即画面上看到的玻璃轮廓。
+func morphOutlineBounds(f morphFrame) ui.Rect {
+	u := morphUnionBounds(f.Platter, f.Drop, f.Merge, 2)
+	minX, minY, maxX, maxY := float32(math.Inf(1)), float32(math.Inf(1)), float32(math.Inf(-1)), float32(math.Inf(-1))
+	for y := u.Y; y <= u.Y+u.H; y += 0.5 {
+		for x := u.X; x <= u.X+u.W; x += 0.5 {
+			p := ui.Point{X: x, Y: y}
+			d := sdRoundRect(p, f.Platter, f.PlatterR)
+			if f.Drop.W > 0 && f.Drop.H > 0 {
+				d, _ = sminDist(d, sdRoundRect(p, f.Drop, f.DropR), f.Merge)
+			}
+			if d <= 0 {
+				minX, minY, maxX, maxY = min(minX, x), min(minY, y), max(maxX, x), max(maxY, y)
+			}
+		}
+	}
+	return ui.Rect{X: minX, Y: minY, W: maxX - minX, H: maxY - minY}
+}
+
+// 收起后半段面板沉进水滴时，轮廓每帧缩小的量只能越来越小；融合半径按固定 16px 熄灭时，
+// 外鼓会在两三帧内消失，轮廓先慢后突然缩回按钮大小。
+func TestMorphCloseOutlineShrinksSmoothly(t *testing.T) {
+	for _, c := range morphCompareCases()[:2] {
+		var e popMotion
+		cfg := c.cfg
+		cfg.Open = true
+		t0 := time.Unix(1000, 0)
+		e.update(t0, cfg)
+		e.update(t0.Add(2*time.Second), cfg)
+		cfg.Open = false
+		tc := t0.Add(3 * time.Second)
+		e.update(tc, cfg)
+		prevH, prevStep := float32(-1), float32(math.Inf(1))
+		for ms := 16; ms <= 600 && e.phase != popClosed; ms += 16 {
+			f := e.update(tc.Add(time.Duration(ms)*time.Millisecond), cfg)
+			if e.phase == popClosed || e.openP.val > 0.25 {
+				continue
+			}
+			h := morphOutlineBounds(f).H
+			if prevH >= 0 {
+				step := prevH - h
+				if step > prevStep+1.5 {
+					t.Errorf("%s %dms 轮廓收缩突然加快：上一帧缩 %.1f，这一帧缩 %.1f（高 %.1f → %.1f）", c.name, ms, prevStep, step, prevH, h)
+				}
+				prevStep = step
+			}
+			prevH = h
+		}
+	}
+}
