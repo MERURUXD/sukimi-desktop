@@ -54,13 +54,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 					panelSwitch(c, m.ReaderOffsetFirst(), a.cfg.offsetFirst(), a.setOffsetFirst)
 					panelHint(c, m.ReaderDoublePageHint())
 				}
-				panelGroup(c, m.ReaderFitGroup())
-				// 面板窄，用短名；设置页里是全称
-				fits := readerFitPanelOptions(m)
-				i := pick(fits, r.fit)
-				if capsuleTabs(c.Key("缩放适配"), &i, labels(fits)...).Label(m.ReaderFitGroup()).Changed() {
-					a.setFit(readerFits[i].value)
-				}
+				a.panelPick(c, "reader-fit", m.ReaderFitGroup(), readerFitOptions(m), r.fit, a.setFit)
 				panelHint(c, m.ReaderFitHint())
 			}
 
@@ -91,15 +85,9 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			panelGroup(c, m.ReaderBackground())
 			a.bgSwatches(c)
 
-			panelGroup(c, m.ReaderTapZones())
-			taps := readerTapOptions(m)
-			z := pick(taps, a.cfg.readerTap())
-			if capsuleTabs(c.Key("点击分区"), &z, labels(taps)...).Label(m.ReaderTapZones()).Changed() {
-				a.setTapZones(taps[z].value)
-			}
-			panelHint(c, readerTapHint(m, a.cfg.readerTap()))
-
 			panelGroup(c, m.ReaderPagingAndLoading())
+			a.panelPick(c, "reader-tap", m.ReaderTapZones(), readerTapOptions(m), a.cfg.readerTap(), a.setTapZones)
+			panelHint(c, readerTapHint(m, a.cfg.readerTap()))
 			panelLine(c, m.ReaderPreloadPages(), func() { a.preloadStepper(c) })
 			panelSwitch(c, m.ReaderAutoNext(), a.cfg.autoNext(), a.setAutoNext)
 			panelSwitch(c, m.ReaderKeepAwake(), a.cfg.keepAwake(), a.setKeepAwake)
@@ -137,6 +125,18 @@ func panelLine(c *ui.Context, label string, control func()) {
 	ui.Row(c).MinHeight(36).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(fontBody).Grow(1).MinWidth(0)
 		control()
+	})
+}
+
+// 同设置页，几选一用下拉；名称在左，与开关行对齐。
+func (a *app) panelPick(c *ui.Context, key, label string, opts []option, value string, set func(string)) {
+	panelLine(c, label, func() {
+		cur := pick(opts, value)
+		items := make([]menuChoice, len(opts))
+		for i, o := range opts {
+			items[i] = menuChoice{label: o.label, on: i == cur, do: func() { set(o.value) }}
+		}
+		a.pickButton(c, key, label, opts[cur].label, false, items)
 	})
 }
 

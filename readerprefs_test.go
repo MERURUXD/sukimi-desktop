@@ -360,3 +360,27 @@ func TestReadSettingsFilterSliders(t *testing.T) {
 		t.Fatalf("滑块旁没显示当前百分比；界面文字 %q", h.tt.Texts())
 	}
 }
+
+func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.click("阅读设置")
+	h.until("设置面板", func() bool { return h.tt.HasText("缩放适配：适应屏幕") })
+	pickMenu(h, "缩放适配：适应屏幕", "适应宽度")
+	h.until("换适配", func() bool { return h.a.reader.fit == "width" })
+	if !h.tt.HasText("点击分区：自动") {
+		t.Fatal("在面板里选了缩放适配，面板跟着关了")
+	}
+	for range 20 {
+		r, _ := h.tt.Find("点击分区：自动")
+		if r.Y+r.H < 640 {
+			break
+		}
+		h.tt.Scroll(r.X, 400, 0, 200)
+		h.tt.Frame()
+	}
+	pickMenu(h, "点击分区：自动", "关闭")
+	if got := savedConfig(h).readerTap(); got != "off" {
+		t.Fatalf("面板里选的点击分区没存下：%q", got)
+	}
+	saveShot(t, h, "reader-panel-picks.png")
+}

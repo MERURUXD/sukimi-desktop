@@ -22,15 +22,6 @@ func readerFitOptions(m locales.Messages) []option {
 	}
 }
 
-func readerFitPanelOptions(m locales.Messages) []option {
-	return []option{
-		{"screen", m.ReaderFitScreenShort()},
-		{"width", m.ReaderFitWidthShort()},
-		{"height", m.ReaderFitHeightShort()},
-		{"original", m.ReaderFitOriginalShort()},
-	}
-}
-
 func readerBgOptions(m locales.Messages) []option {
 	return []option{
 		{"auto", m.ReaderBackgroundAuto()},

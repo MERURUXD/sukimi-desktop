@@ -11247,16 +11247,6 @@ func (msgs Messages) ReaderFitHeight() string {
 	return Catalog.Format(msgs.locale, "readerFitHeight", nil)
 }
 
-// ReaderFitHeightShort says "高度"
-// in the language the app shows.
-func ReaderFitHeightShort() string { return In(i18n.Locale()).ReaderFitHeightShort() }
-
-// ReaderFitHeightShort says "高度"
-// in the language of msgs.
-func (msgs Messages) ReaderFitHeightShort() string {
-	return Catalog.Format(msgs.locale, "readerFitHeightShort", nil)
-}
-
 // ReaderFitHint says "Ctrl + 滚轮或双指捏合缩放；比窗口大时滚轮先移动画面，到头再翻页"
 // in the language the app shows.
 func ReaderFitHint() string { return In(i18n.Locale()).ReaderFitHint() }
@@ -11277,16 +11267,6 @@ func (msgs Messages) ReaderFitOriginal() string {
 	return Catalog.Format(msgs.locale, "readerFitOriginal", nil)
 }
 
-// ReaderFitOriginalShort says "原图"
-// in the language the app shows.
-func ReaderFitOriginalShort() string { return In(i18n.Locale()).ReaderFitOriginalShort() }
-
-// ReaderFitOriginalShort says "原图"
-// in the language of msgs.
-func (msgs Messages) ReaderFitOriginalShort() string {
-	return Catalog.Format(msgs.locale, "readerFitOriginalShort", nil)
-}
-
 // ReaderFitScreen says "适应屏幕"
 // in the language the app shows.
 func ReaderFitScreen() string { return In(i18n.Locale()).ReaderFitScreen() }
@@ -11297,16 +11277,6 @@ func (msgs Messages) ReaderFitScreen() string {
 	return Catalog.Format(msgs.locale, "readerFitScreen", nil)
 }
 
-// ReaderFitScreenShort says "整页"
-// in the language the app shows.
-func ReaderFitScreenShort() string { return In(i18n.Locale()).ReaderFitScreenShort() }
-
-// ReaderFitScreenShort says "整页"
-// in the language of msgs.
-func (msgs Messages) ReaderFitScreenShort() string {
-	return Catalog.Format(msgs.locale, "readerFitScreenShort", nil)
-}
-
 // ReaderFitWidth says "适应宽度"
 // in the language the app shows.
 func ReaderFitWidth() string { return In(i18n.Locale()).ReaderFitWidth() }
@@ -11315,16 +11285,6 @@ func ReaderFitWidth() string { return In(i18n.Locale()).ReaderFitWidth() }
 // in the language of msgs.
 func (msgs Messages) ReaderFitWidth() string {
 	return Catalog.Format(msgs.locale, "readerFitWidth", nil)
-}
-
-// ReaderFitWidthShort says "宽度"
-// in the language the app shows.
-func ReaderFitWidthShort() string { return In(i18n.Locale()).ReaderFitWidthShort() }
-
-// ReaderFitWidthShort says "宽度"
-// in the language of msgs.
-func (msgs Messages) ReaderFitWidthShort() string {
-	return Catalog.Format(msgs.locale, "readerFitWidthShort", nil)
 }
 
 // ReaderFullScreen says "全屏"
