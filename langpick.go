@@ -103,9 +103,17 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	if b.Clicked() {
 		f.open = !f.open
 	}
-	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconGlobe).Size(15, 15) }}
+	src := popSource{
+		glass: true,
+		glyph: func() {
+			ui.Icon(c, iconGlobe).Size(15, 15)
+			if narrowed {
+				countDot(c, strconv.Itoa(len(cur)))
+			}
+		},
+	}
 	if narrowed {
-		src.fill = glassTintFill(glassOnTint(t))
+		src.tint = glassOnTint(t)
 	}
 	popMorph(c, b, &f.open, &f.motion, src, sheetR, func(panel ui.Element) {
 		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label(m.BrowseChooseLanguage())

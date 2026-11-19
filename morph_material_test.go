@@ -301,7 +301,34 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		applyGlassConfig(&config{})
 	})
 
-	// 安装自定义轮廓钩子模拟 Wave 2 的连续桥接路径（将两块连成哑铃/胶囊桥）
+	// 默认 init() 应已接入 morphContourPath，非加速路径下直接形成连续 SDF 液桥
+	if morphContourPathFn == nil {
+		t.Fatal("init() 未接入 morphContourPathFn")
+	}
+	pl := ui.Rect{X: 140, Y: 70, W: 160, H: 140}
+	dr := ui.Rect{X: 80, Y: 118, W: 44, H: 44} // 间距 16 DIP，桥接中点 (132, 140) 处 smin = 8 - 12 = -4 < 0
+	for _, style := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
+		setGlassStyle(style)
+		bg := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Box(c).Size(360, 260).Children(func() { stripeBack(c) })
+		}, 360, 260, ui.TesterOptions{}).Image()
+
+		got := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Box(c).Size(360, 260).Children(func() {
+				stripeBack(c)
+				ui.Box(c).Absolute().Left(0).Top(0).Size(360, 260).Material(morphSurface{
+					Platter: pl, PlatterR: 20, Drop: dr, DropR: 22, Merge: 48,
+					StyleMix: 0.4, Alpha: 0.9, DropInteractive: true, DropTint: glassOnTint(c.Theme()),
+				})
+			})
+		}, 360, 260, ui.TesterOptions{}).Image()
+
+		if gap := colorGap(bg.RGBAAt(132, 140), got.RGBAAt(132, 140)); gap < 10 {
+			t.Errorf("默认 CPU SDF 轮廓 %v 桥接中点未绘制：bg=%v got=%v", style, bg.RGBAAt(132, 140), got.RGBAAt(132, 140))
+		}
+	}
+
+	// 验证自定义轮廓钩子可替换
 	morphContourPathFn = func(pl ui.Rect, plR float32, dr ui.Rect, drR, merge float32) ui.Path {
 		var p ui.Path
 		morphAppendRoundRect(&p, pl, plR)
@@ -315,9 +342,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 		morphAppendRoundRect(&p, bridge, 4)
 		return p
 	}
-
-	pl := ui.Rect{X: 140, Y: 70, W: 160, H: 140}
-	dr := ui.Rect{X: 70, Y: 118, W: 44, H: 44} // 桥接中点 (127, 140)
+	drHook := ui.Rect{X: 70, Y: 118, W: 44, H: 44} // 桥接中点 (127, 140)
 	for _, style := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
 		setGlassStyle(style)
 		bg := ui.NewTesterWith(func(c *ui.Context) {
@@ -328,7 +353,7 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 			ui.Box(c).Size(360, 260).Children(func() {
 				stripeBack(c)
 				ui.Box(c).Absolute().Left(0).Top(0).Size(360, 260).Material(morphSurface{
-					Platter: pl, PlatterR: 20, Drop: dr, DropR: 22, Merge: 48,
+					Platter: pl, PlatterR: 20, Drop: drHook, DropR: 22, Merge: 48,
 					StyleMix: 0.4, Alpha: 0.9, DropInteractive: true, DropTint: glassOnTint(c.Theme()),
 				})
 			})
@@ -540,5 +565,46 @@ func BenchmarkMorphMaskCPU(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		tt.Frame()
+	}
+}
+
+// 替代已清理的 TestMygoDropOnlyOutsidePanel：验证标准玻璃（含 CPU 回退与着色器路径）重叠时不叠第二层玻璃，伸出部分正常绘制。
+func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
+	saved := glassShaderOnCPU
+	setGlassStyle(glassMygo)
+	t.Cleanup(func() {
+		glassShaderOnCPU = saved
+		applyGlassConfig(&config{})
+	})
+
+	platter := ui.Rect{X: 20, Y: 60, W: 300, H: 200}
+	drop := ui.Rect{X: 120, Y: 30, W: 100, H: 60} // 上半截伸出面板，下半截压在面板上
+	render := func(shader, withDrop bool, merge float32) *image.RGBA {
+		glassShaderOnCPU = shader
+		m := morphSurface{
+			Platter: platter, PlatterR: 24, StyleMix: 1, Alpha: 1,
+			AnchorMinSide: 200, CardMinSide: 200,
+		}
+		if withDrop {
+			m.Drop, m.DropR, m.Merge = drop, 30, merge
+		}
+		return ui.NewTesterWith(func(c *ui.Context) {
+			ui.Box(c).Size(400, 300).Background(ui.RGB(239, 239, 239)).Children(func() {
+				ui.Box(c).Absolute().Left(0).Top(0).Size(400, 300).Material(m)
+			})
+		}, 400, 300, ui.TesterOptions{}).Image()
+	}
+
+	for _, shader := range []bool{false, true} {
+		plain := render(shader, false, 0)
+		both := render(shader, true, 0)
+		k := plain.Bounds().Dx() / 400
+		at := func(img *image.RGBA, x, y int) color.RGBA { return img.RGBAAt(x*k, y*k) }
+		if a, b := at(plain, 170, 75), at(both, 170, 75); colorGap(a, b) > 2 {
+			t.Errorf("着色器=%v 重叠处叠了第二层玻璃：只有面板 %v，加上水滴 %v", shader, a, b)
+		}
+		if a, b := at(plain, 170, 45), at(both, 170, 45); colorGap(a, b) < 4 {
+			t.Errorf("着色器=%v 伸出面板的水滴没画出来：%v 与 %v", shader, a, b)
+		}
 	}
 }

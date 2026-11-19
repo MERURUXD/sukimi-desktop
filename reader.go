@@ -1036,7 +1036,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, ui.Center)
 			})
 			// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
-			if r.chMotion.phase == popClosed {
+			if r.chMotion.closed() {
 				chapters.Tooltip(m.ReaderChapters())
 			}
 			notice := r.notice
@@ -1080,7 +1080,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			})
 			barDivider(c)
 			settings = barIconBase(c, m.ReaderSettings(), iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
-			if r.setMotion.phase == popClosed {
+			if r.setMotion.closed() {
 				settings.Tooltip(m.ReaderSettings())
 			}
 		})
@@ -1095,12 +1095,12 @@ func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *p
 	panel func(p ui.Element), body func()) {
 	t := c.Theme()
 	open := r.pop == which
-	src := popSource{fill: ui.Transparent, glyph: glyph}
+	src := popSource{tint: ui.Transparent, glyph: glyph}
 	switch {
 	case open:
-		src.fill = navSelected(t)
+		src.tint = navSelected(t)
 	case anchor.Hovered():
-		src.fill = rowHover
+		src.tint = rowHover
 	}
 	popMorph(c, anchor, &open, m, src, radius, panel, body)
 	if !open && r.pop == which {

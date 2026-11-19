@@ -7,13 +7,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type morphEnginePhase uint8
+type popPhase uint8
 
 const (
-	morphEngineClosed morphEnginePhase = iota
-	morphEngineOpening
-	morphEngineOpen
-	morphEngineClosing
+	popClosed popPhase = iota
+	popOpening
+	popOpen
+	popClosing
 )
 
 const (
@@ -58,9 +58,11 @@ type morphConfig struct {
 }
 
 type morphFrame struct {
-	Phase   morphEnginePhase
-	Visible bool
-	Settled bool
+	Phase           popPhase
+	Visible         bool
+	Settled         bool
+	ReduceMotion    bool
+	ExternalTrigger bool
 
 	Platter  ui.Rect
 	PlatterR float32
@@ -220,10 +222,11 @@ func stepSpring(val, vel, target, dt, stiffness, dampingRatio float64) (float64,
 	return target + y, v
 }
 
-type morphEngine struct {
-	phase        morphEnginePhase
+type popMotion struct {
+	phase        popPhase
 	targetOpen   bool
 	reduceMotion bool
+	pendingHover bool
 	hasLastNow   bool
 	lastNow      time.Time
 	phaseElapsed float64
@@ -259,15 +262,20 @@ type morphEngine struct {
 	reduceP float64
 }
 
-func (e *morphEngine) reset() {
-	*e = morphEngine{}
+func (m *popMotion) closed() bool {
+	return m.phase == popClosed
 }
 
-func (e *morphEngine) resetToClosed(cfg morphConfig) {
-	e.phase = morphEngineClosed
+func (e *popMotion) reset() {
+	*e = popMotion{}
+}
+
+func (e *popMotion) resetToClosed(cfg morphConfig) {
+	e.phase = popClosed
 	e.targetOpen = false
 	e.phaseElapsed = 0
 	e.geomReady = false
+	e.pendingHover = false
 	e.openP = springChannel{}
 	e.cornerP = springChannel{}
 	e.cornerDelay = 0
@@ -291,10 +299,11 @@ func (e *morphEngine) resetToClosed(cfg morphConfig) {
 	}
 }
 
-func (e *morphEngine) settleOpen(cfg morphConfig) {
-	e.phase = morphEngineOpen
+func (e *popMotion) settleOpen(cfg morphConfig) {
+	e.phase = popOpen
 	e.targetOpen = true
 	e.phaseElapsed = 0
+	e.pendingHover = false
 	e.openP = springChannel{val: 1}
 	e.cornerP = springChannel{val: 1}
 	e.cornerDelay = 0
@@ -318,7 +327,7 @@ func (e *morphEngine) settleOpen(cfg morphConfig) {
 	}
 }
 
-func (e *morphEngine) snapTracking(cfg morphConfig) {
+func (e *popMotion) snapTracking(cfg morphConfig) {
 	acx := float64(cfg.AnchorRect.X + cfg.AnchorRect.W*0.5)
 	acy := float64(cfg.AnchorRect.Y + cfg.AnchorRect.H*0.5)
 	ccx := float64(cfg.CardRect.X + cfg.CardRect.W*0.5)
@@ -333,7 +342,7 @@ func (e *morphEngine) snapTracking(cfg morphConfig) {
 	e.anchorH = springChannel{val: float64(cfg.AnchorRect.H)}
 }
 
-func (e *morphEngine) stepTracking(dt float64, cfg morphConfig) {
+func (e *popMotion) stepTracking(dt float64, cfg morphConfig) {
 	acx := float64(cfg.AnchorRect.X + cfg.AnchorRect.W*0.5)
 	acy := float64(cfg.AnchorRect.Y + cfg.AnchorRect.H*0.5)
 	ccx := float64(cfg.CardRect.X + cfg.CardRect.W*0.5)
@@ -348,7 +357,7 @@ func (e *morphEngine) stepTracking(dt float64, cfg morphConfig) {
 	e.anchorH.val, e.anchorH.vel = stepSpring(e.anchorH.val, e.anchorH.vel, float64(cfg.AnchorRect.H), dt, morphTrackStiffness, morphTrackDamping)
 }
 
-func (e *morphEngine) trackingConverged(cfg morphConfig) bool {
+func (e *popMotion) trackingConverged(cfg morphConfig) bool {
 	acx := float64(cfg.AnchorRect.X + cfg.AnchorRect.W*0.5)
 	acy := float64(cfg.AnchorRect.Y + cfg.AnchorRect.H*0.5)
 	ccx := float64(cfg.CardRect.X + cfg.CardRect.W*0.5)
@@ -363,7 +372,7 @@ func (e *morphEngine) trackingConverged(cfg morphConfig) bool {
 		springNear(e.anchorH, float64(cfg.AnchorRect.H), morphPxPosEps, morphPxVelEps)
 }
 
-func (e *morphEngine) kickOpenImpulses(cfg morphConfig) {
+func (e *popMotion) kickOpenImpulses(cfg morphConfig) {
 	dy := e.relCardCY.val
 	absDY := math.Abs(dy)
 	if absDY > 1e-3 {
@@ -375,7 +384,7 @@ func (e *morphEngine) kickOpenImpulses(cfg morphConfig) {
 	}
 }
 
-func (e *morphEngine) kickCloseImpulses(cfg morphConfig) {
+func (e *popMotion) kickCloseImpulses(cfg morphConfig) {
 	progress := morphClamp01_64(e.openP.val)
 	curDX := e.relCardCX.val * progress
 	curDY := e.relCardCY.val * progress
@@ -392,7 +401,50 @@ func (e *morphEngine) kickCloseImpulses(cfg morphConfig) {
 	}
 }
 
-func (e *morphEngine) update(now time.Time, cfg morphConfig) morphFrame {
+// initOpeningChannels 在首开几何就绪（含 PopoverBase 延迟布局次帧）时初始化所有物理与光学通道。
+func (e *popMotion) initOpeningChannels(cfg morphConfig) {
+	e.snapTracking(cfg)
+	e.geomReady = true
+	e.phaseElapsed = 0
+	e.openP = springChannel{}
+	e.cornerP = springChannel{}
+	e.dipX = impulseChannel{}
+	e.dipY = impulseChannel{}
+	e.dropTug = impulseChannel{}
+	hovered := cfg.AnchorHovered || e.pendingHover
+	e.pendingHover = false
+	if cfg.ReduceMotion {
+		e.reduceP = 0
+		e.openP = springChannel{val: 1}
+		e.cornerP = springChannel{val: 1}
+		e.cornerDelay = 0
+		e.contentReveal = springChannel{}
+		e.contentBlur = springChannel{}
+		e.glyphOpacity = springChannel{val: 1}
+		e.glyphBlur = springChannel{}
+		e.glassAlpha = springChannel{}
+		e.hoverAlpha = springChannel{}
+		return
+	}
+	e.cornerDelay = morphCornerLagSec
+	e.contentReveal = springChannel{}
+	e.contentBlur = springChannel{val: 4, vel: 20}
+	e.glyphOpacity = springChannel{val: 1}
+	e.glyphBlur = springChannel{}
+	if cfg.HasGlass {
+		e.glassAlpha = springChannel{val: 1}
+	} else {
+		e.glassAlpha = springChannel{}
+	}
+	if cfg.HasGlass && hovered {
+		e.hoverAlpha = springChannel{val: 1}
+	} else {
+		e.hoverAlpha = springChannel{}
+	}
+	e.kickOpenImpulses(cfg)
+}
+
+func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
 	sameInputs := e.hasLastCfg && morphConfigEqual(e.lastCfg, cfg)
 	if e.hasLastNow && now.Equal(e.lastNow) && sameInputs {
 		return e.lastFrame
@@ -406,7 +458,7 @@ func (e *morphEngine) update(now time.Time, cfg morphConfig) morphFrame {
 	validAnchor := cfg.AnchorRect.W > 0 && cfg.AnchorRect.H > 0
 	validCard := cfg.CardRect.W > 0 && cfg.CardRect.H > 0
 
-	if e.phase == morphEngineClosed {
+	if e.phase == popClosed {
 		if !cfg.Open {
 			e.resetToClosed(cfg)
 			e.reduceMotion = cfg.ReduceMotion
@@ -416,53 +468,20 @@ func (e *morphEngine) update(now time.Time, cfg morphConfig) morphFrame {
 			return e.lastFrame
 		}
 
-		e.phase = morphEngineOpening
+		e.phase = popOpening
 		e.targetOpen = true
 		e.reduceMotion = cfg.ReduceMotion
 		e.phaseElapsed = 0
 		if !validCard || !validAnchor {
 			e.geomReady = false
+			e.pendingHover = cfg.AnchorHovered
 			e.hasLastNow = false
 			e.lastCfg, e.hasLastCfg = cfg, true
-			e.lastFrame = morphFrame{Phase: morphEngineOpening}
+			e.lastFrame = morphFrame{Phase: popOpening, ReduceMotion: e.reduceMotion, ExternalTrigger: cfg.ExternalTrigger}
 			return e.lastFrame
 		}
 
-		e.snapTracking(cfg)
-		e.geomReady = true
-		e.openP = springChannel{}
-		e.cornerP = springChannel{}
-		e.dipX = impulseChannel{}
-		e.dipY = impulseChannel{}
-		e.dropTug = impulseChannel{}
-		if cfg.ReduceMotion {
-			e.reduceP = 0
-			e.openP = springChannel{val: 1}
-			e.cornerP = springChannel{val: 1}
-			e.contentReveal = springChannel{}
-			e.contentBlur = springChannel{}
-			e.glyphOpacity = springChannel{val: 1}
-			e.glyphBlur = springChannel{}
-			e.glassAlpha = springChannel{}
-			e.hoverAlpha = springChannel{}
-		} else {
-			e.cornerDelay = morphCornerLagSec
-			e.contentReveal = springChannel{}
-			e.contentBlur = springChannel{val: 4, vel: 20}
-			e.glyphOpacity = springChannel{val: 1}
-			e.glyphBlur = springChannel{}
-			if cfg.HasGlass {
-				e.glassAlpha = springChannel{val: 1}
-			} else {
-				e.glassAlpha = springChannel{}
-			}
-			if cfg.HasGlass && cfg.AnchorHovered {
-				e.hoverAlpha = springChannel{val: 1}
-			} else {
-				e.hoverAlpha = springChannel{}
-			}
-			e.kickOpenImpulses(cfg)
-		}
+		e.initOpeningChannels(cfg)
 		e.lastNow, e.hasLastNow = now, true
 		e.lastCfg, e.hasLastCfg = cfg, true
 		e.lastFrame = e.evalFrame(cfg)
@@ -470,26 +489,29 @@ func (e *morphEngine) update(now time.Time, cfg morphConfig) morphFrame {
 	}
 
 	if !e.geomReady {
-		if validCard && validAnchor {
-			e.snapTracking(cfg)
-			e.geomReady = true
-			if e.targetOpen && !cfg.ReduceMotion {
-				e.cornerDelay = morphCornerLagSec
-				e.kickOpenImpulses(cfg)
-			}
-			dt = 0
-		} else if !cfg.Open {
+		if !cfg.Open {
 			e.resetToClosed(cfg)
+			e.reduceMotion = cfg.ReduceMotion
 			e.lastNow, e.hasLastNow = now, true
 			e.lastCfg, e.hasLastCfg = cfg, true
 			e.lastFrame = e.evalFrame(cfg)
 			return e.lastFrame
+		}
+		if validCard && validAnchor {
+			e.reduceMotion = cfg.ReduceMotion
+			e.initOpeningChannels(cfg)
+			dt = 0
 		} else {
+			if cfg.AnchorHovered {
+				e.pendingHover = true
+			}
 			e.lastCfg, e.hasLastCfg = cfg, true
-			e.lastFrame = morphFrame{Phase: e.phase}
+			e.lastFrame = morphFrame{Phase: e.phase, ReduceMotion: e.reduceMotion, ExternalTrigger: cfg.ExternalTrigger}
 			return e.lastFrame
 		}
 	}
+
+	wasPhase := e.phase
 
 	if cfg.ReduceMotion != e.reduceMotion {
 		e.reduceMotion = cfg.ReduceMotion
@@ -514,7 +536,7 @@ func (e *morphEngine) update(now time.Time, cfg morphConfig) morphFrame {
 		e.targetOpen = cfg.Open
 		e.phaseElapsed = 0
 		if e.targetOpen {
-			e.phase = morphEngineOpening
+			e.phase = popOpening
 			if !e.reduceMotion {
 				if e.cornerP.val <= 0.001 && math.Abs(e.cornerP.vel) <= 0.01 {
 					e.cornerDelay = morphCornerLagSec
@@ -524,19 +546,24 @@ func (e *morphEngine) update(now time.Time, cfg morphConfig) morphFrame {
 				e.kickOpenImpulses(cfg)
 			}
 		} else {
-			e.phase = morphEngineClosing
-			if !e.reduceMotion {
-				e.cornerDelay = 0
-				e.kickCloseImpulses(cfg)
+			if e.reduceMotion && e.reduceP <= 0.0 {
+				e.resetToClosed(cfg)
+			} else {
+				e.phase = popClosing
+				if !e.reduceMotion {
+					e.cornerDelay = 0
+					e.kickCloseImpulses(cfg)
+				}
 			}
 		}
 	}
 
-	if e.phase == morphEngineOpen {
+	if e.phase == popOpen {
 		if validCard && validAnchor {
 			e.snapTracking(cfg)
 		}
-	} else if dt > 0 {
+	} else if dt > 0 && !(wasPhase == popOpen && e.phase == popClosing) {
+		// 从 Open 稳态首次触发收起时忽略稳态空闲间隔 dt，避免跳过整段收起动效。
 		if e.reduceMotion {
 			e.phaseElapsed += dt
 			if e.targetOpen {
@@ -589,7 +616,7 @@ func (e *morphEngine) update(now time.Time, cfg morphConfig) morphFrame {
 	return e.lastFrame
 }
 
-func (e *morphEngine) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
+func (e *popMotion) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 	if e.targetOpen {
 		e.openP.val, e.openP.vel = stepSpring(e.openP.val, e.openP.vel, 1.0, dt, morphOpenStiffness, morphOpenDamping)
 		if e.cornerDelay > 0 {
@@ -671,7 +698,7 @@ func (e *morphEngine) stepPhysicsAndOptics(dt float64, cfg morphConfig) {
 	e.hoverAlpha.val, e.hoverAlpha.vel = stepSpring(e.hoverAlpha.val, e.hoverAlpha.vel, hoverTarget, dt, hoverStiff, 1.0)
 }
 
-func (e *morphEngine) checkConverged(cfg morphConfig) bool {
+func (e *popMotion) checkConverged(cfg morphConfig) bool {
 	if e.cornerDelay > 0 {
 		return false
 	}
@@ -713,7 +740,7 @@ func (e *morphEngine) checkConverged(cfg morphConfig) bool {
 }
 
 // evalFrame 为展开与收起共用的唯一参数化几何求值函数，确保任何时刻被打断时位置、尺寸、圆角与光学全连续。
-func (e *morphEngine) evalFrame(cfg morphConfig) morphFrame {
+func (e *popMotion) evalFrame(cfg morphConfig) morphFrame {
 	anchorCX := cfg.AnchorRect.X + cfg.AnchorRect.W*0.5
 	anchorCY := cfg.AnchorRect.Y + cfg.AnchorRect.H*0.5
 	anchorW := max(float32(0), float32(e.anchorW.val))
@@ -740,24 +767,26 @@ func (e *morphEngine) evalFrame(cfg morphConfig) morphFrame {
 	cardR = morphClamp32(cardR, 0, min(cardW, cardH)*0.5)
 	cardRect := ui.Rect{X: cardCX - cardW*0.5, Y: cardCY - cardH*0.5, W: cardW, H: cardH}
 
-	if e.phase == morphEngineClosed {
+	if e.phase == popClosed {
 		return morphFrame{
-			Phase:         morphEngineClosed,
-			Visible:       false,
-			Settled:       false,
-			Drop:          anchorRect,
-			DropR:         anchorR,
-			ContentZoom:   1,
-			GlyphCenter:   ui.Point{X: anchorCX, Y: anchorCY},
-			GlyphScaleX:   1,
-			GlyphScaleY:   1,
-			GlyphOpacity:  1,
-			GlassAlpha:    morphClamp01(float32(e.glassAlpha.val)),
-			DropFillAlpha: 1,
-			HoverAlpha:    morphClamp01(float32(e.hoverAlpha.val)),
-			AnchorRect:    anchorRect,
-			CardRect:      cardRect,
-			CardRadius:    cardR,
+			Phase:           popClosed,
+			Visible:         false,
+			Settled:         false,
+			ReduceMotion:    e.reduceMotion,
+			ExternalTrigger: cfg.ExternalTrigger,
+			Drop:            anchorRect,
+			DropR:           anchorR,
+			ContentZoom:     1,
+			GlyphCenter:     ui.Point{X: anchorCX, Y: anchorCY},
+			GlyphScaleX:     1,
+			GlyphScaleY:     1,
+			GlyphOpacity:    1,
+			GlassAlpha:      morphClamp01(float32(e.glassAlpha.val)),
+			DropFillAlpha:   1,
+			HoverAlpha:      morphClamp01(float32(e.hoverAlpha.val)),
+			AnchorRect:      anchorRect,
+			CardRect:        cardRect,
+			CardRadius:      cardR,
 		}
 	}
 
@@ -765,33 +794,37 @@ func (e *morphEngine) evalFrame(cfg morphConfig) morphFrame {
 		alpha := morphClamp01(float32(e.contentReveal.val))
 		glyphOp := morphClamp01(float32(e.glyphOpacity.val))
 		return morphFrame{
-			Phase:         e.phase,
-			Visible:       true,
-			Settled:       e.phase == morphEngineOpen,
-			Platter:       cardRect,
-			PlatterR:      cardR,
-			StyleMix:      1,
-			ContentZoom:   1,
-			ContentReveal: alpha,
-			GlyphCenter:   ui.Point{X: anchorCX, Y: anchorCY},
-			GlyphScaleX:   1,
-			GlyphScaleY:   1,
-			GlyphOpacity:  glyphOp,
-			GlassAlpha:    morphClamp01(float32(e.glassAlpha.val)),
-			OpenP:         1,
-			CornerP:       1,
-			AnchorRect:    anchorRect,
-			CardRect:      cardRect,
-			CardRadius:    cardR,
+			Phase:           e.phase,
+			Visible:         true,
+			Settled:         e.phase == popOpen,
+			ReduceMotion:    true,
+			ExternalTrigger: cfg.ExternalTrigger,
+			Platter:         cardRect,
+			PlatterR:        cardR,
+			StyleMix:        1,
+			ContentZoom:     1,
+			ContentReveal:   alpha,
+			GlyphCenter:     ui.Point{X: anchorCX, Y: anchorCY},
+			GlyphScaleX:     1,
+			GlyphScaleY:     1,
+			GlyphOpacity:    glyphOp,
+			GlassAlpha:      morphClamp01(float32(e.glassAlpha.val)),
+			OpenP:           1,
+			CornerP:         1,
+			AnchorRect:      anchorRect,
+			CardRect:        cardRect,
+			CardRadius:      cardR,
 		}
 	}
 
 	if cardW <= 0.01 || cardH <= 0.01 || anchorW <= 0.01 || anchorH <= 0.01 {
 		return morphFrame{
-			Phase:      e.phase,
-			AnchorRect: anchorRect,
-			CardRect:   cardRect,
-			CardRadius: cardR,
+			Phase:           e.phase,
+			ReduceMotion:    e.reduceMotion,
+			ExternalTrigger: cfg.ExternalTrigger,
+			AnchorRect:      anchorRect,
+			CardRect:        cardRect,
+			CardRadius:      cardR,
 		}
 	}
 
@@ -850,13 +883,42 @@ func (e *morphEngine) evalFrame(cfg morphConfig) morphFrame {
 		dropH := max(float32(0), anchorH*stretchH)
 		dropCX := anchorCX + dirX*disp
 		dropCY := anchorCY + dirY*disp
-		drop = ui.Rect{X: dropCX - dropW*0.5, Y: dropCY - dropH*0.5, W: dropW, H: dropH}
-		dropR = min(anchorR*min(stretchW, stretchH), min(dropW, dropH)*0.5)
 
-		platterInDrop := morphContainMargin(platter, platterR, drop, dropR)
-		emerge := morphSmoothstep(0, 16, -platterInDrop)
-		pinch := 1 - morphSmoothstep(0.38, 0.68, u)
-		merge = baseBlendK * emerge * pinch
+		if !cfg.HasGlass {
+			absorb := morphSmoothstep(0.32, 0.70, u)
+			if absorb >= 1 {
+				dropW, dropH, dropR, merge = 0, 0, 0, 0
+				drop = ui.Rect{}
+			} else {
+				scaleDrop := 1 - absorb
+				dropW *= scaleDrop
+				dropH *= scaleDrop
+				// 外部裸触发器（如阅读器顶栏）在 [0.32, 0.70] 内缩收到 0 并吸入面板近端，不留 1.0x 玻璃残影。
+				insetX := min(platter.W*0.5, max(platterR*0.5, float32(4)))
+				insetY := min(platter.H*0.5, max(platterR*0.5, float32(4)))
+				nearX := morphClamp32(anchorCX, platter.X+insetX, platter.X+platter.W-insetX)
+				nearY := morphClamp32(anchorCY, platter.Y+insetY, platter.Y+platter.H-insetY)
+				dropCX += (nearX - dropCX) * absorb
+				dropCY += (nearY - dropCY) * absorb
+				drop = ui.Rect{X: dropCX - dropW*0.5, Y: dropCY - dropH*0.5, W: dropW, H: dropH}
+				dropR = min(anchorR*min(stretchW, stretchH)*scaleDrop, min(dropW, dropH)*0.5)
+
+				platterInDrop := morphContainMargin(platter, platterR, drop, dropR)
+				dropInPlatter := morphContainMargin(drop, dropR, platter, platterR)
+				emerge := morphSmoothstep(0, 16, -platterInDrop)
+				sink := 1 - morphSmoothstep(0, 16, dropInPlatter)
+				pinch := 1 - absorb
+				merge = baseBlendK * emerge * sink * pinch
+			}
+		} else {
+			drop = ui.Rect{X: dropCX - dropW*0.5, Y: dropCY - dropH*0.5, W: dropW, H: dropH}
+			dropR = min(anchorR*min(stretchW, stretchH), min(dropW, dropH)*0.5)
+
+			platterInDrop := morphContainMargin(platter, platterR, drop, dropR)
+			emerge := morphSmoothstep(0, 16, -platterInDrop)
+			pinch := 1 - morphSmoothstep(0.38, 0.68, u)
+			merge = baseBlendK * emerge * pinch
+		}
 	} else {
 		room := anchorLongest*0.125 + baseBlendK + morphMergeFadeDepth
 		sunkX := anchorCX + (cardCX-anchorCX)*morphDropShareRatio
@@ -888,10 +950,13 @@ func (e *morphEngine) evalFrame(cfg morphConfig) morphFrame {
 		merge = baseBlendK * emerge * sink * tailFade
 	}
 
-	containMargin := max(
-		morphContainMargin(platter, platterR, drop, dropR),
-		morphContainMargin(drop, dropR, platter, platterR),
-	)
+	var containMargin float32
+	if drop.W > 0 && drop.H > 0 {
+		containMargin = max(
+			morphContainMargin(platter, platterR, drop, dropR),
+			morphContainMargin(drop, dropR, platter, platterR),
+		)
+	}
 
 	contentZoom := max(float32(0.01), max(platterW/cardW, platterH/cardH))
 	contentDX := platterCX - cardCX
@@ -904,34 +969,36 @@ func (e *morphEngine) evalFrame(cfg morphConfig) morphFrame {
 	}
 
 	return morphFrame{
-		Phase:         e.phase,
-		Visible:       true,
-		Settled:       e.phase == morphEngineOpen,
-		Platter:       platter,
-		PlatterR:      platterR,
-		Drop:          drop,
-		DropR:         dropR,
-		Merge:         merge,
-		StyleMix:      u,
-		ContentZoom:   contentZoom,
-		ContentDX:     contentDX,
-		ContentDY:     contentDY,
-		ContentReveal: morphClamp01(float32(e.contentReveal.val)),
-		ContentBlur:   max(float32(0), float32(e.contentBlur.val)),
-		GlyphCenter:   ui.Point{X: drop.X + drop.W*0.5, Y: drop.Y + drop.H*0.5},
-		GlyphScaleX:   gs,
-		GlyphScaleY:   gs,
-		GlyphOpacity:  morphClamp01(float32(e.glyphOpacity.val)),
-		GlyphBlur:     max(float32(0), float32(e.glyphBlur.val)),
-		GlassAlpha:    morphClamp01(float32(e.glassAlpha.val)),
-		DropFillAlpha: dropFillAlpha,
-		HoverAlpha:    morphClamp01(float32(e.hoverAlpha.val)),
-		OpenP:         float32(e.openP.val),
-		CornerP:       float32(e.cornerP.val),
-		ContainMargin: containMargin,
-		AnchorRect:    anchorRect,
-		CardRect:      cardRect,
-		CardRadius:    cardR,
+		Phase:           e.phase,
+		Visible:         true,
+		Settled:         e.phase == popOpen,
+		ReduceMotion:    e.reduceMotion,
+		ExternalTrigger: cfg.ExternalTrigger,
+		Platter:         platter,
+		PlatterR:        platterR,
+		Drop:            drop,
+		DropR:           dropR,
+		Merge:           merge,
+		StyleMix:        u,
+		ContentZoom:     contentZoom,
+		ContentDX:       contentDX,
+		ContentDY:       contentDY,
+		ContentReveal:   morphClamp01(float32(e.contentReveal.val)),
+		ContentBlur:     max(float32(0), float32(e.contentBlur.val)),
+		GlyphCenter:     ui.Point{X: drop.X + drop.W*0.5, Y: drop.Y + drop.H*0.5},
+		GlyphScaleX:     gs,
+		GlyphScaleY:     gs,
+		GlyphOpacity:    morphClamp01(float32(e.glyphOpacity.val)),
+		GlyphBlur:       max(float32(0), float32(e.glyphBlur.val)),
+		GlassAlpha:      morphClamp01(float32(e.glassAlpha.val)),
+		DropFillAlpha:   dropFillAlpha,
+		HoverAlpha:      morphClamp01(float32(e.hoverAlpha.val)),
+		OpenP:           float32(e.openP.val),
+		CornerP:         float32(e.cornerP.val),
+		ContainMargin:   containMargin,
+		AnchorRect:      anchorRect,
+		CardRect:        cardRect,
+		CardRadius:      cardR,
 	}
 }
 

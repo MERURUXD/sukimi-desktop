@@ -112,3 +112,35 @@ func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 		t.Error("回到书库排序菜单自己开着")
 	}
 }
+
+func TestChoiceMenuInterruptReopen(t *testing.T) {
+	heavyTest(t)
+	h := shelfHarness(t)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Move(600, 40)
+	h.tt.Advance(time.Second)
+
+	h.click("排序")
+	h.tt.Advance(time.Second)
+	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open {
+		t.Fatal("排序菜单未打开")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	h.tt.Advance(80 * time.Millisecond)
+	if h.a.menus["sort"] == nil || h.a.menus["sort"].motion.closed() {
+		t.Fatal("排序菜单关闭中途应仍在播收起动画")
+	}
+	h.click("排序")
+	h.tt.Advance(time.Second)
+	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open || h.a.menus["sort"].motion.phase != popOpen {
+		t.Fatalf("关闭中途重开排序菜单未停稳：%#v", h.a.menus["sort"])
+	}
+	h.tt.Key(0, ui.KeyUp)
+	h.tt.Key(0, ui.KeyEnter)
+	h.tt.Frame()
+	h.tt.Advance(time.Second)
+	if !h.a.shelf.desc || len(h.a.menus) != 0 {
+		t.Fatalf("重开后选降序并关闭异常：desc=%v menus=%d", h.a.shelf.desc, len(h.a.menus))
+	}
+}

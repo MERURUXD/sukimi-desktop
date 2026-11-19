@@ -192,9 +192,17 @@ func (a *app) filterButton(c *ui.Context) {
 		a.filterDraft = a.shelf.filter
 		a.menu = nil
 	}
-	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) }}
+	src := popSource{
+		glass: true,
+		glyph: func() {
+			ui.Icon(c, iconFilter).Size(15, 15)
+			if n > 0 {
+				countDot(c, strconv.Itoa(n))
+			}
+		},
+	}
 	if n > 0 {
-		src.fill = glassTintFill(glassOnTint(t))
+		src.tint = glassOnTint(t)
 	}
 	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, 24, func(p ui.Element) {
 		p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(360).MaxHeight(560).Label(m.LibraryFilterLibrary())
