@@ -257,7 +257,7 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	scrollInto(h, "模糊")
 	r, _ := h.tt.Find("模糊")
 	// 滑块在行最右、宽 220，点击最左端将值设为 0
-	h.tt.ClickAt(pageLeft+settingsW-219, r.Y+r.H/2)
+	h.tt.ClickAt(testerW-shelfRight-219, r.Y+r.H/2)
 	h.tt.Frame()
 	if glassTuned[0].Blur != 0 {
 		t.Fatalf("浅色模糊没调到 0：%v；界面文字 %q", glassTuned[0].Blur, h.tt.Texts())

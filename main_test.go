@@ -97,9 +97,11 @@ func heavyTest(t *testing.T) {
 	}
 }
 
+const testerW = 1000
+
 // 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
 func newTester(view func(*ui.Context)) *ui.Tester {
-	return ui.NewTesterWith(view, 1000, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
+	return ui.NewTesterWith(view, testerW, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true, TextScale: 1}})
 }
 
 func (h *harness) post(fn func()) {
@@ -173,14 +175,14 @@ func (h *harness) clickLoginButton() {
 }
 
 // clickSettingControl 点设置里 name 那一行右边的控件。名称和控件常常同名（「退出登录」「开机时启动」），
-// 先找到的是左边的名称；控件靠这一行最右边（内容最宽 settingsW）。
+// 先找到的是左边的名称；控件靠这一行最右边（内容铺满，右边留 shelfRight）。
 func (h *harness) clickSettingControl(name string) {
 	h.t.Helper()
 	r, ok := h.tt.Find(name)
 	if !ok {
 		h.t.Fatalf("设置里没有 %q；界面文字 %q", name, h.tt.Texts())
 	}
-	h.tt.ClickAt(pageLeft+settingsW-20, r.Y+18)
+	h.tt.ClickAt(testerW-shelfRight-20, r.Y+18)
 	h.tt.Frame()
 }
 

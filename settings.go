@@ -14,9 +14,6 @@ import (
 // mygo.App.Version 只在 mygo build / dev 打包后才有值，直接 go run 和测试里是空的。
 const appVersion = "0.1.0"
 
-// settingsW 是设置内容的最宽，再宽一行里名称和控件离得太远。
-const settingsW = 640
-
 type settingsTab struct {
 	id          string
 	label, desc func(locales.Messages) string
@@ -118,7 +115,7 @@ func (a *app) settingsView(c *ui.Context) {
 	label, desc := tab.label(m), tab.desc(m)
 	ui.Scroll(c.Key("settings-" + tab.id)).Fill().Children(func() {
 		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
-			ui.Column(c).MaxWidth(settingsW).Children(func() {
+			ui.Column(c).Children(func() {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, label).FontSize(fontPage).Bold()
 					if tab.view == nil {
@@ -177,7 +174,7 @@ func (a *app) generalSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	sectionHead(c, m.SettingsGeneralStartup(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsStartAtLogin(), m.SettingsStartAtLoginHint(), func() {
-		if ui.Switch(c.Key("settings-start-at-login"), &a.atLogin).Label(m.SettingsStartAtLogin()).Changed() {
+		if toggle(c.Key("settings-start-at-login"), &a.atLogin).Label(m.SettingsStartAtLogin()).Changed() {
 			a.setAtLogin()
 		}
 	})
@@ -188,7 +185,7 @@ func (a *app) generalSettings(c *ui.Context) {
 	sectionHead(c, m.SettingsNotifications(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
 		on := a.cfg.chapterNotice()
-		if ui.Switch(c.Key("settings-chapter-notice"), &on).Label(m.SettingsNewChapterNotice()).Changed() {
+		if toggle(c.Key("settings-chapter-notice"), &on).Label(m.SettingsNewChapterNotice()).Changed() {
 			a.cfg.setChapterNotice(on)
 			a.saveConfig()
 		}
@@ -213,7 +210,7 @@ func (a *app) lookSettings(c *ui.Context) {
 	sectionHead(c, m.SettingsMotion(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsFlowBackdrop(), m.SettingsFlowBackdropHint(), func() {
 		on := a.cfg.flowBackdrop()
-		if ui.Switch(c.Key("settings-flow-backdrop"), &on).Label(m.SettingsFlowBackdrop()).Changed() {
+		if toggle(c.Key("settings-flow-backdrop"), &on).Label(m.SettingsFlowBackdrop()).Changed() {
 			a.cfg.setFlowBackdrop(on)
 			a.saveConfig()
 		}

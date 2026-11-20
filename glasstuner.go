@@ -124,6 +124,9 @@ func (a *app) glassSettings(c *ui.Context) {
 	}
 }
 
+// glassPreviewW 是玻璃调参预览条的宽，设置内容铺满后它仍固定宽，不随窗口拉长。
+const glassPreviewW = 640
+
 func glassPreview(c *ui.Context) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
@@ -131,13 +134,13 @@ func glassPreview(c *ui.Context) {
 		ui.RGB(236, 92, 112), ui.RGB(28, 28, 34), ui.RGB(250, 214, 92), ui.RGB(72, 132, 230),
 		ui.RGB(245, 245, 245), ui.RGB(56, 178, 140), ui.RGB(150, 90, 210), ui.RGB(30, 30, 30),
 	}
-	ui.Box(c).Size(settingsW, 176).Radius(12).Clip().Margin(4, 0, 8, 0).Label(m.SettingsGlassPreview()).Children(func() {
-		ui.Row(c).Absolute().Left(120).Top(0).Size(settingsW-120, 176).Children(func() {
+	ui.Box(c).Size(glassPreviewW, 176).Radius(12).Clip().Margin(4, 0, 8, 0).Label(m.SettingsGlassPreview()).Children(func() {
+		ui.Row(c).Absolute().Left(120).Top(0).Size(glassPreviewW-120, 176).Children(func() {
 			for i := range 20 {
-				ui.Box(c).Size((settingsW-120)/20, 176).Background(stripes[i%len(stripes)])
+				ui.Box(c).Size((glassPreviewW-120)/20, 176).Background(stripes[i%len(stripes)])
 			}
 		})
-		navGlass(ui.Row(c).Absolute().Left(16).Top(16).Size(settingsW-32, 44).Padding(4).Gap(6).Radius(22).AlignItems(ui.Center)).
+		navGlass(ui.Row(c).Absolute().Left(16).Top(16).Size(glassPreviewW-32, 44).Padding(4).Gap(6).Radius(22).AlignItems(ui.Center)).
 			Children(func() {
 				ui.Text(c, m.SettingsGlassPreviewAll(45)).FontSize(fontBody).FontWeight(600).Padding(0, 12)
 				ui.Text(c, m.SettingsGlassPreviewFollowing(15)).FontSize(fontBody).Padding(0, 12)
