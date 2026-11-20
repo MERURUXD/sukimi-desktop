@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -163,4 +165,27 @@ func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll
 		required += labelW + 2*14 + 6 + 15 + 6
 	}
 	return width < required
+}
+
+// toggle 是全应用的开关：形状与动画照 ui.Switch，但滑块打开时取 AccentText。
+// ui.Switch 的滑块写死白色，暗色下强调色近白，开着时滑块和底糊成一片。
+func toggle(c *ui.Context, on *bool) ui.Element {
+	t := c.Theme()
+	sw := ui.SwitchBase(c, on).Size(t.Space(9), t.Space(5)).Radius(t.Space(2.5))
+	var target float32
+	if *on {
+		target = 1
+	}
+	pos := sw.Animate("knob", target, 140*time.Millisecond)
+	off := t.Border.Mix(t.Text, 0.15)
+	sw.Background(off.Mix(t.Accent, pos))
+	knob := ui.RGB(255, 255, 255).Mix(t.AccentText, pos)
+	sw.Draw(func(p *ui.Painter, r ui.Rect) {
+		in := t.Space(0.5)
+		d := r.H - 2*in
+		k := ui.Rect{X: r.X + in + pos*(r.W-r.H), Y: r.Y + in, W: d, H: d}
+		p.Shadow(k, d/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.25))
+		p.Fill(k, knob, d/2)
+	})
+	return sw
 }

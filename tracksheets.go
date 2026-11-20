@@ -206,7 +206,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 			field(locales.In(c.Locale()).TrackingPrivate(), func() {
 				sh.private = rec.Private
 				want := !rec.Private
-				ui.Switch(c.Key("private"), &sh.private).Label(locales.In(c.Locale()).TrackingPrivateHint()).
+				toggle(c.Key("private"), &sh.private).Label(locales.In(c.Locale()).TrackingPrivateHint()).
 					OnClick(func() { a.updateTrack(d.m.id, rec.Id, trackPatch{private: &want}) })
 			})
 		}

@@ -204,7 +204,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				toolButton(c, "delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 			}
 			shown := inc
-			ui.Switch(c.Key("inc"), &shown).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Margin(0, 0, 0, 6).
+			toggle(c.Key("inc"), &shown).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Margin(0, 0, 0, 6).
 				Disabled(busy || m.remove != nil).OnClick(func() { a.toggleCategoryUpdate(id) })
 		}
 	})

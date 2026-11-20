@@ -204,7 +204,7 @@ func (a *app) bookmarkChips(c *ui.Context) {
 func panelSwitch(c *ui.Context, label string, on bool, set func(bool)) {
 	panelLine(c, label, func() {
 		v := on
-		if ui.Switch(c.Key(label), &v).Label(label).Changed() {
+		if toggle(c.Key(label), &v).Label(label).Changed() {
 			set(v)
 		}
 	})

@@ -35,7 +35,7 @@ func settingSwitchKey(c *ui.Context, key, label, hint string, value, off bool) b
 	changed := false
 	settingRow(c, label, hint, func() {
 		v := value
-		sw := ui.Switch(c.Key("sw-"+key), &v).Label(label).Disabled(off).Shrink(0)
+		sw := toggle(c.Key("sw-"+key), &v).Label(label).Disabled(off).Shrink(0)
 		if off {
 			sw.Opacity(0.45)
 		}

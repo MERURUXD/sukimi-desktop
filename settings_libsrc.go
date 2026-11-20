@@ -275,7 +275,7 @@ func (a *app) librarySettings(c *ui.Context) {
 	sectionHead(c, m.SettingsLaterSection(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {
 		on := a.cfg.laterAutoRemove()
-		if ui.Switch(c.Key("settings-later-auto-remove"), &on).Label(m.SettingsLaterAutoRemoveSwitch()).Changed() {
+		if toggle(c.Key("settings-later-auto-remove"), &on).Label(m.SettingsLaterAutoRemoveSwitch()).Changed() {
 			a.cfg.LaterAutoRemove = onOff(on)
 			a.saveConfig()
 			a.sweepLater()
