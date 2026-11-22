@@ -321,7 +321,9 @@ func TestHomeWaitsForLibraryBeforeListing(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.FailDownload("Library", 1)
 	h.connect()
-	h.until("书库失败的提示", func() bool { return h.tt.HasText("书库载入失败，已开启「隐藏 NSFW 内容」，不显示作品") })
+	h.until("书库失败的提示", func() bool {
+		return h.tt.HasText("书库载入失败，已开启「隐藏 NSFW 内容」，不显示作品")
+	})
 	if p := h.a.homePage; len(p.reads) != 0 || len(h.a.weekUps(p)) != 0 {
 		t.Fatal("书库没载入时首页先列出了作品")
 	}
