@@ -110,7 +110,7 @@ func TestExtensionSettingsAddAndRemove(t *testing.T) {
 	h.until("添加", func() bool { return h.tt.HasText("虚构新仓库") && h.a.drafts.repo == "" })
 	h.click("移除仓库「虚构旧仓库」")
 	h.until("确认", func() bool {
-		return h.tt.HasText("移除「虚构旧仓库」？") && h.tt.HasText("已装的扩展不会卸载")
+		return h.tt.HasText("移除「虚构旧仓库」？") && h.tt.HasText("已安装的扩展不会被卸载")
 	})
 	h.click("移除")
 	h.until("移除", func() bool {

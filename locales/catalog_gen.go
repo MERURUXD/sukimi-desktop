@@ -6509,11 +6509,11 @@ func (msgs Messages) LibraryAllSourceNSFW() string {
 	return Catalog.Format(msgs.locale, "libraryAllSourceNSFW", nil)
 }
 
-// LibraryAllSourceNSFWHint says "其中的作品全部视为 NSFW；个别作品可以在详情页的「更多」里单独取消"
+// LibraryAllSourceNSFWHint says "可在作品详情的「更多」中单独取消"
 // in the language the app shows.
 func LibraryAllSourceNSFWHint() string { return In(i18n.Locale()).LibraryAllSourceNSFWHint() }
 
-// LibraryAllSourceNSFWHint says "其中的作品全部视为 NSFW；个别作品可以在详情页的「更多」里单独取消"
+// LibraryAllSourceNSFWHint says "可在作品详情的「更多」中单独取消"
 // in the language of msgs.
 func (msgs Messages) LibraryAllSourceNSFWHint() string {
 	return Catalog.Format(msgs.locale, "libraryAllSourceNSFWHint", nil)
@@ -6551,11 +6551,11 @@ func (msgs Messages) LibraryBlurNSFWCovers() string {
 	return Catalog.Format(msgs.locale, "libraryBlurNSFWCovers", nil)
 }
 
-// LibraryBlurNSFWHint says "书库、更新、历史和浏览里模糊，鼠标指上去看清；开关只存在这台电脑"
+// LibraryBlurNSFWHint says "悬停时显示；仅保存在本机"
 // in the language the app shows.
 func LibraryBlurNSFWHint() string { return In(i18n.Locale()).LibraryBlurNSFWHint() }
 
-// LibraryBlurNSFWHint says "书库、更新、历史和浏览里模糊，鼠标指上去看清；开关只存在这台电脑"
+// LibraryBlurNSFWHint says "悬停时显示；仅保存在本机"
 // in the language of msgs.
 func (msgs Messages) LibraryBlurNSFWHint() string {
 	return Catalog.Format(msgs.locale, "libraryBlurNSFWHint", nil)
@@ -7855,11 +7855,11 @@ func (msgs Messages) LibraryHideNSFW() string {
 	return Catalog.Format(msgs.locale, "libraryHideNSFW", nil)
 }
 
-// LibraryHideNSFWHint says "首页不显示，阅读统计照算；开关只存在这台电脑"
+// LibraryHideNSFWHint says "首页不显示，阅读统计照常计入；仅保存在本机"
 // in the language the app shows.
 func LibraryHideNSFWHint() string { return In(i18n.Locale()).LibraryHideNSFWHint() }
 
-// LibraryHideNSFWHint says "首页不显示，阅读统计照算；开关只存在这台电脑"
+// LibraryHideNSFWHint says "首页不显示，阅读统计照常计入；仅保存在本机"
 // in the language of msgs.
 func (msgs Messages) LibraryHideNSFWHint() string {
 	return Catalog.Format(msgs.locale, "libraryHideNSFWHint", nil)
@@ -8483,11 +8483,11 @@ func (msgs Messages) LibraryRevealTemporarily() string {
 	return Catalog.Format(msgs.locale, "libraryRevealTemporarily", nil)
 }
 
-// LibraryRevealTemporarilyHint says "任意页面按 Shift + H 切换；重启后恢复"
+// LibraryRevealTemporarilyHint says "在任意页面按 Shift + H 切换，重启后恢复"
 // in the language the app shows.
 func LibraryRevealTemporarilyHint() string { return In(i18n.Locale()).LibraryRevealTemporarilyHint() }
 
-// LibraryRevealTemporarilyHint says "任意页面按 Shift + H 切换；重启后恢复"
+// LibraryRevealTemporarilyHint says "在任意页面按 Shift + H 切换，重启后恢复"
 // in the language of msgs.
 func (msgs Messages) LibraryRevealTemporarilyHint() string {
 	return Catalog.Format(msgs.locale, "libraryRevealTemporarilyHint", nil)
@@ -11027,11 +11027,11 @@ func (msgs Messages) ReaderBackgroundWhite() string {
 	return Catalog.Format(msgs.locale, "readerBackgroundWhite", nil)
 }
 
-// ReaderBookmarkHint says "点顶栏的书签按钮或按 B，给这一页加书签"
+// ReaderBookmarkHint says "点击顶栏的书签按钮或按 B 添加书签"
 // in the language the app shows.
 func ReaderBookmarkHint() string { return In(i18n.Locale()).ReaderBookmarkHint() }
 
-// ReaderBookmarkHint says "点顶栏的书签按钮或按 B，给这一页加书签"
+// ReaderBookmarkHint says "点击顶栏的书签按钮或按 B 添加书签"
 // in the language of msgs.
 func (msgs Messages) ReaderBookmarkHint() string {
 	return Catalog.Format(msgs.locale, "readerBookmarkHint", nil)
@@ -11117,11 +11117,11 @@ func (msgs Messages) ReaderClearAll() string {
 	return Catalog.Format(msgs.locale, "readerClearAll", nil)
 }
 
-// ReaderClearBusy says "还有阅读设置在保存，稍后再清"
+// ReaderClearBusy says "阅读设置正在保存，请稍后再清除"
 // in the language the app shows.
 func ReaderClearBusy() string { return In(i18n.Locale()).ReaderClearBusy() }
 
-// ReaderClearBusy says "还有阅读设置在保存，稍后再清"
+// ReaderClearBusy says "阅读设置正在保存，请稍后再清除"
 // in the language of msgs.
 func (msgs Messages) ReaderClearBusy() string {
 	return Catalog.Format(msgs.locale, "readerClearBusy", nil)
@@ -11177,16 +11177,6 @@ func (msgs Messages) ReaderDoublePage() string {
 	return Catalog.Format(msgs.locale, "readerDoublePage", nil)
 }
 
-// ReaderDoublePageHint says "跨页大图独占一屏；Shift + B 给页码大的那页加书签"
-// in the language the app shows.
-func ReaderDoublePageHint() string { return In(i18n.Locale()).ReaderDoublePageHint() }
-
-// ReaderDoublePageHint says "跨页大图独占一屏；Shift + B 给页码大的那页加书签"
-// in the language of msgs.
-func (msgs Messages) ReaderDoublePageHint() string {
-	return Catalog.Format(msgs.locale, "readerDoublePageHint", nil)
-}
-
 // ReaderEndNotice says "这一话读完了，按 ] 进下一话"
 // in the language the app shows.
 func ReaderEndNotice() string { return In(i18n.Locale()).ReaderEndNotice() }
@@ -11237,11 +11227,11 @@ func (msgs Messages) ReaderFitHeight() string {
 	return Catalog.Format(msgs.locale, "readerFitHeight", nil)
 }
 
-// ReaderFitHint says "Ctrl + 滚轮或双指捏合缩放；比窗口大时滚轮先移动画面，到头再翻页"
+// ReaderFitHint says "按 Ctrl + 滚轮或双指捏合缩放"
 // in the language the app shows.
 func ReaderFitHint() string { return In(i18n.Locale()).ReaderFitHint() }
 
-// ReaderFitHint says "Ctrl + 滚轮或双指捏合缩放；比窗口大时滚轮先移动画面，到头再翻页"
+// ReaderFitHint says "按 Ctrl + 滚轮或双指捏合缩放"
 // in the language of msgs.
 func (msgs Messages) ReaderFitHint() string {
 	return Catalog.Format(msgs.locale, "readerFitHint", nil)
@@ -11493,11 +11483,11 @@ func (msgs Messages) ReaderMetaClearFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "readerMetaClearFailed", map[string]any{"detail": detail})
 }
 
-// ReaderMetaCleared says "已清除，所有作品改用上面的默认"
+// ReaderMetaCleared says "已清除，所有作品将使用上方的默认设置"
 // in the language the app shows.
 func ReaderMetaCleared() string { return In(i18n.Locale()).ReaderMetaCleared() }
 
-// ReaderMetaCleared says "已清除，所有作品改用上面的默认"
+// ReaderMetaCleared says "已清除，所有作品将使用上方的默认设置"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaCleared() string {
 	return Catalog.Format(msgs.locale, "readerMetaCleared", nil)
@@ -11513,23 +11503,23 @@ func (msgs Messages) ReaderMetaClearing() string {
 	return Catalog.Format(msgs.locale, "readerMetaClearing", nil)
 }
 
-// ReaderMetaConfirm says "{count, plural, other {会从服务端删除 # …"
+// ReaderMetaConfirm says "{count, plural, other {将从服务端删除 # …"
 // in the language the app shows.
 func ReaderMetaConfirm(count int) string { return In(i18n.Locale()).ReaderMetaConfirm(count) }
 
-// ReaderMetaConfirm says "{count, plural, other {会从服务端删除 # …"
+// ReaderMetaConfirm says "{count, plural, other {将从服务端删除 # …"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaConfirm(count int) string {
 	return Catalog.Format(msgs.locale, "readerMetaConfirm", map[string]any{"count": count})
 }
 
-// ReaderMetaCountFailed says "没数出来：{detail}"
+// ReaderMetaCountFailed says "无法统计：{detail}"
 // in the language the app shows.
 func ReaderMetaCountFailed(detail string) string {
 	return In(i18n.Locale()).ReaderMetaCountFailed(detail)
 }
 
-// ReaderMetaCountFailed says "没数出来：{detail}"
+// ReaderMetaCountFailed says "无法统计：{detail}"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaCountFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "readerMetaCountFailed", map[string]any{"detail": detail})
@@ -11545,11 +11535,11 @@ func (msgs Messages) ReaderMetaCounting() string {
 	return Catalog.Format(msgs.locale, "readerMetaCounting", nil)
 }
 
-// ReaderMetaHint says "阅读器里改的阅读方式、方向和缩放按作品保存"
+// ReaderMetaHint says "暂无"
 // in the language the app shows.
 func ReaderMetaHint() string { return In(i18n.Locale()).ReaderMetaHint() }
 
-// ReaderMetaHint says "阅读器里改的阅读方式、方向和缩放按作品保存"
+// ReaderMetaHint says "暂无"
 // in the language of msgs.
 func (msgs Messages) ReaderMetaHint() string {
 	return Catalog.Format(msgs.locale, "readerMetaHint", nil)
@@ -11811,11 +11801,11 @@ func (msgs Messages) ReaderReloadChapter() string {
 	return Catalog.Format(msgs.locale, "readerReloadChapter", nil)
 }
 
-// ReaderReloadChapterHint says "重新取页面列表和图片，停在这一页"
+// ReaderReloadChapterHint says "重新获取页面，保留当前位置"
 // in the language the app shows.
 func ReaderReloadChapterHint() string { return In(i18n.Locale()).ReaderReloadChapterHint() }
 
-// ReaderReloadChapterHint says "重新取页面列表和图片，停在这一页"
+// ReaderReloadChapterHint says "重新获取页面，保留当前位置"
 // in the language of msgs.
 func (msgs Messages) ReaderReloadChapterHint() string {
 	return Catalog.Format(msgs.locale, "readerReloadChapterHint", nil)
@@ -11861,21 +11851,21 @@ func (msgs Messages) ReaderRememberLayoutGroup() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutGroup", nil)
 }
 
-// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品存在服务端，换设备也一样"
+// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，各设备通用"
 // in the language the app shows.
 func ReaderRememberLayoutHint() string { return In(i18n.Locale()).ReaderRememberLayoutHint() }
 
-// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品存在服务端，换设备也一样"
+// ReaderRememberLayoutHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，各设备通用"
 // in the language of msgs.
 func (msgs Messages) ReaderRememberLayoutHint() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutHint", nil)
 }
 
-// ReaderRememberLayoutOffHint says "关着时这里改的是所有作品的默认"
+// ReaderRememberLayoutOffHint says "关闭时，此处的修改适用于所有作品"
 // in the language the app shows.
 func ReaderRememberLayoutOffHint() string { return In(i18n.Locale()).ReaderRememberLayoutOffHint() }
 
-// ReaderRememberLayoutOffHint says "关着时这里改的是所有作品的默认"
+// ReaderRememberLayoutOffHint says "关闭时，此处的修改适用于所有作品"
 // in the language of msgs.
 func (msgs Messages) ReaderRememberLayoutOffHint() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutOffHint", nil)
@@ -11985,11 +11975,11 @@ func (msgs Messages) ReaderSaveWriteFailed(page int) string {
 	return Catalog.Format(msgs.locale, "readerSaveWriteFailed", map[string]any{"page": page})
 }
 
-// ReaderSeamlessHint says "无缝长条不裁边也不拆页，免得条漫接缝错开"
+// ReaderSeamlessHint says "无缝长条不裁边、不拆页，以免接缝错位"
 // in the language the app shows.
 func ReaderSeamlessHint() string { return In(i18n.Locale()).ReaderSeamlessHint() }
 
-// ReaderSeamlessHint says "无缝长条不裁边也不拆页，免得条漫接缝错开"
+// ReaderSeamlessHint says "无缝长条不裁边、不拆页，以免接缝错位"
 // in the language of msgs.
 func (msgs Messages) ReaderSeamlessHint() string {
 	return Catalog.Format(msgs.locale, "readerSeamlessHint", nil)
@@ -12013,16 +12003,6 @@ func ReaderSettings() string { return In(i18n.Locale()).ReaderSettings() }
 // in the language of msgs.
 func (msgs Messages) ReaderSettings() string {
 	return Catalog.Format(msgs.locale, "readerSettings", nil)
-}
-
-// ReaderSplitHint says "跨页大图按阅读方向分两次显示"
-// in the language the app shows.
-func ReaderSplitHint() string { return In(i18n.Locale()).ReaderSplitHint() }
-
-// ReaderSplitHint says "跨页大图按阅读方向分两次显示"
-// in the language of msgs.
-func (msgs Messages) ReaderSplitHint() string {
-	return Catalog.Format(msgs.locale, "readerSplitHint", nil)
 }
 
 // ReaderSplitWidePages says "宽页拆成两半"
@@ -12115,44 +12095,14 @@ func (msgs Messages) ReaderTapAutomatic() string {
 	return Catalog.Format(msgs.locale, "readerTapAutomatic", nil)
 }
 
-// ReaderTapHintAutomatic says "分页左右分，长条上下分"
+// ReaderTapHintAutomatic says "分页时点左右两侧，长条时点上下两端"
 // in the language the app shows.
 func ReaderTapHintAutomatic() string { return In(i18n.Locale()).ReaderTapHintAutomatic() }
 
-// ReaderTapHintAutomatic says "分页左右分，长条上下分"
+// ReaderTapHintAutomatic says "分页时点左右两侧，长条时点上下两端"
 // in the language of msgs.
 func (msgs Messages) ReaderTapHintAutomatic() string {
 	return Catalog.Format(msgs.locale, "readerTapHintAutomatic", nil)
-}
-
-// ReaderTapHintHorizontal says "点左右各 30% 翻页"
-// in the language the app shows.
-func ReaderTapHintHorizontal() string { return In(i18n.Locale()).ReaderTapHintHorizontal() }
-
-// ReaderTapHintHorizontal says "点左右各 30% 翻页"
-// in the language of msgs.
-func (msgs Messages) ReaderTapHintHorizontal() string {
-	return Catalog.Format(msgs.locale, "readerTapHintHorizontal", nil)
-}
-
-// ReaderTapHintOff says "点击不翻页，用滚轮或按键翻"
-// in the language the app shows.
-func ReaderTapHintOff() string { return In(i18n.Locale()).ReaderTapHintOff() }
-
-// ReaderTapHintOff says "点击不翻页，用滚轮或按键翻"
-// in the language of msgs.
-func (msgs Messages) ReaderTapHintOff() string {
-	return Catalog.Format(msgs.locale, "readerTapHintOff", nil)
-}
-
-// ReaderTapHintVertical says "点上面 30% 上一页，下面 30% 下一页"
-// in the language the app shows.
-func ReaderTapHintVertical() string { return In(i18n.Locale()).ReaderTapHintVertical() }
-
-// ReaderTapHintVertical says "点上面 30% 上一页，下面 30% 下一页"
-// in the language of msgs.
-func (msgs Messages) ReaderTapHintVertical() string {
-	return Catalog.Format(msgs.locale, "readerTapHintVertical", nil)
 }
 
 // ReaderTapHorizontal says "左右"
@@ -12205,11 +12155,11 @@ func (msgs Messages) ReaderThisDeviceOnly() string {
 	return Catalog.Format(msgs.locale, "readerThisDeviceOnly", nil)
 }
 
-// ReaderTwoPageSplitHint says "双页时跨页大图本来就独占一屏，不拆"
+// ReaderTwoPageSplitHint says "双页模式下跨页大图已独占一屏，不再拆分"
 // in the language the app shows.
 func ReaderTwoPageSplitHint() string { return In(i18n.Locale()).ReaderTwoPageSplitHint() }
 
-// ReaderTwoPageSplitHint says "双页时跨页大图本来就独占一屏，不拆"
+// ReaderTwoPageSplitHint says "双页模式下跨页大图已独占一屏，不再拆分"
 // in the language of msgs.
 func (msgs Messages) ReaderTwoPageSplitHint() string {
 	return Catalog.Format(msgs.locale, "readerTwoPageSplitHint", nil)
@@ -12575,11 +12525,11 @@ func (msgs Messages) SettingsAutoDownloadLimit() string {
 	return Catalog.Format(msgs.locale, "settingsAutoDownloadLimit", nil)
 }
 
-// SettingsAutoDownloadLimitHint says "0 为不限"
+// SettingsAutoDownloadLimitHint says "0 表示不限"
 // in the language the app shows.
 func SettingsAutoDownloadLimitHint() string { return In(i18n.Locale()).SettingsAutoDownloadLimitHint() }
 
-// SettingsAutoDownloadLimitHint says "0 为不限"
+// SettingsAutoDownloadLimitHint says "0 表示不限"
 // in the language of msgs.
 func (msgs Messages) SettingsAutoDownloadLimitHint() string {
 	return Catalog.Format(msgs.locale, "settingsAutoDownloadLimitHint", nil)
@@ -12625,11 +12575,11 @@ func (msgs Messages) SettingsBackupDirectory() string {
 	return Catalog.Format(msgs.locale, "settingsBackupDirectory", nil)
 }
 
-// SettingsBackupDirectoryHint says "服务端电脑上的路径，留空用数据目录下的 backups"
+// SettingsBackupDirectoryHint says "服务端所在电脑上的路径；留空则使用数据目录下的 backups"
 // in the language the app shows.
 func SettingsBackupDirectoryHint() string { return In(i18n.Locale()).SettingsBackupDirectoryHint() }
 
-// SettingsBackupDirectoryHint says "服务端电脑上的路径，留空用数据目录下的 backups"
+// SettingsBackupDirectoryHint says "服务端所在电脑上的路径；留空则使用数据目录下的 backups"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupDirectoryHint() string {
 	return Catalog.Format(msgs.locale, "settingsBackupDirectoryHint", nil)
@@ -13015,11 +12965,11 @@ func (msgs Messages) SettingsBackupInterval() string {
 	return Catalog.Format(msgs.locale, "settingsBackupInterval", nil)
 }
 
-// SettingsBackupIntervalHint says "0 为关闭"
+// SettingsBackupIntervalHint says "0 表示关闭"
 // in the language the app shows.
 func SettingsBackupIntervalHint() string { return In(i18n.Locale()).SettingsBackupIntervalHint() }
 
-// SettingsBackupIntervalHint says "0 为关闭"
+// SettingsBackupIntervalHint says "0 表示关闭"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupIntervalHint() string {
 	return Catalog.Format(msgs.locale, "settingsBackupIntervalHint", nil)
@@ -13075,11 +13025,11 @@ func (msgs Messages) SettingsBackupRetention() string {
 	return Catalog.Format(msgs.locale, "settingsBackupRetention", nil)
 }
 
-// SettingsBackupRetentionHint says "0 为永久保留"
+// SettingsBackupRetentionHint says "0 表示永久保留"
 // in the language the app shows.
 func SettingsBackupRetentionHint() string { return In(i18n.Locale()).SettingsBackupRetentionHint() }
 
-// SettingsBackupRetentionHint says "0 为永久保留"
+// SettingsBackupRetentionHint says "0 表示永久保留"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupRetentionHint() string {
 	return Catalog.Format(msgs.locale, "settingsBackupRetentionHint", nil)
@@ -13125,11 +13075,11 @@ func (msgs Messages) SettingsBackupTimeError() string {
 	return Catalog.Format(msgs.locale, "settingsBackupTimeError", nil)
 }
 
-// SettingsBackupTimeHint says "按服务端所在的时区，如 03:00"
+// SettingsBackupTimeHint says "按服务端时区，如 03:00"
 // in the language the app shows.
 func SettingsBackupTimeHint() string { return In(i18n.Locale()).SettingsBackupTimeHint() }
 
-// SettingsBackupTimeHint says "按服务端所在的时区，如 03:00"
+// SettingsBackupTimeHint says "按服务端时区，如 03:00"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupTimeHint() string {
 	return Catalog.Format(msgs.locale, "settingsBackupTimeHint", nil)
@@ -13187,11 +13137,11 @@ func (msgs Messages) SettingsCategoryCreate() string {
 	return Catalog.Format(msgs.locale, "settingsCategoryCreate", nil)
 }
 
-// SettingsCategoryDeleteHint says "里面的漫画回到「默认」"
+// SettingsCategoryDeleteHint says "其中的漫画将移回「默认」"
 // in the language the app shows.
 func SettingsCategoryDeleteHint() string { return In(i18n.Locale()).SettingsCategoryDeleteHint() }
 
-// SettingsCategoryDeleteHint says "里面的漫画回到「默认」"
+// SettingsCategoryDeleteHint says "其中的漫画将移回「默认」"
 // in the language of msgs.
 func (msgs Messages) SettingsCategoryDeleteHint() string {
 	return Catalog.Format(msgs.locale, "settingsCategoryDeleteHint", nil)
@@ -13311,11 +13261,11 @@ func (msgs Messages) SettingsClientData() string {
 	return Catalog.Format(msgs.locale, "settingsClientData", nil)
 }
 
-// SettingsClientDataHint says "各个前端存在服务端上的偏好"
+// SettingsClientDataHint says "各客户端保存在服务端的偏好设置"
 // in the language the app shows.
 func SettingsClientDataHint() string { return In(i18n.Locale()).SettingsClientDataHint() }
 
-// SettingsClientDataHint says "各个前端存在服务端上的偏好"
+// SettingsClientDataHint says "各客户端保存在服务端的偏好设置"
 // in the language of msgs.
 func (msgs Messages) SettingsClientDataHint() string {
 	return Catalog.Format(msgs.locale, "settingsClientDataHint", nil)
@@ -13391,11 +13341,11 @@ func (msgs Messages) SettingsConversionAddSource() string {
 	return Catalog.Format(msgs.locale, "settingsConversionAddSource", nil)
 }
 
-// SettingsConversionAdvanced says "有规则带超时或请求头等高级选项，这里只看不改，请到网页版修改。"
+// SettingsConversionAdvanced says "部分规则含超时或请求头等高级选项，此处只读，请在网页版修改。"
 // in the language the app shows.
 func SettingsConversionAdvanced() string { return In(i18n.Locale()).SettingsConversionAdvanced() }
 
-// SettingsConversionAdvanced says "有规则带超时或请求头等高级选项，这里只看不改，请到网页版修改。"
+// SettingsConversionAdvanced says "部分规则含超时或请求头等高级选项，此处只读，请在网页版修改。"
 // in the language of msgs.
 func (msgs Messages) SettingsConversionAdvanced() string {
 	return Catalog.Format(msgs.locale, "settingsConversionAdvanced", nil)
@@ -13413,11 +13363,11 @@ func (msgs Messages) SettingsConversionDelete(format string) string {
 	return Catalog.Format(msgs.locale, "settingsConversionDelete", map[string]any{"format": format})
 }
 
-// SettingsConversionEmpty says "现在不转换，图片保持来源给的格式"
+// SettingsConversionEmpty says "未设置转换，图片保持原格式"
 // in the language the app shows.
 func SettingsConversionEmpty() string { return In(i18n.Locale()).SettingsConversionEmpty() }
 
-// SettingsConversionEmpty says "现在不转换，图片保持来源给的格式"
+// SettingsConversionEmpty says "未设置转换，图片保持原格式"
 // in the language of msgs.
 func (msgs Messages) SettingsConversionEmpty() string {
 	return Catalog.Format(msgs.locale, "settingsConversionEmpty", nil)
@@ -13511,11 +13461,11 @@ func (msgs Messages) SettingsCrop() string {
 	return Catalog.Format(msgs.locale, "settingsCrop", nil)
 }
 
-// SettingsCropHint says "无缝长条不裁"
+// SettingsCropHint says "不适用于无缝长条"
 // in the language the app shows.
 func SettingsCropHint() string { return In(i18n.Locale()).SettingsCropHint() }
 
-// SettingsCropHint says "无缝长条不裁"
+// SettingsCropHint says "不适用于无缝长条"
 // in the language of msgs.
 func (msgs Messages) SettingsCropHint() string {
 	return Catalog.Format(msgs.locale, "settingsCropHint", nil)
@@ -13655,11 +13605,11 @@ func (msgs Messages) SettingsDownloadPath() string {
 	return Catalog.Format(msgs.locale, "settingsDownloadPath", nil)
 }
 
-// SettingsDownloadPathHint says "服务端电脑上的路径，留空用数据目录下的 downloads"
+// SettingsDownloadPathHint says "服务端所在电脑上的路径；留空则使用数据目录下的 downloads"
 // in the language the app shows.
 func SettingsDownloadPathHint() string { return In(i18n.Locale()).SettingsDownloadPathHint() }
 
-// SettingsDownloadPathHint says "服务端电脑上的路径，留空用数据目录下的 downloads"
+// SettingsDownloadPathHint says "服务端所在电脑上的路径；留空则使用数据目录下的 downloads"
 // in the language of msgs.
 func (msgs Messages) SettingsDownloadPathHint() string {
 	return Catalog.Format(msgs.locale, "settingsDownloadPathHint", nil)
@@ -14775,13 +14725,13 @@ func (msgs Messages) SettingsGlassParams() string {
 	return Catalog.Format(msgs.locale, "settingsGlassParams", nil)
 }
 
-// SettingsGlassParamsHint says "{mode}玻璃现在用的是{modeState}参数，深浅色各存一套"
+// SettingsGlassParamsHint says "{mode}玻璃正在使用{modeState}参数，深浅色分别保存"
 // in the language the app shows.
 func SettingsGlassParamsHint(mode string, modeState string) string {
 	return In(i18n.Locale()).SettingsGlassParamsHint(mode, modeState)
 }
 
-// SettingsGlassParamsHint says "{mode}玻璃现在用的是{modeState}参数，深浅色各存一套"
+// SettingsGlassParamsHint says "{mode}玻璃正在使用{modeState}参数，深浅色分别保存"
 // in the language of msgs.
 func (msgs Messages) SettingsGlassParamsHint(mode string, modeState string) string {
 	return Catalog.Format(msgs.locale, "settingsGlassParamsHint", map[string]any{"mode": mode, "modeState": modeState})
@@ -15001,21 +14951,21 @@ func (msgs Messages) SettingsKCEF() string {
 	return Catalog.Format(msgs.locale, "settingsKCEF", nil)
 }
 
-// SettingsKCEFHint says "部分来源登录或过验证时要用"
+// SettingsKCEFHint says "部分来源登录或验证时需要"
 // in the language the app shows.
 func SettingsKCEFHint() string { return In(i18n.Locale()).SettingsKCEFHint() }
 
-// SettingsKCEFHint says "部分来源登录或过验证时要用"
+// SettingsKCEFHint says "部分来源登录或验证时需要"
 // in the language of msgs.
 func (msgs Messages) SettingsKCEFHint() string {
 	return Catalog.Format(msgs.locale, "settingsKCEFHint", nil)
 }
 
-// SettingsKCEFRestart says "内置浏览器内核的改动要等服务端重启后才生效"
+// SettingsKCEFRestart says "重启服务端后生效"
 // in the language the app shows.
 func SettingsKCEFRestart() string { return In(i18n.Locale()).SettingsKCEFRestart() }
 
-// SettingsKCEFRestart says "内置浏览器内核的改动要等服务端重启后才生效"
+// SettingsKCEFRestart says "重启服务端后生效"
 // in the language of msgs.
 func (msgs Messages) SettingsKCEFRestart() string {
 	return Catalog.Format(msgs.locale, "settingsKCEFRestart", nil)
@@ -15135,11 +15085,11 @@ func (msgs Messages) SettingsKOForward() string {
 	return Catalog.Format(msgs.locale, "settingsKOForward", nil)
 }
 
-// SettingsKOIntro says "密码只用来连接，Sukimi 不保存"
+// SettingsKOIntro says "密码仅用于连接，不会保存"
 // in the language the app shows.
 func SettingsKOIntro() string { return In(i18n.Locale()).SettingsKOIntro() }
 
-// SettingsKOIntro says "密码只用来连接，Sukimi 不保存"
+// SettingsKOIntro says "密码仅用于连接，不会保存"
 // in the language of msgs.
 func (msgs Messages) SettingsKOIntro() string {
 	return Catalog.Format(msgs.locale, "settingsKOIntro", nil)
@@ -15245,11 +15195,11 @@ func (msgs Messages) SettingsKOToleranceError() string {
 	return Catalog.Format(msgs.locale, "settingsKOToleranceError", nil)
 }
 
-// SettingsKOToleranceHint says "进度差小于这个比例（0–1）算一致"
+// SettingsKOToleranceHint says "进度差小于此比例（0–1）时视为一致"
 // in the language the app shows.
 func SettingsKOToleranceHint() string { return In(i18n.Locale()).SettingsKOToleranceHint() }
 
-// SettingsKOToleranceHint says "进度差小于这个比例（0–1）算一致"
+// SettingsKOToleranceHint says "进度差小于此比例（0–1）时视为一致"
 // in the language of msgs.
 func (msgs Messages) SettingsKOToleranceHint() string {
 	return Catalog.Format(msgs.locale, "settingsKOToleranceHint", nil)
@@ -15525,11 +15475,11 @@ func (msgs Messages) SettingsLaterAutoRemove() string {
 	return Catalog.Format(msgs.locale, "settingsLaterAutoRemove", nil)
 }
 
-// SettingsLaterAutoRemoveHint says "这个开关只存本机"
+// SettingsLaterAutoRemoveHint says "此开关仅保存在本机"
 // in the language the app shows.
 func SettingsLaterAutoRemoveHint() string { return In(i18n.Locale()).SettingsLaterAutoRemoveHint() }
 
-// SettingsLaterAutoRemoveHint says "这个开关只存本机"
+// SettingsLaterAutoRemoveHint says "此开关仅保存在本机"
 // in the language of msgs.
 func (msgs Messages) SettingsLaterAutoRemoveHint() string {
 	return Catalog.Format(msgs.locale, "settingsLaterAutoRemoveHint", nil)
@@ -15585,11 +15535,11 @@ func (msgs Messages) SettingsLocalMangaPath() string {
 	return Catalog.Format(msgs.locale, "settingsLocalMangaPath", nil)
 }
 
-// SettingsLocalMangaPathHint says "留空用数据目录下的 local"
+// SettingsLocalMangaPathHint says "留空则使用数据目录下的 local"
 // in the language the app shows.
 func SettingsLocalMangaPathHint() string { return In(i18n.Locale()).SettingsLocalMangaPathHint() }
 
-// SettingsLocalMangaPathHint says "留空用数据目录下的 local"
+// SettingsLocalMangaPathHint says "留空则使用数据目录下的 local"
 // in the language of msgs.
 func (msgs Messages) SettingsLocalMangaPathHint() string {
 	return Catalog.Format(msgs.locale, "settingsLocalMangaPathHint", nil)
@@ -15625,11 +15575,11 @@ func (msgs Messages) SettingsMaxSourcesError() string {
 	return Catalog.Format(msgs.locale, "settingsMaxSourcesError", nil)
 }
 
-// SettingsMaxSourcesHint says "调高更快，但更容易被限流"
+// SettingsMaxSourcesHint says "数值越大越快，但更容易被限流"
 // in the language the app shows.
 func SettingsMaxSourcesHint() string { return In(i18n.Locale()).SettingsMaxSourcesHint() }
 
-// SettingsMaxSourcesHint says "调高更快，但更容易被限流"
+// SettingsMaxSourcesHint says "数值越大越快，但更容易被限流"
 // in the language of msgs.
 func (msgs Messages) SettingsMaxSourcesHint() string {
 	return Catalog.Format(msgs.locale, "settingsMaxSourcesHint", nil)
@@ -15731,11 +15681,11 @@ func (msgs Messages) SettingsNewChapterNotice() string {
 	return Catalog.Format(msgs.locale, "settingsNewChapterNotice", nil)
 }
 
-// SettingsNewChapterNoticeHint says "正在用 Sukimi 时不发"
+// SettingsNewChapterNoticeHint says "使用 Sukimi 时不发送"
 // in the language the app shows.
 func SettingsNewChapterNoticeHint() string { return In(i18n.Locale()).SettingsNewChapterNoticeHint() }
 
-// SettingsNewChapterNoticeHint says "正在用 Sukimi 时不发"
+// SettingsNewChapterNoticeHint says "使用 Sukimi 时不发送"
 // in the language of msgs.
 func (msgs Messages) SettingsNewChapterNoticeHint() string {
 	return Catalog.Format(msgs.locale, "settingsNewChapterNoticeHint", nil)
@@ -15815,23 +15765,23 @@ func (msgs Messages) SettingsOfflineDeleteAfterRead() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDeleteAfterRead", nil)
 }
 
-// SettingsOfflineDeleteAfterReadHint says "只删本机副本，服务端上的不动"
+// SettingsOfflineDeleteAfterReadHint says "仅删除本机副本，不影响服务端"
 // in the language the app shows.
 func SettingsOfflineDeleteAfterReadHint() string {
 	return In(i18n.Locale()).SettingsOfflineDeleteAfterReadHint()
 }
 
-// SettingsOfflineDeleteAfterReadHint says "只删本机副本，服务端上的不动"
+// SettingsOfflineDeleteAfterReadHint says "仅删除本机副本，不影响服务端"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineDeleteAfterReadHint() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDeleteAfterReadHint", nil)
 }
 
-// SettingsOfflineExplanation says "在作品详情里右键一话，或多选后点「存到本机」"
+// SettingsOfflineExplanation says "在作品详情中右键章节，或多选后选择「存到本机」"
 // in the language the app shows.
 func SettingsOfflineExplanation() string { return In(i18n.Locale()).SettingsOfflineExplanation() }
 
-// SettingsOfflineExplanation says "在作品详情里右键一话，或多选后点「存到本机」"
+// SettingsOfflineExplanation says "在作品详情中右键章节，或多选后选择「存到本机」"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineExplanation() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineExplanation", nil)
@@ -15857,11 +15807,11 @@ func (msgs Messages) SettingsOfflineLimitError() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineLimitError", nil)
 }
 
-// SettingsOfflineLimitHint says "超过时先删最早读完的"
+// SettingsOfflineLimitHint says "超出时优先删除最早读完的章节"
 // in the language the app shows.
 func SettingsOfflineLimitHint() string { return In(i18n.Locale()).SettingsOfflineLimitHint() }
 
-// SettingsOfflineLimitHint says "超过时先删最早读完的"
+// SettingsOfflineLimitHint says "超出时优先删除最早读完的章节"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineLimitHint() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineLimitHint", nil)
@@ -15889,11 +15839,11 @@ func (msgs Messages) SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveFailed", map[string]any{"detail": detail})
 }
 
-// SettingsOfflineNoDirectory says "找不到能放离线副本的位置，离线阅读用不了"
+// SettingsOfflineNoDirectory says "找不到可存放离线副本的位置，离线阅读不可用"
 // in the language the app shows.
 func SettingsOfflineNoDirectory() string { return In(i18n.Locale()).SettingsOfflineNoDirectory() }
 
-// SettingsOfflineNoDirectory says "找不到能放离线副本的位置，离线阅读用不了"
+// SettingsOfflineNoDirectory says "找不到可存放离线副本的位置，离线阅读不可用"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineNoDirectory() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineNoDirectory", nil)
@@ -15963,13 +15913,13 @@ func (msgs Messages) SettingsPageDirection() string {
 	return Catalog.Format(msgs.locale, "settingsPageDirection", nil)
 }
 
-// SettingsPageDirectionHintStrip says "长条从上往下读，没有翻页方向"
+// SettingsPageDirectionHintStrip says "长条模式没有翻页方向"
 // in the language the app shows.
 func SettingsPageDirectionHintStrip() string {
 	return In(i18n.Locale()).SettingsPageDirectionHintStrip()
 }
 
-// SettingsPageDirectionHintStrip says "长条从上往下读，没有翻页方向"
+// SettingsPageDirectionHintStrip says "长条模式没有翻页方向"
 // in the language of msgs.
 func (msgs Messages) SettingsPageDirectionHintStrip() string {
 	return Catalog.Format(msgs.locale, "settingsPageDirectionHintStrip", nil)
@@ -16037,11 +15987,11 @@ func (msgs Messages) SettingsReaderFit() string {
 	return Catalog.Format(msgs.locale, "settingsReaderFit", nil)
 }
 
-// SettingsReaderFitHint says "只对分页生效"
+// SettingsReaderFitHint says "仅适用于分页"
 // in the language the app shows.
 func SettingsReaderFitHint() string { return In(i18n.Locale()).SettingsReaderFitHint() }
 
-// SettingsReaderFitHint says "只对分页生效"
+// SettingsReaderFitHint says "仅适用于分页"
 // in the language of msgs.
 func (msgs Messages) SettingsReaderFitHint() string {
 	return Catalog.Format(msgs.locale, "settingsReaderFitHint", nil)
@@ -16167,11 +16117,11 @@ func (msgs Messages) SettingsReduceMotion() string {
 	return Catalog.Format(msgs.locale, "settingsReduceMotion", nil)
 }
 
-// SettingsReduceMotionHint says "在 Windows「设置 › 辅助功能 › 视觉效果」里改"
+// SettingsReduceMotionHint says "在 Windows「设置 › 辅助功能 › 视觉效果」中更改"
 // in the language the app shows.
 func SettingsReduceMotionHint() string { return In(i18n.Locale()).SettingsReduceMotionHint() }
 
-// SettingsReduceMotionHint says "在 Windows「设置 › 辅助功能 › 视觉效果」里改"
+// SettingsReduceMotionHint says "在 Windows「设置 › 辅助功能 › 视觉效果」中更改"
 // in the language of msgs.
 func (msgs Messages) SettingsReduceMotionHint() string {
 	return Catalog.Format(msgs.locale, "settingsReduceMotionHint", nil)
@@ -16187,11 +16137,11 @@ func (msgs Messages) SettingsRefreshMangaInfo() string {
 	return Catalog.Format(msgs.locale, "settingsRefreshMangaInfo", nil)
 }
 
-// SettingsRefreshMangaInfoHint says "简介、作者和封面，检查会更慢"
+// SettingsRefreshMangaInfoHint says "包括简介、作者和封面，检查会变慢"
 // in the language the app shows.
 func SettingsRefreshMangaInfoHint() string { return In(i18n.Locale()).SettingsRefreshMangaInfoHint() }
 
-// SettingsRefreshMangaInfoHint says "简介、作者和封面，检查会更慢"
+// SettingsRefreshMangaInfoHint says "包括简介、作者和封面，检查会变慢"
 // in the language of msgs.
 func (msgs Messages) SettingsRefreshMangaInfoHint() string {
 	return Catalog.Format(msgs.locale, "settingsRefreshMangaInfoHint", nil)
@@ -16207,11 +16157,11 @@ func (msgs Messages) SettingsRememberLayout() string {
 	return Catalog.Format(msgs.locale, "settingsRememberLayout", nil)
 }
 
-// SettingsRememberLayoutHint says "阅读器里改的阅读方式存进那部作品，网页版和别的设备也认"
+// SettingsRememberLayoutHint says "在阅读器中的修改按作品保存，网页版和其他设备通用"
 // in the language the app shows.
 func SettingsRememberLayoutHint() string { return In(i18n.Locale()).SettingsRememberLayoutHint() }
 
-// SettingsRememberLayoutHint says "阅读器里改的阅读方式存进那部作品，网页版和别的设备也认"
+// SettingsRememberLayoutHint says "在阅读器中的修改按作品保存，网页版和其他设备通用"
 // in the language of msgs.
 func (msgs Messages) SettingsRememberLayoutHint() string {
 	return Catalog.Format(msgs.locale, "settingsRememberLayoutHint", nil)
@@ -16227,11 +16177,11 @@ func (msgs Messages) SettingsRemove() string {
 	return Catalog.Format(msgs.locale, "settingsRemove", nil)
 }
 
-// SettingsRemoveExtensionHint says "已装的扩展不会卸载"
+// SettingsRemoveExtensionHint says "已安装的扩展不会被卸载"
 // in the language the app shows.
 func SettingsRemoveExtensionHint() string { return In(i18n.Locale()).SettingsRemoveExtensionHint() }
 
-// SettingsRemoveExtensionHint says "已装的扩展不会卸载"
+// SettingsRemoveExtensionHint says "已安装的扩展不会被卸载"
 // in the language of msgs.
 func (msgs Messages) SettingsRemoveExtensionHint() string {
 	return Catalog.Format(msgs.locale, "settingsRemoveExtensionHint", nil)
@@ -16293,11 +16243,11 @@ func (msgs Messages) SettingsRestoreComplete() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreComplete", nil)
 }
 
-// SettingsRestoreContinueHint says "恢复时可以继续用；关掉窗口不影响服务端那边"
+// SettingsRestoreContinueHint says "恢复期间可继续使用，关闭窗口不会中断恢复"
 // in the language the app shows.
 func SettingsRestoreContinueHint() string { return In(i18n.Locale()).SettingsRestoreContinueHint() }
 
-// SettingsRestoreContinueHint says "恢复时可以继续用；关掉窗口不影响服务端那边"
+// SettingsRestoreContinueHint says "恢复期间可继续使用，关闭窗口不会中断恢复"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreContinueHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreContinueHint", nil)
@@ -16323,11 +16273,11 @@ func (msgs Messages) SettingsRestoreFromFile() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreFromFile", nil)
 }
 
-// SettingsRestoreMergeHint says "备份里的漫画、分类、章节进度会合并进当前书库，已有的不会删掉。恢复时可以继续用。"
+// SettingsRestoreMergeHint says "备份中的漫画、分类和阅读进度将合并到当前书库，现有内容不会删除。"
 // in the language the app shows.
 func SettingsRestoreMergeHint() string { return In(i18n.Locale()).SettingsRestoreMergeHint() }
 
-// SettingsRestoreMergeHint says "备份里的漫画、分类、章节进度会合并进当前书库，已有的不会删掉。恢复时可以继续用。"
+// SettingsRestoreMergeHint says "备份中的漫画、分类和阅读进度将合并到当前书库，现有内容不会删除。"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreMergeHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreMergeHint", nil)
@@ -16503,13 +16453,13 @@ func (msgs Messages) SettingsRestoreServerSettings() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreServerSettings", nil)
 }
 
-// SettingsRestoreServerSettingsHint says "用备份里的值覆盖当前服务端设置，包括用的网页界面"
+// SettingsRestoreServerSettingsHint says "用备份覆盖当前服务端设置，包括网页界面"
 // in the language the app shows.
 func SettingsRestoreServerSettingsHint() string {
 	return In(i18n.Locale()).SettingsRestoreServerSettingsHint()
 }
 
-// SettingsRestoreServerSettingsHint says "用备份里的值覆盖当前服务端设置，包括用的网页界面"
+// SettingsRestoreServerSettingsHint says "用备份覆盖当前服务端设置，包括网页界面"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreServerSettingsHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreServerSettingsHint", nil)
@@ -16827,21 +16777,21 @@ func (msgs Messages) SettingsSettings() string {
 	return Catalog.Format(msgs.locale, "settingsSettings", nil)
 }
 
-// SettingsSharedLegacy says "所有连这台服务端的人共用"
+// SettingsSharedLegacy says "连接此服务端的所有用户共用"
 // in the language the app shows.
 func SettingsSharedLegacy() string { return In(i18n.Locale()).SettingsSharedLegacy() }
 
-// SettingsSharedLegacy says "所有连这台服务端的人共用"
+// SettingsSharedLegacy says "连接此服务端的所有用户共用"
 // in the language of msgs.
 func (msgs Messages) SettingsSharedLegacy() string {
 	return Catalog.Format(msgs.locale, "settingsSharedLegacy", nil)
 }
 
-// SettingsSharedReadOnly says "所有连这台服务端的人共用，只有管理员能改"
+// SettingsSharedReadOnly says "连接此服务端的所有用户共用，仅管理员可修改"
 // in the language the app shows.
 func SettingsSharedReadOnly() string { return In(i18n.Locale()).SettingsSharedReadOnly() }
 
-// SettingsSharedReadOnly says "所有连这台服务端的人共用，只有管理员能改"
+// SettingsSharedReadOnly says "连接此服务端的所有用户共用，仅管理员可修改"
 // in the language of msgs.
 func (msgs Messages) SettingsSharedReadOnly() string {
 	return Catalog.Format(msgs.locale, "settingsSharedReadOnly", nil)
@@ -16917,11 +16867,11 @@ func (msgs Messages) SettingsSplitWide() string {
 	return Catalog.Format(msgs.locale, "settingsSplitWide", nil)
 }
 
-// SettingsSplitWideHint says "双页和无缝长条不拆"
+// SettingsSplitWideHint says "不适用于双页和无缝长条"
 // in the language the app shows.
 func SettingsSplitWideHint() string { return In(i18n.Locale()).SettingsSplitWideHint() }
 
-// SettingsSplitWideHint says "双页和无缝长条不拆"
+// SettingsSplitWideHint says "不适用于双页和无缝长条"
 // in the language of msgs.
 func (msgs Messages) SettingsSplitWideHint() string {
 	return Catalog.Format(msgs.locale, "settingsSplitWideHint", nil)
@@ -16949,11 +16899,11 @@ func (msgs Messages) SettingsStartAtLoginFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginFailed", map[string]any{"detail": detail})
 }
 
-// SettingsStartAtLoginHint says "开机后在托盘里待命，不弹出窗口"
+// SettingsStartAtLoginHint says "启动后驻留在托盘，不打开窗口"
 // in the language the app shows.
 func SettingsStartAtLoginHint() string { return In(i18n.Locale()).SettingsStartAtLoginHint() }
 
-// SettingsStartAtLoginHint says "开机后在托盘里待命，不弹出窗口"
+// SettingsStartAtLoginHint says "启动后驻留在托盘，不打开窗口"
 // in the language of msgs.
 func (msgs Messages) SettingsStartAtLoginHint() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginHint", nil)
@@ -16969,11 +16919,11 @@ func (msgs Messages) SettingsStartRestore() string {
 	return Catalog.Format(msgs.locale, "settingsStartRestore", nil)
 }
 
-// SettingsSyncAPIKeyHint says "留空不改"
+// SettingsSyncAPIKeyHint says "留空则保持不变"
 // in the language the app shows.
 func SettingsSyncAPIKeyHint() string { return In(i18n.Locale()).SettingsSyncAPIKeyHint() }
 
-// SettingsSyncAPIKeyHint says "留空不改"
+// SettingsSyncAPIKeyHint says "留空则保持不变"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncAPIKeyHint() string {
 	return Catalog.Format(msgs.locale, "settingsSyncAPIKeyHint", nil)
@@ -16989,11 +16939,11 @@ func (msgs Messages) SettingsSyncAutoInterval() string {
 	return Catalog.Format(msgs.locale, "settingsSyncAutoInterval", nil)
 }
 
-// SettingsSyncAutoIntervalHint says "0 为只手动同步"
+// SettingsSyncAutoIntervalHint says "0 表示仅手动同步"
 // in the language the app shows.
 func SettingsSyncAutoIntervalHint() string { return In(i18n.Locale()).SettingsSyncAutoIntervalHint() }
 
-// SettingsSyncAutoIntervalHint says "0 为只手动同步"
+// SettingsSyncAutoIntervalHint says "0 表示仅手动同步"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncAutoIntervalHint() string {
 	return Catalog.Format(msgs.locale, "settingsSyncAutoIntervalHint", nil)
@@ -17445,11 +17395,11 @@ func (msgs Messages) SettingsTrackingExpired() string {
 	return Catalog.Format(msgs.locale, "settingsTrackingExpired", nil)
 }
 
-// SettingsTrackingHint says "在网页版登录后这里会自动显示"
+// SettingsTrackingHint says "在网页版登录后显示在这里"
 // in the language the app shows.
 func SettingsTrackingHint() string { return In(i18n.Locale()).SettingsTrackingHint() }
 
-// SettingsTrackingHint says "在网页版登录后这里会自动显示"
+// SettingsTrackingHint says "在网页版登录后显示在这里"
 // in the language of msgs.
 func (msgs Messages) SettingsTrackingHint() string {
 	return Catalog.Format(msgs.locale, "settingsTrackingHint", nil)
@@ -17509,11 +17459,11 @@ func (msgs Messages) SettingsTrackingStatus(name string, state string) string {
 	return Catalog.Format(msgs.locale, "settingsTrackingStatus", map[string]any{"name": name, "state": state})
 }
 
-// SettingsTrustedRepositories says "只添加信任的仓库"
+// SettingsTrustedRepositories says "仅添加可信的仓库"
 // in the language the app shows.
 func SettingsTrustedRepositories() string { return In(i18n.Locale()).SettingsTrustedRepositories() }
 
-// SettingsTrustedRepositories says "只添加信任的仓库"
+// SettingsTrustedRepositories says "仅添加可信的仓库"
 // in the language of msgs.
 func (msgs Messages) SettingsTrustedRepositories() string {
 	return Catalog.Format(msgs.locale, "settingsTrustedRepositories", nil)
@@ -17585,11 +17535,11 @@ func (msgs Messages) SettingsUseFlareResponse() string {
 	return Catalog.Format(msgs.locale, "settingsUseFlareResponse", nil)
 }
 
-// SettingsUseFlareResponseHint says "验证后请求仍然失败时，退回用 FlareSolverr 拿到的页面"
+// SettingsUseFlareResponseHint says "验证后请求仍失败时，改用 FlareSolverr 返回的页面"
 // in the language the app shows.
 func SettingsUseFlareResponseHint() string { return In(i18n.Locale()).SettingsUseFlareResponseHint() }
 
-// SettingsUseFlareResponseHint says "验证后请求仍然失败时，退回用 FlareSolverr 拿到的页面"
+// SettingsUseFlareResponseHint says "验证后请求仍失败时，改用 FlareSolverr 返回的页面"
 // in the language of msgs.
 func (msgs Messages) SettingsUseFlareResponseHint() string {
 	return Catalog.Format(msgs.locale, "settingsUseFlareResponseHint", nil)
@@ -17605,11 +17555,11 @@ func (msgs Messages) SettingsUseFlareSolverr() string {
 	return Catalog.Format(msgs.locale, "settingsUseFlareSolverr", nil)
 }
 
-// SettingsUseFlareSolverrHint says "要另外运行 FlareSolverr 服务"
+// SettingsUseFlareSolverrHint says "需单独运行 FlareSolverr 服务"
 // in the language the app shows.
 func SettingsUseFlareSolverrHint() string { return In(i18n.Locale()).SettingsUseFlareSolverrHint() }
 
-// SettingsUseFlareSolverrHint says "要另外运行 FlareSolverr 服务"
+// SettingsUseFlareSolverrHint says "需单独运行 FlareSolverr 服务"
 // in the language of msgs.
 func (msgs Messages) SettingsUseFlareSolverrHint() string {
 	return Catalog.Format(msgs.locale, "settingsUseFlareSolverrHint", nil)

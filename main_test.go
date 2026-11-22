@@ -550,7 +550,7 @@ func TestSettingsAreSaved(t *testing.T) {
 	h.openSettings("阅读")
 	pickMenu(h, "翻页方向：右到左", "左到右")
 	pickMenu(h, "阅读方式：分页", "长条")
-	h.until("长条", func() bool { return h.tt.HasText("长条从上往下读，没有翻页方向") })
+	h.until("长条", func() bool { return h.tt.HasText("长条模式没有翻页方向") })
 	h.click("翻页方向：左到右")
 	h.tt.Frame()
 	if h.a.menus["pick-settings-page-direction"] != nil || h.a.cfg.Reading != "strip" || h.a.cfg.PagedDir != "ltr" {

@@ -52,7 +52,6 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				panelSwitch(c, m.ReaderDoublePage(), r.twoUp, a.setDouble)
 				if r.twoUp {
 					panelSwitch(c, m.ReaderOffsetFirst(), a.cfg.offsetFirst(), a.setOffsetFirst)
-					panelHint(c, m.ReaderDoublePageHint())
 				}
 				a.panelPick(c, "reader-fit", m.ReaderFitGroup(), readerFitOptions(m), r.fit, a.setFit)
 				panelHint(c, m.ReaderFitHint())
@@ -77,8 +76,6 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				panelHint(c, m.ReaderSeamlessHint())
 			case !strip && r.twoUp && a.cfg.ReaderSplit:
 				panelHint(c, m.ReaderTwoPageSplitHint())
-			case a.cfg.ReaderSplit:
-				panelHint(c, m.ReaderSplitHint())
 			}
 			a.filterControls(c)
 
@@ -87,7 +84,9 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 
 			panelGroup(c, m.ReaderPagingAndLoading())
 			a.panelPick(c, "reader-tap", m.ReaderTapZones(), readerTapOptions(m), a.cfg.readerTap(), a.setTapZones)
-			panelHint(c, readerTapHint(m, a.cfg.readerTap()))
+			if a.cfg.readerTap() == "auto" {
+				panelHint(c, m.ReaderTapHintAutomatic())
+			}
 			panelLine(c, m.ReaderPreloadPages(), func() { a.preloadStepper(c) })
 			panelSwitch(c, m.ReaderAutoNext(), a.cfg.autoNext(), a.setAutoNext)
 			panelSwitch(c, m.ReaderKeepAwake(), a.cfg.keepAwake(), a.setKeepAwake)
@@ -98,18 +97,6 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 
 		})
 	})
-}
-
-func readerTapHint(m locales.Messages, z string) string {
-	switch z {
-	case "lr":
-		return m.ReaderTapHintHorizontal()
-	case "tb":
-		return m.ReaderTapHintVertical()
-	case "off":
-		return m.ReaderTapHintOff()
-	}
-	return m.ReaderTapHintAutomatic()
 }
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距

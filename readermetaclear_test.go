@@ -51,7 +51,7 @@ func TestLayoutIndexCountsAndClears(t *testing.T) {
 		t.Fatal("没确认就删了")
 	}
 	clickRowButton(h, "全部清除")
-	h.until("清完", func() bool { return h.tt.HasText("已清除，所有作品改用上面的默认") })
+	h.until("清完", func() bool { return h.tt.HasText("已清除，所有作品将使用上方的默认设置") })
 	for _, id := range []int{2, 3, 5} {
 		for k := range h.fake.MangaMeta(id) {
 			if strings.HasPrefix(k, readerMetaPrefix) {
@@ -83,7 +83,7 @@ func TestLayoutIndexCancelAndFailure(t *testing.T) {
 		t.Fatal("清除失败后再清也要先确认")
 	}
 	clickRowButton(h, "全部清除")
-	h.until("重试清完", func() bool { return h.tt.HasText("已清除，所有作品改用上面的默认") })
+	h.until("重试清完", func() bool { return h.tt.HasText("已清除，所有作品将使用上方的默认设置") })
 }
 
 func TestLayoutIndexRecountsAfterReaderChange(t *testing.T) {
@@ -203,7 +203,7 @@ func TestLayoutCountRetryNeverClears(t *testing.T) {
 	failCount.Store(true)
 	h.openSettings("通用")
 	h.openSettings("阅读")
-	h.until("没数出来", func() bool { return h.tt.HasText("没数出来：") })
+	h.until("没数出来", func() bool { return h.tt.HasText("无法统计：") })
 	failCount.Store(false)
 	clickRowButton(h, "重试")
 	h.until("重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
