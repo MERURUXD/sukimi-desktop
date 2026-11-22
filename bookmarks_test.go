@@ -50,7 +50,7 @@ func TestBookmarksChapterMenuFilterAndEmptyState(t *testing.T) {
 	h.click("书签 1")
 	h.until("只显示章节书签", func() bool { return len(d.rows) == 1 && d.chapters[d.rows[0]].id == id })
 	bookmarkMenu(t, h, "第 2 话 · 读到第 3 页", "取消章节书签")
-	h.until("取消后显示书签空态", func() bool { return h.tt.HasText("还没有添加章节书签") && h.tt.HasText("书签 0") })
+	h.until("取消后显示书签空态", func() bool { return h.tt.HasText("暂无章节书签") && h.tt.HasText("书签 0") })
 	assertBookmarkProgressUnchanged(t, before, h.fake.ChapterState(id))
 	h.a.openDetail(d.m)
 	h.until("重新读取仍无章节书签", func() bool { return !h.a.detail.loading })
@@ -73,7 +73,7 @@ func TestBookmarksMultiSelectAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.click("添加书签")
-	h.until("章节书签失败可见", func() bool { return h.tt.HasText("章节书签没保存") })
+	h.until("章节书签失败可见", func() bool { return h.tt.HasText("章节书签保存失败") })
 	if d.allBookmarked([]int{0, 1, 2}) || h.a.bookmarksPending(d, []int{0, 1, 2}) {
 		t.Fatal("失败后错误地更新了书签或没有解除等待")
 	}
@@ -168,13 +168,13 @@ func TestBookmarksPageFailureCanRetry(t *testing.T) {
 	h.until("当前账号", func() bool { return h.a.reader.d.user != nil })
 	h.fake.SetFailWrites(true)
 	h.click("添加本页书签")
-	h.until("本页书签失败提示", func() bool { return h.tt.HasText("本页书签没保存") && h.tt.HasText("添加本页书签") })
+	h.until("本页书签失败提示", func() bool { return h.tt.HasText("本页书签保存失败") && h.tt.HasText("添加本页书签") })
 	if h.fake.ChapterState(apitest.ChapterID(2, 1)).PageBookmarks[pageBookmarkKey(apitest.UserID)] != "" {
 		t.Fatal("失败后本页书签却被保存")
 	}
 	h.fake.SetFailWrites(false)
 	h.click("添加本页书签")
-	h.until("重试成功", func() bool { return h.tt.HasText("取消本页书签") && !h.tt.HasText("本页书签没保存") })
+	h.until("重试成功", func() bool { return h.tt.HasText("取消本页书签") && !h.tt.HasText("本页书签保存失败") })
 }
 
 func TestBookmarksPageUnknownAccountNeverWrites(t *testing.T) {
@@ -292,7 +292,7 @@ func TestBookmarksFailureVisibleAfterDetailReopen(t *testing.T) {
 	h.a.openDetail(d.m)
 	h.until("重开详情", func() bool { return !h.a.detail.loading && h.a.detail.user != nil })
 	release()
-	h.until("新详情显示旧请求失败", func() bool { return h.tt.HasText("章节书签没保存") })
+	h.until("新详情显示旧请求失败", func() bool { return h.tt.HasText("章节书签保存失败") })
 	h.fake.SetFailWrites(false)
 	h.a.setBookmarks(h.a.detail, []int{1}, true)
 	h.until("新详情可重试", func() bool { return h.tt.HasText("书签 1") })

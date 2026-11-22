@@ -73,7 +73,7 @@ func TestExtensionStoresLoadValidateAndAdd(t *testing.T) {
 		}
 	}
 	h.a.addExtensionStore("  " + primaryStoreURL + "  ")
-	if h.fake.Requests("AddExtensionStore") != 0 || !strings.Contains(e.actionText, "已经") {
+	if h.fake.Requests("AddExtensionStore") != 0 || !strings.Contains(e.actionText, "已添加") {
 		t.Fatal("无效或重复地址发出了写请求")
 	}
 	h.a.browse = &browse{query: "保留筛选", exts: []extension{{pkg: "过期目录"}}, sources: []source{{id: "过期图源"}}}

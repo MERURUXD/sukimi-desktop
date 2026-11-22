@@ -56,8 +56,8 @@ func TestReaderShortcutTextFollowsLocale(t *testing.T) {
 		{
 			locale: "zh-Hans",
 			wants: []string{
-				"分页里翻页",
-				"长条里翻页",
+				"分页模式翻页",
+				"长条模式翻页",
 				"往回翻",
 				"上一话 / 下一话",
 				"分页、长条互换",
@@ -67,7 +67,7 @@ func TestReaderShortcutTextFollowsLocale(t *testing.T) {
 				"本页书签（双页时页码小的一页）",
 				"双页时页码大的一页书签",
 				"缩放（翻页后恢复整页）",
-				"长条里调宽度",
+				"调整长条宽度",
 				"放大后移动",
 				"退出阅读器",
 				"← →",

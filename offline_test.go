@@ -74,7 +74,7 @@ func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.down.Store(true)
 	h.rowMenu("第 3 话 · 未读", "存到本机")
-	h.until("报错", func() bool { return !h.a.offlineQueued(id) && strings.Contains(h.a.message, "没存到本机") })
+	h.until("报错", func() bool { return !h.a.offlineQueued(id) && strings.Contains(h.a.message, "未能存到本机") })
 	if h.a.offlineHas(id) {
 		t.Fatal("没存完整的不该算本机有")
 	}
@@ -212,7 +212,7 @@ func TestUnreachableServerWithNothingSavedStaysOnConnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "self")
 	h.down.Store(true)
 	h.a.start()
-	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("连不上服务端") })
+	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("无法连接服务端") })
 	if h.a.screen != screenConnect {
 		t.Fatalf("本机什么都没存，不该进离线书架")
 	}
@@ -224,7 +224,7 @@ func TestSignedOutDoesNotOpenOfflineShelf(t *testing.T) {
 	h.a.signOut()
 	h.down.Store(true)
 	h.a.connect()
-	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("连不上服务端") })
+	h.until("连接失败", func() bool { return !h.a.busy && h.tt.HasText("无法连接服务端") })
 	if h.a.screen == screenOffline {
 		t.Fatal("退出登录后连不上也不该给看本机存的")
 	}
@@ -280,7 +280,7 @@ func TestOfflineSettingsShowLocationAndSaveAutoDelete(t *testing.T) {
 	h.saveToThisComputer("第 3 话 · 未读", id)
 	h.openSettings("下载")
 	h.until("离线阅读", func() bool { return h.tt.HasText("离线阅读分组") })
-	if !h.tt.HasText(h.a.offlineRoot) || !h.tt.HasText("本机存了 1 话 · 不到 1 MB") {
+	if !h.tt.HasText(h.a.offlineRoot) || !h.tt.HasText("本机已存 1 话 · 不到 1 MB") {
 		t.Errorf("没显示保存位置或占用：%q", h.tt.Texts())
 	}
 	h.clickSettingControl("读完后自动删除")

@@ -166,7 +166,7 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	if !slices.Equal(f.sets, []bool{true, false}) {
 		t.Errorf("关掉开关：设了 %v", f.sets)
 	}
-	h.until("提示没设上", func() bool { return h.tt.HasText("开机启动没设上") })
+	h.until("提示没设上", func() bool { return h.tt.HasText("开机启动设置失败") })
 	if h.tt.HasText("先前的错误") {
 		t.Fatal("新的开机启动错误应替换先前的提示")
 	}
@@ -177,7 +177,7 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	h.tt.SetLocale("en")
 	m := locales.In("en")
 	problem := m.SettingsStartAtLoginFailed("没有权限")
-	if !h.tt.HasText(problem) || h.tt.HasText("开机启动没设上") {
+	if !h.tt.HasText(problem) || h.tt.HasText("开机启动设置失败") {
 		t.Fatalf("切换语言后开机启动错误未更新：%q", h.tt.Texts())
 	}
 	h.clickSettingControl(m.SettingsStartAtLogin())

@@ -347,7 +347,7 @@ func TestMigrationSearchSourceTimeout(t *testing.T) {
 	a.searchMigration(&manga{id: 1, source: "1"}, "作品", true)
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
-	if len(s.hits) != 1 || s.hits[0].state != searchFail || !strings.Contains(s.hits[0].err, "没有回应") {
+	if len(s.hits) != 1 || s.hits[0].state != searchFail || !strings.Contains(s.hits[0].err, "未响应") {
 		t.Fatal("单源超时应进入可重试的失败状态")
 	}
 }

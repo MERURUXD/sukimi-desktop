@@ -30,7 +30,7 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 	if !h.tt.HasText("1 话下载中 · 4 话排队 · 1 话失败") {
 		t.Errorf("状态行不对；界面文字 %q", h.tt.Texts())
 	}
-	if !h.tt.HasText("5 话没下完") {
+	if !h.tt.HasText("5 话未下载完") {
 		t.Error("侧栏「下载」后面没有话数")
 	}
 	q := apitest.FakeQueue(3)

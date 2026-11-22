@@ -39,11 +39,11 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 			t.Fatalf("面板里没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
-	h.click("已完结：不限，点一下只看有的")
+	h.click("已完结：不限，点击设为包含")
 	h.until("包含", func() bool { return p.filters.draft["3"].tri == api.TriStateInclude })
-	h.click("已完结：包含，再点排除")
+	h.click("已完结：已包含，再次点击排除")
 	h.until("排除", func() bool { return p.filters.draft["3"].tri == api.TriStateExclude })
-	h.click("已完结：排除，再点取消")
+	h.click("已完结：已排除，再次点击取消")
 	h.until("取消", func() bool { return p.filters.draft["3"].tri == api.TriStateIgnore })
 
 	// 标题与输入框同名，坐标下移以点中输入框。
@@ -129,8 +129,8 @@ func TestSourceFilterPanelVisual(t *testing.T) {
 		t.Skip("只在导出界面截图时运行")
 	}
 	h, _ := sourcePanelHarness(t)
-	h.click("已完结：不限，点一下只看有的")
-	h.click("已完结：包含，再点排除")
+	h.click("已完结：不限，点击设为包含")
+	h.click("已完结：已包含，再次点击排除")
 	h.click("偶数")
 	h.click("按编号排序")
 	saveShot(t, h, "source-filters.png")

@@ -193,9 +193,9 @@ func TestDownloadSettingsCBZAndConversionRule(t *testing.T) {
 		s := h.a.downloadSettings
 		return !s.saving && len(s.global.Conversions.Rules) == 1 && s.global.Conversions.Rules[0].MIMEType == "image/png"
 	})
-	h.until("规则那行", func() bool { return hasLabel(h, "删除「PNG」这条转换") })
+	h.until("规则那行", func() bool { return hasLabel(h, "删除「PNG」的转换规则") })
 	scrollInto(h, "PNG")
-	h.click("删除「PNG」这条转换")
+	h.click("删除「PNG」的转换规则")
 	h.until("删规则", func() bool { s := h.a.downloadSettings; return !s.saving && len(s.global.Conversions.Rules) == 0 })
 }
 

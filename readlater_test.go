@@ -133,7 +133,7 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 	h.fake.SetGlobalMeta(laterKey(9), "1800000000")
 	h.connect()
 	h.until("稍后再看标签", func() bool { return h.tt.HasText("稍后再看 1") })
-	if !h.tt.HasText("书库里还没有作品") {
+	if !h.tt.HasText("书库中暂无作品") {
 		t.Fatalf("空书库的「全部」提示不对：%q", h.tt.Texts())
 	}
 	h.click("稍后再看 1")
@@ -155,7 +155,7 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 	h.click("移出稍后再看")
 	h.until("移出", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(9))
-		return !ok && h.tt.HasText("书库里还没有作品")
+		return !ok && h.tt.HasText("书库中暂无作品")
 	})
 }
 
@@ -179,7 +179,7 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.click("移出稍后再看")
 	h.until("写入失败的提示", func() bool {
-		return strings.HasPrefix(h.a.message, "没能移出稍后再看") && strings.Contains(h.a.message, "元数据删除失败（测试）")
+		return strings.HasPrefix(h.a.message, "无法移出稍后再看") && strings.Contains(h.a.message, "元数据删除失败（测试）")
 	})
 	if len(h.a.laterItems()) != 3 {
 		t.Fatal("没删成也从列表里拿掉了")

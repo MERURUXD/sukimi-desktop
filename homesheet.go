@@ -95,7 +95,6 @@ func (a *app) homeSheet(c *ui.Context, p *homePage) {
 			ui.Row(c).Height(ctrlH).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Row(c).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Baseline).Children(func() {
 					ui.Text(c, homeModuleTitle(msgs, m.id)).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
-					ui.Text(c, msgs.HomeEditWidgetDescription()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 				})
 				ui.ButtonBase(c.Key("homeSheetDone")).Label(msgs.HomeFinishWidget()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).Shrink(0).
 					Children(func() {

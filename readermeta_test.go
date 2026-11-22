@@ -175,7 +175,7 @@ func TestLayoutWriteFailureKeepsReading(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
 	h.fake.SetFailWrites(true)
 	h.a.setDouble(true)
-	h.until("提示没存上", func() bool { return strings.Contains(h.a.reader.notice, "阅读方式没存到服务端") })
+	h.until("提示没存上", func() bool { return strings.Contains(h.a.reader.notice, "阅读方式未能保存到服务端") })
 	if !h.a.reader.twoUp || h.a.metaWrites.busy() {
 		t.Error("写失败时照新的看，队列清空")
 	}

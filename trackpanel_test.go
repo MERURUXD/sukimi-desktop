@@ -61,8 +61,8 @@ func TestTrackPanelRejectGuessShowsManualSearch(t *testing.T) {
 		t.Fatal("排除后评分和确认按钮应当收起")
 	}
 	h.click("手动搜索 Bangumi 条目")
-	h.until("搜索面板", func() bool { return h.tt.HasText("换一个 Bangumi 条目") && h.tt.HasText("用这个条目") })
-	h.click("用这个条目")
+	h.until("搜索面板", func() bool { return h.tt.HasText("更换 Bangumi 条目") && h.tt.HasText("使用此条目") })
+	h.click("使用此条目")
 	h.until("改回匹配", func() bool { return h.tt.HasText("中文星海") && !h.tt.HasText("已排除自动匹配的条目") })
 }
 
@@ -71,8 +71,8 @@ func TestTrackPanelAllTrackersSearchAndBindOther(t *testing.T) {
 	h.until("其他网站", func() bool { return h.tt.HasText("也追踪到 AniList、MyAnimeList") })
 	h.fake.SetTrackSearch(2, "虚构作品 1", []apitest.TrackSearch{{ID: 21, RemoteID: "21", Title: "Kakuu Sakuhin", TotalChapters: 3}})
 	h.click("也追踪到 AniList、MyAnimeList，打开全部追踪")
-	h.until("全部追踪", func() bool { return h.tt.HasText("登录已过期，去网页版重新登录") })
-	h.click("AniList：还没绑定")
+	h.until("全部追踪", func() bool { return h.tt.HasText("登录已过期，请在网页版重新登录") })
+	h.click("AniList：未绑定")
 	h.until("搜索", func() bool { return h.tt.HasText("在 AniList 搜索并绑定") && h.tt.HasText("Kakuu Sakuhin") })
 	h.click("绑定")
 	h.until("绑定 AniList", func() bool {
@@ -91,23 +91,23 @@ func TestTrackPanelEditAndUnbind(t *testing.T) {
 	h.click("多一话")
 	h.until("读到 2", func() bool { return h.a.mangaTracking(1).records[0].LastChapterRead == 2 })
 	h.click("解除绑定")
-	h.until("确认", func() bool { return h.tt.HasText("解除和 Bangumi 的绑定？") })
+	h.until("确认", func() bool { return h.tt.HasText("解除与 Bangumi 的绑定？") })
 	h.click("同时删除 Bangumi 上的记录")
 	h.until("勾上", func() bool { return h.tt.HasText("解除并删除") })
 	h.click("解除并删除")
 	h.until("解除", func() bool {
-		return len(h.a.mangaTracking(1).records) == 0 && !h.tt.HasText("解除和 Bangumi 的绑定？")
+		return len(h.a.mangaTracking(1).records) == 0 && !h.tt.HasText("解除与 Bangumi 的绑定？")
 	})
 }
 
 func TestTrackPanelNoLoginPointsToSettings(t *testing.T) {
 	h := trackPanelHarness(t, []apitest.Tracker{{ID: 1, Name: "Bangumi"}, {ID: 2, Name: "AniList"}})
-	h.until("没登录", func() bool { return h.tt.HasText("还没登录追踪网站") })
+	h.until("没登录", func() bool { return h.tt.HasText("未登录追踪网站") })
 	if h.tt.HasText("确认并绑定追踪") {
 		t.Fatal("没登录 Bangumi 时不该给绑定按钮")
 	}
 	h.until("站内评分照常", func() bool { return h.tt.HasText("8.5") })
-	h.click("还没登录追踪网站，去设置 › 追踪")
+	h.click("未登录追踪网站，前往「设置 › 追踪」")
 	h.until("设置", func() bool { return h.a.section == sectionSettings && h.a.settingsTab == "tracking" })
 }
 

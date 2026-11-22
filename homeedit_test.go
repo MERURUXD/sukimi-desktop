@@ -61,12 +61,12 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 			}
 		}
 	}
-	if !h.tt.HasText("现在没有内容") || !h.tt.HasText(homeEmptyHintText(locales.In("zh-Hans"), "later")) {
+	if !h.tt.HasText("暂无内容") || !h.tt.HasText(homeEmptyHintText(locales.In("zh-Hans"), "later")) {
 		t.Errorf("编辑时空着的稍后再看没露出来：%q", h.tt.Texts())
 	}
 	h.click("完成编辑首页")
 	h.tt.Frame()
-	if h.tt.HasText("现在没有内容") {
+	if h.tt.HasText("暂无内容") {
 		t.Errorf("点完成还在编辑：%q", h.tt.Texts())
 	}
 

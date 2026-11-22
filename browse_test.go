@@ -52,7 +52,7 @@ func TestBrowseSourcesGroupedPinnedAndFiltered(t *testing.T) {
 	if got := browseShown(h); !slices.Equal(got, want) {
 		t.Errorf("图源 %q，应为 %q", got, want)
 	}
-	h.click("固定 竹林书屋 到顶上")
+	h.click("将 竹林书屋 置顶")
 	if got := browseShown(h)[:3]; !slices.Equal(got, []string{"#固定", "竹林书屋", "#中文"}) {
 		t.Errorf("固定后 %q", got)
 	}
@@ -155,7 +155,7 @@ func TestSourcePagePagesSearchAndBack(t *testing.T) {
 	if len(p.items) != apitest.SourcePages*apitest.SourcePageSize {
 		t.Errorf("取到 %d 部", len(p.items))
 	}
-	h.typeInto("在青空漫画里搜", "作品 61")
+	h.typeInto("在青空漫画中搜索", "作品 61")
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("搜索结果", func() bool { return p.tab == 2 && !p.loading && len(p.items) > 0 })
 	for _, m := range p.items {

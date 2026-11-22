@@ -60,7 +60,7 @@ func TestOfflineSettingsUsageFollowsLocale(t *testing.T) {
 	tt := newTester(a.offlineSettings)
 	for _, tc := range []struct{ locale, text string }{
 		{"en", "1 chapter stored · Less than 1 MB"},
-		{"zh-Hans", "本机存了 1 话 · 不到 1 MB"},
+		{"zh-Hans", "本机已存 1 话 · 不到 1 MB"},
 		{"en", "1 chapter stored · Less than 1 MB"},
 	} {
 		tt.SetLocale(tc.locale)
@@ -78,8 +78,8 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 		en, zh string
 	}{
 		{offlinePageError{page: 2, cause: offline.ErrEmptyPage}, "Page 2: The page is empty.", "第 2 页：页面是空的"},
-		{offline.ErrChapterNotListed, "This chapter isn't in the offline catalog.", "清单里没有这一话"},
-		{offline.ErrNoPages, "This chapter has no pages.", "这一话没有页面"},
+		{offline.ErrChapterNotListed, "This chapter isn't in the offline catalog.", "清单中没有此话"},
+		{offline.ErrNoPages, "This chapter has no pages.", "此话没有页面"},
 		{offlinePageError{page: 3, cause: system}, "Page 3: " + system.Error(), "第 3 页：" + system.Error()},
 		{system, system.Error(), system.Error()},
 	} {
@@ -103,7 +103,7 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 	if got := errorDetail(en, err); got != "Couldn't read this local copy: This chapter isn't stored on this computer." {
 		t.Errorf("读取本机副本的英文错误 = %q", got)
 	}
-	if got := errorDetail(zh, err); got != "本机副本读不出：这一话没有存到本机" {
+	if got := errorDetail(zh, err); got != "无法读取本机副本：此话未存到本机" {
 		t.Errorf("读取本机副本的中文错误 = %q", got)
 	}
 	_, err = a.pageLoader()(context.Background(), 11)

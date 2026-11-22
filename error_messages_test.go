@@ -67,7 +67,7 @@ func TestTrackingListFailureUsesCurrentLanguage(t *testing.T) {
 	}
 	h.tt.SetLocale("zh-Hans")
 	h.tt.Frame()
-	if !h.tt.HasText("读不到追踪服务：服务端未返回追踪网站列表") || h.tt.HasText(want) {
+	if !h.tt.HasText("无法读取追踪服务：服务端未返回追踪网站列表") || h.tt.HasText(want) {
 		t.Fatalf("切换语言后，已显示的追踪错误没有更新：%q", h.tt.Texts())
 	}
 }

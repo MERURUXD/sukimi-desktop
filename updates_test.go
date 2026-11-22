@@ -373,7 +373,7 @@ func TestUpdatesRowMarkAndDownload(t *testing.T) {
 		return update{}
 	}
 	read := row().read
-	mark, undo := "把 虚构作品 1 第 5 话 标为已读", "把 虚构作品 1 第 5 话 标为未读"
+	mark, undo := "将 虚构作品 1 第 5 话 标为已读", "将 虚构作品 1 第 5 话 标为未读"
 	if read {
 		mark, undo = undo, mark
 	}
