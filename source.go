@@ -211,8 +211,6 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 						ui.Text(c, m.BrowseSourceNoSearchResults(p.searched)).FontSize(fontBody).TextColor(t.TextMuted)
 					case len(p.items) == 0:
 						ui.Text(c, m.BrowseSourceEmpty()).FontSize(fontBody).TextColor(t.TextMuted)
-					case p.more:
-						ui.Text(c, m.BrowseSourceMore()).FontSize(fontSmall).TextColor(t.TextMuted)
 					}
 				})
 			default:

@@ -66,7 +66,7 @@ func TestHomeDerivedCopy(t *testing.T) {
 		{Manga: 1, Chapters: 2, Unread: 1},
 		{Manga: 2, Chapters: 1},
 	}
-	if got := homeUpdatesMeta(zh, entries); got != "2 部 · 3 话 · 1 部没读完" {
+	if got := homeUpdatesMeta(zh, entries); got != "2 部 · 3 话 · 1 部未读完" {
 		t.Errorf("更新摘要 = %q", got)
 	}
 	readingLane := home.Lane{Kind: home.Reads}

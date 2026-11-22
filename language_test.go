@@ -77,7 +77,7 @@ func TestLibraryLanguageSwitchUpdatesViewAndCounts(t *testing.T) {
 
 func TestLibraryMessagesFormatCountsAndNames(t *testing.T) {
 	zh, en := locales.In("zh-Hans"), locales.In("en")
-	if got := zh.LibraryFavoriteUpdates(2); got != "离开期间 2 部特别关心更新了" {
+	if got := zh.LibraryFavoriteUpdates(2); got != "离开期间 2 部特别关心有更新" {
 		t.Fatalf("中文动态计数为 %q", got)
 	}
 	if got := en.LibraryFavoriteUpdates(1); got != "1 favorite manga was updated while you were away" {

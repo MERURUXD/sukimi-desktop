@@ -445,7 +445,7 @@ var (
 var rowHover = ui.RGBA(128, 128, 128, 0.1)
 
 func (a *app) updatesView(c *ui.Context) {
-	u, t, now := a.openUpdates(), c.Theme(), c.Now()
+	u, now := a.openUpdates(), c.Now()
 	if a.updatesWantQueue() {
 		a.watchQueue()
 	}
@@ -482,8 +482,6 @@ func (a *app) updatesView(c *ui.Context) {
 						ui.Spinner(c)
 					case u.err != "" && len(days) > 0:
 						a.loadFailed(c, u)
-					case u.more && u.err == "":
-						ui.Text(c, locales.In(c.Locale()).UpdatesScrollMore()).FontSize(fontSmall).TextColor(t.TextMuted)
 					}
 				})
 			default:

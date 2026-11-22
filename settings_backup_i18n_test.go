@@ -59,7 +59,7 @@ func TestBackupValidationErrorFollowsLocale(t *testing.T) {
 	h.click("Choose a backup file")
 
 	const en = "The backup file failed validation: The backup file is empty"
-	const zh = "备份文件没通过检查：备份文件为空"
+	const zh = "备份文件未通过检查：备份文件为空"
 	h.until("英文校验错误", func() bool { return h.tt.HasText(en) })
 	h.a.shell.locale = func() string { return "zh-Hans" }
 	h.tt.SetLocale("zh-Hans")

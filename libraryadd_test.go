@@ -31,7 +31,7 @@ func TestDetailAddWithoutSameTitleWritesDirectly(t *testing.T) {
 	h.click("加入书库")
 	h.until("入库完成", func() bool { return h.a.inLibrary(m) && h.a.libraryAdd == nil })
 	h.settle()
-	if !h.tt.HasText("在书库") || h.tt.HasText("书库里已有同名漫画") || h.fake.Requests("AddLibraryManga") != 1 {
+	if !h.tt.HasText("在书库") || h.tt.HasText("书库中已有同名漫画") || h.fake.Requests("AddLibraryManga") != 1 {
 		t.Fatalf("没有同名时应直接写入一次并变成「在书库」；界面 %q", h.tt.Texts())
 	}
 }
@@ -39,12 +39,12 @@ func TestDetailAddWithoutSameTitleWritesDirectly(t *testing.T) {
 func TestDetailAddSameTitleSheetConfirmAndCancel(t *testing.T) {
 	h, m := addHarness(t, "虚构作品１")
 	h.click("加入书库")
-	h.until("同名面板", func() bool { return h.tt.HasText("书库里已有同名漫画") })
+	h.until("同名面板", func() bool { return h.tt.HasText("书库中已有同名漫画") })
 	if h.fake.Requests("AddLibraryManga") != 0 || !h.tt.HasText("虚构作品 1") {
 		t.Fatal("同名面板弹出前就写了服务端，或没列出已有的那一部")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("关面板", func() bool { return h.a.libraryAdd == nil && !h.tt.HasText("书库里已有同名漫画") })
+	h.until("关面板", func() bool { return h.a.libraryAdd == nil && !h.tt.HasText("书库中已有同名漫画") })
 	if h.fake.Requests("AddLibraryManga") != 0 || h.a.inLibrary(m) {
 		t.Fatal("Esc 关掉同名面板后仍加入了书库")
 	}

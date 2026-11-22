@@ -193,7 +193,7 @@ func TestMarkUpToChapter(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	if err := h.tt.Click("这一话及之前都标为已读"); err != nil {
+	if err := h.tt.Click("将此话及之前标为已读"); err != nil {
 		t.Fatal(err)
 	}
 	h.until("前两话已读", func() bool { return h.tt.HasText("第 2 话 · 已读") && h.tt.HasText("第 1 话 · 已读") })

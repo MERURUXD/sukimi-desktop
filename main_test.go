@@ -262,7 +262,7 @@ func TestNoLoginServerSkipsLogin(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.openSettings("服务端")
-	if !h.tt.HasText("无需登录：这台服务端不要账号密码") || h.tt.HasText("退出登录") {
+	if !h.tt.HasText("无需登录") || h.tt.HasText("退出登录") {
 		t.Error("无登录的服务端也显示了退出登录")
 	}
 }
@@ -364,7 +364,7 @@ func TestEmptyChapterDoesNotCrash(t *testing.T) {
 	h.fake.Pages = 0
 	h.connect()
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
-	h.until("提示", func() bool { return h.tt.HasText("这一话没有页面") })
+	h.until("提示", func() bool { return h.tt.HasText("此话没有页面") })
 	if h.a.screen != screenMain {
 		t.Error("没有页面也进了阅读器")
 	}
@@ -394,13 +394,13 @@ func TestReaderShowsPageErrorAndRetries(t *testing.T) {
 	h.fake.BadPages = map[int]bool{0: true}
 	h.connect()
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
-	h.until("失败提示", func() bool { return h.tt.HasText("这一页载入失败") })
-	if !h.tt.HasText("图片解不开（text/plain; charset=utf-8，15 字节）：") && !strings.Contains(strings.Join(h.tt.Texts(), " "), "text/plain") {
+	h.until("失败提示", func() bool { return h.tt.HasText("此页载入失败") })
+	if !h.tt.HasText("无法解码图片（text/plain; charset=utf-8，15 字节）：") && !strings.Contains(strings.Join(h.tt.Texts(), " "), "text/plain") {
 		t.Errorf("失败原因没写出实际格式：%q", h.tt.Texts())
 	}
 	h.fake.BadPages = nil
 	h.click("重试")
-	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil && !h.tt.HasText("这一页载入失败") })
+	h.until("重试后显示", func() bool { return h.a.reader.pages[0].image != nil && !h.tt.HasText("此页载入失败") })
 }
 
 func TestSidebarSwitchesSections(t *testing.T) {
@@ -459,7 +459,7 @@ func TestSettingsTodoTabsListItems(t *testing.T) {
 		}
 		h.click(tab.label(locales.In("")))
 		h.until(tab.label(locales.In(""))+"分栏", func() bool { return h.a.settingsTab == tab.id })
-		for _, want := range append([]string{"还没做", "之后放在这里", "还没做，之后补上"}, tab.items...) {
+		for _, want := range append([]string{"尚未支持", "计划中", "尚未支持"}, tab.items...) {
 			if !h.tt.HasText(want) {
 				t.Errorf("%s 分栏没有 %q；界面文字 %q", tab.label(locales.In("")), want, h.tt.Texts())
 			}

@@ -779,13 +779,15 @@ func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 	for _, ch := range d.chapters {
 		latest = max(latest, ch.uploaded)
 	}
-	s := m.DetailFooterReadHint()
-	bottom := float32(56)
+	s, bottom := "", float32(56)
 	if d.picking {
 		s, bottom = m.DetailFooterSelectHint(), 100 // 留出底部操作栏
 	}
-	if latest > 0 {
+	switch {
+	case latest > 0 && s != "":
 		s = m.DetailRecentlyUpdated(chapterDate(m, latest, now), s)
+	case latest > 0:
+		s = m.DetailUpdatedOn(chapterDate(m, latest, now))
 	}
 	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
 }

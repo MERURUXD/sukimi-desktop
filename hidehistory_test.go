@@ -43,7 +43,7 @@ func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
 func TestRemoveHistoryFailureKeepsRowAndCanRetry(t *testing.T) {
 	h := historyHarness(t, func(f *apitest.Server) { f.SetFailWrites(true) })
 	removeHistoryRow(t, h, "虚构作品 1")
-	h.until("移除失败提示", func() bool { return strings.Contains(h.a.message, "历史记录没移除") })
+	h.until("移除失败提示", func() bool { return strings.Contains(h.a.message, "无法移除历史记录") })
 	if !h.tt.HasText("虚构作品 1") {
 		t.Fatal("写入失败却藏掉了历史")
 	}

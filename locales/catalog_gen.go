@@ -115,21 +115,21 @@ func (msgs Messages) AuthConnect() string {
 	return Catalog.Format(msgs.locale, "authConnect", nil)
 }
 
-// AuthConnectFailed says "连不上服务端：{detail}"
+// AuthConnectFailed says "无法连接服务端：{detail}"
 // in the language the app shows.
 func AuthConnectFailed(detail string) string { return In(i18n.Locale()).AuthConnectFailed(detail) }
 
-// AuthConnectFailed says "连不上服务端：{detail}"
+// AuthConnectFailed says "无法连接服务端：{detail}"
 // in the language of msgs.
 func (msgs Messages) AuthConnectFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "authConnectFailed", map[string]any{"detail": detail})
 }
 
-// AuthConnectHint says "输入你自建的 Suwayomi 服务端地址。"
+// AuthConnectHint says "输入自建 Suwayomi 服务端的地址。"
 // in the language the app shows.
 func AuthConnectHint() string { return In(i18n.Locale()).AuthConnectHint() }
 
-// AuthConnectHint says "输入你自建的 Suwayomi 服务端地址。"
+// AuthConnectHint says "输入自建 Suwayomi 服务端的地址。"
 // in the language of msgs.
 func (msgs Messages) AuthConnectHint() string {
 	return Catalog.Format(msgs.locale, "authConnectHint", nil)
@@ -175,11 +175,11 @@ func (msgs Messages) AuthExpired() string {
 	return Catalog.Format(msgs.locale, "authExpired", nil)
 }
 
-// AuthExpiredBody says "登录已过期，点这里打开 Sukimi 重新登录"
+// AuthExpiredBody says "登录已过期，点击打开 Sukimi 重新登录"
 // in the language the app shows.
 func AuthExpiredBody() string { return In(i18n.Locale()).AuthExpiredBody() }
 
-// AuthExpiredBody says "登录已过期，点这里打开 Sukimi 重新登录"
+// AuthExpiredBody says "登录已过期，点击打开 Sukimi 重新登录"
 // in the language of msgs.
 func (msgs Messages) AuthExpiredBody() string {
 	return Catalog.Format(msgs.locale, "authExpiredBody", nil)
@@ -265,13 +265,13 @@ func (msgs Messages) AuthServerAddressHint() string {
 	return Catalog.Format(msgs.locale, "authServerAddressHint", nil)
 }
 
-// AuthServerTooOld says "服务端版本 {version} 太旧，Sukimi 需要 {minimum} 或更新的版本，请先升级服务端"
+// AuthServerTooOld says "服务端版本 {version} 过旧，请升级到 {minimum} 或更高版本"
 // in the language the app shows.
 func AuthServerTooOld(version string, minimum string) string {
 	return In(i18n.Locale()).AuthServerTooOld(version, minimum)
 }
 
-// AuthServerTooOld says "服务端版本 {version} 太旧，Sukimi 需要 {minimum} 或更新的版本，请先升级服务端"
+// AuthServerTooOld says "服务端版本 {version} 过旧，请升级到 {minimum} 或更高版本"
 // in the language of msgs.
 func (msgs Messages) AuthServerTooOld(version string, minimum string) string {
 	return Catalog.Format(msgs.locale, "authServerTooOld", map[string]any{"version": version, "minimum": minimum})
@@ -297,13 +297,13 @@ func (msgs Messages) AuthUsername() string {
 	return Catalog.Format(msgs.locale, "authUsername", nil)
 }
 
-// AuthVersionFootnote says "Sukimi {appVersion} · 需要 Suwayomi {minVersion} 或更新"
+// AuthVersionFootnote says "Sukimi {appVersion} · 需要 Suwayomi {minVersion} 或更高版本"
 // in the language the app shows.
 func AuthVersionFootnote(appVersion string, minVersion string) string {
 	return In(i18n.Locale()).AuthVersionFootnote(appVersion, minVersion)
 }
 
-// AuthVersionFootnote says "Sukimi {appVersion} · 需要 Suwayomi {minVersion} 或更新"
+// AuthVersionFootnote says "Sukimi {appVersion} · 需要 Suwayomi {minVersion} 或更高版本"
 // in the language of msgs.
 func (msgs Messages) AuthVersionFootnote(appVersion string, minVersion string) string {
 	return Catalog.Format(msgs.locale, "authVersionFootnote", map[string]any{"appVersion": appVersion, "minVersion": minVersion})
@@ -633,11 +633,11 @@ func (msgs Messages) BrowseFilterAny() string {
 	return Catalog.Format(msgs.locale, "browseFilterAny", nil)
 }
 
-// BrowseFilterGroupTooDeep says "这一组层级太深，暂不能改"
+// BrowseFilterGroupTooDeep says "此分组层级过深，暂不支持修改"
 // in the language the app shows.
 func BrowseFilterGroupTooDeep() string { return In(i18n.Locale()).BrowseFilterGroupTooDeep() }
 
-// BrowseFilterGroupTooDeep says "这一组层级太深，暂不能改"
+// BrowseFilterGroupTooDeep says "此分组层级过深，暂不支持修改"
 // in the language of msgs.
 func (msgs Messages) BrowseFilterGroupTooDeep() string {
 	return Catalog.Format(msgs.locale, "browseFilterGroupTooDeep", nil)
@@ -921,21 +921,21 @@ func (msgs Messages) BrowseListSeparator() string {
 	return Catalog.Format(msgs.locale, "browseListSeparator", nil)
 }
 
-// BrowseLocalSource says "服务端本地文件夹里的漫画"
+// BrowseLocalSource says "服务端本地文件夹中的漫画"
 // in the language the app shows.
 func BrowseLocalSource() string { return In(i18n.Locale()).BrowseLocalSource() }
 
-// BrowseLocalSource says "服务端本地文件夹里的漫画"
+// BrowseLocalSource says "服务端本地文件夹中的漫画"
 // in the language of msgs.
 func (msgs Messages) BrowseLocalSource() string {
 	return Catalog.Format(msgs.locale, "browseLocalSource", nil)
 }
 
-// BrowseNoFilterConditions says "这个图源没有筛选条件"
+// BrowseNoFilterConditions says "此图源没有筛选条件"
 // in the language the app shows.
 func BrowseNoFilterConditions() string { return In(i18n.Locale()).BrowseNoFilterConditions() }
 
-// BrowseNoFilterConditions says "这个图源没有筛选条件"
+// BrowseNoFilterConditions says "此图源没有筛选条件"
 // in the language of msgs.
 func (msgs Messages) BrowseNoFilterConditions() string {
 	return Catalog.Format(msgs.locale, "browseNoFilterConditions", nil)
@@ -971,21 +971,21 @@ func (msgs Messages) BrowseNoResults(sources string) string {
 	return Catalog.Format(msgs.locale, "browseNoResults", map[string]any{"sources": sources})
 }
 
-// BrowseNoSourcesBody says "在「扩展」里装上扩展，它提供的图源会列在这里"
+// BrowseNoSourcesBody says "在「扩展」中安装扩展后，其图源将显示在这里"
 // in the language the app shows.
 func BrowseNoSourcesBody() string { return In(i18n.Locale()).BrowseNoSourcesBody() }
 
-// BrowseNoSourcesBody says "在「扩展」里装上扩展，它提供的图源会列在这里"
+// BrowseNoSourcesBody says "在「扩展」中安装扩展后，其图源将显示在这里"
 // in the language of msgs.
 func (msgs Messages) BrowseNoSourcesBody() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesBody", nil)
 }
 
-// BrowseNoSourcesTitle says "还没有图源"
+// BrowseNoSourcesTitle says "暂无图源"
 // in the language the app shows.
 func BrowseNoSourcesTitle() string { return In(i18n.Locale()).BrowseNoSourcesTitle() }
 
-// BrowseNoSourcesTitle says "还没有图源"
+// BrowseNoSourcesTitle says "暂无图源"
 // in the language of msgs.
 func (msgs Messages) BrowseNoSourcesTitle() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesTitle", nil)
@@ -1043,11 +1043,11 @@ func (msgs Messages) BrowsePageMissing() string {
 	return Catalog.Format(msgs.locale, "browsePageMissing", nil)
 }
 
-// BrowsePinSource says "固定 {name} 到顶上"
+// BrowsePinSource says "将 {name} 置顶"
 // in the language the app shows.
 func BrowsePinSource(name string) string { return In(i18n.Locale()).BrowsePinSource(name) }
 
-// BrowsePinSource says "固定 {name} 到顶上"
+// BrowsePinSource says "将 {name} 置顶"
 // in the language of msgs.
 func (msgs Messages) BrowsePinSource(name string) string {
 	return Catalog.Format(msgs.locale, "browsePinSource", map[string]any{"name": name})
@@ -1103,11 +1103,11 @@ func (msgs Messages) BrowseSavingPreferences() string {
 	return Catalog.Format(msgs.locale, "browseSavingPreferences", nil)
 }
 
-// BrowseSearchComplete says "{total, plural, other {找完了 {total} 个图源}}"
+// BrowseSearchComplete says "{total, plural, other {已搜索 {total} 个图源}}"
 // in the language the app shows.
 func BrowseSearchComplete(total int) string { return In(i18n.Locale()).BrowseSearchComplete(total) }
 
-// BrowseSearchComplete says "{total, plural, other {找完了 {total} 个图源}}"
+// BrowseSearchComplete says "{total, plural, other {已搜索 {total} 个图源}}"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchComplete(total int) string {
 	return Catalog.Format(msgs.locale, "browseSearchComplete", map[string]any{"total": total})
@@ -1133,23 +1133,23 @@ func (msgs Messages) BrowseSearchExtensions() string {
 	return Catalog.Format(msgs.locale, "browseSearchExtensions", nil)
 }
 
-// BrowseSearchInSource says "在{name}里搜"
+// BrowseSearchInSource says "在{name}中搜索"
 // in the language the app shows.
 func BrowseSearchInSource(name string) string { return In(i18n.Locale()).BrowseSearchInSource(name) }
 
-// BrowseSearchInSource says "在{name}里搜"
+// BrowseSearchInSource says "在{name}中搜索"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchInSource(name string) string {
 	return Catalog.Format(msgs.locale, "browseSearchInSource", map[string]any{"name": name})
 }
 
-// BrowseSearchProgress says "在 {total, plural, other {{total} 个图源}}里找 · 还有 {waiting, plural, other {{waiting} 个没回来}}"
+// BrowseSearchProgress says "正在搜索 {total, plural, other {{total} 个图源}} · {waiting, plural, other {{waiting} 个尚未返回}}"
 // in the language the app shows.
 func BrowseSearchProgress(total int, waiting int) string {
 	return In(i18n.Locale()).BrowseSearchProgress(total, waiting)
 }
 
-// BrowseSearchProgress says "在 {total, plural, other {{total} 个图源}}里找 · 还有 {waiting, plural, other {{waiting} 个没回来}}"
+// BrowseSearchProgress says "正在搜索 {total, plural, other {{total} 个图源}} · {waiting, plural, other {{waiting} 个尚未返回}}"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchProgress(total int, waiting int) string {
 	return Catalog.Format(msgs.locale, "browseSearchProgress", map[string]any{"total": total, "waiting": waiting})
@@ -1175,11 +1175,11 @@ func (msgs Messages) BrowseSearchSources() string {
 	return Catalog.Format(msgs.locale, "browseSearchSources", nil)
 }
 
-// BrowseSearchTimeout says "{seconds, plural, other {出错：图源 {seconds} 秒没有回应}}"
+// BrowseSearchTimeout says "{seconds, plural, other {图源 {seconds} 秒未响应}}"
 // in the language the app shows.
 func BrowseSearchTimeout(seconds int) string { return In(i18n.Locale()).BrowseSearchTimeout(seconds) }
 
-// BrowseSearchTimeout says "{seconds, plural, other {出错：图源 {seconds} 秒没有回应}}"
+// BrowseSearchTimeout says "{seconds, plural, other {图源 {seconds} 秒未响应}}"
 // in the language of msgs.
 func (msgs Messages) BrowseSearchTimeout(seconds int) string {
 	return Catalog.Format(msgs.locale, "browseSearchTimeout", map[string]any{"seconds": seconds})
@@ -1225,13 +1225,13 @@ func (msgs Messages) BrowseShowLanguages() string {
 	return Catalog.Format(msgs.locale, "browseShowLanguages", nil)
 }
 
-// BrowseSortActive says "排序：{option}，{direction}，再点一次换方向"
+// BrowseSortActive says "排序：{option}，{direction}，再次点击切换方向"
 // in the language the app shows.
 func BrowseSortActive(option string, direction string) string {
 	return In(i18n.Locale()).BrowseSortActive(option, direction)
 }
 
-// BrowseSortActive says "排序：{option}，{direction}，再点一次换方向"
+// BrowseSortActive says "排序：{option}，{direction}，再次点击切换方向"
 // in the language of msgs.
 func (msgs Messages) BrowseSortActive(option string, direction string) string {
 	return Catalog.Format(msgs.locale, "browseSortActive", map[string]any{"option": option, "direction": direction})
@@ -1287,11 +1287,11 @@ func (msgs Messages) BrowseSourceBackShortcut() string {
 	return Catalog.Format(msgs.locale, "browseSourceBackShortcut", nil)
 }
 
-// BrowseSourceEmpty says "这个图源没有给出作品"
+// BrowseSourceEmpty says "此图源没有作品"
 // in the language the app shows.
 func BrowseSourceEmpty() string { return In(i18n.Locale()).BrowseSourceEmpty() }
 
-// BrowseSourceEmpty says "这个图源没有给出作品"
+// BrowseSourceEmpty says "此图源没有作品"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceEmpty() string {
 	return Catalog.Format(msgs.locale, "browseSourceEmpty", nil)
@@ -1375,23 +1375,13 @@ func (msgs Messages) BrowseSourceMissing() string {
 	return Catalog.Format(msgs.locale, "browseSourceMissing", nil)
 }
 
-// BrowseSourceMore says "往下滚接着取下一页"
-// in the language the app shows.
-func BrowseSourceMore() string { return In(i18n.Locale()).BrowseSourceMore() }
-
-// BrowseSourceMore says "往下滚接着取下一页"
-// in the language of msgs.
-func (msgs Messages) BrowseSourceMore() string {
-	return Catalog.Format(msgs.locale, "browseSourceMore", nil)
-}
-
-// BrowseSourceNoResponse says "图源没有回应：{detail}"
+// BrowseSourceNoResponse says "图源未响应：{detail}"
 // in the language the app shows.
 func BrowseSourceNoResponse(detail string) string {
 	return In(i18n.Locale()).BrowseSourceNoResponse(detail)
 }
 
-// BrowseSourceNoResponse says "图源没有回应：{detail}"
+// BrowseSourceNoResponse says "图源未响应：{detail}"
 // in the language of msgs.
 func (msgs Messages) BrowseSourceNoResponse(detail string) string {
 	return Catalog.Format(msgs.locale, "browseSourceNoResponse", map[string]any{"detail": detail})
@@ -1521,11 +1511,11 @@ func (msgs Messages) BrowseSourcePreferencesBusy() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesBusy", nil)
 }
 
-// BrowseSourcePreferencesEmpty says "这个图源没有可以改的设置"
+// BrowseSourcePreferencesEmpty says "此图源没有可修改的设置"
 // in the language the app shows.
 func BrowseSourcePreferencesEmpty() string { return In(i18n.Locale()).BrowseSourcePreferencesEmpty() }
 
-// BrowseSourcePreferencesEmpty says "这个图源没有可以改的设置"
+// BrowseSourcePreferencesEmpty says "此图源没有可修改的设置"
 // in the language of msgs.
 func (msgs Messages) BrowseSourcePreferencesEmpty() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesEmpty", nil)
@@ -1725,35 +1715,35 @@ func (msgs Messages) BrowseTitle() string {
 	return Catalog.Format(msgs.locale, "browseTitle", nil)
 }
 
-// BrowseTriStateExcluded says "{name}：排除，再点取消"
+// BrowseTriStateExcluded says "{name}：已排除，再次点击取消"
 // in the language the app shows.
 func BrowseTriStateExcluded(name string) string {
 	return In(i18n.Locale()).BrowseTriStateExcluded(name)
 }
 
-// BrowseTriStateExcluded says "{name}：排除，再点取消"
+// BrowseTriStateExcluded says "{name}：已排除，再次点击取消"
 // in the language of msgs.
 func (msgs Messages) BrowseTriStateExcluded(name string) string {
 	return Catalog.Format(msgs.locale, "browseTriStateExcluded", map[string]any{"name": name})
 }
 
-// BrowseTriStateIncluded says "{name}：包含，再点排除"
+// BrowseTriStateIncluded says "{name}：已包含，再次点击排除"
 // in the language the app shows.
 func BrowseTriStateIncluded(name string) string {
 	return In(i18n.Locale()).BrowseTriStateIncluded(name)
 }
 
-// BrowseTriStateIncluded says "{name}：包含，再点排除"
+// BrowseTriStateIncluded says "{name}：已包含，再次点击排除"
 // in the language of msgs.
 func (msgs Messages) BrowseTriStateIncluded(name string) string {
 	return Catalog.Format(msgs.locale, "browseTriStateIncluded", map[string]any{"name": name})
 }
 
-// BrowseTriStateNeutral says "{name}：不限，点一下只看有的"
+// BrowseTriStateNeutral says "{name}：不限，点击设为包含"
 // in the language the app shows.
 func BrowseTriStateNeutral(name string) string { return In(i18n.Locale()).BrowseTriStateNeutral(name) }
 
-// BrowseTriStateNeutral says "{name}：不限，点一下只看有的"
+// BrowseTriStateNeutral says "{name}：不限，点击设为包含"
 // in the language of msgs.
 func (msgs Messages) BrowseTriStateNeutral(name string) string {
 	return Catalog.Format(msgs.locale, "browseTriStateNeutral", map[string]any{"name": name})
@@ -1799,11 +1789,11 @@ func (msgs Messages) BrowseViewAll() string {
 	return Catalog.Format(msgs.locale, "browseViewAll", nil)
 }
 
-// BrowseViewAllIn says "在 {name} 里查看全部"
+// BrowseViewAllIn says "在 {name} 中查看全部"
 // in the language the app shows.
 func BrowseViewAllIn(name string) string { return In(i18n.Locale()).BrowseViewAllIn(name) }
 
-// BrowseViewAllIn says "在 {name} 里查看全部"
+// BrowseViewAllIn says "在 {name} 中查看全部"
 // in the language of msgs.
 func (msgs Messages) BrowseViewAllIn(name string) string {
 	return Catalog.Format(msgs.locale, "browseViewAllIn", map[string]any{"name": name})
@@ -1859,11 +1849,11 @@ func (msgs Messages) CloseMinimizeToTray() string {
 	return Catalog.Format(msgs.locale, "closeMinimizeToTray", nil)
 }
 
-// ClosePromptHint says "以后可以在「设置 › 通用」里改"
+// ClosePromptHint says "可在「设置 › 通用」中更改"
 // in the language the app shows.
 func ClosePromptHint() string { return In(i18n.Locale()).ClosePromptHint() }
 
-// ClosePromptHint says "以后可以在「设置 › 通用」里改"
+// ClosePromptHint says "可在「设置 › 通用」中更改"
 // in the language of msgs.
 func (msgs Messages) ClosePromptHint() string {
 	return Catalog.Format(msgs.locale, "closePromptHint", nil)
@@ -1879,21 +1869,21 @@ func (msgs Messages) CloseQuitSukimi() string {
 	return Catalog.Format(msgs.locale, "closeQuitSukimi", nil)
 }
 
-// CloseWindowPrompt says "关闭窗口时要怎么做？"
+// CloseWindowPrompt says "关闭窗口时如何处理？"
 // in the language the app shows.
 func CloseWindowPrompt() string { return In(i18n.Locale()).CloseWindowPrompt() }
 
-// CloseWindowPrompt says "关闭窗口时要怎么做？"
+// CloseWindowPrompt says "关闭窗口时如何处理？"
 // in the language of msgs.
 func (msgs Messages) CloseWindowPrompt() string {
 	return Catalog.Format(msgs.locale, "closeWindowPrompt", nil)
 }
 
-// CloseWindowPromptLabel says "关闭窗口时要怎么做"
+// CloseWindowPromptLabel says "关闭窗口时如何处理"
 // in the language the app shows.
 func CloseWindowPromptLabel() string { return In(i18n.Locale()).CloseWindowPromptLabel() }
 
-// CloseWindowPromptLabel says "关闭窗口时要怎么做"
+// CloseWindowPromptLabel says "关闭窗口时如何处理"
 // in the language of msgs.
 func (msgs Messages) CloseWindowPromptLabel() string {
 	return Catalog.Format(msgs.locale, "closeWindowPromptLabel", nil)
@@ -1949,11 +1939,11 @@ func (msgs Messages) CommonClose() string {
 	return Catalog.Format(msgs.locale, "commonClose", nil)
 }
 
-// CommonComingLater says "{feature}还没做，之后补上"
+// CommonComingLater says "{feature}尚未支持"
 // in the language the app shows.
 func CommonComingLater(feature string) string { return In(i18n.Locale()).CommonComingLater(feature) }
 
-// CommonComingLater says "{feature}还没做，之后补上"
+// CommonComingLater says "{feature}尚未支持"
 // in the language of msgs.
 func (msgs Messages) CommonComingLater(feature string) string {
 	return Catalog.Format(msgs.locale, "commonComingLater", map[string]any{"feature": feature})
@@ -2069,11 +2059,11 @@ func (msgs Messages) DetailAddPageBookmark() string {
 	return Catalog.Format(msgs.locale, "detailAddPageBookmark", nil)
 }
 
-// DetailAllRead says "全部读完了"
+// DetailAllRead says "已全部读完"
 // in the language the app shows.
 func DetailAllRead() string { return In(i18n.Locale()).DetailAllRead() }
 
-// DetailAllRead says "全部读完了"
+// DetailAllRead says "已全部读完"
 // in the language of msgs.
 func (msgs Messages) DetailAllRead() string {
 	return Catalog.Format(msgs.locale, "detailAllRead", nil)
@@ -2121,49 +2111,49 @@ func (msgs Messages) DetailBookmarkAccountLoadFailed() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkAccountLoadFailed", nil)
 }
 
-// DetailBookmarkAccountUnavailable says "尚未取得书签账号，无法保存本页书签，请重试读取账号"
+// DetailBookmarkAccountUnavailable says "未取得账号信息，无法保存本页书签，请重试"
 // in the language the app shows.
 func DetailBookmarkAccountUnavailable() string {
 	return In(i18n.Locale()).DetailBookmarkAccountUnavailable()
 }
 
-// DetailBookmarkAccountUnavailable says "尚未取得书签账号，无法保存本页书签，请重试读取账号"
+// DetailBookmarkAccountUnavailable says "未取得账号信息，无法保存本页书签，请重试"
 // in the language of msgs.
 func (msgs Messages) DetailBookmarkAccountUnavailable() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkAccountUnavailable", nil)
 }
 
-// DetailBookmarkChapterSaveFailed says "章节书签没保存：{detail}，请重试"
+// DetailBookmarkChapterSaveFailed says "章节书签保存失败：{detail}，请重试"
 // in the language the app shows.
 func DetailBookmarkChapterSaveFailed(detail string) string {
 	return In(i18n.Locale()).DetailBookmarkChapterSaveFailed(detail)
 }
 
-// DetailBookmarkChapterSaveFailed says "章节书签没保存：{detail}，请重试"
+// DetailBookmarkChapterSaveFailed says "章节书签保存失败：{detail}，请重试"
 // in the language of msgs.
 func (msgs Messages) DetailBookmarkChapterSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "detailBookmarkChapterSaveFailed", map[string]any{"detail": detail})
 }
 
-// DetailBookmarkConfirmAllFailed says "服务端没有确认全部章节书签"
+// DetailBookmarkConfirmAllFailed says "服务端未确认全部章节书签"
 // in the language the app shows.
 func DetailBookmarkConfirmAllFailed() string {
 	return In(i18n.Locale()).DetailBookmarkConfirmAllFailed()
 }
 
-// DetailBookmarkConfirmAllFailed says "服务端没有确认全部章节书签"
+// DetailBookmarkConfirmAllFailed says "服务端未确认全部章节书签"
 // in the language of msgs.
 func (msgs Messages) DetailBookmarkConfirmAllFailed() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkConfirmAllFailed", nil)
 }
 
-// DetailBookmarkConfirmPageFailed says "服务端没有确认本页书签"
+// DetailBookmarkConfirmPageFailed says "服务端未确认本页书签"
 // in the language the app shows.
 func DetailBookmarkConfirmPageFailed() string {
 	return In(i18n.Locale()).DetailBookmarkConfirmPageFailed()
 }
 
-// DetailBookmarkConfirmPageFailed says "服务端没有确认本页书签"
+// DetailBookmarkConfirmPageFailed says "服务端未确认本页书签"
 // in the language of msgs.
 func (msgs Messages) DetailBookmarkConfirmPageFailed() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkConfirmPageFailed", nil)
@@ -2189,13 +2179,13 @@ func (msgs Messages) DetailBookmarkMigrationBusy() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkMigrationBusy", nil)
 }
 
-// DetailBookmarkPageSaveFailed says "本页书签没保存：{detail}，请重试"
+// DetailBookmarkPageSaveFailed says "本页书签保存失败：{detail}，请重试"
 // in the language the app shows.
 func DetailBookmarkPageSaveFailed(detail string) string {
 	return In(i18n.Locale()).DetailBookmarkPageSaveFailed(detail)
 }
 
-// DetailBookmarkPageSaveFailed says "本页书签没保存：{detail}，请重试"
+// DetailBookmarkPageSaveFailed says "本页书签保存失败：{detail}，请重试"
 // in the language of msgs.
 func (msgs Messages) DetailBookmarkPageSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "detailBookmarkPageSaveFailed", map[string]any{"detail": detail})
@@ -2497,21 +2487,11 @@ func (msgs Messages) DetailFilterChapters() string {
 	return Catalog.Format(msgs.locale, "detailFilterChapters", nil)
 }
 
-// DetailFooterReadHint says "单击一话开始阅读，右键标为已读或未读"
-// in the language the app shows.
-func DetailFooterReadHint() string { return In(i18n.Locale()).DetailFooterReadHint() }
-
-// DetailFooterReadHint says "单击一话开始阅读，右键标为已读或未读"
-// in the language of msgs.
-func (msgs Messages) DetailFooterReadHint() string {
-	return Catalog.Format(msgs.locale, "detailFooterReadHint", nil)
-}
-
-// DetailFooterSelectHint says "单击选一话，按住 Shift 点另一话选中中间所有话"
+// DetailFooterSelectHint says "按住 Shift 点击可连续选择"
 // in the language the app shows.
 func DetailFooterSelectHint() string { return In(i18n.Locale()).DetailFooterSelectHint() }
 
-// DetailFooterSelectHint says "单击选一话，按住 Shift 点另一话选中中间所有话"
+// DetailFooterSelectHint says "按住 Shift 点击可连续选择"
 // in the language of msgs.
 func (msgs Messages) DetailFooterSelectHint() string {
 	return Catalog.Format(msgs.locale, "detailFooterSelectHint", nil)
@@ -2537,11 +2517,11 @@ func (msgs Messages) DetailInLibrary() string {
 	return Catalog.Format(msgs.locale, "detailInLibrary", nil)
 }
 
-// DetailInLibraryTooltip says "已在书库，点了改分类或移出"
+// DetailInLibraryTooltip says "已在书库，点击修改分类或移出"
 // in the language the app shows.
 func DetailInLibraryTooltip() string { return In(i18n.Locale()).DetailInLibraryTooltip() }
 
-// DetailInLibraryTooltip says "已在书库，点了改分类或移出"
+// DetailInLibraryTooltip says "已在书库，点击修改分类或移出"
 // in the language of msgs.
 func (msgs Messages) DetailInLibraryTooltip() string {
 	return Catalog.Format(msgs.locale, "detailInLibraryTooltip", nil)
@@ -2597,11 +2577,11 @@ func (msgs Messages) DetailMarkRead() string {
 	return Catalog.Format(msgs.locale, "detailMarkRead", nil)
 }
 
-// DetailMarkThroughRead says "这一话及之前都标为已读"
+// DetailMarkThroughRead says "将此话及之前标为已读"
 // in the language the app shows.
 func DetailMarkThroughRead() string { return In(i18n.Locale()).DetailMarkThroughRead() }
 
-// DetailMarkThroughRead says "这一话及之前都标为已读"
+// DetailMarkThroughRead says "将此话及之前标为已读"
 // in the language of msgs.
 func (msgs Messages) DetailMarkThroughRead() string {
 	return Catalog.Format(msgs.locale, "detailMarkThroughRead", nil)
@@ -2647,31 +2627,31 @@ func (msgs Messages) DetailNextChapter() string {
 	return Catalog.Format(msgs.locale, "detailNextChapter", nil)
 }
 
-// DetailNoChapterBookmarks says "还没有添加章节书签"
+// DetailNoChapterBookmarks says "暂无章节书签"
 // in the language the app shows.
 func DetailNoChapterBookmarks() string { return In(i18n.Locale()).DetailNoChapterBookmarks() }
 
-// DetailNoChapterBookmarks says "还没有添加章节书签"
+// DetailNoChapterBookmarks says "暂无章节书签"
 // in the language of msgs.
 func (msgs Messages) DetailNoChapterBookmarks() string {
 	return Catalog.Format(msgs.locale, "detailNoChapterBookmarks", nil)
 }
 
-// DetailNoChapters says "这部作品还没有章节"
+// DetailNoChapters says "暂无章节"
 // in the language the app shows.
 func DetailNoChapters() string { return In(i18n.Locale()).DetailNoChapters() }
 
-// DetailNoChapters says "这部作品还没有章节"
+// DetailNoChapters says "暂无章节"
 // in the language of msgs.
 func (msgs Messages) DetailNoChapters() string {
 	return Catalog.Format(msgs.locale, "detailNoChapters", nil)
 }
 
-// DetailNoDownloadedChapters says "还没有下载的章节"
+// DetailNoDownloadedChapters says "暂无已下载的章节"
 // in the language the app shows.
 func DetailNoDownloadedChapters() string { return In(i18n.Locale()).DetailNoDownloadedChapters() }
 
-// DetailNoDownloadedChapters says "还没有下载的章节"
+// DetailNoDownloadedChapters says "暂无已下载的章节"
 // in the language of msgs.
 func (msgs Messages) DetailNoDownloadedChapters() string {
 	return Catalog.Format(msgs.locale, "detailNoDownloadedChapters", nil)
@@ -3027,6 +3007,16 @@ func (msgs Messages) DetailTagSearch(tag string) string {
 	return Catalog.Format(msgs.locale, "detailTagSearch", map[string]any{"tag": tag})
 }
 
+// DetailUpdatedOn says "最近更新 {date}"
+// in the language the app shows.
+func DetailUpdatedOn(date string) string { return In(i18n.Locale()).DetailUpdatedOn(date) }
+
+// DetailUpdatedOn says "最近更新 {date}"
+// in the language of msgs.
+func (msgs Messages) DetailUpdatedOn(date string) string {
+	return Catalog.Format(msgs.locale, "detailUpdatedOn", map[string]any{"date": date})
+}
+
 // DetailZoomCover says "放大封面"
 // in the language the app shows.
 func DetailZoomCover() string { return In(i18n.Locale()).DetailZoomCover() }
@@ -3099,11 +3089,11 @@ func (msgs Messages) DownloadsCommandDeleteProgress() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandDeleteProgress", nil)
 }
 
-// DownloadsCommandDeleteSuccess says "删除已下载章节完成"
+// DownloadsCommandDeleteSuccess says "已删除下载的章节"
 // in the language the app shows.
 func DownloadsCommandDeleteSuccess() string { return In(i18n.Locale()).DownloadsCommandDeleteSuccess() }
 
-// DownloadsCommandDeleteSuccess says "删除已下载章节完成"
+// DownloadsCommandDeleteSuccess says "已删除下载的章节"
 // in the language of msgs.
 func (msgs Messages) DownloadsCommandDeleteSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandDeleteSuccess", nil)
@@ -3339,11 +3329,11 @@ func (msgs Messages) DownloadsCommandUnreadSuccess() string {
 	return Catalog.Format(msgs.locale, "downloadsCommandUnreadSuccess", nil)
 }
 
-// DownloadsDeleteChapter says "删除已下载的这一话"
+// DownloadsDeleteChapter says "删除此话的下载"
 // in the language the app shows.
 func DownloadsDeleteChapter() string { return In(i18n.Locale()).DownloadsDeleteChapter() }
 
-// DownloadsDeleteChapter says "删除已下载的这一话"
+// DownloadsDeleteChapter says "删除此话的下载"
 // in the language of msgs.
 func (msgs Messages) DownloadsDeleteChapter() string {
 	return Catalog.Format(msgs.locale, "downloadsDeleteChapter", nil)
@@ -3369,21 +3359,21 @@ func (msgs Messages) DownloadsDismissFeedback() string {
 	return Catalog.Format(msgs.locale, "downloadsDismissFeedback", nil)
 }
 
-// DownloadsEmptyHint says "在详情页选几话，点「下载」就会排到这里"
+// DownloadsEmptyHint says "在作品详情中选择章节，点击「下载」"
 // in the language the app shows.
 func DownloadsEmptyHint() string { return In(i18n.Locale()).DownloadsEmptyHint() }
 
-// DownloadsEmptyHint says "在详情页选几话，点「下载」就会排到这里"
+// DownloadsEmptyHint says "在作品详情中选择章节，点击「下载」"
 // in the language of msgs.
 func (msgs Messages) DownloadsEmptyHint() string {
 	return Catalog.Format(msgs.locale, "downloadsEmptyHint", nil)
 }
 
-// DownloadsEmptyTitle says "没有要下载的"
+// DownloadsEmptyTitle says "下载队列为空"
 // in the language the app shows.
 func DownloadsEmptyTitle() string { return In(i18n.Locale()).DownloadsEmptyTitle() }
 
-// DownloadsEmptyTitle says "没有要下载的"
+// DownloadsEmptyTitle says "下载队列为空"
 // in the language of msgs.
 func (msgs Messages) DownloadsEmptyTitle() string {
 	return Catalog.Format(msgs.locale, "downloadsEmptyTitle", nil)
@@ -3483,11 +3473,11 @@ func (msgs Messages) DownloadsItemAccessible(title string, chapter string, state
 	return Catalog.Format(msgs.locale, "downloadsItemAccessible", map[string]any{"title": title, "chapter": chapter, "state": state})
 }
 
-// DownloadsMissingResult says "服务端没有返回操作结果"
+// DownloadsMissingResult says "服务端未返回操作结果"
 // in the language the app shows.
 func DownloadsMissingResult() string { return In(i18n.Locale()).DownloadsMissingResult() }
 
-// DownloadsMissingResult says "服务端没有返回操作结果"
+// DownloadsMissingResult says "服务端未返回操作结果"
 // in the language of msgs.
 func (msgs Messages) DownloadsMissingResult() string {
 	return Catalog.Format(msgs.locale, "downloadsMissingResult", nil)
@@ -3847,11 +3837,11 @@ func (msgs Messages) ErrorAuthResponse() string {
 	return Catalog.Format(msgs.locale, "errorAuthResponse", nil)
 }
 
-// ErrorNoToken says "没有保存的登录令牌"
+// ErrorNoToken says "未保存登录令牌"
 // in the language the app shows.
 func ErrorNoToken() string { return In(i18n.Locale()).ErrorNoToken() }
 
-// ErrorNoToken says "没有保存的登录令牌"
+// ErrorNoToken says "未保存登录令牌"
 // in the language of msgs.
 func (msgs Messages) ErrorNoToken() string {
 	return Catalog.Format(msgs.locale, "errorNoToken", nil)
@@ -3867,13 +3857,13 @@ func (msgs Messages) ErrorServerFilePath() string {
 	return Catalog.Format(msgs.locale, "errorServerFilePath", nil)
 }
 
-// ErrorServerFileStatus says "取 {path} 失败：{status}"
+// ErrorServerFileStatus says "获取 {path} 失败：{status}"
 // in the language the app shows.
 func ErrorServerFileStatus(path string, status string) string {
 	return In(i18n.Locale()).ErrorServerFileStatus(path, status)
 }
 
-// ErrorServerFileStatus says "取 {path} 失败：{status}"
+// ErrorServerFileStatus says "获取 {path} 失败：{status}"
 // in the language of msgs.
 func (msgs Messages) ErrorServerFileStatus(path string, status string) string {
 	return Catalog.Format(msgs.locale, "errorServerFileStatus", map[string]any{"path": path, "status": status})
@@ -4021,21 +4011,21 @@ func (msgs Messages) FormatYesterday() string {
 	return Catalog.Format(msgs.locale, "formatYesterday", nil)
 }
 
-// HistoryEmpty says "还没有阅读记录"
+// HistoryEmpty says "暂无阅读记录"
 // in the language the app shows.
 func HistoryEmpty() string { return In(i18n.Locale()).HistoryEmpty() }
 
-// HistoryEmpty says "还没有阅读记录"
+// HistoryEmpty says "暂无阅读记录"
 // in the language of msgs.
 func (msgs Messages) HistoryEmpty() string {
 	return Catalog.Format(msgs.locale, "historyEmpty", nil)
 }
 
-// HistoryEmptyHint says "读过的漫画会按日子列在这里"
+// HistoryEmptyHint says "读过的漫画将按日期显示在这里"
 // in the language the app shows.
 func HistoryEmptyHint() string { return In(i18n.Locale()).HistoryEmptyHint() }
 
-// HistoryEmptyHint says "读过的漫画会按日子列在这里"
+// HistoryEmptyHint says "读过的漫画将按日期显示在这里"
 // in the language of msgs.
 func (msgs Messages) HistoryEmptyHint() string {
 	return Catalog.Format(msgs.locale, "historyEmptyHint", nil)
@@ -4063,11 +4053,11 @@ func (msgs Messages) HistoryFinished() string {
 	return Catalog.Format(msgs.locale, "historyFinished", nil)
 }
 
-// HistoryFinishedRecent says "最近的都读完了"
+// HistoryFinishedRecent says "最近的作品均已读完"
 // in the language the app shows.
 func HistoryFinishedRecent() string { return In(i18n.Locale()).HistoryFinishedRecent() }
 
-// HistoryFinishedRecent says "最近的都读完了"
+// HistoryFinishedRecent says "最近的作品均已读完"
 // in the language of msgs.
 func (msgs Messages) HistoryFinishedRecent() string {
 	return Catalog.Format(msgs.locale, "historyFinishedRecent", nil)
@@ -4083,11 +4073,11 @@ func (msgs Messages) HistoryHide() string {
 	return Catalog.Format(msgs.locale, "historyHide", nil)
 }
 
-// HistoryHideFailed says "历史记录没移除：{detail}"
+// HistoryHideFailed says "无法移除历史记录：{detail}"
 // in the language the app shows.
 func HistoryHideFailed(detail string) string { return In(i18n.Locale()).HistoryHideFailed(detail) }
 
-// HistoryHideFailed says "历史记录没移除：{detail}"
+// HistoryHideFailed says "无法移除历史记录：{detail}"
 // in the language of msgs.
 func (msgs Messages) HistoryHideFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "historyHideFailed", map[string]any{"detail": detail})
@@ -4111,16 +4101,6 @@ func HistoryLoadFailed(detail string) string { return In(i18n.Locale()).HistoryL
 // in the language of msgs.
 func (msgs Messages) HistoryLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "historyLoadFailed", map[string]any{"detail": detail})
-}
-
-// HistoryMore says "往下滚接着取更早的记录"
-// in the language the app shows.
-func HistoryMore() string { return In(i18n.Locale()).HistoryMore() }
-
-// HistoryMore says "往下滚接着取更早的记录"
-// in the language of msgs.
-func (msgs Messages) HistoryMore() string {
-	return Catalog.Format(msgs.locale, "historyMore", nil)
 }
 
 // HistoryNoMatch says "没有找到「{query}」"
@@ -4185,21 +4165,21 @@ func (msgs Messages) HistoryReadProgress(page int, total int) string {
 	return Catalog.Format(msgs.locale, "historyReadProgress", map[string]any{"page": page, "total": total})
 }
 
-// HistorySearch says "在历史里找"
+// HistorySearch says "搜索历史"
 // in the language the app shows.
 func HistorySearch() string { return In(i18n.Locale()).HistorySearch() }
 
-// HistorySearch says "在历史里找"
+// HistorySearch says "搜索历史"
 // in the language of msgs.
 func (msgs Messages) HistorySearch() string {
 	return Catalog.Format(msgs.locale, "historySearch", nil)
 }
 
-// HistorySearchHint says "只按漫画名找；换个关键词，或者切回「全部」再找"
+// HistorySearchHint says "仅按漫画名搜索，可换个关键词或切回「全部」"
 // in the language the app shows.
 func HistorySearchHint() string { return In(i18n.Locale()).HistorySearchHint() }
 
-// HistorySearchHint says "只按漫画名找；换个关键词，或者切回「全部」再找"
+// HistorySearchHint says "仅按漫画名搜索，可换个关键词或切回「全部」"
 // in the language of msgs.
 func (msgs Messages) HistorySearchHint() string {
 	return Catalog.Format(msgs.locale, "historySearchHint", nil)
@@ -4225,21 +4205,21 @@ func (msgs Messages) HistoryUnfinished() string {
 	return Catalog.Format(msgs.locale, "historyUnfinished", nil)
 }
 
-// HistoryUnfinishedHint says "读到一半的漫画会出现在这里"
+// HistoryUnfinishedHint says "未读完的漫画将显示在这里"
 // in the language the app shows.
 func HistoryUnfinishedHint() string { return In(i18n.Locale()).HistoryUnfinishedHint() }
 
-// HistoryUnfinishedHint says "读到一半的漫画会出现在这里"
+// HistoryUnfinishedHint says "未读完的漫画将显示在这里"
 // in the language of msgs.
 func (msgs Messages) HistoryUnfinishedHint() string {
 	return Catalog.Format(msgs.locale, "historyUnfinishedHint", nil)
 }
 
-// HistoryUserNotReady says "还没取得当前账号，无法移除历史记录"
+// HistoryUserNotReady says "未取得当前账号，无法移除历史记录"
 // in the language the app shows.
 func HistoryUserNotReady() string { return In(i18n.Locale()).HistoryUserNotReady() }
 
-// HistoryUserNotReady says "还没取得当前账号，无法移除历史记录"
+// HistoryUserNotReady says "未取得当前账号，无法移除历史记录"
 // in the language of msgs.
 func (msgs Messages) HistoryUserNotReady() string {
 	return Catalog.Format(msgs.locale, "historyUserNotReady", nil)
@@ -4275,11 +4255,11 @@ func (msgs Messages) HomeAddedAt(age string) string {
 	return Catalog.Format(msgs.locale, "homeAddedAt", map[string]any{"age": age})
 }
 
-// HomeAllWidgetsAdded says "所有小组件都在首页上了"
+// HomeAllWidgetsAdded says "所有小组件均已添加"
 // in the language the app shows.
 func HomeAllWidgetsAdded() string { return In(i18n.Locale()).HomeAllWidgetsAdded() }
 
-// HomeAllWidgetsAdded says "所有小组件都在首页上了"
+// HomeAllWidgetsAdded says "所有小组件均已添加"
 // in the language of msgs.
 func (msgs Messages) HomeAllWidgetsAdded() string {
 	return Catalog.Format(msgs.locale, "homeAllWidgetsAdded", nil)
@@ -4317,31 +4297,31 @@ func (msgs Messages) HomeBrowseSources() string {
 	return Catalog.Format(msgs.locale, "homeBrowseSources", nil)
 }
 
-// HomeCaughtUpHint says "两周内读过、还没读完的会出现在这里"
+// HomeCaughtUpHint says "两周内读过但未读完的作品将显示在这里"
 // in the language the app shows.
 func HomeCaughtUpHint() string { return In(i18n.Locale()).HomeCaughtUpHint() }
 
-// HomeCaughtUpHint says "两周内读过、还没读完的会出现在这里"
+// HomeCaughtUpHint says "两周内读过但未读完的作品将显示在这里"
 // in the language of msgs.
 func (msgs Messages) HomeCaughtUpHint() string {
 	return Catalog.Format(msgs.locale, "homeCaughtUpHint", nil)
 }
 
-// HomeCaughtUpTitle says "最近的都读完了"
+// HomeCaughtUpTitle says "最近的作品均已读完"
 // in the language the app shows.
 func HomeCaughtUpTitle() string { return In(i18n.Locale()).HomeCaughtUpTitle() }
 
-// HomeCaughtUpTitle says "最近的都读完了"
+// HomeCaughtUpTitle says "最近的作品均已读完"
 // in the language of msgs.
 func (msgs Messages) HomeCaughtUpTitle() string {
 	return Catalog.Format(msgs.locale, "homeCaughtUpTitle", nil)
 }
 
-// HomeChapterNotStarted says "这一话还没开始读"
+// HomeChapterNotStarted says "此话尚未开始阅读"
 // in the language the app shows.
 func HomeChapterNotStarted() string { return In(i18n.Locale()).HomeChapterNotStarted() }
 
-// HomeChapterNotStarted says "这一话还没开始读"
+// HomeChapterNotStarted says "此话尚未开始阅读"
 // in the language of msgs.
 func (msgs Messages) HomeChapterNotStarted() string {
 	return Catalog.Format(msgs.locale, "homeChapterNotStarted", nil)
@@ -4607,16 +4587,6 @@ func (msgs Messages) HomeEditWidget() string {
 	return Catalog.Format(msgs.locale, "homeEditWidget", nil)
 }
 
-// HomeEditWidgetDescription says "选样式和大小，首页上的卡片跟着变"
-// in the language the app shows.
-func HomeEditWidgetDescription() string { return In(i18n.Locale()).HomeEditWidgetDescription() }
-
-// HomeEditWidgetDescription says "选样式和大小，首页上的卡片跟着变"
-// in the language of msgs.
-func (msgs Messages) HomeEditWidgetDescription() string {
-	return Catalog.Format(msgs.locale, "homeEditWidgetDescription", nil)
-}
-
 // HomeEditWidgetDialog says "编辑小组件：{title}"
 // in the language the app shows.
 func HomeEditWidgetDialog(title string) string { return In(i18n.Locale()).HomeEditWidgetDialog(title) }
@@ -4627,61 +4597,61 @@ func (msgs Messages) HomeEditWidgetDialog(title string) string {
 	return Catalog.Format(msgs.locale, "homeEditWidgetDialog", map[string]any{"title": title})
 }
 
-// HomeEmptyContinue says "读到一半的作品会出现在这里"
+// HomeEmptyContinue says "未读完的作品将显示在这里"
 // in the language the app shows.
 func HomeEmptyContinue() string { return In(i18n.Locale()).HomeEmptyContinue() }
 
-// HomeEmptyContinue says "读到一半的作品会出现在这里"
+// HomeEmptyContinue says "未读完的作品将显示在这里"
 // in the language of msgs.
 func (msgs Messages) HomeEmptyContinue() string {
 	return Catalog.Format(msgs.locale, "homeEmptyContinue", nil)
 }
 
-// HomeEmptyDownloads says "有没下完的任务时才出现在首页"
+// HomeEmptyDownloads says "有未完成的下载时显示"
 // in the language the app shows.
 func HomeEmptyDownloads() string { return In(i18n.Locale()).HomeEmptyDownloads() }
 
-// HomeEmptyDownloads says "有没下完的任务时才出现在首页"
+// HomeEmptyDownloads says "有未完成的下载时显示"
 // in the language of msgs.
 func (msgs Messages) HomeEmptyDownloads() string {
 	return Catalog.Format(msgs.locale, "homeEmptyDownloads", nil)
 }
 
-// HomeEmptyLater says "加进稍后再看的作品"
+// HomeEmptyLater says "已加入稍后再看的作品"
 // in the language the app shows.
 func HomeEmptyLater() string { return In(i18n.Locale()).HomeEmptyLater() }
 
-// HomeEmptyLater says "加进稍后再看的作品"
+// HomeEmptyLater says "已加入稍后再看的作品"
 // in the language of msgs.
 func (msgs Messages) HomeEmptyLater() string {
 	return Catalog.Format(msgs.locale, "homeEmptyLater", nil)
 }
 
-// HomeEmptyMonth says "这个月有更新时才有"
+// HomeEmptyMonth says "本月有更新时显示"
 // in the language the app shows.
 func HomeEmptyMonth() string { return In(i18n.Locale()).HomeEmptyMonth() }
 
-// HomeEmptyMonth says "这个月有更新时才有"
+// HomeEmptyMonth says "本月有更新时显示"
 // in the language of msgs.
 func (msgs Messages) HomeEmptyMonth() string {
 	return Catalog.Format(msgs.locale, "homeEmptyMonth", nil)
 }
 
-// HomeEmptyRandom says "书库里还没开始读的作品"
+// HomeEmptyRandom says "书库中尚未开始阅读的作品"
 // in the language the app shows.
 func HomeEmptyRandom() string { return In(i18n.Locale()).HomeEmptyRandom() }
 
-// HomeEmptyRandom says "书库里还没开始读的作品"
+// HomeEmptyRandom says "书库中尚未开始阅读的作品"
 // in the language of msgs.
 func (msgs Messages) HomeEmptyRandom() string {
 	return Catalog.Format(msgs.locale, "homeEmptyRandom", nil)
 }
 
-// HomeEmptyStale says "读到一半、两周没打开的作品"
+// HomeEmptyStale says "未读完且两周未打开的作品"
 // in the language the app shows.
 func HomeEmptyStale() string { return In(i18n.Locale()).HomeEmptyStale() }
 
-// HomeEmptyStale says "读到一半、两周没打开的作品"
+// HomeEmptyStale says "未读完且两周未打开的作品"
 // in the language of msgs.
 func (msgs Messages) HomeEmptyStale() string {
 	return Catalog.Format(msgs.locale, "homeEmptyStale", nil)
@@ -4697,11 +4667,11 @@ func (msgs Messages) HomeEmptyStats() string {
 	return Catalog.Format(msgs.locale, "homeEmptyStats", nil)
 }
 
-// HomeEmptyWeek says "这七天有新章节或阅读记录时才有"
+// HomeEmptyWeek says "近七天有新章节或阅读记录时显示"
 // in the language the app shows.
 func HomeEmptyWeek() string { return In(i18n.Locale()).HomeEmptyWeek() }
 
-// HomeEmptyWeek says "这七天有新章节或阅读记录时才有"
+// HomeEmptyWeek says "近七天有新章节或阅读记录时显示"
 // in the language of msgs.
 func (msgs Messages) HomeEmptyWeek() string {
 	return Catalog.Format(msgs.locale, "homeEmptyWeek", nil)
@@ -4737,11 +4707,11 @@ func (msgs Messages) HomeFinishWidget() string {
 	return Catalog.Format(msgs.locale, "homeFinishWidget", nil)
 }
 
-// HomeFinishedReading says "读完了"
+// HomeFinishedReading says "已读完"
 // in the language the app shows.
 func HomeFinishedReading() string { return In(i18n.Locale()).HomeFinishedReading() }
 
-// HomeFinishedReading says "读完了"
+// HomeFinishedReading says "已读完"
 // in the language of msgs.
 func (msgs Messages) HomeFinishedReading() string {
 	return Catalog.Format(msgs.locale, "homeFinishedReading", nil)
@@ -4797,21 +4767,21 @@ func (msgs Messages) HomeGoUpdates() string {
 	return Catalog.Format(msgs.locale, "homeGoUpdates", nil)
 }
 
-// HomeHalfwayStale says "读到一半、{days, number} 天没打开"
+// HomeHalfwayStale says "未读完，{days, number} 天未打开"
 // in the language the app shows.
 func HomeHalfwayStale(days int) string { return In(i18n.Locale()).HomeHalfwayStale(days) }
 
-// HomeHalfwayStale says "读到一半、{days, number} 天没打开"
+// HomeHalfwayStale says "未读完，{days, number} 天未打开"
 // in the language of msgs.
 func (msgs Messages) HomeHalfwayStale(days int) string {
 	return Catalog.Format(msgs.locale, "homeHalfwayStale", map[string]any{"days": days})
 }
 
-// HomeHiddenNsfwNotice says "{what}，开着「隐藏 NSFW 内容」时先不列作品"
+// HomeHiddenNsfwNotice says "{what}，已开启「隐藏 NSFW 内容」，不显示作品"
 // in the language the app shows.
 func HomeHiddenNsfwNotice(what string) string { return In(i18n.Locale()).HomeHiddenNsfwNotice(what) }
 
-// HomeHiddenNsfwNotice says "{what}，开着「隐藏 NSFW 内容」时先不列作品"
+// HomeHiddenNsfwNotice says "{what}，已开启「隐藏 NSFW 内容」，不显示作品"
 // in the language of msgs.
 func (msgs Messages) HomeHiddenNsfwNotice(what string) string {
 	return Catalog.Format(msgs.locale, "homeHiddenNsfwNotice", map[string]any{"what": what})
@@ -4887,11 +4857,11 @@ func (msgs Messages) HomeLaterAll() string {
 	return Catalog.Format(msgs.locale, "homeLaterAll", nil)
 }
 
-// HomeLibraryFailed says "书库没载入"
+// HomeLibraryFailed says "书库载入失败"
 // in the language the app shows.
 func HomeLibraryFailed() string { return In(i18n.Locale()).HomeLibraryFailed() }
 
-// HomeLibraryFailed says "书库没载入"
+// HomeLibraryFailed says "书库载入失败"
 // in the language of msgs.
 func (msgs Messages) HomeLibraryFailed() string {
 	return Catalog.Format(msgs.locale, "homeLibraryFailed", nil)
@@ -5059,11 +5029,11 @@ func (msgs Messages) HomeMonthDayEmpty(date string) string {
 	return Catalog.Format(msgs.locale, "homeMonthDayEmpty", map[string]any{"date": date})
 }
 
-// HomeMonthDayFuture says "{date}，还没到"
+// HomeMonthDayFuture says "{date}，未到"
 // in the language the app shows.
 func HomeMonthDayFuture(date string) string { return In(i18n.Locale()).HomeMonthDayFuture(date) }
 
-// HomeMonthDayFuture says "{date}，还没到"
+// HomeMonthDayFuture says "{date}，未到"
 // in the language of msgs.
 func (msgs Messages) HomeMonthDayFuture(date string) string {
 	return Catalog.Format(msgs.locale, "homeMonthDayFuture", map[string]any{"date": date})
@@ -5143,11 +5113,11 @@ func (msgs Messages) HomeMonthSummaryUpdates(month int, count int) string {
 	return Catalog.Format(msgs.locale, "homeMonthSummaryUpdates", map[string]any{"month": month, "count": count})
 }
 
-// HomeMonthUpdatedMost says "这个月更新最多"
+// HomeMonthUpdatedMost says "本月更新最多"
 // in the language the app shows.
 func HomeMonthUpdatedMost() string { return In(i18n.Locale()).HomeMonthUpdatedMost() }
 
-// HomeMonthUpdatedMost says "这个月更新最多"
+// HomeMonthUpdatedMost says "本月更新最多"
 // in the language of msgs.
 func (msgs Messages) HomeMonthUpdatedMost() string {
 	return Catalog.Format(msgs.locale, "homeMonthUpdatedMost", nil)
@@ -5213,21 +5183,21 @@ func (msgs Messages) HomeNextStyle() string {
 	return Catalog.Format(msgs.locale, "homeNextStyle", nil)
 }
 
-// HomeNoContent says "现在没有内容"
+// HomeNoContent says "暂无内容"
 // in the language the app shows.
 func HomeNoContent() string { return In(i18n.Locale()).HomeNoContent() }
 
-// HomeNoContent says "现在没有内容"
+// HomeNoContent says "暂无内容"
 // in the language of msgs.
 func (msgs Messages) HomeNoContent() string {
 	return Catalog.Format(msgs.locale, "homeNoContent", nil)
 }
 
-// HomeNotOpenedFor says "{duration}没看"
+// HomeNotOpenedFor says "{duration}未打开"
 // in the language the app shows.
 func HomeNotOpenedFor(duration string) string { return In(i18n.Locale()).HomeNotOpenedFor(duration) }
 
-// HomeNotOpenedFor says "{duration}没看"
+// HomeNotOpenedFor says "{duration}未打开"
 // in the language of msgs.
 func (msgs Messages) HomeNotOpenedFor(duration string) string {
 	return Catalog.Format(msgs.locale, "homeNotOpenedFor", map[string]any{"duration": duration})
@@ -5243,11 +5213,11 @@ func (msgs Messages) HomeNotStarted() string {
 	return Catalog.Format(msgs.locale, "homeNotStarted", nil)
 }
 
-// HomeNsfwMarksFailed says "NSFW 标记没读到"
+// HomeNsfwMarksFailed says "无法读取 NSFW 标记"
 // in the language the app shows.
 func HomeNsfwMarksFailed() string { return In(i18n.Locale()).HomeNsfwMarksFailed() }
 
-// HomeNsfwMarksFailed says "NSFW 标记没读到"
+// HomeNsfwMarksFailed says "无法读取 NSFW 标记"
 // in the language of msgs.
 func (msgs Messages) HomeNsfwMarksFailed() string {
 	return Catalog.Format(msgs.locale, "homeNsfwMarksFailed", nil)
@@ -5427,11 +5397,11 @@ func (msgs Messages) HomeRetryStats() string {
 	return Catalog.Format(msgs.locale, "homeRetryStats", nil)
 }
 
-// HomeRetryWeek says "重试这一周"
+// HomeRetryWeek says "重新载入本周"
 // in the language the app shows.
 func HomeRetryWeek() string { return In(i18n.Locale()).HomeRetryWeek() }
 
-// HomeRetryWeek says "重试这一周"
+// HomeRetryWeek says "重新载入本周"
 // in the language of msgs.
 func (msgs Messages) HomeRetryWeek() string {
 	return Catalog.Format(msgs.locale, "homeRetryWeek", nil)
@@ -5457,21 +5427,21 @@ func (msgs Messages) HomeSize() string {
 	return Catalog.Format(msgs.locale, "homeSize", nil)
 }
 
-// HomeStartHint says "在书库里挑一部开始读，读到一半的会出现在这里"
+// HomeStartHint says "从书库中选一部作品开始阅读"
 // in the language the app shows.
 func HomeStartHint() string { return In(i18n.Locale()).HomeStartHint() }
 
-// HomeStartHint says "在书库里挑一部开始读，读到一半的会出现在这里"
+// HomeStartHint says "从书库中选一部作品开始阅读"
 // in the language of msgs.
 func (msgs Messages) HomeStartHint() string {
 	return Catalog.Format(msgs.locale, "homeStartHint", nil)
 }
 
-// HomeStartTitle says "还没开始读"
+// HomeStartTitle says "尚未开始阅读"
 // in the language the app shows.
 func HomeStartTitle() string { return In(i18n.Locale()).HomeStartTitle() }
 
-// HomeStartTitle says "还没开始读"
+// HomeStartTitle says "尚未开始阅读"
 // in the language of msgs.
 func (msgs Messages) HomeStartTitle() string {
 	return Catalog.Format(msgs.locale, "homeStartTitle", nil)
@@ -5497,11 +5467,11 @@ func (msgs Messages) HomeStatsChapterUnit(count int) string {
 	return Catalog.Format(msgs.locale, "homeStatsChapterUnit", map[string]any{"count": count})
 }
 
-// HomeStatsDayNone says "这天没读完章节"
+// HomeStatsDayNone says "当天未读完章节"
 // in the language the app shows.
 func HomeStatsDayNone() string { return In(i18n.Locale()).HomeStatsDayNone() }
 
-// HomeStatsDayNone says "这天没读完章节"
+// HomeStatsDayNone says "当天未读完章节"
 // in the language of msgs.
 func (msgs Messages) HomeStatsDayNone() string {
 	return Catalog.Format(msgs.locale, "homeStatsDayNone", nil)
@@ -5549,11 +5519,11 @@ func (msgs Messages) HomeStatsHeatDate(month int, day int, weekday string) strin
 	return Catalog.Format(msgs.locale, "homeStatsHeatDate", map[string]any{"month": month, "day": day, "weekday": weekday})
 }
 
-// HomeStatsIncomplete says "阅读统计没取全，请重试"
+// HomeStatsIncomplete says "阅读统计不完整，请重试"
 // in the language the app shows.
 func HomeStatsIncomplete() string { return In(i18n.Locale()).HomeStatsIncomplete() }
 
-// HomeStatsIncomplete says "阅读统计没取全，请重试"
+// HomeStatsIncomplete says "阅读统计不完整，请重试"
 // in the language of msgs.
 func (msgs Messages) HomeStatsIncomplete() string {
 	return Catalog.Format(msgs.locale, "homeStatsIncomplete", nil)
@@ -5911,11 +5881,11 @@ func (msgs Messages) HomeStatusPublishingFinished() string {
 	return Catalog.Format(msgs.locale, "homeStatusPublishingFinished", nil)
 }
 
-// HomeStyleRegularDescription says "封面、进度和也在读，默认样式"
+// HomeStyleRegularDescription says "默认样式：封面、进度和同时在读的作品"
 // in the language the app shows.
 func HomeStyleRegularDescription() string { return In(i18n.Locale()).HomeStyleRegularDescription() }
 
-// HomeStyleRegularDescription says "封面、进度和也在读，默认样式"
+// HomeStyleRegularDescription says "默认样式：封面、进度和同时在读的作品"
 // in the language of msgs.
 func (msgs Messages) HomeStyleRegularDescription() string {
 	return Catalog.Format(msgs.locale, "homeStyleRegularDescription", nil)
@@ -6081,11 +6051,11 @@ func (msgs Messages) HomeTicketUnread() string {
 	return Catalog.Format(msgs.locale, "homeTicketUnread", nil)
 }
 
-// HomeTodayEmpty says "这天没有"
+// HomeTodayEmpty says "当天无内容"
 // in the language the app shows.
 func HomeTodayEmpty() string { return In(i18n.Locale()).HomeTodayEmpty() }
 
-// HomeTodayEmpty says "这天没有"
+// HomeTodayEmpty says "当天无内容"
 // in the language of msgs.
 func (msgs Messages) HomeTodayEmpty() string {
 	return Catalog.Format(msgs.locale, "homeTodayEmpty", nil)
@@ -6121,23 +6091,23 @@ func (msgs Messages) HomeUnreadChapters(count int) string {
 	return Catalog.Format(msgs.locale, "homeUnreadChapters", map[string]any{"count": count})
 }
 
-// HomeUnreadShort says "{count, number} 话没读"
+// HomeUnreadShort says "{count, number} 话未读"
 // in the language the app shows.
 func HomeUnreadShort(count int) string { return In(i18n.Locale()).HomeUnreadShort(count) }
 
-// HomeUnreadShort says "{count, number} 话没读"
+// HomeUnreadShort says "{count, number} 话未读"
 // in the language of msgs.
 func (msgs Messages) HomeUnreadShort(count int) string {
 	return Catalog.Format(msgs.locale, "homeUnreadShort", map[string]any{"count": count})
 }
 
-// HomeUpdateSummary says "{works, number} 部 · {chapters, number} 话 · {unfinished, plural, =0 {都读完了} other {# 部没读完}}"
+// HomeUpdateSummary says "{works, number} 部 · {chapters, number} 话 · {unfinished, plural, =0 {全部读完} other {# 部未读完}}"
 // in the language the app shows.
 func HomeUpdateSummary(works int, chapters int, unfinished int) string {
 	return In(i18n.Locale()).HomeUpdateSummary(works, chapters, unfinished)
 }
 
-// HomeUpdateSummary says "{works, number} 部 · {chapters, number} 话 · {unfinished, plural, =0 {都读完了} other {# 部没读完}}"
+// HomeUpdateSummary says "{works, number} 部 · {chapters, number} 话 · {unfinished, plural, =0 {全部读完} other {# 部未读完}}"
 // in the language of msgs.
 func (msgs Messages) HomeUpdateSummary(works int, chapters int, unfinished int) string {
 	return Catalog.Format(msgs.locale, "homeUpdateSummary", map[string]any{"works": works, "chapters": chapters, "unfinished": unfinished})
@@ -6175,13 +6145,13 @@ func (msgs Messages) HomeWeekCellUpdates(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekCellUpdates", map[string]any{"count": count})
 }
 
-// HomeWeekDayEmpty says "{day}（{date}），没有"
+// HomeWeekDayEmpty says "{day}（{date}），无"
 // in the language the app shows.
 func HomeWeekDayEmpty(day string, date string) string {
 	return In(i18n.Locale()).HomeWeekDayEmpty(day, date)
 }
 
-// HomeWeekDayEmpty says "{day}（{date}），没有"
+// HomeWeekDayEmpty says "{day}（{date}），无"
 // in the language of msgs.
 func (msgs Messages) HomeWeekDayEmpty(day string, date string) string {
 	return Catalog.Format(msgs.locale, "homeWeekDayEmpty", map[string]any{"day": day, "date": date})
@@ -6211,41 +6181,41 @@ func (msgs Messages) HomeWeekDayRowLabel(day string, lane string, count int, sum
 	return Catalog.Format(msgs.locale, "homeWeekDayRowLabel", map[string]any{"day": day, "lane": lane, "count": count, "summary": summary, "state": state})
 }
 
-// HomeWeekEmptyHint says "书库里的作品出新话、或者读了点什么，会按天排在这里"
+// HomeWeekEmptyHint says "书库作品的新章节和阅读记录将按天显示在这里"
 // in the language the app shows.
 func HomeWeekEmptyHint() string { return In(i18n.Locale()).HomeWeekEmptyHint() }
 
-// HomeWeekEmptyHint says "书库里的作品出新话、或者读了点什么，会按天排在这里"
+// HomeWeekEmptyHint says "书库作品的新章节和阅读记录将按天显示在这里"
 // in the language of msgs.
 func (msgs Messages) HomeWeekEmptyHint() string {
 	return Catalog.Format(msgs.locale, "homeWeekEmptyHint", nil)
 }
 
-// HomeWeekEmptyTitle says "这七天没有新章节，也没有阅读记录"
+// HomeWeekEmptyTitle says "近七天没有新章节，也没有阅读记录"
 // in the language the app shows.
 func HomeWeekEmptyTitle() string { return In(i18n.Locale()).HomeWeekEmptyTitle() }
 
-// HomeWeekEmptyTitle says "这七天没有新章节，也没有阅读记录"
+// HomeWeekEmptyTitle says "近七天没有新章节，也没有阅读记录"
 // in the language of msgs.
 func (msgs Messages) HomeWeekEmptyTitle() string {
 	return Catalog.Format(msgs.locale, "homeWeekEmptyTitle", nil)
 }
 
-// HomeWeekFinishedGroup says "读完了 · {count, number} 部"
+// HomeWeekFinishedGroup says "已读完 · {count, number} 部"
 // in the language the app shows.
 func HomeWeekFinishedGroup(count int) string { return In(i18n.Locale()).HomeWeekFinishedGroup(count) }
 
-// HomeWeekFinishedGroup says "读完了 · {count, number} 部"
+// HomeWeekFinishedGroup says "已读完 · {count, number} 部"
 // in the language of msgs.
 func (msgs Messages) HomeWeekFinishedGroup(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekFinishedGroup", map[string]any{"count": count})
 }
 
-// HomeWeekIncomplete says "这一周的更新没取全，请重试"
+// HomeWeekIncomplete says "本周更新不完整，请重试"
 // in the language the app shows.
 func HomeWeekIncomplete() string { return In(i18n.Locale()).HomeWeekIncomplete() }
 
-// HomeWeekIncomplete says "这一周的更新没取全，请重试"
+// HomeWeekIncomplete says "本周更新不完整，请重试"
 // in the language of msgs.
 func (msgs Messages) HomeWeekIncomplete() string {
 	return Catalog.Format(msgs.locale, "homeWeekIncomplete", nil)
@@ -6303,13 +6273,13 @@ func (msgs Messages) HomeWeekRemaining(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekRemaining", map[string]any{"count": count})
 }
 
-// HomeWeekUnfinishedGroup says "没读完 · {count, number} 部"
+// HomeWeekUnfinishedGroup says "未读完 · {count, number} 部"
 // in the language the app shows.
 func HomeWeekUnfinishedGroup(count int) string {
 	return In(i18n.Locale()).HomeWeekUnfinishedGroup(count)
 }
 
-// HomeWeekUnfinishedGroup says "没读完 · {count, number} 部"
+// HomeWeekUnfinishedGroup says "未读完 · {count, number} 部"
 // in the language of msgs.
 func (msgs Messages) HomeWeekUnfinishedGroup(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekUnfinishedGroup", map[string]any{"count": count})
@@ -6417,33 +6387,33 @@ func (msgs Messages) LibraryAdd() string {
 	return Catalog.Format(msgs.locale, "libraryAdd", nil)
 }
 
-// LibraryAddFailed says "没加入书库：{detail}"
+// LibraryAddFailed says "无法加入书库：{detail}"
 // in the language the app shows.
 func LibraryAddFailed(detail string) string { return In(i18n.Locale()).LibraryAddFailed(detail) }
 
-// LibraryAddFailed says "没加入书库：{detail}"
+// LibraryAddFailed says "无法加入书库：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryAddFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryAddFailed", map[string]any{"detail": detail})
 }
 
-// LibraryAddIncomplete says "服务端没有确认加入书库"
+// LibraryAddIncomplete says "服务端未确认加入书库"
 // in the language the app shows.
 func LibraryAddIncomplete() string { return In(i18n.Locale()).LibraryAddIncomplete() }
 
-// LibraryAddIncomplete says "服务端没有确认加入书库"
+// LibraryAddIncomplete says "服务端未确认加入书库"
 // in the language of msgs.
 func (msgs Messages) LibraryAddIncomplete() string {
 	return Catalog.Format(msgs.locale, "libraryAddIncomplete", nil)
 }
 
-// LibraryAddLaterFailed says "没能加入稍后再看：{detail}"
+// LibraryAddLaterFailed says "无法加入稍后再看：{detail}"
 // in the language the app shows.
 func LibraryAddLaterFailed(detail string) string {
 	return In(i18n.Locale()).LibraryAddLaterFailed(detail)
 }
 
-// LibraryAddLaterFailed says "没能加入稍后再看：{detail}"
+// LibraryAddLaterFailed says "无法加入稍后再看：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryAddLaterFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryAddLaterFailed", map[string]any{"detail": detail})
@@ -6561,11 +6531,11 @@ func (msgs Messages) LibraryBlurNSFWHint() string {
 	return Catalog.Format(msgs.locale, "libraryBlurNSFWHint", nil)
 }
 
-// LibraryBulkDownloadUnread says "下载没读的"
+// LibraryBulkDownloadUnread says "下载未读章节"
 // in the language the app shows.
 func LibraryBulkDownloadUnread() string { return In(i18n.Locale()).LibraryBulkDownloadUnread() }
 
-// LibraryBulkDownloadUnread says "下载没读的"
+// LibraryBulkDownloadUnread says "下载未读章节"
 // in the language of msgs.
 func (msgs Messages) LibraryBulkDownloadUnread() string {
 	return Catalog.Format(msgs.locale, "libraryBulkDownloadUnread", nil)
@@ -6717,25 +6687,25 @@ func (msgs Messages) LibraryCategoryChangeFailed(name string) string {
 	return Catalog.Format(msgs.locale, "libraryCategoryChangeFailed", map[string]any{"name": name})
 }
 
-// LibraryCategoryChangeFailedDetail says "没改分类：{detail}"
+// LibraryCategoryChangeFailedDetail says "无法修改分类：{detail}"
 // in the language the app shows.
 func LibraryCategoryChangeFailedDetail(detail string) string {
 	return In(i18n.Locale()).LibraryCategoryChangeFailedDetail(detail)
 }
 
-// LibraryCategoryChangeFailedDetail says "没改分类：{detail}"
+// LibraryCategoryChangeFailedDetail says "无法修改分类：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryCategoryChangeFailedDetail(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryCategoryChangeFailedDetail", map[string]any{"detail": detail})
 }
 
-// LibraryCategoryChangeNotConfirmed says "服务端没有确认分类变更"
+// LibraryCategoryChangeNotConfirmed says "服务端未确认分类变更"
 // in the language the app shows.
 func LibraryCategoryChangeNotConfirmed() string {
 	return In(i18n.Locale()).LibraryCategoryChangeNotConfirmed()
 }
 
-// LibraryCategoryChangeNotConfirmed says "服务端没有确认分类变更"
+// LibraryCategoryChangeNotConfirmed says "服务端未确认分类变更"
 // in the language of msgs.
 func (msgs Messages) LibraryCategoryChangeNotConfirmed() string {
 	return Catalog.Format(msgs.locale, "libraryCategoryChangeNotConfirmed", nil)
@@ -6773,11 +6743,11 @@ func (msgs Messages) LibraryCategoryLoadIncomplete() string {
 	return Catalog.Format(msgs.locale, "libraryCategoryLoadIncomplete", nil)
 }
 
-// LibraryCategoryNotEditable says "这个分类不能修改，请重新选择"
+// LibraryCategoryNotEditable says "此分类不可修改，请重新选择"
 // in the language the app shows.
 func LibraryCategoryNotEditable() string { return In(i18n.Locale()).LibraryCategoryNotEditable() }
 
-// LibraryCategoryNotEditable says "这个分类不能修改，请重新选择"
+// LibraryCategoryNotEditable says "此分类不可修改，请重新选择"
 // in the language of msgs.
 func (msgs Messages) LibraryCategoryNotEditable() string {
 	return Catalog.Format(msgs.locale, "libraryCategoryNotEditable", nil)
@@ -6861,11 +6831,11 @@ func (msgs Messages) LibraryCheckUpdates() string {
 	return Catalog.Format(msgs.locale, "libraryCheckUpdates", nil)
 }
 
-// LibraryCheckUpdatesStarted says "开始检查更新，结果在「更新」里看"
+// LibraryCheckUpdatesStarted says "已开始检查更新，结果见「更新」"
 // in the language the app shows.
 func LibraryCheckUpdatesStarted() string { return In(i18n.Locale()).LibraryCheckUpdatesStarted() }
 
-// LibraryCheckUpdatesStarted says "开始检查更新，结果在「更新」里看"
+// LibraryCheckUpdatesStarted says "已开始检查更新，结果见「更新」"
 // in the language of msgs.
 func (msgs Messages) LibraryCheckUpdatesStarted() string {
 	return Catalog.Format(msgs.locale, "libraryCheckUpdatesStarted", nil)
@@ -7085,11 +7055,11 @@ func (msgs Messages) LibraryCoverNoSource() string {
 	return Catalog.Format(msgs.locale, "libraryCoverNoSource", nil)
 }
 
-// LibraryCoverNoURL says "这部作品没有可用的封面"
+// LibraryCoverNoURL says "此作品没有可用的封面"
 // in the language the app shows.
 func LibraryCoverNoURL() string { return In(i18n.Locale()).LibraryCoverNoURL() }
 
-// LibraryCoverNoURL says "这部作品没有可用的封面"
+// LibraryCoverNoURL says "此作品没有可用的封面"
 // in the language of msgs.
 func (msgs Messages) LibraryCoverNoURL() string {
 	return Catalog.Format(msgs.locale, "libraryCoverNoURL", nil)
@@ -7237,11 +7207,11 @@ func (msgs Messages) LibraryDone() string {
 	return Catalog.Format(msgs.locale, "libraryDone", nil)
 }
 
-// LibraryDownloadUnread says "下载没读的话"
+// LibraryDownloadUnread says "下载未读章节"
 // in the language the app shows.
 func LibraryDownloadUnread() string { return In(i18n.Locale()).LibraryDownloadUnread() }
 
-// LibraryDownloadUnread says "下载没读的话"
+// LibraryDownloadUnread says "下载未读章节"
 // in the language of msgs.
 func (msgs Messages) LibraryDownloadUnread() string {
 	return Catalog.Format(msgs.locale, "libraryDownloadUnread", nil)
@@ -7289,11 +7259,11 @@ func (msgs Messages) LibraryEditTags() string {
 	return Catalog.Format(msgs.locale, "libraryEditTags", nil)
 }
 
-// LibraryEmpty says "书库里还没有作品"
+// LibraryEmpty says "书库中暂无作品"
 // in the language the app shows.
 func LibraryEmpty() string { return In(i18n.Locale()).LibraryEmpty() }
 
-// LibraryEmpty says "书库里还没有作品"
+// LibraryEmpty says "书库中暂无作品"
 // in the language of msgs.
 func (msgs Messages) LibraryEmpty() string {
 	return Catalog.Format(msgs.locale, "libraryEmpty", nil)
@@ -7309,11 +7279,11 @@ func (msgs Messages) LibraryErrorMissingMarks() string {
 	return Catalog.Format(msgs.locale, "libraryErrorMissingMarks", nil)
 }
 
-// LibraryErrorNoMarkUser says "还没取得当前账号，无法保存标记"
+// LibraryErrorNoMarkUser says "未取得当前账号，无法保存标记"
 // in the language the app shows.
 func LibraryErrorNoMarkUser() string { return In(i18n.Locale()).LibraryErrorNoMarkUser() }
 
-// LibraryErrorNoMarkUser says "还没取得当前账号，无法保存标记"
+// LibraryErrorNoMarkUser says "未取得当前账号，无法保存标记"
 // in the language of msgs.
 func (msgs Messages) LibraryErrorNoMarkUser() string {
 	return Catalog.Format(msgs.locale, "libraryErrorNoMarkUser", nil)
@@ -7369,13 +7339,13 @@ func (msgs Messages) LibraryFavoriteBadge() string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteBadge", nil)
 }
 
-// LibraryFavoriteFailed says "没能设为特别关心：{detail}"
+// LibraryFavoriteFailed says "无法设为特别关心：{detail}"
 // in the language the app shows.
 func LibraryFavoriteFailed(detail string) string {
 	return In(i18n.Locale()).LibraryFavoriteFailed(detail)
 }
 
-// LibraryFavoriteFailed says "没能设为特别关心：{detail}"
+// LibraryFavoriteFailed says "无法设为特别关心：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryFavoriteFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteFailed", map[string]any{"detail": detail})
@@ -7411,33 +7381,33 @@ func (msgs Messages) LibraryFavoriteTip() string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteTip", nil)
 }
 
-// LibraryFavoriteUpdates says "离开期间 {count} 部特别关心更新了"
+// LibraryFavoriteUpdates says "离开期间 {count} 部特别关心有更新"
 // in the language the app shows.
 func LibraryFavoriteUpdates(count int) string { return In(i18n.Locale()).LibraryFavoriteUpdates(count) }
 
-// LibraryFavoriteUpdates says "离开期间 {count} 部特别关心更新了"
+// LibraryFavoriteUpdates says "离开期间 {count} 部特别关心有更新"
 // in the language of msgs.
 func (msgs Messages) LibraryFavoriteUpdates(count int) string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteUpdates", map[string]any{"count": count})
 }
 
-// LibraryFavoriteUpdatesOpen says "离开期间 {count} 部特别关心更新了，去看看"
+// LibraryFavoriteUpdatesOpen says "离开期间 {count} 部特别关心有更新，点击查看"
 // in the language the app shows.
 func LibraryFavoriteUpdatesOpen(count int) string {
 	return In(i18n.Locale()).LibraryFavoriteUpdatesOpen(count)
 }
 
-// LibraryFavoriteUpdatesOpen says "离开期间 {count} 部特别关心更新了，去看看"
+// LibraryFavoriteUpdatesOpen says "离开期间 {count} 部特别关心有更新，点击查看"
 // in the language of msgs.
 func (msgs Messages) LibraryFavoriteUpdatesOpen(count int) string {
 	return Catalog.Format(msgs.locale, "libraryFavoriteUpdatesOpen", map[string]any{"count": count})
 }
 
-// LibraryFavoritedTip says "已特别关心，点了取消"
+// LibraryFavoritedTip says "已特别关心，点击取消"
 // in the language the app shows.
 func LibraryFavoritedTip() string { return In(i18n.Locale()).LibraryFavoritedTip() }
 
-// LibraryFavoritedTip says "已特别关心，点了取消"
+// LibraryFavoritedTip says "已特别关心，点击取消"
 // in the language of msgs.
 func (msgs Messages) LibraryFavoritedTip() string {
 	return Catalog.Format(msgs.locale, "libraryFavoritedTip", nil)
@@ -7875,11 +7845,11 @@ func (msgs Messages) LibraryHideSourceTag(name string) string {
 	return Catalog.Format(msgs.locale, "libraryHideSourceTag", map[string]any{"name": name})
 }
 
-// LibraryInvalidCoverURL says "这部作品没有可用的网页地址"
+// LibraryInvalidCoverURL says "此作品没有可用的网页地址"
 // in the language the app shows.
 func LibraryInvalidCoverURL() string { return In(i18n.Locale()).LibraryInvalidCoverURL() }
 
-// LibraryInvalidCoverURL says "这部作品没有可用的网页地址"
+// LibraryInvalidCoverURL says "此作品没有可用的网页地址"
 // in the language of msgs.
 func (msgs Messages) LibraryInvalidCoverURL() string {
 	return Catalog.Format(msgs.locale, "libraryInvalidCoverURL", nil)
@@ -7907,13 +7877,13 @@ func (msgs Messages) LibraryLaterLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryLaterLoadFailed", map[string]any{"detail": detail})
 }
 
-// LibraryLaterSweepFailed says "读完的作品没能移出稍后再看：{detail}"
+// LibraryLaterSweepFailed says "无法将读完的作品移出稍后再看：{detail}"
 // in the language the app shows.
 func LibraryLaterSweepFailed(detail string) string {
 	return In(i18n.Locale()).LibraryLaterSweepFailed(detail)
 }
 
-// LibraryLaterSweepFailed says "读完的作品没能移出稍后再看：{detail}"
+// LibraryLaterSweepFailed says "无法将读完的作品移出稍后再看：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryLaterSweepFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryLaterSweepFailed", map[string]any{"detail": detail})
@@ -8033,11 +8003,11 @@ func (msgs Messages) LibraryMarkAllUnread() string {
 	return Catalog.Format(msgs.locale, "libraryMarkAllUnread", nil)
 }
 
-// LibraryMarkFailed says "没标上：{detail}"
+// LibraryMarkFailed says "标记失败：{detail}"
 // in the language the app shows.
 func LibraryMarkFailed(detail string) string { return In(i18n.Locale()).LibraryMarkFailed(detail) }
 
-// LibraryMarkFailed says "没标上：{detail}"
+// LibraryMarkFailed says "标记失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryMarkFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryMarkFailed", map[string]any{"detail": detail})
@@ -8063,13 +8033,13 @@ func (msgs Messages) LibraryMissingCategories() string {
 	return Catalog.Format(msgs.locale, "libraryMissingCategories", nil)
 }
 
-// LibraryMoveOutLaterFailed says "没能移出稍后再看：{detail}"
+// LibraryMoveOutLaterFailed says "无法移出稍后再看：{detail}"
 // in the language the app shows.
 func LibraryMoveOutLaterFailed(detail string) string {
 	return In(i18n.Locale()).LibraryMoveOutLaterFailed(detail)
 }
 
-// LibraryMoveOutLaterFailed says "没能移出稍后再看：{detail}"
+// LibraryMoveOutLaterFailed says "无法移出稍后再看：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryMoveOutLaterFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryMoveOutLaterFailed", map[string]any{"detail": detail})
@@ -8105,35 +8075,35 @@ func (msgs Messages) LibraryNSFWCategory() string {
 	return Catalog.Format(msgs.locale, "libraryNSFWCategory", nil)
 }
 
-// LibraryNSFWKindMarkFailed says "没能修改{kind}的 NSFW 标记：{detail}"
+// LibraryNSFWKindMarkFailed says "无法修改{kind}的 NSFW 标记：{detail}"
 // in the language the app shows.
 func LibraryNSFWKindMarkFailed(kind string, detail string) string {
 	return In(i18n.Locale()).LibraryNSFWKindMarkFailed(kind, detail)
 }
 
-// LibraryNSFWKindMarkFailed says "没能修改{kind}的 NSFW 标记：{detail}"
+// LibraryNSFWKindMarkFailed says "无法修改{kind}的 NSFW 标记：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryNSFWKindMarkFailed(kind string, detail string) string {
 	return Catalog.Format(msgs.locale, "libraryNSFWKindMarkFailed", map[string]any{"kind": kind, "detail": detail})
 }
 
-// LibraryNSFWMarkFailed says "没能修改 NSFW 标记：{detail}"
+// LibraryNSFWMarkFailed says "无法修改 NSFW 标记：{detail}"
 // in the language the app shows.
 func LibraryNSFWMarkFailed(detail string) string {
 	return In(i18n.Locale()).LibraryNSFWMarkFailed(detail)
 }
 
-// LibraryNSFWMarkFailed says "没能修改 NSFW 标记：{detail}"
+// LibraryNSFWMarkFailed says "无法修改 NSFW 标记：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryNSFWMarkFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryNSFWMarkFailed", map[string]any{"detail": detail})
 }
 
-// LibraryNSFWNoUser says "取不到当前账号，分类和来源的 NSFW 标记用不了"
+// LibraryNSFWNoUser says "未取得当前账号，无法使用分类和来源的 NSFW 标记"
 // in the language the app shows.
 func LibraryNSFWNoUser() string { return In(i18n.Locale()).LibraryNSFWNoUser() }
 
-// LibraryNSFWNoUser says "取不到当前账号，分类和来源的 NSFW 标记用不了"
+// LibraryNSFWNoUser says "未取得当前账号，无法使用分类和来源的 NSFW 标记"
 // in the language of msgs.
 func (msgs Messages) LibraryNSFWNoUser() string {
 	return Catalog.Format(msgs.locale, "libraryNSFWNoUser", nil)
@@ -8189,41 +8159,41 @@ func (msgs Messages) LibraryNoCategoryResponse() string {
 	return Catalog.Format(msgs.locale, "libraryNoCategoryResponse", nil)
 }
 
-// LibraryNoCustomCategories says "还没有自定义分类"
+// LibraryNoCustomCategories says "暂无自定义分类"
 // in the language the app shows.
 func LibraryNoCustomCategories() string { return In(i18n.Locale()).LibraryNoCustomCategories() }
 
-// LibraryNoCustomCategories says "还没有自定义分类"
+// LibraryNoCustomCategories says "暂无自定义分类"
 // in the language of msgs.
 func (msgs Messages) LibraryNoCustomCategories() string {
 	return Catalog.Format(msgs.locale, "libraryNoCustomCategories", nil)
 }
 
-// LibraryNoCustomTags says "还没有自己加的标签"
+// LibraryNoCustomTags says "暂无自建标签"
 // in the language the app shows.
 func LibraryNoCustomTags() string { return In(i18n.Locale()).LibraryNoCustomTags() }
 
-// LibraryNoCustomTags says "还没有自己加的标签"
+// LibraryNoCustomTags says "暂无自建标签"
 // in the language of msgs.
 func (msgs Messages) LibraryNoCustomTags() string {
 	return Catalog.Format(msgs.locale, "libraryNoCustomTags", nil)
 }
 
-// LibraryNoFavorites says "还没有特别关心的作品。在作品详情页点星标，或右键封面设置。"
+// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击星标，或右键封面设置。"
 // in the language the app shows.
 func LibraryNoFavorites() string { return In(i18n.Locale()).LibraryNoFavorites() }
 
-// LibraryNoFavorites says "还没有特别关心的作品。在作品详情页点星标，或右键封面设置。"
+// LibraryNoFavorites says "暂无特别关心的作品。在作品详情中点击星标，或右键封面设置。"
 // in the language of msgs.
 func (msgs Messages) LibraryNoFavorites() string {
 	return Catalog.Format(msgs.locale, "libraryNoFavorites", nil)
 }
 
-// LibraryNoLibrary says "书库里还没有作品"
+// LibraryNoLibrary says "书库中暂无作品"
 // in the language the app shows.
 func LibraryNoLibrary() string { return In(i18n.Locale()).LibraryNoLibrary() }
 
-// LibraryNoLibrary says "书库里还没有作品"
+// LibraryNoLibrary says "书库中暂无作品"
 // in the language of msgs.
 func (msgs Messages) LibraryNoLibrary() string {
 	return Catalog.Format(msgs.locale, "libraryNoLibrary", nil)
@@ -8249,11 +8219,11 @@ func (msgs Messages) LibraryNoMatch() string {
 	return Catalog.Format(msgs.locale, "libraryNoMatch", nil)
 }
 
-// LibraryNoReadLater says "还没有稍后再看的作品。在作品详情页的「更多」里加入，或右键封面加入。"
+// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「更多」中加入，或右键封面加入。"
 // in the language the app shows.
 func LibraryNoReadLater() string { return In(i18n.Locale()).LibraryNoReadLater() }
 
-// LibraryNoReadLater says "还没有稍后再看的作品。在作品详情页的「更多」里加入，或右键封面加入。"
+// LibraryNoReadLater says "暂无稍后再看的作品。在作品详情的「更多」中加入，或右键封面加入。"
 // in the language of msgs.
 func (msgs Messages) LibraryNoReadLater() string {
 	return Catalog.Format(msgs.locale, "libraryNoReadLater", nil)
@@ -8361,21 +8331,21 @@ func (msgs Messages) LibraryRecentlyReading() string {
 	return Catalog.Format(msgs.locale, "libraryRecentlyReading", nil)
 }
 
-// LibraryRemoveConfirmation says "再次点「确定移出书库」确认，已下载的文件会保留"
+// LibraryRemoveConfirmation says "再次点击「确定移出书库」确认，已下载的文件将保留"
 // in the language the app shows.
 func LibraryRemoveConfirmation() string { return In(i18n.Locale()).LibraryRemoveConfirmation() }
 
-// LibraryRemoveConfirmation says "再次点「确定移出书库」确认，已下载的文件会保留"
+// LibraryRemoveConfirmation says "再次点击「确定移出书库」确认，已下载的文件将保留"
 // in the language of msgs.
 func (msgs Messages) LibraryRemoveConfirmation() string {
 	return Catalog.Format(msgs.locale, "libraryRemoveConfirmation", nil)
 }
 
-// LibraryRemoveFailed says "没移出书库：{detail}"
+// LibraryRemoveFailed says "无法移出书库：{detail}"
 // in the language the app shows.
 func LibraryRemoveFailed(detail string) string { return In(i18n.Locale()).LibraryRemoveFailed(detail) }
 
-// LibraryRemoveFailed says "没移出书库：{detail}"
+// LibraryRemoveFailed says "无法移出书库：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryRemoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryRemoveFailed", map[string]any{"detail": detail})
@@ -8533,13 +8503,13 @@ func (msgs Messages) LibraryRollbackUnknown() string {
 	return Catalog.Format(msgs.locale, "libraryRollbackUnknown", nil)
 }
 
-// LibrarySameTitleExplanation says "可以把旧版的进度迁移到{where}，也可以两部都留着。"
+// LibrarySameTitleExplanation says "可将旧版的进度迁移到{where}，也可以两部都保留。"
 // in the language the app shows.
 func LibrarySameTitleExplanation(where string) string {
 	return In(i18n.Locale()).LibrarySameTitleExplanation(where)
 }
 
-// LibrarySameTitleExplanation says "可以把旧版的进度迁移到{where}，也可以两部都留着。"
+// LibrarySameTitleExplanation says "可将旧版的进度迁移到{where}，也可以两部都保留。"
 // in the language of msgs.
 func (msgs Messages) LibrarySameTitleExplanation(where string) string {
 	return Catalog.Format(msgs.locale, "librarySameTitleExplanation", map[string]any{"where": where})
@@ -8555,11 +8525,11 @@ func (msgs Messages) LibrarySameTitleMigrate() string {
 	return Catalog.Format(msgs.locale, "librarySameTitleMigrate", nil)
 }
 
-// LibrarySameTitleTitle says "书库里已有同名漫画"
+// LibrarySameTitleTitle says "书库中已有同名漫画"
 // in the language the app shows.
 func LibrarySameTitleTitle() string { return In(i18n.Locale()).LibrarySameTitleTitle() }
 
-// LibrarySameTitleTitle says "书库里已有同名漫画"
+// LibrarySameTitleTitle says "书库中已有同名漫画"
 // in the language of msgs.
 func (msgs Messages) LibrarySameTitleTitle() string {
 	return Catalog.Format(msgs.locale, "librarySameTitleTitle", nil)
@@ -8607,11 +8577,11 @@ func (msgs Messages) LibrarySearch() string {
 	return Catalog.Format(msgs.locale, "librarySearch", nil)
 }
 
-// LibrarySearchPlaceholder says "在书库里找"
+// LibrarySearchPlaceholder says "搜索书库"
 // in the language the app shows.
 func LibrarySearchPlaceholder() string { return In(i18n.Locale()).LibrarySearchPlaceholder() }
 
-// LibrarySearchPlaceholder says "在书库里找"
+// LibrarySearchPlaceholder says "搜索书库"
 // in the language of msgs.
 func (msgs Messages) LibrarySearchPlaceholder() string {
 	return Catalog.Format(msgs.locale, "librarySearchPlaceholder", nil)
@@ -8735,31 +8705,31 @@ func (msgs Messages) LibraryShelve() string {
 	return Catalog.Format(msgs.locale, "libraryShelve", nil)
 }
 
-// LibraryShelveFailed says "没能修改搁置：{detail}"
+// LibraryShelveFailed says "无法修改搁置：{detail}"
 // in the language the app shows.
 func LibraryShelveFailed(detail string) string { return In(i18n.Locale()).LibraryShelveFailed(detail) }
 
-// LibraryShelveFailed says "没能修改搁置：{detail}"
+// LibraryShelveFailed says "无法修改搁置：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryShelveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryShelveFailed", map[string]any{"detail": detail})
 }
 
-// LibraryShelvedCount says "已搁置 {count} 部，自动更新会跳过"
+// LibraryShelvedCount says "已搁置 {count} 部，自动更新将跳过"
 // in the language the app shows.
 func LibraryShelvedCount(count int) string { return In(i18n.Locale()).LibraryShelvedCount(count) }
 
-// LibraryShelvedCount says "已搁置 {count} 部，自动更新会跳过"
+// LibraryShelvedCount says "已搁置 {count} 部，自动更新将跳过"
 // in the language of msgs.
 func (msgs Messages) LibraryShelvedCount(count int) string {
 	return Catalog.Format(msgs.locale, "libraryShelvedCount", map[string]any{"count": count})
 }
 
-// LibraryShelvedOne says "已搁置，自动更新会跳过它"
+// LibraryShelvedOne says "已搁置，自动更新将跳过"
 // in the language the app shows.
 func LibraryShelvedOne() string { return In(i18n.Locale()).LibraryShelvedOne() }
 
-// LibraryShelvedOne says "已搁置，自动更新会跳过它"
+// LibraryShelvedOne says "已搁置，自动更新将跳过"
 // in the language of msgs.
 func (msgs Messages) LibraryShelvedOne() string {
 	return Catalog.Format(msgs.locale, "libraryShelvedOne", nil)
@@ -8885,11 +8855,11 @@ func (msgs Messages) LibrarySourceTags() string {
 	return Catalog.Format(msgs.locale, "librarySourceTags", nil)
 }
 
-// LibraryStaleCategorySelection says "分类或所选作品已经不在书库里，请重新选择"
+// LibraryStaleCategorySelection says "分类或所选作品已不在书库中，请重新选择"
 // in the language the app shows.
 func LibraryStaleCategorySelection() string { return In(i18n.Locale()).LibraryStaleCategorySelection() }
 
-// LibraryStaleCategorySelection says "分类或所选作品已经不在书库里，请重新选择"
+// LibraryStaleCategorySelection says "分类或所选作品已不在书库中，请重新选择"
 // in the language of msgs.
 func (msgs Messages) LibraryStaleCategorySelection() string {
 	return Catalog.Format(msgs.locale, "libraryStaleCategorySelection", nil)
@@ -8945,41 +8915,41 @@ func (msgs Messages) LibraryTags() string {
 	return Catalog.Format(msgs.locale, "libraryTags", nil)
 }
 
-// LibraryTagsEmpty says "还没有自己加的标签。在作品详情页的标签行可以添加。"
+// LibraryTagsEmpty says "暂无自建标签。可在作品详情的标签行添加。"
 // in the language the app shows.
 func LibraryTagsEmpty() string { return In(i18n.Locale()).LibraryTagsEmpty() }
 
-// LibraryTagsEmpty says "还没有自己加的标签。在作品详情页的标签行可以添加。"
+// LibraryTagsEmpty says "暂无自建标签。可在作品详情的标签行添加。"
 // in the language of msgs.
 func (msgs Messages) LibraryTagsEmpty() string {
 	return Catalog.Format(msgs.locale, "libraryTagsEmpty", nil)
 }
 
-// LibraryTagsHint says "统一改名或删除自己加的标签；改成已有的名字会合并"
+// LibraryTagsHint says "改为已有名称时将合并"
 // in the language the app shows.
 func LibraryTagsHint() string { return In(i18n.Locale()).LibraryTagsHint() }
 
-// LibraryTagsHint says "统一改名或删除自己加的标签；改成已有的名字会合并"
+// LibraryTagsHint says "改为已有名称时将合并"
 // in the language of msgs.
 func (msgs Messages) LibraryTagsHint() string {
 	return Catalog.Format(msgs.locale, "libraryTagsHint", nil)
 }
 
-// LibraryTagsLoadFailed says "标签加载失败，关掉再打开会重试"
+// LibraryTagsLoadFailed says "标签载入失败，重新打开将重试"
 // in the language the app shows.
 func LibraryTagsLoadFailed() string { return In(i18n.Locale()).LibraryTagsLoadFailed() }
 
-// LibraryTagsLoadFailed says "标签加载失败，关掉再打开会重试"
+// LibraryTagsLoadFailed says "标签载入失败，重新打开将重试"
 // in the language of msgs.
 func (msgs Messages) LibraryTagsLoadFailed() string {
 	return Catalog.Format(msgs.locale, "libraryTagsLoadFailed", nil)
 }
 
-// LibraryTagsNoUser says "取不到当前账号，标签用不了"
+// LibraryTagsNoUser says "未取得当前账号，无法使用标签"
 // in the language the app shows.
 func LibraryTagsNoUser() string { return In(i18n.Locale()).LibraryTagsNoUser() }
 
-// LibraryTagsNoUser says "取不到当前账号，标签用不了"
+// LibraryTagsNoUser says "未取得当前账号，无法使用标签"
 // in the language of msgs.
 func (msgs Messages) LibraryTagsNoUser() string {
 	return Catalog.Format(msgs.locale, "libraryTagsNoUser", nil)
@@ -8995,23 +8965,23 @@ func (msgs Messages) LibraryTapToHide() string {
 	return Catalog.Format(msgs.locale, "libraryTapToHide", nil)
 }
 
-// LibraryThisVersion says "这一版"
+// LibraryThisVersion says "此版本"
 // in the language the app shows.
 func LibraryThisVersion() string { return In(i18n.Locale()).LibraryThisVersion() }
 
-// LibraryThisVersion says "这一版"
+// LibraryThisVersion says "此版本"
 // in the language of msgs.
 func (msgs Messages) LibraryThisVersion() string {
 	return Catalog.Format(msgs.locale, "libraryThisVersion", nil)
 }
 
-// LibraryThisVersionFromSource says "「{source}」这一版"
+// LibraryThisVersionFromSource says "「{source}」的版本"
 // in the language the app shows.
 func LibraryThisVersionFromSource(source string) string {
 	return In(i18n.Locale()).LibraryThisVersionFromSource(source)
 }
 
-// LibraryThisVersionFromSource says "「{source}」这一版"
+// LibraryThisVersionFromSource says "「{source}」的版本"
 // in the language of msgs.
 func (msgs Messages) LibraryThisVersionFromSource(source string) string {
 	return Catalog.Format(msgs.locale, "libraryThisVersionFromSource", map[string]any{"source": source})
@@ -9037,13 +9007,13 @@ func (msgs Messages) LibraryUnfavorite() string {
 	return Catalog.Format(msgs.locale, "libraryUnfavorite", nil)
 }
 
-// LibraryUnfavoriteFailed says "没能取消特别关心：{detail}"
+// LibraryUnfavoriteFailed says "无法取消特别关心：{detail}"
 // in the language the app shows.
 func LibraryUnfavoriteFailed(detail string) string {
 	return In(i18n.Locale()).LibraryUnfavoriteFailed(detail)
 }
 
-// LibraryUnfavoriteFailed says "没能取消特别关心：{detail}"
+// LibraryUnfavoriteFailed says "无法取消特别关心：{detail}"
 // in the language of msgs.
 func (msgs Messages) LibraryUnfavoriteFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryUnfavoriteFailed", map[string]any{"detail": detail})
@@ -9199,13 +9169,13 @@ func (msgs Messages) MigrationBusy() string {
 	return Catalog.Format(msgs.locale, "migrationBusy", nil)
 }
 
-// MigrationCleanupFailed says "清理已迁移的旧标记没完成：{detail}"
+// MigrationCleanupFailed says "清理已迁移的旧标记未完成：{detail}"
 // in the language the app shows.
 func MigrationCleanupFailed(detail string) string {
 	return In(i18n.Locale()).MigrationCleanupFailed(detail)
 }
 
-// MigrationCleanupFailed says "清理已迁移的旧标记没完成：{detail}"
+// MigrationCleanupFailed says "清理已迁移的旧标记未完成：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationCleanupFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationCleanupFailed", map[string]any{"detail": detail})
@@ -9301,13 +9271,13 @@ func (msgs Messages) MigrationDeleteDownloads() string {
 	return Catalog.Format(msgs.locale, "migrationDeleteDownloads", nil)
 }
 
-// MigrationDeleteFailed says "删除旧下载没完成：{detail}"
+// MigrationDeleteFailed says "删除旧下载未完成：{detail}"
 // in the language the app shows.
 func MigrationDeleteFailed(detail string) string {
 	return In(i18n.Locale()).MigrationDeleteFailed(detail)
 }
 
-// MigrationDeleteFailed says "删除旧下载没完成：{detail}"
+// MigrationDeleteFailed says "删除旧下载未完成：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationDeleteFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationDeleteFailed", map[string]any{"detail": detail})
@@ -9645,61 +9615,61 @@ func (msgs Messages) MigrationOriginalTagsInvalid() string {
 	return Catalog.Format(msgs.locale, "migrationOriginalTagsInvalid", nil)
 }
 
-// MigrationPreviewError says "迁移预览没载入：{detail}"
+// MigrationPreviewError says "迁移预览载入失败：{detail}"
 // in the language the app shows.
 func MigrationPreviewError(detail string) string {
 	return In(i18n.Locale()).MigrationPreviewError(detail)
 }
 
-// MigrationPreviewError says "迁移预览没载入：{detail}"
+// MigrationPreviewError says "迁移预览载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationPreviewError(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationPreviewError", map[string]any{"detail": detail})
 }
 
-// MigrationReadMarksFailed says "没能核对作品标记：{detail}"
+// MigrationReadMarksFailed says "无法核对作品标记：{detail}"
 // in the language the app shows.
 func MigrationReadMarksFailed(detail string) string {
 	return In(i18n.Locale()).MigrationReadMarksFailed(detail)
 }
 
-// MigrationReadMarksFailed says "没能核对作品标记：{detail}"
+// MigrationReadMarksFailed says "无法核对作品标记：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationReadMarksFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationReadMarksFailed", map[string]any{"detail": detail})
 }
 
-// MigrationReadOriginalFailed says "旧作品没载入：{detail}"
+// MigrationReadOriginalFailed says "旧作品载入失败：{detail}"
 // in the language the app shows.
 func MigrationReadOriginalFailed(detail string) string {
 	return In(i18n.Locale()).MigrationReadOriginalFailed(detail)
 }
 
-// MigrationReadOriginalFailed says "旧作品没载入：{detail}"
+// MigrationReadOriginalFailed says "旧作品载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationReadOriginalFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationReadOriginalFailed", map[string]any{"detail": detail})
 }
 
-// MigrationReadTargetFailed says "目标作品没载入：{detail}"
+// MigrationReadTargetFailed says "目标作品载入失败：{detail}"
 // in the language the app shows.
 func MigrationReadTargetFailed(detail string) string {
 	return In(i18n.Locale()).MigrationReadTargetFailed(detail)
 }
 
-// MigrationReadTargetFailed says "目标作品没载入：{detail}"
+// MigrationReadTargetFailed says "目标作品载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationReadTargetFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationReadTargetFailed", map[string]any{"detail": detail})
 }
 
-// MigrationRefreshError says "迁移结果没读全：{detail}；请重读，写入不会重放"
+// MigrationRefreshError says "迁移结果读取不完整：{detail}；请重新读取，已写入的内容不会重复写入"
 // in the language the app shows.
 func MigrationRefreshError(detail string) string {
 	return In(i18n.Locale()).MigrationRefreshError(detail)
 }
 
-// MigrationRefreshError says "迁移结果没读全：{detail}；请重读，写入不会重放"
+// MigrationRefreshError says "迁移结果读取不完整：{detail}；请重新读取，已写入的内容不会重复写入"
 // in the language of msgs.
 func (msgs Messages) MigrationRefreshError(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationRefreshError", map[string]any{"detail": detail})
@@ -9737,13 +9707,13 @@ func (msgs Messages) MigrationSearchFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationSearchFailed", map[string]any{"detail": detail})
 }
 
-// MigrationSearchTimeout says "出错：图源 {seconds, number, ::group-off} 秒没有回应"
+// MigrationSearchTimeout says "图源 {seconds, number, ::group-off} 秒未响应"
 // in the language the app shows.
 func MigrationSearchTimeout(seconds int) string {
 	return In(i18n.Locale()).MigrationSearchTimeout(seconds)
 }
 
-// MigrationSearchTimeout says "出错：图源 {seconds, number, ::group-off} 秒没有回应"
+// MigrationSearchTimeout says "图源 {seconds, number, ::group-off} 秒未响应"
 // in the language of msgs.
 func (msgs Messages) MigrationSearchTimeout(seconds int) string {
 	return Catalog.Format(msgs.locale, "migrationSearchTimeout", map[string]any{"seconds": seconds})
@@ -9761,23 +9731,23 @@ func (msgs Messages) MigrationSourcesLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "migrationSourcesLoadFailed", map[string]any{"detail": detail})
 }
 
-// MigrationStatusReloaded says "已读状态已重读，追踪进度可手动同步"
+// MigrationStatusReloaded says "已重新读取已读状态，追踪进度可手动同步"
 // in the language the app shows.
 func MigrationStatusReloaded() string { return In(i18n.Locale()).MigrationStatusReloaded() }
 
-// MigrationStatusReloaded says "已读状态已重读，追踪进度可手动同步"
+// MigrationStatusReloaded says "已重新读取已读状态，追踪进度可手动同步"
 // in the language of msgs.
 func (msgs Messages) MigrationStatusReloaded() string {
 	return Catalog.Format(msgs.locale, "migrationStatusReloaded", nil)
 }
 
-// MigrationStepFailed says "{step}没完成：{detail}"
+// MigrationStepFailed says "{step}未完成：{detail}"
 // in the language the app shows.
 func MigrationStepFailed(step string, detail string) string {
 	return In(i18n.Locale()).MigrationStepFailed(step, detail)
 }
 
-// MigrationStepFailed says "{step}没完成：{detail}"
+// MigrationStepFailed says "{step}未完成：{detail}"
 // in the language of msgs.
 func (msgs Messages) MigrationStepFailed(step string, detail string) string {
 	return Catalog.Format(msgs.locale, "migrationStepFailed", map[string]any{"step": step, "detail": detail})
@@ -9815,21 +9785,21 @@ func (msgs Messages) MigrationTrackingBusy() string {
 	return Catalog.Format(msgs.locale, "migrationTrackingBusy", nil)
 }
 
-// MigrationTrackingSkipped says "没能读取追踪关联，旧关联保留"
+// MigrationTrackingSkipped says "无法读取追踪关联，旧关联保留"
 // in the language the app shows.
 func MigrationTrackingSkipped() string { return In(i18n.Locale()).MigrationTrackingSkipped() }
 
-// MigrationTrackingSkipped says "没能读取追踪关联，旧关联保留"
+// MigrationTrackingSkipped says "无法读取追踪关联，旧关联保留"
 // in the language of msgs.
 func (msgs Messages) MigrationTrackingSkipped() string {
 	return Catalog.Format(msgs.locale, "migrationTrackingSkipped", nil)
 }
 
-// MigrationUiAlreadyRunning says "有迁移正在进行，请等它做完"
+// MigrationUiAlreadyRunning says "已有迁移正在进行，请等待完成"
 // in the language the app shows.
 func MigrationUiAlreadyRunning() string { return In(i18n.Locale()).MigrationUiAlreadyRunning() }
 
-// MigrationUiAlreadyRunning says "有迁移正在进行，请等它做完"
+// MigrationUiAlreadyRunning says "已有迁移正在进行，请等待完成"
 // in the language of msgs.
 func (msgs Messages) MigrationUiAlreadyRunning() string {
 	return Catalog.Format(msgs.locale, "migrationUiAlreadyRunning", nil)
@@ -9891,33 +9861,33 @@ func (msgs Messages) MigrationUiClosePanel() string {
 	return Catalog.Format(msgs.locale, "migrationUiClosePanel", nil)
 }
 
-// MigrationUiCopied says "已复制到「{source}」这一部，旧的那部还在书库"
+// MigrationUiCopied says "已复制到「{source}」的版本，旧版本仍在书库"
 // in the language the app shows.
 func MigrationUiCopied(source string) string { return In(i18n.Locale()).MigrationUiCopied(source) }
 
-// MigrationUiCopied says "已复制到「{source}」这一部，旧的那部还在书库"
+// MigrationUiCopied says "已复制到「{source}」的版本，旧版本仍在书库"
 // in the language of msgs.
 func (msgs Messages) MigrationUiCopied(source string) string {
 	return Catalog.Format(msgs.locale, "migrationUiCopied", map[string]any{"source": source})
 }
 
-// MigrationUiDeleteDownloads says "同时删掉旧图源的 {count, number, ::group-off} 话下载"
+// MigrationUiDeleteDownloads says "同时删除旧图源的 {count, number, ::group-off} 话下载"
 // in the language the app shows.
 func MigrationUiDeleteDownloads(count int) string {
 	return In(i18n.Locale()).MigrationUiDeleteDownloads(count)
 }
 
-// MigrationUiDeleteDownloads says "同时删掉旧图源的 {count, number, ::group-off} 话下载"
+// MigrationUiDeleteDownloads says "同时删除旧图源的 {count, number, ::group-off} 话下载"
 // in the language of msgs.
 func (msgs Messages) MigrationUiDeleteDownloads(count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiDeleteDownloads", map[string]any{"count": count})
 }
 
-// MigrationUiDone says "迁移完成，旧的那部已移出书库"
+// MigrationUiDone says "迁移完成，旧版本已移出书库"
 // in the language the app shows.
 func MigrationUiDone() string { return In(i18n.Locale()).MigrationUiDone() }
 
-// MigrationUiDone says "迁移完成，旧的那部已移出书库"
+// MigrationUiDone says "迁移完成，旧版本已移出书库"
 // in the language of msgs.
 func (msgs Messages) MigrationUiDone() string {
 	return Catalog.Format(msgs.locale, "migrationUiDone", nil)
@@ -9933,13 +9903,13 @@ func (msgs Messages) MigrationUiFavorite() string {
 	return Catalog.Format(msgs.locale, "migrationUiFavorite", nil)
 }
 
-// MigrationUiFetchingChapters says "正在读「{source}」这一部的章节…"
+// MigrationUiFetchingChapters says "正在读取「{source}」版本的章节…"
 // in the language the app shows.
 func MigrationUiFetchingChapters(source string) string {
 	return In(i18n.Locale()).MigrationUiFetchingChapters(source)
 }
 
-// MigrationUiFetchingChapters says "正在读「{source}」这一部的章节…"
+// MigrationUiFetchingChapters says "正在读取「{source}」版本的章节…"
 // in the language of msgs.
 func (msgs Messages) MigrationUiFetchingChapters(source string) string {
 	return Catalog.Format(msgs.locale, "migrationUiFetchingChapters", map[string]any{"source": source})
@@ -9985,11 +9955,11 @@ func (msgs Messages) MigrationUiKeepBoth() string {
 	return Catalog.Format(msgs.locale, "migrationUiKeepBoth", nil)
 }
 
-// MigrationUiKeepsRunning says "关掉面板也会在后台做完"
+// MigrationUiKeepsRunning says "关闭面板后将在后台继续"
 // in the language the app shows.
 func MigrationUiKeepsRunning() string { return In(i18n.Locale()).MigrationUiKeepsRunning() }
 
-// MigrationUiKeepsRunning says "关掉面板也会在后台做完"
+// MigrationUiKeepsRunning says "关闭面板后将在后台继续"
 // in the language of msgs.
 func (msgs Messages) MigrationUiKeepsRunning() string {
 	return Catalog.Format(msgs.locale, "migrationUiKeepsRunning", nil)
@@ -10005,95 +9975,95 @@ func (msgs Messages) MigrationUiLoadingChapters() string {
 	return Catalog.Format(msgs.locale, "migrationUiLoadingChapters", nil)
 }
 
-// MigrationUiMatched says "按话数对上 {count, number, ::group-off} 话。"
+// MigrationUiMatched says "按话数匹配 {count, number, ::group-off} 话。"
 // in the language the app shows.
 func MigrationUiMatched(count int) string { return In(i18n.Locale()).MigrationUiMatched(count) }
 
-// MigrationUiMatched says "按话数对上 {count, number, ::group-off} 话。"
+// MigrationUiMatched says "按话数匹配 {count, number, ::group-off} 话。"
 // in the language of msgs.
 func (msgs Messages) MigrationUiMatched(count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiMatched", map[string]any{"count": count})
 }
 
-// MigrationUiNeedConnection says "现在不能迁移，请先连接服务端"
+// MigrationUiNeedConnection says "请先连接服务端"
 // in the language the app shows.
 func MigrationUiNeedConnection() string { return In(i18n.Locale()).MigrationUiNeedConnection() }
 
-// MigrationUiNeedConnection says "现在不能迁移，请先连接服务端"
+// MigrationUiNeedConnection says "请先连接服务端"
 // in the language of msgs.
 func (msgs Messages) MigrationUiNeedConnection() string {
 	return Catalog.Format(msgs.locale, "migrationUiNeedConnection", nil)
 }
 
-// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个图源没找到。{next}"
+// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个图源未找到。{next}"
 // in the language the app shows.
 func MigrationUiNoMatchCount(count int, next string) string {
 	return In(i18n.Locale()).MigrationUiNoMatchCount(count, next)
 }
 
-// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个图源没找到。{next}"
+// MigrationUiNoMatchCount says "另有 {count, number, ::group-off} 个图源未找到。{next}"
 // in the language of msgs.
 func (msgs Messages) MigrationUiNoMatchCount(count int, next string) string {
 	return Catalog.Format(msgs.locale, "migrationUiNoMatchCount", map[string]any{"count": count, "next": next})
 }
 
-// MigrationUiNoSources says "没有别的图源可以找；可以勾上「包括其他语言」再试"
+// MigrationUiNoSources says "没有其他图源可搜索，可勾选「包括其他语言」后重试"
 // in the language the app shows.
 func MigrationUiNoSources() string { return In(i18n.Locale()).MigrationUiNoSources() }
 
-// MigrationUiNoSources says "没有别的图源可以找；可以勾上「包括其他语言」再试"
+// MigrationUiNoSources says "没有其他图源可搜索，可勾选「包括其他语言」后重试"
 // in the language of msgs.
 func (msgs Messages) MigrationUiNoSources() string {
 	return Catalog.Format(msgs.locale, "migrationUiNoSources", nil)
 }
 
-// MigrationUiOpenTarget says "打开新的这部"
+// MigrationUiOpenTarget says "打开新版本"
 // in the language the app shows.
 func MigrationUiOpenTarget() string { return In(i18n.Locale()).MigrationUiOpenTarget() }
 
-// MigrationUiOpenTarget says "打开新的这部"
+// MigrationUiOpenTarget says "打开新版本"
 // in the language of msgs.
 func (msgs Messages) MigrationUiOpenTarget() string {
 	return Catalog.Format(msgs.locale, "migrationUiOpenTarget", nil)
 }
 
-// MigrationUiOriginal says "旧的那部"
+// MigrationUiOriginal says "旧版本"
 // in the language the app shows.
 func MigrationUiOriginal() string { return In(i18n.Locale()).MigrationUiOriginal() }
 
-// MigrationUiOriginal says "旧的那部"
+// MigrationUiOriginal says "旧版本"
 // in the language of msgs.
 func (msgs Messages) MigrationUiOriginal() string {
 	return Catalog.Format(msgs.locale, "migrationUiOriginal", nil)
 }
 
-// MigrationUiPreviewFailed says "迁移预览没载入"
+// MigrationUiPreviewFailed says "迁移预览载入失败"
 // in the language the app shows.
 func MigrationUiPreviewFailed() string { return In(i18n.Locale()).MigrationUiPreviewFailed() }
 
-// MigrationUiPreviewFailed says "迁移预览没载入"
+// MigrationUiPreviewFailed says "迁移预览载入失败"
 // in the language of msgs.
 func (msgs Messages) MigrationUiPreviewFailed() string {
 	return Catalog.Format(msgs.locale, "migrationUiPreviewFailed", nil)
 }
 
-// MigrationUiPreviewHint says "点一部看能带过去什么，还不会改动书库。"
+// MigrationUiPreviewHint says "选择一部作品预览可迁移的内容，书库暂不会改动。"
 // in the language the app shows.
 func MigrationUiPreviewHint() string { return In(i18n.Locale()).MigrationUiPreviewHint() }
 
-// MigrationUiPreviewHint says "点一部看能带过去什么，还不会改动书库。"
+// MigrationUiPreviewHint says "选择一部作品预览可迁移的内容，书库暂不会改动。"
 // in the language of msgs.
 func (msgs Messages) MigrationUiPreviewHint() string {
 	return Catalog.Format(msgs.locale, "migrationUiPreviewHint", nil)
 }
 
-// MigrationUiPreviewResult says "{title}，{meta}。看能带过去什么"
+// MigrationUiPreviewResult says "{title}，{meta}。预览可迁移的内容"
 // in the language the app shows.
 func MigrationUiPreviewResult(title string, meta string) string {
 	return In(i18n.Locale()).MigrationUiPreviewResult(title, meta)
 }
 
-// MigrationUiPreviewResult says "{title}，{meta}。看能带过去什么"
+// MigrationUiPreviewResult says "{title}，{meta}。预览可迁移的内容"
 // in the language of msgs.
 func (msgs Messages) MigrationUiPreviewResult(title string, meta string) string {
 	return Catalog.Format(msgs.locale, "migrationUiPreviewResult", map[string]any{"title": title, "meta": meta})
@@ -10139,77 +10109,67 @@ func (msgs Messages) MigrationUiRemove() string {
 	return Catalog.Format(msgs.locale, "migrationUiRemove", nil)
 }
 
-// MigrationUiResumeHint says "已经做完的部分不会重复做，重试只接着做没完成的。"
+// MigrationUiResumeHint says "已完成的部分不会重复执行，重试只继续未完成的部分。"
 // in the language the app shows.
 func MigrationUiResumeHint() string { return In(i18n.Locale()).MigrationUiResumeHint() }
 
-// MigrationUiResumeHint says "已经做完的部分不会重复做，重试只接着做没完成的。"
+// MigrationUiResumeHint says "已完成的部分不会重复执行，重试只继续未完成的部分。"
 // in the language of msgs.
 func (msgs Messages) MigrationUiResumeHint() string {
 	return Catalog.Format(msgs.locale, "migrationUiResumeHint", nil)
 }
 
-// MigrationUiSearchFrom says "当前图源「{source}」。在其他图源里按书名搜索。"
+// MigrationUiSearchFrom says "当前图源「{source}」"
 // in the language the app shows.
 func MigrationUiSearchFrom(source string) string {
 	return In(i18n.Locale()).MigrationUiSearchFrom(source)
 }
 
-// MigrationUiSearchFrom says "当前图源「{source}」。在其他图源里按书名搜索。"
+// MigrationUiSearchFrom says "当前图源「{source}」"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearchFrom(source string) string {
 	return Catalog.Format(msgs.locale, "migrationUiSearchFrom", map[string]any{"source": source})
 }
 
-// MigrationUiSearchFromWithCount says "当前图源「{source}」，共 {count, number, ::group-off} 话。在其他图源里按书名搜索。"
+// MigrationUiSearchFromWithCount says "当前图源「{source}」，共 {count, number, ::group-off} 话"
 // in the language the app shows.
 func MigrationUiSearchFromWithCount(source string, count int) string {
 	return In(i18n.Locale()).MigrationUiSearchFromWithCount(source, count)
 }
 
-// MigrationUiSearchFromWithCount says "当前图源「{source}」，共 {count, number, ::group-off} 话。在其他图源里按书名搜索。"
+// MigrationUiSearchFromWithCount says "当前图源「{source}」，共 {count, number, ::group-off} 话"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearchFromWithCount(source string, count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiSearchFromWithCount", map[string]any{"source": source, "count": count})
 }
 
-// MigrationUiSearchHint says "在其他图源里按书名搜索。"
-// in the language the app shows.
-func MigrationUiSearchHint() string { return In(i18n.Locale()).MigrationUiSearchHint() }
-
-// MigrationUiSearchHint says "在其他图源里按书名搜索。"
-// in the language of msgs.
-func (msgs Messages) MigrationUiSearchHint() string {
-	return Catalog.Format(msgs.locale, "migrationUiSearchHint", nil)
-}
-
-// MigrationUiSearchOtherSources says "在其他图源里搜"
+// MigrationUiSearchOtherSources says "在其他图源中搜索"
 // in the language the app shows.
 func MigrationUiSearchOtherSources() string { return In(i18n.Locale()).MigrationUiSearchOtherSources() }
 
-// MigrationUiSearchOtherSources says "在其他图源里搜"
+// MigrationUiSearchOtherSources says "在其他图源中搜索"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearchOtherSources() string {
 	return Catalog.Format(msgs.locale, "migrationUiSearchOtherSources", nil)
 }
 
-// MigrationUiSearchWithCount says "当前作品共 {count, number, ::group-off} 话。在其他图源里按书名搜索。"
+// MigrationUiSearchWithCount says "当前作品共 {count, number, ::group-off} 话"
 // in the language the app shows.
 func MigrationUiSearchWithCount(count int) string {
 	return In(i18n.Locale()).MigrationUiSearchWithCount(count)
 }
 
-// MigrationUiSearchWithCount says "当前作品共 {count, number, ::group-off} 话。在其他图源里按书名搜索。"
+// MigrationUiSearchWithCount says "当前作品共 {count, number, ::group-off} 话"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearchWithCount(count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiSearchWithCount", map[string]any{"count": count})
 }
 
-// MigrationUiSearching says "还在找…"
+// MigrationUiSearching says "正在搜索…"
 // in the language the app shows.
 func MigrationUiSearching() string { return In(i18n.Locale()).MigrationUiSearching() }
 
-// MigrationUiSearching says "还在找…"
+// MigrationUiSearching says "正在搜索…"
 // in the language of msgs.
 func (msgs Messages) MigrationUiSearching() string {
 	return Catalog.Format(msgs.locale, "migrationUiSearching", nil)
@@ -10255,21 +10215,21 @@ func (msgs Messages) MigrationUiTransfer() string {
 	return Catalog.Format(msgs.locale, "migrationUiTransfer", nil)
 }
 
-// MigrationUiUnmatchedHint says "旧的有些话在新图源里找不到，它们的已读和书签带不过去。"
+// MigrationUiUnmatchedHint says "旧版本中部分章节在新图源中找不到，其已读状态和书签无法迁移。"
 // in the language the app shows.
 func MigrationUiUnmatchedHint() string { return In(i18n.Locale()).MigrationUiUnmatchedHint() }
 
-// MigrationUiUnmatchedHint says "旧的有些话在新图源里找不到，它们的已读和书签带不过去。"
+// MigrationUiUnmatchedHint says "旧版本中部分章节在新图源中找不到，其已读状态和书签无法迁移。"
 // in the language of msgs.
 func (msgs Messages) MigrationUiUnmatchedHint() string {
 	return Catalog.Format(msgs.locale, "migrationUiUnmatchedHint", nil)
 }
 
-// MigrationUiVerifyHint says "先重读一次，看旧的那部到底移出了没有，再决定要不要重试。"
+// MigrationUiVerifyHint says "请先重新读取，确认旧版本是否已移出，再决定是否重试。"
 // in the language the app shows.
 func MigrationUiVerifyHint() string { return In(i18n.Locale()).MigrationUiVerifyHint() }
 
-// MigrationUiVerifyHint says "先重读一次，看旧的那部到底移出了没有，再决定要不要重试。"
+// MigrationUiVerifyHint says "请先重新读取，确认旧版本是否已移出，再决定是否重试。"
 // in the language of msgs.
 func (msgs Messages) MigrationUiVerifyHint() string {
 	return Catalog.Format(msgs.locale, "migrationUiVerifyHint", nil)
@@ -10385,11 +10345,11 @@ func (msgs Messages) NavNavigation() string {
 	return Catalog.Format(msgs.locale, "navNavigation", nil)
 }
 
-// NavPendingDownloads says "{count, number, ::group-off} 话没下完"
+// NavPendingDownloads says "{count, number, ::group-off} 话未下载完"
 // in the language the app shows.
 func NavPendingDownloads(count int) string { return In(i18n.Locale()).NavPendingDownloads(count) }
 
-// NavPendingDownloads says "{count, number, ::group-off} 话没下完"
+// NavPendingDownloads says "{count, number, ::group-off} 话未下载完"
 // in the language of msgs.
 func (msgs Messages) NavPendingDownloads(count int) string {
 	return Catalog.Format(msgs.locale, "navPendingDownloads", map[string]any{"count": count})
@@ -10445,21 +10405,21 @@ func (msgs Messages) NavSettingsTabs() string {
 	return Catalog.Format(msgs.locale, "navSettingsTabs", nil)
 }
 
-// NavUnreadUpdates says "{count, number, ::group-off} 话更新没读"
+// NavUnreadUpdates says "{count, number, ::group-off} 话更新未读"
 // in the language the app shows.
 func NavUnreadUpdates(count int) string { return In(i18n.Locale()).NavUnreadUpdates(count) }
 
-// NavUnreadUpdates says "{count, number, ::group-off} 话更新没读"
+// NavUnreadUpdates says "{count, number, ::group-off} 话更新未读"
 // in the language of msgs.
 func (msgs Messages) NavUnreadUpdates(count int) string {
 	return Catalog.Format(msgs.locale, "navUnreadUpdates", map[string]any{"count": count})
 }
 
-// NavUnreadUpdatesMore says "{count, number, ::group-off}+ 话更新没读"
+// NavUnreadUpdatesMore says "{count, number, ::group-off}+ 话更新未读"
 // in the language the app shows.
 func NavUnreadUpdatesMore(count int) string { return In(i18n.Locale()).NavUnreadUpdatesMore(count) }
 
-// NavUnreadUpdatesMore says "{count, number, ::group-off}+ 话更新没读"
+// NavUnreadUpdatesMore says "{count, number, ::group-off}+ 话更新未读"
 // in the language of msgs.
 func (msgs Messages) NavUnreadUpdatesMore(count int) string {
 	return Catalog.Format(msgs.locale, "navUnreadUpdatesMore", map[string]any{"count": count})
@@ -10519,11 +10479,11 @@ func (msgs Messages) NoticeSeriesList(first string, second string, third string)
 	return Catalog.Format(msgs.locale, "noticeSeriesList", map[string]any{"first": first, "second": second, "third": third})
 }
 
-// OfflineAlreadySaved says "所选章节都已经在本机了"
+// OfflineAlreadySaved says "所选章节均已存到本机"
 // in the language the app shows.
 func OfflineAlreadySaved() string { return In(i18n.Locale()).OfflineAlreadySaved() }
 
-// OfflineAlreadySaved says "所选章节都已经在本机了"
+// OfflineAlreadySaved says "所选章节均已存到本机"
 // in the language of msgs.
 func (msgs Messages) OfflineAlreadySaved() string {
 	return Catalog.Format(msgs.locale, "offlineAlreadySaved", nil)
@@ -10581,13 +10541,13 @@ func (msgs Messages) OfflineChapterUnread(name string) string {
 	return Catalog.Format(msgs.locale, "offlineChapterUnread", map[string]any{"name": name})
 }
 
-// OfflineChaptersStored says "{saved, plural, other {存了 # 话}} · {total, plural, other {共 # 话}}"
+// OfflineChaptersStored says "{saved, plural, other {已存 # 话}} · {total, plural, other {共 # 话}}"
 // in the language the app shows.
 func OfflineChaptersStored(saved int, total int) string {
 	return In(i18n.Locale()).OfflineChaptersStored(saved, total)
 }
 
-// OfflineChaptersStored says "{saved, plural, other {存了 # 话}} · {total, plural, other {共 # 话}}"
+// OfflineChaptersStored says "{saved, plural, other {已存 # 话}} · {total, plural, other {共 # 话}}"
 // in the language of msgs.
 func (msgs Messages) OfflineChaptersStored(saved int, total int) string {
 	return Catalog.Format(msgs.locale, "offlineChaptersStored", map[string]any{"saved": saved, "total": total})
@@ -10603,13 +10563,13 @@ func (msgs Messages) OfflineConnecting() string {
 	return Catalog.Format(msgs.locale, "offlineConnecting", nil)
 }
 
-// OfflineCopyReadFailed says "本机副本读不出：{detail}"
+// OfflineCopyReadFailed says "无法读取本机副本：{detail}"
 // in the language the app shows.
 func OfflineCopyReadFailed(detail string) string {
 	return In(i18n.Locale()).OfflineCopyReadFailed(detail)
 }
 
-// OfflineCopyReadFailed says "本机副本读不出：{detail}"
+// OfflineCopyReadFailed says "无法读取本机副本：{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineCopyReadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineCopyReadFailed", map[string]any{"detail": detail})
@@ -10625,11 +10585,11 @@ func (msgs Messages) OfflineCoverLabel(title string) string {
 	return Catalog.Format(msgs.locale, "offlineCoverLabel", map[string]any{"title": title})
 }
 
-// OfflineDeleteFailed says "本机副本没删干净：{detail}"
+// OfflineDeleteFailed says "本机副本未完全删除：{detail}"
 // in the language the app shows.
 func OfflineDeleteFailed(detail string) string { return In(i18n.Locale()).OfflineDeleteFailed(detail) }
 
-// OfflineDeleteFailed says "本机副本没删干净：{detail}"
+// OfflineDeleteFailed says "本机副本未完全删除：{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineDeleteFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineDeleteFailed", map[string]any{"detail": detail})
@@ -10655,33 +10615,33 @@ func (msgs Messages) OfflineLocalCopy() string {
 	return Catalog.Format(msgs.locale, "offlineLocalCopy", nil)
 }
 
-// OfflineManifestUpdateFailed says "离线清单没更新：{detail}"
+// OfflineManifestUpdateFailed says "离线清单更新失败：{detail}"
 // in the language the app shows.
 func OfflineManifestUpdateFailed(detail string) string {
 	return In(i18n.Locale()).OfflineManifestUpdateFailed(detail)
 }
 
-// OfflineManifestUpdateFailed says "离线清单没更新：{detail}"
+// OfflineManifestUpdateFailed says "离线清单更新失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineManifestUpdateFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineManifestUpdateFailed", map[string]any{"detail": detail})
 }
 
-// OfflineNoCopyReader says "这一话没有存到本机，连上服务端才能看"
+// OfflineNoCopyReader says "此话未存到本机，连接服务端后才能阅读"
 // in the language the app shows.
 func OfflineNoCopyReader() string { return In(i18n.Locale()).OfflineNoCopyReader() }
 
-// OfflineNoCopyReader says "这一话没有存到本机，连上服务端才能看"
+// OfflineNoCopyReader says "此话未存到本机，连接服务端后才能阅读"
 // in the language of msgs.
 func (msgs Messages) OfflineNoCopyReader() string {
 	return Catalog.Format(msgs.locale, "offlineNoCopyReader", nil)
 }
 
-// OfflineNoStorage says "没有离线保存位置，存不了"
+// OfflineNoStorage says "没有离线保存位置，无法保存"
 // in the language the app shows.
 func OfflineNoStorage() string { return In(i18n.Locale()).OfflineNoStorage() }
 
-// OfflineNoStorage says "没有离线保存位置，存不了"
+// OfflineNoStorage says "没有离线保存位置，无法保存"
 // in the language of msgs.
 func (msgs Messages) OfflineNoStorage() string {
 	return Catalog.Format(msgs.locale, "offlineNoStorage", nil)
@@ -10743,13 +10703,13 @@ func (msgs Messages) OfflineReconnect() string {
 	return Catalog.Format(msgs.locale, "offlineReconnect", nil)
 }
 
-// OfflineSaveFailed says "《{title}》{chapter} 没存到本机：{detail}"
+// OfflineSaveFailed says "《{title}》{chapter} 未能存到本机：{detail}"
 // in the language the app shows.
 func OfflineSaveFailed(title string, chapter string, detail string) string {
 	return In(i18n.Locale()).OfflineSaveFailed(title, chapter, detail)
 }
 
-// OfflineSaveFailed says "《{title}》{chapter} 没存到本机：{detail}"
+// OfflineSaveFailed says "《{title}》{chapter} 未能存到本机：{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineSaveFailed(title string, chapter string, detail string) string {
 	return Catalog.Format(msgs.locale, "offlineSaveFailed", map[string]any{"title": title, "chapter": chapter, "detail": detail})
@@ -10767,13 +10727,13 @@ func (msgs Messages) OfflineSavedChapterCount(count int) string {
 	return Catalog.Format(msgs.locale, "offlineSavedChapterCount", map[string]any{"count": count})
 }
 
-// OfflineShelfSummary says "连不上 {host}，这里是存在这台电脑上的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
+// OfflineShelfSummary says "无法连接 {host}，以下是存在本机的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
 // in the language the app shows.
 func OfflineShelfSummary(host string, works int, chapters int) string {
 	return In(i18n.Locale()).OfflineShelfSummary(host, works, chapters)
 }
 
-// OfflineShelfSummary says "连不上 {host}，这里是存在这台电脑上的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
+// OfflineShelfSummary says "无法连接 {host}，以下是存在本机的 {works, plural, other {# 部}} {chapters, plural, other {# 话}}…"
 // in the language of msgs.
 func (msgs Messages) OfflineShelfSummary(host string, works int, chapters int) string {
 	return Catalog.Format(msgs.locale, "offlineShelfSummary", map[string]any{"host": host, "works": works, "chapters": chapters})
@@ -10819,31 +10779,31 @@ func (msgs Messages) OfflineSizeUnderMB() string {
 	return Catalog.Format(msgs.locale, "offlineSizeUnderMB", nil)
 }
 
-// OfflineStorageFull says "本机离线空间到上限了，读完的也删光了；到设置 › …"
+// OfflineStorageFull says "本机离线空间已满，读完的副本也已删除；请在「设置 › …"
 // in the language the app shows.
 func OfflineStorageFull() string { return In(i18n.Locale()).OfflineStorageFull() }
 
-// OfflineStorageFull says "本机离线空间到上限了，读完的也删光了；到设置 › …"
+// OfflineStorageFull says "本机离线空间已满，读完的副本也已删除；请在「设置 › …"
 // in the language of msgs.
 func (msgs Messages) OfflineStorageFull() string {
 	return Catalog.Format(msgs.locale, "offlineStorageFull", nil)
 }
 
-// OfflineStoreChapterNotListed says "清单里没有这一话"
+// OfflineStoreChapterNotListed says "清单中没有此话"
 // in the language the app shows.
 func OfflineStoreChapterNotListed() string { return In(i18n.Locale()).OfflineStoreChapterNotListed() }
 
-// OfflineStoreChapterNotListed says "清单里没有这一话"
+// OfflineStoreChapterNotListed says "清单中没有此话"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreChapterNotListed() string {
 	return Catalog.Format(msgs.locale, "offlineStoreChapterNotListed", nil)
 }
 
-// OfflineStoreChapterNotSaved says "这一话没有存到本机"
+// OfflineStoreChapterNotSaved says "此话未存到本机"
 // in the language the app shows.
 func OfflineStoreChapterNotSaved() string { return In(i18n.Locale()).OfflineStoreChapterNotSaved() }
 
-// OfflineStoreChapterNotSaved says "这一话没有存到本机"
+// OfflineStoreChapterNotSaved says "此话未存到本机"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreChapterNotSaved() string {
 	return Catalog.Format(msgs.locale, "offlineStoreChapterNotSaved", nil)
@@ -10859,45 +10819,45 @@ func (msgs Messages) OfflineStoreEmptyPage() string {
 	return Catalog.Format(msgs.locale, "offlineStoreEmptyPage", nil)
 }
 
-// OfflineStoreIndexDecodeFailed says "离线清单读不出：{detail}"
+// OfflineStoreIndexDecodeFailed says "无法读取离线清单：{detail}"
 // in the language the app shows.
 func OfflineStoreIndexDecodeFailed(detail string) string {
 	return In(i18n.Locale()).OfflineStoreIndexDecodeFailed(detail)
 }
 
-// OfflineStoreIndexDecodeFailed says "离线清单读不出：{detail}"
+// OfflineStoreIndexDecodeFailed says "无法读取离线清单：{detail}"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreIndexDecodeFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "offlineStoreIndexDecodeFailed", map[string]any{"detail": detail})
 }
 
-// OfflineStoreMangaNotListed says "清单里没有这部作品"
+// OfflineStoreMangaNotListed says "清单中没有此作品"
 // in the language the app shows.
 func OfflineStoreMangaNotListed() string { return In(i18n.Locale()).OfflineStoreMangaNotListed() }
 
-// OfflineStoreMangaNotListed says "清单里没有这部作品"
+// OfflineStoreMangaNotListed says "清单中没有此作品"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreMangaNotListed() string {
 	return Catalog.Format(msgs.locale, "offlineStoreMangaNotListed", nil)
 }
 
-// OfflineStoreMoveIntoSelf says "不能搬到离线目录自己里面"
+// OfflineStoreMoveIntoSelf says "不能移动到离线目录自身之中"
 // in the language the app shows.
 func OfflineStoreMoveIntoSelf() string { return In(i18n.Locale()).OfflineStoreMoveIntoSelf() }
 
-// OfflineStoreMoveIntoSelf says "不能搬到离线目录自己里面"
+// OfflineStoreMoveIntoSelf says "不能移动到离线目录自身之中"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreMoveIntoSelf() string {
 	return Catalog.Format(msgs.locale, "offlineStoreMoveIntoSelf", nil)
 }
 
-// OfflineStoreMoveTargetOccupied says "那个文件夹里已经有离线内容了"
+// OfflineStoreMoveTargetOccupied says "目标文件夹中已有离线内容"
 // in the language the app shows.
 func OfflineStoreMoveTargetOccupied() string {
 	return In(i18n.Locale()).OfflineStoreMoveTargetOccupied()
 }
 
-// OfflineStoreMoveTargetOccupied says "那个文件夹里已经有离线内容了"
+// OfflineStoreMoveTargetOccupied says "目标文件夹中已有离线内容"
 // in the language of msgs.
 func (msgs Messages) OfflineStoreMoveTargetOccupied() string {
 	return Catalog.Format(msgs.locale, "offlineStoreMoveTargetOccupied", nil)
@@ -11177,11 +11137,11 @@ func (msgs Messages) ReaderDoublePage() string {
 	return Catalog.Format(msgs.locale, "readerDoublePage", nil)
 }
 
-// ReaderEndNotice says "这一话读完了，按 ] 进下一话"
+// ReaderEndNotice says "本话已读完，按 ] 进入下一话"
 // in the language the app shows.
 func ReaderEndNotice() string { return In(i18n.Locale()).ReaderEndNotice() }
 
-// ReaderEndNotice says "这一话读完了，按 ] 进下一话"
+// ReaderEndNotice says "本话已读完，按 ] 进入下一话"
 // in the language of msgs.
 func (msgs Messages) ReaderEndNotice() string {
 	return Catalog.Format(msgs.locale, "readerEndNotice", nil)
@@ -11327,13 +11287,13 @@ func (msgs Messages) ReaderHalfSecond() string {
 	return Catalog.Format(msgs.locale, "readerHalfSecond", nil)
 }
 
-// ReaderImageDecodeFailed says "图片解不开（{format}，{bytes} 字节）：{detail}"
+// ReaderImageDecodeFailed says "无法解码图片（{format}，{bytes} 字节）：{detail}"
 // in the language the app shows.
 func ReaderImageDecodeFailed(format string, bytes int, detail string) string {
 	return In(i18n.Locale()).ReaderImageDecodeFailed(format, bytes, detail)
 }
 
-// ReaderImageDecodeFailed says "图片解不开（{format}，{bytes} 字节）：{detail}"
+// ReaderImageDecodeFailed says "无法解码图片（{format}，{bytes} 字节）：{detail}"
 // in the language of msgs.
 func (msgs Messages) ReaderImageDecodeFailed(format string, bytes int, detail string) string {
 	return Catalog.Format(msgs.locale, "readerImageDecodeFailed", map[string]any{"format": format, "bytes": bytes, "detail": detail})
@@ -11429,13 +11389,13 @@ func (msgs Messages) ReaderLayout() string {
 	return Catalog.Format(msgs.locale, "readerLayout", nil)
 }
 
-// ReaderLayoutSaveFailed says "这部作品的阅读方式没存到服务端：{detail}"
+// ReaderLayoutSaveFailed says "此作品的阅读方式未能保存到服务端：{detail}"
 // in the language the app shows.
 func ReaderLayoutSaveFailed(detail string) string {
 	return In(i18n.Locale()).ReaderLayoutSaveFailed(detail)
 }
 
-// ReaderLayoutSaveFailed says "这部作品的阅读方式没存到服务端：{detail}"
+// ReaderLayoutSaveFailed says "此作品的阅读方式未能保存到服务端：{detail}"
 // in the language of msgs.
 func (msgs Messages) ReaderLayoutSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "readerLayoutSaveFailed", map[string]any{"detail": detail})
@@ -11451,11 +11411,11 @@ func (msgs Messages) ReaderLibraryUpdating() string {
 	return Catalog.Format(msgs.locale, "readerLibraryUpdating", nil)
 }
 
-// ReaderMarkFailed says "没标上：{detail}"
+// ReaderMarkFailed says "标记失败：{detail}"
 // in the language the app shows.
 func ReaderMarkFailed(detail string) string { return In(i18n.Locale()).ReaderMarkFailed(detail) }
 
-// ReaderMarkFailed says "没标上：{detail}"
+// ReaderMarkFailed says "标记失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) ReaderMarkFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "readerMarkFailed", map[string]any{"detail": detail})
@@ -11575,21 +11535,21 @@ func (msgs Messages) ReaderNextChapter() string {
 	return Catalog.Format(msgs.locale, "readerNextChapter", nil)
 }
 
-// ReaderNoPages says "这一话没有页面"
+// ReaderNoPages says "此话没有页面"
 // in the language the app shows.
 func ReaderNoPages() string { return In(i18n.Locale()).ReaderNoPages() }
 
-// ReaderNoPages says "这一话没有页面"
+// ReaderNoPages says "此话没有页面"
 // in the language of msgs.
 func (msgs Messages) ReaderNoPages() string {
 	return Catalog.Format(msgs.locale, "readerNoPages", nil)
 }
 
-// ReaderNotConnected says "没连上服务端"
+// ReaderNotConnected says "未连接服务端"
 // in the language the app shows.
 func ReaderNotConnected() string { return In(i18n.Locale()).ReaderNotConnected() }
 
-// ReaderNotConnected says "没连上服务端"
+// ReaderNotConnected says "未连接服务端"
 // in the language of msgs.
 func (msgs Messages) ReaderNotConnected() string {
 	return Catalog.Format(msgs.locale, "readerNotConnected", nil)
@@ -11625,13 +11585,13 @@ func (msgs Messages) ReaderPageDirection() string {
 	return Catalog.Format(msgs.locale, "readerPageDirection", nil)
 }
 
-// ReaderPageFetchFailed says "第 {page} 页没取到：{detail}"
+// ReaderPageFetchFailed says "第 {page} 页获取失败：{detail}"
 // in the language the app shows.
 func ReaderPageFetchFailed(page int, detail string) string {
 	return In(i18n.Locale()).ReaderPageFetchFailed(page, detail)
 }
 
-// ReaderPageFetchFailed says "第 {page} 页没取到：{detail}"
+// ReaderPageFetchFailed says "第 {page} 页获取失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) ReaderPageFetchFailed(page int, detail string) string {
 	return Catalog.Format(msgs.locale, "readerPageFetchFailed", map[string]any{"page": page, "detail": detail})
@@ -11657,11 +11617,11 @@ func (msgs Messages) ReaderPageFirstHalf(page int) string {
 	return Catalog.Format(msgs.locale, "readerPageFirstHalf", map[string]any{"page": page})
 }
 
-// ReaderPageLoadFailed says "这一页载入失败"
+// ReaderPageLoadFailed says "此页载入失败"
 // in the language the app shows.
 func ReaderPageLoadFailed() string { return In(i18n.Locale()).ReaderPageLoadFailed() }
 
-// ReaderPageLoadFailed says "这一页载入失败"
+// ReaderPageLoadFailed says "此页载入失败"
 // in the language of msgs.
 func (msgs Messages) ReaderPageLoadFailed() string {
 	return Catalog.Format(msgs.locale, "readerPageLoadFailed", nil)
@@ -11677,11 +11637,11 @@ func (msgs Messages) ReaderPageProcessing() string {
 	return Catalog.Format(msgs.locale, "readerPageProcessing", nil)
 }
 
-// ReaderPageSaved says "这一页已保存"
+// ReaderPageSaved says "已保存此页"
 // in the language the app shows.
 func ReaderPageSaved() string { return In(i18n.Locale()).ReaderPageSaved() }
 
-// ReaderPageSaved says "这一页已保存"
+// ReaderPageSaved says "已保存此页"
 // in the language of msgs.
 func (msgs Messages) ReaderPageSaved() string {
 	return Catalog.Format(msgs.locale, "readerPageSaved", nil)
@@ -11769,13 +11729,13 @@ func (msgs Messages) ReaderPreviousChapter() string {
 	return Catalog.Format(msgs.locale, "readerPreviousChapter", nil)
 }
 
-// ReaderProgressSaveFailed says "进度没存上：{detail}"
+// ReaderProgressSaveFailed says "进度保存失败：{detail}"
 // in the language the app shows.
 func ReaderProgressSaveFailed(detail string) string {
 	return In(i18n.Locale()).ReaderProgressSaveFailed(detail)
 }
 
-// ReaderProgressSaveFailed says "进度没存上：{detail}"
+// ReaderProgressSaveFailed says "进度保存失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) ReaderProgressSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "readerProgressSaveFailed", map[string]any{"detail": detail})
@@ -11935,11 +11895,11 @@ func (msgs Messages) ReaderSaveName(title string, chapter string, page int) stri
 	return Catalog.Format(msgs.locale, "readerSaveName", map[string]any{"title": title, "chapter": chapter, "page": page})
 }
 
-// ReaderSavePage says "保存这一页"
+// ReaderSavePage says "保存此页"
 // in the language the app shows.
 func ReaderSavePage() string { return In(i18n.Locale()).ReaderSavePage() }
 
-// ReaderSavePage says "保存这一页"
+// ReaderSavePage says "保存此页"
 // in the language of msgs.
 func (msgs Messages) ReaderSavePage() string {
 	return Catalog.Format(msgs.locale, "readerSavePage", nil)
@@ -11965,11 +11925,11 @@ func (msgs Messages) ReaderSaveSpread() string {
 	return Catalog.Format(msgs.locale, "readerSaveSpread", nil)
 }
 
-// ReaderSaveWriteFailed says "没能保存第 {page} 页，请检查文件是否可写"
+// ReaderSaveWriteFailed says "无法保存第 {page} 页，请检查文件是否可写"
 // in the language the app shows.
 func ReaderSaveWriteFailed(page int) string { return In(i18n.Locale()).ReaderSaveWriteFailed(page) }
 
-// ReaderSaveWriteFailed says "没能保存第 {page} 页，请检查文件是否可写"
+// ReaderSaveWriteFailed says "无法保存第 {page} 页，请检查文件是否可写"
 // in the language of msgs.
 func (msgs Messages) ReaderSaveWriteFailed(page int) string {
 	return Catalog.Format(msgs.locale, "readerSaveWriteFailed", map[string]any{"page": page})
@@ -11985,11 +11945,11 @@ func (msgs Messages) ReaderSeamlessHint() string {
 	return Catalog.Format(msgs.locale, "readerSeamlessHint", nil)
 }
 
-// ReaderServerUnconfirmed says "服务端没有确认"
+// ReaderServerUnconfirmed says "服务端未确认"
 // in the language the app shows.
 func ReaderServerUnconfirmed() string { return In(i18n.Locale()).ReaderServerUnconfirmed() }
 
-// ReaderServerUnconfirmed says "服务端没有确认"
+// ReaderServerUnconfirmed says "服务端未确认"
 // in the language of msgs.
 func (msgs Messages) ReaderServerUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "readerServerUnconfirmed", nil)
@@ -12025,11 +11985,11 @@ func (msgs Messages) ReaderStatusAtPage(page int) string {
 	return Catalog.Format(msgs.locale, "readerStatusAtPage", map[string]any{"page": page})
 }
 
-// ReaderStatusLocalMissing says "没存本机"
+// ReaderStatusLocalMissing says "未存到本机"
 // in the language the app shows.
 func ReaderStatusLocalMissing() string { return In(i18n.Locale()).ReaderStatusLocalMissing() }
 
-// ReaderStatusLocalMissing says "没存本机"
+// ReaderStatusLocalMissing says "未存到本机"
 // in the language of msgs.
 func (msgs Messages) ReaderStatusLocalMissing() string {
 	return Catalog.Format(msgs.locale, "readerStatusLocalMissing", nil)
@@ -12145,11 +12105,11 @@ func (msgs Messages) ReaderTapZones() string {
 	return Catalog.Format(msgs.locale, "readerTapZones", nil)
 }
 
-// ReaderThisDeviceOnly says "只对这台电脑生效"
+// ReaderThisDeviceOnly says "仅限这台电脑"
 // in the language the app shows.
 func ReaderThisDeviceOnly() string { return In(i18n.Locale()).ReaderThisDeviceOnly() }
 
-// ReaderThisDeviceOnly says "只对这台电脑生效"
+// ReaderThisDeviceOnly says "仅限这台电脑"
 // in the language of msgs.
 func (msgs Messages) ReaderThisDeviceOnly() string {
 	return Catalog.Format(msgs.locale, "readerThisDeviceOnly", nil)
@@ -12249,25 +12209,25 @@ func (msgs Messages) SettingsAboutUpdateCurrent() string {
 	return Catalog.Format(msgs.locale, "settingsAboutUpdateCurrent", nil)
 }
 
-// SettingsAboutUpdateError says "没查到：{detail}"
+// SettingsAboutUpdateError says "检查更新失败：{detail}"
 // in the language the app shows.
 func SettingsAboutUpdateError(detail string) string {
 	return In(i18n.Locale()).SettingsAboutUpdateError(detail)
 }
 
-// SettingsAboutUpdateError says "没查到：{detail}"
+// SettingsAboutUpdateError says "检查更新失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsAboutUpdateError(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsAboutUpdateError", map[string]any{"detail": detail})
 }
 
-// SettingsAboutUpdateUnpublished says "还没有发布过正式版本"
+// SettingsAboutUpdateUnpublished says "尚未发布正式版本"
 // in the language the app shows.
 func SettingsAboutUpdateUnpublished() string {
 	return In(i18n.Locale()).SettingsAboutUpdateUnpublished()
 }
 
-// SettingsAboutUpdateUnpublished says "还没有发布过正式版本"
+// SettingsAboutUpdateUnpublished says "尚未发布正式版本"
 // in the language of msgs.
 func (msgs Messages) SettingsAboutUpdateUnpublished() string {
 	return Catalog.Format(msgs.locale, "settingsAboutUpdateUnpublished", nil)
@@ -13005,11 +12965,11 @@ func (msgs Messages) SettingsBackupPathInvalid() string {
 	return Catalog.Format(msgs.locale, "settingsBackupPathInvalid", nil)
 }
 
-// SettingsBackupPathWriteFailed says "这个位置写不进去，换个文件夹试试"
+// SettingsBackupPathWriteFailed says "无法写入此位置，请换一个文件夹"
 // in the language the app shows.
 func SettingsBackupPathWriteFailed() string { return In(i18n.Locale()).SettingsBackupPathWriteFailed() }
 
-// SettingsBackupPathWriteFailed says "这个位置写不进去，换个文件夹试试"
+// SettingsBackupPathWriteFailed says "无法写入此位置，请换一个文件夹"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupPathWriteFailed() string {
 	return Catalog.Format(msgs.locale, "settingsBackupPathWriteFailed", nil)
@@ -13065,11 +13025,11 @@ func (msgs Messages) SettingsBackupTime() string {
 	return Catalog.Format(msgs.locale, "settingsBackupTime", nil)
 }
 
-// SettingsBackupTimeError says "时间要写成 03:00 这样"
+// SettingsBackupTimeError says "时间格式应为 03:00"
 // in the language the app shows.
 func SettingsBackupTimeError() string { return In(i18n.Locale()).SettingsBackupTimeError() }
 
-// SettingsBackupTimeError says "时间要写成 03:00 这样"
+// SettingsBackupTimeError says "时间格式应为 03:00"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupTimeError() string {
 	return Catalog.Format(msgs.locale, "settingsBackupTimeError", nil)
@@ -13085,13 +13045,13 @@ func (msgs Messages) SettingsBackupTimeHint() string {
 	return Catalog.Format(msgs.locale, "settingsBackupTimeHint", nil)
 }
 
-// SettingsBackupUnreadable says "备份文件没通过检查：{detail}"
+// SettingsBackupUnreadable says "备份文件未通过检查：{detail}"
 // in the language the app shows.
 func SettingsBackupUnreadable(detail string) string {
 	return In(i18n.Locale()).SettingsBackupUnreadable(detail)
 }
 
-// SettingsBackupUnreadable says "备份文件没通过检查：{detail}"
+// SettingsBackupUnreadable says "备份文件未通过检查：{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsBackupUnreadable(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsBackupUnreadable", map[string]any{"detail": detail})
@@ -13351,13 +13311,13 @@ func (msgs Messages) SettingsConversionAdvanced() string {
 	return Catalog.Format(msgs.locale, "settingsConversionAdvanced", nil)
 }
 
-// SettingsConversionDelete says "删除「{format}」这条转换"
+// SettingsConversionDelete says "删除「{format}」的转换规则"
 // in the language the app shows.
 func SettingsConversionDelete(format string) string {
 	return In(i18n.Locale()).SettingsConversionDelete(format)
 }
 
-// SettingsConversionDelete says "删除「{format}」这条转换"
+// SettingsConversionDelete says "删除「{format}」的转换规则"
 // in the language of msgs.
 func (msgs Messages) SettingsConversionDelete(format string) string {
 	return Catalog.Format(msgs.locale, "settingsConversionDelete", map[string]any{"format": format})
@@ -13409,13 +13369,13 @@ func (msgs Messages) SettingsConversionQualityDefault() string {
 	return Catalog.Format(msgs.locale, "settingsConversionQualityDefault", nil)
 }
 
-// SettingsConversionQualityError says "质量要填 1 到 100，留空用默认"
+// SettingsConversionQualityError says "质量应为 1 到 100，留空则使用默认值"
 // in the language the app shows.
 func SettingsConversionQualityError() string {
 	return In(i18n.Locale()).SettingsConversionQualityError()
 }
 
-// SettingsConversionQualityError says "质量要填 1 到 100，留空用默认"
+// SettingsConversionQualityError says "质量应为 1 到 100，留空则使用默认值"
 // in the language of msgs.
 func (msgs Messages) SettingsConversionQualityError() string {
 	return Catalog.Format(msgs.locale, "settingsConversionQualityError", nil)
@@ -13721,11 +13681,11 @@ func (msgs Messages) SettingsErrorClientVersion() string {
 	return Catalog.Format(msgs.locale, "settingsErrorClientVersion", nil)
 }
 
-// SettingsErrorCount says "{field}要填 0 或正整数"
+// SettingsErrorCount says "{field}应为 0 或正整数"
 // in the language the app shows.
 func SettingsErrorCount(field string) string { return In(i18n.Locale()).SettingsErrorCount(field) }
 
-// SettingsErrorCount says "{field}要填 0 或正整数"
+// SettingsErrorCount says "{field}应为 0 或正整数"
 // in the language of msgs.
 func (msgs Messages) SettingsErrorCount(field string) string {
 	return Catalog.Format(msgs.locale, "settingsErrorCount", map[string]any{"field": field})
@@ -14319,11 +14279,11 @@ func (msgs Messages) SettingsExtensionAdding() string {
 	return Catalog.Format(msgs.locale, "settingsExtensionAdding", nil)
 }
 
-// SettingsExtensionDuplicate says "这个扩展仓库已经添加"
+// SettingsExtensionDuplicate says "已添加此扩展仓库"
 // in the language the app shows.
 func SettingsExtensionDuplicate() string { return In(i18n.Locale()).SettingsExtensionDuplicate() }
 
-// SettingsExtensionDuplicate says "这个扩展仓库已经添加"
+// SettingsExtensionDuplicate says "已添加此扩展仓库"
 // in the language of msgs.
 func (msgs Messages) SettingsExtensionDuplicate() string {
 	return Catalog.Format(msgs.locale, "settingsExtensionDuplicate", nil)
@@ -14535,11 +14495,11 @@ func (msgs Messages) SettingsFlareAddress() string {
 	return Catalog.Format(msgs.locale, "settingsFlareAddress", nil)
 }
 
-// SettingsFlareAddressError says "地址要以 http:// 或 https:// 开头"
+// SettingsFlareAddressError says "地址应以 http:// 或 https:// 开头"
 // in the language the app shows.
 func SettingsFlareAddressError() string { return In(i18n.Locale()).SettingsFlareAddressError() }
 
-// SettingsFlareAddressError says "地址要以 http:// 或 https:// 开头"
+// SettingsFlareAddressError says "地址应以 http:// 或 https:// 开头"
 // in the language of msgs.
 func (msgs Messages) SettingsFlareAddressError() string {
 	return Catalog.Format(msgs.locale, "settingsFlareAddressError", nil)
@@ -14759,11 +14719,11 @@ func (msgs Messages) SettingsGlassPreviewAll(count int) string {
 	return Catalog.Format(msgs.locale, "settingsGlassPreviewAll", map[string]any{"count": count})
 }
 
-// SettingsGlassPreviewCaption says "面板上的字要看得清"
+// SettingsGlassPreviewCaption says "面板上的文字应清晰可读"
 // in the language the app shows.
 func SettingsGlassPreviewCaption() string { return In(i18n.Locale()).SettingsGlassPreviewCaption() }
 
-// SettingsGlassPreviewCaption says "面板上的字要看得清"
+// SettingsGlassPreviewCaption says "面板上的文字应清晰可读"
 // in the language of msgs.
 func (msgs Messages) SettingsGlassPreviewCaption() string {
 	return Catalog.Format(msgs.locale, "settingsGlassPreviewCaption", nil)
@@ -15045,11 +15005,11 @@ func (msgs Messages) SettingsKODocumentMatch() string {
 	return Catalog.Format(msgs.locale, "settingsKODocumentMatch", nil)
 }
 
-// SettingsKOFieldsRequired says "地址、用户名和密码都要填"
+// SettingsKOFieldsRequired says "请填写地址、用户名和密码"
 // in the language the app shows.
 func SettingsKOFieldsRequired() string { return In(i18n.Locale()).SettingsKOFieldsRequired() }
 
-// SettingsKOFieldsRequired says "地址、用户名和密码都要填"
+// SettingsKOFieldsRequired says "请填写地址、用户名和密码"
 // in the language of msgs.
 func (msgs Messages) SettingsKOFieldsRequired() string {
 	return Catalog.Format(msgs.locale, "settingsKOFieldsRequired", nil)
@@ -15125,11 +15085,11 @@ func (msgs Messages) SettingsKOReader() string {
 	return Catalog.Format(msgs.locale, "settingsKOReader", nil)
 }
 
-// SettingsKOServerNotConnected says "服务端没有连上"
+// SettingsKOServerNotConnected says "未连接服务端"
 // in the language the app shows.
 func SettingsKOServerNotConnected() string { return In(i18n.Locale()).SettingsKOServerNotConnected() }
 
-// SettingsKOServerNotConnected says "服务端没有连上"
+// SettingsKOServerNotConnected says "未连接服务端"
 // in the language of msgs.
 func (msgs Messages) SettingsKOServerNotConnected() string {
 	return Catalog.Format(msgs.locale, "settingsKOServerNotConnected", nil)
@@ -15185,11 +15145,11 @@ func (msgs Messages) SettingsKOTolerance() string {
 	return Catalog.Format(msgs.locale, "settingsKOTolerance", nil)
 }
 
-// SettingsKOToleranceError says "容忍度要填 0 到 1 之间的小数"
+// SettingsKOToleranceError says "容忍度应为 0 到 1 之间的小数"
 // in the language the app shows.
 func SettingsKOToleranceError() string { return In(i18n.Locale()).SettingsKOToleranceError() }
 
-// SettingsKOToleranceError says "容忍度要填 0 到 1 之间的小数"
+// SettingsKOToleranceError says "容忍度应为 0 到 1 之间的小数"
 // in the language of msgs.
 func (msgs Messages) SettingsKOToleranceError() string {
 	return Catalog.Format(msgs.locale, "settingsKOToleranceError", nil)
@@ -15355,11 +15315,11 @@ func (msgs Messages) SettingsKeyPageUp() string {
 	return Catalog.Format(msgs.locale, "settingsKeyPageUp", nil)
 }
 
-// SettingsKeyPagedTurn says "分页里翻页"
+// SettingsKeyPagedTurn says "分页模式翻页"
 // in the language the app shows.
 func SettingsKeyPagedTurn() string { return In(i18n.Locale()).SettingsKeyPagedTurn() }
 
-// SettingsKeyPagedTurn says "分页里翻页"
+// SettingsKeyPagedTurn says "分页模式翻页"
 // in the language of msgs.
 func (msgs Messages) SettingsKeyPagedTurn() string {
 	return Catalog.Format(msgs.locale, "settingsKeyPagedTurn", nil)
@@ -15395,21 +15355,21 @@ func (msgs Messages) SettingsKeySpace() string {
 	return Catalog.Format(msgs.locale, "settingsKeySpace", nil)
 }
 
-// SettingsKeyStripTurn says "长条里翻页"
+// SettingsKeyStripTurn says "长条模式翻页"
 // in the language the app shows.
 func SettingsKeyStripTurn() string { return In(i18n.Locale()).SettingsKeyStripTurn() }
 
-// SettingsKeyStripTurn says "长条里翻页"
+// SettingsKeyStripTurn says "长条模式翻页"
 // in the language of msgs.
 func (msgs Messages) SettingsKeyStripTurn() string {
 	return Catalog.Format(msgs.locale, "settingsKeyStripTurn", nil)
 }
 
-// SettingsKeyStripWidth says "长条里调宽度"
+// SettingsKeyStripWidth says "调整长条宽度"
 // in the language the app shows.
 func SettingsKeyStripWidth() string { return In(i18n.Locale()).SettingsKeyStripWidth() }
 
-// SettingsKeyStripWidth says "长条里调宽度"
+// SettingsKeyStripWidth says "调整长条宽度"
 // in the language of msgs.
 func (msgs Messages) SettingsKeyStripWidth() string {
 	return Catalog.Format(msgs.locale, "settingsKeyStripWidth", nil)
@@ -15595,23 +15555,23 @@ func (msgs Messages) SettingsMinutesUnit() string {
 	return Catalog.Format(msgs.locale, "settingsMinutesUnit", nil)
 }
 
-// SettingsMissingSources says "缺 {count, plural, other {# 个图源的扩展}}，这些漫画能恢复，装上扩展才能读："
+// SettingsMissingSources says "缺少 {count, plural, other {# 个图源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读："
 // in the language the app shows.
 func SettingsMissingSources(count int) string { return In(i18n.Locale()).SettingsMissingSources(count) }
 
-// SettingsMissingSources says "缺 {count, plural, other {# 个图源的扩展}}，这些漫画能恢复，装上扩展才能读："
+// SettingsMissingSources says "缺少 {count, plural, other {# 个图源的扩展}}，相关漫画可以恢复，安装扩展后才能阅读："
 // in the language of msgs.
 func (msgs Messages) SettingsMissingSources(count int) string {
 	return Catalog.Format(msgs.locale, "settingsMissingSources", map[string]any{"count": count})
 }
 
-// SettingsMissingTrackers says "没登录的追踪网站：{names}"
+// SettingsMissingTrackers says "未登录的追踪网站：{names}"
 // in the language the app shows.
 func SettingsMissingTrackers(names string) string {
 	return In(i18n.Locale()).SettingsMissingTrackers(names)
 }
 
-// SettingsMissingTrackers says "没登录的追踪网站：{names}"
+// SettingsMissingTrackers says "未登录的追踪网站：{names}"
 // in the language of msgs.
 func (msgs Messages) SettingsMissingTrackers(names string) string {
 	return Catalog.Format(msgs.locale, "settingsMissingTrackers", map[string]any{"names": names})
@@ -15691,11 +15651,11 @@ func (msgs Messages) SettingsNewChapterNoticeHint() string {
 	return Catalog.Format(msgs.locale, "settingsNewChapterNoticeHint", nil)
 }
 
-// SettingsNoExtensionStores says "还没添加仓库，「浏览 › 扩展」里将没有可装的扩展。"
+// SettingsNoExtensionStores says "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展。"
 // in the language the app shows.
 func SettingsNoExtensionStores() string { return In(i18n.Locale()).SettingsNoExtensionStores() }
 
-// SettingsNoExtensionStores says "还没添加仓库，「浏览 › 扩展」里将没有可装的扩展。"
+// SettingsNoExtensionStores says "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展。"
 // in the language of msgs.
 func (msgs Messages) SettingsNoExtensionStores() string {
 	return Catalog.Format(msgs.locale, "settingsNoExtensionStores", nil)
@@ -15731,11 +15691,11 @@ func (msgs Messages) SettingsOfflineChange() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineChange", nil)
 }
 
-// SettingsOfflineDaysError says "天数要填 1 以上的整数"
+// SettingsOfflineDaysError says "天数应为不小于 1 的整数"
 // in the language the app shows.
 func SettingsOfflineDaysError() string { return In(i18n.Locale()).SettingsOfflineDaysError() }
 
-// SettingsOfflineDaysError says "天数要填 1 以上的整数"
+// SettingsOfflineDaysError says "天数应为不小于 1 的整数"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineDaysError() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineDaysError", nil)
@@ -15797,11 +15757,11 @@ func (msgs Messages) SettingsOfflineLimit() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineLimit", nil)
 }
 
-// SettingsOfflineLimitError says "上限要填 1 以上的整数"
+// SettingsOfflineLimitError says "上限应为不小于 1 的整数"
 // in the language the app shows.
 func SettingsOfflineLimitError() string { return In(i18n.Locale()).SettingsOfflineLimitError() }
 
-// SettingsOfflineLimitError says "上限要填 1 以上的整数"
+// SettingsOfflineLimitError says "上限应为不小于 1 的整数"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineLimitError() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineLimitError", nil)
@@ -15827,13 +15787,13 @@ func (msgs Messages) SettingsOfflineLocation() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineLocation", nil)
 }
 
-// SettingsOfflineMoveFailed says "离线副本没搬过去：{detail}"
+// SettingsOfflineMoveFailed says "离线副本移动失败：{detail}"
 // in the language the app shows.
 func SettingsOfflineMoveFailed(detail string) string {
 	return In(i18n.Locale()).SettingsOfflineMoveFailed(detail)
 }
 
-// SettingsOfflineMoveFailed says "离线副本没搬过去：{detail}"
+// SettingsOfflineMoveFailed says "离线副本移动失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveFailed", map[string]any{"detail": detail})
@@ -15881,23 +15841,23 @@ func (msgs Messages) SettingsOfflineReading() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineReading", nil)
 }
 
-// SettingsOfflineSaveInProgress says "还有章节正在存到本机，存完再改位置"
+// SettingsOfflineSaveInProgress says "有章节正在存到本机，完成后再更改位置"
 // in the language the app shows.
 func SettingsOfflineSaveInProgress() string { return In(i18n.Locale()).SettingsOfflineSaveInProgress() }
 
-// SettingsOfflineSaveInProgress says "还有章节正在存到本机，存完再改位置"
+// SettingsOfflineSaveInProgress says "有章节正在存到本机，完成后再更改位置"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineSaveInProgress() string {
 	return Catalog.Format(msgs.locale, "settingsOfflineSaveInProgress", nil)
 }
 
-// SettingsOfflineStored says "本机存了 {count, plural, other {# 话}} · {size}"
+// SettingsOfflineStored says "本机已存 {count, plural, other {# 话}} · {size}"
 // in the language the app shows.
 func SettingsOfflineStored(count int, size string) string {
 	return In(i18n.Locale()).SettingsOfflineStored(count, size)
 }
 
-// SettingsOfflineStored says "本机存了 {count, plural, other {# 话}} · {size}"
+// SettingsOfflineStored says "本机已存 {count, plural, other {# 话}} · {size}"
 // in the language of msgs.
 func (msgs Messages) SettingsOfflineStored(count int, size string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineStored", map[string]any{"count": count, "size": size})
@@ -15935,11 +15895,11 @@ func (msgs Messages) SettingsPageGap() string {
 	return Catalog.Format(msgs.locale, "settingsPageGap", nil)
 }
 
-// SettingsPerDevice says "只对这台电脑生效"
+// SettingsPerDevice says "仅限这台电脑"
 // in the language the app shows.
 func SettingsPerDevice() string { return In(i18n.Locale()).SettingsPerDevice() }
 
-// SettingsPerDevice says "只对这台电脑生效"
+// SettingsPerDevice says "仅限这台电脑"
 // in the language of msgs.
 func (msgs Messages) SettingsPerDevice() string {
 	return Catalog.Format(msgs.locale, "settingsPerDevice", nil)
@@ -16253,11 +16213,11 @@ func (msgs Messages) SettingsRestoreContinueHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreContinueHint", nil)
 }
 
-// SettingsRestoreFailedKeep says "恢复失败，书库里已恢复的部分保留着"
+// SettingsRestoreFailedKeep says "恢复失败，已恢复的部分保留在书库中"
 // in the language the app shows.
 func SettingsRestoreFailedKeep() string { return In(i18n.Locale()).SettingsRestoreFailedKeep() }
 
-// SettingsRestoreFailedKeep says "恢复失败，书库里已恢复的部分保留着"
+// SettingsRestoreFailedKeep says "恢复失败，已恢复的部分保留在书库中"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreFailedKeep() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreFailedKeep", nil)
@@ -16283,23 +16243,23 @@ func (msgs Messages) SettingsRestoreMergeHint() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreMergeHint", nil)
 }
 
-// SettingsRestoreMoved says "备份文件打不开了，可能被移走"
+// SettingsRestoreMoved says "无法打开备份文件，可能已被移动"
 // in the language the app shows.
 func SettingsRestoreMoved() string { return In(i18n.Locale()).SettingsRestoreMoved() }
 
-// SettingsRestoreMoved says "备份文件打不开了，可能被移走"
+// SettingsRestoreMoved says "无法打开备份文件，可能已被移动"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreMoved() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreMoved", nil)
 }
 
-// SettingsRestoreNotStarted says "恢复没开始：{detail}"
+// SettingsRestoreNotStarted says "恢复未能开始：{detail}"
 // in the language the app shows.
 func SettingsRestoreNotStarted(detail string) string {
 	return In(i18n.Locale()).SettingsRestoreNotStarted(detail)
 }
 
-// SettingsRestoreNotStarted says "恢复没开始：{detail}"
+// SettingsRestoreNotStarted says "恢复未能开始：{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreNotStarted(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsRestoreNotStarted", map[string]any{"detail": detail})
@@ -16351,13 +16311,13 @@ func (msgs Messages) SettingsRestorePreparing() string {
 	return Catalog.Format(msgs.locale, "settingsRestorePreparing", nil)
 }
 
-// SettingsRestoreProgressFailed says "读不到恢复进度：{detail}（服务端那边可能还在恢复）"
+// SettingsRestoreProgressFailed says "无法读取恢复进度：{detail}（服务端可能仍在恢复）"
 // in the language the app shows.
 func SettingsRestoreProgressFailed(detail string) string {
 	return In(i18n.Locale()).SettingsRestoreProgressFailed(detail)
 }
 
-// SettingsRestoreProgressFailed says "读不到恢复进度：{detail}（服务端那边可能还在恢复）"
+// SettingsRestoreProgressFailed says "无法读取恢复进度：{detail}（服务端可能仍在恢复）"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreProgressFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsRestoreProgressFailed", map[string]any{"detail": detail})
@@ -16495,11 +16455,11 @@ func (msgs Messages) SettingsRestoreTracking() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreTracking", nil)
 }
 
-// SettingsRestoreUnopenable says "这个文件打不开"
+// SettingsRestoreUnopenable says "无法打开此文件"
 // in the language the app shows.
 func SettingsRestoreUnopenable() string { return In(i18n.Locale()).SettingsRestoreUnopenable() }
 
-// SettingsRestoreUnopenable says "这个文件打不开"
+// SettingsRestoreUnopenable says "无法打开此文件"
 // in the language of msgs.
 func (msgs Messages) SettingsRestoreUnopenable() string {
 	return Catalog.Format(msgs.locale, "settingsRestoreUnopenable", nil)
@@ -16675,11 +16635,11 @@ func (msgs Messages) SettingsServerLogin() string {
 	return Catalog.Format(msgs.locale, "settingsServerLogin", nil)
 }
 
-// SettingsServerNoAuth says "无需登录：这台服务端不要账号密码"
+// SettingsServerNoAuth says "无需登录"
 // in the language the app shows.
 func SettingsServerNoAuth() string { return In(i18n.Locale()).SettingsServerNoAuth() }
 
-// SettingsServerNoAuth says "无需登录：这台服务端不要账号密码"
+// SettingsServerNoAuth says "无需登录"
 // in the language of msgs.
 func (msgs Messages) SettingsServerNoAuth() string {
 	return Catalog.Format(msgs.locale, "settingsServerNoAuth", nil)
@@ -16727,11 +16687,11 @@ func (msgs Messages) SettingsServerVersion() string {
 	return Catalog.Format(msgs.locale, "settingsServerVersion", nil)
 }
 
-// SettingsServerVersionUnknown says "（认不出版本号，可能不兼容）"
+// SettingsServerVersionUnknown says "（无法识别版本号，可能不兼容）"
 // in the language the app shows.
 func SettingsServerVersionUnknown() string { return In(i18n.Locale()).SettingsServerVersionUnknown() }
 
-// SettingsServerVersionUnknown says "（认不出版本号，可能不兼容）"
+// SettingsServerVersionUnknown says "（无法识别版本号，可能不兼容）"
 // in the language of msgs.
 func (msgs Messages) SettingsServerVersionUnknown() string {
 	return Catalog.Format(msgs.locale, "settingsServerVersionUnknown", nil)
@@ -16807,11 +16767,11 @@ func (msgs Messages) SettingsSkipCompleted() string {
 	return Catalog.Format(msgs.locale, "settingsSkipCompleted", nil)
 }
 
-// SettingsSkipNotStarted says "跳过还没开始读的漫画"
+// SettingsSkipNotStarted says "跳过尚未开始阅读的漫画"
 // in the language the app shows.
 func SettingsSkipNotStarted() string { return In(i18n.Locale()).SettingsSkipNotStarted() }
 
-// SettingsSkipNotStarted says "跳过还没开始读的漫画"
+// SettingsSkipNotStarted says "跳过尚未开始阅读的漫画"
 // in the language of msgs.
 func (msgs Messages) SettingsSkipNotStarted() string {
 	return Catalog.Format(msgs.locale, "settingsSkipNotStarted", nil)
@@ -16887,13 +16847,13 @@ func (msgs Messages) SettingsStartAtLogin() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLogin", nil)
 }
 
-// SettingsStartAtLoginFailed says "开机启动没设上：{detail}"
+// SettingsStartAtLoginFailed says "开机启动设置失败：{detail}"
 // in the language the app shows.
 func SettingsStartAtLoginFailed(detail string) string {
 	return In(i18n.Locale()).SettingsStartAtLoginFailed(detail)
 }
 
-// SettingsStartAtLoginFailed says "开机启动没设上：{detail}"
+// SettingsStartAtLoginFailed says "开机启动设置失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsStartAtLoginFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginFailed", map[string]any{"detail": detail})
@@ -16979,11 +16939,11 @@ func (msgs Messages) SettingsSyncChapters() string {
 	return Catalog.Format(msgs.locale, "settingsSyncChapters", nil)
 }
 
-// SettingsSyncDisabled says "同步没有开启"
+// SettingsSyncDisabled says "同步未开启"
 // in the language the app shows.
 func SettingsSyncDisabled() string { return In(i18n.Locale()).SettingsSyncDisabled() }
 
-// SettingsSyncDisabled says "同步没有开启"
+// SettingsSyncDisabled says "同步未开启"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncDisabled() string {
 	return Catalog.Format(msgs.locale, "settingsSyncDisabled", nil)
@@ -17063,21 +17023,21 @@ func (msgs Messages) SettingsSyncMerging() string {
 	return Catalog.Format(msgs.locale, "settingsSyncMerging", nil)
 }
 
-// SettingsSyncNever says "还没同步过"
+// SettingsSyncNever says "尚未同步"
 // in the language the app shows.
 func SettingsSyncNever() string { return In(i18n.Locale()).SettingsSyncNever() }
 
-// SettingsSyncNever says "还没同步过"
+// SettingsSyncNever says "尚未同步"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncNever() string {
 	return Catalog.Format(msgs.locale, "settingsSyncNever", nil)
 }
 
-// SettingsSyncNotEnabled says "服务端说同步没有开启"
+// SettingsSyncNotEnabled says "服务端未开启同步"
 // in the language the app shows.
 func SettingsSyncNotEnabled() string { return In(i18n.Locale()).SettingsSyncNotEnabled() }
 
-// SettingsSyncNotEnabled says "服务端说同步没有开启"
+// SettingsSyncNotEnabled says "服务端未开启同步"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncNotEnabled() string {
 	return Catalog.Format(msgs.locale, "settingsSyncNotEnabled", nil)
@@ -17133,13 +17093,13 @@ func (msgs Messages) SettingsSyncStarting() string {
 	return Catalog.Format(msgs.locale, "settingsSyncStarting", nil)
 }
 
-// SettingsSyncStartingFailed says "没能开始同步：{detail}"
+// SettingsSyncStartingFailed says "无法开始同步：{detail}"
 // in the language the app shows.
 func SettingsSyncStartingFailed(detail string) string {
 	return In(i18n.Locale()).SettingsSyncStartingFailed(detail)
 }
 
-// SettingsSyncStartingFailed says "没能开始同步：{detail}"
+// SettingsSyncStartingFailed says "无法开始同步：{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsSyncStartingFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsSyncStartingFailed", map[string]any{"detail": detail})
@@ -17345,31 +17305,31 @@ func (msgs Messages) SettingsTitle() string {
 	return Catalog.Format(msgs.locale, "settingsTitle", nil)
 }
 
-// SettingsTodoBadge says "还没做"
+// SettingsTodoBadge says "尚未支持"
 // in the language the app shows.
 func SettingsTodoBadge() string { return In(i18n.Locale()).SettingsTodoBadge() }
 
-// SettingsTodoBadge says "还没做"
+// SettingsTodoBadge says "尚未支持"
 // in the language of msgs.
 func (msgs Messages) SettingsTodoBadge() string {
 	return Catalog.Format(msgs.locale, "settingsTodoBadge", nil)
 }
 
-// SettingsTodoSection says "之后放在这里"
+// SettingsTodoSection says "计划中"
 // in the language the app shows.
 func SettingsTodoSection() string { return In(i18n.Locale()).SettingsTodoSection() }
 
-// SettingsTodoSection says "之后放在这里"
+// SettingsTodoSection says "计划中"
 // in the language of msgs.
 func (msgs Messages) SettingsTodoSection() string {
 	return Catalog.Format(msgs.locale, "settingsTodoSection", nil)
 }
 
-// SettingsTodoTail says "还没做，之后补上"
+// SettingsTodoTail says "尚未支持"
 // in the language the app shows.
 func SettingsTodoTail() string { return In(i18n.Locale()).SettingsTodoTail() }
 
-// SettingsTodoTail says "还没做，之后补上"
+// SettingsTodoTail says "尚未支持"
 // in the language of msgs.
 func (msgs Messages) SettingsTodoTail() string {
 	return Catalog.Format(msgs.locale, "settingsTodoTail", nil)
@@ -17405,13 +17365,13 @@ func (msgs Messages) SettingsTrackingHint() string {
 	return Catalog.Format(msgs.locale, "settingsTrackingHint", nil)
 }
 
-// SettingsTrackingLoadError says "读不到追踪服务：{detail}"
+// SettingsTrackingLoadError says "无法读取追踪服务：{detail}"
 // in the language the app shows.
 func SettingsTrackingLoadError(detail string) string {
 	return In(i18n.Locale()).SettingsTrackingLoadError(detail)
 }
 
-// SettingsTrackingLoadError says "读不到追踪服务：{detail}"
+// SettingsTrackingLoadError says "无法读取追踪服务：{detail}"
 // in the language of msgs.
 func (msgs Messages) SettingsTrackingLoadError(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsTrackingLoadError", map[string]any{"detail": detail})
@@ -17625,11 +17585,11 @@ func (msgs Messages) ThemeSwitchLight() string {
 	return Catalog.Format(msgs.locale, "themeSwitchLight", nil)
 }
 
-// ThemeSystemOverride says "{action}（只在这次运行，设置仍是跟随系统）"
+// ThemeSystemOverride says "{action}（仅本次运行，设置仍为跟随系统）"
 // in the language the app shows.
 func ThemeSystemOverride(action string) string { return In(i18n.Locale()).ThemeSystemOverride(action) }
 
-// ThemeSystemOverride says "{action}（只在这次运行，设置仍是跟随系统）"
+// ThemeSystemOverride says "{action}（仅本次运行，设置仍为跟随系统）"
 // in the language of msgs.
 func (msgs Messages) ThemeSystemOverride(action string) string {
 	return Catalog.Format(msgs.locale, "themeSystemOverride", map[string]any{"action": action})
@@ -17645,13 +17605,13 @@ func (msgs Messages) TrackingAlsoOn(services string) string {
 	return Catalog.Format(msgs.locale, "trackingAlsoOn", map[string]any{"services": services})
 }
 
-// TrackingAutoSyncError says "自动同步没完成：{detail}"
+// TrackingAutoSyncError says "自动同步未完成：{detail}"
 // in the language the app shows.
 func TrackingAutoSyncError(detail string) string {
 	return In(i18n.Locale()).TrackingAutoSyncError(detail)
 }
 
-// TrackingAutoSyncError says "自动同步没完成：{detail}"
+// TrackingAutoSyncError says "自动同步未完成：{detail}"
 // in the language of msgs.
 func (msgs Messages) TrackingAutoSyncError(detail string) string {
 	return Catalog.Format(msgs.locale, "trackingAutoSyncError", map[string]any{"detail": detail})
@@ -17733,23 +17693,23 @@ func (msgs Messages) TrackingBgmEntryAction(action string) string {
 	return Catalog.Format(msgs.locale, "trackingBgmEntryAction", map[string]any{"action": action})
 }
 
-// TrackingBgmLoadError says "公开评分没载入：{detail}"
+// TrackingBgmLoadError says "公开评分载入失败：{detail}"
 // in the language the app shows.
 func TrackingBgmLoadError(detail string) string {
 	return In(i18n.Locale()).TrackingBgmLoadError(detail)
 }
 
-// TrackingBgmLoadError says "公开评分没载入：{detail}"
+// TrackingBgmLoadError says "公开评分载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) TrackingBgmLoadError(detail string) string {
 	return Catalog.Format(msgs.locale, "trackingBgmLoadError", map[string]any{"detail": detail})
 }
 
-// TrackingBgmOnlyRatings says "只改这里显示的评分，不动追踪记录"
+// TrackingBgmOnlyRatings says "仅更换此处显示的评分，不影响追踪记录"
 // in the language the app shows.
 func TrackingBgmOnlyRatings() string { return In(i18n.Locale()).TrackingBgmOnlyRatings() }
 
-// TrackingBgmOnlyRatings says "只改这里显示的评分，不动追踪记录"
+// TrackingBgmOnlyRatings says "仅更换此处显示的评分，不影响追踪记录"
 // in the language of msgs.
 func (msgs Messages) TrackingBgmOnlyRatings() string {
 	return Catalog.Format(msgs.locale, "trackingBgmOnlyRatings", nil)
@@ -17765,13 +17725,13 @@ func (msgs Messages) TrackingBgmRead() string {
 	return Catalog.Format(msgs.locale, "trackingBgmRead", nil)
 }
 
-// TrackingBgmSearchError says "公开条目没搜到：{detail}"
+// TrackingBgmSearchError says "公开条目搜索失败：{detail}"
 // in the language the app shows.
 func TrackingBgmSearchError(detail string) string {
 	return In(i18n.Locale()).TrackingBgmSearchError(detail)
 }
 
-// TrackingBgmSearchError says "公开条目没搜到：{detail}"
+// TrackingBgmSearchError says "公开条目搜索失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) TrackingBgmSearchError(detail string) string {
 	return Catalog.Format(msgs.locale, "trackingBgmSearchError", map[string]any{"detail": detail})
@@ -17787,11 +17747,11 @@ func (msgs Messages) TrackingCannotDelete() string {
 	return Catalog.Format(msgs.locale, "trackingCannotDelete", nil)
 }
 
-// TrackingCertifyAndLink says "就是这部，绑定追踪"
+// TrackingCertifyAndLink says "确认是这部，绑定追踪"
 // in the language the app shows.
 func TrackingCertifyAndLink() string { return In(i18n.Locale()).TrackingCertifyAndLink() }
 
-// TrackingCertifyAndLink says "就是这部，绑定追踪"
+// TrackingCertifyAndLink says "确认是这部，绑定追踪"
 // in the language of msgs.
 func (msgs Messages) TrackingCertifyAndLink() string {
 	return Catalog.Format(msgs.locale, "trackingCertifyAndLink", nil)
@@ -17859,13 +17819,13 @@ func (msgs Messages) TrackingConfirmAndBind() string {
 	return Catalog.Format(msgs.locale, "trackingConfirmAndBind", nil)
 }
 
-// TrackingConfirmUnbind says "解除和 {service} 的绑定？"
+// TrackingConfirmUnbind says "解除与 {service} 的绑定？"
 // in the language the app shows.
 func TrackingConfirmUnbind(service string) string {
 	return In(i18n.Locale()).TrackingConfirmUnbind(service)
 }
 
-// TrackingConfirmUnbind says "解除和 {service} 的绑定？"
+// TrackingConfirmUnbind says "解除与 {service} 的绑定？"
 // in the language of msgs.
 func (msgs Messages) TrackingConfirmUnbind(service string) string {
 	return Catalog.Format(msgs.locale, "trackingConfirmUnbind", map[string]any{"service": service})
@@ -17987,13 +17947,13 @@ func (msgs Messages) TrackingDistribution() string {
 	return Catalog.Format(msgs.locale, "trackingDistribution", nil)
 }
 
-// TrackingDistributionMine says "Bangumi 站内评分分布，你打了 {score, number} 分"
+// TrackingDistributionMine says "Bangumi 站内评分分布，你的评分为 {score, number} 分"
 // in the language the app shows.
 func TrackingDistributionMine(score int) string {
 	return In(i18n.Locale()).TrackingDistributionMine(score)
 }
 
-// TrackingDistributionMine says "Bangumi 站内评分分布，你打了 {score, number} 分"
+// TrackingDistributionMine says "Bangumi 站内评分分布，你的评分为 {score, number} 分"
 // in the language of msgs.
 func (msgs Messages) TrackingDistributionMine(score int) string {
 	return Catalog.Format(msgs.locale, "trackingDistributionMine", map[string]any{"score": score})
@@ -18391,11 +18351,11 @@ func (msgs Messages) TrackingErrorUpdateUnconfirmed() string {
 	return Catalog.Format(msgs.locale, "trackingErrorUpdateUnconfirmed", nil)
 }
 
-// TrackingExpired says "登录已过期，去网页版重新登录"
+// TrackingExpired says "登录已过期，请在网页版重新登录"
 // in the language the app shows.
 func TrackingExpired() string { return In(i18n.Locale()).TrackingExpired() }
 
-// TrackingExpired says "登录已过期，去网页版重新登录"
+// TrackingExpired says "登录已过期，请在网页版重新登录"
 // in the language of msgs.
 func (msgs Messages) TrackingExpired() string {
 	return Catalog.Format(msgs.locale, "trackingExpired", nil)
@@ -18451,11 +18411,11 @@ func (msgs Messages) TrackingManualSearch() string {
 	return Catalog.Format(msgs.locale, "trackingManualSearch", nil)
 }
 
-// TrackingMatchNotFound says "没找到对应条目"
+// TrackingMatchNotFound says "未找到对应条目"
 // in the language the app shows.
 func TrackingMatchNotFound() string { return In(i18n.Locale()).TrackingMatchNotFound() }
 
-// TrackingMatchNotFound says "没找到对应条目"
+// TrackingMatchNotFound says "未找到对应条目"
 // in the language of msgs.
 func (msgs Messages) TrackingMatchNotFound() string {
 	return Catalog.Format(msgs.locale, "trackingMatchNotFound", nil)
@@ -18501,31 +18461,31 @@ func (msgs Messages) TrackingMyScore() string {
 	return Catalog.Format(msgs.locale, "trackingMyScore", nil)
 }
 
-// TrackingNotLinked says "还没绑定"
+// TrackingNotLinked says "未绑定"
 // in the language the app shows.
 func TrackingNotLinked() string { return In(i18n.Locale()).TrackingNotLinked() }
 
-// TrackingNotLinked says "还没绑定"
+// TrackingNotLinked says "未绑定"
 // in the language of msgs.
 func (msgs Messages) TrackingNotLinked() string {
 	return Catalog.Format(msgs.locale, "trackingNotLinked", nil)
 }
 
-// TrackingNotSignedIn says "还没登录追踪网站"
+// TrackingNotSignedIn says "未登录追踪网站"
 // in the language the app shows.
 func TrackingNotSignedIn() string { return In(i18n.Locale()).TrackingNotSignedIn() }
 
-// TrackingNotSignedIn says "还没登录追踪网站"
+// TrackingNotSignedIn says "未登录追踪网站"
 // in the language of msgs.
 func (msgs Messages) TrackingNotSignedIn() string {
 	return Catalog.Format(msgs.locale, "trackingNotSignedIn", nil)
 }
 
-// TrackingNotSignedInAria says "还没登录追踪网站，去设置 › 追踪"
+// TrackingNotSignedInAria says "未登录追踪网站，前往「设置 › 追踪」"
 // in the language the app shows.
 func TrackingNotSignedInAria() string { return In(i18n.Locale()).TrackingNotSignedInAria() }
 
-// TrackingNotSignedInAria says "还没登录追踪网站，去设置 › 追踪"
+// TrackingNotSignedInAria says "未登录追踪网站，前往「设置 › 追踪」"
 // in the language of msgs.
 func (msgs Messages) TrackingNotSignedInAria() string {
 	return Catalog.Format(msgs.locale, "trackingNotSignedInAria", nil)
@@ -18571,11 +18531,11 @@ func (msgs Messages) TrackingOpenIn(service string) string {
 	return Catalog.Format(msgs.locale, "trackingOpenIn", map[string]any{"service": service})
 }
 
-// TrackingPickBgm says "换一个 Bangumi 条目"
+// TrackingPickBgm says "更换 Bangumi 条目"
 // in the language the app shows.
 func TrackingPickBgm() string { return In(i18n.Locale()).TrackingPickBgm() }
 
-// TrackingPickBgm says "换一个 Bangumi 条目"
+// TrackingPickBgm says "更换 Bangumi 条目"
 // in the language of msgs.
 func (msgs Messages) TrackingPickBgm() string {
 	return Catalog.Format(msgs.locale, "trackingPickBgm", nil)
@@ -18601,11 +18561,11 @@ func (msgs Messages) TrackingPrivate() string {
 	return Catalog.Format(msgs.locale, "trackingPrivate", nil)
 }
 
-// TrackingPrivateHint says "不公开（只有自己能看到）"
+// TrackingPrivateHint says "不公开（仅自己可见）"
 // in the language the app shows.
 func TrackingPrivateHint() string { return In(i18n.Locale()).TrackingPrivateHint() }
 
-// TrackingPrivateHint says "不公开（只有自己能看到）"
+// TrackingPrivateHint says "不公开（仅自己可见）"
 // in the language of msgs.
 func (msgs Messages) TrackingPrivateHint() string {
 	return Catalog.Format(msgs.locale, "trackingPrivateHint", nil)
@@ -18769,11 +18729,11 @@ func (msgs Messages) TrackingReadingStatus() string {
 	return Catalog.Format(msgs.locale, "trackingReadingStatus", nil)
 }
 
-// TrackingReauth says "追踪登录已过期，请到网页版重新登录"
+// TrackingReauth says "追踪登录已过期，请在网页版重新登录"
 // in the language the app shows.
 func TrackingReauth() string { return In(i18n.Locale()).TrackingReauth() }
 
-// TrackingReauth says "追踪登录已过期，请到网页版重新登录"
+// TrackingReauth says "追踪登录已过期，请在网页版重新登录"
 // in the language of msgs.
 func (msgs Messages) TrackingReauth() string {
 	return Catalog.Format(msgs.locale, "trackingReauth", nil)
@@ -18789,13 +18749,13 @@ func (msgs Messages) TrackingRecordFor(service string) string {
 	return Catalog.Format(msgs.locale, "trackingRecordFor", map[string]any{"service": service})
 }
 
-// TrackingRecordsLoadError says "绑定记录没载入：{detail}"
+// TrackingRecordsLoadError says "绑定记录载入失败：{detail}"
 // in the language the app shows.
 func TrackingRecordsLoadError(detail string) string {
 	return In(i18n.Locale()).TrackingRecordsLoadError(detail)
 }
 
-// TrackingRecordsLoadError says "绑定记录没载入：{detail}"
+// TrackingRecordsLoadError says "绑定记录载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) TrackingRecordsLoadError(detail string) string {
 	return Catalog.Format(msgs.locale, "trackingRecordsLoadError", map[string]any{"detail": detail})
@@ -18821,21 +18781,21 @@ func (msgs Messages) TrackingSearchAndLink() string {
 	return Catalog.Format(msgs.locale, "trackingSearchAndLink", nil)
 }
 
-// TrackingSearchEmpty says "没有结果，换个关键词试试"
+// TrackingSearchEmpty says "没有结果，请换个关键词"
 // in the language the app shows.
 func TrackingSearchEmpty() string { return In(i18n.Locale()).TrackingSearchEmpty() }
 
-// TrackingSearchEmpty says "没有结果，换个关键词试试"
+// TrackingSearchEmpty says "没有结果，请换个关键词"
 // in the language of msgs.
 func (msgs Messages) TrackingSearchEmpty() string {
 	return Catalog.Format(msgs.locale, "trackingSearchEmpty", nil)
 }
 
-// TrackingSearchError says "没搜到追踪条目：{detail}"
+// TrackingSearchError says "追踪条目搜索失败：{detail}"
 // in the language the app shows.
 func TrackingSearchError(detail string) string { return In(i18n.Locale()).TrackingSearchError(detail) }
 
-// TrackingSearchError says "没搜到追踪条目：{detail}"
+// TrackingSearchError says "追踪条目搜索失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) TrackingSearchError(detail string) string {
 	return Catalog.Format(msgs.locale, "trackingSearchError", map[string]any{"detail": detail})
@@ -18891,11 +18851,11 @@ func (msgs Messages) TrackingServiceSeparator() string {
 	return Catalog.Format(msgs.locale, "trackingServiceSeparator", nil)
 }
 
-// TrackingSignInOnWeb says "请先到网页版登录追踪网站"
+// TrackingSignInOnWeb says "请先在网页版登录追踪网站"
 // in the language the app shows.
 func TrackingSignInOnWeb() string { return In(i18n.Locale()).TrackingSignInOnWeb() }
 
-// TrackingSignInOnWeb says "请先到网页版登录追踪网站"
+// TrackingSignInOnWeb says "请先在网页版登录追踪网站"
 // in the language of msgs.
 func (msgs Messages) TrackingSignInOnWeb() string {
 	return Catalog.Format(msgs.locale, "trackingSignInOnWeb", nil)
@@ -19001,13 +18961,13 @@ func (msgs Messages) TrackingTotal(count int) string {
 	return Catalog.Format(msgs.locale, "trackingTotal", map[string]any{"count": count})
 }
 
-// TrackingTrackersLoadError says "追踪网站没载入：{detail}"
+// TrackingTrackersLoadError says "追踪网站载入失败：{detail}"
 // in the language the app shows.
 func TrackingTrackersLoadError(detail string) string {
 	return In(i18n.Locale()).TrackingTrackersLoadError(detail)
 }
 
-// TrackingTrackersLoadError says "追踪网站没载入：{detail}"
+// TrackingTrackersLoadError says "追踪网站载入失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) TrackingTrackersLoadError(detail string) string {
 	return Catalog.Format(msgs.locale, "trackingTrackersLoadError", map[string]any{"detail": detail})
@@ -19023,13 +18983,13 @@ func (msgs Messages) TrackingUnbind() string {
 	return Catalog.Format(msgs.locale, "trackingUnbind", nil)
 }
 
-// TrackingUnbindService says "解除和 {service} 的绑定"
+// TrackingUnbindService says "解除与 {service} 的绑定"
 // in the language the app shows.
 func TrackingUnbindService(service string) string {
 	return In(i18n.Locale()).TrackingUnbindService(service)
 }
 
-// TrackingUnbindService says "解除和 {service} 的绑定"
+// TrackingUnbindService says "解除与 {service} 的绑定"
 // in the language of msgs.
 func (msgs Messages) TrackingUnbindService(service string) string {
 	return Catalog.Format(msgs.locale, "trackingUnbindService", map[string]any{"service": service})
@@ -19045,11 +19005,11 @@ func (msgs Messages) TrackingUnrated() string {
 	return Catalog.Format(msgs.locale, "trackingUnrated", nil)
 }
 
-// TrackingUseEntry says "用这个条目"
+// TrackingUseEntry says "使用此条目"
 // in the language the app shows.
 func TrackingUseEntry() string { return In(i18n.Locale()).TrackingUseEntry() }
 
-// TrackingUseEntry says "用这个条目"
+// TrackingUseEntry says "使用此条目"
 // in the language of msgs.
 func (msgs Messages) TrackingUseEntry() string {
 	return Catalog.Format(msgs.locale, "trackingUseEntry", nil)
@@ -19105,11 +19065,11 @@ func (msgs Messages) UpdatesCheck() string {
 	return Catalog.Format(msgs.locale, "updatesCheck", nil)
 }
 
-// UpdatesCheckFailed says "检查更新没开始：{detail}"
+// UpdatesCheckFailed says "检查更新未能开始：{detail}"
 // in the language the app shows.
 func UpdatesCheckFailed(detail string) string { return In(i18n.Locale()).UpdatesCheckFailed(detail) }
 
-// UpdatesCheckFailed says "检查更新没开始：{detail}"
+// UpdatesCheckFailed says "检查更新未能开始：{detail}"
 // in the language of msgs.
 func (msgs Messages) UpdatesCheckFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "updatesCheckFailed", map[string]any{"detail": detail})
@@ -19177,21 +19137,21 @@ func (msgs Messages) UpdatesDownloading(percent int) string {
 	return Catalog.Format(msgs.locale, "updatesDownloading", map[string]any{"percent": percent})
 }
 
-// UpdatesEmpty says "还没有更新"
+// UpdatesEmpty says "暂无更新"
 // in the language the app shows.
 func UpdatesEmpty() string { return In(i18n.Locale()).UpdatesEmpty() }
 
-// UpdatesEmpty says "还没有更新"
+// UpdatesEmpty says "暂无更新"
 // in the language of msgs.
 func (msgs Messages) UpdatesEmpty() string {
 	return Catalog.Format(msgs.locale, "updatesEmpty", nil)
 }
 
-// UpdatesEmptyHint says "书库里的漫画出了新章节会列在这里，按抓取的日子分组"
+// UpdatesEmptyHint says "书库漫画的新章节将按获取日期显示在这里"
 // in the language the app shows.
 func UpdatesEmptyHint() string { return In(i18n.Locale()).UpdatesEmptyHint() }
 
-// UpdatesEmptyHint says "书库里的漫画出了新章节会列在这里，按抓取的日子分组"
+// UpdatesEmptyHint says "书库漫画的新章节将按获取日期显示在这里"
 // in the language of msgs.
 func (msgs Messages) UpdatesEmptyHint() string {
 	return Catalog.Format(msgs.locale, "updatesEmptyHint", nil)
@@ -19255,13 +19215,13 @@ func (msgs Messages) UpdatesGroupUnread(count int) string {
 	return Catalog.Format(msgs.locale, "updatesGroupUnread", map[string]any{"count": count})
 }
 
-// UpdatesGroupUnreadLabel says "{title}，{chapters}，{count, number, ::group-off} 话没读，{date} {time}"
+// UpdatesGroupUnreadLabel says "{title}，{chapters}，{count, number, ::group-off} 话未读，{date} {time}"
 // in the language the app shows.
 func UpdatesGroupUnreadLabel(title string, chapters string, count int, date string, time_ string) string {
 	return In(i18n.Locale()).UpdatesGroupUnreadLabel(title, chapters, count, date, time_)
 }
 
-// UpdatesGroupUnreadLabel says "{title}，{chapters}，{count, number, ::group-off} 话没读，{date} {time}"
+// UpdatesGroupUnreadLabel says "{title}，{chapters}，{count, number, ::group-off} 话未读，{date} {time}"
 // in the language of msgs.
 func (msgs Messages) UpdatesGroupUnreadLabel(title string, chapters string, count int, date string, time_ string) string {
 	return Catalog.Format(msgs.locale, "updatesGroupUnreadLabel", map[string]any{"title": title, "chapters": chapters, "count": count, "date": date, "time": time_})
@@ -19287,23 +19247,23 @@ func (msgs Messages) UpdatesLoadFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "updatesLoadFailed", map[string]any{"detail": detail})
 }
 
-// UpdatesMarkFailed says "没标上：{detail}"
+// UpdatesMarkFailed says "标记失败：{detail}"
 // in the language the app shows.
 func UpdatesMarkFailed(detail string) string { return In(i18n.Locale()).UpdatesMarkFailed(detail) }
 
-// UpdatesMarkFailed says "没标上：{detail}"
+// UpdatesMarkFailed says "标记失败：{detail}"
 // in the language of msgs.
 func (msgs Messages) UpdatesMarkFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "updatesMarkFailed", map[string]any{"detail": detail})
 }
 
-// UpdatesMarkLabel says "把 {title} {chapter} {action}"
+// UpdatesMarkLabel says "将 {title} {chapter} {action}"
 // in the language the app shows.
 func UpdatesMarkLabel(title string, chapter string, action string) string {
 	return In(i18n.Locale()).UpdatesMarkLabel(title, chapter, action)
 }
 
-// UpdatesMarkLabel says "把 {title} {chapter} {action}"
+// UpdatesMarkLabel says "将 {title} {chapter} {action}"
 // in the language of msgs.
 func (msgs Messages) UpdatesMarkLabel(title string, chapter string, action string) string {
 	return Catalog.Format(msgs.locale, "updatesMarkLabel", map[string]any{"title": title, "chapter": chapter, "action": action})
@@ -19379,16 +19339,6 @@ func UpdatesRead() string { return In(i18n.Locale()).UpdatesRead() }
 // in the language of msgs.
 func (msgs Messages) UpdatesRead() string {
 	return Catalog.Format(msgs.locale, "updatesRead", nil)
-}
-
-// UpdatesScrollMore says "滚到底会接着载入更早的更新"
-// in the language the app shows.
-func UpdatesScrollMore() string { return In(i18n.Locale()).UpdatesScrollMore() }
-
-// UpdatesScrollMore says "滚到底会接着载入更早的更新"
-// in the language of msgs.
-func (msgs Messages) UpdatesScrollMore() string {
-	return Catalog.Format(msgs.locale, "updatesScrollMore", nil)
 }
 
 // UpdatesUnread says "未读"

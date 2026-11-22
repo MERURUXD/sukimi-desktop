@@ -127,7 +127,7 @@ func TestTagManagerRenameMergeDelete(t *testing.T) {
 	}
 	h.openSettings("书库")
 	h.until("标签一节", func() bool {
-		return h.tt.HasText("还没有自己加的标签。在作品详情页的标签行可以添加。")
+		return h.tt.HasText("暂无自建标签。可在作品详情的标签行添加。")
 	})
 }
 

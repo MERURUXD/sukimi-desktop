@@ -115,7 +115,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	t := c.Theme()
 	from := s.from
 	msg := locales.In(c.Locale())
-	hint := msg.MigrationUiSearchHint()
+	hint := ""
 	switch {
 	case from.sourceName != "" && from.total > 0:
 		hint = msg.MigrationUiSearchFromWithCount(from.sourceName, from.total)
@@ -124,7 +124,9 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	case from.total > 0:
 		hint = msg.MigrationUiSearchWithCount(from.total)
 	}
-	ui.Text(c, hint).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
+	if hint != "" {
+		ui.Text(c, hint).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
+	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 8).Margin(0, 0, 10, 0).Children(func() {
 		ui.Row(c.Key("mig-q")).Grow(1).MinWidth(0).Height(34).Padding(0, 4, 0, 14).Gap(8).Radius(17).AlignItems(ui.Center).
 			Background(fillColor(t)).Children(func() {

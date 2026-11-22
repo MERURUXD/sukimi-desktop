@@ -117,8 +117,8 @@ func TestFavoriteAwayPromptAfterLongAbsence(t *testing.T) {
 		h.fake.SetGlobalMeta(favoriteKey(id), "1700000000")
 	}
 	h.a.start() // 已记着这台服务端，启动直接连
-	h.until("离开提示", func() bool { return h.tt.HasText("离开期间 1 部特别关心更新了") })
-	h.click("离开期间 1 部特别关心更新了，去看看")
+	h.until("离开提示", func() bool { return h.tt.HasText("离开期间 1 部特别关心有更新") })
+	h.click("离开期间 1 部特别关心有更新，点击查看")
 	h.until("去特别关心", func() bool { return h.a.shelf.category == favoriteCategory && h.a.awayState.shown == 0 })
 }
 
@@ -221,9 +221,9 @@ func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 		h.tt.Frame()
 		h.click(item)
 	}
-	pick("虚构作品 1，2 话，2 话没读，今天 00:30", "特别关心")
+	pick("虚构作品 1，2 话，2 话未读，今天 00:30", "特别关心")
 	h.until("设为特别关心", func() bool { _, ok := h.fake.GlobalMeta(favoriteKey(1)); return ok })
-	pick("虚构作品 1，2 话，2 话没读，今天 00:30", "稍后再看")
+	pick("虚构作品 1，2 话，2 话未读，今天 00:30", "稍后再看")
 	h.until("加入稍后再看", func() bool { _, ok := h.fake.GlobalMeta(laterKey(1)); return ok })
 
 	hh := historyHarness(t, nil)

@@ -53,7 +53,7 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 		t.Errorf("未读完 %q", got)
 	}
 	h.tt.Click("全部")
-	h.typeInto("在历史里找", "作品 3")
+	h.typeInto("搜索历史", "作品 3")
 	h.tt.Frame()
 	if got := historyShown(h); !slices.Equal(got, []string{"m3:3001"}) {
 		t.Errorf("搜索后 %q", got)

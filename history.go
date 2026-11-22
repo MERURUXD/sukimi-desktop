@@ -295,8 +295,6 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 			if q != "" && softButton(c, locales.In(c.Locale()).CommonClearSearch()).Clicked() {
 				h.query = ""
 			}
-		case h.more:
-			ui.Text(c, locales.In(c.Locale()).HistoryMore()).FontSize(fontSmall).TextColor(faintText(t))
 		}
 	})
 }

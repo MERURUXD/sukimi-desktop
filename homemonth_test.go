@@ -103,7 +103,7 @@ func TestHomeMonthCellsAndTray(t *testing.T) {
 
 	y, m, d := time.Now().Date()
 	tomorrow := time.Date(y, m, d+1, 12, 0, 0, 0, time.Local)
-	empty := []string{dayName(tomorrow) + "，还没到"}
+	empty := []string{dayName(tomorrow) + "，未到"}
 	if home.MonthStart(time.Now()) < time.Date(y, m, d, 0, 0, 0, 0, time.Local).Unix() {
 		yesterday := time.Date(y, m, d-1, 12, 0, 0, 0, time.Local)
 		empty = append(empty, dayName(yesterday)+"，没有更新")
@@ -129,7 +129,7 @@ func TestHomeMonthCellsAndTray(t *testing.T) {
 		h.until(how+"收起", func() bool { return !h.tt.HasText(title) && !h.a.homePage.week.trayOpen() })
 	}
 	open()
-	for _, s := range []string{"3 部 · 3 话 · 2 部没读完", "没读完 · 2 部", "读完了 · 1 部",
+	for _, s := range []string{"3 部 · 3 话 · 2 部未读完", "未读完 · 2 部", "已读完 · 1 部",
 		"虚构作品 1，第 2 话", "虚构作品 3，第 2 话", "虚构作品 2，第 2 话，已读", "去更新页", "收起"} {
 		if !h.tt.HasText(s) {
 			t.Errorf("托盘里没有 %q；界面文字 %q", s, h.tt.Texts())
@@ -195,7 +195,7 @@ func TestHomeMonthRefetches(t *testing.T) {
 	h.until("读过后重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
 	h.until("读完的那部", func() bool { return h.tt.HasText(todayCell()) })
 	h.click(todayCell())
-	h.until("托盘", func() bool { return h.tt.HasText("3 部 · 3 话 · 1 部没读完") })
+	h.until("托盘", func() bool { return h.tt.HasText("3 部 · 3 话 · 1 部未读完") })
 	if got, want := h.a.homePage.week.start, home.Since(h.tt.Now(), true); got != want {
 		t.Errorf("重取的起点 %v，想要 %v", time.Unix(got, 0), time.Unix(want, 0))
 	}
@@ -229,7 +229,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 		h.a.homeStale()
 	}
 	h.until("报错", func() bool {
-		return h.tt.HasText("重试本月更新") && h.tt.HasText("重试这一周") && !h.a.homePage.week.loading
+		return h.tt.HasText("重试本月更新") && h.tt.HasText("重新载入本周") && !h.a.homePage.week.loading
 	})
 	h.tt.Advance(time.Second)
 	if n := h.fake.Requests("WeekUpdates") - before; n != 1 {
@@ -367,6 +367,6 @@ func TestHomeWeekEmptyShowsMessage(t *testing.T) {
 	})
 	h.a.homeStale()
 	h.until("空的一周", func() bool {
-		return h.weekLoaded() && h.tt.HasText("这一周分组") && h.tt.HasText("这七天没有新章节，也没有阅读记录")
+		return h.weekLoaded() && h.tt.HasText("这一周分组") && h.tt.HasText("近七天没有新章节，也没有阅读记录")
 	})
 }

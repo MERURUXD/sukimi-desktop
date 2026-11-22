@@ -236,9 +236,9 @@ func TestSavePageWritesOriginalBytes(t *testing.T) {
 		return filepath.Join(dir, "页面.png"), nil
 	}
 	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("保存这一页") })
-	h.click("保存这一页")
-	h.until("已保存", func() bool { return h.tt.HasText("这一页已保存") })
+	h.until("设置面板", func() bool { return h.tt.HasText("保存此页") })
+	h.click("保存此页")
+	h.until("已保存", func() bool { return h.tt.HasText("已保存此页") })
 	if !strings.HasSuffix(asked.DefaultPath, "第1页.png") || !strings.Contains(asked.DefaultPath, "虚构作品 2") {
 		t.Errorf("默认文件名不对：%q", asked.DefaultPath)
 	}

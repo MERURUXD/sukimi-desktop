@@ -137,7 +137,7 @@ func TestLibraryAddFailureIsRetryable(t *testing.T) {
 	m := h.a.mangaRef(601, "虚构作品 601", "")
 	h.a.prepareLibraryAdd(m)
 	h.until("入库失败", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
-	if h.a.inLibrary(m) || h.a.libraryWriting || !strings.Contains(h.a.message, "没加入书库") {
+	if h.a.inLibrary(m) || h.a.libraryWriting || !strings.Contains(h.a.message, "无法加入书库") {
 		t.Fatal("失败后伪造了入库成功或没有恢复操作")
 	}
 	h.fake.SetFailWrites(false)
@@ -226,7 +226,7 @@ func TestLibraryCategoryFailureKeepsDataAndCanRetry(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.a.changeLibraryCategory([]int{1}, 2, true)
 	h.until("分类失败", func() bool { return !h.a.libraryWriting })
-	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !strings.Contains(h.a.message, "没改分类") {
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !strings.Contains(h.a.message, "无法修改分类") {
 		t.Fatal("分类失败没有提示，或提前改了本机分类")
 	}
 	h.fake.SetFailWrites(false)
@@ -326,7 +326,7 @@ func TestLibraryMarkFailureKeepsSelectionAndCanRetry(t *testing.T) {
 	h.click("多选")
 	h.click("虚构作品 1")
 	h.click("标为已读")
-	h.until("失败提示", func() bool { return !h.a.libraryWriting && strings.Contains(h.a.message, "没标上") })
+	h.until("失败提示", func() bool { return !h.a.libraryWriting && strings.Contains(h.a.message, "标记失败") })
 	if !h.a.picking || !h.a.picked[1] || h.fake.ChapterState(1002).Read {
 		t.Fatal("失败后丢了选择或伪造了成功状态")
 	}

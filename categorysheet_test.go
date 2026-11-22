@@ -72,7 +72,7 @@ func TestFirstCloseAsksOnceAndRemembers(t *testing.T) {
 	if h.a.allowClose() {
 		t.Fatal("没问过就关了窗口")
 	}
-	h.until("问", func() bool { return h.tt.HasText("关闭窗口时要怎么做？") })
+	h.until("问", func() bool { return h.tt.HasText("关闭窗口时如何处理？") })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 不选", func() bool { return h.a.closeAsk == nil })
 	if h.a.cfg.OnClose != "" || f.hidden != 0 || f.quits != 0 {

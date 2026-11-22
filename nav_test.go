@@ -70,7 +70,7 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.fake.Now = h.tt.Now()
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.until("角标", func() bool { return h.tt.HasText("11 话更新没读") }) // 每部第 2～5 话是更新，假书库里有一话读过
+	h.until("角标", func() bool { return h.tt.HasText("11 话更新未读") }) // 每部第 2～5 话是更新，假书库里有一话读过
 	h.click("更新")
 	h.expandGroup("虚构作品 1")
 	h.click("虚构作品 1 第 5 话，未读")
@@ -78,7 +78,7 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("少一话", func() bool { return h.a.screen == screenMain && h.tt.HasText("10 话更新没读") })
+	h.until("少一话", func() bool { return h.a.screen == screenMain && h.tt.HasText("10 话更新未读") })
 }
 
 func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {

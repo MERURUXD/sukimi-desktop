@@ -110,7 +110,7 @@ func TestDownloadClearOnlyQueuedAndDeleteFinished(t *testing.T) {
 	}
 	h.click("更多")
 	h.click("删除已下载的章节")
-	waitDownload(h, "删除已下载章节完成")
+	waitDownload(h, "已删除下载的章节")
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002}) {
 		t.Fatal("删除已下载误删其他状态")
 	}
@@ -169,7 +169,7 @@ func TestDownloadDetailAndLibraryEntrypoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	h.click("下载没读的话")
+	h.click("下载未读章节")
 	waitDownload(h, "下载未读章节完成")
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1004, 1002, 1003}) {
 		t.Fatalf("右键未读下载不对：%v", queueIDs(h.fake.DownloadQueue()))
@@ -177,7 +177,7 @@ func TestDownloadDetailAndLibraryEntrypoints(t *testing.T) {
 	h.click("多选")
 	h.click("虚构作品 2")
 	h.click("虚构作品 3")
-	h.click("下载没读的")
+	h.click("下载未读章节")
 	waitDownload(h, "下载未读章节完成")
 	writes := h.fake.DownloadWrites()
 	if !slices.Equal(writes[len(writes)-1].IDs, []int{2003, 2004, 3001, 3002, 3003, 3004}) {
@@ -307,7 +307,7 @@ func TestDownloadPollingResumesAfterReturning(t *testing.T) {
 	h.until("轮询停止", func() bool { return !h.a.downloads.polling && !h.a.downloads.loading })
 	h.fake.SetQueue([]apitest.Download{})
 	h.click("下载")
-	h.until("重新取到空队列", func() bool { return h.tt.HasText("没有要下载的") })
+	h.until("重新取到空队列", func() bool { return h.tt.HasText("下载队列为空") })
 }
 
 func TestDownloadDeleteFailureAndDetailCounts(t *testing.T) {
@@ -321,13 +321,13 @@ func TestDownloadDeleteFailureAndDetailCounts(t *testing.T) {
 	h.click("下载")
 	h.until("已完成队列", func() bool { return h.tt.HasText("最近完成分组") })
 	h.fake.FailDownload("DeleteDownloads", 1)
-	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "FINISHED"}, "删除已下载的这一话")
+	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "FINISHED"}, "删除此话的下载")
 	h.until("删除错误", func() bool { return h.tt.HasText("重试下载操作") })
 	if !h.tt.HasText("最近完成分组") {
 		t.Fatal("失败后提前移除了已下载项")
 	}
 	h.click("重试下载操作")
-	waitDownload(h, "删除已下载章节完成")
+	waitDownload(h, "已删除下载的章节")
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{3001}) {
 		t.Fatal("删除影响非目标章节")
 	}

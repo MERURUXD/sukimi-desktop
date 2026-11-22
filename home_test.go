@@ -63,7 +63,7 @@ func TestHomeShowsContinueReadingAndStale(t *testing.T) {
 	if !h.hasTextLike("继续阅读 · ", "小时前读过") {
 		t.Errorf("眉题没写多久前读过：%q", h.tt.Texts())
 	}
-	for _, s := range []string{"虚构作品 1", "乙作者 · 竹林书屋 · 连载中", "第 2 话", "读到第 3 页 · 页数未知", "还剩 1 话未读", "第 2 话 · 1 年没看"} {
+	for _, s := range []string{"虚构作品 1", "乙作者 · 竹林书屋 · 连载中", "第 2 话", "读到第 3 页 · 页数未知", "还剩 1 话未读", "第 2 话 · 1 年未打开"} {
 		if !h.tt.HasText(s) {
 			t.Errorf("首页没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -123,7 +123,7 @@ func TestHomeDetailOpensAndReturnsHome(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到首页", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
 
-	h.until("好久没看", func() bool { return h.tt.HasText("第 2 话 · 1 年没看") })
+	h.until("好久没看", func() bool { return h.tt.HasText("第 2 话 · 1 年未打开") })
 	h.click("虚构作品 2")
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText("返回首页") })
 	if d := h.a.detail; d.slot != "stale:2" || d.slotR != coverR {
@@ -143,7 +143,7 @@ func TestHomeEmptyWhenNothingRead(t *testing.T) {
 	}
 	h.connect()
 	h.until("首页", h.homeLoaded)
-	for _, s := range []string{"还没开始读", "去书库", "浏览图源"} {
+	for _, s := range []string{"尚未开始阅读", "去书库", "浏览图源"} {
 		if !h.tt.HasText(s) {
 			t.Errorf("空的首页没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -321,7 +321,9 @@ func TestHomeWaitsForLibraryBeforeListing(t *testing.T) {
 	h := homeHarness(t)
 	h.fake.FailDownload("Library", 1)
 	h.connect()
-	h.until("书库失败的提示", func() bool { return h.tt.HasText("书库没载入，开着「隐藏 NSFW 内容」时先不列作品") })
+	h.until("书库失败的提示", func() bool {
+		return h.tt.HasText("书库载入失败，已开启「隐藏 NSFW 内容」，不显示作品")
+	})
 	if p := h.a.homePage; len(p.reads) != 0 || len(h.a.weekUps(p)) != 0 {
 		t.Fatal("书库没载入时首页先列出了作品")
 	}
@@ -391,7 +393,7 @@ func TestHomeLaterAllGoesToLaterTab(t *testing.T) {
 func TestHomeStaleDropsWorkRemovedFromHistory(t *testing.T) {
 	h := homeHarness(t)
 	h.connect()
-	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("第 2 话 · 1 年没看") })
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("第 2 话 · 1 年未打开") })
 	h.click("历史")
 	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("虚构作品 2") })
 	removeHistoryRow(t, h, "虚构作品 2")
@@ -399,7 +401,7 @@ func TestHomeStaleDropsWorkRemovedFromHistory(t *testing.T) {
 	libraryLoads := h.fake.Requests("Library")
 	h.click("首页")
 	h.until("首页重取", func() bool { return h.homeLoaded() && !h.a.homePage.loading })
-	if h.tt.HasText("好久没看分组") || h.tt.HasText("第 2 话 · 1 年没看") {
+	if h.tt.HasText("好久没看分组") || h.tt.HasText("第 2 话 · 1 年未打开") {
 		t.Errorf("历史里删掉的还在好久没看里：%q", h.tt.Texts())
 	}
 	if h.fake.Requests("Library") != libraryLoads {
