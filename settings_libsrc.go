@@ -94,8 +94,6 @@ func (a *app) libSrcHead(c *ui.Context, s *libSrcSettings, group settingsGroup, 
 	sectionHead(c, settingsGroupTitle(locales.In(c.Locale()), group), "", spinRight(c, s.saving == string(group))).Margin(30, 0, 6, 0)
 	if shared {
 		sharedNote(c, s.access.Legacy, s.access.CanManageGlobal)
-	} else {
-		personalNote(c, s.access.Legacy)
 	}
 	if s.failed == string(group) {
 		saveProblem(c, s.saveErr, s.retry)
@@ -148,7 +146,7 @@ func (a *app) libraryUpdateSettings(c *ui.Context) {
 		if !hasOption(opts, v) {
 			opts = append(opts, [2]string{v, settingsUpdateIntervalLabel(m, v)})
 		}
-		a.settingPick(c, "freq", m.SettingsCheckFrequency(), m.SettingsCheckFrequencyHint(), opts, v, busy || !s.access.CanManageGlobal, func(k string) {
+		a.settingPick(c, "freq", m.SettingsCheckFrequency(), "", opts, v, busy || !s.access.CanManageGlobal, func(k string) {
 			h, _ := strconv.ParseFloat(k, 64)
 			a.saveLibSrcGlobal(autoCheck, api.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
 		})

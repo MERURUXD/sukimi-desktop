@@ -234,7 +234,7 @@ func (a *app) nsfwSettings(c *ui.Context) {
 			a.openBrowse()
 		}
 	}
-	sectionHead(c, m.LibraryPrivacy(), m.LibraryNSFWDescription(), nil).Margin(30, 0, 6, 0)
+	sectionHead(c, m.LibraryPrivacy(), "", nil).Margin(30, 0, 6, 0)
 	if settingSwitch(c, m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), a.cfg.nsfwHide(), false) {
 		a.cfg.NSFWHide = onOff(!a.cfg.nsfwHide())
 		a.saveConfig()

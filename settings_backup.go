@@ -306,7 +306,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		if s.checking {
 			label = m.SettingsChecking()
 		}
-		settingRow(c, m.SettingsRestoreFromFile(), m.SettingsRestoreChooseFileHint(), func() {
+		settingRow(c, m.SettingsRestoreFromFile(), "", func() {
 			b := settingsSoftButton(c, "settings-backup-restore-file", label)
 			b.Disabled(busy)
 			b.OnClick(a.pickRestoreFile)
@@ -392,7 +392,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		{m.SettingsServerSection(), "", g.IncludeServerSettings, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
 	}
 	if g.IncludeUserSettings != nil { // 旧服务端没有账号，也就没有这一项
-		items = append(items, item{m.SettingsUserSettings(), m.SettingsUserSettingsHint(), *g.IncludeUserSettings,
+		items = append(items, item{m.SettingsUserSettings(), "", *g.IncludeUserSettings,
 			func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeUserSettings = v }})
 	}
 	for i, it := range items {

@@ -104,7 +104,7 @@ func (a *app) trackView(mangaID int) trackView {
 			v.sure = p.view.Match.Sure
 			v.rejected = p.view.Match.Sure && p.view.Match.SubjectID == 0
 		}
-		if !v.rejected && p.view.State == bangumi.StateOK {
+		if !v.rejected {
 			v.subject = p.view.Subject
 		}
 	}

@@ -10,7 +10,10 @@ import (
 )
 
 const (
-	CacheTTL    = 24 * time.Hour
+	// 评分变化慢，bgm.tv 接口又时常出错：一周才刷新一次，刷新失败照旧给旧分。
+	SubjectTTL = 7 * 24 * time.Hour
+	// 自动猜测没找到条目时隔一天再搜，新作品可能刚建条目。
+	MissRetry   = 24 * time.Hour
 	MaxSubjects = 300
 )
 
@@ -112,9 +115,9 @@ func NewStore(client *Client, options StoreOptions) (*Store, error) {
 	return s, nil
 }
 
-// IsFresh 将时钟倒退及恰好满一天都视为过期。
-func IsFresh(at, now time.Time) bool {
-	return !at.IsZero() && at.UnixMilli() > 0 && !now.Before(at) && now.Sub(at) < CacheTTL
+// IsFresh 将时钟倒退及恰好满 ttl 都视为过期。
+func IsFresh(at, now time.Time, ttl time.Duration) bool {
+	return !at.IsZero() && at.UnixMilli() > 0 && !now.Before(at) && now.Sub(at) < ttl
 }
 
 func cloneSubject(s Subject) Subject {
@@ -189,7 +192,7 @@ func (s *Store) GetSubject(ctx context.Context, id int64, force bool) (SubjectVi
 		return SubjectView{}, ErrInvalidInput
 	}
 	err := s.run(ctx, requestKey{subjectID: id}, func() bool {
-		if hit, ok := s.subjects[id]; !force && ok && IsFresh(hit.FetchedAt, s.now()) {
+		if hit, ok := s.subjects[id]; !force && ok && IsFresh(hit.FetchedAt, s.now(), SubjectTTL) {
 			return false
 		}
 		s.subjectStates[id] = requestState{state: StateLoading}
@@ -230,7 +233,7 @@ func (s *Store) Guess(ctx context.Context, key MatchKey, title string, force boo
 		if match, ok := s.matches[key]; ok && match.SubjectID > 0 {
 			forceSubject = force
 		}
-		if match, ok := s.matches[key]; ok && (match.SubjectID > 0 || match.Sure || (!force && IsFresh(match.At, s.now()))) {
+		if match, ok := s.matches[key]; ok && (match.SubjectID > 0 || match.Sure || (!force && IsFresh(match.At, s.now(), MissRetry))) {
 			return false
 		}
 		s.guessStates[key] = requestState{state: StateLoading}

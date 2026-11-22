@@ -36,8 +36,6 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 		sectionHead(c, settingsGroupTitle(m, group), "", spinRight(c, s.saving && a.dlSaving == string(group))).Margin(30, 0, 6, 0)
 		if shared {
 			sharedNote(c, s.access.Legacy, s.access.CanManageGlobal)
-		} else {
-			personalNote(c, s.access.Legacy)
 		}
 		if s.saveErr != nil && !s.saving && a.dlSaving == string(group) {
 			saveProblem(c, m.SettingsSaveFailed(settingsErrorMessage(m, s.saveErr)), func() {
@@ -76,7 +74,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 			textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
 				return saveG(settingsGroupServerDownloads, api.GlobalDownloadSettingsPatch{Path: &v})
 			})
-		if settingSwitchKey(c, "settings-download-cbz", m.SettingsSaveCBZ(), m.SettingsSaveCBZHint(), g.CBZ, off) {
+		if settingSwitchKey(c, "settings-download-cbz", m.SettingsSaveCBZ(), "", g.CBZ, off) {
 			v := !g.CBZ
 			toast(saveG(settingsGroupServerDownloads, api.GlobalDownloadSettingsPatch{CBZ: &v}))
 		}
@@ -90,7 +88,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 		}
 	} else {
 		head(settingsGroupAutoDownload, false)
-		if settingSwitchKey(c, "settings-auto-download", m.SettingsAutoDownloadChapters(), m.SettingsAutoDownloadHint(), p.Auto, busy) {
+		if settingSwitchKey(c, "settings-auto-download", m.SettingsAutoDownloadChapters(), "", p.Auto, busy) {
 			v := !p.Auto
 			toast(saveP(settingsGroupAutoDownload, api.PersonalDownloadSettingsPatch{Auto: &v}))
 		}
@@ -114,13 +112,13 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 
 	if g != nil {
 		head(settingsGroupConvertDownload, true)
-		a.conversionRules(c, "dlconv", m.SettingsConversionWriteHint(), g.Conversions, busy || !s.access.CanManageGlobal, func(rules []api.DownloadConversion) {
+		a.conversionRules(c, "dlconv", g.Conversions, busy || !s.access.CanManageGlobal, func(rules []api.DownloadConversion) {
 			toast(saveG(settingsGroupConvertDownload, api.GlobalDownloadSettingsPatch{Conversions: &rules}))
 		})
 	}
 	if p != nil {
 		head(settingsGroupConvertRead, false)
-		a.conversionRules(c, "serveconv", m.SettingsConversionReadHint(), p.Conversions, busy, func(rules []api.DownloadConversion) {
+		a.conversionRules(c, "serveconv", p.Conversions, busy, func(rules []api.DownloadConversion) {
 			toast(saveP(settingsGroupConvertRead, api.PersonalDownloadSettingsPatch{Conversions: &rules}))
 		})
 	}
@@ -133,7 +131,7 @@ var (
 )
 
 // conversionRules：任一改动都会整份提交；服务端规则带超时、请求头等高级选项时只看不改，免得抹掉。
-func (a *app) conversionRules(c *ui.Context, key, hint string, list api.DownloadConversionList, off bool, save func([]api.DownloadConversion)) {
+func (a *app) conversionRules(c *ui.Context, key string, list api.DownloadConversionList, off bool, save func([]api.DownloadConversion)) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	if list.HasAdvancedOptions {
@@ -154,7 +152,7 @@ func (a *app) conversionRules(c *ui.Context, key, hint string, list api.Download
 	for i, r := range list.Rules {
 		rk := key + "-" + r.MIMEType
 		src := settingsConversionFormatLabel(m, r.MIMEType)
-		settingRow(c, src, hint, func() {
+		settingRow(c, src, "", func() {
 			ui.Row(c.Key(rk)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, m.SettingsConversionTo()).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
 				items := make([]menuChoice, 0, len(convTargets))

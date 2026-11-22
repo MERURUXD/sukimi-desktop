@@ -459,7 +459,7 @@ func TestSettingsTodoTabsListItems(t *testing.T) {
 		}
 		h.click(tab.label(locales.In("")))
 		h.until(tab.label(locales.In(""))+"分栏", func() bool { return h.a.settingsTab == tab.id })
-		for _, want := range append([]string{"还没做", "之后放在这里", "还没做，之后补上", tab.desc(locales.In(""))}, tab.items...) {
+		for _, want := range append([]string{"还没做", "之后放在这里", "还没做，之后补上"}, tab.items...) {
 			if !h.tt.HasText(want) {
 				t.Errorf("%s 分栏没有 %q；界面文字 %q", tab.label(locales.In("")), want, h.tt.Texts())
 			}

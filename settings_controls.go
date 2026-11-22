@@ -8,23 +8,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 旧服务端没有账号，所有人都可修改共用设置。
+// 只标共用的分组，没标的就是只对当前账号生效；旧服务端没有账号，所有人都能改。
 func sharedNote(c *ui.Context, legacy, canManage bool) {
 	m := locales.In(c.Locale())
-	s := m.SettingsSharedEditable()
-	switch {
-	case legacy:
-		s = m.SettingsSharedLegacy()
-	case !canManage:
+	s := m.SettingsSharedLegacy()
+	if !legacy && !canManage {
 		s = m.SettingsSharedReadOnly()
 	}
 	settingHint(c, s)
-}
-
-func personalNote(c *ui.Context, legacy bool) {
-	if !legacy {
-		settingHint(c, locales.In(c.Locale()).SettingsPersonalOnly())
-	}
 }
 
 func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {

@@ -53,11 +53,11 @@ func TestFreshnessBoundary(t *testing.T) {
 		at, now time.Time
 		want    bool
 	}{
-		{at, at, true}, {at, at.Add(bangumi.CacheTTL - time.Nanosecond), true},
-		{at, at.Add(bangumi.CacheTTL), false}, {at, at.Add(-time.Nanosecond), false},
+		{at, at, true}, {at, at.Add(bangumi.SubjectTTL - time.Nanosecond), true},
+		{at, at.Add(bangumi.SubjectTTL), false}, {at, at.Add(-time.Nanosecond), false},
 		{time.Time{}, at, false}, {time.Unix(0, 0), at, false},
 	} {
-		if got := bangumi.IsFresh(tt.at, tt.now); got != tt.want {
+		if got := bangumi.IsFresh(tt.at, tt.now, bangumi.SubjectTTL); got != tt.want {
 			t.Errorf("fresh错误: %v %v %t", tt.at, tt.now, got)
 		}
 	}

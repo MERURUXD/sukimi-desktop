@@ -266,7 +266,6 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	}
 	head := func(group settingsGroup) {
 		sectionHead(c, settingsGroupTitle(m, group), "", spinRight(c, s.saving == string(group))).Margin(30, 0, 6, 0)
-		personalNote(c, s.snap.Access.Legacy)
 		if s.failed == string(group) {
 			saveProblem(c, s.saveErr(m), s.retry)
 		}
@@ -276,7 +275,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	sy := s.snap.Settings.SyncYomi
 	syncTitle := settingsGroupSyncYomi
 	head(syncTitle)
-	if settingSwitchKey(c, "settings-sync-enabled", m.SettingsSyncEnable(), m.SettingsSyncEnableHint(), sy.Enabled, busy) {
+	if settingSwitchKey(c, "settings-sync-enabled", m.SettingsSyncEnable(), "", sy.Enabled, busy) {
 		v := !sy.Enabled
 		a.saveSync(syncTitle, api.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
 	}
@@ -402,7 +401,7 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup
 	if k.ChecksumMethod == api.KoreaderChecksumFilename {
 		doc = api.KoreaderChecksumFilename
 	}
-	a.settingPick(c, "ko-doc", m.SettingsKODocumentMatch(), m.SettingsKODocumentMatchHint(), docs, string(doc), busy, func(v string) {
+	a.settingPick(c, "ko-doc", m.SettingsKODocumentMatch(), "", docs, string(doc), busy, func(v string) {
 		cm := api.KoreaderSyncChecksumMethod(v)
 		save(api.SyncSettingsPatch{KoreaderSyncChecksumMethod: &cm})
 	})

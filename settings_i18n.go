@@ -70,30 +70,30 @@ func settingsKoreaderStrategies(m locales.Messages) [][2]string {
 	}
 }
 
-func settingsGlassParamText(m locales.Messages, id string) (label, hint string) {
+func settingsGlassParamLabel(m locales.Messages, id string) string {
 	switch id {
 	case "tint":
-		return m.SettingsGlassTint(), m.SettingsGlassTintHint()
+		return m.SettingsGlassTint()
 	case "background-plain":
-		return m.SettingsGlassBackgroundPlain(), m.SettingsGlassBackgroundPlainHint()
+		return m.SettingsGlassBackgroundPlain()
 	case "background-busy":
-		return m.SettingsGlassBackgroundBusy(), m.SettingsGlassBackgroundBusyHint()
+		return m.SettingsGlassBackgroundBusy()
 	case "blur":
-		return m.SettingsGlassBlur(), ""
+		return m.SettingsGlassBlur()
 	case "saturation":
-		return m.SettingsGlassSaturation(), m.SettingsGlassSaturationHint()
+		return m.SettingsGlassSaturation()
 	case "brightness":
-		return m.SettingsGlassBrightness(), ""
+		return m.SettingsGlassBrightness()
 	case "rim":
-		return m.SettingsGlassRim(), m.SettingsGlassRimHint()
+		return m.SettingsGlassRim()
 	case "edge-strength":
-		return m.SettingsGlassEdgeStrength(), ""
+		return m.SettingsGlassEdgeStrength()
 	case "dispersion":
-		return m.SettingsGlassDispersion(), m.SettingsGlassDispersionHint()
+		return m.SettingsGlassDispersion()
 	case "hairline":
-		return m.SettingsGlassHairline(), ""
+		return m.SettingsGlassHairline()
 	default:
-		return id, ""
+		return id
 	}
 }
 

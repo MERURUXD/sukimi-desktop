@@ -192,7 +192,8 @@ func (a *app) nextBangumi(mangaID int) {
 				return
 			}
 			m.loading = false
-			if err != nil {
+			// 刷新失败但手里有旧评分就照旧显示，不报错：bgm.tv 时常出错，旧分比空着有用
+			if err != nil && view.Subject == nil {
 				m.message = a.messages().TrackingBgmLoadError(errorDetail(a.messages(), err))
 				if view.Match != nil {
 					m.view = view
@@ -239,7 +240,7 @@ func (a *app) searchBangumi(query string) {
 
 func (a *app) bindBangumiTrack(mangaID, trackerID int) {
 	m := a.bangumiData().mangas[mangaID]
-	if m == nil || m.loading || !m.loaded || m.message != "" || m.view.State != bangumi.StateOK || m.view.Subject == nil {
+	if m == nil || m.loading || !m.loaded || m.message != "" || m.view.Subject == nil {
 		return
 	}
 	s := *m.view.Subject

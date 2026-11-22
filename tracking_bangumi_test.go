@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
@@ -243,6 +244,62 @@ func TestTrackingMalformedInnerRecordsAreNotSuccessful(t *testing.T) {
 			waitTracking(h)
 			if h.a.mangaTracking(1).result.message == "" || h.fake.Requests(op) != 1 {
 				t.Fatal("空记录当成功或重放了写入")
+			}
+		})
+	}
+}
+
+// bgm.tv 时常出错：评分过期后刷新失败，照旧显示旧分且不报错，绑定与自动匹配两条路都一样。
+func TestTrackingBangumiExpiredRatingSurvivesRefreshFailure(t *testing.T) {
+	for _, bound := range []bool{true, false} {
+		t.Run(map[bool]string{true: "绑定", false: "自动匹配"}[bound], func(t *testing.T) {
+			h := trackingHarness(t)
+			var fail atomic.Bool
+			count := fakePublicBangumi(t, h, func(w http.ResponseWriter, r *http.Request) {
+				if fail.Load() {
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodPost {
+					_, _ = io.Copy(io.Discard, r.Body)
+					_, _ = io.WriteString(w, `{"data":[{"id":7,"type":1,"name":"Original","platform":"漫画","series":true,"rating":{"score":8.5,"total":10}}]}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"id":7,"type":1,"name":"Original","platform":"漫画","series":true,"rating":{"score":8.5,"total":10}}`)
+			})
+			var now atomic.Int64
+			now.Store(time.Unix(1700000000, 0).UnixNano())
+			store, err := bangumi.NewStore(h.a.bangumiClient, bangumi.StoreOptions{Now: func() time.Time { return time.Unix(0, now.Load()) }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.a.bangumiStore = store
+			load := func() {
+				if bound {
+					h.a.loadBangumiSubject(1, 7, false)
+				} else {
+					h.a.loadBangumi(1, "虚构星海", false)
+				}
+				waitBangumi(h, 1)
+			}
+			load()
+			if v := h.a.trackView(1).subject; v == nil || v.Rating.Score != 8.5 {
+				t.Fatal("首次没有取到评分")
+			}
+			before := count.Load()
+			now.Add(int64(bangumi.SubjectTTL))
+			fail.Store(true)
+			h.a.bangumi = nil // 相当于重开程序：界面上还没有评分，只有本地缓存
+			load()
+			if count.Load() == before {
+				t.Fatal("过期后没有刷新")
+			}
+			if v := h.a.trackView(1).subject; v == nil || v.Rating.Score != 8.5 {
+				t.Fatal("刷新失败时丢了旧评分")
+			}
+			if msg := h.a.publicMessage(1); msg != "" {
+				t.Fatalf("有旧评分仍报错：%q", msg)
 			}
 		})
 	}

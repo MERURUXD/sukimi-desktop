@@ -74,9 +74,9 @@ func TestStoreFreshRefreshFailureMissingAndPersistence(t *testing.T) {
 	if store.Subject(12).Subject.Tags[0].Name != "虚构" {
 		t.Fatal("快照不能引用内部可变切片")
 	}
-	clock.Add(bangumi.CacheTTL - time.Nanosecond)
+	clock.Add(bangumi.SubjectTTL - time.Nanosecond)
 	if _, err = store.GetSubject(context.Background(), 12, false); err != nil || calls.Load() != 1 {
-		t.Fatal("一天内应复用缓存")
+		t.Fatal("一周内应复用缓存")
 	}
 	clock.Add(time.Nanosecond)
 	status.Store(503)
@@ -127,7 +127,7 @@ func TestSearchWarmsCacheAndGuessPriority(t *testing.T) {
 	if _, err = store.Guess(context.Background(), key(), "标题改变", false); err != nil || searchCalls.Load() != 1 || detailCalls.Load() != 0 {
 		t.Fatal("已匹配应按ID复用")
 	}
-	clock.Add(bangumi.CacheTTL)
+	clock.Add(bangumi.SubjectTTL)
 	if _, err = store.Guess(context.Background(), key(), "虚构", false); err != nil || detailCalls.Load() != 1 || searchCalls.Load() != 1 {
 		t.Fatal("已匹配过期只按ID刷新")
 	}
@@ -154,7 +154,7 @@ func TestAutomaticNoMatchRetryAndManualRejection(t *testing.T) {
 	if err != nil || view.State != bangumi.StateMissing || view.Match == nil || view.Match.Sure || view.Match.SubjectID != 0 {
 		t.Fatalf("普通画集不应自动猜测: %+v %v", view, err)
 	}
-	clock.Add(bangumi.CacheTTL - time.Nanosecond)
+	clock.Add(bangumi.MissRetry - time.Nanosecond)
 	if _, err = store.Guess(context.Background(), key(), "虚构", false); err != nil || calls.Load() != 1 {
 		t.Fatal("未命中一天内不重搜")
 	}
@@ -172,7 +172,7 @@ func TestAutomaticNoMatchRetryAndManualRejection(t *testing.T) {
 	if err = store.SetMatch(key(), 0); err != nil {
 		t.Fatal(err)
 	}
-	clock.Add(10 * bangumi.CacheTTL)
+	clock.Add(10 * bangumi.MissRetry)
 	view, err = store.Guess(context.Background(), key(), "", true)
 	if err != nil || calls.Load() != 4 || view.Match == nil || !view.Match.Sure || view.State != bangumi.StateMissing {
 		t.Fatalf("明确否定不能自动或强制重猜: %+v %v", view, err)

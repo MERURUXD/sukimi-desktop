@@ -48,7 +48,7 @@ func (a *app) aboutSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	sectionHead(c, "Sukimi", m.SettingsAboutVersion(appVersion), nil).Margin(30, 0, 6, 0)
 	u := a.clientUpdate
-	hint := m.SettingsAboutUpdateHint()
+	hint := ""
 	switch {
 	case u == nil:
 	case u.checking:
@@ -79,10 +79,10 @@ func (a *app) aboutSettings(c *ui.Context) {
 			b.OnClick(a.checkForUpdate)
 		})
 	})
-	settingRow(c, m.SettingsDataDirectory(), m.SettingsDataDirectoryHint(), func() {
+	settingRow(c, m.SettingsDataDirectory(), "", func() {
 		settingsSoftButton(c, "settings-data-directory", m.SettingsActionOpenFolder()).OnClick(a.openDataDirectory)
 	})
-	settingRow(c, m.SettingsAboutLicensesTitle(), m.SettingsAboutLicensesHint(), func() {
+	settingRow(c, m.SettingsAboutLicensesTitle(), "", func() {
 		settingsSoftButton(c, "settings-licenses-open", m.SettingsActionView()).OnClick(func() { a.licensesOpen = true })
 	})
 	a.licensesSheet(c)
@@ -116,7 +116,6 @@ func (a *app) licensesSheet(c *ui.Context) {
 				a.licensesOpen = false
 			}
 		})
-		ui.Text(c, m.SettingsAboutLicensesIntro()).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 		ui.Scroll(c).Grow(1).Shrink(1).Margin(6, 0, 0, 0).Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
 				for _, p := range licenseParagraphs() {
