@@ -79,7 +79,7 @@ func (a *app) progressFailed(err error) {
 	if a.reader != nil {
 		a.reader.notice = msg
 	} else {
-		a.message = msg
+		a.fail(msg)
 	}
 }
 
@@ -287,7 +287,7 @@ func (a *app) markChapters(d *detail, idx []int, read bool) {
 	}
 	a.markChapterIDs(ids, read, func(err error) {
 		if a.detail == d {
-			a.message = a.messages().ReaderMarkFailed(errorDetail(a.messages(), err))
+			a.fail(a.messages().ReaderMarkFailed(errorDetail(a.messages(), err)))
 		}
 	})
 }

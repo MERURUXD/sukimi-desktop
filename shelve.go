@@ -8,7 +8,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // 搁置（对齐网页版 features/shelf）：Suwayomi 仅支持按分类排除更新，因此每账号借用一个带 sukimi.shelf 元数据的隐藏分类（排除更新和下载）实现。
@@ -98,7 +97,6 @@ func (a *app) setShelved(ids []int, on bool) {
 	if len(ids) == 0 || a.session == nil || !a.startLibraryWrite() {
 		return
 	}
-	a.message = ""
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		err := shelve(ctx, s, ids, on)
@@ -106,9 +104,9 @@ func (a *app) setShelved(ids []int, on bool) {
 			a.libraryWriting = false
 			m := a.messages()
 			if err != nil {
-				a.message = m.LibraryShelveFailed(errorDetail(m, err))
+				a.fail(m.LibraryShelveFailed(errorDetail(m, err)))
 			} else {
-				a.toastNext = shelveDone(m, len(ids), on)
+				a.say(shelveDone(m, len(ids), on))
 			}
 			// 成功失败都重读：可能新建了分类，也可能只写成了一部分
 			a.loadLibrary()
@@ -211,11 +209,4 @@ func rollbackShelf(ctx context.Context, s *api.Session, id int) catalogError {
 		return locales.Messages.LibraryRollbackDeleteUnknown
 	}
 	return nil
-}
-
-func (a *app) showQueuedToast(c *ui.Context) {
-	if a.toastNext != "" {
-		c.Toast(a.toastNext)
-		a.toastNext = ""
-	}
 }

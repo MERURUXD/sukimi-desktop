@@ -204,7 +204,6 @@ const homeBottom = 72
 
 // homeNotice 放整页共有的状态：卡片可以被移除，这些提示不能跟着某张卡走。
 func (a *app) homeNotice(c *ui.Context, p *homePage) {
-	t := c.Theme()
 	m := locales.In(c.Locale())
 	msg, retry := "", func() {}
 	switch {
@@ -227,10 +226,5 @@ func (a *app) homeNotice(c *ui.Context, p *homePage) {
 	default:
 		return
 	}
-	ui.Row(c).Gap(10).Margin(0, 0, homeTitleGap, 0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, msg).FontSize(fontBody).TextColor(errText(t)).SingleLine().MinWidth(0).Shrink(1)
-		if softButton(c, m.CommonRetry()).Clicked() {
-			retry()
-		}
-	})
+	pageProblem(c, msg, retry).Margin(0, 0, homeTitleGap, 0)
 }

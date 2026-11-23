@@ -93,9 +93,9 @@ func TestShelveRollsBackUntaggedCategory(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	before := len(h.fake.CategoryList())
 	h.a.setShelved([]int{1}, true)
-	h.until("失败", func() bool { return !h.a.libraryWriting && h.a.message != "" })
-	if !strings.Contains(h.a.message, "首次打标失败") || !strings.Contains(h.a.message, "重试失败") {
-		t.Fatalf("提示：%q", h.a.message)
+	h.until("失败", func() bool { return !h.a.libraryWriting && h.failures() == 1 })
+	if s := h.shownText("首次打标失败"); !strings.Contains(s, "重试失败") {
+		t.Fatalf("提示：%q", s)
 	}
 	if n := len(h.fake.CategoryList()); n != before {
 		t.Fatalf("没打上标记的新分类没清掉：%d → %d", before, n)
@@ -112,8 +112,8 @@ func TestShelveRetriesTagOnce(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	h.a.setShelved([]int{2}, true)
 	h.until("搁置", func() bool { return h.a.isShelved(2) && !h.a.libraryWriting })
-	if h.a.message != "" || len(shelfCategories(h.fake)) != 1 {
-		t.Fatalf("重试后：%q %v", h.a.message, shelfCategories(h.fake))
+	if h.failures() != 0 || len(shelfCategories(h.fake)) != 1 {
+		t.Fatalf("重试后：%d 条失败提示，%v", h.failures(), shelfCategories(h.fake))
 	}
 }
 

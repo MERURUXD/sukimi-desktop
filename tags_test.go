@@ -138,7 +138,7 @@ func TestTagSaveFailureRollsBack(t *testing.T) {
 	if !slices.Equal(h.a.tagEdit(1).Add, []string{"甲", "乙"}) {
 		t.Fatal("没先改本机")
 	}
-	h.until("失败", func() bool { return h.a.message != "" && !h.a.tagBusy })
+	h.until("失败", func() bool { return h.failures() == 1 && !h.a.tagBusy })
 	h.fake.SetFailWrites(false)
 	h.until("纠正", func() bool { return slices.Equal(h.a.tagEdit(1).Add, []string{"甲"}) })
 }

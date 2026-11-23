@@ -136,7 +136,7 @@ func (a *app) newReader(d *detail) *reader {
 func (a *app) openChapter(d *detail, i int, from string) {
 	m := a.messages()
 	if a.libraryWriting {
-		a.message = m.ReaderLibraryUpdating()
+		a.say(m.ReaderLibraryUpdating())
 		return
 	}
 	a.enterFrom(from)
@@ -146,7 +146,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
 	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
 	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
-	a.busy, a.message = true, ""
+	a.busy = true
 	a.later(func() func() {
 		// 和页面列表一起取，进了阅读器就不会读到一半换模式
 		type metaResult struct {
@@ -173,7 +173,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			}
 			a.busy = false
 			if err != nil {
-				a.message = readerLoadMessage(m, err)
+				a.fail(readerLoadMessage(m, err))
 				return
 			}
 			if w := &a.metaWrites; w.clears != clears {

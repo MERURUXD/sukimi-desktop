@@ -146,8 +146,8 @@ func TestOfflineMoveErrorUsesLanguageAtCompletion(t *testing.T) {
 		t.Fatal("等不到离线目录迁移结果")
 	}
 	want := "The local copies could not be moved: The destination folder already contains offline copies."
-	if a.message != want {
-		t.Errorf("迁移提示 = %q，预期 %q", a.message, want)
+	if len(a.toasts) != 1 || a.toasts[0].Title != want || a.toasts[0].Type != toastError {
+		t.Errorf("迁移提示 = %+v，预期 %q", a.toasts, want)
 	}
 	if a.offlineRoot != from || a.cfg.OfflineDir != from || a.offlineMoving {
 		t.Errorf("迁移失败后位置或状态错误：%q、%q、%v", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)

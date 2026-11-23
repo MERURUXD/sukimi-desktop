@@ -72,7 +72,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 			return
 		}
 		if err := save(strings.TrimSpace(d.text)); err != nil {
-			c.Toast(settingsErrorMessage(m, err))
+			a.fail(settingsErrorMessage(m, err))
 		}
 	}
 	w := o.width

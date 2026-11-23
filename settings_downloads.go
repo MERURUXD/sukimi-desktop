@@ -40,7 +40,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 		if s.saveErr != nil && !s.saving && a.dlSaving == string(group) {
 			saveProblem(c, m.SettingsSaveFailed(settingsErrorMessage(m, s.saveErr)), func() {
 				if err := a.retryDownloadSettingsSave(); err != nil {
-					c.Toast(settingsErrorMessage(m, err))
+					a.fail(settingsErrorMessage(m, err))
 				}
 			})
 		}
@@ -55,7 +55,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 	}
 	toast := func(err error) {
 		if err != nil {
-			c.Toast(settingsErrorMessage(m, err))
+			a.fail(settingsErrorMessage(m, err))
 		}
 	}
 
@@ -180,7 +180,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list api.DownloadConver
 						if v != "" {
 							n, err := strconv.Atoi(v)
 							if err != nil || n < 1 || n > 100 {
-								c.Toast(m.SettingsConversionQualityError())
+								a.fail(m.SettingsConversionQualityError())
 								return
 							}
 							f := float64(n) / 100

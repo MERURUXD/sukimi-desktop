@@ -258,7 +258,7 @@ func (a *app) checkUpdates() {
 		r, err := api.UpdateLibrary(ctx, s)
 		return func() {
 			if err != nil {
-				a.message = a.messages().UpdatesCheckFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().UpdatesCheckFailed(errorDetail(a.messages(), err)))
 				return
 			}
 			j := r.UpdateLibrary.UpdateStatus.JobsInfo
@@ -284,7 +284,7 @@ const (
 // 不经详情页直接拉取章节列表并打开指定话；无论成功失败都会调用 done。
 func (a *app) readChapterByID(m *manga, chapterID int, from string, done func()) {
 	if a.libraryWriting {
-		a.message = a.messages().UpdatesBusy()
+		a.say(a.messages().UpdatesBusy())
 		done()
 		return
 	}
@@ -303,7 +303,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 				return
 			}
 			if err != nil {
-				a.message = a.messages().UpdatesOpenFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().UpdatesOpenFailed(errorDetail(a.messages(), err)))
 				return
 			}
 			d.fill(r)
@@ -733,7 +733,7 @@ func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
 		mark.Opacity(0)
 	}
 	mark.OnClick(func() {
-		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.message = a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err)) })
+		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.fail(a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err))) })
 	})
 	ui.Box(c).Width(feedQueueW).Height(ctrlH).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		q := a.queuedDownload(ch.id)

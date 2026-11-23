@@ -6,12 +6,13 @@ import (
 )
 
 // 载入失败与空内容的共用画法。什么时候进哪种状态（含失败后仍显示旧数据）由各页自己判断，
-// 这里只管怎么画，按所在位置分三种：
+// 这里只管怎么画，按所在位置分四种：
 //   - 页面或列表尾部：failBlock、emptyBlock，对齐与上边距随调用方的容器；
+//   - 页面标题下：pageProblem，刷新失败但仍显示旧数据时用；
 //   - 行内（设置分组、弹出面板、详情简介区）：problemLine，红字加文字按钮；
 //   - 首页卡片标题行右边：cardProblem，小号红字加胶囊按钮。
 //
-// 刷新失败但仍显示旧数据时的页顶提示（首页、下载队列）位置各页不同，只共用 errText。
+// 某次操作的结果不属于页面状态，走 feedback.go 的底部提示条。
 
 // errText 是报错文字色。主题的 Danger 在浅色底 #efefef 上对比度约 4.2，小字不到 4.5，
 // 浅色取深一档、暗色取亮一档。
@@ -39,6 +40,14 @@ func emptyBlock(c *ui.Context, title, hint string) ui.Element {
 	head := ui.Text(c, title).FontSize(fontTitle).FontWeight(600).Wrap()
 	ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 	return head
+}
+
+// pageProblem 放在页面大标题下：红字加胶囊「重试」，上下边距随调用方。
+func pageProblem(c *ui.Context, msg string, retry func()) ui.Element {
+	return ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, msg).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().MinWidth(0).Shrink(1)
+		softButton(c.Key("retry"), locales.In(c.Locale()).CommonRetry()).Shrink(0).OnClick(retry)
+	})
 }
 
 // problemLine 的 retry 为 nil 时不放重试。

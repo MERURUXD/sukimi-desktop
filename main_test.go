@@ -141,6 +141,29 @@ func (h *harness) until(what string, cond func() bool) {
 	}
 }
 
+// shownText 先出一帧把排着的底部提示交给窗口，返回界面上第一条含 sub 的文字，没有时为空。
+func (h *harness) shownText(sub string) string {
+	h.tt.Frame()
+	for _, s := range h.tt.Texts() {
+		if strings.Contains(s, sub) {
+			return s
+		}
+	}
+	return ""
+}
+
+// failures 数底部正显示的失败提示：每条都带一个「关闭提示」钮。
+func (h *harness) failures() int {
+	h.tt.Frame()
+	n := 0
+	for _, s := range h.tt.Texts() {
+		if s == zh.LibraryCloseNotice() {
+			n++
+		}
+	}
+	return n
+}
+
 func (h *harness) typeInto(label, text string) {
 	h.t.Helper()
 	if err := h.tt.Click(label); err != nil {

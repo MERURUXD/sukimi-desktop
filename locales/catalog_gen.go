@@ -3349,16 +3349,6 @@ func (msgs Messages) DownloadsDeleteFinished() string {
 	return Catalog.Format(msgs.locale, "downloadsDeleteFinished", nil)
 }
 
-// DownloadsDismissFeedback says "关闭下载提示"
-// in the language the app shows.
-func DownloadsDismissFeedback() string { return In(i18n.Locale()).DownloadsDismissFeedback() }
-
-// DownloadsDismissFeedback says "关闭下载提示"
-// in the language of msgs.
-func (msgs Messages) DownloadsDismissFeedback() string {
-	return Catalog.Format(msgs.locale, "downloadsDismissFeedback", nil)
-}
-
 // DownloadsEmptyHint says "在作品详情中选择章节，点击「下载」"
 // in the language the app shows.
 func DownloadsEmptyHint() string { return In(i18n.Locale()).DownloadsEmptyHint() }
@@ -3681,16 +3671,6 @@ func DownloadsRetryChapter(chapter string) string {
 // in the language of msgs.
 func (msgs Messages) DownloadsRetryChapter(chapter string) string {
 	return Catalog.Format(msgs.locale, "downloadsRetryChapter", map[string]any{"chapter": chapter})
-}
-
-// DownloadsRetryLoad says "重试载入"
-// in the language the app shows.
-func DownloadsRetryLoad() string { return In(i18n.Locale()).DownloadsRetryLoad() }
-
-// DownloadsRetryLoad says "重试载入"
-// in the language of msgs.
-func (msgs Messages) DownloadsRetryLoad() string {
-	return Catalog.Format(msgs.locale, "downloadsRetryLoad", nil)
 }
 
 // DownloadsSelectedAlreadyDownloaded says "所选章节都已下载"

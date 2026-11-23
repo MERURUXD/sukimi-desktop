@@ -96,7 +96,6 @@ func (a *app) saveTags(changes map[int]string) {
 	m.rev++
 	a.marksChanged(marks.Tags, false)
 	a.tagQueue = append(a.tagQueue, w)
-	a.message = ""
 	a.flushTags()
 }
 
@@ -151,7 +150,7 @@ func (a *app) flushTags() {
 				m.wrote[key] = m.seq
 			}
 			if err != nil {
-				a.message = a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
 				a.loadMarks(marks.Tags)
 			}
 			a.flushTags()

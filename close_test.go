@@ -160,16 +160,11 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 		t.Fatalf("打开开关：设了 %v，显示 %v", f.sets, h.a.atLogin)
 	}
 	f.setErr = errors.New("没有权限")
-	h.a.message = "先前的错误"
-	h.tt.Frame()
 	clickSwitch()
 	if !slices.Equal(f.sets, []bool{true, false}) {
 		t.Errorf("关掉开关：设了 %v", f.sets)
 	}
-	h.until("提示没设上", func() bool { return h.tt.HasText(zh.SettingsStartAtLoginFailed("")) })
-	if h.tt.HasText("先前的错误") {
-		t.Fatal("新的开机启动错误应替换先前的提示")
-	}
+	h.until("提示没设上", func() bool { return h.shownText(zh.SettingsStartAtLoginFailed("")) != "" })
 	if !h.a.atLogin {
 		t.Error("没设上，开关却显示成关了")
 	}

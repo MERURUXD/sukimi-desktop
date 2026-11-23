@@ -217,37 +217,46 @@ func downloadResultError(err error, present bool, m locales.Messages) error {
 	return nil
 }
 
+// downloadFeedback 把下载命令的进度、结果和失败放进底部提示条：命令可能从别的页面发起
+// （详情页、首页），结果跟着全应用走。队列载入失败是下载页自己的状态，画在页面标题下。
 func (a *app) downloadFeedback(c *ui.Context) {
 	q := a.downloads
-	if q == nil || q.actionErr == "" && q.notice == "" && q.command == nil && (q.err == "" || a.section != sectionDownload) {
+	if q == nil {
 		return
 	}
-	ui.Row(c.Key("download-feedback")).Padding(dragH, 40, 0, pageLeft).Gap(10).AlignItems(ui.Center).Children(func() {
-		m := locales.In(c.Locale())
-		switch {
-		case q.command != nil:
-			ui.Text(c, q.command.progress(m)).FontSize(fontBody)
-		case q.actionErr != "":
-			action := ""
-			if q.failed != nil {
-				action = q.failed.label(m)
-			}
-			ui.Text(c, m.DownloadsCommandFailed(action, q.actionErr)).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().Grow(1).MinWidth(0)
-			if q.failed != nil {
-				softButton(c.Key("downloads-retry-action"), m.DownloadsRetryAction()).OnClick(func() { a.runDownload(*q.failed) })
-			}
-		case q.err != "" && a.section == sectionDownload:
-			ui.Text(c, m.DownloadsQueueLoadFailed(q.err)).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().Grow(1).MinWidth(0)
-			softButton(c.Key("downloads-retry-load"), m.DownloadsRetryLoad()).Disabled(q.loading).OnClick(a.loadDownloads)
-		default:
-			ui.Text(c, q.notice).FontSize(fontBody).Wrap()
+	m := locales.In(c.Locale())
+	t := ui.Toast{ID: downloadToast}
+	switch {
+	case q.command != nil:
+		t.Title, t.Timeout = q.command.progress(m), -1
+	case q.actionErr != "":
+		action := ""
+		if q.failed != nil {
+			action = q.failed.label(m)
+			failed := *q.failed
+			t.Action, t.OnAction = m.DownloadsRetryAction(), func() { a.runDownload(failed) }
 		}
-		if q.err == "" || a.section != sectionDownload {
-			softButton(c.Key("downloads-dismiss"), m.DownloadsDismissFeedback()).Disabled(q.command != nil).
-				OnClick(func() { q.notice, q.actionErr, q.failed = "", "", nil })
-		}
-	})
+		t.Title, t.Type, t.Timeout = m.DownloadsCommandFailed(action, q.actionErr), toastError, failLife
+	case q.notice != "":
+		t.Title = q.notice
+	}
+	key := t.Type + "|" + t.Title
+	if key == q.toastKey {
+		return
+	}
+	q.toastKey = key
+	if t.Title == "" {
+		c.CloseToast(downloadToast)
+		return
+	}
+	if q.command == nil {
+		// 用户关掉或到时收起就清掉，免得下次换页又弹出来
+		t.OnClose = func() { q.notice, q.actionErr, q.failed = "", "", nil }
+	}
+	a.toast(t)
 }
+
+const downloadToast = "download"
 
 func (a *app) showDownloadedLibrary() {
 	a.section, a.detail, a.menu, a.filterOpen, a.filterMotion = sectionLib, nil, nil, false, popMotion{}
