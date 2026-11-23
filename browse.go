@@ -303,7 +303,7 @@ func (a *app) browseView(c *ui.Context) {
 		a.sourceView(c, b.open)
 		return
 	}
-	t, m := c.Theme(), locales.In(c.Locale())
+	m := locales.In(c.Locale())
 	rows := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
 	state := b.srcState
 	if b.tab == 1 {
@@ -325,23 +325,21 @@ func (a *app) browseView(c *ui.Context) {
 			foot.Children(func() {
 				switch {
 				case state.err != "":
-					ui.Text(c, state.err).FontSize(fontBody).Wrap()
-					if softButton(c.Key("retry"), m.CommonRetry()).Disabled(a.extensionBusy()).Clicked() {
+					failBlock(c, state.err, func() {
 						if b.tab == 0 {
 							a.loadSources()
 						} else {
 							a.loadExtensions()
 						}
-					}
+					}).Disabled(a.extensionBusy())
 				case state.loading:
 					ui.Spinner(c)
 				case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
-					ui.Text(c, m.BrowseNoSourcesTitle()).FontSize(fontTitle).FontWeight(600)
-					ui.Text(c, m.BrowseNoSourcesBody()).FontSize(fontSmall).TextColor(t.TextMuted)
+					emptyBlock(c, m.BrowseNoSourcesTitle(), m.BrowseNoSourcesBody())
 				case len(rows) == 0 && b.tab == 0:
-					ui.Text(c, m.BrowseNoMatchingSources()).FontSize(fontBody).TextColor(t.TextMuted)
+					emptyBlock(c, m.BrowseNoMatchingSources(), "")
 				case len(rows) == 0:
-					ui.Text(c, m.BrowseNoMatchingExtensions()).FontSize(fontBody).TextColor(t.TextMuted)
+					emptyBlock(c, m.BrowseNoMatchingExtensions(), "")
 				}
 			})
 		case rows[k].group != "":

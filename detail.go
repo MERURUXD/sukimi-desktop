@@ -548,8 +548,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		case d.loading:
 			ui.Spinner(c).Label(m.CommonLoading())
 		case d.err != "":
-			ui.Text(c, d.err).FontSize(fontBody).TextColor(t.Danger).SingleLine()
-			ui.Button(c, m.CommonRetry()).AlignSelf(ui.Start).OnClick(func() { a.openDetail(d.m) })
+			problemLine(c, d.err, func() { a.openDetail(d.m) })
 		default:
 			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
 			// 宽度取上一帧排版结果，超三行才显示「更多」。

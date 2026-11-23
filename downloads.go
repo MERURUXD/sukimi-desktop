@@ -189,13 +189,8 @@ func (q *downloads) pending() int {
 
 var iconMore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`))
 
-func downloadSoftButton(c *ui.Context, key, label string) ui.Element {
-	return glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(32).Padding(0, 16).Radius(16), c.Theme(), false).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
-}
-
 func (a *app) downloadsView(c *ui.Context) {
-	q, t := a.openDownloads(), c.Theme()
+	q := a.openDownloads()
 	m := locales.In(c.Locale())
 	rows := q.rows()
 	ui.List(c, &q.list, 1+len(rows)+1, func(i int) {
@@ -213,8 +208,7 @@ func (a *app) downloadsView(c *ui.Context) {
 				case !q.loaded:
 					ui.Spinner(c)
 				case len(rows) == 0:
-					ui.Text(c, m.DownloadsEmptyTitle()).FontSize(fontTitle).FontWeight(600).Margin(88, 0, 0, 0)
-					ui.Text(c, m.DownloadsEmptyHint()).FontSize(fontSmall).TextColor(t.TextMuted)
+					emptyBlock(c, m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Margin(88, 0, 0, 0)
 				}
 			})
 		case rows[k].d == nil:
@@ -222,7 +216,7 @@ func (a *app) downloadsView(c *ui.Context) {
 			var right func()
 			if r.state == api.DownloadStateFinished {
 				right = func() {
-					downloadSoftButton(c, "downloads-view-downloaded", m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
+					softButton(c.Key("downloads-view-downloaded"), m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
 				}
 			}
 			sectionHead(c, downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
@@ -336,7 +330,7 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 		ui.Column(c).Width(200).Shrink(0).Gap(6).AlignItems(ui.End).Children(func() {
 			fg := t.TextMuted
 			if d.state == api.DownloadStateError {
-				fg = warnText(t)
+				fg = errText(t)
 			}
 			ui.Text(c, note).FontSize(fontSmall).TextColor(fg).FontFeatures("tnum").SingleLine()
 			if d.state == api.DownloadStateDownloading || d.state == api.DownloadStateQueued {

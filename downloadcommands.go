@@ -232,18 +232,18 @@ func (a *app) downloadFeedback(c *ui.Context) {
 			if q.failed != nil {
 				action = q.failed.label(m)
 			}
-			ui.Text(c, m.DownloadsCommandFailed(action, q.actionErr)).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
+			ui.Text(c, m.DownloadsCommandFailed(action, q.actionErr)).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().Grow(1).MinWidth(0)
 			if q.failed != nil {
-				downloadSoftButton(c, "downloads-retry-action", m.DownloadsRetryAction()).OnClick(func() { a.runDownload(*q.failed) })
+				softButton(c.Key("downloads-retry-action"), m.DownloadsRetryAction()).OnClick(func() { a.runDownload(*q.failed) })
 			}
 		case q.err != "" && a.section == sectionDownload:
-			ui.Text(c, m.DownloadsQueueLoadFailed(q.err)).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
-			downloadSoftButton(c, "downloads-retry-load", m.DownloadsRetryLoad()).Disabled(q.loading).OnClick(a.loadDownloads)
+			ui.Text(c, m.DownloadsQueueLoadFailed(q.err)).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().Grow(1).MinWidth(0)
+			softButton(c.Key("downloads-retry-load"), m.DownloadsRetryLoad()).Disabled(q.loading).OnClick(a.loadDownloads)
 		default:
 			ui.Text(c, q.notice).FontSize(fontBody).Wrap()
 		}
 		if q.err == "" || a.section != sectionDownload {
-			downloadSoftButton(c, "downloads-dismiss", m.DownloadsDismissFeedback()).Disabled(q.command != nil).
+			softButton(c.Key("downloads-dismiss"), m.DownloadsDismissFeedback()).Disabled(q.command != nil).
 				OnClick(func() { q.notice, q.actionErr, q.failed = "", "", nil })
 		}
 	})

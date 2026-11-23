@@ -29,12 +29,9 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 				case p.state.loading:
 					ui.Spinner(c).Margin(16, 0)
 				case p.state.err != "":
-					ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0).Children(func() {
-						ui.Text(c, p.state.err).FontSize(fontBody).TextColor(t.Danger).Grow(1).SingleLine()
-						linkButton(c, m.CommonRetry(), a.loadSourcePreferences)
-					})
+					problemLine(c, p.state.err, a.loadSourcePreferences)
 				case len(p.items) == 0:
-					ui.Text(c, m.BrowseSourcePreferencesEmpty()).FontSize(fontBody).TextColor(t.TextMuted).Margin(8, 0)
+					emptyBlock(c, m.BrowseSourcePreferencesEmpty(), "").Margin(8, 0)
 				}
 				for i := range p.items {
 					if p.items[i].visible {
@@ -46,7 +43,7 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 		if p.actionText != "" {
 			s := ui.Text(c, p.actionText).FontSize(fontSmall).Margin(12, 8, 0, 8).Wrap()
 			if p.actionFailed {
-				s.TextColor(t.Danger)
+				s.TextColor(errText(t))
 			} else {
 				s.TextColor(t.TextMuted)
 			}

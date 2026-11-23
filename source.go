@@ -201,16 +201,13 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
 					switch {
 					case p.err != "":
-						ui.Text(c, p.err).FontSize(fontBody).Wrap()
-						if softButton(c.Key("retry"), m.CommonRetry()).Clicked() {
-							a.loadSourcePage(p, len(p.items) == 0)
-						}
+						failBlock(c, p.err, func() { a.loadSourcePage(p, len(p.items) == 0) })
 					case p.loading:
 						ui.Spinner(c)
 					case len(p.items) == 0 && p.tab == 2:
-						ui.Text(c, m.BrowseSourceNoSearchResults(p.searched)).FontSize(fontBody).TextColor(t.TextMuted)
+						emptyBlock(c, m.BrowseSourceNoSearchResults(p.searched), "")
 					case len(p.items) == 0:
-						ui.Text(c, m.BrowseSourceEmpty()).FontSize(fontBody).TextColor(t.TextMuted)
+						emptyBlock(c, m.BrowseSourceEmpty(), "")
 					}
 				})
 			default:

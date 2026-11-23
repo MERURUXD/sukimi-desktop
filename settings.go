@@ -374,7 +374,7 @@ func (a *app) serverSettings(c *ui.Context) {
 		}
 		hint := settingHint(c, strings.TrimSpace(a.info.Name+" "+version))
 		if !known {
-			hint.TextColor(t.Danger)
+			hint.TextColor(errText(t))
 		}
 	}, nil)
 	login := a.info.Auth == api.AuthLogin

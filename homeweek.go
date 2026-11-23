@@ -351,14 +351,8 @@ func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
 	return b, true
 }
 
-// 报错跟重试放在标题行右边；按钮上只写「重试」，读屏标签分得清是哪个模块。
 func (a *app) weekError(c *ui.Context, p *homePage, retry string) {
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	ui.Text(c, homeWeekErrorMessage(m, p.week.err)).FontSize(fontSmall).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
-	glassButton(ui.ButtonBase(c.Key(retry)).Label(retry).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
-		Children(func() { ui.Text(c, m.CommonRetry()).FontSize(fontBody).SingleLine() }).
-		OnClick(a.homeStale)
+	cardProblem(c, homeWeekErrorMessage(locales.In(c.Locale()), p.week.err), retry, a.homeStale)
 }
 
 func weekToday(t *ui.Theme) ui.Color    { return weekInk(t, 0.06, 0.04) }

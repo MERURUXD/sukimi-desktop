@@ -228,7 +228,7 @@ func (a *app) homeNotice(c *ui.Context, p *homePage) {
 		return
 	}
 	ui.Row(c).Gap(10).Margin(0, 0, homeTitleGap, 0).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, msg).FontSize(fontBody).TextColor(t.Danger).SingleLine().MinWidth(0).Shrink(1)
+		ui.Text(c, msg).FontSize(fontBody).TextColor(errText(t)).SingleLine().MinWidth(0).Shrink(1)
 		if softButton(c, m.CommonRetry()).Clicked() {
 			retry()
 		}

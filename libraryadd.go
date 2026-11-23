@@ -59,7 +59,7 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 	t := c.Theme()
 	messages := locales.In(c.Locale())
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Margin(0, 0, 8, 0).Label(op.err).Children(func() {
-		ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).SingleLine().Shrink(1).MinWidth(0)
+		ui.Text(c, op.err).FontSize(fontBody).TextColor(errText(t)).SingleLine().Shrink(1).MinWidth(0)
 		linkButton(c, messages.LibraryRetry(), func() { a.confirmLibraryAdd(op) })
 		linkButton(c, messages.LibraryCancel(), a.cancelLibraryAdd)
 	})
@@ -92,7 +92,7 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 			a.sameTitleRow(c, m)
 		}
 		if op.phase == libraryAddFailed {
-			ui.Text(c, op.err).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(14, 8, 0, 8)
+			ui.Text(c, op.err).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(14, 8, 0, 8)
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
 			mig := pill(c, m.LibrarySameTitleMigrate(), iconMigrate).Disabled(saving)

@@ -215,7 +215,7 @@ func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
 func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) {
 	t := c.Theme()
 	// 固定预留一行高度，错误信息出现时按钮不下跳
-	ui.Text(c, a.authMessage(locales.In(c.Locale()))).FontSize(fontBody).LineHeight(1.5).TextColor(t.Danger).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
+	ui.Text(c, a.authMessage(locales.In(c.Locale()))).FontSize(fontBody).LineHeight(1.5).TextColor(errText(t)).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
 	text := label
 	if a.busy {
 		text = busyLabel

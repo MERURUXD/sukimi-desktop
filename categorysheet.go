@@ -68,7 +68,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 				}
 			}
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(12, 8, 0, 8).Children(func() {
-				ui.Text(c, m.LibraryCategoryChangeFailed(name)).FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).SingleLine()
+				ui.Text(c, m.LibraryCategoryChangeFailed(name)).FontSize(fontBody).TextColor(errText(t)).Grow(1).MinWidth(0).SingleLine()
 				linkButton(c, m.LibraryRetry(), func() { a.changeLibraryCategory(sh.ids, w.id, w.add) })
 			})
 		}

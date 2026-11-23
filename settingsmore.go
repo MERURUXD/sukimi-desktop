@@ -30,16 +30,6 @@ func (a *app) categoryTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library"
 }
 
-func problemLine(c *ui.Context, s string, retry func()) {
-	m := locales.In(c.Locale())
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0, 0, 0).Label(s).Children(func() {
-		ui.Text(c, s).FontSize(fontBody).TextColor(c.Theme().Danger).Wrap().Grow(1).MinWidth(0)
-		if retry != nil {
-			linkButton(c, m.CommonRetry(), retry)
-		}
-	})
-}
-
 func spinRight(c *ui.Context, busy bool) func() {
 	if !busy {
 		return nil
@@ -326,7 +316,7 @@ func (a *app) trackingSettings(c *ui.Context) {
 			state, color := m.SettingsTrackingLoggedIn(), t.TextMuted
 			switch {
 			case k.IsTokenExpired:
-				state, color = m.SettingsTrackingExpired(), t.Danger
+				state, color = m.SettingsTrackingExpired(), errText(t)
 			case !k.IsLoggedIn:
 				state = m.SettingsTrackingLoggedOut()
 			}

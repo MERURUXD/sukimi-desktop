@@ -270,15 +270,11 @@ func (a *app) historyView(c *ui.Context) {
 }
 
 func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
-	t := c.Theme()
 	foot := ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
 	foot.Children(func() {
 		switch {
 		case h.err != "":
-			ui.Text(c, locales.In(c.Locale()).HistoryLoadFailed(h.err)).FontSize(fontBody).Wrap()
-			if softButton(c, locales.In(c.Locale()).CommonRetry()).Clicked() {
-				a.loadHistory(h, 0)
-			}
+			failBlock(c, locales.In(c.Locale()).HistoryLoadFailed(h.err), func() { a.loadHistory(h, 0) })
 		case h.loading:
 			ui.Spinner(c)
 		case b.shown == 0:
@@ -290,8 +286,7 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 			case h.seg == 0:
 				title, hint = locales.In(c.Locale()).HistoryEmpty(), locales.In(c.Locale()).HistoryEmptyHint()
 			}
-			ui.Text(c, title).FontSize(fontTitle).FontWeight(600).Margin(32, 0, 0, 0)
-			ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted)
+			emptyBlock(c, title, hint).Margin(32, 0, 0, 0)
 			if q != "" && softButton(c, locales.In(c.Locale()).CommonClearSearch()).Clicked() {
 				h.query = ""
 			}
@@ -340,7 +335,7 @@ func (a *app) historyRowView(c *ui.Context, h *history, day time.Time, e history
 			bin := ui.ButtonBase(c.Key("hide")).Label(msg.HistoryHideTitle(r.title)).Tooltip(locales.In(c.Locale()).HistoryHide()).
 				Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0).TextColor(t.TextMuted)
 			if bin.Hovered() {
-				bin.TextColor(t.Danger)
+				bin.TextColor(errText(t))
 			}
 			if !lit {
 				bin.Opacity(0)
