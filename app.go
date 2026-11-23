@@ -158,6 +158,7 @@ type app struct {
 	toasts          []ui.Toast // 等下一帧交给窗口的提示，见 feedback.go
 	toastAt         map[string]time.Time
 	floor           float32 // 本帧底部浮条的最高处，提示条叠在上面
+	toastsReset     bool    // 换了会话，下一帧关掉正显示的提示
 	tagQueue        []tagWrite
 	tagBusy         bool
 	tagOriginals    map[string]bool
@@ -210,6 +211,8 @@ func (a *app) later(fn func() func()) {
 func (a *app) resetSession() {
 	a.authProblem = nil
 	a.atLoginErr = nil
+	// 提示里的重试带着旧会话的作品、章节编号，换会话一并作废
+	a.toasts, a.toastsReset = nil, true
 	if a.stop != nil {
 		a.stop()
 	}
@@ -322,6 +325,7 @@ func (a *app) view(c *ui.Context) {
 			a.readerView(c)
 		}
 	}
+	a.downloadFeedback(c) // 各屏都跑：阅读器开着时下载命令结束也要换掉进度
 	a.toastView(c)
 	// 连接、登录和离线书架上也有下拉（界面语言），放在这里各屏都清理
 	a.sweepMenus()
@@ -378,7 +382,6 @@ func (a *app) mainView(c *ui.Context) {
 			a.detailBackdrop(c, root.LayoutBounds().H)
 		}
 		ui.Column(c.Key("content")).Fill().Children(func() {
-			a.downloadFeedback(c)
 			switch a.section {
 			case sectionHome:
 				a.homeView(c)

@@ -233,8 +233,12 @@ func (a *app) downloadFeedback(c *ui.Context) {
 		action := ""
 		if q.failed != nil {
 			action = q.failed.label(m)
-			failed := *q.failed
-			t.Action, t.OnAction = m.DownloadsRetryAction(), func() { a.runDownload(failed) }
+			failed, gen := *q.failed, a.gen
+			t.Action, t.OnAction = m.DownloadsRetryAction(), func() {
+				if a.gen == gen && a.downloads == q {
+					a.runDownload(failed)
+				}
+			}
 		}
 		t.Title, t.Type, t.Timeout = m.DownloadsCommandFailed(action, q.actionErr), toastError, failLife
 		if q.failed != nil {

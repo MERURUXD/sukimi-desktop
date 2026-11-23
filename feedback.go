@@ -54,6 +54,10 @@ func (a *app) toastView(c *ui.Context) {
 		a.toastAt = map[string]time.Time{}
 	}
 	// 提示的计时在窗口藏起来时照走；藏着时到的先排着，窗口再显示时会重建一帧，那时才交出去
+	if a.toastsReset {
+		c.CloseToast("")
+		a.toastsReset = false
+	}
 	if !c.WindowHidden() {
 		for _, t := range a.toasts {
 			a.toastAt[c.AddToast(t)] = now

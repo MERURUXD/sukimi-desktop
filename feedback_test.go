@@ -74,3 +74,42 @@ func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 		t.Fatalf("阅读器关着时书签出错应在底部提示：%d 条", h.failures())
 	}
 }
+
+// 换会话后旧会话的提示（尤其带重试的下载失败）全部作废，排着的也不再交出。
+func TestSessionResetClearsToasts(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	cmd := downloadCommand{kind: downloadEnqueue, ids: []int{1}}
+	h.a.downloadNotice("")
+	h.a.downloads.failed, h.a.downloads.actionErr = &cmd, "连接被拒绝"
+	if h.failures() != 1 || !h.tt.HasText(zh.DownloadsRetryAction()) {
+		t.Fatalf("下载失败提示：%q", h.tt.Texts())
+	}
+	h.a.fail("排着的旧提示")
+	h.a.resetSession()
+	h.tt.Frame()
+	if h.failures() != 0 || h.tt.HasText(zh.DownloadsRetryAction()) || h.tt.HasText("排着的旧提示") {
+		t.Fatalf("换会话后旧提示还在：%q", h.tt.Texts())
+	}
+}
+
+// 阅读器开着时下载命令结束，进度提示也要换成结果。
+func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	cmd := downloadCommand{kind: downloadEnqueue, ids: []int{1}}
+	h.a.downloadNotice("")
+	h.a.downloads.command = &cmd
+	progress := cmd.progress(zh)
+	if h.shownText(progress) == "" {
+		t.Fatal("没有显示进度")
+	}
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.a.downloads.command, h.a.downloads.notice = nil, zh.DownloadsSelectedAlreadyDownloaded()
+	if h.shownText(progress) != "" || h.shownText(zh.DownloadsSelectedAlreadyDownloaded()) == "" {
+		t.Fatalf("阅读器里进度没换成结果：%q", h.tt.Texts())
+	}
+}

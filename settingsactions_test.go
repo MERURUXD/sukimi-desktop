@@ -21,7 +21,8 @@ func TestAboutOpensDataDirectoryAndReportsError(t *testing.T) {
 	h.tt.Advance(failLife)
 	h.until("失败提示到时收起", func() bool { return h.failures() == 0 })
 	h.click(zh.SettingsActionOpenFolder())
-	if called != 2 || h.failures() != 0 {
-		t.Fatalf("重试：调用 %d 次，失败提示 %d 条", called, h.failures())
+	h.until("重试打开", func() bool { return called == 2 })
+	if n := h.failures(); n != 0 {
+		t.Fatalf("重试成功后仍有 %d 条失败提示", n)
 	}
 }
