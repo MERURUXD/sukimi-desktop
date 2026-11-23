@@ -10,6 +10,8 @@ import (
 //   - 页面或列表尾部：failBlock、emptyBlock，对齐与上边距随调用方的容器；
 //   - 行内（设置分组、弹出面板、详情简介区）：problemLine，红字加文字按钮；
 //   - 首页卡片标题行右边：cardProblem，小号红字加胶囊按钮。
+//
+// 刷新失败但仍显示旧数据时的页顶提示（首页、下载队列）位置各页不同，只共用 errText。
 
 // errText 是报错文字色。主题的 Danger 在浅色底 #efefef 上对比度约 4.2，小字不到 4.5，
 // 浅色取深一档、暗色取亮一档。
@@ -43,7 +45,7 @@ func emptyBlock(c *ui.Context, title, hint string) ui.Element {
 func problemLine(c *ui.Context, s string, retry func()) {
 	m := locales.In(c.Locale())
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(8, 0, 0, 0).Label(s).Children(func() {
-		ui.Text(c, s).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().Grow(1).MinWidth(0)
+		ui.Text(c, s).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap().Shrink(1).MinWidth(0)
 		if retry != nil {
 			linkButton(c, m.CommonRetry(), retry)
 		}
