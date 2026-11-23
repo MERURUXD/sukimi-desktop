@@ -45,7 +45,7 @@ func TestHomeDownloadsOnlyWithTasks(t *testing.T) {
 		h.connect()
 		h.until("首页和队列", h.queueLoaded)
 		h.tt.Frame()
-		if h.tt.HasText("下载分组") {
+		if h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) {
 			t.Errorf("%s：首页还有下载模块", c.name)
 		}
 	}
@@ -54,20 +54,27 @@ func TestHomeDownloadsOnlyWithTasks(t *testing.T) {
 func TestHomeDownloadsRows(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()
-	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") })
-	for _, s := range []string{"6 个任务", "虚构作品 1，第 2 话，下载失败", "虚构作品 1，第 1 话，40%", "第 1 话 · 2 / 5 页", "虚构作品 2，第 1 话，排队中"} {
+	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) })
+	for _, s := range []string{
+		zh.HomeDownloadTasks(6),
+		zh.HomeDownloadRowLabel("虚构作品 1", "第 2 话", zh.HomeDownloadFailed()),
+		zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%"),
+		"第 1 话" + zh.HomeDownloadProgress(2, 5),
+		zh.HomeDownloadRowLabel("虚构作品 2", "第 1 话", zh.HomeDownloadQueued()),
+	} {
 		if !h.tt.HasText(s) {
 			t.Errorf("下载模块没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
 	}
-	if !h.tt.HasText("虚构作品 2，第 2 话，排队中") || h.tt.HasText("虚构作品 3，第 1 话，排队中") {
+	if !h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 2", "第 2 话", zh.HomeDownloadQueued())) ||
+		h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 3", "第 1 话", zh.HomeDownloadQueued())) {
 		t.Error("一列该正好排 4 行")
 	}
-	if h.tt.HasText("6 个任务 · 已暂停") {
+	if h.tt.HasText(zh.HomeDownloadTasks(6) + " · " + zh.HomeDownloadPaused()) {
 		t.Error("下载器开着，摘要不该写已暂停")
 	}
-	fail, _ := h.tt.Find("虚构作品 1，第 2 话，下载失败")
-	going, _ := h.tt.Find("虚构作品 1，第 1 话，40%")
+	fail, _ := h.tt.Find(zh.HomeDownloadRowLabel("虚构作品 1", "第 2 话", zh.HomeDownloadFailed()))
+	going, _ := h.tt.Find(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%"))
 	if fail.Y >= going.Y {
 		t.Errorf("失败的 %v 没排在下载中的 %v 前面", fail, going)
 	}
@@ -103,10 +110,12 @@ func TestHomeDownloadsColumns(t *testing.T) {
 	h.a.cfg.Home.Size = map[string]home.Span{"downloads": home.Full}
 	h.tt.SetSize(1100, 900)
 	h.connect()
-	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText("虚构作品 3，第 1 话，排队中") })
-	first, _ := h.tt.Find("虚构作品 1，第 2 话，下载失败")
-	fourth, _ := h.tt.Find("虚构作品 2，第 2 话，排队中")
-	fifth, _ := h.tt.Find("虚构作品 3，第 1 话，排队中")
+	h.until("下载", func() bool {
+		return h.queueLoaded() && h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 3", "第 1 话", zh.HomeDownloadQueued()))
+	})
+	first, _ := h.tt.Find(zh.HomeDownloadRowLabel("虚构作品 1", "第 2 话", zh.HomeDownloadFailed()))
+	fourth, _ := h.tt.Find(zh.HomeDownloadRowLabel("虚构作品 2", "第 2 话", zh.HomeDownloadQueued()))
+	fifth, _ := h.tt.Find(zh.HomeDownloadRowLabel("虚构作品 3", "第 1 话", zh.HomeDownloadQueued()))
 	if fourth.X != first.X || fourth.Y <= first.Y {
 		t.Errorf("前 4 行该竖着排在第一列：第 1 行 %v，第 4 行 %v", first, fourth)
 	}
@@ -122,8 +131,11 @@ func TestHomeDownloadsPausedMeta(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.fake.DownloaderStopped = true
 	h.connect()
-	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") })
-	for _, s := range []string{"6 个任务 · 已暂停", "虚构作品 1，第 1 话，已暂停"} {
+	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) })
+	for _, s := range []string{
+		zh.HomeDownloadTasks(6) + " · " + zh.HomeDownloadPaused(),
+		zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", zh.HomeDownloadPaused()),
+	} {
 		if !h.tt.HasText(s) {
 			t.Errorf("暂停时没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -140,10 +152,10 @@ func TestHomeDownloadState(t *testing.T) {
 		pct   float32
 	}{
 		{running, download{state: api.DownloadStateDownloading, progress: 0.4}, "40%", 0.4},
-		{paused, download{state: api.DownloadStateDownloading, progress: 0.4}, "已暂停", 0.4},
-		{running, download{state: api.DownloadStateQueued}, "排队中", 0},
-		{running, download{state: api.DownloadStateFinished, progress: 1}, "刚下完", 1},
-		{running, download{state: api.DownloadStateError, progress: 0.3, tries: 3}, "下载失败", 0},
+		{paused, download{state: api.DownloadStateDownloading, progress: 0.4}, zh.HomeDownloadPaused(), 0.4},
+		{running, download{state: api.DownloadStateQueued}, zh.HomeDownloadQueued(), 0},
+		{running, download{state: api.DownloadStateFinished, progress: 1}, zh.HomeDownloadJustFinished(), 1},
+		{running, download{state: api.DownloadStateError, progress: 0.3, tries: 3}, zh.HomeDownloadFailed(), 0},
 		{running, download{state: api.DownloadStateDownloading, progress: 1.2}, "100%", 1},
 	}
 	m := locales.In("zh-Hans")
@@ -160,14 +172,18 @@ func TestHomeDownloadsFinishedFillsLastRow(t *testing.T) {
 		{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "QUEUED"},
 	})
 	h.connect()
-	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") })
-	for _, s := range []string{"1 个任务", "虚构作品 1，第 1 话，排队中", "虚构作品 2，第 1 话，刚下完"} {
+	h.until("下载", func() bool { return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) })
+	for _, s := range []string{
+		zh.HomeDownloadTasks(1),
+		zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", zh.HomeDownloadQueued()),
+		zh.HomeDownloadRowLabel("虚构作品 2", "第 1 话", zh.HomeDownloadJustFinished()),
+	} {
 		if !h.tt.HasText(s) {
 			t.Errorf("没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
 	}
-	queued, _ := h.tt.Find("虚构作品 1，第 1 话，排队中")
-	done, _ := h.tt.Find("虚构作品 2，第 1 话，刚下完")
+	queued, _ := h.tt.Find(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", zh.HomeDownloadQueued()))
+	done, _ := h.tt.Find(zh.HomeDownloadRowLabel("虚构作品 2", "第 1 话", zh.HomeDownloadJustFinished()))
 	if done.Y <= queued.Y {
 		t.Error("下完的该排在没下完的后面")
 	}
@@ -176,37 +192,48 @@ func TestHomeDownloadsFinishedFillsLastRow(t *testing.T) {
 func TestHomeDownloadsAllGoesToDownloads(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()
-	h.until("下载", func() bool { return h.tt.HasText("去下载页") })
-	h.click("去下载页")
-	h.until("下载页", func() bool { return h.a.section == sectionDownload && h.tt.HasText("正在下载分组") })
+	h.until("下载", func() bool { return h.tt.HasText(zh.HomeGoDownloads()) })
+	h.click(zh.HomeGoDownloads())
+	h.until("下载页", func() bool {
+		return h.a.section == sectionDownload && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupDownloading()))
+	})
 }
 
 func TestHomeDownloadsRowOpensDetailAndReturns(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()
-	h.until("下载", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，40%") })
-	h.click("虚构作品 1，第 1 话，40%")
-	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 && h.tt.HasText("返回首页") })
+	h.until("下载", func() bool {
+		return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%"))
+	})
+	h.click(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%"))
+	h.until("详情", func() bool {
+		return h.a.detail != nil && h.a.detail.m.id == 1 && h.tt.HasText(zh.DetailBackTo(zh.NavHome()))
+	})
 	if d := h.a.detail; d.slot != "dl:1001" || d.slotR != miniR {
 		t.Errorf("从下载行打开的详情记的那一格 %q、圆角 %v", d.slot, d.slotR)
 	}
-	h.click("返回首页")
-	h.until("回到首页", func() bool { return h.a.detail == nil && h.a.section == sectionHome && h.tt.HasText("下载分组") })
+	h.click(zh.DetailBackTo(zh.NavHome()))
+	h.until("回到首页", func() bool {
+		return h.a.detail == nil && h.a.section == sectionHome && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))
+	})
 }
 
 func TestHomeDownloadsFollowQueue(t *testing.T) {
 	heavyTest(t)
 	h := dlHarness(t, nil)
 	h.connect()
-	h.until("下载", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，40%") })
+	h.until("下载", func() bool { return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%")) })
 	q := apitest.FakeQueue(3)
 	q[0].Progress = 0.8
 	h.fake.SetQueue(q)
 	h.until("进度跟着走", func() bool {
-		return h.tt.HasText("虚构作品 1，第 1 话，80%") && h.tt.HasText("第 1 话 · 4 / 5 页")
+		return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "80%")) &&
+			h.tt.HasText("第 1 话"+zh.HomeDownloadProgress(4, 5))
 	})
 	h.fake.SetQueue([]apitest.Download{{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "FINISHED", Progress: 1}})
-	h.until("都下完了", func() bool { return h.queueLoaded() && !h.tt.HasText("下载分组") })
+	h.until("都下完了", func() bool {
+		return h.queueLoaded() && !h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))
+	})
 
 	before := h.fake.Requests("Downloads")
 	h.runFor(300 * time.Millisecond)
@@ -215,7 +242,9 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 	}
 	h.fake.SetQueue(apitest.FakeQueue(3))
 	h.a.section = sectionDownload
-	h.until("下载页立刻重取", func() bool { return h.fake.Requests("Downloads") > before && h.tt.HasText("正在下载分组") })
+	h.until("下载页立刻重取", func() bool {
+		return h.fake.Requests("Downloads") > before && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupDownloading()))
+	})
 
 	h.a.section = sectionHome
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "downloads")
@@ -238,13 +267,15 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h.a.section = sectionHistory
 	h.runFor(100 * time.Millisecond)
 	h.a.section = sectionHome
-	h.until("回首页重取", func() bool { return h.queueLoaded() && h.tt.HasText("下载分组") && h.a.downloads.err == "" })
+	h.until("回首页重取", func() bool {
+		return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) && h.a.downloads.err == ""
+	})
 }
 
 func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()
-	h.until("下载", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，40%") })
+	h.until("下载", func() bool { return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%")) })
 	h.a.awayState.away = true
 	h.runFor(100 * time.Millisecond)
 	before := h.fake.Requests("Downloads")
@@ -256,14 +287,18 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	q[0].Progress = 0.8
 	h.fake.SetQueue(q)
 	h.a.awayState.away = false
-	h.until("回来接着取", func() bool { return h.tt.HasText("虚构作品 1，第 1 话，80%") })
+	h.until("回来接着取", func() bool {
+		return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "80%"))
+	})
 }
 
 func TestHomeDownloadsHideNSFW(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
 	h.connect()
-	h.until("下载模块", func() bool { return h.homeLoaded() && h.queueLoaded() && h.tt.HasText("下载分组") })
+	h.until("下载模块", func() bool {
+		return h.homeLoaded() && h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))
+	})
 	if h.hasTextLike("虚构作品 1，", "") {
 		t.Fatal("首页下载模块里还有隐藏的 NSFW 作品")
 	}
@@ -282,7 +317,9 @@ func TestHomeDownloadsHideNSFWSourceOutsideLibrary(t *testing.T) {
 	// 假作品 2 属于图源 3；拿出书库后只能靠队列带回的图源判断
 	h.fake.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"), "1")
 	h.connect()
-	h.until("下载模块", func() bool { return h.homeLoaded() && h.queueLoaded() && h.tt.HasText("下载分组") })
+	h.until("下载模块", func() bool {
+		return h.homeLoaded() && h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))
+	})
 	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
 	delete(h.a.strays, 2)
 	h.a.libraryRev++

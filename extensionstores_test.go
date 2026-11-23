@@ -73,14 +73,14 @@ func TestExtensionStoresLoadValidateAndAdd(t *testing.T) {
 		}
 	}
 	h.a.addExtensionStore("  " + primaryStoreURL + "  ")
-	if h.fake.Requests("AddExtensionStore") != 0 || !strings.Contains(e.actionText, "已添加") {
+	if h.fake.Requests("AddExtensionStore") != 0 || !strings.Contains(e.actionText, zh.SettingsExtensionDuplicate()) {
 		t.Fatal("无效或重复地址发出了写请求")
 	}
 	h.a.browse = &browse{query: "保留筛选", exts: []extension{{pkg: "过期目录"}}, sources: []source{{id: "过期图源"}}}
 	b := h.a.browse
 	h.a.addExtensionStore(" \n" + newStoreURL + "\t ")
 	extensionStoreDone(h)
-	if !e.contains(newStoreURL) || e.actionText != "扩展仓库添加完成" || h.fake.Requests("AddExtensionStore") != 1 {
+	if !e.contains(newStoreURL) || e.actionText != zh.SettingsExtensionAdded() || h.fake.Requests("AddExtensionStore") != 1 {
 		t.Fatalf("添加后状态错误 %+v %q", e.items, e.actionText)
 	}
 	if h.a.browse != b || b.query != "保留筛选" || !b.extState.loaded || !b.srcState.loaded || len(b.exts) == 0 || b.exts[0].pkg == "过期目录" {
@@ -113,7 +113,7 @@ func TestExtensionStoreRemovalRequiresConfirmation(t *testing.T) {
 	h.a.requestExtensionStoreRemoval(legacyStoreURL)
 	h.a.confirmExtensionStoreRemoval()
 	extensionStoreDone(h)
-	if e.contains(legacyStoreURL) || e.remove != nil || e.actionText != "扩展仓库移除完成" {
+	if e.contains(legacyStoreURL) || e.remove != nil || e.actionText != zh.SettingsExtensionRemoved() {
 		t.Fatalf("确认删除失败 %+v %q", e.items, e.actionText)
 	}
 	if h.fake.Requests("ChangeExtension") != 0 || !extensionFind(t, h.a.browse, "fake.zhulin").installed {
@@ -127,7 +127,7 @@ func TestExtensionStoreRemovalAllowsNullRecord(t *testing.T) {
 	h.a.requestExtensionStoreRemoval(primaryStoreURL)
 	h.a.confirmExtensionStoreRemoval()
 	extensionStoreDone(h)
-	if e := h.a.extensionStores; e.actionText != "扩展仓库移除完成" || len(e.items) != 0 {
+	if e := h.a.extensionStores; e.actionText != zh.SettingsExtensionRemoved() || len(e.items) != 0 {
 		t.Fatalf("合法空删除结果被拒绝 %+v", e)
 	}
 }
@@ -170,13 +170,21 @@ func TestExtensionStoreWriteFailureCanRetry(t *testing.T) {
 			write()
 			extensionStoreDone(h)
 			e := h.a.extensionStores
-			if !strings.Contains(e.actionText, "失败") || !e.state.loaded || len(e.items) != 2 || h.fake.Requests("ExtensionStores") != 2 {
+			failure := zh.SettingsExtensionAddFailed("")
+			if remove {
+				failure = zh.SettingsExtensionRemoveFailed("")
+			}
+			if !strings.Contains(e.actionText, failure) || !e.state.loaded || len(e.items) != 2 || h.fake.Requests("ExtensionStores") != 2 {
 				t.Fatalf("失败后未重读或误报成功 %+v", e)
 			}
 			h.fake.SetFailWrites(false)
 			write()
 			extensionStoreDone(h)
-			if remove && e.contains(primaryStoreURL) || !remove && !e.contains(newStoreURL) || !strings.HasSuffix(e.actionText, "完成") {
+			success := zh.SettingsExtensionAdded()
+			if remove {
+				success = zh.SettingsExtensionRemoved()
+			}
+			if remove && e.contains(primaryStoreURL) || !remove && !e.contains(newStoreURL) || !strings.HasSuffix(e.actionText, success) {
 				t.Fatalf("失败后无法重试 %+v", e)
 			}
 		})
@@ -195,7 +203,7 @@ func TestExtensionStoreWritePartialFailureReloads(t *testing.T) {
 	})
 	h.a.addExtensionStore(newStoreURL)
 	extensionStoreDone(h)
-	if e := h.a.extensionStores; !e.contains(newStoreURL) || !strings.Contains(e.actionText, "失败") || strings.HasSuffix(e.actionText, "完成") {
+	if e := h.a.extensionStores; !e.contains(newStoreURL) || !strings.Contains(e.actionText, zh.SettingsExtensionAddFailed("")) || strings.HasSuffix(e.actionText, zh.SettingsExtensionAdded()) {
 		t.Fatalf("部分完成结果丢失或误报成功 %+v", e)
 	}
 }
@@ -213,7 +221,7 @@ func TestExtensionStoreCanonicalURL(t *testing.T) {
 	})
 	h.a.addExtensionStore(newStoreURL)
 	extensionStoreDone(h)
-	if e := h.a.extensionStores; !e.contains(canonical) || e.actionText != "扩展仓库添加完成" {
+	if e := h.a.extensionStores; !e.contains(canonical) || e.actionText != zh.SettingsExtensionAdded() {
 		t.Fatalf("规范化地址被拒绝 %+v", e)
 	}
 }
@@ -249,7 +257,7 @@ func TestExtensionStoreBadResultsNeverReportSuccess(t *testing.T) {
 			})
 			h.a.addExtensionStore(newStoreURL)
 			extensionStoreDone(h)
-			if e := h.a.extensionStores; e.actionText == "" || strings.HasSuffix(e.actionText, "完成") {
+			if e := h.a.extensionStores; e.actionText == "" || strings.HasSuffix(e.actionText, zh.SettingsExtensionAdded()) {
 				t.Fatalf("失败被当作成功 %+v", e)
 			}
 		})

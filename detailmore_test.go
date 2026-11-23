@@ -24,20 +24,20 @@ func detailHarness(t *testing.T, chapters int) *harness {
 func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 	h := detailHarness(t, 6)
 	d := h.a.detail
-	h.click("多选")
-	h.until("操作栏", func() bool { return h.tt.HasText("点一话来选") })
-	h.click("第 5 话 · 未读")
-	if err := h.tt.ClickWith(ui.Shift, "第 1 话 · 已读"); err != nil {
+	h.click(zh.DetailSelect())
+	h.until("操作栏", func() bool { return h.tt.HasText(zh.DetailPickEmpty()) })
+	h.click(zh.DetailChapterRowUnread("第 5 话"))
+	if err := h.tt.ClickWith(ui.Shift, zh.DetailChapterRowProgress("第 1 话", zh.DetailRead())); err != nil {
 		t.Fatal(err)
 	}
-	h.until("区间", func() bool { return h.tt.HasText("已选 5 话") })
+	h.until("区间", func() bool { return h.tt.HasText(zh.DetailPickSelected(5)) })
 	if h.a.screen != screenMain {
 		t.Fatal("多选时点一话打开了阅读器")
 	}
-	h.click("放大封面")
+	h.click(zh.DetailZoomCover())
 	h.until("放大", func() bool { return d.zoom })
 	h.a.shell.saveCover = func(mygo.SaveDialogOptions) (string, error) { return "", nil }
-	h.click("存到电脑")
+	h.click(zh.DetailSaveImage())
 	h.tt.Frame()
 	if !d.zoom {
 		t.Fatal("点放大层里的按钮把放大关了")
@@ -53,9 +53,9 @@ func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
 func TestPickBarFitsNarrowWindow(t *testing.T) {
 	h := detailHarness(t, 3)
 	h.tt.SetSize(860, 700)
-	h.click("多选")
+	h.click(zh.DetailSelect())
 	h.tt.Frame()
-	bar, ok := h.tt.Find("多选操作")
+	bar, ok := h.tt.Find(zh.DetailPickActions())
 	if !ok || bar.X < sideRoom || bar.X+bar.W > 860 {
 		t.Errorf("操作栏 %+v 超出了内容区", bar)
 	}
@@ -88,7 +88,7 @@ func TestDetailEnglishSelectionAndZoom(t *testing.T) {
 
 func TestDetailTagSearchesEverywhere(t *testing.T) {
 	h := detailHarness(t, 2)
-	h.click("搜索标签 奇幻")
+	h.click(zh.DetailTagSearch("奇幻"))
 	h.until("全局搜索", func() bool { return h.a.section == sectionSearch && h.a.search != nil && h.a.search.q == "奇幻" })
 }
 
@@ -99,12 +99,12 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	for _, gone := range []string{"迁移到其他图源", "在浏览器打开", "稍后再看"} {
+	for _, gone := range []string{zh.DetailMigrate(), zh.DetailOpenInBrowser(), zh.LibraryReadLater()} {
 		if h.tt.HasText(gone) {
 			t.Fatalf("%s 还露在按钮行上", gone)
 		}
 	}
-	h.click("更多操作")
+	h.click(zh.DetailMoreActions())
 	labels := func() []string {
 		var out []string
 		for _, it := range h.a.menu.items {
@@ -112,7 +112,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 		}
 		return out
 	}
-	if got := labels(); !slices.Equal(got, []string{"稍后再看", "迁移到其他图源…", "搁置", "标为 NSFW", "", "在浏览器打开"}) {
+	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.DetailMigrate(), zh.LibraryShelve(), zh.LibraryMarkNSFW(), "", zh.DetailOpenInBrowser()}) {
 		t.Fatalf("书库里的作品「更多」是 %q", got)
 	}
 	h.a.menu = nil
@@ -122,8 +122,8 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	h.a.openDetail(m)
 	h.until("不在书库的详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click("更多操作")
-	if got := labels(); !slices.Equal(got, []string{"稍后再看", "标为 NSFW", "", "在浏览器打开"}) {
+	h.click(zh.DetailMoreActions())
+	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.LibraryMarkNSFW(), "", zh.DetailOpenInBrowser()}) {
 		t.Fatalf("不在书库的作品「更多」是 %q", got)
 	}
 }

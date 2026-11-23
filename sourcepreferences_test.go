@@ -130,7 +130,7 @@ func TestSourcePreferencesSaveFiveTypesAndExplicitTextCommit(t *testing.T) {
 			t.Fatalf("设置 %s 无法保存", test.key)
 		}
 		sourcePreferenceDone(h)
-		if p.actionText != "图源设置已保存" {
+		if p.actionText != zh.BrowseSourcePreferencesSaved() {
 			t.Fatalf("设置 %s 保存失败", test.key)
 		}
 		got := sourcePreferenceFind(t, p, test.key).value
@@ -239,7 +239,7 @@ func TestSourcePreferencesOtherSavePreservesTextDraft(t *testing.T) {
 		t.Fatal("不能发起文本保存")
 	}
 	sourcePreferenceDone(h)
-	if row := sourcePreferenceFind(t, p, "domain"); row.draft != "未提交文本" || row.value != sourcePreferenceText("") || !strings.Contains(p.actionText, "重试") {
+	if row := sourcePreferenceFind(t, p, "domain"); row.draft != "未提交文本" || row.value != sourcePreferenceText("") || !strings.Contains(p.actionText, zh.BrowseSourcePreferencesSaveFailed()) {
 		t.Fatal("失败后丢失草稿、覆盖确认值或没有重试反馈")
 	}
 	h.fake.SetFailWrites(false)
@@ -247,7 +247,7 @@ func TestSourcePreferencesOtherSavePreservesTextDraft(t *testing.T) {
 		t.Fatal("不能重试文本保存")
 	}
 	sourcePreferenceDone(h)
-	if row := sourcePreferenceFind(t, p, "domain"); row.value != sourcePreferenceText("未提交文本") || row.draft != "未提交文本" || p.actionText != "图源设置已保存" {
+	if row := sourcePreferenceFind(t, p, "domain"); row.value != sourcePreferenceText("未提交文本") || row.draft != "未提交文本" || p.actionText != zh.BrowseSourcePreferencesSaved() {
 		t.Fatal("重试后未同步文本确认值")
 	}
 }
@@ -276,7 +276,7 @@ func TestSourcePreferencesSaveUsesFullServerResponse(t *testing.T) {
 	}
 	sourcePreferenceDone(h)
 	p := h.a.sourcePrefs
-	if p.actionText != "图源设置已保存" || p.items[0].enabled || p.items[0].value != sourcePreferenceBool(false) || p.items[1].visible || p.items[1].value != sourcePreferenceText("服务端更新值") || p.items[1].draft != "服务端更新值" {
+	if p.actionText != zh.BrowseSourcePreferencesSaved() || p.items[0].enabled || p.items[0].value != sourcePreferenceBool(false) || p.items[1].visible || p.items[1].value != sourcePreferenceText("服务端更新值") || p.items[1].draft != "服务端更新值" {
 		t.Fatal("未采用服务端完整响应，或确认值变化后仍保留旧草稿")
 	}
 }
@@ -311,7 +311,7 @@ func TestSourcePreferencesBadSaveKeepsConfirmedValueAndCanRetry(t *testing.T) {
 				t.Fatal("不能发起保存")
 			}
 			sourcePreferenceDone(h)
-			if sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(true) || !strings.Contains(p.actionText, "失败") || !strings.Contains(p.actionText, "重试") {
+			if sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(true) || !strings.Contains(p.actionText, zh.BrowseSourcePreferencesSaveFailed()) {
 				t.Fatal("坏响应覆盖了确认值或被当作成功")
 			}
 			fail.Store(false)
@@ -319,7 +319,7 @@ func TestSourcePreferencesBadSaveKeepsConfirmedValueAndCanRetry(t *testing.T) {
 				t.Fatal("不能重试保存")
 			}
 			sourcePreferenceDone(h)
-			if sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(false) || p.actionText != "图源设置已保存" {
+			if sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(false) || p.actionText != zh.BrowseSourcePreferencesSaved() {
 				t.Fatal("失败后不能重试")
 			}
 		})
@@ -345,7 +345,7 @@ func TestSourcePreferencesBusyBlocksOverlappingRequests(t *testing.T) {
 		t.Fatal("不能发起保存")
 	}
 	extensionStoreWait(t, started)
-	if !p.writing || !strings.Contains(p.actionText, "正在") || sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(true) {
+	if !p.writing || !strings.Contains(p.actionText, zh.BrowseSavingPreferences()) || sourcePreferenceFind(t, p, "color").value != sourcePreferenceBool(true) {
 		t.Fatal("没有明确忙状态或提前改变了确认值")
 	}
 	if h.a.saveSourcePreference(position, sourcePreferenceBool(true)) == nil || h.a.editSourcePreferenceText(sourcePreferenceFind(t, p, "domain").position, "修改") == nil || h.a.commitSourcePreferenceText(sourcePreferenceFind(t, p, "domain").position) == nil {
@@ -484,7 +484,7 @@ func TestSourcePreferencesQueuedSaveCannotCrossSession(t *testing.T) {
 	}
 	current := h.a.openSourcePreferences("1")
 	h.until("当前图源载入", func() bool { return current.state.loaded })
-	if current == old || h.a.sourcePrefs != current || current.writing || current.actionText != "" || old.actionText == "图源设置已保存" {
+	if current == old || h.a.sourcePrefs != current || current.writing || current.actionText != "" || old.actionText == zh.BrowseSourcePreferencesSaved() {
 		t.Fatal("旧保存结果越过会话边界")
 	}
 }

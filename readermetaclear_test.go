@@ -22,7 +22,7 @@ func layoutSettings(t *testing.T) *harness {
 	h.fake.SetMangaMeta(4, "别的客户端.键", "留着")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.openSettings("阅读")
+	h.openSettings(zh.SettingsTabRead())
 	return h
 }
 
@@ -43,15 +43,15 @@ func clickRowButton(h *harness, label string) {
 
 func TestLayoutIndexCountsAndClears(t *testing.T) {
 	h := layoutSettings(t)
-	h.until("数出两部", func() bool { return h.tt.HasText("已记住 2 部作品的单独设置") })
+	h.until("数出两部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
 	h.fake.SetMangaMeta(5, "sukimi.reader.dir", "ltr") // 统计之后别处又记了一部
-	clickRowButton(h, "清除")
-	h.until("先确认", func() bool { return h.tt.HasText("全部清除") })
+	clickRowButton(h, zh.ReaderClear())
+	h.until("先确认", func() bool { return h.tt.HasText(zh.ReaderClearAll()) })
 	if h.fake.MetaClears() != 0 {
 		t.Fatal("没确认就删了")
 	}
-	clickRowButton(h, "全部清除")
-	h.until("清完", func() bool { return h.tt.HasText("已清除，所有作品将使用上方的默认设置") })
+	clickRowButton(h, zh.ReaderClearAll())
+	h.until("清完", func() bool { return h.tt.HasText(zh.ReaderMetaCleared()) })
 	for _, id := range []int{2, 3, 5} {
 		for k := range h.fake.MangaMeta(id) {
 			if strings.HasPrefix(k, readerMetaPrefix) {
@@ -66,24 +66,24 @@ func TestLayoutIndexCountsAndClears(t *testing.T) {
 
 func TestLayoutIndexCancelAndFailure(t *testing.T) {
 	h := layoutSettings(t)
-	h.until("数出两部", func() bool { return h.tt.HasText("已记住 2 部作品的单独设置") })
-	clickRowButton(h, "清除")
-	clickRowButton(h, "取消")
-	if !h.tt.HasText("已记住 2 部作品的单独设置") || h.fake.MetaClears() != 0 {
+	h.until("数出两部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
+	clickRowButton(h, zh.ReaderClear())
+	clickRowButton(h, zh.ReaderCancel())
+	if !h.tt.HasText(zh.ReaderMetaRemembered(2)) || h.fake.MetaClears() != 0 {
 		t.Fatal("取消后不该删")
 	}
 	h.fake.SetFailWrites(true)
-	clickRowButton(h, "清除")
-	clickRowButton(h, "全部清除")
+	clickRowButton(h, zh.ReaderClear())
+	clickRowButton(h, zh.ReaderClearAll())
 	h.until("报错", func() bool { return h.tt.HasText("清除失败：") })
 	h.fake.SetFailWrites(false)
-	clickRowButton(h, "重新清除")
-	h.until("重新确认", func() bool { return h.tt.HasText("全部清除") })
+	clickRowButton(h, zh.ReaderClearAgain())
+	h.until("重新确认", func() bool { return h.tt.HasText(zh.ReaderClearAll()) })
 	if h.fake.MetaClears() != 0 {
 		t.Fatal("清除失败后再清也要先确认")
 	}
-	clickRowButton(h, "全部清除")
-	h.until("重试清完", func() bool { return h.tt.HasText("已清除，所有作品将使用上方的默认设置") })
+	clickRowButton(h, zh.ReaderClearAll())
+	h.until("重试清完", func() bool { return h.tt.HasText(zh.ReaderMetaCleared()) })
 }
 
 func TestLayoutIndexRecountsAfterReaderChange(t *testing.T) {
@@ -100,8 +100,8 @@ func TestLayoutIndexShot(t *testing.T) {
 		t.Skip("只在导出界面截图时运行")
 	}
 	h := layoutSettings(t)
-	h.until("数出两部", func() bool { return h.tt.HasText("已记住 2 部作品的单独设置") })
-	clickRowButton(h, "清除")
+	h.until("数出两部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
+	clickRowButton(h, zh.ReaderClear())
 	saveShot(t, h, "layout-clear.png")
 }
 
@@ -119,10 +119,10 @@ func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
 	g.wait(t, "SetReaderMeta")
 	h.a.leaveReader()
 	h.settle()
-	h.openSettings("阅读")
+	h.openSettings(zh.SettingsTabRead())
 	h.until("先数到零", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.loaded })
 	g.release("SetReaderMeta")
-	h.until("写完重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	h.until("写完重数", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 }
 
 // 清除还在途时阅读器里改的：排在清除后面，清完才写上，不被清掉
@@ -134,12 +134,12 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	h.a.cfg.Reading = "rtl"
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.openSettings("阅读")
-	h.until("数出一部", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	h.openSettings(zh.SettingsTabRead())
+	h.until("数出一部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	g.arm("ClearReaderMeta")
 	h.a.clearLayouts()
 	g.wait(t, "ClearReaderMeta")
-	h.click("返回")
+	h.click(zh.SettingsActionBack())
 	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
@@ -169,12 +169,12 @@ func TestLayoutIndexRecountsOnReentry(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.openSettings("阅读")
+	h.openSettings(zh.SettingsTabRead())
 	h.until("数到零", func() bool { return h.a.layoutIndex != nil && h.a.layoutIndex.loaded })
 	h.fake.SetMangaMeta(3, "sukimi.reader.dir", "ltr")
-	h.openSettings("通用")
-	h.openSettings("阅读")
-	h.until("重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	h.openSettings(zh.SettingsTabGeneral())
+	h.openSettings(zh.SettingsTabRead())
+	h.until("重数", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 }
 
 // 数过一次后再进来没数出来：「重试」只重数，绝不能删
@@ -198,15 +198,15 @@ func TestLayoutCountRetryNeverClears(t *testing.T) {
 	h.url = srv.URL
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.openSettings("阅读")
-	h.until("数出一部", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	h.openSettings(zh.SettingsTabRead())
+	h.until("数出一部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	failCount.Store(true)
-	h.openSettings("通用")
-	h.openSettings("阅读")
+	h.openSettings(zh.SettingsTabGeneral())
+	h.openSettings(zh.SettingsTabRead())
 	h.until("没数出来", func() bool { return h.tt.HasText("无法统计：") })
 	failCount.Store(false)
-	clickRowButton(h, "重试")
-	h.until("重数", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	clickRowButton(h, zh.ReaderRetry())
+	h.until("重数", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	if h.fake.MetaClears() != 0 || h.fake.MangaMeta(2)["sukimi.reader.mode"] != "webtoon" {
 		t.Fatal("统计的重试删了设置")
 	}
@@ -221,12 +221,12 @@ func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
 	h.a.cfg.Reading = "rtl"
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
-	h.openSettings("阅读")
-	h.until("数出一部", func() bool { return h.tt.HasText("已记住 1 部作品的单独设置") })
+	h.openSettings(zh.SettingsTabRead())
+	h.until("数出一部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	g.arm("ClearReaderMeta")
 	h.a.clearLayouts()
 	g.wait(t, "ClearReaderMeta")
-	h.click("返回")
+	h.click(zh.SettingsActionBack())
 	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
 	g.arm("ChapterPages")
 	h.openReader("虚构作品 2", "第 1 话 · 已读")

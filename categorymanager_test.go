@@ -199,7 +199,7 @@ func TestCategoryManagerRefreshFailuresRecoverWithReadsOnly(t *testing.T) {
 			h.fake.SetManga(1, fresh)
 			a.createCategory("新增分类")
 			categoryManagerDone(h)
-			if m.state.loaded || m.state.err == "" || !strings.Contains(m.actionText, "写入已确认") || !strings.Contains(m.actionText, "重试读取") {
+			if m.state.loaded || m.state.err == "" || !strings.Contains(m.actionText, zh.LibraryCategoryRefreshIncomplete()) || !strings.Contains(m.actionText, "重试读取") {
 				t.Fatalf("刷新失败没有独立反馈 %+v", m)
 			}
 			if (m.find(3) != nil) != (failed == "Library") || (a.mangaByID(1).title == fresh.Title) != (failed == "CategoriesFull") {

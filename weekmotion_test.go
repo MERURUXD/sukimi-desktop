@@ -33,11 +33,12 @@ func weekMotionHarness(t *testing.T, reduce bool) (*harness, string) {
 	h.connect()
 	d := testDayName(today(), 0)
 	h.until("这一周", func() bool {
-		return h.weekLoaded() && h.tt.HasText("这一周分组") && h.tt.HasText("阅读统计分组")
+		return h.weekLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) &&
+			h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	})
-	cell := h.cellLabel(d + " 更新：")
+	cell := h.cellLabel(d + " " + zh.HomeLaneUpdates() + "：")
 	h.until("红封面", func() bool { _, ok := h.redBox(); return ok })
-	return h, cell[:len(cell)-len("点开看全部")]
+	return h, cell[:len(cell)-len(zh.HomeShowAll())]
 }
 
 // 红封面那部读到一半、很久没看，也会出现在「好久没看」等卡片里；浮层压在那些卡片上，藏起来才只追得到这一周里的那张。
@@ -95,7 +96,7 @@ func (h *harness) redShown() float64 {
 
 func (h *harness) statsY() float32 {
 	h.t.Helper()
-	r, ok := h.tt.Find("阅读统计分组")
+	r, ok := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
 	if !ok {
 		h.t.Fatalf("阅读统计不在列表里；界面文字 %q", h.tt.Texts())
 	}
@@ -138,7 +139,7 @@ func TestWeekTrayCoverFliesOverCards(t *testing.T) {
 	h, cell := weekMotionHarness(t, false)
 	stack, _ := h.redBox()
 	closedY := h.statsY()
-	h.click(cell + "点开看全部")
+	h.click(cell + zh.HomeShowAll())
 	h.tt.Advance(100 * time.Millisecond)
 	mid, _ := h.redBox()
 	midShot(t, h, "week-open-100ms.png")
@@ -167,7 +168,7 @@ func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
 		h, cell := weekMotionHarness(t, false)
 		h.tt.SetSize(1280, 1000)
 		h.tt.Advance(time.Second)
-		h.click(cell + "点开看全部")
+		h.click(cell + zh.HomeShowAll())
 		h.tt.Move(1270, 990) // 避开封面格子，防止悬停抬起 3 DIP 影响像素坐标
 		h.tt.Advance(80 * time.Millisecond)
 		// 不滚的那次也发一下滚轮，两次帧节奏一样：浮层翻到格子上方时封面飞得快，帧步长差一点就差好几像素
@@ -177,7 +178,7 @@ func TestWeekTrayCoverScrollsWithContent(t *testing.T) {
 		if !ok {
 			t.Fatal("中途找不到红封面")
 		}
-		r, _ := h.tt.Find("这一周分组")
+		r, _ := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleWeek()))
 		return red, r.Y
 	}
 	still, stillY := at(0)
@@ -197,10 +198,10 @@ func TestWeekTrayCloseFliesBack(t *testing.T) {
 	h, cell := weekMotionHarness(t, false)
 	d := testDayName(today(), 0)
 	stack, _ := h.redBox()
-	h.click(cell + "点开看全部")
+	h.click(cell + zh.HomeShowAll())
 	h.tt.Advance(time.Second)
-	h.click("收起")
-	if h.tt.HasText(d+" · 更新") || !h.tt.HasText(cell+"点开看全部") {
+	h.click(zh.HomeCloseTray())
+	if h.tt.HasText(zh.HomeWeekPopupTitle(d, zh.HomeLaneUpdates())) || !h.tt.HasText(cell+zh.HomeShowAll()) {
 		t.Errorf("收起那一帧托盘还在排版里；界面文字 %q", h.tt.Texts())
 	}
 	h.tt.Advance(100 * time.Millisecond)
@@ -247,12 +248,12 @@ func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
 			if !ok {
 				t.Fatal("叠放里没有第三张封面")
 			}
-			cell := strings.TrimSuffix(h.cellLabel(testDayName(today(), 0)+" 更新："), "点开看全部")
-			h.click(cell + "点开看全部")
+			cell := strings.TrimSuffix(h.cellLabel(testDayName(today(), 0)+" "+zh.HomeLaneUpdates()+"："), zh.HomeShowAll())
+			h.click(cell + zh.HomeShowAll())
 			h.tt.Advance(time.Second)
-			button := "收起"
+			button := zh.HomeCloseTray()
 			if via == "原格子" {
-				button = cell + "已展开"
+				button = cell + zh.HomeExpanded()
 			}
 			open, ok := h.redBox()
 			if !ok || open.Y < stack.Y+100 {
@@ -267,7 +268,7 @@ func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
 			}
 			h.tt.Move(1279, 1299)
 			h.tt.Advance(time.Second)
-			cellBox, _ := h.tt.Find(cell + "点开看全部")
+			cellBox, _ := h.tt.Find(cell + zh.HomeShowAll())
 			if r, ok := h.redBox(); !ok || r.X < cellBox.X || r.X+r.W > cellBox.X+cellBox.W || r.Y < cellBox.Y || r.Y+r.H > cellBox.Y+cellBox.H {
 				t.Fatalf("第三张封面没有飞回原格子：封面 %v，格子 %v", r, cellBox)
 			}
@@ -280,18 +281,18 @@ func TestWeekTrayReduceMotionIsInstant(t *testing.T) {
 	d := testDayName(today(), 0)
 	stack, _ := h.redBox()
 	closedY := h.statsY()
-	h.click(cell + "点开看全部")
+	h.click(cell + zh.HomeShowAll())
 	r, _ := h.redBox()
 	openY := h.statsY()
-	if !h.tt.HasText(d+" · 更新") || !near(r, h.trayCover()) || openY != closedY || h.tt.FramePending() {
+	if !h.tt.HasText(zh.HomeWeekPopupTitle(d, zh.HomeLaneUpdates())) || !near(r, h.trayCover()) || openY != closedY || h.tt.FramePending() {
 		t.Fatalf("减少动画时展开没一帧到位：封面 %v、托盘那格 %v、下面的模块 %v → %v、还要帧 %v", r, h.trayCover(), closedY, openY, h.tt.FramePending())
 	}
 	h.tt.Advance(time.Second)
 	if y := h.statsY(); y != openY {
 		t.Errorf("减少动画时下面的模块后来又挪了：%v → %v", openY, y)
 	}
-	h.click("收起")
-	if r, _ := h.redBox(); h.tt.HasText(d+" · 更新") || !near(r, stack) || h.statsY() != closedY || h.tt.FramePending() {
+	h.click(zh.HomeCloseTray())
+	if r, _ := h.redBox(); h.tt.HasText(zh.HomeWeekPopupTitle(d, zh.HomeLaneUpdates())) || !near(r, stack) || h.statsY() != closedY || h.tt.FramePending() {
 		t.Errorf("减少动画时收起没一帧到位：封面 %v（叠放 %v）、下面的模块 %v（原来 %v）", r, stack, h.statsY(), closedY)
 	}
 }

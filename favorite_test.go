@@ -27,15 +27,15 @@ func TestFavoriteTabListsLibraryMarksAndPinsThem(t *testing.T) {
 	h.fake.SetGlobalMeta("sukimi.favorite.2.1", "1800000000")
 	h.fake.SetGlobalMeta(favoriteKey(2), "坏值")
 	h.connect()
-	h.until("特别关心标签", func() bool { return h.tt.HasText("特别关心 1") })
+	h.until("特别关心标签", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) })
 	if got := visibleIDs(h); len(got) != 3 || got[0] != 3 {
 		t.Fatalf("「全部」里特别关心没置顶：%v", got)
 	}
-	h.click("特别关心 1")
+	h.click(zh.LibraryFavoriteTab(1))
 	h.until("特别关心的作品", func() bool { return h.a.shelf.category == favoriteCategory && slices.Equal(visibleIDs(h), []int{3}) })
 	h.fake.SetGlobalMeta(laterKey(1), "1800000000")
 	h.a.loadMarks(marks.Later)
-	h.until("两个标签都在", func() bool { return h.tt.HasText("稍后再看 1") })
+	h.until("两个标签都在", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
 	tabs := h.a.cache.tabs
 	if len(tabs) < 2 || tabs[len(tabs)-2].id != favoriteCategory || tabs[len(tabs)-1].id != laterCategory {
 		t.Fatalf("标签顺序不对：%v", tabs)
@@ -46,22 +46,22 @@ func TestFavoriteToggleFromDetail(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Favorite) })
-	if h.tt.HasText("特别关心 0") {
+	if h.tt.HasText(zh.LibraryFavoriteTab(0)) {
 		t.Fatal("没有特别关心时也显示了标签")
 	}
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click("特别关心")
+	h.click(zh.LibraryFavorite())
 	h.until("设为特别关心", func() bool {
 		_, ok := h.fake.GlobalMeta(favoriteKey(1))
-		return ok && h.a.isFavorite(1) && h.tt.HasText("取消特别关心")
+		return ok && h.a.isFavorite(1) && h.tt.HasText(zh.LibraryUnfavorite())
 	})
 	value, _ := h.fake.GlobalMeta(favoriteKey(1))
 	if at, err := strconv.ParseInt(value, 10, 64); err != nil || at <= 0 {
 		t.Fatalf("标记时间写成了 %q，网页版要整数秒", value)
 	}
-	h.click("取消特别关心")
+	h.click(zh.LibraryUnfavorite())
 	h.until("取消特别关心", func() bool {
 		_, ok := h.fake.GlobalMeta(favoriteKey(1))
 		return !ok && !h.a.isFavorite(1)
@@ -98,7 +98,7 @@ func TestFavoriteHiddenWithoutAccount(t *testing.T) {
 	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
 	h.connect()
 	h.until("书库照常载入", func() bool { return len(h.a.visible) == 3 && h.a.marks.noUser })
-	if h.tt.HasText("特别关心 1") {
+	if h.tt.HasText(zh.LibraryFavoriteTab(1)) {
 		t.Fatal("查不到账号时还显示特别关心")
 	}
 	h.a.setFavorites([]int{2}, true)
@@ -117,8 +117,8 @@ func TestFavoriteAwayPromptAfterLongAbsence(t *testing.T) {
 		h.fake.SetGlobalMeta(favoriteKey(id), "1700000000")
 	}
 	h.a.start() // 已记着这台服务端，启动直接连
-	h.until("离开提示", func() bool { return h.tt.HasText("离开期间 1 部特别关心有更新") })
-	h.click("离开期间 1 部特别关心有更新，点击查看")
+	h.until("离开提示", func() bool { return h.tt.HasText(zh.LibraryFavoriteUpdates(1)) })
+	h.click(zh.LibraryFavoriteUpdatesOpen(1))
 	h.until("去特别关心", func() bool { return h.a.shelf.category == favoriteCategory && h.a.awayState.shown == 0 })
 }
 
@@ -132,7 +132,7 @@ func TestFavoriteAwayPromptSkipsShortAbsenceAndOtherAccount(t *testing.T) {
 			left(h.a.cfg)
 			h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 			h.a.start() // 已记着这台服务端，启动直接连
-			h.until("标记读到", func() bool { return h.a.marksReady(marks.Favorite) && h.tt.HasText("特别关心 1") })
+			h.until("标记读到", func() bool { return h.a.marksReady(marks.Favorite) && h.tt.HasText(zh.LibraryFavoriteTab(1)) })
 			h.settle()
 			if h.a.awayState.shown != 0 || h.a.awayState.since != 0 {
 				t.Fatalf("不该提示：%+v", h.a.awayState)
@@ -146,7 +146,7 @@ func TestFavoriteAwayClearedOnServerSwitch(t *testing.T) {
 	h.a.cfg.LeftAt, h.a.cfg.LeftUser = 1, apitest.UserID
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
-	h.until("标记读到", func() bool { return h.tt.HasText("特别关心 1") })
+	h.until("标记读到", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) })
 	h.settle()
 	if h.a.cfg.LeftAt != 0 || h.a.awayState.shown != 0 {
 		t.Fatalf("换服务端后还拿旧的离开时间比：%d %d", h.a.cfg.LeftAt, h.a.awayState.shown)
@@ -157,7 +157,7 @@ func TestFavoriteAwayRecordsLeaveAndReloadsOnReturn(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
 	h.connect()
-	h.until("标记读到", func() bool { return h.tt.HasText("特别关心 1") && !h.a.busy })
+	h.until("标记读到", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && !h.a.busy })
 	h.a.leaveWindow()
 	if h.a.cfg.LeftAt == 0 || h.a.cfg.LeftUser != apitest.UserID {
 		t.Fatalf("离开时间没记下：%d %d", h.a.cfg.LeftAt, h.a.cfg.LeftUser)
@@ -197,12 +197,12 @@ func TestFavoriteBadgeAndFirstSwitch(t *testing.T) {
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
 	h.connect()
 	h.until("特别关心置顶", func() bool { got := visibleIDs(h); return len(got) == 3 && got[0] == 3 })
-	if _, ok := h.tt.Find("特别关心"); !ok {
+	if _, ok := h.tt.Find(zh.LibraryFavoriteBadge()); !ok {
 		t.Fatalf("封面上没有特别关心的星标；界面文字 %q", h.tt.Texts())
 	}
-	h.click("排序")
+	h.click(zh.LibrarySort())
 	h.tt.Advance(time.Second)
-	h.click("特别关心排在最前")
+	h.click(zh.LibraryFavoriteFirst())
 	h.until("不再置顶", func() bool { return visibleIDs(h)[0] != 3 })
 	if h.a.cfg.FavoriteFirst != "off" {
 		t.Errorf("开关存成了 %q", h.a.cfg.FavoriteFirst)
@@ -221,9 +221,9 @@ func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 		h.tt.Frame()
 		h.click(item)
 	}
-	pick("虚构作品 1，2 话，2 话未读，今天 00:30", "特别关心")
+	pick(zh.UpdatesGroupUnreadLabel("虚构作品 1", zh.UpdatesChapterCount(2), 2, zh.FormatToday(), "00:30"), zh.LibraryFavorite())
 	h.until("设为特别关心", func() bool { _, ok := h.fake.GlobalMeta(favoriteKey(1)); return ok })
-	pick("虚构作品 1，2 话，2 话未读，今天 00:30", "稍后再看")
+	pick(zh.UpdatesGroupUnreadLabel("虚构作品 1", zh.UpdatesChapterCount(2), 2, zh.FormatToday(), "00:30"), zh.LibraryReadLater())
 	h.until("加入稍后再看", func() bool { _, ok := h.fake.GlobalMeta(laterKey(1)); return ok })
 
 	hh := historyHarness(t, nil)
@@ -232,6 +232,6 @@ func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 		t.Fatal(err)
 	}
 	hh.tt.Frame()
-	hh.click("稍后再看")
+	hh.click(zh.LibraryReadLater())
 	hh.until("历史里加入稍后再看", func() bool { _, ok := hh.fake.GlobalMeta(laterKey(1)); return ok })
 }

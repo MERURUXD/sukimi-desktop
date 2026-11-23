@@ -57,7 +57,7 @@ func TestHomeQueueHoldsFiveWorks(t *testing.T) {
 		t.Errorf("三栏的也在读没写「1 / 5」：%q", h.tt.Texts())
 	}
 	second := h.a.homeManga(h.a.homePage.reads[1])
-	h.click("切换到《" + second.title + "》")
+	h.click(zh.HomeSwitchManga(second.title))
 	h.until("切到第二部", func() bool { return h.a.homePage.cur == 1 && h.tt.HasText("2 / 5") })
 }
 
@@ -69,8 +69,8 @@ func TestHomeQueueMinisInNarrowCard(t *testing.T) {
 	if h.tt.HasText("1 / 2") {
 		t.Error("紧凑档不该有也在读一栏")
 	}
-	h.click("切换到《虚构作品 3》")
-	h.until("切到作品 3", func() bool { return h.tt.HasText("继续阅读《虚构作品 3》第 1 话") })
+	h.click(zh.HomeSwitchManga("虚构作品 3"))
+	h.until("切到作品 3", func() bool { return h.tt.HasText(zh.HomeContinueAction("", "虚构作品 3", "第 1 话")) })
 }
 
 func TestHomeContinueCoverFliesToDetail(t *testing.T) {
@@ -79,7 +79,7 @@ func TestHomeContinueCoverFliesToDetail(t *testing.T) {
 	h.tt.SetSize(1100, 900)
 	h.connect()
 	h.until("首页", h.homeLoaded)
-	card, _ := h.tt.Find("继续阅读")
+	card, _ := h.tt.Find(zh.HomeModuleContinue())
 	h.tt.ClickAt(card.X+homeCardPad+contCoverW/2, card.Y+homeCardPad+contCoverH/2)
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 })
 	if d := h.a.detail; d.slot != "continue:1" || d.slotR != coverR {
@@ -133,7 +133,7 @@ func TestContinueShots(t *testing.T) {
 		h.connect()
 		h.until("首页和封面", covered(h))
 		save(h, mode+"-ticks-1100")
-		h.click("切换到《虚构作品 2》")
+		h.click(zh.HomeSwitchManga("虚构作品 2"))
 		save(h, mode+"-next-1100")
 		h.tt.SetSize(1440, 900)
 		save(h, mode+"-next-1440")
@@ -176,11 +176,11 @@ func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 			h.connect()
 			h.until("首页", h.homeLoaded)
 			h.tt.Frame()
-			card, _ := h.tt.Find("继续阅读")
+			card, _ := h.tt.Find(zh.HomeModuleContinue())
 			right := card.X + card.W - homeCardPad
 			for _, x := range h.a.homePage.reads {
 				m := h.a.homeManga(x)
-				r, ok := h.tt.Find("切换到《" + m.title + "》")
+				r, ok := h.tt.Find(zh.HomeSwitchManga(m.title))
 				if !ok || r.X < card.X || r.X+r.W > right || r.Y+r.H > card.Y+card.H {
 					t.Errorf("卡片 %v，《%s》的小封面在 %v（找到 %v）", card, m.title, r, ok)
 				}

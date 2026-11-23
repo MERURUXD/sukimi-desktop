@@ -162,7 +162,7 @@ func TestReopenWhileWriteInFlightKeepsNewValue(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
 	h.settle()
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("又进阅读器", func() bool { return h.a.screen == screenReader })
 	if h.a.reader.mode != "strip" {
 		t.Errorf("还没写上的改动也该算数：%q", h.a.reader.mode)
@@ -175,7 +175,7 @@ func TestLayoutWriteFailureKeepsReading(t *testing.T) {
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
 	h.fake.SetFailWrites(true)
 	h.a.setDouble(true)
-	h.until("提示没存上", func() bool { return strings.Contains(h.a.reader.notice, "阅读方式未能保存到服务端") })
+	h.until("提示没存上", func() bool { return strings.Contains(h.a.reader.notice, zh.ReaderLayoutSaveFailed("")) })
 	if !h.a.reader.twoUp || h.a.metaWrites.busy() {
 		t.Error("写失败时照新的看，队列清空")
 	}
@@ -332,7 +332,7 @@ func TestWriteSettlingDuringOpenStillApplies(t *testing.T) {
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
 	h.settle()
 	g.arm("ChapterPages")
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	g.wait(t, "ChapterPages") // 元数据已查回旧值
 	g.release("SetReaderMeta")
 	h.until("写完", func() bool { return !h.a.metaWrites.busy() })
@@ -371,15 +371,15 @@ func TestRememberShots(t *testing.T) {
 		t.Skip("只在导出界面截图时运行")
 	}
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
-	h.click("阅读设置")
-	h.until("面板", func() bool { return h.tt.HasText("双页") })
-	r, _ := h.tt.Find("双页")
+	h.click(zh.ReaderSettings())
+	h.until("面板", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
+	r, _ := h.tt.Find(zh.ReaderDoublePage())
 	h.tt.Wheel(r.X, r.Y, 0, 250)
 	saveShot(t, h, "remember-panel.png")
 	h.tt.ClickAt(500, 400)
 	h.a.leaveReader()
 	h.settle()
-	h.openSettings("阅读")
+	h.openSettings(zh.SettingsTabRead())
 	saveShot(t, h, "remember-settings.png")
 }
 

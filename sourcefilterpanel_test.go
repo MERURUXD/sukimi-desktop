@@ -27,23 +27,23 @@ func sourcePanelHarnessWith(t *testing.T, filters []map[string]any) (*harness, *
 	h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, api.FetchSourceMangaTypePopular)
 	p := h.a.browse.open
 	h.until("图源作品", func() bool { return !p.loading && len(p.items) > 0 })
-	h.click("筛选")
+	h.click(zh.BrowseFilter())
 	h.until("筛选面板", func() bool { return h.tt.HasText("顺序") })
 	return h, p
 }
 
 func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 	h, p := sourcePanelHarness(t)
-	for _, want := range []string{"虚构图源筛选", "书名包含", "仅书库", "已完结", "编号", "更多", "编号条件", "三的倍数"} {
+	for _, want := range []string{zh.BrowseFilterPanel("虚构图源"), "书名包含", "仅书库", "已完结", "编号", "更多", "编号条件", "三的倍数"} {
 		if !h.tt.HasText(want) {
 			t.Fatalf("面板里没有 %q；界面文字 %q", want, h.tt.Texts())
 		}
 	}
-	h.click("已完结：不限，点击设为包含")
+	h.click(zh.BrowseTriStateNeutral("已完结"))
 	h.until("包含", func() bool { return p.filters.draft["3"].tri == api.TriStateInclude })
-	h.click("已完结：已包含，再次点击排除")
+	h.click(zh.BrowseTriStateIncluded("已完结"))
 	h.until("排除", func() bool { return p.filters.draft["3"].tri == api.TriStateExclude })
-	h.click("已完结：已排除，再次点击取消")
+	h.click(zh.BrowseTriStateExcluded("已完结"))
 	h.until("取消", func() bool { return p.filters.draft["3"].tri == api.TriStateIgnore })
 
 	// 标题与输入框同名，坐标下移以点中输入框。
@@ -52,16 +52,16 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 	h.tt.Frame()
 	h.tt.Type("雾")
 	h.until("文字草稿", func() bool { return p.filters.draft["1"].text == "雾" })
-	h.click("重置")
+	h.click(zh.BrowseFilterReset())
 	h.until("重置", func() bool { return len(p.filters.draft) == 0 && !h.tt.HasText("雾") })
 
 	h.click("偶数")
-	h.click("按编号排序")
+	h.click(zh.BrowseSortBy("编号"))
 	h.until("排序草稿", func() bool { s := p.filters.draft["5"].sort; return s != nil && !s.Ascending })
 	if len(p.filters.applied) != 0 {
 		t.Fatal("没点显示结果就生效了")
 	}
-	h.click("显示结果")
+	h.click(zh.BrowseFilterShowResults())
 	h.until("筛选结果", func() bool { return !p.filters.editing && !p.loading && p.page == 1 })
 	if p.tab != 2 || len(p.filters.applied) != 2 || len(p.items) == 0 {
 		t.Fatalf("筛选没有生效：tab %d，条件 %d 项，%d 部", p.tab, len(p.filters.applied), len(p.items))
@@ -71,7 +71,7 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 			t.Fatalf("结果不是偶数降序：%d", m.id)
 		}
 	}
-	if !h.tt.HasText("筛选（已设 2 项）") && !hasLabel(h, "筛选（已设 2 项）") {
+	if !h.tt.HasText(zh.BrowseFilterWithCount(2)) && !hasLabel(h, zh.BrowseFilterWithCount(2)) {
 		t.Fatal("筛选按钮没标出设了几项")
 	}
 }
@@ -86,7 +86,7 @@ func TestSourceFilterPanelCloseDiscardsDraft(t *testing.T) {
 	if len(p.filters.applied) != 0 || p.tab != 0 {
 		t.Fatal("关掉面板却应用了草稿")
 	}
-	h.click("筛选")
+	h.click(zh.BrowseFilter())
 	h.until("重新打开", func() bool { return h.tt.HasText("顺序") })
 	if _, ok := p.filters.draft["4"]; ok {
 		t.Fatal("重新打开还留着上次没应用的草稿")
@@ -102,7 +102,7 @@ func TestSourceFilterLongSelectIsPicker(t *testing.T) {
 	if h.tt.HasText("悬疑") {
 		t.Fatal("六个选项不该铺开成胶囊")
 	}
-	h.click("题材：全部")
+	h.click(zh.SettingsPickerAria("题材", "全部"))
 	h.until("下拉", func() bool { return h.tt.HasText("悬疑") })
 	saveShot(t, h, "source-filter-select.png")
 	h.click("悬疑")
@@ -111,7 +111,7 @@ func TestSourceFilterLongSelectIsPicker(t *testing.T) {
 	if !p.filters.editing || !h.tt.HasText("顺序") {
 		t.Fatal("在下拉里选了一项，筛选面板却关了")
 	}
-	if !hasLabel(h, "题材：悬疑") {
+	if !hasLabel(h, zh.SettingsPickerAria("题材", "悬疑")) {
 		t.Fatalf("下拉按钮没显示选中的值；界面文字 %q", h.tt.Texts())
 	}
 	if len(p.filters.applied) != 0 {
@@ -129,10 +129,10 @@ func TestSourceFilterPanelVisual(t *testing.T) {
 		t.Skip("只在导出界面截图时运行")
 	}
 	h, _ := sourcePanelHarness(t)
-	h.click("已完结：不限，点击设为包含")
-	h.click("已完结：已包含，再次点击排除")
+	h.click(zh.BrowseTriStateNeutral("已完结"))
+	h.click(zh.BrowseTriStateIncluded("已完结"))
 	h.click("偶数")
-	h.click("按编号排序")
+	h.click(zh.BrowseSortBy("编号"))
 	saveShot(t, h, "source-filters.png")
 	h.tt.SetDark(true)
 	saveShot(t, h, "source-filters-dark.png")

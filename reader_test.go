@@ -68,19 +68,19 @@ func TestLastChapterSaysSo(t *testing.T) {
 	for range 4 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
-	h.until("提示最后一话", func() bool { return h.tt.HasText("已经是最后一话") && h.at("第 3 话", "3 / 3") })
+	h.until("提示最后一话", func() bool { return h.tt.HasText(zh.ReaderLastChapter()) && h.at("第 3 话", "3 / 3") })
 }
 
 func TestJumpChapterButtons(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 2 话 · 已读")
-	h.click("下一话")
+	h.click(zh.ReaderNextChapter())
 	h.until("跳到第 3 话", func() bool { return h.at("第 3 话", "1 / 3") })
-	h.click("下一话")
+	h.click(zh.ReaderNextChapter())
 	h.tt.Frame()
 	if !h.at("第 3 话", "1 / 3") || len(h.a.reader.fetching) != 0 {
 		t.Error("最后一话点「下一话」还在换话")
 	}
-	h.click("上一话")
+	h.click(zh.ReaderPreviousChapter())
 	h.until("跳回第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
 }
 
@@ -90,14 +90,14 @@ func TestNextChapterButtonSidesFollowDirection(t *testing.T) {
 		nextLeft bool
 	}{{"rtl", true}, {"ltr", false}} {
 		h := readerHarness(t, c.mode, 2, "第 2 话 · 已读")
-		h.until("底栏", func() bool { return h.tt.HasText("下一话") })
-		next, _ := h.tt.Find("下一话")
-		prev, _ := h.tt.Find("上一话")
+		h.until("底栏", func() bool { return h.tt.HasText(zh.ReaderNextChapter()) })
+		next, _ := h.tt.Find(zh.ReaderNextChapter())
+		prev, _ := h.tt.Find(zh.ReaderPreviousChapter())
 		if (next.X < prev.X) != c.nextLeft {
 			t.Errorf("%s：下一话在 x=%v，上一话在 x=%v", c.mode, next.X, prev.X)
 		}
-		first, _ := h.tt.Find("跳到第 1 页")
-		last, _ := h.tt.Find("跳到第 3 页")
+		first, _ := h.tt.Find(zh.ReaderJumpToPage(1))
+		last, _ := h.tt.Find(zh.ReaderJumpToPage(3))
 		if (first.X > last.X) != c.nextLeft {
 			t.Errorf("%s：第 1 段在 x=%v，第 3 段在 x=%v", c.mode, first.X, last.X)
 		}
@@ -110,21 +110,21 @@ func TestManyPagesUseSlider(t *testing.T) {
 	h.a.cfg.Reading = "rtl"
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("滑条", func() bool { return h.tt.HasText("跳页") })
-	if h.tt.HasText("跳到第 1 页") {
+	h.until("滑条", func() bool { return h.tt.HasText(zh.ReaderJumpPage()) })
+	if h.tt.HasText(zh.ReaderJumpToPage(1)) {
 		t.Error("页数多时还画了分段")
 	}
-	s, _ := h.tt.Find("跳页")
+	s, _ := h.tt.Find(zh.ReaderJumpPage())
 	h.tt.ClickAt(s.X+2, s.Y+s.H/2) // 右到左时最左端是最后一页
 	h.until("跳到最后一页", func() bool { return h.tt.HasText("61 / 61") })
 }
 
 func TestProgressSegmentJumpsToPage(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.until("分段", func() bool { return h.tt.HasText("跳到第 3 页") })
-	h.click("跳到第 3 页")
+	h.until("分段", func() bool { return h.tt.HasText(zh.ReaderJumpToPage(3)) })
+	h.click(zh.ReaderJumpToPage(3))
 	h.until("跳到第 3 页", func() bool { return h.at("第 1 话", "3 / 3") })
-	h.click("跳到第 1 页")
+	h.click(zh.ReaderJumpToPage(1))
 	h.until("跳回第 1 页", func() bool { return h.at("第 1 话", "1 / 3") })
 }
 
@@ -213,18 +213,18 @@ func TestModeAndDirectionButtonsSave(t *testing.T) {
 	saved := func(field, want string) func() bool {
 		return func() bool { return h.fake.MangaMeta(2)["sukimi.reader."+field] == want }
 	}
-	h.click("右到左")
-	h.until("换成左到右", func() bool { return h.a.reader.mode == "ltr" && h.tt.HasText("左到右") })
+	h.click(zh.ReaderDirectionRTL())
+	h.until("换成左到右", func() bool { return h.a.reader.mode == "ltr" && h.tt.HasText(zh.ReaderDirectionLTR()) })
 	h.until("方向记住", saved("dir", "ltr"))
-	h.click("长条")
+	h.click(zh.ReaderStrip())
 	h.until("换成长条", func() bool { return h.a.reader.mode == "strip" })
 	h.until("长条记住", saved("mode", "webtoon"))
-	h.click("左到右")
+	h.click(zh.ReaderDirectionLTR())
 	h.tt.Frame()
 	if h.a.reader.mode != "strip" {
 		t.Errorf("长条时点方向键换成了 %q", h.a.reader.mode)
 	}
-	h.click("分页")
+	h.click(zh.ReaderPaged())
 	h.until("回到分页", func() bool { return h.a.reader.mode == "ltr" })
 	h.until("回到分页记住", saved("mode", "single"))
 }
@@ -232,7 +232,7 @@ func TestModeAndDirectionButtonsSave(t *testing.T) {
 func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	id := h.a.reader.d.m.id
-	h.click("长条")
+	h.click(zh.ReaderStrip())
 	h.until("换成长条", func() bool { return h.a.reader.mode == "strip" })
 	h.until("记进这部作品", func() bool { return h.fake.MangaMeta(id)["sukimi.reader.mode"] == "webtoon" })
 	h.tt.Key(0, ui.KeyEscape)
@@ -241,29 +241,29 @@ func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
 		t.Errorf("按作品记住时全局默认不该变：%q", got.Reading)
 	}
 	h.settle()
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("又进阅读器", func() bool { return h.a.screen == screenReader })
 	if h.a.reader.mode != "strip" {
 		t.Fatalf("再打开不是长条：%q", h.a.reader.mode)
 	}
-	h.click("分页")
+	h.click(zh.ReaderPaged())
 	h.until("回到分页", func() bool { return h.a.reader.mode == "ltr" })
 }
 
 func TestReaderBarsStayWhileHovered(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.until("底栏", func() bool { return h.tt.HasText("预加载 3 页") })
-	for _, label := range []string{"预加载 3 页", "阅读设置", "最小化"} {
+	h.until("底栏", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
+	for _, label := range []string{zh.ReaderPreload(3), zh.ReaderSettings(), zh.ChromeMinimize()} {
 		r, _ := h.tt.Find(label)
 		h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
 		h.tt.Advance(barIdle + time.Second)
-		if !h.tt.HasText("返回") {
+		if !h.tt.HasText(zh.ReaderBack()) {
 			t.Errorf("鼠标停在「%s」上，栏藏起来了", label)
 		}
 	}
 	h.tt.Move(500, 400)
 	h.tt.Advance(barIdle + time.Second)
-	if h.tt.HasText("返回") {
+	if h.tt.HasText(zh.ReaderBack()) {
 		t.Error("鼠标停在图上，栏没藏")
 	}
 }
@@ -272,7 +272,7 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 	h := progressHarness(t, 1)
 	h.fake.Pages = 5
 	h.read("第 1 话 · 已读")
-	h.click("换话")
+	h.click(zh.ReaderChapters())
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 2 话 · 读到第 3 页") })
 	if !h.tt.HasText("第 1 话 · 在读") || !h.tt.HasText("第 3 话 · 未读") {
 		t.Errorf("菜单项不对：%q", h.tt.Texts())
@@ -294,24 +294,24 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 
 func TestReaderPopoversCloseFirst(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.click("换话")
+	h.click(zh.ReaderChapters())
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 1 话 · 在读") })
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
 	if h.a.screen != screenReader || h.tt.HasText("第 1 话 · 在读") {
 		t.Fatalf("Esc 没先关菜单：界面 %v，文字 %q", h.a.screen, h.tt.Texts())
 	}
-	h.click("换话")
+	h.click(zh.ReaderChapters())
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 1 话 · 在读") })
-	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("缩放适配") && !h.tt.HasText("第 1 话 · 在读") })
+	h.click(zh.ReaderSettings())
+	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderFitGroup()) && !h.tt.HasText("第 1 话 · 在读") })
 	h.tt.Advance(barIdle + time.Second)
-	if !h.tt.HasText("返回") {
+	if !h.tt.HasText(zh.ReaderBack()) {
 		t.Error("设置面板开着，顶栏藏起来了")
 	}
 	h.tt.ClickAt(900, 400)
 	h.tt.Frame()
-	if h.tt.HasText("缩放适配") {
+	if h.tt.HasText(zh.ReaderFitGroup()) {
 		t.Error("点外面没关设置面板")
 	}
 	if !h.at("第 1 话", "1 / 3") {
@@ -321,12 +321,12 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 
 func TestSettingsPanelAdjustsStripWidth(t *testing.T) {
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
-	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("长条宽度") && h.tt.HasText("宽度 50%") })
-	slider, _ := h.tt.Find("长条宽度")
+	h.click(zh.ReaderSettings())
+	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderStripWidth()) && h.tt.HasText(zh.ReaderWidthPercent(50)) })
+	slider, _ := h.tt.Find(zh.ReaderStripWidth())
 	h.tt.ClickAt(slider.X+1, slider.Y+slider.H/2)
 	h.tt.Frame()
-	if h.a.reader.stripWidth != stripMin || !h.tt.HasText("宽度 20%") {
+	if h.a.reader.stripWidth != stripMin || !h.tt.HasText(zh.ReaderWidthPercent(20)) {
 		t.Errorf("滑条没调到最窄：%v；%q", h.a.reader.stripWidth, h.tt.Texts())
 	}
 	if h.a.reader.index != 0 {
@@ -349,7 +349,7 @@ func TestStripScrollsWithWheel(t *testing.T) {
 func TestStaleChapterResultIsDropped(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 2 话 · 已读")
 	r := h.a.reader
-	h.click("上一话")
+	h.click(zh.ReaderPreviousChapter())
 	h.until("换成第 1 话", func() bool { return h.at("第 1 话", "1 / 3") && len(r.fetching) == 0 })
 	// 模拟换话前发出的预取第 3 话在切回第 1 话后晚到
 	r.pages = r.pages[:3]
@@ -367,9 +367,9 @@ func TestLastChapterNoticeClearsOnTurnBack(t *testing.T) {
 	for range 3 {
 		h.tt.Key(0, ui.KeyPageDown)
 	}
-	h.until("提示最后一话", func() bool { return h.tt.HasText("已经是最后一话") })
+	h.until("提示最后一话", func() bool { return h.tt.HasText(zh.ReaderLastChapter()) })
 	h.tt.Key(0, ui.KeyPageUp)
-	h.until("往回翻后提示消失", func() bool { return !h.tt.HasText("已经是最后一话") })
+	h.until("往回翻后提示消失", func() bool { return !h.tt.HasText(zh.ReaderLastChapter()) })
 }
 
 func TestStripLoadsAheadWithinTallPage(t *testing.T) {
@@ -405,7 +405,7 @@ func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Move(600, 300)
 	h.tt.Advance(time.Second)
-	h.click("换话")
+	h.click(zh.ReaderChapters())
 	h.tt.Advance(2 * time.Second)
 	item, ok := h.tt.Find("第 2 话 · 已读")
 	if !ok || h.a.reader.pop != popChapters {

@@ -45,7 +45,7 @@ func turnedPage(t *testing.T, onClose string) (*harness, *fakeShell) {
 	h.a.cfg.OnClose = onClose
 	f := &fakeShell{}
 	f.install(h.a)
-	h.read("开始阅读 · 第 1 话")
+	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
 	h.tt.Key(0, ui.KeyPageDown)
 	if !h.a.writesPending() {
 		t.Fatal("翻页后没有待写的进度")
@@ -153,8 +153,8 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	h.a.start()
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings("通用")
-	clickSwitch := func() { h.clickSettingControl("开机时启动") }
+	h.openSettings(zh.SettingsTabGeneral())
+	clickSwitch := func() { h.clickSettingControl(zh.SettingsStartAtLogin()) }
 	clickSwitch()
 	if !slices.Equal(f.sets, []bool{true}) || !h.a.atLogin {
 		t.Fatalf("打开开关：设了 %v，显示 %v", f.sets, h.a.atLogin)
@@ -166,7 +166,7 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	if !slices.Equal(f.sets, []bool{true, false}) {
 		t.Errorf("关掉开关：设了 %v", f.sets)
 	}
-	h.until("提示没设上", func() bool { return h.tt.HasText("开机启动设置失败") })
+	h.until("提示没设上", func() bool { return h.tt.HasText(zh.SettingsStartAtLoginFailed("")) })
 	if h.tt.HasText("先前的错误") {
 		t.Fatal("新的开机启动错误应替换先前的提示")
 	}
@@ -177,7 +177,7 @@ func TestOpenAtLoginSwitch(t *testing.T) {
 	h.tt.SetLocale("en")
 	m := locales.In("en")
 	problem := m.SettingsStartAtLoginFailed("没有权限")
-	if !h.tt.HasText(problem) || h.tt.HasText("开机启动设置失败") {
+	if !h.tt.HasText(problem) || h.tt.HasText(zh.SettingsStartAtLoginFailed("")) {
 		t.Fatalf("切换语言后开机启动错误未更新：%q", h.tt.Texts())
 	}
 	h.clickSettingControl(m.SettingsStartAtLogin())

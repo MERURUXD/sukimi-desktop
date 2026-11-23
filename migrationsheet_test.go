@@ -25,7 +25,7 @@ func openMigrationPreview(t *testing.T, h *harness) *migrationSheet {
 	h.a.openMigration(h.a.mangaByID(1))
 	h.until("找候选", func() bool {
 		s := h.a.migrationSearch
-		if s == nil || s.srcState.loading || !h.tt.HasText("包括其他语言") {
+		if s == nil || s.srcState.loading || !h.tt.HasText(zh.MigrationUiIncludeLanguages()) {
 			return false
 		}
 		for _, hit := range s.hits {
@@ -37,7 +37,7 @@ func openMigrationPreview(t *testing.T, h *harness) *migrationSheet {
 	})
 	s := h.a.migSheet
 	h.a.pickMigrationTarget(s, h.a.mangaRef(4, "虚构作品 4", ""))
-	h.until("迁移预览", func() bool { return h.tt.HasText("一起带过去") || h.tt.HasText("旧版本") })
+	h.until("迁移预览", func() bool { return h.tt.HasText(zh.MigrationUiTransfer()) || h.tt.HasText(zh.MigrationUiOriginal()) })
 	return s
 }
 
@@ -47,35 +47,35 @@ func TestMigrationSheetPreviewAndMigrate(t *testing.T) {
 	if s.to == nil || h.a.migration == nil || h.a.migration.phase != migrationReady {
 		t.Fatal("选中一部后没有读出预览")
 	}
-	h.click("两部都留着")
+	h.click(zh.MigrationUiKeepBoth())
 	if !s.options.keepOld {
 		t.Fatal("没有选上保留旧的那部")
 	}
-	h.click("迁移")
-	h.until("迁移完成", func() bool { return h.a.migration.phase == migrationDone && h.tt.HasText("打开新版本") })
+	h.click(zh.MigrationUiStart())
+	h.until("迁移完成", func() bool { return h.a.migration.phase == migrationDone && h.tt.HasText(zh.MigrationUiOpenTarget()) })
 	if h.a.mangaByID(1) == nil {
 		t.Fatal("选了两部都留着，旧的却被移出书库")
 	}
-	h.click("打开新版本")
+	h.click(zh.MigrationUiOpenTarget())
 	h.until("打开新的", func() bool { return h.a.migSheet == nil && h.a.detail != nil && h.a.detail.m.id == 4 })
 }
 
 func TestMigrationSheetCancelDropsPreview(t *testing.T) {
 	h := migrationSheetHarness(t)
 	openMigrationPreview(t, h)
-	h.click("换一部")
+	h.click(zh.MigrationUiChooseDifferent())
 	h.until("回到候选", func() bool {
-		return h.a.migSheet.to == nil && h.a.migration == nil && h.tt.HasText("包括其他语言")
+		return h.a.migSheet.to == nil && h.a.migration == nil && h.tt.HasText(zh.MigrationUiIncludeLanguages())
 	})
-	h.click("关闭迁移面板")
+	h.click(zh.MigrationUiClosePanel())
 	h.until("关掉", func() bool { return h.a.migSheet == nil && h.a.migrationSearch == nil })
 }
 
 func TestMigrationSheetFromSameTitle(t *testing.T) {
 	h := migrationSheetHarness(t)
 	h.a.openMigrationTo(h.a.mangaByID(1), h.a.mangaRef(4, "虚构作品 4", ""))
-	h.until("迁移预览", func() bool { return h.tt.HasText("旧版本") })
-	if h.tt.HasText("包括其他语言") || hasLabel(h, "换一部") || h.a.migrationSearch != nil {
+	h.until("迁移预览", func() bool { return h.tt.HasText(zh.MigrationUiOriginal()) })
+	if h.tt.HasText(zh.MigrationUiIncludeLanguages()) || hasLabel(h, zh.MigrationUiChooseDifferent()) || h.a.migrationSearch != nil {
 		t.Fatal("同名提示进来的应直接看预览，不能换一部")
 	}
 }
@@ -84,7 +84,7 @@ func TestMigrationSheetDeleteDownloadsIsCheckbox(t *testing.T) {
 	h := migrationSheetHarness(t)
 	h.fake.SetDownloaded(1001, true)
 	s := openMigrationPreview(t, h)
-	label := "同时删除旧图源的 1 话下载"
+	label := zh.MigrationUiDeleteDownloads(1)
 	h.until("删下载选项", func() bool { return h.tt.HasText(label) })
 	if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {
 		t.Fatalf("「%s」应是勾选框", label)
@@ -113,7 +113,7 @@ func TestMigrationSheetVisual(t *testing.T) {
 	h.until("找候选", func() bool { s := h.a.migrationSearch; return s != nil && !s.srcState.loading })
 	saveShot(t, h, "migrate-search.png")
 	h.a.pickMigrationTarget(h.a.migSheet, h.a.mangaRef(4, "虚构作品 4", ""))
-	h.until("迁移预览", func() bool { return h.tt.HasText("旧版本") })
+	h.until("迁移预览", func() bool { return h.tt.HasText(zh.MigrationUiOriginal()) })
 	saveShot(t, h, "migrate-preview.png")
 }
 
@@ -122,11 +122,11 @@ func TestMigrationRunningStepFollowsLanguage(t *testing.T) {
 	state := &migrationState{phase: migrationRunning, step: locales.Messages.MigrationCopyBookmarks}
 	sheet := &migrationSheet{from: &manga{}, to: &manga{}}
 	tt := newTester(func(c *ui.Context) { a.migrationFooter(c, sheet, state) })
-	if !tt.HasText("复制章节书签") {
+	if !tt.HasText(zh.MigrationCopyBookmarks()) {
 		t.Fatalf("中文步骤未显示：%q", tt.Texts())
 	}
 	tt.SetLocale("en")
-	if !tt.HasText("Copy bookmarks") || tt.HasText("复制章节书签") {
+	if !tt.HasText("Copy bookmarks") || tt.HasText(zh.MigrationCopyBookmarks()) {
 		t.Fatalf("切换语言后迁移步骤未刷新：%q", tt.Texts())
 	}
 }

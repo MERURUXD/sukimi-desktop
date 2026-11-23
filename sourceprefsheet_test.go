@@ -54,22 +54,22 @@ func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
 		v, _ := sourcePreferenceFind(t, p, "languages").value.(sourcePreferenceMulti)
 		return !p.writing && slices.Equal([]string(v), []string{"zh"})
 	})
-	h.click("图片质量：retired")
+	h.click(zh.SettingsPickerAria("图片质量", "retired"))
 	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
 	h.click("标准")
 	h.until("单选", func() bool {
 		return !p.writing && sourcePreferenceFind(t, p, "quality").value == sourcePreferenceText("std")
 	})
 	typePref(h, "站点域名", "https://mirror.example.test")
-	h.until("草稿", func() bool { return h.tt.HasText("撤销") })
+	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
 	if sourcePreferenceFind(t, p, "domain").value != sourcePreferenceText("") {
 		t.Fatal("没点保存就写了文本设置")
 	}
-	h.click("保存")
+	h.click(zh.BrowseSourcePreferenceSave())
 	h.until("文本", func() bool {
 		return !p.writing && sourcePreferenceFind(t, p, "domain").value == sourcePreferenceText("https://mirror.example.test")
 	})
-	if h.tt.HasText("撤销") || !h.tt.HasText("图源设置已保存") {
+	if h.tt.HasText(zh.BrowseSourcePreferenceUndo()) || !h.tt.HasText(zh.BrowseSourcePreferencesSaved()) {
 		t.Fatal("保存后草稿按钮没收起或没说已保存")
 	}
 }
@@ -77,10 +77,10 @@ func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
 func TestSourcePrefsSheetUndoDraft(t *testing.T) {
 	h := prefsSheetHarness(t)
 	typePref(h, "站点域名", "x")
-	h.until("草稿", func() bool { return h.tt.HasText("撤销") })
-	h.click("撤销")
+	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
+	h.click(zh.BrowseSourcePreferenceUndo())
 	h.until("撤销", func() bool {
-		return !h.tt.HasText("撤销") && sourcePreferenceFind(t, h.a.sourcePrefs, "domain").draft == ""
+		return !h.tt.HasText(zh.BrowseSourcePreferenceUndo()) && sourcePreferenceFind(t, h.a.sourcePrefs, "domain").draft == ""
 	})
 }
 
@@ -91,7 +91,7 @@ func TestSourcePrefsSheetVisual(t *testing.T) {
 	h := prefsSheetHarness(t)
 	saveShot(t, h, "source-prefs.png")
 	typePref(h, "站点域名", "https://mirror.example.test")
-	h.until("草稿", func() bool { return h.tt.HasText("撤销") })
+	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
 	saveShot(t, h, "source-prefs-draft.png")
 }
 

@@ -13,8 +13,8 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 	h.fake.Mangas = 3
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
-	h.click("历史")
-	h.typeInto("搜索漫画（所有图源）", "作品 1")
+	h.click(zh.NavHistory())
+	h.typeInto(zh.NavSearchAll(), "作品 1")
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("搜完", func() bool {
 		s := h.a.search
@@ -39,7 +39,7 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 	h.a.search.list.ScrollToEnd()
 	h.tt.Frame()
 	h.tt.Frame()
-	for _, s := range []string{"没有结果：", "重试"} {
+	for _, s := range []string{zh.BrowseNoResults(""), zh.CommonRetry()} {
 		if !slices.ContainsFunc(h.tt.Texts(), func(x string) bool { return strings.Contains(x, s) }) {
 			t.Errorf("没有「%s」；界面文字 %q", s, h.tt.Texts())
 		}

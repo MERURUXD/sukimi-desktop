@@ -15,11 +15,11 @@ func TestNavArrowsReachSettings(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	// 在设置页上「设置」两个字先找到的是页面标题，所以在书库里量
-	if r, _ := h.tt.Find("设置"); r.Y < 600 {
+	if r, _ := h.tt.Find(zh.NavSettings()); r.Y < 600 {
 		t.Errorf("设置没放到侧栏最底下：在 y=%v", r.Y)
 	}
 	// 点「更新」让侧栏拿到焦点；「书库」两个字页面标题里也有，点它会点到标题上
-	h.click("更新")
+	h.click(zh.NavUpdates())
 	for _, step := range []struct {
 		key  ui.Key
 		want string
@@ -27,8 +27,8 @@ func TestNavArrowsReachSettings(t *testing.T) {
 		h.tt.Key(0, step.key)
 		h.until("换到 "+step.want, func() bool { return h.a.section == step.want })
 	}
-	h.until("设置页", func() bool { return h.tt.HasText("开机时启动") })
-	h.click("外观")
+	h.until("设置页", func() bool { return h.tt.HasText(zh.SettingsStartAtLogin()) })
+	h.click(zh.SettingsTabLook())
 	for _, step := range []struct {
 		key  ui.Key
 		want string
@@ -45,10 +45,10 @@ func TestNavSelectedNotWhiteInDark(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	h.tt.SetDark(true)
-	h.click("更新")
-	h.until("更新页", func() bool { return h.tt.HasText("检查更新") })
+	h.click(zh.NavUpdates())
+	h.until("更新页", func() bool { return h.tt.HasText(zh.UpdatesCheck()) })
 	h.tt.Advance(time.Second) // 底色有过渡动画，测试时钟不走就停在起点
-	r, _ := h.tt.Find("更新")
+	r, _ := h.tt.Find(zh.NavUpdates())
 	img := h.tt.Image()
 	if px := img.RGBAAt(int(r.X+r.W+8), int(r.Y+r.H/2)); px.R > 128 {
 		t.Errorf("深色模式下选中项的底色是 %v，太亮", px)
@@ -70,15 +70,15 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h.fake.Now = h.tt.Now()
 	h.a.cfg.Reading = "ltr"
 	h.connect()
-	h.until("角标", func() bool { return h.tt.HasText("11 话更新未读") }) // 每部第 2～5 话是更新，假书库里有一话读过
-	h.click("更新")
+	h.until("角标", func() bool { return h.tt.HasText(zh.NavUnreadUpdates(11)) }) // 每部第 2～5 话是更新，假书库里有一话读过
+	h.click(zh.NavUpdates())
 	h.expandGroup("虚构作品 1")
-	h.click("虚构作品 1 第 5 话，未读")
+	h.click(zh.UpdatesNestedLabel("虚构作品 1", "第 5 话", zh.UpdatesUnread()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("少一话", func() bool { return h.a.screen == screenMain && h.tt.HasText("10 话更新未读") })
+	h.until("少一话", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.NavUnreadUpdates(10)) })
 }
 
 func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
@@ -90,13 +90,13 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	h.tt.Wheel(700, 400, 0, 500)
 	h.tt.Advance(time.Second) // 滚轮是平滑滚动，测试时钟要走
 	h.until("吸顶", h.a.shelfStuck)
-	h.click("搜索")
+	h.click(zh.LibrarySearch())
 	h.tt.Type("虚构作品 12")
 	h.tt.Advance(time.Second)
 	h.until("筛完回顶", func() bool { return !h.a.shelfStuck() })
 	h.tt.Type("3")
-	if h.a.shelf.query != "虚构作品 123" || !h.tt.Focused("搜索") {
-		t.Errorf("搜索框丢了焦点：输入 %q，焦点还在 %v", h.a.shelf.query, h.tt.Focused("搜索"))
+	if h.a.shelf.query != "虚构作品 123" || !h.tt.Focused(zh.LibrarySearch()) {
+		t.Errorf("搜索框丢了焦点：输入 %q，焦点还在 %v", h.a.shelf.query, h.tt.Focused(zh.LibrarySearch()))
 	}
 }
 
@@ -109,7 +109,7 @@ func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
 	h.tt.Wheel(700, 400, 0, 500)
 	h.tt.Advance(time.Second)
 	h.until("吸顶", h.a.shelfStuck)
-	search, ok := h.tt.Find("搜索")
+	search, ok := h.tt.Find(zh.LibrarySearch())
 	if !ok || search.X < 1200 || search.Y > dragH {
 		t.Fatalf("吸住后搜索框在 %+v，应贴着右上角的窗口按钮", search)
 	}
@@ -125,7 +125,7 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	right := func() float32 {
-		r, ok := h.tt.Find("检查更新")
+		r, ok := h.tt.Find(zh.UpdatesCheck())
 		if !ok {
 			t.Fatal("没有检查更新")
 		}
@@ -164,7 +164,7 @@ func TestStickyBarGlassFadesWithStick(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	// 左侧组上沿内边距里、分段控件正上方，避开圆头和控件
 	inGroup := func() color.RGBA {
-		r, ok := h.tt.Find("全部 60")
+		r, ok := h.tt.Find(zh.LibraryAllTab(60))
 		if !ok {
 			t.Fatal("没有全部 60")
 		}
@@ -198,20 +198,20 @@ func TestStickyBarRestsClear(t *testing.T) {
 		}
 	}
 	check("书库", h.a.shelfCtrlY)
-	h.click("更新")
+	h.click(zh.NavUpdates())
 	h.tt.Advance(time.Second)
 	check("更新", h.a.updates.ctrlY)
-	h.click("历史")
+	h.click(zh.NavHistory())
 	h.tt.Advance(time.Second)
 	check("历史", h.a.history.ctrlY)
-	h.click("浏览")
+	h.click(zh.NavBrowse())
 	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
 	h.tt.Advance(time.Second)
 	check("浏览", h.a.browse.ctrlY)
-	h.click("打开图源 青空漫画")
+	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.tt.Advance(time.Second)
 	check("图源", h.a.browse.open.ctrlY)
-	h.typeInto("搜索漫画（所有图源）", "作品")
+	h.typeInto(zh.NavSearchAll(), "作品")
 	h.tt.Key(0, ui.KeyEnter)
 	h.tt.Advance(time.Second)
 	check("搜索", h.a.search.ctrlY)
@@ -238,7 +238,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 
 	checkBottom := func(stage string) {
 		t.Helper()
-		r, ok := tt.Find("设置")
+		r, ok := tt.Find(zh.NavSettings())
 		if !ok {
 			t.Fatalf("%s：找不到设置按钮", stage)
 		}
@@ -279,7 +279,7 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	checkBottom("飞回结束")
 
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	if err := tt.Click("设置"); err != nil {
+	if err := tt.Click(zh.NavSettings()); err != nil {
 		t.Fatal(err)
 	}
 	if a.section != sectionSettings {

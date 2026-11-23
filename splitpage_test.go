@@ -84,18 +84,18 @@ func TestSplitWidePageFollowsReadingOrder(t *testing.T) {
 			}
 			h.tt.Key(0, ui.KeyPageDown)
 			h.until("第 2 页前半", func() bool { return h.tt.HasText("2 / 3") })
-			if got := shownColor(t, h, "第 2 页前半"); !halfColorIs(got, first) {
+			if got := shownColor(t, h, zh.ReaderPageFirstHalf(2)); !halfColorIs(got, first) {
 				t.Errorf("前半该是 %v，显示的是 %v", first, got)
 			}
 			h.tt.Key(0, ui.KeyPageDown)
-			if got := shownColor(t, h, "第 2 页后半"); !halfColorIs(got, second) {
+			if got := shownColor(t, h, zh.ReaderPageSecondHalf(2)); !halfColorIs(got, second) {
 				t.Errorf("后半该是 %v，显示的是 %v", second, got)
 			}
 			h.tt.Key(0, ui.KeyPageDown)
 			h.until("第 3 页", func() bool { return h.tt.HasText("3 / 3") })
 			h.tt.Key(0, ui.KeyPageUp)
 			h.until("往回翻停在后半", func() bool { return h.tt.HasText("2 / 3") })
-			if _, ok := h.tt.Find("第 2 页后半"); !ok {
+			if _, ok := h.tt.Find(zh.ReaderPageSecondHalf(2)); !ok {
 				t.Errorf("往回翻进宽页该停在后半；界面文字 %q", h.tt.Texts())
 			}
 		})
@@ -111,7 +111,7 @@ func TestSplitLastPageReadOnSecondHalf(t *testing.T) {
 	h.until("第 1 页", func() bool { return h.tt.HasText("1 / 3") })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("末页前半", func() bool { _, ok := h.tt.Find("第 3 页前半"); return ok })
+	h.until("末页前半", func() bool { _, ok := h.tt.Find(zh.ReaderPageFirstHalf(3)); return ok })
 	h.settle()
 	if h.fake.ChapterState(ch3).Read || h.a.reader.atEnd() {
 		t.Fatal("末页才看了前半就标了已读")
@@ -120,7 +120,7 @@ func TestSplitLastPageReadOnSecondHalf(t *testing.T) {
 	h.until("末页后半标已读", func() bool { return h.fake.ChapterState(ch3).Read })
 	h.tt.Key(0, ui.KeyPageDown) // 到头不动，也不跳回前半
 	h.tt.Frame()
-	if _, ok := h.tt.Find("第 3 页后半"); !ok || !h.tt.HasText("已经是最后一话") {
+	if _, ok := h.tt.Find(zh.ReaderPageSecondHalf(3)); !ok || !h.tt.HasText(zh.ReaderLastChapter()) {
 		t.Errorf("到头该停在后半并提示；界面文字 %q", h.tt.Texts())
 	}
 }
@@ -153,12 +153,12 @@ func TestSplitStripStacksHalves(t *testing.T) {
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("宽页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
 	h.tt.Frame()
-	a, ok1 := h.tt.Find("第 1 页前半")
-	b, ok2 := h.tt.Find("第 1 页后半")
+	a, ok1 := h.tt.Find(zh.ReaderPageFirstHalf(1))
+	b, ok2 := h.tt.Find(zh.ReaderPageSecondHalf(1))
 	if !ok1 || !ok2 || b.Y <= a.Y {
 		t.Fatalf("两半该上下排：%v %v", a, b)
 	}
-	if got := shownColor(t, h, "第 1 页前半"); !halfColorIs(got, splitLeft) {
+	if got := shownColor(t, h, zh.ReaderPageFirstHalf(1)); !halfColorIs(got, splitLeft) {
 		t.Errorf("左到右时长条也先读左半：%v", got)
 	}
 }
@@ -170,17 +170,17 @@ func TestSplitHalfFollowsChapterSwitch(t *testing.T) {
 	h.a.cfg.Reading, h.a.cfg.ReaderSplit = "ltr", true
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("首页前半", func() bool { _, ok := h.tt.Find("第 1 页前半"); return ok })
+	h.until("首页前半", func() bool { _, ok := h.tt.Find(zh.ReaderPageFirstHalf(1)); return ok })
 	h.tt.Key(0, ui.KeyPageDown)
-	h.until("首页后半", func() bool { _, ok := h.tt.Find("第 1 页后半"); return ok })
+	h.until("首页后半", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(1)); return ok })
 	h.tt.Key(0, ui.KeyBracketRight)
 	h.until("下一话从前半看起", func() bool {
-		_, ok := h.tt.Find("第 1 页前半")
+		_, ok := h.tt.Find(zh.ReaderPageFirstHalf(1))
 		return ok && h.tt.HasText("第 2 话")
 	})
 	h.tt.Key(0, ui.KeyPageUp)
 	h.until("往回翻进上一话末页的后半", func() bool {
-		_, ok := h.tt.Find("第 3 页后半")
+		_, ok := h.tt.Find(zh.ReaderPageSecondHalf(3))
 		return ok && h.tt.HasText("第 1 话")
 	})
 }
@@ -213,7 +213,7 @@ func TestSplitBackIntoUnloadedWidePage(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageUp)
 	h.until("第 2 页", func() bool { return h.tt.HasText("2 / 3") })
 	close(gate)
-	h.until("载完停在后半", func() bool { _, ok := h.tt.Find("第 2 页后半"); return ok })
+	h.until("载完停在后半", func() bool { _, ok := h.tt.Find(zh.ReaderPageSecondHalf(2)); return ok })
 }
 
 // 长条里拆开的宽页滑出窗口释放了图，行高不变，后面的页不跟着挪
@@ -229,13 +229,13 @@ func TestSplitStripRowKeepsHeightWhenReleased(t *testing.T) {
 		return h.a.screen == screenReader && r.pages[0].image != nil && r.pages[1].image != nil
 	})
 	h.tt.Frame()
-	before, ok := h.tt.Find("第 2 页")
+	before, ok := h.tt.Find(zh.ReaderPage(2))
 	if !ok {
 		t.Fatalf("找不到第 2 页；界面文字 %q", h.tt.Texts())
 	}
 	h.a.reader.pages[0].image = nil
 	h.tt.Frame()
-	if after, _ := h.tt.Find("第 2 页"); after.Y != before.Y {
+	if after, _ := h.tt.Find(zh.ReaderPage(2)); after.Y != before.Y {
 		t.Errorf("释放第 1 页的图后第 2 页从 %v 挪到了 %v", before.Y, after.Y)
 	}
 }

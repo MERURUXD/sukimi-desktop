@@ -22,7 +22,7 @@ func TestExpiredLoginNotifiesWhenHidden(t *testing.T) {
 		h.fake.RevokeRefresh()
 		h.fake.ExpireAll()
 		h.a.loadLibrary()
-		h.until("回到登录页", func() bool { return h.tt.HasText("登录已过期，请重新登录") })
+		h.until("回到登录页", func() bool { return h.tt.HasText(zh.AuthExpired()) })
 		switch {
 		case hidden && (len(got) != 1 || got[0].id != noticeExpired):
 			t.Errorf("窗口藏着时应发一条登录过期通知：%v", got)

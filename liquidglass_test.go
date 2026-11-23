@@ -226,7 +226,7 @@ func TestGlassLookVisual(t *testing.T) {
 		h.tt.Advance(time.Second)
 		h.until("吸顶", h.a.shelfStuck)
 		shot(h, name("library"))
-		h.click("筛选")
+		h.click(zh.LibraryFilter())
 		h.tt.Advance(time.Second)
 		shot(h, name("filter"))
 		h.tt.Key(0, ui.KeyEscape)
@@ -235,9 +235,9 @@ func TestGlassLookVisual(t *testing.T) {
 		h.until("详情", func() bool { return h.a.detail.m.image != nil })
 		h.tt.Advance(2 * time.Second)
 		shot(h, name("detail"))
-		h.openSettings("外观")
-		h.click("调整")
-		h.until("玻璃一节", func() bool { return h.tt.HasText("玻璃预览") })
+		h.openSettings(zh.SettingsTabLook())
+		h.click(zh.SettingsGlassAdjust())
+		h.until("玻璃一节", func() bool { return h.tt.HasText(zh.SettingsGlassPreview()) })
 		shot(h, name("settings"))
 	}
 }
@@ -247,15 +247,15 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings("外观")
+	h.openSettings(zh.SettingsTabLook())
 	// 下面「隐私」一节也有「模糊」二字，这里看玻璃一节自己的预览
-	if h.tt.HasText("玻璃预览") {
+	if h.tt.HasText(zh.SettingsGlassPreview()) {
 		t.Fatal("玻璃调参默认就展开了")
 	}
-	h.click("调整")
-	h.until("玻璃一节", func() bool { return h.tt.HasText("模糊") })
-	scrollInto(h, "模糊")
-	r, _ := h.tt.Find("模糊")
+	h.click(zh.SettingsGlassAdjust())
+	h.until("玻璃一节", func() bool { return h.tt.HasText(zh.SettingsGlassBlur()) })
+	scrollInto(h, zh.SettingsGlassBlur())
+	r, _ := h.tt.Find(zh.SettingsGlassBlur())
 	// 滑块在行最右、宽 220，点击最左端将值设为 0
 	h.tt.ClickAt(testerW-shelfRight-219, r.Y+r.H/2)
 	h.tt.Frame()
@@ -269,7 +269,7 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	if reloaded.GlassLight == nil || reloaded.GlassLight.Blur != 0 || reloaded.GlassDark != nil {
 		t.Errorf("没按主题存：浅色 %+v 深色 %+v", reloaded.GlassLight, reloaded.GlassDark)
 	}
-	h.click("恢复默认")
+	h.click(zh.SettingsGlassRestoreDefault())
 	h.tt.Frame()
 	if glassTuned[0] != glassDefaults(false) || h.a.cfg.GlassLight != nil {
 		t.Errorf("恢复默认后：%+v，存的 %+v", glassTuned[0], h.a.cfg.GlassLight)
@@ -281,16 +281,16 @@ func TestGlassStyleSettingSaves(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings("外观")
-	if !h.tt.HasText("玻璃参数") {
+	h.openSettings(zh.SettingsTabLook())
+	if !h.tt.HasText(zh.SettingsGlassParams()) {
 		t.Fatal("液态玻璃时没有玻璃参数一行")
 	}
-	scrollInto(h, "材质")
-	pickMenu(h, "材质：液态玻璃", "磨砂")
+	scrollInto(h, zh.SettingsGlassStyle())
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsGlassStyle(), zh.SettingsGlassStyleLiquid()), zh.SettingsGlassStyleFrost())
 	if glassStyleNow != glassFrost {
 		t.Fatalf("选了磨砂，现在的材质是 %v", glassStyleNow)
 	}
-	if h.tt.HasText("玻璃参数") {
+	if h.tt.HasText(zh.SettingsGlassParams()) {
 		t.Error("磨砂不读调参，玻璃参数一行不该显示")
 	}
 	reloaded := savedConfig(h)
@@ -302,9 +302,9 @@ func TestGlassStyleSettingSaves(t *testing.T) {
 	if glassStyleNow != glassFrost {
 		t.Errorf("重新读配置后材质是 %v", glassStyleNow)
 	}
-	pickMenu(h, "材质：磨砂", "液态玻璃")
-	if glassStyleNow != glassLiquid || !h.tt.HasText("玻璃参数") {
-		t.Errorf("切回液态玻璃后材质 %v，玻璃参数一行显示 %v", glassStyleNow, h.tt.HasText("玻璃参数"))
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsGlassStyle(), zh.SettingsGlassStyleFrost()), zh.SettingsGlassStyleLiquid())
+	if glassStyleNow != glassLiquid || !h.tt.HasText(zh.SettingsGlassParams()) {
+		t.Errorf("切回液态玻璃后材质 %v，玻璃参数一行显示 %v", glassStyleNow, h.tt.HasText(zh.SettingsGlassParams()))
 	}
 }
 

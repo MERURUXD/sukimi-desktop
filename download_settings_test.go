@@ -208,7 +208,7 @@ func TestDownloadConversionDoesNotOverwriteAdvancedOrChangedRules(t *testing.T) 
 	}
 	stale := []api.DownloadConversion{{MIMEType: "image/jpeg", Target: "image/png"}}
 	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(api.GlobalDownloadSettingsPatch{Conversions: &stale}))
-	if s.saveErr == nil || !strings.Contains(s.saveErr.Error(), "别处更改") || h.fake.Requests("GlobalDownloadSettingsWrite") != 1 {
+	if s.saveErr == nil || !strings.Contains(s.saveErr.Error(), zh.SettingsErrorDownloadRulesChanged()) || h.fake.Requests("GlobalDownloadSettingsWrite") != 1 {
 		t.Fatal("旧列表覆盖了另一客户端写入的规则", s.saveErr)
 	}
 }

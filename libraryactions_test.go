@@ -16,10 +16,10 @@ import (
 func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.click("多选")
+	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click("虚构作品 3")
-	h.click("标为已读")
+	h.click(zh.LibraryBulkMarkRead())
 	h.until("两部都已追平", func() bool {
 		return !h.a.libraryWriting && h.a.mangas[0].unread == 0 && h.a.mangas[2].unread == 0
 	})
@@ -31,9 +31,9 @@ func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
 	if h.fake.ChapterState(4002).Read {
 		t.Fatal("标记修改了未选的作品")
 	}
-	h.click("多选")
+	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
-	h.click("标为未读")
+	h.click(zh.LibraryBulkMarkUnread())
 	h.until("整部未读", func() bool { return !h.a.libraryWriting && h.a.mangas[0].unread == 2 })
 	for _, id := range []int{1001, 1002} {
 		c := h.fake.ChapterState(id)
@@ -44,9 +44,9 @@ func TestLibraryBulkMarkAcrossMangasAndResetUnreadProgress(t *testing.T) {
 	c := h.fake.ChapterState(1002)
 	c.LastPage = 3
 	h.fake.SetChapter(1002, c)
-	h.click("多选")
+	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
-	h.click("标为未读")
+	h.click(zh.LibraryBulkMarkUnread())
 	h.until("未读的半话清零", func() bool { return !h.a.libraryWriting && h.fake.ChapterState(1002).LastPage == 0 })
 }
 
@@ -137,7 +137,7 @@ func TestLibraryAddFailureIsRetryable(t *testing.T) {
 	m := h.a.mangaRef(601, "虚构作品 601", "")
 	h.a.prepareLibraryAdd(m)
 	h.until("入库失败", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
-	if h.a.inLibrary(m) || h.a.libraryWriting || !strings.Contains(h.a.message, "无法加入书库") {
+	if h.a.inLibrary(m) || h.a.libraryWriting || !strings.Contains(h.a.message, zh.LibraryAddFailed("")) {
 		t.Fatal("失败后伪造了入库成功或没有恢复操作")
 	}
 	h.fake.SetFailWrites(false)
@@ -226,7 +226,7 @@ func TestLibraryCategoryFailureKeepsDataAndCanRetry(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.a.changeLibraryCategory([]int{1}, 2, true)
 	h.until("分类失败", func() bool { return !h.a.libraryWriting })
-	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !strings.Contains(h.a.message, "无法修改分类") {
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !strings.Contains(h.a.message, zh.LibraryCategoryChangeFailedDetail("")) {
 		t.Fatal("分类失败没有提示，或提前改了本机分类")
 	}
 	h.fake.SetFailWrites(false)
@@ -323,15 +323,15 @@ func TestLibraryCategoryLastRemovalReturnsToAll(t *testing.T) {
 func TestLibraryMarkFailureKeepsSelectionAndCanRetry(t *testing.T) {
 	h := shelfHarness(t)
 	h.fake.SetFailWrites(true)
-	h.click("多选")
+	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
-	h.click("标为已读")
-	h.until("失败提示", func() bool { return !h.a.libraryWriting && strings.Contains(h.a.message, "标记失败") })
+	h.click(zh.LibraryBulkMarkRead())
+	h.until("失败提示", func() bool { return !h.a.libraryWriting && strings.Contains(h.a.message, zh.LibraryMarkFailed("")) })
 	if !h.a.picking || !h.a.picked[1] || h.fake.ChapterState(1002).Read {
 		t.Fatal("失败后丢了选择或伪造了成功状态")
 	}
 	h.fake.SetFailWrites(false)
-	h.click("标为已读")
+	h.click(zh.LibraryBulkMarkRead())
 	h.until("原选择重试成功", func() bool { return !h.a.libraryWriting && !h.a.picking && h.fake.ChapterState(1002).Read })
 }
 
@@ -345,11 +345,11 @@ func TestRemoveLibraryNeedsConfirmAndKeepsDownloadsAndHistory(t *testing.T) {
 		h.tt.Frame()
 		h.click(label)
 	}
-	remove("移出书库")
+	remove(zh.LibraryRemoveFromLibrary())
 	if h.fake.Requests("RemoveLibraryMangas") != 0 {
 		t.Fatal("未确认就移出了书库")
 	}
-	remove("确定移出书库")
+	remove(zh.LibraryConfirmRemoveFromLibrary())
 	h.until("从书库消失", func() bool { return len(h.a.mangas) == 7 && !h.a.libraryWriting })
 	if h.a.inLibrary(h.a.mangaRef(2, "虚构作品 2", "")) {
 		t.Fatal("移出后仍显示在书库")
@@ -450,12 +450,12 @@ func TestMarkUnreadInvalidatesPendingChapterOpen(t *testing.T) {
 
 func TestLibraryBulkMarkRefreshesCachedHistory(t *testing.T) {
 	h := historyHarness(t, nil)
-	h.click("书库")
+	h.click(zh.NavLibrary())
 	h.a.markLibrary([]int{1}, true)
 	h.until("书库标记完成", func() bool { return !h.a.libraryWriting })
-	h.click("历史")
-	h.until("历史控件", func() bool { return h.tt.HasText("未读完") })
-	h.click("未读完")
+	h.click(zh.NavHistory())
+	h.until("历史控件", func() bool { return h.tt.HasText(zh.HistoryUnfinished()) })
+	h.click(zh.HistoryUnfinished())
 	h.until("历史重新取好", func() bool { return !h.a.history.loading && !h.a.history.stale })
 	if h.tt.HasText("虚构作品 1") {
 		t.Fatal("历史还把已读完的作品当作未读完")
@@ -464,19 +464,19 @@ func TestLibraryBulkMarkRefreshesCachedHistory(t *testing.T) {
 
 func TestRemoveLibraryUpdatesCachedSourceBadge(t *testing.T) {
 	h := browseHarness(t)
-	h.click("打开图源 青空漫画")
-	h.until("图源作品", func() bool { return h.tt.HasText("虚构作品 1，已在书库，打开详情") })
-	h.click("虚构作品 1，已在书库，打开详情")
+	h.click(zh.BrowseOpenSource("青空漫画"))
+	h.until("图源作品", func() bool { return h.tt.HasText(zh.BrowseCardInLibraryLabel("虚构作品 1")) })
+	h.click(zh.BrowseCardInLibraryLabel("虚构作品 1"))
 	h.until("详情已加载", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click("在书库")
-	h.click("移出书库")
-	h.click("在书库")
-	h.click("确定移出书库")
-	h.until("移出完成", func() bool { return !h.a.libraryWriting && h.tt.HasText("加入书库") })
-	h.click("返回浏览")
-	h.until("图源标记已更新", func() bool { return h.tt.HasText("虚构作品 1，打开详情") })
-	if h.tt.HasText("虚构作品 1，已在书库，打开详情") {
+	h.click(zh.DetailInLibrary())
+	h.click(zh.DetailRemoveLibrary())
+	h.click(zh.DetailInLibrary())
+	h.click(zh.DetailConfirmRemoveLibrary())
+	h.until("移出完成", func() bool { return !h.a.libraryWriting && h.tt.HasText(zh.LibraryAddToLibrary()) })
+	h.click(zh.BrowseSourceBack())
+	h.until("图源标记已更新", func() bool { return h.tt.HasText(zh.BrowseCardOpenLabel("虚构作品 1")) })
+	if h.tt.HasText(zh.BrowseCardInLibraryLabel("虚构作品 1")) {
 		t.Fatal("移出后图源缓存仍把作品标为在书库")
 	}
 }
