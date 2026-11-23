@@ -102,7 +102,7 @@ func TestTicketPageUnknownHasNoBarcode(t *testing.T) {
 	if !h.tt.HasText("7 / ?") || !h.tt.HasText("No.002") {
 		t.Errorf("页数未知时字段该写「7 / ?」，票号 No.002：%q", h.tt.Texts())
 	}
-	if _, ok := h.tt.Find("读到第 7 页，共 0 页"); ok {
+	if _, ok := h.tt.Find(zh.HomeReadPageOf(7, 0)); ok {
 		t.Error("页数未知时画了条形码")
 	}
 	h.fake.SetChapter(apitest.ChapterID(1, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 40, LastPage: 11,
@@ -111,7 +111,7 @@ func TestTicketPageUnknownHasNoBarcode(t *testing.T) {
 	h.a.section = sectionLib
 	h.tt.Frame()
 	h.a.section = sectionHome
-	h.until("条形码", func() bool { _, ok := h.tt.Find("读到第 12 页，共 40 页"); return ok })
+	h.until("条形码", func() bool { _, ok := h.tt.Find(zh.HomeReadPageOf(12, 40)); return ok })
 }
 
 // 票据三档都能继续阅读、看详情、切换也在读。
@@ -132,14 +132,14 @@ func TestTicketActionsInEveryTier(t *testing.T) {
 				t.Errorf("没写票号：%q", h.tt.Texts())
 			}
 			second := h.a.homeManga(h.a.homePage.reads[1])
-			h.click("切换到《" + second.title + "》")
+			h.click(zh.HomeSwitchManga(second.title))
 			h.until("切到第二部", func() bool { return h.a.homePage.cur == 1 })
-			h.click("《" + second.title + "》的详情")
+			h.click(zh.HomeMangaDetails(second.title))
 			h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m == second })
 			h.a.closeDetail()
 			h.a.section = sectionHome
 			h.tt.Frame()
-			h.click("继续阅读《" + second.title + "》第 1 话")
+			h.click(zh.HomeContinueAction("", second.title, "第 1 话"))
 			h.until("阅读器", func() bool { return h.a.reader != nil })
 		})
 	}
@@ -150,7 +150,7 @@ func TestTicketStampFliesToDetail(t *testing.T) {
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	h.tt.Frame()
-	card, _ := h.tt.Find("继续阅读")
+	card, _ := h.tt.Find(zh.HomeModuleContinue())
 	h.tt.ClickAt(card.X+card.W-ticketStampRight+ticketStampW/2, card.Y+ticketStampTop+ticketStampH/2)
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 })
 	if d := h.a.detail; d.slot != "continue:1" {
@@ -209,7 +209,7 @@ func saveCard(t *testing.T, h *harness, path string) {
 		h.tt.Advance(time.Second)
 		h.tt.Frame()
 	}
-	card, _ := h.tt.Find("继续阅读")
+	card, _ := h.tt.Find(zh.HomeModuleContinue())
 	crop := image.Rect(int(card.X-20), int(card.Y-20), int(card.X+card.W+20), int(card.Y+card.H+20))
 	f, err := os.Create(path)
 	if err != nil {

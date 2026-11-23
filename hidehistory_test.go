@@ -16,7 +16,7 @@ func removeHistoryRow(t *testing.T, h *harness, title string) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	h.click("从历史记录移除")
+	h.click(zh.HistoryHide())
 }
 
 func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
@@ -43,7 +43,7 @@ func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
 func TestRemoveHistoryFailureKeepsRowAndCanRetry(t *testing.T) {
 	h := historyHarness(t, func(f *apitest.Server) { f.SetFailWrites(true) })
 	removeHistoryRow(t, h, "虚构作品 1")
-	h.until("移除失败提示", func() bool { return strings.Contains(h.a.message, "无法移除历史记录") })
+	h.until("移除失败提示", func() bool { return strings.Contains(h.a.message, zh.HistoryHideFailed("")) })
 	if !h.tt.HasText("虚构作品 1") {
 		t.Fatal("写入失败却藏掉了历史")
 	}
@@ -55,7 +55,7 @@ func TestRemoveHistoryFailureKeepsRowAndCanRetry(t *testing.T) {
 func TestRemoveHistoryRequiresKnownUser(t *testing.T) {
 	h := historyHarness(t, func(f *apitest.Server) { f.NoUser = true })
 	removeHistoryRow(t, h, "虚构作品 1")
-	h.until("账号未知提示", func() bool { return strings.Contains(h.a.message, "当前账号") })
+	h.until("账号未知提示", func() bool { return strings.Contains(h.a.message, zh.HistoryUserNotReady()) })
 	if h.fake.Requests("HideHistory") != 0 || !h.tt.HasText("虚构作品 1") {
 		t.Fatal("未取得账号就修改了历史")
 	}

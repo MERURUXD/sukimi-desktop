@@ -20,7 +20,9 @@ func motionHarness(t *testing.T) *harness {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.click("虚构作品 2")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText("第 1 话 · 已读") })
+	h.until("详情", func() bool {
+		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	})
 	h.settle()
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
@@ -50,12 +52,12 @@ func sameRow(door, line ui.Rect) bool {
 
 func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 	h := motionHarness(t)
-	row, ok := h.tt.Access("第 1 话 · 已读")
+	row, ok := h.tt.Access(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	if !ok {
 		t.Fatal("没有第 1 话那一行")
 	}
 	before := h.tt.Image()
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	m := h.expanding()
 	if !sameRow(m.door, row.Bounds) {
 		t.Fatalf("入口 %v，那一行在 %v", m.door, row.Bounds)
@@ -87,11 +89,11 @@ func TestReaderExpandsFromTheClickedRow(t *testing.T) {
 func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 	heavyTest(t)
 	h := motionHarness(t)
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.expanding()
 	h.tt.Advance(flightDuration)
 	h.until("阅读器", func() bool { return h.a.motion == nil && h.tt.HasText("1 / 3") })
-	h.click("下一话")
+	h.click(zh.ReaderNextChapter())
 	h.until("第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
 
 	h.a.closeReader()
@@ -105,7 +107,7 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 		t.Fatalf("收回时该已经回到详情页：阅读器 %v，详情 %v", h.a.reader, h.a.detail)
 	}
 	h.tt.Advance(40 * time.Millisecond)
-	row, ok := h.tt.Access("第 2 话 · 已读")
+	row, ok := h.tt.Access(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
 	if !ok {
 		t.Fatalf("没有第 2 话那一行；界面文字 %q", h.tt.Texts())
 	}
@@ -158,11 +160,12 @@ func TestReaderMotionFromUpdates(t *testing.T) {
 	h.expandGroup("虚构作品 1")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
-	row, ok := h.tt.Access("虚构作品 1 第 5 话，未读")
+	updatesRow := zh.UpdatesNestedLabel("虚构作品 1", "第 5 话", zh.UpdatesUnread())
+	row, ok := h.tt.Access(updatesRow)
 	if !ok {
 		t.Fatal("没有第 5 话那一行")
 	}
-	h.click("虚构作品 1 第 5 话，未读")
+	h.click(updatesRow)
 	m := h.expanding()
 	if m.door != row.Bounds {
 		t.Fatalf("入口 %v，那一行在 %v", m.door, row.Bounds)
@@ -176,19 +179,19 @@ func TestReaderMotionFromUpdates(t *testing.T) {
 		t.Errorf("收回的地方 %v，那一行在 %v", m.door, row.Bounds)
 	}
 	h.tt.Advance(flightDuration)
-	h.until("回到更新页", func() bool { return h.a.motion == nil && h.tt.HasText("检查更新") })
+	h.until("回到更新页", func() bool { return h.a.motion == nil && h.tt.HasText(zh.UpdatesCheck()) })
 }
 
 func TestReaderMotionFromLibraryResume(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("最近在读") })
+	h.until("书库", func() bool { return h.tt.HasText(zh.LibraryRecentlyReading()) })
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 	var label string
 	for _, s := range h.tt.Texts() {
-		if strings.HasPrefix(s, "继续阅读 虚构作品") {
+		if strings.HasPrefix(s, zh.LibraryContinueReadingManga("虚构作品")) {
 			label = s
 		}
 	}
@@ -205,7 +208,7 @@ func TestReaderMotionFromLibraryResume(t *testing.T) {
 func TestReaderMotionInterrupted(t *testing.T) {
 	heavyTest(t)
 	h := motionHarness(t)
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.expanding()
 	h.tt.Advance(100 * time.Millisecond)
 	h.tt.Key(0, ui.KeyEscape)
@@ -214,7 +217,7 @@ func TestReaderMotionInterrupted(t *testing.T) {
 	}
 	h.until("详情页", func() bool { return h.tt.HasText("第 3 话") })
 
-	h.click("第 1 话 · 已读")
+	h.click(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.expanding()
 	h.tt.Advance(flightDuration)
 	h.until("阅读器", func() bool { return h.a.motion == nil && h.tt.HasText("1 / 3") })
@@ -246,7 +249,11 @@ func TestReaderMotionArtifacts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for kind, entry := range map[string]string{"row": "第 2 话 · 已读", "hero": "继续阅读 · 第 3 话", "strip": "第 1 话 · 已读"} {
+	for kind, entry := range map[string]string{
+		"row":   zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()),
+		"hero":  zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 3 话"),
+		"strip": zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()),
+	} {
 		for _, dark := range []bool{false, true} {
 			name := "reader-" + map[bool]string{false: "light", true: "dark"}[dark] + "-" + kind
 			h := motionHarness(t)

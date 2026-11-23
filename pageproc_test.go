@@ -182,8 +182,8 @@ func TestDoublePageTurnsBySpread(t *testing.T) {
 	h.until("两页都载入", func() bool { return h.a.reader.pages[1].image != nil && h.a.reader.pages[2].image != nil })
 	h.tt.Frame()
 	// 右到左：页码大的在左边
-	p2, _ := h.tt.Find("第 2 页")
-	p3, _ := h.tt.Find("第 3 页")
+	p2, _ := h.tt.Find(zh.ReaderPage(2))
+	p3, _ := h.tt.Find(zh.ReaderPage(3))
 	if p3.X >= p2.X {
 		t.Errorf("右到左时第 3 页该在左边：%v %v", p2, p3)
 	}
@@ -347,13 +347,13 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("第 2 页", func() bool { return h.tt.HasText("2 / 5") })
-	h.click("阅读设置")
-	h.until("面板", func() bool { return h.tt.HasText("双页") })
-	panelSwitchAt(h, "双页")
+	h.click(zh.ReaderSettings())
+	h.until("面板", func() bool { return h.tt.HasText(zh.ReaderDoublePage()) })
+	panelSwitchAt(h, zh.ReaderDoublePage())
 	h.until("双页", func() bool { return h.a.reader.twoUp && h.tt.HasText("2-3 / 5") })
-	panelClick(h, "暖色") // 滚进可见区
+	panelClick(h, zh.ReaderWarmth()) // 滚进可见区
 	// 文字和滑条同名，先找到的是文字；滑条在右边的控件区
-	slider, _ := h.tt.Find("暖色")
+	slider, _ := h.tt.Find(zh.ReaderWarmth())
 	h.tt.ClickAt(slider.X+readerPanelW-2*panelPad-60, slider.Y+slider.H/2)
 	h.tt.Frame()
 	if h.a.cfg.ReaderWarm == 0 || !savedConfig(h).look(false).filtered() {
@@ -362,14 +362,14 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.tt.ClickAt(500, 400)
 	h.a.leaveReader()
 	h.settle()
-	h.openSettings("阅读")
+	h.openSettings(zh.SettingsTabRead())
 	h.tt.Wheel(600, 400, 0, 600)
 	h.tt.Frame()
 	// 面板里拖出的暖色在设置页的滑块旁原样显示
 	if warm := strconv.Itoa(h.a.cfg.ReaderWarm) + "%"; !h.tt.HasText(warm) {
 		t.Errorf("设置页没显示面板里设的暖色 %s", warm)
 	}
-	el, ok := h.tt.AccessByRole(ui.RoleSlider, "滤镜亮度")
+	el, ok := h.tt.AccessByRole(ui.RoleSlider, zh.SettingsFilterBrightness())
 	if !ok {
 		t.Fatal("设置页亮度应是滑块")
 	}

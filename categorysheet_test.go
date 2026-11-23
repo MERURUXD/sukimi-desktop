@@ -22,7 +22,9 @@ func TestCategorySheetWritesEachClickAndClosesOnDone(t *testing.T) {
 	m := h.a.mangaByID(1)
 	in := slices.Contains(m.categories, 2)
 	h.a.openCategorySheet([]int{1})
-	h.until("面板", func() bool { return h.tt.HasText("「虚构作品 1」的分类") && h.tt.HasText("完结") })
+	h.until("面板", func() bool {
+		return h.tt.HasText(zh.LibraryCategoriesForTitle("虚构作品 1")) && h.tt.HasText("完结")
+	})
 	h.click("完结")
 	h.until("写入", func() bool { return !h.a.libraryWriting && slices.Contains(m.categories, 2) != in })
 	if h.a.catSheet == nil {
@@ -30,8 +32,10 @@ func TestCategorySheetWritesEachClickAndClosesOnDone(t *testing.T) {
 	}
 	h.click("完结")
 	h.until("再点改回", func() bool { return !h.a.libraryWriting && slices.Contains(m.categories, 2) == in })
-	h.click("完成")
-	h.until("关面板", func() bool { return h.a.catSheet == nil && !h.tt.HasText("「虚构作品 1」的分类") })
+	h.click(zh.LibraryDone())
+	h.until("关面板", func() bool {
+		return h.a.catSheet == nil && !h.tt.HasText(zh.LibraryCategoriesForTitle("虚构作品 1"))
+	})
 }
 
 func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
@@ -42,14 +46,14 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 	h.until("面板", func() bool { return h.tt.HasText("在追") })
 	h.fake.SetFailWrites(true)
 	h.click("在追")
-	h.until("失败", func() bool { return h.tt.HasText("「在追」修改失败") })
+	h.until("失败", func() bool { return h.tt.HasText(zh.LibraryCategoryChangeFailed("在追")) })
 	if h.a.message != "" {
 		t.Fatalf("面板开着时失败又在页顶说了一遍：%q", h.a.message)
 	}
 	h.fake.SetFailWrites(false)
-	h.click("重试")
+	h.click(zh.LibraryRetry())
 	h.until("重试成功", func() bool {
-		return slices.Contains(m.categories, 1) != in && !h.tt.HasText("「在追」修改失败")
+		return slices.Contains(m.categories, 1) != in && !h.tt.HasText(zh.LibraryCategoryChangeFailed("在追"))
 	})
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 关面板", func() bool { return h.a.catSheet == nil })
@@ -60,8 +64,8 @@ func TestCategorySheetFromPickBarCoversSeveral(t *testing.T) {
 	h.a.togglePicking()
 	h.a.picked = map[int]bool{1: true, 2: true}
 	h.tt.Frame()
-	h.click("改分类")
-	h.until("多部面板", func() bool { return h.tt.HasText("给 2 部改分类") })
+	h.click(zh.LibraryBulkEditCategories())
+	h.until("多部面板", func() bool { return h.tt.HasText(zh.LibraryEditCategoriesCount(2)) })
 }
 
 func TestFirstCloseAsksOnceAndRemembers(t *testing.T) {
@@ -72,17 +76,17 @@ func TestFirstCloseAsksOnceAndRemembers(t *testing.T) {
 	if h.a.allowClose() {
 		t.Fatal("没问过就关了窗口")
 	}
-	h.until("问", func() bool { return h.tt.HasText("关闭窗口时如何处理？") })
+	h.until("问", func() bool { return h.tt.HasText(zh.CloseWindowPrompt()) })
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("Esc 不选", func() bool { return h.a.closeAsk == nil })
 	if h.a.cfg.OnClose != "" || f.hidden != 0 || f.quits != 0 {
 		t.Fatal("Esc 应当等于没关窗口")
 	}
 	h.a.allowClose()
-	h.until("再问", func() bool { return h.tt.HasText("退出 Sukimi") })
-	h.click("退出 Sukimi")
+	h.until("再问", func() bool { return h.tt.HasText(zh.CloseQuitSukimi()) })
+	h.click(zh.CloseQuitSukimi())
 	h.tt.Frame()
-	h.click("退出")
+	h.click(zh.AppTrayQuit())
 	h.until("退出", func() bool { return f.quits == 1 })
 	if h.a.cfg.OnClose != "quit" || loadConfig(filepath.Dir(h.a.cfg.path)).OnClose != "quit" {
 		t.Fatal("选的关闭方式没记下来")
@@ -104,6 +108,6 @@ func TestCategorySheetVisual(t *testing.T) {
 	h.a.catSheet = nil
 	h.a.cfg.OnClose = ""
 	h.a.allowClose()
-	h.until("问", func() bool { return h.tt.HasText("退出 Sukimi") })
+	h.until("问", func() bool { return h.tt.HasText(zh.CloseQuitSukimi()) })
 	saveShot(t, h, "close-prompt.png")
 }

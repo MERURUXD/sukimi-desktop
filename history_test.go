@@ -22,7 +22,7 @@ func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 	}
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
-	h.click("历史")
+	h.click(zh.NavHistory())
 	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading })
 	return h
 }
@@ -43,17 +43,21 @@ func TestHistoryOneRowPerMangaPerDay(t *testing.T) {
 	if got := historyShown(h); !slices.Equal(got, want) {
 		t.Errorf("历史 %q，应为 %q", got, want)
 	}
-	for _, s := range []string{"第 2 话 · 读到第 3 页 · ", "第 2 话 · 已读完 · ", "这天还读了 1 话"} {
+	for _, s := range []string{
+		joinDot("第 2 话", zh.HistoryReadPage(3)) + " · ",
+		joinDot("第 2 话", zh.HistoryFinished()) + " · ",
+		zh.HistoryReadMore(1),
+	} {
 		if !slices.ContainsFunc(h.tt.Texts(), func(x string) bool { return strings.HasPrefix(x, s) }) {
 			t.Errorf("没有显示「%s」；界面文字 %q", s, h.tt.Texts())
 		}
 	}
-	h.tt.Click("未读完")
+	h.tt.Click(zh.HistoryUnfinished())
 	if got := historyShown(h); !slices.Equal(got, []string{"m1:1002", "m3:3001"}) {
 		t.Errorf("未读完 %q", got)
 	}
-	h.tt.Click("全部")
-	h.typeInto("搜索历史", "作品 3")
+	h.tt.Click(zh.CommonAll())
+	h.typeInto(zh.HistorySearch(), "作品 3")
 	h.tt.Frame()
 	if got := historyShown(h); !slices.Equal(got, []string{"m3:3001"}) {
 		t.Errorf("搜索后 %q", got)
@@ -96,11 +100,13 @@ func TestHistoryMenuOpensDetailAndReturns(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	if !h.tt.HasText("从历史记录移除") {
+	if !h.tt.HasText(zh.HistoryHide()) {
 		t.Fatalf("菜单没开；界面文字 %q", h.tt.Texts())
 	}
-	h.click("查看详情")
-	h.until("详情页", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText("返回历史") })
+	h.click(zh.CommonViewDetails())
+	h.until("详情页", func() bool {
+		return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText(zh.DetailBackTo(zh.NavHistory()))
+	})
 	if h.a.menu != nil {
 		t.Error("选了一项菜单还开着")
 	}
@@ -125,14 +131,16 @@ func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 	heavyTest(t)
 	h := historyHarness(t, nil)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 测试默认减少动画，这里要看封面飞
-	if _, ok := h.tt.Find("继续阅读《虚构作品 1》"); !ok {
+	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 1")); !ok {
 		t.Error("没读完的没有继续阅读按钮")
 	}
-	if _, ok := h.tt.Find("继续阅读《虚构作品 2》"); ok {
+	if _, ok := h.tt.Find(zh.HistoryOpenTitle("虚构作品 2")); ok {
 		t.Error("读完的也有继续阅读按钮")
 	}
-	h.click("查看《虚构作品 3》的详情")
-	h.until("详情页", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText("返回历史") })
+	h.click(zh.FeedDetailsFor("虚构作品 3"))
+	h.until("详情页", func() bool {
+		return h.a.detail != nil && h.a.detail.m.id == 3 && h.tt.HasText(zh.DetailBackTo(zh.NavHistory()))
+	})
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Frame()
@@ -148,6 +156,6 @@ func TestHistoryCoverOpensDetailAndFliesBack(t *testing.T) {
 
 func TestHistoryHoverRemove(t *testing.T) {
 	h := historyHarness(t, nil)
-	h.click("移除《虚构作品 3》这条记录")
+	h.click(zh.HistoryHideTitle("虚构作品 3"))
 	h.until("移除", func() bool { return !slices.Contains(historyShown(h), "m3:3001") })
 }

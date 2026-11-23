@@ -22,7 +22,9 @@ func offlineHarness(t *testing.T) (*harness, int) {
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.tt.SetLocale("zh-Hans")
 	h.click("虚构作品 2")
-	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText("第 3 话 · 未读") })
+	h.until("详情", func() bool {
+		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowUnread("第 3 话"))
+	})
 	h.settle()
 	return h, apitest.ChapterID(2, 3)
 }
@@ -38,19 +40,19 @@ func (h *harness) rowMenu(row, action string) {
 
 func (h *harness) saveToThisComputer(row string, chapter int) {
 	h.t.Helper()
-	h.rowMenu(row, "存到本机")
+	h.rowMenu(row, zh.DetailSaveLocally())
 	h.until("存到本机", func() bool { return h.a.offlineHas(chapter) && !h.a.offlineQueued(chapter) })
 }
 
 func TestSavedChapterIsReadFromThisComputer(t *testing.T) {
 	h, id := offlineHarness(t)
-	h.saveToThisComputer("第 3 话 · 未读", id)
-	if _, ok := h.tt.Find("已存本机"); !ok {
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
+	if _, ok := h.tt.Find(zh.DetailStoredLocally()); !ok {
 		t.Errorf("章节行上没有本机副本的标记：%q", h.tt.Texts())
 	}
 
 	lists, images := h.fake.Requests("ChapterPages"), h.fake.ImageRequests()
-	h.click("第 3 话 · 未读")
+	h.click(zh.DetailChapterRowUnread("第 3 话"))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 4") })
 	r := h.a.reader
 	h.until("图载入", func() bool { return r.pages[0].image != nil && r.pages[3].image != nil })
@@ -63,7 +65,7 @@ func TestSavedChapterIsReadFromThisComputer(t *testing.T) {
 
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	h.rowMenu("第 3 话 · 未读", "删除本机副本")
+	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailDeleteLocalCopy())
 	h.until("删掉本机副本", func() bool { return !h.a.offlineHas(id) })
 	if n := len(h.a.offStore().Mangas()); n != 0 {
 		t.Errorf("副本删光了，清单里还留着 %d 部", n)
@@ -73,7 +75,7 @@ func TestSavedChapterIsReadFromThisComputer(t *testing.T) {
 func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.down.Store(true)
-	h.rowMenu("第 3 话 · 未读", "存到本机")
+	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
 	h.until("报错", func() bool { return !h.a.offlineQueued(id) && strings.Contains(h.a.message, "未能存到本机") })
 	if h.a.offlineHas(id) {
 		t.Fatal("没存完整的不该算本机有")
@@ -118,7 +120,7 @@ func TestOfflineDateFormatFollowsLocale(t *testing.T) {
 
 func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 	h, id := offlineHarness(t)
-	h.saveToThisComputer("第 3 话 · 未读", id)
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 	h.tt.SetLocale("en")
 	h.a.shell.locale = func() string { return "en" }
 	h.down.Store(true)
@@ -160,20 +162,20 @@ func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 
 func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 	h, id := offlineHarness(t)
-	h.saveToThisComputer("第 3 话 · 未读", id)
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 
 	h.down.Store(true)
 	h.a.connect()
-	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText("离线书架") })
-	if !h.tt.HasText("虚构作品 2") || !h.tt.HasText("本机 1 话") || h.tt.HasText("虚构作品 1") {
+	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText(zh.OfflineShelfTitle()) })
+	if !h.tt.HasText("虚构作品 2") || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) || h.tt.HasText("虚构作品 1") {
 		t.Fatalf("书架上只该有存过的那一部：%q", h.tt.Texts())
 	}
 	h.click("虚构作品 2")
-	h.until("本机章节", func() bool { return h.tt.HasText("本机章节分组") })
+	h.until("本机章节", func() bool { return h.tt.HasText(zh.OfflineLocalChapters() + "分组") })
 	if h.tt.HasText("第 1 话") {
 		t.Errorf("没存的话不该列出来：%q", h.tt.Texts())
 	}
-	h.click("第 3 话 · 未读")
+	h.click(zh.OfflineChapterUnread("第 3 话"))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 4") })
 	r := h.a.reader
 	h.until("图载入", func() bool { return r.pages[0].image != nil })
@@ -185,24 +187,26 @@ func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 		return len(p) == 1 && p[0].Chapter == id && p[0].Read
 	})
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到书架里的这一部", func() bool { return h.a.screen == screenOffline && h.tt.HasText("第 3 话 · 已读") })
+	h.until("回到书架里的这一部", func() bool {
+		return h.a.screen == screenOffline && h.tt.HasText(zh.OfflineChapterStatus("第 3 话", zh.OfflineRead()))
+	})
 	if w := h.fake.Writes(); len(w) != 0 {
 		t.Fatalf("断着网不该有写入：%+v", w)
 	}
 
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("书架", func() bool { return h.tt.HasText("重新连接") })
-	h.click("重新连接")
-	if h.tt.Frame(); !h.a.busy || !h.tt.HasText("本机 1 话") {
+	h.until("书架", func() bool { return h.tt.HasText(zh.OfflineReconnect()) })
+	h.click(zh.OfflineReconnect())
+	if h.tt.Frame(); !h.a.busy || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) {
 		t.Fatalf("重连途中书架不该空：%q", h.tt.Texts())
 	}
 	h.until("重连失败", func() bool { return !h.a.busy })
-	if h.a.screen != screenOffline || h.a.session != nil || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("本机 1 话") {
+	if h.a.screen != screenOffline || h.a.session != nil || !h.tt.HasText("虚构作品 2") || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) {
 		t.Fatalf("重连失败后还该在书架上：%q", h.tt.Texts())
 	}
 
 	h.down.Store(false)
-	h.click("重新连接")
+	h.click(zh.OfflineReconnect())
 	h.until("连上后回传", func() bool {
 		return h.a.screen == screenMain && h.fake.ChapterState(id).Read && len(h.a.offStore().Pending()) == 0
 	})
@@ -220,7 +224,7 @@ func TestUnreachableServerWithNothingSavedStaysOnConnect(t *testing.T) {
 
 func TestSignedOutDoesNotOpenOfflineShelf(t *testing.T) {
 	h, id := offlineHarness(t)
-	h.saveToThisComputer("第 3 话 · 未读", id)
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 	h.a.signOut()
 	h.down.Store(true)
 	h.a.connect()
@@ -277,17 +281,17 @@ func TestReplayTakesTheFurtherProgress(t *testing.T) {
 
 func TestOfflineSettingsShowLocationAndSaveAutoDelete(t *testing.T) {
 	h, id := offlineHarness(t)
-	h.saveToThisComputer("第 3 话 · 未读", id)
-	h.openSettings("下载")
-	h.until("离线阅读", func() bool { return h.tt.HasText("离线阅读分组") })
-	if !h.tt.HasText(h.a.offlineRoot) || !h.tt.HasText("本机已存 1 话 · 不到 1 MB") {
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
+	h.openSettings(zh.SettingsTabDownloads())
+	h.until("离线阅读", func() bool { return h.tt.HasText(zh.SettingsOfflineReading() + "分组") })
+	if !h.tt.HasText(h.a.offlineRoot) || !h.tt.HasText(zh.SettingsOfflineStored(1, zh.OfflineSizeUnderMB())) {
 		t.Errorf("没显示保存位置或占用：%q", h.tt.Texts())
 	}
-	h.clickSettingControl("读完后自动删除")
+	h.clickSettingControl(zh.SettingsOfflineDeleteAfterRead())
 	if saved := loadConfig(filepath.Dir(h.a.cfg.path)); h.a.cfg.OfflineExpireDays != 7 || saved.OfflineExpireDays != 7 {
 		t.Errorf("自动删除没存进配置：内存 %d，文件 %d", h.a.cfg.OfflineExpireDays, saved.OfflineExpireDays)
 	}
-	if h.tt.Frame(); !h.tt.HasText("读完几天后删") {
+	if h.tt.Frame(); !h.tt.HasText(zh.SettingsOfflineDeleteAfterDays()) {
 		t.Errorf("打开后该出天数那一行：%q", h.tt.Texts())
 	}
 }

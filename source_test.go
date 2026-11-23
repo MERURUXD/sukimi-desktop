@@ -51,7 +51,7 @@ func TestSourceFiltersApplyEmptyQueryAndKeepConditionsAcrossPages(t *testing.T) 
 	setTestSourceFilter(t, p, []int{4}, sourceFilterValue{kind: sourceFilterSelect, index: 1})
 	setTestSourceFilter(t, p, []int{5}, sourceFilterValue{kind: sourceFilterSort, sort: &api.SortSelectionInput{Index: 0, Ascending: false}})
 	applyTestSourceFilters(t, h, p)
-	if p.kind() != api.FetchSourceMangaTypeSearch || !p.searchActive || p.searched != "" || !slices.Contains(p.tabs(), "搜索结果") || p.page != 1 || len(p.items) == 0 || !p.more {
+	if p.kind() != api.FetchSourceMangaTypeSearch || !p.searchActive || p.searched != "" || !slices.Contains(p.tabs(), zh.BrowseSearchResultsTab()) || p.page != 1 || len(p.items) == 0 || !p.more {
 		t.Fatal("空关键词筛选没有进入可分页的搜索结果")
 	}
 	first := len(p.items)
@@ -136,7 +136,7 @@ func TestSourceFiltersResetCancelApplyAndClearKeepQuery(t *testing.T) {
 	}
 	h.a.clearSourceFilters(p)
 	h.until("清空应用条件", func() bool { return !p.loading })
-	if p.searched != "作品 61" || p.input != "作品 61" || len(p.filters.applied) != 0 || !slices.Contains(p.tabs(), "搜索结果") {
+	if p.searched != "作品 61" || p.input != "作品 61" || len(p.filters.applied) != 0 || !slices.Contains(p.tabs(), zh.BrowseSearchResultsTab()) {
 		t.Fatal("清空过滤丢失关键词或搜索入口")
 	}
 }

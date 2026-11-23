@@ -81,8 +81,8 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	h.fake.CheckTime = time.Second
 	base := h.a.cfg.NoticeSince
 	h.fake.NewChapter(apitest.ChapterID(3, 1))
-	h.click("更新")
-	h.click("检查更新")
+	h.click(zh.NavUpdates())
+	h.click(zh.UpdatesCheck())
 	h.until("开始检查", func() bool { return h.a.job != nil && h.a.job.running })
 	u := h.a.updates
 	feeds := h.fake.Requests("UpdatesFeed")
@@ -149,8 +149,8 @@ func TestChapterNoticeQuietWhenFocusedOrOff(t *testing.T) {
 	}
 
 	focused = false
-	h.click("设置")
-	h.clickSettingControl("新章节提醒")
+	h.click(zh.NavSettings())
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
 	if h.a.cfg.chapterNotice() || loadConfig(filepath.Dir(h.a.cfg.path)).chapterNotice() {
 		t.Fatal("开关没关上或没存下")
 	}
@@ -158,7 +158,7 @@ func TestChapterNoticeQuietWhenFocusedOrOff(t *testing.T) {
 	h.fake.NewChapter(apitest.ChapterID(3, 2))
 	h.a.catchUp()
 	h.until("基线前进", func() bool { return h.a.cfg.NoticeSince > base })
-	h.clickSettingControl("新章节提醒")
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
 	if !h.a.cfg.chapterNotice() {
 		t.Fatal("开关没打开")
 	}
@@ -248,14 +248,14 @@ func TestChapterNoticeFromEmptyLibrary(t *testing.T) {
 
 func TestNoticeClickOpensUpdates(t *testing.T) {
 	h, _ := noticeHarness(t, 3)
-	h.click("设置")
+	h.click(zh.NavSettings())
 	h.until("设置页", func() bool { return h.a.section == sectionSettings })
 	h.a.noticeClicked(noticeExpired)
 	if h.a.section != sectionSettings {
 		t.Error("别的通知也跳到了更新页")
 	}
 	h.a.noticeClicked(noticeChapters + "-3")
-	h.until("更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText("检查更新") })
+	h.until("更新页", func() bool { return h.a.section == sectionUpdate && h.tt.HasText(zh.UpdatesCheck()) })
 	h.a.screen = screenReader
 	h.a.section = sectionLib
 	h.a.noticeClicked(noticeChapters)

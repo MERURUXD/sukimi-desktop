@@ -28,13 +28,13 @@ func TestNextToRead(t *testing.T) {
 		action   detailReadAction
 	}{
 		{"没有章节", nil, 0, -1, "", detailReadActionNone},
-		{"从没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 1, 0, "开始阅读", detailReadActionStart},
-		{"服务端给了最近阅读但没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 2, 0, "开始阅读", detailReadActionStart},
-		{"读到一半", []chapter{ch(1, true, 0, 5), ch(2, false, 3, 9)}, 2, 1, "继续阅读", detailReadActionContinue},
-		{"读完一话接下一话", []chapter{ch(1, true, 0, 5), ch(2, false, 0, 0), ch(3, false, 0, 0)}, 1, 1, "继续阅读", detailReadActionContinue},
-		{"上次读的后面都读完了，回到第一话未读", []chapter{ch(1, false, 0, 0), ch(2, true, 0, 5)}, 2, 0, "继续阅读", detailReadActionContinue},
-		{"手动标过已读", []chapter{ch(1, true, 0, 0), ch(2, false, 0, 0)}, 0, 1, "继续阅读", detailReadActionContinue},
-		{"全读完", []chapter{ch(1, true, 0, 5), ch(2, true, 0, 6)}, 2, 0, "重新阅读", detailReadActionRestart},
+		{"从没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 1, 0, zh.DetailReadStart(), detailReadActionStart},
+		{"服务端给了最近阅读但没读过", []chapter{ch(1, false, 0, 0), ch(2, false, 0, 0)}, 2, 0, zh.DetailReadStart(), detailReadActionStart},
+		{"读到一半", []chapter{ch(1, true, 0, 5), ch(2, false, 3, 9)}, 2, 1, zh.CommonContinueReading(), detailReadActionContinue},
+		{"读完一话接下一话", []chapter{ch(1, true, 0, 5), ch(2, false, 0, 0), ch(3, false, 0, 0)}, 1, 1, zh.CommonContinueReading(), detailReadActionContinue},
+		{"上次读的后面都读完了，回到第一话未读", []chapter{ch(1, false, 0, 0), ch(2, true, 0, 5)}, 2, 0, zh.CommonContinueReading(), detailReadActionContinue},
+		{"手动标过已读", []chapter{ch(1, true, 0, 0), ch(2, false, 0, 0)}, 0, 1, zh.CommonContinueReading(), detailReadActionContinue},
+		{"全读完", []chapter{ch(1, true, 0, 5), ch(2, true, 0, 6)}, 2, 0, zh.DetailReadRestart(), detailReadActionRestart},
 	}
 	for _, c := range cases {
 		i, action := nextToReadAction(c.chapters, c.lastRead)
@@ -88,8 +88,8 @@ func TestDetailHeaderHeightIsFixed(t *testing.T) {
 	where := func() (button, head float32) {
 		h.tt.Frame()
 		h.tt.Frame()
-		b, ok1 := h.tt.Find("在书库")
-		c, ok2 := h.tt.Find("筛选章节")
+		b, ok1 := h.tt.Find(zh.DetailInLibrary())
+		c, ok2 := h.tt.Find(zh.DetailFilterChapters())
 		if !ok1 || !ok2 {
 			t.Fatalf("找不到按钮或章节标题；界面文字 %q", h.tt.Texts())
 		}
@@ -162,7 +162,7 @@ func TestNowReadingResumes(t *testing.T) {
 	if m == nil {
 		t.Fatal("假书库里没有读过的作品")
 	}
-	h.click("继续阅读 " + m.title)
+	h.click(zh.LibraryContinueReadingManga(m.title))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	if h.a.detail == nil || h.a.detail.m != m {
 		t.Errorf("打开的不是最近在读的那部")
@@ -386,11 +386,11 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
 
-	h.openSettings("外观")
+	h.openSettings(zh.SettingsTabLook())
 	if h.tt.HasText("（还没做）") {
 		t.Errorf("外观页仍留有「（还没做）」文案")
 	}
-	h.clickSettingControl("详情页流动背景")
+	h.clickSettingControl(zh.SettingsFlowBackdrop())
 	if h.a.cfg.flowBackdrop() {
 		t.Fatal("点关闭后配置仍为开启")
 	}
@@ -406,8 +406,8 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("关闭设置开关后背景还在动：%v → %v", tOff, h.a.detail.flowTime)
 	}
 
-	h.openSettings("外观")
-	h.clickSettingControl("详情页流动背景")
+	h.openSettings(zh.SettingsTabLook())
+	h.clickSettingControl(zh.SettingsFlowBackdrop())
 	if !h.a.cfg.flowBackdrop() {
 		t.Fatal("重新打开后配置仍为关闭")
 	}
@@ -510,7 +510,7 @@ func TestDetailBackdropVisual(t *testing.T) {
 	h.tt.Frame()
 	save("detail-flow-light-t1", true)
 
-	h.openSettings("外观")
+	h.openSettings(zh.SettingsTabLook())
 	h.tt.Advance(300 * time.Millisecond)
 	save("settings-look-flow-switch", false)
 }

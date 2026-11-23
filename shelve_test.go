@@ -25,8 +25,8 @@ func TestShelveFromDetailCreatesHiddenCategory(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click("更多操作")
-	h.click("搁置")
+	h.click(zh.DetailMoreActions())
+	h.click(zh.LibraryShelve())
 	h.until("搁置", func() bool { return h.a.isShelved(1) && !h.a.libraryWriting })
 	shelf := shelfCategories(h.fake)
 	if len(shelf) != 1 || shelf[0].IncludeInUpdate != "EXCLUDE" || shelf[0].IncludeInDownload != "EXCLUDE" {
@@ -41,8 +41,8 @@ func TestShelveFromDetailCreatesHiddenCategory(t *testing.T) {
 	if slices.ContainsFunc(h.a.categories, func(c category) bool { return c.id == shelf[0].ID }) {
 		t.Fatal("搁置分类出现在分类列表里")
 	}
-	h.click("更多操作")
-	h.click("取消搁置")
+	h.click(zh.DetailMoreActions())
+	h.click(zh.LibraryUnshelve())
 	h.until("取消搁置", func() bool { return !h.a.isShelved(1) && !h.a.libraryWriting })
 	if got := h.fake.MangaCategories(1); !slices.Equal(got, []int{1}) {
 		t.Fatalf("取消后作品 1 的分类：%v", got)
@@ -125,10 +125,10 @@ func TestShelveFromLibraryPickBar(t *testing.T) {
 	h.a.togglePicking()
 	h.a.picked = map[int]bool{1: true, 2: true}
 	h.tt.Frame()
-	h.click("搁置")
+	h.click(zh.LibraryShelve())
 	h.until("搁置", func() bool { return h.a.isShelved(1) && h.a.isShelved(2) && !h.a.libraryWriting })
 	h.tt.Frame()
-	if !h.tt.HasText("取消搁置") {
+	if !h.tt.HasText(zh.LibraryUnshelve()) {
 		t.Fatalf("都搁置后按钮没变：%q", h.tt.Texts())
 	}
 }

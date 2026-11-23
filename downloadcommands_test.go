@@ -14,7 +14,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
-	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,14 +21,14 @@ func downloadHarness(t *testing.T) *harness {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
-	h.click("下载")
+	h.click(zh.NavDownloads())
 	h.until("队列", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
 	return h
 }
 
 func downloadRowLabel(d apitest.Download) string {
-	state := downloadStateLabel(locales.In("zh-Hans"), api.DownloadState(d.State))
-	return apitest.FakeManga(d.Manga).Title + " 第 " + itoa(d.Chapter%1000) + " 话，" + state + "。按菜单键查看更多操作"
+	state := downloadStateLabel(zh, api.DownloadState(d.State))
+	return zh.DownloadsItemAccessible(apitest.FakeManga(d.Manga).Title, "第 "+itoa(d.Chapter%1000)+" 话", state)
 }
 
 func downloadMenu(t *testing.T, h *harness, d apitest.Download, action string) {
@@ -56,19 +55,19 @@ func queueIDs(q []apitest.Download) []int {
 
 func TestDownloadPauseContinueRetryAndRemove(t *testing.T) {
 	h := downloadHarness(t)
-	h.click("全部暂停")
-	waitDownload(h, "暂停下载完成")
-	if !h.tt.HasText("已暂停") || !h.tt.HasText("全部继续") {
+	h.click(zh.DownloadsPauseAll())
+	waitDownload(h, zh.DownloadsCommandStopSuccess())
+	if !h.tt.HasText(zh.DownloadsStatusPaused()) || !h.tt.HasText(zh.DownloadsResumeAll()) {
 		t.Fatal("暂停结果不可见")
 	}
-	h.click("全部继续")
-	waitDownload(h, "继续下载完成")
-	if !h.tt.HasText("全部暂停") {
+	h.click(zh.DownloadsResumeAll())
+	waitDownload(h, zh.DownloadsCommandStartSuccess())
+	if !h.tt.HasText(zh.DownloadsPauseAll()) {
 		t.Fatal("继续结果不可见")
 	}
-	h.click("重试 第 2 话")
-	waitDownload(h, "重试下载完成")
-	if h.tt.HasText("失败分组") {
+	h.click(zh.DownloadsRetryChapter("第 2 话"))
+	waitDownload(h, zh.DownloadsCommandRetrySuccess())
+	if h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFailed())) {
 		t.Fatal("重试后仍有失败话")
 	}
 	writes := h.fake.DownloadWrites()
@@ -79,18 +78,18 @@ func TestDownloadPauseContinueRetryAndRemove(t *testing.T) {
 	if q[len(q)-1].Chapter != 1002 {
 		t.Fatal("重试没有排到队尾")
 	}
-	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "QUEUED"}, "置顶")
-	waitDownload(h, "置顶下载完成")
+	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "QUEUED"}, zh.DownloadsMoveToTop())
+	waitDownload(h, zh.DownloadsCommandTopSuccess())
 	if h.fake.DownloadQueue()[0].Chapter != 1002 {
 		t.Fatal("没有置顶")
 	}
-	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "QUEUED"}, "移出队列")
-	waitDownload(h, "移出下载队列完成")
+	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "QUEUED"}, zh.DownloadsRemoveFromQueue())
+	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
 	if slices.Contains(queueIDs(h.fake.DownloadQueue()), 1002) {
 		t.Fatal("没有移出目标话")
 	}
-	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1001, State: "DOWNLOADING"}, "取消下载")
-	waitDownload(h, "移出下载队列完成")
+	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1001, State: "DOWNLOADING"}, zh.DownloadsCancelDownload())
+	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{2001, 2002, 3001, 3002}) {
 		t.Fatal("取消时改了非目标项")
 	}
@@ -102,24 +101,26 @@ func TestDownloadClearOnlyQueuedAndDeleteFinished(t *testing.T) {
 	q[5].State = "FINISHED"
 	h.fake.SetQueue(q)
 	h.until("已完成话", func() bool { return h.a.downloads.counts()[api.DownloadStateFinished] == 1 })
-	h.click("更多")
-	h.click("清空队列（3 话）")
-	waitDownload(h, "移出下载队列完成")
+	h.click(zh.DownloadsMore())
+	h.click(zh.DownloadsClearQueued(3))
+	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002, 3002}) {
 		t.Fatal("清空误删下载中、失败或已完成项")
 	}
-	h.click("更多")
-	h.click("删除已下载的章节")
-	waitDownload(h, "已删除下载的章节")
+	h.click(zh.DownloadsMore())
+	h.click(zh.DownloadsDeleteFinished())
+	waitDownload(h, zh.DownloadsCommandDeleteSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1001, 1002}) {
 		t.Fatal("删除已下载误删其他状态")
 	}
-	if h.tt.HasText("最近完成分组") {
+	if h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFinished())) {
 		t.Fatal("删除后未刷新界面")
 	}
-	h.click("更多")
-	h.click("在书库查看已下载")
-	h.until("书库下载筛选", func() bool { return !h.a.busy && h.a.section == sectionLib && h.tt.HasText("筛选（已设 1 项）") })
+	h.click(zh.DownloadsMore())
+	h.click(zh.DownloadsViewDownloaded())
+	h.until("书库下载筛选", func() bool {
+		return !h.a.busy && h.a.section == sectionLib && h.tt.HasText(zh.LibraryFilterActiveCount(1))
+	})
 	if !slices.Equal(titles(h.a.visible), []string{"虚构作品 2"}) {
 		t.Fatalf("下载筛选不对：%v", titles(h.a.visible))
 	}
@@ -128,9 +129,9 @@ func TestDownloadClearOnlyQueuedAndDeleteFinished(t *testing.T) {
 func TestDownloadRetryPartialFailureKeepsRetryTargetAndPreventsDuplicate(t *testing.T) {
 	h := downloadHarness(t)
 	h.fake.FailDownload("EnqueueDownloads", 1)
-	h.click("重试 第 2 话")
-	h.until("可重试错误", func() bool { return h.tt.HasText("重试下载操作") })
-	if !strings.Contains(strings.Join(h.tt.Texts(), " "), "重试下载失败") {
+	h.click(zh.DownloadsRetryChapter("第 2 话"))
+	h.until("可重试错误", func() bool { return h.tt.HasText(zh.DownloadsRetryAction()) })
+	if !strings.Contains(strings.Join(h.tt.Texts(), " "), strings.TrimSuffix(zh.DownloadsCommandFailed(zh.DownloadsCommandRetry(), ""), "：")) {
 		t.Fatal("没有显示错误")
 	}
 	if slices.Contains(queueIDs(h.fake.DownloadQueue()), 1002) {
@@ -138,12 +139,12 @@ func TestDownloadRetryPartialFailureKeepsRetryTargetAndPreventsDuplicate(t *test
 	}
 	h.a.loadDownloads()
 	h.until("轮询结束", func() bool { return !h.a.downloads.loading })
-	if !h.tt.HasText("重试下载操作") {
+	if !h.tt.HasText(zh.DownloadsRetryAction()) {
 		t.Fatal("轮询吞掉失败重试入口")
 	}
-	h.click("重试下载操作")
+	h.click(zh.DownloadsRetryAction())
 	h.a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{1002}})
-	waitDownload(h, "重试下载完成")
+	waitDownload(h, zh.DownloadsCommandRetrySuccess())
 	if h.fake.Requests("EnqueueDownloads") != 2 {
 		t.Fatal("重复点击发出了重复请求")
 	}
@@ -155,9 +156,9 @@ func TestDownloadRetryPartialFailureKeepsRetryTargetAndPreventsDuplicate(t *test
 func TestDownloadDetailAndLibraryEntrypoints(t *testing.T) {
 	h := detailHarness(t, 4)
 	h.fake.SetQueue([]apitest.Download{})
-	h.click("多选")
-	h.click("第 4 话 · 未读")
-	h.click("下载")
+	h.click(zh.DetailSelect())
+	h.click(zh.DetailChapterRowUnread("第 4 话"))
+	h.click(zh.DetailDownload())
 	h.until("详情下载", func() bool { return h.fake.Requests("EnqueueDownloads") == 1 && !h.a.downloadBusy() })
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1004}) {
 		t.Fatal("详情下载了非选择项")
@@ -169,16 +170,16 @@ func TestDownloadDetailAndLibraryEntrypoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	h.click("下载未读章节")
-	waitDownload(h, "下载未读章节完成")
+	h.click(zh.LibraryDownloadUnread())
+	waitDownload(h, zh.DownloadsCommandUnreadSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{1004, 1002, 1003}) {
 		t.Fatalf("右键未读下载不对：%v", queueIDs(h.fake.DownloadQueue()))
 	}
-	h.click("多选")
+	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 2")
 	h.click("虚构作品 3")
-	h.click("下载未读章节")
-	waitDownload(h, "下载未读章节完成")
+	h.click(zh.LibraryBulkDownloadUnread())
+	waitDownload(h, zh.DownloadsCommandUnreadSuccess())
 	writes := h.fake.DownloadWrites()
 	if !slices.Equal(writes[len(writes)-1].IDs, []int{2003, 2004, 3001, 3002, 3003, 3004}) {
 		t.Fatalf("批量未读包含已读或已下载：%+v", writes)
@@ -241,10 +242,10 @@ func TestDownloadOldPollCannotRestoreRemovedItem(t *testing.T) {
 		t.Fatal("旧快照未发出")
 	}
 	h.a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{1002}})
-	waitDownload(h, "移出下载队列完成")
+	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
 	close(release)
 	h.until("旧快照丢弃", func() bool { return !h.a.downloads.loading })
-	if h.tt.HasText("失败分组") {
+	if h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFailed())) {
 		t.Fatal("旧轮询覆盖了移出结果")
 	}
 }
@@ -252,7 +253,7 @@ func TestDownloadOldPollCannotRestoreRemovedItem(t *testing.T) {
 func TestDownloadSessionResetDiscardsOldCommand(t *testing.T) {
 	h := downloadHarness(t)
 	ready, release := gateDownloadResponse(t, h, "StopDownloader")
-	h.click("全部暂停")
+	h.click(zh.DownloadsPauseAll())
 	select {
 	case <-ready:
 	case <-time.After(3 * time.Second):
@@ -262,9 +263,9 @@ func TestDownloadSessionResetDiscardsOldCommand(t *testing.T) {
 	h.a.screen = screenConnect
 	close(release)
 	h.until("旧任务返回", func() bool {
-		return h.tt.HasText("服务端地址") && h.a.downloads == nil
+		return h.tt.HasText(zh.AuthServerAddress()) && h.a.downloads == nil
 	})
-	if h.tt.HasText("暂停下载完成") {
+	if h.tt.HasText(zh.DownloadsCommandStopSuccess()) {
 		t.Fatal("换会话后收到旧成功提示")
 	}
 }
@@ -285,15 +286,15 @@ func TestDownloadMutationFailuresAreVisibleAndRetryable(t *testing.T) {
 			before := queueIDs(h.fake.DownloadQueue())
 			h.fake.FailDownload(tc.op, 1)
 			h.a.runDownload(tc.cmd)
-			h.until("可重试错误", func() bool { return h.tt.HasText("重试下载操作") })
-			if !strings.Contains(strings.Join(h.tt.Texts(), " "), tc.cmd.label(locales.In("zh-Hans"))+"失败") {
+			h.until("可重试错误", func() bool { return h.tt.HasText(zh.DownloadsRetryAction()) })
+			if !strings.Contains(strings.Join(h.tt.Texts(), " "), strings.TrimSuffix(zh.DownloadsCommandFailed(tc.cmd.label(zh), ""), "：")) {
 				t.Fatal("错误不可见")
 			}
 			if !slices.Equal(queueIDs(h.fake.DownloadQueue()), before) {
 				t.Fatal("失败改动了队列")
 			}
-			h.click("重试下载操作")
-			waitDownload(h, tc.cmd.label(locales.In("zh-Hans"))+"完成")
+			h.click(zh.DownloadsRetryAction())
+			waitDownload(h, tc.cmd.success(zh))
 			if h.fake.Requests(tc.op) != 2 {
 				t.Fatal("没有重新发出目标操作")
 			}
@@ -303,11 +304,11 @@ func TestDownloadMutationFailuresAreVisibleAndRetryable(t *testing.T) {
 
 func TestDownloadPollingResumesAfterReturning(t *testing.T) {
 	h := downloadHarness(t)
-	h.click("书库")
+	h.click(zh.NavLibrary())
 	h.until("轮询停止", func() bool { return !h.a.downloads.polling && !h.a.downloads.loading })
 	h.fake.SetQueue([]apitest.Download{})
-	h.click("下载")
-	h.until("重新取到空队列", func() bool { return h.tt.HasText("下载队列为空") })
+	h.click(zh.NavDownloads())
+	h.until("重新取到空队列", func() bool { return h.tt.HasText(zh.DownloadsEmptyTitle()) })
 }
 
 func TestDownloadDeleteFailureAndDetailCounts(t *testing.T) {
@@ -316,29 +317,29 @@ func TestDownloadDeleteFailureAndDetailCounts(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.click("虚构作品 1")
-	h.until("已下载章节", func() bool { return h.tt.HasText("已下载 1") })
+	h.until("已下载章节", func() bool { return h.tt.HasText(zh.DetailChapterFilterDownloaded(1)) })
 	h.settle()
-	h.click("下载")
-	h.until("已完成队列", func() bool { return h.tt.HasText("最近完成分组") })
+	h.click(zh.NavDownloads())
+	h.until("已完成队列", func() bool { return h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFinished())) })
 	h.fake.FailDownload("DeleteDownloads", 1)
-	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "FINISHED"}, "删除此话的下载")
-	h.until("删除错误", func() bool { return h.tt.HasText("重试下载操作") })
-	if !h.tt.HasText("最近完成分组") {
+	downloadMenu(t, h, apitest.Download{Manga: 1, Chapter: 1002, State: "FINISHED"}, zh.DownloadsDeleteChapter())
+	h.until("删除错误", func() bool { return h.tt.HasText(zh.DownloadsRetryAction()) })
+	if !h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFinished())) {
 		t.Fatal("失败后提前移除了已下载项")
 	}
-	h.click("重试下载操作")
-	waitDownload(h, "已删除下载的章节")
+	h.click(zh.DownloadsRetryAction())
+	waitDownload(h, zh.DownloadsCommandDeleteSuccess())
 	if !slices.Equal(queueIDs(h.fake.DownloadQueue()), []int{3001}) {
 		t.Fatal("删除影响非目标章节")
 	}
-	h.click("书库")
-	h.until("详情下载状态更新", func() bool { return h.tt.HasText("已下载 0") })
+	h.click(zh.NavLibrary())
+	h.until("详情下载状态更新", func() bool { return h.tt.HasText(zh.DetailChapterFilterDownloaded(0)) })
 }
 
 func TestDownloadUnreadEmptyDoesNotWrite(t *testing.T) {
 	h := downloadHarness(t)
 	h.a.runDownload(downloadCommand{kind: downloadUnread, ids: []int{2}})
-	waitDownload(h, "没有需要下载的未读章节")
+	waitDownload(h, zh.DownloadsNoUnreadChapters())
 	if h.fake.Requests("EnqueueDownloads") != 0 {
 		t.Fatal("没有未读仍然发送了入队")
 	}
@@ -349,18 +350,20 @@ func TestDownloadAlreadyDownloadedNoticeStillLoadsQueue(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.click("虚构作品 2")
-	h.until("已下载详情", func() bool { return h.tt.HasText("已下载 2") })
+	h.until("已下载详情", func() bool { return h.tt.HasText(zh.DetailChapterFilterDownloaded(2)) })
 	h.settle()
-	h.click("多选")
-	h.click("全选")
-	h.click("下载")
-	h.until("所选章节都已下载", func() bool { return h.tt.HasText("所选章节都已下载") })
+	h.click(zh.DetailSelect())
+	h.click(zh.DetailSelectAll())
+	h.click(zh.DetailDownload())
+	h.until("所选章节都已下载", func() bool { return h.tt.HasText(zh.DownloadsSelectedAlreadyDownloaded()) })
 	if h.fake.Requests("EnqueueDownloads") != 0 {
 		t.Fatal("对已下载章节重复入队")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.click("下载")
-	h.until("下载队列正常显示", func() bool { return h.tt.HasText("失败分组") && h.tt.HasText("全部暂停") })
+	h.click(zh.NavDownloads())
+	h.until("下载队列正常显示", func() bool {
+		return h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupFailed())) && h.tt.HasText(zh.DownloadsPauseAll())
+	})
 }
 
 func TestDownloadCancelledCommandDoesNotWrite(t *testing.T) {

@@ -114,9 +114,9 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 	if n := len(h.a.reader.pages); n != 3 {
 		t.Fatalf("关了自动进下一话，长条还接了下一话：%d 页", n)
 	}
-	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("读完自动进下一话") })
-	panelSwitchAt(h, "读完自动进下一话")
+	h.click(zh.ReaderSettings())
+	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderAutoNext()) })
+	panelSwitchAt(h, zh.ReaderAutoNext())
 	h.until("打开后接上下一话", func() bool { return len(h.a.reader.pages) == 6 })
 	if !savedConfig(h).autoNext() {
 		t.Error("开关没存下")
@@ -164,10 +164,10 @@ func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
 
 func TestPreloadStepperSaves(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("预加载页数") })
-	panelClick(h, "多预加载一页")
-	h.until("预加载 4 页", func() bool { return h.tt.HasText("预加载 4 页") })
+	h.click(zh.ReaderSettings())
+	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadPages()) })
+	panelClick(h, zh.ReaderIncreasePreload())
+	h.until("预加载 4 页", func() bool { return h.tt.HasText(zh.ReaderPreload(4)) })
 	if h.a.reader.preload != 4 || savedConfig(h).ReaderPreload != 4 {
 		t.Errorf("预加载没改到：%d", h.a.reader.preload)
 	}
@@ -175,9 +175,10 @@ func TestPreloadStepperSaves(t *testing.T) {
 
 func TestBackgroundChoiceColorsReader(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("黑色背景") })
-	panelClick(h, "黑色背景")
+	h.click(zh.ReaderSettings())
+	black := zh.ReaderBackgroundSwatch(zh.ReaderBackgroundBlack())
+	h.until("设置面板", func() bool { return h.tt.HasText(black) })
+	panelClick(h, black)
 	h.tt.ClickAt(500, 400) // 关面板
 	h.settle()
 	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, ui.Hex("#000000")) {
@@ -235,10 +236,10 @@ func TestSavePageWritesOriginalBytes(t *testing.T) {
 		asked = o
 		return filepath.Join(dir, "页面.png"), nil
 	}
-	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("保存此页") })
-	h.click("保存此页")
-	h.until("已保存", func() bool { return h.tt.HasText("已保存此页") })
+	h.click(zh.ReaderSettings())
+	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderSavePage()) })
+	h.click(zh.ReaderSavePage())
+	h.until("已保存", func() bool { return h.tt.HasText(zh.ReaderPageSaved()) })
 	if !strings.HasSuffix(asked.DefaultPath, "第1页.png") || !strings.Contains(asked.DefaultPath, "虚构作品 2") {
 		t.Errorf("默认文件名不对：%q", asked.DefaultPath)
 	}
@@ -293,15 +294,19 @@ func TestReadSettingsPicksSave(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings("阅读")
-	scrollInto(h, "缩放适配：适应屏幕")
-	pickMenu(h, "缩放适配：适应屏幕", "原始大小")
-	scrollInto(h, "阅读背景：跟随外观")
-	pickMenu(h, "阅读背景：跟随外观", "白色")
-	scrollInto(h, "点击分区：自动")
-	pickMenu(h, "点击分区：自动", "上下")
-	scrollInto(h, "预加载页数：3 页")
-	pickMenu(h, "预加载页数：3 页", "6 页")
+	h.openSettings(zh.SettingsTabRead())
+	fit := zh.SettingsPickerAria(zh.SettingsReaderFit(), zh.ReaderFitScreen())
+	scrollInto(h, fit)
+	pickMenu(h, fit, zh.ReaderFitOriginal())
+	background := zh.SettingsPickerAria(zh.SettingsReadingBackground(), zh.ReaderBackgroundAuto())
+	scrollInto(h, background)
+	pickMenu(h, background, zh.ReaderBackgroundWhite())
+	tap := zh.SettingsPickerAria(zh.SettingsTapZones(), zh.ReaderTapAutomatic())
+	scrollInto(h, tap)
+	pickMenu(h, tap, zh.ReaderTapVertical())
+	preload := zh.SettingsPickerAria(zh.SettingsPreload(), zh.SettingsPreloadPages(3))
+	scrollInto(h, preload)
+	pickMenu(h, preload, zh.SettingsPreloadPages(6))
 	c := savedConfig(h)
 	if c.readerFit() != "original" || c.readerBg() != "white" || c.readerTap() != "tb" || c.readerPreload() != 6 {
 		t.Errorf("设置页没存下：%q %q %q %d", c.readerFit(), c.readerBg(), c.readerTap(), c.readerPreload())
@@ -341,14 +346,14 @@ func TestReadSettingsFilterSliders(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.openSettings("阅读")
-	scrollInto(h, "滤镜暖色")
-	for _, label := range []string{"滤镜亮度", "滤镜暖色"} {
+	h.openSettings(zh.SettingsTabRead())
+	scrollInto(h, zh.SettingsFilterWarmth())
+	for _, label := range []string{zh.SettingsFilterBrightness(), zh.SettingsFilterWarmth()} {
 		if _, ok := h.tt.AccessByRole(ui.RoleSlider, label); !ok {
 			t.Fatalf("「%s」应是滑块", label)
 		}
 	}
-	el, _ := h.tt.AccessByRole(ui.RoleSlider, "滤镜亮度")
+	el, _ := h.tt.AccessByRole(ui.RoleSlider, zh.SettingsFilterBrightness())
 	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
 	h.tt.Key(0, ui.KeyLeft)
 	h.tt.Frame()
@@ -363,22 +368,24 @@ func TestReadSettingsFilterSliders(t *testing.T) {
 
 func TestReaderPanelPicksKeepPanelOpen(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.click("阅读设置")
-	h.until("设置面板", func() bool { return h.tt.HasText("缩放适配：适应屏幕") })
-	pickMenu(h, "缩放适配：适应屏幕", "适应宽度")
+	h.click(zh.ReaderSettings())
+	fit := zh.SettingsPickerAria(zh.SettingsReaderFit(), zh.ReaderFitScreen())
+	h.until("设置面板", func() bool { return h.tt.HasText(fit) })
+	pickMenu(h, fit, zh.ReaderFitWidth())
 	h.until("换适配", func() bool { return h.a.reader.fit == "width" })
-	if !h.tt.HasText("点击分区：自动") {
+	tap := zh.SettingsPickerAria(zh.SettingsTapZones(), zh.ReaderTapAutomatic())
+	if !h.tt.HasText(tap) {
 		t.Fatal("在面板里选了缩放适配，面板跟着关了")
 	}
 	for range 20 {
-		r, _ := h.tt.Find("点击分区：自动")
+		r, _ := h.tt.Find(tap)
 		if r.Y+r.H < 640 {
 			break
 		}
 		h.tt.Scroll(r.X, 400, 0, 200)
 		h.tt.Frame()
 	}
-	pickMenu(h, "点击分区：自动", "关闭")
+	pickMenu(h, tap, zh.ReaderTapOff())
 	if got := savedConfig(h).readerTap(); got != "off" {
 		t.Fatalf("面板里选的点击分区没存下：%q", got)
 	}

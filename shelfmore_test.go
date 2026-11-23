@@ -54,22 +54,22 @@ func shelfHarness(t *testing.T) *harness {
 func TestShelfFilterAppliesOnlyOnConfirm(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.click("筛选")
-	h.click("已追平")
+	h.click(zh.LibraryFilter())
+	h.click(zh.LibraryFilterCaughtUp())
 	if len(h.a.visible) != 8 {
 		t.Fatalf("还没点应用就筛了：剩 %d 部", len(h.a.visible))
 	}
 	// 假书库里读过且没有未读的是第 4、8 部
-	h.click("显示 2 部")
+	h.click(zh.LibraryFilterApply(2))
 	h.until("筛好", func() bool { return len(h.a.visible) == 2 && !h.a.filterOpen })
 	if !h.tt.HasText("1") {
 		t.Error("筛选按钮上没有角标")
 	}
-	if !h.tt.HasText("已追平 · 共 2 话") {
+	if !h.tt.HasText(zh.LibraryCaughtUp(2)) {
 		t.Errorf("已追平的作品没写话数；界面文字 %q", h.tt.Texts())
 	}
-	h.click("筛选（已设 1 项）")
-	h.click("重置")
+	h.click(zh.LibraryFilterActiveCount(1))
+	h.click(zh.LibraryReset())
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("关面板", func() bool { return !h.a.filterOpen })
 	if len(h.a.visible) != 2 {
@@ -79,18 +79,20 @@ func TestShelfFilterAppliesOnlyOnConfirm(t *testing.T) {
 
 func TestShelfPickAndEscape(t *testing.T) {
 	h := shelfHarness(t)
-	h.click("多选")
-	h.until("操作栏", func() bool { return h.tt.HasText("点封面来选") })
+	h.click(zh.LibraryMultiSelect())
+	h.until("操作栏", func() bool { return h.tt.HasText(zh.LibrarySelectionHintCovers()) })
 	h.click("虚构作品 2")
 	h.click("虚构作品 3")
 	if h.a.detail != nil {
 		t.Fatal("多选时点封面打开了详情")
 	}
-	h.until("选了两部", func() bool { return h.tt.HasText("已选 2 部") })
-	h.click("全选")
-	h.until("全选", func() bool { return h.tt.HasText("已选 8 部") && h.tt.HasText("全不选") })
+	h.until("选了两部", func() bool { return h.tt.HasText(zh.LibrarySelectedCount(2, zh.LibraryUnitTitles())) })
+	h.click(zh.LibrarySelectAll())
+	h.until("全选", func() bool {
+		return h.tt.HasText(zh.LibrarySelectedCount(8, zh.LibraryUnitTitles())) && h.tt.HasText(zh.LibraryDeselectAll())
+	})
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("退出多选", func() bool { return !h.a.picking && h.tt.HasText("最近在读") })
+	h.until("退出多选", func() bool { return !h.a.picking && h.tt.HasText(zh.LibraryRecentlyReading()) })
 }
 
 func TestShelfTileMenu(t *testing.T) {
@@ -100,16 +102,18 @@ func TestShelfTileMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	if !h.tt.HasText("移出书库") {
+	if !h.tt.HasText(zh.LibraryRemoveFromLibrary()) {
 		t.Fatalf("菜单没开；界面文字 %q", h.tt.Texts())
 	}
-	h.click("选择")
-	h.until("进多选并选上这部", func() bool { return h.a.picking && h.a.picked[3] && h.tt.HasText("已选 1 部") })
+	h.click(zh.LibrarySelect())
+	h.until("进多选并选上这部", func() bool {
+		return h.a.picking && h.a.picked[3] && h.tt.HasText(zh.LibrarySelectedCount(1, zh.LibraryUnitTitle()))
+	})
 	h.tt.Key(0, ui.KeyEscape)
 	if err := h.tt.RightClick("虚构作品 3"); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	h.click("打开详情")
+	h.click(zh.LibraryOpenDetails())
 	h.until("详情页", func() bool { return h.a.detail != nil && h.a.detail.m.id == 3 })
 }

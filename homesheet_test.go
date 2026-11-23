@@ -10,7 +10,7 @@ import (
 )
 
 func (h *harness) sheetOpen() bool {
-	_, ok := h.tt.Access("编辑小组件：继续阅读")
+	_, ok := h.tt.Access(zh.HomeEditWidgetDialog(zh.HomeModuleContinue()))
 	return ok
 }
 
@@ -20,17 +20,17 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
-	x, y := h.cardCenter("继续阅读")
+	x, y := h.cardCenter(zh.HomeModuleContinue())
 	h.tt.ClickAt(x, y)
 	h.settle()
 	if !h.sheetOpen() {
 		t.Fatalf("点继续阅读没打开编辑小组件面板；界面文字 %q", h.tt.Texts())
 	}
-	if !h.tt.HasText("常规") || !h.tt.HasText(homeStyleDescription(locales.In("zh-Hans"), contStyles[0].id)) {
+	if !h.tt.HasText(zh.HomeStyleRegularName()) || !h.tt.HasText(homeStyleDescription(locales.In("zh-Hans"), contStyles[0].id)) {
 		t.Errorf("面板没写当前样式：%q", h.tt.Texts())
 	}
 
-	h.click("下一个样式")
+	h.click(zh.HomeNextStyle())
 	h.settle()
 	if got := h.a.homeStyleOf("continue", contStyles); got != "ticket" {
 		t.Fatalf("翻到下一个样式后是 %q", got)
@@ -38,7 +38,7 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 	if b := loadConfig(filepath.Dir(h.a.cfg.path)); b.Home.Style["continue"] != "ticket" {
 		t.Errorf("样式没存进文件：%+v", b.Home)
 	}
-	if !h.tt.HasText("票据") {
+	if !h.tt.HasText(zh.HomeStyleTicketName()) {
 		t.Errorf("翻过去没换成票据的名字：%q", h.tt.Texts())
 	}
 	h.tt.Key(0, ui.KeyLeft)
@@ -47,12 +47,12 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 		t.Errorf("← 翻回常规后还存着样式 %v", got)
 	}
 
-	h.click("半宽")
+	h.click(zh.HomeWidthHalf())
 	h.settle()
 	if h.a.homeSpan("continue") != home.Half {
 		t.Errorf("选半宽后是 %v", h.a.homeSpan("continue"))
 	}
-	h.click("整宽")
+	h.click(zh.HomeWidthFull())
 	h.settle()
 	if h.a.homeSpan("continue") != home.Full || h.a.cfg.Home.Size != nil {
 		t.Errorf("选回整宽后 %+v", h.a.cfg.Home)
@@ -72,13 +72,13 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 	h := homeEditHarness(t)
 	h.connect()
-	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText("这一周分组") })
-	h.rowMenu("继续阅读", "编辑小组件…")
+	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) })
+	h.rowMenu(zh.HomeModuleContinue(), zh.HomeEditWidget())
 	h.settle()
 	if !h.sheetOpen() {
 		t.Fatal("右键「编辑小组件…」没打开面板")
 	}
-	h.click("完成编辑小组件")
+	h.click(zh.HomeFinishWidget())
 	h.settle()
 	if h.sheetOpen() {
 		t.Fatal("点完成没关面板")
@@ -87,16 +87,16 @@ func TestHomeSheetFromMenuAndClosing(t *testing.T) {
 		t.Error("平时打开的面板关掉后进了编辑模式")
 	}
 
-	x, y := h.cardCenter("这一周")
+	x, y := h.cardCenter(zh.HomeModuleWeek())
 	h.tt.RightClickAt(x, y)
 	h.settle()
-	if _, ok := h.tt.Access("编辑小组件…"); ok {
+	if _, ok := h.tt.Access(zh.HomeEditWidget()); ok {
 		t.Error("这一周没有样式可选，菜单里不该有编辑小组件")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.settle()
 
-	h.rowMenu("继续阅读", "编辑小组件…")
+	h.rowMenu(zh.HomeModuleContinue(), zh.HomeEditWidget())
 	h.settle()
 	h.tt.ClickAt(4, 4)
 	h.settle()
@@ -111,7 +111,7 @@ func TestHomeSheetNotOpenedByDrag(t *testing.T) {
 	h := homeEditHarness(t)
 	h.connect()
 	h.enterHomeEdit()
-	x, y := h.cardCenter("继续阅读")
+	x, y := h.cardCenter(zh.HomeModuleContinue())
 	h.drag(x, y, x, y+400)
 	h.tt.Release(x, y+400)
 	h.settle()
@@ -128,9 +128,9 @@ func TestHomeSheetFitsSmallWindow(t *testing.T) {
 	h.enterHomeEdit()
 	h.tt.SetSize(860, 480)
 	h.settle()
-	h.rowMenu("继续阅读", "编辑小组件…")
+	h.rowMenu(zh.HomeModuleContinue(), zh.HomeEditWidget())
 	h.settle()
-	for _, label := range []string{"完成编辑小组件", "整宽", "下一个样式"} {
+	for _, label := range []string{zh.HomeFinishWidget(), zh.HomeWidthFull(), zh.HomeNextStyle()} {
 		r, ok := h.tt.Find(label)
 		if !ok || r.Y < 0 || r.Y+r.H > 480 || r.X < 0 || r.X+r.W > 860 {
 			t.Errorf("%q 在 %v（找到 %v），伸出了 860×480 的窗口", label, r, ok)

@@ -53,19 +53,19 @@ func TestTagSheetEditsAndSaves(t *testing.T) {
 	h.click("虚构作品 2")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click("编辑标签")
-	h.until("面板", func() bool { return h.tt.HasText("我的标签") })
+	h.click(zh.DetailEditTags())
+	h.until("面板", func() bool { return h.tt.HasText(zh.LibraryMyTags()) })
 	h.a.detail.tags.input = "  治愈  系 "
 	h.tt.Frame()
-	h.click("添加")
+	h.click(zh.LibraryAdd())
 	h.until("加上", func() bool { v, _ := h.fake.GlobalMeta(tagsKey(2)); return v == `{"add":["治愈 系"],"hide":[]}` })
-	h.click("隐藏来源标签「奇幻」")
+	h.click(zh.LibraryHideSourceTag("奇幻"))
 	h.until("隐藏", func() bool {
 		v, _ := h.fake.GlobalMeta(tagsKey(2))
 		return v == `{"add":["治愈 系"],"hide":["奇幻"]}`
 	})
-	h.click("移除标签「治愈 系」")
-	h.click("恢复来源标签「奇幻」")
+	h.click(zh.LibraryRemoveTag("治愈 系"))
+	h.click(zh.LibraryRestoreSourceTag("奇幻"))
 	h.until("删键", func() bool {
 		_, ok := h.fake.GlobalMeta(tagsKey(2))
 		return !ok && !h.a.tagBusy && len(h.a.tagQueue) == 0
@@ -125,9 +125,9 @@ func TestTagManagerRenameMergeDelete(t *testing.T) {
 			t.Fatalf("作品 %d 删除后 %q", id, v)
 		}
 	}
-	h.openSettings("书库")
+	h.openSettings(zh.SettingsTabLibrary())
 	h.until("标签一节", func() bool {
-		return h.tt.HasText("暂无自建标签。可在作品详情的标签行添加。")
+		return h.tt.HasText(zh.LibraryTagsEmpty())
 	})
 }
 
@@ -168,15 +168,15 @@ func TestTagSheetRetriesFailedLoad(t *testing.T) {
 	h.settle()
 	l := h.a.marks.loads[marks.Tags]
 	l.ok, l.err = false, "断网（测试）"
-	h.click("编辑标签")
-	h.until("重读成功", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText("我的标签") })
+	h.click(zh.DetailEditTags())
+	h.until("重读成功", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText(zh.LibraryMyTags()) })
 }
 
 func TestTagsIndexLaterStrays(t *testing.T) {
 	h := tagsHarness(t, map[string]string{laterKey(9): "1800000001", tagsKey(9): `{"add":["热血"]}`})
 	h.a.loadMarks(marks.Later)
-	h.until("稍后再看", func() bool { return h.tt.HasText("稍后再看 1") })
-	h.click("稍后再看 1")
+	h.until("稍后再看", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
+	h.click(zh.LibraryLaterTab(1))
 	h.until("列出", func() bool { return len(h.a.visible) == 1 })
 	h.a.shelf.query = "热血"
 	h.tt.Frame()

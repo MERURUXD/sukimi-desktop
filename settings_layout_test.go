@@ -11,8 +11,8 @@ func TestSettingsContentFillsWideWindow(t *testing.T) {
 	h := libraryUIHarness(t)
 	h.tt.SetSize(1800, 1000)
 	openSettingsTab(h, "read")
-	h.until("阅读设置", func() bool { return h.tt.HasText("预加载页数") })
-	r, ok := h.tt.Find("3 页")
+	h.until("阅读设置", func() bool { return h.tt.HasText(zh.SettingsPreload()) })
+	r, ok := h.tt.Find(zh.SettingsPreloadPages(3))
 	if !ok {
 		t.Fatalf("没有预加载页数的下拉；界面文字 %q", h.tt.Texts())
 	}

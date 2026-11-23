@@ -155,7 +155,7 @@ func TestMigrationFailureKeepsOldAndRetryUsesCurrentState(t *testing.T) {
 	opts.tracks, opts.deleteDownloads = false, true
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, opts)
-	if m.phase != migrationFailed || !strings.Contains(m.message.String(), "删除旧下载") || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil {
+	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationDeleteDownloads()) || h.a.mangaByID(1) == nil || h.a.mangaByID(4) == nil {
 		t.Fatal("中途失败没保留旧作品或没显示已完成的入库：", m.message)
 	}
 	if c := h.fake.ChapterState(4001); !c.Read || !c.Bookmarked {
@@ -292,7 +292,7 @@ func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 	}
 	m = h.a.prepareMigration(1, 4)
 	h.until("移出前失败后手动移出", func() bool { return m.phase != migrationLoading })
-	if m.phase != migrationFailed || !strings.Contains(m.message.String(), "旧作品不在书库") || h.fake.Requests("RemoveMigrationMarks") != 0 {
+	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationErrorOriginalMissing()) || h.fake.Requests("RemoveMigrationMarks") != 0 {
 		t.Fatal("移出前失败后手动移出旧作不应进入清理重试：", m.message)
 	}
 }
@@ -308,7 +308,7 @@ func TestMigrationDoesNotDeleteDownloadsDuringOldDownload(t *testing.T) {
 	})
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{deleteDownloads: true})
-	if m.phase != migrationFailed || !strings.Contains(m.message.String(), "旧作品还有下载") || h.fake.Requests("DeleteDownloads") != 0 || h.a.mangaByID(1) == nil {
+	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationErrorOriginalDownloading()) || h.fake.Requests("DeleteDownloads") != 0 || h.a.mangaByID(1) == nil {
 		t.Fatal("旧作品的下载正在进行时未保留旧作品和下载：", m.message)
 	}
 }

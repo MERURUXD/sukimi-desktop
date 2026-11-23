@@ -134,15 +134,17 @@ func pickMenu(h *harness, label, item string) {
 func TestLibraryUpdateSettingsPickAndSwitch(t *testing.T) {
 	h, s := serverSettingsHarness(t)
 	openSettingsTab(h, "library")
-	h.until("自动检查更新", func() bool { return h.tt.HasText("检查频率") && h.tt.HasText("每 12 小时") })
+	h.until("自动检查更新", func() bool {
+		return h.tt.HasText(zh.SettingsCheckFrequency()) && h.tt.HasText(zh.SettingsUpdateEveryHours(12))
+	})
 
-	pickMenu(h, "检查频率：每 12 小时", "每天")
-	h.until("存频率", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText("每天") })
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsCheckFrequency(), zh.SettingsUpdateEveryHours(12)), zh.SettingsDaily())
+	h.until("存频率", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsDaily()) })
 	if w := h.lastWrite(s); w["globalUpdateInterval"] != 24.0 {
 		t.Fatalf("写进去的是 %v", w)
 	}
 
-	clickControl(h, "跳过有未读章节的漫画")
+	clickControl(h, zh.SettingsSkipUnread())
 	h.until("存开关", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Personal.ExcludeUnreadChapters })
 	if w := h.lastWrite(s); w["excludeUnreadChapters"] != true || len(w) != 1 {
 		t.Fatalf("开关应只写这一项，写了 %v", w)
@@ -152,27 +154,29 @@ func TestLibraryUpdateSettingsPickAndSwitch(t *testing.T) {
 func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 	h, s := serverSettingsHarness(t)
 	openSettingsTab(h, "sources")
-	h.until("来源设置", func() bool { return h.tt.HasText("同时请求的来源数") && h.tt.HasText("使用 FlareSolverr") })
-	if h.tt.HasText("会话名称") {
+	h.until("来源设置", func() bool {
+		return h.tt.HasText(zh.SettingsMaxSources()) && h.tt.HasText(zh.SettingsUseFlareSolverr())
+	})
+	if h.tt.HasText(zh.SettingsSessionName()) {
 		t.Fatal("FlareSolverr 关着时不该列出它的细项")
 	}
-	clickControl(h, "使用 FlareSolverr")
-	h.until("细项出来", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText("会话名称") })
+	clickControl(h, zh.SettingsUseFlareSolverr())
+	h.until("细项出来", func() bool { return h.a.libSrc.saving == "" && h.tt.HasText(zh.SettingsSessionName()) })
 
 	d := h.a.draftText("par", "6")
 	d.text = "abc"
 	h.tt.Frame()
-	h.click("保存")
+	h.click(zh.SettingsActionSave())
 	h.tt.Frame()
 	if w := h.lastWrite(s); w["maxSourcesInParallel"] != nil {
 		t.Fatalf("填错的数字不该写进去：%v", w)
 	}
 	d.text = "3"
 	h.tt.Frame()
-	h.click("保存")
+	h.click(zh.SettingsActionSave())
 	h.until("存来源数", func() bool { return h.a.libSrc.saving == "" && h.a.libSrc.settings.Global.MaxSourcesInParallel == 3 })
 	h.tt.Frame()
-	if hasLabel(h, "撤销") {
+	if hasLabel(h, zh.SettingsActionUndo()) {
 		t.Fatal("存上之后输入框不该还是改过的样子")
 	}
 }
@@ -180,30 +184,34 @@ func TestSourceSettingsFlareFieldsAndTextSave(t *testing.T) {
 func TestDownloadSettingsCBZAndConversionRule(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "downloads")
-	h.until("下载设置", func() bool { return h.tt.HasText("存成 CBZ 压缩包") && h.tt.HasText("下载时转换图片") })
+	h.until("下载设置", func() bool {
+		return h.tt.HasText(zh.SettingsSaveCBZ()) && h.tt.HasText(zh.SettingsConvertOnDownload())
+	})
 
-	clickControl(h, "存成 CBZ 压缩包")
+	clickControl(h, zh.SettingsSaveCBZ())
 	h.until("存 CBZ", func() bool { s := h.a.downloadSettings; return !s.saving && s.global.CBZ })
 
-	scrollInto(h, "添加一种源格式…")
-	h.click("添加一种源格式…")
+	scrollInto(h, zh.SettingsActionAddSourceFormat())
+	h.click(zh.SettingsActionAddSourceFormat())
 	h.until("菜单", func() bool { return len(h.a.menus) > 0 })
 	h.click("PNG")
 	h.until("加规则", func() bool {
 		s := h.a.downloadSettings
 		return !s.saving && len(s.global.Conversions.Rules) == 1 && s.global.Conversions.Rules[0].MIMEType == "image/png"
 	})
-	h.until("规则那行", func() bool { return hasLabel(h, "删除「PNG」的转换规则") })
+	h.until("规则那行", func() bool { return hasLabel(h, zh.SettingsConversionDelete("PNG")) })
 	scrollInto(h, "PNG")
-	h.click("删除「PNG」的转换规则")
+	h.click(zh.SettingsConversionDelete("PNG"))
 	h.until("删规则", func() bool { s := h.a.downloadSettings; return !s.saving && len(s.global.Conversions.Rules) == 0 })
 }
 
 func TestAutoBackupSettingsSave(t *testing.T) {
 	h, s := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool { return h.tt.HasText("备份间隔") && h.tt.HasText("各账号的个人设置") })
-	clickControl(h, "追踪")
+	h.until("备份设置", func() bool {
+		return h.tt.HasText(zh.SettingsBackupInterval()) && h.tt.HasText(zh.SettingsUserSettings())
+	})
+	clickControl(h, zh.SettingsRestoreTracking())
 	h.until("存追踪", func() bool {
 		b := h.a.backupView
 		return b.saving == "" && !b.snap.Settings.IncludeTracking
@@ -217,22 +225,22 @@ func TestAutoBackupSettingsSave(t *testing.T) {
 func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	openSettingsTab(h, "backup")
-	h.until("备份设置", func() bool { return h.tt.HasText("备份间隔") })
+	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
 	b.validated, b.sheet = &api.ValidatedBackup{}, true
-	h.until("恢复对话框", func() bool { return h.tt.HasText("开始恢复") })
-	for _, label := range []string{"同时恢复服务端设置", "同时恢复我的个人设置"} {
+	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	for _, label := range []string{zh.SettingsRestoreServerSettings(), zh.SettingsRestorePersonalSettings()} {
 		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {
 			t.Fatalf("「%s」应是勾选框", label)
 		}
 	}
-	h.click("同时恢复我的个人设置")
-	h.click("同时恢复服务端设置")
+	h.click(zh.SettingsRestorePersonalSettings())
+	h.click(zh.SettingsRestoreServerSettings())
 	if !b.opts.IncludeUserSettings || !b.opts.IncludeServerSettings || b.restoring {
 		t.Fatalf("勾选后应只记下选项、不开始恢复：%+v restoring=%v", b.opts, b.restoring)
 	}
 	saveShot(t, h, "restore-sheet.png")
-	h.click("同时恢复服务端设置")
+	h.click(zh.SettingsRestoreServerSettings())
 	if b.opts.IncludeServerSettings {
 		t.Fatal("再点一下没有取消")
 	}
@@ -244,17 +252,17 @@ func TestAboutCheckUpdateAndLicenses(t *testing.T) {
 		return clientUpdate{State: clientUpdateAvailable, Current: appVersion, Latest: "v0.2.0", Page: "https://example.com/release"}, nil
 	}
 	openSettingsTab(h, "about")
-	h.clickSettingControl("检查更新")
+	h.clickSettingControl(zh.SettingsAboutUpdateCheck())
 	h.until("查到新版本", func() bool {
-		return h.tt.HasText("有新版本 0.2.0，到发布页下载安装包") && hasLabel(h, "去下载")
+		return h.tt.HasText(zh.SettingsAboutUpdateAvailable("0.2.0")) && hasLabel(h, zh.SettingsActionDownload())
 	})
 
-	h.click("查看")
-	h.until("开源许可", func() bool { return hasLabel(h, "关闭开源许可") })
+	h.click(zh.SettingsActionView())
+	h.until("开源许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 	if len(licenseParagraphs()) < 10 {
 		t.Fatal("许可文本没切成段")
 	}
-	h.click("关闭开源许可")
+	h.click(zh.SettingsAboutLicensesCloseAria())
 	h.until("关掉", func() bool { return !h.a.licensesOpen })
 }
 
@@ -346,14 +354,16 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	b := newFakeSyncBackend()
 	h.a.syncBackend = b
 	openSettingsTab(h, "sync")
-	h.until("同步设置", func() bool { return h.tt.HasText("启用 SyncYomi") && h.tt.HasText("KOReader 同步") })
+	h.until("同步设置", func() bool {
+		return h.tt.HasText(zh.SettingsSyncEnable()) && h.tt.HasText(zh.SettingsKOReader())
+	})
 	if d := h.a.settingTexts["sy-interval"]; d == nil || d.base != "60" {
 		t.Fatalf("PT1H 应显示成 60 分钟：%+v", d)
 	}
 
 	h.a.settingTexts["sy-key"].text = "demo-key-123"
 	h.tt.Frame()
-	h.click("保存")
+	h.click(zh.SettingsActionSave())
 	h.until("存 Key", func() bool { return h.a.syncView.saving == "" && h.a.settingTexts["sy-key"].text == "" })
 	b.mu.Lock()
 	keys := append([]string(nil), b.keys...)
@@ -364,22 +374,25 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 
 	h.a.settingTexts["sy-interval"].text = "30"
 	h.tt.Frame()
-	h.click("保存")
+	h.click(zh.SettingsActionSave())
 	h.until("存间隔", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.SyncYomi.Interval == "PT30M"
 	})
 
 	syncPollEvery = 20 * time.Millisecond
 	t.Cleanup(func() { syncPollEvery = 2 * time.Second })
-	clickControl(h, "立即同步")
+	clickControl(h, zh.SettingsSyncNow())
 	h.until("读到旧的一次", func() bool { return h.a.syncView.polls >= 1 })
-	if !h.a.syncView.starting || h.tt.HasText("上次同步：成功 · 11-08 09:20") {
+	if !h.a.syncView.starting || h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20")) {
 		t.Fatal("读回的还是上一次同步，不该当成这次已结束")
 	}
-	h.until("同步完", func() bool { return !h.a.syncView.starting && h.tt.HasText("上次同步：成功 · 11-08 09:20") })
+	h.until("同步完", func() bool {
+		return !h.a.syncView.starting && h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20"))
+	})
 
-	scrollInto(h, "文档识别方式：文件内容")
-	pickMenu(h, "文档识别方式：文件内容", "文件名")
+	docLabel := zh.SettingsPickerAria(zh.SettingsKODocumentMatch(), zh.SettingsKOFileContent())
+	scrollInto(h, docLabel)
+	pickMenu(h, docLabel, zh.SettingsKOFilename())
 	h.until("存识别方式", func() bool {
 		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == api.KoreaderChecksumFilename
 	})
@@ -387,8 +400,8 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	s := h.a.syncView
 	s.koAddr, s.koUser, s.koPass = "https://ko.example.com", "reader-demo", "demo-ko-pass"
 	h.tt.Frame()
-	h.click("连接")
-	h.until("连上", func() bool { return h.tt.HasText("已连接：reader-demo") })
+	h.click(zh.SettingsConnect())
+	h.until("连上", func() bool { return h.tt.HasText(zh.SettingsConnected("reader-demo")) })
 	if s.koPass != "" {
 		t.Fatal("连上后 KOReader 密码还留在内存里")
 	}
@@ -398,8 +411,8 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	if len(connects) != 1 || connects[0].Password != "demo-ko-pass" {
 		t.Fatal("连接时没把表单里的账号交给服务端")
 	}
-	clickControl(h, "已连接：reader-demo")
-	h.until("断开", func() bool { return hasLabel(h, "KOReader 密码") })
+	clickControl(h, zh.SettingsConnected("reader-demo"))
+	h.until("断开", func() bool { return hasLabel(h, zh.SettingsKOPassword()) })
 }
 
 func TestIsoMinutes(t *testing.T) {
@@ -424,8 +437,8 @@ func TestSettingsRestVisual(t *testing.T) {
 		h.tt.SetDark(dark)
 		mode := map[bool]string{true: "dark", false: "light"}[dark]
 		for _, tab := range []struct{ id, wait string }{
-			{"library", "检查频率"}, {"downloads", "下载时转换图片"}, {"sources", "使用 FlareSolverr"},
-			{"backup", "备份间隔"}, {"sync", "KOReader 同步"}, {"about", "开源许可"},
+			{"library", zh.SettingsCheckFrequency()}, {"downloads", zh.SettingsConvertOnDownload()}, {"sources", zh.SettingsUseFlareSolverr()},
+			{"backup", zh.SettingsBackupInterval()}, {"sync", zh.SettingsKOReader()}, {"about", zh.SettingsAboutLicensesTitle()},
 		} {
 			openSettingsTab(h, tab.id)
 			h.until(tab.id, func() bool { return h.tt.HasText(tab.wait) })
@@ -438,8 +451,8 @@ func TestSettingsRestVisual(t *testing.T) {
 				h.tt.Frame()
 			}
 		}
-		h.click("查看")
-		h.until("许可", func() bool { return hasLabel(h, "关闭开源许可") })
+		h.click(zh.SettingsActionView())
+		h.until("许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 		saveShot(t, h, "settings-licenses-"+mode+".png")
 	}
 }

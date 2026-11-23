@@ -31,7 +31,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 		_ = png.Encode(f, h.tt.Image())
 	}
 	closed := h.tt.Image()
-	h.click("排序")
+	h.click(zh.LibrarySort())
 	h.tt.Advance(48 * time.Millisecond)
 	early := h.tt.Image()
 	save("48ms")
@@ -40,7 +40,7 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	h.tt.Advance(time.Second)
 	opened := h.tt.Image()
 	save("opened")
-	menu, ok := h.tt.Find("排序方式")
+	menu, ok := h.tt.Find(zh.LibrarySortMenu())
 	if !ok {
 		t.Fatalf("找不到排序菜单；界面文字 %q", h.tt.Texts())
 	}
@@ -65,10 +65,10 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 		t.Error("菜单还没缩回按钮就被删了，关的动画放不完")
 	}
 	h.tt.Advance(time.Second)
-	if h.a.menus["sort"] != nil || h.tt.HasText("加入时间") {
+	if h.a.menus["sort"] != nil || h.tt.HasText(zh.LibrarySortAdded()) {
 		t.Error("菜单缩回按钮后还在")
 	}
-	if !h.tt.HasText("最近更新") {
+	if !h.tt.HasText(zh.LibrarySortUpdated()) {
 		t.Error("关上后排序按钮不见了")
 	}
 }
@@ -79,10 +79,10 @@ func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	openSettingsTab(h, "library")
-	h.until("自动检查更新", func() bool { return h.tt.HasText("每 12 小时") })
-	h.click("检查频率：每 12 小时")
+	h.until("自动检查更新", func() bool { return h.tt.HasText(zh.SettingsUpdateEveryHours(12)) })
+	h.click(zh.SettingsPickerAria(zh.SettingsCheckFrequency(), zh.SettingsUpdateEveryHours(12)))
 	h.tt.Advance(time.Second)
-	h.click("每天")
+	h.click(zh.SettingsDaily())
 	h.tt.Advance(100 * time.Millisecond)
 	if h.a.menus["pick-freq"] == nil {
 		t.Fatal("选了之后菜单当场没了，没缩回按钮")
@@ -95,7 +95,7 @@ func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 
 func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 	h := shelfHarness(t)
-	h.click("排序")
+	h.click(zh.LibrarySort())
 	h.tt.Frame()
 	if h.a.menus["sort"] == nil {
 		t.Fatal("排序菜单没开")
@@ -108,7 +108,7 @@ func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
 	}
 	h.a.section = sectionLib
 	h.tt.Frame()
-	if h.tt.HasText("加入时间") {
+	if h.tt.HasText(zh.LibrarySortAdded()) {
 		t.Error("回到书库排序菜单自己开着")
 	}
 }
@@ -120,7 +120,7 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	h.tt.Move(600, 40)
 	h.tt.Advance(time.Second)
 
-	h.click("排序")
+	h.click(zh.LibrarySort())
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open {
 		t.Fatal("排序菜单未打开")
@@ -131,7 +131,7 @@ func TestChoiceMenuInterruptReopen(t *testing.T) {
 	if h.a.menus["sort"] == nil || h.a.menus["sort"].motion.closed() {
 		t.Fatal("排序菜单关闭中途应仍在播收起动画")
 	}
-	h.click("排序")
+	h.click(zh.LibrarySort())
 	h.tt.Advance(time.Second)
 	if h.a.menus["sort"] == nil || !h.a.menus["sort"].open || h.a.menus["sort"].motion.phase != popOpen {
 		t.Fatalf("关闭中途重开排序菜单未停稳：%#v", h.a.menus["sort"])

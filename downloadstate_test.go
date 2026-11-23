@@ -31,7 +31,7 @@ func TestDeletedDownloadSurvivesOldLibraryResponse(t *testing.T) {
 	h.a.screen = screenMain
 	h.a.shelf.filter = shelfFilter{dl: 1}
 	h.tt.Frame()
-	if !h.tt.HasText("没有符合条件的作品") {
+	if !h.tt.HasText(zh.LibraryNoMatch()) {
 		t.Fatal("删除后已下载筛选仍包含旧作品")
 	}
 }

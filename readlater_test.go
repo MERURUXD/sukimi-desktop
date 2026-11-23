@@ -33,8 +33,8 @@ func TestLaterTabListsMarksFromWebIncludingOutsideLibrary(t *testing.T) {
 	h.fake.SetGlobalMeta("sukimi.later.2.3", "1800000000")
 	h.fake.SetGlobalMeta(laterKey(3), "坏值")
 	h.connect()
-	h.until("稍后再看标签", func() bool { return h.tt.HasText("稍后再看 2") })
-	h.click("稍后再看 2")
+	h.until("稍后再看标签", func() bool { return h.tt.HasText(zh.LibraryLaterTab(2)) })
+	h.click(zh.LibraryLaterTab(2))
 	h.until("稍后再看的作品", func() bool { return h.a.shelf.category == laterCategory && len(h.a.visible) == 2 })
 	if got := laterIDs(h); !slices.Equal(got, []int{2, 9}) {
 		t.Fatalf("稍后再看列出 %v", got)
@@ -64,31 +64,31 @@ func TestLaterAutoRemovesWorksReadAfterAdding(t *testing.T) {
 	if _, ok := h.fake.GlobalMeta(laterKey(2)); !ok {
 		t.Fatal("没读完的也被移出了")
 	}
-	h.until("标签数跟着变", func() bool { return h.tt.HasText("稍后再看 1") })
+	h.until("标签数跟着变", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
 }
 
 func TestLaterToggleFromDetail(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") && h.a.marksReady(marks.Later) })
-	if h.tt.HasText("稍后再看 0") {
+	if h.tt.HasText(zh.LibraryLaterTab(0)) {
 		t.Fatal("没有稍后再看时也显示了标签")
 	}
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click("更多操作")
-	h.click("稍后再看")
+	h.click(zh.DetailMoreActions())
+	h.click(zh.LibraryReadLater())
 	h.until("加入稍后再看", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(1))
 		return ok && h.a.isLater(1)
 	})
-	h.click("更多操作")
+	h.click(zh.DetailMoreActions())
 	value, _ := h.fake.GlobalMeta(laterKey(1))
 	if at, err := strconv.ParseInt(value, 10, 64); err != nil || at <= 0 {
 		t.Fatalf("加入时间写成了 %q，网页版要整数秒", value)
 	}
-	h.click("移出稍后再看")
+	h.click(zh.LibraryRemoveFromLater())
 	h.until("移出稍后再看", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(1))
 		return !ok && !h.a.isLater(1)
@@ -104,7 +104,7 @@ func TestLaterHiddenWithoutAccount(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	if h.tt.HasText("稍后再看") || h.tt.HasText("移出稍后再看") {
+	if h.tt.HasText(zh.LibraryReadLater()) || h.tt.HasText(zh.LibraryRemoveFromLater()) {
 		t.Fatal("查不到账号时还显示稍后再看")
 	}
 	if h.fake.MetaWrites() != 0 {
@@ -132,30 +132,30 @@ func TestLaterReachableWithEmptyLibrary(t *testing.T) {
 	h.fake.Mangas = 0
 	h.fake.SetGlobalMeta(laterKey(9), "1800000000")
 	h.connect()
-	h.until("稍后再看标签", func() bool { return h.tt.HasText("稍后再看 1") })
-	if !h.tt.HasText("书库中暂无作品") {
+	h.until("稍后再看标签", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
+	if !h.tt.HasText(zh.LibraryNoLibrary()) {
 		t.Fatalf("空书库的「全部」提示不对：%q", h.tt.Texts())
 	}
-	h.click("稍后再看 1")
+	h.click(zh.LibraryLaterTab(1))
 	h.until("稍后再看的作品", func() bool { return h.tt.HasText("虚构作品 9") })
 	if err := h.tt.RightClick("虚构作品 9"); err != nil {
 		t.Fatal(err)
 	}
 	h.tt.Frame()
-	for _, label := range []string{"加入书库", "移出稍后再看"} {
+	for _, label := range []string{zh.LibraryAddToLibrary(), zh.LibraryRemoveFromLater()} {
 		if !h.tt.HasText(label) {
 			t.Fatalf("右键菜单没有 %q：%q", label, h.tt.Texts())
 		}
 	}
-	for _, label := range []string{"移出书库", "改分类…", "全部标为已读"} {
+	for _, label := range []string{zh.LibraryRemoveFromLibrary(), zh.LibraryEditCategories(), zh.LibraryMarkAllRead()} {
 		if h.tt.HasText(label) {
 			t.Fatalf("不在书库的作品右键出现了 %q", label)
 		}
 	}
-	h.click("移出稍后再看")
+	h.click(zh.LibraryRemoveFromLater())
 	h.until("移出", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(9))
-		return !ok && h.tt.HasText("书库中暂无作品")
+		return !ok && h.tt.HasText(zh.LibraryNoLibrary())
 	})
 }
 
@@ -165,30 +165,30 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 		h.fake.SetGlobalMeta(laterKey(id), "1800000000")
 	}
 	h.connect()
-	h.until("稍后再看标签", func() bool { return h.tt.HasText("稍后再看 3") })
-	h.click("稍后再看 3")
+	h.until("稍后再看标签", func() bool { return h.tt.HasText(zh.LibraryLaterTab(3)) })
+	h.click(zh.LibraryLaterTab(3))
 	h.until("稍后再看的作品", func() bool { return len(h.a.visible) == 3 })
-	h.click("多选")
+	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click("虚构作品 9")
-	for _, label := range []string{"标为已读", "改分类", "移出书库"} {
+	for _, label := range []string{zh.LibraryBulkMarkRead(), zh.LibraryBulkEditCategories(), zh.LibraryRemoveFromLibrary()} {
 		if h.tt.HasText(label) {
 			t.Fatalf("稍后再看的多选栏出现了书库操作 %q", label)
 		}
 	}
 	h.fake.SetFailWrites(true)
-	h.click("移出稍后再看")
+	h.click(zh.LibraryRemoveFromLater())
 	h.until("写入失败的提示", func() bool {
-		return strings.HasPrefix(h.a.message, "无法移出稍后再看") && strings.Contains(h.a.message, "元数据删除失败（测试）")
+		return strings.HasPrefix(h.a.message, zh.LibraryMoveOutLaterFailed("")) && strings.Contains(h.a.message, "元数据删除失败（测试）")
 	})
 	if len(h.a.laterItems()) != 3 {
 		t.Fatal("没删成也从列表里拿掉了")
 	}
 	h.fake.SetFailWrites(false)
-	h.click("多选")
+	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click("虚构作品 9")
-	h.click("移出稍后再看")
+	h.click(zh.LibraryRemoveFromLater())
 	h.until("批量移出", func() bool { return len(h.a.laterItems()) == 1 && !h.a.picking })
 	if _, ok := h.fake.GlobalMeta(laterKey(2)); !ok {
 		t.Fatal("没选的也被移出了")
@@ -206,7 +206,7 @@ func TestLaterUsesAccountZeroOnLegacyServer(t *testing.T) {
 	}
 	h.fake.SetGlobalMeta(marks.Key(marks.Later, 0, 2), "1800000000")
 	h.connect()
-	h.until("账号 0 的稍后再看", func() bool { return h.tt.HasText("稍后再看 1") })
+	h.until("账号 0 的稍后再看", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
 }
 
 func TestLaterVisual(t *testing.T) {
@@ -220,7 +220,7 @@ func TestLaterVisual(t *testing.T) {
 		h.fake.SetGlobalMeta(laterKey(id), strconv.Itoa(1800000000+id))
 	}
 	h.connect()
-	h.until("稍后再看标签", func() bool { return h.tt.HasText("稍后再看 4") })
+	h.until("稍后再看标签", func() bool { return h.tt.HasText(zh.LibraryLaterTab(4)) })
 	save := func(name string) {
 		t.Helper()
 		h.until("封面", h.coversLoaded)
@@ -238,7 +238,7 @@ func TestLaterVisual(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h.click("稍后再看 4")
+	h.click(zh.LibraryLaterTab(4))
 	h.until("稍后再看的作品", func() bool { return len(h.a.visible) == 4 })
 	save("later-tab-light.png")
 	h.tt.SetDark(true)
@@ -263,8 +263,8 @@ func TestLaterAutoRemoveSwitch(t *testing.T) {
 	if _, ok := h.fake.GlobalMeta(laterKey(4)); !ok {
 		t.Fatal("关掉自动移出后读完的还是被移出了")
 	}
-	h.openSettings("书库")
-	h.click("读完后自动移出稍后再看")
+	h.openSettings(zh.SettingsTabLibrary())
+	h.click(zh.SettingsLaterAutoRemoveSwitch())
 	h.until("打开后移出读完的", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(4))
 		return !ok

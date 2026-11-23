@@ -42,7 +42,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	saved := func() string { return loadConfig(filepath.Dir(h.a.cfg.path)).Appearance }
 
 	// 跟随系统时只作用于本次运行
-	h.click("切换到深色")
+	h.click(zh.ThemeSwitchDark())
 	if !h.a.followsSystem() || saved() != "" || len(got) != 1 || got[0] != "dark" {
 		t.Fatalf("跟随系统时点了以后设置 %q、存下 %q，切换调用 %q", h.a.cfg.Appearance, saved(), got)
 	}
@@ -50,29 +50,29 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 		t.Error("减少动画时不该有过渡")
 	}
 	h.tt.SetDark(true)
-	if _, ok := h.tt.Access("切换到浅色"); !ok {
+	if _, ok := h.tt.Access(zh.ThemeSwitchLight()); !ok {
 		t.Errorf("深色下按钮该叫「切换到浅色」；界面文字 %q", h.tt.Texts())
 	}
-	h.openSettings("外观")
-	h.click("切换到浅色")
+	h.openSettings(zh.SettingsTabLook())
+	h.click(zh.ThemeSwitchLight())
 	if !h.a.followsSystem() || saved() != "" || got[len(got)-1] != "light" {
 		t.Errorf("再点以后设置 %q、存下 %q，切换调用 %q", h.a.cfg.Appearance, saved(), got)
 	}
 	h.tt.SetDark(false)
 
-	pickMenu(h, "外观：跟随系统", "深色")
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceDark())
 	if h.a.cfg.Appearance != "dark" || h.a.themeOverride != "" || got[len(got)-1] != "dark" {
 		t.Fatalf("设置里选深色后：设置 %q 临时 %q 调用 %q", h.a.cfg.Appearance, h.a.themeOverride, got)
 	}
 	h.tt.SetDark(true)
-	h.click("切换到浅色")
+	h.click(zh.ThemeSwitchLight())
 	if saved() != "light" || got[len(got)-1] != "light" {
 		t.Errorf("明确外观下点按钮该存下：存下 %q，调用 %q", saved(), got)
 	}
 	h.tt.SetDark(false)
 
 	h.a.themeOverride = "dark"
-	pickMenu(h, "外观：浅色", "跟随系统")
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceLight()), zh.SettingsAppearanceSystem())
 	if got[len(got)-1] != "system" || h.a.themeOverride != "" {
 		t.Errorf("选回跟随系统：调用 %q，临时 %q", got, h.a.themeOverride)
 	}
@@ -81,11 +81,11 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 	heavyTest(t)
 	h, sources, arrive := shiftHarness(t)
-	btn, ok := h.tt.Access("切换到深色")
+	btn, ok := h.tt.Access(zh.ThemeSwitchDark())
 	if !ok {
 		t.Fatal("侧栏里没有切换按钮")
 	}
-	h.click("切换到深色")
+	h.click(zh.ThemeSwitchDark())
 	s := h.a.shift
 	if s == nil || !s.shot || s.stage != shiftReveal {
 		t.Fatalf("点完该拍到旧画面等着揭开：%+v", s)
@@ -135,11 +135,11 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 func TestThemeShiftStartsSeamless(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
-	btn, _ := h.tt.Access("切换到深色")
+	btn, _ := h.tt.Access(zh.ThemeSwitchDark())
 	h.tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
 	h.tt.Advance(300 * time.Millisecond) // 悬停走完但提示气泡尚未弹出
 	before := h.tt.Image()
-	h.click("切换到深色")
+	h.click(zh.ThemeSwitchDark())
 	if s := h.a.shift; s == nil || s.stage != shiftReveal {
 		t.Fatalf("没拍到：%+v", s)
 	}
@@ -163,9 +163,9 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 	h.tt.Move(400, 300)
 	h.tt.Advance(time.Second)
 	moon := h.tt.Image().SubImage(skip).(*image.RGBA)
-	h.click("设置")
-	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText("设置分栏") })
-	there, ok := h.tt.Access("切换到浅色")
+	h.click(zh.NavSettings())
+	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
+	there, ok := h.tt.Access(zh.ThemeSwitchLight())
 	if !ok || there.Bounds != btn.Bounds {
 		t.Fatalf("设置页的按钮该在同一个位置：%v，原来 %v", there.Bounds, btn.Bounds)
 	}
@@ -181,12 +181,12 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 
 func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
 	h, _, _ := shiftHarness(t)
-	h.openSettings("外观")
-	btn, ok := h.tt.Access("外观：跟随系统")
+	h.openSettings(zh.SettingsTabLook())
+	btn, ok := h.tt.Access(zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()))
 	if !ok {
 		t.Fatal("外观下拉不见了")
 	}
-	pickMenu(h, "外观：跟随系统", "浅色")
+	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()), zh.SettingsAppearanceLight())
 	if h.a.shift == nil {
 		t.Fatal("换外观该起过渡")
 	}
@@ -237,8 +237,11 @@ func TestThemeShiftArtifacts(t *testing.T) {
 		}
 		save(name, out)
 	}
-	for _, mode := range []string{"深色", "浅色"} {
-		label := "切换到" + mode
+	for _, tc := range []struct{ mode, label string }{
+		{"深色", zh.ThemeSwitchDark()},
+		{"浅色", zh.ThemeSwitchLight()},
+	} {
+		mode, label := tc.mode, tc.label
 		btn, ok := h.tt.Access(label)
 		if !ok {
 			t.Fatalf("没有「%s」", label)

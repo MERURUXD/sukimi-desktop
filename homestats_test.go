@@ -61,11 +61,22 @@ func TestHomeStatsFromFakeData(t *testing.T) {
 	t.Cleanup(func() { statsPage = was })
 	h, now := statsHarness(t)
 	h.connect()
-	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+	h.until("阅读统计", func() bool {
+		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	})
 	// 窗口 1000：卡片整行 716，热力图放得下 34 周
-	month := strconv.Itoa(int(now.Month())) + " 月读完 " + strconv.Itoa(statsMonth(now)) + " 话，比上月同期多 " + strconv.Itoa(statsMonth(now)) + " 话"
-	for _, s := range []string{"按读完的章节算", "本周读完 3 话", "本周读过 2 部", "连续在读 4 天", month, "近 34 周读完 4 话", "少", "多",
-		"近 34 周每天读完的章节，越深读得越多"} {
+	month := zh.HomeStatsMonthAriaMore(zh.HomeStatsMonthDone(int(now.Month())), statsMonth(now), statsMonth(now))
+	for _, s := range []string{
+		zh.HomeStatsBasis(),
+		zh.HomeStatsWeekDoneAria(3),
+		zh.HomeStatsWeekReadAria(2),
+		zh.HomeStatsStreakAria(4),
+		month,
+		zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 4),
+		zh.HomeStatsLess(),
+		zh.HomeStatsMore(),
+		zh.HomeStatsHeatAria(zh.HomeStatsRangeWeeks(34)),
+	} {
 		if !h.tt.HasText(s) {
 			t.Errorf("阅读统计没有 %q；界面文字 %q", s, h.tt.Texts())
 		}
@@ -91,15 +102,15 @@ func TestHomeStatsHiddenWithoutReads(t *testing.T) {
 	h.connect()
 	h.until("首页", h.statsLoaded)
 	h.tt.Frame()
-	if h.tt.HasText("阅读统计分组") {
+	if h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats())) {
 		t.Errorf("没有阅读记录还显示阅读统计：%q", h.tt.Texts())
 	}
 
 	h, _ = statsHarness(t)
 	h.fake.Hidden = map[int]int64{apitest.ChapterID(1, 1): h.tt.Now().Add(time.Hour).Unix()}
 	h.connect()
-	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("本周读完 2 话") })
-	if !h.tt.HasText("连续在读 3 天") {
+	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(2)) })
+	if !h.tt.HasText(zh.HomeStatsStreakAria(3)) {
 		t.Errorf("今天的删了，连续天数该数到昨天：%q", h.tt.Texts())
 	}
 }
@@ -117,30 +128,32 @@ func TestHomeStatsEmptyThenFailureShowsRetry(t *testing.T) {
 
 	h.fake.FailDownload("ReadStats", 1)
 	h.a.homeStale()
-	h.until("重试按钮", func() bool { return h.statsLoaded() && h.tt.HasText("重试阅读统计") })
+	h.until("重试按钮", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeRetryStats()) })
 
 	h.fake.Hidden = nil
-	h.click("重试阅读统计")
-	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("本周读完 3 话") })
+	h.click(zh.HomeRetryStats())
+	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) })
 }
 
 func TestHomeStatsRefetches(t *testing.T) {
 	h, now := statsHarness(t)
 	h.connect()
-	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("连续在读 4 天") })
+	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsStreakAria(4)) })
 
 	before := h.fake.Requests("ReadStats")
 	h.fake.SetChapter(apitest.ChapterID(3, 2), apitest.Chapter{Order: 2, Name: "第 2 话", PageCount: 10, Read: true, LastPage: 9,
 		LastReadAt: now.Unix()})
 	h.a.homeStale()
 	h.until("重取", func() bool {
-		return h.fake.Requests("ReadStats") > before && h.statsLoaded() && h.tt.HasText("本周读完 4 话") && h.tt.HasText("本周读过 3 部")
+		return h.fake.Requests("ReadStats") > before && h.statsLoaded() &&
+			h.tt.HasText(zh.HomeStatsWeekDoneAria(4)) && h.tt.HasText(zh.HomeStatsWeekReadAria(3))
 	})
 
 	before = h.fake.Requests("ReadStats")
 	pinDay(h, now.AddDate(0, 0, 1))
 	h.until("第二天", func() bool {
-		return h.fake.Requests("ReadStats") > before && h.statsLoaded() && h.tt.HasText("连续在读 4 天") && h.tt.HasText("本周读完 4 话")
+		return h.fake.Requests("ReadStats") > before && h.statsLoaded() &&
+			h.tt.HasText(zh.HomeStatsStreakAria(4)) && h.tt.HasText(zh.HomeStatsWeekDoneAria(4))
 	})
 	if got := h.a.homePage.stats.sum.Heat[(home.HeatWeeks-1)*7+3]; got != 0 {
 		t.Errorf("周四这一格 %d，该是 0（已经到了，没读）", got)
@@ -159,7 +172,7 @@ func TestHomeStatsNotFetchedWhileHidden(t *testing.T) {
 		t.Fatalf("藏着还取了 %d 次", n)
 	}
 	h.a.cfg.Home.Hidden = []string{"week", "downloads"}
-	h.until("加回来", func() bool { return h.statsLoaded() && h.tt.HasText("本周读完 3 话") })
+	h.until("加回来", func() bool { return h.statsLoaded() && h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) })
 	if n := h.fake.Requests("ReadStats"); n != 1 {
 		t.Errorf("加回来取了 %d 次，想要 1", n)
 	}
@@ -169,13 +182,15 @@ func TestHomeStatsEnterRollsOnce(t *testing.T) {
 	h, _ := statsHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.connect()
-	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+	h.until("阅读统计", func() bool {
+		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	})
 	// 数字从 0 长出来，读屏标签一开始就是终值
-	if !h.tt.HasText("近 34 周读完 0 话") || !h.tt.HasText("本周读完 3 话") {
+	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 0)) || !h.tt.HasText(zh.HomeStatsWeekDoneAria(3)) {
 		t.Fatalf("刚出现时：%q", h.tt.Texts())
 	}
 	h.tt.Advance(2 * time.Second)
-	if !h.tt.HasText("近 34 周读完 4 话") {
+	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 4)) {
 		t.Fatalf("入场过后：%q", h.tt.Texts())
 	}
 	h.tt.Frame()
@@ -185,7 +200,7 @@ func TestHomeStatsEnterRollsOnce(t *testing.T) {
 	before := h.fake.Requests("ReadStats")
 	h.a.homeStale()
 	h.until("重取", func() bool { return h.fake.Requests("ReadStats") > before && h.statsLoaded() })
-	if !h.tt.HasText("近 34 周读完 4 话") {
+	if !h.tt.HasText(zh.HomeStatsRangeRead(zh.HomeStatsRangeWeeks(34), 4)) {
 		t.Errorf("重取后又从 0 播了一遍：%q", h.tt.Texts())
 	}
 }
@@ -322,7 +337,9 @@ func TestHomeStatsVisual(t *testing.T) {
 		h.tt.SetSize(c.w, 700)
 		h.tt.SetDark(c.dark)
 		h.connect()
-		h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+		h.until("阅读统计", func() bool {
+			return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+		})
 		h.until("统计里的封面", func() bool {
 			s := h.a.homePage.stats.sum
 			top := make([]int, len(s.Top))
@@ -340,7 +357,7 @@ func TestHomeStatsVisual(t *testing.T) {
 		})
 		h.tt.Advance(2 * time.Second)
 		if c.hover {
-			heat, ok := h.tt.Find("近一年每天读完的章节，越深读得越多")
+			heat, ok := h.tt.Find(zh.HomeStatsHeatAria(zh.HomeStatsRangeYear()))
 			if !ok {
 				t.Fatalf("找不到热力图：%q", h.tt.Texts())
 			}
@@ -361,9 +378,11 @@ func TestHomeStatsVisual(t *testing.T) {
 func TestHomeStatsWeekdayLabelsMatchRows(t *testing.T) {
 	h, _ := statsHarness(t)
 	h.connect()
-	h.until("阅读统计", func() bool { return h.statsLoaded() && h.tt.HasText("阅读统计分组") })
+	h.until("阅读统计", func() bool {
+		return h.statsLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleStats()))
+	})
 	h.tt.Advance(5 * time.Second)
-	heat, ok := h.tt.Find("近 34 周每天读完的章节，越深读得越多")
+	heat, ok := h.tt.Find(zh.HomeStatsHeatAria(zh.HomeStatsRangeWeeks(34)))
 	if !ok {
 		t.Fatalf("没找到热力图；界面文字 %q", h.tt.Texts())
 	}

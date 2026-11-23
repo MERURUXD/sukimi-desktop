@@ -56,7 +56,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	}
 	shot("closed")
 	// 采样按钮内图标旁像素，校验开合首尾不跳变
-	btn, ok := h.tt.Find("筛选")
+	btn, ok := h.tt.Find(zh.LibraryFilter())
 	if !ok {
 		t.Fatal("找不到筛选按钮")
 	}
@@ -66,12 +66,12 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 		d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
 		return d(p.R, q.R) <= 12 && d(p.G, q.G) <= 12 && d(p.B, q.B) <= 12
 	}
-	h.click("筛选")
+	h.click(zh.LibraryFilter())
 	steps("open", 1, 2, 3, 4, 6, 8, 10, 13, 16, 20, 25)
 	h.tt.Advance(time.Second)
 	shot("opened")
 
-	panel, ok := h.tt.Find("筛选书库")
+	panel, ok := h.tt.Find(zh.LibraryFilterLibrary())
 	if !ok {
 		t.Fatalf("找不到筛选面板；界面文字 %q", h.tt.Texts())
 	}
@@ -87,7 +87,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 		t.Error("面板长好后没盖住左下角")
 	}
 
-	h.click("已追平")
+	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
 		t.Fatalf("长好的面板里点不到条件：草稿 %+v", h.a.filterDraft)
 	}
@@ -100,7 +100,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	steps("close", 1, 3, 6, 9, 12, 15, 18, 22, 25, 28, 31)
 	h.tt.Advance(time.Second)
 	shot("closed-again")
-	if h.tt.HasText("阅读进度") {
+	if h.tt.HasText(zh.LibraryFilterReadingProgress()) {
 		t.Error("面板缩回按钮后还在")
 	}
 	if frames["closed-again"].RGBAAt(x, y) != frames["closed"].RGBAAt(x, y) {
@@ -110,12 +110,12 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 		t.Error("面板缩回后按钮没恢复原样")
 	}
 
-	h.click("筛选")
+	h.click(zh.LibraryFilter())
 	h.tt.Advance(time.Second)
 	idle()
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(160 * time.Millisecond)
-	h.click("筛选")
+	h.click(zh.LibraryFilter())
 	if !h.a.filterOpen {
 		t.Fatal("关到一半点按钮没重新打开")
 	}
@@ -124,7 +124,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	if frames["reopened"].RGBAAt(x, y) == frames["closed"].RGBAAt(x, y) {
 		t.Error("关到一半重新打开后面板没长好")
 	}
-	h.click("已追平")
+	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
 		t.Errorf("重新打开的面板里点不到条件：草稿 %+v", h.a.filterDraft)
 	}
@@ -298,7 +298,7 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	setGlassStyle(glassLiquid)
 
-	h.click("筛选")
+	h.click(zh.LibraryFilter())
 	h.tt.Advance(48 * time.Millisecond)
 	setGlassStyle(glassMygo)
 	h.tt.Advance(32 * time.Millisecond)
@@ -310,7 +310,7 @@ func TestPopMorphHotSwitchStyleMidFlight(t *testing.T) {
 	if !h.a.filterOpen || h.a.filterMotion.phase != popOpen {
 		t.Fatalf("中途热切换材质后面板未稳态打开：open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
 	}
-	h.click("已追平")
+	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
 		t.Fatalf("热切换后筛选交互失败：%v", h.a.filterDraft)
 	}
@@ -332,7 +332,7 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
 
-	h.click("筛选")
+	h.click(zh.LibraryFilter())
 	h.tt.Advance(48 * time.Millisecond)
 	for round := range 5 {
 		if round%2 == 0 {
@@ -343,19 +343,19 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 				t.Fatalf("第 %d 次 Esc 打断未进入关闭", round+1)
 			}
 		} else {
-			h.click("筛选")
+			h.click(zh.LibraryFilter())
 			h.tt.Advance(32 * time.Millisecond)
 			if !h.a.filterOpen {
 				t.Fatalf("第 %d 次点击重开未进入打开", round+1)
 			}
 		}
 	}
-	h.click("筛选")
+	h.click(zh.LibraryFilter())
 	h.tt.Advance(time.Second)
 	if !h.a.filterOpen || h.a.filterMotion.phase != popOpen {
 		t.Fatalf("连续打断后重开未停稳：open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)
 	}
-	h.click("已追平")
+	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
 		t.Fatalf("连续打断重开后点不到条件：draft=%+v", h.a.filterDraft)
 	}
@@ -363,7 +363,7 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(time.Second)
-	if !h.a.filterMotion.closed() || h.tt.HasText("阅读进度") {
+	if !h.a.filterMotion.closed() || h.tt.HasText(zh.LibraryFilterReadingProgress()) {
 		t.Fatalf("连续打断后关闭未收净：closed=%v", h.a.filterMotion.closed())
 	}
 	panelArea := h.tt.Image().RGBAAt(800, 260)
@@ -385,7 +385,7 @@ func TestPopMorphReaderExternalTriggerPinch(t *testing.T) {
 	h.tt.Move(600, 300)
 	h.tt.Advance(time.Second)
 
-	btn, ok := h.tt.Find("换话")
+	btn, ok := h.tt.Find(zh.ReaderChapters())
 	if !ok {
 		t.Fatal("找不到阅读器换话按钮")
 	}
@@ -394,7 +394,7 @@ func TestPopMorphReaderExternalTriggerPinch(t *testing.T) {
 	gapX, gapY := int(btn.X+btn.W/2), int(btn.Y+btn.H+8)
 	btnX, btnY := int(btn.X+btn.W/2), int(btn.Y+btn.H/2)
 
-	h.click("换话")
+	h.click(zh.ReaderChapters())
 	bridgeImg := shaderStep(h.tt, 48*time.Millisecond)
 	r := h.a.reader
 	if r.chMotion.closed() {
@@ -459,7 +459,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 	})
 	h.tt.Frame()
 
-	h.click("筛选")
+	h.click(zh.BrowseFilter())
 	h.tt.Advance(48 * time.Millisecond)
 	beforeH := p.filterMotion.lastFrame.CardRect.H
 	if beforeH <= 0 || beforeH > 220 {
@@ -499,7 +499,7 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 		t.Fatalf("动态变高后未停稳在完整高度：phase=%v before=%v final=%v",
 			p.filterMotion.phase, beforeH, p.filterMotion.lastFrame.CardRect.H)
 	}
-	if !h.tt.HasText("显示结果") {
+	if !h.tt.HasText(zh.BrowseFilterShowResults()) {
 		t.Fatal("动态变高停稳后未显示完整底部按钮")
 	}
 }
@@ -512,8 +512,8 @@ func TestPopMorphReduceMotion(t *testing.T) {
 	h.tt.Advance(time.Second)
 	closedImg := h.tt.Image()
 
-	h.click("筛选")
-	panel, ok := h.tt.Find("筛选书库")
+	h.click(zh.LibraryFilter())
+	panel, ok := h.tt.Find(zh.LibraryFilterLibrary())
 	if !ok {
 		t.Fatal("ReduceMotion 打开后找不到筛选面板")
 	}
@@ -533,7 +533,7 @@ func TestPopMorphReduceMotion(t *testing.T) {
 	if h.a.filterMotion.phase != popOpen {
 		t.Fatalf("ReduceMotion 264ms 后未停稳开启：phase=%v", h.a.filterMotion.phase)
 	}
-	h.click("已追平")
+	h.click(zh.LibraryFilterCaughtUp())
 	if h.a.filterDraft.read != 3 {
 		t.Fatalf("ReduceMotion 面板里点不到条件：%v", h.a.filterDraft)
 	}
@@ -545,7 +545,7 @@ func TestPopMorphReduceMotion(t *testing.T) {
 		t.Fatal("ReduceMotion 关闭 64ms 时过早结束")
 	}
 	h.tt.Advance(200 * time.Millisecond)
-	if !h.a.filterMotion.closed() || h.tt.HasText("阅读进度") {
+	if !h.a.filterMotion.closed() || h.tt.HasText(zh.LibraryFilterReadingProgress()) {
 		t.Fatalf("ReduceMotion 关闭后未完全收起：closed=%v", h.a.filterMotion.closed())
 	}
 }
@@ -558,7 +558,7 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 	h.tt.Move(600, 40)
 	h.tt.Advance(time.Second)
 
-	btn, ok := h.tt.Find("筛选（已设 1 项）")
+	btn, ok := h.tt.Find(zh.LibraryFilterActiveCount(1))
 	if !ok {
 		t.Fatal("找不到带选中角标的筛选按钮")
 	}
@@ -579,7 +579,7 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 		t.Fatal("点开前按钮右上角未画出 countDot 角标")
 	}
 
-	h.click("筛选（已设 1 项）")
+	h.click(zh.LibraryFilterActiveCount(1))
 	h.tt.Advance(16 * time.Millisecond)
 	earlyImg := h.tt.Image()
 	if !h.tt.HasText("1") || !hasDarkDot(earlyImg) {
@@ -629,7 +629,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 			h.tt.SetDark(dark)
 			h.tt.Move(600, 40)
 			h.tt.Advance(time.Second)
-			h.click("筛选")
+			h.click(zh.LibraryFilter())
 			shotAt(h, 80*time.Millisecond, fmt.Sprintf("style-%s-%s-mid.png", name, mode))
 			shotAt(h, time.Second, fmt.Sprintf("style-%s-%s-settled.png", name, mode))
 		}
@@ -643,7 +643,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	h.tt.Move(600, 40)
 	h.tt.Advance(time.Second)
 
-	h.click("排序")
+	h.click(zh.LibrarySort())
 	shotAt(h, 16*time.Millisecond, "wide-sort-first.png")
 	shotAt(h, 64*time.Millisecond, "wide-sort-mid.png")
 	shotAt(h, time.Second, "wide-sort-settled.png")
@@ -651,7 +651,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	h.tt.Advance(time.Second)
 
 	shotAt(h, 0, "badge-filter-closed.png")
-	h.click("筛选（已设 1 项）")
+	h.click(zh.LibraryFilterActiveCount(1))
 	img16 := shaderStep(h.tt, 16*time.Millisecond)
 	saveMorphPNG(t, dir, "badge-filter-16ms.png", img16)
 	saveMorphPNG(t, dir, "open-016ms.png", img16)
@@ -669,11 +669,11 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	shotAt(h, 128*time.Millisecond, "close-224ms.png")
 	h.tt.Advance(time.Second)
 
-	h.click("筛选（已设 1 项）")
+	h.click(zh.LibraryFilterActiveCount(1))
 	h.tt.Advance(64 * time.Millisecond)
 	h.tt.Key(0, ui.KeyEscape)
 	shotAt(h, 48*time.Millisecond, "interrupt-closing-48ms.png")
-	h.click("筛选（已设 1 项）")
+	h.click(zh.LibraryFilterActiveCount(1))
 	shotAt(h, 48*time.Millisecond, "interrupt-reopen-48ms.png")
 	shotAt(h, time.Second, "interrupt-settled.png")
 
@@ -682,7 +682,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	hr.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	hr.tt.Move(600, 300)
 	hr.tt.Advance(time.Second)
-	hr.click("阅读设置")
+	hr.click(zh.ReaderSettings())
 	shotAt(hr, 48*time.Millisecond, "reader-settings-bridge.png")
 	shotAt(hr, 128*time.Millisecond, "reader-settings-pinched.png")
 	shotAt(hr, time.Second, "reader-settings-settled.png")

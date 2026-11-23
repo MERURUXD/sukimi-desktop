@@ -84,25 +84,25 @@ func TestNSFWFromDetailMoreMenuShowsReason(t *testing.T) {
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
-	h.click("更多操作")
-	h.click("取消 NSFW（来自分类）")
+	h.click(zh.DetailMoreActions())
+	h.click(zh.LibraryUnmarkNSFWCategory())
 	h.until("单独放行", func() bool {
 		v, _ := h.fake.GlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1))
 		return v == "0" && !h.a.isNSFW(h.a.mangaByID(1))
 	})
-	h.click("更多操作")
-	if !h.tt.HasText("标为 NSFW") {
+	h.click(zh.DetailMoreActions())
+	if !h.tt.HasText(zh.LibraryMarkNSFW()) {
 		t.Fatalf("放行后菜单不对：%q", h.tt.Texts())
 	}
 }
 
 func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	h := nsfwHarness(t, nil)
-	h.openSettings("外观")
-	h.until("来源列表", func() bool { return h.tt.HasText("整个来源视为 NSFW") })
+	h.openSettings(zh.SettingsTabLook())
+	h.until("来源列表", func() bool { return h.tt.HasText(zh.LibraryAllSourceNSFW()) })
 	h.tt.Wheel(600, 400, 0, 300)
 	h.tt.Frame()
-	h.clickSettingControl("列表里模糊 NSFW 封面")
+	h.clickSettingControl(zh.LibraryBlurNSFWCovers())
 	if h.a.cfg.nsfwBlur() {
 		t.Fatal("模糊开关没关上")
 	}
@@ -138,10 +138,10 @@ func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
 	h := nsfwHarness(t, map[string]string{marks.NSFWMangaKey(apitest.UserID, 3): "1"})
 	h.until("封面", h.coversLoaded)
 	h.tt.Frame()
-	if !h.tt.HasText("最近在读") || !h.a.nsfwBlurred(h.a.mangaByID(3)) {
+	if !h.tt.HasText(zh.LibraryRecentlyReading()) || !h.a.nsfwBlurred(h.a.mangaByID(3)) {
 		t.Fatal("最近在读条或判定不对")
 	}
-	r, ok := h.tt.Find("打开 虚构作品 3 的详情")
+	r, ok := h.tt.Find(zh.LibraryOpenMangaDetails("虚构作品 3"))
 	if !ok {
 		t.Fatal("找不到最近在读条")
 	}
