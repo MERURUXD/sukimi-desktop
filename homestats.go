@@ -242,10 +242,7 @@ func (a *app) statsBlock(p *homePage, w float32) (homeBlock, bool) {
 func (a *app) statsError(c *ui.Context, p *homePage) {
 	m := locales.In(c.Locale())
 	ui.Row(c).Gap(10).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
-		ui.Text(c, homeStatsErrorMessage(m, p.stats.err)).FontSize(fontSmall).TextColor(c.Theme().Danger).SingleLine().MinWidth(0).Shrink(1)
-		if softButton(c, m.HomeRetryStats()).Clicked() {
-			a.loadStats(p)
-		}
+		cardProblem(c, homeStatsErrorMessage(m, p.stats.err), m.HomeRetryStats(), func() { a.loadStats(p) })
 	})
 }
 

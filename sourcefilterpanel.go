@@ -65,10 +65,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	if !st.loaded {
 		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if st.err != "" && !st.loading {
-				ui.Text(c, st.err).FontSize(fontBody).Wrap().TextAlign(ui.Center)
-				if softButton(c.Key("retry"), m.CommonRetry()).Clicked() {
-					a.loadSourceFilters(p)
-				}
+				failBlock(c, st.err, func() { a.loadSourceFilters(p) })
 				return
 			}
 			ui.Spinner(c)
@@ -78,7 +75,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	ui.Scroll(c).Shrink(1).Children(func() {
 		ui.Column(c).Padding(20, 20, 6).Gap(22).Children(func() {
 			if len(st.model) == 0 {
-				ui.Text(c, m.BrowseNoFilterConditions()).FontSize(fontBody).TextColor(t.TextMuted)
+				emptyBlock(c, m.BrowseNoFilterConditions(), "")
 			}
 			a.sourceFilterItems(c, p, st.model, "", nil)
 		})
@@ -86,7 +83,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	if st.err != "" {
 		// 重载失败时条件可能已过期，提示重试且禁用应用按钮。
 		ui.Row(c).Padding(10, 20, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, st.err).FontSize(fontSmall).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
+			ui.Text(c, st.err).FontSize(fontSmall).TextColor(errText(t)).Grow(1).MinWidth(0).Wrap()
 			if !st.loading {
 				linkButton(c, m.CommonRetry(), func() { a.loadSourceFilters(p) })
 			}

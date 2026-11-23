@@ -382,7 +382,7 @@ func (a *app) mainView(c *ui.Context) {
 				message = m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr))
 			}
 			if message != "" {
-				ui.Text(c, message).TextColor(t.Danger).Wrap().Padding(dragH, 40, 0, pageLeft)
+				ui.Text(c, message).TextColor(errText(t)).Wrap().Padding(dragH, 40, 0, pageLeft)
 			}
 			switch a.section {
 			case sectionHome:

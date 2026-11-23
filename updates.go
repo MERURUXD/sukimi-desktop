@@ -498,22 +498,19 @@ func (a *app) updatesView(c *ui.Context) {
 }
 
 func (a *app) updatesNote(c *ui.Context, u *updates) {
-	t := c.Theme()
 	note := ui.Column(c).Padding(56, shelfRight, 0, pageLeft+feedPad)
 	if u.err != "" {
 		note.Children(func() { a.loadFailed(c, u) })
 		return
 	}
 	note.Gap(6).Children(func() {
-		ui.Text(c, locales.In(c.Locale()).UpdatesEmpty()).FontSize(fontTitle).FontWeight(600)
-		ui.Text(c, locales.In(c.Locale()).UpdatesEmptyHint()).FontSize(fontSmall).TextColor(t.TextMuted)
+		emptyBlock(c, locales.In(c.Locale()).UpdatesEmpty(), locales.In(c.Locale()).UpdatesEmptyHint())
 	})
 }
 
 func (a *app) loadFailed(c *ui.Context, u *updates) {
 	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
-		ui.Text(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err)).FontSize(fontBody).Wrap()
-		softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
+		failBlock(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err), func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
 	})
 }
 

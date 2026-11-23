@@ -147,9 +147,8 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	case ms == nil:
 		return
 	case ms.srcState.err != "":
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8, 8, 0).Children(func() {
-			ui.Text(c, ms.srcState.err).FontSize(fontBody).TextColor(t.Danger).Grow(1).MinWidth(0).Wrap()
-			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.searchMigration(from, s.query, s.allLang) })
+		ui.Column(c).Padding(0, 8).Children(func() {
+			problemLine(c, ms.srcState.err, func() { a.searchMigration(from, s.query, s.allLang) })
 		})
 		return
 	case ms.srcState.loading:
@@ -196,7 +195,7 @@ func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, faile
 			ui.Text(c, h.src.name).FontSize(fontBody).FontWeight(600).SingleLine()
 			n := ui.Text(c, note).FontSize(fontSmall).SingleLine()
 			if failed {
-				n.TextColor(t.Danger)
+				n.TextColor(errText(t))
 			} else {
 				n.TextColor(t.TextMuted)
 			}
@@ -275,9 +274,8 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		book(s.to, toMeta)
 	})
 	if m == nil {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(20, 8, 0).Children(func() {
-			ui.Text(c, locales.In(c.Locale()).MigrationUiPreviewFailed()).FontSize(fontBody).TextColor(t.Danger).Grow(1)
-			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.pickMigrationTarget(s, s.to) })
+		ui.Column(c).Padding(12, 8, 0).Children(func() {
+			problemLine(c, locales.In(c.Locale()).MigrationUiPreviewFailed(), func() { a.pickMigrationTarget(s, s.to) })
 		})
 		return
 	}
@@ -392,7 +390,7 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 		})
 	case migrationFailed:
 		ui.Column(c).Gap(4).Padding(18, 8, 0).Children(func() {
-			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(t.Danger).Wrap()
+			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(errText(t)).Wrap()
 			hint := locales.In(c.Locale()).MigrationUiResumeHint()
 			if m.refreshError != nil {
 				hint = locales.In(c.Locale()).MigrationUiVerifyHint()
@@ -404,7 +402,7 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 		})
 	case migrationReady:
 		if m.message != nil {
-			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(18, 8, 0, 8)
+			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(18, 8, 0, 8)
 		}
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {

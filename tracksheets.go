@@ -92,7 +92,7 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 					ui.Text(c, tk.Name).FontSize(fontBody).FontWeight(600).SingleLine()
 					s := ui.Text(c, sub).FontSize(fontSmall).SingleLine()
 					if tk.IsTokenExpired {
-						s.TextColor(t.Danger)
+						s.TextColor(errText(t))
 					} else {
 						s.TextColor(t.TextMuted)
 					}
@@ -314,7 +314,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			case loading:
 				ui.Spinner(c).Margin(12, 0)
 			case msg != "":
-				ui.Text(c, msg).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(6, 8)
+				ui.Text(c, msg).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(6, 8)
 			case len(hits) == 0:
 				ui.Text(c, locales.In(c.Locale()).TrackingSearchEmpty()).FontSize(fontBody).TextColor(t.TextMuted).Margin(6, 8)
 			}

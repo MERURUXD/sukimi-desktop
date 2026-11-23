@@ -555,7 +555,7 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 		}
 	})
 	if message := a.authMessage(m); message != "" {
-		ui.Text(c, message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(12, 0, 0, 0)
+		ui.Text(c, message).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(12, 0, 0, 0)
 	}
 	cols := tileCols(w)
 	ui.Column(c).Gap(tileGapY).Margin(30, 0, 0, 0).Children(func() {
@@ -631,7 +631,7 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 		})
 	})
 	if a.message != "" {
-		ui.Text(c, a.message).FontSize(fontBody).TextColor(t.Danger).Wrap().Margin(16, 0, 0, 0)
+		ui.Text(c, a.message).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(16, 0, 0, 0)
 	}
 	sectionHead(c, m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Margin(36, 0, 12, 12)
 	now := c.Now()

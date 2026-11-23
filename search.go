@@ -309,20 +309,13 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 			})
 		default:
 			ui.Row(c).Height(44).Gap(12).Padding(0, 4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, h.err).FontSize(fontBody).TextColor(warnText(t)).SingleLine().MinWidth(0)
+				ui.Text(c, h.err).FontSize(fontBody).TextColor(errText(t)).SingleLine().MinWidth(0)
 				if softButton(c.Key("retry-source"), m.CommonRetry()).Label(m.BrowseRetrySource(name)).Clicked() {
 					a.retrySearch(s, h)
 				}
 			})
 		}
 	})
-}
-
-func warnText(t *ui.Theme) ui.Color {
-	if t.Dark {
-		return ui.Hex("#ff9f8f")
-	}
-	return ui.Hex("#b3261e")
 }
 
 func (a *app) searchBar(c *ui.Context) {

@@ -587,7 +587,7 @@ func (a *app) libraryView(c *ui.Context) {
 			if a.busy {
 				ui.Spinner(c)
 			} else {
-				ui.Text(c, m.LibraryEmpty()).TextColor(t.TextMuted)
+				emptyBlock(c, m.LibraryEmpty(), "")
 			}
 		})
 		return
