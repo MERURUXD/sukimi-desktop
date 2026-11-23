@@ -10,7 +10,7 @@ import (
 // hideHistory 把同一天同一部的已加载记录一起隐藏，避免删掉最后一话后又露出前一话。
 func (a *app) hideHistory(h *history, entry read, now time.Time) {
 	if h.user == nil {
-		a.message = a.messages().HistoryUserNotReady()
+		a.fail(a.messages().HistoryUserNotReady())
 		return
 	}
 	if h.hiding {
@@ -29,7 +29,6 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 		return
 	}
 	h.hiding = true
-	a.message = ""
 	s, ctx := a.session, a.sessionCtx
 	key := hiddenKeyPrefix + "." + strconv.Itoa(*h.user)
 	value := strconv.FormatInt(latest, 10)
@@ -38,7 +37,7 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 		return func() {
 			h.hiding = false
 			if err != nil {
-				a.message = a.messages().HistoryHideFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().HistoryHideFailed(errorDetail(a.messages(), err)))
 				return
 			}
 			// 刷新以包含刚保存的元数据，并作废在途翻页请求。

@@ -212,7 +212,7 @@ func TestCategoryManagerRefreshFailuresRecoverWithReadsOnly(t *testing.T) {
 			fail.Store(false)
 			a.loadCategoryManager()
 			h.until("只读恢复分类与书库", func() bool { return m.state.loaded })
-			if len(m.items) != 4 || m.find(3) == nil || a.mangaByID(1).title != fresh.Title || len(a.categories) != 4 || a.message != "" || h.fake.Requests("CreateCategory") != 1 {
+			if len(m.items) != 4 || m.find(3) == nil || a.mangaByID(1).title != fresh.Title || len(a.categories) != 4 || h.fake.Requests("CreateCategory") != 1 {
 				t.Fatal("读取重试未恢复两份缓存，或重复执行了新建")
 			}
 		})
@@ -405,10 +405,11 @@ func TestCategoryManagerSessionResetDiscardsOldWriteAndClearsState(t *testing.T)
 	h.a.createCategory("旧会话分类")
 	waitGatedResponse(t, ready)
 	h.a.resetSession()
-	h.a.message = "新会话"
+	h.a.toasts = nil
 	close(release)
-	h.until("旧会话写回调返回", func() bool { return *applied == 1 })
-	if h.a.categoryManager != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || len(h.a.categories) != 0 || h.a.message != "新会话" {
+	// 不出帧地等回调：出了帧排着的提示就交给窗口了，看不出旧会话有没有说话
+	h.drain("旧会话写回调返回", func() bool { return *applied == 1 })
+	if h.a.categoryManager != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || len(h.a.categories) != 0 || len(h.a.toasts) != 0 {
 		t.Fatal("会话切换没有清理分类状态，或晚到写结果污染了新会话")
 	}
 }

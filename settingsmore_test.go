@@ -61,8 +61,8 @@ func TestCategorySettingsCreateRenameMoveToggleDelete(t *testing.T) {
 	h.until("确认", func() bool { return h.tt.HasText(zh.SettingsCategoryDeletePrompt("以后再读")) })
 	h.click(zh.SettingsActionDelete())
 	h.until("删除", func() bool { return !h.tt.HasText("以后再读") && h.a.categoryManager.action == categoryIdle })
-	if h.a.message != "" {
-		t.Fatalf("分栏里做的事又在页顶说了：%q", h.a.message)
+	if n := h.failures(); n != 0 || h.tt.HasText(h.a.categoryManager.actionText) {
+		t.Fatalf("分栏里做的事又在底部说了：%d 条失败，界面 %q", n, h.tt.Texts())
 	}
 }
 
@@ -77,8 +77,8 @@ func TestCategorySettingsFailureStaysInline(t *testing.T) {
 		return h.a.categoryManager.action == categoryIdle && h.a.categoryManager.actionProblem
 	})
 	h.tt.Frame()
-	if !h.tt.HasText(h.a.categoryManager.actionText) || h.a.message != "" {
-		t.Fatalf("失败应当只在分栏里说；页顶 %q，界面 %q", h.a.message, h.tt.Texts())
+	if !h.tt.HasText(h.a.categoryManager.actionText) || h.failures() != 0 {
+		t.Fatalf("失败应当只在分栏里说；界面 %q", h.tt.Texts())
 	}
 	h.fake.SetFailWrites(false)
 	h.click("Check “在追” for updates")
@@ -87,8 +87,8 @@ func TestCategorySettingsFailureStaysInline(t *testing.T) {
 		return h.a.categoryManager.action == categoryIdle && k.includeInUpdate == api.IncludeOrExcludeExclude
 	})
 	m := h.a.categoryManager
-	if m.actionProblem || m.actionText == "" || h.tt.HasText(m.actionText) || h.a.message != "" {
-		t.Fatalf("英文成功提示不应显示为错误；页顶 %q，界面 %q", h.a.message, h.tt.Texts())
+	if m.actionProblem || m.actionText == "" || h.tt.HasText(m.actionText) || h.failures() != 0 {
+		t.Fatalf("英文成功提示不应显示为错误；界面 %q", h.tt.Texts())
 	}
 	hoverRow(h, "完结")
 	h.click("Rename “完结”")

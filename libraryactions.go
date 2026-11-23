@@ -12,15 +12,14 @@ func (a *app) startLibraryAction() bool {
 		return false
 	}
 	if a.writesPending() {
-		a.message = a.messages().LibrarySaveProgressPending()
+		a.say(a.messages().LibrarySaveProgressPending())
 		return false
 	}
 	if a.detail != nil && a.detail.loading {
-		a.message = a.messages().LibraryLoadingChapters()
+		a.say(a.messages().LibraryLoadingChapters())
 		return false
 	}
 	a.libraryWriting = true
-	a.message = ""
 	return true
 }
 
@@ -64,7 +63,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 		return func() {
 			a.libraryWriting = false
 			if err != nil {
-				a.message = a.messages().LibraryMarkFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().LibraryMarkFailed(errorDetail(a.messages(), err)))
 				return
 			}
 			if result != nil {
@@ -98,14 +97,17 @@ func (a *app) markLibrary(ids []int, read bool) {
 	})
 }
 
+const removeArm = 3 * time.Second
+
 func (a *app) askRemoveLibrary(ids []int) {
 	if a.libraryWriting || len(ids) == 0 {
 		return
 	}
 	if !a.removalConfirmed(ids) {
 		a.removeConfirm = slices.Clone(ids)
-		a.removeUntil = time.Now().Add(3 * time.Second)
-		a.message = a.messages().LibraryRemoveConfirmation()
+		a.removeUntil = time.Now().Add(removeArm)
+		// 提示和确认的时限一样长：提示收起了，再点就是重新开始
+		a.sayFor(a.messages().LibraryRemoveConfirmation(), removeArm)
 		return
 	}
 	a.removeLibrary(ids)
@@ -125,7 +127,7 @@ func (a *app) removeLibrary(ids []int) {
 		return func() {
 			a.libraryWriting = false
 			if err != nil {
-				a.message = a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err)))
 				return
 			}
 			removed := map[int]bool{}

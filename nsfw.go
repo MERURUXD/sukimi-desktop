@@ -120,9 +120,9 @@ func (a *app) toggleNSFWReveal(c *ui.Context) {
 	m := locales.In(c.Locale())
 	a.nsfwRevealed = !a.nsfwRevealed
 	if a.nsfwRevealed {
-		c.Toast(m.LibraryNSFWRevealed())
+		a.say(m.LibraryNSFWRevealed())
 	} else {
-		c.Toast(m.LibraryNSFWRestored())
+		a.say(m.LibraryNSFWRestored())
 	}
 }
 
@@ -150,10 +150,9 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 			groups[v] = append(groups[v], marks.NSFWMangaKey(user, m.id))
 		}
 	}
-	a.message = ""
 	failed := func(err error) {
 		if err != nil {
-			a.message = a.messages().LibraryNSFWMarkFailed(errorDetail(a.messages(), err))
+			a.fail(a.messages().LibraryNSFWMarkFailed(errorDetail(a.messages(), err)))
 		}
 	}
 	for _, v := range []string{"1", "0", ""} {
@@ -187,11 +186,10 @@ func (a *app) writeNSFWWhole(key string, on bool, what nsfwWholeKind) {
 		one := "1"
 		value = &one
 	}
-	a.message = ""
 	a.writeMarkKeys(marks.NSFW, []string{key}, value, func(err error) {
 		if err != nil {
 			m := a.messages()
-			a.message = m.LibraryNSFWKindMarkFailed(what.label(m), errorDetail(a.messages(), err))
+			a.fail(m.LibraryNSFWKindMarkFailed(what.label(m), errorDetail(a.messages(), err)))
 		}
 	})
 }

@@ -177,6 +177,9 @@ func (a *app) generalSettings(c *ui.Context) {
 			a.setAtLogin()
 		}
 	})
+	if a.atLoginErr != nil {
+		problemLine(c, m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
+	}
 	a.settingPick(c, "settings-close-window", m.SettingsChangeWindowClose(), "", pairs(settingsCloseOptions(m)), closeActions[pick(closeActions, a.cfg.OnClose)].value, false, func(v string) {
 		a.cfg.OnClose = v
 		a.saveConfig()
@@ -420,7 +423,7 @@ func (a *app) serverSettings(c *ui.Context) {
 
 func (a *app) openDataDirectory() {
 	if a.shell.openDataDir == nil {
-		a.message = a.messages().SettingsDataDirUnavailable()
+		a.fail(a.messages().SettingsDataDirUnavailable())
 		return
 	}
 	open := a.shell.openDataDir
@@ -428,9 +431,8 @@ func (a *app) openDataDirectory() {
 		err := open()
 		return func() {
 			if err != nil {
-				a.message = a.messages().SettingsDataDirOpenFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().SettingsDataDirOpenFailed(errorDetail(a.messages(), err)))
 			} else {
-				a.message = ""
 			}
 		}
 	})
@@ -450,9 +452,6 @@ func (a *app) setAtLogin() {
 		return
 	}
 	a.atLoginErr = a.shell.setOpenAtLogin(a.atLogin)
-	if a.atLoginErr != nil {
-		a.message = ""
-	}
 	if a.shell.openAtLogin != nil {
 		a.atLogin = a.shell.openAtLogin()
 	}

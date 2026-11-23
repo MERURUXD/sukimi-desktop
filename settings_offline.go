@@ -32,12 +32,12 @@ func (a *app) offlineSettings(c *ui.Context) {
 			}
 			settingsSoftButton(c, "settings-offline-open", m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
 				if err := a.openOfflineDir(); err != nil {
-					c.Toast(settingsErrorMessage(m, err))
+					a.fail(settingsErrorMessage(m, err))
 				}
 			})
 			settingsSoftButton(c, "settings-offline-change", m.SettingsOfflineChange()).Disabled(moving).OnClick(func() {
 				if err := a.pickOfflineDir(); err != nil {
-					c.Toast(settingsErrorMessage(m, err))
+					a.fail(settingsErrorMessage(m, err))
 				}
 			})
 		})
@@ -113,7 +113,7 @@ func (a *app) pickOfflineDir() error {
 			a.offlineMoving = false
 			if err != nil {
 				m := a.messages()
-				a.message = m.SettingsOfflineMoveFailed(offlineErrorText(m, err))
+				a.fail(m.SettingsOfflineMoveFailed(offlineErrorText(m, err)))
 				return
 			}
 			a.offlineRoot, a.cfg.OfflineDir = to, to

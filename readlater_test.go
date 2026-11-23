@@ -179,7 +179,8 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.click(zh.LibraryRemoveFromLater())
 	h.until("写入失败的提示", func() bool {
-		return strings.HasPrefix(h.a.message, zh.LibraryMoveOutLaterFailed("")) && strings.Contains(h.a.message, "元数据删除失败（测试）")
+		s := h.shownText(zh.LibraryMoveOutLaterFailed(""))
+		return strings.HasPrefix(s, zh.LibraryMoveOutLaterFailed("")) && strings.Contains(s, "元数据删除失败（测试）")
 	})
 	if len(h.a.laterItems()) != 3 {
 		t.Fatal("没删成也从列表里拿掉了")

@@ -136,7 +136,7 @@ func (a *app) sweepLater() {
 			delete(l.sweeping, id)
 		}
 		if err != nil {
-			a.message = a.messages().LibraryLaterSweepFailed(errorDetail(a.messages(), err))
+			a.fail(a.messages().LibraryLaterSweepFailed(errorDetail(a.messages(), err)))
 		}
 	})
 }
@@ -154,11 +154,10 @@ func (a *app) toggleLater(id int) {
 	failed := func(format func(string) string) func(error) {
 		return func(err error) {
 			if err != nil {
-				a.message = format(errorDetail(a.messages(), err))
+				a.fail(format(errorDetail(a.messages(), err)))
 			}
 		}
 	}
-	a.message = ""
 	m := a.messages()
 	if a.isLater(id) {
 		a.deleteMarks(marks.Later, []int{id}, failed(m.LibraryMoveOutLaterFailed))

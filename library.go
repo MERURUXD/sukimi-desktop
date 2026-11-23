@@ -235,7 +235,7 @@ func (a *app) loadLibrary() {
 		if err != nil {
 			return func() {
 				if query == a.libraryQuery {
-					a.busy, a.message = false, m.LibraryLibraryLoadFailed(errorDetail(m, err))
+					a.busy, a.libraryErr = false, m.LibraryLibraryLoadFailed(errorDetail(m, err))
 					a.flushNotices()
 				}
 			}
@@ -249,7 +249,7 @@ func (a *app) loadLibrary() {
 			if query != a.libraryQuery {
 				return
 			}
-			a.busy, a.libraryLoaded = false, true
+			a.busy, a.libraryLoaded, a.libraryErr = false, true, ""
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.startCoverWorkers()
 			a.loadMarks(marks.Later)
@@ -584,9 +584,12 @@ func (a *app) libraryView(c *ui.Context) {
 	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
 		ui.Column(c).Grow(1).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(16).Children(func() {
 			pageTitle(c, m.LibraryTitle(), "")
-			if a.busy {
+			switch {
+			case a.busy:
 				ui.Spinner(c)
-			} else {
+			case a.libraryErr != "":
+				failBlock(c, a.libraryErr, a.loadLibrary)
+			default:
 				emptyBlock(c, m.LibraryEmpty(), "")
 			}
 		})
@@ -610,6 +613,9 @@ func (a *app) libraryView(c *ui.Context) {
 			case row == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
 					pageTitle(c, m.LibraryTitle(), "")
+					if a.libraryErr != "" && !a.busy {
+						pageProblem(c, a.libraryErr, a.loadLibrary)
+					}
 					// 占位并记录控件行 Y 坐标，实际控件仅在 libraryBar 中渲染一份以保持焦点。
 					a.shelfCtrlY = ui.Box(c).Height(ctrlH).Bounds().Y
 				})
@@ -765,6 +771,7 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 	messages := locales.In(c.Locale())
 	const barW = 460
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
+	a.raiseFloor(20 + 60)
 	bar := ui.Row(c).Absolute().Left(left).Bottom(20).Width(barW).Height(60).Padding(0, 8, 0, 6).Gap(8).
 		AlignItems(ui.Center).Radius(30).Label(messages.LibraryRecentlyReading())
 	navGlass(bar).Children(func() {
@@ -1004,7 +1011,7 @@ func (a *app) libraryTools(c *ui.Context) {
 	}
 	if check.Clicked() {
 		a.checkUpdates()
-		c.Toast(m.LibraryCheckUpdatesStarted())
+		a.say(m.LibraryCheckUpdatesStarted())
 	}
 
 }

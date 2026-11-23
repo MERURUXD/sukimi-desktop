@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -76,7 +75,7 @@ func TestSaveFailureLeavesNoCopy(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.down.Store(true)
 	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
-	h.until("报错", func() bool { return !h.a.offlineQueued(id) && strings.Contains(h.a.message, "未能存到本机") })
+	h.until("报错", func() bool { return !h.a.offlineQueued(id) && h.shownText("未能存到本机") != "" })
 	if h.a.offlineHas(id) {
 		t.Fatal("没存完整的不该算本机有")
 	}

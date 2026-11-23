@@ -141,6 +141,53 @@ func (h *harness) until(what string, cond func() bool) {
 	}
 }
 
+// drain 像 until 一样跑后台回调，但不出帧。
+func (h *harness) drain(what string, cond func() bool) {
+	h.t.Helper()
+	deadline := time.After(5 * time.Second)
+	for !cond() {
+		h.mu.Lock()
+		fns := h.pending
+		h.pending = nil
+		h.mu.Unlock()
+		for _, fn := range fns {
+			fn()
+		}
+		if cond() {
+			return
+		}
+		select {
+		case <-h.wake:
+		case <-time.After(20 * time.Millisecond):
+		case <-deadline:
+			h.t.Fatalf("等不到%s", what)
+		}
+	}
+}
+
+// shownText 先出一帧把排着的底部提示交给窗口，返回界面上第一条含 sub 的文字，没有时为空。
+func (h *harness) shownText(sub string) string {
+	h.tt.Frame()
+	for _, s := range h.tt.Texts() {
+		if strings.Contains(s, sub) {
+			return s
+		}
+	}
+	return ""
+}
+
+// failures 数底部正显示的失败提示：每条都带一个「关闭提示」钮。
+func (h *harness) failures() int {
+	h.tt.Frame()
+	n := 0
+	for _, s := range h.tt.Texts() {
+		if s == zh.LibraryCloseNotice() {
+			n++
+		}
+	}
+	return n
+}
+
 func (h *harness) typeInto(label, text string) {
 	h.t.Helper()
 	if err := h.tt.Click(label); err != nil {

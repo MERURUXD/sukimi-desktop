@@ -478,6 +478,7 @@ func (a *app) shelfPickBar(c *ui.Context, w float32) {
 		}
 	}
 	actions := a.shelfPickActions(messages, ids)
+	a.raiseFloor(20 + barH)
 	pickBar(c, w, 1240, n, allPicked, func() {
 		a.picked = map[int]bool{}
 		if !allPicked {
@@ -496,7 +497,7 @@ func (a *app) shelfPickActions(m locales.Messages, ids []int) []shelfPickAction 
 			run: func() {
 				a.deleteMarks(marks.Later, ids, func(err error) {
 					if err != nil {
-						a.message = a.messages().LibraryMoveOutLaterFailed(errorDetail(a.messages(), err))
+						a.fail(a.messages().LibraryMoveOutLaterFailed(errorDetail(a.messages(), err)))
 					}
 				})
 				a.togglePicking()

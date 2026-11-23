@@ -113,7 +113,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		}
 		if apply.Clicked() {
 			if err := a.applySourceFilters(p); err != nil {
-				c.Toast(browseErrorText(m, err))
+				a.fail(browseErrorText(m, err))
 			}
 		}
 	})
@@ -187,7 +187,7 @@ func sourceFilterValueAt(p *sourcePage, f sourceFilter, key string) sourceFilter
 
 func (a *app) setSourceFilterDraft(c *ui.Context, p *sourcePage, path []int, v sourceFilterValue) {
 	if err := p.setSourceFilter(path, v); err != nil {
-		c.Toast(browseErrorText(locales.In(c.Locale()), err))
+		a.fail(browseErrorText(locales.In(c.Locale()), err))
 	}
 }
 

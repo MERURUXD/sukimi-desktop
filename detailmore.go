@@ -162,7 +162,7 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 	}
 	return append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
 		if err := openMangaURLIn(d.realURL, openURL, a.messages()); err != nil {
-			a.message = errorDetail(a.messages(), err)
+			a.fail(errorDetail(a.messages(), err))
 		}
 	}})
 }
@@ -304,6 +304,7 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 	if a.off != nil {
 		actionLabels = append(actionLabels, localLabel)
 	}
+	a.raiseFloor(20 + barH)
 	detailPickBar(c, w, 760, len(idx), allPicked, func() {
 		d.picked = map[int]bool{}
 		if !allPicked {

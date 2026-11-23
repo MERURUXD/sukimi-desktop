@@ -39,7 +39,7 @@ func (a *app) openMigrationTo(from, to *manga) {
 	a.cancelMigrationSearch()
 	a.migSheet = &migrationSheet{open: true, from: from, to: to, fixed: true, options: defaultMigrationOptions()}
 	if a.prepareMigration(from.id, to.id) == nil && !a.migrationActive() {
-		a.message = a.messages().MigrationUiNeedConnection()
+		a.say(a.messages().MigrationUiNeedConnection())
 	}
 }
 
@@ -56,7 +56,7 @@ func (a *app) migrationTarget(m *migrationState) *manga {
 
 func (a *app) pickMigrationTarget(s *migrationSheet, to *manga) {
 	if a.prepareMigration(s.from.id, to.id) == nil {
-		a.message = a.messages().MigrationUiAlreadyRunning()
+		a.say(a.messages().MigrationUiAlreadyRunning())
 		return
 	}
 	s.to, s.options = to, defaultMigrationOptions()

@@ -3,7 +3,6 @@ package main
 import (
 	"image"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -137,7 +136,7 @@ func TestLibraryAddFailureIsRetryable(t *testing.T) {
 	m := h.a.mangaRef(601, "虚构作品 601", "")
 	h.a.prepareLibraryAdd(m)
 	h.until("入库失败", func() bool { return h.a.libraryAdd != nil && h.a.libraryAdd.phase == libraryAddFailed })
-	if h.a.inLibrary(m) || h.a.libraryWriting || !strings.Contains(h.a.message, zh.LibraryAddFailed("")) {
+	if h.a.inLibrary(m) || h.a.libraryWriting || h.shownText(zh.LibraryAddFailed("")) == "" {
 		t.Fatal("失败后伪造了入库成功或没有恢复操作")
 	}
 	h.fake.SetFailWrites(false)
@@ -187,7 +186,7 @@ func TestLibraryAddSessionResetDiscardsOldResult(t *testing.T) {
 	h.a.resetSession()
 	close(release)
 	h.until("旧会话入库结果返回", func() bool { return *applied == 2 })
-	if h.a.libraryAdd != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || h.a.message != "" {
+	if h.a.libraryAdd != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || h.failures() != 0 {
 		t.Fatal("旧会话结果污染了新会话的书库或提示")
 	}
 }
@@ -226,7 +225,7 @@ func TestLibraryCategoryFailureKeepsDataAndCanRetry(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.a.changeLibraryCategory([]int{1}, 2, true)
 	h.until("分类失败", func() bool { return !h.a.libraryWriting })
-	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || !strings.Contains(h.a.message, zh.LibraryCategoryChangeFailedDetail("")) {
+	if !slices.Equal(h.a.mangaByID(1).categories, []int{1}) || h.shownText(zh.LibraryCategoryChangeFailedDetail("")) == "" {
 		t.Fatal("分类失败没有提示，或提前改了本机分类")
 	}
 	h.fake.SetFailWrites(false)
@@ -326,7 +325,7 @@ func TestLibraryMarkFailureKeepsSelectionAndCanRetry(t *testing.T) {
 	h.click(zh.LibraryMultiSelect())
 	h.click("虚构作品 1")
 	h.click(zh.LibraryBulkMarkRead())
-	h.until("失败提示", func() bool { return !h.a.libraryWriting && strings.Contains(h.a.message, zh.LibraryMarkFailed("")) })
+	h.until("失败提示", func() bool { return !h.a.libraryWriting && h.shownText(zh.LibraryMarkFailed("")) != "" })
 	if !h.a.picking || !h.a.picked[1] || h.fake.ChapterState(1002).Read {
 		t.Fatal("失败后丢了选择或伪造了成功状态")
 	}

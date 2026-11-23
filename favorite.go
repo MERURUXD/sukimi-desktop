@@ -65,11 +65,10 @@ func (a *app) setFavorites(ids []int, on bool) {
 	if len(ids) == 0 {
 		return
 	}
-	a.message = ""
 	if !on {
 		a.deleteMarks(marks.Favorite, ids, func(err error) {
 			if err != nil {
-				a.message = a.messages().LibraryUnfavoriteFailed(errorDetail(a.messages(), err))
+				a.fail(a.messages().LibraryUnfavoriteFailed(errorDetail(a.messages(), err)))
 			}
 		})
 		return
@@ -80,7 +79,7 @@ func (a *app) setFavorites(ids []int, on bool) {
 	}
 	a.setMarks(marks.Favorite, ids, strconv.FormatInt(now.Unix(), 10), func(err error) {
 		if err != nil {
-			a.message = a.messages().LibraryFavoriteFailed(errorDetail(a.messages(), err))
+			a.fail(a.messages().LibraryFavoriteFailed(errorDetail(a.messages(), err)))
 		}
 	})
 }
@@ -244,6 +243,7 @@ func (a *app) awayView(c *ui.Context, w float32) {
 	openText := m.LibraryFavoriteUpdatesOpen(n)
 	barW := min(420, w-sideRoom-2*edge)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
+	a.raiseFloor(20 + barH + 12 + barH)
 	bar := ui.Row(c.Key("away")).Absolute().Left(left).Bottom(20 + barH + 12).Width(barW).Height(barH).Padding(barPad).Gap(4).
 		AlignItems(ui.Center).Radius(barH / 2).Label(text)
 	navGlass(bar).Children(func() {

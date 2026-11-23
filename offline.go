@@ -121,7 +121,7 @@ func offlineManga(d *detail) offline.Manga {
 func (a *app) saveOffline(d *detail, idx []int) {
 	o := a.off
 	if o == nil || a.session == nil {
-		a.message = a.messages().OfflineNoStorage()
+		a.fail(a.messages().OfflineNoStorage())
 		return
 	}
 	var add []offlineJob
@@ -132,12 +132,12 @@ func (a *app) saveOffline(d *detail, idx []int) {
 		}
 	}
 	if len(add) == 0 {
-		a.message = a.messages().OfflineAlreadySaved()
+		a.say(a.messages().OfflineAlreadySaved())
 		return
 	}
 	snap := offlineManga(d)
 	add[0].snapshot = &snap
-	o.jobs, a.message = append(o.jobs, add...), ""
+	o.jobs = append(o.jobs, add...)
 	a.pumpOffline()
 }
 
@@ -165,7 +165,7 @@ func (a *app) pumpOffline() {
 			o.running, o.jobs = false, o.jobs[1:]
 			if err != nil {
 				m := a.messages()
-				a.message = m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err))
+				a.fail(m.OfflineSaveFailed(job.title, job.name, offlineErrorText(m, err)))
 				if errors.Is(err, errOfflineFull) {
 					o.jobs = nil // 空间已满时清空后续队列，避免逐话报错
 				} else if len(o.jobs) > 0 && o.jobs[0].snapshot == nil {
@@ -231,7 +231,7 @@ func (a *app) deleteOffline(ids []int) {
 		return func() {
 			if err != nil {
 				m := a.messages()
-				a.message = m.OfflineDeleteFailed(offlineErrorText(m, err))
+				a.fail(m.OfflineDeleteFailed(offlineErrorText(m, err)))
 			}
 		}
 	})
@@ -248,7 +248,7 @@ func (a *app) offlineSeen(d *detail) {
 		if err := st.PutManga(m, time.Now().Unix()); err != nil {
 			return func() {
 				m := a.messages()
-				a.message = m.OfflineManifestUpdateFailed(offlineErrorText(m, err))
+				a.fail(m.OfflineManifestUpdateFailed(offlineErrorText(m, err)))
 			}
 		}
 		return nil
@@ -434,7 +434,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 		o.shelf = append(o.shelf, w)
 	}
 	a.session, a.off = nil, o
-	a.screen, a.message, a.authProblem = screenOffline, "", nil
+	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
 	px := a.thumbPx()
 	for _, w := range o.shelf {
@@ -472,7 +472,7 @@ func (a *app) openOfflineWork(w offlineWork) {
 				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt, meta: map[string]string{},
 			})
 		}
-		o.open, a.message, a.authProblem = d, "", nil
+		o.open, a.authProblem = d, nil
 	}
 }
 
@@ -630,9 +630,6 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 			}
 		})
 	})
-	if a.message != "" {
-		ui.Text(c, a.message).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(16, 0, 0, 0)
-	}
 	sectionHead(c, m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Margin(36, 0, 12, 12)
 	now := c.Now()
 	for _, i := range rows {

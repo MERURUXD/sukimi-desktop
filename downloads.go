@@ -40,6 +40,7 @@ type downloads struct {
 	failed    *downloadCommand
 	actionErr string
 	notice    string
+	toastKey  string // 底部提示条正显示的命令状态，变了才换
 
 	// 首页下载模块按作品记下藏不藏：队列每次轮询都整个换掉，判断结果只随书库、标记和隐藏开关变
 	homeHide    map[int]bool
@@ -199,6 +200,9 @@ func (a *app) downloadsView(c *ui.Context) {
 		case i == 0:
 			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
 				pageTitle(c, m.DownloadsTitle(), "")
+				if q.err != "" {
+					pageProblem(c, m.DownloadsQueueLoadFailed(q.err), a.loadDownloads)
+				}
 				q.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
 			})
 		case k == len(rows):

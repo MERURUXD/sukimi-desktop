@@ -125,7 +125,7 @@ func (a *app) loadCategoryManager() {
 			a.busy = false
 			a.applyCategorySnapshot(m, snapshot, downloadRevision, progressRevision)
 			if !a.categoryTabShown() {
-				a.message = m.state.err
+				a.fail(m.state.err)
 			}
 		}
 	})
@@ -344,8 +344,12 @@ func (a *app) writeCategory(change categoryChange) {
 			} else {
 				m.remove = nil
 			}
-			if !a.categoryTabShown() {
-				a.message = m.actionText
+			switch {
+			case a.categoryTabShown():
+			case m.actionProblem:
+				a.fail(m.actionText)
+			default:
+				a.say(m.actionText)
 			}
 		}
 	})

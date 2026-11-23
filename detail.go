@@ -152,7 +152,7 @@ func detailStatusLabel(m locales.Messages, status api.MangaStatus) string {
 
 func (a *app) openDetail(m *manga) *detail {
 	if a.libraryWriting {
-		a.message = a.messages().DetailLibraryUpdating()
+		a.say(a.messages().DetailLibraryUpdating())
 		return nil
 	}
 	d := &detail{m: m, loading: true}

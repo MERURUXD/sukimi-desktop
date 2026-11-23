@@ -87,11 +87,11 @@ func (a *app) bookmarkNotice(d *detail, msg string) {
 	sameManga := func(other *detail) bool {
 		return other != nil && (other == d || other.m != nil && d.m != nil && other.m.id == d.m.id)
 	}
-	if sameManga(a.detail) {
-		a.message = msg
-	}
+	// 阅读器开着就只在它顶栏说，免得退出阅读器后底部还留一条同样的
 	if r := a.reader; r != nil && sameManga(r.d) {
 		r.bookmarkError = msg
+	} else {
+		a.fail(msg)
 	}
 }
 

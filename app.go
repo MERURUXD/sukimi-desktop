@@ -8,7 +8,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
-	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -42,7 +41,6 @@ type app struct {
 	shell         shell
 	quitting      quitState
 	atLogin       bool
-	atLoginErr    error
 
 	screen  screen
 	server  string
@@ -65,7 +63,9 @@ type app struct {
 	categories     []category
 	shelf          shelf
 	libraryRev     int
-	libraryLoaded  bool // 这次连接里书库至少载入成功过一次
+	atLoginErr     error  // 系统没设上开机启动；画在设置项下，随界面语言重排
+	libraryLoaded  bool   // 这次连接里书库至少载入成功过一次
+	libraryErr     string // 最近一次载入书库失败；成功后清空
 	byID           mangaIndex
 	libraryWriting bool
 	libraryAdd     *libraryAddition
@@ -154,8 +154,11 @@ type app struct {
 	marks           markState
 	laterList       laterList
 	awayState       awayState
-	nsfwRevealed    bool // Shift + H 临时显示全部 NSFW，不持久化
-	toastNext       string
+	nsfwRevealed    bool       // Shift + H 临时显示全部 NSFW，不持久化
+	toasts          []ui.Toast // 等下一帧交给窗口的提示，见 feedback.go
+	toastAt         map[string]time.Time
+	floor           float32 // 本帧底部浮条的最高处，提示条叠在上面
+	toastsReset     bool    // 换了会话，下一帧关掉正显示的提示
 	tagQueue        []tagWrite
 	tagBusy         bool
 	tagOriginals    map[string]bool
@@ -208,6 +211,8 @@ func (a *app) later(fn func() func()) {
 func (a *app) resetSession() {
 	a.authProblem = nil
 	a.atLoginErr = nil
+	// 提示里的重试带着旧会话的作品、章节编号，换会话一并作废
+	a.toasts, a.toastsReset = nil, true
 	if a.stop != nil {
 		a.stop()
 	}
@@ -215,7 +220,7 @@ func (a *app) resetSession() {
 	a.sessionCtx, a.stop = context.WithCancel(context.Background())
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
-	a.wasLive, a.libraryLoaded, a.heldNotices = false, false, nil
+	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices = false, false, "", nil
 	a.entry, a.motion = readerEntry{}, nil
 	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
 	a.syncAwake()
@@ -256,7 +261,7 @@ func (a *app) saveConfig() {
 }
 
 func (a *app) enterMain() {
-	a.screen, a.section, a.message = screenMain, a.landing, ""
+	a.screen, a.section = screenMain, a.landing
 	if a.cfg.OfflineLocked {
 		a.cfg.OfflineLocked = false
 		a.saveConfig()
@@ -290,6 +295,7 @@ func monochrome(t *ui.Theme) *ui.Theme {
 
 func (a *app) view(c *ui.Context) {
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
+	a.floor = 0
 	a.motionTick(c)
 	// 刚切换主题时需先按旧外观画一帧供 shiftTick 截图过渡
 	if a.shiftTick(c, c.Theme().Dark) {
@@ -319,6 +325,8 @@ func (a *app) view(c *ui.Context) {
 			a.readerView(c)
 		}
 	}
+	a.downloadFeedback(c) // 各屏都跑：阅读器开着时下载命令结束也要换掉进度
+	a.toastView(c)
 	// 连接、登录和离线书架上也有下拉（界面语言），放在这里各屏都清理
 	a.sweepMenus()
 }
@@ -359,7 +367,6 @@ func (a *app) mainView(c *ui.Context) {
 		c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeSource)
 	}
 	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal(c) })
-	a.showQueuedToast(c)
 	a.flightTick(c)
 	a.entry.rect = ui.Rect{} // 阅读器入口每帧重报位置，未重建即视为消失
 	root := ui.Box(c).Fill().Background(t.Background)
@@ -375,15 +382,6 @@ func (a *app) mainView(c *ui.Context) {
 			a.detailBackdrop(c, root.LayoutBounds().H)
 		}
 		ui.Column(c.Key("content")).Fill().Children(func() {
-			a.downloadFeedback(c)
-			message := a.message
-			if message == "" && a.section == sectionSettings && a.settingsTab == tabGeneral && a.atLoginErr != nil {
-				m := locales.In(c.Locale())
-				message = m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr))
-			}
-			if message != "" {
-				ui.Text(c, message).TextColor(errText(t)).Wrap().Padding(dragH, 40, 0, pageLeft)
-			}
 			switch a.section {
 			case sectionHome:
 				a.homeView(c)

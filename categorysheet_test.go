@@ -47,8 +47,8 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 	h.fake.SetFailWrites(true)
 	h.click("在追")
 	h.until("失败", func() bool { return h.tt.HasText(zh.LibraryCategoryChangeFailed("在追")) })
-	if h.a.message != "" {
-		t.Fatalf("面板开着时失败又在页顶说了一遍：%q", h.a.message)
+	if n := h.failures(); n != 0 {
+		t.Fatalf("面板开着时失败又在底部说了一遍：%d 条", n)
 	}
 	h.fake.SetFailWrites(false)
 	h.click(zh.LibraryRetry())
