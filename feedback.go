@@ -21,8 +21,11 @@ const (
 )
 
 // say 提示一次操作的结果，几秒后自动收起。
-func (a *app) say(text string) {
-	a.toast(ui.Toast{ID: text, Title: text})
+func (a *app) say(text string) { a.sayFor(text, 0) }
+
+// sayFor 是指定显示多久的 say，0 为默认的几秒。
+func (a *app) sayFor(text string, life time.Duration) {
+	a.toast(ui.Toast{ID: text, Title: text, Timeout: life})
 }
 
 // fail 报告一次操作失败，带关闭钮。
@@ -60,7 +63,7 @@ func (a *app) toastView(c *ui.Context) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	left := float32(edge)
-	if a.screen == screenMain || a.screen == screenOffline {
+	if a.screen == screenMain { // 只有主界面有侧栏
 		left = sideRoom + edge
 	}
 	bottom := max(a.floor, 8) + 12

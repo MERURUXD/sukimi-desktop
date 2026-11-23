@@ -434,7 +434,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 		o.shelf = append(o.shelf, w)
 	}
 	a.session, a.off = nil, o
-	a.screen, a.message, a.authProblem = screenOffline, "", nil
+	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
 	px := a.thumbPx()
 	for _, w := range o.shelf {
@@ -472,7 +472,7 @@ func (a *app) openOfflineWork(w offlineWork) {
 				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt, meta: map[string]string{},
 			})
 		}
-		o.open, a.message, a.authProblem = d, "", nil
+		o.open, a.authProblem = d, nil
 	}
 }
 

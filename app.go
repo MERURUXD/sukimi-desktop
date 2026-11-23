@@ -258,7 +258,7 @@ func (a *app) saveConfig() {
 }
 
 func (a *app) enterMain() {
-	a.screen, a.section, a.message = screenMain, a.landing, ""
+	a.screen, a.section = screenMain, a.landing
 	if a.cfg.OfflineLocked {
 		a.cfg.OfflineLocked = false
 		a.saveConfig()

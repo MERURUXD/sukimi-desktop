@@ -1206,6 +1206,7 @@ func (a *app) readerBottom(c *ui.Context) ui.Element {
 	}
 	p := r.pages[r.index]
 	rtl := r.mode == "rtl"
+	a.raiseFloor(18 + barBtn + 16)
 	bar := ui.Row(c).Absolute().Bottom(18).Left((r.viewW-w)/2).Width(w).Padding(8-1, 10-1).Gap(12).Radius(barBtn/2 + 8).AlignItems(ui.Center)
 	return navGlass(bar).Children(func() {
 		prev := func() { chapterButton(c, m.ReaderPreviousChapter(), p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }

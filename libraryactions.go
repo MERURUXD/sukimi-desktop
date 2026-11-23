@@ -97,14 +97,17 @@ func (a *app) markLibrary(ids []int, read bool) {
 	})
 }
 
+const removeArm = 3 * time.Second
+
 func (a *app) askRemoveLibrary(ids []int) {
 	if a.libraryWriting || len(ids) == 0 {
 		return
 	}
 	if !a.removalConfirmed(ids) {
 		a.removeConfirm = slices.Clone(ids)
-		a.removeUntil = time.Now().Add(3 * time.Second)
-		a.say(a.messages().LibraryRemoveConfirmation())
+		a.removeUntil = time.Now().Add(removeArm)
+		// 提示和确认的时限一样长：提示收起了，再点就是重新开始
+		a.sayFor(a.messages().LibraryRemoveConfirmation(), removeArm)
 		return
 	}
 	a.removeLibrary(ids)

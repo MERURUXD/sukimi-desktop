@@ -405,9 +405,11 @@ func TestCategoryManagerSessionResetDiscardsOldWriteAndClearsState(t *testing.T)
 	h.a.createCategory("旧会话分类")
 	waitGatedResponse(t, ready)
 	h.a.resetSession()
+	h.a.toasts = nil
 	close(release)
-	h.until("旧会话写回调返回", func() bool { return *applied == 1 })
-	if h.a.categoryManager != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || len(h.a.categories) != 0 || h.shownText("旧会话分类") != "" {
+	// 不出帧地等回调：出了帧排着的提示就交给窗口了，看不出旧会话有没有说话
+	h.drain("旧会话写回调返回", func() bool { return *applied == 1 })
+	if h.a.categoryManager != nil || h.a.libraryWriting || len(h.a.mangas) != 0 || len(h.a.categories) != 0 || len(h.a.toasts) != 0 {
 		t.Fatal("会话切换没有清理分类状态，或晚到写结果污染了新会话")
 	}
 }

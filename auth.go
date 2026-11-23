@@ -33,7 +33,7 @@ func (a *app) connect() {
 	}
 	a.resetSession()
 	a.off = shelf
-	a.server, a.busy, a.message = addr, true, ""
+	a.server, a.busy = addr, true
 	ctx, store := a.sessionCtx, a.store
 	// 本机只存一台服务端的令牌；换了地址就删掉旧的，免得把 A 的令牌发给 B
 	switched := a.cfg.Server != addr
@@ -110,7 +110,7 @@ func (a *app) authMessage(m locales.Messages) string {
 	if a.authProblem != nil {
 		return a.authProblem(m)
 	}
-	return a.message
+	return ""
 }
 
 func (a *app) login() {
@@ -121,7 +121,7 @@ func (a *app) login() {
 		a.authProblem = locales.Messages.AuthCredentialsRequired
 		return
 	}
-	a.busy, a.message, a.authProblem = true, "", nil
+	a.busy, a.authProblem = true, nil
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		err := s.Login(ctx, user, pw)
@@ -147,7 +147,7 @@ func (a *app) expired(s *api.Session) {
 	}
 	a.resetSession()
 	m := a.messages()
-	a.screen, a.message, a.authProblem = screenLogin, "", locales.Messages.AuthExpired
+	a.screen, a.authProblem = screenLogin, locales.Messages.AuthExpired
 	if a.shell.visible != nil && !a.shell.visible() && a.shell.notify != nil {
 		a.shell.notify(noticeExpired, m.AuthExpiredTitle(), m.AuthExpiredBody(), nil)
 	}
@@ -158,7 +158,7 @@ const noticeExpired = "login-expired"
 func (a *app) signOut() {
 	a.resetSession()
 	a.session.SignOut()
-	a.screen, a.message = screenLogin, ""
+	a.screen = screenLogin
 	// 退出登录后连不上服务端也不给看本机存的，再登录上才放开（enterMain）
 	a.cfg.OfflineLocked = true
 	a.saveConfig()
@@ -167,7 +167,7 @@ func (a *app) signOut() {
 func (a *app) changeServer() {
 	a.resetSession()
 	a.session, a.off = nil, nil
-	a.screen, a.message = screenConnect, ""
+	a.screen = screenConnect
 }
 
 func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {

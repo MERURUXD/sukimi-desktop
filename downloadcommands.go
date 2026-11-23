@@ -237,6 +237,9 @@ func (a *app) downloadFeedback(c *ui.Context) {
 			t.Action, t.OnAction = m.DownloadsRetryAction(), func() { a.runDownload(failed) }
 		}
 		t.Title, t.Type, t.Timeout = m.DownloadsCommandFailed(action, q.actionErr), toastError, failLife
+		if q.failed != nil {
+			t.Timeout = -1 // 带重试的留到用户处理
+		}
 	case q.notice != "":
 		t.Title = q.notice
 	}
@@ -246,6 +249,8 @@ func (a *app) downloadFeedback(c *ui.Context) {
 	}
 	q.toastKey = key
 	if t.Title == "" {
+		// 窗口藏着时排着的进度也一并丢掉，不然回来会冒出一条关不掉的进度
+		a.toasts = slices.DeleteFunc(a.toasts, func(t ui.Toast) bool { return t.ID == downloadToast })
 		c.CloseToast(downloadToast)
 		return
 	}
