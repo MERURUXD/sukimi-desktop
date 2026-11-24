@@ -2,13 +2,16 @@ package main
 
 import (
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestContTierFollowsCardWidth(t *testing.T) {
@@ -28,10 +31,10 @@ func TestContProgressTicksOnlyWhenPagesKnown(t *testing.T) {
 		return homeRead{Reading: home.Reading{Target: tg}, unread: 14}
 	}
 	known := progressOf(read(home.Chapter{ID: 1, Pages: 40, LastPage: 11, LastReadAt: 1}, nil))
-	if known.filled != 6 || known.page != 12 || known.pages != 40 || known.unread != 14 {
+	if known.filled != 12 || known.page != 12 || known.pages != 40 || known.unread != 14 {
 		t.Errorf("读到一半、页数已知：%+v", known)
 	}
-	if g := progressOf(read(home.Chapter{ID: 1, Pages: 300, LastPage: 0, LastReadAt: 1}, nil)); g.filled != 1 {
+	if g := progressOf(read(home.Chapter{ID: 1, Pages: 300, LastPage: 0, LastReadAt: 1}, nil)); g.filled != 1 || g.pages != 300 {
 		t.Errorf("刚开始读也该亮一格：%+v", g)
 	}
 	next := progressOf(read(home.Chapter{ID: 1, Read: true, LastReadAt: 1}, &home.Chapter{ID: 2, Pages: 20}))
@@ -41,6 +44,24 @@ func TestContProgressTicksOnlyWhenPagesKnown(t *testing.T) {
 	unknown := progressOf(read(home.Chapter{ID: 1, LastPage: 19, LastReadAt: 1}, nil))
 	if unknown.filled != 0 || !unknown.started || unknown.page != 20 || unknown.pages != 0 || unknown.unread != 14 {
 		t.Errorf("页数未知：%+v", unknown)
+	}
+}
+
+func TestContSegmentGeometry(t *testing.T) {
+	for _, tc := range []struct {
+		w       float32
+		compact bool
+	}{{340, false}, {260, true}} {
+		for _, pages := range []int{1, 5, 16, 24, 40, 80, 160, 300} {
+			gap, segW, _ := contSegGeom(tc.w, pages, tc.compact)
+			if segW <= 0 || gap < 0 {
+				t.Fatalf("w=%v pages=%d compact=%v 几何异常：gap=%v segW=%v", tc.w, pages, tc.compact, gap, segW)
+			}
+			total := float32(pages)*segW + float32(max(pages-1, 0))*gap
+			if math.Abs(float64(total-tc.w)) > 0.05 {
+				t.Errorf("w=%v pages=%d 总宽 %v 偏离预期 %v", tc.w, pages, total, tc.w)
+			}
+		}
 	}
 }
 
@@ -80,7 +101,8 @@ func TestHomeContinueCoverFliesToDetail(t *testing.T) {
 	h.connect()
 	h.until("首页", h.homeLoaded)
 	card, _ := h.tt.Find(zh.HomeModuleContinue())
-	h.tt.ClickAt(card.X+homeCardPad+contCoverW/2, card.Y+homeCardPad+contCoverH/2)
+	cov := plainGeoFor(card.W, contTierFor(card.W), max(len(h.a.homePage.reads)-1, 0)).cover
+	h.tt.ClickAt(card.X+cov.x+cov.w/2, card.Y+cov.y+cov.h/2)
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 1 })
 	if d := h.a.detail; d.slot != "continue:1" || d.slotR != coverR {
 		t.Errorf("从继续阅读封面打开的详情记的那一格 %q、圆角 %v", d.slot, d.slotR)
@@ -158,7 +180,7 @@ func TestContinueShots(t *testing.T) {
 	save(h, "empty-half-dark-1100")
 }
 
-// 也在读放满 5 部时，最窄的半宽紧凑档和两栏档里小封面都不伸进卡片内边距。
+// 也在读放满 5 部时，不重复显示当前这部，且最窄的半宽紧凑档和两栏档里小封面都不伸进卡片内边距。
 func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -178,13 +200,128 @@ func TestHomeQueueMinisFitNarrowestCards(t *testing.T) {
 			h.tt.Frame()
 			card, _ := h.tt.Find(zh.HomeModuleContinue())
 			right := card.X + card.W - homeCardPad
-			for _, x := range h.a.homePage.reads {
+			cur := h.a.homePage.cur % len(h.a.homePage.reads)
+			for i, x := range h.a.homePage.reads {
 				m := h.a.homeManga(x)
 				r, ok := h.tt.Find(zh.HomeSwitchManga(m.title))
+				if i == cur {
+					if ok {
+						t.Errorf("当前作品《%s》不该重复出现在切换栏：%v", m.title, r)
+					}
+					continue
+				}
 				if !ok || r.X < card.X || r.X+r.W > right || r.Y+r.H > card.Y+card.H {
 					t.Errorf("卡片 %v，《%s》的小封面在 %v（找到 %v）", card, m.title, r, ok)
 				}
 			}
 		})
+	}
+}
+
+func TestPlainGeoLayoutBounds(t *testing.T) {
+	for _, w := range []float32{380, 572, 640, 824, 1000, 1164, 1644, 1776, 1920, 2200} {
+		tier := contTierFor(w)
+		for others := 0; others <= 4; others++ {
+			g := plainGeoFor(w, tier, others)
+			if g.cover.x < g.pad || g.cover.x+g.cover.w > w-g.pad+0.01 {
+				t.Errorf("w=%v others=%v 封面越界：%+v", w, others, g)
+			}
+			if g.cover.y < g.pad || g.cover.y+g.cover.h > home.CardH-g.pad+0.01 {
+				t.Errorf("w=%v others=%v 封面纵坐标越界：%+v", w, others, g)
+			}
+			if tier != contCompact && g.pad+g.infoW > g.cover.x {
+				t.Errorf("w=%v others=%v 主信息与封面重叠：%+v", w, others, g)
+			}
+			if tier == contThree && others > 0 {
+				if g.shelfX < g.cover.x+g.cover.w || math.Abs(float64(g.shelfX+g.shelfW-(w-g.pad))) > 0.5 || g.shelfW <= 0 {
+					t.Errorf("w=%v others=%v 书架区域未贴齐右边距：%+v", w, others, g)
+				}
+				ids := make([]int, others)
+				for i := range ids {
+					ids[i] = i + 1
+				}
+				for _, hover := range []int{0, 1} {
+					rects := contSpineRects(g, ids, hover)
+					last := rects[ids[len(ids)-1]]
+					if math.Abs(float64(last.X+last.W-(g.shelfX+g.shelfW))) > 0.5 {
+						t.Errorf("w=%v others=%v hover=%v 最右书脊未贴齐书架右端：last=%+v shelf=[%v..%v]",
+							w, others, hover, last, g.shelfX, g.shelfX+g.shelfW)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestHomeContinueSingleReadHidesShelf(t *testing.T) {
+	h := homeHarness(t)
+	h.fake.Mangas = 1
+	h.tt.SetSize(1440, 900)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.tt.Frame()
+	if h.tt.HasText("1 / 1") {
+		t.Error("只有一部在读时不该显示书架计数 1 / 1")
+	}
+	card, _ := h.tt.Find(zh.HomeModuleContinue())
+	cov := plainGeoFor(card.W, contTierFor(card.W), 0).cover
+	if math.Abs(float64(cov.x+cov.w-(card.W-contPad))) > 0.5 {
+		t.Errorf("只有一部在读时大封面未靠右对齐：cov=%+v cardW=%v", cov, card.W)
+	}
+}
+
+func TestHomeContinueDeckFlightAnimation(t *testing.T) {
+	heavyTest(t)
+	h := homeHarness(t)
+	h.fake.Mangas, h.fake.Chapters = 9, 4
+	h.tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
+	h.tt.SetSize(1440, 900)
+	h.connect()
+	h.until("首页", h.homeLoaded)
+	h.tt.Move(1, 899)
+	h.tt.Advance(time.Second)
+
+	card, _ := h.tt.Find(zh.HomeModuleContinue())
+	g := plainGeoFor(card.W, contTierFor(card.W), max(len(h.a.homePage.reads)-1, 0))
+	first := h.a.homeManga(h.a.homePage.reads[0])
+	second := h.a.homeManga(h.a.homePage.reads[1])
+	spineBefore, ok := h.tt.Find(zh.HomeSwitchManga(second.title))
+	if !ok || spineBefore.X < card.X+g.shelfX-0.5 {
+		t.Fatalf("切前第二部不在右侧书脊：%v（找到 %v）", spineBefore, ok)
+	}
+
+	h.click(zh.HomeSwitchManga(second.title))
+	h.tt.Move(1, 899)
+	h.tt.Advance(100 * time.Millisecond)
+	firstMid, ok := h.tt.Find(zh.HomeSwitchManga(first.title))
+	if !ok || !h.tt.FramePending() {
+		t.Fatalf("切到第二部途中缺少过渡状态：找到第一部=%v FramePending=%v", ok, h.tt.FramePending())
+	}
+	if firstMid.X <= card.X+g.cover.x+5 || firstMid.X >= card.X+g.shelfX-5 || firstMid.W >= g.cover.w-5 {
+		t.Errorf("原主封面没在从中间飞回书脊途中：firstMid=%v coverX=%v shelfX=%v", firstMid, card.X+g.cover.x, card.X+g.shelfX)
+	}
+
+	h.tt.Advance(time.Second)
+	firstSettled, _ := h.tt.Find(zh.HomeSwitchManga(first.title))
+	if firstSettled.X < card.X+g.shelfX-0.5 || math.Abs(float64(firstSettled.W-spineBefore.W)) > 1 {
+		t.Errorf("动画落位后第一部不在书脊槽：got=%v wantW≈%v", firstSettled, spineBefore.W)
+	}
+
+	h.tt.ClickAt(card.X+g.cover.x+g.cover.w/2, card.Y+g.cover.y+g.cover.h/2)
+	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == second.id })
+	if h.a.detail.slot != "continue:"+strconv.Itoa(second.id) {
+		t.Errorf("切入中间后点主封面打开详情记录格为 %q", h.a.detail.slot)
+	}
+	h.a.closeDetail()
+	h.a.section = sectionHome
+
+	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.tt.Frame()
+	h.click(zh.HomeSwitchManga(first.title))
+	h.tt.Move(1, 899)
+	h.tt.Frame()
+	secondReduced, ok := h.tt.Find(zh.HomeSwitchManga(second.title))
+	if !ok || secondReduced.X < card.X+g.shelfX-0.5 || h.tt.FramePending() {
+		t.Errorf("减少动画时切书没一帧到位：second=%v FramePending=%v", secondReduced, h.tt.FramePending())
 	}
 }

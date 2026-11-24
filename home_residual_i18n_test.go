@@ -75,18 +75,22 @@ func TestHomeResidualAlsoReadingProgress(t *testing.T) {
 				if style == "ticket" {
 					a.ticketAlso(c, &p, ticketGeoFor(1120, contThree))
 				} else {
-					a.contQueue(c, &p, a.homeManga(p.reads[0]), 360)
+					ui.Box(c).Size(1164, home.CardH).Children(func() {
+						a.contCard(c, &p, p.reads[0], 1164)
+					})
 				}
 			})
 			tt.SetLocale("en")
-			assertHomeResidualLabels(t, tt, "Reading Rain · 1 minute ago", "Next chapter: Extra · 2 hours ago")
 			if style == "ticket" {
-				assertHomeResidualLabels(t, tt, "No.012.5", "No.EX")
+				assertHomeResidualLabels(t, tt, "Reading Rain · 1 minute ago", "Next chapter: Extra · 2 hours ago", "No.012.5", "No.EX")
+			} else {
+				assertHomeResidualLabels(t, tt, "Also reading", locales.In("en").HomeSwitchManga("Fiction A"), "Rain", "Extra")
 			}
 			tt.SetLocale("zh-Hans")
-			assertHomeResidualLabels(t, tt, "读到Rain · 1 分钟前", "下一话 Extra · 2 小时前")
 			if style == "ticket" {
-				assertHomeResidualLabels(t, tt, "No.012.5", "No.EX")
+				assertHomeResidualLabels(t, tt, "读到Rain · 1 分钟前", "下一话 Extra · 2 小时前", "No.012.5", "No.EX")
+			} else {
+				assertHomeResidualLabels(t, tt, "也在读", locales.In("zh-Hans").HomeSwitchManga("Fiction A"), "Rain", "Extra")
 			}
 		})
 	}
