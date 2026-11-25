@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,7 +79,8 @@ func (a *app) subscribe() {
 	}
 	go live.Subscribe(ctx, api.LibraryUpdateStatus_Operation, nil, func(data json.RawMessage) {
 		var r api.LibraryUpdateStatusResponse
-		if json.Unmarshal(data, &r) != nil {
+		if err := json.Unmarshal(data, &r); err != nil {
+			log.Printf("更新状态推送解不开：%v；载荷 %.200s", err, data)
 			return
 		}
 		j := r.LibraryUpdateStatusChanged.JobsInfo
