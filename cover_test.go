@@ -106,3 +106,78 @@ func TestTrimCoversDropsLeastRecentlyShown(t *testing.T) {
 		t.Errorf("账没对上：%d 字节、%d 张，应是 %d 字节、2 张", a.coverBytes, len(a.covers), want)
 	}
 }
+
+// 换封面时旧位图的字节要从账上扣掉。
+func TestCoverReplaceDropsOldBytes(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 1
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 1 })
+	h.until("封面", h.coversLoaded)
+
+	m := h.a.visible[0]
+	first := m.image
+	if first == nil {
+		t.Fatal("没有首张封面")
+	}
+
+	// 同一部换一张位图（尺寸不同，字节数不同）
+	big, bigBytes, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.a.replaceCover(m, big, bigBytes)
+	if m.image != big {
+		t.Fatal("封面没换上去")
+	}
+	if _, ok := h.a.covers[first]; ok {
+		t.Fatal("旧位图还留在账里")
+	}
+	if h.a.coverBytes != bigBytes {
+		t.Fatalf("换封面后账是 %d，应只剩新图的 %d（旧图的字节没人扣）", h.a.coverBytes, bigBytes)
+	}
+
+	// 再换一张：账仍应只有当前这一张
+	again, againBytes, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.a.replaceCover(m, again, againBytes)
+	if h.a.coverBytes != againBytes {
+		t.Fatalf("第二次换封面后账是 %d，应为 %d", h.a.coverBytes, againBytes)
+	}
+	if len(h.a.covers) != 1 {
+		t.Fatalf("账里应有 1 张，实际 %d 张", len(h.a.covers))
+	}
+}
+
+// trimCovers 先摘掉已经没有作品引用的账目，还在用的封面不动。
+func TestTrimCoversDropsUnreferencedEntries(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 1
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 1 })
+	h.until("封面", h.coversLoaded)
+
+	m := h.a.visible[0]
+	orphan, _, _, _, _, _, err := makeCover(pngOf(t, 120, 160), 120)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 造一张没有任何 manga 引用的账目（例如换封面时旧图被换下、作品随后又被丢弃）
+	h.a.covers[orphan] = &coverUse{seen: h.a.now.Add(-2 * coverKeep), bytes: 4096}
+	h.a.coverBytes += 4096
+	before := h.a.coverBytes
+
+	h.a.now = h.a.now.Add(2 * coverKeep)
+	h.a.trimCovers()
+	if _, ok := h.a.covers[orphan]; ok {
+		t.Fatal("无主的账目没被摘掉")
+	}
+	if h.a.coverBytes != before-4096 {
+		t.Fatalf("账是 %d，应为 %d（无主的 4096 字节没扣）", h.a.coverBytes, before-4096)
+	}
+	if m.image == nil {
+		t.Fatal("还在用的封面被误删了")
+	}
+}

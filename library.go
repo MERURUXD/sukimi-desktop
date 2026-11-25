@@ -419,10 +419,9 @@ func (a *app) startCoverWorkers() {
 				}
 				a.post(func() {
 					if gen == a.gen && j.m.path == j.path {
-						j.m.image = bmp
 						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
 						j.m.palette = pal
-						a.coverLanded(bmp, size)
+						a.replaceCover(j.m, bmp, size)
 					}
 				})
 			}

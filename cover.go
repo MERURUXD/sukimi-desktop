@@ -40,8 +40,14 @@ func (a *app) thumbPx() int {
 }
 
 func (a *app) coverLanded(bmp *ui.Bitmap, size int) {
+	if bmp == nil {
+		return
+	}
 	if a.covers == nil {
 		a.covers = map[*ui.Bitmap]*coverUse{}
+	}
+	if old, ok := a.covers[bmp]; ok {
+		a.coverBytes -= old.bytes
 	}
 	a.covers[bmp] = &coverUse{seen: a.now, bytes: size}
 	a.coverBytes += size
@@ -50,8 +56,48 @@ func (a *app) coverLanded(bmp *ui.Bitmap, size int) {
 	}
 }
 
+// replaceCover 换掉一部作品的封面位图，并把旧位图从账上摘掉。
+func (a *app) replaceCover(m *manga, bmp *ui.Bitmap, size int) {
+	if old := m.image; old != nil && old != bmp {
+		if u, ok := a.covers[old]; ok {
+			a.coverBytes -= u.bytes
+			delete(a.covers, old)
+		}
+	}
+	m.image = bmp
+	a.coverLanded(bmp, size)
+}
+
 // 清理至上限的 3/4，避免每次超限都触发驱逐。
+// 先摘掉已经没有作品引用的账目（作品被丢弃），再按最久没看过的顺序驱逐。
 func (a *app) trimCovers() {
+	live := map[*ui.Bitmap]bool{}
+	note := func(m *manga) {
+		if m != nil && m.image != nil {
+			live[m.image] = true
+		}
+	}
+	for _, m := range a.mangas {
+		note(m)
+	}
+	for _, m := range a.strays {
+		note(m)
+	}
+	for _, m := range a.icons {
+		note(m)
+	}
+	if a.detail != nil {
+		note(a.detail.m)
+	}
+	if a.reader != nil {
+		note(a.reader.d.m)
+	}
+	for bmp, u := range a.covers {
+		if !live[bmp] {
+			a.coverBytes -= u.bytes
+			delete(a.covers, bmp)
+		}
+	}
 	type entry struct {
 		bmp *ui.Bitmap
 		use *coverUse
