@@ -72,10 +72,25 @@ func (a *app) openDownloads() *downloads {
 	if a.downloads == nil {
 		a.downloads = &downloads{}
 	}
-	if q := a.downloads; (!q.polling || q.slow && a.section == sectionDownload) && !q.loading && q.command == nil && q.err == "" {
+	if q := a.downloads; !q.polling && !q.loading && q.command == nil && q.err == "" {
 		a.loadDownloads()
 	}
+	a.quickenDownloads()
 	return a.downloads
+}
+
+// downloadsSlow 决定下一轮按哪档间隔取：离开窗口时没人看，一律放慢；在窗口里只有不在下载页
+// 且队列没有在排的任务时才放慢，首页与更新页的进度仍按活跃间隔走。
+func (a *app) downloadsSlow(q *downloads) bool {
+	return a.windowAway || a.section != sectionDownload && q.loaded && q.err == "" && q.pending() == 0
+}
+
+// quickenDownloads 在放慢的理由不成立后（回到窗口、切到下载页）作废正在等的那一轮空闲间隔并立即重取，
+// 否则最多要等一整个 downloadsIdlePoll 才看到新进度。
+func (a *app) quickenDownloads() {
+	if q := a.downloads; q != nil && q.polling && q.slow && !q.loading && q.command == nil && !a.downloadsSlow(q) {
+		a.loadDownloads()
+	}
 }
 
 func (a *app) loadDownloads() {
@@ -107,11 +122,12 @@ func (a *app) loadDownloads() {
 	})
 }
 
-// 不在下载页且队列空闲时降频轮询以发现外部新增任务，切回下载页时由 openDownloads 立即刷新。
+// 链只在换了会话、或 a.downloads 换了对象时停下：到点就照常取一次，间隔由 downloadsSlow 定。
+// 不随页面停链，不然在书库、设置页待着就会冻住首页与更新页的下载状态。
 func (a *app) scheduleDownloads(q *downloads) {
 	q.pollID++
 	q.polling = true
-	q.slow = a.section != sectionDownload && q.loaded && q.err == "" && q.pending() == 0
+	q.slow = a.downloadsSlow(q)
 	wait := downloadsPoll
 	if q.slow {
 		wait = downloadsIdlePoll
@@ -121,9 +137,7 @@ func (a *app) scheduleDownloads(q *downloads) {
 		a.post(func() {
 			if gen == a.gen && q == a.downloads && pollID == q.pollID {
 				q.polling = false
-				if a.section == sectionDownload || a.homeWantsQueue() || a.updatesWantQueue() {
-					a.loadDownloads()
-				}
+				a.loadDownloads()
 			}
 		})
 	})

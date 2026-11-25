@@ -99,3 +99,26 @@ func joinWords(s []string) string {
 	}
 	return out
 }
+
+// 下载命令在书库等页面结束后，轮询链要接着排，不然首页与更新页的下载状态会冻住。
+func TestDownloadsPollingContinuesOutsidePages(t *testing.T) {
+	oldPoll, oldIdle := downloadsPoll, downloadsIdlePoll
+	downloadsPoll, downloadsIdlePoll = 5*time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { downloadsPoll, downloadsIdlePoll = oldPoll, oldIdle })
+
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Queue = []apitest.Download{}
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.click(zh.NavDownloads())
+	h.until("下载页", func() bool { return h.a.downloads != nil && h.a.downloads.loaded })
+	q := h.a.downloads
+	h.click(zh.NavLibrary())
+	h.until("书库页", func() bool { return h.a.section == sectionLib })
+
+	// 命令结束后（不在下载页）由产品自己排下一次：这里只驱动产品的 scheduleDownloads
+	q.loading, q.command, q.err = false, nil, ""
+	before := h.fake.Requests("Downloads")
+	h.a.scheduleDownloads(q)
+	h.until("离开下载页后按到点再取一次", func() bool { return h.fake.Requests("Downloads") > before })
+}

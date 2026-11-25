@@ -154,6 +154,7 @@ func TestDownloadRetryPartialFailureKeepsRetryTargetAndPreventsDuplicate(t *test
 }
 
 func TestDownloadDetailAndLibraryEntrypoints(t *testing.T) {
+	heavyTest(t)
 	h := detailHarness(t, 4)
 	h.fake.SetQueue([]apitest.Download{})
 	h.click(zh.DetailSelect())
@@ -271,6 +272,7 @@ func TestDownloadSessionResetDiscardsOldCommand(t *testing.T) {
 }
 
 func TestDownloadMutationFailuresAreVisibleAndRetryable(t *testing.T) {
+	heavyTest(t)
 	for _, tc := range []struct {
 		name, op string
 		cmd      downloadCommand
@@ -304,8 +306,11 @@ func TestDownloadMutationFailuresAreVisibleAndRetryable(t *testing.T) {
 
 func TestDownloadPollingResumesAfterReturning(t *testing.T) {
 	h := downloadHarness(t)
+	// 不在下载页时轮询不会再整条停掉：定时器到点照常取一次（只是换成空闲间隔）。
+	// 这里等的是「真的又取了一次」，不是「轮询停了」。
+	before := h.fake.Requests("Downloads")
 	h.click(zh.NavLibrary())
-	h.until("轮询停止", func() bool { return !h.a.downloads.polling && !h.a.downloads.loading })
+	h.until("离开下载页后还会轮询", func() bool { return h.fake.Requests("Downloads") > before })
 	h.fake.SetQueue([]apitest.Download{})
 	h.click(zh.NavDownloads())
 	h.until("重新取到空队列", func() bool { return h.tt.HasText(zh.DownloadsEmptyTitle()) })
