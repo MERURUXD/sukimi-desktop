@@ -982,7 +982,7 @@
   "downloadsViewDownloaded": "在书库查看已下载",
   "errorAuthHTTPStatus": "服务端认证请求失败（HTTP {status}）",
   "errorAuthResponse": "服务端认证请求失败",
-  "errorNoToken": "未保存登录令牌",
+  "errorNoToken": "未保存登录令牌，请重新登录",
   "errorServerFilePath": "服务端文件路径无效",
   "errorServerFileStatus": "获取 {path} 失败：{status}",
   "errorTokenSave": "保存登录令牌失败：{detail}",

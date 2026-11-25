@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -149,5 +151,77 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 	if !ctxTimedOut(fmt.Errorf("request: %w", context.DeadlineExceeded)) ||
 		ctxTimedOut(errors.New(context.DeadlineExceeded.Error())) {
 		t.Fatal("搜索超时应按错误链判断")
+	}
+}
+
+// 没有续期令牌时不发请求，直接提示重新登录。
+func TestNoRefreshTokenAsksSignIn(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(srv.Close)
+	s := api.NewSession(srv.URL, api.AuthLogin, &api.MemoryTokens{}, nil)
+	err := s.Restore(t.Context())
+	if !errors.Is(err, api.ErrNoToken) {
+		t.Fatalf("没有续期令牌时应返回 ErrNoToken，实际 %v", err)
+	}
+	if got, want := errorDetail(zh, err), zh.ErrorNoToken(); got != want {
+		t.Fatalf("文案 = %q，应为 %q", got, want)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Fatalf("没有续期令牌时不该发出请求，实际 %d 次", n)
+	}
+}
+
+// 续期遇到 502：保留续期令牌，文案说状态码而不是要重新登录。
+func TestRefreshServerErrorKeepsTokenAndStatus(t *testing.T) {
+	store := &api.MemoryTokens{}
+	if err := store.Save("fictional-refresh"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(srv.Close)
+	s := api.NewSession(srv.URL, api.AuthLogin, store, nil)
+	err := s.Restore(t.Context())
+	if err == nil {
+		t.Fatal("续期 502 时 Restore 应报错")
+	}
+	if got, want := errorDetail(zh, err), zh.ErrorAuthHTTPStatus("502"); got != want {
+		t.Fatalf("续期 502 的文案 = %q，应为 %q", got, want)
+	}
+	if saved, loadErr := store.Load(); loadErr != nil || saved != "fictional-refresh" {
+		t.Fatalf("服务端暂时故障时不该删掉续期令牌：%q，%v", saved, loadErr)
+	}
+}
+
+// 续期令牌失效后备份请求的错误仍要提示重新登录，不能降成通用的「请求失败」。
+func TestBackupErrorKeepsSignInHint(t *testing.T) {
+	var hit atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit.Add(1)
+		io.WriteString(w, `{"errors":[{"message":"Invalid refresh token"}],"data":null}`)
+	}))
+	t.Cleanup(srv.Close)
+	store := &api.MemoryTokens{}
+	if err := store.Save("fictional-refresh"); err != nil {
+		t.Fatal(err)
+	}
+	s := api.NewSession(srv.URL, api.AuthLogin, store, nil)
+	_, err := api.NewBackupClient(s).CreateBackup(t.Context(), nil)
+	if err == nil {
+		t.Fatal("没有续期令牌时备份请求仍成功")
+	}
+	if !errors.Is(err, api.ErrNoToken) {
+		t.Fatalf("没有续期令牌时应保留 ErrNoToken，实际 %v", err)
+	}
+	if got := backupErrorDetail(zh, err); got != zh.ErrorNoToken() {
+		t.Fatalf("备份把「没有登录令牌」降级成 %q，用户看不出要重新登录：%v", got, err)
+	}
+	if hit.Load() == 0 {
+		t.Fatal("假服务端没被请求到，测试没有覆盖真实路径")
 	}
 }

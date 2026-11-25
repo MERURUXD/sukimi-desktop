@@ -33,7 +33,7 @@ func TestHomeResidualErrorsFollowLocale(t *testing.T) {
 		{
 			"zh-Hans",
 			[2]string{"本周更新不完整，请重试", "阅读统计不完整，请重试"},
-			[2]string{"更新载入失败：未保存登录令牌", "阅读统计载入失败：未保存登录令牌"},
+			[2]string{"更新载入失败：未保存登录令牌，请重新登录", "阅读统计载入失败：未保存登录令牌，请重新登录"},
 		},
 	} {
 		p.week.err = fmt.Errorf("pagination: %w", errWeekIncomplete)
