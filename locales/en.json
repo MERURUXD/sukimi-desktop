@@ -1522,6 +1522,7 @@
   "settingsOfflineLimitHint": "The earliest finished chapters are deleted first.",
   "settingsOfflineLocation": "Save location",
   "settingsOfflineMoveFailed": "The local copies could not be moved: {detail}",
+  "settingsOfflineMoveOpenedFailed": "The local copies were moved, but could not be opened: {detail}. You can change the location back in Settings › Downloads.",
   "settingsOfflineNoDirectory": "No location is available for local copies, so offline reading is unavailable.",
   "settingsOfflineOpenUnavailable": "Could not open the folder.",
   "settingsOfflinePickTitle": "Choose where to save local copies",

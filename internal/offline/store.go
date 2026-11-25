@@ -94,6 +94,29 @@ type Store struct {
 	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
 }
 
+// 本进程所有还没写完的临时目录。同一进程里可能同时开着几个 Store（另一个窗口、
+// 测试里的重开），清扫残骸时凡是这里登记着的都不能删。
+var (
+	activeTmpMu sync.Mutex
+	activeTmp   = map[string]bool{}
+)
+
+func liveTmp(path string) bool {
+	activeTmpMu.Lock()
+	defer activeTmpMu.Unlock()
+	return activeTmp[path]
+}
+
+func markTmp(path string, live bool) {
+	activeTmpMu.Lock()
+	defer activeTmpMu.Unlock()
+	if live {
+		activeTmp[path] = true
+	} else {
+		delete(activeTmp, path)
+	}
+}
+
 func Dir(root, server string) string {
 	sum := sha256.Sum256([]byte(strings.TrimRight(server, "/")))
 	return filepath.Join(root, "offline", hex.EncodeToString(sum[:8]))
@@ -202,19 +225,40 @@ func (s *Store) chapterDir(manga, chapter int) string {
 
 func pageName(n int) string { return fmt.Sprintf("%04d", n) }
 
+// writeFileAtomic 先写唯一临时名再改名：同一路径的两次写不会互相覆盖临时文件，
+// 进程死在写的中途也只留下临时文件，正式文件要么是旧的整份、要么是新的整份。
+func writeFileAtomic(path string, b []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, filepath.Base(path)+tmpMark+"*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
 func writeJSON(path string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return writeFileAtomic(path, b)
 }
 
 func (s *Store) saveManga(m *Manga) error {
@@ -323,7 +367,8 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 	if err := os.MkdirAll(s.mangaDir(manga), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(s.mangaDir(manga), "cover"), data, 0o644); err != nil {
+	// 先写临时文件再改名：死在写封面的中途不会留下半个文件，HasCover 与 Cover 也就不会读到解不出的图
+	if err := writeFileAtomic(filepath.Join(s.mangaDir(manga), "cover"), data); err != nil {
 		return err
 	}
 	m.Cover = true
@@ -427,6 +472,8 @@ type Writer struct {
 	bytes          int64
 }
 
+// Begin 为这次写入开一个独占的临时目录：同一话可以有多个 Writer 同时写，
+// 谁 Commit 谁生效，谁的页也不会被另一个删掉（旧实现共用 c<id>.tmp，后开始的会清掉先写的）。
 // 调用前须已通过 PutManga 将该作品和章节记入清单。
 func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 	s.mu.Lock()
@@ -435,14 +482,16 @@ func (s *Store) Begin(manga, chapter int) (*Writer, error) {
 	if c == nil || m.ID != manga {
 		return nil, ErrChapterNotListed
 	}
-	w := &Writer{s: s, manga: manga, chapter: chapter, tmp: s.chapterDir(manga, chapter) + ".tmp"}
-	if err := os.RemoveAll(w.tmp); err != nil {
+	base := s.chapterDir(manga, chapter)
+	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(w.tmp, 0o755); err != nil {
+	tmp, err := os.MkdirTemp(filepath.Dir(base), filepath.Base(base)+tmpMark+"*")
+	if err != nil {
 		return nil, err
 	}
-	return w, nil
+	markTmp(tmp, true)
+	return &Writer{s: s, manga: manga, chapter: chapter, tmp: tmp}, nil
 }
 
 func (w *Writer) Add(data []byte) error {
@@ -457,7 +506,10 @@ func (w *Writer) Add(data []byte) error {
 	return nil
 }
 
-func (w *Writer) Abort() { os.RemoveAll(w.tmp) }
+func (w *Writer) Abort() {
+	markTmp(w.tmp, false)
+	os.RemoveAll(w.tmp)
+}
 
 // now 为本机时间（秒）。
 func (w *Writer) Commit(now int64) error {
@@ -474,18 +526,39 @@ func (w *Writer) Commit(now int64) error {
 		return ErrChapterNotListed
 	}
 	final := s.chapterDir(w.manga, w.chapter)
-	if err := os.RemoveAll(final); err != nil {
+	if err := publishDir(w.tmp, final); err != nil {
 		return err
 	}
-	if err := os.Rename(w.tmp, final); err != nil {
-		return err
-	}
+	markTmp(w.tmp, false)
 	c.Pages, c.Bytes, c.SavedAt, c.DoneAt = w.pages, w.bytes, now, 0
 	if c.Read {
 		c.DoneAt = now
 	}
 	s.saved[c.ID] = w.manga
 	return s.saveManga(m)
+}
+
+// publishDir 把写好的临时目录换成正式目录。同盘上先把旧的挪开再改名，
+// 不用 RemoveAll 先删：删到一半失败会连旧副本一起丢。
+func publishDir(tmp, final string) error {
+	old := ""
+	if _, err := os.Stat(final); err == nil {
+		old = fmt.Sprintf("%s%s%d", final, trashMark, time.Now().UnixNano())
+		if err := os.Rename(final, old); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(tmp, final); err != nil {
+		if old != "" {
+			// 换不上去就把旧的换回来，别留下「有目录没内容」的空壳
+			_ = os.Rename(old, final)
+		}
+		return err
+	}
+	if old != "" {
+		removeTrash([]string{old})
+	}
+	return nil
 }
 
 func (s *Store) Delete(chapters ...int) error {
@@ -499,7 +572,11 @@ func (s *Store) Delete(chapters ...int) error {
 // 删一话几百页要几十毫秒，界面线程也会来拿锁记进度：锁里只把目录改名成回收名并移出清单，
 // 真正删文件在放锁后（removeTrash）。改名后清单立刻不再列它，不会出现列着却缺页的话；
 // 删文件失败照样报给调用方；留下的回收目录和删到一半退出留下的一样，下次 Open 时再清。
-const trashMark = ".del"
+const (
+	trashMark = ".del"
+	// tmpMark 标出写入中的临时目录与临时文件：退出时留下的这些一定是残次品，Open 时清掉
+	tmpMark = ".tmp-"
+)
 
 func (s *Store) trash(dir string, trash *[]string) error {
 	to := fmt.Sprintf("%s%s%d", dir, trashMark, time.Now().UnixNano())
@@ -526,29 +603,76 @@ func removeTrash(dirs []string) error {
 }
 
 // 保存位置是用户选的，可能带 [ ] 这类通配符，只按目录项名字匹配，不拿路径拼 Glob。
+// 顺带清掉写入中留下的临时目录与临时文件（c<id>.tmp-xxxx、manga.json.tmp-xxxx）：
+// 它们要么是上次写到一半退出，要么是 Commit/rename 失败后的残骸，正式副本不依赖它们。
+//
+// 只认本包自己写出的形态：<前缀><标记><数字尾巴>，尾巴只由数字组成。用户自己放进离线目录的
+// 文件、目录名里恰好带 .tmp- / .del 的也不能动，所以不按「名字含标记」泛匹配。
 func sweepTrash(dir string) {
+	// markedName 判断名字是不是 <前缀><id><标记><数字>：标记后面是回收 / 临时名的纳秒时间戳。
+	// 清单的临时文件没有 id，标记紧跟在 manga.json 后面，所以前缀写成空串时也认
+	markedName := func(name, prefix, mark string) bool {
+		rest, ok := strings.CutPrefix(name, prefix)
+		if !ok {
+			return false
+		}
+		id, tail, ok := strings.Cut(rest, mark)
+		return ok && ((id == "" && prefix != "") || isDigits(id)) && isDigits(tail)
+	}
+	// mDir 判断名字是不是本包的 m<id> 目录：只有它里面的 c<id> 残骸才归这里管
+	mDir := func(name string) bool {
+		return len(name) > 1 && name[0] == 'm' && isDigits(name[1:])
+	}
 	var found []string
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
+			// 根目录下只有清单的临时文件，不会和 m<id> 目录重名
+			if markedName(e.Name(), mangaFile, tmpMark) {
+				found = append(found, path)
+			}
 			continue
 		}
-		path := filepath.Join(dir, e.Name())
-		if strings.Contains(e.Name(), trashMark) {
+		switch {
+		// 回收名整片可删；临时目录本进程还在写的时候不能动，否则另一个 Store 的 Commit 会找不到源目录
+		case markedName(e.Name(), "m", trashMark):
 			found = append(found, path)
 			continue
+		case markedName(e.Name(), "m", tmpMark):
+			if !liveTmp(path) {
+				found = append(found, path)
+			}
+			continue
+		case markedName(e.Name(), "c", trashMark), markedName(e.Name(), "c", tmpMark):
+			// c<id> 目录只可能长在 m<id> 里面，根目录下的同名目录不是本包的
+			continue
 		}
-		if !strings.HasPrefix(e.Name(), "m") {
+		if !mDir(e.Name()) {
 			continue
 		}
 		inner, _ := os.ReadDir(path)
 		for _, c := range inner {
-			if c.IsDir() && strings.Contains(c.Name(), trashMark) {
-				found = append(found, filepath.Join(path, c.Name()))
+			cp := filepath.Join(path, c.Name())
+			// 正在写的临时目录登记的是它自己，下面这两个名字都可能是它
+			if (markedName(c.Name(), "c", trashMark) || markedName(c.Name(), "c", tmpMark)) && !liveTmp(cp) {
+				found = append(found, cp)
 			}
 		}
 	}
 	removeTrash(found)
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Store) delete(chapters []int, trash *[]string) error {
@@ -676,19 +800,16 @@ func (s *Store) trim(limit int64, keep int, trash *[]string) bool {
 	return true
 }
 
-// before 为时间戳（秒），返回删除的章节数。
-func (s *Store) Expire(before int64) int {
+// before 为时间戳（秒），返回删除的章节数与删除时的错误：没删掉不能当作「没有过期章节」。
+func (s *Store) Expire(before int64) (int, error) {
 	var trash []string
 	s.mu.Lock()
-	n := s.expire(before, &trash)
+	n, err := s.expire(before, &trash)
 	s.mu.Unlock()
-	if removeTrash(trash) != nil {
-		return 0
-	}
-	return n
+	return n, errors.Join(err, removeTrash(trash))
 }
 
-func (s *Store) expire(before int64, trash *[]string) int {
+func (s *Store) expire(before int64, trash *[]string) (int, error) {
 	var ids []int
 	for _, m := range s.idx.Mangas {
 		for _, c := range m.Chapters {
@@ -697,10 +818,13 @@ func (s *Store) expire(before int64, trash *[]string) int {
 			}
 		}
 	}
-	if len(ids) == 0 || s.delete(ids, trash) != nil {
-		return 0
+	if len(ids) == 0 {
+		return 0, nil
 	}
-	return len(ids)
+	if err := s.delete(ids, trash); err != nil {
+		return 0, err
+	}
+	return len(ids), nil
 }
 
 // MoveRoot 将 offline 目录迁至 to（跨卷时回退为复制后删除），目标已有内容时拒绝覆盖。

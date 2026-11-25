@@ -15779,6 +15779,18 @@ func (msgs Messages) SettingsOfflineMoveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineMoveFailed", map[string]any{"detail": detail})
 }
 
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// in the language the app shows.
+func SettingsOfflineMoveOpenedFailed(detail string) string {
+	return In(i18n.Locale()).SettingsOfflineMoveOpenedFailed(detail)
+}
+
+// SettingsOfflineMoveOpenedFailed says "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineMoveOpenedFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineMoveOpenedFailed", map[string]any{"detail": detail})
+}
+
 // SettingsOfflineNoDirectory says "找不到可存放离线副本的位置，离线阅读不可用"
 // in the language the app shows.
 func SettingsOfflineNoDirectory() string { return In(i18n.Locale()).SettingsOfflineNoDirectory() }
