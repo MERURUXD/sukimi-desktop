@@ -285,7 +285,6 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 	if h.a.reader.pop != popNone || h.tt.HasText("第 3 话 · 未读") {
 		t.Error("换话后菜单没关")
 	}
-	time.Sleep(5 * progressDelay)
 	h.until("写完", func() bool { return !h.a.progress().Pending() })
 	if c := h.fake.ChapterState(apitest.ChapterID(1, 2)); c.LastPage != 2 {
 		t.Errorf("从菜单换过去把第 2 话的进度改成了第 %d 页", c.LastPage+1)
@@ -293,6 +292,7 @@ func TestChapterMenuResumesHalfReadChapter(t *testing.T) {
 }
 
 func TestReaderPopoversCloseFirst(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click(zh.ReaderChapters())
 	h.until("换话菜单", func() bool { return h.tt.HasText("第 1 话 · 在读") })
@@ -401,6 +401,7 @@ func TestStripLoadsAheadWithinTallPage(t *testing.T) {
 
 // 验证弹层展开且指针悬停在锚点按钮上时，Tooltip 不会把弹层顶掉（mygo 限制）。
 func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Move(600, 300)
@@ -416,5 +417,25 @@ func TestChapterMenuStaysWhilePointerRests(t *testing.T) {
 	d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
 	if d(in.R, out.R)+d(in.G, out.G)+d(in.B, out.B) < 9 {
 		t.Errorf("换话菜单在排版里却没画出来：菜单处 %v，底色 %v", in, out)
+	}
+}
+
+// 阅读器只留窗口附近的页，窗口外的位图与原图字节都放掉。
+func TestReaderWindowReleasesImagesOutsideWindow(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.until("第一页", func() bool { r := h.a.reader; return len(r.pages) > 0 && r.pages[0].image != nil })
+	r := h.a.reader
+	lo, hi := r.window()
+	held := 0
+	for i, p := range r.pages {
+		if p.image != nil {
+			held++
+		}
+		if (i < lo || i > hi) && (p.image != nil || len(p.data) > 0) {
+			t.Fatalf("窗口外的第 %d 页还留着位图或原图字节", i)
+		}
+	}
+	if held == 0 || held > hi-lo+1 {
+		t.Fatalf("窗口里留着 %d 页位图（窗口 %d..%d）", held, lo, hi)
 	}
 }

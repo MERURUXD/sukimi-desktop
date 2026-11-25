@@ -279,8 +279,12 @@ func (a *app) leaveChapter(from, to int) {
 }
 
 func (a *app) markChapters(d *detail, idx []int, read bool) {
+	// 章节快照可能比界面请求的编号短
 	var ids []int
 	for _, i := range idx {
+		if i < 0 || i >= len(d.chapters) {
+			continue
+		}
 		if d.chapters[i].read != read || !read && d.chapters[i].lastPage > 0 {
 			ids = append(ids, d.chapters[i].id)
 		}
