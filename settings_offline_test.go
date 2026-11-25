@@ -58,4 +58,20 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if a.off != nil {
 		t.Error("新位置打不开时要当作没有本机副本，否则「存到本机」还会用到空的 store")
 	}
+
+	// 照提示改回原位置、这次打得开：本机副本要接回来，不等重连
+	openOffline = offline.Open
+	a.shell.openFile = func(mygo.OpenDialogOptions) ([]string, error) { return []string{from}, nil }
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case apply := <-post:
+		apply()
+	case <-time.After(5 * time.Second):
+		t.Fatal("等不到改回原位置的结果")
+	}
+	if a.off == nil || a.off.store == nil {
+		t.Fatal("改回能打开的位置后本机副本没接回来")
+	}
 }
