@@ -53,6 +53,7 @@ func TestTrackPanelGuessThenBindAndScore(t *testing.T) {
 }
 
 func TestTrackPanelRejectGuessShowsManualSearch(t *testing.T) {
+	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
 	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingWrongTitle()) })
 	h.click(zh.TrackingWrongTitle())
@@ -69,6 +70,7 @@ func TestTrackPanelRejectGuessShowsManualSearch(t *testing.T) {
 }
 
 func TestTrackPanelAllTrackersSearchAndBindOther(t *testing.T) {
+	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
 	h.until("其他网站", func() bool { return h.tt.HasText(zh.TrackingAlsoOn("AniList、MyAnimeList")) })
 	h.fake.SetTrackSearch(2, "虚构作品 1", []apitest.TrackSearch{{ID: 21, RemoteID: "21", Title: "Kakuu Sakuhin", TotalChapters: 3}})
@@ -84,6 +86,7 @@ func TestTrackPanelAllTrackersSearchAndBindOther(t *testing.T) {
 }
 
 func TestTrackPanelEditAndUnbind(t *testing.T) {
+	heavyTest(t)
 	h := trackPanelHarness(t, fakeTrackers)
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 1, TotalChapters: 3}})
 	h.a.loadMangaTracks(1)

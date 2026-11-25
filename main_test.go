@@ -471,6 +471,7 @@ func TestSidebarSwitchesSections(t *testing.T) {
 }
 
 func TestSettingsBackKeys(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
@@ -606,6 +607,7 @@ func TestDetailContinuesWhereLeftOff(t *testing.T) {
 }
 
 func TestSettingsAreSaved(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	var got []string
 	h.a.setAppearance = func(s mygo.ThemeSource) { got = append(got, string(s)) }

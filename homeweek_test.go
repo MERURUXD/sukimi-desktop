@@ -326,6 +326,7 @@ func TestHomeWeekTrayGoTo(t *testing.T) {
 }
 
 func TestHomeWeekTrayTileOpensDetailAndReturns(t *testing.T) {
+	heavyTest(t)
 	h := weekHarness(t, 1280, 1400)
 	h.connect()
 	h.until("这一周", func() bool {

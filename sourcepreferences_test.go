@@ -426,7 +426,7 @@ func TestSourcePreferencesSourceSwitchDiscardsOldLoad(t *testing.T) {
 	title := current.title
 	finish()
 	extensionStoreQueued(h)
-	h.until("旧图源结果丢弃", func() bool { return true })
+	h.drain("旧图源结果丢弃", func() bool { return true })
 	if h.a.sourcePrefs != current || current.sourceID != "2" || current.title != title {
 		t.Fatal("旧查询覆盖了新图源")
 	}

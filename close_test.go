@@ -106,6 +106,7 @@ func TestQuitWaitsForWriteInFlight(t *testing.T) {
 }
 
 func TestQuitGivesUpAfterTimeout(t *testing.T) {
+	heavyTest(t)
 	setQuitWait(t, 50*time.Millisecond)
 	h, f := turnedPage(t, "quit")
 	h.fake.SetWriteDelay(500 * time.Millisecond)
@@ -123,6 +124,7 @@ func TestQuitGivesUpAfterTimeout(t *testing.T) {
 }
 
 func TestLateTimeoutDoesNotQuitAgain(t *testing.T) {
+	heavyTest(t)
 	setQuitWait(t, 300*time.Millisecond)
 	h, f := turnedPage(t, "quit")
 	if h.a.allowClose() {
@@ -130,7 +132,7 @@ func TestLateTimeoutDoesNotQuitAgain(t *testing.T) {
 	}
 	h.until("写完后退出", func() bool { return f.quits > 0 })
 	time.Sleep(2 * quitWait)
-	h.until("计时器到点", func() bool { return true })
+	h.drain("计时器到点", func() bool { return true })
 	if f.quits != 1 {
 		t.Errorf("退出调了 %d 次", f.quits)
 	}

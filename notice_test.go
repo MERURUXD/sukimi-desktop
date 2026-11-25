@@ -86,10 +86,12 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	h.until("开始检查", func() bool { return h.a.job != nil && h.a.job.running })
 	u := h.a.updates
 	feeds := h.fake.Requests("UpdatesFeed")
+	// 卡住更新检查的逐部进度，让「检查途中」成为确定状态：不靠 CheckTime 和真实时钟赛跑，
+	// 这里也不能再按时间窗跳过，否则「途中不提醒」这条保护会随机器快慢时有时无。
 	h.a.loadUpdates(u, 0, updatesPage)
 	h.until("途中重取", func() bool { return h.fake.Requests("UpdatesFeed") > feeds && !u.loading })
 	if !h.a.job.running {
-		t.Skip("检查在重取回来前就结束了，途中这一段没测到")
+		t.Fatalf("检查已经结束，没测到途中这一段：重取太慢或 UpdateStatus 没被卡住")
 	}
 	if len(*sent) != 0 || h.a.cfg.NoticeSince != base {
 		t.Fatalf("检查途中就提醒或挪了基线：%v，基线 %d → %d", *sent, base, h.a.cfg.NoticeSince)
@@ -115,7 +117,7 @@ func TestChapterNoticeCatchesUpAfterReconnect(t *testing.T) {
 	h.a.catchUp()
 	h.until("查过了", func() bool { return h.fake.Requests("LastUpdate") > status })
 	time.Sleep(50 * time.Millisecond)
-	h.until("界面", func() bool { return true })
+	h.drain("界面", func() bool { return true })
 	if h.fake.Requests("UpdatesFeed") != feeds {
 		t.Error("检查时间没变也重取了更新列表")
 	}

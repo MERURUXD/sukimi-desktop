@@ -96,6 +96,7 @@ func TestSessionResetClearsToasts(t *testing.T) {
 
 // 阅读器开着时下载命令结束，进度提示也要换成结果。
 func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })

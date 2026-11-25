@@ -51,6 +51,7 @@ func sameRow(door, line ui.Rect) bool {
 }
 
 func TestReaderExpandsFromTheClickedRow(t *testing.T) {
+	heavyTest(t)
 	h := motionHarness(t)
 	row, ok := h.tt.Access(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	if !ok {
@@ -140,6 +141,7 @@ func TestReaderMotionOffWithReducedMotion(t *testing.T) {
 }
 
 func TestReaderMotionWithoutEntry(t *testing.T) {
+	heavyTest(t)
 	h := motionHarness(t)
 	h.a.openChapter(h.a.detail, 0, "")
 	m := h.expanding()

@@ -68,6 +68,7 @@ func halfColorIs(a, b color.RGBA) bool {
 }
 
 func TestSplitWidePageFollowsReadingOrder(t *testing.T) {
+	heavyTest(t)
 	for _, dir := range []string{"rtl", "ltr"} {
 		t.Run(dir, func(t *testing.T) {
 			h := newHarness(t, "NONE", nil, "")

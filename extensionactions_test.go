@@ -245,6 +245,7 @@ func TestExtensionUpgradeFailureRefreshesPartialChanges(t *testing.T) {
 }
 
 func TestExtensionNullPayloadAndRefreshFailure(t *testing.T) {
+	heavyTest(t)
 	for _, failure := range []string{"空结果", "扩展刷新", "图源刷新", "未完成"} {
 		t.Run(failure, func(t *testing.T) {
 			h := extensionHarness(t)
@@ -297,7 +298,7 @@ func TestExtensionSessionChangeDropsResult(t *testing.T) {
 	h.mu.Unlock()
 	h.a.resetSession()
 	h.a.browse = &browse{tab: 1, actionText: "新会话"}
-	h.until("处理旧回调", func() bool { return true })
+	h.drain("处理旧回调", func() bool { return true })
 	if h.a.browse.actionText != "新会话" || len(h.a.browse.exts) != 0 || old.extAction == "" {
 		t.Fatal("旧会话结果没有被丢弃")
 	}

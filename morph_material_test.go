@@ -571,6 +571,7 @@ func BenchmarkMorphMaskCPU(b *testing.B) {
 
 // 替代已清理的 TestMygoDropOnlyOutsidePanel：验证标准玻璃（含 CPU 回退与着色器路径）重叠时不叠第二层玻璃，伸出部分正常绘制。
 func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
+	heavyTest(t)
 	saved := glassShaderOnCPU
 	setGlassStyle(glassMygo)
 	t.Cleanup(func() {
