@@ -3817,11 +3817,11 @@ func (msgs Messages) ErrorAuthResponse() string {
 	return Catalog.Format(msgs.locale, "errorAuthResponse", nil)
 }
 
-// ErrorNoToken says "未保存登录令牌"
+// ErrorNoToken says "未保存登录令牌，请重新登录"
 // in the language the app shows.
 func ErrorNoToken() string { return In(i18n.Locale()).ErrorNoToken() }
 
-// ErrorNoToken says "未保存登录令牌"
+// ErrorNoToken says "未保存登录令牌，请重新登录"
 // in the language of msgs.
 func (msgs Messages) ErrorNoToken() string {
 	return Catalog.Format(msgs.locale, "errorNoToken", nil)

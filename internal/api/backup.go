@@ -420,6 +420,10 @@ func (b *BackupClient) CreateBackup(ctx context.Context, flags *BackupFlags) (Ba
 		Variables: map[string]any{"input": input},
 	}, &data, epoch)
 	if err != nil || data.CreateBackup == nil || data.CreateBackup.URL == nil || *data.CreateBackup.URL == "" {
+		// 会话级失败（要重新登录、状态码）原样上抛，归成「请求失败」界面就说不清了
+		if err != nil && !errors.Is(err, ErrBackupRequestFailed) {
+			return BackupArtifact{}, err
+		}
 		if backupBoundaryError(err) {
 			return BackupArtifact{}, err
 		}
