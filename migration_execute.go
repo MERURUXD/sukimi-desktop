@@ -281,15 +281,34 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		progress(locales.Messages.MigrationCopyTracking)
 		tracks, err := readMigrationTracks(ctx, s, pair)
 		if err != nil {
+			// 读不到追踪关联就跳过，旧书上的关联原样保留
 			out.warnings = append(out.warnings, locales.Messages.MigrationTrackingSkipped)
+			out.attempted = true
 		}
 		for _, record := range tracks.copy {
 			if ctx.Err() != nil {
 				out.err = ctx.Err()
 				return
 			}
-			t, _ := usableTracker(tracks.trackers, record.TrackerId)
+			// 追踪网站退出登录或已卸载：不能带着 trackerID 0 去发绑定
+			t, notice := usableTracker(tracks.trackers, record.TrackerId)
+			if notice != nil {
+				name := t.Name
+				if name == "" {
+					name = errorDetail(locales.In(""), notice)
+				}
+				out.warnings = append(out.warnings, func(msg locales.Messages) string {
+					return msg.MigrationTrackCopyFailed(name)
+				})
+				continue
+			}
 			cmd := trackCommand{kind: trackBind, trackerID: t.Id, remoteID: record.RemoteId, keywords: []string{record.Title}}
+			// 目标作品上已有同一条目的关联，再绑会被当成失败
+			if slices.ContainsFunc(tracks.existing, func(e api.TrackRecordFields) bool {
+				return e.TrackerId == t.Id && e.RemoteId == record.RemoteId
+			}) {
+				continue
+			}
 			if t.SupportsPrivateTracking {
 				cmd.private = &record.Private
 			}
