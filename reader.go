@@ -135,6 +135,9 @@ func (a *app) newReader(d *detail) *reader {
 // 取得页面列表前保持在详情页；from 为入场动画锚点键（空则无展开动画）。
 func (a *app) openChapter(d *detail, i int, from string) {
 	m := a.messages()
+	if i < 0 || i >= len(d.chapters) {
+		return
+	}
 	if a.libraryWriting {
 		a.say(m.ReaderLibraryUpdating())
 		return
@@ -174,6 +177,10 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			a.busy = false
 			if err != nil {
 				a.fail(readerLoadMessage(m, err))
+				return
+			}
+			// 取页期间章节列表可能被刷新得更短
+			if i >= len(d.chapters) {
 				return
 			}
 			if w := &a.metaWrites; w.clears != clears {

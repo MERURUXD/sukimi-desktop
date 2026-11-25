@@ -97,10 +97,8 @@ func TestOpeningReadChapterWritesNothingUntilTurned(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText("1 / 3") })
-	time.Sleep(5 * progressDelay)
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
-	time.Sleep(5 * progressDelay)
 	h.until("处理完", func() bool { return !h.a.progress().Pending() })
 	if s := h.saves(); len(s) != 0 {
 		t.Errorf("没翻页也写了进度：%q", s)
@@ -213,7 +211,6 @@ func TestJumpingToChapterKeepsItsProgress(t *testing.T) {
 	h.read(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
 	h.click(zh.ReaderNextChapter())
 	h.until("从上次那页接着看", func() bool { return h.tt.HasText("虚构作品 1 · 第 2 话") && h.tt.HasText("3 / 5") })
-	time.Sleep(5 * progressDelay)
 	h.until("写完", func() bool { return !h.a.progress().Pending() })
 	if c := h.fake.ChapterState(apitest.ChapterID(1, 2)); c.LastPage != 2 {
 		t.Errorf("跳过去把第 2 话的进度改成了第 %d 页", c.LastPage+1)
@@ -225,7 +222,6 @@ func TestTurningBackIntoPreviousChapterDoesNotMarkItRead(t *testing.T) {
 	h.read("第 2 话")
 	h.tt.Key(0, ui.KeyPageUp)
 	h.until("退到第 1 话末页", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
-	time.Sleep(5 * progressDelay)
 	h.until("写完", func() bool { return !h.a.progress().Pending() })
 	if h.fake.ChapterState(apitest.ChapterID(6, 1)).Read {
 		t.Error("只是往回翻到上一话的末页，就把上一话标成了已读")
@@ -238,7 +234,6 @@ func TestStripOpensAtSavedPageWithoutWriting(t *testing.T) {
 	h.a.cfg.Reading = "strip"
 	h.read(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
 	h.until("停在第 3 页", func() bool { return h.tt.HasText("3 / 5") })
-	time.Sleep(5 * progressDelay)
 	h.tt.Frame()
 	h.until("写完", func() bool { return !h.a.progress().Pending() })
 	if s := h.saves(); len(s) != 0 {
@@ -274,7 +269,6 @@ func TestPeekingBackDoesNotMarkPreviousRead(t *testing.T) {
 	h.until("退到第 1 话末页", func() bool { return h.tt.HasText("虚构作品 6 · 第 1 话") && h.tt.HasText("3 / 3") })
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("回到第 2 话", func() bool { return h.tt.HasText("虚构作品 6 · 第 2 话") && h.tt.HasText("1 / 3") })
-	time.Sleep(5 * progressDelay)
 	h.until("写完", func() bool { return !h.a.progress().Pending() })
 	if h.fake.ChapterState(apitest.ChapterID(6, 1)).Read {
 		t.Error("往回看了一眼上一话又翻回来，就把上一话标成了已读")
@@ -292,7 +286,6 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	h.tt.Key(0, ui.KeyPageDown)
 	h.tt.Key(0, ui.KeyPageDown)
 	h.until("接上第 2 话", func() bool { return len(h.a.reader.pages) == 12 })
-	time.Sleep(5 * progressDelay)
 	h.until("写完", func() bool { return !h.a.progress().Pending() })
 	n := 0
 	for _, s := range h.saves() {
@@ -303,4 +296,21 @@ func TestSameProgressWrittenOnce(t *testing.T) {
 	if n != 1 {
 		t.Errorf("第 4 页的进度写了 %d 次：%q", n, h.saves())
 	}
+}
+
+// 详情的章节快照比界面请求的编号短时丢掉越界的，不能 panic。
+func TestMarkChaptersIgnoresStaleIndex(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	d := h.a.openDetail(h.a.mangas[0])
+	h.until("详情载入", func() bool { return !d.loading })
+	if len(d.chapters) != 2 {
+		t.Fatalf("假数据应有 2 话，实际 %d", len(d.chapters))
+	}
+	d.chapters = d.chapters[:1] // 快照比界面请求的编号短
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("陈旧的详情索引没有防护，界面线程 panic：%v", r)
+		}
+	}()
+	h.a.markChapters(d, []int{0, 1}, true)
 }
