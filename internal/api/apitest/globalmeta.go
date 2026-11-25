@@ -23,8 +23,28 @@ func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) 
 			}
 		}
 		response = map[string]any{"metas": map[string]any{"nodes": nodes}}
+	case "GlobalMetasByKeys":
+		raw, ok := vars["keys"].([]any)
+		if !ok {
+			return "!元数据键列表无效（测试）", true
+		}
+		nodes := []migrationMeta{}
+		keys := make([]string, 0, len(raw))
+		for _, item := range raw {
+			key, ok := item.(string)
+			if !ok {
+				return "!元数据键列表无效（测试）", true
+			}
+			keys = append(keys, key)
+			if value, exists := f.globalMetas[key]; exists {
+				nodes = append(nodes, migrationMeta{Key: key, Value: value})
+			}
+		}
+		// 调用方已持有 f.mu，这里直接记下，供 LastMetaKeys 断言读了哪些键
+		f.metaKeys = keys
+		response = map[string]any{"metas": map[string]any{"nodes": nodes}}
 	case "SetGlobalMeta":
-		if f.failWrites {
+		if f.writeFailsLocked("SetGlobalMeta") {
 			return "!元数据写入失败（测试）", true
 		}
 		key, keyOK := vars["key"].(string)
@@ -39,7 +59,7 @@ func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) 
 		f.metaWrites++
 		response = map[string]any{"setGlobalMeta": map[string]any{"meta": migrationMeta{Key: key, Value: value}}}
 	case "SetGlobalMetas":
-		if f.failWrites {
+		if f.writeFailsLocked("SetGlobalMetas") {
 			return "!元数据写入失败（测试）", true
 		}
 		raw, ok := vars["metas"].([]any)
@@ -66,7 +86,7 @@ func (f *Server) serveGlobalMeta(op string, vars map[string]any) (string, bool) 
 		f.metaWrites++
 		response = map[string]any{"setGlobalMetas": map[string]any{"metas": written}}
 	case "DeleteGlobalMetas":
-		if f.failWrites {
+		if f.writeFailsLocked("DeleteGlobalMetas") {
 			return "!元数据删除失败（测试）", true
 		}
 		keys, ok := vars["keys"].([]any)

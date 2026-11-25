@@ -131,6 +131,24 @@ func TestTagManagerRenameMergeDelete(t *testing.T) {
 	})
 }
 
+// 写入部分失败时只重读失败那一批的键。三处改动互为兜底，界面上的最终值看不出差别，
+// 只能看重读请求实际带了哪些键：删除 B 失败、写 A 成功时，A 的键一旦被重读就会把
+// 本机确认的新值盖回服务端的旧值。
+func TestTagSavePartialFailureRereadsOnlyFailedKeys(t *testing.T) {
+	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
+	h.fake.SetFailOperation("DeleteGlobalMetas", true)
+	h.a.saveTags(map[int]string{
+		1: `{"add":["甲","乙"]}`, // 写：成功
+		2: ``,                  // 删：失败
+	})
+	h.until("失败后重读", func() bool {
+		return !h.a.tagBusy && len(h.a.tagQueue) == 0 && h.fake.Requests("GlobalMetasByKeys") > 0
+	})
+	if got := h.fake.LastMetaKeys(); !slices.Equal(got, []string{tagsKey(2)}) {
+		t.Fatalf("重读的键应只有失败的那一批 %v，实际 %v", []string{tagsKey(2)}, got)
+	}
+}
+
 func TestTagSaveFailureRollsBack(t *testing.T) {
 	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
 	h.fake.SetFailWrites(true)
@@ -192,4 +210,56 @@ func TestTagsIndexLaterStrays(t *testing.T) {
 	if got := visibleIDs(h); len(got) != 0 {
 		t.Fatalf("排除热血还留着 %v", got)
 	}
+}
+
+// 同一次保存里写成功、删失败：写成功的那部不被连带退回，删失败的那部重读回服务端的值。
+func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	d := h.a.openDetail(h.a.mangas[0])
+	h.until("详情载入", func() bool { return !d.loading })
+	if !h.a.marksReady(marks.Tags) {
+		t.Skip("标签标记没载入")
+	}
+
+	const user = 1
+	// openDetail 打开的是书库第一部，其 id 要用 d.m.id；另一部取书库里 id 不同的那部
+	first := d.m.id
+	second := first
+	for _, m := range h.a.mangas {
+		if m.id != first {
+			second = m.id
+			break
+		}
+	}
+	if second == first {
+		t.Skip("书库里只有一部作品，构造不出两部")
+	}
+
+	firstKey := marks.Key(marks.Tags, user, first)
+	secondKey := marks.Key(marks.Tags, user, second)
+	// 两部作品在服务端原本各有标签
+	h.fake.SetGlobalMeta(firstKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原甲"}}))
+	h.fake.SetGlobalMeta(secondKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原乙"}}))
+	h.a.loadMarks(marks.Tags)
+	h.until("标签重读", func() bool { return !h.a.marks.loads[marks.Tags].busy })
+
+	// 只让删除失败，写入照常成功
+	h.fake.SetFailOperation("DeleteGlobalMetas", true)
+
+	// 一次调用：把作品 1 的标签改成「新甲」，把作品 2 的标签删掉（空串表示删）
+	h.a.saveTags(map[int]string{
+		first:  marks.SerializeTags(marks.TagEdit{Add: []string{"新甲"}}),
+		second: "",
+	})
+	h.until("写入结束", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
+	h.fake.SetFailOperation("DeleteGlobalMetas", false)
+
+	// 写入成功的那半：界面不该被另一批的失败连带退回旧值
+	if got := h.a.tagEdit(first).Add; !slices.Contains(got, "新甲") {
+		t.Fatalf("写入成功的那半被另一批失败连带撤掉了：%v", got)
+	}
+	// 删除失败的那半：应被重读纠正回服务端的「原乙」
+	h.until("失败键重读纠正", func() bool {
+		return slices.Contains(h.a.tagEdit(second).Add, "原乙")
+	})
 }

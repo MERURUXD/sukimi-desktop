@@ -6,6 +6,13 @@ query GlobalMetas($prefix: String!) {
   }
 }
 
+# 按准确键名读回：批量写入只有一部分失败时，只重读失败的那几个键。
+query GlobalMetasByKeys($keys: [String!]!) {
+  metas(filter: { key: { in: $keys } }) {
+    nodes { key value }
+  }
+}
+
 mutation SetGlobalMeta($key: String!, $value: String!) {
   setGlobalMeta(input: { meta: { key: $key, value: $value } }) {
     meta { key value }

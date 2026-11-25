@@ -45,7 +45,8 @@ type Server struct {
 	PageWidth, PageHeight   int
 	Delay                   time.Duration
 	BadPages                map[int]bool
-	// 返回 nil 时回退自动生成；page 从 0 起
+	// 返回 nil 时回退自动生成；page 从 0 起。
+	// 图片请求不持有 f.mu（见 serveImage），这两个回调与 Extra、Describe 一样由测试在这些字段不再被写之后设置。
 	CoverImage func(manga int) []byte
 	PageImage  func(chapter, page int) []byte
 	// 与 SetManga 不同，Describe 不会把作品记入已知列表（不会计入分类数量）
@@ -55,6 +56,9 @@ type Server struct {
 	moreDelay  time.Duration
 	pagesDelay time.Duration
 	failWrites bool
+	// failOps 按操作名单独失败，用来构造「一部分请求成功、另一部分失败」的部分成功场景；
+	// 键为 GraphQL 操作名（如 "DeleteGlobalMetas"）。failWrites 仍是所有写操作的统一开关。
+	failOps map[string]bool
 
 	// Now 为零值时使用 time.Now()
 	Now time.Time
@@ -95,6 +99,7 @@ type Server struct {
 	mangaMetas         map[int]map[string]string
 	metaClears         int
 	metaWrites         int
+	metaKeys           []string // 最后一次 GlobalMetasByKeys 的键列表
 	downloadSettings   *downloadSettingsState
 	// Extra 处理未内置的操作，返回值以「!」开头表示错误；调用时持有 f.mu
 	Extra         func(op string, vars map[string]any) (string, bool)
@@ -188,6 +193,21 @@ func (f *Server) SetFailWrites(fail bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failWrites = fail
+}
+
+// SetFailOperation 让指定操作失败、其余照常，用来测部分成功：例如让写入成功而删除失败。
+func (f *Server) SetFailOperation(op string, fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failOps == nil {
+		f.failOps = map[string]bool{}
+	}
+	f.failOps[op] = fail
+}
+
+// writeFailsLocked 判断一次写操作是否该失败；调用方须已持有 f.mu。
+func (f *Server) writeFailsLocked(op string) bool {
+	return f.failWrites || f.failOps[op]
 }
 
 func (f *Server) responseDelay(operation string, offset float64) time.Duration {
@@ -501,6 +521,13 @@ func (f *Server) Requests(op string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.ops[op]
+}
+
+// LastMetaKeys 返回最后一次 GlobalMetasByKeys 请求带的键：只重读失败那一批时用它断言读了哪些。
+func (f *Server) LastMetaKeys() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.metaKeys)
 }
 
 func (f *Server) ImageRequests() int {

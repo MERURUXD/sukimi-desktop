@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"log"
 	"regexp"
 	"slices"
 	"strings"
@@ -273,6 +274,60 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 				a.marksChanged(feature, false)
 			}
 			done(err)
+		}
+	})
+}
+
+// rereadMarkKeys 只重读给定键（不整段重读）：写入部分失败时用它纠正失败的那一批，
+// 已经落地的键不会因为重读被服务端的旧值盖回去。读成功就按它在本地覆盖。
+func (a *app) rereadMarkKeys(feature string, keys []string) {
+	m := &a.marks
+	if m.user == nil || len(keys) == 0 {
+		return
+	}
+	sent := m.seq
+	s, ctx := a.session, a.sessionCtx
+	a.later(func() func() {
+		r, err := api.GlobalMetasByKeys(ctx, s, keys)
+		if err == nil && (r == nil || r.Metas.Nodes == nil) {
+			err = catalogError(locales.Messages.LibraryErrorMissingMarks)
+		}
+		return func() {
+			if err != nil {
+				log.Printf("标签重读失败，本机先留着当前值：%v", err)
+				a.flushNotices()
+				return
+			}
+			fresh := make(map[string]string, len(r.Metas.Nodes))
+			for _, n := range r.Metas.Nodes {
+				fresh[n.Key] = n.Value
+			}
+			if m.values == nil {
+				m.values = map[string]string{}
+			}
+			changed := false
+			for _, key := range keys {
+				// 读发出之后又写过、或还有在途写入的键不下结论
+				if m.wrote[key] > sent || m.inflight[key] > 0 {
+					continue
+				}
+				if value, ok := fresh[key]; ok {
+					if old, had := m.values[key]; had && old == value {
+						continue
+					}
+					m.values[key] = value
+				} else if _, had := m.values[key]; had {
+					delete(m.values, key)
+				} else {
+					continue
+				}
+				changed = true
+			}
+			if !changed {
+				return
+			}
+			m.rev++
+			a.marksChanged(feature, true)
 		}
 	})
 }

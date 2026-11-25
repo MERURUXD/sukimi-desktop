@@ -1554,6 +1554,40 @@ func (v *GlobalDownloadSettingsWriteSetSettingsSetSettingsPayload) GetSettings()
 	return v.Settings
 }
 
+// GlobalMetasByKeysMetasGlobalMetaNodeList includes the requested fields of the GraphQL type GlobalMetaNodeList.
+type GlobalMetasByKeysMetasGlobalMetaNodeList struct {
+	Nodes []GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType `json:"nodes"`
+}
+
+// GetNodes returns GlobalMetasByKeysMetasGlobalMetaNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *GlobalMetasByKeysMetasGlobalMetaNodeList) GetNodes() []GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType {
+	return v.Nodes
+}
+
+// GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
+type GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType.Key, and is useful for accessing the field via an interface.
+func (v *GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType) GetKey() string { return v.Key }
+
+// GetValue returns GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType.Value, and is useful for accessing the field via an interface.
+func (v *GlobalMetasByKeysMetasGlobalMetaNodeListNodesGlobalMetaType) GetValue() string {
+	return v.Value
+}
+
+// GlobalMetasByKeysResponse is returned by GlobalMetasByKeys on success.
+type GlobalMetasByKeysResponse struct {
+	Metas GlobalMetasByKeysMetasGlobalMetaNodeList `json:"metas"`
+}
+
+// GetMetas returns GlobalMetasByKeysResponse.Metas, and is useful for accessing the field via an interface.
+func (v *GlobalMetasByKeysResponse) GetMetas() GlobalMetasByKeysMetasGlobalMetaNodeList {
+	return v.Metas
+}
+
 // GlobalMetasMetasGlobalMetaNodeList includes the requested fields of the GraphQL type GlobalMetaNodeList.
 type GlobalMetasMetasGlobalMetaNodeList struct {
 	Nodes []GlobalMetasMetasGlobalMetaNodeListNodesGlobalMetaType `json:"nodes"`
@@ -14813,6 +14847,14 @@ type __GlobalDownloadSettingsWriteInput struct {
 // GetPatch returns __GlobalDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
 func (v *__GlobalDownloadSettingsWriteInput) GetPatch() GlobalDownloadSettingsPatch { return v.Patch }
 
+// __GlobalMetasByKeysInput is used internally by genqlient
+type __GlobalMetasByKeysInput struct {
+	Keys []string `json:"keys"`
+}
+
+// GetKeys returns __GlobalMetasByKeysInput.Keys, and is useful for accessing the field via an interface.
+func (v *__GlobalMetasByKeysInput) GetKeys() []string { return v.Keys }
+
 // __GlobalMetasInput is used internally by genqlient
 type __GlobalMetasInput struct {
 	Prefix string `json:"prefix"`
@@ -16377,6 +16419,44 @@ func GlobalMetas(
 	}
 
 	data_ = &GlobalMetasResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by GlobalMetasByKeys.
+const GlobalMetasByKeys_Operation = `
+query GlobalMetasByKeys ($keys: [String!]!) {
+	metas(filter: {key:{in:$keys}}) {
+		nodes {
+			key
+			value
+		}
+	}
+}
+`
+
+// 按准确键名读回：批量写入只有一部分失败时，只重读失败的那几个键。
+func GlobalMetasByKeys(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	keys []string,
+) (data_ *GlobalMetasByKeysResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "GlobalMetasByKeys",
+		Query:  GlobalMetasByKeys_Operation,
+		Variables: &__GlobalMetasByKeysInput{
+			Keys: keys,
+		},
+	}
+
+	data_ = &GlobalMetasByKeysResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
