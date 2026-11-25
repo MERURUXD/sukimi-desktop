@@ -405,3 +405,59 @@ func TestMigrationTracksPreserveExistingAndReportSkippedBinding(t *testing.T) {
 		t.Fatal("没有保留失败网站的旧关联")
 	}
 }
+
+// 读不到追踪网站列表时不能只报含糊的「关联失败」：要如实写「旧关联保留」，
+// 且不能带着读不到的网站去发绑定。预览阶段要能正常读到网站，所以只让执行阶段的
+// Trackers 查询失败。
+func TestMigrationUnreadableTrackerListKeepsOldTracks(t *testing.T) {
+	h := migrationHarness(t)
+	h.fake.SetCategories([]apitest.Category{{ID: 0, Default: true}, {ID: 1, Name: "旧分类"}, {ID: 2, Name: "目标分类"}})
+	migrationChapter(h, 1001, 1.5, true, true)
+	migrationChapter(h, 4001, 1.5, false, false)
+	track := fakeTrack(11, 1, 1)
+	h.fake.SetTrackers([]apitest.Tracker{fakeTracker(1)})
+	h.fake.SetTracks([]apitest.Track{track})
+	var failTrackers atomic.Bool
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "Trackers" && failTrackers.Load() {
+			return []byte(`{"errors":[{"message":"追踪网站读取失败（测试）"}],"data":null}`)
+		}
+		return body
+	})
+	m := readyMigration(t, h, 1, 4)
+	failTrackers.Store(true)
+	finishMigration(t, h, m, migrationOptions{tracks: true})
+
+	if m.phase != migrationDone {
+		t.Fatal("读不到追踪网站列表不该让整次迁移失败：", m.message)
+	}
+	var skipped bool
+	for _, w := range m.warnings {
+		if strings.Contains(w.String(), zh.MigrationTrackingSkipped()) {
+			skipped = true
+		}
+	}
+	if !skipped {
+		t.Fatalf("读不到追踪关联时要如实写「旧关联保留」，实际提示：%v", m.warnings)
+	}
+	if n := h.fake.Requests("BindTrack"); n != 0 {
+		t.Fatalf("读不到追踪网站时不该发绑定，实际发了 %d 次", n)
+	}
+	if old := readServerTrack(t, h, 1, 11); old.RemoteId == "" {
+		t.Fatal("读不到追踪网站时旧关联被删掉了")
+	}
+}
+
+// 目标作品上还没有的追踪网站要算进可复制的关联。
+func TestMigrationPreviewCountsTracksForNewTargetSites(t *testing.T) {
+	h := migrationHarness(t)
+	two, three := fakeTracker(2), fakeTracker(3)
+	two.Name = "虚构追踪"
+	three.Name = "另一个虚构追踪"
+	h.fake.SetTrackers([]apitest.Tracker{fakeTracker(1), two, three})
+	h.fake.SetTracks([]apitest.Track{fakeTrack(11, 1, 1), fakeTrack(12, 2, 1), fakeTrack(13, 3, 1)})
+	m := readyMigration(t, h, 1, 4)
+	if m.preview.tracks == 0 {
+		t.Fatalf("旧书上的关联属于目标站上还没有的网站，预览却认为没有可复制的：%d", m.preview.tracks)
+	}
+}
