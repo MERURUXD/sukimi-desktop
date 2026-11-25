@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -70,25 +71,39 @@ func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server strin
 	return h
 }
 
+// offlineBangumi 的替身无状态，整个测试进程共用一个服务端与客户端，免得每个 harness 各开一个监听器。
+var (
+	offlineBangumiOnce   sync.Once
+	offlineBangumiClient *bangumi.Client
+	offlineBangumiErr    error
+)
+
 // offlineBangumi 是测试默认用的公开评分：搜什么都没有。详情页一打开就会去查，
 // 不接这个就会连到真的 bgm.tv；要评分的测试用 fakePublicBangumi 换掉。
 func offlineBangumi(t *testing.T) *bangumi.Client {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		if r.Method != http.MethodPost {
-			http.NotFound(w, r)
+	offlineBangumiOnce.Do(func() {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			if r.Method != http.MethodPost {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"data":[]}`)
+		}))
+		client, err := bangumi.NewClient(srv.URL, srv.Client())
+		if err != nil {
+			srv.Close()
+			offlineBangumiErr = err
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"data":[]}`)
-	}))
-	t.Cleanup(srv.Close)
-	client, err := bangumi.NewClient(srv.URL, srv.Client())
-	if err != nil {
-		t.Fatal(err)
+		offlineBangumiClient = client
+	})
+	if offlineBangumiErr != nil {
+		t.Fatal(offlineBangumiErr)
 	}
-	return client
+	return offlineBangumiClient
 }
 
 // heavyTest 标出重测试（单跑约 0.8 s 以上，多是开着动画或逐像素比对的），快速层（go test -short、testall -quick）跳过，
@@ -141,11 +156,26 @@ func (h *harness) until(what string, cond func() bool) {
 	}
 }
 
-// drain 像 until 一样跑后台回调，但不出帧。
+// drainBatchLimit 限制一次 drain 连续处理的批数；回调自己再排队时不至于挂死。
+const drainBatchLimit = 1000
+
+// drain 像 until 一样跑后台回调，但不出帧。条件恒真时也要先把排着的回调跑完
+// （含回调再排出的），否则“晚到结果不许覆盖当前状态”这类检查会一次回调都不跑。
 func (h *harness) drain(what string, cond func() bool) {
 	h.t.Helper()
-	deadline := time.After(5 * time.Second)
-	for !cond() {
+	if err := h.drainWithin(what, cond, 5*time.Second); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// drainWithin 是 drain 的实现，返回错误而不是直接判失败，便于单测覆盖 deadline 与批数上限。
+// 紧着排队的回调也算在等待上限里：每一批之前都看 deadline，忙等不能把上限绕过去。
+func (h *harness) drainWithin(what string, cond func() bool, timeout time.Duration) error {
+	deadline := time.After(timeout)
+	for batch := 0; ; batch++ {
+		if batch == drainBatchLimit {
+			return fmt.Errorf("后台回调反复排队，跑满 %d 批仍等不到%s", batch, what)
+		}
 		h.mu.Lock()
 		fns := h.pending
 		h.pending = nil
@@ -153,15 +183,61 @@ func (h *harness) drain(what string, cond func() bool) {
 		for _, fn := range fns {
 			fn()
 		}
+		if len(fns) > 0 {
+			// 回调里可能再排队；继续处理前先看真实时钟，避免一直有活就绕过 deadline。
+			select {
+			case <-deadline:
+				return fmt.Errorf("后台回调反复排队，超过等待上限 %v 仍等不到%s", timeout, what)
+			default:
+			}
+			continue
+		}
 		if cond() {
-			return
+			return nil
 		}
 		select {
 		case <-h.wake:
 		case <-time.After(20 * time.Millisecond):
 		case <-deadline:
-			h.t.Fatalf("等不到%s", what)
+			return fmt.Errorf("等不到%s", what)
 		}
+	}
+}
+
+// TestDrainWaitsForOneShotCallbacks 确认一次性回调跑完就返回，不会被 deadline 误杀。
+func TestDrainWaitsForOneShotCallbacks(t *testing.T) {
+	h := &harness{wake: make(chan struct{}, 1)}
+	ran := 0
+	h.post(func() { ran++ })
+	if err := h.drainWithin("一次性回调", func() bool { return ran == 1 }, time.Second); err != nil {
+		t.Fatalf("一次性回调不应超时：%v", err)
+	}
+	if ran != 1 {
+		t.Fatalf("回调跑了 %d 次，应为 1 次", ran)
+	}
+}
+
+// TestDrainRequeuedCallbacksHitDeadline 确认回调自己反复排队时按 deadline 失败，
+// 而不是先跑满 1000 批（那样忙等会绕过真实时钟上限）。
+func TestDrainRequeuedCallbacksHitDeadline(t *testing.T) {
+	h := &harness{wake: make(chan struct{}, 1)}
+	var requeue func()
+	requeue = func() {
+		time.Sleep(time.Millisecond)
+		h.post(requeue)
+	}
+	h.post(requeue)
+	const timeout = 50 * time.Millisecond
+	start := time.Now()
+	err := h.drainWithin("永不满足的条件", func() bool { return false }, timeout)
+	if err == nil {
+		t.Fatal("回调一直排队时 drainWithin 应报超时")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("等了 %v 才失败，deadline 没有生效", elapsed)
+	}
+	if !strings.Contains(err.Error(), "超过等待上限") {
+		t.Fatalf("错误 %q 应说明超过等待上限", err)
 	}
 }
 
