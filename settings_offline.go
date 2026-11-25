@@ -123,13 +123,15 @@ func (a *app) pickOfflineDir() error {
 			// 文件已搬走：清单打不开也要改指新目录
 			a.offlineRoot, a.cfg.OfflineDir = to, to
 			a.saveConfig()
-			if a.off != nil && a.cfg.Server == server {
-				if st != nil {
-					a.off.store = st
-				} else if openErr != nil {
-					a.off.store = nil
-					a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, openErr)))
-				}
+			if a.cfg.Server != server {
+				return
+			}
+			if openErr != nil {
+				// 与启动时打不开一样当作没有本机副本：a.off 非空即有可用的 store，各处「存到本机」只看它
+				a.off = nil
+				a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, openErr)))
+			} else if a.off != nil && st != nil {
+				a.off.store = st
 			}
 		})
 	}()

@@ -55,7 +55,7 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if !strings.HasPrefix(got, "离线副本已移到新位置，但无法打开：") || strings.Contains(got, "移动失败") {
 		t.Errorf("提示要说清是搬到新位置后打不开：%q", got)
 	}
-	if a.off.store != nil {
-		t.Error("新位置打不开时不该继续用旧位置的 store")
+	if a.off != nil {
+		t.Error("新位置打不开时要当作没有本机副本，否则「存到本机」还会用到空的 store")
 	}
 }
