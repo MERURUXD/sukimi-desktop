@@ -13,3 +13,12 @@ mygo_windows_*.syso
 /PLAN.md
 /.claude/
 /.agents/
+
+# 审计与性能实测报告只在本地留档，不进 Git
+/docs/
+
+# 代理与工具的运行状态、量测中间产物，不进 Git
+/.agent-teams/
+/.dsh-acl-recovery/
+/.dsh-*/
+/temp/
