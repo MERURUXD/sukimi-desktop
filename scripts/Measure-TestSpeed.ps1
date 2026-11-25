@@ -464,6 +464,8 @@ function Resolve-RepoRoot {
 }
 
 # 一棵树的 git 现场：commit / branch / dirty 文件数 / 已跟踪改动内容的 SHA256。
+# diff 必须相对 HEAD（git diff HEAD），这样已暂存与未暂存的改动都会进入指纹；
+# 只跑 git diff 会漏掉已 git add 的候选改动，让两棵不同的树指纹相同。
 function Get-GitInfo {
     param([string]$RootPath, [string]$GitExe)
 
@@ -482,7 +484,7 @@ function Get-GitInfo {
     }
 
     $diffSha256 = ''
-    $result = Invoke-Native -FilePath $GitExe -Arguments @('-C', $RootPath, 'diff')
+    $result = Invoke-Native -FilePath $GitExe -Arguments @('-C', $RootPath, 'diff', 'HEAD')
     if ($result.ExitCode -eq 0) { $diffSha256 = Get-Sha256Text $result.StdOut }
 
     return [ordered]@{
@@ -881,10 +883,19 @@ if ($AbMode) {
 
         $wallRatios = @()
         $perTestRatios = @()
+        $validCandidateSeconds = @()
+        $validBaselineSeconds = @()
         for ($run = 1; $run -le $Runs; $run++) {
             $candidateRun = $candidateRuns | Where-Object { $_.run -eq $run } | Select-Object -First 1
             $baselineRun = $baselineRuns | Where-Object { $_.run -eq $run } | Select-Object -First 1
             if ($null -eq $candidateRun -or $null -eq $baselineRun) { continue }
+            # 只有两边都成功（status=ok、exitCode=0）的配对轮才进入中位数与比值：
+            # 失败轮可能根本没跑到测试，且会留下旧的耗时表，算进去会伪造加速。
+            if ($candidateRun.status -ne 'ok' -or $baselineRun.status -ne 'ok') { continue }
+            if ($candidateRun.exitCode -ne 0 -or $baselineRun.exitCode -ne 0) { continue }
+
+            $validCandidateSeconds += [double]$candidateRun.seconds
+            $validBaselineSeconds += [double]$baselineRun.seconds
             if ($baselineRun.seconds -gt 0) {
                 $wallRatios += ([double]$candidateRun.seconds / [double]$baselineRun.seconds)
             }
@@ -894,15 +905,34 @@ if ($AbMode) {
             if ($null -ne $perTest) { $perTestRatios += $perTest }
         }
 
-        $candidateMedian = Get-Median -Values ([double[]]@($candidateRuns | ForEach-Object { $_.seconds }))
-        $baselineMedian = Get-Median -Values ([double[]]@($baselineRuns | ForEach-Object { $_.seconds }))
+        if ($validCandidateSeconds.Count -lt 2) {
+            $layerResults[$layer] = [ordered]@{
+                withheld                           = $true
+                reason                             = "成功配对 $($validCandidateSeconds.Count) 轮，少于 2 轮，不出 A/B 结论"
+                validPairs                         = $validCandidateSeconds.Count
+                totalPairs                         = $Runs
+                candidateMedianSeconds             = $null
+                baselineMedianSeconds              = $null
+                candidateOverBaselineMedian        = $null
+                perTestCandidateOverBaselineMedian = $null
+                perTestRatiosByRound               = @()
+                note                               = '只统计两边都成功（status=ok、exitCode=0）的配对轮；成功配对不足 2 轮时不出结论。'
+            }
+            continue
+        }
+
+        $candidateMedian = Get-Median -Values ([double[]]$validCandidateSeconds)
+        $baselineMedian = Get-Median -Values ([double[]]$validBaselineSeconds)
         $layerResults[$layer] = [ordered]@{
-            candidateMedianSeconds            = $candidateMedian
-            baselineMedianSeconds             = $baselineMedian
-            candidateOverBaselineMedian       = Get-Median -Values ([double[]]$wallRatios)
+            withheld                           = $false
+            validPairs                         = $validCandidateSeconds.Count
+            totalPairs                         = $Runs
+            candidateMedianSeconds             = $candidateMedian
+            baselineMedianSeconds              = $baselineMedian
+            candidateOverBaselineMedian        = Get-Median -Values ([double[]]$wallRatios)
             perTestCandidateOverBaselineMedian = Get-Median -Values ([double[]]$perTestRatios)
-            perTestRatiosByRound              = @($perTestRatios)
-            note                              = '比值 = candidate / baseline；< 1 表示 candidate 更快。perTest 用两边同一批测试的逐测试耗时比中位数，作机器漂移基准。'
+            perTestRatiosByRound               = @($perTestRatios)
+            note                               = '比值 = candidate / baseline；< 1 表示 candidate 更快。只统计两边都成功的配对轮；perTest 用两边同一批测试的逐测试耗时比中位数，作机器漂移基准。'
         }
     }
     $Ab = [ordered]@{
@@ -1001,23 +1031,29 @@ Write-Host '秒 = From 为 summary 时取 testall 汇总行的「总计」，否
 Write-Host '墙钟 = 整条命令的 Stopwatch 墙钟秒。'
 Write-Host ''
 Write-Host ($DisplayRows | Format-Table -AutoSize | Out-String -Width 240)
-foreach ($root in $RootsOut) {
-    if (-not $TimesDefaultOut.Contains($rootInfo.name)) { continue }
-    foreach ($layer in $TimesDefaultOut[$rootInfo.name].Keys) {
-        $snapshot = $TimesDefaultOut[$rootInfo.name][$layer]
-        Write-Host "times[$($rootInfo.name)][$layer]  count=$($snapshot.count)  sum=$($snapshot.sum)s  $($snapshot.file)"
+foreach ($rootItem in $RootsOut) {
+    if (-not $TimesDefaultOut.Contains($rootItem.name)) { continue }
+    foreach ($layer in $TimesDefaultOut[$rootItem.name].Keys) {
+        $snapshot = $TimesDefaultOut[$rootItem.name][$layer]
+        Write-Host "times[$($rootItem.name)][$layer]  count=$($snapshot.count)  sum=$($snapshot.sum)s  $($snapshot.file)"
     }
 }
 Write-Host '分片扫描的耗时表见 timesRuns（不进 times，避免和默认分片数的轮混用）。'
 
 if ($null -ne $Ab) {
     Write-Host ''
-    Write-Host 'A/B（中位数；比值 = candidate / baseline，< 1 表示 candidate 更快）'
+    Write-Host 'A/B（中位数；比值 = candidate / baseline，< 1 表示 candidate 更快；只算两边都成功的配对轮）'
     foreach ($layer in $Ab.layers.Keys) {
         $row = $Ab.layers[$layer]
-        Write-Host ("  {0}: candidate {1}s  baseline {2}s  配对墙钟比 {3}  逐测试漂移比 {4}" -f `
+        if ($row.withheld) {
+            Write-Host ("  {0}: 未出结论（{1}；成功配对 {2}/{3}）" -f `
+                $layer, $row.reason, $row.validPairs, $row.totalPairs)
+            continue
+        }
+        Write-Host ("  {0}: candidate {1}s  baseline {2}s  配对墙钟比 {3}  逐测试漂移比 {4}（成功配对 {5}/{6}）" -f `
             $layer, $row.candidateMedianSeconds, $row.baselineMedianSeconds, `
-            $row.candidateOverBaselineMedian, $row.perTestCandidateOverBaselineMedian)
+            $row.candidateOverBaselineMedian, $row.perTestCandidateOverBaselineMedian, `
+            $row.validPairs, $row.totalPairs)
     }
 }
 
