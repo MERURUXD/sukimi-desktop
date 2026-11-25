@@ -163,6 +163,7 @@ func (a *app) leaveWindow() {
 func (a *app) backToWindow() {
 	a.windowAway = false
 	a.syncAwake()
+	a.quickenDownloads()
 	w := &a.awayState
 	if !w.away {
 		return

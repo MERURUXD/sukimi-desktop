@@ -230,29 +230,43 @@ func TestHomeDownloadsFollowQueue(t *testing.T) {
 		return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "80%")) &&
 			h.tt.HasText("第 1 话"+zh.HomeDownloadProgress(4, 5))
 	})
+	// 队列里还有在排的任务：仍按活跃间隔取
 	h.fake.SetQueue([]apitest.Download{{Manga: 1, Chapter: apitest.ChapterID(1, 1), State: "FINISHED", Progress: 1}})
 	h.until("都下完了", func() bool {
 		return h.queueLoaded() && !h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))
 	})
 
+	// 队列没有在排的任务时降频：把空闲间隔拉到一小时之外，确认这期间不再按活跃间隔取
+	oldIdle := downloadsIdlePoll
+	downloadsIdlePoll = time.Hour
+	t.Cleanup(func() { downloadsIdlePoll = oldIdle })
+	h.a.loadDownloads()
+	h.until("按空闲间隔重排", func() bool { return !h.a.downloads.loading })
+	h.a.downloads.pollID++
+	h.a.scheduleDownloads(h.a.downloads)
 	before := h.fake.Requests("Downloads")
 	h.runFor(300 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("队列闲着，首页 0.3 秒里还取了 %d 次（下载页隔 %v 取一次）", n, downloadsPoll)
+		t.Errorf("队列没有在排的任务，0.3 秒里还取了 %d 次（空闲时按 %v 取一次）", n, oldIdle)
 	}
 	h.fake.SetQueue(apitest.FakeQueue(3))
 	h.a.section = sectionDownload
 	h.until("下载页立刻重取", func() bool {
 		return h.fake.Requests("Downloads") > before && h.tt.HasText(zh.CommonSectionGroup(zh.DownloadsGroupDownloading()))
 	})
-
+	// 队列里没有在排的任务、又不在下载页时按空闲间隔取；模块藏起来后不能退回活跃间隔
+	h.fake.SetQueue([]apitest.Download{})
 	h.a.section = sectionHome
 	h.a.cfg.Home.Hidden = append(h.a.cfg.Home.Hidden, "downloads")
-	h.runFor(200 * time.Millisecond)
+	h.until("队列清空", func() bool {
+		return h.a.downloads.pending() == 0 && !h.a.downloads.loading && len(h.a.downloads.queue) == 0
+	})
+	h.a.downloads.pollID++
+	h.a.scheduleDownloads(h.a.downloads)
 	before = h.fake.Requests("Downloads")
 	h.runFor(300 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("藏起来了还取了 %d 次", n)
+		t.Errorf("下载模块藏起来了，0.3 秒里还取了 %d 次（空闲时按 %v 取一次）", n, downloadsIdlePoll)
 	}
 }
 
@@ -276,17 +290,20 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 	h := dlHarness(t, nil)
 	h.connect()
 	h.until("下载", func() bool { return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "40%")) })
-	h.a.awayState.away = true
-	h.runFor(100 * time.Millisecond)
+	// 队列还在下也要放慢：藏起来没人看。downloadsPoll 在测试里是 20ms、空闲间隔仍是 30 秒，
+	// 一旦按活跃间隔取，0.3 秒能取十几次。先等在途的那一轮落地并按离窗重排。
+	h.a.leaveWindow()
+	h.until("按离窗重排", func() bool { return h.a.downloads.slow && !h.a.downloads.loading })
 	before := h.fake.Requests("Downloads")
 	h.runFor(300 * time.Millisecond)
 	if n := h.fake.Requests("Downloads") - before; n > 0 {
-		t.Errorf("藏到托盘了还取了 %d 次", n)
+		t.Errorf("藏到托盘了，0.3 秒里还取了 %d 次", n)
 	}
+	// 回到窗口不等那一整轮空闲间隔，马上取到新进度
 	q := apitest.FakeQueue(3)
 	q[0].Progress = 0.8
 	h.fake.SetQueue(q)
-	h.a.awayState.away = false
+	h.a.backToWindow()
 	h.until("回来接着取", func() bool {
 		return h.tt.HasText(zh.HomeDownloadRowLabel("虚构作品 1", "第 1 话", "80%"))
 	})
