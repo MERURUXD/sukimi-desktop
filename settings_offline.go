@@ -10,6 +10,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// openOffline 可在测试里换成会失败的实现。
+var openOffline = offline.Open
+
 // 离线阅读设置仅保存在本机配置，不提交服务端。
 func (a *app) offlineSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
@@ -106,20 +109,27 @@ func (a *app) pickOfflineDir() error {
 	go func() {
 		err := offline.MoveRoot(from, to)
 		var st *offline.Store
+		var openErr error
 		if err == nil && server != "" {
-			st, _ = offline.Open(to, server)
+			st, openErr = openOffline(to, server)
 		}
 		a.post(func() {
 			a.offlineMoving = false
+			m := a.messages()
 			if err != nil {
-				m := a.messages()
 				a.fail(m.SettingsOfflineMoveFailed(offlineErrorText(m, err)))
 				return
 			}
+			// 文件已搬走：清单打不开也要改指新目录
 			a.offlineRoot, a.cfg.OfflineDir = to, to
 			a.saveConfig()
-			if a.off != nil && st != nil && a.cfg.Server == server {
-				a.off.store = st
+			if a.off != nil && a.cfg.Server == server {
+				if st != nil {
+					a.off.store = st
+				} else if openErr != nil {
+					a.off.store = nil
+					a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, openErr)))
+				}
 			}
 		})
 	}()

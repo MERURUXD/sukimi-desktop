@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strconv"
 	"time"
@@ -262,7 +263,10 @@ func (a *app) offlineExpire() {
 	}
 	before := time.Now().Add(-time.Duration(days) * 24 * time.Hour).Unix()
 	a.later(func() func() {
-		st.Expire(before)
+		// 后台清理不弹提示，失败只记日志
+		if _, err := st.Expire(before); err != nil {
+			log.Printf("离线副本清理过期章节失败：%v", err)
+		}
 		return nil
 	})
 }

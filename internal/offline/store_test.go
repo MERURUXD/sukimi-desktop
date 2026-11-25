@@ -172,6 +172,31 @@ func TestDeleteReportsRemovalFailure(t *testing.T) {
 	}
 }
 
+// 过期清理删不掉时要把错误报出来：返回 0 既可能是「没有过期章节」，也可能是删失败，
+// 调用方分不开就只能静默。
+func TestExpireReportsRemovalFailure(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "a")
+	s.Record(Progress{Chapter: 71, Read: true, At: 1}, false)
+	fail := errors.New("虚构的删除失败")
+	removeDir = func(string) error { return fail }
+	t.Cleanup(func() { removeDir = os.RemoveAll })
+	if _, err := s.Expire(1000); !errors.Is(err, fail) {
+		t.Fatalf("过期清理失败没报出来：%v", err)
+	}
+}
+
+// 没有过期章节时不算失败，别让调用方以为删坏了。
+func TestExpireWithoutDueChaptersIsNotAnError(t *testing.T) {
+	s := open(t, t.TempDir())
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "a")
+	if n, err := s.Expire(1000); err != nil || n != 0 {
+		t.Fatalf("没读过的话不该被清理：n=%d err=%v", n, err)
+	}
+}
+
 // 删到一半退出留下的回收目录，下次打开时清掉；保存位置名里带通配符也照样清。
 func TestOpenSweepsLeftoverTrash(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "[虚构漫画]")
@@ -187,6 +212,98 @@ func TestOpenSweepsLeftoverTrash(t *testing.T) {
 	}
 	if _, err := os.Stat(left); !os.IsNotExist(err) {
 		t.Fatal("上次没删完的回收目录还在")
+	}
+}
+
+// 清扫只认本包自己写出的残骸形态：用户放进离线目录、名字里恰好带 .tmp- / .del 的文件与目录一律留着。
+func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "a")
+
+	write := func(rel, body string) string {
+		t.Helper()
+		p := filepath.Join(s.dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	mkdir := func(rel string) string {
+		t.Helper()
+		p := filepath.Join(s.dir, rel)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	// 用户自己放进来的东西：名字里带 .tmp- 或 .del，但都不是本包写出来的形态
+	user := []string{
+		write("index.json.tmp-1700000009", "用户的备份"),
+		write("m9.json.tmp-1", "用户的备份"),
+		write(filepath.Join("m7", "notes.tmp-1"), "用户的笔记"),
+		write(filepath.Join("m7", "备份.del1"), "用户的备份"),
+		write(filepath.Join("m7", "c71.tmp-backup", "内容"), "用户的备份"),
+		write(filepath.Join("备份.del2", "内容"), "用户的备份"),
+		mkdir(filepath.Join("m7", "c71.del-old")),
+	}
+	// 本包写到一半退出留下的残骸：临时目录在 m<id> 里，回收目录在根目录和 m<id> 里，清单临时文件在根目录
+	leftovers := []string{
+		write(mangaFile+".tmp-1700000009", "{}"),
+		mkdir(filepath.Join("m7", "c71"+trashMark+"1700000009")),
+		mkdir(filepath.Join("m7", "c72"+tmpMark+"1700000009")),
+		mkdir("m7" + trashMark + "1700000009"),
+		mkdir("m8" + trashMark + "1700000009"),
+	}
+
+	if !open(t, root).Has(71) {
+		t.Fatal("重开后存好的话不见了")
+	}
+	for _, p := range user {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("用户放进离线目录的 %q 被清扫删掉了", filepath.Base(p))
+		}
+	}
+	for _, p := range leftovers {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("上次写了一半留下的 %q 没清掉", p)
+		}
+	}
+}
+
+// 本进程还在写的临时目录不能被另一次 Open 清掉，否则那个 Commit 会找不到源目录。
+func TestOpenKeepsLiveTempDir(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Abort()
+	if err := w.Add([]byte("page")); err != nil {
+		t.Fatal(err)
+	}
+	live := w.tmp
+	if !liveTmp(live) {
+		t.Fatalf("Begin 没把 %q 登记成写入中", live)
+	}
+	open(t, root)
+	if _, err := os.Stat(live); err != nil {
+		t.Fatal("清扫删掉了本进程还在写的临时目录")
+	}
+	if err := w.Commit(100); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Has(71) {
+		t.Fatal("提交后这一话没记上")
 	}
 }
 
@@ -278,8 +395,8 @@ func TestExpireDeletesCopiesFinishedBeforeCutoff(t *testing.T) {
 	saveChapter(t, s, 7, 73, "c")
 	s.Record(Progress{Chapter: 71, Read: true, At: 100}, false)
 	s.Record(Progress{Chapter: 72, Read: true, At: 900}, false)
-	if n := s.Expire(500); n != 1 || s.Has(71) || !s.Has(72) || !s.Has(73) {
-		t.Fatalf("只删到期的那一话，删了 %d", n)
+	if n, err := s.Expire(500); err != nil || n != 1 || s.Has(71) || !s.Has(72) || !s.Has(73) {
+		t.Fatalf("只删到期的那一话，删了 %d，%v", n, err)
 	}
 }
 
@@ -455,5 +572,37 @@ func TestBrokenMangaFileFailsOpen(t *testing.T) {
 	var index *IndexDecodeError
 	if _, err := Open(root, server); !errors.As(err, &index) {
 		t.Fatalf("作品清单坏了没报出来：%v", err)
+	}
+}
+
+// 封面改成「先写临时文件再改名」是为了死在写的中途也不留半个文件：
+// 改名失败时不能把作品标成有封面、不能读出半截内容，也不能留下临时文件。
+func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
+	s := open(t, t.TempDir())
+	if err := s.PutManga(work(), 100); err != nil {
+		t.Fatal(err)
+	}
+	// 把目标路径占成一个目录：临时文件能建好，改名到它必定失败
+	cover := filepath.Join(s.mangaDir(7), "cover")
+	if err := os.MkdirAll(cover, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveCover(7, []byte("完整封面")); err == nil {
+		t.Fatal("目标被占用时写入应失败")
+	}
+	if s.HasCover(7) {
+		t.Fatal("写入失败后不该标成有封面")
+	}
+	if _, err := s.Cover(7); err == nil {
+		t.Fatal("写入失败后不该读到封面")
+	}
+	entries, err := os.ReadDir(s.mangaDir(7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() != "cover" && e.Name() != mangaFile {
+			t.Fatalf("写入失败留下了多余文件：%s", e.Name())
+		}
 	}
 }

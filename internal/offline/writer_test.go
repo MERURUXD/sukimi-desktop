@@ -1,0 +1,174 @@
+package offline_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+)
+
+// 同一话同时开多个 Writer 各自写完提交：每次提交都成功，最后留下的是某一次完整的写入。
+func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
+	st, dir := newStore(t)
+	if err := st.PutManga(offline.Manga{ID: 1, Chapters: []offline.Chapter{{ID: 10, Order: 1}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	const writers, pages = 4, 5
+	var wg sync.WaitGroup
+	errs := make(chan error, writers)
+	for i := range writers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			w, err := st.Begin(1, 10)
+			if err != nil {
+				errs <- err
+				return
+			}
+			for p := range pages {
+				if err := w.Add([]byte(fmt.Sprintf("w%d-p%d", i, p))); err != nil {
+					w.Abort()
+					errs <- err
+					return
+				}
+			}
+			// 提交可能互相覆盖（后提交者生效），但每一次都必须成功：不能因为别人的临时目录没了而失败
+			if err := w.Commit(100 + int64(i)); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("并发写同一话时出错：%v", err)
+	}
+	// 最后一次提交的内容应当是完整的 pages 页，不是几次写入混在一起的残片
+	if n := st.Pages(10); n != pages {
+		t.Fatalf("提交后页数 %d，应为 %d", n, pages)
+	}
+	b, err := st.Page(10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := false
+	for i := range writers {
+		ok = ok || string(b) == fmt.Sprintf("w%d-p0", i)
+	}
+	if !ok {
+		t.Fatalf("第 0 页 %q 不是任何一次完整写入的内容", b)
+	}
+	// 写完后不能留下写入中的临时目录
+	if tmps, _ := filepath.Glob(filepath.Join(dir, "m1", "c10.tmp-*")); len(tmps) != 0 {
+		t.Fatalf("写完后还留着临时目录：%v", tmps)
+	}
+}
+
+func newStore(t *testing.T) (*offline.Store, string) {
+	t.Helper()
+	root := t.TempDir()
+	st, err := offline.Open(root, "http://audit.invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, offline.Dir(root, "http://audit.invalid")
+}
+
+func saveChapter(t *testing.T, st *offline.Store, manga, chapter int) {
+	t.Helper()
+	if err := st.PutManga(offline.Manga{ID: manga, Title: "虚构作品", Chapters: []offline.Chapter{{ID: chapter, Order: 1, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(manga, chapter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("page")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// 同一话先后开两个 Writer：各有自己的临时目录，后开的不会清掉先开的已写下的页。
+func TestConcurrentBeginOnSameChapterGetsOwnTmp(t *testing.T) {
+	st, dir := newStore(t)
+	saveChapter(t, st, 1, 10)
+	if err := st.PutManga(offline.Manga{ID: 1, Chapters: []offline.Chapter{{ID: 10, Order: 1}}}, 2); err != nil {
+		t.Fatal(err)
+	}
+	first, err := st.Begin(1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Add([]byte("page a")); err != nil {
+		t.Fatal(err)
+	}
+	// 修复后：每个 Writer 有自己的临时目录，第二次 Begin 不会清掉第一次已写下的页
+	second, err := st.Begin(1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstPages, _ := filepath.Glob(filepath.Join(dir, "m1", "c10.tmp-*"))
+	if len(firstPages) != 2 {
+		t.Fatalf("两个 Writer 应各有一个临时目录，实际 %d 个：%v", len(firstPages), firstPages)
+	}
+	if err := second.Add([]byte("page b")); err != nil {
+		t.Fatal(err)
+	}
+	// 两次提交都能成功：谁后提交谁的内容生效，先提交的页不会被后一次删掉
+	if err := first.Commit(3); err != nil {
+		t.Fatalf("第一次提交失败：%v", err)
+	}
+	if got, err := st.Page(10, 0); err != nil || string(got) != "page a" {
+		t.Fatalf("第一次提交后第 1 页 = %q, %v", got, err)
+	}
+	if err := second.Commit(4); err != nil {
+		t.Fatalf("第二次提交失败：%v", err)
+	}
+	if got, err := st.Page(10, 0); err != nil || string(got) != "page b" {
+		t.Fatalf("后提交的应生效：第 1 页 = %q, %v", got, err)
+	}
+}
+
+// 一话写到一半没 Commit/Abort 就退出，留下的临时目录（m<id>/c<id>.tmp-xxxx）在下次 Open 时清掉：
+// 正式副本不依赖它，留着只会占磁盘。
+func TestAbortedChapterTmpSweptOnReopen(t *testing.T) {
+	st, dir := newStore(t)
+	saveChapter(t, st, 1, 10)
+	if err := st.PutManga(offline.Manga{ID: 1, Chapters: []offline.Chapter{{ID: 10, Order: 1}, {ID: 11, Order: 2}}}, 2); err != nil {
+		t.Fatal(err)
+	}
+	w, err := st.Begin(1, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("page")); err != nil {
+		t.Fatal(err)
+	}
+	tmps, _ := filepath.Glob(filepath.Join(dir, "m1", "c11.tmp-*"))
+	if len(tmps) != 1 {
+		t.Fatalf("预期有一个写入中的临时目录，实际 %v", tmps)
+	}
+	// 本进程还占着它时重开同一个目录：不能把正在写的临时目录删掉，否则这个 Writer 提交会失败
+	if _, err := offline.Open(filepath.Dir(dir), "http://audit.invalid"); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(tmps[0]) {
+		t.Fatal("重开时删掉了本进程正在写的临时目录")
+	}
+	// 放弃这次写入后临时目录就没了；下次 Open 也就没有残骸可清
+	w.Abort()
+	if exists(tmps[0]) {
+		t.Fatal("Abort 后临时目录还在")
+	}
+}

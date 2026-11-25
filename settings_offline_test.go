@@ -1,0 +1,61 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/egoist/mygo"
+)
+
+// 移动本身成功、只是新位置的清单打不开时：位置照样换成新目录，并提示「已移过去、打不开」，
+// 不能报成「移动失败」，也不能继续悄悄用已经搬空的旧位置。
+func TestOfflineMoveReportsOpenFailure(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	dir := filepath.Join(from, "offline")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "marker"), []byte(from), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	openOffline = func(string, string) (*offline.Store, error) { return nil, offline.ErrNoLocation }
+	t.Cleanup(func() { openOffline = offline.Open })
+
+	post := make(chan func(), 1)
+	a := &app{
+		offlineRoot: from,
+		cfg:         &config{Server: "https://offline.example", OfflineDir: from},
+		off:         &offlineState{},
+		post:        func(apply func()) { post <- apply },
+		shell: shell{
+			openFile: func(mygo.OpenDialogOptions) ([]string, error) { return []string{to}, nil },
+		},
+	}
+	if err := a.pickOfflineDir(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case apply := <-post:
+		apply()
+	case <-time.After(5 * time.Second):
+		t.Fatal("等不到离线目录迁移结果")
+	}
+
+	if a.offlineRoot != to || a.cfg.OfflineDir != to || a.offlineMoving {
+		t.Errorf("搬完以后位置应改成新目录：%q、%q、%v", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)
+	}
+	if len(a.toasts) != 1 || a.toasts[0].Type != toastError {
+		t.Fatalf("应有一条失败提示，得到 %+v", a.toasts)
+	}
+	got := a.toasts[0].Title
+	if !strings.HasPrefix(got, "离线副本已移到新位置，但无法打开：") || strings.Contains(got, "移动失败") {
+		t.Errorf("提示要说清是搬到新位置后打不开：%q", got)
+	}
+	if a.off.store != nil {
+		t.Error("新位置打不开时不该继续用旧位置的 store")
+	}
+}

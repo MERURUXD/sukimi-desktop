@@ -2135,6 +2135,7 @@
   "settingsOfflineLimitHint": "超出时优先删除最早读完的章节",
   "settingsOfflineLocation": "保存位置",
   "settingsOfflineMoveFailed": "离线副本移动失败：{detail}",
+  "settingsOfflineMoveOpenedFailed": "离线副本已移到新位置，但无法打开：{detail}。可在「设置 › 下载」中改回原位置",
   "settingsOfflineNoDirectory": "找不到可存放离线副本的位置，离线阅读不可用",
   "settingsOfflineOpenUnavailable": "打不开文件夹",
   "settingsOfflinePickTitle": "选离线副本的保存位置",
