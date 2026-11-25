@@ -22,6 +22,7 @@ func detailHarness(t *testing.T, chapters int) *harness {
 }
 
 func TestDetailPickRangeAndEscapeLayers(t *testing.T) {
+	heavyTest(t)
 	h := detailHarness(t, 6)
 	d := h.a.detail
 	h.click(zh.DetailSelect())

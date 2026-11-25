@@ -46,7 +46,10 @@ func TestDeletedDownloadSurvivesOldDetailResponse(t *testing.T) {
 	h.a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{2001}})
 	h.until("删除下载", func() bool { return h.a.downloadSnapshot() > 0 && !h.a.downloadBusy() })
 	close(release)
-	h.until("旧详情回调已执行", func() bool { return *applied == 2 })
+	// 结果计数到 2 不代表详情快照已经填好（章节由 fill 单独落地），下标前先等结构就绪
+	// 结果计数到 2 不代表详情快照已经填好（章节由 fill 单独落地），下标前先等结构就绪；
+	// 重读作品标记的那几次回调会把计数推到 2 以上，所以用 >= 而不是等某一个具体值
+	h.until("旧详情回调已执行", func() bool { return *applied >= 2 && len(h.a.detail.chapters) >= 2 })
 	if h.a.detail.chapters[0].downloaded || !h.a.detail.chapters[1].downloaded {
 		t.Fatal("旧详情恢复了被删除的下载标记，或误改了其他话")
 	}

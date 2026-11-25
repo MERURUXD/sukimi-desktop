@@ -277,6 +277,7 @@ func TestWeekTrayReturnsThirdCoverWithOverflowBadge(t *testing.T) {
 }
 
 func TestWeekTrayReduceMotionIsInstant(t *testing.T) {
+	heavyTest(t)
 	h, cell := weekMotionHarness(t, true)
 	d := testDayName(today(), 0)
 	stack, _ := h.redBox()

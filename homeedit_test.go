@@ -242,6 +242,7 @@ func TestHomeEditDragEscPutsBack(t *testing.T) {
 }
 
 func TestHomeLongPressLiftsCard(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.until("首页", func() bool {

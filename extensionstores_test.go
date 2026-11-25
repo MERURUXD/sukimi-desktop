@@ -350,7 +350,7 @@ func TestExtensionStoreOldListCannotOverwriteWriteReload(t *testing.T) {
 	extensionStoreDone(h)
 	finish()
 	extensionStoreQueued(h)
-	h.until("处理旧列表", func() bool { return true })
+	h.drain("处理旧列表", func() bool { return true })
 	if e := h.a.extensionStores; !e.contains(newStoreURL) || len(e.items) != 3 || !e.state.loaded {
 		t.Fatalf("旧列表覆盖了写后重读 %+v", e)
 	}
@@ -371,7 +371,7 @@ func TestExtensionStoreResetSessionDropsQueuedResults(t *testing.T) {
 				t.Fatal("换会话未清空仓库状态")
 			}
 			h.a.extensionStores = &extensionStores{items: []extensionStore{{indexURL: "新会话"}}, actionText: "新会话提示"}
-			h.until("丢弃旧结果", func() bool { return true })
+			h.drain("丢弃旧结果", func() bool { return true })
 			if e := h.a.extensionStores; e.actionText != "新会话提示" || len(e.items) != 1 || e.items[0].indexURL != "新会话" || h.a.browse != nil {
 				t.Fatalf("旧会话结果污染了新状态 %+v", e)
 			}

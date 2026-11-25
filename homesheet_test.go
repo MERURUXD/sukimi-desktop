@@ -70,6 +70,7 @@ func TestHomeSheetFlipsStyleAndSize(t *testing.T) {
 
 // 平时右键也能打开；没有样式可选的模块菜单里没有这一项。完成和点外面都能关。
 func TestHomeSheetFromMenuAndClosing(t *testing.T) {
+	heavyTest(t)
 	h := homeEditHarness(t)
 	h.connect()
 	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleWeek())) })

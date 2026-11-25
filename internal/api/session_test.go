@@ -157,14 +157,15 @@ func TestRevokedRefreshSignsOut(t *testing.T) {
 	srv := httptest.NewServer(f)
 	defer srv.Close()
 	store := &MemoryTokens{}
-	signedOut := false
-	s := NewSession(srv.URL, AuthLogin, store, func() { signedOut = true })
+	// onSignedOut 在后台 goroutine 调用（session.go 注明），这里只能原子读写
+	var signedOut atomic.Bool
+	s := NewSession(srv.URL, AuthLogin, store, func() { signedOut.Store(true) })
 	s.Login(context.Background(), apitest.Username, apitest.Password)
 	f.RevokeRefresh()
 	f.ExpireAll()
 	_, err := Library(context.Background(), s)
-	if !errors.Is(err, ErrNoToken) || !signedOut {
-		t.Errorf("续期令牌失效：%v，提示重新登录 %v", err, signedOut)
+	if !errors.Is(err, ErrNoToken) || !signedOut.Load() {
+		t.Errorf("续期令牌失效：%v，提示重新登录 %v", err, signedOut.Load())
 	}
 	if _, err := store.Load(); !errors.Is(err, ErrNoToken) {
 		t.Error("失效的续期令牌没有删掉")

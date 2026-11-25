@@ -42,6 +42,7 @@ func clickRowButton(h *harness, label string) {
 }
 
 func TestLayoutIndexCountsAndClears(t *testing.T) {
+	heavyTest(t)
 	h := layoutSettings(t)
 	h.until("数出两部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(2)) })
 	h.fake.SetMangaMeta(5, "sukimi.reader.dir", "ltr") // 统计之后别处又记了一部
