@@ -1,8 +1,9 @@
 <#
 .SYNOPSIS
-  用 mygo v0.9.0 的 D3D11 Offscreen timestamp 测 Sukimi 首页 GPU 帧时间。
+  用 go.mod 固定的 mygo 版本的 D3D11 Offscreen timestamp 测 Sukimi 首页 GPU 帧时间。
 
 .DESCRIPTION
+  版本从 go.mod 的 github.com/egoist/mygo 一行读出，不写死。
   只使用虚构 demo 数据和 homeHarness。脚本把 mygo 复制到
   .claude/work/home-gpu/mygo，生成临时 modfile、overlay 源码和
   root probe test，然后运行一个 label 的测试二进制。
@@ -62,6 +63,30 @@ function Write-Utf8Lf([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $normalized, [Text.UTF8Encoding]::new($false))
 }
 
+# 从 go.mod 读 mygo 版本，拼出模块缓存里的源码目录；版本变了不用改脚本。
+# $Cache 是调用方跑 go env GOMODCACHE 拿到的路径（脚本在 GOPROXY=off 下跑，助记名在这时也解析不了）。
+function Resolve-MyGoSource([string]$Cache) {
+    $goMod = Join-Path $RepoRoot 'go.mod'
+    if (-not (Test-Path -LiteralPath $goMod -PathType Leaf)) {
+        throw "找不到 go.mod：$goMod"
+    }
+    # 认带版本的那一行：tool 段里 `github.com/egoist/mygo/cmd/mygo` 后面没有版本，不会撞上。
+    # 不用 ^ 开头的整行正则：require 是单行还是 `require (` 块都支持的写法，直接取行尾那个版本号。
+    $hit = Get-Content -LiteralPath $goMod | Where-Object { $_ -match 'github\.com/egoist/mygo[ \t]+(v\S+)' } | Select-Object -First 1
+    if (-not $hit) {
+        throw "go.mod 里没有固定版本的 github.com/egoist/mygo 依赖：$goMod"
+    }
+    $version = ($hit -split '\s+')[-1].Trim()
+    if ($version -notmatch '^v\d+\.\d+\.\d+') {
+        throw "go.mod 里的 mygo 版本不能直接当模块目录用（当前 $version），请在 go.mod 里固定到具体版本"
+    }
+    $source = Join-Path $Cache ('github.com\egoist\mygo@' + $version)
+    if (-not (Test-Path -LiteralPath $source -PathType Container)) {
+        throw "go.mod 写的是 mygo $version，但模块缓存里没有它的源码：$source（先跑一次 go build 或 go mod download 把它拉下来）"
+    }
+    return $source
+}
+
 $TaskEnvironmentNames = @('CGO_ENABLED', 'GOPROXY', 'GOWORK', 'SUKIMI_DEMO', 'SUKIMI_GPU_LABEL', 'SUKIMI_GPU_JSONL', 'SUKIMI_GPU_ARTIFACTS')
 $TaskSavedEnvironment = @{}
 foreach ($name in $TaskEnvironmentNames) {
@@ -101,10 +126,7 @@ try {
         if ($LASTEXITCODE -ne 0 -or -not $moduleCache) {
             throw "go env GOMODCACHE 失败"
         }
-        $myGoSource = Join-Path $moduleCache 'github.com\egoist\mygo@v0.9.0'
-        if (-not (Test-Path -LiteralPath $myGoSource -PathType Container)) {
-            throw "找不到 mygo v0.9.0：$myGoSource"
-        }
+        $myGoSource = Resolve-MyGoSource $moduleCache
 
         Remove-WorkPath $MyGoCopy
         try {
