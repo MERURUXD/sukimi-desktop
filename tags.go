@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -123,15 +124,31 @@ func (a *app) flushTags() {
 				drop = append(drop, key)
 			}
 		}
+		// 写与删是两个独立请求，各记各的失败：一半失败时只纠正失败的那一半
+		written, removed := make(tagWrite), make(tagWrite)
 		var err error
-		switch {
-		case len(set) == 1:
-			_, err = api.SetGlobalMeta(ctx, s, set[0].Key, set[0].Value)
-		case len(set) > 1:
-			_, err = api.SetGlobalMetas(ctx, s, set)
+		if len(set) > 0 {
+			var writeErr error
+			switch {
+			case len(set) == 1:
+				_, writeErr = api.SetGlobalMeta(ctx, s, set[0].Key, set[0].Value)
+			default:
+				_, writeErr = api.SetGlobalMetas(ctx, s, set)
+			}
+			if writeErr != nil {
+				err = writeErr
+				for _, item := range set {
+					written[item.Key] = w[item.Key]
+				}
+			}
 		}
-		if err == nil && len(drop) > 0 {
-			_, err = api.DeleteGlobalMetas(ctx, s, drop)
+		if len(drop) > 0 {
+			if _, dropErr := api.DeleteGlobalMetas(ctx, s, drop); dropErr != nil {
+				err = errors.Join(err, dropErr)
+				for _, key := range drop {
+					removed[key] = nil
+				}
+			}
 		}
 		return func() {
 			a.tagBusy = false
@@ -151,7 +168,29 @@ func (a *app) flushTags() {
 			}
 			if err != nil {
 				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
-				a.loadMarks(marks.Tags)
+				// 失败的键撤掉「刚写过」的记号，重读才会用服务端的值纠正乐观更新
+				failed := w
+				if len(written)+len(removed) > 0 && len(written)+len(removed) < len(w) {
+					failed = make(tagWrite, len(written)+len(removed))
+					for key := range written {
+						failed[key] = w[key]
+					}
+					for key := range removed {
+						failed[key] = nil
+					}
+				}
+				for key := range failed {
+					if m.inflight[key] == 0 {
+						delete(m.wrote, key)
+					}
+				}
+				a.rereadMarkKeys(marks.Tags, slices.Sorted(func(yield func(string) bool) {
+					for key := range failed {
+						if !yield(key) {
+							return
+						}
+					}
+				}))
 			}
 			a.flushTags()
 		}
