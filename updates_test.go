@@ -2,11 +2,18 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,7 +126,7 @@ func TestUpdatesStalePageDropped(t *testing.T) {
 	h.a.loadUpdates(u, 0, updatesPage)
 	h.until("重取完", func() bool { return !u.loading })
 	time.Sleep(200 * time.Millisecond)
-	h.until("处理完", func() bool { return true })
+	h.drain("处理完", func() bool { return true })
 	if u.raw != updatesPage {
 		t.Errorf("重取后还接上了旧的下一页：服务端给过 %d 条，应为 %d", u.raw, updatesPage)
 	}
@@ -156,6 +163,116 @@ func TestReadFromUpdatesReturnsToUpdates(t *testing.T) {
 	}
 }
 
+// 推送载荷解不开时只记日志（载荷截断到 200 字节），不能当成「没在检查」把轮次结束掉；
+// 同一连接上随后能解开的推送照常算数。
+func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
+	var logged syncBuffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Upgrade") == "websocket" {
+			serveMalformedPush(t, w, r)
+			return
+		}
+		h.fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	h.url = srv.URL
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavUpdates())
+	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
+	h.until("开始检查", func() bool {
+		if h.a.job == nil || !h.a.job.running {
+			if r, ok := h.tt.Find(zh.UpdatesCheck()); ok {
+				h.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			}
+			h.tt.Frame()
+		}
+		return h.a.job != nil && h.a.job.running
+	})
+	// 订阅一连上就推了畸形的第一条：日志要记下原因（类型对不上），载荷只留前 200 字节；
+	// 检查还在进行说明它没被当成轮次结束
+	h.until("记下畸形推送", func() bool { return strings.Contains(logged.String(), "更新状态推送解不开") })
+	s := logged.String()
+	for _, line := range strings.Split(s, "\n") {
+		if rest, ok := strings.CutPrefix(line, "更新状态推送解不开："); ok && (!strings.Contains(rest, "cannot unmarshal") || strings.Contains(rest, pushMarker[380:])) {
+			t.Fatalf("畸形推送的日志不对（要记原因、载荷只留前 200 字节）：%q", line)
+		}
+	}
+	if h.a.job == nil || !h.a.job.running {
+		t.Fatal("解不开的推送把检查状态改掉了")
+	}
+	h.until("检查完", func() bool { return !h.a.job.running })
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// pushMarker 填进畸形推送的 isRunning 字段，让载荷长过日志截断的 200 字节：帧仍是合法 JSON，
+// 只是 isRunning 是字符串，解到结构体时才报类型不匹配。
+var pushMarker = strings.Repeat("MARK", 100)
+
+// serveMalformedPush 按 graphql-transport-ws 完成握手，收到订阅请求后连推两条：
+// 第一条 data 比 200 字节还长且解不开，第二条能解开（3 部检查完）。出错只记下让断言在主 goroutine 里做。
+func serveMalformedPush(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	conn, rw, err := w.(http.Hijacker).Hijack()
+	if err != nil {
+		t.Errorf("升级连接失败：%v", err)
+		return
+	}
+	defer conn.Close()
+	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	fmt.Fprintf(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"+
+		"Sec-WebSocket-Accept: %s\r\nSec-WebSocket-Protocol: graphql-transport-ws\r\n\r\n",
+		base64.StdEncoding.EncodeToString(sum[:]))
+	send := func(payload string) error {
+		frame := []byte{0x81}
+		switch n := len(payload); {
+		case n < 126:
+			frame = append(frame, byte(n))
+		case n < 1<<16:
+			frame = append(frame, 126, byte(n>>8), byte(n))
+		}
+		_, err := conn.Write(append(frame, payload...))
+		return err
+	}
+	if send(`{"type":"connection_ack"}`) != nil {
+		return
+	}
+	// 客户端发 subscribe 的那一帧带掩码：两字节头 + 四字节掩码
+	var head [2]byte
+	if _, err := io.ReadFull(rw, head[:]); err != nil {
+		return
+	}
+	bad := `{"id":"1","type":"next","payload":{"data":{"libraryUpdateStatusChanged":{"jobsInfo":{"isRunning":"` +
+		pushMarker + `","finishedJobs":1,"totalJobs":3}}}}}`
+	good := `{"id":"1","type":"next","payload":{"data":{"libraryUpdateStatusChanged":{"jobsInfo":{"isRunning":false,"finishedJobs":3,"totalJobs":3}}}}}`
+	if send(bad) != nil {
+		return
+	}
+	send(good)
+	select {
+	case <-r.Context().Done():
+	}
+}
+
 func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 	h := updatesHarness(t, 3)
 	h.until("封面", func() bool {
@@ -179,7 +296,7 @@ func TestCheckUpdatesRefreshesWithoutRefetchingCovers(t *testing.T) {
 		return h.tt.HasText(zh.UpdatesLastCheck(zh.FormatJustNow())) && h.tt.HasText(zh.NavLiveOffline())
 	})
 	time.Sleep(50 * time.Millisecond)
-	h.until("界面", func() bool { return true })
+	h.drain("界面", func() bool { return true })
 	if n := h.fake.ImageRequests(); n != images {
 		t.Errorf("书库重新载入后又下了 %d 张封面", n-images)
 	}
@@ -406,6 +523,7 @@ func TestUpdatesRowMarkAndDownload(t *testing.T) {
 
 // 下完后还留在队列里（FINISHED）或离开队列都算下完
 func TestUpdatesDownloadFinished(t *testing.T) {
+	heavyTest(t)
 	// 队列里没有在下的时候按空闲间隔轮询
 	was := downloadsIdlePoll
 	downloadsIdlePoll = 20 * time.Millisecond
