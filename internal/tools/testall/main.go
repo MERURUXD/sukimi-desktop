@@ -34,10 +34,12 @@ const rootPkg = "github.com/MERURUXD/sukimi-desktop"
 const unknownCost = 0.3
 
 var (
-	shards = flag.Int("n", max(2, runtime.NumCPU()/3), "根包测试分几个进程")
-	race   = flag.Bool("race", false, "开竞态检测")
-	quick  = flag.Bool("quick", false, "快速层：带 -short 跑，跳过重测试")
-	run    = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于顶层测试名）")
+	shards    = flag.Int("n", max(2, runtime.NumCPU()/3), "根包测试分几个进程")
+	race      = flag.Bool("race", false, "开竞态检测；默认同时跳过重测试（等同 -quick）")
+	quick     = flag.Bool("quick", false, "快速层：带 -short 跑，跳过重测试")
+	run       = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于顶层测试名）")
+	timeout   = flag.Duration("timeout", 10*time.Minute, "根包每个分片的超时")
+	raceHeavy = flag.Bool("race-heavy", false, "竞态检测下也跑重测试（排查用，会很慢，每个分片要吃掉十几分钟）")
 )
 
 // 顶层测试的结果行；子测试的行带缩进，不匹配
@@ -54,8 +56,14 @@ func main() {
 	if *race {
 		raceArgs = []string{"-race"}
 	}
-	if *quick {
+	// 竞态检测默认跳过重测试：它们多是动画与逐像素比对，-race 下慢 6~10 倍，一个就能吃掉整个分片；
+	// 显式打印出来，免得以后有人以为 -race 跑到的是全套。要连重测试一起测用 -race-heavy。
+	quickRun := *quick || *race && !*raceHeavy
+	if quickRun {
 		shortArgs = []string{"-short"}
+	}
+	if *race && !*quick {
+		fmt.Println("testall: -race 已隐含 -quick，重测试（heavyTest）跳过；要连它们一起测用 -race-heavy")
 	}
 
 	pkgs := goList(env)
@@ -96,7 +104,7 @@ func main() {
 
 	results := make([]shardResult, len(groups))
 	for i, g := range groups {
-		wg.Go(func() { results[i] = runShard(bin, env, g, *quick) })
+		wg.Go(func() { results[i] = runShard(bin, env, g, quickRun) })
 	}
 	wg.Wait()
 
@@ -219,7 +227,7 @@ type shardResult struct {
 
 func runShard(bin string, env []string, names []string, short bool) shardResult {
 	start := time.Now()
-	args := []string{"-test.run", "^(" + strings.Join(names, "|") + ")$", "-test.v", "-test.count=1", "-test.timeout=10m"}
+	args := []string{"-test.run", "^(" + strings.Join(names, "|") + ")$", "-test.v", "-test.count=1", "-test.timeout=" + timeout.String()}
 	if short {
 		args = append(args, "-test.short")
 	}
@@ -264,9 +272,13 @@ func timesPath() string {
 	if err != nil {
 		return ""
 	}
+	// 每层各自一份耗时：-race 下同一测试慢 6~10 倍，混用会把分片算歪
 	name := "test-times.json"
-	if *quick {
+	switch {
+	case *quick:
 		name = "test-times-quick.json"
+	case *race:
+		name = "test-times-race.json"
 	}
 	return filepath.Join(dir, "sukimi-desktop", name)
 }
