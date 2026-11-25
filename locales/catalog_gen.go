@@ -13421,6 +13421,18 @@ func (msgs Messages) SettingsDaily() string {
 	return Catalog.Format(msgs.locale, "settingsDaily", nil)
 }
 
+// SettingsConfigUnreadable says "无法读取配置文件，已另存为 {file}，本次使用默认设置"
+// in the language the app shows.
+func SettingsConfigUnreadable(file string) string {
+	return In(i18n.Locale()).SettingsConfigUnreadable(file)
+}
+
+// SettingsConfigUnreadable says "无法读取配置文件，已另存为 {file}，本次使用默认设置"
+// in the language of msgs.
+func (msgs Messages) SettingsConfigUnreadable(file string) string {
+	return Catalog.Format(msgs.locale, "settingsConfigUnreadable", map[string]any{"file": file})
+}
+
 // SettingsDataDirOpenFailed says "数据目录打开失败：{detail}"
 // in the language the app shows.
 func SettingsDataDirOpenFailed(detail string) string {

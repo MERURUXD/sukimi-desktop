@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -82,6 +83,9 @@ func (a *app) aboutSettings(c *ui.Context) {
 	settingRow(c, m.SettingsDataDirectory(), "", func() {
 		settingsSoftButton(c, "settings-data-directory", m.SettingsActionOpenFolder()).OnClick(a.openDataDirectory)
 	})
+	if a.cfg != nil && a.cfg.problem != "" {
+		problemLine(c, m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
+	}
 	settingRow(c, m.SettingsAboutLicensesTitle(), "", func() {
 		settingsSoftButton(c, "settings-licenses-open", m.SettingsActionView()).OnClick(func() { a.licensesOpen = true })
 	})

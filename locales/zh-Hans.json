@@ -1910,6 +1910,7 @@
   "settingsCrop": "自动裁掉白边",
   "settingsCropHint": "不适用于无缝长条",
   "settingsDaily": "每天",
+  "settingsConfigUnreadable": "无法读取配置文件，已另存为 {file}，本次使用默认设置",
   "settingsDataDirOpenFailed": "数据目录打开失败：{detail}",
   "settingsDataDirUnavailable": "数据目录不可用",
   "settingsDataDirectory": "数据目录",
