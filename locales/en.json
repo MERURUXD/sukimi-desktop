@@ -1297,6 +1297,7 @@
   "settingsCrop": "Automatically crop margins",
   "settingsCropHint": "Not applied in seamless webtoon mode.",
   "settingsDaily": "Daily",
+  "settingsConfigUnreadable": "The settings file could not be read. It was saved as {file}, and default settings are used for now.",
   "settingsDataDirOpenFailed": "Could not open the data directory: {detail}",
   "settingsDataDirUnavailable": "The data directory is unavailable.",
   "settingsDataDirectory": "Data directory",

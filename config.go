@@ -3,16 +3,20 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
 // config 保存在数据目录的 config.json；认证令牌单独加密存放在 api.FileTokens。
 type config struct {
-	path     string
+	path string
+	// problem 是本次启动读不出、已改名留底的原配置路径（config.json.bad-*），显示在设置「关于」里
+	problem  string
 	Server   string `json:"server"`
 	Reading  string `json:"reading,omitempty"`
 	PagedDir string `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
@@ -181,8 +185,16 @@ func labels(opts []option) []string {
 func loadConfig(dir string) *config {
 	c := &config{path: filepath.Join(dir, "config.json")}
 	b, err := os.ReadFile(c.path)
-	if err == nil {
-		json.Unmarshal(b, c)
+	if err != nil {
+		return c
+	}
+	// 读不出时改名留底再按默认值跑：当空配置用的话，下一次保存就把原文件盖掉了
+	if decodeErr := json.Unmarshal(b, c); decodeErr != nil {
+		keep := fmt.Sprintf("%s.bad-%s", c.path, time.Now().Format("20060102-150405"))
+		if err := os.Rename(c.path, keep); err != nil {
+			keep = c.path
+		}
+		*c = config{path: c.path, problem: keep}
 	}
 	return c
 }
