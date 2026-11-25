@@ -130,7 +130,11 @@ func (a *app) pickOfflineDir() error {
 				// 与启动时打不开一样当作没有本机副本：a.off 非空即有可用的 store，各处「存到本机」只看它
 				a.off = nil
 				a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, openErr)))
-			} else if a.off != nil && st != nil {
+			} else if st != nil {
+				// 上一次移动后打不开、a.off 已置空时，这次打开成功要把本机副本接回来
+				if a.off == nil {
+					a.off = &offlineState{}
+				}
 				a.off.store = st
 			}
 		})
