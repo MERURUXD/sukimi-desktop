@@ -101,7 +101,7 @@ func (a *app) setShelved(ids []int, on bool) {
 	a.later(func() func() {
 		err := shelve(ctx, s, ids, on)
 		return func() {
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			m := a.messages()
 			if err != nil {
 				a.fail(m.LibraryShelveFailed(errorDetail(m, err)))

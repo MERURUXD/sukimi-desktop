@@ -322,7 +322,8 @@ func (a *app) writeCategory(change categoryChange) {
 		// 写失败也可能已在服务端完成，两份缓存都重读，恢复只读入口不会重放写操作。
 		snapshot := readCategorySnapshot(ctx, s, messages)
 		return func() {
-			a.libraryWriting, m.action = false, categoryIdle
+			a.endLibraryWrite()
+			m.action = categoryIdle
 			a.applyCategorySnapshot(m, snapshot, downloadRevision, progressRevision)
 			if err == nil && snapshot.categoryErr == nil && !change.matches(m) {
 				err = fmt.Errorf("%s", messages.LibraryRereadDidNotConfirm())

@@ -280,7 +280,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 		}
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			a.loadMarks(marks.Later)
 			a.loadMarks(marks.Favorite)
 			a.loadMarks(marks.NSFW)
@@ -351,7 +351,7 @@ func (a *app) refreshMigration(m *migrationState) {
 		result.refresh(ctx, s, pair)
 		return func() {
 			a.applyMigrationResult(m, result, dl, progress)
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			m.phase, m.step = phase, nil
 			m.removeAttempted = result.removalNeedsRead()
 			if result.removed {

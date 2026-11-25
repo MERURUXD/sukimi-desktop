@@ -218,6 +218,8 @@ func seconds(s string, ms bool) int64 {
 
 func (a *app) loadLibrary() {
 	if a.libraryWriting {
+		// 写完补跑，否则这次重载（含回到窗口后的 checkAway）就此丢掉
+		a.libraryPending = true
 		return
 	}
 	a.libraryQuery++
@@ -256,6 +258,9 @@ func (a *app) loadLibrary() {
 			a.loadMarks(marks.Favorite)
 			a.loadMarks(marks.NSFW)
 			a.loadMarks(marks.Tags)
+			// 标记没变时 marksChanged 不触发，离开期间的更新要在这里比较
+			a.checkAway()
+			a.flushNotices()
 		}
 	})
 }

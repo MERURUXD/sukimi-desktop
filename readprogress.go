@@ -309,7 +309,7 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 			if gen != a.gen {
 				return
 			}
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			if err != nil {
 				failed(err)
 				return
