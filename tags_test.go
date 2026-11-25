@@ -263,3 +263,40 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 		return slices.Contains(h.a.tagEdit(second).Add, "原乙")
 	})
 }
+
+// 整段重读还在路上时先存成功、再存失败：失败只重读失败的键，不能撤掉写入记号，
+// 否则那次更早发出的整段重读晚到时会把标签盖回存之前的旧值。
+func TestTagSaveFailureKeepsOrderAgainstEarlierRefresh(t *testing.T) {
+	h := tagsHarness(t, map[string]string{tagsKey(1): `{"add":["甲"]}`})
+	before := h.fake.Requests("GlobalMetas")
+	h.a.loadMarks(marks.Tags)
+	// 截下整段重读的结果，先不让它落地
+	var stale []func()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(stale) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("等不到整段重读的结果")
+		}
+		h.mu.Lock()
+		if h.fake.Requests("GlobalMetas") > before && len(h.pending) > 0 {
+			stale, h.pending = h.pending, nil
+		}
+		h.mu.Unlock()
+		time.Sleep(time.Millisecond)
+	}
+	h.a.saveTags(map[int]string{1: `{"add":["甲","乙"]}`})
+	h.until("存成功", func() bool { return !h.a.tagBusy && len(h.a.tagQueue) == 0 })
+	h.fake.SetFailWrites(true)
+	h.a.saveTags(map[int]string{1: `{"add":["甲","乙","丙"]}`})
+	h.until("存失败后重读", func() bool {
+		return !h.a.tagBusy && len(h.a.tagQueue) == 0 && h.fake.Requests("GlobalMetasByKeys") > 0 &&
+			!slices.Contains(h.a.tagEdit(1).Add, "丙")
+	})
+	for _, fn := range stale {
+		fn()
+	}
+	h.settle()
+	if got := h.a.tagEdit(1).Add; !slices.Equal(got, []string{"甲", "乙"}) {
+		t.Fatalf("更早发出的整段重读晚到后把标签盖回了旧值：%v", got)
+	}
+}

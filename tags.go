@@ -168,7 +168,8 @@ func (a *app) flushTags() {
 			}
 			if err != nil {
 				a.fail(a.messages().LibrarySaveTagsFailed(errorDetail(a.messages(), err)))
-				// 失败的键撤掉「刚写过」的记号，重读才会用服务端的值纠正乐观更新
+				// 只重读失败的那一批。wrote 记号保留：rereadMarkKeys 取的是当前 seq，照样能纠正；
+				// 撤掉它反而让更早发出的整段重读晚到时把这些键盖回写入前的旧值
 				failed := w
 				if len(written)+len(removed) > 0 && len(written)+len(removed) < len(w) {
 					failed = make(tagWrite, len(written)+len(removed))
@@ -177,11 +178,6 @@ func (a *app) flushTags() {
 					}
 					for key := range removed {
 						failed[key] = nil
-					}
-				}
-				for key := range failed {
-					if m.inflight[key] == 0 {
-						delete(m.wrote, key)
 					}
 				}
 				a.rereadMarkKeys(marks.Tags, slices.Sorted(func(yield func(string) bool) {
