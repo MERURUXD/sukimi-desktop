@@ -68,6 +68,8 @@ type app struct {
 	libraryErr     string // 最近一次载入书库失败；成功后清空
 	byID           mangaIndex
 	libraryWriting bool
+	// libraryPending 记下书库写期间被挡下的重载，写结束后补跑一次（见 endLibraryWrite）
+	libraryPending bool
 	libraryAdd     *libraryAddition
 	catSheet       *categorySheet
 	closeAsk       *closeAsk
@@ -230,7 +232,7 @@ func (a *app) resetSession() {
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
 	a.shelf.filter, a.filterOpen, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, popMotion{}, false, nil
-	a.libraryWriting = false
+	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
 	a.migration, a.migrationSearch, a.migSheet = nil, nil, nil

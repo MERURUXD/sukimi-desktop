@@ -107,6 +107,10 @@ func (a *app) loadMarks(feature string) {
 			l.ok, l.err = true, ""
 			m.rev++
 			a.marksChanged(feature, true)
+			// 内容没变时 marksChanged 不触发 checkAway，这里补上
+			if feature == marks.Favorite {
+				a.checkAway()
+			}
 		}
 	})
 }

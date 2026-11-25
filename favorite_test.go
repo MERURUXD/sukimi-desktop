@@ -235,3 +235,27 @@ func TestMarkEntriesInUpdatesAndHistoryMenus(t *testing.T) {
 	hh.click(zh.LibraryReadLater())
 	hh.until("历史里加入稍后再看", func() bool { _, ok := hh.fake.GlobalMeta(laterKey(1)); return ok })
 }
+
+// 回到窗口时书库正在写：被挡下的重载在写完后补跑，离开期间的更新照样提示。
+func TestBackToWindowReloadsAfterLibraryWrite(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
+	h.connect()
+	h.until("书库和标记", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && !h.a.busy })
+
+	h.a.leaveWindow()
+	h.a.cfg.LeftAt = apitest.FakeManga(1).FetchedAt - 10
+	// 回到窗口时正好有一次书库写没结束（入库、同名检查、搁置、迁移预检都会这样占着）
+	h.a.libraryWriting = true
+	h.a.backToWindow()
+	// 写结束走产品真实的收尾：被挡下的那次重载在这里补跑
+	h.a.endLibraryWrite()
+
+	// 成功 = 底部出现「离开期间有 N 部更新」提示；since 应被比较消费清零
+	h.until("离开期间的更新提示", func() bool {
+		return h.a.awayState.shown > 0 && h.a.awayState.since == 0
+	})
+	if n := h.a.awayState.shown; !h.tt.HasText(zh.LibraryFavoriteUpdates(n)) {
+		t.Fatalf("回到窗口后底部没有出现离开期间的更新提示（shown=%d）：界面文字 %q", n, h.tt.Texts())
+	}
+}

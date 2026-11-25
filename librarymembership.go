@@ -69,7 +69,7 @@ func (a *app) prepareLibraryAdd(target *manga) {
 			if a.libraryAdd != op {
 				return
 			}
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			if ctx.Err() != nil {
 				a.libraryAdd = nil
 				return
@@ -103,7 +103,7 @@ func (a *app) prepareLibraryAdd(target *manga) {
 func (a *app) cancelLibraryAdd() {
 	if op := a.libraryAdd; op != nil && op.phase != libraryAddSaving {
 		if op.phase == libraryAddChecking {
-			a.libraryWriting = false
+			a.endLibraryWrite()
 		}
 		a.libraryAdd = nil
 	}
@@ -120,7 +120,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 	a.later(func() func() {
 		r, err := api.AddLibraryManga(ctx, s, id)
 		return func() {
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			if err == nil && (r.UpdateManga == nil || r.UpdateManga.Manga.Id != id || !r.UpdateManga.Manga.User.InLibrary) {
 				err = fmt.Errorf("%s", m.LibraryAddIncomplete())
 			}
@@ -230,7 +230,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 	a.later(func() func() {
 		r, err := api.SetLibraryCategories(ctx, s, ids, additions, removals)
 		return func() {
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			a.categoryWrite.pending = false
 			if err == nil && r.UpdateMangasCategories == nil {
 				err = fmt.Errorf("%s", m.LibraryCategoryChangeNotConfirmed())

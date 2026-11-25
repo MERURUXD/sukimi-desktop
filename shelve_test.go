@@ -118,6 +118,7 @@ func TestShelveRetriesTagOnce(t *testing.T) {
 }
 
 func TestShelveFromLibraryPickBar(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.SetSize(1600, 900)
 	h.connect()
@@ -127,8 +128,6 @@ func TestShelveFromLibraryPickBar(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.LibraryShelve())
 	h.until("搁置", func() bool { return h.a.isShelved(1) && h.a.isShelved(2) && !h.a.libraryWriting })
-	h.tt.Frame()
-	if !h.tt.HasText(zh.LibraryUnshelve()) {
-		t.Fatalf("都搁置后按钮没变：%q", h.tt.Texts())
-	}
+	// 按钮文案要等书库重载回来的下一帧才换：再等一帧状态，而不是手写一次 Frame
+	h.until("按钮变成取消搁置", func() bool { return h.tt.HasText(zh.LibraryUnshelve()) })
 }

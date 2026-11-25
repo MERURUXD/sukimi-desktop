@@ -87,7 +87,7 @@ func (a *app) nextTrackCommand(id int) {
 				m.result.message = a.messages().TrackingCommandFailed(errorDetail(a.messages(), result.err))
 			}
 			if command.kind == trackPull {
-				a.libraryWriting = false
+				a.endLibraryWrite()
 			}
 			if result.saved != nil {
 				byManga := map[int][]int{}

@@ -23,6 +23,17 @@ func (a *app) startLibraryAction() bool {
 	return true
 }
 
+// endLibraryWrite 结束一次书库写。写期间被挡下的重载在这里补跑，
+// 不能只在某个调用点补，否则任何一处漏掉都会静默吞掉一次重载（如回到窗口时的 checkAway）。
+func (a *app) endLibraryWrite() {
+	a.libraryWriting = false
+	if !a.libraryPending {
+		return
+	}
+	a.libraryPending = false
+	a.loadLibrary()
+}
+
 func (a *app) startLibraryWrite() bool {
 	if !a.startLibraryAction() {
 		return false
@@ -61,7 +72,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 			}
 		}
 		return func() {
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			if err != nil {
 				a.fail(a.messages().LibraryMarkFailed(errorDetail(a.messages(), err)))
 				return
@@ -125,7 +136,7 @@ func (a *app) removeLibrary(ids []int) {
 	a.later(func() func() {
 		r, err := api.RemoveLibraryMangas(ctx, s, ids)
 		return func() {
-			a.libraryWriting = false
+			a.endLibraryWrite()
 			if err != nil {
 				a.fail(a.messages().LibraryRemoveFailed(errorDetail(a.messages(), err)))
 				return

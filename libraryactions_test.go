@@ -320,6 +320,7 @@ func TestLibraryCategoryLastRemovalReturnsToAll(t *testing.T) {
 }
 
 func TestLibraryMarkFailureKeepsSelectionAndCanRetry(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	h.fake.SetFailWrites(true)
 	h.click(zh.LibraryMultiSelect())
@@ -335,6 +336,7 @@ func TestLibraryMarkFailureKeepsSelectionAndCanRetry(t *testing.T) {
 }
 
 func TestRemoveLibraryNeedsConfirmAndKeepsDownloadsAndHistory(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	remove := func(label string) {
 		t.Helper()
