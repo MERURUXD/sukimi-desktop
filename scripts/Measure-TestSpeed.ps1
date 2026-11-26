@@ -1129,6 +1129,15 @@ if ($SelfTest) {
             Test-AssertEqual ((@($withUntracked.untracked | ForEach-Object { $_.path }) -join ',')) 'new.txt' 'Get-GitInfo：untracked 列出路径'
             Test-AssertTrue ([string]$withUntracked.fingerprint -ne [string]$unstaged.fingerprint) 'Get-GitInfo：新增未跟踪文件改变 fingerprint'
 
+            # 修改已有未跟踪文件的内容：路径与数量不变，内容哈希与 fingerprint 必须变。
+            # 没有这条，把内容哈希退化成路径/数量仍会通过自测。
+            [IO.File]::WriteAllText((Join-Path $gitRoot 'new.txt'), 'delta-changed', $utf8)
+            $untrackedEdited = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
+            Test-AssertEqual $untrackedEdited.untrackedCount 1 'Get-GitInfo：修改未跟踪文件内容不改数量'
+            Test-AssertEqual ((@($untrackedEdited.untracked | ForEach-Object { $_.path }) -join ',')) 'new.txt' 'Get-GitInfo：修改未跟踪文件内容不改路径'
+            Test-AssertTrue ([string]$untrackedEdited.untrackedSha256 -ne [string]$withUntracked.untrackedSha256) 'Get-GitInfo：修改未跟踪文件内容改变 untrackedSha256'
+            Test-AssertTrue ([string]$untrackedEdited.fingerprint -ne [string]$withUntracked.fingerprint) 'Get-GitInfo：修改未跟踪文件内容改变 fingerprint'
+
             # 提交后变回干净树：commit 与 fingerprint 都必须变。
             [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'add', 'a.txt', 'new.txt'))
             $secondCommit = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'commit', '-q', '-m', 'second')
