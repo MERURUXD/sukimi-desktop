@@ -18,13 +18,20 @@
     A/B 配置下不允许 -QuickShards：分片扫描只跑主根，会污染对比。
     每轮还会读两棵树各自的耗时表，算「同一批测试」的逐测试耗时比中位数，
     作为机器漂移基准；测试集合相同（没有拆分/改名）时，这个比值就是纯漂移。
+    每层另外给出 matchedTests / candidateOnlyTests / baselineOnlyTests 与
+    candidateOnlySum / baselineOnlySum：同名测试的漂移看 perTest 中位数，
+    matched 要求两边同名、两侧跨轮中位数都 > 0 且较大者 >= 0.2s（与 perTest 同门槛，
+    但先取跨轮中位数再判，样本集合可能与 perTest 略有不同）；只在一侧出现的测试
+    （拆分、改名、新加）看 only 列表与合计，两类信号分开读。
 
   版本固定：JSON 的 script.version / script.sha256 记录本次运行的脚本版本与哈希；
   一次调用里两棵树共用同一份脚本，避免「基线/复测用了不同脚本」。
-  JSON 还记录每棵树的 commit / dirty / diffSha256，以及每轮前后的 CPU 负载与
-  热区温度（取得到时），便于核对两轮是否同条件。顶层 git 是主根（roots[0].git）
-  的副本：只读顶层字段的旧摘要工具也能读到真实 commit / dirty / diffSha256，
-  不会再把有改动的树显示成「未记录 / 脏文件 0」。
+  JSON 还记录每棵树的 commit / dirty / diffSha256（git diff HEAD，含暂存与未暂存）、
+  untracked 列表与数量（git ls-files --others --exclude-standard，排除 .zcode/ 与
+  temp/ 这类机器目录），以及把三者合起来的 fingerprint；另有每轮前后的 CPU 负载
+  与热区温度（取得到时），便于核对两轮是否同条件。顶层 git 是主根（roots[0].git）
+  的副本：只读顶层字段的旧摘要工具也能读到真实指纹，不会再把有改动的树显示成
+  「未记录 / 脏文件 0」。
 
   -PinTimes（强烈建议 A/B 时用）：
     testall 用上一轮的逐测试耗时做 LPT 分片。两棵树共用一份会被每轮改写的表时，
@@ -75,10 +82,14 @@
   -AbRoot 在 JSON 里的名字，A/B 时默认 baseline。
 
 .PARAMETER Label
-  这次量测的名字，写进 JSON 的 label（例如 baseline、candidate）。
+  这次量测的名字，写进 JSON 的 label（例如 baseline、candidate）。正常量测必填。
 
 .PARAMETER Out
-  JSON 输出路径；相对路径按 -Root 的仓库根算。
+  JSON 输出路径；相对路径按 -Root 的仓库根算。正常量测必填。
+
+.PARAMETER SelfTest
+  只跑统计逻辑的自测（中位数、逐测试比、归因门槛与 A/B 配对过滤、withheld、
+  未跟踪列表与 Get-GitInfo 合成指纹），不跑 go、不写 JSON；失败 exit 1，成功打印通过数。
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Measure-TestSpeed.ps1 `
@@ -88,6 +99,9 @@
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Measure-TestSpeed.ps1 `
     -Runs 3 -Layers quick,full -Root . -AbRoot ../sukimi-head `
     -RootName optimized -AbName head -Label ab -Out temp/measure-ab.json
+
+.EXAMPLE
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Measure-TestSpeed.ps1 -SelfTest
 #>
 [CmdletBinding()]
 param(
@@ -108,18 +122,16 @@ param(
 
     [switch]$PinTimes,
 
-    [Parameter(Mandatory = $true)]
-    [ValidateNotNullOrEmpty()]
     [string]$Label,
 
-    [Parameter(Mandatory = $true)]
-    [ValidateNotNullOrEmpty()]
-    [string]$Out
+    [string]$Out,
+
+    [switch]$SelfTest
 )
 
 $ErrorActionPreference = 'Stop'
 
-$ScriptVersion = 3
+$ScriptVersion = 6
 $ScriptSha256 = ''
 try {
     $ScriptSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -254,6 +266,96 @@ function Get-Sha256Text {
     }
 }
 
+# 文件内容的 SHA256（原样字节，不做换行转换）；读不到时返回 $null。
+function Get-FileSha256 {
+    param([string]$Path)
+
+    $stream = $null
+    $sha = $null
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $bytes = $sha.ComputeHash($stream)
+        return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+    } catch {
+        return $null
+    } finally {
+        if ($null -ne $sha) { $sha.Dispose() }
+        if ($null -ne $stream) { $stream.Dispose() }
+    }
+}
+
+# 摘要里显示哈希的前缀；空哈希显示为空。
+function Get-ShortHash {
+    param([string]$Hash, [int]$Length = 12)
+
+    if ([string]::IsNullOrEmpty($Hash)) { return '' }
+    return $Hash.Substring(0, [Math]::Min($Length, $Hash.Length))
+}
+
+# 机器目录（代理运行状态、量测中间产物）里的文件与这台机器/这次运行有关，
+# 不属于被测代码；放进指纹会让两棵树的对比无谓地不同。
+function Test-MachinePath {
+    param(
+        [string]$Path,
+        [string[]]$Directories = @('.zcode', 'temp')
+    )
+
+    $normalized = $Path -replace '\\', '/'
+    foreach ($directory in $Directories) {
+        if ($normalized.Equals($directory, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+        if ($normalized.StartsWith($directory + '/', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+# 列出未跟踪且未忽略的文件，按路径的序数顺序稳定排序（两棵树、各轮结果一致），
+# 每个文件带内容 SHA256；返回 { entries, sha256 }，git ls-files 失败时返回 $null。
+# sha256 只由排序后的「路径 + 内容哈希」拼成，机器目录不参与。
+function Get-UntrackedFiles {
+    param([string]$RootPath, [string]$GitExe)
+
+    $result = Invoke-Native -FilePath $GitExe -Arguments @('-C', $RootPath, 'ls-files', '--others', '--exclude-standard', '-z')
+    if ($result.ExitCode -ne 0) { return $null }
+
+    $paths = New-Object System.Collections.ArrayList
+    foreach ($piece in ($result.StdOut.Split([char]0))) {
+        if ([string]::IsNullOrWhiteSpace($piece)) { continue }
+        if (Test-MachinePath -Path $piece) { continue }
+        [void]$paths.Add($piece)
+    }
+    $sorted = [string[]]$paths.ToArray()
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+
+    $entries = @()
+    $lines = New-Object System.Text.StringBuilder
+    foreach ($relative in $sorted) {
+        $full = [IO.Path]::Combine($RootPath, ($relative -replace '/', [IO.Path]::DirectorySeparatorChar))
+        $bytes = -1
+        try {
+            $bytes = [long](Get-Item -LiteralPath $full -Force).Length
+        } catch {
+            $bytes = -1
+        }
+        $hash = Get-FileSha256 -Path $full
+        if ($null -eq $hash) { $hash = '' }
+        $entries += [ordered]@{
+            path   = $relative
+            bytes  = $bytes
+            sha256 = [string]$hash
+        }
+        [void]$lines.Append($relative)
+        [void]$lines.Append("`n")
+        [void]$lines.Append([string]$hash)
+        [void]$lines.Append("`n")
+    }
+
+    return [ordered]@{
+        entries = @($entries)
+        sha256  = Get-Sha256Text $lines.ToString()
+    }
+}
+
 function Get-Median {
     param([double[]]$Values)
 
@@ -287,16 +389,237 @@ function Get-PerTestRatioMedian {
     return Get-Median -Values ([double[]]$ratios)
 }
 
+# 跨成功配对轮按测试名取中位数（只统计 > 0 的轮次），并记下名字出现过：
+# 返回 { medians = @{ name = seconds }, present = @{ name = $true } }。
+# 「出现过但各轮都是 0s」与 Get-PerTestRatioMedian 跳过 <= 0 的口径一致，不算「仅一侧」，
+# 否则四舍五入成 0.00s 的老测试会被误报成 candidate 新加。
+function Get-TestNameMedians {
+    param([hashtable[]]$Rounds)
+
+    $collected = @{}
+    $present = @{}
+    foreach ($round in $Rounds) {
+        if ($null -eq $round) { continue }
+        foreach ($name in $round.Keys) {
+            $present[$name] = $true
+            $seconds = [double]$round[$name]
+            if ($seconds -le 0) { continue }
+            if (-not $collected.ContainsKey($name)) {
+                $collected[$name] = New-Object System.Collections.ArrayList
+            }
+            [void]$collected[$name].Add($seconds)
+        }
+    }
+
+    $medians = @{}
+    foreach ($name in $collected.Keys) {
+        $medians[$name] = Get-Median -Values ([double[]]$collected[$name].ToArray())
+    }
+    return [ordered]@{
+        medians = $medians
+        present = $present
+    }
+}
+
+function Get-SortedTestNames {
+    param([object[]]$Names)
+
+    $sorted = [string[]]@($Names)
+    [Array]::Sort($sorted, [StringComparer]::Ordinal)
+    return $sorted
+}
+
+# 按测试名给两棵树的耗时归类，把「同名漂移」和「拆分 / 改名 / 新加」分开：
+#   matchedTests        两边同名、两侧中位数都 > 0，且 max(candidate, baseline) >= 0.2s
+#                       （与 Get-PerTestRatioMedian 的 0.2s 门槛方向一致：
+#                        2.0s 降到 0.19s 这种大幅加速仍算同名，必须进 matched）；
+#   candidateOnlyTests  只在 candidate 一侧出现且该侧中位数 >= 0.2s，baselineOnly 对称。
+# 「出现」按名字算：另一侧出现过（哪怕各轮都是 0s）就不算仅一侧，与 perTest 跳过 <= 0 一致。
+# 每个名字先跨配对轮取中位数，再归类；sum 只合计单侧测试的中位耗时。
+# 拆分出的新测试若每个都 >= 0.2s，会进 candidateOnlyTests 与 candidateOnlySum，
+# 不进 perTest 中位数——这就是 perTest 中位数对拆分家族不敏感的那部分。
+# 注意样本口径：matched 用「跨轮中位数」判一次，perTest 用「每轮比值再取中位数」，
+# 门槛相同但两侧轮次里某一侧为 0s 时，两者统计到的名字集合仍可能不同，不要当成严格同集。
+# 两边都没有耗时表（或没有成功配对轮）时，列表为空、sum 为 $null，表示「没有数据」。
+function Get-PerTestBreakdown {
+    param([hashtable[]]$BaselineRounds, [hashtable[]]$CandidateRounds)
+
+    $hasData = ($BaselineRounds.Count -gt 0) -and ($CandidateRounds.Count -gt 0)
+    $baselineStats = [ordered]@{ medians = @{}; present = @{} }
+    $candidateStats = [ordered]@{ medians = @{}; present = @{} }
+    if ($hasData) {
+        $baselineStats = Get-TestNameMedians -Rounds $BaselineRounds
+        $candidateStats = Get-TestNameMedians -Rounds $CandidateRounds
+    }
+    $baselineMedians = $baselineStats.medians
+    $candidateMedians = $candidateStats.medians
+    $baselinePresent = $baselineStats.present
+    $candidatePresent = $candidateStats.present
+
+    $matched = New-Object System.Collections.ArrayList
+    $candidateOnly = New-Object System.Collections.ArrayList
+    $baselineOnly = New-Object System.Collections.ArrayList
+    $candidateOnlySum = 0.0
+    $baselineOnlySum = 0.0
+
+    foreach ($name in $candidateMedians.Keys) {
+        $candidateSeconds = [double]$candidateMedians[$name]
+        $baselineSeconds = 0.0
+        if ($baselineMedians.ContainsKey($name)) { $baselineSeconds = [double]$baselineMedians[$name] }
+        if ($baselinePresent.ContainsKey($name) -and $baselineSeconds -gt 0) {
+            # 两边同名且都测到过正耗时：口径与 Get-PerTestRatioMedian 一致，
+            # 用较大者过 0.2s 门槛，避免把「2.0s 降到 0.19s」判成消失。
+            if ([Math]::Max($candidateSeconds, $baselineSeconds) -lt 0.2) { continue }
+            [void]$matched.Add($name)
+            continue
+        }
+        if ($baselinePresent.ContainsKey($name)) {
+            # 另一侧出现过、但各轮都是 0s：与 perTest 跳过 <= 0 一致，两侧都不算。
+            continue
+        }
+        # 只在 candidate 一侧出现：该侧中位数 >= 0.2s 才算新加/拆分。
+        if ($candidateSeconds -lt 0.2) { continue }
+        [void]$candidateOnly.Add($name)
+        $candidateOnlySum += $candidateSeconds
+    }
+    foreach ($name in $baselineMedians.Keys) {
+        $baselineSeconds = [double]$baselineMedians[$name]
+        if ($baselineSeconds -lt 0.2) { continue }
+        if ($candidatePresent.ContainsKey($name)) { continue }
+        [void]$baselineOnly.Add($name)
+        $baselineOnlySum += $baselineSeconds
+    }
+
+    $candidateOnlySumValue = $null
+    $baselineOnlySumValue = $null
+    if ($hasData) {
+        $candidateOnlySumValue = [Math]::Round($candidateOnlySum, 3)
+        $baselineOnlySumValue = [Math]::Round($baselineOnlySum, 3)
+    }
+
+    return [ordered]@{
+        matchedTests       = @(Get-SortedTestNames -Names $matched)
+        candidateOnlyTests = @(Get-SortedTestNames -Names $candidateOnly)
+        baselineOnlyTests  = @(Get-SortedTestNames -Names $baselineOnly)
+        matchedCount       = [int]$matched.Count
+        candidateOnlyCount = [int]$candidateOnly.Count
+        baselineOnlyCount  = [int]$baselineOnly.Count
+        candidateOnlySum   = $candidateOnlySumValue
+        baselineOnlySum    = $baselineOnlySumValue
+    }
+}
+
+# 一层 A/B 汇总：逐轮配对，只有两边都成功（status=ok、exitCode=0）的配对轮进入
+# 中位数、墙钟比与逐测试统计；成功配对少于 2 轮时 withheld=true、统计字段置空。
+# 抽成函数是为了让 -SelfTest 能直接断言配对过滤与 withheld 语义。
+function Get-AbLayerResult {
+    param(
+        [object[]]$CandidateRuns = @(),
+        [object[]]$BaselineRuns = @(),
+        [hashtable]$TimesByRun = @{},
+        [string]$CandidateName,
+        [string]$BaselineName,
+        [string]$Layer,
+        [int]$Rounds
+    )
+
+    $wallRatios = @()
+    $perTestRatios = @()
+    $validCandidateSeconds = @()
+    $validBaselineSeconds = @()
+    $validCandidateRounds = @()
+    $validBaselineRounds = @()
+    for ($run = 1; $run -le $Rounds; $run++) {
+        $candidateRun = $CandidateRuns | Where-Object { $_.run -eq $run } | Select-Object -First 1
+        $baselineRun = $BaselineRuns | Where-Object { $_.run -eq $run } | Select-Object -First 1
+        if ($null -eq $candidateRun -or $null -eq $baselineRun) { continue }
+        # 只有两边都成功（status=ok、exitCode=0）的配对轮才进入中位数与比值：
+        # 失败轮可能根本没跑到测试，且会留下旧的耗时表，算进去会伪造加速。
+        if ($candidateRun.status -ne 'ok' -or $baselineRun.status -ne 'ok') { continue }
+        if ($candidateRun.exitCode -ne 0 -or $baselineRun.exitCode -ne 0) { continue }
+
+        $validCandidateSeconds += [double]$candidateRun.seconds
+        $validBaselineSeconds += [double]$baselineRun.seconds
+        if ($baselineRun.seconds -gt 0) {
+            $wallRatios += ([double]$candidateRun.seconds / [double]$baselineRun.seconds)
+        }
+        $candidateTimes = $TimesByRun["$CandidateName|$Layer|$run"]
+        $baselineTimes = $TimesByRun["$BaselineName|$Layer|$run"]
+        $perTest = Get-PerTestRatioMedian -Baseline $baselineTimes -Candidate $candidateTimes
+        if ($null -ne $perTest) { $perTestRatios += $perTest }
+        # 归因只在两边都有耗时表时进行：只有一侧的表会把另一侧全部误判成「仅一侧」。
+        if ($null -ne $candidateTimes -and $null -ne $baselineTimes) {
+            $validCandidateRounds += $candidateTimes
+            $validBaselineRounds += $baselineTimes
+        }
+    }
+
+    if ($validCandidateSeconds.Count -lt 2) {
+        return [ordered]@{
+            withheld                           = $true
+            reason                             = "成功配对 $($validCandidateSeconds.Count) 轮，少于 2 轮，不出 A/B 结论"
+            validPairs                         = $validCandidateSeconds.Count
+            totalPairs                         = $Rounds
+            candidateMedianSeconds             = $null
+            baselineMedianSeconds              = $null
+            candidateOverBaselineMedian        = $null
+            perTestCandidateOverBaselineMedian = $null
+            perTestRatiosByRound               = @()
+            matchedTests                       = @()
+            candidateOnlyTests                 = @()
+            baselineOnlyTests                  = @()
+            matchedCount                       = 0
+            candidateOnlyCount                 = 0
+            baselineOnlyCount                  = 0
+            candidateOnlySum                   = $null
+            baselineOnlySum                    = $null
+            note                               = '只统计两边都成功（status=ok、exitCode=0）的配对轮；成功配对不足 2 轮时不出结论。'
+        }
+    }
+
+    # 逐测试归因与 perTest 中位数互补：中位数只看同名测试，拆分/改名后的新名字在这里。
+    $breakdown = Get-PerTestBreakdown -BaselineRounds $validBaselineRounds -CandidateRounds $validCandidateRounds
+    return [ordered]@{
+        withheld                           = $false
+        validPairs                         = $validCandidateSeconds.Count
+        totalPairs                         = $Rounds
+        candidateMedianSeconds             = Get-Median -Values ([double[]]$validCandidateSeconds)
+        baselineMedianSeconds              = Get-Median -Values ([double[]]$validBaselineSeconds)
+        candidateOverBaselineMedian        = Get-Median -Values ([double[]]$wallRatios)
+        perTestCandidateOverBaselineMedian = Get-Median -Values ([double[]]$perTestRatios)
+        perTestRatiosByRound               = @($perTestRatios)
+        matchedTests                       = @($breakdown.matchedTests)
+        candidateOnlyTests                 = @($breakdown.candidateOnlyTests)
+        baselineOnlyTests                  = @($breakdown.baselineOnlyTests)
+        matchedCount                       = $breakdown.matchedCount
+        candidateOnlyCount                 = $breakdown.candidateOnlyCount
+        baselineOnlyCount                  = $breakdown.baselineOnlyCount
+        candidateOnlySum                   = $breakdown.candidateOnlySum
+        baselineOnlySum                    = $breakdown.baselineOnlySum
+        note                               = '比值 = candidate / baseline；< 1 表示 candidate 更快。只统计两边都成功的配对轮。perTest 中位数只用两边同名、较大者 >= 0.2s 的测试，识别机器漂移；matched 列表是两边同名、两侧跨轮中位数都 > 0 且较大者 >= 0.2s 的测试（与 perTest 同门槛，但先取跨轮中位数再判，样本集合可能与 perTest 不同）；only 列表是只在一侧出现（该侧跨轮中位数 >= 0.2s）的测试及其耗时合计，识别拆分、改名与新加。没有逐测试耗时表的层（race-subpkg）这三组为空、sum 为 null。'
+    }
+}
+
+function Get-TestNamePreview {
+    param([object[]]$Names, [int]$Limit = 8)
+
+    if ($null -eq $Names -or $Names.Count -eq 0) { return '无' }
+    $preview = @($Names | Select-Object -First $Limit) -join '、'
+    if ($Names.Count -gt $Limit) { $preview = $preview + " 等 $($Names.Count) 个" }
+    return $preview
+}
+
 # 读 testall 写下的耗时表：{ "TestName": 0.35, ... }
 # 返回 { sum, count, top, values, file, lastWrite }；文件不存在、读不出来或解析不了时返回 $null。
 function Get-TestTimes {
     param([string]$Path)
 
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
-
+    # 不先 Test-Path：直接读，缺文件由异常分支静默返回 $null（每轮少一次 stat）。
     $raw = ''
     try {
         $raw = [IO.File]::ReadAllText($Path, (New-Object System.Text.UTF8Encoding($false)))
+    } catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+        return $null
     } catch {
         Write-Warning "读不出耗时文件 $Path：$($_.Exception.Message)"
         return $null
@@ -312,7 +635,7 @@ function Get-TestTimes {
     }
     if ($null -eq $parsed) { return $null }
 
-    $items = New-Object System.Collections.ArrayList
+    # name→seconds 只存一份（$values）；count / top 都从它派生。
     $values = @{}
     $sum = 0.0
     foreach ($property in $parsed.PSObject.Properties) {
@@ -326,13 +649,16 @@ function Get-TestTimes {
         $seconds = [Math]::Round($seconds, 3)
         $sum += $seconds
         $values[[string]$property.Name] = $seconds
-        [void]$items.Add([pscustomobject]@{ name = [string]$property.Name; seconds = $seconds })
     }
-    if ($items.Count -eq 0) { return $null }
+    if ($values.Count -eq 0) { return $null }
 
-    $top = @($items |
-        Sort-Object -Property @{ Expression = { $_.seconds }; Descending = $true } |
-        Select-Object -First 40)
+    # 同耗时按名字做次序数兜底，top 在内容相同时也不随哈希表枚举顺序漂移。
+    $top = @($values.GetEnumerator() |
+        Sort-Object -Property `
+            @{ Expression = { [double]$_.Value }; Descending = $true }, `
+            @{ Expression = { [string]$_.Key }; Descending = $false } |
+        Select-Object -First 40 |
+        ForEach-Object { [ordered]@{ name = [string]$_.Key; seconds = [double]$_.Value } })
 
     $lastWrite = ''
     try {
@@ -343,8 +669,8 @@ function Get-TestTimes {
 
     return [ordered]@{
         sum       = [Math]::Round($sum, 3)
-        count     = $items.Count
-        top       = @($top | ForEach-Object { [ordered]@{ name = $_.name; seconds = $_.seconds } })
+        count     = [int]$values.Count
+        top       = $top
         values    = $values
         file      = $Path
         lastWrite = $lastWrite
@@ -362,6 +688,21 @@ function Get-SerializableTimes {
         file      = $Snapshot.file
         lastWrite = $Snapshot.lastWrite
     }
+}
+
+# timesRuns 的一行：身份字段（root/layer/shard/run）+ Get-SerializableTimes 的同一套投影。
+function New-TimesRunEntry {
+    param($Snapshot, [string]$Root, [string]$Layer, $Shard, [int]$Run)
+
+    $entry = [ordered]@{
+        root  = $Root
+        layer = $Layer
+        shard = $Shard
+        run   = $Run
+    }
+    $serial = Get-SerializableTimes -Snapshot $Snapshot
+    foreach ($key in $serial.Keys) { $entry[$key] = $serial[$key] }
+    return $entry
 }
 
 function Get-LayerCommand {
@@ -385,14 +726,13 @@ function Get-LayerCommand {
 }
 
 function Show-OutputTail {
-    param([string]$Text, [int]$Lines = 40)
+    param([object[]]$Tail)
 
-    $tail = @(Get-OutputTail -Text $Text -Lines $Lines)
-    if ($tail.Count -eq 0) {
+    if ($null -eq $Tail -or $Tail.Count -eq 0) {
         Write-Host '    （没有输出）'
         return
     }
-    foreach ($line in $tail) {
+    foreach ($line in $Tail) {
         Write-Host ('    | ' + $line)
     }
 }
@@ -463,9 +803,14 @@ function Resolve-RepoRoot {
     return $full
 }
 
-# 一棵树的 git 现场：commit / branch / dirty 文件数 / 已跟踪改动内容的 SHA256。
+# 一棵树的 git 现场：commit / branch / dirty 文件数 / 已跟踪改动内容的 SHA256 /
+# 未跟踪文件（路径 + 内容）的 SHA256 / 三者的合并指纹。
 # diff 必须相对 HEAD（git diff HEAD），这样已暂存与未暂存的改动都会进入指纹；
 # 只跑 git diff 会漏掉已 git add 的候选改动，让两棵不同的树指纹相同。
+# 未跟踪且未忽略的文件也要进指纹，否则只在候选树新加的文件看不出来；
+# 机器目录（.zcode/、temp/）不算被测代码，排除。
+# dirty 仍是 git status --porcelain 的行数（会含机器目录、未跟踪目录只算一行），
+# 与 untracked 的逐文件口径不同，只作现场参考。
 function Get-GitInfo {
     param([string]$RootPath, [string]$GitExe)
 
@@ -487,15 +832,368 @@ function Get-GitInfo {
     $result = Invoke-Native -FilePath $GitExe -Arguments @('-C', $RootPath, 'diff', 'HEAD')
     if ($result.ExitCode -eq 0) { $diffSha256 = Get-Sha256Text $result.StdOut }
 
+    $untracked = @()
+    $untrackedSha256 = ''
+    $untrackedResult = Get-UntrackedFiles -RootPath $RootPath -GitExe $GitExe
+    if ($null -ne $untrackedResult) {
+        $untracked = @($untrackedResult.entries)
+        $untrackedSha256 = $untrackedResult.sha256
+    }
+
+    # 合并指纹：commit 或任何一类改动变化都会变；顶层 git 与 roots[0].git 都带它。
+    $fingerprint = ''
+    if ($diffSha256 -or $untrackedSha256) {
+        $fingerprint = Get-Sha256Text ("commit`n$commit`ndiff`n$diffSha256`nuntracked`n$untrackedSha256")
+    }
+
     return [ordered]@{
-        commit     = $commit
-        branch     = $branch
-        dirty      = [int]$dirty
-        diffSha256 = $diffSha256
+        commit          = $commit
+        branch          = $branch
+        dirty           = [int]$dirty
+        diffSha256      = $diffSha256
+        untracked       = @($untracked)
+        untrackedCount  = [int]$untracked.Count
+        untrackedSha256 = $untrackedSha256
+        fingerprint     = $fingerprint
     }
 }
 
+# ---- 自测（-SelfTest） ----
+# 只断言统计与指纹逻辑，不跑 go、不写 JSON；正常量测仍然要求 -Label / -Out。
+function Test-AssertTrue {
+    param([bool]$Condition, [string]$Name)
+
+    if ($Condition) {
+        $script:SelfTestPassed++
+    } else {
+        $script:SelfTestFailed++
+        Write-Host "FAIL  $Name"
+    }
+}
+
+function Test-AssertEqual {
+    param($Actual, $Expected, [string]$Name)
+
+    $ok = $false
+    if ($null -eq $Expected) {
+        $ok = ($null -eq $Actual)
+    } elseif ($null -eq $Actual) {
+        $ok = $false
+    } elseif (($Actual -is [double]) -or ($Expected -is [double])) {
+        $ok = ([double]$Actual -eq [double]$Expected)
+    } elseif (($Actual -is [int]) -or ($Expected -is [int])) {
+        $ok = ([long]$Actual -eq [long]$Expected)
+    } else {
+        $ok = ([string]$Actual -ceq [string]$Expected)
+    }
+
+    if ($ok) {
+        $script:SelfTestPassed++
+    } else {
+        $script:SelfTestFailed++
+        Write-Host ("FAIL  {0}：期望 [{1}]，实际 [{2}]" -f $Name, $Expected, $Actual)
+    }
+}
+
+function New-SelfTestRun {
+    param([int]$Run, [double]$Seconds, [string]$Status = 'ok', [int]$ExitCode = 0)
+
+    return [pscustomobject]@{ run = $Run; seconds = $Seconds; status = $Status; exitCode = $ExitCode }
+}
+
+if ($SelfTest) {
+    $script:SelfTestPassed = 0
+    $script:SelfTestFailed = 0
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+
+    # -- Get-Median --
+    Test-AssertEqual (Get-Median -Values $null) $null 'Get-Median：null 返回 null'
+    Test-AssertEqual (Get-Median -Values @()) $null 'Get-Median：空数组返回 null'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(3, 1, 2))) 2 'Get-Median：奇数取中间'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(4, 1, 3, 2))) 2.5 'Get-Median：偶数取平均'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(1.2345, 2.3456))) 1.79 'Get-Median：保留 3 位'
+    Test-AssertEqual (Get-Median -Values ([double[]]@(1.1111, 2.2222, 3.3333))) 2.222 'Get-Median：单值也保留 3 位'
+
+    # -- Get-PerTestRatioMedian --
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline $null -Candidate @{ a = 1.0 }) $null 'perTest：baseline 为 null'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate $null) $null 'perTest：candidate 为 null'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{} -Candidate @{}) $null 'perTest：两边都空'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate @{ b = 1.0 }) $null 'perTest：没有同名测试'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 0.19 } -Candidate @{ a = 0.19 }) $null 'perTest：都低于 0.2s 门槛'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 0.0 } -Candidate @{ a = 1.0 }) $null 'perTest：baseline 为 0 跳过'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0 } -Candidate @{ a = 1.5 }) 1.5 'perTest：单对同名测试'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ a = 1.0; b = 2.0 } -Candidate @{ a = 1.5; b = 1.0 }) 1.0 'perTest：多对取中位数'
+
+    # -- 归因计数 --
+    $baselineRounds = @(
+        @{ A = 1.0; B = 0.5; C = 0.3; D = 0.15; E = 0.0; F = 1.2; I = 0.0 },
+        @{ A = 1.0; B = 0.5; C = 0.3; D = 0.15; E = 0.0; F = 1.2; I = 0.0 }
+    )
+    $candidateRounds = @(
+        @{ A = 1.2; B = 0.6; C = 0.4; D = 0.15; E = 0.0; G = 0.5; H = 0.1; I = 0.25 },
+        @{ A = 1.2; B = 0.6; C = 0.4; D = 0.15; E = 0.0; G = 0.5; H = 0.1; I = 0.25 }
+    )
+    $breakdown = Get-PerTestBreakdown -BaselineRounds $baselineRounds -CandidateRounds $candidateRounds
+    Test-AssertEqual (($breakdown.matchedTests -join ',')) 'A,B,C' '归因：同名 matched 与序数排序'
+    Test-AssertEqual $breakdown.matchedCount 3 '归因：matched 计数'
+    Test-AssertEqual (($breakdown.candidateOnlyTests -join ',')) 'G' '归因：candidateOnly（低于 0.2s 与另一侧出现过的都不算）'
+    Test-AssertEqual $breakdown.candidateOnlyCount 1 '归因：candidateOnly 数量'
+    Test-AssertEqual $breakdown.candidateOnlySum 0.5 '归因：candidateOnly 合计'
+    Test-AssertEqual (($breakdown.baselineOnlyTests -join ',')) 'F' '归因：baselineOnly'
+    Test-AssertEqual $breakdown.baselineOnlyCount 1 '归因：baselineOnly 数量'
+    Test-AssertEqual $breakdown.baselineOnlySum 1.2 '归因：baselineOnly 合计'
+
+    $emptyBreakdown = Get-PerTestBreakdown -BaselineRounds @() -CandidateRounds @()
+    Test-AssertEqual $emptyBreakdown.matchedCount 0 '归因：没有数据时计数为 0'
+    Test-AssertEqual $emptyBreakdown.candidateOnlySum $null '归因：没有数据时 sum 为 null'
+
+    # -- 归因门槛与 perTest 同向：较大者过 0.2s，不因 candidate 侧变小就丢样本 --
+    # 2.0s 降到 0.19s 是典型的性能优化，必须仍然算同名（旧实现只按 candidate < 0.2 跳过，会把它弄丢）。
+    $fastBreakdown = Get-PerTestBreakdown -BaselineRounds @(@{ X = 2.0; Y = 1.0 }) -CandidateRounds @(@{ X = 0.19; Y = 1.0 })
+    Test-AssertEqual (($fastBreakdown.matchedTests -join ',')) 'X,Y' '归因：baseline 2.0s / candidate 0.19s 仍进 matched'
+    Test-AssertEqual $fastBreakdown.matchedCount 2 '归因：大幅加速的名字不被当成消失'
+    Test-AssertEqual $fastBreakdown.candidateOnlyCount 0 '归因：同名测试不进 candidateOnly'
+    Test-AssertEqual $fastBreakdown.baselineOnlyCount 0 '归因：同名测试不进 baselineOnly'
+    Test-AssertEqual (Get-PerTestRatioMedian -Baseline @{ X = 2.0; Y = 1.0 } -Candidate @{ X = 0.19; Y = 1.0 }) 0.548 '归因：同一组数据 perTest 也含 2.0s→0.19s 的名字'
+
+    # 0.2s 精确边界：两边都是 0.2 进 matched；只在 candidate 的 0.2 进 candidateOnly。
+    $edgeBreakdown = Get-PerTestBreakdown -BaselineRounds @(@{ B = 0.2 }) -CandidateRounds @(@{ B = 0.2; C = 0.2 })
+    Test-AssertEqual (($edgeBreakdown.matchedTests -join ',')) 'B' '归因：0.2s 边界计入 matched'
+    Test-AssertEqual (($edgeBreakdown.candidateOnlyTests -join ',')) 'C' '归因：0.2s 边界计入 candidateOnly'
+
+    # 同一组数据走 A/B 层：perTest 与 matchedCount 都含 X，console 的「同名 N 个」不再少报。
+    $fastAb = Get-AbLayerResult -CandidateRuns @((New-SelfTestRun -Run 1 -Seconds 10.0), (New-SelfTestRun -Run 2 -Seconds 10.0)) `
+        -BaselineRuns @((New-SelfTestRun -Run 1 -Seconds 10.0), (New-SelfTestRun -Run 2 -Seconds 10.0)) `
+        -TimesByRun @{
+            'candidate|quick|1' = @{ X = 0.19; Y = 1.0 }
+            'candidate|quick|2' = @{ X = 0.19; Y = 1.0 }
+            'baseline|quick|1'  = @{ X = 2.0; Y = 1.0 }
+            'baseline|quick|2'  = @{ X = 2.0; Y = 1.0 }
+        } -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 2
+    Test-AssertEqual $fastAb.perTestCandidateOverBaselineMedian 0.548 'A/B：perTest 含大幅加速的同名测试'
+    Test-AssertEqual $fastAb.matchedCount 2 'A/B：同名计数与 perTest 样本同向'
+
+    # 两边同名但都低于 0.2s：两边都不算（与 perTest 跳过一致），不是「消失」也不是「新加」。
+    $smallBreakdown = Get-PerTestBreakdown -BaselineRounds @(@{ S = 0.19 }) -CandidateRounds @(@{ S = 0.19 })
+    Test-AssertEqual ($smallBreakdown.matchedCount + $smallBreakdown.candidateOnlyCount + $smallBreakdown.baselineOnlyCount) 0 '归因：同名且都低于门槛两边都不算'
+
+    # -- A/B 成功配对过滤与 withheld --
+    $baseRuns = @(1..3 | ForEach-Object { New-SelfTestRun -Run $_ -Seconds 12.0 })
+    $candRuns = @(1..3 | ForEach-Object { New-SelfTestRun -Run $_ -Seconds 10.0 })
+    $ab = Get-AbLayerResult -CandidateRuns $candRuns -BaselineRuns $baseRuns -TimesByRun @{} `
+        -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
+    Test-AssertEqual $ab.withheld $false 'A/B：3 个成功配对不出 withheld'
+    Test-AssertEqual $ab.validPairs 3 'A/B：全部成功时配对 3 轮'
+    Test-AssertEqual $ab.candidateMedianSeconds 10.0 'A/B：candidate 中位数'
+    Test-AssertEqual $ab.baselineMedianSeconds 12.0 'A/B：baseline 中位数'
+    Test-AssertEqual $ab.candidateOverBaselineMedian 0.833 'A/B：配对墙钟比中位数'
+
+    $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'FAIL' -ExitCode 1), $candRuns[2]) `
+        -BaselineRuns $baseRuns -TimesByRun @{} -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
+    Test-AssertEqual $ab.withheld $false 'A/B：失败一轮后仍有 2 轮成功配对'
+    Test-AssertEqual $ab.validPairs 2 'A/B：status=FAIL 的轮被剔除'
+
+    $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'ok' -ExitCode 1), $candRuns[2]) `
+        -BaselineRuns $baseRuns -TimesByRun @{} -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
+    Test-AssertEqual $ab.validPairs 2 'A/B：status=ok 但 exitCode 非 0 也被剔除'
+
+    $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'FAIL' -ExitCode 1), (New-SelfTestRun -Run 3 -Seconds 10.0 -Status 'FAIL' -ExitCode 1)) `
+        -BaselineRuns $baseRuns -TimesByRun @{} -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
+    Test-AssertEqual $ab.withheld $true 'A/B：成功配对 < 2 轮时 withheld'
+    Test-AssertEqual $ab.validPairs 1 'A/B：withheld 时记录成功配对数'
+    Test-AssertEqual $ab.candidateMedianSeconds $null 'A/B：withheld 时中位数置空'
+    Test-AssertTrue ($ab.reason -like '*少于 2 轮*') 'A/B：withheld 原因可读'
+
+    $ab = Get-AbLayerResult -CandidateRuns @($candRuns[0], (New-SelfTestRun -Run 2 -Seconds 10.0 -Status 'FAIL' -ExitCode 1), $candRuns[2]) `
+        -BaselineRuns $baseRuns -TimesByRun @{
+            'candidate|quick|1' = @{ t = 1.0 }
+            # 失败轮独有的名字：若归因没过滤失败轮，它会以 5.0s 进 candidateOnly。
+            'candidate|quick|2' = @{ t = 100.0; OnlyFailed = 5.0 }
+            'candidate|quick|3' = @{ t = 3.0 }
+            'baseline|quick|1'  = @{ t = 1.0 }
+            'baseline|quick|2'  = @{ t = 1.0; OnlyFailedBase = 7.0 }
+            'baseline|quick|3'  = @{ t = 1.0 }
+        } -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'quick' -Rounds 3
+    Test-AssertEqual (@($ab.perTestRatiosByRound).Count) 2 'A/B：逐测试比只来自成功配对轮'
+    Test-AssertEqual $ab.perTestCandidateOverBaselineMedian 2.0 'A/B：失败轮的 100 倍比不参与中位数'
+    Test-AssertEqual $ab.matchedCount 1 'A/B：归因只用成功配对轮'
+    Test-AssertEqual (@($ab.candidateOnlyTests).Count) 0 'A/B：失败轮独有的测试不进 candidateOnly'
+    Test-AssertEqual $ab.candidateOnlySum 0 'A/B：失败轮独有测试不计入 candidateOnlySum'
+    Test-AssertEqual (@($ab.baselineOnlyTests).Count) 0 'A/B：失败轮独有的 baseline 测试不进 baselineOnly'
+    Test-AssertEqual $ab.baselineOnlySum 0 'A/B：失败轮独有测试不计入 baselineOnlySum'
+
+    $ab = Get-AbLayerResult -CandidateRuns $candRuns -BaselineRuns $baseRuns -TimesByRun @{} `
+        -CandidateName 'candidate' -BaselineName 'baseline' -Layer 'race-subpkg' -Rounds 3
+    Test-AssertEqual $ab.withheld $false 'A/B：没有耗时表的层仍可出墙钟结论'
+    Test-AssertEqual $ab.perTestCandidateOverBaselineMedian $null 'A/B：没有耗时表时 perTest 为 null'
+    Test-AssertEqual $ab.candidateOnlySum $null 'A/B：没有耗时表时归因 sum 为 null'
+
+    # -- 未跟踪指纹 --
+    Test-AssertTrue (Test-MachinePath -Path '.zcode') '指纹：.zcode 是机器目录'
+    Test-AssertTrue (Test-MachinePath -Path '.zcode/agents/x') '指纹：.zcode/ 子路径是机器目录'
+    Test-AssertTrue (Test-MachinePath -Path 'temp/out.json') '指纹：temp/ 是机器目录'
+    Test-AssertTrue (-not (Test-MachinePath -Path 'a/.zcode')) '指纹：子目录里的 .zcode 不是根机器目录'
+    Test-AssertTrue (-not (Test-MachinePath -Path '.zcodex')) '指纹：前缀相同的其他目录不算机器目录'
+
+    $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("sukimi-measure-selftest-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
+    try {
+        $gitExe = Get-Executable 'git'
+        $init = Invoke-Native -FilePath $gitExe -Arguments @('-C', $tempRoot, 'init', '-q')
+        Test-AssertEqual $init.ExitCode 0 '指纹：临时仓库 git init'
+        if ($init.ExitCode -eq 0) {
+            New-Item -ItemType Directory -Path (Join-Path $tempRoot 'sub') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $tempRoot '.zcode') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $tempRoot 'temp') -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $tempRoot 'b.txt'), 'bravo', $utf8)
+            [IO.File]::WriteAllText((Join-Path $tempRoot 'a.txt'), 'alpha', $utf8)
+            [IO.File]::WriteAllText((Join-Path (Join-Path $tempRoot 'sub') 'c.txt'), 'charlie', $utf8)
+            [IO.File]::WriteAllText((Join-Path (Join-Path $tempRoot '.zcode') 'machine.txt'), 'x', $utf8)
+            [IO.File]::WriteAllText((Join-Path (Join-Path $tempRoot 'temp') 'output.json'), 'y', $utf8)
+
+            $first = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
+            Test-AssertTrue ($null -ne $first) '指纹：能列出未跟踪文件'
+            if ($null -ne $first) {
+                Test-AssertEqual ((@($first.entries | ForEach-Object { $_.path }) -join ',')) 'a.txt,b.txt,sub/c.txt' '指纹：按序数排序并排除机器目录'
+                $firstSha = [string]$first.sha256
+                Test-AssertTrue ($firstSha.Length -eq 64) '指纹：sha256 为 64 位'
+                $second = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
+                Test-AssertEqual ([string]$second.sha256) $firstSha '指纹：内容不变时稳定'
+                [IO.File]::WriteAllText((Join-Path $tempRoot 'a.txt'), 'alpha2', $utf8)
+                $third = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
+                Test-AssertTrue ([string]$third.sha256 -ne $firstSha) '指纹：文件内容变化会改变指纹'
+                [IO.File]::WriteAllText((Join-Path (Join-Path $tempRoot '.zcode') 'machine.txt'), 'changed', $utf8)
+                $fourth = Get-UntrackedFiles -RootPath $tempRoot -GitExe $gitExe
+                Test-AssertEqual ([string]$fourth.sha256) ([string]$third.sha256) '指纹：机器目录变化不影响指纹'
+            }
+        }
+
+        # -- Get-GitInfo：commit + diff HEAD + untracked 的合成指纹 --
+        # 单独一个临时仓库：先提交一次干净树，再依次制造暂存/未暂存/未跟踪/新 commit，
+        # 断言每一类改动都会改变 fingerprint、暂存与未暂存不改 commit；
+        # .zcode/ 与 temp/ 的改动在 Get-GitInfo 层也不影响 fingerprint。
+        $gitRoot = Join-Path $tempRoot 'gitinfo-repo'
+        New-Item -ItemType Directory -Path $gitRoot -Force | Out-Null
+        $gitInit = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'init', '-q')
+        Test-AssertEqual $gitInit.ExitCode 0 'Get-GitInfo：临时仓库 git init'
+        if ($gitInit.ExitCode -eq 0) {
+            # 不让本机全局 git 配置（换行、签名、钩子、身份）决定自测结果。
+            foreach ($config in @(
+                    @('user.name', 'selftest'),
+                    @('user.email', 'selftest@example.invalid'),
+                    @('core.autocrlf', 'false'),
+                    @('commit.gpgsign', 'false'),
+                    @('core.hooksPath', (Join-Path $gitRoot '.git\hooks')))) {
+                [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'config', '--local', $config[0], $config[1]))
+            }
+            New-Item -ItemType Directory -Path (Join-Path $gitRoot 'sub') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $gitRoot '.zcode') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $gitRoot 'temp') -Force | Out-Null
+            [IO.File]::WriteAllText((Join-Path $gitRoot 'a.txt'), 'alpha', $utf8)
+            [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot 'sub') 'c.txt'), 'charlie', $utf8)
+            [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot '.zcode') 'state.txt'), 'machine', $utf8)
+            [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot 'temp') 'out.json'), '{}', $utf8)
+            [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'add', 'a.txt', 'sub/c.txt'))
+            $firstCommit = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'commit', '-q', '-m', 'first')
+            Test-AssertEqual $firstCommit.ExitCode 0 'Get-GitInfo：临时仓库首次提交'
+
+            $clean = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
+            Test-AssertTrue ($clean.commit.Length -ge 40) 'Get-GitInfo：记录 commit'
+            Test-AssertTrue (-not [string]::IsNullOrWhiteSpace($clean.branch)) 'Get-GitInfo：记录 branch'
+            Test-AssertEqual (([string]$clean.diffSha256).Length) 64 'Get-GitInfo：干净树的 diff 也有 64 位哈希'
+            Test-AssertEqual $clean.untrackedCount 0 'Get-GitInfo：干净树没有未跟踪文件（机器目录被排除）'
+            Test-AssertEqual (([string]$clean.fingerprint).Length) 64 'Get-GitInfo：合成指纹为 64 位'
+
+            # 只暂存不留在工作区：普通 git diff 为空，diff HEAD 必须能看到。
+            [IO.File]::WriteAllText((Join-Path $gitRoot 'a.txt'), 'alpha-staged', $utf8)
+            [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'add', 'a.txt'))
+            $plainDiff = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'diff')
+            Test-AssertEqual (([string]$plainDiff.StdOut).Trim()) '' 'Get-GitInfo：仅暂存时普通 git diff 为空（所以要用 diff HEAD）'
+            $staged = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
+            Test-AssertEqual ([string]$staged.commit) ([string]$clean.commit) 'Get-GitInfo：暂存改动不改 commit'
+            Test-AssertTrue ([string]$staged.diffSha256 -ne [string]$clean.diffSha256) 'Get-GitInfo：暂存改动进入 diff'
+            Test-AssertTrue ([string]$staged.fingerprint -ne [string]$clean.fingerprint) 'Get-GitInfo：暂存改动改变 fingerprint'
+
+            # 回到干净树，只改工作区、不暂存。
+            [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'checkout', '-q', 'HEAD', '--', 'a.txt'))
+            [IO.File]::WriteAllText((Join-Path $gitRoot 'a.txt'), 'alpha-unstaged', $utf8)
+            $unstaged = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
+            Test-AssertEqual ([string]$unstaged.commit) ([string]$clean.commit) 'Get-GitInfo：未暂存改动不改 commit'
+            Test-AssertTrue ([string]$unstaged.diffSha256 -ne [string]$staged.diffSha256) 'Get-GitInfo：未暂存改动进入 diff'
+            Test-AssertTrue ([string]$unstaged.fingerprint -ne [string]$staged.fingerprint) 'Get-GitInfo：未暂存改动改变 fingerprint'
+
+            # 新增未跟踪文件：diff 不变，untracked 与 fingerprint 必须变。
+            [IO.File]::WriteAllText((Join-Path $gitRoot 'new.txt'), 'delta', $utf8)
+            $withUntracked = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
+            Test-AssertEqual $withUntracked.untrackedCount 1 'Get-GitInfo：新增未跟踪文件进 untracked'
+            Test-AssertEqual ((@($withUntracked.untracked | ForEach-Object { $_.path }) -join ',')) 'new.txt' 'Get-GitInfo：untracked 列出路径'
+            Test-AssertTrue ([string]$withUntracked.fingerprint -ne [string]$unstaged.fingerprint) 'Get-GitInfo：新增未跟踪文件改变 fingerprint'
+
+            # 提交后变回干净树：commit 与 fingerprint 都必须变。
+            [void](Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'add', 'a.txt', 'new.txt'))
+            $secondCommit = Invoke-Native -FilePath $gitExe -Arguments @('-C', $gitRoot, 'commit', '-q', '-m', 'second')
+            Test-AssertEqual $secondCommit.ExitCode 0 'Get-GitInfo：临时仓库第二次提交'
+            $committed = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
+            Test-AssertTrue ([string]$committed.commit -ne [string]$clean.commit) 'Get-GitInfo：新 commit 改变 commit'
+            Test-AssertEqual $committed.untrackedCount 0 'Get-GitInfo：提交后未跟踪列表清空'
+            Test-AssertTrue ([string]$committed.fingerprint -ne [string]$withUntracked.fingerprint) 'Get-GitInfo：新 commit 改变 fingerprint'
+            Test-AssertTrue ([string]$committed.fingerprint -ne [string]$clean.fingerprint) 'Get-GitInfo：不同 commit 的干净树指纹不同'
+
+            # 机器目录只在工作区里改：untracked 已排除，diff 与 fingerprint 都不能变。
+            [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot '.zcode') 'state.txt'), 'machine-changed', $utf8)
+            [IO.File]::WriteAllText((Join-Path (Join-Path $gitRoot 'temp') 'out.json'), '{"changed":true}', $utf8)
+            $machine = Get-GitInfo -RootPath $gitRoot -GitExe $gitExe
+            Test-AssertEqual ([string]$machine.untrackedSha256) ([string]$committed.untrackedSha256) 'Get-GitInfo：机器目录变化不影响 untracked'
+            Test-AssertEqual ([string]$machine.diffSha256) ([string]$committed.diffSha256) 'Get-GitInfo：机器目录变化不影响 diff'
+            Test-AssertEqual ([string]$machine.fingerprint) ([string]$committed.fingerprint) 'Get-GitInfo：机器目录变化不影响 fingerprint'
+            Test-AssertEqual $machine.untrackedCount 0 'Get-GitInfo：机器目录不进 untracked'
+        }
+
+        # -- 耗时表快照：只解析一次，count / top 从 values 派生 --
+        $timesFile = Join-Path $tempRoot 'times.json'
+        [IO.File]::WriteAllText($timesFile, '{"b":1.5,"a":0.5,"c":2.5}', $utf8)
+        $snapshot = Get-TestTimes -Path $timesFile
+        Test-AssertTrue ($null -ne $snapshot) '耗时表：能解析'
+        if ($null -ne $snapshot) {
+            Test-AssertEqual $snapshot.count 3 '耗时表：count'
+            Test-AssertEqual $snapshot.sum 4.5 '耗时表：sum'
+            Test-AssertEqual ((@($snapshot.top | ForEach-Object { $_.name }) -join ',')) 'c,b,a' '耗时表：top 按耗时降序'
+            Test-AssertEqual $snapshot.values.Count 3 '耗时表：values 与 count 一致'
+        }
+        [IO.File]::WriteAllText($timesFile, '{"b":1.0,"a":1.0,"c":2.0}', $utf8)
+        $tieSnapshot = Get-TestTimes -Path $timesFile
+        Test-AssertEqual ((@($tieSnapshot.top | ForEach-Object { $_.name }) -join ',')) 'c,a,b' '耗时表：同耗时按名字次序数排序'
+        Test-AssertEqual (Get-TestTimes -Path (Join-Path $tempRoot 'missing-times.json')) $null '耗时表：文件不存在返回 null'
+    } finally {
+        Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    $serial = Get-SerializableTimes -Snapshot ([ordered]@{ sum = 1.0; count = 2; top = @(); values = @{ a = 1.0 }; file = 'f'; lastWrite = 'l' })
+    Test-AssertEqual ((@($serial.Keys) -join ',')) 'sum,count,top,file,lastWrite' '序列化：字段投影与顶层 times 一致'
+    Test-AssertTrue (-not ($serial.Keys -contains 'values')) '序列化：values 被丢弃'
+    $entry = New-TimesRunEntry -Snapshot ([ordered]@{ sum = 1.0; count = 2; top = @(); values = @{ a = 1.0 }; file = 'f'; lastWrite = 'l' }) -Root 'r' -Layer 'quick' -Shard $null -Run 1
+    Test-AssertEqual ((@($entry.Keys) -join ',')) 'root,layer,shard,run,sum,count,top,file,lastWrite' 'timesRuns：身份字段 + times 投影'
+    Test-AssertTrue (-not ($entry.Keys -contains 'values')) 'timesRuns：不含 values'
+
+    Test-AssertEqual ((@(Get-OutputTail -Text "a`n`nb`nc" -Lines 2) -join ',')) 'b,c' '输出末尾：跳过空行取末尾'
+
+    Write-Host ''
+    if ($script:SelfTestFailed -gt 0) {
+        Write-Host ("自测失败：{0} 项通过，{1} 项失败" -f $script:SelfTestPassed, $script:SelfTestFailed)
+        exit 1
+    }
+    Write-Host ("自测通过：{0} 项" -f $script:SelfTestPassed)
+    exit 0
+}
+
 # ---- 参数校验 ----
+if ([string]::IsNullOrWhiteSpace($Label)) {
+    throw '-Label 必填：这次量测的名字（例如 baseline、candidate）。只跑自测请用 -SelfTest。'
+}
+if ([string]::IsNullOrWhiteSpace($Out)) {
+    throw '-Out 必填：JSON 输出路径。只跑自测请用 -SelfTest。'
+}
+
 $LayerList = @()
 foreach ($piece in ($Layers -split ',')) {
     $name = $piece.Trim()
@@ -683,15 +1381,16 @@ Write-Host "label    $Label"
 Write-Host "script   v$ScriptVersion  sha256=$ScriptSha256"
 foreach ($rootInfo in $RootsOut) {
     $git = $rootInfo.git
-    $diffShort = ''
-    if ($git.diffSha256) { $diffShort = $git.diffSha256.Substring(0, [Math]::Min(12, $git.diffSha256.Length)) }
-    Write-Host ("root     {0}  {1}  {2} @ {3}（dirty {4}，diff {5}）" -f $rootInfo.name, $rootInfo.path, $git.branch, $git.commit, $git.dirty, $diffShort)
+    Write-Host ("root     {0}  {1}  {2} @ {3}（dirty {4}，diff {5}，未跟踪 {6} 个 {7}，指纹 {8}）" -f `
+        $rootInfo.name, $rootInfo.path, $git.branch, $git.commit, $git.dirty, `
+        (Get-ShortHash -Hash $git.diffSha256), $git.untrackedCount, `
+        (Get-ShortHash -Hash $git.untrackedSha256), (Get-ShortHash -Hash $git.fingerprint))
 }
 Write-Host "machine  cpu=$Cpu  $GoField"
 Write-Host "现场     CPU 负载 $CpuLoadStart%，热区温度 $TemperatureStart°C"
 foreach ($layer in $SeedTimes.Keys) {
     $seed = $SeedTimes[$layer]
-    $seedShort = $seed.sha256.Substring(0, [Math]::Min(12, $seed.sha256.Length))
+    $seedShort = Get-ShortHash -Hash $seed.sha256
     Write-Host ("seed     {0}  {1} 条，sum {2}s，sha256={3}" -f $layer, $seed.count, $seed.sum, $seedShort)
 }
 Write-Host "计划     $($Plan.Count) 次量测"
@@ -742,10 +1441,24 @@ foreach ($step in $Plan) {
     }
 
     $timeWaitAfter = Get-TimeWaitCount -NetstatExe $NetstatExe
-    $timesSumAfter = Get-TimesSum -Layer $layer
     $cpuLoadAfter = Get-CpuLoad
     $temperatureAfter = Get-TemperatureC
     $failureTail = @(Get-OutputTail -Text ($result.StdOut + "`n" + $result.StdErr) -Lines 40)
+
+    # 本轮写出的耗时表只解析一次：timesSumAfter / timesRuns / 顶层 times 共用这份快照。
+    $timesPath = $null
+    if ($TimesFiles.Contains($layer)) { $timesPath = $TimesFiles[$layer] }
+    $timesSnapshot = $null
+    if ($null -ne $timesPath) { $timesSnapshot = Get-TestTimes -Path $timesPath }
+    $timesSumAfter = $null
+    if ($null -ne $timesSnapshot) { $timesSumAfter = $timesSnapshot.sum }
+    if ($null -ne $timesPath -and $null -eq $timesSnapshot -and -not $TimesWarned.ContainsKey($timesPath)) {
+        # 正常路径不 stat；只有读不到时才确认一次存在性，保住「没有该表」的提示。
+        if (-not (Test-Path -LiteralPath $timesPath -PathType Leaf)) {
+            Write-Warning "没有 $timesPath，跳过"
+            $TimesWarned[$timesPath] = $true
+        }
+    }
 
     $exitCode = [int]$result.ExitCode
     $status = 'ok'
@@ -778,33 +1491,14 @@ foreach ($step in $Plan) {
     $shardValue = $null
     if ($null -ne $shard) { $shardValue = [int]$shard }
 
-    # 本轮写出的耗时表：快照留在这一轮名下；只有默认分片数的轮进顶层 times。
-    $timesSnapshot = $null
-    $hasTimesFile = ($layer -eq 'quick' -or $layer -eq 'full') -and $TimesFiles.Contains($layer)
-    if ($hasTimesFile) {
-        $timesPath = $TimesFiles[$layer]
-        $timesSnapshot = Get-TestTimes -Path $timesPath
-        if (-not (Test-Path -LiteralPath $timesPath -PathType Leaf)) {
-            if (-not $TimesWarned.ContainsKey($timesPath)) {
-                Write-Warning "没有 $timesPath，跳过"
-                $TimesWarned[$timesPath] = $true
-            }
-        }
-        if ($null -ne $timesSnapshot) {
-            [void]$TimesRuns.Add([ordered]@{
-                root      = $rootSpec.Name
-                layer     = $layer
-                shard     = $shardValue
-                run       = $runIndex
-                file      = $timesSnapshot.file
-                lastWrite = $timesSnapshot.lastWrite
-                sum       = $timesSnapshot.sum
-                count     = $timesSnapshot.count
-                top       = $timesSnapshot.top
-            })
-            if ($null -eq $shard) {
-                if (-not $TimesDefault.ContainsKey($rootSpec.Name)) { $TimesDefault[$rootSpec.Name] = @{} }
-                $TimesDefault[$rootSpec.Name][$layer] = $timesSnapshot
+    # 快照留在这一轮名下；只有默认分片数的轮进顶层 times。
+    if ($null -ne $timesSnapshot) {
+        [void]$TimesRuns.Add((New-TimesRunEntry -Snapshot $timesSnapshot -Root $rootSpec.Name -Layer $layer -Shard $shardValue -Run $runIndex))
+        if ($null -eq $shard) {
+            if (-not $TimesDefault.ContainsKey($rootSpec.Name)) { $TimesDefault[$rootSpec.Name] = @{} }
+            $TimesDefault[$rootSpec.Name][$layer] = $timesSnapshot
+            # 逐测试映射只有 A/B 汇总会读，普通量测不必为每轮留一份。
+            if ($AbMode) {
                 $TimesByRun["$($rootSpec.Name)|$layer|$runIndex"] = $timesSnapshot.values
             }
         }
@@ -812,8 +1506,7 @@ foreach ($step in $Plan) {
 
     $timesLastWrite = $null
     if ($null -ne $timesSnapshot) { $timesLastWrite = $timesSnapshot.lastWrite }
-    $timesFileForRun = $null
-    if ($hasTimesFile) { $timesFileForRun = $TimesFiles[$layer] }
+    $timesFileForRun = $timesPath
 
     [void]$RunsOut.Add([ordered]@{
         root              = $rootSpec.Name
@@ -866,11 +1559,11 @@ foreach ($step in $Plan) {
     if ($exitCode -ne 0) {
         $Failed = $true
         Write-Host '    输出末尾：'
-        Show-OutputTail ($result.StdOut + "`n" + $result.StdErr)
+        Show-OutputTail -Tail $failureTail
     }
 }
 
-# ---- A/B 汇总（逐层：中位数、配对墙钟比、逐测试漂移比） ----
+# ---- A/B 汇总（逐层：中位数、配对墙钟比、逐测试漂移比与归因） ----
 $Ab = $null
 if ($AbMode) {
     $candidate = $RootSpecs[0].Name
@@ -880,60 +1573,8 @@ if ($AbMode) {
         $candidateRuns = @($RunsOut | Where-Object { $_.root -eq $candidate -and $_.layer -eq $layer -and $null -eq $_.shard })
         $baselineRuns = @($RunsOut | Where-Object { $_.root -eq $baseline -and $_.layer -eq $layer -and $null -eq $_.shard })
         if ($candidateRuns.Count -eq 0 -or $baselineRuns.Count -eq 0) { continue }
-
-        $wallRatios = @()
-        $perTestRatios = @()
-        $validCandidateSeconds = @()
-        $validBaselineSeconds = @()
-        for ($run = 1; $run -le $Runs; $run++) {
-            $candidateRun = $candidateRuns | Where-Object { $_.run -eq $run } | Select-Object -First 1
-            $baselineRun = $baselineRuns | Where-Object { $_.run -eq $run } | Select-Object -First 1
-            if ($null -eq $candidateRun -or $null -eq $baselineRun) { continue }
-            # 只有两边都成功（status=ok、exitCode=0）的配对轮才进入中位数与比值：
-            # 失败轮可能根本没跑到测试，且会留下旧的耗时表，算进去会伪造加速。
-            if ($candidateRun.status -ne 'ok' -or $baselineRun.status -ne 'ok') { continue }
-            if ($candidateRun.exitCode -ne 0 -or $baselineRun.exitCode -ne 0) { continue }
-
-            $validCandidateSeconds += [double]$candidateRun.seconds
-            $validBaselineSeconds += [double]$baselineRun.seconds
-            if ($baselineRun.seconds -gt 0) {
-                $wallRatios += ([double]$candidateRun.seconds / [double]$baselineRun.seconds)
-            }
-            $candidateTimes = $TimesByRun["$candidate|$layer|$run"]
-            $baselineTimes = $TimesByRun["$baseline|$layer|$run"]
-            $perTest = Get-PerTestRatioMedian -Baseline $baselineTimes -Candidate $candidateTimes
-            if ($null -ne $perTest) { $perTestRatios += $perTest }
-        }
-
-        if ($validCandidateSeconds.Count -lt 2) {
-            $layerResults[$layer] = [ordered]@{
-                withheld                           = $true
-                reason                             = "成功配对 $($validCandidateSeconds.Count) 轮，少于 2 轮，不出 A/B 结论"
-                validPairs                         = $validCandidateSeconds.Count
-                totalPairs                         = $Runs
-                candidateMedianSeconds             = $null
-                baselineMedianSeconds              = $null
-                candidateOverBaselineMedian        = $null
-                perTestCandidateOverBaselineMedian = $null
-                perTestRatiosByRound               = @()
-                note                               = '只统计两边都成功（status=ok、exitCode=0）的配对轮；成功配对不足 2 轮时不出结论。'
-            }
-            continue
-        }
-
-        $candidateMedian = Get-Median -Values ([double[]]$validCandidateSeconds)
-        $baselineMedian = Get-Median -Values ([double[]]$validBaselineSeconds)
-        $layerResults[$layer] = [ordered]@{
-            withheld                           = $false
-            validPairs                         = $validCandidateSeconds.Count
-            totalPairs                         = $Runs
-            candidateMedianSeconds             = $candidateMedian
-            baselineMedianSeconds              = $baselineMedian
-            candidateOverBaselineMedian        = Get-Median -Values ([double[]]$wallRatios)
-            perTestCandidateOverBaselineMedian = Get-Median -Values ([double[]]$perTestRatios)
-            perTestRatiosByRound               = @($perTestRatios)
-            note                               = '比值 = candidate / baseline；< 1 表示 candidate 更快。只统计两边都成功的配对轮；perTest 用两边同一批测试的逐测试耗时比中位数，作机器漂移基准。'
-        }
+        $layerResults[$layer] = Get-AbLayerResult -CandidateRuns $candidateRuns -BaselineRuns $baselineRuns `
+            -TimesByRun $TimesByRun -CandidateName $candidate -BaselineName $baseline -Layer $layer -Rounds $Runs
     }
     $Ab = [ordered]@{
         rounds = $Runs
@@ -1014,16 +1655,8 @@ $GccDisplay = $GccLine
 if (-not $GccDisplay) { $GccDisplay = '（没找到）' }
 
 Write-Host ''
-Write-Host "label    $Label"
+# label / script / root / machine 已在开跑前打印过，这里只补收尾独有的现场与产物。
 Write-Host "created  $Created"
-Write-Host "script   v$ScriptVersion  sha256=$ScriptSha256"
-foreach ($rootInfo in $RootsOut) {
-    $git = $rootInfo.git
-    $diffShort = ''
-    if ($git.diffSha256) { $diffShort = $git.diffSha256.Substring(0, [Math]::Min(12, $git.diffSha256.Length)) }
-    Write-Host ("root     {0}  {1}  {2} @ {3}（dirty {4}，diff {5}）" -f $rootInfo.name, $rootInfo.path, $git.branch, $git.commit, $git.dirty, $diffShort)
-}
-Write-Host "machine  cpu=$Cpu  $GoField"
 Write-Host "gcc      $GccDisplay"
 Write-Host "json     $OutPath"
 Write-Host ''
@@ -1054,6 +1687,19 @@ if ($null -ne $Ab) {
             $layer, $row.candidateMedianSeconds, $row.baselineMedianSeconds, `
             $row.candidateOverBaselineMedian, $row.perTestCandidateOverBaselineMedian, `
             $row.validPairs, $row.totalPairs)
+        if ($null -eq $row.candidateOnlySum) {
+            Write-Host '      逐测试归因：该层没有逐测试耗时表，无法区分同名漂移与拆分'
+        } else {
+            Write-Host ("      同名 {0} 个；仅 candidate {1} 个（{2}s）；仅 baseline {3} 个（{4}s）" -f `
+                $row.matchedCount, $row.candidateOnlyCount, $row.candidateOnlySum, `
+                $row.baselineOnlyCount, $row.baselineOnlySum)
+            if ($row.candidateOnlyCount -gt 0) {
+                Write-Host ("      仅在 candidate：{0}" -f (Get-TestNamePreview -Names $row.candidateOnlyTests))
+            }
+            if ($row.baselineOnlyCount -gt 0) {
+                Write-Host ("      仅在 baseline：{0}" -f (Get-TestNamePreview -Names $row.baselineOnlyTests))
+            }
+        }
     }
 }
 
