@@ -156,7 +156,8 @@ func (h *harness) until(what string, cond func() bool) {
 	}
 }
 
-// drainBatchLimit 限制一次 drain 连续处理的批数；回调自己再排队时不至于挂死。
+// drainBatchLimit 限制一次 drain 连续处理的批数，只算真正跑了回调的批；空闲轮询不占额度。
+// 回调自己再排队时不至于挂死。
 const drainBatchLimit = 1000
 
 // drain 像 until 一样跑后台回调，但不出帧。条件恒真时也要先把排着的回调跑完
@@ -169,21 +170,25 @@ func (h *harness) drain(what string, cond func() bool) {
 }
 
 // drainWithin 是 drain 的实现，返回错误而不是直接判失败，便于单测覆盖 deadline 与批数上限。
+// 先看队列再判条件：条件恒真也至少要把排着的回调跑掉。
 // 紧着排队的回调也算在等待上限里：每一批之前都看 deadline，忙等不能把上限绕过去。
 func (h *harness) drainWithin(what string, cond func() bool, timeout time.Duration) error {
 	deadline := time.After(timeout)
-	for batch := 0; ; batch++ {
-		if batch == drainBatchLimit {
-			return fmt.Errorf("后台回调反复排队，跑满 %d 批仍等不到%s", batch, what)
-		}
+	batches := 0
+	for {
 		h.mu.Lock()
 		fns := h.pending
 		h.pending = nil
 		h.mu.Unlock()
-		for _, fn := range fns {
-			fn()
-		}
 		if len(fns) > 0 {
+			// 只有真跑了回调的批才计入上限：没有待处理回调的空闲轮询不消耗额度。
+			if batches == drainBatchLimit {
+				return fmt.Errorf("后台回调反复排队，跑满 %d 批仍等不到%s", batches, what)
+			}
+			batches++
+			for _, fn := range fns {
+				fn()
+			}
 			// 回调里可能再排队；继续处理前先看真实时钟，避免一直有活就绕过 deadline。
 			select {
 			case <-deadline:
@@ -204,6 +209,18 @@ func (h *harness) drainWithin(what string, cond func() bool, timeout time.Durati
 	}
 }
 
+// TestDrainRunsPendingCallbacksWhenConditionAlreadyTrue 是 drain 的回归测试：
+// 条件一开始就为真时，已排队的回调也必须跑掉。旧实现 for !cond() 会直接返回、一次都不跑。
+func TestDrainRunsPendingCallbacksWhenConditionAlreadyTrue(t *testing.T) {
+	h := &harness{t: t, wake: make(chan struct{}, 1)}
+	ran := 0
+	h.post(func() { ran++ })
+	h.drain("条件已为真", func() bool { return true })
+	if ran != 1 {
+		t.Fatalf("条件已为真时回调跑了 %d 次，应为 1 次", ran)
+	}
+}
+
 // TestDrainWaitsForOneShotCallbacks 确认一次性回调跑完就返回，不会被 deadline 误杀。
 func TestDrainWaitsForOneShotCallbacks(t *testing.T) {
 	h := &harness{wake: make(chan struct{}, 1)}
@@ -214,6 +231,51 @@ func TestDrainWaitsForOneShotCallbacks(t *testing.T) {
 	}
 	if ran != 1 {
 		t.Fatalf("回调跑了 %d 次，应为 1 次", ran)
+	}
+}
+
+// TestDrainIdlePollsDoNotSpendBatchQuota 确认空闲轮询不消耗批数额度：
+// 先灌满 wake 制造远超上限的空闲循环，条件永假时应按 deadline 报“等不到”，
+// 而不是一次回调都没跑就报“跑满 1000 批”。
+func TestDrainIdlePollsDoNotSpendBatchQuota(t *testing.T) {
+	idle := drainBatchLimit + 500
+	h := &harness{wake: make(chan struct{}, idle)}
+	for i := 0; i < idle; i++ {
+		h.wake <- struct{}{}
+	}
+	const timeout = 50 * time.Millisecond
+	err := h.drainWithin("永不满足的条件", func() bool { return false }, timeout)
+	if err == nil {
+		t.Fatal("条件永假且没有待处理回调时 drainWithin 应报超时")
+	}
+	if strings.Contains(err.Error(), "跑满") {
+		t.Fatalf("空闲轮询不应消耗批数额度，错误 %q 却报跑满批数", err)
+	}
+	if !strings.HasPrefix(err.Error(), "等不到") {
+		t.Fatalf("错误 %q 应说明等不到", err)
+	}
+}
+
+// TestDrainRequeuedCallbacksHitBatchLimit 确认每批都有回调、且回调立即再排队时，
+// 到 drainBatchLimit 批就报批数上限，而不是拖到 deadline。
+func TestDrainRequeuedCallbacksHitBatchLimit(t *testing.T) {
+	h := &harness{wake: make(chan struct{}, 1)}
+	var requeue func()
+	requeue = func() { h.post(requeue) }
+	h.post(requeue)
+	start := time.Now()
+	err := h.drainWithin("永不满足的条件", func() bool { return false }, 5*time.Second)
+	if err == nil {
+		t.Fatal("回调一直排队时 drainWithin 应报批数上限")
+	}
+	if !strings.Contains(err.Error(), fmt.Sprintf("跑满 %d 批", drainBatchLimit)) {
+		t.Fatalf("错误 %q 应说明跑满 %d 批", err, drainBatchLimit)
+	}
+	if strings.Contains(err.Error(), "超过等待上限") {
+		t.Fatalf("错误 %q 应是批数上限而不是 deadline", err)
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("等了 %v 才失败，批数上限没有生效", elapsed)
 	}
 }
 
