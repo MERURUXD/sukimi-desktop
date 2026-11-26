@@ -12,10 +12,15 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-func TestMorphSurfaceSingleMatchesStatic(t *testing.T) {
-	heavyTest(t)
+// morphSingleCase 跑 TestMorphSurfaceSingleMatchesStatic 的一条「样式×深色」用例：
+// 普通面板、按钮四态与（标准玻璃时）glass.Glass 静态参考都要和 morphSurface 逐点一致，
+// 任何一点色差超过 2 就失败。拆成多个顶层测试是为了让 testall 的 LPT 分片把原来
+// 两分钟级的单条测试摊到不同进程；每条仍然标 heavyTest，快速层跳过的用例集合不变。
+func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark bool) {
+	t.Helper()
 	fullGlass(t)
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
+	setGlassStyle(style)
 
 	box := ui.Rect{X: 50, Y: 40, W: 260, H: 160}
 	const rad = float32(24)
@@ -66,83 +71,116 @@ func TestMorphSurfaceSingleMatchesStatic(t *testing.T) {
 		return tt.Image()
 	}
 
-	type modeCase struct {
-		name   string
-		style  glassStyle
-		reduce bool
-	}
-	cases := []modeCase{
-		{"液态玻璃", glassLiquid, false},
-		{"标准玻璃", glassMygo, false},
-		{"磨砂", glassFrost, false},
-		{"实底", glassSolid, false},
-		{"减少透明度", glassLiquid, true},
+	th := lightTheme
+	if dark {
+		th = darkTheme
 	}
 
-	for _, mc := range cases {
-		setGlassStyle(mc.style)
-		for _, dark := range []bool{false, true} {
-			th := lightTheme
-			if dark {
-				th = darkTheme
-			}
-			// 1. 普通面板（与 navGlass 对比）
-			wantPanel := renderStatic(dark, mc.reduce, false, ui.Color{}, false)
-			gotPanel := renderMorph(dark, mc.reduce, morphSurface{
-				Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad, StyleMix: 1, Alpha: 1,
-			})
-			for ptName, pt := range points {
-				a, b := pixelAt(wantPanel, pt.X, pt.Y), pixelAt(gotPanel, pt.X, pt.Y)
-				if gap := colorGap(a, b); gap > 2 {
-					t.Errorf("%s 深色=%v 普通面板 %s: navGlass=%v morph=%v (差=%d)", mc.name, dark, ptName, a, b, gap)
-				}
-			}
+	// 1. 普通面板（与 navGlass 对比）
+	wantPanel := renderStatic(dark, reduce, false, ui.Color{}, false)
+	gotPanel := renderMorph(dark, reduce, morphSurface{
+		Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad, StyleMix: 1, Alpha: 1,
+	})
+	for ptName, pt := range points {
+		a, b := pixelAt(wantPanel, pt.X, pt.Y), pixelAt(gotPanel, pt.X, pt.Y)
+		if gap := colorGap(a, b); gap > 2 {
+			t.Errorf("%s 深色=%v 普通面板 %s: navGlass=%v morph=%v (差=%d)", name, dark, ptName, a, b, gap)
+		}
+	}
 
-			// 2. 按钮普通、选中与悬停态（与 glassButton 对比）
-			for _, st := range []struct {
-				label string
-				tint  ui.Color
-				hover bool
-			}{
-				{"普通按钮", ui.Color{}, false},
-				{"选中按钮", glassOnTint(th), false},
-				{"悬停按钮", ui.Color{}, true},
-				{"选中悬停", glassOnTint(th), true},
-			} {
-				wantBtn := renderStatic(dark, mc.reduce, true, st.tint, st.hover)
-				h := float32(0)
-				if st.hover {
-					h = 1
-				}
-				gotBtn := renderMorph(dark, mc.reduce, morphSurface{
-					Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad,
-					PlatterInteractive: true, PlatterTint: st.tint,
-					Hover: h, StyleMix: 1, Alpha: 1,
-				})
-				for ptName, pt := range points {
-					a, b := pixelAt(wantBtn, pt.X, pt.Y), pixelAt(gotBtn, pt.X, pt.Y)
-					if gap := colorGap(a, b); gap > 2 {
-						t.Errorf("%s 深色=%v %s %s: glassButton=%v morph=%v (差=%d)", mc.name, dark, st.label, ptName, a, b, gap)
-					}
-				}
-			}
-
-			// 3. 标准玻璃静态额外对照 glass.Glass{}
-			if mc.style == glassMygo && !mc.reduce {
-				wantMygo := renderGlass(dark, stripeBack, glass.Glass{Tint: glassOnTint(th)}, box)
-				gotMygo := renderMorph(dark, false, morphSurface{
-					Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad,
-					PlatterTint: glassOnTint(th), StyleMix: 1, Alpha: 1,
-				})
-				for ptName, pt := range points {
-					a, b := pixelAt(wantMygo, pt.X, pt.Y), pixelAt(gotMygo, pt.X, pt.Y)
-					if gap := colorGap(a, b); gap > 2 {
-						t.Errorf("标准玻璃对照 glass.Glass 深色=%v %s: want=%v got=%v (差=%d)", dark, ptName, a, b, gap)
-					}
-				}
+	// 2. 按钮普通、选中与悬停态（与 glassButton 对比）
+	for _, st := range []struct {
+		label string
+		tint  ui.Color
+		hover bool
+	}{
+		{"普通按钮", ui.Color{}, false},
+		{"选中按钮", glassOnTint(th), false},
+		{"悬停按钮", ui.Color{}, true},
+		{"选中悬停", glassOnTint(th), true},
+	} {
+		wantBtn := renderStatic(dark, reduce, true, st.tint, st.hover)
+		h := float32(0)
+		if st.hover {
+			h = 1
+		}
+		gotBtn := renderMorph(dark, reduce, morphSurface{
+			Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad,
+			PlatterInteractive: true, PlatterTint: st.tint,
+			Hover: h, StyleMix: 1, Alpha: 1,
+		})
+		for ptName, pt := range points {
+			a, b := pixelAt(wantBtn, pt.X, pt.Y), pixelAt(gotBtn, pt.X, pt.Y)
+			if gap := colorGap(a, b); gap > 2 {
+				t.Errorf("%s 深色=%v %s %s: glassButton=%v morph=%v (差=%d)", name, dark, st.label, ptName, a, b, gap)
 			}
 		}
 	}
+
+	// 3. 标准玻璃静态额外对照 glass.Glass{}
+	if style == glassMygo && !reduce {
+		wantMygo := renderGlass(dark, stripeBack, glass.Glass{Tint: glassOnTint(th)}, box)
+		gotMygo := renderMorph(dark, false, morphSurface{
+			Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad,
+			PlatterTint: glassOnTint(th), StyleMix: 1, Alpha: 1,
+		})
+		for ptName, pt := range points {
+			a, b := pixelAt(wantMygo, pt.X, pt.Y), pixelAt(gotMygo, pt.X, pt.Y)
+			if gap := colorGap(a, b); gap > 2 {
+				t.Errorf("标准玻璃对照 glass.Glass 深色=%v %s: want=%v got=%v (差=%d)", dark, ptName, a, b, gap)
+			}
+		}
+	}
+}
+
+func TestMorphSurfaceSingleMatchesStaticLiquidLight(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "液态玻璃", glassLiquid, false, false)
+}
+
+func TestMorphSurfaceSingleMatchesStaticLiquidDark(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "液态玻璃", glassLiquid, false, true)
+}
+
+func TestMorphSurfaceSingleMatchesStaticMygoLight(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "标准玻璃", glassMygo, false, false)
+}
+
+func TestMorphSurfaceSingleMatchesStaticMygoDark(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "标准玻璃", glassMygo, false, true)
+}
+
+func TestMorphSurfaceSingleMatchesStaticFrostLight(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "磨砂", glassFrost, false, false)
+}
+
+func TestMorphSurfaceSingleMatchesStaticFrostDark(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "磨砂", glassFrost, false, true)
+}
+
+func TestMorphSurfaceSingleMatchesStaticSolidLight(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "实底", glassSolid, false, false)
+}
+
+func TestMorphSurfaceSingleMatchesStaticSolidDark(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "实底", glassSolid, false, true)
+}
+
+func TestMorphSurfaceSingleMatchesStaticReduceLight(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "减少透明度", glassLiquid, true, false)
+}
+
+func TestMorphSurfaceSingleMatchesStaticReduceDark(t *testing.T) {
+	heavyTest(t)
+	morphSingleCase(t, "减少透明度", glassLiquid, true, true)
 }
 
 func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
