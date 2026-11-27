@@ -79,7 +79,7 @@ func (a *app) migrationSheetView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.DialogBase(c, &s.open, func(backdrop, panel ui.Element) {
+	openDialog(c, "migration-sheet", &s.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(600).MaxHeight(760).Padding(20, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).MigrationUiTitle())
 		m := a.migration

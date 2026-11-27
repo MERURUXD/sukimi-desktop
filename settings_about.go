@@ -109,7 +109,7 @@ func (a *app) licensesSheet(c *ui.Context) {
 	}
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	ui.DialogBase(c, &a.licensesOpen, func(backdrop, panel ui.Element) {
+	openDialog(c, "licenses-sheet", &a.licensesOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(620).MaxHeight(560).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label(m.SettingsAboutLicensesTitle())
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {

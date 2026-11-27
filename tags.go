@@ -208,7 +208,7 @@ type tagEditor struct {
 func (a *app) tagSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	ui.DialogBase(c, &d.tags.open, func(backdrop, panel ui.Element) {
+	openDialog(c, "tag-sheet", &d.tags.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(460).MaxHeight(560).Padding(20, 20, 24, 24).Gap(18).Radius(sheetR)).Label(m.LibraryEditTags())
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {

@@ -54,6 +54,15 @@ func popIn(c *ui.Context, e ui.Element, from, rise float32, exit ui.ElementTrans
 	return a
 }
 
+// openDialog 是对话框的唯一入口。mygo 按浮层里的先后位置认元素：不定键时，排在前面的浮层
+// （比如打开它的那个菜单）一删，对话框就换了身份，重播进场并丢掉里面的状态。
+// 只在打开时定键：关着时 DialogBase 不建元素，没用掉的键会落到后面随便哪个元素上。
+func openDialog(c *ui.Context, key string, open *bool, fn func(backdrop, panel ui.Element)) {
+	if *open {
+		ui.DialogBase(c.Key(key), open, fn)
+	}
+}
+
 // 退场淡出挂在 backdrop 上，随其子元素 panel 一同淡出。
 func sheetEnter(c *ui.Context, backdrop, panel ui.Element, dim float32) {
 	a := popIn(c, panel.TransformOrigin(0.5, 0.5), sheetEnterScale, sheetEnterY, ui.ElementTransition{})

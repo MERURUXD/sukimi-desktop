@@ -412,7 +412,7 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	v := s.validated
-	ui.DialogBase(c, &s.sheet, func(backdrop, panel ui.Element) {
+	openDialog(c, "backup-sheet", &s.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(480).MaxHeight(560).Padding(20).Gap(8).Radius(sheetR)).Label(m.SettingsRestoreSheetTitle())
 		ui.Text(c, m.SettingsRestorePrompt(v.Name())).FontSize(fontTitle).Bold().Wrap()

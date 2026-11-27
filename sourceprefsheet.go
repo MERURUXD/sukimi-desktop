@@ -19,7 +19,7 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 	if p.title != "" {
 		title = m.BrowseSourcePreferencesTitleNamed(p.title)
 	}
-	ui.DialogBase(c, &a.prefsOpen, func(backdrop, panel ui.Element) {
+	openDialog(c, "source-prefs-sheet", &a.prefsOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(560).MaxHeight(640).Padding(20, 12, 20, 12).Radius(sheetR)).Label(title)
 		sheetHead(c, title, func() { a.prefsOpen = false })

@@ -78,7 +78,7 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	saving := op.phase == libraryAddSaving
-	ui.DialogBase(c, &op.sheet, func(backdrop, panel ui.Element) {
+	openDialog(c, "same-title-sheet", &op.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(480).Padding(20, 12, 20, 12).Gap(0).Radius(sheetR)).Label(m.LibrarySameTitleTitle())
 		sheetHead(c, m.LibrarySameTitleTitle(), func() { a.cancelLibraryAdd() })

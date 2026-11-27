@@ -16,7 +16,7 @@ func (a *app) closePromptView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.DialogBase(c, &q.open, func(backdrop, panel ui.Element) {
+	openDialog(c, "close-prompt", &q.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).CloseWindowPromptLabel())
 		ui.Text(c, locales.In(c.Locale()).CloseWindowPrompt()).FontSize(fontTitle).Bold().Margin(0, 10)

@@ -24,7 +24,8 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 	anchorHovered := anchor.Hovered()
 
 	o := true
-	ui.PopoverBase(c, anchor, &o, func(p ui.Element) {
+	// 按 motion 定键：不定键时 mygo 按浮层里的先后位置认面板，排在前面的浮层一删，后面的就丢状态、闪一帧。
+	ui.PopoverBase(c.Key(m), anchor, &o, func(p ui.Element) {
 		panel(p)
 		p.IgnoreInput(!*open)
 		box, a := p.LayoutBounds(), anchor.Bounds()

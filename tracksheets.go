@@ -34,7 +34,7 @@ func (a *app) trackSheetsView(c *ui.Context) {
 	}
 	t := c.Theme()
 	v := a.trackView(d.m.id)
-	ui.DialogBase(c, &sh.open, func(backdrop, panel ui.Element) {
+	openDialog(c, "track-sheet", &sh.open, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Padding(20, 12, 20, 12).MaxHeight(640).Radius(sheetR))
 		switch sh.kind {
@@ -468,7 +468,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	if a.unbindShown != conf {
 		a.unbindShown, a.unbindOpen = conf, true
 	}
-	ui.DialogBase(c, &a.unbindOpen, func(backdrop, panel ui.Element) {
+	openDialog(c, "unbind-sheet", &a.unbindOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(420).Padding(22, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).TrackingUnbindService(name))
 		ui.Text(c, locales.In(c.Locale()).TrackingConfirmUnbind(name)).FontSize(fontTitle).Bold().Margin(0, 10).Wrap()
