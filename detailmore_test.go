@@ -1,8 +1,12 @@
 package main
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo"
@@ -106,9 +110,13 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 		}
 	}
 	h.click(zh.DetailMoreActions())
+	// 分隔项在水滴菜单里是下一项前的留白，这里记成空串。
 	labels := func() []string {
 		var out []string
-		for _, it := range h.a.menu.items {
+		for _, it := range h.a.menus["detail-more"].items {
+			if it.gap {
+				out = append(out, "")
+			}
 			out = append(out, it.label)
 		}
 		return out
@@ -116,7 +124,8 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.DetailMigrate(), zh.LibraryShelve(), zh.LibraryMarkNSFW(), "", zh.DetailOpenInBrowser()}) {
 		t.Fatalf("书库里的作品「更多」是 %q", got)
 	}
-	h.a.menu = nil
+	h.tt.Key(0, ui.KeyEscape)
+	h.settle()
 	h.a.detail = nil
 	h.tt.Frame()
 	m := h.a.mangaRef(601, "虚构作品 601", "")
@@ -127,4 +136,113 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.LibraryMarkNSFW(), "", zh.DetailOpenInBrowser()}) {
 		t.Fatalf("不在书库的作品「更多」是 %q", got)
 	}
+}
+
+// 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
+func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
+	heavyTest(t)
+	h := detailHarness(t, 2)
+	h.until("标记", func() bool { return h.a.marksReady(marks.Later) && h.a.marksReady(marks.NSFW) })
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Move(600, 40)
+	h.tt.Advance(time.Second)
+	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
+	save := func(name string) {
+		if dir == "" {
+			return
+		}
+		_ = os.MkdirAll(dir, 0755)
+		f, err := os.Create(filepath.Join(dir, "detail-"+name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		_ = png.Encode(f, h.tt.Image())
+	}
+	menu := func() *choiceMenu { return h.a.menus["detail-more"] }
+	button, ok := h.tt.Find(zh.DetailMoreActions())
+	if !ok {
+		t.Fatal("找不到「更多」按钮")
+	}
+	save("closed")
+	h.click(zh.DetailMoreActions())
+	h.tt.Advance(96 * time.Millisecond)
+	save("96ms")
+	h.tt.Advance(time.Second)
+	save("opened")
+	if menu() == nil || menu().motion.phase != popOpen || h.a.menu != nil {
+		t.Fatalf("「更多」没用水滴菜单展开：%#v", menu())
+	}
+	item, ok := h.tt.Find(zh.LibraryReadLater())
+	if !ok {
+		t.Fatalf("菜单里没有稍后再看；界面文字 %q", h.tt.Texts())
+	}
+	// 面板右上角对齐按钮右上角，盖住按钮往左下展开
+	if right := item.X + item.W + menuPad; right < button.X+button.W-1 || right > button.X+button.W+1 || item.Y > button.Y+button.H {
+		t.Errorf("菜单没从按钮处展开：项 %+v，按钮 %+v", item, button)
+	}
+
+	// 菜单开着时 Esc 只收菜单，不返回书库
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	h.tt.Advance(120 * time.Millisecond)
+	save("closing")
+	if h.a.detail == nil || menu() == nil || menu().open || menu().motion.closed() {
+		t.Fatalf("Esc 后应只收起菜单并播收起动画：detail=%v menu=%#v", h.a.detail != nil, menu())
+	}
+	h.tt.Advance(time.Second)
+	if menu() != nil || h.a.detail == nil {
+		t.Fatalf("收起后状态不对：detail=%v menu=%#v", h.a.detail != nil, menu())
+	}
+
+	// 选中后状态当场改变，缩回途中的项仍是点开时那一份
+	h.click(zh.DetailMoreActions())
+	h.tt.Advance(time.Second)
+	h.click(zh.LibraryReadLater())
+	h.until("标记写完", func() bool { return h.a.isLater(h.a.detail.m.id) })
+	h.tt.Advance(120 * time.Millisecond)
+	if menu() == nil || menu().open || menu().motion.closed() {
+		t.Fatal("选稍后再看后菜单应在播收起动画")
+	}
+	if h.tt.HasText(zh.LibraryRemoveFromLater()) || !h.tt.HasText(zh.LibraryReadLater()) {
+		t.Errorf("缩回途中菜单文字跟着状态翻了：%q", h.tt.Texts())
+	}
+	h.tt.Advance(time.Second)
+	h.click(zh.DetailMoreActions())
+	h.tt.Advance(time.Second)
+	if !h.tt.HasText(zh.LibraryRemoveFromLater()) {
+		t.Errorf("重开后没按新状态列项：%q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+
+	// 菜单缩回途中打开的对话框照常接 Esc，缩回结束不连带关掉它
+	h.click(zh.DetailMoreActions())
+	h.tt.Advance(time.Second)
+	h.click(zh.DetailMigrate())
+	h.tt.Advance(time.Second)
+	if h.a.migSheet == nil || !h.a.migSheet.open || menu() != nil {
+		t.Fatalf("选迁移后应弹出迁移面板且菜单收完：menu=%#v", menu())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if (h.a.migSheet != nil && h.a.migSheet.open) || h.a.detail == nil {
+		t.Fatal("Esc 应只关掉迁移面板")
+	}
+
+	// 长文案按文字量宽，不被固定宽度截掉
+	h.tt.SetLocale("en")
+	h.tt.Advance(time.Second)
+	h.click("More actions")
+	h.tt.Advance(time.Second)
+	save("opened-en")
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	h.tt.SetDark(true)
+	h.tt.Advance(time.Second)
+	h.click("More actions")
+	h.tt.Advance(96 * time.Millisecond)
+	save("dark-96ms")
+	h.tt.Advance(time.Second)
+	save("dark-opened")
 }

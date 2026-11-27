@@ -43,6 +43,7 @@ const (
 	menuItemR = menuR - menuPad
 	menuItemH = 36
 	menuRowX  = 12 // 菜单项左右内边距与图标文字间距
+	menuIconW = 15
 	menuMaxH  = 360
 	popMenuW  = 220
 )
@@ -107,18 +108,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 		}
 	}
 	if m.width == 0 {
-		m.width = popMenuW
-		for _, it := range m.items {
-			if it.separator {
-				continue
-			}
-			textWidth, _ := c.MeasureText(0, ui.Span{Text: it.label, Size: fontBody})
-			padding := float32(2*menuPad + 2*menuRowX)
-			if iconed {
-				padding += 15 + menuRowX
-			}
-			m.width = max(m.width, textWidth+padding)
-		}
+		m.width = menuWidth(c, m.items)
 	}
 	width := m.width
 	if w > 2*edge {
@@ -174,11 +164,8 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 					if m.hi == i {
 						rowSlide(c, m, ui.RGBA(128, 128, 128, 0.16), menuItemR)
 					}
-					switch {
-					case it.icon != nil:
-						ui.Icon(c, it.icon).Size(15, 15).Shrink(0).TextColor(fg)
-					case iconed:
-						ui.Box(c).Size(15, 15).Shrink(0)
+					if iconed {
+						menuIcon(c, it.icon, fg)
 					}
 					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine().MinWidth(0)
 				})
@@ -189,6 +176,32 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 	if !choosable(m.hi) {
 		step(1)
 	}
+}
+
+// menuWidth 取能放下最长一项的宽度，不小于 popMenuW。
+func menuWidth(c *ui.Context, items []menuItem) float32 {
+	padding := float32(2*menuPad + 2*menuRowX)
+	if slices.ContainsFunc(items, func(it menuItem) bool { return it.icon != nil }) {
+		padding += menuIconW + menuRowX
+	}
+	width := float32(popMenuW)
+	for _, it := range items {
+		if it.separator {
+			continue
+		}
+		textWidth, _ := c.MeasureText(0, ui.Span{Text: it.label, Size: fontBody})
+		width = max(width, textWidth+padding)
+	}
+	return width
+}
+
+// 带图标菜单的图标列；icon 为 nil 时只占位。
+func menuIcon(c *ui.Context, icon *ui.SVG, fg ui.Color) {
+	if icon == nil {
+		ui.Box(c).Size(menuIconW, menuIconW).Shrink(0)
+		return
+	}
+	ui.Icon(c, icon).Size(menuIconW, menuIconW).Shrink(0).TextColor(fg)
 }
 
 // 比 t.Danger 柔和，避免在玻璃底上过刺眼。

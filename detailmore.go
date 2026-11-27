@@ -132,9 +132,10 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 	}
 	a.favoritePill(c, d.m)
 	more := iconPill(c.Key("detail-more"), m.DetailMoreActions(), iconMore).Size(36, 36).Radius(18).Shrink(0)
-	if more.Clicked() {
-		a.openMenuBelow(more, "detail-more", m.DetailMoreActions(), a.detailMoreItems(d, c.Services().OpenURL, m))
-	}
+	src := popSource{glass: true, glyph: func() { ui.Icon(c, iconMore).Size(15, 15) }}
+	a.actionMenu(c, "detail-more", more, ui.AnchorTopEnd, m.DetailMoreActions(), src, func() []menuItem {
+		return a.detailMoreItems(d, c.Services().OpenURL, m)
+	})
 }
 
 // 迁移必须从书库内的作品发起，非书库作品不显示。

@@ -1,27 +1,71 @@
 package main
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // 开着的菜单按 key 记在 app.menus 里，退场动画放完才删，以便切开另一个菜单时上一个还能缩回。
 type choiceMenu struct {
 	open   bool
 	motion popMotion
-	hi     int  // 高亮项索引，-1 为无
-	seen   bool // 帧存活标记，按钮未绘制时由 sweepMenus 清理
+	hi     int          // 高亮项索引，-1 为无
+	seen   bool         // 帧存活标记，按钮未绘制时由 sweepMenus 清理
+	items  []menuChoice // 动作菜单点开时定下的项
+	width  float32      // 动作菜单点开时按文字量出的宽
 }
 
 // gap 为真时在项前留白（设计约定不用分隔线）。
 type menuChoice struct {
-	label string
-	on    bool
-	gap   bool
-	do    func()
+	label  string
+	icon   *ui.SVG // 若同菜单任一项有图标，其余项也保留图标占位以对齐文字
+	danger bool
+	on     bool
+	gap    bool
+	do     func()
 }
 
 const menuGap = 8
 
 func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, label string, src popSource, items []menuChoice) {
-	m := a.menus[key]
+	if m, _ := a.toggleMenu(key, b); m != nil {
+		a.menuPanel(c, m, key, b, at, label, src, popMenuW, items)
+	}
+}
+
+// actionMenu 让按钮上的动作菜单（右键菜单同款的项）从按钮水滴变形展开。
+// items 只在点开时取一次：选中后状态当场改变，缩回途中的文字与图标不跟着翻。
+func (a *app) actionMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, label string, src popSource, items func() []menuItem) {
+	m, opened := a.toggleMenu(key, b)
+	if m == nil {
+		return
+	}
+	if opened {
+		list := items()
+		m.items, m.width = menuChoices(list), menuWidth(c, list)
+	}
+	a.menuPanel(c, m, key, b, at, label, src, m.width, m.items)
+}
+
+// 分隔项转成下一项前的留白。
+func menuChoices(items []menuItem) []menuChoice {
+	out := make([]menuChoice, 0, len(items))
+	gap := false
+	for _, it := range items {
+		if it.separator {
+			gap = true
+			continue
+		}
+		out = append(out, menuChoice{label: it.label, icon: it.icon, danger: it.danger, gap: gap, do: it.do})
+		gap = false
+	}
+	return out
+}
+
+// toggleMenu 处理按钮点击的开合；返回该按钮的菜单（没开着也不在收起时为 nil）和本帧是否刚点开。
+func (a *app) toggleMenu(key string, b ui.Element) (m *choiceMenu, opened bool) {
+	m = a.menus[key]
 	if b.Clicked() {
 		if m == nil {
 			m = &choiceMenu{}
@@ -31,11 +75,13 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 			a.menus[key] = m
 		}
 		m.open, m.hi = !m.open, -1
+		opened = m.open
 		a.menu = nil
 	}
-	if m == nil {
-		return
-	}
+	return m, opened
+}
+
+func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, at ui.Anchor, label string, src popSource, width float32, items []menuChoice) {
 	m.seen = true
 	choose := func(it menuChoice) {
 		m.open = false
@@ -64,8 +110,9 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 		}
 	}
 	slide := tall <= menuMaxH
+	iconed := slices.ContainsFunc(items, func(it menuChoice) bool { return it.icon != nil })
 	popMorph(c, b, &m.open, &m.motion, src, menuR, func(p ui.Element) {
-		p.AttachTo(b, at, at).Width(max(popMenuW, b.Bounds().W)).MaxHeight(menuMaxH).Label(label).AutoFocus()
+		p.AttachTo(b, at, at).Width(max(width, b.Bounds().W)).MaxHeight(menuMaxH).Label(label).AutoFocus()
 		p.OnShortcut(0, ui.KeyDown, func() { step(1) })
 		p.OnShortcut(0, ui.KeyUp, func() { step(-1) })
 		p.OnShortcut(0, ui.KeyEnter, func() {
@@ -98,7 +145,14 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 						if m.hi == i && slide {
 							rowSlide(c, m, fill, menuItemR)
 						}
-						name := ui.Text(c, it.label).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+						fg := c.Theme().Text
+						if it.danger {
+							fg = dangerText(c.Theme())
+						}
+						if iconed {
+							menuIcon(c, it.icon, fg)
+						}
+						name := ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine().Grow(1).MinWidth(0)
 						if it.on {
 							name.FontWeight(600)
 							ui.Icon(c, iconCheck).Size(13, 13).Shrink(0)
