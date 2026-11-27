@@ -6125,6 +6125,18 @@ func (msgs Messages) HomeWeekCellUpdates(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekCellUpdates", map[string]any{"count": count})
 }
 
+// HomeWeekDayButton says "{day}（{date}），{summary}"
+// in the language the app shows.
+func HomeWeekDayButton(day string, date string, summary string) string {
+	return In(i18n.Locale()).HomeWeekDayButton(day, date, summary)
+}
+
+// HomeWeekDayButton says "{day}（{date}），{summary}"
+// in the language of msgs.
+func (msgs Messages) HomeWeekDayButton(day string, date string, summary string) string {
+	return Catalog.Format(msgs.locale, "homeWeekDayButton", map[string]any{"day": day, "date": date, "summary": summary})
+}
+
 // HomeWeekDayEmpty says "{day}（{date}），无"
 // in the language the app shows.
 func HomeWeekDayEmpty(day string, date string) string {
@@ -6149,6 +6161,26 @@ func (msgs Messages) HomeWeekDayItems(day string, date string, count int) string
 	return Catalog.Format(msgs.locale, "homeWeekDayItems", map[string]any{"day": day, "date": date, "count": count})
 }
 
+// HomeWeekDayNoActivity says "暂无动态"
+// in the language the app shows.
+func HomeWeekDayNoActivity() string { return In(i18n.Locale()).HomeWeekDayNoActivity() }
+
+// HomeWeekDayNoActivity says "暂无动态"
+// in the language of msgs.
+func (msgs Messages) HomeWeekDayNoActivity() string {
+	return Catalog.Format(msgs.locale, "homeWeekDayNoActivity", nil)
+}
+
+// HomeWeekDayRegionLabel says "选择最近 7 天"
+// in the language the app shows.
+func HomeWeekDayRegionLabel() string { return In(i18n.Locale()).HomeWeekDayRegionLabel() }
+
+// HomeWeekDayRegionLabel says "选择最近 7 天"
+// in the language of msgs.
+func (msgs Messages) HomeWeekDayRegionLabel() string {
+	return Catalog.Format(msgs.locale, "homeWeekDayRegionLabel", nil)
+}
+
 // HomeWeekDayRowLabel says "{day} {lane}：{count, number} 部，{summary}。{state}"
 // in the language the app shows.
 func HomeWeekDayRowLabel(day string, lane string, count int, summary string, state string) string {
@@ -6159,6 +6191,16 @@ func HomeWeekDayRowLabel(day string, lane string, count int, summary string, sta
 // in the language of msgs.
 func (msgs Messages) HomeWeekDayRowLabel(day string, lane string, count int, summary string, state string) string {
 	return Catalog.Format(msgs.locale, "homeWeekDayRowLabel", map[string]any{"day": day, "lane": lane, "count": count, "summary": summary, "state": state})
+}
+
+// HomeWeekDayTotal says "共 {count, number} 部"
+// in the language the app shows.
+func HomeWeekDayTotal(count int) string { return In(i18n.Locale()).HomeWeekDayTotal(count) }
+
+// HomeWeekDayTotal says "共 {count, number} 部"
+// in the language of msgs.
+func (msgs Messages) HomeWeekDayTotal(count int) string {
+	return Catalog.Format(msgs.locale, "homeWeekDayTotal", map[string]any{"count": count})
 }
 
 // HomeWeekEmptyHint says "书库作品的新章节和阅读记录将按天显示在这里"
@@ -6179,6 +6221,78 @@ func HomeWeekEmptyTitle() string { return In(i18n.Locale()).HomeWeekEmptyTitle()
 // in the language of msgs.
 func (msgs Messages) HomeWeekEmptyTitle() string {
 	return Catalog.Format(msgs.locale, "homeWeekEmptyTitle", nil)
+}
+
+// HomeWeekFilterEmptyFavorite says "这一天特别关心没有更新"
+// in the language the app shows.
+func HomeWeekFilterEmptyFavorite() string { return In(i18n.Locale()).HomeWeekFilterEmptyFavorite() }
+
+// HomeWeekFilterEmptyFavorite says "这一天特别关心没有更新"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterEmptyFavorite() string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterEmptyFavorite", nil)
+}
+
+// HomeWeekFilterEmptyRecent says "这一天没有阅读记录"
+// in the language the app shows.
+func HomeWeekFilterEmptyRecent() string { return In(i18n.Locale()).HomeWeekFilterEmptyRecent() }
+
+// HomeWeekFilterEmptyRecent says "这一天没有阅读记录"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterEmptyRecent() string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterEmptyRecent", nil)
+}
+
+// HomeWeekFilterEmptyUpdates says "这一天没有其余更新"
+// in the language the app shows.
+func HomeWeekFilterEmptyUpdates() string { return In(i18n.Locale()).HomeWeekFilterEmptyUpdates() }
+
+// HomeWeekFilterEmptyUpdates says "这一天没有其余更新"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterEmptyUpdates() string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterEmptyUpdates", nil)
+}
+
+// HomeWeekFilterFavoriteShort says "关心"
+// in the language the app shows.
+func HomeWeekFilterFavoriteShort() string { return In(i18n.Locale()).HomeWeekFilterFavoriteShort() }
+
+// HomeWeekFilterFavoriteShort says "关心"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterFavoriteShort() string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterFavoriteShort", nil)
+}
+
+// HomeWeekFilterLabel says "{name}，{count, number} 部"
+// in the language the app shows.
+func HomeWeekFilterLabel(name string, count int) string {
+	return In(i18n.Locale()).HomeWeekFilterLabel(name, count)
+}
+
+// HomeWeekFilterLabel says "{name}，{count, number} 部"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterLabel(name string, count int) string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterLabel", map[string]any{"name": name, "count": count})
+}
+
+// HomeWeekFilterRecentShort says "阅读"
+// in the language the app shows.
+func HomeWeekFilterRecentShort() string { return In(i18n.Locale()).HomeWeekFilterRecentShort() }
+
+// HomeWeekFilterRecentShort says "阅读"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterRecentShort() string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterRecentShort", nil)
+}
+
+// HomeWeekFilterUpdatesShort says "更新"
+// in the language the app shows.
+func HomeWeekFilterUpdatesShort() string { return In(i18n.Locale()).HomeWeekFilterUpdatesShort() }
+
+// HomeWeekFilterUpdatesShort says "更新"
+// in the language of msgs.
+func (msgs Messages) HomeWeekFilterUpdatesShort() string {
+	return Catalog.Format(msgs.locale, "homeWeekFilterUpdatesShort", nil)
 }
 
 // HomeWeekFinishedGroup says "已读完 · {count, number} 部"
@@ -6253,6 +6367,38 @@ func (msgs Messages) HomeWeekRemaining(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekRemaining", map[string]any{"count": count})
 }
 
+// HomeWeekSlotScale says "1 格约 {count, number} 部"
+// in the language the app shows.
+func HomeWeekSlotScale(count int) string { return In(i18n.Locale()).HomeWeekSlotScale(count) }
+
+// HomeWeekSlotScale says "1 格约 {count, number} 部"
+// in the language of msgs.
+func (msgs Messages) HomeWeekSlotScale(count int) string {
+	return Catalog.Format(msgs.locale, "homeWeekSlotScale", map[string]any{"count": count})
+}
+
+// HomeWeekTodayShort says "今"
+// in the language the app shows.
+func HomeWeekTodayShort() string { return In(i18n.Locale()).HomeWeekTodayShort() }
+
+// HomeWeekTodayShort says "今"
+// in the language of msgs.
+func (msgs Messages) HomeWeekTodayShort() string {
+	return Catalog.Format(msgs.locale, "homeWeekTodayShort", nil)
+}
+
+// HomeWeekTooltipTitlesMore says "{titles} 等 {count, number} 部"
+// in the language the app shows.
+func HomeWeekTooltipTitlesMore(titles string, count int) string {
+	return In(i18n.Locale()).HomeWeekTooltipTitlesMore(titles, count)
+}
+
+// HomeWeekTooltipTitlesMore says "{titles} 等 {count, number} 部"
+// in the language of msgs.
+func (msgs Messages) HomeWeekTooltipTitlesMore(titles string, count int) string {
+	return Catalog.Format(msgs.locale, "homeWeekTooltipTitlesMore", map[string]any{"titles": titles, "count": count})
+}
+
 // HomeWeekUnfinishedGroup says "未读完 · {count, number} 部"
 // in the language the app shows.
 func HomeWeekUnfinishedGroup(count int) string {
@@ -6263,6 +6409,26 @@ func HomeWeekUnfinishedGroup(count int) string {
 // in the language of msgs.
 func (msgs Messages) HomeWeekUnfinishedGroup(count int) string {
 	return Catalog.Format(msgs.locale, "homeWeekUnfinishedGroup", map[string]any{"count": count})
+}
+
+// HomeWeekWorksScrollLabel says "当天作品"
+// in the language the app shows.
+func HomeWeekWorksScrollLabel() string { return In(i18n.Locale()).HomeWeekWorksScrollLabel() }
+
+// HomeWeekWorksScrollLabel says "当天作品"
+// in the language of msgs.
+func (msgs Messages) HomeWeekWorksScrollLabel() string {
+	return Catalog.Format(msgs.locale, "homeWeekWorksScrollLabel", nil)
+}
+
+// HomeWeekYesterdayShort says "昨"
+// in the language the app shows.
+func HomeWeekYesterdayShort() string { return In(i18n.Locale()).HomeWeekYesterdayShort() }
+
+// HomeWeekYesterdayShort says "昨"
+// in the language of msgs.
+func (msgs Messages) HomeWeekYesterdayShort() string {
+	return Catalog.Format(msgs.locale, "homeWeekYesterdayShort", nil)
 }
 
 // HomeWeekdayNarrow says "{date, date, ::EEEEE}"

@@ -52,11 +52,11 @@ func TestHomeMonthModuleSharesUpdates(t *testing.T) {
 	if got := h.a.homePage.week.start; got != home.WeekStart(time.Now()) {
 		t.Errorf("本月更新藏着时就从 %v 起取，该只取这一周", time.Unix(got, 0))
 	}
-	weekCell := zh.HomeWeekCellLabel(testDayName(today(), 0), zh.HomeLaneUpdates(),
-		zh.HomeWorksAndMore("虚构作品 3", 3), zh.HomeWeekCellUpdates(3), "")
-	h.click(weekCell + zh.HomeShowAll())
-	h.until("周视图的托盘", func() bool {
-		return h.tt.HasText(zh.HomeWeekPopupTitle(testDayName(today(), 0), zh.HomeLaneUpdates()))
+	day1 := home.Days(time.Now())[1]
+	day1Btn := zh.HomeWeekDayButton(testDayName(day1, 1), testDayDate(day1), zh.HomeWeekDayTotal(1))
+	h.click(day1Btn)
+	h.until("切换日期", func() bool {
+		return h.a.homePage.week.day == 1 && h.tt.HasText("虚构作品 3")
 	})
 	before := h.fake.Requests("WeekUpdates")
 
@@ -76,7 +76,7 @@ func TestHomeMonthModuleSharesUpdates(t *testing.T) {
 		zh.HomeMonthCalendarAria(int(time.Now().Month())),
 		zh.CommonSectionGroup(zh.HomeModuleWeek()),
 		zh.HomeNewChapters(3) + " · " + zh.HomeReadWorks(3),
-		weekCell + zh.HomeExpanded(),
+		"虚构作品 3",
 	} {
 		if !h.tt.HasText(s) {
 			t.Errorf("两块该同时在，没有 %q；界面文字 %q", s, h.tt.Texts())
@@ -261,9 +261,7 @@ func TestHomeMonthFailureShowsRetry(t *testing.T) {
 	if n := h.fake.Requests("WeekUpdates") - before; n != 1 {
 		t.Errorf("取坏了自己又试了：取了 %d 次", n)
 	}
-	weekCell := zh.HomeWeekCellLabel(testDayName(today(), 0), zh.HomeLaneUpdates(),
-		zh.HomeWorksAndMore("虚构作品 3", 3), zh.HomeWeekCellUpdates(3), zh.HomeShowAll())
-	if !h.tt.HasText(weekCell) {
+	if !h.tt.HasText(zh.HomeNewChapters(3) + " · " + zh.HomeReadWorks(3)) {
 		t.Errorf("取坏了，这一周的上一份没留着；界面文字 %q", h.tt.Texts())
 	}
 }
