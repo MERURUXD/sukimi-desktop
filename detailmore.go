@@ -115,18 +115,20 @@ func (a *app) heroActions(c *ui.Context, d *detail) {
 	m := locales.In(c.Locale())
 	inLib := a.inLibrary(d.m)
 	if inLib {
+		t := c.Theme()
 		b := glassButton(iconPill(c.Key("in-library"), m.DetailInLibrary(), iconLibraryCheck).Tooltip(m.DetailInLibraryTooltip()).
-			Size(36, 36).Radius(18).Shrink(0).Checked(true), c.Theme(), true)
-		if b.Clicked() {
+			Size(36, 36).Radius(18).Shrink(0).Checked(true), t, true)
+		src := popSource{glass: true, tint: glassOnTint(t), glyph: func() { ui.Icon(c, iconLibraryCheck).Size(15, 15) }}
+		a.actionMenu(c, "library-actions", b, ui.AnchorTopEnd, m.DetailLibraryActions(), src, func() []menuItem {
 			remove := m.DetailRemoveLibrary()
 			if a.removalConfirmed([]int{d.m.id}) {
 				remove = m.DetailConfirmRemoveLibrary()
 			}
-			a.openMenuBelow(b, "library-actions", m.DetailLibraryActions(), []menuItem{
+			return []menuItem{
 				{label: m.DetailChangeCategories(), icon: iconFolders, do: func() { a.openCategorySheet([]int{d.m.id}) }},
 				{label: remove, icon: iconTrash, danger: true, do: func() { a.askRemoveLibrary([]int{d.m.id}) }},
-			})
-		}
+			}
+		})
 	} else {
 		a.addPill(c, d.m)
 	}

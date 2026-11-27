@@ -139,6 +139,22 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 }
 
 // 设 SUKIMI_MORPH_ARTIFACTS 可导出中间帧截图。
+func morphShots(t *testing.T, h *harness, prefix string) func(name string) {
+	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
+	return func(name string) {
+		if dir == "" {
+			return
+		}
+		_ = os.MkdirAll(dir, 0755)
+		f, err := os.Create(filepath.Join(dir, prefix+"-"+name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		_ = png.Encode(f, h.tt.Image())
+	}
+}
+
 func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := detailHarness(t, 2)
@@ -146,19 +162,7 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Move(600, 40)
 	h.tt.Advance(time.Second)
-	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
-	save := func(name string) {
-		if dir == "" {
-			return
-		}
-		_ = os.MkdirAll(dir, 0755)
-		f, err := os.Create(filepath.Join(dir, "detail-"+name+".png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		_ = png.Encode(f, h.tt.Image())
-	}
+	save := morphShots(t, h, "detail")
 	menu := func() *choiceMenu { return h.a.menus["detail-more"] }
 	button, ok := h.tt.Find(zh.DetailMoreActions())
 	if !ok {
@@ -281,4 +285,57 @@ func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
 	h.settle()
 	h.tt.ClickAt(x, y)
 	h.until("稍后再看", func() bool { return h.a.isLater(h.a.detail.m.id) })
+}
+
+func TestDetailLibraryMenuMorphsFromButton(t *testing.T) {
+	heavyTest(t)
+	h := detailHarness(t, 2)
+	// 星标按钮随标记载入才出现，先等它到位
+	h.until("标记", func() bool { return h.a.marksReady(marks.Favorite) })
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Move(600, 40)
+	h.tt.Advance(time.Second)
+	save := morphShots(t, h, "library")
+	menu := func() *choiceMenu { return h.a.menus["library-actions"] }
+	h.click(zh.DetailInLibrary())
+	h.tt.Advance(96 * time.Millisecond)
+	save("96ms")
+	h.tt.Advance(time.Second)
+	save("opened")
+	if menu() == nil || menu().motion.phase != popOpen || h.a.menu != nil {
+		t.Fatalf("「在书库」没用水滴菜单展开：%#v", menu())
+	}
+	if items := menu().items; len(items) != 2 || items[0].label != zh.DetailChangeCategories() ||
+		items[1].label != zh.DetailRemoveLibrary() || !items[1].danger {
+		t.Fatalf("「在书库」菜单项是 %#v", items)
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	h.tt.Advance(120 * time.Millisecond)
+	save("closing")
+	if h.a.detail == nil || menu() == nil || menu().open || menu().motion.closed() {
+		t.Fatalf("Esc 后应只收起菜单并播收起动画：detail=%v menu=%#v", h.a.detail != nil, menu())
+	}
+	h.tt.Advance(time.Second)
+
+	h.click(zh.DetailInLibrary())
+	h.tt.Advance(time.Second)
+	h.click(zh.DetailChangeCategories())
+	h.tt.Advance(time.Second)
+	if h.a.catSheet == nil || !h.a.catSheet.open || menu() != nil {
+		t.Fatalf("选改分类后应弹出分类面板且菜单收完：menu=%#v", menu())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if (h.a.catSheet != nil && h.a.catSheet.open) || h.a.detail == nil {
+		t.Fatal("Esc 应只关掉分类面板")
+	}
+
+	h.tt.SetDark(true)
+	h.tt.Advance(time.Second)
+	h.click(zh.DetailInLibrary())
+	h.tt.Advance(96 * time.Millisecond)
+	save("dark-96ms")
+	h.tt.Advance(time.Second)
+	save("dark-opened")
 }
