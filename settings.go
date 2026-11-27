@@ -208,6 +208,7 @@ func (a *app) lookSettings(c *ui.Context) {
 		a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
 		a.applyAppearance()
 	}).Bounds()
+	a.appIconSetting(c)
 	a.glassSettings(c)
 	sectionHead(c, m.SettingsMotion(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsFlowBackdrop(), "", func() {
