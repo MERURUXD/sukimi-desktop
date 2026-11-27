@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -14,6 +15,29 @@ type choiceMenu struct {
 	seen   bool         // 帧存活标记，按钮未绘制时由 sweepMenus 清理
 	items  []menuChoice // 动作菜单点开时定下的项
 	width  float32      // 动作菜单点开时按文字量出的宽
+	// 指针点开菜单的时刻和落点（相对按钮），键盘点开时为零值。
+	pressAt        time.Time
+	pressX, pressY float32
+}
+
+// 系统默认的连击时限与位移（mygo 的 DefaultDoubleClick 不导出）。
+const (
+	repeatClickTime = 500 * time.Millisecond
+	repeatClickSlop = 5
+)
+
+// 面板盖住触发按钮，双击按钮的第二下会落在指针下那一项上。mygo 的连击计数换了元素就归零，
+// 这里按开菜单那一下的时刻和落点认连击；认出后顺延时限，接着连点也不算。
+func (m *choiceMenu) repeatsOpening(now time.Time, b ui.Element) bool {
+	if m.pressAt.IsZero() || now.Sub(m.pressAt) >= repeatClickTime {
+		return false
+	}
+	x, y, _ := b.PointerPosition()
+	if max(x-m.pressX, m.pressX-x) > repeatClickSlop || max(y-m.pressY, m.pressY-y) > repeatClickSlop {
+		return false
+	}
+	m.pressAt = now
+	return true
 }
 
 // gap 为真时在项前留白（设计约定不用分隔线）。
@@ -29,7 +53,7 @@ type menuChoice struct {
 const menuGap = 8
 
 func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, label string, src popSource, items []menuChoice) {
-	if m, _ := a.toggleMenu(key, b); m != nil {
+	if m, _ := a.toggleMenu(c, key, b); m != nil {
 		a.menuPanel(c, m, key, b, at, label, src, popMenuW, items)
 	}
 }
@@ -37,7 +61,7 @@ func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, 
 // actionMenu 让按钮上的动作菜单（右键菜单同款的项）从按钮水滴变形展开。
 // items 只在点开时取一次：选中后状态当场改变，缩回途中的文字与图标不跟着翻。
 func (a *app) actionMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, label string, src popSource, items func() []menuItem) {
-	m, opened := a.toggleMenu(key, b)
+	m, opened := a.toggleMenu(c, key, b)
 	if m == nil {
 		return
 	}
@@ -64,7 +88,7 @@ func menuChoices(items []menuItem) []menuChoice {
 }
 
 // toggleMenu 处理按钮点击的开合；返回该按钮的菜单（没开着也不在收起时为 nil）和本帧是否刚点开。
-func (a *app) toggleMenu(key string, b ui.Element) (m *choiceMenu, opened bool) {
+func (a *app) toggleMenu(c *ui.Context, key string, b ui.Element) (m *choiceMenu, opened bool) {
 	m = a.menus[key]
 	if b.Clicked() {
 		if m == nil {
@@ -77,6 +101,10 @@ func (a *app) toggleMenu(key string, b ui.Element) (m *choiceMenu, opened bool) 
 		m.open, m.hi = !m.open, -1
 		opened = m.open
 		a.menu = nil
+		m.pressAt = time.Time{}
+		if x, y, over := b.PointerPosition(); opened && over {
+			m.pressAt, m.pressX, m.pressY = c.Now(), x, y
+		}
 	}
 	return m, opened
 }
@@ -141,7 +169,12 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 					if m.hi == i && !slide {
 						item.Background(fill)
 					}
-					item.OnClick(func() { choose(it) }).Children(func() {
+					now := c.Now()
+					item.OnClick(func() {
+						if !m.repeatsOpening(now, b) {
+							choose(it)
+						}
+					}).Children(func() {
 						if m.hi == i && slide {
 							rowSlide(c, m, fill, menuItemR)
 						}

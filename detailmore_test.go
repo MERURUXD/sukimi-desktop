@@ -246,3 +246,39 @@ func TestDetailMoreMenuMorphsFromButton(t *testing.T) {
 	h.tt.Advance(time.Second)
 	save("dark-opened")
 }
+
+// 菜单盖住按钮：双击「更多」的第二下落在第一项上，不能当作选了它。
+func TestDetailMoreDoubleClickKeepsMenu(t *testing.T) {
+	heavyTest(t)
+	h := detailHarness(t, 2)
+	h.until("标记", func() bool { return h.a.marksReady(marks.Later) && h.a.marksReady(marks.NSFW) })
+	menu := func() *choiceMenu { return h.a.menus["detail-more"] }
+	for _, reduce := range []bool{true, false} {
+		h.tt.SetPreferences(ui.Preferences{TextScale: 1, ReduceMotion: reduce})
+		h.settle()
+		button, _ := h.tt.Find(zh.DetailMoreActions())
+		x, y := button.X+button.W/2, button.Y+button.H/2
+		h.tt.ClickAt(x, y)
+		// 连点三下，间隔都在连击时限内
+		for range 2 {
+			h.tt.Advance(350 * time.Millisecond)
+			h.tt.ClickAt(x, y)
+			h.tt.Frame()
+			if menu() == nil || !menu().open || len(h.a.marks.pending) != 0 {
+				t.Fatalf("reduce=%v：原地连点触发了菜单项", reduce)
+			}
+		}
+		h.tt.Key(0, ui.KeyEscape)
+		h.settle()
+		if h.a.isLater(h.a.detail.m.id) {
+			t.Fatalf("reduce=%v：连点把作品加进了稍后再看", reduce)
+		}
+	}
+	// 过了连击时限，同一处照常选中
+	button, _ := h.tt.Find(zh.DetailMoreActions())
+	x, y := button.X+button.W/2, button.Y+button.H/2
+	h.tt.ClickAt(x, y)
+	h.settle()
+	h.tt.ClickAt(x, y)
+	h.until("稍后再看", func() bool { return h.a.isLater(h.a.detail.m.id) })
+}
