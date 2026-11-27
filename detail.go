@@ -794,7 +794,7 @@ func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 func (a *app) descSheet(c *ui.Context, d *detail) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	ui.DialogBase(c, &d.sheet, func(backdrop, panel ui.Element) {
+	openDialog(c, "desc-sheet", &d.sheet, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label(m.DetailDescriptionAccessible())
 		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
