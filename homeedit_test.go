@@ -43,10 +43,10 @@ func TestHomeEditEntersAndExits(t *testing.T) {
 	if _, ok := h.tt.Access(zh.HomeRemoveModule(zh.HomeModuleStale())); ok {
 		t.Fatal("没进编辑就有移除按钮")
 	}
-	h.a.homePage.week.tray = weekCell{"read", 0}
+	h.a.homePage.week.monthTray = time.Now()
 	h.enterHomeEdit()
 	if h.a.homePage.week.trayOpen() {
-		t.Error("进编辑没收起这一周的托盘")
+		t.Error("进编辑没收起本月更新的浮层")
 	}
 	messages := locales.In("zh-Hans")
 	for _, m := range homeModules {

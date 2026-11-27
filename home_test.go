@@ -729,13 +729,9 @@ func (h *harness) weekCovered() bool {
 	if p == nil || !p.week.loaded {
 		return false
 	}
-	for _, l := range h.a.weekLanes(p) {
-		for _, d := range l.Days {
-			for _, e := range d[:min(weekStack, len(d))] {
-				if h.a.weekManga(p, e.Manga).image == nil {
-					return false
-				}
-			}
+	for _, e := range home.WeekDayEntries(h.a.weekLanes(p), p.week.day, p.week.filter) {
+		if h.a.weekManga(p, e.Manga).image == nil {
+			return false
 		}
 	}
 	return true

@@ -57,6 +57,18 @@ func (w *homeWeek) motion(c *ui.Context) weekMotion {
 	return weekMotion{fresh: d < weekEnterSince, moving: d < weekMoveSince}
 }
 
+func (w *homeWeek) railMotion(c *ui.Context) weekMotion {
+	if c.Preferences().ReduceMotion {
+		return weekMotion{}
+	}
+	now := c.Now()
+	if w.railMoves != w.railMovesSeen {
+		w.railMovesSeen, w.railMovedAt = w.railMoves, now
+	}
+	d := now.Sub(w.railMovedAt)
+	return weekMotion{fresh: d < weekEnterSince, moving: d < weekMoveSince}
+}
+
 // 借助 LayoutBounds()==0 判断首次排版（同帧多次重建亦稳定），通过 Pose 做纯绘制级回摆进场。
 func enterPose(c *ui.Context, e ui.Element, m weekMotion, from ui.Pose, an ui.Animation) {
 	if !m.moving {

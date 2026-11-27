@@ -2,6 +2,7 @@ package home
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"time"
 )
@@ -299,4 +300,182 @@ func SummarizeWeek(lanes []Lane, partial bool) WeekSummary {
 	}
 	summary.Partial = partial
 	return summary
+}
+
+type WeekCat uint8
+
+const (
+	WeekCatNone WeekCat = iota
+	WeekCatFavorite
+	WeekCatUpdates
+	WeekCatRecent
+)
+
+func (c WeekCat) LaneID() string {
+	switch c {
+	case WeekCatFavorite:
+		return LaneFavorite
+	case WeekCatUpdates:
+		return LaneUpdates
+	case WeekCatRecent:
+		return LaneRecent
+	}
+	return ""
+}
+
+type WeekEntry struct {
+	Entry
+	Kind string
+}
+
+type WeekDayCounts struct {
+	Favorite, Updates, Recent int
+	FavChapters, UpdChapters  int
+	FavUnread, UpdUnread      int
+	Total                     int
+}
+
+func (c WeekDayCounts) For(lane string) int {
+	switch lane {
+	case LaneFavorite:
+		return c.Favorite
+	case LaneUpdates:
+		return c.Updates
+	case LaneRecent:
+		return c.Recent
+	default:
+		return c.Total
+	}
+}
+
+func WeekDayStats(lanes []Lane) [WeekDays]WeekDayCounts {
+	var out [WeekDays]WeekDayCounts
+	for _, l := range lanes {
+		for d := range WeekDays {
+			entries := l.Days[d]
+			switch l.ID {
+			case LaneFavorite:
+				s := SummarizeUpdates(entries)
+				out[d].Favorite = s.Works
+				out[d].FavChapters = s.Chapters
+				out[d].FavUnread = s.Unfinished
+			case LaneUpdates:
+				s := SummarizeUpdates(entries)
+				out[d].Updates = s.Works
+				out[d].UpdChapters = s.Chapters
+				out[d].UpdUnread = s.Unfinished
+			case LaneRecent:
+				out[d].Recent = len(entries)
+			}
+		}
+	}
+	for d := range out {
+		out[d].Total = out[d].Favorite + out[d].Updates + out[d].Recent
+	}
+	return out
+}
+
+func WeekDayEntries(lanes []Lane, day int, filter string) []WeekEntry {
+	if day < 0 || day >= WeekDays {
+		return nil
+	}
+	var out []WeekEntry
+	for _, id := range []string{LaneFavorite, LaneUpdates, LaneRecent} {
+		if filter != "" && filter != id {
+			continue
+		}
+		for _, l := range lanes {
+			if l.ID != id {
+				continue
+			}
+			for _, e := range l.Days[day] {
+				out = append(out, WeekEntry{Entry: e, Kind: id})
+			}
+		}
+	}
+	return out
+}
+
+// WeekSlots 将 7 天各分类的作品数映射为自底向上的分立灯格（阅读 -> 更新 -> 特别关心）。
+// 峰值不超过 maxSlots 时严格 1 部 1 格；超出时整周按 step = ceil(max/maxSlots) 等比合格，非零类保底 1 格。
+func WeekSlots(counts [WeekDays]WeekDayCounts, maxSlots int) (step int, slots [WeekDays][]WeekCat) {
+	if maxSlots <= 0 {
+		return 1, slots
+	}
+	maxTotal := 0
+	for _, c := range counts {
+		maxTotal = max(maxTotal, c.Total)
+	}
+	step = 1
+	if maxTotal > maxSlots {
+		step = (maxTotal + maxSlots - 1) / maxSlots
+	}
+	order := [3]WeekCat{WeekCatRecent, WeekCatUpdates, WeekCatFavorite}
+	for d, c := range counts {
+		daySlots := make([]WeekCat, maxSlots)
+		if c.Total == 0 {
+			slots[d] = daySlots
+			continue
+		}
+		var nonZero []WeekCat
+		for _, k := range order {
+			if c.For(k.LaneID()) > 0 {
+				nonZero = append(nonZero, k)
+			}
+		}
+		target := min(maxSlots, max(len(nonZero), int(math.Round(float64(c.Total)/float64(step)))))
+		alloc := map[WeekCat]int{}
+		for _, k := range nonZero {
+			alloc[k] = 1
+		}
+		if extra := target - len(nonZero); extra > 0 {
+			ideal := map[WeekCat]float64{}
+			sumIdeal := 0.0
+			for _, k := range nonZero {
+				v := max(0.0, float64(c.For(k.LaneID()))/float64(step)-1.0)
+				ideal[k] = v
+				sumIdeal += v
+			}
+			if sumIdeal > 0 {
+				type remItem struct {
+					cat   WeekCat
+					rem   float64
+					count int
+				}
+				var rems []remItem
+				added := 0
+				for _, k := range nonZero {
+					exact := float64(extra) * (ideal[k] / sumIdeal)
+					whole := int(math.Floor(exact))
+					alloc[k] += whole
+					added += whole
+					rems = append(rems, remItem{k, exact - float64(whole), c.For(k.LaneID())})
+				}
+				slices.SortFunc(rems, func(a, b remItem) int {
+					if r := cmp.Compare(b.rem, a.rem); r != 0 {
+						return r
+					}
+					if n := cmp.Compare(b.count, a.count); n != 0 {
+						return n
+					}
+					return cmp.Compare(a.cat, b.cat)
+				})
+				for i := range extra - added {
+					alloc[rems[i%len(rems)].cat]++
+				}
+			}
+		}
+		cursor := 0
+		for _, k := range order {
+			for range alloc[k] {
+				if cursor >= maxSlots {
+					break
+				}
+				daySlots[cursor] = k
+				cursor++
+			}
+		}
+		slots[d] = daySlots
+	}
+	return step, slots
 }

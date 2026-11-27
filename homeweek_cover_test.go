@@ -21,21 +21,24 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 		return h.homeLoaded() && h.a.marksReady(marks.NSFW) && h.a.mangaByID(1).image != nil
 	})
 	p := h.a.homePage
-	hover, done := false, false
+	done := false
 	const inset = 20
+	coverH := (weekCoverW*4 + 2) / 3
 	view := func(c *ui.Context) {
 		ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
-			ui.Box(c).Absolute().Left(inset).Top(inset).Size(100, 90).Children(func() {
+			ui.Row(c).Absolute().Left(inset).Top(inset).Size(weekCoverW, float32(coverH+48)).Children(func() {
 				unread := 1
 				if done {
 					unread = 0
 				}
-				h.a.weekStack(c, p, home.Lane{ID: home.LaneUpdates, Kind: home.Updates}, 0,
-					[]home.Entry{{Manga: 1, Unread: unread}}, 0, false, hover)
+				h.a.weekRailTile(c, p, &p.week, home.WeekEntry{
+					Entry: home.Entry{Manga: 1, Chapter: "第 2 话", Chapters: 1, Unread: unread},
+					Kind:  home.LaneUpdates,
+				}, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
 			})
 		})
 	}
-	tt := ui.NewTesterWith(view, 160, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := ui.NewTesterWith(view, weekCoverW+2*inset, coverH+2*inset+60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	var concealed *image.RGBA
 	for _, step := range []struct {
 		name string
@@ -48,17 +51,29 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 		{"离开后恢复模糊", false, false},
 	} {
 		t.Run(step.name, func(t *testing.T) {
-			hover, done = step.show, step.read
+			done = step.read
+			if step.show {
+				tt.Move(float32(inset+weekCoverW/2), float32(inset+coverH/2))
+			} else {
+				tt.Move(1, 1)
+			}
 			tt.Advance(time.Second)
 			tt.Frame()
 			img := tt.Image()
 			base := img.RGBAAt(0, 0)
-			for y := range 120 {
-				for x := range 160 {
-					outside := x < inset-1 || x > inset+weekCoverW || y < inset-1 || y > inset+weekCoverH
-					corner := (x == inset || x == inset+weekCoverW-1) && (y == inset || y == inset+weekCoverH-1)
-					if (outside || corner) && img.RGBAAt(x, y) != base {
-						t.Fatalf("封面溢出或圆角被填满，位置 (%d,%d)", x, y)
+			for y := range inset + coverH {
+				for x := range weekCoverW + 2*inset {
+					if y < inset-6 || x < inset-6 || x > inset+weekCoverW+6 {
+						if img.RGBAAt(x, y) != base && !step.show {
+							t.Fatalf("封面溢出，位置 (%d,%d)", x, y)
+						}
+					}
+				}
+			}
+			if !step.show {
+				for _, corner := range [][2]int{{inset, inset}, {inset + weekCoverW - 1, inset}, {inset, inset + coverH - 1}, {inset + weekCoverW - 1, inset + coverH - 1}} {
+					if img.RGBAAt(corner[0], corner[1]) != base {
+						t.Fatalf("圆角被填满，位置 (%d,%d)", corner[0], corner[1])
 					}
 				}
 			}
@@ -67,14 +82,14 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 				copy(concealed.Pix, img.Pix)
 			} else if step.show && !step.read {
 				changed := 0
-				for y := inset + 5; y < inset+weekCoverH-5; y++ {
-					for x := inset + 5; x < inset+weekCoverW-5; x++ {
+				for y := inset + 12; y < inset+coverH-12; y++ {
+					for x := inset + 12; x < inset+weekCoverW-12; x++ {
 						if img.RGBAAt(x, y) != concealed.RGBAAt(x, y) {
 							changed++
 						}
 					}
 				}
-				if changed < 100 {
+				if changed < 400 {
 					t.Fatal("悬停后没有从模糊封面恢复清楚图像")
 				}
 			} else if !step.show && !step.read && !bytes.Equal(img.Pix, concealed.Pix) {

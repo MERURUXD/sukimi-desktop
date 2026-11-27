@@ -2,6 +2,7 @@ package home
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 	_ "time/tzdata"
@@ -182,4 +183,74 @@ func TestWeekLanes(t *testing.T) {
 	if got := Week(nil, favorite, nil, now); len(got) != 0 {
 		t.Errorf("整周都没有：%+v", got)
 	}
+}
+
+func TestWeekSlotsAndEntries(t *testing.T) {
+	t.Run("峰值不超十部时严格一部一格", func(t *testing.T) {
+		var counts [WeekDays]WeekDayCounts
+		counts[0] = WeekDayCounts{Favorite: 1, Updates: 6, Recent: 2, Total: 9}
+		counts[2] = WeekDayCounts{Total: 0}
+		step, slots := WeekSlots(counts, 10)
+		if step != 1 {
+			t.Fatalf("step = %d，想要 1", step)
+		}
+		want0 := []WeekCat{
+			WeekCatRecent, WeekCatRecent,
+			WeekCatUpdates, WeekCatUpdates, WeekCatUpdates, WeekCatUpdates, WeekCatUpdates, WeekCatUpdates,
+			WeekCatFavorite, WeekCatNone,
+		}
+		if !slices.Equal(slots[0], want0) {
+			t.Errorf("第 0 天格子 = %v，想要 %v", slots[0], want0)
+		}
+		for _, s := range slots[2] {
+			if s != WeekCatNone {
+				t.Fatalf("空天不该亮格：%v", slots[2])
+			}
+		}
+	})
+
+	t.Run("高峰多部合为一格且非零类保底一格", func(t *testing.T) {
+		var counts [WeekDays]WeekDayCounts
+		counts[0] = WeekDayCounts{Favorite: 1, Updates: 7, Recent: 2, Total: 10}
+		counts[1] = WeekDayCounts{Favorite: 1, Updates: 14, Recent: 3, Total: 18}
+		step, slots := WeekSlots(counts, 10)
+		if step != 2 {
+			t.Fatalf("step = %d，想要 2", step)
+		}
+		countOf := func(day int, cat WeekCat) int {
+			n := 0
+			for _, x := range slots[day] {
+				if x == cat {
+					n++
+				}
+			}
+			return n
+		}
+		if fav, upd, rec := countOf(0, WeekCatFavorite), countOf(0, WeekCatUpdates), countOf(0, WeekCatRecent); fav < 1 || rec < 1 || fav+upd+rec != 5 {
+			t.Errorf("第 0 天分格异常：fav=%d upd=%d rec=%d", fav, upd, rec)
+		}
+		if fav, upd, rec := countOf(1, WeekCatFavorite), countOf(1, WeekCatUpdates), countOf(1, WeekCatRecent); fav != 1 || rec < 1 || fav+upd+rec != 9 {
+			t.Errorf("第 1 天分格异常：fav=%d upd=%d rec=%d", fav, upd, rec)
+		}
+	})
+
+	t.Run("统计与过滤顺序", func(t *testing.T) {
+		lanes := []Lane{
+			{ID: LaneFavorite, Kind: Updates, Days: [WeekDays][]Entry{{{Manga: 1, Chapters: 2, Unread: 1}}}},
+			{ID: LaneUpdates, Kind: Updates, Days: [WeekDays][]Entry{{{Manga: 2, Chapters: 1, Unread: 0}}}},
+			{ID: LaneRecent, Kind: Reads, Days: [WeekDays][]Entry{{{Manga: 3, Chapter: "第 5 话", Pct: 50}}}},
+		}
+		stats := WeekDayStats(lanes)
+		if stats[0] != (WeekDayCounts{Favorite: 1, Updates: 1, Recent: 1, FavChapters: 2, UpdChapters: 1, FavUnread: 1, Total: 3}) {
+			t.Fatalf("WeekDayStats = %+v", stats[0])
+		}
+		all := WeekDayEntries(lanes, 0, "")
+		if len(all) != 3 || all[0].Kind != LaneFavorite || all[1].Kind != LaneUpdates || all[2].Kind != LaneRecent {
+			t.Errorf("全部过滤顺序不对：%+v", all)
+		}
+		onlyFav := WeekDayEntries(lanes, 0, LaneFavorite)
+		if len(onlyFav) != 1 || onlyFav[0].Manga != 1 {
+			t.Errorf("仅特别关心不对：%+v", onlyFav)
+		}
+	})
 }

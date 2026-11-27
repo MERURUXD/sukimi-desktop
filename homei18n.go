@@ -218,6 +218,52 @@ func homeWeekDayName(m locales.Messages, date time.Time, offset int) string {
 	}
 }
 
+func homeWeekDayShort(m locales.Messages, date time.Time, offset int) string {
+	switch offset {
+	case 0:
+		return m.HomeWeekTodayShort()
+	case 1:
+		return m.HomeWeekYesterdayShort()
+	default:
+		return m.HomeWeekdayNarrow(date)
+	}
+}
+
+func homeWeekFilterShort(m locales.Messages, laneID string) string {
+	switch laneID {
+	case home.LaneFavorite:
+		return m.HomeWeekFilterFavoriteShort()
+	case home.LaneRecent:
+		return m.HomeWeekFilterRecentShort()
+	default:
+		return m.HomeWeekFilterUpdatesShort()
+	}
+}
+
+func homeWeekFilterFull(m locales.Messages, laneID string) string {
+	switch laneID {
+	case home.LaneFavorite:
+		return m.HomeLaneFavorite()
+	case home.LaneRecent:
+		return m.HomeLaneRecent()
+	default:
+		return m.HomeLaneUpdates()
+	}
+}
+
+func homeWeekEmptyFilter(m locales.Messages, filter string) string {
+	switch filter {
+	case home.LaneFavorite:
+		return m.HomeWeekFilterEmptyFavorite()
+	case home.LaneUpdates:
+		return m.HomeWeekFilterEmptyUpdates()
+	case home.LaneRecent:
+		return m.HomeWeekFilterEmptyRecent()
+	default:
+		return m.HomeTodayEmpty()
+	}
+}
+
 func homeMonthDayBase(m locales.Messages, day home.MonthDay) string {
 	date := homeDateLong(m, day.Date)
 	if day.Today {
