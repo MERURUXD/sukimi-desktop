@@ -41,6 +41,7 @@ type config struct {
 	ReaderGray    bool   `json:"readerGray,omitempty"`
 	ReaderInvert  bool   `json:"readerInvert,omitempty"`
 	Appearance    string `json:"appearance,omitempty"`
+	AppIcon       string `json:"appIcon,omitempty"`
 	OnClose       string `json:"onClose,omitempty"` // 空表示尚未询问
 	LibrarySort   string `json:"librarySort,omitempty"`
 	FlowBackdrop  string `json:"flowBackdrop,omitempty"`
@@ -76,13 +77,24 @@ type config struct {
 // 首项为默认值。
 type option struct{ value, label string }
 
+const (
+	appIconSakura = "sakura"
+	appIconInk    = "ink"
+	appIconPaper  = "paper"
+)
+
 var (
 	readingModes = []option{{value: "rtl"}, {value: "ltr"}, {value: "strip"}}
 	appearances  = []option{{value: "system"}, {value: "light"}, {value: "dark"}}
+	appIcons     = []option{{value: appIconSakura}, {value: appIconInk}, {value: appIconPaper}}
 	closeActions = []option{{value: "tray"}, {value: "quit"}}
 	// 下标即 glassStyle
 	glassStyles = []option{{value: "liquid"}, {value: "mygo"}, {value: "frost"}, {value: "solid"}}
 )
+
+func (c *config) appIcon() string {
+	return appIcons[pick(appIcons, c.AppIcon)].value
+}
 
 func (c *config) reading() string {
 	return readingModes[pick(readingModes, c.Reading)].value

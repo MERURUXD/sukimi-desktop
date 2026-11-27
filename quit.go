@@ -11,6 +11,7 @@ type shell struct {
 	locale           func() string
 	chosenLocale     func() string
 	setLocale        func(string)
+	setAppIcon       func(string) error
 	show, hide, quit func()
 	visible          func() bool
 	focused          func() bool

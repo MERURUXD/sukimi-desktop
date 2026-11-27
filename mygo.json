@@ -6,6 +6,7 @@
   "out": "build",
   "i18n": { "dir": "locales", "source": "zh-Hans" },
   "resourcesExclude": [
-    "fonts/**/*.ttf"
+    "fonts/**/*.ttf",
+    "icons/**/*.png"
   ]
 }

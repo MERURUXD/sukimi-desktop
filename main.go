@@ -132,7 +132,15 @@ func main() {
 		win.OnMinimize(leave)
 		win.OnShow(back)
 		win.OnRestore(back)
-		addTray(show)
+		if iconID := a.cfg.appIcon(); iconID != appIconSakura {
+			if err := win.SetIcon(windowIconFor(iconID)); err != nil {
+				log.Printf("窗口图标设不上：%v", err)
+			}
+		}
+		tray := addTray(show, a.cfg.appIcon())
+		a.shell.setAppIcon = func(id string) error {
+			return applyWindowAndTrayIcon(win, tray, id)
+		}
 		a.start()
 	})
 	if err := mygo.App.Run(); err != nil {
@@ -156,15 +164,15 @@ func offlineRoot(cfg *config, demo bool) string {
 	return filepath.Join(dir, "Sukimi")
 }
 
-func addTray(show func()) {
-	icon, err := trayIcon()
+func addTray(show func(), iconID string) *mygo.Tray {
+	icon, err := trayIconFor(iconID)
 	if err != nil {
 		log.Printf("托盘图标读不出：%v", err)
 	}
 	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: icon, ToolTip: "Sukimi"})
 	if err != nil {
 		log.Printf("托盘图标加不上：%v", err)
-		return
+		return nil
 	}
 	menuFor := func(tag string) *mygo.Menu {
 		m := locales.In(tag)
@@ -187,4 +195,5 @@ func addTray(show func()) {
 		stopLocale()
 		tray.Destroy()
 	})
+	return tray
 }

@@ -12395,6 +12395,68 @@ func (msgs Messages) SettingsAppGroup() string {
 	return Catalog.Format(msgs.locale, "settingsAppGroup", nil)
 }
 
+// SettingsAppIcon says "应用图标"
+// in the language the app shows.
+func SettingsAppIcon() string { return In(i18n.Locale()).SettingsAppIcon() }
+
+// SettingsAppIcon says "应用图标"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIcon() string {
+	return Catalog.Format(msgs.locale, "settingsAppIcon", nil)
+}
+
+// SettingsAppIconFailed says "切换应用图标失败：{detail}"
+// in the language the app shows.
+func SettingsAppIconFailed(detail string) string {
+	return In(i18n.Locale()).SettingsAppIconFailed(detail)
+}
+
+// SettingsAppIconFailed says "切换应用图标失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsAppIconFailed", map[string]any{"detail": detail})
+}
+
+// SettingsAppIconHint says "仅更改运行时的任务栏与托盘图标，不改变快捷方式图标"
+// in the language the app shows.
+func SettingsAppIconHint() string { return In(i18n.Locale()).SettingsAppIconHint() }
+
+// SettingsAppIconHint says "仅更改运行时的任务栏与托盘图标，不改变快捷方式图标"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconHint() string {
+	return Catalog.Format(msgs.locale, "settingsAppIconHint", nil)
+}
+
+// SettingsAppIconInk says "墨纸"
+// in the language the app shows.
+func SettingsAppIconInk() string { return In(i18n.Locale()).SettingsAppIconInk() }
+
+// SettingsAppIconInk says "墨纸"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconInk() string {
+	return Catalog.Format(msgs.locale, "settingsAppIconInk", nil)
+}
+
+// SettingsAppIconPaper says "宣纸"
+// in the language the app shows.
+func SettingsAppIconPaper() string { return In(i18n.Locale()).SettingsAppIconPaper() }
+
+// SettingsAppIconPaper says "宣纸"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconPaper() string {
+	return Catalog.Format(msgs.locale, "settingsAppIconPaper", nil)
+}
+
+// SettingsAppIconSakura says "墨纸樱点"
+// in the language the app shows.
+func SettingsAppIconSakura() string { return In(i18n.Locale()).SettingsAppIconSakura() }
+
+// SettingsAppIconSakura says "墨纸樱点"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconSakura() string {
+	return Catalog.Format(msgs.locale, "settingsAppIconSakura", nil)
+}
+
 // SettingsAppearance says "外观"
 // in the language the app shows.
 func SettingsAppearance() string { return In(i18n.Locale()).SettingsAppearance() }

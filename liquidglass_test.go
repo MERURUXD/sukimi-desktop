@@ -269,6 +269,7 @@ func TestGlassTunerSavesPerTheme(t *testing.T) {
 	if reloaded.GlassLight == nil || reloaded.GlassLight.Blur != 0 || reloaded.GlassDark != nil {
 		t.Errorf("没按主题存：浅色 %+v 深色 %+v", reloaded.GlassLight, reloaded.GlassDark)
 	}
+	scrollInto(h, zh.SettingsGlassRestoreDefault())
 	h.click(zh.SettingsGlassRestoreDefault())
 	h.tt.Frame()
 	if glassTuned[0] != glassDefaults(false) || h.a.cfg.GlassLight != nil {
