@@ -86,7 +86,7 @@ var defaultModels = []ModelSpec{
 		ID:       ModelRealCUGANConservative,
 		Engine:   EngineRealCUGAN,
 		Scale:    2,
-		Noise:    0,
+		Noise:    -1,
 		ModelDir: "models-se",
 	},
 	{
@@ -100,7 +100,7 @@ var defaultModels = []ModelSpec{
 		ID:       ModelRealCUGANPro,
 		Engine:   EngineRealCUGAN,
 		Scale:    2,
-		Noise:    0,
+		Noise:    -1,
 		ModelDir: "models-pro",
 	},
 }

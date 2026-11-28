@@ -156,3 +156,65 @@ func TestNCNNRunnerValidation(t *testing.T) {
 		t.Fatal("未安装引擎应当报错")
 	}
 }
+
+func TestSchedulerPartialPruneSuppressesCallback(t *testing.T) {
+	gate := make(chan struct{})
+	r3 := &gatedRunner{entered: make(chan []string, 2), release: gate}
+	s3 := NewScheduler(r3)
+	defer s3.Close()
+
+	res := make(chan string, 4)
+	s3.Submit(Job{Key: "hold", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("h")})
+	<-r3.entered // hold 正在跑第一批
+	s3.Submit(Job{
+		Key: "keep", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("k"),
+		OnDone: func([]byte, error) { res <- "keep" },
+	})
+	s3.Submit(Job{
+		Key: "drop", Generation: 1, Priority: 2, Model: ModelWaifu2xCunet, Data: []byte("d"),
+		OnDone: func([]byte, error) { res <- "drop" },
+	})
+	gate <- struct{}{} // 放行第一批 hold
+	batch := <-r3.entered
+	if len(batch) != 2 {
+		t.Fatalf("期望合批 [keep, drop]，实际：%v", batch)
+	}
+	// 部分裁剪：只保留 keep，剔除 drop
+	s3.Prune(func(k string) bool { return k == "keep" })
+	gate <- struct{}{} // 放行 [keep, drop]
+
+	select {
+	case v := <-res:
+		if v != "keep" {
+			t.Fatalf("被剔除的 drop 不应回调，实际收到 %q", v)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("等待 keep 回调超时")
+	}
+	select {
+	case extra := <-res:
+		t.Fatalf("不应有额外回调：%q", extra)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+type gatedRunner struct {
+	entered chan []string
+	release chan struct{}
+}
+
+func (g *gatedRunner) RunBatch(ctx context.Context, _ ModelID, items []BatchInput) (map[string][]byte, error) {
+	ids := make([]string, len(items))
+	out := make(map[string][]byte, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+		out[it.ID] = []byte("ok")
+	}
+	g.entered <- ids
+	select {
+	case <-g.release:
+		return out, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}

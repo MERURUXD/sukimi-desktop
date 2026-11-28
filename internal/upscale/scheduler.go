@@ -22,8 +22,9 @@ type Job struct {
 }
 
 type queuedJob struct {
-	job Job
-	seq uint64
+	job    Job
+	seq    uint64
+	pruned bool
 }
 
 // Scheduler 以单 GPU 队列方式调度超分任务：当前页最高优单发，预载页最多 3 页合并微批，
@@ -36,7 +37,7 @@ type Scheduler struct {
 	gen         uint64
 	seq         uint64
 	queue       map[string]*queuedJob
-	inFlight    map[string]struct{}
+	inFlight    map[string]*queuedJob
 	inFlightGen uint64
 	cancel      context.CancelFunc
 
@@ -50,7 +51,7 @@ func NewScheduler(runner Runner) *Scheduler {
 	s := &Scheduler{
 		runner:   runner,
 		queue:    make(map[string]*queuedJob),
-		inFlight: make(map[string]struct{}),
+		inFlight: make(map[string]*queuedJob),
 		wake:     make(chan struct{}, 1),
 		done:     make(chan struct{}),
 	}
@@ -91,15 +92,18 @@ func (s *Scheduler) Prune(keep func(key string) bool) {
 			delete(s.queue, k)
 		}
 	}
-	if len(s.inFlight) > 0 && s.cancel != nil {
+	if len(s.inFlight) > 0 {
 		anyKept := false
-		for k := range s.inFlight {
+		for k, q := range s.inFlight {
 			if keep(k) {
-				anyKept = true
-				break
+				if !q.pruned {
+					anyKept = true
+				}
+			} else {
+				q.pruned = true
 			}
 		}
-		if !anyKept {
+		if !anyKept && s.cancel != nil {
 			s.cancel()
 		}
 	}
@@ -206,7 +210,7 @@ func (s *Scheduler) runOneBatch(batch []*queuedJob) {
 	}
 	clear(s.inFlight)
 	for _, q := range batch {
-		s.inFlight[q.job.Key] = struct{}{}
+		s.inFlight[q.job.Key] = q
 	}
 	s.inFlightGen = batch[0].job.Generation
 	s.cancel = cancel
@@ -239,7 +243,7 @@ func (s *Scheduler) runOneBatch(batch []*queuedJob) {
 	clear(s.inFlight)
 	drop := s.closed || errors.Is(err, context.Canceled)
 	for _, q := range batch {
-		if drop || q.job.Generation < s.gen || q.job.OnDone == nil {
+		if drop || q.pruned || q.job.Generation < s.gen || q.job.OnDone == nil {
 			continue
 		}
 		if err != nil {

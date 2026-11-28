@@ -114,6 +114,12 @@ func TestRouteAutoAndOverrides(t *testing.T) {
 	if dCol.Kind != DecisionAI || dCol.Model != ModelRealCUGANConservative || dCol.Reason != ReasonAutoColor {
 		t.Fatalf("低清彩漫自动路由不对：%+v", dCol)
 	}
+	if spec, ok := LookupModel(ModelRealCUGANConservative); !ok || spec.Noise != -1 {
+		t.Fatalf("Real-CUGAN conservative 噪声参数应为 -1：%+v", spec)
+	}
+	if spec, ok := LookupModel(ModelRealCUGANPro); !ok || spec.Noise != -1 {
+		t.Fatalf("Real-CUGAN pro conservative 噪声参数应为 -1：%+v", spec)
+	}
 
 	// 5. 只装了 Waifu2x 时，彩漫自动回退到 Waifu2x
 	dFallback := Route(RouteRequest{
