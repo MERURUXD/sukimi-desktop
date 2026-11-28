@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -470,6 +471,68 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 	}
 	if maxJump > 90 {
 		t.Errorf("液桥折射扫描出现异常接缝跳变：maxJump=%d", maxJump)
+	}
+}
+
+// 水滴与面板上下相邻时，颈部两侧法线相对、混合后几乎抵消；直接归一化会让折射方向在鞍点翻转成一道接缝。
+// 背后铺竖向渐变：折射连续时颈部相邻像素只差一点点，方向翻转处会跳一下（底色较浓，跳变被冲淡，故阈值偏紧）。
+func TestGlassNeckNormalNoFlip(t *testing.T) {
+	heavyTest(t)
+	fullGlass(t)
+	pl := ui.Rect{X: 60, Y: 150, W: 280, H: 120}
+	dr := ui.Rect{X: 176, Y: 88, W: 48, H: 48}
+	const merge = 40
+	sd := func(x, y float32, r ui.Rect, rad float32) float32 {
+		qx := max(x-r.X-r.W/2, r.X+r.W/2-x) - (r.W/2 - rad)
+		qy := max(y-r.Y-r.H/2, r.Y+r.H/2-y) - (r.H/2 - rad)
+		mx, my := max(qx, 0), max(qy, 0)
+		return float32(math.Hypot(float64(mx), float64(my))) + min(max(qx, qy), 0) - rad
+	}
+	inside := func(x, y int) bool {
+		px, py := float32(x)+0.5, float32(y)+0.5
+		a, b := sd(px, py, pl, 24), sd(px, py, dr, 24)
+		h := min(max(0.5+0.5*(b-a)/merge, 0), 1)
+		return b+(a-b)*h-merge*h*(1-h) < -3
+	}
+	paints := map[string]func(p *ui.Painter){
+		"液态": func(p *ui.Painter) {
+			paintLiquidGlass(p, ui.Rect{W: 400, H: 300}, glassShape{
+				platter: pl, radii: [4]float32{24, 24, 24, 24}, drop: dr, dropRadius: 24, merge: merge, styleMix: 1, alpha: 1,
+			}, glassLookFor(false, glassLiquid), 0)
+		},
+		"标准": func(p *ui.Painter) {
+			paintStandardGlass(p, ui.Rect{W: 400, H: 300}, standardGlassShape{
+				platter: pl, radii: [4]float32{24, 24, 24, 24}, drop: dr, dropRadius: 24, merge: merge, styleMix: 1, alpha: 1, minSide: 48,
+			}, 0)
+		},
+	}
+	for name, paint := range paints {
+		img := ui.NewTesterWith(func(c *ui.Context) {
+			ui.Box(c).Size(400, 300).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.FillGradient(r, ui.LinearGradient{From: ui.RGB(0, 0, 0), To: ui.RGB(255, 255, 255), Angle: 180}, 0)
+				paint(p)
+			})
+		}, 400, 300, ui.TesterOptions{}).Image()
+		worst, at := 0, image.Point{}
+		for y := 120; y < 170; y++ {
+			for x := 160; x < 240; x++ {
+				if !inside(x, y) {
+					continue
+				}
+				for _, n := range []image.Point{{x + 1, y}, {x, y + 1}} {
+					if !inside(n.X, n.Y) {
+						continue
+					}
+					if g := colorGap(pixelAt(img, x, y), pixelAt(img, n.X, n.Y)); g > worst {
+						worst, at = g, image.Pt(x, y)
+					}
+				}
+			}
+		}
+		// 修复前液态 18、标准 10，修复后均为 2
+		if worst > 6 {
+			t.Errorf("%s玻璃液桥颈部 %v 处相邻像素差 %d，折射方向翻转", name, at, worst)
+		}
 	}
 }
 

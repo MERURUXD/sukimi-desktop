@@ -538,6 +538,12 @@ func rectBend(p vec2, r vec4, rad float) vec2 {
 	return -vec2(sx, sy) * bend.xy * Shift
 }
 
+// neckNormLen 是液桥混合法线的除数（Sessile 的 NORMAL_FLOOR）：颈部两侧法线相对、混合后几乎抵消，
+// 直接归一化会让方向在鞍点翻转成一道接缝；长度不足 0.25 时不再放大，折射随之平滑减弱到 0。
+func neckNormLen(n vec2) float {
+	return max(length(n), 0.25)
+}
+
 // 纯块区用精确 cornerBend，液桥颈部随 wNeck 平滑过渡到解析 smin 梯度折射，消除接缝。
 func lensAt(p vec2, info vec4) vec2 {
 	if Rim <= 0.0 {
@@ -562,10 +568,7 @@ func lensAt(p vec2, info vec4) vec2 {
 	gradBend := vec2(0.0, 0.0)
 	t := max(-info.x, 0.0)
 	if wNeck > 0.0001 && t < Rim {
-		l := length(info.yz)
-		if l >= 0.00001 {
-			gradBend = -info.yz / l * Shift * pow(max(1.0-t/Rim, 0.00001), Power)
-		}
+		gradBend = -info.yz / neckNormLen(info.yz) * Shift * pow(max(1.0-t/Rim, 0.00001), Power)
 	}
 	return mix(pureBend, gradBend, wNeck)
 }
@@ -920,6 +923,12 @@ func hasDrop() bool {
 	return Drop.z > 0.0 && Drop.w > 0.0
 }
 
+// neckNormLen 是液桥混合法线的除数（Sessile 的 NORMAL_FLOOR）：颈部两侧法线相对、混合后几乎抵消，
+// 直接归一化会让方向在鞍点翻转成一道接缝；长度不足 0.25 时不再放大，折射随之平滑减弱到 0。
+func neckNormLen(n vec2) float {
+	return max(length(n), 0.25)
+}
+
 // glassLens 精确复刻 plugins/glass 的折射率 1.5 斯涅尔公式。
 func glassLens(t float, bezel float) float {
 	if bezel <= 0.0 || t >= bezel {
@@ -992,10 +1001,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		} else {
 			nb := glassNormalGrad(pos, Drop, DropRadius)
 			nRaw := mix(nb, na, h)
-			nl := length(nRaw)
-			if nl >= 0.00001 {
-				n = nRaw / nl
-			}
+			n = nRaw / neckNormLen(nRaw)
 		}
 	}
 	q := pos
