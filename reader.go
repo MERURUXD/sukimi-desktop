@@ -14,29 +14,50 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 type page struct {
-	ch      int // d.chapters 下标
-	num     int // 从 0 起
-	total   int
-	path    string
-	local   bool       // 为真时读本机副本，path 为空
-	image   *ui.Bitmap // 仅保留窗口附近页，远离后释放以控制内存
-	aspect  float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
-	width   float32    // 处理后的像素宽，「原始大小」用
-	orig    float32    // 原图宽高比：裁边后比例会变，拼双页仍按原图判断
-	data    []byte     // 原始图片，随 image 一起释放；改滤镜、裁边时据此重新处理，不再下载
-	reload  int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
-	look    pageLook   // image 是按哪套处理设置做的
-	loading bool
-	err     string // 非空时阻止自动重试，仅在手动重试时清空
+	ch              int // d.chapters 下标
+	num             int // 从 0 起
+	total           int
+	path            string
+	local           bool       // 为真时读本机副本，path 为空
+	image           *ui.Bitmap // 仅保留窗口附近页，远离后释放以控制内存
+	aspect          float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
+	width           float32    // 处理后的像素宽，「原始大小」用
+	orig            float32    // 原图宽高比：裁边后比例会变，拼双页仍按原图判断
+	data            []byte     // 原始图片，随 image 一起释放；改滤镜、裁边时据此重新处理，不再下载
+	reload          int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
+	look            pageLook   // image 是按哪套处理设置做的
+	loading         bool
+	err             string // 非空时阻止自动重试，仅在手动重试时清空
+	upscaled        *ui.Bitmap
+	upscaleKey      string
+	upscaleDecision upscale.Decision
+	upscalePending  bool
+	upscaleDone     bool
+	upscaleErr      string
+	upscaleRev      uint64
+	upscalePriority int
+	upscaleTargetH  int
+	upscaleLook     pageLook
 }
 
 // 接上前后章节后仍不变，长条 ListState 依赖它保持滚动位置。
 func (p page) key(d *detail) any { return [2]int{d.chapters[p.ch].id, p.num} }
+
+type upscaleViewKey struct {
+	viewW, viewH float32
+	scale        float32
+	zoom         float32
+	stripWidth   float64
+	fit          string
+	mode         string
+	twoUp        bool
+}
 
 type reader struct {
 	cfg    *config
@@ -91,6 +112,8 @@ type reader struct {
 	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
 	seek        float64
 	compareOrig bool // 开启画面增强时按住 O 临时展示原图
+	upscaleRev  uint64
+	upscaleView upscaleViewKey
 }
 
 type readerPop uint8
@@ -363,6 +386,7 @@ func (a *app) readerMoved() {
 		p := &r.pages[i]
 		if i < lo || i > hi {
 			p.image, p.data = nil, nil
+			p.clearUpscale()
 			continue
 		}
 		if p.image != nil && p.look == r.look || p.loading || p.err != "" {
@@ -412,11 +436,13 @@ func (a *app) readerMoved() {
 				p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
 				if lo, hi := r.window(); k >= lo && k <= hi {
 					p.image, p.data, p.look = shown.bmp, data, look
+					a.scheduleReaderUpscale()
 				}
 				a.trackProgress() // 宽窄定下来，双页这一屏是否含末页才作数
 			}
 		})
 	}
+	a.scheduleReaderUpscale()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
 	// 长条接上就会读进去，关了「读完自动进下一话」就不接
 	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) &&
@@ -817,6 +843,23 @@ func (a *app) readerView(c *ui.Context) {
 		c.After(barIdle - idle)
 	}
 	view := a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
+		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+		if !entering && isAIEnhance(a.cfg.readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
+			vk := upscaleViewKey{
+				viewW:      r.viewW,
+				viewH:      r.viewH,
+				scale:      a.scale,
+				zoom:       r.zoom,
+				stripWidth: r.stripWidth,
+				fit:        r.fit,
+				mode:       r.mode,
+				twoUp:      r.twoUp,
+			}
+			if vk != r.upscaleView {
+				r.upscaleView = vk
+				a.scheduleReaderUpscale()
+			}
+		}
 		r.compareOrig = false
 		if !entering && r.pop == popNone && a.motion == nil && a.cfg.readerEnhance() != enhanceOff {
 			held := c.KeyDown(ui.KeyO)

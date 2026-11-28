@@ -190,12 +190,19 @@ func paintEnhancedImage(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, src ui.Rect, c
 	lanczosPool.Put(v)
 }
 
+func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
+	if isAIEnhance(mode) && p.upscaled != nil && a.reader != nil && p.upscaleLook == a.reader.look {
+		return p.upscaled
+	}
+	return p.image
+}
+
 func (a *app) pageImage(c *ui.Context, p page, label string) ui.Element {
 	mode := a.activeEnhance()
 	if mode == enhanceOff {
 		return ui.Image(c, p.image).Fit(ui.Contain).Label(label)
 	}
-	bmp := p.image
+	bmp := a.displayPageBitmap(p, mode)
 	el := ui.Box(c).Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
 		paintEnhancedImage(painter, r, bmp, ui.Rect{}, true)
 	})
@@ -207,7 +214,7 @@ func (a *app) pageImage(c *ui.Context, p page, label string) ui.Element {
 
 func (a *app) enhancedHalfImage(c *ui.Context, p page, half int, leftFirst bool, label string) ui.Element {
 	mode := a.activeEnhance()
-	bmp := p.image
+	bmp := a.displayPageBitmap(p, mode)
 	bw, bh := bmp.Size()
 	halfW := bw / 2
 	var src ui.Rect

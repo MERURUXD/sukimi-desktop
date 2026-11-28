@@ -11375,6 +11375,36 @@ func (msgs Messages) ReaderEnhance() string {
 	return Catalog.Format(msgs.locale, "readerEnhance", nil)
 }
 
+// ReaderEnhanceAIBW says "AI 清晰（黑白）"
+// in the language the app shows.
+func ReaderEnhanceAIBW() string { return In(i18n.Locale()).ReaderEnhanceAIBW() }
+
+// ReaderEnhanceAIBW says "AI 清晰（黑白）"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhanceAIBW() string {
+	return Catalog.Format(msgs.locale, "readerEnhanceAIBW", nil)
+}
+
+// ReaderEnhanceAIColor says "AI 清晰（彩色）"
+// in the language the app shows.
+func ReaderEnhanceAIColor() string { return In(i18n.Locale()).ReaderEnhanceAIColor() }
+
+// ReaderEnhanceAIColor says "AI 清晰（彩色）"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhanceAIColor() string {
+	return Catalog.Format(msgs.locale, "readerEnhanceAIColor", nil)
+}
+
+// ReaderEnhanceAuto says "智能（推荐）"
+// in the language the app shows.
+func ReaderEnhanceAuto() string { return In(i18n.Locale()).ReaderEnhanceAuto() }
+
+// ReaderEnhanceAuto says "智能（推荐）"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhanceAuto() string {
+	return Catalog.Format(msgs.locale, "readerEnhanceAuto", nil)
+}
+
 // ReaderEnhanceHint says "按住 O 可临时查看原图对比"
 // in the language the app shows.
 func ReaderEnhanceHint() string { return In(i18n.Locale()).ReaderEnhanceHint() }
@@ -12391,6 +12421,82 @@ func ReaderTwoPageSplitHint() string { return In(i18n.Locale()).ReaderTwoPageSpl
 // in the language of msgs.
 func (msgs Messages) ReaderTwoPageSplitHint() string {
 	return Catalog.Format(msgs.locale, "readerTwoPageSplitHint", nil)
+}
+
+// ReaderUpscaleStatusDone says "AI 超分已生效 · {model}"
+// in the language the app shows.
+func ReaderUpscaleStatusDone(model string) string {
+	return In(i18n.Locale()).ReaderUpscaleStatusDone(model)
+}
+
+// ReaderUpscaleStatusDone says "AI 超分已生效 · {model}"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusDone(model string) string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusDone", map[string]any{"model": model})
+}
+
+// ReaderUpscaleStatusError says "AI 超分失败（已退回着色器）：{detail}"
+// in the language the app shows.
+func ReaderUpscaleStatusError(detail string) string {
+	return In(i18n.Locale()).ReaderUpscaleStatusError(detail)
+}
+
+// ReaderUpscaleStatusError says "AI 超分失败（已退回着色器）：{detail}"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusError(detail string) string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusError", map[string]any{"detail": detail})
+}
+
+// ReaderUpscaleStatusHighRes says "原图分辨率已足够高，已使用着色器缩放"
+// in the language the app shows.
+func ReaderUpscaleStatusHighRes() string { return In(i18n.Locale()).ReaderUpscaleStatusHighRes() }
+
+// ReaderUpscaleStatusHighRes says "原图分辨率已足够高，已使用着色器缩放"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusHighRes() string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusHighRes", nil)
+}
+
+// ReaderUpscaleStatusNoEngine says "尚未安装 AI 超分插件，已暂时使用着色器缩放"
+// in the language the app shows.
+func ReaderUpscaleStatusNoEngine() string { return In(i18n.Locale()).ReaderUpscaleStatusNoEngine() }
+
+// ReaderUpscaleStatusNoEngine says "尚未安装 AI 超分插件，已暂时使用着色器缩放"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusNoEngine() string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusNoEngine", nil)
+}
+
+// ReaderUpscaleStatusProcessing says "正在对当前页进行 AI 超分…"
+// in the language the app shows.
+func ReaderUpscaleStatusProcessing() string { return In(i18n.Locale()).ReaderUpscaleStatusProcessing() }
+
+// ReaderUpscaleStatusProcessing says "正在对当前页进行 AI 超分…"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusProcessing() string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusProcessing", nil)
+}
+
+// ReaderUpscaleStatusShaderFallback says "已使用着色器缩放"
+// in the language the app shows.
+func ReaderUpscaleStatusShaderFallback() string {
+	return In(i18n.Locale()).ReaderUpscaleStatusShaderFallback()
+}
+
+// ReaderUpscaleStatusShaderFallback says "已使用着色器缩放"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusShaderFallback() string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusShaderFallback", nil)
+}
+
+// ReaderUpscaleStatusTooLarge says "图片尺寸超出安全上限，已使用着色器缩放"
+// in the language the app shows.
+func ReaderUpscaleStatusTooLarge() string { return In(i18n.Locale()).ReaderUpscaleStatusTooLarge() }
+
+// ReaderUpscaleStatusTooLarge says "图片尺寸超出安全上限，已使用着色器缩放"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusTooLarge() string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusTooLarge", nil)
 }
 
 // ReaderWarmth says "暖色"
@@ -17843,6 +17949,354 @@ func SettingsUndo() string { return In(i18n.Locale()).SettingsUndo() }
 // in the language of msgs.
 func (msgs Messages) SettingsUndo() string {
 	return Catalog.Format(msgs.locale, "settingsUndo", nil)
+}
+
+// SettingsUpscaleBusy says "该插件正在安装或卸载"
+// in the language the app shows.
+func SettingsUpscaleBusy() string { return In(i18n.Locale()).SettingsUpscaleBusy() }
+
+// SettingsUpscaleBusy says "该插件正在安装或卸载"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleBusy() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleBusy", nil)
+}
+
+// SettingsUpscaleCacheLimit says "AI 超分缓存上限"
+// in the language the app shows.
+func SettingsUpscaleCacheLimit() string { return In(i18n.Locale()).SettingsUpscaleCacheLimit() }
+
+// SettingsUpscaleCacheLimit says "AI 超分缓存上限"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleCacheLimit() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleCacheLimit", nil)
+}
+
+// SettingsUpscaleCacheLimitError says "上限应为不小于 1 的整数"
+// in the language the app shows.
+func SettingsUpscaleCacheLimitError() string {
+	return In(i18n.Locale()).SettingsUpscaleCacheLimitError()
+}
+
+// SettingsUpscaleCacheLimitError says "上限应为不小于 1 的整数"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleCacheLimitError() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleCacheLimitError", nil)
+}
+
+// SettingsUpscaleCacheLimitHint says "仅保留本服务端下的最近结果"
+// in the language the app shows.
+func SettingsUpscaleCacheLimitHint() string { return In(i18n.Locale()).SettingsUpscaleCacheLimitHint() }
+
+// SettingsUpscaleCacheLimitHint says "仅保留本服务端下的最近结果"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleCacheLimitHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleCacheLimitHint", nil)
+}
+
+// SettingsUpscaleCacheUsage says "已用缓存"
+// in the language the app shows.
+func SettingsUpscaleCacheUsage() string { return In(i18n.Locale()).SettingsUpscaleCacheUsage() }
+
+// SettingsUpscaleCacheUsage says "已用缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleCacheUsage() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleCacheUsage", nil)
+}
+
+// SettingsUpscaleCancel says "取消下载"
+// in the language the app shows.
+func SettingsUpscaleCancel() string { return In(i18n.Locale()).SettingsUpscaleCancel() }
+
+// SettingsUpscaleCancel says "取消下载"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleCancel() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleCancel", nil)
+}
+
+// SettingsUpscaleChecksumFailed says "安装包校验未通过，请重试"
+// in the language the app shows.
+func SettingsUpscaleChecksumFailed() string { return In(i18n.Locale()).SettingsUpscaleChecksumFailed() }
+
+// SettingsUpscaleChecksumFailed says "安装包校验未通过，请重试"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleChecksumFailed() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleChecksumFailed", nil)
+}
+
+// SettingsUpscaleClearCache says "清理缓存"
+// in the language the app shows.
+func SettingsUpscaleClearCache() string { return In(i18n.Locale()).SettingsUpscaleClearCache() }
+
+// SettingsUpscaleClearCache says "清理缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleClearCache() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleClearCache", nil)
+}
+
+// SettingsUpscaleDownloading says "正在下载（{percent}%）…"
+// in the language the app shows.
+func SettingsUpscaleDownloading(percent int) string {
+	return In(i18n.Locale()).SettingsUpscaleDownloading(percent)
+}
+
+// SettingsUpscaleDownloading says "正在下载（{percent}%）…"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleDownloading(percent int) string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleDownloading", map[string]any{"percent": percent})
+}
+
+// SettingsUpscaleEngineRealCUGAN says "Real-CUGAN 插件（Vulkan）"
+// in the language the app shows.
+func SettingsUpscaleEngineRealCUGAN() string {
+	return In(i18n.Locale()).SettingsUpscaleEngineRealCUGAN()
+}
+
+// SettingsUpscaleEngineRealCUGAN says "Real-CUGAN 插件（Vulkan）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineRealCUGAN() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineRealCUGAN", nil)
+}
+
+// SettingsUpscaleEngineRealCUGANHint says "彩色漫画与插画推荐；也可作为黑白页备选"
+// in the language the app shows.
+func SettingsUpscaleEngineRealCUGANHint() string {
+	return In(i18n.Locale()).SettingsUpscaleEngineRealCUGANHint()
+}
+
+// SettingsUpscaleEngineRealCUGANHint says "彩色漫画与插画推荐；也可作为黑白页备选"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineRealCUGANHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineRealCUGANHint", nil)
+}
+
+// SettingsUpscaleEngineWaifu2x says "Waifu2x 插件（Vulkan）"
+// in the language the app shows.
+func SettingsUpscaleEngineWaifu2x() string { return In(i18n.Locale()).SettingsUpscaleEngineWaifu2x() }
+
+// SettingsUpscaleEngineWaifu2x says "Waifu2x 插件（Vulkan）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineWaifu2x() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineWaifu2x", nil)
+}
+
+// SettingsUpscaleEngineWaifu2xHint says "黑白漫画网点与日文文字推荐"
+// in the language the app shows.
+func SettingsUpscaleEngineWaifu2xHint() string {
+	return In(i18n.Locale()).SettingsUpscaleEngineWaifu2xHint()
+}
+
+// SettingsUpscaleEngineWaifu2xHint says "黑白漫画网点与日文文字推荐"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineWaifu2xHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineWaifu2xHint", nil)
+}
+
+// SettingsUpscaleExplanation says "按需下载独立的 Vulkan 推理引擎；阅读页可按黑白/彩色自动分流或强制指定，按住 O …"
+// in the language the app shows.
+func SettingsUpscaleExplanation() string { return In(i18n.Locale()).SettingsUpscaleExplanation() }
+
+// SettingsUpscaleExplanation says "按需下载独立的 Vulkan 推理引擎；阅读页可按黑白/彩色自动分流或强制指定，按住 O …"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleExplanation() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleExplanation", nil)
+}
+
+// SettingsUpscaleInstall says "下载安装（{size}）"
+// in the language the app shows.
+func SettingsUpscaleInstall(size string) string {
+	return In(i18n.Locale()).SettingsUpscaleInstall(size)
+}
+
+// SettingsUpscaleInstall says "下载安装（{size}）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleInstall(size string) string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleInstall", map[string]any{"size": size})
+}
+
+// SettingsUpscaleInstalled says "已安装 {version} · {size}"
+// in the language the app shows.
+func SettingsUpscaleInstalled(version string, size string) string {
+	return In(i18n.Locale()).SettingsUpscaleInstalled(version, size)
+}
+
+// SettingsUpscaleInstalled says "已安装 {version} · {size}"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleInstalled(version string, size string) string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleInstalled", map[string]any{"version": version, "size": size})
+}
+
+// SettingsUpscaleModelAutoDefault says "自动（按插件优先级）"
+// in the language the app shows.
+func SettingsUpscaleModelAutoDefault() string {
+	return In(i18n.Locale()).SettingsUpscaleModelAutoDefault()
+}
+
+// SettingsUpscaleModelAutoDefault says "自动（按插件优先级）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelAutoDefault() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelAutoDefault", nil)
+}
+
+// SettingsUpscaleModelBW says "黑白漫画默认模型"
+// in the language the app shows.
+func SettingsUpscaleModelBW() string { return In(i18n.Locale()).SettingsUpscaleModelBW() }
+
+// SettingsUpscaleModelBW says "黑白漫画默认模型"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelBW() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelBW", nil)
+}
+
+// SettingsUpscaleModelBWHint says "影响「智能」和「AI 清晰（黑白）」模式"
+// in the language the app shows.
+func SettingsUpscaleModelBWHint() string { return In(i18n.Locale()).SettingsUpscaleModelBWHint() }
+
+// SettingsUpscaleModelBWHint says "影响「智能」和「AI 清晰（黑白）」模式"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelBWHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelBWHint", nil)
+}
+
+// SettingsUpscaleModelColor says "彩色漫画默认模型"
+// in the language the app shows.
+func SettingsUpscaleModelColor() string { return In(i18n.Locale()).SettingsUpscaleModelColor() }
+
+// SettingsUpscaleModelColor says "彩色漫画默认模型"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelColor() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelColor", nil)
+}
+
+// SettingsUpscaleModelColorHint says "影响「智能」和「AI 清晰（彩色）」模式"
+// in the language the app shows.
+func SettingsUpscaleModelColorHint() string { return In(i18n.Locale()).SettingsUpscaleModelColorHint() }
+
+// SettingsUpscaleModelColorHint says "影响「智能」和「AI 清晰（彩色）」模式"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelColorHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelColorHint", nil)
+}
+
+// SettingsUpscaleModelRealCUGANConservative says "Real-CUGAN SE 保守 2x"
+// in the language the app shows.
+func SettingsUpscaleModelRealCUGANConservative() string {
+	return In(i18n.Locale()).SettingsUpscaleModelRealCUGANConservative()
+}
+
+// SettingsUpscaleModelRealCUGANConservative says "Real-CUGAN SE 保守 2x"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelRealCUGANConservative() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelRealCUGANConservative", nil)
+}
+
+// SettingsUpscaleModelRealCUGANDenoise2x says "Real-CUGAN SE 降噪 2x"
+// in the language the app shows.
+func SettingsUpscaleModelRealCUGANDenoise2x() string {
+	return In(i18n.Locale()).SettingsUpscaleModelRealCUGANDenoise2x()
+}
+
+// SettingsUpscaleModelRealCUGANDenoise2x says "Real-CUGAN SE 降噪 2x"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelRealCUGANDenoise2x() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelRealCUGANDenoise2x", nil)
+}
+
+// SettingsUpscaleModelRealCUGANPro says "Real-CUGAN Pro 保守 2x"
+// in the language the app shows.
+func SettingsUpscaleModelRealCUGANPro() string {
+	return In(i18n.Locale()).SettingsUpscaleModelRealCUGANPro()
+}
+
+// SettingsUpscaleModelRealCUGANPro says "Real-CUGAN Pro 保守 2x"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelRealCUGANPro() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelRealCUGANPro", nil)
+}
+
+// SettingsUpscaleModelWaifu2xCunet says "Waifu2x cUNet 2x"
+// in the language the app shows.
+func SettingsUpscaleModelWaifu2xCunet() string {
+	return In(i18n.Locale()).SettingsUpscaleModelWaifu2xCunet()
+}
+
+// SettingsUpscaleModelWaifu2xCunet says "Waifu2x cUNet 2x"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelWaifu2xCunet() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelWaifu2xCunet", nil)
+}
+
+// SettingsUpscaleNoDirectory says "找不到本机缓存位置，AI 超分插件不可用"
+// in the language the app shows.
+func SettingsUpscaleNoDirectory() string { return In(i18n.Locale()).SettingsUpscaleNoDirectory() }
+
+// SettingsUpscaleNoDirectory says "找不到本机缓存位置，AI 超分插件不可用"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleNoDirectory() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleNoDirectory", nil)
+}
+
+// SettingsUpscaleResetModels says "恢复默认模型"
+// in the language the app shows.
+func SettingsUpscaleResetModels() string { return In(i18n.Locale()).SettingsUpscaleResetModels() }
+
+// SettingsUpscaleResetModels says "恢复默认模型"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleResetModels() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleResetModels", nil)
+}
+
+// SettingsUpscaleResetModelsHint says "黑白恢复 Waifu2x cUNet，彩色恢复 Real-CUGAN SE"
+// in the language the app shows.
+func SettingsUpscaleResetModelsHint() string {
+	return In(i18n.Locale()).SettingsUpscaleResetModelsHint()
+}
+
+// SettingsUpscaleResetModelsHint says "黑白恢复 Waifu2x cUNet，彩色恢复 Real-CUGAN SE"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleResetModelsHint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleResetModelsHint", nil)
+}
+
+// SettingsUpscaleResetModelsTitle says "默认模型映射"
+// in the language the app shows.
+func SettingsUpscaleResetModelsTitle() string {
+	return In(i18n.Locale()).SettingsUpscaleResetModelsTitle()
+}
+
+// SettingsUpscaleResetModelsTitle says "默认模型映射"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleResetModelsTitle() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleResetModelsTitle", nil)
+}
+
+// SettingsUpscaleSection says "AI 超分插件（可选）"
+// in the language the app shows.
+func SettingsUpscaleSection() string { return In(i18n.Locale()).SettingsUpscaleSection() }
+
+// SettingsUpscaleSection says "AI 超分插件（可选）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleSection() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleSection", nil)
+}
+
+// SettingsUpscaleUninstall says "卸载"
+// in the language the app shows.
+func SettingsUpscaleUninstall() string { return In(i18n.Locale()).SettingsUpscaleUninstall() }
+
+// SettingsUpscaleUninstall says "卸载"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleUninstall() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleUninstall", nil)
+}
+
+// SettingsUpscaleUnsafeArchive says "安装包结构异常，已中止安装"
+// in the language the app shows.
+func SettingsUpscaleUnsafeArchive() string { return In(i18n.Locale()).SettingsUpscaleUnsafeArchive() }
+
+// SettingsUpscaleUnsafeArchive says "安装包结构异常，已中止安装"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleUnsafeArchive() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleUnsafeArchive", nil)
 }
 
 // SettingsUpdateEveryDays says "{count, plural, other {每 # 天}}"

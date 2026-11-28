@@ -248,6 +248,7 @@ func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
 
 func (a *app) leaveReader() {
 	a.progress().Flush()
+	a.resetReaderUpscale()
 	var d *detail
 	if a.reader != nil {
 		d = a.reader.d

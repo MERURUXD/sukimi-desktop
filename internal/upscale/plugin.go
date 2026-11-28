@@ -51,6 +51,7 @@ type Manager struct {
 	root       string
 	httpClient *http.Client
 	catalog    map[EngineID]EngineSpec
+	order      []EngineID
 
 	mu   sync.Mutex
 	busy map[EngineID]bool
@@ -58,16 +59,46 @@ type Manager struct {
 
 // NewManager 创建插件管理器；root 为空时仅可只读查询（返回未安装）。
 func NewManager(root string) *Manager {
-	cat := make(map[EngineID]EngineSpec, len(defaultEngines))
-	for _, e := range defaultEngines {
+	return NewManagerWith(root, nil, nil)
+}
+
+// NewManagerWith 创建带自定义 HTTP 客户端与引擎目录的插件管理器（主要供测试使用）。
+func NewManagerWith(root string, client *http.Client, engines []EngineSpec) *Manager {
+	if client == nil {
+		client = &http.Client{}
+	}
+	if len(engines) == 0 {
+		engines = defaultEngines
+	}
+	cat := make(map[EngineID]EngineSpec, len(engines))
+	order := make([]EngineID, 0, len(engines))
+	for _, e := range engines {
 		cat[e.ID] = e
+		order = append(order, e.ID)
 	}
 	return &Manager{
 		root:       root,
-		httpClient: &http.Client{},
+		httpClient: client,
 		catalog:    cat,
+		order:      order,
 		busy:       make(map[EngineID]bool),
 	}
+}
+
+// Engines 返回当前管理器目录中的所有引擎定义（保持固定顺序）。
+func (m *Manager) Engines() []EngineSpec {
+	out := make([]EngineSpec, 0, len(m.order))
+	for _, id := range m.order {
+		if e, ok := m.catalog[id]; ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Lookup 查询当前管理器目录中的单个引擎定义。
+func (m *Manager) Lookup(id EngineID) (EngineSpec, bool) {
+	return m.spec(id)
 }
 
 func (m *Manager) engineDir(id EngineID) string {

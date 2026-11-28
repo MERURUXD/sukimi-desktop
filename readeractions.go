@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/egoist/mygo"
 )
 
@@ -358,6 +359,33 @@ func (a *app) setEnhance(mode string) {
 		a.cfg.ReaderEnhance = mode
 	}
 	a.saveConfig()
+	a.syncReaderUpscale()
+}
+
+func (a *app) setUpscaleModel(dst *string, v string) {
+	if v != "" {
+		if _, ok := upscale.LookupModel(upscale.ModelID(v)); !ok {
+			v = ""
+		}
+	}
+	*dst = v
+	a.saveConfig()
+	a.syncReaderUpscale()
+}
+
+func (a *app) setUpscaleModelBW(v string) {
+	a.setUpscaleModel(&a.cfg.UpscaleModelBW, v)
+}
+
+func (a *app) setUpscaleModelColor(v string) {
+	a.setUpscaleModel(&a.cfg.UpscaleModelColor, v)
+}
+
+func (a *app) resetUpscaleModels() {
+	a.cfg.UpscaleModelBW = ""
+	a.cfg.UpscaleModelColor = ""
+	a.saveConfig()
+	a.syncReaderUpscale()
 }
 
 func (a *app) setFilters(bright, warm int, gray, invert bool) {
@@ -379,6 +407,7 @@ func (a *app) syncLook() {
 	}
 	if look := a.cfg.look(r.mode == "strip" && !r.gap); look != r.look {
 		r.look = look
+		a.syncReaderUpscale()
 		a.readerMoved()
 	}
 }

@@ -69,8 +69,14 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			}
 
 			panelGroup(c, m.ReaderPageProcessing())
-			a.panelPick(c, "reader-enhance", m.ReaderEnhance(), readerEnhanceOptions(m), a.cfg.readerEnhance(), a.setEnhance)
-			if a.cfg.readerEnhance() != enhanceOff {
+			enhanceMode := a.cfg.readerEnhance()
+			a.panelPick(c, "reader-enhance", m.ReaderEnhance(), readerEnhanceOptionsFor(m, a.upscaleInstalled(), enhanceMode), enhanceMode, a.setEnhance)
+			if enhanceMode != enhanceOff {
+				if isAIEnhance(enhanceMode) {
+					if status := a.readerUpscaleStatus(m); status != "" {
+						panelHint(c, status)
+					}
+				}
 				panelHint(c, m.ReaderEnhanceHint())
 			}
 			panelSwitch(c, m.ReaderAutoCrop(), a.cfg.ReaderCrop, a.setCrop)

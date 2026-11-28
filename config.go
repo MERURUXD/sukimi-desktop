@@ -20,18 +20,21 @@ type config struct {
 	Reading  string `json:"reading,omitempty"`
 	PagedDir string `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
 	// 阅读器偏好，取值与网页版同名项一致；空为默认
-	ReaderFit      string `json:"readerFit,omitempty"`
-	ReaderBg       string `json:"readerBg,omitempty"`
-	ReaderTap      string `json:"readerTap,omitempty"`
-	ReaderPreload  int    `json:"readerPreload,omitempty"`
-	ReaderAutoNext string `json:"readerAutoNext,omitempty"` // "off" 为关
-	ReaderAwake    string `json:"readerAwake,omitempty"`    // "off" 为关
-	ReaderDouble   bool   `json:"readerDouble,omitempty"`   // 分页时两页并排
-	ReaderOffset   string `json:"readerOffset,omitempty"`   // 双页时首页单独，"off" 为关
-	ReaderGap      bool   `json:"readerGap,omitempty"`      // 长条页间留缝（网页版「纵向连续」）
-	ReaderCrop     bool   `json:"readerCrop,omitempty"`
-	ReaderSplit    bool   `json:"readerSplit,omitempty"` // 跨页大图拆成两半，按阅读方向分两次显示
-	ReaderEnhance  string `json:"readerEnhance,omitempty"`
+	ReaderFit           string `json:"readerFit,omitempty"`
+	ReaderBg            string `json:"readerBg,omitempty"`
+	ReaderTap           string `json:"readerTap,omitempty"`
+	ReaderPreload       int    `json:"readerPreload,omitempty"`
+	ReaderAutoNext      string `json:"readerAutoNext,omitempty"` // "off" 为关
+	ReaderAwake         string `json:"readerAwake,omitempty"`    // "off" 为关
+	ReaderDouble        bool   `json:"readerDouble,omitempty"`   // 分页时两页并排
+	ReaderOffset        string `json:"readerOffset,omitempty"`   // 双页时首页单独，"off" 为关
+	ReaderGap           bool   `json:"readerGap,omitempty"`      // 长条页间留缝（网页版「纵向连续」）
+	ReaderCrop          bool   `json:"readerCrop,omitempty"`
+	ReaderSplit         bool   `json:"readerSplit,omitempty"` // 跨页大图拆成两半，按阅读方向分两次显示
+	ReaderEnhance       string `json:"readerEnhance,omitempty"`
+	UpscaleModelBW      string `json:"upscaleModelBW,omitempty"`
+	UpscaleModelColor   string `json:"upscaleModelColor,omitempty"`
+	UpscaleCacheLimitMB int    `json:"upscaleCacheLimitMB,omitempty"`
 	// 按作品记住阅读方式（默认开，"off" 为关）；PerDevice 时只写、优先读电脑自己的键
 	ReaderRemember  string `json:"readerRemember,omitempty"`
 	ReaderPerDevice bool   `json:"readerPerDevice,omitempty"`

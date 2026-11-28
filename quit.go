@@ -64,6 +64,7 @@ func (a *app) readyToQuit() bool {
 	if !a.quitPending() {
 		a.quitting = quitDone
 		a.persistOpenDetails()
+		a.closeUpscale()
 		return true
 	}
 	a.quitting = quitFlushing
@@ -96,6 +97,7 @@ func (a *app) finishQuit() {
 	}
 	a.quitting = quitDone
 	a.persistOpenDetails()
+	a.closeUpscale()
 	run(a.shell.quit)
 }
 
