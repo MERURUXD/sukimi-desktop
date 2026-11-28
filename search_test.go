@@ -106,3 +106,33 @@ func TestSearchViewEnglish(t *testing.T) {
 		}
 	}
 }
+
+// 图源列表载入失败时，搜索页不能一直转圈：给出重试，重试成功后接着搜这一次。
+func TestGlobalSearchRetriesFailedSources(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.fake.FailDownload("Sources", 1)
+	h.typeInto(zh.NavSearchAll(), "作品 1")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("图源载入失败", func() bool { return h.a.search != nil && h.a.sourcesFailed(h.a.search) })
+	h.a.search.list.ScrollToEnd()
+	h.tt.Frame()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.BrowseSearchSourcesFailed()) || h.tt.HasText(zh.BrowseSearchProgress(0, 0)) {
+		t.Fatalf("失败时状态不对；界面文字 %q", h.tt.Texts())
+	}
+	h.click(zh.CommonRetry())
+	h.until("重试后搜完", func() bool {
+		s := h.a.search
+		if s.pending || len(s.hits) == 0 {
+			return false
+		}
+		_, waiting, _ := s.shown()
+		return waiting == 0
+	})
+	if n := h.fake.Requests("FetchSourceManga"); n == 0 {
+		t.Error("重试成功后没有接着搜")
+	}
+}

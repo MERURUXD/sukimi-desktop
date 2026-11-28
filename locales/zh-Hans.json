@@ -729,6 +729,7 @@
   "browseSearchInSource": "在{name}中搜索",
   "browseSearchProgress": "正在搜索 {total, plural, other {{total} 个图源}} · {waiting, plural, other {{waiting} 个尚未返回}}",
   "browseSearchResultsTab": "搜索结果",
+  "browseSearchSourcesFailed": "无法搜索图源",
   "browseSearchSources": "找图源",
   "browseSearchTimeout": "{seconds, plural, other {图源 {seconds} 秒未响应}}",
   "browseSearchTitle": "搜索「{query}」",

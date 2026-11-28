@@ -116,6 +116,7 @@
   "browseSearchInSource": "Search in {name}",
   "browseSearchProgress": "Searching {total, plural, one {# source} other {# sources}} · {waiting, plural, one {# still pending} other {# still pending}}",
   "browseSearchResultsTab": "Search results",
+  "browseSearchSourcesFailed": "Couldn't search sources",
   "browseSearchSources": "Find sources",
   "browseSearchTimeout": "{seconds, plural, one {Error: the source did not respond within # second.} other {Error: the source did not respond within # seconds.}}",
   "browseSearchTitle": "Search “{query}”",

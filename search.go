@@ -76,8 +76,16 @@ func (a *app) startSearch() {
 	s.q, s.hits, s.order, s.pending = q, nil, nil, true
 	s.gen++
 	s.list.ScrollTo(0, ui.Start)
-	a.openBrowse()
+	if b := a.openBrowse(); !b.srcState.loaded {
+		a.loadSources() // 上次载入失败时重新提交即重试
+	}
 	a.searchSources(s)
+}
+
+// sourcesFailed 表示本次搜索在等图源列表，而图源列表载入失败了。
+func (a *app) sourcesFailed(s *search) bool {
+	b := a.browse
+	return s.pending && b != nil && b.srcState.err != "" && !b.srcState.loading
 }
 
 func (a *app) clearSearch() {
@@ -225,8 +233,8 @@ func (a *app) searchView(c *ui.Context) {
 				switch {
 				case len(none) > 0:
 					ui.Text(c, m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
-				case s.pending && a.browse != nil && a.browse.srcState.err != "":
-					ui.Text(c, a.browse.srcState.err).FontSize(fontBody).Wrap()
+				case a.sourcesFailed(s):
+					failBlock(c, a.browse.srcState.err, a.loadSources).Margin(12, 0, 0, 0)
 				}
 			})
 		default:
@@ -330,7 +338,9 @@ func (a *app) searchBar(c *ui.Context) {
 		total := len(groups) + len(none)
 		barStatus(c, k).Children(func() {
 			text := m.BrowseSearchComplete(total)
-			if waiting > 0 || s.pending {
+			if a.sourcesFailed(s) {
+				text = m.BrowseSearchSourcesFailed()
+			} else if waiting > 0 || s.pending {
 				ui.Spinner(c).Size(13, 13)
 				text = m.BrowseSearchProgress(total, waiting)
 			}

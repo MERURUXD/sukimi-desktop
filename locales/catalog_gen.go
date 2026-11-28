@@ -1165,6 +1165,16 @@ func (msgs Messages) BrowseSearchResultsTab() string {
 	return Catalog.Format(msgs.locale, "browseSearchResultsTab", nil)
 }
 
+// BrowseSearchSourcesFailed says "无法搜索图源"
+// in the language the app shows.
+func BrowseSearchSourcesFailed() string { return In(i18n.Locale()).BrowseSearchSourcesFailed() }
+
+// BrowseSearchSourcesFailed says "无法搜索图源"
+// in the language of msgs.
+func (msgs Messages) BrowseSearchSourcesFailed() string {
+	return Catalog.Format(msgs.locale, "browseSearchSourcesFailed", nil)
+}
+
 // BrowseSearchSources says "找图源"
 // in the language the app shows.
 func BrowseSearchSources() string { return In(i18n.Locale()).BrowseSearchSources() }
