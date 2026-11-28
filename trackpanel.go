@@ -159,15 +159,23 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 		if v.subject != nil {
 			a.bgmRating(c, d, v)
 		}
-		if v.bgm != nil && v.bgmRecord == nil && v.subject != nil && !v.rejected {
+		bindable := v.bgm != nil && v.bgmRecord == nil && v.subject != nil && !v.rejected
+		// 手动选过条目或排除过自动匹配后，可以撤销回到按标题自动匹配
+		manual := v.bgmRecord == nil && v.sure
+		if bindable || manual {
 			ui.Row(c).Gap(8).Wrap().Children(func() {
-				accent, on := coverAccent(d.m, t)
-				ui.ButtonBase(c.Key("bgm-bind")).Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Height(32).Padding(0, 14).Gap(6).Radius(16).
-					Background(accent).Disabled(mt.running).Children(func() {
-					ui.Icon(c, iconLink).Size(14, 14).TextColor(on)
-					ui.Text(c, locales.In(c.Locale()).TrackingConfirmAndBind()).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
-				}).OnClick(func() { a.bindBangumiTrack(id, v.bgm.Id) })
-				chipButton(c, locales.In(c.Locale()).TrackingWrongTitle(), func() { a.setBangumiMatch(id, 0) })
+				if bindable {
+					accent, on := coverAccent(d.m, t)
+					ui.ButtonBase(c.Key("bgm-bind")).Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Height(32).Padding(0, 14).Gap(6).Radius(16).
+						Background(accent).Disabled(mt.running).Children(func() {
+						ui.Icon(c, iconLink).Size(14, 14).TextColor(on)
+						ui.Text(c, locales.In(c.Locale()).TrackingConfirmAndBind()).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
+					}).OnClick(func() { a.bindBangumiTrack(id, v.bgm.Id) })
+					chipButton(c, locales.In(c.Locale()).TrackingWrongTitle(), func() { a.setBangumiMatch(id, 0) })
+				}
+				if manual {
+					chipButton(c, locales.In(c.Locale()).TrackingRestoreAutoMatch(), func() { a.clearBangumiMatch(id, d.m.title) })
+				}
 			})
 		}
 		switch {

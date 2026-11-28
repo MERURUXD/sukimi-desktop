@@ -18855,6 +18855,26 @@ func (msgs Messages) TrackingProgressBusy() string {
 	return Catalog.Format(msgs.locale, "trackingProgressBusy", nil)
 }
 
+// TrackingRefreshRecord says "刷新记录"
+// in the language the app shows.
+func TrackingRefreshRecord() string { return In(i18n.Locale()).TrackingRefreshRecord() }
+
+// TrackingRefreshRecord says "刷新记录"
+// in the language of msgs.
+func (msgs Messages) TrackingRefreshRecord() string {
+	return Catalog.Format(msgs.locale, "trackingRefreshRecord", nil)
+}
+
+// TrackingRestoreAutoMatch says "恢复自动匹配"
+// in the language the app shows.
+func TrackingRestoreAutoMatch() string { return In(i18n.Locale()).TrackingRestoreAutoMatch() }
+
+// TrackingRestoreAutoMatch says "恢复自动匹配"
+// in the language of msgs.
+func (msgs Messages) TrackingRestoreAutoMatch() string {
+	return Catalog.Format(msgs.locale, "trackingRestoreAutoMatch", nil)
+}
+
 // TrackingPull says "同步到本地"
 // in the language the app shows.
 func TrackingPull() string { return In(i18n.Locale()).TrackingPull() }

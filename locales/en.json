@@ -1817,6 +1817,8 @@
   "trackingPrivateHint": "Private (only you can see it)",
   "trackingProgress": "Progress",
   "trackingProgressBusy": "Reading progress is being saved. Try syncing again shortly.",
+  "trackingRefreshRecord": "Refresh record",
+  "trackingRestoreAutoMatch": "Use automatic match",
   "trackingPull": "Sync to Sukimi",
   "trackingPush": "Sync to tracker",
   "trackingRank": "Rank {rank}",

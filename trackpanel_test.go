@@ -136,3 +136,38 @@ func TestTrackPanelVisual(t *testing.T) {
 	h.until("条目详情", func() bool { return h.tt.HasText(zh.TrackingStatusPlan()) })
 	saveShot(t, h, "track-bgm-info.png")
 }
+
+// 排除自动匹配后能撤销，回到按标题自动匹配的条目。
+func TestTrackPanelRestoreAutoMatch(t *testing.T) {
+	heavyTest(t)
+	h := trackPanelHarness(t, fakeTrackers)
+	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingWrongTitle()) })
+	if h.tt.HasText(zh.TrackingRestoreAutoMatch()) {
+		t.Fatal("还是自动匹配时不该给「恢复自动匹配」")
+	}
+	h.click(zh.TrackingWrongTitle())
+	h.until("排除", func() bool {
+		return h.tt.HasText(zh.TrackingMatchRejected()) && h.tt.HasText(zh.TrackingRestoreAutoMatch())
+	})
+	h.click(zh.TrackingRestoreAutoMatch())
+	h.until("回到自动匹配", func() bool {
+		return h.tt.HasText(zh.TrackingPossibleMatch("中文星海")) && h.tt.HasText(zh.TrackingConfirmAndBind()) && !h.tt.HasText(zh.TrackingRestoreAutoMatch())
+	})
+}
+
+// 编辑追踪记录的面板里能从网站刷新这条记录。
+func TestTrackPanelRefreshRecord(t *testing.T) {
+	heavyTest(t)
+	h := trackPanelHarness(t, fakeTrackers)
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 1, TotalChapters: 3}})
+	h.a.loadMangaTracks(1)
+	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingReadToTotal("1", 3)) })
+	h.click(zh.TrackingBgmEntry())
+	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingRefreshRecord()) })
+	h.fake.SetRemoteTrack(apitest.Track{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3})
+	h.click(zh.TrackingRefreshRecord())
+	h.until("刷新后读到 2", func() bool {
+		r := h.a.mangaTracking(1).records
+		return h.fake.Requests("FetchTrack") == 1 && len(r) == 1 && r[0].LastChapterRead == 2
+	})
+}

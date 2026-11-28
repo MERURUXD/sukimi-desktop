@@ -2430,6 +2430,8 @@
   "trackingPrivateHint": "不公开（仅自己可见）",
   "trackingProgress": "读到",
   "trackingProgressBusy": "正在保存本地进度，请稍后再同步",
+  "trackingRefreshRecord": "刷新记录",
+  "trackingRestoreAutoMatch": "恢复自动匹配",
   "trackingPull": "同步到本地",
   "trackingPush": "同步到网站",
   "trackingRank": "排名 {rank}",

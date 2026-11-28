@@ -216,6 +216,8 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		pull.OnClick(func() { a.pullTrackProgress(d.m.id) })
 		push := pill(c, locales.In(c.Locale()).TrackingPush(), iconPush).Disabled(mt.running)
 		push.OnClick(func() { a.pushTrackProgress(d.m.id) })
+		refresh := pill(c, locales.In(c.Locale()).TrackingRefreshRecord(), iconRefresh).Disabled(mt.running)
+		refresh.OnClick(func() { a.fetchTrack(d.m.id, rec.Id) })
 		if mt.running {
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
