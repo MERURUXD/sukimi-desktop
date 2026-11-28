@@ -71,7 +71,7 @@ func (a *app) startSearch() {
 	}
 	a.section = sectionSearch
 	if a.detail != nil && a.detail.from != "" {
-		a.detail = nil
+		a.dropDetail()
 	}
 	s.q, s.hits, s.order, s.pending = q, nil, nil, true
 	s.gen++
@@ -275,7 +275,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 					ui.Icon(c, iconChevronRight).Size(14, 14)
 				})
 				all.OnClick(func() {
-					a.section = sectionBrowse
+					a.goTo(sectionBrowse)
 					a.openSource(h.src, api.FetchSourceMangaTypePopular)
 					a.searchSource(a.browse.open, s.q)
 				})

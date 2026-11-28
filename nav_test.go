@@ -325,3 +325,20 @@ func TestNavLibraryLeavesLibraryDetail(t *testing.T) {
 	h.click(zh.NavLibrary())
 	h.until("书库网格", func() bool { return h.a.section == sectionLib && h.a.detail == nil })
 }
+
+// 程序里跳栏（通知、首页入口）到的是那一栏本身：留在那一栏下的详情随之关掉。
+func TestNoticeClickDropsDetailLeftUnderUpdates(t *testing.T) {
+	h := updatesHarness(t, 3)
+	if err := h.tt.RightClick("虚构作品 2"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.UpdatesViewDetails())
+	h.until("详情页", func() bool { return h.a.shownDetail() != nil })
+	h.click(zh.NavLibrary())
+	h.until("书库", func() bool { return h.a.section == sectionLib && h.a.detail != nil })
+	h.a.noticeClicked(noticeChapters)
+	h.until("更新列表", func() bool {
+		return h.a.section == sectionUpdate && h.a.detail == nil && h.tt.HasText(zh.UpdatesCheck())
+	})
+}

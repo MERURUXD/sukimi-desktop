@@ -99,7 +99,7 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 		}
 		if src.Clicked() {
 			if d.from != "" { // 和全局搜索一样：从别栏打开的详情随之关掉
-				a.detail = nil
+				a.dropDetail()
 			}
 			a.section = sectionBrowse
 			a.openSource(source{id: d.sourceID, name: d.source}, api.FetchSourceMangaTypePopular)

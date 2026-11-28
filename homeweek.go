@@ -1042,8 +1042,8 @@ var weekGo = map[string]struct {
 	do func(a *app)
 }{
 	home.LaneFavorite: {(*app).openFavorites},
-	home.LaneUpdates:  {func(a *app) { a.section = sectionUpdate }},
-	home.LaneRecent:   {func(a *app) { a.section = sectionHistory }},
+	home.LaneUpdates:  {func(a *app) { a.goTo(sectionUpdate) }},
+	home.LaneRecent:   {func(a *app) { a.goTo(sectionHistory) }},
 }
 
 // 以下为本月更新（homemonth.go）共用的玻璃浮层常量与画法：贴在 anchor（月历格）下方或上方，

@@ -247,14 +247,30 @@ func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 	}
 }
 
-func (a *app) closeDetail() {
+func (a *app) dropDetail() *detail {
 	d := a.detail
+	if d != nil {
+		a.detail = nil
+		a.persistDetail(d)
+		a.sweepLater()
+	}
+	return d
+}
+
+// goTo 是程序里「去某一栏」的入口：到的是那一栏本身，挂在那里的详情随之关掉。
+// 侧栏切栏直接写 section，不经这里，详情留在原栏。
+func (a *app) goTo(section string) {
+	if d := a.detail; d != nil && d.host() == section {
+		a.dropDetail()
+	}
+	a.section = section
+}
+
+func (a *app) closeDetail() {
+	d := a.dropDetail()
 	if d == nil {
 		return
 	}
-	a.detail = nil
-	a.persistDetail(d)
-	a.sweepLater()
 	if d.from != "" {
 		a.section = d.from
 		// 菜单、搜索里打开的不飞：原来那一栏没有这张封面

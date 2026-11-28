@@ -77,7 +77,9 @@ func (a *app) categorySheetView(c *ui.Context) {
 				Children(func() { ui.Text(c, m.LibraryManageCategoriesEllipsis()).FontSize(fontBody).TextColor(t.TextMuted) })
 			manage.OnClick(func() {
 				sh.open = false
-				a.closeDetail()
+				if a.shownDetail() != nil {
+					a.closeDetail()
+				}
 				a.section, a.settingsTab = sectionSettings, "library"
 			})
 			ui.Spacer(c)

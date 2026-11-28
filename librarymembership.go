@@ -127,7 +127,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 			if err != nil {
 				op.phase, op.err = libraryAddFailed, m.LibraryAddFailed(strings.TrimSpace(errorDetail(a.messages(), err)))
 				// 详情页这一部的按钮旁边、同名面板里会自己说，不再在页顶重复一遍
-				if !op.sheet && (a.detail == nil || a.detail.m.id != op.target.id) {
+				if d := a.shownDetail(); !op.sheet && (d == nil || d.m.id != op.target.id) {
 					a.fail(op.err)
 				}
 				a.loadLibrary()

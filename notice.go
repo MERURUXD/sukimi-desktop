@@ -207,7 +207,7 @@ func noticeImage(data []byte) []byte {
 
 func (a *app) noticeClicked(id string) {
 	if strings.HasPrefix(id, noticeChapters) && a.screen == screenMain {
-		a.section = sectionUpdate
+		a.goTo(sectionUpdate)
 	}
 }
 

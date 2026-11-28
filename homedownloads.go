@@ -77,7 +77,7 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 	return homeBlock{
 		meta: meta,
 		action: func(c *ui.Context) {
-			homeAllButton(c, "dlAll", m.HomeGoDownloads(), func() { a.section = sectionDownload })
+			homeAllButton(c, "dlAll", m.HomeGoDownloads(), func() { a.goTo(sectionDownload) })
 		},
 		body: func(c *ui.Context) {
 			ui.Row(c).Gap(homeDLColGap-2*homeDLPadX).Margin(0, -homeDLPadX).AlignItems(ui.Start).Children(func() {

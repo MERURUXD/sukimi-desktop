@@ -794,10 +794,10 @@ func (a *app) contEmpty(c *ui.Context, p *homePage, w float32) {
 		ui.Row(c).Gap(10).Children(func() {
 			ui.ButtonBase(c.Key("toLibrary")).Label(msgs.HomeGoLibrary()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
 				Children(func() { ui.Text(c, msgs.HomeGoLibrary()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) }).
-				OnClick(func() { a.section = sectionLib })
+				OnClick(func() { a.goTo(sectionLib) })
 			glassButton(ui.ButtonBase(c.Key("toBrowse")).Label(msgs.HomeBrowseSources()).Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).
 				Children(func() { ui.Text(c, msgs.HomeBrowseSources()).FontSize(fontBody).SingleLine() }).
-				OnClick(func() { a.section = sectionBrowse })
+				OnClick(func() { a.goTo(sectionBrowse) })
 		})
 	})
 }
