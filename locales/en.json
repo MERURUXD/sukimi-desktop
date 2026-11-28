@@ -848,6 +848,7 @@
   "librarySameTitleTitle": "A manga with this title is already in your library",
   "librarySave": "Save",
   "librarySaveProgressPending": "Reading progress is still saving. Try again shortly.",
+  "libraryStillRefreshing": "The library is still refreshing. Try again shortly.",
   "librarySaveTagsFailed": "Could not save tags: {detail}",
   "librarySearch": "Search",
   "librarySearchPlaceholder": "Search your library",

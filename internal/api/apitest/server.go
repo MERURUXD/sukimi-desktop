@@ -112,6 +112,30 @@ type Server struct {
 
 	imgMu  sync.Mutex
 	images map[string][]byte
+
+	holds map[string]chan struct{}
+}
+
+// Hold 让之后的 op 请求停在处理之前，直到调用返回的 release；用来构造「请求还在路上」的场景。
+func (f *Server) Hold(op string) (release func()) {
+	ch := make(chan struct{})
+	f.mu.Lock()
+	if f.holds == nil {
+		f.holds = map[string]chan struct{}{}
+	}
+	f.holds[op] = ch
+	f.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f.mu.Lock()
+			if f.holds[op] == ch {
+				delete(f.holds, op)
+			}
+			f.mu.Unlock()
+			close(ch)
+		})
+	}
 }
 
 func New(auth string) *Server {
@@ -249,6 +273,16 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	offset, _ := req.Variables["offset"].(float64)
 	time.Sleep(f.responseDelay(req.OperationName, offset))
 	f.mu.Lock()
+	hold := f.holds[req.OperationName]
+	f.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ops == nil {
 		f.ops = map[string]int{}
@@ -299,6 +333,10 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "ServerAuthMode":
 		data(fmt.Sprintf(`{"settings":{"authMode":%q}}`, f.auth))
 	case "Library":
+		if f.failOps["Library"] {
+			fail("library unavailable")
+			return
+		}
 		var nodes []string
 		for _, id := range f.libraryIDs() {
 			nodes = append(nodes, f.libraryMangaJSON(id))

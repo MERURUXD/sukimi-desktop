@@ -131,6 +131,11 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 	if !a.marksReady(marks.NSFW) {
 		return
 	}
+	// 单部的值要和分类、图源继承来的比（Write），快照里的分类可能过时，会写成删掉
+	if a.libraryStale {
+		a.say(a.messages().LibraryStillRefreshing())
+		return
+	}
 	user := *a.marks.user
 	k := a.nsfwMarks()
 	groups := map[string][]string{} // value -> keys，"" 表示删除

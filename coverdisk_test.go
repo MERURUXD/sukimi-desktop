@@ -22,7 +22,7 @@ func coverHarness(t *testing.T) (*harness, string) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	root := t.TempDir()
-	h.a.coverRoot = root
+	h.a.cacheRoot = root
 	h.connect()
 	h.until("书库封面", h.coversLoaded)
 	return h, root
@@ -116,7 +116,7 @@ func countCovers(h *harness) func(id int) int {
 func TestHomeCoversLoadFromDiskOnNextLaunch(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	count := countCovers(h)
-	h.a.coverRoot = t.TempDir()
+	h.a.cacheRoot = t.TempDir()
 	h.connect()
 	h.until("书库封面", h.coversLoaded)
 	before := [4]int{}
@@ -230,7 +230,7 @@ func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
 func TestZoomedCoverComesFromDisk(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	count := countCovers(h)
-	h.a.coverRoot = t.TempDir()
+	h.a.cacheRoot = t.TempDir()
 	h.connect()
 	h.until("书库封面", h.coversLoaded)
 	h.relaunch()

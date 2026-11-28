@@ -8733,6 +8733,16 @@ func (msgs Messages) LibrarySaveProgressPending() string {
 	return Catalog.Format(msgs.locale, "librarySaveProgressPending", nil)
 }
 
+// LibraryStillRefreshing says "书库尚未刷新完成，请稍后再试"
+// in the language the app shows.
+func LibraryStillRefreshing() string { return In(i18n.Locale()).LibraryStillRefreshing() }
+
+// LibraryStillRefreshing says "书库尚未刷新完成，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) LibraryStillRefreshing() string {
+	return Catalog.Format(msgs.locale, "libraryStillRefreshing", nil)
+}
+
 // LibrarySaveTagsFailed says "保存标签失败：{detail}"
 // in the language the app shows.
 func LibrarySaveTagsFailed(detail string) string {

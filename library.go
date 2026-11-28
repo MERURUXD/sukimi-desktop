@@ -276,13 +276,17 @@ func (a *app) loadLibrary() {
 			if query != a.libraryQuery {
 				return
 			}
+			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, ""
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
+			a.saveLibrarySnap(r)
 			a.startCoverWorkers()
-			a.loadMarks(marks.Later)
-			a.loadMarks(marks.Favorite)
-			a.loadMarks(marks.NSFW)
-			a.loadMarks(marks.Tags)
+			a.loadLibraryMarks(wasStale)
+			if wasStale && a.marksReady(marks.Later) {
+				// 快照期间同步的稍后再看挂的是快照里的作品对象，已移出书库的不会被上面就地换新：
+				// 整份重新同步，按最新数据挂上对象并判断自动移出（快照期间 sweepLater 不动）
+				a.syncLater(true)
+			}
 			// 标记没变时 marksChanged 不触发，离开期间的更新要在这里比较
 			a.checkAway()
 			a.flushNotices()
@@ -291,7 +295,9 @@ func (a *app) loadLibrary() {
 }
 
 // acceptLibrarySnapshot 保留同一作品的对象身份，封面下载回调和详情、阅读器都继续引用当前数据。
+// 收的是服务端刚给的整份书库，本机快照（showLibrarySnap）用完它再标回 stale。
 func (a *app) acceptLibrarySnapshot(mangas []*manga, cats []category, downloadRevision, progressRevision uint64) {
+	a.libraryStale = false
 	a.restoreLibraryDownloads(mangas, downloadRevision)
 	a.restoreLibraryProgress(mangas, progressRevision)
 	byID := make(map[int][]*manga, len(a.mangas))
@@ -430,7 +436,7 @@ type coverSrc struct {
 
 func (m *manga) coverSrc() coverSrc { return coverSrc{m.path, m.coverStamp, m.coverDisk} }
 
-func (a *app) coverCache() *coverdisk.Cache { return coverdisk.Open(a.coverRoot, a.server) }
+func (a *app) coverCache() *coverdisk.Cache { return coverdisk.Open(a.cacheRoot, a.server) }
 
 // 本机封面缓存的总量上限（所有服务端合计），每次连上服务端时在后台清一次。
 const coverDiskLimit = 512 << 20
@@ -449,7 +455,7 @@ func (a *app) startCoverWorkers() {
 		return
 	}
 	s, ctx, gen, disk := a.session, a.sessionCtx, a.gen, a.coverCache()
-	if root := a.coverRoot; root != "" {
+	if root := a.cacheRoot; root != "" {
 		go coverdisk.Trim(root, coverDiskLimit)
 	}
 	jobs := make(chan coverJob, coverQueue)

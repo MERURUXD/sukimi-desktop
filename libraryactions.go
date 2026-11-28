@@ -11,6 +11,11 @@ func (a *app) startLibraryAction() bool {
 	if a.libraryWriting {
 		return false
 	}
+	// 快照里的分类、在不在书库可能已经过时，按它改会盖掉别处的改动
+	if a.libraryStale {
+		a.say(a.messages().LibraryStillRefreshing())
+		return false
+	}
 	if a.writesPending() {
 		a.say(a.messages().LibrarySaveProgressPending())
 		return false

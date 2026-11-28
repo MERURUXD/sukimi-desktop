@@ -46,7 +46,8 @@ func main() {
 		a := newApp(cfg, store, func(fn func()) { win.Update(fn) })
 		a.offlineRoot = offlineRoot(cfg, demo)
 		if !demo {
-			a.coverRoot = coverRoot()
+			a.cacheRoot = cacheRoot()
+			a.libSnap = newLibrarySnap(a.cacheRoot)
 		}
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()
@@ -167,8 +168,8 @@ func offlineRoot(cfg *config, demo bool) string {
 	return filepath.Join(dir, "Sukimi")
 }
 
-// 封面缓存固定放在 %LOCALAPPDATA%\Sukimi，不跟着用户改的离线副本位置走。
-func coverRoot() string {
+// 封面缓存和书库快照固定放在 %LOCALAPPDATA%\Sukimi，不跟着用户改的离线副本位置走。
+func cacheRoot() string {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		log.Printf("找不到本机缓存目录，封面不存到本机：%v", err)
