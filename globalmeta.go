@@ -22,8 +22,10 @@ type markState struct {
 	asking  bool
 	waiting []func()
 
-	values  map[string]string
-	loads   map[string]*markLoad
+	values map[string]string
+	loads  map[string]*markLoad
+	cached map[string]bool // 值来自本机快照的功能（marksnap.go），只用来显示
+
 	pending map[string]bool // 正在写入或删除的键，防止重复提交
 	// 键 → 本机最近一次写成的序号。读取带着发出时的序号，回来时比它新写过的键以本机为准，
 	// 不然写之前发出的读取会把刚写的盖回去
@@ -334,6 +336,7 @@ func (a *app) rereadMarkKeys(feature string, keys []string) {
 
 // fetched 表示来自远端重读而非本地写入。
 func (a *app) marksChanged(feature string, fetched bool) {
+	a.persistMarks()
 	switch feature {
 	case marks.Later:
 		a.syncLater(fetched)
