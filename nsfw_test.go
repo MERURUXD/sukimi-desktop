@@ -217,3 +217,20 @@ func TestNSFWLibraryFilter(t *testing.T) {
 		t.Errorf("全部：%v", got)
 	}
 }
+
+// NSFW 标记读不到时，设置页说清没读到并给重试，而不是把分类与来源的开关整段藏起来。
+func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.FailDownload("GlobalMetas", 1000)
+	h.connect()
+	h.until("标记读取失败", func() bool {
+		l := h.a.marks.loads[marks.NSFW]
+		return len(h.a.mangas) == 3 && l != nil && l.err != "" && !l.busy
+	})
+	h.openSettings(zh.SettingsTabLook())
+	h.tt.Wheel(600, 400, 0, 2000)
+	h.until("失败说明", func() bool { return h.hasTextLike(zh.LibraryNSFWLoadFailed(""), "") })
+	h.fake.FailDownload("GlobalMetas", 0)
+	h.click(zh.CommonRetry())
+	h.until("来源列表", func() bool { return h.a.marksReady(marks.NSFW) && h.tt.HasText(zh.LibraryAllSourceNSFW()) })
+}

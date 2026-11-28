@@ -8255,6 +8255,18 @@ func (msgs Messages) LibraryNSFWMarkFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "libraryNSFWMarkFailed", map[string]any{"detail": detail})
 }
 
+// LibraryNSFWLoadFailed says "NSFW 标记载入失败：{detail}"
+// in the language the app shows.
+func LibraryNSFWLoadFailed(detail string) string {
+	return In(i18n.Locale()).LibraryNSFWLoadFailed(detail)
+}
+
+// LibraryNSFWLoadFailed says "NSFW 标记载入失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) LibraryNSFWLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "libraryNSFWLoadFailed", map[string]any{"detail": detail})
+}
+
 // LibraryNSFWNoUser says "未取得当前账号，无法使用分类和来源的 NSFW 标记"
 // in the language the app shows.
 func LibraryNSFWNoUser() string { return In(i18n.Locale()).LibraryNSFWNoUser() }

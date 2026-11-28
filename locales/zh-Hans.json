@@ -1414,6 +1414,7 @@
   "libraryNSFWCategory": "分类",
   "libraryNSFWKindMarkFailed": "无法修改{kind}的 NSFW 标记：{detail}",
   "libraryNSFWMarkFailed": "无法修改 NSFW 标记：{detail}",
+  "libraryNSFWLoadFailed": "NSFW 标记载入失败：{detail}",
   "libraryNSFWNoUser": "未取得当前账号，无法使用分类和来源的 NSFW 标记",
   "libraryNSFWRestored": "已恢复模糊 NSFW 内容",
   "libraryNSFWRevealed": "已临时显示 NSFW 内容，再按 Shift + H 或重启后恢复",

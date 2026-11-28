@@ -801,6 +801,7 @@
   "libraryNSFWCategory": "category",
   "libraryNSFWKindMarkFailed": "Could not update the NSFW mark for {kind}: {detail}",
   "libraryNSFWMarkFailed": "Could not update the NSFW mark: {detail}",
+  "libraryNSFWLoadFailed": "Could not load NSFW marks: {detail}",
   "libraryNSFWNoUser": "Could not identify the current account, so category and source NSFW marks are unavailable.",
   "libraryNSFWRestored": "NSFW covers are blurred again",
   "libraryNSFWRevealed": "NSFW content is shown temporarily. Press Shift + H again or restart to restore blur.",
