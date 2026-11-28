@@ -344,6 +344,10 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data(`{"categories":` + f.categoryListJSON() + `,` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
 	case "MangaDetail":
+		if f.failOps["MangaDetail"] {
+			fail("manga unavailable")
+			return
+		}
 		id := int(req.Variables["id"].(float64))
 		m := f.manga(id)
 		status := "ONGOING"

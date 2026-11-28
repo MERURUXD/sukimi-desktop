@@ -13,11 +13,11 @@ import (
 func snapHarness(t *testing.T, auth string) *harness {
 	t.Helper()
 	h := newHarness(t, auth, nil, "")
-	h.a.libSnap = newLibrarySnap(t.TempDir())
+	h.a.snaps = openSnaps(t.TempDir())
 	return h
 }
 
-func (h *harness) snapSaved() bool { return h.a.libSnap.load(h.url) != nil }
+func (h *harness) snapSaved() bool { return loadLibrarySnap(h.a.snaps, h.url) != nil }
 
 func unreadOf(h *harness, id int) int {
 	if m := h.a.mangaByID(id); m != nil {
@@ -109,7 +109,7 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 	var r api.LibraryResponse
 	r.Categories.Nodes = []api.LibraryCategoriesCategoryNodeListNodesCategoryType{}
 	r.Mangas.Nodes = []api.LibraryMangasMangaNodeListNodesMangaType{{}}
-	h.a.libSnap.save(h.a.libSnap.current(), h.url, &r)
+	h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.url, queryVersion(api.Library_Operation), &r)
 	if !h.snapSaved() {
 		t.Fatal("没能造出旧快照")
 	}
@@ -125,33 +125,22 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 	}
 }
 
-func TestLibrarySnapFileChecks(t *testing.T) {
-	s := newLibrarySnap(t.TempDir())
+// 缺分类或作品列表的快照（字段是后加的）不用。
+func TestLibrarySnapNeedsFullResponse(t *testing.T) {
+	s := openSnaps(t.TempDir())
 	var r api.LibraryResponse
-	r.Categories.Nodes = []api.LibraryCategoriesCategoryNodeListNodesCategoryType{}
 	r.Mangas.Nodes = []api.LibraryMangasMangaNodeListNodesMangaType{}
-	s.save(s.current(), "http://a.test", &r)
-	if s.load("http://a.test") == nil {
-		t.Fatal("同一台服务端读不到快照")
+	s.Save(s.Ticket(), librarySnapName, "http://a.test", queryVersion(api.Library_Operation), &r)
+	if loadLibrarySnap(s, "http://a.test") != nil {
+		t.Fatal("没有分类列表的快照被用了")
 	}
-	if s.load("http://b.test") != nil {
-		t.Fatal("另一台服务端读到了这台的快照")
+	r.Categories.Nodes = []api.LibraryCategoriesCategoryNodeListNodesCategoryType{}
+	s.Save(s.Ticket(), librarySnapName, "http://a.test", queryVersion(api.Library_Operation), &r)
+	if loadLibrarySnap(s, "http://a.test") == nil {
+		t.Fatal("完整的快照读不到")
 	}
-	// 删之前排队的存不能把删掉的写回去
-	epoch := s.current()
-	s.drop()
-	s.save(epoch, "http://a.test", &r)
-	if s.load("http://a.test") != nil {
-		t.Fatal("删掉以后又被之前排队的存写了回去")
-	}
-	if newLibrarySnap("") != nil {
+	if openSnaps("") != nil {
 		t.Fatal("没有目录时应不存快照")
-	}
-	var off *librarySnap
-	off.save(0, "http://a.test", &r)
-	off.drop()
-	if off.load("http://a.test") != nil {
-		t.Fatal("nil 快照读到了内容")
 	}
 }
 

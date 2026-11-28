@@ -131,21 +131,21 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 	if rd := a.readerDetail(); rd != a.detail {
 		ds = append(ds, rd)
 	}
+	open := false
 	for _, d := range ds {
 		if d == nil || d.m.id != u.manga {
 			continue
 		}
+		open = true
 		d.m.unread = u.n
-		for i := range d.chapters {
-			if c := &d.chapters[i]; slices.Contains(ids, c.id) {
-				at := c.lastReadAt
-				change(c)
-				// 读过这一话（不是仅标已读）时它成了「上次读到」，详情主按钮和「下一话」跟着走
-				if c.lastReadAt != at {
-					d.lastRead = c.id
-				}
-			}
+		applyChapterChange(d, ids, change)
+		// 阅读器开着时每翻几页就写一次进度，不逐次落盘，离开阅读器时再存
+		if a.readerDetail() != d {
+			a.persistDetail(d)
 		}
+	}
+	if !open {
+		a.patchDetailSnap(u.manga, ids, change)
 	}
 	if up := a.updates; up != nil {
 		for i := range up.rows {

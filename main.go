@@ -47,7 +47,7 @@ func main() {
 		a.offlineRoot = offlineRoot(cfg, demo)
 		if !demo {
 			a.cacheRoot = cacheRoot()
-			a.libSnap = newLibrarySnap(a.cacheRoot)
+			a.snaps = openSnaps(a.cacheRoot)
 		}
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()

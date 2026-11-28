@@ -280,6 +280,7 @@ func (a *app) loadLibrary() {
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, ""
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.saveLibrarySnap(r)
+			a.trimDetailSnaps()
 			a.startCoverWorkers()
 			a.loadLibraryMarks(wasStale)
 			if wasStale && a.marksReady(marks.Later) {
