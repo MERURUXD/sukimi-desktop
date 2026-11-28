@@ -42,8 +42,9 @@ func (a *app) progress() *progress.Syncer {
 				st := a.offStore()
 				switch {
 				case err == nil:
+					at := a.now.Unix()
 					a.saved(res.(unreadCount), []int{w.Chapter}, func(c *chapter) {
-						c.lastPage = w.Page
+						c.lastPage, c.lastReadAt = w.Page, at
 						c.read = c.read || w.Read
 					})
 					if w.Read {
@@ -136,8 +137,13 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 		}
 		d.m.unread = u.n
 		for i := range d.chapters {
-			if slices.Contains(ids, d.chapters[i].id) {
-				change(&d.chapters[i])
+			if c := &d.chapters[i]; slices.Contains(ids, c.id) {
+				at := c.lastReadAt
+				change(c)
+				// 读过这一话（不是仅标已读）时它成了「上次读到」，详情主按钮和「下一话」跟着走
+				if c.lastReadAt != at {
+					d.lastRead = c.id
+				}
 			}
 		}
 	}

@@ -314,3 +314,20 @@ func TestMarkChaptersIgnoresStaleIndex(t *testing.T) {
 	}()
 	h.a.markChapters(d, []int{0, 1}, true)
 }
+
+// 从章节列表跳着读一话再回到同一张详情页：主按钮要接着刚读的这一话，而不是服务端打开详情时记的那一话。
+func TestDetailFollowsChapterJustRead(t *testing.T) {
+	h := progressHarness(t, 6)
+	ch2 := apitest.ChapterID(6, 2)
+	h.read("第 2 话")
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("写第 2 页", func() bool { return h.hasSave(itoa(ch2) + ":1") })
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.a.detail != nil })
+	h.settle()
+	want := zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话")
+	h.until("主按钮接着第 2 话", func() bool { return h.tt.HasText(want) })
+	if h.tt.HasText(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话")) {
+		t.Error("主按钮还停在「开始阅读 · 第 1 话」")
+	}
+}

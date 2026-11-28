@@ -403,9 +403,10 @@ func (a *app) syncOffline() {
 		}
 		return func() {
 			var finished []int
+			at := a.now.Unix()
 			for _, d := range done {
 				a.saved(d.u, []int{d.w.Chapter}, func(c *chapter) {
-					c.lastPage = d.w.Page
+					c.lastPage, c.lastReadAt = d.w.Page, at
 					c.read = c.read || d.w.Read
 				})
 				if d.w.Read && !slices.Contains(finished, d.u.manga) {
