@@ -176,8 +176,11 @@ type app struct {
 	offlineRoot   string
 	off           *offlineState
 	offlineMoving bool
-	// coverRoot 为空时书库封面不落盘（测试与演示）
-	coverRoot string
+	// cacheRoot 为空时书库封面和书库快照都不落盘（测试与演示）；libSnap 为 nil 时不用快照
+	cacheRoot string
+	libSnap   *librarySnap
+	// libraryStale：书库显示的还是上次存下的快照，最新的还没取回，期间不改书库
+	libraryStale bool
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
@@ -225,6 +228,7 @@ func (a *app) resetSession() {
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices = false, false, "", nil
+	a.libraryStale = false
 	a.entry, a.motion = readerEntry{}, nil
 	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
 	a.syncAwake()
@@ -268,7 +272,8 @@ func (a *app) saveConfig() {
 	}
 }
 
-func (a *app) enterMain() {
+// resumed：带着已存的令牌恢复的会话，这时才先显示本机的书库快照；刚登录的可能换了账号，不用。
+func (a *app) enterMain(resumed bool) {
 	a.screen, a.section = screenMain, a.landing
 	if a.cfg.OfflineLocked {
 		a.cfg.OfflineLocked = false
@@ -278,6 +283,9 @@ func (a *app) enterMain() {
 	a.offlineExpire()
 	a.startAway()
 	a.loadLibrary()
+	if resumed {
+		a.showLibrarySnap()
+	}
 	a.subscribe()
 	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
 }

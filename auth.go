@@ -69,6 +69,7 @@ func (a *app) connect() {
 		}
 		if switched {
 			store.Clear()
+			a.libSnap.drop()
 		}
 		var s *api.Session
 		s = api.NewSession(addr, info.Auth, store, func() { a.post(func() { a.expired(s) }) })
@@ -85,7 +86,7 @@ func (a *app) connect() {
 			}
 			switch {
 			case err == nil:
-				a.enterMain()
+				a.enterMain(true)
 			case errors.Is(err, api.ErrNoToken):
 				a.screen = screenLogin
 			default:
@@ -129,7 +130,8 @@ func (a *app) login() {
 			a.busy = false
 			switch {
 			case err == nil:
-				a.enterMain()
+				a.libSnap.drop()
+				a.enterMain(false)
 			case errors.Is(err, api.ErrBadLogin):
 				a.authProblem = locales.Messages.AuthBadCredentials
 			case errors.Is(err, api.ErrUnsupportedAuth):
@@ -158,6 +160,7 @@ const noticeExpired = "login-expired"
 func (a *app) signOut() {
 	a.resetSession()
 	a.session.SignOut()
+	a.libSnap.drop()
 	a.screen = screenLogin
 	// 退出登录后连不上服务端也不给看本机存的，再登录上才放开（enterMain）
 	a.cfg.OfflineLocked = true

@@ -1461,6 +1461,7 @@
   "librarySameTitleTitle": "书库中已有同名漫画",
   "librarySave": "保存",
   "librarySaveProgressPending": "正在保存阅读进度，请稍后再试",
+  "libraryStillRefreshing": "书库尚未刷新完成，请稍后再试",
   "librarySaveTagsFailed": "保存标签失败：{detail}",
   "librarySearch": "搜索",
   "librarySearchPlaceholder": "搜索书库",
