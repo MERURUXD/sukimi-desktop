@@ -12333,6 +12333,18 @@ func (msgs Messages) ReaderWidthPercent(percent int) string {
 	return Catalog.Format(msgs.locale, "readerWidthPercent", map[string]any{"percent": percent})
 }
 
+// SettingsConfigSaveFailed says "设置无法保存到本机：{detail}"
+// in the language the app shows.
+func SettingsConfigSaveFailed(detail string) string {
+	return In(i18n.Locale()).SettingsConfigSaveFailed(detail)
+}
+
+// SettingsConfigSaveFailed says "设置无法保存到本机：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsConfigSaveFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsConfigSaveFailed", map[string]any{"detail": detail})
+}
+
 // SettingsAboutLicensesCloseAria says "关闭开源许可"
 // in the language the app shows.
 func SettingsAboutLicensesCloseAria() string {

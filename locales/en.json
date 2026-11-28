@@ -1194,6 +1194,7 @@
   "readerTwoPageSplitHint": "In two-page view, spreads already fill the screen and aren’t split.",
   "readerWarmth": "Warmth",
   "readerWidthPercent": "Width {percent}%",
+  "settingsConfigSaveFailed": "Couldn't save settings on this computer: {detail}",
   "settingsAboutLicensesCloseAria": "Close open-source licenses",
   "settingsAboutLicensesTitle": "Open-source licenses",
   "settingsAboutUpdateAvailable": "Version {version} is available. Download the installer from the release page.",

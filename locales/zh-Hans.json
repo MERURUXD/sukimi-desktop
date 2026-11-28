@@ -1807,6 +1807,7 @@
   "readerTwoPageSplitHint": "双页模式下跨页大图已独占一屏，不再拆分",
   "readerWarmth": "暖色",
   "readerWidthPercent": "宽度 {percent}%",
+  "settingsConfigSaveFailed": "设置无法保存到本机：{detail}",
   "settingsAboutLicensesCloseAria": "关闭开源许可",
   "settingsAboutLicensesTitle": "开源许可",
   "settingsAboutUpdateAvailable": "有新版本 {version}，到发布页下载安装包",
