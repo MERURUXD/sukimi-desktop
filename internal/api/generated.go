@@ -121,6 +121,11 @@ func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetThumbnai
 	return v.LibraryMangaFields.ThumbnailUrl
 }
 
+// GetThumbnailUrlLastFetched returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.ThumbnailUrlLastFetched, and is useful for accessing the field via an interface.
+func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetThumbnailUrlLastFetched() *string {
+	return v.LibraryMangaFields.ThumbnailUrlLastFetched
+}
+
 // GetAuthor returns AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType.Author, and is useful for accessing the field via an interface.
 func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) GetAuthor() *string {
 	return v.LibraryMangaFields.Author
@@ -203,6 +208,8 @@ type __premarshalAddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType stru
 
 	ThumbnailUrl *string `json:"thumbnailUrl"`
 
+	ThumbnailUrlLastFetched *string `json:"thumbnailUrlLastFetched"`
+
 	Author *string `json:"author"`
 
 	Artist *string `json:"artist"`
@@ -238,6 +245,7 @@ func (v *AddLibraryMangaUpdateMangaUpdateMangaPayloadMangaMangaType) __premarsha
 	retval.Id = v.LibraryMangaFields.Id
 	retval.Title = v.LibraryMangaFields.Title
 	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
+	retval.ThumbnailUrlLastFetched = v.LibraryMangaFields.ThumbnailUrlLastFetched
 	retval.Author = v.LibraryMangaFields.Author
 	retval.Artist = v.LibraryMangaFields.Artist
 	retval.Genre = v.LibraryMangaFields.Genre
@@ -1959,19 +1967,20 @@ func (v *LibraryChapterStatesResponse) GetChapters() LibraryChapterStatesChapter
 
 // LibraryMangaFields includes the GraphQL fields of MangaType requested by the fragment LibraryMangaFields.
 type LibraryMangaFields struct {
-	Id                    int                                                 `json:"id"`
-	Title                 string                                              `json:"title"`
-	ThumbnailUrl          *string                                             `json:"thumbnailUrl"`
-	Author                *string                                             `json:"author"`
-	Artist                *string                                             `json:"artist"`
-	Genre                 []string                                            `json:"genre"`
-	Categories            LibraryMangaFieldsCategoriesCategoryNodeList        `json:"categories"`
-	User                  LibraryMangaFieldsUserMangaUserType                 `json:"user"`
-	LatestFetchedChapter  *LibraryMangaFieldsLatestFetchedChapterChapterType  `json:"latestFetchedChapter"`
-	LatestUploadedChapter *LibraryMangaFieldsLatestUploadedChapterChapterType `json:"latestUploadedChapter"`
-	Status                MangaStatus                                         `json:"status"`
-	Source                *LibraryMangaFieldsSourceSourceType                 `json:"source"`
-	Chapters              LibraryMangaFieldsChaptersChapterNodeList           `json:"chapters"`
+	Id                      int                                                 `json:"id"`
+	Title                   string                                              `json:"title"`
+	ThumbnailUrl            *string                                             `json:"thumbnailUrl"`
+	ThumbnailUrlLastFetched *string                                             `json:"thumbnailUrlLastFetched"`
+	Author                  *string                                             `json:"author"`
+	Artist                  *string                                             `json:"artist"`
+	Genre                   []string                                            `json:"genre"`
+	Categories              LibraryMangaFieldsCategoriesCategoryNodeList        `json:"categories"`
+	User                    LibraryMangaFieldsUserMangaUserType                 `json:"user"`
+	LatestFetchedChapter    *LibraryMangaFieldsLatestFetchedChapterChapterType  `json:"latestFetchedChapter"`
+	LatestUploadedChapter   *LibraryMangaFieldsLatestUploadedChapterChapterType `json:"latestUploadedChapter"`
+	Status                  MangaStatus                                         `json:"status"`
+	Source                  *LibraryMangaFieldsSourceSourceType                 `json:"source"`
+	Chapters                LibraryMangaFieldsChaptersChapterNodeList           `json:"chapters"`
 }
 
 // GetId returns LibraryMangaFields.Id, and is useful for accessing the field via an interface.
@@ -1982,6 +1991,9 @@ func (v *LibraryMangaFields) GetTitle() string { return v.Title }
 
 // GetThumbnailUrl returns LibraryMangaFields.ThumbnailUrl, and is useful for accessing the field via an interface.
 func (v *LibraryMangaFields) GetThumbnailUrl() *string { return v.ThumbnailUrl }
+
+// GetThumbnailUrlLastFetched returns LibraryMangaFields.ThumbnailUrlLastFetched, and is useful for accessing the field via an interface.
+func (v *LibraryMangaFields) GetThumbnailUrlLastFetched() *string { return v.ThumbnailUrlLastFetched }
 
 // GetAuthor returns LibraryMangaFields.Author, and is useful for accessing the field via an interface.
 func (v *LibraryMangaFields) GetAuthor() *string { return v.Author }
@@ -2215,6 +2227,11 @@ func (v *LibraryMangasMangaNodeListNodesMangaType) GetThumbnailUrl() *string {
 	return v.LibraryMangaFields.ThumbnailUrl
 }
 
+// GetThumbnailUrlLastFetched returns LibraryMangasMangaNodeListNodesMangaType.ThumbnailUrlLastFetched, and is useful for accessing the field via an interface.
+func (v *LibraryMangasMangaNodeListNodesMangaType) GetThumbnailUrlLastFetched() *string {
+	return v.LibraryMangaFields.ThumbnailUrlLastFetched
+}
+
 // GetAuthor returns LibraryMangasMangaNodeListNodesMangaType.Author, and is useful for accessing the field via an interface.
 func (v *LibraryMangasMangaNodeListNodesMangaType) GetAuthor() *string {
 	return v.LibraryMangaFields.Author
@@ -2297,6 +2314,8 @@ type __premarshalLibraryMangasMangaNodeListNodesMangaType struct {
 
 	ThumbnailUrl *string `json:"thumbnailUrl"`
 
+	ThumbnailUrlLastFetched *string `json:"thumbnailUrlLastFetched"`
+
 	Author *string `json:"author"`
 
 	Artist *string `json:"artist"`
@@ -2332,6 +2351,7 @@ func (v *LibraryMangasMangaNodeListNodesMangaType) __premarshalJSON() (*__premar
 	retval.Id = v.LibraryMangaFields.Id
 	retval.Title = v.LibraryMangaFields.Title
 	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
+	retval.ThumbnailUrlLastFetched = v.LibraryMangaFields.ThumbnailUrlLastFetched
 	retval.Author = v.LibraryMangaFields.Author
 	retval.Artist = v.LibraryMangaFields.Artist
 	retval.Genre = v.LibraryMangaFields.Genre
@@ -2861,6 +2881,11 @@ func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetThumbnailUrl() *string
 	return v.LibraryMangaFields.ThumbnailUrl
 }
 
+// GetThumbnailUrlLastFetched returns MangasByIdsMangasMangaNodeListNodesMangaType.ThumbnailUrlLastFetched, and is useful for accessing the field via an interface.
+func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetThumbnailUrlLastFetched() *string {
+	return v.LibraryMangaFields.ThumbnailUrlLastFetched
+}
+
 // GetAuthor returns MangasByIdsMangasMangaNodeListNodesMangaType.Author, and is useful for accessing the field via an interface.
 func (v *MangasByIdsMangasMangaNodeListNodesMangaType) GetAuthor() *string {
 	return v.LibraryMangaFields.Author
@@ -2943,6 +2968,8 @@ type __premarshalMangasByIdsMangasMangaNodeListNodesMangaType struct {
 
 	ThumbnailUrl *string `json:"thumbnailUrl"`
 
+	ThumbnailUrlLastFetched *string `json:"thumbnailUrlLastFetched"`
+
 	Author *string `json:"author"`
 
 	Artist *string `json:"artist"`
@@ -2978,6 +3005,7 @@ func (v *MangasByIdsMangasMangaNodeListNodesMangaType) __premarshalJSON() (*__pr
 	retval.Id = v.LibraryMangaFields.Id
 	retval.Title = v.LibraryMangaFields.Title
 	retval.ThumbnailUrl = v.LibraryMangaFields.ThumbnailUrl
+	retval.ThumbnailUrlLastFetched = v.LibraryMangaFields.ThumbnailUrlLastFetched
 	retval.Author = v.LibraryMangaFields.Author
 	retval.Artist = v.LibraryMangaFields.Artist
 	retval.Genre = v.LibraryMangaFields.Genre
@@ -15384,6 +15412,7 @@ fragment LibraryMangaFields on MangaType {
 	id
 	title
 	thumbnailUrl
+	thumbnailUrlLastFetched
 	author
 	artist
 	genre
@@ -16723,6 +16752,7 @@ fragment LibraryMangaFields on MangaType {
 	id
 	title
 	thumbnailUrl
+	thumbnailUrlLastFetched
 	author
 	artist
 	genre
@@ -17065,6 +17095,7 @@ fragment LibraryMangaFields on MangaType {
 	id
 	title
 	thumbnailUrl
+	thumbnailUrlLastFetched
 	author
 	artist
 	genre

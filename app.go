@@ -176,6 +176,8 @@ type app struct {
 	offlineRoot   string
 	off           *offlineState
 	offlineMoving bool
+	// coverRoot 为空时书库封面不落盘（测试与演示）
+	coverRoot string
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {

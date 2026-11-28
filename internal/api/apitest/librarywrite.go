@@ -195,11 +195,11 @@ func (f *Server) libraryMangaJSON(id int) string {
 		}
 		lastRead = fmt.Sprintf(`{"name":%q,"meta":[%s],"user":{"lastReadAt":"%d"}}`, last.Name, meta, m.LastReadAt)
 	}
-	return fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","author":%q,"artist":null,"genre":%s,`+
+	return fmt.Sprintf(`{"id":%d,"title":%q,"thumbnailUrl":"/api/v1/manga/%d/thumbnail","thumbnailUrlLastFetched":"%d","author":%q,"artist":null,"genre":%s,`+
 		`"categories":{"nodes":[%s]},"user":{"inLibrary":%t,"inLibraryAt":"%d","unreadCount":%d,"downloadCount":%d,"lastReadChapter":%s,"latestReadChapter":%s},`+
 		`"latestFetchedChapter":{"fetchedAt":"%d"},"latestUploadedChapter":{"uploadDate":"%d"},`+
 		`"status":%q,"source":{"id":"%d","displayName":%q},"chapters":{"totalCount":%d}}`,
-		id, m.Title, id, m.Author, genreJSON(m), f.categoryJSON(id), f.inLibrary(id), f.inLibraryAt(id), m.Unread, f.downloadCount(id), lastRead, latestRead,
+		id, m.Title, id, m.ThumbStamp, m.Author, genreJSON(m), f.categoryJSON(id), f.inLibrary(id), f.inLibraryAt(id), m.Unread, f.downloadCount(id), lastRead, latestRead,
 		m.FetchedAt, m.FetchedAt*1000-5000, m.Status, m.Source, sourceName(m.Source), len(chapters))
 }
 

@@ -2,7 +2,9 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"fmt"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/coverdisk"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -39,6 +42,9 @@ type manga struct {
 
 	image     *ui.Bitmap
 	requested bool
+	// coverDisk 只对书库作品为真：封面按 coverStamp（服务端的 thumbnailUrlLastFetched）存到本机
+	coverDisk  bool
+	coverStamp string
 	// tinted 为 false 表示未取到主色
 	hue, sat float32
 	tinted   bool
@@ -355,6 +361,7 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 	if n.ThumbnailUrl != nil {
 		m.path = *n.ThumbnailUrl
 	}
+	m.coverDisk, m.coverStamp = true, deref(n.ThumbnailUrlLastFetched)
 	m.author = strings.Join(slices.DeleteFunc([]string{deref(n.Author), deref(n.Artist)}, func(s string) bool { return s == "" }), " / ")
 	m.search = strings.ToLower(m.title + "\n" + m.author)
 	m.genre = n.Genre
@@ -381,6 +388,7 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 
 // keepCovers 让重新载入的作品沿用已经下好的封面。还在下载的不沿用：
 // 下载完会填到旧的那份上，新的标成已请求就再也等不到了。
+// 书库作品的封面版本号变了说明服务端换过封面，不沿用；浏览、历史里来的那份没有版本号，是本次会话现取的，照样沿用。
 func keepCovers(old, fresh []*manga) {
 	byID := make(map[int]*manga, len(old))
 	for _, m := range old {
@@ -389,7 +397,7 @@ func keepCovers(old, fresh []*manga) {
 		}
 	}
 	for _, m := range fresh {
-		if o := byID[m.id]; o != nil && o.path == m.path {
+		if o := byID[m.id]; o != nil && o.path == m.path && (!o.coverDisk || o.coverStamp == m.coverStamp) {
 			m.image, m.requested = o.image, true
 			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
 			m.palette = o.palette
@@ -405,10 +413,15 @@ func deref(s *string) string {
 }
 
 type coverJob struct {
-	m    *manga
-	path string
-	maxW int
+	m     *manga
+	path  string
+	stamp string
+	disk  bool
+	maxW  int
 }
+
+// 本机封面缓存的总量上限（所有服务端合计），每次连上服务端时在后台清一次。
+const coverDiskLimit = 512 << 20
 
 // 会话内复用已有 worker，换会话时由 resetSession 通过 ctx 取消停止。
 func (a *app) startCoverWorkers() {
@@ -416,6 +429,10 @@ func (a *app) startCoverWorkers() {
 		return
 	}
 	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	disk := coverdisk.Open(a.coverRoot, a.server)
+	if root := a.coverRoot; root != "" {
+		go coverdisk.Trim(root, coverDiskLimit)
+	}
 	jobs := make(chan coverJob, coverQueue)
 	a.coverJobs = jobs
 	for range coverWorkers {
@@ -427,16 +444,12 @@ func (a *app) startCoverWorkers() {
 				case <-ctx.Done():
 					return
 				}
-				data, err := s.Fetch(ctx, j.path)
-				if err != nil {
-					continue
-				}
-				bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
+				bmp, size, hue, sat, tinted, pal, err := loadCover(ctx, s, disk, j)
 				if err != nil {
 					continue
 				}
 				a.post(func() {
-					if gen == a.gen && j.m.path == j.path {
+					if gen == a.gen && j.m.path == j.path && j.m.coverStamp == j.stamp {
 						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
 						j.m.palette = pal
 						a.replaceCover(j.m, bmp, size)
@@ -447,6 +460,30 @@ func (a *app) startCoverWorkers() {
 	}
 }
 
+// loadCover 先读本机缓存，没有或解不开再向服务端取；磁盘出错不影响从服务端取。
+func loadCover(ctx context.Context, s *api.Session, disk *coverdisk.Cache, j coverJob) (*ui.Bitmap, int, float32, float32, bool, flowPalette, error) {
+	if j.disk {
+		if data, ok := disk.Get(j.path, j.stamp); ok {
+			bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
+			if err == nil {
+				return bmp, size, hue, sat, tinted, pal, nil
+			}
+			disk.Drop(j.path, j.stamp)
+		}
+	}
+	data, err := s.Fetch(ctx, j.path)
+	if err != nil {
+		return nil, 0, 0, 0, false, flowPalette{}, err
+	}
+	bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
+	if err == nil && j.disk {
+		if err := disk.Put(j.path, j.stamp, data); err != nil {
+			log.Printf("封面存不到本机：%v", err)
+		}
+	}
+	return bmp, size, hue, sat, tinted, pal, err
+}
+
 func (a *app) wantCover(m *manga) {
 	if u := a.covers[m.image]; u != nil {
 		u.seen = a.now
@@ -455,7 +492,7 @@ func (a *app) wantCover(m *manga) {
 		return
 	}
 	select {
-	case a.coverJobs <- coverJob{m, m.path, a.thumbPx()}:
+	case a.coverJobs <- coverJob{m: m, path: m.path, stamp: m.coverStamp, disk: m.coverDisk, maxW: a.thumbPx()}:
 		m.requested = true
 	default:
 	}
