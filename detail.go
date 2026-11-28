@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,11 +29,13 @@ type chapter struct {
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
 type detail struct {
-	m           *manga
-	readerMeta  map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
-	loading     bool              // 还没有内容：快照和最新的都没到
-	refreshing  bool
-	refetch     bool // 最新的到时阅读器正开着这部，没换上，关掉阅读器后再取
+	m          *manga
+	readerMeta map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
+	loading    bool              // 还没有内容：快照和最新的都没到
+	refreshing bool
+	refetch    bool // 最新的到时阅读器正开着这部，章节列表没换，关掉阅读器后再取
+	// fresh：章节的书签、元数据是这次从服务端取到的。来自快照时为假，页书签要按服务端现有的列表改，到了才放开
+	fresh       bool
 	err         string
 	author      string
 	status      api.MangaStatus
@@ -178,6 +181,7 @@ func (a *app) openDetail(m *manga) *detail {
 }
 
 func (d *detail) fill(r *api.MangaDetailResponse) {
+	d.fresh = true
 	mg := r.Manga
 	d.realURL = deref(mg.RealUrl)
 	var names []string
@@ -254,6 +258,10 @@ func (d *detail) backLabel(m locales.Messages) string {
 		}
 	}
 	return m.DetailBackToLibrary()
+}
+
+func (d *detail) indexOf(id int) int {
+	return slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == id })
 }
 
 func (d *detail) upTo(i int) []int {
@@ -718,12 +726,20 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 		r.OnClick(func() { a.openChapter(d, i, entryKey(entryChapter, ch.id)) })
 		a.entryAt(entryKey(entryChapter, ch.id), r, rowR)
 		menuOn := a.rowMenu(r, "chapter"+strconv.Itoa(ch.id), m.CommonItemActions(ch.name), func() []menuItem {
-			items := []menuItem{{label: m.DetailMarkRead(), do: func() { a.markChapters(d, []int{i}, true) }}}
+			// 菜单开着时章节列表可能从快照换成最新的，下标会变：点下去时再按章节 id 找
+			at := func(do func(i int)) func() {
+				return func() {
+					if i := d.indexOf(ch.id); i >= 0 {
+						do(i)
+					}
+				}
+			}
+			items := []menuItem{{label: m.DetailMarkRead(), do: at(func(i int) { a.markChapters(d, []int{i}, true) })}}
 			if ch.read {
-				items[0] = menuItem{label: m.DetailMarkUnread(), do: func() { a.markChapters(d, []int{i}, false) }}
+				items[0] = menuItem{label: m.DetailMarkUnread(), do: at(func(i int) { a.markChapters(d, []int{i}, false) })}
 			}
 			if i > 0 {
-				items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: func() { a.markChapters(d, d.upTo(i), true) }})
+				items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: at(func(i int) { a.markChapters(d, d.upTo(i), true) })})
 			}
 			label := m.DetailAddChapterBookmark()
 			if ch.bookmarked {
@@ -732,7 +748,7 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			if a.bookmarksPending(d, []int{i}) {
 				items = append(items, menuItem{label: m.DetailSavingChapterBookmark()})
 			} else {
-				items = append(items, menuItem{label: label, do: func() { a.setBookmarks(d, []int{i}, !ch.bookmarked) }})
+				items = append(items, menuItem{label: label, do: at(func(i int) { a.setBookmarks(d, []int{i}, !ch.bookmarked) })})
 			}
 			switch {
 			case a.off == nil:
@@ -741,7 +757,7 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			case a.offlineHas(ch.id):
 				items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), do: func() { a.deleteOffline([]int{ch.id}) }})
 			default:
-				items = append(items, menuItem{label: m.DetailSaveLocally(), do: func() { a.saveOffline(d, []int{i}) }})
+				items = append(items, menuItem{label: m.DetailSaveLocally(), do: at(func(i int) { a.saveOffline(d, []int{i}) })})
 			}
 			return items
 		})

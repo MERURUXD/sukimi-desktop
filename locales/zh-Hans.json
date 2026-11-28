@@ -828,6 +828,7 @@
   "detailBookmarkPageSaveFailed": "本页书签保存失败：{detail}，请重试",
   "detailBookmarkRetryAccount": "重试读取书签账号",
   "detailBookmarkSavingPage": "正在保存本页书签…",
+  "detailBookmarkSyncing": "页书签尚未同步，请稍后再试",
   "detailCategoryWithStatus": "漫画 · {status}",
   "detailChangeCategories": "改分类…",
   "detailChapterBookmarked": "章节书签",

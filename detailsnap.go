@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"maps"
 	"slices"
 	"strconv"
 
@@ -55,21 +56,58 @@ func detailSnapVersion() string {
 }
 
 func snapOfDetail(d *detail) detailSnap {
+	// 交给后台存，map 和切片都复制一份：界面线程之后还会改详情里的（如页书签写回来）
 	s := detailSnap{
 		RealURL: d.realURL, Author: d.author, Status: d.status, Source: d.source, SourceID: d.sourceID,
-		Desc: d.desc, Genres: d.genres, LastRead: d.lastRead, Chapters: make([]chapterSnap, len(d.chapters)),
+		Desc: d.desc, Genres: slices.Clone(d.genres), LastRead: d.lastRead, Chapters: make([]chapterSnap, len(d.chapters)),
 	}
 	for i, c := range d.chapters {
 		s.Chapters[i] = chapterSnap{
 			ID: c.id, Order: c.order, Name: c.name, Scanlator: c.scanlator, Uploaded: c.uploaded, Pages: c.pages,
 			LastPage: c.lastPage, Read: c.read, Downloaded: c.downloaded, Bookmarked: c.bookmarked,
-			Meta: c.meta, LastReadAt: c.lastReadAt,
+			Meta: maps.Clone(c.meta), LastReadAt: c.lastReadAt,
 		}
 	}
 	return s
 }
 
+// patchDetailSnap 把写成的进度补进没打开的那部作品的快照：从更新、历史直接读完离开阅读器后，
+// 最后一次进度写回来时详情已经不在了。
+func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
+	if a.snaps == nil || a.mangaByID(manga) == nil {
+		return
+	}
+	var s detailSnap
+	a.snaps.Update(a.snaps.Ticket(), detailSnapName(manga), a.server, detailSnapVersion(), &s, func() bool {
+		d := &detail{}
+		s.fill(d)
+		touched := applyChapterChange(d, ids, change)
+		if touched {
+			s = snapOfDetail(d)
+		}
+		return touched
+	})
+}
+
+// applyChapterChange 把一次写成的进度改到详情的章节上，返回有没有改到。
+func applyChapterChange(d *detail, ids []int, change func(*chapter)) bool {
+	touched := false
+	for i := range d.chapters {
+		if c := &d.chapters[i]; slices.Contains(ids, c.id) {
+			at := c.lastReadAt
+			change(c)
+			// 读过这一话（不是仅标已读）时它成了「上次读到」，详情主按钮和「下一话」跟着走
+			if c.lastReadAt != at {
+				d.lastRead = c.id
+			}
+			touched = true
+		}
+	}
+	return touched
+}
+
 func (s detailSnap) fill(d *detail) {
+	d.fresh = false
 	d.realURL, d.author, d.status, d.source, d.sourceID = s.RealURL, s.Author, s.Status, s.Source, s.SourceID
 	d.desc, d.genres, d.lastRead = s.Desc, s.Genres, s.LastRead
 	d.chapters = make([]chapter, len(s.Chapters))
@@ -127,7 +165,7 @@ func (a *app) trimDetailSnaps() {
 		ids[strconv.Itoa(m.id)] = true
 	}
 	snaps := a.snaps
-	go snaps.Trim(detailSnapDir, detailSnapLimit, func(name string) bool { return ids[name] })
+	snaps.Go(func() { snaps.Trim(detailSnapDir, detailSnapLimit, func(name string) bool { return ids[name] }) })
 }
 
 // showDetailSnap 在后台读快照；最新的详情先到了就不用。
@@ -186,6 +224,7 @@ func (a *app) refreshDetail(d *detail) {
 				return
 			}
 			if a.readerDetail() == d {
+				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)
 				d.refetch = true
 				return
 			}
@@ -194,6 +233,47 @@ func (a *app) refreshDetail(d *detail) {
 				return
 			}
 			a.applyDetail(d, r, bookmarkRevision, downloadRevision)
+		}
+	})
+}
+
+// mergeFreshChapters 在阅读器开着、不能换章节列表时，按章节 id 把最新的书签、页书签和下载状态合进来，
+// 页书签从此按服务端现有的改。进度不合：阅读器里一直在写，取回来的多半比本机旧。
+func (a *app) mergeFreshChapters(d *detail, r *api.MangaDetailResponse, bookmarkRevision, downloadRevision uint64) {
+	fresh := &detail{}
+	fresh.fill(r)
+	for i := range d.chapters {
+		c := &d.chapters[i]
+		if k := fresh.indexOf(c.id); k >= 0 {
+			f := fresh.chapters[k]
+			c.meta, c.bookmarked, c.downloaded = f.meta, f.bookmarked, f.downloaded
+		}
+	}
+	a.restoreBookmarks(d, bookmarkRevision)
+	a.restoreDetailDownloads(d, downloadRevision)
+	d.fresh = true
+}
+
+// freshenReaderDetail 在按快照直接进阅读器（readChapterByID）后取最新的详情：阅读器已开就按章节 id 合进来，
+// 还在取页就整份换上（取页回来按章节 id 找那一话）。
+func (a *app) freshenReaderDetail(d *detail, request int) {
+	bookmarkRevision := a.bookmarkSnapshot()
+	downloadRevision := a.downloadSnapshot()
+	s, ctx := a.session, a.sessionCtx
+	a.later(func() func() {
+		r, err := api.MangaDetail(ctx, s, d.m.id)
+		if err != nil {
+			return nil
+		}
+		return func() {
+			switch {
+			case a.readerDetail() == d:
+				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)
+			case a.reader == nil && request == a.readerRequest:
+				d.fill(r)
+				a.restoreBookmarks(d, bookmarkRevision)
+				a.restoreDetailDownloads(d, downloadRevision)
+			}
 		}
 	})
 }

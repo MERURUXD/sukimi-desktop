@@ -67,6 +67,22 @@ func TestDropDiscardsQueuedWrites(t *testing.T) {
 	}
 }
 
+func TestGoRunsInOrder(t *testing.T) {
+	s := Open(t.TempDir())
+	done := make(chan struct{})
+	var got []int
+	for i := range 50 {
+		s.Go(func() { got = append(got, i) })
+	}
+	s.Go(func() { close(done) })
+	<-done
+	for i, v := range got {
+		if v != i {
+			t.Fatalf("第 %d 件做的是 %d", i, v)
+		}
+	}
+}
+
 func TestNilStore(t *testing.T) {
 	if Open("") != nil {
 		t.Fatal("没有目录时应不落盘")

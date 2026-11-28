@@ -215,6 +215,7 @@
   "detailBookmarkPageSaveFailed": "Could not save this page bookmark: {detail}. Try again.",
   "detailBookmarkRetryAccount": "Retry bookmark account",
   "detailBookmarkSavingPage": "Saving page bookmark…",
+  "detailBookmarkSyncing": "Page bookmarks are still syncing. Try again in a moment.",
   "detailCategoryWithStatus": "Manga · {status}",
   "detailChangeCategories": "Change categories…",
   "detailChapterBookmarked": "Chapter bookmarked",

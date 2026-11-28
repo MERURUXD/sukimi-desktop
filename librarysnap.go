@@ -40,17 +40,17 @@ func loadLibrarySnap(snaps *localsnap.Store, server string) *api.LibraryResponse
 	return &r
 }
 
-// saveSnap 在界面线程上领票，后台落盘。
+// saveSnap 在界面线程上领票，排进后台队列落盘。v 交出去以后界面线程不能再改它（含里面的 map 和切片）。
 func (a *app) saveSnap(name, version string, v any) {
 	if a.snaps == nil {
 		return
 	}
 	snaps, t, server := a.snaps, a.snaps.Ticket(), a.server
-	go func() {
+	snaps.Go(func() {
 		if err := snaps.Save(t, name, server, version, v); err != nil {
 			log.Printf("本机快照 %s 存不了：%v", name, err)
 		}
-	}()
+	})
 }
 
 // dropSnaps 在登录、退出登录、换服务端时删掉所有本机快照，不会把上一个账号的数据显示给下一个人。

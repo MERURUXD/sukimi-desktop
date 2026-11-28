@@ -2221,6 +2221,16 @@ func (msgs Messages) DetailBookmarkSavingPage() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkSavingPage", nil)
 }
 
+// DetailBookmarkSyncing says "页书签尚未同步，请稍后再试"
+// in the language the app shows.
+func DetailBookmarkSyncing() string { return In(i18n.Locale()).DetailBookmarkSyncing() }
+
+// DetailBookmarkSyncing says "页书签尚未同步，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) DetailBookmarkSyncing() string {
+	return Catalog.Format(msgs.locale, "detailBookmarkSyncing", nil)
+}
+
 // DetailCategoryWithStatus says "漫画 · {status}"
 // in the language the app shows.
 func DetailCategoryWithStatus(status string) string {

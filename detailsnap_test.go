@@ -118,6 +118,57 @@ func TestDetailSnapOnlyLibraryAndDroppedOnSignOut(t *testing.T) {
 	}
 }
 
+// 按快照进阅读器时页书签还是旧的：最新的到之前不让改（整份覆盖会删掉别处加的），到了按章节 id 合进来再改。
+func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	id := apitest.ChapterID(1, 3)
+	other := h.fake.ChapterState(id)
+	other.PageBookmarks = map[string]string{pageBookmarkKey(apitest.UserID): "4"}
+	h.fake.SetChapter(id, other) // 别处在快照之后加的
+	release := h.fake.Hold("MangaDetail")
+	defer release()
+	h.a.readChapterByID(m, id, entryUpdate, func() {})
+	h.until("按快照进阅读器", func() bool { return h.a.reader != nil && h.a.reader.d.user != nil })
+	r := h.a.reader
+	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
+		t.Fatalf("按快照里的旧页书签写了：%q", r.bookmarkError)
+	}
+	release()
+	h.until("最新的合进来", func() bool { return r.d.fresh })
+	if len(r.d.chapters) != 3 {
+		t.Fatal("阅读器开着时换了章节列表")
+	}
+	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	h.until("页书签写好", func() bool {
+		return h.fake.ChapterState(id).PageBookmarks[pageBookmarkKey(apitest.UserID)] == "0,4"
+	})
+}
+
+// 详情没打开时写成的进度（从更新、历史读完离开后最后一次写回来）补进快照。
+func TestProgressPatchesClosedDetailSnap(t *testing.T) {
+	h, _ := detailSnapHarness(t)
+	h.a.markChapterIDs([]int{apitest.ChapterID(1, 2)}, true, func(error) {})
+	h.until("补进快照", func() bool {
+		s, ok := loadDetailSnap(h.a.snaps, h.url, 1)
+		return ok && s.Chapters[1].Read
+	})
+	if s, _ := loadDetailSnap(h.a.snaps, h.url, 1); len(s.Chapters) != 3 || !s.Chapters[2].Read {
+		t.Fatal("补的时候丢了快照里原有的进度")
+	}
+}
+
+// 交给后台存的快照不和详情共用 map：之后详情里改页书签不影响正在存的那份。
+func TestDetailSnapDoesNotShareMaps(t *testing.T) {
+	d := &detail{chapters: []chapter{{id: 1, meta: map[string]string{"k": "1"}}}, genres: []string{"甲"}}
+	s := snapOfDetail(d)
+	d.chapters[0].meta["k"] = "2"
+	d.genres[0] = "乙"
+	if s.Chapters[0].Meta["k"] != "1" || s.Genres[0] != "甲" {
+		t.Fatal("快照和详情共用了 map 或切片")
+	}
+}
+
 // 从更新、历史进阅读器：快照里有这一话就不等服务端。
 func TestReadChapterByIDUsesSnap(t *testing.T) {
 	h, m := detailSnapHarness(t)

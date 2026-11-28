@@ -300,7 +300,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 	snaps, server, cached := a.snaps, a.server, a.inLibrary(m)
 	a.later(func() func() {
 		// 存过这部的详情、里面也有这一话（没有就是之后才更新的），就按它直接开，不等服务端：
-		// 阅读器只用章节列表翻话，进度按章节写
+		// 阅读器只用章节列表翻话，进度按章节写；最新的随后取来补上书签
 		if !cached {
 			snaps = nil
 		}
@@ -314,7 +314,8 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 				snap.fill(d)
 				a.restoreBookmarks(d, 0)
 				a.restoreDetailDownloads(d, 0)
-				a.openChapter(d, slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == chapterID }), from)
+				a.openChapter(d, d.indexOf(chapterID), from)
+				a.freshenReaderDetail(d, a.readerRequest)
 			}
 		}
 		r, err := api.MangaDetail(ctx, s, m.id)

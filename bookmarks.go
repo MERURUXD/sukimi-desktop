@@ -220,6 +220,11 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 		a.bookmarkNotice(d, a.messages().DetailBookmarkAccountUnavailable())
 		return
 	}
+	// 页书签整份覆盖写回：按快照里的旧列表改会删掉别处后来加的
+	if !d.fresh {
+		a.bookmarkNotice(d, a.messages().DetailBookmarkSyncing())
+		return
+	}
 	a.bookmarkSnapshot()
 	target := pageBookmarkTarget{d.chapters[ch].id, pageBookmarkKey(*d.user)}
 	state := a.bookmarks.pages[target]

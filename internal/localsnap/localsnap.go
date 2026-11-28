@@ -3,8 +3,8 @@
 // 所有快照放在同一个目录里，每份记着服务端地址和数据格式版本，对不上就当没有。
 // 登录、退出登录、换服务端时整个目录一起删（Drop），哪一种快照都不会漏删，不会把上一个账号的数据显示给下一个人。
 //
-// 存在后台进行，次序靠界面线程上领的 Ticket 定：Drop 之前领的存一律作罢，不会把刚删掉的写回去；
-// 同一份快照晚领的存过以后，早领的再到也不覆盖。
+// 存在后台队列（Go）里逐件进行；另外靠界面线程上领的 Ticket 定次序：Drop 之前领的存一律作罢，
+// 不会把刚删掉的写回去；同一份快照晚领的存过以后（如退出前不经队列的同步存），早领的再到也不覆盖。
 package localsnap
 
 import (
@@ -37,6 +37,40 @@ type Store struct {
 	epoch   int
 	seq     uint64
 	written map[string]uint64 // 每份快照最后落盘的那次存领到的序号
+
+	qmu     sync.Mutex
+	queue   []func()
+	running bool
+}
+
+// Go 把一件落盘的事排进后台队列，按调用先后逐件做：先排的存一定先落盘，
+// 「读出来改一处再存回」也不会读到还没写下去的旧文件。
+func (s *Store) Go(fn func()) {
+	if s == nil {
+		return
+	}
+	s.qmu.Lock()
+	s.queue = append(s.queue, fn)
+	if s.running {
+		s.qmu.Unlock()
+		return
+	}
+	s.running = true
+	s.qmu.Unlock()
+	go func() {
+		for {
+			s.qmu.Lock()
+			if len(s.queue) == 0 {
+				s.running = false
+				s.qmu.Unlock()
+				return
+			}
+			fn := s.queue[0]
+			s.queue = s.queue[1:]
+			s.qmu.Unlock()
+			fn()
+		}
+	}()
 }
 
 // Ticket 在界面线程上领，交给后台的 Save / Remove。
@@ -73,11 +107,30 @@ func (s *Store) Ticket() Ticket {
 // name 是相对路径（可带一层目录，如 "detail/12"），不带扩展名。
 func (s *Store) path(name string) string { return filepath.Join(s.root, filepath.FromSlash(name)+ext) }
 
-// Load 只认服务端和版本都对得上的；读到后把修改时间刷成现在，Trim 据此判断最近用过。
+// Load 排在队列里读，排在它前面的存都落盘了才读，会等，不要在界面线程和 Go 的任务里调用。
+// 只认服务端和版本都对得上的；读到后把修改时间刷成现在，Trim 据此判断最近用过。
 func (s *Store) Load(name, server, version string, v any) bool {
 	if s == nil {
 		return false
 	}
+	done := make(chan bool, 1)
+	s.Go(func() { done <- s.load(name, server, version, v) })
+	return <-done
+}
+
+// Update 在队列里读出一份快照交给 change 改，change 返回真就按 t 存回去；读不到不调用 change。
+func (s *Store) Update(t Ticket, name, server, version string, v any, change func() bool) {
+	if s == nil {
+		return
+	}
+	s.Go(func() {
+		if s.load(name, server, version, v) && change() {
+			s.Save(t, name, server, version, v)
+		}
+	})
+}
+
+func (s *Store) load(name, server, version string, v any) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.path(name)
