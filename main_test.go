@@ -953,3 +953,17 @@ func TestRetypeAfterWrongPassword(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 }
+
+// 在登录页填了用户名和密码却没提交就换服务端：表单要清空，旧凭据不能带到新服务端的登录里。
+func TestChangeServerClearsLoginForm(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.typeInto(zh.AuthUsername(), apitest.Username)
+	h.typeInto(zh.AuthPassword(), "只属于旧服务端的密码")
+	h.click(zh.AuthChangeServer())
+	h.until("连接页", func() bool { return h.a.screen == screenConnect })
+	if h.a.username != "" || h.a.password != "" {
+		t.Fatalf("换服务端后登录表单还留着：用户名 %q，密码非空 %v", h.a.username, h.a.password != "")
+	}
+}
