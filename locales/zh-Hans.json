@@ -1679,6 +1679,7 @@
   "offlineStoreIndexDecodeFailed": "无法读取离线清单：{detail}",
   "offlineStoreMangaNotListed": "清单中没有此作品",
   "offlineStoreMoveIntoSelf": "不能移动到离线目录自身之中",
+  "offlineStoreMoveTargetBlocked": "目标文件夹中已有名为 offline 的文件",
   "offlineStoreMoveTargetOccupied": "目标文件夹中已有离线内容",
   "offlineStoreNoLocation": "没有离线保存位置",
   "offlineWorkLabel": "{title}，{count, plural, other {本机 # 话}}",
