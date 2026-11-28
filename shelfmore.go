@@ -265,10 +265,15 @@ func (a *app) filterPanel(c *ui.Context) {
 			}
 		})
 	})
-	// 本机已持有全量书库，直接计数而不排序以保持帧率
-	q, def, n := strings.ToLower(strings.TrimSpace(a.shelf.query)), a.defaultCategory(), 0
-	for _, m := range a.mangas {
-		if m.inCategory(a.shelf.category, def) && (q == "" || strings.Contains(m.search, q)) && d.pass(m) && d.passNSFW(a.libNSFW(m)) {
+	// 与 refreshShelf 同一取数与筛选，只计数不排序以保持帧率
+	draft := a.shelf
+	draft.filter = *d
+	match, nsfw, n := draft.matcher(a.defaultCategory()), a.libNSFW, 0
+	if a.shelf.category == laterCategory {
+		nsfw = a.isNSFW // 稍后再看含书库外作品，不能只按书库对象判断
+	}
+	for _, m := range a.shelfPool() {
+		if match(m) && d.passNSFW(nsfw(m)) {
 			n++
 		}
 	}

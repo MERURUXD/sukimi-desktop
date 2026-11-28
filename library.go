@@ -127,19 +127,37 @@ func (m *manga) inCategory(id, defaultID int) bool {
 
 func (s shelf) apply(all []*manga, defaultID int) []*manga { return s.applyBy(all, defaultID, nil) }
 
-// added 非空时覆盖「加入时间」排序键；稍后再看/特别关心由调用方预筛选，此处跳过分类过滤。
-func (s shelf) applyBy(all []*manga, defaultID int, added func(*manga) int64) []*manga {
+// matcher 判断作品是否通过分类、搜索词与筛选（NSFW 三态除外）；稍后再看/特别关心由调用方预筛选，此处跳过分类过滤。
+func (s shelf) matcher(defaultID int) func(*manga) bool {
 	q := strings.ToLower(strings.TrimSpace(s.query))
 	category := s.category
 	if category == laterCategory || category == favoriteCategory {
 		category = allCategories
 	}
+	return func(m *manga) bool {
+		return m.inCategory(category, defaultID) && (q == "" || strings.Contains(m.search, q)) && s.filter.pass(m)
+	}
+}
+
+// shelfPool 是当前标签页的候选作品：稍后再看与特别关心各取自己的名单（稍后再看含书库外作品）。
+func (a *app) shelfPool() []*manga {
+	switch a.shelf.category {
+	case laterCategory:
+		return a.laterItems()
+	case favoriteCategory:
+		return a.favoriteItems()
+	}
+	return a.mangas
+}
+
+// added 非空时覆盖「加入时间」排序键。
+func (s shelf) applyBy(all []*manga, defaultID int, added func(*manga) int64) []*manga {
+	match := s.matcher(defaultID)
 	var out []*manga
 	for _, m := range all {
-		if !m.inCategory(category, defaultID) || q != "" && !strings.Contains(m.search, q) || !s.filter.pass(m) {
-			continue
+		if match(m) {
+			out = append(out, m)
 		}
-		out = append(out, m)
 	}
 	value := librarySorts[sortIndex(s.sort)].of
 	if s.sort == "added" && added != nil {
@@ -503,16 +521,12 @@ func (a *app) refreshShelf() {
 	}
 	def := a.defaultCategory()
 	later, favorites := a.laterItems(), a.favoriteItems()
-	var visible []*manga
-	switch a.shelf.category {
-	case laterCategory:
+	var added func(*manga) int64
+	if a.shelf.category == laterCategory {
 		times := a.markTimes(marks.Later)
-		visible = a.shelf.applyBy(later, def, func(m *manga) int64 { return times[m.id] })
-	case favoriteCategory:
-		visible = a.shelf.apply(favorites, def)
-	default:
-		visible = a.shelf.apply(a.mangas, def)
+		added = func(m *manga) int64 { return times[m.id] }
 	}
+	visible := a.shelf.applyBy(a.shelfPool(), def, added)
 	if f := a.shelf.filter; f.nsfw != 0 {
 		visible = slices.DeleteFunc(visible, func(m *manga) bool { return !f.passNSFW(a.isNSFW(m)) })
 	}

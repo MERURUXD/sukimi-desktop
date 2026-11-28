@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/egoist/mygo/ui"
 )
 
 func favoriteKey(id int) string { return marks.Key(marks.Favorite, apitest.UserID, id) }
@@ -257,5 +258,28 @@ func TestBackToWindowReloadsAfterLibraryWrite(t *testing.T) {
 	})
 	if n := h.a.awayState.shown; !h.tt.HasText(zh.LibraryFavoriteUpdates(n)) {
 		t.Fatalf("回到窗口后底部没有出现离开期间的更新提示（shown=%d）：界面文字 %q", n, h.tt.Texts())
+	}
+}
+
+// 特别关心、稍后再看标签页的筛选面板要和列表一样数：之前按分类数，这两个标签恒为 0 部。
+func TestFilterCountOnMarkTabs(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
+	h.fake.SetGlobalMeta(laterKey(1), "1800000000")
+	h.fake.SetGlobalMeta(laterKey(9), "1800000000") // 书库外的也列在稍后再看里
+	h.connect()
+	h.until("两个标签", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && h.tt.HasText(zh.LibraryLaterTab(2)) })
+	for _, tc := range []struct {
+		tab  string
+		want int
+	}{{zh.LibraryFavoriteTab(1), 1}, {zh.LibraryLaterTab(2), 2}} {
+		h.click(tc.tab)
+		h.until(tc.tab, func() bool { return len(h.a.visible) == tc.want })
+		h.click(zh.LibraryFilter())
+		h.tt.Advance(time.Second)
+		h.until("筛选面板计数", func() bool { return h.tt.HasText(zh.LibraryFilterApply(tc.want)) })
+		h.tt.Key(0, ui.KeyEscape)
+		h.tt.Advance(time.Second)
+		h.until("收起筛选面板", func() bool { return !h.a.filterOpen })
 	}
 }
