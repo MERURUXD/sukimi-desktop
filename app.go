@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -176,9 +177,9 @@ type app struct {
 	offlineRoot   string
 	off           *offlineState
 	offlineMoving bool
-	// cacheRoot 为空时书库封面和书库快照都不落盘（测试与演示）；libSnap 为 nil 时不用快照
+	// cacheRoot 为空时书库封面不落盘（测试与演示）；snaps 为 nil 时不用本机快照
 	cacheRoot string
-	libSnap   *librarySnap
+	snaps     *localsnap.Store
 	// libraryStale：书库显示的还是上次存下的快照，最新的还没取回，期间不改书库
 	libraryStale bool
 }
