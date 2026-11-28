@@ -210,8 +210,8 @@ func (w *homeWeek) work(id int, title, cover, source string) {
 func (a *app) loadWeek(p *homePage) {
 	w := &p.week
 	w.seq++
-	gen, seq, start := p.gen, w.seq, home.Since(a.now, w.monthSeen)
-	w.loading, w.want, w.asOf = true, start, home.WeekStart(a.now)
+	gen, seq, start, asOf := p.gen, w.seq, home.Since(a.now, w.monthSeen), home.WeekStart(a.now)
+	w.loading, w.want, w.asOf = true, start, asOf
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
 		var ups []home.Update
@@ -256,6 +256,7 @@ func (a *app) loadWeek(p *homePage) {
 			}
 			w.ups, w.start, w.loaded, w.err = ups, start, true, nil
 			w.rev++
+			a.saveHomeWeek(start, asOf, ups, works)
 		}
 	})
 }

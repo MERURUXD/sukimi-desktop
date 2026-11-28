@@ -13,8 +13,15 @@ import (
 func snapHarness(t *testing.T, auth string) *harness {
 	t.Helper()
 	h := newHarness(t, auth, nil, "")
-	h.a.snaps = openSnaps(t.TempDir())
+	h.useSnaps()
 	return h
+}
+
+// useSnaps 给测试开一个临时快照目录；删目录前等后台排着的写盘做完（Load 排在它们后面）。
+func (h *harness) useSnaps() {
+	snaps := openSnaps(h.t.TempDir())
+	h.a.snaps = snaps
+	h.t.Cleanup(func() { snaps.Load("", "", "", new(any)) })
 }
 
 func (h *harness) snapSaved() bool { return loadLibrarySnap(h.a.snaps, h.url) != nil }
