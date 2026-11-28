@@ -262,18 +262,53 @@ func (a *app) clearUpscaleCache() {
 	a.syncReaderUpscale()
 }
 
-func (r *reader) targetPxH(scale float32) int {
-	if r == nil || r.viewH <= 0 {
+func pageTargetPxH(r *reader, i int, scale float32) int {
+	if r == nil || r.viewW <= 0 || r.viewH <= 0 || i < 0 || i >= len(r.pages) {
 		return 0
 	}
 	if scale <= 0 {
 		scale = 1
 	}
-	zoom := r.zoom
-	if zoom < 1 || r.mode == "strip" {
-		zoom = 1
+	p := r.pages[i]
+	if r.mode == "strip" {
+		dispW := r.viewW * float32(r.stripWidth) / 100
+		if dispW <= 0 {
+			dispW = r.viewW
+		}
+		dispH := r.viewH
+		if p.aspect > 0 {
+			aspect := p.aspect
+			if r.splits(i) {
+				aspect /= 2
+			}
+			dispH = dispW / aspect
+		}
+		return int(math.Round(float64(dispH * scale)))
 	}
-	return int(math.Round(float64(r.viewH * scale * zoom)))
+	var dispH float32
+	if slices.Contains(r.spread(), i) {
+		_, dispH = r.shownSize()
+	} else if p.aspect > 0 {
+		aspect := p.aspect
+		if r.splits(i) {
+			aspect /= 2
+		}
+		h := r.viewW / aspect
+		switch {
+		case r.fit == "height" || r.fit == "screen" && h > r.viewH:
+			h = r.viewH
+		case r.fit == "original" && p.width > 0:
+			width := p.width
+			if r.splits(i) {
+				width /= 2
+			}
+			h = width / aspect
+		}
+		dispH = h
+	} else {
+		dispH = r.viewH
+	}
+	return int(math.Round(float64(dispH * scale)))
 }
 
 func pageUpscalePriority(r *reader, i int) int {
@@ -297,6 +332,7 @@ func (p *page) clearUpscale() {
 	p.upscaleErr = ""
 	p.upscaleRev = 0
 	p.upscalePriority = 0
+	p.upscaleTargetH = 0
 	p.upscaleLook = pageLook{}
 }
 
@@ -352,7 +388,6 @@ func (a *app) scheduleReaderUpscale() {
 	mode := upscale.RouteMode(a.cfg.readerEnhance())
 	installed := maps.Clone(a.upscaleInstalled())
 	ovBW, ovColor := a.cfg.upscaleModelBW(), a.cfg.upscaleModelColor()
-	targetH := r.targetPxH(a.scale)
 	look := r.look
 	cache := a.upscaleCache()
 	cacheRoot := a.upscaleCacheRoot()
@@ -366,9 +401,15 @@ func (a *app) scheduleReaderUpscale() {
 		if p.image == nil || len(p.data) == 0 || p.err != "" {
 			continue
 		}
+		targetH := pageTargetPxH(r, i, a.scale)
 		if p.upscaleRev == r.upscaleRev {
 			if p.upscalePending && p.upscaleKey != "" && p.upscalePriority > 0 && pageUpscalePriority(r, i) == 0 && a.upscale.sched != nil {
 				a.submitPageUpscaleJob(r, i, p.key(r.d), p.reload, r.upscaleRev, a.upscale.gen, p.upscaleDecision, p.upscaleKey, look, imageExt(p.data), p.data, cache, cacheRoot, cacheLimit)
+			}
+			// 自动模式下原图先前因「高分辨率仅用着色器」跳过时，若渲染目标变大（放大窗口或缩放），重新评估是否改走 AI。
+			if p.upscaleDone && p.upscaleDecision.Kind == upscale.DecisionShader && p.upscaleDecision.Reason == upscale.ReasonHighRes &&
+				mode == upscale.ModeAuto && targetH > p.upscaleTargetH {
+				p.upscaleDone = false
 			}
 			if p.upscalePending || p.upscaleDone || p.upscaleErr != "" {
 				continue
@@ -378,6 +419,7 @@ func (a *app) scheduleReaderUpscale() {
 		p.upscaleDone = false
 		p.upscaleErr = ""
 		p.upscaleRev = r.upscaleRev
+		p.upscaleTargetH = targetH
 
 		key := p.key(r.d)
 		chID := r.d.chapters[p.ch].id
@@ -416,9 +458,10 @@ func (a *app) scheduleReaderUpscale() {
 			ckey := upscale.CacheKey(chID, pageNum, dec.Model, hash)
 			if cache != nil {
 				if cached, ok := cache.Get(ckey); ok {
-					shown, perr := processPage(cached, look)
-					return func() {
-						a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, perr, false)
+					if shown, perr := processPage(cached, look); perr == nil && shown.bmp != nil {
+						return func() {
+							a.finishPageUpscaleResult(r, key, reload, rev, gen, dec, ckey, look, shown, nil, false)
+						}
 					}
 				}
 			}
@@ -486,6 +529,10 @@ func (a *app) finishPageUpscaleDecision(r *reader, key any, reload int, rev uint
 	p.upscaleDecision = dec
 	p.upscalePending = false
 	p.upscaleDone = true
+	if dec.Kind == upscale.DecisionShader && dec.Reason == upscale.ReasonHighRes &&
+		isAIEnhance(a.cfg.readerEnhance()) && pageTargetPxH(r, k, a.scale) > p.upscaleTargetH {
+		a.scheduleReaderUpscale()
+	}
 }
 
 func (a *app) finishPageUpscaleResult(r *reader, key any, reload int, rev, gen uint64, dec upscale.Decision, ckey string, look pageLook, shown shownPage, err error, fromInference bool) {

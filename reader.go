@@ -42,11 +42,22 @@ type page struct {
 	upscaleErr      string
 	upscaleRev      uint64
 	upscalePriority int
+	upscaleTargetH  int
 	upscaleLook     pageLook
 }
 
 // 接上前后章节后仍不变，长条 ListState 依赖它保持滚动位置。
 func (p page) key(d *detail) any { return [2]int{d.chapters[p.ch].id, p.num} }
+
+type upscaleViewKey struct {
+	viewW, viewH float32
+	scale        float32
+	zoom         float32
+	stripWidth   float64
+	fit          string
+	mode         string
+	twoUp        bool
+}
 
 type reader struct {
 	cfg    *config
@@ -102,6 +113,7 @@ type reader struct {
 	seek        float64
 	compareOrig bool // 开启画面增强时按住 O 临时展示原图
 	upscaleRev  uint64
+	upscaleView upscaleViewKey
 }
 
 type readerPop uint8
@@ -832,6 +844,22 @@ func (a *app) readerView(c *ui.Context) {
 	}
 	view := a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
 		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+		if !entering && isAIEnhance(a.cfg.readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
+			vk := upscaleViewKey{
+				viewW:      r.viewW,
+				viewH:      r.viewH,
+				scale:      a.scale,
+				zoom:       r.zoom,
+				stripWidth: r.stripWidth,
+				fit:        r.fit,
+				mode:       r.mode,
+				twoUp:      r.twoUp,
+			}
+			if vk != r.upscaleView {
+				r.upscaleView = vk
+				a.scheduleReaderUpscale()
+			}
+		}
 		r.compareOrig = false
 		if !entering && r.pop == popNone && a.motion == nil && a.cfg.readerEnhance() != enhanceOff {
 			held := c.KeyDown(ui.KeyO)

@@ -304,6 +304,116 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	}
 }
 
+func TestUpscaleTargetPxHLayouts(t *testing.T) {
+	// 1000x2000（宽高比 0.5）页面在 1500x900 视口中：适应宽度与 100% 宽度长条均应得出约 3000px 显示高度，
+	// 从而识别出需要 AI 超分，而非按视口高度 900px 误判为 HighRes。
+	r := &reader{
+		cfg: &config{},
+		layout: layout{
+			mode: "ltr",
+			fit:  "width",
+		},
+		viewW: 1500,
+		viewH: 900,
+		zoom:  1,
+		pages: []page{{aspect: 0.5, width: 1000}},
+		index: 0,
+	}
+	if got := pageTargetPxH(r, 0, 1); got != 3000 {
+		t.Fatalf("适应宽度显示高度 = %d，期望 3000", got)
+	}
+	dec := upscale.Route(upscale.RouteRequest{
+		Mode:      upscale.ModeAuto,
+		Profile:   upscale.ImageProfile{Width: 1000, Height: 2000},
+		TargetH:   pageTargetPxH(r, 0, 1),
+		Installed: map[upscale.EngineID]bool{upscale.EngineWaifu2x: true},
+	})
+	if dec.Kind != upscale.DecisionAI {
+		t.Fatalf("1000x2000 在 3000px 显示高度下应路由到 AI，实际 %+v", dec)
+	}
+
+	r.mode = "strip"
+	r.stripWidth = 100
+	if got := pageTargetPxH(r, 0, 1); got != 3000 {
+		t.Fatalf("100%% 宽度长条显示高度 = %d，期望 3000", got)
+	}
+}
+
+func TestUpscaleReevaluatesOnZoom(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.cacheRoot = t.TempDir()
+
+	runner := &stubUpscaleRunner{out: encodeSolidPNG(64, 96, color.RGBA{R: 50, G: 180, B: 120, A: 255})}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+
+	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	// 换上一张 1000x1500 原图：在当前视口（高 ~720-800px）下先判定为 ReasonHighRes
+	bigData := encodeSolidPNG(1000, 1500, color.RGBA{R: 255, G: 255, B: 255, A: 255})
+	shown, err := processPage(bigData, h.a.reader.look)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p0 := &h.a.reader.pages[0]
+	p0.data, p0.image = bigData, shown.bmp
+	p0.aspect, p0.width, p0.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
+
+	h.a.setEnhance(enhanceAuto)
+	h.until("高分图初始判定跳过 AI", func() bool {
+		p := h.a.reader.pages[0]
+		return p.upscaleDone && p.upscaleDecision.Reason == upscale.ReasonHighRes
+	})
+	if h.a.reader.pages[0].upscaled != nil {
+		t.Fatal("初始视口下不应触发 AI 超分")
+	}
+
+	// 放大页面至 3x，使目标渲染高度超过阈值后应自动重新评估并走 AI 超分
+	h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 3.0)
+	h.tt.Frame()
+	h.until("放大后自动触发 AI 超分", func() bool {
+		p := h.a.reader.pages[0]
+		return p.upscaled != nil && p.upscaleDecision.Kind == upscale.DecisionAI
+	})
+}
+
+func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.a.cacheRoot = t.TempDir()
+
+	upscaledPNG := encodeSolidPNG(32, 48, color.RGBA{R: 40, G: 190, B: 220, A: 255})
+	runner := &stubUpscaleRunner{out: upscaledPNG}
+	h.a.upscale.runner = runner
+	installFakeEngines(t, h.a, h.a.upscalePluginRoot())
+
+	h.until("第 1 页载入", func() bool { return h.a.reader.pages[0].image != nil && len(h.a.reader.pages[0].data) > 0 })
+	p0 := h.a.reader.pages[0]
+	chID := h.a.reader.d.chapters[p0.ch].id
+	hash := sha256.Sum256(p0.data)
+	cache := h.a.upscaleCache()
+	for _, mid := range []upscale.ModelID{upscale.ModelWaifu2xCunet, upscale.ModelRealCUGANConservative} {
+		ckey := upscale.CacheKey(chID, p0.num, mid, hash)
+		if err := cache.Put(ckey, []byte("corrupt-truncated-image")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	h.a.setEnhance(enhanceAuto)
+	h.until("损坏缓存退回推理并成功替换", func() bool {
+		p := h.a.reader.pages[0]
+		return p.upscaled != nil && p.upscaleErr == ""
+	})
+	p0 = h.a.reader.pages[0]
+	if runner.keyCalls(p0.upscaleKey) != 1 {
+		t.Fatalf("命中损坏缓存时应回退推理 1 次，实际 %d", runner.keyCalls(p0.upscaleKey))
+	}
+	// 推理完成后应把有效结果写回缓存覆盖损坏文件
+	cached, ok := cache.Get(p0.upscaleKey)
+	if !ok || !bytes.Equal(cached, upscaledPNG) {
+		t.Fatalf("写回缓存未覆盖损坏项：ok=%v len=%d", ok, len(cached))
+	}
+}
+
 func TestSettingsUpscalePluginInstallUninstallModelMapAndCacheClear(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
