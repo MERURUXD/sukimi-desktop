@@ -433,6 +433,35 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	}
 }
 
+// 目标里有名为 offline 的文件或链接时不能当成自己的空目录删掉。
+func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	s := open(t, from)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "moved")
+	user := filepath.Join(to, "offline")
+	if err := os.WriteFile(user, []byte("用户自己的文件"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveRoot(from, to); !errors.Is(err, ErrMoveTargetBlocked) {
+		t.Fatalf("目标里有同名文件时得到 %v", err)
+	}
+	if b, err := os.ReadFile(user); err != nil || string(b) != "用户自己的文件" {
+		t.Fatalf("用户的文件变成了 %q, %v", b, err)
+	}
+	if b, err := open(t, from).Page(71, 0); err != nil || string(b) != "moved" {
+		t.Fatalf("迁移被拒后源副本 = %q, %v", b, err)
+	}
+	// 空目录照旧接管
+	empty := t.TempDir()
+	if err := os.Mkdir(filepath.Join(empty, "offline"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveRoot(from, empty); err != nil {
+		t.Fatalf("目标里是空的 offline 目录时得到 %v", err)
+	}
+}
+
 func TestCopyTreeFallback(t *testing.T) {
 	src, dst := filepath.Join(t.TempDir(), "offline"), filepath.Join(t.TempDir(), "offline")
 	os.MkdirAll(filepath.Join(src, "k", "m1", "c2"), 0o755)

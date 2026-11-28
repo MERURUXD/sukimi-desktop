@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
@@ -46,5 +47,53 @@ func TestBrokenConfigKeptAside(t *testing.T) {
 	var kept config
 	if err := json.Unmarshal(saved, &kept); err != nil || kept.Server != "https://other.example.test" {
 		t.Fatalf("新配置不对：%q，%v", saved, err)
+	}
+}
+
+// 保存走临时文件再改名：成功后目录里不留临时文件，上次没改名完的残留在下次启动清掉。
+func TestConfigSaveReplacesAtomically(t *testing.T) {
+	dir := t.TempDir()
+	left := filepath.Join(dir, "config.json"+configTmp+"123")
+	if err := os.WriteFile(left, []byte(`{"reading":"str`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := loadConfig(dir)
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Fatal("上次留下的临时文件没清掉")
+	}
+	c.Reading = "strip"
+	if err := c.save(); err != nil {
+		t.Fatal(err)
+	}
+	c.Reading = "rtl"
+	if err := c.save(); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "config.json" {
+		t.Fatalf("保存后目录里是 %v", entries)
+	}
+	if got := loadConfig(dir); got.Reading != "rtl" {
+		t.Fatalf("读回来是 %q", got.Reading)
+	}
+}
+
+// 写盘失败时原配置不受影响，并在界面上提示这次没存上。
+func TestConfigSaveFailureKeepsFileAndTellsUser(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	// 让改名的目标是个目录：改名必然失败
+	h.a.cfg.path = t.TempDir()
+	h.a.cfg.Reading = "strip"
+	h.a.saveConfig()
+	if h.failures() != 1 {
+		t.Fatalf("写盘失败没有提示：%d 条", h.failures())
+	}
+	entries, _ := os.ReadDir(filepath.Dir(h.a.cfg.path))
+	for _, e := range entries {
+		if strings.Contains(e.Name(), configTmp) {
+			t.Fatalf("失败后留下了临时文件 %s", e.Name())
+		}
 	}
 }

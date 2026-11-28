@@ -257,10 +257,12 @@ func (a *app) resetSession() {
 	}
 }
 
-// 写盘失败仅记日志，界面继续使用内存配置。
+// 写盘失败时界面继续使用内存配置，并提示这次改动没存上。
 func (a *app) saveConfig() {
 	if err := a.cfg.save(); err != nil {
 		log.Printf("设置没存上：%v", err)
+		m := a.messages()
+		a.fail(m.SettingsConfigSaveFailed(errorDetail(m, err)))
 	}
 }
 

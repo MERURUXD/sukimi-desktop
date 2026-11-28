@@ -37,6 +37,7 @@ var (
 	ErrEmptyPage          = errors.New("页面是空的")
 	ErrNoPages            = errors.New("这一话没有页面")
 	ErrMoveTargetOccupied = errors.New("那个文件夹里已经有离线内容了")
+	ErrMoveTargetBlocked  = errors.New("那个文件夹里已有名为 offline 的文件")
 	ErrMoveIntoSelf       = errors.New("不能搬到离线目录自己里面")
 )
 
@@ -833,8 +834,20 @@ func MoveRoot(from, to string) error {
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if entries, _ := os.ReadDir(dst); len(entries) > 0 {
-		return ErrMoveTargetOccupied
+	// 目标里已有 offline 时只接管空目录：文件、链接是用户的，读不出的目录也不当成空的
+	if fi, err := os.Lstat(dst); err == nil {
+		if !fi.IsDir() {
+			return ErrMoveTargetBlocked
+		}
+		entries, err := os.ReadDir(dst)
+		if err != nil {
+			return err
+		}
+		if len(entries) > 0 {
+			return ErrMoveTargetOccupied
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	if rel, err := filepath.Rel(src, dst); err == nil && !strings.HasPrefix(rel, "..") {
 		return ErrMoveIntoSelf

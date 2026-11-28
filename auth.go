@@ -166,7 +166,8 @@ func (a *app) signOut() {
 
 func (a *app) changeServer() {
 	a.resetSession()
-	a.session, a.off = nil, nil
+	// 登录表单只属于旧服务端：留着会把没提交的用户名和密码带到新服务端的登录里
+	a.session, a.off, a.username, a.password = nil, nil, "", ""
 	a.screen = screenConnect
 }
 

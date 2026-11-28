@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -196,6 +195,7 @@ func labels(opts []option) []string {
 
 func loadConfig(dir string) *config {
 	c := &config{path: filepath.Join(dir, "config.json")}
+	sweepConfigTemps(c.path)
 	b, err := os.ReadFile(c.path)
 	if err != nil {
 		return c
@@ -213,11 +213,43 @@ func loadConfig(dir string) *config {
 
 func (c *config) save() error {
 	if c.path == "" {
-		return errors.New("没有数据目录")
+		return nil // 演示或找不到数据目录：设置只留在内存里
 	}
-	b, _ := json.MarshalIndent(c, "", "  ")
-	if err := os.MkdirAll(filepath.Dir(c.path), 0o755); err != nil {
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
 		return err
 	}
-	return os.WriteFile(c.path, b, 0o644)
+	dir := filepath.Dir(c.path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	// 先写同目录的临时文件再改名替换：写到一半断电、磁盘满时原配置不受影响
+	f, err := os.CreateTemp(dir, filepath.Base(c.path)+configTmp+"*")
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), c.path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
+}
+
+// configTmp 是保存时临时文件名的中缀；进程在改名前被结束会留下它，下次启动清掉。
+const configTmp = ".tmp-"
+
+func sweepConfigTemps(path string) {
+	left, _ := filepath.Glob(path + configTmp + "*")
+	for _, p := range left {
+		os.Remove(p)
+	}
 }
