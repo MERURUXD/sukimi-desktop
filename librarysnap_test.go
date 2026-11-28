@@ -77,8 +77,9 @@ func TestLibrarySnapStaysWhenRefreshFails(t *testing.T) {
 	h.until("快照存好", h.snapSaved)
 	h.fake.SetFailOperation("Library", true)
 	h.a.connect()
-	h.until("刷新失败", func() bool { return h.a.libraryErr != "" && !h.a.busy })
-	if !h.a.libraryStale || len(h.a.visible) != 3 {
+	// 失败和读快照谁先到都有可能：失败先到时快照照样补上
+	h.until("刷新失败且显示快照", func() bool { return h.a.libraryErr != "" && !h.a.busy && h.a.libraryStale })
+	if len(h.a.visible) != 3 {
 		t.Fatalf("刷新失败时应留着快照：stale=%t 显示 %d 部", h.a.libraryStale, len(h.a.visible))
 	}
 	h.settle()
@@ -221,4 +222,39 @@ func TestAwayCheckWaitsForFreshLibrary(t *testing.T) {
 	h.fake.SetFailOperation("Library", false)
 	h.a.loadLibrary()
 	h.until("重试后提示离开期间的更新", func() bool { return h.a.awayState.shown > 0 })
+}
+
+// 快照里在书库、读完了；之后被移出书库又有了新话：最新书库里没有它，不能按快照里那份把稍后再看移出。
+func TestLaterSweepUsesFreshDataForWorkLeftLibrary(t *testing.T) {
+	h := snapHarness(t, "NONE")
+	key := marks.Key(marks.Later, apitest.UserID, 3)
+	h.fake.SetGlobalMeta(key, "1700000000")
+	caught := apitest.FakeManga(3)
+	caught.Unread, caught.LastReadAt = 0, 1_760_000_000
+	h.fake.SetManga(3, caught)
+	h.a.cfg.LaterAutoRemove = "off"
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	h.until("快照存好", h.snapSaved)
+
+	h.a.cfg.LaterAutoRemove = ""
+	unread := caught
+	unread.Unread = 3
+	h.fake.SetManga(3, unread)
+	h.fake.Mangas = 2
+	release := h.fake.Hold("Library")
+	defer release()
+	h.a.connect()
+	h.until("快照里的稍后再看", func() bool { return h.a.libraryStale && len(h.a.laterItems()) == 1 && !h.a.laterList.busy })
+	release()
+	h.until("最新书库与重新同步", func() bool {
+		return !h.a.libraryStale && !h.a.busy && !h.a.laterList.busy && len(h.a.mangas) == 2
+	})
+	h.settle()
+	if _, ok := h.fake.GlobalMeta(key); !ok || h.fake.Requests("DeleteGlobalMetas") != 0 {
+		t.Fatal("按快照里那份把已移出书库的作品从稍后再看移出了")
+	}
+	if items := h.a.laterItems(); len(items) != 1 || items[0].unread != 3 {
+		t.Fatal("稍后再看里不是最新的那份")
+	}
 }
