@@ -788,11 +788,9 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 				}
 			}
 		})
-		switch {
-		case a.picking && !picked:
+		sh = liftCover(cover, !a.picking && (hover || menuOn))
+		if a.picking && !picked {
 			cover.Opacity(0.55)
-		default:
-			sh = liftCover(cover, !a.picking && (hover || menuOn))
 		}
 		if picked {
 			cover.Border(2, t.Text)

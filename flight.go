@@ -54,14 +54,26 @@ func (s coverShadow) mix(o coverShadow, k float32) coverShadow {
 	return coverShadow{lerp(s.y, o.y, k), lerp(s.blur, o.blur, k), lerp(s.alpha, o.alpha, k)}
 }
 
-// liftCover 为书库与首页格子封面的悬停抬起，返回此刻的阴影供飞行对齐。
+// 对齐网页版 spring-fast（350 ms，几乎不过冲）。
+var liftSpring = webSpring(350*time.Millisecond, 0.04)
+
+type liftKey struct{}
+
+// liftCover 为封面格子的悬停抬起，上移与阴影一起随弹簧过渡；返回此刻画出的阴影供飞行对齐。
+// 不抬起的格子（如多选中）也要调用，否则弹簧停在旧值，下次悬停从那里接着走。
 func liftCover(cover ui.Element, on bool) coverShadow {
-	if !on {
+	var target float32
+	if on {
+		target = 1
+	}
+	k := cover.AnimateTo(liftKey{}, target, liftSpring)
+	if k <= 0 {
 		return coverShadow{}
 	}
-	cover.Transform(ui.Translation(0, -3))
-	liftShadow.on(cover)
-	return liftShadow
+	cover.Transform(ui.Translation(0, -3*k))
+	sh := coverShadow{}.mix(liftShadow, min(k, 1))
+	sh.on(cover)
+	return sh
 }
 
 // 必须在主界面每帧开头调用，保证飞完当帧真封面立即恢复显示，不空帧。
