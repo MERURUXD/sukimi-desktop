@@ -88,6 +88,7 @@ func (a *app) openHistory() *history {
 	}
 	a.history = h
 	a.loadHistory(h, 0)
+	a.showHistorySnap(h)
 	return h
 }
 
@@ -139,6 +140,9 @@ func (a *app) loadHistory(h *history, offset int) {
 			}
 			h.more = r.Chapters.PageInfo.HasNextPage
 			h.rev++
+			if offset == 0 {
+				a.saveHistorySnap(h)
+			}
 		}
 	})
 }
