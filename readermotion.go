@@ -248,9 +248,18 @@ func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
 
 func (a *app) leaveReader() {
 	a.progress().Flush()
+	var d *detail
+	if a.reader != nil {
+		d = a.reader.d
+	}
 	a.reader, a.screen = nil, a.home()
 	a.syncAwake()
 	a.leaveFullScreen()
+	// 刚冲洗的进度写完时 saved 会再存一次；这里先存下阅读期间攒的
+	a.persistDetail(d)
+	if d != nil && d == a.detail && d.refetch {
+		a.refreshDetail(d)
+	}
 }
 
 func (a *app) closeReader() {

@@ -146,6 +146,10 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 				}
 			}
 		}
+		// 阅读器开着时每翻几页就写一次进度，不逐次落盘，离开阅读器时再存
+		if a.readerDetail() != d {
+			a.persistDetail(d)
+		}
 	}
 	if up := a.updates; up != nil {
 		for i := range up.rows {

@@ -297,7 +297,26 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 	a.readerRequest++
 	request := a.readerRequest
 	s, ctx := a.session, a.sessionCtx
+	snaps, server, cached := a.snaps, a.server, a.inLibrary(m)
 	a.later(func() func() {
+		// 存过这部的详情、里面也有这一话（没有就是之后才更新的），就按它直接开，不等服务端：
+		// 阅读器只用章节列表翻话，进度按章节写
+		if !cached {
+			snaps = nil
+		}
+		if snap, ok := loadDetailSnap(snaps, server, m.id); ok &&
+			slices.ContainsFunc(snap.Chapters, func(c chapterSnap) bool { return c.ID == chapterID }) {
+			return func() {
+				done()
+				if request != a.readerRequest {
+					return
+				}
+				snap.fill(d)
+				a.restoreBookmarks(d, 0)
+				a.restoreDetailDownloads(d, 0)
+				a.openChapter(d, slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == chapterID }), from)
+			}
+		}
 		r, err := api.MangaDetail(ctx, s, m.id)
 		return func() {
 			done()

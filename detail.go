@@ -30,7 +30,9 @@ func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 type detail struct {
 	m           *manga
 	readerMeta  map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
-	loading     bool
+	loading     bool              // 还没有内容：快照和最新的都没到
+	refreshing  bool
+	refetch     bool // 最新的到时阅读器正开着这部，没换上，关掉阅读器后再取
 	err         string
 	author      string
 	status      api.MangaStatus
@@ -169,32 +171,9 @@ func (a *app) openDetail(m *manga) *detail {
 		return "foot"
 	}
 	a.detail = d
-	bookmarkRevision := a.bookmarkSnapshot()
-	downloadRevision := a.downloadSnapshot()
 	a.loadBookmarkUser(d)
-	s, ctx := a.session, a.sessionCtx
-	a.later(func() func() {
-		r, err := api.MangaDetail(ctx, s, m.id)
-		return func() {
-			if a.detail != d {
-				return
-			}
-			d.loading = false
-			if err != nil {
-				d.err = a.messages().DetailLoadFailed(errorDetail(a.messages(), err))
-				return
-			}
-			d.fill(r)
-			a.restoreBookmarks(d, bookmarkRevision)
-			a.restoreDetailDownloads(d, downloadRevision)
-			a.offlineSeen(d)
-			if d.resume {
-				if i, _ := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
-					a.openChapter(d, i, entryHero)
-				}
-			}
-		}
-	})
+	a.showDetailSnap(d)
+	a.refreshDetail(d)
 	return d
 }
 
@@ -253,6 +232,7 @@ func (a *app) closeDetail() {
 		return
 	}
 	a.detail = nil
+	a.persistDetail(d)
 	a.sweepLater()
 	if d.from != "" {
 		a.section = d.from
@@ -324,7 +304,7 @@ func (a *app) detailView(c *ui.Context) {
 		d.opened = c.Now()
 	}
 	d.rows = d.rows[:0]
-	if !d.loading && d.err == "" {
+	if !d.loading {
 		for k := range d.chapters {
 			i := len(d.chapters) - 1 - k
 			if d.asc {
@@ -338,7 +318,7 @@ func (a *app) detailView(c *ui.Context) {
 		}
 	}
 	n := 1
-	if !d.loading && d.err == "" {
+	if !d.loading {
 		n++
 	}
 	n += len(d.rows)
@@ -545,10 +525,11 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	a.tagRow(c, d)
 	ui.Column(c).Height(90).Margin(10, 0, 0, 0).Shrink(0).Children(func() {
 		switch {
+		case d.err != "":
+			// 有快照时章节照常列着，取最新的失败只在这里说
+			problemLine(c, d.err, func() { a.refreshDetail(d) })
 		case d.loading:
 			ui.Spinner(c).Label(m.CommonLoading())
-		case d.err != "":
-			problemLine(c, d.err, func() { a.openDetail(d.m) })
 		default:
 			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
 			// 宽度取上一帧排版结果，超三行才显示「更多」。
@@ -563,7 +544,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		}
 	})
 	ui.Spacer(c)
-	if d.loading || d.err != "" {
+	if d.loading {
 		return
 	}
 	i, action := nextToReadAction(d.chapters, d.lastRead)

@@ -1,0 +1,131 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+)
+
+// detailSnapHarness 连上、打开作品 1 的详情并把第 3 话标为已读，等详情快照存好后关掉详情。
+func detailSnapHarness(t *testing.T) (*harness, *manga) {
+	t.Helper()
+	h := snapHarness(t, "NONE")
+	h.fake.Chapters = 3
+	h.connect()
+	h.until("书库", func() bool { return h.a.mangaByID(1) != nil })
+	m := h.a.mangaByID(1)
+	d := h.a.openDetail(m)
+	h.until("详情", func() bool { return !d.loading && !d.refreshing })
+	h.a.markChapters(d, []int{2}, true)
+	h.until("标已读后存下", func() bool {
+		s, ok := loadDetailSnap(h.a.snaps, h.url, 1)
+		return ok && len(s.Chapters) == 3 && s.Chapters[2].Read
+	})
+	h.a.closeDetail()
+	h.fake.Chapters = 5
+	return h, m
+}
+
+func TestDetailSnapShownUntilFreshArrives(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	release := h.fake.Hold("MangaDetail")
+	defer release()
+	d := h.a.openDetail(m)
+	h.until("先显示快照", func() bool { return !d.loading })
+	if !d.refreshing || len(d.chapters) != 3 || !d.chapters[2].read {
+		t.Fatalf("快照里应是上次的 3 话、第 3 话已读：refreshing=%t %d 话", d.refreshing, len(d.chapters))
+	}
+	h.settle()
+	if !h.tt.HasText("第 3 话") {
+		t.Fatal("快照的章节没列出来")
+	}
+	release()
+	h.until("换成最新的", func() bool { return !d.refreshing && len(d.chapters) == 5 })
+	h.until("最新的也存下", func() bool { s, ok := loadDetailSnap(h.a.snaps, h.url, 1); return ok && len(s.Chapters) == 5 })
+}
+
+// 「继续阅读」按快照里的进度直接开；阅读器开着时最新的详情先不换，关掉阅读器再取。
+func TestDetailSnapResumesAndWaitsForReader(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	release := h.fake.Hold("MangaDetail")
+	defer release()
+	d := h.a.openDetail(m)
+	d.resume = true
+	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
+	if r := h.a.reader; d.chapters[r.pages[r.index].ch].id != apitest.ChapterID(1, 2) {
+		t.Fatalf("应接着读第 2 话，打开的是 %d", d.chapters[r.pages[r.index].ch].id)
+	}
+	release()
+	h.until("最新的到了", func() bool { return d.refetch })
+	if len(d.chapters) != 3 {
+		t.Fatal("阅读器开着时换了章节列表")
+	}
+	h.a.leaveReader()
+	h.until("关掉阅读器后换上最新的", func() bool { return !d.refreshing && !d.refetch && len(d.chapters) == 5 })
+}
+
+// 等最新详情期间写了进度：取回来的可能是写之前的，再取一次，不把刚标的已读盖回去。
+func TestDetailSnapRefetchesAfterWriteDuringRefresh(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	release := h.fake.Hold("MangaDetail")
+	defer release()
+	d := h.a.openDetail(m)
+	h.until("先显示快照", func() bool { return !d.loading })
+	before := h.fake.Requests("MangaDetail")
+	h.a.markChapters(d, []int{2}, false)
+	h.until("标未读写完", func() bool { return !d.chapters[2].read && !h.a.libraryWriting })
+	release()
+	h.until("再取一次", func() bool { return !d.refreshing && len(d.chapters) == 5 })
+	if got := h.fake.Requests("MangaDetail") - before; got < 2 {
+		t.Fatalf("写过进度后只取了 %d 次最新详情", got)
+	}
+	if d.chapters[2].read {
+		t.Fatal("取回来的旧详情把刚标的未读盖了回去")
+	}
+}
+
+func TestDetailSnapKeptWhenRefreshFails(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	h.fake.SetFailOperation("MangaDetail", true)
+	d := h.a.openDetail(m)
+	h.until("刷新失败且显示快照", func() bool { return d.err != "" && !d.loading && !d.refreshing })
+	h.settle()
+	if len(d.chapters) != 3 || !h.tt.HasText("第 3 话") || !h.tt.HasText(d.err) {
+		t.Fatalf("刷新失败时应留着快照并说明：%d 话", len(d.chapters))
+	}
+	h.fake.SetFailOperation("MangaDetail", false)
+	h.click(zh.CommonRetry())
+	h.until("重试成功", func() bool { return d.err == "" && !d.refreshing && len(d.chapters) == 5 })
+}
+
+// 不在书库的作品不存；退出登录后详情快照一起删掉。
+func TestDetailSnapOnlyLibraryAndDroppedOnSignOut(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	stray := &manga{id: 99, title: "书库外的作品"}
+	d := h.a.openDetail(stray)
+	h.until("书库外的详情", func() bool { return !d.refreshing })
+	h.a.closeDetail()
+	h.settle()
+	if _, ok := loadDetailSnap(h.a.snaps, h.url, 99); ok {
+		t.Fatal("书库外的作品存了详情快照")
+	}
+	if _, ok := loadDetailSnap(h.a.snaps, h.url, m.id); !ok {
+		t.Fatal("没能造出书库作品的快照")
+	}
+	h.a.signOut()
+	if _, ok := loadDetailSnap(h.a.snaps, h.url, m.id); ok {
+		t.Fatal("退出登录后详情快照还在")
+	}
+}
+
+// 从更新、历史进阅读器：快照里有这一话就不等服务端。
+func TestReadChapterByIDUsesSnap(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	release := h.fake.Hold("MangaDetail")
+	defer release()
+	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
+	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
+	if r := h.a.reader; r.d.chapters[r.pages[r.index].ch].id != apitest.ChapterID(1, 3) {
+		t.Fatal("开的不是要读的那一话")
+	}
+}

@@ -194,8 +194,9 @@ func (a *app) openChapter(d *detail, i int, from string) {
 				a.fail(readerLoadMessage(m, err))
 				return
 			}
-			// 取页期间章节列表可能被刷新得更短
-			if i >= len(d.chapters) {
+			// 取页期间详情可能从快照换成了最新的，章节下标会变：按 id 找回这一话
+			i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == ch.id })
+			if i < 0 {
 				return
 			}
 			if w := &a.metaWrites; w.clears != clears {
