@@ -6,6 +6,7 @@
 
 Sukimi Desktop 是配合 Suwayomi Server 使用的漫画桌面客户端，用 Go 和 [MyGo](https://github.com/egoist/mygo) 的原生界面编写，不嵌网页。
 
+- 平台：目前只面向 Windows。刷新令牌用 DPAPI 加密（`internal/api/dpapi_windows.go`），其他系统只保证能编译，令牌存取返回 `errors.ErrUnsupported`，所以 `internal/api` 的 `TestFileTokens` 在非 Windows 上会失败；`scripts/` 下的脚本是 PowerShell。
 - 环境：Go 版本以 `go.mod` 为准；MyGo 与 genqlient 通过 `go.mod` 的 `tool` 指令以 `go tool` 调用，不需要另装。
 - 根包（`package main`）：窗口、各页面与面板、动效和设置，每个功能一组 `xxx.go` 与 `xxx_test.go`。
 - `internal/api/`：Suwayomi GraphQL 客户端（genqlient 生成）、登录与续期、实时推送；`internal/api/apitest/` 是测试和演示共用的虚构服务端。
