@@ -37,7 +37,7 @@ var (
 	shards    = flag.Int("n", max(2, runtime.NumCPU()/3), "根包测试分几个进程")
 	race      = flag.Bool("race", false, "开竞态检测；默认同时跳过重测试（等同 -quick）")
 	quick     = flag.Bool("quick", false, "快速层：带 -short 跑，跳过重测试")
-	run       = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于顶层测试名）")
+	run       = flag.String("run", "", "只跑名字匹配的测试（同 go test -run，只作用于根包的顶层测试名；给了它其余包不跑）")
 	timeout   = flag.Duration("timeout", 10*time.Minute, "根包每个分片的超时")
 	raceHeavy = flag.Bool("race-heavy", false, "竞态检测下也跑重测试（排查用，会很慢，每个分片要吃掉十几分钟）")
 )
@@ -99,6 +99,10 @@ func main() {
 	}
 
 	names := listTests(bin, *run)
+	if len(names) == 0 {
+		wg.Wait()
+		fatal(fmt.Errorf("根包没有名字匹配 -run %q 的测试", *run))
+	}
 	times := loadTimes()
 	groups := balance(names, times, *shards)
 
@@ -112,8 +116,9 @@ func main() {
 		// 不筛选时重建记录，删掉的测试不再留着
 		times = map[string]float64{}
 	}
-	failed := false
+	failed, ran, skipped := false, 0, 0
 	for _, r := range results {
+		ran, skipped = ran+r.ran, skipped+r.skipped
 		for name, secs := range r.times {
 			times[name] = secs
 		}
@@ -134,12 +139,24 @@ func main() {
 	for _, r := range results {
 		slowest = max(slowest, r.wall.Seconds())
 	}
+	// 选中的测试全被 -short 跳过时 go test 照样退出 0，这里不当作通过
+	if ran == 0 {
+		failed = true
+		fmt.Println("testall: 选中的根包测试全部被跳过（多半是 -quick 下只选中了重测试），没有一个真正运行")
+	}
 	status := "ok"
 	if failed {
 		status = "FAIL"
 	}
-	fmt.Printf("%s\t%s\t%d 个测试分 %d 个进程，最慢一份 %.1fs，总计 %.1fs\n",
-		status, rootPkg, len(names), len(groups), slowest, time.Since(start).Seconds())
+	note := ""
+	if skipped > 0 {
+		note = fmt.Sprintf("（跳过 %d 个）", skipped)
+	}
+	if *run != "" {
+		note += "；-run 只作用于根包，其余包未跑"
+	}
+	fmt.Printf("%s\t%s\t%d 个测试分 %d 个进程%s，最慢一份 %.1fs，总计 %.1fs\n",
+		status, rootPkg, len(names), len(groups), note, slowest, time.Since(start).Seconds())
 	if failed {
 		os.Exit(1)
 	}
@@ -219,10 +236,11 @@ func balance(names []string, times map[string]float64, n int) [][]string {
 }
 
 type shardResult struct {
-	out   []byte
-	err   error
-	wall  time.Duration
-	times map[string]float64
+	out          []byte
+	err          error
+	wall         time.Duration
+	times        map[string]float64
+	ran, skipped int // 顶层测试真正跑了（通过或失败）与被跳过的个数
 }
 
 func runShard(bin string, env []string, names []string, short bool) shardResult {
@@ -239,6 +257,11 @@ func runShard(bin string, env []string, names []string, short bool) shardResult 
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		if m := resultLine.FindStringSubmatch(sc.Text()); m != nil {
+			if m[1] == "SKIP" {
+				r.skipped++
+			} else {
+				r.ran++
+			}
 			if s, err := strconv.ParseFloat(m[3], 64); err == nil {
 				r.times[m[2]] = s
 			}
