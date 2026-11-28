@@ -421,11 +421,15 @@ func TestStandardGlassHoverHighlight(t *testing.T) {
 		if midHover.R <= midIdle.R {
 			t.Errorf("着色器=%v: 悬停中心表面未提亮，idle=%v hover=%v", shader, midIdle, midHover)
 		}
-		for _, pt := range []image.Point{{160, 31}, {160, 80}, {41, 80}} {
+		// 上沿与中心同 mygo；侧边的边缘光着色器改成只提亮（mygo 混向黑），无 GPU 时仍是 mygo 原样
+		for _, pt := range []image.Point{{160, 31}, {160, 80}} {
 			a, b := pixelAt(mygoHovered, pt.X, pt.Y), pixelAt(hovered, pt.X, pt.Y)
 			if gap := colorGap(a, b); gap > 2 {
 				t.Errorf("着色器=%v 悬停点 %v: glass.Glass=%v liquid=%v (差=%d)", shader, pt, a, b, gap)
 			}
+		}
+		if side, mid := pixelAt(hovered, 41, 80), pixelAt(hovered, 60, 80); shader && side.R <= mid.R {
+			t.Errorf("侧边边缘光不应压暗：侧边=%v 内侧=%v", side, mid)
 		}
 	}
 }
