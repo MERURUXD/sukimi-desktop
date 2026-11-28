@@ -218,3 +218,74 @@ func (g *gatedRunner) RunBatch(ctx context.Context, _ ModelID, items []BatchInpu
 		return nil, ctx.Err()
 	}
 }
+
+func TestSchedulerAtomicDequeueInFlightPrune(t *testing.T) {
+	r := &fakeRunner{}
+	s := &Scheduler{
+		runner:   r,
+		queue:    make(map[string]*queuedJob),
+		inFlight: make(map[string]*queuedJob),
+		wake:     make(chan struct{}, 1),
+		done:     make(chan struct{}),
+	}
+
+	called := false
+	s.Submit(Job{
+		Key: "p1", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("1"),
+		OnDone: func([]byte, error) { called = true },
+	})
+	ctx, cancel, batch := s.nextBatch()
+	if len(batch) != 1 {
+		t.Fatalf("期望出队 1 项，实际 %d", len(batch))
+	}
+	// 在 runOneBatch 尚未启动前立即 Prune，应直接标记并取消 ctx
+	s.Prune(func(string) bool { return false })
+	s.runOneBatch(ctx, cancel, batch)
+
+	if called {
+		t.Fatal("出队后立即被 Prune 的任务不应触发回调")
+	}
+	if ctx.Err() == nil {
+		t.Fatal("出队后立即被 Prune 时应已取消 ctx")
+	}
+}
+
+func TestSchedulerSubmitCoalescesInFlightSameKey(t *testing.T) {
+	gate := make(chan struct{})
+	r := &gatedRunner{entered: make(chan []string, 4), release: gate}
+	s := NewScheduler(r)
+	defer s.Close()
+
+	events := make(chan string, 4)
+	s.Submit(Job{
+		Key: "p1", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("1"),
+		OnDone: func([]byte, error) { events <- "old" },
+	})
+	<-r.entered // p1 正在推理中
+
+	// 同 Key 同代同模型以更高优先级再次提交，应合并更新回调而不重跑第二批
+	s.Submit(Job{
+		Key: "p1", Generation: 1, Priority: 0, Model: ModelWaifu2xCunet, Data: []byte("1"),
+		OnDone: func([]byte, error) { events <- "new" },
+	})
+	gate <- struct{}{}
+
+	select {
+	case got := <-events:
+		if got != "new" {
+			t.Fatalf("应仅调用更新后的回调 new，实际 %q", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("等待合并后的回调超时")
+	}
+	select {
+	case extra := <-events:
+		t.Fatalf("同一在途任务合并后不应再有额外回调：%q", extra)
+	case <-time.After(50 * time.Millisecond):
+	}
+	select {
+	case secondBatch := <-r.entered:
+		t.Fatalf("同一在途任务不应再调度第二批推理：%v", secondBatch)
+	default:
+	}
+}

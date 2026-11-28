@@ -59,7 +59,8 @@ func NewScheduler(runner Runner) *Scheduler {
 	return s
 }
 
-// Submit 提交或升级一个超分任务；同 Key 任务保留更高优先级并更新回调。
+// Submit 提交或升级一个超分任务；同 Key 任务若已在途使用同代同模型推理且未被裁剪，
+// 则直接合并更新回调而不重复入队推理。
 func (s *Scheduler) Submit(j Job) {
 	if j.Key == "" || len(j.Data) == 0 {
 		return
@@ -69,9 +70,28 @@ func (s *Scheduler) Submit(j Job) {
 		s.mu.Unlock()
 		return
 	}
+	if act, ok := s.inFlight[j.Key]; ok && !act.pruned {
+		if j.Generation < act.job.Generation {
+			s.mu.Unlock()
+			return
+		}
+		if act.job.Generation == j.Generation && act.job.Model == j.Model {
+			act.job.OnDone = j.OnDone
+			delete(s.queue, j.Key)
+			s.mu.Unlock()
+			return
+		}
+		// 同一页换了更高代数或模型：抑制在途旧结果回调，再让新任务入队。
+		act.pruned = true
+		s.cancelIfAllInFlightPrunedLocked()
+	}
 	s.seq++
 	if old, ok := s.queue[j.Key]; ok {
-		if j.Generation > old.job.Generation || j.Priority < old.job.Priority {
+		if j.Generation < old.job.Generation {
+			s.mu.Unlock()
+			return
+		}
+		if j.Generation > old.job.Generation || j.Priority < old.job.Priority || j.Model != old.job.Model {
 			old.job = j
 			old.seq = s.seq
 		} else {
@@ -93,21 +113,26 @@ func (s *Scheduler) Prune(keep func(key string) bool) {
 		}
 	}
 	if len(s.inFlight) > 0 {
-		anyKept := false
 		for k, q := range s.inFlight {
-			if keep(k) {
-				if !q.pruned {
-					anyKept = true
-				}
-			} else {
+			if !keep(k) {
 				q.pruned = true
 			}
 		}
-		if !anyKept && s.cancel != nil {
-			s.cancel()
-		}
+		s.cancelIfAllInFlightPrunedLocked()
 	}
 	s.mu.Unlock()
+}
+
+func (s *Scheduler) cancelIfAllInFlightPrunedLocked() {
+	if len(s.inFlight) == 0 || s.cancel == nil {
+		return
+	}
+	for _, q := range s.inFlight {
+		if !q.pruned {
+			return
+		}
+	}
+	s.cancel()
 }
 
 // Reset 推进会话/视图代数并清理旧代排队及在途任务。
@@ -121,8 +146,15 @@ func (s *Scheduler) Reset(gen uint64) {
 			delete(s.queue, k)
 		}
 	}
-	if len(s.inFlight) > 0 && s.inFlightGen < s.gen && s.cancel != nil {
-		s.cancel()
+	if len(s.inFlight) > 0 && s.inFlightGen < s.gen {
+		for _, q := range s.inFlight {
+			if q.job.Generation < s.gen {
+				q.pruned = true
+			}
+		}
+		if s.cancel != nil {
+			s.cancel()
+		}
 	}
 	s.mu.Unlock()
 }
@@ -133,6 +165,9 @@ func (s *Scheduler) Close() {
 		s.mu.Lock()
 		s.closed = true
 		clear(s.queue)
+		for _, q := range s.inFlight {
+			q.pruned = true
+		}
 		if s.cancel != nil {
 			s.cancel()
 		}
@@ -152,22 +187,22 @@ func (s *Scheduler) signalLocked() {
 func (s *Scheduler) loop() {
 	defer close(s.done)
 	for {
-		batch := s.nextBatch()
+		ctx, cancel, batch := s.nextBatch()
 		if len(batch) == 0 {
 			if _, ok := <-s.wake; !ok {
 				return
 			}
 			continue
 		}
-		s.runOneBatch(batch)
+		s.runOneBatch(ctx, cancel, batch)
 	}
 }
 
-func (s *Scheduler) nextBatch() []*queuedJob {
+func (s *Scheduler) nextBatch() (context.Context, context.CancelFunc, []*queuedJob) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || len(s.queue) == 0 {
-		return nil
+		return nil, nil, nil
 	}
 	all := make([]*queuedJob, 0, len(s.queue))
 	for _, q := range s.queue {
@@ -196,26 +231,19 @@ func (s *Scheduler) nextBatch() []*queuedJob {
 			}
 		}
 	}
-	return batch
-}
 
-func (s *Scheduler) runOneBatch(batch []*queuedJob) {
+	// 出队与登记在途、安装取消函数在同一把锁内完成，避免与 Prune/Reset/Close 产生空窗。
 	ctx, cancel := context.WithCancel(context.Background())
-
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		cancel()
-		return
-	}
 	clear(s.inFlight)
 	for _, q := range batch {
 		s.inFlight[q.job.Key] = q
 	}
 	s.inFlightGen = batch[0].job.Generation
 	s.cancel = cancel
-	s.mu.Unlock()
+	return ctx, cancel, batch
+}
 
+func (s *Scheduler) runOneBatch(ctx context.Context, cancel context.CancelFunc, batch []*queuedJob) {
 	inputs := make([]BatchInput, len(batch))
 	for i, q := range batch {
 		inputs[i] = BatchInput{ID: q.job.Key, Data: q.job.Data, Ext: q.job.Ext}
@@ -223,9 +251,12 @@ func (s *Scheduler) runOneBatch(batch []*queuedJob) {
 
 	var results map[string][]byte
 	var err error
-	if s.runner == nil {
+	switch {
+	case ctx.Err() != nil:
+		err = ctx.Err()
+	case s.runner == nil:
 		err = ErrEngineNotInstalled
-	} else {
+	default:
 		results, err = s.runner.RunBatch(ctx, batch[0].job.Model, inputs)
 	}
 
