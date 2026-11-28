@@ -251,10 +251,9 @@ func glassLookFor(dark bool, s glassStyle) glassLook {
 	return glassLook{v, 0.12, [3]float32{29, 29, 31}}
 }
 
-// 边缘折射参考 lumno lens.js；短边不足 lensMin 时无平坦中心区，不做折射弯曲。
+// 折射带宽沿用 lumno lens.js 的取法；短边不足 lensMin 时无平坦中心区，不做折射弯曲。
 const (
 	lensRimShare = 3.5
-	lensPower    = 2.6
 	lensMin      = 32
 )
 
@@ -324,7 +323,6 @@ func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, sample 
 		Vec4(uGlassSample, sample.X, sample.Y, sample.W, sample.H).
 		Float(uGlassRim, rim).
 		Float(uGlassShift, l.Edge*rim).
-		Float(uGlassPower, lensPower).
 		Float(uGlassDispersion, l.Dispersion).
 		Vec3(uGlassTone, l.Sat, 1, bri).
 		Vec3(uGlassTint, l.Tint, l.Tint, l.Tint).
@@ -377,7 +375,6 @@ var Merge float
 var Sample vec4
 var Rim float
 var Shift float
-var Power float
 var Dispersion float
 var Tone vec3
 var Tint vec3
@@ -460,6 +457,25 @@ func fieldInfo(p vec2) vec4 {
 	return vec4(d, n.x, n.y, h)
 }
 
+// snellLens 是深度 d（0 外沿到 1 带的内沿）处的弯折量，外沿为 1：与 mygo plugins/glass 的 lens 同一条曲线
+// （squircle 截面斜率、折射率 1.5 的斯涅尔偏折角，按外沿归一化），无 GPU 时 glass.Effect 画的也是它。
+// 弯折集中在最外沿，外侧一窄条把内侧镜像进来，同 AppKit。
+func snellLens(d float) float {
+	if d >= 1.0 {
+		return 0.0
+	}
+	u := 1.0 - max(d, 0.0)
+	v := max(1.0-u*u*u*u, 0.0)
+	a := sqrt(v * sqrt(v))
+	b := u * u * u
+	n := sqrt(a*a + b*b)
+	s := b / n
+	c := a / n
+	st := s / 1.5
+	ct := sqrt(max(1.0-st*st, 0.0))
+	return (s*ct - c*st) / (c*ct + s*st) / 1.1180340
+}
+
 // 圆角折射照 lumno 的 lens.js：透镜带里的等深线是外轮廓往里收的圆角，深度 d（0 外沿到 1 带的内沿）处
 // 圆角半径 contourR。圆角比边宽小时，往里的等深线圆角不是缩没了（那样在对角线上弯折方向会突然转 90°，
 // 色散一照就是一道缝），而是放大到跟边宽一样圆，弯折转过拐角才是平滑的。
@@ -504,7 +520,7 @@ func cornerBend(x float, y float, r float, b float) vec3 {
 		}
 		depth = lo
 	}
-	s := pow(max(1.0-depth, 0.00001), Power)
+	s := snellLens(depth)
 	cr := contourR(depth, r, b)
 	cn := depth*b + cr
 	if x < cn && y < cn && cr > 0.0 {
@@ -568,7 +584,7 @@ func lensAt(p vec2, info vec4) vec2 {
 	gradBend := vec2(0.0, 0.0)
 	t := max(-info.x, 0.0)
 	if wNeck > 0.0001 && t < Rim {
-		gradBend = -info.yz / neckNormLen(info.yz) * Shift * pow(max(1.0-t/Rim, 0.00001), Power)
+		gradBend = -info.yz / neckNormLen(info.yz) * Shift * snellLens(t/Rim)
 	}
 	return mix(pureBend, gradBend, wNeck)
 }
@@ -712,7 +728,6 @@ var (
 	uGlassSample       = glassShader.Uniform("Sample")
 	uGlassRim          = glassShader.Uniform("Rim")
 	uGlassShift        = glassShader.Uniform("Shift")
-	uGlassPower        = glassShader.Uniform("Power")
 	uGlassDispersion   = glassShader.Uniform("Dispersion")
 	uGlassTone         = glassShader.Uniform("Tone")
 	uGlassTint         = glassShader.Uniform("Tint")
