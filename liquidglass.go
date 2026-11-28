@@ -753,7 +753,7 @@ type standardMaterial struct {
 	blur, bezel, refraction, rim, rimWidth, low, high, curve, saturation float32
 }
 
-// standardGlassMaterial 的色调、模糊与边缘光复刻 mygo plugins/glass 的 paneMaterial(m, s, 0, false, dark)，
+// standardGlassMaterial 的色调、模糊与边缘光强度复刻 mygo plugins/glass 的 paneMaterial(m, s, 0, false, dark)，
 // 并补齐悬停与高对比度语义。折射带不照 mygo（bezel 取短边一半、偏移 1.6 倍，胶囊上弯得过猛），
 // 改用液态玻璃默认参数的带宽与峰值，不吃调参；曲线两者本就相同。
 func standardGlassMaterial(m, s, hover float32, highContrast, dark bool) standardMaterial {
@@ -1162,11 +1162,12 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		activeTint = mix(dropEff, pt, h)
 	}
 	c = c*(1.0-activeTint.a) + activeTint.rgb
+	// 边缘光只提亮、不压暗：mygo 原式往灰度 |n.y| 混，左右两侧被混向黑，深色下侧边发糊、
+	// 只剩上下两段亮弧。改为一圈连续的亮边，上下仍比侧边亮一倍，保留顶光的感觉。
 	if Rim > 0.0 && t < 3.0*RimWidth {
 		r := t / RimWidth
-		lit := Rim * exp(-r*r)
-		l := abs(n.y)
-		c = c + (vec3(l, l, l) - c)*lit
+		lit := Rim * exp(-r*r) * (0.5 + 0.5*abs(n.y))
+		c = mix(c, vec3(1.0, 1.0, 1.0), lit)
 	}
 	return vec4(c*a, a) * alpha
 }

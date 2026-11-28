@@ -141,6 +141,7 @@ func (a *app) loadStats(p *homePage) {
 			}
 			st.reads, st.loaded, st.err = reads, true, nil
 			st.rev++
+			a.saveHomeStats(reads)
 			a.loadStatWorks(p, seq)
 		}
 	})

@@ -73,6 +73,7 @@ func (a *app) openHome() *homePage {
 	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
 	a.loadHome(p)
 	a.homeLazy(p)
+	a.showHomeSnap(p)
 	return p
 }
 
@@ -101,6 +102,7 @@ func (a *app) loadHome(p *homePage) {
 			}
 			p.err, p.loaded, p.recent = "", true, r
 			a.fillHome(p)
+			a.saveHomeRecent(user, r)
 		}
 	})
 }
