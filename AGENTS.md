@@ -1,0 +1,80 @@
+# Agent 工作指南
+
+本文件适用于在 Sukimi Desktop 仓库中进行开发、修复、重构、测试、文档维护和代码审查的 AI Agent，不限定工具或运行环境。以当前代码和配置为事实来源，不要仅凭文件名或旧记录推断行为。
+
+## 项目概览
+
+Sukimi Desktop 是配合 Suwayomi Server 使用的漫画桌面客户端，用 Go 和 [MyGo](https://github.com/egoist/mygo) 的原生界面编写，不嵌网页。
+
+- 平台：目前只面向 Windows。刷新令牌用 DPAPI 加密（`internal/api/dpapi_windows.go`），其他系统只保证能编译，令牌存取返回 `errors.ErrUnsupported`，所以 `internal/api` 的 `TestFileTokens` 在非 Windows 上会失败；`scripts/` 下的脚本是 PowerShell。
+- 环境：Go 版本以 `go.mod` 为准；MyGo 与 genqlient 通过 `go.mod` 的 `tool` 指令以 `go tool` 调用，不需要另装。
+- 根包（`package main`）：窗口、各页面与面板、动效和设置，每个功能一组 `xxx.go` 与 `xxx_test.go`。
+- `internal/api/`：Suwayomi GraphQL 客户端（genqlient 生成）、登录与续期、实时推送；`internal/api/apitest/` 是测试和演示共用的虚构服务端。
+- `internal/` 其余子包：首页、迁移、离线副本、阅读进度、标记、Bangumi 追踪等独立逻辑；`internal/tools/` 是开发工具（`testall`、`fetchschema`）。
+- `locales/`：`zh-Hans.json`（源语言）与 `en.json`，`catalog_gen.go` 由 MyGo 生成。
+- `resources/`：图标、字体、第三方许可证；`scripts/`：Windows 下的打包、量测与许可证维护脚本。
+- `mygo.json`：应用名、标识符、版本号和打包配置。
+
+## 开发约定
+
+- 回复与任务交付说明使用用户指定的语言；未指定时遵循当前对话语言。代码注释遵循相邻代码的语言和既有风格（本仓库以简体中文为主），标识符沿用项目已有命名。提交与 PR 的格式见下文“提交与 PR”。
+- 界面文案通过 `locales/` 的消息目录维护，同时更新 `zh-Hans.json` 与 `en.json`，不要在代码里写死某一种语言。
+- 修改 `internal/api/` 下的 `*.graphql` 操作后，运行 `go generate ./internal/api` 重新生成 `generated.go`；改动消息目录后运行 `go tool mygo generate`。不要手动编辑生成文件。只有确需同步服务端 schema 时才运行 `go run ./internal/tools/fetchschema -url <服务端地址>`。
+- 优先复用已有组件、动效和状态。修改保持聚焦，不为顺手“清理”扩大范围；重构时保留可观察行为。
+- 修复问题要找到根因，不加临时补丁、延时或特殊分支；修 bug 时补一条在旧实现上失败的回归测试。
+- 界面测试基于 MyGo 的 `ui.Tester`，在 CPU 上光栅化，同一进程内不能 `t.Parallel`。耗时长的测试在开头调用 `heavyTest(t)`，快速层会跳过它们。测试要隔离并清理协程、定时器和临时目录，不要为了让测试通过而削弱原有有效断言。
+- 改动依赖后用 `scripts/Update-ThirdPartyLicenses.ps1` 更新 `resources/third-party-licenses.txt`（`-Check` 只检查）。
+
+## 数据、安全与环境边界
+
+- 不要索取、复制、提交或输出真实登录密码、令牌、服务端地址、个人路径或书库数据。开发和测试使用 `apitest` 的虚构服务端。
+- `SUKIMI_DEMO=1` 启动本地虚构服务端演示，使用临时数据目录，不连真实服务端，也不读写真实配置和令牌；`SUKIMI_DEMO_DATA` 可指定演示素材目录，素材不进 Git（`/demo-data/`）。
+- 配置、刷新令牌、离线副本和阅读进度是重点数据边界。写盘保持原子替换，读不出的文件留底而不是覆盖；换服务端或会话重置时不要让旧会话的数据留在界面或缓存里。
+
+## 常用命令
+
+```sh
+go run ./internal/tools/testall          # 全套测试（根包按进程分片并行）
+go run ./internal/tools/testall -quick   # 快速层：跳过 heavyTest 标出的重测试
+go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH 里
+go tool mygo vet                         # go vet 加原生界面构建生命周期检查
+go tool mygo i18n check                  # 检查消息目录
+gofmt -l .                               # 应无输出
+SUKIMI_DEMO=1 go run .                   # 虚构数据演示
+```
+
+改动后至少跑 `go tool mygo vet`、`gofmt -l .` 和相关测试（`testall -run <测试名>` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套测试和 `-race`；改动文案时跑 `go tool mygo i18n check`。仓库没有 CI，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
+
+## 工作流程
+
+- 开工前先读本文件，运行 `git status --short` 看清工作区，只改任务需要的文件。
+- `AGENTS.override.md`、`CLAUDE.md`、`PLAN.md`、`.claude/`、`.agents/`、`docs/` 等是各人的本地配置与留档，已在 `.gitignore` 中，不得强制加入 Git，也不要在仓库文件里引用其中的内容。
+- `.gitattributes` 强制 LF，新文件不要带 CR。
+- 交付时把已验证和未验证的内容分开列出，未验证的写明原因。
+
+## 提交与 PR
+
+- **提交信息**：Conventional Commits，`type(scope)` 用英文，描述用简体中文，例如 `fix(reader): 书签出错不再让顶栏一直不收起`；正文用中文说明为什么改、改了什么。一个提交只做一件事。scope 沿用已有的功能名（如 `reader`、`library`、`home`、`offline`、`tags`、`settings`）。
+- **通过 PR 合入**：所有改动都从分支开 PR 合入 `main`，不直接推送到 `main`。一个 PR 只做一件事，本地检查通过后再请求审查。
+- **高风险改动**：配置与令牌存储、离线副本的移动与清理、阅读进度与标签写入、迁移、会话切换、MyGo 或其他依赖的次版本及以上升级、打包配置。这类 PR 要补足测试，并在 Merge Danger 里写清楚影响；拿不准时按高风险处理。
+- **PR 标题**：Conventional Commits 前缀加中文概述，例如 `fix(offline): 清扫残骸不再误删用户文件，写入改为原子换名`。
+- **PR 正文**（中文，三节）：
+  - `## Summary`：先用一个 `diff` 代码块列出改了哪些文件、各改了什么，再用一两段话说明改动和原因。
+  - `## Evidence`：验证结果（命令、测试数量、实测数据）；没验证的单独写 `**未验证：**`。
+  - `## Merge Danger`：`**Door:**` 写 `two-way`（可轻易回退）或 `one-way`（配置或数据格式、写盘行为一旦放出难以收回）；`**Blast Radius:**` 写合并后影响到谁、影响什么。
+- **只写仓库里的事**：PR 标题、正文和提交信息要让任何读仓库的人都看得懂：写改了什么、为什么改、怎么验证的，原因用代码和仓库里的事实说明。不要提仓库外的讨论、评审或审计文档及其条目编号、聊天记录、任务或某人的请求，也不要列其他项目的内部文件。
+- **合并**：由维护者 squash merge，合并提交标题与 PR 标题一致，所以 PR 标题要能直接当提交标题用。
+- **代码审查意见**（人工或自动审查）：逐条核实，按根因归并，修掉成立的，在对应讨论里说明不采纳的理由。
+
+## 发布
+
+发布由维护者进行，普通 PR 不涉及：
+
+- 版本号同时写在 `mygo.json` 和 `settings.go` 的 `appVersion`，两者由测试保证一致。普通 PR 不改版本号、不推标签。
+- 发布版用 `scripts/Build-Release.ps1` 打包（`go tool mygo build`，固定带 `mygo_nowebview` 标签，产物在 `build/`）。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
+
+## 审查与交付
+
+- 无论开发还是审查，都优先关注可实际触发的功能回归、数据丢失或损坏、会话之间的数据混用、隐私泄露、崩溃与构建失败。
+- 审查意见应指出具体文件、触发条件和用户可见后果，按影响程度排序；区分已证实的问题、合理风险和单纯的风格建议。
+- 动画与交互改动要检查中途打断和窗口缩放后的状态。
