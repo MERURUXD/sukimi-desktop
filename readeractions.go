@@ -352,6 +352,13 @@ func (a *app) setCrop(on bool) {
 }
 
 func (a *app) setEnhance(mode string) {
+	if a.cfg.ReaderEnhance == enhanceSharpen {
+		a.cfg.ReaderSharpen = true
+	}
+	if mode == enhanceSharpen {
+		mode = enhanceLanczos
+		a.cfg.ReaderSharpen = true
+	}
 	mode = readerEnhances[pick(readerEnhances, mode)].value
 	if mode == enhanceOff {
 		a.cfg.ReaderEnhance = ""
@@ -360,6 +367,14 @@ func (a *app) setEnhance(mode string) {
 	}
 	a.saveConfig()
 	a.syncReaderUpscale()
+}
+
+func (a *app) setSharpen(on bool) {
+	if a.cfg.ReaderEnhance == enhanceSharpen {
+		a.cfg.ReaderEnhance = enhanceLanczos
+	}
+	a.cfg.ReaderSharpen = on
+	a.saveConfig()
 }
 
 func (a *app) setUpscaleModel(dst *string, v string) {

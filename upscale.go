@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"image"
+	"log"
 	"maps"
 	"math"
 	"path/filepath"
@@ -95,7 +96,7 @@ func (a *app) upscaleScheduler() *upscale.Scheduler {
 	}
 	runner := u.runner
 	if runner == nil {
-		runner = upscale.NewNCNNRunner(a.upscaleManager(), -1)
+		runner = upscale.NewNCNNRunner(a.upscaleManager(), upscale.GPUAuto)
 	}
 	u.sched = upscale.NewScheduler(runner)
 	return u.sched
@@ -546,6 +547,7 @@ func (a *app) finishPageUpscaleResult(r *reader, key any, reload int, rev, gen u
 	p.upscalePending = false
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
+			log.Printf("页面超分失败：%v", err)
 			p.upscaleErr = errorDetail(a.messages(), err)
 		}
 		return

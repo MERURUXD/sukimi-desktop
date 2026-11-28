@@ -59,45 +59,49 @@ func (a *app) upscaleSettings(c *ui.Context) {
 
 	hasAI := installed[upscale.EngineWaifu2x] || installed[upscale.EngineRealCUGAN]
 	cf := a.cfg
-	bwModel := cf.upscaleModelBW()
-	colorModel := cf.upscaleModelColor()
-	a.settingPick(c, "settings-upscale-model-bw", m.SettingsUpscaleModelBW(), m.SettingsUpscaleModelBWHint(),
-		pairs(upscaleModelOptions(m, installed, bwModel)), string(bwModel), !hasAI, a.setUpscaleModelBW)
-	a.settingPick(c, "settings-upscale-model-color", m.SettingsUpscaleModelColor(), m.SettingsUpscaleModelColorHint(),
-		pairs(upscaleModelOptions(m, installed, colorModel)), string(colorModel), !hasAI, a.setUpscaleModelColor)
-	settingRow(c, m.SettingsUpscaleResetModelsTitle(), m.SettingsUpscaleResetModelsHint(), func() {
-		settingsSoftButton(c, "settings-upscale-model-reset", m.SettingsUpscaleResetModels()).
-			Disabled(cf.UpscaleModelBW == "" && cf.UpscaleModelColor == "").
-			OnClick(a.resetUpscaleModels)
-	})
+	if hasAI {
+		bwModel := cf.upscaleModelBW()
+		colorModel := cf.upscaleModelColor()
+		a.settingPick(c, "settings-upscale-model-bw", m.SettingsUpscaleModelBW(), m.SettingsUpscaleModelBWHint(),
+			pairs(upscaleModelOptions(m, installed, bwModel)), string(bwModel), false, a.setUpscaleModelBW)
+		a.settingPick(c, "settings-upscale-model-color", m.SettingsUpscaleModelColor(), m.SettingsUpscaleModelColorHint(),
+			pairs(upscaleModelOptions(m, installed, colorModel)), string(colorModel), false, a.setUpscaleModelColor)
+		settingRow(c, m.SettingsUpscaleResetModelsTitle(), m.SettingsUpscaleResetModelsHint(), func() {
+			settingsSoftButton(c, "settings-upscale-model-reset", m.SettingsUpscaleResetModels()).
+				Disabled(cf.UpscaleModelBW == "" && cf.UpscaleModelColor == "").
+				OnClick(a.resetUpscaleModels)
+		})
+	}
 
 	if a.upscaleCache() != nil {
 		if !a.upscale.cacheKnown {
 			a.refreshUpscaleCacheUsage()
 		}
-		limitMB := cf.UpscaleCacheLimitMB
-		if limitMB <= 0 {
-			limitMB = upscaleCacheLimitDefaultMB
-		}
-		a.settingText(c, "upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
-			textOpts{number: true, unit: "MB"}, func(v string) error {
-				n, err := strconv.Atoi(v)
-				if err != nil || n < 1 {
-					return localizedSettingError(m.SettingsUpscaleCacheLimitError())
-				}
-				a.cfg.UpscaleCacheLimitMB = n
-				a.saveConfig()
-				if root := a.upscaleCacheRoot(); root != "" {
-					upscale.Trim(root, a.cfg.upscaleCacheLimit())
-					a.refreshUpscaleCacheUsage()
-				}
-				return nil
+		if hasAI || a.upscale.cacheBytes > 0 {
+			limitMB := cf.UpscaleCacheLimitMB
+			if limitMB <= 0 {
+				limitMB = upscaleCacheLimitDefaultMB
+			}
+			a.settingText(c, "upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
+				textOpts{number: true, unit: "MB"}, func(v string) error {
+					n, err := strconv.Atoi(v)
+					if err != nil || n < 1 {
+						return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+					}
+					a.cfg.UpscaleCacheLimitMB = n
+					a.saveConfig()
+					if root := a.upscaleCacheRoot(); root != "" {
+						upscale.Trim(root, a.cfg.upscaleCacheLimit())
+						a.refreshUpscaleCacheUsage()
+					}
+					return nil
+				})
+			settingRow(c, m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
+				settingsSoftButton(c, "settings-upscale-cache-clear", m.SettingsUpscaleClearCache()).
+					Disabled(a.upscale.cacheBytes == 0).
+					OnClick(a.clearUpscaleCache)
 			})
-		settingRow(c, m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
-			settingsSoftButton(c, "settings-upscale-cache-clear", m.SettingsUpscaleClearCache()).
-				Disabled(a.upscale.cacheBytes == 0).
-				OnClick(a.clearUpscaleCache)
-		})
+		}
 	}
 }
 

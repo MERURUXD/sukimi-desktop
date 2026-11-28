@@ -18,8 +18,8 @@ func fullEnhance(t *testing.T) {
 
 func TestReaderEnhanceConfigDefaultsAndSave(t *testing.T) {
 	var c config
-	if got := c.readerEnhance(); got != enhanceOff {
-		t.Fatalf("默认增强档位 = %q，期望 %q", got, enhanceOff)
+	if got := c.readerEnhance(); got != enhanceOff || c.readerSharpen() {
+		t.Fatalf("默认增强档位 = (%q, %v)，期望 (%q, false)", got, c.readerSharpen(), enhanceOff)
 	}
 	c.ReaderEnhance = "unknown"
 	if got := c.readerEnhance(); got != enhanceOff {
@@ -32,14 +32,27 @@ func TestReaderEnhanceConfigDefaultsAndSave(t *testing.T) {
 	if got := loadConfig(dir).readerEnhance(); got != enhanceLanczos {
 		t.Fatalf("保存 lanczos 失败：%q", got)
 	}
-	a.setEnhance(enhanceSharpen)
-	if got := loadConfig(dir).readerEnhance(); got != enhanceSharpen {
-		t.Fatalf("保存 sharpen 失败：%q", got)
+	a.setSharpen(true)
+	reloaded := loadConfig(dir)
+	if reloaded.readerEnhance() != enhanceLanczos || !reloaded.readerSharpen() {
+		t.Fatalf("保存独立锐化失败：(%q, %v)", reloaded.readerEnhance(), reloaded.readerSharpen())
 	}
+
+	// 旧配置里的 readerEnhance="sharpen" 应平滑兼容为 lanczos + sharpen
+	legacy := newApp(&config{path: a.cfg.path, ReaderEnhance: enhanceSharpen}, nil, func(fn func()) { fn() })
+	if legacy.cfg.readerEnhance() != enhanceLanczos || !legacy.cfg.readerSharpen() {
+		t.Fatalf("旧配置 sharpen 未兼容映射：(%q, %v)", legacy.cfg.readerEnhance(), legacy.cfg.readerSharpen())
+	}
+	legacy.setSharpen(false)
+	if legacy.cfg.readerEnhance() != enhanceLanczos || legacy.cfg.readerSharpen() {
+		t.Fatalf("关闭旧 sharpen 开关失败：(%q, %v)", legacy.cfg.readerEnhance(), legacy.cfg.readerSharpen())
+	}
+
+	a.setSharpen(false)
 	a.setEnhance(enhanceOff)
 	saved := loadConfig(dir)
-	if saved.readerEnhance() != enhanceOff || saved.ReaderEnhance != "" {
-		t.Fatalf("切回关闭未清空字段：method=%q raw=%q", saved.readerEnhance(), saved.ReaderEnhance)
+	if saved.readerEnhance() != enhanceOff || saved.ReaderEnhance != "" || saved.ReaderSharpen {
+		t.Fatalf("切回关闭未清空字段：method=%q raw=%q sharpen=%v", saved.readerEnhance(), saved.ReaderEnhance, saved.ReaderSharpen)
 	}
 }
 
@@ -211,6 +224,8 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	if !h.tt.HasText(zh.ReaderEnhanceHint()) {
 		t.Fatalf("开启增强后面板应显示按键提示；界面文字 %q", h.tt.Texts())
 	}
+	panelSwitchAt(h, zh.ReaderEnhanceSharpen())
+	h.until("独立锐化开关生效", func() bool { return h.a.cfg.readerSharpen() && h.a.activeSharpen() })
 
 	// 弹层开着时按 O 不触发对比原图
 	h.tt.KeyDown(ui.KeyO)
@@ -228,16 +243,16 @@ func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
 	if !h.a.reader.compareOrig || !h.tt.HasText(zh.ReaderComparingOriginal()) {
 		t.Fatalf("按住 O 未显示原图对比状态：compareOrig=%v texts=%q", h.a.reader.compareOrig, h.tt.Texts())
 	}
-	if got := h.a.activeEnhance(); got != enhanceOff {
-		t.Fatalf("按住 O 期间 activeEnhance 应为 off，实际 %q", got)
+	if got := h.a.activeEnhance(); got != enhanceOff || h.a.activeSharpen() {
+		t.Fatalf("按住 O 期间应关闭增强与锐化，实际 (%q, %v)", got, h.a.activeSharpen())
 	}
 	h.tt.KeyUp(ui.KeyO)
 	h.tt.Frame()
 	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
 		t.Fatal("松开 O 后未恢复增强画面")
 	}
-	if got := h.a.activeEnhance(); got != enhanceLanczos {
-		t.Fatalf("松开 O 后 activeEnhance 应恢复为 %q，实际 %q", enhanceLanczos, got)
+	if got := h.a.activeEnhance(); got != enhanceLanczos || !h.a.activeSharpen() {
+		t.Fatalf("松开 O 后应恢复 (%q, true)，实际 (%q, %v)", enhanceLanczos, got, h.a.activeSharpen())
 	}
 }
 
@@ -248,8 +263,11 @@ func TestReadSettingsEnhanceSaves(t *testing.T) {
 	h.openSettings(zh.SettingsTabRead())
 	enhance := zh.SettingsPickerAria(zh.SettingsReaderEnhance(), zh.ReaderEnhanceOff())
 	scrollInto(h, enhance)
-	pickMenu(h, enhance, zh.ReaderEnhanceSharpen())
-	if got := savedConfig(h).readerEnhance(); got != enhanceSharpen {
-		t.Fatalf("设置页未保存画面增强：%q", got)
+	pickMenu(h, enhance, zh.ReaderEnhanceLanczos())
+	scrollInto(h, zh.SettingsReaderSharpen())
+	h.clickSettingControl(zh.SettingsReaderSharpen())
+	saved := savedConfig(h)
+	if saved.readerEnhance() != enhanceLanczos || !saved.readerSharpen() {
+		t.Fatalf("设置页未保存画面增强或锐化：(%q, %v)", saved.readerEnhance(), saved.readerSharpen())
 	}
 }
