@@ -579,7 +579,8 @@ func chroma(c vec3) float {
 }
 
 // 采样背后 5×3 点并剔除最暗/最亮各两点求截尾均值（lumno adapt.js），返回 (density, keep, need)。
-// 磨砂模式（Blur=12 已 4x 降采样）用 15 点单采替代 60 点四角超采样。
+// 结果对整块玻璃是常量却逐像素算，每点只采一次：每点四角平均（60 次）占液态玻璃约六成 GPU 开销，
+// 截尾均值已能挡住个别封面细节。
 func adapt() vec3 {
 	sum := vec3(0.0, 0.0, 0.0)
 	lo0 := vec4(0.0, 0.0, 0.0, 2.0)
@@ -589,14 +590,7 @@ func adapt() vec3 {
 	for j := 0; j < 3; j++ {
 		for i := 0; i < 5; i++ {
 			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
-			c := vec3(0.0, 0.0, 0.0)
-			if FrostMode {
-				c = backdropSample(at).rgb
-			} else {
-				// lumno 采样缩至 1/8 的壁纸，此处背景仅模糊 2px，故每点再取四角平均以免封面细节误判为高花纹度
-				c = (backdropSample(at+vec2(-3.0, -3.0)).rgb + backdropSample(at+vec2(3.0, -3.0)).rgb +
-					backdropSample(at+vec2(-3.0, 3.0)).rgb + backdropSample(at+vec2(3.0, 3.0)).rgb) * 0.25
-			}
+			c := backdropSample(at).rgb
 			v := vec4(c, luma(c))
 			sum += c
 			if v.w < lo0.w {
