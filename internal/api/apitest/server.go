@@ -546,6 +546,8 @@ type Manga struct {
 	Source                int
 	Genre                 []string
 	Description           string
+	// ThumbStamp 对应 thumbnailUrlLastFetched（秒），测试改它模拟服务端刷新了封面
+	ThumbStamp int64
 }
 
 func FakeManga(i int) Manga {

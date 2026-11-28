@@ -49,6 +49,8 @@ fragment LibraryMangaFields on MangaType {
   id
   title
   thumbnailUrl
+  # 服务端刷新元数据时一并更新；本机封面缓存以它为版本号
+  thumbnailUrlLastFetched
   author
   artist
   genre

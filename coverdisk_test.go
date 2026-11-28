@@ -1,0 +1,192 @@
+package main
+
+import (
+	"context"
+	"image"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/coverdisk"
+	"github.com/egoist/mygo/ui"
+)
+
+const thumb1 = "/api/v1/manga/1/thumbnail"
+
+func coverHarness(t *testing.T) (*harness, string) {
+	t.Helper()
+	h := newHarness(t, "NONE", nil, "")
+	root := t.TempDir()
+	h.a.coverRoot = root
+	h.connect()
+	h.until("书库封面", h.coversLoaded)
+	return h, root
+}
+
+// 重连等同于重新打开应用：会话、内存里的封面全部清空，只剩本机缓存。
+func (h *harness) relaunch() {
+	h.t.Helper()
+	h.a.connect()
+	h.until("重新载入书库", func() bool { return h.a.libraryLoaded && len(h.a.visible) == 3 })
+	h.until("书库封面", h.coversLoaded)
+}
+
+func TestLibraryCoversLoadFromDiskOnNextLaunch(t *testing.T) {
+	h, _ := coverHarness(t)
+	first := h.fake.ImageRequests()
+	if first < 3 {
+		t.Fatalf("第一次打开只下了 %d 张封面", first)
+	}
+	h.relaunch()
+	if got := h.fake.ImageRequests(); got != first {
+		t.Fatalf("再次打开又向服务端要了 %d 张封面", got-first)
+	}
+}
+
+func TestCoverStampChangeFetchesAgain(t *testing.T) {
+	h, root := coverHarness(t)
+	first := h.fake.ImageRequests()
+	changed := apitest.FakeManga(1)
+	changed.ThumbStamp = 1_770_000_000
+	h.fake.SetManga(1, changed)
+	h.relaunch()
+	if got := h.fake.ImageRequests(); got != first+1 {
+		t.Fatalf("换了封面版本号后向服务端要了 %d 张封面，应只要 1 张", got-first)
+	}
+	if _, ok := coverdisk.Open(root, h.url).Get(thumb1, "1770000000"); !ok {
+		t.Fatal("新版本的封面没存到本机")
+	}
+}
+
+func TestBrokenDiskCoverFallsBackToServer(t *testing.T) {
+	h, root := coverHarness(t)
+	first := h.fake.ImageRequests()
+	disk := coverdisk.Open(root, h.url)
+	if err := disk.Put(thumb1, "0", []byte("这不是图片")); err != nil {
+		t.Fatal(err)
+	}
+	h.relaunch()
+	if got := h.fake.ImageRequests(); got != first+1 {
+		t.Fatalf("本机封面坏了以后向服务端要了 %d 张封面，应只要 1 张", got-first)
+	}
+	data, ok := disk.Get(thumb1, "0")
+	if !ok || string(data) == "这不是图片" {
+		t.Fatal("坏掉的本机封面没换成服务端的")
+	}
+}
+
+func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.a.libraryLoaded })
+	root := t.TempDir()
+	disk := coverdisk.Open(root, h.url)
+	j := coverJob{m: &manga{path: thumb1}, path: thumb1, maxW: 64}
+	if _, _, _, _, _, _, err := loadCover(context.Background(), h.a.session, disk, j); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, "covers")); len(entries) != 0 {
+		t.Fatal("不在书库的封面也存到了本机")
+	}
+}
+
+// countCovers 按作品数封面请求次数。
+func countCovers(h *harness) func(id int) int {
+	var mu sync.Mutex
+	n := map[int]int{}
+	h.fake.CoverImage = func(id int) []byte {
+		mu.Lock()
+		n[id]++
+		mu.Unlock()
+		return nil
+	}
+	return func(id int) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return n[id]
+	}
+}
+
+// 正式版打开先进首页：首页上的书库作品和书库里是同一份，也从本机读封面。
+func TestHomeCoversLoadFromDiskOnNextLaunch(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	count := countCovers(h)
+	h.a.coverRoot = t.TempDir()
+	h.connect()
+	h.until("书库封面", h.coversLoaded)
+	before := [4]int{}
+	for id := 1; id <= 3; id++ {
+		before[id] = count(id)
+	}
+	h.a.landing = sectionHome
+	h.a.connect()
+	h.until("重新载入书库", func() bool { return h.a.libraryLoaded && h.a.section == sectionHome })
+	shown := func() bool {
+		seen := false
+		for _, m := range h.a.mangas {
+			if m.requested && m.image == nil {
+				return false
+			}
+			seen = seen || m.image != nil
+		}
+		return seen
+	}
+	h.until("首页上的书库封面", func() bool { h.settle(); return shown() })
+	for id := 1; id <= 3; id++ {
+		if got := count(id) - before[id]; got != 0 {
+			t.Errorf("从首页打开又向服务端要了作品 %d 的封面 %d 次", id, got)
+		}
+	}
+}
+
+// 应用开着时书库重新载入、服务端刷新过元数据：旧封面先留着，新封面取到再换上，不闪空。
+func TestLibraryReloadKeepsCoverWhileStampRefetches(t *testing.T) {
+	h, root := coverHarness(t)
+	m := h.a.mangaByID(1)
+	old := m.image
+	first := h.fake.ImageRequests()
+	changed := apitest.FakeManga(1)
+	changed.ThumbStamp = 1_770_000_000
+	h.fake.SetManga(1, changed)
+	h.a.loadLibrary()
+	h.until("重新载入", func() bool { return !h.a.busy && h.a.mangaByID(1).coverStamp == "1770000000" })
+	if m = h.a.mangaByID(1); m.image != old {
+		t.Fatal("重新载入时旧封面没留着")
+	}
+	h.until("新封面", func() bool { h.settle(); return h.a.mangaByID(1).image != old })
+	if got := h.fake.ImageRequests() - first; got != 1 {
+		t.Fatalf("重新载入后向服务端要了 %d 张封面，应只要 1 张", got)
+	}
+	if _, ok := coverdisk.Open(root, h.url).Get(thumb1, "1770000000"); !ok {
+		t.Fatal("新版本的封面没存到本机")
+	}
+}
+
+// 版本号变了但作品还没画出来（没重取）时又重载一次：手里的仍是旧版本的图，不能因为元数据的版本号对上了就当成新的。
+func TestKeepCoversTracksImageVersionAcrossReloads(t *testing.T) {
+	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2, 3)))
+	held := &manga{id: 1, path: thumb1, coverDisk: true, coverStamp: "0", imageStamp: "0", image: bmp, requested: true}
+	for round := range 2 {
+		fresh := &manga{id: 1, path: thumb1, coverDisk: true, coverStamp: "5"}
+		keepCovers([]*manga{held}, []*manga{fresh})
+		if fresh.image != bmp || fresh.requested {
+			t.Fatalf("第 %d 次重载：沿用旧图 %t、已请求 %t，应沿用旧图并重新取", round+1, fresh.image == bmp, fresh.requested)
+		}
+		*held = *fresh
+	}
+}
+
+func TestOnlyLibraryWorksGoToDisk(t *testing.T) {
+	var n api.LibraryMangaFields
+	n.Id, n.Title = 1, "虚构作品"
+	if libraryManga(n).coverDisk {
+		t.Error("不在书库的作品（稍后再看、阅读统计按 id 查到的）也要存到本机")
+	}
+	n.User.InLibrary = true
+	if !libraryManga(n).coverDisk {
+		t.Error("书库作品没存到本机")
+	}
+}
