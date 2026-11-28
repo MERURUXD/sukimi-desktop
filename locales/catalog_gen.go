@@ -4377,6 +4377,16 @@ func (msgs Messages) HomeCloseTrayShortcut() string {
 	return Catalog.Format(msgs.locale, "homeCloseTrayShortcut", nil)
 }
 
+// HomeContinueWindow says "仅统计最近 {count} 话的阅读记录"
+// in the language the app shows.
+func HomeContinueWindow(count string) string { return In(i18n.Locale()).HomeContinueWindow(count) }
+
+// HomeContinueWindow says "仅统计最近 {count} 话的阅读记录"
+// in the language of msgs.
+func (msgs Messages) HomeContinueWindow(count string) string {
+	return Catalog.Format(msgs.locale, "homeContinueWindow", map[string]any{"count": count})
+}
+
 // HomeContinueAction says "{next, select, next {继续阅读《{name}》下一话，{chapter}} other {继续阅读《{name}》{chapter}}}"
 // in the language the app shows.
 func HomeContinueAction(next string, name string, chapter string) string {

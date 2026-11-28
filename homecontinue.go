@@ -562,6 +562,10 @@ func (a *app) contButtons(c *ui.Context, p *homePage, r homeRead, m *manga, tigh
 	glassButton(ui.ButtonBase(c.Key("detail")).Label(msgs.HomeMangaDetails(m.title)).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0), t, false).
 		Children(func() { ui.Text(c, msgs.HomeDetails()).FontSize(fontBody).SingleLine() }).
 		OnClick(func() { a.openDetailFrom(m, sectionHome) })
+	if p.readsCut {
+		note := msgs.HomeContinueWindow(strconv.Itoa(recentReadsLimit))
+		ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0).Tooltip(note)
+	}
 }
 
 // 也在读缩成一排小封面靠右（不含当前这部），悬停微抬。

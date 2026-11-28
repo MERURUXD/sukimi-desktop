@@ -1037,6 +1037,7 @@
   "homeClickToExpand": "点开看全部",
   "homeCloseTray": "收起",
   "homeCloseTrayShortcut": "收起（Esc）",
+  "homeContinueWindow": "仅统计最近 {count} 话的阅读记录",
   "homeContinueAction": "{next, select, next {继续阅读《{name}》下一话，{chapter}} other {继续阅读《{name}》{chapter}}}",
   "homeContinueLoadFailed": "继续阅读载入失败：{detail}",
   "homeContinueRead": "继续阅读 · {age}读过",

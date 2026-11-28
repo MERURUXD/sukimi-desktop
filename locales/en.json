@@ -424,6 +424,7 @@
   "homeClickToExpand": "Show all",
   "homeCloseTray": "Close",
   "homeCloseTrayShortcut": "Close (Esc)",
+  "homeContinueWindow": "Based on the last {count} chapters read",
   "homeContinueAction": "{next, select, next {Continue reading {chapter}, the next chapter of “{name}”} other {Continue reading {chapter} from “{name}”}}",
   "homeContinueLoadFailed": "Could not load continue reading: {detail}",
   "homeContinueRead": "Continue reading · read {age}",

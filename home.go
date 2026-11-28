@@ -14,28 +14,30 @@ import (
 type homePage struct {
 	reads   []homeRead
 	anyRead bool // 区分「还没开始读」与「都读完了」
-	loaded  bool
-	loading bool
-	err     string
-	gen     int
-	stale   bool // 进度或历史变更后标记，下次进首页重取
-	user    *int // 过滤历史隐藏记录用；nil 表示未查到，不隐藏
-	cur     int
-	recent  *api.RecentReadsResponse // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛
-	hideKey homeHideKey
-	opening int
-	seed    string
-	batch   int
-	editing bool     // 仅当前停留有效，离开首页即重置
-	ctrlY   float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
-	adding  bool     // 添加小组件面板开着
-	sheet   string   // 编辑小组件面板开着的模块，"" 是没开
-	full    float32  // 整宽卡片的宽，编辑小组件面板按它排预览
-	shown   []string // 本帧画出来的卡片，挪位按它找相邻的
-	addAt   ui.Rect
-	week    homeWeek
-	stats   homeStats
-	scroll  ui.ScrollState
+	// 最近阅读记录到了服务端条数上限、凑不满也在读：一部长篇连读太多话会把别的作品挤出窗口
+	readsCut bool
+	loaded   bool
+	loading  bool
+	err      string
+	gen      int
+	stale    bool // 进度或历史变更后标记，下次进首页重取
+	user     *int // 过滤历史隐藏记录用；nil 表示未查到，不隐藏
+	cur      int
+	recent   *api.RecentReadsResponse // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛
+	hideKey  homeHideKey
+	opening  int
+	seed     string
+	batch    int
+	editing  bool     // 仅当前停留有效，离开首页即重置
+	ctrlY    float32  // 标题行上一帧在窗口中的 Y，homeBar 据此对齐
+	adding   bool     // 添加小组件面板开着
+	sheet    string   // 编辑小组件面板开着的模块，"" 是没开
+	full     float32  // 整宽卡片的宽，编辑小组件面板按它排预览
+	shown    []string // 本帧画出来的卡片，挪位按它找相邻的
+	addAt    ui.Rect
+	week     homeWeek
+	stats    homeStats
+	scroll   ui.ScrollState
 }
 
 // 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
@@ -167,6 +169,7 @@ func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 			author: deref(mg.Author), sourceName: sourceName, status: mg.Status, unread: mg.User.UnreadCount,
 		})
 	}
+	p.readsCut = full && len(p.reads) < homeReads
 	// 刷新后跟随此前正在看的作品，即使排序位置已前移
 	p.cur = max(0, slices.IndexFunc(p.reads, func(r homeRead) bool { return r.Manga == was.Manga }))
 }
