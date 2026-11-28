@@ -282,6 +282,10 @@ func (a *app) loadLibrary() {
 			a.saveLibrarySnap(r)
 			a.startCoverWorkers()
 			a.loadLibraryMarks(wasStale)
+			if wasStale {
+				// 快照期间读到的稍后再看没敢自动移出，作品对象已就地换成最新的，这时补上
+				a.sweepLater()
+			}
 			// 标记没变时 marksChanged 不触发，离开期间的更新要在这里比较
 			a.checkAway()
 			a.flushNotices()

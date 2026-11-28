@@ -6,6 +6,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
 // snapHarness 连上一次，等书库快照存好。
@@ -151,4 +152,73 @@ func TestLibrarySnapFileChecks(t *testing.T) {
 	if off.load("http://a.test") != nil {
 		t.Fatal("nil 快照读到了内容")
 	}
+}
+
+// 快照里读完了、服务端上又有新话：快照期间不能按快照的未读数把稍后再看自动移出。
+func TestLaterSweepWaitsForFreshLibrary(t *testing.T) {
+	h := snapHarness(t, "NONE")
+	key := marks.Key(marks.Later, apitest.UserID, 1)
+	h.fake.SetGlobalMeta(key, "1700000000")
+	caught := apitest.FakeManga(1)
+	caught.Unread, caught.LastReadAt = 0, 1_760_000_000
+	h.fake.SetManga(1, caught)
+	h.a.cfg.LaterAutoRemove = "off"
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	h.until("快照存好", h.snapSaved)
+
+	h.a.cfg.LaterAutoRemove = ""
+	unread := caught
+	unread.Unread = 3
+	h.fake.SetManga(1, unread)
+	release := h.fake.Hold("Library")
+	defer release()
+	h.a.connect()
+	h.until("快照里的稍后再看", func() bool { return h.a.libraryStale && len(h.a.laterItems()) == 1 && !h.a.laterList.busy })
+	h.settle()
+	release()
+	h.until("最新书库", func() bool { return !h.a.libraryStale && !h.a.busy })
+	h.settle()
+	if _, ok := h.fake.GlobalMeta(key); !ok || h.fake.Requests("DeleteGlobalMetas") != 0 {
+		t.Fatal("按快照里过时的未读数把稍后再看移出了")
+	}
+}
+
+// 快照期间按快照里的分类算单部 NSFW 的值会写错：先挡下。
+func TestNSFWMangaWriteWaitsForFreshLibrary(t *testing.T) {
+	h := snapHarness(t, "NONE")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	h.until("快照存好", h.snapSaved)
+	release := h.fake.Hold("Library")
+	defer release()
+	h.a.connect()
+	h.until("快照与标记", func() bool { return h.a.libraryStale && h.a.marksReady(marks.NSFW) })
+	writes := h.fake.Requests("SetGlobalMeta") + h.fake.Requests("SetGlobalMetas") + h.fake.Requests("DeleteGlobalMetas")
+	h.a.setNSFW([]*manga{h.a.mangaByID(1)}, true)
+	h.until("挡下的提示", func() bool { return h.tt.HasText(zh.LibraryStillRefreshing()) })
+	if got := h.fake.Requests("SetGlobalMeta") + h.fake.Requests("SetGlobalMetas") + h.fake.Requests("DeleteGlobalMetas"); got != writes {
+		t.Fatal("快照期间改了单部 NSFW 标记")
+	}
+}
+
+// 最新书库没取到时不拿快照算离开期间的更新，也不把离开时间消耗掉，重试成功后照常提示。
+func TestAwayCheckWaitsForFreshLibrary(t *testing.T) {
+	h := snapHarness(t, "NONE")
+	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.visible) == 3 })
+	h.until("快照存好", h.snapSaved)
+
+	h.a.cfg.LeftAt, h.a.cfg.LeftUser = 1_750_000_000, apitest.UserID
+	h.fake.SetFailOperation("Library", true)
+	h.a.connect()
+	h.until("刷新失败且标记已读", func() bool { return h.a.libraryErr != "" && !h.a.busy && h.a.marksReady(marks.Favorite) })
+	h.settle()
+	if h.a.awayState.since == 0 || h.a.awayState.shown != 0 {
+		t.Fatalf("刷新失败时按快照算了离开提醒：since=%d shown=%d", h.a.awayState.since, h.a.awayState.shown)
+	}
+	h.fake.SetFailOperation("Library", false)
+	h.a.loadLibrary()
+	h.until("重试后提示离开期间的更新", func() bool { return h.a.awayState.shown > 0 })
 }

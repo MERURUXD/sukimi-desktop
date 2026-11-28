@@ -110,8 +110,9 @@ func (a *app) laterItems() []*manga {
 }
 
 // 自动移出加入后已读完的作品（对齐网页版）；仅在数据到达或关闭详情时调用，禁止在渲染中触发。
+// 书库还是快照时未读数可能过时，按它删会误删标记，等最新书库到了（loadLibrary）再判断。
 func (a *app) sweepLater() {
-	if !a.cfg.laterAutoRemove() {
+	if !a.cfg.laterAutoRemove() || a.libraryStale {
 		return
 	}
 	l := &a.laterList

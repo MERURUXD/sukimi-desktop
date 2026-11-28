@@ -187,7 +187,8 @@ func (a *app) startAway() {
 // 需等书库和特别关心标记都就绪后再比较。
 func (a *app) checkAway() {
 	w := &a.awayState
-	if w.since == 0 || a.busy || !a.marksReady(marks.Favorite) || a.marks.loads[marks.Favorite].busy {
+	// 快照里的更新时间是上次的，拿它比会把离开期间的更新算漏；刷新失败时 busy 已清，所以另看 libraryStale
+	if w.since == 0 || a.busy || a.libraryStale || !a.marksReady(marks.Favorite) || a.marks.loads[marks.Favorite].busy {
 		return
 	}
 	since := w.since
