@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -84,7 +85,8 @@ func equalBars(a, b []ticketBar) bool {
 }
 
 func TestTicketSerial(t *testing.T) {
-	for n, want := range map[float64]string{34: "034", 5: "005", 1234: "1234", 12.5: "012.5", 0: "EX", -1: "EX"} {
+	for n, want := range map[float64]string{34: "034", 5: "005", 1234: "1234", 12.5: "012.5", 0: "EX", -1: "EX",
+		9.3e18: "9300000000000000000", 1e19 + 0.5: "10000000000000000000", math.Inf(1): "EX", math.NaN(): "EX"} {
 		if got := ticketSerial(n); got != want {
 			t.Errorf("话号 %v 写成 %q，应是 %q", n, got, want)
 		}

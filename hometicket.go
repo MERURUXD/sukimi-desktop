@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
@@ -98,18 +99,18 @@ func (g ticketGeo) alsoX() float32 { return g.perfX - ticketAlsoGap - ticketAlso
 
 // ticketSerial 是票号：话号补三位，带小数的照写；解析不出话号（≤ 0）的当番外写 EX。
 func ticketSerial(n float64) string {
-	if n <= 0 {
+	if !(n > 0) || math.IsInf(n, 1) {
 		return "EX"
 	}
-	whole := int(n)
-	s := strconv.Itoa(whole)
-	for len(s) < 3 {
-		s = "0" + s
+	// 直接切十进制文本：话号来自服务端，可能超出 int 范围
+	whole, frac, _ := strings.Cut(strconv.FormatFloat(n, 'f', -1, 64), ".")
+	for len(whole) < 3 {
+		whole = "0" + whole
 	}
-	if f := strconv.FormatFloat(n, 'f', -1, 64); float64(whole) != n {
-		s += f[len(strconv.Itoa(whole)):]
+	if frac != "" {
+		return whole + "." + frac
 	}
-	return s
+	return whole
 }
 
 // ticketPage 是读到第几页（1 起），还没开始读是 0；pages 为 0 表示页数未知。
