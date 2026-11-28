@@ -578,6 +578,16 @@
       }
     }
   },
+  "@readerUpscaleStatusAutoDone": {
+    "placeholders": {
+      "tier": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
   "@readerUpscaleStatusDone": {
     "placeholders": {
       "model": {
@@ -619,6 +629,13 @@
         "type": "String"
       },
       "size": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsUpscaleModelDefaultWith": {
+    "placeholders": {
+      "model": {
         "type": "String"
       }
     }
@@ -1854,6 +1871,7 @@
   "readerTapZones": "点击分区",
   "readerThisDeviceOnly": "仅限这台电脑",
   "readerTwoPageSplitHint": "双页模式下跨页大图已独占一屏，不再拆分",
+  "readerUpscaleStatusAutoDone": "当前页：{tier} · {model}",
   "readerUpscaleStatusDone": "当前页：{model}",
   "readerUpscaleStatusError": "增强失败，已退回清晰缩放：{detail}",
   "readerUpscaleStatusHighRes": "原图分辨率已足够，仅做清晰缩放",
@@ -2406,6 +2424,7 @@
   "settingsUpscaleModelBWHint": "「自动」与「黑白增强」使用",
   "settingsUpscaleModelColor": "彩色页模型",
   "settingsUpscaleModelColorHint": "「自动」与「彩色增强」使用",
+  "settingsUpscaleModelDefaultWith": "默认（{model}）",
   "settingsUpscaleModelRealCUGANConservative": "Real-CUGAN SE 保守 2x",
   "settingsUpscaleModelRealCUGANDenoise2x": "Real-CUGAN SE 降噪 2x",
   "settingsUpscaleModelRealCUGANPro": "Real-CUGAN Pro 保守 2x",

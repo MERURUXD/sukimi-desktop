@@ -63,9 +63,9 @@ func (a *app) upscaleSettings(c *ui.Context) {
 		bwModel := cf.upscaleModelBW()
 		colorModel := cf.upscaleModelColor()
 		a.settingPick(c, "settings-upscale-model-bw", m.SettingsUpscaleModelBW(), m.SettingsUpscaleModelBWHint(),
-			pairs(upscaleModelOptions(m, installed, bwModel)), string(bwModel), false, a.setUpscaleModelBW)
+			pairs(upscaleModelOptions(m, installed, bwModel, true)), string(bwModel), false, a.setUpscaleModelBW)
 		a.settingPick(c, "settings-upscale-model-color", m.SettingsUpscaleModelColor(), m.SettingsUpscaleModelColorHint(),
-			pairs(upscaleModelOptions(m, installed, colorModel)), string(colorModel), false, a.setUpscaleModelColor)
+			pairs(upscaleModelOptions(m, installed, colorModel, false)), string(colorModel), false, a.setUpscaleModelColor)
 		settingRow(c, m.SettingsUpscaleResetModelsTitle(), m.SettingsUpscaleResetModelsHint(), func() {
 			settingsSoftButton(c, "settings-upscale-model-reset", m.SettingsUpscaleResetModels()).
 				Disabled(cf.UpscaleModelBW == "" && cf.UpscaleModelColor == "").
@@ -135,8 +135,28 @@ func upscaleModelLabel(m locales.Messages, id upscale.ModelID) string {
 	}
 }
 
-func upscaleModelOptions(m locales.Messages, installed map[upscale.EngineID]bool, current upscale.ModelID) []option {
-	opts := []option{{value: "", label: m.SettingsUpscaleModelAutoDefault()}}
+func defaultUpscaleModel(bw bool, installed map[upscale.EngineID]bool) upscale.ModelID {
+	mode := upscale.ModeColor
+	if bw {
+		mode = upscale.ModeBW
+	}
+	dec := upscale.Route(upscale.RouteRequest{
+		Mode:      mode,
+		Profile:   upscale.ImageProfile{Width: 100, Height: 100},
+		Installed: installed,
+	})
+	if dec.Kind == upscale.DecisionAI {
+		return dec.Model
+	}
+	return ""
+}
+
+func upscaleModelOptions(m locales.Messages, installed map[upscale.EngineID]bool, current upscale.ModelID, bw bool) []option {
+	defaultLabel := m.SettingsUpscaleModelAutoDefault()
+	if def := defaultUpscaleModel(bw, installed); def != "" {
+		defaultLabel = m.SettingsUpscaleModelDefaultWith(upscaleModelLabel(m, def))
+	}
+	opts := []option{{value: "", label: defaultLabel}}
 	seen := false
 	for _, spec := range upscale.Models() {
 		if installed[spec.Engine] || spec.ID == current {
@@ -178,7 +198,15 @@ func (a *app) readerUpscaleStatus(m locales.Messages) string {
 	for _, idx := range sp {
 		p := r.pages[idx]
 		if p.upscaleDone && p.upscaleDecision.Kind == upscale.DecisionAI && p.upscaled != nil {
-			return m.ReaderUpscaleStatusDone(upscaleModelLabel(m, p.upscaleDecision.Model))
+			model := upscaleModelLabel(m, p.upscaleDecision.Model)
+			switch p.upscaleDecision.Reason {
+			case upscale.ReasonAutoBW:
+				return m.ReaderUpscaleStatusAutoDone(m.ReaderEnhanceAIBW(), model)
+			case upscale.ReasonAutoColor:
+				return m.ReaderUpscaleStatusAutoDone(m.ReaderEnhanceAIColor(), model)
+			default:
+				return m.ReaderUpscaleStatusDone(model)
+			}
 		}
 	}
 	for _, idx := range sp {

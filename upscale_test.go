@@ -253,7 +253,11 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	if uw, uh := p0.upscaled.Size(); uw != 32 || uh != 48 {
 		t.Fatalf("超分后位图尺寸 = %dx%d，期望 32x48", uw, uh)
 	}
-	wantStatus := zh.ReaderUpscaleStatusDone(upscaleModelLabel(zh, p0.upscaleDecision.Model))
+	tier := zh.ReaderEnhanceAIBW()
+	if p0.upscaleDecision.Reason == upscale.ReasonAutoColor {
+		tier = zh.ReaderEnhanceAIColor()
+	}
+	wantStatus := zh.ReaderUpscaleStatusAutoDone(tier, upscaleModelLabel(zh, p0.upscaleDecision.Model))
 	if !h.tt.HasText(wantStatus) {
 		t.Fatalf("设置面板未显示实时超分状态 %q；文本 %q", wantStatus, h.tt.Texts())
 	}
@@ -462,8 +466,8 @@ func TestSettingsUpscalePluginInstallUninstallModelMapAndCacheClear(t *testing.T
 	})
 	_ = installedLabel
 
-	// 安装后黑白默认模型选择可用，点击切换与恢复默认
-	bwPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModelBW(), zh.SettingsUpscaleModelAutoDefault())
+	// 安装后黑白默认模型选择可用，默认标签直接写出实际使用的模型，支持切换与恢复默认
+	bwPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModelBW(), zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xCunet()))
 	scrollInto(h, bwPicker)
 	pickMenu(h, bwPicker, zh.SettingsUpscaleModelWaifu2xCunet())
 	if got := savedConfig(h).upscaleModelBW(); got != upscale.ModelWaifu2xCunet {
@@ -482,4 +486,25 @@ func TestSettingsUpscalePluginInstallUninstallModelMapAndCacheClear(t *testing.T
 	scrollInto(h, zh.SettingsUpscaleUninstall())
 	h.click(zh.SettingsUpscaleUninstall())
 	h.until("插件已卸载", func() bool { return !h.a.upscaleInstalled()[upscale.EngineWaifu2x] })
+}
+
+func TestUpscaleModelDefaultLabelShowsConcreteModel(t *testing.T) {
+	both := map[upscale.EngineID]bool{
+		upscale.EngineWaifu2x:   true,
+		upscale.EngineRealCUGAN: true,
+	}
+	bwOpts := upscaleModelOptions(zh, both, "", true)
+	if got, want := bwOpts[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xCunet()); got != want {
+		t.Fatalf("双插件时黑白默认标签 = %q，期望 %q", got, want)
+	}
+	colorOpts := upscaleModelOptions(zh, both, "", false)
+	if got, want := colorOpts[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelRealCUGANConservative()); got != want {
+		t.Fatalf("双插件时彩色默认标签 = %q，期望 %q", got, want)
+	}
+
+	onlyWaifu := map[upscale.EngineID]bool{upscale.EngineWaifu2x: true}
+	colorFallback := upscaleModelOptions(zh, onlyWaifu, "", false)
+	if got, want := colorFallback[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xCunet()); got != want {
+		t.Fatalf("仅装 Waifu2x 时彩色回退默认标签 = %q，期望 %q", got, want)
+	}
 }

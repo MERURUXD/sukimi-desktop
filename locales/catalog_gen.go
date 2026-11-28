@@ -12423,6 +12423,18 @@ func (msgs Messages) ReaderTwoPageSplitHint() string {
 	return Catalog.Format(msgs.locale, "readerTwoPageSplitHint", nil)
 }
 
+// ReaderUpscaleStatusAutoDone says "当前页：{tier} · {model}"
+// in the language the app shows.
+func ReaderUpscaleStatusAutoDone(tier string, model string) string {
+	return In(i18n.Locale()).ReaderUpscaleStatusAutoDone(tier, model)
+}
+
+// ReaderUpscaleStatusAutoDone says "当前页：{tier} · {model}"
+// in the language of msgs.
+func (msgs Messages) ReaderUpscaleStatusAutoDone(tier string, model string) string {
+	return Catalog.Format(msgs.locale, "readerUpscaleStatusAutoDone", map[string]any{"tier": tier, "model": model})
+}
+
 // ReaderUpscaleStatusDone says "当前页：{model}"
 // in the language the app shows.
 func ReaderUpscaleStatusDone(model string) string {
@@ -18195,6 +18207,18 @@ func SettingsUpscaleModelColorHint() string { return In(i18n.Locale()).SettingsU
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleModelColorHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleModelColorHint", nil)
+}
+
+// SettingsUpscaleModelDefaultWith says "默认（{model}）"
+// in the language the app shows.
+func SettingsUpscaleModelDefaultWith(model string) string {
+	return In(i18n.Locale()).SettingsUpscaleModelDefaultWith(model)
+}
+
+// SettingsUpscaleModelDefaultWith says "默认（{model}）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelDefaultWith(model string) string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelDefaultWith", map[string]any{"model": model})
 }
 
 // SettingsUpscaleModelRealCUGANConservative says "Real-CUGAN SE 保守 2x"
