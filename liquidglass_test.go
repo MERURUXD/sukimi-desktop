@@ -310,33 +310,40 @@ func TestGlassStyleSettingSaves(t *testing.T) {
 	}
 }
 
-func TestStandardGlassMatchesMygoGlass(t *testing.T) {
+// 标准玻璃的色调、染色仍照 mygo：在折射带以内、且背后不需要保底的地方，与 glass.Glass 逐点一致。
+// 折射带宽与保底是有意的差别，另有测试。
+func TestStandardGlassToneMatchesMygo(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
 	saved := glassShaderOnCPU
 	t.Cleanup(func() { glassShaderOnCPU = saved })
 	box := ui.Rect{X: 50, Y: 40, W: 280, H: 180}
-	points := map[string]image.Point{
-		"中间": {190, 130},
-		"左斜": {60, 130},
-		"上边": {190, 41},
-		"圆角": {60, 50},
-		"外面": {190, 240},
+	points := map[string]image.Point{"中间": {190, 130}, "外面": {190, 240}}
+	// 深色模式下白条纹会触发保底，改用暗条纹
+	darkStripes := func(c *ui.Context) {
+		ui.Row(c).Absolute().Left(0).Top(0).Size(400, 300).Children(func() {
+			for i := range 20 {
+				ui.Box(c).Size(20, 300).Background([]ui.Color{ui.RGB(90, 20, 20), ui.RGB(30, 30, 30), ui.RGB(20, 40, 90)}[i%3])
+			}
+		})
 	}
 	for _, shader := range []bool{false, true} {
 		glassShaderOnCPU = shader
 		for _, dark := range []bool{false, true} {
-			th := lightTheme
+			if dark && !shader {
+				continue // 无 GPU 时读不到背后，深色恒按最坏背景保底，比 mygo 暗
+			}
+			th, back := lightTheme, stripeBack
 			if dark {
-				th = darkTheme
+				th, back = darkTheme, darkStripes
 			}
 			for _, on := range []bool{false, true} {
 				var tint ui.Color
 				if on {
 					tint = glassOnTint(th)
 				}
-				want := renderGlass(dark, stripeBack, glass.Glass{Tint: tint}, box)
-				got := renderGlass(dark, stripeBack, liquid{tint: tint}, box)
+				want := renderGlass(dark, back, glass.Glass{Tint: tint}, box)
+				got := renderGlass(dark, back, liquid{tint: tint}, box)
 				for name, pt := range points {
 					a, b := pixelAt(want, pt.X, pt.Y), pixelAt(got, pt.X, pt.Y)
 					if gap := colorGap(a, b); gap > 2 {
@@ -346,6 +353,32 @@ func TestStandardGlassMatchesMygoGlass(t *testing.T) {
 			}
 		}
 	}
+}
+
+// 标准玻璃和液态玻璃一样保住字的 4.5:1：深色白底、浅色黑底都不越过字色对应的灰度；无 GPU 时按最坏背景保底。
+func TestStandardGlassKeepsTextLegible(t *testing.T) {
+	heavyTest(t)
+	useGlassStyle(t, glassMygo)
+	saved := glassShaderOnCPU
+	t.Cleanup(func() { glassShaderOnCPU = saved })
+	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
+	yellow := flatBack(ui.RGB(255, 230, 0))
+	for _, shader := range []bool{false, true} {
+		glassShaderOnCPU = shader
+		dark := standardInk(true)[0]
+		for name, back := range map[string]func(c *ui.Context){"白底": flatBack(ui.RGB(255, 255, 255)), "黄底": yellow} {
+			c := pixelAt(renderGlass(true, back, liquid{}, box), 200, 140)
+			if g := encodedGray([3]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255}); g > dark+0.02 {
+				t.Errorf("着色器 %v：深色标准玻璃压在%s上灰度 %.3f，浅色字要底下至多 %.3f", shader, name, g, dark)
+			}
+		}
+		light := standardInk(false)[0]
+		c := pixelAt(renderGlass(false, flatBack(ui.RGB(0, 0, 0)), liquid{}, box), 200, 140)
+		if g := encodedGray([3]float32{float32(c.R) / 255, float32(c.G) / 255, float32(c.B) / 255}); g < light-0.02 {
+			t.Errorf("着色器 %v：浅色标准玻璃压在黑底上灰度 %.3f，深色字要底下至少 %.3f", shader, g, light)
+		}
+	}
+	// 背后不碍事时不压底色：深色暗底上与 mygo 一致由 TestStandardGlassToneMatchesMygo 守着
 }
 
 func TestStandardGlassHoverHighlight(t *testing.T) {

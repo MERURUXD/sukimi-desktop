@@ -288,14 +288,8 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	if p.Preferences().HighContrast {
 		hair = min(hair+0.3, 1)
 	}
-	// 取样框取 platter 与 drop 的并集：初开时按按钮取样，开好后水滴沉入面板则与面板一致
-	sample := sh.platter
+	sample := glassSampleRect(sh.platter, sh.drop)
 	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
-	if hasDrop {
-		x0, y0 := min(sample.X, sh.drop.X), min(sample.Y, sh.drop.Y)
-		x1, y1 := max(sample.X+sample.W, sh.drop.X+sh.drop.W), max(sample.Y+sample.H, sh.drop.Y+sh.drop.H)
-		sample = ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
-	}
 	rim := l.rimFor(min(sample.W, sample.H))
 	plHover := hover
 	if hasDrop {
@@ -312,6 +306,16 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 		BackdropBlur: l.Blur,
 	})
 	glassValuesPool.Put(v)
+}
+
+// glassSampleRect 是自适应底色的取样框，取 platter 与 drop 的并集：初开时按按钮取样，开好后水滴沉入面板则与面板一致。
+func glassSampleRect(platter, drop ui.Rect) ui.Rect {
+	if drop.W <= 0 || drop.H <= 0 {
+		return platter
+	}
+	x0, y0 := min(platter.X, drop.X), min(platter.Y, drop.Y)
+	x1, y1 := max(platter.X+platter.W, drop.X+drop.W), max(platter.Y+platter.H, drop.Y+drop.H)
+	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
 func fillLiquidGlassValues(v *shader.Values, sh glassShape, l glassLook, sample ui.Rect, rim, hair, hairK, bri float32, ink [2]float32, plTint, drTint [4]float32, alpha float32) {
@@ -749,12 +753,15 @@ type standardMaterial struct {
 	blur, bezel, refraction, rim, rimWidth, low, high, curve, saturation float32
 }
 
-// standardGlassMaterial 复刻 mygo plugins/glass 的 paneMaterial(m, s, 0, false, dark) 并补齐悬停与高对比度语义。
+// standardGlassMaterial 的色调、模糊与边缘光复刻 mygo plugins/glass 的 paneMaterial(m, s, 0, false, dark)，
+// 并补齐悬停与高对比度语义。折射带不照 mygo（bezel 取短边一半、偏移 1.6 倍，胶囊上弯得过猛），
+// 改用液态玻璃默认参数的带宽与峰值，不吃调参；曲线两者本就相同。
 func standardGlassMaterial(m, s, hover float32, highContrast, dark bool) standardMaterial {
-	bezel := min(36, m/2)
+	d := glassDefaults(dark)
+	bezel := glassLook{glassTuning: d}.rimFor(m)
 	mat := standardMaterial{
 		bezel:      bezel * s,
-		refraction: 1.6 * bezel * s,
+		refraction: d.Edge * bezel * s,
 		rim:        0.35,
 		rimWidth:   1,
 	}
@@ -777,13 +784,94 @@ func standardGlassMaterial(m, s, hover float32, highContrast, dark bool) standar
 	return mat
 }
 
-func standardEffectParams(mat standardMaterial, tint, wideTint [4]float32) [5][4]float32 {
+// tone 同着色器的 glassTone。
+func (m standardMaterial) tone(c [3]float32) [3]float32 {
+	l := 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2]
+	t := m.low + (m.high-m.low)*(1-float32(math.Pow(float64(max(1-l, 0)), float64(m.curve))))
+	k := (m.high - m.low) * m.saturation
+	for i := range c {
+		c[i] = min(max(t+(c[i]-l)*k, 0), 1)
+	}
+	return c
+}
+
+// encodedGray 把颜色折成同亮度的 sRGB 灰度，近似为 2.2 次幂均值（与着色器同式）：
+// 它是加权范数，与底色按比例混合时满足三角不等式，保底算出的混入比例不会偏少。
+func encodedGray(c [3]float32) float32 {
+	l := 0.0
+	for i, w := range [3]float64{0.2126, 0.7152, 0.0722} {
+		l += w * math.Pow(float64(c[i]), 2.2)
+	}
+	return float32(math.Pow(l, 1/2.2))
+}
+
+// standardFloorNeed 同着色器的 floorNeed：worst 是背后最坏一点经色调映射后的灰度
+// （浅色字取最亮处，深色字取最暗处），返回为保住 4.5:1 要向黑（浅色字）或白（深色字）混入的比例。
+// 混黑等于按比例压暗，灰度是范数，最亮处恰好压到目标，其余处色相与明暗起伏保留；混向某个中间灰会把背后抹平。
+func standardFloorNeed(ink [2]float32, worst float32) float32 {
+	if ink[1] > 0.5 {
+		if worst <= ink[0] {
+			return 0
+		}
+		return (worst - ink[0]) / worst
+	}
+	if worst >= ink[0] {
+		return 0
+	}
+	return (ink[0] - worst) / max(1-worst, 0.001)
+}
+
+// standardFloorRefs 是无 GPU 时估最坏背景用的颜色：读不到背后，只能按最亮、最暗和最饱和的情形保底。
+var standardFloorRefs = [][3]float32{{0, 0, 0}, {1, 1, 1}, {1, 1, 0}, {0, 1, 1}, {1, 0, 1}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+
+func standardInk(dark bool) [2]float32 {
+	return inkTarget(glassLookFor(dark, glassMygo).ink)
+}
+
+// standardEffectParams 生成无 GPU 时 glass.Effect 的参数：按最坏背景算出的保底灰与选中染灰合成一层染色。
+func standardEffectParams(p *ui.Painter, mat standardMaterial, tint ui.Color, hover float32) [5][4]float32 {
+	ink := standardInk(p.Theme().Dark)
+	worst := float32(1)
+	if ink[1] > 0.5 {
+		worst = 0
+	}
+	for _, c := range standardFloorRefs {
+		g := encodedGray(mat.tone(c))
+		if ink[1] > 0.5 {
+			worst = max(worst, g)
+		} else {
+			worst = min(worst, g)
+		}
+	}
+	a1 := standardFloorNeed(ink, worst)
+	fl := float32(1)
+	if ink[1] > 0.5 {
+		fl = 0
+	}
+	var c, w [4]float32
+	if tint.A > 0 {
+		c, w = p.EffectColor(tint)
+		a := min(0.88*(1+0.1*hover), 1)
+		c[3] = min(c[3]*a, 1)
+		w[3] = min(w[3]*a, 1)
+	}
+	under := func(t [4]float32) [4]float32 {
+		if a1 <= 0 {
+			return t
+		}
+		a2 := t[3]
+		out := [4]float32{0, 0, 0, 1 - (1-a1)*(1-a2)}
+		for i := range 3 {
+			out[i] = (fl*a1*(1-a2) + t[i]*a2) / out[3]
+		}
+		return out
+	}
 	return [5][4]float32{
 		{mat.bezel, mat.refraction, mat.rim, mat.rimWidth},
-		tint,
+		under(c),
 		{mat.low, mat.high, mat.curve, mat.saturation},
 		{0, 1},
-		wideTint,
+		under(w),
 	}
 }
 
@@ -804,14 +892,7 @@ func paintStandardGlassSingle(p *ui.Painter, box ui.Rect, radii [4]float32, hove
 	if !p.Accelerated() && !glassShaderOnCPU {
 		s := p.Scale()
 		mat := standardGlassMaterial(min(box.W, box.H), s, hover, p.Preferences().HighContrast, p.Theme().Dark)
-		var c, w [4]float32
-		if tint.A > 0 {
-			c, w = p.EffectColor(tint)
-			a := min(0.88*(1+0.1*hover), 1)
-			c[3] = min(c[3]*a, 1)
-			w[3] = min(w[3]*a, 1)
-		}
-		p.Effect(glass.Effect, box, radii, mat.blur, standardEffectParams(mat, c, w))
+		p.Effect(glass.Effect, box, radii, mat.blur, standardEffectParams(p, mat, tint, hover))
 		return
 	}
 	area := ui.Rect{X: box.X - glassPad, Y: box.Y - glassPad, W: box.W + 2*glassPad, H: box.H + 2*glassPad}
@@ -840,6 +921,8 @@ func paintStandardGlass(p *ui.Painter, area ui.Rect, sh standardGlassShape, hove
 	}
 	plTint := glassTintRGBA(p, sh.platterTint, plHover)
 	drTint := glassTintRGBA(p, sh.dropTint, hover)
+	sample := glassSampleRect(sh.platter, sh.drop)
+	ink := standardInk(p.Theme().Dark)
 
 	v := standardGlassValuesPool.Get().(*shader.Values)
 	v.Vec4(uStdPlatter, sh.platter.X, sh.platter.Y, sh.platter.W, sh.platter.H).
@@ -855,6 +938,8 @@ func paintStandardGlass(p *ui.Painter, area ui.Rect, sh standardGlassShape, hove
 		Float(uStdHigh, mat.high).
 		Float(uStdCurve, mat.curve).
 		Float(uStdSaturation, mat.saturation).
+		Vec4(uStdSample, sample.X, sample.Y, sample.W, sample.H).
+		Vec2(uStdInk, ink[0], ink[1]).
 		Vec4(uStdPlatterTint, plTint[0], plTint[1], plTint[2], plTint[3]).
 		Vec4(uStdDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
 		Float(uStdStyleMix, min(max(sh.styleMix, 0), 1)).
@@ -881,6 +966,8 @@ var Low float
 var High float
 var Curve float
 var Saturation float
+var Sample vec4
+var Ink vec2
 var PlatterTint vec4
 var DropTint vec4
 var StyleMix float
@@ -976,6 +1063,42 @@ func glassTone(c vec3) vec3 {
 	return clamp(vec3(t)+(c-vec3(l))*k, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 }
 
+// encodedGray 把颜色折成同亮度的 sRGB 灰度（2.2 次幂均值，同 Go 侧 encodedGray）。
+func encodedGray(c vec3) float {
+	return pow(dot(pow(c, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)), 1.0/2.2)
+}
+
+// floorNeed 取背后 5×3 点经色调映射后最坏的一点（浅色字取最亮、深色字取最暗），
+// 求为保住 4.5:1 要向黑或白混入的比例（同 Go 侧 standardFloorNeed）；背景不碍事时为 0，玻璃保持 mygo 原样。
+func floorNeed() float {
+	light := Ink.y > 0.5
+	worst := 1.0
+	if light {
+		worst = 0.0
+	}
+	for j := 0; j < 3; j++ {
+		for i := 0; i < 5; i++ {
+			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
+			g := encodedGray(glassTone(backdropSample(at).rgb))
+			if light {
+				worst = max(worst, g)
+			} else {
+				worst = min(worst, g)
+			}
+		}
+	}
+	if light {
+		if worst <= Ink.x {
+			return 0.0
+		}
+		return (worst - Ink.x) / worst
+	}
+	if worst >= Ink.x {
+		return 0.0
+	}
+	return (Ink.x - worst) / max(1.0-worst, 0.001)
+}
+
 func Fragment(dst vec4, pos vec2) vec4 {
 	alpha := clamp(Alpha, 0.0, 1.0)
 	if alpha <= 0.001 {
@@ -1024,6 +1147,13 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		q = pos - n*(Refraction*glassLens(t, Bezel))
 	}
 	c := glassTone(backdropSample(q).rgb)
+	if need := floorNeed(); need > 0.0 {
+		fl := 1.0
+		if Ink.y > 0.5 {
+			fl = 0.0
+		}
+		c = mix(c, vec3(fl), need)
+	}
 	pt := vec4(PlatterTint.rgb*PlatterTint.a, PlatterTint.a)
 	activeTint := pt
 	if hasDrop() {
@@ -1056,6 +1186,8 @@ var (
 	uStdHigh         = standardGlassShader.Uniform("High")
 	uStdCurve        = standardGlassShader.Uniform("Curve")
 	uStdSaturation   = standardGlassShader.Uniform("Saturation")
+	uStdSample       = standardGlassShader.Uniform("Sample")
+	uStdInk          = standardGlassShader.Uniform("Ink")
 	uStdPlatterTint  = standardGlassShader.Uniform("PlatterTint")
 	uStdDropTint     = standardGlassShader.Uniform("DropTint")
 	uStdStyleMix     = standardGlassShader.Uniform("StyleMix")

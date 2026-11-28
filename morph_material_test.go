@@ -6,14 +6,13 @@ import (
 	"math"
 	"testing"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/plugins/render"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
 
 // morphSingleCase 跑 TestMorphSurfaceSingleMatchesStatic 的一条「样式×深色」用例：
-// 普通面板、按钮四态与（标准玻璃时）glass.Glass 静态参考都要和 morphSurface 逐点一致，
+// 普通面板、按钮四态都要和 morphSurface 逐点一致，
 // 任何一点色差超过 2 就失败。拆成多个顶层测试是为了让 testall 的 LPT 分片把原来
 // 两分钟级的单条测试摊到不同进程；每条仍然标 heavyTest，快速层跳过的用例集合不变。
 func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark bool) {
@@ -117,20 +116,6 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		}
 	}
 
-	// 3. 标准玻璃静态额外对照 glass.Glass{}
-	if style == glassMygo && !reduce {
-		wantMygo := renderGlass(dark, stripeBack, glass.Glass{Tint: glassOnTint(th)}, box)
-		gotMygo := renderMorph(dark, false, morphSurface{
-			Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad,
-			PlatterTint: glassOnTint(th), StyleMix: 1, Alpha: 1,
-		})
-		for ptName, pt := range points {
-			a, b := pixelAt(wantMygo, pt.X, pt.Y), pixelAt(gotMygo, pt.X, pt.Y)
-			if gap := colorGap(a, b); gap > 2 {
-				t.Errorf("标准玻璃对照 glass.Glass 深色=%v %s: want=%v got=%v (差=%d)", dark, ptName, a, b, gap)
-			}
-		}
-	}
 }
 
 func TestMorphSurfaceSingleMatchesStaticLiquidLight(t *testing.T) {

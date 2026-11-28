@@ -221,15 +221,8 @@ func (m morphSurface) paintCPUFallback(
 		}
 		effMinSide := lerp(anchorMin, cardMin, styleMix)
 		mat := standardGlassMaterial(effMinSide, p.Scale(), m.Hover, p.Preferences().HighContrast, p.Theme().Dark)
-		var c, w [4]float32
-		if tint.A > 0 {
-			c, w = p.EffectColor(tint)
-			a := min(0.88*(1+0.1*m.Hover), 1)
-			c[3] = min(c[3]*a, 1)
-			w[3] = min(w[3]*a, 1)
-		}
 		p.ClipPath(&path, func() {
-			p.Effect(glass.Effect, bounds, [4]float32{}, mat.blur, standardEffectParams(mat, c, w))
+			p.Effect(glass.Effect, bounds, [4]float32{}, mat.blur, standardEffectParams(p, mat, tint, m.Hover))
 		})
 		return
 	}
@@ -242,14 +235,7 @@ func (m morphSurface) paintCPUFallback(
 func paintGlassCPUUnit(p *ui.Painter, style glassStyle, r ui.Rect, radii [4]float32, hover float32, tint ui.Color, minSide float32) {
 	if style == glassMygo {
 		mat := standardGlassMaterial(minSide, p.Scale(), hover, p.Preferences().HighContrast, p.Theme().Dark)
-		var c, w [4]float32
-		if tint.A > 0 {
-			c, w = p.EffectColor(tint)
-			a := min(0.88*(1+0.1*hover), 1)
-			c[3] = min(c[3]*a, 1)
-			w[3] = min(w[3]*a, 1)
-		}
-		p.Effect(glass.Effect, r, radii, mat.blur, standardEffectParams(mat, c, w))
+		p.Effect(glass.Effect, r, radii, mat.blur, standardEffectParams(p, mat, tint, hover))
 		return
 	}
 	paintGlassCheap(p, r, radii, glassLookFor(p.Theme().Dark, style), hover, tint)
