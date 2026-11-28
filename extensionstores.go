@@ -188,8 +188,8 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 		return func() {
 			e.action = extensionStoreIdle
 			e.setItems(stores, storeErr, m)
-			b.setExtensions(exts, extErr, a.messages())
-			b.setSources(sources, srcErr, a.messages())
+			a.takeExtensions(b, exts, extErr)
+			a.takeSources(b, sources, srcErr)
 			var problems []string
 			if actionErr != nil {
 				if action == extensionStoreAdd {

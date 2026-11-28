@@ -33,6 +33,7 @@ type browse struct {
 	exts       []extension
 	srcState   loadState
 	extState   loadState
+	extCached  bool // exts 来自本机快照（browsesnap.go），只用来显示
 	extAction  extensionAction
 	actionText string
 
@@ -70,6 +71,7 @@ func (a *app) openBrowse() *browse {
 		a.browse = &browse{srcLang: loadLangFilter(a.cfg.SourceLangs), extLang: loadLangFilter(a.cfg.ExtLangs)}
 		a.loadSources()
 		a.loadExtensions() // 分段上要显示有几个扩展能更新
+		a.showBrowseSnap(a.browse)
 	}
 	return a.browse
 }
@@ -82,7 +84,7 @@ func (a *app) loadSources() {
 	b.srcState.loading = true
 	a.later(func() func() {
 		r, err := api.Sources(ctx, s)
-		return func() { b.setSources(r, err, a.messages()) }
+		return func() { a.takeSources(b, r, err) }
 	})
 }
 
@@ -94,7 +96,7 @@ func (a *app) loadExtensions() {
 	b.extState.loading = true
 	a.later(func() func() {
 		r, err := api.Extensions(ctx, s)
-		return func() { b.setExtensions(r, err, a.messages()) }
+		return func() { a.takeExtensions(b, r, err) }
 	})
 }
 
@@ -347,7 +349,7 @@ func (a *app) browseView(c *ui.Context) {
 			var right func()
 			if r.all {
 				right = func() {
-					if primarySmall(c, "update-all", m.BrowseUpdateAll()).Disabled(a.extensionBusy()).Clicked() {
+					if primarySmall(c, "update-all", m.BrowseUpdateAll()).Disabled(a.extensionLocked()).Clicked() {
 						a.upgradeExtensions()
 					}
 				}
@@ -398,7 +400,8 @@ func (a *app) iconRef(path string) *manga {
 	if a.icons == nil {
 		a.icons = map[string]*manga{}
 	}
-	m := &manga{path: path}
+	// 图标地址按扩展的 apk 文件名取，换版本地址就变，所以地址本身当版本号存到本机
+	m := &manga{path: path, coverDisk: true, coverStamp: path}
 	a.icons[path] = m
 	return m
 }
@@ -501,22 +504,22 @@ func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 		})
 		switch {
 		case e.installed && e.update:
-			b := ui.ButtonBase(c.Key("act")).Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionBusy()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
+			b := ui.ButtonBase(c.Key("act")).Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
 				Children(func() { ui.Text(c, m.BrowseActionUpdate()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 			if b.Clicked() {
 				a.changeExtension(e.pkg, extensionUpdate)
 			}
-			if show && softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
+			if show && softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		case e.installed && !show:
 			ui.Box(c).Height(32)
 		case e.installed:
-			if softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
+			if softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		default:
-			if softButton(c.Key("install"), m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionBusy()).Clicked() {
+			if softButton(c.Key("install"), m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
 				a.changeExtension(e.pkg, extensionInstall)
 			}
 		}
