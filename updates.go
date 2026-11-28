@@ -165,6 +165,7 @@ func (a *app) openUpdates() *updates {
 	}
 	a.updates = u
 	a.loadUpdates(u, 0, updatesPage)
+	a.showUpdatesSnap(u)
 	a.loadLastCheck(u)
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
@@ -224,6 +225,9 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			u.raw += len(r.Chapters.Nodes)
 			u.total, u.more = r.Chapters.TotalCount, r.Chapters.PageInfo.HasNextPage
 			u.rev++
+			if offset == 0 {
+				a.saveUpdatesSnap(u)
+			}
 		}
 	})
 }
