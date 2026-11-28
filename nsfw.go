@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -105,15 +107,29 @@ func (a *app) homeHideKey() homeHideKey {
 	return homeHideKey{a.cfg.nsfwHide() && !a.nsfwRevealed, a.homeHidePending(), a.marks.rev, a.libraryRev}
 }
 
+// 看清与重新模糊同网页版的 filter 过渡（250 ms），放大跟着模糊程度一起收，边缘始终盖住底色。
+var nsfwBlurAnim = ui.Animation{Duration: 250 * time.Millisecond, Ease: flightEase}
+
+// 键里带作品 id：列表按位置复用元素时，换进来的 NSFW 封面拿到新的通道、第一帧就是全模糊，
+// 不会从上一部的清晰状态渐变过去而露出几帧原图。
+type nsfwBlurKey struct{ id int }
+
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
-	if show || !a.nsfwBlurred(m) {
+	k := a.nsfwBlurLevel(img, m, show)
+	if k <= 0 {
 		return img
 	}
-	return blurNSFWImage(img)
+	s := 1 + (nsfwBlurScale-1)*k
+	return img.Blur(nsfwBlurSigma * k).Transform(ui.Scaling(s, s))
 }
 
-func blurNSFWImage(img ui.Element) ui.Element {
-	return img.Blur(nsfwBlurSigma).Transform(ui.Scaling(nsfwBlurScale, nsfwBlurScale))
+// nsfwBlurLevel 返回此刻的模糊程度：0 清晰，1 全模糊。
+func (a *app) nsfwBlurLevel(img ui.Element, m *manga, show bool) float32 {
+	var target float32
+	if !show && a.nsfwBlurred(m) {
+		target = 1
+	}
+	return img.AnimateTo(nsfwBlurKey{m.id}, target, nsfwBlurAnim)
 }
 
 func (a *app) toggleNSFWReveal(c *ui.Context) {

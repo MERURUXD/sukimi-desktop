@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -233,4 +234,47 @@ func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 	h.fake.FailDownload("GlobalMetas", 0)
 	h.click(zh.CommonRetry())
 	h.until("来源列表", func() bool { return h.a.marksReady(marks.NSFW) && h.tt.HasText(zh.LibraryAllSourceNSFW()) })
+}
+
+// 看清和重新模糊都要渐变；同一个元素换成另一部 NSFW 作品时第一帧就得全模糊，不能从上一部的清晰状态渐变过去。
+func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
+	h := nsfwHarness(t, map[string]string{marks.NSFWMangaKey(apitest.UserID, 3): "1"})
+	cur, show := h.a.mangaByID(1), false
+	var k float32
+	tt := ui.NewTester(func(c *ui.Context) { k = h.a.nsfwBlurLevel(ui.Box(c).Size(40, 40), cur, show) }, 100, 100)
+	tt.Frame()
+	if k != 0 {
+		t.Fatalf("非 NSFW 作品不该模糊：%v", k)
+	}
+	cur = h.a.mangaByID(3)
+	tt.Frame()
+	if k != 1 {
+		t.Fatalf("换进来的 NSFW 封面第一帧没有全模糊：%v", k)
+	}
+	show = true
+	tt.Frame()
+	tt.Advance(80 * time.Millisecond)
+	if k <= 0 || k >= 1 {
+		t.Fatalf("悬停看清没有渐变：%v", k)
+	}
+	tt.Advance(time.Second)
+	if k != 0 {
+		t.Fatalf("悬停后没有完全看清：%v", k)
+	}
+	show = false
+	tt.Frame()
+	tt.Advance(80 * time.Millisecond)
+	if k <= 0 || k >= 1 {
+		t.Fatalf("移开后重新模糊没有渐变：%v", k)
+	}
+	tt.Advance(time.Second)
+	if k != 1 {
+		t.Fatalf("移开后没有回到全模糊：%v", k)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	show = true
+	tt.Frame()
+	if k != 0 {
+		t.Fatalf("减少动画时应立即看清：%v", k)
+	}
 }
