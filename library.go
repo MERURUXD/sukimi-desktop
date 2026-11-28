@@ -42,9 +42,10 @@ type manga struct {
 
 	image     *ui.Bitmap
 	requested bool
-	// coverDisk 只对书库作品为真：封面按 coverStamp（服务端的 thumbnailUrlLastFetched）存到本机
-	coverDisk  bool
-	coverStamp string
+	// coverDisk 只对书库作品为真：封面按 coverStamp（服务端的 thumbnailUrlLastFetched）存到本机。
+	// imageStamp 是 image 实际取自的版本：书库重载会把新的 coverStamp 盖到同一对象上，不能拿它判断手里的图新不新
+	coverDisk              bool
+	coverStamp, imageStamp string
 	// tinted 为 false 表示未取到主色
 	hue, sat float32
 	tinted   bool
@@ -361,7 +362,8 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 	if n.ThumbnailUrl != nil {
 		m.path = *n.ThumbnailUrl
 	}
-	m.coverDisk, m.coverStamp = true, deref(n.ThumbnailUrlLastFetched)
+	// 稍后再看、阅读统计按 id 查到的作品也走这里，其中不在书库的不落盘
+	m.coverDisk, m.coverStamp = n.User.InLibrary, deref(n.ThumbnailUrlLastFetched)
 	m.author = strings.Join(slices.DeleteFunc([]string{deref(n.Author), deref(n.Artist)}, func(s string) bool { return s == "" }), " / ")
 	m.search = strings.ToLower(m.title + "\n" + m.author)
 	m.genre = n.Genre
@@ -399,7 +401,8 @@ func keepCovers(old, fresh []*manga) {
 	}
 	for _, m := range fresh {
 		if o := byID[m.id]; o != nil && o.path == m.path {
-			m.image, m.requested = o.image, !o.coverDisk || o.coverStamp == m.coverStamp
+			m.image, m.imageStamp = o.image, o.imageStamp
+			m.requested = !m.coverDisk || o.imageStamp == m.coverStamp
 			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
 			m.palette = o.palette
 		}
@@ -452,7 +455,7 @@ func (a *app) startCoverWorkers() {
 				a.post(func() {
 					if gen == a.gen && j.m.path == j.path && j.m.coverStamp == j.stamp {
 						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
-						j.m.palette = pal
+						j.m.palette, j.m.imageStamp = pal, j.stamp
 						a.replaceCover(j.m, bmp, size)
 					}
 				})

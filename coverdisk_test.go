@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"image"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/coverdisk"
+	"github.com/egoist/mygo/ui"
 )
 
 const thumb1 = "/api/v1/manga/1/thumbnail"
@@ -159,5 +162,31 @@ func TestLibraryReloadKeepsCoverWhileStampRefetches(t *testing.T) {
 	}
 	if _, ok := coverdisk.Open(root, h.url).Get(thumb1, "1770000000"); !ok {
 		t.Fatal("新版本的封面没存到本机")
+	}
+}
+
+// 版本号变了但作品还没画出来（没重取）时又重载一次：手里的仍是旧版本的图，不能因为元数据的版本号对上了就当成新的。
+func TestKeepCoversTracksImageVersionAcrossReloads(t *testing.T) {
+	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2, 3)))
+	held := &manga{id: 1, path: thumb1, coverDisk: true, coverStamp: "0", imageStamp: "0", image: bmp, requested: true}
+	for round := range 2 {
+		fresh := &manga{id: 1, path: thumb1, coverDisk: true, coverStamp: "5"}
+		keepCovers([]*manga{held}, []*manga{fresh})
+		if fresh.image != bmp || fresh.requested {
+			t.Fatalf("第 %d 次重载：沿用旧图 %t、已请求 %t，应沿用旧图并重新取", round+1, fresh.image == bmp, fresh.requested)
+		}
+		*held = *fresh
+	}
+}
+
+func TestOnlyLibraryWorksGoToDisk(t *testing.T) {
+	var n api.LibraryMangaFields
+	n.Id, n.Title = 1, "虚构作品"
+	if libraryManga(n).coverDisk {
+		t.Error("不在书库的作品（稍后再看、阅读统计按 id 查到的）也要存到本机")
+	}
+	n.User.InLibrary = true
+	if !libraryManga(n).coverDisk {
+		t.Error("书库作品没存到本机")
 	}
 }
