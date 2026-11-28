@@ -239,18 +239,18 @@ func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 	step := func(int, int) {}
 	snap := offlineManga(h.a.detail)
 	third := offlineJob{manga: 2, chapter: id, snapshot: &snap}
-	if err := storeChapter(ctx, s, st, third, 10, step); err != errOfflineFull || st.Has(id) {
+	if err := storeChapter(ctx, s, nil, st, third, 10, step); err != errOfflineFull || st.Has(id) {
 		t.Fatalf("超了上限又没有读完的可删，要停下并不留副本：err=%v has=%v", err, st.Has(id))
 	}
 	first := offlineJob{manga: 2, chapter: apitest.ChapterID(2, 1)}
 	second := offlineJob{manga: 2, chapter: apitest.ChapterID(2, 2)}
 	for _, job := range []offlineJob{third, first} {
-		if err := storeChapter(ctx, s, st, job, 1<<30, step); err != nil {
+		if err := storeChapter(ctx, s, nil, st, job, 1<<30, step); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// 触发上限清理，验证优先删除最早读完的第 1 话。
-	if err := storeChapter(ctx, s, st, second, st.Usage()+1, step); err != nil {
+	if err := storeChapter(ctx, s, nil, st, second, st.Usage()+1, step); err != nil {
 		t.Fatal(err)
 	}
 	if st.Has(first.chapter) || !st.Has(second.chapter) || !st.Has(id) {

@@ -134,23 +134,22 @@ func (a *app) sendNotices(ns []chapterNotice) {
 		send(make([][]byte, len(ns)))
 		return
 	}
-	// 后台只读这份路径拷贝：作品对象会在界面线程被书库快照就地改写
-	paths := make([]string, len(ms))
+	// 后台只读这份拷贝：作品对象会在界面线程被书库快照就地改写
+	srcs := make([]coverSrc, len(ms))
 	for i, m := range ms {
 		if m != nil {
-			paths[i] = m.path
+			srcs[i] = m.coverSrc()
 		}
 	}
-	s, ctx := a.session, a.sessionCtx
+	s, ctx, disk := a.session, a.sessionCtx, a.coverCache()
 	a.later(func() func() {
 		images := make([][]byte, len(ns))
-		for i, p := range paths {
-			if p == "" {
+		for i, src := range srcs {
+			if src.path == "" {
 				continue
 			}
-			if data, err := s.Fetch(ctx, p); err == nil {
-				images[i] = noticeImage(data)
-			}
+			// 通知这边解不开的格式（如 AVIF）界面那边可能解得开：不当成本机文件坏了，只是不带封面
+			images[i], _ = readCover(ctx, s, disk, src, func(data []byte) ([]byte, error) { return noticeImage(data), nil })
 		}
 		return func() {
 			a.heldNotices = append(a.heldNotices, func() { send(images) })

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/coverdisk"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -32,7 +33,7 @@ type offlineState struct {
 type offlineJob struct {
 	manga, chapter int
 	title, name    string
-	cover          string
+	cover          coverSrc
 	snapshot       *offline.Manga // 仅同批首话携带快照，避免重复写入清单。
 }
 
@@ -131,7 +132,7 @@ func (a *app) saveOffline(d *detail, idx []int) {
 	for _, i := range idx {
 		ch := d.chapters[i]
 		if !o.store.Has(ch.id) && !a.offlineQueued(ch.id) {
-			add = append(add, offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.path})
+			add = append(add, offlineJob{manga: d.m.id, chapter: ch.id, title: d.m.title, name: ch.name, cover: d.m.coverSrc()})
 		}
 	}
 	if len(add) == 0 {
@@ -151,7 +152,7 @@ func (a *app) pumpOffline() {
 		return
 	}
 	o.running, o.done, o.total = true, 0, 0
-	job, st, s, ctx, gen, limit := o.jobs[0], o.store, a.session, a.sessionCtx, a.gen, a.cfg.offlineLimit()
+	job, st, s, ctx, gen, limit, disk := o.jobs[0], o.store, a.session, a.sessionCtx, a.gen, a.cfg.offlineLimit(), a.coverCache()
 	step := func(done, total int) {
 		a.post(func() {
 			if gen == a.gen && a.off == o {
@@ -160,7 +161,7 @@ func (a *app) pumpOffline() {
 		})
 	}
 	a.later(func() func() {
-		err := storeChapter(ctx, s, st, job, limit, step)
+		err := storeChapter(ctx, s, disk, st, job, limit, step)
 		return func() {
 			if a.off != o {
 				return
@@ -180,7 +181,7 @@ func (a *app) pumpOffline() {
 	})
 }
 
-func storeChapter(ctx context.Context, s *api.Session, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
+func storeChapter(ctx context.Context, s *api.Session, disk *coverdisk.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
 	if job.snapshot != nil {
 		if err := st.PutManga(*job.snapshot, time.Now().Unix()); err != nil {
 			return err
@@ -189,9 +190,9 @@ func storeChapter(ctx context.Context, s *api.Session, st *offline.Store, job of
 	if st.Usage() >= limit && !st.Trim(limit-1, 0) {
 		return errOfflineFull
 	}
-	if job.cover != "" && !st.HasCover(job.manga) {
+	if job.cover.path != "" && !st.HasCover(job.manga) {
 		// 封面只是断网书架上好看，存不上不算失败
-		if data, err := s.Fetch(ctx, job.cover); err == nil {
+		if data, err := readCover(ctx, s, disk, job.cover, func(b []byte) ([]byte, error) { return b, nil }); err == nil {
 			st.SaveCover(job.manga, data)
 		}
 	}

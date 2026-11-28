@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"sync"
@@ -84,8 +86,8 @@ func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 	h.until("书库", func() bool { return h.a.libraryLoaded })
 	root := t.TempDir()
 	disk := coverdisk.Open(root, h.url)
-	j := coverJob{m: &manga{path: thumb1}, path: thumb1, maxW: 64}
-	if _, _, _, _, _, _, err := loadCover(context.Background(), h.a.session, disk, j); err != nil {
+	src := (&manga{path: thumb1}).coverSrc()
+	if _, err := readCover(context.Background(), h.a.session, disk, src, func(b []byte) ([]byte, error) { return b, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(root, "covers")); len(entries) != 0 {
@@ -188,5 +190,74 @@ func TestOnlyLibraryWorksGoToDisk(t *testing.T) {
 	n.User.InLibrary = true
 	if !libraryManga(n).coverDisk {
 		t.Error("书库作品没存到本机")
+	}
+}
+
+func pngBytes(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 3))); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	count := countCovers(h)
+	h.connect()
+	h.until("书库", func() bool { return h.a.libraryLoaded })
+	before := count(1)
+	disk := coverdisk.Open(t.TempDir(), h.url)
+	src := coverSrc{path: thumb1, stamp: "7", disk: true}
+	saved := pngBytes(t)
+	disk.Put(thumb1, "7", saved)
+	ctx := context.Background()
+	raw := func(b []byte) ([]byte, error) { return b, nil }
+	if got, err := readCover(ctx, h.a.session, disk, src, raw); err != nil || !bytes.Equal(got, saved) || count(1) != before {
+		t.Fatalf("本机有就该直接用本机的：err=%v 用了本机的 %t 请求 %d 次", err, bytes.Equal(got, saved), count(1)-before)
+	}
+	disk.Put(thumb1, "7", []byte("这不是图片"))
+	if _, err := readCover(ctx, h.a.session, disk, src, ui.DecodeBitmap); err != nil || count(1) != before+1 {
+		t.Fatalf("本机那份解不开要改从服务端取：err=%v 请求 %d 次", err, count(1)-before)
+	}
+	if data, ok := disk.Get(thumb1, "7"); !ok || string(data) == "这不是图片" {
+		t.Fatal("坏掉的本机封面没换成服务端的")
+	}
+}
+
+// 详情页放大封面用的原图就是本机缓存那份，不再另外下载。
+func TestZoomedCoverComesFromDisk(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	count := countCovers(h)
+	h.a.coverRoot = t.TempDir()
+	h.connect()
+	h.until("书库封面", h.coversLoaded)
+	h.relaunch()
+	before := count(1)
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	h.click(zh.DetailZoomCover())
+	h.until("原图", func() bool { return h.a.detail.full != nil })
+	if got := count(1) - before; got != 0 {
+		t.Fatalf("放大封面又向服务端要了 %d 次原图", got)
+	}
+}
+
+func TestOfflineCopyTakesCoverFromDisk(t *testing.T) {
+	h, id := offlineHarness(t)
+	disk := coverdisk.Open(t.TempDir(), h.url)
+	path := "/api/v1/manga/2/thumbnail"
+	saved := pngBytes(t)
+	disk.Put(path, "0", saved)
+	snap := offlineManga(h.a.detail)
+	job := offlineJob{manga: 2, chapter: id, snapshot: &snap, cover: coverSrc{path: path, stamp: "0", disk: true}}
+	st := h.a.offStore()
+	if err := storeChapter(h.a.sessionCtx, h.a.session, disk, st, job, 1<<30, func(int, int) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.Cover(2); err != nil || !bytes.Equal(got, saved) {
+		t.Fatalf("离线副本的封面没取本机缓存那份：err=%v", err)
 	}
 }

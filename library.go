@@ -417,23 +417,38 @@ func deref(s *string) string {
 }
 
 type coverJob struct {
-	m     *manga
-	path  string
-	stamp string
-	disk  bool
-	maxW  int
+	m    *manga
+	src  coverSrc
+	maxW int
 }
+
+// coverSrc 是一张封面从哪取：书库作品（disk）先读本机缓存，按 stamp 判断新旧。
+type coverSrc struct {
+	path, stamp string
+	disk        bool
+}
+
+func (m *manga) coverSrc() coverSrc { return coverSrc{m.path, m.coverStamp, m.coverDisk} }
+
+func (a *app) coverCache() *coverdisk.Cache { return coverdisk.Open(a.coverRoot, a.server) }
 
 // 本机封面缓存的总量上限（所有服务端合计），每次连上服务端时在后台清一次。
 const coverDiskLimit = 512 << 20
+
+type decodedCover struct {
+	bmp      *ui.Bitmap
+	size     int
+	hue, sat float32
+	tinted   bool
+	palette  flowPalette
+}
 
 // 会话内复用已有 worker，换会话时由 resetSession 通过 ctx 取消停止。
 func (a *app) startCoverWorkers() {
 	if a.coverJobs != nil {
 		return
 	}
-	s, ctx, gen := a.session, a.sessionCtx, a.gen
-	disk := coverdisk.Open(a.coverRoot, a.server)
+	s, ctx, gen, disk := a.session, a.sessionCtx, a.gen, a.coverCache()
 	if root := a.coverRoot; root != "" {
 		go coverdisk.Trim(root, coverDiskLimit)
 	}
@@ -448,15 +463,18 @@ func (a *app) startCoverWorkers() {
 				case <-ctx.Done():
 					return
 				}
-				bmp, size, hue, sat, tinted, pal, err := loadCover(ctx, s, disk, j)
+				c, err := readCover(ctx, s, disk, j.src, func(data []byte) (decodedCover, error) {
+					bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
+					return decodedCover{bmp, size, hue, sat, tinted, pal}, err
+				})
 				if err != nil {
 					continue
 				}
 				a.post(func() {
-					if gen == a.gen && j.m.path == j.path && j.m.coverStamp == j.stamp {
-						j.m.hue, j.m.sat, j.m.tinted = hue, sat, tinted
-						j.m.palette, j.m.imageStamp = pal, j.stamp
-						a.replaceCover(j.m, bmp, size)
+					if gen == a.gen && j.m.path == j.src.path && j.m.coverStamp == j.src.stamp {
+						j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
+						j.m.palette, j.m.imageStamp = c.palette, j.src.stamp
+						a.replaceCover(j.m, c.bmp, c.size)
 					}
 				})
 			}
@@ -464,28 +482,29 @@ func (a *app) startCoverWorkers() {
 	}
 }
 
-// loadCover 先读本机缓存，没有或解不开再向服务端取；磁盘出错不影响从服务端取。
-func loadCover(ctx context.Context, s *api.Session, disk *coverdisk.Cache, j coverJob) (*ui.Bitmap, int, float32, float32, bool, flowPalette, error) {
-	if j.disk {
-		if data, ok := disk.Get(j.path, j.stamp); ok {
-			bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
-			if err == nil {
-				return bmp, size, hue, sat, tinted, pal, nil
+// readCover 取封面原图交给 use。书库作品先读本机，本机那份 use 不了（解不开）就删掉改从服务端取；
+// 从服务端取到且 use 成功才存到本机。磁盘出错不影响从服务端取。
+func readCover[T any](ctx context.Context, s *api.Session, disk *coverdisk.Cache, src coverSrc, use func([]byte) (T, error)) (T, error) {
+	if src.disk {
+		if data, ok := disk.Get(src.path, src.stamp); ok {
+			if v, err := use(data); err == nil {
+				return v, nil
 			}
-			disk.Drop(j.path)
+			disk.Drop(src.path)
 		}
 	}
-	data, err := s.Fetch(ctx, j.path)
+	data, err := s.Fetch(ctx, src.path)
 	if err != nil {
-		return nil, 0, 0, 0, false, flowPalette{}, err
+		var zero T
+		return zero, err
 	}
-	bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
-	if err == nil && j.disk {
-		if err := disk.Put(j.path, j.stamp, data); err != nil {
+	v, err := use(data)
+	if err == nil && src.disk {
+		if err := disk.Put(src.path, src.stamp, data); err != nil {
 			log.Printf("封面存不到本机：%v", err)
 		}
 	}
-	return bmp, size, hue, sat, tinted, pal, err
+	return v, err
 }
 
 func (a *app) wantCover(m *manga) {
@@ -496,7 +515,7 @@ func (a *app) wantCover(m *manga) {
 		return
 	}
 	select {
-	case a.coverJobs <- coverJob{m: m, path: m.path, stamp: m.coverStamp, disk: m.coverDisk, maxW: a.thumbPx()}:
+	case a.coverJobs <- coverJob{m: m, src: m.coverSrc(), maxW: a.thumbPx()}:
 		m.requested = true
 	default:
 	}

@@ -192,20 +192,16 @@ func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 	return cover
 }
 
-// 平时缓存的是缩略图，放大时另取原图以避免模糊。
+// 内存里留的是缩略图，放大时另取原图以避免模糊；书库作品的原图在本机缓存里。
 func (a *app) loadFullCover(d *detail) {
-	s, ctx, path := a.session, a.sessionCtx, d.m.path
+	s, ctx, disk, src := a.session, a.sessionCtx, a.coverCache(), d.m.coverSrc()
 	a.later(func() func() {
-		data, err := s.Fetch(ctx, path)
-		if err != nil {
-			return nil
-		}
-		bmp, err := ui.DecodeBitmap(data)
+		bmp, err := readCover(ctx, s, disk, src, ui.DecodeBitmap)
 		if err != nil {
 			return nil
 		}
 		return func() {
-			if a.detail == d && d.zoom && d.m.path == path {
+			if a.detail == d && d.zoom && d.m.path == src.path {
 				d.full = bmp
 			}
 		}
