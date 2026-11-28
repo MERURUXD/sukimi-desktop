@@ -439,3 +439,24 @@ func TestReaderWindowReleasesImagesOutsideWindow(t *testing.T) {
 		t.Fatalf("窗口里留着 %d 页位图（窗口 %d..%d）", held, lo, hi)
 	}
 }
+
+// 点开一话、页面列表还没回来就按 Esc 关掉详情：晚到的页面列表不能再把界面切进阅读器。
+func TestClosingDetailCancelsChapterOpen(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.fake.SetPagesDelay(200 * time.Millisecond)
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.tt.Key(0, ui.KeyEscape)
+	h.until("关掉详情", func() bool { return h.a.detail == nil })
+	if err := h.drainWithin("误进阅读器", func() bool { return h.a.screen == screenReader }, time.Second); err == nil {
+		t.Fatal("关掉详情后，晚到的页面列表仍把界面切进了阅读器")
+	}
+	// 假服务端在回包后才计数：确认页面列表确实在等待期间回来了
+	if n := h.fake.Requests("ChapterPages"); n != 1 {
+		t.Fatalf("取页请求 %d 次，等待期间没回来", n)
+	}
+	if h.a.screen != screenMain || h.a.section != sectionLib {
+		t.Fatalf("界面不在书库：screen=%d section=%q", h.a.screen, h.a.section)
+	}
+}

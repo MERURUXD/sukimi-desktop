@@ -132,6 +132,21 @@ func (a *app) newReader(d *detail) *reader {
 	return r
 }
 
+// readerOrigin 是发起打开阅读器时用户所在的位置。
+type readerOrigin struct {
+	screen  screen
+	section string
+	detail  *detail
+}
+
+func (a *app) readerOrigin() readerOrigin {
+	o := readerOrigin{screen: a.screen, section: a.section, detail: a.detail}
+	if a.screen == screenOffline && a.off != nil {
+		o.detail = a.off.open
+	}
+	return o
+}
+
 // 取得页面列表前保持在详情页；from 为入场动画锚点键（空则无展开动画）。
 func (a *app) openChapter(d *detail, i int, from string) {
 	m := a.messages()
@@ -149,7 +164,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
 	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
 	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
-	a.busy = true
+	origin := a.readerOrigin()
 	a.later(func() func() {
 		// 和页面列表一起取，进了阅读器就不会读到一半换模式
 		type metaResult struct {
@@ -171,10 +186,10 @@ func (a *app) openChapter(d *detail, i int, from string) {
 		}
 		meta, metaErr := mr.meta, mr.err
 		return func() {
-			if request != a.readerRequest {
+			// 等页面列表时用户已离开发起的页面（关了详情、换了栏）就不再切进阅读器
+			if request != a.readerRequest || a.readerOrigin() != origin {
 				return
 			}
-			a.busy = false
 			if err != nil {
 				a.fail(readerLoadMessage(m, err))
 				return
