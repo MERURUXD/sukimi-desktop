@@ -388,7 +388,8 @@ func libraryManga(n api.LibraryMangaFields) *manga {
 
 // keepCovers 让重新载入的作品沿用已经下好的封面。还在下载的不沿用：
 // 下载完会填到旧的那份上，新的标成已请求就再也等不到了。
-// 书库作品的封面版本号变了说明服务端换过封面，不沿用；浏览、历史里来的那份没有版本号，是本次会话现取的，照样沿用。
+// 书库作品的封面版本号变了，说明服务端刷新过元数据、封面可能换了：先显示旧的，同时重新取，取到再换上。
+// 浏览、历史里来的那份没有版本号，是本次会话现取的，不用重取。
 func keepCovers(old, fresh []*manga) {
 	byID := make(map[int]*manga, len(old))
 	for _, m := range old {
@@ -397,8 +398,8 @@ func keepCovers(old, fresh []*manga) {
 		}
 	}
 	for _, m := range fresh {
-		if o := byID[m.id]; o != nil && o.path == m.path && (!o.coverDisk || o.coverStamp == m.coverStamp) {
-			m.image, m.requested = o.image, true
+		if o := byID[m.id]; o != nil && o.path == m.path {
+			m.image, m.requested = o.image, !o.coverDisk || o.coverStamp == m.coverStamp
 			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
 			m.palette = o.palette
 		}
@@ -468,7 +469,7 @@ func loadCover(ctx context.Context, s *api.Session, disk *coverdisk.Cache, j cov
 			if err == nil {
 				return bmp, size, hue, sat, tinted, pal, nil
 			}
-			disk.Drop(j.path, j.stamp)
+			disk.Drop(j.path)
 		}
 	}
 	data, err := s.Fetch(ctx, j.path)

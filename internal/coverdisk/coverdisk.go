@@ -1,11 +1,12 @@
 // Package coverdisk 把书库封面的原图存在本机，下次启动直接从磁盘读，不再逐张向服务端下载。
 //
-// 封面地址（/api/v1/manga/<id>/thumbnail）在封面换了以后不变，所以文件按「地址 + 版本号」命名：
-// 版本号取服务端的 thumbnailUrlLastFetched，它在每次刷新作品元数据时更新，版本一变就落到新文件，
-// 旧文件不再被读到，由 Trim 按最久未用清掉。存的是服务端原样的字节，解码、取色与首次下载时完全一致。
+// 封面地址（/api/v1/manga/<id>/thumbnail）在封面换了以后不变，所以每个地址一个文件，文件头记版本号：
+// 版本号取服务端的 thumbnailUrlLastFetched，它在每次刷新作品元数据时更新，对不上就当没有，重新下载后覆盖。
+// 一个地址只占一个文件，总量随书库大小走，Trim 只是兜底。存的是服务端原样的字节，解码、取色与首次下载时完全一致。
 package coverdisk
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,6 +24,7 @@ const (
 	tmpPrefix = ".tmp-"
 	// 没写完就退出留下的临时文件，过了这么久一定不是还在写的
 	tmpStale = time.Hour
+	magic    = "sukimi-cover 1 "
 )
 
 // Cache 是一台服务端的封面目录。nil 表示不落盘，各方法都可在 nil 上调用。
@@ -37,27 +39,33 @@ func Open(root, server string) *Cache {
 	return &Cache{dir: filepath.Join(root, dirName, hex.EncodeToString(sum[:8]))}
 }
 
-func (c *Cache) file(path, version string) string {
-	sum := sha256.Sum256([]byte(path + "\x00" + version))
+func (c *Cache) file(path string) string {
+	sum := sha256.Sum256([]byte(path))
 	return filepath.Join(c.dir, hex.EncodeToString(sum[:16]))
 }
 
-// Get 读到后把修改时间刷成现在，Trim 据此判断最近用过。
+func header(version string) []byte { return []byte(magic + version + "\n") }
+
+// Get 只认版本号对得上的；读到后把修改时间刷成现在，Trim 据此判断最近用过。
 func (c *Cache) Get(path, version string) ([]byte, bool) {
 	if c == nil {
 		return nil, false
 	}
-	name := c.file(path, version)
+	name := c.file(path)
 	data, err := os.ReadFile(name)
-	if err != nil || len(data) == 0 {
+	if err != nil {
+		return nil, false
+	}
+	body, ok := bytes.CutPrefix(data, header(version))
+	if !ok || len(body) == 0 {
 		return nil, false
 	}
 	now := time.Now()
 	os.Chtimes(name, now, now)
-	return data, true
+	return body, true
 }
 
-// Put 先写临时文件再改名，读的一方不会读到半截文件。
+// Put 先写临时文件再改名，读的一方不会读到半截文件；同一地址的旧版本被覆盖。
 func (c *Cache) Put(path, version string, data []byte) error {
 	if c == nil || len(data) == 0 {
 		return nil
@@ -69,12 +77,15 @@ func (c *Cache) Put(path, version string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(data)
+	_, err = f.Write(header(version))
+	if err == nil {
+		_, err = f.Write(data)
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(f.Name(), c.file(path, version))
+		err = os.Rename(f.Name(), c.file(path))
 	}
 	if err != nil {
 		os.Remove(f.Name())
@@ -83,9 +94,9 @@ func (c *Cache) Put(path, version string, data []byte) error {
 }
 
 // Drop 删掉解不开的文件，下次改从服务端取。
-func (c *Cache) Drop(path, version string) {
+func (c *Cache) Drop(path string) {
 	if c != nil {
-		os.Remove(c.file(path, version))
+		os.Remove(c.file(path))
 	}
 }
 
