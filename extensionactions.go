@@ -33,6 +33,12 @@ func (b *browse) extensionBusy() bool {
 	return b.extAction != "" || b.srcState.loading || b.extState.loading
 }
 
+// extensionLocked：装、卸、更新扩展的按钮点不了。列表还是快照里的（最新的没取到）时也不让点，
+// 按旧列表判断要不要装、能不能更新会和服务端对不上。
+func (a *app) extensionLocked() bool {
+	return a.extensionBusy() || a.browse != nil && a.browse.extCached
+}
+
 func (a *app) extensionBusy() bool {
 	return a.browse != nil && a.browse.extensionBusy() || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle
 }
@@ -48,7 +54,7 @@ func (a *app) upgradeExtensions() {
 func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	b, s, ctx := a.browse, a.session, a.sessionCtx
 	patch, valid := action.patch()
-	if b == nil || s == nil || !valid || a.extensionBusy() {
+	if b == nil || s == nil || !valid || a.extensionLocked() {
 		return
 	}
 	var ids []string
@@ -84,8 +90,8 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 		return func() {
 			m := a.messages()
 			b.extAction = ""
-			b.setExtensions(exts, extErr, m)
-			b.setSources(sources, srcErr, m)
+			a.takeExtensions(b, exts, extErr)
+			a.takeSources(b, sources, srcErr)
 			var problems []string
 			if actionErr != nil {
 				problems = append(problems, m.BrowseExtensionFailed(string(action), browseErrorText(m, actionErr)))
@@ -132,13 +138,18 @@ func (b *browse) setSources(r *api.SourcesResponse, err error, ms ...locales.Mes
 		b.srcState.err = m.BrowseSourcesLoadFailed(errorDetail(m, err))
 		return
 	}
-	b.sources = nil
+	b.sources = sourcesOf(r)
+}
+
+func sourcesOf(r *api.SourcesResponse) []source {
+	var out []source
 	for _, n := range r.Sources.Nodes {
-		b.sources = append(b.sources, source{
+		out = append(out, source{
 			id: n.Id, name: n.DisplayName, lang: n.Lang, icon: n.IconUrl, ext: n.Extension.Name,
 			version: n.Extension.VersionName, latest: n.SupportsLatest, nsfw: n.ContentWarning != api.ContentWarningSafe,
 		})
 	}
+	return out
 }
 
 func (b *browse) setExtensions(r *api.ExtensionsResponse, err error, ms ...locales.Messages) {
@@ -151,14 +162,19 @@ func (b *browse) setExtensions(r *api.ExtensionsResponse, err error, ms ...local
 		b.extState.err = m.BrowseExtensionsLoadFailed(errorDetail(m, err))
 		return
 	}
-	b.exts = nil
+	b.exts, b.extCached = extensionsOf(r), false
+}
+
+func extensionsOf(r *api.ExtensionsResponse) []extension {
+	var out []extension
 	for _, n := range r.Extensions.Nodes {
 		if n.IsObsolete && !n.IsInstalled {
 			continue
 		}
-		b.exts = append(b.exts, extension{
+		out = append(out, extension{
 			pkg: n.PkgName, name: n.Name, lang: n.Lang, version: n.VersionName, icon: n.IconUrl,
 			installed: n.IsInstalled, update: n.HasUpdate, nsfw: n.ContentWarning != api.ContentWarningSafe,
 		})
 	}
+	return out
 }

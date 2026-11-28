@@ -36,6 +36,9 @@ func (f *Server) serveExtensions(op string, vars map[string]any) (string, bool) 
 		return "", false
 	}
 	f.initExtensions()
+	if f.failOps[op] && (op == "Extensions" || op == "Sources") {
+		return "!" + op + " unavailable", true
+	}
 	if op == "Extensions" {
 		var out []string
 		for i, original := range FakeExtensions {
