@@ -1,0 +1,180 @@
+package upscale
+
+import (
+	"bytes"
+	"cmp"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	cacheDirName = "upscale-cache"
+	cacheTmpPref = ".tmp-"
+	cacheMagic   = "sukimi-upscale 1\n"
+	cacheStale   = time.Hour
+)
+
+// Cache 保存单台服务端的超分派生缓存；nil 表示不落盘。
+type Cache struct{ dir string }
+
+// OpenCache 按服务端地址隔离打开派生缓存目录；root 或 server 为空时返回 nil。
+func OpenCache(root, server string) *Cache {
+	if root == "" || server == "" {
+		return nil
+	}
+	sum := sha256.Sum256([]byte(strings.TrimRight(server, "/")))
+	return &Cache{dir: filepath.Join(root, cacheDirName, hex.EncodeToString(sum[:8]))}
+}
+
+// CacheKey 计算唯一缓存键（章节、页号、模型与原图内容哈希）。
+func CacheKey(chapter, page int, model ModelID, contentHash [32]byte) string {
+	h := sha256.New()
+	var buf [16]byte
+	binary.BigEndian.PutUint64(buf[0:8], uint64(chapter))
+	binary.BigEndian.PutUint64(buf[8:16], uint64(page))
+	h.Write(buf[:])
+	h.Write([]byte(model))
+	h.Write([]byte{0})
+	h.Write(contentHash[:])
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+func (c *Cache) file(key string) string {
+	return filepath.Join(c.dir, key)
+}
+
+// Get 读取并校验魔数头，命中后刷新修改时间供 LRU 裁剪。
+func (c *Cache) Get(key string) ([]byte, bool) {
+	if c == nil || key == "" {
+		return nil, false
+	}
+	name := c.file(key)
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		return nil, false
+	}
+	body, ok := bytes.CutPrefix(raw, []byte(cacheMagic))
+	if !ok || len(body) == 0 {
+		return nil, false
+	}
+	now := time.Now()
+	_ = os.Chtimes(name, now, now)
+	return body, true
+}
+
+// Put 通过临时文件与原子重命名写入缓存条目。
+func (c *Cache) Put(key string, data []byte) error {
+	if c == nil || key == "" || len(data) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(c.dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(c.dir, cacheTmpPref+"*")
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(cacheMagic)
+	if err == nil {
+		_, err = f.Write(data)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), c.file(key))
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
+}
+
+// Usage 统计当前服务端超分缓存的磁盘占用字节数。
+func (c *Cache) Usage() int64 {
+	if c == nil {
+		return 0
+	}
+	var total int64
+	_ = filepath.WalkDir(c.dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), cacheTmpPref) {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			total += info.Size()
+		}
+		return nil
+	})
+	return total
+}
+
+// Clear 清空当前服务端的全部超分派生缓存。
+func (c *Cache) Clear() error {
+	if c == nil {
+		return nil
+	}
+	return os.RemoveAll(c.dir)
+}
+
+// Trim 在 root 下所有服务端超分缓存总量超过 limit 时，按修改时间由旧到新删至 limit*3/4，并清掉过期临时文件。
+func Trim(root string, limit int64) {
+	if root == "" || limit <= 0 {
+		return
+	}
+	type entry struct {
+		path string
+		size int64
+		mod  time.Time
+	}
+	var files []entry
+	var total int64
+	now := time.Now()
+	_ = filepath.WalkDir(filepath.Join(root, cacheDirName), func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return fs.SkipAll
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		if strings.HasPrefix(d.Name(), cacheTmpPref) {
+			if now.Sub(info.ModTime()) > cacheStale {
+				os.Remove(path)
+			}
+			return nil
+		}
+		files = append(files, entry{path, info.Size(), info.ModTime()})
+		total += info.Size()
+		return nil
+	})
+	if total <= limit {
+		return
+	}
+	slices.SortFunc(files, func(x, y entry) int { return cmp.Compare(x.mod.UnixNano(), y.mod.UnixNano()) })
+	target := limit * 3 / 4
+	for _, f := range files {
+		if total <= target {
+			break
+		}
+		if os.Remove(f.path) == nil {
+			total -= f.size
+		}
+	}
+}

@@ -1,0 +1,140 @@
+// Package upscale 管理 Sukimi Desktop 的可选轻量 AI 超分引擎、单页内容自动路由、
+// 服务端隔离派生缓存，以及面向上屏优先级的任务调度。
+package upscale
+
+// EngineID 标识一个可按需下载安装的外部超分推理引擎。
+type EngineID string
+
+const (
+	EngineWaifu2x   EngineID = "waifu2x"
+	EngineRealCUGAN EngineID = "realcugan"
+)
+
+// ModelID 标识预设的超分模型及其固定推理参数。
+type ModelID string
+
+const (
+	ModelWaifu2xCunet          ModelID = "waifu2x-cunet"
+	ModelRealCUGANConservative ModelID = "realcugan-se-conservative"
+	ModelRealCUGANDenoise2x    ModelID = "realcugan-se-denoise2x"
+	ModelRealCUGANPro          ModelID = "realcugan-pro-conservative"
+)
+
+// 安全与资源上限常量。
+const (
+	MaxInputSide      = 2500
+	MaxInputPixels    = 4_000_000
+	MaxArchiveBytes   = 128 << 20
+	MaxExtractedBytes = 256 << 20
+	MaxExtractedFiles = 512
+	DefaultCacheLimit = int64(1) << 30
+)
+
+// EngineSpec 描述官方便携引擎压缩包的来源、校验信息与必需结构。
+type EngineSpec struct {
+	ID           EngineID
+	Name         string
+	Version      string
+	URL          string
+	SHA256       string
+	ArchiveBytes int64
+	Executable   string
+	RequiredDirs []string
+}
+
+// ModelSpec 描述单个超分模型与所属引擎及命令行参数。
+type ModelSpec struct {
+	ID       ModelID
+	Engine   EngineID
+	Scale    int
+	Noise    int
+	ModelDir string
+}
+
+var defaultEngines = []EngineSpec{
+	{
+		ID:           EngineWaifu2x,
+		Name:         "waifu2x-ncnn-vulkan",
+		Version:      "20250915",
+		URL:          "https://github.com/nihui/waifu2x-ncnn-vulkan/releases/download/20250915/waifu2x-ncnn-vulkan-20250915-windows.zip",
+		SHA256:       "7425be94b94e4c8f37a1e433ac0e0100c43790e2c37418f4b65d8235adfbdc87",
+		ArchiveBytes: 35_497_352,
+		Executable:   "waifu2x-ncnn-vulkan.exe",
+		RequiredDirs: []string{"models-cunet"},
+	},
+	{
+		ID:           EngineRealCUGAN,
+		Name:         "realcugan-ncnn-vulkan",
+		Version:      "20220728",
+		URL:          "https://github.com/nihui/realcugan-ncnn-vulkan/releases/download/20220728/realcugan-ncnn-vulkan-20220728-windows.zip",
+		SHA256:       "c6e08d46c11704b1e3a1ada9ddd591cb5005f52f132136c8633ba25def400e01",
+		ArchiveBytes: 45_977_449,
+		Executable:   "realcugan-ncnn-vulkan.exe",
+		RequiredDirs: []string{"models-se", "models-pro"},
+	},
+}
+
+var defaultModels = []ModelSpec{
+	{
+		ID:       ModelWaifu2xCunet,
+		Engine:   EngineWaifu2x,
+		Scale:    2,
+		Noise:    1,
+		ModelDir: "models-cunet",
+	},
+	{
+		ID:       ModelRealCUGANConservative,
+		Engine:   EngineRealCUGAN,
+		Scale:    2,
+		Noise:    0,
+		ModelDir: "models-se",
+	},
+	{
+		ID:       ModelRealCUGANDenoise2x,
+		Engine:   EngineRealCUGAN,
+		Scale:    2,
+		Noise:    2,
+		ModelDir: "models-se",
+	},
+	{
+		ID:       ModelRealCUGANPro,
+		Engine:   EngineRealCUGAN,
+		Scale:    2,
+		Noise:    0,
+		ModelDir: "models-pro",
+	},
+}
+
+// Engines 返回支持的推理引擎清单副本。
+func Engines() []EngineSpec {
+	out := make([]EngineSpec, len(defaultEngines))
+	copy(out, defaultEngines)
+	return out
+}
+
+// LookupEngine 按 ID 查找引擎规格。
+func LookupEngine(id EngineID) (EngineSpec, bool) {
+	for _, e := range defaultEngines {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return EngineSpec{}, false
+}
+
+// Models 返回支持的预设模型清单副本。
+func Models() []ModelSpec {
+	out := make([]ModelSpec, len(defaultModels))
+	copy(out, defaultModels)
+	return out
+}
+
+// LookupModel 按 ID 查找模型规格。
+func LookupModel(id ModelID) (ModelSpec, bool) {
+	for _, m := range defaultModels {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return ModelSpec{}, false
+}

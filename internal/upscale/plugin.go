@@ -1,0 +1,500 @@
+package upscale
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+var (
+	ErrNoDirectory      = errors.New("upscale: plugin root directory is unavailable")
+	ErrUnknownEngine    = errors.New("upscale: unknown engine")
+	ErrInstallBusy      = errors.New("upscale: engine install or uninstall is already in progress")
+	ErrChecksumMismatch = errors.New("upscale: downloaded archive checksum mismatch")
+	ErrUnsafeArchive    = errors.New("upscale: archive contains unsafe path or exceeded limits")
+)
+
+const (
+	manifestName = "manifest.json"
+	staleAge     = time.Hour
+)
+
+type installManifest struct {
+	Engine  EngineID `json:"engine"`
+	Version string   `json:"version"`
+	SHA256  string   `json:"sha256"`
+}
+
+// EngineInstall 描述本机已验证可用的引擎安装信息。
+type EngineInstall struct {
+	Spec      EngineSpec
+	Dir       string
+	ExePath   string
+	SizeBytes int64
+}
+
+// Manager 负责可选 AI 超分引擎的下载、校验、原子安装、卸载与残留清理。
+type Manager struct {
+	root       string
+	httpClient *http.Client
+	catalog    map[EngineID]EngineSpec
+
+	mu   sync.Mutex
+	busy map[EngineID]bool
+}
+
+// NewManager 创建插件管理器；root 为空时仅可只读查询（返回未安装）。
+func NewManager(root string) *Manager {
+	cat := make(map[EngineID]EngineSpec, len(defaultEngines))
+	for _, e := range defaultEngines {
+		cat[e.ID] = e
+	}
+	return &Manager{
+		root:       root,
+		httpClient: &http.Client{},
+		catalog:    cat,
+		busy:       make(map[EngineID]bool),
+	}
+}
+
+func (m *Manager) engineDir(id EngineID) string {
+	return filepath.Join(m.root, string(id))
+}
+
+func (m *Manager) spec(id EngineID) (EngineSpec, bool) {
+	e, ok := m.catalog[id]
+	return e, ok
+}
+
+// Installed 检查指定引擎是否完整可用，并返回路径与占用字节。
+func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
+	if m.root == "" {
+		return EngineInstall{}, false
+	}
+	spec, ok := m.spec(id)
+	if !ok {
+		return EngineInstall{}, false
+	}
+	dir := m.engineDir(id)
+	raw, err := os.ReadFile(filepath.Join(dir, manifestName))
+	if err != nil {
+		return EngineInstall{}, false
+	}
+	var mf installManifest
+	if json.Unmarshal(raw, &mf) != nil || mf.Engine != spec.ID || mf.Version != spec.Version {
+		return EngineInstall{}, false
+	}
+	exePath := filepath.Join(dir, spec.Executable)
+	if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+		return EngineInstall{}, false
+	}
+	for _, reqDir := range spec.RequiredDirs {
+		if info, err := os.Stat(filepath.Join(dir, reqDir)); err != nil || !info.IsDir() {
+			return EngineInstall{}, false
+		}
+	}
+	return EngineInstall{
+		Spec:      spec,
+		Dir:       dir,
+		ExePath:   exePath,
+		SizeBytes: dirSize(dir),
+	}, true
+}
+
+// InstalledMap 返回全部支持引擎的就绪映射，供内容路由器直接读取。
+func (m *Manager) InstalledMap() map[EngineID]bool {
+	out := make(map[EngineID]bool, len(m.catalog))
+	for id := range m.catalog {
+		_, ok := m.Installed(id)
+		out[id] = ok
+	}
+	return out
+}
+
+func (m *Manager) acquire(id EngineID) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.busy[id] {
+		return false
+	}
+	m.busy[id] = true
+	return true
+}
+
+func (m *Manager) release(id EngineID) {
+	m.mu.Lock()
+	delete(m.busy, id)
+	m.mu.Unlock()
+}
+
+// Install 下载、校验并原子安装指定的超分引擎。
+func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done, total int64)) error {
+	if m.root == "" {
+		return ErrNoDirectory
+	}
+	spec, ok := m.spec(id)
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrUnknownEngine, id)
+	}
+	if !m.acquire(id) {
+		return ErrInstallBusy
+	}
+	defer m.release(id)
+
+	if err := os.MkdirAll(m.root, 0o755); err != nil {
+		return err
+	}
+
+	zipFile, err := os.CreateTemp(m.root, ".dl-"+string(id)+"-*.zip")
+	if err != nil {
+		return err
+	}
+	zipPath := zipFile.Name()
+	defer os.Remove(zipPath)
+
+	if err := m.downloadArchive(ctx, spec, zipFile, onProgress); err != nil {
+		zipFile.Close()
+		return err
+	}
+	if err := zipFile.Close(); err != nil {
+		return err
+	}
+
+	stageDir, err := os.MkdirTemp(m.root, ".stage-"+string(id)+"-*")
+	if err != nil {
+		return err
+	}
+	removeStage := true
+	defer func() {
+		if removeStage {
+			os.RemoveAll(stageDir)
+		}
+	}()
+
+	if err := extractSafeZip(zipPath, stageDir); err != nil {
+		return err
+	}
+	if err := validateAndStamp(stageDir, spec); err != nil {
+		return err
+	}
+
+	if err := swapDir(stageDir, m.engineDir(id), m.root, string(id)); err != nil {
+		return err
+	}
+	removeStage = false
+	return nil
+}
+
+// Uninstall 安全移除已安装的引擎目录。
+func (m *Manager) Uninstall(id EngineID) error {
+	if m.root == "" {
+		return ErrNoDirectory
+	}
+	if _, ok := m.spec(id); !ok {
+		return fmt.Errorf("%w: %s", ErrUnknownEngine, id)
+	}
+	if !m.acquire(id) {
+		return ErrInstallBusy
+	}
+	defer m.release(id)
+
+	target := m.engineDir(id)
+	if _, err := os.Stat(target); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	trash, err := os.MkdirTemp(m.root, ".trash-"+string(id)+"-*")
+	if err != nil {
+		return os.RemoveAll(target)
+	}
+	os.Remove(trash)
+	if err := os.Rename(target, trash); err != nil {
+		return os.RemoveAll(target)
+	}
+	return os.RemoveAll(trash)
+}
+
+// SweepStale 清理超过一小时的下载、暂存和卸载残留目录。
+func (m *Manager) SweepStale() {
+	if m.root == "" {
+		return
+	}
+	entries, err := os.ReadDir(m.root)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-staleAge)
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, ".dl-") && !strings.HasPrefix(name, ".stage-") &&
+			!strings.HasPrefix(name, ".old-") && !strings.HasPrefix(name, ".trash-") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		os.RemoveAll(filepath.Join(m.root, name))
+	}
+}
+
+func (m *Manager) downloadArchive(ctx context.Context, spec EngineSpec, dst *os.File, onProgress func(done, total int64)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, spec.URL, nil)
+	if err != nil {
+		return err
+	}
+	res, err := m.httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("upscale: download failed with HTTP %d", res.StatusCode)
+	}
+	if res.ContentLength > MaxArchiveBytes {
+		return fmt.Errorf("%w: archive exceeds %d bytes", ErrUnsafeArchive, MaxArchiveBytes)
+	}
+	total := res.ContentLength
+	if total <= 0 {
+		total = spec.ArchiveBytes
+	}
+
+	hasher := sha256.New()
+	limited := io.LimitReader(res.Body, MaxArchiveBytes+1)
+	buf := make([]byte, 64<<10)
+	var done int64
+	for {
+		n, readErr := limited.Read(buf)
+		if n > 0 {
+			done += int64(n)
+			if done > MaxArchiveBytes {
+				return fmt.Errorf("%w: archive exceeds %d bytes", ErrUnsafeArchive, MaxArchiveBytes)
+			}
+			if _, err := dst.Write(buf[:n]); err != nil {
+				return err
+			}
+			hasher.Write(buf[:n])
+			if onProgress != nil {
+				onProgress(done, total)
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return readErr
+		}
+	}
+	if err := dst.Sync(); err != nil {
+		return err
+	}
+	gotSum := hex.EncodeToString(hasher.Sum(nil))
+	if !strings.EqualFold(gotSum, spec.SHA256) {
+		return fmt.Errorf("%w: got %s, want %s", ErrChecksumMismatch, gotSum, spec.SHA256)
+	}
+	return nil
+}
+
+func extractSafeZip(zipPath, dstDir string) error {
+	zr, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return err
+	}
+	defer zr.Close()
+
+	if len(zr.File) > MaxExtractedFiles {
+		return fmt.Errorf("%w: %d files exceeds limit %d", ErrUnsafeArchive, len(zr.File), MaxExtractedFiles)
+	}
+
+	stripPrefix, err := commonTopPrefix(zr.File)
+	if err != nil {
+		return err
+	}
+
+	var totalBytes int64
+	cleanDst := filepath.Clean(dstDir)
+	for _, f := range zr.File {
+		if f.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: symlink %q", ErrUnsafeArchive, f.Name)
+		}
+		rel, ok := safeZipRel(f.Name, stripPrefix)
+		if !ok {
+			return fmt.Errorf("%w: invalid entry %q", ErrUnsafeArchive, f.Name)
+		}
+		if rel == "" {
+			continue
+		}
+		outPath := filepath.Join(cleanDst, filepath.FromSlash(rel))
+		if outPath != cleanDst && !strings.HasPrefix(outPath, cleanDst+string(filepath.Separator)) {
+			return fmt.Errorf("%w: escapes target %q", ErrUnsafeArchive, f.Name)
+		}
+		if f.FileInfo().IsDir() {
+			if err := os.MkdirAll(outPath, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+			return err
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		n, copyErr := copyLimitedFile(outPath, rc, MaxExtractedBytes-totalBytes)
+		rc.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		totalBytes += n
+	}
+	return nil
+}
+
+func commonTopPrefix(files []*zip.File) (string, error) {
+	prefix := ""
+	for _, f := range files {
+		rel, ok := safeZipRel(f.Name, "")
+		if !ok {
+			return "", fmt.Errorf("%w: invalid entry %q", ErrUnsafeArchive, f.Name)
+		}
+		if rel == "" {
+			continue
+		}
+		head, _, hasSlash := strings.Cut(rel, "/")
+		if !hasSlash && !f.FileInfo().IsDir() {
+			return "", nil // 根目录存在直接文件，不剥离
+		}
+		if prefix == "" {
+			prefix = head
+		} else if prefix != head {
+			return "", nil
+		}
+	}
+	if prefix == "" {
+		return "", nil
+	}
+	return prefix + "/", nil
+}
+
+func safeZipRel(raw, stripPrefix string) (string, bool) {
+	s := strings.ReplaceAll(raw, "\\", "/")
+	if strings.HasPrefix(s, "/") || strings.Contains(s, ":") {
+		return "", false
+	}
+	trimmed := strings.TrimSuffix(s, "/")
+	if trimmed == "" {
+		return "", true
+	}
+	for _, seg := range strings.Split(trimmed, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", false
+		}
+	}
+	cleaned := path.Clean(trimmed)
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+		return "", false
+	}
+	if stripPrefix != "" {
+		top := strings.TrimSuffix(stripPrefix, "/")
+		if cleaned == top {
+			return "", true
+		}
+		cleaned = strings.TrimPrefix(cleaned, stripPrefix)
+	}
+	return cleaned, true
+}
+
+func copyLimitedFile(outPath string, rc io.Reader, remaining int64) (int64, error) {
+	if remaining <= 0 {
+		return 0, fmt.Errorf("%w: extracted bytes exceed %d", ErrUnsafeArchive, MaxExtractedBytes)
+	}
+	out, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return 0, err
+	}
+	defer out.Close()
+	n, err := io.Copy(out, io.LimitReader(rc, remaining+1))
+	if err != nil {
+		return 0, err
+	}
+	if n > remaining {
+		return 0, fmt.Errorf("%w: extracted bytes exceed %d", ErrUnsafeArchive, MaxExtractedBytes)
+	}
+	return n, nil
+}
+
+func validateAndStamp(stageDir string, spec EngineSpec) error {
+	exePath := filepath.Join(stageDir, spec.Executable)
+	if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+		return fmt.Errorf("upscale: missing executable %s", spec.Executable)
+	}
+	for _, reqDir := range spec.RequiredDirs {
+		if info, err := os.Stat(filepath.Join(stageDir, reqDir)); err != nil || !info.IsDir() {
+			return fmt.Errorf("upscale: missing required model directory %s", reqDir)
+		}
+	}
+	mf, err := json.MarshalIndent(installManifest{
+		Engine:  spec.ID,
+		Version: spec.Version,
+		SHA256:  strings.ToLower(spec.SHA256),
+	}, "", "  ")
+	if err != nil {
+		return err
+	}
+	mf = append(mf, '\n')
+	return os.WriteFile(filepath.Join(stageDir, manifestName), mf, 0o644)
+}
+
+// swapDir 用临时改名在 Windows 上实现原子替换目录；失败时尽可能恢复旧目录。
+func swapDir(stageDir, targetDir, root, id string) error {
+	var backupDir string
+	if _, err := os.Stat(targetDir); err == nil {
+		tmp, err := os.MkdirTemp(root, ".old-"+id+"-*")
+		if err != nil {
+			return err
+		}
+		os.Remove(tmp)
+		if err := os.Rename(targetDir, tmp); err != nil {
+			return err
+		}
+		backupDir = tmp
+	}
+	if err := os.Rename(stageDir, targetDir); err != nil {
+		if backupDir != "" {
+			_ = os.Rename(backupDir, targetDir)
+		}
+		return err
+	}
+	if backupDir != "" {
+		os.RemoveAll(backupDir)
+	}
+	return nil
+}
+
+func dirSize(root string) int64 {
+	var total int64
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil {
+			total += info.Size()
+		}
+		return nil
+	})
+	return total
+}
