@@ -5,12 +5,19 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	enhanceOff     = "off"
+	enhanceLanczos = "lanczos"
+	enhanceSharpen = "sharpen"
+)
+
 // 阅读器偏好，选项值与网页版 features/reader/settings.ts 一致，首项为默认。
 var (
 	readerFits = []option{{value: "screen"}, {value: "width"}, {value: "height"}, {value: "original"}}
 	// 网页版没有「跟随外观」，桌面端保留原来随深浅色的底色作默认
-	readerBgs  = []option{{value: "auto"}, {value: "black"}, {value: "gray"}, {value: "white"}}
-	readerTaps = []option{{value: "auto"}, {value: "lr"}, {value: "tb"}, {value: "off"}}
+	readerBgs      = []option{{value: "auto"}, {value: "black"}, {value: "gray"}, {value: "white"}}
+	readerTaps     = []option{{value: "auto"}, {value: "lr"}, {value: "tb"}, {value: "off"}}
+	readerEnhances = []option{{value: enhanceOff}, {value: enhanceLanczos}, {value: enhanceSharpen}}
 )
 
 func readerFitOptions(m locales.Messages) []option {
@@ -47,6 +54,14 @@ func readerDirectionOptions(m locales.Messages) []option {
 	}
 }
 
+func readerEnhanceOptions(m locales.Messages) []option {
+	return []option{
+		{enhanceOff, m.ReaderEnhanceOff()},
+		{enhanceLanczos, m.ReaderEnhanceLanczos()},
+		{enhanceSharpen, m.ReaderEnhanceSharpen()},
+	}
+}
+
 const (
 	preloadDefault = 3
 	preloadMin     = 1
@@ -56,6 +71,9 @@ const (
 func (c *config) readerFit() string { return readerFits[pick(readerFits, c.ReaderFit)].value }
 func (c *config) readerBg() string  { return readerBgs[pick(readerBgs, c.ReaderBg)].value }
 func (c *config) readerTap() string { return readerTaps[pick(readerTaps, c.ReaderTap)].value }
+func (c *config) readerEnhance() string {
+	return readerEnhances[pick(readerEnhances, c.ReaderEnhance)].value
+}
 
 func (c *config) readerPreload() int {
 	if c.ReaderPreload == 0 {

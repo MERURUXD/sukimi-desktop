@@ -1,0 +1,255 @@
+package main
+
+import (
+	"image"
+	"image/color"
+	"math"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func fullEnhance(t *testing.T) {
+	t.Helper()
+	saved := enhanceShaderOnCPU
+	enhanceShaderOnCPU = true
+	t.Cleanup(func() { enhanceShaderOnCPU = saved })
+}
+
+func TestReaderEnhanceConfigDefaultsAndSave(t *testing.T) {
+	var c config
+	if got := c.readerEnhance(); got != enhanceOff {
+		t.Fatalf("默认增强档位 = %q，期望 %q", got, enhanceOff)
+	}
+	c.ReaderEnhance = "unknown"
+	if got := c.readerEnhance(); got != enhanceOff {
+		t.Fatalf("未知值应回退到 %q，实际 %q", enhanceOff, got)
+	}
+
+	dir := t.TempDir()
+	a := newApp(loadConfig(dir), nil, func(fn func()) { fn() })
+	a.setEnhance(enhanceLanczos)
+	if got := loadConfig(dir).readerEnhance(); got != enhanceLanczos {
+		t.Fatalf("保存 lanczos 失败：%q", got)
+	}
+	a.setEnhance(enhanceSharpen)
+	if got := loadConfig(dir).readerEnhance(); got != enhanceSharpen {
+		t.Fatalf("保存 sharpen 失败：%q", got)
+	}
+	a.setEnhance(enhanceOff)
+	saved := loadConfig(dir)
+	if saved.readerEnhance() != enhanceOff || saved.ReaderEnhance != "" {
+		t.Fatalf("切回关闭未清空字段：method=%q raw=%q", saved.readerEnhance(), saved.ReaderEnhance)
+	}
+}
+
+func stepEdgeBitmap(w, h int) *ui.Bitmap {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			v := uint8(240)
+			if x < w/2 {
+				v = 20
+			}
+			img.SetRGBA(x, y, color.RGBA{R: v, G: v, B: v, A: 255})
+		}
+	}
+	return ui.NewBitmap(img)
+}
+
+func splitColorBitmap(w, h int) *ui.Bitmap {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			if x < w/2 {
+				img.SetRGBA(x, y, color.RGBA{R: 255, G: 0, B: 0, A: 255})
+			} else {
+				img.SetRGBA(x, y, color.RGBA{R: 0, G: 0, B: 255, A: 255})
+			}
+		}
+	}
+	return ui.NewBitmap(img)
+}
+
+func solidBitmap(w, h int, col color.RGBA) *ui.Bitmap {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.SetRGBA(x, y, col)
+		}
+	}
+	return ui.NewBitmap(img)
+}
+
+func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
+	fullEnhance(t)
+	src := stepEdgeBitmap(16, 16)
+
+	// 放大（16x16 -> 32x32）：验证纯色区保真、边缘无越界黑边且中间边界锐于双线性
+	renderMode := func(useShader, withCAS bool, dstW, dstH int) *image.RGBA {
+		tt := ui.NewTester(func(c *ui.Context) {
+			if !useShader {
+				ui.Image(c, src).Size(float32(dstW), float32(dstH)).Fit(ui.Contain)
+				return
+			}
+			el := ui.Box(c).Size(float32(dstW), float32(dstH)).Draw(func(p *ui.Painter, r ui.Rect) {
+				paintEnhancedImage(p, r, src, ui.Rect{}, false)
+			})
+			if withCAS {
+				el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
+			}
+		}, dstW, dstH)
+		return tt.Image()
+	}
+
+	biImg := renderMode(false, false, 32, 32)
+	lzImg := renderMode(true, false, 32, 32)
+	casImg := renderMode(true, true, 32, 32)
+
+	// 边缘像素不能是黑边（alpha=255，左侧亮度接近20，右侧接近240）
+	for _, px := range [][2]int{{0, 0}, {0, 31}, {1, 16}} {
+		c := lzImg.RGBAAt(px[0], px[1])
+		if c.A != 255 || math.Abs(float64(c.R)-20) > 4 {
+			t.Fatalf("Lanczos 左侧边缘 %v 像素异常：%v", px, c)
+		}
+	}
+	for _, px := range [][2]int{{31, 0}, {31, 31}, {30, 16}} {
+		c := lzImg.RGBAAt(px[0], px[1])
+		if c.A != 255 || math.Abs(float64(c.R)-240) > 4 {
+			t.Fatalf("Lanczos 右侧边缘 %v 像素异常：%v", px, c)
+		}
+	}
+
+	// 中心跳变处（x=15..16）Lanczos3 跳变差值应大于 Bilinear，CAS 不低于 Lanczos
+	biStep := int(biImg.RGBAAt(16, 16).R) - int(biImg.RGBAAt(15, 16).R)
+	lzStep := int(lzImg.RGBAAt(16, 16).R) - int(lzImg.RGBAAt(15, 16).R)
+	casStep := int(casImg.RGBAAt(16, 16).R) - int(casImg.RGBAAt(15, 16).R)
+	if lzStep <= biStep {
+		t.Fatalf("Lanczos3 边缘对比度(%d)应大于双线性(%d)", lzStep, biStep)
+	}
+	if casStep < lzStep {
+		t.Fatalf("CAS 锐化后边缘对比度(%d)不应低于纯 Lanczos3(%d)", casStep, lzStep)
+	}
+
+	// 缩小（16x16 -> 10x10）也应正常采样且四边无黑框
+	downImg := renderMode(true, false, 10, 10)
+	if c := downImg.RGBAAt(0, 5); c.A != 255 || math.Abs(float64(c.R)-20) > 4 {
+		t.Fatalf("缩小左缘异常：%v", c)
+	}
+	if c := downImg.RGBAAt(9, 5); c.A != 255 || math.Abs(float64(c.R)-240) > 4 {
+		t.Fatalf("缩小右缘异常：%v", c)
+	}
+
+	// 纯色图经 CAS 后四边 1px 应保持原色无黑边
+	flat := solidBitmap(12, 12, color.RGBA{R: 180, G: 180, B: 180, A: 255})
+	flatCAS := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintEnhancedImage(p, r, flat, ui.Rect{}, false)
+		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
+	}, 24, 24).Image()
+	for _, px := range [][2]int{{0, 0}, {23, 0}, {0, 23}, {23, 23}, {12, 12}} {
+		c := flatCAS.RGBAAt(px[0], px[1])
+		if c != (color.RGBA{R: 180, G: 180, B: 180, A: 255}) {
+			t.Fatalf("纯色经 CAS 后像素 %v 发生偏移：%v", px, c)
+		}
+	}
+}
+
+func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
+	fullEnhance(t)
+	bmp := splitColorBitmap(20, 10) // 左半纯红，右半纯蓝
+	a := &app{cfg: &config{ReaderEnhance: enhanceLanczos}}
+	p := page{num: 0, image: bmp}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.enhancedHalfImage(c, p, 0, true, "left-half").Size(20, 10)
+	}, 20, 10)
+	img := tt.Image()
+	for x := range 20 {
+		c := img.RGBAAt(x, 5)
+		if c.B > 0 || c.R < 250 {
+			t.Fatalf("宽页左半在 x=%d 处混入右半蓝色或失真：%v", x, c)
+		}
+	}
+}
+
+func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
+	saved := enhanceShaderOnCPU
+	enhanceShaderOnCPU = false
+	defer func() { enhanceShaderOnCPU = saved }()
+
+	bmp := solidBitmap(8, 8, color.RGBA{R: 40, G: 180, B: 90, A: 255})
+	img := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Size(16, 16).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintEnhancedImage(p, r, bmp, ui.Rect{}, true)
+		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
+	}, 16, 16).Image()
+	if c := img.RGBAAt(8, 8); c != (color.RGBA{R: 40, G: 180, B: 90, A: 255}) {
+		t.Fatalf("CPU 快速降级路径绘制颜色不对：%v", c)
+	}
+}
+
+func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
+
+	// 默认关闭时不显示按住 O 提示，按住 O 也不触发对比态
+	h.tt.KeyDown(ui.KeyO)
+	h.tt.Frame()
+	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
+		t.Fatal("关闭画面增强时按住 O 不应触发对比原图")
+	}
+	h.tt.KeyUp(ui.KeyO)
+	h.tt.Frame()
+
+	// 在阅读器设置面板切换为「清晰缩放」
+	h.click(zh.ReaderSettings())
+	picker := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
+	h.until("设置面板", func() bool { return h.tt.HasText(picker) })
+	pickMenu(h, picker, zh.ReaderEnhanceLanczos())
+	h.until("切换生效", func() bool { return h.a.cfg.readerEnhance() == enhanceLanczos })
+	if !h.tt.HasText(zh.ReaderEnhanceHint()) {
+		t.Fatalf("开启增强后面板应显示按键提示；界面文字 %q", h.tt.Texts())
+	}
+
+	// 弹层开着时按 O 不触发对比原图
+	h.tt.KeyDown(ui.KeyO)
+	h.tt.Frame()
+	if h.a.reader.compareOrig {
+		t.Fatal("设置弹层打开时按住 O 不应触发对比原图")
+	}
+	h.tt.KeyUp(ui.KeyO)
+
+	// 关掉设置面板后按住 O 切到原图、松开恢复
+	h.tt.ClickAt(500, 400)
+	h.until("面板关闭", func() bool { return h.a.reader.pop == popNone })
+	h.tt.KeyDown(ui.KeyO)
+	h.tt.Frame()
+	if !h.a.reader.compareOrig || !h.tt.HasText(zh.ReaderComparingOriginal()) {
+		t.Fatalf("按住 O 未显示原图对比状态：compareOrig=%v texts=%q", h.a.reader.compareOrig, h.tt.Texts())
+	}
+	if got := h.a.activeEnhance(); got != enhanceOff {
+		t.Fatalf("按住 O 期间 activeEnhance 应为 off，实际 %q", got)
+	}
+	h.tt.KeyUp(ui.KeyO)
+	h.tt.Frame()
+	if h.a.reader.compareOrig || h.tt.HasText(zh.ReaderComparingOriginal()) {
+		t.Fatal("松开 O 后未恢复增强画面")
+	}
+	if got := h.a.activeEnhance(); got != enhanceLanczos {
+		t.Fatalf("松开 O 后 activeEnhance 应恢复为 %q，实际 %q", enhanceLanczos, got)
+	}
+}
+
+func TestReadSettingsEnhanceSaves(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.openSettings(zh.SettingsTabRead())
+	enhance := zh.SettingsPickerAria(zh.SettingsReaderEnhance(), zh.ReaderEnhanceOff())
+	scrollInto(h, enhance)
+	pickMenu(h, enhance, zh.ReaderEnhanceSharpen())
+	if got := savedConfig(h).readerEnhance(); got != enhanceSharpen {
+		t.Fatalf("设置页未保存画面增强：%q", got)
+	}
+}

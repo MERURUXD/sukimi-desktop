@@ -253,6 +253,7 @@ var readerKeys = []struct {
 	{locales.Messages.SettingsKeyZoom, []shortcutText{shortcutCtrlWheel, locales.Messages.SettingsKeyPinch}},
 	{locales.Messages.SettingsKeyStripWidth, []shortcutText{shortcutCtrlWheel, locales.Messages.SettingsKeyPinch}},
 	{locales.Messages.SettingsKeyPan, []shortcutText{locales.Messages.SettingsKeyDrag, locales.Messages.SettingsKeyWheel}},
+	{locales.Messages.SettingsKeyCompareOriginal, []shortcutText{locales.Messages.SettingsKeyHoldO}},
 	{locales.Messages.SettingsKeyExitReader, []shortcutText{shortcutKey("Esc")}},
 }
 
@@ -324,6 +325,7 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitchKey(c, "settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
 		a.setSplit(!cf.ReaderSplit)
 	}
+	a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(), pairs(readerEnhanceOptions(m)), cf.readerEnhance(), false, a.setEnhance)
 	bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
 	settingRow(c, m.SettingsFilterBrightness(), "", func() {
 		percentSlider(c, m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
