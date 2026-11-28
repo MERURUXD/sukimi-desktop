@@ -204,10 +204,14 @@ func (a *app) resumeDetail(d *detail) {
 	}
 }
 
-// refreshDetail 取最新的详情。阅读器正开着这部时不换（阅读器按章节下标翻页），关掉阅读器后再取；
-// 途中写过这部的阅读进度，取回来的可能是写之前的，再取一次。
+// refreshDetail 取最新的详情，到了按此刻的情形用：
+//   - 阅读器正开着这部：章节列表不换（阅读器按章节下标翻页），只按章节 id 合进书签和下载状态，关掉阅读器后再取；
+//   - 详情页开着：整份换上；途中写过这部的阅读进度，取回来的可能是写之前的，再取一次；
+//   - 都没开（从更新、历史按快照进阅读器，还在取页）：整份换上，取页回来按章节 id 找那一话。
+//
+// 失败只在详情页上说；改页书签时发现还没同步会再取（syncPageBookmarks）。
 func (a *app) refreshDetail(d *detail) {
-	d.refreshing, d.refetch, d.err = true, false, ""
+	d.refreshing, d.err = true, ""
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
@@ -215,24 +219,23 @@ func (a *app) refreshDetail(d *detail) {
 	a.later(func() func() {
 		r, err := api.MangaDetail(ctx, s, d.m.id)
 		return func() {
-			if a.detail != d {
-				return
-			}
 			d.refreshing = false
-			if err != nil {
-				d.err = a.messages().DetailLoadFailed(errorDetail(a.messages(), err))
-				return
-			}
-			if a.readerDetail() == d {
+			switch {
+			case err != nil:
+				if a.detail == d {
+					d.err = a.messages().DetailLoadFailed(errorDetail(a.messages(), err))
+				}
+			case a.readerDetail() == d:
 				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)
-				d.refetch = true
-				return
-			}
-			if a.progressChanges.mangas[d.m.id].revision > progressRevision {
+			case a.detail == d && a.progressChanges.mangas[d.m.id].revision > progressRevision:
 				a.refreshDetail(d)
-				return
+			case a.detail == d:
+				a.applyDetail(d, r, bookmarkRevision, downloadRevision)
+			case a.reader == nil:
+				d.fill(r)
+				a.restoreBookmarks(d, bookmarkRevision)
+				a.restoreDetailDownloads(d, downloadRevision)
 			}
-			a.applyDetail(d, r, bookmarkRevision, downloadRevision)
 		}
 	})
 }
@@ -251,29 +254,46 @@ func (a *app) mergeFreshChapters(d *detail, r *api.MangaDetailResponse, bookmark
 	}
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
-	d.fresh = true
+	d.fresh, d.refetch = true, true
 }
 
-// freshenReaderDetail 在按快照直接进阅读器（readChapterByID）后取最新的详情：阅读器已开就按章节 id 合进来，
-// 还在取页就整份换上（取页回来按章节 id 找那一话）。
-func (a *app) freshenReaderDetail(d *detail, request int) {
+// syncPageBookmarks 在改页书签时发现章节还是快照里的：没在取就重取一次（上次可能失败了）。
+func (a *app) syncPageBookmarks(d *detail) {
+	if !d.refreshing {
+		a.refreshDetail(d)
+	}
+}
+
+// refreshDetailSnap 在后台取最新的详情直接存成快照。离开按快照直接开的阅读器后调用：
+// 阅读期间章节列表没换，不取一次的话下次从更新、历史进来还是这份旧列表。
+// 期间写过进度就再取，之后才写回来的进度由 saved 补进快照。
+func (a *app) refreshDetailSnap(m *manga) {
+	if a.snaps == nil || !a.inLibrary(m) {
+		return
+	}
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
+	progressRevision := a.progressSnapshot()
 	s, ctx := a.session, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.MangaDetail(ctx, s, d.m.id)
+		r, err := api.MangaDetail(ctx, s, m.id)
 		if err != nil {
 			return nil
 		}
 		return func() {
-			switch {
-			case a.readerDetail() == d:
-				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)
-			case a.reader == nil && request == a.readerRequest:
-				d.fill(r)
-				a.restoreBookmarks(d, bookmarkRevision)
-				a.restoreDetailDownloads(d, downloadRevision)
+			// 期间又打开了这部：开着的那份会自己存
+			if open := a.readerDetail(); a.detail != nil && a.detail.m.id == m.id || open != nil && open.m.id == m.id {
+				return
 			}
+			if a.progressChanges.mangas[m.id].revision > progressRevision {
+				a.refreshDetailSnap(m)
+				return
+			}
+			d := &detail{m: m}
+			d.fill(r)
+			a.restoreBookmarks(d, bookmarkRevision)
+			a.restoreDetailDownloads(d, downloadRevision)
+			a.persistDetail(d)
 		}
 	})
 }

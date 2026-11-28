@@ -145,6 +145,48 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	})
 }
 
+// 按快照直接进阅读器时章节列表不换；离开后在后台取最新的存成快照，下次进来是新列表。
+func TestDetachedReaderRefreshesSnapOnLeave(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	release := h.fake.Hold("MangaDetail")
+	defer release()
+	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
+	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
+	release()
+	h.until("合进最新的", func() bool { return h.a.reader.d.fresh })
+	if len(h.a.reader.d.chapters) != 3 {
+		t.Fatal("阅读器开着时换了章节列表")
+	}
+	h.a.leaveReader()
+	h.until("快照换成最新的", func() bool {
+		s, ok := loadDetailSnap(h.a.snaps, h.url, 1)
+		return ok && len(s.Chapters) == 5
+	})
+}
+
+// 取最新详情失败后，改页书签时重取；取到了才放开。
+func TestPageBookmarkRetriesFailedSync(t *testing.T) {
+	h, m := detailSnapHarness(t)
+	h.fake.SetFailOperation("MangaDetail", true)
+	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
+	h.until("按快照进阅读器，取最新的失败", func() bool {
+		return h.a.reader != nil && h.a.reader.d.user != nil && !h.a.reader.d.refreshing
+	})
+	r := h.a.reader
+	before := h.fake.Requests("MangaDetail")
+	h.fake.SetFailOperation("MangaDetail", false)
+	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	if h.fake.Requests("SetPageBookmarks") != 0 {
+		t.Fatal("没同步就写了页书签")
+	}
+	h.until("重取成功", func() bool { return r.d.fresh })
+	if h.fake.Requests("MangaDetail") <= before {
+		t.Fatal("改页书签时没有重取")
+	}
+	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
+	h.until("页书签写好", func() bool { return h.fake.Requests("SetPageBookmarks") == 1 })
+}
+
 // 详情没打开时写成的进度（从更新、历史读完离开后最后一次写回来）补进快照。
 func TestProgressPatchesClosedDetailSnap(t *testing.T) {
 	h, _ := detailSnapHarness(t)

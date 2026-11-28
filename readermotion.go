@@ -255,10 +255,15 @@ func (a *app) leaveReader() {
 	a.reader, a.screen = nil, a.home()
 	a.syncAwake()
 	a.leaveFullScreen()
-	// 刚冲洗的进度写完时 saved 会再存一次；这里先存下阅读期间攒的
+	// 刚冲洗的进度写完时 saved 会再存一次（详情没开着时补进快照）；这里先存下阅读期间攒的
 	a.persistDetail(d)
-	if d != nil && d == a.detail && d.refetch {
+	// 阅读期间章节列表没换成最新的：详情开着就重取，从更新、历史直接进来的就在后台取了存成快照
+	switch {
+	case d == nil || !d.refetch && d.fresh:
+	case d == a.detail:
 		a.refreshDetail(d)
+	default:
+		a.refreshDetailSnap(d.m)
 	}
 }
 

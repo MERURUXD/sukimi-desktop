@@ -315,7 +315,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 				a.restoreBookmarks(d, 0)
 				a.restoreDetailDownloads(d, 0)
 				a.openChapter(d, d.indexOf(chapterID), from)
-				a.freshenReaderDetail(d, a.readerRequest)
+				a.refreshDetail(d)
 			}
 		}
 		r, err := api.MangaDetail(ctx, s, m.id)

@@ -223,6 +223,7 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 	// 页书签整份覆盖写回：按快照里的旧列表改会删掉别处后来加的
 	if !d.fresh {
 		a.bookmarkNotice(d, a.messages().DetailBookmarkSyncing())
+		a.syncPageBookmarks(d)
 		return
 	}
 	a.bookmarkSnapshot()

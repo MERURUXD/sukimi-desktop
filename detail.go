@@ -181,7 +181,7 @@ func (a *app) openDetail(m *manga) *detail {
 }
 
 func (d *detail) fill(r *api.MangaDetailResponse) {
-	d.fresh = true
+	d.fresh, d.refetch = true, false
 	mg := r.Manga
 	d.realURL = deref(mg.RealUrl)
 	var names []string
