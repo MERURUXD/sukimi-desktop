@@ -58,3 +58,19 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 		t.Fatalf("旧连接改掉了界面状态：屏幕 %v", h.a.screen)
 	}
 }
+
+// 换服务端、登录过期时，旧服务端设置页的输入草稿与分类面板一并作废，不会写到新服务端。
+func TestResetSessionDropsSettingsDrafts(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.a.drafts = settingsDrafts{newCat: "旧服务端的分类", renameID: 1, rename: "改名草稿", repo: "https://example.invalid/repo"}
+	h.a.openCategorySheet([]int{1})
+	if h.a.catSheet == nil {
+		t.Fatal("分类面板没打开")
+	}
+	h.a.changeServer()
+	if h.a.drafts != (settingsDrafts{}) || h.a.catSheet != nil {
+		t.Fatalf("换服务端后还留着：草稿 %+v，分类面板 %v", h.a.drafts, h.a.catSheet != nil)
+	}
+}

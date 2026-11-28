@@ -235,6 +235,8 @@ func (a *app) resetSession() {
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil
+	// 设置页的输入草稿与分类面板属于旧服务端：留着会把草稿写到新服务端
+	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet = nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.extensionStores = nil
