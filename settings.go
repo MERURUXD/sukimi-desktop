@@ -327,6 +327,9 @@ func (a *app) readSettings(c *ui.Context) {
 	}
 	a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
 		pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())), cf.readerEnhance(), false, a.setEnhance)
+	if settingSwitchKey(c, "settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(), cf.readerSharpen(), cf.readerEnhance() == enhanceOff) {
+		a.setSharpen(!cf.readerSharpen())
+	}
 	bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
 	settingRow(c, m.SettingsFilterBrightness(), "", func() {
 		percentSlider(c, m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })

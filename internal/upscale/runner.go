@@ -18,6 +18,13 @@ var (
 	ErrUnknownModel       = errors.New("upscale: unknown upscale model")
 )
 
+const (
+	// GPUAuto 省略 -g 参数，由 ncnn-vulkan 自动选择默认可用 GPU。
+	GPUAuto = -2
+	// GPUCPU 对应 ncnn-vulkan 的 -g -1（强制 CPU 推理）。
+	GPUCPU = -1
+)
+
 // BatchInput 表示送入超分执行器的单张图片输入。
 type BatchInput struct {
 	ID   string
@@ -95,15 +102,7 @@ func (r *NCNNRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 		outArg = filepath.Join(outDir, mapped[0].stem+".webp")
 	}
 
-	args := []string{
-		"-i", inArg,
-		"-o", outArg,
-		"-s", strconv.Itoa(spec.Scale),
-		"-n", strconv.Itoa(spec.Noise),
-		"-m", filepath.Join(inst.Dir, spec.ModelDir),
-		"-g", strconv.Itoa(r.gpuID),
-		"-f", "webp",
-	}
+	args := buildNCNNArgs(inArg, outArg, spec, filepath.Join(inst.Dir, spec.ModelDir), r.gpuID)
 
 	cmd := exec.CommandContext(ctx, inst.ExePath, args...)
 	cmd.Dir = inst.Dir
@@ -115,8 +114,7 @@ func (r *NCNNRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg != "" {
+		if msg := summarizeNCNNStderr(stderr.String()); msg != "" {
 			return nil, fmt.Errorf("upscale: %s failed: %w (%s)", spec.Engine, err, msg)
 		}
 		return nil, fmt.Errorf("upscale: %s failed: %w", spec.Engine, err)
@@ -169,4 +167,51 @@ func (w *limitedWriter) Write(p []byte) (int, error) {
 		}
 	}
 	return len(p), nil
+}
+
+func buildNCNNArgs(inArg, outArg string, spec ModelSpec, modelDir string, gpuID int) []string {
+	args := []string{
+		"-i", inArg,
+		"-o", outArg,
+		"-s", strconv.Itoa(spec.Scale),
+		"-n", strconv.Itoa(spec.Noise),
+		"-m", modelDir,
+		"-f", "webp",
+	}
+	if gpuID >= GPUCPU {
+		args = append(args, "-g", strconv.Itoa(gpuID))
+	}
+	return args
+}
+
+// summarizeNCNNStderr 滤除 ncnn-vulkan 固定输出的设备能力枚举行，只保留真正的错误原因供界面展示。
+func summarizeNCNNStderr(raw string) string {
+	var useful []string
+	for _, line := range strings.Split(raw, "\n") {
+		s := strings.TrimSpace(line)
+		if s == "" || isNCNNDeviceLine(s) {
+			continue
+		}
+		useful = append(useful, s)
+	}
+	if len(useful) == 0 {
+		return ""
+	}
+	joined := strings.Join(useful, "; ")
+	const maxRunes = 240
+	if r := []rune(joined); len(r) > maxRunes {
+		return string(r[:maxRunes-1]) + "…"
+	}
+	return joined
+}
+
+func isNCNNDeviceLine(s string) bool {
+	if !strings.HasPrefix(s, "[") {
+		return false
+	}
+	i := 1
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	return i > 1 && i < len(s) && s[i] == ' '
 }

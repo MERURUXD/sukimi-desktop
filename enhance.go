@@ -151,6 +151,10 @@ func (a *app) activeEnhance() string {
 	return a.cfg.readerEnhance()
 }
 
+func (a *app) activeSharpen() bool {
+	return a.activeEnhance() != enhanceOff && a.cfg.readerSharpen()
+}
+
 // containRect 按源区域比例在 dst 内等比居中计算绘制矩形。
 func containRect(dst ui.Rect, srcW, srcH float32) ui.Rect {
 	if dst.W <= 0 || dst.H <= 0 || srcW <= 0 || srcH <= 0 {
@@ -206,7 +210,7 @@ func (a *app) pageImage(c *ui.Context, p page, label string) ui.Element {
 	el := ui.Box(c).Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
 		paintEnhancedImage(painter, r, bmp, ui.Rect{}, true)
 	})
-	if mode == enhanceSharpen {
+	if a.activeSharpen() {
 		el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}
 	return el
@@ -226,7 +230,7 @@ func (a *app) enhancedHalfImage(c *ui.Context, p page, half int, leftFirst bool,
 	el := ui.Box(c).Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
 		paintEnhancedImage(painter, r, bmp, src, false)
 	})
-	if mode == enhanceSharpen {
+	if a.activeSharpen() {
 		el.Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}
 	return el

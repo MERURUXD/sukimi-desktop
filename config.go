@@ -32,6 +32,7 @@ type config struct {
 	ReaderCrop          bool   `json:"readerCrop,omitempty"`
 	ReaderSplit         bool   `json:"readerSplit,omitempty"` // 跨页大图拆成两半，按阅读方向分两次显示
 	ReaderEnhance       string `json:"readerEnhance,omitempty"`
+	ReaderSharpen       bool   `json:"readerSharpen,omitempty"`
 	UpscaleModelBW      string `json:"upscaleModelBW,omitempty"`
 	UpscaleModelColor   string `json:"upscaleModelColor,omitempty"`
 	UpscaleCacheLimitMB int    `json:"upscaleCacheLimitMB,omitempty"`

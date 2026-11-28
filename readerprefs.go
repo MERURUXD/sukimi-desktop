@@ -26,7 +26,6 @@ var (
 	readerEnhances = []option{
 		{value: enhanceOff},
 		{value: enhanceLanczos},
-		{value: enhanceSharpen},
 		{value: enhanceAuto},
 		{value: enhanceAIBW},
 		{value: enhanceAIColor},
@@ -75,8 +74,6 @@ func readerEnhanceOption(m locales.Messages, mode string) option {
 	switch mode {
 	case enhanceLanczos:
 		return option{mode, m.ReaderEnhanceLanczos()}
-	case enhanceSharpen:
-		return option{mode, m.ReaderEnhanceSharpen()}
 	case enhanceAuto:
 		return option{mode, m.ReaderEnhanceAuto()}
 	case enhanceAIBW:
@@ -97,12 +94,11 @@ func readerEnhanceOptions(m locales.Messages) []option {
 }
 
 // readerEnhanceOptionsFor 根据已安装插件情况返回可选画面增强模式；
-// 未安装任何 AI 引擎时隐藏 AI 项，但若当前已选中某个 AI 模式仍保留该项以便切换。
+// 未安装任何超分引擎时隐藏强增强项，但若当前已选中某个模式仍保留该项以便切换。
 func readerEnhanceOptionsFor(m locales.Messages, installed map[upscale.EngineID]bool, current string) []option {
 	opts := []option{
 		readerEnhanceOption(m, enhanceOff),
 		readerEnhanceOption(m, enhanceLanczos),
-		readerEnhanceOption(m, enhanceSharpen),
 	}
 	hasAI := installed[upscale.EngineWaifu2x] || installed[upscale.EngineRealCUGAN]
 	if hasAI {
@@ -129,7 +125,14 @@ func (c *config) readerFit() string { return readerFits[pick(readerFits, c.Reade
 func (c *config) readerBg() string  { return readerBgs[pick(readerBgs, c.ReaderBg)].value }
 func (c *config) readerTap() string { return readerTaps[pick(readerTaps, c.ReaderTap)].value }
 func (c *config) readerEnhance() string {
+	if c.ReaderEnhance == enhanceSharpen {
+		return enhanceLanczos
+	}
 	return readerEnhances[pick(readerEnhances, c.ReaderEnhance)].value
+}
+
+func (c *config) readerSharpen() bool {
+	return c.ReaderSharpen || c.ReaderEnhance == enhanceSharpen
 }
 
 func (c *config) upscaleModel(raw string) upscale.ModelID {
