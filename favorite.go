@@ -24,8 +24,9 @@ func (a *app) isFavorite(id int) bool {
 	return ok
 }
 
+// favoriteItems 用来显示，可以按上次存下的标记列；离开提醒另外等最新的（checkAway）。
 func (a *app) favoriteItems() []*manga {
-	if !a.marksReady(marks.Favorite) {
+	if !a.marksShown(marks.Favorite) {
 		return nil
 	}
 	times := a.markTimes(marks.Favorite)

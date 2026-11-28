@@ -67,6 +67,7 @@ func TestHomeSnapShownUntilFreshArrives(t *testing.T) {
 // 查询还在等时不说「标记没读到」：首页快照让 p.loaded 立刻成立，标记和书库可能都还没到。
 func TestHomeSnapNoFalseMarksNotice(t *testing.T) {
 	h := homeSnapHarness(t)
+	h.a.snaps.Remove(h.a.snaps.Ticket(), marksSnapName)
 	h.a.snaps.Remove(h.a.snaps.Ticket(), librarySnapName)
 	for _, op := range []string{"Library", "GlobalMetas", "RecentReads"} {
 		release := h.fake.Hold(op)

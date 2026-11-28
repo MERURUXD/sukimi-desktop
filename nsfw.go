@@ -55,7 +55,7 @@ func (a *app) nsfwMarks() marks.NSFWMarks {
 
 // 书库中同名对象含完整分类与来源信息，优先以它为准。
 func (a *app) nsfwReason(m *manga) marks.NSFWReason {
-	if !a.marksReady(marks.NSFW) {
+	if !a.nsfwKnown() {
 		return marks.NotNSFW
 	}
 	if lib := a.mangaByID(m.id); lib != nil {
@@ -68,15 +68,21 @@ func (a *app) isNSFW(m *manga) bool { return a.nsfwReason(m) != marks.NotNSFW }
 
 // libNSFW 只用于 a.mangas 里的书库对象：省去 mangaByID 的线性查找，逐帧遍历整个书库时不至于变成平方级。
 func (a *app) libNSFW(m *manga) bool {
-	return a.marksReady(marks.NSFW) && a.nsfwMarks().Reason(m.id, m.categories, m.source) != marks.NotNSFW
+	return a.nsfwKnown() && a.nsfwMarks().Reason(m.id, m.categories, m.source) != marks.NotNSFW
 }
 
-// 标记未就绪时先全部模糊，避免未遮挡封面闪现；取不到账号时跳过。
+// nsfwKnown：可以按标记判断了。整个分类、图源标的 NSFW 要靠书库里的分类和图源，
+// 首页、本周更新等处的作品对象不带这些；标记快照可能比书库先到，书库没到时还判断不全。
+func (a *app) nsfwKnown() bool {
+	return a.libraryLoaded && a.marksShown(marks.NSFW)
+}
+
+// 判断不全时（标记没读到也没有上次存下的，或书库还没到）先全部模糊，避免未遮挡封面闪现；取不到账号时跳过。
 func (a *app) nsfwBlurred(m *manga) bool {
 	if !a.cfg.nsfwBlur() || a.nsfwRevealed {
 		return false
 	}
-	if !a.marksReady(marks.NSFW) {
+	if !a.nsfwKnown() {
 		return !a.marks.noUser
 	}
 	return a.isNSFW(m)
@@ -94,7 +100,7 @@ func (a *app) homeHidden(m *manga) bool {
 // 开着隐藏时，书库和标记都到了才判断得全（整个分类、图源标的 NSFW 要靠书库里的分类和图源，首页各查询不带这些），
 // 之前一律先不列，免得敏感作品先露一下；取不到账号、标记用不了时不拦。书库载入成功后总会接着读标记。
 func (a *app) homeHidePending() bool {
-	return a.cfg.nsfwHide() && !a.nsfwRevealed && !a.marks.noUser && (!a.libraryLoaded || !a.marksReady(marks.NSFW))
+	return a.cfg.nsfwHide() && !a.nsfwRevealed && !a.marks.noUser && !a.nsfwKnown()
 }
 
 // homeHideKey 变了，首页按作品筛过的缓存就要重算。

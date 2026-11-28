@@ -286,6 +286,7 @@ func (a *app) enterMain(resumed bool) {
 	a.loadLibrary()
 	if resumed {
 		a.showLibrarySnap()
+		a.showMarksSnap()
 	}
 	a.subscribe()
 	a.openUpdates() // 侧栏的未读角标要用，不等进更新页再取
