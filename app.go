@@ -182,6 +182,7 @@ type app struct {
 	snaps     *localsnap.Store
 	// libraryStale：书库显示的还是上次存下的快照，最新的还没取回，期间不改书库
 	libraryStale bool
+	upscale      upscaleState
 }
 
 func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
@@ -225,7 +226,13 @@ func (a *app) resetSession() {
 		a.stop()
 	}
 	a.gen++
-	a.sessionCtx, a.stop = context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
+	a.sessionCtx = ctx
+	a.stop = func() {
+		cancel()
+		a.closeUpscale()
+	}
+	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices = false, false, "", nil

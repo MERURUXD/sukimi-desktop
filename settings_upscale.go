@@ -1,0 +1,196 @@
+package main
+
+import (
+	"strconv"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+func (a *app) upscaleSettings(c *ui.Context) {
+	m := locales.In(c.Locale())
+	sectionHead(c, m.SettingsUpscaleSection(), "", nil).Margin(30, 0, 6, 0)
+	if !a.upscalePluginAvailable() {
+		settingHint(c, m.SettingsUpscaleNoDirectory())
+		return
+	}
+	settingHint(c, m.SettingsUpscaleExplanation())
+	installed := a.upscaleInstalled()
+
+	for _, spec := range a.upscaleManager().Engines() {
+		spec := spec
+		title, roleHint := upscaleEngineLabel(m, spec.ID)
+		job := a.upscale.installing[spec.ID]
+		isInstalled := installed[spec.ID]
+		hint := roleHint
+		if job != nil {
+			pct := 0
+			if job.total > 0 {
+				pct = min(100, max(0, int(job.done*100/job.total)))
+			}
+			hint = m.SettingsUpscaleDownloading(pct)
+		} else if isInstalled {
+			hint = m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
+		}
+		settingRow(c, title, hint, func() {
+			ui.Row(c.Key("upscale-engine-" + string(spec.ID))).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+				switch {
+				case job != nil:
+					ui.Spinner(c).Size(16, 16)
+					settingsSoftButton(c, "settings-upscale-cancel-"+string(spec.ID), m.SettingsUpscaleCancel()).OnClick(func() {
+						a.cancelEngineInstall(spec.ID)
+					})
+				case isInstalled:
+					settingsSoftButton(c, "settings-upscale-uninstall-"+string(spec.ID), m.SettingsUpscaleUninstall()).OnClick(func() {
+						a.uninstallEngine(spec.ID)
+					})
+				default:
+					settingsSoftButton(c, "settings-upscale-install-"+string(spec.ID), m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).OnClick(func() {
+						a.startEngineInstall(spec.ID)
+					})
+				}
+			})
+		})
+		if msg := a.upscale.err[spec.ID]; msg != "" {
+			problemLine(c, msg, nil)
+		}
+	}
+
+	hasAI := installed[upscale.EngineWaifu2x] || installed[upscale.EngineRealCUGAN]
+	cf := a.cfg
+	bwModel := cf.upscaleModelBW()
+	colorModel := cf.upscaleModelColor()
+	a.settingPick(c, "settings-upscale-model-bw", m.SettingsUpscaleModelBW(), m.SettingsUpscaleModelBWHint(),
+		pairs(upscaleModelOptions(m, installed, bwModel)), string(bwModel), !hasAI, a.setUpscaleModelBW)
+	a.settingPick(c, "settings-upscale-model-color", m.SettingsUpscaleModelColor(), m.SettingsUpscaleModelColorHint(),
+		pairs(upscaleModelOptions(m, installed, colorModel)), string(colorModel), !hasAI, a.setUpscaleModelColor)
+	settingRow(c, m.SettingsUpscaleResetModelsTitle(), m.SettingsUpscaleResetModelsHint(), func() {
+		settingsSoftButton(c, "settings-upscale-model-reset", m.SettingsUpscaleResetModels()).
+			Disabled(cf.UpscaleModelBW == "" && cf.UpscaleModelColor == "").
+			OnClick(a.resetUpscaleModels)
+	})
+
+	if a.upscaleCache() != nil {
+		if !a.upscale.cacheKnown {
+			a.refreshUpscaleCacheUsage()
+		}
+		limitMB := cf.UpscaleCacheLimitMB
+		if limitMB <= 0 {
+			limitMB = upscaleCacheLimitDefaultMB
+		}
+		a.settingText(c, "upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
+			textOpts{number: true, unit: "MB"}, func(v string) error {
+				n, err := strconv.Atoi(v)
+				if err != nil || n < 1 {
+					return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+				}
+				a.cfg.UpscaleCacheLimitMB = n
+				a.saveConfig()
+				if root := a.upscaleCacheRoot(); root != "" {
+					upscale.Trim(root, a.cfg.upscaleCacheLimit())
+					a.refreshUpscaleCacheUsage()
+				}
+				return nil
+			})
+		settingRow(c, m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
+			settingsSoftButton(c, "settings-upscale-cache-clear", m.SettingsUpscaleClearCache()).
+				Disabled(a.upscale.cacheBytes == 0).
+				OnClick(a.clearUpscaleCache)
+		})
+	}
+}
+
+func (a *app) upscalePluginAvailable() bool {
+	return a.upscalePluginRoot() != "" || (a.upscale.manager != nil && !a.upscale.autoManager)
+}
+
+func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint string) {
+	switch id {
+	case upscale.EngineWaifu2x:
+		return m.SettingsUpscaleEngineWaifu2x(), m.SettingsUpscaleEngineWaifu2xHint()
+	case upscale.EngineRealCUGAN:
+		return m.SettingsUpscaleEngineRealCUGAN(), m.SettingsUpscaleEngineRealCUGANHint()
+	default:
+		return string(id), ""
+	}
+}
+
+func upscaleModelLabel(m locales.Messages, id upscale.ModelID) string {
+	switch id {
+	case upscale.ModelWaifu2xCunet:
+		return m.SettingsUpscaleModelWaifu2xCunet()
+	case upscale.ModelRealCUGANConservative:
+		return m.SettingsUpscaleModelRealCUGANConservative()
+	case upscale.ModelRealCUGANDenoise2x:
+		return m.SettingsUpscaleModelRealCUGANDenoise2x()
+	case upscale.ModelRealCUGANPro:
+		return m.SettingsUpscaleModelRealCUGANPro()
+	default:
+		return string(id)
+	}
+}
+
+func upscaleModelOptions(m locales.Messages, installed map[upscale.EngineID]bool, current upscale.ModelID) []option {
+	opts := []option{{value: "", label: m.SettingsUpscaleModelAutoDefault()}}
+	seen := false
+	for _, spec := range upscale.Models() {
+		if installed[spec.Engine] || spec.ID == current {
+			opts = append(opts, option{value: string(spec.ID), label: upscaleModelLabel(m, spec.ID)})
+			if spec.ID == current {
+				seen = true
+			}
+		}
+	}
+	if current != "" && !seen {
+		opts = append(opts, option{value: string(current), label: upscaleModelLabel(m, current)})
+	}
+	return opts
+}
+
+func (a *app) readerUpscaleStatus(m locales.Messages) string {
+	r := a.reader
+	if r == nil || len(r.pages) == 0 {
+		return ""
+	}
+	installed := a.upscaleInstalled()
+	if !installed[upscale.EngineWaifu2x] && !installed[upscale.EngineRealCUGAN] {
+		return m.ReaderUpscaleStatusNoEngine()
+	}
+	sp := r.spread()
+	if len(sp) == 0 {
+		sp = []int{r.index}
+	}
+	for _, idx := range sp {
+		if p := r.pages[idx]; p.upscaleErr != "" {
+			return m.ReaderUpscaleStatusError(p.upscaleErr)
+		}
+	}
+	for _, idx := range sp {
+		if p := r.pages[idx]; p.upscalePending {
+			return m.ReaderUpscaleStatusProcessing()
+		}
+	}
+	for _, idx := range sp {
+		p := r.pages[idx]
+		if p.upscaleDone && p.upscaleDecision.Kind == upscale.DecisionAI && p.upscaled != nil {
+			return m.ReaderUpscaleStatusDone(upscaleModelLabel(m, p.upscaleDecision.Model))
+		}
+	}
+	for _, idx := range sp {
+		p := r.pages[idx]
+		if p.upscaleDone && p.upscaleDecision.Kind == upscale.DecisionShader {
+			switch p.upscaleDecision.Reason {
+			case upscale.ReasonHighRes:
+				return m.ReaderUpscaleStatusHighRes()
+			case upscale.ReasonTooLarge:
+				return m.ReaderUpscaleStatusTooLarge()
+			case upscale.ReasonNoEngine:
+				return m.ReaderUpscaleStatusNoEngine()
+			default:
+				return m.ReaderUpscaleStatusShaderFallback()
+			}
+		}
+	}
+	return ""
+}

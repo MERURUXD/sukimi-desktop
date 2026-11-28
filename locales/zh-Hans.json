@@ -578,10 +578,48 @@
       }
     }
   },
+  "@readerUpscaleStatusDone": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "@readerUpscaleStatusError": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "@readerWidthPercent": {
     "placeholders": {
       "percent": {
         "type": "int"
+      }
+    }
+  },
+  "@settingsUpscaleDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "@settingsUpscaleInstall": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsUpscaleInstalled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
       }
     }
   },
@@ -1713,6 +1751,9 @@
   "readerDoublePage": "双页",
   "readerEndNotice": "本话已读完，按 ] 进入下一话",
   "readerEnhance": "画面增强",
+  "readerEnhanceAIBW": "AI 清晰（黑白）",
+  "readerEnhanceAIColor": "AI 清晰（彩色）",
+  "readerEnhanceAuto": "智能（推荐）",
   "readerEnhanceHint": "按住 O 可临时查看原图对比",
   "readerEnhanceLanczos": "清晰缩放",
   "readerEnhanceOff": "关闭",
@@ -1813,6 +1854,13 @@
   "readerTapZones": "点击分区",
   "readerThisDeviceOnly": "仅限这台电脑",
   "readerTwoPageSplitHint": "双页模式下跨页大图已独占一屏，不再拆分",
+  "readerUpscaleStatusDone": "AI 超分已生效 · {model}",
+  "readerUpscaleStatusError": "AI 超分失败（已退回着色器）：{detail}",
+  "readerUpscaleStatusHighRes": "原图分辨率已足够高，已使用着色器缩放",
+  "readerUpscaleStatusNoEngine": "尚未安装 AI 超分插件，已暂时使用着色器缩放",
+  "readerUpscaleStatusProcessing": "正在对当前页进行 AI 超分…",
+  "readerUpscaleStatusShaderFallback": "已使用着色器缩放",
+  "readerUpscaleStatusTooLarge": "图片尺寸超出安全上限，已使用着色器缩放",
   "readerWarmth": "暖色",
   "readerWidthPercent": "宽度 {percent}%",
   "settingsConfigSaveFailed": "设置无法保存到本机：{detail}",
@@ -2335,6 +2383,38 @@
   "settingsTrackingStatus": "{name}：{state}",
   "settingsTrustedRepositories": "仅添加可信的仓库",
   "settingsUndo": "撤销",
+  "settingsUpscaleBusy": "该插件正在安装或卸载",
+  "settingsUpscaleCacheLimit": "AI 超分缓存上限",
+  "settingsUpscaleCacheLimitError": "上限应为不小于 1 的整数",
+  "settingsUpscaleCacheLimitHint": "仅保留本服务端下的最近结果",
+  "settingsUpscaleCacheUsage": "已用缓存",
+  "settingsUpscaleCancel": "取消下载",
+  "settingsUpscaleChecksumFailed": "安装包校验未通过，请重试",
+  "settingsUpscaleClearCache": "清理缓存",
+  "settingsUpscaleDownloading": "正在下载（{percent}%）…",
+  "settingsUpscaleEngineRealCUGAN": "Real-CUGAN 插件（Vulkan）",
+  "settingsUpscaleEngineRealCUGANHint": "彩色漫画与插画推荐；也可作为黑白页备选",
+  "settingsUpscaleEngineWaifu2x": "Waifu2x 插件（Vulkan）",
+  "settingsUpscaleEngineWaifu2xHint": "黑白漫画网点与日文文字推荐",
+  "settingsUpscaleExplanation": "按需下载独立的 Vulkan 推理引擎；阅读页可按黑白/彩色自动分流或强制指定，按住 O 可对比原图",
+  "settingsUpscaleInstall": "下载安装（{size}）",
+  "settingsUpscaleInstalled": "已安装 {version} · {size}",
+  "settingsUpscaleModelAutoDefault": "自动（按插件优先级）",
+  "settingsUpscaleModelBW": "黑白漫画默认模型",
+  "settingsUpscaleModelBWHint": "影响「智能」和「AI 清晰（黑白）」模式",
+  "settingsUpscaleModelColor": "彩色漫画默认模型",
+  "settingsUpscaleModelColorHint": "影响「智能」和「AI 清晰（彩色）」模式",
+  "settingsUpscaleModelRealCUGANConservative": "Real-CUGAN SE 保守 2x",
+  "settingsUpscaleModelRealCUGANDenoise2x": "Real-CUGAN SE 降噪 2x",
+  "settingsUpscaleModelRealCUGANPro": "Real-CUGAN Pro 保守 2x",
+  "settingsUpscaleModelWaifu2xCunet": "Waifu2x cUNet 2x",
+  "settingsUpscaleNoDirectory": "找不到本机缓存位置，AI 超分插件不可用",
+  "settingsUpscaleResetModels": "恢复默认模型",
+  "settingsUpscaleResetModelsHint": "黑白恢复 Waifu2x cUNet，彩色恢复 Real-CUGAN SE",
+  "settingsUpscaleResetModelsTitle": "默认模型映射",
+  "settingsUpscaleSection": "AI 超分插件（可选）",
+  "settingsUpscaleUninstall": "卸载",
+  "settingsUpscaleUnsafeArchive": "安装包结构异常，已中止安装",
   "settingsUpdateEveryDays": "{count, plural, other {每 # 天}}",
   "settingsUpdateEveryHours": "{count, plural, other {每 # 小时}}",
   "settingsUpdateEveryHoursDecimal": "每 {hours} 小时",

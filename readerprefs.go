@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -9,6 +10,11 @@ const (
 	enhanceOff     = "off"
 	enhanceLanczos = "lanczos"
 	enhanceSharpen = "sharpen"
+	enhanceAuto    = "auto"
+	enhanceAIBW    = "ai_bw"
+	enhanceAIColor = "ai_color"
+
+	upscaleCacheLimitDefaultMB = 1024
 )
 
 // 阅读器偏好，选项值与网页版 features/reader/settings.ts 一致，首项为默认。
@@ -17,7 +23,14 @@ var (
 	// 网页版没有「跟随外观」，桌面端保留原来随深浅色的底色作默认
 	readerBgs      = []option{{value: "auto"}, {value: "black"}, {value: "gray"}, {value: "white"}}
 	readerTaps     = []option{{value: "auto"}, {value: "lr"}, {value: "tb"}, {value: "off"}}
-	readerEnhances = []option{{value: enhanceOff}, {value: enhanceLanczos}, {value: enhanceSharpen}}
+	readerEnhances = []option{
+		{value: enhanceOff},
+		{value: enhanceLanczos},
+		{value: enhanceSharpen},
+		{value: enhanceAuto},
+		{value: enhanceAIBW},
+		{value: enhanceAIColor},
+	}
 )
 
 func readerFitOptions(m locales.Messages) []option {
@@ -54,12 +67,56 @@ func readerDirectionOptions(m locales.Messages) []option {
 	}
 }
 
-func readerEnhanceOptions(m locales.Messages) []option {
-	return []option{
-		{enhanceOff, m.ReaderEnhanceOff()},
-		{enhanceLanczos, m.ReaderEnhanceLanczos()},
-		{enhanceSharpen, m.ReaderEnhanceSharpen()},
+func isAIEnhance(mode string) bool {
+	return mode == enhanceAuto || mode == enhanceAIBW || mode == enhanceAIColor
+}
+
+func readerEnhanceOption(m locales.Messages, mode string) option {
+	switch mode {
+	case enhanceLanczos:
+		return option{mode, m.ReaderEnhanceLanczos()}
+	case enhanceSharpen:
+		return option{mode, m.ReaderEnhanceSharpen()}
+	case enhanceAuto:
+		return option{mode, m.ReaderEnhanceAuto()}
+	case enhanceAIBW:
+		return option{mode, m.ReaderEnhanceAIBW()}
+	case enhanceAIColor:
+		return option{mode, m.ReaderEnhanceAIColor()}
+	default:
+		return option{enhanceOff, m.ReaderEnhanceOff()}
 	}
+}
+
+func readerEnhanceOptions(m locales.Messages) []option {
+	opts := make([]option, 0, len(readerEnhances))
+	for _, o := range readerEnhances {
+		opts = append(opts, readerEnhanceOption(m, o.value))
+	}
+	return opts
+}
+
+// readerEnhanceOptionsFor 根据已安装插件情况返回可选画面增强模式；
+// 未安装任何 AI 引擎时隐藏 AI 项，但若当前已选中某个 AI 模式仍保留该项以便切换。
+func readerEnhanceOptionsFor(m locales.Messages, installed map[upscale.EngineID]bool, current string) []option {
+	opts := []option{
+		readerEnhanceOption(m, enhanceOff),
+		readerEnhanceOption(m, enhanceLanczos),
+		readerEnhanceOption(m, enhanceSharpen),
+	}
+	hasAI := installed[upscale.EngineWaifu2x] || installed[upscale.EngineRealCUGAN]
+	if hasAI {
+		opts = append(opts,
+			readerEnhanceOption(m, enhanceAuto),
+			readerEnhanceOption(m, enhanceAIBW),
+			readerEnhanceOption(m, enhanceAIColor),
+		)
+		return opts
+	}
+	if isAIEnhance(current) {
+		opts = append(opts, readerEnhanceOption(m, current))
+	}
+	return opts
 }
 
 const (
@@ -73,6 +130,31 @@ func (c *config) readerBg() string  { return readerBgs[pick(readerBgs, c.ReaderB
 func (c *config) readerTap() string { return readerTaps[pick(readerTaps, c.ReaderTap)].value }
 func (c *config) readerEnhance() string {
 	return readerEnhances[pick(readerEnhances, c.ReaderEnhance)].value
+}
+
+func (c *config) upscaleModel(raw string) upscale.ModelID {
+	if raw == "" {
+		return ""
+	}
+	if m, ok := upscale.LookupModel(upscale.ModelID(raw)); ok {
+		return m.ID
+	}
+	return ""
+}
+
+func (c *config) upscaleModelBW() upscale.ModelID {
+	return c.upscaleModel(c.UpscaleModelBW)
+}
+
+func (c *config) upscaleModelColor() upscale.ModelID {
+	return c.upscaleModel(c.UpscaleModelColor)
+}
+
+func (c *config) upscaleCacheLimit() int64 {
+	if c.UpscaleCacheLimitMB <= 0 {
+		return upscale.DefaultCacheLimit
+	}
+	return int64(c.UpscaleCacheLimitMB) << 20
 }
 
 func (c *config) readerPreload() int {

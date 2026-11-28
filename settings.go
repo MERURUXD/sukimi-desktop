@@ -325,7 +325,8 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitchKey(c, "settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
 		a.setSplit(!cf.ReaderSplit)
 	}
-	a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(), pairs(readerEnhanceOptions(m)), cf.readerEnhance(), false, a.setEnhance)
+	a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
+		pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())), cf.readerEnhance(), false, a.setEnhance)
 	bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
 	settingRow(c, m.SettingsFilterBrightness(), "", func() {
 		percentSlider(c, m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
@@ -339,6 +340,7 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitchKey(c, "settings-filter-invert", m.SettingsInvert(), "", cf.ReaderInvert, false) {
 		a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, !cf.ReaderInvert)
 	}
+	a.upscaleSettings(c)
 	sectionHead(c, m.SettingsReaderOperations(), "", nil).Margin(30, 0, 6, 0)
 	note := m.SettingsReaderNoteLTR()
 	switch a.cfg.reading() {
