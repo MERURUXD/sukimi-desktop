@@ -300,3 +300,26 @@ func TestTagSaveFailureKeepsOrderAgainstEarlierRefresh(t *testing.T) {
 		t.Fatalf("更早发出的整段重读晚到后把标签盖回了旧值：%v", got)
 	}
 }
+
+// 第一笔标签写入还在路上时退出：排在后面的那笔也要等写完再走，不能随进程丢掉。
+func TestQuitWaitsForQueuedTagWrite(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	g := gateOps(t, h)
+	h.fake.SetGlobalMeta(tagsKey(1), `{"add":["甲"]}`)
+	h.connect()
+	h.until("书库和标签", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Tags) })
+	g.arm("SetGlobalMeta")
+	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "乙") })
+	g.wait(t, "SetGlobalMeta")
+	h.a.editTags(1, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, "丙") })
+	quits := 0
+	h.a.shell.quit = func() { quits++ }
+	if h.a.readyToQuit() {
+		t.Fatal("标签还没写完就退出")
+	}
+	g.release("SetGlobalMeta")
+	h.until("写完后退出", func() bool { return quits == 1 })
+	if v, _ := h.fake.GlobalMeta(tagsKey(1)); v != `{"add":["甲","乙","丙"],"hide":[]}` {
+		t.Fatalf("退出前服务端是 %s", v)
+	}
+}

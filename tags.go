@@ -189,6 +189,7 @@ func (a *app) flushTags() {
 				}))
 			}
 			a.flushTags()
+			a.finishTrackingQuit()
 		}
 	})
 }
