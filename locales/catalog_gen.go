@@ -11295,6 +11295,16 @@ func (msgs Messages) ReaderClearBusy() string {
 	return Catalog.Format(msgs.locale, "readerClearBusy", nil)
 }
 
+// ReaderComparingOriginal says "正在查看原图"
+// in the language the app shows.
+func ReaderComparingOriginal() string { return In(i18n.Locale()).ReaderComparingOriginal() }
+
+// ReaderComparingOriginal says "正在查看原图"
+// in the language of msgs.
+func (msgs Messages) ReaderComparingOriginal() string {
+	return Catalog.Format(msgs.locale, "readerComparingOriginal", nil)
+}
+
 // ReaderCurrentReading says "在读"
 // in the language the app shows.
 func ReaderCurrentReading() string { return In(i18n.Locale()).ReaderCurrentReading() }
@@ -11353,6 +11363,56 @@ func ReaderEndNotice() string { return In(i18n.Locale()).ReaderEndNotice() }
 // in the language of msgs.
 func (msgs Messages) ReaderEndNotice() string {
 	return Catalog.Format(msgs.locale, "readerEndNotice", nil)
+}
+
+// ReaderEnhance says "画面增强"
+// in the language the app shows.
+func ReaderEnhance() string { return In(i18n.Locale()).ReaderEnhance() }
+
+// ReaderEnhance says "画面增强"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhance() string {
+	return Catalog.Format(msgs.locale, "readerEnhance", nil)
+}
+
+// ReaderEnhanceHint says "按住 O 可临时查看原图对比"
+// in the language the app shows.
+func ReaderEnhanceHint() string { return In(i18n.Locale()).ReaderEnhanceHint() }
+
+// ReaderEnhanceHint says "按住 O 可临时查看原图对比"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhanceHint() string {
+	return Catalog.Format(msgs.locale, "readerEnhanceHint", nil)
+}
+
+// ReaderEnhanceLanczos says "清晰缩放"
+// in the language the app shows.
+func ReaderEnhanceLanczos() string { return In(i18n.Locale()).ReaderEnhanceLanczos() }
+
+// ReaderEnhanceLanczos says "清晰缩放"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhanceLanczos() string {
+	return Catalog.Format(msgs.locale, "readerEnhanceLanczos", nil)
+}
+
+// ReaderEnhanceOff says "关闭"
+// in the language the app shows.
+func ReaderEnhanceOff() string { return In(i18n.Locale()).ReaderEnhanceOff() }
+
+// ReaderEnhanceOff says "关闭"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhanceOff() string {
+	return Catalog.Format(msgs.locale, "readerEnhanceOff", nil)
+}
+
+// ReaderEnhanceSharpen says "清晰锐化"
+// in the language the app shows.
+func ReaderEnhanceSharpen() string { return In(i18n.Locale()).ReaderEnhanceSharpen() }
+
+// ReaderEnhanceSharpen says "清晰锐化"
+// in the language of msgs.
+func (msgs Messages) ReaderEnhanceSharpen() string {
+	return Catalog.Format(msgs.locale, "readerEnhanceSharpen", nil)
 }
 
 // ReaderExitFullScreen says "退出全屏"
@@ -15529,6 +15589,16 @@ func (msgs Messages) SettingsKeyChapter() string {
 	return Catalog.Format(msgs.locale, "settingsKeyChapter", nil)
 }
 
+// SettingsKeyCompareOriginal says "对比原图（开启画面增强时）"
+// in the language the app shows.
+func SettingsKeyCompareOriginal() string { return In(i18n.Locale()).SettingsKeyCompareOriginal() }
+
+// SettingsKeyCompareOriginal says "对比原图（开启画面增强时）"
+// in the language of msgs.
+func (msgs Messages) SettingsKeyCompareOriginal() string {
+	return Catalog.Format(msgs.locale, "settingsKeyCompareOriginal", nil)
+}
+
 // SettingsKeyDirection says "切换翻页方向"
 // in the language the app shows.
 func SettingsKeyDirection() string { return In(i18n.Locale()).SettingsKeyDirection() }
@@ -15577,6 +15647,16 @@ func SettingsKeyFullscreen() string { return In(i18n.Locale()).SettingsKeyFullsc
 // in the language of msgs.
 func (msgs Messages) SettingsKeyFullscreen() string {
 	return Catalog.Format(msgs.locale, "settingsKeyFullscreen", nil)
+}
+
+// SettingsKeyHoldO says "按住 O"
+// in the language the app shows.
+func SettingsKeyHoldO() string { return In(i18n.Locale()).SettingsKeyHoldO() }
+
+// SettingsKeyHoldO says "按住 O"
+// in the language of msgs.
+func (msgs Messages) SettingsKeyHoldO() string {
+	return Catalog.Format(msgs.locale, "settingsKeyHoldO", nil)
 }
 
 // SettingsKeyMode says "分页、长条互换"
@@ -16241,6 +16321,26 @@ func SettingsPreloadPages(count int) string { return In(i18n.Locale()).SettingsP
 // in the language of msgs.
 func (msgs Messages) SettingsPreloadPages(count int) string {
 	return Catalog.Format(msgs.locale, "settingsPreloadPages", map[string]any{"count": count})
+}
+
+// SettingsReaderEnhance says "画面增强"
+// in the language the app shows.
+func SettingsReaderEnhance() string { return In(i18n.Locale()).SettingsReaderEnhance() }
+
+// SettingsReaderEnhance says "画面增强"
+// in the language of msgs.
+func (msgs Messages) SettingsReaderEnhance() string {
+	return Catalog.Format(msgs.locale, "settingsReaderEnhance", nil)
+}
+
+// SettingsReaderEnhanceHint says "使用 GPU 着色器改善缩放清晰度；按住 O 可临时对比原图"
+// in the language the app shows.
+func SettingsReaderEnhanceHint() string { return In(i18n.Locale()).SettingsReaderEnhanceHint() }
+
+// SettingsReaderEnhanceHint says "使用 GPU 着色器改善缩放清晰度；按住 O 可临时对比原图"
+// in the language of msgs.
+func (msgs Messages) SettingsReaderEnhanceHint() string {
+	return Catalog.Format(msgs.locale, "settingsReaderEnhanceHint", nil)
 }
 
 // SettingsReaderFit says "缩放适配"

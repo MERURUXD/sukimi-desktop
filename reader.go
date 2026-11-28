@@ -89,7 +89,8 @@ type reader struct {
 	chMotion  popMotion
 	setMotion popMotion
 	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
-	seek float64
+	seek        float64
+	compareOrig bool // 开启画面增强时按住 O 临时展示原图
 }
 
 type readerPop uint8
@@ -816,10 +817,26 @@ func (a *app) readerView(c *ui.Context) {
 		c.After(barIdle - idle)
 	}
 	view := a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
+		r.compareOrig = false
+		if !entering && r.pop == popNone && a.motion == nil && a.cfg.readerEnhance() != enhanceOff {
+			held := c.KeyDown(ui.KeyO)
+			r.compareOrig = held && c.Modifiers() == 0
+		}
 		if r.mode == "strip" {
 			a.stripView(c)
 		} else {
 			a.pagedView(c, showBar)
+		}
+		if r.compareOrig {
+			top := float32(edge)
+			if showBar {
+				top = float32(edge + barH + 10)
+			}
+			ui.Row(c).Absolute().Top(top).Left(0).Right(0).Justify(ui.Center).IgnoreInput(true).Children(func() {
+				navGlass(ui.Box(c).Height(32).Padding(0, 14).Radius(16).Center()).Children(func() {
+					ui.Text(c, locales.In(c.Locale()).ReaderComparingOriginal()).FontSize(fontSmall).FontWeight(600).SingleLine()
+				})
+			})
 		}
 		r.barHovered = false
 		if !showBar {
@@ -889,7 +906,7 @@ func (a *app) pagedView(c *ui.Context, showBar bool) {
 					case q.image != nil && r.halved():
 						a.halfImage(c, q, r.half).Fill()
 					case q.image != nil:
-						ui.Image(c, q.image).Fill().Fit(ui.Contain).Label(m.ReaderPage(q.num + 1))
+						a.pageImage(c, q, m.ReaderPage(q.num+1)).Fill()
 					default:
 						a.pageBody(c, i)
 					}
@@ -990,7 +1007,7 @@ func (a *app) stripView(c *ui.Context) {
 				return
 			}
 			if p.image != nil {
-				ui.Image(c, p.image).WidthPercent(w).AspectRatio(p.aspect).Label(m.ReaderPage(p.num + 1))
+				a.pageImage(c, p, m.ReaderPage(p.num+1)).WidthPercent(w).AspectRatio(p.aspect)
 				return
 			}
 			aspect := p.aspect
@@ -1315,12 +1332,16 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) {
 // halfImage 显示宽页的一半：按半页的比例框住整张图，Cover 铺满后只露出要的那一半。
 func (a *app) halfImage(c *ui.Context, p page, half int) ui.Element {
 	m := locales.In(c.Locale())
+	leftFirst := a.firstHalfLeft()
 	x, label := float32(1), m.ReaderPageFirstHalf(p.num+1)
-	if (half == 0) == a.firstHalfLeft() {
+	if (half == 0) == leftFirst {
 		x = 0
 	}
 	if half == 1 {
 		label = m.ReaderPageSecondHalf(p.num + 1)
+	}
+	if a.activeEnhance() != enhanceOff {
+		return a.enhancedHalfImage(c, p, half, leftFirst, label)
 	}
 	return ui.Image(c, p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(label)
 }

@@ -69,6 +69,10 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			}
 
 			panelGroup(c, m.ReaderPageProcessing())
+			a.panelPick(c, "reader-enhance", m.ReaderEnhance(), readerEnhanceOptions(m), a.cfg.readerEnhance(), a.setEnhance)
+			if a.cfg.readerEnhance() != enhanceOff {
+				panelHint(c, m.ReaderEnhanceHint())
+			}
 			panelSwitch(c, m.ReaderAutoCrop(), a.cfg.ReaderCrop, a.setCrop)
 			panelSwitch(c, m.ReaderSplitWidePages(), a.cfg.ReaderSplit, a.setSplit)
 			switch {

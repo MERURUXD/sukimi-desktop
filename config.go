@@ -31,6 +31,7 @@ type config struct {
 	ReaderGap      bool   `json:"readerGap,omitempty"`      // 长条页间留缝（网页版「纵向连续」）
 	ReaderCrop     bool   `json:"readerCrop,omitempty"`
 	ReaderSplit    bool   `json:"readerSplit,omitempty"` // 跨页大图拆成两半，按阅读方向分两次显示
+	ReaderEnhance  string `json:"readerEnhance,omitempty"`
 	// 按作品记住阅读方式（默认开，"off" 为关）；PerDevice 时只写、优先读电脑自己的键
 	ReaderRemember  string `json:"readerRemember,omitempty"`
 	ReaderPerDevice bool   `json:"readerPerDevice,omitempty"`

@@ -350,6 +350,16 @@ func (a *app) setCrop(on bool) {
 	a.syncLook()
 }
 
+func (a *app) setEnhance(mode string) {
+	mode = readerEnhances[pick(readerEnhances, mode)].value
+	if mode == enhanceOff {
+		a.cfg.ReaderEnhance = ""
+	} else {
+		a.cfg.ReaderEnhance = mode
+	}
+	a.saveConfig()
+}
+
 func (a *app) setFilters(bright, warm int, gray, invert bool) {
 	a.cfg.ReaderBright, a.cfg.ReaderWarm, a.cfg.ReaderGray, a.cfg.ReaderInvert = bright, warm, gray, invert
 	if bright >= 100 {
