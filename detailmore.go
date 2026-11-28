@@ -98,7 +98,7 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 			src.Opacity(0.7)
 		}
 		if src.Clicked() {
-			if d.from != "" { // 和全局搜索一样：从别的栏打开的详情不留在书库下面
+			if d.from != "" { // 和全局搜索一样：从别栏打开的详情随之关掉
 				a.detail = nil
 			}
 			a.section = sectionBrowse

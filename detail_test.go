@@ -398,7 +398,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Error("关闭详情页流动背景后未写入配置")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情页", func() bool { return h.a.section == sectionLib && h.a.detail != nil })
+	h.until("回到详情页", func() bool { return h.a.shownDetail() != nil })
 	tOff := h.a.detail.flowTime
 	sigOff := backdropSignature(h.tt.Image())
 	h.tt.Advance(1200 * time.Millisecond)
@@ -412,7 +412,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatal("重新打开后配置仍为关闭")
 	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("再次回到详情页", func() bool { return h.a.section == sectionLib && h.a.detail != nil })
+	h.until("再次回到详情页", func() bool { return h.a.shownDetail() != nil })
 	h.tt.Advance(600 * time.Millisecond)
 	if h.a.detail.flowTime <= tOff {
 		t.Fatalf("重新打开开关后流动背景没有恢复：%v → %v", tOff, h.a.detail.flowTime)

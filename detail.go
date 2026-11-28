@@ -215,17 +215,34 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 	}
 }
 
+// 详情页挂在打开它的那一栏下面（from 为空即书库）：侧栏照旧高亮那一栏，
+// 切到别栏时详情留在原栏，回来还在；在别栏时不画也不接快捷键。
+func (d *detail) host() string {
+	if d.from != "" {
+		return d.from
+	}
+	return sectionLib
+}
+
+// shownDetail 返回当前栏正在显示的详情；详情挂在别栏时为 nil。
+func (a *app) shownDetail() *detail {
+	if d := a.detail; d != nil && a.section == d.host() {
+		return d
+	}
+	return nil
+}
+
 func (a *app) openDetailFrom(m *manga, from string) {
 	if d := a.openDetail(m); d != nil {
-		a.section = sectionLib
 		d.from = from
+		a.section = d.host()
 	}
 }
 
 func (a *app) openDetailFromCover(m *manga, from string, ff feedFlight) {
 	if d := a.openDetail(m); d != nil {
-		a.section = sectionLib
 		d.from, d.slot, d.slotR = from, ff.slot, ff.r
+		a.section = d.host()
 		a.flight = &flight{m: m, from: ff.from, toDetail: true, section: from, slot: ff.slot, cellR: ff.r, cellShadow: ff.sh}
 	}
 }

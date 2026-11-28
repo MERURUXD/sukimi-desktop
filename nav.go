@@ -141,6 +141,8 @@ func serverHost(addr string) string {
 }
 
 func (a *app) navList(c *ui.Context, t *ui.Theme) {
+	// 点击在 SidebarItem 建好时就已改了 section，先记下点击前显示的详情
+	shown := a.shownDetail()
 	for _, n := range navItems {
 		switch n.section {
 		case sectionHome:
@@ -152,6 +154,10 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 		on := n.section == a.section
 		if on {
 			item.Background(ui.Transparent)
+		}
+		// 再点详情所在的那一栏回到该栏本身（Sidebar 只在换栏时写入 section）
+		if shown != nil && n.section == shown.host() && item.Clicked() {
+			a.closeDetail()
 		}
 		item.Children(func() {
 			if on {

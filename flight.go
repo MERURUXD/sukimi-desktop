@@ -22,7 +22,7 @@ type flight struct {
 	from, to ui.Rect
 	toDetail bool
 	start    time.Time
-	// 非书库格子的飞回目标；都空着表示书库（slot 区分同作品在不同格子的实例）。
+	// 起落的格子所在栏（详情页也挂在这一栏下面）；都空着表示书库（slot 区分同作品在不同格子的实例）。
 	section, slot string
 	cellR         float32
 	// 格子那一端的阴影（悬停抬起时有）；详情页那一端固定是 heroShadow。
@@ -87,8 +87,8 @@ func (a *app) flightTick(c *ui.Context) {
 		f.start = now
 	}
 	home := f.section
-	if home == "" || f.toDetail {
-		home = sectionLib // 详情页挂在书库下面
+	if home == "" {
+		home = sectionLib
 	}
 	if a.section != home || c.Preferences().ReduceMotion || now.Sub(f.start) >= flightDuration {
 		a.flight = nil

@@ -346,7 +346,7 @@ func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.UpdatesViewDetails())
 	h.until("详情页", func() bool {
-		return h.a.section == sectionLib && h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates()))
+		return h.a.shownDetail() != nil && h.a.detail.m.id == 2 && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates()))
 	})
 }
 
@@ -427,7 +427,7 @@ func TestUpdatesCoverOpensDetailAndFliesBack(t *testing.T) {
 		t.Fatalf("封面没飞起来：%+v", f)
 	}
 	h.until("详情页", func() bool {
-		return h.a.section == sectionLib && h.a.detail != nil && h.a.detail.m.id == 2 && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates()))
+		return h.a.shownDetail() != nil && h.a.detail.m.id == 2 && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates()))
 	})
 	if h.a.screen == screenReader {
 		t.Fatal("点封面打开了阅读器")

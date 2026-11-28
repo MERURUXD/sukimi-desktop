@@ -138,7 +138,7 @@ func TestHomeDetailOpensAndReturnsHome(t *testing.T) {
 	h.until("首页", h.homeLoaded)
 	h.click(zh.HomeMangaDetails("虚构作品 1"))
 	h.until("详情", func() bool {
-		return h.a.detail != nil && h.a.section == sectionLib && h.tt.HasText(zh.DetailBackTo(zh.NavHome()))
+		return h.a.shownDetail() != nil && h.tt.HasText(zh.DetailBackTo(zh.NavHome()))
 	})
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到首页", func() bool { return h.a.detail == nil && h.a.section == sectionHome })
@@ -575,8 +575,9 @@ func TestHomeLaterAllClosesRetainedDetail(t *testing.T) {
 	h.connect()
 	h.until("首页", func() bool { return h.homeLoaded() && h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeMangaDetails("虚构作品 1"))
-	h.until("详情", func() bool { return h.a.detail != nil && h.a.section == sectionLib })
-	h.a.section = sectionHome // 模拟侧栏切页保留 detail 的情况
+	h.until("详情", func() bool { return h.a.shownDetail() != nil })
+	h.a.detail.from = "" // 模拟书库里打开、切到首页后留着的详情
+	h.a.section = sectionHome
 	h.until("首页", func() bool { return h.tt.HasText(zh.HomeLaterAll()) })
 	h.click(zh.HomeLaterAll())
 	h.until("书库的稍后再看", func() bool {

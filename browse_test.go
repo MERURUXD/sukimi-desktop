@@ -177,8 +177,18 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 603 && !h.a.detail.loading })
+	if h.a.section != sectionBrowse {
+		t.Fatalf("详情页下侧栏停在 %q，应仍是浏览", h.a.section)
+	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到图源", func() bool { return h.a.section == sectionBrowse && h.a.browse.open != nil })
+	h.until("回到图源", func() bool { return h.a.shownDetail() == nil && h.a.browse.open != nil })
+	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
+	h.until("再进详情", func() bool { return h.a.shownDetail() != nil })
+	h.tt.Key(ui.Alt, ui.KeyLeft) // 返回只关详情，不连带关掉底下的图源
+	h.tt.Frame()
+	if h.a.detail != nil || h.a.browse.open == nil {
+		t.Fatalf("Alt+← 后详情 %v、图源 %v，应回到图源", h.a.detail != nil, h.a.browse.open != nil)
+	}
 }
 
 func TestBrowseNSFWSourcesGroupedLast(t *testing.T) {

@@ -291,3 +291,37 @@ func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	}
 	checkBottom("退出设置")
 }
+
+// 从别栏打开的详情挂在那一栏下面：侧栏仍高亮那一栏，点书库直接到书库，回到原栏详情还在，再点一次回到原栏本身。
+func TestDetailStaysUnderOpeningSection(t *testing.T) {
+	h := updatesHarness(t, 3)
+	if err := h.tt.RightClick("虚构作品 2"); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.UpdatesViewDetails())
+	h.until("详情页", func() bool { return h.a.shownDetail() != nil && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates())) })
+	if h.a.section != sectionUpdate {
+		t.Fatalf("详情页下侧栏停在 %q，应仍是更新", h.a.section)
+	}
+	h.click(zh.NavLibrary())
+	h.until("书库", func() bool {
+		return h.a.section == sectionLib && h.a.shownDetail() == nil && !h.tt.HasText(zh.DetailBackTo(zh.NavUpdates()))
+	})
+	h.click(zh.NavUpdates())
+	h.until("回到更新下的详情", func() bool { return h.a.shownDetail() != nil && h.tt.HasText(zh.DetailBackTo(zh.NavUpdates())) })
+	h.click(zh.NavUpdates())
+	h.until("更新列表", func() bool {
+		return h.a.section == sectionUpdate && h.a.detail == nil && h.tt.HasText(zh.UpdatesCheck())
+	})
+}
+
+func TestNavLibraryLeavesLibraryDetail(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.shownDetail() != nil })
+	h.click(zh.NavLibrary())
+	h.until("书库网格", func() bool { return h.a.section == sectionLib && h.a.detail == nil })
+}

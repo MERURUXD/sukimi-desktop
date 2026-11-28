@@ -634,7 +634,7 @@ func TestSettingsBackKeys(t *testing.T) {
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("回到详情", func() bool { return h.a.section == sectionLib && h.a.detail != nil })
+	h.until("回到详情", func() bool { return h.a.shownDetail() != nil })
 }
 
 func TestSettingsTodoTabsListItems(t *testing.T) {

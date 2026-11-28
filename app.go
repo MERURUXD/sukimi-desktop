@@ -372,22 +372,26 @@ func (a *app) mainView(c *ui.Context) {
 	if a.section != sectionSettings || a.settingsTab != tabServer {
 		a.askOut = false
 	}
+	shown := a.shownDetail()
 	// 编辑首页仅在停留在首页期间有效；进阅读器在 homeContinue 收起
-	if p := a.homePage; p != nil && a.section != sectionHome {
+	if p := a.homePage; p != nil && (a.section != sectionHome || shown != nil) {
 		p.editing, p.sheet = false, ""
 	}
-	// 详情页 Esc 挂在窗口一级：从别栏右键打开时焦点留在已销毁的行上，挂在页内收不到
-	if d := a.detail; a.section == sectionLib && d != nil && !d.sheet && !d.zoom {
-		c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
-	} else if a.section == sectionLib && d == nil && a.picking {
+	// 详情页快捷键挂在窗口一级：从别栏右键打开时焦点留在已销毁的行上，挂在页内收不到
+	if d := shown; d != nil {
+		if !d.sheet && !d.zoom {
+			c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
+			c.OnShortcut(0, ui.KeyBack, a.closeDetail)
+			c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeDetail)
+		}
+	} else if a.section == sectionLib && a.picking {
 		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
 	} else if p := a.homePage; a.section == sectionHome && p != nil && p.editing && !p.adding && p.sheet == "" {
 		c.OnShortcut(0, ui.KeyEscape, p.toggleHomeEdit)
 	} else if p := a.homePage; a.section == sectionHome && p != nil && p.week.trayOpen() {
 		// 焦点多半留在触发格上而非托盘内，挂在窗口一级
 		c.OnShortcut(0, ui.KeyEscape, p.week.closeTray)
-	}
-	if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
+	} else if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
 		c.OnShortcut(0, ui.KeyBack, a.closeSource)
 		c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeSource)
 	}
@@ -403,10 +407,14 @@ func (a *app) mainView(c *ui.Context) {
 	root.Children(func() {
 		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
 		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
-		if a.section == sectionLib {
+		if shown != nil {
 			a.detailBackdrop(c, root.LayoutBounds().H)
 		}
 		ui.Column(c.Key("content")).Fill().Children(func() {
+			if shown != nil {
+				a.detailView(c)
+				return
+			}
 			switch a.section {
 			case sectionHome:
 				a.homeView(c)
@@ -423,37 +431,34 @@ func (a *app) mainView(c *ui.Context) {
 			case sectionDownload:
 				a.downloadsView(c)
 			default:
-				if a.detail != nil {
-					a.detailView(c)
-				} else {
-					a.libraryView(c)
-				}
+				a.libraryView(c)
 			}
 		})
 		// 飞行封面位于内容之上，但必须在侧栏、窗口按钮和顶栏玻璃之下
 		a.flightView(c)
 		a.windowChrome(c)
 		a.sidebar(c) // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
-		if a.section == sectionLib && a.detail != nil {
+		// 侧栏在本帧可能已换栏或关掉详情，重新判断
+		if a.shownDetail() != nil {
 			a.detailBar(c) // 盖在拖动条之上以接收点击
-		}
-		if a.section == sectionLib && a.detail == nil {
-			a.libraryBar(c)
-			a.libraryFloat(c, root.LayoutBounds().W)
-		}
-		switch a.section {
-		case sectionHome:
-			a.homeBar(c)
-		case sectionUpdate:
-			a.updatesBar(c)
-		case sectionHistory:
-			a.historyBar(c)
-		case sectionBrowse:
-			a.browseBar(c)
-		case sectionSearch:
-			a.searchBar(c)
-		case sectionDownload:
-			a.downloadsBar(c)
+		} else {
+			switch a.section {
+			case sectionLib:
+				a.libraryBar(c)
+				a.libraryFloat(c, root.LayoutBounds().W)
+			case sectionHome:
+				a.homeBar(c)
+			case sectionUpdate:
+				a.updatesBar(c)
+			case sectionHistory:
+				a.historyBar(c)
+			case sectionBrowse:
+				a.browseBar(c)
+			case sectionSearch:
+				a.searchBar(c)
+			case sectionDownload:
+				a.downloadsBar(c)
+			}
 		}
 		a.sameTitleSheet(c)
 		a.categorySheetView(c)

@@ -19,8 +19,8 @@ var (
 )
 
 func (a *app) trackSheetsView(c *ui.Context) {
-	d := a.detail
-	if d == nil || a.section != sectionLib {
+	d := a.shownDetail()
+	if d == nil {
 		a.trackSheet = nil
 		return
 	}
