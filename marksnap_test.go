@@ -65,3 +65,31 @@ func TestMarksSnapDroppedOnSignOut(t *testing.T) {
 		t.Fatal("退出登录后标记快照还在")
 	}
 }
+
+// 整个分类标的 NSFW 要靠书库里的分类才判断得了：标记快照先到、书库还没到时照旧全部模糊。
+func TestMarksSnapBlursUntilLibraryArrives(t *testing.T) {
+	h := snapHarness(t, "NONE")
+	h.fake.SetGlobalMeta(marks.NSFWCategoryKey(apitest.UserID, 2), "1") // 作品 2 在「完结」
+	h.connect()
+	h.until("标记快照存好", func() bool {
+		var s marksSnap
+		return h.a.snaps.Load(marksSnapName, h.url, marksSnapFormat, &s) && s.Values[marks.NSFWCategoryKey(apitest.UserID, 2)] == "1"
+	})
+	h.a.snaps.Remove(h.a.snaps.Ticket(), librarySnapName)
+	release := h.fake.Hold("Library")
+	defer release()
+	h.a.connect()
+	h.until("先按快照里的标记", func() bool { return h.a.marksShown(marks.NSFW) })
+	if h.a.libraryLoaded {
+		t.Fatal("书库没挂住")
+	}
+	// 首页、本周更新里的作品对象不带分类
+	if !h.a.nsfwBlurred(&manga{id: 2, title: "虚构作品 2"}) {
+		t.Fatal("书库还没到就按标记放开了整个分类标 NSFW 的作品")
+	}
+	release()
+	h.until("书库到了", func() bool { return h.a.libraryLoaded && h.a.mangaByID(2) != nil })
+	if !h.a.nsfwBlurred(h.a.mangaByID(2)) || h.a.nsfwBlurred(h.a.mangaByID(3)) {
+		t.Fatal("书库到了以后应只模糊分类标了 NSFW 的作品 2")
+	}
+}
