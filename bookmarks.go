@@ -90,6 +90,9 @@ func (a *app) bookmarkNotice(d *detail, msg string) {
 	// 阅读器开着就只在它顶栏说，免得退出阅读器后底部还留一条同样的
 	if r := a.reader; r != nil && sameManga(r.d) {
 		r.bookmarkError = msg
+		if msg != "" {
+			r.barSince = a.now // 出错时亮出顶栏，随后照常收起；翻页即清
+		}
 	} else {
 		a.fail(msg)
 	}

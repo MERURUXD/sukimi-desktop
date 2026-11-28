@@ -457,7 +457,7 @@ func (a *app) turn(delta int) {
 	if r == nil {
 		return
 	}
-	r.notice = ""
+	r.notice, r.bookmarkError = "", ""
 	// 拆开的宽页先在两半之间走
 	if h := r.half + delta; r.halved() && (delta == 1 || delta == -1) && h >= 0 && h <= 1 {
 		a.showSpread(r.index, nil, h)
@@ -810,7 +810,7 @@ func (a *app) readerView(c *ui.Context) {
 		r.barSince = now
 	}
 	idle := now.Sub(r.barSince)
-	showBar := !entering && (idle < barIdle || r.barHovered || r.pop != popNone || r.bookmarkError != "")
+	showBar := !entering && (idle < barIdle || r.barHovered || r.pop != popNone)
 	if showBar && idle < barIdle {
 		c.After(barIdle - idle)
 	}

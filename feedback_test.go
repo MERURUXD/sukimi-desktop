@@ -3,6 +3,8 @@ package main
 import (
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // 窗口藏着时到的提示留在队里，等窗口回来才开始计时。
@@ -112,5 +114,27 @@ func TestDownloadFeedbackUpdatesInReader(t *testing.T) {
 	h.a.downloads.command, h.a.downloads.notice = nil, zh.DownloadsSelectedAlreadyDownloaded()
 	if h.shownText(progress) != "" || h.shownText(zh.DownloadsSelectedAlreadyDownloaded()) == "" {
 		t.Fatalf("阅读器里进度没换成结果：%q", h.tt.Texts())
+	}
+}
+
+// 书签出错时亮出顶栏把错误说给用户，随后顶栏照常收起；翻页后不再带着这条错误。
+func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
+	h.tt.Advance(barIdle + time.Second)
+	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountLoadFailed())
+	h.tt.Frame()
+	if !h.tt.HasText(zh.DetailBookmarkAccountLoadFailed()) {
+		t.Fatalf("出错时顶栏没把错误亮出来；界面文字 %q", h.tt.Texts())
+	}
+	h.tt.Advance(barIdle + time.Second)
+	if h.tt.HasText(zh.ReaderBack()) {
+		t.Error("书签出错后顶栏一直不收起")
+	}
+	h.tt.Key(0, ui.KeyPageDown)
+	if h.a.reader.bookmarkError != "" {
+		t.Error("翻页后还留着书签错误")
 	}
 }
