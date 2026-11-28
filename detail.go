@@ -273,7 +273,7 @@ func (a *app) closeDetail() {
 	}
 	if d.from != "" {
 		a.section = d.from
-		// 菜单、搜索里打开的不飞：原来那一栏没有这张封面
+		// 从菜单打开的不飞：原来那一栏没有这张封面
 		if d.slot != "" && d.hero.W > 0 {
 			a.flight = &flight{m: d.m, from: d.hero, section: d.from, slot: d.slot, cellR: d.slotR}
 		}

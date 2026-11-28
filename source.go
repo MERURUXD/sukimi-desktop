@@ -219,7 +219,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 							continue
 						}
 						m := p.items[i]
-						a.coverCard(c, m, p.inLib[m.id] || a.mangaByID(m.id) != nil, "", 2)
+						a.coverCard(c, m, "source", p.inLib[m.id] || a.mangaByID(m.id) != nil, "", 2)
 					}
 				})
 			}
@@ -227,7 +227,8 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 	})
 }
 
-func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines int) {
+// slot 区分同一作品在同一页不同位置的卡片（搜索里书库组与图源组可能是同一个 *manga），供封面飞行定位。
+func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta string, lines int) {
 	msgs := locales.In(c.Locale())
 	if a.removedLibrary[m.id] {
 		inLib = false
@@ -242,6 +243,8 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 	menuOn := a.rowMenu(card, "card"+strconv.Itoa(m.id), msgs.CommonItemActions(m.title), func() []menuItem { return a.cardMenu(msgs, m, inLib) })
 	hover := card.Hovered() || card.FocusWithin() || menuOn
 	_, adding := a.addingPhase(m)
+	var from ui.Rect
+	var sh coverShadow
 	card.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
 			if m.image != nil {
@@ -268,7 +271,9 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 				add.OnClick(func() { a.startLibraryAdd(m) })
 			}
 		})
-		liftCover(cover, hover)
+		sh = liftCover(cover, hover)
+		from = cover.Bounds()
+		a.flyingTo(m, false, slot, cover, sh)
 		title := ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).LineHeight(1.35)
 		if lines > 1 {
 			title.Wrap().MaxLines(lines)
@@ -279,7 +284,7 @@ func (a *app) coverCard(c *ui.Context, m *manga, inLib bool, meta string, lines 
 			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		}
 	})
-	card.OnClick(func() { a.openDetailFrom(m, a.section) })
+	card.OnClick(func() { a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) })
 }
 
 func (a *app) sourceBar(c *ui.Context, p *sourcePage) {

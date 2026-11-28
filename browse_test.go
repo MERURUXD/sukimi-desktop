@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -174,13 +175,25 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.until("第一页", func() bool { p := h.a.browse.open; return p != nil && len(p.items) > 0 })
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1}) // 封面飞行要关掉「减少动画」
 	h.tt.Frame()
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
+	if f := h.a.flight; f == nil || !f.toDetail || f.from.W == 0 || f.section != sectionBrowse {
+		t.Fatalf("从图源卡片打开详情没有封面飞行：%+v", f)
+	}
 	h.until("详情", func() bool { return h.a.detail != nil && h.a.detail.m.id == 603 && !h.a.detail.loading })
 	if h.a.section != sectionBrowse {
 		t.Fatalf("详情页下侧栏停在 %q，应仍是浏览", h.a.section)
 	}
+	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)
+	if f := h.a.flight; f == nil || f.toDetail || f.slot != "source" {
+		t.Fatalf("返回图源没有飞回卡片：%+v", f)
+	}
+	h.tt.Frame()
+	if f := h.a.flight; f == nil || f.to.W == 0 {
+		t.Fatal("飞回时没找到图源里的那张卡片")
+	}
 	h.until("回到图源", func() bool { return h.a.shownDetail() == nil && h.a.browse.open != nil })
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	h.until("再进详情", func() bool { return h.a.shownDetail() != nil })

@@ -300,10 +300,10 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 						if item.unread > 0 {
 							meta = m.BrowseUnreadCount(item.unread)
 						}
-						a.coverCard(c, item, false, meta, 1)
+						a.coverCard(c, item, "search:lib", false, meta, 1)
 						continue
 					}
-					a.coverCard(c, item, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(locales.In(c.Locale()), h.status[item.id]), 1)
+					a.coverCard(c, item, "search:"+h.src.id, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(locales.In(c.Locale()), h.status[item.id]), 1)
 				}
 			})
 		case h.state == searchWait:
