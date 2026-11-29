@@ -11335,6 +11335,16 @@ func (msgs Messages) ReaderDecreasePreload() string {
 	return Catalog.Format(msgs.locale, "readerDecreasePreload", nil)
 }
 
+// ReaderDecreasePreloadScreen says "少预加载一屏"
+// in the language the app shows.
+func ReaderDecreasePreloadScreen() string { return In(i18n.Locale()).ReaderDecreasePreloadScreen() }
+
+// ReaderDecreasePreloadScreen says "少预加载一屏"
+// in the language of msgs.
+func (msgs Messages) ReaderDecreasePreloadScreen() string {
+	return Catalog.Format(msgs.locale, "readerDecreasePreloadScreen", nil)
+}
+
 // ReaderDirectionLTR says "左到右"
 // in the language the app shows.
 func ReaderDirectionLTR() string { return In(i18n.Locale()).ReaderDirectionLTR() }
@@ -11625,6 +11635,16 @@ func ReaderIncreasePreload() string { return In(i18n.Locale()).ReaderIncreasePre
 // in the language of msgs.
 func (msgs Messages) ReaderIncreasePreload() string {
 	return Catalog.Format(msgs.locale, "readerIncreasePreload", nil)
+}
+
+// ReaderIncreasePreloadScreen says "多预加载一屏"
+// in the language the app shows.
+func ReaderIncreasePreloadScreen() string { return In(i18n.Locale()).ReaderIncreasePreloadScreen() }
+
+// ReaderIncreasePreloadScreen says "多预加载一屏"
+// in the language of msgs.
+func (msgs Messages) ReaderIncreasePreloadScreen() string {
+	return Catalog.Format(msgs.locale, "readerIncreasePreloadScreen", nil)
 }
 
 // ReaderInvert says "反色"
@@ -12025,6 +12045,26 @@ func ReaderPreloadPages() string { return In(i18n.Locale()).ReaderPreloadPages()
 // in the language of msgs.
 func (msgs Messages) ReaderPreloadPages() string {
 	return Catalog.Format(msgs.locale, "readerPreloadPages", nil)
+}
+
+// ReaderPreloadScreenCount says "预加载屏数"
+// in the language the app shows.
+func ReaderPreloadScreenCount() string { return In(i18n.Locale()).ReaderPreloadScreenCount() }
+
+// ReaderPreloadScreenCount says "预加载屏数"
+// in the language of msgs.
+func (msgs Messages) ReaderPreloadScreenCount() string {
+	return Catalog.Format(msgs.locale, "readerPreloadScreenCount", nil)
+}
+
+// ReaderPreloadScreens says "{count, plural, other {预加载 # 屏}}"
+// in the language the app shows.
+func ReaderPreloadScreens(count int) string { return In(i18n.Locale()).ReaderPreloadScreens(count) }
+
+// ReaderPreloadScreens says "{count, plural, other {预加载 # 屏}}"
+// in the language of msgs.
+func (msgs Messages) ReaderPreloadScreens(count int) string {
+	return Catalog.Format(msgs.locale, "readerPreloadScreens", map[string]any{"count": count})
 }
 
 // ReaderPreviousChapter says "上一话"
@@ -16493,6 +16533,26 @@ func SettingsPreloadPages(count int) string { return In(i18n.Locale()).SettingsP
 // in the language of msgs.
 func (msgs Messages) SettingsPreloadPages(count int) string {
 	return Catalog.Format(msgs.locale, "settingsPreloadPages", map[string]any{"count": count})
+}
+
+// SettingsPreloadScreenCount says "预加载屏数"
+// in the language the app shows.
+func SettingsPreloadScreenCount() string { return In(i18n.Locale()).SettingsPreloadScreenCount() }
+
+// SettingsPreloadScreenCount says "预加载屏数"
+// in the language of msgs.
+func (msgs Messages) SettingsPreloadScreenCount() string {
+	return Catalog.Format(msgs.locale, "settingsPreloadScreenCount", nil)
+}
+
+// SettingsPreloadScreens says "{count, plural, other {# 屏}}"
+// in the language the app shows.
+func SettingsPreloadScreens(count int) string { return In(i18n.Locale()).SettingsPreloadScreens(count) }
+
+// SettingsPreloadScreens says "{count, plural, other {# 屏}}"
+// in the language of msgs.
+func (msgs Messages) SettingsPreloadScreens(count int) string {
+	return Catalog.Format(msgs.locale, "settingsPreloadScreens", map[string]any{"count": count})
 }
 
 // SettingsReaderEnhance says "画面增强"

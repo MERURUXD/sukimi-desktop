@@ -98,7 +98,11 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			if a.cfg.readerTap() == "auto" {
 				panelHint(c, m.ReaderTapHintAutomatic())
 			}
-			panelLine(c, m.ReaderPreloadPages(), func() { a.preloadStepper(c) })
+			preload := m.ReaderPreloadPages()
+			if r.double() {
+				preload = m.ReaderPreloadScreenCount()
+			}
+			panelLine(c, preload, func() { a.preloadStepper(c) })
 			panelSwitch(c, m.ReaderAutoNext(), a.cfg.autoNext(), a.setAutoNext)
 			panelSwitch(c, m.ReaderKeepAwake(), a.cfg.keepAwake(), a.setKeepAwake)
 
@@ -170,9 +174,13 @@ func (a *app) preloadStepper(c *ui.Context) {
 				ui.Text(c, glyph).FontSize(fontBody).FontWeight(600)
 			})
 		}
-		step(m.ReaderDecreasePreload(), "−", n-1, n > preloadMin)
+		less, more := m.ReaderDecreasePreload(), m.ReaderIncreasePreload()
+		if a.reader.double() {
+			less, more = m.ReaderDecreasePreloadScreen(), m.ReaderIncreasePreloadScreen()
+		}
+		step(less, "−", n-1, n > preloadMin)
 		ui.Textf(c, "%d", n).Width(24).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
-		step(m.ReaderIncreasePreload(), "+", n+1, n < preloadMax)
+		step(more, "+", n+1, n < preloadMax)
 	})
 }
 

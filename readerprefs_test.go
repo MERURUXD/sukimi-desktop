@@ -163,6 +163,23 @@ func TestReaderShortcutsSwitchModeAndDirection(t *testing.T) {
 	h.until("Shift + 空格往回", func() bool { return h.at("第 1 话", "1 / 3") })
 }
 
+// 双页时预加载按屏计，三处文案跟着换单位。
+func TestPreloadWordingFollowsDoublePage(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.until("单页按页", func() bool { return h.tt.HasText(zh.ReaderPreload(3)) })
+	h.a.setDouble(true)
+	h.until("双页按屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(3)) })
+	h.click(zh.ReaderSettings())
+	h.until("设置面板", func() bool { return h.tt.HasText(zh.ReaderPreloadScreenCount()) })
+	panelClick(h, zh.ReaderIncreasePreloadScreen())
+	h.until("预加载 4 屏", func() bool { return h.tt.HasText(zh.ReaderPreloadScreens(4)) })
+	h.a.leaveReader()
+	h.until("回到详情", func() bool { return h.a.screen == screenMain })
+	h.a.setDouble(true) // 阅读器里改的是这部作品；设置页的单位跟着全局默认走
+	h.openSettings(zh.SettingsReading())
+	scrollInto(h, zh.SettingsPickerAria(zh.SettingsPreloadScreenCount(), zh.SettingsPreloadScreens(4)))
+}
+
 func TestPreloadStepperSaves(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.click(zh.ReaderSettings())

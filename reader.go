@@ -1411,7 +1411,11 @@ func (a *app) readerBottom(c *ui.Context) (bar ui.Element, seeking bool) {
 		}
 		ui.Textf(c, "%s / %d", counter, p.total).MinWidth(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
 		seeking = a.pageProgress(c, rtl)
-		ui.Text(c, m.ReaderPreload(r.preload)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
+		ahead := m.ReaderPreload(r.preload)
+		if r.double() {
+			ahead = m.ReaderPreloadScreens(r.preload)
+		}
+		ui.Text(c, ahead).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
 		if rtl {
 			prev()
 		} else {

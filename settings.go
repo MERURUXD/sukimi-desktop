@@ -293,11 +293,16 @@ func (a *app) readSettings(c *ui.Context) {
 	a.layoutIndexRow(c)
 	a.settingPick(c, "settings-reader-background", m.SettingsReadingBackground(), "", pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg)
 	a.settingPick(c, "settings-tap-zones", m.SettingsTapZones(), "", pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
+	// 双页时这个数按屏计（见 reader.perScreen），单位跟着默认阅读方式走
+	label, unit := m.SettingsPreload(), m.SettingsPreloadPages
+	if a.cfg.ReaderDouble && !strip {
+		label, unit = m.SettingsPreloadScreenCount(), m.SettingsPreloadScreens
+	}
 	preloads := make([][2]string, 0, preloadMax)
 	for n := preloadMin; n <= preloadMax; n++ {
-		preloads = append(preloads, [2]string{strconv.Itoa(n), m.SettingsPreloadPages(n)})
+		preloads = append(preloads, [2]string{strconv.Itoa(n), unit(n)})
 	}
-	a.settingPick(c, "settings-preload", m.SettingsPreload(), "", preloads, strconv.Itoa(a.cfg.readerPreload()), false,
+	a.settingPick(c, "settings-preload", label, "", preloads, strconv.Itoa(a.cfg.readerPreload()), false,
 		func(v string) {
 			n, _ := strconv.Atoi(v)
 			a.setPreload(n)

@@ -523,6 +523,13 @@
       }
     }
   },
+  "@readerPreloadScreens": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@readerProgressSaveFailed": {
     "placeholders": {
       "detail": {
@@ -623,6 +630,13 @@
       },
       "limit": {
         "type": "String"
+      }
+    }
+  },
+  "@settingsPreloadScreens": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -1781,6 +1795,7 @@
   "readerComparingOriginal": "正在查看原图",
   "readerCurrentReading": "在读",
   "readerDecreasePreload": "少预加载一页",
+  "readerDecreasePreloadScreen": "少预加载一屏",
   "readerDirectionLTR": "左到右",
   "readerDirectionRTL": "右到左",
   "readerDoublePage": "双页",
@@ -1810,6 +1825,7 @@
   "readerImageDecodeFailed": "无法解码图片（{format}，{bytes} 字节）：{detail}",
   "readerImageFiles": "图片",
   "readerIncreasePreload": "多预加载一页",
+  "readerIncreasePreloadScreen": "多预加载一屏",
   "readerInvert": "反色",
   "readerJumpPage": "跳页",
   "readerJumpToBookmark": "跳到书签第 {page} 页",
@@ -1849,6 +1865,8 @@
   "readerPagingAndLoading": "翻页与加载",
   "readerPreload": "{count, plural, other {预加载 # 页}}",
   "readerPreloadPages": "预加载页数",
+  "readerPreloadScreenCount": "预加载屏数",
+  "readerPreloadScreens": "{count, plural, other {预加载 # 屏}}",
   "readerPreviousChapter": "上一话",
   "readerProgressSaveFailed": "进度保存失败：{detail}",
   "readerRead": "已读",
@@ -2275,6 +2293,8 @@
   "settingsPickerAria": "{label}：{shown}",
   "settingsPreload": "预加载页数",
   "settingsPreloadPages": "{count, plural, other {# 页}}",
+  "settingsPreloadScreenCount": "预加载屏数",
+  "settingsPreloadScreens": "{count, plural, other {# 屏}}",
   "settingsReaderEnhance": "画面增强",
   "settingsReaderEnhanceHint": "改善缩放清晰度；安装下方插件后可开启黑白/彩色增强，按住 O 对比原图",
   "settingsReaderFit": "缩放适配",
