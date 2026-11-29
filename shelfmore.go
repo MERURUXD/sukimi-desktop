@@ -188,9 +188,13 @@ func (a *app) filterButton(c *ui.Context) {
 		b.Children(func() { countDot(c, strconv.Itoa(n)) })
 	}
 	if b.Clicked() {
+		a.filterFromIsland = false
 		a.filterOpen = !a.filterOpen
 		a.filterDraft = a.shelf.filter
 		a.menu = nil
+	}
+	if a.filterFromIsland {
+		return
 	}
 	src := popSource{
 		glass: true,
@@ -206,6 +210,61 @@ func (a *app) filterButton(c *ui.Context) {
 	}
 	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, sheetR, func(p ui.Element) {
 		p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(360).MaxHeight(560).Label(m.LibraryFilterLibrary())
+	}, func() { a.filterPanel(c) })
+}
+
+func (a *app) islandFilterButton(c *ui.Context) {
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	n := a.shelf.filter.active()
+	label := m.LibraryFilter()
+	if n > 0 {
+		label = m.LibraryFilterActiveCount(n)
+	}
+	b := ui.ButtonBase(c.Key("island-filter")).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
+	if !a.filterFromIsland || a.filterMotion.closed() {
+		b.Tooltip(label)
+	}
+	on := n > 0 || (a.filterFromIsland && a.filterOpen)
+	switch {
+	case on:
+		b.Background(navSelected(t))
+	case b.Hovered():
+		b.Background(rowHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconFilter).Size(15, 15)
+		if n > 0 {
+			countDot(c, strconv.Itoa(n))
+		}
+	})
+	if b.Clicked() {
+		a.filterFromIsland = true
+		a.filterOpen = !a.filterOpen
+		a.filterDraft = a.shelf.filter
+		a.menu = nil
+	}
+	if !a.filterFromIsland {
+		return
+	}
+	tint := ui.Transparent
+	switch {
+	case on:
+		tint = navSelected(t)
+	case b.Hovered():
+		tint = rowHover
+	}
+	src := popSource{
+		tint: tint,
+		glyph: func() {
+			ui.Icon(c, iconFilter).Size(15, 15)
+			if n > 0 {
+				countDot(c, strconv.Itoa(n))
+			}
+		},
+	}
+	popMorph(c, b, &a.filterOpen, &a.filterMotion, src, sheetR, func(p ui.Element) {
+		p.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(360).MaxHeight(560).Label(m.LibraryFilterLibrary())
 	}, func() { a.filterPanel(c) })
 }
 
@@ -295,7 +354,11 @@ func (a *app) filterPanel(c *ui.Context) {
 		if apply.Clicked() {
 			a.shelf.filter = *d
 			a.filterOpen = false
-			a.shelfList.ScrollTo(0, ui.Start)
+			if a.filterFromIsland {
+				a.filterFromIsland = false
+				a.filterMotion = popMotion{}
+			}
+			a.shelfScrollTop()
 		}
 	})
 }

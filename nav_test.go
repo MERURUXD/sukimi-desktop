@@ -100,7 +100,7 @@ func TestLibrarySearchKeepsFocusWhenBarUnsticks(t *testing.T) {
 	}
 }
 
-func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
+func TestLibraryIslandStaysCompactOnWideWindow(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 60
 	h.tt.SetSize(2048, 1100)
@@ -110,20 +110,132 @@ func TestLibraryBarSplitsOnWideWindow(t *testing.T) {
 	h.tt.Advance(time.Second)
 	h.until("吸顶", h.a.shelfStuck)
 	search, ok := h.tt.Find(zh.LibrarySearch())
-	if !ok || search.X < 1200 || search.Y > dragH {
-		t.Fatalf("吸住后搜索框在 %+v，应贴着右上角的窗口按钮", search)
+	if !ok || search.Y > dragH {
+		t.Fatalf("吸住后搜索按钮不在顶栏浮岛里：%+v", search)
+	}
+	top, ok := h.tt.Find(zh.LibraryBackToTop())
+	if !ok || top.Y > dragH || top.X+top.W >= 700 {
+		t.Fatalf("吸住后回到顶部按钮在 %+v，应留在左上紧凑浮岛内", top)
 	}
 	if h.a.shelfCols != 8 {
 		t.Errorf("2048 宽一排 %d 格，应是 8 格", h.a.shelfCols)
 	}
 }
 
+func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 30
+	h.tt.SetSize(1280, 600)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Frame()
+	if h.a.shelfStuck() {
+		t.Fatal("停在页首时不应吸顶")
+	}
+	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
+		t.Fatal("停在页首时不应露出回到顶部按钮")
+	}
+	h.tt.Wheel(700, 400, 0, 500)
+	for i := 0; i < 60 && !h.a.shelfStuck(); i++ {
+		h.tt.Advance(16 * time.Millisecond)
+	}
+	if !h.a.shelfStuck() {
+		t.Fatal("滚动后未能进入吸顶态")
+	}
+	h.tt.Advance(32 * time.Millisecond)
+	mid, ok := h.tt.Find(zh.LibraryBackToTop())
+	if !ok {
+		t.Fatal("吸顶进场中途找不到回到顶部按钮")
+	}
+	h.tt.Advance(time.Second)
+	settled, ok := h.tt.Find(zh.LibraryBackToTop())
+	if !ok {
+		t.Fatal("吸顶停稳后找不到回到顶部按钮")
+	}
+	if mid.Y >= settled.Y {
+		t.Errorf("浮岛进场应自上滑入：中途 y=%v，停稳 y=%v", mid.Y, settled.Y)
+	}
+	if settled.Y < edge || settled.Y+settled.H > dragH {
+		t.Errorf("停稳后浮岛在 y=%v..%v，应在顶栏带 %d..%d 内", settled.Y, settled.Y+settled.H, edge, dragH)
+	}
+	h.click(zh.LibraryBackToTop())
+	h.tt.Advance(time.Second)
+	if h.a.shelfStuck() {
+		t.Fatal("点击回到顶部后仍在吸顶态")
+	}
+	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
+		t.Fatal("回到顶部收起后浮岛仍残留")
+	}
+}
+
+func TestLibraryIslandMidFlightInterrupt(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 30
+	h.tt.SetSize(1280, 600)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.Frame()
+	h.tt.Wheel(700, 400, 0, 500)
+	for i := 0; i < 60 && !h.a.shelfStuck(); i++ {
+		h.tt.Advance(16 * time.Millisecond)
+	}
+	h.tt.Advance(48 * time.Millisecond)
+	if _, ok := h.tt.Find(zh.LibraryBackToTop()); !ok {
+		t.Fatal("进场中途找不到浮岛")
+	}
+	h.a.shelfScrollTop()
+	h.tt.Advance(500 * time.Millisecond)
+	if h.a.shelfStuck() {
+		t.Fatal("打断回顶后仍在吸顶态")
+	}
+	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
+		t.Fatal("打断回顶后浮岛仍残留")
+	}
+	h.click(zh.LibrarySort())
+	h.until("排序菜单", func() bool { return h.tt.HasText(zh.LibrarySortTitle()) })
+}
+
+func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 30
+	h.tt.SetSize(1280, 600)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Advance(time.Second)
+	h.until("吸顶", h.a.shelfStuck)
+	h.click(zh.LibraryCategories())
+	h.until("分类菜单", func() bool { return h.tt.HasText("在追 10") })
+	h.click("在追 10")
+	h.tt.Advance(time.Second)
+	if h.a.shelf.category != 1 || h.a.shelfStuck() {
+		t.Fatalf("从浮岛切分类后 category=%d stuck=%v，应切到 1 并回顶", h.a.shelf.category, h.a.shelfStuck())
+	}
+	h.tt.Wheel(700, 400, 0, 500)
+	h.tt.Advance(time.Second)
+	h.until("再次吸顶", h.a.shelfStuck)
+	h.click(zh.LibraryFilter())
+	h.until("筛选面板", func() bool { return h.tt.HasText(zh.LibraryFilterReadingProgress()) })
+	h.click(zh.LibraryFilterCaughtUp())
+	h.click(zh.LibraryFilterApply(3))
+	h.tt.Advance(time.Second)
+	if h.a.shelf.filter.active() != 1 || h.a.shelfStuck() || !h.a.filterMotion.closed() {
+		t.Fatalf("从浮岛应用筛选后 active=%d stuck=%v closed=%v", h.a.shelf.filter.active(), h.a.shelfStuck(), h.a.filterMotion.closed())
+	}
+}
+
 func TestStickyBarFollowsScroll(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.Mangas = 60
+	h.fake.Mangas = 20
+	h.fake.Chapters = 4
 	h.tt.SetSize(1280, 500)
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.click(zh.NavUpdates())
+	h.until("更新页", func() bool { return h.a.updates != nil && len(h.a.updates.lines) > 0 && h.a.updates.ctrlY > 0 })
+	stuck := func() bool { return barStuck(&h.a.updates.list, h.a.updates.ctrlY) }
 	right := func() float32 {
 		r, ok := h.tt.Find(zh.UpdatesCheck())
 		if !ok {
@@ -134,7 +246,7 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 	rest := right()
 	h.tt.Wheel(700, 300, 0, 16)
 	h.tt.Advance(time.Second)
-	if h.a.shelfStuck() || right() != rest {
+	if stuck() || right() != rest {
 		t.Fatalf("减少动画时没吸住就动了：%v → %v", rest, right())
 	}
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
@@ -144,9 +256,9 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 		t.Errorf("让到一半时右缘在 %v，应在停着的 %v 和窗口按钮左边 %v 之间", mid, rest, 1280-capsRoom)
 	}
 	// 滚到控件行正好进窗口按钮那一带的中间，距离按当前位置算，不随标题字体的行高变
-	h.tt.Wheel(700, 300, 0, h.a.shelfCtrlY-shelfPad-edge-barH/2)
+	h.tt.Wheel(700, 300, 0, h.a.updates.ctrlY-shelfPad-edge-barH/2)
 	h.tt.Advance(time.Second)
-	if d := h.a.shelfCtrlY - shelfPad - edge; d > barH || h.a.shelfStuck() {
+	if d := h.a.updates.ctrlY - shelfPad - edge; d > barH || stuck() {
 		t.Fatalf("没滚到窗口按钮那一带的边上：d=%v", d)
 	}
 	if at := right(); at > 1280-capsRoom {
@@ -158,19 +270,23 @@ func TestStickyBarFollowsScroll(t *testing.T) {
 func TestStickyBarGlassFadesWithStick(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	useGlassStyle(t, glassSolid) // 建应用时会按配置重设材质
-	h.fake.Mangas = 60
+	h.fake.Mangas = 20
+	h.fake.Chapters = 4
 	h.tt.SetSize(1280, 500)
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	// 左侧组上沿内边距里、分段控件正上方，避开圆头和控件
+	h.click(zh.NavUpdates())
+	h.until("更新页", func() bool { return h.a.updates != nil && len(h.a.updates.lines) > 0 && h.a.updates.ctrlY > 0 })
+	stuck := func() bool { return barStuck(&h.a.updates.list, h.a.updates.ctrlY) }
+	// 左侧组上沿内边距里，避开圆头和文字
 	inGroup := func() color.RGBA {
-		r, ok := h.tt.Find(zh.LibraryAllTab(60))
+		r, ok := h.tt.Find(zh.UpdatesCheck())
 		if !ok {
-			t.Fatal("没有全部 60")
+			t.Fatal("没有检查更新")
 		}
 		img := h.tt.Image()
 		k := img.Bounds().Dx() / 1280
-		return img.RGBAAt(int(r.X+r.W/2)*k, int(r.Y+r.H/2-barH/2+2)*k)
+		return img.RGBAAt(int(pageLeft+10)*k, int(r.Y+r.H/2-barH/2+2)*k)
 	}
 	page, surface := lightTheme.Background, homeCardColor(lightTheme)
 	if got := inGroup(); got != (color.RGBA{page.R, page.G, page.B, 255}) {
@@ -178,7 +294,7 @@ func TestStickyBarGlassFadesWithStick(t *testing.T) {
 	}
 	h.tt.Wheel(700, 300, 0, 400)
 	h.tt.Advance(time.Second)
-	h.until("吸顶", h.a.shelfStuck)
+	h.until("吸顶", stuck)
 	if got := inGroup(); got != (color.RGBA{surface.R, surface.G, surface.B, 255}) {
 		t.Errorf("吸住后控件行底下是 %v，应是整块实底 %v", got, surface)
 	}
@@ -190,6 +306,13 @@ func TestStickyBarRestsClear(t *testing.T) {
 	h.tt.SetSize(1280, 800)
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+	h.tt.Advance(time.Second)
+	if h.a.shelfStuck() {
+		t.Fatal("书库停在页首时不应吸顶")
+	}
+	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
+		t.Fatal("书库停在页首时不应露出回到顶部按钮")
+	}
 	check := func(page string, y float32) {
 		t.Helper()
 		h.tt.Advance(time.Second)
@@ -197,7 +320,6 @@ func TestStickyBarRestsClear(t *testing.T) {
 			t.Errorf("%s 停在页首时控件行离吸住 %v，应大于 %v", page, d, stickySlideFrom)
 		}
 	}
-	check("书库", h.a.shelfCtrlY)
 	h.click(zh.NavUpdates())
 	h.tt.Advance(time.Second)
 	check("更新", h.a.updates.ctrlY)

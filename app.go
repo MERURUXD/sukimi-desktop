@@ -70,49 +70,52 @@ type app struct {
 	byID           mangaIndex
 	libraryWriting bool
 	// libraryPending 记下书库写期间被挡下的重载，写结束后补跑一次（见 endLibraryWrite）
-	libraryPending bool
-	libraryAdd     *libraryAddition
-	catSheet       *categorySheet
-	closeAsk       *closeAsk
-	trackSheet     *trackSheet
-	unbindShown    *trackRemoval
-	unbindOpen     bool
-	categoryWrite  categoryWrite
-	libraryQuery   int
-	removeConfirm  []int
-	removedLibrary map[int]bool
-	removeUntil    time.Time
-	cache          shelfCache
-	visible        []*manga
-	shelfList      ui.ListState
-	shelfCols      int
-	shelfCtrlY     float32
-	coverJobs      chan<- coverJob
-	heldNotices    []func() // 封面已取好、等 NSFW 标记读到再发的通知
-	covers         map[*ui.Bitmap]*coverUse
-	coverBytes     int
-	now            time.Time
-	scale          float32 // 仅 Draw 阶段能读取，供封面尺寸计算
-	live           bool
-	wasLive        bool // 会话内推送曾连上：再连上表示断过线，需补查
-	job            *updateJob
-	updates        *updates
-	history        *history
-	homePage       *homePage
-	browse         *browse
-	search         *search
-	downloads      *downloads
-	searchInput    string
-	icons          map[string]*manga // 图源与扩展图标（按地址共用）
-	strays         map[int]*manga    // 非书库作品按 id 共用封面缓存
-	menu           *popMenu
-	menus          map[string]*choiceMenu
-	filterOpen     bool
-	filterMotion   popMotion
-	filterDraft    shelfFilter
-	picking        bool
-	picked         map[int]bool
-	sysLangs       []string // 系统首选语言，作扩展筛选默认值（测试为空）
+	libraryPending   bool
+	libraryAdd       *libraryAddition
+	catSheet         *categorySheet
+	closeAsk         *closeAsk
+	trackSheet       *trackSheet
+	unbindShown      *trackRemoval
+	unbindOpen       bool
+	categoryWrite    categoryWrite
+	libraryQuery     int
+	removeConfirm    []int
+	removedLibrary   map[int]bool
+	removeUntil      time.Time
+	cache            shelfCache
+	visible          []*manga
+	shelfList        ui.ListState
+	shelfCols        int
+	shelfCtrlY       float32
+	shelfCtrlSeen    bool
+	shelfSearch      ui.Handle
+	coverJobs        chan<- coverJob
+	heldNotices      []func() // 封面已取好、等 NSFW 标记读到再发的通知
+	covers           map[*ui.Bitmap]*coverUse
+	coverBytes       int
+	now              time.Time
+	scale            float32 // 仅 Draw 阶段能读取，供封面尺寸计算
+	live             bool
+	wasLive          bool // 会话内推送曾连上：再连上表示断过线，需补查
+	job              *updateJob
+	updates          *updates
+	history          *history
+	homePage         *homePage
+	browse           *browse
+	search           *search
+	downloads        *downloads
+	searchInput      string
+	icons            map[string]*manga // 图源与扩展图标（按地址共用）
+	strays           map[int]*manga    // 非书库作品按 id 共用封面缓存
+	menu             *popMenu
+	menus            map[string]*choiceMenu
+	filterOpen       bool
+	filterFromIsland bool
+	filterMotion     popMotion
+	filterDraft      shelfFilter
+	picking          bool
+	picked           map[int]bool
+	sysLangs         []string // 系统首选语言，作扩展筛选默认值（测试为空）
 
 	extensionStores *extensionStores
 	sourcePrefs     *sourcePreferences
@@ -245,7 +248,8 @@ func (a *app) resetSession() {
 	a.homePage = nil
 	a.search, a.searchInput, a.downloads = nil, "", nil
 	a.covers, a.coverBytes = nil, 0
-	a.shelf.filter, a.filterOpen, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, popMotion{}, false, nil
+	a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, a.picking, a.picked = shelfFilter{}, false, false, popMotion{}, false, nil
+	a.shelfCtrlY, a.shelfCtrlSeen = 0, false
 	a.libraryWriting, a.libraryPending = false, false
 	a.libraryAdd = nil
 	a.categoryManager = nil

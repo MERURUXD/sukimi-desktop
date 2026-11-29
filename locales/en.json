@@ -649,6 +649,7 @@
   "libraryAllSourceNSFWHint": "You can exempt individual manga from More on the details page.",
   "libraryAllTab": "All {count}",
   "libraryAlreadyInCategories": "{count, plural, one {# title is already in} other {# titles are already in}}",
+  "libraryBackToTop": "Back to top",
   "libraryBlurNSFWCovers": "Blur NSFW covers in lists",
   "libraryBlurNSFWHint": "Hover to reveal. Saved on this computer only.",
   "libraryBulkDownloadUnread": "Download unread chapters",

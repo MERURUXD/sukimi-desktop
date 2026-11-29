@@ -1317,6 +1317,7 @@
   "libraryAllSourceNSFWHint": "可在作品详情的「更多」中单独取消",
   "libraryAllTab": "全部 {count}",
   "libraryAlreadyInCategories": "{count, plural, other {# 部已在}}",
+  "libraryBackToTop": "回到顶部",
   "libraryBlurNSFWCovers": "列表里模糊 NSFW 封面",
   "libraryBlurNSFWHint": "悬停时显示；仅保存在本机",
   "libraryBulkDownloadUnread": "下载未读章节",

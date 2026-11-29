@@ -6687,6 +6687,16 @@ func (msgs Messages) LibraryAlreadyInCategories(count int) string {
 	return Catalog.Format(msgs.locale, "libraryAlreadyInCategories", map[string]any{"count": count})
 }
 
+// LibraryBackToTop says "回到顶部"
+// in the language the app shows.
+func LibraryBackToTop() string { return In(i18n.Locale()).LibraryBackToTop() }
+
+// LibraryBackToTop says "回到顶部"
+// in the language of msgs.
+func (msgs Messages) LibraryBackToTop() string {
+	return Catalog.Format(msgs.locale, "libraryBackToTop", nil)
+}
+
 // LibraryBlurNSFWCovers says "列表里模糊 NSFW 封面"
 // in the language the app shows.
 func LibraryBlurNSFWCovers() string { return In(i18n.Locale()).LibraryBlurNSFWCovers() }
