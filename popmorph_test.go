@@ -879,3 +879,61 @@ func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
 		t.Fatalf("打断重开后子菜单应保持关闭：%#v", h.a.menus["reader-enhance"])
 	}
 }
+
+func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
+	heavyTest(t)
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.SetDark(false)
+	h.tt.Move(600, 300)
+	h.tt.Advance(time.Second)
+
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(400 * time.Millisecond)
+	r := h.a.reader
+	if r.pop != popSettings || r.setMotion.phase != popOpen {
+		t.Fatalf("阅读设置未停稳打开：pop=%v phase=%v", r.pop, r.setMotion.phase)
+	}
+
+	pickAria := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
+	h.click(pickAria)
+	h.tt.Advance(time.Second)
+	menuRect, ok := h.tt.Find(zh.ReaderEnhance())
+	if !ok {
+		t.Fatalf("找不到画面增强子菜单；界面文字 %q", h.tt.Texts())
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Advance(time.Second)
+	if h.a.menus["reader-enhance"] != nil {
+		t.Fatalf("子菜单关闭后未清理：%#v", h.a.menus["reader-enhance"])
+	}
+
+	beforeOpenImg := h.tt.Image()
+	h.click(pickAria)
+	h.tt.Advance(32 * time.Millisecond)
+	m := h.a.menus["reader-enhance"]
+	if m == nil || !m.open || m.motion.lastFrame.Settled {
+		t.Fatalf("32ms 时子菜单应处于展开中途：%#v", m)
+	}
+	beforeCloseImg := h.tt.Image()
+	// 取子菜单左下角（展开 32ms 时水滴尚未到达该处），确保父面板开始收起时子菜单不会瞬间跳成完整尺寸
+	farX, farY := int(menuRect.X+12), int(menuRect.Y+menuRect.H-10)
+	if beforeCloseImg.RGBAAt(farX, farY) != beforeOpenImg.RGBAAt(farX, farY) {
+		t.Fatalf("32ms 时采样点已被子菜单盖住，无法区分中途与完整尺寸")
+	}
+
+	h.click(zh.ReaderSettings())
+	h.tt.Frame()
+	if r.pop != popNone {
+		t.Fatal("点击设置按钮后未触发关闭")
+	}
+	firstCloseImg := h.tt.Image()
+	if got, want := firstCloseImg.RGBAAt(farX, farY), beforeOpenImg.RGBAAt(farX, farY); got != want {
+		t.Errorf("子菜单展开中途关闭父面板时，子菜单瞬间跳变到了完整尺寸：got=%v want=%v", got, want)
+	}
+
+	h.tt.Advance(450 * time.Millisecond)
+	if !r.setMotion.closed() || h.a.menus["reader-enhance"] != nil {
+		t.Fatalf("关闭结束后状态未收净：closed=%v menu=%#v", r.setMotion.closed(), h.a.menus["reader-enhance"])
+	}
+}
