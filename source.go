@@ -33,10 +33,12 @@ type sourcePage struct {
 	err     string
 	gen     int
 
-	list  ui.ListState
-	ctrlY float32
-	backY float32
-	cols  int
+	list             ui.ListState
+	bar              pageBar
+	search           ui.Handle
+	filterFromIsland bool
+	backY            float32
+	cols             int
 }
 
 func (p *sourcePage) kind() api.FetchSourceMangaType {
@@ -195,7 +197,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 						ui.Text(c, note).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().Margin(6, 0, 0, 0)
 					})
 					p.backY = head.Bounds().Y
-					p.ctrlY = ui.Box(c).Height(ctrlH).Bounds().Y
+					p.bar.inFlow(c, &p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
 				})
 			case row == n-1:
 				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
@@ -224,6 +226,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 				})
 			}
 		}).Fill()
+		topEdgeScrim(c, "source-scrim", p.bar.stuck(&p.list))
 	})
 }
 
@@ -290,16 +293,59 @@ func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta s
 
 func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 	m := locales.In(c.Locale())
-	if p.ctrlY == 0 {
-		return
+	stuck := p.bar.stuck(&p.list)
+	if p.filters.editing && p.filterFromIsland != stuck {
+		p.cancelSourceFilters()
 	}
-	if first, _ := p.list.Visible(); first == 0 {
-		back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut()).Absolute().Left(pageLeft).Top(p.backY+2).
-			Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
-		back.OnClick(a.closeSource)
+	if !stuck && p.backY > 0 {
+		if first, _ := p.list.Visible(); first == 0 {
+			back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut()).Absolute().Left(pageLeft).Top(p.backY+2).
+				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
+			if p.bar.seen && !c.Preferences().ReduceMotion {
+				if fade := clamp01((p.bar.ctrlY - edge) / 26); fade < 1 {
+					back.Opacity(fade)
+				}
+			}
+			back.OnClick(a.closeSource)
+		}
 	}
-	stuck := barStuck(&p.list, p.ctrlY)
-	stickyBar(c, stuck, p.ctrlY, barGroupW(searchMinW, ctrlH, ctrlH), func(float32) { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
+	floatIsland(c, "source-island", stuck, func() { a.sourceIsland(c, p) })
+}
+
+func (a *app) sourceIsland(c *ui.Context, p *sourcePage) {
+	m := locales.In(c.Locale())
+	barIcon(c, m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut()).OnClick(a.closeSource)
+	ui.Text(c, p.src.name).FontSize(fontBody).FontWeight(600).SingleLine().MaxWidth(180).Margin(0, 2, 0, 4)
+	tabs := p.tabs(m)
+	var items []menuChoice
+	var curLabel string
+	for idx, label := range tabs {
+		if label == "" {
+			continue
+		}
+		idx := idx
+		if p.tab == idx || (curLabel == "" && idx == 0) {
+			curLabel = label
+		}
+		items = append(items, menuChoice{
+			label: label,
+			on:    p.tab == idx,
+			do: func() {
+				p.tab = idx
+				a.loadSourcePage(p, true)
+				p.bar.scrollTop(&p.list)
+			},
+		})
+	}
+	if len(items) > 1 {
+		a.islandChoiceButton(c, "source-tab", m.BrowseSourceList(), curLabel, items)
+	}
+	if barIcon(c, m.BrowseSearchInSource(p.src.name), iconSearch, 15, p.input != "").Clicked() {
+		p.bar.scrollTop(&p.list)
+		p.search.Focus(c)
+	}
+	a.islandSourceFilterButton(c, p)
+	islandBackToTop(c, func() { p.bar.scrollTop(&p.list) })
 }
 
 func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
@@ -322,7 +368,7 @@ func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
 	ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
 		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		in := ui.TextInput(c.Key("q"), &p.input).Label(m.BrowseSearchInSource(p.src.name)).Placeholder(m.BrowseSearchInSource(p.src.name)).
+		in := ui.TextInput(c.Key("q"), &p.input).Bind(&p.search).Label(m.BrowseSearchInSource(p.src.name)).Placeholder(m.BrowseSearchInSource(p.src.name)).
 			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
 		if in.Submitted() {
 			a.searchSource(p, p.input)

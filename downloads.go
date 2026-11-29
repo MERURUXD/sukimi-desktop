@@ -33,7 +33,7 @@ type downloads struct {
 	pollID    int
 	err       string
 	list      ui.ListState
-	ctrlY     float32
+	bar       pageBar
 	opening   int
 	revision  int
 	command   *downloadCommand
@@ -208,41 +208,44 @@ func (a *app) downloadsView(c *ui.Context) {
 	q := a.openDownloads()
 	m := locales.In(c.Locale())
 	rows := q.rows()
-	ui.List(c, &q.list, 1+len(rows)+1, func(i int) {
-		k := i - 1
-		switch {
-		case i == 0:
-			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				pageTitle(c, m.DownloadsTitle(), "")
-				if q.err != "" {
-					pageProblem(c, m.DownloadsQueueLoadFailed(q.err), a.loadDownloads)
+	ui.Box(c).Grow(1).Children(func() {
+		ui.List(c, &q.list, 1+len(rows)+1, func(i int) {
+			k := i - 1
+			switch {
+			case i == 0:
+				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
+					pageTitle(c, m.DownloadsTitle(), "")
+					if q.err != "" {
+						pageProblem(c, m.DownloadsQueueLoadFailed(q.err), a.loadDownloads)
+					}
+					q.bar.inFlow(c, &q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(c, q) }, func() { a.downloadsTools(c, q) })
+				})
+			case k == len(rows):
+				ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(8).Children(func() {
+					switch {
+					case q.err != "" && !q.loaded:
+					case !q.loaded:
+						ui.Spinner(c)
+					case len(rows) == 0:
+						emptyBlock(c, m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Margin(88, 0, 0, 0)
+					}
+				})
+			case rows[k].d == nil:
+				r := rows[k]
+				var right func()
+				if r.state == api.DownloadStateFinished {
+					right = func() {
+						softButton(c.Key("downloads-view-downloaded"), m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
+					}
 				}
-				q.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
-			})
-		case k == len(rows):
-			ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(8).Children(func() {
-				switch {
-				case q.err != "" && !q.loaded:
-				case !q.loaded:
-					ui.Spinner(c)
-				case len(rows) == 0:
-					emptyBlock(c, m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Margin(88, 0, 0, 0)
-				}
-			})
-		case rows[k].d == nil:
-			r := rows[k]
-			var right func()
-			if r.state == api.DownloadStateFinished {
-				right = func() {
-					softButton(c.Key("downloads-view-downloaded"), m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
-				}
+				sectionHead(c, downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
+					Padding(22, shelfRight+10, 4, pageLeft+10)
+			default:
+				ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.downloadRowView(c, q, rows[k].d) })
 			}
-			sectionHead(c, downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
-				Padding(22, shelfRight+10, 4, pageLeft+10)
-		default:
-			ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.downloadRowView(c, q, rows[k].d) })
-		}
-	}).Grow(1)
+		}).Fill()
+		topEdgeScrim(c, "downloads-scrim", q.bar.stuck(&q.list))
+	})
 }
 
 func downloadGroupLabel(m locales.Messages, state api.DownloadState) string {
@@ -413,18 +416,37 @@ func (a *app) readDownload(q *downloads, d *download) {
 
 func (a *app) downloadsBar(c *ui.Context) {
 	q := a.downloads
-	if q == nil || q.ctrlY == 0 {
+	if q == nil {
 		return
 	}
-	stuck := barStuck(&q.list, q.ctrlY)
-	stickyBar(c, stuck, q.ctrlY, 0, func(k float32) { a.downloadsStatus(c, q, k) }, func() { a.downloadsTools(c, q) })
+	floatIsland(c, "downloads-island", q.bar.stuck(&q.list), func() { a.downloadsIsland(c, q) })
 }
 
-func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
+func (a *app) downloadsIsland(c *ui.Context, q *downloads) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	n := q.counts()
-	barStatus(c, k).Children(func() {
+	ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+		dot := t.TextMuted
+		if q.running && n[api.DownloadStateDownloading] > 0 {
+			dot = t.Success
+		}
+		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
+		ui.Text(c, m.DownloadsTitle()).FontSize(fontBody).FontWeight(600).SingleLine()
+	})
+	a.downloadsToggleButton(c, q, barBtn)
+	more := barIcon(c, m.DownloadsMore(), iconMore, 15, false)
+	if more.Clicked() {
+		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
+	}
+	islandBackToTop(c, func() { q.bar.scrollTop(&q.list) })
+}
+
+func (a *app) downloadsStatus(c *ui.Context, q *downloads) {
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	n := q.counts()
+	ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
 		dot := t.TextMuted
 		if q.running && n[api.DownloadStateDownloading] > 0 {
 			dot = t.Success
@@ -451,15 +473,14 @@ func (a *app) downloadsStatus(c *ui.Context, q *downloads, k float32) {
 	})
 }
 
-func (a *app) downloadsTools(c *ui.Context, q *downloads) {
+func (a *app) downloadsToggleButton(c *ui.Context, q *downloads, h float32) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	n := q.counts()
 	label := m.DownloadsPauseAll()
 	if !q.running {
 		label = m.DownloadsResumeAll()
 	}
-	main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(ctrlH).Padding(0, 14).Radius(ctrlR).Shrink(0).Background(t.Accent).
+	main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(h).Padding(0, 14).Radius(h / 2).Shrink(0).Background(t.Accent).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 	if main.Hovered() {
 		main.Background(t.AccentHover)
@@ -471,22 +492,32 @@ func (a *app) downloadsTools(c *ui.Context, q *downloads) {
 		}
 		a.runDownload(downloadCommand{kind: kind})
 	}
+}
+
+func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
+	n := q.counts()
+	var items []menuItem
+	if k := n[api.DownloadStateQueued]; k > 0 {
+		ids := q.ids(api.DownloadStateQueued)
+		items = append(items, menuItem{label: m.DownloadsClearQueued(k), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
+	}
+	if ids := q.ids(api.DownloadStateError); len(ids) > 0 {
+		items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
+	}
+	if ids := q.ids(api.DownloadStateFinished); len(ids) > 0 {
+		items = append(items, menuItem{label: m.DownloadsDeleteFinished(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
+	}
+	return append(items, menuItem{label: m.DownloadsViewDownloaded(), do: a.showDownloadedLibrary})
+}
+
+func (a *app) downloadsTools(c *ui.Context, q *downloads) {
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	a.downloadsToggleButton(c, q, ctrlH)
 	more := glassButton(ui.ButtonBase(c.Key("downloads-more")).Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).
 		Size(ctrlH, ctrlH).Radius(ctrlR).Center(), t, false).
 		Children(func() { ui.Icon(c, iconMore).Size(15, 15) }).Shrink(0)
 	if more.Clicked() {
-		var items []menuItem
-		if k := n[api.DownloadStateQueued]; k > 0 {
-			ids := q.ids(api.DownloadStateQueued)
-			items = append(items, menuItem{label: m.DownloadsClearQueued(k), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
-		}
-		if ids := q.ids(api.DownloadStateError); len(ids) > 0 {
-			items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
-		}
-		if ids := q.ids(api.DownloadStateFinished); len(ids) > 0 {
-			items = append(items, menuItem{label: m.DownloadsDeleteFinished(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
-		}
-		items = append(items, menuItem{label: m.DownloadsViewDownloaded(), do: a.showDownloadedLibrary})
-		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), items)
+		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
 	}
 }

@@ -37,8 +37,9 @@ type browse struct {
 	extAction  extensionAction
 	actionText string
 
-	list  ui.ListState
-	ctrlY float32
+	list   ui.ListState
+	bar    pageBar
+	search ui.Handle
 
 	open *sourcePage
 }
@@ -311,61 +312,64 @@ func (a *app) browseView(c *ui.Context) {
 	if b.tab == 1 {
 		state = b.extState
 	}
-	ui.List(c, &b.list, 1+len(rows)+1, func(i int) {
-		k := i - 1
-		switch {
-		case i == 0:
-			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				pageTitle(c, m.BrowseTitle(), "")
-				if b.actionText != "" {
-					ui.Text(c, b.actionText).FontSize(fontBody).Wrap()
-				}
-				b.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
-			})
-		case k == len(rows):
-			foot := ui.Column(c).Padding(40, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
-			foot.Children(func() {
-				switch {
-				case state.err != "":
-					failBlock(c, state.err, func() {
-						if b.tab == 0 {
-							a.loadSources()
-						} else {
-							a.loadExtensions()
+	ui.Box(c).Grow(1).Children(func() {
+		ui.List(c, &b.list, 1+len(rows)+1, func(i int) {
+			k := i - 1
+			switch {
+			case i == 0:
+				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
+					pageTitle(c, m.BrowseTitle(), "")
+					if b.actionText != "" {
+						ui.Text(c, b.actionText).FontSize(fontBody).Wrap()
+					}
+					b.bar.inFlow(c, &b.list, "browse-ctrl", searchMinW+ctrlH+8, func() { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
+				})
+			case k == len(rows):
+				foot := ui.Column(c).Padding(40, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
+				foot.Children(func() {
+					switch {
+					case state.err != "":
+						failBlock(c, state.err, func() {
+							if b.tab == 0 {
+								a.loadSources()
+							} else {
+								a.loadExtensions()
+							}
+						}).Disabled(a.extensionBusy())
+					case state.loading:
+						ui.Spinner(c)
+					case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
+						emptyBlock(c, m.BrowseNoSourcesTitle(), m.BrowseNoSourcesBody())
+					case len(rows) == 0 && b.tab == 0:
+						emptyBlock(c, m.BrowseNoMatchingSources(), "")
+					case len(rows) == 0:
+						emptyBlock(c, m.BrowseNoMatchingExtensions(), "")
+					}
+				})
+			case rows[k].group != "":
+				r := rows[k]
+				var right func()
+				if r.all {
+					right = func() {
+						if primarySmall(c, "update-all", m.BrowseUpdateAll()).Disabled(a.extensionLocked()).Clicked() {
+							a.upgradeExtensions()
 						}
-					}).Disabled(a.extensionBusy())
-				case state.loading:
-					ui.Spinner(c)
-				case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
-					emptyBlock(c, m.BrowseNoSourcesTitle(), m.BrowseNoSourcesBody())
-				case len(rows) == 0 && b.tab == 0:
-					emptyBlock(c, m.BrowseNoMatchingSources(), "")
-				case len(rows) == 0:
-					emptyBlock(c, m.BrowseNoMatchingExtensions(), "")
-				}
-			})
-		case rows[k].group != "":
-			r := rows[k]
-			var right func()
-			if r.all {
-				right = func() {
-					if primarySmall(c, "update-all", m.BrowseUpdateAll()).Disabled(a.extensionLocked()).Clicked() {
-						a.upgradeExtensions()
 					}
 				}
+				title := browseGroupTitle(m, r.group)
+				sectionHead(c, title, strconv.Itoa(r.count), right).Label(title).Padding(26, shelfRight, 6, pageLeft+10)
+			default:
+				ui.Column(c).Padding(0, shelfRight, 2, pageLeft).Children(func() {
+					if r := rows[k]; r.src != nil {
+						a.sourceRow(c, m, b, r.src)
+					} else {
+						a.extRow(c, m, r.ext)
+					}
+				})
 			}
-			title := browseGroupTitle(m, r.group)
-			sectionHead(c, title, strconv.Itoa(r.count), right).Label(title).Padding(26, shelfRight, 6, pageLeft+10)
-		default:
-			ui.Column(c).Padding(0, shelfRight, 2, pageLeft).Children(func() {
-				if r := rows[k]; r.src != nil {
-					a.sourceRow(c, m, b, r.src)
-				} else {
-					a.extRow(c, m, r.ext)
-				}
-			})
-		}
-	}).Grow(1)
+		}).Fill()
+		topEdgeScrim(c, "browse-scrim", b.bar.stuck(&b.list))
+	})
 }
 
 func primarySmall(c *ui.Context, key, label string) ui.Element {
@@ -535,18 +539,58 @@ func (a *app) browseBar(c *ui.Context) {
 		a.sourceBar(c, p)
 		return
 	}
-	if b.ctrlY == 0 {
-		return
+	stuck := b.bar.stuck(&b.list)
+	if b.srcLang.open && b.srcLang.fromIsland != stuck {
+		b.srcLang.open = false
 	}
-	stuck := barStuck(&b.list, b.ctrlY)
-	stickyBar(c, stuck, b.ctrlY, barGroupW(searchMinW, ctrlH), func(float32) { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
+	if b.extLang.open && b.extLang.fromIsland != stuck {
+		b.extLang.open = false
+	}
+	floatIsland(c, "browse-island", stuck, func() { a.browseIsland(c, b) })
+}
+
+func (a *app) browseIsland(c *ui.Context, b *browse) {
+	m := locales.In(c.Locale())
+	labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())}
+	items := make([]menuChoice, len(labels))
+	for i, label := range labels {
+		i := i
+		items[i] = menuChoice{
+			label: label,
+			on:    b.tab == i,
+			do: func() {
+				b.tab = i
+				b.query = ""
+				b.bar.scrollTop(&b.list)
+			},
+		}
+	}
+	a.islandChoiceButton(c, "browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
+	placeholder := m.BrowseSearchSources()
+	if b.tab == 1 {
+		placeholder = m.BrowseSearchExtensions()
+	}
+	if barIcon(c, placeholder, iconSearch, 15, b.query != "").Clicked() {
+		b.bar.scrollTop(&b.list)
+		b.search.Focus(c)
+	}
+	if b.tab == 0 {
+		if langPickerIsland(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
+			a.cfg.SourceLangs = b.srcLang.saved()
+			a.saveConfig()
+		}
+	} else if langPickerIsland(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs()) {
+		a.cfg.ExtLangs = b.extLang.saved()
+		a.saveConfig()
+	}
+	islandBackToTop(c, func() { b.bar.scrollTop(&b.list) })
 }
 
 func (a *app) browseTabs(c *ui.Context, b *browse) {
 	m := locales.In(c.Locale())
 	if capsuleTabs(c.Key("tab"), &b.tab, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Shrink(0).Margin(0, 8, 0, 0).Changed() {
 		b.query = ""
-		b.list.ScrollTo(0, ui.Start)
+		b.bar.scrollTop(&b.list)
 	}
 	if b.tab == 0 {
 		if langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
@@ -565,7 +609,7 @@ func (a *app) browseTools(c *ui.Context, b *browse) {
 	if b.tab == 1 {
 		placeholder = m.BrowseSearchExtensions()
 	}
-	searchBox(c, &b.query, placeholder, 180)
+	searchBoxBind(c, &b.query, placeholder, 180, &b.search)
 	if b.tab == 1 && iconPill(c, m.BrowseExtensionRepositories(), iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 		a.section, a.settingsTab = sectionSettings, "sources"
 	}

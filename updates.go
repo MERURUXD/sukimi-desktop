@@ -44,7 +44,7 @@ type updates struct {
 	opening   int
 	list      ui.ListState
 	lines     []feedLine
-	ctrlY     float32
+	bar       pageBar
 
 	// 键为「日期#作品 id」，避免新抓取章节改变首话后折叠状态丢失
 	open map[string]*bool
@@ -496,7 +496,7 @@ func (a *app) updatesView(c *ui.Context) {
 			case i == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
 					pageTitle(c, locales.In(c.Locale()).NavUpdates(), "")
-					u.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
+					u.bar.inFlow(c, &u.list, "updates-ctrl", 0, func() { a.updatesStatus(c, u) }, func() { a.updatesCheck(c) })
 				})
 			case k < 0:
 				a.updatesNote(c, u)
@@ -520,6 +520,7 @@ func (a *app) updatesView(c *ui.Context) {
 				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.date, d.groups[j], now) })
 			}
 		}).Fill()
+		topEdgeScrim(c, "updates-scrim", u.bar.stuck(&u.list))
 	})
 }
 
@@ -542,22 +543,47 @@ func (a *app) loadFailed(c *ui.Context, u *updates) {
 
 func (a *app) updatesBar(c *ui.Context) {
 	u := a.updates
-	if u == nil || u.ctrlY == 0 {
+	if u == nil {
 		return
 	}
-	stuck := barStuck(&u.list, u.ctrlY)
-	stickyBar(c, stuck, u.ctrlY, 0, func(k float32) { a.updatesStatus(c, u, k) }, func() { a.updatesCheck(c) })
+	floatIsland(c, "updates-island", u.bar.stuck(&u.list), func() { a.updatesIsland(c, u) })
 }
 
-// 左端状态行按吸顶进度 k 动态留出内边距，防止文字贴到玻璃胶囊圆角。
-func barStatus(c *ui.Context, k float32) ui.Element {
-	return ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Padding(0, 12*k)
+func (a *app) updatesIsland(c *ui.Context, u *updates) {
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	running := a.job != nil && a.job.running
+	ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+		dot := t.TextMuted
+		if a.live {
+			dot = t.Success
+		}
+		ui.Box(c).Size(6, 6).Radius(3).Background(dot)
+		ui.Text(c, m.NavUpdates()).FontSize(fontBody).FontWeight(600).SingleLine()
+		if running {
+			ui.Text(c, m.UpdatesCheckProgress(a.job.done, a.job.total)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+		}
+	})
+	label, bg, fg := m.UpdatesCheck(), t.Accent, t.AccentText
+	check := ui.ButtonBase(c).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).Shrink(0)
+	switch {
+	case running:
+		label, bg, fg = m.UpdatesChecking(), ui.Transparent, t.TextMuted
+		check.Disabled(true)
+	case check.Hovered():
+		bg = t.AccentHover
+	}
+	check.Label(label).Background(bg).TextColor(fg).Children(func() {
+		ui.Icon(c, iconRefresh).Size(15, 15)
+		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
+	}).OnClick(a.checkUpdates)
+	islandBackToTop(c, func() { u.bar.scrollTop(&u.list) })
 }
 
-func (a *app) updatesStatus(c *ui.Context, u *updates, k float32) {
+func (a *app) updatesStatus(c *ui.Context, u *updates) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
-	barStatus(c, k).Children(func() {
+	ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
 		if running {
 			ui.Text(c, locales.In(c.Locale()).UpdatesCheckProgress(a.job.done, a.job.total)).
 				FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()

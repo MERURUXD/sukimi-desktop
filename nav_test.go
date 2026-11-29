@@ -2,7 +2,6 @@ package main
 
 import (
 	"image"
-	"image/color"
 	"testing"
 	"time"
 
@@ -113,7 +112,7 @@ func TestLibraryIslandStaysCompactOnWideWindow(t *testing.T) {
 	if !ok || search.Y > dragH {
 		t.Fatalf("吸住后搜索按钮不在顶栏浮岛里：%+v", search)
 	}
-	top, ok := h.tt.Find(zh.LibraryBackToTop())
+	top, ok := h.tt.Find(zh.CommonBackToTop())
 	if !ok || top.Y > dragH || top.X+top.W >= 700 {
 		t.Fatalf("吸住后回到顶部按钮在 %+v，应留在左上紧凑浮岛内", top)
 	}
@@ -133,7 +132,7 @@ func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
 	if h.a.shelfStuck() {
 		t.Fatal("停在页首时不应吸顶")
 	}
-	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
+	if _, ok := h.tt.Find(zh.CommonBackToTop()); ok {
 		t.Fatal("停在页首时不应露出回到顶部按钮")
 	}
 	h.tt.Wheel(700, 400, 0, 500)
@@ -144,12 +143,12 @@ func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
 		t.Fatal("滚动后未能进入吸顶态")
 	}
 	h.tt.Advance(32 * time.Millisecond)
-	mid, ok := h.tt.Find(zh.LibraryBackToTop())
+	mid, ok := h.tt.Find(zh.CommonBackToTop())
 	if !ok {
 		t.Fatal("吸顶进场中途找不到回到顶部按钮")
 	}
 	h.tt.Advance(time.Second)
-	settled, ok := h.tt.Find(zh.LibraryBackToTop())
+	settled, ok := h.tt.Find(zh.CommonBackToTop())
 	if !ok {
 		t.Fatal("吸顶停稳后找不到回到顶部按钮")
 	}
@@ -159,12 +158,12 @@ func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
 	if settled.Y < edge || settled.Y+settled.H > dragH {
 		t.Errorf("停稳后浮岛在 y=%v..%v，应在顶栏带 %d..%d 内", settled.Y, settled.Y+settled.H, edge, dragH)
 	}
-	h.click(zh.LibraryBackToTop())
+	h.click(zh.CommonBackToTop())
 	h.tt.Advance(time.Second)
 	if h.a.shelfStuck() {
 		t.Fatal("点击回到顶部后仍在吸顶态")
 	}
-	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
+	if _, ok := h.tt.Find(zh.CommonBackToTop()); ok {
 		t.Fatal("回到顶部收起后浮岛仍残留")
 	}
 }
@@ -182,7 +181,7 @@ func TestLibraryIslandMidFlightInterrupt(t *testing.T) {
 		h.tt.Advance(16 * time.Millisecond)
 	}
 	h.tt.Advance(48 * time.Millisecond)
-	if _, ok := h.tt.Find(zh.LibraryBackToTop()); !ok {
+	if _, ok := h.tt.Find(zh.CommonBackToTop()); !ok {
 		t.Fatal("进场中途找不到浮岛")
 	}
 	h.a.shelfScrollTop()
@@ -190,7 +189,7 @@ func TestLibraryIslandMidFlightInterrupt(t *testing.T) {
 	if h.a.shelfStuck() {
 		t.Fatal("打断回顶后仍在吸顶态")
 	}
-	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
+	if _, ok := h.tt.Find(zh.CommonBackToTop()); ok {
 		t.Fatal("打断回顶后浮岛仍残留")
 	}
 	h.click(zh.LibrarySort())
@@ -226,117 +225,104 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 	}
 }
 
-func TestStickyBarFollowsScroll(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Mangas = 20
-	h.fake.Chapters = 4
-	h.tt.SetSize(1280, 500)
-	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.click(zh.NavUpdates())
-	h.until("更新页", func() bool { return h.a.updates != nil && len(h.a.updates.lines) > 0 && h.a.updates.ctrlY > 0 })
-	stuck := func() bool { return barStuck(&h.a.updates.list, h.a.updates.ctrlY) }
-	right := func() float32 {
-		r, ok := h.tt.Find(zh.UpdatesCheck())
-		if !ok {
-			t.Fatal("没有检查更新")
-		}
-		return r.X + r.W
-	}
-	rest := right()
-	h.tt.Wheel(700, 300, 0, 16)
-	h.tt.Advance(time.Second)
-	if stuck() || right() != rest {
-		t.Fatalf("减少动画时没吸住就动了：%v → %v", rest, right())
-	}
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	h.tt.Advance(time.Second)
-	mid := right()
-	if !(mid < rest && mid > 1280-capsRoom) {
-		t.Errorf("让到一半时右缘在 %v，应在停着的 %v 和窗口按钮左边 %v 之间", mid, rest, 1280-capsRoom)
-	}
-	// 滚到控件行正好进窗口按钮那一带的中间，距离按当前位置算，不随标题字体的行高变
-	h.tt.Wheel(700, 300, 0, h.a.updates.ctrlY-shelfPad-edge-barH/2)
-	h.tt.Advance(time.Second)
-	if d := h.a.updates.ctrlY - shelfPad - edge; d > barH || stuck() {
-		t.Fatalf("没滚到窗口按钮那一带的边上：d=%v", d)
-	}
-	if at := right(); at > 1280-capsRoom {
-		t.Errorf("控件行进窗口按钮那一带时右缘在 %v，压着窗口按钮（左边 %v）", at, 1280-capsRoom)
-	}
-}
-
-// 吸顶条的玻璃没吸住时完全透明、吸住后整块画上；用实底材质才能精确比对。
-func TestStickyBarGlassFadesWithStick(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	useGlassStyle(t, glassSolid) // 建应用时会按配置重设材质
-	h.fake.Mangas = 20
-	h.fake.Chapters = 4
-	h.tt.SetSize(1280, 500)
-	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.click(zh.NavUpdates())
-	h.until("更新页", func() bool { return h.a.updates != nil && len(h.a.updates.lines) > 0 && h.a.updates.ctrlY > 0 })
-	stuck := func() bool { return barStuck(&h.a.updates.list, h.a.updates.ctrlY) }
-	// 左侧组上沿内边距里，避开圆头和文字
-	inGroup := func() color.RGBA {
-		r, ok := h.tt.Find(zh.UpdatesCheck())
-		if !ok {
-			t.Fatal("没有检查更新")
-		}
-		img := h.tt.Image()
-		k := img.Bounds().Dx() / 1280
-		return img.RGBAAt(int(pageLeft+10)*k, int(r.Y+r.H/2-barH/2+2)*k)
-	}
-	page, surface := lightTheme.Background, homeCardColor(lightTheme)
-	if got := inGroup(); got != (color.RGBA{page.R, page.G, page.B, 255}) {
-		t.Errorf("没吸住时控件行底下是 %v，应透出页面底色 %v", got, page)
-	}
-	h.tt.Wheel(700, 300, 0, 400)
-	h.tt.Advance(time.Second)
-	h.until("吸顶", stuck)
-	if got := inGroup(); got != (color.RGBA{surface.R, surface.G, surface.B, 255}) {
-		t.Errorf("吸住后控件行底下是 %v，应是整块实底 %v", got, surface)
-	}
-}
-
-func TestStickyBarRestsClear(t *testing.T) {
+func TestPageIslandsRestClear(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 20
 	h.tt.SetSize(1280, 800)
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	h.tt.Advance(time.Second)
-	if h.a.shelfStuck() {
-		t.Fatal("书库停在页首时不应吸顶")
-	}
-	if _, ok := h.tt.Find(zh.LibraryBackToTop()); ok {
-		t.Fatal("书库停在页首时不应露出回到顶部按钮")
-	}
-	check := func(page string, y float32) {
+	clear := func(page string, stuck bool) {
 		t.Helper()
 		h.tt.Advance(time.Second)
-		if d := y - shelfPad - edge; d <= stickySlideFrom {
-			t.Errorf("%s 停在页首时控件行离吸住 %v，应大于 %v", page, d, stickySlideFrom)
+		if stuck {
+			t.Errorf("%s 停在页首时不应吸顶", page)
+		}
+		if _, ok := h.tt.Find(zh.CommonBackToTop()); ok {
+			t.Errorf("%s 停在页首时不应露出回到顶部按钮", page)
 		}
 	}
+	clear("书库", h.a.shelfStuck())
 	h.click(zh.NavUpdates())
-	h.tt.Advance(time.Second)
-	check("更新", h.a.updates.ctrlY)
+	h.until("更新页", func() bool { return h.a.updates != nil })
+	clear("更新", h.a.updates.bar.stuck(&h.a.updates.list))
 	h.click(zh.NavHistory())
-	h.tt.Advance(time.Second)
-	check("历史", h.a.history.ctrlY)
+	h.until("历史页", func() bool { return h.a.history != nil })
+	clear("历史", h.a.history.bar.stuck(&h.a.history.list))
 	h.click(zh.NavBrowse())
 	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
-	h.tt.Advance(time.Second)
-	check("浏览", h.a.browse.ctrlY)
+	clear("浏览", h.a.browse.bar.stuck(&h.a.browse.list))
 	h.click(zh.BrowseOpenSource("青空漫画"))
-	h.tt.Advance(time.Second)
-	check("图源", h.a.browse.open.ctrlY)
+	h.until("图源页", func() bool { return h.a.browse.open != nil })
+	clear("图源", h.a.browse.open.bar.stuck(&h.a.browse.open.list))
+	h.click(zh.NavDownloads())
+	h.until("下载页", func() bool { return h.a.downloads != nil })
+	clear("下载", h.a.downloads.bar.stuck(&h.a.downloads.list))
 	h.typeInto(zh.NavSearchAll(), "作品")
 	h.tt.Key(0, ui.KeyEnter)
+	h.until("搜索页", func() bool { return h.a.search != nil })
+	clear("搜索", h.a.search.bar.stuck(&h.a.search.list))
+}
+
+func TestOtherPagesFloatIsland(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 12, 4, 3
+	h.fake.Now = h.tt.Now()
+	h.tt.SetSize(1280, 420)
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
+
+	// 历史页：滚出后浮岛出现，搜索按钮回顶并聚焦，再滚出后切范围
+	h.click(zh.NavHistory())
+	h.until("历史列表", func() bool { return h.a.history != nil && !h.a.history.loading && len(h.a.history.lines) > 0 })
+	h.tt.Wheel(700, 260, 0, 400)
 	h.tt.Advance(time.Second)
-	check("搜索", h.a.search.ctrlY)
+	h.until("历史吸顶", func() bool { return h.a.history.bar.stuck(&h.a.history.list) })
+	if top, ok := h.tt.Find(zh.CommonBackToTop()); !ok || top.Y > dragH || top.X+top.W >= 700 {
+		t.Fatalf("历史页浮岛位置异常：%+v", top)
+	}
+	h.click(zh.HistorySearch())
+	h.tt.Type("作品 1")
+	h.tt.Advance(time.Second)
+	if h.a.history.query != "作品 1" || h.a.history.bar.stuck(&h.a.history.list) {
+		t.Fatalf("历史浮岛点搜索后 query=%q stuck=%v", h.a.history.query, h.a.history.bar.stuck(&h.a.history.list))
+	}
+	h.a.history.query = ""
+	h.tt.Advance(time.Second)
+	h.tt.Wheel(700, 260, 0, 400)
+	h.tt.Advance(time.Second)
+	h.until("历史再吸顶", func() bool { return h.a.history.bar.stuck(&h.a.history.list) })
+	h.click(zh.HistoryRange())
+	h.until("范围菜单", func() bool { return h.tt.HasText(zh.HistoryUnfinished()) })
+	h.click(zh.HistoryUnfinished())
+	h.tt.Advance(time.Second)
+	if h.a.history.seg != 1 || h.a.history.bar.stuck(&h.a.history.list) {
+		t.Fatalf("历史浮岛切范围后 seg=%d stuck=%v", h.a.history.seg, h.a.history.bar.stuck(&h.a.history.list))
+	}
+
+	// 浏览与图源页：滚出后从浮岛打开筛选并回顶
+	h.click(zh.NavBrowse())
+	h.until("图源", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	h.tt.Wheel(700, 260, 0, 400)
+	h.tt.Advance(time.Second)
+	h.until("浏览吸顶", func() bool { return h.a.browse.bar.stuck(&h.a.browse.list) })
+	h.click(zh.CommonBackToTop())
+	h.tt.Advance(time.Second)
+	if h.a.browse.bar.stuck(&h.a.browse.list) {
+		t.Fatal("浏览页点回到顶部后仍在吸顶")
+	}
+	h.click(zh.BrowseOpenSource("青空漫画"))
+	h.until("图源作品", func() bool { return h.a.browse.open != nil && len(h.a.browse.open.items) > 0 })
+	p := h.a.browse.open
+	h.tt.Wheel(700, 260, 0, 500)
+	h.tt.Advance(time.Second)
+	h.until("图源吸顶", func() bool { return p.bar.stuck(&p.list) })
+	h.click(zh.BrowseFilter())
+	h.until("图源筛选", func() bool { return h.tt.HasText(zh.BrowseFilterShowResults()) })
+	h.click(zh.BrowseFilterShowResults())
+	h.tt.Advance(time.Second)
+	if p.bar.stuck(&p.list) || !p.filterMotion.closed() {
+		t.Fatalf("图源浮岛应用筛选后 stuck=%v closed=%v", p.bar.stuck(&p.list), p.filterMotion.closed())
+	}
 }
 
 func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {

@@ -23,6 +23,7 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 		b.Children(func() { countDot(c, strconv.Itoa(n)) })
 	}
 	if b.Clicked() {
+		p.filterFromIsland = false
 		if p.filters.editing {
 			p.cancelSourceFilters()
 		} else {
@@ -30,6 +31,9 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 			a.openSourceFilters(p)
 			a.menu = nil
 		}
+	}
+	if p.filterFromIsland {
+		return
 	}
 	src := popSource{
 		glass: true,
@@ -45,6 +49,64 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	}
 	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, sheetR, func(panel ui.Element) {
 		panel.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(380).MaxHeight(560).Label(m.BrowseFilterPanel(p.src.name))
+	}, func() { a.sourceFilterPanel(c, p) })
+}
+
+func (a *app) islandSourceFilterButton(c *ui.Context, p *sourcePage) {
+	t, m := c.Theme(), locales.In(c.Locale())
+	n := countSourceFilterChanges(p.filters.applied)
+	label := m.BrowseFilter()
+	if n > 0 {
+		label = m.BrowseFilterWithCount(n)
+	}
+	b := ui.ButtonBase(c.Key("island-srcfilter")).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
+	if !p.filterFromIsland || p.filterMotion.closed() {
+		b.Tooltip(label)
+	}
+	on := n > 0 || (p.filterFromIsland && p.filters.editing)
+	switch {
+	case on:
+		b.Background(navSelected(t))
+	case b.Hovered():
+		b.Background(rowHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconFilter).Size(15, 15)
+		if n > 0 {
+			countDot(c, strconv.Itoa(n))
+		}
+	})
+	if b.Clicked() {
+		p.filterFromIsland = true
+		if p.filters.editing {
+			p.cancelSourceFilters()
+		} else {
+			p.filterInputs = nil
+			a.openSourceFilters(p)
+			a.menu = nil
+		}
+	}
+	if !p.filterFromIsland {
+		return
+	}
+	tint := ui.Transparent
+	switch {
+	case on:
+		tint = navSelected(t)
+	case b.Hovered():
+		tint = rowHover
+	}
+	src := popSource{
+		tint: tint,
+		glyph: func() {
+			ui.Icon(c, iconFilter).Size(15, 15)
+			if n > 0 {
+				countDot(c, strconv.Itoa(n))
+			}
+		},
+	}
+	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, sheetR, func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(560).Label(m.BrowseFilterPanel(p.src.name))
 	}, func() { a.sourceFilterPanel(c, p) })
 }
 
@@ -114,6 +176,10 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		if apply.Clicked() {
 			if err := a.applySourceFilters(p); err != nil {
 				a.fail(browseErrorText(m, err))
+			} else if p.filterFromIsland {
+				p.filterFromIsland = false
+				p.filterMotion = popMotion{}
+				p.bar.scrollTop(&p.list)
 			}
 		}
 	})

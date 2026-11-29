@@ -662,7 +662,6 @@ const (
 	tileGapY   = 32
 	shelfTop   = 34
 	shelfRight = 32
-	shelfPad   = barPad
 )
 
 func tileCols(w float32) int {
@@ -789,11 +788,6 @@ func (a *app) shelfScrollTop() {
 func (a *app) shelfStuck() bool {
 	first, _ := a.shelfList.Visible()
 	return first > 0 || (a.shelfCtrlSeen && a.shelfCtrlY <= edge)
-}
-
-func barStuck(list *ui.ListState, y float32) bool {
-	first, _ := list.Visible()
-	return first > 0 || y-shelfPad <= edge
 }
 
 func (a *app) shelfScrollTo(i int, align ui.Align) {
@@ -1013,6 +1007,91 @@ func floatIsland(c *ui.Context, key string, show bool, body func()) {
 	})
 }
 
+// pageBar 管理页首工具栏的滚动测量、淡出隐退与轻量吸顶判定。
+type pageBar struct {
+	ctrlY float32
+	seen  bool
+}
+
+func (b *pageBar) stuck(list *ui.ListState) bool {
+	first, _ := list.Visible()
+	return first > 0 || (b.seen && b.ctrlY <= edge)
+}
+
+func (b *pageBar) scrollTop(list *ui.ListState) {
+	list.ScrollTo(0, ui.Start)
+	b.ctrlY = 0
+	b.seen = false
+}
+
+func (b *pageBar) inFlow(c *ui.Context, list *ui.ListState, key string, rightMin float32, left, right func()) {
+	ctrl := ui.Row(c.Key(key)).Height(ctrlH).Gap(stickyGap).AlignItems(ui.Center)
+	if r := ctrl.Bounds(); r.H > 0 {
+		b.ctrlY = r.Y
+		b.seen = true
+	}
+	if b.stuck(list) {
+		ctrl.Opacity(0).IgnoreInput(true)
+		return
+	}
+	if b.seen && !c.Preferences().ReduceMotion {
+		if fade := clamp01((b.ctrlY - edge) / 26); fade < 1 {
+			ctrl.Opacity(fade)
+		}
+	}
+	ctrl.Children(func() {
+		ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).ClipInset(-barH, 0, -barH, 0, 0).Children(left)
+		ui.Box(c).Grow(1)
+		r := ui.Row(c.Key("right")).Gap(8).AlignItems(ui.Center).ClipInset(-barH, -1, -barH, -1, 0)
+		if rightMin > 0 {
+			r.MinWidth(rightMin).Shrink(1000)
+		} else {
+			r.Shrink(0)
+		}
+		r.Children(right)
+	})
+}
+
+func (a *app) islandChoiceButton(c *ui.Context, key, label, current string, items []menuChoice) {
+	t := c.Theme()
+	cm := a.menus[key]
+	menuOpen := cm != nil && cm.open
+	btn := ui.ButtonBase(c.Key(key)).Label(label).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).
+		Radius(barBtn / 2).AlignItems(ui.Center)
+	switch {
+	case menuOpen:
+		btn.Background(navSelected(t))
+	case btn.Hovered():
+		btn.Background(rowHover)
+	}
+	if cm == nil {
+		btn.Tooltip(label)
+	}
+	face := func() {
+		ui.Text(c, current).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Icon(c, iconChevronDown).Size(14, 14).TextColor(t.TextMuted)
+	}
+	btn.Children(face)
+	tint := ui.Transparent
+	switch {
+	case menuOpen:
+		tint = navSelected(t)
+	case btn.Hovered():
+		tint = rowHover
+	}
+	glyph := func() {
+		ui.Row(c).Width(btn.Bounds().W).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
+	}
+	a.choiceMenu(c, key, btn, ui.AnchorTopStart, label, popSource{tint: tint, glyph: glyph}, items)
+}
+
+func islandBackToTop(c *ui.Context, onTop func()) {
+	barDivider(c)
+	if barIcon(c, locales.In(c.Locale()).CommonBackToTop(), iconArrowUp, 15, false).Clicked() {
+		onTop()
+	}
+}
+
 func (a *app) libraryBar(c *ui.Context) {
 	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
 		return
@@ -1029,25 +1108,6 @@ func (a *app) libraryIsland(c *ui.Context) {
 	m := locales.In(c.Locale())
 	if tabs := a.cache.tabs; len(tabs) > 1 {
 		i := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == a.shelf.category }))
-		cur := tabs[i]
-		cm := a.menus["shelf-cat"]
-		menuOpen := cm != nil && cm.open
-		catBtn := ui.ButtonBase(c.Key("island-cat")).Label(m.LibraryCategories()).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).
-			Radius(barBtn / 2).AlignItems(ui.Center)
-		switch {
-		case menuOpen:
-			catBtn.Background(navSelected(t))
-		case catBtn.Hovered():
-			catBtn.Background(rowHover)
-		}
-		if cm == nil {
-			catBtn.Tooltip(m.LibraryCategories())
-		}
-		face := func() {
-			ui.Text(c, cur.label(m)).FontSize(fontBody).FontWeight(600).SingleLine()
-			ui.Icon(c, iconChevronDown).Size(14, 14).TextColor(t.TextMuted)
-		}
-		catBtn.Children(face)
 		items := make([]menuChoice, len(tabs))
 		for k, tb := range tabs {
 			tb := tb
@@ -1066,17 +1126,7 @@ func (a *app) libraryIsland(c *ui.Context) {
 				},
 			}
 		}
-		tint := ui.Transparent
-		switch {
-		case menuOpen:
-			tint = navSelected(t)
-		case catBtn.Hovered():
-			tint = rowHover
-		}
-		glyph := func() {
-			ui.Row(c).Width(catBtn.Bounds().W).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
-		}
-		a.choiceMenu(c, "shelf-cat", catBtn, ui.AnchorTopStart, m.LibraryCategories(), popSource{tint: tint, glyph: glyph}, items)
+		a.islandChoiceButton(c, "shelf-cat", m.LibraryCategories(), tabs[i].label(m), items)
 	} else {
 		count := m.LibraryResultCount(len(a.visible))
 		if a.shelf.query != "" {
@@ -1092,80 +1142,10 @@ func (a *app) libraryIsland(c *ui.Context) {
 		a.shelfSearch.Focus(c)
 	}
 	a.islandFilterButton(c)
-	barDivider(c)
-	if barIcon(c, m.LibraryBackToTop(), iconArrowUp, 15, false).Clicked() {
-		a.shelfScrollTop()
-	}
-}
-
-// 吸顶前后保持同一棵元素树（只改材质和位置），避免在玻璃条内输入或筛选回顶时丢失焦点。
-// 盖在拖动条上方才能响应点击，因此胶囊自身带 DragWindow，中间空隙 PassThrough 给底层拖动条。
-// rightMin 为右侧组最小宽度（0 表示不收缩）。
-func stickyBar(c *ui.Context, stuck bool, y, rightMin float32, left func(k float32), right func()) {
-	bar := ui.Row(c).Absolute().Left(pageLeft - shelfPad).Height(barH).Gap(stickyGap).PassThrough()
-	slide, k := stickyProgress(c, stuck, y)
-	bar.Right(lerp(shelfRight-shelfPad, capsRoom, slide))
-	if stuck {
-		bar.Top(edge)
-	} else {
-		bar.Top(y - shelfPad)
-	}
-	group := func(key string, kids func()) ui.Element {
-		// 没吸住时也保留 1px 透明边并少 1px 内边距，防止吸顶瞬间控件跳动
-		g := ui.Row(c.Key(key)).Height(barH).Padding(shelfPad-1).Gap(8).AlignItems(ui.Center).
-			Radius(capsR).Border(1, ui.Transparent)
-		if stuck {
-			g.DragWindow()
-		}
-		return g.Children(func() {
-			// 玻璃单独做一层垫底淡入，不连带内部控件；没吸住时也建出来（透明度 0 不画），元素树才不变
-			navGlass(ui.Box(c).Absolute().Top(-1).Left(-1).Right(-1).Bottom(-1).Radius(capsR).ZIndex(-1).PassThrough()).Opacity(k)
-			kids()
-		})
-	}
-	// 只裁左右以保留上下悬停膨胀空间；左右各外放 1 DIP，留住玻璃画在盒子外的暗线
-	clipSides := func(e ui.Element) ui.Element { return e.ClipInset(-barH, -1, -barH, -1, 0) }
-	bar.Children(func() {
-		// 窗口窄时优先让右侧收缩到底，再裁剪左侧；MinWidth 让组能比内容窄
-		clipSides(group("left", func() { left(k) }).Shrink(1).MinWidth(0))
-		ui.Box(c).Grow(1).PassThrough()
-		if r := group("right", right); rightMin > 0 {
-			clipSides(r.Shrink(1000).MinWidth(rightMin))
-		} else {
-			r.Shrink(0)
-		}
-	})
-}
-
-// 吸顶过渡按距吸顶位置距离 d 分两段；各页控件行静止在页首时 d 为 72（TestStickyBarRestsClear 守卫），两段均须在其内以免静止时残留。
-const (
-	stickySlideFrom = 68
-	stickySlideTo   = barH
-	stickyGlassFrom = 40
-)
-
-// y 为控件占位行上一帧在窗口中的 Y 坐标。
-func stickyProgress(c *ui.Context, stuck bool, y float32) (slide, glass float32) {
-	if stuck {
-		return 1, 1
-	}
-	if c.Preferences().ReduceMotion {
-		return 0, 0
-	}
-	smooth := func(k float32) float32 { k = clamp01(k); return k * k * (3 - 2*k) }
-	d := y - shelfPad - edge
-	return smooth((stickySlideFrom - d) / (stickySlideFrom - stickySlideTo)), smooth(1 - d/stickyGlassFrom)
+	islandBackToTop(c, a.shelfScrollTop)
 }
 
 const stickyGap = 8
-
-func barGroupW(widths ...float32) float32 {
-	w := float32(2*shelfPad + 8*(len(widths)-1))
-	for _, x := range widths {
-		w += x
-	}
-	return w
-}
 
 // 窄窗口收缩顺序：先搜索框缩至 searchMinW，再排序按钮缩至仅图标（sortMinW），最后才裁剪左侧作品数。
 const (

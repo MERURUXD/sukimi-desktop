@@ -1909,6 +1909,16 @@ func (msgs Messages) CommonAll() string {
 	return Catalog.Format(msgs.locale, "commonAll", nil)
 }
 
+// CommonBackToTop says "回到顶部"
+// in the language the app shows.
+func CommonBackToTop() string { return In(i18n.Locale()).CommonBackToTop() }
+
+// CommonBackToTop says "回到顶部"
+// in the language of msgs.
+func (msgs Messages) CommonBackToTop() string {
+	return Catalog.Format(msgs.locale, "commonBackToTop", nil)
+}
+
 // CommonCancel says "取消"
 // in the language the app shows.
 func CommonCancel() string { return In(i18n.Locale()).CommonCancel() }
@@ -6685,16 +6695,6 @@ func LibraryAlreadyInCategories(count int) string {
 // in the language of msgs.
 func (msgs Messages) LibraryAlreadyInCategories(count int) string {
 	return Catalog.Format(msgs.locale, "libraryAlreadyInCategories", map[string]any{"count": count})
-}
-
-// LibraryBackToTop says "回到顶部"
-// in the language the app shows.
-func LibraryBackToTop() string { return In(i18n.Locale()).LibraryBackToTop() }
-
-// LibraryBackToTop says "回到顶部"
-// in the language of msgs.
-func (msgs Messages) LibraryBackToTop() string {
-	return Catalog.Format(msgs.locale, "libraryBackToTop", nil)
 }
 
 // LibraryBlurNSFWCovers says "列表里模糊 NSFW 封面"

@@ -320,8 +320,7 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 	}
 	h.tt = newTester(func(c *ui.Context) {
 		h.a.browseView(c)
-		h.a.browseTabs(c, h.a.browse)
-		h.a.browseTools(c, h.a.browse)
+		h.a.browseBar(c)
 	})
 	h.tt.SetLocale("en")
 	h.tt.Frame()

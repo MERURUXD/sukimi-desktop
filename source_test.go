@@ -325,8 +325,7 @@ func TestSourcePageEnglishChrome(t *testing.T) {
 	h.a.browse = &browse{open: p}
 	h.tt = newTester(func(c *ui.Context) {
 		h.a.sourceView(c, p)
-		h.a.sourceTabs(c, p)
-		h.a.sourceTools(c, p)
+		h.a.sourceBar(c, p)
 	})
 	h.tt.SetLocale("en")
 	h.tt.Frame()

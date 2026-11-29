@@ -45,7 +45,7 @@ type search struct {
 	order   []*searchHit
 	lang    langFilter
 	list    ui.ListState
-	ctrlY   float32
+	bar     pageBar
 	cols    int
 }
 
@@ -217,30 +217,33 @@ func (a *app) searchView(c *ui.Context) {
 	lib := a.libraryHits(s.q, s.perRow())
 	groups, _, none := s.shown()
 	n := 1 + 1 + len(groups) + 1
-	ui.List(c, &s.list, n, func(i int) {
-		switch {
-		case i == 0:
-			ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-				ui.Text(c, m.BrowseSearchTitle(s.q)).FontSize(fontPage).Bold().SingleLine()
-				s.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
-			})
-		case i == 1:
-			if len(lib) > 0 {
-				a.searchGroup(c, s, nil, lib)
-			}
-		case i == n-1:
-			ui.Column(c).Padding(36, shelfRight, 64, pageLeft).Children(func() {
-				switch {
-				case len(none) > 0:
-					ui.Text(c, m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
-				case a.sourcesFailed(s):
-					failBlock(c, a.browse.srcState.err, a.loadSources).Margin(12, 0, 0, 0)
+	ui.Box(c).Grow(1).Children(func() {
+		ui.List(c, &s.list, n, func(i int) {
+			switch {
+			case i == 0:
+				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
+					ui.Text(c, m.BrowseSearchTitle(s.q)).FontSize(fontPage).Bold().SingleLine()
+					s.bar.inFlow(c, &s.list, "search-ctrl", 0, func() { a.searchStatus(c, s) }, func() { a.searchLang(c, s, false) })
+				})
+			case i == 1:
+				if len(lib) > 0 {
+					a.searchGroup(c, s, nil, lib)
 				}
-			})
-		default:
-			a.searchGroup(c, s, groups[i-2], nil)
-		}
-	}).Grow(1)
+			case i == n-1:
+				ui.Column(c).Padding(36, shelfRight, 64, pageLeft).Children(func() {
+					switch {
+					case len(none) > 0:
+						ui.Text(c, m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+					case a.sourcesFailed(s):
+						failBlock(c, a.browse.srcState.err, a.loadSources).Margin(12, 0, 0, 0)
+					}
+				})
+			default:
+				a.searchGroup(c, s, groups[i-2], nil)
+			}
+		}).Fill()
+		topEdgeScrim(c, "search-scrim", s.bar.stuck(&s.list))
+	})
 }
 
 func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) {
@@ -326,31 +329,55 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 	})
 }
 
-func (a *app) searchBar(c *ui.Context) {
-	s := a.search
-	if s == nil || s.ctrlY == 0 {
+func (a *app) searchStatus(c *ui.Context, s *search) {
+	t, m := c.Theme(), locales.In(c.Locale())
+	groups, waiting, none := s.shown()
+	total := len(groups) + len(none)
+	ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
+		text := m.BrowseSearchComplete(total)
+		if a.sourcesFailed(s) {
+			text = m.BrowseSearchSourcesFailed()
+		} else if waiting > 0 || s.pending {
+			ui.Spinner(c).Size(13, 13)
+			text = m.BrowseSearchProgress(total, waiting)
+		}
+		ui.Text(c, text).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+	})
+}
+
+func (a *app) searchLang(c *ui.Context, s *search, island bool) {
+	var langs []langCount
+	if b := a.browse; b != nil {
+		langs = b.sourceLangs()
+	}
+	if island {
+		langPickerIsland(c, &s.lang, nil, langs)
 		return
 	}
-	stuck := barStuck(&s.list, s.ctrlY)
-	stickyBar(c, stuck, s.ctrlY, 0, func(k float32) {
-		t, m := c.Theme(), locales.In(c.Locale())
-		groups, waiting, none := s.shown()
-		total := len(groups) + len(none)
-		barStatus(c, k).Children(func() {
-			text := m.BrowseSearchComplete(total)
-			if a.sourcesFailed(s) {
-				text = m.BrowseSearchSourcesFailed()
-			} else if waiting > 0 || s.pending {
-				ui.Spinner(c).Size(13, 13)
-				text = m.BrowseSearchProgress(total, waiting)
-			}
-			ui.Text(c, text).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
-		})
-	}, func() {
-		var langs []langCount
-		if b := a.browse; b != nil {
-			langs = b.sourceLangs()
+	langPicker(c, &s.lang, nil, langs)
+}
+
+func (a *app) searchBar(c *ui.Context) {
+	s := a.search
+	if s == nil {
+		return
+	}
+	stuck := s.bar.stuck(&s.list)
+	if s.lang.open && s.lang.fromIsland != stuck {
+		s.lang.open = false
+	}
+	floatIsland(c, "search-island", stuck, func() { a.searchIsland(c, s) })
+}
+
+func (a *app) searchIsland(c *ui.Context, s *search) {
+	m := locales.In(c.Locale())
+	_, waiting, _ := s.shown()
+	ui.Row(c).Height(barBtn).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, m.BrowseSearchTitle(s.q)).FontSize(fontBody).FontWeight(600).SingleLine().MaxWidth(220)
+		if waiting > 0 || s.pending {
+			ui.Spinner(c).Size(13, 13)
 		}
-		langPicker(c, &s.lang, nil, langs)
 	})
+	a.searchLang(c, s, true)
+	islandBackToTop(c, func() { s.bar.scrollTop(&s.list) })
 }

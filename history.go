@@ -37,7 +37,8 @@ type history struct {
 	query   string
 	list    ui.ListState
 	lines   []feedLine
-	ctrlY   float32
+	bar     pageBar
+	search  ui.Handle
 	opening int
 	hiding  bool
 	stale   bool
@@ -256,7 +257,13 @@ func (a *app) historyView(c *ui.Context) {
 			case i == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
 					pageTitle(c, locales.In(c.Locale()).NavHistory(), "")
-					h.ctrlY = ui.Box(c).Height(barH - 2*shelfPad).Bounds().Y
+					h.bar.inFlow(c, &h.list, "history-ctrl", searchMinW, func() {
+						if capsuleTabs(c.Key("range"), &h.seg, locales.In(c.Locale()).CommonAll(), locales.In(c.Locale()).HistoryUnfinished()).Label(locales.In(c.Locale()).HistoryRange()).Shrink(0).Changed() {
+							h.bar.scrollTop(&h.list)
+						}
+					}, func() {
+						searchBoxBind(c, &h.query, locales.In(c.Locale()).HistorySearch(), 220, &h.search)
+					})
 				})
 			case k == len(h.lines):
 				a.historyFoot(c, h, b)
@@ -270,6 +277,7 @@ func (a *app) historyView(c *ui.Context) {
 				feedRow(c, ln, cols, func(j int) { a.historyRowView(c, h, g.date, g.entries[j], now) })
 			}
 		}).Fill()
+		topEdgeScrim(c, "history-scrim", h.bar.stuck(&h.list))
 	})
 }
 
@@ -361,24 +369,49 @@ func (a *app) readFromHistory(h *history, r *read) {
 
 func (a *app) historyBar(c *ui.Context) {
 	h := a.history
-	if h == nil || h.ctrlY == 0 {
+	if h == nil {
 		return
 	}
-	stuck := barStuck(&h.list, h.ctrlY)
-	stickyBar(c, stuck, h.ctrlY, barGroupW(searchMinW), func(float32) {
-		if capsuleTabs(c.Key("range"), &h.seg, locales.In(c.Locale()).CommonAll(), locales.In(c.Locale()).HistoryUnfinished()).Label(locales.In(c.Locale()).HistoryRange()).Shrink(0).Changed() {
-			h.list.ScrollTo(0, ui.Start)
+	floatIsland(c, "history-island", h.bar.stuck(&h.list), func() { a.historyIsland(c, h) })
+}
+
+func (a *app) historyIsland(c *ui.Context, h *history) {
+	m := locales.In(c.Locale())
+	labels := []string{m.CommonAll(), m.HistoryUnfinished()}
+	items := make([]menuChoice, len(labels))
+	for i, label := range labels {
+		i := i
+		items[i] = menuChoice{
+			label: label,
+			on:    h.seg == i,
+			do: func() {
+				h.seg = i
+				h.bar.scrollTop(&h.list)
+			},
 		}
-	}, func() { searchBox(c, &h.query, locales.In(c.Locale()).HistorySearch(), 220) })
+	}
+	a.islandChoiceButton(c, "history-range", m.HistoryRange(), labels[min(max(h.seg, 0), len(labels)-1)], items)
+	if barIcon(c, m.HistorySearch(), iconSearch, 15, h.query != "").Clicked() {
+		h.bar.scrollTop(&h.list)
+		h.search.Focus(c)
+	}
+	islandBackToTop(c, func() { h.bar.scrollTop(&h.list) })
 }
 
 func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
+	searchBoxBind(c, query, placeholder, w, nil)
+}
+
+func searchBoxBind(c *ui.Context, query *string, placeholder string, w float32, handle *ui.Handle) {
 	t := c.Theme()
 	ui.Row(c.Key(query)).Width(w).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
 		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
 		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
 		in := ui.TextInput(c.Key("q"), query).Label(placeholder).Placeholder(placeholder).
 			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
+		if handle != nil {
+			in.Bind(handle)
+		}
 		if *query == "" {
 			return
 		}

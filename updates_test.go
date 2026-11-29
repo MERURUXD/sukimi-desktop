@@ -330,7 +330,7 @@ func TestUpdatesBarSticksAndStaysClickable(t *testing.T) {
 	h.tt.Wheel(700, 400, 0, 600)
 	h.tt.Advance(time.Second)
 	u := h.a.updates
-	h.until("吸顶", func() bool { return barStuck(&u.list, u.ctrlY) })
+	h.until("吸顶", func() bool { return u.bar.stuck(&u.list) })
 	if r, ok := h.tt.Find(zh.UpdatesCheck()); !ok || r.Y > dragH {
 		t.Fatalf("吸住后「检查更新」在 %+v，应在顶上 %d 以内", r, dragH)
 	}

@@ -11,10 +11,11 @@ import (
 
 // chosen 为 false 时使用调用方默认值；chosen 为 true 且 picked 为空表示全部语言。
 type langFilter struct {
-	chosen bool
-	picked []string
-	open   bool
-	motion popMotion
+	chosen     bool
+	picked     []string
+	open       bool
+	fromIsland bool
+	motion     popMotion
 }
 
 // saved 为 nil 表示没选过，空切片表示全部语言。
@@ -82,10 +83,7 @@ func countLangs(langs []string) []langCount {
 	return out
 }
 
-// 返回 true 表示这次改了选择，调用方负责存进配置。
-func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	cur := f.current(def)
+func langPickerLabel(m locales.Messages, cur []string) ([]string, string) {
 	text := m.BrowseAllLanguages()
 	switch len(cur) {
 	case 0:
@@ -94,6 +92,13 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	default:
 		text = m.BrowseLanguageCount(len(cur))
 	}
+	return cur, text
+}
+
+// 返回 true 表示这次改了选择，调用方负责存进配置。
+func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
+	t, m := c.Theme(), locales.In(c.Locale())
+	cur, text := langPickerLabel(m, f.current(def))
 	// 从按钮变形展开面板时文字无处过渡，触发按钮仅保留图标，已选语言写入无障碍标签。
 	narrowed := len(cur) > 0
 	b := glassButton(iconPill(c.Key("langpick"), m.BrowseLanguageFilter(text), iconGlobe).Size(ctrlH, ctrlH).Shrink(0), t, narrowed)
@@ -101,7 +106,11 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 		b.Children(func() { countDot(c, strconv.Itoa(len(cur))) })
 	}
 	if b.Clicked() {
+		f.fromIsland = false
 		f.open = !f.open
+	}
+	if f.fromIsland {
+		return false
 	}
 	src := popSource{
 		glass: true,
@@ -118,27 +127,87 @@ func langPicker(c *ui.Context, f *langFilter, def []string, counts []langCount) 
 	popMorph(c, b, &f.open, &f.motion, src, sheetR, func(panel ui.Element) {
 		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label(m.BrowseChooseLanguage())
 	}, func() {
-		ui.Column(c).Shrink(1).MinHeight(0).Padding(20, 16, 18).Gap(10).Children(func() {
-			ui.Text(c, m.BrowseShowLanguages()).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
-			ui.Scroll(c).Shrink(1).Children(func() {
-				ui.Row(c).Gap(6).Wrap().Children(func() {
-					for _, lc := range counts {
-						on := slices.Contains(cur, lc.lang)
-						if countChip(c, m, lc.lang, lc.n, on).Clicked() {
-							f.toggle(lc.lang, def)
-							changed = true
-						}
+		changed = langPickerBody(c, f, def, counts)
+	})
+	return changed
+}
+
+func langPickerIsland(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
+	t, m := c.Theme(), locales.In(c.Locale())
+	cur, text := langPickerLabel(m, f.current(def))
+	narrowed := len(cur) > 0
+	label := m.BrowseLanguageFilter(text)
+	b := ui.ButtonBase(c.Key("island-langpick")).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
+	if !f.fromIsland || f.motion.closed() {
+		b.Tooltip(label)
+	}
+	on := narrowed || (f.fromIsland && f.open)
+	switch {
+	case on:
+		b.Background(navSelected(t))
+	case b.Hovered():
+		b.Background(rowHover)
+	}
+	b.Children(func() {
+		ui.Icon(c, iconGlobe).Size(15, 15)
+		if narrowed {
+			countDot(c, strconv.Itoa(len(cur)))
+		}
+	})
+	if b.Clicked() {
+		f.fromIsland = true
+		f.open = !f.open
+	}
+	if !f.fromIsland {
+		return false
+	}
+	tint := ui.Transparent
+	switch {
+	case on:
+		tint = navSelected(t)
+	case b.Hovered():
+		tint = rowHover
+	}
+	src := popSource{
+		tint: tint,
+		glyph: func() {
+			ui.Icon(c, iconGlobe).Size(15, 15)
+			if narrowed {
+				countDot(c, strconv.Itoa(len(cur)))
+			}
+		},
+	}
+	popMorph(c, b, &f.open, &f.motion, src, sheetR, func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(480).Label(m.BrowseChooseLanguage())
+	}, func() {
+		changed = langPickerBody(c, f, def, counts)
+	})
+	return changed
+}
+
+func langPickerBody(c *ui.Context, f *langFilter, def []string, counts []langCount) (changed bool) {
+	t, m := c.Theme(), locales.In(c.Locale())
+	cur := f.current(def)
+	ui.Column(c).Shrink(1).MinHeight(0).Padding(20, 16, 18).Gap(10).Children(func() {
+		ui.Text(c, m.BrowseShowLanguages()).FontSize(fontSmall).FontWeight(600).TextColor(t.Text).Opacity(0.88)
+		ui.Scroll(c).Shrink(1).Children(func() {
+			ui.Row(c).Gap(6).Wrap().Children(func() {
+				for _, lc := range counts {
+					on := slices.Contains(cur, lc.lang)
+					if countChip(c, m, lc.lang, lc.n, on).Clicked() {
+						f.toggle(lc.lang, def)
+						changed = true
 					}
-				})
-			})
-			ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-				if softButton(c.Key("all-languages"), m.BrowseAllLanguages()).Clicked() {
-					f.picked, f.chosen, changed = nil, true, true
-				}
-				if def != nil && softButton(c.Key("restore-defaults"), m.BrowseLanguageRestoreDefault()).Clicked() {
-					f.picked, f.chosen, changed = nil, false, true
 				}
 			})
+		})
+		ui.Row(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
+			if softButton(c.Key("all-languages"), m.BrowseAllLanguages()).Clicked() {
+				f.picked, f.chosen, changed = nil, true, true
+			}
+			if def != nil && softButton(c.Key("restore-defaults"), m.BrowseLanguageRestoreDefault()).Clicked() {
+				f.picked, f.chosen, changed = nil, false, true
+			}
 		})
 	})
 	return changed
