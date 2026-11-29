@@ -9,14 +9,54 @@ import (
 // glass 为假时表示触发按钮是普通/裸按钮（如阅读器顶栏图标或添加按钮），tint 为按钮底色。
 type popSource struct {
 	glass bool
+	slide bool
 	tint  ui.Color
 	glyph func()
+}
+
+type popParentState struct {
+	closing bool
+	reveal  float32
+	blur    float32
+	zoom    float32
+	dx, dy  float32
+	cardCX  float32
+	cardCY  float32
+}
+
+var popMorphStack []popParentState
+
+func runPopBody(st popParentState, body func()) {
+	popMorphStack = append(popMorphStack, st)
+	defer func() {
+		popMorphStack = popMorphStack[:len(popMorphStack)-1]
+	}()
+	body()
 }
 
 // popMorph 统一接管弹出面板的玻璃表面、水滴融合形变、图标过渡、内容裁剪与外部关闭同步。
 // panel 仅负责设置尺寸、AttachTo 定位、快捷键与无障碍标签。
 func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, panel func(p ui.Element), body func()) {
-	if !*open && m.closed() {
+	var par popParentState
+	hasParent := len(popMorphStack) > 0
+	if hasParent {
+		par = popMorphStack[len(popMorphStack)-1]
+	}
+	if m.parentDismiss && !(hasParent && par.closing) {
+		m.reset()
+	}
+	parentClosing := hasParent && par.closing
+	if parentClosing {
+		*open = false
+		if m.closed() {
+			return
+		}
+		m.parentDismiss = true
+		if par.reveal <= 0.01 || m.lastFrame.ContentReveal <= 0.01 {
+			m.reset()
+			return
+		}
+	} else if !*open && m.closed() {
 		return
 	}
 	now := c.Now()
@@ -27,11 +67,71 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 	// 按 motion 定键：不定键时 mygo 按浮层里的先后位置认面板，排在前面的浮层一删，后面的就丢状态、闪一帧。
 	ui.PopoverBase(c.Key(m), anchor, &o, func(p ui.Element) {
 		panel(p)
+		if parentClosing {
+			p.IgnoreInput(true)
+			box, a := p.LayoutBounds(), anchor.Bounds()
+			if box.W <= 0 || box.H <= 0 {
+				m.reset()
+				return
+			}
+			alpha := clamp01(par.reveal * m.lastFrame.ContentReveal)
+			if alpha <= 0.01 {
+				m.reset()
+				return
+			}
+			if box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H {
+				anchor.Opacity(0)
+			}
+			zoom := par.zoom
+			if zoom <= 0.01 {
+				zoom = 1
+			}
+			icx, icy := box.X+box.W*0.5, box.Y+box.H*0.5
+			idx := par.dx + (icx-par.cardCX)*(zoom-1)
+			idy := par.dy + (icy-par.cardCY)*(zoom-1)
+
+			surf := ui.Box(c).Absolute().Left(0).Top(0).Size(box.W, box.H).IgnoreInput(true).
+				TransformOrigin(0.5, 0.5).Scale(zoom, zoom).Translate(idx, idy).
+				Material(morphSurface{
+					Platter:     ui.Rect{W: box.W, H: box.H},
+					PlatterR:    radius,
+					StyleMix:    1,
+					Alpha:       1,
+					CardMinSide: min(box.W, box.H),
+					Rev:         glassRev,
+				})
+			if alpha < 0.999 {
+				surf.Opacity(alpha)
+			}
+			bd := ui.Column(c.Key("morph.body")).Shrink(1).MinHeight(0).ZIndex(1).
+				ClipInset(0, 0, 0, 0, radius).Opacity(alpha).
+				TransformOrigin(0.5, 0.5).Scale(zoom, zoom).Translate(idx, idy)
+			bd.Children(func() {
+				bl := ui.Column(c.Key("morph.blur")).Shrink(1).MinHeight(0)
+				if par.blur > 0.1 {
+					bl.Blur(par.blur)
+				}
+				bl.Children(func() {
+					runPopBody(popParentState{
+						closing: true,
+						reveal:  alpha,
+						blur:    par.blur,
+						zoom:    zoom,
+						dx:      idx,
+						dy:      idy,
+						cardCX:  icx,
+						cardCY:  icy,
+					}, body)
+				})
+			})
+			c.AnimationFrame()
+			return
+		}
 		p.IgnoreInput(!*open)
 		box, a := p.LayoutBounds(), anchor.Bounds()
 
 		// 所有分支保持 morph.body -> morph.blur -> body 树结构一致，防止状态切换丢失滚动位置与输入焦点。
-		renderBody := func(styleBody func(bd ui.Element), blur float32) {
+		renderBody := func(styleBody func(bd ui.Element), blur float32, parSt popParentState) {
 			bd := ui.Column(c.Key("morph.body")).Shrink(1).MinHeight(0).ZIndex(1)
 			if styleBody != nil {
 				styleBody(bd)
@@ -47,7 +147,9 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 					}
 					return
 				}
-				bl.Children(body)
+				bl.Children(func() {
+					runPopBody(parSt, body)
+				})
 			})
 		}
 
@@ -59,13 +161,14 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 				AnchorRadius:  min(a.W, a.H) * 0.5,
 				CardRadius:    radius,
 				HasGlass:      src.glass,
+				Slide:         src.slide,
 				AnchorHovered: anchorHovered,
 				ReduceMotion:  reduce,
 			})
 			if *open || !m.closed() {
 				c.AnimationFrame()
 			}
-			renderBody(func(bd ui.Element) { bd.Opacity(0) }, 0)
+			renderBody(func(bd ui.Element) { bd.Opacity(0) }, 0, popParentState{closing: !*open})
 			return
 		}
 
@@ -79,6 +182,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			CardRadius:      radius,
 			HasGlass:        src.glass,
 			ExternalTrigger: !covered,
+			Slide:           src.slide,
 			AnchorHovered:   anchorHovered,
 			ReduceMotion:    reduce,
 		})
@@ -93,6 +197,61 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			c.AnimationFrame()
 		}
 
+		layer := func(at ui.Rect) ui.Element {
+			return ui.Box(c).Absolute().Left(at.X).Top(at.Y).Size(at.W, at.H).IgnoreInput(true)
+		}
+
+		if src.slide {
+			ox := clamp01((a.X + a.W*0.5 - box.X) / box.W)
+			oy := float32(0)
+			if a.Y+a.H*0.5 > box.Y+box.H*0.5 {
+				oy = 1
+			}
+			switch {
+			case frame.Settled:
+				navGlass(layer(ui.Rect{W: box.W, H: box.H}).Radius(radius))
+			case frame.GlassAlpha > 0.005:
+				g := navGlass(layer(ui.Rect{W: box.W, H: box.H}).Radius(radius))
+				if !frame.ReduceMotion && (frame.ContentZoom != 1 || frame.ContentDY != 0) {
+					g.TransformOrigin(ox, oy).Scale(frame.ContentZoom, frame.ContentZoom).Translate(0, frame.ContentDY)
+				}
+				if frame.GlassAlpha < 0.999 {
+					g.Opacity(frame.GlassAlpha)
+				}
+			}
+			parClosing := !*open || frame.Phase == popClosing
+			pivotX, pivotY := box.X+box.W*ox, box.Y+box.H*oy
+			if frame.Settled {
+				renderBody(func(bd ui.Element) {
+					bd.ClipInset(0, 0, 0, 0, radius)
+				}, 0, popParentState{
+					closing: parClosing,
+					reveal:  1,
+					zoom:    1,
+					cardCX:  pivotX,
+					cardCY:  pivotY,
+				})
+			} else {
+				renderBody(func(bd ui.Element) {
+					bd.ClipInset(0, 0, 0, 0, radius)
+					if !frame.ReduceMotion && (frame.ContentZoom != 1 || frame.ContentDY != 0) {
+						bd.TransformOrigin(ox, oy).Scale(frame.ContentZoom, frame.ContentZoom).Translate(0, frame.ContentDY)
+					}
+					if frame.ContentReveal < 0.999 {
+						bd.Opacity(frame.ContentReveal)
+					}
+				}, 0, popParentState{
+					closing: parClosing,
+					reveal:  frame.ContentReveal,
+					zoom:    frame.ContentZoom,
+					dy:      frame.ContentDY,
+					cardCX:  pivotX,
+					cardCY:  pivotY,
+				})
+			}
+			return
+		}
+
 		// 仅当内嵌触发或玻璃触发按钮时在变形期（或 ReduceMotion 显影后）隐藏原按钮，并保持稳态覆盖时隐藏以防透出玻璃；
 		// 外部裸触发器（如阅读器顶栏图标）全程保持原按钮可见，避免闪烁。
 		hideAnchor := (frame.Settled && covered) ||
@@ -102,9 +261,6 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			anchor.Opacity(0)
 		}
 
-		layer := func(at ui.Rect) ui.Element {
-			return ui.Box(c).Absolute().Left(at.X).Top(at.Y).Size(at.W, at.H).IgnoreInput(true)
-		}
 		hasDrop := frame.Drop.W > 0.01 && frame.Drop.H > 0.01
 
 		switch {
@@ -118,7 +274,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		case frame.Settled:
 			navGlass(layer(ui.Rect{W: box.W, H: box.H}).Radius(radius))
 		default:
-			if !src.glass && src.tint.A > 0 && (1-frame.GlassAlpha) > 0.005 && hasDrop {
+			if hideAnchor && !src.glass && src.tint.A > 0 && (1-frame.GlassAlpha) > 0.005 && hasDrop {
 				layer(frame.Drop).Radius(frame.DropR).Background(src.tint).Opacity(1 - frame.GlassAlpha)
 			}
 			if frame.GlassAlpha > 0.005 && frame.Platter.W > 0.01 && frame.Platter.H > 0.01 {
@@ -156,16 +312,29 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			}
 		}
 
-		if !frame.ReduceMotion && !frame.Settled && frame.GlyphOpacity > 0.005 && src.glyph != nil &&
-			(!frame.ExternalTrigger || src.glass) && frame.GlyphScaleX > 0.001 && frame.GlyphScaleY > 0.001 {
-			icon := layer(centered(frame.GlyphCenter, a.W, a.H)).Center().
-				TransformOrigin(0.5, 0.5).Scale(frame.GlyphScaleX, frame.GlyphScaleY).Opacity(frame.GlyphOpacity)
-			if frame.GlyphBlur > 0.05 {
-				icon.Blur(frame.GlyphBlur)
+		if !frame.ReduceMotion && !frame.Settled && src.glyph != nil {
+			if (!frame.ExternalTrigger || src.glass) && frame.GlyphOpacity > 0.005 && frame.GlyphScaleX > 0.001 && frame.GlyphScaleY > 0.001 {
+				icon := layer(centered(frame.GlyphCenter, a.W, a.H)).Center().
+					TransformOrigin(0.5, 0.5).Scale(frame.GlyphScaleX, frame.GlyphScaleY).Opacity(frame.GlyphOpacity)
+				if frame.GlyphBlur > 0.05 {
+					icon.Blur(frame.GlyphBlur)
+				}
+				icon.Children(src.glyph)
+			} else if frame.ExternalTrigger && !src.glass && hasDrop && frame.GlassAlpha > 0.005 {
+				dropCov := clamp01(min(frame.Drop.W/a.W, frame.Drop.H/a.H))
+				glyphAlpha := frame.GlassAlpha * dropCov
+				if glyphAlpha > 0.005 {
+					anchorCenter := ui.Point{
+						X: frame.AnchorRect.X + frame.AnchorRect.W*0.5,
+						Y: frame.AnchorRect.Y + frame.AnchorRect.H*0.5,
+					}
+					layer(centered(anchorCenter, a.W, a.H)).Center().Opacity(glyphAlpha).Children(src.glyph)
+				}
 			}
-			icon.Children(src.glyph)
 		}
 
+		parClosing := !*open || frame.Phase == popClosing
+		cardCX, cardCY := box.X+box.W*0.5, box.Y+box.H*0.5
 		switch {
 		case frame.ReduceMotion:
 			renderBody(func(bd ui.Element) {
@@ -173,15 +342,33 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 				if frame.ContentReveal < 0.999 {
 					bd.Opacity(frame.ContentReveal)
 				}
-			}, 0)
+			}, 0, popParentState{
+				closing: parClosing,
+				reveal:  frame.ContentReveal,
+				zoom:    1,
+				cardCX:  cardCX,
+				cardCY:  cardCY,
+			})
 		case frame.Settled:
 			renderBody(func(bd ui.Element) {
 				bd.ClipInset(0, 0, 0, 0, radius)
-			}, 0)
+			}, 0, popParentState{
+				closing: parClosing,
+				reveal:  1,
+				zoom:    1,
+				cardCX:  cardCX,
+				cardCY:  cardCY,
+			})
 		case frame.ContentReveal <= 0.01 || frame.ContentZoom <= 0.01:
 			renderBody(func(bd ui.Element) {
 				bd.Opacity(0)
-			}, 0)
+			}, 0, popParentState{
+				closing: parClosing,
+				reveal:  0,
+				zoom:    frame.ContentZoom,
+				cardCX:  cardCX,
+				cardCY:  cardCY,
+			})
 		default:
 			dx := frame.Platter.X + frame.Platter.W*0.5 - box.W*0.5
 			dy := frame.Platter.Y + frame.Platter.H*0.5 - box.H*0.5
@@ -204,11 +391,20 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 						Zoom:          frame.ContentZoom,
 						Alpha:         frame.ContentReveal,
 					})
-			}, frame.ContentBlur)
+			}, frame.ContentBlur, popParentState{
+				closing: parClosing,
+				reveal:  frame.ContentReveal,
+				blur:    frame.ContentBlur,
+				zoom:    frame.ContentZoom,
+				dx:      dx,
+				dy:      dy,
+				cardCX:  cardCX,
+				cardCY:  cardCY,
+			})
 		}
 	})
 
-	if !o && *open {
+	if !parentClosing && !o && *open {
 		*open = false
 		c.AnimationFrame()
 	}

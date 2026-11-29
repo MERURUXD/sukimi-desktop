@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -372,7 +373,7 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	}
 }
 
-func TestPopMorphReaderExternalTriggerPinch(t *testing.T) {
+func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	heavyTest(t)
 	saved := glassShaderOnCPU
 	setGlassStyle(glassMygo)
@@ -382,61 +383,94 @@ func TestPopMorphReaderExternalTriggerPinch(t *testing.T) {
 	})
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.SetDark(false)
 	h.tt.Move(600, 300)
 	h.tt.Advance(time.Second)
 
-	btn, ok := h.tt.Find(zh.ReaderChapters())
+	chBtn, ok := h.tt.Find(zh.ReaderChapters())
 	if !ok {
 		t.Fatal("找不到阅读器换话按钮")
 	}
+	setBtn, ok := h.tt.Find(zh.ReaderSettings())
+	if !ok {
+		t.Fatal("找不到阅读设置按钮")
+	}
 	closedImg := shaderStep(h.tt, 0)
-	// 顶栏与换话菜单之间的 8px 留白间隙点
-	gapX, gapY := int(btn.X+btn.W/2), int(btn.Y+btn.H+8)
-	btnX, btnY := int(btn.X+btn.W/2), int(btn.Y+btn.H/2)
+	gapX, gapY := int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H+6)
 
+	// 1. 换话菜单：贴栏滑入，顶栏下方间隙无液桥，按钮始终清晰
 	h.click(zh.ReaderChapters())
-	bridgeImg := shaderStep(h.tt, 48*time.Millisecond)
+	midCh := shaderStep(h.tt, 48*time.Millisecond)
 	r := h.a.reader
-	if r.chMotion.closed() {
-		t.Fatal("点击换话后未进入形变状态")
+	if r.chMotion.closed() || r.chMotion.lastFrame.Settled {
+		t.Fatalf("48ms 时换话菜单应处于滑入过渡中：phase=%v settled=%v", r.chMotion.phase, r.chMotion.lastFrame.Settled)
 	}
-	if !r.chMotion.lastFrame.ExternalTrigger {
-		t.Fatal("阅读器换话菜单应识别为 ExternalTrigger")
-	}
-	if r.chMotion.lastFrame.Merge <= 0.5 {
-		t.Fatalf("外部触发器 48ms 应处于液桥阶段，实际 Merge=%v", r.chMotion.lastFrame.Merge)
-	}
-	// 平底上玻璃内部与背景几乎同色，只有边缘看得出；沿按钮下方竖向扫一段，找到玻璃边即算液桥已伸过间隙。
-	maxGap := 0
-	for y := int(btn.Y + btn.H + 2); y <= int(btn.Y+btn.H+24); y++ {
-		maxGap = max(maxGap, colorGap(bridgeImg.RGBAAt(gapX, y), closedImg.RGBAAt(gapX, y)))
-	}
-	if maxGap < 4 {
-		t.Errorf("外部触发器桥接期按钮下方未出现液桥：最大色差 %d", maxGap)
-	}
-
-	// 推进至掐断完成并停稳
-	settledImg := shaderStep(h.tt, time.Second)
 	if r.chMotion.lastFrame.Drop != (ui.Rect{}) || r.chMotion.lastFrame.Merge != 0 {
-		t.Fatalf("外部裸触发器停稳后仍残留水滴或合并半径：drop=%v merge=%v",
-			r.chMotion.lastFrame.Drop, r.chMotion.lastFrame.Merge)
+		t.Fatalf("换话菜单滑入不应出现水滴或液桥：drop=%v merge=%v", r.chMotion.lastFrame.Drop, r.chMotion.lastFrame.Merge)
 	}
-	if gap := colorGap(settledImg.RGBAAt(gapX, gapY), closedImg.RGBAAt(gapX, gapY)); gap > 3 {
-		t.Errorf("掐断后顶栏下方间隙未恢复背景（疑似残影）：closed=%v settled=%v",
-			closedImg.RGBAAt(gapX, gapY), settledImg.RGBAAt(gapX, gapY))
+	if r.chMotion.lastFrame.ContentZoom <= 0.95 || r.chMotion.lastFrame.ContentZoom >= 1.0 || r.chMotion.lastFrame.ContentDY >= 0 {
+		t.Fatalf("48ms 换话菜单滑入变换异常：zoom=%v dy=%v", r.chMotion.lastFrame.ContentZoom, r.chMotion.lastFrame.ContentDY)
 	}
-	// 停稳后工具条原按钮没有被玻璃水滴盖住，图标依然清晰可见
-	if settledImg.RGBAAt(btnX, btnY).R > 90 {
-		t.Errorf("外部裸触发器停稳后原按钮仍被覆雾/残影遮挡：%v", settledImg.RGBAAt(btnX, btnY))
-	}
-	if !h.tt.HasText("第 2 话 · 已读") {
-		t.Fatal("换话菜单未打开")
+	if gap := colorGap(midCh.RGBAAt(gapX, gapY), closedImg.RGBAAt(gapX, gapY)); gap > 3 {
+		t.Errorf("顶栏下方间隙应保持干净无液桥：closed=%v mid=%v", closedImg.RGBAAt(gapX, gapY), midCh.RGBAAt(gapX, gapY))
 	}
 
+	settledCh := shaderStep(h.tt, 400*time.Millisecond)
+	if !r.chMotion.lastFrame.Settled || !h.tt.HasText("第 2 话 · 已读") {
+		t.Fatalf("换话菜单未停稳打开：settled=%v", r.chMotion.lastFrame.Settled)
+	}
+	if settledCh.RGBAAt(int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H/2)).R > 90 {
+		t.Errorf("换话按钮图标被遮挡：%v", settledCh.RGBAAt(int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H/2)))
+	}
 	h.tt.Key(0, ui.KeyEscape)
-	h.tt.Advance(time.Second)
+	h.tt.Advance(400 * time.Millisecond)
 	if !r.chMotion.closed() || r.pop != popNone {
-		t.Fatalf("Esc 后阅读器菜单未关闭：pop=%v closed=%v", r.pop, r.chMotion.closed())
+		t.Fatalf("Esc 后换话菜单未关闭：pop=%v closed=%v", r.pop, r.chMotion.closed())
+	}
+
+	// 2. 阅读设置：浅色下展开中按钮不发黑，点击设置按钮收起利落且顶栏无玻璃飞出
+	aboveX, aboveY := int(setBtn.X+setBtn.W/2), int(setBtn.Y-10)
+	if aboveY < 0 {
+		t.Fatalf("设置按钮上方测试点越界：btn=%v", setBtn)
+	}
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(400 * time.Millisecond)
+	if r.pop != popSettings || r.setMotion.phase != popOpen {
+		t.Fatalf("阅读设置未停稳打开：pop=%v phase=%v", r.pop, r.setMotion.phase)
+	}
+
+	h.click(zh.ReaderSettings())
+	if r.pop != popNone {
+		t.Fatal("点击设置按钮后未触发收起")
+	}
+	closeMid := shaderStep(h.tt, 48*time.Millisecond)
+	if r.setMotion.closed() {
+		t.Fatal("48ms 时设置面板收起不应提前结束")
+	}
+	if gap := colorGap(closeMid.RGBAAt(aboveX, aboveY), closedImg.RGBAAt(aboveX, aboveY)); gap > 2 {
+		t.Errorf("收起时顶栏上方出现异常绘制：closed=%v closing48=%v", closedImg.RGBAAt(aboveX, aboveY), closeMid.RGBAAt(aboveX, aboveY))
+	}
+	hasDarkIcon := false
+	for dy := -5; dy <= 5; dy++ {
+		for dx := -5; dx <= 5; dx++ {
+			p := closeMid.RGBAAt(int(setBtn.X+setBtn.W/2)+dx, int(setBtn.Y+setBtn.H/2)+dy)
+			if p.R < 100 && p.G < 100 && p.B < 100 {
+				hasDarkIcon = true
+			}
+		}
+	}
+	if !hasDarkIcon {
+		t.Error("收起过程中设置按钮图标不清晰")
+	}
+
+	h.tt.Move(600, 300)
+	restoredImg := shaderStep(h.tt, 400*time.Millisecond)
+	if !r.setMotion.closed() {
+		t.Fatalf("448ms 后设置面板未完全关闭：phase=%v", r.setMotion.phase)
+	}
+	if gap := colorGap(restoredImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2)), closedImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2))); gap > 2 {
+		t.Errorf("收起后设置按钮外观未复原：closed=%v restored=%v",
+			closedImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2)), restoredImg.RGBAAt(int(setBtn.X+6), int(setBtn.Y+setBtn.H/2)))
 	}
 }
 
@@ -686,4 +720,162 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 	shotAt(hr, 48*time.Millisecond, "reader-settings-bridge.png")
 	shotAt(hr, 128*time.Millisecond, "reader-settings-pinched.png")
 	shotAt(hr, time.Second, "reader-settings-settled.png")
+}
+
+func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
+	heavyTest(t)
+	saved := glassShaderOnCPU
+	t.Cleanup(func() {
+		glassShaderOnCPU = saved
+		applyGlassConfig(&config{})
+	})
+	for _, mc := range []struct {
+		name  string
+		style glassStyle
+	}{
+		{"液态玻璃", glassLiquid},
+		{"标准玻璃", glassMygo},
+		{"磨砂", glassFrost},
+	} {
+		setGlassStyle(mc.style)
+		open := false
+		var motion popMotion
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			th := c.Theme()
+			ui.Box(c).Size(380, 320).Background(th.Background).Children(func() {
+				b := ui.ButtonBase(c.Key("trigger")).Label("打开").
+					Absolute().Top(12).Right(12).Size(36, 36).Radius(18).Center().
+					Children(func() { ui.Icon(c, iconSettings2).Size(20, 20) })
+				if b.Clicked() {
+					open = !open
+				}
+				popMorph(c, b, &open, &motion, popSource{
+					glass: false,
+					glyph: func() { ui.Icon(c, iconSettings2).Size(20, 20) },
+				}, sheetR, func(p ui.Element) {
+					p.AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(320).Height(220).Label("面板")
+				}, func() {
+					ui.Column(c).Padding(18).Gap(10).Children(func() {
+						softButton(c, "测试按钮")
+					})
+				})
+			})
+		}, 380, 320, ui.TesterOptions{
+			Preferences: ui.Preferences{TextScale: 1},
+		})
+		tt.SetDark(false)
+		tt.Move(10, 10)
+		tt.Frame()
+		tt.Click("打开")
+		midImg := shaderStep(tt, 144*time.Millisecond)
+		if motion.lastFrame.Settled {
+			t.Fatalf("%s 144ms 时不应已停稳", mc.name)
+		}
+		midFrame := motion.lastFrame
+
+		settledImg := shaderStep(tt, time.Second)
+		panelRect, ok := tt.Find("面板")
+		if !ok {
+			t.Fatalf("%s 停稳后找不到面板", mc.name)
+		}
+		btn, ok := tt.Find("测试按钮")
+		if !ok {
+			t.Fatalf("%s 停稳后找不到测试按钮", mc.name)
+		}
+		// 取按钮左端纯玻璃区并按中段形变矩阵映射过去，避开居中文字
+		sx, sy := btn.X+6, btn.Y+btn.H/2
+		pcx, pcy := panelRect.X+panelRect.W*0.5, panelRect.Y+panelRect.H*0.5
+		mx := int(math.Round(float64(pcx + (sx-pcx)*midFrame.ContentZoom + midFrame.ContentDX)))
+		my := int(math.Round(float64(pcy + (sy-pcy)*midFrame.ContentZoom + midFrame.ContentDY)))
+		midPx := midImg.RGBAAt(mx, my)
+		setPx := settledImg.RGBAAt(int(sx), int(sy))
+		if midPx.R < 200 || midPx.G < 200 || midPx.B < 200 {
+			t.Errorf("%s 浅色展开中按钮偏暗（离屏背景缺失）：mid=%v settled=%v", mc.name, midPx, setPx)
+		}
+		if gap := colorGap(midPx, setPx); gap > 25 {
+			t.Errorf("%s 浅色展开中与停稳后按钮亮度差异过大：mid=%v settled=%v (gap=%d)", mc.name, midPx, setPx, gap)
+		}
+	}
+}
+
+func TestPopMorphNestedSubmenuClosesWithParent(t *testing.T) {
+	heavyTest(t)
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.tt.SetDark(false)
+	h.tt.Move(600, 300)
+	h.tt.Advance(time.Second)
+	closedImg := h.tt.Image()
+
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(time.Second)
+	r := h.a.reader
+	if r.pop != popSettings || r.setMotion.phase != popOpen {
+		t.Fatalf("阅读设置未停稳打开：pop=%v phase=%v", r.pop, r.setMotion.phase)
+	}
+
+	pickAria := zh.SettingsPickerAria(zh.ReaderEnhance(), zh.ReaderEnhanceOff())
+	pickRect, ok := h.tt.Find(pickAria)
+	if !ok {
+		t.Fatalf("找不到画面增强按钮；界面文字 %q", h.tt.Texts())
+	}
+	h.click(pickAria)
+	h.tt.Advance(time.Second)
+	if h.a.menus["reader-enhance"] == nil || !h.a.menus["reader-enhance"].open {
+		t.Fatalf("画面增强子菜单未打开：%#v", h.a.menus["reader-enhance"])
+	}
+	if !h.tt.HasText(zh.ReaderEnhanceLanczos()) {
+		t.Fatal("画面增强子菜单选项未显示")
+	}
+
+	// 直接点设置按钮关闭外层面板：子菜单应随父面板内容一同淡出并卸载，不得悬空残留
+	h.click(zh.ReaderSettings())
+	h.tt.Frame()
+	if r.pop != popNone {
+		t.Fatal("点击设置按钮后未关闭设置面板")
+	}
+	if m := h.a.menus["reader-enhance"]; m != nil && m.open {
+		t.Fatal("父面板开始收起后子菜单仍处于打开状态")
+	}
+
+	h.tt.Advance(48 * time.Millisecond)
+	if r.setMotion.closed() {
+		t.Fatal("48ms 时外层设置面板应仍在收起动画中")
+	}
+
+	h.tt.Advance(140 * time.Millisecond)
+	if r.setMotion.closed() {
+		t.Fatal("188ms 时外层设置面板尾段尚未完全收完")
+	}
+	if h.a.menus["reader-enhance"] != nil {
+		t.Fatalf("外层面板内容淡出后子菜单仍残留在 a.menus 中：%#v", h.a.menus["reader-enhance"])
+	}
+	if h.tt.HasText(zh.ReaderEnhanceLanczos()) {
+		t.Fatal("188ms 时子菜单选项仍显示在画面上")
+	}
+	px, py := int(pickRect.X+6), int(pickRect.Y+pickRect.H/2)
+	if got, want := h.tt.Image().RGBAAt(px, py), closedImg.RGBAAt(px, py); got != want {
+		t.Errorf("父面板内容收起后原位置仍残留子菜单按钮像素：got=%v want=%v", got, want)
+	}
+
+	h.tt.Advance(220 * time.Millisecond)
+	if !r.setMotion.closed() {
+		t.Fatalf("408ms 后设置面板未完全关闭：phase=%v", r.setMotion.phase)
+	}
+
+	// 中途打断父面板关闭并重开：之前随父面板退场的子菜单不应自己复活或孤立播动画
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(time.Second)
+	h.click(pickAria)
+	h.tt.Advance(time.Second)
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(32 * time.Millisecond)
+	h.click(zh.ReaderSettings())
+	h.tt.Advance(time.Second)
+	if r.pop != popSettings || r.setMotion.phase != popOpen {
+		t.Fatalf("打断重开后父面板未停稳：pop=%v phase=%v", r.pop, r.setMotion.phase)
+	}
+	if h.a.menus["reader-enhance"] != nil {
+		t.Fatalf("打断重开后子菜单应保持关闭：%#v", h.a.menus["reader-enhance"])
+	}
 }

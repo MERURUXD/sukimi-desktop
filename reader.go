@@ -1169,19 +1169,11 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	return row
 }
 
-// 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc），并匹配按钮当前底色作为变形起点。
-func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *popMotion, glyph func(), radius float32,
+// 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc）；顶栏弹层固定在胶囊条下方，使用贴栏滑入淡出。
+func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *popMotion, radius float32,
 	panel func(p ui.Element), body func()) {
-	t := c.Theme()
 	open := r.pop == which
-	src := popSource{tint: ui.Transparent, glyph: glyph}
-	switch {
-	case open:
-		src.tint = navSelected(t)
-	case anchor.Hovered():
-		src.tint = rowHover
-	}
-	popMorph(c, anchor, &open, m, src, radius, panel, body)
+	popMorph(c, anchor, &open, m, popSource{slide: true}, radius, panel, body)
 	if !open && r.pop == which {
 		r.pop = popNone
 	}
@@ -1191,8 +1183,7 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	chs := r.d.chapters
 	cur := r.pages[r.index].ch
-	glyph := func() { ui.Icon(c, iconChapters).Size(20, 20) }
-	r.popover(c, popChapters, anchor, &r.chMotion, glyph, menuR, func(panel ui.Element) {
+	r.popover(c, popChapters, anchor, &r.chMotion, menuR, func(panel ui.Element) {
 		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label(m.ReaderChapterMenu())
 	}, func() {
 		h := min(menuMaxH-2*menuPad, float32(len(chs)*menuItemH))
@@ -1242,8 +1233,7 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 
 func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
 	r, m := a.reader, locales.In(c.Locale())
-	glyph := func() { ui.Icon(c, iconSettings2).Size(20, 20) }
-	r.popover(c, popSettings, anchor, &r.setMotion, glyph, sheetR, func(panel ui.Element) {
+	r.popover(c, popSettings, anchor, &r.setMotion, sheetR, func(panel ui.Element) {
 		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(readerPanelW).Label(m.ReaderSettings())
 	}, func() { a.readerSettingsBody(c) })
 }
