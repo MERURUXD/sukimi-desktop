@@ -135,6 +135,7 @@ func TestThemeShiftRevealsFromTheButton(t *testing.T) {
 func TestThemeShiftStartsSeamless(t *testing.T) {
 	heavyTest(t)
 	h, _, _ := shiftHarness(t)
+	h.until("封面", h.coversLanded) // 逐像素比对，载入流光会被算进差异
 	btn, _ := h.tt.Access(zh.ThemeSwitchDark())
 	h.tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
 	h.tt.Advance(300 * time.Millisecond) // 悬停走完但提示气泡尚未弹出

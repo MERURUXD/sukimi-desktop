@@ -952,10 +952,9 @@ func (a *app) weekRailTile(c *ui.Context, p *homePage, wk *homeWeek, e home.Week
 	enterPose(c, tile, mo, ui.Pose{X: dir * 12, Scale: 0.96, Fade: 1}, an)
 
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
-			if img := a.cover(m); img != nil {
-				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover || menuOn || tile.FocusWithin())
-			}
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover.Children(func() {
+			a.coverArt(c, cover, m, hover || menuOn || tile.FocusWithin())
 			if done {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(readVeil(t))
 			}

@@ -497,7 +497,7 @@ func (a *app) ticketMinis(c *ui.Context, p *homePage, right bool) {
 			if b.Hovered() {
 				b.Transform(ui.Translation(0, -2))
 			}
-			b.Children(func() { a.contThumb(c, m) })
+			b.Children(func() { a.contThumb(c, b, m) })
 			b.OnClick(func() { p.cur = i })
 		}
 	})
@@ -529,8 +529,8 @@ func (a *app) ticketAlso(c *ui.Context, p *homePage, g ticketGeo) {
 					row.Background(contInk(t, 0.035, 0.07))
 				}
 				row.Children(func() {
-					ui.Box(c).Size(ticketAlsoThumbW, ticketAlsoThumbH).Radius(miniR).Clip().Shrink(0).Background(t.Surface).
-						Children(func() { a.contThumb(c, m) })
+					thumb := ui.Box(c).Size(ticketAlsoThumbW, ticketAlsoThumbH).Radius(miniR).Clip().Shrink(0).Background(t.Surface)
+					thumb.Children(func() { a.contThumb(c, thumb, m) })
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 						ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0)
 						ui.Text(c, homeAlsoReadingProgress(msgs, x, now)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)

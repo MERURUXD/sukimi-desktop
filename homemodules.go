@@ -202,10 +202,9 @@ func (a *app) homeCoverTile(c *ui.Context, slot string, x homeTile, w float32) u
 	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) }
 	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
-			if img := a.cover(m); img != nil {
-				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover || menuOn || tile.FocusWithin())
-			}
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover.Children(func() {
+			a.coverArt(c, cover, m, hover || menuOn || tile.FocusWithin())
 		})
 		sh = liftCover(cover, hover || menuOn)
 		from = cover.Bounds()
@@ -238,10 +237,9 @@ func (a *app) homeTileView(c *ui.Context, slot string, x homeTile) {
 	open := func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) }
 	menuOn := a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
-			if img := a.cover(m); img != nil {
-				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover || menuOn || tile.FocusWithin())
-			}
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover.Children(func() {
+			a.coverArt(c, cover, m, hover || menuOn || tile.FocusWithin())
 			homeTileMarks(c, x)
 		})
 		sh = liftCover(cover, hover || menuOn)

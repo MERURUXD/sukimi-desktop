@@ -16,7 +16,7 @@ import (
 func TestFilterPanelGrowsFromButton(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.motionOn()
 	// 封面有悬停效果，截图比对前将指针移至顶部空白处
 	idle := func() { h.tt.Move(600, 40); h.tt.Advance(time.Second) }
 	idle()

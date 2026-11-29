@@ -767,7 +767,6 @@ func (a *app) shelfScrollTo(i int, align ui.Align) {
 func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	t := c.Theme()
 	msgs := locales.In(c.Locale())
-	img := a.cover(m)
 	var from ui.Rect
 	var sh coverShadow
 	key := "tile" + strconv.Itoa(m.id)
@@ -776,10 +775,9 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	menuOn := a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(c, m) })
 	picked := a.picking && a.picked[m.id]
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
-			if img != nil {
-				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.title), m, hover || menuOn || tile.FocusWithin())
-			}
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover.Children(func() {
+			a.coverArt(c, cover, m, hover || menuOn || tile.FocusWithin()).Label(m.title)
 			if a.picking {
 				pickDot(c, picked, 8)
 			} else {
@@ -870,11 +868,8 @@ func (a *app) nowReading(c *ui.Context, w float32) {
 			Radius(24).AlignItems(ui.Center)
 		show := open.Hovered() || open.Focused()
 		open.Children(func() {
-			ui.Box(c).Size(33, 44).Radius(miniR).Clip().Shrink(0).Background(t.Surface).Children(func() {
-				if img := a.cover(m); img != nil {
-					a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, show)
-				}
-			})
+			thumb := ui.Box(c).Size(33, 44).Radius(miniR).Clip().Shrink(0).Background(t.Surface)
+			thumb.Children(func() { a.coverArt(c, thumb, m, show) })
 			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 				ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
 				unreadLine(c, m.unread)

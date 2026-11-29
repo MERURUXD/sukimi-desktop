@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
@@ -14,17 +15,31 @@ func openSourceWithCovers(t *testing.T, h *harness) *sourcePage {
 	var p *sourcePage
 	h.until("封面到齐", func() bool {
 		p = h.a.browse.open
-		if p == nil || p.loading || len(p.items) == 0 {
-			return false
-		}
-		for _, m := range p.items[:6] {
-			if m.image == nil && !m.coverFailed {
-				return false
-			}
-		}
-		return true
+		return p != nil && !p.loading && len(p.items) > 0 && p.items[0].requested && h.coversLanded()
 	})
 	return p
+}
+
+// coversLanded 报告已请求的封面是否都已到或失败。worker 的结果只在 until 里送达，
+// 开着动画比对画面前要先等它，否则载入流光还在扫。
+func (h *harness) coversLanded() bool {
+	for _, m := range h.a.mangas {
+		if m.requested && h.a.coverLoading(m) {
+			return false
+		}
+	}
+	for _, m := range h.a.strays {
+		if m.requested && h.a.coverLoading(m) {
+			return false
+		}
+	}
+	return true
+}
+
+// motionOn 等封面到齐再关掉「减少动画」，供逐帧比对画面的测试用。
+func (h *harness) motionOn() {
+	h.until("封面", h.coversLanded)
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 }
 
 // settled 让过渡走完后报告是否还在请求动画帧。
@@ -32,6 +47,22 @@ func settled(h *harness) bool {
 	h.tt.Advance(2 * time.Second)
 	h.tt.Frame()
 	return h.tt.FramePending()
+}
+
+// shimmering 让过渡走完后，在一轮流光的时间里逐段推进时钟，报告画面是否还在变。
+// 流光按定时器出帧，FramePending 看不到它，只能比画面。
+func shimmering(h *harness) bool {
+	settled(h)
+	prev := h.tt.Image()
+	for range 8 {
+		h.tt.Advance(shimmerPeriod / 8)
+		cur := h.tt.Image()
+		if !bytes.Equal(prev.Pix, cur.Pix) {
+			return true
+		}
+		prev = cur
+	}
+	return false
 }
 
 func TestCoverFailureStopsLoading(t *testing.T) {
@@ -69,27 +100,26 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 	m := p.items[0]
 	img := m.image
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	if settled(h) {
-		t.Fatal("封面都到了，页面仍在请求动画帧")
+	if shimmering(h) || h.tt.FramePending() {
+		t.Fatal("封面都到了，页面仍在动")
 	}
 
 	m.image = nil // 模拟还在路上：已请求、未到、未失败
 	if !h.a.coverLoading(m) {
 		t.Fatal("没图、没失败时应算载入中")
 	}
-	settled(h) // 先让不透明度通道回到 0，下面只看流光
-	if !settled(h) {
+	if !shimmering(h) {
 		t.Error("载入中的封面没有流光动画")
 	}
 
 	h.tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-	if settled(h) {
+	if shimmering(h) {
 		t.Error("减少动画时载入占位仍在动")
 	}
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 
 	m.coverFailed = true
-	if settled(h) {
+	if shimmering(h) {
 		t.Error("取失败的封面仍在播载入动画")
 	}
 	m.coverFailed = false
@@ -122,5 +152,44 @@ func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 	h.tt.Frame()
 	if h.tt.FramePending() {
 		t.Error("进页时已有的封面不该渐显")
+	}
+}
+
+// 书库格子与图源卡片走同一套封面绘制：载入中有流光，取失败停下，到了渐显。
+func TestLibraryTileCoverLoading(t *testing.T) {
+	heavyTest(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	h.click(zh.NavLibrary())
+	h.until("书库封面", func() bool {
+		for _, m := range h.a.mangas {
+			if m.image == nil {
+				return false
+			}
+		}
+		return true
+	})
+	m := h.a.mangas[0]
+	img := m.image
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	if shimmering(h) {
+		t.Fatal("书库封面都到了，画面仍在动")
+	}
+	m.image = nil
+	if !shimmering(h) {
+		t.Error("书库里载入中的封面没有流光动画")
+	}
+	m.coverFailed = true
+	if shimmering(h) {
+		t.Error("书库里取失败的封面仍在播载入动画")
+	}
+	m.coverFailed = false
+	h.tt.Frame()
+	m.image = img
+	h.tt.Frame()
+	if !h.tt.FramePending() {
+		t.Error("书库里等到的封面没有渐显")
 	}
 }

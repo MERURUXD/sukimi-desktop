@@ -74,13 +74,8 @@ func feedHead(e ui.Element) ui.Element {
 func (a *app) feedCover(c *ui.Context, m *manga, section, slot string) {
 	cover := ui.ButtonBase(c.Key("cover")).Label(locales.In(c.Locale()).FeedDetailsFor(m.title)).Tooltip(locales.In(c.Locale()).CommonViewDetails()).
 		Size(feedCoverW, feedCoverH).Shrink(0).Radius(feedCoverR).Clip().Background(c.Theme().Surface)
-	img := a.cover(m)
 	show := cover.Hovered() || cover.Focused()
-	cover.Children(func() {
-		if img != nil {
-			a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, show)
-		}
-	})
+	cover.Children(func() { a.coverArt(c, cover, m, show) })
 	from := cover.Bounds()
 	a.flyingTo(m, false, slot, cover, coverShadow{})
 	cover.OnClick(func() { a.openDetailFromCover(m, section, feedFlight{slot: slot, from: from, r: feedCoverR}) })

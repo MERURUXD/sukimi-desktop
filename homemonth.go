@@ -191,12 +191,9 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 			// 第一张在最上故倒序绘制；不用每张投影以免 CPU 过重，改以卡片底色描边区分层次
 			for k := n - 1; k >= 0; k-- {
 				m := a.weekManga(p, d.Entries[k].Manga)
-				ui.Box(c).Absolute().Left(float32(k)*spread).Top(0).Size(monthCoverW, monthCoverH).Radius(miniR).Clip().
-					Background(t.Surface).Border(1, homeCardColor(t)).Children(func() {
-					if img := a.cover(m); img != nil {
-						a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, hover)
-					}
-				})
+				box := ui.Box(c).Absolute().Left(float32(k)*spread).Top(0).Size(monthCoverW, monthCoverH).Radius(miniR).Clip().
+					Background(t.Surface).Border(1, homeCardColor(t))
+				box.Children(func() { a.coverArt(c, box, m, hover) })
 			}
 		})
 		if g.col < monthCountAt {
@@ -232,11 +229,8 @@ func (a *app) monthSide(c *ui.Context, p *homePage, mon home.Month, g monthGeom)
 		for _, x := range top {
 			m := a.weekManga(p, x.Manga)
 			ui.Row(c).Height(38).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
-					if img := a.cover(m); img != nil {
-						a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
-					}
-				})
+				box := ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface)
+				box.Children(func() { a.coverArt(c, box, m, false) })
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
 						ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine().Grow(1).MinWidth(0)

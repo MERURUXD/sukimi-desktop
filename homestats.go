@@ -497,11 +497,7 @@ func (a *app) weekCovers(c *ui.Context, ids []int, k float32, ink statsInk) {
 			if j > 0 {
 				box.Margin(0, 0, 0, -5)
 			}
-			box.Children(func() {
-				if img := a.cover(m); img != nil {
-					a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
-				}
-			})
+			box.Children(func() { a.coverArt(c, box, m, false) })
 		}
 	})
 }
@@ -694,11 +690,8 @@ func (a *app) heatTip(c *ui.Context, s *home.Stats, i, hidden int, left, boxW fl
 		})
 		for _, m := range works {
 			ui.Row(c.Key("tip:" + strconv.Itoa(m.id))).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(18, 24).Radius(4).Clip().Shrink(0).Background(ink.track).Children(func() {
-					if img := a.cover(m); img != nil {
-						a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
-					}
-				})
+				box := ui.Box(c).Size(18, 24).Radius(4).Clip().Shrink(0).Background(ink.track)
+				box.Children(func() { a.coverArt(c, box, m, false) })
 				ui.Text(c, m.title).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
 				ui.Text(c, msgs.HomeChapters(count[m.id])).FontSize(fontSmall).TextColor(ink.muted).FontFeatures("tnum").SingleLine().Shrink(0)
 			})
@@ -733,11 +726,8 @@ func (a *app) statsTop(c *ui.Context, s home.Stats, k float32, ink statsInk) {
 			}
 			pct := float32(n) / float32(most) * k
 			ui.Row(c.Key("top:" + strconv.Itoa(m.id))).Height(32).Gap(10).AlignItems(ui.Center).Opacity(op).Transform(ui.Translation(dx, 0)).Children(func() {
-				ui.Box(c).Size(24, 32).Radius(4).Clip().Shrink(0).Background(ink.track).Children(func() {
-					if img := a.cover(m); img != nil {
-						a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
-					}
-				})
+				box := ui.Box(c).Size(24, 32).Radius(4).Clip().Shrink(0).Background(ink.track)
+				box.Children(func() { a.coverArt(c, box, m, false) })
 				ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
 						ui.Text(c, m.title).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
