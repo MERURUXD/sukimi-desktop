@@ -177,8 +177,12 @@ func (a *app) reloadChapter() {
 	ch := r.pages[r.index].ch
 	r.reloading, r.notice = true, ""
 	load, ctx, id := a.pageLoader(), a.sessionCtx, r.d.chapters[ch].id
+	disk, manga, total := a.pageDisk(), r.d.m.id, r.pages[r.index].total
 	a.later(func() func() {
 		list, err := load(ctx, id)
+		if err == nil {
+			a.pageCache.forget(disk, manga, id, max(total, len(list.paths)))
+		}
 		return func() {
 			if a.reader != r {
 				return

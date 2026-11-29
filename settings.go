@@ -308,6 +308,7 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitchKey(c, "settings-keep-awake", m.SettingsKeepAwake(), "", a.cfg.keepAwake(), false) {
 		a.setKeepAwake(!a.cfg.keepAwake())
 	}
+	a.pageCacheRow(c)
 	sectionHead(c, m.SettingsImposition(), "", nil).Margin(30, 0, 6, 0)
 	cf := a.cfg
 	if settingSwitchKey(c, "settings-reader-double", m.SettingsDoublePage(), "", cf.ReaderDouble, false) {

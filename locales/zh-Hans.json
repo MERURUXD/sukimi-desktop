@@ -609,6 +609,23 @@
       }
     }
   },
+  "@settingsPageCacheClearFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@settingsPageCacheHint": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
   "@settingsUpscaleDownloading": {
     "placeholders": {
       "percent": {
@@ -2247,6 +2264,10 @@
   "settingsOfflineReading": "离线阅读",
   "settingsOfflineSaveInProgress": "有章节正在存到本机，完成后再更改位置",
   "settingsOfflineStored": "本机已存 {count, plural, other {# 话}} · {size}",
+  "settingsPageCache": "页面缓存",
+  "settingsPageCacheClear": "清理页面缓存",
+  "settingsPageCacheClearFailed": "无法清理页面缓存：{detail}",
+  "settingsPageCacheHint": "占用：{used}。超过 {limit} 时删除最久未看的页；图源更换内容后，在阅读器中重新载入本话",
   "settingsPageDirection": "翻页方向",
   "settingsPageDirectionHintStrip": "长条模式没有翻页方向",
   "settingsPageGap": "长条页间留缝",

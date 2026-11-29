@@ -16377,6 +16377,50 @@ func (msgs Messages) SettingsOfflineStored(count int, size string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineStored", map[string]any{"count": count, "size": size})
 }
 
+// SettingsPageCache says "页面缓存"
+// in the language the app shows.
+func SettingsPageCache() string { return In(i18n.Locale()).SettingsPageCache() }
+
+// SettingsPageCache says "页面缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsPageCache() string {
+	return Catalog.Format(msgs.locale, "settingsPageCache", nil)
+}
+
+// SettingsPageCacheClear says "清理页面缓存"
+// in the language the app shows.
+func SettingsPageCacheClear() string { return In(i18n.Locale()).SettingsPageCacheClear() }
+
+// SettingsPageCacheClear says "清理页面缓存"
+// in the language of msgs.
+func (msgs Messages) SettingsPageCacheClear() string {
+	return Catalog.Format(msgs.locale, "settingsPageCacheClear", nil)
+}
+
+// SettingsPageCacheClearFailed says "无法清理页面缓存：{detail}"
+// in the language the app shows.
+func SettingsPageCacheClearFailed(detail string) string {
+	return In(i18n.Locale()).SettingsPageCacheClearFailed(detail)
+}
+
+// SettingsPageCacheClearFailed says "无法清理页面缓存：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsPageCacheClearFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsPageCacheClearFailed", map[string]any{"detail": detail})
+}
+
+// SettingsPageCacheHint says "占用：{used}。超过 {limit} 时删除最久未看的页；图源更换内容后，在阅读器中重新载入本话"
+// in the language the app shows.
+func SettingsPageCacheHint(used string, limit string) string {
+	return In(i18n.Locale()).SettingsPageCacheHint(used, limit)
+}
+
+// SettingsPageCacheHint says "占用：{used}。超过 {limit} 时删除最久未看的页；图源更换内容后，在阅读器中重新载入本话"
+// in the language of msgs.
+func (msgs Messages) SettingsPageCacheHint(used string, limit string) string {
+	return Catalog.Format(msgs.locale, "settingsPageCacheHint", map[string]any{"used": used, "limit": limit})
+}
+
 // SettingsPageDirection says "翻页方向"
 // in the language the app shows.
 func SettingsPageDirection() string { return In(i18n.Locale()).SettingsPageDirection() }
