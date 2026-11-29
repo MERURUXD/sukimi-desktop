@@ -879,3 +879,141 @@ func TestMorphCloseOutlineShrinksSmoothly(t *testing.T) {
 		}
 	}
 }
+
+func TestMorphExternalBareCloseNoRecoil(t *testing.T) {
+	cases := []struct {
+		name   string
+		anchor ui.Rect
+		card   ui.Rect
+	}{
+		{"vertical", ui.Rect{X: 100, Y: 20, W: 36, H: 36}, ui.Rect{X: 100, Y: 68, W: 220, H: 300}},
+		{"diagonal", ui.Rect{X: 284, Y: -48, W: 36, H: 36}, ui.Rect{X: 0, Y: 0, W: 320, H: 420}},
+	}
+	for _, tc := range cases {
+		t0 := time.Unix(1000, 0)
+		var e popMotion
+		cfg := morphConfig{
+			Open:            true,
+			AnchorRect:      tc.anchor,
+			AnchorRadius:    18,
+			CardRect:        tc.card,
+			CardRadius:      24,
+			HasGlass:        false,
+			ExternalTrigger: true,
+		}
+		e.update(t0, cfg)
+		e.update(t0.Add(2*time.Second), cfg)
+
+		acx := tc.anchor.X + tc.anchor.W*0.5
+		acy := tc.anchor.Y + tc.anchor.H*0.5
+		ccx := tc.card.X + tc.card.W*0.5
+		ccy := tc.card.Y + tc.card.H*0.5
+		dist := float32(math.Hypot(float64(ccx-acx), float64(ccy-acy)))
+		dirX, dirY := (ccx-acx)/dist, (ccy-acy)/dist
+
+		cfg.Open = false
+		tClose := t0.Add(3 * time.Second)
+		e.update(tClose, cfg)
+		for ms := 8; ms <= 800; ms += 8 {
+			f := e.update(tClose.Add(time.Duration(ms)*time.Millisecond), cfg)
+			if f.Drop.W > 0 && f.Drop.H > 0 {
+				dcx := f.Drop.X + f.Drop.W*0.5
+				dcy := f.Drop.Y + f.Drop.H*0.5
+				proj := (dcx-acx)*dirX + (dcy-acy)*dirY
+				if proj < -0.5 {
+					t.Fatalf("%s %dms 外部裸触发收起水滴越过原按钮飞出：proj=%.2f drop=%v anchor=%v", tc.name, ms, proj, f.Drop, tc.anchor)
+				}
+			}
+			if e.closed() {
+				break
+			}
+		}
+		if !e.closed() {
+			t.Fatalf("%s 外部裸触发收起 800ms 后仍未结束", tc.name)
+		}
+	}
+}
+
+func TestMorphSlideOpenCloseAndInterrupt(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	anchor := ui.Rect{X: 284, Y: -48, W: 36, H: 36}
+	card := ui.Rect{X: 0, Y: 0, W: 320, H: 420}
+	cfg := morphConfig{
+		Open:            true,
+		AnchorRect:      anchor,
+		AnchorRadius:    18,
+		CardRect:        card,
+		CardRadius:      24,
+		ExternalTrigger: true,
+		Slide:           true,
+	}
+
+	var e popMotion
+	f0 := e.update(t0, cfg)
+	if f0.Drop != (ui.Rect{}) || f0.Merge != 0 || f0.ContentZoom != float32(morphSlideScaleFrom) || f0.ContentDY >= 0 {
+		t.Fatalf("滑入首帧状态异常：%#v", f0)
+	}
+
+	prevZoom := f0.ContentZoom
+	settledAt := 0
+	for ms := 16; ms <= 400; ms += 16 {
+		f := e.update(t0.Add(time.Duration(ms)*time.Millisecond), cfg)
+		if f.Drop != (ui.Rect{}) || f.Merge != 0 {
+			t.Fatalf("%dms 滑入不应产生水滴或液桥：drop=%v merge=%v", ms, f.Drop, f.Merge)
+		}
+		if f.ContentZoom < prevZoom-1e-4 || f.ContentZoom > 1.0001 {
+			t.Fatalf("%dms 滑入缩放出现回退或过冲：prev=%v cur=%v", ms, prevZoom, f.ContentZoom)
+		}
+		prevZoom = f.ContentZoom
+		if f.Settled {
+			settledAt = ms
+			break
+		}
+	}
+	if settledAt == 0 || settledAt > 400 {
+		t.Fatalf("滑入停稳耗时异常：settledAt=%dms", settledAt)
+	}
+
+	// 收起
+	cfg.Open = false
+	tc := t0.Add(time.Second)
+	e.update(tc, cfg)
+	closedAt := 0
+	for ms := 16; ms <= 400; ms += 16 {
+		f := e.update(tc.Add(time.Duration(ms)*time.Millisecond), cfg)
+		if f.Phase == popClosed {
+			closedAt = ms
+			break
+		}
+	}
+	if closedAt == 0 || closedAt > 360 {
+		t.Fatalf("滑出收起耗时异常：closedAt=%dms", closedAt)
+	}
+
+	// 收起途中打断重开，应从当前缩放平滑接回
+	cfg.Open = true
+	e.reset()
+	e.update(t0, cfg)
+	e.update(t0.Add(time.Second), cfg)
+	cfg.Open = false
+	e.update(tc, cfg)
+	midClose := e.update(tc.Add(48*time.Millisecond), cfg)
+	cfg.Open = true
+	reopen := e.update(tc.Add(48*time.Millisecond), cfg)
+	if !approx32(reopen.ContentZoom, midClose.ContentZoom, 1e-3) || !approx32(reopen.ContentReveal, midClose.ContentReveal, 1e-3) {
+		t.Fatalf("打断重开连续性跳变：close=%+v reopen=%+v", midClose, reopen)
+	}
+	end := e.update(tc.Add(time.Second), cfg)
+	if !end.Settled || end.Phase != popOpen {
+		t.Fatalf("打断重开后未停稳：phase=%v", end.Phase)
+	}
+
+	// ReduceMotion 下仅纯淡入淡出，无缩放与位移
+	var rm popMotion
+	cfg.ReduceMotion = true
+	rm.update(t0, cfg)
+	rmMid := rm.update(t0.Add(64*time.Millisecond), cfg)
+	if rmMid.ContentZoom != 1 || rmMid.ContentDY != 0 || rmMid.ContentReveal <= 0.1 || rmMid.ContentReveal >= 0.9 {
+		t.Fatalf("ReduceMotion 滑入态异常：%#v", rmMid)
+	}
+}

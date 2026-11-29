@@ -601,6 +601,11 @@ func chroma(c vec3) float {
 	return max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))
 }
 
+func sampleBg(p vec2) vec3 {
+	b := backdropSample(p)
+	return b.rgb + Tint*(1.0-b.a)
+}
+
 // 采样背后 5×3 点并剔除最暗/最亮各两点求截尾均值（lumno adapt.js），返回 (density, keep, need)。
 // 结果对整块玻璃是常量却逐像素算，每点只采一次：每点四角平均（60 次）占液态玻璃约六成 GPU 开销，
 // 截尾均值已能挡住个别封面细节。
@@ -613,7 +618,7 @@ func adapt() vec3 {
 	for j := 0; j < 3; j++ {
 		for i := 0; i < 5; i++ {
 			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
-			c := backdropSample(at).rgb
+			c := sampleBg(at)
 			v := vec4(c, luma(c))
 			sum += c
 			if v.w < lo0.w {
@@ -698,12 +703,12 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		k = lensAt(pos, info)
 	}
 	if k.x != 0.0 || k.y != 0.0 {
-		r := backdropSample(pos + k*(1.0+Dispersion)).r
-		g := backdropSample(pos + k).g
-		b := backdropSample(pos + k*(1.0-Dispersion)).b
+		r := sampleBg(pos + k*(1.0+Dispersion)).r
+		g := sampleBg(pos + k).g
+		b := sampleBg(pos + k*(1.0-Dispersion)).b
 		c = vec3(r, g, b)
 	} else {
-		c = backdropSample(pos).rgb
+		c = sampleBg(pos)
 	}
 	c = tone(c, ad.y)
 	tintA := min(0.95, max(ad.z, Density.x+(Density.y-Density.x)*ad.x))
@@ -1068,6 +1073,15 @@ func encodedGray(c vec3) float {
 	return pow(dot(pow(c, vec3(2.2)), vec3(0.2126, 0.7152, 0.0722)), 1.0/2.2)
 }
 
+func sampleBg(p vec2) vec3 {
+	b := backdropSample(p)
+	bg := 1.0
+	if Ink.y > 0.5 {
+		bg = 0.15
+	}
+	return b.rgb + vec3(bg)*(1.0-b.a)
+}
+
 // floorNeed 取背后 5×3 点经色调映射后最坏的一点（浅色字取最亮、深色字取最暗），
 // 求为保住 4.5:1 要向黑或白混入的比例（同 Go 侧 standardFloorNeed）；背景不碍事时为 0，玻璃保持 mygo 原样。
 func floorNeed() float {
@@ -1079,7 +1093,7 @@ func floorNeed() float {
 	for j := 0; j < 3; j++ {
 		for i := 0; i < 5; i++ {
 			at := Sample.xy + Sample.zw*vec2(0.18+0.16*float(i), 0.24+0.26*float(j))
-			g := encodedGray(glassTone(backdropSample(at).rgb))
+			g := encodedGray(glassTone(sampleBg(at)))
 			if light {
 				worst = max(worst, g)
 			} else {
@@ -1146,7 +1160,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	if t < Bezel {
 		q = pos - n*(Refraction*glassLens(t, Bezel))
 	}
-	c := glassTone(backdropSample(q).rgb)
+	c := glassTone(sampleBg(q))
 	if need := floorNeed(); need > 0.0 {
 		fl := 1.0
 		if Ink.y > 0.5 {

@@ -64,6 +64,13 @@ const (
 	morphBareAbsorbP         = 0.015  // 收起到这里（约 0.3s）裸按钮的玻璃才开始淡出
 	morphBareAbsorbStiffness = 1600.0
 
+	morphSlideOpenStiff  = 1024.0 // 临界阻尼，约 200ms 贴栏滑入停稳
+	morphSlideCloseStiff = 1444.0 // 临界阻尼，约 140ms 利落收起
+	morphSlideFadeIn     = 2500.0 // 约 90ms 快速淡入
+	morphSlideFadeOut    = 2025.0 // 约 130ms 淡出
+	morphSlideScaleFrom  = 0.96
+	morphSlideShiftY     = 8.0
+
 	morphNormPosEps  = 1e-3
 	morphNormVelEps  = 1e-2
 	morphAlphaPosEps = 0.004 // 不到 1/255 的透明度差看不出来
@@ -82,6 +89,7 @@ type morphConfig struct {
 	CardRadius      float32
 	HasGlass        bool
 	ExternalTrigger bool
+	Slide           bool
 	AnchorHovered   bool
 	ReduceMotion    bool
 	BlendK          float32
@@ -292,13 +300,14 @@ func stepSpring(val, vel, target, dt, stiffness, dampingRatio float64) (float64,
 }
 
 type popMotion struct {
-	phase        popPhase
-	targetOpen   bool
-	reduceMotion bool
-	pendingHover bool
-	hasLastNow   bool
-	lastNow      time.Time
-	phaseElapsed float64
+	phase         popPhase
+	targetOpen    bool
+	reduceMotion  bool
+	pendingHover  bool
+	parentDismiss bool
+	hasLastNow    bool
+	lastNow       time.Time
+	phaseElapsed  float64
 
 	hasLastCfg bool
 	lastCfg    morphConfig
@@ -349,6 +358,7 @@ func (e *popMotion) resetToClosed(cfg morphConfig) {
 	e.phaseElapsed = 0
 	e.geomReady = false
 	e.pendingHover = false
+	e.parentDismiss = false
 	e.openP = springChannel{}
 	e.cornerP = springChannel{}
 	e.cornerDelay = 0
@@ -473,7 +483,10 @@ func (e *popMotion) kickCloseImpulses(cfg morphConfig) {
 		if cfg.ExternalTrigger {
 			e.dropCatch.impulseTo(morphCatchAmp*progress, morphCatchOmega, 3)
 		}
-		e.dropRecoil.impulseTo(-1.0*progress, morphRecoilOmega, morphRecoilOrder)
+		// 嵌在玻璃条里的外部裸触发钮不越过按钮向条外飞出
+		if !(cfg.ExternalTrigger && !cfg.HasGlass) {
+			e.dropRecoil.impulseTo(-1.0*progress, morphRecoilOmega, morphRecoilOrder)
+		}
 	}
 
 	// 内容 0.1s 淡出并糊到 8px。网页版图标直接跳到 0.2 再回来；这里保持透明度连续，
@@ -531,7 +544,218 @@ func (e *popMotion) initOpeningChannels(cfg morphConfig) {
 	e.kickOpenImpulses(cfg)
 }
 
+func (e *popMotion) initSlideOpening(cfg morphConfig) {
+	e.snapTracking(cfg)
+	e.geomReady = true
+	e.phaseElapsed = 0
+	e.openP = springChannel{}
+	e.contentReveal = springChannel{}
+	e.glassAlpha = springChannel{}
+	e.reduceP = 0
+	if e.reduceMotion {
+		e.openP = springChannel{val: 1}
+	}
+}
+
+func (e *popMotion) updateSlide(now time.Time, cfg morphConfig) morphFrame {
+	sameInputs := e.hasLastCfg && morphConfigEqual(e.lastCfg, cfg)
+	if e.hasLastNow && now.Equal(e.lastNow) && sameInputs {
+		return e.lastFrame
+	}
+
+	dt := 0.0
+	if e.hasLastNow && now.After(e.lastNow) {
+		dt = now.Sub(e.lastNow).Seconds()
+	}
+
+	validCard := cfg.CardRect.W > 0 && cfg.CardRect.H > 0
+	if e.phase == popClosed {
+		if !cfg.Open {
+			e.resetToClosed(cfg)
+			e.reduceMotion = cfg.ReduceMotion
+			e.lastNow, e.hasLastNow = now, true
+			e.lastCfg, e.hasLastCfg = cfg, true
+			e.lastFrame = e.evalSlideFrame(cfg)
+			return e.lastFrame
+		}
+		e.phase = popOpening
+		e.targetOpen = true
+		e.reduceMotion = cfg.ReduceMotion
+		e.phaseElapsed = 0
+		if !validCard {
+			e.geomReady = false
+			e.hasLastNow = false
+			e.lastCfg, e.hasLastCfg = cfg, true
+			e.lastFrame = morphFrame{Phase: popOpening, ReduceMotion: e.reduceMotion, ExternalTrigger: true}
+			return e.lastFrame
+		}
+		e.initSlideOpening(cfg)
+		e.lastNow, e.hasLastNow = now, true
+		e.lastCfg, e.hasLastCfg = cfg, true
+		e.lastFrame = e.evalSlideFrame(cfg)
+		return e.lastFrame
+	}
+
+	if !e.geomReady {
+		if !cfg.Open {
+			e.resetToClosed(cfg)
+			e.reduceMotion = cfg.ReduceMotion
+			e.lastNow, e.hasLastNow = now, true
+			e.lastCfg, e.hasLastCfg = cfg, true
+			e.lastFrame = e.evalSlideFrame(cfg)
+			return e.lastFrame
+		}
+		if validCard {
+			e.reduceMotion = cfg.ReduceMotion
+			e.initSlideOpening(cfg)
+			dt = 0
+		} else {
+			e.lastCfg, e.hasLastCfg = cfg, true
+			e.lastFrame = morphFrame{Phase: e.phase, ReduceMotion: e.reduceMotion, ExternalTrigger: true}
+			return e.lastFrame
+		}
+	}
+
+	wasPhase := e.phase
+	if cfg.ReduceMotion != e.reduceMotion {
+		e.reduceMotion = cfg.ReduceMotion
+		e.phaseElapsed = 0
+		if e.reduceMotion {
+			e.reduceP = morphClamp01_64(e.contentReveal.val)
+			e.openP = springChannel{val: 1}
+		}
+	}
+
+	if cfg.Open != e.targetOpen {
+		e.targetOpen = cfg.Open
+		e.phaseElapsed = 0
+		if e.targetOpen {
+			e.phase = popOpening
+		} else if e.reduceMotion && e.reduceP <= 0 {
+			e.resetToClosed(cfg)
+		} else {
+			e.phase = popClosing
+		}
+	}
+
+	if e.phase == popOpen {
+		if validCard {
+			e.snapTracking(cfg)
+		}
+	} else if dt > 0 && !(wasPhase == popOpen && e.phase == popClosing) {
+		if e.reduceMotion {
+			e.phaseElapsed += dt
+			if e.targetOpen {
+				e.reduceP = min(1.0, e.reduceP+dt/morphReduceFadeSec)
+			} else {
+				e.reduceP = max(0.0, e.reduceP-dt/morphReduceFadeSec)
+			}
+			alpha := morphSmoothstep64(0, 1, e.reduceP)
+			e.contentReveal.val = alpha
+			e.glassAlpha.val = alpha
+			if validCard {
+				e.snapTracking(cfg)
+			}
+			if e.targetOpen && (e.reduceP >= 1 || e.phaseElapsed >= morphMaxAnimSec) {
+				e.settleOpen(cfg)
+			} else if !e.targetOpen && (e.reduceP <= 0 || e.phaseElapsed >= morphMaxAnimSec) {
+				e.resetToClosed(cfg)
+			}
+		} else {
+			target, stiff, fadeStiff := 0.0, morphSlideCloseStiff, morphSlideFadeOut
+			if e.targetOpen {
+				target, stiff, fadeStiff = 1.0, morphSlideOpenStiff, morphSlideFadeIn
+			}
+			remaining := min(dt, morphMaxAnimSec)
+			for remaining > 0 {
+				stepDt := min(remaining, 0.016)
+				remaining -= stepDt
+				e.phaseElapsed += stepDt
+				e.openP.val, e.openP.vel = stepSpring(e.openP.val, e.openP.vel, target, stepDt, stiff, 1.0)
+				e.contentReveal.val, e.contentReveal.vel = stepSpring(e.contentReveal.val, e.contentReveal.vel, target, stepDt, fadeStiff, 1.0)
+				e.glassAlpha = e.contentReveal
+				if validCard {
+					e.snapTracking(cfg)
+				}
+				if (springNear(e.openP, target, morphNormPosEps, morphNormVelEps) &&
+					springNear(e.contentReveal, target, morphAlphaPosEps, morphAlphaVelEps)) ||
+					e.phaseElapsed >= morphMaxAnimSec {
+					if e.targetOpen {
+						e.settleOpen(cfg)
+					} else {
+						e.resetToClosed(cfg)
+					}
+					break
+				}
+			}
+		}
+	}
+
+	e.lastNow, e.hasLastNow = now, true
+	e.lastCfg, e.hasLastCfg = cfg, true
+	e.lastFrame = e.evalSlideFrame(cfg)
+	return e.lastFrame
+}
+
+func (e *popMotion) evalSlideFrame(cfg morphConfig) morphFrame {
+	cardW := max(float32(0), float32(e.cardW.val))
+	cardH := max(float32(0), float32(e.cardH.val))
+	cardR := float32(e.cardR.val)
+	if !e.geomReady {
+		cardW = max(float32(0), cfg.CardRect.W)
+		cardH = max(float32(0), cfg.CardRect.H)
+		cardR = float32(clampCardRadius64(cfg.CardRadius, cardW, cardH))
+	}
+	cardR = morphClamp32(cardR, 0, min(cardW, cardH)*0.5)
+	cardRect := ui.Rect{X: cfg.CardRect.X, Y: cfg.CardRect.Y, W: cardW, H: cardH}
+	if e.phase == popClosed {
+		return morphFrame{
+			Phase:           popClosed,
+			ReduceMotion:    e.reduceMotion,
+			ExternalTrigger: true,
+			ContentZoom:     1,
+			AnchorRect:      cfg.AnchorRect,
+			CardRect:        cardRect,
+			CardRadius:      cardR,
+		}
+	}
+	alpha := morphClamp01(float32(e.contentReveal.val))
+	p := morphClamp01(float32(e.openP.val))
+	scale := float32(1)
+	dy := float32(0)
+	if !e.reduceMotion && e.phase != popOpen {
+		scale = float32(morphSlideScaleFrom) + (1-float32(morphSlideScaleFrom))*p
+		dy = -float32(morphSlideShiftY) * (1 - p)
+		anchorCY := cfg.AnchorRect.Y + cfg.AnchorRect.H*0.5
+		cardCY := cardRect.Y + cardRect.H*0.5
+		if anchorCY > cardCY {
+			dy = -dy
+		}
+	}
+	return morphFrame{
+		Phase:           e.phase,
+		Visible:         true,
+		Settled:         e.phase == popOpen,
+		ReduceMotion:    e.reduceMotion,
+		ExternalTrigger: true,
+		Platter:         cardRect,
+		PlatterR:        cardR,
+		StyleMix:        1,
+		ContentZoom:     scale,
+		ContentDY:       dy,
+		ContentReveal:   alpha,
+		GlassAlpha:      alpha,
+		OpenP:           p,
+		AnchorRect:      cfg.AnchorRect,
+		CardRect:        cardRect,
+		CardRadius:      cardR,
+	}
+}
+
 func (e *popMotion) update(now time.Time, cfg morphConfig) morphFrame {
+	if cfg.Slide {
+		return e.updateSlide(now, cfg)
+	}
 	sameInputs := e.hasLastCfg && morphConfigEqual(e.lastCfg, cfg)
 	if e.hasLastNow && now.Equal(e.lastNow) && sameInputs {
 		return e.lastFrame
@@ -1113,6 +1337,7 @@ func morphConfigEqual(a, b morphConfig) bool {
 		a.CardRadius == b.CardRadius &&
 		a.HasGlass == b.HasGlass &&
 		a.ExternalTrigger == b.ExternalTrigger &&
+		a.Slide == b.Slide &&
 		a.AnchorHovered == b.AnchorHovered &&
 		a.ReduceMotion == b.ReduceMotion &&
 		a.BlendK == b.BlendK
