@@ -476,22 +476,25 @@ func (a *app) loadPages() {
 
 // loadPage 在后台取第 i 页的原图（手里有就不再取）并处理，回来后按那时的保留范围决定留什么。
 func (a *app) loadPage(i int) {
-	r, fetch, ctx := a.reader, a.pageFetcher(), a.sessionCtx
+	r, ctx := a.reader, a.sessionCtx
 	p := &r.pages[i]
 	p.loading = true
 	want, key, look := *p, p.key(r.d), r.look
+	read := a.pageReader(r.d, want)
 	a.later(func() func() {
-		data, err := want.data, error(nil)
-		if data == nil {
-			data, err = fetch(ctx, want, key.([2]int)[0])
-		}
 		// 范围外围的页也处理一遍：宽窄（双页拼版、长条占位高度）和解码错误都早点知道
 		var shown shownPage
-		processing := false
-		if err == nil {
-			processing = true
+		process := func(data []byte) (err error) {
 			shown, err = processPage(data, look)
+			return err
 		}
+		data, err := want.data, error(nil)
+		if data == nil {
+			data, err = read(ctx, process)
+		} else {
+			err = process(data)
+		}
+		processing := err != nil && data != nil // 取到了但解不开
 		if err != nil {
 			log.Printf("页面载入失败：%v", err)
 		}

@@ -463,6 +463,7 @@ func (a *app) startCoverWorkers() {
 	if root := a.cacheRoot; root != "" {
 		go diskcache.Trim(root, diskcache.Covers, coverDiskLimit)
 	}
+	a.pageCache.trim(a.cacheRoot)
 	jobs := make(chan coverJob, coverQueue)
 	a.coverJobs = jobs
 	for range coverWorkers {
