@@ -568,12 +568,24 @@ func TestReaderBarHidesWhenIdle(t *testing.T) {
 		t.Error("鼠标不动，顶栏没有隐藏")
 	}
 	h.tt.Move(500, 400)
-	if !h.tt.HasText(zh.ReaderBack()) {
-		t.Error("鼠标一动，顶栏没有出来")
+	h.tt.Frame()
+	if h.tt.HasText(zh.ReaderBack()) {
+		t.Error("鼠标在画面中间移动，顶栏出来了")
 	}
-	h.tt.Advance(barIdle / 2)
-	if !h.tt.HasText(zh.ReaderBack()) {
-		t.Error("顶栏出来后很快又消失了")
+	viewH := h.a.reader.viewH
+	for _, y := range []float32{barWake - 1, viewH - barWake + 1} {
+		h.tt.Move(500, y)
+		if !h.tt.HasText(zh.ReaderBack()) {
+			t.Errorf("鼠标移到边缘（y=%v），顶栏没有出来", y)
+		}
+		h.tt.Advance(barIdle / 2)
+		if !h.tt.HasText(zh.ReaderBack()) {
+			t.Error("顶栏出来后很快又消失了")
+		}
+		h.tt.Advance(barIdle)
+		if h.tt.HasText(zh.ReaderBack()) {
+			t.Error("鼠标停在边缘不动，顶栏没有隐藏")
+		}
 	}
 }
 

@@ -262,9 +262,41 @@ func TestReaderBarsStayWhileHovered(t *testing.T) {
 		}
 	}
 	h.tt.Move(500, 400)
-	h.tt.Advance(barIdle + time.Second)
+	h.tt.Advance(barIdle / 2)
+	if !h.tt.HasText(zh.ReaderBack()) {
+		t.Error("刚从栏上移开，栏就藏了")
+	}
+	h.tt.Advance(barIdle)
 	if h.tt.HasText(zh.ReaderBack()) {
 		t.Error("鼠标停在图上，栏没藏")
+	}
+}
+
+// 按住跳页滑条往画面里拖出底栏：悬停不再成立，栏要留到松开之后。
+func TestReaderBarStaysWhileSeeking(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Pages = segMax + 20
+	h.connect()
+	h.openReader("虚构作品 1", "第 1 话 · 已读")
+	h.until("跳页滑条", func() bool { return h.tt.HasText(zh.ReaderJumpPage()) })
+	s, _ := h.tt.Find(zh.ReaderJumpPage())
+	x := s.X + s.W/2
+	h.tt.Press(x, s.Y+s.H/2)
+	for _, y := range []float32{400, 300} {
+		h.tt.Move(x+40, y)
+		h.tt.Advance(barIdle + time.Second)
+		if !h.tt.HasText(zh.ReaderBack()) {
+			t.Fatalf("按着滑条拖到 y=%v，栏藏起来了", y)
+		}
+	}
+	h.tt.Release(x+40, 300)
+	h.tt.Advance(barIdle / 2)
+	if !h.tt.HasText(zh.ReaderBack()) {
+		t.Error("刚松开滑条，栏就藏了")
+	}
+	h.tt.Advance(barIdle)
+	if h.tt.HasText(zh.ReaderBack()) {
+		t.Error("松开滑条后栏一直不收起")
 	}
 }
 
@@ -316,6 +348,14 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 	}
 	if !h.at("第 1 话", "1 / 3") {
 		t.Error("点外面关面板时翻了页")
+	}
+	h.tt.Advance(barIdle / 2)
+	if !h.tt.HasText(zh.ReaderBack()) {
+		t.Error("刚关掉面板，栏就藏了")
+	}
+	h.tt.Advance(barIdle)
+	if h.tt.HasText(zh.ReaderBack()) {
+		t.Error("关掉面板后栏一直不收起")
 	}
 }
 
