@@ -341,8 +341,9 @@ func TestReaderPopoversCloseFirst(t *testing.T) {
 	if !h.tt.HasText(zh.ReaderBack()) {
 		t.Error("设置面板开着，顶栏藏起来了")
 	}
+	fire := holdClicks(h)
 	h.tt.ClickAt(900, 400)
-	h.tt.Frame()
+	fire()
 	if h.tt.HasText(zh.ReaderFitGroup()) {
 		t.Error("点外面没关设置面板")
 	}

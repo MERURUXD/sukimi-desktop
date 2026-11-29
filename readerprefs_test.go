@@ -133,9 +133,10 @@ func TestTapZonesTopBottomAndOff(t *testing.T) {
 	h.until("点上面是上一页", func() bool { return h.at("第 1 话", "1 / 3") })
 	h.a.setTapZones("off")
 	h.tt.Frame()
+	fire := holdClicks(h)
 	h.tt.ClickAt(500, 560)
 	h.tt.ClickAt(100, 400)
-	h.tt.Frame()
+	fire()
 	if h.a.reader.index != 0 {
 		t.Error("关了点击分区还在翻页")
 	}

@@ -96,6 +96,8 @@ type reader struct {
 	dragging         bool
 	dragX, dragY     float32
 	viewW, viewH     float32 // 上一帧看图区域尺寸
+	click            pageClick
+	glide            zoomGlide
 
 	list        ui.ListState
 	stripWidth  float64 // float64 以直接绑定 ui.Slider
@@ -628,7 +630,8 @@ func (a *app) reflow() {
 
 func (a *app) resetZoom() {
 	r := a.reader
-	r.zoom, r.dragging = 1, false
+	r.zoom, r.dragging, r.glide = 1, false, zoomGlide{}
+	r.click.cancel() // 换了页或排法，之前那一下单击不再算数
 	r.homePan()
 	// 以回到起点时的尺寸为准：目标页还没载完时尺寸未知，载完后 settlePan 才会再回起点
 	aspect, _ := r.spreadShape()
@@ -651,8 +654,11 @@ func (r *reader) homePan() {
 	}
 }
 
-func (r *reader) zoomAt(x, y, scale float32) {
-	z := min(maxZoom, max(1, r.zoom*scale))
+func (r *reader) zoomAt(x, y, scale float32) { r.zoomTo(x, y, r.zoom*scale) }
+
+// zoomTo 缩放到 z 倍，(x, y) 处的画面停在原位（到边时收回）。
+func (r *reader) zoomTo(x, y, z float32) {
+	z = min(maxZoom, max(1, z))
 	cx, cy := x-r.viewW/2, y-r.viewH/2
 	r.panX = cx - (cx-r.panX)*z/r.zoom
 	r.panY = cy - (cy-r.panY)*z/r.zoom
@@ -945,14 +951,19 @@ func (a *app) pageBody(c *ui.Context, i int) {
 
 func (a *app) pagedView(c *ui.Context, showTurn bool) {
 	r, m := a.reader, locales.In(c.Locale())
-	ui.Box(c).Fill().HandleInput(a.pagedInput).Children(func() {
+	ui.Box(c).Fill().HandleInput(a.pagedInput).ObserveInput(a.pagedTap).Children(func() {
 		sp := slices.Clone(r.spread())
 		if r.mode == "rtl" {
 			slices.Reverse(sp)
 		}
+		pose, moving := r.shownPose(c.Now())
+		if moving {
+			c.AnimationFrame()
+		}
 		w, h := r.shownSize()
+		w, h = w*pose.zoom/r.zoom, h*pose.zoom/r.zoom
 		aspect, _ := r.spreadShape()
-		ui.Row(c).Absolute().Left((r.viewW-w)/2+r.panX).Top((r.viewH-h)/2+r.panY).Size(w, h).Children(func() {
+		ui.Row(c).Absolute().Left((r.viewW-w)/2+pose.x).Top((r.viewH-h)/2+pose.y).Size(w, h).Children(func() {
 			for _, i := range sp {
 				q := r.pages[i]
 				slot := ui.Box(c).Height(h).Shrink(0)
@@ -984,19 +995,18 @@ func (a *app) pagedView(c *ui.Context, showTurn bool) {
 		for _, first := range []bool{true, false} {
 			zone := ui.Column(c).Absolute()
 			var icon *ui.SVG
-			var delta int
 			if zones == "tb" {
 				zone.Left(0).Right(0).HeightPercent(30).Padding(24, 0).AlignItems(ui.Center)
-				icon, delta = iconDown, 1
+				icon = iconDown
 				if first {
 					zone.Top(0).Justify(ui.Start)
-					icon, delta = iconUp, -1
+					icon = iconUp
 				} else {
 					zone.Bottom(0).Justify(ui.End)
 				}
 			} else {
 				zone.Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(ui.Center)
-				icon, delta = iconChevron, r.forward(first)
+				icon = iconChevron
 				if first {
 					zone.Left(0).AlignItems(ui.Start)
 					icon = iconBack
@@ -1004,7 +1014,6 @@ func (a *app) pagedView(c *ui.Context, showTurn bool) {
 					zone.Right(0).AlignItems(ui.End)
 				}
 			}
-			zone.OnClick(func() { a.turn(delta) })
 			if showTurn && zone.Hovered() {
 				zone.Children(func() {
 					navGlass(ui.Box(c).Size(52, 52).Radius(26).Center()).Children(func() {
