@@ -49,6 +49,8 @@ type ModelSpec struct {
 	Scale    int
 	Noise    int
 	ModelDir string
+	// CacheRev 在该模型已缓存的输出有误时递增，换掉缓存键让旧结果失效；0 不参与键的计算。
+	CacheRev byte
 }
 
 var defaultEngines = []EngineSpec{
@@ -81,6 +83,7 @@ var defaultModels = []ModelSpec{
 		Scale:    2,
 		Noise:    1,
 		ModelDir: "models-cunet",
+		CacheRev: 1, // 四通道输入在 NVIDIA 上输出错乱分块，改为先去掉透明通道
 	},
 	{
 		ID:       ModelRealCUGANConservative,

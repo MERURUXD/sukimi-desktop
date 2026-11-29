@@ -143,3 +143,28 @@ func TestRouteAutoAndOverrides(t *testing.T) {
 		t.Fatalf("手动覆盖路由失败：%+v", dManual)
 	}
 }
+
+func TestRouteKeepsTranslucentPagesOffWaifu2x(t *testing.T) {
+	page := image.NewNRGBA(image.Rect(0, 0, 400, 600))
+	for i := range page.Pix {
+		page.Pix[i] = 255
+	}
+	if Analyze(page).Translucent {
+		t.Fatal("全不透明的 NRGBA 不应判为透明页")
+	}
+	page.Pix[len(page.Pix)-1] = 0 // 抽样碰不到的最后一个像素
+	prof := Analyze(page)
+	if !prof.Translucent {
+		t.Fatalf("有透明像素应判为透明页：%+v", prof)
+	}
+
+	both := map[EngineID]bool{EngineWaifu2x: true, EngineRealCUGAN: true}
+	d := Route(RouteRequest{Mode: ModeBW, Profile: prof, OverrideBW: ModelWaifu2xCunet, Installed: both})
+	if d.Kind != DecisionAI || d.Model != ModelRealCUGANConservative {
+		t.Fatalf("透明页应改走 Real-CUGAN：%+v", d)
+	}
+	d = Route(RouteRequest{Mode: ModeAuto, Profile: prof, Installed: map[EngineID]bool{EngineWaifu2x: true}})
+	if d.Kind != DecisionShader || d.Reason != ReasonTranslucent {
+		t.Fatalf("只装了 Waifu2x 时透明页应回退着色器：%+v", d)
+	}
+}

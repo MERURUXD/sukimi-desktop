@@ -5,12 +5,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	_ "golang.org/x/image/webp"
 )
 
 var (
@@ -88,9 +93,12 @@ func (r *NCNNRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 	mapped := make([]mappedItem, 0, len(items))
 	for i, it := range items {
 		stem := fmt.Sprintf("%04d", i)
-		ext := safeImageExt(it.Ext, it.Data)
+		data, ext := it.Data, safeImageExt(it.Ext, it.Data)
+		if rgb, ok := dropOpaqueAlpha(data); ok {
+			data, ext = rgb, ".png"
+		}
 		inPath := filepath.Join(inDir, stem+ext)
-		if err := os.WriteFile(inPath, it.Data, 0o600); err != nil {
+		if err := os.WriteFile(inPath, data, 0o600); err != nil {
 			return nil, err
 		}
 		mapped = append(mapped, mappedItem{id: it.ID, stem: stem, in: inPath})
@@ -132,6 +140,41 @@ func (r *NCNNRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 		out[m.id] = b
 	}
 	return out, nil
+}
+
+// dropOpaqueAlpha 把声明了透明通道、实际全不透明的输入重编码成不带透明通道的 PNG。
+// waifu2x-ncnn-vulkan 20250915 在 NVIDIA 显卡上处理四通道输入时，右侧与底部的分块输出黑块和噪点，
+// 与像素是否真透明无关；Go 的 PNG 编码器遇到全不透明图像会写成 RGB。真透明的页不在这里处理，由 Route 避开 waifu2x。
+func dropOpaqueAlpha(data []byte) ([]byte, bool) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || !hasAlphaModel(cfg.ColorModel) {
+		return nil, false
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil || !isOpaque(img) {
+		return nil, false
+	}
+	var buf bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := enc.Encode(&buf, img); err != nil {
+		return nil, false
+	}
+	return buf.Bytes(), true
+}
+
+// hasAlphaModel 判断解码器会给出带透明通道的图像：PNG 的 RGBA / 灰度加透明解成 NRGBA，
+// 无损 WebP 一律解成 NRGBA，带透明的有损 WebP 解成 NYCbCrA；不带透明的 PNG 与 JPEG 不在其列。
+func hasAlphaModel(m color.Model) bool {
+	switch m {
+	case color.NRGBAModel, color.NRGBA64Model, color.NYCbCrAModel:
+		return true
+	}
+	return false
+}
+
+func isOpaque(img image.Image) bool {
+	o, ok := img.(interface{ Opaque() bool })
+	return ok && o.Opaque()
 }
 
 func safeImageExt(hint string, data []byte) string {

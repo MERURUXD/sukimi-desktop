@@ -44,6 +44,9 @@ func CacheKey(chapter, page int, model ModelID, contentHash [32]byte) string {
 	h.Write([]byte(model))
 	h.Write([]byte{0})
 	h.Write(contentHash[:])
+	if spec, ok := LookupModel(model); ok && spec.CacheRev > 0 {
+		h.Write([]byte{spec.CacheRev})
+	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 

@@ -1,6 +1,9 @@
 package upscale
 
-import "image"
+import (
+	"image"
+	"maps"
+)
 
 // 图像内容判定阈值：沿长边最多采样 200 点，统计色度差超过 15 的不透明像素占比。
 const (
@@ -14,6 +17,8 @@ type ImageProfile struct {
 	Width, Height int
 	ColorRatio    float64
 	IsColor       bool
+	// Translucent 表示整图有不全不透明的像素（逐像素判定，不是抽样）。
+	Translucent bool
 }
 
 // RouteMode 表示用户选定的超分调度意图。
@@ -40,6 +45,7 @@ const (
 	ReasonInvalid     DecisionReason = "invalid"
 	ReasonTooLarge    DecisionReason = "too_large"
 	ReasonNoEngine    DecisionReason = "no_engine"
+	ReasonTranslucent DecisionReason = "translucent"
 	ReasonHighRes     DecisionReason = "high_res"
 	ReasonAutoBW      DecisionReason = "auto_bw"
 	ReasonAutoColor   DecisionReason = "auto_color"
@@ -102,10 +108,11 @@ func Analyze(img image.Image) ImageProfile {
 		ratio = float64(colorful) / float64(opaque)
 	}
 	return ImageProfile{
-		Width:      w,
-		Height:     h,
-		ColorRatio: ratio,
-		IsColor:    opaque > 0 && ratio >= colorRatioMin,
+		Width:       w,
+		Height:      h,
+		ColorRatio:  ratio,
+		IsColor:     opaque > 0 && ratio >= colorRatioMin,
+		Translucent: isTranslucent(img),
 	}
 }
 
@@ -119,9 +126,18 @@ func Route(req RouteRequest) Decision {
 		return Decision{Kind: DecisionShader, Reason: ReasonTooLarge}
 	}
 
-	bwModel, hasBW := pickModel(req.OverrideBW, ModelWaifu2xCunet, ModelRealCUGANConservative, req.Installed)
-	colorModel, hasColor := pickModel(req.OverrideColor, ModelRealCUGANConservative, ModelWaifu2xCunet, req.Installed)
+	installed := req.Installed
+	if req.Profile.Translucent && installed[EngineWaifu2x] {
+		// 见 dropOpaqueAlpha：真透明的页无法去掉透明通道，不交给 waifu2x
+		installed = maps.Clone(installed)
+		delete(installed, EngineWaifu2x)
+	}
+	bwModel, hasBW := pickModel(req.OverrideBW, ModelWaifu2xCunet, ModelRealCUGANConservative, installed)
+	colorModel, hasColor := pickModel(req.OverrideColor, ModelRealCUGANConservative, ModelWaifu2xCunet, installed)
 	if !hasBW && !hasColor {
+		if req.Profile.Translucent && req.Installed[EngineWaifu2x] {
+			return Decision{Kind: DecisionShader, Reason: ReasonTranslucent}
+		}
 		return Decision{Kind: DecisionShader, Reason: ReasonNoEngine}
 	}
 
@@ -150,6 +166,11 @@ func isHighRes(w, h, targetH int) bool {
 		return true
 	}
 	return false
+}
+
+func isTranslucent(img image.Image) bool {
+	o, ok := img.(interface{ Opaque() bool })
+	return ok && !o.Opaque()
 }
 
 func pickModel(override, primary, fallback ModelID, installed map[EngineID]bool) (ModelID, bool) {
