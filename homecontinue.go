@@ -331,6 +331,8 @@ func (a *app) contCover(c *ui.Context, m *manga, f coverFrame) {
 					artBox.Transition(ui.ElementTransition{Animation: &contCoverAnim, Enter: &ui.Motion{Scale: 1.04}, ExitDuration: -1, Colors: true})
 				}
 				artBox.Children(func() { a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false) })
+			} else if a.coverLoading(m) {
+				a.coverShimmer(c, e)
 			}
 		})
 	}
@@ -587,16 +589,14 @@ func (a *app) contMinis(c *ui.Context, p *homePage) {
 			}
 			b.Transform(ui.Translation(0, b.AnimateTo(contMiniLiftKey{}, lift, contHoverSpring)))
 			b.Opacity(contAnimFade(c, b, contMiniOpKey{}, op))
-			b.Children(func() { a.contThumb(c, m) })
+			b.Children(func() { a.contThumb(c, b, m) })
 			b.OnClick(func() { p.cur = i })
 		}
 	})
 }
 
-func (a *app) contThumb(c *ui.Context, m *manga) {
-	if img := a.cover(m); img != nil {
-		a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, false)
-	}
+func (a *app) contThumb(c *ui.Context, box ui.Element, m *manga) {
+	a.coverArt(c, box, m, false)
 }
 
 func contSpineRects(g plainGeo, otherIDs []int, hoverID int) map[int]ui.Rect {
@@ -700,7 +700,7 @@ func (a *app) contDeck(c *ui.Context, card ui.Element, p *homePage, g plainGeo) 
 		}
 		capOp := contAnimFade(c, item, contCaptionOpKey{}, targetCap)
 		item.Children(func() {
-			a.contThumb(c, m)
+			a.contThumb(c, item, m)
 			if capOp > 0.01 {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Opacity(capOp).IgnoreInput(true).Children(func() {
 					ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(136).LinearGradient(ui.LinearGradient{

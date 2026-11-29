@@ -12,7 +12,7 @@ import (
 func TestFlightBackLandsWithoutJump(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
-	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	h.motionOn()
 	h.click("虚构作品 1") // 指针留在格子上，飞回时目标封面是悬停抬起的
 	h.tt.Advance(time.Second)
 	h.tt.Key(0, ui.KeyEscape)

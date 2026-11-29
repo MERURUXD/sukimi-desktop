@@ -127,11 +127,8 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	}
 	var from ui.Rect
 	row.Children(func() {
-		cover := ui.Box(c).Size(33, 44).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
-			if img := a.cover(m); img != nil {
-				a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, row.Hovered())
-			}
-		})
+		cover := ui.Box(c).Size(33, 44).Shrink(0).Radius(miniR).Clip().Background(t.Surface)
+		cover.Children(func() { a.coverArt(c, cover, m, row.Hovered()) })
 		from = cover.Bounds()
 		a.flyingTo(m, false, slot, cover, coverShadow{})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {

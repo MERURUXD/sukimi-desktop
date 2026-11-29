@@ -29,7 +29,10 @@ type coverUse struct {
 // 进来时已在内存里的封面直接显示，不渐显。
 const (
 	shimmerPeriod = 1600 * time.Millisecond
-	coverFadeIn   = 400 * time.Millisecond
+	// 流光又慢又淡，约 30 帧足够：比 AnimationFrame 少一半整页重建，
+	// 也不让 Tester 每次输入都在冻结时钟下连画 20 帧。
+	shimmerStep = 33 * time.Millisecond
+	coverFadeIn = 400 * time.Millisecond
 )
 
 type coverInKey struct{ id int }
@@ -47,7 +50,7 @@ func (a *app) coverShimmer(c *ui.Context, box ui.Element) {
 	if a.reduceMotion || w <= 0 {
 		return
 	}
-	c.AnimationFrame()
+	c.After(shimmerStep)
 	k := ui.EaseInOut(float32(a.now.UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
 	// 带宽 2.2 倍封面宽、亮带占中间 40%，从左边外面扫到右边外面（网页版 -192% → 72%）。
 	glow := c.Theme().Text
@@ -58,13 +61,24 @@ func (a *app) coverShimmer(c *ui.Context, box ui.Element) {
 		Transform(ui.Translation(lerp(-1.92, 0.72, k)*w, 0))
 }
 
-// coverFade 返回封面图此刻的不透明度：载入中记 0，到了从 0 渐显到 1；首次构建就有图的直接是 1。
-func (a *app) coverFade(box ui.Element, m *manga) float32 {
+// coverArt 在封面框里画封面：有图时画图（等到的渐显、NSFW 按 show 模糊），还在路上时画流光，
+// 都没有时什么也不画，留给调用方的底色或首字。box 须已 Clip，本函数在 box 的 Children 里调用。
+// 返回画出的图，没图时为零值。
+func (a *app) coverArt(c *ui.Context, box ui.Element, m *manga, show bool) ui.Element {
+	img := a.cover(m)
 	var target float32
-	if m.image != nil {
+	if img != nil {
 		target = 1
 	}
-	return box.AnimateTo(coverInKey{m.id}, target, ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
+	// 键带作品 id：按位置复用的格子换了作品时不沿用上一部的进度。
+	fade := box.AnimateTo(coverInKey{m.id}, target, ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
+	if img != nil {
+		return a.nsfwImage(ui.Image(c, img).Fill().Fit(ui.Cover), m, show).Opacity(fade)
+	}
+	if a.coverLoading(m) {
+		a.coverShimmer(c, box)
+	}
+	return ui.Element{}
 }
 
 func (a *app) cover(m *manga) *ui.Bitmap {

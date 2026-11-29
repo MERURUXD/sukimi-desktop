@@ -247,13 +247,9 @@ func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta s
 	var sh coverShadow
 	card.Children(func() {
 		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
-		fade := a.coverFade(cover, m)
 		cover.Children(func() {
-			if m.image != nil {
-				a.nsfwImage(ui.Image(c, m.image).Fill().Fit(ui.Cover), m, hover).Opacity(fade)
-			} else if a.coverLoading(m) {
-				a.coverShimmer(c, cover)
-			} else if rs := []rune(m.title); len(rs) > 0 {
+			a.coverArt(c, cover, m, hover)
+			if rs := []rune(m.title); m.image == nil && !a.coverLoading(m) && len(rs) > 0 {
 				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
 					ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4)
 				})
