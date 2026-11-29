@@ -42,6 +42,8 @@ type manga struct {
 
 	image     *ui.Bitmap
 	requested bool
+	// coverFailed 表示这次会话取不到封面（服务端报错或图解不开），占位不再显示载入动画。
+	coverFailed bool
 	// coverDisk 只对书库作品为真：封面按 coverStamp（服务端的 thumbnailUrlLastFetched）存到本机。
 	// imageStamp 是 image 实际取自的版本：书库重载会把新的 coverStamp 盖到同一对象上，不能拿它判断手里的图新不新
 	coverDisk              bool
@@ -474,15 +476,21 @@ func (a *app) startCoverWorkers() {
 					bmp, size, hue, sat, tinted, pal, err := makeCover(data, j.maxW)
 					return decodedCover{bmp, size, hue, sat, tinted, pal}, err
 				})
-				if err != nil {
+				if err != nil && ctx.Err() != nil {
 					continue
 				}
 				a.post(func() {
-					if gen == a.gen && j.m.path == j.src.path && j.m.coverStamp == j.src.stamp {
-						j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
-						j.m.palette, j.m.imageStamp = c.palette, j.src.stamp
-						a.replaceCover(j.m, c.bmp, c.size)
+					if gen != a.gen || j.m.path != j.src.path || j.m.coverStamp != j.src.stamp {
+						return
 					}
+					if err != nil {
+						j.m.coverFailed = true
+						return
+					}
+					j.m.coverFailed = false
+					j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
+					j.m.palette, j.m.imageStamp = c.palette, j.src.stamp
+					a.replaceCover(j.m, c.bmp, c.size)
 				})
 			}
 		}()

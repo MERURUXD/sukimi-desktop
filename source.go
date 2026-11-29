@@ -246,12 +246,17 @@ func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta s
 	var from ui.Rect
 	var sh coverShadow
 	card.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
+		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		fade := a.coverFade(cover, m)
+		cover.Children(func() {
 			if m.image != nil {
-				a.nsfwImage(ui.Image(c, m.image).Fill().Fit(ui.Cover), m, hover)
+				a.nsfwImage(ui.Image(c, m.image).Fill().Fit(ui.Cover), m, hover).Opacity(fade)
+			} else if a.coverLoading(m) {
+				a.coverShimmer(c, cover)
 			} else if rs := []rune(m.title); len(rs) > 0 {
-				ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4).
-					Absolute().Top(0).Left(0).Right(0).Bottom(0).TextAlign(ui.Center)
+				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
+					ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4)
+				})
 			}
 			if inLib {
 				ui.Row(c).Absolute().Left(8).Top(8).Height(22).Padding(0, 8).Gap(4).Radius(11).AlignItems(ui.Center).

@@ -25,6 +25,48 @@ type coverUse struct {
 	bytes int
 }
 
+// 封面载入动画对齐网页版 CoverImg：等待时一道斜向流光扫过占位，到了渐显；
+// 进来时已在内存里的封面直接显示，不渐显。
+const (
+	shimmerPeriod = 1600 * time.Millisecond
+	coverFadeIn   = 400 * time.Millisecond
+)
+
+type coverInKey struct{ id int }
+
+// coverLoading 表示封面还在路上：有地址、没失败、取封面的 worker 在跑。
+// worker 没启动或取失败时占位是静态的，否则流光会一直转下去。
+func (a *app) coverLoading(m *manga) bool {
+	return m.image == nil && m.path != "" && !m.coverFailed && a.coverJobs != nil
+}
+
+// coverShimmer 在封面框（须已 Clip）里画载入流光，减少动画时不画。
+// 相位取全局时钟，同屏的占位一起扫，不各闪各的。
+func (a *app) coverShimmer(c *ui.Context, box ui.Element) {
+	w := box.LayoutBounds().W
+	if a.reduceMotion || w <= 0 {
+		return
+	}
+	c.AnimationFrame()
+	k := ui.EaseInOut(float32(a.now.UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
+	// 带宽 2.2 倍封面宽、亮带占中间 40%，从左边外面扫到右边外面（网页版 -192% → 72%）。
+	glow := c.Theme().Text
+	ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Width(2.2 * w).
+		LinearGradient(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
+			{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7},
+		}}).
+		Transform(ui.Translation(lerp(-1.92, 0.72, k)*w, 0))
+}
+
+// coverFade 返回封面图此刻的不透明度：载入中记 0，到了从 0 渐显到 1；首次构建就有图的直接是 1。
+func (a *app) coverFade(box ui.Element, m *manga) float32 {
+	var target float32
+	if m.image != nil {
+		target = 1
+	}
+	return box.AnimateTo(coverInKey{m.id}, target, ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
+}
+
 func (a *app) cover(m *manga) *ui.Bitmap {
 	a.wantCover(m)
 	return m.image
