@@ -12,7 +12,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
-	"github.com/MERURUXD/sukimi-desktop/internal/coverdisk"
+	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -58,7 +58,7 @@ func TestCoverStampChangeFetchesAgain(t *testing.T) {
 	if got := h.fake.ImageRequests(); got != first+1 {
 		t.Fatalf("换了封面版本号后向服务端要了 %d 张封面，应只要 1 张", got-first)
 	}
-	if _, ok := coverdisk.Open(root, h.url).Get(thumb1, "1770000000"); !ok {
+	if _, ok := diskcache.Open(root, diskcache.Covers, h.url).Get(thumb1, "1770000000"); !ok {
 		t.Fatal("新版本的封面没存到本机")
 	}
 }
@@ -66,7 +66,7 @@ func TestCoverStampChangeFetchesAgain(t *testing.T) {
 func TestBrokenDiskCoverFallsBackToServer(t *testing.T) {
 	h, root := coverHarness(t)
 	first := h.fake.ImageRequests()
-	disk := coverdisk.Open(root, h.url)
+	disk := diskcache.Open(root, diskcache.Covers, h.url)
 	if err := disk.Put(thumb1, "0", []byte("这不是图片")); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.a.libraryLoaded })
 	root := t.TempDir()
-	disk := coverdisk.Open(root, h.url)
+	disk := diskcache.Open(root, diskcache.Covers, h.url)
 	src := (&manga{path: thumb1}).coverSrc()
 	if _, err := readCover(context.Background(), h.a.session, disk, src, func(b []byte) ([]byte, error) { return b, nil }); err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func TestLibraryReloadKeepsCoverWhileStampRefetches(t *testing.T) {
 	if got := h.fake.ImageRequests() - first; got != 1 {
 		t.Fatalf("重新载入后向服务端要了 %d 张封面，应只要 1 张", got)
 	}
-	if _, ok := coverdisk.Open(root, h.url).Get(thumb1, "1770000000"); !ok {
+	if _, ok := diskcache.Open(root, diskcache.Covers, h.url).Get(thumb1, "1770000000"); !ok {
 		t.Fatal("新版本的封面没存到本机")
 	}
 }
@@ -208,7 +208,7 @@ func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
 	h.connect()
 	h.until("书库", func() bool { return h.a.libraryLoaded })
 	before := count(1)
-	disk := coverdisk.Open(t.TempDir(), h.url)
+	disk := diskcache.Open(t.TempDir(), diskcache.Covers, h.url)
 	src := coverSrc{path: thumb1, stamp: "7", disk: true}
 	saved := pngBytes(t)
 	disk.Put(thumb1, "7", saved)
@@ -247,7 +247,7 @@ func TestZoomedCoverComesFromDisk(t *testing.T) {
 
 func TestOfflineCopyTakesCoverFromDisk(t *testing.T) {
 	h, id := offlineHarness(t)
-	disk := coverdisk.Open(t.TempDir(), h.url)
+	disk := diskcache.Open(t.TempDir(), diskcache.Covers, h.url)
 	path := "/api/v1/manga/2/thumbnail"
 	saved := pngBytes(t)
 	disk.Put(path, "0", saved)

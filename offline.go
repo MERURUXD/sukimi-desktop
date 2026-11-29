@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/coverdisk"
+	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -181,7 +181,7 @@ func (a *app) pumpOffline() {
 	})
 }
 
-func storeChapter(ctx context.Context, s *api.Session, disk *coverdisk.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
+func storeChapter(ctx context.Context, s *api.Session, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
 	if job.snapshot != nil {
 		if err := st.PutManga(*job.snapshot, time.Now().Unix()); err != nil {
 			return err

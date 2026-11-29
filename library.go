@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/coverdisk"
+	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -439,7 +439,9 @@ type coverSrc struct {
 
 func (m *manga) coverSrc() coverSrc { return coverSrc{m.path, m.coverStamp, m.coverDisk} }
 
-func (a *app) coverCache() *coverdisk.Cache { return coverdisk.Open(a.cacheRoot, a.server) }
+func (a *app) coverCache() *diskcache.Cache {
+	return diskcache.Open(a.cacheRoot, diskcache.Covers, a.server)
+}
 
 // 本机封面缓存的总量上限（所有服务端合计），每次连上服务端时在后台清一次。
 const coverDiskLimit = 512 << 20
@@ -459,7 +461,7 @@ func (a *app) startCoverWorkers() {
 	}
 	s, ctx, gen, disk := a.session, a.sessionCtx, a.gen, a.coverCache()
 	if root := a.cacheRoot; root != "" {
-		go coverdisk.Trim(root, coverDiskLimit)
+		go diskcache.Trim(root, diskcache.Covers, coverDiskLimit)
 	}
 	jobs := make(chan coverJob, coverQueue)
 	a.coverJobs = jobs
@@ -499,7 +501,7 @@ func (a *app) startCoverWorkers() {
 
 // readCover 取封面原图交给 use。书库作品先读本机，本机那份 use 不了（解不开）就删掉改从服务端取；
 // 从服务端取到且 use 成功才存到本机。磁盘出错不影响从服务端取。
-func readCover[T any](ctx context.Context, s *api.Session, disk *coverdisk.Cache, src coverSrc, use func([]byte) (T, error)) (T, error) {
+func readCover[T any](ctx context.Context, s *api.Session, disk *diskcache.Cache, src coverSrc, use func([]byte) (T, error)) (T, error) {
 	if src.disk {
 		if data, ok := disk.Get(src.path, src.stamp); ok {
 			if v, err := use(data); err == nil {

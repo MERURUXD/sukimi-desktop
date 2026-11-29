@@ -1,4 +1,4 @@
-package coverdisk
+package diskcache
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ const p1 = "/api/v1/manga/1/thumbnail"
 
 func TestPutGetByVersion(t *testing.T) {
 	root := t.TempDir()
-	c := Open(root, "http://a.test/")
+	c := Open(root, Covers, "http://a.test/")
 	if _, ok := c.Get(p1, "10"); ok {
 		t.Fatal("空目录读到了封面")
 	}
@@ -27,10 +27,10 @@ func TestPutGetByVersion(t *testing.T) {
 			t.Fatalf("版本号 %q 对不上仍读到旧封面", v)
 		}
 	}
-	if _, ok := Open(root, "http://b.test").Get(p1, "10"); ok {
+	if _, ok := Open(root, Covers, "http://b.test").Get(p1, "10"); ok {
 		t.Fatal("另一台服务端读到了这台的封面")
 	}
-	if _, ok := Open(root, "http://a.test").Get(p1, "10"); !ok {
+	if _, ok := Open(root, Covers, "http://a.test").Get(p1, "10"); !ok {
 		t.Fatal("地址末尾的斜杠不同就认成了另一台服务端")
 	}
 
@@ -54,7 +54,7 @@ func TestPutGetByVersion(t *testing.T) {
 }
 
 func TestNilCacheIsNoop(t *testing.T) {
-	c := Open("", "http://a.test")
+	c := Open("", Covers, "http://a.test")
 	if c != nil {
 		t.Fatal("没有目录时应不落盘")
 	}
@@ -65,14 +65,14 @@ func TestNilCacheIsNoop(t *testing.T) {
 		t.Fatal("nil 缓存读到了内容")
 	}
 	c.Drop("/x")
-	Trim("", 0)
+	Trim("", Covers, 0)
 }
 
 func TestTrimDropsOldestFirst(t *testing.T) {
 	root := t.TempDir()
-	a, b := Open(root, "http://a.test"), Open(root, "http://b.test")
+	a, b := Open(root, Covers, "http://a.test"), Open(root, Covers, "http://b.test")
 	base := time.Now().Add(-time.Hour)
-	body := bytes.Repeat([]byte{1}, 100-len(header("1")))
+	body := bytes.Repeat([]byte{1}, 100-len(a.header("1")))
 	put := func(c *Cache, path string, age int) {
 		if err := c.Put(path, "1", body); err != nil {
 			t.Fatal(err)
@@ -88,7 +88,7 @@ func TestTrimDropsOldestFirst(t *testing.T) {
 	os.WriteFile(stale, []byte("半截"), 0o644)
 	os.Chtimes(stale, base.Add(-time.Hour), base.Add(-time.Hour))
 
-	Trim(root, 400)
+	Trim(root, Covers, 400)
 	if _, ok := a.Get("/old", "1"); !ok {
 		t.Fatal("没超上限也删了文件")
 	}
@@ -97,7 +97,7 @@ func TestTrimDropsOldestFirst(t *testing.T) {
 	}
 
 	// 刚才的 Get 把 /old 刷成了最近用过，这时最旧的是 /mid
-	Trim(root, 300)
+	Trim(root, Covers, 300)
 	for _, k := range []struct {
 		c    *Cache
 		path string
@@ -106,5 +106,27 @@ func TestTrimDropsOldestFirst(t *testing.T) {
 		if _, ok := k.c.Get(k.path, "1"); ok != k.want {
 			t.Errorf("%s 留存 %t，应为 %t", k.path, ok, k.want)
 		}
+	}
+}
+
+func TestUsageAndClearByKind(t *testing.T) {
+	root := t.TempDir()
+	covers, a, b := Open(root, Covers, "http://a.test"), Open(root, Pages, "http://a.test"), Open(root, Pages, "http://b.test")
+	for _, c := range []*Cache{covers, a, b} {
+		if err := c.Put("k", "1", []byte("图")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := Usage(root, Pages), int64(2*(len(a.header("1"))+len("图"))); got != want {
+		t.Fatalf("两台服务端的页图占用 %d，应为 %d", got, want)
+	}
+	if err := Clear(root, Pages); err != nil {
+		t.Fatal(err)
+	}
+	if got := Usage(root, Pages); got != 0 {
+		t.Fatalf("清除后页图还占 %d", got)
+	}
+	if _, ok := covers.Get("k", "1"); !ok {
+		t.Fatal("清页图把封面也删了")
 	}
 }
