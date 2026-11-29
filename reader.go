@@ -25,11 +25,11 @@ type page struct {
 	total           int
 	path            string
 	local           bool       // 为真时读本机副本，path 为空
-	image           *ui.Bitmap // 仅保留窗口附近页，远离后释放以控制内存
+	image           *ui.Bitmap // 仅保留当前屏附近几页，远离后释放以控制内存
 	aspect          float32    // 载入过一次即缓存，长条释放 image 后仍保持占位高度不跳动
 	width           float32    // 处理后的像素宽，「原始大小」用
 	orig            float32    // 原图宽高比：裁边后比例会变，拼双页仍按原图判断
-	data            []byte     // 原始图片，随 image 一起释放；改滤镜、裁边时据此重新处理，不再下载
+	data            []byte     // 原始图片，保留范围比 image 大；解位图、改滤镜、裁边都据此处理，不再下载
 	reload          int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
 	look            pageLook   // image 是按哪套处理设置做的
 	loading         bool
@@ -140,8 +140,14 @@ const barIdle = 3 * time.Second
 // barWake 是上下边缘唤起工具栏的范围（同网页版）：鼠标在画面中间移动不出栏。
 const barWake = 96
 
+// 原图（压缩字节，每页约 1 MB）和位图（每页十几 MB，超分后更大）分两档保留：
+// 原图按屏数留得远，翻到时不用等下载；位图只留当前屏附近几页，进范围时从原图现解。
 const (
-	keepBehind   = 2 // 保留前方已读页数
+	keepBehind   = 2 // 身后留原图的屏数
+	decodeBehind = 2 // 身后留位图的页数
+	decodeAhead  = 4 // 身前最多留位图的页数
+	// 同时载入的页数上限（浏览器对同一服务端的连接数也是这个量级）；当前屏不受限
+	loadLimit    = 6
 	maxZoom      = 5
 	stripDefault = 50
 	stripMin     = 20
@@ -375,79 +381,53 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 	})
 }
 
-func (r *reader) window() (lo, hi int) {
-	lo, hi = r.index, r.index
+// shownRange 是正在看的页：分页取当前这一屏，长条取可见的几页。
+func (r *reader) shownRange() (first, last int) {
 	if r.mode == "strip" {
 		if first, last := r.list.Visible(); last >= first && last >= 0 {
-			lo, hi = first, last
+			return first, last
 		}
+		return r.index, r.index
 	}
-	return lo - keepBehind, hi + r.preload
+	sp := r.spread()
+	return sp[0], sp[len(sp)-1]
+}
+
+// perScreen 是预加载设置里一「页」对应的页数：双页时按屏计，一屏两页。
+func (r *reader) perScreen() int {
+	if r.double() {
+		return 2
+	}
+	return 1
+}
+
+// window 是保留原图的范围。
+func (r *reader) window() (lo, hi int) {
+	first, last := r.shownRange()
+	return first - keepBehind*r.perScreen(), last + r.preload*r.perScreen()
+}
+
+// decodeWindow 是 window 里同时保留位图的范围。
+func (r *reader) decodeWindow() (lo, hi int) {
+	first, last := r.shownRange()
+	return first - decodeBehind, last + min(r.preload*r.perScreen(), decodeAhead)
 }
 
 func (a *app) readerMoved() {
-	r, fetch, ctx := a.reader, a.pageFetcher(), a.sessionCtx
+	r := a.reader
 	lo, hi := r.window()
+	dlo, dhi := r.decodeWindow()
 	for i := range r.pages {
 		p := &r.pages[i]
-		if i < lo || i > hi {
-			p.image, p.data = nil, nil
+		if i < dlo || i > dhi {
+			p.image = nil
 			p.clearUpscale()
-			continue
 		}
-		if p.image != nil && p.look == r.look || p.loading || p.err != "" {
-			continue
+		if i < lo || i > hi {
+			p.data = nil
 		}
-		p.loading = true
-		want, key, look := *p, p.key(r.d), r.look
-		a.later(func() func() {
-			data, err := want.data, error(nil)
-			if data == nil {
-				data, err = fetch(ctx, want, key.([2]int)[0])
-			}
-			var shown shownPage
-			processing := false
-			if err == nil {
-				processing = true
-				shown, err = processPage(data, look)
-			}
-			if err != nil {
-				log.Printf("页面载入失败：%v", err)
-			}
-			return func() {
-				// 接上前后几话会挪动下标，按 key 找回这一页
-				k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
-				if a.reader != r || k < 0 || r.pages[k].reload != want.reload {
-					return
-				}
-				p := &r.pages[k]
-				p.loading = false
-				if look != r.look {
-					// 处理途中改了设置，留下取到的原图按新的再做一次，不重新下载
-					if lo, hi := r.window(); data != nil && k >= lo && k <= hi {
-						p.data = data
-					}
-					a.readerMoved()
-					return
-				}
-				if err != nil {
-					if processing {
-						m := a.messages()
-						p.err = m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), errorDetail(m, err))
-					} else {
-						p.err = errorDetail(a.messages(), err)
-					}
-					return
-				}
-				p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
-				if lo, hi := r.window(); k >= lo && k <= hi {
-					p.image, p.data, p.look = shown.bmp, data, look
-					a.scheduleReaderUpscale()
-				}
-				a.trackProgress() // 宽窄定下来，双页这一屏是否含末页才作数
-			}
-		})
 	}
+	a.loadPages()
 	a.scheduleReaderUpscale()
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
 	// 长条接上就会读进去，关了「读完自动进下一话」就不接
@@ -457,6 +437,107 @@ func (a *app) readerMoved() {
 	}
 	r.seek = float64(r.pages[r.index].num + 1)
 	a.trackProgress()
+}
+
+// loadPages 按当前屏、身前、身后的顺序补齐保留范围里缺的页；
+// 超过 loadLimit 的留着，等某一页载完再补，翻页时当前屏不用排队。
+func (a *app) loadPages() {
+	r := a.reader
+	first, last := r.shownRange()
+	lo, hi := r.window()
+	dlo, dhi := r.decodeWindow()
+	busy := 0
+	for _, p := range r.pages {
+		if p.loading {
+			busy++
+		}
+	}
+	start := func(i int, shown bool) {
+		if i < 0 || i >= len(r.pages) || !shown && busy >= loadLimit {
+			return
+		}
+		p := r.pages[i]
+		if p.loading || p.err != "" || p.image != nil && p.look == r.look || p.data != nil && (i < dlo || i > dhi) {
+			return
+		}
+		busy++
+		a.loadPage(i)
+	}
+	for i := first; i <= last; i++ {
+		start(i, true)
+	}
+	for i := last + 1; i <= hi; i++ {
+		start(i, false)
+	}
+	for i := first - 1; i >= lo; i-- {
+		start(i, false)
+	}
+}
+
+// loadPage 在后台取第 i 页的原图（手里有就不再取）并处理，回来后按那时的保留范围决定留什么。
+func (a *app) loadPage(i int) {
+	r, fetch, ctx := a.reader, a.pageFetcher(), a.sessionCtx
+	p := &r.pages[i]
+	p.loading = true
+	want, key, look := *p, p.key(r.d), r.look
+	a.later(func() func() {
+		data, err := want.data, error(nil)
+		if data == nil {
+			data, err = fetch(ctx, want, key.([2]int)[0])
+		}
+		// 范围外围的页也处理一遍：宽窄（双页拼版、长条占位高度）和解码错误都早点知道
+		var shown shownPage
+		processing := false
+		if err == nil {
+			processing = true
+			shown, err = processPage(data, look)
+		}
+		if err != nil {
+			log.Printf("页面载入失败：%v", err)
+		}
+		return func() {
+			if a.reader != r {
+				return
+			}
+			// 接上前后几话会挪动下标，按 key 找回这一页
+			k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
+			if k < 0 || r.pages[k].reload != want.reload {
+				return
+			}
+			p := &r.pages[k]
+			p.loading = false
+			lo, hi := r.window()
+			keep := k >= lo && k <= hi
+			if look != r.look {
+				// 处理途中改了设置，留下取到的原图按新的再做一次，不重新下载
+				if keep && data != nil {
+					p.data = data
+				}
+				a.loadPages()
+				return
+			}
+			if err != nil {
+				if processing {
+					m := a.messages()
+					p.err = m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), errorDetail(m, err))
+				} else {
+					p.err = errorDetail(a.messages(), err)
+				}
+				a.loadPages()
+				return
+			}
+			p.aspect, p.width, p.orig = float32(shown.w)/float32(shown.h), float32(shown.w), shown.orig
+			if keep {
+				p.data = data
+			}
+			if dlo, dhi := r.decodeWindow(); k >= dlo && k <= dhi {
+				p.image, p.look = shown.bmp, look
+				a.scheduleReaderUpscale()
+			}
+			a.loadPages()
+			a.trackProgress() // 宽窄定下来，双页这一屏是否含末页才作数
+		}
+	})
 }
 
 func decodePage(data []byte) (*ui.Bitmap, error) {
@@ -1282,7 +1363,7 @@ func segOf(k int, cur []int, p page) segState {
 		return segCurrent
 	case k < cur[0]:
 		return segRead
-	case p.image != nil:
+	case p.data != nil:
 		return segLoaded
 	}
 	return segPending
