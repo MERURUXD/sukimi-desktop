@@ -16,16 +16,16 @@ func lucide(shapes string) *ui.SVG {
 type navItem struct {
 	section string
 	label   func(locales.Messages) string
-	icon    *ui.SVG
+	motion  *navMotion
 }
 
 var navItems = []navItem{
-	{sectionHome, locales.Messages.NavHome, lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)},
-	{sectionLib, locales.Messages.NavLibrary, lucide(`<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>`)},
-	{sectionUpdate, locales.Messages.NavUpdates, lucide(`<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`)},
-	{sectionHistory, locales.Messages.NavHistory, lucide(`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>`)},
-	{sectionBrowse, locales.Messages.NavBrowse, lucide(`<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>`)},
-	{sectionDownload, locales.Messages.NavDownloads, lucide(`<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>`)},
+	{sectionHome, locales.Messages.NavHome, motionHome},
+	{sectionLib, locales.Messages.NavLibrary, motionLibrary},
+	{sectionUpdate, locales.Messages.NavUpdates, motionUpdates},
+	{sectionHistory, locales.Messages.NavHistory, motionHistory},
+	{sectionBrowse, locales.Messages.NavBrowse, motionBrowse},
+	{sectionDownload, locales.Messages.NavDownloads, motionDownloads},
 }
 
 var (
@@ -102,9 +102,12 @@ func (a *app) nav(c *ui.Context, selected *string, key, label string, fallbackH 
 	}
 	tall := h - 2*t.Space(2.5) // 减去侧栏自带的上下内边距
 	box.Children(func() {
-		ui.Sidebar(c, selected, func() {
+		sb := ui.Sidebar(c, selected, func() {
 			ui.Column(c).MinHeight(max(tall, 0)).Gap(t.Space(0.5)).Children(func() { list(c, t) })
 		}).Grow(1).Padding(t.Space(2.5), navInset-1).Background(ui.Transparent).Label(label)
+		if selected == &a.section {
+			sb.Bind(&a.mainNav) // 图标动效按侧栏焦点取色
+		}
 	})
 }
 
@@ -128,11 +131,13 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 		if !gear {
 			return
 		}
-		item := ui.SidebarItem(c, sectionSettings, iconSettings, "").Label(locales.In(c.Locale()).NavSettings()).Tooltip(locales.In(c.Locale()).NavSettings()).
+		item := ui.SidebarItem(c, sectionSettings, nil, "").Label(locales.In(c.Locale()).NavSettings()).Tooltip(locales.In(c.Locale()).NavSettings()).
 			Size(32, 32).Padding(0, 0, 0, 8).Gap(0).Radius(16)
-		if a.section == sectionSettings {
+		on := a.section == sectionSettings
+		if on {
 			item.Background(navSelected(t))
 		}
+		item.Children(func() { navGlyph(c, t, item, motionSettings, 8, (32-navGlyphSize)/2, on, a.mainNav.Focused(c)) })
 	})
 }
 
@@ -150,7 +155,8 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 		case sectionBrowse:
 			navGroup(c, t, locales.In(c.Locale()).NavDiscoverGroup())
 		}
-		item := ui.SidebarItem(c, n.section, n.icon, n.label(locales.In(c.Locale()))).Height(34).Padding(0, 12).Gap(12).Radius(itemR)
+		// 图标由 navGlyph 绝对定位画在左内边距里，文字从图标右边起，位置和自带图标时一样
+		item := ui.SidebarItem(c, n.section, nil, n.label(locales.In(c.Locale()))).Height(34).Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap).Gap(navGlyphGap).Radius(itemR)
 		on := n.section == a.section
 		if on {
 			item.Background(ui.Transparent)
@@ -160,6 +166,7 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 			a.closeDetail()
 		}
 		item.Children(func() {
+			navGlyph(c, t, item, n.motion, 12, (34-navGlyphSize)/2, on, a.mainNav.Focused(c))
 			if on {
 				rowSlide(c, "主导航", navSelected(t), itemR)
 			}
