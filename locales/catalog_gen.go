@@ -16535,16 +16535,6 @@ func (msgs Messages) SettingsPreload() string {
 	return Catalog.Format(msgs.locale, "settingsPreload", nil)
 }
 
-// SettingsPreloadPages says "{count, plural, other {# 页}}"
-// in the language the app shows.
-func SettingsPreloadPages(count int) string { return In(i18n.Locale()).SettingsPreloadPages(count) }
-
-// SettingsPreloadPages says "{count, plural, other {# 页}}"
-// in the language of msgs.
-func (msgs Messages) SettingsPreloadPages(count int) string {
-	return Catalog.Format(msgs.locale, "settingsPreloadPages", map[string]any{"count": count})
-}
-
 // SettingsPreloadScreenCount says "预加载屏数"
 // in the language the app shows.
 func SettingsPreloadScreenCount() string { return In(i18n.Locale()).SettingsPreloadScreenCount() }
@@ -16553,16 +16543,6 @@ func SettingsPreloadScreenCount() string { return In(i18n.Locale()).SettingsPrel
 // in the language of msgs.
 func (msgs Messages) SettingsPreloadScreenCount() string {
 	return Catalog.Format(msgs.locale, "settingsPreloadScreenCount", nil)
-}
-
-// SettingsPreloadScreens says "{count, plural, other {# 屏}}"
-// in the language the app shows.
-func SettingsPreloadScreens(count int) string { return In(i18n.Locale()).SettingsPreloadScreens(count) }
-
-// SettingsPreloadScreens says "{count, plural, other {# 屏}}"
-// in the language of msgs.
-func (msgs Messages) SettingsPreloadScreens(count int) string {
-	return Catalog.Format(msgs.locale, "settingsPreloadScreens", map[string]any{"count": count})
 }
 
 // SettingsReaderEnhance says "画面增强"

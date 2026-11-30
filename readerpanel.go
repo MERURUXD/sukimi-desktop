@@ -102,7 +102,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			if r.double() {
 				preload = m.ReaderPreloadScreenCount()
 			}
-			panelLine(c, preload, func() { a.preloadStepper(c) })
+			panelLine(c, preload, func() { a.preloadStepper(c, r.double()) })
 			panelSwitch(c, m.ReaderAutoNext(), a.cfg.autoNext(), a.setAutoNext)
 			panelSwitch(c, m.ReaderKeepAwake(), a.cfg.keepAwake(), a.setKeepAwake)
 
@@ -159,7 +159,8 @@ func (a *app) bgSwatches(c *ui.Context) {
 	})
 }
 
-func (a *app) preloadStepper(c *ui.Context) {
+// 预加载是 1 到 10 的整数，阅读面板和设置页都用步进器调；double 时按屏计，按钮读法跟着换。
+func (a *app) preloadStepper(c *ui.Context, double bool) {
 	n, m := a.cfg.readerPreload(), locales.In(c.Locale())
 	ui.Row(c).Height(32).Padding(2).Radius(16).Gap(2).AlignItems(ui.Center).Background(fillColor(c.Theme())).Children(func() {
 		step := func(label, glyph string, to int, ok bool) {
@@ -175,7 +176,7 @@ func (a *app) preloadStepper(c *ui.Context) {
 			})
 		}
 		less, more := m.ReaderDecreasePreload(), m.ReaderIncreasePreload()
-		if a.reader.double() {
+		if double {
 			less, more = m.ReaderDecreasePreloadScreen(), m.ReaderIncreasePreloadScreen()
 		}
 		step(less, "−", n-1, n > preloadMin)

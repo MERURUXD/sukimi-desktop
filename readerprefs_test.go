@@ -177,7 +177,8 @@ func TestPreloadWordingFollowsDoublePage(t *testing.T) {
 	h.until("回到详情", func() bool { return h.a.screen == screenMain })
 	h.a.setDouble(true) // 阅读器里改的是这部作品；设置页的单位跟着全局默认走
 	h.openSettings(zh.SettingsReading())
-	scrollInto(h, zh.SettingsPickerAria(zh.SettingsPreloadScreenCount(), zh.SettingsPreloadScreens(4)))
+	scrollInto(h, zh.SettingsPreloadScreenCount())
+	scrollInto(h, zh.ReaderIncreasePreloadScreen())
 }
 
 func TestPreloadStepperSaves(t *testing.T) {
@@ -322,9 +323,12 @@ func TestReadSettingsPicksSave(t *testing.T) {
 	tap := zh.SettingsPickerAria(zh.SettingsTapZones(), zh.ReaderTapAutomatic())
 	scrollInto(h, tap)
 	pickMenu(h, tap, zh.ReaderTapVertical())
-	preload := zh.SettingsPickerAria(zh.SettingsPreload(), zh.SettingsPreloadPages(3))
-	scrollInto(h, preload)
-	pickMenu(h, preload, zh.SettingsPreloadPages(6))
+	more := zh.ReaderIncreasePreload()
+	scrollInto(h, more)
+	for range 3 {
+		h.click(more)
+		h.tt.Frame()
+	}
 	c := savedConfig(h)
 	if c.readerFit() != "original" || c.readerBg() != "white" || c.readerTap() != "tb" || c.readerPreload() != 6 {
 		t.Errorf("设置页没存下：%q %q %q %d", c.readerFit(), c.readerBg(), c.readerTap(), c.readerPreload())

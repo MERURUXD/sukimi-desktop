@@ -12,9 +12,9 @@ func TestSettingsContentFillsWideWindow(t *testing.T) {
 	h.tt.SetSize(1800, 1000)
 	openSettingsTab(h, "read")
 	h.until("阅读设置", func() bool { return h.tt.HasText(zh.SettingsPreload()) })
-	r, ok := h.tt.Find(zh.SettingsPreloadPages(3))
+	r, ok := h.tt.Find(zh.ReaderIncreasePreload())
 	if !ok {
-		t.Fatalf("没有预加载页数的下拉；界面文字 %q", h.tt.Texts())
+		t.Fatalf("没有预加载页数的步进器；界面文字 %q", h.tt.Texts())
 	}
 	if right := r.X + r.W; right < 1800-shelfRight-40 {
 		t.Fatalf("宽窗口里设置控件没靠到右边：右缘 x = %v", right)
