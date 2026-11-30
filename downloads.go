@@ -100,7 +100,7 @@ func (a *app) loadDownloads() {
 	}
 	q.loading, q.polling, q.slow = true, true, false
 	q.pollID++
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	revision := q.revision
 	a.later(func() func() {
 		r, err := api.Downloads(ctx, s)

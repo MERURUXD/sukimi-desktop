@@ -222,7 +222,7 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx, id := a.session, a.sessionCtx, d.m.id
+	s, ctx, id := a.gql(), a.sessionCtx, d.m.id
 	a.later(func() func() {
 		var r *api.MangaDetailResponse
 		var err error
@@ -294,7 +294,7 @@ func (a *app) refreshDetailSnap(m *manga) {
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.MangaDetail(ctx, s, m.id)
 		if err != nil {

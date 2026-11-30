@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -58,7 +58,7 @@ func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
 }
 
 func TestChapterNoticeWaitsForRoundEnd(t *testing.T) {
-	a := newApp(loadConfig(t.TempDir()), &api.MemoryTokens{}, func(func()) {})
+	a := newApp(loadConfig(t.TempDir()), &backend.MemoryTokens{}, func(func()) {})
 	var sent []string
 	a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
 	a.cfg.NoticeSince = 100
@@ -230,7 +230,7 @@ func TestChapterNotices(t *testing.T) {
 }
 
 func TestChapterNoticeFromEmptyLibrary(t *testing.T) {
-	a := newApp(loadConfig(t.TempDir()), &api.MemoryTokens{}, func(func()) {})
+	a := newApp(loadConfig(t.TempDir()), &backend.MemoryTokens{}, func(func()) {})
 	var sent []string
 	a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
 	a.noticeFeed(nil, 0)

@@ -100,7 +100,7 @@ func (a *app) loadStats(p *homePage) {
 	st.seq++
 	st.gen, st.loading = p.gen, true
 	seq, since := st.seq, home.StatsSince(a.now)
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		var reads []statRead
 		var err error
@@ -161,7 +161,7 @@ func (a *app) loadStatWorks(p *homePage, seq int) {
 	if len(ids) == 0 {
 		return
 	}
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.MangasByIds(ctx, s, ids)
 		return func() {

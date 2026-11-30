@@ -38,8 +38,8 @@ type backupView struct {
 }
 
 func (a *app) openBackupView() *backupView {
-	if a.backupView == nil && a.session != nil {
-		a.backupView = &backupView{ctrl: newBackupController(a.session)}
+	if a.backupView == nil && a.conn != nil {
+		a.backupView = &backupView{ctrl: newBackupController(a.gql())}
 		a.loadBackupView()
 	}
 	return a.backupView

@@ -130,7 +130,7 @@ func (v trackView) tracker(id int) (api.TrackerFields, bool) {
 }
 
 func (a *app) loadTrackPanel(mangaID int) {
-	if a.session == nil {
+	if a.conn == nil {
 		return
 	}
 	if tr := a.trackingData(); !tr.loaded && !tr.loading {

@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func librarySession(t *testing.T, f *apitest.Server) *Session {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	return NewSession(srv.URL, AuthNone, &MemoryTokens{}, nil)
+	return NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 }
 
 func libraryFields(t *testing.T, s *Session) map[int]LibraryMangaFields {

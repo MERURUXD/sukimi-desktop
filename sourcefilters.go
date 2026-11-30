@@ -441,12 +441,12 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 	if state.loading {
 		return
 	}
-	if a.session == nil || a.sessionCtx == nil {
+	if a.conn == nil || a.sessionCtx == nil {
 		state.err = a.messages().BrowseSourceFilterConnectFirst()
 		return
 	}
 	state.gen++
-	gen, id, s, ctx := state.gen, p.src.id, a.session, a.sessionCtx
+	gen, id, s, ctx := state.gen, p.src.id, a.gql(), a.sessionCtx
 	state.loading, state.err = true, ""
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)

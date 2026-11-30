@@ -201,7 +201,7 @@ func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 
 // 内存里留的是缩略图，放大时另取原图以避免模糊；书库作品的原图在本机缓存里。
 func (a *app) loadFullCover(d *detail) {
-	s, ctx, disk, src := a.session, a.sessionCtx, a.coverCache(), d.m.coverSrc()
+	s, ctx, disk, src := a.gql(), a.sessionCtx, a.coverCache(), d.m.coverSrc()
 	a.later(func() func() {
 		bmp, err := readCover(ctx, s, disk, src, ui.DecodeBitmap)
 		if err != nil {
@@ -254,7 +254,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 					ui.Text(c, x.label).FontSize(fontBody).TextColor(white)
 				})
 				if b.Clicked() {
-					s, ctx := a.session, a.sessionCtx
+					s, ctx := a.gql(), a.sessionCtx
 					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.shell.saveCover}
 					if x.action == coverZoomSave {
 						actions.save(d.name(), d.m.path)

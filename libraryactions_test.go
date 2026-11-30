@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
 )
@@ -273,7 +274,7 @@ func TestLibraryAddDuringInitialLoadKeepsWholeLibrary(t *testing.T) {
 	}{{"取消", true, false, 3, 2}, {"加入", false, false, 4, 3}, {"失败", false, true, 3, 3}} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, "NONE", nil, "")
-			h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
+			h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
 			applied := countPostedResults(h)
 			ready, release := gateDownloadResponse(t, h, "Library")
 			h.a.loadLibrary()
@@ -388,7 +389,7 @@ func TestLibraryOldQueryCannotUndoBulkMark(t *testing.T) {
 func isolatedLibraryHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
-	h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
+	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.loadLibrary()
 	h.until("初始书库", func() bool { return !h.a.busy && len(h.a.mangas) == 3 })
 	// 书库载完会读四种标记，要全部等回来，不然晚到的会算进各测试要数的结果里
@@ -405,7 +406,7 @@ func isolatedLibraryHarness(t *testing.T) *harness {
 
 func countPostedResults(h *harness) *int {
 	// 详情页打开时顺带读的追踪记录先等它回来，不然会算进要数的结果里
-	if d := h.a.detail; d != nil && h.a.session != nil {
+	if d := h.a.detail; d != nil && h.a.conn != nil {
 		h.until("追踪记录", func() bool {
 			tr, mt := h.a.trackingData(), h.a.mangaTracking(d.m.id)
 			return !tr.loading && !mt.loading

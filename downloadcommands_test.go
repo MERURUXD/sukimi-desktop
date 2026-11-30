@@ -14,6 +14,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -228,7 +229,7 @@ func gateDownloadResponse(t *testing.T, h *harness, op string) (<-chan struct{},
 			close(release)
 		}
 	})
-	h.a.session = api.NewSession(srv.URL, api.AuthNone, &api.MemoryTokens{}, nil)
+	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 	return ready, release
 }
 
@@ -375,7 +376,7 @@ func TestDownloadCancelledCommandDoesNotWrite(t *testing.T) {
 	h := downloadHarness(t)
 	ctx, cancel := context.WithCancel(h.a.sessionCtx)
 	cancel()
-	_, _, err := executeDownload(ctx, h.a.session, downloadCommand{kind: downloadRetry, ids: []int{1002}}, h.a.messages())
+	_, _, err := executeDownload(ctx, h.a.gql(), downloadCommand{kind: downloadRetry, ids: []int{1002}}, h.a.messages())
 	if err == nil || h.fake.Requests("DequeueDownloads") != 0 || h.fake.Requests("EnqueueDownloads") != 0 {
 		t.Fatal("已取消的会话仍然写入队列")
 	}

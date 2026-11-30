@@ -41,7 +41,7 @@ func (a *app) openExtensionStores() *extensionStores {
 }
 
 func (a *app) loadExtensionStores() {
-	if a.session == nil {
+	if a.conn == nil {
 		return
 	}
 	if a.extensionStores == nil {
@@ -55,7 +55,7 @@ func (a *app) loadExtensionStores() {
 	query := e.query
 	e.state = loadState{loading: true}
 	m := a.messages()
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.ExtensionStores(ctx, s)
 		return func() {
@@ -89,7 +89,7 @@ func (e *extensionStores) contains(indexURL string) bool {
 }
 
 func (a *app) addExtensionStore(raw string) {
-	if a.session == nil {
+	if a.conn == nil {
 		return
 	}
 	e := a.openExtensionStores()
@@ -113,7 +113,7 @@ func (a *app) addExtensionStore(raw string) {
 
 func (a *app) requestExtensionStoreRemoval(indexURL string) {
 	e := a.extensionStores
-	if a.session == nil || e == nil || e.action != extensionStoreIdle {
+	if a.conn == nil || e == nil || e.action != extensionStoreIdle {
 		return
 	}
 	for _, s := range e.items {
@@ -138,7 +138,7 @@ func (a *app) confirmExtensionStoreRemoval() {
 }
 
 func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) {
-	e, s, ctx := a.extensionStores, a.session, a.sessionCtx
+	e, s, ctx := a.extensionStores, a.gql(), a.sessionCtx
 	if s == nil || e == nil || a.extensionBusy() {
 		return
 	}

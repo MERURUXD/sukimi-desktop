@@ -357,7 +357,7 @@ func TestExpiredSessionReleasesReaderState(t *testing.T) {
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
 	h.a.toggleFullScreen()
-	h.a.expired(h.a.session)
+	h.a.expired(h.a.gql())
 	if awake != 0 || full {
 		t.Errorf("登录过期离开阅读器没还原：常亮 %d，全屏 %v", awake, full)
 	}

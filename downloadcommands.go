@@ -120,7 +120,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 	q.revision++
 	q.pollID++
 	q.polling = false
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
 		deleted, count, err := executeDownload(ctx, s, cmd, m)

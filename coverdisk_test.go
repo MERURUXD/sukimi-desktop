@@ -87,7 +87,7 @@ func TestNonLibraryCoverStaysOffDisk(t *testing.T) {
 	root := t.TempDir()
 	disk := diskcache.Open(root, diskcache.Covers, h.url)
 	src := (&manga{path: thumb1}).coverSrc()
-	if _, err := readCover(context.Background(), h.a.session, disk, src, func(b []byte) ([]byte, error) { return b, nil }); err != nil {
+	if _, err := readCover(context.Background(), h.a.gql(), disk, src, func(b []byte) ([]byte, error) { return b, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if entries, _ := os.ReadDir(filepath.Join(root, "covers")); len(entries) != 0 {
@@ -214,11 +214,11 @@ func TestReadCoverPrefersDiskAndReplacesBroken(t *testing.T) {
 	disk.Put(thumb1, "7", saved)
 	ctx := context.Background()
 	raw := func(b []byte) ([]byte, error) { return b, nil }
-	if got, err := readCover(ctx, h.a.session, disk, src, raw); err != nil || !bytes.Equal(got, saved) || count(1) != before {
+	if got, err := readCover(ctx, h.a.gql(), disk, src, raw); err != nil || !bytes.Equal(got, saved) || count(1) != before {
 		t.Fatalf("本机有就该直接用本机的：err=%v 用了本机的 %t 请求 %d 次", err, bytes.Equal(got, saved), count(1)-before)
 	}
 	disk.Put(thumb1, "7", []byte("这不是图片"))
-	if _, err := readCover(ctx, h.a.session, disk, src, ui.DecodeBitmap); err != nil || count(1) != before+1 {
+	if _, err := readCover(ctx, h.a.gql(), disk, src, ui.DecodeBitmap); err != nil || count(1) != before+1 {
 		t.Fatalf("本机那份解不开要改从服务端取：err=%v 请求 %d 次", err, count(1)-before)
 	}
 	if data, ok := disk.Get(thumb1, "7"); !ok || string(data) == "这不是图片" {
@@ -254,7 +254,7 @@ func TestOfflineCopyTakesCoverFromDisk(t *testing.T) {
 	snap := offlineManga(h.a.detail)
 	job := offlineJob{manga: 2, chapter: id, snapshot: &snap, cover: coverSrc{path: path, stamp: "0", disk: true}}
 	st := h.a.offStore()
-	if err := storeChapter(h.a.sessionCtx, h.a.session, disk, st, job, 1<<30, func(int, int) {}); err != nil {
+	if err := storeChapter(h.a.sessionCtx, h.a.gql(), disk, st, job, 1<<30, func(int, int) {}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := st.Cover(2); err != nil || !bytes.Equal(got, saved) {

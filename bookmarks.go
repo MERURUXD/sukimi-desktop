@@ -136,7 +136,7 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 		a.bookmarks.chapters[id] = state
 	}
 	a.bookmarkNotice(d, "")
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.SetBookmarks(ctx, s, ids, bookmarked)
 		if err == nil {
@@ -200,7 +200,7 @@ func (a *app) loadBookmarkUser(d *detail) {
 		return
 	}
 	d.userLoading = true
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.CurrentUser(ctx, s)
 		return func() {
@@ -243,7 +243,7 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 	state.pending = true
 	a.bookmarks.pages[target] = state
 	a.bookmarkNotice(d, "")
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.SetPageBookmarks(ctx, s, target.chapter, target.key, value)
 		if err == nil {

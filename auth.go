@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -59,7 +60,7 @@ func (a *app) connect() {
 			return func() {
 				a.busy, a.authProblem = false, connectProblem(err)
 				switch {
-				case errors.Is(err, api.ErrUnsupportedAuth):
+				case errors.Is(err, backend.ErrUnsupportedAuth):
 				case shelf != nil:
 					shelf.note, a.authProblem = a.authProblem, nil
 				case away && local != nil && local.Count() > 0:
@@ -75,7 +76,7 @@ func (a *app) connect() {
 		s = api.NewSession(addr, info.Auth, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
 		return func() {
-			a.busy, a.info, a.session, a.off = false, info, s, nil
+			a.busy, a.info, a.conn, a.off = false, info, s, nil
 			if local != nil {
 				a.off = &offlineState{store: local}
 			}
@@ -87,13 +88,13 @@ func (a *app) connect() {
 			switch {
 			case err == nil:
 				a.enterMain(true)
-			case errors.Is(err, api.ErrNoToken):
+			case errors.Is(err, backend.ErrNoToken):
 				a.screen = screenLogin
 			default:
 				a.authProblem = connectProblem(err)
 				if shelf != nil {
 					// 探测通了但会话没恢复：还留在书架上，书架按「没有会话」认离线
-					a.session, a.off = nil, shelf
+					a.conn, a.off = nil, shelf
 				}
 			}
 		}
@@ -101,7 +102,7 @@ func (a *app) connect() {
 }
 
 func connectProblem(err error) catalogError {
-	if errors.Is(err, api.ErrUnsupportedAuth) {
+	if errors.Is(err, backend.ErrUnsupportedAuth) {
 		return locales.Messages.AuthUnsupportedMethod
 	}
 	return func(m locales.Messages) string { return m.AuthConnectFailed(errorDetail(m, err)) }
@@ -123,7 +124,7 @@ func (a *app) login() {
 		return
 	}
 	a.busy, a.authProblem = true, nil
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		err := s.Login(ctx, user, pw)
 		return func() {
@@ -132,9 +133,9 @@ func (a *app) login() {
 			case err == nil:
 				a.dropSnaps()
 				a.enterMain(false)
-			case errors.Is(err, api.ErrBadLogin):
+			case errors.Is(err, backend.ErrBadLogin):
 				a.authProblem = locales.Messages.AuthBadCredentials
-			case errors.Is(err, api.ErrUnsupportedAuth):
+			case errors.Is(err, backend.ErrUnsupportedAuth):
 				a.authProblem = locales.Messages.AuthUnsupportedMethod
 			default:
 				a.authProblem = func(m locales.Messages) string { return m.AuthLoginFailed(errorDetail(m, err)) }
@@ -143,8 +144,8 @@ func (a *app) login() {
 	})
 }
 
-func (a *app) expired(s *api.Session) {
-	if s != a.session || a.screen == screenLogin {
+func (a *app) expired(s backend.Conn) {
+	if s != a.conn || a.screen == screenLogin {
 		return
 	}
 	a.resetSession()
@@ -159,7 +160,7 @@ const noticeExpired = "login-expired"
 
 func (a *app) signOut() {
 	a.resetSession()
-	a.session.SignOut()
+	a.conn.SignOut()
 	a.dropSnaps()
 	a.screen = screenLogin
 	// 退出登录后连不上服务端也不给看本机存的，再登录上才放开（enterMain）
@@ -170,7 +171,7 @@ func (a *app) signOut() {
 func (a *app) changeServer() {
 	a.resetSession()
 	// 登录表单只属于旧服务端：留着会把没提交的用户名和密码带到新服务端的登录里
-	a.session, a.off, a.username, a.password = nil, nil, "", ""
+	a.conn, a.off, a.username, a.password = nil, nil, "", ""
 	a.screen = screenConnect
 }
 

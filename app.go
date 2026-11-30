@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
@@ -36,7 +37,7 @@ const (
 type app struct {
 	// post 把后台结果送回界面线程（正式版为 Window.Update，测试排队执行）。
 	post          func(func())
-	store         api.TokenStore
+	store         backend.TokenStore
 	cfg           *config
 	setAppearance func(mygo.ThemeSource)
 	shell         shell
@@ -48,8 +49,8 @@ type app struct {
 	busy    bool
 	message string
 
-	info    api.ServerInfo
-	session *api.Session
+	info backend.ServerInfo
+	conn backend.Conn
 	// gen 在换会话、退出时加一；后台任务带着发起时的 gen，回来时对不上就丢弃结果
 	gen        int
 	sessionCtx context.Context
@@ -192,7 +193,7 @@ type app struct {
 	upscale      upscaleState
 }
 
-func newApp(cfg *config, store api.TokenStore, post func(func())) *app {
+func newApp(cfg *config, store backend.TokenStore, post func(func())) *app {
 	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
@@ -222,6 +223,12 @@ func (a *app) later(fn func() func()) {
 			}
 		})
 	}()
+}
+
+// gql 给还没换到 backend 接口的代码用（白名单见 api_guard_test.go）；没连上或连的不是 Suwayomi 时为 nil。
+func (a *app) gql() *api.Session {
+	s, _ := a.conn.(*api.Session)
+	return s
 }
 
 func (a *app) resetSession() {

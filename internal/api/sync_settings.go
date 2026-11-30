@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Khan/genqlient/graphql"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type KoreaderSyncChecksumMethod string
@@ -772,8 +773,8 @@ func syncTimestamp(value string) (time.Time, error) {
 }
 
 func syncSettingsError(err, fallback error) error {
-	if errors.Is(err, ErrNoToken) {
-		fallback = ErrNoToken
+	if errors.Is(err, backend.ErrNoToken) {
+		fallback = backend.ErrNoToken
 	}
 	return categorizedRequestError{kind: fallback, cause: err}
 }

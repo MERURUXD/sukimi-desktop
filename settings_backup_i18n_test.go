@@ -12,6 +12,7 @@ import (
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 )
@@ -76,11 +77,11 @@ func TestBackupValidationOmitsRawRefreshResponse(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":{"refreshToken":{"accessToken":"`+private+`"}}}`)
 	}))
 	t.Cleanup(server.Close)
-	tokens := &api.MemoryTokens{}
+	tokens := &backend.MemoryTokens{}
 	if err := tokens.Save("synthetic-refresh"); err != nil {
 		t.Fatal(err)
 	}
-	ctrl := newBackupController(api.NewSession(server.URL, api.AuthLogin, tokens, nil))
+	ctrl := newBackupController(api.NewSession(server.URL, backend.AuthLogin, tokens, nil))
 	_, err := ctrl.validate(t.Context(), strings.NewReader("synthetic backup"), "demo.tachibk")
 	var cause *graphql.HTTPError
 	if !errors.As(err, &cause) || cause.StatusCode != http.StatusBadGateway || !strings.Contains(cause.Error(), private) {
@@ -105,8 +106,8 @@ func TestBackupSavedNoticeFollowsLanguage(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	h.a.session = api.NewSession(srv.URL, api.AuthNone, h.store, nil)
-	h.a.backupView = &backupView{ctrl: newBackupController(h.a.session)}
+	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, h.store, nil)
+	h.a.backupView = &backupView{ctrl: newBackupController(h.a.gql())}
 	path := filepath.Join(t.TempDir(), "example.tachibk")
 	h.a.shell.saveCover = func(mygo.SaveDialogOptions) (string, error) { return path, nil }
 	h.tt = newTester(h.a.backupSettingsView)

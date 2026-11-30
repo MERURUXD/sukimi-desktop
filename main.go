@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -34,17 +34,17 @@ func main() {
 			log.Printf("找不到数据目录，设置不会保存：%v", err)
 		}
 		cfg := &config{}
-		var store api.TokenStore = &api.MemoryTokens{}
+		var store backend.TokenStore = &backend.MemoryTokens{}
 		if dir != "" {
 			cfg = loadConfig(dir)
-			store = api.FileTokens{Path: filepath.Join(dir, "refresh-token")}
+			store = backend.FileTokens{Path: filepath.Join(dir, "refresh-token")}
 		}
 		if demo {
 			url, err := startDemo()
 			if err != nil {
 				log.Fatalf("演示服务端起不来：%v", err)
 			}
-			cfg, store = &config{Server: url}, &api.MemoryTokens{}
+			cfg, store = &config{Server: url}, &backend.MemoryTokens{}
 		}
 		var win *mygo.Window
 		a := newApp(cfg, store, func(fn func()) { win.Update(fn) })

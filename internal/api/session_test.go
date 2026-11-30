@@ -16,14 +16,15 @@ import (
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-func loggedIn(t *testing.T, f *apitest.Server) (*Session, *MemoryTokens, string) {
+func loggedIn(t *testing.T, f *apitest.Server) (*Session, *backend.MemoryTokens, string) {
 	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
-	store := &MemoryTokens{}
-	s := NewSession(srv.URL, AuthLogin, store, nil)
+	store := &backend.MemoryTokens{}
+	s := NewSession(srv.URL, backend.AuthLogin, store, nil)
 	if err := s.Login(context.Background(), apitest.Username, apitest.Password); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func loggedIn(t *testing.T, f *apitest.Server) (*Session, *MemoryTokens, string)
 }
 
 func TestProbe(t *testing.T) {
-	for mode, want := range map[string]AuthKind{"NONE": AuthNone, "UI_LOGIN": AuthLogin} {
+	for mode, want := range map[string]backend.AuthKind{"NONE": backend.AuthNone, "UI_LOGIN": backend.AuthLogin} {
 		srv := httptest.NewServer(apitest.New(mode))
 		info, err := Probe(context.Background(), srv.URL+"/")
 		srv.Close()
@@ -48,12 +49,12 @@ func TestRestoreServerErrorKeepsCauseWithoutExposingResponse(t *testing.T) {
 		_, _ = io.WriteString(w, private)
 	}))
 	t.Cleanup(srv.Close)
-	store := &MemoryTokens{}
+	store := &backend.MemoryTokens{}
 	if err := store.Save("synthetic-refresh"); err != nil {
 		t.Fatal(err)
 	}
-	err := NewSession(srv.URL, AuthLogin, store, nil).Restore(t.Context())
-	var response *AuthResponseError
+	err := NewSession(srv.URL, backend.AuthLogin, store, nil).Restore(t.Context())
+	var response *backend.AuthResponseError
 	var cause *graphql.HTTPError
 	if !errors.As(err, &response) || response.StatusCode != http.StatusBadGateway || !errors.As(err, &cause) {
 		t.Fatal("续期失败没有保留安全状态及原始原因")
@@ -82,12 +83,12 @@ func TestLoginKeepsOnlyRefreshToken(t *testing.T) {
 func TestBadLogin(t *testing.T) {
 	srv := httptest.NewServer(apitest.New("UI_LOGIN"))
 	defer srv.Close()
-	store := &MemoryTokens{}
-	err := NewSession(srv.URL, AuthLogin, store, nil).Login(context.Background(), apitest.Username, "wrong")
-	if !errors.Is(err, ErrBadLogin) {
+	store := &backend.MemoryTokens{}
+	err := NewSession(srv.URL, backend.AuthLogin, store, nil).Login(context.Background(), apitest.Username, "wrong")
+	if !errors.Is(err, backend.ErrBadLogin) {
 		t.Errorf("密码错时返回 %v", err)
 	}
-	if _, err := store.Load(); !errors.Is(err, ErrNoToken) {
+	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
 		t.Error("登录失败也保存了令牌")
 	}
 }
@@ -95,12 +96,12 @@ func TestBadLogin(t *testing.T) {
 func TestSimpleLoginUnsupported(t *testing.T) {
 	srv := httptest.NewServer(apitest.New("SIMPLE_LOGIN"))
 	defer srv.Close()
-	store := &MemoryTokens{}
-	err := NewSession(srv.URL, AuthLogin, store, nil).Login(context.Background(), apitest.Username, apitest.Password)
-	if !errors.Is(err, ErrUnsupportedAuth) {
+	store := &backend.MemoryTokens{}
+	err := NewSession(srv.URL, backend.AuthLogin, store, nil).Login(context.Background(), apitest.Username, apitest.Password)
+	if !errors.Is(err, backend.ErrUnsupportedAuth) {
 		t.Errorf("SIMPLE_LOGIN 服务端登录返回 %v", err)
 	}
-	if _, err := store.Load(); !errors.Is(err, ErrNoToken) {
+	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
 		t.Error("不支持的登录方式留下了令牌")
 	}
 }
@@ -156,30 +157,30 @@ func TestRevokedRefreshSignsOut(t *testing.T) {
 	f := apitest.New("UI_LOGIN")
 	srv := httptest.NewServer(f)
 	defer srv.Close()
-	store := &MemoryTokens{}
+	store := &backend.MemoryTokens{}
 	// onSignedOut 在后台 goroutine 调用（session.go 注明），这里只能原子读写
 	var signedOut atomic.Bool
-	s := NewSession(srv.URL, AuthLogin, store, func() { signedOut.Store(true) })
+	s := NewSession(srv.URL, backend.AuthLogin, store, func() { signedOut.Store(true) })
 	s.Login(context.Background(), apitest.Username, apitest.Password)
 	f.RevokeRefresh()
 	f.ExpireAll()
 	_, err := Library(context.Background(), s)
-	if !errors.Is(err, ErrNoToken) || !signedOut.Load() {
+	if !errors.Is(err, backend.ErrNoToken) || !signedOut.Load() {
 		t.Errorf("续期令牌失效：%v，提示重新登录 %v", err, signedOut.Load())
 	}
-	if _, err := store.Load(); !errors.Is(err, ErrNoToken) {
+	if _, err := store.Load(); !errors.Is(err, backend.ErrNoToken) {
 		t.Error("失效的续期令牌没有删掉")
 	}
 }
 
 func TestServerDownKeepsLogin(t *testing.T) {
 	srv := httptest.NewServer(apitest.New("UI_LOGIN"))
-	store := &MemoryTokens{}
-	s := NewSession(srv.URL, AuthLogin, store, nil)
+	store := &backend.MemoryTokens{}
+	s := NewSession(srv.URL, backend.AuthLogin, store, nil)
 	s.Login(context.Background(), apitest.Username, apitest.Password)
 	srv.Close()
 	s.Reject(must(s.AccessToken(context.Background())))
-	if _, err := s.AccessToken(context.Background()); err == nil || errors.Is(err, ErrNoToken) {
+	if _, err := s.AccessToken(context.Background()); err == nil || errors.Is(err, backend.ErrNoToken) {
 		t.Errorf("服务端停机时返回 %v，应是网络错误", err)
 	}
 	if _, err := store.Load(); err != nil {
@@ -189,11 +190,11 @@ func TestServerDownKeepsLogin(t *testing.T) {
 
 func TestRestore(t *testing.T) {
 	_, store, url := loggedIn(t, apitest.New("UI_LOGIN"))
-	s := NewSession(url, AuthLogin, store, nil) // 模拟重启：内存里没有 access token
+	s := NewSession(url, backend.AuthLogin, store, nil) // 模拟重启：内存里没有 access token
 	if err := s.Restore(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewSession(url, AuthLogin, &MemoryTokens{}, nil).AccessToken(context.Background()); !errors.Is(err, ErrNoToken) {
+	if _, err := NewSession(url, backend.AuthLogin, &backend.MemoryTokens{}, nil).AccessToken(context.Background()); !errors.Is(err, backend.ErrNoToken) {
 		t.Errorf("没有保存令牌时返回 %v", err)
 	}
 }
@@ -209,7 +210,7 @@ func TestFetchCover(t *testing.T) {
 
 	none := httptest.NewServer(apitest.New("NONE"))
 	defer none.Close()
-	if _, err := NewSession(none.URL, AuthNone, &MemoryTokens{}, nil).Fetch(context.Background(), "/api/v1/manga/1/thumbnail"); err != nil {
+	if _, err := NewSession(none.URL, backend.AuthNone, &backend.MemoryTokens{}, nil).Fetch(context.Background(), "/api/v1/manga/1/thumbnail"); err != nil {
 		t.Errorf("无登录服务端取封面：%v", err)
 	}
 }
@@ -226,7 +227,7 @@ func TestSessionDoesNotSendCredentialsAcrossRedirect(t *testing.T) {
 	}))
 	defer origin.Close()
 
-	s := NewSession(origin.URL, AuthNone, &MemoryTokens{}, nil)
+	s := NewSession(origin.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 	_, err := ConnectKoSync(t.Context(), s, DownloadSettingsAccess{UserID: 7}, KoSyncCredentials{
 		ServerAddress: "https://sync.example.test", Username: "demo", Password: "fictional-ko-credential",
 	})
@@ -259,8 +260,8 @@ func TestSessionDoesNotSendOldWriteAfterReloginDuringRefresh(t *testing.T) {
 	unblock()
 	select {
 	case err := <-result:
-		if n := writes.Load(); n != 0 || !errors.Is(err, ErrNoToken) {
-			t.Fatalf("重新登录后旧写操作发出 %d 次，应为 0；是否返回会话失效：%v", n, errors.Is(err, ErrNoToken))
+		if n := writes.Load(); n != 0 || !errors.Is(err, backend.ErrNoToken) {
+			t.Fatalf("重新登录后旧写操作发出 %d 次，应为 0；是否返回会话失效：%v", n, errors.Is(err, backend.ErrNoToken))
 		}
 	case <-ctx.Done():
 		t.Fatal("旧写操作没有结束")
@@ -281,13 +282,13 @@ func TestSessionDoesNotRestoreLoginAfterSignOut(t *testing.T) {
 	unblock()
 	select {
 	case err := <-result:
-		if !errors.Is(err, ErrNoToken) {
+		if !errors.Is(err, backend.ErrNoToken) {
 			t.Error("退出后迟到的登录结果应被丢弃")
 		}
 	case <-ctx.Done():
 		t.Fatal("登录请求没有结束")
 	}
-	if _, err := s.AccessToken(ctx); !errors.Is(err, ErrNoToken) {
+	if _, err := s.AccessToken(ctx); !errors.Is(err, backend.ErrNoToken) {
 		t.Error("退出后迟到的响应重新建立了登录会话")
 	}
 }
@@ -328,7 +329,7 @@ func TestSessionDoesNotReplayPartiallyAppliedMutation(t *testing.T) {
 				fake.ServeHTTP(w, r)
 			}))
 			defer server.Close()
-			s := NewSession(server.URL, AuthLogin, &MemoryTokens{}, nil)
+			s := NewSession(server.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
 			if err := s.Login(t.Context(), apitest.Username, apitest.Password); err != nil {
 				t.Fatal("假服务登录失败")
 			}
@@ -368,7 +369,7 @@ func sessionWithFakeGate(t *testing.T, operation string, started chan<- struct{}
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(server.Close)
-	return NewSession(server.URL, AuthLogin, &MemoryTokens{}, nil)
+	return NewSession(server.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
 }
 
 func awaitFakeRequest(t *testing.T, ctx context.Context, started <-chan struct{}) {

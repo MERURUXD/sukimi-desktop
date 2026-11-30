@@ -57,7 +57,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				panelHint(c, m.ReaderFitHint())
 			}
 
-			if a.session != nil {
+			if a.conn != nil {
 				panelGroup(c, m.ReaderRememberLayoutGroup())
 				panelSwitch(c, m.ReaderRememberLayout(), a.cfg.rememberLayout(), a.setRemember)
 				if a.cfg.rememberLayout() {
@@ -106,7 +106,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			panelSwitch(c, m.ReaderAutoNext(), a.cfg.autoNext(), a.setAutoNext)
 			panelSwitch(c, m.ReaderKeepAwake(), a.cfg.keepAwake(), a.setKeepAwake)
 
-			if a.session != nil && r.d.user != nil {
+			if a.conn != nil && r.d.user != nil {
 				a.bookmarkChips(c)
 			}
 

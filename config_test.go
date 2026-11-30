@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 // 读不出的配置改名留底、按默认值跑，之后的保存不能盖掉它。
@@ -34,7 +34,7 @@ func TestBrokenConfigKeptAside(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("坏文件还留在原位置，下一次保存会把它盖掉")
 	}
-	a := newApp(c, &api.MemoryTokens{}, func(func()) {})
+	a := newApp(c, &backend.MemoryTokens{}, func(func()) {})
 	a.cfg.Server = "https://other.example.test"
 	a.saveConfig() // 用户只改了一个设置
 	if b, err := os.ReadFile(c.problem); err != nil || string(b) != broken {

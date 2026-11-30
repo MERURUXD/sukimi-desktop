@@ -109,7 +109,7 @@ func (a *app) searchSources(s *search) {
 	for _, src := range b.sources {
 		h := &searchHit{src: src, status: map[int]api.MangaStatus{}, inLib: map[int]bool{}}
 		s.hits = append(s.hits, h)
-		sess, ctx := a.session, a.sessionCtx
+		sess, ctx := a.gql(), a.sessionCtx
 		a.later(func() func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
@@ -155,7 +155,7 @@ func (a *app) retrySearch(s *search, h *searchHit) {
 	h.state, h.err, h.items = searchWait, "", nil
 	s.order = slices.DeleteFunc(s.order, func(x *searchHit) bool { return x == h })
 	gen, q, src := s.gen, s.q, h.src
-	sess, ctx := a.session, a.sessionCtx
+	sess, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, searchWaitFor)
 		defer cancel()

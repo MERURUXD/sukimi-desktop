@@ -107,7 +107,7 @@ func (a *app) flushTags() {
 	w := a.tagQueue[0]
 	a.tagQueue = a.tagQueue[1:]
 	a.tagBusy = true
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		var set []api.MetaInput
 		var drop []string

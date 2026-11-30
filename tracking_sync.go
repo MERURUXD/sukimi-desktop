@@ -184,12 +184,12 @@ func (a *app) syncTrackProgressMany(ids []int) {
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
-	if len(ids) == 0 || a.session == nil {
+	if len(ids) == 0 || a.conn == nil {
 		return
 	}
 	t := a.trackingData()
 	t.discovering++
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.TrackedMangaIds(ctx, trackingClient{s}, ids)
 		if err == nil && r.TrackRecords.Nodes == nil {

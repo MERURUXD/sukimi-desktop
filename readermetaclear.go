@@ -24,7 +24,7 @@ type layoutIndex struct {
 
 // openLayoutIndex 在设置页第一次显示时开始统计。
 func (a *app) openLayoutIndex() *layoutIndex {
-	if a.layoutIndex == nil && a.session != nil {
+	if a.layoutIndex == nil && a.conn != nil {
 		a.layoutIndex = &layoutIndex{}
 		a.loadLayoutIndex()
 	}
@@ -37,7 +37,7 @@ func (a *app) loadLayoutIndex() {
 		return
 	}
 	x.loading, x.countErr, x.clearErr, x.confirm = true, "", "", false
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		ids, err := rememberedMangas(ctx, s)
 		return func() {
@@ -75,14 +75,14 @@ func rememberedMangas(ctx context.Context, s *api.Session) ([]int, error) {
 // 清除期间阅读器里改的排在后面，清完才写。
 func (a *app) clearLayouts() {
 	w := &a.metaWrites
-	if a.session == nil || w.busy() {
+	if a.conn == nil || w.busy() {
 		return
 	}
 	if x := a.layoutIndex; x != nil {
 		x.confirm, x.clearErr, x.done = false, "", ""
 	}
 	w.clearing = true
-	s, ctx, gen, start := a.session, a.sessionCtx, a.gen, w.seq
+	s, ctx, gen, start := a.gql(), a.sessionCtx, a.gen, w.seq
 	a.later(func() func() {
 		ids, err := rememberedMangas(ctx, s)
 		if err == nil && len(ids) > 0 {

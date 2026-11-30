@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Khan/genqlient/graphql"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
@@ -466,7 +467,7 @@ func (b *BackupClient) DownloadBackup(ctx context.Context, artifact BackupArtifa
 			}
 			return ErrBackupDownloadFailed
 		}
-		if res.StatusCode == http.StatusUnauthorized && attempt == 0 && b.session.auth != AuthNone {
+		if res.StatusCode == http.StatusUnauthorized && attempt == 0 && b.session.auth != backend.AuthNone {
 			res.Body.Close()
 			b.session.rejectAt(tok, epoch)
 			tok, err = b.session.refreshAt(ctx, tok, epoch)
@@ -1152,7 +1153,7 @@ func (b *BackupClient) graphQLAt(ctx context.Context, request *graphql.Request, 
 		return err
 	}
 	if (status == http.StatusUnauthorized || envelopeUnauthorized(envelope)) && !hasGraphQLResult(envelope.Data) {
-		if b.session.auth == AuthNone {
+		if b.session.auth == backend.AuthNone {
 			return ErrBackupRequestFailed
 		}
 		b.session.rejectAt(tok, epoch)
@@ -1294,7 +1295,7 @@ func readLimitedBackupResponse(r io.Reader, limit int64) ([]byte, error) {
 }
 
 func backupSessionError(err error) error {
-	for _, safe := range [...]error{ErrNoToken, context.Canceled, context.DeadlineExceeded} {
+	for _, safe := range [...]error{backend.ErrNoToken, context.Canceled, context.DeadlineExceeded} {
 		if errors.Is(err, safe) {
 			return categorizedRequestError{kind: safe, cause: err}
 		}

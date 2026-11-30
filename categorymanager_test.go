@@ -11,6 +11,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo/ui"
 )
@@ -21,7 +22,7 @@ func categoryManagerHarness(t *testing.T, categories []apitest.Category) *harnes
 	if categories != nil {
 		h.fake.SetCategories(categories)
 	}
-	h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
+	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.openCategoryManager()
 	h.until("分类与书库", func() bool { return h.a.categoryManager.state.loaded })
 	return h
@@ -444,7 +445,7 @@ func TestCategoryLibraryRefreshPreservesConfirmedReadingProgress(t *testing.T) {
 				t.Fatal("旧书库响应覆盖了书库、详情或阅读器中已确认的进度")
 			}
 			zero := 0
-			if _, err := api.MarkChapters(a.sessionCtx, a.session, []int{1002}, false, &zero); err != nil {
+			if _, err := api.MarkChapters(a.sessionCtx, a.gql(), []int{1002}, false, &zero); err != nil {
 				t.Fatal(err)
 			}
 			a.loadLibrary()

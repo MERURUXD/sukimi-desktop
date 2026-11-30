@@ -123,7 +123,7 @@ func (a *app) clearBangumiMatch(mangaID int, title string) {
 }
 
 func (a *app) changeBangumi(mangaID int, title string, action bangumiAction, subjectID int64, force bool) {
-	if a.session == nil || mangaID <= 0 || subjectID < 0 {
+	if a.conn == nil || mangaID <= 0 || subjectID < 0 {
 		return
 	}
 	b := a.bangumiData()
@@ -150,14 +150,14 @@ func (a *app) nextBangumi(mangaID int) {
 		m.queue, m.loading = nil, false
 		return
 	}
-	serverID, err := bangumiServerID(a.session.Live().URL)
+	serverID, err := bangumiServerID(a.gql().Live().URL)
 	if err != nil {
 		m.message = errorDetail(a.messages(), err)
 		m.queue, m.loading = nil, false
 		return
 	}
 	m.running = true
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		var view bangumi.MatchView
 		var err error

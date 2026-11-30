@@ -13,6 +13,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 )
 
@@ -43,7 +44,7 @@ func waitTracking(h *harness) {
 
 func readServerTrack(t *testing.T, h *harness, mangaID, recordID int) api.TrackRecordFields {
 	t.Helper()
-	r, err := api.MangaTracks(context.Background(), api.NewSession(h.url, api.AuthNone, h.store, nil), mangaID)
+	r, err := api.MangaTracks(context.Background(), api.NewSession(h.url, backend.AuthNone, h.store, nil), mangaID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +73,7 @@ func trackingResponses(t *testing.T, h *harness, modify func(string, []byte) []b
 		_, _ = w.Write(modify(request.OperationName, capture.Body.Bytes()))
 	}))
 	t.Cleanup(srv.Close)
-	h.a.session = api.NewSession(srv.URL, api.AuthNone, h.store, nil)
+	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, h.store, nil)
 }
 
 func TestTrackingReadProgressMatchesWebBoundaries(t *testing.T) {
@@ -401,7 +402,7 @@ func TestTrackingQuitWaitsForDiscoveredAutomaticPush(t *testing.T) {
 }
 
 func TestTrackingNoSessionReadMethodsAreSafe(t *testing.T) {
-	a := newApp(&config{}, &api.MemoryTokens{}, func(func()) {})
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(func()) {})
 	defer a.stop()
 	a.loadTrackers()
 	a.loadMangaTracks(1)

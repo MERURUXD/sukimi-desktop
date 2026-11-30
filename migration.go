@@ -159,7 +159,7 @@ func makeMigrationPreview(from, to migrationBook) migrationPreview {
 }
 
 func (a *app) prepareMigration(from, to int) *migrationState {
-	if a.session == nil || from <= 0 || to <= 0 || from == to || a.migrationActive() {
+	if a.conn == nil || from <= 0 || to <= 0 || from == to || a.migrationActive() {
 		return nil
 	}
 	pair := migrationPair{from, to}
@@ -181,7 +181,7 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 	a.migration = m
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	m.cancelPreview = cancel
-	s := a.session
+	s := a.gql()
 	a.later(func() func() {
 		defer cancel()
 		old, err := readMigrationBook(ctx, s, from, false)
@@ -245,7 +245,7 @@ func (a *app) cancelMigration() {
 }
 
 func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
-	if m == nil || m != a.migration || m.phase != migrationReady || a.session == nil || a.quitting != quitRunning {
+	if m == nil || m != a.migration || m.phase != migrationReady || a.conn == nil || a.quitting != quitRunning {
 		return
 	}
 	if options.keepOld {
@@ -261,7 +261,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 	}
 	m.options, m.phase, m.message = options, migrationRunning, nil
 	m.step = locales.Messages.MigrationValidatePair
-	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
 	pair := m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
@@ -339,12 +339,12 @@ func (a *app) migrationConflict(pair migrationPair) migrationText {
 }
 
 func (a *app) refreshMigration(m *migrationState) {
-	if m == nil || a.migration != m || m.refreshError == nil || a.migrationActive() || a.session == nil || a.quitting != quitRunning || a.migrationConflict(m.pair) != nil || !a.startLibraryWrite() {
+	if m == nil || a.migration != m || m.refreshError == nil || a.migrationActive() || a.conn == nil || a.quitting != quitRunning || a.migrationConflict(m.pair) != nil || !a.startLibraryWrite() {
 		return
 	}
 	phase := m.phase
 	m.phase, m.step = migrationRunning, locales.Messages.MigrationReloadResult
-	s, ctx, pair := a.session, a.sessionCtx, m.pair
+	s, ctx, pair := a.gql(), a.sessionCtx, m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	result := migrationResult{plannedRead: m.pendingRead, plannedBookmarks: m.pendingBookmarks, removeAttempted: m.removeAttempted}
 	a.later(func() func() {

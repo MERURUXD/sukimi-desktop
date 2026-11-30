@@ -52,7 +52,7 @@ func (a *app) upgradeExtensions() {
 }
 
 func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
-	b, s, ctx := a.browse, a.session, a.sessionCtx
+	b, s, ctx := a.browse, a.gql(), a.sessionCtx
 	patch, valid := action.patch()
 	if b == nil || s == nil || !valid || a.extensionLocked() {
 		return

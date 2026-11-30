@@ -78,7 +78,7 @@ func (a *app) openBrowse() *browse {
 }
 
 func (a *app) loadSources() {
-	b, s, ctx := a.browse, a.session, a.sessionCtx
+	b, s, ctx := a.browse, a.gql(), a.sessionCtx
 	if b == nil || s == nil || b.srcState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
 		return
 	}
@@ -90,7 +90,7 @@ func (a *app) loadSources() {
 }
 
 func (a *app) loadExtensions() {
-	b, s, ctx := a.browse, a.session, a.sessionCtx
+	b, s, ctx := a.browse, a.gql(), a.sessionCtx
 	if b == nil || s == nil || b.extState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
 		return
 	}

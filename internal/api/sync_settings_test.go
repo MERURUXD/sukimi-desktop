@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -60,7 +61,7 @@ func newSyncTestClient(t *testing.T, responses map[string]string) (*Session, *sy
 		}
 	})
 	t.Cleanup(server.Close)
-	return NewSession(server.URL, AuthNone, &MemoryTokens{}, nil), fake
+	return NewSession(server.URL, backend.AuthNone, &backend.MemoryTokens{}, nil), fake
 }
 
 func syncSettingsJSON(overrides map[string]any) map[string]any {
@@ -395,13 +396,13 @@ func TestExpiredSessionStopsBeforeSyncRequest(t *testing.T) {
 	}}
 	server := httptest.NewServer(fake)
 	defer server.Close()
-	store := &MemoryTokens{}
+	store := &backend.MemoryTokens{}
 	if err := store.Save("expired-refresh-token"); err != nil {
 		t.Fatal(err)
 	}
-	client := NewSession(server.URL, AuthLogin, store, nil)
+	client := NewSession(server.URL, backend.AuthLogin, store, nil)
 	_, err := ReadSyncSettings(context.Background(), client, DownloadSettingsAccess{UserID: 7})
-	if !errors.Is(err, ErrNoToken) {
+	if !errors.Is(err, backend.ErrNoToken) {
 		t.Fatalf("过期会话返回 %v", err)
 	}
 	for _, request := range fake.Requests() {

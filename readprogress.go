@@ -18,7 +18,7 @@ func (a *app) progress() *progress.Syncer {
 	if a.syncer != nil {
 		return a.syncer
 	}
-	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
 	a.syncer = &progress.Syncer{
 		Delay: progressDelay,
 		Post:  a.post,
@@ -312,7 +312,7 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 		zero := 0
 		page = &zero
 	}
-	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
 	a.later(func() func() {
 		r, err := api.MarkChapters(ctx, s, ids, read, page)
 		return func() {

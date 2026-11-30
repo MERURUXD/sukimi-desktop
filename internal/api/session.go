@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,49 +14,9 @@ import (
 	"time"
 
 	"github.com/Khan/genqlient/graphql"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
-
-// AuthKind 是服务端的登录方式。只支持无登录和 UI_LOGIN，其余在 Probe 时报 ErrUnsupportedAuth。
-type AuthKind int
-
-const (
-	AuthNone AuthKind = iota
-	AuthLogin
-)
-
-var (
-	ErrUnsupportedAuth = errors.New("服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN")
-	ErrBadLogin        = errors.New("用户名或密码不对")
-	ErrInvalidFilePath = errors.New("服务端文件路径无效")
-)
-
-type TokenSaveError struct{ cause error }
-
-func (e *TokenSaveError) Error() string { return "保存登录令牌失败：" + e.cause.Error() }
-func (e *TokenSaveError) Unwrap() error { return e.cause }
-
-type FileStatusError struct {
-	Path, Status string
-}
-
-func (e *FileStatusError) Error() string {
-	return fmt.Sprintf("取 %s 失败：%s", e.Path, e.Status)
-}
-
-type AuthResponseError struct {
-	StatusCode int
-	cause      error
-}
-
-func (e *AuthResponseError) Error() string {
-	if e.StatusCode != 0 {
-		return fmt.Sprintf("服务端认证请求失败（HTTP %d）", e.StatusCode)
-	}
-	return "服务端认证请求失败"
-}
-
-func (e *AuthResponseError) Unwrap() error { return e.cause }
 
 // 认证响应体可能含令牌或回显的凭据。保留错误链，展示时只用状态码。
 func authResponseError(err error) error {
@@ -65,16 +24,11 @@ func authResponseError(err error) error {
 	var list gqlerror.List
 	switch {
 	case errors.As(err, &status):
-		return &AuthResponseError{StatusCode: status.StatusCode, cause: err}
+		return &backend.AuthResponseError{StatusCode: status.StatusCode, Err: err}
 	case errors.As(err, &list):
-		return &AuthResponseError{cause: err}
+		return &backend.AuthResponseError{Err: err}
 	}
 	return err
-}
-
-type ServerInfo struct {
-	Name, Version string
-	Auth          AuthKind
 }
 
 const (
@@ -84,12 +38,14 @@ const (
 	defaultAccessTTL = 5 * time.Minute
 )
 
-// Session 是和一台服务端的会话：持有内存里的 access token，过期前用 TokenStore 里的续期令牌换新。
+var _ backend.Conn = (*Session)(nil)
+
+// Session 是和一台 Suwayomi 服务端的会话：持有内存里的 access token，过期前用 TokenStore 里的续期令牌换新。
 // 它本身就是 graphql.Client，令牌失效时自动续期并重试一次。各方法可从任意 goroutine 调用。
 type Session struct {
 	base   string
-	auth   AuthKind
-	store  TokenStore
+	auth   backend.AuthKind
+	store  backend.TokenStore
 	http   *http.Client
 	anon   graphql.Client
 	now    func() time.Time
@@ -104,7 +60,7 @@ type Session struct {
 }
 
 // onSignedOut 在续期令牌失效时于后台 goroutine 调用，可为 nil。
-func NewSession(base string, auth AuthKind, store TokenStore, onSignedOut func()) *Session {
+func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
 	base = strings.TrimRight(base, "/")
 	hc := serverHTTPClient(30 * time.Second)
 	return &Session{
@@ -134,27 +90,27 @@ func sameOriginURL(a, b *url.URL) bool {
 		a.User == nil && b.User == nil
 }
 
-func Probe(ctx context.Context, base string) (ServerInfo, error) {
+func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	base = strings.TrimRight(base, "/")
 	c := graphql.NewClient(base+"/api/graphql", serverHTTPClient(15*time.Second))
 	about, err := AboutServer(ctx, c)
 	if err != nil {
 		if isHTTPStatus(err, http.StatusUnauthorized) {
 			// 连版本都要鉴权的只有 BASIC_AUTH
-			return ServerInfo{}, ErrUnsupportedAuth
+			return backend.ServerInfo{}, backend.ErrUnsupportedAuth
 		}
-		return ServerInfo{}, authResponseError(err)
+		return backend.ServerInfo{}, authResponseError(err)
 	}
-	info := ServerInfo{Name: about.AboutServer.Name, Version: about.AboutServer.Version}
+	info := backend.ServerInfo{Name: about.AboutServer.Name, Version: about.AboutServer.Version}
 	mode, err := ServerAuthMode(ctx, c)
 	switch {
 	case err == nil && mode.Settings.AuthMode == AuthModeNone:
-		info.Auth = AuthNone
+		info.Auth = backend.AuthNone
 	case err == nil:
-		return info, ErrUnsupportedAuth
+		return info, backend.ErrUnsupportedAuth
 	case isUnauthorized(err):
 		// 要求登录的服务端不肯匿名告诉我们是哪种，登录后再核对（见 Login）
-		info.Auth = AuthLogin
+		info.Auth = backend.AuthLogin
 	default:
 		return info, authResponseError(err)
 	}
@@ -168,34 +124,34 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 	if err != nil {
 		var gqlErrs gqlerror.List
 		if errors.As(err, &gqlErrs) {
-			return ErrBadLogin
+			return backend.ErrBadLogin
 		}
 		return authResponseError(err)
 	}
 	// 匿名时分不清 UI_LOGIN 和 SIMPLE_LOGIN；SIMPLE_LOGIN 发的令牌在 Bearer 里不认
 	if s.currentEpoch() != epoch {
-		return ErrNoToken
+		return backend.ErrNoToken
 	}
 	mode, err := ServerAuthMode(ctx, s.graphQLClient(r.Login.AccessToken))
 	if err != nil {
 		if isUnauthorized(err) {
-			return ErrUnsupportedAuth
+			return backend.ErrUnsupportedAuth
 		}
 		return authResponseError(err)
 	}
 	if mode.Settings.AuthMode != AuthModeUiLogin {
-		return ErrUnsupportedAuth
+		return backend.ErrUnsupportedAuth
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.epoch != epoch {
-		return ErrNoToken
+		return backend.ErrNoToken
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := s.store.Save(r.Login.RefreshToken); err != nil {
-		return &TokenSaveError{cause: err}
+		return &backend.TokenSaveError{Err: err}
 	}
 	s.epoch++
 	s.setAccess(r.Login.AccessToken)
@@ -204,7 +160,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 
 // Restore 无有效续期令牌时返回 ErrNoToken。
 func (s *Session) Restore(ctx context.Context) error {
-	if s.auth == AuthNone {
+	if s.auth == backend.AuthNone {
 		return nil
 	}
 	_, err := s.refreshAt(ctx, "", s.currentEpoch())
@@ -249,7 +205,7 @@ func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (strin
 	s.mu.Lock()
 	if s.epoch != epoch {
 		s.mu.Unlock()
-		return "", ErrNoToken
+		return "", backend.ErrNoToken
 	}
 	if s.access != "" && s.access != stale && s.now().Add(refreshLeeway).Before(s.expires) {
 		tok := s.access
@@ -271,20 +227,20 @@ func (s *Session) refreshAt(ctx context.Context, stale string, epoch int) (strin
 		s.mu.Lock()
 		if s.epoch != epoch {
 			s.mu.Unlock()
-			return "", ErrNoToken
+			return "", backend.ErrNoToken
 		}
 		s.signOutLocked()
 		s.mu.Unlock()
 		if s.signal != nil {
 			s.signal()
 		}
-		return "", ErrNoToken
+		return "", backend.ErrNoToken
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.epoch != epoch {
-		return "", ErrNoToken
+		return "", backend.ErrNoToken
 	}
 	s.setAccess(r.RefreshToken.AccessToken)
 	return s.access, nil
@@ -312,22 +268,22 @@ func (s *Session) MakeRequest(ctx context.Context, req *graphql.Request, resp *g
 	}
 	wire, data, err := do(tok)
 	if s.currentEpoch() != epoch {
-		return ErrNoToken
+		return backend.ErrNoToken
 	}
 	// 返回了部分结果时，服务端可能已经执行写入，不能因另一字段报错而重放。
-	if s.auth == AuthLogin && isUnauthorized(err) && !hasGraphQLResult(data) {
+	if s.auth == backend.AuthLogin && isUnauthorized(err) && !hasGraphQLResult(data) {
 		s.rejectAt(tok, epoch)
 		tok, err = s.refreshAt(ctx, tok, epoch)
 		if err != nil {
 			return err
 		}
 		if s.currentEpoch() != epoch {
-			return ErrNoToken
+			return backend.ErrNoToken
 		}
 		wire, data, err = do(tok)
 	}
 	if s.currentEpoch() != epoch {
-		return ErrNoToken
+		return backend.ErrNoToken
 	}
 	resp.Errors, resp.Extensions = wire.Errors, wire.Extensions
 	if err != nil || len(data) == 0 {
@@ -358,7 +314,7 @@ func hasGraphQLResult(data json.RawMessage) bool {
 
 func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 	if !strings.HasPrefix(path, "/") {
-		return nil, ErrInvalidFilePath
+		return nil, backend.ErrInvalidFilePath
 	}
 	get := func(tok string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+path, nil)
@@ -372,14 +328,14 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 		return nil, err
 	}
 	res, err := get(tok)
-	if err == nil && res.StatusCode == http.StatusUnauthorized && s.auth == AuthLogin {
+	if err == nil && res.StatusCode == http.StatusUnauthorized && s.auth == backend.AuthLogin {
 		res.Body.Close()
 		s.rejectAt(tok, epoch)
 		if tok, err = s.refreshAt(ctx, tok, epoch); err != nil {
 			return nil, err
 		}
 		if s.currentEpoch() != epoch {
-			return nil, ErrNoToken
+			return nil, backend.ErrNoToken
 		}
 		res, err = get(tok)
 	}
@@ -388,14 +344,14 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 	}
 	defer res.Body.Close()
 	if s.currentEpoch() != epoch {
-		return nil, ErrNoToken
+		return nil, backend.ErrNoToken
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, &FileStatusError{Path: path, Status: res.Status}
+		return nil, &backend.FileStatusError{Path: path, Status: res.Status}
 	}
 	data, err := io.ReadAll(res.Body)
 	if s.currentEpoch() != epoch {
-		return nil, ErrNoToken
+		return nil, backend.ErrNoToken
 	}
 	return data, err
 }
@@ -403,7 +359,7 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 func (s *Session) tokenAndEpoch(ctx context.Context) (string, int, error) {
 	s.mu.Lock()
 	epoch := s.epoch
-	if s.auth == AuthNone {
+	if s.auth == backend.AuthNone {
 		s.mu.Unlock()
 		return "", epoch, nil
 	}

@@ -30,7 +30,7 @@ func (a *app) searchMigration(from *manga, query string, allLanguages bool) {
 		slots = prev.slots
 		a.cancelMigrationSearch()
 	}
-	sess, q := a.session, strings.TrimSpace(query)
+	sess, q := a.gql(), strings.TrimSpace(query)
 	if from == nil || sess == nil || q == "" {
 		return
 	}
@@ -111,7 +111,7 @@ func (a *app) retryMigrationSearch(hit *searchHit) {
 }
 
 func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
-	sess, ctx, slots := a.session, s.ctx, s.slots
+	sess, ctx, slots := a.gql(), s.ctx, s.slots
 	src, q, timeout := hit.src, s.q, searchWaitFor
 	a.later(func() func() {
 		select {

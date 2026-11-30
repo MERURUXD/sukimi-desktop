@@ -15,6 +15,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 )
 
@@ -70,7 +71,7 @@ func TestTrackingBangumiOnlyExplicitLoadAndSharedStore(t *testing.T) {
 	if h.a.bangumiStore != store || h.a.bangumi != nil {
 		t.Fatal("换会话没有保留唯一公开Store并清视图")
 	}
-	h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
+	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.loadBangumi(1, "虚构星海", false)
 	waitBangumi(h, 1)
 	if count.Load() != 1 || h.a.bangumi.mangas[1].view.Subject.ID != 7 {
@@ -104,7 +105,7 @@ func TestTrackingBangumiManualSelectionIsFIFOIncludingPersistedMatch(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	serverID, _ := bangumiServerID(h.a.session.Live().URL)
+	serverID, _ := bangumiServerID(h.a.gql().Live().URL)
 	key := bangumi.MatchKey{ServerID: serverID, AccountID: "1", MangaID: 1}
 	if got := store.View(key); got.Match == nil || got.Match.SubjectID != 8 {
 		t.Fatalf("持久化仍指向旧匹配：%+v", got)
@@ -184,7 +185,7 @@ func TestTrackingBangumiSessionCancelsOldQueuedSelectionAndScopesAccount(t *test
 	if h.a.bangumiStore != store || h.a.bangumi.mangas[1].view.Subject.ID != 9 {
 		t.Fatal("旧会话污染新匹配")
 	}
-	serverID, _ := bangumiServerID(h.a.session.Live().URL)
+	serverID, _ := bangumiServerID(h.a.gql().Live().URL)
 	if got := store.View(bangumi.MatchKey{ServerID: serverID, AccountID: "2", MangaID: 1}); got.Match == nil || got.Match.SubjectID != 9 {
 		t.Fatal("匹配没有按账号隔离")
 	}
@@ -213,7 +214,7 @@ func TestTrackingBangumiServerIdentityDropsCredentials(t *testing.T) {
 	if err != nil || got != "https://example.invalid/base" {
 		t.Fatalf("不安全的服务端缓存标识：%q %v", got, err)
 	}
-	a := newApp(&config{}, &api.MemoryTokens{}, func(func()) {})
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(func()) {})
 	defer a.stop()
 	store, err := a.publicBangumiStore()
 	if err != nil || store == nil {

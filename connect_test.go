@@ -41,8 +41,8 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 	h.a.server, h.a.busy = second, false
 	h.a.connect()
 
-	h.until("第二次连接完成", func() bool { return h.a.session != nil && !h.a.busy && h.a.screen == screenMain })
-	secondSession := h.a.session
+	h.until("第二次连接完成", func() bool { return h.a.conn != nil && !h.a.busy && h.a.screen == screenMain })
+	secondSession := h.a.gql()
 	// 严格化：等第二次彻底落定之后才放行第一次，旧连接的结果才可能晚到并覆盖
 	close(release)
 	time.Sleep(200 * time.Millisecond)
@@ -51,7 +51,7 @@ func TestConnectDiscardsAbandonedServer(t *testing.T) {
 	if h.a.server != second {
 		t.Fatalf("界面上的地址是 %q，应是最后连上的 %q", h.a.server, second)
 	}
-	if h.a.session != secondSession {
+	if h.a.conn != secondSession {
 		t.Fatal("被放弃的那次连接的晚到结果把当前会话换掉了")
 	}
 	if h.a.screen != screenMain {

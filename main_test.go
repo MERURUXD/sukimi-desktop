@@ -15,6 +15,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -31,7 +32,7 @@ type harness struct {
 	tt    *ui.Tester
 	fake  *apitest.Server
 	url   string
-	store *api.MemoryTokens
+	store *backend.MemoryTokens
 
 	mu      sync.Mutex
 	pending []func()
@@ -40,7 +41,7 @@ type harness struct {
 	down atomic.Bool // 为真时拒绝连接，模拟断网
 }
 
-func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server string) *harness {
+func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server string) *harness {
 	t.Helper()
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +56,7 @@ func newHarness(t *testing.T, auth string, store *api.MemoryTokens, server strin
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
 	if h.store == nil {
-		h.store = &api.MemoryTokens{}
+		h.store = &backend.MemoryTokens{}
 	}
 	cfg := loadConfig(t.TempDir())
 	if server == "self" {
@@ -439,7 +440,7 @@ func TestWrongPasswordStaysOnLogin(t *testing.T) {
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("错误提示", func() bool { return h.tt.HasText(api.ErrBadLogin.Error()) })
+	h.until("错误提示", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) })
 	if h.a.screen != screenLogin {
 		t.Error("密码错了却离开了登录页")
 	}
@@ -457,7 +458,7 @@ func TestNoLoginServerSkipsLogin(t *testing.T) {
 
 func TestSavedLoginRestoresOnStart(t *testing.T) {
 	first := newHarness(t, "UI_LOGIN", nil, "")
-	s := api.NewSession(first.url, api.AuthLogin, first.store, nil)
+	s := api.NewSession(first.url, backend.AuthLogin, first.store, nil)
 	if err := s.Login(context.Background(), apitest.Username, apitest.Password); err != nil {
 		t.Fatal(err)
 	}
@@ -959,7 +960,7 @@ func TestRetypeAfterWrongPassword(t *testing.T) {
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 	h.typeInto(zh.AuthPassword(), "wrong")
 	h.tt.Key(0, ui.KeyEnter)
-	h.until("错误提示", func() bool { return h.tt.HasText(api.ErrBadLogin.Error()) && !h.a.busy })
+	h.until("错误提示", func() bool { return h.tt.HasText(backend.ErrBadLogin.Error()) && !h.a.busy })
 	h.tt.Frame()
 	h.tt.Type(apitest.Password)
 	h.tt.Key(0, ui.KeyEnter)

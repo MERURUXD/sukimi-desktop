@@ -14,6 +14,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func extensionHarness(t *testing.T) *harness {
@@ -39,7 +40,7 @@ func extensionProxy(h *harness, intercept func(string, map[string]any, http.Resp
 		h.fake.ServeHTTP(w, r)
 	}))
 	h.t.Cleanup(srv.Close)
-	h.a.session = api.NewSession(srv.URL, api.AuthNone, h.store, nil)
+	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, h.store, nil)
 }
 
 func extensionDone(h *harness) {
@@ -275,7 +276,7 @@ func TestExtensionNullPayloadAndRefreshFailure(t *testing.T) {
 
 func TestExtensionSessionChangeDropsResult(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.a.session = api.NewSession(h.url, api.AuthNone, h.store, nil)
+	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.browse = &browse{exts: []extension{{pkg: "fake.qingkong", installed: true, update: true}}}
 	old := h.a.browse
 	h.a.changeExtension("fake.qingkong", extensionUpdate)

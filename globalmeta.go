@@ -71,7 +71,7 @@ func (a *app) loadMarks(feature string) {
 	}
 	l.busy = true
 	prefix, sent := marks.Prefix(feature, *m.user), m.seq
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.GlobalMetas(ctx, s, prefix)
 		if err == nil && (r == nil || r.Metas.Nodes == nil) {
@@ -125,7 +125,7 @@ func (a *app) askMarkUser(then func()) {
 		return
 	}
 	m.asking = true
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.CurrentUser(ctx, s)
 		return func() {
@@ -237,7 +237,7 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 	for _, key := range keys {
 		m.pending[key] = true
 	}
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		var err error
 		switch {
@@ -288,7 +288,7 @@ func (a *app) rereadMarkKeys(feature string, keys []string) {
 		return
 	}
 	sent := m.seq
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.GlobalMetasByKeys(ctx, s, keys)
 		if err == nil && (r == nil || r.Metas.Nodes == nil) {

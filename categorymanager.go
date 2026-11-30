@@ -94,7 +94,7 @@ func (a *app) openCategoryManager() *categoryManager {
 
 // loadCategoryManager 也是写后刷新失败的恢复入口，只读两份数据，不重放写请求。
 func (a *app) loadCategoryManager() {
-	if a.session == nil || a.libraryWriting {
+	if a.conn == nil || a.libraryWriting {
 		return
 	}
 	if a.categoryManager == nil {
@@ -110,7 +110,7 @@ func (a *app) loadCategoryManager() {
 	libraryQuery, downloadRevision := a.libraryQuery, a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	m.state, m.actionText, m.actionProblem = loadState{loading: true}, "", false
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	messages := a.messages()
 	a.later(func() func() {
 		snapshot := readCategorySnapshot(ctx, s, messages)
@@ -212,7 +212,7 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 func (a *app) categoryReady(id *int) bool {
 	m := a.categoryManager
 	messages := a.messages()
-	if a.session == nil || m == nil || m.action != categoryIdle || m.state.loading || a.libraryWriting {
+	if a.conn == nil || m == nil || m.action != categoryIdle || m.state.loading || a.libraryWriting {
 		return false
 	}
 	if !m.state.loaded {
@@ -310,7 +310,7 @@ func (a *app) writeCategory(change categoryChange) {
 	if !a.startLibraryWrite() {
 		return
 	}
-	m, s, ctx := a.categoryManager, a.session, a.sessionCtx
+	m, s, ctx := a.categoryManager, a.gql(), a.sessionCtx
 	messages := a.messages()
 	m.query++
 	m.action, m.actionText, m.actionProblem = change.action, messages.LibraryCategoryWorking(change.action.label(messages)), false
