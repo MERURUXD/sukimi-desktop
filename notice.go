@@ -99,7 +99,40 @@ func (a *app) noticeFeed(rows []update, newest int64) {
 	if a.shell.focused != nil && a.shell.focused() {
 		return
 	}
-	a.sendNotices(chapterNotices(rows, since))
+	a.feedNotices(rows, since)
+}
+
+// 只提醒特别关心时要等特别关心标记读到最新的才筛得了：开机补发时标记多半还在路上，先攒着（见 flushNotices）。
+// 先筛再分组，几部合并的汇总通知里也只算特别关心的。
+func (a *app) feedNotices(rows []update, since int64) {
+	if !a.cfg.NoticeFavorites {
+		a.sendNotices(chapterNotices(rows, since))
+		return
+	}
+	a.heldFeeds = append(a.heldFeeds, func() {
+		if a.cfg.NoticeFavorites {
+			rows = a.favoriteRows(rows)
+		}
+		if ns := chapterNotices(rows, since); len(ns) > 0 {
+			a.sendNotices(ns)
+		}
+	})
+	a.flushNotices()
+}
+
+// favoriteRows 只留特别关心作品的章节；标记等不来（取不到账号、读失败）时判断不了，一条都不留。
+func (a *app) favoriteRows(rows []update) []update {
+	if !a.marksReady(marks.Favorite) {
+		return nil
+	}
+	favorites := a.markTimes(marks.Favorite)
+	var out []update
+	for _, r := range rows {
+		if _, ok := favorites[r.manga]; ok {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // 封面在后台取完再按原顺序一起发，几部各发一条时先后不乱；取不到的照发不带封面。
@@ -159,8 +192,15 @@ func (a *app) sendNotices(ns []chapterNotice) {
 }
 
 // 书库载入失败、标记读到或读失败、取不到账号时都会调到这里；标记总在书库载入成功后才读，标记到了分类也齐了。
-// 书库和标记都没在读、标记又没到，就是等不来了：照发，判断不了的不带封面。
+// 书库和标记都没在读、标记又没到，就是等不来了：照发，判断不了的不带封面；只提醒特别关心的则一条不发。
 func (a *app) flushNotices() {
+	if len(a.heldFeeds) > 0 && (a.marks.noUser || a.marksReady(marks.Favorite) || !a.busy && !a.marksLoading(marks.Favorite)) {
+		feeds := a.heldFeeds
+		a.heldFeeds = nil
+		for _, f := range feeds {
+			f()
+		}
+	}
 	if len(a.heldNotices) == 0 {
 		return
 	}

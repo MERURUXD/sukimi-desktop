@@ -342,6 +342,7 @@ func (a *app) marksChanged(feature string, fetched bool) {
 		a.syncLater(fetched)
 	case marks.Favorite:
 		a.checkAway()
+		a.flushNotices()
 	case marks.Tags:
 		a.indexTags()
 	case marks.NSFW:

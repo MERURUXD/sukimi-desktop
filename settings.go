@@ -191,6 +191,10 @@ func (a *app) generalSettings(c *ui.Context) {
 			a.saveConfig()
 		}
 	})
+	if settingSwitchKey(c, "settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, !a.cfg.chapterNotice()) {
+		a.cfg.NoticeFavorites = !a.cfg.NoticeFavorites
+		a.saveConfig()
+	}
 }
 
 func (a *app) lookSettings(c *ui.Context) {

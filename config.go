@@ -50,6 +50,8 @@ type config struct {
 	LibrarySort   string `json:"librarySort,omitempty"`
 	FlowBackdrop  string `json:"flowBackdrop,omitempty"`
 	ChapterNotice string `json:"chapterNotice,omitempty"`
+	// 新章节提醒只发特别关心的作品，默认关（全部都提醒）
+	NoticeFavorites bool `json:"noticeFavorites,omitempty"`
 	// 新章节提醒基线：最新一话抓取时间（秒，服务端时钟）；0 表示头一次连接只记不提醒
 	NoticeSince int64 `json:"noticeSince,omitempty"`
 	// 上次离开时的本机时间戳（秒）与账号 ID，仅存本机

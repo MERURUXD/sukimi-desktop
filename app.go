@@ -91,6 +91,7 @@ type app struct {
 	shelfSearch      ui.Handle
 	coverJobs        chan<- coverJob
 	heldNotices      []func() // 封面已取好、等 NSFW 标记读到再发的通知
+	heldFeeds        []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
 	covers           map[*ui.Bitmap]*coverUse
 	coverBytes       int
 	now              time.Time
@@ -240,7 +241,7 @@ func (a *app) resetSession() {
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
-	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices = false, false, "", nil
+	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, "", nil, nil
 	a.libraryStale = false
 	a.entry, a.motion = readerEntry{}, nil
 	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
