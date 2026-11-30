@@ -16223,6 +16223,26 @@ func (msgs Messages) SettingsNoUpdateSuffix() string {
 	return Catalog.Format(msgs.locale, "settingsNoUpdateSuffix", nil)
 }
 
+// SettingsNoticeFavorites says "只提醒特别关心"
+// in the language the app shows.
+func SettingsNoticeFavorites() string { return In(i18n.Locale()).SettingsNoticeFavorites() }
+
+// SettingsNoticeFavorites says "只提醒特别关心"
+// in the language of msgs.
+func (msgs Messages) SettingsNoticeFavorites() string {
+	return Catalog.Format(msgs.locale, "settingsNoticeFavorites", nil)
+}
+
+// SettingsNoticeFavoritesHint says "其他作品有新章节时不发送"
+// in the language the app shows.
+func SettingsNoticeFavoritesHint() string { return In(i18n.Locale()).SettingsNoticeFavoritesHint() }
+
+// SettingsNoticeFavoritesHint says "其他作品有新章节时不发送"
+// in the language of msgs.
+func (msgs Messages) SettingsNoticeFavoritesHint() string {
+	return Catalog.Format(msgs.locale, "settingsNoticeFavoritesHint", nil)
+}
+
 // SettingsNotifications says "通知"
 // in the language the app shows.
 func SettingsNotifications() string { return In(i18n.Locale()).SettingsNotifications() }

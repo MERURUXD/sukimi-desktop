@@ -330,3 +330,79 @@ func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
 	h.a.sendNotices([]chapterNotice{{id: "y", title: "作品 1", manga: 1}})
 	h.until("不在窗口前照发", func() bool { return len(*sent) == 1 })
 }
+
+func TestChapterNoticeFavoritesOnly(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		mangas    int
+		favorites []int
+		want      []sentNotice
+	}{
+		{"只发特别关心的", 3, []int{3}, []sentNotice{{noticeChapters + "-3", "虚构作品 3", "新章节：第 5 话 等 4 话"}}},
+		// 5 部都有新章节，汇总里只算 4 部特别关心（汇总正文列哪几部看抓取先后，不比）
+		{"汇总只算特别关心", 5, []int{1, 2, 3, 4}, []sentNotice{{noticeChapters, "4 部漫画有新章节", ""}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, "NONE", nil, "")
+			h.fake.Mangas, h.fake.Chapters = c.mangas, 5
+			h.fake.Now = h.tt.Now()
+			for _, id := range c.favorites {
+				h.fake.SetGlobalMeta(favoriteKey(id), "1800000000")
+			}
+			var sent []sentNotice
+			h.a.shell.notify = func(id, title, body string, _ []byte) { sent = append(sent, sentNotice{id, title, body}) }
+			h.a.cfg.Server, h.a.cfg.NoticeSince, h.a.cfg.NoticeFavorites = h.url, 1, true
+			// 更新列表回来时特别关心标记还没读到：要等读到再筛，而不是当成没有特别关心一条不发
+			h.connect()
+			h.until("提醒", func() bool { return len(sent) > 0 })
+			h.until("标记读到", func() bool { return h.a.marksReady(marks.Favorite) && !h.a.busy })
+			h.runFor(300 * time.Millisecond)
+			if c.want[0].body == "" {
+				for i := range sent {
+					sent[i].body = ""
+				}
+			}
+			if !slices.Equal(sent, c.want) {
+				t.Errorf("通知 %v，应为 %v", sent, c.want)
+			}
+		})
+	}
+}
+
+func TestChapterNoticeFavoritesOnlyWithoutAccount(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = h.tt.Now()
+	h.fake.NoUser = true
+	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
+	var sent []string
+	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
+	h.a.cfg.Server, h.a.cfg.NoticeSince, h.a.cfg.NoticeFavorites = h.url, 1, true
+	h.connect()
+	h.until("等不来标记", func() bool {
+		return h.a.cfg.NoticeSince > 1 && h.a.marks.noUser && !h.a.busy && len(h.a.heldFeeds) == 0
+	})
+	h.runFor(300 * time.Millisecond)
+	if len(sent) != 0 {
+		t.Errorf("查不到账号、分不出特别关心时还是发了：%v", sent)
+	}
+}
+
+func TestChapterNoticeFavoritesSetting(t *testing.T) {
+	h, _ := noticeHarness(t, 3)
+	h.click(zh.NavSettings())
+	h.clickSettingControl(zh.SettingsNoticeFavorites())
+	if !h.a.cfg.NoticeFavorites || !loadConfig(filepath.Dir(h.a.cfg.path)).NoticeFavorites {
+		t.Fatal("只提醒特别关心没打开或没存下")
+	}
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
+	h.clickSettingControl(zh.SettingsNoticeFavorites())
+	if !h.a.cfg.NoticeFavorites {
+		t.Error("新章节提醒关着时还能改只提醒特别关心")
+	}
+	h.clickSettingControl(zh.SettingsNewChapterNotice())
+	h.clickSettingControl(zh.SettingsNoticeFavorites())
+	if h.a.cfg.NoticeFavorites || loadConfig(filepath.Dir(h.a.cfg.path)).NoticeFavorites {
+		t.Error("只提醒特别关心没关上或没存下")
+	}
+}

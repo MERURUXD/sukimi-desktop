@@ -1565,6 +1565,8 @@
   "settingsNewChapterNoticeHint": "Not sent while Sukimi is in use.",
   "settingsNoExtensionStores": "No repositories have been added. No extensions will be available under Browse > Extensions.",
   "settingsNoUpdateSuffix": " · updates disabled",
+  "settingsNoticeFavorites": "Favorites only",
+  "settingsNoticeFavoritesHint": "No notifications for manga outside your favorites.",
   "settingsNotifications": "Notifications",
   "settingsOfflineChange": "Change…",
   "settingsOfflineDaysError": "Enter a whole number of days greater than or equal to 1.",

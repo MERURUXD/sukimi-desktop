@@ -2257,6 +2257,8 @@
   "settingsNewChapterNoticeHint": "使用 Sukimi 时不发送",
   "settingsNoExtensionStores": "尚未添加仓库，「浏览 › 扩展」中将没有可安装的扩展。",
   "settingsNoUpdateSuffix": " · 不检查更新",
+  "settingsNoticeFavorites": "只提醒特别关心",
+  "settingsNoticeFavoritesHint": "其他作品有新章节时不发送",
   "settingsNotifications": "通知",
   "settingsOfflineChange": "更改…",
   "settingsOfflineDaysError": "天数应为不小于 1 的整数",
