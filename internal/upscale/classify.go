@@ -128,12 +128,12 @@ func Route(req RouteRequest) Decision {
 
 	installed := req.Installed
 	if req.Profile.Translucent && installed[EngineWaifu2x] {
-		// 见 dropOpaqueAlpha：真透明的页无法去掉透明通道，不交给 waifu2x
+		// 见 dropOpaqueAlpha：旧版 waifu2x-ncnn-vulkan 处理真透明页会输出黑块；新版 Waifu2x V3 原生支持透明通道
 		installed = maps.Clone(installed)
 		delete(installed, EngineWaifu2x)
 	}
-	bwModel, hasBW := pickModel(req.OverrideBW, ModelWaifu2xCunet, ModelRealCUGANConservative, installed)
-	colorModel, hasColor := pickModel(req.OverrideColor, ModelRealCUGANConservative, ModelWaifu2xCunet, installed)
+	bwModel, hasBW := pickModel(req.OverrideBW, installed, ModelWaifu2xV3Art, ModelWaifu2xCunet, ModelRealCUGANConservative)
+	colorModel, hasColor := pickModel(req.OverrideColor, installed, ModelRealCUGANConservative, ModelWaifu2xV3Art, ModelWaifu2xCunet)
 	if !hasBW && !hasColor {
 		if req.Profile.Translucent && req.Installed[EngineWaifu2x] {
 			return Decision{Kind: DecisionShader, Reason: ReasonTranslucent}
@@ -173,17 +173,16 @@ func isTranslucent(img image.Image) bool {
 	return ok && !o.Opaque()
 }
 
-func pickModel(override, primary, fallback ModelID, installed map[EngineID]bool) (ModelID, bool) {
+func pickModel(override ModelID, installed map[EngineID]bool, order ...ModelID) (ModelID, bool) {
 	if override != "" {
 		if m, ok := LookupModel(override); ok && installed[m.Engine] {
 			return m.ID, true
 		}
 	}
-	if m, ok := LookupModel(primary); ok && installed[m.Engine] {
-		return m.ID, true
-	}
-	if m, ok := LookupModel(fallback); ok && installed[m.Engine] {
-		return m.ID, true
+	for _, id := range order {
+		if m, ok := LookupModel(id); ok && installed[m.Engine] {
+			return m.ID, true
+		}
 	}
 	return "", false
 }

@@ -128,12 +128,20 @@ func (m *Manager) Installed(id EngineID) (EngineInstall, bool) {
 	if json.Unmarshal(raw, &mf) != nil || mf.Engine != spec.ID || mf.Version != spec.Version {
 		return EngineInstall{}, false
 	}
-	exePath := filepath.Join(dir, spec.Executable)
-	if info, err := os.Stat(exePath); err != nil || info.IsDir() {
-		return EngineInstall{}, false
+	var exePath string
+	if spec.Executable != "" {
+		exePath = filepath.Join(dir, filepath.FromSlash(spec.Executable))
+		if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+			return EngineInstall{}, false
+		}
+	}
+	for _, reqFile := range spec.RequiredFiles {
+		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(reqFile))); err != nil || info.IsDir() {
+			return EngineInstall{}, false
+		}
 	}
 	for _, reqDir := range spec.RequiredDirs {
-		if info, err := os.Stat(filepath.Join(dir, reqDir)); err != nil || !info.IsDir() {
+		if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(reqDir))); err != nil || !info.IsDir() {
 			return EngineInstall{}, false
 		}
 	}
@@ -469,12 +477,19 @@ func copyLimitedFile(outPath string, rc io.Reader, remaining int64) (int64, erro
 }
 
 func validateAndStamp(stageDir string, spec EngineSpec) error {
-	exePath := filepath.Join(stageDir, spec.Executable)
-	if info, err := os.Stat(exePath); err != nil || info.IsDir() {
-		return fmt.Errorf("upscale: missing executable %s", spec.Executable)
+	if spec.Executable != "" {
+		exePath := filepath.Join(stageDir, filepath.FromSlash(spec.Executable))
+		if info, err := os.Stat(exePath); err != nil || info.IsDir() {
+			return fmt.Errorf("upscale: missing executable %s", spec.Executable)
+		}
+	}
+	for _, reqFile := range spec.RequiredFiles {
+		if info, err := os.Stat(filepath.Join(stageDir, filepath.FromSlash(reqFile))); err != nil || info.IsDir() {
+			return fmt.Errorf("upscale: missing required file %s", reqFile)
+		}
 	}
 	for _, reqDir := range spec.RequiredDirs {
-		if info, err := os.Stat(filepath.Join(stageDir, reqDir)); err != nil || !info.IsDir() {
+		if info, err := os.Stat(filepath.Join(stageDir, filepath.FromSlash(reqDir))); err != nil || !info.IsDir() {
 			return fmt.Errorf("upscale: missing required model directory %s", reqDir)
 		}
 	}

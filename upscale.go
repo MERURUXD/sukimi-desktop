@@ -33,9 +33,10 @@ type upscaleState struct {
 	cacheRoot   string
 	cacheServer string
 
-	sched  *upscale.Scheduler
-	runner upscale.Runner // nil 时按已安装插件构造 NCNNRunner；测试可注入替身
-	gen    uint64         // 单调递增代数，避免退出重进阅读器时重置为 0 被调度器丢弃
+	sched     *upscale.Scheduler
+	runner    upscale.Runner // nil 时按已安装插件构造 MultiRunner；测试可注入替身
+	ownRunner *upscale.MultiRunner
+	gen       uint64 // 单调递增代数，避免退出重进阅读器时重置为 0 被调度器丢弃
 
 	installed  map[upscale.EngineID]bool
 	sizes      map[upscale.EngineID]int64
@@ -96,10 +97,22 @@ func (a *app) upscaleScheduler() *upscale.Scheduler {
 	}
 	runner := u.runner
 	if runner == nil {
-		runner = upscale.NewNCNNRunner(a.upscaleManager(), upscale.GPUAuto)
+		if u.ownRunner == nil {
+			u.ownRunner = upscale.NewMultiRunner(a.upscaleManager(), upscale.GPUAuto)
+		}
+		runner = u.ownRunner
 	}
 	u.sched = upscale.NewScheduler(runner)
 	return u.sched
+}
+
+func (a *app) stopUpscaleEngine(id upscale.EngineID) {
+	if r := a.upscale.ownRunner; r != nil {
+		r.StopEngine(id)
+	}
+	if s, ok := a.upscale.runner.(interface{ StopEngine(upscale.EngineID) }); ok {
+		s.StopEngine(id)
+	}
 }
 
 func (a *app) resetUpscaleSession() {
@@ -122,6 +135,13 @@ func (a *app) closeUpscale() {
 	if u.sched != nil {
 		u.sched.Close()
 		u.sched = nil
+	}
+	if u.ownRunner != nil {
+		u.ownRunner.Close()
+		u.ownRunner = nil
+	}
+	if c, ok := u.runner.(interface{ Close() }); ok {
+		c.Close()
 	}
 }
 
@@ -171,6 +191,7 @@ func (a *app) startEngineInstall(id upscale.EngineID) {
 	var lastAt time.Time
 	var lastDone int64
 	go func() {
+		a.stopUpscaleEngine(id)
 		err := mgr.Install(ctx, id, func(done, total int64) {
 			now := time.Now()
 			if done != total && lastDone != 0 && done-lastDone < 256<<10 && now.Sub(lastAt) < 80*time.Millisecond {
@@ -226,6 +247,7 @@ func (a *app) uninstallEngine(id upscale.EngineID) {
 	if u.err != nil {
 		delete(u.err, id)
 	}
+	a.stopUpscaleEngine(id)
 	if err := a.upscaleManager().Uninstall(id); err != nil {
 		if u.err == nil {
 			u.err = make(map[upscale.EngineID]string)

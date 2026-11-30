@@ -167,4 +167,47 @@ func TestRouteKeepsTranslucentPagesOffWaifu2x(t *testing.T) {
 	if d.Kind != DecisionShader || d.Reason != ReasonTranslucent {
 		t.Fatalf("只装了 Waifu2x 时透明页应回退着色器：%+v", d)
 	}
+
+	// 新版 Waifu2x V3 原生支持透明通道，不应被透明页绕开。
+	dV3 := Route(RouteRequest{Mode: ModeAuto, Profile: prof, Installed: map[EngineID]bool{EngineWaifu2xV3: true}})
+	if dV3.Kind != DecisionAI || dV3.Model != ModelWaifu2xV3Art {
+		t.Fatalf("Waifu2x V3 应正常处理透明页：%+v", dV3)
+	}
+}
+
+func TestRoutePrefersWaifu2xV3ForBW(t *testing.T) {
+	all := map[EngineID]bool{EngineWaifu2xV3: true, EngineWaifu2x: true, EngineRealCUGAN: true}
+
+	// 三个引擎都装时，黑白优先 V3，彩色保持 Real-CUGAN。
+	dBW := Route(RouteRequest{
+		Mode:      ModeAuto,
+		Profile:   ImageProfile{Width: 800, Height: 1200, IsColor: false},
+		TargetH:   1440,
+		Installed: all,
+	})
+	if dBW.Kind != DecisionAI || dBW.Model != ModelWaifu2xV3Art || dBW.Reason != ReasonAutoBW {
+		t.Fatalf("黑白页应优先路由到 Waifu2x V3：%+v", dBW)
+	}
+
+	dCol := Route(RouteRequest{
+		Mode:      ModeAuto,
+		Profile:   ImageProfile{Width: 800, Height: 1200, IsColor: true},
+		TargetH:   1440,
+		Installed: all,
+	})
+	if dCol.Kind != DecisionAI || dCol.Model != ModelRealCUGANConservative || dCol.Reason != ReasonAutoColor {
+		t.Fatalf("彩色页应保持路由到 Real-CUGAN：%+v", dCol)
+	}
+
+	// 只装 V3 时，彩色页也自动回退到 V3。
+	onlyV3 := map[EngineID]bool{EngineWaifu2xV3: true}
+	dFallback := Route(RouteRequest{
+		Mode:      ModeAuto,
+		Profile:   ImageProfile{Width: 800, Height: 1200, IsColor: true},
+		TargetH:   1440,
+		Installed: onlyV3,
+	})
+	if dFallback.Kind != DecisionAI || dFallback.Model != ModelWaifu2xV3Art {
+		t.Fatalf("仅安装 Waifu2x V3 时彩页应回退到 V3：%+v", dFallback)
+	}
 }

@@ -6,12 +6,16 @@ import (
 	"path/filepath"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
 func main() {
+	if upscale.IsWorkerArgs(os.Args[1:]) {
+		os.Exit(upscale.RunWorker(os.Args[1:]))
+	}
 	demo := os.Getenv("SUKIMI_DEMO") != ""
 	if demo {
 		dir, err := os.MkdirTemp("", "sukimi-demo-profile-")

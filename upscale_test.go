@@ -507,4 +507,18 @@ func TestUpscaleModelDefaultLabelShowsConcreteModel(t *testing.T) {
 	if got, want := colorFallback[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xCunet()); got != want {
 		t.Fatalf("仅装 Waifu2x 时彩色回退默认标签 = %q，期望 %q", got, want)
 	}
+
+	all := map[upscale.EngineID]bool{
+		upscale.EngineWaifu2xV3: true,
+		upscale.EngineWaifu2x:   true,
+		upscale.EngineRealCUGAN: true,
+	}
+	v3BW := upscaleModelOptions(zh, all, "", true)
+	if got, want := v3BW[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xV3Art()); got != want {
+		t.Fatalf("含 V3 时黑白默认标签 = %q，期望 %q", got, want)
+	}
+	onlyV3 := map[upscale.EngineID]bool{upscale.EngineWaifu2xV3: true}
+	if opts := readerEnhanceOptionsFor(zh, onlyV3, enhanceOff); len(opts) != 5 {
+		t.Fatalf("仅装 Waifu2x V3 时阅读器画面增强应解锁 AI 选项，实际 %d 项", len(opts))
+	}
 }

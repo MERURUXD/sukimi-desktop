@@ -57,7 +57,7 @@ func (a *app) upscaleSettings(c *ui.Context) {
 		}
 	}
 
-	hasAI := installed[upscale.EngineWaifu2x] || installed[upscale.EngineRealCUGAN]
+	hasAI := upscale.HasInstalled(installed)
 	cf := a.cfg
 	if hasAI {
 		bwModel := cf.upscaleModelBW()
@@ -111,6 +111,8 @@ func (a *app) upscalePluginAvailable() bool {
 
 func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint string) {
 	switch id {
+	case upscale.EngineWaifu2xV3:
+		return m.SettingsUpscaleEngineWaifu2xV3(), m.SettingsUpscaleEngineWaifu2xV3Hint()
 	case upscale.EngineWaifu2x:
 		return m.SettingsUpscaleEngineWaifu2x(), m.SettingsUpscaleEngineWaifu2xHint()
 	case upscale.EngineRealCUGAN:
@@ -122,6 +124,8 @@ func upscaleEngineLabel(m locales.Messages, id upscale.EngineID) (name, hint str
 
 func upscaleModelLabel(m locales.Messages, id upscale.ModelID) string {
 	switch id {
+	case upscale.ModelWaifu2xV3Art:
+		return m.SettingsUpscaleModelWaifu2xV3Art()
 	case upscale.ModelWaifu2xCunet:
 		return m.SettingsUpscaleModelWaifu2xCunet()
 	case upscale.ModelRealCUGANConservative:
@@ -178,7 +182,7 @@ func (a *app) readerUpscaleStatus(m locales.Messages) string {
 		return ""
 	}
 	installed := a.upscaleInstalled()
-	if !installed[upscale.EngineWaifu2x] && !installed[upscale.EngineRealCUGAN] {
+	if !upscale.HasInstalled(installed) {
 		return m.ReaderUpscaleStatusNoEngine()
 	}
 	sp := r.spread()
