@@ -633,13 +633,6 @@
       }
     }
   },
-  "@settingsPreloadScreens": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "@settingsUpscaleDownloading": {
     "placeholders": {
       "percent": {
@@ -2293,9 +2286,7 @@
   "settingsPerDevice": "仅限这台电脑",
   "settingsPickerAria": "{label}：{shown}",
   "settingsPreload": "预加载页数",
-  "settingsPreloadPages": "{count, plural, other {# 页}}",
   "settingsPreloadScreenCount": "预加载屏数",
-  "settingsPreloadScreens": "{count, plural, other {# 屏}}",
   "settingsReaderEnhance": "画面增强",
   "settingsReaderEnhanceHint": "改善缩放清晰度；安装下方插件后可开启黑白/彩色增强，按住 O 对比原图",
   "settingsReaderFit": "缩放适配",

@@ -19,7 +19,6 @@ func TestSettingsEnglishCatalogUsesCountsAndDates(t *testing.T) {
 	}{
 		{"category singular", m.SettingsCategoryCount(1), "1 manga"},
 		{"category plural", m.SettingsCategoryCount(2), "2 manga"},
-		{"preload plural", m.SettingsPreloadPages(2), "2 pages"},
 		{"offline plural", m.SettingsOfflineStored(2, "40 MB"), "2 chapters stored · 40 MB"},
 	} {
 		if tt.got != tt.want {
