@@ -37,6 +37,7 @@ type detail struct {
 	// fresh：章节的书签、元数据是这次从服务端取到的。来自快照时为假，页书签要按服务端现有的列表改，到了才放开
 	fresh       bool
 	err         string
+	title       string
 	author      string
 	status      api.MangaStatus
 	source      string
@@ -183,6 +184,7 @@ func (a *app) openDetail(m *manga) *detail {
 func (d *detail) fill(r *api.MangaDetailResponse) {
 	d.fresh, d.refetch = true, false
 	mg := r.Manga
+	d.title = mg.Title
 	d.realURL = deref(mg.RealUrl)
 	var names []string
 	for _, s := range []*string{mg.Author, mg.Artist} {
@@ -192,11 +194,13 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 	}
 	d.author = strings.Join(names, " / ")
 	d.status = mg.Status
+	d.source, d.sourceID = "", ""
 	if mg.Source != nil {
 		d.source, d.sourceID = mg.Source.DisplayName, mg.Source.Id
 	}
 	d.desc = strings.TrimSpace(deref(mg.Description))
 	d.genres = mg.Genre
+	d.lastRead = 0
 	if c := mg.User.LastReadChapter; c != nil {
 		d.lastRead = c.Id
 	}
@@ -213,6 +217,13 @@ func (d *detail) fill(r *api.MangaDetailResponse) {
 			d.chapters[i].meta[m.Key] = m.Value
 		}
 	}
+}
+
+func (d *detail) name() string {
+	if d.title != "" {
+		return d.title
+	}
+	return d.m.title
 }
 
 // 详情页挂在打开它的那一栏下面（from 为空即书库）：侧栏照旧高亮那一栏，
@@ -435,7 +446,7 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 				ui.Image(c, img).Fill().Fit(ui.Cover)
 			}
 		})
-		ui.Text(c, d.m.title).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
+		ui.Text(c, d.name()).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
 		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 			verb := detailReadLabel(m, action)
 			accent, on := coverAccent(d.m, t)
@@ -558,7 +569,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		kicker = m.DetailCategoryWithStatus(status)
 	}
 	ui.Text(c, kicker).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-	ui.Text(c, d.m.title).FontSize(fontPage).Bold().SingleLine().Tooltip(d.m.title)
+	ui.Text(c, d.name()).FontSize(fontPage).Bold().SingleLine().Tooltip(d.name())
 	accent, on := coverAccent(d.m, t)
 	if d.author != "" {
 		ui.Text(c, d.author).FontSize(fontTitle).FontWeight(500).TextColor(accent).SingleLine()
@@ -585,25 +596,22 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		}
 	})
 	ui.Spacer(c)
-	if d.loading {
-		return
-	}
-	i, action := nextToReadAction(d.chapters, d.lastRead)
-	if i < 0 {
-		return
-	}
-	verb := detailReadLabel(m, action)
-	ch := d.chapters[i]
 	a.addFailLine(c, d.m) // 头部高度固定，放在按钮上面才不会挤出去
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
-			Children(func() {
-				ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
-				ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
-				ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
-			}).OnClick(func() { a.openChapter(d, i, entryHero) })
-		a.entryAt(entryHero, read, 18)
+		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+			verb, ch := detailReadLabel(m, action), d.chapters[i]
+			read := ui.ButtonBase(c.Key("detail-read")).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
+				Children(func() {
+					ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
+					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
+					ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
+				}).OnClick(func() { a.openChapter(d, i, entryHero) })
+			a.entryAt(entryHero, read, 18)
+		}
 		a.heroActions(c, d)
+		if d.refreshing && !d.loading {
+			ui.Spinner(c).Label(m.CommonLoading())
+		}
 	})
 }
 
@@ -828,7 +836,7 @@ func (a *app) descSheet(c *ui.Context, d *detail) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label(m.DetailDescriptionAccessible())
 		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, d.m.title).FontSize(fontTitle).Bold().Wrap().Grow(1).MinWidth(0)
+			ui.Text(c, d.name()).FontSize(fontTitle).Bold().Wrap().Grow(1).MinWidth(0)
 			close := glassButton(ui.ButtonBase(c).Label(m.DetailCloseDescription()).Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
 			if close.Clicked() {

@@ -1219,8 +1219,8 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 				}
 			})
 			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
-			ui.Column(c).Label(r.d.m.title+" · "+chName).MinWidth(0).Shrink(1).Padding(0, 6).Gap(1).Children(func() {
-				ui.Text(c, r.d.m.title).FontSize(fontBody).FontWeight(700).SingleLine()
+			ui.Column(c).Label(r.d.name()+" · "+chName).MinWidth(0).Shrink(1).Padding(0, 6).Gap(1).Children(func() {
+				ui.Text(c, r.d.name()).FontSize(fontBody).FontWeight(700).SingleLine()
 				ui.Text(c, chName).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 			})
 			chapters = barIconBase(c, m.ReaderChapters(), iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {

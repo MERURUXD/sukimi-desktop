@@ -94,6 +94,14 @@ fragment LibraryMangaFields on MangaType {
   }
 }
 
+mutation RefreshMangaDetail($id: Int!) {
+  fetchMangaAndChapters(input: { id: $id, fetchManga: true, fetchChapters: true }) {
+    manga {
+      id
+    }
+  }
+}
+
 query MangaDetail($id: Int!) {
   manga(id: $id) {
     id

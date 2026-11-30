@@ -163,6 +163,13 @@ func (a *app) detailMoreItems(d *detail, openURL func(string), m locales.Message
 	if len(items) > 0 {
 		items = append(items, menuItem{separator: true})
 	}
+	items = append(items, menuItem{label: m.DetailRefresh(), icon: iconRefresh, do: func() {
+		if a.libraryWriting {
+			a.say(a.messages().DetailLibraryUpdating())
+			return
+		}
+		a.loadDetail(d, true)
+	}})
 	return append(items, menuItem{label: m.DetailOpenInBrowser(), icon: iconGlobe, do: func() {
 		if err := openMangaURLIn(d.realURL, openURL, a.messages()); err != nil {
 			a.fail(errorDetail(a.messages(), err))
@@ -178,7 +185,7 @@ func (a *app) heroCover(c *ui.Context, d *detail) ui.Element {
 	img := a.cover(d.m)
 	cover.Children(func() {
 		if img != nil {
-			ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.DetailCoverOf(d.m.title))
+			ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.DetailCoverOf(d.name()))
 		}
 		if show {
 			ui.Box(c).Absolute().Right(10).Bottom(10).Size(32, 32).Radius(16).Center().Background(ui.RGBA(0, 0, 0, 0.45)).
@@ -227,7 +234,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 		sheetEnter(c, backdrop, panel, 0.72)
 		panel.Gap(18).AlignItems(ui.Center).Label(m.DetailZoomedCover())
 		ui.Image(c, img).Size(ch*3/4, ch).Fit(ui.Cover).Radius(coverR).Shadow(0, 30, 80, 0, ui.RGBA(0, 0, 0, 0.5)).
-			Label(m.DetailCoverOf(d.m.title))
+			Label(m.DetailCoverOf(d.name()))
 		ui.Row(c).Gap(10).Children(func() {
 			for _, x := range []struct {
 				action coverZoomAction
@@ -250,7 +257,7 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 					s, ctx := a.session, a.sessionCtx
 					actions := coverActions{messages: locales.In(c.Locale()), ctx: ctx, fetch: s.Fetch, later: a.later, report: func(text string) { d.coverNotice = text }, saveDialog: a.shell.saveCover}
 					if x.action == coverZoomSave {
-						actions.save(d.m.title, d.m.path)
+						actions.save(d.name(), d.m.path)
 					} else {
 						actions.copy(c.Services(), d.m.path)
 					}

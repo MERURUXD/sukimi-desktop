@@ -968,6 +968,7 @@
   "detailPickSelected": "已选 {count} 话",
   "detailRead": "已读",
   "detailReadRestart": "重新阅读",
+  "detailRefresh": "刷新详情和章节",
   "detailReadStart": "开始阅读",
   "detailReadWithChapter": "{verb} · {chapter}",
   "detailRecentlyUpdated": "最近更新 {date} · {hint}",

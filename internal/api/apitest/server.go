@@ -213,6 +213,12 @@ func (f *Server) SetPagesDelay(delay time.Duration) {
 	f.pagesDelay = delay
 }
 
+func (f *Server) SetChapterCount(count int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Chapters = count
+}
+
 func (f *Server) SetFailWrites(fail bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -343,6 +349,13 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data(`{"categories":` + f.categoryListJSON() + `,` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
+	case "RefreshMangaDetail":
+		if f.failOps["RefreshMangaDetail"] {
+			fail("source unavailable")
+			return
+		}
+		id := int(req.Variables["id"].(float64))
+		data(fmt.Sprintf(`{"fetchMangaAndChapters":{"manga":{"id":%d}}}`, id))
 	case "MangaDetail":
 		if f.failOps["MangaDetail"] {
 			fail("manga unavailable")

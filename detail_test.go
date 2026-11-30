@@ -141,7 +141,7 @@ func TestDetailEnglishViewAndActions(t *testing.T) {
 	}
 
 	h.click("More actions")
-	for _, want := range []string{"Migrate to another source…", "Open in browser"} {
+	for _, want := range []string{"Migrate to another source…", "Refresh details and chapters", "Open in browser"} {
 		if !h.tt.HasText(want) {
 			t.Errorf("英文「更多」缺少 %q；菜单 %q", want, h.tt.Texts())
 		}

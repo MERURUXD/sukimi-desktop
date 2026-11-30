@@ -211,19 +211,39 @@ func (a *app) resumeDetail(d *detail) {
 //
 // 失败只在详情页上说；改页书签时发现还没同步会再取（syncPageBookmarks）。
 func (a *app) refreshDetail(d *detail) {
+	a.loadDetail(d, false)
+}
+
+func (a *app) loadDetail(d *detail, fromSource bool) {
+	if d.refreshing {
+		return
+	}
 	d.refreshing, d.err = true, ""
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx := a.session, a.sessionCtx
+	s, ctx, id := a.session, a.sessionCtx, d.m.id
 	a.later(func() func() {
-		r, err := api.MangaDetail(ctx, s, d.m.id)
+		var r *api.MangaDetailResponse
+		var err error
+		if fromSource {
+			_, err = api.RefreshMangaDetail(ctx, s, id)
+		}
+		if err == nil {
+			r, err = api.MangaDetail(ctx, s, id)
+		}
 		return func() {
 			d.refreshing = false
 			switch {
 			case err != nil:
 				if a.detail == d {
-					d.err = a.messages().DetailLoadFailed(errorDetail(a.messages(), err))
+					m := a.messages()
+					msg := m.DetailLoadFailed(errorDetail(m, err))
+					if fromSource && !d.loading {
+						a.fail(msg)
+					} else {
+						d.err = msg
+					}
 				}
 			case a.readerDetail() == d:
 				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)

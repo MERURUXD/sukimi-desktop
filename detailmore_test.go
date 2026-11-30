@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo"
 
@@ -121,7 +122,7 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 		}
 		return out
 	}
-	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.DetailMigrate(), zh.LibraryShelve(), zh.LibraryMarkNSFW(), "", zh.DetailOpenInBrowser()}) {
+	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.DetailMigrate(), zh.LibraryShelve(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser()}) {
 		t.Fatalf("书库里的作品「更多」是 %q", got)
 	}
 	h.tt.Key(0, ui.KeyEscape)
@@ -133,8 +134,55 @@ func TestDetailMoreMenuHoldsSecondaryActions(t *testing.T) {
 	h.until("不在书库的详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailMoreActions())
-	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.LibraryMarkNSFW(), "", zh.DetailOpenInBrowser()}) {
+	if got := labels(); !slices.Equal(got, []string{zh.LibraryReadLater(), zh.LibraryMarkNSFW(), "", zh.DetailRefresh(), zh.DetailOpenInBrowser()}) {
 		t.Fatalf("不在书库的作品「更多」是 %q", got)
+	}
+}
+
+func TestDetailRefreshFromSourceWithEmptyChapterList(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	g := gateOps(t, h)
+	h.fake.Chapters = 0
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("空章节详情", func() bool { return h.a.detail != nil && h.a.detail.fresh })
+	h.settle()
+	d := h.a.detail
+	if len(d.chapters) != 0 {
+		t.Fatal("初始详情应没有章节")
+	}
+	refresh := func() {
+		h.click(zh.DetailMoreActions())
+		h.click(zh.DetailRefresh())
+	}
+	queryCount := h.fake.Requests("MangaDetail")
+	g.arm("RefreshMangaDetail")
+	refresh()
+	g.wait(t, "RefreshMangaDetail")
+	if !d.refreshing || h.fake.Requests("MangaDetail") != queryCount {
+		t.Fatal("应等图源刷新完成再查询详情")
+	}
+	h.settle()
+	refresh()
+	fresh := apitest.FakeManga(1)
+	fresh.Title, fresh.Description = "刷新后的作品", "图源更新了简介。"
+	h.fake.SetManga(1, fresh)
+	h.fake.SetChapterCount(1)
+	g.release("RefreshMangaDetail")
+	h.until("新详情与章节", func() bool {
+		return !d.refreshing && h.tt.HasText(fresh.Title) && h.tt.HasText(fresh.Description) && len(d.chapters) == 1
+	})
+	if h.a.detail != d || h.fake.Requests("RefreshMangaDetail") != 1 || h.fake.Requests("MangaDetail") != queryCount+1 {
+		t.Fatal("刷新应在原页面应用，期间重复点击只发一次")
+	}
+
+	h.fake.SetFailOperation("RefreshMangaDetail", true)
+	h.settle()
+	refresh()
+	h.until("刷新失败提示", func() bool { return h.tt.HasText(zh.DetailLoadFailed("input: source unavailable")) })
+	if len(d.chapters) != 1 || !h.tt.HasText(fresh.Description) {
+		t.Fatal("图源刷新失败后应保留现有详情与章节")
 	}
 }
 

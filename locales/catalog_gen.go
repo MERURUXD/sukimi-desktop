@@ -2781,6 +2781,16 @@ func (msgs Messages) DetailReadRestart() string {
 	return Catalog.Format(msgs.locale, "detailReadRestart", nil)
 }
 
+// DetailRefresh says "刷新详情和章节"
+// in the language the app shows.
+func DetailRefresh() string { return In(i18n.Locale()).DetailRefresh() }
+
+// DetailRefresh says "刷新详情和章节"
+// in the language of msgs.
+func (msgs Messages) DetailRefresh() string {
+	return Catalog.Format(msgs.locale, "detailRefresh", nil)
+}
+
 // DetailReadStart says "开始阅读"
 // in the language the app shows.
 func DetailReadStart() string { return In(i18n.Locale()).DetailReadStart() }

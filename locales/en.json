@@ -269,6 +269,7 @@
   "detailPickSelected": "{count, plural, one {# chapter selected} other {# chapters selected}}",
   "detailRead": "Read",
   "detailReadRestart": "Read again",
+  "detailRefresh": "Refresh details and chapters",
   "detailReadStart": "Start reading",
   "detailReadWithChapter": "{verb} · {chapter}",
   "detailRecentlyUpdated": "Updated {date} · {hint}",

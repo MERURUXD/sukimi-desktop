@@ -4119,6 +4119,36 @@ type RecentReadsResponse struct {
 // GetChapters returns RecentReadsResponse.Chapters, and is useful for accessing the field via an interface.
 func (v *RecentReadsResponse) GetChapters() RecentReadsChaptersChapterNodeList { return v.Chapters }
 
+// RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayload includes the requested fields of the GraphQL type FetchMangaAndChaptersPayload.
+type RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayload struct {
+	Manga RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType `json:"manga"`
+}
+
+// GetManga returns RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayload.Manga, and is useful for accessing the field via an interface.
+func (v *RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayload) GetManga() RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType {
+	return v.Manga
+}
+
+// RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType includes the requested fields of the GraphQL type MangaType.
+type RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType struct {
+	Id int `json:"id"`
+}
+
+// GetId returns RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType.Id, and is useful for accessing the field via an interface.
+func (v *RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType) GetId() int {
+	return v.Id
+}
+
+// RefreshMangaDetailResponse is returned by RefreshMangaDetail on success.
+type RefreshMangaDetailResponse struct {
+	FetchMangaAndChapters *RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayload `json:"fetchMangaAndChapters"`
+}
+
+// GetFetchMangaAndChapters returns RefreshMangaDetailResponse.FetchMangaAndChapters, and is useful for accessing the field via an interface.
+func (v *RefreshMangaDetailResponse) GetFetchMangaAndChapters() *RefreshMangaDetailFetchMangaAndChaptersFetchMangaAndChaptersPayload {
+	return v.FetchMangaAndChapters
+}
+
 // RefreshTokenRefreshTokenRefreshTokenPayload includes the requested fields of the GraphQL type RefreshTokenPayload.
 type RefreshTokenRefreshTokenRefreshTokenPayload struct {
 	AccessToken string `json:"accessToken"`
@@ -15057,6 +15087,14 @@ type __ReaderMangaMetaInput struct {
 // GetId returns __ReaderMangaMetaInput.Id, and is useful for accessing the field via an interface.
 func (v *__ReaderMangaMetaInput) GetId() int { return v.Id }
 
+// __RefreshMangaDetailInput is used internally by genqlient
+type __RefreshMangaDetailInput struct {
+	Id int `json:"id"`
+}
+
+// GetId returns __RefreshMangaDetailInput.Id, and is useful for accessing the field via an interface.
+func (v *__RefreshMangaDetailInput) GetId() int { return v.Id }
+
 // __RefreshTokenInput is used internally by genqlient
 type __RefreshTokenInput struct {
 	RefreshToken string `json:"refreshToken"`
@@ -17725,6 +17763,42 @@ func RecentReads(
 	}
 
 	data_ = &RecentReadsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by RefreshMangaDetail.
+const RefreshMangaDetail_Operation = `
+mutation RefreshMangaDetail ($id: Int!) {
+	fetchMangaAndChapters(input: {id:$id,fetchManga:true,fetchChapters:true}) {
+		manga {
+			id
+		}
+	}
+}
+`
+
+func RefreshMangaDetail(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	id int,
+) (data_ *RefreshMangaDetailResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "RefreshMangaDetail",
+		Query:  RefreshMangaDetail_Operation,
+		Variables: &__RefreshMangaDetailInput{
+			Id: id,
+		},
+	}
+
+	data_ = &RefreshMangaDetailResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
