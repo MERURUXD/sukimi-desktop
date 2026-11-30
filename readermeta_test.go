@@ -388,14 +388,15 @@ func TestLayoutLookupDoesNotHoldOpening(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	g := gateOps(t, h)
-	old := readerMetaWait
-	readerMetaWait = 50 * time.Millisecond
-	t.Cleanup(func() { readerMetaWait = old })
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	g.arm("ReaderMangaMeta") // 一直不回
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("照样打开", func() bool { return h.a.screen == screenReader })
+	if err := h.drainWithin("作品设置返回前打开阅读器", func() bool {
+		return h.a.screen == screenReader && len(h.a.reader.pages) > 0
+	}, time.Second); err != nil {
+		t.Fatal(err)
+	}
 	if h.a.reader.mode != "ltr" {
 		t.Errorf("查不回来时用默认：%q", h.a.reader.mode)
 	}

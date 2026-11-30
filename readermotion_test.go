@@ -140,6 +140,54 @@ func TestReaderMotionOffWithReducedMotion(t *testing.T) {
 	}
 }
 
+func TestReaderMotionFinishesWhilePagesAreLoading(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	g := gateOps(t, h)
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
+	g.arm("ChapterPages")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	g.wait(t, "ChapterPages")
+	if err := h.drainWithin("页面列表返回前打开阅读器", func() bool { return h.a.screen == screenReader }, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	h.expanding()
+	h.tt.SetSize(860, 640)
+	h.tt.Advance(flightDuration)
+	h.until("动画结束后可返回", func() bool { return h.a.motion == nil && h.tt.HasText(zh.ReaderBack()) })
+	if len(h.a.reader.pages) != 0 || h.fake.Requests("SaveProgress") != 0 {
+		t.Fatal("页面列表尚未返回，阅读器已经开始阅读")
+	}
+	g.release("ChapterPages")
+	h.until("加载完显示页码", func() bool { return h.tt.HasText("1 / 3") })
+	if h.a.motion != nil {
+		t.Fatal("页面列表返回时不应重播过渡")
+	}
+}
+
+func TestReaderLoadingCanBeClosed(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	g := gateOps(t, h)
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	h.connect()
+	g.arm("ChapterPages")
+	h.openReader("虚构作品 2", zh.DetailChapterRowProgress("第 1 话", zh.DetailRead()))
+	h.until("阅读器载入中", func() bool { return h.a.reader != nil && h.tt.HasText(zh.ReaderBack()) })
+	d := h.a.detail
+	h.tt.Key(0, ui.KeyEscape)
+	if h.a.screen != screenMain || h.a.reader != nil || h.a.detail != d {
+		t.Fatal("加载期间应可按 Esc 回到原详情")
+	}
+	g.release("ChapterPages")
+	if err := h.drainWithin("误进阅读器", func() bool { return h.a.reader != nil }, time.Second); err == nil {
+		t.Fatal("关闭后页面列表迟到，把界面切回了阅读器")
+	}
+	if h.a.screen != screenMain || h.fake.Requests("ChapterPages") != 1 || h.fake.Requests("SaveProgress") != 0 {
+		t.Fatal("关闭后页面列表迟到，不应重开阅读器或写入进度")
+	}
+}
+
 func TestReaderMotionWithoutEntry(t *testing.T) {
 	heavyTest(t)
 	h := motionHarness(t)

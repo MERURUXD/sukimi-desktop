@@ -214,7 +214,7 @@ func (a *app) readerStage(c *ui.Context, bg ui.Color, body func()) ui.Element {
 		root.Effect(shotCamera{&m.screenShot})
 	}
 	// 从最外层读取窗口尺寸：内层 frame 在展开首帧尚处于缩放态且未排版，否则底栏首帧会延迟显示。
-	if r, b := a.reader, root.LayoutBounds(); b.W > 0 {
+	if r, b := a.reader, root.LayoutBounds(); b.W > 0 && len(r.pages) > 0 {
 		r.viewW, r.viewH = b.W, b.H
 		r.settlePan()
 	}
@@ -275,7 +275,7 @@ func (a *app) closeReader() {
 		return // 避免退场等待截图期间连按重入
 	}
 	// 展开途中或断网书架均不演退场（展开中截图是半张混合画面，断网无主界面可垫）
-	if a.reduceMotion || m != nil || a.session == nil {
+	if a.reduceMotion || m != nil || a.session == nil || len(a.reader.pages) == 0 {
 		a.motion = nil
 		a.leaveReader()
 		return

@@ -183,7 +183,9 @@ func (a *app) readerOrigin() readerOrigin {
 	return o
 }
 
-// 取得页面列表前保持在详情页；from 为入场动画锚点键（空则无展开动画）。
+const readerOpenWait = 350 * time.Millisecond
+
+// from 为入场动画锚点键。页面列表来得慢时，先展开阅读器，再在里面等。
 func (a *app) openChapter(d *detail, i int, from string) {
 	m := a.messages()
 	if i < 0 || i >= len(d.chapters) {
@@ -201,38 +203,74 @@ func (a *app) openChapter(d *detail, i int, from string) {
 	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
 	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
 	origin := a.readerOrigin()
+	gen, post := a.gen, a.post
+	var opening *reader
+	finished := false
+	valid := func() bool {
+		if gen != a.gen || request != a.readerRequest {
+			return false
+		}
+		if opening != nil {
+			return a.reader == opening && a.screen == screenReader
+		}
+		return a.readerOrigin() == origin
+	}
 	a.later(func() func() {
-		// 和页面列表一起取，进了阅读器就不会读到一半换模式
+		// 页面列表与作品设置共用同一个进场等待上限。设置迟到时沿用已记住的阅读方式。
+		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
+		defer cancel()
 		type metaResult struct {
 			meta map[string]string
 			err  error
 		}
 		got := make(chan metaResult, 1)
 		go func() {
-			m, err := loadMeta()
+			m, err := loadMeta(metaCtx)
 			got <- metaResult{m, err}
 		}()
+		timer := time.AfterFunc(readerOpenWait, func() {
+			post(func() {
+				if finished || !valid() || d.indexOf(ch.id) < 0 {
+					return
+				}
+				opening = &reader{d: d}
+				a.enterReader(opening)
+			})
+		})
 		paths, err := load(ctx, ch.id)
-		// 页面列表到了只再等一小会儿：存在本机的话不用网络就能读，服务端连不上时不能卡到请求超时
+		timer.Stop()
 		var mr metaResult
-		select {
-		case mr = <-got:
-		case <-time.After(readerMetaWait):
-			mr.err = errors.New("等太久")
+		if err == nil {
+			// 即使页面列表到得很晚，也优先收下已返回的作品设置。
+			select {
+			case mr = <-got:
+			default:
+				select {
+				case mr = <-got:
+				case <-metaCtx.Done():
+					mr.err = metaCtx.Err()
+				}
+			}
 		}
 		meta, metaErr := mr.meta, mr.err
 		return func() {
-			// 等页面列表时用户已离开发起的页面（关了详情、换了栏）就不再切进阅读器
-			if request != a.readerRequest || a.readerOrigin() != origin {
+			finished = true
+			if !valid() {
 				return
 			}
 			if err != nil {
+				if opening != nil {
+					a.closeReader()
+				}
 				a.fail(readerLoadMessage(m, err))
 				return
 			}
 			// 取页期间详情可能从快照换成了最新的，章节下标会变：按 id 找回这一话
-			i := slices.IndexFunc(d.chapters, func(c chapter) bool { return c.id == ch.id })
+			i := d.indexOf(ch.id)
 			if i < 0 {
+				if opening != nil {
+					a.closeReader()
+				}
 				return
 			}
 			if w := &a.metaWrites; w.clears != clears {
@@ -245,24 +283,33 @@ func (a *app) openChapter(d *detail, i int, from string) {
 				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
 				d.readerMeta = meta
 			}
-			ch = d.chapters[i]
+			ch := d.chapters[i]
 			r := a.newReader(d)
 			r.pages = pagesOf(i, paths)
 			if ch.inProgress() && ch.lastPage < len(r.pages) {
 				r.index = ch.lastPage
 			}
-			// 从主界面进来才演展开；正换着深浅色时根元素上的相机让给它
-			if a.motion = nil; a.screen == screenMain && !a.reduceMotion && a.shift == nil {
-				a.motion = &readerMotion{}
+			if opening == nil {
+				a.enterReader(r)
+			} else {
+				a.reader = r
 			}
-			a.reader, a.screen = r, screenReader
-			a.syncAwake()
 			a.readerMoved()
 			if r.mode == "strip" {
 				r.list.ScrollTo(r.index, ui.Start)
 			}
 		}
 	})
+}
+
+func (a *app) enterReader(r *reader) {
+	// 从主界面进来才演展开；正换着深浅色时根元素上的相机让给它。
+	a.motion = nil
+	if a.screen == screenMain && !a.reduceMotion && a.shift == nil {
+		a.motion = &readerMotion{}
+	}
+	a.reader, a.screen = r, screenReader
+	a.syncAwake()
 }
 
 func chapterPages(ctx context.Context, s *api.Session, id int) ([]string, error) {
@@ -900,6 +947,21 @@ const (
 func (a *app) readerView(c *ui.Context) {
 	r, t := a.reader, c.Theme()
 	entering := a.motion.entering()
+	if len(r.pages) == 0 {
+		m := locales.In(c.Locale())
+		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
+		a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
+			ui.Column(c).Fill().Center().Children(func() { ui.Spinner(c).Label(m.CommonLoading()) })
+			if !entering {
+				a.dragStrip(c)
+				navGlass(ui.Row(c).Absolute().Top(edge).Left(edge).Height(barH).Padding(barPad - 1).Radius(capsR).Center()).Children(func() {
+					barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
+				})
+				a.windowButtons(c)
+			}
+		})
+		return
+	}
 	// 弹层开着时 Esc 留给弹层关自己；方向键也不翻页，免得调滑条时跟着翻。
 	// 已经按了返回、在给过渡拍最后一帧时也不再接
 	if r.pop == popNone && a.motion == nil || entering {

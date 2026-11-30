@@ -1,10 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 )
@@ -13,9 +13,6 @@ import (
 // features/reader/remote.ts 逐字一致，两边改的互相认得。其余阅读偏好仍是本机全局设置。
 
 const readerMetaPrefix = "sukimi.reader."
-
-// 打开阅读器时页面列表到了之后最多再等作品设置这么久，过了就按记着的打开
-var readerMetaWait = 2 * time.Second
 
 // 网页版的取值；别的客户端或旧版本写的认不出来的值一律不用
 var readerMetaValid = map[string][]string{
@@ -256,12 +253,12 @@ func (a *app) readerLayout(d *detail) layout {
 
 // metaLoader 在后台取这部作品的元数据；不记或没连服务端时返回 nil。取不到时不挡着打开，
 // 沿用这次会话里记着的值。
-func (a *app) metaLoader(d *detail) func() (map[string]string, error) {
+func (a *app) metaLoader(d *detail) func(context.Context) (map[string]string, error) {
 	if !a.cfg.rememberLayout() || a.session == nil {
-		return func() (map[string]string, error) { return nil, nil }
+		return func(context.Context) (map[string]string, error) { return nil, nil }
 	}
-	s, ctx, id := a.session, a.sessionCtx, d.m.id
-	return func() (map[string]string, error) {
+	s, id := a.session, d.m.id
+	return func(ctx context.Context) (map[string]string, error) {
 		res, err := api.ReaderMangaMeta(ctx, s, id)
 		if err != nil {
 			return nil, err
