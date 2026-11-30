@@ -18225,26 +18225,50 @@ func (msgs Messages) SettingsUpscaleEngineRealCUGANHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleEngineRealCUGANHint", nil)
 }
 
-// SettingsUpscaleEngineWaifu2x says "Waifu2x"
+// SettingsUpscaleEngineWaifu2x says "Waifu2x（经典）"
 // in the language the app shows.
 func SettingsUpscaleEngineWaifu2x() string { return In(i18n.Locale()).SettingsUpscaleEngineWaifu2x() }
 
-// SettingsUpscaleEngineWaifu2x says "Waifu2x"
+// SettingsUpscaleEngineWaifu2x says "Waifu2x（经典）"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleEngineWaifu2x() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleEngineWaifu2x", nil)
 }
 
-// SettingsUpscaleEngineWaifu2xHint says "适合黑白漫画网点与细小文字"
+// SettingsUpscaleEngineWaifu2xHint says "旧版轻量模型，老显卡也能流畅跑黑白漫画"
 // in the language the app shows.
 func SettingsUpscaleEngineWaifu2xHint() string {
 	return In(i18n.Locale()).SettingsUpscaleEngineWaifu2xHint()
 }
 
-// SettingsUpscaleEngineWaifu2xHint says "适合黑白漫画网点与细小文字"
+// SettingsUpscaleEngineWaifu2xHint says "旧版轻量模型，老显卡也能流畅跑黑白漫画"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleEngineWaifu2xHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleEngineWaifu2xHint", nil)
+}
+
+// SettingsUpscaleEngineWaifu2xV3 says "Waifu2x V3"
+// in the language the app shows.
+func SettingsUpscaleEngineWaifu2xV3() string {
+	return In(i18n.Locale()).SettingsUpscaleEngineWaifu2xV3()
+}
+
+// SettingsUpscaleEngineWaifu2xV3 says "Waifu2x V3"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineWaifu2xV3() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineWaifu2xV3", nil)
+}
+
+// SettingsUpscaleEngineWaifu2xV3Hint says "新一代 Swin-UNet V3，黑白网点与细字最清晰（DirectML）"
+// in the language the app shows.
+func SettingsUpscaleEngineWaifu2xV3Hint() string {
+	return In(i18n.Locale()).SettingsUpscaleEngineWaifu2xV3Hint()
+}
+
+// SettingsUpscaleEngineWaifu2xV3Hint says "新一代 Swin-UNet V3，黑白网点与细字最清晰（DirectML）"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleEngineWaifu2xV3Hint() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleEngineWaifu2xV3Hint", nil)
 }
 
 // SettingsUpscaleExplanation says "…"
@@ -18393,6 +18417,18 @@ func (msgs Messages) SettingsUpscaleModelWaifu2xCunet() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleModelWaifu2xCunet", nil)
 }
 
+// SettingsUpscaleModelWaifu2xV3Art says "Waifu2x V3 Art 2x"
+// in the language the app shows.
+func SettingsUpscaleModelWaifu2xV3Art() string {
+	return In(i18n.Locale()).SettingsUpscaleModelWaifu2xV3Art()
+}
+
+// SettingsUpscaleModelWaifu2xV3Art says "Waifu2x V3 Art 2x"
+// in the language of msgs.
+func (msgs Messages) SettingsUpscaleModelWaifu2xV3Art() string {
+	return Catalog.Format(msgs.locale, "settingsUpscaleModelWaifu2xV3Art", nil)
+}
+
 // SettingsUpscaleNoDirectory says "找不到本机缓存位置，超分插件不可用"
 // in the language the app shows.
 func SettingsUpscaleNoDirectory() string { return In(i18n.Locale()).SettingsUpscaleNoDirectory() }
@@ -18413,13 +18449,13 @@ func (msgs Messages) SettingsUpscaleResetModels() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleResetModels", nil)
 }
 
-// SettingsUpscaleResetModelsHint says "黑白恢复 Waifu2x cUNet，彩色恢复 Real-CUGAN SE"
+// SettingsUpscaleResetModelsHint says "黑白优先 Waifu2x V3 / cUNet，彩色恢复 Real-CUGAN SE"
 // in the language the app shows.
 func SettingsUpscaleResetModelsHint() string {
 	return In(i18n.Locale()).SettingsUpscaleResetModelsHint()
 }
 
-// SettingsUpscaleResetModelsHint says "黑白恢复 Waifu2x cUNet，彩色恢复 Real-CUGAN SE"
+// SettingsUpscaleResetModelsHint says "黑白优先 Waifu2x V3 / cUNet，彩色恢复 Real-CUGAN SE"
 // in the language of msgs.
 func (msgs Messages) SettingsUpscaleResetModelsHint() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleResetModelsHint", nil)

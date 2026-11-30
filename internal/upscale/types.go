@@ -6,6 +6,7 @@ package upscale
 type EngineID string
 
 const (
+	EngineWaifu2xV3 EngineID = "waifu2x-v3"
 	EngineWaifu2x   EngineID = "waifu2x"
 	EngineRealCUGAN EngineID = "realcugan"
 )
@@ -14,6 +15,7 @@ const (
 type ModelID string
 
 const (
+	ModelWaifu2xV3Art          ModelID = "waifu2x-v3-art"
 	ModelWaifu2xCunet          ModelID = "waifu2x-cunet"
 	ModelRealCUGANConservative ModelID = "realcugan-se-conservative"
 	ModelRealCUGANDenoise2x    ModelID = "realcugan-se-denoise2x"
@@ -32,14 +34,15 @@ const (
 
 // EngineSpec 描述官方便携引擎压缩包的来源、校验信息与必需结构。
 type EngineSpec struct {
-	ID           EngineID
-	Name         string
-	Version      string
-	URL          string
-	SHA256       string
-	ArchiveBytes int64
-	Executable   string
-	RequiredDirs []string
+	ID            EngineID
+	Name          string
+	Version       string
+	URL           string
+	SHA256        string
+	ArchiveBytes  int64
+	Executable    string
+	RequiredFiles []string
+	RequiredDirs  []string
 }
 
 // ModelSpec 描述单个超分模型与所属引擎及命令行参数。
@@ -54,6 +57,21 @@ type ModelSpec struct {
 }
 
 var defaultEngines = []EngineSpec{
+	{
+		ID:           EngineWaifu2xV3,
+		Name:         "waifu2x-v3-directml",
+		Version:      "20260816-ort1.24.4",
+		URL:          "https://github.com/MERURUXD/sukimi-desktop/releases/download/upscale-models-v1/waifu2x-v3-directml-windows-x64.zip",
+		SHA256:       "74b34fe61f4b2680505c4ed83440a1bfe436e6e4af15ecf69d79ed0d6f67515e",
+		ArchiveBytes: 22_632_513,
+		RequiredFiles: []string{
+			"onnxruntime.dll",
+			"DirectML.dll",
+			"onnxruntime_providers_shared.dll",
+			"models/noise1_scale2x.onnx",
+		},
+		RequiredDirs: []string{"models"},
+	},
 	{
 		ID:           EngineWaifu2x,
 		Name:         "waifu2x-ncnn-vulkan",
@@ -77,6 +95,13 @@ var defaultEngines = []EngineSpec{
 }
 
 var defaultModels = []ModelSpec{
+	{
+		ID:       ModelWaifu2xV3Art,
+		Engine:   EngineWaifu2xV3,
+		Scale:    2,
+		Noise:    1,
+		ModelDir: "models",
+	},
 	{
 		ID:       ModelWaifu2xCunet,
 		Engine:   EngineWaifu2x,
@@ -140,4 +165,14 @@ func LookupModel(id ModelID) (ModelSpec, bool) {
 		}
 	}
 	return ModelSpec{}, false
+}
+
+// HasInstalled 判断是否至少有一个受支持的 AI 超分引擎已就绪。
+func HasInstalled(installed map[EngineID]bool) bool {
+	for _, ok := range installed {
+		if ok {
+			return true
+		}
+	}
+	return false
 }

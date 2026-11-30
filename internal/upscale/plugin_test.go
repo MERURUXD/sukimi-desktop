@@ -178,3 +178,66 @@ func TestManagerSweepStale(t *testing.T) {
 		t.Fatal("新建暂存目录不应被误删")
 	}
 }
+
+func TestManagerRequiredFilesForDLLPlugin(t *testing.T) {
+	goodZip, goodSum := buildTestZip(t, map[string]string{
+		"onnxruntime.dll":                  "ort",
+		"DirectML.dll":                     "dml",
+		"onnxruntime_providers_shared.dll": "shared",
+		"models/noise1_scale2x.onnx":       "onnx",
+	})
+	badZip, badSum := buildTestZip(t, map[string]string{
+		"onnxruntime.dll":            "ort",
+		"models/noise1_scale2x.onnx": "onnx",
+	})
+
+	payload := badZip
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(payload)
+	}))
+	defer srv.Close()
+
+	root := t.TempDir()
+	mgr := NewManagerWith(root, srv.Client(), []EngineSpec{
+		{
+			ID:           EngineWaifu2xV3,
+			Name:         "waifu2x-v3-directml",
+			Version:      "v1",
+			URL:          srv.URL,
+			SHA256:       badSum,
+			ArchiveBytes: int64(len(badZip)),
+			RequiredFiles: []string{
+				"onnxruntime.dll",
+				"DirectML.dll",
+				"onnxruntime_providers_shared.dll",
+				"models/noise1_scale2x.onnx",
+			},
+			RequiredDirs: []string{"models"},
+		},
+	})
+
+	if err := mgr.Install(context.Background(), EngineWaifu2xV3, nil); err == nil {
+		t.Fatal("缺少 DirectML.dll 时应拒绝安装")
+	}
+
+	payload = goodZip
+	spec := mgr.catalog[EngineWaifu2xV3]
+	spec.SHA256 = goodSum
+	spec.ArchiveBytes = int64(len(goodZip))
+	mgr.catalog[EngineWaifu2xV3] = spec
+
+	if err := mgr.Install(context.Background(), EngineWaifu2xV3, nil); err != nil {
+		t.Fatalf("完整 DLL 插件安装失败：%v", err)
+	}
+	inst, ok := mgr.Installed(EngineWaifu2xV3)
+	if !ok || inst.ExePath != "" || inst.SizeBytes == 0 {
+		t.Fatalf("DLL 插件就绪信息异常：ok=%v inst=%+v", ok, inst)
+	}
+	// 删除模型文件后 Installed 应立刻感知失效。
+	if err := os.Remove(filepath.Join(inst.Dir, "models", "noise1_scale2x.onnx")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := mgr.Installed(EngineWaifu2xV3); ok {
+		t.Fatal("缺少必需模型文件后不应仍报告已安装")
+	}
+}

@@ -100,7 +100,7 @@ func readerEnhanceOptionsFor(m locales.Messages, installed map[upscale.EngineID]
 		readerEnhanceOption(m, enhanceOff),
 		readerEnhanceOption(m, enhanceLanczos),
 	}
-	hasAI := installed[upscale.EngineWaifu2x] || installed[upscale.EngineRealCUGAN]
+	hasAI := upscale.HasInstalled(installed)
 	if hasAI {
 		opts = append(opts,
 			readerEnhanceOption(m, enhanceAuto),
