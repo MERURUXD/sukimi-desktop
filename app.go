@@ -59,6 +59,7 @@ type app struct {
 	authProblem        catalogError
 
 	section        string
+	mainNav        ui.Handle // 主侧栏，侧栏图标按它有没有焦点取色
 	landing        string
 	mangas         []*manga
 	categories     []category
