@@ -937,3 +937,68 @@ func TestPopMorphNestedSubmenuMidFlightParentClose(t *testing.T) {
 		t.Fatalf("关闭结束后状态未收净：closed=%v menu=%#v", r.setMotion.closed(), h.a.menus["reader-enhance"])
 	}
 }
+
+// 收起末尾按钮替身离按钮不到半像素时，文字要和按钮本身落在同一行，交还按钮时不再下跳一像素。
+func TestPopMorphGlyphHandsBackOnButtonPixels(t *testing.T) {
+	heavyTest(t)
+	h := shelfHarness(t)
+	h.motionOn()
+	h.tt.Move(600, 40)
+	h.tt.Advance(time.Second)
+	btn, ok := h.tt.Find(zh.LibrarySort())
+	if !ok {
+		t.Fatal("找不到排序按钮")
+	}
+	// 按钮文字区（去掉右侧箭头）里与底色差得多的像素按行加权求重心
+	textY := func(img *image.RGBA) float64 {
+		x0, y0, x1, y1 := int(btn.X)+4, int(btn.Y), int(btn.X+btn.W)-24, int(btn.Y+btn.H)
+		bg := img.RGBAAt(x0+1, y0+2)
+		d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
+		var sum, w float64
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				p := img.RGBAAt(x, y)
+				if v := d(p.R, bg.R) + d(p.G, bg.G) + d(p.B, bg.B); v > 60 {
+					sum += float64(v * y)
+					w += float64(v)
+				}
+			}
+		}
+		if w == 0 {
+			return -1
+		}
+		return sum / w
+	}
+	rest := textY(h.tt.Image())
+
+	h.click(zh.LibrarySort())
+	h.tt.Advance(time.Second)
+	h.tt.Key(0, ui.KeyEscape)
+	h.tt.Frame()
+	near := 0
+	for range 90 {
+		h.tt.Advance(16 * time.Millisecond)
+		m := h.a.menus["sort"]
+		if m == nil || m.motion.closed() {
+			break
+		}
+		f := m.motion.lastFrame
+		ac := ui.Point{X: f.AnchorRect.X + f.AnchorRect.W/2, Y: f.AnchorRect.Y + f.AnchorRect.H/2}
+		if f.GlyphScaleY < 0.999 || f.GlyphOpacity < 0.9 ||
+			math.Abs(float64(f.GlyphCenter.X-ac.X)) >= 0.5 || math.Abs(float64(f.GlyphCenter.Y-ac.Y)) >= 0.5 {
+			continue
+		}
+		near++
+		if got := textY(h.tt.Image()); math.Abs(got-rest) > 0.25 {
+			t.Errorf("替身离按钮中心 (%.2f, %.2f) 时文字重心在 %.2f 行，按钮本身在 %.2f 行",
+				f.GlyphCenter.X-ac.X, f.GlyphCenter.Y-ac.Y, got, rest)
+		}
+	}
+	if near == 0 {
+		t.Fatal("收起末尾没有替身贴近按钮的帧，测试没测到交还前的状态")
+	}
+	h.tt.Advance(time.Second)
+	if got := textY(h.tt.Image()); math.Abs(got-rest) > 0.25 {
+		t.Errorf("收起后按钮文字重心 %.2f，打开前 %.2f", got, rest)
+	}
+}

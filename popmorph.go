@@ -425,7 +425,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 
 		if !frame.ReduceMotion && !frame.Settled && src.glyph != nil {
 			if (!frame.ExternalTrigger || src.glass) && frame.GlyphOpacity > 0.005 && frame.GlyphScaleX > 0.001 && frame.GlyphScaleY > 0.001 {
-				icon := layer(centered(frame.GlyphCenter, a.W, a.H)).Center().
+				icon := layer(glyphRect(frame.GlyphCenter, ui.Rect{X: a.X - box.X, Y: a.Y - box.Y, W: a.W, H: a.H})).Center().
 					TransformOrigin(0.5, 0.5).Scale(frame.GlyphScaleX, frame.GlyphScaleY).Opacity(frame.GlyphOpacity)
 				if frame.GlyphBlur > 0.05 {
 					icon.Blur(frame.GlyphBlur)
@@ -525,4 +525,13 @@ func clamp01(v float32) float32 { return min(max(v, 0), 1) }
 
 func centered(p ui.Point, w, h float32) ui.Rect {
 	return ui.Rect{X: p.X - w/2, Y: p.Y - h/2, W: w, H: h}
+}
+
+// glyphRect 把按钮替身放到中心 p 处，但相对按钮的位移取整像素。
+// 替身复刻按钮内容，文字按整像素落位；收起末尾水滴中心离按钮只差零点几像素时，
+// 不取整的替身会落到相邻一行，交还按钮那一帧文字就会跳一像素。
+func glyphRect(p ui.Point, anchor ui.Rect) ui.Rect {
+	dx := float32(math.Round(float64(p.X - (anchor.X + anchor.W/2))))
+	dy := float32(math.Round(float64(p.Y - (anchor.Y + anchor.H/2))))
+	return ui.Rect{X: anchor.X + dx, Y: anchor.Y + dy, W: anchor.W, H: anchor.H}
 }
