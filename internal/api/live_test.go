@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/coder/websocket"
 )
 
@@ -23,7 +24,7 @@ func (f *fakeTokens) AccessToken(context.Context) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.tokens) == 0 {
-		return "", ErrNoToken
+		return "", backend.ErrNoToken
 	}
 	return f.tokens[0], nil
 }
@@ -207,7 +208,7 @@ func TestLiveHeartbeat(t *testing.T) {
 
 func TestLiveSignedOutStops(t *testing.T) {
 	err := fastLive("http://127.0.0.1:1", &fakeTokens{}).Subscribe(context.Background(), "subscription { x }", nil, func(json.RawMessage) {})
-	if !errors.Is(err, ErrNoToken) {
+	if !errors.Is(err, backend.ErrNoToken) {
 		t.Errorf("没有令牌时返回 %v，应停止并要求登录", err)
 	}
 }

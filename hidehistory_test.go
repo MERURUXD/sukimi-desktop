@@ -64,7 +64,7 @@ func TestBookmarkWriteKeepsHistoryTime(t *testing.T) {
 	h := historyHarness(t, nil)
 	at := h.a.history.rows[0].at
 	id := h.a.history.rows[0].id
-	if _, err := api.SetBookmarks(h.a.sessionCtx, h.a.session, []int{id}, true); err != nil {
+	if _, err := api.SetBookmarks(h.a.sessionCtx, h.a.gql(), []int{id}, true); err != nil {
 		t.Fatal(err)
 	}
 	h.a.loadHistory(h.a.history, 0)

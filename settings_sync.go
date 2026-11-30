@@ -34,8 +34,8 @@ type syncView struct {
 }
 
 func (a *app) openSyncView() *syncView {
-	if a.syncView == nil && a.session != nil {
-		ctrl := newSyncSettingsController(a.session)
+	if a.syncView == nil && a.conn != nil {
+		ctrl := newSyncSettingsController(a.gql())
 		if a.syncBackend != nil {
 			ctrl = newSyncSettingsControllerWithBackend(a.syncBackend)
 		}

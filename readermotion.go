@@ -275,7 +275,7 @@ func (a *app) closeReader() {
 		return // 避免退场等待截图期间连按重入
 	}
 	// 展开途中或断网书架均不演退场（展开中截图是半张混合画面，断网无主界面可垫）
-	if a.reduceMotion || m != nil || a.session == nil || len(a.reader.pages) == 0 {
+	if a.reduceMotion || m != nil || a.conn == nil || len(a.reader.pages) == 0 {
 		a.motion = nil
 		a.leaveReader()
 		return

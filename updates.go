@@ -61,7 +61,7 @@ type updateDay struct {
 }
 
 func (a *app) subscribe() {
-	live := a.session.Live()
+	live := a.gql().Live()
 	gen, ctx := a.gen, a.sessionCtx
 	live.OnState = func(up bool) {
 		a.post(func() {
@@ -114,7 +114,7 @@ func (a *app) roundEnded() {
 
 // 即使推送已连接也定时轮询：断线重连期间可能漏掉结束推送，避免一直卡在「检查中」。
 func (a *app) pollUpdates() {
-	gen, s, ctx := a.gen, a.session, a.sessionCtx
+	gen, s, ctx := a.gen, a.gql(), a.sessionCtx
 	time.AfterFunc(pollEvery, func() {
 		a.post(func() {
 			if gen != a.gen || a.job == nil || !a.job.running {
@@ -167,7 +167,7 @@ func (a *app) openUpdates() *updates {
 	a.loadUpdates(u, 0, updatesPage)
 	a.showUpdatesSnap(u)
 	a.loadLastCheck(u)
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.UpdateStatus(ctx, s)
 		return func() {
@@ -187,7 +187,7 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 	}
 	gen := u.gen
 	u.loading = true
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.UpdatesFeed(ctx, s, first, offset)
 		return func() {
@@ -247,7 +247,7 @@ func (a *app) updatesDownloadsChanged() {
 }
 
 func (a *app) loadLastCheck(u *updates) {
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.LastUpdate(ctx, s)
 		return func() {
@@ -259,7 +259,7 @@ func (a *app) loadLastCheck(u *updates) {
 }
 
 func (a *app) checkUpdates() {
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.UpdateLibrary(ctx, s)
 		return func() {
@@ -300,7 +300,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 	downloadRevision := a.downloadSnapshot()
 	a.readerRequest++
 	request := a.readerRequest
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	snaps, server, cached := a.snaps, a.server, a.inLibrary(m)
 	a.later(func() func() {
 		// 存过这部的详情、里面也有这一话（没有就是之后才更新的），就按它直接开，不等服务端：

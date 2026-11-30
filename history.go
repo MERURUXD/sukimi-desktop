@@ -100,7 +100,7 @@ func (a *app) loadHistory(h *history, offset int) {
 	}
 	gen := h.gen
 	h.loading = true
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	known := h.user
 	a.later(func() func() {
 		user := known

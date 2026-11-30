@@ -90,14 +90,14 @@ func (e trackerListError) text(m locales.Messages) string {
 }
 
 func (a *app) loadTrackers() {
-	if a.session == nil {
+	if a.conn == nil {
 		return
 	}
 	t := a.trackingData()
 	t.version++
 	v := t.version
 	t.loading, t.problem = true, nil
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.Trackers(ctx, trackingClient{s})
 		if err == nil && r.Trackers.Nodes == nil {
@@ -122,7 +122,7 @@ func (a *app) loadTrackers() {
 }
 
 func (a *app) loadMangaTracks(id int) {
-	if a.session == nil || id <= 0 {
+	if a.conn == nil || id <= 0 {
 		return
 	}
 	m := a.mangaTracking(id)
@@ -132,7 +132,7 @@ func (a *app) loadMangaTracks(id int) {
 	m.version++
 	v := m.version
 	m.loading, m.message = true, ""
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.MangaTracks(ctx, trackingClient{s}, id)
 		if err == nil && (r.Manga.Id != id || r.Manga.TrackRecords.Nodes == nil) {
@@ -157,7 +157,7 @@ func (a *app) loadMangaTracks(id int) {
 }
 
 func (a *app) searchTracker(mangaID, trackerID int, query string) {
-	if a.session == nil || mangaID <= 0 {
+	if a.conn == nil || mangaID <= 0 {
 		return
 	}
 	m := a.mangaTracking(mangaID)
@@ -179,7 +179,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 		return
 	}
 	search.loading = true
-	q, s, ctx := search.query, a.session, a.sessionCtx
+	q, s, ctx := search.query, a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.SearchTracker(ctx, trackingClient{s}, trackerID, q)
 		if err == nil && r.SearchTracker.TrackSearches == nil {

@@ -94,10 +94,10 @@ func (a *app) shelveMenuItem(id int) []menuItem {
 
 func (a *app) setShelved(ids []int, on bool) {
 	ids = a.shelveTargets(ids)
-	if len(ids) == 0 || a.session == nil || !a.startLibraryWrite() {
+	if len(ids) == 0 || a.conn == nil || !a.startLibraryWrite() {
 		return
 	}
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		err := shelve(ctx, s, ids, on)
 		return func() {

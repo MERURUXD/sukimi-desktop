@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -390,7 +391,7 @@ func (a *app) serverSettings(c *ui.Context) {
 			hint.TextColor(errText(t))
 		}
 	}, nil)
-	login := a.info.Auth == api.AuthLogin
+	login := a.info.Auth == backend.AuthLogin
 	auth := m.SettingsServerNoAuth()
 	if login {
 		auth = m.SettingsServerLogin()

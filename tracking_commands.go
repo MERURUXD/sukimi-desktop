@@ -44,7 +44,7 @@ type trackCommandResult struct {
 }
 
 func (a *app) enqueueTrack(id int, command trackCommand) {
-	if id <= 0 || a.session == nil || a.migrationOwns(id) {
+	if id <= 0 || a.conn == nil || a.migrationOwns(id) {
 		return
 	}
 	m := a.mangaTracking(id)
@@ -68,7 +68,7 @@ func (a *app) nextTrackCommand(id int) {
 	}
 	m.running, m.result = true, trackingResult{}
 	m.version++
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	records, loaded := slices.Clone(m.records), m.loaded
 	t := a.trackingData()
 	trackers, trackersLoaded, trackerVersion := slices.Clone(t.trackers), t.loaded, t.version

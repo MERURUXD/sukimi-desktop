@@ -119,7 +119,7 @@ func (a *app) openSourcePreferences(sourceID string) *sourcePreferences {
 }
 
 func (a *app) loadSourcePreferences() {
-	p, s, ctx := a.sourcePrefs, a.session, a.sessionCtx
+	p, s, ctx := a.sourcePrefs, a.gql(), a.sessionCtx
 	if p == nil || s == nil || p.writing || p.state.loading {
 		return
 	}
@@ -207,7 +207,7 @@ func (a *app) saveSourcePreference(position int, value sourcePreferenceValue) er
 }
 
 func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenceValue) error {
-	p, s, ctx := a.sourcePrefs, a.session, a.sessionCtx
+	p, s, ctx := a.sourcePrefs, a.gql(), a.sessionCtx
 	if s == nil {
 		return newBrowseError(browseErrNotConnected)
 	}

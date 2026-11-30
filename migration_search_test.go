@@ -14,6 +14,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type migrationSearchRequest struct {
@@ -42,10 +43,10 @@ func migrationSearchHarness(t *testing.T, wrap func(http.ResponseWriter, *http.R
 	}))
 	t.Cleanup(srv.Close)
 	post := make(chan func(), 32)
-	store := &api.MemoryTokens{}
+	store := &backend.MemoryTokens{}
 	a := newApp(loadConfig(t.TempDir()), store, func(f func()) { post <- f })
 	t.Cleanup(func() { a.stop() })
-	a.session = api.NewSession(srv.URL, api.AuthNone, store, nil)
+	a.conn = api.NewSession(srv.URL, backend.AuthNone, store, nil)
 	return a, post
 }
 

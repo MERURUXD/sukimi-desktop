@@ -25,8 +25,8 @@ type libSrcSettings struct {
 }
 
 func (a *app) openLibSrc() *libSrcSettings {
-	if a.libSrc == nil && a.session != nil {
-		a.libSrc = &libSrcSettings{ctrl: NewLibrarySourceSettingsController(a.session)}
+	if a.libSrc == nil && a.conn != nil {
+		a.libSrc = &libSrcSettings{ctrl: NewLibrarySourceSettingsController(a.gql())}
 		a.loadLibSrc()
 	}
 	return a.libSrc

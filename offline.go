@@ -124,7 +124,7 @@ func offlineManga(d *detail) offline.Manga {
 
 func (a *app) saveOffline(d *detail, idx []int) {
 	o := a.off
-	if o == nil || a.session == nil {
+	if o == nil || a.conn == nil {
 		a.fail(a.messages().OfflineNoStorage())
 		return
 	}
@@ -148,11 +148,11 @@ func (a *app) saveOffline(d *detail, idx []int) {
 // 串行保存：取页面列表可能触发服务端向图源抓取，一次只存一话。
 func (a *app) pumpOffline() {
 	o := a.off
-	if o == nil || o.running || len(o.jobs) == 0 || a.session == nil {
+	if o == nil || o.running || len(o.jobs) == 0 || a.conn == nil {
 		return
 	}
 	o.running, o.done, o.total = true, 0, 0
-	job, st, s, ctx, gen, limit, disk := o.jobs[0], o.store, a.session, a.sessionCtx, a.gen, a.cfg.offlineLimit(), a.coverCache()
+	job, st, s, ctx, gen, limit, disk := o.jobs[0], o.store, a.gql(), a.sessionCtx, a.gen, a.cfg.offlineLimit(), a.coverCache()
 	step := func(done, total int) {
 		a.post(func() {
 			if gen == a.gen && a.off == o {
@@ -281,7 +281,7 @@ type pageList struct {
 }
 
 func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, error) {
-	s, st := a.session, a.offStore()
+	s, st := a.gql(), a.offStore()
 	return func(ctx context.Context, chapter int) (pageList, error) {
 		if st != nil {
 			if n := st.Pages(chapter); n > 0 {
@@ -298,7 +298,7 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 
 // pageFetcher 取页面原始图片；解码和处理在 processPage。
 func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]byte, error) {
-	s, st := a.session, a.offStore()
+	s, st := a.gql(), a.offStore()
 	return func(ctx context.Context, p page, chapter int) ([]byte, error) {
 		if !p.local {
 			return s.Fetch(ctx, p.path)
@@ -350,7 +350,7 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 }
 
 func (a *app) syncOffline() {
-	st, s, ctx := a.offStore(), a.session, a.sessionCtx
+	st, s, ctx := a.offStore(), a.gql(), a.sessionCtx
 	if st == nil || s == nil {
 		return
 	}
@@ -424,7 +424,7 @@ func (a *app) syncOffline() {
 }
 
 func (a *app) home() screen {
-	if a.session == nil {
+	if a.conn == nil {
 		return screenOffline
 	}
 	return screenMain
@@ -441,7 +441,7 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 		}
 		o.shelf = append(o.shelf, w)
 	}
-	a.session, a.off = nil, o
+	a.conn, a.off = nil, o
 	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
 	px := a.thumbPx()

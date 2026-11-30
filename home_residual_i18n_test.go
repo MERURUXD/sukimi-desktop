@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -41,7 +41,7 @@ func TestHomeResidualErrorsFollowLocale(t *testing.T) {
 		tt.SetLocale(test.locale)
 		assertHomeResidualLabels(t, tt, test.incomplete[:]...)
 
-		p.week.err, p.stats.err = api.ErrNoToken, api.ErrNoToken
+		p.week.err, p.stats.err = backend.ErrNoToken, backend.ErrNoToken
 		assertHomeResidualLabels(t, tt, test.noToken[:]...)
 	}
 

@@ -156,7 +156,7 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
-	if d.user == nil && a.session != nil {
+	if d.user == nil && a.conn != nil {
 		a.loadBookmarkUser(d)
 	}
 	l := a.readerLayout(d)
@@ -479,7 +479,7 @@ func (a *app) readerMoved() {
 	// 断网时下一话没存就不预取：每翻一页报一次「没存到本机」太吵，翻到头再说。
 	// 长条接上就会读进去，关了「读完自动进下一话」就不接
 	if last := r.pages[len(r.pages)-1].ch; hi >= len(r.pages)-1 && last+1 < len(r.d.chapters) &&
-		(r.mode != "strip" || a.cfg.autoNext()) && (a.session != nil || a.offlineHas(r.d.chapters[last+1].id)) {
+		(r.mode != "strip" || a.cfg.autoNext()) && (a.conn != nil || a.offlineHas(r.d.chapters[last+1].id)) {
 		a.fetchChapter(r, last+1, joinAppend)
 	}
 	r.seek = float64(r.pages[r.index].num + 1)
@@ -1307,7 +1307,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 		ui.Spacer(c)
 		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
 		navGlass(tools).Children(func() {
-			if a.session != nil {
+			if a.conn != nil {
 				a.pageBookmarkButton(c, r, p)
 			}
 			paged := r.mode != "strip"
@@ -1375,7 +1375,7 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 			case ch.read:
 				status = m.ReaderStatusRead()
 			}
-			if a.session == nil && !a.offlineHas(ch.id) {
+			if a.conn == nil && !a.offlineHas(ch.id) {
 				status, showStatus = m.ReaderStatusLocalMissing(), true
 			}
 			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).

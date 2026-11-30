@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -158,7 +159,7 @@ func newBackupTestClient(t *testing.T, handler func(string, map[string]any, *bac
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
 	fake.base = server.URL
-	session := NewSession(server.URL, AuthNone, &MemoryTokens{}, nil)
+	session := NewSession(server.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 	return NewBackupClient(session), fake, server, session
 }
 
@@ -317,7 +318,7 @@ func TestCreateBackupUsesSameOriginAndAuthForDownload(t *testing.T) {
 		}
 		_, _ = w.Write([]byte("backup-data"))
 	})
-	session.auth = AuthLogin
+	session.auth = backend.AuthLogin
 	session.access = "test-token"
 	session.expires = time.Now().Add(time.Hour)
 	artifact, err := client.CreateBackup(context.Background(), nil)
@@ -361,7 +362,7 @@ func TestDownloadBackupAllowsSameOriginRedirectWithAuth(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	session.auth = AuthLogin
+	session.auth = backend.AuthLogin
 	session.access = "test-token"
 	session.expires = time.Now().Add(time.Hour)
 	artifact, err := client.CreateBackup(context.Background(), nil)
@@ -397,7 +398,7 @@ func TestDownloadBackupRefreshesRejectedAccessToken(t *testing.T) {
 			http.Error(w, "missing auth", http.StatusUnauthorized)
 		}
 	})
-	session.auth = AuthLogin
+	session.auth = backend.AuthLogin
 	session.access = "old-token"
 	session.expires = time.Now().Add(time.Hour)
 	if err := session.store.Save("refresh-token"); err != nil {
@@ -437,7 +438,7 @@ func TestBackupSettingsPermissionAfterLoginRefresh(t *testing.T) {
 			return nil, []string{"unknown operation"}, 0
 		}
 	}, nil)
-	session.auth = AuthLogin
+	session.auth = backend.AuthLogin
 	session.access = "old-token"
 	session.expires = time.Now().Add(time.Hour)
 	if err := session.store.Save("refresh-token"); err != nil {
@@ -642,7 +643,7 @@ func TestRestoreRejectsDifferentSessionAndChangedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherSession := NewSession(server.URL, AuthNone, &MemoryTokens{}, nil)
+	otherSession := NewSession(server.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 	otherClient := NewBackupClient(otherSession)
 	if _, err := otherClient.RestoreBackup(context.Background(), validated, bytes.NewReader([]byte("backup-data")), validated.Confirm(RestoreOptions{})); !errors.Is(err, ErrBackupSessionChanged) {
 		t.Fatalf("不同 Session 即使同源同 epoch 也应拒绝：%v", err)
@@ -879,7 +880,7 @@ func TestRestoreUploadDoesNotReplayAfterUnauthorized(t *testing.T) {
 			return nil, []string{"unknown operation"}, 0
 		}
 	}, nil)
-	session.auth = AuthLogin
+	session.auth = backend.AuthLogin
 	session.access = "test-token"
 	session.expires = time.Now().Add(time.Hour)
 	validated, err := client.ValidateBackup(context.Background(), bytes.NewReader([]byte("backup-data")), "demo.tachibk")

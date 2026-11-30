@@ -31,7 +31,7 @@ type downloadSettingsChange struct {
 var errDownloadSettingsBusy = newSettingError(settingsErrDownloadBusy, "下载设置正在读取或保存")
 
 func (a *app) loadDownloadSettings() *downloadSettingsState {
-	if a.session == nil {
+	if a.conn == nil {
 		return nil
 	}
 	if s := a.downloadSettings; s != nil && (s.loading || s.saving) {
@@ -39,7 +39,7 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 	}
 	s := &downloadSettingsState{loading: true}
 	a.downloadSettings = s
-	ctx, client := a.sessionCtx, a.session
+	ctx, client := a.sessionCtx, a.gql()
 	a.later(func() func() {
 		access, accountErr := api.ReadDownloadSettingsAccess(ctx, client)
 		var global *api.GlobalDownloadSettings
@@ -74,7 +74,7 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 
 func (a *app) saveGlobalDownloadSettings(p api.GlobalDownloadSettingsPatch) error {
 	s := a.downloadSettings
-	if a.session == nil || s == nil || s.global == nil || !s.access.CanManageGlobal {
+	if a.conn == nil || s == nil || s.global == nil || !s.access.CanManageGlobal {
 		return newSettingError(settingsErrDownloadGlobalMissing, "全局下载设置未载入或没有修改权限")
 	}
 	if s.loading || s.saving {
@@ -101,7 +101,7 @@ func (a *app) saveGlobalDownloadSettings(p api.GlobalDownloadSettingsPatch) erro
 
 func (a *app) savePersonalDownloadSettings(p api.PersonalDownloadSettingsPatch) error {
 	s := a.downloadSettings
-	if a.session == nil || s == nil || s.personal == nil {
+	if a.conn == nil || s == nil || s.personal == nil {
 		return newSettingError(settingsErrDownloadPersonalMissing, "个人下载设置未载入")
 	}
 	if s.loading || s.saving {
@@ -126,7 +126,7 @@ func (a *app) savePersonalDownloadSettings(p api.PersonalDownloadSettingsPatch) 
 
 func (a *app) retryDownloadSettingsSave() error {
 	s := a.downloadSettings
-	if a.session == nil || s == nil || s.failed == nil {
+	if a.conn == nil || s == nil || s.failed == nil {
 		return newSettingError(settingsErrDownloadNoRetry, "没有待重试的下载设置")
 	}
 	if s.loading || s.saving {
@@ -138,7 +138,7 @@ func (a *app) retryDownloadSettingsSave() error {
 
 func (a *app) startDownloadSettingsSave(s *downloadSettingsState, c downloadSettingsChange) {
 	s.saving, s.saveErr, s.failed = true, nil, nil
-	client, ctx, access := a.session, a.sessionCtx, s.access
+	client, ctx, access := a.gql(), a.sessionCtx, s.access
 	a.later(func() func() {
 		global, personal, err := c.save(ctx, client, access)
 		return func() {

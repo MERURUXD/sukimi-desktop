@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -138,8 +139,8 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 		want string
 	}{
 		{fmt.Errorf("wrapper: %w", api.ErrSyncSettingsUnconfirmed), "The server did not confirm that the sync settings were saved."},
-		{api.ErrNoToken, "No saved sign-in token. Sign in again."},
-		{&api.FileStatusError{Path: "/api/page/1", Status: "503 Service Unavailable"}, "Could not fetch /api/page/1: 503 Service Unavailable"},
+		{backend.ErrNoToken, "No saved sign-in token. Sign in again."},
+		{&backend.FileStatusError{Path: "/api/page/1", Status: "503 Service Unavailable"}, "Could not fetch /api/page/1: 503 Service Unavailable"},
 		{&bangumi.HTTPError{StatusCode: http.StatusTooManyRequests}, "Bangumi HTTP status 429"},
 		{errors.Join(bangumi.ErrMissing, errors.New("synthetic backend detail")), "This Bangumi entry is currently unavailable to the public.\nsynthetic backend detail"},
 	}
@@ -162,9 +163,9 @@ func TestNoRefreshTokenAsksSignIn(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	t.Cleanup(srv.Close)
-	s := api.NewSession(srv.URL, api.AuthLogin, &api.MemoryTokens{}, nil)
+	s := api.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
 	err := s.Restore(t.Context())
-	if !errors.Is(err, api.ErrNoToken) {
+	if !errors.Is(err, backend.ErrNoToken) {
 		t.Fatalf("没有续期令牌时应返回 ErrNoToken，实际 %v", err)
 	}
 	if got, want := errorDetail(zh, err), zh.ErrorNoToken(); got != want {
@@ -177,7 +178,7 @@ func TestNoRefreshTokenAsksSignIn(t *testing.T) {
 
 // 续期遇到 502：保留续期令牌，文案说状态码而不是要重新登录。
 func TestRefreshServerErrorKeepsTokenAndStatus(t *testing.T) {
-	store := &api.MemoryTokens{}
+	store := &backend.MemoryTokens{}
 	if err := store.Save("fictional-refresh"); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +186,7 @@ func TestRefreshServerErrorKeepsTokenAndStatus(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	t.Cleanup(srv.Close)
-	s := api.NewSession(srv.URL, api.AuthLogin, store, nil)
+	s := api.NewSession(srv.URL, backend.AuthLogin, store, nil)
 	err := s.Restore(t.Context())
 	if err == nil {
 		t.Fatal("续期 502 时 Restore 应报错")
@@ -206,16 +207,16 @@ func TestBackupErrorKeepsSignInHint(t *testing.T) {
 		io.WriteString(w, `{"errors":[{"message":"Invalid refresh token"}],"data":null}`)
 	}))
 	t.Cleanup(srv.Close)
-	store := &api.MemoryTokens{}
+	store := &backend.MemoryTokens{}
 	if err := store.Save("fictional-refresh"); err != nil {
 		t.Fatal(err)
 	}
-	s := api.NewSession(srv.URL, api.AuthLogin, store, nil)
+	s := api.NewSession(srv.URL, backend.AuthLogin, store, nil)
 	_, err := api.NewBackupClient(s).CreateBackup(t.Context(), nil)
 	if err == nil {
 		t.Fatal("没有续期令牌时备份请求仍成功")
 	}
-	if !errors.Is(err, api.ErrNoToken) {
+	if !errors.Is(err, backend.ErrNoToken) {
 		t.Fatalf("没有续期令牌时应保留 ErrNoToken，实际 %v", err)
 	}
 	if got := backupErrorDetail(zh, err); got != zh.ErrorNoToken() {

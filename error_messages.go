@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -28,8 +29,8 @@ var localizedDomainErrors = []struct {
 	{api.ErrSyncTaskResponse, locales.Messages.SettingsErrorSyncTaskResponse},
 	{api.ErrStartSync, locales.Messages.SettingsErrorSyncTaskStart},
 	{api.ErrReadSyncStatus, locales.Messages.SettingsErrorSyncLastLoad},
-	{api.ErrNoToken, locales.Messages.ErrorNoToken},
-	{api.ErrInvalidFilePath, locales.Messages.ErrorServerFilePath},
+	{backend.ErrNoToken, locales.Messages.ErrorNoToken},
+	{backend.ErrInvalidFilePath, locales.Messages.ErrorServerFilePath},
 	{errNoMarkUser, locales.Messages.LibraryErrorNoMarkUser},
 	{bangumi.ErrInvalidInput, locales.Messages.TrackingErrorBgmInput},
 	{bangumi.ErrMissing, locales.Messages.TrackingErrorBgmMissing},
@@ -43,9 +44,9 @@ func domainErrorDetail(m locales.Messages, err error) string {
 	if detail, ok := offlineStoreErrorDetail(m, err); ok {
 		return detail
 	}
-	var auth *api.AuthResponseError
-	var fetch *api.FileStatusError
-	var token *api.TokenSaveError
+	var auth *backend.AuthResponseError
+	var fetch *backend.FileStatusError
+	var token *backend.TokenSaveError
 	var bgm *bangumi.HTTPError
 	var request *bangumi.RequestError
 	switch {

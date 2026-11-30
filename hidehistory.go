@@ -29,7 +29,7 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 		return
 	}
 	h.hiding = true
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	key := hiddenKeyPrefix + "." + strconv.Itoa(*h.user)
 	value := strconv.FormatInt(latest, 10)
 	a.later(func() func() {

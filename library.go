@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -253,7 +254,7 @@ func (a *app) loadLibrary() {
 	query := a.libraryQuery
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	m := a.messages()
 	a.busy = true
 	a.later(func() func() {
@@ -459,7 +460,7 @@ func (a *app) startCoverWorkers() {
 	if a.coverJobs != nil {
 		return
 	}
-	s, ctx, gen, disk := a.session, a.sessionCtx, a.gen, a.coverCache()
+	s, ctx, gen, disk := a.gql(), a.sessionCtx, a.gen, a.coverCache()
 	if root := a.cacheRoot; root != "" {
 		go diskcache.Trim(root, diskcache.Covers, coverDiskLimit)
 	}
@@ -502,7 +503,7 @@ func (a *app) startCoverWorkers() {
 
 // readCover 取封面原图交给 use。书库作品先读本机，本机那份 use 不了（解不开）就删掉改从服务端取；
 // 从服务端取到且 use 成功才存到本机。磁盘出错不影响从服务端取。
-func readCover[T any](ctx context.Context, s *api.Session, disk *diskcache.Cache, src coverSrc, use func([]byte) (T, error)) (T, error) {
+func readCover[T any](ctx context.Context, s backend.Conn, disk *diskcache.Cache, src coverSrc, use func([]byte) (T, error)) (T, error) {
 	if src.disk {
 		if data, ok := disk.Get(src.path, src.stamp); ok {
 			if v, err := use(data); err == nil {

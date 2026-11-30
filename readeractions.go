@@ -162,7 +162,7 @@ func (a *app) toggleCurrentBookmark(later bool) {
 	if later {
 		p = r.pages[sp[len(sp)-1]]
 	}
-	if a.session == nil || r.d.user == nil || a.bookmarks.pages[pageBookmarkTarget{r.d.chapters[p.ch].id, pageBookmarkKey(*r.d.user)}].pending {
+	if a.conn == nil || r.d.user == nil || a.bookmarks.pages[pageBookmarkTarget{r.d.chapters[p.ch].id, pageBookmarkKey(*r.d.user)}].pending {
 		return
 	}
 	a.togglePageBookmark(r.d, p.ch, p.num)
@@ -223,7 +223,7 @@ func (a *app) savePage() {
 	for _, i := range r.spread() {
 		ps = append(ps, r.pages[i])
 	}
-	s, st, ctx, dialog := a.session, a.offStore(), a.sessionCtx, a.saveDialog()
+	s, st, ctx, dialog := a.gql(), a.offStore(), a.sessionCtx, a.saveDialog()
 	title := r.d.m.title
 	names := make([]string, len(ps))
 	for k, p := range ps {

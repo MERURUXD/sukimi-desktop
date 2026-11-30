@@ -212,7 +212,7 @@ func (a *app) loadWeek(p *homePage) {
 	w.seq++
 	gen, seq, start, asOf := p.gen, w.seq, home.Since(a.now, w.monthSeen), home.WeekStart(a.now)
 	w.loading, w.want, w.asOf = true, start, asOf
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		var ups []home.Update
 		var err error

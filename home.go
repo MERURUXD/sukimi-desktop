@@ -82,7 +82,7 @@ func (a *app) loadHome(p *homePage) {
 	gen := p.gen
 	p.loading, p.stale = true, false
 	a.loadWeek(p)
-	s, ctx, known := a.session, a.sessionCtx, p.user
+	s, ctx, known := a.gql(), a.sessionCtx, p.user
 	a.later(func() func() {
 		user := known
 		if user == nil {

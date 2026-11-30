@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -327,9 +328,9 @@ func TestOtherPagesFloatIsland(t *testing.T) {
 
 func TestSidebarServerStatusDoesNotJumpDuringFlight(t *testing.T) {
 	heavyTest(t)
-	a := newApp(&config{}, &api.MemoryTokens{}, func(func()) {})
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(func()) {})
 	t.Cleanup(a.stop)
-	a.session = api.NewSession("http://127.0.0.1:0", api.AuthNone, nil, nil)
+	a.conn = api.NewSession("http://127.0.0.1:0", backend.AuthNone, nil, nil)
 	a.stop() // 取消后台请求，避免触网
 	a.screen, a.section = screenMain, sectionLib
 	a.server = "https://sukimi.example.com"

@@ -1,0 +1,67 @@
+// Package backend 是界面与服务端之间的边界：界面只认这里的接口、类型与错误，
+// 具体服务端（Suwayomi 由 internal/api 实现）在别的包里实现它们。本包不引用任何具体实现。
+package backend
+
+import (
+	"context"
+	"errors"
+	"fmt"
+)
+
+// Conn 是和一台服务端的连接：登录、续期与取文件。各方法可从任意 goroutine 调用。
+type Conn interface {
+	// Login 不保存密码，失败时密码错误报 ErrBadLogin。
+	Login(ctx context.Context, username, password string) error
+	// Restore 用本机存的续期令牌恢复会话，没有可用令牌时报 ErrNoToken。
+	Restore(ctx context.Context) error
+	SignOut()
+	// Fetch 取服务端给的不透明文件路径（封面、页图、图标），路径须以 / 开头。
+	Fetch(ctx context.Context, path string) ([]byte, error)
+}
+
+// AuthKind 是服务端的登录方式。
+type AuthKind int
+
+const (
+	AuthNone AuthKind = iota
+	AuthLogin
+)
+
+type ServerInfo struct {
+	Name, Version string
+	Auth          AuthKind
+}
+
+var (
+	ErrUnsupportedAuth = errors.New("服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN")
+	ErrBadLogin        = errors.New("用户名或密码不对")
+	ErrInvalidFilePath = errors.New("服务端文件路径无效")
+)
+
+type TokenSaveError struct{ Err error }
+
+func (e *TokenSaveError) Error() string { return "保存登录令牌失败：" + e.Err.Error() }
+func (e *TokenSaveError) Unwrap() error { return e.Err }
+
+type FileStatusError struct {
+	Path, Status string
+}
+
+func (e *FileStatusError) Error() string {
+	return fmt.Sprintf("取 %s 失败：%s", e.Path, e.Status)
+}
+
+// AuthResponseError 的 Err 可能含令牌或回显的凭据：保留错误链，展示时只用状态码。
+type AuthResponseError struct {
+	StatusCode int
+	Err        error
+}
+
+func (e *AuthResponseError) Error() string {
+	if e.StatusCode != 0 {
+		return fmt.Sprintf("服务端认证请求失败（HTTP %d）", e.StatusCode)
+	}
+	return "服务端认证请求失败"
+}
+
+func (e *AuthResponseError) Unwrap() error { return e.Err }

@@ -43,7 +43,7 @@ func (a *app) syncLater(fetched bool) {
 	l.busy = true
 	// 防止在途请求覆盖本机新写入的下载或进度状态
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
 		r, err := api.MangasByIds(ctx, s, ids)

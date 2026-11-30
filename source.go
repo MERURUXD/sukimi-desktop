@@ -115,13 +115,13 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, ""
 		p.list.ScrollTo(0, ui.Start)
 	}
-	if a.session == nil || a.sessionCtx == nil {
+	if a.conn == nil || a.sessionCtx == nil {
 		p.loading, p.err = false, a.messages().BrowseConnectBeforeBrowse()
 		return
 	}
 	gen, page := p.gen, p.page+1
 	p.loading, p.err = true, ""
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)

@@ -54,7 +54,7 @@ func (a *app) markLibrary(ids []int, read bool) {
 		return
 	}
 	a.removeConfirm = nil
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.LibraryChapterStates(ctx, s, ids)
 		var result *api.MarkChaptersResponse
@@ -137,7 +137,7 @@ func (a *app) removeLibrary(ids []int) {
 	if len(ids) == 0 || !a.startLibraryWrite() {
 		return
 	}
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		r, err := api.RemoveLibraryMangas(ctx, s, ids)
 		return func() {

@@ -200,7 +200,7 @@ func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 		t.Fatalf("重连途中书架不该空：%q", h.tt.Texts())
 	}
 	h.until("重连失败", func() bool { return !h.a.busy })
-	if h.a.screen != screenOffline || h.a.session != nil || !h.tt.HasText("虚构作品 2") || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) {
+	if h.a.screen != screenOffline || h.a.conn != nil || !h.tt.HasText("虚构作品 2") || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) {
 		t.Fatalf("重连失败后还该在书架上：%q", h.tt.Texts())
 	}
 
@@ -235,7 +235,7 @@ func TestSignedOutDoesNotOpenOfflineShelf(t *testing.T) {
 
 func TestSavingStopsAtLimitAndDropsEarliestFinished(t *testing.T) {
 	h, id := offlineHarness(t)
-	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.session
+	st, ctx, s := h.a.offStore(), h.a.sessionCtx, h.a.gql()
 	step := func(int, int) {}
 	snap := offlineManga(h.a.detail)
 	third := offlineJob{manga: 2, chapter: id, snapshot: &snap}

@@ -56,12 +56,12 @@ func sameTitleMangas(library []*manga, target *manga) []*manga {
 }
 
 func (a *app) prepareLibraryAdd(target *manga) {
-	if target == nil || target.id <= 0 || a.session == nil || a.inLibrary(target) || a.libraryAdd != nil || !a.startLibraryAction() {
+	if target == nil || target.id <= 0 || a.conn == nil || a.inLibrary(target) || a.libraryAdd != nil || !a.startLibraryAction() {
 		return
 	}
 	op := &libraryAddition{target: target, phase: libraryAddChecking}
 	a.libraryAdd = op
-	s, ctx, id := a.session, a.sessionCtx, target.id
+	s, ctx, id := a.gql(), a.sessionCtx, target.id
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
 		r, err := api.Library(ctx, s)
@@ -114,7 +114,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 		return
 	}
 	op.phase, op.err = libraryAddSaving, ""
-	s, ctx, id := a.session, a.sessionCtx, op.target.id
+	s, ctx, id := a.gql(), a.sessionCtx, op.target.id
 	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
@@ -205,7 +205,7 @@ func (a *app) libraryCategoryChoices(ids []int) []libraryCategoryChoice {
 }
 
 func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
-	if len(ids) == 0 || a.session == nil {
+	if len(ids) == 0 || a.conn == nil {
 		return
 	}
 	if !slices.ContainsFunc(a.libraryCategoryChoices(ids), func(c libraryCategoryChoice) bool { return c.id == categoryID }) {
@@ -225,7 +225,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 	} else {
 		removals = []int{categoryID}
 	}
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
 		r, err := api.SetLibraryCategories(ctx, s, ids, additions, removals)

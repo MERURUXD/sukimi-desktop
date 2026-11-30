@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/coder/websocket"
 )
 
@@ -82,7 +83,7 @@ type wsMessage struct {
 
 func (l *Live) once(ctx context.Context, query string, vars map[string]any, onData func(json.RawMessage)) (acked bool, err error) {
 	token, err := l.Tokens.AccessToken(ctx)
-	if errors.Is(err, ErrNoToken) {
+	if errors.Is(err, backend.ErrNoToken) {
 		return false, &permanentError{err}
 	}
 	if err != nil {

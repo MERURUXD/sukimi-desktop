@@ -163,7 +163,7 @@ func (a *app) sendNotices(ns []chapterNotice) {
 			a.shell.notify(n.id, title, body, img)
 		}
 	}
-	if !any || a.session == nil {
+	if !any || a.conn == nil {
 		send(make([][]byte, len(ns)))
 		return
 	}
@@ -174,7 +174,7 @@ func (a *app) sendNotices(ns []chapterNotice) {
 			srcs[i] = m.coverSrc()
 		}
 	}
-	s, ctx, disk := a.session, a.sessionCtx, a.coverCache()
+	s, ctx, disk := a.gql(), a.sessionCtx, a.coverCache()
 	a.later(func() func() {
 		images := make([][]byte, len(ns))
 		for i, src := range srcs {
@@ -253,7 +253,7 @@ func (a *app) noticeClicked(id string) {
 
 // 推送断线期间服务端可能已自发完成一轮更新检查，重连后靠对比检查时间补查。
 func (a *app) catchUp() {
-	s, ctx := a.session, a.sessionCtx
+	s, ctx := a.gql(), a.sessionCtx
 	a.later(func() func() {
 		st, err := api.UpdateStatus(ctx, s)
 		if err != nil {

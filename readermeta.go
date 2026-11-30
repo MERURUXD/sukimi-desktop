@@ -148,7 +148,7 @@ func (w *metaWriter) busy() bool { return w.clearing || len(w.queued) > 0 || len
 // 不动全局默认（同网页版）；否则改全局默认。
 func (a *app) keepLayout(before layout) {
 	r := a.reader
-	if !a.cfg.rememberLayout() || a.session == nil {
+	if !a.cfg.rememberLayout() || a.conn == nil {
 		a.cfg.setLayout(r.layout)
 		a.saveConfig()
 		return
@@ -199,7 +199,7 @@ func (a *app) sendLayout(id int) {
 	for _, k := range slices.Sorted(maps.Keys(sent)) {
 		metas = append(metas, api.MetaInput{Key: k, Value: sent[k]})
 	}
-	s, ctx, gen := a.session, a.sessionCtx, a.gen
+	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
 	a.later(func() func() {
 		res, err := api.SetReaderMeta(ctx, s, id, metas)
 		if err == nil {
@@ -240,7 +240,7 @@ func (a *app) sendLayout(id int) {
 // readerLayout 是打开一部作品时用的阅读方式：全局默认，按作品记住时再盖上元数据和还没写上的改动。
 func (a *app) readerLayout(d *detail) layout {
 	l := a.cfg.layout()
-	if !a.cfg.rememberLayout() || a.session == nil {
+	if !a.cfg.rememberLayout() || a.conn == nil {
 		return l
 	}
 	meta := maps.Clone(d.readerMeta)
@@ -254,10 +254,10 @@ func (a *app) readerLayout(d *detail) layout {
 // metaLoader 在后台取这部作品的元数据；不记或没连服务端时返回 nil。取不到时不挡着打开，
 // 沿用这次会话里记着的值。
 func (a *app) metaLoader(d *detail) func(context.Context) (map[string]string, error) {
-	if !a.cfg.rememberLayout() || a.session == nil {
+	if !a.cfg.rememberLayout() || a.conn == nil {
 		return func(context.Context) (map[string]string, error) { return nil, nil }
 	}
-	s, id := a.session, d.m.id
+	s, id := a.gql(), d.m.id
 	return func(ctx context.Context) (map[string]string, error) {
 		res, err := api.ReaderMangaMeta(ctx, s, id)
 		if err != nil {
