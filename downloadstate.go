@@ -1,6 +1,6 @@
 package main
 
-import "github.com/MERURUXD/sukimi-desktop/internal/api"
+import "github.com/MERURUXD/sukimi-desktop/internal/backend"
 
 type downloadedChapter struct {
 	value    bool
@@ -20,8 +20,8 @@ type downloadChanges struct {
 
 func (a *app) downloadSnapshot() uint64 { return a.downloadChanges.revision }
 
-func (a *app) savedDownloads(r *api.DeleteDownloadsResponse) {
-	if r == nil || r.DeleteDownloadedChapters == nil {
+func (a *app) savedDownloads(r []backend.Downloaded) {
+	if r == nil {
 		return
 	}
 	d := &a.downloadChanges
@@ -31,9 +31,9 @@ func (a *app) savedDownloads(r *api.DeleteDownloadsResponse) {
 	}
 	since := d.revision
 	d.revision++
-	for _, ch := range r.DeleteDownloadedChapters.Chapters {
-		d.chapters[ch.Id] = downloadedChapter{ch.User.IsDownloaded, d.revision}
-		d.mangas[ch.Manga.Id] = downloadedManga{ch.Manga.User.DownloadCount, d.revision}
+	for _, ch := range r {
+		d.chapters[ch.Chapter] = downloadedChapter{ch.Downloaded, d.revision}
+		d.mangas[ch.Manga] = downloadedManga{ch.MangaDownloaded, d.revision}
 	}
 	a.restoreLibraryDownloads(a.mangas, since)
 	a.restoreDetailDownloads(a.detail, since)

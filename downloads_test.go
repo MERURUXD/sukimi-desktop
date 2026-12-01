@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +24,7 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 			got = append(got, string(r.state)+":"+itoa(r.count))
 		}
 	}
-	if want := "ERROR:1 DOWNLOADING:1 QUEUED:4"; joinWords(got) != want {
+	if want := "error:1 downloading:1 queued:4"; joinWords(got) != want {
 		t.Errorf("分组 %q，应为 %q", joinWords(got), want)
 	}
 	if !h.tt.HasText(zh.DownloadsStatusDownloading(1) + " · " + zh.DownloadsStatusQueued(4) + " · " + zh.DownloadsStatusFailed(1)) {
@@ -36,7 +36,7 @@ func TestDownloadsGroupedAndRefreshed(t *testing.T) {
 	q := apitest.FakeQueue(3)
 	q[2].State = "FINISHED"
 	h.fake.SetQueue(q)
-	h.until("重取", func() bool { return h.a.downloads.counts()["FINISHED"] == 1 })
+	h.until("重取", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
 }
 
 func TestDownloadsEnglishQueueBehavior(t *testing.T) {
@@ -60,7 +60,7 @@ func TestDownloadsEnglishQueueBehavior(t *testing.T) {
 			t.Errorf("English download queue is missing %q; text %q", text, h.tt.Texts())
 		}
 	}
-	if got := h.a.downloads.rows()[0]; got.state != api.DownloadStateError || got.count != 1 {
+	if got := h.a.downloads.rows()[0]; got.state != backend.DownloadFailed || got.count != 1 {
 		t.Fatalf("first download group = %+v, want one failed chapter", got)
 	}
 	h.click("More")

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -151,12 +151,12 @@ func TestHomeDownloadState(t *testing.T) {
 		state string
 		pct   float32
 	}{
-		{running, download{state: api.DownloadStateDownloading, progress: 0.4}, "40%", 0.4},
-		{paused, download{state: api.DownloadStateDownloading, progress: 0.4}, zh.HomeDownloadPaused(), 0.4},
-		{running, download{state: api.DownloadStateQueued}, zh.HomeDownloadQueued(), 0},
-		{running, download{state: api.DownloadStateFinished, progress: 1}, zh.HomeDownloadJustFinished(), 1},
-		{running, download{state: api.DownloadStateError, progress: 0.3, tries: 3}, zh.HomeDownloadFailed(), 0},
-		{running, download{state: api.DownloadStateDownloading, progress: 1.2}, "100%", 1},
+		{running, download{state: backend.DownloadDownloading, progress: 0.4}, "40%", 0.4},
+		{paused, download{state: backend.DownloadDownloading, progress: 0.4}, zh.HomeDownloadPaused(), 0.4},
+		{running, download{state: backend.DownloadQueued}, zh.HomeDownloadQueued(), 0},
+		{running, download{state: backend.DownloadFinished, progress: 1}, zh.HomeDownloadJustFinished(), 1},
+		{running, download{state: backend.DownloadFailed, progress: 0.3, tries: 3}, zh.HomeDownloadFailed(), 0},
+		{running, download{state: backend.DownloadDownloading, progress: 1.2}, "100%", 1},
 	}
 	m := locales.In("zh-Hans")
 	for _, c := range cases {

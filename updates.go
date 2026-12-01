@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -783,12 +782,12 @@ func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
 	ui.Box(c).Width(feedQueueW).Height(ctrlH).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		q := a.queuedDownload(ch.id)
 		switch {
-		case q != nil && q.state != api.DownloadStateFinished:
+		case q != nil && q.state != backend.DownloadFinished:
 			text := locales.In(c.Locale()).UpdatesQueued()
 			switch q.state {
-			case api.DownloadStateError:
+			case backend.DownloadFailed:
 				text = locales.In(c.Locale()).UpdatesDownloadFailed()
-			case api.DownloadStateDownloading:
+			case backend.DownloadDownloading:
 				text = locales.In(c.Locale()).UpdatesDownloading(int(q.progress * 100))
 			}
 			ui.Text(c, text).FontSize(fontSmall).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()

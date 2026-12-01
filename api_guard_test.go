@@ -21,18 +21,13 @@ var apiImporters = []string{
 	"bookmarks.go",
 	"categorymanager.go",
 	"download_settings.go",
-	"downloadcommands.go",
-	"downloads.go",
-	"downloadstate.go",
 	"error_messages.go",
 	"globalmeta.go",
 	"hidehistory.go",
-	"homedownloads.go",
 	"library_source_settings.go",
 	"migration.go",
 	"migration_execute.go",
 	"migration_search.go",
-	"offline.go",
 	"readermeta.go",
 	"readermetaclear.go",
 	"settings.go",
@@ -51,7 +46,6 @@ var apiImporters = []string{
 	"tracking_sync.go",
 	"trackpanel.go",
 	"tracksheets.go",
-	"updates.go",
 }
 
 func TestOnlyListedFilesImportSuwayomiAPI(t *testing.T) {
