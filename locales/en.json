@@ -206,7 +206,7 @@
   "detailBackTo": "Back to {name}",
   "detailBackToLibrary": "Back to library",
   "detailBackTooltip": "{label} (Esc)",
-  "detailBookmarkAccountUnavailable": "The bookmark account is unavailable. Try loading it again before bookmarking this page.",
+  "detailBookmarkAccountUnavailable": "Couldn't confirm your account, so page bookmarks can't be changed right now. Try again later.",
   "detailBookmarkChapterSaveFailed": "Could not save the chapter bookmarks: {detail}. Try again.",
   "detailBookmarkConfirmAllFailed": "the server did not confirm every chapter bookmark",
   "detailBookmarkConfirmPageFailed": "the server did not confirm this page bookmark",

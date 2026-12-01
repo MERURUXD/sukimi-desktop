@@ -36,7 +36,8 @@ type detail struct {
 	refetch    bool // 最新的到时阅读器正开着这部，章节列表没换，关掉阅读器后再取
 	// fresh：章节的书签、元数据是这次从服务端取到的。来自快照时为假，页书签要按服务端现有的列表改，到了才放开
 	fresh bool
-	// pageMarksUnknown：取到的详情里页书签不可信（查不到当前账号），改页书签前要重取
+	// pageMarksUnknown：这次取到的详情没带上页书签（查不到当前账号），各话沿用手里原有的，
+	// 只能看不能改：页书签整份覆盖写回，按旧的改会冲掉别处加的
 	pageMarksUnknown bool
 	err              string
 	title            string
@@ -181,6 +182,13 @@ func (a *app) openDetail(m *manga) *detail {
 }
 
 func (d *detail) fill(r backend.MangaDetail) {
+	var kept map[int][]int
+	if r.PageBookmarksUnknown {
+		kept = map[int][]int{}
+		for _, c := range d.chapters {
+			kept[c.id] = c.pageMarks
+		}
+	}
 	d.fresh, d.refetch, d.pageMarksUnknown = true, false, r.PageBookmarksUnknown
 	d.title = r.Title
 	d.realURL = r.WebURL
@@ -204,8 +212,14 @@ func (d *detail) fill(r backend.MangaDetail) {
 			lastPage: n.LastPage, read: n.Read, downloaded: n.Downloaded,
 			lastReadAt: n.LastReadAt, bookmarked: n.Bookmarked, pageMarks: slices.Clone(n.PageBookmarks),
 		}
+		if kept != nil {
+			d.chapters[i].pageMarks = kept[n.ID]
+		}
 	}
 }
+
+// pageMarksTrusted：页书签是服务端这会儿的，可以照着改。
+func (d *detail) pageMarksTrusted() bool { return d.fresh && !d.pageMarksUnknown }
 
 func (d *detail) name() string {
 	if d.title != "" {

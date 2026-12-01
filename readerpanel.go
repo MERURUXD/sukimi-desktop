@@ -191,7 +191,11 @@ func (a *app) bookmarkChips(c *ui.Context) {
 	marks := r.d.chapters[p.ch].pageMarks
 	panelGroup(c, m.ReaderBookmarks())
 	if len(marks) == 0 {
-		panelHint(c, m.ReaderBookmarkHint())
+		if r.d.pageMarksTrusted() {
+			panelHint(c, m.ReaderBookmarkHint())
+		} else {
+			panelHint(c, untrustedPageMarks(m, r.d))
+		}
 		return
 	}
 	lo := slices.IndexFunc(r.pages, func(q page) bool { return q.ch == p.ch })
