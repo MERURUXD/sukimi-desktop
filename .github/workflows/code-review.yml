@@ -90,7 +90,7 @@ jobs:
 
       # 审查器只读 git 对象里的差异，不运行拉取请求里的代码
       - name: Review
-        if: env.HAS_MODEL == 'true' && steps.pr.outputs.same_repo != 'false'
+        if: env.HAS_MODEL == 'true' && (github.event_name != 'issue_comment' || steps.pr.outputs.same_repo == 'true')
         # alibaba/open-code-review v1.14.6
         uses: alibaba/open-code-review@9791d18ca4efa33e750492351ca764d655128d81
         with:
