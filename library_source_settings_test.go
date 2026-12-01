@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type librarySourceSettingsControllerFake struct {
@@ -176,7 +176,7 @@ func newLibrarySourceSettingsController(t *testing.T, fake *librarySourceSetting
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
-	return NewLibrarySourceSettingsController(graphql.NewClient(server.URL, server.Client()))
+	return NewLibrarySourceSettingsController(api.NewSession(server.URL, backend.AuthNone, &backend.MemoryTokens{}, nil))
 }
 
 func TestLibrarySourceSettingsControllerSavesScopesAndRestartState(t *testing.T) {
@@ -196,12 +196,12 @@ func TestLibrarySourceSettingsControllerSavesScopesAndRestartState(t *testing.T)
 	enabled, flareURL := false, ""
 	timeout, ttl := 0, 0
 	sessionName, fallback := " ", false
-	result, err := controller.SaveGlobal(ctx, api.GlobalLibrarySourceSettingsPatch{
+	result, err := controller.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{
 		UpdateInterval:       &interval,
 		MaxSourcesInParallel: &concurrency,
 		LocalSourcePath:      &path,
 		KCEFEnabled:          &kcef,
-		FlareSolverrSettingsPatch: api.FlareSolverrSettingsPatch{
+		FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{
 			Enabled: &enabled, URL: &flareURL, Timeout: &timeout,
 			SessionName: &sessionName, SessionTTL: &ttl, ResponseFallback: &fallback,
 		},
@@ -217,13 +217,13 @@ func TestLibrarySourceSettingsControllerSavesScopesAndRestartState(t *testing.T)
 		result.Settings.Global.FlareSolverr.ResponseFallback {
 		t.Fatalf("全局设置或重启状态错误：%+v", result)
 	}
-	result, err = controller.SaveGlobal(ctx, api.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &kcef})
+	result, err = controller.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &kcef})
 	if err != nil || result.KCEFRestartRequired {
 		t.Fatalf("KCEF 未变化仍要求重启：%+v %v", result, err)
 	}
 
 	off := false
-	result, err = controller.SavePersonal(ctx, api.PersonalLibraryUpdateSettingsPatch{
+	result, err = controller.SavePersonal(ctx, backend.PersonalLibraryUpdateSettingsPatch{
 		ExcludeUnreadChapters: &off,
 		ExcludeNotStarted:     &off,
 		ExcludeCompleted:      &off,
@@ -266,7 +266,7 @@ func TestLibrarySourceSettingsControllerRechecksAccountAndPermission(t *testing.
 	fake.mu.Lock()
 	fake.manage = false
 	fake.mu.Unlock()
-	if _, err := controller.SaveGlobal(ctx, api.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err == nil {
+	if _, err := controller.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err == nil {
 		t.Fatal("权限收回后仍保存全局设置")
 	}
 	if fake.writeCount() != 0 {
@@ -277,7 +277,7 @@ func TestLibrarySourceSettingsControllerRechecksAccountAndPermission(t *testing.
 	fake.manage = true
 	fake.userID++
 	fake.mu.Unlock()
-	if _, err := controller.SavePersonal(ctx, api.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
+	if _, err := controller.SavePersonal(ctx, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
 		t.Fatal("换成另一个账号后仍保存个人设置")
 	}
 	if fake.writeCount() != 0 {
@@ -297,7 +297,7 @@ func TestLibrarySourceSettingsControllerIncompleteReplyDoesNotUpdateState(t *tes
 	fake.incomplete = true
 	fake.mu.Unlock()
 	on := true
-	if _, err := controller.SavePersonal(ctx, api.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
+	if _, err := controller.SavePersonal(ctx, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
 		t.Fatal("不完整响应被当成保存成功")
 	}
 	after, _ := controller.Settings()
@@ -315,7 +315,7 @@ func TestLibrarySourceSettingsControllerLegacyPersonalRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	off := false
-	result, err := controller.SavePersonal(ctx, api.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &off})
+	result, err := controller.SavePersonal(ctx, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &off})
 	if err != nil || result.Settings.Personal == nil || result.Settings.Personal.UpdateMangas {
 		t.Fatalf("旧版个人设置保存错误：%+v %v", result, err)
 	}
@@ -332,7 +332,7 @@ func TestLibrarySourceSettingsControllerRejectsInvalidBeforeWrite(t *testing.T) 
 		t.Fatal(err)
 	}
 	bad := 0
-	if _, err := controller.SaveGlobal(ctx, api.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &bad}); err == nil {
+	if _, err := controller.SaveGlobal(ctx, backend.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &bad}); err == nil {
 		t.Fatal("非法并发数被接受")
 	}
 	if fake.writeCount() != 0 {

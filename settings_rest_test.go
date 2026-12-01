@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -268,24 +269,24 @@ func TestAboutCheckUpdateAndLicenses(t *testing.T) {
 
 type fakeSyncBackend struct {
 	mu       sync.Mutex
-	settings api.SyncSettings
-	ko       api.KoSyncStatus
-	last     *api.SyncStatus
+	settings backend.SyncSettings
+	ko       backend.KoSyncStatus
+	last     *backend.SyncStatus
 	keys     []string
-	connects []api.KoSyncCredentials
-	next     *api.SyncStatus // 延迟数次读取后才切换为新状态，模拟服务端落库延迟
+	connects []backend.KoSyncCredentials
+	next     *backend.SyncStatus // 延迟数次读取后才切换为新状态，模拟服务端落库延迟
 	lag      int
 }
 
-func (b *fakeSyncBackend) ReadAccess(context.Context) (api.DownloadSettingsAccess, error) {
-	return api.DownloadSettingsAccess{UserID: 1, CanManageGlobal: true}, nil
+func (b *fakeSyncBackend) ReadDownloadSettingsAccess(context.Context) (backend.DownloadSettingsAccess, error) {
+	return backend.DownloadSettingsAccess{UserID: 1, CanManageGlobal: true}, nil
 }
-func (b *fakeSyncBackend) ReadSettings(context.Context, api.DownloadSettingsAccess) (api.SyncSettings, error) {
+func (b *fakeSyncBackend) ReadSyncSettings(context.Context, backend.DownloadSettingsAccess) (backend.SyncSettings, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.settings, nil
 }
-func (b *fakeSyncBackend) SaveSettings(_ context.Context, _ api.DownloadSettingsAccess, p api.SyncSettingsPatch, key *string) (api.SyncSettings, error) {
+func (b *fakeSyncBackend) SaveSyncSettings(_ context.Context, _ backend.DownloadSettingsAccess, p backend.SyncSettingsPatch, key *string) (backend.SyncSettings, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if p.SyncYomiEnabled != nil {
@@ -302,33 +303,33 @@ func (b *fakeSyncBackend) SaveSettings(_ context.Context, _ api.DownloadSettings
 	}
 	return b.settings, nil
 }
-func (b *fakeSyncBackend) ReadKoSyncStatus(context.Context, api.DownloadSettingsAccess) (api.KoSyncStatus, error) {
+func (b *fakeSyncBackend) ReadKoSyncStatus(context.Context, backend.DownloadSettingsAccess) (backend.KoSyncStatus, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.ko, nil
 }
-func (b *fakeSyncBackend) ConnectKoSync(_ context.Context, _ api.DownloadSettingsAccess, c api.KoSyncCredentials) (api.KoSyncConnectResult, error) {
+func (b *fakeSyncBackend) ConnectKoSync(_ context.Context, _ backend.DownloadSettingsAccess, c backend.KoSyncCredentials) (backend.KoSyncConnectResult, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.connects = append(b.connects, c)
 	user, addr := c.Username, c.ServerAddress
-	b.ko = api.KoSyncStatus{IsLoggedIn: true, Username: &user, ServerAddress: &addr}
-	return api.KoSyncConnectResult{Status: b.ko}, nil
+	b.ko = backend.KoSyncStatus{IsLoggedIn: true, Username: &user, ServerAddress: &addr}
+	return backend.KoSyncConnectResult{Status: b.ko}, nil
 }
-func (b *fakeSyncBackend) DisconnectKoSync(context.Context, api.DownloadSettingsAccess) (api.KoSyncStatus, error) {
+func (b *fakeSyncBackend) DisconnectKoSync(context.Context, backend.DownloadSettingsAccess) (backend.KoSyncStatus, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.ko = api.KoSyncStatus{}
+	b.ko = backend.KoSyncStatus{}
 	return b.ko, nil
 }
-func (b *fakeSyncBackend) StartSync(context.Context, api.DownloadSettingsAccess) (api.StartSyncResult, error) {
+func (b *fakeSyncBackend) StartSync(context.Context, backend.DownloadSettingsAccess) (backend.StartSyncResult, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	end := time.Date(2026, 11, 8, 9, 20, 0, 0, time.Local)
-	b.next, b.lag = &api.SyncStatus{State: api.SyncStateSuccess, StartDate: end.Add(-time.Minute), EndDate: &end}, 2
-	return api.StartSyncSuccess, nil
+	b.next, b.lag = &backend.SyncStatus{State: backend.SyncStateSuccess, StartDate: end.Add(-time.Minute), EndDate: &end}, 2
+	return backend.StartSyncSuccess, nil
 }
-func (b *fakeSyncBackend) ReadLastSyncStatus(context.Context, api.DownloadSettingsAccess) (*api.SyncStatus, error) {
+func (b *fakeSyncBackend) ReadLastSyncStatus(context.Context, backend.DownloadSettingsAccess) (*backend.SyncStatus, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.next != nil {
@@ -341,11 +342,11 @@ func (b *fakeSyncBackend) ReadLastSyncStatus(context.Context, api.DownloadSettin
 
 func newFakeSyncBackend() *fakeSyncBackend {
 	old := time.Date(2026, 11, 7, 8, 0, 0, 0, time.Local)
-	return &fakeSyncBackend{last: &api.SyncStatus{State: api.SyncStateSuccess, StartDate: old, EndDate: &old}, settings: api.SyncSettings{
-		SyncYomi: api.SyncYomiSettings{Enabled: true, Host: "https://sync.example.com", Interval: "PT1H",
-			Data: api.SyncDataSelection{Manga: true, Chapters: true, History: true, Categories: true}},
-		KOReader: api.KoreaderSettings{ChecksumMethod: api.KoreaderChecksumBinary, PercentageTolerance: 0.015,
-			StrategyForward: api.KoreaderConflictPrompt, StrategyBackward: api.KoreaderConflictDisabled},
+	return &fakeSyncBackend{last: &backend.SyncStatus{State: backend.SyncStateSuccess, StartDate: old, EndDate: &old}, settings: backend.SyncSettings{
+		SyncYomi: backend.SyncYomiSettings{Enabled: true, Host: "https://sync.example.com", Interval: "PT1H",
+			Data: backend.SyncDataSelection{Manga: true, Chapters: true, History: true, Categories: true}},
+		KOReader: backend.KoreaderSettings{ChecksumMethod: backend.KoreaderChecksumBinary, PercentageTolerance: 0.015,
+			StrategyForward: backend.KoreaderConflictPrompt, StrategyBackward: backend.KoreaderConflictDisabled},
 	}}
 }
 
@@ -394,7 +395,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	scrollInto(h, docLabel)
 	pickMenu(h, docLabel, zh.SettingsKOFilename())
 	h.until("存识别方式", func() bool {
-		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == api.KoreaderChecksumFilename
+		return h.a.syncView.saving == "" && h.a.syncView.snap.Settings.KOReader.ChecksumMethod == backend.KoreaderChecksumFilename
 	})
 
 	s := h.a.syncView
@@ -406,7 +407,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 		t.Fatal("连上后 KOReader 密码还留在内存里")
 	}
 	b.mu.Lock()
-	connects := append([]api.KoSyncCredentials(nil), b.connects...)
+	connects := append([]backend.KoSyncCredentials(nil), b.connects...)
 	b.mu.Unlock()
 	if len(connects) != 1 || connects[0].Password != "demo-ko-pass" {
 		t.Fatal("连接时没把表单里的账号交给服务端")

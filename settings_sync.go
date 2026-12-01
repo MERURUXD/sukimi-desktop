@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
@@ -34,12 +34,12 @@ type syncView struct {
 }
 
 func (a *app) openSyncView() *syncView {
-	if a.syncView == nil && a.conn != nil {
-		ctrl := newSyncSettingsController(a.gql())
-		if a.syncBackend != nil {
-			ctrl = newSyncSettingsControllerWithBackend(a.syncBackend)
-		}
-		a.syncView = &syncView{ctrl: ctrl}
+	server, ok := a.conn.(backend.Sync)
+	if a.syncBackend != nil {
+		server, ok = a.syncBackend, a.conn != nil
+	}
+	if a.syncView == nil && ok {
+		a.syncView = &syncView{ctrl: &syncSettingsController{server: server}}
 		a.loadSyncView()
 	}
 	return a.syncView
@@ -65,7 +65,7 @@ func (a *app) loadSyncView() {
 	})
 }
 
-func (a *app) saveSync(group settingsGroup, p api.SyncSettingsPatch, key *string) {
+func (a *app) saveSync(group settingsGroup, p backend.SyncSettingsPatch, key *string) {
 	s := a.syncView
 	if s == nil || !s.loaded || s.saving != "" {
 		return
@@ -108,7 +108,7 @@ func (a *app) startSyncNow() {
 				s.starting = false
 				s.failed, s.retry = string(settingsGroupSyncYomi), a.startSyncNow
 				s.saveErr = func(m locales.Messages) string { return m.SettingsSyncStartingFailed(settingsErrorMessage(m, err)) }
-			case r == api.StartSyncDisabled:
+			case r == backend.StartSyncDisabled:
 				s.starting = false
 				s.failed, s.saveErr, s.retry = string(settingsGroupSyncYomi), locales.Messages.SettingsSyncNotEnabled, nil
 			default: // 开始了或本来就在同步：都去看进度
@@ -139,7 +139,7 @@ func (a *app) pollSync(delay time.Duration) {
 			if fresh {
 				s.snap.LastSyncStatus = st
 			}
-			if fresh && (st.State == api.SyncStateSuccess || st.State == api.SyncStateError) || s.polls >= 60 {
+			if fresh && (st.State == backend.SyncStateSuccess || st.State == backend.SyncStateError) || s.polls >= 60 {
 				s.starting = false
 				return
 			}
@@ -153,7 +153,7 @@ func (a *app) connectKoSync() {
 	if s == nil || s.connecting {
 		return
 	}
-	cred := api.KoSyncCredentials{ServerAddress: strings.TrimSpace(s.koAddr), Username: strings.TrimSpace(s.koUser), Password: s.koPass}
+	cred := backend.KoSyncCredentials{ServerAddress: strings.TrimSpace(s.koAddr), Username: strings.TrimSpace(s.koUser), Password: s.koPass}
 	if cred.ServerAddress == "" || cred.Username == "" || cred.Password == "" {
 		s.koErr = locales.Messages.SettingsKOFieldsRequired
 		return
@@ -214,7 +214,7 @@ func isoMinutes(s string) (int, bool) {
 	return n(1)*1440 + n(2)*60 + n(3) + n(4)/60, true
 }
 
-func syncStateText(locale string, m locales.Messages, st *api.SyncStatus) string {
+func syncStateText(locale string, m locales.Messages, st *backend.SyncStatus) string {
 	if st == nil {
 		return m.SettingsSyncNever()
 	}
@@ -227,19 +227,19 @@ func syncStateText(locale string, m locales.Messages, st *api.SyncStatus) string
 		at = i18n.FormatDate(locale, when.Local(), i18n.DateOptions{Skeleton: "MMMdjm"})
 	}
 	switch st.State {
-	case api.SyncStateSuccess:
+	case backend.SyncStateSuccess:
 		return m.SettingsSyncLastSuccess(at)
-	case api.SyncStateError:
+	case backend.SyncStateError:
 		return m.SettingsSyncLastFailed(m.SettingsSyncRetryFailure())
-	case api.SyncStateCreatingBackup:
+	case backend.SyncStateCreatingBackup:
 		return m.SettingsSyncBackingUp()
-	case api.SyncStateDownloading:
+	case backend.SyncStateDownloading:
 		return m.SettingsSyncDownloading()
-	case api.SyncStateMerging:
+	case backend.SyncStateMerging:
 		return m.SettingsSyncMerging()
-	case api.SyncStateUploading:
+	case backend.SyncStateUploading:
 		return m.SettingsSyncUploading()
-	case api.SyncStateRestoring:
+	case backend.SyncStateRestoring:
 		return m.SettingsSyncRestoring()
 	}
 	return m.SettingsSyncStarting()
@@ -277,18 +277,18 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	head(syncTitle)
 	if settingSwitchKey(c, "settings-sync-enabled", m.SettingsSyncEnable(), "", sy.Enabled, busy) {
 		v := !sy.Enabled
-		a.saveSync(syncTitle, api.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
+		a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
 	}
 	off := busy || !sy.Enabled
 	a.settingText(c, "sy-host", m.SettingsSyncServerAddress(), "", sy.Host, textOpts{wide: true, placeholder: "https://", off: off}, func(v string) error {
-		a.saveSync(syncTitle, api.SyncSettingsPatch{SyncYomiHost: &v}, nil)
+		a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiHost: &v}, nil)
 		return nil
 	})
 	a.settingText(c, "sy-key", "API Key", m.SettingsSyncAPIKeyHint(), "", textOpts{password: true, placeholder: "••••••••", off: off}, func(v string) error {
 		if v == "" {
 			return nil
 		}
-		a.saveSync(syncTitle, api.SyncSettingsPatch{}, &v)
+		a.saveSync(syncTitle, backend.SyncSettingsPatch{}, &v)
 		return nil
 	})
 	minutes, ok := isoMinutes(sy.Interval)
@@ -302,7 +302,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 			return err
 		}
 		iso := fmt.Sprintf("PT%dM", n)
-		a.saveSync(syncTitle, api.SyncSettingsPatch{SyncInterval: &iso}, nil)
+		a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncInterval: &iso}, nil)
 		return nil
 	})
 	d := sy.Data
@@ -310,17 +310,17 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		key   string
 		label string
 		v     bool
-		patch func(*api.SyncSettingsPatch, *bool)
+		patch func(*backend.SyncSettingsPatch, *bool)
 	}{
-		{"settings-sync-manga", m.SettingsSyncManga(), d.Manga, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataManga = v }},
-		{"settings-sync-chapters", m.SettingsSyncChapters(), d.Chapters, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataChapters = v }},
-		{"settings-sync-history", m.SettingsSyncHistory(), d.History, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataHistory = v }},
-		{"settings-sync-categories", m.SettingsSyncCategories(), d.Categories, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataCategories = v }},
-		{"settings-sync-tracking", m.SettingsSyncTracking(), d.Tracking, func(p *api.SyncSettingsPatch, v *bool) { p.SyncDataTracking = v }},
+		{"settings-sync-manga", m.SettingsSyncManga(), d.Manga, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataManga = v }},
+		{"settings-sync-chapters", m.SettingsSyncChapters(), d.Chapters, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataChapters = v }},
+		{"settings-sync-history", m.SettingsSyncHistory(), d.History, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataHistory = v }},
+		{"settings-sync-categories", m.SettingsSyncCategories(), d.Categories, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataCategories = v }},
+		{"settings-sync-tracking", m.SettingsSyncTracking(), d.Tracking, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataTracking = v }},
 	} {
 		if settingSwitchKey(c, r.key, r.label, "", r.v, off) {
 			nv := !r.v
-			var p api.SyncSettingsPatch
+			var p backend.SyncSettingsPatch
 			r.patch(&p, &nv)
 			a.saveSync(syncTitle, p, nil)
 		}
@@ -395,23 +395,23 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup
 	}
 
 	k := s.snap.Settings.KOReader
-	save := func(p api.SyncSettingsPatch) { a.saveSync(title, p, nil) }
-	docs := [][2]string{{string(api.KoreaderChecksumBinary), m.SettingsKOFileContent()}, {string(api.KoreaderChecksumFilename), m.SettingsKOFilename()}}
-	doc := api.KoreaderChecksumBinary
-	if k.ChecksumMethod == api.KoreaderChecksumFilename {
-		doc = api.KoreaderChecksumFilename
+	save := func(p backend.SyncSettingsPatch) { a.saveSync(title, p, nil) }
+	docs := [][2]string{{string(backend.KoreaderChecksumBinary), m.SettingsKOFileContent()}, {string(backend.KoreaderChecksumFilename), m.SettingsKOFilename()}}
+	doc := backend.KoreaderChecksumBinary
+	if k.ChecksumMethod == backend.KoreaderChecksumFilename {
+		doc = backend.KoreaderChecksumFilename
 	}
 	a.settingPick(c, "ko-doc", m.SettingsKODocumentMatch(), "", docs, string(doc), busy, func(v string) {
-		cm := api.KoreaderSyncChecksumMethod(v)
-		save(api.SyncSettingsPatch{KoreaderSyncChecksumMethod: &cm})
+		cm := backend.KoreaderSyncChecksumMethod(v)
+		save(backend.SyncSettingsPatch{KoreaderSyncChecksumMethod: &cm})
 	})
 	a.settingPick(c, "ko-fwd", m.SettingsKOForward(), "", settingsKoreaderStrategies(m), string(k.StrategyForward), busy, func(v string) {
-		st := api.KoreaderSyncConflictStrategy(v)
-		save(api.SyncSettingsPatch{KoreaderSyncStrategyForward: &st})
+		st := backend.KoreaderSyncConflictStrategy(v)
+		save(backend.SyncSettingsPatch{KoreaderSyncStrategyForward: &st})
 	})
 	a.settingPick(c, "ko-back", m.SettingsKOBackward(), "", settingsKoreaderStrategies(m), string(k.StrategyBackward), busy, func(v string) {
-		st := api.KoreaderSyncConflictStrategy(v)
-		save(api.SyncSettingsPatch{KoreaderSyncStrategyBackward: &st})
+		st := backend.KoreaderSyncConflictStrategy(v)
+		save(backend.SyncSettingsPatch{KoreaderSyncStrategyBackward: &st})
 	})
 	a.settingText(c, "ko-tol", m.SettingsKOTolerance(), m.SettingsKOToleranceHint(), strconv.FormatFloat(k.PercentageTolerance, 'f', -1, 64),
 		textOpts{number: true, off: busy}, func(v string) error {
@@ -419,7 +419,7 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup
 			if err != nil || f < 0 || f > 1 {
 				return localizedSettingError(m.SettingsKOToleranceError())
 			}
-			save(api.SyncSettingsPatch{KoreaderSyncPercentageTolerance: &f})
+			save(backend.SyncSettingsPatch{KoreaderSyncPercentageTolerance: &f})
 			return nil
 		})
 }

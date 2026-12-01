@@ -32,7 +32,7 @@ query GlobalDownloadSettingsRead {
 }
 
 mutation GlobalDownloadSettingsWrite(
-  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/api.GlobalDownloadSettingsPatch")
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/api.globalDownloadSettingsPatchWire")
   $patch: PartialSettingsTypeInput!
 ) {
   setSettings(input: { settings: $patch }) {
@@ -63,7 +63,7 @@ query PersonalDownloadSettingsRead {
 }
 
 mutation PersonalDownloadSettingsWrite(
-  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/api.PersonalDownloadSettingsPatch")
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/api.personalDownloadSettingsPatchWire")
   $patch: PartialUserSettingsTypeInput!
 ) {
   setUserSettings(input: { userSettings: $patch }) {
@@ -96,7 +96,7 @@ query LegacyDownloadSettingsRead {
 }
 
 mutation LegacyDownloadSettingsWrite(
-  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/api.PersonalDownloadSettingsPatch")
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/api.personalDownloadSettingsPatchWire")
   $patch: PartialSettingsTypeInput!
 ) {
   setSettings(input: { settings: $patch }) {

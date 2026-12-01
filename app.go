@@ -135,7 +135,7 @@ type app struct {
 	clientUpdate              *aboutUpdate
 	syncView                  *syncView
 	backupView                *backupView
-	syncBackend               syncSettingsBackend // nil 时走服务端；测试可替换
+	syncBackend               backend.Sync // nil 时走服务端；测试可替换
 	licensesOpen              bool
 	settingsTab, settingsBack string
 	glassTunerOpen            bool

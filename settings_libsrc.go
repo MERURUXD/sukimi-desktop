@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -20,13 +20,13 @@ type libSrcSettings struct {
 	failed   string
 	retry    func()
 	restart  bool
-	access   api.LibrarySourceSettingsAccess
-	settings api.LibrarySourceSettingsSnapshot
+	access   backend.LibrarySourceSettingsAccess
+	settings backend.LibrarySourceSettingsSnapshot
 }
 
 func (a *app) openLibSrc() *libSrcSettings {
-	if a.libSrc == nil && a.conn != nil {
-		a.libSrc = &libSrcSettings{ctrl: NewLibrarySourceSettingsController(a.gql())}
+	if server, ok := a.conn.(backend.LibrarySourceSettings); a.libSrc == nil && ok {
+		a.libSrc = &libSrcSettings{ctrl: NewLibrarySourceSettingsController(server)}
 		a.loadLibSrc()
 	}
 	return a.libSrc
@@ -78,13 +78,13 @@ func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibraryS
 	})
 }
 
-func (a *app) saveLibSrcGlobal(group settingsGroup, p api.GlobalLibrarySourceSettingsPatch) {
+func (a *app) saveLibSrcGlobal(group settingsGroup, p backend.GlobalLibrarySourceSettingsPatch) {
 	a.saveLibSrc(group, func(ctx context.Context, c *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error) {
 		return c.SaveGlobal(ctx, p)
 	})
 }
 
-func (a *app) saveLibSrcPersonal(group settingsGroup, p api.PersonalLibraryUpdateSettingsPatch) {
+func (a *app) saveLibSrcPersonal(group settingsGroup, p backend.PersonalLibraryUpdateSettingsPatch) {
 	a.saveLibSrc(group, func(ctx context.Context, c *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error) {
 		return c.SavePersonal(ctx, p)
 	})
@@ -148,7 +148,7 @@ func (a *app) libraryUpdateSettings(c *ui.Context) {
 		}
 		a.settingPick(c, "freq", m.SettingsCheckFrequency(), "", opts, v, busy || !s.access.CanManageGlobal, func(k string) {
 			h, _ := strconv.ParseFloat(k, 64)
-			a.saveLibSrcGlobal(autoCheck, api.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
+			a.saveLibSrcGlobal(autoCheck, backend.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
 		})
 	}
 	p := s.settings.Personal
@@ -157,18 +157,18 @@ func (a *app) libraryUpdateSettings(c *ui.Context) {
 	}
 	checking := settingsGroupCheck
 	a.libSrcHead(c, s, checking, false)
-	sw := func(key, label, hint string, v bool, patch func(*api.PersonalLibraryUpdateSettingsPatch, *bool)) {
+	sw := func(key, label, hint string, v bool, patch func(*backend.PersonalLibraryUpdateSettingsPatch, *bool)) {
 		if settingSwitchKey(c, key, label, hint, v, busy) {
 			nv := !v
-			var pp api.PersonalLibraryUpdateSettingsPatch
+			var pp backend.PersonalLibraryUpdateSettingsPatch
 			patch(&pp, &nv)
 			a.saveLibSrcPersonal(checking, pp)
 		}
 	}
-	sw("settings-skip-unread-update", m.SettingsSkipUnread(), "", p.ExcludeUnreadChapters, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeUnreadChapters = v })
-	sw("settings-skip-not-started", m.SettingsSkipNotStarted(), "", p.ExcludeNotStarted, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeNotStarted = v })
-	sw("settings-skip-completed", m.SettingsSkipCompleted(), "", p.ExcludeCompleted, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeCompleted = v })
-	sw("settings-refresh-manga", m.SettingsRefreshMangaInfo(), m.SettingsRefreshMangaInfoHint(), p.UpdateMangas, func(pp *api.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.UpdateMangas = v })
+	sw("settings-skip-unread-update", m.SettingsSkipUnread(), "", p.ExcludeUnreadChapters, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeUnreadChapters = v })
+	sw("settings-skip-not-started", m.SettingsSkipNotStarted(), "", p.ExcludeNotStarted, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeNotStarted = v })
+	sw("settings-skip-completed", m.SettingsSkipCompleted(), "", p.ExcludeCompleted, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeCompleted = v })
+	sw("settings-refresh-manga", m.SettingsRefreshMangaInfo(), m.SettingsRefreshMangaInfoHint(), p.UpdateMangas, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.UpdateMangas = v })
 }
 
 func hasOption(opts [][2]string, v string) bool {
@@ -199,7 +199,7 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 		return // 普通账号读不到共用设置，只留说明
 	}
 	off := s.saving != "" || !s.access.CanManageGlobal
-	save := func(group settingsGroup, p api.GlobalLibrarySourceSettingsPatch) error {
+	save := func(group settingsGroup, p backend.GlobalLibrarySourceSettingsPatch) error {
 		a.saveLibSrcGlobal(group, p)
 		return nil
 	}
@@ -209,15 +209,15 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 			if err != nil || n == 0 {
 				return localizedSettingError(m.SettingsMaxSourcesError())
 			}
-			return save(source, api.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
+			return save(source, backend.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
 		})
 	a.settingText(c, "localpath", m.SettingsLocalMangaPath(), m.SettingsLocalMangaPathHint(),
 		g.LocalSourcePath, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
-			return save(source, api.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &v})
+			return save(source, backend.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &v})
 		})
 	if settingSwitchKey(c, "settings-kcef", m.SettingsKCEF(), m.SettingsKCEFHint(), g.KCEFEnabled, off) {
 		v := !g.KCEFEnabled
-		save(source, api.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &v})
+		save(source, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &v})
 	}
 	if s.restart {
 		settingHint(c, m.SettingsKCEFRestart())
@@ -228,40 +228,40 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 	f := g.FlareSolverr
 	if settingSwitchKey(c, "settings-flare-enabled", m.SettingsUseFlareSolverr(), m.SettingsUseFlareSolverrHint(), f.Enabled, off) {
 		v := !f.Enabled
-		save(flare, api.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: api.FlareSolverrSettingsPatch{Enabled: &v}})
+		save(flare, backend.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{Enabled: &v}})
 	}
 	if !f.Enabled {
 		return
 	}
-	fp := func(p api.FlareSolverrSettingsPatch) error {
-		return save(flare, api.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: p})
+	fp := func(p backend.FlareSolverrSettingsPatch) error {
+		return save(flare, backend.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: p})
 	}
 	a.settingText(c, "flare-url", m.SettingsFlareAddress(), "", f.URL, textOpts{wide: true, off: off}, func(v string) error {
 		if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
 			return localizedSettingError(m.SettingsFlareAddressError())
 		}
-		return fp(api.FlareSolverrSettingsPatch{URL: &v})
+		return fp(backend.FlareSolverrSettingsPatch{URL: &v})
 	})
 	a.settingText(c, "flare-timeout", m.SettingsSettingTimeout(), "", strconv.Itoa(f.Timeout), textOpts{number: true, unit: m.SettingsSecondsUnit(), off: off}, func(v string) error {
 		n, err := parseCount(m, v, m.SettingsTimeoutField())
 		if err != nil {
 			return err
 		}
-		return fp(api.FlareSolverrSettingsPatch{Timeout: &n})
+		return fp(backend.FlareSolverrSettingsPatch{Timeout: &n})
 	})
 	a.settingText(c, "flare-session", m.SettingsSessionName(), "", f.SessionName, textOpts{off: off}, func(v string) error {
-		return fp(api.FlareSolverrSettingsPatch{SessionName: &v})
+		return fp(backend.FlareSolverrSettingsPatch{SessionName: &v})
 	})
 	a.settingText(c, "flare-ttl", m.SettingsSessionRetention(), "", strconv.Itoa(f.SessionTTL), textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
 		n, err := parseCount(m, v, m.SettingsSessionRetention())
 		if err != nil {
 			return err
 		}
-		return fp(api.FlareSolverrSettingsPatch{SessionTTL: &n})
+		return fp(backend.FlareSolverrSettingsPatch{SessionTTL: &n})
 	})
 	if settingSwitchKey(c, "settings-flare-response", m.SettingsUseFlareResponse(), m.SettingsUseFlareResponseHint(), f.ResponseFallback, off) {
 		v := !f.ResponseFallback
-		fp(api.FlareSolverrSettingsPatch{ResponseFallback: &v})
+		fp(backend.FlareSolverrSettingsPatch{ResponseFallback: &v})
 	}
 }
 

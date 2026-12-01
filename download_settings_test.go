@@ -41,19 +41,19 @@ func TestDownloadSettingsSaveEachScopeAndKeepExplicitZeroValues(t *testing.T) {
 		t.Fatal("管理员没读到全局和个人下载设置", s.accountErr, s.globalErr, s.personalErr)
 	}
 	path, enabled, limit := " /fiction/downloads ", true, 3
-	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(api.GlobalDownloadSettingsPatch{Path: &path, CBZ: &enabled}))
+	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &path, CBZ: &enabled}))
 	if s.saveErr != nil || s.global.Path != "/fiction/downloads" || !s.global.CBZ {
 		t.Fatal("未确认下载目录或 CBZ 保存", s.saveErr)
 	}
-	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{
 		Auto: &enabled, SkipUnread: &enabled, IgnoreReuploads: &enabled, Limit: &limit,
 	}))
 	if s.saveErr != nil || !s.personal.Auto || !s.personal.SkipUnread || !s.personal.IgnoreReuploads || s.personal.Limit != 3 {
 		t.Fatal("未确认自动下载设置", s.saveErr)
 	}
 	path, enabled, limit = "", false, 0
-	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(api.GlobalDownloadSettingsPatch{Path: &path, CBZ: &enabled}))
-	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Auto: &enabled, Limit: &limit}))
+	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &path, CBZ: &enabled}))
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Auto: &enabled, Limit: &limit}))
 	s = loadTestDownloadSettings(h)
 	if s.global == nil || s.global.Path != "" || s.global.CBZ || s.personal == nil || s.personal.Auto || s.personal.Limit != 0 ||
 		!s.personal.SkipUnread || !s.personal.IgnoreReuploads {
@@ -84,14 +84,14 @@ func TestDownloadSettingsUsePersonalScopeAndLegacyFallback(t *testing.T) {
 			}
 			on := true
 			if !tc.manage && !tc.legacy {
-				if err := h.a.saveGlobalDownloadSettings(api.GlobalDownloadSettingsPatch{CBZ: &on}); err == nil {
+				if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{CBZ: &on}); err == nil {
 					t.Fatal("普通账号发起了全局保存")
 				}
 				if h.fake.Requests("GlobalDownloadSettingsRead") != 0 || h.fake.Requests("GlobalDownloadSettingsWrite") != 0 {
 					t.Fatal("普通账号访问了全局设置")
 				}
 			}
-			finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Auto: &on}))
+			finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Auto: &on}))
 			if s.saveErr != nil || !s.personal.Auto || h.fake.Requests(tc.write) != 1 || h.fake.Requests("GlobalDownloadSettingsWrite") != 0 {
 				t.Fatal("个人设置写入范围不正确", s.saveErr)
 			}
@@ -132,7 +132,7 @@ func TestDownloadSettingsRetryKeepsIntentAndRequiresConfirmation(t *testing.T) {
 	limit := before + 5
 	want := limit
 	h.fake.SetFailWrites(true)
-	err := h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Limit: &limit})
+	err := h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Limit: &limit})
 	limit = 99
 	finishTestDownloadSettingsSave(h, s, err)
 	if s.saveErr == nil || s.personal.Limit != before {
@@ -158,30 +158,30 @@ func TestDownloadConversionValidationAndClear(t *testing.T) {
 		t.Fatal("没有载入个人设置")
 	}
 	nan := math.NaN()
-	invalid := [][]api.DownloadConversion{
+	invalid := [][]backend.DownloadConversion{
 		{{MIMEType: "image/webp", Target: "image/jpeg", Quality: &nan}},
 		{{MIMEType: "image/webp", Target: "image/gif"}},
 		{{MIMEType: "default", Target: "image/jpeg"}, {MIMEType: "default", Target: "image/png"}},
 	}
 	for _, rules := range invalid {
-		if err := h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Conversions: &rules}); err == nil {
+		if err := h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Conversions: &rules}); err == nil {
 			t.Fatal("接受了无效的转换规则")
 		}
 	}
 	negative := -1
-	if err := h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Limit: &negative}); err == nil {
+	if err := h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Limit: &negative}); err == nil {
 		t.Fatal("接受了负数的自动下载话数")
 	}
 	if h.fake.Requests("PersonalDownloadSettingsWrite") != 0 {
 		t.Fatal("输入无效时请求了写入")
 	}
-	rules := []api.DownloadConversion{{MIMEType: "image/webp", Target: "image/jpeg"}}
-	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Conversions: &rules}))
+	rules := []backend.DownloadConversion{{MIMEType: "image/webp", Target: "image/jpeg"}}
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Conversions: &rules}))
 	if s.saveErr != nil || len(s.personal.Conversions.Rules) != 1 || s.personal.Conversions.Rules[0].Quality != nil {
 		t.Fatal("转换规则或默认质量未保存", s.saveErr)
 	}
 	rules = nil
-	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Conversions: &rules}))
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Conversions: &rules}))
 	if s.saveErr != nil || len(s.personal.Conversions.Rules) != 0 {
 		t.Fatal("显式清空转换规则未生效", s.saveErr)
 	}
@@ -194,21 +194,21 @@ func TestDownloadConversionDoesNotOverwriteAdvancedOrChangedRules(t *testing.T) 
 	if s.global == nil || s.personal == nil || !s.personal.Conversions.HasAdvancedOptions {
 		t.Fatal("服务端高级规则没有标记为受保护")
 	}
-	empty := []api.DownloadConversion{}
-	if err := h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Conversions: &empty}); err == nil {
+	empty := []backend.DownloadConversion{}
+	if err := h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Conversions: &empty}); err == nil {
 		t.Fatal("允许覆盖含高级选项的规则")
 	}
 	on := true
-	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Auto: &on}))
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Auto: &on}))
 	if s.saveErr != nil || !s.personal.Auto || !s.personal.Conversions.HasAdvancedOptions || h.fake.Requests("PersonalDownloadSettingsWrite") != 1 {
 		t.Fatal("保存其他字段时没有保留高级规则", s.saveErr)
 	}
-	external := []api.DownloadConversion{{MIMEType: "image/png", Target: "image/webp"}}
-	if _, err := api.SaveGlobalDownloadSettings(context.Background(), h.a.gql(), api.GlobalDownloadSettingsPatch{Conversions: &external}); err != nil {
+	external := []backend.DownloadConversion{{MIMEType: "image/png", Target: "image/webp"}}
+	if _, err := api.SaveGlobalDownloadSettings(context.Background(), h.a.gql(), backend.GlobalDownloadSettingsPatch{Conversions: &external}); err != nil {
 		t.Fatal(err)
 	}
-	stale := []api.DownloadConversion{{MIMEType: "image/jpeg", Target: "image/png"}}
-	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(api.GlobalDownloadSettingsPatch{Conversions: &stale}))
+	stale := []backend.DownloadConversion{{MIMEType: "image/jpeg", Target: "image/png"}}
+	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Conversions: &stale}))
 	if s.saveErr == nil || !strings.Contains(s.saveErr.Error(), zh.SettingsErrorDownloadRulesChanged()) || h.fake.Requests("GlobalDownloadSettingsWrite") != 1 {
 		t.Fatal("旧列表覆盖了另一客户端写入的规则", s.saveErr)
 	}
@@ -219,7 +219,7 @@ func TestDownloadSettingsRechecksPermissionBeforeWrite(t *testing.T) {
 	s := loadTestDownloadSettings(h)
 	h.fake.SetDownloadSettingsAccount(false, false, false)
 	on := true
-	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(api.GlobalDownloadSettingsPatch{CBZ: &on}))
+	finishTestDownloadSettingsSave(h, s, h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{CBZ: &on}))
 	if s.saveErr == nil || h.fake.Requests("GlobalDownloadSettingsWrite") != 0 {
 		t.Fatal("权限收回后仍提交了全局设置")
 	}
@@ -237,7 +237,7 @@ func TestDownloadSettingsRejectsDifferentAccountWithSamePermission(t *testing.T)
 	s := loadTestDownloadSettings(h)
 	changed.Store(true)
 	on := true
-	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Auto: &on}))
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Auto: &on}))
 	if s.saveErr == nil || h.fake.Requests("PersonalDownloadSettingsWrite") != 0 {
 		t.Fatal("同权限的另一个账号收到了旧账号的设置")
 	}
@@ -254,7 +254,7 @@ func TestDownloadSettingsIncompleteWriteReplyDoesNotConfirmZero(t *testing.T) {
 	s := loadTestDownloadSettings(h)
 	limit := 0
 	before := s.personal
-	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(api.PersonalDownloadSettingsPatch{Limit: &limit}))
+	finishTestDownloadSettingsSave(h, s, h.a.savePersonalDownloadSettings(backend.PersonalDownloadSettingsPatch{Limit: &limit}))
 	if s.saveErr == nil || s.personal != before {
 		t.Fatal("漏字段的保存响应被当成了已确认的零值")
 	}
@@ -272,7 +272,7 @@ func TestDownloadSettingsDiscardsReplyFromEndedSession(t *testing.T) {
 	old := loadTestDownloadSettings(h)
 	ready, release := gateDownloadResponse(t, h, "GlobalDownloadSettingsWrite")
 	path := "/fiction/old-session"
-	if err := h.a.saveGlobalDownloadSettings(api.GlobalDownloadSettingsPatch{Path: &path}); err != nil {
+	if err := h.a.saveGlobalDownloadSettings(backend.GlobalDownloadSettingsPatch{Path: &path}); err != nil {
 		t.Fatal(err)
 	}
 	waitGatedResponse(t, ready)

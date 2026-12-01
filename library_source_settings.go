@@ -4,26 +4,25 @@ import (
 	"context"
 	"sync"
 
-	"github.com/Khan/genqlient/graphql"
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type LibrarySourceSettingsController struct {
 	// opMu 串行化网络操作；mu 只保护快照，界面读状态时不用等网络。
 	opMu     sync.Mutex
 	mu       sync.Mutex
-	client   graphql.Client
-	access   api.LibrarySourceSettingsAccess
-	settings api.LibrarySourceSettingsSnapshot
+	client   backend.LibrarySourceSettings
+	access   backend.LibrarySourceSettingsAccess
+	settings backend.LibrarySourceSettingsSnapshot
 	loaded   bool
 }
 
 type LibrarySourceSettingsSaveResult struct {
-	Settings            api.LibrarySourceSettingsSnapshot
+	Settings            backend.LibrarySourceSettingsSnapshot
 	KCEFRestartRequired bool
 }
 
-func NewLibrarySourceSettingsController(client graphql.Client) *LibrarySourceSettingsController {
+func NewLibrarySourceSettingsController(client backend.LibrarySourceSettings) *LibrarySourceSettingsController {
 	return &LibrarySourceSettingsController{client: client}
 }
 
@@ -36,14 +35,14 @@ func (c *LibrarySourceSettingsController) Load(ctx context.Context) error {
 	if c.client == nil {
 		return newSettingError(settingsErrLibraryNoConnection, "尚未连接服务端")
 	}
-	access, err := api.ReadLibrarySourceSettingsAccess(ctx, c.client)
+	access, err := c.client.ReadLibrarySourceSettingsAccess(ctx)
 	if err != nil {
 		c.mu.Lock()
 		c.loaded = false
 		c.mu.Unlock()
 		return newSettingError(settingsErrLibraryAccess, "未能确认书库与图源设置权限，请重新载入")
 	}
-	settings, err := api.ReadLibrarySourceSettings(ctx, c.client, access)
+	settings, err := c.client.ReadLibrarySourceSettings(ctx, access)
 	if err != nil {
 		c.mu.Lock()
 		c.loaded = false
@@ -56,31 +55,31 @@ func (c *LibrarySourceSettingsController) Load(ctx context.Context) error {
 	return nil
 }
 
-func (c *LibrarySourceSettingsController) Access() (api.LibrarySourceSettingsAccess, bool) {
+func (c *LibrarySourceSettingsController) Access() (backend.LibrarySourceSettingsAccess, bool) {
 	if c == nil {
-		return api.LibrarySourceSettingsAccess{}, false
+		return backend.LibrarySourceSettingsAccess{}, false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.loaded {
-		return api.LibrarySourceSettingsAccess{}, false
+		return backend.LibrarySourceSettingsAccess{}, false
 	}
 	return c.access, true
 }
 
-func (c *LibrarySourceSettingsController) Settings() (api.LibrarySourceSettingsSnapshot, bool) {
+func (c *LibrarySourceSettingsController) Settings() (backend.LibrarySourceSettingsSnapshot, bool) {
 	if c == nil {
-		return api.LibrarySourceSettingsSnapshot{}, false
+		return backend.LibrarySourceSettingsSnapshot{}, false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.loaded {
-		return api.LibrarySourceSettingsSnapshot{}, false
+		return backend.LibrarySourceSettingsSnapshot{}, false
 	}
 	return cloneLibrarySourceSettings(c.settings), true
 }
 
-func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch api.GlobalLibrarySourceSettingsPatch) (LibrarySourceSettingsSaveResult, error) {
+func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch backend.GlobalLibrarySourceSettingsPatch) (LibrarySourceSettingsSaveResult, error) {
 	if c == nil {
 		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryMissing, "书库与图源设置控制器不存在")
 	}
@@ -95,7 +94,7 @@ func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch 
 	access := c.access
 	settings := cloneLibrarySourceSettings(c.settings)
 	c.mu.Unlock()
-	normalized, err := api.NormalizeGlobalLibrarySourceSettingsPatch(current, patch)
+	normalized, err := backend.NormalizeGlobalLibrarySourceSettingsPatch(current, patch)
 	if err != nil {
 		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryInvalid, "书库与图源设置值无效")
 	}
@@ -109,7 +108,7 @@ func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch 
 		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryPermission, "全局设置权限已收回，请重新载入")
 	}
 
-	saved, err := api.SaveGlobalLibrarySourceSettings(ctx, c.client, normalized)
+	saved, err := c.client.SaveGlobalLibrarySourceSettings(ctx, normalized)
 	if err != nil || !matchesGlobalLibrarySourcePatch(normalized, saved) {
 		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryGlobalSave, "服务端未确认全局书库与图源设置已保存")
 	}
@@ -124,7 +123,7 @@ func (c *LibrarySourceSettingsController) SaveGlobal(ctx context.Context, patch 
 	}, nil
 }
 
-func (c *LibrarySourceSettingsController) SavePersonal(ctx context.Context, patch api.PersonalLibraryUpdateSettingsPatch) (LibrarySourceSettingsSaveResult, error) {
+func (c *LibrarySourceSettingsController) SavePersonal(ctx context.Context, patch backend.PersonalLibraryUpdateSettingsPatch) (LibrarySourceSettingsSaveResult, error) {
 	if c == nil {
 		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryMissing, "书库与图源设置控制器不存在")
 	}
@@ -145,7 +144,7 @@ func (c *LibrarySourceSettingsController) SavePersonal(ctx context.Context, patc
 		return LibrarySourceSettingsSaveResult{}, err
 	}
 
-	saved, err := api.SavePersonalLibraryUpdateSettings(ctx, c.client, access.Legacy, patch)
+	saved, err := c.client.SavePersonalLibraryUpdateSettings(ctx, access.Legacy, patch)
 	if err != nil || !matchesPersonalLibraryUpdatePatch(patch, saved) {
 		return LibrarySourceSettingsSaveResult{}, newSettingError(settingsErrLibraryPersonalSave, "服务端未确认个人书库更新设置已保存")
 	}
@@ -156,8 +155,8 @@ func (c *LibrarySourceSettingsController) SavePersonal(ctx context.Context, patc
 	return LibrarySourceSettingsSaveResult{Settings: settings}, nil
 }
 
-func (c *LibrarySourceSettingsController) recheckAccess(ctx context.Context, access api.LibrarySourceSettingsAccess) error {
-	now, err := api.ReadLibrarySourceSettingsAccess(ctx, c.client)
+func (c *LibrarySourceSettingsController) recheckAccess(ctx context.Context, access backend.LibrarySourceSettingsAccess) error {
+	now, err := c.client.ReadLibrarySourceSettingsAccess(ctx)
 	if err != nil {
 		return newSettingError(settingsErrAccessRecheck, "未能复核书库与图源设置权限，未发出保存请求")
 	}
@@ -167,16 +166,16 @@ func (c *LibrarySourceSettingsController) recheckAccess(ctx context.Context, acc
 	return nil
 }
 
-func emptyGlobalLibrarySourcePatch(p api.GlobalLibrarySourceSettingsPatch) bool {
+func emptyGlobalLibrarySourcePatch(p backend.GlobalLibrarySourceSettingsPatch) bool {
 	return p.UpdateInterval == nil && p.MaxSourcesInParallel == nil && p.LocalSourcePath == nil && p.KCEFEnabled == nil &&
 		p.Enabled == nil && p.URL == nil && p.Timeout == nil && p.SessionName == nil && p.SessionTTL == nil && p.ResponseFallback == nil
 }
 
-func emptyPersonalLibraryUpdatePatch(p api.PersonalLibraryUpdateSettingsPatch) bool {
+func emptyPersonalLibraryUpdatePatch(p backend.PersonalLibraryUpdateSettingsPatch) bool {
 	return p.ExcludeUnreadChapters == nil && p.ExcludeNotStarted == nil && p.ExcludeCompleted == nil && p.UpdateMangas == nil
 }
 
-func matchesGlobalLibrarySourcePatch(p api.GlobalLibrarySourceSettingsPatch, got api.GlobalLibrarySourceSettings) bool {
+func matchesGlobalLibrarySourcePatch(p backend.GlobalLibrarySourceSettingsPatch, got backend.GlobalLibrarySourceSettings) bool {
 	return matchesSetting(p.UpdateInterval, got.UpdateInterval) &&
 		matchesSetting(p.MaxSourcesInParallel, got.MaxSourcesInParallel) &&
 		matchesSetting(p.LocalSourcePath, got.LocalSourcePath) &&
@@ -189,15 +188,15 @@ func matchesGlobalLibrarySourcePatch(p api.GlobalLibrarySourceSettingsPatch, got
 		matchesSetting(p.ResponseFallback, got.FlareSolverr.ResponseFallback)
 }
 
-func matchesPersonalLibraryUpdatePatch(p api.PersonalLibraryUpdateSettingsPatch, got api.PersonalLibraryUpdateSettings) bool {
+func matchesPersonalLibraryUpdatePatch(p backend.PersonalLibraryUpdateSettingsPatch, got backend.PersonalLibraryUpdateSettings) bool {
 	return matchesSetting(p.ExcludeUnreadChapters, got.ExcludeUnreadChapters) &&
 		matchesSetting(p.ExcludeNotStarted, got.ExcludeNotStarted) &&
 		matchesSetting(p.ExcludeCompleted, got.ExcludeCompleted) &&
 		matchesSetting(p.UpdateMangas, got.UpdateMangas)
 }
 
-func cloneLibrarySourceSettings(settings api.LibrarySourceSettingsSnapshot) api.LibrarySourceSettingsSnapshot {
-	return api.LibrarySourceSettingsSnapshot{
+func cloneLibrarySourceSettings(settings backend.LibrarySourceSettingsSnapshot) backend.LibrarySourceSettingsSnapshot {
+	return backend.LibrarySourceSettingsSnapshot{
 		Global:   copySetting(settings.Global),
 		Personal: copySetting(settings.Personal),
 	}

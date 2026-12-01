@@ -6,13 +6,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type downloadSettingsState struct {
-	access      api.DownloadSettingsAccess
-	global      *api.GlobalDownloadSettings
-	personal    *api.PersonalDownloadSettings
+	access      backend.DownloadSettingsAccess
+	global      *backend.GlobalDownloadSettings
+	personal    *backend.PersonalDownloadSettings
 	loading     bool
 	saving      bool
 	accountErr  error
@@ -23,15 +23,16 @@ type downloadSettingsState struct {
 }
 
 type downloadSettingsChange struct {
-	global   *api.GlobalDownloadSettingsPatch
-	personal *api.PersonalDownloadSettingsPatch
-	base     []api.DownloadConversion
+	global   *backend.GlobalDownloadSettingsPatch
+	personal *backend.PersonalDownloadSettingsPatch
+	base     []backend.DownloadConversion
 }
 
 var errDownloadSettingsBusy = newSettingError(settingsErrDownloadBusy, "下载设置正在读取或保存")
 
 func (a *app) loadDownloadSettings() *downloadSettingsState {
-	if a.conn == nil {
+	client, ok := a.conn.(backend.DownloadSettings)
+	if !ok {
 		return nil
 	}
 	if s := a.downloadSettings; s != nil && (s.loading || s.saving) {
@@ -39,21 +40,21 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 	}
 	s := &downloadSettingsState{loading: true}
 	a.downloadSettings = s
-	ctx, client := a.sessionCtx, a.gql()
+	ctx := a.sessionCtx
 	a.later(func() func() {
-		access, accountErr := api.ReadDownloadSettingsAccess(ctx, client)
-		var global *api.GlobalDownloadSettings
-		var personal *api.PersonalDownloadSettings
+		access, accountErr := client.ReadDownloadSettingsAccess(ctx)
+		var global *backend.GlobalDownloadSettings
+		var personal *backend.PersonalDownloadSettings
 		var globalErr, personalErr error
 		if accountErr == nil {
-			p, err := api.ReadPersonalDownloadSettings(ctx, client, access.Legacy)
+			p, err := client.ReadPersonalDownloadSettings(ctx, access.Legacy)
 			if err == nil {
 				personal = &p
 			} else {
 				personalErr = newSettingError(settingsErrDownloadPersonalLoad, "个人下载设置未能载入")
 			}
 			if access.CanManageGlobal {
-				g, err := api.ReadGlobalDownloadSettings(ctx, client)
+				g, err := client.ReadGlobalDownloadSettings(ctx)
 				if err == nil {
 					global = &g
 				} else {
@@ -72,7 +73,7 @@ func (a *app) loadDownloadSettings() *downloadSettingsState {
 	return s
 }
 
-func (a *app) saveGlobalDownloadSettings(p api.GlobalDownloadSettingsPatch) error {
+func (a *app) saveGlobalDownloadSettings(p backend.GlobalDownloadSettingsPatch) error {
 	s := a.downloadSettings
 	if a.conn == nil || s == nil || s.global == nil || !s.access.CanManageGlobal {
 		return newSettingError(settingsErrDownloadGlobalMissing, "全局下载设置未载入或没有修改权限")
@@ -99,7 +100,7 @@ func (a *app) saveGlobalDownloadSettings(p api.GlobalDownloadSettingsPatch) erro
 	return nil
 }
 
-func (a *app) savePersonalDownloadSettings(p api.PersonalDownloadSettingsPatch) error {
+func (a *app) savePersonalDownloadSettings(p backend.PersonalDownloadSettingsPatch) error {
 	s := a.downloadSettings
 	if a.conn == nil || s == nil || s.personal == nil {
 		return newSettingError(settingsErrDownloadPersonalMissing, "个人下载设置未载入")
@@ -138,7 +139,8 @@ func (a *app) retryDownloadSettingsSave() error {
 
 func (a *app) startDownloadSettingsSave(s *downloadSettingsState, c downloadSettingsChange) {
 	s.saving, s.saveErr, s.failed = true, nil, nil
-	client, ctx, access := a.gql(), a.sessionCtx, s.access
+	client, _ := a.conn.(backend.DownloadSettings)
+	ctx, access := a.sessionCtx, s.access
 	a.later(func() func() {
 		global, personal, err := c.save(ctx, client, access)
 		return func() {
@@ -157,8 +159,8 @@ func (a *app) startDownloadSettingsSave(s *downloadSettingsState, c downloadSett
 	})
 }
 
-func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, access api.DownloadSettingsAccess) (*api.GlobalDownloadSettings, *api.PersonalDownloadSettings, error) {
-	now, err := api.ReadDownloadSettingsAccess(ctx, client)
+func (c downloadSettingsChange) save(ctx context.Context, client backend.DownloadSettings, access backend.DownloadSettingsAccess) (*backend.GlobalDownloadSettings, *backend.PersonalDownloadSettings, error) {
+	now, err := client.ReadDownloadSettingsAccess(ctx)
 	if err != nil {
 		return nil, nil, newSettingError(settingsErrDownloadAccess, "未能确认下载设置权限，未发出保存请求")
 	}
@@ -168,7 +170,7 @@ func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, a
 	unsaved := newSettingError(settingsErrDownloadSaveUnconfirmed, "服务端未确认下载设置已保存，可重试或重新载入")
 	if p := c.global; p != nil {
 		if p.Conversions != nil {
-			fresh, err := api.ReadGlobalDownloadSettings(ctx, client)
+			fresh, err := client.ReadGlobalDownloadSettings(ctx)
 			if err != nil {
 				return nil, nil, newSettingError(settingsErrDownloadConversionCheck, "未能核对下载转换规则，未发出保存请求")
 			}
@@ -176,7 +178,7 @@ func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, a
 				return nil, nil, err
 			}
 		}
-		g, err := api.SaveGlobalDownloadSettings(ctx, client, *p)
+		g, err := client.SaveGlobalDownloadSettings(ctx, *p)
 		if err != nil || !matchesSetting(p.Path, g.Path) || !matchesSetting(p.CBZ, g.CBZ) || !matchesDownloadRules(p.Conversions, g.Conversions) {
 			return nil, nil, unsaved
 		}
@@ -184,7 +186,7 @@ func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, a
 	}
 	p := c.personal
 	if p.Conversions != nil {
-		fresh, err := api.ReadPersonalDownloadSettings(ctx, client, now.Legacy)
+		fresh, err := client.ReadPersonalDownloadSettings(ctx, now.Legacy)
 		if err != nil {
 			return nil, nil, newSettingError(settingsErrDownloadReadCheck, "未能核对阅读转换规则，未发出保存请求")
 		}
@@ -192,7 +194,7 @@ func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, a
 			return nil, nil, err
 		}
 	}
-	u, err := api.SavePersonalDownloadSettings(ctx, client, now.Legacy, *p)
+	u, err := client.SavePersonalDownloadSettings(ctx, now.Legacy, *p)
 	if err != nil || !matchesSetting(p.Auto, u.Auto) || !matchesSetting(p.SkipUnread, u.SkipUnread) || !matchesSetting(p.Limit, u.Limit) ||
 		!matchesSetting(p.IgnoreReuploads, u.IgnoreReuploads) || !matchesDownloadRules(p.Conversions, u.Conversions) {
 		return nil, nil, unsaved
@@ -200,7 +202,7 @@ func (c downloadSettingsChange) save(ctx context.Context, client *api.Session, a
 	return nil, &u, nil
 }
 
-func (c downloadSettingsChange) checkRules(current api.DownloadConversionList, next []api.DownloadConversion) error {
+func (c downloadSettingsChange) checkRules(current backend.DownloadConversionList, next []backend.DownloadConversion) error {
 	if current.HasAdvancedOptions {
 		return newSettingError(settingsErrDownloadCustomHeaders, "服务端规则含自定义请求头或超时设置，请在服务端编辑")
 	}
@@ -222,17 +224,17 @@ func matchesSetting[T comparable](expected *T, got T) bool {
 	return expected == nil || *expected == got
 }
 
-func equalDownloadRule(a, b api.DownloadConversion) bool {
+func equalDownloadRule(a, b backend.DownloadConversion) bool {
 	return a.MIMEType == b.MIMEType && a.Target == b.Target &&
 		(a.Quality == nil && b.Quality == nil || a.Quality != nil && b.Quality != nil && *a.Quality == *b.Quality)
 }
 
-func matchesDownloadRules(expected *[]api.DownloadConversion, got api.DownloadConversionList) bool {
+func matchesDownloadRules(expected *[]backend.DownloadConversion, got backend.DownloadConversionList) bool {
 	return expected == nil || !got.HasAdvancedOptions && slices.EqualFunc(*expected, got.Rules, equalDownloadRule)
 }
 
-func cloneDownloadRules(rules []api.DownloadConversion) []api.DownloadConversion {
-	out := make([]api.DownloadConversion, len(rules))
+func cloneDownloadRules(rules []backend.DownloadConversion) []backend.DownloadConversion {
+	out := make([]backend.DownloadConversion, len(rules))
 	for i, rule := range rules {
 		rule.Quality = copySetting(rule.Quality)
 		out[i] = rule
@@ -240,14 +242,14 @@ func cloneDownloadRules(rules []api.DownloadConversion) []api.DownloadConversion
 	return out
 }
 
-func prepareDownloadRules(current api.DownloadConversionList, proposed *[]api.DownloadConversion) (*[]api.DownloadConversion, error) {
+func prepareDownloadRules(current backend.DownloadConversionList, proposed *[]backend.DownloadConversion) (*[]backend.DownloadConversion, error) {
 	if proposed == nil {
 		return nil, nil
 	}
 	if current.HasAdvancedOptions {
 		return nil, newSettingError(settingsErrDownloadCustomHeaders, "服务端规则含自定义请求头或超时设置，请在服务端编辑")
 	}
-	previous := make(map[string]api.DownloadConversion, len(current.Rules))
+	previous := make(map[string]backend.DownloadConversion, len(current.Rules))
 	for _, rule := range current.Rules {
 		previous[rule.MIMEType] = rule
 	}

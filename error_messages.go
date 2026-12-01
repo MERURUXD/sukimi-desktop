@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -14,21 +13,21 @@ var localizedDomainErrors = []struct {
 	kind    error
 	message func(locales.Messages) string
 }{
-	{api.ErrSyncSettingsAccess, locales.Messages.SettingsErrorSyncSettingsAccountAccess},
-	{api.ErrSyncSettingsResponse, locales.Messages.SettingsErrorSyncSettingsResponse},
-	{api.ErrSyncSettingsRead, locales.Messages.SettingsErrorSyncLoad},
-	{api.ErrSyncSettingsSave, locales.Messages.SettingsErrorSyncSettingsWrite},
-	{api.ErrSyncSettingsUnconfirmed, locales.Messages.SettingsErrorSyncSettingsUnconfirmed},
-	{api.ErrSyncSettingsNoChanges, locales.Messages.SettingsErrorSyncEmpty},
-	{api.ErrInvalidSyncSettings, locales.Messages.SettingsErrorSyncInvalid},
-	{api.ErrKoSyncResponse, locales.Messages.SettingsErrorSyncKOResponse},
-	{api.ErrKoSyncRead, locales.Messages.SettingsErrorSyncKOLoad},
-	{api.ErrKoSyncConnect, locales.Messages.SettingsErrorSyncKOConnect},
-	{api.ErrKoSyncDisconnect, locales.Messages.SettingsErrorSyncKODisconnect},
-	{api.ErrInvalidKoSyncCredentials, locales.Messages.SettingsErrorSyncKOIncomplete},
-	{api.ErrSyncTaskResponse, locales.Messages.SettingsErrorSyncTaskResponse},
-	{api.ErrStartSync, locales.Messages.SettingsErrorSyncTaskStart},
-	{api.ErrReadSyncStatus, locales.Messages.SettingsErrorSyncLastLoad},
+	{backend.ErrSyncSettingsAccess, locales.Messages.SettingsErrorSyncSettingsAccountAccess},
+	{backend.ErrSyncSettingsResponse, locales.Messages.SettingsErrorSyncSettingsResponse},
+	{backend.ErrSyncSettingsRead, locales.Messages.SettingsErrorSyncLoad},
+	{backend.ErrSyncSettingsSave, locales.Messages.SettingsErrorSyncSettingsWrite},
+	{backend.ErrSyncSettingsUnconfirmed, locales.Messages.SettingsErrorSyncSettingsUnconfirmed},
+	{backend.ErrSyncSettingsNoChanges, locales.Messages.SettingsErrorSyncEmpty},
+	{backend.ErrInvalidSyncSettings, locales.Messages.SettingsErrorSyncInvalid},
+	{backend.ErrKoSyncResponse, locales.Messages.SettingsErrorSyncKOResponse},
+	{backend.ErrKoSyncRead, locales.Messages.SettingsErrorSyncKOLoad},
+	{backend.ErrKoSyncConnect, locales.Messages.SettingsErrorSyncKOConnect},
+	{backend.ErrKoSyncDisconnect, locales.Messages.SettingsErrorSyncKODisconnect},
+	{backend.ErrInvalidKoSyncCredentials, locales.Messages.SettingsErrorSyncKOIncomplete},
+	{backend.ErrSyncTaskResponse, locales.Messages.SettingsErrorSyncTaskResponse},
+	{backend.ErrStartSync, locales.Messages.SettingsErrorSyncTaskStart},
+	{backend.ErrReadSyncStatus, locales.Messages.SettingsErrorSyncLastLoad},
 	{backend.ErrNoToken, locales.Messages.ErrorNoToken},
 	{backend.ErrInvalidFilePath, locales.Messages.ErrorServerFilePath},
 	{errNoMarkUser, locales.Messages.LibraryErrorNoMarkUser},
