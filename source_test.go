@@ -50,9 +50,9 @@ func applyTestSourceFilters(t *testing.T, h *harness, p *sourcePage) {
 func TestSourceFiltersApplyEmptyQueryAndKeepConditionsAcrossPages(t *testing.T) {
 	h, p := sourceStateHarness(t)
 	setTestSourceFilter(t, p, []int{4}, sourceFilterValue{kind: sourceFilterSelect, index: 1})
-	setTestSourceFilter(t, p, []int{5}, sourceFilterValue{kind: sourceFilterSort, sort: &api.SortSelectionInput{Index: 0, Ascending: false}})
+	setTestSourceFilter(t, p, []int{5}, sourceFilterValue{kind: sourceFilterSort, sort: &sourceSort{Index: 0, Ascending: false}})
 	applyTestSourceFilters(t, h, p)
-	if p.kind() != api.FetchSourceMangaTypeSearch || !p.searchActive || p.searched != "" || !slices.Contains(p.tabs(), zh.BrowseSearchResultsTab()) || p.page != 1 || len(p.items) == 0 || !p.more {
+	if p.kind() != backend.Search || !p.searchActive || p.searched != "" || !slices.Contains(p.tabs(), zh.BrowseSearchResultsTab()) || p.page != 1 || len(p.items) == 0 || !p.more {
 		t.Fatal("空关键词筛选没有进入可分页的搜索结果")
 	}
 	first := len(p.items)
@@ -257,7 +257,7 @@ func TestSourceRequestsCaptureQueryAndFilterValues(t *testing.T) {
 	})
 	h.a.searchSource(p, "作品 60")
 	p.searched = "后来编辑"
-	*p.filters.applied[0].SelectState = 2
+	p.filters.applied["4/select"] = "2"
 	h.until("快照请求完成", func() bool { return !p.loading })
 	vars := <-requests
 	filters := vars["filters"].([]any)

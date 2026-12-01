@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,7 +24,7 @@ func sourcePanelHarnessWith(t *testing.T, filters []map[string]any) (*harness, *
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.section = sectionBrowse
-	h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, api.FetchSourceMangaTypePopular)
+	h.a.openSource(source{id: "1", name: "虚构图源", latest: true}, backend.Popular)
 	p := h.a.browse.open
 	h.until("图源作品", func() bool { return !p.loading && len(p.items) > 0 })
 	h.click(zh.BrowseFilter())
@@ -40,11 +40,11 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 		}
 	}
 	h.click(zh.BrowseTriStateNeutral("已完结"))
-	h.until("包含", func() bool { return p.filters.draft["3"].tri == api.TriStateInclude })
+	h.until("包含", func() bool { return p.filters.draft["3"].tri == backend.TriInclude })
 	h.click(zh.BrowseTriStateIncluded("已完结"))
-	h.until("排除", func() bool { return p.filters.draft["3"].tri == api.TriStateExclude })
+	h.until("排除", func() bool { return p.filters.draft["3"].tri == backend.TriExclude })
 	h.click(zh.BrowseTriStateExcluded("已完结"))
-	h.until("取消", func() bool { return p.filters.draft["3"].tri == api.TriStateIgnore })
+	h.until("取消", func() bool { return p.filters.draft["3"].tri == backend.TriIgnore })
 
 	// 标题与输入框同名，坐标下移以点中输入框。
 	r, _ := h.tt.Find("书名包含")

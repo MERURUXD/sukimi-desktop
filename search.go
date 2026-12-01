@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -110,13 +109,13 @@ func (a *app) searchSources(s *search) {
 	for _, src := range b.sources {
 		h := &searchHit{src: src, status: map[int]backend.MangaStatus{}, inLib: map[int]bool{}}
 		s.hits = append(s.hits, h)
-		sess, ctx := a.gql(), a.sessionCtx
+		sess, ctx := a.conn, a.sessionCtx
 		a.later(func() func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			ctx, cancel := context.WithTimeout(ctx, searchWaitFor)
 			defer cancel()
-			r, err := api.FetchSourceManga(ctx, sess, src.id, api.FetchSourceMangaTypeSearch, 1, &q, nil)
+			r, err := sess.Browse(ctx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
 			return func() {
 				if gen != s.gen {
 					return
@@ -127,7 +126,7 @@ func (a *app) searchSources(s *search) {
 	}
 }
 
-func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaResponse, err error) {
+func (a *app) searchDone(s *search, h *searchHit, r backend.Page[backend.Manga], err error) {
 	m := a.messages()
 	s.order = append(s.order, h)
 	switch {
@@ -135,15 +134,15 @@ func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaRespons
 		h.state, h.err = searchFail, m.BrowseSearchTimeout(int(searchWaitFor.Seconds()))
 	case err != nil:
 		h.state, h.err = searchFail, m.BrowseSearchError(errorDetail(m, err))
-	case len(r.FetchSourceManga.Mangas) == 0:
+	case len(r.Items) == 0:
 		h.state = searchNone
 	default:
-		h.state, h.more = searchOK, r.FetchSourceManga.HasNextPage
-		for _, n := range r.FetchSourceManga.Mangas {
-			m := a.strayFrom(a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)), h.src.id)
+		h.state, h.more = searchOK, r.Next != ""
+		for _, n := range r.Items {
+			m := a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), h.src.id)
 			h.items = append(h.items, m)
-			h.inLib[n.Id] = n.User.InLibrary
-			h.status[n.Id] = api.StatusOf(n.Status)
+			h.inLib[n.ID] = n.InLibrary
+			h.status[n.ID] = n.Status
 		}
 	}
 }
@@ -156,11 +155,11 @@ func (a *app) retrySearch(s *search, h *searchHit) {
 	h.state, h.err, h.items = searchWait, "", nil
 	s.order = slices.DeleteFunc(s.order, func(x *searchHit) bool { return x == h })
 	gen, q, src := s.gen, s.q, h.src
-	sess, ctx := a.gql(), a.sessionCtx
+	sess, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, searchWaitFor)
 		defer cancel()
-		r, err := api.FetchSourceManga(ctx, sess, src.id, api.FetchSourceMangaTypeSearch, 1, &q, nil)
+		r, err := sess.Browse(ctx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
 		return func() {
 			if gen == s.gen {
 				a.searchDone(s, h, r, err)
@@ -280,7 +279,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 				})
 				all.OnClick(func() {
 					a.goTo(sectionBrowse)
-					a.openSource(h.src, api.FetchSourceMangaTypePopular)
+					a.openSource(h.src, backend.Popular)
 					a.searchSource(a.browse.open, s.q)
 				})
 			}

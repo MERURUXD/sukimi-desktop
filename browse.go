@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -442,14 +443,14 @@ func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source)
 			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
 		if show {
-			link := func(key, label string, kind api.FetchSourceMangaType) {
+			link := func(key, label string, kind backend.Listing) {
 				l := glassButton(ui.ButtonBase(c.Key(key)).Label(m.BrowseOpenSourceAction(s.name, label)).Height(28).Padding(0, 12).Radius(14), t, false).
 					Children(func() { ui.Text(c, label).FontSize(fontSmall).SingleLine() })
 				l.OnClick(func() { a.openSource(*s, kind) })
 			}
-			link("popular", m.BrowseActionPopular(), api.FetchSourceMangaTypePopular)
+			link("popular", m.BrowseActionPopular(), backend.Popular)
 			if s.latest {
-				link("latest", m.BrowseActionLatest(), api.FetchSourceMangaTypeLatest)
+				link("latest", m.BrowseActionLatest(), backend.Latest)
 			}
 		}
 		label, icon := m.BrowsePinSource(s.name), iconPin
@@ -470,7 +471,7 @@ func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source)
 		}
 		pin.OnClick(func() { a.togglePin(s.id) })
 	})
-	row.OnClick(func() { a.openSource(*s, api.FetchSourceMangaTypePopular) })
+	row.OnClick(func() { a.openSource(*s, backend.Popular) })
 }
 
 // 固定状态仅保存在本机配置，不同步到服务端。
