@@ -255,7 +255,10 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 		c := &d.chapters[i]
 		if k := fresh.indexOf(c.id); k >= 0 {
 			f := fresh.chapters[k]
-			c.pageMarks, c.bookmarked, c.downloaded = f.pageMarks, f.bookmarked, f.downloaded
+			c.bookmarked, c.downloaded = f.bookmarked, f.downloaded
+			if !fresh.pageMarksUnknown {
+				c.pageMarks = f.pageMarks
+			}
 		}
 	}
 	a.restoreBookmarks(d, bookmarkRevision)

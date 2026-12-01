@@ -898,7 +898,7 @@
   "detailBackTo": "返回{name}",
   "detailBackToLibrary": "返回书库",
   "detailBackTooltip": "{label}（Esc）",
-  "detailBookmarkAccountUnavailable": "未取得账号信息，无法保存本页书签，请重试",
+  "detailBookmarkAccountUnavailable": "未取得账号信息，暂时不能改页书签，请稍后再试",
   "detailBookmarkChapterSaveFailed": "章节书签保存失败：{detail}，请重试",
   "detailBookmarkConfirmAllFailed": "服务端未确认全部章节书签",
   "detailBookmarkConfirmPageFailed": "服务端未确认本页书签",

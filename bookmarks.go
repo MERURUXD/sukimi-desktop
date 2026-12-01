@@ -45,7 +45,7 @@ func (a *app) restoreBookmarks(d *detail, since uint64) {
 			ch.bookmarked = saved.bookmarked
 		}
 		if saved := a.bookmarks.pages[ch.id]; saved.revision > since {
-			ch.pageMarks = saved.pages
+			ch.pageMarks = slices.Clone(saved.pages)
 		}
 	}
 }
@@ -155,14 +155,9 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 	if ch < 0 || ch >= len(d.chapters) || page < 0 {
 		return
 	}
-	// 页书签整份覆盖写回：按快照里的旧列表、或查不到账号时读到的空列表改，会删掉已有的
-	if d.pageMarksUnknown {
-		a.bookmarkNotice(d, a.messages().DetailBookmarkAccountUnavailable())
-		a.syncPageBookmarks(d)
-		return
-	}
-	if !d.fresh {
-		a.bookmarkNotice(d, a.messages().DetailBookmarkSyncing())
+	// 页书签整份覆盖写回：按快照里或没取到时沿用的旧列表改，会删掉别处加的
+	if !d.pageMarksTrusted() {
+		a.bookmarkNotice(d, untrustedPageMarks(a.messages(), d))
 		a.syncPageBookmarks(d)
 		return
 	}
@@ -185,12 +180,6 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		err := s.SetPageBookmarks(ctx, id, pages)
-		switch {
-		case errors.Is(err, backend.ErrAccountUnknown):
-			err = errors.New(a.messages().DetailBookmarkAccountUnavailable())
-		case errors.Is(err, backend.ErrBookmarkUnconfirmed):
-			err = errors.New(a.messages().DetailBookmarkConfirmPageFailed())
-		}
 		return func() {
 			state := a.bookmarks.pages[id]
 			state.pending = false
@@ -201,12 +190,30 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 			}
 			a.bookmarks.pages[id] = state
 			if err != nil {
-				a.bookmarkNotice(d, a.messages().DetailBookmarkPageSaveFailed(strings.TrimSpace(errorDetail(a.messages(), err))))
+				a.bookmarkNotice(d, pageBookmarkError(a.messages(), err))
 				return
 			}
 			a.syncBookmarks(d, since)
 		}
 	})
+}
+
+func pageBookmarkError(m locales.Messages, err error) string {
+	switch {
+	case errors.Is(err, backend.ErrAccountUnknown):
+		return m.DetailBookmarkAccountUnavailable()
+	case errors.Is(err, backend.ErrBookmarkUnconfirmed):
+		return m.DetailBookmarkConfirmPageFailed()
+	}
+	return m.DetailBookmarkPageSaveFailed(strings.TrimSpace(errorDetail(m, err)))
+}
+
+// untrustedPageMarks 说页书签为什么现在不能改。
+func untrustedPageMarks(m locales.Messages, d *detail) string {
+	if d.pageMarksUnknown {
+		return m.DetailBookmarkAccountUnavailable()
+	}
+	return m.DetailBookmarkSyncing()
 }
 
 var iconBookmarkOutline = lucide(`<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>`)
@@ -233,6 +240,10 @@ func (a *app) pageBookmarkButton(c *ui.Context, r *reader, p page) {
 	label, icon := m.DetailAddPageBookmark(), iconBookmarkOutline
 	if marked {
 		label, icon = m.DetailRemovePageBookmark(), iconBookmark
+	}
+	// 不可信时手里的只是旧的：照画出来，但不说「添加」「移除」
+	if !d.pageMarksTrusted() {
+		label = untrustedPageMarks(m, d)
 	}
 	pending := a.bookmarks.pages[id].pending
 	if pending {
