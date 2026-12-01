@@ -1,6 +1,7 @@
 // Package marks 是和网页版共用的作品标记（稍后再看、特别关心等）的键名与解析规则，
-// 标记存在服务端的全局元数据里，一样东西一个键：sukimi.<功能>.<账号 id>.<对象 id>。
-// 规则照抄网页版 features/<功能>/<功能>.ts，键名、取值差一个字两边就互相看不到。
+// 标记存在当前账号的全局元数据里，一样东西一个键：sukimi.<功能>.<对象 id>。
+// Suwayomi 的全局元数据各账号共用，线上的键在功能后面还有账号号（sukimi.<功能>.<账号>.<对象>），
+// 由它的实现拼。规则照抄网页版 features/<功能>/<功能>.ts，键名、取值差一个字两边就互相看不到。
 package marks
 
 import (
@@ -14,18 +15,17 @@ const (
 	Favorite = "favorite"
 )
 
-// 无登录服务端 user 传 0。
-func Prefix(feature string, user int) string {
-	return "sukimi." + feature + "." + strconv.Itoa(user) + "."
+func Prefix(feature string) string {
+	return "sukimi." + feature + "."
 }
 
-func Key(feature string, user, id int) string {
-	return Prefix(feature, user) + strconv.Itoa(id)
+func Key(feature string, id int) string {
+	return Prefix(feature) + strconv.Itoa(id)
 }
 
 // 键与值按网页版 Number() 解析，避免比网页版更严导致漏认。
-func Times(feature string, user int, metas map[string]string) map[int]int64 {
-	prefix := Prefix(feature, user)
+func Times(feature string, metas map[string]string) map[int]int64 {
+	prefix := Prefix(feature)
 	out := map[int]int64{}
 	for key, value := range metas {
 		rest, ok := strings.CutPrefix(key, prefix)

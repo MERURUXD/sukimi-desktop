@@ -158,7 +158,7 @@ func TestLibrarySnapNeedsFullResponse(t *testing.T) {
 // 快照里读完了、服务端上又有新话：快照期间不能按快照的未读数把稍后再看自动移出。
 func TestLaterSweepWaitsForFreshLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
-	key := marks.Key(marks.Later, apitest.UserID, 1)
+	key := apitest.AccountKey(apitest.UserID, marks.Key(marks.Later, 1))
 	h.fake.SetGlobalMeta(key, "1700000000")
 	caught := apitest.FakeManga(1)
 	caught.Unread, caught.LastReadAt = 0, 1_760_000_000
@@ -227,7 +227,7 @@ func TestAwayCheckWaitsForFreshLibrary(t *testing.T) {
 // 快照里在书库、读完了；之后被移出书库又有了新话：最新书库里没有它，不能按快照里那份把稍后再看移出。
 func TestLaterSweepUsesFreshDataForWorkLeftLibrary(t *testing.T) {
 	h := snapHarness(t, "NONE")
-	key := marks.Key(marks.Later, apitest.UserID, 3)
+	key := apitest.AccountKey(apitest.UserID, marks.Key(marks.Later, 3))
 	h.fake.SetGlobalMeta(key, "1700000000")
 	caught := apitest.FakeManga(3)
 	caught.Unread, caught.LastReadAt = 0, 1_760_000_000

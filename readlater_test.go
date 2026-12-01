@@ -14,7 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-func laterKey(id int) string { return marks.Key(marks.Later, apitest.UserID, id) }
+func laterKey(id int) string { return apitest.AccountKey(apitest.UserID, marks.Key(marks.Later, id)) }
 
 func laterIDs(h *harness) []int {
 	var ids []int
@@ -205,7 +205,7 @@ func TestLaterUsesAccountZeroOnLegacyServer(t *testing.T) {
 		}
 		return "", false
 	}
-	h.fake.SetGlobalMeta(marks.Key(marks.Later, 0, 2), "1800000000")
+	h.fake.SetGlobalMeta(apitest.AccountKey(0, marks.Key(marks.Later, 2)), "1800000000")
 	h.connect()
 	h.until("账号 0 的稍后再看", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })
 }

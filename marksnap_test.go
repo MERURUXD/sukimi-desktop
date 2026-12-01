@@ -11,7 +11,7 @@ import (
 func marksSnapHarness(t *testing.T) *harness {
 	t.Helper()
 	h := snapHarness(t, "NONE")
-	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.fake.SetGlobalMeta(favoriteKey(2), "1700000000")
 	h.connect()
 	h.until("书库和标记", func() bool {
@@ -20,7 +20,7 @@ func marksSnapHarness(t *testing.T) *harness {
 	h.until("标记快照存好", func() bool {
 		var s marksSnap
 		return h.a.snaps.Load(marksSnapName, h.url, marksSnapFormat, &s) &&
-			s.Values[marks.NSFWMangaKey(apitest.UserID, 1)] == "1" && s.Values[favoriteKey(2)] != ""
+			s.Values[marks.NSFWMangaKey(1)] == "1" && s.Values[marks.Key(marks.Favorite, 2)] != ""
 	})
 	return h
 }
@@ -28,7 +28,7 @@ func marksSnapHarness(t *testing.T) *harness {
 // 重新连上时先按上次的标记显示：只模糊标了 NSFW 的那部，特别关心照列；写标记仍等最新的。
 func TestMarksSnapShownUntilFreshArrives(t *testing.T) {
 	h := marksSnapHarness(t)
-	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "")
 	release := h.fake.Hold("GlobalMetas")
 	defer release()
 	h.a.connect()
@@ -69,11 +69,11 @@ func TestMarksSnapDroppedOnSignOut(t *testing.T) {
 // 整个分类标的 NSFW 要靠书库里的分类才判断得了：标记快照先到、书库还没到时照旧全部模糊。
 func TestMarksSnapBlursUntilLibraryArrives(t *testing.T) {
 	h := snapHarness(t, "NONE")
-	h.fake.SetGlobalMeta(marks.NSFWCategoryKey(apitest.UserID, 2), "1") // 作品 2 在「完结」
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(2)), "1") // 作品 2 在「完结」
 	h.connect()
 	h.until("标记快照存好", func() bool {
 		var s marksSnap
-		return h.a.snaps.Load(marksSnapName, h.url, marksSnapFormat, &s) && s.Values[marks.NSFWCategoryKey(apitest.UserID, 2)] == "1"
+		return h.a.snaps.Load(marksSnapName, h.url, marksSnapFormat, &s) && s.Values[marks.NSFWCategoryKey(2)] == "1"
 	})
 	h.a.snaps.Remove(h.a.snaps.Ticket(), librarySnapName)
 	release := h.fake.Hold("Library")

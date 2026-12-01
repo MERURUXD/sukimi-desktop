@@ -1,10 +1,6 @@
 package main
 
 import (
-	"context"
-	"strings"
-
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -37,9 +33,9 @@ func (a *app) loadLayoutIndex() {
 		return
 	}
 	x.loading, x.countErr, x.clearErr, x.confirm = true, "", "", false
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		ids, err := rememberedMangas(ctx, s)
+		ids, err := s.MangasWithMeta(ctx, readerMetaPrefix)
 		return func() {
 			if a.layoutIndex != x {
 				return
@@ -54,23 +50,6 @@ func (a *app) loadLayoutIndex() {
 	})
 }
 
-func rememberedMangas(ctx context.Context, s *api.Session) ([]int, error) {
-	res, err := api.ReaderMetaIndex(ctx, s)
-	if err != nil {
-		return nil, err
-	}
-	var ids []int
-	for _, m := range res.Mangas.Nodes {
-		for _, kv := range m.Meta {
-			if strings.HasPrefix(kv.Key, readerMetaPrefix) {
-				ids = append(ids, m.Id)
-				break
-			}
-		}
-	}
-	return ids, nil
-}
-
 // clearLayouts 删掉所有作品单独记的阅读设置。清除前重新取一遍名单，刚记上的也一起删；
 // 清除期间阅读器里改的排在后面，清完才写。
 func (a *app) clearLayouts() {
@@ -82,11 +61,11 @@ func (a *app) clearLayouts() {
 		x.confirm, x.clearErr, x.done = false, "", ""
 	}
 	w.clearing = true
-	s, ctx, gen, start := a.gql(), a.sessionCtx, a.gen, w.seq
+	s, ctx, gen, start := a.conn, a.sessionCtx, a.gen, w.seq
 	a.later(func() func() {
-		ids, err := rememberedMangas(ctx, s)
+		ids, err := s.MangasWithMeta(ctx, readerMetaPrefix)
 		if err == nil && len(ids) > 0 {
-			_, err = api.ClearReaderMeta(ctx, s, ids, []string{readerMetaPrefix})
+			err = s.DeleteMangaMeta(ctx, ids, readerMetaPrefix)
 		}
 		return func() {
 			if gen != a.gen {

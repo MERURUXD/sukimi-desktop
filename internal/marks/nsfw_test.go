@@ -2,12 +2,12 @@ package marks
 
 import "testing"
 
-// 键名、取值逐字照网页版 nsfw.ts。
+// 键名、取值照网页版 nsfw.ts，去掉账号号。
 func TestNSFWKeysMatchWeb(t *testing.T) {
 	for got, want := range map[string]string{
-		NSFWMangaKey(1, 5):        "sukimi.nsfw.1.m.5",
-		NSFWCategoryKey(0, 3):     "sukimi.nsfw.0.c.3",
-		NSFWSourceKey(2, "12345"): "sukimi.nsfw.2.s.12345",
+		NSFWMangaKey(5):        "sukimi.nsfw.m.5",
+		NSFWCategoryKey(3):     "sukimi.nsfw.c.3",
+		NSFWSourceKey("12345"): "sukimi.nsfw.s.12345",
 	} {
 		if got != want {
 			t.Fatalf("键是 %q，要 %q", got, want)
@@ -15,20 +15,19 @@ func TestNSFWKeysMatchWeb(t *testing.T) {
 	}
 }
 
-func TestParseNSFWKeepsOnlyValidEntriesOfThisAccount(t *testing.T) {
-	k := ParseNSFW(1, map[string]string{
-		"sukimi.nsfw.1.m.5":     "1",
-		"sukimi.nsfw.1.m.6":     "0",
-		"sukimi.nsfw.1.m.7":     "2", // 只认 1 和 0
-		"sukimi.nsfw.1.m.08":    "1", // 前导零不认
-		"sukimi.nsfw.1.m.9.1":   "1", // 多一段
-		"sukimi.nsfw.1.c.3":     "1",
-		"sukimi.nsfw.1.c.4":     "0", // 分类只认 1
-		"sukimi.nsfw.1.s.12345": "1",
-		"sukimi.nsfw.1.s.0":     "1", // 来源 id 不能是 0 开头
-		"sukimi.nsfw.1.s.abc":   "1",
-		"sukimi.nsfw.10.m.11":   "1", // 别的账号
-		"sukimi.nsfw.1.x.1":     "1",
+func TestParseNSFWKeepsOnlyValidEntries(t *testing.T) {
+	k := ParseNSFW(map[string]string{
+		"sukimi.nsfw.m.5":     "1",
+		"sukimi.nsfw.m.6":     "0",
+		"sukimi.nsfw.m.7":     "2", // 只认 1 和 0
+		"sukimi.nsfw.m.08":    "1", // 前导零不认
+		"sukimi.nsfw.m.9.1":   "1", // 多一段
+		"sukimi.nsfw.c.3":     "1",
+		"sukimi.nsfw.c.4":     "0", // 分类只认 1
+		"sukimi.nsfw.s.12345": "1",
+		"sukimi.nsfw.s.0":     "1", // 来源 id 不能是 0 开头
+		"sukimi.nsfw.s.abc":   "1",
+		"sukimi.nsfw.x.1":     "1",
 	})
 	if len(k.Manga) != 2 || !k.Manga[5] || k.Manga[6] || len(k.Categories) != 1 || !k.Categories[3] ||
 		len(k.Sources) != 1 || !k.Sources["12345"] {

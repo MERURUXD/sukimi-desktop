@@ -207,7 +207,7 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 func TestBrowseNSFWSourcesGroupedLast(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 3
-	h.fake.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "2"), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("2")), "1")
 	h.connect()
 	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
 	h.click(zh.NavBrowse())

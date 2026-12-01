@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -24,7 +24,7 @@ func (a *app) tagEdits() map[int]marks.TagEdit {
 	}
 	m.tags, m.tagsRev = map[int]marks.TagEdit{}, m.rev
 	if m.user != nil {
-		m.tags = marks.ParseTags(*m.user, m.values)
+		m.tags = marks.ParseTags(m.values)
 	}
 	return m.tags
 }
@@ -83,7 +83,7 @@ func (a *app) saveTags(changes map[int]string) {
 		m.inflight = map[string]int{}
 	}
 	for id, v := range changes {
-		key := marks.Key(marks.Tags, *m.user, id)
+		key := marks.Key(marks.Tags, id)
 		m.wrote[key] = m.seq
 		m.inflight[key]++
 		if v == "" {
@@ -107,9 +107,9 @@ func (a *app) flushTags() {
 	w := a.tagQueue[0]
 	a.tagQueue = a.tagQueue[1:]
 	a.tagBusy = true
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		var set []api.MetaInput
+		var set []backend.MetaEntry
 		var drop []string
 		for _, key := range slices.Sorted(func(yield func(string) bool) {
 			for k := range w {
@@ -119,7 +119,7 @@ func (a *app) flushTags() {
 			}
 		}) {
 			if v := w[key]; v != nil {
-				set = append(set, api.MetaInput{Key: key, Value: *v})
+				set = append(set, backend.MetaEntry{Key: key, Value: *v})
 			} else {
 				drop = append(drop, key)
 			}
@@ -128,14 +128,7 @@ func (a *app) flushTags() {
 		written, removed := make(tagWrite), make(tagWrite)
 		var err error
 		if len(set) > 0 {
-			var writeErr error
-			switch {
-			case len(set) == 1:
-				_, writeErr = api.SetGlobalMeta(ctx, s, set[0].Key, set[0].Value)
-			default:
-				_, writeErr = api.SetGlobalMetas(ctx, s, set)
-			}
-			if writeErr != nil {
+			if writeErr := s.SetGlobalMeta(ctx, set); writeErr != nil {
 				err = writeErr
 				for _, item := range set {
 					written[item.Key] = w[item.Key]
@@ -143,7 +136,7 @@ func (a *app) flushTags() {
 			}
 		}
 		if len(drop) > 0 {
-			if _, dropErr := api.DeleteGlobalMetas(ctx, s, drop); dropErr != nil {
+			if dropErr := s.DeleteGlobalMeta(ctx, drop); dropErr != nil {
 				err = errors.Join(err, dropErr)
 				for _, key := range drop {
 					removed[key] = nil

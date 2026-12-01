@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 // 按作品记住的阅读方式：模式、方向、缩放存在作品元数据里，键名和取值与网页版
@@ -195,27 +195,15 @@ func (a *app) sendLayout(id int) {
 	sent := w.queued[id]
 	delete(w.queued, id)
 	w.flying[id] = sent
-	metas := make([]api.MetaInput, 0, len(sent))
+	metas := make([]backend.MetaEntry, 0, len(sent))
 	for _, k := range slices.Sorted(maps.Keys(sent)) {
-		metas = append(metas, api.MetaInput{Key: k, Value: sent[k]})
+		metas = append(metas, backend.MetaEntry{Key: k, Value: sent[k]})
 	}
-	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
+	s, ctx, gen := a.conn, a.sessionCtx, a.gen
 	a.later(func() func() {
-		res, err := api.SetReaderMeta(ctx, s, id, metas)
-		if err == nil {
-			got := map[string]string{}
-			if res.SetMangaMetas != nil {
-				for _, m := range res.SetMangaMetas.Metas {
-					if m.MangaId == id {
-						got[m.Key] = m.Value
-					}
-				}
-			}
-			for k, v := range sent {
-				if got[k] != v {
-					err = errors.New(a.messages().ReaderServerUnconfirmed())
-				}
-			}
+		err := s.SetMangaMeta(ctx, id, metas)
+		if errors.Is(err, backend.ErrMetaUnconfirmed) {
+			err = errors.New(a.messages().ReaderServerUnconfirmed())
 		}
 		return func() {
 			if gen != a.gen {
@@ -257,16 +245,8 @@ func (a *app) metaLoader(d *detail) func(context.Context) (map[string]string, er
 	if !a.cfg.rememberLayout() || a.conn == nil {
 		return func(context.Context) (map[string]string, error) { return nil, nil }
 	}
-	s, id := a.gql(), d.m.id
+	s, id := a.conn, d.m.id
 	return func(ctx context.Context) (map[string]string, error) {
-		res, err := api.ReaderMangaMeta(ctx, s, id)
-		if err != nil {
-			return nil, err
-		}
-		meta := map[string]string{}
-		for _, m := range res.Manga.Meta {
-			meta[m.Key] = m.Value
-		}
-		return meta, nil
+		return s.MangaMeta(ctx, id)
 	}
 }

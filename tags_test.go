@@ -9,7 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
-func tagsKey(id int) string { return marks.Key(marks.Tags, apitest.UserID, id) }
+func tagsKey(id int) string { return apitest.AccountKey(apitest.UserID, marks.Key(marks.Tags, id)) }
 
 func tagsHarness(t *testing.T, metas map[string]string) *harness {
 	t.Helper()
@@ -235,8 +235,8 @@ func TestTagSaveMixedOutcomeKeepsWrittenHalf(t *testing.T) {
 		t.Skip("书库里只有一部作品，构造不出两部")
 	}
 
-	firstKey := marks.Key(marks.Tags, user, first)
-	secondKey := marks.Key(marks.Tags, user, second)
+	firstKey := apitest.AccountKey(user, marks.Key(marks.Tags, first))
+	secondKey := apitest.AccountKey(user, marks.Key(marks.Tags, second))
 	// 两部作品在服务端原本各有标签
 	h.fake.SetGlobalMeta(firstKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原甲"}}))
 	h.fake.SetGlobalMeta(secondKey, marks.SerializeTags(marks.TagEdit{Add: []string{"原乙"}}))

@@ -11,7 +11,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func favoriteKey(id int) string { return marks.Key(marks.Favorite, apitest.UserID, id) }
+func favoriteKey(id int) string {
+	return apitest.AccountKey(apitest.UserID, marks.Key(marks.Favorite, id))
+}
 
 func visibleIDs(h *harness) []int {
 	var ids []int
