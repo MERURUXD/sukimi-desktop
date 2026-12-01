@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
@@ -382,7 +383,7 @@ func TestHomeWeekRefetchesAfterProgress(t *testing.T) {
 	h.connect()
 	h.until("这一周", h.weekLoaded)
 	before := h.fake.Requests("WeekUpdates")
-	h.a.saved(unreadCount{3, 1}, []int{apitest.ChapterID(3, 2)}, func(c *chapter) { c.read = true })
+	h.a.saved(backend.Unread{Manga: 3, Count: 1}, []int{apitest.ChapterID(3, 2)}, func(c *chapter) { c.read = true })
 	h.until("重取", func() bool { return h.fake.Requests("WeekUpdates") > before && h.weekLoaded() })
 }
 

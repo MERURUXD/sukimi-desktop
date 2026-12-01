@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
@@ -350,14 +351,14 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 }
 
 func (a *app) syncOffline() {
-	st, s, ctx := a.offStore(), a.gql(), a.sessionCtx
+	st, s, ctx := a.offStore(), a.conn, a.sessionCtx
 	if st == nil || s == nil {
 		return
 	}
 	a.later(func() func() {
 		type sent struct {
 			w progress.Write
-			u unreadCount
+			u backend.Unread
 		}
 		var done []sent
 		byManga := map[int][]offline.Progress{}
@@ -372,34 +373,29 @@ func (a *app) syncOffline() {
 				}
 				continue
 			}
-			r, err := api.MangaDetail(ctx, s, manga)
+			r, err := s.MangaDetail(ctx, manga, false)
 			if err != nil {
 				continue
 			}
 			for _, p := range ps {
-				k := slices.IndexFunc(r.Chapters.Nodes, func(n api.MangaDetailChaptersChapterNodeListNodesChapterType) bool { return n.Id == p.Chapter })
+				k := slices.IndexFunc(r.Chapters, func(n backend.Chapter) bool { return n.ID == p.Chapter })
 				if k < 0 {
 					st.Settle(p)
 					continue
 				}
-				n := r.Chapters.Nodes[k]
-				if w, ok := replay(p, n.User.IsRead, n.User.LastPageRead); ok {
+				n := r.Chapters[k]
+				if w, ok := replay(p, n.Read, n.LastPage); ok {
 					// 服务端没数过页数的话，写进度前要先让它载入页面
-					if n.PageCount == 0 {
+					if n.Pages == 0 {
 						if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
 							continue
 						}
 					}
-					var read *bool
-					if w.Read {
-						read = &w.Read
-					}
-					res, err := api.SaveProgress(ctx, s, w.Chapter, w.Page, read)
+					u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: p.At})
 					if err != nil {
 						continue
 					}
-					m := res.UpdateChapter.Chapter.Manga
-					done = append(done, sent{w, unreadCount{m.Id, m.User.UnreadCount}})
+					done = append(done, sent{w, u})
 				}
 				st.Settle(p)
 			}
@@ -412,8 +408,8 @@ func (a *app) syncOffline() {
 					c.lastPage, c.lastReadAt = d.w.Page, at
 					c.read = c.read || d.w.Read
 				})
-				if d.w.Read && !slices.Contains(finished, d.u.manga) {
-					finished = append(finished, d.u.manga)
+				if d.w.Read && !slices.Contains(finished, d.u.Manga) {
+					finished = append(finished, d.u.Manga)
 				}
 			}
 			if len(finished) > 0 {

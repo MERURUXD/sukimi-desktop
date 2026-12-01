@@ -147,7 +147,7 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 					}
 					m := &manga{
 						id: n.Id, title: n.Title, path: deref(n.ThumbnailUrl), search: strings.ToLower(n.Title),
-						status: n.Status, source: src.id, sourceName: src.name,
+						status: api.StatusOf(n.Status), source: src.id, sourceName: src.name,
 					}
 					hit.items = append(hit.items, m)
 					hit.inLib[n.Id] = n.User.InLibrary

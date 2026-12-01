@@ -1927,12 +1927,18 @@ func (v *LibraryChapterStatesChaptersChapterNodeList) GetNodes() []LibraryChapte
 
 // LibraryChapterStatesChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
 type LibraryChapterStatesChaptersChapterNodeListNodesChapterType struct {
-	Id   int                                                                            `json:"id"`
-	User LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+	Id      int                                                                            `json:"id"`
+	MangaId int                                                                            `json:"mangaId"`
+	User    LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
 }
 
 // GetId returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
 func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
+
+// GetMangaId returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.MangaId, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetMangaId() int {
+	return v.MangaId
+}
 
 // GetUser returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
 func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetUser() LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
@@ -16868,6 +16874,7 @@ query LibraryChapterStates ($ids: [Int!]!) {
 	chapters(filter: {mangaId:{in:$ids}}) {
 		nodes {
 			id
+			mangaId
 			user {
 				isRead
 				lastPageRead

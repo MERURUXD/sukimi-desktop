@@ -110,7 +110,7 @@ func TestMigrationSearchScopeAndCandidateGroups(t *testing.T) {
 	}
 	ok, empty := s.hits[0], s.hits[1]
 	if ok.state != searchOK || len(ok.items) != 1 || ok.items[0].id != 23 || ok.items[0].source != "2" ||
-		ok.items[0].path != "/fake-cover" || !ok.inLib[23] || ok.items[0].status != api.MangaStatusOngoing {
+		ok.items[0].path != "/fake-cover" || !ok.inLib[23] || ok.items[0].status != backend.StatusOngoing {
 		t.Fatal("候选资料或书库状态不正确，或者旧作品混入候选")
 	}
 	if empty.state != searchNone || len(empty.items) != 0 {

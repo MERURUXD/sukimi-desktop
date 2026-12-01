@@ -10,6 +10,7 @@ import (
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -97,7 +98,7 @@ func (a *app) nextTrackCommand(id int) {
 					counts[ch.Manga.Id] = ch.Manga.User.UnreadCount
 				}
 				for id, ids := range byManga {
-					a.saved(unreadCount{id, counts[id]}, ids, func(ch *chapter) { ch.read = true })
+					a.saved(backend.Unread{Manga: id, Count: counts[id]}, ids, func(ch *chapter) { ch.read = true })
 				}
 			}
 			a.nextTrackCommand(id)

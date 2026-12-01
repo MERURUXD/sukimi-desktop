@@ -13,8 +13,9 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 	case "LibraryChapterStates":
 		var nodes []string
 		for _, id := range vars["ids"].([]any) {
-			for _, c := range f.chapters(int(id.(float64))) {
-				nodes = append(nodes, fmt.Sprintf(`{"id":%d,"user":{"isRead":%t,"lastPageRead":%d}}`, c.ID, c.Read, c.LastPage))
+			manga := int(id.(float64))
+			for _, c := range f.chapters(manga) {
+				nodes = append(nodes, fmt.Sprintf(`{"id":%d,"mangaId":%d,"user":{"isRead":%t,"lastPageRead":%d}}`, c.ID, manga, c.Read, c.LastPage))
 			}
 		}
 		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func (a *app) startLibraryAction() bool {
@@ -54,25 +54,22 @@ func (a *app) markLibrary(ids []int, read bool) {
 		return
 	}
 	a.removeConfirm = nil
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.LibraryChapterStates(ctx, s, ids)
-		var result *api.MarkChaptersResponse
+		states, err := s.ChaptersOf(ctx, ids)
+		var result []backend.Unread
+		byManga := map[int][]int{}
 		if err == nil {
 			var chapters []int
-			for _, ch := range r.Chapters.Nodes {
-				if ch.User.IsRead != read || !read && ch.User.LastPageRead > 0 {
-					chapters = append(chapters, ch.Id)
+			for _, ch := range states {
+				if ch.Read != read || !read && ch.LastPage > 0 {
+					chapters = append(chapters, ch.ID)
+					byManga[ch.Manga] = append(byManga[ch.Manga], ch.ID)
 				}
-			}
-			var page *int
-			if !read {
-				zero := 0
-				page = &zero
 			}
 			if len(chapters) > 0 {
 				if err = ctx.Err(); err == nil {
-					result, err = api.MarkChapters(ctx, s, chapters, read, page)
+					result, err = s.MarkChapters(ctx, chapters, read)
 				}
 			}
 		}
@@ -83,15 +80,8 @@ func (a *app) markLibrary(ids []int, read bool) {
 				return
 			}
 			if result != nil {
-				byManga := map[int][]int{}
-				counts := map[int]int{}
-				for _, ch := range result.UpdateChapters.Chapters {
-					m := ch.Manga
-					byManga[m.Id] = append(byManga[m.Id], ch.Id)
-					counts[m.Id] = m.User.UnreadCount
-				}
-				for id, chapters := range byManga {
-					a.saved(unreadCount{id, counts[id]}, chapters, func(ch *chapter) {
+				for _, u := range result {
+					a.saved(u, byManga[u.Manga], func(ch *chapter) {
 						ch.read = read
 						if !read {
 							ch.lastPage = 0
@@ -137,9 +127,9 @@ func (a *app) removeLibrary(ids []int) {
 	if len(ids) == 0 || !a.startLibraryWrite() {
 		return
 	}
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.RemoveLibraryMangas(ctx, s, ids)
+		err := s.RemoveFromLibrary(ctx, ids)
 		return func() {
 			a.endLibraryWrite()
 			if err != nil {
@@ -150,11 +140,9 @@ func (a *app) removeLibrary(ids []int) {
 			if a.removedLibrary == nil {
 				a.removedLibrary = map[int]bool{}
 			}
-			for _, m := range r.UpdateMangas.Mangas {
-				if !m.User.InLibrary {
-					removed[m.Id] = true
-					a.removedLibrary[m.Id] = true
-				}
+			for _, id := range ids {
+				removed[id] = true
+				a.removedLibrary[id] = true
 			}
 			if a.strays == nil {
 				a.strays = map[int]*manga{}

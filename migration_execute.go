@@ -242,7 +242,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		if r.UpdateManga == nil || r.UpdateManga.Manga.Id != pair.to || !r.UpdateManga.Manga.User.InLibrary {
 			return catalogError(locales.Messages.MigrationErrorAddUnconfirmed)
 		}
-		out.added = libraryManga(r.UpdateManga.Manga.LibraryMangaFields)
+		out.added = libraryManga(api.MangaOf(r.UpdateManga.Manga.LibraryMangaFields))
 		return nil
 	}) {
 		return

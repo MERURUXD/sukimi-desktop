@@ -53,7 +53,7 @@ func (a *app) syncLater(fetched bool) {
 		var fresh []*manga
 		if err == nil {
 			for _, n := range r.Mangas.Nodes {
-				fresh = append(fresh, libraryManga(n.LibraryMangaFields))
+				fresh = append(fresh, libraryManga(api.MangaOf(n.LibraryMangaFields)))
 			}
 		}
 		return func() {

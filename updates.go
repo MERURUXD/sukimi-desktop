@@ -300,7 +300,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 	downloadRevision := a.downloadSnapshot()
 	a.readerRequest++
 	request := a.readerRequest
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	snaps, server, cached := a.snaps, a.server, a.inLibrary(m)
 	a.later(func() func() {
 		// 存过这部的详情、里面也有这一话（没有就是之后才更新的），就按它直接开，不等服务端：
@@ -308,7 +308,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 		if !cached {
 			snaps = nil
 		}
-		if snap, ok := loadDetailSnap(snaps, server, m.id); ok &&
+		if snap, ok := loadDetailSnap(snaps, server, s.Kind(), m.id); ok &&
 			slices.ContainsFunc(snap.Chapters, func(c chapterSnap) bool { return c.ID == chapterID }) {
 			return func() {
 				done()
@@ -322,7 +322,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 				a.refreshDetail(d)
 			}
 		}
-		r, err := api.MangaDetail(ctx, s, m.id)
+		r, err := s.MangaDetail(ctx, m.id, false)
 		return func() {
 			done()
 			if request != a.readerRequest {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -30,7 +31,7 @@ type searchHit struct {
 	src    source
 	state  int
 	items  []*manga
-	status map[int]api.MangaStatus
+	status map[int]backend.MangaStatus
 	inLib  map[int]bool
 	more   bool
 	err    string
@@ -107,7 +108,7 @@ func (a *app) searchSources(s *search) {
 	gen, q := s.gen, s.q
 	slots := make(chan struct{}, searchParallel)
 	for _, src := range b.sources {
-		h := &searchHit{src: src, status: map[int]api.MangaStatus{}, inLib: map[int]bool{}}
+		h := &searchHit{src: src, status: map[int]backend.MangaStatus{}, inLib: map[int]bool{}}
 		s.hits = append(s.hits, h)
 		sess, ctx := a.gql(), a.sessionCtx
 		a.later(func() func() {
@@ -142,7 +143,7 @@ func (a *app) searchDone(s *search, h *searchHit, r *api.FetchSourceMangaRespons
 			m := a.strayFrom(a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)), h.src.id)
 			h.items = append(h.items, m)
 			h.inLib[n.Id] = n.User.InLibrary
-			h.status[n.Id] = n.Status
+			h.status[n.Id] = api.StatusOf(n.Status)
 		}
 	}
 }

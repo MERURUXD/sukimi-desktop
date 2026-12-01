@@ -169,7 +169,7 @@ func (a *app) loadStatWorks(p *homePage, seq int) {
 				return
 			}
 			for _, n := range r.Mangas.Nodes {
-				a.laterRef(libraryManga(n.LibraryMangaFields))
+				a.laterRef(libraryManga(api.MangaOf(n.LibraryMangaFields)))
 			}
 			a.startCoverWorkers()
 		}

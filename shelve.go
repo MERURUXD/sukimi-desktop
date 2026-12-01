@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -44,14 +45,33 @@ func shelfSplit(n int, id func(int) int, shelf func(int) bool) (ids []int, shelv
 	return ids, shelved
 }
 
-func libraryCategories(r *api.LibraryResponse) []category {
+func isShelf(c backend.Category) bool {
+	_, ok := c.Meta[shelfMetaKey]
+	return ok
+}
+
+// splitShelf 把作品所在的分类分成书库里显示的分类和「是否搁置」。
+func splitShelf(cats []backend.Category) (ids []int, shelved bool) {
+	return shelfSplit(len(cats), func(i int) int { return cats[i].ID }, func(i int) bool { return isShelf(cats[i]) })
+}
+
+func libraryCategories(lib backend.Library) []category {
 	var cats []category
-	for _, c := range r.Categories.Nodes {
-		if !isShelfCategory(c.Meta) {
-			cats = append(cats, category{id: c.Id, name: c.Name, isDefault: c.Default})
+	for _, c := range lib.Categories {
+		if !isShelf(c) {
+			cats = append(cats, category{id: c.ID, name: c.Name, isDefault: c.Default})
 		}
 	}
 	return cats
+}
+
+// libraryOf 把整份书库换成界面用的分类与作品。
+func libraryOf(lib backend.Library) ([]category, []*manga) {
+	mangas := make([]*manga, len(lib.Manga))
+	for i, n := range lib.Manga {
+		mangas[i] = libraryManga(n)
+	}
+	return libraryCategories(lib), mangas
 }
 
 // 跳过非书库作品（服务端本就不检查其更新）。

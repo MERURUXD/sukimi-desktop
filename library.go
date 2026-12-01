@@ -3,8 +3,9 @@ package main
 import (
 	"cmp"
 	"context"
-	"fmt"
+	"errors"
 	"log"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -34,7 +34,7 @@ type manga struct {
 	updated             int64 // 最新一话抓到或发布时间，取较晚者
 	fetched             int64 // 最新一话抓取时间；特别关心的离开提示只看此字段
 	total               int
-	status              api.MangaStatus
+	status              backend.MangaStatus
 	source, sourceName  string
 	// readName/readHides/everRead 供首页「好久没看」「还没开始读」区分未开始与被隐藏/仅标已读作品
 	readName  string
@@ -236,6 +236,7 @@ const (
 	coverQueue   = 64
 )
 
+// seconds 换算 Suwayomi 的数字字符串时间（秒或毫秒），只给还直接用 GraphQL 结果的页面。
 func seconds(s string, ms bool) int64 {
 	n, _ := strconv.ParseInt(s, 10, 64)
 	if ms {
@@ -254,13 +255,13 @@ func (a *app) loadLibrary() {
 	query := a.libraryQuery
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	m := a.messages()
 	a.busy = true
 	a.later(func() func() {
-		r, err := api.Library(ctx, s)
-		if err == nil && (r == nil || r.Categories.Nodes == nil || r.Mangas.Nodes == nil) {
-			err = fmt.Errorf("%s", m.LibraryLibraryLoadIncomplete())
+		lib, err := s.Library(ctx)
+		if errors.Is(err, backend.ErrIncomplete) {
+			err = errors.New(m.LibraryLibraryLoadIncomplete())
 		}
 		if err != nil {
 			return func() {
@@ -270,11 +271,7 @@ func (a *app) loadLibrary() {
 				}
 			}
 		}
-		cats := libraryCategories(r)
-		mangas := make([]*manga, len(r.Mangas.Nodes))
-		for i, n := range r.Mangas.Nodes {
-			mangas[i] = libraryManga(n.LibraryMangaFields)
-		}
+		cats, mangas := libraryOf(lib)
 		return func() {
 			if query != a.libraryQuery {
 				return
@@ -282,7 +279,7 @@ func (a *app) loadLibrary() {
 			wasStale := a.libraryStale
 			a.busy, a.libraryLoaded, a.libraryErr = false, true, ""
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
-			a.saveLibrarySnap(r)
+			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
 			a.startCoverWorkers()
 			a.loadLibraryMarks(wasStale)
@@ -360,40 +357,26 @@ func (a *app) validateLibraryCategory() {
 	}
 }
 
-func libraryManga(n api.LibraryMangaFields) *manga {
+func libraryManga(n backend.Manga) *manga {
 	m := &manga{
-		id: n.Id, title: n.Title,
-		unread: n.User.UnreadCount, downloaded: n.User.DownloadCount,
-		added: seconds(n.User.InLibraryAt, false), total: n.Chapters.TotalCount, status: n.Status,
+		id: n.ID, title: n.Title,
+		unread: n.Unread, downloaded: n.Downloaded,
+		added: n.AddedAt, total: n.Chapters, status: n.Status,
+		source: n.SourceID, sourceName: n.SourceName, path: n.Cover,
+		// 稍后再看、阅读统计按 id 查到的作品也走这里，其中不在书库的不落盘
+		coverDisk: n.InLibrary, coverStamp: n.CoverVersion,
+		everRead: n.EverRead, fetched: n.LatestFetchedAt,
+		updated: max(n.LatestFetchedAt, n.LatestUploadedAt),
 	}
-	if n.Source != nil {
-		m.source, m.sourceName = n.Source.Id, n.Source.DisplayName
-	}
-	if n.ThumbnailUrl != nil {
-		m.path = *n.ThumbnailUrl
-	}
-	// 稍后再看、阅读统计按 id 查到的作品也走这里，其中不在书库的不落盘
-	m.coverDisk, m.coverStamp = n.User.InLibrary, deref(n.ThumbnailUrlLastFetched)
-	m.author = strings.Join(slices.DeleteFunc([]string{deref(n.Author), deref(n.Artist)}, func(s string) bool { return s == "" }), " / ")
+	m.author = strings.Join(slices.DeleteFunc([]string{n.Author, n.Artist}, func(s string) bool { return s == "" }), " / ")
 	m.search = strings.ToLower(m.title + "\n" + m.author)
 	m.genre = n.Genre
-	cats := n.Categories.Nodes
-	m.categories, m.shelved = shelfSplit(len(cats), func(i int) int { return cats[i].Id }, func(i int) bool { return isShelfCategory(cats[i].Meta) })
-	if c := n.User.LastReadChapter; c != nil {
-		m.read = seconds(c.User.LastReadAt, false)
-		m.readName = c.Name
-		for _, x := range c.Meta {
-			m.readHides = appendHide(m.readHides, x.Key, x.Value)
+	m.categories, m.shelved = splitShelf(n.Categories)
+	if c := n.LastRead; c != nil {
+		m.read, m.readName = c.ReadAt, c.Name
+		for _, k := range slices.Sorted(maps.Keys(c.Meta)) {
+			m.readHides = appendHide(m.readHides, k, c.Meta[k])
 		}
-	}
-	m.everRead = n.User.LatestReadChapter != nil
-	// fetchedAt 是秒，uploadDate 是毫秒。
-	if c := n.LatestFetchedChapter; c != nil {
-		m.updated = seconds(c.FetchedAt, false)
-		m.fetched = m.updated
-	}
-	if c := n.LatestUploadedChapter; c != nil {
-		m.updated = max(m.updated, seconds(c.UploadDate, true))
 	}
 	return m
 }

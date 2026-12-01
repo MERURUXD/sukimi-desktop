@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
@@ -24,7 +24,10 @@ func (h *harness) useSnaps() {
 	h.t.Cleanup(func() { snaps.Load("", "", "", new(any)) })
 }
 
-func (h *harness) snapSaved() bool { return loadLibrarySnap(h.a.snaps, h.url) != nil }
+func (h *harness) snapSaved() bool {
+	_, ok := loadLibrarySnap(h.a.snaps, h.url, backend.Suwayomi)
+	return ok
+}
 
 func unreadOf(h *harness, id int) int {
 	if m := h.a.mangaByID(id); m != nil {
@@ -113,10 +116,8 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 	}
 
 	// 上一个账号留下的快照：重新登录（可能是另一个人）时不显示，并且删掉
-	var r api.LibraryResponse
-	r.Categories.Nodes = []api.LibraryCategoriesCategoryNodeListNodesCategoryType{}
-	r.Mangas.Nodes = []api.LibraryMangasMangaNodeListNodesMangaType{{}}
-	h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.url, queryVersion(api.Library_Operation), &r)
+	lib := backend.Library{Categories: []backend.Category{}, Manga: []backend.Manga{{}}}
+	h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.url, snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
 	if !h.snapSaved() {
 		t.Fatal("没能造出旧快照")
 	}
@@ -135,16 +136,19 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 // 缺分类或作品列表的快照（字段是后加的）不用。
 func TestLibrarySnapNeedsFullResponse(t *testing.T) {
 	s := openSnaps(t.TempDir())
-	var r api.LibraryResponse
-	r.Mangas.Nodes = []api.LibraryMangasMangaNodeListNodesMangaType{}
-	s.Save(s.Ticket(), librarySnapName, "http://a.test", queryVersion(api.Library_Operation), &r)
-	if loadLibrarySnap(s, "http://a.test") != nil {
+	version := snapVersion(backend.Suwayomi, librarySnapFormat)
+	lib := backend.Library{Manga: []backend.Manga{}}
+	s.Save(s.Ticket(), librarySnapName, "http://a.test", version, &lib)
+	if _, ok := loadLibrarySnap(s, "http://a.test", backend.Suwayomi); ok {
 		t.Fatal("没有分类列表的快照被用了")
 	}
-	r.Categories.Nodes = []api.LibraryCategoriesCategoryNodeListNodesCategoryType{}
-	s.Save(s.Ticket(), librarySnapName, "http://a.test", queryVersion(api.Library_Operation), &r)
-	if loadLibrarySnap(s, "http://a.test") == nil {
+	lib.Categories = []backend.Category{}
+	s.Save(s.Ticket(), librarySnapName, "http://a.test", version, &lib)
+	if _, ok := loadLibrarySnap(s, "http://a.test", backend.Suwayomi); !ok {
 		t.Fatal("完整的快照读不到")
+	}
+	if _, ok := loadLibrarySnap(s, "http://a.test", backend.Shiki); ok {
+		t.Fatal("另一种后端的快照被用了")
 	}
 	if openSnaps("") != nil {
 		t.Fatal("没有目录时应不存快照")

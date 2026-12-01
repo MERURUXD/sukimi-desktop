@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 )
 
@@ -18,20 +18,20 @@ const (
 	// 详情快照合计上限（压缩后）。按一部 100 话约 28 KB 未压缩算，上限前能存两千多部；
 	// 每次取到最新书库时把已不在书库的删掉，超出时按最久没打开的删。
 	detailSnapLimit = 64 << 20
-	// detailSnap 的字段改了就加一；查询改了由摘要自动区分
-	detailSnapFormat = "1"
+	// detailSnap 的字段改了就加一
+	detailSnapFormat = "2"
 )
 
 type detailSnap struct {
-	RealURL  string          `json:"realUrl,omitempty"`
-	Author   string          `json:"author,omitempty"`
-	Status   api.MangaStatus `json:"status,omitempty"`
-	Source   string          `json:"source,omitempty"`
-	SourceID string          `json:"sourceId,omitempty"`
-	Desc     string          `json:"desc,omitempty"`
-	Genres   []string        `json:"genres,omitempty"`
-	LastRead int             `json:"lastRead,omitempty"`
-	Chapters []chapterSnap   `json:"chapters"`
+	RealURL  string              `json:"realUrl,omitempty"`
+	Author   string              `json:"author,omitempty"`
+	Status   backend.MangaStatus `json:"status,omitempty"`
+	Source   string              `json:"source,omitempty"`
+	SourceID string              `json:"sourceId,omitempty"`
+	Desc     string              `json:"desc,omitempty"`
+	Genres   []string            `json:"genres,omitempty"`
+	LastRead int                 `json:"lastRead,omitempty"`
+	Chapters []chapterSnap       `json:"chapters"`
 }
 
 type chapterSnap struct {
@@ -51,9 +51,7 @@ type chapterSnap struct {
 
 func detailSnapName(id int) string { return detailSnapDir + "/" + strconv.Itoa(id) }
 
-func detailSnapVersion() string {
-	return queryVersion(api.MangaDetail_Operation) + "." + detailSnapFormat
-}
+func detailSnapVersion(kind backend.Kind) string { return snapVersion(kind, detailSnapFormat) }
 
 func snapOfDetail(d *detail) detailSnap {
 	// 交给后台存，map 和切片都复制一份：界面线程之后还会改详情里的（如页书签写回来）
@@ -78,7 +76,7 @@ func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
 		return
 	}
 	var s detailSnap
-	a.snaps.Update(a.snaps.Ticket(), detailSnapName(manga), a.server, detailSnapVersion(), &s, func() bool {
+	a.snaps.Update(a.snaps.Ticket(), detailSnapName(manga), a.server, detailSnapVersion(a.kind()), &s, func() bool {
 		d := &detail{}
 		s.fill(d)
 		touched := applyChapterChange(d, ids, change)
@@ -124,9 +122,9 @@ func (s detailSnap) fill(d *detail) {
 	}
 }
 
-func loadDetailSnap(snaps *localsnap.Store, server string, id int) (detailSnap, bool) {
+func loadDetailSnap(snaps *localsnap.Store, server string, kind backend.Kind, id int) (detailSnap, bool) {
 	var s detailSnap
-	ok := snaps.Load(detailSnapName(id), server, detailSnapVersion(), &s) && s.Chapters != nil
+	ok := snaps.Load(detailSnapName(id), server, detailSnapVersion(kind), &s) && s.Chapters != nil
 	return s, ok
 }
 
@@ -135,7 +133,7 @@ func (a *app) persistDetail(d *detail) {
 	if d == nil || a.snaps == nil || d.loading || !a.inLibrary(d.m) {
 		return
 	}
-	a.saveSnap(detailSnapName(d.m.id), detailSnapVersion(), snapOfDetail(d))
+	a.saveSnap(detailSnapName(d.m.id), detailSnapVersion(a.kind()), snapOfDetail(d))
 }
 
 // persistOpenDetails 在退出前、进度冲洗完后同步存下开着的详情和阅读器读到的位置：
@@ -149,7 +147,7 @@ func (a *app) persistOpenDetails() {
 		if d == nil || a.snaps == nil || d.loading || !a.inLibrary(d.m) {
 			continue
 		}
-		if err := a.snaps.Save(a.snaps.Ticket(), detailSnapName(d.m.id), a.server, detailSnapVersion(), snapOfDetail(d)); err != nil {
+		if err := a.snaps.Save(a.snaps.Ticket(), detailSnapName(d.m.id), a.server, detailSnapVersion(a.kind()), snapOfDetail(d)); err != nil {
 			log.Printf("详情快照存不了：%v", err)
 		}
 	}
@@ -173,9 +171,9 @@ func (a *app) showDetailSnap(d *detail) {
 	if a.snaps == nil || !a.inLibrary(d.m) {
 		return
 	}
-	snaps, server, id := a.snaps, a.server, d.m.id
+	snaps, server, kind, id := a.snaps, a.server, a.kind(), d.m.id
 	a.later(func() func() {
-		s, ok := loadDetailSnap(snaps, server, id)
+		s, ok := loadDetailSnap(snaps, server, kind, id)
 		if !ok {
 			return nil
 		}
@@ -222,16 +220,9 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx, id := a.gql(), a.sessionCtx, d.m.id
+	s, ctx, id := a.conn, a.sessionCtx, d.m.id
 	a.later(func() func() {
-		var r *api.MangaDetailResponse
-		var err error
-		if fromSource {
-			_, err = api.RefreshMangaDetail(ctx, s, id)
-		}
-		if err == nil {
-			r, err = api.MangaDetail(ctx, s, id)
-		}
+		r, err := s.MangaDetail(ctx, id, fromSource)
 		return func() {
 			d.refreshing = false
 			switch {
@@ -262,7 +253,7 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 
 // mergeFreshChapters 在阅读器开着、不能换章节列表时，按章节 id 把最新的书签、页书签和下载状态合进来，
 // 页书签从此按服务端现有的改。进度不合：阅读器里一直在写，取回来的多半比本机旧。
-func (a *app) mergeFreshChapters(d *detail, r *api.MangaDetailResponse, bookmarkRevision, downloadRevision uint64) {
+func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64) {
 	fresh := &detail{}
 	fresh.fill(r)
 	for i := range d.chapters {
@@ -294,9 +285,9 @@ func (a *app) refreshDetailSnap(m *manga) {
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.MangaDetail(ctx, s, m.id)
+		r, err := s.MangaDetail(ctx, m.id, false)
 		if err != nil {
 			return nil
 		}
@@ -318,7 +309,7 @@ func (a *app) refreshDetailSnap(m *manga) {
 	})
 }
 
-func (a *app) applyDetail(d *detail, r *api.MangaDetailResponse, bookmarkRevision, downloadRevision uint64) {
+func (a *app) applyDetail(d *detail, r backend.MangaDetail, bookmarkRevision, downloadRevision uint64) {
 	var picked []int
 	anchor := -1
 	if d.picking {

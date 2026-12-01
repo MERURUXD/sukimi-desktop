@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -89,19 +89,19 @@ func homeModuleTitle(m locales.Messages, id string) string {
 	return id
 }
 
-func homeMangaStatus(m locales.Messages, status api.MangaStatus) string {
+func homeMangaStatus(m locales.Messages, status backend.MangaStatus) string {
 	switch status {
-	case api.MangaStatusOngoing:
+	case backend.StatusOngoing:
 		return m.HomeStatusOngoing()
-	case api.MangaStatusCompleted:
+	case backend.StatusCompleted:
 		return m.HomeStatusCompleted()
-	case api.MangaStatusPublishingFinished:
+	case backend.StatusPublishingFinished:
 		return m.HomeStatusPublishingFinished()
-	case api.MangaStatusOnHiatus:
+	case backend.StatusOnHiatus:
 		return m.HomeStatusOnHiatus()
-	case api.MangaStatusCancelled:
+	case backend.StatusCancelled:
 		return m.HomeStatusCancelled()
-	case api.MangaStatusLicensed:
+	case backend.StatusLicensed:
 		return m.HomeStatusLicensed()
 	default:
 		return ""

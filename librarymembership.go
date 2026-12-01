@@ -1,12 +1,12 @@
 package main
 
 import (
-	"fmt"
+	"errors"
 	"slices"
 	"strings"
 	"unicode"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 	"golang.org/x/text/unicode/norm"
@@ -61,10 +61,10 @@ func (a *app) prepareLibraryAdd(target *manga) {
 	}
 	op := &libraryAddition{target: target, phase: libraryAddChecking}
 	a.libraryAdd = op
-	s, ctx, id := a.gql(), a.sessionCtx, target.id
+	s, ctx, id := a.conn, a.sessionCtx, target.id
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
-		r, err := api.Library(ctx, s)
+		lib, err := s.Library(ctx)
 		return func() {
 			if a.libraryAdd != op {
 				return
@@ -76,8 +76,8 @@ func (a *app) prepareLibraryAdd(target *manga) {
 			}
 			if err == nil {
 				var library []*manga
-				for _, n := range r.Mangas.Nodes {
-					m := libraryManga(n.LibraryMangaFields)
+				for _, n := range lib.Manga {
+					m := libraryManga(n)
 					if m.id == id {
 						a.acceptLibraryManga(m, target, downloadRevision)
 						a.libraryAdd = nil
@@ -114,15 +114,15 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 		return
 	}
 	op.phase, op.err = libraryAddSaving, ""
-	s, ctx, id := a.gql(), a.sessionCtx, op.target.id
+	s, ctx, id := a.conn, a.sessionCtx, op.target.id
 	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
 	a.later(func() func() {
-		r, err := api.AddLibraryManga(ctx, s, id)
+		added, err := s.AddToLibrary(ctx, id)
 		return func() {
 			a.endLibraryWrite()
-			if err == nil && (r.UpdateManga == nil || r.UpdateManga.Manga.Id != id || !r.UpdateManga.Manga.User.InLibrary) {
-				err = fmt.Errorf("%s", m.LibraryAddIncomplete())
+			if errors.Is(err, backend.ErrIncomplete) {
+				err = errors.New(m.LibraryAddIncomplete())
 			}
 			if err != nil {
 				op.phase, op.err = libraryAddFailed, m.LibraryAddFailed(strings.TrimSpace(errorDetail(a.messages(), err)))
@@ -133,7 +133,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 				a.loadLibrary()
 				return
 			}
-			a.acceptLibraryManga(libraryManga(r.UpdateManga.Manga.LibraryMangaFields), op.target, downloadRevision)
+			a.acceptLibraryManga(libraryManga(added), op.target, downloadRevision)
 			a.libraryAdd = nil
 			a.loadLibrary()
 		}
@@ -225,15 +225,15 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 	} else {
 		removals = []int{categoryID}
 	}
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
-		r, err := api.SetLibraryCategories(ctx, s, ids, additions, removals)
+		changed, err := s.ChangeCategories(ctx, ids, additions, removals)
 		return func() {
 			a.endLibraryWrite()
 			a.categoryWrite.pending = false
-			if err == nil && r.UpdateMangasCategories == nil {
-				err = fmt.Errorf("%s", m.LibraryCategoryChangeNotConfirmed())
+			if errors.Is(err, backend.ErrIncomplete) {
+				err = errors.New(m.LibraryCategoryChangeNotConfirmed())
 			}
 			if err != nil {
 				a.categoryWrite.failed = true
@@ -244,10 +244,9 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 				return
 			}
 			a.categoryWrite.failed = false
-			for _, n := range r.UpdateMangasCategories.Mangas {
-				cats := n.Categories.Nodes
-				categories, shelved := shelfSplit(len(cats), func(i int) int { return cats[i].Id }, func(i int) bool { return isShelfCategory(cats[i].Meta) })
-				for _, m := range a.libraryMangaRefs(n.Id) {
+			for _, n := range changed {
+				categories, shelved := splitShelf(n.Categories)
+				for _, m := range a.libraryMangaRefs(n.Manga) {
 					m.categories, m.shelved = slices.Clone(categories), shelved
 				}
 			}
