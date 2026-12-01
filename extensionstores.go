@@ -1,17 +1,18 @@
 package main
 
 import (
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type extensionStore struct {
-	indexURL, name, badge string
-	legacy                bool
+	id, indexURL, name, badge string
+	legacy                    bool
 }
 
 type extensionStoreAction string
@@ -55,9 +56,9 @@ func (a *app) loadExtensionStores() {
 	query := e.query
 	e.state = loadState{loading: true}
 	m := a.messages()
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.ExtensionStores(ctx, s)
+		r, err := s.ExtensionStores(ctx)
 		return func() {
 			if a.extensionStores == e && e.query == query {
 				e.setItems(r, err, m)
@@ -66,8 +67,8 @@ func (a *app) loadExtensionStores() {
 	})
 }
 
-func (e *extensionStores) setItems(r *api.ExtensionStoresResponse, err error, m locales.Messages) {
-	if err == nil && (r == nil || r.ExtensionStores.Nodes == nil) {
+func (e *extensionStores) setItems(r []backend.Store, err error, m locales.Messages) {
+	if errors.Is(err, backend.ErrIncomplete) {
 		err = localizedSettingError(m.SettingsExtensionServerNoList())
 	}
 	e.state = loadState{loaded: err == nil}
@@ -76,16 +77,20 @@ func (e *extensionStores) setItems(r *api.ExtensionStoresResponse, err error, m 
 		return
 	}
 	e.items = nil
-	for _, n := range r.ExtensionStores.Nodes {
-		e.items = append(e.items, extensionStore{indexURL: n.IndexUrl, name: n.Name, badge: n.BadgeLabel, legacy: n.IsLegacy})
+	for _, n := range r {
+		e.items = append(e.items, extensionStore{id: n.ID, indexURL: n.URL, name: n.Name, badge: n.Badge, legacy: n.Legacy})
 	}
-	if e.remove != nil && !e.contains(e.remove.indexURL) {
+	if e.remove != nil && !e.hasID(e.remove.id) {
 		e.remove = nil
 	}
 }
 
 func (e *extensionStores) contains(indexURL string) bool {
 	return slices.ContainsFunc(e.items, func(s extensionStore) bool { return s.indexURL == indexURL })
+}
+
+func (e *extensionStores) hasID(id string) bool {
+	return slices.ContainsFunc(e.items, func(s extensionStore) bool { return s.id == id })
 }
 
 func (a *app) addExtensionStore(raw string) {
@@ -133,12 +138,13 @@ func (a *app) cancelExtensionStoreRemoval() {
 
 func (a *app) confirmExtensionStoreRemoval() {
 	if e := a.extensionStores; e != nil && e.remove != nil && e.action == extensionStoreIdle {
-		a.writeExtensionStore(e.remove.indexURL, extensionStoreRemove)
+		a.writeExtensionStore(e.remove.id, extensionStoreRemove)
 	}
 }
 
-func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) {
-	e, s, ctx := a.extensionStores, a.gql(), a.sessionCtx
+// target 加仓库时是索引地址，删仓库时是仓库 ID。
+func (a *app) writeExtensionStore(target string, action extensionStoreAction) {
+	e, s, ctx := a.extensionStores, a.conn, a.sessionCtx
 	if s == nil || e == nil || a.extensionBusy() {
 		return
 	}
@@ -157,32 +163,29 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 	b := a.browse
 	a.later(func() func() {
 		var actionErr error
-		expectedURL := indexURL
+		expected := target
 		if action == extensionStoreAdd {
-			r, err := api.AddExtensionStore(ctx, s, indexURL)
+			added, err := s.AddExtensionStore(ctx, target, "")
 			actionErr = err
-			if err == nil {
-				if r == nil || r.AddExtensionStore == nil || r.AddExtensionStore.ExtensionStore.IndexUrl == "" {
-					actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmAdd())
-				} else {
-					expectedURL = r.AddExtensionStore.ExtensionStore.IndexUrl
-				}
+			if errors.Is(err, backend.ErrIncomplete) {
+				actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmAdd())
+			} else if err == nil {
+				expected = added.ID
 			}
 		} else {
-			r, err := api.RemoveExtensionStore(ctx, s, indexURL)
-			actionErr = err
-			if err == nil && (r == nil || r.RemoveExtensionStore == nil || r.RemoveExtensionStore.ExtensionStore != nil && r.RemoveExtensionStore.ExtensionStore.IndexUrl != indexURL) {
+			actionErr = s.RemoveExtensionStore(ctx, target)
+			if errors.Is(actionErr, backend.ErrIncomplete) {
 				actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmRemove())
 			}
 		}
 		// 即使写失败也可能已经部分完成，仓库、扩展和图源均按服务端现状重读。
-		stores, storeErr := api.ExtensionStores(ctx, s)
-		exts, extErr := api.Extensions(ctx, s)
-		sources, srcErr := api.Sources(ctx, s)
-		if extErr == nil && (exts == nil || exts.Extensions.Nodes == nil) {
+		stores, storeErr := s.ExtensionStores(ctx)
+		exts, extErr := s.Extensions(ctx)
+		sources, srcErr := s.Sources(ctx)
+		if errors.Is(extErr, backend.ErrIncomplete) {
 			extErr = localizedSettingError(m.SettingsExtensionServerNoExtensions())
 		}
-		if srcErr == nil && (sources == nil || sources.Sources.Nodes == nil) {
+		if errors.Is(srcErr, backend.ErrIncomplete) {
 			srcErr = localizedSettingError(m.SettingsExtensionServerNoSources())
 		}
 		return func() {
@@ -203,7 +206,7 @@ func (a *app) writeExtensionStore(indexURL string, action extensionStoreAction) 
 					problems = append(problems, message)
 				}
 			}
-			if actionErr == nil && e.state.loaded && e.contains(expectedURL) != (action == extensionStoreAdd) {
+			if actionErr == nil && e.state.loaded && e.hasID(expected) != (action == extensionStoreAdd) {
 				actionLabel := m.SettingsActionAdd()
 				if action == extensionStoreRemove {
 					actionLabel = m.SettingsRemove()

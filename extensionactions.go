@@ -1,33 +1,20 @@
 package main
 
 import (
+	"errors"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
-type extensionAction string
+type extensionAction = backend.ExtensionAction
 
 const (
-	extensionInstall   extensionAction = "install"
-	extensionUpdate    extensionAction = "update"
-	extensionUninstall extensionAction = "uninstall"
+	extensionInstall   = backend.InstallExtension
+	extensionUpdate    = backend.UpdateExtension
+	extensionUninstall = backend.UninstallExtension
 )
-
-// patch 只设置一个命令，避免同时发出安装、更新和卸载。
-func (action extensionAction) patch() (api.UpdateExtensionPatchInput, bool) {
-	yes := true
-	switch action {
-	case extensionInstall:
-		return api.UpdateExtensionPatchInput{Install: &yes}, true
-	case extensionUpdate:
-		return api.UpdateExtensionPatchInput{Update: &yes}, true
-	case extensionUninstall:
-		return api.UpdateExtensionPatchInput{Uninstall: &yes}, true
-	}
-	return api.UpdateExtensionPatchInput{}, false
-}
 
 func (b *browse) extensionBusy() bool {
 	return b.extAction != "" || b.srcState.loading || b.extState.loading
@@ -52,8 +39,8 @@ func (a *app) upgradeExtensions() {
 }
 
 func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
-	b, s, ctx := a.browse, a.gql(), a.sessionCtx
-	patch, valid := action.patch()
+	b, s, ctx := a.browse, a.conn, a.sessionCtx
+	valid := action == extensionInstall || action == extensionUpdate || action == extensionUninstall
 	if b == nil || s == nil || !valid || a.extensionLocked() {
 		return
 	}
@@ -72,21 +59,19 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	a.later(func() func() {
 		var actionErr error
 		if all {
-			r, err := api.UpgradeExtensions(ctx, s, ids)
-			actionErr = err
-			if err == nil && (r == nil || r.UpdateExtensions == nil || len(r.UpdateExtensions.Extensions) != len(ids)) {
+			actionErr = s.UpdateExtensions(ctx, ids)
+			if errors.Is(actionErr, backend.ErrIncomplete) {
 				actionErr = newBrowseError(browseErrExtensionsResponse)
 			}
 		} else {
-			r, err := api.ChangeExtension(ctx, s, ids[0], patch)
-			actionErr = err
-			if err == nil && (r == nil || r.UpdateExtension == nil || action != extensionUninstall && r.UpdateExtension.Extension == nil) {
+			actionErr = s.ChangeExtension(ctx, ids[0], action)
+			if errors.Is(actionErr, backend.ErrIncomplete) {
 				actionErr = newBrowseError(browseErrExtensionResponse)
 			}
 		}
 		// 批量操作也可能部分完成后报错，始终重读，保留服务端已经完成的变化。
-		exts, extErr := api.Extensions(ctx, s)
-		sources, srcErr := api.Sources(ctx, s)
+		exts, extErr := s.Extensions(ctx)
+		sources, srcErr := s.Sources(ctx)
 		return func() {
 			m := a.messages()
 			b.extAction = ""
@@ -128,7 +113,7 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	})
 }
 
-func (b *browse) setSources(r *api.SourcesResponse, err error, ms ...locales.Messages) {
+func (b *browse) setSources(r []backend.Source, err error, ms ...locales.Messages) {
 	m := locales.In("")
 	if len(ms) > 0 {
 		m = ms[0]
@@ -141,18 +126,18 @@ func (b *browse) setSources(r *api.SourcesResponse, err error, ms ...locales.Mes
 	b.sources = sourcesOf(r)
 }
 
-func sourcesOf(r *api.SourcesResponse) []source {
+func sourcesOf(r []backend.Source) []source {
 	var out []source
-	for _, n := range r.Sources.Nodes {
+	for _, n := range r {
 		out = append(out, source{
-			id: n.Id, name: n.DisplayName, lang: n.Lang, icon: n.IconUrl, ext: n.Extension.Name,
-			version: n.Extension.VersionName, latest: n.SupportsLatest, nsfw: n.ContentWarning != api.ContentWarningSafe,
+			id: n.ID, name: n.Name, lang: n.Lang, icon: n.Icon, ext: n.Extension,
+			version: n.Version, latest: n.Latest, nsfw: n.NSFW,
 		})
 	}
 	return out
 }
 
-func (b *browse) setExtensions(r *api.ExtensionsResponse, err error, ms ...locales.Messages) {
+func (b *browse) setExtensions(r []backend.Extension, err error, ms ...locales.Messages) {
 	m := locales.In("")
 	if len(ms) > 0 {
 		m = ms[0]
@@ -165,15 +150,12 @@ func (b *browse) setExtensions(r *api.ExtensionsResponse, err error, ms ...local
 	b.exts, b.extCached = extensionsOf(r), false
 }
 
-func extensionsOf(r *api.ExtensionsResponse) []extension {
+func extensionsOf(r []backend.Extension) []extension {
 	var out []extension
-	for _, n := range r.Extensions.Nodes {
-		if n.IsObsolete && !n.IsInstalled {
-			continue
-		}
+	for _, n := range r {
 		out = append(out, extension{
-			pkg: n.PkgName, name: n.Name, lang: n.Lang, version: n.VersionName, icon: n.IconUrl,
-			installed: n.IsInstalled, update: n.HasUpdate, nsfw: n.ContentWarning != api.ContentWarningSafe,
+			pkg: n.ID, name: n.Name, lang: n.Lang, version: n.Version, icon: n.Icon,
+			installed: n.Installed, update: n.Update, nsfw: n.NSFW,
 		})
 	}
 	return out

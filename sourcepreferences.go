@@ -1,20 +1,21 @@
 package main
 
 import (
-	"reflect"
+	"encoding/json"
+	"errors"
 	"slices"
+	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type sourcePreferenceKind string
 
 const (
-	sourcePrefCheckBox sourcePreferenceKind = "CheckBoxPreference"
-	sourcePrefSwitch   sourcePreferenceKind = "SwitchPreference"
-	sourcePrefText     sourcePreferenceKind = "EditTextPreference"
-	sourcePrefList     sourcePreferenceKind = "ListPreference"
-	sourcePrefMulti    sourcePreferenceKind = "MultiSelectListPreference"
+	sourcePrefToggle sourcePreferenceKind = backend.SettingToggle
+	sourcePrefText   sourcePreferenceKind = backend.SettingText
+	sourcePrefList   sourcePreferenceKind = backend.SettingSelect
+	sourcePrefMulti  sourcePreferenceKind = backend.SettingMulti
 )
 
 type sourcePreferenceValue interface{ sourcePreferenceValue() }
@@ -29,6 +30,7 @@ func (sourcePreferenceMulti) sourcePreferenceValue() {}
 type sourcePreferenceOption struct{ value, label string }
 
 type sourcePreference struct {
+	id                         string // 写回时交给服务端的句柄
 	position                   int
 	kind                       sourcePreferenceKind
 	key, title, summary        string
@@ -55,47 +57,32 @@ func (p sourcePreference) hasOption(value string) bool {
 	return slices.ContainsFunc(p.options, func(option sourcePreferenceOption) bool { return option.value == value })
 }
 
-func (p sourcePreference) change(value sourcePreferenceValue) (api.SourcePreferenceChangeInput, error) {
-	change := api.SourcePreferenceChangeInput{Position: p.position}
+// change 检查要写的值并转成交给服务端的字符串。
+func (p sourcePreference) change(value sourcePreferenceValue) (string, error) {
 	if !p.visible || !p.enabled {
-		return change, newBrowseError(browseErrPreferenceNotEditable)
+		return "", newBrowseError(browseErrPreferenceNotEditable)
 	}
 	switch p.kind {
-	case sourcePrefCheckBox, sourcePrefSwitch:
+	case sourcePrefToggle:
 		if v, ok := value.(sourcePreferenceBool); ok {
-			b := bool(v)
-			if p.kind == sourcePrefCheckBox {
-				change.CheckBoxState = &b
-			} else {
-				change.SwitchState = &b
-			}
-			return change, nil
+			return strconv.FormatBool(bool(v)), nil
 		}
 	case sourcePrefText, sourcePrefList:
-		if v, ok := value.(sourcePreferenceText); ok {
-			s := string(v)
-			if p.kind == sourcePrefText {
-				change.EditTextState = &s
-				return change, nil
-			}
-			if p.hasOption(s) {
-				change.ListState = &s
-				return change, nil
-			}
+		if v, ok := value.(sourcePreferenceText); ok && (p.kind == sourcePrefText || p.hasOption(string(v))) {
+			return string(v), nil
 		}
 	case sourcePrefMulti:
 		if v, ok := value.(sourcePreferenceMulti); ok {
 			for _, s := range v {
 				if !p.hasOption(s) {
-					return change, newBrowseError(browseErrPreferenceInvalidOption)
+					return "", newBrowseError(browseErrPreferenceInvalidOption)
 				}
 			}
-			// 空列表必须编码为 []，不能编码为 null 或省略写入。
-			change.MultiSelectState = append([]string{}, v...)
-			return change, nil
+			data, _ := json.Marshal(append([]string{}, v...))
+			return string(data), nil
 		}
 	}
-	return change, newBrowseError(browseErrPreferenceInvalidValue)
+	return "", newBrowseError(browseErrPreferenceInvalidValue)
 }
 
 type sourcePreferences struct {
@@ -119,7 +106,7 @@ func (a *app) openSourcePreferences(sourceID string) *sourcePreferences {
 }
 
 func (a *app) loadSourcePreferences() {
-	p, s, ctx := a.sourcePrefs, a.gql(), a.sessionCtx
+	p, s, ctx := a.sourcePrefs, a.conn, a.sessionCtx
 	if p == nil || s == nil || p.writing || p.state.loading {
 		return
 	}
@@ -130,14 +117,13 @@ func (a *app) loadSourcePreferences() {
 	p.state = loadState{loading: true}
 	id := p.sourceID
 	a.later(func() func() {
-		r, err := api.SourcePreferences(ctx, s, id)
+		r, err := s.SourceSettings(ctx, id)
+		if errors.Is(err, backend.ErrIncomplete) {
+			err = newBrowseError(browseErrPreferenceSourceMismatch)
+		}
 		var items []sourcePreference
 		if err == nil {
-			if r == nil || r.Source.Id != id {
-				err = newBrowseError(browseErrPreferenceSourceMismatch)
-			} else {
-				items, err = decodeSourcePreferences(r.Source.Preferences)
-			}
+			items, err = decodeSourcePreferences(r.Settings)
 		}
 		return func() {
 			if a.sourcePrefs != p {
@@ -149,7 +135,7 @@ func (a *app) loadSourcePreferences() {
 				p.state.err = m.BrowseSourcePreferencesLoadFailed()
 				return
 			}
-			p.title, p.items, p.actionText, p.actionFailed = r.Source.DisplayName, items, "", false
+			p.title, p.items, p.actionText, p.actionFailed = r.Name, items, "", false
 		}
 	})
 }
@@ -207,7 +193,7 @@ func (a *app) saveSourcePreference(position int, value sourcePreferenceValue) er
 }
 
 func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenceValue) error {
-	p, s, ctx := a.sourcePrefs, a.gql(), a.sessionCtx
+	p, s, ctx := a.sourcePrefs, a.conn, a.sessionCtx
 	if s == nil {
 		return newBrowseError(browseErrNotConnected)
 	}
@@ -216,18 +202,17 @@ func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenc
 		return err
 	}
 	p.writing, p.actionText, p.actionFailed = true, a.messages().BrowseSavingPreferences(), false
-	id, position, kind, key := p.sourceID, row.position, row.kind, row.key
+	id, handle, position, kind, key := p.sourceID, row.id, row.position, row.kind, row.key
 	a.later(func() func() {
-		r, err := api.UpdateSourcePreference(ctx, s, id, change)
+		r, err := s.SetSourceSetting(ctx, id, handle, change)
+		if errors.Is(err, backend.ErrIncomplete) {
+			err = newBrowseError(browseErrPreferencesNotConfirmed)
+		}
 		var items []sourcePreference
 		if err == nil {
-			if r == nil || r.UpdateSourcePreference == nil || r.UpdateSourcePreference.Source.Id != id {
-				err = newBrowseError(browseErrPreferencesNotConfirmed)
-			} else {
-				items, err = decodeSourcePreferences(r.UpdateSourcePreference.Source.Preferences)
-				if err == nil && (position >= len(items) || items[position].kind != kind || items[position].key != key) {
-					err = newBrowseError(browseErrPreferenceMissingItem)
-				}
+			items, err = decodeSourcePreferences(r)
+			if err == nil && (position >= len(items) || items[position].kind != kind || items[position].key != key) {
+				err = newBrowseError(browseErrPreferenceMissingItem)
 			}
 		}
 		return func() {
@@ -253,101 +238,31 @@ func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenc
 	return nil
 }
 
-type sourcePreferenceMetadata interface {
-	GetKey() *string
-	GetTitle() *string
-	GetSummary() *string
-	GetVisible() bool
-	GetEnabled() bool
-}
-
-func sourcePreferenceOr[T any](value *T, fallback T) T {
-	if value != nil {
-		return *value
-	}
-	return fallback
-}
-
-func decodeSourcePreferences[P api.SourcePreferenceFields](fields []P) ([]sourcePreference, error) {
-	if fields == nil {
-		return nil, newBrowseError(browseErrPreferencesMissingList)
-	}
-	items := make([]sourcePreference, 0, len(fields))
-	for position, field := range fields {
-		// 生成的接口可装入带类型的 nil 指针，调用 getter 前一起检查。
-		if any(field) == nil || reflect.ValueOf(field).Kind() == reflect.Pointer && reflect.ValueOf(field).IsNil() {
-			return nil, newBrowseError(browseErrPreferenceEmptyItem)
-		}
-		meta, ok := any(field).(sourcePreferenceMetadata)
-		if !ok || field.GetTypename() == nil {
-			return nil, newBrowseError(browseErrPreferenceInvalidType)
-		}
-		p := sourcePreference{position: position, kind: sourcePreferenceKind(*field.GetTypename()),
-			key: sourcePreferenceOr(meta.GetKey(), ""), title: sourcePreferenceOr(meta.GetTitle(), ""),
-			summary: sourcePreferenceOr(meta.GetSummary(), ""), visible: meta.GetVisible(), enabled: meta.GetEnabled()}
+func decodeSourcePreferences(settings []backend.Setting) ([]sourcePreference, error) {
+	items := make([]sourcePreference, 0, len(settings))
+	for position, x := range settings {
+		p := sourcePreference{id: x.ID, position: position, kind: sourcePreferenceKind(x.Type), key: x.Key, title: x.Name,
+			summary: x.Summary, visible: !x.Hidden, enabled: !x.Disabled, dialogTitle: x.DialogTitle, dialogMessage: x.DialogMessage}
 		switch p.kind {
-		case sourcePrefCheckBox:
-			if v, ok := any(field).(interface {
-				GetCheckValue() *bool
-				GetCheckDefault() bool
-			}); ok {
-				p.value = sourcePreferenceBool(sourcePreferenceOr(v.GetCheckValue(), v.GetCheckDefault()))
-			}
-		case sourcePrefSwitch:
-			if v, ok := any(field).(interface {
-				GetSwitchValue() *bool
-				GetSwitchDefault() bool
-			}); ok {
-				p.value = sourcePreferenceBool(sourcePreferenceOr(v.GetSwitchValue(), v.GetSwitchDefault()))
+		case sourcePrefToggle:
+			if b, err := strconv.ParseBool(x.Value); err == nil {
+				p.value = sourcePreferenceBool(b)
 			}
 		case sourcePrefText:
-			if v, ok := any(field).(interface {
-				GetTextValue() *string
-				GetTextDefault() *string
-			}); ok {
-				text := sourcePreferenceOr(v.GetTextValue(), sourcePreferenceOr(v.GetTextDefault(), ""))
-				p.value, p.draft = sourcePreferenceText(text), text
-			}
+			p.value, p.draft = sourcePreferenceText(x.Value), x.Value
 		case sourcePrefList:
-			if v, ok := any(field).(interface {
-				GetListValue() *string
-				GetListDefault() *string
-			}); ok {
-				p.value = sourcePreferenceText(sourcePreferenceOr(v.GetListValue(), sourcePreferenceOr(v.GetListDefault(), "")))
-			}
+			p.value = sourcePreferenceText(x.Value)
 		case sourcePrefMulti:
-			if v, ok := any(field).(interface {
-				GetMultiValue() []string
-				GetMultiDefault() []string
-			}); ok {
-				values := v.GetMultiValue()
-				if values == nil {
-					values = v.GetMultiDefault()
-				}
-				p.value = sourcePreferenceMulti(append([]string{}, values...))
+			var values []string
+			if json.Unmarshal([]byte(x.Value), &values) == nil && values != nil {
+				p.value = sourcePreferenceMulti(values)
 			}
 		}
 		if p.value == nil {
 			return nil, newBrowseError(browseErrPreferenceInvalidType)
 		}
-		if v, ok := any(field).(interface {
-			GetEntries() []string
-			GetEntryValues() []string
-		}); ok {
-			labels := v.GetEntries()
-			for i, value := range v.GetEntryValues() {
-				label := value
-				if i < len(labels) {
-					label = labels[i]
-				}
-				p.options = append(p.options, sourcePreferenceOption{value, label})
-			}
-		}
-		if v, ok := any(field).(interface {
-			GetDialogTitle() *string
-			GetDialogMessage() *string
-		}); ok {
-			p.dialogTitle, p.dialogMessage = sourcePreferenceOr(v.GetDialogTitle(), ""), sourcePreferenceOr(v.GetDialogMessage(), "")
+		for _, o := range x.Options {
+			p.options = append(p.options, sourcePreferenceOption{o.Value, o.Name})
 		}
 		items = append(items, p)
 	}

@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -20,7 +19,7 @@ type source struct {
 func (s source) local() bool { return s.id == "0" }
 
 type extension struct {
-	pkg, name, lang, version, icon string
+	pkg, name, lang, version, icon string // pkg 是服务端给的扩展 ID
 	installed, update, nsfw        bool
 }
 
@@ -79,25 +78,25 @@ func (a *app) openBrowse() *browse {
 }
 
 func (a *app) loadSources() {
-	b, s, ctx := a.browse, a.gql(), a.sessionCtx
+	b, s, ctx := a.browse, a.conn, a.sessionCtx
 	if b == nil || s == nil || b.srcState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
 		return
 	}
 	b.srcState.loading = true
 	a.later(func() func() {
-		r, err := api.Sources(ctx, s)
+		r, err := s.Sources(ctx)
 		return func() { a.takeSources(b, r, err) }
 	})
 }
 
 func (a *app) loadExtensions() {
-	b, s, ctx := a.browse, a.gql(), a.sessionCtx
+	b, s, ctx := a.browse, a.conn, a.sessionCtx
 	if b == nil || s == nil || b.extState.loading || b.extAction != "" || a.extensionStores != nil && a.extensionStores.action != extensionStoreIdle {
 		return
 	}
 	b.extState.loading = true
 	a.later(func() func() {
-		r, err := api.Extensions(ctx, s)
+		r, err := s.Extensions(ctx)
 		return func() { a.takeExtensions(b, r, err) }
 	})
 }

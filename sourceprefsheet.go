@@ -97,7 +97,7 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 	}
 	box.Children(func() {
 		switch row.kind {
-		case sourcePrefSwitch, sourcePrefCheckBox:
+		case sourcePrefToggle:
 			on := bool(row.value.(sourcePreferenceBool))
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				text(true)
