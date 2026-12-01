@@ -260,7 +260,7 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 	}
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
-	d.fresh, d.refetch = true, true
+	d.fresh, d.refetch, d.pageMarksUnknown = true, true, fresh.pageMarksUnknown
 }
 
 // syncPageBookmarks 在改页书签时发现章节还是快照里的：没在取就重取一次（上次可能失败了）。

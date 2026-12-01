@@ -102,8 +102,8 @@ func (a *account) hiddenAt(meta map[string]string) int64 {
 	return at
 }
 
-// pageBookmarks 是当前账号的页书签。有人记过却查不到当前账号时报错：页书签整份覆盖写回，
-// 按空列表改会把已有的冲掉。
+// pageBookmarks 是当前账号的页书签。有人记过却查不到当前账号时报错，详情照常给，
+// 只标上页书签不可信：页书签整份覆盖写回，按空列表改会把已有的冲掉。
 func (a *account) pageBookmarks(meta map[string]string) ([]int, error) {
 	if !hasAccountKey(meta, pageBookmarkKey) {
 		return nil, nil
