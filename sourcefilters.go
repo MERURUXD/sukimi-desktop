@@ -3,48 +3,59 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
+	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 type sourceFilterKind string
 
 const (
-	sourceFilterText      sourceFilterKind = "TextFilter"
-	sourceFilterCheckBox  sourceFilterKind = "CheckBoxFilter"
-	sourceFilterTriState  sourceFilterKind = "TriStateFilter"
-	sourceFilterSelect    sourceFilterKind = "SelectFilter"
-	sourceFilterSort      sourceFilterKind = "SortFilter"
-	sourceFilterHeader    sourceFilterKind = "HeaderFilter"
-	sourceFilterSeparator sourceFilterKind = "SeparatorFilter"
-	sourceFilterGroup     sourceFilterKind = "GroupFilter"
+	sourceFilterText      sourceFilterKind = backend.FieldText
+	sourceFilterCheckBox  sourceFilterKind = backend.FieldToggle
+	sourceFilterTriState  sourceFilterKind = backend.FieldTristate
+	sourceFilterSelect    sourceFilterKind = backend.FieldSelect
+	sourceFilterSort      sourceFilterKind = backend.FieldSort
+	sourceFilterHeader    sourceFilterKind = backend.FieldHeader
+	sourceFilterSeparator sourceFilterKind = backend.FieldSeparator
+	sourceFilterGroup     sourceFilterKind = backend.FieldGroup
 )
+
+// sourceSort 的 Index 是排序项在 options 里的下标。
+type sourceSort struct {
+	Index     int
+	Ascending bool
+}
 
 type sourceFilterValue struct {
 	kind    sourceFilterKind
 	text    string
 	checked bool
-	tri     api.TriState
+	tri     string // backend.Tri*
 	index   int
-	sort    *api.SortSelectionInput
+	sort    *sourceSort
 }
 
 type sourceFilter struct {
+	key      string // 服务端的键，值按它交给服务端
 	kind     sourceFilterKind
 	name     string
-	options  []string
+	options  []string // 显示的名字
+	values   []string // 与 options 一一对应、交给服务端的值
 	initial  sourceFilterValue
-	children []sourceFilter // nil 表示查询未展开，空切片表示已知没有子项。
+	children []sourceFilter // nil 表示服务端没展开，空切片表示已知没有子项。
 }
 
+// sourceFilterValues 是编辑中的草稿，键是位置路径（如 "7.1.0"）。
 type sourceFilterValues map[string]sourceFilterValue
 
 type sourceFilterState struct {
 	model   []sourceFilter
 	draft   sourceFilterValues
-	applied []api.FilterChangeInput
+	applied map[string]string // 已应用、交给服务端的筛选值，只含改过的
 	loaded  bool
 	loading bool
 	editing bool
@@ -163,71 +174,79 @@ func browseErrorText(m locales.Messages, err error) string {
 
 var errIncompleteSourceFilters = &browseError{kind: browseErrSourceFiltersIncomplete}
 
-// 生成代码的每层分组有不同的切片类型，只在边界转成同一种递归模型。
-func sourceFilterModel[T api.SourceFilterFields](fields []T) ([]sourceFilter, error) {
+func sourceFilterModel(fields []backend.Field) ([]sourceFilter, error) {
 	if fields == nil {
 		return nil, nil
 	}
 	model := make([]sourceFilter, 0, len(fields))
 	for _, field := range fields {
-		if any(field) == nil || field.GetTypename() == nil {
-			return nil, newBrowseError(browseErrSourceFiltersMissingType)
-		}
-		f := sourceFilter{kind: sourceFilterKind(*field.GetTypename())}
-		if named, ok := any(field).(interface{ GetName() string }); ok {
-			f.name = named.GetName()
-		}
-		f.initial.kind = f.kind
-		if options, ok := any(field).(interface{ GetValues() []string }); ok {
-			f.options = append([]string(nil), options.GetValues()...)
-		}
-		switch v := any(field).(type) {
-		case interface{ GetTextDefault() string }:
-			f.initial.text = v.GetTextDefault()
-		case interface{ GetCheckBoxDefault() bool }:
-			f.initial.checked = v.GetCheckBoxDefault()
-		case interface{ GetTriStateDefault() api.TriState }:
-			f.initial.tri = v.GetTriStateDefault()
-		case interface{ GetSelectDefault() int }:
-			f.initial.index = v.GetSelectDefault()
-		case interface {
-			GetSortDefault() *api.SourceFilterFieldsSortDefaultSortSelection
-		}:
-			if d := v.GetSortDefault(); d != nil {
-				f.initial.sort = &api.SortSelectionInput{Index: d.Index, Ascending: d.Ascending}
-			}
-		}
-		var err error
-		switch v := any(field).(type) {
-		case interface {
-			GetFilters() []api.SourceFiltersSourceSourceTypeFiltersGroupFilterFiltersFilter
-		}:
-			f.children, err = sourceFilterModel(v.GetFilters())
-		case interface {
-			GetFilters() []api.SourceFilterLevel3FiltersFilter
-		}:
-			f.children, err = sourceFilterModel(v.GetFilters())
-		case interface {
-			GetFilters() []api.SourceFilterLevel2FiltersFilter
-		}:
-			f.children, err = sourceFilterModel(v.GetFilters())
-		case interface {
-			GetFilters() []api.SourceFilterLevel1FiltersFilter
-		}:
-			f.children, err = sourceFilterModel(v.GetFilters())
-		}
-		if err != nil {
-			return nil, err
-		}
+		f := sourceFilter{key: field.Key, kind: sourceFilterKind(field.Type), name: field.Name}
 		switch f.kind {
 		case sourceFilterText, sourceFilterCheckBox, sourceFilterTriState, sourceFilterSelect, sourceFilterSort,
 			sourceFilterHeader, sourceFilterSeparator, sourceFilterGroup:
-			model = append(model, f)
+		case "":
+			return nil, newBrowseError(browseErrSourceFiltersMissingType)
 		default:
-			return nil, &browseError{kind: browseErrSourceFiltersUnsupported, detail: strconv.Quote(string(f.kind))}
+			return nil, &browseError{kind: browseErrSourceFiltersUnsupported, detail: strconv.Quote(field.Type)}
 		}
+		for _, o := range field.Options {
+			f.options = append(f.options, o.Name)
+			f.values = append(f.values, o.Value)
+		}
+		f.initial, _ = f.decode(field.Default)
+		var err error
+		if f.children, err = sourceFilterModel(field.Fields); err != nil {
+			return nil, err
+		}
+		model = append(model, f)
 	}
 	return model, nil
+}
+
+// decode 把服务端的值读成界面的值；读不出时 ok 为假。
+func (f sourceFilter) decode(s string) (v sourceFilterValue, ok bool) {
+	v.kind = f.kind
+	switch f.kind {
+	case sourceFilterText:
+		v.text = s
+	case sourceFilterCheckBox:
+		v.checked = s == "true"
+		if s != "true" && s != "false" {
+			return v, false
+		}
+	case sourceFilterTriState:
+		v.tri = s
+	case sourceFilterSelect:
+		v.index = slices.Index(f.values, s)
+	case sourceFilterSort:
+		if s == "" {
+			break
+		}
+		value, dir, _ := strings.Cut(s, ":")
+		i := slices.Index(f.values, value)
+		if i < 0 || dir != "asc" && dir != "desc" {
+			return v, false
+		}
+		v.sort = &sourceSort{Index: i, Ascending: dir == "asc"}
+	}
+	return v, f.valid(v)
+}
+
+func (f sourceFilter) encode(v sourceFilterValue) string {
+	switch f.kind {
+	case sourceFilterCheckBox:
+		return strconv.FormatBool(v.checked)
+	case sourceFilterTriState:
+		return v.tri
+	case sourceFilterSelect:
+		return f.values[v.index]
+	case sourceFilterSort:
+		if v.sort.Ascending {
+			return f.values[v.sort.Index] + ":asc"
+		}
+		return f.values[v.sort.Index] + ":desc"
+	}
+	return v.text
 }
 
 func (f sourceFilter) valid(value sourceFilterValue) bool {
@@ -238,7 +257,7 @@ func (f sourceFilter) valid(value sourceFilterValue) bool {
 	case sourceFilterText, sourceFilterCheckBox:
 		return true
 	case sourceFilterTriState:
-		return value.tri == api.TriStateIgnore || value.tri == api.TriStateInclude || value.tri == api.TriStateExclude
+		return value.tri == backend.TriIgnore || value.tri == backend.TriInclude || value.tri == backend.TriExclude
 	case sourceFilterSelect:
 		return value.index >= 0 && value.index < len(f.options)
 	case sourceFilterSort:
@@ -263,104 +282,72 @@ func hasIncompleteSourceFilters(model []sourceFilter) bool {
 	return false
 }
 
-func sourceFilterChanges(model []sourceFilter, values sourceFilterValues) ([]api.FilterChangeInput, error) {
+// sourceFilterChanges 把草稿里和默认值不同的有效筛选转成交给服务端的值；没有改动时为 nil。
+func sourceFilterChanges(model []sourceFilter, values sourceFilterValues) (map[string]string, error) {
 	if hasIncompleteSourceFilters(model) {
 		return nil, errIncompleteSourceFilters
 	}
-	var changes []api.FilterChangeInput
-	var visit func([]sourceFilter, string, []int)
-	visit = func(list []sourceFilter, parent string, groups []int) {
+	var changes map[string]string
+	var visit func([]sourceFilter, string)
+	visit = func(list []sourceFilter, parent string) {
 		for position, f := range list {
 			path := sourceFilterPath(parent, position)
 			if f.kind == sourceFilterGroup {
-				visit(f.children, path, append(groups, position))
+				visit(f.children, path)
 				continue
 			}
 			v, ok := values[path]
-			if !ok || !f.valid(v) {
+			if !ok || f.key == "" || !f.valid(v) {
 				continue
 			}
-			c := api.FilterChangeInput{Position: position}
 			switch f.kind {
 			case sourceFilterText:
-				if v.text == f.initial.text {
-					continue
-				}
-				c.TextState = &v.text
+				ok = v.text != f.initial.text
 			case sourceFilterCheckBox:
-				if v.checked == f.initial.checked {
-					continue
-				}
-				c.CheckBoxState = &v.checked
+				ok = v.checked != f.initial.checked
 			case sourceFilterTriState:
-				if v.tri == f.initial.tri {
-					continue
-				}
-				c.TriState = &v.tri
+				ok = v.tri != f.initial.tri
 			case sourceFilterSelect:
-				if v.index == f.initial.index {
-					continue
-				}
-				c.SelectState = &v.index
+				ok = v.index != f.initial.index
 			case sourceFilterSort:
-				// null 不是服务端可接受的 sortState，省略即恢复来源默认排序。
-				if v.sort == nil || f.initial.sort != nil && *v.sort == *f.initial.sort {
-					continue
-				}
-				selection := *v.sort
-				c.SortState = &selection
+				ok = v.sort != nil && (f.initial.sort == nil || *v.sort != *f.initial.sort)
+			default:
+				ok = false
 			}
-			for i := len(groups) - 1; i >= 0; i-- {
-				child := c
-				c = api.FilterChangeInput{Position: groups[i], GroupChange: &child}
+			if !ok {
+				continue
 			}
-			changes = append(changes, c)
+			if changes == nil {
+				changes = map[string]string{}
+			}
+			changes[f.key] = f.encode(v)
 		}
 	}
-	visit(model, "", nil)
+	visit(model, "")
 	return changes, nil
 }
 
-func restoreSourceFilterValues(model []sourceFilter, changes []api.FilterChangeInput) sourceFilterValues {
+// restoreSourceFilterValues 把已应用的筛选值读回草稿；图源的筛选变了、对不上或读不出的丢掉。
+func restoreSourceFilterValues(model []sourceFilter, applied map[string]string) sourceFilterValues {
 	values := sourceFilterValues{}
-	var restore func([]sourceFilter, api.FilterChangeInput, string)
-	restore = func(list []sourceFilter, c api.FilterChangeInput, parent string) {
-		if c.Position < 0 || c.Position >= len(list) {
-			return
-		}
-		f, path := list[c.Position], sourceFilterPath(parent, c.Position)
-		if f.kind == sourceFilterGroup {
-			if c.GroupChange != nil {
-				restore(f.children, *c.GroupChange, path)
+	var visit func([]sourceFilter, string)
+	visit = func(list []sourceFilter, parent string) {
+		for position, f := range list {
+			path := sourceFilterPath(parent, position)
+			if f.kind == sourceFilterGroup {
+				visit(f.children, path)
+				continue
 			}
-			return
-		}
-		if c.GroupChange != nil {
-			return
-		}
-		v := sourceFilterValue{kind: f.kind}
-		switch {
-		case f.kind == sourceFilterText && c.TextState != nil:
-			v.text = *c.TextState
-		case f.kind == sourceFilterCheckBox && c.CheckBoxState != nil:
-			v.checked = *c.CheckBoxState
-		case f.kind == sourceFilterTriState && c.TriState != nil:
-			v.tri = *c.TriState
-		case f.kind == sourceFilterSelect && c.SelectState != nil:
-			v.index = *c.SelectState
-		case f.kind == sourceFilterSort && c.SortState != nil:
-			sort := *c.SortState
-			v.sort = &sort
-		default:
-			return
-		}
-		if f.valid(v) {
-			values[path] = v
+			s, ok := applied[f.key]
+			if !ok || f.key == "" {
+				continue
+			}
+			if v, ok := f.decode(s); ok {
+				values[path] = v
+			}
 		}
 	}
-	for _, c := range changes {
-		restore(model, c, "")
-	}
+	visit(model, "")
 	return values
 }
 
@@ -387,41 +374,6 @@ func pruneSourceFilterValues(model []sourceFilter, values sourceFilterValues) so
 	return result
 }
 
-func cloneSourceFilterChanges(changes []api.FilterChangeInput) []api.FilterChangeInput {
-	if changes == nil {
-		return nil
-	}
-	cloned := make([]api.FilterChangeInput, len(changes))
-	for i, c := range changes {
-		cloned[i] = c
-		if c.TextState != nil {
-			v := *c.TextState
-			cloned[i].TextState = &v
-		}
-		if c.CheckBoxState != nil {
-			v := *c.CheckBoxState
-			cloned[i].CheckBoxState = &v
-		}
-		if c.TriState != nil {
-			v := *c.TriState
-			cloned[i].TriState = &v
-		}
-		if c.SelectState != nil {
-			v := *c.SelectState
-			cloned[i].SelectState = &v
-		}
-		if c.SortState != nil {
-			v := *c.SortState
-			cloned[i].SortState = &v
-		}
-		if c.GroupChange != nil {
-			v := cloneSourceFilterChanges([]api.FilterChangeInput{*c.GroupChange})
-			cloned[i].GroupChange = &v[0]
-		}
-	}
-	return cloned
-}
-
 func (a *app) openSourceFilters(p *sourcePage) {
 	if p == nil {
 		return
@@ -446,18 +398,18 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 		return
 	}
 	state.gen++
-	gen, id, s, ctx := state.gen, p.src.id, a.gql(), a.sessionCtx
+	gen, id, s, ctx := state.gen, p.src.id, a.conn, a.sessionCtx
 	state.loading, state.err = true, ""
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		defer cancel()
-		r, err := api.SourceFilters(ctx, s, id)
-		var model []sourceFilter
-		if err == nil && (r == nil || r.Source.Id != id || r.Source.Filters == nil) {
+		fields, err := s.SourceFilters(ctx, id)
+		if errors.Is(err, backend.ErrIncomplete) {
 			err = newBrowseError(browseErrSourceFiltersResponse)
 		}
+		var model []sourceFilter
 		if err == nil {
-			model, err = sourceFilterModel(r.Source.Filters)
+			model, err = sourceFilterModel(fields)
 		}
 		return func() {
 			if gen != state.gen || id != p.src.id {

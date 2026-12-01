@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -41,14 +42,14 @@ type sourcePage struct {
 	cols             int
 }
 
-func (p *sourcePage) kind() api.FetchSourceMangaType {
+func (p *sourcePage) kind() backend.Listing {
 	switch {
 	case p.tab == 2:
-		return api.FetchSourceMangaTypeSearch
+		return backend.Search
 	case p.tab == 1 && p.src.latest:
-		return api.FetchSourceMangaTypeLatest
+		return backend.Latest
 	}
-	return api.FetchSourceMangaTypePopular
+	return backend.Popular
 }
 
 func (p *sourcePage) tabs(ms ...locales.Messages) []string {
@@ -69,9 +70,9 @@ func (p *sourcePage) tabs(ms ...locales.Messages) []string {
 	return tabs
 }
 
-func (a *app) openSource(s source, kind api.FetchSourceMangaType) {
+func (a *app) openSource(s source, kind backend.Listing) {
 	p := &sourcePage{src: s}
-	if kind == api.FetchSourceMangaTypeLatest && s.latest {
+	if kind == backend.Latest && s.latest {
 		p.tab = 1
 	}
 	a.openBrowse().open = p
@@ -95,15 +96,11 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	if p == nil {
 		return
 	}
-	id, kind := p.src.id, p.kind()
-	var q *string
-	var filters []api.FilterChangeInput
-	if kind == api.FetchSourceMangaTypeSearch {
-		query := p.searched
-		q = &query
-		filters = cloneSourceFilterChanges(p.filters.applied)
+	q := backend.BrowseQuery{Source: p.src.id, Listing: p.kind()}
+	if q.Listing == backend.Search {
+		q.Query, q.Filters = p.searched, maps.Clone(p.filters.applied)
 	}
-	keyData, _ := json.Marshal([]any{id, kind, q, filters})
+	keyData, _ := json.Marshal([]any{q.Source, q.Listing, q.Query, q.Filters})
 	key := string(keyData)
 	fresh = fresh || key != p.requestKey
 	if !fresh && (p.loading || p.page > 0 && !p.more) {
@@ -120,14 +117,15 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		return
 	}
 	gen, page := p.gen, p.page+1
+	q.Cursor = strconv.Itoa(page)
 	p.loading, p.err = true, ""
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		defer cancel()
-		r, err := api.FetchSourceManga(ctx, s, id, kind, page, q, filters)
-		if err == nil && (r == nil || r.FetchSourceManga == nil || r.FetchSourceManga.Mangas == nil) {
+		r, err := s.Browse(ctx, q)
+		if errors.Is(err, backend.ErrIncomplete) {
 			err = errors.New(m.BrowseSourceResponseIncomplete())
 		}
 		return func() {
@@ -139,18 +137,18 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 				p.err = m.BrowseSourceNoResponse(errorDetail(m, err))
 				return
 			}
-			p.page, p.more = page, r.FetchSourceManga.HasNextPage
+			p.page, p.more = page, r.Next != ""
 			seen := make(map[int]bool, len(p.items))
 			for _, item := range p.items {
 				seen[item.id] = true
 			}
-			for _, n := range r.FetchSourceManga.Mangas {
-				if seen[n.Id] {
+			for _, n := range r.Items {
+				if seen[n.ID] {
 					continue
 				}
-				seen[n.Id] = true
-				p.items = append(p.items, a.strayFrom(a.mangaRef(n.Id, n.Title, deref(n.ThumbnailUrl)), p.src.id))
-				p.inLib[n.Id] = n.User.InLibrary
+				seen[n.ID] = true
+				p.items = append(p.items, a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), p.src.id))
+				p.inLib[n.ID] = n.InLibrary
 			}
 		}
 	})

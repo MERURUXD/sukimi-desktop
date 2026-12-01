@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -13,7 +13,7 @@ var iconArrowDown = lucide(`<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`)
 
 func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	t, m := c.Theme(), locales.In(c.Locale())
-	n := countSourceFilterChanges(p.filters.applied)
+	n := len(p.filters.applied)
 	label := m.BrowseFilter()
 	if n > 0 {
 		label = m.BrowseFilterWithCount(n)
@@ -54,7 +54,7 @@ func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 
 func (a *app) islandSourceFilterButton(c *ui.Context, p *sourcePage) {
 	t, m := c.Theme(), locales.In(c.Locale())
-	n := countSourceFilterChanges(p.filters.applied)
+	n := len(p.filters.applied)
 	label := m.BrowseFilter()
 	if n > 0 {
 		label = m.BrowseFilterWithCount(n)
@@ -108,17 +108,6 @@ func (a *app) islandSourceFilterButton(c *ui.Context, p *sourcePage) {
 	popMorph(c, b, &p.filters.editing, &p.filterMotion, src, sheetR, func(panel ui.Element) {
 		panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart).Width(380).MaxHeight(560).Label(m.BrowseFilterPanel(p.src.name))
 	}, func() { a.sourceFilterPanel(c, p) })
-}
-
-func countSourceFilterChanges(changes []api.FilterChangeInput) int {
-	n := 0
-	for _, ch := range changes {
-		for ch.GroupChange != nil {
-			ch = *ch.GroupChange
-		}
-		n++
-	}
-	return n
 }
 
 func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
@@ -262,9 +251,9 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 	v := sourceFilterValueAt(p, f, key)
 	state := "off"
 	switch {
-	case f.kind == sourceFilterCheckBox && v.checked, f.kind == sourceFilterTriState && v.tri == api.TriStateInclude:
+	case f.kind == sourceFilterCheckBox && v.checked, f.kind == sourceFilterTriState && v.tri == backend.TriInclude:
 		state = "on"
-	case f.kind == sourceFilterTriState && v.tri == api.TriStateExclude:
+	case f.kind == sourceFilterTriState && v.tri == backend.TriExclude:
 		state = "exc"
 	}
 	label := f.name
@@ -304,8 +293,8 @@ func (a *app) sourceFilterChip(c *ui.Context, p *sourcePage, f sourceFilter, key
 		if f.kind == sourceFilterCheckBox {
 			next.checked = !v.checked
 		} else {
-			next.tri = map[api.TriState]api.TriState{
-				api.TriStateIgnore: api.TriStateInclude, api.TriStateInclude: api.TriStateExclude, api.TriStateExclude: api.TriStateIgnore,
+			next.tri = map[string]string{
+				backend.TriIgnore: backend.TriInclude, backend.TriInclude: backend.TriExclude, backend.TriExclude: backend.TriIgnore,
 			}[v.tri]
 		}
 		a.setSourceFilterDraft(c, p, path, next)
@@ -384,7 +373,7 @@ func (a *app) sourceFilterSort(c *ui.Context, p *sourcePage, f sourceFilter, key
 				}
 			})
 			if b.Clicked() {
-				sel := api.SortSelectionInput{Index: i}
+				sel := sourceSort{Index: i}
 				switch {
 				case on:
 					sel.Ascending = !v.sort.Ascending

@@ -3,7 +3,7 @@ package main
 import (
 	"slices"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -102,7 +102,7 @@ func (a *app) tagRow(c *ui.Context, d *detail) {
 				a.dropDetail()
 			}
 			a.section = sectionBrowse
-			a.openSource(source{id: d.sourceID, name: d.source}, api.FetchSourceMangaTypePopular)
+			a.openSource(source{id: d.sourceID, name: d.source}, backend.Popular)
 		}
 	})
 }
