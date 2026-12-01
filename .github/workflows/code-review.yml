@@ -6,6 +6,7 @@
 #   Secret    OCR_LLM_AUTH_TOKEN     API 密钥
 #   Variable  OCR_LLM_MODEL          模型名
 #   Variable  OCR_LLM_USE_ANTHROPIC  Anthropic API 填 true；OpenAI 兼容接口不设或填 false
+#   Variable  OCR_LLM_EXTRA_BODY     可选，附加到每个请求体的 JSON 对象；不设则不附加任何字段
 # 两个 Secret 和模型名配齐之前，作业只留一条警告，不会失败。
 name: code-review
 
@@ -94,6 +95,9 @@ jobs:
           llm_auth_token: ${{ secrets.OCR_LLM_AUTH_TOKEN }}
           llm_model: ${{ vars.OCR_LLM_MODEL }}
           llm_use_anthropic: ${{ vars.OCR_LLM_USE_ANTHROPIC || 'false' }}
+          # action 默认在请求体里加 thinking 字段，严格的 OpenAI 兼容接口会拒绝，
+          # 所以除非另行配置，不附加任何字段
+          llm_extra_body: ${{ vars.OCR_LLM_EXTRA_BODY || '{}' }}
           language: Chinese
           background: ${{ steps.pr.outputs.title || github.event.pull_request.title }}
           base_ref: ${{ steps.pr.outputs.base_ref }}
