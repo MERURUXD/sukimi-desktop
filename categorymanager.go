@@ -1,14 +1,13 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -20,7 +19,7 @@ type categoryMeta struct {
 type managedCategory struct {
 	category
 	order           int
-	includeInUpdate api.IncludeOrExclude
+	includeInUpdate backend.Inclusion
 	meta            []categoryMeta
 	count           int
 }
@@ -112,7 +111,7 @@ func (a *app) loadCategoryManager() {
 	libraryQuery, downloadRevision := a.libraryQuery, a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	m.state, m.actionText, m.actionProblem = loadState{loading: true}, "", false
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	messages := a.messages()
 	a.later(func() func() {
 		snapshot := readCategorySnapshot(ctx, s, messages)
@@ -140,23 +139,20 @@ type categorySnapshot struct {
 	categoryErr, libraryErr error
 }
 
-func readCategorySnapshot(ctx context.Context, s *api.Session, m locales.Messages) categorySnapshot {
+func readCategorySnapshot(ctx context.Context, s backend.Conn, m locales.Messages) categorySnapshot {
 	var snapshot categorySnapshot
-	cats, err := api.CategoriesFull(ctx, s)
-	if err == nil && (cats == nil || cats.Categories.Nodes == nil) {
+	cats, err := s.Categories(ctx)
+	if errors.Is(err, backend.ErrIncomplete) {
 		err = fmt.Errorf("%s", m.LibraryCategoryLoadIncomplete())
 	}
 	snapshot.categoryErr = err
-	if err == nil {
-		for _, n := range cats.Categories.Nodes {
-			c := managedCategory{category: category{id: n.Id, name: n.Name, isDefault: n.Default},
-				order: n.Order, includeInUpdate: n.IncludeInUpdate, count: n.Mangas.TotalCount}
-			for _, meta := range n.Meta {
-				c.meta = append(c.meta, categoryMeta{key: meta.Key, value: meta.Value})
-			}
-			snapshot.items = append(snapshot.items, c)
+	for _, n := range cats {
+		c := managedCategory{category: category{id: n.ID, name: n.Name, isDefault: n.Default},
+			order: n.Order, includeInUpdate: n.IncludeInUpdate, count: n.Count}
+		for _, key := range slices.Sorted(maps.Keys(n.Meta)) {
+			c.meta = append(c.meta, categoryMeta{key: key, value: n.Meta[key]})
 		}
-		slices.SortStableFunc(snapshot.items, func(a, b managedCategory) int { return cmp.Compare(a.order, b.order) })
+		snapshot.items = append(snapshot.items, c)
 	}
 	library, err := s.Library(ctx)
 	if errors.Is(err, backend.ErrIncomplete) {
@@ -256,9 +252,9 @@ func (a *app) toggleCategoryUpdate(id int) {
 	if !a.categoryReady(&id) || a.categoryManager.remove != nil {
 		return
 	}
-	include := api.IncludeOrExcludeUnset
-	if a.categoryManager.find(id).includeInUpdate == api.IncludeOrExcludeUnset {
-		include = api.IncludeOrExcludeExclude
+	include := backend.InclusionUnset
+	if a.categoryManager.find(id).includeInUpdate == backend.InclusionUnset {
+		include = backend.InclusionExclude
 	}
 	a.writeCategory(categoryChange{action: categoryUpdate, id: id, include: include})
 }
@@ -302,14 +298,14 @@ type categoryChange struct {
 	action                            categoryAction
 	id, position, neighbor, direction int
 	name                              string
-	include                           api.IncludeOrExclude
+	include                           backend.Inclusion
 }
 
 func (a *app) writeCategory(change categoryChange) {
 	if !a.startLibraryWrite() {
 		return
 	}
-	m, s, ctx := a.categoryManager, a.gql(), a.sessionCtx
+	m, s, ctx := a.categoryManager, a.conn, a.sessionCtx
 	messages := a.messages()
 	m.query++
 	m.action, m.actionText, m.actionProblem = change.action, messages.LibraryCategoryWorking(change.action.label(messages)), false
@@ -355,55 +351,24 @@ func (a *app) writeCategory(change categoryChange) {
 	})
 }
 
-func (c *categoryChange) save(ctx context.Context, s *api.Session, m locales.Messages) error {
-	missing := fmt.Errorf("%s", m.LibraryNoCategoryResponse())
+func (c *categoryChange) save(ctx context.Context, s backend.Categories, m locales.Messages) error {
+	var err error
 	switch c.action {
 	case categoryCreate:
-		r, err := api.CreateCategory(ctx, s, c.name)
-		if err != nil {
-			return err
-		}
-		if r == nil || r.CreateCategory == nil || r.CreateCategory.Category.Id <= 0 {
-			return missing
-		}
-		c.id = r.CreateCategory.Category.Id
-	case categoryRename, categoryUpdate:
-		patch := api.UpdateCategoryPatchInput{}
-		if c.action == categoryRename {
-			patch.Name = &c.name
-		} else {
-			patch.IncludeInUpdate = &c.include
-		}
-		r, err := api.UpdateCategory(ctx, s, c.id, patch)
-		if err != nil {
-			return err
-		}
-		if r == nil || r.UpdateCategory == nil || r.UpdateCategory.Category.Id != c.id ||
-			c.action == categoryRename && r.UpdateCategory.Category.Name != c.name ||
-			c.action == categoryUpdate && r.UpdateCategory.Category.IncludeInUpdate != c.include {
-			return missing
-		}
+		c.id, err = s.CreateCategory(ctx, c.name, false)
+	case categoryRename:
+		err = s.RenameCategory(ctx, c.id, c.name)
+	case categoryUpdate:
+		err = s.SetCategoryUpdate(ctx, c.id, c.include)
 	case categoryDelete:
-		r, err := api.DeleteCategory(ctx, s, c.id)
-		if err != nil {
-			return err
-		}
-		if r == nil || r.DeleteCategory == nil || r.DeleteCategory.Category != nil && r.DeleteCategory.Category.Id != c.id {
-			return missing
-		}
+		err = s.DeleteCategory(ctx, c.id)
 	case categoryMove:
-		r, err := api.MoveCategory(ctx, s, c.id, c.position)
-		if err != nil {
-			return err
-		}
-		if r == nil || r.UpdateCategoryOrder == nil || !slices.ContainsFunc(r.UpdateCategoryOrder.Categories,
-			func(n api.MoveCategoryUpdateCategoryOrderUpdateCategoryOrderPayloadCategoriesCategoryType) bool {
-				return n.Id == c.id
-			}) {
-			return missing
-		}
+		err = s.MoveCategory(ctx, c.id, c.position)
 	}
-	return nil
+	if errors.Is(err, backend.ErrIncomplete) {
+		return fmt.Errorf("%s", m.LibraryNoCategoryResponse())
+	}
+	return err
 }
 
 func (c categoryChange) matches(m *categoryManager) bool {

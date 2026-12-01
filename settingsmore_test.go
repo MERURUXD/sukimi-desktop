@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,7 +53,7 @@ func TestCategorySettingsCreateRenameMoveToggleDelete(t *testing.T) {
 	h.click(zh.SettingsCheckCategoryUpdates("在追"))
 	h.until("不检查更新", func() bool {
 		k := h.a.categoryManager.find(1)
-		return k.includeInUpdate == api.IncludeOrExcludeExclude && h.tt.HasText(zh.SettingsNoUpdateSuffix())
+		return k.includeInUpdate == backend.InclusionExclude && h.tt.HasText(zh.SettingsNoUpdateSuffix())
 	})
 
 	hoverRow(h, "以后再读")
@@ -84,7 +84,7 @@ func TestCategorySettingsFailureStaysInline(t *testing.T) {
 	h.click("Check “在追” for updates")
 	h.until("重试成功", func() bool {
 		k := h.a.categoryManager.find(1)
-		return h.a.categoryManager.action == categoryIdle && k.includeInUpdate == api.IncludeOrExcludeExclude
+		return h.a.categoryManager.action == categoryIdle && k.includeInUpdate == backend.InclusionExclude
 	})
 	m := h.a.categoryManager
 	if m.actionProblem || m.actionText == "" || h.tt.HasText(m.actionText) || h.failures() != 0 {
