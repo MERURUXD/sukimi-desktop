@@ -10,6 +10,8 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	h := migrationHarness(t)
 	const oldKey = "sukimi.later.1.1"
 	h.fake.SetGlobalMeta(oldKey, "1000")
+	// 下面数的写入只算迁移发的：别让稍后再看把读完的目标扫掉
+	h.a.cfg.LaterAutoRemove = "off"
 	var offline atomic.Bool
 	trackingResponses(t, h, func(op string, body []byte) []byte {
 		switch op {
@@ -44,7 +46,7 @@ func TestMigrationReadAfterUnconfirmedRemovalStillNeedsCleanup(t *testing.T) {
 	m = readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{later: true, categories: true})
 	after := migrationWrites(h)
-	if m.phase != migrationDone || h.fake.Requests("RemoveMigrationMarks") != 1 ||
+	if m.phase != migrationDone || h.fake.Requests("DeleteGlobalMetas") != 1 ||
 		!slices.Equal(after[:len(after)-1], writes[:len(writes)-1]) {
 		t.Fatal("重试应只清理旧标记")
 	}

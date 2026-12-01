@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -30,7 +30,7 @@ func (a *app) searchMigration(from *manga, query string, allLanguages bool) {
 		slots = prev.slots
 		a.cancelMigrationSearch()
 	}
-	sess, q := a.gql(), strings.TrimSpace(query)
+	sess, q := a.conn, strings.TrimSpace(query)
 	if from == nil || sess == nil || q == "" {
 		return
 	}
@@ -50,20 +50,18 @@ func (a *app) searchMigration(from *manga, query string, allLanguages bool) {
 	a.later(func() func() {
 		// 从浏览结果打开时可能还没有图源 ID，先读取详情，才能排除旧图源。
 		if currentID == "" {
-			r, err := api.MigrationManga(ctx, sess, s.fromID)
+			b, err := sess.MigrationBook(ctx, s.fromID, false)
 			if err != nil {
 				return func() { a.finishMigrationSources(s, "", nil, err) }
 			}
-			if r.Manga.Id == s.fromID {
-				currentID = r.Manga.SourceId
-			}
+			currentID = b.SourceID
 		}
 		if currentID == "" {
 			return func() {
 				a.finishMigrationSources(s, "", nil, catalogError(locales.Messages.MigrationErrorSourceUnknown))
 			}
 		}
-		r, err := api.Sources(ctx, sess)
+		r, err := sess.Sources(ctx)
 		return func() { a.finishMigrationSources(s, currentID, r, err) }
 	})
 }
@@ -75,7 +73,7 @@ func (a *app) cancelMigrationSearch() {
 	}
 }
 
-func (a *app) finishMigrationSources(s *migrationSearch, currentID string, r *api.SourcesResponse, err error) {
+func (a *app) finishMigrationSources(s *migrationSearch, currentID string, r []backend.Source, err error) {
 	if a.migrationSearch != s || s.ctx.Err() != nil {
 		return
 	}
@@ -84,15 +82,11 @@ func (a *app) finishMigrationSources(s *migrationSearch, currentID string, r *ap
 		return
 	}
 	s.srcState = loadState{loaded: true}
-	nodes := r.Sources.Nodes
-	sources := make([]migration.Source, 0, len(nodes))
-	byID := make(map[string]source, len(nodes))
-	for _, n := range nodes {
-		sources = append(sources, migration.Source{ID: n.Id, Lang: n.Lang})
-		byID[n.Id] = source{
-			id: n.Id, name: n.DisplayName, lang: n.Lang, icon: n.IconUrl, ext: n.Extension.Name,
-			version: n.Extension.VersionName, latest: n.SupportsLatest, nsfw: n.ContentWarning != api.ContentWarningSafe,
-		}
+	sources := make([]migration.Source, 0, len(r))
+	byID := make(map[string]source, len(r))
+	for _, src := range sourcesOf(r) {
+		sources = append(sources, migration.Source{ID: src.id, Lang: src.lang})
+		byID[src.id] = src
 	}
 	for _, src := range migration.Sources(sources, currentID, byID[currentID].lang, s.allLanguages) {
 		h := &searchHit{src: byID[src.ID], state: searchWait}
@@ -111,7 +105,7 @@ func (a *app) retryMigrationSearch(hit *searchHit) {
 }
 
 func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
-	sess, ctx, slots := a.gql(), s.ctx, s.slots
+	sess, ctx, slots := a.conn, s.ctx, s.slots
 	src, q, timeout := hit.src, s.q, searchWaitFor
 	a.later(func() func() {
 		select {
@@ -125,7 +119,7 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 		}
 		reqCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		r, err := api.FetchSourceManga(reqCtx, sess, src.id, api.FetchSourceMangaTypeSearch, 1, &q, nil)
+		r, err := sess.Browse(reqCtx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
 		return func() {
 			if a.migrationSearch != s || ctx.Err() != nil {
 				return
@@ -137,23 +131,20 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 				hit.state, hit.err = searchFail, a.messages().MigrationSearchFailed(errorDetail(a.messages(), err))
 			default:
 				hit.state = searchNone
-				if r == nil || r.FetchSourceManga == nil {
-					return
-				}
 				hit.inLib = map[int]bool{}
-				for _, n := range r.FetchSourceManga.Mangas {
-					if n.Id == s.fromID {
+				for _, n := range r.Items {
+					if n.ID == s.fromID {
 						continue
 					}
 					m := &manga{
-						id: n.Id, title: n.Title, path: deref(n.ThumbnailUrl), search: strings.ToLower(n.Title),
-						status: api.StatusOf(n.Status), source: src.id, sourceName: src.name,
+						id: n.ID, title: n.Title, path: n.Cover, search: strings.ToLower(n.Title),
+						status: n.Status, source: src.id, sourceName: src.name,
 					}
 					hit.items = append(hit.items, m)
-					hit.inLib[n.Id] = n.User.InLibrary
+					hit.inLib[n.ID] = n.InLibrary
 				}
 				if len(hit.items) > 0 {
-					hit.state, hit.more = searchOK, r.FetchSourceManga.HasNextPage
+					hit.state, hit.more = searchOK, r.Next != ""
 				}
 			}
 		}

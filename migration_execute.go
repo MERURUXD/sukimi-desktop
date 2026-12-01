@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
@@ -18,70 +17,76 @@ type migrationMarks struct {
 	later, favorite bool
 }
 
-func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair) (int, migrationMarks, error) {
-	id, err := s.CurrentUser(ctx)
-	if errors.Is(err, backend.ErrAccountUnknown) {
-		return 0, migrationMarks{}, catalogError(locales.Messages.MigrationErrorCurrentAccountUnconfirmed)
-	}
+func readMigrationMarks(ctx context.Context, s backend.Conn, pair migrationPair) (migrationMarks, error) {
+	values, err := s.GlobalMetaKeys(ctx, migration.MetadataKeys(pair.from, pair.to))
 	if err != nil {
-		return 0, migrationMarks{}, err
+		return migrationMarks{}, markError(err, locales.Messages.MigrationErrorMissingMarks)
 	}
-	keys := migration.MetadataKeys(id, pair.from, pair.to)
-	r, err := api.MigrationMarks(ctx, s, wireMarkKeys(id, keys))
-	if err != nil {
-		return 0, migrationMarks{}, err
-	}
-	if r.Metas.Nodes == nil {
-		return 0, migrationMarks{}, catalogError(locales.Messages.MigrationErrorMissingMarks)
-	}
-	got := migrationMarks{values: map[string]string{}}
-	for _, n := range r.Metas.Nodes {
-		if key, ok := api.MarkKeyOf(id, n.Key); ok && slices.Contains(keys, key) {
-			got.values[key] = n.Value
-		}
-	}
-	_, got.later = got.values[marks.Key(marks.Later, pair.from)]
-	_, got.favorite = got.values[marks.Key(marks.Favorite, pair.from)]
-	return id, got, nil
+	got := migrationMarks{values: values}
+	_, got.later = values[marks.Key(marks.Later, pair.from)]
+	_, got.favorite = values[marks.Key(marks.Favorite, pair.from)]
+	return got, nil
 }
 
-type migrationTracks struct {
-	copy, existing []backend.Track
-	trackers       []backend.Tracker
+// markError 把读写作品标记时服务端没确认的结果换成这一步的说法。
+func markError(err error, unconfirmed catalogError) error {
+	switch {
+	case errors.Is(err, backend.ErrAccountUnknown):
+		return catalogError(locales.Messages.MigrationErrorCurrentAccountUnconfirmed)
+	case errors.Is(err, backend.ErrIncomplete), errors.Is(err, backend.ErrMetaUnconfirmed):
+		return unconfirmed
+	}
+	return err
 }
 
-func readMigrationTracks(ctx context.Context, s *api.Session, pair migrationPair) (migrationTracks, error) {
-	var out migrationTracks
-	var err error
-	if out.trackers, err = s.Trackers(ctx); err != nil {
-		return out, incomplete(err, locales.Messages.MigrationErrorMissingTrackers)
+func setMigrationMarks(ctx context.Context, s backend.Conn, values map[string]string) error {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	entries := make([]backend.MetaEntry, len(keys))
+	for i, key := range keys {
+		entries[i] = backend.MetaEntry{Key: key, Value: values[key]}
+	}
+	return markError(s.SetGlobalMeta(ctx, entries), locales.Messages.MigrationErrorAllMarksUnconfirmed)
+}
+
+func removeMigrationMarks(ctx context.Context, s backend.Conn, keys []string) error {
+	return markError(s.DeleteGlobalMeta(ctx, keys), locales.Messages.MigrationErrorCleanupUnconfirmed)
+}
+
+// countMigrationTracks 是能带到目标作品上的追踪：网站可用，且目标作品还没绑这个网站。
+func countMigrationTracks(ctx context.Context, s backend.Conn, pair migrationPair) (int, error) {
+	trackers, err := s.Trackers(ctx)
+	if err != nil {
+		return 0, err
 	}
 	old, err := s.Tracks(ctx, pair.from)
+	if err != nil || len(old) == 0 {
+		return 0, err
+	}
+	existing, err := s.Tracks(ctx, pair.to)
 	if err != nil {
-		return out, incomplete(err, locales.Messages.MigrationErrorMissingOriginalTracks)
-	}
-	if len(old) == 0 {
-		return out, nil
-	}
-	if out.existing, err = s.Tracks(ctx, pair.to); err != nil {
-		return out, incomplete(err, locales.Messages.MigrationErrorMissingTargetTracks)
+		return 0, err
 	}
 	taken := map[int]bool{}
-	for _, row := range out.existing {
+	for _, row := range existing {
 		taken[row.TrackerID] = true
 	}
+	n := 0
 	for _, row := range old {
-		if _, err := usableTracker(out.trackers, row.TrackerID); err == nil && !taken[row.TrackerID] {
-			out.copy = append(out.copy, row)
+		if _, err := usableTracker(trackers, row.TrackerID); err == nil && !taken[row.TrackerID] {
+			n++
 			taken[row.TrackerID] = true
 		}
 	}
-	return out, nil
+	return n, nil
 }
 
 type migrationResult struct {
 	plannedBookmarks []int
-	from, to         *migrationBook
+	from, to         *backend.MigrationBook
 	library          *backend.Library
 	added            *manga
 	deleted          []backend.Downloaded
@@ -99,14 +104,14 @@ type migrationResult struct {
 }
 
 func (r migrationResult) readIDs() []int {
-	return r.confirmedChapters(r.plannedRead, r.markedRead, func(c api.MigrationChapterFields) bool { return c.User.IsRead })
+	return r.confirmedChapters(r.plannedRead, r.markedRead, func(c backend.MigrationChapter) bool { return c.Read })
 }
 
 func (r migrationResult) bookmarkIDs() []int {
-	return r.confirmedChapters(r.plannedBookmarks, r.bookmarked, func(c api.MigrationChapterFields) bool { return c.User.IsBookmarked })
+	return r.confirmedChapters(r.plannedBookmarks, r.bookmarked, func(c backend.MigrationChapter) bool { return c.Bookmarked })
 }
 
-func (r migrationResult) confirmedChapters(ids, fallback []int, hasFlag func(api.MigrationChapterFields) bool) []int {
+func (r migrationResult) confirmedChapters(ids, fallback []int, hasFlag func(backend.MigrationChapter) bool) []int {
 	if r.to == nil {
 		return fallback
 	}
@@ -115,28 +120,23 @@ func (r migrationResult) confirmedChapters(ids, fallback []int, hasFlag func(api
 		planned[id] = true
 	}
 	var confirmed []int
-	for _, ch := range r.to.chapters {
-		if planned[ch.Id] && hasFlag(ch) {
-			confirmed = append(confirmed, ch.Id)
+	for _, ch := range r.to.Chapters {
+		if planned[ch.ID] && hasFlag(ch) {
+			confirmed = append(confirmed, ch.ID)
 		}
 	}
 	return confirmed
 }
 
-func (r *migrationResult) refresh(ctx context.Context, s *api.Session, pair migrationPair) {
-	library, err := api.Library(ctx, s)
-	if err == nil && (library.Categories.Nodes == nil || library.Mangas.Nodes == nil) {
-		err = catalogError(locales.Messages.MigrationErrorIncompleteLibrary)
-	}
-	if err == nil {
-		lib := s.LibraryOf(ctx, library)
-		r.library = &lib
+func (r *migrationResult) refresh(ctx context.Context, s backend.Conn, pair migrationPair) {
+	if library, err := s.Library(ctx); err == nil {
+		r.library = &library
 	} else {
-		r.refreshErr = err
+		r.refreshErr = incomplete(err, locales.Messages.MigrationErrorIncompleteLibrary)
 	}
 	for _, dst := range []struct {
 		id   int
-		book **migrationBook
+		book **backend.MigrationBook
 	}{{pair.from, &r.from}, {pair.to, &r.to}} {
 		book, err := readMigrationBook(ctx, s, dst.id, false)
 		if err != nil {
@@ -148,15 +148,10 @@ func (r *migrationResult) refresh(ctx context.Context, s *api.Session, pair migr
 	if r.removeAttempted && !r.removed {
 		switch {
 		case r.from != nil && r.to != nil:
-			r.removed = !r.from.User.InLibrary && r.to.User.InLibrary
+			r.removed = !r.from.InLibrary && r.to.InLibrary
 		case r.library != nil:
 			has := func(id int) bool {
-				for _, b := range r.library.Manga {
-					if b.ID == id {
-						return true
-					}
-				}
-				return false
+				return slices.ContainsFunc(r.library.Manga, func(b backend.Manga) bool { return b.ID == id })
 			}
 			r.removed = !has(pair.from) && has(pair.to)
 		}
@@ -165,10 +160,48 @@ func (r *migrationResult) refresh(ctx context.Context, s *api.Session, pair migr
 
 func (r migrationResult) removalNeedsRead() bool {
 	return r.removeAttempted && !r.removed && r.library == nil &&
-		(r.from == nil || !r.from.User.InLibrary && r.to == nil)
+		(r.from == nil || !r.from.InLibrary && r.to == nil)
 }
 
-func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, opts migrationOptions, progress func(migrationText)) (out migrationResult) {
+var migrationSteps = [...]migrationText{
+	backend.MigrateAddTarget:       locales.Messages.MigrationAddTarget,
+	backend.MigrateCategories:      locales.Messages.MigrationCopyCategories,
+	backend.MigrateTracks:          locales.Messages.MigrationCopyTracking,
+	backend.MigrateRead:            locales.Messages.MigrationCopyReadStatus,
+	backend.MigrateBookmarks:       locales.Messages.MigrationCopyBookmarks,
+	backend.MigrateDeleteDownloads: locales.Messages.MigrationDeleteDownloads,
+	backend.MigrateRemoveOld:       locales.Messages.MigrationRemoveOriginal,
+}
+
+// migrationUnconfirmed 是各步写了但服务端没确认时的说法。
+var migrationUnconfirmed = [...]catalogError{
+	backend.MigrateAddTarget:       locales.Messages.MigrationErrorAddUnconfirmed,
+	backend.MigrateCategories:      locales.Messages.MigrationErrorCategoriesUnconfirmed,
+	backend.MigrateTracks:          nil,
+	backend.MigrateRead:            nil,
+	backend.MigrateBookmarks:       locales.Messages.MigrationErrorBookmarksUnconfirmed,
+	backend.MigrateDeleteDownloads: locales.Messages.MigrationErrorDeleteDownloadsUnconfirmed,
+	backend.MigrateRemoveOld:       locales.Messages.MigrationErrorRemovalUnconfirmed,
+}
+
+func migrateError(err error) error {
+	var failed *backend.MigrateStepError
+	if !errors.As(err, &failed) || int(failed.Step) >= len(migrationSteps) {
+		return err
+	}
+	cause := failed.Err
+	unconfirmed := migrationUnconfirmed[failed.Step]
+	switch {
+	case errors.Is(cause, backend.ErrStillDownloading):
+		cause = catalogError(locales.Messages.MigrationErrorOriginalDownloading)
+	case unconfirmed != nil && (errors.Is(cause, backend.ErrIncomplete) || errors.Is(cause, backend.ErrBookmarkUnconfirmed)):
+		cause = unconfirmed
+	}
+	name := migrationSteps[failed.Step]
+	return catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationStepFailed(name(m), errorDetail(m, cause)) }, failed.Err}
+}
+
+func executeMigration(ctx context.Context, s backend.Conn, pair migrationPair, opts migrationOptions, progress func(migrationText)) (out migrationResult) {
 	defer func() {
 		if out.attempted && ctx.Err() == nil {
 			progress(locales.Messages.MigrationReloadResult)
@@ -189,12 +222,12 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		return
 	}
 	p := makeMigrationPreview(from, to)
-	user, marks, err := readMigrationMarks(ctx, s, pair)
+	got, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {
 		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadMarksFailed(errorDetail(m, err)) }, err}
 		return
 	}
-	meta := migration.PlanMetadata(user, pair.from, pair.to, marks.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
+	meta := migration.PlanMetadata(pair.from, pair.to, got.values, migration.MetadataOptions{Later: opts.later, Favorite: opts.favorite, KeepOld: opts.keepOld})
 	out.cleanupKeys = slices.Clone(meta.Remove)
 	for _, warning := range meta.Warnings {
 		switch warning {
@@ -217,192 +250,57 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		}
 		return true
 	}
-	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, user, meta.BeforeLibrary) }) {
+	// 作品标记在服务端迁移之前写：迁移会移出旧作品，之后才写的话失败了就只剩旧作品上的。
+	// 旧标记只在旧作品确认移出后才删。
+	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
 		return
 	}
-	if !to.User.InLibrary && !run(locales.Messages.MigrationAddTarget, func() error {
-		r, err := api.AddLibraryManga(ctx, s, pair.to)
-		if err != nil {
-			return err
-		}
-		if r.UpdateManga == nil || r.UpdateManga.Manga.Id != pair.to || !r.UpdateManga.Manga.User.InLibrary {
-			return catalogError(locales.Messages.MigrationErrorAddUnconfirmed)
-		}
-		out.added = libraryManga(s.MangaOf(ctx, r.UpdateManga.Manga.LibraryMangaFields))
-		return nil
-	}) {
+	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
 		return
 	}
 	categories := slices.Clone(p.shelves)
 	if opts.categories {
 		categories = append(categories, p.categories...)
 	}
-	if len(categories) > 0 && !run(locales.Messages.MigrationCopyCategories, func() error {
-		r, err := api.SetLibraryCategories(ctx, s, []int{pair.to}, categories, nil)
-		if err != nil {
-			return err
+	r, err := s.Migrate(ctx, pair.from, pair.to, backend.MigrateOptions{
+		Read: opts.read, Bookmarks: opts.bookmarks, Tracks: opts.tracks, Categories: categories,
+		KeepOld: opts.keepOld, DeleteDownloads: opts.deleteDownloads,
+	}, func(step backend.MigrateStep) {
+		if int(step) < len(migrationSteps) {
+			progress(migrationSteps[step])
 		}
-		if r.UpdateMangasCategories != nil {
-			for _, b := range r.UpdateMangasCategories.Mangas {
-				if b.Id != pair.to {
-					continue
-				}
-				seen := map[int]bool{}
-				for _, c := range b.Categories.Nodes {
-					seen[c.Id] = true
-				}
-				if !slices.ContainsFunc(categories, func(id int) bool { return !seen[id] }) {
-					return nil
-				}
+	})
+	out.attempted = out.attempted || r.Attempted
+	if r.Added != nil {
+		out.added = libraryManga(*r.Added)
+	}
+	out.plannedRead, out.markedRead, out.unread = r.PlannedRead, r.Read, r.Unread
+	out.plannedBookmarks, out.bookmarked = r.PlannedBookmarks, r.Bookmarked
+	out.deleted = r.Deleted
+	out.removeAttempted, out.removed, out.tracksAttempted = r.RemoveAttempted, r.Removed, r.TracksAttempted
+	if r.TracksSkipped {
+		// 读不到追踪关联就跳过，旧作品上的关联原样保留
+		out.warnings = append(out.warnings, locales.Messages.MigrationTrackingSkipped)
+	}
+	for _, name := range r.TrackFailures {
+		out.warnings = append(out.warnings, func(m locales.Messages) string {
+			if name == "" {
+				name = m.TrackingErrorTrackerUnavailable()
 			}
-		}
-		return catalogError(locales.Messages.MigrationErrorCategoriesUnconfirmed)
-	}) {
+			return m.MigrationTrackCopyFailed(name)
+		})
+	}
+	if err != nil {
+		out.err = migrateError(err)
 		return
 	}
-	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, user, meta.Set) }) {
-		return
-	}
-	if opts.tracks {
-		progress(locales.Messages.MigrationCopyTracking)
-		tracks, err := readMigrationTracks(ctx, s, pair)
-		if err != nil {
-			// 读不到追踪关联就跳过，旧书上的关联原样保留
-			out.warnings = append(out.warnings, locales.Messages.MigrationTrackingSkipped)
-			out.attempted = true
-		}
-		for _, record := range tracks.copy {
-			if ctx.Err() != nil {
-				out.err = ctx.Err()
-				return
-			}
-			// 追踪网站退出登录或已卸载：不能带着 trackerID 0 去发绑定
-			t, notice := usableTracker(tracks.trackers, record.TrackerID)
-			if notice != nil {
-				name := t.Name
-				if name == "" {
-					name = errorDetail(locales.In(""), notice)
-				}
-				out.warnings = append(out.warnings, func(msg locales.Messages) string {
-					return msg.MigrationTrackCopyFailed(name)
-				})
-				continue
-			}
-			cmd := trackCommand{kind: trackBind, trackerID: t.ID, remoteID: record.RemoteID, keywords: []string{record.Title}}
-			// 目标作品上已有同一条目的关联，再绑会被当成失败
-			if slices.ContainsFunc(tracks.existing, func(e backend.Track) bool {
-				return e.TrackerID == t.ID && e.RemoteID == record.RemoteID
-			}) {
-				continue
-			}
-			if t.SupportsPrivate {
-				cmd.private = &record.Private
-			}
-			out.attempted, out.tracksAttempted = true, true
-			r := runTrackCommand(ctx, s, pair.to, cmd, tracks.existing, true, tracks.trackers, true)
-			if r.err != nil {
-				out.warnings = append(out.warnings, func(msg locales.Messages) string { return msg.MigrationTrackCopyFailed(t.Name) })
-			}
-			if r.loaded {
-				tracks.existing = r.records
-			}
-		}
-	}
-	if opts.read && len(p.chapters.Read) > 0 && !run(locales.Messages.MigrationCopyReadStatus, func() error {
-		out.plannedRead = p.chapters.Read
-		unread, err := s.MarkChapters(ctx, p.chapters.Read, true)
-		if err != nil {
-			return err
-		}
-		i := slices.IndexFunc(unread, func(u backend.Unread) bool { return u.Manga == pair.to })
-		if i < 0 {
-			return backend.ErrIncomplete
-		}
-		out.markedRead, out.unread = p.chapters.Read, unread[i].Count
-		return nil
-	}) {
-		return
-	}
-	if opts.bookmarks && len(p.chapters.Bookmarked) > 0 && !run(locales.Messages.MigrationCopyBookmarks, func() error {
-		out.plannedBookmarks = p.chapters.Bookmarked
-		r, err := api.SetBookmarks(ctx, s, p.chapters.Bookmarked, true)
-		if err != nil {
-			return err
-		}
-		seen := map[int]bool{}
-		if r.UpdateChapters != nil {
-			for _, ch := range r.UpdateChapters.Chapters {
-				if ch.User.IsBookmarked {
-					seen[ch.Id] = true
-				}
-			}
-		}
-		if slices.ContainsFunc(p.chapters.Bookmarked, func(id int) bool { return !seen[id] }) {
-			return catalogError(locales.Messages.MigrationErrorBookmarksUnconfirmed)
-		}
-		out.bookmarked = p.chapters.Bookmarked
-		return nil
-	}) {
-		return
-	}
-	if opts.keepOld {
-		return
-	}
-	if opts.deleteDownloads {
-		if err := checkMigrationDownloads(ctx, s, pair.from); err != nil {
-			out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationDeleteFailed(errorDetail(m, err)) }, err}
-			return
-		}
-	}
-	if opts.deleteDownloads && len(p.downloaded) > 0 && !run(locales.Messages.MigrationDeleteDownloads, func() error {
-		r, err := s.DeleteDownloads(ctx, p.downloaded)
-		if errors.Is(err, backend.ErrIncomplete) {
-			return catalogError(locales.Messages.MigrationErrorDeleteDownloadsUnconfirmed)
-		}
-		if err != nil {
-			return err
-		}
-		seen := map[int]bool{}
-		for _, ch := range r {
-			if ch.Manga == pair.from && !ch.Downloaded {
-				seen[ch.Chapter] = true
-			}
-		}
-		if slices.ContainsFunc(p.downloaded, func(id int) bool { return !seen[id] }) {
-			return catalogError(locales.Messages.MigrationErrorDeleteDownloadsUnconfirmed)
-		}
-		out.deleted = r
-		return nil
-	}) {
-		return
-	}
-	if !run(locales.Messages.MigrationRemoveOriginal, func() error {
-		out.removeAttempted = true
-		r, err := api.RemoveLibraryMangas(ctx, s, []int{pair.from})
-		if err != nil {
-			return err
-		}
-		if r.UpdateMangas != nil {
-			for _, b := range r.UpdateMangas.Mangas {
-				if b.Id == pair.from && !b.User.InLibrary {
-					out.removed = true
-					return nil
-				}
-			}
-		}
-		return catalogError(locales.Messages.MigrationErrorRemovalUnconfirmed)
-	}) {
-		return
-	}
-	if len(meta.Remove) > 0 && !run(locales.Messages.MigrationCleanupMarkers, func() error {
-		return removeMigrationMarks(ctx, s, user, meta.Remove)
-	}) {
-		return
+	if out.removed && len(meta.Remove) > 0 {
+		run(locales.Messages.MigrationCleanupMarkers, func() error { return removeMigrationMarks(ctx, s, meta.Remove) })
 	}
 	return
 }
 
-func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migrationPair, keys []string, progress func(migrationText)) (out migrationResult) {
+func executeMigrationCleanup(ctx context.Context, s backend.Conn, pair migrationPair, keys []string, progress func(migrationText)) (out migrationResult) {
 	defer func() {
 		if out.attempted && ctx.Err() == nil {
 			progress(locales.Messages.MigrationReloadResult)
@@ -422,105 +320,30 @@ func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migration
 	if out.err = validateMigrationPair(from, to, true); out.err != nil {
 		return
 	}
-	if from.User.InLibrary {
+	if from.InLibrary {
 		out.err = catalogError(locales.Messages.MigrationErrorOriginalStillInLibrary)
 		return
 	}
 	out.removed = true
-	user, marks, err := readMigrationMarks(ctx, s, pair)
+	got, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {
 		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadMarksFailed(errorDetail(m, err)) }, err}
 		return
 	}
 	remaining := make([]string, 0, len(keys))
 	for _, key := range keys {
-		if _, ok := marks.values[key]; ok {
+		if _, ok := got.values[key]; ok {
 			remaining = append(remaining, key)
 		}
 	}
 	out.cleanupKeys = remaining
+	out.attempted = true
 	if len(remaining) == 0 {
-		out.attempted = true
 		return
 	}
 	progress(locales.Messages.MigrationCleanupMarkers)
-	out.attempted = true
-	if err := removeMigrationMarks(ctx, s, user, remaining); err != nil {
+	if err := removeMigrationMarks(ctx, s, remaining); err != nil {
 		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationCleanupFailed(errorDetail(m, err)) }, err}
 	}
 	return
-}
-
-// 迁移还直接发 Suwayomi 的请求：标记键（见 internal/marks）在线上要拼账号号。
-func wireMarkKeys(user int, keys []string) []string {
-	out := make([]string, len(keys))
-	for i, k := range keys {
-		out[i] = api.WireMarkKey(user, k)
-	}
-	return out
-}
-
-func removeMigrationMarks(ctx context.Context, s *api.Session, user int, domain []string) error {
-	keys := wireMarkKeys(user, domain)
-	r, err := api.RemoveMigrationMarks(ctx, s, keys)
-	if err != nil {
-		return err
-	}
-	if r.DeleteGlobalMetas != nil {
-		deleted := map[string]bool{}
-		for _, m := range r.DeleteGlobalMetas.Metas {
-			deleted[m.Key] = true
-		}
-		if !slices.ContainsFunc(keys, func(key string) bool { return !deleted[key] }) {
-			return nil
-		}
-	}
-	return catalogError(locales.Messages.MigrationErrorCleanupUnconfirmed)
-}
-
-func checkMigrationDownloads(ctx context.Context, s *api.Session, old int) error {
-	r, err := api.Downloads(ctx, s)
-	if err != nil {
-		return err
-	}
-	d := r.DownloadStatus
-	if d.Queue == nil || d.State != api.DownloaderStateStarted && d.State != api.DownloaderStateStopped {
-		return catalogError(locales.Messages.MigrationErrorIncompleteQueue)
-	}
-	for _, q := range d.Queue {
-		if q.Manga.Id == old && (q.State == api.DownloadStateDownloading || d.State == api.DownloaderStateStarted && q.State == api.DownloadStateQueued) {
-			return catalogError(locales.Messages.MigrationErrorOriginalDownloading)
-		}
-	}
-	return nil
-}
-
-func setMigrationMarks(ctx context.Context, s *api.Session, user int, values map[string]string) error {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	metas := make([]api.MetaInput, 0, len(values))
-	for _, key := range keys {
-		metas = append(metas, api.MetaInput{Key: api.WireMarkKey(user, key), Value: values[key]})
-	}
-	r, err := api.CopyMigrationMarks(ctx, s, metas)
-	if err != nil {
-		return err
-	}
-	if r.SetGlobalMetas == nil {
-		return catalogError(locales.Messages.MigrationErrorMarksSaveUnconfirmed)
-	}
-	seen := map[string]bool{}
-	for _, m := range r.SetGlobalMetas.Metas {
-		key, mine := api.MarkKeyOf(user, m.Key)
-		if v, ok := values[key]; mine && ok && v == m.Value {
-			seen[key] = true
-		}
-	}
-	if len(seen) != len(values) {
-		return catalogError(locales.Messages.MigrationErrorAllMarksUnconfirmed)
-	}
-	return nil
 }

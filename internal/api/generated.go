@@ -647,42 +647,6 @@ var AllContentWarning = []ContentWarning{
 	ContentWarningNsfw,
 }
 
-// CopyMigrationMarksResponse is returned by CopyMigrationMarks on success.
-type CopyMigrationMarksResponse struct {
-	SetGlobalMetas *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload `json:"setGlobalMetas"`
-}
-
-// GetSetGlobalMetas returns CopyMigrationMarksResponse.SetGlobalMetas, and is useful for accessing the field via an interface.
-func (v *CopyMigrationMarksResponse) GetSetGlobalMetas() *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload {
-	return v.SetGlobalMetas
-}
-
-// CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload includes the requested fields of the GraphQL type SetGlobalMetasPayload.
-type CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload struct {
-	Metas []CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType `json:"metas"`
-}
-
-// GetMetas returns CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload.Metas, and is useful for accessing the field via an interface.
-func (v *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayload) GetMetas() []CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType {
-	return v.Metas
-}
-
-// CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
-type CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-// GetKey returns CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType.Key, and is useful for accessing the field via an interface.
-func (v *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType) GetKey() string {
-	return v.Key
-}
-
-// GetValue returns CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType.Value, and is useful for accessing the field via an interface.
-func (v *CopyMigrationMarksSetGlobalMetasSetGlobalMetasPayloadMetasGlobalMetaType) GetValue() string {
-	return v.Value
-}
-
 // CreateCategoryCreateCategoryCreateCategoryPayload includes the requested fields of the GraphQL type CreateCategoryPayload.
 type CreateCategoryCreateCategoryCreateCategoryPayload struct {
 	Category CreateCategoryCreateCategoryCreateCategoryPayloadCategoryCategoryType `json:"category"`
@@ -3450,36 +3414,6 @@ func (v *MigrationMangaResponse) GetChapters() MigrationMangaChaptersChapterNode
 	return v.Chapters
 }
 
-// MigrationMarksMetasGlobalMetaNodeList includes the requested fields of the GraphQL type GlobalMetaNodeList.
-type MigrationMarksMetasGlobalMetaNodeList struct {
-	Nodes []MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType `json:"nodes"`
-}
-
-// GetNodes returns MigrationMarksMetasGlobalMetaNodeList.Nodes, and is useful for accessing the field via an interface.
-func (v *MigrationMarksMetasGlobalMetaNodeList) GetNodes() []MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType {
-	return v.Nodes
-}
-
-// MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
-type MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-// GetKey returns MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType.Key, and is useful for accessing the field via an interface.
-func (v *MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType) GetKey() string { return v.Key }
-
-// GetValue returns MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType.Value, and is useful for accessing the field via an interface.
-func (v *MigrationMarksMetasGlobalMetaNodeListNodesGlobalMetaType) GetValue() string { return v.Value }
-
-// MigrationMarksResponse is returned by MigrationMarks on success.
-type MigrationMarksResponse struct {
-	Metas MigrationMarksMetasGlobalMetaNodeList `json:"metas"`
-}
-
-// GetMetas returns MigrationMarksResponse.Metas, and is useful for accessing the field via an interface.
-func (v *MigrationMarksResponse) GetMetas() MigrationMarksMetasGlobalMetaNodeList { return v.Metas }
-
 // MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload includes the requested fields of the GraphQL type FetchMangaAndChaptersPayload.
 type MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayload struct {
 	Manga    MigrationTargetFetchMangaAndChaptersFetchMangaAndChaptersPayloadMangaMangaType        `json:"manga"`
@@ -4251,36 +4185,6 @@ type RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaU
 // GetInLibrary returns RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType.InLibrary, and is useful for accessing the field via an interface.
 func (v *RemoveLibraryMangasUpdateMangasUpdateMangasPayloadMangasMangaTypeUserMangaUserType) GetInLibrary() bool {
 	return v.InLibrary
-}
-
-// RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload includes the requested fields of the GraphQL type DeleteGlobalMetasPayload.
-type RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload struct {
-	Metas []RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType `json:"metas"`
-}
-
-// GetMetas returns RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload.Metas, and is useful for accessing the field via an interface.
-func (v *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload) GetMetas() []RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType {
-	return v.Metas
-}
-
-// RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType includes the requested fields of the GraphQL type GlobalMetaType.
-type RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType struct {
-	Key string `json:"key"`
-}
-
-// GetKey returns RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType.Key, and is useful for accessing the field via an interface.
-func (v *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayloadMetasGlobalMetaType) GetKey() string {
-	return v.Key
-}
-
-// RemoveMigrationMarksResponse is returned by RemoveMigrationMarks on success.
-type RemoveMigrationMarksResponse struct {
-	DeleteGlobalMetas *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload `json:"deleteGlobalMetas"`
-}
-
-// GetDeleteGlobalMetas returns RemoveMigrationMarksResponse.DeleteGlobalMetas, and is useful for accessing the field via an interface.
-func (v *RemoveMigrationMarksResponse) GetDeleteGlobalMetas() *RemoveMigrationMarksDeleteGlobalMetasDeleteGlobalMetasPayload {
-	return v.DeleteGlobalMetas
 }
 
 // ReorderDownloadReorderChapterDownloadReorderChapterDownloadPayload includes the requested fields of the GraphQL type ReorderChapterDownloadPayload.
@@ -14755,14 +14659,6 @@ func (v *__ClearReaderMetaInput) GetIds() []int { return v.Ids }
 // GetPrefixes returns __ClearReaderMetaInput.Prefixes, and is useful for accessing the field via an interface.
 func (v *__ClearReaderMetaInput) GetPrefixes() []string { return v.Prefixes }
 
-// __CopyMigrationMarksInput is used internally by genqlient
-type __CopyMigrationMarksInput struct {
-	Metas []MetaInput `json:"metas"`
-}
-
-// GetMetas returns __CopyMigrationMarksInput.Metas, and is useful for accessing the field via an interface.
-func (v *__CopyMigrationMarksInput) GetMetas() []MetaInput { return v.Metas }
-
 // __CreateCategoryInput is used internally by genqlient
 type __CreateCategoryInput struct {
 	Name string `json:"name"`
@@ -14991,14 +14887,6 @@ type __MigrationMangaInput struct {
 // GetId returns __MigrationMangaInput.Id, and is useful for accessing the field via an interface.
 func (v *__MigrationMangaInput) GetId() int { return v.Id }
 
-// __MigrationMarksInput is used internally by genqlient
-type __MigrationMarksInput struct {
-	Keys []string `json:"keys"`
-}
-
-// GetKeys returns __MigrationMarksInput.Keys, and is useful for accessing the field via an interface.
-func (v *__MigrationMarksInput) GetKeys() []string { return v.Keys }
-
 // __MigrationTargetInput is used internally by genqlient
 type __MigrationTargetInput struct {
 	Id int `json:"id"`
@@ -15084,14 +14972,6 @@ type __RemoveLibraryMangasInput struct {
 
 // GetIds returns __RemoveLibraryMangasInput.Ids, and is useful for accessing the field via an interface.
 func (v *__RemoveLibraryMangasInput) GetIds() []int { return v.Ids }
-
-// __RemoveMigrationMarksInput is used internally by genqlient
-type __RemoveMigrationMarksInput struct {
-	Keys []string `json:"keys"`
-}
-
-// GetKeys returns __RemoveMigrationMarksInput.Keys, and is useful for accessing the field via an interface.
-func (v *__RemoveMigrationMarksInput) GetKeys() []string { return v.Keys }
 
 // __ReorderDownloadInput is used internally by genqlient
 type __ReorderDownloadInput struct {
@@ -15685,43 +15565,6 @@ func ClearReaderMeta(
 	}
 
 	data_ = &ClearReaderMetaResponse{}
-	resp_ := &graphql.Response{Data: data_}
-
-	err_ = client_.MakeRequest(
-		ctx_,
-		req_,
-		resp_,
-	)
-
-	return data_, err_
-}
-
-// The mutation executed by CopyMigrationMarks.
-const CopyMigrationMarks_Operation = `
-mutation CopyMigrationMarks ($metas: [MetaInput!]!) {
-	setGlobalMetas(input: {metas:$metas}) {
-		metas {
-			key
-			value
-		}
-	}
-}
-`
-
-func CopyMigrationMarks(
-	ctx_ context.Context,
-	client_ graphql.Client,
-	metas []MetaInput,
-) (data_ *CopyMigrationMarksResponse, err_ error) {
-	req_ := &graphql.Request{
-		OpName: "CopyMigrationMarks",
-		Query:  CopyMigrationMarks_Operation,
-		Variables: &__CopyMigrationMarksInput{
-			Metas: metas,
-		},
-	}
-
-	data_ = &CopyMigrationMarksResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -17291,43 +17134,6 @@ func MigrationManga(
 	return data_, err_
 }
 
-// The query executed by MigrationMarks.
-const MigrationMarks_Operation = `
-query MigrationMarks ($keys: [String!]!) {
-	metas(filter: {key:{in:$keys}}) {
-		nodes {
-			key
-			value
-		}
-	}
-}
-`
-
-func MigrationMarks(
-	ctx_ context.Context,
-	client_ graphql.Client,
-	keys []string,
-) (data_ *MigrationMarksResponse, err_ error) {
-	req_ := &graphql.Request{
-		OpName: "MigrationMarks",
-		Query:  MigrationMarks_Operation,
-		Variables: &__MigrationMarksInput{
-			Keys: keys,
-		},
-	}
-
-	data_ = &MigrationMarksResponse{}
-	resp_ := &graphql.Response{Data: data_}
-
-	err_ = client_.MakeRequest(
-		ctx_,
-		req_,
-		resp_,
-	)
-
-	return data_, err_
-}
-
 // The mutation executed by MigrationTarget.
 const MigrationTarget_Operation = `
 mutation MigrationTarget ($id: Int!) {
@@ -17868,42 +17674,6 @@ func RemoveLibraryMangas(
 	}
 
 	data_ = &RemoveLibraryMangasResponse{}
-	resp_ := &graphql.Response{Data: data_}
-
-	err_ = client_.MakeRequest(
-		ctx_,
-		req_,
-		resp_,
-	)
-
-	return data_, err_
-}
-
-// The mutation executed by RemoveMigrationMarks.
-const RemoveMigrationMarks_Operation = `
-mutation RemoveMigrationMarks ($keys: [String!]!) {
-	deleteGlobalMetas(input: {keys:$keys}) {
-		metas {
-			key
-		}
-	}
-}
-`
-
-func RemoveMigrationMarks(
-	ctx_ context.Context,
-	client_ graphql.Client,
-	keys []string,
-) (data_ *RemoveMigrationMarksResponse, err_ error) {
-	req_ := &graphql.Request{
-		OpName: "RemoveMigrationMarks",
-		Query:  RemoveMigrationMarks_Operation,
-		Variables: &__RemoveMigrationMarksInput{
-			Keys: keys,
-		},
-	}
-
-	data_ = &RemoveMigrationMarksResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

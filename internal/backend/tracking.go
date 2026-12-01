@@ -61,7 +61,8 @@ type Tracking interface {
 	// TrackedMangas 是几部作品里绑过追踪的那些。
 	TrackedMangas(ctx context.Context, manga []int) ([]int, error)
 	SearchTracker(ctx context.Context, tracker int, query string) ([]TrackSearchResult, error)
-	// BindTrack 绑上网站条目；private 为 nil 时用网站上的设置。
+	// BindTrack 绑上网站条目；private 为 nil 时用网站上的设置。Suwayomi 只认这次会话里
+	// SearchTracker 搜到过的 remoteID，所以先搜一次再绑。
 	BindTrack(ctx context.Context, manga, tracker int, remoteID string, private *bool) (Track, error)
 	UpdateTrack(ctx context.Context, track int, p TrackPatch) (Track, error)
 	// RefreshTrack 从网站重新取这条绑定。

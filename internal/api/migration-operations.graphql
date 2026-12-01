@@ -26,21 +26,3 @@ mutation MigrationTarget($id: Int!) {
     chapters { ...MigrationChapterFields }
   }
 }
-
-query MigrationMarks($keys: [String!]!) {
-  metas(filter: { key: { in: $keys } }) {
-    nodes { key value }
-  }
-}
-
-mutation CopyMigrationMarks($metas: [MetaInput!]!) {
-  setGlobalMetas(input: { metas: $metas }) {
-    metas { key value }
-  }
-}
-
-mutation RemoveMigrationMarks($keys: [String!]!) {
-  deleteGlobalMetas(input: { keys: $keys }) {
-    metas { key }
-  }
-}
