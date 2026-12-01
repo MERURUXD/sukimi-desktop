@@ -229,14 +229,17 @@ func diffPixels(a, b *image.RGBA) int {
 	return n
 }
 
-// diffStrokes 比两张图里笔画（和各自底色明显不同的像素）的位置，忽略底色本身的变化。
+// diffStrokes 比两张图里笔画的位置，忽略底色和笔画颜色的变化：每个像素按离各自底色的距离
+// 归一成覆盖率（最深的笔画为 1），覆盖率相差超过容差才算不同。不用固定阈值切笔画，
+// 因为选中换底色后抗锯齿边缘离底色的距离会整体变，正好跨过阈值的像素会被误判为动了。
 func diffStrokes(a, b *image.RGBA) int {
 	if a.Bounds() != b.Bounds() {
 		return a.Bounds().Dx() * a.Bounds().Dy()
 	}
-	mask := func(m *image.RGBA) []bool {
+	coverage := func(m *image.RGBA) []float64 {
 		bg := m.Pix[0:3] // 左上角是底色
-		out := make([]bool, len(m.Pix)/4)
+		out := make([]float64, len(m.Pix)/4)
+		ink := 1
 		for i := range out {
 			p := m.Pix[i*4 : i*4+3]
 			d := 0
@@ -244,14 +247,18 @@ func diffStrokes(a, b *image.RGBA) int {
 				v := int(p[k]) - int(bg[k])
 				d = max(d, v, -v)
 			}
-			out[i] = d > 48
+			out[i] = float64(d)
+			ink = max(ink, d)
+		}
+		for i := range out {
+			out[i] /= float64(ink)
 		}
 		return out
 	}
-	ma, mb := mask(a), mask(b)
+	ca, cb := coverage(a), coverage(b)
 	n := 0
-	for i := range ma {
-		if ma[i] != mb[i] {
+	for i := range ca {
+		if d := ca[i] - cb[i]; d > 0.2 || d < -0.2 {
 			n++
 		}
 	}
