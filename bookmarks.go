@@ -190,6 +190,7 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 			}
 			a.bookmarks.pages[id] = state
 			if err != nil {
+				a.distrustPageMarks(d, errors.Is(err, backend.ErrAccountUnknown))
 				a.bookmarkNotice(d, pageBookmarkError(a.messages(), err))
 				return
 			}
@@ -206,6 +207,19 @@ func pageBookmarkError(m locales.Messages, err error) string {
 		return m.DetailBookmarkConfirmPageFailed()
 	}
 	return m.DetailBookmarkPageSaveFailed(strings.TrimSpace(errorDetail(m, err)))
+}
+
+// distrustPageMarks 在页书签没写成时把同一部作品开着的详情都标成待重取，并重取一次：
+// 失败或没确认的写入可能已经落了盘，再照手里的旧列表整份写回会冲掉它。
+func (a *app) distrustPageMarks(origin *detail, accountUnknown bool) {
+	for _, d := range []*detail{origin, a.detail, a.readerDetail()} {
+		if d == nil || d != origin && (d.m == nil || origin.m == nil || d.m.id != origin.m.id) {
+			continue
+		}
+		d.pageMarksStale = true
+		d.pageMarksUnknown = d.pageMarksUnknown || accountUnknown
+	}
+	a.syncPageBookmarks(origin)
 }
 
 // untrustedPageMarks 说页书签为什么现在不能改。

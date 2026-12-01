@@ -176,10 +176,13 @@ func TestBookmarksPageFailureCanRetry(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.until("详情已是最新", func() bool { return h.a.reader.d.fresh })
 	h.fake.SetFailWrites(true)
+	details := h.fake.Requests("MangaDetail")
 	h.click(zh.DetailAddPageBookmark())
-	h.until("本页书签失败提示", func() bool {
-		return h.tt.HasText("本页书签保存失败") && h.tt.HasText(zh.DetailAddPageBookmark())
-	})
+	h.until("本页书签失败提示", func() bool { return h.tt.HasText("本页书签保存失败") })
+	if h.a.reader.d.pageMarksTrusted() && h.fake.Requests("MangaDetail") == details {
+		t.Fatal("写失败后还照手里的列表算可信，也没重取")
+	}
+	h.until("重取后能再改", func() bool { return h.tt.HasText(zh.DetailAddPageBookmark()) && h.a.reader.d.pageMarksTrusted() })
 	if h.fake.ChapterState(apitest.ChapterID(2, 1)).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] != "" {
 		t.Fatal("失败后本页书签却被保存")
 	}
@@ -199,6 +202,8 @@ func TestBookmarksPageUnknownAccountNeverWrites(t *testing.T) {
 	h.until("阅读器", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
 	h.click(zh.DetailAddPageBookmark())
 	h.until("账号查不到的提示", func() bool { return h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) })
+	// 写没成就重取详情，取回来之前不能照手里的列表改
+	h.until("重取后才能再改", func() bool { return h.tt.HasText(zh.DetailAddPageBookmark()) })
 	before := h.fake.Requests("CurrentUser")
 	h.click(zh.DetailAddPageBookmark())
 	h.until("再点会重查账号", func() bool { return h.fake.Requests("CurrentUser") > before })
