@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 // detailSnapHarness 连上、打开作品 1 的详情并把第 3 话标为已读，等详情快照存好后关掉详情。
@@ -18,7 +19,7 @@ func detailSnapHarness(t *testing.T) (*harness, *manga) {
 	h.until("详情", func() bool { return !d.loading && !d.refreshing })
 	h.a.markChapters(d, []int{2}, true)
 	h.until("标已读后存下", func() bool {
-		s, ok := loadDetailSnap(h.a.snaps, h.url, 1)
+		s, ok := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, 1)
 		return ok && len(s.Chapters) == 3 && s.Chapters[2].Read
 	})
 	h.a.closeDetail()
@@ -41,7 +42,10 @@ func TestDetailSnapShownUntilFreshArrives(t *testing.T) {
 	}
 	release()
 	h.until("换成最新的", func() bool { return !d.refreshing && len(d.chapters) == 5 })
-	h.until("最新的也存下", func() bool { s, ok := loadDetailSnap(h.a.snaps, h.url, 1); return ok && len(s.Chapters) == 5 })
+	h.until("最新的也存下", func() bool {
+		s, ok := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, 1)
+		return ok && len(s.Chapters) == 5
+	})
 }
 
 // 「继续阅读」按快照里的进度直接开；阅读器开着时最新的详情先不换，关掉阅读器再取。
@@ -106,14 +110,14 @@ func TestDetailSnapOnlyLibraryAndDroppedOnSignOut(t *testing.T) {
 	h.until("书库外的详情", func() bool { return !d.refreshing })
 	h.a.closeDetail()
 	h.settle()
-	if _, ok := loadDetailSnap(h.a.snaps, h.url, 99); ok {
+	if _, ok := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, 99); ok {
 		t.Fatal("书库外的作品存了详情快照")
 	}
-	if _, ok := loadDetailSnap(h.a.snaps, h.url, m.id); !ok {
+	if _, ok := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, m.id); !ok {
 		t.Fatal("没能造出书库作品的快照")
 	}
 	h.a.signOut()
-	if _, ok := loadDetailSnap(h.a.snaps, h.url, m.id); ok {
+	if _, ok := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, m.id); ok {
 		t.Fatal("退出登录后详情快照还在")
 	}
 }
@@ -159,7 +163,7 @@ func TestDetachedReaderRefreshesSnapOnLeave(t *testing.T) {
 	}
 	h.a.leaveReader()
 	h.until("快照换成最新的", func() bool {
-		s, ok := loadDetailSnap(h.a.snaps, h.url, 1)
+		s, ok := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, 1)
 		return ok && len(s.Chapters) == 5
 	})
 }
@@ -192,10 +196,10 @@ func TestProgressPatchesClosedDetailSnap(t *testing.T) {
 	h, _ := detailSnapHarness(t)
 	h.a.markChapterIDs([]int{apitest.ChapterID(1, 2)}, true, func(error) {})
 	h.until("补进快照", func() bool {
-		s, ok := loadDetailSnap(h.a.snaps, h.url, 1)
+		s, ok := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, 1)
 		return ok && s.Chapters[1].Read
 	})
-	if s, _ := loadDetailSnap(h.a.snaps, h.url, 1); len(s.Chapters) != 3 || !s.Chapters[2].Read {
+	if s, _ := loadDetailSnap(h.a.snaps, h.url, backend.Suwayomi, 1); len(s.Chapters) != 3 || !s.Chapters[2].Read {
 		t.Fatal("补的时候丢了快照里原有的进度")
 	}
 }

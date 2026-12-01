@@ -3,11 +3,13 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -156,16 +158,13 @@ func readCategorySnapshot(ctx context.Context, s *api.Session, m locales.Message
 		}
 		slices.SortStableFunc(snapshot.items, func(a, b managedCategory) int { return cmp.Compare(a.order, b.order) })
 	}
-	library, err := api.Library(ctx, s)
-	if err == nil && (library == nil || library.Categories.Nodes == nil || library.Mangas.Nodes == nil) {
-		err = fmt.Errorf("%s", m.LibraryLibraryLoadIncomplete())
+	library, err := s.Library(ctx)
+	if errors.Is(err, backend.ErrIncomplete) {
+		err = errors.New(m.LibraryLibraryLoadIncomplete())
 	}
 	snapshot.libraryErr = err
 	if err == nil {
-		snapshot.categories = libraryCategories(library)
-		for _, n := range library.Mangas.Nodes {
-			snapshot.mangas = append(snapshot.mangas, libraryManga(n.LibraryMangaFields))
-		}
+		snapshot.categories, snapshot.mangas = libraryOf(library)
 	}
 	return snapshot
 }

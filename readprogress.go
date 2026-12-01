@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 )
@@ -18,7 +18,7 @@ func (a *app) progress() *progress.Syncer {
 	if a.syncer != nil {
 		return a.syncer
 	}
-	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
+	s, ctx, gen := a.conn, a.sessionCtx, a.gen
 	a.syncer = &progress.Syncer{
 		Delay: progressDelay,
 		Post:  a.post,
@@ -26,16 +26,11 @@ func (a *app) progress() *progress.Syncer {
 			if s == nil {
 				return nil, errors.New(a.messages().ReaderNotConnected())
 			}
-			var read *bool
-			if w.Read {
-				read = &w.Read
-			}
-			r, err := api.SaveProgress(ctx, s, w.Chapter, w.Page, read)
+			u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()})
 			if err != nil {
 				return nil, err
 			}
-			m := r.UpdateChapter.Chapter.Manga
-			return unreadCount{m.Id, m.User.UnreadCount}, nil
+			return u, nil
 		},
 		Done: func(w progress.Write, res any, err error) {
 			if gen == a.gen {
@@ -43,12 +38,12 @@ func (a *app) progress() *progress.Syncer {
 				switch {
 				case err == nil:
 					at := a.now.Unix()
-					a.saved(res.(unreadCount), []int{w.Chapter}, func(c *chapter) {
+					a.saved(res.(backend.Unread), []int{w.Chapter}, func(c *chapter) {
 						c.lastPage, c.lastReadAt = w.Page, at
 						c.read = c.read || w.Read
 					})
 					if w.Read {
-						a.syncTrackProgressMany([]int{res.(unreadCount).manga})
+						a.syncTrackProgressMany([]int{res.(backend.Unread).Manga})
 					}
 					if st != nil {
 						// 若章节已存本机则同步记录离线进度
@@ -84,8 +79,6 @@ func (a *app) progressFailed(err error) {
 	}
 }
 
-type unreadCount struct{ manga, n int }
-
 type progressManga struct {
 	unread   int
 	revision uint64
@@ -107,20 +100,20 @@ func (a *app) restoreLibraryProgress(mangas []*manga, since uint64) {
 }
 
 // 进度写成功后同步更新书库、详情、阅读器（从更新/历史进入时不经详情）、更新与历史各处缓存。
-func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
+func (a *app) saved(u backend.Unread, ids []int, change func(*chapter)) {
 	changes := &a.progressChanges
 	changes.revision++
 	if changes.mangas == nil {
 		changes.mangas = map[int]progressManga{}
 	}
-	changes.mangas[u.manga] = progressManga{unread: u.n, revision: changes.revision}
+	changes.mangas[u.Manga] = progressManga{unread: u.Count, revision: changes.revision}
 	// 用空白 chapter 探测此次变更类型，同步更新书库条目的 everRead/read，避免为首页推荐重拉全量书库。
 	probe := chapter{}
 	change(&probe)
 	touched := probe.read || probe.lastPage > 0
 	for _, m := range a.mangas {
-		if m.id == u.manga {
-			m.unread = u.n
+		if m.id == u.Manga {
+			m.unread = u.Count
 			if touched {
 				m.everRead, m.read = true, a.now.Unix()
 			}
@@ -133,11 +126,11 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 	}
 	open := false
 	for _, d := range ds {
-		if d == nil || d.m.id != u.manga {
+		if d == nil || d.m.id != u.Manga {
 			continue
 		}
 		open = true
-		d.m.unread = u.n
+		d.m.unread = u.Count
 		applyChapterChange(d, ids, change)
 		// 阅读器开着时每翻几页就写一次进度，不逐次落盘，离开阅读器时再存
 		if a.readerDetail() != d {
@@ -145,7 +138,7 @@ func (a *app) saved(u unreadCount, ids []int, change func(*chapter)) {
 		}
 	}
 	if !open {
-		a.patchDetailSnap(u.manga, ids, change)
+		a.patchDetailSnap(u.Manga, ids, change)
 	}
 	if up := a.updates; up != nil {
 		for i := range up.rows {
@@ -307,14 +300,9 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 	if len(ids) == 0 || !a.startLibraryWrite() {
 		return
 	}
-	var page *int
-	if !read {
-		zero := 0
-		page = &zero
-	}
-	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
+	s, ctx, gen := a.conn, a.sessionCtx, a.gen
 	a.later(func() func() {
-		r, err := api.MarkChapters(ctx, s, ids, read, page)
+		unread, err := s.MarkChapters(ctx, ids, read)
 		return func() {
 			if gen != a.gen {
 				return
@@ -324,19 +312,18 @@ func (a *app) markChapterIDs(ids []int, read bool, failed func(error)) {
 				failed(err)
 				return
 			}
-			cs := r.UpdateChapters.Chapters
-			if len(cs) == 0 {
+			if len(unread) == 0 {
 				return
 			}
-			m := cs[len(cs)-1].Manga
-			a.saved(unreadCount{m.Id, m.User.UnreadCount}, ids, func(c *chapter) {
+			u := unread[len(unread)-1]
+			a.saved(u, ids, func(c *chapter) {
 				c.read = read
 				if !read {
 					c.lastPage = 0
 				}
 			})
 			if read {
-				a.syncTrackProgressMany([]int{m.Id})
+				a.syncTrackProgressMany([]int{u.Manga})
 			}
 		}
 	})

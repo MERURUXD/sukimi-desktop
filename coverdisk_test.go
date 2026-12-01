@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/egoist/mygo/ui"
 )
@@ -182,12 +182,11 @@ func TestKeepCoversTracksImageVersionAcrossReloads(t *testing.T) {
 }
 
 func TestOnlyLibraryWorksGoToDisk(t *testing.T) {
-	var n api.LibraryMangaFields
-	n.Id, n.Title = 1, "虚构作品"
+	n := backend.Manga{ID: 1, Title: "虚构作品"}
 	if libraryManga(n).coverDisk {
 		t.Error("不在书库的作品（稍后再看、阅读统计按 id 查到的）也要存到本机")
 	}
-	n.User.InLibrary = true
+	n.InLibrary = true
 	if !libraryManga(n).coverDisk {
 		t.Error("书库作品没存到本机")
 	}

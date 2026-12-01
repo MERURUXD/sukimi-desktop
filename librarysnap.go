@@ -7,14 +7,29 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
 // 书库快照：每次取到最新书库后整份存一份，下次带着已存的令牌连上服务端后先显示它，
 // 不用等书库查询回来；最新的取回后整份替换。
-const librarySnapName = "library"
+const (
+	librarySnapName = "library"
+	// librarySnapFormat 在 backend.Library 的字段改了时加一
+	librarySnapFormat = "1"
+)
+
+// kind 是当前连着的后端种类，没连上（离线书架）时为空，对不上任何已存的快照。
+func (a *app) kind() backend.Kind {
+	if a.conn == nil {
+		return ""
+	}
+	return a.conn.Kind()
+}
+
+// snapVersion 是按领域类型存的快照的版本：后端种类不同的快照不用，同一地址换了后端也读不到另一种的。
+func snapVersion(kind backend.Kind, format string) string { return string(kind) + "." + format }
 
 // queryVersion 取查询文本的摘要当快照的版本：查询改了字段，旧快照缺新字段，解出来是零值，对不上就不用。
 func queryVersion(op string) string {
@@ -31,13 +46,13 @@ func openSnaps(root string) *localsnap.Store {
 	return localsnap.Open(filepath.Join(root, "snap"))
 }
 
-func loadLibrarySnap(snaps *localsnap.Store, server string) *api.LibraryResponse {
-	var r api.LibraryResponse
-	if !snaps.Load(librarySnapName, server, queryVersion(api.Library_Operation), &r) ||
-		r.Categories.Nodes == nil || r.Mangas.Nodes == nil {
-		return nil
+func loadLibrarySnap(snaps *localsnap.Store, server string, kind backend.Kind) (backend.Library, bool) {
+	var lib backend.Library
+	if !snaps.Load(librarySnapName, server, snapVersion(kind, librarySnapFormat), &lib) ||
+		lib.Categories == nil || lib.Manga == nil {
+		return backend.Library{}, false
 	}
-	return &r
+	return lib, true
 }
 
 // saveSnap 在界面线程上领票，排进后台队列落盘。v 交出去以后界面线程不能再改它（含里面的 map 和切片）。
@@ -61,8 +76,8 @@ func (a *app) dropSnaps() {
 }
 
 // saveLibrarySnap 只在最新书库确实被采用后调用。
-func (a *app) saveLibrarySnap(r *api.LibraryResponse) {
-	a.saveSnap(librarySnapName, queryVersion(api.Library_Operation), r)
+func (a *app) saveLibrarySnap(lib backend.Library) {
+	a.saveSnap(librarySnapName, snapVersion(a.kind(), librarySnapFormat), lib)
 }
 
 // showLibrarySnap 在带着已存的令牌恢复会话后调用：先显示上次的书库，最新的由同时发出的 loadLibrary 取回后替换。
@@ -70,18 +85,14 @@ func (a *app) showLibrarySnap() {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server, query := a.snaps, a.server, a.libraryQuery
+	snaps, server, kind, query := a.snaps, a.server, a.kind(), a.libraryQuery
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
-		r := loadLibrarySnap(snaps, server)
-		if r == nil {
+		lib, ok := loadLibrarySnap(snaps, server, kind)
+		if !ok {
 			return nil
 		}
-		cats := libraryCategories(r)
-		mangas := make([]*manga, len(r.Mangas.Nodes))
-		for i, n := range r.Mangas.Nodes {
-			mangas[i] = libraryManga(n.LibraryMangaFields)
-		}
+		cats, mangas := libraryOf(lib)
 		return func() {
 			// 最新的已经到了，或者期间改过书库、重新载入过：快照都不再用
 			if query != a.libraryQuery || a.libraryLoaded {

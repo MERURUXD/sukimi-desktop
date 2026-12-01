@@ -10,6 +10,8 @@ import (
 
 // Conn 是和一台服务端的连接：登录、续期与取文件。各方法可从任意 goroutine 调用。
 type Conn interface {
+	Kind() Kind
+	Books
 	// Login 不保存密码，失败时密码错误报 ErrBadLogin。
 	Login(ctx context.Context, username, password string) error
 	// Restore 用本机存的续期令牌恢复会话，没有可用令牌时报 ErrNoToken。
@@ -65,3 +67,6 @@ func (e *AuthResponseError) Error() string {
 }
 
 func (e *AuthResponseError) Unwrap() error { return e.Err }
+
+// ErrIncomplete 表示服务端回了成功却缺了该有的数据（如没确认写入）。
+var ErrIncomplete = errors.New("服务端返回的结果不完整")

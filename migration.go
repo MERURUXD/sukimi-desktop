@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -393,11 +394,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		}
 	}
 	if r.library != nil {
-		cats := libraryCategories(r.library)
-		var books []*manga
-		for _, b := range r.library.Mangas.Nodes {
-			books = append(books, libraryManga(b.LibraryMangaFields))
-		}
+		cats, books := libraryOf(api.LibraryOf(r.library))
 		a.acceptLibrarySnapshot(books, cats, dl, progress)
 		a.startCoverWorkers()
 	}
@@ -443,7 +440,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		if r.to != nil {
 			count = r.to.User.UnreadCount
 		}
-		a.saved(unreadCount{pair.to, count}, read, func(c *chapter) { c.read = true })
+		a.saved(backend.Unread{Manga: pair.to, Count: count}, read, func(c *chapter) { c.read = true })
 	}
 	if len(bookmarks) > 0 {
 		since := a.bookmarkSnapshot()

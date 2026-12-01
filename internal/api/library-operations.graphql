@@ -2,6 +2,7 @@ query LibraryChapterStates($ids: [Int!]!) {
   chapters(filter: { mangaId: { in: $ids } }) {
     nodes {
       id
+      mangaId
       user {
         isRead
         lastPageRead

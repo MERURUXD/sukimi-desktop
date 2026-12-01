@@ -2,12 +2,13 @@ package main
 
 import (
 	"image"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -39,7 +40,7 @@ type detail struct {
 	err         string
 	title       string
 	author      string
-	status      api.MangaStatus
+	status      backend.MangaStatus
 	source      string
 	desc        string
 	genres      []string
@@ -138,19 +139,19 @@ func detailReadLabel(m locales.Messages, action detailReadAction) string {
 	return ""
 }
 
-func detailStatusLabel(m locales.Messages, status api.MangaStatus) string {
+func detailStatusLabel(m locales.Messages, status backend.MangaStatus) string {
 	switch status {
-	case api.MangaStatusOngoing:
+	case backend.StatusOngoing:
 		return m.DetailStatusOngoing()
-	case api.MangaStatusCompleted:
+	case backend.StatusCompleted:
 		return m.DetailStatusCompleted()
-	case api.MangaStatusPublishingFinished:
+	case backend.StatusPublishingFinished:
 		return m.DetailStatusPublishingFinished()
-	case api.MangaStatusOnHiatus:
+	case backend.StatusOnHiatus:
 		return m.DetailStatusOnHiatus()
-	case api.MangaStatusCancelled:
+	case backend.StatusCancelled:
 		return m.DetailStatusCancelled()
-	case api.MangaStatusLicensed:
+	case backend.StatusLicensed:
 		return m.DetailStatusLicensed()
 	}
 	return ""
@@ -181,40 +182,32 @@ func (a *app) openDetail(m *manga) *detail {
 	return d
 }
 
-func (d *detail) fill(r *api.MangaDetailResponse) {
+func (d *detail) fill(r backend.MangaDetail) {
 	d.fresh, d.refetch = true, false
-	mg := r.Manga
-	d.title = mg.Title
-	d.realURL = deref(mg.RealUrl)
+	d.title = r.Title
+	d.realURL = r.WebURL
 	var names []string
-	for _, s := range []*string{mg.Author, mg.Artist} {
-		if v := deref(s); v != "" && !strings.Contains(strings.Join(names, ""), v) {
+	for _, v := range []string{r.Author, r.Artist} {
+		if v != "" && !strings.Contains(strings.Join(names, ""), v) {
 			names = append(names, v)
 		}
 	}
 	d.author = strings.Join(names, " / ")
-	d.status = mg.Status
-	d.source, d.sourceID = "", ""
-	if mg.Source != nil {
-		d.source, d.sourceID = mg.Source.DisplayName, mg.Source.Id
-	}
-	d.desc = strings.TrimSpace(deref(mg.Description))
-	d.genres = mg.Genre
-	d.lastRead = 0
-	if c := mg.User.LastReadChapter; c != nil {
-		d.lastRead = c.Id
-	}
-	d.chapters = make([]chapter, len(r.Chapters.Nodes))
-	for i, n := range r.Chapters.Nodes {
+	d.status = r.Status
+	d.source, d.sourceID = r.SourceName, r.SourceID
+	d.desc = strings.TrimSpace(r.Description)
+	d.genres = r.Genre
+	d.lastRead = r.LastReadChapter
+	d.chapters = make([]chapter, len(r.Chapters))
+	for i, n := range r.Chapters {
 		d.chapters[i] = chapter{
-			id: n.Id, order: n.SourceOrder, name: n.Name, scanlator: deref(n.Scanlator),
-			uploaded: seconds(n.UploadDate, true), pages: n.PageCount,
-			lastPage: n.User.LastPageRead, read: n.User.IsRead, downloaded: n.User.IsDownloaded,
-			lastReadAt: seconds(n.User.LastReadAt, false),
-			bookmarked: n.User.IsBookmarked, meta: map[string]string{},
+			id: n.ID, order: n.Order, name: n.Name, scanlator: n.Scanlator,
+			uploaded: n.UploadedAt, pages: n.Pages,
+			lastPage: n.LastPage, read: n.Read, downloaded: n.Downloaded,
+			lastReadAt: n.LastReadAt, bookmarked: n.Bookmarked, meta: maps.Clone(n.Meta),
 		}
-		for _, m := range n.Meta {
-			d.chapters[i].meta[m.Key] = m.Value
+		if d.chapters[i].meta == nil {
+			d.chapters[i].meta = map[string]string{}
 		}
 	}
 }

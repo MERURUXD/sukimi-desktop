@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -77,8 +77,8 @@ func (f shelfFilter) pass(m *manga) bool {
 	if f.dl == 1 && m.downloaded == 0 || f.dl == 2 && m.downloaded > 0 {
 		return false
 	}
-	done := m.status == api.MangaStatusCompleted || m.status == api.MangaStatusPublishingFinished
-	if f.status == 1 && (done || m.status != api.MangaStatusOngoing) || f.status == 2 && !done {
+	done := m.status == backend.StatusCompleted || m.status == backend.StatusPublishingFinished
+	if f.status == 1 && (done || m.status != backend.StatusOngoing) || f.status == 2 && !done {
 		return false
 	}
 	if f.shelved == 1 && !m.shelved || f.shelved == 2 && m.shelved {

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -312,15 +312,15 @@ func (a *app) enterReader(r *reader) {
 	a.syncAwake()
 }
 
-func chapterPages(ctx context.Context, s *api.Session, id int) ([]string, error) {
-	r, err := api.ChapterPages(ctx, s, id)
+func chapterPages(ctx context.Context, s backend.Books, id int) ([]string, error) {
+	pages, err := s.ChapterPages(ctx, id)
 	if err != nil {
 		return nil, readerPagesError{cause: err}
 	}
-	if len(r.FetchChapterPages.Pages) == 0 {
+	if len(pages) == 0 {
 		return nil, readerPagesError{cause: errReaderNoPages}
 	}
-	return r.FetchChapterPages.Pages, nil
+	return pages, nil
 }
 
 var errReaderNoPages = errors.New("reader: chapter has no pages")

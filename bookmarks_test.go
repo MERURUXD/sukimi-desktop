@@ -340,7 +340,7 @@ func TestBookmarksLateDetailResponseKeepsSavedMetadata(t *testing.T) {
 	h := detailHarness(t, 3)
 	d := h.a.detail
 	snapshot := h.a.bookmarkSnapshot()
-	old, err := api.MangaDetail(h.a.sessionCtx, h.a.gql(), d.m.id)
+	old, err := h.a.conn.MangaDetail(h.a.sessionCtx, d.m.id, false)
 	if err != nil {
 		t.Fatal(err)
 	}

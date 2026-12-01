@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/egoist/mygo/ui"
@@ -526,7 +527,7 @@ func TestHomeRandomDropsWorkOnceRead(t *testing.T) {
 	h.until("随机推荐", func() bool {
 		return h.homeLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleRandom())) && h.tt.HasText("没读过 4")
 	})
-	h.a.saved(unreadCount{4, 2}, []int{apitest.ChapterID(4, 1)}, func(c *chapter) { c.lastPage = 3 })
+	h.a.saved(backend.Unread{Manga: 4, Count: 2}, []int{apitest.ChapterID(4, 1)}, func(c *chapter) { c.lastPage = 3 })
 	h.until("随机推荐收起", func() bool {
 		return !h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleRandom()))
 	})

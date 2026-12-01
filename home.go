@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -45,7 +46,7 @@ type homeRead struct {
 	home.Reading
 	title, cover, source string
 	author, sourceName   string
-	status               api.MangaStatus
+	status               backend.MangaStatus
 	unread               int
 	at                   int64
 }
@@ -168,7 +169,7 @@ func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 		}
 		p.reads = append(p.reads, homeRead{
 			Reading: x, title: mg.Title, cover: deref(mg.ThumbnailUrl), source: source, at: x.Chapter.LastReadAt,
-			author: deref(mg.Author), sourceName: sourceName, status: mg.Status, unread: mg.User.UnreadCount,
+			author: deref(mg.Author), sourceName: sourceName, status: api.StatusOf(mg.Status), unread: mg.User.UnreadCount,
 		})
 	}
 	p.readsCut = full && len(p.reads) < homeReads

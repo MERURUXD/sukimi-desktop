@@ -4,16 +4,16 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestShelfFilterPanelConditions(t *testing.T) {
 	all := []*manga{
-		{title: "没开始", total: 3, unread: 3, status: api.MangaStatusOngoing, source: "1"},
-		{title: "在读", total: 3, unread: 1, read: 10, downloaded: 2, status: api.MangaStatusOngoing, source: "2"},
-		{title: "追平", total: 3, read: 10, status: api.MangaStatusCompleted, source: "2"},
-		{title: "停更", total: 3, read: 10, unread: 2, status: api.MangaStatusOnHiatus, source: "1"},
+		{title: "没开始", total: 3, unread: 3, status: backend.StatusOngoing, source: "1"},
+		{title: "在读", total: 3, unread: 1, read: 10, downloaded: 2, status: backend.StatusOngoing, source: "2"},
+		{title: "追平", total: 3, read: 10, status: backend.StatusCompleted, source: "2"},
+		{title: "停更", total: 3, read: 10, unread: 2, status: backend.StatusOnHiatus, source: "1"},
 	}
 	var two shelfFilter
 	two.toggleSource("2")
