@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -29,17 +29,17 @@ type backupView struct {
 	problem  catalogError
 
 	checking  bool
-	validated *api.ValidatedBackup
+	validated backend.ValidatedBackup
 	path      string
 	sheet     bool
-	opts      api.RestoreOptions
+	opts      backend.RestoreOptions
 	restoring bool
-	status    api.RestoreStatus
+	status    backend.RestoreStatus
 }
 
 func (a *app) openBackupView() *backupView {
-	if a.backupView == nil && a.conn != nil {
-		a.backupView = &backupView{ctrl: newBackupController(a.gql())}
+	if server, ok := a.conn.(backend.Backups); a.backupView == nil && ok {
+		a.backupView = &backupView{ctrl: &backupController{client: server}}
 		a.loadBackupView()
 	}
 	return a.backupView
@@ -67,7 +67,7 @@ func (a *app) loadBackupView() {
 	})
 }
 
-func (a *app) saveBackupSettings(group settingsGroup, p api.AutoBackupSettingsPatch) {
+func (a *app) saveBackupSettings(group settingsGroup, p backend.AutoBackupSettingsPatch) {
 	s := a.backupView
 	if s == nil || !s.loaded || s.saving != "" {
 		return
@@ -184,7 +184,7 @@ func (a *app) pickRestoreFile() {
 				s.problem = func(m locales.Messages) string { return m.SettingsBackupUnreadable(backupErrorDetail(m, err)) }
 				return
 			}
-			s.validated, s.path, s.sheet, s.opts = &v, path, true, api.RestoreOptions{}
+			s.validated, s.path, s.sheet, s.opts = v, path, true, backend.RestoreOptions{}
 		}
 	})
 }
@@ -194,11 +194,11 @@ func (a *app) startRestore() {
 	if s == nil || s.validated == nil || s.restoring {
 		return
 	}
-	v, path, opts := *s.validated, s.path, s.opts
+	v, path, opts := s.validated, s.path, s.opts
 	if !s.snap.Access.CanManageGlobal {
 		opts.IncludeServerSettings = false
 	}
-	s.sheet, s.restoring, s.problem, s.status = false, true, nil, api.RestoreStatus{}
+	s.sheet, s.restoring, s.problem, s.status = false, true, nil, backend.RestoreStatus{}
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		f, err := os.Open(path)
@@ -219,7 +219,7 @@ func (a *app) startRestore() {
 	})
 }
 
-func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
+func (a *app) pollRestore(job backend.RestoreJob, delay time.Duration) {
 	s := a.backupView
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
@@ -251,19 +251,19 @@ func (a *app) pollRestore(job api.RestoreJob, delay time.Duration) {
 	})
 }
 
-func restoreStep(m locales.Messages, st api.RestoreStatus) (string, float32) {
+func restoreStep(m locales.Messages, st backend.RestoreStatus) (string, float32) {
 	pct := float32(0)
 	if st.TotalManga > 0 {
 		pct = float32(st.MangaProgress) / float32(st.TotalManga)
 	}
 	switch st.State {
-	case api.RestoreCategories:
+	case backend.RestoreCategories:
 		return m.SettingsRestoreRestoringCategories(), 0
-	case api.RestoreManga:
+	case backend.RestoreManga:
 		return m.SettingsRestoreRestoringManga(st.MangaProgress, st.TotalManga), pct
-	case api.RestoreMeta:
+	case backend.RestoreMeta:
 		return m.SettingsRestoreRestoringProgress(), 1
-	case api.RestoreSettings, api.RestoreUserSettings:
+	case backend.RestoreSettings, backend.RestoreUserSettings:
 		return m.SettingsRestoreRestoringSettings(), 1
 	}
 	return m.SettingsRestorePreparing(), 0
@@ -344,7 +344,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	g := s.snap.Settings
 	off := s.saving != ""
-	save := func(group settingsGroup, p api.AutoBackupSettingsPatch) error {
+	save := func(group settingsGroup, p backend.AutoBackupSettingsPatch) error {
 		a.saveBackupSettings(group, p)
 		return nil
 	}
@@ -353,26 +353,26 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		if err != nil {
 			return err
 		}
-		return save(autoBackup, api.AutoBackupSettingsPatch{BackupInterval: &n})
+		return save(autoBackup, backend.AutoBackupSettingsPatch{BackupInterval: &n})
 	})
 	a.settingText(c, "bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off || g.Interval == 0}, func(v string) error {
 		if _, err := time.Parse("15:04", v); err != nil {
 			return localizedSettingError(m.SettingsBackupTimeError())
 		}
-		return save(autoBackup, api.AutoBackupSettingsPatch{BackupTime: &v})
+		return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
 	})
 	a.settingText(c, "bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off || g.Interval == 0}, func(v string) error {
 		n, err := parseCount(m, v, m.SettingsBackupRetention())
 		if err != nil {
 			return err
 		}
-		return save(autoBackup, api.AutoBackupSettingsPatch{BackupTTL: &n})
+		return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTTL: &n})
 	})
 	a.settingText(c, "bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
 		if strings.ContainsRune(v, 0) {
 			return localizedSettingError(m.SettingsBackupPathInvalid())
 		}
-		return save(autoBackup, api.AutoBackupSettingsPatch{BackupPath: &v})
+		return save(autoBackup, backend.AutoBackupSettingsPatch{BackupPath: &v})
 	})
 
 	inc := settingsGroupBackupIncludes
@@ -380,25 +380,25 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	type item struct {
 		label, hint string
 		v           bool
-		patch       func(*api.AutoBackupSettingsPatch, *bool)
+		patch       func(*backend.AutoBackupSettingsPatch, *bool)
 	}
 	items := []item{
-		{m.SettingsManga(), "", g.IncludeManga, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeManga = v }},
-		{m.SettingsCategories(), "", g.IncludeCategories, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeCategories = v }},
-		{m.SettingsChaptersProgress(), "", g.IncludeChapters, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeChapters = v }},
-		{m.SettingsReadingHistory(), "", g.IncludeHistory, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeHistory = v }},
-		{m.SettingsRestoreTracking(), "", g.IncludeTracking, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeTracking = v }},
-		{m.SettingsClientData(), m.SettingsClientDataHint(), g.IncludeClientData, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeClientData = v }},
-		{m.SettingsServerSection(), "", g.IncludeServerSettings, func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
+		{m.SettingsManga(), "", g.IncludeManga, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeManga = v }},
+		{m.SettingsCategories(), "", g.IncludeCategories, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeCategories = v }},
+		{m.SettingsChaptersProgress(), "", g.IncludeChapters, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeChapters = v }},
+		{m.SettingsReadingHistory(), "", g.IncludeHistory, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeHistory = v }},
+		{m.SettingsRestoreTracking(), "", g.IncludeTracking, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeTracking = v }},
+		{m.SettingsClientData(), m.SettingsClientDataHint(), g.IncludeClientData, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeClientData = v }},
+		{m.SettingsServerSection(), "", g.IncludeServerSettings, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
 	}
 	if g.IncludeUserSettings != nil { // 旧服务端没有账号，也就没有这一项
 		items = append(items, item{m.SettingsUserSettings(), "", *g.IncludeUserSettings,
-			func(p *api.AutoBackupSettingsPatch, v *bool) { p.IncludeUserSettings = v }})
+			func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeUserSettings = v }})
 	}
 	for i, it := range items {
 		if settingSwitchKey(c, "settings-backup-include-"+strconv.Itoa(i), it.label, it.hint, it.v, off) {
 			nv := !it.v
-			var p api.AutoBackupSettingsPatch
+			var p backend.AutoBackupSettingsPatch
 			it.patch(&p, &nv)
 			save(inc, p)
 		}

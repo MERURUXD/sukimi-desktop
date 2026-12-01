@@ -228,7 +228,7 @@ func TestRestoreSheetOptionsAreCheckboxes(t *testing.T) {
 	openSettingsTab(h, "backup")
 	h.until("备份设置", func() bool { return h.tt.HasText(zh.SettingsBackupInterval()) })
 	b := h.a.backupView
-	b.validated, b.sheet = &api.ValidatedBackup{}, true
+	b.validated, b.sheet = api.ValidatedBackup{}, true
 	h.until("恢复对话框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 	for _, label := range []string{zh.SettingsRestoreServerSettings(), zh.SettingsRestorePersonalSettings()} {
 		if _, ok := h.tt.AccessByRole(ui.RoleCheckBox, label); !ok {

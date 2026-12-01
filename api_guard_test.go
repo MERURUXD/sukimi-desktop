@@ -16,8 +16,6 @@ import (
 var apiImporters = []string{
 	"app.go",
 	"auth.go",
-	"backup.go",
-	"backup_i18n.go",
 	"bookmarks.go",
 	"globalmeta.go",
 	"hidehistory.go",
@@ -27,7 +25,6 @@ var apiImporters = []string{
 	"readermeta.go",
 	"readermetaclear.go",
 	"settings.go",
-	"settings_backup.go",
 	"tags.go",
 	"tracking.go",
 	"tracking_bangumi.go",

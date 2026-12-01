@@ -92,6 +92,9 @@ func rewrite(path, from, to string, want map[string]bool, unqualified bool) erro
 			if kv, ok := c.Parent().(*ast.KeyValueExpr); ok && kv.Key == id {
 				return true
 			}
+			if fd, ok := c.Parent().(*ast.FuncDecl); ok && fd.Name == id {
+				return true
+			}
 			c.Replace(&ast.SelectorExpr{X: ast.NewIdent(toName), Sel: ast.NewIdent(id.Name)})
 			changed = true
 			return true

@@ -4,24 +4,20 @@ import (
 	"context"
 	"io"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type backupController struct {
-	client *api.BackupClient
+	client backend.Backups
 }
 
 type backupSettingsSnapshot struct {
-	Access   api.BackupSettingsAccess
-	Settings api.AutoBackupSettings
-}
-
-func newBackupController(session *api.Session) *backupController {
-	return &backupController{client: api.NewBackupClient(session)}
+	Access   backend.BackupSettingsAccess
+	Settings backend.AutoBackupSettings
 }
 
 func (c *backupController) loadSettings(ctx context.Context) (backupSettingsSnapshot, error) {
-	access, err := c.client.ReadSettingsAccess(ctx)
+	access, err := c.client.ReadBackupSettingsAccess(ctx)
 	if err != nil {
 		return backupSettingsSnapshot{}, err
 	}
@@ -37,44 +33,37 @@ func (c *backupController) loadSettings(ctx context.Context) (backupSettingsSnap
 
 func (c *backupController) saveSettings(
 	ctx context.Context,
-	access api.BackupSettingsAccess,
-	patch api.AutoBackupSettingsPatch,
-) (api.AutoBackupSettings, error) {
+	access backend.BackupSettingsAccess,
+	patch backend.AutoBackupSettingsPatch,
+) (backend.AutoBackupSettings, error) {
 	return c.client.SaveAutoBackupSettings(ctx, access, patch)
 }
 
 func (c *backupController) createAndDownload(ctx context.Context, dst io.Writer) (string, error) {
-	artifact, err := c.client.CreateBackup(ctx, nil)
-	if err != nil {
-		return "", err
-	}
-	if err := c.client.DownloadBackup(ctx, artifact, dst); err != nil {
-		return "", err
-	}
-	return artifact.Name(), nil
+	return c.client.CreateBackup(ctx, dst)
 }
 
 func (c *backupController) validate(
 	ctx context.Context,
 	file io.ReadSeeker,
 	name string,
-) (api.ValidatedBackup, error) {
+) (backend.ValidatedBackup, error) {
 	return c.client.ValidateBackup(ctx, file, name)
 }
 
-func (c *backupController) confirm(validated api.ValidatedBackup, options api.RestoreOptions) api.RestoreConfirmation {
-	return validated.Confirm(options)
+func (c *backupController) confirm(validated backend.ValidatedBackup, options backend.RestoreOptions) backend.RestoreConfirmation {
+	return c.client.ConfirmRestore(validated, options)
 }
 
 func (c *backupController) restore(
 	ctx context.Context,
-	validated api.ValidatedBackup,
+	validated backend.ValidatedBackup,
 	file io.ReadSeeker,
-	confirmation api.RestoreConfirmation,
-) (api.RestoreJob, error) {
+	confirmation backend.RestoreConfirmation,
+) (backend.RestoreJob, error) {
 	return c.client.RestoreBackup(ctx, validated, file, confirmation)
 }
 
-func (c *backupController) status(ctx context.Context, job api.RestoreJob) (api.RestoreStatus, error) {
+func (c *backupController) status(ctx context.Context, job backend.RestoreJob) (backend.RestoreStatus, error) {
 	return c.client.RestoreStatus(ctx, job)
 }

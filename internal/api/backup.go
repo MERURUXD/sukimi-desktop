@@ -32,44 +32,6 @@ const (
 	maxRestoreIDBytes                   = 256
 )
 
-var (
-	ErrBackupNoSession        = errors.New("备份功能需要已连接的会话")
-	ErrBackupSettingsAccess   = errors.New("读取备份设置权限失败")
-	ErrBackupSettings         = errors.New("读取自动备份设置失败")
-	ErrBackupPermission       = errors.New("当前账号没有管理服务端设置的权限")
-	ErrBackupSettingsChanged  = errors.New("备份设置权限或账号已变化，请重新载入")
-	ErrBackupLegacyUserSwitch = errors.New("旧版服务端不支持恢复个人设置")
-	ErrBackupInvalidPatch     = errors.New("自动备份设置无效")
-	ErrBackupNoChanges        = errors.New("没有要保存的自动备份设置")
-	ErrBackupNotConfirmed     = errors.New("服务端未确认自动备份设置已保存")
-	ErrBackupRequestFailed    = errors.New("备份服务端请求失败")
-	ErrBackupResponseTooLarge = errors.New("备份服务端响应过大")
-	ErrBackupURL              = errors.New("服务端返回的备份地址无效")
-	ErrBackupCrossOrigin      = errors.New("备份地址不属于当前服务端")
-	ErrBackupDownloadFailed   = errors.New("下载备份失败")
-	ErrBackupDownloadWrite    = errors.New("写入备份文件失败")
-	ErrBackupTooLarge         = errors.New("备份文件超过大小上限")
-	ErrBackupEmpty            = errors.New("备份文件为空")
-	ErrBackupChanged          = errors.New("备份文件在校验后发生了变化")
-	ErrBackupSessionChanged   = errors.New("连接会话已变化，请重新校验备份")
-	ErrBackupValidation       = errors.New("校验备份失败")
-	ErrBackupValidationResult = errors.New("备份校验结果不完整")
-	ErrBackupConfirmation     = errors.New("恢复备份前需要确认本次校验结果")
-	ErrBackupUploadFailed     = errors.New("上传备份失败")
-	ErrBackupUploadUnauth     = errors.New("登录已失效，请重新校验备份")
-	ErrBackupRestoreFailed    = errors.New("开始恢复备份失败")
-	ErrBackupRestoreResult    = errors.New("恢复任务响应不完整")
-	ErrBackupRestoreStatus    = errors.New("读取恢复进度失败")
-	ErrBackupRestoreState     = errors.New("服务端返回了未知的恢复状态")
-)
-
-// BackupSettingsAccess：旧版服务端没有账号时按管理员处理。
-type BackupSettingsAccess struct {
-	Legacy          bool
-	CanManageGlobal bool
-	UserID          int
-}
-
 type BackupFlags struct {
 	IncludeCategories     *bool `json:"includeCategories,omitempty"`
 	IncludeChapters       *bool `json:"includeChapters,omitempty"`
@@ -81,45 +43,6 @@ type BackupFlags struct {
 	IncludeUserSettings   *bool `json:"includeUserSettings,omitempty"`
 }
 
-type AutoBackupSettings struct {
-	Interval              int
-	Time                  string
-	TTL                   int
-	Path                  string
-	IncludeManga          bool
-	IncludeCategories     bool
-	IncludeChapters       bool
-	IncludeHistory        bool
-	IncludeTracking       bool
-	IncludeClientData     bool
-	IncludeServerSettings bool
-	IncludeUserSettings   *bool
-}
-
-type AutoBackupSettingsPatch struct {
-	BackupInterval        *int    `json:"backupInterval,omitempty"`
-	BackupTime            *string `json:"backupTime,omitempty"`
-	BackupTTL             *int    `json:"backupTTL,omitempty"`
-	BackupPath            *string `json:"backupPath,omitempty"`
-	IncludeManga          *bool   `json:"autoBackupIncludeManga,omitempty"`
-	IncludeCategories     *bool   `json:"autoBackupIncludeCategories,omitempty"`
-	IncludeChapters       *bool   `json:"autoBackupIncludeChapters,omitempty"`
-	IncludeHistory        *bool   `json:"autoBackupIncludeHistory,omitempty"`
-	IncludeTracking       *bool   `json:"autoBackupIncludeTracking,omitempty"`
-	IncludeClientData     *bool   `json:"autoBackupIncludeClientData,omitempty"`
-	IncludeServerSettings *bool   `json:"autoBackupIncludeServerSettings,omitempty"`
-	IncludeUserSettings   *bool   `json:"autoBackupIncludeUserSettings,omitempty"`
-}
-
-type MissingBackupSource struct {
-	ID   string
-	Name string
-}
-
-type MissingBackupTracker struct {
-	Name string
-}
-
 // ValidatedBackup 只能由一次成功的 multipart 校验产生。恢复时还会核对文件摘要和会话。
 type ValidatedBackup struct {
 	valid           bool
@@ -129,8 +52,8 @@ type ValidatedBackup struct {
 	digest          [32]byte
 	session         *Session
 	sessionEpoch    int
-	missingSources  []MissingBackupSource
-	missingTrackers []MissingBackupTracker
+	missingSources  []backend.MissingBackupSource
+	missingTrackers []backend.MissingBackupTracker
 }
 
 func (v ValidatedBackup) Name() string {
@@ -141,24 +64,19 @@ func (v ValidatedBackup) Size() int64 {
 	return v.size
 }
 
-func (v ValidatedBackup) MissingSources() []MissingBackupSource {
-	return append([]MissingBackupSource(nil), v.missingSources...)
+func (v ValidatedBackup) MissingSources() []backend.MissingBackupSource {
+	return append([]backend.MissingBackupSource(nil), v.missingSources...)
 }
 
-func (v ValidatedBackup) MissingTrackers() []MissingBackupTracker {
-	return append([]MissingBackupTracker(nil), v.missingTrackers...)
-}
-
-type RestoreOptions struct {
-	IncludeServerSettings bool
-	IncludeUserSettings   bool
+func (v ValidatedBackup) MissingTrackers() []backend.MissingBackupTracker {
+	return append([]backend.MissingBackupTracker(nil), v.missingTrackers...)
 }
 
 // RestoreConfirmation 是调用方在用户明确确认后，从某个具体校验结果生成的一次性确认。
 type RestoreConfirmation struct {
 	valid        bool
 	validationID [32]byte
-	options      RestoreOptions
+	options      backend.RestoreOptions
 	state        *restoreConfirmationState
 }
 
@@ -166,7 +84,11 @@ type restoreConfirmationState struct {
 	used atomic.Bool
 }
 
-func (v ValidatedBackup) Confirm(options RestoreOptions) RestoreConfirmation {
+func (c RestoreConfirmation) Options() backend.RestoreOptions {
+	return c.options
+}
+
+func (v ValidatedBackup) Confirm(options backend.RestoreOptions) RestoreConfirmation {
 	if !v.valid {
 		return RestoreConfirmation{}
 	}
@@ -178,19 +100,6 @@ func (v ValidatedBackup) Confirm(options RestoreOptions) RestoreConfirmation {
 	}
 }
 
-type RestoreState string
-
-const (
-	RestoreIdle         RestoreState = "IDLE"
-	RestoreSuccess      RestoreState = "SUCCESS"
-	RestoreFailure      RestoreState = "FAILURE"
-	RestoreCategories   RestoreState = "RESTORING_CATEGORIES"
-	RestoreManga        RestoreState = "RESTORING_MANGA"
-	RestoreMeta         RestoreState = "RESTORING_META"
-	RestoreSettings     RestoreState = "RESTORING_SETTINGS"
-	RestoreUserSettings RestoreState = "RESTORING_USER_SETTINGS"
-)
-
 type RestoreJob struct {
 	valid        bool
 	id           string
@@ -200,20 +109,6 @@ type RestoreJob struct {
 
 func (j RestoreJob) ID() string {
 	return j.id
-}
-
-type RestoreStatus struct {
-	State         RestoreState
-	MangaProgress int
-	TotalManga    int
-}
-
-func (s RestoreStatus) Terminal() bool {
-	return s.State == RestoreSuccess || s.State == RestoreFailure
-}
-
-func (s RestoreStatus) Succeeded() bool {
-	return s.State == RestoreSuccess
 }
 
 type BackupArtifact struct {
@@ -246,9 +141,9 @@ func NewBackupClient(session *Session) *BackupClient {
 	}
 }
 
-func (b *BackupClient) ReadSettingsAccess(ctx context.Context) (BackupSettingsAccess, error) {
+func (b *BackupClient) ReadSettingsAccess(ctx context.Context) (backend.BackupSettingsAccess, error) {
 	if b == nil || b.session == nil {
-		return BackupSettingsAccess{}, ErrBackupNoSession
+		return backend.BackupSettingsAccess{}, backend.ErrBackupNoSession
 	}
 	var data struct {
 		User *downloadSettingsAccountWire `json:"user"`
@@ -260,40 +155,40 @@ func (b *BackupClient) ReadSettingsAccess(ctx context.Context) (BackupSettingsAc
 	}, &data)
 	if err != nil {
 		if backupBoundaryError(err) {
-			return BackupSettingsAccess{}, err
+			return backend.BackupSettingsAccess{}, err
 		}
 		if isLegacyDownloadSettingsAccountError(err) {
-			return BackupSettingsAccess{Legacy: true, CanManageGlobal: true}, nil
+			return backend.BackupSettingsAccess{Legacy: true, CanManageGlobal: true}, nil
 		}
-		return BackupSettingsAccess{}, ErrBackupSettingsAccess
+		return backend.BackupSettingsAccess{}, backend.ErrBackupSettingsAccess
 	}
 	if data.User == nil {
-		return BackupSettingsAccess{}, ErrBackupSettingsAccess
+		return backend.BackupSettingsAccess{}, backend.ErrBackupSettingsAccess
 	}
 	access, err := data.User.value()
 	if err != nil {
-		return BackupSettingsAccess{}, ErrBackupSettingsAccess
+		return backend.BackupSettingsAccess{}, backend.ErrBackupSettingsAccess
 	}
-	return BackupSettingsAccess{
+	return backend.BackupSettingsAccess{
 		Legacy:          access.Legacy,
 		CanManageGlobal: access.CanManageGlobal,
 		UserID:          access.UserID,
 	}, nil
 }
 
-func (b *BackupClient) ReadAutoBackupSettings(ctx context.Context, access BackupSettingsAccess) (AutoBackupSettings, error) {
+func (b *BackupClient) ReadAutoBackupSettings(ctx context.Context, access backend.BackupSettingsAccess) (backend.AutoBackupSettings, error) {
 	if b == nil || b.session == nil {
-		return AutoBackupSettings{}, ErrBackupNoSession
+		return backend.AutoBackupSettings{}, backend.ErrBackupNoSession
 	}
 	if !access.CanManageGlobal {
-		return AutoBackupSettings{}, ErrBackupPermission
+		return backend.AutoBackupSettings{}, backend.ErrBackupPermission
 	}
 	settings, err := b.readAutoBackupSettings(ctx)
 	if err != nil {
 		if backupBoundaryError(err) {
-			return AutoBackupSettings{}, err
+			return backend.AutoBackupSettings{}, err
 		}
-		return AutoBackupSettings{}, ErrBackupSettings
+		return backend.AutoBackupSettings{}, backend.ErrBackupSettings
 	}
 	if access.Legacy {
 		return settings, nil
@@ -310,9 +205,9 @@ func (b *BackupClient) ReadAutoBackupSettings(ctx context.Context, access Backup
 	}, &extra)
 	if err != nil || extra.Settings == nil || extra.Settings.IncludeUserSettings == nil {
 		if backupBoundaryError(err) {
-			return AutoBackupSettings{}, err
+			return backend.AutoBackupSettings{}, err
 		}
-		return AutoBackupSettings{}, ErrBackupSettings
+		return backend.AutoBackupSettings{}, backend.ErrBackupSettings
 	}
 	settings.IncludeUserSettings = copyBool(extra.Settings.IncludeUserSettings)
 	return settings, nil
@@ -320,28 +215,28 @@ func (b *BackupClient) ReadAutoBackupSettings(ctx context.Context, access Backup
 
 func (b *BackupClient) SaveAutoBackupSettings(
 	ctx context.Context,
-	expected BackupSettingsAccess,
-	patch AutoBackupSettingsPatch,
-) (AutoBackupSettings, error) {
+	expected backend.BackupSettingsAccess,
+	patch backend.AutoBackupSettingsPatch,
+) (backend.AutoBackupSettings, error) {
 	if b == nil || b.session == nil {
-		return AutoBackupSettings{}, ErrBackupNoSession
+		return backend.AutoBackupSettings{}, backend.ErrBackupNoSession
 	}
 	if !expected.CanManageGlobal {
-		return AutoBackupSettings{}, ErrBackupPermission
+		return backend.AutoBackupSettings{}, backend.ErrBackupPermission
 	}
 	now, err := b.ReadSettingsAccess(ctx)
 	if err != nil || now != expected {
-		return AutoBackupSettings{}, ErrBackupSettingsChanged
+		return backend.AutoBackupSettings{}, backend.ErrBackupSettingsChanged
 	}
 	patch, err = normalizeAutoBackupPatch(patch)
 	if err != nil {
-		return AutoBackupSettings{}, err
+		return backend.AutoBackupSettings{}, err
 	}
 	if expected.Legacy && patch.IncludeUserSettings != nil {
-		return AutoBackupSettings{}, ErrBackupLegacyUserSwitch
+		return backend.AutoBackupSettings{}, backend.ErrBackupLegacyUserSwitch
 	}
 	if emptyAutoBackupPatch(patch) {
-		return AutoBackupSettings{}, ErrBackupNoChanges
+		return backend.AutoBackupSettings{}, backend.ErrBackupNoChanges
 	}
 
 	query := `mutation SaveLegacyAutoBackupSettings($input: SetSettingsInput!) {
@@ -377,31 +272,31 @@ func (b *BackupClient) SaveAutoBackupSettings(
 		Query:  query,
 		OpName: opName,
 		Variables: map[string]any{
-			"input": map[string]any{"settings": patch},
+			"input": map[string]any{"settings": autoBackupSettingsPatchWire(patch)},
 		},
 	}, &data)
 	if err != nil || data.SetSettings == nil || data.SetSettings.Settings == nil {
 		if backupBoundaryError(err) {
-			return AutoBackupSettings{}, err
+			return backend.AutoBackupSettings{}, err
 		}
-		return AutoBackupSettings{}, ErrBackupRequestFailed
+		return backend.AutoBackupSettings{}, backend.ErrBackupRequestFailed
 	}
 	settings, err := data.SetSettings.Settings.value()
 	if err != nil {
-		return AutoBackupSettings{}, ErrBackupNotConfirmed
+		return backend.AutoBackupSettings{}, backend.ErrBackupNotConfirmed
 	}
 	if expected.Legacy {
 		settings.IncludeUserSettings = nil
 	}
 	if !autoBackupMatchesPatch(settings, patch) {
-		return AutoBackupSettings{}, ErrBackupNotConfirmed
+		return backend.AutoBackupSettings{}, backend.ErrBackupNotConfirmed
 	}
 	return settings, nil
 }
 
 func (b *BackupClient) CreateBackup(ctx context.Context, flags *BackupFlags) (BackupArtifact, error) {
 	if b == nil || b.session == nil {
-		return BackupArtifact{}, ErrBackupNoSession
+		return BackupArtifact{}, backend.ErrBackupNoSession
 	}
 	epoch := b.session.currentEpoch()
 	input := map[string]any{}
@@ -422,26 +317,26 @@ func (b *BackupClient) CreateBackup(ctx context.Context, flags *BackupFlags) (Ba
 	}, &data, epoch)
 	if err != nil || data.CreateBackup == nil || data.CreateBackup.URL == nil || *data.CreateBackup.URL == "" {
 		// 会话级失败（要重新登录、状态码）原样上抛，归成「请求失败」界面就说不清了
-		if err != nil && !errors.Is(err, ErrBackupRequestFailed) {
+		if err != nil && !errors.Is(err, backend.ErrBackupRequestFailed) {
 			return BackupArtifact{}, err
 		}
 		if backupBoundaryError(err) {
 			return BackupArtifact{}, err
 		}
-		return BackupArtifact{}, ErrBackupRequestFailed
+		return BackupArtifact{}, backend.ErrBackupRequestFailed
 	}
 	return newBackupArtifact(b.session, epoch, *data.CreateBackup.URL)
 }
 
 func (b *BackupClient) DownloadBackup(ctx context.Context, artifact BackupArtifact, dst io.Writer) error {
 	if b == nil || b.session == nil {
-		return ErrBackupNoSession
+		return backend.ErrBackupNoSession
 	}
 	if dst == nil {
-		return ErrBackupDownloadWrite
+		return backend.ErrBackupDownloadWrite
 	}
 	if artifact.session != b.session || artifact.sessionEpoch != b.session.currentEpoch() {
-		return ErrBackupSessionChanged
+		return backend.ErrBackupSessionChanged
 	}
 	target, err := backupURLForSession(b.session.base, artifact.rawURL)
 	if err != nil {
@@ -455,17 +350,17 @@ func (b *BackupClient) DownloadBackup(ctx context.Context, artifact BackupArtifa
 	for attempt := 0; ; attempt++ {
 		req, err := b.request(ctx, http.MethodGet, target.String(), nil, tok, "")
 		if err != nil {
-			return ErrBackupDownloadFailed
+			return backend.ErrBackupDownloadFailed
 		}
 		if epoch != artifact.sessionEpoch || b.session.currentEpoch() != epoch {
-			return ErrBackupSessionChanged
+			return backend.ErrBackupSessionChanged
 		}
 		res, err := client.Do(req)
 		if err != nil {
-			if errors.Is(err, ErrBackupCrossOrigin) {
-				return ErrBackupCrossOrigin
+			if errors.Is(err, backend.ErrBackupCrossOrigin) {
+				return backend.ErrBackupCrossOrigin
 			}
-			return ErrBackupDownloadFailed
+			return backend.ErrBackupDownloadFailed
 		}
 		if res.StatusCode == http.StatusUnauthorized && attempt == 0 && b.session.auth != backend.AuthNone {
 			res.Body.Close()
@@ -475,27 +370,27 @@ func (b *BackupClient) DownloadBackup(ctx context.Context, artifact BackupArtifa
 				return backupSessionError(err)
 			}
 			if b.session.currentEpoch() != epoch {
-				return ErrBackupSessionChanged
+				return backend.ErrBackupSessionChanged
 			}
 			continue
 		}
 		defer res.Body.Close()
 		if res.StatusCode != http.StatusOK {
-			return ErrBackupDownloadFailed
+			return backend.ErrBackupDownloadFailed
 		}
 		if res.ContentLength > b.maxDownloadBytes {
-			return ErrBackupTooLarge
+			return backend.ErrBackupTooLarge
 		}
 		limited := &backupDownloadWriter{writer: dst, remaining: b.maxDownloadBytes}
 		_, err = io.Copy(limited, res.Body)
-		if errors.Is(err, ErrBackupTooLarge) {
-			return ErrBackupTooLarge
+		if errors.Is(err, backend.ErrBackupTooLarge) {
+			return backend.ErrBackupTooLarge
 		}
 		if err != nil {
-			return ErrBackupDownloadWrite
+			return backend.ErrBackupDownloadWrite
 		}
 		if b.session.currentEpoch() != epoch {
-			return ErrBackupSessionChanged
+			return backend.ErrBackupSessionChanged
 		}
 		return nil
 	}
@@ -507,7 +402,7 @@ func (b *BackupClient) ValidateBackup(
 	name string,
 ) (ValidatedBackup, error) {
 	if b == nil || b.session == nil {
-		return ValidatedBackup{}, ErrBackupNoSession
+		return ValidatedBackup{}, backend.ErrBackupNoSession
 	}
 	epoch := b.session.currentEpoch()
 	size, err := backupFileSize(file, b.maxUploadBytes)
@@ -524,14 +419,14 @@ func (b *BackupClient) ValidateBackup(
   }
 }`, variables, file, size, name, epoch, nil)
 	if err != nil {
-		if errors.Is(err, ErrBackupUploadFailed) {
-			return ValidatedBackup{}, ErrBackupValidation
+		if errors.Is(err, backend.ErrBackupUploadFailed) {
+			return ValidatedBackup{}, backend.ErrBackupValidation
 		}
 		return ValidatedBackup{}, err
 	}
 	validationID := [32]byte{}
 	if _, err := rand.Read(validationID[:]); err != nil {
-		return ValidatedBackup{}, ErrBackupValidation
+		return ValidatedBackup{}, backend.ErrBackupValidation
 	}
 	return ValidatedBackup{
 		valid:           true,
@@ -541,8 +436,8 @@ func (b *BackupClient) ValidateBackup(
 		digest:          uploaded.digest,
 		session:         b.session,
 		sessionEpoch:    uploaded.epoch,
-		missingSources:  append([]MissingBackupSource(nil), uploaded.missingSources...),
-		missingTrackers: append([]MissingBackupTracker(nil), uploaded.missingTrackers...),
+		missingSources:  append([]backend.MissingBackupSource(nil), uploaded.missingSources...),
+		missingTrackers: append([]backend.MissingBackupTracker(nil), uploaded.missingTrackers...),
 	}, nil
 }
 
@@ -553,30 +448,30 @@ func (b *BackupClient) RestoreBackup(
 	confirmation RestoreConfirmation,
 ) (RestoreJob, error) {
 	if b == nil || b.session == nil {
-		return RestoreJob{}, ErrBackupNoSession
+		return RestoreJob{}, backend.ErrBackupNoSession
 	}
 	if !validated.valid || !confirmation.valid || confirmation.validationID != validated.id {
-		return RestoreJob{}, ErrBackupConfirmation
+		return RestoreJob{}, backend.ErrBackupConfirmation
 	}
 	if confirmation.state == nil || !confirmation.state.used.CompareAndSwap(false, true) {
-		return RestoreJob{}, ErrBackupConfirmation
+		return RestoreJob{}, backend.ErrBackupConfirmation
 	}
 	if validated.session != b.session || validated.sessionEpoch != b.session.currentEpoch() {
-		return RestoreJob{}, ErrBackupSessionChanged
+		return RestoreJob{}, backend.ErrBackupSessionChanged
 	}
 	size, err := backupFileSize(file, b.maxUploadBytes)
 	if err != nil {
 		return RestoreJob{}, err
 	}
 	if size != validated.size {
-		return RestoreJob{}, ErrBackupChanged
+		return RestoreJob{}, backend.ErrBackupChanged
 	}
 	access, err := b.ReadSettingsAccess(ctx)
 	if err != nil {
 		return RestoreJob{}, err
 	}
 	if access.Legacy && confirmation.options.IncludeUserSettings {
-		return RestoreJob{}, ErrBackupLegacyUserSwitch
+		return RestoreJob{}, backend.ErrBackupLegacyUserSwitch
 	}
 	flags := map[string]any{
 		"includeServerSettings": confirmation.options.IncludeServerSettings,
@@ -594,8 +489,8 @@ func (b *BackupClient) RestoreBackup(
   restoreBackup(input: $input) { id }
 }`, variables, file, size, validated.name, validated.sessionEpoch, &validated.digest)
 	if err != nil {
-		if errors.Is(err, ErrBackupUploadFailed) {
-			return RestoreJob{}, ErrBackupRestoreFailed
+		if errors.Is(err, backend.ErrBackupUploadFailed) {
+			return RestoreJob{}, backend.ErrBackupRestoreFailed
 		}
 		return RestoreJob{}, err
 	}
@@ -607,12 +502,12 @@ func (b *BackupClient) RestoreBackup(
 	}, nil
 }
 
-func (b *BackupClient) RestoreStatus(ctx context.Context, job RestoreJob) (RestoreStatus, error) {
+func (b *BackupClient) RestoreStatus(ctx context.Context, job RestoreJob) (backend.RestoreStatus, error) {
 	if b == nil || b.session == nil {
-		return RestoreStatus{}, ErrBackupNoSession
+		return backend.RestoreStatus{}, backend.ErrBackupNoSession
 	}
 	if !job.valid || job.session != b.session || job.sessionEpoch != b.session.currentEpoch() {
-		return RestoreStatus{}, ErrBackupSessionChanged
+		return backend.RestoreStatus{}, backend.ErrBackupSessionChanged
 	}
 	var data struct {
 		RestoreStatus *struct {
@@ -631,26 +526,26 @@ func (b *BackupClient) RestoreStatus(ctx context.Context, job RestoreJob) (Resto
 	if err != nil || data.RestoreStatus == nil ||
 		data.RestoreStatus.State == nil || data.RestoreStatus.MangaProgress == nil || data.RestoreStatus.TotalManga == nil {
 		if backupBoundaryError(err) {
-			return RestoreStatus{}, err
+			return backend.RestoreStatus{}, err
 		}
-		return RestoreStatus{}, ErrBackupRestoreStatus
+		return backend.RestoreStatus{}, backend.ErrBackupRestoreStatus
 	}
-	state := RestoreState(*data.RestoreStatus.State)
+	state := backend.RestoreState(strings.ToLower(*data.RestoreStatus.State))
 	if !validRestoreState(state) {
-		return RestoreStatus{}, ErrBackupRestoreState
+		return backend.RestoreStatus{}, backend.ErrBackupRestoreState
 	}
 	if *data.RestoreStatus.MangaProgress < 0 || *data.RestoreStatus.TotalManga < 0 ||
 		(*data.RestoreStatus.TotalManga > 0 && *data.RestoreStatus.MangaProgress > *data.RestoreStatus.TotalManga) {
-		return RestoreStatus{}, ErrBackupRestoreStatus
+		return backend.RestoreStatus{}, backend.ErrBackupRestoreStatus
 	}
-	return RestoreStatus{
+	return backend.RestoreStatus{
 		State:         state,
 		MangaProgress: *data.RestoreStatus.MangaProgress,
 		TotalManga:    *data.RestoreStatus.TotalManga,
 	}, nil
 }
 
-func (b *BackupClient) readAutoBackupSettings(ctx context.Context) (AutoBackupSettings, error) {
+func (b *BackupClient) readAutoBackupSettings(ctx context.Context) (backend.AutoBackupSettings, error) {
 	var data struct {
 		Settings *autoBackupSettingsWire `json:"settings"`
 	}
@@ -667,9 +562,24 @@ func (b *BackupClient) readAutoBackupSettings(ctx context.Context) (AutoBackupSe
 		Variables: map[string]any{},
 	}, &data)
 	if err != nil || data.Settings == nil {
-		return AutoBackupSettings{}, ErrBackupSettings
+		return backend.AutoBackupSettings{}, backend.ErrBackupSettings
 	}
 	return data.Settings.value()
+}
+
+type autoBackupSettingsPatchWire struct {
+	BackupInterval        *int    `json:"backupInterval,omitempty"`
+	BackupTime            *string `json:"backupTime,omitempty"`
+	BackupTTL             *int    `json:"backupTTL,omitempty"`
+	BackupPath            *string `json:"backupPath,omitempty"`
+	IncludeManga          *bool   `json:"autoBackupIncludeManga,omitempty"`
+	IncludeCategories     *bool   `json:"autoBackupIncludeCategories,omitempty"`
+	IncludeChapters       *bool   `json:"autoBackupIncludeChapters,omitempty"`
+	IncludeHistory        *bool   `json:"autoBackupIncludeHistory,omitempty"`
+	IncludeTracking       *bool   `json:"autoBackupIncludeTracking,omitempty"`
+	IncludeClientData     *bool   `json:"autoBackupIncludeClientData,omitempty"`
+	IncludeServerSettings *bool   `json:"autoBackupIncludeServerSettings,omitempty"`
+	IncludeUserSettings   *bool   `json:"autoBackupIncludeUserSettings,omitempty"`
 }
 
 type autoBackupSettingsWire struct {
@@ -687,14 +597,14 @@ type autoBackupSettingsWire struct {
 	IncludeUserSettings   *bool   `json:"autoBackupIncludeUserSettings"`
 }
 
-func (w autoBackupSettingsWire) value() (AutoBackupSettings, error) {
+func (w autoBackupSettingsWire) value() (backend.AutoBackupSettings, error) {
 	if w.Interval == nil || w.Time == nil || w.TTL == nil || w.Path == nil ||
 		w.IncludeManga == nil || w.IncludeCategories == nil || w.IncludeChapters == nil ||
 		w.IncludeHistory == nil || w.IncludeTracking == nil || w.IncludeClientData == nil ||
 		w.IncludeServerSettings == nil {
-		return AutoBackupSettings{}, ErrBackupSettings
+		return backend.AutoBackupSettings{}, backend.ErrBackupSettings
 	}
-	return AutoBackupSettings{
+	return backend.AutoBackupSettings{
 		Interval:              *w.Interval,
 		Time:                  *w.Time,
 		TTL:                   *w.TTL,
@@ -710,7 +620,7 @@ func (w autoBackupSettingsWire) value() (AutoBackupSettings, error) {
 	}, nil
 }
 
-func normalizeAutoBackupPatch(p AutoBackupSettingsPatch) (AutoBackupSettingsPatch, error) {
+func normalizeAutoBackupPatch(p backend.AutoBackupSettingsPatch) (backend.AutoBackupSettingsPatch, error) {
 	p.BackupInterval = copyInt(p.BackupInterval)
 	p.BackupTTL = copyInt(p.BackupTTL)
 	p.BackupTime = copyString(p.BackupTime)
@@ -725,31 +635,31 @@ func normalizeAutoBackupPatch(p AutoBackupSettingsPatch) (AutoBackupSettingsPatc
 	p.IncludeUserSettings = copyBool(p.IncludeUserSettings)
 	if p.BackupInterval != nil && *p.BackupInterval < 0 ||
 		p.BackupTTL != nil && *p.BackupTTL < 0 {
-		return AutoBackupSettingsPatch{}, ErrBackupInvalidPatch
+		return backend.AutoBackupSettingsPatch{}, backend.ErrBackupInvalidPatch
 	}
 	if p.BackupTime != nil && *p.BackupTime != "" {
 		if _, err := time.Parse("15:04", *p.BackupTime); err != nil {
-			return AutoBackupSettingsPatch{}, ErrBackupInvalidPatch
+			return backend.AutoBackupSettingsPatch{}, backend.ErrBackupInvalidPatch
 		}
 	}
 	if p.BackupPath != nil {
 		*p.BackupPath = strings.TrimSpace(*p.BackupPath)
 		if len(*p.BackupPath) > maxBackupPathBytes || !utf8.ValidString(*p.BackupPath) ||
 			strings.ContainsRune(*p.BackupPath, 0) {
-			return AutoBackupSettingsPatch{}, ErrBackupInvalidPatch
+			return backend.AutoBackupSettingsPatch{}, backend.ErrBackupInvalidPatch
 		}
 	}
 	return p, nil
 }
 
-func emptyAutoBackupPatch(p AutoBackupSettingsPatch) bool {
+func emptyAutoBackupPatch(p backend.AutoBackupSettingsPatch) bool {
 	return p.BackupInterval == nil && p.BackupTime == nil && p.BackupTTL == nil && p.BackupPath == nil &&
 		p.IncludeManga == nil && p.IncludeCategories == nil && p.IncludeChapters == nil &&
 		p.IncludeHistory == nil && p.IncludeTracking == nil && p.IncludeClientData == nil &&
 		p.IncludeServerSettings == nil && p.IncludeUserSettings == nil
 }
 
-func autoBackupMatchesPatch(settings AutoBackupSettings, p AutoBackupSettingsPatch) bool {
+func autoBackupMatchesPatch(settings backend.AutoBackupSettings, p backend.AutoBackupSettingsPatch) bool {
 	return matchesBackupValue(p.BackupInterval, settings.Interval) &&
 		matchesBackupValue(p.BackupTime, settings.Time) &&
 		matchesBackupValue(p.BackupTTL, settings.TTL) &&
@@ -809,21 +719,21 @@ func newBackupArtifact(session *Session, epoch int, raw string) (BackupArtifact,
 func backupURLForSession(base, raw string) (*url.URL, error) {
 	baseURL, err := url.Parse(base)
 	if err != nil || baseURL.Scheme == "" || baseURL.Host == "" || baseURL.User != nil {
-		return nil, ErrBackupURL
+		return nil, backend.ErrBackupURL
 	}
 	ref, err := url.Parse(raw)
 	if err != nil || ref.User != nil {
-		return nil, ErrBackupURL
+		return nil, backend.ErrBackupURL
 	}
 	if ref.Scheme == "" && ref.Host != "" {
-		return nil, ErrBackupURL
+		return nil, backend.ErrBackupURL
 	}
 	target := ref
 	if !ref.IsAbs() {
 		target = baseURL.ResolveReference(ref)
 	}
 	if target.User != nil || !sameOriginURL(target, baseURL) {
-		return nil, ErrBackupCrossOrigin
+		return nil, backend.ErrBackupCrossOrigin
 	}
 	target.Fragment = ""
 	return target, nil
@@ -859,20 +769,20 @@ func safeBackupName(name string) string {
 
 func backupFileSize(file io.ReadSeeker, limit int64) (int64, error) {
 	if file == nil {
-		return 0, ErrBackupValidation
+		return 0, backend.ErrBackupValidation
 	}
 	size, err := file.Seek(0, io.SeekEnd)
 	if err != nil || size < 0 {
-		return 0, ErrBackupValidation
+		return 0, backend.ErrBackupValidation
 	}
 	if size == 0 {
-		return 0, ErrBackupEmpty
+		return 0, backend.ErrBackupEmpty
 	}
 	if size > limit {
-		return 0, ErrBackupTooLarge
+		return 0, backend.ErrBackupTooLarge
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return 0, ErrBackupValidation
+		return 0, backend.ErrBackupValidation
 	}
 	return size, nil
 }
@@ -880,8 +790,8 @@ func backupFileSize(file io.ReadSeeker, limit int64) (int64, error) {
 type backupUploadResult struct {
 	digest          [32]byte
 	epoch           int
-	missingSources  []MissingBackupSource
-	missingTrackers []MissingBackupTracker
+	missingSources  []backend.MissingBackupSource
+	missingTrackers []backend.MissingBackupTracker
 	restoreID       string
 	err             error
 }
@@ -901,7 +811,7 @@ func (b *BackupClient) upload(
 		return backupUploadResult{}, backupSessionError(err)
 	}
 	if epoch != sessionEpoch || b.session.currentEpoch() != epoch {
-		return backupUploadResult{}, ErrBackupSessionChanged
+		return backupUploadResult{}, backend.ErrBackupSessionChanged
 	}
 	operations, err := json.Marshal(graphql.Request{
 		Query:     query,
@@ -909,7 +819,7 @@ func (b *BackupClient) upload(
 		Variables: variables,
 	})
 	if err != nil {
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	fileMap, _ := json.Marshal(map[string][]string{"0": {"variables.input.backup"}})
 
@@ -949,38 +859,38 @@ func (b *BackupClient) upload(
 	if err != nil {
 		pr.CloseWithError(err)
 		<-result
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	if b.beforeUploadSend != nil {
 		b.beforeUploadSend()
 	}
 	if b.session.currentEpoch() != epoch {
-		pr.CloseWithError(ErrBackupSessionChanged)
+		pr.CloseWithError(backend.ErrBackupSessionChanged)
 		<-result
-		return backupUploadResult{}, ErrBackupSessionChanged
+		return backupUploadResult{}, backend.ErrBackupSessionChanged
 	}
 	res, err := client.Do(req)
 	if err != nil {
 		pr.CloseWithError(err)
 		uploaded := <-result
-		if errors.Is(uploaded.err, ErrBackupChanged) {
-			return backupUploadResult{}, ErrBackupChanged
+		if errors.Is(uploaded.err, backend.ErrBackupChanged) {
+			return backupUploadResult{}, backend.ErrBackupChanged
 		}
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	defer res.Body.Close()
 	uploaded := <-result
 	if uploaded.err != nil {
-		if errors.Is(uploaded.err, ErrBackupChanged) {
-			return backupUploadResult{}, ErrBackupChanged
+		if errors.Is(uploaded.err, backend.ErrBackupChanged) {
+			return backupUploadResult{}, backend.ErrBackupChanged
 		}
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	if res.StatusCode == http.StatusUnauthorized {
-		return backupUploadResult{}, ErrBackupUploadUnauth
+		return backupUploadResult{}, backend.ErrBackupUploadUnauth
 	}
 	if res.StatusCode != http.StatusOK {
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	body, err := readLimitedBackupResponse(res.Body, b.maxGraphQLResponseBytes)
 	if err != nil {
@@ -988,11 +898,11 @@ func (b *BackupClient) upload(
 	}
 	envelope, err := decodeBackupEnvelope(body)
 	if err != nil {
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	data, err := backupEnvelopeData(envelope)
 	if err != nil {
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	switch opName {
 	case "ValidateBackup":
@@ -1009,21 +919,21 @@ func (b *BackupClient) upload(
 		}
 		if json.Unmarshal(data, &validation) != nil || validation.ValidateBackup == nil ||
 			validation.ValidateBackup.MissingSources == nil || validation.ValidateBackup.MissingTrackers == nil {
-			return backupUploadResult{}, ErrBackupValidationResult
+			return backupUploadResult{}, backend.ErrBackupValidationResult
 		}
-		sources := make([]MissingBackupSource, 0, len(*validation.ValidateBackup.MissingSources))
+		sources := make([]backend.MissingBackupSource, 0, len(*validation.ValidateBackup.MissingSources))
 		for _, source := range *validation.ValidateBackup.MissingSources {
 			if source.ID == nil || *source.ID == "" || source.Name == nil || *source.Name == "" {
-				return backupUploadResult{}, ErrBackupValidationResult
+				return backupUploadResult{}, backend.ErrBackupValidationResult
 			}
-			sources = append(sources, MissingBackupSource{ID: *source.ID, Name: *source.Name})
+			sources = append(sources, backend.MissingBackupSource{ID: *source.ID, Name: *source.Name})
 		}
-		trackers := make([]MissingBackupTracker, 0, len(*validation.ValidateBackup.MissingTrackers))
+		trackers := make([]backend.MissingBackupTracker, 0, len(*validation.ValidateBackup.MissingTrackers))
 		for _, tracker := range *validation.ValidateBackup.MissingTrackers {
 			if tracker.Name == nil || *tracker.Name == "" {
-				return backupUploadResult{}, ErrBackupValidationResult
+				return backupUploadResult{}, backend.ErrBackupValidationResult
 			}
-			trackers = append(trackers, MissingBackupTracker{Name: *tracker.Name})
+			trackers = append(trackers, backend.MissingBackupTracker{Name: *tracker.Name})
 		}
 		uploaded.missingSources, uploaded.missingTrackers = sources, trackers
 	case "RestoreBackup":
@@ -1035,14 +945,14 @@ func (b *BackupClient) upload(
 		if json.Unmarshal(data, &restore) != nil || restore.RestoreBackup == nil ||
 			restore.RestoreBackup.ID == nil || *restore.RestoreBackup.ID == "" ||
 			len(*restore.RestoreBackup.ID) > maxRestoreIDBytes {
-			return backupUploadResult{}, ErrBackupRestoreResult
+			return backupUploadResult{}, backend.ErrBackupRestoreResult
 		}
 		uploaded.restoreID = *restore.RestoreBackup.ID
 	default:
-		return backupUploadResult{}, ErrBackupUploadFailed
+		return backupUploadResult{}, backend.ErrBackupUploadFailed
 	}
 	if b.session.currentEpoch() != epoch {
-		return backupUploadResult{}, ErrBackupSessionChanged
+		return backupUploadResult{}, backend.ErrBackupSessionChanged
 	}
 	return uploaded, nil
 }
@@ -1063,14 +973,14 @@ func (r *backupDigestReader) Read(p []byte) (int, error) {
 	remaining := r.size - r.read
 	if remaining < 0 {
 		r.done = true
-		return 0, ErrBackupChanged
+		return 0, backend.ErrBackupChanged
 	}
 	if remaining == 0 {
 		var probe [1]byte
 		n, err := io.ReadFull(r.reader, probe[:])
 		if n > 0 {
 			r.done = true
-			return 0, ErrBackupChanged
+			return 0, backend.ErrBackupChanged
 		}
 		if err != nil && err != io.EOF {
 			return 0, err
@@ -1080,7 +990,7 @@ func (r *backupDigestReader) Read(p []byte) (int, error) {
 			var actual [32]byte
 			copy(actual[:], r.hash.Sum(nil))
 			if actual != *r.expected {
-				return 0, ErrBackupChanged
+				return 0, backend.ErrBackupChanged
 			}
 		}
 		return 0, io.EOF
@@ -1096,7 +1006,7 @@ func (r *backupDigestReader) Read(p []byte) (int, error) {
 	if err == io.EOF {
 		if r.read != r.size {
 			r.done = true
-			return n, ErrBackupChanged
+			return n, backend.ErrBackupChanged
 		}
 		return n, nil
 	}
@@ -1113,7 +1023,7 @@ type backupDownloadWriter struct {
 
 func (w *backupDownloadWriter) Write(p []byte) (int, error) {
 	if w.remaining <= 0 {
-		return 0, ErrBackupTooLarge
+		return 0, backend.ErrBackupTooLarge
 	}
 	if int64(len(p)) > w.remaining {
 		allowed := int(w.remaining)
@@ -1122,7 +1032,7 @@ func (w *backupDownloadWriter) Write(p []byte) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		return n, ErrBackupTooLarge
+		return n, backend.ErrBackupTooLarge
 	}
 	n, err := w.writer.Write(p)
 	w.remaining -= int64(n)
@@ -1146,7 +1056,7 @@ func (b *BackupClient) graphQLAt(ctx context.Context, request *graphql.Request, 
 		return err
 	}
 	if epoch != expectedEpoch || b.session.currentEpoch() != epoch {
-		return ErrBackupSessionChanged
+		return backend.ErrBackupSessionChanged
 	}
 	envelope, status, err := b.doGraphQL(ctx, tok, request)
 	if err != nil {
@@ -1154,7 +1064,7 @@ func (b *BackupClient) graphQLAt(ctx context.Context, request *graphql.Request, 
 	}
 	if (status == http.StatusUnauthorized || envelopeUnauthorized(envelope)) && !hasGraphQLResult(envelope.Data) {
 		if b.session.auth == backend.AuthNone {
-			return ErrBackupRequestFailed
+			return backend.ErrBackupRequestFailed
 		}
 		b.session.rejectAt(tok, epoch)
 		tok, err = b.session.refreshAt(ctx, tok, epoch)
@@ -1162,7 +1072,7 @@ func (b *BackupClient) graphQLAt(ctx context.Context, request *graphql.Request, 
 			return err
 		}
 		if b.session.currentEpoch() != epoch {
-			return ErrBackupSessionChanged
+			return backend.ErrBackupSessionChanged
 		}
 		envelope, status, err = b.doGraphQL(ctx, tok, request)
 		if err != nil {
@@ -1170,17 +1080,17 @@ func (b *BackupClient) graphQLAt(ctx context.Context, request *graphql.Request, 
 		}
 	}
 	if status != http.StatusOK {
-		return ErrBackupRequestFailed
+		return backend.ErrBackupRequestFailed
 	}
 	data, err := backupEnvelopeData(envelope)
 	if err != nil {
 		return err
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return ErrBackupRequestFailed
+		return backend.ErrBackupRequestFailed
 	}
 	if b.session.currentEpoch() != epoch {
-		return ErrBackupSessionChanged
+		return backend.ErrBackupSessionChanged
 	}
 	return nil
 }
@@ -1192,16 +1102,16 @@ func (b *BackupClient) doGraphQL(
 ) (backupGraphQLEnvelope, int, error) {
 	body, err := json.Marshal(request)
 	if err != nil {
-		return backupGraphQLEnvelope{}, 0, ErrBackupRequestFailed
+		return backupGraphQLEnvelope{}, 0, backend.ErrBackupRequestFailed
 	}
 	client := b.httpClient(0, false)
 	req, err := b.request(ctx, http.MethodPost, b.session.base+"/api/graphql", bytes.NewReader(body), token, "application/json")
 	if err != nil {
-		return backupGraphQLEnvelope{}, 0, ErrBackupRequestFailed
+		return backupGraphQLEnvelope{}, 0, backend.ErrBackupRequestFailed
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return backupGraphQLEnvelope{}, 0, ErrBackupRequestFailed
+		return backupGraphQLEnvelope{}, 0, backend.ErrBackupRequestFailed
 	}
 	defer res.Body.Close()
 	responseBody, err := readLimitedBackupResponse(res.Body, b.maxGraphQLResponseBytes)
@@ -1223,7 +1133,7 @@ func (b *BackupClient) httpClient(timeout time.Duration, allowSameOriginRedirect
 	base := mustParseURL(b.session.base)
 	client.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
 		if !allowSameOriginRedirect || req.URL.User != nil || !sameOriginURL(req.URL, base) {
-			return ErrBackupCrossOrigin
+			return backend.ErrBackupCrossOrigin
 		}
 		return nil
 	}
@@ -1255,7 +1165,7 @@ func decodeBackupEnvelope(body []byte) (backupGraphQLEnvelope, error) {
 		return envelope, nil
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
-		return backupGraphQLEnvelope{}, ErrBackupRequestFailed
+		return backupGraphQLEnvelope{}, backend.ErrBackupRequestFailed
 	}
 	return envelope, nil
 }
@@ -1269,7 +1179,7 @@ func backupEnvelopeData(envelope backupGraphQLEnvelope) (json.RawMessage, error)
 		return nil, list
 	}
 	if len(envelope.Data) == 0 || bytes.Equal(bytes.TrimSpace(envelope.Data), []byte("null")) {
-		return nil, ErrBackupRequestFailed
+		return nil, backend.ErrBackupRequestFailed
 	}
 	return envelope.Data, nil
 }
@@ -1286,10 +1196,10 @@ func envelopeUnauthorized(envelope backupGraphQLEnvelope) bool {
 func readLimitedBackupResponse(r io.Reader, limit int64) ([]byte, error) {
 	body, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
-		return nil, ErrBackupRequestFailed
+		return nil, backend.ErrBackupRequestFailed
 	}
 	if int64(len(body)) > limit {
-		return nil, ErrBackupResponseTooLarge
+		return nil, backend.ErrBackupResponseTooLarge
 	}
 	return body, nil
 }
@@ -1300,17 +1210,16 @@ func backupSessionError(err error) error {
 			return categorizedRequestError{kind: safe, cause: err}
 		}
 	}
-	return categorizedRequestError{kind: ErrBackupRequestFailed, cause: err}
+	return categorizedRequestError{kind: backend.ErrBackupRequestFailed, cause: err}
 }
 
 func backupBoundaryError(err error) bool {
-	return errors.Is(err, ErrBackupResponseTooLarge) || errors.Is(err, ErrBackupSessionChanged)
+	return errors.Is(err, backend.ErrBackupResponseTooLarge) || errors.Is(err, backend.ErrBackupSessionChanged)
 }
 
-func validRestoreState(state RestoreState) bool {
+func validRestoreState(state backend.RestoreState) bool {
 	switch state {
-	case RestoreIdle, RestoreSuccess, RestoreFailure, RestoreCategories, RestoreManga,
-		RestoreMeta, RestoreSettings, RestoreUserSettings:
+	case backend.RestoreIdle, backend.RestoreSuccess, backend.RestoreFailure, backend.RestoreCategories, backend.RestoreManga, backend.RestoreMeta, backend.RestoreSettings, backend.RestoreUserSettings:
 		return true
 	default:
 		return false
