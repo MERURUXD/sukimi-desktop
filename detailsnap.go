@@ -242,6 +242,10 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 				a.restoreBookmarks(d, bookmarkRevision)
 				a.restoreDetailDownloads(d, downloadRevision)
 			}
+			// 取的途中页书签没写成：取回来的可能是写之前的，再取一次
+			if err == nil && d.pageMarksStale && (a.detail == d || a.readerDetail() == d) {
+				a.syncPageBookmarks(d)
+			}
 		}
 	})
 }
@@ -261,9 +265,9 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 			}
 		}
 	}
+	d.fresh, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, true, fresh.pageMarksUnknown, false
 	a.restoreBookmarks(d, bookmarkRevision)
 	a.restoreDetailDownloads(d, downloadRevision)
-	d.fresh, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, true, fresh.pageMarksUnknown, false
 }
 
 // syncPageBookmarks 在改页书签时发现章节还是快照里的：没在取就重取一次（上次可能失败了）。

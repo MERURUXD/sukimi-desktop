@@ -28,11 +28,14 @@ type bookmarkState struct {
 	revision uint64
 	chapters map[int]chapterBookmarkState
 	pages    map[int]pageBookmarkState // 按章节 id
+	// pagesDistrusted：按作品 id，记最近一次页书签没写成时的 revision；在那之前发出的详情请求
+	// 取回来的页书签可能是写之前的，不能当成可信的
+	pagesDistrusted map[int]uint64
 }
 
 func (a *app) bookmarkSnapshot() uint64 {
 	if a.bookmarks.gen != a.gen || a.bookmarks.chapters == nil {
-		a.bookmarks = bookmarkState{gen: a.gen, chapters: map[int]chapterBookmarkState{}, pages: map[int]pageBookmarkState{}}
+		a.bookmarks = bookmarkState{gen: a.gen, chapters: map[int]chapterBookmarkState{}, pages: map[int]pageBookmarkState{}, pagesDistrusted: map[int]uint64{}}
 	}
 	return a.bookmarks.revision
 }
@@ -47,6 +50,9 @@ func (a *app) restoreBookmarks(d *detail, since uint64) {
 		if saved := a.bookmarks.pages[ch.id]; saved.revision > since {
 			ch.pageMarks = slices.Clone(saved.pages)
 		}
+	}
+	if d.m != nil && a.bookmarks.pagesDistrusted[d.m.id] > since {
+		d.pageMarksStale = true
 	}
 }
 
@@ -211,7 +217,13 @@ func pageBookmarkError(m locales.Messages, err error) string {
 
 // distrustPageMarks 在页书签没写成时把同一部作品开着的详情都标成待重取，并重取一次：
 // 失败或没确认的写入可能已经落了盘，再照手里的旧列表整份写回会冲掉它。
+// 这之前就发出的详情请求取回来的也不算数（见 restoreBookmarks），回来后再取。
 func (a *app) distrustPageMarks(origin *detail, accountUnknown bool) {
+	if origin.m != nil {
+		a.bookmarkSnapshot()
+		a.bookmarks.revision++
+		a.bookmarks.pagesDistrusted[origin.m.id] = a.bookmarks.revision
+	}
 	for _, d := range []*detail{origin, a.detail, a.readerDetail()} {
 		if d == nil || d != origin && (d.m == nil || origin.m == nil || d.m.id != origin.m.id) {
 			continue
