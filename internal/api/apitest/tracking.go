@@ -102,6 +102,16 @@ func (f *Server) trackingState() *trackingState {
 	return f.tracking
 }
 
+// chapterNumber 是一话的话号：设过的用设的，没设过同序号。调用方持锁。
+func (f *Server) chapterNumber(c Chapter) float64 {
+	if f.tracking != nil {
+		if n, ok := f.tracking.chapterNumbers[c.ID]; ok {
+			return n
+		}
+	}
+	return float64(c.Order)
+}
+
 func (f *Server) SetTrackers(trackers []Tracker) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -225,7 +235,7 @@ func (s *trackingState) writeFailure(op string, trackerID, recordID int) bool {
 }
 
 func (f *Server) serveTracking(op string, vars map[string]any) (string, bool) {
-	if !slices.Contains([]string{"Trackers", "MangaTracks", "TrackedMangaIds", "TrackingChapters", "SearchTracker", "BindTrack", "UpdateTrack", "FetchTrack", "UnbindTrack"}, op) {
+	if !slices.Contains([]string{"Trackers", "MangaTracks", "TrackedMangaIds", "SearchTracker", "BindTrack", "UpdateTrack", "FetchTrack", "UnbindTrack"}, op) {
 		return "", false
 	}
 	s := f.trackingState()
@@ -264,20 +274,6 @@ func (f *Server) serveTracking(op string, vars map[string]any) (string, bool) {
 		}
 		slices.SortFunc(nodes, func(a, b Track) int { return a.ID - b.ID })
 		return trackJSON(map[string]any{"trackRecords": map[string]any{"nodes": nodes}}), true
-	case "TrackingChapters":
-		id, ok := trackInt(vars["mangaId"])
-		if !ok {
-			return "!漫画编号无效", true
-		}
-		nodes := []map[string]any{}
-		for _, chapter := range f.chapters(id) {
-			number, exists := s.chapterNumbers[chapter.ID]
-			if !exists {
-				number = float64(chapter.Order)
-			}
-			nodes = append(nodes, map[string]any{"id": chapter.ID, "chapterNumber": number, "user": map[string]bool{"isRead": chapter.Read}})
-		}
-		return trackJSON(map[string]any{"chapters": map[string]any{"nodes": nodes}}), true
 	case "SearchTracker", "BindTrack":
 		trackerID, ok := trackInt(vars["trackerId"])
 		if !ok {

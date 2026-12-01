@@ -315,14 +315,14 @@ func (a *app) trackingSettings(c *ui.Context) {
 		for _, k := range tr.trackers {
 			state, color := m.SettingsTrackingLoggedIn(), t.TextMuted
 			switch {
-			case k.IsTokenExpired:
+			case k.TokenExpired:
 				state, color = m.SettingsTrackingExpired(), errText(t)
-			case !k.IsLoggedIn:
+			case !k.LoggedIn:
 				state = m.SettingsTrackingLoggedOut()
 			}
-			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.Id))).MinHeight(52).Padding(6, 10).Gap(12).AlignItems(ui.Center).
+			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.ID))).MinHeight(52).Padding(6, 10).Gap(12).AlignItems(ui.Center).
 				Label(m.SettingsTrackingStatus(k.Name, state))
-			if !k.IsLoggedIn && !k.IsTokenExpired {
+			if !k.LoggedIn && !k.TokenExpired {
 				row.Opacity(0.55)
 			}
 			row.Children(func() {

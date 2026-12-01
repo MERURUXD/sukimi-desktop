@@ -18,6 +18,7 @@ type Conn interface {
 	Downloads
 	Categories
 	Meta
+	Tracking
 	// Login 不保存密码，失败时密码错误报 ErrBadLogin。
 	Login(ctx context.Context, username, password string) error
 	// Restore 用本机存的续期令牌恢复会话，没有可用令牌时报 ErrNoToken。

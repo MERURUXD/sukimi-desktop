@@ -389,7 +389,7 @@ func TestLibraryOldQueryCannotUndoBulkMark(t *testing.T) {
 func isolatedLibraryHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
-	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.conn, h.a.cfg.Server = api.NewSession(h.url, backend.AuthNone, h.store, nil), h.url
 	h.a.loadLibrary()
 	h.until("初始书库", func() bool { return !h.a.busy && len(h.a.mangas) == 3 })
 	// 书库载完会读四种标记，要全部等回来，不然晚到的会算进各测试要数的结果里

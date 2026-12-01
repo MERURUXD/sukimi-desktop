@@ -105,7 +105,7 @@ func TestTrackingBangumiManualSelectionIsFIFOIncludingPersistedMatch(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	serverID, _ := bangumiServerID(h.a.gql().Live().URL)
+	serverID, _ := bangumiServerID(h.a.cfg.Server)
 	key := bangumi.MatchKey{ServerID: serverID, AccountID: "1", MangaID: 1}
 	if got := store.View(key); got.Match == nil || got.Match.SubjectID != 8 {
 		t.Fatalf("持久化仍指向旧匹配：%+v", got)
@@ -159,7 +159,7 @@ func TestTrackingBangumiBindingCannotUseOldSubjectWhileChangingMatch(t *testing.
 	h.a.bindBangumiTrack(1, 1)
 	waitTracking(h)
 	records := h.a.mangaTracking(1).records
-	if len(records) != 1 || records[0].RemoteId != "8" || h.fake.Requests("SearchTracker") != 2 {
+	if len(records) != 1 || records[0].RemoteID != "8" || h.fake.Requests("SearchTracker") != 2 {
 		t.Fatalf("公开绑定没有用原名/中文名搜索：%+v", records)
 	}
 }
@@ -185,7 +185,7 @@ func TestTrackingBangumiSessionCancelsOldQueuedSelectionAndScopesAccount(t *test
 	if h.a.bangumiStore != store || h.a.bangumi.mangas[1].view.Subject.ID != 9 {
 		t.Fatal("旧会话污染新匹配")
 	}
-	serverID, _ := bangumiServerID(h.a.gql().Live().URL)
+	serverID, _ := bangumiServerID(h.a.cfg.Server)
 	if got := store.View(bangumi.MatchKey{ServerID: serverID, AccountID: "2", MangaID: 1}); got.Match == nil || got.Match.SubjectID != 9 {
 		t.Fatal("匹配没有按账号隔离")
 	}

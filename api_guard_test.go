@@ -20,12 +20,6 @@ var apiImporters = []string{
 	"migration_execute.go",
 	"migration_search.go",
 	"settings.go",
-	"tracking.go",
-	"tracking_bangumi.go",
-	"tracking_commands.go",
-	"tracking_sync.go",
-	"trackpanel.go",
-	"tracksheets.go",
 }
 
 func TestOnlyListedFilesImportSuwayomiAPI(t *testing.T) {

@@ -19,13 +19,12 @@ type migrationMarks struct {
 }
 
 func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair) (int, migrationMarks, error) {
-	u, err := api.CurrentUser(ctx, trackingClient{s})
+	id, err := s.CurrentUser(ctx)
+	if errors.Is(err, backend.ErrAccountUnknown) {
+		return 0, migrationMarks{}, catalogError(locales.Messages.MigrationErrorCurrentAccountUnconfirmed)
+	}
 	if err != nil {
 		return 0, migrationMarks{}, err
-	}
-	id := u.User.Id
-	if id < 0 {
-		return 0, migrationMarks{}, catalogError(locales.Messages.MigrationErrorCurrentAccountUnconfirmed)
 	}
 	keys := migration.MetadataKeys(id, pair.from, pair.to)
 	r, err := api.MigrationMarks(ctx, s, wireMarkKeys(id, keys))
@@ -47,49 +46,34 @@ func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair)
 }
 
 type migrationTracks struct {
-	copy, existing []api.TrackRecordFields
-	trackers       []api.TrackerFields
+	copy, existing []backend.Track
+	trackers       []backend.Tracker
 }
 
 func readMigrationTracks(ctx context.Context, s *api.Session, pair migrationPair) (migrationTracks, error) {
 	var out migrationTracks
-	client := trackingClient{s}
-	t, err := api.Trackers(ctx, client)
+	var err error
+	if out.trackers, err = s.Trackers(ctx); err != nil {
+		return out, incomplete(err, locales.Messages.MigrationErrorMissingTrackers)
+	}
+	old, err := s.Tracks(ctx, pair.from)
 	if err != nil {
-		return out, err
+		return out, incomplete(err, locales.Messages.MigrationErrorMissingOriginalTracks)
 	}
-	if t.Trackers.Nodes == nil {
-		return out, catalogError(locales.Messages.MigrationErrorMissingTrackers)
-	}
-	for _, row := range t.Trackers.Nodes {
-		out.trackers = append(out.trackers, row.TrackerFields)
-	}
-	old, err := api.MangaTracks(ctx, client, pair.from)
-	if err != nil {
-		return out, err
-	}
-	if old.Manga.Id != pair.from || old.Manga.TrackRecords.Nodes == nil {
-		return out, catalogError(locales.Messages.MigrationErrorMissingOriginalTracks)
-	}
-	if len(old.Manga.TrackRecords.Nodes) == 0 {
+	if len(old) == 0 {
 		return out, nil
 	}
-	target, err := api.MangaTracks(ctx, client, pair.to)
-	if err != nil {
-		return out, err
-	}
-	if target.Manga.Id != pair.to || target.Manga.TrackRecords.Nodes == nil {
-		return out, catalogError(locales.Messages.MigrationErrorMissingTargetTracks)
+	if out.existing, err = s.Tracks(ctx, pair.to); err != nil {
+		return out, incomplete(err, locales.Messages.MigrationErrorMissingTargetTracks)
 	}
 	taken := map[int]bool{}
-	for _, row := range target.Manga.TrackRecords.Nodes {
-		out.existing = append(out.existing, row.TrackRecordFields)
-		taken[row.TrackerId] = true
+	for _, row := range out.existing {
+		taken[row.TrackerID] = true
 	}
-	for _, row := range old.Manga.TrackRecords.Nodes {
-		if _, err := usableTracker(out.trackers, row.TrackerId); err == nil && !taken[row.TrackerId] {
-			out.copy = append(out.copy, row.TrackRecordFields)
-			taken[row.TrackerId] = true
+	for _, row := range old {
+		if _, err := usableTracker(out.trackers, row.TrackerID); err == nil && !taken[row.TrackerID] {
+			out.copy = append(out.copy, row)
+			taken[row.TrackerID] = true
 		}
 	}
 	return out, nil
@@ -293,7 +277,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 				return
 			}
 			// 追踪网站退出登录或已卸载：不能带着 trackerID 0 去发绑定
-			t, notice := usableTracker(tracks.trackers, record.TrackerId)
+			t, notice := usableTracker(tracks.trackers, record.TrackerID)
 			if notice != nil {
 				name := t.Name
 				if name == "" {
@@ -304,14 +288,14 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 				})
 				continue
 			}
-			cmd := trackCommand{kind: trackBind, trackerID: t.Id, remoteID: record.RemoteId, keywords: []string{record.Title}}
+			cmd := trackCommand{kind: trackBind, trackerID: t.ID, remoteID: record.RemoteID, keywords: []string{record.Title}}
 			// 目标作品上已有同一条目的关联，再绑会被当成失败
-			if slices.ContainsFunc(tracks.existing, func(e api.TrackRecordFields) bool {
-				return e.TrackerId == t.Id && e.RemoteId == record.RemoteId
+			if slices.ContainsFunc(tracks.existing, func(e backend.Track) bool {
+				return e.TrackerID == t.ID && e.RemoteID == record.RemoteID
 			}) {
 				continue
 			}
-			if t.SupportsPrivateTracking {
+			if t.SupportsPrivate {
 				cmd.private = &record.Private
 			}
 			out.attempted, out.tracksAttempted = true, true
@@ -326,15 +310,15 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}
 	if opts.read && len(p.chapters.Read) > 0 && !run(locales.Messages.MigrationCopyReadStatus, func() error {
 		out.plannedRead = p.chapters.Read
-		r, err := api.MarkChapters(ctx, s, p.chapters.Read, true, nil)
+		unread, err := s.MarkChapters(ctx, p.chapters.Read, true)
 		if err != nil {
 			return err
 		}
-		if err := confirmedTrackChapters(r, pair.to, p.chapters.Read); err != nil {
-			return err
+		i := slices.IndexFunc(unread, func(u backend.Unread) bool { return u.Manga == pair.to })
+		if i < 0 {
+			return backend.ErrIncomplete
 		}
-		out.markedRead = p.chapters.Read
-		out.unread = r.UpdateChapters.Chapters[0].Manga.User.UnreadCount
+		out.markedRead, out.unread = p.chapters.Read, unread[i].Count
 		return nil
 	}) {
 		return
