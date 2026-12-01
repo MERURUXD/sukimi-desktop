@@ -1,13 +1,11 @@
 package main
 
 import (
-	"cmp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -19,7 +17,7 @@ type download struct {
 	name           string
 	pages          int
 	progress       float64
-	state          api.DownloadState
+	state          backend.DownloadState
 	tries          int
 }
 
@@ -48,17 +46,17 @@ type downloads struct {
 }
 
 var downloadGroups = []struct {
-	state api.DownloadState
+	state backend.DownloadState
 }{
-	{api.DownloadStateError},
-	{api.DownloadStateDownloading},
-	{api.DownloadStateQueued},
-	{api.DownloadStateFinished},
+	{backend.DownloadFailed},
+	{backend.DownloadDownloading},
+	{backend.DownloadQueued},
+	{backend.DownloadFinished},
 }
 
 type downloadRow struct {
 	count int
-	state api.DownloadState
+	state backend.DownloadState
 	d     *download
 }
 
@@ -100,10 +98,10 @@ func (a *app) loadDownloads() {
 	}
 	q.loading, q.polling, q.slow = true, true, false
 	q.pollID++
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	revision := q.revision
 	a.later(func() func() {
-		r, err := api.Downloads(ctx, s)
+		r, err := s.DownloadQueue(ctx)
 		return func() {
 			q.loading = false
 			if revision != q.revision {
@@ -143,26 +141,23 @@ func (a *app) scheduleDownloads(q *downloads) {
 	})
 }
 
-func (a *app) applyDownloads(q *downloads, r *api.DownloadsResponse) {
+func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 	q.err, q.loaded = "", true
-	q.running = r.DownloadStatus.State == api.DownloaderStateStarted
-	slices.SortStableFunc(r.DownloadStatus.Queue, func(x, y api.DownloadsDownloadStatusQueueDownloadType) int {
-		return cmp.Compare(x.Position, y.Position)
-	})
+	q.running = r.Running
 	was := map[int]bool{}
 	for _, d := range q.queue {
-		if d.state != api.DownloadStateFinished {
+		if d.state != backend.DownloadFinished {
 			was[d.chapter] = true
 		}
 	}
 	q.queue = nil
-	for _, n := range r.DownloadStatus.Queue {
-		if n.State != api.DownloadStateFinished {
-			delete(was, n.Chapter.Id)
+	for _, n := range r.Items {
+		if n.State != backend.DownloadFinished {
+			delete(was, n.Chapter)
 		}
 		q.queue = append(q.queue, download{
-			chapter: n.Chapter.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl), source: n.Manga.SourceId,
-			name: n.Chapter.Name, pages: max(n.Chapter.PageCount, 0), progress: n.Progress, state: n.State, tries: n.Tries,
+			chapter: n.Chapter, manga: n.Manga, title: n.Title, cover: n.Cover, source: n.SourceID,
+			name: n.Name, pages: n.Pages, progress: n.Progress, state: n.State, tries: n.Tries,
 		})
 	}
 	// 上次还没下完的这次下完了或离开了队列：更新页的已下载以服务端列表为准，重取一次
@@ -171,8 +166,8 @@ func (a *app) applyDownloads(q *downloads, r *api.DownloadsResponse) {
 	}
 }
 
-func (q *downloads) counts() map[api.DownloadState]int {
-	n := map[api.DownloadState]int{}
+func (q *downloads) counts() map[backend.DownloadState]int {
+	n := map[backend.DownloadState]int{}
 	for _, d := range q.queue {
 		n[d.state]++
 	}
@@ -199,7 +194,7 @@ func (q *downloads) rows() []downloadRow {
 
 func (q *downloads) pending() int {
 	n := q.counts()
-	return n[api.DownloadStateDownloading] + n[api.DownloadStateQueued]
+	return n[backend.DownloadDownloading] + n[backend.DownloadQueued]
 }
 
 var iconMore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`))
@@ -233,7 +228,7 @@ func (a *app) downloadsView(c *ui.Context) {
 			case rows[k].d == nil:
 				r := rows[k]
 				var right func()
-				if r.state == api.DownloadStateFinished {
+				if r.state == backend.DownloadFinished {
 					right = func() {
 						softButton(c.Key("downloads-view-downloaded"), m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
 					}
@@ -248,29 +243,29 @@ func (a *app) downloadsView(c *ui.Context) {
 	})
 }
 
-func downloadGroupLabel(m locales.Messages, state api.DownloadState) string {
+func downloadGroupLabel(m locales.Messages, state backend.DownloadState) string {
 	switch state {
-	case api.DownloadStateError:
+	case backend.DownloadFailed:
 		return m.DownloadsGroupFailed()
-	case api.DownloadStateDownloading:
+	case backend.DownloadDownloading:
 		return m.DownloadsGroupDownloading()
-	case api.DownloadStateQueued:
+	case backend.DownloadQueued:
 		return m.DownloadsGroupQueued()
-	case api.DownloadStateFinished:
+	case backend.DownloadFinished:
 		return m.DownloadsGroupFinished()
 	}
 	return ""
 }
 
-func downloadStateLabel(m locales.Messages, state api.DownloadState) string {
+func downloadStateLabel(m locales.Messages, state backend.DownloadState) string {
 	switch state {
-	case api.DownloadStateError:
+	case backend.DownloadFailed:
 		return m.DownloadsStateFailed()
-	case api.DownloadStateDownloading:
+	case backend.DownloadDownloading:
 		return m.DownloadsStateDownloading()
-	case api.DownloadStateQueued:
+	case backend.DownloadQueued:
 		return m.DownloadsStateQueued()
-	case api.DownloadStateFinished:
+	case backend.DownloadFinished:
 		return m.DownloadsStateFinished()
 	}
 	return ""
@@ -284,17 +279,17 @@ func (q *downloads) note(d *download, m locales.Messages) string {
 		return m.DownloadsProgressPages(k, d.pages)
 	}
 	switch d.state {
-	case api.DownloadStateError:
+	case backend.DownloadFailed:
 		if d.tries > 0 {
 			return m.DownloadsFailedAfterRetries(d.tries)
 		}
 		return m.DownloadsFailed()
-	case api.DownloadStateFinished:
+	case backend.DownloadFinished:
 		if d.pages > 0 {
 			return m.DownloadsFinishedPages(d.pages)
 		}
 		return m.DownloadsFinished()
-	case api.DownloadStateDownloading:
+	case backend.DownloadDownloading:
 		s := pages(int(d.progress * float64(d.pages)))
 		if !q.running {
 			s = m.DownloadsPausedProgress(s)
@@ -316,13 +311,13 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 	items := func() []menuItem {
 		detail := menuItem{label: m.CommonViewDetails(), do: func() { a.openDetailFrom(ref, sectionDownload) }}
 		switch d.state {
-		case api.DownloadStateFinished:
+		case backend.DownloadFinished:
 			return []menuItem{{label: m.DownloadsStartReading(), do: func() { a.readDownload(q, d) }}, detail, {separator: true},
 				{label: m.DownloadsDeleteChapter(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{d.chapter}}) }}}
-		case api.DownloadStateError:
+		case backend.DownloadFailed:
 			return []menuItem{{label: m.CommonRetry(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}}) }}, detail, {separator: true},
 				{label: m.DownloadsRemoveFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
-		case api.DownloadStateDownloading:
+		case backend.DownloadDownloading:
 			return []menuItem{detail, {separator: true}, {label: m.DownloadsCancelDownload(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
 		}
 		return []menuItem{{label: m.DownloadsMoveToTop(), do: func() { a.runDownload(downloadCommand{kind: downloadTop, ids: []int{d.chapter}}) }}, detail, {separator: true},
@@ -350,24 +345,24 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 		})
 		ui.Column(c).Width(200).Shrink(0).Gap(6).AlignItems(ui.End).Children(func() {
 			fg := t.TextMuted
-			if d.state == api.DownloadStateError {
+			if d.state == backend.DownloadFailed {
 				fg = errText(t)
 			}
 			ui.Text(c, note).FontSize(fontSmall).TextColor(fg).FontFeatures("tnum").SingleLine()
-			if d.state == api.DownloadStateDownloading || d.state == api.DownloadStateQueued {
+			if d.state == backend.DownloadDownloading || d.state == backend.DownloadQueued {
 				fill := t.Text
 				if !q.running {
 					fill = t.TextMuted
 				}
 				ui.Box(c).Width(200).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
-					if d.state == api.DownloadStateDownloading {
+					if d.state == backend.DownloadDownloading {
 						ui.Box(c).Height(3).Width(200 * float32(min(max(d.progress, 0), 1))).Background(fill)
 					}
 				})
 			}
 		})
 		ui.Row(c).Width(64).Shrink(0).Justify(ui.End).Children(func() {
-			if d.state == api.DownloadStateError {
+			if d.state == backend.DownloadFailed {
 				key := "downloads-retry-" + strconv.Itoa(d.chapter)
 				label := m.DownloadsRetryChapter(d.name)
 				b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Disabled(q.command != nil).Height(30).Padding(0, 14).Radius(15), t, false).
@@ -392,14 +387,14 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 	})
 	row.OnShortcut(0, ui.KeyEnter, func() {
 		switch d.state {
-		case api.DownloadStateError:
+		case backend.DownloadFailed:
 			a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}})
-		case api.DownloadStateFinished:
+		case backend.DownloadFinished:
 			a.readDownload(q, d)
 		}
 	})
 	a.entryAt(entryKey(entryDownload, d.chapter), row, 8)
-	if d.state == api.DownloadStateFinished {
+	if d.state == backend.DownloadFinished {
 		row.OnClick(func() { a.readDownload(q, d) })
 	} else {
 		row.Focusable()
@@ -428,7 +423,7 @@ func (a *app) downloadsIsland(c *ui.Context, q *downloads) {
 	n := q.counts()
 	ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
 		dot := t.TextMuted
-		if q.running && n[api.DownloadStateDownloading] > 0 {
+		if q.running && n[backend.DownloadDownloading] > 0 {
 			dot = t.Success
 		}
 		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
@@ -448,22 +443,22 @@ func (a *app) downloadsStatus(c *ui.Context, q *downloads) {
 	n := q.counts()
 	ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
 		dot := t.TextMuted
-		if q.running && n[api.DownloadStateDownloading] > 0 {
+		if q.running && n[backend.DownloadDownloading] > 0 {
 			dot = t.Success
 		}
 		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
 		var parts []string
-		if k := n[api.DownloadStateDownloading]; k > 0 {
+		if k := n[backend.DownloadDownloading]; k > 0 {
 			if q.running {
 				parts = append(parts, m.DownloadsStatusDownloading(k))
 			} else {
 				parts = append(parts, m.DownloadsStatusPaused())
 			}
 		}
-		if k := n[api.DownloadStateQueued]; k > 0 {
+		if k := n[backend.DownloadQueued]; k > 0 {
 			parts = append(parts, m.DownloadsStatusQueued(k))
 		}
-		if k := n[api.DownloadStateError]; k > 0 {
+		if k := n[backend.DownloadFailed]; k > 0 {
 			parts = append(parts, m.DownloadsStatusFailed(k))
 		}
 		if len(parts) == 0 {
@@ -497,14 +492,14 @@ func (a *app) downloadsToggleButton(c *ui.Context, q *downloads, h float32) {
 func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 	n := q.counts()
 	var items []menuItem
-	if k := n[api.DownloadStateQueued]; k > 0 {
-		ids := q.ids(api.DownloadStateQueued)
+	if k := n[backend.DownloadQueued]; k > 0 {
+		ids := q.ids(backend.DownloadQueued)
 		items = append(items, menuItem{label: m.DownloadsClearQueued(k), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: ids}) }})
 	}
-	if ids := q.ids(api.DownloadStateError); len(ids) > 0 {
+	if ids := q.ids(backend.DownloadFailed); len(ids) > 0 {
 		items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
 	}
-	if ids := q.ids(api.DownloadStateFinished); len(ids) > 0 {
+	if ids := q.ids(backend.DownloadFinished); len(ids) > 0 {
 		items = append(items, menuItem{label: m.DownloadsDeleteFinished(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
 	}
 	return append(items, menuItem{label: m.DownloadsViewDownloaded(), do: a.showDownloadedLibrary})

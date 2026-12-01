@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -72,7 +72,7 @@ func (a *app) downloadBusy() bool {
 	return a.downloads != nil && a.downloads.command != nil
 }
 
-func (q *downloads) ids(state api.DownloadState) []int {
+func (q *downloads) ids(state backend.DownloadState) []int {
 	var ids []int
 	for _, d := range q.queue {
 		if d.state == state {
@@ -120,7 +120,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 	q.revision++
 	q.pollID++
 	q.polling = false
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
 		deleted, count, err := executeDownload(ctx, s, cmd, m)
@@ -128,10 +128,10 @@ func (a *app) runDownload(cmd downloadCommand) {
 			return nil
 		}
 		// 部分重试失败也重取，保留错误和原命令供再次执行。
-		r, refreshErr := api.Downloads(ctx, s)
+		r, refreshErr := s.DownloadQueue(ctx)
 		return func() {
 			q.command = nil
-			if r != nil && refreshErr == nil {
+			if refreshErr == nil {
 				a.applyDownloads(q, r)
 			}
 			if refreshErr != nil {
@@ -154,71 +154,46 @@ func (a *app) runDownload(cmd downloadCommand) {
 	})
 }
 
-func executeDownload(ctx context.Context, s *api.Session, cmd downloadCommand, m locales.Messages) (*api.DeleteDownloadsResponse, int, error) {
+func executeDownload(ctx context.Context, s backend.Downloads, cmd downloadCommand, m locales.Messages) ([]backend.Downloaded, int, error) {
 	ids := cmd.ids
 	var err error
 	switch cmd.kind {
 	case downloadUnread:
-		r, e := api.DownloadUnreadIds(ctx, s, ids)
-		if e != nil {
-			return nil, 0, e
-		}
-		ids = nil
-		for _, n := range r.Chapters.Nodes {
-			ids = append(ids, n.Id)
-		}
-		if len(ids) == 0 {
-			return nil, 0, nil
-		}
-		fallthrough
+		n, err := s.EnqueueUnread(ctx, ids)
+		return nil, n, downloadResultError(err, m)
 	case downloadEnqueue:
-		if err := ctx.Err(); err != nil {
-			return nil, 0, err
-		}
-		r, e := api.EnqueueDownloads(ctx, s, ids)
-		err = downloadResultError(e, r != nil && r.EnqueueChapterDownloads != nil, m)
+		err = s.EnqueueDownloads(ctx, ids)
 	case downloadRetry:
-		r, e := api.DequeueDownloads(ctx, s, ids)
-		if err = downloadResultError(e, r != nil && r.DequeueChapterDownloads != nil, m); err == nil {
+		if err = s.DequeueDownloads(ctx, ids); err == nil {
 			if err := ctx.Err(); err != nil {
 				return nil, 0, err
 			}
-			out, e := api.EnqueueDownloads(ctx, s, ids)
-			err = downloadResultError(e, out != nil && out.EnqueueChapterDownloads != nil, m)
+			err = s.EnqueueDownloads(ctx, ids)
 		}
 	case downloadRemove:
-		r, e := api.DequeueDownloads(ctx, s, ids)
-		err = downloadResultError(e, r != nil && r.DequeueChapterDownloads != nil, m)
+		err = s.DequeueDownloads(ctx, ids)
 	case downloadTop:
-		r, e := api.ReorderDownload(ctx, s, ids[0], 0)
-		err = downloadResultError(e, r != nil && r.ReorderChapterDownload != nil, m)
+		err = s.MoveDownload(ctx, ids[0], 0)
 	case downloadStart:
-		r, e := api.StartDownloader(ctx, s)
-		err = downloadResultError(e, r != nil && r.StartDownloader != nil, m)
+		err = s.SetDownloading(ctx, true)
 	case downloadStop:
-		r, e := api.StopDownloader(ctx, s)
-		err = downloadResultError(e, r != nil && r.StopDownloader != nil, m)
+		err = s.SetDownloading(ctx, false)
 	case downloadDelete:
-		r, e := api.DeleteDownloads(ctx, s, ids)
-		return r, len(ids), downloadResultError(e, r != nil && r.DeleteDownloadedChapters != nil, m)
+		r, err := s.DeleteDownloads(ctx, ids)
+		return r, len(ids), downloadResultError(err, m)
 	default:
 		err = errors.New(m.DownloadsOperationUnsupported())
 	}
-	return nil, len(ids), err
+	return nil, len(ids), downloadResultError(err, m)
 }
 
-func downloadResultError(err error, present bool, m locales.Messages) error {
-	if err != nil {
-		return err
-	}
-	if !present {
+func downloadResultError(err error, m locales.Messages) error {
+	if errors.Is(err, backend.ErrIncomplete) {
 		return errors.New(m.DownloadsMissingResult())
 	}
-	return nil
+	return err
 }
 
-// downloadFeedback 把下载命令的进度、结果和失败放进底部提示条：命令可能从别的页面发起
-// （详情页、首页），结果跟着全应用走。队列载入失败是下载页自己的状态，画在页面标题下。
 func (a *app) downloadFeedback(c *ui.Context) {
 	q := a.downloads
 	if q == nil {

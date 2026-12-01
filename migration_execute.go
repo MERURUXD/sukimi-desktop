@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -99,7 +100,7 @@ type migrationResult struct {
 	from, to         *migrationBook
 	library          *api.LibraryResponse
 	added            *manga
-	deleted          *api.DeleteDownloadsResponse
+	deleted          []backend.Downloaded
 	plannedRead      []int
 	markedRead       []int
 	unread           int
@@ -369,16 +370,17 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		}
 	}
 	if opts.deleteDownloads && len(p.downloaded) > 0 && !run(locales.Messages.MigrationDeleteDownloads, func() error {
-		r, err := api.DeleteDownloads(ctx, s, p.downloaded)
+		r, err := s.DeleteDownloads(ctx, p.downloaded)
+		if errors.Is(err, backend.ErrIncomplete) {
+			return catalogError(locales.Messages.MigrationErrorDeleteDownloadsUnconfirmed)
+		}
 		if err != nil {
 			return err
 		}
 		seen := map[int]bool{}
-		if r.DeleteDownloadedChapters != nil {
-			for _, ch := range r.DeleteDownloadedChapters.Chapters {
-				if ch.Manga.Id == pair.from && !ch.User.IsDownloaded {
-					seen[ch.Id] = true
-				}
+		for _, ch := range r {
+			if ch.Manga == pair.from && !ch.Downloaded {
+				seen[ch.Chapter] = true
 			}
 		}
 		if slices.ContainsFunc(p.downloaded, func(id int) bool { return !seen[id] }) {

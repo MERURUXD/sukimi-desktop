@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -37,13 +37,13 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 	if q == nil || !q.loaded {
 		return homeBlock{}, false
 	}
-	rank := map[api.DownloadState]int{}
+	rank := map[backend.DownloadState]int{}
 	for i, g := range downloadGroups {
 		rank[g.state] = i
 	}
 	rows := slices.Clone(q.queue)
 	slices.SortStableFunc(rows, func(x, y download) int { return cmp.Compare(rank[x.state], rank[y.state]) })
-	open := len(rows) - q.counts()[api.DownloadStateFinished]
+	open := len(rows) - q.counts()[backend.DownloadFinished]
 	if open == 0 {
 		return homeBlock{}, false
 	}
@@ -97,14 +97,14 @@ func (a *app) downloadsBlock(_ *homePage, w float32) (homeBlock, bool) {
 func homeDownloadState(m locales.Messages, q *downloads, d download) (string, float32) {
 	pct := float32(min(max(d.progress, 0), 1))
 	switch d.state {
-	case api.DownloadStateDownloading:
+	case backend.DownloadDownloading:
 		if !q.running {
 			return m.HomeDownloadPaused(), pct
 		}
 		return strconv.Itoa(int(pct*100)) + "%", pct
-	case api.DownloadStateFinished:
+	case backend.DownloadFinished:
 		return m.HomeDownloadJustFinished(), 1
-	case api.DownloadStateError:
+	case backend.DownloadFailed:
 		return m.HomeDownloadFailed(), 0
 	}
 	return m.HomeDownloadQueued(), 0
@@ -116,7 +116,7 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 	m := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	state, pct := homeDownloadState(msgs, q, d)
 	sub := d.name
-	if d.state == api.DownloadStateDownloading && d.pages > 0 {
+	if d.state == backend.DownloadDownloading && d.pages > 0 {
 		sub += msgs.HomeDownloadProgress(int(float64(pct)*float64(d.pages)), d.pages)
 	}
 	slot := "dl:" + strconv.Itoa(d.chapter)
@@ -138,7 +138,7 @@ func (a *app) homeDownloadRow(c *ui.Context, q *downloads, d download) {
 			})
 			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
 			fill := t.Text
-			if d.state == api.DownloadStateDownloading && !q.running {
+			if d.state == backend.DownloadDownloading && !q.running {
 				fill = t.TextMuted
 			}
 			ui.Row(c).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {

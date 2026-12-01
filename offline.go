@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
@@ -153,7 +152,7 @@ func (a *app) pumpOffline() {
 		return
 	}
 	o.running, o.done, o.total = true, 0, 0
-	job, st, s, ctx, gen, limit, disk := o.jobs[0], o.store, a.gql(), a.sessionCtx, a.gen, a.cfg.offlineLimit(), a.coverCache()
+	job, st, s, ctx, gen, limit, disk := o.jobs[0], o.store, a.conn, a.sessionCtx, a.gen, a.cfg.offlineLimit(), a.coverCache()
 	step := func(done, total int) {
 		a.post(func() {
 			if gen == a.gen && a.off == o {
@@ -182,7 +181,7 @@ func (a *app) pumpOffline() {
 	})
 }
 
-func storeChapter(ctx context.Context, s *api.Session, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
+func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st *offline.Store, job offlineJob, limit int64, step func(done, total int)) error {
 	if job.snapshot != nil {
 		if err := st.PutManga(*job.snapshot, time.Now().Unix()); err != nil {
 			return err
@@ -282,7 +281,7 @@ type pageList struct {
 }
 
 func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, error) {
-	s, st := a.gql(), a.offStore()
+	s, st := a.conn, a.offStore()
 	return func(ctx context.Context, chapter int) (pageList, error) {
 		if st != nil {
 			if n := st.Pages(chapter); n > 0 {
@@ -299,7 +298,7 @@ func (a *app) pageLoader() func(ctx context.Context, chapter int) (pageList, err
 
 // pageFetcher 取页面原始图片；解码和处理在 processPage。
 func (a *app) pageFetcher() func(ctx context.Context, p page, chapter int) ([]byte, error) {
-	s, st := a.gql(), a.offStore()
+	s, st := a.conn, a.offStore()
 	return func(ctx context.Context, p page, chapter int) ([]byte, error) {
 		if !p.local {
 			return s.Fetch(ctx, p.path)

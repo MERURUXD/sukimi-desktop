@@ -28,7 +28,7 @@ func downloadHarness(t *testing.T) *harness {
 }
 
 func downloadRowLabel(d apitest.Download) string {
-	state := downloadStateLabel(zh, api.DownloadState(d.State))
+	state := downloadStateLabel(zh, backend.DownloadState(strings.ToLower(d.State)))
 	return zh.DownloadsItemAccessible(apitest.FakeManga(d.Manga).Title, "第 "+itoa(d.Chapter%1000)+" 话", state)
 }
 
@@ -101,7 +101,7 @@ func TestDownloadClearOnlyQueuedAndDeleteFinished(t *testing.T) {
 	q := apitest.FakeQueue(3)
 	q[5].State = "FINISHED"
 	h.fake.SetQueue(q)
-	h.until("已完成话", func() bool { return h.a.downloads.counts()[api.DownloadStateFinished] == 1 })
+	h.until("已完成话", func() bool { return h.a.downloads.counts()[backend.DownloadFinished] == 1 })
 	h.click(zh.DownloadsMore())
 	h.click(zh.DownloadsClearQueued(3))
 	waitDownload(h, zh.DownloadsCommandRemoveSuccess())
