@@ -81,7 +81,7 @@ func TestBackupValidationOmitsRawRefreshResponse(t *testing.T) {
 	if err := tokens.Save("synthetic-refresh"); err != nil {
 		t.Fatal(err)
 	}
-	ctrl := newBackupController(api.NewSession(server.URL, backend.AuthLogin, tokens, nil))
+	ctrl := &backupController{client: api.NewSession(server.URL, backend.AuthLogin, tokens, nil)}
 	_, err := ctrl.validate(t.Context(), strings.NewReader("synthetic backup"), "demo.tachibk")
 	var cause *graphql.HTTPError
 	if !errors.As(err, &cause) || cause.StatusCode != http.StatusBadGateway || !strings.Contains(cause.Error(), private) {
@@ -107,7 +107,7 @@ func TestBackupSavedNoticeFollowsLanguage(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, h.store, nil)
-	h.a.backupView = &backupView{ctrl: newBackupController(h.a.gql())}
+	h.a.backupView = &backupView{ctrl: &backupController{client: h.a.gql()}}
 	path := filepath.Join(t.TempDir(), "example.tachibk")
 	h.a.shell.saveCover = func(mygo.SaveDialogOptions) (string, error) { return path, nil }
 	h.tt = newTester(h.a.backupSettingsView)

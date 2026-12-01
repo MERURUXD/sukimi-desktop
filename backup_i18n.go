@@ -3,7 +3,7 @@ package main
 import (
 	"errors"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -11,34 +11,34 @@ var backupErrorMessages = [...]struct {
 	kind    error
 	message catalogError
 }{
-	{api.ErrBackupNoSession, locales.Messages.SettingsBackupErrorNoSession},
-	{api.ErrBackupSettingsAccess, locales.Messages.SettingsBackupErrorSettingsAccess},
-	{api.ErrBackupSettings, locales.Messages.SettingsBackupErrorSettings},
-	{api.ErrBackupPermission, locales.Messages.SettingsBackupErrorPermission},
-	{api.ErrBackupSettingsChanged, locales.Messages.SettingsBackupErrorSettingsChanged},
-	{api.ErrBackupLegacyUserSwitch, locales.Messages.SettingsBackupErrorLegacyUserSwitch},
-	{api.ErrBackupInvalidPatch, locales.Messages.SettingsBackupErrorInvalidPatch},
-	{api.ErrBackupNoChanges, locales.Messages.SettingsBackupErrorNoChanges},
-	{api.ErrBackupNotConfirmed, locales.Messages.SettingsBackupErrorNotConfirmed},
-	{api.ErrBackupRequestFailed, locales.Messages.SettingsBackupErrorRequestFailed},
-	{api.ErrBackupResponseTooLarge, locales.Messages.SettingsBackupErrorResponseTooLarge},
-	{api.ErrBackupURL, locales.Messages.SettingsBackupErrorURL},
-	{api.ErrBackupCrossOrigin, locales.Messages.SettingsBackupErrorCrossOrigin},
-	{api.ErrBackupDownloadFailed, locales.Messages.SettingsBackupErrorDownloadFailed},
-	{api.ErrBackupDownloadWrite, locales.Messages.SettingsBackupErrorDownloadWrite},
-	{api.ErrBackupTooLarge, locales.Messages.SettingsBackupErrorTooLarge},
-	{api.ErrBackupEmpty, locales.Messages.SettingsBackupErrorEmpty},
-	{api.ErrBackupChanged, locales.Messages.SettingsBackupErrorChanged},
-	{api.ErrBackupSessionChanged, locales.Messages.SettingsBackupErrorSessionChanged},
-	{api.ErrBackupValidation, locales.Messages.SettingsBackupErrorValidation},
-	{api.ErrBackupValidationResult, locales.Messages.SettingsBackupErrorValidationResult},
-	{api.ErrBackupConfirmation, locales.Messages.SettingsBackupErrorConfirmation},
-	{api.ErrBackupUploadFailed, locales.Messages.SettingsBackupErrorUploadFailed},
-	{api.ErrBackupUploadUnauth, locales.Messages.SettingsBackupErrorUploadUnauth},
-	{api.ErrBackupRestoreFailed, locales.Messages.SettingsBackupErrorRestoreFailed},
-	{api.ErrBackupRestoreResult, locales.Messages.SettingsBackupErrorRestoreResult},
-	{api.ErrBackupRestoreStatus, locales.Messages.SettingsBackupErrorRestoreStatus},
-	{api.ErrBackupRestoreState, locales.Messages.SettingsBackupErrorRestoreState},
+	{backend.ErrBackupNoSession, locales.Messages.SettingsBackupErrorNoSession},
+	{backend.ErrBackupSettingsAccess, locales.Messages.SettingsBackupErrorSettingsAccess},
+	{backend.ErrBackupSettings, locales.Messages.SettingsBackupErrorSettings},
+	{backend.ErrBackupPermission, locales.Messages.SettingsBackupErrorPermission},
+	{backend.ErrBackupSettingsChanged, locales.Messages.SettingsBackupErrorSettingsChanged},
+	{backend.ErrBackupLegacyUserSwitch, locales.Messages.SettingsBackupErrorLegacyUserSwitch},
+	{backend.ErrBackupInvalidPatch, locales.Messages.SettingsBackupErrorInvalidPatch},
+	{backend.ErrBackupNoChanges, locales.Messages.SettingsBackupErrorNoChanges},
+	{backend.ErrBackupNotConfirmed, locales.Messages.SettingsBackupErrorNotConfirmed},
+	{backend.ErrBackupRequestFailed, locales.Messages.SettingsBackupErrorRequestFailed},
+	{backend.ErrBackupResponseTooLarge, locales.Messages.SettingsBackupErrorResponseTooLarge},
+	{backend.ErrBackupURL, locales.Messages.SettingsBackupErrorURL},
+	{backend.ErrBackupCrossOrigin, locales.Messages.SettingsBackupErrorCrossOrigin},
+	{backend.ErrBackupDownloadFailed, locales.Messages.SettingsBackupErrorDownloadFailed},
+	{backend.ErrBackupDownloadWrite, locales.Messages.SettingsBackupErrorDownloadWrite},
+	{backend.ErrBackupTooLarge, locales.Messages.SettingsBackupErrorTooLarge},
+	{backend.ErrBackupEmpty, locales.Messages.SettingsBackupErrorEmpty},
+	{backend.ErrBackupChanged, locales.Messages.SettingsBackupErrorChanged},
+	{backend.ErrBackupSessionChanged, locales.Messages.SettingsBackupErrorSessionChanged},
+	{backend.ErrBackupValidation, locales.Messages.SettingsBackupErrorValidation},
+	{backend.ErrBackupValidationResult, locales.Messages.SettingsBackupErrorValidationResult},
+	{backend.ErrBackupConfirmation, locales.Messages.SettingsBackupErrorConfirmation},
+	{backend.ErrBackupUploadFailed, locales.Messages.SettingsBackupErrorUploadFailed},
+	{backend.ErrBackupUploadUnauth, locales.Messages.SettingsBackupErrorUploadUnauth},
+	{backend.ErrBackupRestoreFailed, locales.Messages.SettingsBackupErrorRestoreFailed},
+	{backend.ErrBackupRestoreResult, locales.Messages.SettingsBackupErrorRestoreResult},
+	{backend.ErrBackupRestoreStatus, locales.Messages.SettingsBackupErrorRestoreStatus},
+	{backend.ErrBackupRestoreState, locales.Messages.SettingsBackupErrorRestoreState},
 }
 
 func backupErrorDetail(m locales.Messages, err error) string {
