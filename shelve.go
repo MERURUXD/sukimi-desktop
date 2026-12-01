@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -117,7 +116,7 @@ func (a *app) setShelved(ids []int, on bool) {
 	if len(ids) == 0 || a.conn == nil || !a.startLibraryWrite() {
 		return
 	}
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		err := shelve(ctx, s, ids, on)
 		return func() {
@@ -147,18 +146,18 @@ func shelveDone(m locales.Messages, n int, on bool) string {
 }
 
 // 先拉取最新分类（避免与多设备并发重复建分类），缺失时再创建。
-func shelve(ctx context.Context, s *api.Session, ids []int, on bool) error {
-	cats, err := api.CategoriesFull(ctx, s)
-	if err == nil && (cats == nil || cats.Categories.Nodes == nil) {
+func shelve(ctx context.Context, s backend.Conn, ids []int, on bool) error {
+	cats, err := s.Categories(ctx)
+	if errors.Is(err, backend.ErrIncomplete) {
 		err = catalogError(locales.Messages.LibraryMissingCategories)
 	}
 	if err != nil {
 		return err
 	}
 	var shelf []int
-	for _, c := range cats.Categories.Nodes {
-		if isShelfCategory(c.Meta) {
-			shelf = append(shelf, c.Id)
+	for _, c := range cats {
+		if isShelf(c.Category) {
+			shelf = append(shelf, c.ID)
 		}
 	}
 	slices.Sort(shelf)
@@ -166,7 +165,7 @@ func shelve(ctx context.Context, s *api.Session, ids []int, on bool) error {
 		if len(shelf) == 0 {
 			return nil
 		}
-		_, err := api.SetLibraryCategories(ctx, s, ids, nil, shelf)
+		_, err := s.ChangeCategories(ctx, ids, nil, shelf)
 		return err
 	}
 	if len(shelf) == 0 {
@@ -176,25 +175,24 @@ func shelve(ctx context.Context, s *api.Session, ids []int, on bool) error {
 		}
 		shelf = []int{id}
 	}
-	_, err = api.SetLibraryCategories(ctx, s, ids, []int{shelf[0]}, nil)
+	_, err = s.ChangeCategories(ctx, ids, []int{shelf[0]}, nil)
 	return err
 }
 
 // 建分类后若打标失败需重试一次；仍失败则仅在该分类为空且未被他处打标时才安全回滚删除（对齐网页版）。
-func createShelf(ctx context.Context, s *api.Session) (int, error) {
-	r, err := api.CreateShelfCategory(ctx, s, "搁置")
+func createShelf(ctx context.Context, s backend.Categories) (int, error) {
+	id, err := s.CreateCategory(ctx, "搁置", true)
+	if errors.Is(err, backend.ErrIncomplete) {
+		return 0, catalogError(locales.Messages.LibraryCreateShelfFailed)
+	}
 	if err != nil {
 		return 0, err
 	}
-	if r == nil || r.CreateCategory == nil {
-		return 0, catalogError(locales.Messages.LibraryCreateShelfFailed)
-	}
-	id := r.CreateCategory.Category.Id
-	_, first := api.TagShelfCategory(ctx, s, id, shelfMetaKey)
+	first := s.SetCategoryMeta(ctx, id, shelfMetaKey, "1")
 	if first == nil {
 		return id, nil
 	}
-	_, retry := api.TagShelfCategory(ctx, s, id, shelfMetaKey)
+	retry := s.SetCategoryMeta(ctx, id, shelfMetaKey, "1")
 	if retry == nil {
 		return id, nil
 	}
@@ -209,23 +207,21 @@ func createShelf(ctx context.Context, s *api.Session) (int, error) {
 	return 0, tagErr
 }
 
-func rollbackShelf(ctx context.Context, s *api.Session, id int) catalogError {
-	cats, err := api.CategoriesFull(ctx, s)
-	if err != nil || cats == nil {
+func rollbackShelf(ctx context.Context, s backend.Categories, id int) catalogError {
+	cats, err := s.Categories(ctx)
+	if err != nil {
 		return locales.Messages.LibraryRollbackUnknown
 	}
-	i := slices.IndexFunc(cats.Categories.Nodes, func(c api.CategoriesFullCategoriesCategoryNodeListNodesCategoryType) bool {
-		return c.Id == id
-	})
+	i := slices.IndexFunc(cats, func(c backend.CategoryDetail) bool { return c.ID == id })
 	switch {
 	case i < 0:
 		return locales.Messages.LibraryRollbackUnknown
-	case cats.Categories.Nodes[i].Mangas.TotalCount != 0:
+	case cats[i].Count != 0:
 		return locales.Messages.LibraryRollbackKeptWithManga
-	case isShelfCategory(cats.Categories.Nodes[i].Meta):
+	case isShelf(cats[i].Category):
 		return locales.Messages.LibraryRollbackKeptTagged
 	}
-	if d, err := api.DeleteCategory(ctx, s, id); err != nil || d == nil || d.DeleteCategory == nil || d.DeleteCategory.Category == nil {
+	if s.DeleteCategory(ctx, id) != nil {
 		return locales.Messages.LibraryRollbackDeleteUnknown
 	}
 	return nil

@@ -59,7 +59,7 @@ func TestCategoryManagerRetainsFullDataAndProtectsHiddenCategories(t *testing.T)
 		t.Fatal("完整分类没有保留，或可见分类没有按标记过滤")
 	}
 	c := m.find(2)
-	if c.order != 40 || c.count != 1 || c.includeInUpdate != api.IncludeOrExcludeInclude || len(c.meta) != 1 || c.meta[0].value != "保留值" || m.find(0).count != 1 {
+	if c.order != 40 || c.count != 1 || c.includeInUpdate != backend.InclusionInclude || len(c.meta) != 1 || c.meta[0].value != "保留值" || m.find(0).count != 1 {
 		t.Fatalf("分类资料不完整 %+v", m.items)
 	}
 	for _, id := range []int{0, 91, 92, 999} {
@@ -136,7 +136,7 @@ func TestCategoryManagerMovesAcrossHiddenUsingRealOrderAndTogglesUpdate(t *testi
 		h.a.toggleCategoryUpdate(id)
 		categoryManagerDone(h)
 	}
-	if !slices.Equal(includes, []string{"EXCLUDE", "UNSET", "UNSET"}) || h.a.categoryManager.find(2).includeInUpdate != api.IncludeOrExcludeUnset {
+	if !slices.Equal(includes, []string{"EXCLUDE", "UNSET", "UNSET"}) || h.a.categoryManager.find(2).includeInUpdate != backend.InclusionUnset {
 		t.Fatalf("更新规则应只写排除或未设置，得到 %v", includes)
 	}
 }

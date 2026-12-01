@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -167,7 +167,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 			settingsSoftButton(c, "settings-category-rename-cancel", msgs.CommonCancel()).OnClick(cancel)
 			settingsSolidButton(c, "settings-category-rename-save", msgs.SettingsActionSave(), busy || strings.TrimSpace(d.rename) == "", save)
 		default:
-			inc := k.includeInUpdate != api.IncludeOrExcludeExclude
+			inc := k.includeInUpdate != backend.InclusionExclude
 			meta := msgs.SettingsCategoryCount(k.count)
 			name := k.name
 			switch {
