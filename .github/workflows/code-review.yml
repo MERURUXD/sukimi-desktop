@@ -19,9 +19,7 @@ on:
     types: [created]
 
 permissions:
-  # 只因 GitHub 要求仓库写权限才能把讨论标成已解决（见下面的 resolve_outdated），
-  # 这个 job 不推送任何内容
-  contents: write
+  contents: read
   pull-requests: write
 
 # 会触发审查的事件按拉取请求分组，新推送取消旧的审查；其他评论各自成组，不会打断正在跑的审查。
@@ -118,5 +116,3 @@ jobs:
           effort: high
           # 低级别的意见只写进摘要，不发行内评论
           route_severity_below: low
-          # 后续提交删掉了对应行的、本 action 自己发的讨论自动标成已解决；有人回复过的不动
-          resolve_outdated: 'true'
