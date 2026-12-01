@@ -1,14 +1,13 @@
 package main
 
 import (
-	"encoding/json"
-	"log"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -33,14 +32,15 @@ type update struct {
 
 type updates struct {
 	rows      []update // 服务端返回顺序，已剔除入库时初始抓取的章节
-	raw       int      // 服务端累计返回的原始条数（含被过滤项），作为下次分页 offset
+	raw       int      // 服务端累计返回的原始条数（含被过滤项），从头重取时取这么多
+	next      string   // 下一页的游标
 	total     int
 	more      bool
 	loading   bool
 	stale     bool
 	err       string
 	gen       int
-	lastCheck int64 // 毫秒，0 表示未知
+	lastCheck int64 // 秒，0 表示未知
 	opening   int
 	list      ui.ListState
 	lines     []feedLine
@@ -61,9 +61,8 @@ type updateDay struct {
 }
 
 func (a *app) subscribe() {
-	live := a.gql().Live()
-	gen, ctx := a.gen, a.sessionCtx
-	live.OnState = func(up bool) {
+	s, gen, ctx := a.conn, a.gen, a.sessionCtx
+	onLive := func(up bool) {
 		a.post(func() {
 			if gen != a.gen {
 				return
@@ -77,20 +76,16 @@ func (a *app) subscribe() {
 			}
 		})
 	}
-	go live.Subscribe(ctx, api.LibraryUpdateStatus_Operation, nil, func(data json.RawMessage) {
-		var r api.LibraryUpdateStatusResponse
-		if err := json.Unmarshal(data, &r); err != nil {
-			log.Printf("更新状态推送解不开：%v；载荷 %.200s", err, data)
-			return
-		}
-		j := r.LibraryUpdateStatusChanged.JobsInfo
+	go s.WatchUpdates(ctx, onLive, func(j backend.UpdateJob) {
 		a.post(func() {
 			if gen == a.gen {
-				a.jobChanged(updateJob{j.IsRunning, j.FinishedJobs, j.TotalJobs})
+				a.jobChanged(jobOf(j))
 			}
 		})
 	})
 }
+
+func jobOf(j backend.UpdateJob) updateJob { return updateJob{j.Running, j.Done, j.Total} }
 
 func (a *app) jobChanged(j updateJob) {
 	was := a.job != nil && a.job.running
@@ -105,7 +100,7 @@ func (a *app) jobChanged(j updateJob) {
 
 func (a *app) roundEnded() {
 	if u := a.updates; u != nil {
-		a.loadUpdates(u, 0, max(updatesPage, u.raw))
+		a.loadUpdates(u, false, max(updatesPage, u.raw))
 		a.loadLastCheck(u)
 	}
 	a.loadLibrary()
@@ -114,22 +109,21 @@ func (a *app) roundEnded() {
 
 // 即使推送已连接也定时轮询：断线重连期间可能漏掉结束推送，避免一直卡在「检查中」。
 func (a *app) pollUpdates() {
-	gen, s, ctx := a.gen, a.gql(), a.sessionCtx
+	gen, s, ctx := a.gen, a.conn, a.sessionCtx
 	time.AfterFunc(pollEvery, func() {
 		a.post(func() {
 			if gen != a.gen || a.job == nil || !a.job.running {
 				return
 			}
 			a.later(func() func() {
-				r, err := api.UpdateStatus(ctx, s)
+				j, err := s.UpdateStatus(ctx)
 				return func() {
 					if err != nil || a.job == nil || !a.job.running {
 						a.pollUpdates()
 						return
 					}
-					j := r.LibraryUpdateStatus.JobsInfo
-					a.jobChanged(updateJob{j.IsRunning, j.FinishedJobs, j.TotalJobs})
-					if j.IsRunning {
+					a.jobChanged(jobOf(j))
+					if j.Running {
 						a.pollUpdates()
 					}
 				}
@@ -141,7 +135,7 @@ func (a *app) pollUpdates() {
 func (a *app) openUpdates() *updates {
 	if a.updates != nil {
 		if a.updates.stale && !a.updates.loading {
-			a.loadUpdates(a.updates, 0, max(updatesPage, a.updates.raw))
+			a.loadUpdates(a.updates, false, max(updatesPage, a.updates.raw))
 		}
 		return a.updates
 	}
@@ -164,32 +158,36 @@ func (a *app) openUpdates() *updates {
 		return "foot"
 	}
 	a.updates = u
-	a.loadUpdates(u, 0, updatesPage)
+	a.loadUpdates(u, false, updatesPage)
 	a.showUpdatesSnap(u)
 	a.loadLastCheck(u)
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.UpdateStatus(ctx, s)
+		j, err := s.UpdateStatus(ctx)
 		return func() {
 			if err == nil && a.job == nil {
-				j := r.LibraryUpdateStatus.JobsInfo
-				a.jobChanged(updateJob{j.IsRunning, j.FinishedJobs, j.TotalJobs})
+				a.jobChanged(jobOf(j))
 			}
 		}
 	})
 	return u
 }
 
-func (a *app) loadUpdates(u *updates, offset, first int) {
-	if offset == 0 {
+// loadUpdates 从头取 limit 条（next 为假），或接着上次的游标取下一页。
+func (a *app) loadUpdates(u *updates, next bool, limit int) {
+	if !next {
 		u.gen++
 		u.stale = false
 	}
 	gen := u.gen
 	u.loading = true
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
+	cursor := ""
+	if next {
+		cursor = u.next
+	}
 	a.later(func() func() {
-		r, err := api.UpdatesFeed(ctx, s, first, offset)
+		page, err := s.Updates(ctx, backend.UpdatesQuery{Cursor: cursor, Limit: limit})
 		return func() {
 			if gen != u.gen {
 				return
@@ -202,30 +200,26 @@ func (a *app) loadUpdates(u *updates, offset, first int) {
 			u.err = ""
 			var rows []update
 			var newest int64
-			for _, n := range r.Chapters.Nodes {
-				fetched := seconds(n.FetchedAt, false)
+			for _, n := range page.Items {
+				fetched := n.Chapter.FetchedAt
 				newest = max(newest, fetched)
 				// 加入书库（或迁移）那一刻一并抓到的不算更新，和网页版一样
-				if fetched <= seconds(n.Manga.User.InLibraryAt, false) {
+				if fetched <= n.Manga.AddedAt {
 					continue
 				}
-				var sourceID string
-				if n.Manga.Source != nil {
-					sourceID = n.Manga.Source.Id
-				}
-				rows = append(rows, update{n.Id, n.Manga.Id, n.Name, n.Manga.Title, sourceName(n.Manga.Source), deref(n.Manga.ThumbnailUrl), sourceID,
-					fetched, n.User.IsRead, n.User.IsDownloaded})
+				rows = append(rows, update{n.Chapter.ID, n.Manga.ID, n.Chapter.Name, n.Manga.Title, n.Manga.SourceName, n.Manga.Cover, n.Manga.SourceID,
+					fetched, n.Chapter.Read, n.Chapter.Downloaded})
 			}
-			if offset == 0 {
+			if next {
+				u.rows = append(u.rows, rows...)
+			} else {
 				u.rows, u.raw = rows, 0
 				a.noticeFeed(rows, newest)
-			} else {
-				u.rows = append(u.rows, rows...)
 			}
-			u.raw += len(r.Chapters.Nodes)
-			u.total, u.more = r.Chapters.TotalCount, r.Chapters.PageInfo.HasNextPage
+			u.raw += len(page.Items)
+			u.total, u.next, u.more = page.Total, page.Next, page.Next != ""
 			u.rev++
-			if offset == 0 {
+			if !next {
 				a.saveUpdatesSnap(u)
 			}
 		}
@@ -240,35 +234,34 @@ func (a *app) updatesDownloadsChanged() {
 		return
 	}
 	if a.section == sectionUpdate {
-		a.loadUpdates(u, 0, max(updatesPage, u.raw))
+		a.loadUpdates(u, false, max(updatesPage, u.raw))
 	} else {
 		u.stale = true
 	}
 }
 
 func (a *app) loadLastCheck(u *updates) {
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.LastUpdate(ctx, s)
+		at, err := s.LastUpdate(ctx)
 		return func() {
 			if err == nil {
-				u.lastCheck, _ = strconv.ParseInt(r.LastUpdateTimestamp.Timestamp, 10, 64)
+				u.lastCheck = at
 			}
 		}
 	})
 }
 
 func (a *app) checkUpdates() {
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.UpdateLibrary(ctx, s)
+		j, err := s.UpdateLibrary(ctx)
 		return func() {
 			if err != nil {
 				a.fail(a.messages().UpdatesCheckFailed(errorDetail(a.messages(), err)))
 				return
 			}
-			j := r.UpdateLibrary.UpdateStatus.JobsInfo
-			a.jobChanged(updateJob{j.IsRunning, j.FinishedJobs, j.TotalJobs})
+			a.jobChanged(jobOf(j))
 		}
 	})
 }
@@ -487,7 +480,7 @@ func (a *app) updatesView(c *ui.Context) {
 	n := lead + len(u.lines) + 1
 	// 刚入库的长篇初始章节会被过滤，即使当前列表为空也必须继续翻页，直到拿到后续更新或无更多页
 	if _, last := u.list.Visible(); u.more && !u.loading && u.err == "" && last >= n-6 {
-		a.loadUpdates(u, u.raw, updatesPage)
+		a.loadUpdates(u, true, updatesPage)
 	}
 	box.Children(func() {
 		ui.List(c, &u.list, n, func(i int) {
@@ -537,7 +530,7 @@ func (a *app) updatesNote(c *ui.Context, u *updates) {
 
 func (a *app) loadFailed(c *ui.Context, u *updates) {
 	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
-		failBlock(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err), func() { a.loadUpdates(u, 0, max(updatesPage, u.raw)) })
+		failBlock(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err), func() { a.loadUpdates(u, false, max(updatesPage, u.raw)) })
 	})
 }
 
@@ -594,7 +587,7 @@ func (a *app) updatesStatus(c *ui.Context, u *updates) {
 			return
 		}
 		if u.lastCheck > 0 {
-			ui.Text(c, locales.In(c.Locale()).UpdatesLastCheck(ago(locales.In(c.Locale()), time.UnixMilli(u.lastCheck), c.Now()))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, locales.In(c.Locale()).UpdatesLastCheck(ago(locales.In(c.Locale()), time.Unix(u.lastCheck, 0), c.Now()))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			ui.Text(c, "·").FontSize(fontSmall).TextColor(t.TextMuted)
 			c.After(time.Minute) // 定时刷新「几分钟前」相对时间
 		}
@@ -836,15 +829,4 @@ func unreadDot(c *ui.Context, on bool, size float32) {
 	if on {
 		dot.Background(c.Theme().Text)
 	}
-}
-
-// 图源被卸载时服务端可能返回 nil。
-func sourceName[T any, P interface {
-	*T
-	GetDisplayName() string
-}](s P) string {
-	if s == nil {
-		return ""
-	}
-	return s.GetDisplayName()
 }

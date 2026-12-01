@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -100,32 +100,29 @@ func (a *app) loadStats(p *homePage) {
 	st.seq++
 	st.gen, st.loading = p.gen, true
 	seq, since := st.seq, home.StatsSince(a.now)
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		var reads []statRead
 		var err error
-		for offset := 0; ; {
-			var r *api.ReadStatsResponse
-			r, err = api.ReadStats(ctx, s, statsPage, offset, strconv.FormatInt(since-1, 10))
+		for cursor := ""; ; {
+			var page backend.Page[backend.Read]
+			page, err = s.History(ctx, backend.ReadsQuery{Cursor: cursor, Limit: statsPage, Since: since})
 			if err != nil {
 				break
 			}
-			nodes := r.Chapters.Nodes
-			for _, n := range nodes {
-				x := statRead{StatRead: home.StatRead{Manga: n.MangaId, At: seconds(n.User.LastReadAt, false), Read: n.User.IsRead}}
-				for _, m := range n.Meta {
-					x.hides = appendHide(x.hides, m.Key, m.Value)
-				}
+			for _, n := range page.Items {
+				x := statRead{StatRead: home.StatRead{Manga: n.Manga.ID, At: n.Chapter.LastReadAt, Read: n.Chapter.Read}}
+				x.hides = appendHides(x.hides, n.Chapter.Meta)
 				reads = append(reads, x)
 			}
-			if !r.Chapters.PageInfo.HasNextPage {
+			if page.Next == "" {
 				break
 			}
-			if len(nodes) == 0 {
+			if len(page.Items) == 0 {
 				err = errStatsIncomplete
 				break
 			}
-			offset += len(nodes)
+			cursor = page.Next
 		}
 		return func() {
 			if seq != st.seq {
@@ -161,15 +158,15 @@ func (a *app) loadStatWorks(p *homePage, seq int) {
 	if len(ids) == 0 {
 		return
 	}
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.MangasByIds(ctx, s, ids)
+		found, err := s.MangaSummaries(ctx, ids)
 		return func() {
-			if err != nil || r == nil || seq != st.seq {
+			if err != nil || seq != st.seq {
 				return
 			}
-			for _, n := range r.Mangas.Nodes {
-				a.laterRef(libraryManga(api.MangaOf(n.LibraryMangaFields)))
+			for _, n := range found {
+				a.laterRef(libraryManga(n))
 			}
 			a.startCoverWorkers()
 		}

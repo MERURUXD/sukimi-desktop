@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
@@ -12,14 +12,14 @@ const (
 	homeRecentSnapName = "home/recent"
 	homeWeekSnapName   = "home/week"
 	homeStatsSnapName  = "home/stats"
-	homeSnapFormat     = "1"
+	homeSnapFormat     = "2"
 )
 
-func homeSnapVersion(op string) string { return queryVersion(op) + "." + homeSnapFormat }
+func homeSnapVersion(kind backend.Kind) string { return snapVersion(kind, homeSnapFormat) }
 
 type homeRecentSnap struct {
-	User   *int                     `json:"user"` // nil：没查到账号，不按隐藏记录筛
-	Recent *api.RecentReadsResponse `json:"recent"`
+	User   *int           `json:"user"` // nil：没查到账号，不按隐藏记录筛
+	Recent []backend.Read `json:"recent"`
 }
 
 type homeWeekSnap struct {
@@ -49,13 +49,13 @@ type hideSnap struct {
 	At  int64  `json:"at"`
 }
 
-func (a *app) saveHomeRecent(user *int, r *api.RecentReadsResponse) {
+func (a *app) saveHomeRecent(user *int, r []backend.Read) {
 	s := homeRecentSnap{Recent: r}
 	if user != nil {
 		id := *user
 		s.User = &id
 	}
-	a.saveSnap(homeRecentSnapName, homeSnapVersion(api.RecentReads_Operation), s)
+	a.saveSnap(homeRecentSnapName, homeSnapVersion(a.kind()), s)
 }
 
 // works 是这次取到的作品资料，不是 homeWeek.works：后者界面线程还会往里加。
@@ -67,7 +67,7 @@ func (a *app) saveHomeWeek(start, asOf int64, ups []home.Update, works map[int]w
 	for id, x := range works {
 		s.Works[id] = weekWorkSnap{x.title, x.cover, x.source}
 	}
-	a.saveSnap(homeWeekSnapName, homeSnapVersion(api.WeekUpdates_Operation), s)
+	a.saveSnap(homeWeekSnapName, homeSnapVersion(a.kind()), s)
 }
 
 func (a *app) saveHomeStats(reads []statRead) {
@@ -78,7 +78,7 @@ func (a *app) saveHomeStats(reads []statRead) {
 			s.Reads[i].Hides = append(s.Reads[i].Hides, hideSnap{h.key, h.at})
 		}
 	}
-	a.saveSnap(homeStatsSnapName, homeSnapVersion(api.ReadStats_Operation), s)
+	a.saveSnap(homeStatsSnapName, homeSnapVersion(a.kind()), s)
 }
 
 // showHomeSnap 在首页刚建出来、查询已经发出后调用。
@@ -86,15 +86,14 @@ func (a *app) showHomeSnap(p *homePage) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server := a.snaps, a.server
+	snaps, server, version := a.snaps, a.server, homeSnapVersion(a.kind())
 	a.later(func() func() {
 		var recent homeRecentSnap
 		var week homeWeekSnap
 		var stats homeStatsSnap
-		hasRecent := snaps.Load(homeRecentSnapName, server, homeSnapVersion(api.RecentReads_Operation), &recent) &&
-			recent.Recent != nil && recent.Recent.Chapters.Nodes != nil
-		hasWeek := snaps.Load(homeWeekSnapName, server, homeSnapVersion(api.WeekUpdates_Operation), &week) && week.Ups != nil
-		hasStats := snaps.Load(homeStatsSnapName, server, homeSnapVersion(api.ReadStats_Operation), &stats) && stats.Reads != nil
+		hasRecent := snaps.Load(homeRecentSnapName, server, version, &recent) && recent.Recent != nil
+		hasWeek := snaps.Load(homeWeekSnapName, server, version, &week) && week.Ups != nil
+		hasStats := snaps.Load(homeStatsSnapName, server, version, &stats) && stats.Reads != nil
 		return func() {
 			if a.homePage != p {
 				return

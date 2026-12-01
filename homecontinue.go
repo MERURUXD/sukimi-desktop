@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -565,7 +566,7 @@ func (a *app) contButtons(c *ui.Context, p *homePage, r homeRead, m *manga, tigh
 		Children(func() { ui.Text(c, msgs.HomeDetails()).FontSize(fontBody).SingleLine() }).
 		OnClick(func() { a.openDetailFrom(m, sectionHome) })
 	if p.readsCut {
-		note := msgs.HomeContinueWindow(strconv.Itoa(recentReadsLimit))
+		note := msgs.HomeContinueWindow(strconv.Itoa(backend.RecentReadsLimit))
 		ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0).Tooltip(note)
 	}
 }

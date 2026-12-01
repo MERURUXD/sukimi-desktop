@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -374,9 +373,7 @@ func libraryManga(n backend.Manga) *manga {
 	m.categories, m.shelved = splitShelf(n.Categories)
 	if c := n.LastRead; c != nil {
 		m.read, m.readName = c.ReadAt, c.Name
-		for _, k := range slices.Sorted(maps.Keys(c.Meta)) {
-			m.readHides = appendHide(m.readHides, k, c.Meta[k])
-		}
+		m.readHides = appendHides(m.readHides, c.Meta)
 	}
 	return m
 }

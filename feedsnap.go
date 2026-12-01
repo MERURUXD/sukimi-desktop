@@ -1,6 +1,6 @@
 package main
 
-import "github.com/MERURUXD/sukimi-desktop/internal/api"
+import "github.com/MERURUXD/sukimi-desktop/internal/backend"
 
 // 更新页、历史页快照：最近一次从头取到的列表各存一份。页面第一次建出来时先按它显示，
 // 同时发出的查询取回后整份替换；取失败就留着快照，配上原有的出错提示和重试。
@@ -11,10 +11,7 @@ const (
 	feedSnapFormat  = "1"
 )
 
-func updatesSnapVersion() string {
-	return queryVersion(api.UpdatesFeed_Operation) + "." + feedSnapFormat
-}
-func historySnapVersion() string { return queryVersion(api.History_Operation) + "." + feedSnapFormat }
+func feedSnapVersion(kind backend.Kind) string { return snapVersion(kind, feedSnapFormat) }
 
 type updatesSnap struct {
 	Rows  []updateSnap `json:"rows"`
@@ -62,7 +59,7 @@ func (a *app) saveUpdatesSnap(u *updates) {
 	for i, r := range u.rows {
 		s.Rows[i] = updateSnap{r.id, r.manga, r.name, r.title, r.source, r.cover, r.sourceID, r.fetched, r.read, r.downloaded}
 	}
-	a.saveSnap(updatesSnapName, updatesSnapVersion(), s)
+	a.saveSnap(updatesSnapName, feedSnapVersion(a.kind()), s)
 }
 
 func (a *app) saveHistorySnap(h *history) {
@@ -74,7 +71,7 @@ func (a *app) saveHistorySnap(h *history) {
 	for i, r := range h.rows {
 		s.Rows[i] = readSnap{r.id, r.manga, r.title, r.cover, r.source, r.name, r.pages, r.lastPage, r.done, r.at, r.hidden}
 	}
-	a.saveSnap(historySnapName, historySnapVersion(), s)
+	a.saveSnap(historySnapName, feedSnapVersion(a.kind()), s)
 }
 
 // showUpdatesSnap 在更新列表刚建出来、查询已经发出后调用；最新的先到（rev 已经动过）就不用快照。
@@ -82,10 +79,10 @@ func (a *app) showUpdatesSnap(u *updates) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server := a.snaps, a.server
+	snaps, server, kind := a.snaps, a.server, a.kind()
 	a.later(func() func() {
 		var s updatesSnap
-		if !snaps.Load(updatesSnapName, server, updatesSnapVersion(), &s) || s.Rows == nil {
+		if !snaps.Load(updatesSnapName, server, feedSnapVersion(kind), &s) || s.Rows == nil {
 			return nil
 		}
 		return func() {
@@ -113,10 +110,10 @@ func (a *app) showHistorySnap(h *history) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server := a.snaps, a.server
+	snaps, server, kind := a.snaps, a.server, a.kind()
 	a.later(func() func() {
 		var s historySnap
-		if !snaps.Load(historySnapName, server, historySnapVersion(), &s) || s.Rows == nil {
+		if !snaps.Load(historySnapName, server, feedSnapVersion(kind), &s) || s.Rows == nil {
 			return nil
 		}
 		return func() {

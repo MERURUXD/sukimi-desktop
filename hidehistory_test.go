@@ -27,7 +27,7 @@ func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
 	if h.fake.Requests("HideHistory") != 1 {
 		t.Fatal("没有保存历史隐藏标记")
 	}
-	h.a.loadHistory(h.a.history, 0)
+	h.a.loadHistory(h.a.history, false)
 	h.until("重取后仍隐藏", func() bool { return !h.a.history.loading })
 	if h.tt.HasText("虚构作品 1") {
 		t.Fatal("重取历史后被移除的作品又出现")
@@ -35,7 +35,7 @@ func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
 	c := h.fake.ChapterState(apitest.ChapterID(1, 2))
 	c.LastReadAt = h.tt.Now().Add(time.Minute).Unix()
 	h.fake.SetChapter(c.ID, c)
-	h.a.loadHistory(h.a.history, 0)
+	h.a.loadHistory(h.a.history, false)
 	h.until("重新阅读后出现", func() bool { return !h.a.history.loading && h.tt.HasText("虚构作品 1") })
 }
 
@@ -67,7 +67,7 @@ func TestBookmarkWriteKeepsHistoryTime(t *testing.T) {
 	if _, err := api.SetBookmarks(h.a.sessionCtx, h.a.gql(), []int{id}, true); err != nil {
 		t.Fatal(err)
 	}
-	h.a.loadHistory(h.a.history, 0)
+	h.a.loadHistory(h.a.history, false)
 	h.until("历史重新加载", func() bool { return !h.a.history.loading })
 	for _, row := range h.a.history.rows {
 		if row.id == id && row.at != at {

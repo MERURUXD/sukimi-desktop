@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -212,35 +212,34 @@ func (a *app) loadWeek(p *homePage) {
 	w.seq++
 	gen, seq, start, asOf := p.gen, w.seq, home.Since(a.now, w.monthSeen), home.WeekStart(a.now)
 	w.loading, w.want, w.asOf = true, start, asOf
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		var ups []home.Update
 		var err error
 		works := map[int]weekWork{}
-		for offset := 0; ; {
-			var r *api.WeekUpdatesResponse
-			r, err = api.WeekUpdates(ctx, s, weekPage, offset, strconv.FormatInt(start-1, 10))
+		for cursor := ""; ; {
+			var page backend.Page[backend.Update]
+			page, err = s.Updates(ctx, backend.UpdatesQuery{Cursor: cursor, Limit: weekPage, Since: start})
 			if err != nil {
 				break
 			}
-			nodes := r.Chapters.Nodes
-			for _, n := range nodes {
+			for _, n := range page.Items {
 				// 加入书库（或迁移）那一刻一并抓到的不算新章节，同更新页
-				fetched := seconds(n.FetchedAt, false)
-				if fetched <= seconds(n.Manga.User.InLibraryAt, false) {
+				fetched := n.Chapter.FetchedAt
+				if fetched <= n.Manga.AddedAt {
 					continue
 				}
-				ups = append(ups, home.Update{Manga: n.Manga.Id, Chapter: n.Name, At: fetched, Read: n.User.IsRead})
-				works[n.Manga.Id] = weekWork{title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl)}
+				ups = append(ups, home.Update{Manga: n.Manga.ID, Chapter: n.Chapter.Name, At: fetched, Read: n.Chapter.Read})
+				works[n.Manga.ID] = weekWork{title: n.Manga.Title, cover: n.Manga.Cover}
 			}
-			if !r.Chapters.PageInfo.HasNextPage {
+			if page.Next == "" {
 				break
 			}
-			if len(nodes) == 0 {
+			if len(page.Items) == 0 {
 				err = errWeekIncomplete
 				break
 			}
-			offset += len(nodes)
+			cursor = page.Next
 		}
 		return func() {
 			if gen != p.gen || seq != w.seq {
@@ -263,7 +262,7 @@ func (a *app) loadWeek(p *homePage) {
 
 var errWeekIncomplete = errors.New("this week's updates are incomplete")
 
-func (p *homePage) fillWeekReads(nodes []recentNode, full bool, reads []home.Read) {
+func (p *homePage) fillWeekReads(nodes []backend.Read, full bool, reads []home.Read) {
 	w := &p.week
 	w.reads = w.reads[:0]
 	w.readsFull, w.oldestRead = full, 0
@@ -275,18 +274,11 @@ func (p *homePage) fillWeekReads(nodes []recentNode, full bool, reads []home.Rea
 		if !x.Visible || x.Chapter.LastReadAt <= 0 {
 			continue
 		}
-		w.reads = append(w.reads, home.WeekRead{Manga: x.Manga, Chapter: n.Name, At: x.Chapter.LastReadAt, Pct: home.Progress(x.Chapter)})
-		var source string
-		if n.Manga.Source != nil {
-			source = n.Manga.Source.Id
-		}
-		w.work(n.Manga.Id, n.Manga.Title, deref(n.Manga.ThumbnailUrl), source)
+		w.reads = append(w.reads, home.WeekRead{Manga: x.Manga, Chapter: n.Chapter.Name, At: x.Chapter.LastReadAt, Pct: home.Progress(x.Chapter)})
+		w.work(n.Manga.ID, n.Manga.Title, n.Manga.Cover, n.Manga.SourceID)
 	}
 	w.rev++
 }
-
-// 须与 home-operations.graphql 中 RecentReads 的 first 一致。
-const recentReadsLimit = 150
 
 func (a *app) weekLanes(p *homePage) []home.Lane {
 	w := &p.week

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -29,6 +31,7 @@ type read struct {
 type history struct {
 	rows    []read // 按服务端返回倒序（含已隐藏项）
 	more    bool
+	next    string // 下一页的游标
 	loading bool
 	err     string
 	gen     int
@@ -68,7 +71,7 @@ type historyEntry struct {
 func (a *app) openHistory() *history {
 	if a.history != nil {
 		if a.history.stale && !a.history.loading {
-			a.loadHistory(a.history, 0)
+			a.loadHistory(a.history, false)
 		}
 		return a.history
 	}
@@ -88,28 +91,32 @@ func (a *app) openHistory() *history {
 		return "foot"
 	}
 	a.history = h
-	a.loadHistory(h, 0)
+	a.loadHistory(h, false)
 	a.showHistorySnap(h)
 	return h
 }
 
-func (a *app) loadHistory(h *history, offset int) {
-	if offset == 0 {
+// loadHistory 从头取（next 为假）或接着上次的游标取下一页。
+func (a *app) loadHistory(h *history, next bool) {
+	if !next {
 		h.gen++
 		h.stale = false
 	}
 	gen := h.gen
 	h.loading = true
-	s, ctx := a.gql(), a.sessionCtx
-	known := h.user
+	s, ctx, known := a.conn, a.sessionCtx, h.user
+	cursor := ""
+	if next {
+		cursor = h.next
+	}
 	a.later(func() func() {
 		user := known
 		if user == nil {
-			if r, err := api.CurrentUser(ctx, s); err == nil {
-				user = &r.User.Id
+			if id, err := s.CurrentUser(ctx); err == nil {
+				user = &id
 			}
 		}
-		r, err := api.History(ctx, s, historyPage, offset)
+		page, err := s.History(ctx, backend.ReadsQuery{Cursor: cursor, Limit: historyPage})
 		return func() {
 			if gen != h.gen {
 				return
@@ -120,28 +127,28 @@ func (a *app) loadHistory(h *history, offset int) {
 				return
 			}
 			h.err = ""
-			rows := make([]read, 0, len(r.Chapters.Nodes))
-			for _, n := range r.Chapters.Nodes {
+			rows := make([]read, 0, len(page.Items))
+			for _, n := range page.Items {
 				x := read{
-					id: n.Id, manga: n.Manga.Id, title: n.Manga.Title, cover: deref(n.Manga.ThumbnailUrl), source: n.Manga.SourceId, name: n.Name,
-					pages: max(n.PageCount, 0), lastPage: n.User.LastPageRead, done: n.User.IsRead,
-					at: seconds(n.User.LastReadAt, false),
+					id: n.Chapter.ID, manga: n.Manga.ID, title: n.Manga.Title, cover: n.Manga.Cover, source: n.Manga.SourceID, name: n.Chapter.Name,
+					pages: n.Chapter.Pages, lastPage: n.Chapter.LastPage, done: n.Chapter.Read, at: n.Chapter.LastReadAt,
 				}
-				for _, m := range n.Meta {
-					if hiddenBy(m.Key, user) && x.at <= seconds(m.Value, false) {
+				for k, v := range n.Chapter.Meta {
+					if hiddenBy(k, user) && x.at <= seconds(v, false) {
 						x.hidden = true
 					}
 				}
 				rows = append(rows, x)
 			}
-			if offset == 0 {
-				h.rows = rows
-			} else {
+			if next {
 				h.rows = append(h.rows, rows...)
+			} else {
+				h.rows = rows
 			}
-			h.more = r.Chapters.PageInfo.HasNextPage
+			h.next = page.Next
+			h.more = page.Next != ""
 			h.rev++
-			if offset == 0 {
+			if !next {
 				a.saveHistorySnap(h)
 			}
 		}
@@ -160,6 +167,14 @@ func hiddenBy(key string, user *int) bool {
 type hideMark struct {
 	key string
 	at  int64
+}
+
+// appendHides 按键名顺序收下章节元数据里的移除标记，结果与 map 的遍历顺序无关。
+func appendHides(marks []hideMark, meta map[string]string) []hideMark {
+	for _, k := range slices.Sorted(maps.Keys(meta)) {
+		marks = appendHide(marks, k, meta[k])
+	}
+	return marks
 }
 
 func appendHide(marks []hideMark, key, value string) []hideMark {
@@ -248,7 +263,7 @@ func (a *app) historyView(c *ui.Context) {
 	h.lines = feedLayout(sizes, cols)
 	n := 1 + len(h.lines) + 1
 	if _, last := h.list.Visible(); h.more && !h.loading && h.err == "" && last >= n-6 {
-		a.loadHistory(h, len(h.rows))
+		a.loadHistory(h, true)
 	}
 	box.Children(func() {
 		ui.List(c, &h.list, n, func(i int) {
@@ -286,7 +301,7 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 	foot.Children(func() {
 		switch {
 		case h.err != "":
-			failBlock(c, locales.In(c.Locale()).HistoryLoadFailed(h.err), func() { a.loadHistory(h, 0) })
+			failBlock(c, locales.In(c.Locale()).HistoryLoadFailed(h.err), func() { a.loadHistory(h, false) })
 		case h.loading:
 			ui.Spinner(c)
 		case b.shown == 0:

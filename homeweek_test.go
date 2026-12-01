@@ -354,7 +354,7 @@ func TestHomeWeekPartialNote(t *testing.T) {
 			return body
 		}
 		nodes := r.Data.Chapters.Nodes
-		for len(nodes) < recentReadsLimit {
+		for len(nodes) < backend.RecentReadsLimit {
 			nodes = append(nodes, nodes[len(nodes)%len(r.Data.Chapters.Nodes)])
 		}
 		out, _ := json.Marshal(map[string]any{"data": map[string]any{"chapters": map[string]any{"nodes": nodes}}})
