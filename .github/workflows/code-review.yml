@@ -102,3 +102,5 @@ jobs:
           # 后续推送只审新增提交，已有评论覆盖的行不再重复评论
           checkpoint_range: 'true'
           incremental: 'true'
+          # 同一提交重跑会被当成无事可做，所以评论触发时强制完整审查整个拉取请求
+          full_review: ${{ github.event_name == 'issue_comment' }}
