@@ -124,7 +124,7 @@ func TestBookmarksPageUsesAccountMetadataWithoutChangingChapter(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	id := apitest.ChapterID(2, 1)
 	before := h.fake.ChapterState(id)
-	before.PageBookmarks = map[string]string{pageBookmarkKey(apitest.UserID): "2, 0, 2, -1, 1x", pageBookmarkKey(99): "1"}
+	before.PageBookmarks = map[string]string{apitest.PageBookmarkKey(apitest.UserID): "2, 0, 2, -1, 1x", apitest.PageBookmarkKey(99): "1"}
 	h.fake.SetChapter(id, before)
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
@@ -132,13 +132,13 @@ func TestBookmarksPageUsesAccountMetadataWithoutChangingChapter(t *testing.T) {
 	h.click(zh.DetailRemovePageBookmark())
 	h.until("取消本页书签", func() bool { return h.tt.HasText(zh.DetailAddPageBookmark()) })
 	after := h.fake.ChapterState(id)
-	if after.PageBookmarks[pageBookmarkKey(apitest.UserID)] != "2" || after.PageBookmarks[pageBookmarkKey(99)] != "1" || after.Bookmarked != before.Bookmarked {
+	if after.PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] != "2" || after.PageBookmarks[apitest.PageBookmarkKey(99)] != "1" || after.Bookmarked != before.Bookmarked {
 		t.Fatalf("页面书签没有按账号和页码写入：%+v", after)
 	}
 	assertBookmarkProgressUnchanged(t, before, after)
 	h.click(zh.DetailAddPageBookmark())
 	h.until("加回当前页", func() bool { return h.tt.HasText(zh.DetailRemovePageBookmark()) })
-	if got := h.fake.ChapterState(id).PageBookmarks[pageBookmarkKey(apitest.UserID)]; got != "0,2" {
+	if got := h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)]; got != "0,2" {
 		t.Fatalf("页面书签没有去重升序：%q", got)
 	}
 	if h.fake.Requests("SetBookmarks") != 0 {
@@ -147,7 +147,7 @@ func TestBookmarksPageUsesAccountMetadataWithoutChangingChapter(t *testing.T) {
 	h.click(zh.ReaderBack())
 	h.until("返回详情", func() bool { return h.a.reader == nil })
 	h.a.openDetail(h.a.detail.m)
-	h.until("重新读取元数据", func() bool { return !h.a.detail.loading && h.a.detail.user != nil })
+	h.until("重新读取元数据", func() bool { return !h.a.detail.loading && h.a.detail.fresh })
 	h.a.openChapter(h.a.detail, 0, "")
 	h.until("重新打开仍有本页书签", func() bool { return h.a.reader != nil && h.tt.HasText(zh.DetailRemovePageBookmark()) })
 }
@@ -159,7 +159,7 @@ func TestBookmarksEnglishPageLabelsAndErrors(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.tt.SetLocale("en")
-	h.until("英文账号", func() bool { return h.a.reader != nil && h.a.reader.d.user != nil })
+	h.until("英文账号", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
 	h.until("英文本页书签按钮", func() bool { return h.tt.HasText("Bookmark this page") })
 
 	h.fake.SetFailWrites(true)
@@ -174,13 +174,13 @@ func TestBookmarksEnglishPageLabelsAndErrors(t *testing.T) {
 
 func TestBookmarksPageFailureCanRetry(t *testing.T) {
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
-	h.until("当前账号", func() bool { return h.a.reader.d.user != nil })
+	h.until("详情已是最新", func() bool { return h.a.reader.d.fresh })
 	h.fake.SetFailWrites(true)
 	h.click(zh.DetailAddPageBookmark())
 	h.until("本页书签失败提示", func() bool {
 		return h.tt.HasText("本页书签保存失败") && h.tt.HasText(zh.DetailAddPageBookmark())
 	})
-	if h.fake.ChapterState(apitest.ChapterID(2, 1)).PageBookmarks[pageBookmarkKey(apitest.UserID)] != "" {
+	if h.fake.ChapterState(apitest.ChapterID(2, 1)).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] != "" {
 		t.Fatal("失败后本页书签却被保存")
 	}
 	h.fake.SetFailWrites(false)
@@ -196,11 +196,12 @@ func TestBookmarksPageUnknownAccountNeverWrites(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("账号失败可重试", func() bool { return h.a.reader != nil && h.tt.HasText(zh.DetailBookmarkRetryAccount()) })
-	h.click(zh.DetailBookmarkRetryAccount())
-	h.until("账号重试仍失败可见", func() bool {
-		return h.tt.HasText(zh.DetailBookmarkAccountLoadFailed()) && h.tt.HasText(zh.DetailBookmarkRetryAccount())
-	})
+	h.until("阅读器", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
+	h.click(zh.DetailAddPageBookmark())
+	h.until("账号查不到的提示", func() bool { return h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) })
+	before := h.fake.Requests("CurrentUser")
+	h.click(zh.DetailAddPageBookmark())
+	h.until("再点会重查账号", func() bool { return h.fake.Requests("CurrentUser") > before })
 	if h.fake.Requests("SetPageBookmarks") != 0 {
 		t.Fatal("未知账号仍写了页面书签")
 	}
@@ -235,7 +236,7 @@ func TestBookmarksPendingFollowsChapterAcrossPagesAndDetails(t *testing.T) {
 	entered, release := bookmarkRequestGate(t, h, "SetPageBookmarks")
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
-	h.until("账号已读取", func() bool { return h.a.reader != nil && h.a.reader.d.user != nil })
+	h.until("账号已读取", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
 	r := h.a.reader
 	h.click(zh.DetailAddPageBookmark())
 	select {
@@ -251,10 +252,10 @@ func TestBookmarksPendingFollowsChapterAcrossPagesAndDetails(t *testing.T) {
 	h.until("切换到另一话", func() bool { return r.pages[r.index].ch == 1 })
 	release()
 	h.until("原话本页书签完成", func() bool {
-		return h.fake.ChapterState(apitest.ChapterID(2, 1)).PageBookmarks[pageBookmarkKey(apitest.UserID)] == "0"
+		return h.fake.ChapterState(apitest.ChapterID(2, 1)).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] == "0"
 	})
-	h.until("结果回填", func() bool { return r.d.chapters[0].meta[pageBookmarkKey(apitest.UserID)] == "0" })
-	if h.fake.Requests("SetPageBookmarks") != 1 || !h.tt.HasText(zh.DetailAddPageBookmark()) || r.d.chapters[1].meta[pageBookmarkKey(apitest.UserID)] != "" {
+	h.until("结果回填", func() bool { return slices.Equal(r.d.chapters[0].pageMarks, []int{0}) })
+	if h.fake.Requests("SetPageBookmarks") != 1 || !h.tt.HasText(zh.DetailAddPageBookmark()) || len(r.d.chapters[1].pageMarks) != 0 {
 		t.Fatal("重复写入或晚到结果标在了新话新页")
 	}
 }
@@ -303,7 +304,7 @@ func TestBookmarksFailureVisibleAfterDetailReopen(t *testing.T) {
 	}
 	h.a.closeDetail()
 	h.a.openDetail(d.m)
-	h.until("重开详情", func() bool { return !h.a.detail.loading && h.a.detail.user != nil })
+	h.until("重开详情", func() bool { return !h.a.detail.loading && h.a.detail.fresh })
 	release()
 	h.until("新详情显示旧请求失败", func() bool { return h.tt.HasText("章节书签保存失败") })
 	h.fake.SetFailWrites(false)
@@ -346,20 +347,13 @@ func TestBookmarksLateDetailResponseKeepsSavedMetadata(t *testing.T) {
 	}
 	h.a.setBookmarks(d, []int{1}, true)
 	h.until("书签保存", func() bool { return h.tt.HasText(zh.DetailChapterFilterBookmarked(1)) })
-	h.until("账号已读取", func() bool { return d.user != nil })
 	h.a.togglePageBookmark(d, 1, 0)
-	h.until("页面书签已保存", func() bool { return d.chapters[1].meta[pageBookmarkKey(apitest.UserID)] == "0" })
+	h.until("页面书签已保存", func() bool { return slices.Equal(d.chapters[1].pageMarks, []int{0}) })
 	d.fill(old)
 	h.a.restoreBookmarks(d, snapshot)
 	h.tt.Frame()
-	if !h.tt.HasText(zh.DetailChapterFilterBookmarked(1)) || d.chapters[1].meta[pageBookmarkKey(apitest.UserID)] != "0" {
+	if !h.tt.HasText(zh.DetailChapterFilterBookmarked(1)) || !slices.Equal(d.chapters[1].pageMarks, []int{0}) {
 		t.Fatal("旧详情覆盖了保存后的章节书签或页面书签")
-	}
-}
-
-func TestBookmarksParsePages(t *testing.T) {
-	if got := parsePageBookmarks(" 10, 2,2,0,, -1,+4, 1.5,x,999999999999999999999999"); !slices.Equal(got, []int{0, 2, 10}) {
-		t.Fatalf("解析页面书签错误：%v", got)
 	}
 }
 
@@ -399,7 +393,7 @@ func TestBookmarksVisual(t *testing.T) {
 	}
 	save("detail-bookmarks.png")
 	h.a.openChapter(h.a.detail, 0, "")
-	h.until("阅读器", func() bool { return h.a.reader != nil && h.a.reader.d.user != nil })
+	h.until("阅读器", func() bool { return h.a.reader != nil && h.a.reader.d.fresh })
 	h.click(zh.DetailAddPageBookmark())
 	h.until("本页书签已保存", func() bool { return h.tt.HasText(zh.DetailRemovePageBookmark()) })
 	save("reader-page-bookmark.png")

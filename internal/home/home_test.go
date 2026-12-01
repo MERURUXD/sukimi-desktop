@@ -68,13 +68,13 @@ func TestContinue(t *testing.T) {
 func TestVisible(t *testing.T) {
 	cases := []struct {
 		at     int64
-		hidden []int64
+		hidden int64
 		want   bool
 	}{
-		{100, nil, true},
-		{100, []int64{100}, false},
-		{101, []int64{100}, true},
-		{101, []int64{100, 200}, false},
+		{100, 0, true},
+		{100, 100, false},
+		{101, 100, true},
+		{101, 200, false},
 	}
 	for _, c := range cases {
 		if got := Visible(c.at, c.hidden); got != c.want {

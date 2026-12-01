@@ -1,18 +1,14 @@
 package main
 
 import (
-	"strconv"
+	"errors"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 // hideHistory 把同一天同一部的已加载记录一起隐藏，避免删掉最后一话后又露出前一话。
 func (a *app) hideHistory(h *history, entry read, now time.Time) {
-	if h.user == nil {
-		a.fail(a.messages().HistoryUserNotReady())
-		return
-	}
 	if h.hiding {
 		return
 	}
@@ -29,24 +25,26 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 		return
 	}
 	h.hiding = true
-	s, ctx := a.gql(), a.sessionCtx
-	key := hiddenKeyPrefix + "." + strconv.Itoa(*h.user)
-	value := strconv.FormatInt(latest, 10)
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		_, err := api.HideHistory(ctx, s, ids, key, value)
+		err := s.HideHistory(ctx, ids, latest)
 		return func() {
 			h.hiding = false
-			if err != nil {
+			switch {
+			case errors.Is(err, backend.ErrAccountUnknown):
+				a.fail(a.messages().HistoryUserNotReady())
+				return
+			case err != nil:
 				a.fail(a.messages().HistoryHideFailed(errorDetail(a.messages(), err)))
 				return
 			}
 			// 刷新以包含刚保存的元数据，并作废在途翻页请求。
 			a.loadHistory(h, false)
 			a.homeStale()
-			// 书库不重读，好久没看认的是作品身上那份标记，跟着补上
+			// 书库不重读，好久没看认的是作品身上那份移除时刻，跟着补上
 			for _, m := range a.mangas {
 				if m.id == entry.manga {
-					m.readHides = append(m.readHides, hideMark{key, latest})
+					m.readHiddenAt = max(m.readHiddenAt, latest)
 				}
 			}
 		}

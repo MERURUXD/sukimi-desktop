@@ -2,7 +2,6 @@ package main
 
 import (
 	"image"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,7 +22,7 @@ type chapter struct {
 	read            bool
 	downloaded      bool
 	bookmarked      bool
-	meta            map[string]string
+	pageMarks       []int // 当前账号的页书签，升序
 	lastReadAt      int64
 }
 
@@ -66,9 +65,7 @@ type detail struct {
 	full        *ui.Bitmap
 	picking     bool
 	picked      map[int]bool
-	anchor      int // Shift 区间选起点；-1 表示未选
-	user        *int
-	userLoading bool
+	anchor      int       // Shift 区间选起点；-1 表示未选
 	flowTime    float64   // 流动背景累计时间（秒），暂停时冻结
 	flowAt      time.Time // 上一帧时间戳，暂停时清零
 	flowImg     *image.RGBA
@@ -176,7 +173,6 @@ func (a *app) openDetail(m *manga) *detail {
 		return "foot"
 	}
 	a.detail = d
-	a.loadBookmarkUser(d)
 	a.showDetailSnap(d)
 	a.refreshDetail(d)
 	return d
@@ -204,10 +200,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 			id: n.ID, order: n.Order, name: n.Name, scanlator: n.Scanlator,
 			uploaded: n.UploadedAt, pages: n.Pages,
 			lastPage: n.LastPage, read: n.Read, downloaded: n.Downloaded,
-			lastReadAt: n.LastReadAt, bookmarked: n.Bookmarked, meta: maps.Clone(n.Meta),
-		}
-		if d.chapters[i].meta == nil {
-			d.chapters[i].meta = map[string]string{}
+			lastReadAt: n.LastReadAt, bookmarked: n.Bookmarked, pageMarks: slices.Clone(n.PageBookmarks),
 		}
 	}
 }

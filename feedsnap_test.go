@@ -54,8 +54,8 @@ func TestFeedSnapsShownUntilFreshArrives(t *testing.T) {
 	h.click(zh.NavHistory())
 	h.until("历史页先按快照", func() bool { return h.a.history != nil && len(h.a.history.rows) == reads })
 	hs := h.a.history
-	if !hs.loading || hs.user == nil {
-		t.Fatalf("历史快照：loading=%t 账号=%v", hs.loading, hs.user)
+	if !hs.loading {
+		t.Fatal("最新的历史还没到就不在取了")
 	}
 	h.settle()
 	if !h.tt.HasText("虚构作品 1") {

@@ -2119,18 +2119,6 @@ func (msgs Messages) DetailBackTooltip(label string) string {
 	return Catalog.Format(msgs.locale, "detailBackTooltip", map[string]any{"label": label})
 }
 
-// DetailBookmarkAccountLoadFailed says "书签账号读取失败，请重试"
-// in the language the app shows.
-func DetailBookmarkAccountLoadFailed() string {
-	return In(i18n.Locale()).DetailBookmarkAccountLoadFailed()
-}
-
-// DetailBookmarkAccountLoadFailed says "书签账号读取失败，请重试"
-// in the language of msgs.
-func (msgs Messages) DetailBookmarkAccountLoadFailed() string {
-	return Catalog.Format(msgs.locale, "detailBookmarkAccountLoadFailed", nil)
-}
-
 // DetailBookmarkAccountUnavailable says "未取得账号信息，无法保存本页书签，请重试"
 // in the language the app shows.
 func DetailBookmarkAccountUnavailable() string {
@@ -2179,16 +2167,6 @@ func (msgs Messages) DetailBookmarkConfirmPageFailed() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkConfirmPageFailed", nil)
 }
 
-// DetailBookmarkLoadingAccount says "正在读取书签账号…"
-// in the language the app shows.
-func DetailBookmarkLoadingAccount() string { return In(i18n.Locale()).DetailBookmarkLoadingAccount() }
-
-// DetailBookmarkLoadingAccount says "正在读取书签账号…"
-// in the language of msgs.
-func (msgs Messages) DetailBookmarkLoadingAccount() string {
-	return Catalog.Format(msgs.locale, "detailBookmarkLoadingAccount", nil)
-}
-
 // DetailBookmarkMigrationBusy says "正在迁移，请稍后再改章节书签"
 // in the language the app shows.
 func DetailBookmarkMigrationBusy() string { return In(i18n.Locale()).DetailBookmarkMigrationBusy() }
@@ -2209,16 +2187,6 @@ func DetailBookmarkPageSaveFailed(detail string) string {
 // in the language of msgs.
 func (msgs Messages) DetailBookmarkPageSaveFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "detailBookmarkPageSaveFailed", map[string]any{"detail": detail})
-}
-
-// DetailBookmarkRetryAccount says "重试读取书签账号"
-// in the language the app shows.
-func DetailBookmarkRetryAccount() string { return In(i18n.Locale()).DetailBookmarkRetryAccount() }
-
-// DetailBookmarkRetryAccount says "重试读取书签账号"
-// in the language of msgs.
-func (msgs Messages) DetailBookmarkRetryAccount() string {
-	return Catalog.Format(msgs.locale, "detailBookmarkRetryAccount", nil)
 }
 
 // DetailBookmarkSavingPage says "正在保存本页书签…"

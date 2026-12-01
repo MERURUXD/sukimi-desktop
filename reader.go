@@ -156,9 +156,6 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
-	if d.user == nil && a.conn != nil {
-		a.loadBookmarkUser(d)
-	}
 	l := a.readerLayout(d)
 	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
 		fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}

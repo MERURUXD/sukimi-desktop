@@ -34,7 +34,6 @@ type updateSnap struct {
 }
 
 type historySnap struct {
-	User *int       `json:"user"` // nil：没查到账号，不按隐藏记录筛
 	Rows []readSnap `json:"rows"`
 	More bool       `json:"more"`
 }
@@ -64,10 +63,6 @@ func (a *app) saveUpdatesSnap(u *updates) {
 
 func (a *app) saveHistorySnap(h *history) {
 	s := historySnap{Rows: make([]readSnap, len(h.rows)), More: h.more}
-	if h.user != nil {
-		id := *h.user
-		s.User = &id
-	}
 	for i, r := range h.rows {
 		s.Rows[i] = readSnap{r.id, r.manga, r.title, r.cover, r.source, r.name, r.pages, r.lastPage, r.done, r.at, r.hidden}
 	}
@@ -127,9 +122,6 @@ func (a *app) showHistorySnap(h *history) {
 func (h *history) applySnap(s historySnap) {
 	if h.rev != 0 {
 		return
-	}
-	if h.user == nil {
-		h.user = s.User
 	}
 	h.rows = make([]read, len(s.Rows))
 	for i, r := range s.Rows {

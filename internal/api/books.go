@@ -17,11 +17,12 @@ func (s *Session) Library(ctx context.Context) (backend.Library, error) {
 	if r == nil || r.Categories.Nodes == nil || r.Mangas.Nodes == nil {
 		return backend.Library{}, backend.ErrIncomplete
 	}
-	return LibraryOf(r), nil
+	return s.LibraryOf(ctx, r), nil
 }
 
 // LibraryOf 把查询结果换成领域类型。
-func LibraryOf(r *LibraryResponse) backend.Library {
+func (s *Session) LibraryOf(ctx context.Context, r *LibraryResponse) backend.Library {
+	acct := s.account(ctx)
 	lib := backend.Library{
 		Categories: make([]backend.Category, len(r.Categories.Nodes)),
 		Manga:      make([]backend.Manga, len(r.Mangas.Nodes)),
@@ -30,13 +31,17 @@ func LibraryOf(r *LibraryResponse) backend.Library {
 		lib.Categories[i] = backend.Category{ID: c.Id, Name: c.Name, Default: c.Default, Meta: metaMap(c.Meta)}
 	}
 	for i, n := range r.Mangas.Nodes {
-		lib.Manga[i] = MangaOf(n.LibraryMangaFields)
+		lib.Manga[i] = mangaOf(n.LibraryMangaFields, acct)
 	}
 	return lib
 }
 
 // MangaOf 换算书库条目；按 ID 查作品摘要（稍后再看、阅读统计）的也走这里。
-func MangaOf(n LibraryMangaFields) backend.Manga {
+func (s *Session) MangaOf(ctx context.Context, n LibraryMangaFields) backend.Manga {
+	return mangaOf(n, s.account(ctx))
+}
+
+func mangaOf(n LibraryMangaFields, acct *account) backend.Manga {
 	m := backend.Manga{
 		ID: n.Id, Title: n.Title, Author: deref(n.Author), Artist: deref(n.Artist),
 		Genre: n.Genre, Status: StatusOf(n.Status),
@@ -52,7 +57,7 @@ func MangaOf(n LibraryMangaFields) backend.Manga {
 		m.Categories = append(m.Categories, backend.Category{ID: c.Id, Meta: metaMap(c.Meta)})
 	}
 	if c := n.User.LastReadChapter; c != nil {
-		m.LastRead = &backend.ReadChapter{Name: c.Name, ReadAt: seconds(c.User.LastReadAt), Meta: metaMap(c.Meta)}
+		m.LastRead = &backend.ReadChapter{Name: c.Name, ReadAt: seconds(c.User.LastReadAt), HiddenAt: acct.hiddenAt(metaMap(c.Meta))}
 	}
 	if c := n.LatestFetchedChapter; c != nil {
 		m.LatestFetchedAt = seconds(c.FetchedAt)
@@ -73,11 +78,10 @@ func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (bac
 	if err != nil {
 		return backend.MangaDetail{}, err
 	}
-	return DetailOf(r), nil
+	return detailOf(r, s.account(ctx))
 }
 
-// DetailOf 把详情查询结果换成领域类型。
-func DetailOf(r *MangaDetailResponse) backend.MangaDetail {
+func detailOf(r *MangaDetailResponse, acct *account) (backend.MangaDetail, error) {
 	mg := r.Manga
 	d := backend.MangaDetail{
 		ID: mg.Id, Title: mg.Title, Author: deref(mg.Author), Artist: deref(mg.Artist),
@@ -92,16 +96,20 @@ func DetailOf(r *MangaDetailResponse) backend.MangaDetail {
 		d.LastReadChapter = c.Id
 	}
 	for i, n := range r.Chapters.Nodes {
+		pages, err := acct.pageBookmarks(metaMap(n.Meta))
+		if err != nil {
+			return backend.MangaDetail{}, err
+		}
 		d.Chapters[i] = backend.Chapter{
 			ID: n.Id, Order: n.SourceOrder, Name: n.Name, Scanlator: deref(n.Scanlator),
-			UploadedAt: millis(n.UploadDate), Pages: n.PageCount, Meta: metaMap(n.Meta),
+			UploadedAt: millis(n.UploadDate), Pages: n.PageCount, PageBookmarks: pages,
 			ChapterState: backend.ChapterState{
 				Read: n.User.IsRead, Bookmarked: n.User.IsBookmarked, Downloaded: n.User.IsDownloaded,
 				LastPage: n.User.LastPageRead, LastReadAt: seconds(n.User.LastReadAt),
 			},
 		}
 	}
-	return d
+	return d, nil
 }
 
 func (s *Session) ChapterPages(ctx context.Context, chapter int) ([]string, error) {
@@ -170,7 +178,7 @@ func (s *Session) AddToLibrary(ctx context.Context, id int) (backend.Manga, erro
 	if r.UpdateManga == nil || r.UpdateManga.Manga.Id != id || !r.UpdateManga.Manga.User.InLibrary {
 		return backend.Manga{}, backend.ErrIncomplete
 	}
-	return MangaOf(r.UpdateManga.Manga.LibraryMangaFields), nil
+	return s.MangaOf(ctx, r.UpdateManga.Manga.LibraryMangaFields), nil
 }
 
 func (s *Session) RemoveFromLibrary(ctx context.Context, ids []int) error {

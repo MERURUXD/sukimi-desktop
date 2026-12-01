@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"maps"
 	"slices"
 	"strconv"
 
@@ -19,7 +18,7 @@ const (
 	// 每次取到最新书库时把已不在书库的删掉，超出时按最久没打开的删。
 	detailSnapLimit = 64 << 20
 	// detailSnap 的字段改了就加一
-	detailSnapFormat = "2"
+	detailSnapFormat = "3"
 )
 
 type detailSnap struct {
@@ -35,18 +34,18 @@ type detailSnap struct {
 }
 
 type chapterSnap struct {
-	ID         int               `json:"id"`
-	Order      int               `json:"order"`
-	Name       string            `json:"name"`
-	Scanlator  string            `json:"scanlator,omitempty"`
-	Uploaded   int64             `json:"uploaded,omitempty"`
-	Pages      int               `json:"pages,omitempty"`
-	LastPage   int               `json:"lastPage,omitempty"`
-	Read       bool              `json:"read,omitempty"`
-	Downloaded bool              `json:"downloaded,omitempty"`
-	Bookmarked bool              `json:"bookmarked,omitempty"`
-	Meta       map[string]string `json:"meta,omitempty"`
-	LastReadAt int64             `json:"lastReadAt,omitempty"`
+	ID         int    `json:"id"`
+	Order      int    `json:"order"`
+	Name       string `json:"name"`
+	Scanlator  string `json:"scanlator,omitempty"`
+	Uploaded   int64  `json:"uploaded,omitempty"`
+	Pages      int    `json:"pages,omitempty"`
+	LastPage   int    `json:"lastPage,omitempty"`
+	Read       bool   `json:"read,omitempty"`
+	Downloaded bool   `json:"downloaded,omitempty"`
+	Bookmarked bool   `json:"bookmarked,omitempty"`
+	PageMarks  []int  `json:"pageMarks,omitempty"`
+	LastReadAt int64  `json:"lastReadAt,omitempty"`
 }
 
 func detailSnapName(id int) string { return detailSnapDir + "/" + strconv.Itoa(id) }
@@ -63,7 +62,7 @@ func snapOfDetail(d *detail) detailSnap {
 		s.Chapters[i] = chapterSnap{
 			ID: c.id, Order: c.order, Name: c.name, Scanlator: c.scanlator, Uploaded: c.uploaded, Pages: c.pages,
 			LastPage: c.lastPage, Read: c.read, Downloaded: c.downloaded, Bookmarked: c.bookmarked,
-			Meta: maps.Clone(c.meta), LastReadAt: c.lastReadAt,
+			PageMarks: slices.Clone(c.pageMarks), LastReadAt: c.lastReadAt,
 		}
 	}
 	return s
@@ -110,14 +109,10 @@ func (s detailSnap) fill(d *detail) {
 	d.desc, d.genres, d.lastRead = s.Desc, s.Genres, s.LastRead
 	d.chapters = make([]chapter, len(s.Chapters))
 	for i, c := range s.Chapters {
-		meta := c.Meta
-		if meta == nil {
-			meta = map[string]string{}
-		}
 		d.chapters[i] = chapter{
 			id: c.ID, order: c.Order, name: c.Name, scanlator: c.Scanlator, uploaded: c.Uploaded, pages: c.Pages,
 			lastPage: c.LastPage, read: c.Read, downloaded: c.Downloaded, bookmarked: c.Bookmarked,
-			meta: meta, lastReadAt: c.LastReadAt,
+			pageMarks: c.PageMarks, lastReadAt: c.LastReadAt,
 		}
 	}
 }
@@ -260,7 +255,7 @@ func (a *app) mergeFreshChapters(d *detail, r backend.MangaDetail, bookmarkRevis
 		c := &d.chapters[i]
 		if k := fresh.indexOf(c.id); k >= 0 {
 			f := fresh.chapters[k]
-			c.meta, c.bookmarked, c.downloaded = f.meta, f.bookmarked, f.downloaded
+			c.pageMarks, c.bookmarked, c.downloaded = f.pageMarks, f.bookmarked, f.downloaded
 		}
 	}
 	a.restoreBookmarks(d, bookmarkRevision)

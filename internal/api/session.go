@@ -57,6 +57,11 @@ type Session struct {
 	access  string
 	expires time.Time
 	epoch   int // 每次登录、退出加一；请求发出后会话换了就不重放
+
+	// 当前账号（见 CurrentUser），只在 userEpoch 等于 epoch 时有效
+	user      int
+	userEpoch int
+	userKnown bool
 }
 
 // onSignedOut 在续期令牌失效时于后台 goroutine 调用，可为 nil。

@@ -72,16 +72,15 @@ type homeStats struct {
 	enterAt time.Time // 第一次取到的时刻；重取不重播入场
 }
 
-// 需等继续阅读查到当前 user 后才能识别隐藏标记，故延后至汇总时过滤。
+// 移出历史的记录汇总时才筛掉。
 type statRead struct {
 	home.StatRead
-	hides []hideMark
+	hiddenAt int64
 }
 
 type statsKey struct {
-	rev  int
-	day  int
-	user int
+	rev int
+	day int
 }
 
 func (a *app) homeShows(id string) bool { return !slices.Contains(a.homeLayout().Hidden, id) }
@@ -111,8 +110,7 @@ func (a *app) loadStats(p *homePage) {
 				break
 			}
 			for _, n := range page.Items {
-				x := statRead{StatRead: home.StatRead{Manga: n.Manga.ID, At: n.Chapter.LastReadAt, Read: n.Chapter.Read}}
-				x.hides = appendHides(x.hides, n.Chapter.Meta)
+				x := statRead{home.StatRead{Manga: n.Manga.ID, At: n.Chapter.LastReadAt, Read: n.Chapter.Read}, n.Chapter.HiddenAt}
 				reads = append(reads, x)
 			}
 			if page.Next == "" {
@@ -200,14 +198,11 @@ func (a *app) statWorks(ids []int, n int) []*manga {
 
 func (a *app) homeStatsSum(p *homePage) home.Stats {
 	st := &p.stats
-	key := statsKey{st.rev, a.now.Year()*1000 + a.now.YearDay(), -1}
-	if p.user != nil {
-		key.user = *p.user
-	}
+	key := statsKey{st.rev, a.now.Year()*1000 + a.now.YearDay()}
 	if key != st.sumKey {
 		reads := make([]home.StatRead, 0, len(st.reads))
 		for _, r := range st.reads {
-			if home.Visible(r.At, hiddenAt(r.hides, p.user)) {
+			if home.Visible(r.At, r.hiddenAt) {
 				reads = append(reads, r.StatRead)
 			}
 		}

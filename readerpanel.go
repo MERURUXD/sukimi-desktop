@@ -106,7 +106,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			panelSwitch(c, m.ReaderAutoNext(), a.cfg.autoNext(), a.setAutoNext)
 			panelSwitch(c, m.ReaderKeepAwake(), a.cfg.keepAwake(), a.setKeepAwake)
 
-			if a.conn != nil && r.d.user != nil {
+			if a.conn != nil {
 				a.bookmarkChips(c)
 			}
 
@@ -188,7 +188,7 @@ func (a *app) preloadStepper(c *ui.Context, double bool) {
 func (a *app) bookmarkChips(c *ui.Context) {
 	r, m := a.reader, locales.In(c.Locale())
 	p := r.pages[r.index]
-	marks := parsePageBookmarks(r.d.chapters[p.ch].meta[pageBookmarkKey(*r.d.user)])
+	marks := r.d.chapters[p.ch].pageMarks
 	panelGroup(c, m.ReaderBookmarks())
 	if len(marks) == 0 {
 		panelHint(c, m.ReaderBookmarkHint())

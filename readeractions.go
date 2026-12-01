@@ -162,7 +162,7 @@ func (a *app) toggleCurrentBookmark(later bool) {
 	if later {
 		p = r.pages[sp[len(sp)-1]]
 	}
-	if a.conn == nil || r.d.user == nil || a.bookmarks.pages[pageBookmarkTarget{r.d.chapters[p.ch].id, pageBookmarkKey(*r.d.user)}].pending {
+	if a.conn == nil || a.bookmarks.pages[r.d.chapters[p.ch].id].pending {
 		return
 	}
 	a.togglePageBookmark(r.d, p.ch, p.num)

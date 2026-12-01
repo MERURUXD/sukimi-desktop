@@ -98,7 +98,7 @@ func readMigrationTracks(ctx context.Context, s *api.Session, pair migrationPair
 type migrationResult struct {
 	plannedBookmarks []int
 	from, to         *migrationBook
-	library          *api.LibraryResponse
+	library          *backend.Library
 	added            *manga
 	deleted          []backend.Downloaded
 	plannedRead      []int
@@ -145,7 +145,8 @@ func (r *migrationResult) refresh(ctx context.Context, s *api.Session, pair migr
 		err = catalogError(locales.Messages.MigrationErrorIncompleteLibrary)
 	}
 	if err == nil {
-		r.library = library
+		lib := s.LibraryOf(ctx, library)
+		r.library = &lib
 	} else {
 		r.refreshErr = err
 	}
@@ -166,8 +167,8 @@ func (r *migrationResult) refresh(ctx context.Context, s *api.Session, pair migr
 			r.removed = !r.from.User.InLibrary && r.to.User.InLibrary
 		case r.library != nil:
 			has := func(id int) bool {
-				for _, b := range r.library.Mangas.Nodes {
-					if b.Id == id {
+				for _, b := range r.library.Manga {
+					if b.ID == id {
 						return true
 					}
 				}
@@ -243,7 +244,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		if r.UpdateManga == nil || r.UpdateManga.Manga.Id != pair.to || !r.UpdateManga.Manga.User.InLibrary {
 			return catalogError(locales.Messages.MigrationErrorAddUnconfirmed)
 		}
-		out.added = libraryManga(api.MangaOf(r.UpdateManga.Manga.LibraryMangaFields))
+		out.added = libraryManga(s.MangaOf(ctx, r.UpdateManga.Manga.LibraryMangaFields))
 		return nil
 	}) {
 		return

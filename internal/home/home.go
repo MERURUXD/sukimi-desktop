@@ -89,13 +89,8 @@ func Continue(reads []Read, now int64, n int) []Reading {
 func Recent(lastReadAt, now int64) bool { return now-lastReadAt <= staleSec }
 
 // 对齐网页版 isVisible；hiddenAt 为当前账号在历史中移除该话的时间戳。
-func Visible(lastReadAt int64, hiddenAt []int64) bool {
-	for _, h := range hiddenAt {
-		if lastReadAt <= h {
-			return false
-		}
-	}
-	return true
+func Visible(lastReadAt, hiddenAt int64) bool {
+	return hiddenAt == 0 || lastReadAt > hiddenAt
 }
 
 type Work struct {

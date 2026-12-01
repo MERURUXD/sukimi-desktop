@@ -3,10 +3,9 @@ package main
 import (
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -17,14 +16,9 @@ type chapterBookmarkState struct {
 	revision   uint64
 }
 
-type pageBookmarkTarget struct {
-	chapter int
-	key     string
-}
-
 type pageBookmarkState struct {
 	pending  bool
-	value    string
+	pages    []int
 	revision uint64
 }
 
@@ -33,12 +27,12 @@ type bookmarkState struct {
 	gen      int
 	revision uint64
 	chapters map[int]chapterBookmarkState
-	pages    map[pageBookmarkTarget]pageBookmarkState
+	pages    map[int]pageBookmarkState // 按章节 id
 }
 
 func (a *app) bookmarkSnapshot() uint64 {
 	if a.bookmarks.gen != a.gen || a.bookmarks.chapters == nil {
-		a.bookmarks = bookmarkState{gen: a.gen, chapters: map[int]chapterBookmarkState{}, pages: map[pageBookmarkTarget]pageBookmarkState{}}
+		a.bookmarks = bookmarkState{gen: a.gen, chapters: map[int]chapterBookmarkState{}, pages: map[int]pageBookmarkState{}}
 	}
 	return a.bookmarks.revision
 }
@@ -50,13 +44,8 @@ func (a *app) restoreBookmarks(d *detail, since uint64) {
 		if saved := a.bookmarks.chapters[ch.id]; saved.revision > since {
 			ch.bookmarked = saved.bookmarked
 		}
-		for target, saved := range a.bookmarks.pages {
-			if target.chapter == ch.id && saved.revision > since {
-				if ch.meta == nil {
-					ch.meta = map[string]string{}
-				}
-				ch.meta[target.key] = saved.value
-			}
+		if saved := a.bookmarks.pages[ch.id]; saved.revision > since {
+			ch.pageMarks = saved.pages
 		}
 	}
 }
@@ -136,19 +125,11 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 		a.bookmarks.chapters[id] = state
 	}
 	a.bookmarkNotice(d, "")
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.SetBookmarks(ctx, s, ids, bookmarked)
-		if err == nil {
-			seen := map[int]bool{}
-			for _, ch := range r.UpdateChapters.Chapters {
-				if slices.Contains(ids, ch.Id) && ch.User.IsBookmarked == bookmarked {
-					seen[ch.Id] = true
-				}
-			}
-			if len(seen) != len(ids) {
-				err = errors.New(a.messages().DetailBookmarkConfirmAllFailed())
-			}
+		err := s.SetBookmarks(ctx, ids, bookmarked)
+		if errors.Is(err, backend.ErrBookmarkUnconfirmed) {
+			err = errors.New(a.messages().DetailBookmarkConfirmAllFailed())
 		}
 		return func() {
 			since := a.bookmarks.revision
@@ -170,54 +151,8 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 	})
 }
 
-func pageBookmarkKey(user int) string { return "sukimi.pageBookmarks." + strconv.Itoa(user) }
-
-func parsePageBookmarks(value string) []int {
-	pages := []int{}
-	for _, part := range strings.Split(value, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" || strings.IndexFunc(part, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
-			continue
-		}
-		if page, err := strconv.Atoi(part); err == nil && !slices.Contains(pages, page) {
-			pages = append(pages, page)
-		}
-	}
-	slices.Sort(pages)
-	return pages
-}
-
-func formatPageBookmarks(pages []int) string {
-	values := make([]string, 0, len(pages))
-	for _, page := range pages {
-		values = append(values, strconv.Itoa(page))
-	}
-	return strings.Join(values, ",")
-}
-
-func (a *app) loadBookmarkUser(d *detail) {
-	if d.user != nil || d.userLoading {
-		return
-	}
-	d.userLoading = true
-	s, ctx := a.gql(), a.sessionCtx
-	a.later(func() func() {
-		r, err := api.CurrentUser(ctx, s)
-		return func() {
-			d.userLoading = false
-			if err != nil {
-				a.bookmarkNotice(d, a.messages().DetailBookmarkAccountLoadFailed())
-				return
-			}
-			d.user = &r.User.Id
-			a.bookmarkNotice(d, "")
-		}
-	})
-}
-
 func (a *app) togglePageBookmark(d *detail, ch, page int) {
-	if d.user == nil || ch < 0 || ch >= len(d.chapters) || page < 0 {
-		a.bookmarkNotice(d, a.messages().DetailBookmarkAccountUnavailable())
+	if ch < 0 || ch >= len(d.chapters) || page < 0 {
 		return
 	}
 	// 页书签整份覆盖写回：按快照里的旧列表改会删掉别处后来加的
@@ -227,43 +162,39 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 		return
 	}
 	a.bookmarkSnapshot()
-	target := pageBookmarkTarget{d.chapters[ch].id, pageBookmarkKey(*d.user)}
-	state := a.bookmarks.pages[target]
+	id := d.chapters[ch].id
+	state := a.bookmarks.pages[id]
 	if state.pending {
 		return
 	}
-	pages := parsePageBookmarks(d.chapters[ch].meta[target.key])
+	pages := slices.Clone(d.chapters[ch].pageMarks)
 	if i := slices.Index(pages, page); i >= 0 {
 		pages = slices.Delete(pages, i, i+1)
 	} else {
 		pages = append(pages, page)
 		slices.Sort(pages)
 	}
-	value := formatPageBookmarks(pages)
 	state.pending = true
-	a.bookmarks.pages[target] = state
+	a.bookmarks.pages[id] = state
 	a.bookmarkNotice(d, "")
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.SetPageBookmarks(ctx, s, target.chapter, target.key, value)
-		if err == nil {
-			confirmed := false
-			for _, m := range r.SetChapterMetas.Metas {
-				confirmed = confirmed || m.ChapterId == target.chapter && m.Key == target.key && m.Value == value
-			}
-			if !confirmed {
-				err = errors.New(a.messages().DetailBookmarkConfirmPageFailed())
-			}
+		err := s.SetPageBookmarks(ctx, id, pages)
+		switch {
+		case errors.Is(err, backend.ErrAccountUnknown):
+			err = errors.New(a.messages().DetailBookmarkAccountUnavailable())
+		case errors.Is(err, backend.ErrBookmarkUnconfirmed):
+			err = errors.New(a.messages().DetailBookmarkConfirmPageFailed())
 		}
 		return func() {
-			state := a.bookmarks.pages[target]
+			state := a.bookmarks.pages[id]
 			state.pending = false
 			since := a.bookmarks.revision
 			if err == nil {
 				a.bookmarks.revision++
-				state.value, state.revision = value, a.bookmarks.revision
+				state.pages, state.revision = pages, a.bookmarks.revision
 			}
-			a.bookmarks.pages[target] = state
+			a.bookmarks.pages[id] = state
 			if err != nil {
 				a.bookmarkNotice(d, a.messages().DetailBookmarkPageSaveFailed(strings.TrimSpace(errorDetail(a.messages(), err))))
 				return
@@ -291,23 +222,14 @@ func pageBookmarkBarButton(c *ui.Context, key, label string, icon *ui.SVG, size 
 func (a *app) pageBookmarkButton(c *ui.Context, r *reader, p page) {
 	m := locales.In(c.Locale())
 	d := r.d
-	if d.user == nil {
-		label := m.DetailBookmarkRetryAccount()
-		if d.userLoading {
-			label = m.DetailBookmarkLoadingAccount()
-		}
-		pageBookmarkBarButton(c, "bookmark-account", label, iconBookmarkOutline, 20, false).
-			Disabled(d.userLoading).OnClick(func() { a.loadBookmarkUser(d) })
-		return
-	}
 	a.bookmarkSnapshot()
-	target := pageBookmarkTarget{d.chapters[p.ch].id, pageBookmarkKey(*d.user)}
-	marked := slices.Contains(parsePageBookmarks(d.chapters[p.ch].meta[target.key]), p.num)
+	id := d.chapters[p.ch].id
+	marked := slices.Contains(d.chapters[p.ch].pageMarks, p.num)
 	label, icon := m.DetailAddPageBookmark(), iconBookmarkOutline
 	if marked {
 		label, icon = m.DetailRemovePageBookmark(), iconBookmark
 	}
-	pending := a.bookmarks.pages[target].pending
+	pending := a.bookmarks.pages[id].pending
 	if pending {
 		label = m.DetailBookmarkSavingPage()
 	}

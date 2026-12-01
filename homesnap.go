@@ -12,13 +12,12 @@ const (
 	homeRecentSnapName = "home/recent"
 	homeWeekSnapName   = "home/week"
 	homeStatsSnapName  = "home/stats"
-	homeSnapFormat     = "2"
+	homeSnapFormat     = "3"
 )
 
 func homeSnapVersion(kind backend.Kind) string { return snapVersion(kind, homeSnapFormat) }
 
 type homeRecentSnap struct {
-	User   *int           `json:"user"` // nil：没查到账号，不按隐藏记录筛
 	Recent []backend.Read `json:"recent"`
 }
 
@@ -41,20 +40,11 @@ type homeStatsSnap struct {
 
 type statReadSnap struct {
 	home.StatRead
-	Hides []hideSnap `json:"hides,omitempty"`
+	HiddenAt int64 `json:"hiddenAt,omitempty"`
 }
 
-type hideSnap struct {
-	Key string `json:"key"`
-	At  int64  `json:"at"`
-}
-
-func (a *app) saveHomeRecent(user *int, r []backend.Read) {
+func (a *app) saveHomeRecent(r []backend.Read) {
 	s := homeRecentSnap{Recent: r}
-	if user != nil {
-		id := *user
-		s.User = &id
-	}
 	a.saveSnap(homeRecentSnapName, homeSnapVersion(a.kind()), s)
 }
 
@@ -73,10 +63,7 @@ func (a *app) saveHomeWeek(start, asOf int64, ups []home.Update, works map[int]w
 func (a *app) saveHomeStats(reads []statRead) {
 	s := homeStatsSnap{Reads: make([]statReadSnap, len(reads))}
 	for i, r := range reads {
-		s.Reads[i].StatRead = r.StatRead
-		for _, h := range r.hides {
-			s.Reads[i].Hides = append(s.Reads[i].Hides, hideSnap{h.key, h.at})
-		}
+		s.Reads[i] = statReadSnap{r.StatRead, r.hiddenAt}
 	}
 	a.saveSnap(homeStatsSnapName, homeSnapVersion(a.kind()), s)
 }
@@ -115,9 +102,6 @@ func (a *app) applyHomeRecent(p *homePage, s homeRecentSnap) {
 	if p.recent != nil {
 		return
 	}
-	if p.user == nil {
-		p.user = s.User
-	}
 	p.recent, p.loaded = s.Recent, true
 	a.fillHome(p)
 }
@@ -145,10 +129,7 @@ func (a *app) applyHomeStats(p *homePage, s homeStatsSnap) {
 	}
 	reads := make([]statRead, len(s.Reads))
 	for i, r := range s.Reads {
-		reads[i].StatRead = r.StatRead
-		for _, h := range r.Hides {
-			reads[i].hides = append(reads[i].hides, hideMark{h.Key, h.At})
-		}
+		reads[i] = statRead{r.StatRead, r.HiddenAt}
 	}
 	st.reads, st.loaded, st.enterAt = reads, true, a.now
 	st.rev++
