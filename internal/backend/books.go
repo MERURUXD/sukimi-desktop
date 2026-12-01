@@ -172,7 +172,8 @@ type Books interface {
 }
 
 var (
-	// ErrAccountUnknown：查不到当前账号，按账号存的东西（页书签、历史移除）不能写。
+	// ErrAccountUnknown：服务端答了却没有当前账号，按账号存的东西（页书签、历史移除）不能写。
+	// 账号查询本身失败（断网、超时）时报原来的错。
 	ErrAccountUnknown      = errors.New("还没取得当前账号")
 	ErrBookmarkUnconfirmed = errors.New("服务端没有确认书签已保存")
 )

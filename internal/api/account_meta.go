@@ -142,7 +142,7 @@ func formatPageBookmarks(pages []int) string {
 func (s *Session) HideHistory(ctx context.Context, chapters []int, at int64) error {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
-		return backend.ErrAccountUnknown
+		return err
 	}
 	_, err = HideHistory(ctx, s, chapters, accountKey(hiddenKey, user), strconv.FormatInt(at, 10))
 	return err
@@ -172,7 +172,7 @@ func (s *Session) SetBookmarks(ctx context.Context, ids []int, bookmarked bool) 
 func (s *Session) SetPageBookmarks(ctx context.Context, chapter int, pages []int) error {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
-		return backend.ErrAccountUnknown
+		return err
 	}
 	key, value := accountKey(pageBookmarkKey, user), formatPageBookmarks(pages)
 	r, err := SetPageBookmarks(ctx, s, chapter, key, value)
