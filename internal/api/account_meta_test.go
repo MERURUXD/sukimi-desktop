@@ -96,17 +96,21 @@ func TestAccountMetaWireKeys(t *testing.T) {
 	}
 }
 
-// 查不到账号时一个写入都不发，也不记下失败：下次再查。
+// 查不到账号时一个写入都不发，也不记下失败：下次再查。查询失败报原因，不当成没有账号。
 func TestAccountMetaUnknownUserNeverWrites(t *testing.T) {
 	ctx := context.Background()
 	s, f := accountSession(t, "fail")
-	if err := s.HideHistory(ctx, []int{7}, 1700); !errors.Is(err, backend.ErrAccountUnknown) {
+	if err := s.HideHistory(ctx, []int{7}, 1700); err == nil || errors.Is(err, backend.ErrAccountUnknown) {
 		t.Fatalf("移出历史：%v", err)
 	}
-	if err := s.SetPageBookmarks(ctx, 7, []int{1}); !errors.Is(err, backend.ErrAccountUnknown) {
+	if err := s.SetPageBookmarks(ctx, 7, []int{1}); err == nil || errors.Is(err, backend.ErrAccountUnknown) {
 		t.Fatalf("页书签：%v", err)
 	}
-	if asked, writes := f.state(); len(writes) != 0 || asked != 2 {
+	f.set("-1")
+	if err := s.SetPageBookmarks(ctx, 7, []int{1}); !errors.Is(err, backend.ErrAccountUnknown) {
+		t.Fatalf("没有账号时页书签：%v", err)
+	}
+	if asked, writes := f.state(); len(writes) != 0 || asked != 3 {
 		t.Fatalf("查了 %d 次账号，写了 %v", asked, writes)
 	}
 	f.set("5")

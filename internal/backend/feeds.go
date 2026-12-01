@@ -52,7 +52,7 @@ type Feeds interface {
 	// CurrentUser 是当前账号的 ID；没有登录的服务端上可能查不到。
 	CurrentUser(ctx context.Context) (int, error)
 	// HideHistory 把几话的阅读记录移出历史：阅读时间不晚于 at 的不再显示（见 Chapter.HiddenAt）。
-	// 查不到当前账号时报 ErrAccountUnknown。
+	// 服务端没有当前账号时报 ErrAccountUnknown，什么也不写。
 	HideHistory(ctx context.Context, chapters []int, at int64) error
 	History(ctx context.Context, q ReadsQuery) (Page[Read], error)
 	// RecentReads 是首页用的最近阅读：最近 RecentReadsLimit 话，作品带未读数与最先没读的一话。

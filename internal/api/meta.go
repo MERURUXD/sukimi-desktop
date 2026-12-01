@@ -44,16 +44,8 @@ func wireMarkKeys(user int, keys []string) []string {
 	return out
 }
 
-func (s *Session) markUser(ctx context.Context) (int, error) {
-	user, err := s.CurrentUser(ctx)
-	if err != nil {
-		return 0, backend.ErrAccountUnknown
-	}
-	return user, nil
-}
-
 func (s *Session) GlobalMeta(ctx context.Context, prefix string) (map[string]string, error) {
-	user, err := s.markUser(ctx)
+	user, err := s.CurrentUser(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +67,7 @@ func (s *Session) GlobalMeta(ctx context.Context, prefix string) (map[string]str
 }
 
 func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string]string, error) {
-	user, err := s.markUser(ctx)
+	user, err := s.CurrentUser(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +88,7 @@ func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string
 }
 
 func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry) error {
-	user, err := s.markUser(ctx)
+	user, err := s.CurrentUser(ctx)
 	if err != nil {
 		return err
 	}
@@ -113,7 +105,7 @@ func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry
 }
 
 func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
-	user, err := s.markUser(ctx)
+	user, err := s.CurrentUser(ctx)
 	if err != nil {
 		return err
 	}

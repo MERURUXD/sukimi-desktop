@@ -35,8 +35,11 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 	}
 	switch op {
 	case "CurrentUser":
+		if f.UserError != "" {
+			return "!" + f.UserError, true
+		}
 		if f.NoUser {
-			return "", false
+			return `{"user":{"id":-1}}`, true
 		}
 		return fmt.Sprintf(`{"user":{"id":%d}}`, UserID), true
 	case "History":
