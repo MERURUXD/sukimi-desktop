@@ -112,7 +112,7 @@ jobs:
           incremental: 'true'
           # 同一提交重跑会被当成无事可做，所以评论触发时强制完整审查整个拉取请求
           full_review: ${{ github.event_name == 'issue_comment' }}
-          # 每组文件最多审三轮（不设时 CLI 默认 medium，两轮）
-          effort: high
+          # 每组文件最多审两轮
+          effort: medium
           # 低级别的意见只写进摘要，不发行内评论
           route_severity_below: low
