@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -26,8 +26,8 @@ func TestSettingsEnglishCatalogUsesCountsAndDates(t *testing.T) {
 		}
 	}
 
-	status := &api.SyncStatus{
-		State:     api.SyncStateSuccess,
+	status := &backend.SyncStatus{
+		State:     backend.SyncStateSuccess,
 		StartDate: time.Date(2026, 11, 8, 9, 20, 0, 0, time.Local),
 	}
 	if got := syncStateText("en", m, status); !strings.HasPrefix(got, "Last sync succeeded") || !strings.Contains(got, "Nov 8") {

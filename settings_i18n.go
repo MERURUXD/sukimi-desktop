@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -63,10 +63,10 @@ func settingsConversionFormatLabel(m locales.Messages, mime string) string {
 
 func settingsKoreaderStrategies(m locales.Messages) [][2]string {
 	return [][2]string{
-		{string(api.KoreaderConflictPrompt), m.SettingsKOStrategyPrompt()},
-		{string(api.KoreaderConflictKeepLocal), m.SettingsKOStrategyLocal()},
-		{string(api.KoreaderConflictKeepRemote), m.SettingsKOStrategyRemote()},
-		{string(api.KoreaderConflictDisabled), m.SettingsKOStrategyDisabled()},
+		{string(backend.KoreaderConflictPrompt), m.SettingsKOStrategyPrompt()},
+		{string(backend.KoreaderConflictKeepLocal), m.SettingsKOStrategyLocal()},
+		{string(backend.KoreaderConflictKeepRemote), m.SettingsKOStrategyRemote()},
+		{string(backend.KoreaderConflictDisabled), m.SettingsKOStrategyDisabled()},
 	}
 }
 

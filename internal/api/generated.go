@@ -14905,11 +14905,13 @@ func (v *__FetchTrackInput) GetRecordId() int { return v.RecordId }
 
 // __GlobalDownloadSettingsWriteInput is used internally by genqlient
 type __GlobalDownloadSettingsWriteInput struct {
-	Patch GlobalDownloadSettingsPatch `json:"patch"`
+	Patch globalDownloadSettingsPatchWire `json:"patch"`
 }
 
 // GetPatch returns __GlobalDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
-func (v *__GlobalDownloadSettingsWriteInput) GetPatch() GlobalDownloadSettingsPatch { return v.Patch }
+func (v *__GlobalDownloadSettingsWriteInput) GetPatch() globalDownloadSettingsPatchWire {
+	return v.Patch
+}
 
 // __GlobalMetasByKeysInput is used internally by genqlient
 type __GlobalMetasByKeysInput struct {
@@ -14957,11 +14959,13 @@ func (v *__HistoryInput) GetOffset() int { return v.Offset }
 
 // __LegacyDownloadSettingsWriteInput is used internally by genqlient
 type __LegacyDownloadSettingsWriteInput struct {
-	Patch PersonalDownloadSettingsPatch `json:"patch"`
+	Patch personalDownloadSettingsPatchWire `json:"patch"`
 }
 
 // GetPatch returns __LegacyDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
-func (v *__LegacyDownloadSettingsWriteInput) GetPatch() PersonalDownloadSettingsPatch { return v.Patch }
+func (v *__LegacyDownloadSettingsWriteInput) GetPatch() personalDownloadSettingsPatchWire {
+	return v.Patch
+}
 
 // __LibraryChapterStatesInput is used internally by genqlient
 type __LibraryChapterStatesInput struct {
@@ -15061,11 +15065,11 @@ func (v *__MoveCategoryInput) GetPosition() int { return v.Position }
 
 // __PersonalDownloadSettingsWriteInput is used internally by genqlient
 type __PersonalDownloadSettingsWriteInput struct {
-	Patch PersonalDownloadSettingsPatch `json:"patch"`
+	Patch personalDownloadSettingsPatchWire `json:"patch"`
 }
 
 // GetPatch returns __PersonalDownloadSettingsWriteInput.Patch, and is useful for accessing the field via an interface.
-func (v *__PersonalDownloadSettingsWriteInput) GetPatch() PersonalDownloadSettingsPatch {
+func (v *__PersonalDownloadSettingsWriteInput) GetPatch() personalDownloadSettingsPatchWire {
 	return v.Patch
 }
 
@@ -16444,7 +16448,7 @@ fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
 func GlobalDownloadSettingsWrite(
 	ctx_ context.Context,
 	client_ graphql.Client,
-	patch GlobalDownloadSettingsPatch,
+	patch globalDownloadSettingsPatchWire,
 ) (data_ *GlobalDownloadSettingsWriteResponse, err_ error) {
 	req_ := &graphql.Request{
 		OpName: "GlobalDownloadSettingsWrite",
@@ -16750,7 +16754,7 @@ fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
 func LegacyDownloadSettingsWrite(
 	ctx_ context.Context,
 	client_ graphql.Client,
-	patch PersonalDownloadSettingsPatch,
+	patch personalDownloadSettingsPatchWire,
 ) (data_ *LegacyDownloadSettingsWriteResponse, err_ error) {
 	req_ := &graphql.Request{
 		OpName: "LegacyDownloadSettingsWrite",
@@ -17562,7 +17566,7 @@ fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
 func PersonalDownloadSettingsWrite(
 	ctx_ context.Context,
 	client_ graphql.Client,
-	patch PersonalDownloadSettingsPatch,
+	patch personalDownloadSettingsPatchWire,
 ) (data_ *PersonalDownloadSettingsWriteResponse, err_ error) {
 	req_ := &graphql.Request{
 		OpName: "PersonalDownloadSettingsWrite",

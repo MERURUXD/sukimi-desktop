@@ -19,18 +19,18 @@ import (
 
 type rejectedKoSyncBackend struct{ *fakeSyncSettingsBackend }
 
-func (rejectedKoSyncBackend) ConnectKoSync(context.Context, api.DownloadSettingsAccess, api.KoSyncCredentials) (api.KoSyncConnectResult, error) {
-	return api.KoSyncConnectResult{FailureMessage: "连接 KOReader 同步账号失败"}, nil
+func (rejectedKoSyncBackend) ConnectKoSync(context.Context, backend.DownloadSettingsAccess, backend.KoSyncCredentials) (backend.KoSyncConnectResult, error) {
+	return backend.KoSyncConnectResult{FailureMessage: "连接 KOReader 同步账号失败"}, nil
 }
 
 func TestKOReaderRejectionAndSyncStatusUseCurrentLanguage(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
-	_, backend := syncControllerFixture()
-	backend.lastSync = &api.SyncStatus{
-		State: api.SyncStateError, StartDate: time.Now(),
+	_, fake := syncControllerFixture()
+	fake.lastSync = &backend.SyncStatus{
+		State: backend.SyncStateError, StartDate: time.Now(),
 		FailureMessage: "同步失败，请稍后重试",
 	}
-	h.a.syncBackend = rejectedKoSyncBackend{backend}
+	h.a.syncBackend = rejectedKoSyncBackend{fake}
 	h.tt = newTester(h.a.syncSettingsView)
 	h.tt.SetLocale("en")
 	h.until("同步失败状态", func() bool {
@@ -138,7 +138,7 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 		err  error
 		want string
 	}{
-		{fmt.Errorf("wrapper: %w", api.ErrSyncSettingsUnconfirmed), "The server did not confirm that the sync settings were saved."},
+		{fmt.Errorf("wrapper: %w", backend.ErrSyncSettingsUnconfirmed), "The server did not confirm that the sync settings were saved."},
 		{backend.ErrNoToken, "No saved sign-in token. Sign in again."},
 		{&backend.FileStatusError{Path: "/api/page/1", Status: "503 Service Unavailable"}, "Could not fetch /api/page/1: 503 Service Unavailable"},
 		{&bangumi.HTTPError{StatusCode: http.StatusTooManyRequests}, "Bangumi HTTP status 429"},

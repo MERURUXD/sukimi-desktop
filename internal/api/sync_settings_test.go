@@ -102,13 +102,13 @@ func syncDataJSON(t *testing.T, wrapper string, value any) string {
 func TestReadSyncSettingsUsesAccountScopeOrLegacyGlobal(t *testing.T) {
 	tests := []struct {
 		name       string
-		access     DownloadSettingsAccess
+		access     backend.DownloadSettingsAccess
 		operation  string
 		wrapper    string
 		legacyRead bool
 	}{
-		{name: "现代账号", access: DownloadSettingsAccess{UserID: 7}, operation: "SyncSettingsUserRead", wrapper: "userSettings"},
-		{name: "旧版全局", access: DownloadSettingsAccess{Legacy: true, CanManageGlobal: true}, operation: "SyncSettingsLegacyRead", wrapper: "settings", legacyRead: true},
+		{name: "现代账号", access: backend.DownloadSettingsAccess{UserID: 7}, operation: "SyncSettingsUserRead", wrapper: "userSettings"},
+		{name: "旧版全局", access: backend.DownloadSettingsAccess{Legacy: true, CanManageGlobal: true}, operation: "SyncSettingsLegacyRead", wrapper: "settings", legacyRead: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -124,7 +124,7 @@ func TestReadSyncSettingsUsesAccountScopeOrLegacyGlobal(t *testing.T) {
 				got.SyncYomi.Interval != "PT15M" ||
 				got.SyncYomi.Data.History ||
 				!got.SyncYomi.Data.Categories ||
-				got.KOReader.StrategyBackward != KoreaderConflictDisabled {
+				got.KOReader.StrategyBackward != backend.KoreaderConflictDisabled {
 				t.Fatalf("同步设置 = %+v", got)
 			}
 			requests := fake.Requests()
@@ -147,20 +147,20 @@ func TestReadSyncSettingsUsesAccountScopeOrLegacyGlobal(t *testing.T) {
 func TestSaveSyncSettingsWritesOnlyExplicitAPIKey(t *testing.T) {
 	tests := []struct {
 		name      string
-		access    DownloadSettingsAccess
+		access    backend.DownloadSettingsAccess
 		operation string
 		wrapper   string
 	}{
-		{name: "现代账号", access: DownloadSettingsAccess{UserID: 7}, operation: "SyncSettingsUserSave", wrapper: "setUserSettings"},
-		{name: "旧版全局", access: DownloadSettingsAccess{Legacy: true, CanManageGlobal: true}, operation: "SyncSettingsLegacySave", wrapper: "setSettings"},
+		{name: "现代账号", access: backend.DownloadSettingsAccess{UserID: 7}, operation: "SyncSettingsUserSave", wrapper: "setUserSettings"},
+		{name: "旧版全局", access: backend.DownloadSettingsAccess{Legacy: true, CanManageGlobal: true}, operation: "SyncSettingsLegacySave", wrapper: "setSettings"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			host := "https://new.example.test"
 			enabled := false
 			tolerance := 0.25
-			strategy := KoreaderConflictDisabled
-			patch := SyncSettingsPatch{
+			strategy := backend.KoreaderConflictDisabled
+			patch := backend.SyncSettingsPatch{
 				SyncYomiEnabled:                 &enabled,
 				SyncYomiHost:                    &host,
 				KoreaderSyncPercentageTolerance: &tolerance,
@@ -187,7 +187,7 @@ func TestSaveSyncSettingsWritesOnlyExplicitAPIKey(t *testing.T) {
 			if got.SyncYomi.Enabled || got.SyncYomi.Host != host || got.KOReader.PercentageTolerance != tolerance {
 				t.Fatalf("保存结果 = %+v", got)
 			}
-			if got.KOReader.StrategyBackward != KoreaderConflictDisabled {
+			if got.KOReader.StrategyBackward != backend.KoreaderConflictDisabled {
 				t.Fatalf("禁用策略没有保存：%+v", got.KOReader)
 			}
 			requests := fake.Requests()
@@ -213,13 +213,13 @@ func TestSaveSyncSettingsWritesOnlyExplicitAPIKey(t *testing.T) {
 
 func TestSaveSyncSettingsOmitsAPIKeyWhenNotExplicit(t *testing.T) {
 	host := "https://new.example.test"
-	patch := SyncSettingsPatch{SyncYomiHost: &host}
+	patch := backend.SyncSettingsPatch{SyncYomiHost: &host}
 	client, fake := newSyncTestClient(t, map[string]string{
 		"SyncSettingsUserSave": syncDataJSON(t, "setUserSettings", map[string]any{
 			"userSettings": syncSettingsJSON(map[string]any{"syncYomiHost": host}),
 		}),
 	})
-	if _, err := SaveSyncSettings(context.Background(), client, DownloadSettingsAccess{UserID: 7}, patch, nil); err != nil {
+	if _, err := SaveSyncSettings(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7}, patch, nil); err != nil {
 		t.Fatal(err)
 	}
 	requests := fake.Requests()
@@ -235,7 +235,7 @@ func TestSyncSettingsRejectsAmbiguousResponses(t *testing.T) {
 			"syncYomiEnabled": true,
 		}),
 	})
-	if _, err := ReadSyncSettings(context.Background(), client, DownloadSettingsAccess{UserID: 7}); err == nil {
+	if _, err := ReadSyncSettings(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7}); err == nil {
 		t.Fatal("缺少字段的同步设置响应被接受")
 	}
 
@@ -244,7 +244,7 @@ func TestSyncSettingsRejectsAmbiguousResponses(t *testing.T) {
 			"koreaderSyncPercentageTolerance": 1.5,
 		})),
 	})
-	if _, err := ReadSyncSettings(context.Background(), client, DownloadSettingsAccess{UserID: 7}); err == nil {
+	if _, err := ReadSyncSettings(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7}); err == nil {
 		t.Fatal("越界容差被接受")
 	}
 }
@@ -260,7 +260,7 @@ func TestKoSyncStatusConnectAndDisconnect(t *testing.T) {
 		"ConnectKoSync":    syncDataJSON(t, "connectKoSyncAccount", map[string]any{"status": status}),
 		"DisconnectKoSync": syncDataJSON(t, "logoutKoSyncAccount", map[string]any{"status": map[string]any{"isLoggedIn": false, "serverAddress": nil, "username": nil}}),
 	})
-	access := DownloadSettingsAccess{UserID: 7}
+	access := backend.DownloadSettingsAccess{UserID: 7}
 	got, err := ReadKoSyncStatus(context.Background(), client, access)
 	if err != nil {
 		t.Fatal(err)
@@ -269,7 +269,7 @@ func TestKoSyncStatusConnectAndDisconnect(t *testing.T) {
 		t.Fatalf("KOReader 状态 = %+v", got)
 	}
 
-	credentials := KoSyncCredentials{
+	credentials := backend.KoSyncCredentials{
 		ServerAddress: "https://ko.example.test",
 		Username:      "demo-reader",
 		Password:      "demo-ko-password",
@@ -325,12 +325,12 @@ func TestStartSyncAndReadLastSyncStatus(t *testing.T) {
 			"endDate":   "1700000005000",
 		}),
 	})
-	access := DownloadSettingsAccess{UserID: 7}
+	access := backend.DownloadSettingsAccess{UserID: 7}
 	result, err := StartSync(context.Background(), client, access)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result != StartSyncSuccess {
+	if result != backend.StartSyncSuccess {
 		t.Fatalf("手动同步结果 = %q", result)
 	}
 	status, err := ReadLastSyncStatus(context.Background(), client, access)
@@ -338,7 +338,7 @@ func TestStartSyncAndReadLastSyncStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if status == nil ||
-		status.State != SyncStateSuccess ||
+		status.State != backend.SyncStateSuccess ||
 		!status.StartDate.Equal(time.UnixMilli(1700000000000)) ||
 		status.EndDate == nil ||
 		!status.EndDate.Equal(time.UnixMilli(1700000005000)) ||
@@ -357,7 +357,7 @@ func TestSyncStatusRejectsMissingOrUnknownState(t *testing.T) {
 	client, _ := newSyncTestClient(t, map[string]string{
 		"LastSyncStatus": `{"data":{}}`,
 	})
-	if _, err := ReadLastSyncStatus(context.Background(), client, DownloadSettingsAccess{UserID: 7}); err == nil {
+	if _, err := ReadLastSyncStatus(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7}); err == nil {
 		t.Fatal("缺少 lastSyncStatus 字段的响应被接受")
 	}
 
@@ -368,7 +368,7 @@ func TestSyncStatusRejectsMissingOrUnknownState(t *testing.T) {
 			"endDate":   nil,
 		}),
 	})
-	if _, err := ReadLastSyncStatus(context.Background(), client, DownloadSettingsAccess{UserID: 7}); err == nil {
+	if _, err := ReadLastSyncStatus(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7}); err == nil {
 		t.Fatal("未知同步状态被接受")
 	}
 }
@@ -381,7 +381,7 @@ func TestSyncErrorStateUsesGenericFailureMessage(t *testing.T) {
 			"endDate":   nil,
 		}),
 	})
-	status, err := ReadLastSyncStatus(context.Background(), client, DownloadSettingsAccess{UserID: 7})
+	status, err := ReadLastSyncStatus(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +401,7 @@ func TestExpiredSessionStopsBeforeSyncRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := NewSession(server.URL, backend.AuthLogin, store, nil)
-	_, err := ReadSyncSettings(context.Background(), client, DownloadSettingsAccess{UserID: 7})
+	_, err := ReadSyncSettings(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7})
 	if !errors.Is(err, backend.ErrNoToken) {
 		t.Fatalf("过期会话返回 %v", err)
 	}
@@ -414,12 +414,12 @@ func TestExpiredSessionStopsBeforeSyncRequest(t *testing.T) {
 
 func TestSyncErrorsDoNotExposeExplicitSecrets(t *testing.T) {
 	host := "https://new.example.test"
-	patch := SyncSettingsPatch{SyncYomiHost: &host}
+	patch := backend.SyncSettingsPatch{SyncYomiHost: &host}
 	apiKey := "demo-secret-api-key"
 	client, _ := newSyncTestClient(t, map[string]string{
 		"SyncSettingsUserSave": `{"errors":[{"message":"rejected demo-secret-api-key"}],"data":null}`,
 	})
-	_, err := SaveSyncSettings(context.Background(), client, DownloadSettingsAccess{UserID: 7}, patch, &apiKey)
+	_, err := SaveSyncSettings(context.Background(), client, backend.DownloadSettingsAccess{UserID: 7}, patch, &apiKey)
 	if err == nil {
 		t.Fatal("保存失败没有返回错误")
 	}
@@ -430,38 +430,38 @@ func TestSyncErrorsDoNotExposeExplicitSecrets(t *testing.T) {
 
 func TestSyncRequestErrorPreservesCategoryAndCause(t *testing.T) {
 	cause := &json.SyntaxError{}
-	err := syncSettingsError(cause, ErrKoSyncResponse)
+	err := syncSettingsError(cause, backend.ErrKoSyncResponse)
 	var syntax *json.SyntaxError
-	if !errors.Is(err, ErrKoSyncResponse) || !errors.As(err, &syntax) || syntax != cause {
+	if !errors.Is(err, backend.ErrKoSyncResponse) || !errors.As(err, &syntax) || syntax != cause {
 		t.Fatal("同步错误没有保留错误分类和原因")
 	}
-	if err.Error() != ErrKoSyncResponse.Error() {
+	if err.Error() != backend.ErrKoSyncResponse.Error() {
 		t.Fatal("同步错误文本应只显示安全的错误分类")
 	}
 }
 
 func TestSyncSettingsPatchValidation(t *testing.T) {
 	invalidInterval := "15 minutes"
-	invalidStrategy := KoreaderSyncConflictStrategy("UNKNOWN")
+	invalidStrategy := backend.KoreaderSyncConflictStrategy("UNKNOWN")
 	tolerance := 1.1
-	for _, patch := range []SyncSettingsPatch{
+	for _, patch := range []backend.SyncSettingsPatch{
 		{SyncInterval: &invalidInterval},
 		{KoreaderSyncStrategyForward: &invalidStrategy},
 		{KoreaderSyncPercentageTolerance: &tolerance},
 	} {
-		if err := ValidateSyncSettingsPatch(patch); err == nil {
+		if err := backend.ValidateSyncSettingsPatch(patch); err == nil {
 			t.Fatalf("非法设置被接受：%+v", patch)
 		}
 	}
 	validInterval := "PT0S"
-	if err := ValidateSyncSettingsPatch(SyncSettingsPatch{SyncInterval: &validInterval}); err != nil {
+	if err := backend.ValidateSyncSettingsPatch(backend.SyncSettingsPatch{SyncInterval: &validInterval}); err != nil {
 		t.Fatalf("合法间隔被拒绝：%v", err)
 	}
 }
 
 func TestSyncSettingsAccessIsExplicit(t *testing.T) {
 	client, fake := newSyncTestClient(t, nil)
-	if _, err := ReadSyncSettings(context.Background(), client, DownloadSettingsAccess{}); err == nil {
+	if _, err := ReadSyncSettings(context.Background(), client, backend.DownloadSettingsAccess{}); err == nil {
 		t.Fatal("缺少现代账号的读取被接受")
 	}
 	if len(fake.Requests()) != 0 {

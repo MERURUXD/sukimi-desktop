@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -45,11 +45,11 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 			})
 		}
 	}
-	saveG := func(group settingsGroup, p api.GlobalDownloadSettingsPatch) error {
+	saveG := func(group settingsGroup, p backend.GlobalDownloadSettingsPatch) error {
 		a.dlSaving = string(group)
 		return a.saveGlobalDownloadSettings(p)
 	}
-	saveP := func(group settingsGroup, p api.PersonalDownloadSettingsPatch) error {
+	saveP := func(group settingsGroup, p backend.PersonalDownloadSettingsPatch) error {
 		a.dlSaving = string(group)
 		return a.savePersonalDownloadSettings(p)
 	}
@@ -72,11 +72,11 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 		off := busy || !s.access.CanManageGlobal
 		a.settingText(c, "dl-path", m.SettingsDownloadPath(), m.SettingsDownloadPathHint(), g.Path,
 			textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
-				return saveG(settingsGroupServerDownloads, api.GlobalDownloadSettingsPatch{Path: &v})
+				return saveG(settingsGroupServerDownloads, backend.GlobalDownloadSettingsPatch{Path: &v})
 			})
 		if settingSwitchKey(c, "settings-download-cbz", m.SettingsSaveCBZ(), "", g.CBZ, off) {
 			v := !g.CBZ
-			toast(saveG(settingsGroupServerDownloads, api.GlobalDownloadSettingsPatch{CBZ: &v}))
+			toast(saveG(settingsGroupServerDownloads, backend.GlobalDownloadSettingsPatch{CBZ: &v}))
 		}
 	}
 
@@ -90,7 +90,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 		head(settingsGroupAutoDownload, false)
 		if settingSwitchKey(c, "settings-auto-download", m.SettingsAutoDownloadChapters(), "", p.Auto, busy) {
 			v := !p.Auto
-			toast(saveP(settingsGroupAutoDownload, api.PersonalDownloadSettingsPatch{Auto: &v}))
+			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Auto: &v}))
 		}
 		a.settingText(c, "dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(p.Limit),
 			textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy || !p.Auto}, func(v string) error {
@@ -98,28 +98,28 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 				if err != nil {
 					return err
 				}
-				return saveP(settingsGroupAutoDownload, api.PersonalDownloadSettingsPatch{Limit: &n})
+				return saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Limit: &n})
 			})
 		if settingSwitchKey(c, "settings-download-skip-unread", m.SettingsSkipUnread(), "", p.SkipUnread, busy || !p.Auto) {
 			v := !p.SkipUnread
-			toast(saveP(settingsGroupAutoDownload, api.PersonalDownloadSettingsPatch{SkipUnread: &v}))
+			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{SkipUnread: &v}))
 		}
 		if settingSwitchKey(c, "settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "", p.IgnoreReuploads, busy || !p.Auto) {
 			v := !p.IgnoreReuploads
-			toast(saveP(settingsGroupAutoDownload, api.PersonalDownloadSettingsPatch{IgnoreReuploads: &v}))
+			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{IgnoreReuploads: &v}))
 		}
 	}
 
 	if g != nil {
 		head(settingsGroupConvertDownload, true)
-		a.conversionRules(c, "dlconv", g.Conversions, busy || !s.access.CanManageGlobal, func(rules []api.DownloadConversion) {
-			toast(saveG(settingsGroupConvertDownload, api.GlobalDownloadSettingsPatch{Conversions: &rules}))
+		a.conversionRules(c, "dlconv", g.Conversions, busy || !s.access.CanManageGlobal, func(rules []backend.DownloadConversion) {
+			toast(saveG(settingsGroupConvertDownload, backend.GlobalDownloadSettingsPatch{Conversions: &rules}))
 		})
 	}
 	if p != nil {
 		head(settingsGroupConvertRead, false)
-		a.conversionRules(c, "serveconv", p.Conversions, busy, func(rules []api.DownloadConversion) {
-			toast(saveP(settingsGroupConvertRead, api.PersonalDownloadSettingsPatch{Conversions: &rules}))
+		a.conversionRules(c, "serveconv", p.Conversions, busy, func(rules []backend.DownloadConversion) {
+			toast(saveP(settingsGroupConvertRead, backend.PersonalDownloadSettingsPatch{Conversions: &rules}))
 		})
 	}
 }
@@ -131,7 +131,7 @@ var (
 )
 
 // conversionRules：任一改动都会整份提交；服务端规则带超时、请求头等高级选项时只看不改，免得抹掉。
-func (a *app) conversionRules(c *ui.Context, key string, list api.DownloadConversionList, off bool, save func([]api.DownloadConversion)) {
+func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadConversionList, off bool, save func([]backend.DownloadConversion)) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	if list.HasAdvancedOptions {
@@ -141,7 +141,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list api.DownloadConver
 	if len(list.Rules) == 0 {
 		settingHint(c, m.SettingsConversionEmpty())
 	}
-	with := func(i int, edit func(*api.DownloadConversion)) []api.DownloadConversion {
+	with := func(i int, edit func(*backend.DownloadConversion)) []backend.DownloadConversion {
 		rules := cloneDownloadRules(list.Rules)
 		if edit == nil {
 			return append(rules[:i], rules[i+1:]...)
@@ -160,7 +160,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list api.DownloadConver
 					label := settingsConversionFormatLabel(m, o)
 					items = append(items, menuChoice{label: label, on: o == r.Target, do: func() {
 						if o != r.Target {
-							save(with(i, func(x *api.DownloadConversion) { x.Target = o }))
+							save(with(i, func(x *backend.DownloadConversion) { x.Target = o }))
 						}
 					}})
 				}
@@ -186,7 +186,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list api.DownloadConver
 							f := float64(n) / 100
 							qv = &f
 						}
-						save(with(i, func(x *api.DownloadConversion) { x.Quality = qv }))
+						save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
 					}
 					in := ui.TextInput(c.Key("q"), &d.text).Label(m.SettingsConversionQuality(src)).Placeholder(m.SettingsConversionQualityDefault()).Width(64).Height(32).Radius(16).
 						FontSize(fontBody).Disabled(off).OnSubmit(commit)
@@ -233,7 +233,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list api.DownloadConver
 	for _, o := range left {
 		items = append(items, menuChoice{label: settingsConversionFormatLabel(m, o), do: func() {
 			// 新加的默认转 WebP、质量用默认，和网页版一致
-			save(append(cloneDownloadRules(list.Rules), api.DownloadConversion{MIMEType: o, Target: "image/webp"}))
+			save(append(cloneDownloadRules(list.Rules), backend.DownloadConversion{MIMEType: o, Target: "image/webp"}))
 		}})
 	}
 	a.choiceMenu(c, key+"-add", add, ui.AnchorTopStart, m.SettingsConversionAddSource(), src, items)

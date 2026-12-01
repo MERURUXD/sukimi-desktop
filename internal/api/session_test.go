@@ -228,7 +228,7 @@ func TestSessionDoesNotSendCredentialsAcrossRedirect(t *testing.T) {
 	defer origin.Close()
 
 	s := NewSession(origin.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
-	_, err := ConnectKoSync(t.Context(), s, DownloadSettingsAccess{UserID: 7}, KoSyncCredentials{
+	_, err := ConnectKoSync(t.Context(), s, backend.DownloadSettingsAccess{UserID: 7}, backend.KoSyncCredentials{
 		ServerAddress: "https://sync.example.test", Username: "demo", Password: "fictional-ko-credential",
 	})
 	if n := received.Load(); n != 0 || err == nil {
@@ -250,7 +250,7 @@ func TestSessionDoesNotSendOldWriteAfterReloginDuringRefresh(t *testing.T) {
 	s.Reject(must(s.AccessToken(ctx)))
 	result := make(chan error, 1)
 	go func() {
-		_, err := StartSync(ctx, s, DownloadSettingsAccess{UserID: 7})
+		_, err := StartSync(ctx, s, backend.DownloadSettingsAccess{UserID: 7})
 		result <- err
 	}()
 	awaitFakeRequest(t, ctx, started)
@@ -299,7 +299,7 @@ func TestSessionDoesNotReplayPartiallyAppliedMutation(t *testing.T) {
 		write              func(context.Context, *Session) error
 	}{
 		{"StartSync", `{"startSync":{"result":"SUCCESS"}}`, func(ctx context.Context, s *Session) error {
-			_, err := StartSync(ctx, s, DownloadSettingsAccess{UserID: 7})
+			_, err := StartSync(ctx, s, backend.DownloadSettingsAccess{UserID: 7})
 			return err
 		}},
 		{"CreateBackup", `{"createBackup":{"url":"/backup/demo.tachibk"}}`, func(ctx context.Context, s *Session) error {

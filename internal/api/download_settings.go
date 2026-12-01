@@ -8,53 +8,9 @@ import (
 	"strings"
 
 	"github.com/Khan/genqlient/graphql"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
-
-type DownloadSettingsAccess struct {
-	Legacy          bool
-	CanManageGlobal bool
-	UserID          int
-}
-
-type DownloadConversion struct {
-	MIMEType string   `json:"mimeType"`
-	Target   string   `json:"target"`
-	Quality  *float64 `json:"compressionLevel"`
-}
-
-type DownloadConversionList struct {
-	Rules              []DownloadConversion
-	HasAdvancedOptions bool
-}
-
-type GlobalDownloadSettings struct {
-	Path        string
-	CBZ         bool
-	Conversions DownloadConversionList
-}
-
-type PersonalDownloadSettings struct {
-	Auto            bool
-	SkipUnread      bool
-	IgnoreReuploads bool
-	Limit           int
-	Conversions     DownloadConversionList
-}
-
-type GlobalDownloadSettingsPatch struct {
-	Path        *string               `json:"downloadsPath,omitempty"`
-	CBZ         *bool                 `json:"downloadAsCbz,omitempty"`
-	Conversions *[]DownloadConversion `json:"downloadConversions,omitempty"`
-}
-
-type PersonalDownloadSettingsPatch struct {
-	Auto            *bool                 `json:"autoDownloadNewChapters,omitempty"`
-	SkipUnread      *bool                 `json:"excludeEntryWithUnreadChapters,omitempty"`
-	IgnoreReuploads *bool                 `json:"autoDownloadIgnoreReUploads,omitempty"`
-	Limit           *int                  `json:"autoDownloadNewChaptersLimit,omitempty"`
-	Conversions     *[]DownloadConversion `json:"serveConversions,omitempty"`
-}
 
 var (
 	errDownloadSettingsAccess   = errors.New("读取下载设置权限失败")
@@ -65,91 +21,128 @@ var (
 	errDownloadSettingsResponse = errors.New("下载设置响应不完整")
 )
 
-func ReadDownloadSettingsAccess(ctx context.Context, c graphql.Client) (DownloadSettingsAccess, error) {
+func ReadDownloadSettingsAccess(ctx context.Context, c graphql.Client) (backend.DownloadSettingsAccess, error) {
 	r, err := DownloadSettingsAccount(ctx, c)
 	if err != nil {
 		if isLegacyDownloadSettingsAccountError(err) {
-			return DownloadSettingsAccess{Legacy: true, CanManageGlobal: true}, nil
+			return backend.DownloadSettingsAccess{Legacy: true, CanManageGlobal: true}, nil
 		}
-		return DownloadSettingsAccess{}, errDownloadSettingsAccess
+		return backend.DownloadSettingsAccess{}, errDownloadSettingsAccess
 	}
 	access, err := r.User.value()
 	if err != nil {
-		return DownloadSettingsAccess{}, errDownloadSettingsAccess
+		return backend.DownloadSettingsAccess{}, errDownloadSettingsAccess
 	}
 	return access, nil
 }
 
-func ReadGlobalDownloadSettings(ctx context.Context, c graphql.Client) (GlobalDownloadSettings, error) {
+func ReadGlobalDownloadSettings(ctx context.Context, c graphql.Client) (backend.GlobalDownloadSettings, error) {
 	r, err := GlobalDownloadSettingsRead(ctx, c)
 	if err != nil {
-		return GlobalDownloadSettings{}, errGlobalDownloadSettings
+		return backend.GlobalDownloadSettings{}, errGlobalDownloadSettings
 	}
 	settings, err := r.Settings.value()
 	if err != nil {
-		return GlobalDownloadSettings{}, errGlobalDownloadSettings
+		return backend.GlobalDownloadSettings{}, errGlobalDownloadSettings
 	}
 	return settings, nil
 }
 
-func ReadPersonalDownloadSettings(ctx context.Context, c graphql.Client, legacy bool) (PersonalDownloadSettings, error) {
+func ReadPersonalDownloadSettings(ctx context.Context, c graphql.Client, legacy bool) (backend.PersonalDownloadSettings, error) {
 	if legacy {
 		r, err := LegacyDownloadSettingsRead(ctx, c)
 		if err != nil {
-			return PersonalDownloadSettings{}, errPersonalDownloadSettings
+			return backend.PersonalDownloadSettings{}, errPersonalDownloadSettings
 		}
 		settings, err := r.Settings.value()
 		if err != nil {
-			return PersonalDownloadSettings{}, errPersonalDownloadSettings
+			return backend.PersonalDownloadSettings{}, errPersonalDownloadSettings
 		}
 		return settings, nil
 	}
 
 	r, err := PersonalDownloadSettingsRead(ctx, c)
 	if err != nil {
-		return PersonalDownloadSettings{}, errPersonalDownloadSettings
+		return backend.PersonalDownloadSettings{}, errPersonalDownloadSettings
 	}
 	settings, err := r.UserSettings.value()
 	if err != nil {
-		return PersonalDownloadSettings{}, errPersonalDownloadSettings
+		return backend.PersonalDownloadSettings{}, errPersonalDownloadSettings
 	}
 	return settings, nil
 }
 
-func SaveGlobalDownloadSettings(ctx context.Context, c graphql.Client, p GlobalDownloadSettingsPatch) (GlobalDownloadSettings, error) {
-	r, err := GlobalDownloadSettingsWrite(ctx, c, p)
+func SaveGlobalDownloadSettings(ctx context.Context, c graphql.Client, p backend.GlobalDownloadSettingsPatch) (backend.GlobalDownloadSettings, error) {
+	r, err := GlobalDownloadSettingsWrite(ctx, c, globalDownloadSettingsPatchWire{
+		Path: p.Path, CBZ: p.CBZ, Conversions: downloadConversionsWire(p.Conversions),
+	})
 	if err != nil {
-		return GlobalDownloadSettings{}, errSaveGlobalSettings
+		return backend.GlobalDownloadSettings{}, errSaveGlobalSettings
 	}
 	settings, err := r.SetSettings.Settings.value()
 	if err != nil {
-		return GlobalDownloadSettings{}, errSaveGlobalSettings
+		return backend.GlobalDownloadSettings{}, errSaveGlobalSettings
 	}
 	return settings, nil
 }
 
-func SavePersonalDownloadSettings(ctx context.Context, c graphql.Client, legacy bool, p PersonalDownloadSettingsPatch) (PersonalDownloadSettings, error) {
+func SavePersonalDownloadSettings(ctx context.Context, c graphql.Client, legacy bool, patch backend.PersonalDownloadSettingsPatch) (backend.PersonalDownloadSettings, error) {
+	p := personalDownloadSettingsPatchWire{
+		Auto: patch.Auto, SkipUnread: patch.SkipUnread, IgnoreReuploads: patch.IgnoreReuploads,
+		Limit: patch.Limit, Conversions: downloadConversionsWire(patch.Conversions),
+	}
 	if legacy {
 		r, err := LegacyDownloadSettingsWrite(ctx, c, p)
 		if err != nil {
-			return PersonalDownloadSettings{}, errSavePersonalSettings
+			return backend.PersonalDownloadSettings{}, errSavePersonalSettings
 		}
 		settings, err := r.SetSettings.Settings.value()
 		if err != nil {
-			return PersonalDownloadSettings{}, errSavePersonalSettings
+			return backend.PersonalDownloadSettings{}, errSavePersonalSettings
 		}
 		return settings, nil
 	}
 
 	r, err := PersonalDownloadSettingsWrite(ctx, c, p)
 	if err != nil {
-		return PersonalDownloadSettings{}, errSavePersonalSettings
+		return backend.PersonalDownloadSettings{}, errSavePersonalSettings
 	}
 	settings, err := r.SetUserSettings.UserSettings.value()
 	if err != nil {
-		return PersonalDownloadSettings{}, errSavePersonalSettings
+		return backend.PersonalDownloadSettings{}, errSavePersonalSettings
 	}
 	return settings, nil
+}
+
+type downloadConversionWire struct {
+	MIMEType string   `json:"mimeType"`
+	Target   string   `json:"target"`
+	Quality  *float64 `json:"compressionLevel"`
+}
+
+func downloadConversionsWire(rules *[]backend.DownloadConversion) *[]downloadConversionWire {
+	if rules == nil {
+		return nil
+	}
+	out := make([]downloadConversionWire, len(*rules))
+	for i, rule := range *rules {
+		out[i] = downloadConversionWire(rule)
+	}
+	return &out
+}
+
+type globalDownloadSettingsPatchWire struct {
+	Path        *string                   `json:"downloadsPath,omitempty"`
+	CBZ         *bool                     `json:"downloadAsCbz,omitempty"`
+	Conversions *[]downloadConversionWire `json:"downloadConversions,omitempty"`
+}
+
+type personalDownloadSettingsPatchWire struct {
+	Auto            *bool                     `json:"autoDownloadNewChapters,omitempty"`
+	SkipUnread      *bool                     `json:"excludeEntryWithUnreadChapters,omitempty"`
+	IgnoreReuploads *bool                     `json:"autoDownloadIgnoreReUploads,omitempty"`
+	Limit           *int                      `json:"autoDownloadNewChaptersLimit,omitempty"`
+	Conversions     *[]downloadConversionWire `json:"serveConversions,omitempty"`
 }
 
 type downloadSettingsAccountWire struct {
@@ -158,11 +151,11 @@ type downloadSettingsAccountWire struct {
 	Permissions *[]string `json:"permissions"`
 }
 
-func (w downloadSettingsAccountWire) value() (DownloadSettingsAccess, error) {
+func (w downloadSettingsAccountWire) value() (backend.DownloadSettingsAccess, error) {
 	if w.ID == nil || w.Roles == nil || w.Permissions == nil || *w.ID < 0 {
-		return DownloadSettingsAccess{}, errDownloadSettingsResponse
+		return backend.DownloadSettingsAccess{}, errDownloadSettingsResponse
 	}
-	access := DownloadSettingsAccess{UserID: *w.ID}
+	access := backend.DownloadSettingsAccess{UserID: *w.ID}
 	for _, role := range *w.Roles {
 		if role == "ADMIN" {
 			access.CanManageGlobal = true
@@ -182,15 +175,15 @@ type globalDownloadSettingsWire struct {
 	Conversions *downloadSettingsConversionListWire `json:"downloadConversions"`
 }
 
-func (w globalDownloadSettingsWire) value() (GlobalDownloadSettings, error) {
+func (w globalDownloadSettingsWire) value() (backend.GlobalDownloadSettings, error) {
 	if w.Path == nil || w.CBZ == nil || w.Conversions == nil {
-		return GlobalDownloadSettings{}, errDownloadSettingsResponse
+		return backend.GlobalDownloadSettings{}, errDownloadSettingsResponse
 	}
 	conversions, err := w.Conversions.value()
 	if err != nil {
-		return GlobalDownloadSettings{}, err
+		return backend.GlobalDownloadSettings{}, err
 	}
-	return GlobalDownloadSettings{
+	return backend.GlobalDownloadSettings{
 		Path:        *w.Path,
 		CBZ:         *w.CBZ,
 		Conversions: conversions,
@@ -205,15 +198,15 @@ type personalDownloadSettingsWire struct {
 	Conversions     *downloadSettingsConversionListWire `json:"serveConversions"`
 }
 
-func (w personalDownloadSettingsWire) value() (PersonalDownloadSettings, error) {
+func (w personalDownloadSettingsWire) value() (backend.PersonalDownloadSettings, error) {
 	if w.Auto == nil || w.SkipUnread == nil || w.IgnoreReuploads == nil || w.Limit == nil || w.Conversions == nil {
-		return PersonalDownloadSettings{}, errDownloadSettingsResponse
+		return backend.PersonalDownloadSettings{}, errDownloadSettingsResponse
 	}
 	conversions, err := w.Conversions.value()
 	if err != nil {
-		return PersonalDownloadSettings{}, err
+		return backend.PersonalDownloadSettings{}, err
 	}
-	return PersonalDownloadSettings{
+	return backend.PersonalDownloadSettings{
 		Auto:            *w.Auto,
 		SkipUnread:      *w.SkipUnread,
 		IgnoreReuploads: *w.IgnoreReuploads,
@@ -224,12 +217,12 @@ func (w personalDownloadSettingsWire) value() (PersonalDownloadSettings, error) 
 
 type downloadSettingsConversionListWire []downloadSettingsConversionWire
 
-func (w downloadSettingsConversionListWire) value() (DownloadConversionList, error) {
-	out := DownloadConversionList{Rules: make([]DownloadConversion, len(w))}
+func (w downloadSettingsConversionListWire) value() (backend.DownloadConversionList, error) {
+	out := backend.DownloadConversionList{Rules: make([]backend.DownloadConversion, len(w))}
 	for i, rule := range w {
 		conversion, advanced, err := rule.value()
 		if err != nil {
-			return DownloadConversionList{}, err
+			return backend.DownloadConversionList{}, err
 		}
 		out.Rules[i] = conversion
 		if advanced {
@@ -248,28 +241,28 @@ type downloadSettingsConversionWire struct {
 	Headers        json.RawMessage `json:"headers"`
 }
 
-func (w downloadSettingsConversionWire) value() (DownloadConversion, bool, error) {
+func (w downloadSettingsConversionWire) value() (backend.DownloadConversion, bool, error) {
 	if w.MIMEType == nil || w.Target == nil ||
 		w.Quality == nil || w.CallTimeout == nil || w.ConnectTimeout == nil || w.Headers == nil {
-		return DownloadConversion{}, false, errDownloadSettingsResponse
+		return backend.DownloadConversion{}, false, errDownloadSettingsResponse
 	}
 	quality, err := downloadSettingsNullableFloat(w.Quality)
 	if err != nil {
-		return DownloadConversion{}, false, err
+		return backend.DownloadConversion{}, false, err
 	}
 	callTimeout, err := downloadSettingsNullableString(w.CallTimeout)
 	if err != nil {
-		return DownloadConversion{}, false, err
+		return backend.DownloadConversion{}, false, err
 	}
 	connectTimeout, err := downloadSettingsNullableString(w.ConnectTimeout)
 	if err != nil {
-		return DownloadConversion{}, false, err
+		return backend.DownloadConversion{}, false, err
 	}
 	hasHeaders, err := downloadSettingsHeadersPresent(w.Headers)
 	if err != nil {
-		return DownloadConversion{}, false, err
+		return backend.DownloadConversion{}, false, err
 	}
-	return DownloadConversion{
+	return backend.DownloadConversion{
 		MIMEType: *w.MIMEType,
 		Target:   *w.Target,
 		Quality:  quality,

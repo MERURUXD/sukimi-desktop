@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Khan/genqlient/graphql"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type librarySourceSettingsTestServer struct {
@@ -257,17 +258,17 @@ func TestLibrarySourceSettingsModernScopesAndExplicitZeroFalse(t *testing.T) {
 	enabled, flareURL := false, ""
 	timeout, ttl := 0, 0
 	sessionName, fallback := " ", false
-	patch := GlobalLibrarySourceSettingsPatch{
+	patch := backend.GlobalLibrarySourceSettingsPatch{
 		UpdateInterval:       &interval,
 		MaxSourcesInParallel: &concurrency,
 		LocalSourcePath:      &path,
 		KCEFEnabled:          &kcef,
-		FlareSolverrSettingsPatch: FlareSolverrSettingsPatch{
+		FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{
 			Enabled: &enabled, URL: &flareURL, Timeout: &timeout,
 			SessionName: &sessionName, SessionTTL: &ttl, ResponseFallback: &fallback,
 		},
 	}
-	normalized, err := NormalizeGlobalLibrarySourceSettingsPatch(*snapshot.Global, patch)
+	normalized, err := backend.NormalizeGlobalLibrarySourceSettingsPatch(*snapshot.Global, patch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +290,7 @@ func TestLibrarySourceSettingsModernScopesAndExplicitZeroFalse(t *testing.T) {
 	}
 
 	unread, started, completed, update := false, false, false, false
-	personalPatch := PersonalLibraryUpdateSettingsPatch{
+	personalPatch := backend.PersonalLibraryUpdateSettingsPatch{
 		ExcludeUnreadChapters: &unread,
 		ExcludeNotStarted:     &started,
 		ExcludeCompleted:      &completed,
@@ -323,7 +324,7 @@ func TestLibrarySourceSettingsLegacyWritesPersonalFieldsToGlobal(t *testing.T) {
 		t.Fatalf("旧版设置读取错误：%+v %v", snapshot, err)
 	}
 	update := false
-	saved, err := SavePersonalLibraryUpdateSettings(ctx, client, true, PersonalLibraryUpdateSettingsPatch{UpdateMangas: &update})
+	saved, err := SavePersonalLibraryUpdateSettings(ctx, client, true, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &update})
 	if err != nil || saved.UpdateMangas {
 		t.Fatalf("旧版个人设置保存错误：%+v %v", saved, err)
 	}
@@ -390,26 +391,26 @@ func TestLibrarySourceSettingsPermissionsAndIncompleteResponses(t *testing.T) {
 		fake.incompleteWrite = true
 		client := librarySourceSettingsTestClient(t, fake)
 		on := true
-		if _, err := SaveGlobalLibrarySourceSettings(ctx, client, GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err == nil {
+		if _, err := SaveGlobalLibrarySourceSettings(ctx, client, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err == nil {
 			t.Fatal("不完整的写入响应被当成成功")
 		}
-		if _, err := SavePersonalLibraryUpdateSettings(ctx, client, false, PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
+		if _, err := SavePersonalLibraryUpdateSettings(ctx, client, false, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err == nil {
 			t.Fatal("不完整的个人写入响应被当成成功")
 		}
 	})
 }
 
 func TestLibrarySourceSettingsValidation(t *testing.T) {
-	current := GlobalLibrarySourceSettings{
+	current := backend.GlobalLibrarySourceSettings{
 		UpdateInterval:       24,
 		MaxSourcesInParallel: 4,
-		FlareSolverr: FlareSolverrSettings{
+		FlareSolverr: backend.FlareSolverrSettings{
 			URL: "http://localhost:8191",
 		},
 	}
 	for _, interval := range []float64{0, 6, 12, 24, 48, 72, 168} {
 		value := interval
-		if _, err := NormalizeGlobalLibrarySourceSettingsPatch(current, GlobalLibrarySourceSettingsPatch{UpdateInterval: &value}); err != nil {
+		if _, err := backend.NormalizeGlobalLibrarySourceSettingsPatch(current, backend.GlobalLibrarySourceSettingsPatch{UpdateInterval: &value}); err != nil {
 			t.Fatalf("合法间隔 %v 被拒绝：%v", interval, err)
 		}
 	}
@@ -418,18 +419,18 @@ func TestLibrarySourceSettingsValidation(t *testing.T) {
 	zeroConcurrency, highConcurrency := 0, 21
 	badURL, credentialURL := "ftp://example.test", "http://user:pass@example.test"
 	negative, path, enabled, emptyURL := -1, "bad\x00path", true, ""
-	for _, patch := range []GlobalLibrarySourceSettingsPatch{
+	for _, patch := range []backend.GlobalLibrarySourceSettingsPatch{
 		{UpdateInterval: &invalidInterval},
 		{MaxSourcesInParallel: &zeroConcurrency},
 		{MaxSourcesInParallel: &highConcurrency},
 		{LocalSourcePath: &path},
-		{FlareSolverrSettingsPatch: FlareSolverrSettingsPatch{URL: &badURL}},
-		{FlareSolverrSettingsPatch: FlareSolverrSettingsPatch{URL: &credentialURL}},
-		{FlareSolverrSettingsPatch: FlareSolverrSettingsPatch{Timeout: &negative}},
-		{FlareSolverrSettingsPatch: FlareSolverrSettingsPatch{SessionTTL: &negative}},
-		{FlareSolverrSettingsPatch: FlareSolverrSettingsPatch{Enabled: &enabled, URL: &emptyURL}},
+		{FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{URL: &badURL}},
+		{FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{URL: &credentialURL}},
+		{FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{Timeout: &negative}},
+		{FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{SessionTTL: &negative}},
+		{FlareSolverrSettingsPatch: backend.FlareSolverrSettingsPatch{Enabled: &enabled, URL: &emptyURL}},
 	} {
-		if _, err := NormalizeGlobalLibrarySourceSettingsPatch(current, patch); err == nil {
+		if _, err := backend.NormalizeGlobalLibrarySourceSettingsPatch(current, patch); err == nil {
 			t.Fatalf("非法设置被接受：%+v", patch)
 		}
 	}
@@ -447,10 +448,10 @@ func TestLibrarySourceSettingsQueriesDoNotRequestSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	on := true
-	if _, err := SaveGlobalLibrarySourceSettings(ctx, client, GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err != nil {
+	if _, err := SaveGlobalLibrarySourceSettings(ctx, client, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &on}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SavePersonalLibraryUpdateSettings(ctx, client, false, PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err != nil {
+	if _, err := SavePersonalLibraryUpdateSettings(ctx, client, false, backend.PersonalLibraryUpdateSettingsPatch{UpdateMangas: &on}); err != nil {
 		t.Fatal(err)
 	}
 
