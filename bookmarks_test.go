@@ -411,12 +411,40 @@ func TestBookmarksUnknownAccountKeepsDetail(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("详情照常取到", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && h.a.reader.d.pageMarksUnknown })
+	// 不知道有没有记过：不画成确定的「添加」
+	if h.tt.HasText(zh.DetailAddPageBookmark()) || h.tt.HasText(zh.DetailRemovePageBookmark()) {
+		t.Fatal("页书签不可信时还说添加或移除")
+	}
 	before := h.fake.Requests("MangaDetail")
-	h.click(zh.DetailAddPageBookmark())
+	h.click(zh.DetailBookmarkAccountUnavailable())
 	h.until("提示并重取", func() bool {
-		return h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) && h.fake.Requests("MangaDetail") > before
+		return h.a.reader.bookmarkError == zh.DetailBookmarkAccountUnavailable() && h.fake.Requests("MangaDetail") > before
 	})
 	if h.fake.Requests("SetPageBookmarks") != 0 || h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(99)] != "1" {
 		t.Fatal("查不到账号时写了页书签")
+	}
+}
+
+// 这次没取到页书签就沿用手里的，不当成空的存进快照；阅读器开着合并时也一样。
+func TestUnreadablePageMarksKeepWhatWeHad(t *testing.T) {
+	d := &detail{m: &manga{id: 1}, chapters: []chapter{{id: 1, pageMarks: []int{2, 5}}}, fresh: true}
+	unknown := backend.MangaDetail{PageBookmarksUnknown: true, Chapters: []backend.Chapter{{ID: 1}, {ID: 2}}}
+	d.fill(unknown)
+	if !slices.Equal(d.chapters[0].pageMarks, []int{2, 5}) || len(d.chapters[1].pageMarks) != 0 || d.pageMarksTrusted() {
+		t.Fatalf("取不到页书签时 %+v", d.chapters)
+	}
+	if snap := snapOfDetail(d); !slices.Equal(snap.Chapters[0].PageMarks, []int{2, 5}) {
+		t.Fatalf("快照里的页书签被清空：%+v", snap.Chapters[0])
+	}
+	a := newApp(&config{}, &backend.MemoryTokens{}, func(func()) {})
+	defer a.stop()
+	a.mergeFreshChapters(d, unknown, 0, 0)
+	if !slices.Equal(d.chapters[0].pageMarks, []int{2, 5}) || d.pageMarksTrusted() {
+		t.Fatalf("合并时清空了页书签：%+v", d.chapters[0])
+	}
+	known := backend.MangaDetail{Chapters: []backend.Chapter{{ID: 1, PageBookmarks: []int{7}}, {ID: 2}}}
+	a.mergeFreshChapters(d, known, 0, 0)
+	if !slices.Equal(d.chapters[0].pageMarks, []int{7}) || !d.pageMarksTrusted() {
+		t.Fatalf("取到了却没换上：%+v", d.chapters[0])
 	}
 }

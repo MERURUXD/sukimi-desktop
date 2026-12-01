@@ -2119,13 +2119,13 @@ func (msgs Messages) DetailBackTooltip(label string) string {
 	return Catalog.Format(msgs.locale, "detailBackTooltip", map[string]any{"label": label})
 }
 
-// DetailBookmarkAccountUnavailable says "未取得账号信息，无法保存本页书签，请重试"
+// DetailBookmarkAccountUnavailable says "未取得账号信息，暂时不能改页书签，请稍后再试"
 // in the language the app shows.
 func DetailBookmarkAccountUnavailable() string {
 	return In(i18n.Locale()).DetailBookmarkAccountUnavailable()
 }
 
-// DetailBookmarkAccountUnavailable says "未取得账号信息，无法保存本页书签，请重试"
+// DetailBookmarkAccountUnavailable says "未取得账号信息，暂时不能改页书签，请稍后再试"
 // in the language of msgs.
 func (msgs Messages) DetailBookmarkAccountUnavailable() string {
 	return Catalog.Format(msgs.locale, "detailBookmarkAccountUnavailable", nil)
