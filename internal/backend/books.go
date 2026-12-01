@@ -93,6 +93,8 @@ type MangaDetail struct {
 	// LastReadChapter 是最近读的一话的 ID，0 为没有。
 	LastReadChapter int       `json:"lastReadChapter,omitempty"`
 	Chapters        []Chapter `json:"chapters"`
+	// PageBookmarksUnknown：有人记过页书签却查不到当前账号，各话的 PageBookmarks 不可信，不能按它改写。
+	PageBookmarksUnknown bool `json:"pageBookmarksUnknown,omitempty"`
 }
 
 type Chapter struct {

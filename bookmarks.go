@@ -155,7 +155,12 @@ func (a *app) togglePageBookmark(d *detail, ch, page int) {
 	if ch < 0 || ch >= len(d.chapters) || page < 0 {
 		return
 	}
-	// 页书签整份覆盖写回：按快照里的旧列表改会删掉别处后来加的
+	// 页书签整份覆盖写回：按快照里的旧列表、或查不到账号时读到的空列表改，会删掉已有的
+	if d.pageMarksUnknown {
+		a.bookmarkNotice(d, a.messages().DetailBookmarkAccountUnavailable())
+		a.syncPageBookmarks(d)
+		return
+	}
 	if !d.fresh {
 		a.bookmarkNotice(d, a.messages().DetailBookmarkSyncing())
 		a.syncPageBookmarks(d)

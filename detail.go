@@ -35,42 +35,44 @@ type detail struct {
 	refreshing bool
 	refetch    bool // 最新的到时阅读器正开着这部，章节列表没换，关掉阅读器后再取
 	// fresh：章节的书签、元数据是这次从服务端取到的。来自快照时为假，页书签要按服务端现有的列表改，到了才放开
-	fresh       bool
-	err         string
-	title       string
-	author      string
-	status      backend.MangaStatus
-	source      string
-	desc        string
-	genres      []string
-	lastRead    int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
-	chapters    []chapter // 按来源顺序从旧到新
-	list        ui.ListState
-	scroll      ui.ScrollState
-	rows        []int // 列表第 k 行对应 chapters[rows[k-2]]
-	opened      time.Time
-	hero        ui.Rect
-	sheet       bool
-	tags        tagEditor
-	filter      int
-	asc         bool
-	resume      bool
-	from        string // 为空表示从书库打开
-	slot        string // 为空表示非封面网格入口打开
-	slotR       float32
-	sourceID    string
-	realURL     string
-	coverNotice string
-	zoom        bool
-	full        *ui.Bitmap
-	picking     bool
-	picked      map[int]bool
-	anchor      int       // Shift 区间选起点；-1 表示未选
-	flowTime    float64   // 流动背景累计时间（秒），暂停时冻结
-	flowAt      time.Time // 上一帧时间戳，暂停时清零
-	flowImg     *image.RGBA
-	flowBmp     *ui.Bitmap
-	flowKey     flowCacheKey
+	fresh bool
+	// pageMarksUnknown：取到的详情里页书签不可信（查不到当前账号），改页书签前要重取
+	pageMarksUnknown bool
+	err              string
+	title            string
+	author           string
+	status           backend.MangaStatus
+	source           string
+	desc             string
+	genres           []string
+	lastRead         int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
+	chapters         []chapter // 按来源顺序从旧到新
+	list             ui.ListState
+	scroll           ui.ScrollState
+	rows             []int // 列表第 k 行对应 chapters[rows[k-2]]
+	opened           time.Time
+	hero             ui.Rect
+	sheet            bool
+	tags             tagEditor
+	filter           int
+	asc              bool
+	resume           bool
+	from             string // 为空表示从书库打开
+	slot             string // 为空表示非封面网格入口打开
+	slotR            float32
+	sourceID         string
+	realURL          string
+	coverNotice      string
+	zoom             bool
+	full             *ui.Bitmap
+	picking          bool
+	picked           map[int]bool
+	anchor           int       // Shift 区间选起点；-1 表示未选
+	flowTime         float64   // 流动背景累计时间（秒），暂停时冻结
+	flowAt           time.Time // 上一帧时间戳，暂停时清零
+	flowImg          *image.RGBA
+	flowBmp          *ui.Bitmap
+	flowKey          flowCacheKey
 }
 
 type flowCacheKey struct {
@@ -179,7 +181,7 @@ func (a *app) openDetail(m *manga) *detail {
 }
 
 func (d *detail) fill(r backend.MangaDetail) {
-	d.fresh, d.refetch = true, false
+	d.fresh, d.refetch, d.pageMarksUnknown = true, false, r.PageBookmarksUnknown
 	d.title = r.Title
 	d.realURL = r.WebURL
 	var names []string

@@ -78,10 +78,10 @@ func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (bac
 	if err != nil {
 		return backend.MangaDetail{}, err
 	}
-	return detailOf(r, s.account(ctx))
+	return detailOf(r, s.account(ctx)), nil
 }
 
-func detailOf(r *MangaDetailResponse, acct *account) (backend.MangaDetail, error) {
+func detailOf(r *MangaDetailResponse, acct *account) backend.MangaDetail {
 	mg := r.Manga
 	d := backend.MangaDetail{
 		ID: mg.Id, Title: mg.Title, Author: deref(mg.Author), Artist: deref(mg.Artist),
@@ -97,9 +97,7 @@ func detailOf(r *MangaDetailResponse, acct *account) (backend.MangaDetail, error
 	}
 	for i, n := range r.Chapters.Nodes {
 		pages, err := acct.pageBookmarks(metaMap(n.Meta))
-		if err != nil {
-			return backend.MangaDetail{}, err
-		}
+		d.PageBookmarksUnknown = d.PageBookmarksUnknown || err != nil
 		d.Chapters[i] = backend.Chapter{
 			ID: n.Id, Order: n.SourceOrder, Name: n.Name, Scanlator: deref(n.Scanlator),
 			UploadedAt: millis(n.UploadDate), Pages: n.PageCount, PageBookmarks: pages,
@@ -109,7 +107,7 @@ func detailOf(r *MangaDetailResponse, acct *account) (backend.MangaDetail, error
 			},
 		}
 	}
-	return d, nil
+	return d
 }
 
 func (s *Session) ChapterPages(ctx context.Context, chapter int) ([]string, error) {

@@ -398,3 +398,25 @@ func TestBookmarksVisual(t *testing.T) {
 	h.until("本页书签已保存", func() bool { return h.tt.HasText(zh.DetailRemovePageBookmark()) })
 	save("reader-page-bookmark.png")
 }
+
+// 别的账号记过页书签、当前账号又查不到时，详情照常打开；改页书签不写，提示并重取。
+func TestBookmarksUnknownAccountKeepsDetail(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.NoUser = true
+	h.fake.Chapters, h.fake.Pages = 3, 3
+	id := apitest.ChapterID(2, 1)
+	other := h.fake.ChapterState(id)
+	other.PageBookmarks = map[string]string{apitest.PageBookmarkKey(99): "1"}
+	h.fake.SetChapter(id, other)
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("详情照常取到", func() bool { return h.a.reader != nil && h.a.reader.d.fresh && h.a.reader.d.pageMarksUnknown })
+	before := h.fake.Requests("MangaDetail")
+	h.click(zh.DetailAddPageBookmark())
+	h.until("提示并重取", func() bool {
+		return h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) && h.fake.Requests("MangaDetail") > before
+	})
+	if h.fake.Requests("SetPageBookmarks") != 0 || h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(99)] != "1" {
+		t.Fatal("查不到账号时写了页书签")
+	}
+}
