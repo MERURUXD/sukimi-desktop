@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
@@ -24,7 +23,7 @@ type homePage struct {
 	stale    bool // 进度或历史变更后标记，下次进首页重取
 	user     *int // 过滤历史隐藏记录用；nil 表示未查到，不隐藏
 	cur      int
-	recent   *api.RecentReadsResponse // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛
+	recent   []backend.Read // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛；nil 是还没取到
 	hideKey  homeHideKey
 	opening  int
 	seed     string
@@ -83,15 +82,15 @@ func (a *app) loadHome(p *homePage) {
 	gen := p.gen
 	p.loading, p.stale = true, false
 	a.loadWeek(p)
-	s, ctx, known := a.gql(), a.sessionCtx, p.user
+	s, ctx, known := a.conn, a.sessionCtx, p.user
 	a.later(func() func() {
 		user := known
 		if user == nil {
-			if r, err := api.CurrentUser(ctx, s); err == nil {
-				user = &r.User.Id
+			if id, err := s.CurrentUser(ctx); err == nil {
+				user = &id
 			}
 		}
-		r, err := api.RecentReads(ctx, s)
+		r, err := s.RecentReads(ctx)
 		return func() {
 			if gen != p.gen {
 				return
@@ -108,8 +107,6 @@ func (a *app) loadHome(p *homePage) {
 	})
 }
 
-type recentNode = api.RecentReadsChaptersChapterNodeListNodesChapterType
-
 func (a *app) syncHomeHide() {
 	if p := a.homePage; p != nil && p.recent != nil && p.hideKey != a.homeHideKey() {
 		a.fillHome(p)
@@ -119,38 +116,30 @@ func (a *app) syncHomeHide() {
 // fillHome 按当前的隐藏 NSFW 设置重新挑继续阅读和这一周的阅读：同网页版从源头去掉，被去掉的由后面的补上。
 func (a *app) fillHome(p *homePage) {
 	p.hideKey = a.homeHideKey()
-	var nodes []recentNode
-	for _, n := range p.recent.Chapters.Nodes {
-		var source string
-		if n.Manga.Source != nil {
-			source = n.Manga.Source.Id
-		}
-		if !a.homeHidden(a.strayFrom(a.mangaRef(n.Manga.Id, n.Manga.Title, deref(n.Manga.ThumbnailUrl)), source)) {
+	var nodes []backend.Read
+	for _, n := range p.recent {
+		if !a.homeHidden(a.strayFrom(a.mangaRef(n.Manga.ID, n.Manga.Title, n.Manga.Cover), n.Manga.SourceID)) {
 			nodes = append(nodes, n)
 		}
 	}
-	p.fill(nodes, len(p.recent.Chapters.Nodes) >= recentReadsLimit, p.user, a.now.Unix())
+	p.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, p.user, a.now.Unix())
 }
 
 // full：服务端给的条数到了上限，更早几天的阅读可能不全。
-func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
+func (p *homePage) fill(nodes []backend.Read, full bool, user *int, now int64) {
 	reads := make([]home.Read, len(nodes))
 	p.anyRead = false
 	for i, n := range nodes {
-		var hides []hideMark
-		for _, m := range n.Meta {
-			hides = appendHide(hides, m.Key, m.Value)
-		}
-		at := seconds(n.User.LastReadAt, false)
+		c := n.Chapter
 		reads[i] = home.Read{
-			Manga: n.Manga.Id,
-			Chapter: home.Chapter{ID: n.Id, Name: n.Name, Number: n.ChapterNumber, Pages: max(n.PageCount, 0), LastPage: n.User.LastPageRead,
-				Read: n.User.IsRead, LastReadAt: at},
-			Visible: home.Visible(at, hiddenAt(hides, user)),
+			Manga: n.Manga.ID,
+			Chapter: home.Chapter{ID: c.ID, Name: c.Name, Number: c.Number, Pages: c.Pages, LastPage: c.LastPage,
+				Read: c.Read, LastReadAt: c.LastReadAt},
+			Visible: home.Visible(c.LastReadAt, hiddenAt(appendHides(nil, c.Meta), user)),
 		}
-		if u := n.Manga.User.FirstUnreadChapter; u != nil {
-			reads[i].FirstUnread = &home.Chapter{ID: u.Id, Name: u.Name, Number: u.ChapterNumber, Pages: max(u.PageCount, 0), LastPage: u.User.LastPageRead,
-				LastReadAt: seconds(u.User.LastReadAt, false)}
+		if u := n.FirstUnread; u != nil {
+			reads[i].FirstUnread = &home.Chapter{ID: u.ID, Name: u.Name, Number: u.Number, Pages: u.Pages, LastPage: u.LastPage,
+				LastReadAt: u.LastReadAt}
 		}
 		p.anyRead = p.anyRead || reads[i].Visible
 	}
@@ -159,17 +148,13 @@ func (p *homePage) fill(nodes []recentNode, full bool, user *int, now int64) {
 	p.reads = nil
 	for _, x := range home.Continue(reads, now, homeReads) {
 		i := 0
-		for nodes[i].Id != x.Chapter.ID {
+		for nodes[i].Chapter.ID != x.Chapter.ID {
 			i++
 		}
 		mg := nodes[i].Manga
-		var source, sourceName string
-		if mg.Source != nil {
-			source, sourceName = mg.Source.Id, mg.Source.DisplayName
-		}
 		p.reads = append(p.reads, homeRead{
-			Reading: x, title: mg.Title, cover: deref(mg.ThumbnailUrl), source: source, at: x.Chapter.LastReadAt,
-			author: deref(mg.Author), sourceName: sourceName, status: api.StatusOf(mg.Status), unread: mg.User.UnreadCount,
+			Reading: x, title: mg.Title, cover: mg.Cover, source: mg.SourceID, at: x.Chapter.LastReadAt,
+			author: mg.Author, sourceName: mg.SourceName, status: mg.Status, unread: mg.Unread,
 		})
 	}
 	p.readsCut = full && len(p.reads) < homeReads

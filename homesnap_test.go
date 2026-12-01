@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
@@ -11,9 +11,10 @@ func homeSnapSaved(h *harness) bool {
 	var r homeRecentSnap
 	var w homeWeekSnap
 	var s homeStatsSnap
-	return h.a.snaps.Load(homeRecentSnapName, h.url, homeSnapVersion(api.RecentReads_Operation), &r) && r.Recent != nil &&
-		h.a.snaps.Load(homeWeekSnapName, h.url, homeSnapVersion(api.WeekUpdates_Operation), &w) && w.Ups != nil &&
-		h.a.snaps.Load(homeStatsSnapName, h.url, homeSnapVersion(api.ReadStats_Operation), &s) && len(s.Reads) > 0
+	v := homeSnapVersion(backend.Suwayomi)
+	return h.a.snaps.Load(homeRecentSnapName, h.url, v, &r) && r.Recent != nil &&
+		h.a.snaps.Load(homeWeekSnapName, h.url, v, &w) && w.Ups != nil &&
+		h.a.snaps.Load(homeStatsSnapName, h.url, v, &s) && len(s.Reads) > 0
 }
 
 // homeSnapHarness 连上一次进首页，等首页三份快照都存好。
@@ -60,7 +61,7 @@ func TestHomeSnapShownUntilFreshArrives(t *testing.T) {
 		release()
 	}
 	h.until("换成最新的", func() bool {
-		return !p.loading && !p.week.loading && !p.stats.loading && p.recent != cached
+		return !p.loading && !p.week.loading && !p.stats.loading && len(p.recent) > 0 && &p.recent[0] != &cached[0]
 	})
 }
 
@@ -88,10 +89,8 @@ func TestHomeSnapDroppedOnSignOut(t *testing.T) {
 	h.a.signOut()
 	for _, name := range []string{homeRecentSnapName, homeWeekSnapName, homeStatsSnapName} {
 		var v map[string]any
-		for _, op := range []string{api.RecentReads_Operation, api.WeekUpdates_Operation, api.ReadStats_Operation} {
-			if h.a.snaps.Load(name, h.url, homeSnapVersion(op), &v) {
-				t.Fatalf("退出登录后 %s 还在", name)
-			}
+		if h.a.snaps.Load(name, h.url, homeSnapVersion(backend.Suwayomi), &v) {
+			t.Fatalf("退出登录后 %s 还在", name)
 		}
 	}
 }
@@ -99,10 +98,10 @@ func TestHomeSnapDroppedOnSignOut(t *testing.T) {
 // 最新的先到了，晚到的快照不盖它；本周更新的起点对不上的快照不用。
 func TestHomeSnapNeverReplacesFresh(t *testing.T) {
 	a := &app{}
-	fresh := &api.RecentReadsResponse{}
+	fresh := []backend.Read{{Manga: backend.Manga{ID: 1}}}
 	p := &homePage{recent: fresh, loaded: true}
-	a.applyHomeRecent(p, homeRecentSnap{Recent: &api.RecentReadsResponse{}})
-	if p.recent != fresh {
+	a.applyHomeRecent(p, homeRecentSnap{Recent: []backend.Read{}})
+	if len(p.recent) != 1 {
 		t.Fatal("快照盖了最新的继续阅读")
 	}
 	p.week = homeWeek{want: 100, asOf: 100, loaded: true, ups: []home.Update{{Manga: 1}}}

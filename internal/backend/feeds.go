@@ -1,0 +1,66 @@
+package backend
+
+import "context"
+
+// Read 是一条阅读记录：读过的一话和它的作品。作品只填列表查得到的字段。
+type Read struct {
+	Chapter Chapter
+	Manga   Manga
+	// FirstUnread 是这部作品最先没读的一话，只有 RecentReads 给。
+	FirstUnread *Chapter
+}
+
+// ReadsQuery 按阅读时间从新到旧分页取阅读记录。Cursor 为空从头取。
+type ReadsQuery struct {
+	Cursor string
+	Limit  int
+	// Since 大于 0 时只要阅读时间不早于它的，作品只填 ID。
+	Since int64
+}
+
+// Page 是一页列表。Next 为空表示没有更多；Total 是全部条数，-1 表示不知道。
+type Page[T any] struct {
+	Items []T
+	Next  string
+	Total int
+}
+
+// Update 是书库里新抓到的一话。作品带 AddedAt：加入书库那一刻一并抓到的不算更新，由界面去掉。
+type Update struct {
+	Chapter Chapter
+	Manga   Manga
+}
+
+// UpdatesQuery 按抓到的时间从新到旧分页取书库的新章节；Since 同 ReadsQuery。
+type UpdatesQuery struct {
+	Cursor string
+	Limit  int
+	Since  int64
+}
+
+// RecentReadsLimit 是 RecentReads 至多给的条数（Suwayomi 查询里的 first 与它一致）。
+const RecentReadsLimit = 150
+
+// UpdateJob 是书库更新检查的进度，Done 与 Total 按作品计。
+type UpdateJob struct {
+	Running     bool
+	Done, Total int
+}
+
+// Feeds 是历史、更新与首页要的列表和书库更新检查。
+type Feeds interface {
+	// CurrentUser 是当前账号的 ID；没有登录的服务端上可能查不到。
+	CurrentUser(ctx context.Context) (int, error)
+	History(ctx context.Context, q ReadsQuery) (Page[Read], error)
+	// RecentReads 是首页用的最近阅读：最近 RecentReadsLimit 话，作品带未读数与最先没读的一话。
+	RecentReads(ctx context.Context) ([]Read, error)
+	Updates(ctx context.Context, q UpdatesQuery) (Page[Update], error)
+	// MangaSummaries 按 ID 取作品摘要，查不到的不返回。
+	MangaSummaries(ctx context.Context, ids []int) ([]Manga, error)
+	UpdateStatus(ctx context.Context) (UpdateJob, error)
+	UpdateLibrary(ctx context.Context) (UpdateJob, error)
+	// LastUpdate 是上次检查书库更新的时间，0 为不知道。
+	LastUpdate(ctx context.Context) (int64, error)
+	// WatchUpdates 一直推送检查进度直到 ctx 结束，断线自动重连；live 报告推送通没通。回调在后台 goroutine 里。
+	WatchUpdates(ctx context.Context, live func(up bool), job func(UpdateJob))
+}

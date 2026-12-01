@@ -88,7 +88,7 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	feeds := h.fake.Requests("UpdatesFeed")
 	// 卡住更新检查的逐部进度，让「检查途中」成为确定状态：不靠 CheckTime 和真实时钟赛跑，
 	// 这里也不能再按时间窗跳过，否则「途中不提醒」这条保护会随机器快慢时有时无。
-	h.a.loadUpdates(u, 0, updatesPage)
+	h.a.loadUpdates(u, false, updatesPage)
 	h.until("途中重取", func() bool { return h.fake.Requests("UpdatesFeed") > feeds && !u.loading })
 	if !h.a.job.running {
 		t.Fatalf("检查已经结束，没测到途中这一段：重取太慢或 UpdateStatus 没被卡住")
@@ -101,7 +101,7 @@ func TestChapterNoticeAfterCheckRound(t *testing.T) {
 	if !slices.Equal(*sent, want) {
 		t.Errorf("通知 %v，应为 %v", *sent, want)
 	}
-	h.a.loadUpdates(u, 0, updatesPage)
+	h.a.loadUpdates(u, false, updatesPage)
 	h.until("再取一次", func() bool { return !u.loading })
 	if len(*sent) != 1 {
 		t.Errorf("同一话又提醒了：%v", *sent)
@@ -164,7 +164,7 @@ func TestChapterNoticeQuietWhenFocusedOrOff(t *testing.T) {
 	if !h.a.cfg.chapterNotice() {
 		t.Fatal("开关没打开")
 	}
-	h.a.loadUpdates(h.a.updates, 0, updatesPage)
+	h.a.loadUpdates(h.a.updates, false, updatesPage)
 	h.until("重取", func() bool { return !h.a.updates.loading })
 	if len(*sent) != 0 {
 		t.Errorf("关着时出的章节在打开后又提醒了：%v", *sent)

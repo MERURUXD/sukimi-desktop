@@ -41,7 +41,7 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 				return
 			}
 			// 刷新以包含刚保存的元数据，并作废在途翻页请求。
-			a.loadHistory(h, 0)
+			a.loadHistory(h, false)
 			a.homeStale()
 			// 书库不重读，好久没看认的是作品身上那份标记，跟着补上
 			for _, m := range a.mangas {

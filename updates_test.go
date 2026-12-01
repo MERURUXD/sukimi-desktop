@@ -122,8 +122,8 @@ func TestUpdatesStalePageDropped(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
 	h.fake.SetMoreDelay(100 * time.Millisecond)
-	h.a.loadUpdates(u, u.raw, updatesPage)
-	h.a.loadUpdates(u, 0, updatesPage)
+	h.a.loadUpdates(u, true, updatesPage)
+	h.a.loadUpdates(u, false, updatesPage)
 	h.until("重取完", func() bool { return !u.loading })
 	time.Sleep(200 * time.Millisecond)
 	h.drain("处理完", func() bool { return true })

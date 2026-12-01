@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/egoist/mygo/ui"
 )
@@ -329,10 +330,10 @@ func TestHomeContinueDeckFlightAnimation(t *testing.T) {
 // 连读一部长篇超过最近阅读的条数上限时，也在读凑不满：卡片上说明只统计了最近多少话。
 func TestHomeQueueNotesTruncatedWindow(t *testing.T) {
 	h := homeHarness(t)
-	h.fake.Mangas, h.fake.Chapters = 6, recentReadsLimit+10
+	h.fake.Mangas, h.fake.Chapters = 6, backend.RecentReadsLimit+10
 	now := time.Now().Unix()
-	for i := 1; i <= recentReadsLimit+5; i++ {
-		h.fake.SetChapter(apitest.ChapterID(1, i), apitest.Chapter{Order: i, Name: "第 " + strconv.Itoa(i) + " 话", Read: true, PageCount: 3, LastPage: 2, LastReadAt: now - int64(recentReadsLimit+5-i)})
+	for i := 1; i <= backend.RecentReadsLimit+5; i++ {
+		h.fake.SetChapter(apitest.ChapterID(1, i), apitest.Chapter{Order: i, Name: "第 " + strconv.Itoa(i) + " 话", Read: true, PageCount: 3, LastPage: 2, LastReadAt: now - int64(backend.RecentReadsLimit+5-i)})
 	}
 	h.tt.SetSize(1440, 900)
 	h.connect()
@@ -340,7 +341,7 @@ func TestHomeQueueNotesTruncatedWindow(t *testing.T) {
 	if n := len(h.a.homePage.reads); n >= homeReads {
 		t.Fatalf("也在读放了 %d 部，构造的连读没有挤满窗口", n)
 	}
-	note := zh.HomeContinueWindow(strconv.Itoa(recentReadsLimit))
+	note := zh.HomeContinueWindow(strconv.Itoa(backend.RecentReadsLimit))
 	if !h.tt.HasText(note) {
 		t.Errorf("没写「%s」；界面文字 %q", note, h.tt.Texts())
 	}

@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	xdraw "golang.org/x/image/draw"
@@ -174,7 +173,7 @@ func (a *app) sendNotices(ns []chapterNotice) {
 			srcs[i] = m.coverSrc()
 		}
 	}
-	s, ctx, disk := a.gql(), a.sessionCtx, a.coverCache()
+	s, ctx, disk := a.conn, a.sessionCtx, a.coverCache()
 	a.later(func() func() {
 		images := make([][]byte, len(ns))
 		for i, src := range srcs {
@@ -253,23 +252,21 @@ func (a *app) noticeClicked(id string) {
 
 // 推送断线期间服务端可能已自发完成一轮更新检查，重连后靠对比检查时间补查。
 func (a *app) catchUp() {
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		st, err := api.UpdateStatus(ctx, s)
+		j, err := s.UpdateStatus(ctx)
 		if err != nil {
 			return nil
 		}
-		last, err := api.LastUpdate(ctx, s)
+		at, err := s.LastUpdate(ctx)
 		if err != nil {
 			return nil
 		}
 		return func() {
 			was := a.job != nil && a.job.running
-			j := st.LibraryUpdateStatus.JobsInfo
-			a.jobChanged(updateJob{j.IsRunning, j.FinishedJobs, j.TotalJobs})
-			at, _ := strconv.ParseInt(last.LastUpdateTimestamp.Timestamp, 10, 64)
+			a.jobChanged(jobOf(j))
 			// 还在查的等它结束；刚才 jobChanged 已经当结束处理过的不再来一遍
-			if u := a.updates; u != nil && !was && !j.IsRunning && at != u.lastCheck {
+			if u := a.updates; u != nil && !was && !j.Running && at != u.lastCheck {
 				a.roundEnded()
 			}
 		}

@@ -93,9 +93,13 @@ type MangaDetail struct {
 }
 
 type Chapter struct {
-	ID         int               `json:"id"`
-	Order      int               `json:"order"`
-	Name       string            `json:"name"`
+	ID    int    `json:"id"`
+	Order int    `json:"order"`
+	Name  string `json:"name"`
+	// Number 是话号，-1 为不知道；只有首页最近阅读用到，详情里不填。
+	Number float64 `json:"number,omitempty"`
+	// FetchedAt 是首次抓到这一话的时间，只有更新列表里有。
+	FetchedAt  int64             `json:"fetchedAt,omitempty"`
 	Scanlator  string            `json:"scanlator,omitempty"`
 	UploadedAt int64             `json:"uploadedAt,omitempty"`
 	Pages      int               `json:"pages,omitempty"` // 服务端还没数过时为 0

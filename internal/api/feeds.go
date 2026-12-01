@@ -1,0 +1,200 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"strconv"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+func (s *Session) CurrentUser(ctx context.Context) (int, error) {
+	r, err := CurrentUser(ctx, s)
+	if err != nil {
+		return 0, err
+	}
+	return r.User.Id, nil
+}
+
+// Suwayomi 按偏移分页，游标就是十进制的偏移。
+func offsetOf(cursor string) int {
+	n, _ := strconv.Atoi(cursor)
+	return n
+}
+
+func nextCursor(offset, got int, more bool) string {
+	if !more {
+		return ""
+	}
+	return strconv.Itoa(offset + got)
+}
+
+// sinceArg 给 greaterThan 条件用：传 since-1，since 那一秒本身也算进来。
+func sinceArg(since int64) string { return strconv.FormatInt(since-1, 10) }
+
+func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Page[backend.Read], error) {
+	offset := offsetOf(q.Cursor)
+	if q.Since > 0 {
+		return s.readsSince(ctx, q, offset)
+	}
+	r, err := History(ctx, s, q.Limit, offset)
+	if err != nil {
+		return backend.Page[backend.Read]{}, err
+	}
+	c := r.Chapters
+	page := backend.Page[backend.Read]{Items: make([]backend.Read, len(c.Nodes)), Total: c.TotalCount,
+		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
+	for i, n := range c.Nodes {
+		page.Items[i] = backend.Read{
+			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Pages: max(n.PageCount, 0), Meta: metaMap(n.Meta),
+				ChapterState: backend.ChapterState{Read: n.User.IsRead, LastPage: n.User.LastPageRead, LastReadAt: seconds(n.User.LastReadAt)}},
+			Manga: backend.Manga{ID: n.Manga.Id, Title: n.Manga.Title, Cover: deref(n.Manga.ThumbnailUrl), SourceID: n.Manga.SourceId},
+		}
+	}
+	return page, nil
+}
+
+func (s *Session) readsSince(ctx context.Context, q backend.ReadsQuery, offset int) (backend.Page[backend.Read], error) {
+	r, err := ReadStats(ctx, s, q.Limit, offset, sinceArg(q.Since))
+	if err != nil {
+		return backend.Page[backend.Read]{}, err
+	}
+	c := r.Chapters
+	page := backend.Page[backend.Read]{Items: make([]backend.Read, len(c.Nodes)), Total: -1,
+		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
+	for i, n := range c.Nodes {
+		page.Items[i] = backend.Read{
+			Chapter: backend.Chapter{Meta: metaMap(n.Meta),
+				ChapterState: backend.ChapterState{Read: n.User.IsRead, LastReadAt: seconds(n.User.LastReadAt)}},
+			Manga: backend.Manga{ID: n.MangaId},
+		}
+	}
+	return page, nil
+}
+
+func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
+	r, err := RecentReads(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	reads := make([]backend.Read, len(r.Chapters.Nodes))
+	for i, n := range r.Chapters.Nodes {
+		mg := n.Manga
+		x := backend.Read{
+			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Number: n.ChapterNumber, Pages: max(n.PageCount, 0), Meta: metaMap(n.Meta),
+				ChapterState: backend.ChapterState{Read: n.User.IsRead, LastPage: n.User.LastPageRead, LastReadAt: seconds(n.User.LastReadAt)}},
+			Manga: backend.Manga{ID: mg.Id, Title: mg.Title, Cover: deref(mg.ThumbnailUrl), Author: deref(mg.Author),
+				Status: StatusOf(mg.Status), InLibrary: mg.User.InLibrary, Unread: mg.User.UnreadCount},
+		}
+		if mg.Source != nil {
+			x.Manga.SourceID, x.Manga.SourceName = mg.Source.Id, mg.Source.DisplayName
+		}
+		if u := mg.User.FirstUnreadChapter; u != nil {
+			x.FirstUnread = &backend.Chapter{ID: u.Id, Name: u.Name, Number: u.ChapterNumber, Pages: max(u.PageCount, 0),
+				ChapterState: backend.ChapterState{LastPage: u.User.LastPageRead, LastReadAt: seconds(u.User.LastReadAt)}}
+		}
+		reads[i] = x
+	}
+	return reads, nil
+}
+
+func (s *Session) Updates(ctx context.Context, q backend.UpdatesQuery) (backend.Page[backend.Update], error) {
+	offset := offsetOf(q.Cursor)
+	if q.Since > 0 {
+		return s.updatesSince(ctx, q, offset)
+	}
+	r, err := UpdatesFeed(ctx, s, q.Limit, offset)
+	if err != nil {
+		return backend.Page[backend.Update]{}, err
+	}
+	c := r.Chapters
+	page := backend.Page[backend.Update]{Items: make([]backend.Update, len(c.Nodes)), Total: c.TotalCount,
+		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
+	for i, n := range c.Nodes {
+		u := backend.Update{
+			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, FetchedAt: seconds(n.FetchedAt),
+				ChapterState: backend.ChapterState{Read: n.User.IsRead, Downloaded: n.User.IsDownloaded}},
+			Manga: backend.Manga{ID: n.Manga.Id, Title: n.Manga.Title, Cover: deref(n.Manga.ThumbnailUrl), AddedAt: seconds(n.Manga.User.InLibraryAt)},
+		}
+		if src := n.Manga.Source; src != nil {
+			u.Manga.SourceID, u.Manga.SourceName = src.Id, src.DisplayName
+		}
+		page.Items[i] = u
+	}
+	return page, nil
+}
+
+func (s *Session) updatesSince(ctx context.Context, q backend.UpdatesQuery, offset int) (backend.Page[backend.Update], error) {
+	r, err := WeekUpdates(ctx, s, q.Limit, offset, sinceArg(q.Since))
+	if err != nil {
+		return backend.Page[backend.Update]{}, err
+	}
+	c := r.Chapters
+	page := backend.Page[backend.Update]{Items: make([]backend.Update, len(c.Nodes)), Total: -1,
+		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
+	for i, n := range c.Nodes {
+		page.Items[i] = backend.Update{
+			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, FetchedAt: seconds(n.FetchedAt),
+				ChapterState: backend.ChapterState{Read: n.User.IsRead}},
+			Manga: backend.Manga{ID: n.Manga.Id, Title: n.Manga.Title, Cover: deref(n.Manga.ThumbnailUrl), AddedAt: seconds(n.Manga.User.InLibraryAt)},
+		}
+	}
+	return page, nil
+}
+
+func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Manga, error) {
+	r, err := MangasByIds(ctx, s, ids)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil || r.Mangas.Nodes == nil {
+		return nil, backend.ErrIncomplete
+	}
+	out := make([]backend.Manga, len(r.Mangas.Nodes))
+	for i, n := range r.Mangas.Nodes {
+		out[i] = MangaOf(n.LibraryMangaFields)
+	}
+	return out, nil
+}
+
+func (s *Session) UpdateStatus(ctx context.Context) (backend.UpdateJob, error) {
+	r, err := UpdateStatus(ctx, s)
+	if err != nil {
+		return backend.UpdateJob{}, err
+	}
+	j := r.LibraryUpdateStatus.JobsInfo
+	return backend.UpdateJob{Running: j.IsRunning, Done: j.FinishedJobs, Total: j.TotalJobs}, nil
+}
+
+func (s *Session) UpdateLibrary(ctx context.Context) (backend.UpdateJob, error) {
+	r, err := UpdateLibrary(ctx, s)
+	if err != nil {
+		return backend.UpdateJob{}, err
+	}
+	j := r.UpdateLibrary.UpdateStatus.JobsInfo
+	return backend.UpdateJob{Running: j.IsRunning, Done: j.FinishedJobs, Total: j.TotalJobs}, nil
+}
+
+// LastUpdate 的服务端时间是毫秒。
+func (s *Session) LastUpdate(ctx context.Context) (int64, error) {
+	r, err := LastUpdate(ctx, s)
+	if err != nil {
+		return 0, err
+	}
+	return millis(r.LastUpdateTimestamp.Timestamp), nil
+}
+
+func (s *Session) WatchUpdates(ctx context.Context, live func(bool), job func(backend.UpdateJob)) {
+	l := s.Live()
+	l.OnState = live
+	l.Subscribe(ctx, LibraryUpdateStatus_Operation, nil, func(data json.RawMessage) {
+		var r LibraryUpdateStatusResponse
+		if err := json.Unmarshal(data, &r); err != nil {
+			log.Printf("更新状态推送解不开：%v；载荷 %.200s", err, data)
+			return
+		}
+		j := r.LibraryUpdateStatusChanged.JobsInfo
+		job(backend.UpdateJob{Running: j.IsRunning, Done: j.FinishedJobs, Total: j.TotalJobs})
+	})
+}

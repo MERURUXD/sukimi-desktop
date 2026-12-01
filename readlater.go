@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 )
 
@@ -43,18 +43,16 @@ func (a *app) syncLater(fetched bool) {
 	l.busy = true
 	// 防止在途请求覆盖本机新写入的下载或进度状态
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
-		r, err := api.MangasByIds(ctx, s, ids)
-		if err == nil && (r == nil || r.Mangas.Nodes == nil) {
+		found, err := s.MangaSummaries(ctx, ids)
+		if errors.Is(err, backend.ErrIncomplete) {
 			err = errors.New(m.LibraryNoMangaResponse())
 		}
 		var fresh []*manga
-		if err == nil {
-			for _, n := range r.Mangas.Nodes {
-				fresh = append(fresh, libraryManga(api.MangaOf(n.LibraryMangaFields)))
-			}
+		for _, n := range found {
+			fresh = append(fresh, libraryManga(n))
 		}
 		return func() {
 			if query != l.query {

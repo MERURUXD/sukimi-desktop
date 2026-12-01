@@ -520,11 +520,11 @@ func TestLibraryMarkInvalidatesOldUpdatesFeed(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	u := &updates{}
 	h.a.updates = u
-	h.a.loadUpdates(u, 0, updatesPage)
+	h.a.loadUpdates(u, false, updatesPage)
 	h.until("初始更新", func() bool { return !u.loading })
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "UpdatesFeed")
-	h.a.loadUpdates(u, 0, updatesPage)
+	h.a.loadUpdates(u, false, updatesPage)
 	waitGatedResponse(t, ready)
 	h.a.markLibrary([]int{1}, true)
 	h.until("批量已读完成", func() bool { return !h.a.libraryWriting })
