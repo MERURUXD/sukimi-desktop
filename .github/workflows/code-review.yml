@@ -1,0 +1,114 @@
+# 用 OpenCodeReview 审查拉取请求：发行内评论，外加一条随后续运行原地更新的摘要。
+# 协作者在拉取请求里评论 /open-code-review 可以重新审一次。
+#
+# 模型配置（Settings → Secrets and variables → Actions）：
+#   Secret    OCR_LLM_URL            模型服务的 API 基础地址
+#   Secret    OCR_LLM_AUTH_TOKEN     API 密钥
+#   Variable  OCR_LLM_MODEL          模型名
+#   Variable  OCR_LLM_USE_ANTHROPIC  Anthropic API 填 true；OpenAI 兼容接口不设或填 false
+#   Variable  OCR_LLM_EXTRA_BODY     可选，附加到每个请求体的 JSON 对象；不设则不附加任何字段
+# 两个 Secret 和模型名配齐之前，作业只留一条警告，不会失败。
+name: code-review
+
+on:
+  # 用 pull_request 而不是 pull_request_target：只有推到本仓库的分支才拿得到密钥，
+  # 复刻仓库的拉取请求不会带着 API 密钥运行。
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+# 会触发审查的事件按拉取请求分组，新推送取消旧的审查；其他评论各自成组，不会打断正在跑的审查。
+concurrency:
+  group: >-
+    ${{
+      (
+        github.event_name == 'pull_request'
+        || (
+          github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
+          && github.event.comment.user.type != 'Bot'
+          && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+          && startsWith(github.event.comment.body, '/open-code-review')
+        )
+      )
+      && format('code-review-{0}', github.event.pull_request.number || github.event.issue.number)
+      || format('code-review-noop-{0}', github.run_id)
+    }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # 草稿和 Dependabot 的拉取请求跳过（Dependabot 拿不到仓库 Secret）
+    if: >-
+      (
+        github.event_name == 'pull_request'
+        && !github.event.pull_request.draft
+        && github.event.pull_request.head.repo.full_name == github.repository
+        && github.event.pull_request.user.login != 'dependabot[bot]'
+      )
+      || (
+        github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.comment.user.type != 'Bot'
+        && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+        && startsWith(github.event.comment.body, '/open-code-review')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_MODEL: ${{ secrets.OCR_LLM_URL != '' && secrets.OCR_LLM_AUTH_TOKEN != '' && vars.OCR_LLM_MODEL != '' }}
+    steps:
+      - name: Check model settings
+        if: env.HAS_MODEL != 'true'
+        run: echo "::warning::OCR_LLM_URL、OCR_LLM_AUTH_TOKEN 或 OCR_LLM_MODEL 未配置，跳过审查。"
+
+      # 评论事件不带拉取请求的引用，需要自己查
+      - name: Resolve pull request
+        id: pr
+        if: env.HAS_MODEL == 'true' && github.event_name == 'issue_comment'
+        # actions/github-script v9.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+            });
+            core.setOutput('base_ref', pr.base.ref);
+            core.setOutput('head_sha', pr.head.sha);
+            core.setOutput('title', pr.title);
+            // 复刻仓库的拉取请求即使由评论触发也不用 API 密钥审查
+            const sameRepo = pr.head.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`;
+            core.setOutput('same_repo', String(sameRepo));
+            if (!sameRepo) core.notice('拉取请求来自复刻仓库，跳过审查。');
+
+      # 审查器只读 git 对象里的差异，不运行拉取请求里的代码
+      - name: Review
+        if: env.HAS_MODEL == 'true' && (github.event_name != 'issue_comment' || steps.pr.outputs.same_repo == 'true')
+        # alibaba/open-code-review v1.14.6
+        uses: alibaba/open-code-review@9791d18ca4efa33e750492351ca764d655128d81
+        with:
+          ocr_version: '1.14.6'
+          llm_url: ${{ secrets.OCR_LLM_URL }}
+          llm_auth_token: ${{ secrets.OCR_LLM_AUTH_TOKEN }}
+          llm_model: ${{ vars.OCR_LLM_MODEL }}
+          llm_use_anthropic: ${{ vars.OCR_LLM_USE_ANTHROPIC || 'false' }}
+          # action 默认在请求体里加 thinking 字段，严格的 OpenAI 兼容接口会拒绝，
+          # 所以除非另行配置，不附加任何字段
+          llm_extra_body: ${{ vars.OCR_LLM_EXTRA_BODY || '{}' }}
+          language: Chinese
+          background: ${{ steps.pr.outputs.title || github.event.pull_request.title }}
+          base_ref: ${{ steps.pr.outputs.base_ref }}
+          head_sha: ${{ steps.pr.outputs.head_sha }}
+          sticky_summary: 'true'
+          # 后续推送只审新增提交，已有评论覆盖的行不再重复评论
+          checkpoint_range: 'true'
+          incremental: 'true'
+          # 同一提交重跑会被当成无事可做，所以评论触发时强制完整审查整个拉取请求
+          full_review: ${{ github.event_name == 'issue_comment' }}
