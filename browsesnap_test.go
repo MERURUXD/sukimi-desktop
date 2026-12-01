@@ -3,14 +3,15 @@ package main
 import (
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func browseSnapsSaved(h *harness) bool {
-	var src api.SourcesResponse
-	var ext api.ExtensionsResponse
-	return h.a.snaps.Load(sourcesSnapName, h.url, browseSnapVersion(api.Sources_Operation), &src) && len(src.Sources.Nodes) > 0 &&
-		h.a.snaps.Load(extensionsSnapName, h.url, browseSnapVersion(api.Extensions_Operation), &ext) && len(ext.Extensions.Nodes) > 0
+	var src []backend.Source
+	var ext []backend.Extension
+	v := browseSnapVersion(backend.Suwayomi)
+	return h.a.snaps.Load(sourcesSnapName, h.url, v, &src) && len(src) > 0 &&
+		h.a.snaps.Load(extensionsSnapName, h.url, v, &ext) && len(ext) > 0
 }
 
 // browseSnapHarness 连上一次、看过浏览页，等图源和扩展两份快照存好。
@@ -105,8 +106,8 @@ func TestBrowseSnapsDroppedOnSignOut(t *testing.T) {
 // 最新的先到了，晚到的快照不盖它。
 func TestBrowseSnapNeverReplacesFresh(t *testing.T) {
 	b := &browse{sources: []source{{id: "1"}}, srcState: loadState{loaded: true}, exts: []extension{{pkg: "a"}}, extState: loadState{loaded: true}}
-	b.applySourcesSnap(&api.SourcesResponse{})
-	b.applyExtensionsSnap(&api.ExtensionsResponse{})
+	b.applySourcesSnap([]backend.Source{})
+	b.applyExtensionsSnap([]backend.Extension{})
 	if len(b.sources) != 1 || len(b.exts) != 1 || b.extCached {
 		t.Fatal("快照盖了最新的图源或扩展列表")
 	}

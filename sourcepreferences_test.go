@@ -496,13 +496,14 @@ func TestSourcePreferenceDomainNilBoundaries(t *testing.T) {
 	if a.saveSourcePreference(0, sourcePreferenceBool(true)) == nil || a.editSourcePreferenceText(0, "草稿") == nil || a.commitSourcePreferenceText(0) == nil {
 		t.Fatal("未载入设置时接受了修改")
 	}
-	var typedNil *api.SourcePreferenceFieldsCheckBoxPreference
-	for _, fields := range [][]api.SourcePreferenceFields{nil, {nil}, {typedNil}, {&api.SourcePreferenceFieldsCheckBoxPreference{}}} {
-		if _, err := decodeSourcePreferences(fields); err == nil {
-			t.Fatal("空或坏偏好响应未被拒绝")
+	for _, bad := range []backend.Setting{
+		{Type: "RingtonePreference"}, {Type: backend.SettingToggle, Value: "是"}, {Type: backend.SettingMulti, Value: "null"},
+	} {
+		if _, err := decodeSourcePreferences([]backend.Setting{bad}); err == nil {
+			t.Fatalf("坏设置 %+v 未被拒绝", bad)
 		}
 	}
-	if items, err := decodeSourcePreferences([]api.SourcePreferenceFields{}); err != nil || len(items) != 0 {
+	if items, err := decodeSourcePreferences([]backend.Setting{}); err != nil || len(items) != 0 {
 		t.Fatal("合法空列表被拒绝")
 	}
 }
