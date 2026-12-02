@@ -10,45 +10,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Feeds
-
-func (s *Session) HideHistory(ctx context.Context, chapters []int, at int64) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Page[backend.Read], error) {
-	return backend.Page[backend.Read]{}, backend.ErrNotSupported
-}
-
-func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) Updates(ctx context.Context, q backend.UpdatesQuery) (backend.Page[backend.Update], error) {
-	return backend.Page[backend.Update]{}, backend.ErrNotSupported
-}
-
-func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Manga, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) UpdateStatus(ctx context.Context) (backend.UpdateJob, error) {
-	return backend.UpdateJob{}, backend.ErrNotSupported
-}
-
-func (s *Session) UpdateLibrary(ctx context.Context) (backend.UpdateJob, error) {
-	return backend.UpdateJob{}, backend.ErrNotSupported
-}
-
-func (s *Session) LastUpdate(ctx context.Context) (int64, error) {
-	return 0, backend.ErrNotSupported
-}
-
-// WatchUpdates 还没接事件流：报没连上，界面照旧按需轮询。
-func (s *Session) WatchUpdates(ctx context.Context, live func(up bool), job func(backend.UpdateJob)) {
-	live(false)
-}
-
 // Catalog
 
 func (s *Session) Browse(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
