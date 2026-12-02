@@ -41,7 +41,7 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 		if f.NoUser {
 			return `{"user":{"id":-1}}`, true
 		}
-		return fmt.Sprintf(`{"user":{"id":%d}}`, UserID), true
+		return fmt.Sprintf(`{"user":{"id":%d}}`, cmp.Or(f.user, UserID)), true
 	case "History":
 		first, offset := int(vars["first"].(float64)), int(vars["offset"].(float64))
 		h := f.history()

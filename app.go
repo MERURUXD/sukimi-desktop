@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
@@ -179,9 +180,14 @@ type app struct {
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
 
-	// offlineRoot 为空时禁用离线功能；off 为当前服务端的本机副本状态
-	offlineRoot   string
-	off           *offlineState
+	// offlineRoot 为空时禁用离线功能；off 为当前账号的本机副本状态（离线书架上是书架所属账号的）
+	offlineRoot string
+	off         *offlineState
+	// probe 在测试里可换掉，让假服务端报成别的后端、别的实例
+	probe func(ctx context.Context, addr string) (backend.ServerInfo, error)
+	// account 是按账号存的本机数据（off、快照）现在属于谁：会话恢复或登录后查出并换上（useAccount），
+	// 没查到时为零值、这些都不开
+	account       backend.Account
 	offlineMoving bool
 	// cacheRoot 为空时书库封面、页图不落盘（测试与演示）；snaps 为 nil 时不用本机快照
 	cacheRoot string
@@ -194,7 +200,7 @@ type app struct {
 
 func newApp(cfg *config, store backend.TokenStore, post func(func())) *app {
 	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
-		setAppearance: func(mygo.ThemeSource) {}}
+		setAppearance: func(mygo.ThemeSource) {}, probe: connect.Probe}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	applyGlassConfig(cfg)
@@ -274,7 +280,8 @@ func (a *app) resetSession() {
 	a.metaWrites, a.layoutIndex = metaWriter{}, nil
 	a.tracking = nil
 	a.bangumi = nil
-	// 本机副本跟着服务端走，不跟会话：登录过期再登上还是它。排着队的随旧会话作废
+	// 本机副本与它的账号先留着，再登上时是同一个账号就接着用、换了人就换掉（openAccount、useAccount）。
+	// 排着队的随旧会话作废
 	if a.off != nil {
 		a.off = &offlineState{store: a.off.store}
 	}

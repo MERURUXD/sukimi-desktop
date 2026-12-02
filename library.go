@@ -421,7 +421,7 @@ type coverSrc struct {
 func (m *manga) coverSrc() coverSrc { return coverSrc{m.path, m.coverStamp, m.coverDisk} }
 
 func (a *app) coverCache() *diskcache.Cache {
-	return diskcache.Open(a.cacheRoot, diskcache.Covers, a.server)
+	return diskcache.Open(a.cacheRoot, diskcache.Covers, a.serverInstance())
 }
 
 // 本机封面缓存的总量上限（所有服务端合计），每次连上服务端时在后台清一次。

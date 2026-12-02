@@ -293,7 +293,7 @@ func (a *app) readChapterByID(m *manga, chapterID int, from string, done func())
 	a.readerRequest++
 	request := a.readerRequest
 	s, ctx := a.conn, a.sessionCtx
-	snaps, server, cached := a.snaps, a.server, a.inLibrary(m)
+	snaps, server, cached := a.snaps, a.account, a.inLibrary(m)
 	a.later(func() func() {
 		// 存过这部的详情、里面也有这一话（没有就是之后才更新的），就按它直接开，不等服务端：
 		// 阅读器只用章节列表翻话，进度按章节写；最新的随后取来补上书签

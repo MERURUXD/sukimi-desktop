@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/egoist/mygo"
 )
 
@@ -22,13 +24,16 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "marker"), []byte(from), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	openOffline = func(string, string) (*offline.Store, error) { return nil, offline.ErrNoLocation }
+	openOffline = func(string, backend.Account) (*offline.Store, error) { return nil, offline.ErrNoLocation }
 	t.Cleanup(func() { openOffline = offline.Open })
 
 	post := make(chan func(), 1)
+	// 连着服务端、本机副本属于这次会话的账号（还没发过请求，假地址不会连）
 	a := &app{
 		offlineRoot: from,
 		cfg:         &config{Server: "https://offline.example", OfflineDir: from},
+		conn:        suwayomi.NewSession("https://offline.example", backend.AuthNone, &backend.MemoryTokens{}, nil),
+		account:     suwayomiAccount("https://offline.example"),
 		off:         &offlineState{},
 		post:        func(apply func()) { post <- apply },
 		shell: shell{

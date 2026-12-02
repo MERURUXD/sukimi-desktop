@@ -105,7 +105,7 @@ func TestTrackingBangumiManualSelectionIsFIFOIncludingPersistedMatch(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	serverID, _ := bangumiServerID(h.a.cfg.Server)
+	serverID, _ := bangumiServerID(backend.SuwayomiAt(h.a.cfg.Server))
 	key := bangumi.MatchKey{ServerID: serverID, AccountID: "1", MangaID: 1}
 	if got := store.View(key); got.Match == nil || got.Match.SubjectID != 8 {
 		t.Fatalf("持久化仍指向旧匹配：%+v", got)
@@ -185,7 +185,7 @@ func TestTrackingBangumiSessionCancelsOldQueuedSelectionAndScopesAccount(t *test
 	if h.a.bangumiStore != store || h.a.bangumi.mangas[1].view.Subject.ID != 9 {
 		t.Fatal("旧会话污染新匹配")
 	}
-	serverID, _ := bangumiServerID(h.a.cfg.Server)
+	serverID, _ := bangumiServerID(backend.SuwayomiAt(h.a.cfg.Server))
 	if got := store.View(bangumi.MatchKey{ServerID: serverID, AccountID: "2", MangaID: 1}); got.Match == nil || got.Match.SubjectID != 9 {
 		t.Fatal("匹配没有按账号隔离")
 	}
@@ -210,7 +210,7 @@ func TestTrackingBangumiCorruptCacheUsesMemoryWithoutOverwritingFile(t *testing.
 }
 
 func TestTrackingBangumiServerIdentityDropsCredentials(t *testing.T) {
-	got, err := bangumiServerID("https://person:private@EXAMPLE.invalid/base/?credential=private#private")
+	got, err := bangumiServerID(backend.SuwayomiAt("https://person:private@EXAMPLE.invalid/base/?credential=private#private"))
 	if err != nil || got != "https://example.invalid/base" {
 		t.Fatalf("不安全的服务端缓存标识：%q %v", got, err)
 	}

@@ -46,9 +46,9 @@ func openSnaps(root string) *localsnap.Store {
 	return localsnap.Open(filepath.Join(root, "snap"))
 }
 
-func loadLibrarySnap(snaps *localsnap.Store, server string, kind backend.Kind) (backend.Library, bool) {
+func loadLibrarySnap(snaps *localsnap.Store, owner backend.Account, kind backend.Kind) (backend.Library, bool) {
 	var lib backend.Library
-	if !snaps.Load(librarySnapName, server, snapVersion(kind, librarySnapFormat), &lib) ||
+	if !snaps.Load(librarySnapName, owner, snapVersion(kind, librarySnapFormat), &lib) ||
 		lib.Categories == nil || lib.Manga == nil {
 		return backend.Library{}, false
 	}
@@ -60,7 +60,7 @@ func (a *app) saveSnap(name, version string, v any) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, t, server := a.snaps, a.snaps.Ticket(), a.server
+	snaps, t, server := a.snaps, a.snaps.Ticket(), a.account
 	snaps.Go(func() {
 		if err := snaps.Save(t, name, server, version, v); err != nil {
 			log.Printf("本机快照 %s 存不了：%v", name, err)
@@ -85,7 +85,7 @@ func (a *app) showLibrarySnap() {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server, kind, query := a.snaps, a.server, a.kind(), a.libraryQuery
+	snaps, server, kind, query := a.snaps, a.account, a.kind(), a.libraryQuery
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
 		lib, ok := loadLibrarySnap(snaps, server, kind)

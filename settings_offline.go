@@ -104,14 +104,14 @@ func (a *app) pickOfflineDir() error {
 	}
 	from, to := a.offlineRoot, filepath.Clean(picked[0])
 	a.offlineMoving = true
-	server := a.cfg.Server
+	owner := a.offlineOwner()
 	// 不走 later：换会话也得把搬完的结果记下来，不然配置还指着旧位置
 	go func() {
 		err := offline.MoveRoot(from, to)
 		var st *offline.Store
 		var openErr error
-		if err == nil && server != "" {
-			st, openErr = openOffline(to, server)
+		if err == nil && owner.Resolved() {
+			st, openErr = openOffline(to, owner)
 		}
 		a.post(func() {
 			a.offlineMoving = false
@@ -123,7 +123,7 @@ func (a *app) pickOfflineDir() error {
 			// 文件已搬走：清单打不开也要改指新目录
 			a.offlineRoot, a.cfg.OfflineDir = to, to
 			a.saveConfig()
-			if a.cfg.Server != server {
+			if a.offlineOwner() != owner {
 				return
 			}
 			if openErr != nil {

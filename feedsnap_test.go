@@ -9,8 +9,8 @@ import (
 func feedSnapsSaved(h *harness) bool {
 	var u updatesSnap
 	var hs historySnap
-	return h.a.snaps.Load(updatesSnapName, h.url, feedSnapVersion(backend.Suwayomi), &u) && len(u.Rows) > 0 &&
-		h.a.snaps.Load(historySnapName, h.url, feedSnapVersion(backend.Suwayomi), &hs) && len(hs.Rows) > 0
+	return h.a.snaps.Load(updatesSnapName, h.owner(), feedSnapVersion(backend.Suwayomi), &u) && len(u.Rows) > 0 &&
+		h.a.snaps.Load(historySnapName, h.owner(), feedSnapVersion(backend.Suwayomi), &hs) && len(hs.Rows) > 0
 }
 
 // feedSnapHarness 连上一次、看过更新页和历史页，等两份快照存好。
@@ -74,7 +74,7 @@ func TestFeedSnapsDroppedOnSignOut(t *testing.T) {
 	h.a.signOut()
 	var u updatesSnap
 	var hs historySnap
-	if h.a.snaps.Load(updatesSnapName, h.url, feedSnapVersion(backend.Suwayomi), &u) || h.a.snaps.Load(historySnapName, h.url, feedSnapVersion(backend.Suwayomi), &hs) {
+	if h.a.snaps.Load(updatesSnapName, h.owner(), feedSnapVersion(backend.Suwayomi), &u) || h.a.snaps.Load(historySnapName, h.owner(), feedSnapVersion(backend.Suwayomi), &hs) {
 		t.Fatal("退出登录后更新、历史快照还在")
 	}
 }

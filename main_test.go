@@ -986,3 +986,10 @@ func (a *app) gql() *suwayomi.Session {
 	s, _ := a.conn.(*suwayomi.Session)
 	return s
 }
+
+func suwayomiAccount(addr string) backend.Account {
+	return backend.Account{Instance: backend.SuwayomiAt(addr)}
+}
+
+// owner 是连着假服务端时本机数据所属的账号。
+func (h *harness) owner() backend.Account { return suwayomiAccount(h.url) }

@@ -1,6 +1,6 @@
 // Package offline 管存在本机的离线副本：哪些话整话存好了、页图放在哪、离线时记下还没回传的进度。
 //
-// 一台服务端一个目录（<根>/offline/<服务端地址的摘要>/），里面：
+// 一个账号一个目录（<根>/offline/<账号键的摘要>/，见 backend.Account；Suwayomi 的键就是地址），里面：
 //
 //	pending.json            待回传的进度
 //	m<作品 id>/manga.json    这部作品的清单（全部章节和进度）
@@ -15,8 +15,6 @@
 package offline
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 var (
@@ -87,9 +87,10 @@ type index struct {
 	Pending []Progress `json:"pending,omitempty"` // 待回传进度，每话一条
 }
 
-// Store 管理单台服务端的离线副本，所有方法均可并发调用。
+// Store 管理一个账号的离线副本，所有方法均可并发调用。
 type Store struct {
 	mu    sync.Mutex
+	owner backend.Account
 	dir   string
 	idx   index
 	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
@@ -118,9 +119,8 @@ func markTmp(path string, live bool) {
 	}
 }
 
-func Dir(root, server string) string {
-	sum := sha256.Sum256([]byte(strings.TrimRight(server, "/")))
-	return filepath.Join(root, "offline", hex.EncodeToString(sum[:8]))
+func Dir(root string, owner backend.Account) string {
+	return filepath.Join(root, "offline", backend.DirName(owner.Key()))
 }
 
 const (
@@ -130,11 +130,12 @@ const (
 )
 
 // Open 在清单不存在时不创建目录，延后到首次写入时建立。
-func Open(root, server string) (*Store, error) {
-	if root == "" || server == "" {
+// 没查到账号（owner 无键）时不开：不能把一个人的进度记到别人的目录里。
+func Open(root string, owner backend.Account) (*Store, error) {
+	if root == "" || owner.Key() == "" {
 		return nil, ErrNoLocation
 	}
-	s := &Store{dir: Dir(root, server)}
+	s := &Store{owner: owner, dir: Dir(root, owner)}
 	sweepTrash(s.dir)
 	if err := s.load(); err != nil {
 		return nil, err
@@ -142,6 +143,9 @@ func Open(root, server string) (*Store, error) {
 	s.reindex()
 	return s, nil
 }
+
+// Owner 是打开时给的账号，待回传的进度只能发给它。
+func (s *Store) Owner() backend.Account { return s.owner }
 
 func (s *Store) load() error {
 	b, err := os.ReadFile(filepath.Join(s.dir, legacyIndex))

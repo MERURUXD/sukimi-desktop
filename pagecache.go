@@ -31,7 +31,7 @@ type pageCache struct {
 }
 
 func (a *app) pageDisk() *diskcache.Cache {
-	return diskcache.Open(a.cacheRoot, diskcache.Pages, a.server)
+	return diskcache.Open(a.cacheRoot, diskcache.Pages, a.serverInstance())
 }
 
 // 键不用页面地址：它随服务端版本、章节顺序变，变了缓存就再也读不中。

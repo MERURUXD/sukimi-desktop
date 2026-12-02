@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-const server = "https://suwayomi.example"
+var server = backend.Account{Instance: backend.SuwayomiAt("https://suwayomi.example")}
 
 func open(t *testing.T, root string) *Store {
 	t.Helper()
@@ -632,6 +634,37 @@ func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
 	for _, e := range entries {
 		if e.Name() != "cover" && e.Name() != mangaFile {
 			t.Fatalf("写入失败留下了多余文件：%s", e.Name())
+		}
+	}
+}
+
+// 以前一台服务端一个目录，名字是地址的摘要。Suwayomi 的账号键就是地址，旧目录原地接着用，不搬家。
+func TestSuwayomiKeepsTheAddressDirectory(t *testing.T) {
+	root := t.TempDir()
+	// 旧版的 Dir：sha256(去掉末尾斜杠的地址) 前 8 字节
+	legacy := filepath.Join(root, "offline", "7ed8de7f0dc5ac1c")
+	for _, addr := range []string{"https://suwayomi.example", "https://suwayomi.example/"} {
+		if got := Dir(root, backend.Account{Instance: backend.SuwayomiAt(addr)}); got != legacy {
+			t.Errorf("%s 的目录是 %s，应是旧的 %s", addr, got, legacy)
+		}
+	}
+}
+
+// 同一地址换成 Shiki、Shiki 上换个账号，都是另一个目录；查不到账号的不开。
+func TestOtherBackendsAndAccountsGetTheirOwnDirectory(t *testing.T) {
+	root := t.TempDir()
+	shiki := backend.Instance{Kind: backend.Shiki, ID: "https://suwayomi.example"}
+	dirs := map[string]bool{Dir(root, server): true}
+	for _, owner := range []backend.Account{{Instance: shiki, User: 1}, {Instance: shiki, User: 2}, {Instance: backend.Instance{Kind: backend.Shiki, ID: "other"}, User: 1}} {
+		d := Dir(root, owner)
+		if dirs[d] {
+			t.Errorf("%+v 和别的账号共用了目录 %s", owner, d)
+		}
+		dirs[d] = true
+	}
+	for _, owner := range []backend.Account{{Instance: shiki}, {Instance: backend.Instance{Kind: backend.Shiki}, User: 1}, {}} {
+		if _, err := Open(root, owner); !errors.Is(err, ErrNoLocation) {
+			t.Errorf("没查到账号的 %+v 不该打开离线副本：%v", owner, err)
 		}
 	}
 }

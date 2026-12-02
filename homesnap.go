@@ -73,7 +73,7 @@ func (a *app) showHomeSnap(p *homePage) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server, version := a.snaps, a.server, homeSnapVersion(a.kind())
+	snaps, server, version := a.snaps, a.account, homeSnapVersion(a.kind())
 	a.later(func() func() {
 		var recent homeRecentSnap
 		var week homeWeekSnap

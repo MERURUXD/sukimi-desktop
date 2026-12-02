@@ -38,7 +38,7 @@ func TestOfflineStorageSizes(t *testing.T) {
 
 func TestOfflineSettingsUsageFollowsLocale(t *testing.T) {
 	root := t.TempDir()
-	st, err := offline.Open(root, "https://offline.example")
+	st, err := offline.Open(root, suwayomiAccount("https://offline.example"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestOfflineStorageErrorsFollowLocale(t *testing.T) {
 		}
 	}
 
-	st, err := offline.Open(t.TempDir(), "https://offline.example")
+	st, err := offline.Open(t.TempDir(), suwayomiAccount("https://offline.example"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -74,7 +74,7 @@ func (a *app) showUpdatesSnap(u *updates) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server, kind := a.snaps, a.server, a.kind()
+	snaps, server, kind := a.snaps, a.account, a.kind()
 	a.later(func() func() {
 		var s updatesSnap
 		if !snaps.Load(updatesSnapName, server, feedSnapVersion(kind), &s) || s.Rows == nil {
@@ -105,7 +105,7 @@ func (a *app) showHistorySnap(h *history) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server, kind := a.snaps, a.server, a.kind()
+	snaps, server, kind := a.snaps, a.account, a.kind()
 	a.later(func() func() {
 		var s historySnap
 		if !snaps.Load(historySnapName, server, feedSnapVersion(kind), &s) || s.Rows == nil {

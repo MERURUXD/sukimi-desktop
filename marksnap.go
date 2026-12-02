@@ -56,7 +56,7 @@ func (a *app) showMarksSnap() {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server := a.snaps, a.server
+	snaps, server := a.snaps, a.account
 	a.later(func() func() {
 		var s marksSnap
 		if !snaps.Load(marksSnapName, server, marksSnapFormat, &s) {
