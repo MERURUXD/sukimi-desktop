@@ -3,11 +3,10 @@ package main
 import (
 	"errors"
 	"log"
-	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -70,13 +69,11 @@ func (a *app) loadMarks(feature string) {
 		return
 	}
 	l.busy = true
-	prefix, sent := marks.Prefix(feature, *m.user), m.seq
-	s, ctx := a.gql(), a.sessionCtx
+	prefix, sent := marks.Prefix(feature), m.seq
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.GlobalMetas(ctx, s, prefix)
-		if err == nil && (r == nil || r.Metas.Nodes == nil) {
-			err = catalogError(locales.Messages.LibraryErrorMissingMarks)
-		}
+		fresh, err := s.GlobalMeta(ctx, prefix)
+		err = marksError(err)
 		return func() {
 			l.busy = false
 			if l.again {
@@ -87,12 +84,6 @@ func (a *app) loadMarks(feature string) {
 				l.err = errorDetail(a.messages(), err)
 				a.flushNotices()
 				return
-			}
-			fresh := map[string]string{}
-			for _, n := range r.Metas.Nodes {
-				if strings.HasPrefix(n.Key, prefix) {
-					fresh[n.Key] = n.Value
-				}
 			}
 			if m.values == nil {
 				m.values = map[string]string{}
@@ -125,22 +116,17 @@ func (a *app) askMarkUser(then func()) {
 		return
 	}
 	m.asking = true
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.CurrentUser(ctx, s)
+		id, err := s.CurrentUser(ctx)
 		return func() {
 			m.asking = false
 			waiting := m.waiting
 			m.waiting = nil
-			id := 0
-			switch {
-			case err != nil && legacyServer(err):
-			case err != nil || r == nil || r.User.Id < 0:
+			if err != nil {
 				m.noUser = true
 				a.flushNotices()
 				return
-			default:
-				id = r.User.Id
 			}
 			m.user, m.noUser = &id, false
 			for _, f := range waiting {
@@ -150,12 +136,13 @@ func (a *app) askMarkUser(then func()) {
 	})
 }
 
-// 对齐网页版 auth.ts 的 isMissingField，识别旧版无 user 查询的服务端。
-func legacyServer(err error) bool {
-	return missingField.MatchString(err.Error())
+// 服务端回的不完整时同以前一样说标记没读到。
+func marksError(err error) error {
+	if errors.Is(err, backend.ErrIncomplete) {
+		return catalogError(locales.Messages.LibraryErrorMissingMarks)
+	}
+	return err
 }
-
-var missingField = regexp.MustCompile(`(?i)FieldUndefined|Cannot query field|is undefined`)
 
 // 包括还在查当前账号的阶段：那时读取尚未真正发出。
 func (a *app) marksLoading(feature string) bool {
@@ -178,14 +165,14 @@ func (a *app) markTimes(feature string) map[int]int64 {
 	}
 	t := map[int]int64{}
 	if m.user != nil {
-		t = marks.Times(feature, *m.user, m.values)
+		t = marks.Times(feature, m.values)
 	}
 	m.times[feature] = t
 	return t
 }
 
 func (a *app) markPending(feature string, id int) bool {
-	return a.marks.user != nil && a.marks.pending[marks.Key(feature, *a.marks.user, id)]
+	return a.marks.user != nil && a.marks.pending[marks.Key(feature, id)]
 }
 
 func (a *app) setMark(feature string, id int, value string, done func(error)) {
@@ -210,7 +197,7 @@ func (a *app) writeMarks(feature string, ids []int, value *string, done func(err
 	}
 	keys := make([]string, len(ids))
 	for i, id := range ids {
-		keys[i] = marks.Key(feature, *m.user, id)
+		keys[i] = marks.Key(feature, id)
 	}
 	a.writeMarkKeys(feature, keys, value, done)
 }
@@ -237,20 +224,17 @@ func (a *app) writeMarkKeys(feature string, all []string, value *string, done fu
 	for _, key := range keys {
 		m.pending[key] = true
 	}
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		var err error
-		switch {
-		case value != nil && len(keys) == 1:
-			_, err = api.SetGlobalMeta(ctx, s, keys[0], *value)
-		case value != nil:
-			metas := make([]api.MetaInput, len(keys))
+		if value != nil {
+			metas := make([]backend.MetaEntry, len(keys))
 			for i, key := range keys {
-				metas[i] = api.MetaInput{Key: key, Value: *value}
+				metas[i] = backend.MetaEntry{Key: key, Value: *value}
 			}
-			_, err = api.SetGlobalMetas(ctx, s, metas)
-		default:
-			_, err = api.DeleteGlobalMetas(ctx, s, keys)
+			err = s.SetGlobalMeta(ctx, metas)
+		} else {
+			err = s.DeleteGlobalMeta(ctx, keys)
 		}
 		return func() {
 			for _, key := range keys {
@@ -288,21 +272,15 @@ func (a *app) rereadMarkKeys(feature string, keys []string) {
 		return
 	}
 	sent := m.seq
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.GlobalMetasByKeys(ctx, s, keys)
-		if err == nil && (r == nil || r.Metas.Nodes == nil) {
-			err = catalogError(locales.Messages.LibraryErrorMissingMarks)
-		}
+		fresh, err := s.GlobalMetaKeys(ctx, keys)
+		err = marksError(err)
 		return func() {
 			if err != nil {
 				log.Printf("标签重读失败，本机先留着当前值：%v", err)
 				a.flushNotices()
 				return
-			}
-			fresh := make(map[string]string, len(r.Metas.Nodes))
-			for _, n := range r.Metas.Nodes {
-				fresh[n.Key] = n.Value
 			}
 			if m.values == nil {
 				m.values = map[string]string{}

@@ -178,3 +178,28 @@ func TestAccountMetaRead(t *testing.T) {
 		t.Errorf("没人记过页书签也去查账号：%v", err)
 	}
 }
+
+// 作品标记在线上逐字照网页版：功能后面是账号号；别的账号的读回来不认。
+func TestMarkKeysOnWire(t *testing.T) {
+	for domain, wire := range map[string]string{
+		"sukimi.later.42":       "sukimi.later.3.42",
+		"sukimi.favorite.7":     "sukimi.favorite.3.7",
+		"sukimi.nsfw.m.5":       "sukimi.nsfw.3.m.5",
+		"sukimi.nsfw.s.12345":   "sukimi.nsfw.3.s.12345",
+		"sukimi.tags.":          "sukimi.tags.3.",
+		"sukimi.reader.mode":    "sukimi.reader.mode",
+		"suwayomi-web.whatever": "suwayomi-web.whatever",
+	} {
+		if got := WireMarkKey(3, domain); got != wire {
+			t.Errorf("WireMarkKey(%q) = %q，要 %q", domain, got, wire)
+		}
+		if got, ok := MarkKeyOf(3, wire); !ok || got != domain {
+			t.Errorf("MarkKeyOf(%q) = %q, %v", wire, got, ok)
+		}
+	}
+	for _, other := range []string{"sukimi.later.30.42", "sukimi.nsfw.4.m.5", "sukimi.later.42"} {
+		if got, ok := MarkKeyOf(3, other); ok {
+			t.Errorf("认了别的账号的 %q（%q）", other, got)
+		}
+	}
+}

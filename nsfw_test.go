@@ -25,12 +25,11 @@ func nsfwHarness(t *testing.T, metas map[string]string) *harness {
 func TestNSFWMarksFromWebDecideBlur(t *testing.T) {
 	heavyTest(t)
 	u := apitest.UserID
-	h := nsfwHarness(t, map[string]string{
-		marks.NSFWCategoryKey(u, 1): "1", // 作品 1 因分类算
-		marks.NSFWMangaKey(u, 1):    "0", // 但单独放行
-		marks.NSFWSourceKey(u, "3"): "1", // 作品 2 因来源算
-		marks.NSFWMangaKey(u, 3):    "1", // 作品 3 手动标记
-		"sukimi.nsfw.99.m.1":        "1", // 别的账号
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(u, marks.NSFWCategoryKey(1)): "1", apitest. // 作品 1 因分类算
+														AccountKey(u, marks.NSFWMangaKey(1)): "0", apitest.    // 但单独放行
+														AccountKey(u, marks.NSFWSourceKey("3")): "1", apitest. // 作品 2 因来源算
+														AccountKey(u, marks.NSFWMangaKey(3)): "1",             // 作品 3 手动标记
+		"sukimi.nsfw.99.m.1": "1", // 别的账号
 	})
 	m1, m2, m3 := h.a.mangaByID(1), h.a.mangaByID(2), h.a.mangaByID(3)
 	if h.a.isNSFW(m1) || h.a.nsfwReason(m2) != marks.NSFWSource || h.a.nsfwReason(m3) != marks.NSFWManual {
@@ -57,38 +56,35 @@ func TestNSFWMarksFromWebDecideBlur(t *testing.T) {
 
 func TestNSFWSetMangaWritesOnlyWhatDiffers(t *testing.T) {
 	u := apitest.UserID
-	h := nsfwHarness(t, map[string]string{
-		marks.NSFWSourceKey(u, "3"): "1",
-		marks.NSFWMangaKey(u, 3):    "1",
-	})
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(u, marks.NSFWSourceKey("3")): "1", apitest.AccountKey(u, marks.NSFWMangaKey(3)): "1"})
 	m1, m2, m3 := h.a.mangaByID(1), h.a.mangaByID(2), h.a.mangaByID(3)
 	h.a.setNSFW([]*manga{m1, m2}, true)
 	h.until("标上", func() bool { return h.a.isNSFW(m1) })
-	if v, _ := h.fake.GlobalMeta(marks.NSFWMangaKey(u, 1)); v != "1" {
+	if v, _ := h.fake.GlobalMeta(apitest.AccountKey(u, marks.NSFWMangaKey(1))); v != "1" {
 		t.Fatalf("作品 1 写成了 %q", v)
 	}
-	if _, ok := h.fake.GlobalMeta(marks.NSFWMangaKey(u, 2)); ok {
+	if _, ok := h.fake.GlobalMeta(apitest.AccountKey(u, marks.NSFWMangaKey(2))); ok {
 		t.Fatal("已经因来源算的也写了手动键")
 	}
 	h.a.setNSFW([]*manga{m2, m3}, false)
 	h.until("取消", func() bool { return !h.a.isNSFW(m2) && !h.a.isNSFW(m3) })
-	if v, _ := h.fake.GlobalMeta(marks.NSFWMangaKey(u, 2)); v != "0" {
+	if v, _ := h.fake.GlobalMeta(apitest.AccountKey(u, marks.NSFWMangaKey(2))); v != "0" {
 		t.Fatalf("作品 2 放行写成了 %q", v)
 	}
-	if _, ok := h.fake.GlobalMeta(marks.NSFWMangaKey(u, 3)); ok {
+	if _, ok := h.fake.GlobalMeta(apitest.AccountKey(u, marks.NSFWMangaKey(3))); ok {
 		t.Fatal("作品 3 的手动键没删")
 	}
 }
 
 func TestNSFWFromDetailMoreMenuShowsReason(t *testing.T) {
-	h := nsfwHarness(t, map[string]string{marks.NSFWCategoryKey(apitest.UserID, 1): "1"})
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(1)): "1"})
 	h.click("虚构作品 1")
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	h.click(zh.DetailMoreActions())
 	h.click(zh.LibraryUnmarkNSFWCategory())
 	h.until("单独放行", func() bool {
-		v, _ := h.fake.GlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1))
+		v, _ := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)))
 		return v == "0" && !h.a.isNSFW(h.a.mangaByID(1))
 	})
 	h.click(zh.DetailMoreActions())
@@ -111,23 +107,23 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	h.tt.Frame()
 	h.clickSettingControl("在追")
 	h.until("分类标上", func() bool {
-		v, _ := h.fake.GlobalMeta(marks.NSFWCategoryKey(apitest.UserID, 1))
+		v, _ := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(1)))
 		return v == "1" && h.a.isNSFW(h.a.mangaByID(1))
 	})
 	h.clickSettingControl("MangaHarbor")
 	h.until("来源标上", func() bool {
-		v, _ := h.fake.GlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"))
+		v, _ := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")))
 		return v == "1" && h.a.isNSFW(h.a.mangaByID(2))
 	})
 	h.clickSettingControl("在追")
 	h.until("分类取消", func() bool {
-		_, ok := h.fake.GlobalMeta(marks.NSFWCategoryKey(apitest.UserID, 1))
+		_, ok := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(1)))
 		return !ok
 	})
 }
 
 func TestNSFWWholeSourceCoversStrays(t *testing.T) {
-	h := nsfwHarness(t, map[string]string{marks.NSFWSourceKey(apitest.UserID, "5"): "1"})
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("5")): "1"})
 	m := h.a.strayFrom(h.a.mangaRef(777, "图源里的作品", ""), "5")
 	if !h.a.nsfwBlurred(m) {
 		t.Fatal("整个图源标了，图源里的作品没模糊")
@@ -136,7 +132,7 @@ func TestNSFWWholeSourceCoversStrays(t *testing.T) {
 
 func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
 	// 假作品 3 是最近读的那部
-	h := nsfwHarness(t, map[string]string{marks.NSFWMangaKey(apitest.UserID, 3): "1"})
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(3)): "1"})
 	h.until("封面", h.coversLoaded)
 	h.tt.Frame()
 	if !h.tt.HasText(zh.LibraryRecentlyReading()) || !h.a.nsfwBlurred(h.a.mangaByID(3)) {
@@ -156,7 +152,9 @@ func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
 }
 
 func TestNSFWHistoryStrayFollowsSource(t *testing.T) {
-	h := historyHarness(t, func(f *apitest.Server) { f.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"), "1") })
+	h := historyHarness(t, func(f *apitest.Server) {
+		f.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")
+	})
 	h.until("标记", func() bool { return h.a.marksReady(marks.NSFW) })
 	// 假作品 2 属于图源 3
 	h.a.mangas = slices.DeleteFunc(h.a.mangas, func(m *manga) bool { return m.id == 2 })
@@ -197,7 +195,7 @@ func TestNSFWBlursEverythingUntilMarksLoad(t *testing.T) {
 
 func TestNSFWLibraryFilter(t *testing.T) {
 	u := apitest.UserID
-	h := nsfwHarness(t, map[string]string{marks.NSFWSourceKey(u, "3"): "1", marks.NSFWMangaKey(u, 3): "1"})
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(u, marks.NSFWSourceKey("3")): "1", apitest.AccountKey(u, marks.NSFWMangaKey(3)): "1"})
 	ids := func(nsfw int) []int {
 		h.a.shelf.filter.nsfw = nsfw
 		h.a.refreshShelf()
@@ -238,7 +236,7 @@ func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 
 // 看清和重新模糊都要渐变；同一个元素换成另一部 NSFW 作品时第一帧就得全模糊，不能从上一部的清晰状态渐变过去。
 func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
-	h := nsfwHarness(t, map[string]string{marks.NSFWMangaKey(apitest.UserID, 3): "1"})
+	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(3)): "1"})
 	cur, show := h.a.mangaByID(1), false
 	var k float32
 	tt := ui.NewTester(func(c *ui.Context) { k = h.a.nsfwBlurLevel(ui.Box(c).Size(40, 40), cur, show) }, 100, 100)

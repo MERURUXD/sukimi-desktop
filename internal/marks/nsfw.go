@@ -13,9 +13,9 @@ import (
 // 分类、来源的值 "1" 是整个算 NSFW，取消就删键。
 const NSFW = "nsfw"
 
-func NSFWMangaKey(user, id int) string         { return Prefix(NSFW, user) + "m." + strconv.Itoa(id) }
-func NSFWCategoryKey(user, id int) string      { return Prefix(NSFW, user) + "c." + strconv.Itoa(id) }
-func NSFWSourceKey(user int, id string) string { return Prefix(NSFW, user) + "s." + id }
+func NSFWMangaKey(id int) string     { return Prefix(NSFW) + "m." + strconv.Itoa(id) }
+func NSFWCategoryKey(id int) string  { return Prefix(NSFW) + "c." + strconv.Itoa(id) }
+func NSFWSourceKey(id string) string { return Prefix(NSFW) + "s." + id }
 
 type NSFWMarks struct {
 	Manga      map[int]bool // true 为手动标记，false 为手动放行
@@ -26,8 +26,8 @@ type NSFWMarks struct {
 var sourceID = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // ParseNSFW 对齐网页版 parseNsfw，忽略无效键与值。
-func ParseNSFW(user int, metas map[string]string) NSFWMarks {
-	prefix := Prefix(NSFW, user)
+func ParseNSFW(metas map[string]string) NSFWMarks {
+	prefix := Prefix(NSFW)
 	out := NSFWMarks{Manga: map[int]bool{}, Categories: map[int]bool{}, Sources: map[string]bool{}}
 	for key, value := range metas {
 		rest, ok := strings.CutPrefix(key, prefix)

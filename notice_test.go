@@ -271,7 +271,7 @@ func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
 	h.fake.Now = h.tt.Now()
-	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 2), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(2)), "1")
 	images := map[string][]byte{}
 	var order []string
 	h.a.shell.notify = func(id, _, _ string, image []byte) {

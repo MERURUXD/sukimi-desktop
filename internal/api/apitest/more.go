@@ -11,6 +11,12 @@ import (
 
 const UserID = 1
 
+// AccountKey 是作品标记（marks 包的键，sukimi.<功能>.<对象>）在 Suwayomi 上的键：功能后面拼账号号。
+func AccountKey(user int, key string) string {
+	feature, rest, _ := strings.Cut(strings.TrimPrefix(key, "sukimi."), ".")
+	return "sukimi." + feature + "." + strconv.Itoa(user) + "." + rest
+}
+
 // PageBookmarkKey 是网页版记页书签的章节元数据键，带账号 id。
 func PageBookmarkKey(user int) string { return "sukimi.pageBookmarks." + strconv.Itoa(user) }
 

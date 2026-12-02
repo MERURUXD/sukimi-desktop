@@ -60,8 +60,8 @@ func uniqTags(list []string) []string {
 }
 
 // ParseTags 对齐网页版 parseTags，忽略无效键与值。
-func ParseTags(user int, metas map[string]string) map[int]TagEdit {
-	prefix := Prefix(Tags, user)
+func ParseTags(metas map[string]string) map[int]TagEdit {
+	prefix := Prefix(Tags)
 	out := map[int]TagEdit{}
 	exact := map[int]bool{}
 	for key, value := range metas {

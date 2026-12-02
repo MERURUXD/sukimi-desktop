@@ -7,16 +7,15 @@ import (
 )
 
 func TestParseTagsFollowsWeb(t *testing.T) {
-	got := ParseTags(5, map[string]string{
-		"sukimi.tags.5.1":  `{"add":["  热血   少年 ","热血 少年",3,"Romance"],"hide":["连载中"]}`,
-		"sukimi.tags.5.2":  `{"add":[],"hide":[]}`, // 空的不算
-		"sukimi.tags.5.3":  `坏值`,
-		"sukimi.tags.5.4":  `[1,2]`,
-		"sukimi.tags.5.0":  `{"add":["零"]}`,
-		"sukimi.tags.5.x":  `{"add":["坏键"]}`,
-		"sukimi.tags.6.1":  `{"add":["别人的"]}`,
-		"sukimi.tags.5.07": `{"add":["前导零"]}`,
-		"sukimi.tags.5.7":  `{"add":["规范的"]}`,
+	got := ParseTags(map[string]string{
+		"sukimi.tags.1":  `{"add":["  热血   少年 ","热血 少年",3,"Romance"],"hide":["连载中"]}`,
+		"sukimi.tags.2":  `{"add":[],"hide":[]}`, // 空的不算
+		"sukimi.tags.3":  `坏值`,
+		"sukimi.tags.4":  `[1,2]`,
+		"sukimi.tags.0":  `{"add":["零"]}`,
+		"sukimi.tags.x":  `{"add":["坏键"]}`,
+		"sukimi.tags.07": `{"add":["前导零"]}`,
+		"sukimi.tags.7":  `{"add":["规范的"]}`,
 	})
 	want := map[int]TagEdit{
 		1: {Add: []string{"热血 少年", "Romance"}, Hide: []string{"连载中"}},

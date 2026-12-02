@@ -41,15 +41,11 @@ func (a *app) nsfwMarks() marks.NSFWMarks {
 	if m.nsfw.Manga != nil && m.nsfwRev == m.rev {
 		return m.nsfw
 	}
-	user := 0
-	if m.user != nil {
-		user = *m.user
-	}
 	values := m.values
 	if m.user == nil {
 		values = nil
 	}
-	m.nsfw, m.nsfwRev = marks.ParseNSFW(user, values), m.rev
+	m.nsfw, m.nsfwRev = marks.ParseNSFW(values), m.rev
 	return m.nsfw
 }
 
@@ -158,7 +154,6 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 		a.say(a.messages().LibraryStillRefreshing())
 		return
 	}
-	user := *a.marks.user
 	k := a.nsfwMarks()
 	groups := map[string][]string{} // value -> keys，"" 表示删除
 	for _, m := range ms {
@@ -174,7 +169,7 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 			}
 		}
 		if v != has {
-			groups[v] = append(groups[v], marks.NSFWMangaKey(user, m.id))
+			groups[v] = append(groups[v], marks.NSFWMangaKey(m.id))
 		}
 	}
 	failed := func(err error) {
@@ -197,13 +192,13 @@ func (a *app) setNSFW(ms []*manga, want bool) {
 
 func (a *app) setNSFWCategory(id int, on bool) {
 	if a.marksReady(marks.NSFW) {
-		a.writeNSFWWhole(marks.NSFWCategoryKey(*a.marks.user, id), on, nsfwWholeCategory)
+		a.writeNSFWWhole(marks.NSFWCategoryKey(id), on, nsfwWholeCategory)
 	}
 }
 
 func (a *app) setNSFWSource(id string, on bool) {
 	if a.marksReady(marks.NSFW) {
-		a.writeNSFWWhole(marks.NSFWSourceKey(*a.marks.user, id), on, nsfwWholeSource)
+		a.writeNSFWWhole(marks.NSFWSourceKey(id), on, nsfwWholeSource)
 	}
 }
 
@@ -290,7 +285,7 @@ func (a *app) nsfwSettings(c *ui.Context) {
 	if len(cats) > 0 {
 		sectionHead(c, m.LibraryAllCategoryNSFW(), "", nil).Margin(24, 0, 6, 0)
 		for _, cat := range cats {
-			key := marks.NSFWCategoryKey(*a.marks.user, cat.id)
+			key := marks.NSFWCategoryKey(cat.id)
 			// 防止分类、来源与其他设置重名导致 UI 节点 key 冲突
 			ui.Column(c.Key(key)).Children(func() {
 				if settingSwitch(c, cat.name, "", k.Categories[cat.id], a.nsfwKeyPending(key)) {
@@ -313,7 +308,7 @@ func (a *app) nsfwSettings(c *ui.Context) {
 	sectionHead(c, m.LibraryAllSourceNSFW(), "", nil).Margin(24, 0, 6, 0)
 	ui.Text(c, m.LibraryAllSourceNSFWHint()).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(0, 0, 6, 0)
 	for _, s := range sources {
-		key := marks.NSFWSourceKey(*a.marks.user, s.id)
+		key := marks.NSFWSourceKey(s.id)
 		ui.Column(c.Key(key)).Children(func() {
 			if settingSwitch(c, s.name, languageName(locales.In(c.Locale()), langGroup(s.lang)), k.Sources[s.id], a.nsfwKeyPending(key)) {
 				a.setNSFWSource(s.id, !k.Sources[s.id])

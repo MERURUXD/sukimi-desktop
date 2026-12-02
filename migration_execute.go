@@ -28,7 +28,7 @@ func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair)
 		return 0, migrationMarks{}, catalogError(locales.Messages.MigrationErrorCurrentAccountUnconfirmed)
 	}
 	keys := migration.MetadataKeys(id, pair.from, pair.to)
-	r, err := api.MigrationMarks(ctx, s, keys)
+	r, err := api.MigrationMarks(ctx, s, wireMarkKeys(id, keys))
 	if err != nil {
 		return 0, migrationMarks{}, err
 	}
@@ -37,12 +37,12 @@ func readMigrationMarks(ctx context.Context, s *api.Session, pair migrationPair)
 	}
 	got := migrationMarks{values: map[string]string{}}
 	for _, n := range r.Metas.Nodes {
-		if slices.Contains(keys, n.Key) {
-			got.values[n.Key] = n.Value
+		if key, ok := api.MarkKeyOf(id, n.Key); ok && slices.Contains(keys, key) {
+			got.values[key] = n.Value
 		}
 	}
-	_, got.later = got.values[marks.Key(marks.Later, id, pair.from)]
-	_, got.favorite = got.values[marks.Key(marks.Favorite, id, pair.from)]
+	_, got.later = got.values[marks.Key(marks.Later, pair.from)]
+	_, got.favorite = got.values[marks.Key(marks.Favorite, pair.from)]
 	return id, got, nil
 }
 
@@ -233,7 +233,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		}
 		return true
 	}
-	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, meta.BeforeLibrary) }) {
+	if len(meta.BeforeLibrary) > 0 && !run(locales.Messages.MigrationCopyAgeRating, func() error { return setMigrationMarks(ctx, s, user, meta.BeforeLibrary) }) {
 		return
 	}
 	if !to.User.InLibrary && !run(locales.Messages.MigrationAddTarget, func() error {
@@ -276,7 +276,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 	}) {
 		return
 	}
-	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, meta.Set) }) {
+	if len(meta.Set) > 0 && !run(locales.Messages.MigrationCopyMarks, func() error { return setMigrationMarks(ctx, s, user, meta.Set) }) {
 		return
 	}
 	if opts.tracks {
@@ -411,7 +411,7 @@ func executeMigration(ctx context.Context, s *api.Session, pair migrationPair, o
 		return
 	}
 	if len(meta.Remove) > 0 && !run(locales.Messages.MigrationCleanupMarkers, func() error {
-		return removeMigrationMarks(ctx, s, meta.Remove)
+		return removeMigrationMarks(ctx, s, user, meta.Remove)
 	}) {
 		return
 	}
@@ -443,7 +443,7 @@ func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migration
 		return
 	}
 	out.removed = true
-	_, marks, err := readMigrationMarks(ctx, s, pair)
+	user, marks, err := readMigrationMarks(ctx, s, pair)
 	if err != nil {
 		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationReadMarksFailed(errorDetail(m, err)) }, err}
 		return
@@ -461,13 +461,23 @@ func executeMigrationCleanup(ctx context.Context, s *api.Session, pair migration
 	}
 	progress(locales.Messages.MigrationCleanupMarkers)
 	out.attempted = true
-	if err := removeMigrationMarks(ctx, s, remaining); err != nil {
+	if err := removeMigrationMarks(ctx, s, user, remaining); err != nil {
 		out.err = catalogErrorWithCause{func(m locales.Messages) string { return m.MigrationCleanupFailed(errorDetail(m, err)) }, err}
 	}
 	return
 }
 
-func removeMigrationMarks(ctx context.Context, s *api.Session, keys []string) error {
+// 迁移还直接发 Suwayomi 的请求：标记键（见 internal/marks）在线上要拼账号号。
+func wireMarkKeys(user int, keys []string) []string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = api.WireMarkKey(user, k)
+	}
+	return out
+}
+
+func removeMigrationMarks(ctx context.Context, s *api.Session, user int, domain []string) error {
+	keys := wireMarkKeys(user, domain)
 	r, err := api.RemoveMigrationMarks(ctx, s, keys)
 	if err != nil {
 		return err
@@ -501,7 +511,7 @@ func checkMigrationDownloads(ctx context.Context, s *api.Session, old int) error
 	return nil
 }
 
-func setMigrationMarks(ctx context.Context, s *api.Session, values map[string]string) error {
+func setMigrationMarks(ctx context.Context, s *api.Session, user int, values map[string]string) error {
 	keys := make([]string, 0, len(values))
 	for key := range values {
 		keys = append(keys, key)
@@ -509,7 +519,7 @@ func setMigrationMarks(ctx context.Context, s *api.Session, values map[string]st
 	sort.Strings(keys)
 	metas := make([]api.MetaInput, 0, len(values))
 	for _, key := range keys {
-		metas = append(metas, api.MetaInput{Key: key, Value: values[key]})
+		metas = append(metas, api.MetaInput{Key: api.WireMarkKey(user, key), Value: values[key]})
 	}
 	r, err := api.CopyMigrationMarks(ctx, s, metas)
 	if err != nil {
@@ -520,8 +530,9 @@ func setMigrationMarks(ctx context.Context, s *api.Session, values map[string]st
 	}
 	seen := map[string]bool{}
 	for _, m := range r.SetGlobalMetas.Metas {
-		if v, ok := values[m.Key]; ok && v == m.Value {
-			seen[m.Key] = true
+		key, mine := api.MarkKeyOf(user, m.Key)
+		if v, ok := values[key]; mine && ok && v == m.Value {
+			seen[key] = true
 		}
 	}
 	if len(seen) != len(values) {

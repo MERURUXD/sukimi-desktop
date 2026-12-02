@@ -36,8 +36,8 @@ const (
 	metaNSFW     metaKind = "nsfw"
 )
 
-func (kind metaKind) key(user, manga int) string {
-	prefix := marks.Prefix(string(kind), user)
+func (kind metaKind) key(manga int) string {
+	prefix := marks.Prefix(string(kind))
 	if kind == metaNSFW {
 		prefix += "m."
 	}
@@ -56,7 +56,7 @@ func MetadataKeys(user, from, to int) []string {
 	keys := make([]string, 0, 8)
 	for _, id := range []int{from, to} {
 		for _, kind := range []metaKind{metaLater, metaFavorite, metaTags, metaNSFW} {
-			keys = append(keys, kind.key(user, id))
+			keys = append(keys, kind.key(id))
 		}
 	}
 	return keys
@@ -67,14 +67,14 @@ func PlanMetadata(user, from, to int, metas map[string]string, opts MetadataOpti
 		return MetadataPlan{}
 	}
 	plan := MetadataPlan{Set: make(map[string]string)}
-	if value := metas[metaNSFW.key(user, from)]; value == "0" || value == "1" {
-		plan.BeforeLibrary = map[string]string{metaNSFW.key(user, to): value}
+	if value := metas[metaNSFW.key(from)]; value == "0" || value == "1" {
+		plan.BeforeLibrary = map[string]string{metaNSFW.key(to): value}
 	}
 	for _, mark := range []struct {
 		kind    metaKind
 		enabled bool
 	}{{metaLater, opts.Later}, {metaFavorite, opts.Favorite}} {
-		oldKey, newKey := mark.kind.key(user, from), mark.kind.key(user, to)
+		oldKey, newKey := mark.kind.key(from), mark.kind.key(to)
 		value, exists := metas[oldKey]
 		if !mark.enabled || !exists {
 			continue
@@ -86,7 +86,7 @@ func PlanMetadata(user, from, to int, metas map[string]string, opts MetadataOpti
 			plan.Remove = append(plan.Remove, oldKey)
 		}
 	}
-	plan.mergeTags(metas, metaTags.key(user, from), metaTags.key(user, to), opts.KeepOld)
+	plan.mergeTags(metas, metaTags.key(from), metaTags.key(to), opts.KeepOld)
 	return plan
 }
 

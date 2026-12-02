@@ -311,7 +311,7 @@ func TestHomeDownloadsPauseWhileAway(t *testing.T) {
 
 func TestHomeDownloadsHideNSFW(t *testing.T) {
 	h := dlHarness(t, nil)
-	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.connect()
 	h.until("下载模块", func() bool {
 		return h.homeLoaded() && h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))
@@ -332,7 +332,7 @@ func TestHomeDownloadsHideNSFW(t *testing.T) {
 func TestHomeDownloadsHideNSFWSourceOutsideLibrary(t *testing.T) {
 	h := dlHarness(t, nil)
 	// 假作品 2 属于图源 3；拿出书库后只能靠队列带回的图源判断
-	h.fake.SetGlobalMeta(marks.NSFWSourceKey(apitest.UserID, "3"), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")
 	h.connect()
 	h.until("下载模块", func() bool {
 		return h.homeLoaded() && h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads()))

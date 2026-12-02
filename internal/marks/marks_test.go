@@ -5,39 +5,36 @@ import (
 	"testing"
 )
 
-// 键名逐字照网页版 later.ts 的 laterKey / laterPrefix。
+// 键名照网页版 later.ts 的 laterKey / laterPrefix，去掉账号号（Suwayomi 的实现在线上拼回去）。
 func TestKeysMatchWeb(t *testing.T) {
-	if got := Key(Later, 3, 42); got != "sukimi.later.3.42" {
+	if got := Key(Later, 42); got != "sukimi.later.42" {
 		t.Fatalf("Key = %q", got)
 	}
-	if got := Prefix(Later, 0); got != "sukimi.later.0." {
+	if got := Prefix(Later); got != "sukimi.later." {
 		t.Fatalf("Prefix = %q", got)
 	}
-	if got := Key(Favorite, 1, 7); got != "sukimi.favorite.1.7" {
+	if got := Key(Favorite, 7); got != "sukimi.favorite.7" {
 		t.Fatalf("Key = %q", got)
 	}
 }
 
-func TestTimesKeepsOnlyValidEntriesOfThisAccount(t *testing.T) {
+func TestTimesKeepsOnlyValidEntries(t *testing.T) {
 	metas := map[string]string{
-		"sukimi.later.1.5":    "1700000000",
-		"sukimi.later.1.6":    " 1700000001.9 ", // 网页版 Number 认空白和小数
-		"sukimi.later.1.7":    "",               // Number("") 是 0
-		"sukimi.later.1.8.0":  "1",              // 8.0 也是整数 8
-		"sukimi.later.10.9":   "1",              // 别的账号，前缀 1. 不会匹配 10.
-		"sukimi.later.2.5":    "1",
-		"sukimi.later.1.0":    "1", // id 要大于 0
-		"sukimi.later.1.-3":   "1",
-		"sukimi.later.1.1.5":  "1", // 非整数 id
-		"sukimi.later.1.abc":  "1",
-		"sukimi.later.1.11":   "-1", // 负时间
-		"sukimi.later.1.12":   "abc",
-		"sukimi.later.1.13":   "Infinity",
-		"sukimi.later.1.":     "1",
-		"sukimi.favorite.1.5": "1",
-		"sukimi.later.5":      "1", // 旧单用户格式，不带账号
+		"sukimi.later.5":    "1700000000",
+		"sukimi.later.6":    " 1700000001.9 ", // 网页版 Number 认空白和小数
+		"sukimi.later.7":    "",               // Number("") 是 0
+		"sukimi.later.8.0":  "1",              // 8.0 也是整数 8
+		"sukimi.later.0":    "1",              // id 要大于 0
+		"sukimi.later.-3":   "1",
+		"sukimi.later.1.5":  "1", // 非整数 id
+		"sukimi.later.abc":  "1",
+		"sukimi.later.11":   "-1", // 负时间
+		"sukimi.later.12":   "abc",
+		"sukimi.later.13":   "Infinity",
+		"sukimi.later.":     "1",
+		"sukimi.favorite.5": "1",
 	}
-	got := Times(Later, 1, metas)
+	got := Times(Later, metas)
 	want := map[int]int64{5: 1700000000, 6: 1700000001, 7: 0, 8: 1}
 	if !maps.Equal(got, want) {
 		t.Fatalf("Times = %v, want %v", got, want)

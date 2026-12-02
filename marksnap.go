@@ -13,7 +13,7 @@ import (
 // 账号 id 可以直接用：快照在登录、退出登录、换服务端时删掉，恢复的会话一定是同一个账号。
 const (
 	marksSnapName   = "marks"
-	marksSnapFormat = "1"
+	marksSnapFormat = "2"
 )
 
 type marksSnap struct {
@@ -34,7 +34,7 @@ func (a *app) persistMarks() {
 			continue
 		}
 		s.Features = append(s.Features, f)
-		prefix := marks.Prefix(f, *m.user)
+		prefix := marks.Prefix(f)
 		for k, v := range m.values {
 			if strings.HasPrefix(k, prefix) {
 				s.Values[k] = v
@@ -85,7 +85,7 @@ func (a *app) applyMarksSnap(s marksSnap) {
 		if l := m.loads[f]; l != nil && l.ok {
 			continue
 		}
-		prefix := marks.Prefix(f, s.User)
+		prefix := marks.Prefix(f)
 		for k, v := range s.Values {
 			// 本次已经写过的键以本机为准
 			if strings.HasPrefix(k, prefix) && m.wrote[k] == 0 && m.inflight[k] == 0 {

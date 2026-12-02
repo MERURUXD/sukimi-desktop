@@ -295,7 +295,7 @@ func TestHomeRandomNoShuffleWhenAllFit(t *testing.T) {
 func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 	h := homeHarness(t)
 	h.a.cfg.NSFWHide = "off"
-	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.connect()
 	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
 	if r, _ := h.a.homePage.current(); r.Manga != 1 || !h.a.nsfwBlurred(h.a.homeManga(r)) {
@@ -305,7 +305,7 @@ func TestHomeNSFWHeroCoverBlurred(t *testing.T) {
 
 func TestHomeHidesNSFWUntilRevealed(t *testing.T) {
 	h := homeHarness(t)
-	h.fake.SetGlobalMeta(marks.NSFWMangaKey(apitest.UserID, 1), "1")
+	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(1)), "1")
 	h.connect()
 	h.until("首页和标记", func() bool { return h.homeLoaded() && h.a.marksReady(marks.NSFW) })
 	h.settle()
