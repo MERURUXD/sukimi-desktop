@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 const (
@@ -109,28 +111,32 @@ func (s *Store) path(name string) string { return filepath.Join(s.root, filepath
 
 // Load 排在队列里读，排在它前面的存都落盘了才读，会等，不要在界面线程和 Go 的任务里调用。
 // 只认服务端和版本都对得上的；读到后把修改时间刷成现在，Trim 据此判断最近用过。
-func (s *Store) Load(name, server, version string, v any) bool {
+func (s *Store) Load(name string, owner backend.Account, version string, v any) bool {
 	if s == nil {
 		return false
 	}
 	done := make(chan bool, 1)
-	s.Go(func() { done <- s.load(name, server, version, v) })
+	s.Go(func() { done <- s.load(name, owner, version, v) })
 	return <-done
 }
 
 // Update 在队列里读出一份快照交给 change 改，change 返回真就按 t 存回去；读不到不调用 change。
-func (s *Store) Update(t Ticket, name, server, version string, v any, change func() bool) {
+func (s *Store) Update(t Ticket, name string, owner backend.Account, version string, v any, change func() bool) {
 	if s == nil {
 		return
 	}
 	s.Go(func() {
-		if s.load(name, server, version, v) && change() {
-			s.Save(t, name, server, version, v)
+		if s.load(name, owner, version, v) && change() {
+			s.Save(t, name, owner, version, v)
 		}
 	})
 }
 
-func (s *Store) load(name, server, version string, v any) bool {
+func (s *Store) load(name string, owner backend.Account, version string, v any) bool {
+	server := owner.Key()
+	if server == "" {
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.path(name)
@@ -165,8 +171,10 @@ func readFile(p string) (file, error) {
 }
 
 // Save 在后台跑，t 是排队时领的票。
-func (s *Store) Save(t Ticket, name, server, version string, v any) error {
-	if s == nil {
+// 没查到账号（owner 无键）时不存。
+func (s *Store) Save(t Ticket, name string, owner backend.Account, version string, v any) error {
+	server := owner.Key()
+	if s == nil || server == "" {
 		return nil
 	}
 	data, err := json.Marshal(v)

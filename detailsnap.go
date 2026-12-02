@@ -75,7 +75,7 @@ func (a *app) patchDetailSnap(manga int, ids []int, change func(*chapter)) {
 		return
 	}
 	var s detailSnap
-	a.snaps.Update(a.snaps.Ticket(), detailSnapName(manga), a.server, detailSnapVersion(a.kind()), &s, func() bool {
+	a.snaps.Update(a.snaps.Ticket(), detailSnapName(manga), a.account, detailSnapVersion(a.kind()), &s, func() bool {
 		d := &detail{}
 		s.fill(d)
 		touched := applyChapterChange(d, ids, change)
@@ -117,9 +117,9 @@ func (s detailSnap) fill(d *detail) {
 	}
 }
 
-func loadDetailSnap(snaps *localsnap.Store, server string, kind backend.Kind, id int) (detailSnap, bool) {
+func loadDetailSnap(snaps *localsnap.Store, owner backend.Account, kind backend.Kind, id int) (detailSnap, bool) {
 	var s detailSnap
-	ok := snaps.Load(detailSnapName(id), server, detailSnapVersion(kind), &s) && s.Chapters != nil
+	ok := snaps.Load(detailSnapName(id), owner, detailSnapVersion(kind), &s) && s.Chapters != nil
 	return s, ok
 }
 
@@ -142,7 +142,7 @@ func (a *app) persistOpenDetails() {
 		if d == nil || a.snaps == nil || d.loading || !a.inLibrary(d.m) {
 			continue
 		}
-		if err := a.snaps.Save(a.snaps.Ticket(), detailSnapName(d.m.id), a.server, detailSnapVersion(a.kind()), snapOfDetail(d)); err != nil {
+		if err := a.snaps.Save(a.snaps.Ticket(), detailSnapName(d.m.id), a.account, detailSnapVersion(a.kind()), snapOfDetail(d)); err != nil {
 			log.Printf("详情快照存不了：%v", err)
 		}
 	}
@@ -166,7 +166,7 @@ func (a *app) showDetailSnap(d *detail) {
 	if a.snaps == nil || !a.inLibrary(d.m) {
 		return
 	}
-	snaps, server, kind, id := a.snaps, a.server, a.kind(), d.m.id
+	snaps, server, kind, id := a.snaps, a.account, a.kind(), d.m.id
 	a.later(func() func() {
 		s, ok := loadDetailSnap(snaps, server, kind, id)
 		if !ok {

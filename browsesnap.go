@@ -33,7 +33,7 @@ func (a *app) showBrowseSnap(b *browse) {
 	if a.snaps == nil {
 		return
 	}
-	snaps, server, version := a.snaps, a.server, browseSnapVersion(a.kind())
+	snaps, server, version := a.snaps, a.account, browseSnapVersion(a.kind())
 	a.later(func() func() {
 		var src []backend.Source
 		var ext []backend.Extension

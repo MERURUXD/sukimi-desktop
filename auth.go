@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -38,18 +39,11 @@ func (a *app) connect() {
 	ctx, store := a.sessionCtx, a.store
 	// 本机只存一台服务端的令牌；换了地址就删掉旧的，免得把 A 的令牌发给 B
 	switched := a.cfg.Server != addr
-	// 连不上时能不能看本机存的：只认上次连上的那台，退出登录后不给
-	root, away := a.offlineRoot, !switched && !a.cfg.OfflineLocked
+	// 连不上时能不能看本机存的：只认上次连上的那台上的那个账号，退出登录后不给
+	root, away, last := a.offlineRoot, !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
+	cur := a.offStore()
 	a.later(func() func() {
-		info, err := connect.Probe(ctx, addr)
-		var local *offline.Store
-		if root != "" {
-			if st, openErr := offline.Open(root, addr); openErr != nil {
-				log.Printf("离线副本打不开：%v", openErr)
-			} else {
-				local = st
-			}
-		}
+		info, err := a.probe(ctx, addr)
 		if info.TooOld {
 			return func() {
 				a.busy = false
@@ -57,6 +51,10 @@ func (a *app) connect() {
 			}
 		}
 		if err != nil {
+			var local *offline.Store
+			if away && shelf == nil {
+				local = openShelf(root, last)
+			}
 			return func() {
 				a.busy, a.authProblem = false, connectProblem(err)
 				switch {
@@ -70,23 +68,32 @@ func (a *app) connect() {
 		}
 		if switched {
 			store.Clear()
+		}
+		// 同一地址换了后端或重装了服务端，也是另一台
+		other := switched || info.Instance != last.Instance
+		if other {
 			a.dropSnaps()
 		}
 		var s backend.Conn
 		s = connect.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
+		var acct backend.Account
+		var local *offline.Store
+		if err == nil {
+			acct, local = openAccount(ctx, s, info.Instance, root, cur)
+		}
 		return func() {
-			a.busy, a.info, a.conn, a.off = false, info, s, nil
-			if local != nil {
-				a.off = &offlineState{store: local}
-			}
-			if a.cfg.Server != addr {
+			// 本机副本与账号等会话恢复或登录后再换上（useAccount），登录页上不开
+			a.busy, a.info, a.conn, a.off, a.account = false, info, s, nil, backend.Account{}
+			if other {
 				// 提醒的基线是上一台服务端的钟，换了就重新记；离开时间对的是上一台的特别关心
 				a.cfg.Server, a.cfg.NoticeSince, a.cfg.LeftAt = addr, 0, 0
+				a.cfg.Account = &backend.Account{Instance: info.Instance}
 				a.saveConfig()
 			}
 			switch {
 			case err == nil:
+				a.useAccount(acct, local)
 				a.enterMain(true)
 			case errors.Is(err, backend.ErrNoToken):
 				a.screen = screenLogin
@@ -99,6 +106,62 @@ func (a *app) connect() {
 			}
 		}
 	})
+}
+
+// openAccount 在会话恢复或登录后查出账号、打开它的离线副本，在后台跑。cur 是手里的副本，同一个账号的接着用。
+// 除 Suwayomi（本机数据按地址存）外要查到账号；查不到的这次连接不开按账号存的本机数据。
+func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, root string, cur *offline.Store) (backend.Account, *offline.Store) {
+	acct := backend.Account{Instance: server}
+	if server.Kind != backend.Suwayomi {
+		user, err := s.CurrentUser(ctx)
+		if err != nil {
+			log.Printf("查不到当前账号，这次不开本机副本：%v", err)
+			return backend.Account{}, nil
+		}
+		acct.User = user
+	}
+	switch {
+	case !acct.Resolved():
+		return backend.Account{}, nil
+	case cur != nil && cur.Owner() == acct:
+		return acct, cur
+	case root == "":
+		return acct, nil
+	}
+	st, err := openOffline(root, acct)
+	if err != nil {
+		log.Printf("离线副本打不开：%v", err)
+		return acct, nil
+	}
+	return acct, st
+}
+
+// openShelf 打开连不上时给看的离线副本：上次连上的那个账号的。
+func openShelf(root string, last backend.Account) *offline.Store {
+	if root == "" || !last.Resolved() {
+		return nil
+	}
+	st, err := openOffline(root, last)
+	if err != nil {
+		log.Printf("离线副本打不开：%v", err)
+		return nil
+	}
+	return st
+}
+
+// useAccount 换上这次会话的账号和它的离线副本，并记下账号供连不上时找离线副本。
+func (a *app) useAccount(acct backend.Account, st *offline.Store) {
+	a.account = acct
+	switch {
+	case st == nil:
+		a.off = nil
+	case a.off == nil || a.off.store != st:
+		a.off = &offlineState{store: st}
+	}
+	if acct.Resolved() && a.cfg.lastAccount() != acct {
+		a.cfg.Account = &acct
+		a.saveConfig()
+	}
 }
 
 func connectProblem(err error) catalogError {
@@ -124,14 +187,20 @@ func (a *app) login() {
 		return
 	}
 	a.busy, a.authProblem = true, nil
-	s, ctx := a.conn, a.sessionCtx
+	s, ctx, server, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.offlineRoot, a.offStore()
 	a.later(func() func() {
 		err := s.Login(ctx, user, pw)
+		var acct backend.Account
+		var local *offline.Store
+		if err == nil {
+			acct, local = openAccount(ctx, s, server, root, cur)
+		}
 		return func() {
 			a.busy = false
 			switch {
 			case err == nil:
 				a.dropSnaps()
+				a.useAccount(acct, local)
 				a.enterMain(false)
 			case errors.Is(err, backend.ErrBadLogin):
 				a.authProblem = locales.Messages.AuthBadCredentials
@@ -171,7 +240,7 @@ func (a *app) signOut() {
 func (a *app) changeServer() {
 	a.resetSession()
 	// 登录表单只属于旧服务端：留着会把没提交的用户名和密码带到新服务端的登录里
-	a.conn, a.off, a.username, a.password = nil, nil, "", ""
+	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""
 	a.screen = screenConnect
 }
 

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 )
 
@@ -67,14 +68,16 @@ func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 	}
 }
 
+var auditOwner = backend.Account{Instance: backend.SuwayomiAt("http://audit.invalid")}
+
 func newStore(t *testing.T) (*offline.Store, string) {
 	t.Helper()
 	root := t.TempDir()
-	st, err := offline.Open(root, "http://audit.invalid")
+	st, err := offline.Open(root, auditOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return st, offline.Dir(root, "http://audit.invalid")
+	return st, offline.Dir(root, auditOwner)
 }
 
 func saveChapter(t *testing.T, st *offline.Store, manga, chapter int) {
@@ -160,7 +163,7 @@ func TestAbortedChapterTmpSweptOnReopen(t *testing.T) {
 		t.Fatalf("预期有一个写入中的临时目录，实际 %v", tmps)
 	}
 	// 本进程还占着它时重开同一个目录：不能把正在写的临时目录删掉，否则这个 Writer 提交会失败
-	if _, err := offline.Open(filepath.Dir(dir), "http://audit.invalid"); err != nil {
+	if _, err := offline.Open(filepath.Dir(dir), auditOwner); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(tmps[0]) {

@@ -80,6 +80,8 @@ type Server struct {
 	NoUser bool
 	// UserError 非空时账号查询报这个错，如旧版服务端没有 user 查询。
 	UserError string
+	// user 非零时账号查询答这个号（默认 UserID），见 SetUser
+	user int
 	// Queue 为 nil 时使用 FakeQueue
 	Queue              []Download
 	DownloaderStopped  bool
@@ -646,6 +648,13 @@ type Write struct {
 	IDs      []int
 	LastPage *int
 	Read     *bool
+}
+
+// SetUser 让账号查询答 id，模拟换了个人登录；0 恢复默认的 UserID。
+func (f *Server) SetUser(id int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.user = id
 }
 
 func (f *Server) Writes() []Write {

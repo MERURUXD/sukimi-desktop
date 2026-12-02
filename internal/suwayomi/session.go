@@ -106,7 +106,10 @@ func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 		}
 		return backend.ServerInfo{}, authResponseError(err)
 	}
-	info := backend.ServerInfo{Name: about.AboutServer.Name, Version: about.AboutServer.Version, MinVersion: MinServerVersion}
+	info := backend.ServerInfo{
+		Name: about.AboutServer.Name, Version: about.AboutServer.Version, MinVersion: MinServerVersion,
+		Instance: backend.SuwayomiAt(base),
+	}
 	old, known := ServerTooOld(info.Version)
 	info.TooOld, info.VersionUnknown = old, !known
 	mode, err := ServerAuthMode(ctx, c)

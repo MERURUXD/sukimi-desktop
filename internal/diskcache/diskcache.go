@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 const (
@@ -37,12 +39,13 @@ var (
 type Cache struct{ dir, magic string }
 
 // Open 在 root 为空时返回 nil（不落盘）；目录延后到第一次写入时建立。
-func Open(root string, kind Kind, server string) *Cache {
-	if root == "" || server == "" {
+// 按服务端分目录（见 backend.Instance）：作品、章节编号换一台服务端就不是同一部了。
+func Open(root string, kind Kind, server backend.Instance) *Cache {
+	key := server.Key()
+	if root == "" || key == "" {
 		return nil
 	}
-	sum := sha256.Sum256([]byte(strings.TrimRight(server, "/")))
-	return &Cache{filepath.Join(root, kind.dir, hex.EncodeToString(sum[:8])), kind.magic}
+	return &Cache{filepath.Join(root, kind.dir, backend.DirName(key)), kind.magic}
 }
 
 func (c *Cache) file(key string) string {

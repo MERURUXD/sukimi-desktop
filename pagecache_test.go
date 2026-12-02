@@ -9,6 +9,8 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 type pageHits struct {
@@ -158,7 +160,7 @@ func TestBrokenCachedPageFallsBackToServer(t *testing.T) {
 	first := hits.total()
 	r := h.a.reader
 	ch := r.d.chapters[r.pages[0].ch]
-	disk := diskcache.Open(h.a.cacheRoot, diskcache.Pages, h.a.server)
+	disk := diskcache.Open(h.a.cacheRoot, diskcache.Pages, backend.SuwayomiAt(h.a.server))
 	key := pageCacheKey(r.d.m.id, ch.id, 0)
 	version := pageCacheVersion(r.pages[0].total, ch.name)
 	if _, ok := disk.Get(key, version); !ok {
@@ -199,7 +201,7 @@ func TestClearPageCacheFromSettings(t *testing.T) {
 func TestStaleDownloadIsNotCached(t *testing.T) {
 	var c pageCache
 	root := t.TempDir()
-	disk := diskcache.Open(root, diskcache.Pages, "http://a.test")
+	disk := diskcache.Open(root, diskcache.Pages, backend.SuwayomiAt("http://a.test"))
 	before := c.epoch.Load()
 	c.forget(disk, 1, 2, 3)
 	c.put(root, disk, "k", "1", []byte("旧图"), before)
@@ -219,7 +221,7 @@ func TestPageCacheTrimsWhileWriting(t *testing.T) {
 	t.Cleanup(func() { pageCacheLimit = old })
 	var c pageCache
 	root := t.TempDir()
-	disk := diskcache.Open(root, diskcache.Pages, "http://a.test")
+	disk := diskcache.Open(root, diskcache.Pages, backend.SuwayomiAt("http://a.test"))
 	write := func(n int) {
 		c.put(root, disk, pageCacheKey(1, 2, n), "1", make([]byte, 100), 0)
 	}

@@ -40,6 +40,8 @@ const (
 type ServerInfo struct {
 	Name, Version string
 	Auth          AuthKind
+	// Instance 是这台服务端是哪种后端、哪一份数据，本机数据按它分开。
+	Instance Instance
 	// MinVersion 是本客户端支持的最旧版本；TooOld 时不连，请用户升级到它。
 	MinVersion string
 	TooOld     bool

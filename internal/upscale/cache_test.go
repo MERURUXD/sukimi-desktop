@@ -6,12 +6,14 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 	root := t.TempDir()
-	c1 := OpenCache(root, "https://a.example.com/")
-	c2 := OpenCache(root, "https://b.example.com")
+	c1 := OpenCache(root, backend.SuwayomiAt("https://a.example.com/"))
+	c2 := OpenCache(root, backend.SuwayomiAt("https://b.example.com"))
 
 	hash1 := sha256.Sum256([]byte("page-v1"))
 	hash2 := sha256.Sum256([]byte("page-v2"))

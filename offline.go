@@ -95,6 +95,28 @@ func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 	return "", false
 }
 
+// offlineOwner 是本机副本该属于的账号：连着时是会话的，离线书架上是书架的。
+func (a *app) offlineOwner() backend.Account {
+	if a.conn != nil {
+		return a.account
+	}
+	if st := a.offStore(); st != nil {
+		return st.Owner()
+	}
+	return backend.Account{}
+}
+
+// serverInstance 是本机公共缓存（封面、页图、超分）现在用哪台服务端的：连着的是会话的，离线书架上是书架所属的。
+func (a *app) serverInstance() backend.Instance {
+	if a.conn != nil {
+		return a.info.Instance
+	}
+	if st := a.offStore(); st != nil {
+		return st.Owner().Instance
+	}
+	return backend.Instance{}
+}
+
 func (a *app) offStore() *offline.Store {
 	if a.off == nil {
 		return nil
@@ -351,7 +373,8 @@ func replay(p offline.Progress, serverRead bool, serverPage int) (progress.Write
 
 func (a *app) syncOffline() {
 	st, s, ctx := a.offStore(), a.conn, a.sessionCtx
-	if st == nil || s == nil {
+	// 待回传的进度只发给记下它的账号：同一地址换了后端、换了账号，章节号对的是别人的书
+	if st == nil || s == nil || st.Owner() != a.account {
 		return
 	}
 	a.later(func() func() {

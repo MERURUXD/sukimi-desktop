@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
@@ -15,10 +16,12 @@ import (
 type config struct {
 	path string
 	// problem 是本次启动读不出、已改名留底的原配置路径（config.json.bad-*），显示在设置「关于」里
-	problem  string
-	Server   string `json:"server"`
-	Reading  string `json:"reading,omitempty"`
-	PagedDir string `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
+	problem string
+	Server  string `json:"server"`
+	// Account 是上次在 Server 上连上的服务端与账号，连不上时按它找离线副本；见 lastAccount
+	Account  *backend.Account `json:"account,omitempty"`
+	Reading  string           `json:"reading,omitempty"`
+	PagedDir string           `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
 	// 阅读器偏好，取值与网页版同名项一致；空为默认
 	ReaderFit           string `json:"readerFit,omitempty"`
 	ReaderBg            string `json:"readerBg,omitempty"`
@@ -78,6 +81,18 @@ type config struct {
 	GlassStyle    string       `json:"glassStyle,omitempty"`
 	// 读取时经 home.Normalize 兼容旧值与坏值
 	Home home.Layout `json:"home,omitzero"`
+}
+
+// lastAccount 是上次连上的账号。旧配置没有这项：那时只有 Suwayomi，按地址认。
+// 换了服务端、还没查到账号时只有服务端那一半，不算查到（Resolved 为假）。
+func (c *config) lastAccount() backend.Account {
+	switch {
+	case c.Account != nil:
+		return *c.Account
+	case c.Server != "":
+		return backend.Account{Instance: backend.SuwayomiAt(c.Server)}
+	}
+	return backend.Account{}
 }
 
 // 首项为默认值。

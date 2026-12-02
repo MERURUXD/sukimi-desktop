@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 const (
@@ -25,13 +27,13 @@ const (
 // Cache 保存单台服务端的超分派生缓存；nil 表示不落盘。
 type Cache struct{ dir string }
 
-// OpenCache 按服务端地址隔离打开派生缓存目录；root 或 server 为空时返回 nil。
-func OpenCache(root, server string) *Cache {
-	if root == "" || server == "" {
+// OpenCache 按服务端（见 backend.Instance）隔离打开派生缓存目录；root 为空或不知道是哪台时返回 nil。
+func OpenCache(root string, server backend.Instance) *Cache {
+	key := server.Key()
+	if root == "" || key == "" {
 		return nil
 	}
-	sum := sha256.Sum256([]byte(strings.TrimRight(server, "/")))
-	return &Cache{dir: filepath.Join(root, cacheDirName, hex.EncodeToString(sum[:8]))}
+	return &Cache{dir: filepath.Join(root, cacheDirName, backend.DirName(key))}
 }
 
 // CacheKey 计算唯一缓存键（章节、页号、模型与原图内容哈希）。

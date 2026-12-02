@@ -6,13 +6,15 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 const p1 = "/api/v1/manga/1/thumbnail"
 
 func TestPutGetByVersion(t *testing.T) {
 	root := t.TempDir()
-	c := Open(root, Covers, "http://a.test/")
+	c := Open(root, Covers, backend.SuwayomiAt("http://a.test/"))
 	if _, ok := c.Get(p1, "10"); ok {
 		t.Fatal("空目录读到了封面")
 	}
@@ -27,10 +29,10 @@ func TestPutGetByVersion(t *testing.T) {
 			t.Fatalf("版本号 %q 对不上仍读到旧封面", v)
 		}
 	}
-	if _, ok := Open(root, Covers, "http://b.test").Get(p1, "10"); ok {
+	if _, ok := Open(root, Covers, backend.SuwayomiAt("http://b.test")).Get(p1, "10"); ok {
 		t.Fatal("另一台服务端读到了这台的封面")
 	}
-	if _, ok := Open(root, Covers, "http://a.test").Get(p1, "10"); !ok {
+	if _, ok := Open(root, Covers, backend.SuwayomiAt("http://a.test")).Get(p1, "10"); !ok {
 		t.Fatal("地址末尾的斜杠不同就认成了另一台服务端")
 	}
 
@@ -54,7 +56,7 @@ func TestPutGetByVersion(t *testing.T) {
 }
 
 func TestNilCacheIsNoop(t *testing.T) {
-	c := Open("", Covers, "http://a.test")
+	c := Open("", Covers, backend.SuwayomiAt("http://a.test"))
 	if c != nil {
 		t.Fatal("没有目录时应不落盘")
 	}
@@ -70,7 +72,7 @@ func TestNilCacheIsNoop(t *testing.T) {
 
 func TestTrimDropsOldestFirst(t *testing.T) {
 	root := t.TempDir()
-	a, b := Open(root, Covers, "http://a.test"), Open(root, Covers, "http://b.test")
+	a, b := Open(root, Covers, backend.SuwayomiAt("http://a.test")), Open(root, Covers, backend.SuwayomiAt("http://b.test"))
 	base := time.Now().Add(-time.Hour)
 	body := bytes.Repeat([]byte{1}, 100-len(a.header("1")))
 	put := func(c *Cache, path string, age int) {
@@ -111,7 +113,7 @@ func TestTrimDropsOldestFirst(t *testing.T) {
 
 func TestUsageAndClearByKind(t *testing.T) {
 	root := t.TempDir()
-	covers, a, b := Open(root, Covers, "http://a.test"), Open(root, Pages, "http://a.test"), Open(root, Pages, "http://b.test")
+	covers, a, b := Open(root, Covers, backend.SuwayomiAt("http://a.test")), Open(root, Pages, backend.SuwayomiAt("http://a.test")), Open(root, Pages, backend.SuwayomiAt("http://b.test"))
 	for _, c := range []*Cache{covers, a, b} {
 		if err := c.Put("k", "1", []byte("图")); err != nil {
 			t.Fatal(err)

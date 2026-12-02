@@ -76,14 +76,14 @@ func (a *app) upscaleManager() *upscale.Manager {
 
 func (a *app) upscaleCache() *upscale.Cache {
 	u := &a.upscale
-	root, server := a.upscaleCacheRoot(), a.server
+	root, server := a.upscaleCacheRoot(), a.serverInstance().Key()
 	if root == "" || server == "" {
 		u.cache = nil
 		u.cacheRoot, u.cacheServer = "", ""
 		return nil
 	}
 	if u.cache == nil || u.cacheRoot != root || u.cacheServer != server {
-		u.cache = upscale.OpenCache(root, server)
+		u.cache = upscale.OpenCache(root, a.serverInstance())
 		u.cacheRoot, u.cacheServer = root, server
 		u.cacheKnown = false
 	}

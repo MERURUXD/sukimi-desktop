@@ -21,11 +21,11 @@ func snapHarness(t *testing.T, auth string) *harness {
 func (h *harness) useSnaps() {
 	snaps := openSnaps(h.t.TempDir())
 	h.a.snaps = snaps
-	h.t.Cleanup(func() { snaps.Load("", "", "", new(any)) })
+	h.t.Cleanup(func() { snaps.Load("", backend.Account{}, "", new(any)) })
 }
 
 func (h *harness) snapSaved() bool {
-	_, ok := loadLibrarySnap(h.a.snaps, h.url, backend.Suwayomi)
+	_, ok := loadLibrarySnap(h.a.snaps, h.owner(), backend.Suwayomi)
 	return ok
 }
 
@@ -117,7 +117,7 @@ func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
 
 	// 上一个账号留下的快照：重新登录（可能是另一个人）时不显示，并且删掉
 	lib := backend.Library{Categories: []backend.Category{}, Manga: []backend.Manga{{}}}
-	h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.url, snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
+	h.a.snaps.Save(h.a.snaps.Ticket(), librarySnapName, h.owner(), snapVersion(backend.Suwayomi, librarySnapFormat), &lib)
 	if !h.snapSaved() {
 		t.Fatal("没能造出旧快照")
 	}
@@ -138,16 +138,16 @@ func TestLibrarySnapNeedsFullResponse(t *testing.T) {
 	s := openSnaps(t.TempDir())
 	version := snapVersion(backend.Suwayomi, librarySnapFormat)
 	lib := backend.Library{Manga: []backend.Manga{}}
-	s.Save(s.Ticket(), librarySnapName, "http://a.test", version, &lib)
-	if _, ok := loadLibrarySnap(s, "http://a.test", backend.Suwayomi); ok {
+	s.Save(s.Ticket(), librarySnapName, suwayomiAccount("http://a.test"), version, &lib)
+	if _, ok := loadLibrarySnap(s, suwayomiAccount("http://a.test"), backend.Suwayomi); ok {
 		t.Fatal("没有分类列表的快照被用了")
 	}
 	lib.Categories = []backend.Category{}
-	s.Save(s.Ticket(), librarySnapName, "http://a.test", version, &lib)
-	if _, ok := loadLibrarySnap(s, "http://a.test", backend.Suwayomi); !ok {
+	s.Save(s.Ticket(), librarySnapName, suwayomiAccount("http://a.test"), version, &lib)
+	if _, ok := loadLibrarySnap(s, suwayomiAccount("http://a.test"), backend.Suwayomi); !ok {
 		t.Fatal("完整的快照读不到")
 	}
-	if _, ok := loadLibrarySnap(s, "http://a.test", backend.Shiki); ok {
+	if _, ok := loadLibrarySnap(s, suwayomiAccount("http://a.test"), backend.Shiki); ok {
 		t.Fatal("另一种后端的快照被用了")
 	}
 	if openSnaps("") != nil {

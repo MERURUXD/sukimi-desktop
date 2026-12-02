@@ -19,7 +19,7 @@ func marksSnapHarness(t *testing.T) *harness {
 	})
 	h.until("标记快照存好", func() bool {
 		var s marksSnap
-		return h.a.snaps.Load(marksSnapName, h.url, marksSnapFormat, &s) &&
+		return h.a.snaps.Load(marksSnapName, h.owner(), marksSnapFormat, &s) &&
 			s.Values[marks.NSFWMangaKey(1)] == "1" && s.Values[marks.Key(marks.Favorite, 2)] != ""
 	})
 	return h
@@ -61,7 +61,7 @@ func TestMarksSnapDroppedOnSignOut(t *testing.T) {
 	h := marksSnapHarness(t)
 	h.a.signOut()
 	var s marksSnap
-	if h.a.snaps.Load(marksSnapName, h.url, marksSnapFormat, &s) {
+	if h.a.snaps.Load(marksSnapName, h.owner(), marksSnapFormat, &s) {
 		t.Fatal("退出登录后标记快照还在")
 	}
 }
@@ -73,7 +73,7 @@ func TestMarksSnapBlursUntilLibraryArrives(t *testing.T) {
 	h.connect()
 	h.until("标记快照存好", func() bool {
 		var s marksSnap
-		return h.a.snaps.Load(marksSnapName, h.url, marksSnapFormat, &s) && s.Values[marks.NSFWCategoryKey(2)] == "1"
+		return h.a.snaps.Load(marksSnapName, h.owner(), marksSnapFormat, &s) && s.Values[marks.NSFWCategoryKey(2)] == "1"
 	})
 	h.a.snaps.Remove(h.a.snaps.Ticket(), librarySnapName)
 	release := h.fake.Hold("Library")

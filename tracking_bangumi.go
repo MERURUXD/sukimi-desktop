@@ -61,8 +61,16 @@ func (a *app) publicBangumiStore() (*bangumi.Store, error) {
 	return store, err
 }
 
-func bangumiServerID(raw string) (string, error) {
-	u, err := url.Parse(raw)
+// bangumiServerID 是 Bangumi 对照里的服务端名。Suwayomi 的是规范化的地址（与以前存下的对得上），
+// 其余后端用种类加实例 ID：同一地址换了后端，作品号对的不是同一部。
+func bangumiServerID(server backend.Instance) (string, error) {
+	if server.Kind != backend.Suwayomi {
+		if server.Key() == "" {
+			return "", catalogError(locales.Messages.TrackingErrorInvalidServerAddress)
+		}
+		return string(server.Kind) + ":" + server.ID, nil
+	}
+	u, err := url.Parse(server.ID)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return "", catalogError(locales.Messages.TrackingErrorInvalidServerAddress)
 	}
@@ -151,8 +159,7 @@ func (a *app) nextBangumi(mangaID int) {
 		m.queue, m.loading = nil, false
 		return
 	}
-	// 连上时会话的地址就是 cfg.Server（auth.go 同一步写下两者），和匹配存下时用的一致
-	serverID, err := bangumiServerID(a.cfg.Server)
+	serverID, err := bangumiServerID(a.info.Instance)
 	if err != nil {
 		m.message = errorDetail(a.messages(), err)
 		m.queue, m.loading = nil, false

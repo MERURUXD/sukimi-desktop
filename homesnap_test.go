@@ -12,9 +12,9 @@ func homeSnapSaved(h *harness) bool {
 	var w homeWeekSnap
 	var s homeStatsSnap
 	v := homeSnapVersion(backend.Suwayomi)
-	return h.a.snaps.Load(homeRecentSnapName, h.url, v, &r) && r.Recent != nil &&
-		h.a.snaps.Load(homeWeekSnapName, h.url, v, &w) && w.Ups != nil &&
-		h.a.snaps.Load(homeStatsSnapName, h.url, v, &s) && len(s.Reads) > 0
+	return h.a.snaps.Load(homeRecentSnapName, h.owner(), v, &r) && r.Recent != nil &&
+		h.a.snaps.Load(homeWeekSnapName, h.owner(), v, &w) && w.Ups != nil &&
+		h.a.snaps.Load(homeStatsSnapName, h.owner(), v, &s) && len(s.Reads) > 0
 }
 
 // homeSnapHarness 连上一次进首页，等首页三份快照都存好。
@@ -89,7 +89,7 @@ func TestHomeSnapDroppedOnSignOut(t *testing.T) {
 	h.a.signOut()
 	for _, name := range []string{homeRecentSnapName, homeWeekSnapName, homeStatsSnapName} {
 		var v map[string]any
-		if h.a.snaps.Load(name, h.url, homeSnapVersion(backend.Suwayomi), &v) {
+		if h.a.snaps.Load(name, h.owner(), homeSnapVersion(backend.Suwayomi), &v) {
 			t.Fatalf("退出登录后 %s 还在", name)
 		}
 	}

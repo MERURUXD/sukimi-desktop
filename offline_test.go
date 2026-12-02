@@ -12,11 +12,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func offlineHarness(t *testing.T) (*harness, int) {
+// offlineHarness 连上后打开第 2 部的详情；setup 在连接前跑。
+func offlineHarness(t *testing.T, setup ...func(*harness)) (*harness, int) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 4
 	h.a.cfg.Reading = "ltr"
+	for _, f := range setup {
+		f(h)
+	}
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.tt.SetLocale("zh-Hans")

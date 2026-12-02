@@ -10,8 +10,8 @@ func browseSnapsSaved(h *harness) bool {
 	var src []backend.Source
 	var ext []backend.Extension
 	v := browseSnapVersion(backend.Suwayomi)
-	return h.a.snaps.Load(sourcesSnapName, h.url, v, &src) && len(src) > 0 &&
-		h.a.snaps.Load(extensionsSnapName, h.url, v, &ext) && len(ext) > 0
+	return h.a.snaps.Load(sourcesSnapName, h.owner(), v, &src) && len(src) > 0 &&
+		h.a.snaps.Load(extensionsSnapName, h.owner(), v, &ext) && len(ext) > 0
 }
 
 // browseSnapHarness 连上一次、看过浏览页，等图源和扩展两份快照存好。
