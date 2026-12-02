@@ -170,3 +170,22 @@ func TestOldConfigStillOpensTheAddressShelf(t *testing.T) {
 		t.Fatalf("旧配置该打开按地址的离线副本：%+v", st.Owner())
 	}
 }
+
+// 连着 Shiki 时存到本机的：账号记进配置文件，重开程序后连不上也按它打开这个账号的离线副本。
+func TestShikiShelfFollowsTheSavedAccount(t *testing.T) {
+	var inst backend.Instance
+	h, id := offlineHarness(t, func(h *harness) { inst = h.asShiki("instance-a") })
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
+	want := backend.Account{Instance: inst, User: apitest.UserID}
+	if got := loadConfig(filepath.Dir(h.a.cfg.path)).lastAccount(); got != want {
+		t.Fatalf("配置文件里记的账号是 %+v，应是 %+v", got, want)
+	}
+
+	h.down.Store(true)
+	h.a.cfg = loadConfig(filepath.Dir(h.a.cfg.path))
+	h.a.connect()
+	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText("虚构作品 2") })
+	if st := h.a.offStore(); st.Owner() != want {
+		t.Fatalf("连不上时该打开上次那个账号的离线副本：%+v", st.Owner())
+	}
+}
