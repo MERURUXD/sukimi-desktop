@@ -10,54 +10,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Catalog
-
-func (s *Session) Browse(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
-	return backend.Page[backend.Manga]{}, backend.ErrNotSupported
-}
-
-func (s *Session) SourceFilters(ctx context.Context, source string) ([]backend.Field, error) {
-	return nil, backend.ErrNotSupported
-}
-
-// Extensions
-
-func (s *Session) Sources(ctx context.Context) ([]backend.Source, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) Extensions(ctx context.Context) ([]backend.Extension, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) ChangeExtension(ctx context.Context, id string, action backend.ExtensionAction) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) UpdateExtensions(ctx context.Context, ids []string) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) ExtensionStores(ctx context.Context) ([]backend.Store, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) AddExtensionStore(ctx context.Context, url, publicKey string) (backend.Store, error) {
-	return backend.Store{}, backend.ErrNotSupported
-}
-
-func (s *Session) RemoveExtensionStore(ctx context.Context, id string) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) SourceSettings(ctx context.Context, source string) (backend.SourceSettings, error) {
-	return backend.SourceSettings{}, backend.ErrNotSupported
-}
-
-func (s *Session) SetSourceSetting(ctx context.Context, source, id, value string) ([]backend.Setting, error) {
-	return nil, backend.ErrNotSupported
-}
-
 // Downloads
 
 func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, error) {
