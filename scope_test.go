@@ -21,6 +21,10 @@ func (h *harness) asShiki(id string) backend.Instance {
 		info.Instance = inst
 		return info, err
 	}
+	h.a.open = func(addr string, info backend.ServerInfo, store backend.TokenStore, onSignedOut func()) backend.Conn {
+		info.Instance = backend.SuwayomiAt(addr)
+		return connect.Open(addr, info, store, onSignedOut)
+	}
 	return inst
 }
 

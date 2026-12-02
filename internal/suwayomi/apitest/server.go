@@ -272,6 +272,12 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		// Suwayomi 的 REST 只有封面与页面图；别的路径（如探 Shiki 的 /api/v1/info）报 404，
+		// 不能当成一张图回出去
+		if !isImagePath(r.URL.Path) {
+			http.NotFound(w, r)
+			return
+		}
 		// 图片不占着锁：延迟和编码大图时，其他请求照常响应
 		f.serveImage(w, r)
 		return
@@ -851,4 +857,10 @@ func genreJSON(m Manga) string {
 	}
 	b, _ := json.Marshal(m.Genre)
 	return string(b)
+}
+
+// isImagePath 认 Suwayomi REST 的图片路径：封面、插件与源的图标（…/thumbnail）和章节页（…/page/{n}）。
+func isImagePath(p string) bool {
+	parts := strings.Split(p, "/")
+	return strings.HasSuffix(p, "/thumbnail") || len(parts) >= 2 && parts[len(parts)-2] == "page"
 }

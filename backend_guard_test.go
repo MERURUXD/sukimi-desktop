@@ -14,7 +14,7 @@ import (
 // 换后端、加后端时界面不用跟着改。测试不受限；演示模式起的虚构服务端（apitest）是另一个包，也不算。
 func TestOnlyConnectImportsBackendImplementations(t *testing.T) {
 	const module = "github.com/MERURUXD/sukimi-desktop/"
-	impls := []string{module + "internal/suwayomi"}
+	impls := []string{module + "internal/suwayomi", module + "internal/shiki"}
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

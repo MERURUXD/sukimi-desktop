@@ -37,7 +37,6 @@ func (a *app) connect() {
 	a.off = shelf
 	a.server, a.busy = addr, true
 	ctx, store := a.sessionCtx, a.store
-	// 本机只存一台服务端的令牌；换了地址就删掉旧的，免得把 A 的令牌发给 B
 	switched := a.cfg.Server != addr
 	// 连不上时能不能看本机存的：只认上次连上的那台上的那个账号，退出登录后不给
 	root, away, last := a.offlineRoot, !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
@@ -66,16 +65,15 @@ func (a *app) connect() {
 				}
 			}
 		}
-		if switched {
-			store.Clear()
-		}
+		// 本机只存一台服务端的令牌，换了一台就删掉旧的，免得把 A 的令牌发给 B。
 		// 同一地址换了后端或重装了服务端，也是另一台
 		other := switched || info.Instance != last.Instance
 		if other {
+			store.Clear()
 			a.dropSnaps()
 		}
 		var s backend.Conn
-		s = connect.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
+		s = a.open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
 		var acct backend.Account
 		var local *offline.Store
