@@ -155,15 +155,6 @@ func TestFetchOnlyTakesServerPaths(t *testing.T) {
 	}
 }
 
-// 还没接上的功能报不支持，不给空结果：空的读结果会被当成「什么都没有」接着写或删。
-func TestUnimplementedSaysSo(t *testing.T) {
-	s := shikitest.Start(t)
-	se := login(t, s, &backend.MemoryTokens{}, nil)
-	if _, err := se.DownloadQueue(ctx); !errors.Is(err, backend.ErrNotSupported) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func serve(t *testing.T, srv *shiki.Server) string {
 	t.Helper()
 	ts := httptest.NewServer(srv.Handler())

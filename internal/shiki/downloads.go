@@ -1,0 +1,137 @@
+package shiki
+
+import (
+	"context"
+	"slices"
+	"strconv"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+// 下载队列在 Shiki 上是公共的：谁都能排、能取消、能暂停；删已下载的只有管理员能做。
+
+var downloadStates = map[string]backend.DownloadState{
+	api.DownloadQueued:      backend.DownloadQueued,
+	api.DownloadDownloading: backend.DownloadDownloading,
+	api.DownloadDone:        backend.DownloadFinished,
+	api.DownloadFailed:      backend.DownloadFailed,
+}
+
+// DownloadQueue 的 Running 是没暂停：Shiki 没有「停着但没暂停」的下载器。
+// 队列不带封面，按作品摘要补。
+func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, error) {
+	q, err := call(ctx, s, func(c *client.Client) ([]api.Download, error) { return c.Downloads(ctx) })
+	if err != nil {
+		return backend.DownloadQueue{}, err
+	}
+	d, err := call(ctx, s, func(c *client.Client) (api.Downloader, error) { return c.Downloader(ctx) })
+	if err != nil {
+		return backend.DownloadQueue{}, err
+	}
+	var manga []int
+	for _, x := range q {
+		if !slices.Contains(manga, int(x.MangaID)) {
+			manga = append(manga, int(x.MangaID))
+		}
+	}
+	sums, err := s.MangaSummaries(ctx, manga)
+	if err != nil {
+		return backend.DownloadQueue{}, err
+	}
+	covers := map[int]string{}
+	for _, m := range sums {
+		covers[m.ID] = m.Cover
+	}
+	out := backend.DownloadQueue{Running: !d.Paused, Items: make([]backend.Download, len(q))}
+	for i, x := range q {
+		out.Items[i] = backend.Download{Chapter: int(x.ChapterID), Manga: int(x.MangaID), Title: x.MangaTitle,
+			Cover: covers[int(x.MangaID)], SourceID: strconv.FormatInt(x.SourceID, 10), Name: x.ChapterName,
+			Pages: x.Pages, State: downloadStates[x.State], Tries: x.Tries}
+		if x.Pages > 0 {
+			out.Items[i].Progress = float64(x.Done) / float64(x.Pages)
+		}
+	}
+	return out, nil
+}
+
+// batches 按 Shiki 一次最多收的条数分批调用。
+func batches(ctx context.Context, s *Session, ids []int, fn func(*client.Client, []int64) error) error {
+	for chunk := range slices.Chunk(ids, api.MaxBatch) {
+		if err := do(ctx, s, func(c *client.Client) error { return fn(c, ids64(chunk)) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Session) EnqueueDownloads(ctx context.Context, chapters []int) error {
+	_, err := s.enqueue(ctx, chapters)
+	return err
+}
+
+func (s *Session) enqueue(ctx context.Context, chapters []int) (int, error) {
+	queued := 0
+	err := batches(ctx, s, chapters, func(c *client.Client, ids []int64) error {
+		n, err := c.EnqueueDownloads(ctx, ids...)
+		queued += n
+		return err
+	})
+	return queued, err
+}
+
+// EnqueueUnread 排的是源上还列着、没读也没下载的话，每部作品从旧到新；返回新排进去的话数。
+func (s *Session) EnqueueUnread(ctx context.Context, manga []int) (int, error) {
+	byManga := map[int][]int{}
+	for chunk := range slices.Chunk(manga, api.MaxBatch) {
+		chapters, err := call(ctx, s, func(c *client.Client) ([]api.Chapter, error) { return c.ChaptersOf(ctx, ids64(chunk)...) })
+		if err != nil {
+			return 0, err
+		}
+		// 每部作品的章节按源从新到旧
+		for _, ch := range slices.Backward(chapters) {
+			if !ch.Missing && !ch.State.Read && !ch.Downloaded {
+				byManga[int(ch.MangaID)] = append(byManga[int(ch.MangaID)], int(ch.ID))
+			}
+		}
+	}
+	var ids []int
+	for _, m := range manga {
+		ids = append(ids, byManga[m]...)
+		delete(byManga, m)
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	return s.enqueue(ctx, ids)
+}
+
+func (s *Session) DequeueDownloads(ctx context.Context, chapters []int) error {
+	return batches(ctx, s, chapters, func(c *client.Client, ids []int64) error { return c.CancelDownloads(ctx, ids...) })
+}
+
+func (s *Session) MoveDownload(ctx context.Context, chapter, to int) error {
+	return do(ctx, s, func(c *client.Client) error { return c.MoveDownload(ctx, int64(chapter), to) })
+}
+
+func (s *Session) SetDownloading(ctx context.Context, running bool) error {
+	return do(ctx, s, func(c *client.Client) error { return c.SetDownloadsPaused(ctx, !running) })
+}
+
+// DeleteDownloads 删掉的话都不再下载着；服务端上不存在的话不列。分批删时中途失败，
+// 也返回已经删了的那几批。
+func (s *Session) DeleteDownloads(ctx context.Context, chapters []int) ([]backend.Downloaded, error) {
+	var out []backend.Downloaded
+	err := batches(ctx, s, chapters, func(c *client.Client, ids []int64) error {
+		manga, err := c.DeleteDownloads(ctx, ids...)
+		for _, m := range manga {
+			for _, ch := range m.ChapterIDs {
+				out = append(out, backend.Downloaded{Chapter: int(ch), Manga: int(m.ID), MangaDownloaded: m.DownloadedCount})
+			}
+		}
+		return err
+	})
+	return out, err
+}

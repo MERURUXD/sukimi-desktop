@@ -1,0 +1,262 @@
+package shiki_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/MERURUXD/shiki/api"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
+)
+
+// recorded 是按路径录好的 Shiki 响应，给真 Shiki 上要插件或要连外网才走得通的功能用。
+// 回复函数拿到请求体，返回 nil 时回 204；记下写请求供断言。
+type recorded struct {
+	mu     sync.Mutex
+	writes []string
+	routes map[string]func(body string) any
+}
+
+func (f *recorded) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var body json.RawMessage
+	json.NewDecoder(r.Body).Decode(&body)
+	key := r.Method + " " + r.URL.Path
+	if r.URL.RawQuery != "" {
+		key += "?" + r.URL.RawQuery
+	}
+	if r.Method != http.MethodGet {
+		f.writes = append(f.writes, strings.TrimSpace(key+" "+string(body)))
+	}
+	reply, ok := f.routes[key]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	v := reply(string(body))
+	if v == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func (f *recorded) wrote() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.writes)
+}
+
+func recordedSession(t *testing.T, routes map[string]func(string) any) (*recorded, *sk.Session) {
+	t.Helper()
+	f := &recorded{routes: routes}
+	ts := httptest.NewServer(f)
+	t.Cleanup(ts.Close)
+	return f, sk.NewSession(ts.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+}
+
+func answer(v any) func(string) any { return func(string) any { return v } }
+
+func TestDownloadQueueAndCommands(t *testing.T) {
+	paused := true
+	f, se := recordedSession(t, map[string]func(string) any{
+		"GET /api/v1/downloads": answer([]api.Download{
+			{ChapterID: 11, MangaID: 41, SourceID: 7, MangaTitle: "雾港", ChapterName: "第 1 话", State: api.DownloadDownloading, Done: 3, Pages: 12},
+			{ChapterID: 12, MangaID: 41, SourceID: 7, MangaTitle: "雾港", ChapterName: "第 2 话", State: api.DownloadFailed, Tries: 2},
+		}),
+		"GET /api/v1/downloader":        func(string) any { return api.Downloader{Paused: paused} },
+		"PUT /api/v1/downloader":        func(b string) any { paused = strings.Contains(b, "true"); return api.Downloader{Paused: paused} },
+		"POST /api/v1/manga/summaries":  answer([]api.MangaSummary{{Manga: api.Manga{ID: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2"}}}),
+		"GET /api/v1/sources":           answer([]api.Source{}),
+		"POST /api/v1/downloads":        answer(api.DownloadEnqueued{Queued: 1}),
+		"POST /api/v1/downloads/cancel": answer(nil),
+		"POST /api/v1/downloads/move":   answer(nil),
+		"POST /api/v1/downloads/delete": answer(api.DownloadsDeleted{Manga: []api.MangaDownloads{{ID: 41, ChapterIDs: []int64{11, 12}, DownloadedCount: 5}}}),
+	})
+	q, err := se.DownloadQueue(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := backend.Download{Chapter: 11, Manga: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2", SourceID: "7",
+		Name: "第 1 话", Pages: 12, Progress: 0.25, State: backend.DownloadDownloading}
+	if q.Running || len(q.Items) != 2 || q.Items[0] != want || q.Items[1].State != backend.DownloadFailed || q.Items[1].Tries != 2 {
+		t.Fatalf("队列 %+v", q)
+	}
+	if err := se.SetDownloading(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if q, _ := se.DownloadQueue(ctx); !q.Running {
+		t.Fatal("开始下载后还是停着")
+	}
+	for _, run := range []func() error{
+		func() error { return se.EnqueueDownloads(ctx, []int{13}) },
+		func() error { return se.DequeueDownloads(ctx, []int{12}) },
+		func() error { return se.MoveDownload(ctx, 12, 0) },
+	} {
+		if err := run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone, err := se.DeleteDownloads(ctx, []int{11, 12})
+	if err != nil || !slices.Equal(gone, []backend.Downloaded{{Chapter: 11, Manga: 41, MangaDownloaded: 5}, {Chapter: 12, Manga: 41, MangaDownloaded: 5}}) {
+		t.Fatalf("删下载 %+v, %v", gone, err)
+	}
+	if got, want := f.wrote(), []string{
+		`PUT /api/v1/downloader {"paused":false}`,
+		`POST /api/v1/downloads {"chapterIds":[13]}`,
+		`POST /api/v1/downloads/cancel {"chapterIds":[12]}`,
+		`POST /api/v1/downloads/move {"chapterId":12,"to":0}`,
+		`POST /api/v1/downloads/delete {"chapterIds":[11,12]}`,
+	}; !slices.Equal(slices.DeleteFunc(got, func(w string) bool { return strings.Contains(w, "summaries") }), want) {
+		t.Fatalf("发出的是 %q", got)
+	}
+}
+
+// 排没读的：源上还列着、没读、没下载的，每部作品从旧到新，按作品给的顺序。
+func TestEnqueueUnreadOldestFirst(t *testing.T) {
+	ch := func(id, manga int64, read, downloaded, missing bool) api.Chapter {
+		return api.Chapter{ID: id, MangaID: manga, State: api.ChapterState{Read: read}, Downloaded: downloaded, Missing: missing}
+	}
+	f, se := recordedSession(t, map[string]func(string) any{
+		// 每部作品按源从新到旧
+		"POST /api/v1/chapters/of": answer([]api.Chapter{
+			ch(4, 1, false, false, false), ch(3, 1, false, true, false), ch(2, 1, false, false, true), ch(1, 1, false, false, false),
+			ch(9, 2, false, false, false), ch(8, 2, true, false, false),
+		}),
+		"POST /api/v1/downloads": answer(api.DownloadEnqueued{Queued: 2}),
+	})
+	n, err := se.EnqueueUnread(ctx, []int{2, 1})
+	if err != nil || n != 2 {
+		t.Fatalf("排进 %d, %v", n, err)
+	}
+	if got := f.wrote(); got[len(got)-1] != `POST /api/v1/downloads {"chapterIds":[9,1,4]}` {
+		t.Fatalf("发出的是 %q", got)
+	}
+}
+
+func TestTrackingRoundTrip(t *testing.T) {
+	track := api.Track{ID: 5, MangaID: 41, TrackerID: 2, RemoteID: 1 << 54, Title: "雾港", Status: 1, LastChapterRead: 3, DisplayScore: "8"}
+	f, se := recordedSession(t, map[string]func(string) any{
+		"GET /api/v1/trackers": answer([]api.Tracker{{ID: 2, Name: "虚构追踪", LoggedIn: true, Scores: []string{"1", "8"},
+			Statuses: []api.TrackerStatus{{Value: 1, Name: "在读"}}, SupportsDeletion: true}}),
+		"GET /api/v1/tracks?manga=41":               answer(api.Tracks{Tracks: []api.Track{track}}),
+		"GET /api/v1/tracks?manga=41&manga=42":      answer(api.Tracks{Tracks: []api.Track{track}}),
+		"GET /api/v1/trackers/2/search?q=%E9%9B%BE": answer(api.TrackSearchResults{Results: []api.TrackSearchResult{{RemoteID: 1 << 54, Title: "雾港"}}}),
+		"POST /api/v1/manga/41/tracks":              answer(track),
+		"PATCH /api/v1/tracks/5":                    answer(track),
+		"POST /api/v1/tracks/5/refresh":             answer(track),
+		"DELETE /api/v1/tracks/5?remote=true":       answer(nil),
+	})
+	trackers, err := se.Trackers(ctx)
+	if err != nil || len(trackers) != 1 || !trackers[0].LoggedIn || trackers[0].Statuses[0].Name != "在读" || !trackers[0].SupportsDeletion {
+		t.Fatalf("追踪网站 %+v, %v", trackers, err)
+	}
+	tracks, err := se.Tracks(ctx, 41)
+	if err != nil || len(tracks) != 1 || tracks[0].RemoteID != "18014398509481984" || tracks[0].DisplayScore != "8" {
+		t.Fatalf("绑定 %+v, %v", tracks, err)
+	}
+	if got, err := se.TrackedMangas(ctx, []int{41, 42}); err != nil || !slices.Equal(got, []int{41}) {
+		t.Fatalf("绑过的 %v, %v", got, err)
+	}
+	if got, err := se.TrackedMangas(ctx, nil); err != nil || got != nil {
+		t.Fatalf("没问作品却有 %v, %v", got, err)
+	}
+	found, err := se.SearchTracker(ctx, 2, "雾")
+	if err != nil || len(found) != 1 || found[0].RemoteID != "18014398509481984" {
+		t.Fatalf("搜到 %+v, %v", found, err)
+	}
+	private := true
+	if _, err := se.BindTrack(ctx, 41, 2, found[0].RemoteID, &private); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := se.BindTrack(ctx, 41, 2, "不是数", nil); err == nil {
+		t.Fatal("坏条目编号也绑了")
+	}
+	score := "8"
+	if _, err := se.UpdateTrack(ctx, 5, backend.TrackPatch{Score: &score}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := se.RefreshTrack(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := se.UnbindTrack(ctx, 5, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := f.wrote(), []string{
+		`POST /api/v1/manga/41/tracks {"trackerId":2,"remoteId":18014398509481984,"private":true}`,
+		`PATCH /api/v1/tracks/5 {"score":"8"}`,
+		`POST /api/v1/tracks/5/refresh`,
+		`DELETE /api/v1/tracks/5?remote=true`,
+	}; !slices.Equal(got, want) {
+		t.Fatalf("发出的是 %q", got)
+	}
+}
+
+// 迁移在服务端一次做完；结果里的已读、书签是目标作品上新标上的。
+func TestMigrateReportsWhatChanged(t *testing.T) {
+	migrated := false
+	target := func(string) any {
+		chapters := []api.Chapter{
+			{ID: 22, Number: 2, State: api.ChapterState{Read: migrated, Bookmarked: migrated}},
+			{ID: 21, Number: 1, State: api.ChapterState{Read: true}},
+		}
+		return api.MangaDetail{Manga: api.Manga{ID: 9, SourceID: 7, Title: "雾港"}, Source: api.Source{Name: "星海书屋", Available: true},
+			InLibrary: migrated, Categories: []int64{}, Chapters: chapters}
+	}
+	f, se := recordedSession(t, map[string]func(string) any{
+		"GET /api/v1/manga/9":             target,
+		"GET /api/v1/meta?scope=category": answer(api.MetaList{}),
+		"POST /api/v1/manga/4/migrate": func(string) any {
+			migrated = true
+			return api.MigrateResult{MangaID: 4, TargetID: 9, Matched: 1}
+		},
+		"POST /api/v1/manga/summaries": answer([]api.MangaSummary{{Manga: api.Manga{ID: 9, Title: "雾港"}, InLibrary: true}}),
+		"GET /api/v1/sources":          answer([]api.Source{}),
+	})
+	var steps []backend.MigrateStep
+	r, err := se.Migrate(ctx, 4, 9, backend.MigrateOptions{KeepOld: true, DeleteDownloads: true}, func(s backend.MigrateStep) { steps = append(steps, s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Attempted || r.RemoveAttempted || r.Removed || !r.TracksAttempted || r.Added == nil || r.Added.ID != 9 || r.Unread != 0 ||
+		!slices.Equal(r.Read, []int{22}) || !slices.Equal(r.PlannedRead, r.Read) || !slices.Equal(r.Bookmarked, []int{22}) {
+		t.Fatalf("结果 %+v", r)
+	}
+	if !slices.Equal(steps, []backend.MigrateStep{backend.MigrateAddTarget}) {
+		t.Fatalf("步骤 %v", steps)
+	}
+	if got := f.wrote(); !slices.Contains(got, `POST /api/v1/manga/4/migrate {"targetId":9,"removeOld":false}`) || slices.ContainsFunc(got, func(w string) bool {
+		return strings.Contains(w, "downloads")
+	}) {
+		t.Fatalf("发出的是 %q", got)
+	}
+}
+
+func TestMigrationBookOnShiki(t *testing.T) {
+	_, se := seeded(t)
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	star := byTitle(t, lib, "星海")
+	b, err := se.MigrationBook(ctx, star.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.ID != star.ID || !b.InLibrary || b.SourceName != "虚构图源" || b.SourceInstalled || b.Unread != 2 || len(b.Chapters) != 3 ||
+		len(b.Categories) != 1 || b.Categories[0].ID != lib.Categories[1].ID {
+		t.Fatalf("迁移用的作品 %+v", b)
+	}
+	read := slices.IndexFunc(b.Chapters, func(c backend.MigrationChapter) bool { return c.Number == 1 })
+	if read < 0 || !b.Chapters[read].Read {
+		t.Fatalf("章节 %+v", b.Chapters)
+	}
+}
