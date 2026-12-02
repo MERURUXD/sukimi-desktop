@@ -5,7 +5,6 @@ import (
 	"log"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
@@ -226,11 +225,6 @@ func (a *app) later(fn func() func()) {
 }
 
 // gql 给还没换到 backend 接口的代码用（白名单见 api_guard_test.go）；没连上或连的不是 Suwayomi 时为 nil。
-func (a *app) gql() *api.Session {
-	s, _ := a.conn.(*api.Session)
-	return s
-}
-
 func (a *app) resetSession() {
 	a.authProblem = nil
 	a.atLoginErr = nil

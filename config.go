@@ -11,7 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
-// config 保存在数据目录的 config.json；认证令牌单独加密存放在 api.FileTokens。
+// config 保存在数据目录的 config.json；认证令牌单独加密存放在 suwayomi.FileTokens。
 type config struct {
 	path string
 	// problem 是本次启动读不出、已改名留底的原配置路径（config.json.bad-*），显示在设置「关于」里

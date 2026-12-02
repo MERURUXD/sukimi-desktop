@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 // marksSnapHarness 连上一次（作品 1 标了 NSFW、作品 2 特别关心），等标记快照存好。

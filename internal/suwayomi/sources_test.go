@@ -1,0 +1,51 @@
+package suwayomi
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+func TestSourceSettingsRejectsBrokenLists(t *testing.T) {
+	var typedNil *SourcePreferenceFieldsCheckBoxPreference
+	for _, fields := range [][]SourcePreferenceFields{nil, {nil}, {typedNil}, {&SourcePreferenceFieldsCheckBoxPreference{}}} {
+		if _, err := sourceSettings(fields); !errors.Is(err, backend.ErrIncomplete) {
+			t.Fatalf("空或坏偏好响应 %v 未被拒绝：%v", fields, err)
+		}
+	}
+	if items, err := sourceSettings([]SourcePreferenceFields{}); err != nil || items == nil || len(items) != 0 {
+		t.Fatal("合法空列表被拒绝")
+	}
+}
+
+// 写回的改动须与改用领域类型之前一致：按位置写，按种类填对应的字段，空多选编码成 []。
+func TestPreferenceChangeWirePayload(t *testing.T) {
+	yes, no, text := true, false, "虚构域名"
+	for id, want := range map[string]SourcePreferenceChangeInput{
+		"1/checkbox/check": {Position: 1, CheckBoxState: &yes},
+		"2/switch/color":   {Position: 2, SwitchState: &no},
+		"3/text/domain":    {Position: 3, EditTextState: &text},
+		"4/list/quality":   {Position: 4, ListState: &text},
+	} {
+		value := text
+		if want.CheckBoxState != nil {
+			value = "true"
+		} else if want.SwitchState != nil {
+			value = "false"
+		}
+		if got, err := preferenceChange(id, value); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s → %+v %v", id, got, err)
+		}
+	}
+	got, err := preferenceChange("5/multi/languages", "[]")
+	if err != nil || got.Position != 5 || got.MultiSelectState == nil || len(got.MultiSelectState) != 0 {
+		t.Fatalf("空多选 %+v %v", got, err)
+	}
+	for _, bad := range [][2]string{{"x/text/a", "值"}, {"1/switch/a", "是"}, {"1/multi/a", "null"}, {"1/ring/a", "值"}, {"1", "值"}} {
+		if _, err := preferenceChange(bad[0], bad[1]); err == nil {
+			t.Errorf("%v 没被拒绝", bad)
+		}
+	}
+}

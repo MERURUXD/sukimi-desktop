@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 type migrationSearchRequest struct {
@@ -46,7 +46,7 @@ func migrationSearchHarness(t *testing.T, wrap func(http.ResponseWriter, *http.R
 	store := &backend.MemoryTokens{}
 	a := newApp(loadConfig(t.TempDir()), store, func(f func()) { post <- f })
 	t.Cleanup(func() { a.stop() })
-	a.conn = api.NewSession(srv.URL, backend.AuthNone, store, nil)
+	a.conn = suwayomi.NewSession(srv.URL, backend.AuthNone, store, nil)
 	return a, post
 }
 

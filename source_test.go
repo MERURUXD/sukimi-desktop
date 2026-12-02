@@ -10,16 +10,16 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
 
 func sourceStateHarness(t *testing.T) (*harness, *sourcePage) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
-	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	p := &sourcePage{src: source{id: "1", name: "虚构图源", latest: true}}
 	h.a.openSourceFilters(p)
 	h.until("图源筛选模型", func() bool { return !p.filters.loading })

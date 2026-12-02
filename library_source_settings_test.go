@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 )
 
 type librarySourceSettingsControllerFake struct {
@@ -176,7 +176,7 @@ func newLibrarySourceSettingsController(t *testing.T, fake *librarySourceSetting
 	t.Helper()
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
-	return NewLibrarySourceSettingsController(api.NewSession(server.URL, backend.AuthNone, &backend.MemoryTokens{}, nil))
+	return NewLibrarySourceSettingsController(suwayomi.NewSession(server.URL, backend.AuthNone, &backend.MemoryTokens{}, nil))
 }
 
 func TestLibrarySourceSettingsControllerSavesScopesAndRestartState(t *testing.T) {

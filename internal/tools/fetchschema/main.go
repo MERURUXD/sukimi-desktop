@@ -118,7 +118,7 @@ type schema struct {
 
 func main() {
 	url := flag.String("url", "", "服务端地址，例如 https://example.com")
-	out := flag.String("out", "internal/api/schema.graphql", "写入的文件")
+	out := flag.String("out", "internal/suwayomi/schema.graphql", "写入的文件")
 	flag.Parse()
 	if *url == "" {
 		log.Fatal("需要 -url")

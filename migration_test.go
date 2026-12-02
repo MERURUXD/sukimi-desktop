@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func migrationHarness(t *testing.T) *harness {
@@ -278,7 +278,7 @@ func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 		h.fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
-	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(srv.URL, backend.AuthNone, h.store, nil)
 	m := readyMigration(t, h, 1, 4)
 	finishMigration(t, h, m, migrationOptions{later: true})
 	if m.phase != migrationFailed || h.a.mangaByID(1) == nil {
@@ -287,8 +287,8 @@ func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 	if value, ok := h.fake.GlobalMeta("sukimi.later.1.1"); !ok || value != "1000" {
 		t.Fatal("移出失败后旧作品的稍后看标记丢失")
 	}
-	manual := api.NewSession(h.url, backend.AuthNone, h.store, nil)
-	if _, err := api.RemoveLibraryMangas(context.Background(), manual, []int{1}); err != nil {
+	manual := suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
+	if _, err := suwayomi.RemoveLibraryMangas(context.Background(), manual, []int{1}); err != nil {
 		t.Fatal(err)
 	}
 	m = h.a.prepareMigration(1, 4)
@@ -391,11 +391,11 @@ func TestMigrationTracksPreserveExistingAndReportSkippedBinding(t *testing.T) {
 	if m.phase != migrationDone || len(m.warnings) != 1 || !strings.Contains(m.warnings[0].String(), three.Name) {
 		t.Fatal("部分追踪失败没有提示，或阻止了其他迁移：", m.message, m.warnings)
 	}
-	r, err := api.MangaTracks(context.Background(), h.a.gql(), 4)
+	r, err := suwayomi.MangaTracks(context.Background(), h.a.gql(), 4)
 	if err != nil {
 		t.Fatal(err)
 	}
-	records := map[int]api.TrackRecordFields{}
+	records := map[int]suwayomi.TrackRecordFields{}
 	for _, row := range r.Manga.TrackRecords.Nodes {
 		records[row.TrackerId] = row.TrackRecordFields
 	}

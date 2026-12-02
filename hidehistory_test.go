@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func removeHistoryRow(t *testing.T, h *harness, title string) {
@@ -64,7 +64,7 @@ func TestBookmarkWriteKeepsHistoryTime(t *testing.T) {
 	h := historyHarness(t, nil)
 	at := h.a.history.rows[0].at
 	id := h.a.history.rows[0].id
-	if _, err := api.SetBookmarks(h.a.sessionCtx, h.a.gql(), []int{id}, true); err != nil {
+	if _, err := suwayomi.SetBookmarks(h.a.sessionCtx, h.a.gql(), []int{id}, true); err != nil {
 		t.Fatal(err)
 	}
 	h.a.loadHistory(h.a.history, false)

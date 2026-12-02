@@ -222,7 +222,7 @@ func (a *app) savePage() {
 	for _, i := range r.spread() {
 		ps = append(ps, r.pages[i])
 	}
-	s, st, ctx, dialog := a.gql(), a.offStore(), a.sessionCtx, a.saveDialog()
+	s, st, ctx, dialog := a.conn, a.offStore(), a.sessionCtx, a.saveDialog()
 	title := r.d.m.title
 	names := make([]string, len(ps))
 	for k, p := range ps {

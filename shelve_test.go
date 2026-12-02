@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func shelfCategories(f *apitest.Server) []apitest.Category {

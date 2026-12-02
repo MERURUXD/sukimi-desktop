@@ -8,14 +8,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 )
 
 func downloadSettingsHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
-	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	return h
 }
 
@@ -204,7 +204,7 @@ func TestDownloadConversionDoesNotOverwriteAdvancedOrChangedRules(t *testing.T) 
 		t.Fatal("保存其他字段时没有保留高级规则", s.saveErr)
 	}
 	external := []backend.DownloadConversion{{MIMEType: "image/png", Target: "image/webp"}}
-	if _, err := api.SaveGlobalDownloadSettings(context.Background(), h.a.gql(), backend.GlobalDownloadSettingsPatch{Conversions: &external}); err != nil {
+	if _, err := suwayomi.SaveGlobalDownloadSettings(context.Background(), h.a.gql(), backend.GlobalDownloadSettingsPatch{Conversions: &external}); err != nil {
 		t.Fatal(err)
 	}
 	stale := []backend.DownloadConversion{{MIMEType: "image/jpeg", Target: "image/png"}}
@@ -277,7 +277,7 @@ func TestDownloadSettingsDiscardsReplyFromEndedSession(t *testing.T) {
 	}
 	waitGatedResponse(t, ready)
 	h.a.resetSession()
-	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.fake.SetDownloadSettingsAccount(false, false, false)
 	close(release)
 	current := loadTestDownloadSettings(h)

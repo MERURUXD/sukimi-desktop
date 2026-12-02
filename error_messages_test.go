@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -163,7 +163,7 @@ func TestNoRefreshTokenAsksSignIn(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	t.Cleanup(srv.Close)
-	s := api.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	s := suwayomi.NewSession(srv.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
 	err := s.Restore(t.Context())
 	if !errors.Is(err, backend.ErrNoToken) {
 		t.Fatalf("没有续期令牌时应返回 ErrNoToken，实际 %v", err)
@@ -186,7 +186,7 @@ func TestRefreshServerErrorKeepsTokenAndStatus(t *testing.T) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
 	t.Cleanup(srv.Close)
-	s := api.NewSession(srv.URL, backend.AuthLogin, store, nil)
+	s := suwayomi.NewSession(srv.URL, backend.AuthLogin, store, nil)
 	err := s.Restore(t.Context())
 	if err == nil {
 		t.Fatal("续期 502 时 Restore 应报错")
@@ -211,8 +211,8 @@ func TestBackupErrorKeepsSignInHint(t *testing.T) {
 	if err := store.Save("fictional-refresh"); err != nil {
 		t.Fatal(err)
 	}
-	s := api.NewSession(srv.URL, backend.AuthLogin, store, nil)
-	_, err := api.NewBackupClient(s).CreateBackup(t.Context(), nil)
+	s := suwayomi.NewSession(srv.URL, backend.AuthLogin, store, nil)
+	_, err := suwayomi.NewBackupClient(s).CreateBackup(t.Context(), nil)
 	if err == nil {
 		t.Fatal("没有续期令牌时备份请求仍成功")
 	}

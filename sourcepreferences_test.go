@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,7 +22,7 @@ func sourcePreferencesHarness(t *testing.T, setup func(*apitest.Server)) *harnes
 	if setup != nil {
 		setup(h.fake)
 	}
-	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.openSourcePreferences("1")
 	h.until("图源设置载入", func() bool { return h.a.sourcePrefs.state.loaded })
 	return h

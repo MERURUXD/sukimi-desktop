@@ -6,10 +6,11 @@
 
 Sukimi Desktop 是配合 Suwayomi Server 使用的漫画桌面客户端，用 Go 和 [MyGo](https://github.com/egoist/mygo) 的原生界面编写，不嵌网页。
 
-- 平台：目前只面向 Windows。刷新令牌用 DPAPI 加密（`internal/api/dpapi_windows.go`），其他系统只保证能编译，令牌存取返回 `errors.ErrUnsupported`，所以 `internal/api` 的 `TestFileTokens` 在非 Windows 上会失败；`scripts/` 下的脚本是 PowerShell。
+- 平台：目前只面向 Windows。刷新令牌用 DPAPI 加密（`internal/suwayomi/dpapi_windows.go`），其他系统只保证能编译，令牌存取返回 `errors.ErrUnsupported`，所以 `internal/suwayomi` 的 `TestFileTokens` 在非 Windows 上会失败；`scripts/` 下的脚本是 PowerShell。
 - 环境：Go 版本以 `go.mod` 为准；MyGo 与 genqlient 通过 `go.mod` 的 `tool` 指令以 `go tool` 调用，不需要另装。
 - 根包（`package main`）：窗口、各页面与面板、动效和设置，每个功能一组 `xxx.go` 与 `xxx_test.go`。
-- `internal/api/`：Suwayomi GraphQL 客户端（genqlient 生成）、登录与续期、实时推送；`internal/api/apitest/` 是测试和演示共用的虚构服务端。
+- `internal/backend/`：与后端无关的接口与领域类型，界面只认它；`internal/connect/` 认出服务端并开会话，是根包里唯一能碰具体后端实现的地方（`backend_guard_test.go` 守着）。
+- `internal/suwayomi/`：Suwayomi GraphQL 客户端（genqlient 生成）、登录与续期、实时推送；`internal/suwayomi/apitest/` 是测试和演示共用的虚构服务端。
 - `internal/` 其余子包：首页、迁移、离线副本、阅读进度、标记、Bangumi 追踪等独立逻辑；`internal/tools/` 是开发工具（`testall`、`fetchschema`）。
 - `locales/`：`zh-Hans.json`（源语言）与 `en.json`，`catalog_gen.go` 由 MyGo 生成。
 - `resources/`：图标、字体、第三方许可证；`scripts/`：Windows 下的打包、量测与许可证维护脚本。
@@ -19,7 +20,7 @@ Sukimi Desktop 是配合 Suwayomi Server 使用的漫画桌面客户端，用 Go
 
 - 回复与任务交付说明使用用户指定的语言；未指定时遵循当前对话语言。代码注释遵循相邻代码的语言和既有风格（本仓库以简体中文为主），标识符沿用项目已有命名。提交与 PR 的格式见下文“提交与 PR”。
 - 界面文案通过 `locales/` 的消息目录维护，同时更新 `zh-Hans.json` 与 `en.json`，不要在代码里写死某一种语言。
-- 修改 `internal/api/` 下的 `*.graphql` 操作后，运行 `go generate ./internal/api` 重新生成 `generated.go`；改动消息目录后运行 `go tool mygo generate`。不要手动编辑生成文件。只有确需同步服务端 schema 时才运行 `go run ./internal/tools/fetchschema -url <服务端地址>`。
+- 修改 `internal/suwayomi/` 下的 `*.graphql` 操作后，运行 `go generate ./internal/suwayomi` 重新生成 `generated.go`；改动消息目录后运行 `go tool mygo generate`。不要手动编辑生成文件。只有确需同步服务端 schema 时才运行 `go run ./internal/tools/fetchschema -url <服务端地址>`。
 - 优先复用已有组件、动效和状态。修改保持聚焦，不为顺手“清理”扩大范围；重构时保留可观察行为。
 - 修复问题要找到根因，不加临时补丁、延时或特殊分支；修 bug 时补一条在旧实现上失败的回归测试。
 - 界面测试基于 MyGo 的 `ui.Tester`，在 CPU 上光栅化，同一进程内不能 `t.Parallel`。耗时长的测试在开头调用 `heavyTest(t)`，快速层会跳过它们。测试要隔离并清理协程、定时器和临时目录，不要为了让测试通过而削弱原有有效断言。

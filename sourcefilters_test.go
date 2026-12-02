@@ -77,7 +77,7 @@ func TestSourceFilterChangesAllTypesAndFullPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 与 internal/api 的 TestFilterChangesWirePayload 用的是同一份值：两边合起来证明发出去的请求和改之前逐字一致
+	// 与 internal/suwayomi 的 TestFilterChangesWirePayload 用的是同一份值：两边合起来证明发出去的请求和改之前逐字一致
 	want := map[string]string{
 		"1/text": "修改", "2/toggle": "false", "3/tristate": "exclude", "4/select": "1", "5/sort": "1:desc",
 		"7.0/text": "组内", "7.1.0/toggle": "true", "7.1.1/select": "1",

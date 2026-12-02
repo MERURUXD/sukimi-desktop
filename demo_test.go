@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func TestDemoDataMissingKeepsGenerated(t *testing.T) {

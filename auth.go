@@ -6,8 +6,8 @@ import (
 	"log"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -41,7 +41,7 @@ func (a *app) connect() {
 	// 连不上时能不能看本机存的：只认上次连上的那台，退出登录后不给
 	root, away := a.offlineRoot, !switched && !a.cfg.OfflineLocked
 	a.later(func() func() {
-		info, err := api.Probe(ctx, addr)
+		info, err := connect.Probe(ctx, addr)
 		var local *offline.Store
 		if root != "" {
 			if st, openErr := offline.Open(root, addr); openErr != nil {
@@ -50,10 +50,10 @@ func (a *app) connect() {
 				local = st
 			}
 		}
-		if old, _ := api.ServerTooOld(info.Version); old {
+		if info.TooOld {
 			return func() {
 				a.busy = false
-				a.authProblem = func(m locales.Messages) string { return m.AuthServerTooOld(info.Version, api.MinServerVersion) }
+				a.authProblem = func(m locales.Messages) string { return m.AuthServerTooOld(info.Version, info.MinVersion) }
 			}
 		}
 		if err != nil {
@@ -72,8 +72,8 @@ func (a *app) connect() {
 			store.Clear()
 			a.dropSnaps()
 		}
-		var s *api.Session
-		s = api.NewSession(addr, info.Auth, store, func() { a.post(func() { a.expired(s) }) })
+		var s backend.Conn
+		s = connect.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
 		return func() {
 			a.busy, a.info, a.conn, a.off = false, info, s, nil
@@ -196,7 +196,7 @@ func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 				body()
 			})
 		})
-		ui.Text(c, locales.In(c.Locale()).AuthVersionFootnote(appVersion, api.MinServerVersion)).FontSize(fontSmall).
+		ui.Text(c, locales.In(c.Locale()).AuthVersionFootnote(appVersion, connect.SuwayomiMinVersion)).FontSize(fontSmall).
 			TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center).Absolute().Left(0).Right(0).Bottom(22)
 		if a.hasLanguagePicker() {
 			ui.Row(c.Key("form-language")).Absolute().Left(24).Top(dragH + 4).Children(func() { a.languagePicker(c, ui.AnchorTopStart) })

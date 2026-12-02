@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 var fakeTrackers = []apitest.Tracker{

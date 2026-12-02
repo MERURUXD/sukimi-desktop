@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func trackingHarness(t *testing.T) *harness {
@@ -42,9 +42,9 @@ func waitTracking(h *harness) {
 	h.until("追踪操作结束", func() bool { return !h.a.trackingPending() })
 }
 
-func readServerTrack(t *testing.T, h *harness, mangaID, recordID int) api.TrackRecordFields {
+func readServerTrack(t *testing.T, h *harness, mangaID, recordID int) suwayomi.TrackRecordFields {
 	t.Helper()
-	r, err := api.MangaTracks(context.Background(), api.NewSession(h.url, backend.AuthNone, h.store, nil), mangaID)
+	r, err := suwayomi.MangaTracks(context.Background(), suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil), mangaID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func readServerTrack(t *testing.T, h *harness, mangaID, recordID int) api.TrackR
 		}
 	}
 	t.Fatalf("没有绑定记录 %d", recordID)
-	return api.TrackRecordFields{}
+	return suwayomi.TrackRecordFields{}
 }
 
 func trackingResponses(t *testing.T, h *harness, modify func(string, []byte) []byte) {
@@ -73,7 +73,7 @@ func trackingResponses(t *testing.T, h *harness, modify func(string, []byte) []b
 		_, _ = w.Write(modify(request.OperationName, capture.Body.Bytes()))
 	}))
 	t.Cleanup(srv.Close)
-	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(srv.URL, backend.AuthNone, h.store, nil)
 }
 
 func TestTrackingReadProgressMatchesWebBoundaries(t *testing.T) {
