@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
@@ -127,14 +128,16 @@ type app struct {
 	migrationSearch *migrationSearch
 	migSheet        *migrationSheet
 
-	downloadSettings          *downloadSettingsState
-	libSrc                    *libSrcSettings
-	dlSaving                  string // 正在写入或写入失败的下载设置组
-	settingTexts              map[string]*textDraft
-	clientUpdate              *aboutUpdate
-	syncView                  *syncView
-	backupView                *backupView
-	marksImport               *marksImport
+	downloadSettings *downloadSettingsState
+	libSrc           *libSrcSettings
+	dlSaving         string // 正在写入或写入失败的下载设置组
+	settingTexts     map[string]*textDraft
+	clientUpdate     *aboutUpdate
+	syncView         *syncView
+	backupView       *backupView
+	marksImport      *marksImport
+	// dial 认地址、开会话，也管内置 Shiki
+	dial                      *connect.Dialer
 	syncBackend               backend.Sync // nil 时走服务端；测试可替换
 	licensesOpen              bool
 	settingsTab, settingsBack string
@@ -197,7 +200,7 @@ type app struct {
 }
 
 func newApp(cfg *config, store backend.TokenStore, post func(func())) *app {
-	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)

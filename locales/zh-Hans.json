@@ -2664,5 +2664,9 @@
   "updatesQueued": "排队中",
   "updatesRead": "已读",
   "updatesUnread": "未读",
-  "updatesViewDetails": "查看作品详情"
+  "updatesViewDetails": "查看作品详情",
+  "authRunLocal": "在这台电脑上运行 Shiki",
+  "authLocalFailed": "内置 Shiki 启动失败：{detail}",
+  "authLocalNoDataDir": "找不到本机数据目录，内置 Shiki 无处存数据",
+  "serverLocal": "本机（内置 Shiki）"
 }

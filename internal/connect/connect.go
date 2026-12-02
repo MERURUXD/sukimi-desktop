@@ -5,6 +5,12 @@ package connect
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+	"sync/atomic"
+
+	shikiserver "github.com/MERURUXD/shiki"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/shiki"
@@ -14,9 +20,90 @@ import (
 // SuwayomiMinVersion 是支持的最旧 Suwayomi，登录页上写给用户看。
 const SuwayomiMinVersion = suwayomi.MinServerVersion
 
-// Probe 问出服务端是哪种后端、名字、版本与登录方式：先按 Shiki 认，答了却不是 Shiki 再按 Suwayomi 认；
-// 连不上就不再试第二种。
-func Probe(ctx context.Context, addr string) (backend.ServerInfo, error) {
+// LocalAddr 是内置 Shiki 的地址。它不是网址：连它就在本进程里跑一个 Shiki，不开端口。
+const LocalAddr = "shiki://local"
+
+// ErrNoLocal：没有本机数据目录，内置 Shiki 无处存数据。
+var ErrNoLocal = errors.New("no data directory for the built-in Shiki")
+
+// LocalError 是内置 Shiki 起不来（数据目录被别的进程占着、数据库打不开），与「连不上」分开说。
+type LocalError struct{ Err error }
+
+func (e *LocalError) Error() string { return "built-in Shiki: " + e.Err.Error() }
+func (e *LocalError) Unwrap() error { return e.Err }
+
+// Dialer 认地址、开会话，也管内置的 Shiki：第一次连 LocalAddr 时在 dir 里起，StopLocal 时关。
+// 内置会话的请求经 Dialer 转给当时在跑的那个，关了以后回 503。
+type Dialer struct {
+	dir string
+
+	mu  sync.Mutex // 起与关排队，不会两个同时开数据目录
+	srv atomic.Pointer[shikiserver.Server]
+}
+
+// NewDialer 的 dir 是内置 Shiki 的数据目录，空的话没有内置模式。
+func NewDialer(dir string) *Dialer { return &Dialer{dir: dir} }
+
+// Probe 问出服务端是哪种后端、名字、版本与登录方式。
+func (d *Dialer) Probe(ctx context.Context, addr string) (backend.ServerInfo, error) {
+	if addr != LocalAddr {
+		return probe(ctx, addr)
+	}
+	if err := d.startLocal(ctx); err != nil {
+		return backend.ServerInfo{}, err
+	}
+	return shiki.ProbeLocal(ctx, http.HandlerFunc(d.serveLocal))
+}
+
+// Open 按 Probe 认出的后端开会话；onSignedOut 在令牌失效、得重新登录时调用。
+func (d *Dialer) Open(addr string, info backend.ServerInfo, store backend.TokenStore, onSignedOut func()) backend.Conn {
+	if addr == LocalAddr {
+		return shiki.NewLocal(http.HandlerFunc(d.serveLocal))
+	}
+	return open(addr, info, store, onSignedOut)
+}
+
+func (d *Dialer) startLocal(ctx context.Context) error {
+	if d.dir == "" {
+		return &LocalError{ErrNoLocal}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.srv.Load() != nil {
+		return nil
+	}
+	// 服务端活得比这次连接长，起的时候不跟着连接取消
+	srv, err := shikiserver.New(context.WithoutCancel(ctx), shikiserver.Options{DataDir: d.dir, Embedded: true, Log: slog.Default()})
+	if err != nil {
+		return &LocalError{err}
+	}
+	d.srv.Store(srv)
+	return nil
+}
+
+func (d *Dialer) serveLocal(w http.ResponseWriter, r *http.Request) {
+	srv := d.srv.Load()
+	if srv == nil {
+		http.Error(w, "built-in Shiki is not running", http.StatusServiceUnavailable)
+		return
+	}
+	srv.Handler().ServeHTTP(w, r)
+}
+
+// StopLocal 关掉内置 Shiki（没在跑就什么也不做）：不再接新请求，等手里的请求做完，
+// ctx 到期就不等了。换去别的服务端与退出时调用，免得没人看着的定时更新还在跑、数据目录还占着。
+func (d *Dialer) StopLocal(ctx context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	srv := d.srv.Swap(nil)
+	if srv == nil {
+		return nil
+	}
+	return srv.Shutdown(ctx)
+}
+
+// probe 先按 Shiki 认，答了却不是 Shiki 再按 Suwayomi 认；连不上就不再试第二种。
+func probe(ctx context.Context, addr string) (backend.ServerInfo, error) {
 	info, err := shiki.Probe(ctx, addr)
 	if !errors.Is(err, shiki.ErrNotShiki) {
 		return info, err
@@ -24,8 +111,7 @@ func Probe(ctx context.Context, addr string) (backend.ServerInfo, error) {
 	return suwayomi.Probe(ctx, addr)
 }
 
-// Open 按 Probe 认出的后端开会话；onSignedOut 在令牌失效、得重新登录时调用。
-func Open(addr string, info backend.ServerInfo, store backend.TokenStore, onSignedOut func()) backend.Conn {
+func open(addr string, info backend.ServerInfo, store backend.TokenStore, onSignedOut func()) backend.Conn {
 	if info.Instance.Kind == backend.Shiki {
 		return shiki.NewSession(addr, info.Auth, store, onSignedOut)
 	}

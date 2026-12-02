@@ -564,7 +564,7 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 		saved += x.saved
 	}
 	ui.Text(c, m.OfflineShelfTitle()).FontSize(fontPage).Bold()
-	ui.Text(c, m.OfflineShelfSummary(serverHost(a.server), len(o.shelf), saved)).
+	ui.Text(c, m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)).
 		FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 0, 0, 0)
 	if o.note != nil {
 		ui.Text(c, o.note(m)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(4, 0, 0, 0)

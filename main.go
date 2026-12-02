@@ -4,8 +4,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -28,6 +30,7 @@ func main() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
+	var dial *connect.Dialer
 	mygo.App.WhenReady(func() {
 		dir, err := mygo.App.Path(mygo.PathUserData)
 		if err != nil {
@@ -52,7 +55,9 @@ func main() {
 		if !demo {
 			a.cacheRoot = cacheRoot()
 			a.snaps = openSnaps(a.cacheRoot)
+			a.dial = connect.NewDialer(localShikiDir(dir))
 		}
+		dial = a.dial
 		a.setAppearance = mygo.Theme.SetSource
 		a.sysLangs = mygo.App.PreferredLanguages()
 		// 窗口出来前先套用外观，避免闪一下系统默认颜色
@@ -151,9 +156,27 @@ func main() {
 		}
 		a.start()
 	})
-	if err := mygo.App.Run(); err != nil {
+	err := mygo.App.Run()
+	if dial != nil {
+		stopLocal(dial)
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// localShikiDir 是内置 Shiki 的数据目录。它的下载与图片缓存可能很大，Windows 上放本机的
+// %LOCALAPPDATA%（与封面缓存同处，但不是缓存，清缓存不碰它），不放漫游的用户数据目录。
+func localShikiDir(userData string) string {
+	if runtime.GOOS == "windows" {
+		if dir, err := os.UserCacheDir(); err == nil {
+			return filepath.Join(dir, "Sukimi", "Shiki")
+		}
+	}
+	if userData == "" {
+		return ""
+	}
+	return filepath.Join(userData, "Shiki")
 }
 
 // 默认放在 %LOCALAPPDATA%\Sukimi（os.UserCacheDir），与 %APPDATA% 的配置/令牌分离，避免离线副本随漫游同步。

@@ -42,10 +42,18 @@ func sameOrigin(a, b *url.URL) bool {
 // Probe 认服务端：答了 /info、名字是 Shiki、带着实例 ID 才算。答了别的报 ErrNotShiki；
 // 连不上原样报错，不用再按别的后端试。
 func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
-	base = strings.TrimRight(base, "/")
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	info, err := client.New(base, newHTTP()).Info(ctx)
+	return probe(ctx, remote(base)())
+}
+
+// ProbeLocal 认进程内的 Shiki（h 是内置模式的 handler）。
+func ProbeLocal(ctx context.Context, h http.Handler) (backend.ServerInfo, error) {
+	return probe(ctx, inProcess(h)())
+}
+
+func probe(ctx context.Context, c *client.Client) (backend.ServerInfo, error) {
+	info, err := c.Info(ctx)
 	var ue *url.Error
 	var ne net.Error
 	switch {
@@ -67,10 +75,22 @@ func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
 	return out, nil
 }
 
+// dial 每轮登录开一个新 client：远程的走网络，内置的直接调 handler。
+type dial func() *client.Client
+
+func remote(base string) dial {
+	base = strings.TrimRight(base, "/")
+	return func() *client.Client { return client.New(base, newHTTP()) }
+}
+
+func inProcess(h http.Handler) dial {
+	return func() *client.Client { return client.NewInProcess(h) }
+}
+
 // Session 是一次到 Shiki 的连接。续期令牌一次一换，每次换了都存进 store；
 // 退出登录后换一个 client，旧 client 晚到的续期结果不再存。
 type Session struct {
-	base   string
+	dial   dial
 	auth   backend.AuthKind
 	store  backend.TokenStore
 	signal func()
@@ -86,13 +106,22 @@ type Session struct {
 
 // onSignedOut 在登录失效（续期令牌被拒）时于后台 goroutine 调用一次，可为 nil。
 func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
-	s := &Session{base: strings.TrimRight(base, "/"), auth: auth, store: store, signal: onSignedOut}
+	return newSession(remote(base), auth, store, onSignedOut)
+}
+
+// NewLocal 连进程内的 Shiki：内置模式不登录，所有请求都是本机用户。
+func NewLocal(h http.Handler) *Session {
+	return newSession(inProcess(h), backend.AuthNone, &backend.MemoryTokens{}, nil)
+}
+
+func newSession(d dial, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
+	s := &Session{dial: d, auth: auth, store: store, signal: onSignedOut}
 	s.c = s.newClient(0)
 	return s
 }
 
 func (s *Session) newClient(epoch int) *client.Client {
-	c := client.New(s.base, newHTTP())
+	c := s.dial()
 	c.OnSession = func(se api.Session) { s.saved(epoch, se) }
 	return c
 }

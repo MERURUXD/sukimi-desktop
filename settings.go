@@ -401,7 +401,7 @@ func (a *app) serverSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	sectionHead(c, m.SettingsServerCurrent(), "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, m.SettingsServerAddress(), serverHost(a.server), func() {
+	settingRow(c, m.SettingsServerAddress(), serverHost(m, a.server), func() {
 		settingsSoftButton(c, "settings-change-server", m.SettingsServerChange()).OnClick(a.changeServer)
 	})
 	settingLine(c, func() {

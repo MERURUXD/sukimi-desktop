@@ -25,11 +25,11 @@ func TestProbeTellsBackendsApart(t *testing.T) {
 		{sh.URL, backend.Instance{Kind: backend.Shiki, ID: sh.InstanceID}},
 		{suwa.URL, backend.SuwayomiAt(suwa.URL)},
 	} {
-		info, err := Probe(context.Background(), c.url)
+		info, err := probe(context.Background(), c.url)
 		if err != nil || info.Instance != c.want {
 			t.Fatalf("%s: %+v, %v", c.url, info, err)
 		}
-		if got := Open(c.url, info, &backend.MemoryTokens{}, nil).Kind(); got != c.want.Kind {
+		if got := open(c.url, info, &backend.MemoryTokens{}, nil).Kind(); got != c.want.Kind {
 			t.Fatalf("%s 开出的会话是 %s", c.url, got)
 		}
 	}
@@ -42,7 +42,7 @@ func TestBasicAuthServerIsStillUnsupportedSuwayomi(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := Probe(context.Background(), srv.URL); !errors.Is(err, backend.ErrUnsupportedAuth) {
+	if _, err := probe(context.Background(), srv.URL); !errors.Is(err, backend.ErrUnsupportedAuth) {
 		t.Fatalf("err = %v", err)
 	}
 }

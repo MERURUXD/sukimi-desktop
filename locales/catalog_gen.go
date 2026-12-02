@@ -20488,3 +20488,43 @@ func UpdatesViewDetails() string { return In(i18n.Locale()).UpdatesViewDetails()
 func (msgs Messages) UpdatesViewDetails() string {
 	return Catalog.Format(msgs.locale, "updatesViewDetails", nil)
 }
+
+// AuthRunLocal says "在这台电脑上运行 Shiki"
+// in the language the app shows.
+func AuthRunLocal() string { return In(i18n.Locale()).AuthRunLocal() }
+
+// AuthRunLocal says "在这台电脑上运行 Shiki"
+// in the language of msgs.
+func (msgs Messages) AuthRunLocal() string {
+	return Catalog.Format(msgs.locale, "authRunLocal", nil)
+}
+
+// AuthLocalFailed says "内置 Shiki 启动失败：{detail}"
+// in the language the app shows.
+func AuthLocalFailed(detail string) string { return In(i18n.Locale()).AuthLocalFailed(detail) }
+
+// AuthLocalFailed says "内置 Shiki 启动失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) AuthLocalFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "authLocalFailed", map[string]any{"detail": detail})
+}
+
+// AuthLocalNoDataDir says "找不到本机数据目录，内置 Shiki 无处存数据"
+// in the language the app shows.
+func AuthLocalNoDataDir() string { return In(i18n.Locale()).AuthLocalNoDataDir() }
+
+// AuthLocalNoDataDir says "找不到本机数据目录，内置 Shiki 无处存数据"
+// in the language of msgs.
+func (msgs Messages) AuthLocalNoDataDir() string {
+	return Catalog.Format(msgs.locale, "authLocalNoDataDir", nil)
+}
+
+// ServerLocal says "本机（内置 Shiki）"
+// in the language the app shows.
+func ServerLocal() string { return In(i18n.Locale()).ServerLocal() }
+
+// ServerLocal says "本机（内置 Shiki）"
+// in the language of msgs.
+func (msgs Messages) ServerLocal() string {
+	return Catalog.Format(msgs.locale, "serverLocal", nil)
+}
