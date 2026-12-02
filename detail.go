@@ -39,41 +39,43 @@ type detail struct {
 	// pageMarksUnknown：这次取到的详情没带上页书签（查不到当前账号），各话沿用手里原有的，
 	// 只能看不能改：页书签整份覆盖写回，按旧的改会冲掉别处加的
 	pageMarksUnknown bool
-	err              string
-	title            string
-	author           string
-	status           backend.MangaStatus
-	source           string
-	desc             string
-	genres           []string
-	lastRead         int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
-	chapters         []chapter // 按来源顺序从旧到新
-	list             ui.ListState
-	scroll           ui.ScrollState
-	rows             []int // 列表第 k 行对应 chapters[rows[k-2]]
-	opened           time.Time
-	hero             ui.Rect
-	sheet            bool
-	tags             tagEditor
-	filter           int
-	asc              bool
-	resume           bool
-	from             string // 为空表示从书库打开
-	slot             string // 为空表示非封面网格入口打开
-	slotR            float32
-	sourceID         string
-	realURL          string
-	coverNotice      string
-	zoom             bool
-	full             *ui.Bitmap
-	picking          bool
-	picked           map[int]bool
-	anchor           int       // Shift 区间选起点；-1 表示未选
-	flowTime         float64   // 流动背景累计时间（秒），暂停时冻结
-	flowAt           time.Time // 上一帧时间戳，暂停时清零
-	flowImg          *image.RGBA
-	flowBmp          *ui.Bitmap
-	flowKey          flowCacheKey
+	// pageMarksStale：改页书签没写成或没确认，服务端可能已经是新的了，重取到之前不能照着改
+	pageMarksStale bool
+	err            string
+	title          string
+	author         string
+	status         backend.MangaStatus
+	source         string
+	desc           string
+	genres         []string
+	lastRead       int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
+	chapters       []chapter // 按来源顺序从旧到新
+	list           ui.ListState
+	scroll         ui.ScrollState
+	rows           []int // 列表第 k 行对应 chapters[rows[k-2]]
+	opened         time.Time
+	hero           ui.Rect
+	sheet          bool
+	tags           tagEditor
+	filter         int
+	asc            bool
+	resume         bool
+	from           string // 为空表示从书库打开
+	slot           string // 为空表示非封面网格入口打开
+	slotR          float32
+	sourceID       string
+	realURL        string
+	coverNotice    string
+	zoom           bool
+	full           *ui.Bitmap
+	picking        bool
+	picked         map[int]bool
+	anchor         int       // Shift 区间选起点；-1 表示未选
+	flowTime       float64   // 流动背景累计时间（秒），暂停时冻结
+	flowAt         time.Time // 上一帧时间戳，暂停时清零
+	flowImg        *image.RGBA
+	flowBmp        *ui.Bitmap
+	flowKey        flowCacheKey
 }
 
 type flowCacheKey struct {
@@ -189,7 +191,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 			kept[c.id] = c.pageMarks
 		}
 	}
-	d.fresh, d.refetch, d.pageMarksUnknown = true, false, r.PageBookmarksUnknown
+	d.fresh, d.refetch, d.pageMarksUnknown, d.pageMarksStale = true, false, r.PageBookmarksUnknown, false
 	d.title = r.Title
 	d.realURL = r.WebURL
 	var names []string
@@ -219,7 +221,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 }
 
 // pageMarksTrusted：页书签是服务端这会儿的，可以照着改。
-func (d *detail) pageMarksTrusted() bool { return d.fresh && !d.pageMarksUnknown }
+func (d *detail) pageMarksTrusted() bool { return d.fresh && !d.pageMarksUnknown && !d.pageMarksStale }
 
 func (d *detail) name() string {
 	if d.title != "" {
