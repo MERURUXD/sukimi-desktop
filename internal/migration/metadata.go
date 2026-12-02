@@ -44,13 +44,12 @@ func (kind metaKind) key(manga int) string {
 	return prefix + strconv.Itoa(manga)
 }
 
-func validMetadataScope(user, from, to int) bool {
-	// 无登录的服务端使用账号 0。
-	return user >= 0 && from > 0 && to > 0 && from != to
+func validMetadataScope(from, to int) bool {
+	return from > 0 && to > 0 && from != to
 }
 
-func MetadataKeys(user, from, to int) []string {
-	if !validMetadataScope(user, from, to) {
+func MetadataKeys(from, to int) []string {
+	if !validMetadataScope(from, to) {
 		return nil
 	}
 	keys := make([]string, 0, 8)
@@ -62,8 +61,8 @@ func MetadataKeys(user, from, to int) []string {
 	return keys
 }
 
-func PlanMetadata(user, from, to int, metas map[string]string, opts MetadataOptions) MetadataPlan {
-	if !validMetadataScope(user, from, to) {
+func PlanMetadata(from, to int, metas map[string]string, opts MetadataOptions) MetadataPlan {
+	if !validMetadataScope(from, to) {
 		return MetadataPlan{}
 	}
 	plan := MetadataPlan{Set: make(map[string]string)}

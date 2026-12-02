@@ -83,61 +83,6 @@ func (f *Server) serveMigration(op string, vars map[string]any) (string, bool) {
 		} else {
 			response = map[string]any{"manga": manga, "chapters": map[string]any{"nodes": chapters}}
 		}
-	case "MigrationMarks", "RemoveMigrationMarks":
-		if op == "RemoveMigrationMarks" && f.failWrites {
-			return "!迁移标记写入失败（测试）", true
-		}
-		keys, ok := vars["keys"].([]any)
-		if !ok {
-			return "!迁移标记键无效（测试）", true
-		}
-		metas := make([]migrationMeta, 0, len(keys))
-		seen := make(map[string]bool, len(keys))
-		for _, raw := range keys {
-			key, ok := raw.(string)
-			if !ok {
-				return "!迁移标记键无效（测试）", true
-			}
-			if value, ok := f.globalMetas[key]; ok && !seen[key] {
-				metas = append(metas, migrationMeta{Key: key, Value: value})
-				seen[key] = true
-			}
-		}
-		if op == "MigrationMarks" {
-			response = map[string]any{"metas": map[string]any{"nodes": metas}}
-		} else {
-			removed := make([]map[string]string, 0, len(metas))
-			for _, meta := range metas {
-				delete(f.globalMetas, meta.Key)
-				removed = append(removed, map[string]string{"key": meta.Key})
-			}
-			response = map[string]any{"deleteGlobalMetas": map[string]any{"metas": removed}}
-		}
-	case "CopyMigrationMarks":
-		if f.failWrites {
-			return "!迁移标记写入失败（测试）", true
-		}
-		inputs, ok := vars["metas"].([]any)
-		if !ok {
-			return "!迁移标记无效（测试）", true
-		}
-		metas := make([]migrationMeta, 0, len(inputs))
-		for _, raw := range inputs {
-			input, _ := raw.(map[string]any)
-			key, keyOK := input["key"].(string)
-			value, valueOK := input["value"].(string)
-			if !keyOK || !valueOK {
-				return "!迁移标记无效（测试）", true
-			}
-			metas = append(metas, migrationMeta{Key: key, Value: value})
-		}
-		if f.globalMetas == nil {
-			f.globalMetas = map[string]string{}
-		}
-		for _, meta := range metas {
-			f.globalMetas[meta.Key] = meta.Value
-		}
-		response = map[string]any{"setGlobalMetas": map[string]any{"metas": metas}}
 	default:
 		return "", false
 	}

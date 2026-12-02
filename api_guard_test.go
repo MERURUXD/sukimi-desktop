@@ -16,9 +16,6 @@ import (
 var apiImporters = []string{
 	"app.go",
 	"auth.go",
-	"migration.go",
-	"migration_execute.go",
-	"migration_search.go",
 	"settings.go",
 }
 

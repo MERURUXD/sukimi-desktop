@@ -12,9 +12,9 @@ type Meta interface {
 	GlobalMeta(ctx context.Context, prefix string) (map[string]string, error)
 	// GlobalMetaKeys 只读给定的键，没有的不返回。
 	GlobalMetaKeys(ctx context.Context, keys []string) (map[string]string, error)
-	// SetGlobalMeta 在一个请求里写几个键。
+	// SetGlobalMeta 在一个请求里写几个键，服务端没确认时报 ErrMetaUnconfirmed。
 	SetGlobalMeta(ctx context.Context, entries []MetaEntry) error
-	// DeleteGlobalMeta 删几个键，本来没有的也算删掉。
+	// DeleteGlobalMeta 删几个键，本来没有的也算删掉；没能确认都不在了时报 ErrMetaUnconfirmed。
 	DeleteGlobalMeta(ctx context.Context, keys []string) error
 	MangaMeta(ctx context.Context, manga int) (map[string]string, error)
 	// SetMangaMeta 写一部作品的几个键，服务端没确认时报 ErrMetaUnconfirmed。

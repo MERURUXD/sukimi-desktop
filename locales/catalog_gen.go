@@ -9457,18 +9457,6 @@ func (msgs Messages) MigrationDeleteDownloads() string {
 	return Catalog.Format(msgs.locale, "migrationDeleteDownloads", nil)
 }
 
-// MigrationDeleteFailed says "删除旧下载未完成：{detail}"
-// in the language the app shows.
-func MigrationDeleteFailed(detail string) string {
-	return In(i18n.Locale()).MigrationDeleteFailed(detail)
-}
-
-// MigrationDeleteFailed says "删除旧下载未完成：{detail}"
-// in the language of msgs.
-func (msgs Messages) MigrationDeleteFailed(detail string) string {
-	return Catalog.Format(msgs.locale, "migrationDeleteFailed", map[string]any{"detail": detail})
-}
-
 // MigrationDone says "迁移完成"
 // in the language the app shows.
 func MigrationDone() string { return In(i18n.Locale()).MigrationDone() }
@@ -9595,38 +9583,6 @@ func (msgs Messages) MigrationErrorIncompleteLibrary() string {
 	return Catalog.Format(msgs.locale, "migrationErrorIncompleteLibrary", nil)
 }
 
-// MigrationErrorIncompleteQueue says "服务端未返回完整下载队列"
-// in the language the app shows.
-func MigrationErrorIncompleteQueue() string { return In(i18n.Locale()).MigrationErrorIncompleteQueue() }
-
-// MigrationErrorIncompleteQueue says "服务端未返回完整下载队列"
-// in the language of msgs.
-func (msgs Messages) MigrationErrorIncompleteQueue() string {
-	return Catalog.Format(msgs.locale, "migrationErrorIncompleteQueue", nil)
-}
-
-// MigrationErrorMarksSaveUnconfirmed says "服务端未确认标记保存"
-// in the language the app shows.
-func MigrationErrorMarksSaveUnconfirmed() string {
-	return In(i18n.Locale()).MigrationErrorMarksSaveUnconfirmed()
-}
-
-// MigrationErrorMarksSaveUnconfirmed says "服务端未确认标记保存"
-// in the language of msgs.
-func (msgs Messages) MigrationErrorMarksSaveUnconfirmed() string {
-	return Catalog.Format(msgs.locale, "migrationErrorMarksSaveUnconfirmed", nil)
-}
-
-// MigrationErrorMissingChapters says "服务端未返回章节列表"
-// in the language the app shows.
-func MigrationErrorMissingChapters() string { return In(i18n.Locale()).MigrationErrorMissingChapters() }
-
-// MigrationErrorMissingChapters says "服务端未返回章节列表"
-// in the language of msgs.
-func (msgs Messages) MigrationErrorMissingChapters() string {
-	return Catalog.Format(msgs.locale, "migrationErrorMissingChapters", nil)
-}
-
 // MigrationErrorMissingManga says "服务端未返回完整作品信息"
 // in the language the app shows.
 func MigrationErrorMissingManga() string { return In(i18n.Locale()).MigrationErrorMissingManga() }
@@ -9647,18 +9603,6 @@ func (msgs Messages) MigrationErrorMissingMarks() string {
 	return Catalog.Format(msgs.locale, "migrationErrorMissingMarks", nil)
 }
 
-// MigrationErrorMissingOriginalTracks says "服务端未返回旧作品的追踪列表"
-// in the language the app shows.
-func MigrationErrorMissingOriginalTracks() string {
-	return In(i18n.Locale()).MigrationErrorMissingOriginalTracks()
-}
-
-// MigrationErrorMissingOriginalTracks says "服务端未返回旧作品的追踪列表"
-// in the language of msgs.
-func (msgs Messages) MigrationErrorMissingOriginalTracks() string {
-	return Catalog.Format(msgs.locale, "migrationErrorMissingOriginalTracks", nil)
-}
-
 // MigrationErrorMissingTargetChapters says "服务端未返回目标章节"
 // in the language the app shows.
 func MigrationErrorMissingTargetChapters() string {
@@ -9669,28 +9613,6 @@ func MigrationErrorMissingTargetChapters() string {
 // in the language of msgs.
 func (msgs Messages) MigrationErrorMissingTargetChapters() string {
 	return Catalog.Format(msgs.locale, "migrationErrorMissingTargetChapters", nil)
-}
-
-// MigrationErrorMissingTargetTracks says "服务端未返回目标的追踪列表"
-// in the language the app shows.
-func MigrationErrorMissingTargetTracks() string {
-	return In(i18n.Locale()).MigrationErrorMissingTargetTracks()
-}
-
-// MigrationErrorMissingTargetTracks says "服务端未返回目标的追踪列表"
-// in the language of msgs.
-func (msgs Messages) MigrationErrorMissingTargetTracks() string {
-	return Catalog.Format(msgs.locale, "migrationErrorMissingTargetTracks", nil)
-}
-
-// MigrationErrorMissingTrackers says "服务端未返回追踪网站列表"
-// in the language the app shows.
-func MigrationErrorMissingTrackers() string { return In(i18n.Locale()).MigrationErrorMissingTrackers() }
-
-// MigrationErrorMissingTrackers says "服务端未返回追踪网站列表"
-// in the language of msgs.
-func (msgs Messages) MigrationErrorMissingTrackers() string {
-	return Catalog.Format(msgs.locale, "migrationErrorMissingTrackers", nil)
 }
 
 // MigrationErrorOriginalDownloading says "旧作品还有下载正在处理，请等待或暂停队列后重试"

@@ -16,6 +16,8 @@ func TestSortMenuGrowsFromButton(t *testing.T) {
 	h := shelfHarness(t)
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Move(600, 40)
+	// 封面晚到会改掉下面比对的像素：先等它们到齐
+	h.until("封面到齐", h.coversLanded)
 	h.tt.Advance(time.Second)
 	dir := os.Getenv("SUKIMI_MORPH_ARTIFACTS")
 	save := func(name string) {

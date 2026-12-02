@@ -87,30 +87,78 @@ func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string
 	return out, nil
 }
 
+// SetGlobalMeta 要服务端带回写下的每个键与值，不然报 ErrMetaUnconfirmed。
 func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry) error {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
 		return err
 	}
+	got := map[string]string{}
 	if len(entries) == 1 {
-		_, err = SetGlobalMeta(ctx, s, WireMarkKey(user, entries[0].Key), entries[0].Value)
-		return err
+		r, err := SetGlobalMeta(ctx, s, WireMarkKey(user, entries[0].Key), entries[0].Value)
+		if err != nil {
+			return err
+		}
+		if r.SetGlobalMeta != nil {
+			got[r.SetGlobalMeta.Meta.Key] = r.SetGlobalMeta.Meta.Value
+		}
+	} else {
+		metas := make([]MetaInput, len(entries))
+		for i, e := range entries {
+			metas[i] = MetaInput{Key: WireMarkKey(user, e.Key), Value: e.Value}
+		}
+		r, err := SetGlobalMetas(ctx, s, metas)
+		if err != nil {
+			return err
+		}
+		if r.SetGlobalMetas != nil {
+			for _, m := range r.SetGlobalMetas.Metas {
+				got[m.Key] = m.Value
+			}
+		}
 	}
-	metas := make([]MetaInput, len(entries))
-	for i, e := range entries {
-		metas[i] = MetaInput{Key: WireMarkKey(user, e.Key), Value: e.Value}
+	for _, e := range entries {
+		if v, ok := got[WireMarkKey(user, e.Key)]; !ok || v != e.Value {
+			return backend.ErrMetaUnconfirmed
+		}
 	}
-	_, err = SetGlobalMetas(ctx, s, metas)
-	return err
+	return nil
 }
 
+// DeleteGlobalMeta：Suwayomi 只带回真删掉的键，没带回的再读一次，确认已经不在了。
 func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
 	user, err := s.CurrentUser(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = DeleteGlobalMetas(ctx, s, wireMarkKeys(user, keys))
-	return err
+	wire := wireMarkKeys(user, keys)
+	r, err := DeleteGlobalMetas(ctx, s, wire)
+	if err != nil {
+		return err
+	}
+	deleted := map[string]bool{}
+	if r.DeleteGlobalMetas != nil {
+		for _, m := range r.DeleteGlobalMetas.Metas {
+			deleted[m.Key] = true
+		}
+	}
+	var unechoed []string
+	for _, k := range wire {
+		if !deleted[k] {
+			unechoed = append(unechoed, k)
+		}
+	}
+	if len(unechoed) == 0 {
+		return nil
+	}
+	left, err := GlobalMetasByKeys(ctx, s, unechoed)
+	if err != nil {
+		return err
+	}
+	if left == nil || left.Metas.Nodes == nil || len(left.Metas.Nodes) > 0 {
+		return backend.ErrMetaUnconfirmed
+	}
+	return nil
 }
 
 // 作品元数据（阅读设置）在 Suwayomi 上不分账号，键原样。

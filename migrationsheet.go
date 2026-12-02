@@ -48,8 +48,8 @@ func (a *app) migrationTarget(m *migrationState) *manga {
 		return t
 	}
 	t := a.mangaRef(m.pair.to, m.preview.to.Title, "")
-	if s := m.preview.to.Source; s != nil && t.sourceName == "" {
-		t.sourceName = s.DisplayName
+	if s := m.preview.to.SourceName; s != "" && t.sourceName == "" {
+		t.sourceName = s
 	}
 	return t
 }
@@ -248,14 +248,14 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	}
 	a.wantCover(s.from)
 	a.wantCover(s.to)
-	if m != nil && s.to.sourceName == "" && m.preview.to.Source != nil {
-		s.to.sourceName = m.preview.to.Source.DisplayName // 从同名提示打开或恢复时目标可能缺少图源名，用预览结果补全
+	if m != nil && s.to.sourceName == "" && m.preview.to.SourceName != "" {
+		s.to.sourceName = m.preview.to.SourceName // 从同名提示打开或恢复时目标可能缺少图源名，用预览结果补全
 	}
 	toMeta := s.to.sourceName
 	if m != nil && m.phase == migrationLoading {
 		toMeta = joinNonEmpty(" · ", toMeta, locales.In(c.Locale()).MigrationUiLoadingChapters())
-	} else if m != nil && len(m.preview.to.chapters) > 0 {
-		toMeta = joinNonEmpty(" · ", toMeta, locales.In(c.Locale()).MigrationUiChapterCount(len(m.preview.to.chapters)))
+	} else if m != nil && len(m.preview.to.Chapters) > 0 {
+		toMeta = joinNonEmpty(" · ", toMeta, locales.In(c.Locale()).MigrationUiChapterCount(len(m.preview.to.Chapters)))
 	}
 	fromMeta := s.from.sourceName
 	if s.from.total > 0 {
@@ -288,10 +288,10 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 		return
 	}
 	p := m.preview
-	if p.to.Id != 0 {
+	if p.to.ID != 0 {
 		busy := m.phase == migrationRunning
 		text := locales.In(c.Locale()).MigrationUiMatched(p.chapters.Matched)
-		if p.chapters.Matched < len(p.from.chapters) {
+		if p.chapters.Matched < len(p.from.Chapters) {
 			text += locales.In(c.Locale()).MigrationUiUnmatchedHint()
 		}
 		ui.Text(c, text).FontSize(fontBody).LineHeight(1.5).Wrap().Margin(10, 8, 0, 8)

@@ -51,7 +51,7 @@ func finishMigration(t *testing.T, h *harness, m *migrationState, options migrat
 
 func migrationWrites(h *harness) []int {
 	var counts []int
-	for _, op := range []string{"AddLibraryManga", "SetLibraryCategories", "CopyMigrationMarks", "BindTrack", "MarkChapters", "SetBookmarks", "DeleteDownloads", "RemoveLibraryMangas", "RemoveMigrationMarks"} {
+	for _, op := range []string{"AddLibraryManga", "SetLibraryCategories", "SetGlobalMeta", "SetGlobalMetas", "BindTrack", "MarkChapters", "SetBookmarks", "DeleteDownloads", "RemoveLibraryMangas", "DeleteGlobalMetas"} {
 		counts = append(counts, h.fake.Requests(op))
 	}
 	return counts
@@ -241,7 +241,7 @@ func TestMigrationCleanupResponseLossRetriesWithoutReplay(t *testing.T) {
 		if op == "Downloads" {
 			return []byte(`{"data":{"downloadStatus":{"state":"STOPPED","queue":[]}}}`)
 		}
-		if op == "RemoveMigrationMarks" {
+		if op == "DeleteGlobalMetas" {
 			return []byte(`{"errors":[{"message":"清理回包丢失"}]}`)
 		}
 		return body
@@ -249,7 +249,7 @@ func TestMigrationCleanupResponseLossRetriesWithoutReplay(t *testing.T) {
 	m := readyMigration(t, h, 1, 4)
 	opts := migrationOptions{read: true, bookmarks: true, categories: true, tracks: true, later: true, deleteDownloads: true}
 	finishMigration(t, h, m, opts)
-	if m.phase != migrationFailed || h.a.mangaByID(1) != nil || h.fake.Requests("RemoveLibraryMangas") != 1 || h.fake.Requests("RemoveMigrationMarks") != 1 {
+	if m.phase != migrationFailed || h.a.mangaByID(1) != nil || h.fake.Requests("RemoveLibraryMangas") != 1 || h.fake.Requests("DeleteGlobalMetas") != 1 {
 		t.Fatal("清理回包丢失后没有保留可重试的失败状态：", m.message)
 	}
 	before := migrationWrites(h)
@@ -293,7 +293,7 @@ func TestMigrationRemovalFailureDoesNotEnableCleanupRetry(t *testing.T) {
 	}
 	m = h.a.prepareMigration(1, 4)
 	h.until("移出前失败后手动移出", func() bool { return m.phase != migrationLoading })
-	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationErrorOriginalMissing()) || h.fake.Requests("RemoveMigrationMarks") != 0 {
+	if m.phase != migrationFailed || !strings.Contains(m.message.String(), zh.MigrationErrorOriginalMissing()) || h.fake.Requests("DeleteGlobalMetas") != 0 {
 		t.Fatal("移出前失败后手动移出旧作不应进入清理重试：", m.message)
 	}
 }

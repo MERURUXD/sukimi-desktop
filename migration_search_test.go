@@ -184,7 +184,8 @@ func TestMigrationSearchFallsBackAndReportsCatalogError(t *testing.T) {
 	}
 }
 
-func TestMigrationSearchTreatsNullPayloadAsEmpty(t *testing.T) {
+// 空回包是服务端没给出结果，不是没搜到：和全局搜索一样报失败、可重试。
+func TestMigrationSearchTreatsNullPayloadAsFailure(t *testing.T) {
 	a, post := migrationSearchHarness(t, func(w http.ResponseWriter, r *http.Request, req migrationSearchRequest) bool {
 		switch req.OperationName {
 		case "Sources":
@@ -199,8 +200,8 @@ func TestMigrationSearchTreatsNullPayloadAsEmpty(t *testing.T) {
 	a.searchMigration(&manga{id: 1, source: "1"}, "作品", false)
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
-	if len(s.hits) != 1 || s.hits[0].state != searchNone || len(s.hits[0].items) != 0 {
-		t.Fatal("空搜索回包应显示该图源没有结果")
+	if len(s.hits) != 1 || s.hits[0].state != searchFail || len(s.hits[0].items) != 0 {
+		t.Fatal("空搜索回包应报失败而不是没有结果")
 	}
 }
 

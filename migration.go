@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"slices"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
@@ -32,21 +32,16 @@ func defaultMigrationOptions() migrationOptions {
 
 type migrationPair struct{ from, to int }
 
-type migrationBook struct {
-	api.MigrationMangaFields
-	chapters []api.MigrationChapterFields
-}
-
-func (b migrationBook) chapterPlan() []migration.Chapter {
-	out := make([]migration.Chapter, 0, len(b.chapters))
-	for _, ch := range b.chapters {
-		out = append(out, migration.Chapter{ID: ch.Id, Number: ch.ChapterNumber, Read: ch.User.IsRead, Bookmarked: ch.User.IsBookmarked})
+func chapterPlan(b backend.MigrationBook) []migration.Chapter {
+	out := make([]migration.Chapter, 0, len(b.Chapters))
+	for _, ch := range b.Chapters {
+		out = append(out, migration.Chapter{ID: ch.ID, Number: ch.Number, Read: ch.Read, Bookmarked: ch.Bookmarked})
 	}
 	return out
 }
 
 type migrationPreview struct {
-	from, to        migrationBook
+	from, to        backend.MigrationBook
 	chapters        migration.Plan
 	categories      []int
 	shelves         []int
@@ -79,81 +74,52 @@ type migrationState struct {
 	cancelPreview                 context.CancelFunc
 }
 
-func readMigrationBook(ctx context.Context, s *api.Session, id int, fetch bool) (migrationBook, error) {
-	if err := ctx.Err(); err != nil {
-		return migrationBook{}, err
+func readMigrationBook(ctx context.Context, s backend.Conn, id int, fetch bool) (backend.MigrationBook, error) {
+	b, err := s.MigrationBook(ctx, id, fetch)
+	if errors.Is(err, backend.ErrIncomplete) {
+		if fetch {
+			return b, catalogError(locales.Messages.MigrationErrorMissingTargetChapters)
+		}
+		return b, catalogError(locales.Messages.MigrationErrorMissingManga)
 	}
-	var out migrationBook
-	if fetch {
-		r, err := api.MigrationTarget(ctx, s, id)
-		if err != nil {
-			return out, err
-		}
-		if r.FetchMangaAndChapters == nil || r.FetchMangaAndChapters.Chapters == nil {
-			return out, catalogError(locales.Messages.MigrationErrorMissingTargetChapters)
-		}
-		out.MigrationMangaFields = r.FetchMangaAndChapters.Manga.MigrationMangaFields
-		for _, ch := range r.FetchMangaAndChapters.Chapters {
-			out.chapters = append(out.chapters, ch.MigrationChapterFields)
-		}
-	} else {
-		r, err := api.MigrationManga(ctx, s, id)
-		if err != nil {
-			return out, err
-		}
-		if r.Chapters.Nodes == nil {
-			return out, catalogError(locales.Messages.MigrationErrorMissingChapters)
-		}
-		out.MigrationMangaFields = r.Manga.MigrationMangaFields
-		for _, ch := range r.Chapters.Nodes {
-			out.chapters = append(out.chapters, ch.MigrationChapterFields)
-		}
-	}
-	if out.Id != id || out.SourceId == "" || out.Categories.Nodes == nil {
-		return migrationBook{}, catalogError(locales.Messages.MigrationErrorMissingManga)
-	}
-	return out, nil
+	return b, err
 }
 
-func validateMigrationPair(from, to migrationBook, sourceRemoved bool) error {
-	if !from.User.InLibrary && !sourceRemoved {
+func validateMigrationPair(from, to backend.MigrationBook, sourceRemoved bool) error {
+	if !from.InLibrary && !sourceRemoved {
 		return catalogError(locales.Messages.MigrationErrorOriginalRemoved)
 	}
-	if sourceRemoved && !to.User.InLibrary {
+	if sourceRemoved && !to.InLibrary {
 		return catalogError(locales.Messages.MigrationErrorTargetRemoved)
 	}
-	if from.SourceId == to.SourceId || to.SourceId == "0" {
+	if from.SourceID == to.SourceID || to.SourceID == "0" {
 		return catalogError(locales.Messages.MigrationErrorChooseOtherSource)
 	}
-	if to.Source == nil {
+	if !to.SourceInstalled {
 		return catalogError(locales.Messages.MigrationErrorTargetSourceUnavailable)
 	}
 	return nil
 }
 
-func makeMigrationPreview(from, to migrationBook) migrationPreview {
-	p := migrationPreview{from: from, to: to, chapters: migration.PlanChapters(from.chapterPlan(), to.chapterPlan())}
-	existing := make(map[int]bool, len(to.Categories.Nodes))
-	for _, c := range to.Categories.Nodes {
-		existing[c.Id] = true
+func makeMigrationPreview(from, to backend.MigrationBook) migrationPreview {
+	p := migrationPreview{from: from, to: to, chapters: migration.PlanChapters(chapterPlan(from), chapterPlan(to))}
+	existing := make(map[int]bool, len(to.Categories))
+	for _, c := range to.Categories {
+		existing[c.ID] = true
 	}
-	for _, c := range from.Categories.Nodes {
-		if c.Default || existing[c.Id] {
+	for _, c := range from.Categories {
+		if c.Default || existing[c.ID] {
 			continue
 		}
-		shelved := false
-		for _, meta := range c.Meta {
-			shelved = shelved || meta.Key == "sukimi.shelf"
-		}
-		if shelved {
-			p.shelves = append(p.shelves, c.Id)
+		if _, shelved := c.Meta[shelfMetaKey]; shelved {
+			p.shelves = append(p.shelves, c.ID)
 		} else {
-			p.categories = append(p.categories, c.Id)
+			p.categories = append(p.categories, c.ID)
 		}
 	}
-	for _, ch := range from.chapters {
-		if ch.User.IsDownloaded {
-			p.downloaded = append(p.downloaded, ch.Id)
+	for _, ch := range from.Chapters {
+		if ch.Downloaded {
+			p.downloaded = append(p.downloaded, ch.ID)
 		}
 	}
 	return p
@@ -166,7 +132,7 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 	pair := migrationPair{from, to}
 	previous := a.migration
 	retry := previous != nil && previous.pair == pair && previous.phase == migrationFailed &&
-		(previous.preview.to.Id == to || previous.sourceRemoved || previous.removeAttempted)
+		(previous.preview.to.ID == to || previous.sourceRemoved || previous.removeAttempted)
 	if retry && previous.removeAttempted {
 		return previous
 	}
@@ -182,12 +148,12 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 	a.migration = m
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	m.cancelPreview = cancel
-	s := a.gql()
+	s := a.conn
 	a.later(func() func() {
 		defer cancel()
 		old, err := readMigrationBook(ctx, s, from, false)
 		var p migrationPreview
-		if err == nil && !old.User.InLibrary && !m.sourceRemoved {
+		if err == nil && !old.InLibrary && !m.sourceRemoved {
 			err = catalogError(locales.Messages.MigrationErrorOriginalMissing)
 		}
 		if err == nil {
@@ -204,11 +170,11 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 			}
 			if err == nil {
 				p = makeMigrationPreview(old, target)
-				if _, marks, markErr := readMigrationMarks(ctx, s, pair); markErr == nil {
+				if marks, markErr := readMigrationMarks(ctx, s, pair); markErr == nil {
 					p.later, p.favorite = marks.later, marks.favorite
 				}
-				if tracks, trackErr := readMigrationTracks(ctx, s, pair); trackErr == nil {
-					p.tracks = len(tracks.copy)
+				if n, trackErr := countMigrationTracks(ctx, s, pair); trackErr == nil {
+					p.tracks = n
 				}
 			}
 		}
@@ -262,7 +228,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 	}
 	m.options, m.phase, m.message = options, migrationRunning, nil
 	m.step = locales.Messages.MigrationValidatePair
-	s, ctx, gen := a.gql(), a.sessionCtx, a.gen
+	s, ctx, gen := a.conn, a.sessionCtx, a.gen
 	pair := m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
@@ -345,7 +311,7 @@ func (a *app) refreshMigration(m *migrationState) {
 	}
 	phase := m.phase
 	m.phase, m.step = migrationRunning, locales.Messages.MigrationReloadResult
-	s, ctx, pair := a.gql(), a.sessionCtx, m.pair
+	s, ctx, pair := a.conn, a.sessionCtx, m.pair
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	result := migrationResult{plannedRead: m.pendingRead, plannedBookmarks: m.pendingBookmarks, removeAttempted: m.removeAttempted}
 	a.later(func() func() {
@@ -379,7 +345,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		target := a.mangaRef(r.added.id, r.added.title, r.added.path)
 		a.acceptLibraryManga(r.added, target, dl)
 	}
-	if r.removed || r.from != nil && !r.from.User.InLibrary {
+	if r.removed || r.from != nil && !r.from.InLibrary {
 		if a.removedLibrary == nil {
 			a.removedLibrary = map[int]bool{}
 		}
@@ -399,17 +365,17 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		a.startCoverWorkers()
 	}
 	a.savedDownloads(r.deleted)
-	for _, book := range []*migrationBook{r.from, r.to} {
+	for _, book := range []*backend.MigrationBook{r.from, r.to} {
 		if book == nil {
 			continue
 		}
-		refs := a.libraryMangaRefs(book.Id)
+		refs := a.libraryMangaRefs(book.ID)
 		for _, ref := range refs {
-			ref.unread, ref.downloaded = book.User.UnreadCount, book.User.DownloadCount
+			ref.unread, ref.downloaded = book.Unread, book.Downloaded
 			ref.categories = nil
-			for _, c := range book.Categories.Nodes {
+			for _, c := range book.Categories {
 				if !c.Default {
-					ref.categories = append(ref.categories, c.Id)
+					ref.categories = append(ref.categories, c.ID)
 				}
 			}
 		}
@@ -438,7 +404,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 	if len(read) > 0 {
 		count := r.unread
 		if r.to != nil {
-			count = r.to.User.UnreadCount
+			count = r.to.Unread
 		}
 		a.saved(backend.Unread{Manga: pair.to, Count: count}, read, func(c *chapter) { c.read = true })
 	}
@@ -472,19 +438,19 @@ func unconfirmedMigrationChapters(planned, confirmed []int) []int {
 	return pending
 }
 
-func (a *app) applyMigrationChapters(book *migrationBook) {
-	states := make(map[int]api.MigrationChapterFields, len(book.chapters))
-	for _, ch := range book.chapters {
-		states[ch.Id] = ch
+func (a *app) applyMigrationChapters(book *backend.MigrationBook) {
+	states := make(map[int]backend.MigrationChapter, len(book.Chapters))
+	for _, ch := range book.Chapters {
+		states[ch.ID] = ch
 	}
 	for _, d := range []*detail{a.detail, a.readerDetail()} {
-		if d == nil || d.m.id != book.Id {
+		if d == nil || d.m.id != book.ID {
 			continue
 		}
 		for i := range d.chapters {
 			ch := &d.chapters[i]
 			if n, ok := states[ch.id]; ok {
-				ch.read, ch.bookmarked, ch.downloaded = n.User.IsRead, n.User.IsBookmarked, n.User.IsDownloaded
+				ch.read, ch.bookmarked, ch.downloaded = n.Read, n.Bookmarked, n.Downloaded
 			}
 		}
 	}

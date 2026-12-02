@@ -12,7 +12,7 @@ func TestMetadataKeys(t *testing.T) {
 		"sukimi.later.11", "sukimi.favorite.11", "sukimi.tags.11", "sukimi.nsfw.m.11",
 		"sukimi.later.22", "sukimi.favorite.22", "sukimi.tags.22", "sukimi.nsfw.m.22",
 	}
-	got := MetadataKeys(0, 11, 22)
+	got := MetadataKeys(11, 22)
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
@@ -23,13 +23,12 @@ func TestMetadataKeys(t *testing.T) {
 func TestPlanMetadata(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
-		user  int
 		metas map[string]string
 		opts  MetadataOptions
 		want  MetadataPlan
 	}{
 		{
-			name: "匿名账号保留目标标记，入库前复制手动放行，迁移后清理旧清单",
+			name: "保留目标标记，入库前复制手动放行，迁移后清理旧清单",
 			metas: map[string]string{
 				"sukimi.nsfw.m.11": "0", "sukimi.nsfw.m.22": "1", "sukimi.nsfw.c.11": "1",
 				"sukimi.later.11": "00123", "sukimi.favorite.11": "111", "sukimi.favorite.22": "222",
@@ -43,7 +42,6 @@ func TestPlanMetadata(t *testing.T) {
 		},
 		{
 			name: "保留旧漫画时不清理旧键，标签与手动标记不受清单开关影响",
-			user: 7,
 			metas: map[string]string{
 				"sukimi.nsfw.m.11": "1", "sukimi.favorite.11": "123", "sukimi.later.11": "456",
 				"sukimi.tags.11": `{"hide":["旧隐藏"]}`,
@@ -58,7 +56,6 @@ func TestPlanMetadata(t *testing.T) {
 		},
 		{
 			name: "关闭的清单不清理，忽略无效 NSFW 和相似的分类及漫画键",
-			user: 7,
 			metas: map[string]string{
 				"sukimi.nsfw.m.11": "true", "sukimi.nsfw.c.11": "1", "sukimi.nsfw.m.111": "1",
 				"sukimi.favorite.11": "123",
@@ -69,7 +66,7 @@ func TestPlanMetadata(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			original := maps.Clone(tt.metas)
-			got := PlanMetadata(tt.user, 11, 22, tt.metas, tt.opts)
+			got := PlanMetadata(11, 22, tt.metas, tt.opts)
 			assertMetadataPlan(t, got, tt.want)
 			if !maps.Equal(tt.metas, original) {
 				t.Fatal("规划改动了输入元数据")
@@ -83,7 +80,7 @@ func TestPlanMetadataMergesTags(t *testing.T) {
 		"sukimi.tags.11": `{"add":["  romance  ","旧\t\n 标签","",42," AbCdEfGhIjKlMnOpQrStUvWxYz123456789 ","😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"],"hide":["spoiler","旧隐藏"]}`,
 		"sukimi.tags.22": `{"add":[" Romance ","ROMANCE","目标\u00a0标签","Spoiler"],"hide":[" Spoiler ","目标隐藏"]}`,
 	}
-	got := PlanMetadata(7, 11, 22, metas, MetadataOptions{})
+	got := PlanMetadata(11, 22, metas, MetadataOptions{})
 	var edit struct{ Add, Hide []string }
 	if err := json.Unmarshal([]byte(got.Set["sukimi.tags.22"]), &edit); err != nil {
 		t.Fatalf("目标标签 JSON 无效：%v", err)
@@ -114,7 +111,7 @@ func TestPlanMetadataPreservesDamagedTags(t *testing.T) {
 				"sukimi.tags.11": tt.old, "sukimi.tags.22": tt.target,
 				"sukimi.later.11": "123", "sukimi.nsfw.m.11": "1",
 			}
-			got := PlanMetadata(7, 11, 22, metas, MetadataOptions{Later: true})
+			got := PlanMetadata(11, 22, metas, MetadataOptions{Later: true})
 			if len(got.Warnings) != tt.warnings {
 				t.Fatalf("警告 = %v，预期 %d 条", got.Warnings, tt.warnings)
 			}
@@ -129,12 +126,12 @@ func TestPlanMetadataPreservesDamagedTags(t *testing.T) {
 }
 
 func TestMetadataInvalidScope(t *testing.T) {
-	for _, ids := range [][3]int{{-1, 11, 22}, {7, 0, 22}, {7, 11, -1}, {7, 11, 11}} {
-		user, from, to := ids[0], ids[1], ids[2]
-		if keys := MetadataKeys(user, from, to); len(keys) != 0 {
+	for _, ids := range [][2]int{{0, 22}, {11, -1}, {11, 11}} {
+		from, to := ids[0], ids[1]
+		if keys := MetadataKeys(from, to); len(keys) != 0 {
 			t.Errorf("无效迁移 %v 返回了元数据键：%v", ids, keys)
 		}
-		assertMetadataPlan(t, PlanMetadata(user, from, to, map[string]string{
+		assertMetadataPlan(t, PlanMetadata(from, to, map[string]string{
 			"sukimi.later.11": "123", "sukimi.nsfw.m.11": "1", "sukimi.tags.11": `{"add":["标签"]}`,
 		}, MetadataOptions{Later: true}), MetadataPlan{})
 	}
