@@ -1,0 +1,150 @@
+package shiki
+
+import (
+	"context"
+	"slices"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+// Shiki 的元数据本来就按用户分：键原样用领域里的键，不拼账号号。
+const (
+	scopeGlobal   = "global"
+	scopeManga    = "manga"
+	scopeChapter  = "chapter"
+	scopeCategory = "category"
+)
+
+var _ backend.Meta = (*Session)(nil)
+
+func (s *Session) GlobalMeta(ctx context.Context, prefix string) (map[string]string, error) {
+	return s.metaMap(ctx, client.MetaQuery{Prefix: prefix})
+}
+
+func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string]string, error) {
+	if len(keys) == 0 {
+		return map[string]string{}, nil
+	}
+	out := map[string]string{}
+	// 键放在查询串里，分批免得网址太长
+	for chunk := range slices.Chunk(keys, 500) {
+		m, err := s.metaMap(ctx, client.MetaQuery{Keys: chunk})
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	return out, nil
+}
+
+func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry) error {
+	out := make([]api.MetaEntry, len(entries))
+	for i, e := range entries {
+		out[i] = api.MetaEntry{MetaKey: api.MetaKey{Scope: scopeGlobal, Key: e.Key}, Value: e.Value}
+	}
+	return s.setMeta(ctx, out)
+}
+
+func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
+	out := make([]api.MetaKey, len(keys))
+	for i, k := range keys {
+		out[i] = api.MetaKey{Scope: scopeGlobal, Key: k}
+	}
+	return s.deleteMeta(ctx, out)
+}
+
+func (s *Session) MangaMeta(ctx context.Context, manga int) (map[string]string, error) {
+	target := int64(manga)
+	return s.metaMap(ctx, client.MetaQuery{Scope: scopeManga, Target: &target})
+}
+
+func (s *Session) SetMangaMeta(ctx context.Context, manga int, entries []backend.MetaEntry) error {
+	out := make([]api.MetaEntry, len(entries))
+	for i, e := range entries {
+		out[i] = api.MetaEntry{MetaKey: api.MetaKey{Scope: scopeManga, Target: int64(manga), Key: e.Key}, Value: e.Value}
+	}
+	return s.setMeta(ctx, out)
+}
+
+func (s *Session) MangasWithMeta(ctx context.Context, prefix string) ([]int, error) {
+	entries, err := s.meta(ctx, client.MetaQuery{Scope: scopeManga, Prefix: prefix})
+	if err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, e := range entries {
+		if !slices.Contains(out, int(e.Target)) {
+			out = append(out, int(e.Target))
+		}
+	}
+	return out, nil
+}
+
+func (s *Session) DeleteMangaMeta(ctx context.Context, manga []int, prefix string) error {
+	if len(manga) == 0 {
+		return nil
+	}
+	entries, err := s.meta(ctx, client.MetaQuery{Scope: scopeManga, Prefix: prefix})
+	if err != nil {
+		return err
+	}
+	var keys []api.MetaKey
+	for _, e := range entries {
+		if slices.Contains(manga, int(e.Target)) {
+			keys = append(keys, e.MetaKey)
+		}
+	}
+	return s.deleteMeta(ctx, keys)
+}
+
+func (s *Session) meta(ctx context.Context, q client.MetaQuery) ([]api.MetaEntry, error) {
+	return call(ctx, s, func(c *client.Client) ([]api.MetaEntry, error) { return c.Meta(ctx, q) })
+}
+
+func (s *Session) metaMap(ctx context.Context, q client.MetaQuery) (map[string]string, error) {
+	entries, err := s.meta(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(entries))
+	for _, e := range entries {
+		out[e.Key] = e.Value
+	}
+	return out, nil
+}
+
+// setMeta 与 deleteMeta 空着不发：服务端照样会回成功，省一次请求。服务端回了成功就是写进去了。
+func (s *Session) setMeta(ctx context.Context, entries []api.MetaEntry) error {
+	for chunk := range slices.Chunk(entries, api.MaxBatch) {
+		if err := do(ctx, s, func(c *client.Client) error { return c.SetMeta(ctx, chunk...) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Session) deleteMeta(ctx context.Context, keys []api.MetaKey) error {
+	for chunk := range slices.Chunk(keys, api.MaxBatch) {
+		if err := do(ctx, s, func(c *client.Client) error { return c.DeleteMeta(ctx, chunk...) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// byTarget 按对象分开一种范围里的元数据。
+func byTarget(entries []api.MetaEntry) map[int64]map[string]string {
+	out := map[int64]map[string]string{}
+	for _, e := range entries {
+		if out[e.Target] == nil {
+			out[e.Target] = map[string]string{}
+		}
+		out[e.Target][e.Key] = e.Value
+	}
+	return out
+}

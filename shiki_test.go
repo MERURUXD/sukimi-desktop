@@ -1,28 +1,167 @@
 package main
 
 import (
+	"context"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 连上真的 Shiki、登录：会话按 Shiki 开，账号按 Shiki 实例与用户认，令牌存下。
-func TestConnectsToShikiAndSignsIn(t *testing.T) {
-	s := shikitest.Start(t)
-	h := newHarness(t, "NONE", nil, "")
-	h.a.server = s.URL
-	h.a.connect()
+// shikiBook 是导进真 Shiki 的虚构作品：三话，从新到旧排，都没读。
+func shikiBook() shikitest.Backup {
+	var chapters []shikitest.Chapter
+	for k := 3; k >= 1; k-- {
+		chapters = append(chapters, shikitest.Chapter{
+			URL: "/m/star/" + string(rune('0'+k)), Name: "第 " + string(rune('0'+k)) + " 话",
+			ChapterNumber: float32(k), SourceOrder: int64(3 - k),
+		})
+	}
+	return shikitest.Backup{
+		Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}},
+		Manga:   []shikitest.Manga{{Source: 4242, URL: "/m/star", Title: "星海", Favorite: true, Chapters: chapters}},
+	}
+}
+
+// shikiChapters 是 c 这个账号书库里「星海」的作品号与各话（从旧到新）。
+func shikiChapters(t *testing.T, c *client.Client) (manga int, chapters []int) {
+	t.Helper()
+	lib, err := c.Library(context.Background())
+	if err != nil || len(lib.Entries) != 1 {
+		t.Fatalf("书库 %+v, %v", lib, err)
+	}
+	d, err := c.Manga(context.Background(), lib.Entries[0].Manga.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := len(d.Chapters) - 1; i >= 0; i-- {
+		chapters = append(chapters, int(d.Chapters[i].ID))
+	}
+	return int(d.Manga.ID), chapters
+}
+
+// shikiRead 是 c 这个账号在服务端上把第 chapter 话标成已读没有。
+func shikiRead(t *testing.T, c *client.Client, manga, chapter int) bool {
+	t.Helper()
+	d, err := c.Manga(context.Background(), int64(manga))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ch := range d.Chapters {
+		if ch.ID == int64(chapter) {
+			return ch.State.Read
+		}
+	}
+	t.Fatalf("没有第 %d 话", chapter)
+	return false
+}
+
+// onShiki 把 harness 连的地址换成真 Shiki 前面的一层，h.down 照样能断网。
+func (h *harness) onShiki(s *shikitest.Server) {
+	h.t.Helper()
+	front := httptest.NewServer(h.downable(s.Shiki.Handler()))
+	h.t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+}
+
+func (h *harness) shikiLogin(name, password string) {
+	h.t.Helper()
 	h.until("登录页", func() bool { return h.a.screen == screenLogin && !h.a.busy })
-	h.typeInto(zh.AuthUsername(), shikitest.AdminName)
-	h.typeInto(zh.AuthPassword(), shikitest.AdminPassword)
+	h.typeInto(zh.AuthUsername(), name)
+	h.typeInto(zh.AuthPassword(), password)
 	h.clickLoginButton()
 	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
+}
+
+func (h *harness) shikiAccount(s *shikitest.Server, user int64) backend.Account {
+	return backend.Account{Instance: backend.Instance{Kind: backend.Shiki, ID: s.InstanceID}, User: int(user)}
+}
+
+// 连上真的 Shiki、登录：会话按 Shiki 开，账号按 Shiki 实例与用户认，令牌存下，书库照常显示。
+func TestConnectsToShikiAndSignsIn(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikiBook())
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	if h.a.conn.Kind() != backend.Shiki || h.a.account.Kind != backend.Shiki || h.a.account.ID != s.InstanceID || h.a.account.User <= 0 {
 		t.Fatalf("会话 %s，账号 %+v", h.a.conn.Kind(), h.a.account)
 	}
 	if _, err := h.store.Load(); err != nil {
 		t.Fatal("登录后没存令牌")
+	}
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+}
+
+// 连着 Shiki 打开详情、标已读、标到这一话为止：章节从旧到新排，写到服务端，未读数跟着变。
+func TestShikiDetailMarksChapters(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	manga, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.tt.SetLocale("zh-Hans")
+	h.click("星海")
+	h.until("详情", func() bool {
+		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowUnread("第 3 话"))
+	})
+	if got := h.a.detail.chapters; len(got) != 3 || got[0].name != "第 1 话" || got[2].name != "第 3 话" {
+		t.Fatalf("章节顺序 %+v", got)
+	}
+
+	if err := h.tt.RightClick(zh.DetailChapterRowUnread("第 2 话")); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	h.click(zh.DetailMarkThroughRead())
+	h.until("前两话已读", func() bool {
+		return h.tt.HasText(zh.DetailChapterRowProgress("第 1 话", zh.DetailRead())) &&
+			h.tt.HasText(zh.DetailChapterRowProgress("第 2 话", zh.DetailRead()))
+	})
+	if !shikiRead(t, admin, manga, chapters[0]) || !shikiRead(t, admin, manga, chapters[1]) || shikiRead(t, admin, manga, chapters[2]) {
+		t.Fatal("服务端上的已读不对")
+	}
+	if h.a.detail.m.unread != 1 {
+		t.Fatalf("书库里的未读数是 %d", h.a.detail.m.unread)
+	}
+}
+
+// 连着 Shiki 管分类：默认分类在、可见分类不含它；新建写到服务端。
+func TestShikiCategoryManager(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	if _, err := admin.CreateCategory(context.Background(), "追更"); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.a.openCategoryManager()
+	h.until("分类与书库", func() bool { return h.a.categoryManager.state.loaded })
+	m := h.a.categoryManager
+	if len(m.items) != 2 || !m.items[0].isDefault || m.items[0].count != 1 || len(m.visibleItems()) != 1 || m.visibleItems()[0].name != "追更" {
+		t.Fatalf("分类 %+v", m.items)
+	}
+	h.a.writeCategory(categoryChange{action: categoryCreate, name: "新番"})
+	categoryManagerDone(h)
+	cats, err := admin.Categories(context.Background())
+	if err != nil || len(cats) != 2 || cats[1].Name != "新番" {
+		t.Fatalf("服务端上的分类 %+v, %v", cats, err)
+	}
+	if got := m.visibleItems(); len(got) != 2 || got[1].name != "新番" {
+		t.Fatalf("界面上的分类 %+v", got)
 	}
 }

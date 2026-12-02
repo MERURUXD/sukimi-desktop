@@ -42,7 +42,7 @@ func (a *app) connect() {
 	root, away, last := a.offlineRoot, !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
 	cur := a.offStore()
 	a.later(func() func() {
-		info, err := a.probe(ctx, addr)
+		info, err := connect.Probe(ctx, addr)
 		if info.TooOld {
 			return func() {
 				a.busy = false
@@ -73,7 +73,7 @@ func (a *app) connect() {
 			a.dropSnaps()
 		}
 		var s backend.Conn
-		s = a.open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
+		s = connect.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
 		var acct backend.Account
 		var local *offline.Store

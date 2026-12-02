@@ -7,7 +7,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
-	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
@@ -183,9 +182,6 @@ type app struct {
 	// offlineRoot 为空时禁用离线功能；off 为当前账号的本机副本状态（离线书架上是书架所属账号的）
 	offlineRoot string
 	off         *offlineState
-	// probe、open 在测试里可换掉，让假服务端报成别的后端、别的实例
-	probe func(ctx context.Context, addr string) (backend.ServerInfo, error)
-	open  func(addr string, info backend.ServerInfo, store backend.TokenStore, onSignedOut func()) backend.Conn
 	// account 是按账号存的本机数据（off、快照）现在属于谁：会话恢复或登录后查出并换上（useAccount），
 	// 没查到时为零值、这些都不开
 	account       backend.Account
@@ -201,7 +197,7 @@ type app struct {
 
 func newApp(cfg *config, store backend.TokenStore, post func(func())) *app {
 	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
-		setAppearance: func(mygo.ThemeSource) {}, probe: connect.Probe, open: connect.Open}
+		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)
 	applyGlassConfig(cfg)

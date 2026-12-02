@@ -44,15 +44,7 @@ type harness struct {
 func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server string) *harness {
 	t.Helper()
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if h.down.Load() {
-			if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
-				conn.Close()
-			}
-			return
-		}
-		h.fake.ServeHTTP(w, r)
-	}))
+	srv := httptest.NewServer(h.downable(h.fake))
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
 	if h.store == nil {
@@ -70,6 +62,19 @@ func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server s
 	h.a.bangumiClient = offlineBangumi(t)
 	h.tt = newTester(h.a.view)
 	return h
+}
+
+// downable 在 h.down 为真时直接断开连接，模拟断网。
+func (h *harness) downable(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.down.Load() {
+			if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+				conn.Close()
+			}
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // offlineBangumi 的替身无状态，整个测试进程共用一个服务端与客户端，免得每个 harness 各开一个监听器。
