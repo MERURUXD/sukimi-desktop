@@ -124,9 +124,10 @@ type ChapterState struct {
 	LastReadAt int64 `json:"lastReadAt,omitempty"`
 }
 
-// ChapterOf 是批量读状态时的一话，状态只保证 Read 与 LastPage。
+// ChapterOf 是批量读状态时的一话，状态只保证 Read 与 LastPage。Number 是话号，-1 为不知道。
 type ChapterOf struct {
 	ID, Manga int
+	Number    float64
 	ChapterState
 }
 

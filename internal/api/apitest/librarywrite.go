@@ -15,7 +15,7 @@ func (f *Server) serveLibraryWrite(op string, vars map[string]any) (string, bool
 		for _, id := range vars["ids"].([]any) {
 			manga := int(id.(float64))
 			for _, c := range f.chapters(manga) {
-				nodes = append(nodes, fmt.Sprintf(`{"id":%d,"mangaId":%d,"user":{"isRead":%t,"lastPageRead":%d}}`, c.ID, manga, c.Read, c.LastPage))
+				nodes = append(nodes, fmt.Sprintf(`{"id":%d,"mangaId":%d,"chapterNumber":%v,"user":{"isRead":%t,"lastPageRead":%d}}`, c.ID, manga, f.chapterNumber(c), c.Read, c.LastPage))
 			}
 		}
 		return `{"chapters":{"nodes":[` + strings.Join(nodes, ",") + `]}}`, true

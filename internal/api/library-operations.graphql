@@ -3,6 +3,7 @@ query LibraryChapterStates($ids: [Int!]!) {
     nodes {
       id
       mangaId
+      chapterNumber
       user {
         isRead
         lastPageRead

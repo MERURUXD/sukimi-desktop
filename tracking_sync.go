@@ -6,7 +6,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -62,10 +62,10 @@ func readTrackProgress(chapters []trackingChapter) float64 {
 	return progress
 }
 
-func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind trackCommandKind, trackers []api.TrackerFields, out trackCommandResult) trackCommandResult {
-	var usable []api.TrackRecordFields
+func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, kind trackCommandKind, trackers []backend.Tracker, out trackCommandResult) trackCommandResult {
+	var usable []backend.Track
 	for _, r := range out.records {
-		if _, err := usableTracker(trackers, r.TrackerId); err == nil {
+		if _, err := usableTracker(trackers, r.TrackerID); err == nil {
 			usable = append(usable, r)
 		}
 	}
@@ -74,17 +74,16 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 	}
 	var failures []error
 	if kind == trackPush {
-		chapters, err := api.TrackingChapters(ctx, trackingClient{s}, mangaID)
-		if err == nil && chapters.Chapters.Nodes == nil {
-			err = catalogError(locales.Messages.TrackingErrorMissingChapters)
-		}
+		chapters, err := s.ChaptersOf(ctx, []int{mangaID})
 		if err != nil {
-			out.err = err
+			out.err = incomplete(err, locales.Messages.TrackingErrorMissingChapters)
 			return out
 		}
 		var local []trackingChapter
-		for _, ch := range chapters.Chapters.Nodes {
-			local = append(local, trackingChapter{ch.ChapterNumber, ch.User.IsRead})
+		for _, ch := range chapters {
+			if ch.Manga == mangaID {
+				local = append(local, trackingChapter{ch.Number, ch.Read})
+			}
 		}
 		read := readTrackProgress(local)
 		for _, record := range usable {
@@ -95,13 +94,10 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 				failures = append(failures, err)
 				break
 			}
-			r, err := api.UpdateTrack(ctx, trackingClient{s}, api.UpdateTrackInput{RecordId: record.Id, LastChapterRead: &read})
+			r, err := s.UpdateTrack(ctx, record.ID, backend.TrackPatch{LastChapterRead: &read})
+			err = incomplete(err, locales.Messages.TrackingErrorPushUnconfirmed)
 			if err == nil {
-				if r.UpdateTrack.TrackRecord == nil {
-					err = catalogError(locales.Messages.TrackingErrorPushUnconfirmed)
-				} else {
-					err = out.accept(r.UpdateTrack.TrackRecord.TrackRecordFields, mangaID, record.TrackerId, record.Id, "")
-				}
+				err = out.accept(r, mangaID, record.TrackerID, record.ID, "")
 			}
 			if err != nil {
 				failures = append(failures, err)
@@ -114,10 +110,10 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 				failures = append(failures, err)
 				break
 			}
-			r, err := api.FetchTrack(ctx, trackingClient{s}, record.Id)
+			rec, err := s.RefreshTrack(ctx, record.ID)
+			err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 			if err == nil {
-				rec := r.FetchTrack.TrackRecord.TrackRecordFields
-				err = out.accept(rec, mangaID, record.TrackerId, record.Id, "")
+				err = out.accept(rec, mangaID, record.TrackerID, record.ID, "")
 				if err == nil && rec.LastChapterRead >= 0 && !math.IsNaN(rec.LastChapterRead) && !math.IsInf(rec.LastChapterRead, 0) {
 					remote, fresh = math.Max(remote, rec.LastChapterRead), true
 				}
@@ -128,33 +124,7 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 		}
 		out.changed = 0
 		if fresh && remote > 0 && ctx.Err() == nil {
-			r, err := api.TrackingChapters(ctx, trackingClient{s}, mangaID)
-			if err == nil && r.Chapters.Nodes == nil {
-				err = catalogError(locales.Messages.TrackingErrorMissingChapters)
-			}
-			if err == nil {
-				var ids []int
-				for _, ch := range r.Chapters.Nodes {
-					if !ch.User.IsRead && ch.ChapterNumber > 0 && ch.ChapterNumber <= remote {
-						ids = append(ids, ch.Id)
-					}
-				}
-				if len(ids) > 0 {
-					if err = ctx.Err(); err == nil {
-						out.saved, err = api.MarkChapters(ctx, trackingClient{s}, ids, true, nil)
-						if err == nil {
-							err = confirmedTrackChapters(out.saved, mangaID, ids)
-							if err == nil {
-								out.changed = len(ids)
-							}
-						}
-						if err != nil {
-							out.saved = nil
-						}
-					}
-				}
-			}
-			if err != nil {
+			if err := out.markPulled(ctx, s, mangaID, remote); err != nil {
 				failures = append(failures, err)
 			}
 		}
@@ -166,16 +136,33 @@ func syncTrackCommand(ctx context.Context, s *api.Session, mangaID int, kind tra
 	return out
 }
 
-func confirmedTrackChapters(r *api.MarkChaptersResponse, mangaID int, ids []int) error {
-	if r == nil || r.UpdateChapters == nil || len(r.UpdateChapters.Chapters) != len(ids) {
-		return catalogError(locales.Messages.TrackingErrorPullUnconfirmed)
+// markPulled 把话号不超过网站进度的未读章节标成已读。
+func (out *trackCommandResult) markPulled(ctx context.Context, s backend.Conn, mangaID int, remote float64) error {
+	chapters, err := s.ChaptersOf(ctx, []int{mangaID})
+	if err != nil {
+		return incomplete(err, locales.Messages.TrackingErrorMissingChapters)
 	}
-	seen := map[int]bool{}
-	for _, ch := range r.UpdateChapters.Chapters {
-		if !slices.Contains(ids, ch.Id) || seen[ch.Id] || ch.Manga.Id != mangaID || !ch.User.IsRead {
-			return catalogError(locales.Messages.TrackingErrorPullMismatch)
+	var ids []int
+	for _, ch := range chapters {
+		if ch.Manga == mangaID && !ch.Read && ch.Number > 0 && ch.Number <= remote {
+			ids = append(ids, ch.ID)
 		}
-		seen[ch.Id] = true
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	unread, err := s.MarkChapters(ctx, ids, true)
+	if err != nil {
+		return incomplete(err, locales.Messages.TrackingErrorPullUnconfirmed)
+	}
+	out.saved, out.changed = ids, len(ids)
+	for _, u := range unread {
+		if u.Manga == mangaID {
+			out.unread = append(out.unread, u)
+		}
 	}
 	return nil
 }
@@ -189,12 +176,10 @@ func (a *app) syncTrackProgressMany(ids []int) {
 	}
 	t := a.trackingData()
 	t.discovering++
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.TrackedMangaIds(ctx, trackingClient{s}, ids)
-		if err == nil && r.TrackRecords.Nodes == nil {
-			err = catalogError(locales.Messages.TrackingErrorMissingBindings)
-		}
+		tracked, err := s.TrackedMangas(ctx, ids)
+		err = incomplete(err, locales.Messages.TrackingErrorMissingBindings)
 		return func() {
 			t.discovering--
 			if err != nil {
@@ -202,12 +187,8 @@ func (a *app) syncTrackProgressMany(ids []int) {
 					return m.TrackingAutoSyncError(errorDetail(m, err))
 				}, err}
 			} else {
-				seen := map[int]bool{}
-				for _, record := range r.TrackRecords.Nodes {
-					if !seen[record.MangaId] && slices.Contains(ids, record.MangaId) {
-						seen[record.MangaId] = true
-						a.pushTrackProgress(record.MangaId)
-					}
+				for _, id := range tracked {
+					a.pushTrackProgress(id)
 				}
 			}
 			a.finishTrackingQuit()

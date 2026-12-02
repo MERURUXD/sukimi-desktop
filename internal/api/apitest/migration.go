@@ -49,12 +49,7 @@ func (f *Server) migrationManga(id int) (map[string]any, []map[string]any) {
 	chapters := make([]map[string]any, 0, f.count(id))
 	unreadCount, downloadCount := 0, 0
 	for _, chapter := range f.chapters(id) {
-		number := float64(chapter.Order)
-		if f.tracking != nil {
-			if n, ok := f.tracking.chapterNumbers[chapter.ID]; ok {
-				number = n
-			}
-		}
+		number := f.chapterNumber(chapter)
 		downloaded := f.isDownloaded(chapter.ID)
 		if !chapter.Read {
 			unreadCount++

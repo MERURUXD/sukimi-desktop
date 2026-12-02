@@ -1927,9 +1927,10 @@ func (v *LibraryChapterStatesChaptersChapterNodeList) GetNodes() []LibraryChapte
 
 // LibraryChapterStatesChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
 type LibraryChapterStatesChaptersChapterNodeListNodesChapterType struct {
-	Id      int                                                                            `json:"id"`
-	MangaId int                                                                            `json:"mangaId"`
-	User    LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
+	Id            int                                                                            `json:"id"`
+	MangaId       int                                                                            `json:"mangaId"`
+	ChapterNumber float64                                                                        `json:"chapterNumber"`
+	User          LibraryChapterStatesChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
 }
 
 // GetId returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
@@ -1938,6 +1939,11 @@ func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetId() in
 // GetMangaId returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.MangaId, and is useful for accessing the field via an interface.
 func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetMangaId() int {
 	return v.MangaId
+}
+
+// GetChapterNumber returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
+func (v *LibraryChapterStatesChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
+	return v.ChapterNumber
 }
 
 // GetUser returns LibraryChapterStatesChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
@@ -13086,56 +13092,6 @@ func (v *TrackersTrackersTrackerNodeListNodesTrackerType) __premarshalJSON() (*_
 	return &retval, nil
 }
 
-// TrackingChaptersChaptersChapterNodeList includes the requested fields of the GraphQL type ChapterNodeList.
-type TrackingChaptersChaptersChapterNodeList struct {
-	Nodes []TrackingChaptersChaptersChapterNodeListNodesChapterType `json:"nodes"`
-}
-
-// GetNodes returns TrackingChaptersChaptersChapterNodeList.Nodes, and is useful for accessing the field via an interface.
-func (v *TrackingChaptersChaptersChapterNodeList) GetNodes() []TrackingChaptersChaptersChapterNodeListNodesChapterType {
-	return v.Nodes
-}
-
-// TrackingChaptersChaptersChapterNodeListNodesChapterType includes the requested fields of the GraphQL type ChapterType.
-type TrackingChaptersChaptersChapterNodeListNodesChapterType struct {
-	Id            int                                                                        `json:"id"`
-	ChapterNumber float64                                                                    `json:"chapterNumber"`
-	User          TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType `json:"user"`
-}
-
-// GetId returns TrackingChaptersChaptersChapterNodeListNodesChapterType.Id, and is useful for accessing the field via an interface.
-func (v *TrackingChaptersChaptersChapterNodeListNodesChapterType) GetId() int { return v.Id }
-
-// GetChapterNumber returns TrackingChaptersChaptersChapterNodeListNodesChapterType.ChapterNumber, and is useful for accessing the field via an interface.
-func (v *TrackingChaptersChaptersChapterNodeListNodesChapterType) GetChapterNumber() float64 {
-	return v.ChapterNumber
-}
-
-// GetUser returns TrackingChaptersChaptersChapterNodeListNodesChapterType.User, and is useful for accessing the field via an interface.
-func (v *TrackingChaptersChaptersChapterNodeListNodesChapterType) GetUser() TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType {
-	return v.User
-}
-
-// TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType includes the requested fields of the GraphQL type ChapterUserType.
-type TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType struct {
-	IsRead bool `json:"isRead"`
-}
-
-// GetIsRead returns TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType.IsRead, and is useful for accessing the field via an interface.
-func (v *TrackingChaptersChaptersChapterNodeListNodesChapterTypeUserChapterUserType) GetIsRead() bool {
-	return v.IsRead
-}
-
-// TrackingChaptersResponse is returned by TrackingChapters on success.
-type TrackingChaptersResponse struct {
-	Chapters TrackingChaptersChaptersChapterNodeList `json:"chapters"`
-}
-
-// GetChapters returns TrackingChaptersResponse.Chapters, and is useful for accessing the field via an interface.
-func (v *TrackingChaptersResponse) GetChapters() TrackingChaptersChaptersChapterNodeList {
-	return v.Chapters
-}
-
 type TriState string
 
 const (
@@ -15289,14 +15245,6 @@ type __TrackedMangaIdsInput struct {
 // GetIds returns __TrackedMangaIdsInput.Ids, and is useful for accessing the field via an interface.
 func (v *__TrackedMangaIdsInput) GetIds() []int { return v.Ids }
 
-// __TrackingChaptersInput is used internally by genqlient
-type __TrackingChaptersInput struct {
-	MangaId int `json:"mangaId"`
-}
-
-// GetMangaId returns __TrackingChaptersInput.MangaId, and is useful for accessing the field via an interface.
-func (v *__TrackingChaptersInput) GetMangaId() int { return v.MangaId }
-
 // __UnbindTrackInput is used internally by genqlient
 type __UnbindTrackInput struct {
 	RecordId          int   `json:"recordId"`
@@ -16879,6 +16827,7 @@ query LibraryChapterStates ($ids: [Int!]!) {
 		nodes {
 			id
 			mangaId
+			chapterNumber
 			user {
 				isRead
 				lastPageRead
@@ -18806,46 +18755,6 @@ func Trackers(
 	}
 
 	data_ = &TrackersResponse{}
-	resp_ := &graphql.Response{Data: data_}
-
-	err_ = client_.MakeRequest(
-		ctx_,
-		req_,
-		resp_,
-	)
-
-	return data_, err_
-}
-
-// The query executed by TrackingChapters.
-const TrackingChapters_Operation = `
-query TrackingChapters ($mangaId: Int!) {
-	chapters(condition: {mangaId:$mangaId}) {
-		nodes {
-			id
-			chapterNumber
-			user {
-				isRead
-			}
-		}
-	}
-}
-`
-
-func TrackingChapters(
-	ctx_ context.Context,
-	client_ graphql.Client,
-	mangaId int,
-) (data_ *TrackingChaptersResponse, err_ error) {
-	req_ := &graphql.Request{
-		OpName: "TrackingChapters",
-		Query:  TrackingChapters_Operation,
-		Variables: &__TrackingChaptersInput{
-			MangaId: mangaId,
-		},
-	}
-
-	data_ = &TrackingChaptersResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

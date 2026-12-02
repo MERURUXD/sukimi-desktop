@@ -83,9 +83,3 @@ mutation UnbindTrack($recordId: Int!, $deleteRemoteTrack: Boolean) {
     trackRecord { id }
   }
 }
-
-query TrackingChapters($mangaId: Int!) {
-  chapters(condition: { mangaId: $mangaId }) {
-    nodes { id chapterNumber user { isRead } }
-  }
-}

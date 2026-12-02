@@ -142,6 +142,9 @@ func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]bac
 	if err != nil {
 		return nil, err
 	}
+	if !markedAll(r.UpdateChapters, ids, read) {
+		return nil, backend.ErrIncomplete
+	}
 	var out []backend.Unread
 	seen := map[int]int{}
 	for _, ch := range r.UpdateChapters.Chapters {
@@ -156,14 +159,36 @@ func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]bac
 	return out, nil
 }
 
+// markedAll：服务端带回的正好是要标的那几话，而且都标上了。
+func markedAll(r *MarkChaptersUpdateChaptersUpdateChaptersPayload, ids []int, read bool) bool {
+	if r == nil {
+		return false
+	}
+	want := map[int]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	seen := map[int]bool{}
+	for _, ch := range r.Chapters {
+		if !want[ch.Id] || seen[ch.Id] || ch.User.IsRead != read {
+			return false
+		}
+		seen[ch.Id] = true
+	}
+	return len(seen) == len(want)
+}
+
 func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.ChapterOf, error) {
 	r, err := LibraryChapterStates(ctx, s, manga)
 	if err != nil {
 		return nil, err
 	}
+	if r.Chapters.Nodes == nil {
+		return nil, backend.ErrIncomplete
+	}
 	out := make([]backend.ChapterOf, len(r.Chapters.Nodes))
 	for i, ch := range r.Chapters.Nodes {
-		out[i] = backend.ChapterOf{ID: ch.Id, Manga: ch.MangaId, ChapterState: backend.ChapterState{Read: ch.User.IsRead, LastPage: ch.User.LastPageRead}}
+		out[i] = backend.ChapterOf{ID: ch.Id, Manga: ch.MangaId, Number: ch.ChapterNumber, ChapterState: backend.ChapterState{Read: ch.User.IsRead, LastPage: ch.User.LastPageRead}}
 	}
 	return out, nil
 }

@@ -4,7 +4,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -62,36 +62,36 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 	sheetHead(c, locales.In(c.Locale()).TrackingTitle(), func() { sh.open = false })
 	ui.Column(c).Gap(2).Margin(8, 0, 0, 0).Children(func() {
 		for _, tk := range v.trackers {
-			r := v.record(tk.Id)
+			r := v.record(tk.ID)
 			sub, act := locales.In(c.Locale()).TrackingNotLinked(), locales.In(c.Locale()).TrackingSearchAndLink()
 			var do func()
 			switch {
-			case tk.IsTokenExpired:
+			case tk.TokenExpired:
 				sub, act = locales.In(c.Locale()).TrackingExpired(), ""
 			case r != nil:
 				sub = joinNonEmpty(" · ", trackStatusName(locales.In(c.Locale()), tk, r.Status), readToText(locales.In(c.Locale()), *r, d.m.total), trackScoreText(locales.In(c.Locale()), *r))
 				act = ""
-				do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.Id, r.Id) }
+				do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
 			case isBangumiTracker(tk) && v.subject != nil:
 				act = locales.In(c.Locale()).TrackingLink()
-				do = func() { sh.open = false; a.bindBangumiTrack(d.m.id, tk.Id) }
+				do = func() { sh.open = false; a.bindBangumiTrack(d.m.id, tk.ID) }
 			case isBangumiTracker(tk):
 				do = func() { a.openBgmSearch(d) }
 				act = locales.In(c.Locale()).TrackingChooseEntry()
 			default:
-				do = func() { a.openTrackerSearch(d, tk.Id) }
+				do = func() { a.openTrackerSearch(d, tk.ID) }
 			}
-			row := ui.ButtonBase(c.Key("tk-"+strconv.Itoa(tk.Id))).Label(tk.Name+"："+sub).Height(52).Padding(0, 10).Gap(10).
+			row := ui.ButtonBase(c.Key("tk-"+strconv.Itoa(tk.ID))).Label(tk.Name+"："+sub).Height(52).Padding(0, 10).Gap(10).
 				Radius(rowR).AlignItems(ui.Center).Disabled(do == nil)
 			if row.Hovered() && do != nil {
 				row.Background(fillColor(t))
 			}
 			row.Children(func() {
-				trackerBadge(c, tk.Name, 30).Opacity(map[bool]float32{true: 0.5, false: 1}[tk.IsTokenExpired])
+				trackerBadge(c, tk.Name, 30).Opacity(map[bool]float32{true: 0.5, false: 1}[tk.TokenExpired])
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, tk.Name).FontSize(fontBody).FontWeight(600).SingleLine()
 					s := ui.Text(c, sub).FontSize(fontSmall).SingleLine()
-					if tk.IsTokenExpired {
+					if tk.TokenExpired {
 						s.TextColor(errText(t))
 					} else {
 						s.TextColor(t.TextMuted)
@@ -108,7 +108,7 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 	})
 }
 
-func trackScoreText(m locales.Messages, r api.TrackRecordFields) string {
+func trackScoreText(m locales.Messages, r backend.Track) string {
 	if r.DisplayScore != "" && r.DisplayScore != "0" {
 		return m.TrackingScore(r.DisplayScore)
 	}
@@ -132,11 +132,11 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 			ui.Text(c, tk.Name).FontSize(fontTitle).Bold().SingleLine()
 			ui.Text(c, joinNonEmpty(" · ", rec.Title, totalText(locales.In(c.Locale()), rec, d.m.total))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 		})
-		if rec.RemoteUrl != "" {
+		if rec.URL != "" {
 			open := glassButton(ui.ButtonBase(c.Key("remote")).Label(locales.In(c.Locale()).TrackingOpenIn(tk.Name)).Tooltip(locales.In(c.Locale()).TrackingOpenIn(tk.Name)).Size(30, 30).Radius(15).Center(), t, false).
 				Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 			open.OnClick(func() {
-				if err := openMangaURLIn(rec.RemoteUrl, c.Services().OpenURL, locales.In(c.Locale())); err != nil {
+				if err := openMangaURLIn(rec.URL, c.Services().OpenURL, locales.In(c.Locale())); err != nil {
 					mt.result.message = errorDetail(a.messages(), err)
 				}
 			})
@@ -160,7 +160,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 				}
 				if capsuleTabs(c.Key("status"), &sh.status, names...).Label(locales.In(c.Locale()).TrackingReadingStatus()).Changed() {
 					value := tk.Statuses[sh.status].Value
-					a.updateTrack(d.m.id, rec.Id, trackPatch{status: &value})
+					a.updateTrack(d.m.id, rec.ID, trackPatch{status: &value})
 				}
 			})
 		}
@@ -172,7 +172,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 						Children(func() { ui.Text(c, glyph).FontSize(fontTitle) }).
 						OnClick(func() {
 							n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
-							a.updateTrack(d.m.id, rec.Id, trackPatch{lastChapterRead: &n})
+							a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})
 						})
 				}
 				step(locales.In(c.Locale()).TrackingDecrement(), "−", -1)
@@ -191,7 +191,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 						text = locales.In(c.Locale()).TrackingClearRating()
 					}
 					items = append(items, menuChoice{label: text, on: s == rec.DisplayScore || (s == "0" || s == "") && (rec.DisplayScore == "0" || rec.DisplayScore == ""),
-						do: func() { a.updateTrack(d.m.id, rec.Id, trackPatch{score: &s}) }})
+						do: func() { a.updateTrack(d.m.id, rec.ID, trackPatch{score: &s}) }})
 				}
 				a.pickButton(c, "score", locales.In(c.Locale()).TrackingRating(), label, false, items)
 			})
@@ -202,12 +202,12 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 				ui.Text(c, locales.In(c.Locale()).TrackingReadingDates(dateOr(locales.In(c.Locale()), rec.StartDate), dateOr(locales.In(c.Locale()), rec.FinishDate))).FontSize(fontBody).SingleLine()
 			})
 		}
-		if tk.SupportsPrivateTracking {
+		if tk.SupportsPrivate {
 			field(locales.In(c.Locale()).TrackingPrivate(), func() {
 				sh.private = rec.Private
 				want := !rec.Private
 				toggle(c.Key("private"), &sh.private).Label(locales.In(c.Locale()).TrackingPrivateHint()).
-					OnClick(func() { a.updateTrack(d.m.id, rec.Id, trackPatch{private: &want}) })
+					OnClick(func() { a.updateTrack(d.m.id, rec.ID, trackPatch{private: &want}) })
 			})
 		}
 	})
@@ -217,7 +217,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		push := pill(c, locales.In(c.Locale()).TrackingPush(), iconPush).Disabled(mt.running)
 		push.OnClick(func() { a.pushTrackProgress(d.m.id) })
 		refresh := pill(c, locales.In(c.Locale()).TrackingRefreshRecord(), iconRefresh).Disabled(mt.running)
-		refresh.OnClick(func() { a.fetchTrack(d.m.id, rec.Id) })
+		refresh.OnClick(func() { a.fetchTrack(d.m.id, rec.ID) })
 		if mt.running {
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
@@ -230,7 +230,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 			ui.Text(c, locales.In(c.Locale()).TrackingUnbind()).FontSize(fontBody).TextColor(dangerText(t))
 		}).OnClick(func() {
 			sh.open = false
-			a.askUnbindTrack(d.m.id, rec.Id)
+			a.askUnbindTrack(d.m.id, rec.ID)
 		})
 		ui.Spacer(c)
 		ui.ButtonBase(c.Key("done")).Label(locales.In(c.Locale()).CommonDone()).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
@@ -241,7 +241,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 	})
 }
 
-func totalText(m locales.Messages, r api.TrackRecordFields, total int) string {
+func totalText(m locales.Messages, r backend.Track, total int) string {
 	if r.TotalChapters > 0 {
 		total = r.TotalChapters
 	}
@@ -252,7 +252,7 @@ func totalText(m locales.Messages, r api.TrackRecordFields, total int) string {
 }
 
 func dateOr(m locales.Messages, s string) string {
-	if s == "" || s == "0" {
+	if s == "" {
 		return m.TrackingDateUnset()
 	}
 	return s
@@ -262,7 +262,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 	t := c.Theme()
 	bgmSearch := sh.kind == trackSheetBgmSearch
 	title := locales.In(c.Locale()).TrackingPickBgm()
-	var tk api.TrackerFields
+	var tk backend.Tracker
 	if !bgmSearch {
 		tk, _ = v.tracker(sh.trackerID)
 		title = locales.In(c.Locale()).TrackingSearchIn(tk.Name)
@@ -352,7 +352,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			}
 		})
 	})
-	if !bgmSearch && tk.SupportsPrivateTracking {
+	if !bgmSearch && tk.SupportsPrivate {
 		if checkRow(c, "bind-private", locales.In(c.Locale()).TrackingLinkPrivately(), "", sh.private, false, nil).Margin(8, 0, 0, 0).Clicked() {
 			sh.private = !sh.private
 		}
@@ -376,10 +376,10 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 				}
 				st := a.mangaTracking(d.m.id).searches[sh.trackerID]
 				var priv *bool // 网站不支持私密追踪时不能带这一项
-				if tk.SupportsPrivateTracking {
+				if tk.SupportsPrivate {
 					priv = &sh.private
 				}
-				a.bindTrack(d.m.id, sh.trackerID, st.items[sh.pick].RemoteId, []string{st.query}, priv)
+				a.bindTrack(d.m.id, sh.trackerID, st.items[sh.pick].RemoteID, []string{st.query}, priv)
 			})
 	})
 }
@@ -442,7 +442,7 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 				Children(func() {
 					ui.Text(c, locales.In(c.Locale()).TrackingCertifyAndLink()).FontSize(fontBody).FontWeight(600).TextColor(on)
 				}).
-				OnClick(func() { sh.open = false; a.bindBangumiTrack(d.m.id, v.bgm.Id) })
+				OnClick(func() { sh.open = false; a.bindBangumiTrack(d.m.id, v.bgm.ID) })
 			return
 		}
 		softPill(c, locales.In(c.Locale()).TrackingChooseAnother()).OnClick(func() { a.openBgmSearch(d) })
@@ -459,10 +459,10 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	t := c.Theme()
 	conf := mt.confirmation
 	name := locales.In(c.Locale()).TrackingService()
-	var tk api.TrackerFields
+	var tk backend.Tracker
 	for _, r := range mt.records {
-		if r.Id == conf.recordID {
-			tk, _ = a.trackView(d.m.id).tracker(r.TrackerId)
+		if r.ID == conf.recordID {
+			tk, _ = a.trackView(d.m.id).tracker(r.TrackerID)
 			name = tk.Name
 		}
 	}
@@ -474,7 +474,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(420).Padding(22, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).TrackingUnbindService(name))
 		ui.Text(c, locales.In(c.Locale()).TrackingConfirmUnbind(name)).FontSize(fontTitle).Bold().Margin(0, 10).Wrap()
-		if tk.SupportsTrackDeletion {
+		if tk.SupportsDeletion {
 			box := checkRow(c, "del-remote", locales.In(c.Locale()).TrackingDeleteRemote(name), "", conf.deleteRemote, false, nil).Margin(12, 0, 0, 0)
 			box.OnClick(func() {
 				if conf.deleteRemote {
@@ -501,7 +501,7 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	}
 }
 
-func trackProgressCounter(m locales.Messages, r api.TrackRecordFields, total int) string {
+func trackProgressCounter(m locales.Messages, r backend.Track, total int) string {
 	n := strconv.FormatFloat(r.LastChapterRead, 'f', -1, 64)
 	if r.TotalChapters > 0 {
 		total = r.TotalChapters

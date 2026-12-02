@@ -146,7 +146,7 @@ func TestTrackingManualValidationAndCapabilities(t *testing.T) {
 	h := trackingHarness(t)
 	for _, patch := range []trackPatch{
 		{lastChapterRead: new(-1.0)}, {lastChapterRead: new(math.NaN())}, {lastChapterRead: new(math.Inf(1))},
-		{score: new("3")}, {status: new(999)}, {startDate: new("2026-01-01")}, {finishDate: new("-1")},
+		{score: new("3")}, {status: new(999)},
 	} {
 		h.a.updateTrack(1, 11, patch)
 	}
@@ -154,19 +154,18 @@ func TestTrackingManualValidationAndCapabilities(t *testing.T) {
 	if h.fake.Requests("UpdateTrack") != 0 {
 		t.Fatal("无效修改到达服务端")
 	}
-	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(20.0), score: new("喜欢"), status: new(2), startDate: new("1794009600000"), finishDate: new("0"), private: new(true)})
+	h.a.updateTrack(1, 11, trackPatch{lastChapterRead: new(20.0), score: new("喜欢"), status: new(2), private: new(true)})
 	waitTracking(h)
 	r := readServerTrack(t, h, 1, 11)
-	if r.LastChapterRead != 10 || r.DisplayScore != "喜欢" || r.StartDate != "1794009600000" || !r.Private || r.Status != 2 {
+	if r.LastChapterRead != 10 || r.DisplayScore != "喜欢" || !r.Private || r.Status != 2 {
 		t.Fatalf("手动修改不完整：%+v", r)
 	}
 	tracker := fakeTracker(1)
-	tracker.SupportsPrivateTracking, tracker.SupportsReadingDates = false, false
+	tracker.SupportsPrivateTracking = false
 	h.fake.SetTrackers([]apitest.Tracker{tracker})
 	h.a.loadTrackers()
 	h.until("能力更新", func() bool { return !h.a.tracking.loading })
 	h.a.updateTrack(1, 11, trackPatch{private: new(false)})
-	h.a.updateTrack(1, 11, trackPatch{startDate: new("0")})
 	waitTracking(h)
 	if h.fake.Requests("UpdateTrack") != 1 {
 		t.Fatal("不支持的能力仍写入")
@@ -270,9 +269,11 @@ func TestTrackingPullAndLocalProgressAreExclusive(t *testing.T) {
 
 func TestTrackingAutomaticHooksFilterBindingsAndIgnoreUnreadOrFailure(t *testing.T) {
 	h := trackingHarness(t)
+	states := h.fake.Requests("LibraryChapterStates")
 	h.a.markLibrary([]int{1, 2}, true)
 	h.until("批量标记及自动同步", func() bool { return !h.a.libraryWriting && !h.a.trackingPending() })
-	if h.fake.Requests("TrackedMangaIds") != 1 || h.fake.Requests("TrackingChapters") != 1 || readServerTrack(t, h, 1, 11).LastChapterRead != 2 {
+	// 批量标记读一次章节，只给绑了追踪的作品 1 推送时再读一次
+	if h.fake.Requests("TrackedMangaIds") != 1 || h.fake.Requests("LibraryChapterStates") != states+2 || readServerTrack(t, h, 1, 11).LastChapterRead != 2 {
 		t.Fatal("批量未先筛绑定或未推送")
 	}
 	h.a.markLibrary([]int{1}, false)

@@ -1,10 +1,11 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -17,12 +18,12 @@ type trackingLoad struct {
 type trackSearchState struct {
 	trackingLoad
 	query string
-	items []api.TrackSearchFields
+	items []backend.TrackSearchResult
 }
 
 type mangaTracking struct {
 	trackingLoad
-	records      []api.TrackRecordFields
+	records      []backend.Track
 	searches     map[int]*trackSearchState
 	queue        []trackCommand
 	running      bool
@@ -40,7 +41,7 @@ type trackingState struct {
 	version         uint64
 	problem         error
 	discovering     int
-	trackers        []api.TrackerFields
+	trackers        []backend.Tracker
 	mangas          map[int]*mangaTracking
 }
 
@@ -59,26 +60,34 @@ func (a *app) mangaTracking(id int) *mangaTracking {
 	return t.mangas[id]
 }
 
-func trackerNotice(t api.TrackerFields) error {
-	if t.IsTokenExpired {
+func trackerNotice(t backend.Tracker) error {
+	if t.TokenExpired {
 		return catalogError(locales.Messages.TrackingReauth)
 	}
-	if !t.IsLoggedIn {
+	if !t.LoggedIn {
 		return catalogError(locales.Messages.TrackingSignInOnWeb)
 	}
 	return nil
 }
 
-func usableTracker(trackers []api.TrackerFields, id int) (api.TrackerFields, error) {
+func usableTracker(trackers []backend.Tracker, id int) (backend.Tracker, error) {
 	for _, t := range trackers {
-		if t.Id == id {
+		if t.ID == id {
 			if notice := trackerNotice(t); notice != nil {
 				return t, notice
 			}
 			return t, nil
 		}
 	}
-	return api.TrackerFields{}, catalogError(locales.Messages.TrackingErrorTrackerUnavailable)
+	return backend.Tracker{}, catalogError(locales.Messages.TrackingErrorTrackerUnavailable)
+}
+
+// incomplete 把服务端没确认的结果换成这一步的说法。
+func incomplete(err error, msg catalogError) error {
+	if errors.Is(err, backend.ErrIncomplete) {
+		return msg
+	}
+	return err
 }
 
 type trackerListError struct{ cause error }
@@ -97,12 +106,10 @@ func (a *app) loadTrackers() {
 	t.version++
 	v := t.version
 	t.loading, t.problem = true, nil
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.Trackers(ctx, trackingClient{s})
-		if err == nil && r.Trackers.Nodes == nil {
-			err = catalogError(locales.Messages.TrackingErrorMissingTrackerList)
-		}
+		trackers, err := s.Trackers(ctx)
+		err = incomplete(err, locales.Messages.TrackingErrorMissingTrackerList)
 		return func() {
 			if t.version != v {
 				return
@@ -112,11 +119,7 @@ func (a *app) loadTrackers() {
 				t.problem = trackerListError{err}
 				return
 			}
-			t.trackers = nil
-			for _, row := range r.Trackers.Nodes {
-				t.trackers = append(t.trackers, row.TrackerFields)
-			}
-			t.loaded = true
+			t.trackers, t.loaded = trackers, true
 		}
 	})
 }
@@ -132,12 +135,10 @@ func (a *app) loadMangaTracks(id int) {
 	m.version++
 	v := m.version
 	m.loading, m.message = true, ""
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.MangaTracks(ctx, trackingClient{s}, id)
-		if err == nil && (r.Manga.Id != id || r.Manga.TrackRecords.Nodes == nil) {
-			err = catalogError(locales.Messages.TrackingErrorMissingRecords)
-		}
+		records, err := s.Tracks(ctx, id)
+		err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
 		return func() {
 			if m.version != v {
 				return
@@ -147,11 +148,7 @@ func (a *app) loadMangaTracks(id int) {
 				m.message = a.messages().TrackingRecordsLoadError(errorDetail(a.messages(), err))
 				return
 			}
-			m.records = nil
-			for _, row := range r.Manga.TrackRecords.Nodes {
-				m.records = append(m.records, row.TrackRecordFields)
-			}
-			m.loaded = true
+			m.records, m.loaded = records, true
 		}
 	})
 }
@@ -179,12 +176,10 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 		return
 	}
 	search.loading = true
-	q, s, ctx := search.query, a.gql(), a.sessionCtx
+	q, s, ctx := search.query, a.conn, a.sessionCtx
 	a.later(func() func() {
-		r, err := api.SearchTracker(ctx, trackingClient{s}, trackerID, q)
-		if err == nil && r.SearchTracker.TrackSearches == nil {
-			err = catalogError(locales.Messages.TrackingErrorMissingSearchResults)
-		}
+		items, err := s.SearchTracker(ctx, trackerID, q)
+		err = incomplete(err, locales.Messages.TrackingErrorMissingSearchResults)
 		return func() {
 			if search.version != v {
 				return
@@ -194,11 +189,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 				search.message = a.messages().TrackingSearchError(errorDetail(a.messages(), err))
 				return
 			}
-			search.items = nil
-			for _, row := range r.SearchTracker.TrackSearches {
-				search.items = append(search.items, row.TrackSearchFields)
-			}
-			search.loaded = true
+			search.items, search.loaded = items, true
 		}
 	})
 }
@@ -207,8 +198,6 @@ type trackPatch struct {
 	status          *int
 	lastChapterRead *float64
 	score           *string
-	startDate       *string
-	finishDate      *string
 	private         *bool
 }
 
@@ -219,7 +208,7 @@ type trackRemoval struct {
 
 func (a *app) askUnbindTrack(mangaID, recordID int) {
 	m := a.mangaTracking(mangaID)
-	if slices.ContainsFunc(m.records, func(r api.TrackRecordFields) bool { return r.Id == recordID }) {
+	if slices.ContainsFunc(m.records, func(r backend.Track) bool { return r.ID == recordID }) {
 		m.confirmation = &trackRemoval{recordID: recordID}
 	}
 }
@@ -234,10 +223,10 @@ func (a *app) askDeleteRemoteTrack(mangaID int) {
 		return
 	}
 	for _, r := range m.records {
-		if r.Id == m.confirmation.recordID {
-			t, err := usableTracker(a.trackingData().trackers, r.TrackerId)
-			if err == nil && t.SupportsTrackDeletion {
-				m.confirmation = &trackRemoval{recordID: r.Id, deleteRemote: true}
+		if r.ID == m.confirmation.recordID {
+			t, err := usableTracker(a.trackingData().trackers, r.TrackerID)
+			if err == nil && t.SupportsDeletion {
+				m.confirmation = &trackRemoval{recordID: r.ID, deleteRemote: true}
 				return
 			}
 		}
@@ -259,7 +248,7 @@ func (a *app) bindTrack(mangaID, trackerID int, remoteID string, keywords []stri
 }
 
 func (a *app) updateTrack(mangaID, recordID int, patch trackPatch) {
-	patch = trackPatch{copyTrackValue(patch.status), copyTrackValue(patch.lastChapterRead), copyTrackValue(patch.score), copyTrackValue(patch.startDate), copyTrackValue(patch.finishDate), copyTrackValue(patch.private)}
+	patch = trackPatch{copyTrackValue(patch.status), copyTrackValue(patch.lastChapterRead), copyTrackValue(patch.score), copyTrackValue(patch.private)}
 	a.enqueueTrack(mangaID, trackCommand{kind: trackUpdate, recordID: recordID, patch: patch})
 }
 

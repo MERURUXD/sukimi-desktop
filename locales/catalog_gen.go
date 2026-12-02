@@ -18991,18 +18991,6 @@ func (msgs Messages) TrackingDistributionMine(score int) string {
 	return Catalog.Format(msgs.locale, "trackingDistributionMine", map[string]any{"score": score})
 }
 
-// TrackingErrorActionUnconfirmed says "服务端未确认追踪操作"
-// in the language the app shows.
-func TrackingErrorActionUnconfirmed() string {
-	return In(i18n.Locale()).TrackingErrorActionUnconfirmed()
-}
-
-// TrackingErrorActionUnconfirmed says "服务端未确认追踪操作"
-// in the language of msgs.
-func (msgs Messages) TrackingErrorActionUnconfirmed() string {
-	return Catalog.Format(msgs.locale, "trackingErrorActionUnconfirmed", nil)
-}
-
 // TrackingErrorBgmCache says "Bangumi 缓存读写失败"
 // in the language the app shows.
 func TrackingErrorBgmCache() string { return In(i18n.Locale()).TrackingErrorBgmCache() }
@@ -19099,26 +19087,6 @@ func (msgs Messages) TrackingErrorBgmResponseSize() string {
 	return Catalog.Format(msgs.locale, "trackingErrorBgmResponseSize", nil)
 }
 
-// TrackingErrorDatesUnsupported says "该网站不支持阅读日期"
-// in the language the app shows.
-func TrackingErrorDatesUnsupported() string { return In(i18n.Locale()).TrackingErrorDatesUnsupported() }
-
-// TrackingErrorDatesUnsupported says "该网站不支持阅读日期"
-// in the language of msgs.
-func (msgs Messages) TrackingErrorDatesUnsupported() string {
-	return Catalog.Format(msgs.locale, "trackingErrorDatesUnsupported", nil)
-}
-
-// TrackingErrorInvalidDate says "阅读日期必须是有效的毫秒时间戳"
-// in the language the app shows.
-func TrackingErrorInvalidDate() string { return In(i18n.Locale()).TrackingErrorInvalidDate() }
-
-// TrackingErrorInvalidDate says "阅读日期必须是有效的毫秒时间戳"
-// in the language of msgs.
-func (msgs Messages) TrackingErrorInvalidDate() string {
-	return Catalog.Format(msgs.locale, "trackingErrorInvalidDate", nil)
-}
-
 // TrackingErrorInvalidProgress says "阅读进度必须是非负有限数"
 // in the language the app shows.
 func TrackingErrorInvalidProgress() string { return In(i18n.Locale()).TrackingErrorInvalidProgress() }
@@ -19127,18 +19095,6 @@ func TrackingErrorInvalidProgress() string { return In(i18n.Locale()).TrackingEr
 // in the language of msgs.
 func (msgs Messages) TrackingErrorInvalidProgress() string {
 	return Catalog.Format(msgs.locale, "trackingErrorInvalidProgress", nil)
-}
-
-// TrackingErrorInvalidRemoteResult says "服务端未返回有效追踪结果"
-// in the language the app shows.
-func TrackingErrorInvalidRemoteResult() string {
-	return In(i18n.Locale()).TrackingErrorInvalidRemoteResult()
-}
-
-// TrackingErrorInvalidRemoteResult says "服务端未返回有效追踪结果"
-// in the language of msgs.
-func (msgs Messages) TrackingErrorInvalidRemoteResult() string {
-	return Catalog.Format(msgs.locale, "trackingErrorInvalidRemoteResult", nil)
 }
 
 // TrackingErrorInvalidScore says "评分不在网站提供的档位中"
@@ -19259,16 +19215,6 @@ func TrackingErrorPrivateUnsupported() string {
 // in the language of msgs.
 func (msgs Messages) TrackingErrorPrivateUnsupported() string {
 	return Catalog.Format(msgs.locale, "trackingErrorPrivateUnsupported", nil)
-}
-
-// TrackingErrorPullMismatch says "服务端返回的本地已读标记不匹配，请重新载入章节"
-// in the language the app shows.
-func TrackingErrorPullMismatch() string { return In(i18n.Locale()).TrackingErrorPullMismatch() }
-
-// TrackingErrorPullMismatch says "服务端返回的本地已读标记不匹配，请重新载入章节"
-// in the language of msgs.
-func (msgs Messages) TrackingErrorPullMismatch() string {
-	return Catalog.Format(msgs.locale, "trackingErrorPullMismatch", nil)
 }
 
 // TrackingErrorPullUnconfirmed says "服务端未确认全部本地已读标记，请重新载入章节"

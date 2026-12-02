@@ -81,7 +81,7 @@ func TestTrackPanelAllTrackersSearchAndBindOther(t *testing.T) {
 	h.click(zh.TrackingLink())
 	h.until("绑定 AniList", func() bool {
 		r := h.a.mangaTracking(1).records
-		return len(r) == 1 && r[0].TrackerId == 2
+		return len(r) == 1 && r[0].TrackerID == 2
 	})
 }
 

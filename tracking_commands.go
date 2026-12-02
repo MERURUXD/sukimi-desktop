@@ -2,14 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/Khan/genqlient/graphql"
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -36,12 +32,14 @@ type trackCommand struct {
 }
 
 type trackCommandResult struct {
-	records  []api.TrackRecordFields
-	trackers []api.TrackerFields
+	records  []backend.Track
+	trackers []backend.Tracker
 	loaded   bool
 	changed  int
-	saved    *api.MarkChaptersResponse
-	err      error
+	// saved 是拉取时标成已读的章节，unread 是写后的未读数
+	saved  []int
+	unread []backend.Unread
+	err    error
 }
 
 func (a *app) enqueueTrack(id int, command trackCommand) {
@@ -69,7 +67,7 @@ func (a *app) nextTrackCommand(id int) {
 	}
 	m.running, m.result = true, trackingResult{}
 	m.version++
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	records, loaded := slices.Clone(m.records), m.loaded
 	t := a.trackingData()
 	trackers, trackersLoaded, trackerVersion := slices.Clone(t.trackers), t.loaded, t.version
@@ -90,16 +88,8 @@ func (a *app) nextTrackCommand(id int) {
 			if command.kind == trackPull {
 				a.endLibraryWrite()
 			}
-			if result.saved != nil {
-				byManga := map[int][]int{}
-				counts := map[int]int{}
-				for _, ch := range result.saved.UpdateChapters.Chapters {
-					byManga[ch.Manga.Id] = append(byManga[ch.Manga.Id], ch.Id)
-					counts[ch.Manga.Id] = ch.Manga.User.UnreadCount
-				}
-				for id, ids := range byManga {
-					a.saved(backend.Unread{Manga: id, Count: counts[id]}, ids, func(ch *chapter) { ch.read = true })
-				}
+			for _, u := range result.unread {
+				a.saved(u, result.saved, func(ch *chapter) { ch.read = true })
 			}
 			a.nextTrackCommand(id)
 			a.finishTrackingQuit()
@@ -107,50 +97,37 @@ func (a *app) nextTrackCommand(id int) {
 	})
 }
 
-func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command trackCommand, records []api.TrackRecordFields, loaded bool, trackers []api.TrackerFields, trackersLoaded bool) trackCommandResult {
+func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command trackCommand, records []backend.Track, loaded bool, trackers []backend.Tracker, trackersLoaded bool) trackCommandResult {
 	out := trackCommandResult{records: records, loaded: loaded}
 	if !trackersLoaded {
-		r, err := api.Trackers(ctx, trackingClient{s})
-		if err == nil && r.Trackers.Nodes == nil {
-			err = catalogError(locales.Messages.TrackingErrorMissingTrackerList)
-		}
+		var err error
+		trackers, err = s.Trackers(ctx)
 		if err != nil {
-			out.err = err
+			out.err = incomplete(err, locales.Messages.TrackingErrorMissingTrackerList)
 			return out
-		}
-		trackers = make([]api.TrackerFields, 0, len(r.Trackers.Nodes))
-		for _, row := range r.Trackers.Nodes {
-			trackers = append(trackers, row.TrackerFields)
 		}
 		out.trackers = trackers
 	}
 	if !loaded || command.kind == trackPull {
-		r, err := api.MangaTracks(ctx, trackingClient{s}, mangaID)
-		if err == nil && (r.Manga.Id != mangaID || r.Manga.TrackRecords.Nodes == nil) {
-			err = catalogError(locales.Messages.TrackingErrorMissingRecords)
-		}
+		records, err := s.Tracks(ctx, mangaID)
 		if err != nil {
-			out.err = err
+			out.err = incomplete(err, locales.Messages.TrackingErrorMissingRecords)
 			return out
 		}
-		out.records = nil
-		for _, row := range r.Manga.TrackRecords.Nodes {
-			out.records = append(out.records, row.TrackRecordFields)
-		}
-		out.loaded = true
+		out.records, out.loaded = records, true
 	}
 	if command.kind == trackPush || command.kind == trackPull {
 		return syncTrackCommand(ctx, s, mangaID, command.kind, trackers, out)
 	}
-	var record api.TrackRecordFields
+	var record backend.Track
 	if command.kind != trackBind {
-		index := slices.IndexFunc(out.records, func(r api.TrackRecordFields) bool { return r.Id == command.recordID })
+		index := slices.IndexFunc(out.records, func(r backend.Track) bool { return r.ID == command.recordID })
 		if index < 0 {
 			out.err = catalogError(locales.Messages.TrackingErrorRecordChanged)
 			return out
 		}
 		record = out.records[index]
-		command.trackerID = record.TrackerId
+		command.trackerID = record.TrackerID
 	}
 	tracker, err := usableTracker(trackers, command.trackerID)
 	if err != nil {
@@ -167,7 +144,7 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 			out.err = catalogError(locales.Messages.TrackingErrorMissingRemoteID)
 			break
 		}
-		if command.private != nil && !tracker.SupportsPrivateTracking {
+		if command.private != nil && !tracker.SupportsPrivate {
 			out.err = catalogError(locales.Messages.TrackingErrorPrivateUnsupported)
 			break
 		}
@@ -182,16 +159,13 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 			if out.err = ctx.Err(); out.err != nil {
 				break
 			}
-			r, err := api.SearchTracker(ctx, trackingClient{s}, tracker.Id, q)
-			if err == nil && r.SearchTracker.TrackSearches == nil {
-				err = catalogError(locales.Messages.TrackingErrorMissingSearchResults)
-			}
+			results, err := s.SearchTracker(ctx, tracker.ID, q)
 			if err != nil {
-				out.err = err
+				out.err = incomplete(err, locales.Messages.TrackingErrorMissingSearchResults)
 				break
 			}
-			matched = slices.ContainsFunc(r.SearchTracker.TrackSearches, func(row api.SearchTrackerSearchTrackerSearchTrackerPayloadTrackSearchesTrackSearchType) bool {
-				return row.RemoteId == command.remoteID
+			matched = slices.ContainsFunc(results, func(row backend.TrackSearchResult) bool {
+				return row.RemoteID == command.remoteID
 			})
 			if matched {
 				break
@@ -207,48 +181,36 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 		if out.err = ctx.Err(); out.err != nil {
 			break
 		}
-		r, err := api.BindTrack(ctx, trackingClient{s}, mangaID, tracker.Id, command.remoteID, command.private)
-		out.err = err
+		r, err := s.BindTrack(ctx, mangaID, tracker.ID, command.remoteID, command.private)
+		out.err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 		if err == nil {
-			out.err = out.accept(r.BindTrack.TrackRecord.TrackRecordFields, mangaID, tracker.Id, 0, command.remoteID)
+			out.err = out.accept(r, mangaID, tracker.ID, 0, command.remoteID)
 		}
 	case trackUpdate:
-		input, err := validateTrackPatch(tracker, record, command.patch)
+		patch, err := validateTrackPatch(tracker, record, command.patch)
 		if err != nil {
 			out.err = err
 			break
 		}
-		r, err := api.UpdateTrack(ctx, trackingClient{s}, input)
-		out.err = err
+		r, err := s.UpdateTrack(ctx, record.ID, patch)
+		out.err = incomplete(err, locales.Messages.TrackingErrorUpdateUnconfirmed)
 		if err == nil {
-			if r.UpdateTrack.TrackRecord == nil {
-				out.err = catalogError(locales.Messages.TrackingErrorUpdateUnconfirmed)
-			} else {
-				out.err = out.accept(r.UpdateTrack.TrackRecord.TrackRecordFields, mangaID, tracker.Id, record.Id, "")
-			}
+			out.err = out.accept(r, mangaID, tracker.ID, record.ID, "")
 		}
 	case trackFetch:
-		r, err := api.FetchTrack(ctx, trackingClient{s}, record.Id)
-		out.err = err
+		r, err := s.RefreshTrack(ctx, record.ID)
+		out.err = incomplete(err, locales.Messages.TrackingErrorRecordUnconfirmed)
 		if err == nil {
-			out.err = out.accept(r.FetchTrack.TrackRecord.TrackRecordFields, mangaID, tracker.Id, record.Id, "")
+			out.err = out.accept(r, mangaID, tracker.ID, record.ID, "")
 		}
 	case trackUnbind:
-		if command.deleteRemote && !tracker.SupportsTrackDeletion {
+		if command.deleteRemote && !tracker.SupportsDeletion {
 			out.err = catalogError(locales.Messages.TrackingErrorRemoteDeleteUnsupported)
 			break
 		}
-		var deleteRemote *bool
-		if command.deleteRemote {
-			deleteRemote = &command.deleteRemote
-		}
-		r, err := api.UnbindTrack(ctx, trackingClient{s}, record.Id, deleteRemote)
-		out.err = err
-		if err == nil && r.UnbindTrack.TrackRecord != nil && r.UnbindTrack.TrackRecord.Id != record.Id {
-			out.err = catalogError(locales.Messages.TrackingErrorUnlinkUnconfirmed)
-		}
+		out.err = incomplete(s.UnbindTrack(ctx, record.ID, command.deleteRemote), locales.Messages.TrackingErrorUnlinkUnconfirmed)
 		if out.err == nil {
-			out.records = slices.DeleteFunc(out.records, func(r api.TrackRecordFields) bool { return r.Id == record.Id })
+			out.records = slices.DeleteFunc(out.records, func(r backend.Track) bool { return r.ID == record.ID })
 			out.changed++
 		}
 	}
@@ -258,11 +220,11 @@ func runTrackCommand(ctx context.Context, s *api.Session, mangaID int, command t
 	return out
 }
 
-func (out *trackCommandResult) accept(r api.TrackRecordFields, mangaID, trackerID, recordID int, remoteID string) error {
-	if r.Id <= 0 || r.MangaId != mangaID || r.TrackerId != trackerID || recordID > 0 && r.Id != recordID || remoteID != "" && r.RemoteId != remoteID {
+func (out *trackCommandResult) accept(r backend.Track, mangaID, trackerID, recordID int, remoteID string) error {
+	if r.ID <= 0 || r.MangaID != mangaID || r.TrackerID != trackerID || recordID > 0 && r.ID != recordID || remoteID != "" && r.RemoteID != remoteID {
 		return catalogError(locales.Messages.TrackingErrorLinkUnconfirmed)
 	}
-	i := slices.IndexFunc(out.records, func(old api.TrackRecordFields) bool { return old.Id == r.Id || old.TrackerId == r.TrackerId })
+	i := slices.IndexFunc(out.records, func(old backend.Track) bool { return old.ID == r.ID || old.TrackerID == r.TrackerID })
 	if i < 0 {
 		out.records = append(out.records, r)
 	} else {
@@ -272,92 +234,38 @@ func (out *trackCommandResult) accept(r api.TrackRecordFields, mangaID, trackerI
 	return nil
 }
 
-func (out *trackCommandResult) recover(ctx context.Context, s *api.Session, mangaID int) {
+func (out *trackCommandResult) recover(ctx context.Context, s backend.Conn, mangaID int) {
 	if ctx.Err() != nil {
 		return
 	}
-	r, err := api.MangaTracks(ctx, trackingClient{s}, mangaID)
-	if err == nil && (r.Manga.Id != mangaID || r.Manga.TrackRecords.Nodes == nil) {
-		err = catalogError(locales.Messages.TrackingErrorMissingRecords)
-	}
+	records, err := s.Tracks(ctx, mangaID)
 	if err != nil {
 		out.loaded = false
 		return
 	}
-	out.records = nil
-	for _, row := range r.Manga.TrackRecords.Nodes {
-		out.records = append(out.records, row.TrackRecordFields)
-	}
-	out.loaded = true
+	out.records, out.loaded = records, true
 }
 
-type trackingClient struct{ session *api.Session }
-
-func (c trackingClient) MakeRequest(ctx context.Context, request *graphql.Request, response *graphql.Response) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	var raw json.RawMessage
-	if err := c.session.MakeRequest(ctx, request, &graphql.Response{Data: &raw}); err != nil {
-		return err
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return catalogError(locales.Messages.TrackingErrorInvalidRemoteResult)
-	}
-	if len(fields) == 0 {
-		return catalogError(locales.Messages.TrackingErrorActionUnconfirmed)
-	}
-	for _, value := range fields {
-		if string(value) == "null" {
-			return catalogError(locales.Messages.TrackingErrorActionUnconfirmed)
-		}
-	}
-	mutationFields := map[string]string{"BindTrack": "bindTrack", "UpdateTrack": "updateTrack", "FetchTrack": "fetchTrack", "UnbindTrack": "unbindTrack"}
-	if field := mutationFields[request.OpName]; field != "" {
-		var payload map[string]json.RawMessage
-		if err := json.Unmarshal(fields[field], &payload); err != nil {
-			return catalogError(locales.Messages.TrackingErrorActionUnconfirmed)
-		}
-		record, present := payload["trackRecord"]
-		if !present || request.OpName != "UnbindTrack" && string(record) == "null" {
-			return catalogError(locales.Messages.TrackingErrorRecordUnconfirmed)
-		}
-	}
-	return json.Unmarshal(raw, response.Data)
-}
-
-func validateTrackPatch(t api.TrackerFields, r api.TrackRecordFields, p trackPatch) (api.UpdateTrackInput, error) {
-	input := api.UpdateTrackInput{RecordId: r.Id, Status: p.status, ScoreString: p.score, Private: p.private, StartDate: p.startDate, FinishDate: p.finishDate}
-	if p.status != nil && !slices.ContainsFunc(t.Statuses, func(s api.TrackerFieldsStatusesTrackStatusType) bool { return s.Value == *p.status }) {
-		return input, catalogError(locales.Messages.TrackingErrorUnsupportedStatus)
+func validateTrackPatch(t backend.Tracker, r backend.Track, p trackPatch) (backend.TrackPatch, error) {
+	patch := backend.TrackPatch{Status: p.status, Score: p.score, Private: p.private}
+	if p.status != nil && !slices.ContainsFunc(t.Statuses, func(s backend.TrackStatus) bool { return s.Value == *p.status }) {
+		return patch, catalogError(locales.Messages.TrackingErrorUnsupportedStatus)
 	}
 	if p.score != nil && !slices.Contains(t.Scores, *p.score) {
-		return input, catalogError(locales.Messages.TrackingErrorInvalidScore)
+		return patch, catalogError(locales.Messages.TrackingErrorInvalidScore)
 	}
-	if p.private != nil && !t.SupportsPrivateTracking {
-		return input, catalogError(locales.Messages.TrackingErrorPrivateUnsupported)
-	}
-	if (p.startDate != nil || p.finishDate != nil) && !t.SupportsReadingDates {
-		return input, catalogError(locales.Messages.TrackingErrorDatesUnsupported)
-	}
-	for _, date := range []*string{p.startDate, p.finishDate} {
-		if date != nil {
-			n, err := strconv.ParseInt(*date, 10, 64)
-			if err != nil || n < 0 || n > 8640000000000000 {
-				return input, catalogError(locales.Messages.TrackingErrorInvalidDate)
-			}
-		}
+	if p.private != nil && !t.SupportsPrivate {
+		return patch, catalogError(locales.Messages.TrackingErrorPrivateUnsupported)
 	}
 	if p.lastChapterRead != nil {
 		n := *p.lastChapterRead
 		if math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
-			return input, catalogError(locales.Messages.TrackingErrorInvalidProgress)
+			return patch, catalogError(locales.Messages.TrackingErrorInvalidProgress)
 		}
 		if r.TotalChapters > 0 {
 			n = math.Min(n, float64(r.TotalChapters))
 		}
-		input.LastChapterRead = &n
+		patch.LastChapterRead = &n
 	}
-	return input, nil
+	return patch, nil
 }

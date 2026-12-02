@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -51,7 +51,7 @@ var trackStatusNames = map[string]func(locales.Messages) string{
 	"repeating":    locales.Messages.TrackingStatusRereading,
 }
 
-func trackStatusName(m locales.Messages, t api.TrackerFields, value int) string {
+func trackStatusName(m locales.Messages, t backend.Tracker, value int) string {
 	for _, s := range t.Statuses {
 		if s.Value == value {
 			if label, ok := trackStatusNames[strings.ToLower(s.Name)]; ok {
@@ -63,15 +63,15 @@ func trackStatusName(m locales.Messages, t api.TrackerFields, value int) string 
 	return ""
 }
 
-func isBangumiTracker(t api.TrackerFields) bool {
+func isBangumiTracker(t backend.Tracker) bool {
 	return strings.Contains(strings.ToLower(t.Name), "bangumi")
 }
 
 type trackView struct {
-	trackers  []api.TrackerFields
-	records   []api.TrackRecordFields
-	bgm       *api.TrackerFields
-	bgmRecord *api.TrackRecordFields
+	trackers  []backend.Tracker
+	records   []backend.Track
+	bgm       *backend.Tracker
+	bgmRecord *backend.Track
 	public    *mangaBangumi
 	subject   *bangumi.Subject
 	rejected  bool
@@ -82,10 +82,10 @@ func (a *app) trackView(mangaID int) trackView {
 	var v trackView
 	tr := a.trackingData()
 	for _, t := range tr.trackers {
-		if t.IsLoggedIn || t.IsTokenExpired {
+		if t.LoggedIn || t.TokenExpired {
 			v.trackers = append(v.trackers, t)
 		}
-		if isBangumiTracker(t) && t.IsLoggedIn && !t.IsTokenExpired {
+		if isBangumiTracker(t) && t.LoggedIn && !t.TokenExpired {
 			t := t
 			v.bgm = &t
 		}
@@ -93,7 +93,7 @@ func (a *app) trackView(mangaID int) trackView {
 	v.records = a.mangaTracking(mangaID).records
 	if v.bgm != nil {
 		for i := range v.records {
-			if v.records[i].TrackerId == v.bgm.Id {
+			if v.records[i].TrackerID == v.bgm.ID {
 				v.bgmRecord = &v.records[i]
 			}
 		}
@@ -111,22 +111,22 @@ func (a *app) trackView(mangaID int) trackView {
 	return v
 }
 
-func (v trackView) record(trackerID int) *api.TrackRecordFields {
+func (v trackView) record(trackerID int) *backend.Track {
 	for i := range v.records {
-		if v.records[i].TrackerId == trackerID {
+		if v.records[i].TrackerID == trackerID {
 			return &v.records[i]
 		}
 	}
 	return nil
 }
 
-func (v trackView) tracker(id int) (api.TrackerFields, bool) {
+func (v trackView) tracker(id int) (backend.Tracker, bool) {
 	for _, t := range v.trackers {
-		if t.Id == id {
+		if t.ID == id {
 			return t, true
 		}
 	}
-	return api.TrackerFields{}, false
+	return backend.Tracker{}, false
 }
 
 func (a *app) loadTrackPanel(mangaID int) {
@@ -170,7 +170,7 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 						Background(accent).Disabled(mt.running).Children(func() {
 						ui.Icon(c, iconLink).Size(14, 14).TextColor(on)
 						ui.Text(c, locales.In(c.Locale()).TrackingConfirmAndBind()).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
-					}).OnClick(func() { a.bindBangumiTrack(id, v.bgm.Id) })
+					}).OnClick(func() { a.bindBangumiTrack(id, v.bgm.ID) })
 					chipButton(c, locales.In(c.Locale()).TrackingWrongTitle(), func() { a.setBangumiMatch(id, 0) })
 				}
 				if manual {
@@ -223,7 +223,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 			})
 			ui.Text(c, readToText(locales.In(c.Locale()), r, d.m.total)).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
 		})
-		moreLink(c, locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), func() { a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerId, r.Id) })
+		moreLink(c, locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), func() { a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerID, r.ID) })
 	})
 	if !tenPointScores(v.bgm.Scores) {
 		return
@@ -260,7 +260,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 							if score == val {
 								next = "0"
 							}
-							a.updateTrack(d.m.id, r.Id, trackPatch{score: &next})
+							a.updateTrack(d.m.id, r.ID, trackPatch{score: &next})
 						})
 					}
 				})
@@ -287,7 +287,7 @@ func tenPointScores(scores []string) bool {
 	return true
 }
 
-func readToText(m locales.Messages, r api.TrackRecordFields, total int) string {
+func readToText(m locales.Messages, r backend.Track, total int) string {
 	n := strconv.FormatFloat(r.LastChapterRead, 'f', -1, 64)
 	if r.TotalChapters > 0 {
 		total = r.TotalChapters
@@ -421,11 +421,11 @@ func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 	var names []string
 	expired := false
 	for _, tk := range v.trackers {
-		if v.bgm != nil && tk.Id == v.bgm.Id {
+		if v.bgm != nil && tk.ID == v.bgm.ID {
 			continue
 		}
 		names = append(names, tk.Name)
-		expired = expired || tk.IsTokenExpired
+		expired = expired || tk.TokenExpired
 	}
 	text := locales.In(c.Locale()).TrackingAlsoOn(strings.Join(names, locales.In(c.Locale()).TrackingServiceSeparator()))
 	if v.bgm == nil {

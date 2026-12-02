@@ -1,12 +1,13 @@
 package main
 
 import (
+	"errors"
 	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -94,8 +95,8 @@ func (a *app) loadBangumi(mangaID int, title string, force bool) {
 		if m := a.tracking.mangas[mangaID]; m != nil {
 			for _, r := range m.records {
 				for _, t := range a.tracking.trackers {
-					if r.TrackerId == t.Id && strings.Contains(strings.ToLower(t.Name), "bangumi") {
-						id, err := strconv.ParseInt(r.RemoteId, 10, 64)
+					if r.TrackerID == t.ID && strings.Contains(strings.ToLower(t.Name), "bangumi") {
+						id, err := strconv.ParseInt(r.RemoteID, 10, 64)
 						if err == nil && id > 0 {
 							a.loadBangumiSubject(mangaID, id, force)
 							return
@@ -150,27 +151,29 @@ func (a *app) nextBangumi(mangaID int) {
 		m.queue, m.loading = nil, false
 		return
 	}
-	serverID, err := bangumiServerID(a.gql().Live().URL)
+	// 连上时会话的地址就是 cfg.Server（auth.go 同一步写下两者），和匹配存下时用的一致
+	serverID, err := bangumiServerID(a.cfg.Server)
 	if err != nil {
 		m.message = errorDetail(a.messages(), err)
 		m.queue, m.loading = nil, false
 		return
 	}
 	m.running = true
-	s, ctx := a.gql(), a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		var view bangumi.MatchView
 		var err error
 		if request.action == bangumiBound {
 			view.SubjectView, err = store.GetSubject(ctx, request.subjectID, request.force)
 		} else {
-			u, userErr := api.CurrentUser(ctx, trackingClient{s})
+			// 匹配按账号存：单用户的 0 号和查不到账号一样不存，免得各账号混在一起
+			user, userErr := s.CurrentUser(ctx)
 			err = userErr
-			if err == nil && u.User.Id <= 0 {
+			if errors.Is(err, backend.ErrAccountUnknown) || err == nil && user <= 0 {
 				err = catalogError(locales.Messages.TrackingErrorUnknownUser)
 			}
 			if err == nil {
-				key := bangumi.MatchKey{ServerID: serverID, AccountID: strconv.Itoa(u.User.Id), MangaID: int64(mangaID)}
+				key := bangumi.MatchKey{ServerID: serverID, AccountID: strconv.Itoa(user), MangaID: int64(mangaID)}
 				if err = ctx.Err(); err == nil {
 					switch request.action {
 					case bangumiSelect:

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func trackingPtr[T any](value T) *T { return &value }
@@ -447,7 +448,7 @@ func TestTrackingPartialFailurePreservesFailedRecordAndRemote(t *testing.T) {
 	}
 }
 
-func TestTrackingChaptersShareSyntheticChapterState(t *testing.T) {
+func TestChapterNumbersShareSyntheticChapterState(t *testing.T) {
 	ctx := context.Background()
 	f := apitest.New("NONE")
 	f.Chapters = 5
@@ -455,32 +456,33 @@ func TestTrackingChaptersShareSyntheticChapterState(t *testing.T) {
 	for index, number := range []float64{0, -1, 1.5, 2026} {
 		f.SetTrackChapterNumber(apitest.ChapterID(1, index+1), number)
 	}
-	r, err := TrackingChapters(ctx, s, 1)
-	if err != nil || len(r.Chapters.Nodes) != 5 {
-		t.Fatalf("查询同步章节失败：%v", err)
+	chapters := func(s *Session) []backend.ChapterOf {
+		t.Helper()
+		r, err := s.ChaptersOf(ctx, []int{1})
+		if err != nil || len(r) == 0 {
+			t.Fatalf("查询章节失败：%v", err)
+		}
+		return r
 	}
 	for index, number := range []float64{0, -1, 1.5, 2026, 5} {
-		chapter := r.Chapters.Nodes[index]
-		if chapter.Id != apitest.ChapterID(1, index+1) || chapter.ChapterNumber != number || chapter.User.IsRead != (index == 0) {
+		chapter := chapters(s)[index]
+		if chapter.ID != apitest.ChapterID(1, index+1) || chapter.Number != number || chapter.Read != (index == 0) {
 			t.Fatal("独立话数或默认章节状态错误")
 		}
 	}
-	if _, err := MarkChapters(ctx, s, []int{apitest.ChapterID(1, 3)}, true, nil); err != nil {
+	if _, err := s.MarkChapters(ctx, []int{apitest.ChapterID(1, 3)}, true); err != nil {
 		t.Fatal(err)
 	}
-	r, err = TrackingChapters(ctx, s, 1)
-	if err != nil || !r.Chapters.Nodes[2].User.IsRead || r.Chapters.Nodes[2].ChapterNumber != 1.5 {
-		t.Fatal("追踪章节没有共享标记已读状态")
+	if r := chapters(s); !r[2].Read || r[2].Number != 1.5 {
+		t.Fatal("话号没有和标记已读共用章节")
 	}
 	chapter := f.ChapterState(apitest.ChapterID(1, 1))
 	chapter.Read = false
 	f.SetChapter(chapter.ID, chapter)
-	r, err = TrackingChapters(ctx, s, 1)
-	if err != nil || r.Chapters.Nodes[0].User.IsRead {
-		t.Fatal("追踪章节没有使用 fixture 章节状态")
+	if chapters(s)[0].Read {
+		t.Fatal("没有用 fixture 的章节状态")
 	}
-	other, err := TrackingChapters(ctx, librarySession(t, apitest.New("NONE")), 1)
-	if err != nil || other.Chapters.Nodes[0].ChapterNumber != 1 {
+	if other := chapters(librarySession(t, apitest.New("NONE"))); other[0].Number != 1 {
 		t.Fatal("话数覆盖污染了另一实例")
 	}
 }
@@ -521,7 +523,7 @@ func TestTrackingRequestsRenewAuthenticationAndReturnResults(t *testing.T) {
 		t.Fatal("拉取续期后未返回新值")
 	}
 	f.ExpireAll()
-	if r, err := TrackingChapters(ctx, s, 1); err != nil || len(r.Chapters.Nodes) != 2 {
+	if r, err := s.ChaptersOf(ctx, []int{1}); err != nil || len(r) != 2 {
 		t.Fatal("章节查询续期后未返回数据")
 	}
 	f.ExpireAll()
