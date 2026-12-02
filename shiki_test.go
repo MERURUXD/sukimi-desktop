@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
@@ -163,5 +164,29 @@ func TestShikiCategoryManager(t *testing.T) {
 	}
 	if got := m.visibleItems(); len(got) != 2 || got[1].name != "新番" {
 		t.Fatalf("界面上的分类 %+v", got)
+	}
+}
+
+// 连着 Shiki 看首页的继续阅读与历史页：最近读的是第 2 话，接着读第 3 话。
+func TestShikiHomeAndHistory(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	b := shikiBook()
+	for i := range b.Manga[0].Chapters {
+		b.Manga[0].Chapters[i].Read = b.Manga[0].Chapters[i].ChapterNumber <= 2
+	}
+	now := time.Now().UnixMilli()
+	b.Manga[0].History = []shikitest.History{{URL: "/m/star/1", LastRead: now - 7_200_000}, {URL: "/m/star/2", LastRead: now - 3_600_000}}
+	s.Import(admin, b)
+	h := newHarness(t, "NONE", nil, "")
+	h.a.landing, h.a.section = sectionHome, sectionHome
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("首页的继续阅读", func() bool { return h.tt.HasText("星海") && h.tt.HasText("第 3 话") })
+	h.a.goTo(sectionHistory)
+	h.until("历史", func() bool { return h.a.history != nil && !h.a.history.loading && h.tt.HasText("第 2 话") })
+	if h.a.history.err != "" {
+		t.Fatalf("历史出错：%s", h.a.history.err)
 	}
 }

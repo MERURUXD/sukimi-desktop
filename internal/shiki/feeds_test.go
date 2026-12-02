@@ -1,0 +1,180 @@
+package shiki_test
+
+import (
+	"context"
+	"net/http/httptest"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/shiki/shikitest"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
+)
+
+// 「星海」读过第 1、2 话（第 2 话读得晚），第 3 话没读。
+func readTwice() shikitest.Backup {
+	b := library()
+	star := &b.Manga[0]
+	for i := range star.Chapters {
+		star.Chapters[i].Read = star.Chapters[i].ChapterNumber <= 2
+	}
+	star.History = []shikitest.History{{URL: "/m/star/1", LastRead: 1_760_000_000_000}, {URL: "/m/star/2", LastRead: 1_760_000_500_000}}
+	return b
+}
+
+func seededWith(t *testing.T, b shikitest.Backup) *sk.Session {
+	t.Helper()
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), b)
+	return login(t, s, &backend.MemoryTokens{}, nil)
+}
+
+func names(reads []backend.Read) (out []string) {
+	for _, r := range reads {
+		out = append(out, r.Manga.Title+" "+r.Chapter.Name)
+	}
+	return out
+}
+
+func TestHistoryPagesNewestFirstAndStopsAtSince(t *testing.T) {
+	se := seededWith(t, readTwice())
+	p, err := se.History(ctx, backend.ReadsQuery{Limit: 1})
+	if err != nil || !slices.Equal(names(p.Items), []string{"星海 第 2 话"}) || p.Next == "" || p.Total != -1 {
+		t.Fatalf("第一页 %v next=%q total=%d, %v", names(p.Items), p.Next, p.Total, err)
+	}
+	if r := p.Items[0]; r.Chapter.LastReadAt != 1_760_000_500 || !r.Chapter.Read || r.Manga.Title != "星海" {
+		t.Fatalf("记录 %+v", r)
+	}
+	if p, err = se.History(ctx, backend.ReadsQuery{Cursor: p.Next, Limit: 1}); err != nil || !slices.Equal(names(p.Items), []string{"星海 第 1 话"}) {
+		t.Fatalf("第二页 %v, %v", names(p.Items), err)
+	}
+	p, err = se.History(ctx, backend.ReadsQuery{Limit: 10, Since: 1_760_000_100})
+	if err != nil || !slices.Equal(names(p.Items), []string{"星海 第 2 话"}) || p.Next != "" {
+		t.Fatalf("since 以后 %v next=%q, %v", names(p.Items), p.Next, err)
+	}
+}
+
+// 移出历史用 Shiki 的删历史：记录没了，已读还在。
+func TestHideHistoryKeepsReadState(t *testing.T) {
+	se := seededWith(t, readTwice())
+	p, _ := se.History(ctx, backend.ReadsQuery{Limit: 10})
+	second := p.Items[0].Chapter.ID
+	if err := se.HideHistory(ctx, []int{second}, p.Items[0].Chapter.LastReadAt); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ = se.History(ctx, backend.ReadsQuery{Limit: 10}); !slices.Equal(names(p.Items), []string{"星海 第 1 话"}) {
+		t.Fatalf("移出后历史 %v", names(p.Items))
+	}
+	d, _ := se.MangaDetail(ctx, p.Items[0].Manga.ID, false)
+	if !d.Chapters[1].Read {
+		t.Fatal("移出历史把已读也清了")
+	}
+	if err := se.HideHistory(ctx, nil, 0); err != nil {
+		t.Fatalf("什么都不移：%v", err)
+	}
+}
+
+func TestRecentReadsCarryFirstUnread(t *testing.T) {
+	se := seededWith(t, readTwice())
+	reads, err := se.RecentReads(ctx)
+	if err != nil || len(reads) != 2 {
+		t.Fatalf("最近阅读 %v, %v", names(reads), err)
+	}
+	r := reads[0]
+	if r.Chapter.Name != "第 2 话" || r.Manga.Title != "星海" || r.Manga.Unread != 1 || !r.Manga.InLibrary || r.Manga.SourceName != "虚构图源" {
+		t.Fatalf("最近一条 %+v", r)
+	}
+	if r.FirstUnread == nil || r.FirstUnread.Name != "第 3 话" || r.FirstUnread.Number != 3 {
+		t.Fatalf("最先没读的一话 %+v", r.FirstUnread)
+	}
+}
+
+func TestUpdatesAndSummaries(t *testing.T) {
+	se := seededWith(t, library())
+	// 导入时的章节是作品第一次抓到的那批，不算更新
+	if p, err := se.Updates(ctx, backend.UpdatesQuery{Limit: 1000}); err != nil || len(p.Items) != 0 || p.Total != -1 {
+		t.Fatalf("更新 %+v, %v", p, err)
+	}
+	lib, _ := se.Library(ctx)
+	fog := byTitle(t, lib, "雾港")
+	got, err := se.MangaSummaries(ctx, []int{fog.ID, 999999})
+	if err != nil || len(got) != 1 || got[0].Title != "雾港" || got[0].SourceName != "虚构图源" || !got[0].InLibrary {
+		t.Fatalf("摘要 %+v, %v", got, err)
+	}
+	if got, err := se.MangaSummaries(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("空摘要 %+v, %v", got, err)
+	}
+}
+
+// 推送连上后，检查更新的开始与结束都经事件流到；结束后有了上次检查时间。
+func TestWatchUpdatesFollowsLibraryUpdate(t *testing.T) {
+	se := seededWith(t, library())
+	var mu sync.Mutex
+	var lives []bool
+	var jobs []backend.UpdateJob
+	watch, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		se.WatchUpdates(watch, func(up bool) { mu.Lock(); lives = append(lives, up); mu.Unlock() },
+			func(j backend.UpdateJob) { mu.Lock(); jobs = append(jobs, j); mu.Unlock() })
+	}()
+	t.Cleanup(func() { stop(); <-done })
+	waitFor(t, "推送连上", func() bool { mu.Lock(); defer mu.Unlock(); return len(jobs) > 0 && len(lives) > 0 && lives[0] })
+	if _, err := se.UpdateLibrary(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "检查开始又结束", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		started := slices.IndexFunc(jobs, func(j backend.UpdateJob) bool { return j.Running })
+		return started >= 0 && !jobs[len(jobs)-1].Running
+	})
+	if at, err := se.LastUpdate(ctx); err != nil || at == 0 {
+		t.Fatalf("上次检查时间 %d, %v", at, err)
+	}
+	if j, err := se.UpdateStatus(ctx); err != nil || j.Running {
+		t.Fatalf("状态 %+v, %v", j, err)
+	}
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("等不到%s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// 事件流断了：报没连上，过一会儿自己连回来。
+func TestWatchUpdatesReconnects(t *testing.T) {
+	s := shikitest.Start(t)
+	front := httptest.NewServer(s.Shiki.Handler())
+	t.Cleanup(front.Close)
+	se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var lives []bool
+	watch, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		se.WatchUpdates(watch, func(up bool) { mu.Lock(); lives = append(lives, up); mu.Unlock() }, func(backend.UpdateJob) {})
+	}()
+	t.Cleanup(func() { stop(); <-done })
+	waitFor(t, "推送连上", func() bool { mu.Lock(); defer mu.Unlock(); return len(lives) == 1 })
+	front.CloseClientConnections()
+	waitFor(t, "断了又连上", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Equal(lives, []bool{true, false, true})
+	})
+}
