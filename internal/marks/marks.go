@@ -15,6 +15,9 @@ const (
 	Favorite = "favorite"
 )
 
+// ShelfKey 是分类元数据里的「搁置」，值为 "1"。
+const ShelfKey = "sukimi.shelf"
+
 func Prefix(feature string) string {
 	return "sukimi." + feature + "."
 }

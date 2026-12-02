@@ -1,0 +1,16 @@
+# 书库作品与图源在 Mihon 里的身份：Suwayomi 的图源 ID 就是 Mihon 的图源 ID，作品地址同 Mihon。
+# 换到别的服务端时靠它对上同一部作品。
+query LibraryOrigins {
+  mangas(condition: { inLibrary: true }) {
+    nodes {
+      id
+      sourceId
+      url
+    }
+  }
+  sources {
+    nodes {
+      id
+    }
+  }
+}

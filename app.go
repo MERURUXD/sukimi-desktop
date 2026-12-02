@@ -134,6 +134,7 @@ type app struct {
 	clientUpdate              *aboutUpdate
 	syncView                  *syncView
 	backupView                *backupView
+	marksImport               *marksImport
 	syncBackend               backend.Sync // nil 时走服务端；测试可替换
 	licensesOpen              bool
 	settingsTab, settingsBack string
@@ -265,6 +266,7 @@ func (a *app) resetSession() {
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet = nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
+	a.marksImport = nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
