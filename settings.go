@@ -19,6 +19,17 @@ type settingsTab struct {
 	group settingsNavGroup
 	view  func(*app, *ui.Context)
 	items []string
+	// hidden 为真时不列这一栏：连着的服务端没有这项功能。
+	hidden func(*app) bool
+}
+
+// lacks 是已经连上、服务端却没有这个可选接口；没连上时照常列出，界面同以前一样。
+func lacks[T any](a *app) bool {
+	if a.conn == nil {
+		return false
+	}
+	_, ok := a.conn.(T)
+	return !ok
 }
 
 type settingsNavGroup uint8
@@ -52,8 +63,10 @@ var settingsTabs = []settingsTab{
 	{id: "library", label: locales.Messages.SettingsTabLibrary, group: settingsDataGroup, view: (*app).librarySettings},
 	{id: "downloads", label: locales.Messages.SettingsTabDownloads, group: settingsDataGroup, view: (*app).downloadSettingsView},
 	{id: "sources", label: locales.Messages.SettingsTabSources, group: settingsDataGroup, view: (*app).sourceSettings},
-	{id: "backup", label: locales.Messages.SettingsTabBackup, group: settingsDataGroup, view: (*app).backupSettingsView},
-	{id: "sync", label: locales.Messages.SettingsTabSync, group: settingsDataGroup, view: (*app).syncSettingsView},
+	{id: "backup", label: locales.Messages.SettingsTabBackup, group: settingsDataGroup, view: (*app).backupSettingsView,
+		hidden: lacks[backend.Backups]},
+	{id: "sync", label: locales.Messages.SettingsTabSync, group: settingsDataGroup, view: (*app).syncSettingsView,
+		hidden: func(a *app) bool { return a.syncBackend == nil && lacks[backend.Sync](a) }},
 	{id: "tracking", label: locales.Messages.SettingsTabTracking, group: settingsDataGroup, view: (*app).trackingSettings},
 	{id: tabServer, label: locales.Messages.SettingsTabServer, group: settingsServerGroup, view: (*app).serverSettings},
 	{id: "about", label: locales.Messages.SettingsTabAbout, group: settingsServerGroup, view: (*app).aboutSettings},
@@ -64,6 +77,16 @@ func currentSettingsTab(id string) settingsTab {
 		if t.id == id {
 			return t
 		}
+	}
+	return settingsTabs[0]
+}
+
+func (t settingsTab) shown(a *app) bool { return t.hidden == nil || !t.hidden(a) }
+
+// shownSettingsTab 是要显示的分栏：记着的那一栏在这台服务端上不列时回到第一栏。
+func (a *app) shownSettingsTab() settingsTab {
+	if t := currentSettingsTab(a.settingsTab); t.shown(a) {
+		return t
 	}
 	return settingsTabs[0]
 }
@@ -95,12 +118,15 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 	m := locales.In(c.Locale())
 	var group settingsNavGroup
 	for _, tab := range settingsTabs {
+		if !tab.shown(a) {
+			continue
+		}
 		if tab.group != group {
 			group = tab.group
 			navGroup(c, t, group.label(m))
 		}
 		item := ui.SidebarItem(c, tab.id, nil, tab.label(m)).Height(34).Padding(0, 12).Radius(itemR)
-		if tab.id == a.settingsTab {
+		if tab.id == a.shownSettingsTab().id {
 			item.Background(ui.Transparent).Children(func() { rowSlide(c, "settings-nav", navSelected(t), itemR) })
 		}
 	}
@@ -110,7 +136,7 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 
 func (a *app) settingsView(c *ui.Context) {
 	m := locales.In(c.Locale())
-	t, tab := c.Theme(), currentSettingsTab(a.settingsTab)
+	t, tab := c.Theme(), a.shownSettingsTab()
 	label := tab.label(m)
 	ui.Scroll(c.Key("settings-" + tab.id)).Fill().Children(func() {
 		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {

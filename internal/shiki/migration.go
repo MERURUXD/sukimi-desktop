@@ -45,6 +45,8 @@ func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (b
 	return out, nil
 }
 
+func (s *Session) MigratesAll() bool { return true }
+
 // Migrate 交给 Shiki 的迁移接口一次做完：入库、分类、追踪、各话状态与元数据都带，按话号对上章节，
 // 在一个事务里；不删下载（下载是公共的）。选项里只看 KeepOld。
 // 结果里的已读、书签是迁移前后目标作品上新标上的。

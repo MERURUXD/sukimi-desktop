@@ -194,8 +194,8 @@ func TestExtensionsAndStores(t *testing.T) {
 	}
 
 	_, user := pluginSession(t, false)
-	if _, err := user.Extensions(ctx); err == nil {
-		t.Fatal("普通用户也列出了扩展")
+	if _, err := user.Extensions(ctx); !errors.Is(err, backend.ErrForbidden) {
+		t.Fatalf("普通用户列扩展：%v", err)
 	}
 }
 

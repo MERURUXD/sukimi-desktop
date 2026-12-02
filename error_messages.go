@@ -33,6 +33,11 @@ var localizedDomainErrors = []struct {
 	{backend.ErrSetupRequired, locales.Messages.ErrorSetupRequired},
 	{backend.ErrTooManyLogins, locales.Messages.ErrorTooManyLogins},
 	{backend.ErrInvalidFilePath, locales.Messages.ErrorServerFilePath},
+	{backend.ErrForbidden, locales.Messages.ErrorServerForbidden},
+	{backend.ErrNotFound, locales.Messages.ErrorServerNotFound},
+	{backend.ErrUnavailable, locales.Messages.ErrorServerUnavailable},
+	{backend.ErrServerBusy, locales.Messages.ErrorServerBusy},
+	{backend.ErrServer, locales.Messages.ErrorServerFailed},
 	{errNoMarkUser, locales.Messages.LibraryErrorNoMarkUser},
 	{bangumi.ErrInvalidInput, locales.Messages.TrackingErrorBgmInput},
 	{bangumi.ErrMissing, locales.Messages.TrackingErrorBgmMissing},
@@ -51,7 +56,13 @@ func domainErrorDetail(m locales.Messages, err error) string {
 	var token *backend.TokenSaveError
 	var bgm *bangumi.HTTPError
 	var request *bangumi.RequestError
+	var server *backend.ServerError
 	switch {
+	// 服务端的原话只在它就是要点时带上：图源怎么错了、请求哪里不对
+	case errors.As(err, &server) && server.Kind == backend.ErrUpstream:
+		return m.ErrorServerUpstream(server.Detail)
+	case errors.As(err, &server) && server.Kind == backend.ErrRejected:
+		return m.ErrorServerRejected(server.Detail)
 	case errors.As(err, &auth):
 		if auth.StatusCode != 0 {
 			return m.ErrorAuthHTTPStatus(strconv.Itoa(auth.StatusCode))

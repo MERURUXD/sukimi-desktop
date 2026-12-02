@@ -3865,6 +3865,76 @@ func (msgs Messages) ErrorTooManyLogins() string {
 	return Catalog.Format(msgs.locale, "errorTooManyLogins", nil)
 }
 
+// ErrorServerBusy says "服务端忙，请稍后再试"
+// in the language the app shows.
+func ErrorServerBusy() string { return In(i18n.Locale()).ErrorServerBusy() }
+
+// ErrorServerBusy says "服务端忙，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) ErrorServerBusy() string {
+	return Catalog.Format(msgs.locale, "errorServerBusy", nil)
+}
+
+// ErrorServerFailed says "服务端出错了"
+// in the language the app shows.
+func ErrorServerFailed() string { return In(i18n.Locale()).ErrorServerFailed() }
+
+// ErrorServerFailed says "服务端出错了"
+// in the language of msgs.
+func (msgs Messages) ErrorServerFailed() string {
+	return Catalog.Format(msgs.locale, "errorServerFailed", nil)
+}
+
+// ErrorServerForbidden says "这项操作要服务端的管理员账号"
+// in the language the app shows.
+func ErrorServerForbidden() string { return In(i18n.Locale()).ErrorServerForbidden() }
+
+// ErrorServerForbidden says "这项操作要服务端的管理员账号"
+// in the language of msgs.
+func (msgs Messages) ErrorServerForbidden() string {
+	return Catalog.Format(msgs.locale, "errorServerForbidden", nil)
+}
+
+// ErrorServerNotFound says "服务端上已经没有它了，可能已被删除"
+// in the language the app shows.
+func ErrorServerNotFound() string { return In(i18n.Locale()).ErrorServerNotFound() }
+
+// ErrorServerNotFound says "服务端上已经没有它了，可能已被删除"
+// in the language of msgs.
+func (msgs Messages) ErrorServerNotFound() string {
+	return Catalog.Format(msgs.locale, "errorServerNotFound", nil)
+}
+
+// ErrorServerRejected says "服务端不接受这个请求：{detail}"
+// in the language the app shows.
+func ErrorServerRejected(detail string) string { return In(i18n.Locale()).ErrorServerRejected(detail) }
+
+// ErrorServerRejected says "服务端不接受这个请求：{detail}"
+// in the language of msgs.
+func (msgs Messages) ErrorServerRejected(detail string) string {
+	return Catalog.Format(msgs.locale, "errorServerRejected", map[string]any{"detail": detail})
+}
+
+// ErrorServerUnavailable says "这个图源没有装好的插件，暂时用不了"
+// in the language the app shows.
+func ErrorServerUnavailable() string { return In(i18n.Locale()).ErrorServerUnavailable() }
+
+// ErrorServerUnavailable says "这个图源没有装好的插件，暂时用不了"
+// in the language of msgs.
+func (msgs Messages) ErrorServerUnavailable() string {
+	return Catalog.Format(msgs.locale, "errorServerUnavailable", nil)
+}
+
+// ErrorServerUpstream says "图源或插件仓库出错：{detail}"
+// in the language the app shows.
+func ErrorServerUpstream(detail string) string { return In(i18n.Locale()).ErrorServerUpstream(detail) }
+
+// ErrorServerUpstream says "图源或插件仓库出错：{detail}"
+// in the language of msgs.
+func (msgs Messages) ErrorServerUpstream(detail string) string {
+	return Catalog.Format(msgs.locale, "errorServerUpstream", map[string]any{"detail": detail})
+}
+
 // ErrorServerFilePath says "服务端文件路径无效"
 // in the language the app shows.
 func ErrorServerFilePath() string { return In(i18n.Locale()).ErrorServerFilePath() }
@@ -10341,6 +10411,16 @@ func MigrationUiTrackCount(count int) string { return In(i18n.Locale()).Migratio
 // in the language of msgs.
 func (msgs Messages) MigrationUiTrackCount(count int) string {
 	return Catalog.Format(msgs.locale, "migrationUiTrackCount", map[string]any{"count": count})
+}
+
+// MigrationUiServerTransfersAll says "已读、书签、分类与追踪由服务端一并带过去"
+// in the language the app shows.
+func MigrationUiServerTransfersAll() string { return In(i18n.Locale()).MigrationUiServerTransfersAll() }
+
+// MigrationUiServerTransfersAll says "已读、书签、分类与追踪由服务端一并带过去"
+// in the language of msgs.
+func (msgs Messages) MigrationUiServerTransfersAll() string {
+	return Catalog.Format(msgs.locale, "migrationUiServerTransfersAll", nil)
 }
 
 // MigrationUiTransfer says "一起带过去"

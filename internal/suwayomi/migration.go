@@ -59,6 +59,8 @@ func (s *Session) MigrationBook(ctx context.Context, id int, fromSource bool) (b
 	return out, nil
 }
 
+func (s *Session) MigratesAll() bool { return false }
+
 // Migrate 在 Suwayomi 上一步步做：服务端没有迁移接口。哪一步失败就停在哪一步，
 // 已做的不回滚，旧作品只在别的都确认了之后才移出。
 func (s *Session) Migrate(ctx context.Context, from, to int, opts backend.MigrateOptions, step func(backend.MigrateStep)) (out backend.MigrateResult, err error) {

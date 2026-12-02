@@ -28,7 +28,7 @@ type MigrationChapter struct {
 	Read, Bookmarked, Downloaded bool
 }
 
-// MigrateOptions 是一起带过去的东西。总是全带的服务端（Shiki）只看 KeepOld。
+// MigrateOptions 是一起带过去的东西。MigratesAll 的服务端只看 KeepOld。
 type MigrateOptions struct {
 	Read, Bookmarks, Tracks bool
 	// Categories 是目标作品要加进的分类（搁置算不算由界面定）。
@@ -91,4 +91,6 @@ type Migration interface {
 	// Migrate 把当前账号在 from 上的东西带到 to：入库、分类、追踪、已读、书签，按话号对上章节，
 	// 选项允许时最后移出 from。只在都带过去了之后才移出旧作品。step 报告进度，可从任意 goroutine 调用。
 	Migrate(ctx context.Context, from, to int, opts MigrateOptions, step func(MigrateStep)) (MigrateResult, error)
+	// MigratesAll 为真时服务端总是全带（已读、书签、分类、追踪），也不删下载，界面不让选这几项。
+	MigratesAll() bool
 }

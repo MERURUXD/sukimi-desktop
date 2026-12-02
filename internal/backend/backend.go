@@ -60,6 +60,29 @@ var (
 	ErrNotSupported = errors.New("当前服务端不支持这个功能")
 )
 
+// 服务端拒绝或做不成请求的几种情形，见 ServerError。
+var (
+	ErrForbidden   = errors.New("没有权限")
+	ErrNotFound    = errors.New("服务端上没有")
+	ErrRejected    = errors.New("服务端不接受这个请求")
+	ErrUnavailable = errors.New("图源没有可用的插件")
+	ErrUpstream    = errors.New("图源或插件仓库出错")
+	ErrServerBusy  = errors.New("服务端忙")
+	ErrServer      = errors.New("服务端出错")
+)
+
+// ServerError 是服务端回的错误：Is 认 Kind（上面那几种之一），Detail 是服务端的原话（英文），
+// Err 是原来的错误。
+type ServerError struct {
+	Kind   error
+	Detail string
+	Err    error
+}
+
+func (e *ServerError) Error() string        { return e.Err.Error() }
+func (e *ServerError) Is(target error) bool { return target == e.Kind }
+func (e *ServerError) Unwrap() error        { return e.Err }
+
 type TokenSaveError struct{ Err error }
 
 func (e *TokenSaveError) Error() string { return "保存登录令牌失败：" + e.Err.Error() }

@@ -123,7 +123,7 @@ func (s *Session) conn() (*client.Client, int) {
 // fail 把 client 的错误换成界面认得的：会话被拒说明续期也失败了，这一轮登录作废、通知一次。
 func (s *Session) fail(epoch int, err error) error {
 	if !client.IsCode(err, api.CodeUnauthorized) {
-		return err
+		return serverError(err)
 	}
 	s.mu.Lock()
 	notify := s.epoch == epoch && !s.lost && s.auth == backend.AuthLogin
@@ -136,6 +136,31 @@ func (s *Session) fail(epoch int, err error) error {
 		go s.signal()
 	}
 	return backend.ErrNoToken
+}
+
+var serverErrors = map[string]error{
+	api.CodeForbidden:       backend.ErrForbidden,
+	api.CodeNotFound:        backend.ErrNotFound,
+	api.CodeInvalid:         backend.ErrRejected,
+	api.CodeConflict:        backend.ErrRejected,
+	api.CodeTooLarge:        backend.ErrRejected,
+	api.CodeUnavailable:     backend.ErrUnavailable,
+	api.CodeUpstream:        backend.ErrUpstream,
+	api.CodeTooManyRequests: backend.ErrServerBusy,
+	api.CodeInternal:        backend.ErrServer,
+}
+
+// serverError 给服务端回的错误标上领域里的种类，原错误留在链上。
+func serverError(err error) error {
+	var ce *client.Error
+	if !errors.As(err, &ce) {
+		return err
+	}
+	kind, ok := serverErrors[ce.Code]
+	if !ok {
+		kind = backend.ErrServer
+	}
+	return &backend.ServerError{Kind: kind, Detail: ce.Message, Err: err}
 }
 
 // call 用这一轮的 client 调 fn，错误经 fail 换过。
@@ -175,7 +200,7 @@ func (s *Session) Login(ctx context.Context, username, password string) error {
 	case client.IsCode(err, api.CodeTooManyRequests):
 		return backend.ErrTooManyLogins
 	case err != nil:
-		return err
+		return serverError(err)
 	}
 	return s.takeSaveErr(epoch)
 }
