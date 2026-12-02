@@ -1,0 +1,34 @@
+package shiki
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+// Origins 的 Mihon 来自图源答应的 Mihon 图源 ID：备份导进来的图源答应备份里的那个，插件图源答应插件声明的。
+func (s *Session) Origins(ctx context.Context) (backend.OriginIndex, error) {
+	lib, err := call(ctx, s, func(c *client.Client) (api.Library, error) { return c.Library(ctx) })
+	if err != nil {
+		return backend.OriginIndex{}, err
+	}
+	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
+	if err != nil {
+		return backend.OriginIndex{}, err
+	}
+	out := backend.OriginIndex{Mihon: map[string][]string{}}
+	for _, src := range sources {
+		if len(src.MihonIDs) > 0 {
+			out.Mihon[strconv.FormatInt(src.ID, 10)] = src.MihonIDs
+		}
+	}
+	for _, e := range lib.Entries {
+		mg := e.Manga
+		out.Manga = append(out.Manga, backend.MangaOrigin{ID: int(mg.ID), Source: strconv.FormatInt(mg.SourceID, 10), URL: mg.URL})
+	}
+	return out, nil
+}

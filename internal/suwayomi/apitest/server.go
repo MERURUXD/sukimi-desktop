@@ -360,6 +360,23 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		data(`{"categories":` + f.categoryListJSON() + `,` +
 			`"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
+	case "LibraryOrigins":
+		var nodes []string
+		sources := map[int]bool{}
+		for _, id := range f.libraryIDs() {
+			m := f.manga(id)
+			url := m.URL
+			if url == "" {
+				url = fmt.Sprintf("/manga/%d", id)
+			}
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"sourceId":"%d","url":%q}`, id, m.Source, url))
+			sources[m.Source] = true
+		}
+		var srcs []string
+		for id := range sources {
+			srcs = append(srcs, fmt.Sprintf(`{"id":"%d"}`, id))
+		}
+		data(`{"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]},"sources":{"nodes":[` + strings.Join(srcs, ",") + `]}}`)
 	case "RefreshMangaDetail":
 		if f.failOps["RefreshMangaDetail"] {
 			fail("source unavailable")
@@ -610,8 +627,10 @@ type Manga struct {
 	LastReadAt, FetchedAt int64  // 秒；LastReadAt 为 0 表示未读
 	Status                string // ONGOING 或 COMPLETED
 	Source                int
-	Genre                 []string
-	Description           string
+	// URL 是作品在源上的地址，空为 /manga/<id>
+	URL         string
+	Genre       []string
+	Description string
 	// ThumbStamp 对应 thumbnailUrlLastFetched（秒），测试改它模拟服务端刷新了封面
 	ThumbStamp int64
 }

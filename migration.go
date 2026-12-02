@@ -111,7 +111,7 @@ func makeMigrationPreview(from, to backend.MigrationBook) migrationPreview {
 		if c.Default || existing[c.ID] {
 			continue
 		}
-		if _, shelved := c.Meta[shelfMetaKey]; shelved {
+		if _, shelved := c.Meta[marks.ShelfKey]; shelved {
 			p.shelves = append(p.shelves, c.ID)
 		} else {
 			p.categories = append(p.categories, c.ID)

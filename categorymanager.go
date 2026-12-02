@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -25,7 +26,7 @@ type managedCategory struct {
 }
 
 func (c managedCategory) editable() bool {
-	return !c.isDefault && !slices.ContainsFunc(c.meta, func(m categoryMeta) bool { return m.key == "sukimi.shelf" })
+	return !c.isDefault && !slices.ContainsFunc(c.meta, func(m categoryMeta) bool { return m.key == marks.ShelfKey })
 }
 
 type categoryAction string

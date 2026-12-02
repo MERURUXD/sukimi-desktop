@@ -16067,6 +16067,104 @@ func (msgs Messages) SettingsManga() string {
 	return Catalog.Format(msgs.locale, "settingsManga", nil)
 }
 
+// SettingsMarksImport says "从 Suwayomi 带来标记"
+// in the language the app shows.
+func SettingsMarksImport() string { return In(i18n.Locale()).SettingsMarksImport() }
+
+// SettingsMarksImport says "从 Suwayomi 带来标记"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImport() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImport", nil)
+}
+
+// SettingsMarksImportIntro says "稍后再看、特别关心、NSFW、自建标签与搁置存在 Suwayomi 上，换到 Shiki …"
+// in the language the app shows.
+func SettingsMarksImportIntro() string { return In(i18n.Locale()).SettingsMarksImportIntro() }
+
+// SettingsMarksImportIntro says "稍后再看、特别关心、NSFW、自建标签与搁置存在 Suwayomi 上，换到 Shiki …"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportIntro() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportIntro", nil)
+}
+
+// SettingsMarksImportAddress says "Suwayomi 地址"
+// in the language the app shows.
+func SettingsMarksImportAddress() string { return In(i18n.Locale()).SettingsMarksImportAddress() }
+
+// SettingsMarksImportAddress says "Suwayomi 地址"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportAddress() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportAddress", nil)
+}
+
+// SettingsMarksImportAddressPlaceholder says "例如 http://127.0.0.1:4567"
+// in the language the app shows.
+func SettingsMarksImportAddressPlaceholder() string {
+	return In(i18n.Locale()).SettingsMarksImportAddressPlaceholder()
+}
+
+// SettingsMarksImportAddressPlaceholder says "例如 http://127.0.0.1:4567"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportAddressPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportAddressPlaceholder", nil)
+}
+
+// SettingsMarksImportLoginPlaceholder says "要登录时才填"
+// in the language the app shows.
+func SettingsMarksImportLoginPlaceholder() string {
+	return In(i18n.Locale()).SettingsMarksImportLoginPlaceholder()
+}
+
+// SettingsMarksImportLoginPlaceholder says "要登录时才填"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportLoginPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportLoginPlaceholder", nil)
+}
+
+// SettingsMarksImportStart says "带过来"
+// in the language the app shows.
+func SettingsMarksImportStart() string { return In(i18n.Locale()).SettingsMarksImportStart() }
+
+// SettingsMarksImportStart says "带过来"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportStart() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportStart", nil)
+}
+
+// SettingsMarksImportRunning says "正在带…"
+// in the language the app shows.
+func SettingsMarksImportRunning() string { return In(i18n.Locale()).SettingsMarksImportRunning() }
+
+// SettingsMarksImportRunning says "正在带…"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportRunning() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportRunning", nil)
+}
+
+// SettingsMarksImportDone says "带过来 {moved, number, ::group-off} 个，这边已有 {kept, number, ::group-off} 个，对不上 {unmatched, num…"
+// in the language the app shows.
+func SettingsMarksImportDone(moved int, kept int, unmatched int, unknown int) string {
+	return In(i18n.Locale()).SettingsMarksImportDone(moved, kept, unmatched, unknown)
+}
+
+// SettingsMarksImportDone says "带过来 {moved, number, ::group-off} 个，这边已有 {kept, number, ::group-off} 个，对不上 {unmatched, num…"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportDone(moved int, kept int, unmatched int, unknown int) string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportDone", map[string]any{"moved": moved, "kept": kept, "unmatched": unmatched, "unknown": unknown})
+}
+
+// SettingsMarksImportNotSuwayomi says "这个地址上不是 Suwayomi 服务端"
+// in the language the app shows.
+func SettingsMarksImportNotSuwayomi() string {
+	return In(i18n.Locale()).SettingsMarksImportNotSuwayomi()
+}
+
+// SettingsMarksImportNotSuwayomi says "这个地址上不是 Suwayomi 服务端"
+// in the language of msgs.
+func (msgs Messages) SettingsMarksImportNotSuwayomi() string {
+	return Catalog.Format(msgs.locale, "settingsMarksImportNotSuwayomi", nil)
+}
+
 // SettingsMaxSources says "同时请求的来源数"
 // in the language the app shows.
 func SettingsMaxSources() string { return In(i18n.Locale()).SettingsMaxSources() }

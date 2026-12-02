@@ -2341,6 +2341,62 @@ func (v *LibraryMangasMangaNodeListNodesMangaType) __premarshalJSON() (*__premar
 	return &retval, nil
 }
 
+// LibraryOriginsMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
+type LibraryOriginsMangasMangaNodeList struct {
+	Nodes []LibraryOriginsMangasMangaNodeListNodesMangaType `json:"nodes"`
+}
+
+// GetNodes returns LibraryOriginsMangasMangaNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsMangasMangaNodeList) GetNodes() []LibraryOriginsMangasMangaNodeListNodesMangaType {
+	return v.Nodes
+}
+
+// LibraryOriginsMangasMangaNodeListNodesMangaType includes the requested fields of the GraphQL type MangaType.
+type LibraryOriginsMangasMangaNodeListNodesMangaType struct {
+	Id       int    `json:"id"`
+	SourceId string `json:"sourceId"`
+	Url      string `json:"url"`
+}
+
+// GetId returns LibraryOriginsMangasMangaNodeListNodesMangaType.Id, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsMangasMangaNodeListNodesMangaType) GetId() int { return v.Id }
+
+// GetSourceId returns LibraryOriginsMangasMangaNodeListNodesMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsMangasMangaNodeListNodesMangaType) GetSourceId() string { return v.SourceId }
+
+// GetUrl returns LibraryOriginsMangasMangaNodeListNodesMangaType.Url, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsMangasMangaNodeListNodesMangaType) GetUrl() string { return v.Url }
+
+// LibraryOriginsResponse is returned by LibraryOrigins on success.
+type LibraryOriginsResponse struct {
+	Mangas  LibraryOriginsMangasMangaNodeList   `json:"mangas"`
+	Sources LibraryOriginsSourcesSourceNodeList `json:"sources"`
+}
+
+// GetMangas returns LibraryOriginsResponse.Mangas, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsResponse) GetMangas() LibraryOriginsMangasMangaNodeList { return v.Mangas }
+
+// GetSources returns LibraryOriginsResponse.Sources, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsResponse) GetSources() LibraryOriginsSourcesSourceNodeList { return v.Sources }
+
+// LibraryOriginsSourcesSourceNodeList includes the requested fields of the GraphQL type SourceNodeList.
+type LibraryOriginsSourcesSourceNodeList struct {
+	Nodes []LibraryOriginsSourcesSourceNodeListNodesSourceType `json:"nodes"`
+}
+
+// GetNodes returns LibraryOriginsSourcesSourceNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsSourcesSourceNodeList) GetNodes() []LibraryOriginsSourcesSourceNodeListNodesSourceType {
+	return v.Nodes
+}
+
+// LibraryOriginsSourcesSourceNodeListNodesSourceType includes the requested fields of the GraphQL type SourceType.
+type LibraryOriginsSourcesSourceNodeListNodesSourceType struct {
+	Id string `json:"id"`
+}
+
+// GetId returns LibraryOriginsSourcesSourceNodeListNodesSourceType.Id, and is useful for accessing the field via an interface.
+func (v *LibraryOriginsSourcesSourceNodeListNodesSourceType) GetId() string { return v.Id }
+
 // LibraryResponse is returned by Library on success.
 type LibraryResponse struct {
 	Categories LibraryCategoriesCategoryNodeList `json:"categories"`
@@ -16694,6 +16750,47 @@ func LibraryChapterStates(
 	}
 
 	data_ = &LibraryChapterStatesResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by LibraryOrigins.
+const LibraryOrigins_Operation = `
+query LibraryOrigins {
+	mangas(condition: {inLibrary:true}) {
+		nodes {
+			id
+			sourceId
+			url
+		}
+	}
+	sources {
+		nodes {
+			id
+		}
+	}
+}
+`
+
+// 书库作品与图源在 Mihon 里的身份：Suwayomi 的图源 ID 就是 Mihon 的图源 ID，作品地址同 Mihon。
+// 换到别的服务端时靠它对上同一部作品。
+func LibraryOrigins(
+	ctx_ context.Context,
+	client_ graphql.Client,
+) (data_ *LibraryOriginsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "LibraryOrigins",
+		Query:  LibraryOrigins_Operation,
+	}
+
+	data_ = &LibraryOriginsResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

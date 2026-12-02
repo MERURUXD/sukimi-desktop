@@ -7,13 +7,12 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
 // 搁置（对齐网页版 features/shelf）：Suwayomi 仅支持按分类排除更新，因此每账号借用一个带 sukimi.shelf 元数据的隐藏分类（排除更新和下载）实现。
 // 只认元数据不认名称，多设备并发建出多个时均视为搁置分类；该分类不暴露在 UI，也不写入 manga.categories，仅置位 shelved。
-
-const shelfMetaKey = "sukimi.shelf"
 
 var (
 	iconArchive        = lucide(`<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>`)
@@ -26,7 +25,7 @@ func isShelfCategory[M any, P interface {
 	GetKey() string
 }](meta []M) bool {
 	for i := range meta {
-		if P(&meta[i]).GetKey() == shelfMetaKey {
+		if P(&meta[i]).GetKey() == marks.ShelfKey {
 			return true
 		}
 	}
@@ -45,7 +44,7 @@ func shelfSplit(n int, id func(int) int, shelf func(int) bool) (ids []int, shelv
 }
 
 func isShelf(c backend.Category) bool {
-	_, ok := c.Meta[shelfMetaKey]
+	_, ok := c.Meta[marks.ShelfKey]
 	return ok
 }
 
@@ -188,11 +187,11 @@ func createShelf(ctx context.Context, s backend.Categories) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	first := s.SetCategoryMeta(ctx, id, shelfMetaKey, "1")
+	first := s.SetCategoryMeta(ctx, id, marks.ShelfKey, "1")
 	if first == nil {
 		return id, nil
 	}
-	retry := s.SetCategoryMeta(ctx, id, shelfMetaKey, "1")
+	retry := s.SetCategoryMeta(ctx, id, marks.ShelfKey, "1")
 	if retry == nil {
 		return id, nil
 	}

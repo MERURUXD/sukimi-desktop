@@ -5,13 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func shelfCategories(f *apitest.Server) []apitest.Category {
 	var out []apitest.Category
 	for _, c := range f.CategoryList() {
-		if c.Meta[shelfMetaKey] != "" {
+		if c.Meta[marks.ShelfKey] != "" {
 			out = append(out, c)
 		}
 	}
@@ -58,7 +59,7 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 		{ID: 0, Name: "Default", Default: true},
 		{ID: 1, Name: "在追", Order: 1},
 		{ID: 2, Name: "完结", Order: 2},
-		{ID: 7, Name: "别的名字", Order: 3, Meta: map[string]string{shelfMetaKey: "1"}},
+		{ID: 7, Name: "别的名字", Order: 3, Meta: map[string]string{marks.ShelfKey: "1"}},
 	})
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
