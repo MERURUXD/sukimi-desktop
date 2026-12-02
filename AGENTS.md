@@ -43,7 +43,7 @@ gofmt -l .                               # 应无输出
 SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 ```
 
-改动后至少跑 `go tool mygo vet`、`gofmt -l .` 和相关测试（`testall -run <测试名>` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套测试和 `-race`；改动文案时跑 `go tool mygo i18n check`。仓库没有 CI，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
+改动后至少跑 `go tool mygo vet`、`gofmt -l .` 和相关测试（`testall -run <测试名>` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套测试和 `-race`；改动文案时跑 `go tool mygo i18n check`。仓库的 CI 只有对拉取请求的自动代码审查，没有构建和测试，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
 
 ## 工作流程
 
