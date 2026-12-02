@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -39,7 +40,8 @@ type backupView struct {
 
 func (a *app) openBackupView() *backupView {
 	if server, ok := a.conn.(backend.Backups); a.backupView == nil && ok {
-		a.backupView = &backupView{ctrl: &backupController{client: server}}
+		settings, _ := a.conn.(backend.BackupSettings)
+		a.backupView = &backupView{ctrl: &backupController{client: server, settings: settings}}
 		a.loadBackupView()
 	}
 	return a.backupView
@@ -47,7 +49,7 @@ func (a *app) openBackupView() *backupView {
 
 func (a *app) loadBackupView() {
 	s := a.backupView
-	if s == nil || s.loading || s.saving != "" {
+	if s == nil || s.ctrl.settings == nil || s.loading || s.saving != "" {
 		return
 	}
 	s.loading, s.err = true, nil
@@ -133,7 +135,7 @@ func (a *app) createBackup() {
 		if err != nil {
 			return func() { s.creating, s.problem = false, locales.Messages.SettingsBackupPathWriteFailed }
 		}
-		_, err = ctrl.createAndDownload(ctx, f)
+		left, err := ctrl.createAndDownload(ctx, f)
 		if closeErr := f.Close(); err == nil {
 			err = closeErr
 		}
@@ -150,7 +152,12 @@ func (a *app) createBackup() {
 		name := filepath.Base(path)
 		return func() {
 			s.creating = false
-			s.notice = func(m locales.Messages) string { return m.SettingsBackupSaved(name) }
+			s.notice = func(m locales.Messages) string {
+				if left > 0 {
+					return m.SettingsBackupSavedPartial(name, left)
+				}
+				return m.SettingsBackupSaved(name)
+			}
 		}
 	})
 }
@@ -243,6 +250,9 @@ func (a *app) pollRestore(job backend.RestoreJob, delay time.Duration) {
 			s.restoring = false
 			if st.Succeeded() {
 				s.notice = locales.Messages.SettingsRestoreComplete
+				if n := st.Failed; n > 0 {
+					s.notice = func(m locales.Messages) string { return m.SettingsRestoreCompletePartial(n) }
+				}
 				a.loadLibrary()
 			} else {
 				s.problem = locales.Messages.SettingsRestoreFailedKeep
@@ -295,7 +305,11 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		label, pct := restoreStep(m, s.status)
 		settingLine(c, func() {
 			settingName(c, label)
-			settingHint(c, m.SettingsRestoreContinueHint())
+			hint := m.SettingsRestoreContinueHint()
+			if a.cfg.Server == connect.LocalAddr { // 内置 Shiki 随 Sukimi 退出
+				hint = m.SettingsRestoreContinueLocalHint()
+			}
+			settingHint(c, hint)
 		}, func() {
 			ui.Box(c).Width(180).Height(4).Radius(2).Background(fillColor(t)).Shrink(0).Children(func() {
 				ui.Box(c).Width(180 * pct).Height(4).Radius(2).Background(t.Text)
@@ -319,6 +333,9 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	a.restoreSheet(c, s)
 
+	if s.ctrl.settings == nil {
+		return
+	}
 	if s.err != nil {
 		sectionHead(c, m.SettingsAutomaticBackup(), "", nil).Margin(30, 0, 6, 0)
 		problemLine(c, s.err(m), a.loadBackupView)
@@ -438,9 +455,12 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 			}
 			settingHint(c, m.SettingsMissingTrackers(strings.Join(names, ", ")))
 		}
-		acc := a.backupView.snap.Access
+		acc := s.snap.Access
 		// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸
 		ui.Column(c).Margin(4, -10, 0, -10).Children(func() {
+			if s.ctrl.settings == nil {
+				return
+			}
 			hint := m.SettingsRestoreServerSettingsHint()
 			if !acc.CanManageGlobal {
 				hint = m.SettingsSharedReadOnly()

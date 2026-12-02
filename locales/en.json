@@ -1976,5 +1976,8 @@
   "authRunLocal": "Run Shiki on this computer",
   "authLocalFailed": "The built-in Shiki could not start: {detail}",
   "authLocalNoDataDir": "No data folder was found, so the built-in Shiki has nowhere to keep its data.",
-  "serverLocal": "This computer (built-in Shiki)"
+  "serverLocal": "This computer (built-in Shiki)",
+  "settingsBackupSavedPartial": "Saved as “{name}”, without {count, plural, one {# manga} other {# manga}} from sources that have no Mihon ID",
+  "settingsRestoreCompletePartial": "Restore complete, but {count, plural, one {# manga} other {# manga}} couldn’t be restored",
+  "settingsRestoreContinueLocalHint": "You can keep using Sukimi. Quitting stops the restore; restore the same backup again later to finish it."
 }

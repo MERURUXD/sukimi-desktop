@@ -6,15 +6,12 @@ import (
 	"io"
 )
 
-// Backups 是 Suwayomi 的备份与恢复：自动备份设置只有管理员能改，恢复要先校验、再由用户确认。
+// Backups 是备份与恢复：备份是与 Tachiyomi / Mihon 通用的 .tachibk，恢复要先校验、再由用户确认。
 // Conn 不一定实现，界面用类型断言取。ValidatedBackup、RestoreConfirmation、RestoreJob 都由实现生成，
 // 实现只认自己发出的值，别处造的一律拒绝。
 type Backups interface {
-	ReadBackupSettingsAccess(ctx context.Context) (BackupSettingsAccess, error)
-	ReadAutoBackupSettings(ctx context.Context, access BackupSettingsAccess) (AutoBackupSettings, error)
-	SaveAutoBackupSettings(ctx context.Context, access BackupSettingsAccess, patch AutoBackupSettingsPatch) (AutoBackupSettings, error)
-	// CreateBackup 让服务端生成一份备份并写进 dst，返回服务端给的文件名。
-	CreateBackup(ctx context.Context, dst io.Writer) (string, error)
+	// CreateBackup 让服务端生成一份备份并写进 dst，left 是没能写进备份的漫画数。
+	CreateBackup(ctx context.Context, dst io.Writer) (left int, err error)
 	// ValidateBackup 出错时返回 nil。
 	ValidateBackup(ctx context.Context, file io.ReadSeeker, name string) (ValidatedBackup, error)
 	// ConfirmRestore 在用户明确确认后调用，得到只能用一次的确认。
@@ -22,6 +19,14 @@ type Backups interface {
 	// RestoreBackup 核对 file 仍是校验过的那份，出错时返回 nil。
 	RestoreBackup(ctx context.Context, v ValidatedBackup, file io.ReadSeeker, c RestoreConfirmation) (RestoreJob, error)
 	RestoreStatus(ctx context.Context, job RestoreJob) (RestoreStatus, error)
+}
+
+// BackupSettings 是 Suwayomi 备份里带的服务端设置：自动备份设置只有管理员能改，
+// 恢复时能选带不带服务端设置与个人设置（RestoreOptions）。没实现它的后端，恢复没有这些选项。
+type BackupSettings interface {
+	ReadBackupSettingsAccess(ctx context.Context) (BackupSettingsAccess, error)
+	ReadAutoBackupSettings(ctx context.Context, access BackupSettingsAccess) (AutoBackupSettings, error)
+	SaveAutoBackupSettings(ctx context.Context, access BackupSettingsAccess, patch AutoBackupSettingsPatch) (AutoBackupSettings, error)
 }
 
 // ValidatedBackup 是一次成功校验的结果。
@@ -139,6 +144,8 @@ type RestoreStatus struct {
 	State         RestoreState
 	MangaProgress int
 	TotalManga    int
+	// Failed 是恢复成功时没能恢复的漫画数。
+	Failed int
 }
 
 func (s RestoreStatus) Terminal() bool {

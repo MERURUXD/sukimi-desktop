@@ -7,7 +7,10 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-var _ backend.Backups = (*Session)(nil)
+var (
+	_ backend.Backups        = (*Session)(nil)
+	_ backend.BackupSettings = (*Session)(nil)
+)
 
 func (s *Session) ReadBackupSettingsAccess(ctx context.Context) (backend.BackupSettingsAccess, error) {
 	return NewBackupClient(s).ReadSettingsAccess(ctx)
@@ -21,16 +24,14 @@ func (s *Session) SaveAutoBackupSettings(ctx context.Context, access backend.Bac
 	return NewBackupClient(s).SaveAutoBackupSettings(ctx, access, patch)
 }
 
-func (s *Session) CreateBackup(ctx context.Context, dst io.Writer) (string, error) {
+// CreateBackup：Suwayomi 的备份不会漏下漫画。
+func (s *Session) CreateBackup(ctx context.Context, dst io.Writer) (int, error) {
 	c := NewBackupClient(s)
 	artifact, err := c.CreateBackup(ctx, nil)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
-	if err := c.DownloadBackup(ctx, artifact, dst); err != nil {
-		return "", err
-	}
-	return artifact.Name(), nil
+	return 0, c.DownloadBackup(ctx, artifact, dst)
 }
 
 func (s *Session) ValidateBackup(ctx context.Context, file io.ReadSeeker, name string) (backend.ValidatedBackup, error) {
