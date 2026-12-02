@@ -9,14 +9,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-func (s *Session) CurrentUser(ctx context.Context) (int, error) {
-	r, err := CurrentUser(ctx, s)
-	if err != nil {
-		return 0, err
-	}
-	return r.User.Id, nil
-}
-
 // Suwayomi 按偏移分页，游标就是十进制的偏移。
 func offsetOf(cursor string) int {
 	n, _ := strconv.Atoi(cursor)
@@ -42,12 +34,12 @@ func (s *Session) History(ctx context.Context, q backend.ReadsQuery) (backend.Pa
 	if err != nil {
 		return backend.Page[backend.Read]{}, err
 	}
-	c := r.Chapters
+	c, acct := r.Chapters, s.account(ctx)
 	page := backend.Page[backend.Read]{Items: make([]backend.Read, len(c.Nodes)), Total: c.TotalCount,
 		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
 	for i, n := range c.Nodes {
 		page.Items[i] = backend.Read{
-			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Pages: max(n.PageCount, 0), Meta: metaMap(n.Meta),
+			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Pages: max(n.PageCount, 0), HiddenAt: acct.hiddenAt(metaMap(n.Meta)),
 				ChapterState: backend.ChapterState{Read: n.User.IsRead, LastPage: n.User.LastPageRead, LastReadAt: seconds(n.User.LastReadAt)}},
 			Manga: backend.Manga{ID: n.Manga.Id, Title: n.Manga.Title, Cover: deref(n.Manga.ThumbnailUrl), SourceID: n.Manga.SourceId},
 		}
@@ -60,12 +52,12 @@ func (s *Session) readsSince(ctx context.Context, q backend.ReadsQuery, offset i
 	if err != nil {
 		return backend.Page[backend.Read]{}, err
 	}
-	c := r.Chapters
+	c, acct := r.Chapters, s.account(ctx)
 	page := backend.Page[backend.Read]{Items: make([]backend.Read, len(c.Nodes)), Total: -1,
 		Next: nextCursor(offset, len(c.Nodes), c.PageInfo.HasNextPage)}
 	for i, n := range c.Nodes {
 		page.Items[i] = backend.Read{
-			Chapter: backend.Chapter{Meta: metaMap(n.Meta),
+			Chapter: backend.Chapter{HiddenAt: acct.hiddenAt(metaMap(n.Meta)),
 				ChapterState: backend.ChapterState{Read: n.User.IsRead, LastReadAt: seconds(n.User.LastReadAt)}},
 			Manga: backend.Manga{ID: n.MangaId},
 		}
@@ -78,11 +70,11 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 	if err != nil {
 		return nil, err
 	}
-	reads := make([]backend.Read, len(r.Chapters.Nodes))
+	reads, acct := make([]backend.Read, len(r.Chapters.Nodes)), s.account(ctx)
 	for i, n := range r.Chapters.Nodes {
 		mg := n.Manga
 		x := backend.Read{
-			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Number: n.ChapterNumber, Pages: max(n.PageCount, 0), Meta: metaMap(n.Meta),
+			Chapter: backend.Chapter{ID: n.Id, Name: n.Name, Number: n.ChapterNumber, Pages: max(n.PageCount, 0), HiddenAt: acct.hiddenAt(metaMap(n.Meta)),
 				ChapterState: backend.ChapterState{Read: n.User.IsRead, LastPage: n.User.LastPageRead, LastReadAt: seconds(n.User.LastReadAt)}},
 			Manga: backend.Manga{ID: mg.Id, Title: mg.Title, Cover: deref(mg.ThumbnailUrl), Author: deref(mg.Author),
 				Status: StatusOf(mg.Status), InLibrary: mg.User.InLibrary, Unread: mg.User.UnreadCount},
@@ -151,9 +143,9 @@ func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Mang
 	if r == nil || r.Mangas.Nodes == nil {
 		return nil, backend.ErrIncomplete
 	}
-	out := make([]backend.Manga, len(r.Mangas.Nodes))
+	out, acct := make([]backend.Manga, len(r.Mangas.Nodes)), s.account(ctx)
 	for i, n := range r.Mangas.Nodes {
-		out[i] = MangaOf(n.LibraryMangaFields)
+		out[i] = mangaOf(n.LibraryMangaFields, acct)
 	}
 	return out, nil
 }

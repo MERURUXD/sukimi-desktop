@@ -11,6 +11,9 @@ import (
 
 const UserID = 1
 
+// PageBookmarkKey 是网页版记页书签的章节元数据键，带账号 id。
+func PageBookmarkKey(user int) string { return "sukimi.pageBookmarks." + strconv.Itoa(user) }
+
 // HiddenKey 是网页版记「从历史记录移除」的章节元数据键，带账号 id。
 const HiddenKey = "suwayomi-web.historyHiddenAt.1"
 
@@ -26,8 +29,11 @@ func (f *Server) serveMore(op string, vars map[string]any) (string, bool) {
 	}
 	switch op {
 	case "CurrentUser":
+		if f.UserError != "" {
+			return "!" + f.UserError, true
+		}
 		if f.NoUser {
-			return "", false
+			return `{"user":{"id":-1}}`, true
 		}
 		return fmt.Sprintf(`{"user":{"id":%d}}`, UserID), true
 	case "History":

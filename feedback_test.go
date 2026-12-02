@@ -65,13 +65,13 @@ func TestBookmarkErrorInReaderNotRepeated(t *testing.T) {
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.a.reader != nil })
-	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountLoadFailed())
+	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable())
 	if h.a.reader.bookmarkError == "" || h.failures() != 0 {
 		t.Fatalf("阅读器开着：顶栏 %q，底部失败 %d 条", h.a.reader.bookmarkError, h.failures())
 	}
 	d := h.a.reader.d
 	h.a.reader, h.a.screen = nil, screenMain
-	h.a.bookmarkNotice(d, zh.DetailBookmarkAccountLoadFailed())
+	h.a.bookmarkNotice(d, zh.DetailBookmarkAccountUnavailable())
 	if h.failures() != 1 {
 		t.Fatalf("阅读器关着时书签出错应在底部提示：%d 条", h.failures())
 	}
@@ -124,9 +124,9 @@ func TestBookmarkErrorDoesNotPinReaderBar(t *testing.T) {
 	h.openReader("虚构作品 1", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader && h.tt.HasText(zh.ReaderBack()) })
 	h.tt.Advance(barIdle + time.Second)
-	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountLoadFailed())
+	h.a.bookmarkNotice(h.a.reader.d, zh.DetailBookmarkAccountUnavailable())
 	h.tt.Frame()
-	if !h.tt.HasText(zh.DetailBookmarkAccountLoadFailed()) {
+	if !h.tt.HasText(zh.DetailBookmarkAccountUnavailable()) {
 		t.Fatalf("出错时顶栏没把错误亮出来；界面文字 %q", h.tt.Texts())
 	}
 	h.tt.Advance(barIdle + time.Second)

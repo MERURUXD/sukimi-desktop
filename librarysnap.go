@@ -17,7 +17,7 @@ import (
 const (
 	librarySnapName = "library"
 	// librarySnapFormat 在 backend.Library 的字段改了时加一
-	librarySnapFormat = "1"
+	librarySnapFormat = "2"
 )
 
 // kind 是当前连着的后端种类，没连上（离线书架）时为空，对不上任何已存的快照。

@@ -394,7 +394,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		}
 	}
 	if r.library != nil {
-		cats, books := libraryOf(api.LibraryOf(r.library))
+		cats, books := libraryOf(*r.library)
 		a.acceptLibrarySnapshot(books, cats, dl, progress)
 		a.startCoverWorkers()
 	}

@@ -41,7 +41,6 @@ func TestDeletedDownloadSurvivesOldDetailResponse(t *testing.T) {
 	ready, release := gateDownloadResponse(t, h, "MangaDetail")
 	h.a.openDetail(h.a.mangas[1])
 	waitGatedResponse(t, ready)
-	h.until("账号已读好", func() bool { return h.a.detail.user != nil })
 	applied := countPostedResults(h)
 	h.a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{2001}})
 	h.until("删除下载", func() bool { return h.a.downloadSnapshot() > 0 && !h.a.downloadBusy() })

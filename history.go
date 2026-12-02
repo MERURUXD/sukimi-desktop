@@ -1,21 +1,17 @@
 package main
 
 import (
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 const historyPage = 60
-
-// 与网页版共用的章节元数据键（后缀为账号 ID），记录移除时的阅读时间戳；此后未重读则隐藏。
-const hiddenKeyPrefix = "suwayomi-web.historyHiddenAt"
 
 type read struct {
 	id, manga       int
@@ -35,7 +31,6 @@ type history struct {
 	loading bool
 	err     string
 	gen     int
-	user    *int // nil 表示尚未取得当前账号，此时不隐藏任何记录
 	seg     int
 	query   string
 	list    ui.ListState
@@ -104,24 +99,18 @@ func (a *app) loadHistory(h *history, next bool) {
 	}
 	gen := h.gen
 	h.loading = true
-	s, ctx, known := a.conn, a.sessionCtx, h.user
+	s, ctx := a.conn, a.sessionCtx
 	cursor := ""
 	if next {
 		cursor = h.next
 	}
 	a.later(func() func() {
-		user := known
-		if user == nil {
-			if id, err := s.CurrentUser(ctx); err == nil {
-				user = &id
-			}
-		}
 		page, err := s.History(ctx, backend.ReadsQuery{Cursor: cursor, Limit: historyPage})
 		return func() {
 			if gen != h.gen {
 				return
 			}
-			h.loading, h.user = false, user
+			h.loading = false
 			if err != nil {
 				h.err = errorDetail(a.messages(), err)
 				return
@@ -132,11 +121,7 @@ func (a *app) loadHistory(h *history, next bool) {
 				x := read{
 					id: n.Chapter.ID, manga: n.Manga.ID, title: n.Manga.Title, cover: n.Manga.Cover, source: n.Manga.SourceID, name: n.Chapter.Name,
 					pages: n.Chapter.Pages, lastPage: n.Chapter.LastPage, done: n.Chapter.Read, at: n.Chapter.LastReadAt,
-				}
-				for k, v := range n.Chapter.Meta {
-					if hiddenBy(k, user) && x.at <= seconds(v, false) {
-						x.hidden = true
-					}
+					hidden: !home.Visible(n.Chapter.LastReadAt, n.Chapter.HiddenAt),
 				}
 				rows = append(rows, x)
 			}
@@ -153,45 +138,6 @@ func (a *app) loadHistory(h *history, next bool) {
 			}
 		}
 	})
-}
-
-// 不明账号时不隐藏；兼容旧版无账号后缀的键（仅对单用户 id 0 生效）。
-func hiddenBy(key string, user *int) bool {
-	if user == nil {
-		return false
-	}
-	return key == hiddenKeyPrefix+"."+strconv.Itoa(*user) || *user == 0 && key == hiddenKeyPrefix
-}
-
-// 解析书库时可能尚未取得当前账号，先暂存所有移除标记待后续按账号过滤。
-type hideMark struct {
-	key string
-	at  int64
-}
-
-// appendHides 按键名顺序收下章节元数据里的移除标记，结果与 map 的遍历顺序无关。
-func appendHides(marks []hideMark, meta map[string]string) []hideMark {
-	for _, k := range slices.Sorted(maps.Keys(meta)) {
-		marks = appendHide(marks, k, meta[k])
-	}
-	return marks
-}
-
-func appendHide(marks []hideMark, key, value string) []hideMark {
-	if !strings.HasPrefix(key, hiddenKeyPrefix) {
-		return marks
-	}
-	return append(marks, hideMark{key, seconds(value, false)})
-}
-
-func hiddenAt(marks []hideMark, user *int) []int64 {
-	var out []int64
-	for _, m := range marks {
-		if hiddenBy(m.key, user) {
-			out = append(out, m.at)
-		}
-	}
-	return out
 }
 
 // 按天每部仅保留最后读的一话（对齐网页版与 Mihon）。

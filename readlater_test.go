@@ -198,13 +198,7 @@ func TestLaterBulkRemoveAndFailedWrite(t *testing.T) {
 
 func TestLaterUsesAccountZeroOnLegacyServer(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.fake.NoUser = true
-	h.fake.Extra = func(op string, _ map[string]any) (string, bool) {
-		if op == "CurrentUser" {
-			return "!Validation error (FieldUndefined@[user]) : Field 'user' in type 'Query' is undefined", true
-		}
-		return "", false
-	}
+	h.fake.UserError = "Validation error (FieldUndefined@[user]) : Field 'user' in type 'Query' is undefined"
 	h.fake.SetGlobalMeta(marks.Key(marks.Later, 0, 2), "1800000000")
 	h.connect()
 	h.until("账号 0 的稍后再看", func() bool { return h.tt.HasText(zh.LibraryLaterTab(1)) })

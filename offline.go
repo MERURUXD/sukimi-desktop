@@ -472,7 +472,7 @@ func (a *app) openOfflineWork(w offlineWork) {
 		for _, c := range m.Chapters {
 			d.chapters = append(d.chapters, chapter{
 				id: c.ID, order: c.Order, name: c.Name, uploaded: c.Uploaded, pages: c.Pages,
-				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt, meta: map[string]string{},
+				lastPage: c.LastPage, read: c.Read, lastReadAt: c.LastReadAt,
 			})
 		}
 		o.open, a.authProblem = d, nil

@@ -307,7 +307,7 @@ func (a *app) homeWorks(pick func(*manga) bool) []*manga {
 
 func (a *app) homeWork(p *homePage, m *manga) home.Work {
 	return home.Work{Unread: m.unread, LastReadAt: m.read, EverRead: m.everRead,
-		Visible: home.Visible(m.read, hiddenAt(m.readHides, p.user))}
+		Visible: home.Visible(m.read, m.readHiddenAt)}
 }
 
 // 排除继续阅读和也在读里已有的作品，避免重复。

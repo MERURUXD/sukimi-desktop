@@ -76,7 +76,10 @@ type Server struct {
 
 	// Hidden 模拟「从历史记录移除」元数据：章节 id → 移除时阅读时间（秒），记于 UserID 名下
 	Hidden map[int]int64
+	// NoUser：服务端答了账号查询却没有当前账号（id 为 -1）。
 	NoUser bool
+	// UserError 非空时账号查询报这个错，如旧版服务端没有 user 查询。
+	UserError string
 	// Queue 为 nil 时使用 FakeQueue
 	Queue              []Download
 	DownloaderStopped  bool

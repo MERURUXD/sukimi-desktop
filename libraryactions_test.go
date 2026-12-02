@@ -432,7 +432,7 @@ func countPostedResults(h *harness) *int {
 func TestMarkUnreadInvalidatesPendingChapterOpen(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.a.openDetail(h.a.mangas[0])
-	h.until("初始详情", func() bool { return !h.a.detail.loading && h.a.detail.user != nil })
+	h.until("初始详情", func() bool { return !h.a.detail.loading && h.a.detail.fresh })
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "ChapterPages")
 	h.a.openChapter(h.a.detail, 1, "")

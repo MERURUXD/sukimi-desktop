@@ -35,10 +35,10 @@ type manga struct {
 	total               int
 	status              backend.MangaStatus
 	source, sourceName  string
-	// readName/readHides/everRead 供首页「好久没看」「还没开始读」区分未开始与被隐藏/仅标已读作品
-	readName  string
-	readHides []hideMark
-	everRead  bool
+	// readName/readHiddenAt/everRead 供首页「好久没看」「还没开始读」区分未开始与被隐藏/仅标已读作品
+	readName     string
+	readHiddenAt int64
+	everRead     bool
 
 	image     *ui.Bitmap
 	requested bool
@@ -373,7 +373,7 @@ func libraryManga(n backend.Manga) *manga {
 	m.categories, m.shelved = splitShelf(n.Categories)
 	if c := n.LastRead; c != nil {
 		m.read, m.readName = c.ReadAt, c.Name
-		m.readHides = appendHides(m.readHides, c.Meta)
+		m.readHiddenAt = c.HiddenAt
 	}
 	return m
 }

@@ -3,7 +3,6 @@ package apitest
 import (
 	"fmt"
 	"maps"
-	"strconv"
 	"strings"
 )
 
@@ -21,7 +20,7 @@ func (f *Server) serveBookmarks(op string, vars map[string]any) (string, bool) {
 		id := int(vars["id"].(float64))
 		key, _ := vars["key"].(string)
 		value, _ := vars["value"].(string)
-		if key != "sukimi.pageBookmarks."+strconv.Itoa(UserID) {
+		if key != PageBookmarkKey(UserID) {
 			return "!页面书签没有使用当前账号", true
 		}
 		c := f.chapter(id)

@@ -127,12 +127,12 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	id := apitest.ChapterID(1, 3)
 	other := h.fake.ChapterState(id)
-	other.PageBookmarks = map[string]string{pageBookmarkKey(apitest.UserID): "4"}
+	other.PageBookmarks = map[string]string{apitest.PageBookmarkKey(apitest.UserID): "4"}
 	h.fake.SetChapter(id, other) // 别处在快照之后加的
 	release := h.fake.Hold("MangaDetail")
 	defer release()
 	h.a.readChapterByID(m, id, entryUpdate, func() {})
-	h.until("按快照进阅读器", func() bool { return h.a.reader != nil && h.a.reader.d.user != nil })
+	h.until("按快照进阅读器", func() bool { return h.a.reader != nil })
 	r := h.a.reader
 	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
 	if h.fake.Requests("SetPageBookmarks") != 0 || r.bookmarkError != zh.DetailBookmarkSyncing() {
@@ -145,7 +145,7 @@ func TestPageBookmarkWaitsForFreshDetail(t *testing.T) {
 	}
 	h.a.togglePageBookmark(r.d, r.pages[r.index].ch, 0)
 	h.until("页书签写好", func() bool {
-		return h.fake.ChapterState(id).PageBookmarks[pageBookmarkKey(apitest.UserID)] == "0,4"
+		return h.fake.ChapterState(id).PageBookmarks[apitest.PageBookmarkKey(apitest.UserID)] == "0,4"
 	})
 }
 
@@ -174,7 +174,7 @@ func TestPageBookmarkRetriesFailedSync(t *testing.T) {
 	h.fake.SetFailOperation("MangaDetail", true)
 	h.a.readChapterByID(m, apitest.ChapterID(1, 3), entryUpdate, func() {})
 	h.until("按快照进阅读器，取最新的失败", func() bool {
-		return h.a.reader != nil && h.a.reader.d.user != nil && !h.a.reader.d.refreshing
+		return h.a.reader != nil && !h.a.reader.d.refreshing
 	})
 	r := h.a.reader
 	before := h.fake.Requests("MangaDetail")
@@ -206,11 +206,11 @@ func TestProgressPatchesClosedDetailSnap(t *testing.T) {
 
 // 交给后台存的快照不和详情共用 map：之后详情里改页书签不影响正在存的那份。
 func TestDetailSnapDoesNotShareMaps(t *testing.T) {
-	d := &detail{chapters: []chapter{{id: 1, meta: map[string]string{"k": "1"}}}, genres: []string{"甲"}}
+	d := &detail{chapters: []chapter{{id: 1, pageMarks: []int{1}}}, genres: []string{"甲"}}
 	s := snapOfDetail(d)
-	d.chapters[0].meta["k"] = "2"
+	d.chapters[0].pageMarks[0] = 2
 	d.genres[0] = "乙"
-	if s.Chapters[0].Meta["k"] != "1" || s.Genres[0] != "甲" {
+	if s.Chapters[0].PageMarks[0] != 1 || s.Genres[0] != "甲" {
 		t.Fatal("快照和详情共用了 map 或切片")
 	}
 }

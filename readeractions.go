@@ -162,10 +162,9 @@ func (a *app) toggleCurrentBookmark(later bool) {
 	if later {
 		p = r.pages[sp[len(sp)-1]]
 	}
-	if a.conn == nil || r.d.user == nil || a.bookmarks.pages[pageBookmarkTarget{r.d.chapters[p.ch].id, pageBookmarkKey(*r.d.user)}].pending {
-		return
+	if a.conn != nil {
+		a.togglePageBookmark(r.d, p.ch, p.num)
 	}
-	a.togglePageBookmark(r.d, p.ch, p.num)
 }
 
 // 重新取这一话的页面列表和图片，停在原来那页。

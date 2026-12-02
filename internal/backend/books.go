@@ -1,6 +1,9 @@
 package backend
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // 领域类型里的时间一律是 Unix 秒，0 表示没有；ID 是服务端给的整数（Shiki 是 int64，amd64 上的 int 装得下）。
 // 封面、页图这类文件只给不透明的服务端路径，经 Conn.Fetch 取。
@@ -64,9 +67,9 @@ type Manga struct {
 }
 
 type ReadChapter struct {
-	Name   string            `json:"name"`
-	ReadAt int64             `json:"readAt,omitempty"`
-	Meta   map[string]string `json:"meta,omitempty"`
+	Name     string `json:"name"`
+	ReadAt   int64  `json:"readAt,omitempty"`
+	HiddenAt int64  `json:"hiddenAt,omitempty"`
 }
 
 type Library struct {
@@ -90,6 +93,8 @@ type MangaDetail struct {
 	// LastReadChapter 是最近读的一话的 ID，0 为没有。
 	LastReadChapter int       `json:"lastReadChapter,omitempty"`
 	Chapters        []Chapter `json:"chapters"`
+	// PageBookmarksUnknown：有人记过页书签却查不到当前账号，各话的 PageBookmarks 不可信，不能按它改写。
+	PageBookmarksUnknown bool `json:"pageBookmarksUnknown,omitempty"`
 }
 
 type Chapter struct {
@@ -99,11 +104,14 @@ type Chapter struct {
 	// Number 是话号，-1 为不知道；只有首页最近阅读用到，详情里不填。
 	Number float64 `json:"number,omitempty"`
 	// FetchedAt 是首次抓到这一话的时间，只有更新列表里有。
-	FetchedAt  int64             `json:"fetchedAt,omitempty"`
-	Scanlator  string            `json:"scanlator,omitempty"`
-	UploadedAt int64             `json:"uploadedAt,omitempty"`
-	Pages      int               `json:"pages,omitempty"` // 服务端还没数过时为 0
-	Meta       map[string]string `json:"meta,omitempty"`
+	FetchedAt  int64  `json:"fetchedAt,omitempty"`
+	Scanlator  string `json:"scanlator,omitempty"`
+	UploadedAt int64  `json:"uploadedAt,omitempty"`
+	Pages      int    `json:"pages,omitempty"` // 服务端还没数过时为 0
+	// HiddenAt 是当前账号把这一话移出历史的时刻：阅读时间不晚于它的记录不显示，0 为没移过。
+	HiddenAt int64 `json:"hiddenAt,omitempty"`
+	// PageBookmarks 是当前账号在这一话上的页书签（从第 0 页起，升序），只有详情里有。
+	PageBookmarks []int `json:"pageBookmarks,omitempty"`
 	ChapterState
 }
 
@@ -157,4 +165,15 @@ type Books interface {
 	RemoveFromLibrary(ctx context.Context, ids []int) error
 	// ChangeCategories 把几部作品加进 add、移出 remove 里的分类，全有或全无。
 	ChangeCategories(ctx context.Context, manga, add, remove []int) ([]MangaCategories, error)
+	// SetBookmarks 给几话加上或去掉章节书签，服务端没确认全部时报 ErrBookmarkUnconfirmed。
+	SetBookmarks(ctx context.Context, ids []int, bookmarked bool) error
+	// SetPageBookmarks 整份覆盖当前账号在一话上的页书签，服务端没确认时报 ErrBookmarkUnconfirmed。
+	SetPageBookmarks(ctx context.Context, chapter int, pages []int) error
 }
+
+var (
+	// ErrAccountUnknown：服务端答了却没有当前账号，按账号存的东西（页书签、历史移除）不能写。
+	// 账号查询本身失败（断网、超时）时报原来的错。
+	ErrAccountUnknown      = errors.New("还没取得当前账号")
+	ErrBookmarkUnconfirmed = errors.New("服务端没有确认书签已保存")
+)

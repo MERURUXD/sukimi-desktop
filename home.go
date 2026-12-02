@@ -21,7 +21,6 @@ type homePage struct {
 	err      string
 	gen      int
 	stale    bool // 进度或历史变更后标记，下次进首页重取
-	user     *int // 过滤历史隐藏记录用；nil 表示未查到，不隐藏
 	cur      int
 	recent   []backend.Read // 留着原始结果：隐藏 NSFW 的开关或标记变了要重新筛；nil 是还没取到
 	hideKey  homeHideKey
@@ -82,27 +81,21 @@ func (a *app) loadHome(p *homePage) {
 	gen := p.gen
 	p.loading, p.stale = true, false
 	a.loadWeek(p)
-	s, ctx, known := a.conn, a.sessionCtx, p.user
+	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
-		user := known
-		if user == nil {
-			if id, err := s.CurrentUser(ctx); err == nil {
-				user = &id
-			}
-		}
 		r, err := s.RecentReads(ctx)
 		return func() {
 			if gen != p.gen {
 				return
 			}
-			p.loading, p.user = false, user
+			p.loading = false
 			if err != nil {
 				p.err = errorDetail(a.messages(), err)
 				return
 			}
 			p.err, p.loaded, p.recent = "", true, r
 			a.fillHome(p)
-			a.saveHomeRecent(user, r)
+			a.saveHomeRecent(r)
 		}
 	})
 }
@@ -122,11 +115,11 @@ func (a *app) fillHome(p *homePage) {
 			nodes = append(nodes, n)
 		}
 	}
-	p.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, p.user, a.now.Unix())
+	p.fill(nodes, len(p.recent) >= backend.RecentReadsLimit, a.now.Unix())
 }
 
 // full：服务端给的条数到了上限，更早几天的阅读可能不全。
-func (p *homePage) fill(nodes []backend.Read, full bool, user *int, now int64) {
+func (p *homePage) fill(nodes []backend.Read, full bool, now int64) {
 	reads := make([]home.Read, len(nodes))
 	p.anyRead = false
 	for i, n := range nodes {
@@ -135,7 +128,7 @@ func (p *homePage) fill(nodes []backend.Read, full bool, user *int, now int64) {
 			Manga: n.Manga.ID,
 			Chapter: home.Chapter{ID: c.ID, Name: c.Name, Number: c.Number, Pages: c.Pages, LastPage: c.LastPage,
 				Read: c.Read, LastReadAt: c.LastReadAt},
-			Visible: home.Visible(c.LastReadAt, hiddenAt(appendHides(nil, c.Meta), user)),
+			Visible: home.Visible(c.LastReadAt, c.HiddenAt),
 		}
 		if u := n.FirstUnread; u != nil {
 			reads[i].FirstUnread = &home.Chapter{ID: u.ID, Name: u.Name, Number: u.Number, Pages: u.Pages, LastPage: u.LastPage,
