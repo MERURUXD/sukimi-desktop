@@ -15,7 +15,7 @@ import (
 // 领域类型里只有当前账号的值；键名与网页版逐字一致由这里管。
 const (
 	hiddenKey       = "suwayomi-web.historyHiddenAt"
-	pageBookmarkKey = "sukimi.pageBookmarks"
+	pageBookmarkKey = backend.PageBookmarksKey
 )
 
 func accountKey(key string, user int) string { return key + "." + strconv.Itoa(user) }
@@ -112,31 +112,7 @@ func (a *account) pageBookmarks(meta map[string]string) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parsePageBookmarks(meta[accountKey(pageBookmarkKey, user)]), nil
-}
-
-// 同网页版：逗号分隔的页号，容忍空格、重复与混进来的非数字。
-func parsePageBookmarks(value string) []int {
-	var pages []int
-	for _, part := range strings.Split(value, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" || strings.IndexFunc(part, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
-			continue
-		}
-		if page, err := strconv.Atoi(part); err == nil && !slices.Contains(pages, page) {
-			pages = append(pages, page)
-		}
-	}
-	slices.Sort(pages)
-	return pages
-}
-
-func formatPageBookmarks(pages []int) string {
-	values := make([]string, len(pages))
-	for i, page := range pages {
-		values[i] = strconv.Itoa(page)
-	}
-	return strings.Join(values, ",")
+	return backend.ParsePageBookmarks(meta[accountKey(pageBookmarkKey, user)]), nil
 }
 
 func (s *Session) HideHistory(ctx context.Context, chapters []int, at int64) error {
@@ -174,7 +150,7 @@ func (s *Session) SetPageBookmarks(ctx context.Context, chapter int, pages []int
 	if err != nil {
 		return err
 	}
-	key, value := accountKey(pageBookmarkKey, user), formatPageBookmarks(pages)
+	key, value := accountKey(pageBookmarkKey, user), backend.FormatPageBookmarks(pages)
 	r, err := SetPageBookmarks(ctx, s, chapter, key, value)
 	if err != nil {
 		return err

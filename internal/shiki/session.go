@@ -153,6 +153,12 @@ func call[T any](ctx context.Context, s *Session, fn func(*client.Client) (T, er
 	return v, nil
 }
 
+// do 是不带结果的 call。
+func do(ctx context.Context, s *Session, fn func(*client.Client) error) error {
+	_, err := call(ctx, s, func(c *client.Client) (struct{}, error) { return struct{}{}, fn(c) })
+	return err
+}
+
 func (s *Session) current() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -407,8 +407,8 @@ func (a *app) syncOffline() {
 				}
 				n := r.Chapters[k]
 				if w, ok := replay(p, n.Read, n.LastPage); ok {
-					// 服务端没数过页数的话，写进度前要先让它载入页面
-					if n.Pages == 0 {
+					// Suwayomi 没数过页数的话，写进度前要先让它载入页面；Shiki 写进度不看页数
+					if n.Pages == 0 && s.Kind() == backend.Suwayomi {
 						if _, err := chapterPages(ctx, s, p.Chapter); err != nil {
 							continue
 						}

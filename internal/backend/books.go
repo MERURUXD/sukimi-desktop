@@ -3,6 +3,9 @@ package backend
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
+	"strings"
 )
 
 // 领域类型里的时间一律是 Unix 秒，0 表示没有；ID 是服务端给的整数（Shiki 是 int64，amd64 上的 int 装得下）。
@@ -178,3 +181,32 @@ var (
 	ErrAccountUnknown      = errors.New("还没取得当前账号")
 	ErrBookmarkUnconfirmed = errors.New("服务端没有确认书签已保存")
 )
+
+// PageBookmarksKey 是页书签的章节元数据键。Suwayomi 的章节元数据各账号共用，它的实现在键尾拼上账号号；
+// Shiki 的元数据本来就按用户分，原样用这个键。
+const PageBookmarksKey = "sukimi.pageBookmarks"
+
+// ParsePageBookmarks 读页书签的值：逗号分隔的页号（从 0 起），同网页版容忍空格、重复与混进来的非数字。
+func ParsePageBookmarks(value string) []int {
+	var pages []int
+	for _, part := range strings.Split(value, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.IndexFunc(part, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+			continue
+		}
+		if page, err := strconv.Atoi(part); err == nil && !slices.Contains(pages, page) {
+			pages = append(pages, page)
+		}
+	}
+	slices.Sort(pages)
+	return pages
+}
+
+// FormatPageBookmarks 是 ParsePageBookmarks 的反向，页号须已升序去重。
+func FormatPageBookmarks(pages []int) string {
+	values := make([]string, len(pages))
+	for i, page := range pages {
+		values[i] = strconv.Itoa(page)
+	}
+	return strings.Join(values, ",")
+}

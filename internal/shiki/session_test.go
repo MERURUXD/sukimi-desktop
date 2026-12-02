@@ -159,7 +159,7 @@ func TestFetchOnlyTakesServerPaths(t *testing.T) {
 func TestUnimplementedSaysSo(t *testing.T) {
 	s := shikitest.Start(t)
 	se := login(t, s, &backend.MemoryTokens{}, nil)
-	if _, err := se.GlobalMeta(ctx, "sukimi."); !errors.Is(err, backend.ErrNotSupported) {
+	if _, err := se.RecentReads(ctx); !errors.Is(err, backend.ErrNotSupported) {
 		t.Fatalf("err = %v", err)
 	}
 }

@@ -10,52 +10,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// Books
-
-func (s *Session) Library(ctx context.Context) (backend.Library, error) {
-	return backend.Library{}, backend.ErrNotSupported
-}
-
-func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (backend.MangaDetail, error) {
-	return backend.MangaDetail{}, backend.ErrNotSupported
-}
-
-func (s *Session) ChapterPages(ctx context.Context, chapter int) ([]string, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) SaveProgress(ctx context.Context, p backend.Progress) (backend.Unread, error) {
-	return backend.Unread{}, backend.ErrNotSupported
-}
-
-func (s *Session) MarkChapters(ctx context.Context, ids []int, read bool) ([]backend.Unread, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) ChaptersOf(ctx context.Context, manga []int) ([]backend.ChapterOf, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) AddToLibrary(ctx context.Context, id int) (backend.Manga, error) {
-	return backend.Manga{}, backend.ErrNotSupported
-}
-
-func (s *Session) RemoveFromLibrary(ctx context.Context, ids []int) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) ChangeCategories(ctx context.Context, manga, add, remove []int) ([]backend.MangaCategories, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) SetBookmarks(ctx context.Context, ids []int, bookmarked bool) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) SetPageBookmarks(ctx context.Context, chapter int, pages []int) error {
-	return backend.ErrNotSupported
-}
-
 // Feeds
 
 func (s *Session) HideHistory(ctx context.Context, chapters []int, at int64) error {
@@ -171,70 +125,6 @@ func (s *Session) SetDownloading(ctx context.Context, running bool) error {
 
 func (s *Session) DeleteDownloads(ctx context.Context, chapters []int) ([]backend.Downloaded, error) {
 	return nil, backend.ErrNotSupported
-}
-
-// Categories
-
-func (s *Session) Categories(ctx context.Context) ([]backend.CategoryDetail, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) CreateCategory(ctx context.Context, name string, excluded bool) (int, error) {
-	return 0, backend.ErrNotSupported
-}
-
-func (s *Session) RenameCategory(ctx context.Context, id int, name string) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) SetCategoryUpdate(ctx context.Context, id int, include backend.Inclusion) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) DeleteCategory(ctx context.Context, id int) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) MoveCategory(ctx context.Context, id, order int) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) SetCategoryMeta(ctx context.Context, id int, key, value string) error {
-	return backend.ErrNotSupported
-}
-
-// Meta
-
-func (s *Session) GlobalMeta(ctx context.Context, prefix string) (map[string]string, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) GlobalMetaKeys(ctx context.Context, keys []string) (map[string]string, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) SetGlobalMeta(ctx context.Context, entries []backend.MetaEntry) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) DeleteGlobalMeta(ctx context.Context, keys []string) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) MangaMeta(ctx context.Context, manga int) (map[string]string, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) SetMangaMeta(ctx context.Context, manga int, entries []backend.MetaEntry) error {
-	return backend.ErrNotSupported
-}
-
-func (s *Session) MangasWithMeta(ctx context.Context, prefix string) ([]int, error) {
-	return nil, backend.ErrNotSupported
-}
-
-func (s *Session) DeleteMangaMeta(ctx context.Context, manga []int, prefix string) error {
-	return backend.ErrNotSupported
 }
 
 // Tracking
