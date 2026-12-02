@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
@@ -41,8 +42,13 @@ func (a *app) connect() {
 	// 连不上时能不能看本机存的：只认上次连上的那台上的那个账号，退出登录后不给
 	root, away, last := a.offlineRoot, !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
 	cur := a.offStore()
+	dial := a.dial
 	a.later(func() func() {
-		info, err := connect.Probe(ctx, addr)
+		if addr != connect.LocalAddr {
+			// 换去别的服务端：内置的没人看着了，关掉它，别让定时更新还在跑
+			stopLocal(dial)
+		}
+		info, err := dial.Probe(ctx, addr)
 		if info.TooOld {
 			return func() {
 				a.busy = false
@@ -63,6 +69,9 @@ func (a *app) connect() {
 				case away && local != nil && local.Count() > 0:
 					a.showOffline(local, a.authProblem)
 				}
+				if a.screen == screenConnect {
+					a.dropLocalAddr()
+				}
 			}
 		}
 		// 本机只存一台服务端的令牌，换了一台就删掉旧的，免得把 A 的令牌发给 B。
@@ -73,7 +82,7 @@ func (a *app) connect() {
 			a.dropSnaps()
 		}
 		var s backend.Conn
-		s = connect.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
+		s = dial.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
 		var acct backend.Account
 		var local *offline.Store
@@ -163,8 +172,14 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store) {
 }
 
 func connectProblem(err error) catalogError {
-	if errors.Is(err, backend.ErrUnsupportedAuth) {
+	var local *connect.LocalError
+	switch {
+	case errors.Is(err, backend.ErrUnsupportedAuth):
 		return locales.Messages.AuthUnsupportedMethod
+	case errors.Is(err, connect.ErrNoLocal):
+		return locales.Messages.AuthLocalNoDataDir
+	case errors.As(err, &local):
+		return func(m locales.Messages) string { return m.AuthLocalFailed(errorDetail(m, local.Err)) }
 	}
 	return func(m locales.Messages) string { return m.AuthConnectFailed(errorDetail(m, err)) }
 }
@@ -240,6 +255,14 @@ func (a *app) changeServer() {
 	// 登录表单只属于旧服务端：留着会把没提交的用户名和密码带到新服务端的登录里
 	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""
 	a.screen = screenConnect
+	a.dropLocalAddr()
+}
+
+// dropLocalAddr 清掉地址框里内置 Shiki 的地址：它不是网址，留着用户只能在后面接着打字。
+func (a *app) dropLocalAddr() {
+	if a.server == connect.LocalAddr {
+		a.server = ""
+	}
 }
 
 func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
@@ -333,7 +356,33 @@ func (a *app) connectView(c *ui.Context) {
 					Disabled(a.busy).OnSubmit(a.submitConnect)
 			})
 		a.formSubmit(c, m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
+		formLink(c, "run-local", m.AuthRunLocal(), a.busy, func() {
+			a.server = connect.LocalAddr
+			a.submitConnect()
+		})
 	})
+}
+
+// formLink 是表单底下的次要入口。
+func formLink(c *ui.Context, key, label string, off bool, do func()) {
+	t := c.Theme()
+	link := ui.ButtonBase(c.Key(key)).Label(label).Height(36).Padding(0, 16).Radius(18).
+		Margin(12, 0, 0, 0).AlignSelf(ui.Center).Disabled(off).Children(func() {
+		ui.Text(c, label).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
+	})
+	if link.Hovered() {
+		link.Background(rowHover)
+	}
+	link.OnClick(do)
+}
+
+// stopLocal 关内置 Shiki，最多等手里的请求 10 秒。
+func stopLocal(d *connect.Dialer) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := d.StopLocal(ctx); err != nil {
+		log.Printf("内置 Shiki 没有好好关上：%v", err)
+	}
 }
 
 func (a *app) loginView(c *ui.Context) {
@@ -342,7 +391,7 @@ func (a *app) loginView(c *ui.Context) {
 	a.formFrame(c, m.AuthLogin(), func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconServer).Size(15, 15).Opacity(0.6).Shrink(0)
-			ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(a.server), a.info.Name, a.info.Version)).FontSize(fontBody).
+			ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(m, a.server), a.info.Name, a.info.Version)).FontSize(fontBody).
 				TextColor(t.TextMuted).SingleLine().MinWidth(0)
 		})
 	}, func() {
@@ -354,13 +403,6 @@ func (a *app) loginView(c *ui.Context) {
 				return ui.TextInput(c.Key("password"), &a.password).Password().Disabled(a.busy).OnSubmit(a.submitLogin)
 			})
 		a.formSubmit(c, m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin)
-		link := ui.ButtonBase(c.Key("change-server")).Label(m.AuthChangeServer()).Height(36).Padding(0, 16).Radius(18).
-			Margin(12, 0, 0, 0).AlignSelf(ui.Center).Children(func() {
-			ui.Text(c, m.AuthChangeServer()).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
-		})
-		if link.Hovered() {
-			link.Background(rowHover)
-		}
-		link.OnClick(a.changeServer)
+		formLink(c, "change-server", m.AuthChangeServer(), false, a.changeServer)
 	})
 }

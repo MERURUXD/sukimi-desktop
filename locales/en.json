@@ -1972,5 +1972,9 @@
   "updatesQueued": "Queued",
   "updatesRead": "Read",
   "updatesUnread": "Unread",
-  "updatesViewDetails": "View manga details"
+  "updatesViewDetails": "View manga details",
+  "authRunLocal": "Run Shiki on this computer",
+  "authLocalFailed": "The built-in Shiki could not start: {detail}",
+  "authLocalNoDataDir": "No data folder was found, so the built-in Shiki has nowhere to keep its data.",
+  "serverLocal": "This computer (built-in Shiki)"
 }

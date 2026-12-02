@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -122,7 +123,7 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 			ui.Icon(c, iconServer).Size(15, 15)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, serverHost(a.server)).FontSize(fontBody).FontWeight(600).SingleLine()
+			ui.Text(c, serverHost(locales.In(c.Locale()), a.server)).FontSize(fontBody).FontWeight(600).SingleLine()
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(3).Background(dot)
 				ui.Text(c, live).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
@@ -141,7 +142,11 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 	})
 }
 
-func serverHost(addr string) string {
+// serverHost 是给人看的服务端地址：去掉协议，内置的说本机。
+func serverHost(m locales.Messages, addr string) string {
+	if addr == connect.LocalAddr {
+		return m.ServerLocal()
+	}
 	return strings.TrimPrefix(strings.TrimPrefix(addr, "https://"), "http://")
 }
 

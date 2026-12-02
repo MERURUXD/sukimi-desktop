@@ -42,9 +42,9 @@ func (a *app) importMarks() {
 	}
 	user, pass := f.user, f.pass
 	f.pass, f.running, f.done, f.err = "", true, nil, nil
-	ctx, to := a.sessionCtx, a.conn
+	ctx, to, dial := a.sessionCtx, a.conn, a.dial
 	a.later(func() func() {
-		plan, err := importMarksFrom(ctx, addr, user, pass, to)
+		plan, err := importMarksFrom(ctx, dial, addr, user, pass, to)
 		return func() {
 			if a.marksImport != f {
 				return
@@ -70,8 +70,8 @@ func (a *app) importMarks() {
 	})
 }
 
-func importMarksFrom(ctx context.Context, addr, user, pass string, to backend.Conn) (markmove.Plan, error) {
-	info, err := connect.Probe(ctx, addr)
+func importMarksFrom(ctx context.Context, dial *connect.Dialer, addr, user, pass string, to backend.Conn) (markmove.Plan, error) {
+	info, err := dial.Probe(ctx, addr)
 	switch {
 	case info.TooOld: // 太旧时 Probe 可能同时报错，先认这个
 		return markmove.Plan{}, &tooOldError{info.Version, info.MinVersion}
@@ -80,7 +80,7 @@ func importMarksFrom(ctx context.Context, addr, user, pass string, to backend.Co
 	case info.Instance.Kind != backend.Suwayomi:
 		return markmove.Plan{}, errNotSuwayomi
 	}
-	from := connect.Open(addr, info, &backend.MemoryTokens{}, func() {})
+	from := dial.Open(addr, info, &backend.MemoryTokens{}, func() {})
 	defer from.SignOut()
 	if info.Auth == backend.AuthLogin {
 		err = from.Login(ctx, user, pass)
