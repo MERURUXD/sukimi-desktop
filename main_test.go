@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -458,7 +458,7 @@ func TestNoLoginServerSkipsLogin(t *testing.T) {
 
 func TestSavedLoginRestoresOnStart(t *testing.T) {
 	first := newHarness(t, "UI_LOGIN", nil, "")
-	s := api.NewSession(first.url, backend.AuthLogin, first.store, nil)
+	s := suwayomi.NewSession(first.url, backend.AuthLogin, first.store, nil)
 	if err := s.Login(context.Background(), apitest.Username, apitest.Password); err != nil {
 		t.Fatal(err)
 	}
@@ -979,4 +979,10 @@ func TestChangeServerClearsLoginForm(t *testing.T) {
 	if h.a.username != "" || h.a.password != "" {
 		t.Fatalf("换服务端后登录表单还留着：用户名 %q，密码非空 %v", h.a.username, h.a.password != "")
 	}
+}
+
+// gql 是测试里直接发 Suwayomi 请求用的会话；连的不是 Suwayomi 时为 nil。
+func (a *app) gql() *suwayomi.Session {
+	s, _ := a.conn.(*suwayomi.Session)
+	return s
 }

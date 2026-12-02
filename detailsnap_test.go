@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 // detailSnapHarness 连上、打开作品 1 的详情并把第 3 话标为已读，等详情快照存好后关掉详情。

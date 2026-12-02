@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func ticketHarness(t *testing.T, cardW float32, span home.Span) *harness {

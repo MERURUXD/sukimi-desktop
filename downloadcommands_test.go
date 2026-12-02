@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -229,7 +229,7 @@ func gateDownloadResponse(t *testing.T, h *harness, op string) (<-chan struct{},
 			close(release)
 		}
 	})
-	h.a.conn = api.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+	h.a.conn = suwayomi.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
 	return ready, release
 }
 

@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -322,7 +322,7 @@ func TestBookmarksOldSessionResultIsDiscarded(t *testing.T) {
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 	posted := make(chan func(), 1)
-	a := &app{conn: api.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil), sessionCtx: context.Background(), gen: 1,
+	a := &app{conn: suwayomi.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil), sessionCtx: context.Background(), gen: 1,
 		post: func(fn func()) { posted <- fn }}
 	old := &detail{chapters: []chapter{{id: apitest.ChapterID(1, 2)}}}
 	a.detail = old

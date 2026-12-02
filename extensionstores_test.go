@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 func extensionStoreHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
-	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.openExtensionStores()
 	h.until("扩展仓库列表", func() bool { return h.a.extensionStores.state.loaded })
 	return h

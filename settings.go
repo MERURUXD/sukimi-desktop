@@ -3,7 +3,6 @@ package main
 import (
 	"strings"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -382,7 +381,7 @@ func (a *app) serverSettings(c *ui.Context) {
 	settingLine(c, func() {
 		settingName(c, m.SettingsServerVersion())
 		version := a.info.Version
-		_, known := api.ServerTooOld(version)
+		known := version != "" && !a.info.VersionUnknown
 		if !known {
 			version += m.SettingsServerVersionUnknown()
 		}

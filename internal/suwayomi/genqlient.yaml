@@ -1,0 +1,14 @@
+schema: schema.graphql
+operations:
+  - operations.graphql
+  - '*-operations.graphql'
+generated: generated.go
+package: suwayomi
+optional: pointer
+bindings:
+  LongString:
+    type: string
+  Cursor:
+    type: string
+  Duration:
+    type: string

@@ -440,7 +440,7 @@ func (a *app) startCoverWorkers() {
 	if a.coverJobs != nil {
 		return
 	}
-	s, ctx, gen, disk := a.gql(), a.sessionCtx, a.gen, a.coverCache()
+	s, ctx, gen, disk := a.conn, a.sessionCtx, a.gen, a.coverCache()
 	if root := a.cacheRoot; root != "" {
 		go diskcache.Trim(root, diskcache.Covers, coverDiskLimit)
 	}

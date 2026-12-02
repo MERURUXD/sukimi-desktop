@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
 )
 
 func TestOldServerIsStoppedAtConnect(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Version = "v2.3.1"
 	h.connect()
-	h.until("提示太旧", func() bool { return h.tt.HasText(zh.AuthServerTooOld("v2.3.1", api.MinServerVersion)) })
+	h.until("提示太旧", func() bool { return h.tt.HasText(zh.AuthServerTooOld("v2.3.1", suwayomi.MinServerVersion)) })
 	if h.a.screen != screenConnect || h.fake.Requests("Library") != 0 {
 		t.Errorf("太旧的服务端也连进去了：界面 %v", h.a.screen)
 	}

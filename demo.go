@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 // 素材不打进二进制以免增大正式版体积，默认相对项目根目录读取（可用 SUKIMI_DEMO_DATA 覆盖）。

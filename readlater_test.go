@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func laterKey(id int) string { return apitest.AccountKey(apitest.UserID, marks.Key(marks.Later, id)) }

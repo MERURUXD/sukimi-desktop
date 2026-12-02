@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 type notice struct{ id, title string }

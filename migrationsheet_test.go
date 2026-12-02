@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func migrationSheetHarness(t *testing.T) *harness {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 // 连 A 途中改连 B：A 那次连接晚到的会话与书库不能落到界面上。

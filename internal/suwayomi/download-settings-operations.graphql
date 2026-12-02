@@ -1,0 +1,115 @@
+# 当前账号用于判断能否管理全局设置。旧版服务端缺少 user/roles/permissions 时由 Go 层严格识别兼容错误。
+query DownloadSettingsAccount {
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.downloadSettingsAccountWire")
+  user {
+    id
+    roles
+    permissions
+  }
+}
+
+fragment DownloadSettingsConversionFields on SettingsDownloadConversion {
+  mimeType
+  target
+  compressionLevel
+  callTimeout
+  connectTimeout
+  headers {
+    __typename
+  }
+}
+
+query GlobalDownloadSettingsRead {
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.globalDownloadSettingsWire")
+  settings {
+    downloadsPath
+    downloadAsCbz
+    # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.downloadSettingsConversionListWire")
+    downloadConversions {
+      ...DownloadSettingsConversionFields
+    }
+  }
+}
+
+mutation GlobalDownloadSettingsWrite(
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.globalDownloadSettingsPatchWire")
+  $patch: PartialSettingsTypeInput!
+) {
+  setSettings(input: { settings: $patch }) {
+    # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.globalDownloadSettingsWire")
+    settings {
+      downloadsPath
+      downloadAsCbz
+      # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.downloadSettingsConversionListWire")
+      downloadConversions {
+        ...DownloadSettingsConversionFields
+      }
+    }
+  }
+}
+
+query PersonalDownloadSettingsRead {
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.personalDownloadSettingsWire")
+  userSettings {
+    autoDownloadNewChapters
+    excludeEntryWithUnreadChapters
+    autoDownloadIgnoreReUploads
+    autoDownloadNewChaptersLimit
+    # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.downloadSettingsConversionListWire")
+    serveConversions {
+      ...DownloadSettingsConversionFields
+    }
+  }
+}
+
+mutation PersonalDownloadSettingsWrite(
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.personalDownloadSettingsPatchWire")
+  $patch: PartialUserSettingsTypeInput!
+) {
+  setUserSettings(input: { userSettings: $patch }) {
+    # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.personalDownloadSettingsWire")
+    userSettings {
+      autoDownloadNewChapters
+      excludeEntryWithUnreadChapters
+      autoDownloadIgnoreReUploads
+      autoDownloadNewChaptersLimit
+      # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.downloadSettingsConversionListWire")
+      serveConversions {
+        ...DownloadSettingsConversionFields
+      }
+    }
+  }
+}
+
+query LegacyDownloadSettingsRead {
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.personalDownloadSettingsWire")
+  settings {
+    autoDownloadNewChapters
+    excludeEntryWithUnreadChapters
+    autoDownloadIgnoreReUploads
+    autoDownloadNewChaptersLimit
+    # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.downloadSettingsConversionListWire")
+    serveConversions {
+      ...DownloadSettingsConversionFields
+    }
+  }
+}
+
+mutation LegacyDownloadSettingsWrite(
+  # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.personalDownloadSettingsPatchWire")
+  $patch: PartialSettingsTypeInput!
+) {
+  setSettings(input: { settings: $patch }) {
+    # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.personalDownloadSettingsWire")
+    settings {
+      autoDownloadNewChapters
+      excludeEntryWithUnreadChapters
+      autoDownloadIgnoreReUploads
+      autoDownloadNewChaptersLimit
+      # @genqlient(bind: "github.com/MERURUXD/sukimi-desktop/internal/suwayomi.downloadSettingsConversionListWire")
+      serveConversions {
+        ...DownloadSettingsConversionFields
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 // Package backend 是界面与服务端之间的边界：界面只认这里的接口、类型与错误，
-// 具体服务端（Suwayomi 由 internal/api 实现）在别的包里实现它们。本包不引用任何具体实现。
+// 具体服务端（Suwayomi 由 internal/suwayomi 实现）在别的包里实现它们。本包不引用任何具体实现。
 package backend
 
 import (
@@ -40,6 +40,11 @@ const (
 type ServerInfo struct {
 	Name, Version string
 	Auth          AuthKind
+	// MinVersion 是本客户端支持的最旧版本；TooOld 时不连，请用户升级到它。
+	MinVersion string
+	TooOld     bool
+	// VersionUnknown：版本号认不出（自编译、预览版），不拦，只在设置里标出来。
+	VersionUnknown bool
 }
 
 var (

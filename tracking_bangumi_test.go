@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/api"
-	"github.com/MERURUXD/sukimi-desktop/internal/api/apitest"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func fakePublicBangumi(t *testing.T, h *harness, handler func(http.ResponseWriter, *http.Request)) *atomic.Int32 {
@@ -71,7 +71,7 @@ func TestTrackingBangumiOnlyExplicitLoadAndSharedStore(t *testing.T) {
 	if h.a.bangumiStore != store || h.a.bangumi != nil {
 		t.Fatal("换会话没有保留唯一公开Store并清视图")
 	}
-	h.a.conn = api.NewSession(h.url, backend.AuthNone, h.store, nil)
+	h.a.conn = suwayomi.NewSession(h.url, backend.AuthNone, h.store, nil)
 	h.a.loadBangumi(1, "虚构星海", false)
 	waitBangumi(h, 1)
 	if count.Load() != 1 || h.a.bangumi.mangas[1].view.Subject.ID != 7 {
