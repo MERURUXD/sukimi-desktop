@@ -1,0 +1,215 @@
+package shiki_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/MERURUXD/shiki/api"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
+)
+
+// pluginServer 是装了插件的 Shiki 的录制响应：真 Shiki 测这些要编插件。只认这里用到的路径，
+// 记下写请求供断言。
+type pluginServer struct {
+	mu       sync.Mutex
+	writes   []string
+	settings map[string]string
+	admin    bool
+}
+
+func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	reply := func(v any) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(v)
+	}
+	adminOnly := strings.HasPrefix(r.URL.Path, "/api/v1/plugins") || strings.HasPrefix(r.URL.Path, "/api/v1/repos") || strings.HasSuffix(r.URL.Path, "/settings")
+	if adminOnly && !f.admin {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		json.NewEncoder(w).Encode(api.Error{Code: api.CodeForbidden, Message: "admins only"})
+		return
+	}
+	if r.Method != http.MethodGet {
+		var body json.RawMessage
+		json.NewDecoder(r.Body).Decode(&body)
+		f.writes = append(f.writes, r.Method+" "+r.URL.Path+" "+string(body))
+	}
+	switch r.Method + " " + r.URL.Path {
+	case "GET /api/v1/sources":
+		reply([]api.Source{
+			{ID: 7, Key: "star", Kind: "plugin", Name: "星海书屋", Lang: "zh", Plugin: "fiction.star", Available: true, HasLatest: true,
+				IconURL: "/api/v1/plugins/fiction.star/icon",
+				Filters: []api.Field{{Key: "sort", Type: "sort", Name: "排序", Options: []api.Option{{Value: "hot", Name: "热度"}}},
+					{Type: "group", Name: "类型", Fields: []api.Field{{Key: "g.fantasy", Type: "tristate", Name: "奇幻"}}}}},
+			{ID: 8, Key: "old", Kind: "foreign", Name: "备份里的图源", Lang: "ja"},
+		})
+	case "GET /api/v1/plugins":
+		reply([]api.Plugin{{ID: "fiction.star", Version: "1.0.0", Latest: "1.1.0", RepoID: 1,
+			Sources: []api.PluginSource{{Key: "star", Name: "星海书屋", Lang: "zh"}}}})
+	case "GET /api/v1/repos":
+		reply([]api.Repo{{ID: 1, URL: "https://repo.example.invalid/index.json", Name: "虚构仓库", Plugins: []api.RepoPlugin{
+			{ID: "fiction.star", Version: "1.1.0", Sources: []api.PluginSource{{Key: "star", Name: "星海书屋", Lang: "zh"}}},
+			{ID: "fiction.multi", Version: "0.3.0", Sources: []api.PluginSource{{Key: "a", Name: "甲", Lang: "zh"}, {Key: "b", Name: "乙", Lang: "en", NSFW: true}}},
+		}}})
+	case "POST /api/v1/sources/7/browse":
+		reply(api.BrowsePage{Manga: []api.Manga{{ID: 41, SourceID: 7, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=1", Status: 1}, {ID: 42, SourceID: 7, Title: "星海"}}, HasNext: true})
+	case "POST /api/v1/manga/summaries":
+		reply([]api.MangaSummary{{Manga: api.Manga{ID: 41}, InLibrary: true}, {Manga: api.Manga{ID: 42}}})
+	case "GET /api/v1/sources/7/settings":
+		reply([]api.Setting{
+			{Field: api.Field{Key: "mirror", Type: "select", Name: "镜像", Options: []api.Option{{Value: "a", Name: "甲"}, {Value: "b", Name: "乙"}}}, Value: f.settings["mirror"]},
+			{Field: api.Field{Key: "token", Type: "secret", Name: "令牌"}, Set: true},
+		})
+	case "PATCH /api/v1/sources/7/settings":
+		f.settings["mirror"] = "b"
+		w.WriteHeader(http.StatusNoContent)
+	case "POST /api/v1/plugins", "POST /api/v1/plugins/fiction.star/update":
+		reply(api.InstallResult{})
+	case "DELETE /api/v1/plugins/fiction.star", "DELETE /api/v1/repos/1":
+		w.WriteHeader(http.StatusNoContent)
+	case "POST /api/v1/repos":
+		reply(api.Repo{ID: 2, URL: "https://other.example.invalid/index.json", Name: "另一个"})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *pluginServer) wrote() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.writes)
+}
+
+func pluginSession(t *testing.T, admin bool) (*pluginServer, *sk.Session) {
+	t.Helper()
+	f := &pluginServer{admin: admin, settings: map[string]string{"mirror": "a"}}
+	ts := httptest.NewServer(f)
+	t.Cleanup(ts.Close)
+	return f, sk.NewSession(ts.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
+}
+
+func TestBrowseMarksLibraryAndPages(t *testing.T) {
+	f, se := pluginSession(t, true)
+	p, err := se.Browse(ctx, backend.BrowseQuery{Source: "7", Listing: backend.Search, Query: "雾", Filters: map[string]string{"g.fantasy": "include"}})
+	if err != nil || len(p.Items) != 2 || p.Next != "2" || p.Total != -1 {
+		t.Fatalf("第一页 %+v, %v", p, err)
+	}
+	if fog := p.Items[0]; !fog.InLibrary || fog.Cover == "" || fog.Status != backend.StatusOngoing || p.Items[1].InLibrary {
+		t.Fatalf("作品 %+v", p.Items)
+	}
+	want := `POST /api/v1/sources/7/browse {"listing":"search","page":1,"query":"雾","filters":{"g.fantasy":"include"}}`
+	if got := f.wrote()[0]; got != want {
+		t.Fatalf("发出的是 %s", got)
+	}
+	if _, err := se.Browse(ctx, backend.BrowseQuery{Source: "7", Listing: backend.Popular, Cursor: p.Next}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.wrote(); !strings.Contains(got[len(got)-2], `{"listing":"popular","page":2}`) {
+		t.Fatalf("翻页发出的是 %v", got)
+	}
+	if _, err := se.Browse(ctx, backend.BrowseQuery{Source: "x"}); !errors.Is(err, backend.ErrIncomplete) {
+		t.Fatalf("坏图源 ID：%v", err)
+	}
+}
+
+func TestSourcesAndFilters(t *testing.T) {
+	_, se := pluginSession(t, true)
+	got, err := se.Sources(ctx)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("图源 %+v, %v", got, err)
+	}
+	want := backend.Source{ID: "7", Name: "星海书屋", Lang: "zh", Icon: "/api/v1/plugins/fiction.star/icon", Latest: true, Extension: "fiction.star", Version: "1.0.0"}
+	if got[0] != want {
+		t.Fatalf("图源 %+v", got[0])
+	}
+	fields, err := se.SourceFilters(ctx, "7")
+	if err != nil || len(fields) != 2 || fields[1].Type != backend.FieldGroup || fields[1].Fields[0].Key != "g.fantasy" {
+		t.Fatalf("筛选 %+v, %v", fields, err)
+	}
+	if _, err := se.SourceFilters(ctx, "8"); !errors.Is(err, backend.ErrIncomplete) {
+		t.Fatalf("没有插件的图源：%v", err)
+	}
+	// 不是管理员看不到插件版本，图源照列
+	_, user := pluginSession(t, false)
+	if got, err := user.Sources(ctx); err != nil || len(got) != 1 || got[0].Version != "" {
+		t.Fatalf("普通用户的图源 %+v, %v", got, err)
+	}
+}
+
+func TestExtensionsAndStores(t *testing.T) {
+	f, se := pluginSession(t, true)
+	exts, err := se.Extensions(ctx)
+	if err != nil || len(exts) != 2 {
+		t.Fatalf("扩展 %+v, %v", exts, err)
+	}
+	if star := exts[0]; star.ID != "fiction.star" || star.Name != "星海书屋" || !star.Installed || !star.Update || star.Lang != "zh" {
+		t.Fatalf("装上的 %+v", star)
+	}
+	if multi := exts[1]; multi.ID != "fiction.multi" || multi.Installed || multi.Lang != "all" || !multi.NSFW {
+		t.Fatalf("没装的 %+v", multi)
+	}
+	for _, step := range []struct {
+		id     string
+		action backend.ExtensionAction
+		sent   string
+	}{
+		{"fiction.multi", backend.InstallExtension, `POST /api/v1/plugins {"repoId":1,"id":"fiction.multi"}`},
+		{"fiction.star", backend.UpdateExtension, "POST /api/v1/plugins/fiction.star/update "},
+		{"fiction.star", backend.UninstallExtension, "DELETE /api/v1/plugins/fiction.star "},
+	} {
+		if err := se.ChangeExtension(ctx, step.id, step.action); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.wrote(); got[len(got)-1] != step.sent {
+			t.Fatalf("%s：发出的是 %q", step.action, got[len(got)-1])
+		}
+	}
+	if err := se.ChangeExtension(ctx, "nowhere", backend.InstallExtension); err == nil {
+		t.Fatal("没有仓库列着的插件也装了")
+	}
+
+	stores, err := se.ExtensionStores(ctx)
+	if err != nil || len(stores) != 1 || stores[0] != (backend.Store{ID: "1", URL: "https://repo.example.invalid/index.json", Name: "虚构仓库"}) {
+		t.Fatalf("仓库 %+v, %v", stores, err)
+	}
+	added, err := se.AddExtensionStore(ctx, "https://other.example.invalid/index.json", "pk")
+	if err != nil || added.ID != "2" {
+		t.Fatalf("加仓库 %+v, %v", added, err)
+	}
+	if got := f.wrote(); got[len(got)-1] != `POST /api/v1/repos {"url":"https://other.example.invalid/index.json","publicKey":"pk"}` {
+		t.Fatalf("加仓库发出的是 %q", got[len(got)-1])
+	}
+	if err := se.RemoveExtensionStore(ctx, "1"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, user := pluginSession(t, false)
+	if _, err := user.Extensions(ctx); err == nil {
+		t.Fatal("普通用户也列出了扩展")
+	}
+}
+
+func TestSourceSettingsRoundTrip(t *testing.T) {
+	f, se := pluginSession(t, true)
+	st, err := se.SourceSettings(ctx, "7")
+	if err != nil || st.Name != "星海书屋" || len(st.Settings) != 2 || st.Settings[0].Value != "a" || st.Settings[0].ID != "mirror" {
+		t.Fatalf("设置 %+v, %v", st, err)
+	}
+	after, err := se.SetSourceSetting(ctx, "7", "mirror", "b")
+	if err != nil || after[0].Value != "b" {
+		t.Fatalf("写后 %+v, %v", after, err)
+	}
+	if got := f.wrote(); got[len(got)-1] != `PATCH /api/v1/sources/7/settings {"mirror":"b"}` {
+		t.Fatalf("发出的是 %q", got[len(got)-1])
+	}
+}

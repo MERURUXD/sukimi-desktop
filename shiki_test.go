@@ -2,12 +2,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"image"
+	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -189,4 +197,61 @@ func TestShikiHomeAndHistory(t *testing.T) {
 	if h.a.history.err != "" {
 		t.Fatalf("历史出错：%s", h.a.history.err)
 	}
+}
+
+// withPages 在真 Shiki 前面接上每话 n 页的页列表与页图（这两样要图源插件），别的请求照常交给 Shiki。
+func withPages(t *testing.T, next http.Handler, n int) http.Handler {
+	img := marginPNG(t, 60, 90, image.Rect(5, 5, 55, 85))
+	list := regexp.MustCompile(`^/api/v1/chapters/(\d+)/pages$`)
+	page := regexp.MustCompile(`^/api/v1/chapters/\d+/pages/\d+$`)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case list.MatchString(r.URL.Path):
+			id := list.FindStringSubmatch(r.URL.Path)[1]
+			pages := make([]api.Page, n)
+			for i := range pages {
+				pages[i] = api.Page{Index: i, URL: "/api/v1/chapters/" + id + "/pages/" + strconv.Itoa(i)}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(pages)
+		case page.MatchString(r.URL.Path):
+			w.Header().Set("Content-Type", "image/png")
+			w.Write(img)
+		default:
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+// 连着 Shiki 读一话：页从服务端取，翻页写进度，读到下一话把这一话标成已读。
+func TestShikiReaderWritesProgress(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	manga, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	front := httptest.NewServer(h.downable(withPages(t, s.Shiki.Handler(), 3)))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.tt.SetLocale("zh-Hans")
+	h.click("星海")
+	h.until("详情", func() bool {
+		return h.a.detail != nil && !h.a.detail.loading && h.tt.HasText(zh.DetailChapterRowUnread("第 1 话"))
+	})
+	h.read(zh.DetailReadWithChapter(zh.DetailReadStart(), "第 1 话"))
+	h.until("页载入", func() bool { return h.tt.HasText("1 / 3") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("进度写到服务端", func() bool {
+		d, err := admin.Manga(context.Background(), int64(manga))
+		return err == nil && slices.ContainsFunc(d.Chapters, func(c api.Chapter) bool { return c.ID == int64(chapters[0]) && c.State.LastPage == 1 })
+	})
+	h.click(zh.ReaderNextChapter())
+	h.until("第 1 话标已读", func() bool { return shikiRead(t, admin, manga, chapters[0]) })
 }
