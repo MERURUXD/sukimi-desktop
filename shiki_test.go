@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"image"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -254,4 +258,128 @@ func TestShikiReaderWritesProgress(t *testing.T) {
 	})
 	h.click(zh.ReaderNextChapter())
 	h.until("第 1 话标已读", func() bool { return shikiRead(t, admin, manga, chapters[0]) })
+}
+
+// 连着 Shiki 时，服务端没有的设置分栏（备份、同步）不列；记着的那一栏没了就回到第一栏。
+// 其余每一栏都能打开，不报错。
+func TestShikiSettingsListsWhatItHas(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikiBook())
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") })
+	h.a.settingsTab = "backup"
+	h.click(zh.NavSettings())
+	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
+	if h.a.shownSettingsTab().id != tabGeneral {
+		t.Fatalf("记着的备份分栏在 Shiki 上没有，却显示 %q", h.a.shownSettingsTab().id)
+	}
+	for _, gone := range []string{zh.SettingsTabBackup(), zh.SettingsTabSync()} {
+		if h.tt.HasText(gone) {
+			t.Errorf("Shiki 上还列着 %q", gone)
+		}
+	}
+	for _, tab := range settingsTabs {
+		if !tab.shown(h.a) {
+			continue
+		}
+		label := tab.label(zh)
+		h.click(label)
+		h.until(label+"分栏", func() bool { return h.a.shownSettingsTab().id == tab.id })
+		for range 5 {
+			h.settle()
+		}
+		for _, bad := range []string{zh.CommonRetry(), zh.ErrorNotSupported()} {
+			if h.tt.HasText(bad) {
+				t.Errorf("%s 分栏出现 %q；界面文字 %q", label, bad, h.tt.Texts())
+			}
+		}
+	}
+}
+
+// 连着 Shiki 换源：服务端总是全带，面板不让选已读、书签这些，也不给删下载；点迁移只发一次服务端迁移。
+// 迁移要从图源刷新目标（要插件），这里在真 Shiki 前面录好迁移接口的回答。
+func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
+	s := shikitest.Start(t)
+	book := shikiBook()
+	book.Sources = append(book.Sources, shikitest.Source{Name: "另一个图源", SourceID: 4343})
+	book.Manga[0].Chapters[2].Read = true
+	moved := book.Manga[0]
+	moved.Source, moved.URL, moved.Title = 4343, "/n/star", "星海（新）"
+	moved.Chapters = slices.Clone(moved.Chapters)
+	for i := range moved.Chapters {
+		moved.Chapters[i].URL, moved.Chapters[i].Read = "/n"+moved.Chapters[i].URL[2:], false
+	}
+	book.Manga = append(book.Manga, moved)
+	s.Import(s.Admin(), book)
+	h := newHarness(t, "NONE", nil, "")
+	var mu sync.Mutex
+	var sent []string
+	migrate := regexp.MustCompile(`^/api/v1/manga/\d+/migrate$`)
+	detail := regexp.MustCompile(`^/api/v1/manga/\d+$`)
+	refresh := regexp.MustCompile(`^/api/v1/manga/\d+/refresh$`)
+	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			body, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			sent = append(sent, r.Method+" "+r.URL.Path+" "+string(body))
+			mu.Unlock()
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		switch {
+		case migrate.MatchString(r.URL.Path):
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(api.MigrateResult{})
+		case r.Method == http.MethodGet && detail.MatchString(r.URL.Path), refresh.MatchString(r.URL.Path):
+			// 只能迁到装着插件的图源上；从图源刷新就是原样再读一遍
+			get := r.Clone(r.Context())
+			get.Method, get.URL.Path, get.Body = http.MethodGet, strings.TrimSuffix(r.URL.Path, "/refresh"), http.NoBody
+			rec := httptest.NewRecorder()
+			s.Shiki.Handler().ServeHTTP(rec, get)
+			var d api.MangaDetail
+			if err := json.Unmarshal(rec.Body.Bytes(), &d); err != nil || rec.Code != http.StatusOK {
+				t.Errorf("详情 %d %s", rec.Code, rec.Body)
+			}
+			d.Source.Available = true
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(d)
+		default:
+			s.Shiki.Handler().ServeHTTP(w, r)
+		}
+	})))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("书库", func() bool { return h.tt.HasText("星海") && h.tt.HasText("星海（新）") })
+	var from, to *manga
+	for _, m := range h.a.mangas {
+		switch m.title {
+		case "星海":
+			from = m
+		case "星海（新）":
+			to = m
+		}
+	}
+	h.a.openMigrationTo(from, to)
+	h.until("迁移预览", func() bool { return h.tt.HasText(zh.MigrationUiServerTransfersAll()) })
+	if h.tt.HasText(zh.MigrationUiReadCount(1)) {
+		t.Fatal("Shiki 上还让选带不带已读")
+	}
+	h.click(zh.MigrationUiStart())
+	h.until("迁移完成", func() bool { return h.a.migration != nil && h.a.migration.phase == migrationDone })
+	mu.Lock()
+	defer mu.Unlock()
+	want := "POST /api/v1/manga/" + strconv.Itoa(from.id) + `/migrate {"targetId":` + strconv.Itoa(to.id) + `,"removeOld":true}`
+	if i := slices.IndexFunc(sent, func(w string) bool { return migrate.MatchString(strings.Fields(w)[1]) }); i < 0 || sent[i] != want {
+		t.Fatalf("发出的是 %q", sent)
+	}
+	if slices.ContainsFunc(sent, func(w string) bool { return strings.Contains(w, "/downloads") }) {
+		t.Fatalf("迁移动了下载：%q", sent)
+	}
 }

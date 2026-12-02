@@ -142,6 +142,9 @@ func TestEnglishDomainErrorDetails(t *testing.T) {
 		{backend.ErrNoToken, "No saved sign-in token. Sign in again."},
 		{&backend.FileStatusError{Path: "/api/page/1", Status: "503 Service Unavailable"}, "Could not fetch /api/page/1: 503 Service Unavailable"},
 		{&bangumi.HTTPError{StatusCode: http.StatusTooManyRequests}, "Bangumi HTTP status 429"},
+		{&backend.ServerError{Kind: backend.ErrForbidden, Detail: "admins only", Err: errors.New("shiki: 403")}, "This needs an administrator account on the server."},
+		{&backend.ServerError{Kind: backend.ErrUpstream, Detail: "site answered 502", Err: errors.New("shiki: 502")}, "The source or plugin repository failed: site answered 502"},
+		{fmt.Errorf("browse: %w", &backend.ServerError{Kind: backend.ErrRejected, Detail: "bad page", Err: errors.New("shiki: 400")}), "The server refused the request: bad page"},
 		{errors.Join(bangumi.ErrMissing, errors.New("synthetic backend detail")), "This Bangumi entry is currently unavailable to the public.\nsynthetic backend detail"},
 	}
 	for _, c := range cases {

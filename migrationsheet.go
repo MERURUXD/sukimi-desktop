@@ -301,17 +301,19 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			on    *bool
 		}
 		var items []item
-		if n := len(p.chapters.Read); n > 0 {
+		// 服务端全带的，那几项不让选，只在下面说一句
+		all := a.conn.MigratesAll()
+		if n := len(p.chapters.Read); n > 0 && !all {
 			items = append(items, item{locales.In(c.Locale()).MigrationUiReadCount(n), &o.read})
 		}
-		if n := len(p.chapters.Bookmarked); n > 0 {
+		if n := len(p.chapters.Bookmarked); n > 0 && !all {
 			items = append(items, item{locales.In(c.Locale()).MigrationUiBookmarkCount(n), &o.bookmarks})
 		}
 		// 搁置分类不展示为可选项，迁移时固定保留（同网页版）。
-		if n := len(p.categories); n > 0 {
+		if n := len(p.categories); n > 0 && !all {
 			items = append(items, item{locales.In(c.Locale()).MigrationUiCategoryCount(n), &o.categories})
 		}
-		if p.tracks > 0 {
+		if p.tracks > 0 && !all {
 			items = append(items, item{locales.In(c.Locale()).MigrationUiTrackCount(p.tracks), &o.tracks})
 		}
 		if p.later {
@@ -326,8 +328,14 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 				body()
 			})
 		}
-		if len(items) > 0 {
+		if len(items) > 0 || all {
 			group(locales.In(c.Locale()).MigrationUiTransfer(), func() {
+				if all {
+					ui.Text(c, locales.In(c.Locale()).MigrationUiServerTransfersAll()).FontSize(fontBody).TextColor(t.TextMuted).Wrap()
+				}
+				if len(items) == 0 {
+					return
+				}
 				ui.Row(c).Gap(6).Wrap().Children(func() {
 					for i, it := range items {
 						if b := chip(c.Key(i), it.label, *it.on).Disabled(busy); b.Clicked() && !busy {
@@ -348,7 +356,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 					o.deleteDownloads = false
 				}
 			}
-			if n := len(p.downloaded); n > 0 && !o.keepOld {
+			if n := len(p.downloaded); n > 0 && !o.keepOld && !all {
 				label := locales.In(c.Locale()).MigrationUiDeleteDownloads(n)
 				// 勾选框贴着分组标题的左边，悬停底往外伸
 				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -10).Clicked() && !busy {
