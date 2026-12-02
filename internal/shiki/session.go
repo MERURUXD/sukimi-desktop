@@ -1,0 +1,247 @@
+// Package shiki 是连 Shiki 服务端的 backend.Conn 实现，建在 Shiki 仓库的 client 包上。
+package shiki
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MERURUXD/shiki/api"
+	"github.com/MERURUXD/shiki/client"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+// Name 是 Shiki 在 /info 里报的名字，Probe 只认它。
+const Name = "Shiki"
+
+// ErrNotShiki：服务端答了 /info 却不是 Shiki（多半是 Suwayomi），该按别的后端试。
+var ErrNotShiki = errors.New("不是 Shiki 服务端")
+
+// newHTTP 不设整体超时：事件流一直开着。等响应头有上限；跳转只跟同一来源，令牌不发给别的主机。
+func newHTTP() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = 30 * time.Second
+	return &http.Client{Transport: t, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 || !sameOrigin(req.URL, via[0].URL) {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	}}
+}
+
+func sameOrigin(a, b *url.URL) bool {
+	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host) && a.User == nil && b.User == nil
+}
+
+// Probe 认服务端：答了 /info、名字是 Shiki、带着实例 ID 才算。答了别的报 ErrNotShiki；
+// 连不上原样报错，不用再按别的后端试。
+func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
+	base = strings.TrimRight(base, "/")
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	info, err := client.New(base, newHTTP()).Info(ctx)
+	var ue *url.Error
+	var ne net.Error
+	switch {
+	case errors.As(err, &ue) || errors.As(err, &ne) || ctx.Err() != nil:
+		return backend.ServerInfo{}, err
+	case err != nil || info.Name != Name || info.InstanceID == "":
+		return backend.ServerInfo{}, ErrNotShiki
+	}
+	out := backend.ServerInfo{
+		Name: info.Name, Version: info.Version, Auth: backend.AuthLogin,
+		Instance: backend.Instance{Kind: backend.Shiki, ID: info.InstanceID},
+	}
+	if !info.AuthRequired {
+		out.Auth = backend.AuthNone
+	}
+	if info.SetupRequired {
+		return out, backend.ErrSetupRequired
+	}
+	return out, nil
+}
+
+// Session 是一次到 Shiki 的连接。续期令牌一次一换，每次换了都存进 store；
+// 退出登录后换一个 client，旧 client 晚到的续期结果不再存。
+type Session struct {
+	base   string
+	auth   backend.AuthKind
+	store  backend.TokenStore
+	signal func()
+
+	mu    sync.Mutex
+	epoch int
+	c     *client.Client
+	user  int64
+	lost  bool // 这一轮登录已经失效、通知过了
+	// saveErr 是这一轮最近一次没存上的续期令牌，登录、恢复时报给界面
+	saveErr error
+}
+
+// onSignedOut 在登录失效（续期令牌被拒）时于后台 goroutine 调用一次，可为 nil。
+func NewSession(base string, auth backend.AuthKind, store backend.TokenStore, onSignedOut func()) *Session {
+	s := &Session{base: strings.TrimRight(base, "/"), auth: auth, store: store, signal: onSignedOut}
+	s.c = s.newClient(0)
+	return s
+}
+
+func (s *Session) newClient(epoch int) *client.Client {
+	c := client.New(s.base, newHTTP())
+	c.OnSession = func(se api.Session) { s.saved(epoch, se) }
+	return c
+}
+
+func (s *Session) Kind() backend.Kind { return backend.Shiki }
+
+// saved 记下新的一轮会话：账号与续期令牌。存不上只能记日志——续期已经换掉了旧令牌，
+// 下次启动要重新登录。
+func (s *Session) saved(epoch int, se api.Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.epoch != epoch {
+		return
+	}
+	s.user, s.lost = se.User.ID, false
+	if err := s.store.Save(se.RefreshToken); err != nil {
+		s.saveErr = &backend.TokenSaveError{Err: err}
+	}
+}
+
+// conn 返回这一轮的 client 与它的轮次。
+func (s *Session) conn() (*client.Client, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.c, s.epoch
+}
+
+// fail 把 client 的错误换成界面认得的：会话被拒说明续期也失败了，这一轮登录作废、通知一次。
+func (s *Session) fail(epoch int, err error) error {
+	if !client.IsCode(err, api.CodeUnauthorized) {
+		return err
+	}
+	s.mu.Lock()
+	notify := s.epoch == epoch && !s.lost && s.auth == backend.AuthLogin
+	if notify {
+		s.lost = true
+		s.store.Clear()
+	}
+	s.mu.Unlock()
+	if notify && s.signal != nil {
+		go s.signal()
+	}
+	return backend.ErrNoToken
+}
+
+// call 用这一轮的 client 调 fn，错误经 fail 换过。
+func call[T any](ctx context.Context, s *Session, fn func(*client.Client) (T, error)) (T, error) {
+	c, epoch := s.conn()
+	v, err := fn(c)
+	if err != nil {
+		var zero T
+		return zero, s.fail(epoch, err)
+	}
+	if s.current() != epoch {
+		var zero T
+		return zero, backend.ErrNoToken
+	}
+	return v, nil
+}
+
+func (s *Session) current() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.epoch
+}
+
+// Login 不保存密码。
+func (s *Session) Login(ctx context.Context, username, password string) error {
+	c, epoch := s.conn()
+	_, err := c.Login(ctx, username, password)
+	switch {
+	case client.IsCode(err, api.CodeUnauthorized):
+		return backend.ErrBadLogin
+	case client.IsCode(err, api.CodeTooManyRequests):
+		return backend.ErrTooManyLogins
+	case err != nil:
+		return err
+	}
+	return s.takeSaveErr(epoch)
+}
+
+func (s *Session) takeSaveErr(epoch int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.epoch != epoch {
+		return backend.ErrNoToken
+	}
+	err := s.saveErr
+	s.saveErr = nil
+	return err
+}
+
+// Restore 用存着的续期令牌接上会话，没有或被拒时返回 ErrNoToken。
+func (s *Session) Restore(ctx context.Context) error {
+	if s.auth == backend.AuthNone {
+		_, err := s.Me(ctx)
+		return err
+	}
+	tok, err := s.store.Load()
+	if err != nil {
+		return backend.ErrNoToken
+	}
+	c, epoch := s.conn()
+	c.SetSession(api.Session{RefreshToken: tok})
+	if _, err := s.Me(ctx); err != nil {
+		return err
+	}
+	return s.takeSaveErr(epoch)
+}
+
+// Me 查当前账号，顺带记下账号号。
+func (s *Session) Me(ctx context.Context) (api.User, error) {
+	u, err := call(ctx, s, func(c *client.Client) (api.User, error) { return c.Me(ctx) })
+	if err == nil {
+		s.mu.Lock()
+		s.user = u.ID
+		s.mu.Unlock()
+	}
+	return u, err
+}
+
+// SignOut 作废服务端上的这一轮会话（尽力而为，在后台发），删掉本机令牌。
+func (s *Session) SignOut() {
+	s.mu.Lock()
+	old := s.c
+	s.epoch++
+	s.c, s.user, s.lost = s.newClient(s.epoch), 0, false
+	s.store.Clear()
+	s.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		old.Logout(ctx)
+	}()
+}
+
+func (s *Session) CurrentUser(ctx context.Context) (int, error) {
+	s.mu.Lock()
+	id := s.user
+	s.mu.Unlock()
+	if id > 0 {
+		return int(id), nil
+	}
+	u, err := s.Me(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if u.ID <= 0 {
+		return 0, backend.ErrAccountUnknown
+	}
+	return int(u.ID), nil
+}

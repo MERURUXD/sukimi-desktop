@@ -125,11 +125,11 @@ func (msgs Messages) AuthConnectFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "authConnectFailed", map[string]any{"detail": detail})
 }
 
-// AuthConnectHint says "输入自建 Suwayomi 服务端的地址。"
+// AuthConnectHint says "输入自建 Suwayomi 或 Shiki 服务端的地址。"
 // in the language the app shows.
 func AuthConnectHint() string { return In(i18n.Locale()).AuthConnectHint() }
 
-// AuthConnectHint says "输入自建 Suwayomi 服务端的地址。"
+// AuthConnectHint says "输入自建 Suwayomi 或 Shiki 服务端的地址。"
 // in the language of msgs.
 func (msgs Messages) AuthConnectHint() string {
 	return Catalog.Format(msgs.locale, "authConnectHint", nil)
@@ -297,13 +297,13 @@ func (msgs Messages) AuthUsername() string {
 	return Catalog.Format(msgs.locale, "authUsername", nil)
 }
 
-// AuthVersionFootnote says "Sukimi {appVersion} · 需要 Suwayomi {minVersion} 或更高版本"
+// AuthVersionFootnote says "Sukimi {appVersion} · 支持 Shiki，或 Suwayomi {minVersion} 及更高版本"
 // in the language the app shows.
 func AuthVersionFootnote(appVersion string, minVersion string) string {
 	return In(i18n.Locale()).AuthVersionFootnote(appVersion, minVersion)
 }
 
-// AuthVersionFootnote says "Sukimi {appVersion} · 需要 Suwayomi {minVersion} 或更高版本"
+// AuthVersionFootnote says "Sukimi {appVersion} · 支持 Shiki，或 Suwayomi {minVersion} 及更高版本"
 // in the language of msgs.
 func (msgs Messages) AuthVersionFootnote(appVersion string, minVersion string) string {
 	return Catalog.Format(msgs.locale, "authVersionFootnote", map[string]any{"appVersion": appVersion, "minVersion": minVersion})
@@ -3833,6 +3833,36 @@ func ErrorNoToken() string { return In(i18n.Locale()).ErrorNoToken() }
 // in the language of msgs.
 func (msgs Messages) ErrorNoToken() string {
 	return Catalog.Format(msgs.locale, "errorNoToken", nil)
+}
+
+// ErrorNotSupported says "当前服务端不支持这个功能"
+// in the language the app shows.
+func ErrorNotSupported() string { return In(i18n.Locale()).ErrorNotSupported() }
+
+// ErrorNotSupported says "当前服务端不支持这个功能"
+// in the language of msgs.
+func (msgs Messages) ErrorNotSupported() string {
+	return Catalog.Format(msgs.locale, "errorNotSupported", nil)
+}
+
+// ErrorSetupRequired says "这台 Shiki 服务端还没有账号，请先在服务端上完成初始化再连接"
+// in the language the app shows.
+func ErrorSetupRequired() string { return In(i18n.Locale()).ErrorSetupRequired() }
+
+// ErrorSetupRequired says "这台 Shiki 服务端还没有账号，请先在服务端上完成初始化再连接"
+// in the language of msgs.
+func (msgs Messages) ErrorSetupRequired() string {
+	return Catalog.Format(msgs.locale, "errorSetupRequired", nil)
+}
+
+// ErrorTooManyLogins says "登录失败次数太多，请稍后再试"
+// in the language the app shows.
+func ErrorTooManyLogins() string { return In(i18n.Locale()).ErrorTooManyLogins() }
+
+// ErrorTooManyLogins says "登录失败次数太多，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) ErrorTooManyLogins() string {
+	return Catalog.Format(msgs.locale, "errorTooManyLogins", nil)
 }
 
 // ErrorServerFilePath says "服务端文件路径无效"
