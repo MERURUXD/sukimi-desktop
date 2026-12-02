@@ -9,6 +9,8 @@ import (
 
 type backupController struct {
 	client backend.Backups
+	// settings 为 nil 时没有自动备份设置，恢复也没有选项（Shiki）。
+	settings backend.BackupSettings
 }
 
 type backupSettingsSnapshot struct {
@@ -17,14 +19,14 @@ type backupSettingsSnapshot struct {
 }
 
 func (c *backupController) loadSettings(ctx context.Context) (backupSettingsSnapshot, error) {
-	access, err := c.client.ReadBackupSettingsAccess(ctx)
+	access, err := c.settings.ReadBackupSettingsAccess(ctx)
 	if err != nil {
 		return backupSettingsSnapshot{}, err
 	}
 	if !access.CanManageGlobal {
 		return backupSettingsSnapshot{Access: access}, nil
 	}
-	settings, err := c.client.ReadAutoBackupSettings(ctx, access)
+	settings, err := c.settings.ReadAutoBackupSettings(ctx, access)
 	if err != nil {
 		return backupSettingsSnapshot{}, err
 	}
@@ -36,10 +38,10 @@ func (c *backupController) saveSettings(
 	access backend.BackupSettingsAccess,
 	patch backend.AutoBackupSettingsPatch,
 ) (backend.AutoBackupSettings, error) {
-	return c.client.SaveAutoBackupSettings(ctx, access, patch)
+	return c.settings.SaveAutoBackupSettings(ctx, access, patch)
 }
 
-func (c *backupController) createAndDownload(ctx context.Context, dst io.Writer) (string, error) {
+func (c *backupController) createAndDownload(ctx context.Context, dst io.Writer) (left int, err error) {
 	return c.client.CreateBackup(ctx, dst)
 }
 

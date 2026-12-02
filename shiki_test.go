@@ -260,7 +260,7 @@ func TestShikiReaderWritesProgress(t *testing.T) {
 	h.until("第 1 话标已读", func() bool { return shikiRead(t, admin, manga, chapters[0]) })
 }
 
-// 连着 Shiki 时，服务端没有的设置分栏（备份、同步）不列；记着的那一栏没了就回到第一栏。
+// 连着 Shiki 时，服务端没有的设置分栏（同步）不列；记着的那一栏没了就回到第一栏。
 // 其余每一栏都能打开，不报错。
 func TestShikiSettingsListsWhatItHas(t *testing.T) {
 	s := shikitest.Start(t)
@@ -270,16 +270,17 @@ func TestShikiSettingsListsWhatItHas(t *testing.T) {
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	h.until("书库", func() bool { return h.tt.HasText("星海") })
-	h.a.settingsTab = "backup"
+	h.a.settingsTab = "sync"
 	h.click(zh.NavSettings())
 	h.until("设置页", func() bool { return h.a.section == sectionSettings && h.tt.HasText(zh.NavSettingsTabs()) })
 	if h.a.shownSettingsTab().id != tabGeneral {
-		t.Fatalf("记着的备份分栏在 Shiki 上没有，却显示 %q", h.a.shownSettingsTab().id)
+		t.Fatalf("记着的同步分栏在 Shiki 上没有，却显示 %q", h.a.shownSettingsTab().id)
 	}
-	for _, gone := range []string{zh.SettingsTabBackup(), zh.SettingsTabSync()} {
-		if h.tt.HasText(gone) {
-			t.Errorf("Shiki 上还列着 %q", gone)
-		}
+	if h.tt.HasText(zh.SettingsTabSync()) {
+		t.Error("Shiki 上还列着同步分栏")
+	}
+	if !h.tt.HasText(zh.SettingsTabBackup()) {
+		t.Error("Shiki 上没列备份分栏")
 	}
 	for _, tab := range settingsTabs {
 		if !tab.shown(h.a) {

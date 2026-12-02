@@ -20528,3 +20528,39 @@ func ServerLocal() string { return In(i18n.Locale()).ServerLocal() }
 func (msgs Messages) ServerLocal() string {
 	return Catalog.Format(msgs.locale, "serverLocal", nil)
 }
+
+// SettingsBackupSavedPartial says "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的图源没有 Mihon 编号，没写进备份"
+// in the language the app shows.
+func SettingsBackupSavedPartial(name string, count int) string {
+	return In(i18n.Locale()).SettingsBackupSavedPartial(name, count)
+}
+
+// SettingsBackupSavedPartial says "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的图源没有 Mihon 编号，没写进备份"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupSavedPartial(name string, count int) string {
+	return Catalog.Format(msgs.locale, "settingsBackupSavedPartial", map[string]any{"name": name, "count": count})
+}
+
+// SettingsRestoreCompletePartial says "恢复完成，有 {count, plural, other {# 部漫画}}没能恢复"
+// in the language the app shows.
+func SettingsRestoreCompletePartial(count int) string {
+	return In(i18n.Locale()).SettingsRestoreCompletePartial(count)
+}
+
+// SettingsRestoreCompletePartial says "恢复完成，有 {count, plural, other {# 部漫画}}没能恢复"
+// in the language of msgs.
+func (msgs Messages) SettingsRestoreCompletePartial(count int) string {
+	return Catalog.Format(msgs.locale, "settingsRestoreCompletePartial", map[string]any{"count": count})
+}
+
+// SettingsRestoreContinueLocalHint says "恢复期间可继续使用；退出 Sukimi 会中断恢复，之后再恢复一次同一份备份即可接上"
+// in the language the app shows.
+func SettingsRestoreContinueLocalHint() string {
+	return In(i18n.Locale()).SettingsRestoreContinueLocalHint()
+}
+
+// SettingsRestoreContinueLocalHint says "恢复期间可继续使用；退出 Sukimi 会中断恢复，之后再恢复一次同一份备份即可接上"
+// in the language of msgs.
+func (msgs Messages) SettingsRestoreContinueLocalHint() string {
+	return Catalog.Format(msgs.locale, "settingsRestoreContinueLocalHint", nil)
+}
