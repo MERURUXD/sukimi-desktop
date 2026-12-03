@@ -501,3 +501,31 @@ func TestClosingDetailCancelsChapterOpen(t *testing.T) {
 		t.Fatalf("界面不在书库：screen=%d section=%q", h.a.screen, h.a.section)
 	}
 }
+
+// 末页往后翻时下一话还没到，等的时候往回翻了：页表回来只接上，不再把人拽进下一话。
+func TestTurnBackCancelsPendingJumpToNextChapter(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 3, 8
+	h.a.cfg.Reading = "ltr"
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	r := h.a.reader
+	h.until("第 1 话载完", func() bool { return h.at("第 1 话", "1 / 8") && len(r.fetching) == 0 })
+	release := h.fake.Hold("ChapterPages")
+	defer release()
+	for range 7 {
+		h.tt.Key(0, ui.KeyPageDown)
+	}
+	h.until("到末页", func() bool { return h.at("第 1 话", "8 / 8") })
+	h.tt.Key(0, ui.KeyPageDown)
+	h.until("在等第 2 话", func() bool { return r.fetching[1] == joinAppendGo })
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("回到第 7 页", func() bool { return h.at("第 1 话", "7 / 8") })
+	release()
+	h.until("第 2 话接上", func() bool { return len(r.fetching) == 0 && r.pages[len(r.pages)-1].ch == 1 })
+	h.tt.Frame()
+	if !h.at("第 1 话", "7 / 8") {
+		t.Fatalf("往回翻后第 2 话的页表回来，把人带到了第 %d 话第 %d 页", r.pages[r.index].ch+1, r.pages[r.index].num+1)
+	}
+}

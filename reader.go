@@ -391,6 +391,10 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 			} else if how == joinPrepend && ch != first-1 {
 				return
 			}
+			// 等的时候翻离了末页（拆开的末页退回前一半也算）：只接上，不再拽进下一话
+			if how == joinAppendGo && (!slices.Contains(r.spread(), len(r.pages)-1) || r.halved() && r.half == 0) {
+				how = joinAppend
+			}
 			add := pagesOf(ch, paths)
 			switch how {
 			case joinAppend:
