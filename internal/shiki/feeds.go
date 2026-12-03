@@ -218,10 +218,15 @@ func (s *Session) WatchUpdates(ctx context.Context, live func(up bool), job func
 		c, epoch := s.conn()
 		events, err := c.Events(ctx)
 		if err == nil {
-			wait = retryFirst
+			// 连上就断（服务端关停中、反代掐流）不算恢复：撑过 retryMax 才从头退避，
+			// 不然每秒重连一次、界面每秒重读一次书库
+			since := time.Now()
 			live(true)
 			err = s.follow(ctx, events, job)
 			live(false)
+			if time.Since(since) >= retryMax {
+				wait = retryFirst
+			}
 		}
 		if errors.Is(s.fail(epoch, err), backend.ErrNoToken) {
 			return

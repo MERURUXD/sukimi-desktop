@@ -4,6 +4,7 @@ package shiki
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,16 +24,54 @@ const Name = "Shiki"
 // ErrNotShiki：服务端答了 /info 却不是 Shiki（多半是 Suwayomi），该按别的后端试。
 var ErrNotShiki = errors.New("不是 Shiki 服务端")
 
-// newHTTP 不设整体超时：事件流一直开着。等响应头有上限；跳转只跟同一来源，令牌不发给别的主机。
+const probeTimeout = 15 * time.Second
+
+// requestTimeout 是普通请求从发出到读完响应的上限：睡眠唤醒、NAT 半开后连接不会自己断，
+// 不设上限界面就一直转圈。事件流与备份上传下载（最大 256 MiB）不受它管。
+var requestTimeout = 60 * time.Second
+
+// newHTTP 不设 http.Client 的整体超时（它连事件流一起掐），由 deadlines 按请求定。
+// 等响应头有上限；跳转只跟同一来源，令牌不发给别的主机。
 func newHTTP() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.ResponseHeaderTimeout = 30 * time.Second
-	return &http.Client{Transport: t, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	return &http.Client{Transport: deadlines{t}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 || !sameOrigin(req.URL, via[0].URL) {
 			return http.ErrUseLastResponse
 		}
 		return nil
 	}}
+}
+
+// deadlines 给普通请求套上 requestTimeout，读完或关掉响应体才放开。
+type deadlines struct{ next http.RoundTripper }
+
+func (d deadlines) RoundTrip(req *http.Request) (*http.Response, error) {
+	if unbounded(req.URL.Path) {
+		return d.next.RoundTrip(req)
+	}
+	ctx, cancel := context.WithTimeout(req.Context(), requestTimeout)
+	resp, err := d.next.RoundTrip(req.WithContext(ctx))
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	resp.Body = &cancelBody{resp.Body, cancel}
+	return resp, nil
+}
+
+func unbounded(path string) bool {
+	return strings.HasSuffix(path, "/events") || strings.Contains(path, "/backup/")
+}
+
+type cancelBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelBody) Close() error {
+	defer b.cancel()
+	return b.ReadCloser.Close()
 }
 
 func sameOrigin(a, b *url.URL) bool {
@@ -42,13 +81,15 @@ func sameOrigin(a, b *url.URL) bool {
 // Probe 认服务端：答了 /info、名字是 Shiki、带着实例 ID 才算。答了别的报 ErrNotShiki；
 // 连不上原样报错，不用再按别的后端试。
 func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	return probe(ctx, remote(base)())
 }
 
 // ProbeLocal 认进程内的 Shiki（h 是内置模式的 handler）。
 func ProbeLocal(ctx context.Context, h http.Handler) (backend.ServerInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
 	return probe(ctx, inProcess(h)())
 }
 
@@ -56,9 +97,14 @@ func probe(ctx context.Context, c *client.Client) (backend.ServerInfo, error) {
 	info, err := c.Info(ctx)
 	var ue *url.Error
 	var ne net.Error
+	var ce *client.Error
 	switch {
 	case errors.As(err, &ue) || errors.As(err, &ne) || ctx.Err() != nil:
 		return backend.ServerInfo{}, err
+	case errors.As(err, &ce) && (ce.Status >= 500 || ce.Status == http.StatusTooManyRequests):
+		// 服务端（或它前面的反代）这会儿答不上来，换 Suwayomi 再问只会把原因盖成认证错误。
+		// 401、403 仍往下按 Suwayomi 认：BASIC_AUTH 的 Suwayomi 连 /info 都要鉴权
+		return backend.ServerInfo{}, serverError(err)
 	case err != nil || info.Name != Name || info.InstanceID == "":
 		return backend.ServerInfo{}, ErrNotShiki
 	}

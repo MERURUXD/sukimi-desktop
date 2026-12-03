@@ -1,0 +1,70 @@
+package shiki_test
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/shiki/shikitest"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	sk "github.com/MERURUXD/sukimi-desktop/internal/shiki"
+)
+
+// /info 回 5xx、429 时说服务端出错，不当成「不是 Shiki」再按 Suwayomi 试一遍。
+func TestProbeServerTroubleIsNotNotShiki(t *testing.T) {
+	for _, code := range []int{http.StatusServiceUnavailable, http.StatusBadGateway, http.StatusTooManyRequests} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "<html>bad gateway</html>", code)
+		}))
+		_, err := sk.Probe(ctx, srv.URL)
+		srv.Close()
+		var se *backend.ServerError
+		if errors.Is(err, sk.ErrNotShiki) || !errors.As(err, &se) {
+			t.Fatalf("%d: err = %v", code, err)
+		}
+	}
+}
+
+// 响应头到了、响应体卡住（半开连接）时，普通请求到上限就报错，不一直挂着。
+func TestStalledResponseTimesOut(t *testing.T) {
+	defer sk.SetRequestTimeout(300 * time.Millisecond)()
+	s := shikitest.Start(t)
+	target, _ := url.Parse(s.URL)
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	release := make(chan struct{})
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/library" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("["))
+			w.(http.Flusher).Flush()
+			<-release
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	t.Cleanup(func() { close(release) })
+	se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := se.Categories(ctx)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("卡住的响应没报错")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("卡住的响应没有超时")
+	}
+}
