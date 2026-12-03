@@ -23,6 +23,7 @@ type settingsDrafts struct {
 	rename             string
 	renameSent         bool
 	repo, repoSent     string
+	repoKey            string // 仓库公钥，仅 Shiki
 }
 
 // categoryTabShown 时分类的结果在分栏里原地说，不在页顶再说一遍。
@@ -214,7 +215,7 @@ func (a *app) extensionSettings(c *ui.Context) {
 	busy := !idle || e.state.loading || a.extensionBusy()
 	if idle && d.repoSent != "" {
 		if e.contains(strings.TrimSpace(d.repoSent)) {
-			d.repo = ""
+			d.repo, d.repoKey = "", ""
 		}
 		d.repoSent = ""
 	}
@@ -235,22 +236,41 @@ func (a *app) extensionSettings(c *ui.Context) {
 		ui.Text(c, m.SettingsNoExtensionStores()).FontSize(fontBody).TextColor(t.TextMuted).Wrap().Margin(8, 0, 0, 0)
 	}
 	if e.state.loaded {
+		// Shiki 只装用仓库公钥签过名的插件，加仓库时必须给公钥
+		signed := a.conn != nil && a.conn.Kind() == backend.Shiki
+		empty := strings.TrimSpace(d.repo) == "" || signed && strings.TrimSpace(d.repoKey) == ""
 		add := func() {
-			if strings.TrimSpace(d.repo) == "" {
+			if empty {
 				return
 			}
 			d.repoSent = d.repo
-			a.addExtensionStore(d.repo)
+			key := ""
+			if signed {
+				key = d.repoKey
+			}
+			a.addExtensionStore(d.repo, key)
 		}
 		label := m.SettingsActionAdd()
 		if e.action == extensionStoreAdd {
 			label = m.SettingsExtensionAdding()
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(12, 0, 0, 0).Children(func() {
-			ui.TextInput(c.Key("repo"), &d.repo).Label(m.SettingsExtensionStoreAddress()).Placeholder(m.SettingsExtensionStorePlaceholder()).
+		input := func(key string, value *string, name, hint string) ui.Element {
+			return ui.TextInput(c.Key(key), value).Label(name).Placeholder(hint).
 				Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(busy).OnSubmit(add)
+		}
+		top := float32(12)
+		if signed {
+			input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder()).Margin(12, 0, 0, 0)
+			top = 8
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(top, 0, 0, 0).Children(func() {
+			if signed {
+				input("repo-key", &d.repoKey, m.SettingsExtensionStoreKey(), m.SettingsExtensionStoreKeyPlaceholder())
+			} else {
+				input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder())
+			}
 			glassButton(ui.ButtonBase(c.Key("add-repo")).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).Shrink(0).
-				Disabled(busy || strings.TrimSpace(d.repo) == "").
+				Disabled(busy || empty).
 				Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() }).OnClick(add)
 		})
 	}

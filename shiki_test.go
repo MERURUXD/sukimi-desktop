@@ -384,3 +384,63 @@ func TestShikiMigrationLeavesTransferToServer(t *testing.T) {
 		t.Fatalf("迁移动了下载：%q", sent)
 	}
 }
+
+// 连着 Shiki 加插件仓库要填公钥：没填不能加，填了随请求发出，加上后两个输入框都清空。
+// 真 Shiki 加仓库要去取签过名的索引，这里在它前面录好仓库接口的回答。
+func TestShikiAddsRepositoryWithPublicKey(t *testing.T) {
+	const indexURL, key = "https://plugins.example.test/index.json", "ed25519:虚构公钥"
+	s := shikitest.Start(t)
+	var mu sync.Mutex
+	var sent []api.AddRepoRequest
+	repos := []api.Repo{}
+	h := newHarness(t, "NONE", nil, "")
+	front := httptest.NewServer(h.downable(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/repos" {
+			s.Shiki.Handler().ServeHTTP(w, r)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodPost {
+			var req api.AddRepoRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Error(err)
+			}
+			sent = append(sent, req)
+			repos = append(repos, api.Repo{ID: int64(len(repos) + 1), URL: req.URL, Name: "虚构插件仓库", PublicKey: req.PublicKey})
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(repos[len(repos)-1])
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(repos)
+	})))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	openSettingsTab(h, "sources")
+	h.until("仓库列表", func() bool { return h.tt.HasText(zh.SettingsNoExtensionStores()) })
+	h.typeInto(zh.SettingsExtensionStoreAddress(), indexURL)
+	h.click(zh.SettingsActionAdd())
+	h.settle()
+	mu.Lock()
+	n := len(sent)
+	mu.Unlock()
+	if n != 0 {
+		t.Fatal("没填公钥就发出了加仓库请求")
+	}
+	h.typeInto(zh.SettingsExtensionStoreKey(), "  "+key+" ")
+	h.click(zh.SettingsActionAdd())
+	h.until("加上", func() bool {
+		return h.tt.HasText("虚构插件仓库") && h.a.drafts.repo == "" && h.a.drafts.repoKey == ""
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if len(sent) != 1 || sent[0].URL != indexURL || sent[0].PublicKey != key {
+		t.Fatalf("加仓库发出 %+v", sent)
+	}
+}

@@ -1447,6 +1447,8 @@
   "settingsExtensionServerNoSources": "The server did not return the source list.",
   "settingsExtensionStoreAddress": "Extension repository address",
   "settingsExtensionStorePlaceholder": "Repository index URL (index.min.json or repo.json)",
+  "settingsExtensionStoreKey": "Repository public key",
+  "settingsExtensionStoreKeyPlaceholder": "ed25519:… from the repository's publisher",
   "settingsExtensionStores": "Extension repositories",
   "settingsFilterBrightness": "Filter brightness",
   "settingsFilterWarmth": "Filter warmth",

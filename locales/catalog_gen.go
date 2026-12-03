@@ -15019,6 +15019,28 @@ func (msgs Messages) SettingsExtensionStorePlaceholder() string {
 	return Catalog.Format(msgs.locale, "settingsExtensionStorePlaceholder", nil)
 }
 
+// SettingsExtensionStoreKey says "仓库公钥"
+// in the language the app shows.
+func SettingsExtensionStoreKey() string { return In(i18n.Locale()).SettingsExtensionStoreKey() }
+
+// SettingsExtensionStoreKey says "仓库公钥"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreKey() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreKey", nil)
+}
+
+// SettingsExtensionStoreKeyPlaceholder says "ed25519:…，由仓库发布者提供"
+// in the language the app shows.
+func SettingsExtensionStoreKeyPlaceholder() string {
+	return In(i18n.Locale()).SettingsExtensionStoreKeyPlaceholder()
+}
+
+// SettingsExtensionStoreKeyPlaceholder says "ed25519:…，由仓库发布者提供"
+// in the language of msgs.
+func (msgs Messages) SettingsExtensionStoreKeyPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsExtensionStoreKeyPlaceholder", nil)
+}
+
 // SettingsExtensionStores says "扩展仓库"
 // in the language the app shows.
 func SettingsExtensionStores() string { return In(i18n.Locale()).SettingsExtensionStores() }

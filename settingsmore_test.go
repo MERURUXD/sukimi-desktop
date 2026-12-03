@@ -101,6 +101,9 @@ func TestExtensionSettingsAddAndRemove(t *testing.T) {
 	h := libraryUIHarness(t)
 	openSettingsTab(h, "sources")
 	h.until("仓库列表", func() bool { return h.tt.HasText("虚构主仓库") && h.tt.HasText(zh.SettingsExtensionLegacy()) })
+	if _, ok := h.tt.Find(zh.SettingsExtensionStoreKey()); ok {
+		t.Fatal("Suwayomi 下出现了仓库公钥输入框")
+	}
 	h.typeInto(zh.SettingsExtensionStoreAddress(), "不是地址")
 	h.click(zh.SettingsActionAdd())
 	h.until("地址不对", func() bool { return h.tt.HasText(zh.SettingsExtensionInvalidURL()) })

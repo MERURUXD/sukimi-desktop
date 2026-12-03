@@ -68,18 +68,18 @@ func TestExtensionStoresLoadValidateAndAdd(t *testing.T) {
 		t.Fatalf("仓库字段不完整 %+v", e.items)
 	}
 	for _, raw := range []string{"", "  ", "ftp://extensions.example.test/a", "https:///index.json", "不是地址", "https://user:pass@extensions.example.test/a", "https://extensions.example.test/%zz"} {
-		h.a.addExtensionStore(raw)
+		h.a.addExtensionStore(raw, "")
 		if e.actionText == "" || e.action != extensionStoreIdle {
 			t.Fatalf("无效地址没有反馈 %q", raw)
 		}
 	}
-	h.a.addExtensionStore("  " + primaryStoreURL + "  ")
+	h.a.addExtensionStore("  "+primaryStoreURL+"  ", "")
 	if h.fake.Requests("AddExtensionStore") != 0 || !strings.Contains(e.actionText, zh.SettingsExtensionDuplicate()) {
 		t.Fatal("无效或重复地址发出了写请求")
 	}
 	h.a.browse = &browse{query: "保留筛选", exts: []extension{{pkg: "过期目录"}}, sources: []source{{id: "过期图源"}}}
 	b := h.a.browse
-	h.a.addExtensionStore(" \n" + newStoreURL + "\t ")
+	h.a.addExtensionStore(" \n"+newStoreURL+"\t ", "")
 	extensionStoreDone(h)
 	if !e.contains(newStoreURL) || e.actionText != zh.SettingsExtensionAdded() || h.fake.Requests("AddExtensionStore") != 1 {
 		t.Fatalf("添加后状态错误 %+v %q", e.items, e.actionText)
@@ -87,7 +87,7 @@ func TestExtensionStoresLoadValidateAndAdd(t *testing.T) {
 	if h.a.browse != b || b.query != "保留筛选" || !b.extState.loaded || !b.srcState.loaded || len(b.exts) == 0 || b.exts[0].pkg == "过期目录" {
 		t.Fatal("添加后没有刷新目录或没有保留浏览状态")
 	}
-	h.a.addExtensionStore("http://extensions.example.test/http/index.json")
+	h.a.addExtensionStore("http://extensions.example.test/http/index.json", "")
 	extensionStoreDone(h)
 	if !e.contains("http://extensions.example.test/http/index.json") {
 		t.Fatal("HTTP 仓库不能添加")
@@ -163,7 +163,7 @@ func TestExtensionStoreWriteFailureCanRetry(t *testing.T) {
 		t.Run(map[bool]string{false: "添加", true: "移除"}[remove], func(t *testing.T) {
 			h := extensionStoreHarness(t)
 			h.fake.SetFailWrites(true)
-			write := func() { h.a.addExtensionStore(newStoreURL) }
+			write := func() { h.a.addExtensionStore(newStoreURL, "") }
 			if remove {
 				h.a.requestExtensionStoreRemoval(primaryStoreURL)
 				write = h.a.confirmExtensionStoreRemoval
@@ -202,7 +202,7 @@ func TestExtensionStoreWritePartialFailureReloads(t *testing.T) {
 		_, _ = io.WriteString(w, `{"errors":[{"message":"操作后失败（测试）"}],"data":null}`)
 		return true
 	})
-	h.a.addExtensionStore(newStoreURL)
+	h.a.addExtensionStore(newStoreURL, "")
 	extensionStoreDone(h)
 	if e := h.a.extensionStores; !e.contains(newStoreURL) || !strings.Contains(e.actionText, zh.SettingsExtensionAddFailed("")) || strings.HasSuffix(e.actionText, zh.SettingsExtensionAdded()) {
 		t.Fatalf("部分完成结果丢失或误报成功 %+v", e)
@@ -220,7 +220,7 @@ func TestExtensionStoreCanonicalURL(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":{"addExtensionStore":{"extensionStore":{"indexUrl":"`+canonical+`","name":"规范化仓库","badgeLabel":"规","isLegacy":false}}}}`)
 		return true
 	})
-	h.a.addExtensionStore(newStoreURL)
+	h.a.addExtensionStore(newStoreURL, "")
 	extensionStoreDone(h)
 	if e := h.a.extensionStores; !e.contains(canonical) || e.actionText != zh.SettingsExtensionAdded() {
 		t.Fatalf("规范化地址被拒绝 %+v", e)
@@ -256,7 +256,7 @@ func TestExtensionStoreBadResultsNeverReportSuccess(t *testing.T) {
 				_, _ = io.WriteString(w, response)
 				return true
 			})
-			h.a.addExtensionStore(newStoreURL)
+			h.a.addExtensionStore(newStoreURL, "")
 			extensionStoreDone(h)
 			if e := h.a.extensionStores; e.actionText == "" || strings.HasSuffix(e.actionText, zh.SettingsExtensionAdded()) {
 				t.Fatalf("失败被当作成功 %+v", e)
@@ -279,9 +279,9 @@ func TestExtensionStoreBusyBlocksWritesAndDirectoryLoads(t *testing.T) {
 		return false
 	})
 	defer finish()
-	h.a.addExtensionStore(newStoreURL)
+	h.a.addExtensionStore(newStoreURL, "")
 	extensionStoreWait(t, started)
-	h.a.addExtensionStore(newStoreURL)
+	h.a.addExtensionStore(newStoreURL, "")
 	h.a.requestExtensionStoreRemoval(primaryStoreURL)
 	h.a.confirmExtensionStoreRemoval()
 	h.a.changeExtension("fake.qingkong", extensionUpdate)
@@ -316,13 +316,13 @@ func TestExtensionStoreWaitsForExistingDirectoryQuery(t *testing.T) {
 	defer finish()
 	h.a.loadExtensions()
 	extensionStoreWait(t, started)
-	h.a.addExtensionStore(newStoreURL)
+	h.a.addExtensionStore(newStoreURL, "")
 	if h.a.extensionStores.action != extensionStoreIdle || h.fake.Requests("AddExtensionStore") != 0 {
 		t.Fatal("目录读取期间发出了仓库写入")
 	}
 	finish()
 	h.until("旧目录载入", func() bool { return h.a.browse.extState.loaded })
-	h.a.addExtensionStore(newStoreURL)
+	h.a.addExtensionStore(newStoreURL, "")
 	extensionStoreDone(h)
 	if !h.a.extensionStores.contains(newStoreURL) {
 		t.Fatal("目录读取结束后无法重试")
@@ -347,7 +347,7 @@ func TestExtensionStoreOldListCannotOverwriteWriteReload(t *testing.T) {
 	defer finish()
 	h.a.loadExtensionStores()
 	extensionStoreWait(t, started)
-	h.a.addExtensionStore(newStoreURL)
+	h.a.addExtensionStore(newStoreURL, "")
 	extensionStoreDone(h)
 	finish()
 	extensionStoreQueued(h)
@@ -362,7 +362,7 @@ func TestExtensionStoreResetSessionDropsQueuedResults(t *testing.T) {
 		t.Run(map[bool]string{false: "读取", true: "写入"}[write], func(t *testing.T) {
 			h := extensionStoreHarness(t)
 			if write {
-				h.a.addExtensionStore(newStoreURL)
+				h.a.addExtensionStore(newStoreURL, "")
 			} else {
 				h.a.loadExtensionStores()
 			}
