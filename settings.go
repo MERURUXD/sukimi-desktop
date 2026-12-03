@@ -453,9 +453,7 @@ func (a *app) serverSettings(c *ui.Context) {
 		})
 	}
 	a.marksImportSettings(c)
-	sectionHead(c, m.SettingsServerSection(), "", nil).Margin(30, 0, 6, 0)
-	ui.Text(c, m.SettingsServerSectionPlaceholder()).
-		FontSize(fontBody).LineHeight(20.0 / fontBody).TextColor(t.TextMuted).Wrap()
+	a.serverConfSettings(c)
 }
 
 func (a *app) openDataDirectory() {
