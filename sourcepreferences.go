@@ -204,7 +204,7 @@ func (a *app) saveSourcePreference(position int, value sourcePreferenceValue) er
 }
 
 func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenceValue) error {
-	p, s, ctx := a.sourcePrefs, a.conn, a.sessionCtx
+	s, ctx := a.conn, a.sessionCtx
 	if s == nil {
 		return newBrowseError(browseErrNotConnected)
 	}
@@ -212,10 +212,33 @@ func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenc
 	if err != nil {
 		return err
 	}
+	id, handle := a.sourcePrefs.sourceID, row.id
+	a.sendSourcePreference(row, func() ([]backend.Setting, error) { return s.SetSourceSetting(ctx, id, handle, change) })
+	return nil
+}
+
+// clearSourceSecret 清掉一项存着值的凭据（Shiki）；图源登录换回的凭据就存在这类设置里，清掉即退出登录。
+func (a *app) clearSourceSecret(position int) error {
+	row, err := a.sourcePrefs.editable(position)
+	if err != nil {
+		return err
+	}
+	logins, ok := a.conn.(backend.SourceLogins)
+	if !ok || row.kind != sourcePrefSecret || !row.set {
+		return newBrowseError(browseErrPreferenceNotEditable)
+	}
+	ctx, id, handle := a.sessionCtx, a.sourcePrefs.sourceID, row.id
+	a.sendSourcePreference(row, func() ([]backend.Setting, error) { return logins.ClearSourceSecret(ctx, id, handle) })
+	return nil
+}
+
+// sendSourcePreference 发出一项设置的改动（send 返回写后的全部设置），成功后换上新设置、重载开着的这个图源。
+func (a *app) sendSourcePreference(row *sourcePreference, send func() ([]backend.Setting, error)) {
+	p := a.sourcePrefs
 	p.writing, p.actionText, p.actionFailed = true, a.messages().BrowseSavingPreferences(), false
-	id, handle, position, kind, key := p.sourceID, row.id, row.position, row.kind, row.key
+	id, position, kind, key := p.sourceID, row.position, row.kind, row.key
 	a.later(func() func() {
-		r, err := s.SetSourceSetting(ctx, id, handle, change)
+		r, err := send()
 		if errors.Is(err, backend.ErrIncomplete) {
 			err = newBrowseError(browseErrPreferencesNotConfirmed)
 		}
@@ -244,9 +267,9 @@ func (a *app) writeSourcePreference(row *sourcePreference, value sourcePreferenc
 				}
 			}
 			p.items, p.actionText, p.actionFailed = items, m.BrowseSourcePreferencesSaved(), false
+			a.reloadOpenSource(id)
 		}
 	})
-	return nil
 }
 
 func decodeSourcePreferences(settings []backend.Setting) ([]sourcePreference, error) {

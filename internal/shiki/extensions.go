@@ -225,26 +225,13 @@ func (s *Session) LoginSource(ctx context.Context, source string, values map[str
 	return s.settings(ctx, src)
 }
 
-// LogoutSource 把存着值的 secret 设置重置（Shiki 的 secret 没有默认值，重置即清空）。
-func (s *Session) LogoutSource(ctx context.Context, source string) ([]backend.Setting, error) {
+// ClearSourceSecret 把一项 secret 设置重置（Shiki 的 secret 没有默认值，重置即清空）。
+func (s *Session) ClearSourceSecret(ctx context.Context, source, id string) ([]backend.Setting, error) {
 	src, err := sourceID(source)
 	if err != nil {
 		return nil, err
 	}
-	settings, err := s.settings(ctx, src)
-	if err != nil {
-		return nil, err
-	}
-	clear := map[string]*string{}
-	for _, st := range settings {
-		if st.Type == backend.SettingSecret && st.Set {
-			clear[st.Key] = nil
-		}
-	}
-	if len(clear) == 0 {
-		return settings, nil
-	}
-	if err := do(ctx, s, func(c *client.Client) error { return c.SetSourceSettings(ctx, src, clear) }); err != nil {
+	if err := do(ctx, s, func(c *client.Client) error { return c.SetSourceSettings(ctx, src, map[string]*string{id: nil}) }); err != nil {
 		return nil, err
 	}
 	return s.settings(ctx, src)

@@ -42,50 +42,26 @@ func (p *sourcePreferences) forgetSecrets() {
 	}
 }
 
-// signedIn：图源存着凭据。登录换回的凭据存成 secret 设置，所以有存着值的 secret 设置就算登录着。
-func (p *sourcePreferences) signedIn() bool {
-	return slices.ContainsFunc(p.items, func(s sourcePreference) bool { return s.kind == sourcePrefSecret && s.set })
-}
-
 func (p *sourcePreferences) loginFilled() bool {
 	return !slices.ContainsFunc(p.login, func(f sourceLoginField) bool { return strings.TrimSpace(f.draft) == "" })
 }
 
 func (a *app) loginSource() {
-	a.sourceLoginWrite(true)
-}
-
-func (a *app) logoutSource() {
-	a.sourceLoginWrite(false)
-}
-
-func (a *app) sourceLoginWrite(login bool) {
 	p, ctx := a.sourcePrefs, a.sessionCtx
 	logins, ok := a.conn.(backend.SourceLogins)
-	if p == nil || !ok || p.writing || !p.state.loaded || login && (len(p.login) == 0 || !p.loginFilled()) {
+	if p == nil || !ok || p.writing || !p.state.loaded || len(p.login) == 0 || !p.loginFilled() {
 		return
 	}
 	m := a.messages()
 	values := map[string]string{}
-	if login {
-		for _, f := range p.login {
-			values[f.key] = f.draft
-		}
-		p.actionText = m.BrowseSourceSigningIn()
-	} else {
-		p.actionText = m.BrowseSourceSigningOut()
+	for _, f := range p.login {
+		values[f.key] = f.draft
 	}
 	p.forgetSecrets()
-	p.writing, p.actionFailed = true, false
+	p.writing, p.actionText, p.actionFailed = true, m.BrowseSourceSigningIn(), false
 	id := p.sourceID
 	a.later(func() func() {
-		var r []backend.Setting
-		var err error
-		if login {
-			r, err = logins.LoginSource(ctx, id, values)
-		} else {
-			r, err = logins.LogoutSource(ctx, id)
-		}
+		r, err := logins.LoginSource(ctx, id, values)
 		clear(values)
 		var items []sourcePreference
 		if err == nil {
@@ -96,39 +72,27 @@ func (a *app) sourceLoginWrite(login bool) {
 				return
 			}
 			p.writing = false
-			switch {
-			case err != nil && login:
+			if err != nil {
 				p.actionText, p.actionFailed = m.BrowseSourceSignInFailed(browseErrorText(m, err)), true
-			case err != nil:
-				p.actionText, p.actionFailed = m.BrowseSourceSignOutFailed(browseErrorText(m, err)), true
-			case login:
-				p.items, p.actionText = items, m.BrowseSourceSignedIn()
-			default:
-				p.items, p.actionText = items, m.BrowseSourceSignedOut()
+				return
 			}
+			p.items, p.actionText = items, m.BrowseSourceSignedIn()
+			a.reloadOpenSource(id)
 		}
 	})
 }
 
+// 登录换回的凭据存在哪一项 secret 设置里，服务端没有说，所以这里不判断登没登录、也不一键退出
+// （一并清掉别的凭据会丢用户填的 API key 之类）；凭据就在下面的设置里，清掉那一项即退出登录。
 func (a *app) sourceLoginForm(c *ui.Context, p *sourcePreferences) {
 	if _, ok := a.conn.(backend.SourceLogins); !ok || len(p.login) == 0 || !p.state.loaded {
 		return
 	}
-	t, m := c.Theme(), locales.In(c.Locale())
-	in := p.signedIn()
+	m := locales.In(c.Locale())
 	ui.Column(c.Key("source-login")).Padding(10, 0).Gap(10).Children(func() {
-		ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, m.BrowseSourceAccount()).FontSize(fontBody).FontWeight(500)
-				state := m.BrowseSourceNotSignedIn()
-				if in {
-					state = m.BrowseSourceSignedIn()
-				}
-				ui.Text(c, state).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
-			})
-			if in {
-				softButton(c.Key("source-sign-out"), m.BrowseSourceSignOut()).Disabled(p.writing).OnClick(a.logoutSource)
-			}
+		ui.Column(c).Gap(2).Children(func() {
+			ui.Text(c, m.BrowseSourceAccount()).FontSize(fontBody).FontWeight(500)
+			ui.Text(c, m.BrowseSourceAccountHint()).FontSize(fontSmall).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
 		})
 		for i := range p.login {
 			f := &p.login[i]
@@ -141,13 +105,16 @@ func (a *app) sourceLoginForm(c *ui.Context, p *sourcePreferences) {
 				field.Password()
 			}
 		}
-		label := m.BrowseSourceSignIn()
-		if in {
-			label = m.BrowseSourceSignInAgain()
-		}
 		ui.Row(c).Children(func() {
 			ui.Box(c).Grow(1)
-			settingsSolidButton(c, "source-sign-in", label, p.writing || !p.loginFilled(), a.loginSource)
+			settingsSolidButton(c, "source-sign-in", m.BrowseSourceSignIn(), p.writing || !p.loginFilled(), a.loginSource)
 		})
 	})
+}
+
+// reloadOpenSource 重新载入开着的这个图源的列表：登录、改设置后图源给的内容可能变了。
+func (a *app) reloadOpenSource(id string) {
+	if b := a.browse; b != nil && b.open != nil && b.open.src.id == id {
+		a.loadSourcePage(b.open, true)
+	}
 }

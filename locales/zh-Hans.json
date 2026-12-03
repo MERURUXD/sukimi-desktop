@@ -706,13 +706,6 @@
       }
     }
   },
-  "@browseSourceSignOutFailed": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
   "appDemoTitle": "Sukimi（演示）",
   "appKeepAwake": "正在阅读",
   "appTrayOpen": "打开 Sukimi",
@@ -850,6 +843,7 @@
   "browseSourcePreferenceInvalidValue": "图源设置值类型或选项无效",
   "browseSourcePreferenceNotEditable": "此项图源设置不可修改",
   "browseSourcePreferenceNotText": "此项图源设置不是文本",
+  "browseSourcePreferenceClear": "清除",
   "browseSourcePreferenceSave": "保存",
   "browseSourcePreferenceTextExplicit": "文本图源设置须显式确认后保存",
   "browseSourcePreferenceSecretSet": "已设置；留空则不变",
@@ -867,16 +861,11 @@
   "browseSourcePreferencesSaveFailed": "图源设置保存失败，请重试",
   "browseSourcePreferencesSaved": "图源设置已保存",
   "browseSourceAccount": "网站账号",
-  "browseSourceNotSignedIn": "未登录",
+  "browseSourceAccountHint": "登录后凭据保存在下方的凭据类设置中，清除该项即退出登录",
   "browseSourceSignIn": "登录",
-  "browseSourceSignInAgain": "重新登录",
   "browseSourceSignInFailed": "登录失败：{detail}",
-  "browseSourceSignOut": "退出登录",
-  "browseSourceSignOutFailed": "退出登录失败：{detail}",
   "browseSourceSignedIn": "已登录",
-  "browseSourceSignedOut": "已退出登录，此图源保存的凭据已清除",
   "browseSourceSigningIn": "正在登录…",
-  "browseSourceSigningOut": "正在退出登录…",
   "browseSourcePreferencesTitle": "图源设置",
   "browseSourcePreferencesTitleNamed": "{name} 设置",
   "browseSourceResponseIncomplete": "图源作品响应不完整",

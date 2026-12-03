@@ -234,9 +234,9 @@ func TestSourceSettingsRoundTrip(t *testing.T) {
 	}
 }
 
-// 图源登录：表单随设置一起给出；登录只发一次表单，失败的错误里没有密码；
-// 退出登录只把存着值的 secret 设置置空，别的设置不动。
-func TestSourceLoginAndLogout(t *testing.T) {
+// 图源登录：表单随设置一起给出；清一项凭据只把那一项置空，别的设置不动；
+// 登录只发一次表单，失败的错误里没有密码。
+func TestSourceLoginAndClearSecret(t *testing.T) {
 	f, se := pluginSession(t, true)
 	st, err := se.SourceSettings(ctx, "7")
 	want := []backend.Setting{{ID: "user", Key: "user", Type: "text", Name: "账号", Value: "reader"}, {ID: "pass", Key: "pass", Type: "secret", Name: "密码"}}
@@ -246,15 +246,12 @@ func TestSourceLoginAndLogout(t *testing.T) {
 		t.Fatalf("登录表单 %+v, %v", st.Login, err)
 	}
 
-	after, err := se.LogoutSource(ctx, "7")
+	after, err := se.ClearSourceSecret(ctx, "7", "token")
 	if err != nil || after[1].Set || after[0].Value != "a" {
-		t.Fatalf("退出后 %+v, %v", after, err)
+		t.Fatalf("清掉令牌后 %+v, %v", after, err)
 	}
 	if got := f.wrote(); len(got) != 1 || got[0] != `PATCH /api/v1/sources/7/settings {"token":null}` {
-		t.Fatalf("退出登录发出 %q", got)
-	}
-	if _, err := se.LogoutSource(ctx, "7"); err != nil || len(f.wrote()) != 1 {
-		t.Fatalf("没有凭据时又发了 %q, %v", f.wrote(), err)
+		t.Fatalf("清令牌发出 %q", got)
 	}
 
 	_, err = se.LoginSource(ctx, "7", map[string]string{"user": "reader", "pass": "错的密码"})

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -161,6 +162,13 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 					if row.set {
 						in.Placeholder(m.BrowseSourcePreferenceSecretSet())
 					}
+				}
+				if _, ok := a.conn.(backend.SourceLogins); ok && row.kind == sourcePrefSecret && row.set && !dirty {
+					softButton(c.Key("clear-preference"), m.BrowseSourcePreferenceClear()).Disabled(off).OnClick(func() {
+						if err := a.clearSourceSecret(i); err != nil {
+							p.actionText, p.actionFailed = browseErrorText(m, err), true
+						}
+					})
 				}
 				if dirty {
 					softButton(c.Key("undo-preference"), m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })

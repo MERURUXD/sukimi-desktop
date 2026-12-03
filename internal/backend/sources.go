@@ -88,8 +88,9 @@ type SourceSettings struct {
 type SourceLogins interface {
 	// LoginSource 用填好的表单登录，按字段键给值，返回登录后的全部设置。
 	LoginSource(ctx context.Context, source string, values map[string]string) ([]Setting, error)
-	// LogoutSource 清掉图源存着的全部 secret 设置（登录换回的凭据就在其中），返回清后的全部设置。
-	LogoutSource(ctx context.Context, source string) ([]Setting, error)
+	// ClearSourceSecret 清掉一项 secret 设置（id 同 SetSourceSetting），返回清后的全部设置。
+	// 登录换回的凭据存在 secret 设置里，清掉那一项即退出登录；服务端不说是哪一项，由用户选。
+	ClearSourceSecret(ctx context.Context, source, id string) ([]Setting, error)
 }
 
 // Extensions 是图源列表、扩展、扩展仓库与图源设置。

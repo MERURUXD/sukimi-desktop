@@ -12,14 +12,17 @@ import (
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 // loginSite 在真 Shiki 前面录好一个能登录的图源（真 Shiki 测这些要编插件）：
 // 图源 7 的表单是账号加密码，登录换回的令牌存成 secret 设置 token。
 type loginSite struct {
-	mu     sync.Mutex
-	token  bool
-	writes []string
+	mu      sync.Mutex
+	token   bool
+	writes  []string
+	browses int
 }
 
 func (f *loginSite) wrap(next http.Handler) http.Handler {
@@ -39,6 +42,9 @@ func (f *loginSite) serve(w http.ResponseWriter, r *http.Request) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch r.Method + " " + r.URL.Path {
+	case "POST /api/v1/sources/7/browse":
+		f.browses++
+		reply(http.StatusOK, api.BrowsePage{})
 	case "GET /api/v1/sources/7/settings":
 		reply(http.StatusOK, []api.Setting{{Field: api.Field{Key: "token", Type: "secret", Name: "令牌"}, Set: f.token}})
 	case "PATCH /api/v1/sources/7/settings":
@@ -70,6 +76,12 @@ func (f *loginSite) serve(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+func (f *loginSite) browsed() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.browses
+}
+
 func (f *loginSite) sent() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,7 +89,7 @@ func (f *loginSite) sent() []string {
 }
 
 // 连着 Shiki 在图源设置里登录网站账号：没填密码不能登录；登录失败给出网站的原话、不带密码；
-// 发出、关上面板后密码都不留；退出登录清掉存着的凭据。
+// 发出、关上面板后密码都不留；登录上后开着的图源重新载入；清掉存着的令牌即退出登录。
 func TestShikiSourceLogin(t *testing.T) {
 	s := shikitest.Start(t)
 	site := &loginSite{}
@@ -90,11 +102,14 @@ func TestShikiSourceLogin(t *testing.T) {
 	h.url = front.URL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.a.openSource(source{id: "7", name: "星海书屋"}, backend.Popular)
+	h.until("图源页", func() bool { return site.browsed() == 1 && !h.a.browse.open.loading })
 	h.a.openSourcePreferences("7")
 	h.a.prefsOpen = true
-	h.until("登录表单", func() bool {
-		return h.tt.HasText(zh.BrowseSourceAccount()) && h.tt.HasText(zh.BrowseSourceNotSignedIn())
-	})
+	h.until("登录表单", func() bool { return h.tt.HasText(zh.BrowseSourceAccount()) && h.tt.HasText("令牌") })
+	if hasLabel(h, zh.BrowseSourcePreferenceClear()) {
+		t.Fatal("没存令牌时有「清除」")
+	}
 	p := h.a.sourcePrefs
 	h.click(zh.BrowseSourceSignIn())
 	h.settle()
@@ -121,7 +136,7 @@ func TestShikiSourceLogin(t *testing.T) {
 
 	h.typeInto("密码", "虚构密码")
 	h.click(zh.BrowseSourceSignIn())
-	h.until("登录上", func() bool { return !p.writing && h.tt.HasText(zh.BrowseSourceSignOut()) })
+	h.until("登录上", func() bool { return !p.writing && hasLabel(h, zh.BrowseSourcePreferenceClear()) })
 	if p.login[1].draft != "" || p.actionFailed || p.login[0].draft != "reader" {
 		t.Fatalf("登录后表单 %+v，提示 %q", p.login, p.actionText)
 	}
@@ -129,10 +144,12 @@ func TestShikiSourceLogin(t *testing.T) {
 	if got := site.sent(); !slices.Equal(got, want) {
 		t.Fatalf("发出 %q", got)
 	}
+	h.until("登录后图源重新载入", func() bool { return site.browsed() == 2 })
 
-	h.click(zh.BrowseSourceSignOut())
-	h.until("退出登录", func() bool { return !p.writing && h.tt.HasText(zh.BrowseSourceNotSignedIn()) })
+	h.click(zh.BrowseSourcePreferenceClear())
+	h.until("清掉令牌", func() bool { return !p.writing && !hasLabel(h, zh.BrowseSourcePreferenceClear()) })
 	if got := site.sent(); got[len(got)-1] != `PATCH {"token":null}` {
-		t.Fatalf("退出登录发出 %q", got)
+		t.Fatalf("清令牌发出 %q", got)
 	}
+	h.until("清掉后图源重新载入", func() bool { return site.browsed() == 3 })
 }
