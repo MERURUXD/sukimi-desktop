@@ -178,6 +178,10 @@ func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
 	if err != nil {
 		return
 	}
+	if _, err := (backend.FileTokens{Path: legacy}).Load(); err != nil {
+		// 解不开（损坏、从别的账号拷来）：不拿它盖掉槽里的，也不删
+		return
+	}
 	dst := ring.Path(cfg.Server, last.Instance)
 	if cur, err := os.Stat(dst); err == nil && !old.ModTime().After(cur.ModTime()) {
 		// 槽里的更新（续期令牌一次一换，晚写的才有效）；旧版写的更晚时（退回旧版登录过）用旧版的

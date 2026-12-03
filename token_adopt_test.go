@@ -42,6 +42,13 @@ func TestAdoptLegacyToken(t *testing.T) {
 		t.Fatalf("留下的是 %q", got)
 	}
 
+	// 解不开的旧文件不盖掉槽里能用的
+	os.WriteFile(legacy, []byte("坏的"), 0o600)
+	adoptLegacyToken(legacy, ring, cfg)
+	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {
+		t.Fatalf("留下的是 %q", got)
+	}
+
 	(backend.FileTokens{Path: legacy}).Save("等配置恢复")
 	adoptLegacyToken(legacy, ring, &config{})
 	if _, err := os.Stat(legacy); err != nil {
