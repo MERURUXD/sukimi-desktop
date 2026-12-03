@@ -17497,6 +17497,150 @@ func (msgs Messages) SettingsServerSectionPlaceholder() string {
 	return Catalog.Format(msgs.locale, "settingsServerSectionPlaceholder", nil)
 }
 
+// SettingsMegabyteUnit says "MB"
+// in the language the app shows.
+func SettingsMegabyteUnit() string { return In(i18n.Locale()).SettingsMegabyteUnit() }
+
+// SettingsMegabyteUnit says "MB"
+// in the language of msgs.
+func (msgs Messages) SettingsMegabyteUnit() string {
+	return Catalog.Format(msgs.locale, "settingsMegabyteUnit", nil)
+}
+
+// SettingsServerBackup says "自动备份"
+// in the language the app shows.
+func SettingsServerBackup() string { return In(i18n.Locale()).SettingsServerBackup() }
+
+// SettingsServerBackup says "自动备份"
+// in the language of msgs.
+func (msgs Messages) SettingsServerBackup() string {
+	return Catalog.Format(msgs.locale, "settingsServerBackup", nil)
+}
+
+// SettingsServerBackupHint says "整份服务端数据，存在服务端的数据目录"
+// in the language the app shows.
+func SettingsServerBackupHint() string { return In(i18n.Locale()).SettingsServerBackupHint() }
+
+// SettingsServerBackupHint says "整份服务端数据，存在服务端的数据目录"
+// in the language of msgs.
+func (msgs Messages) SettingsServerBackupHint() string {
+	return Catalog.Format(msgs.locale, "settingsServerBackupHint", nil)
+}
+
+// SettingsServerBackupKeep says "保留份数"
+// in the language the app shows.
+func SettingsServerBackupKeep() string { return In(i18n.Locale()).SettingsServerBackupKeep() }
+
+// SettingsServerBackupKeep says "保留份数"
+// in the language of msgs.
+func (msgs Messages) SettingsServerBackupKeep() string {
+	return Catalog.Format(msgs.locale, "settingsServerBackupKeep", nil)
+}
+
+// SettingsServerDownloadsAtOnce says "同时下载的章节数"
+// in the language the app shows.
+func SettingsServerDownloadsAtOnce() string { return In(i18n.Locale()).SettingsServerDownloadsAtOnce() }
+
+// SettingsServerDownloadsAtOnce says "同时下载的章节数"
+// in the language of msgs.
+func (msgs Messages) SettingsServerDownloadsAtOnce() string {
+	return Catalog.Format(msgs.locale, "settingsServerDownloadsAtOnce", nil)
+}
+
+// SettingsServerDownloadsAtOnceHint says "同一图源一次仅下载一章"
+// in the language the app shows.
+func SettingsServerDownloadsAtOnceHint() string {
+	return In(i18n.Locale()).SettingsServerDownloadsAtOnceHint()
+}
+
+// SettingsServerDownloadsAtOnceHint says "同一图源一次仅下载一章"
+// in the language of msgs.
+func (msgs Messages) SettingsServerDownloadsAtOnceHint() string {
+	return Catalog.Format(msgs.locale, "settingsServerDownloadsAtOnceHint", nil)
+}
+
+// SettingsServerDownloadsCap says "下载占用上限"
+// in the language the app shows.
+func SettingsServerDownloadsCap() string { return In(i18n.Locale()).SettingsServerDownloadsCap() }
+
+// SettingsServerDownloadsCap says "下载占用上限"
+// in the language of msgs.
+func (msgs Messages) SettingsServerDownloadsCap() string {
+	return Catalog.Format(msgs.locale, "settingsServerDownloadsCap", nil)
+}
+
+// SettingsServerDownloadsCapHint says "0 表示不限，否则至少 64 MB。达到上限后不再开始新的下载，调低不删除已下载的章节"
+// in the language the app shows.
+func SettingsServerDownloadsCapHint() string {
+	return In(i18n.Locale()).SettingsServerDownloadsCapHint()
+}
+
+// SettingsServerDownloadsCapHint says "0 表示不限，否则至少 64 MB。达到上限后不再开始新的下载，调低不删除已下载的章节"
+// in the language of msgs.
+func (msgs Messages) SettingsServerDownloadsCapHint() string {
+	return Catalog.Format(msgs.locale, "settingsServerDownloadsCapHint", nil)
+}
+
+// SettingsServerImageCache says "图片缓存上限"
+// in the language the app shows.
+func SettingsServerImageCache() string { return In(i18n.Locale()).SettingsServerImageCache() }
+
+// SettingsServerImageCache says "图片缓存上限"
+// in the language of msgs.
+func (msgs Messages) SettingsServerImageCache() string {
+	return Catalog.Format(msgs.locale, "settingsServerImageCache", nil)
+}
+
+// SettingsServerImageCacheHint says "至少 64 MB"
+// in the language the app shows.
+func SettingsServerImageCacheHint() string { return In(i18n.Locale()).SettingsServerImageCacheHint() }
+
+// SettingsServerImageCacheHint says "至少 64 MB"
+// in the language of msgs.
+func (msgs Messages) SettingsServerImageCacheHint() string {
+	return Catalog.Format(msgs.locale, "settingsServerImageCacheHint", nil)
+}
+
+// SettingsServerLibraryUpdate says "自动更新书库"
+// in the language the app shows.
+func SettingsServerLibraryUpdate() string { return In(i18n.Locale()).SettingsServerLibraryUpdate() }
+
+// SettingsServerLibraryUpdate says "自动更新书库"
+// in the language of msgs.
+func (msgs Messages) SettingsServerLibraryUpdate() string {
+	return Catalog.Format(msgs.locale, "settingsServerLibraryUpdate", nil)
+}
+
+// SettingsServerProxy says "代理"
+// in the language the app shows.
+func SettingsServerProxy() string { return In(i18n.Locale()).SettingsServerProxy() }
+
+// SettingsServerProxy says "代理"
+// in the language of msgs.
+func (msgs Messages) SettingsServerProxy() string {
+	return Catalog.Format(msgs.locale, "settingsServerProxy", nil)
+}
+
+// SettingsServerProxyHint says "服务端的所有请求经此代理；支持 http、https、socks5 与 socks5h，不含账号密码"
+// in the language the app shows.
+func SettingsServerProxyHint() string { return In(i18n.Locale()).SettingsServerProxyHint() }
+
+// SettingsServerProxyHint says "服务端的所有请求经此代理；支持 http、https、socks5 与 socks5h，不含账号密码"
+// in the language of msgs.
+func (msgs Messages) SettingsServerProxyHint() string {
+	return Catalog.Format(msgs.locale, "settingsServerProxyHint", nil)
+}
+
+// SettingsServerProxyNone says "不使用代理"
+// in the language the app shows.
+func SettingsServerProxyNone() string { return In(i18n.Locale()).SettingsServerProxyNone() }
+
+// SettingsServerProxyNone says "不使用代理"
+// in the language of msgs.
+func (msgs Messages) SettingsServerProxyNone() string {
+	return Catalog.Format(msgs.locale, "settingsServerProxyNone", nil)
+}
+
 // SettingsServerSignOut says "退出登录"
 // in the language the app shows.
 func SettingsServerSignOut() string { return In(i18n.Locale()).SettingsServerSignOut() }

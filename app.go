@@ -136,6 +136,7 @@ type app struct {
 	syncView         *syncView
 	backupView       *backupView
 	marksImport      *marksImport
+	serverConf       *serverConf
 	// dial 认地址、开会话，也管内置 Shiki
 	dial                      *connect.Dialer
 	syncBackend               backend.Sync // nil 时走服务端；测试可替换
@@ -269,7 +270,7 @@ func (a *app) resetSession() {
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet = nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
-	a.marksImport = nil
+	a.marksImport, a.serverConf = nil, nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
