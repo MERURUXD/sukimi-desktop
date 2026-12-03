@@ -49,3 +49,20 @@ func TestBuiltInShikiWithoutDataDirectory(t *testing.T) {
 		t.Fatalf("地址框 %q，界面 %v", h.a.server, h.a.screen)
 	}
 }
+
+// 从 Suwayomi 换去内置 Shiki 再「切换服务端」：地址框填回原来那台，不用重打。
+func TestChangeServerFromBuiltInRefillsLastRemote(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.dial = connect.NewDialer(t.TempDir())
+	t.Cleanup(func() { stopLocal(h.a.dial) })
+	h.connect()
+	h.until("连上 Suwayomi", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.a.changeServer()
+	h.tt.Frame()
+	h.click(zh.AuthRunLocal())
+	h.until("进内置", func() bool { return h.a.screen == screenMain && !h.a.busy && h.a.cfg.Server == connect.LocalAddr })
+	h.a.changeServer()
+	if h.a.server != h.url {
+		t.Fatalf("地址框 %q，要 %q", h.a.server, h.url)
+	}
+}

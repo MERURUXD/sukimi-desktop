@@ -37,20 +37,22 @@ func main() {
 			log.Printf("找不到数据目录，设置不会保存：%v", err)
 		}
 		cfg := &config{}
-		var store backend.TokenStore = &backend.MemoryTokens{}
+		var keys backend.Keyring = &backend.MemoryKeyring{}
 		if dir != "" {
 			cfg = loadConfig(dir)
-			store = backend.FileTokens{Path: filepath.Join(dir, "refresh-token")}
+			ring := backend.FileKeyring{Dir: filepath.Join(dir, "tokens")}
+			adoptLegacyToken(filepath.Join(dir, "refresh-token"), ring, cfg)
+			keys = ring
 		}
 		if demo {
 			url, err := startDemo()
 			if err != nil {
 				log.Fatalf("演示服务端起不来：%v", err)
 			}
-			cfg, store = &config{Server: url}, &backend.MemoryTokens{}
+			cfg, keys = &config{Server: url}, &backend.MemoryKeyring{}
 		}
 		var win *mygo.Window
-		a := newApp(cfg, store, func(fn func()) { win.Update(fn) })
+		a := newApp(cfg, keys, func(fn func()) { win.Update(fn) })
 		a.offlineRoot = offlineRoot(cfg, demo)
 		if !demo {
 			a.cacheRoot = cacheRoot()
@@ -162,6 +164,25 @@ func main() {
 	}
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+// adoptLegacyToken 把旧版只有一槽的令牌文件搬进上次连的那台服务端的槽里。
+// 搬不动（没有上次的服务端、目标已有）就删掉，免得它留在盘上没人认。
+func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
+	if _, err := os.Stat(legacy); err != nil {
+		return
+	}
+	if last := cfg.lastAccount(); cfg.Server != "" && last.Instance.ID != "" {
+		dst := ring.Path(cfg.Server, last.Instance)
+		if _, err := os.Stat(dst); err != nil {
+			if err := os.MkdirAll(ring.Dir, 0o700); err == nil && os.Rename(legacy, dst) == nil {
+				return
+			}
+		}
+	}
+	if err := os.Remove(legacy); err != nil {
+		log.Printf("旧令牌文件删不掉：%v", err)
 	}
 }
 

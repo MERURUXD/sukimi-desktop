@@ -12,16 +12,18 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 )
 
-// config 保存在数据目录的 config.json；认证令牌单独加密存放在 suwayomi.FileTokens。
+// config 保存在数据目录的 config.json；认证令牌按服务端分槽加密存在 tokens/ 下（backend.FileKeyring）。
 type config struct {
 	path string
 	// problem 是本次启动读不出、已改名留底的原配置路径（config.json.bad-*），显示在设置「关于」里
 	problem string
 	Server  string `json:"server"`
 	// Account 是上次在 Server 上连上的服务端与账号，连不上时按它找离线副本；见 lastAccount
-	Account  *backend.Account `json:"account,omitempty"`
-	Reading  string           `json:"reading,omitempty"`
-	PagedDir string           `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
+	Account *backend.Account `json:"account,omitempty"`
+	// LastRemote 是换去内置 Shiki 之前连的服务端地址，「切换服务端」时填回地址框
+	LastRemote string `json:"lastRemote,omitempty"`
+	Reading    string `json:"reading,omitempty"`
+	PagedDir   string `json:"pagedDir,omitempty"` // 从长条切回分页时恢复的方向
 	// 阅读器偏好，取值与网页版同名项一致；空为默认
 	ReaderFit           string `json:"readerFit,omitempty"`
 	ReaderBg            string `json:"readerBg,omitempty"`

@@ -37,7 +37,7 @@ const (
 type app struct {
 	// post 把后台结果送回界面线程（正式版为 Window.Update，测试排队执行）。
 	post          func(func())
-	store         backend.TokenStore
+	keys          backend.Keyring // 续期令牌，按服务端分槽
 	cfg           *config
 	setAppearance func(mygo.ThemeSource)
 	shell         shell
@@ -199,8 +199,8 @@ type app struct {
 	upscale      upscaleState
 }
 
-func newApp(cfg *config, store backend.TokenStore, post func(func())) *app {
-	a := &app{post: post, store: store, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
+func newApp(cfg *config, keys backend.Keyring, post func(func())) *app {
+	a := &app{post: post, keys: keys, cfg: cfg, server: cfg.Server, dial: connect.NewDialer(""), section: sectionHome, landing: sectionHome, settingsTab: tabGeneral,
 		setAppearance: func(mygo.ThemeSource) {}}
 	a.shelf.category = allCategories
 	a.shelf.sort, a.shelf.desc = parseSort(cfg.LibrarySort)

@@ -524,8 +524,11 @@ func TestReaderPaging(t *testing.T) {
 	h.until("回到详情", func() bool { return h.a.screen == screenMain && h.tt.HasText(zh.DetailBackToLibrary()) })
 }
 
-func TestSwitchingServerDropsOldToken(t *testing.T) {
+// 令牌按服务端分槽：换去 B 时 A 的令牌不发给 B，切回 A 时不用重新登录。
+func TestSwitchingServerKeepsEachToken(t *testing.T) {
 	h := newHarness(t, "UI_LOGIN", nil, "")
+	ring := &backend.MemoryKeyring{}
+	h.a.keys = ring
 	h.connect()
 	h.until("登录页", func() bool { return h.a.screen == screenLogin })
 	h.login(apitest.Password)
@@ -535,12 +538,7 @@ func TestSwitchingServerDropsOldToken(t *testing.T) {
 	srv := httptest.NewServer(other)
 	defer srv.Close()
 	h.openSettings(zh.SettingsTabServer())
-	h.clickSettingControl(zh.SettingsServerSignOut())
-	h.click(zh.SettingsServerConfirmSignOut())
-	h.until("登录页", func() bool { return h.a.screen == screenLogin })
-	// 退出会删令牌；为了测换服务端这条路，再放一个 A 的令牌进去
-	h.store.Save(h.fake.RefreshToken())
-	h.click(zh.AuthChangeServer())
+	h.clickSettingControl(zh.SettingsServerChange())
 	h.until("地址页", func() bool { return h.a.screen == screenConnect })
 	h.a.server = srv.URL
 	h.click(zh.AuthConnect())
@@ -548,9 +546,12 @@ func TestSwitchingServerDropsOldToken(t *testing.T) {
 	if n := other.Refreshes(); n != 0 {
 		t.Errorf("把 A 的令牌拿去 B 续期了 %d 次", n)
 	}
-	if _, err := h.store.Load(); err == nil {
-		t.Error("换服务端后旧令牌还在")
-	}
+
+	h.click(zh.AuthChangeServer())
+	h.until("地址页", func() bool { return h.a.screen == screenConnect })
+	h.a.server = h.url
+	h.click(zh.AuthConnect())
+	h.until("切回 A 不用登录", func() bool { return h.a.screen == screenMain && h.tt.HasText("虚构作品 1") })
 }
 
 func TestEmptyChapterDoesNotCrash(t *testing.T) {
