@@ -50,3 +50,29 @@ func TestBuiltInShikiWithoutDataDirectory(t *testing.T) {
 		t.Fatal("没有数据目录还列着「在本机运行」")
 	}
 }
+
+// 内置起不来时地址框填回刚才连着的那台，不是更早换去内置前的那台。
+func TestFailedLocalSwitchRefillsCurrentRemote(t *testing.T) {
+	a := &app{cfg: &config{Server: "http://a.example", LastRemote: "http://b.example"}, server: connect.LocalAddr}
+	a.dropLocalAddr()
+	if a.server != "http://a.example" {
+		t.Fatalf("地址框 %q", a.server)
+	}
+}
+
+// 从 Suwayomi 换去内置 Shiki 再「切换服务端」：地址框填回原来那台，不用重打。
+func TestChangeServerFromBuiltInRefillsLastRemote(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.dial = connect.NewDialer(t.TempDir())
+	t.Cleanup(func() { stopLocal(h.a.dial) })
+	h.connect()
+	h.until("连上 Suwayomi", func() bool { return h.a.screen == screenMain && !h.a.busy })
+	h.a.changeServer()
+	h.tt.Frame()
+	h.click(zh.AuthRunLocal())
+	h.until("进内置", func() bool { return h.a.screen == screenMain && !h.a.busy && h.a.cfg.Server == connect.LocalAddr })
+	h.a.changeServer()
+	if h.a.server != h.url {
+		t.Fatalf("地址框 %q，要 %q", h.a.server, h.url)
+	}
+}

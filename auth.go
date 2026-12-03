@@ -37,7 +37,7 @@ func (a *app) connect() {
 	a.resetSession()
 	a.off = shelf
 	a.server, a.busy = addr, true
-	ctx, store := a.sessionCtx, a.store
+	ctx, keys := a.sessionCtx, a.keys
 	switched := a.cfg.Server != addr
 	// 连不上时能不能看本机存的：只认上次连上的那台上的那个账号，退出登录后不给
 	root, away, last := a.offlineRoot, !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
@@ -74,13 +74,13 @@ func (a *app) connect() {
 				}
 			}
 		}
-		// 本机只存一台服务端的令牌，换了一台就删掉旧的，免得把 A 的令牌发给 B。
+		// 令牌按地址与实例分槽：换了一台不删旧的（切回来不用重新登录），也不会把 A 的令牌发给 B。
 		// 同一地址换了后端或重装了服务端，也是另一台
 		other := switched || info.Instance != last.Instance
 		if other {
-			store.Clear()
 			a.dropSnaps()
 		}
+		store := keys.For(addr, info.Instance)
 		var s backend.Conn
 		s = dial.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
 		err = s.Restore(ctx)
@@ -94,6 +94,9 @@ func (a *app) connect() {
 			a.busy, a.info, a.conn, a.off, a.account = false, info, s, nil, backend.Account{}
 			if other {
 				// 提醒的基线是上一台服务端的钟，换了就重新记；离开时间对的是上一台的特别关心
+				if addr == connect.LocalAddr && a.cfg.Server != connect.LocalAddr {
+					a.cfg.LastRemote = a.cfg.Server
+				}
 				a.cfg.Server, a.cfg.NoticeSince, a.cfg.LeftAt = addr, 0, 0
 				a.cfg.Account = &backend.Account{Instance: info.Instance}
 				a.saveConfig()
@@ -258,10 +261,15 @@ func (a *app) changeServer() {
 	a.dropLocalAddr()
 }
 
-// dropLocalAddr 清掉地址框里内置 Shiki 的地址：它不是网址，留着用户只能在后面接着打字。
+// dropLocalAddr 换掉地址框里内置 Shiki 的地址：它不是网址，留着用户只能在后面接着打字。
+// 填回最近连的那台网络服务端，切回去不用重打地址。
 func (a *app) dropLocalAddr() {
 	if a.server == connect.LocalAddr {
-		a.server = ""
+		a.server = a.cfg.LastRemote
+		if a.cfg.Server != connect.LocalAddr {
+			// 还没换成内置（起不来）：最近连的就是 Server
+			a.server = a.cfg.Server
+		}
 	}
 }
 

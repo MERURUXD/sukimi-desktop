@@ -43,3 +43,22 @@ func TestFileTokensCorruptMeansSignedOut(t *testing.T) {
 		t.Errorf("文件损坏时返回 %v，应当作没登录", err)
 	}
 }
+
+// 地址与实例都对上才是同一槽：同一地址换了实例、别的地址冒用同一实例，都拿不到原来的令牌。
+func TestKeyringSlots(t *testing.T) {
+	ring := FileKeyring{Dir: t.TempDir()}
+	a := Instance{Kind: Shiki, ID: "inst-a"}
+	if ring.Path("http://a", a) != ring.Path("http://a", a) {
+		t.Fatal("同一槽的路径不稳定")
+	}
+	for _, other := range []string{ring.Path("http://a", Instance{Kind: Shiki, ID: "inst-b"}), ring.Path("http://b", a)} {
+		if other == ring.Path("http://a", a) {
+			t.Fatal("不同的服务端落在同一槽")
+		}
+	}
+	mem := &MemoryKeyring{}
+	mem.For("http://a", a).Save("t")
+	if _, err := mem.For("http://b", a).Load(); err == nil {
+		t.Fatal("别的地址取到了令牌")
+	}
+}
