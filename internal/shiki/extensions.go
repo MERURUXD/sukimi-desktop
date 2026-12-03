@@ -213,7 +213,7 @@ func (s *Session) SetSourceSetting(ctx context.Context, source, id, value string
 
 var _ backend.SourceLogins = (*Session)(nil)
 
-// LoginSource 只把表单交给服务端；服务端回的错误里不会有表单的值。
+// LoginSource 只把表单交给服务端。网站回显的密码由较新的 Shiki 抹掉，界面展示前也会再抹一遍。
 func (s *Session) LoginSource(ctx context.Context, source string, values map[string]string) ([]backend.Setting, error) {
 	src, err := sourceID(source)
 	if err != nil {

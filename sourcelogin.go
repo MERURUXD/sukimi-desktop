@@ -54,8 +54,12 @@ func (a *app) loginSource() {
 	}
 	m := a.messages()
 	values := map[string]string{}
+	var secrets []string
 	for _, f := range p.login {
 		values[f.key] = f.draft
+		if f.secret {
+			secrets = append(secrets, f.draft)
+		}
 	}
 	p.forgetSecrets()
 	p.writing, p.actionText, p.actionFailed = true, m.BrowseSourceSigningIn(), false
@@ -67,19 +71,36 @@ func (a *app) loginSource() {
 		if err == nil {
 			items, err = decodeSourcePreferences(r)
 		}
+		var failed string
+		if err != nil {
+			// 网站或插件可能在错误里回显密码，较早的 Shiki 也不替它抹掉。
+			failed = maskSecrets(browseErrorText(m, err), secrets)
+		}
+		clear(secrets)
 		return func() {
 			if a.sourcePrefs != p {
 				return
 			}
 			p.writing = false
 			if err != nil {
-				p.actionText, p.actionFailed = m.BrowseSourceSignInFailed(browseErrorText(m, err)), true
+				p.actionText, p.actionFailed = m.BrowseSourceSignInFailed(failed), true
 				return
 			}
 			p.items, p.actionText = items, m.BrowseSourceSignedIn()
 			a.reloadOpenSource(id)
 		}
 	})
+}
+
+// maskSecrets 把 text 里出现的每个凭据换成 ***，长的先换，免得一个凭据只被抹掉一半。
+func maskSecrets(text string, secrets []string) string {
+	sorted := slices.SortedFunc(slices.Values(secrets), func(a, b string) int { return len(b) - len(a) })
+	for _, v := range sorted {
+		if v != "" {
+			text = strings.ReplaceAll(text, v, "***")
+		}
+	}
+	return text
 }
 
 // 登录换回的凭据存在哪一项 secret 设置里，服务端没有说，所以这里不判断登没登录、也不一键退出

@@ -62,7 +62,7 @@ func (f *loginSite) serve(w http.ResponseWriter, r *http.Request) bool {
 		b, _ := json.Marshal(req.Values)
 		f.writes = append(f.writes, "LOGIN "+string(b))
 		if req.Values["pass"] != "虚构密码" {
-			reply(http.StatusBadGateway, api.Error{Code: api.CodeUpstream, Message: "星海书屋: 账号或密码错误"})
+			reply(http.StatusBadGateway, api.Error{Code: api.CodeUpstream, Message: "星海书屋: 账号 reader 的密码 " + req.Values["pass"] + " 错误"})
 			return true
 		}
 		f.token = true
@@ -88,7 +88,7 @@ func (f *loginSite) sent() []string {
 	return slices.Clone(f.writes)
 }
 
-// 连着 Shiki 在图源设置里登录网站账号：没填密码不能登录；登录失败给出网站的原话、不带密码；
+// 连着 Shiki 在图源设置里登录网站账号：没填密码不能登录；登录失败给出网站的原话、网站回显的密码抹掉；
 // 发出、关上面板后密码都不留；登录上后开着的图源重新载入；清掉存着的令牌即退出登录。
 func TestShikiSourceLogin(t *testing.T) {
 	s := shikitest.Start(t)
@@ -120,7 +120,7 @@ func TestShikiSourceLogin(t *testing.T) {
 	h.typeInto("密码", "错的密码")
 	h.click(zh.BrowseSourceSignIn())
 	h.until("登录失败", func() bool { return !p.writing && p.actionFailed })
-	if p.login[1].draft != "" || strings.Contains(p.actionText, "错的密码") || !strings.Contains(p.actionText, "账号或密码错误") {
+	if p.login[1].draft != "" || strings.Contains(p.actionText, "错的密码") || !strings.Contains(p.actionText, "账号 reader 的密码 *** 错误") {
 		t.Fatalf("失败后密码草稿 %q，提示 %q", p.login[1].draft, p.actionText)
 	}
 
