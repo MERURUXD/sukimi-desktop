@@ -1649,6 +1649,120 @@ func (msgs Messages) BrowseSourcePreferencesSaved() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferencesSaved", nil)
 }
 
+// BrowseSourceAccount says "网站账号"
+// in the language the app shows.
+func BrowseSourceAccount() string { return In(i18n.Locale()).BrowseSourceAccount() }
+
+// BrowseSourceAccount says "网站账号"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceAccount() string {
+	return Catalog.Format(msgs.locale, "browseSourceAccount", nil)
+}
+
+// BrowseSourceNotSignedIn says "未登录"
+// in the language the app shows.
+func BrowseSourceNotSignedIn() string { return In(i18n.Locale()).BrowseSourceNotSignedIn() }
+
+// BrowseSourceNotSignedIn says "未登录"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceNotSignedIn() string {
+	return Catalog.Format(msgs.locale, "browseSourceNotSignedIn", nil)
+}
+
+// BrowseSourceSignIn says "登录"
+// in the language the app shows.
+func BrowseSourceSignIn() string { return In(i18n.Locale()).BrowseSourceSignIn() }
+
+// BrowseSourceSignIn says "登录"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSignIn() string {
+	return Catalog.Format(msgs.locale, "browseSourceSignIn", nil)
+}
+
+// BrowseSourceSignInAgain says "重新登录"
+// in the language the app shows.
+func BrowseSourceSignInAgain() string { return In(i18n.Locale()).BrowseSourceSignInAgain() }
+
+// BrowseSourceSignInAgain says "重新登录"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSignInAgain() string {
+	return Catalog.Format(msgs.locale, "browseSourceSignInAgain", nil)
+}
+
+// BrowseSourceSignInFailed says "登录失败：{detail}"
+// in the language the app shows.
+func BrowseSourceSignInFailed(detail string) string {
+	return In(i18n.Locale()).BrowseSourceSignInFailed(detail)
+}
+
+// BrowseSourceSignInFailed says "登录失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSignInFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "browseSourceSignInFailed", map[string]any{"detail": detail})
+}
+
+// BrowseSourceSignOut says "退出登录"
+// in the language the app shows.
+func BrowseSourceSignOut() string { return In(i18n.Locale()).BrowseSourceSignOut() }
+
+// BrowseSourceSignOut says "退出登录"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSignOut() string {
+	return Catalog.Format(msgs.locale, "browseSourceSignOut", nil)
+}
+
+// BrowseSourceSignOutFailed says "退出登录失败：{detail}"
+// in the language the app shows.
+func BrowseSourceSignOutFailed(detail string) string {
+	return In(i18n.Locale()).BrowseSourceSignOutFailed(detail)
+}
+
+// BrowseSourceSignOutFailed says "退出登录失败：{detail}"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSignOutFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "browseSourceSignOutFailed", map[string]any{"detail": detail})
+}
+
+// BrowseSourceSignedIn says "已登录"
+// in the language the app shows.
+func BrowseSourceSignedIn() string { return In(i18n.Locale()).BrowseSourceSignedIn() }
+
+// BrowseSourceSignedIn says "已登录"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSignedIn() string {
+	return Catalog.Format(msgs.locale, "browseSourceSignedIn", nil)
+}
+
+// BrowseSourceSignedOut says "已退出登录，此图源保存的凭据已清除"
+// in the language the app shows.
+func BrowseSourceSignedOut() string { return In(i18n.Locale()).BrowseSourceSignedOut() }
+
+// BrowseSourceSignedOut says "已退出登录，此图源保存的凭据已清除"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSignedOut() string {
+	return Catalog.Format(msgs.locale, "browseSourceSignedOut", nil)
+}
+
+// BrowseSourceSigningIn says "正在登录…"
+// in the language the app shows.
+func BrowseSourceSigningIn() string { return In(i18n.Locale()).BrowseSourceSigningIn() }
+
+// BrowseSourceSigningIn says "正在登录…"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSigningIn() string {
+	return Catalog.Format(msgs.locale, "browseSourceSigningIn", nil)
+}
+
+// BrowseSourceSigningOut says "正在退出登录…"
+// in the language the app shows.
+func BrowseSourceSigningOut() string { return In(i18n.Locale()).BrowseSourceSigningOut() }
+
+// BrowseSourceSigningOut says "正在退出登录…"
+// in the language of msgs.
+func (msgs Messages) BrowseSourceSigningOut() string {
+	return Catalog.Format(msgs.locale, "browseSourceSigningOut", nil)
+}
+
 // BrowseSourcePreferencesTitle says "图源设置"
 // in the language the app shows.
 func BrowseSourcePreferencesTitle() string { return In(i18n.Locale()).BrowseSourcePreferencesTitle() }

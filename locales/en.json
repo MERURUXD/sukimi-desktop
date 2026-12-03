@@ -7,6 +7,20 @@
       }
     }
   },
+  "@browseSourceSignInFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "@browseSourceSignOutFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "appDemoTitle": "Sukimi (Demo)",
   "appKeepAwake": "Reading",
   "appTrayOpen": "Open Sukimi",
@@ -160,6 +174,17 @@
   "browseSourcePreferencesNotConfirmed": "The server did not confirm the source setting.",
   "browseSourcePreferencesSaveFailed": "Could not save the source setting. Try again.",
   "browseSourcePreferencesSaved": "Source setting saved",
+  "browseSourceAccount": "Site account",
+  "browseSourceNotSignedIn": "Not signed in",
+  "browseSourceSignIn": "Sign in",
+  "browseSourceSignInAgain": "Sign in again",
+  "browseSourceSignInFailed": "Sign-in failed: {detail}",
+  "browseSourceSignOut": "Sign out",
+  "browseSourceSignOutFailed": "Sign-out failed: {detail}",
+  "browseSourceSignedIn": "Signed in",
+  "browseSourceSignedOut": "Signed out; the source's saved credentials are cleared",
+  "browseSourceSigningIn": "Signing in…",
+  "browseSourceSigningOut": "Signing out…",
   "browseSourcePreferencesTitle": "Source settings",
   "browseSourcePreferencesTitleNamed": "{name} settings",
   "browseSourceResponseIncomplete": "The source returned an incomplete title response.",

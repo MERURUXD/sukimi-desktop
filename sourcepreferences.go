@@ -95,6 +95,7 @@ func (p sourcePreference) change(value sourcePreferenceValue) (string, error) {
 type sourcePreferences struct {
 	sourceID, title string
 	items           []sourcePreference
+	login           []sourceLoginField // 图源网站的登录表单；图源不能登录时为空
 	state           loadState
 	writing         bool
 	actionText      string
@@ -142,7 +143,7 @@ func (a *app) loadSourcePreferences() {
 				p.state.err = m.BrowseSourcePreferencesLoadFailed()
 				return
 			}
-			p.title, p.items, p.actionText, p.actionFailed = r.Name, items, "", false
+			p.title, p.items, p.login, p.actionText, p.actionFailed = r.Name, items, decodeSourceLogin(r.Login), "", false
 		}
 	})
 }
