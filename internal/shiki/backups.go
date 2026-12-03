@@ -137,7 +137,17 @@ func restoreStatus(j api.Job) (backend.RestoreStatus, error) {
 	return backend.RestoreStatus{}, backend.ErrBackupRestoreState
 }
 
+// readBackup 先看文件多大，空的与超过上限的不读：误选大文件时不先把几百 MB 读进内存。
 func readBackup(file io.ReadSeeker) ([]byte, error) {
+	size, err := file.Seek(0, io.SeekEnd)
+	switch {
+	case err != nil:
+		return nil, err
+	case size == 0:
+		return nil, backend.ErrBackupEmpty
+	case size > maxBackup:
+		return nil, backend.ErrBackupTooLarge
+	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -153,9 +163,13 @@ func readBackup(file io.ReadSeeker) ([]byte, error) {
 	return data, nil
 }
 
+// backupError：文件读不成备份时服务端回 invalid，原话是英文的解析细节，换成本地化的说法。
 func backupError(err error) error {
-	if client.IsCode(err, api.CodeTooLarge) {
+	switch {
+	case client.IsCode(err, api.CodeTooLarge):
 		return backend.ErrBackupTooLarge
+	case client.IsCode(err, api.CodeInvalid):
+		return backend.ErrBackupUnreadable
 	}
 	return err
 }

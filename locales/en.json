@@ -1294,6 +1294,7 @@
   "settingsBackupErrorURL": "The server returned an invalid backup URL",
   "settingsBackupErrorUploadFailed": "Could not upload the backup",
   "settingsBackupErrorUploadUnauth": "Your login expired. Sign in and validate the backup again",
+  "settingsBackupErrorUnreadable": "Can't read the file. It isn't a Mihon or Tachiyomi backup, or it's damaged.",
   "settingsBackupErrorValidation": "Could not validate the backup",
   "settingsBackupErrorValidationResult": "The backup validation result is incomplete",
   "settingsBackupFailed": "Backup failed: {detail}",

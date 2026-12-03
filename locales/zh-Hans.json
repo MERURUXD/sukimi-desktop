@@ -1986,6 +1986,7 @@
   "settingsBackupErrorURL": "服务端返回的备份地址无效",
   "settingsBackupErrorUploadFailed": "上传备份失败",
   "settingsBackupErrorUploadUnauth": "登录已失效，请重新校验备份",
+  "settingsBackupErrorUnreadable": "无法读取：文件不是 Mihon 或 Tachiyomi 备份，或已损坏",
   "settingsBackupErrorValidation": "校验备份失败",
   "settingsBackupErrorValidationResult": "备份校验结果不完整",
   "settingsBackupFailed": "备份失败：{detail}",

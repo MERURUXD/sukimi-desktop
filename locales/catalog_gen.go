@@ -13383,6 +13383,16 @@ func (msgs Messages) SettingsBackupErrorUploadUnauth() string {
 	return Catalog.Format(msgs.locale, "settingsBackupErrorUploadUnauth", nil)
 }
 
+// SettingsBackupErrorUnreadable says "无法读取：文件不是 Mihon 或 Tachiyomi 备份，或已损坏"
+// in the language the app shows.
+func SettingsBackupErrorUnreadable() string { return In(i18n.Locale()).SettingsBackupErrorUnreadable() }
+
+// SettingsBackupErrorUnreadable says "无法读取：文件不是 Mihon 或 Tachiyomi 备份，或已损坏"
+// in the language of msgs.
+func (msgs Messages) SettingsBackupErrorUnreadable() string {
+	return Catalog.Format(msgs.locale, "settingsBackupErrorUnreadable", nil)
+}
+
 // SettingsBackupErrorValidation says "校验备份失败"
 // in the language the app shows.
 func SettingsBackupErrorValidation() string { return In(i18n.Locale()).SettingsBackupErrorValidation() }

@@ -256,6 +256,8 @@ func (a *app) pollRestore(job backend.RestoreJob, delay time.Duration) {
 				a.loadLibrary()
 			} else {
 				s.problem = locales.Messages.SettingsRestoreFailedKeep
+				// 提示说恢复了的部分留在书库里，书库就得读出它们
+				a.loadLibrary()
 			}
 		}
 	})
@@ -478,7 +480,8 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Margin(12, 0, 0, 0).Children(func() {
 			settingsSoftButton(c, "settings-restore-cancel", m.CommonCancel()).OnClick(func() { s.sheet, s.validated, s.path = false, nil, "" })
-			settingsSolidButton(c, "settings-restore-start", m.SettingsRestoreStart(), false, a.startRestore)
+			// 备份设置权限还在载入时不让开始：载入前「恢复服务端设置」只能是关着的
+			settingsSolidButton(c, "settings-restore-start", m.SettingsRestoreStart(), s.ctrl.settings != nil && s.loading, a.startRestore)
 		})
 	})
 	if !s.sheet && !s.restoring { // Esc 或点外面关掉：丢掉这次校验

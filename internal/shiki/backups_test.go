@@ -3,6 +3,7 @@ package shiki_test
 import (
 	"bytes"
 	"errors"
+	"io"
 	"slices"
 	"testing"
 	"time"
@@ -115,4 +116,34 @@ func TestBackupRoundTripBetweenServers(t *testing.T) {
 	}
 	restore(again)
 	same("再恢复一次后")
+}
+
+// hugeFile 报的大小超过上限，读它就算失败：超限的文件不该先读进内存。
+type hugeFile struct{ t *testing.T }
+
+func (f hugeFile) Read([]byte) (int, error) {
+	f.t.Fatal("超过上限的备份被读了")
+	return 0, nil
+}
+
+func (hugeFile) Seek(offset int64, whence int) (int64, error) {
+	if whence == io.SeekEnd {
+		return 300<<20 + offset, nil
+	}
+	return offset, nil
+}
+
+func TestOversizedBackupIsRejectedBeforeReading(t *testing.T) {
+	_, se := seeded(t)
+	if _, err := se.ValidateBackup(ctx, hugeFile{t}, "huge.tachibk"); !errors.Is(err, backend.ErrBackupTooLarge) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// 选错了文件（不是备份）：报本地化的「不是能读的备份」，不夹服务端的英文解析细节。
+func TestNonBackupFileIsUnreadable(t *testing.T) {
+	_, se := seeded(t)
+	if _, err := se.ValidateBackup(ctx, bytes.NewReader([]byte("not a backup")), "notes.txt"); !errors.Is(err, backend.ErrBackupUnreadable) {
+		t.Fatalf("err = %v", err)
+	}
 }

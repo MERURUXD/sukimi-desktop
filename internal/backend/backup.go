@@ -63,6 +63,7 @@ var (
 	ErrBackupDownloadWrite    = errors.New("写入备份文件失败")
 	ErrBackupTooLarge         = errors.New("备份文件超过大小上限")
 	ErrBackupEmpty            = errors.New("备份文件为空")
+	ErrBackupUnreadable       = errors.New("文件不是能读的备份")
 	ErrBackupChanged          = errors.New("备份文件在校验后发生了变化")
 	ErrBackupSessionChanged   = errors.New("连接会话已变化，请重新校验备份")
 	ErrBackupValidation       = errors.New("校验备份失败")
