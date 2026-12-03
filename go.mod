@@ -11,7 +11,7 @@ require (
 	github.com/Khan/genqlient v0.8.1
 	github.com/MERURUXD/shiki v0.0.0-20261203040316-1cca27d28e10
 	github.com/coder/websocket v1.8.15
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/vektah/gqlparser/v2 v2.5.19
 	golang.org/x/image v0.46.0
 	golang.org/x/mod v0.42.0

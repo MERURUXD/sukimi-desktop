@@ -217,7 +217,7 @@ func TestReaderMotionFromUpdates(t *testing.T) {
 	}
 	h.click(updatesRow)
 	m := h.expanding()
-	if m.door != row.Bounds {
+	if !sameRect(m.door, row.Bounds) {
 		t.Fatalf("入口 %v，那一行在 %v", m.door, row.Bounds)
 	}
 	h.tt.Advance(flightDuration)
@@ -225,7 +225,7 @@ func TestReaderMotionFromUpdates(t *testing.T) {
 	h.tt.Key(0, ui.KeyEscape)
 	m = h.shrinking()
 	h.tt.Advance(40 * time.Millisecond)
-	if m.door != row.Bounds {
+	if !sameRect(m.door, row.Bounds) {
 		t.Errorf("收回的地方 %v，那一行在 %v", m.door, row.Bounds)
 	}
 	h.tt.Advance(flightDuration)
@@ -330,4 +330,10 @@ func TestReaderMotionArtifacts(t *testing.T) {
 			}
 		}
 	}
+}
+
+// sameRect 容下布局与读屏树各自累加坐标带来的浮点误差。
+func sameRect(a, b ui.Rect) bool {
+	const tol = 0.01
+	return approx32(a.X, b.X, tol) && approx32(a.Y, b.Y, tol) && approx32(a.W, b.W, tol) && approx32(a.H, b.H, tol)
 }
