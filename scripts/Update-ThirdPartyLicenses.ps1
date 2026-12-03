@@ -32,7 +32,10 @@ try {
     $vendor = Join-Path $goRoot 'src/vendor'
     foreach ($line in $packages) {
         $import, $dir, $module, $moduleVersion, $moduleDir = $line.Split('|')
-        if ($module) {
+        if ($module -like 'github.com/MERURUXD/*') {
+            # 自己的模块（内置的 Shiki）不是第三方，它带进来的依赖照常列
+            continue
+        } elseif ($module) {
             $component = "$module $moduleVersion"
             if (!$licenses.ContainsKey($component)) { $licenses[$component] = @{} }
             $boundary = $moduleDir
