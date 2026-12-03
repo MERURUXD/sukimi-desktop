@@ -20,6 +20,14 @@ var downloadStates = map[string]backend.DownloadState{
 	api.DownloadFailed:      backend.DownloadFailed,
 }
 
+// downloadState 把不认识的状态（服务端新加的）当作排着：照样列出、算进没下完的，不让它从各分组里消失。
+func downloadState(s string) backend.DownloadState {
+	if st, ok := downloadStates[s]; ok {
+		return st
+	}
+	return backend.DownloadQueued
+}
+
 // DownloadQueue 的 Running 是没暂停：Shiki 没有「停着但没暂停」的下载器。
 // 队列不带封面，按作品摘要补。
 func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, error) {
@@ -49,7 +57,7 @@ func (s *Session) DownloadQueue(ctx context.Context) (backend.DownloadQueue, err
 	for i, x := range q {
 		out.Items[i] = backend.Download{Chapter: int(x.ChapterID), Manga: int(x.MangaID), Title: x.MangaTitle,
 			Cover: covers[int(x.MangaID)], SourceID: strconv.FormatInt(x.SourceID, 10), Name: x.ChapterName,
-			Pages: x.Pages, State: downloadStates[x.State], Tries: x.Tries}
+			Pages: x.Pages, State: downloadState(x.State), Tries: x.Tries}
 		if x.Pages > 0 {
 			out.Items[i].Progress = float64(x.Done) / float64(x.Pages)
 		}

@@ -838,6 +838,7 @@
   "browseSourcePreferenceNotText": "此项图源设置不是文本",
   "browseSourcePreferenceSave": "保存",
   "browseSourcePreferenceTextExplicit": "文本图源设置须显式确认后保存",
+  "browseSourcePreferenceSecretSet": "已设置；留空则不变",
   "browseSourcePreferenceUndo": "撤销",
   "browseSourcePreferenceUnselected": "未选择",
   "browseSourcePreferencesBusy": "图源设置正忙或尚未载入，请稍后重试",

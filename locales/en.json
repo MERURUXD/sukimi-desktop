@@ -146,6 +146,7 @@
   "browseSourcePreferenceNotText": "This source setting is not text.",
   "browseSourcePreferenceSave": "Save",
   "browseSourcePreferenceTextExplicit": "Confirm text source settings before saving.",
+  "browseSourcePreferenceSecretSet": "Saved. Leave blank to keep it.",
   "browseSourcePreferenceUndo": "Undo",
   "browseSourcePreferenceUnselected": "Not selected",
   "browseSourcePreferencesBusy": "Source settings are busy or have not loaded. Try again shortly.",

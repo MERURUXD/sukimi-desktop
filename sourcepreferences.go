@@ -16,6 +16,8 @@ const (
 	sourcePrefText   sourcePreferenceKind = backend.SettingText
 	sourcePrefList   sourcePreferenceKind = backend.SettingSelect
 	sourcePrefMulti  sourcePreferenceKind = backend.SettingMulti
+	// sourcePrefSecret 是凭据：服务端不回传值，只说存没存着；输入框只用来换新值
+	sourcePrefSecret sourcePreferenceKind = backend.SettingSecret
 )
 
 type sourcePreferenceValue interface{ sourcePreferenceValue() }
@@ -36,6 +38,7 @@ type sourcePreference struct {
 	key, title, summary        string
 	dialogTitle, dialogMessage string
 	visible, enabled           bool
+	set                        bool // secret 在服务端存着值
 	value                      sourcePreferenceValue
 	options                    []sourcePreferenceOption
 	draft                      string
@@ -66,6 +69,10 @@ func (p sourcePreference) change(value sourcePreferenceValue) (string, error) {
 	case sourcePrefToggle:
 		if v, ok := value.(sourcePreferenceBool); ok {
 			return strconv.FormatBool(bool(v)), nil
+		}
+	case sourcePrefSecret:
+		if v, ok := value.(sourcePreferenceText); ok && v != "" {
+			return string(v), nil
 		}
 	case sourcePrefText, sourcePrefList:
 		if v, ok := value.(sourcePreferenceText); ok && (p.kind == sourcePrefText || p.hasOption(string(v))) {
@@ -154,12 +161,15 @@ func (p *sourcePreferences) editable(position int) (*sourcePreference, error) {
 	return row, nil
 }
 
+// typed 的设置靠输入框改，草稿提交才写。
+func (p sourcePreference) typed() bool { return p.kind == sourcePrefText || p.kind == sourcePrefSecret }
+
 func (a *app) editSourcePreferenceText(position int, draft string) error {
 	row, err := a.sourcePrefs.editable(position)
 	if err != nil {
 		return err
 	}
-	if row.kind != sourcePrefText {
+	if !row.typed() {
 		return newBrowseError(browseErrPreferenceNotText)
 	}
 	row.draft = draft
@@ -171,7 +181,7 @@ func (a *app) commitSourcePreferenceText(position int) error {
 	if err != nil {
 		return err
 	}
-	if row.kind != sourcePrefText {
+	if !row.typed() {
 		return newBrowseError(browseErrPreferenceNotText)
 	}
 	value := sourcePreferenceText(row.draft)
@@ -186,7 +196,7 @@ func (a *app) saveSourcePreference(position int, value sourcePreferenceValue) er
 	if err != nil {
 		return err
 	}
-	if row.kind == sourcePrefText {
+	if row.typed() {
 		return newBrowseError(browseErrPreferenceTextExplicit)
 	}
 	return a.writeSourcePreference(row, value)
@@ -257,6 +267,11 @@ func decodeSourcePreferences(settings []backend.Setting) ([]sourcePreference, er
 			if json.Unmarshal([]byte(x.Value), &values) == nil && values != nil {
 				p.value = sourcePreferenceMulti(values)
 			}
+		case sourcePrefSecret:
+			p.value, p.set = sourcePreferenceText(""), x.Set
+		default:
+			// 不认识的类型只显示名称与说明、不让改，同一图源的别的设置照常能改
+			p.value, p.enabled = sourcePreferenceText(""), false
 		}
 		if p.value == nil {
 			return nil, newBrowseError(browseErrPreferenceInvalidType)

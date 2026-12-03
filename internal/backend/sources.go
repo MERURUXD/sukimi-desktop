@@ -48,8 +48,9 @@ type Store struct {
 //   - text：任意文字
 //   - select：一个 Option.Value；可能是图源更新后已经不在 Options 里的旧值
 //   - multi：Option.Value 的 JSON 数组，如 ["zh","en"]
+//   - secret：凭据（API key 等），服务端不回传，Value 总是空，Set 说服务端是否存着
 //
-// 别的类型原样给出，由界面决定怎么报。值可能是凭据：不进快照、日志与错误信息。
+// 别的类型原样给出，界面只显示不让改。值可能是凭据：不进快照、日志与错误信息。
 type Setting struct {
 	ID      string // 写回时用的不透明句柄
 	Key     string // 服务端给的设置键，可能为空
@@ -58,6 +59,7 @@ type Setting struct {
 	Summary string
 	Options []Option
 	Value   string
+	Set     bool // 只对 secret 有意义
 	Hidden  bool
 	// Disabled 的设置只读。
 	Disabled                   bool
@@ -69,6 +71,7 @@ const (
 	SettingText   = "text"
 	SettingSelect = "select"
 	SettingMulti  = "multi"
+	SettingSecret = "secret"
 )
 
 // SourceSettings 是一个图源的全部设置，按服务端的顺序。

@@ -90,7 +90,8 @@ func extensionOf(id, version, icon string, sources []api.PluginSource) backend.E
 	return e
 }
 
-var errNoRepoListsPlugin = errors.New("没有哪个仓库列着这个插件")
+// errNoRepoListsPlugin：要装的插件已不在任何仓库的列表里（仓库刚删或刚刷新）。界面按「没有」说。
+var errNoRepoListsPlugin = &backend.ServerError{Kind: backend.ErrNotFound, Err: errors.New("没有哪个仓库列着这个插件")}
 
 func (s *Session) ChangeExtension(ctx context.Context, id string, action backend.ExtensionAction) error {
 	return do(ctx, s, func(c *client.Client) error {
@@ -187,7 +188,7 @@ func (s *Session) settings(ctx context.Context, src int64) ([]backend.Setting, e
 	out := make([]backend.Setting, len(got))
 	for i, st := range got {
 		out[i] = backend.Setting{ID: st.Key, Key: st.Key, Type: st.Type, Name: st.Name, Summary: st.Summary,
-			Options: optionsOf(st.Options), Value: st.Value}
+			Options: optionsOf(st.Options), Value: st.Value, Set: st.Set}
 	}
 	return out, nil
 }

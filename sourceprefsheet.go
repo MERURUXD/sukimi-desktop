@@ -143,13 +143,19 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 					b.OnClick(func() { save(sourcePreferenceMulti(next)) })
 				}
 			})
-		case sourcePrefText:
+		case sourcePrefText, sourcePrefSecret:
 			text(false)
 			value, _ := row.value.(sourcePreferenceText)
 			dirty := row.draft != string(value)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c.Key("text"), &row.draft).Label(title).Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(off).
+				in := ui.TextInput(c.Key("text"), &row.draft).Label(title).Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(off).
 					OnSubmit(func() { a.commitPrefText(p, i) })
+				if row.kind == sourcePrefSecret {
+					in.Password()
+					if row.set {
+						in.Placeholder(m.BrowseSourcePreferenceSecretSet())
+					}
+				}
 				if dirty {
 					softButton(c.Key("undo-preference"), m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })
 					label := m.BrowseSourcePreferenceSave()
@@ -158,6 +164,8 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 						OnClick(func() { a.commitPrefText(p, i) })
 				}
 			})
+		default:
+			text(false)
 		}
 	})
 }

@@ -1489,6 +1489,18 @@ func (msgs Messages) BrowseSourcePreferenceTextExplicit() string {
 	return Catalog.Format(msgs.locale, "browseSourcePreferenceTextExplicit", nil)
 }
 
+// BrowseSourcePreferenceSecretSet says "已设置；留空则不变"
+// in the language the app shows.
+func BrowseSourcePreferenceSecretSet() string {
+	return In(i18n.Locale()).BrowseSourcePreferenceSecretSet()
+}
+
+// BrowseSourcePreferenceSecretSet says "已设置；留空则不变"
+// in the language of msgs.
+func (msgs Messages) BrowseSourcePreferenceSecretSet() string {
+	return Catalog.Format(msgs.locale, "browseSourcePreferenceSecretSet", nil)
+}
+
 // BrowseSourcePreferenceUndo says "撤销"
 // in the language the app shows.
 func BrowseSourcePreferenceUndo() string { return In(i18n.Locale()).BrowseSourcePreferenceUndo() }

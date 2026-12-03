@@ -497,7 +497,7 @@ func TestSourcePreferenceDomainNilBoundaries(t *testing.T) {
 		t.Fatal("未载入设置时接受了修改")
 	}
 	for _, bad := range []backend.Setting{
-		{Type: "RingtonePreference"}, {Type: backend.SettingToggle, Value: "是"}, {Type: backend.SettingMulti, Value: "null"},
+		{Type: backend.SettingToggle, Value: "是"}, {Type: backend.SettingMulti, Value: "null"},
 	} {
 		if _, err := decodeSourcePreferences([]backend.Setting{bad}); err == nil {
 			t.Fatalf("坏设置 %+v 未被拒绝", bad)
@@ -505,6 +505,34 @@ func TestSourcePreferenceDomainNilBoundaries(t *testing.T) {
 	}
 	if items, err := decodeSourcePreferences([]backend.Setting{}); err != nil || len(items) != 0 {
 		t.Fatal("合法空列表被拒绝")
+	}
+}
+
+// 凭据类设置不回传值，只能换新值；不认识的类型只显示、不让改，都不拖累同一图源的别的设置。
+func TestSourcePreferenceSecretAndUnknownKinds(t *testing.T) {
+	items, err := decodeSourcePreferences([]backend.Setting{
+		{ID: "k", Key: "apiKey", Type: backend.SettingSecret, Set: true},
+		{ID: "r", Key: "ring", Type: "RingtonePreference", Value: "x"},
+		{ID: "n", Key: "nsfw", Type: backend.SettingToggle, Value: "true"},
+	})
+	if err != nil || len(items) != 3 {
+		t.Fatalf("items = %d, err = %v", len(items), err)
+	}
+	secret, unknown, toggle := items[0], items[1], items[2]
+	if !secret.set || secret.value != sourcePreferenceText("") || !secret.typed() {
+		t.Fatalf("secret = %+v", secret)
+	}
+	if _, err := secret.change(sourcePreferenceText("")); err == nil {
+		t.Fatal("空值会把存着的凭据清掉")
+	}
+	if v, err := secret.change(sourcePreferenceText("新的")); err != nil || v != "新的" {
+		t.Fatalf("change = %q, %v", v, err)
+	}
+	if _, err := unknown.change(sourcePreferenceText("y")); err == nil {
+		t.Fatal("不认识的设置能改")
+	}
+	if !toggle.enabled {
+		t.Fatal("同一图源的别的设置被连累")
 	}
 }
 
