@@ -2673,6 +2673,60 @@ func (v *MangaDetailResponse) GetManga() MangaDetailMangaMangaType { return v.Ma
 // GetChapters returns MangaDetailResponse.Chapters, and is useful for accessing the field via an interface.
 func (v *MangaDetailResponse) GetChapters() MangaDetailChaptersChapterNodeList { return v.Chapters }
 
+// MangaOriginsMangasMangaNodeList includes the requested fields of the GraphQL type MangaNodeList.
+type MangaOriginsMangasMangaNodeList struct {
+	Nodes []MangaOriginsMangasMangaNodeListNodesMangaType `json:"nodes"`
+}
+
+// GetNodes returns MangaOriginsMangasMangaNodeList.Nodes, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeList) GetNodes() []MangaOriginsMangasMangaNodeListNodesMangaType {
+	return v.Nodes
+}
+
+// MangaOriginsMangasMangaNodeListNodesMangaType includes the requested fields of the GraphQL type MangaType.
+type MangaOriginsMangasMangaNodeListNodesMangaType struct {
+	Id       int                                                            `json:"id"`
+	SourceId string                                                         `json:"sourceId"`
+	Url      string                                                         `json:"url"`
+	Title    string                                                         `json:"title"`
+	Source   *MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType `json:"source"`
+}
+
+// GetId returns MangaOriginsMangasMangaNodeListNodesMangaType.Id, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeListNodesMangaType) GetId() int { return v.Id }
+
+// GetSourceId returns MangaOriginsMangasMangaNodeListNodesMangaType.SourceId, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeListNodesMangaType) GetSourceId() string { return v.SourceId }
+
+// GetUrl returns MangaOriginsMangasMangaNodeListNodesMangaType.Url, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeListNodesMangaType) GetUrl() string { return v.Url }
+
+// GetTitle returns MangaOriginsMangasMangaNodeListNodesMangaType.Title, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeListNodesMangaType) GetTitle() string { return v.Title }
+
+// GetSource returns MangaOriginsMangasMangaNodeListNodesMangaType.Source, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeListNodesMangaType) GetSource() *MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType {
+	return v.Source
+}
+
+// MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType includes the requested fields of the GraphQL type SourceType.
+type MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType struct {
+	Name string `json:"name"`
+}
+
+// GetName returns MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType.Name, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType) GetName() string {
+	return v.Name
+}
+
+// MangaOriginsResponse is returned by MangaOrigins on success.
+type MangaOriginsResponse struct {
+	Mangas MangaOriginsMangasMangaNodeList `json:"mangas"`
+}
+
+// GetMangas returns MangaOriginsResponse.Mangas, and is useful for accessing the field via an interface.
+func (v *MangaOriginsResponse) GetMangas() MangaOriginsMangasMangaNodeList { return v.Mangas }
+
 type MangaStatus string
 
 const (
@@ -14903,6 +14957,14 @@ type __MangaDetailInput struct {
 // GetId returns __MangaDetailInput.Id, and is useful for accessing the field via an interface.
 func (v *__MangaDetailInput) GetId() int { return v.Id }
 
+// __MangaOriginsInput is used internally by genqlient
+type __MangaOriginsInput struct {
+	Ids []int `json:"ids"`
+}
+
+// GetIds returns __MangaOriginsInput.Ids, and is useful for accessing the field via an interface.
+func (v *__MangaOriginsInput) GetIds() []int { return v.Ids }
+
 // __MangaTracksInput is used internally by genqlient
 type __MangaTracksInput struct {
 	Id int `json:"id"`
@@ -16954,6 +17016,49 @@ func MangaDetail(
 	}
 
 	data_ = &MangaDetailResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by MangaOrigins.
+const MangaOrigins_Operation = `
+query MangaOrigins ($ids: [Int!]!) {
+	mangas(filter: {id:{in:$ids}}) {
+		nodes {
+			id
+			sourceId
+			url
+			title
+			source {
+				name
+			}
+		}
+	}
+}
+`
+
+// 标记指着的作品不一定在书库，按 ID 查它们的身份与名字，目标服务端据此找或建同一部。
+func MangaOrigins(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	ids []int,
+) (data_ *MangaOriginsResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "MangaOrigins",
+		Query:  MangaOrigins_Operation,
+		Variables: &__MangaOriginsInput{
+			Ids: ids,
+		},
+	}
+
+	data_ = &MangaOriginsResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

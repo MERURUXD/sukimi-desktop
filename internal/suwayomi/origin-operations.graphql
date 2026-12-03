@@ -14,3 +14,16 @@ query LibraryOrigins {
     }
   }
 }
+
+# 标记指着的作品不一定在书库，按 ID 查它们的身份与名字，目标服务端据此找或建同一部。
+query MangaOrigins($ids: [Int!]!) {
+  mangas(filter: { id: { in: $ids } }) {
+    nodes {
+      id
+      sourceId
+      url
+      title
+      source { name }
+    }
+  }
+}

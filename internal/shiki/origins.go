@@ -2,6 +2,8 @@ package shiki
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/MERURUXD/shiki/api"
@@ -29,6 +31,31 @@ func (s *Session) Origins(ctx context.Context) (backend.OriginIndex, error) {
 	for _, e := range lib.Entries {
 		mg := e.Manga
 		out.Manga = append(out.Manga, backend.MangaOrigin{ID: int(mg.ID), Source: strconv.FormatInt(mg.SourceID, 10), URL: mg.URL})
+	}
+	return out, nil
+}
+
+func (s *Session) ResolveOrigins(ctx context.Context, refs []backend.MangaRef) ([]int, error) {
+	out := make([]int, 0, len(refs))
+	for chunk := range slices.Chunk(refs, api.MaxBatch) {
+		req := make([]api.MihonManga, len(chunk))
+		for i, r := range chunk {
+			mihon, err := strconv.ParseInt(r.Mihon, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("mihon source %q: %w", r.Mihon, err)
+			}
+			req[i] = api.MihonManga{Source: mihon, SourceName: r.SourceName, URL: r.URL, Title: r.Title}
+		}
+		ids, err := call(ctx, s, func(c *client.Client) ([]int64, error) { return c.ResolveManga(ctx, req...) })
+		if err != nil {
+			return nil, err
+		}
+		if len(ids) != len(req) {
+			return nil, backend.ErrIncomplete
+		}
+		for _, id := range ids {
+			out = append(out, int(id))
+		}
 	}
 	return out, nil
 }

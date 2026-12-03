@@ -4,6 +4,8 @@
 package markmove
 
 import (
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,10 +33,14 @@ type Plan struct {
 	Moved, Kept, Unmatched, Unknown int
 }
 
-// Make 算出要写的。目标上已有的键不覆盖，所以搬第二次什么也不写。
-func Make(from, to Side) Plan {
+// Make 算出要写的。found 是书库对不上、另外在目标上找来的作品（来源作品号 → 目标作品号），见 Unplaced。
+// 目标上已有的键不覆盖，所以搬第二次什么也不写。
+func Make(from, to Side, found map[int]int) Plan {
 	var p Plan
 	manga := mangaMap(from.Origins, to.Origins)
+	for src, dst := range found {
+		manga[strconv.Itoa(src)] = dst
+	}
 	cats := categoryMap(from.Categories, to.Categories)
 	sources := sourceMap(from.Origins, to.Origins)
 	put := func(key, value string) {
@@ -87,6 +93,26 @@ func Make(from, to Side) Plan {
 		p.Moved++
 	}
 	return p
+}
+
+// Unplaced 是标记指着、按两边书库对不上的来源作品号，从小到大：多半是书库外的作品（稍后再看常见），
+// 要另外查出身份、在目标上找或建，再交给 Make。
+func Unplaced(from, to Side) []int {
+	manga := mangaMap(from.Origins, to.Origins)
+	seen := map[int]bool{}
+	for key := range from.Marks {
+		_, t, ok := parse(key)
+		if !ok || t.kind != 'm' {
+			continue
+		}
+		if _, ok := manga[t.id]; ok {
+			continue
+		}
+		if id, err := strconv.Atoi(t.id); err == nil {
+			seen[id] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // target 是标记键最后指着的东西：作品、分类或图源（kind 为 m、c、s）。

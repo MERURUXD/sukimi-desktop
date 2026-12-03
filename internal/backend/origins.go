@@ -19,3 +19,22 @@ type OriginIndex struct {
 type Origins interface {
 	Origins(ctx context.Context) (OriginIndex, error)
 }
+
+// MangaRef 是一部作品在 Mihon 一系服务端上的身份：答应的 Mihon 图源 ID（十进制）与作品地址，
+// 带上名字，目标服务端没有这部、要新建时用。
+type MangaRef struct {
+	ID         int // 所在服务端的作品 ID
+	Mihon, URL string
+	Title      string
+	SourceName string
+}
+
+// OriginLookup 按作品 ID 查身份，书库外的也查得到；查不到的不列。
+type OriginLookup interface {
+	MangaOrigins(ctx context.Context, ids []int) ([]MangaRef, error)
+}
+
+// OriginResolver 按身份找本服务端上的同一部作品，没有就新建（不加入书库），按顺序给出作品 ID。
+type OriginResolver interface {
+	ResolveOrigins(ctx context.Context, refs []MangaRef) ([]int, error)
+}

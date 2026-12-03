@@ -103,7 +103,11 @@ func moveMarks(ctx context.Context, from, to backend.Conn) (markmove.Plan, error
 	if err != nil {
 		return markmove.Plan{}, err
 	}
-	p := markmove.Make(src, dst)
+	found, err := placeOutside(ctx, from, to, src, dst)
+	if err != nil {
+		return markmove.Plan{}, err
+	}
+	p := markmove.Make(src, dst, found)
 	if len(p.Set) > 0 {
 		if err := to.SetGlobalMeta(ctx, p.Set); err != nil {
 			return p, err
@@ -115,6 +119,30 @@ func moveMarks(ctx context.Context, from, to backend.Conn) (markmove.Plan, error
 		}
 	}
 	return p, nil
+}
+
+// placeOutside 给书库对不上的标记作品在 to 上找或建同一部（不加入书库）。
+// 两边有一边做不到就不找，这些标记照旧算对不上。
+func placeOutside(ctx context.Context, from, to backend.Conn, src, dst markmove.Side) (map[int]int, error) {
+	ids := markmove.Unplaced(src, dst)
+	lookup, canLook := from.(backend.OriginLookup)
+	resolve, canResolve := to.(backend.OriginResolver)
+	if len(ids) == 0 || !canLook || !canResolve {
+		return nil, nil
+	}
+	refs, err := lookup.MangaOrigins(ctx, ids)
+	if err != nil || len(refs) == 0 {
+		return nil, err
+	}
+	got, err := resolve.ResolveOrigins(ctx, refs)
+	if err != nil {
+		return nil, err
+	}
+	found := make(map[int]int, len(refs))
+	for i, r := range refs {
+		found[r.ID] = got[i]
+	}
+	return found, nil
 }
 
 func markSide(ctx context.Context, c backend.Conn) (markmove.Side, error) {
