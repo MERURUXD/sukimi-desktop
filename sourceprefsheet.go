@@ -5,13 +5,19 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 func (a *app) sourcePrefsSheet(c *ui.Context) {
 	p := a.sourcePrefs
-	if p == nil || !a.prefsOpen {
+	if p == nil {
+		return
+	}
+	if !a.prefsOpen {
+		// 无论怎么关上的（Esc、点外面、关闭按钮），没发出的密码与凭据都不留
+		p.forgetSecrets()
 		return
 	}
 	t, m := c.Theme(), locales.In(c.Locale())
@@ -30,9 +36,10 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 					ui.Spinner(c).Margin(16, 0)
 				case p.state.err != "":
 					problemLine(c, p.state.err, a.loadSourcePreferences)
-				case len(p.items) == 0:
+				case len(p.items) == 0 && len(p.login) == 0:
 					emptyBlock(c, m.BrowseSourcePreferencesEmpty(), "").Margin(8, 0)
 				}
+				a.sourceLoginForm(c, p)
 				for i := range p.items {
 					if p.items[i].visible {
 						a.sourcePrefRow(c, p, i)
@@ -155,6 +162,13 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 					if row.set {
 						in.Placeholder(m.BrowseSourcePreferenceSecretSet())
 					}
+				}
+				if _, ok := a.conn.(backend.SourceLogins); ok && row.kind == sourcePrefSecret && row.set && !dirty {
+					softButton(c.Key("clear-preference"), m.BrowseSourcePreferenceClear()).Disabled(off).OnClick(func() {
+						if err := a.clearSourceSecret(i); err != nil {
+							p.actionText, p.actionFailed = browseErrorText(m, err), true
+						}
+					})
 				}
 				if dirty {
 					softButton(c.Key("undo-preference"), m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })

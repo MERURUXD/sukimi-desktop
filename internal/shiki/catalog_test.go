@@ -39,8 +39,8 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(api.Error{Code: api.CodeForbidden, Message: "admins only"})
 		return
 	}
+	var body json.RawMessage
 	if r.Method != http.MethodGet {
-		var body json.RawMessage
 		json.NewDecoder(r.Body).Decode(&body)
 		f.writes = append(f.writes, r.Method+" "+r.URL.Path+" "+string(body))
 	}
@@ -50,7 +50,8 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{ID: 7, Key: "star", Kind: "plugin", Name: "星海书屋", Lang: "zh", Plugin: "fiction.star", Available: true, HasLatest: true,
 				IconURL: "/api/v1/plugins/fiction.star/icon",
 				Filters: []api.Field{{Key: "sort", Type: "sort", Name: "排序", Options: []api.Option{{Value: "hot", Name: "热度"}}},
-					{Type: "group", Name: "类型", Fields: []api.Field{{Key: "g.fantasy", Type: "tristate", Name: "奇幻"}}}}},
+					{Type: "group", Name: "类型", Fields: []api.Field{{Key: "g.fantasy", Type: "tristate", Name: "奇幻"}}}},
+				Login: []api.Field{{Key: "user", Type: "text", Name: "账号", Default: "reader"}, {Key: "pass", Type: "secret", Name: "密码"}}},
 			{ID: 8, Key: "old", Kind: "foreign", Name: "备份里的图源", Lang: "ja"},
 		})
 	case "GET /api/v1/plugins":
@@ -68,10 +69,29 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/v1/sources/7/settings":
 		reply([]api.Setting{
 			{Field: api.Field{Key: "mirror", Type: "select", Name: "镜像", Options: []api.Option{{Value: "a", Name: "甲"}, {Value: "b", Name: "乙"}}}, Value: f.settings["mirror"]},
-			{Field: api.Field{Key: "token", Type: "secret", Name: "令牌"}, Set: true},
+			{Field: api.Field{Key: "token", Type: "secret", Name: "令牌"}, Set: f.settings["token"] != ""},
 		})
 	case "PATCH /api/v1/sources/7/settings":
-		f.settings["mirror"] = "b"
+		var patch map[string]*string
+		json.Unmarshal(body, &patch)
+		for k, v := range patch {
+			if v == nil {
+				delete(f.settings, k)
+			} else {
+				f.settings[k] = *v
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case "POST /api/v1/sources/7/login":
+		var req api.SourceLogin
+		json.Unmarshal(body, &req)
+		if req.Values["pass"] != "虚构密码" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadGateway)
+			json.NewEncoder(w).Encode(api.Error{Code: api.CodeUpstream, Message: "星海书屋: 账号或密码错误"})
+			return
+		}
+		f.settings["token"] = "虚构令牌"
 		w.WriteHeader(http.StatusNoContent)
 	case "POST /api/v1/plugins", "POST /api/v1/plugins/fiction.star/update":
 		reply(api.InstallResult{})
@@ -92,7 +112,7 @@ func (f *pluginServer) wrote() []string {
 
 func pluginSession(t *testing.T, admin bool) (*pluginServer, *sk.Session) {
 	t.Helper()
-	f := &pluginServer{admin: admin, settings: map[string]string{"mirror": "a"}}
+	f := &pluginServer{admin: admin, settings: map[string]string{"mirror": "a", "token": "旧令牌"}}
 	ts := httptest.NewServer(f)
 	t.Cleanup(ts.Close)
 	return f, sk.NewSession(ts.URL, backend.AuthNone, &backend.MemoryTokens{}, nil)
@@ -211,5 +231,38 @@ func TestSourceSettingsRoundTrip(t *testing.T) {
 	}
 	if got := f.wrote(); got[len(got)-1] != `PATCH /api/v1/sources/7/settings {"mirror":"b"}` {
 		t.Fatalf("发出的是 %q", got[len(got)-1])
+	}
+}
+
+// 图源登录：表单随设置一起给出；清一项凭据只把那一项置空，别的设置不动；
+// 登录只发一次表单，失败的错误里没有密码。
+func TestSourceLoginAndClearSecret(t *testing.T) {
+	f, se := pluginSession(t, true)
+	st, err := se.SourceSettings(ctx, "7")
+	want := []backend.Setting{{ID: "user", Key: "user", Type: "text", Name: "账号", Value: "reader"}, {ID: "pass", Key: "pass", Type: "secret", Name: "密码"}}
+	if err != nil || !slices.EqualFunc(st.Login, want, func(a, b backend.Setting) bool {
+		return a.ID == b.ID && a.Type == b.Type && a.Name == b.Name && a.Value == b.Value
+	}) {
+		t.Fatalf("登录表单 %+v, %v", st.Login, err)
+	}
+
+	after, err := se.ClearSourceSecret(ctx, "7", "token")
+	if err != nil || after[1].Set || after[0].Value != "a" {
+		t.Fatalf("清掉令牌后 %+v, %v", after, err)
+	}
+	if got := f.wrote(); len(got) != 1 || got[0] != `PATCH /api/v1/sources/7/settings {"token":null}` {
+		t.Fatalf("清令牌发出 %q", got)
+	}
+
+	_, err = se.LoginSource(ctx, "7", map[string]string{"user": "reader", "pass": "错的密码"})
+	if !errors.Is(err, backend.ErrUpstream) || strings.Contains(err.Error(), "错的密码") {
+		t.Fatalf("登录失败：%v", err)
+	}
+	after, err = se.LoginSource(ctx, "7", map[string]string{"user": "reader", "pass": "虚构密码"})
+	if err != nil || !after[1].Set {
+		t.Fatalf("登录后 %+v, %v", after, err)
+	}
+	if got := f.wrote(); got[len(got)-1] != `POST /api/v1/sources/7/login {"values":{"pass":"虚构密码","user":"reader"}}` {
+		t.Fatalf("登录发出 %q", got[len(got)-1])
 	}
 }

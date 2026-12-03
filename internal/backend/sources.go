@@ -78,6 +78,19 @@ const (
 type SourceSettings struct {
 	Name     string // 图源名
 	Settings []Setting
+	// Login 是登录图源网站账号的表单（只有 text 与 secret，Value 是默认值），图源不能登录时为空。
+	// 登录换回的凭据存成这个图源的 secret 设置。
+	Login []Setting
+}
+
+// SourceLogins 让图源登录它网站的账号（Shiki）。Conn 不一定实现，界面用类型断言取。
+// 表单的值（含密码）只随这一次请求发出，实现不保存、不写进错误信息。
+type SourceLogins interface {
+	// LoginSource 用填好的表单登录，按字段键给值，返回登录后的全部设置。
+	LoginSource(ctx context.Context, source string, values map[string]string) ([]Setting, error)
+	// ClearSourceSecret 清掉一项 secret 设置（id 同 SetSourceSetting），返回清后的全部设置。
+	// 登录换回的凭据存在 secret 设置里，清掉那一项即退出登录；服务端不说是哪一项，由用户选。
+	ClearSourceSecret(ctx context.Context, source, id string) ([]Setting, error)
 }
 
 // Extensions 是图源列表、扩展、扩展仓库与图源设置。
