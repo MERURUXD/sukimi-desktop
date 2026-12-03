@@ -356,10 +356,13 @@ func (a *app) connectView(c *ui.Context) {
 					Disabled(a.busy).OnSubmit(a.submitConnect)
 			})
 		a.formSubmit(c, m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
-		formLink(c, "run-local", m.AuthRunLocal(), a.busy, func() {
-			a.server = connect.LocalAddr
-			a.submitConnect()
-		})
+		// 没有本机数据目录（演示模式、找不到用户目录）时内置 Shiki 起不来，不列这一项
+		if a.dial.LocalDir() != "" {
+			formLink(c, "run-local", m.AuthRunLocal(), a.busy, func() {
+				a.server = connect.LocalAddr
+				a.submitConnect()
+			})
+		}
 	})
 }
 

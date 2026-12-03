@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -85,6 +86,16 @@ func (a *app) aboutSettings(c *ui.Context) {
 	})
 	if a.cfg != nil && a.cfg.problem != "" {
 		problemLine(c, m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
+	}
+	// 内置 Shiki 的书库、插件与下载在另一处（%LOCALAPPDATA%），备份、迁移整机时容易漏掉
+	if dir := a.dial.LocalDir(); dir != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr {
+		settingRow(c, m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
+			settingsSoftButton(c, "settings-local-shiki-directory", m.SettingsActionOpenFolder()).OnClick(func() {
+				if a.shell.openPath != nil {
+					a.shell.openPath(dir)
+				}
+			})
+		})
 	}
 	settingRow(c, m.SettingsAboutLicensesTitle(), "", func() {
 		settingsSoftButton(c, "settings-licenses-open", m.SettingsActionView()).OnClick(func() { a.licensesOpen = true })

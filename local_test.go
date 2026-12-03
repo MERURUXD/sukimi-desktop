@@ -27,6 +27,9 @@ func TestRunsBuiltInShiki(t *testing.T) {
 	if !h.tt.HasText(zh.ServerLocal()) || h.tt.HasText(zh.SettingsServerSignOut()) {
 		t.Fatalf("服务端分栏：%q", h.tt.Texts())
 	}
+	// 内置的书库不在数据目录里：关于里单独给出它的位置
+	h.click(zh.SettingsTabAbout())
+	h.until("关于分栏", func() bool { return h.tt.HasText(zh.SettingsLocalShikiData()) })
 
 	// 换去 Suwayomi：内置的关了，留下的会话不再通
 	local := h.a.conn
@@ -39,13 +42,11 @@ func TestRunsBuiltInShiki(t *testing.T) {
 	}
 }
 
-// 没有数据目录时内置 Shiki 起不来：说清原因，地址框不留那个不是网址的地址。
+// 没有数据目录（演示模式等）时内置 Shiki 起不来，连接页不列这一项。
 func TestBuiltInShikiWithoutDataDirectory(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Frame()
-	h.click(zh.AuthRunLocal())
-	h.until("提示", func() bool { return h.tt.HasText(zh.AuthLocalNoDataDir()) })
-	if h.a.server != "" || h.a.screen != screenConnect {
-		t.Fatalf("地址框 %q，界面 %v", h.a.server, h.a.screen)
+	if h.tt.HasText(zh.AuthRunLocal()) {
+		t.Fatal("没有数据目录还列着「在本机运行」")
 	}
 }

@@ -44,6 +44,14 @@ type Dialer struct {
 // NewDialer 的 dir 是内置 Shiki 的数据目录，空的话没有内置模式。
 func NewDialer(dir string) *Dialer { return &Dialer{dir: dir} }
 
+// LocalDir 是内置 Shiki 的数据目录，空的话没有内置模式（没有 Dialer 也一样）。
+func (d *Dialer) LocalDir() string {
+	if d == nil {
+		return ""
+	}
+	return d.dir
+}
+
 // Probe 问出服务端是哪种后端、名字、版本与登录方式。
 func (d *Dialer) Probe(ctx context.Context, addr string) (backend.ServerInfo, error) {
 	if addr != LocalAddr {

@@ -14017,6 +14017,26 @@ func (msgs Messages) SettingsDataDirUnavailable() string {
 	return Catalog.Format(msgs.locale, "settingsDataDirUnavailable", nil)
 }
 
+// SettingsLocalShikiData says "内置 Shiki 数据"
+// in the language the app shows.
+func SettingsLocalShikiData() string { return In(i18n.Locale()).SettingsLocalShikiData() }
+
+// SettingsLocalShikiData says "内置 Shiki 数据"
+// in the language of msgs.
+func (msgs Messages) SettingsLocalShikiData() string {
+	return Catalog.Format(msgs.locale, "settingsLocalShikiData", nil)
+}
+
+// SettingsLocalShikiDataHint says "书库、插件与下载，不在上面的数据目录里"
+// in the language the app shows.
+func SettingsLocalShikiDataHint() string { return In(i18n.Locale()).SettingsLocalShikiDataHint() }
+
+// SettingsLocalShikiDataHint says "书库、插件与下载，不在上面的数据目录里"
+// in the language of msgs.
+func (msgs Messages) SettingsLocalShikiDataHint() string {
+	return Catalog.Format(msgs.locale, "settingsLocalShikiDataHint", nil)
+}
+
 // SettingsDataDirectory says "数据目录"
 // in the language the app shows.
 func SettingsDataDirectory() string { return In(i18n.Locale()).SettingsDataDirectory() }

@@ -2047,6 +2047,8 @@
   "settingsConfigUnreadable": "无法读取配置文件，已另存为 {file}，本次使用默认设置",
   "settingsDataDirOpenFailed": "数据目录打开失败：{detail}",
   "settingsDataDirUnavailable": "数据目录不可用",
+  "settingsLocalShikiData": "内置 Shiki 数据",
+  "settingsLocalShikiDataHint": "书库、插件与下载，不在上面的数据目录里",
   "settingsDataDirectory": "数据目录",
   "settingsDataGroup": "内容与数据",
   "settingsDayUnit": "天",

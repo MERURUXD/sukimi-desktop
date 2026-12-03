@@ -1355,6 +1355,8 @@
   "settingsConfigUnreadable": "The settings file could not be read. It was saved as {file}, and default settings are used for now.",
   "settingsDataDirOpenFailed": "Could not open the data directory: {detail}",
   "settingsDataDirUnavailable": "The data directory is unavailable.",
+  "settingsLocalShikiData": "Built-in Shiki data",
+  "settingsLocalShikiDataHint": "Library, plugins and downloads. Stored outside the data folder above.",
   "settingsDataDirectory": "Data directory",
   "settingsDataGroup": "Content and data",
   "settingsDayUnit": "days",

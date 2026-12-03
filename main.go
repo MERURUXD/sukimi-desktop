@@ -169,9 +169,11 @@ func main() {
 // %LOCALAPPDATA%（与封面缓存同处，但不是缓存，清缓存不碰它），不放漫游的用户数据目录。
 func localShikiDir(userData string) string {
 	if runtime.GOOS == "windows" {
-		if dir, err := os.UserCacheDir(); err == nil {
+		dir, err := os.UserCacheDir()
+		if err == nil {
 			return filepath.Join(dir, "Sukimi", "Shiki")
 		}
+		log.Printf("找不到本机缓存目录，内置 Shiki 的数据改放在用户数据目录：%v", err)
 	}
 	if userData == "" {
 		return ""
