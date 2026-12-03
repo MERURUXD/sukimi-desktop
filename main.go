@@ -174,12 +174,13 @@ func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
 	if cfg.Server == "" || last.Instance.ID == "" {
 		return
 	}
-	if _, err := os.Stat(legacy); err != nil {
+	old, err := os.Stat(legacy)
+	if err != nil {
 		return
 	}
 	dst := ring.Path(cfg.Server, last.Instance)
-	if _, err := os.Stat(dst); err == nil {
-		// 新槽里已有令牌，比旧的新
+	if cur, err := os.Stat(dst); err == nil && !old.ModTime().After(cur.ModTime()) {
+		// 槽里的更新（续期令牌一次一换，晚写的才有效）；旧版写的更晚时（退回旧版登录过）用旧版的
 		os.Remove(legacy)
 		return
 	}

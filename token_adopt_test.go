@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -23,6 +24,22 @@ func TestAdoptLegacyToken(t *testing.T) {
 	}
 	if _, err := os.Stat(legacy); err == nil {
 		t.Fatal("旧文件还在")
+	}
+
+	// 退回旧版登录过：旧版写的比槽里的晚，用旧版的
+	slot := ring.Path(cfg.Server, cfg.lastAccount().Instance)
+	os.Chtimes(slot, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour))
+	(backend.FileTokens{Path: legacy}).Save("旧版新登录的")
+	adoptLegacyToken(legacy, ring, cfg)
+	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {
+		t.Fatalf("留下的是 %q", got)
+	}
+	// 槽里的更新：删掉旧文件
+	(backend.FileTokens{Path: legacy}).Save("过期的")
+	os.Chtimes(legacy, time.Now().Add(-2*time.Hour), time.Now().Add(-2*time.Hour))
+	adoptLegacyToken(legacy, ring, cfg)
+	if got, _ := ring.For(cfg.Server, cfg.lastAccount().Instance).Load(); got != "旧版新登录的" {
+		t.Fatalf("留下的是 %q", got)
 	}
 
 	(backend.FileTokens{Path: legacy}).Save("等配置恢复")

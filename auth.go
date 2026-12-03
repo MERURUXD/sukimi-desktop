@@ -262,10 +262,14 @@ func (a *app) changeServer() {
 }
 
 // dropLocalAddr 换掉地址框里内置 Shiki 的地址：它不是网址，留着用户只能在后面接着打字。
-// 填回换去内置之前连的那台，切回去不用重打地址。
+// 填回最近连的那台网络服务端，切回去不用重打地址。
 func (a *app) dropLocalAddr() {
 	if a.server == connect.LocalAddr {
 		a.server = a.cfg.LastRemote
+		if a.cfg.Server != connect.LocalAddr {
+			// 还没换成内置（起不来）：最近连的就是 Server
+			a.server = a.cfg.Server
+		}
 	}
 }
 
