@@ -45,7 +45,7 @@ func shiki() Side {
 }
 
 func TestMakeRekeysWhatItKnows(t *testing.T) {
-	p := Make(suwayomi(), shiki())
+	p := Make(suwayomi(), shiki(), nil)
 	got := map[string]string{}
 	for _, e := range p.Set {
 		got[e.Key] = e.Value
@@ -82,7 +82,7 @@ func TestMakeRekeysWhatItKnows(t *testing.T) {
 // 搬完再搬一次什么也不写。
 func TestMakeTwiceWritesNothing(t *testing.T) {
 	from, to := suwayomi(), shiki()
-	p := Make(from, to)
+	p := Make(from, to, nil)
 	for _, e := range p.Set {
 		to.Marks[e.Key] = e.Value
 	}
@@ -91,7 +91,7 @@ func TestMakeTwiceWritesNothing(t *testing.T) {
 			to.Categories[i].Meta = map[string]string{"sukimi.shelf": "1"}
 		}
 	}
-	again := Make(from, to)
+	again := Make(from, to, nil)
 	if len(again.Set) != 0 || len(again.Shelve) != 0 || again.Moved != 0 || again.Kept != p.Moved+p.Kept {
 		t.Fatalf("第二次 %+v", again)
 	}
@@ -101,8 +101,24 @@ func TestMakeTwiceWritesNothing(t *testing.T) {
 func TestMakeSkipsAmbiguousCategories(t *testing.T) {
 	from, to := suwayomi(), shiki()
 	to.Categories = append(to.Categories, backend.Category{ID: 9, Name: "完结"})
-	p := Make(from, to)
+	p := Make(from, to, nil)
 	if slices.ContainsFunc(p.Set, func(e backend.MetaEntry) bool { return strings.HasPrefix(e.Key, "sukimi.nsfw.c.") }) {
 		t.Fatalf("对上了重名分类：%v", p.Set)
+	}
+}
+
+// 书库对不上的作品（作品 9）由 Unplaced 列出，调用方另外找来对应的目标作品后，它的标记照样换键写过去。
+func TestMakeUsesFoundManga(t *testing.T) {
+	from, to := suwayomi(), shiki()
+	if got := Unplaced(from, to); !slices.Equal(got, []int{9}) {
+		t.Fatalf("Unplaced = %v", got)
+	}
+	before := Make(from, to, nil)
+	p := Make(from, to, map[int]int{9: 120})
+	if p.Moved != before.Moved+1 || p.Unmatched != before.Unmatched-1 {
+		t.Fatalf("moved %d→%d, unmatched %d→%d", before.Moved, p.Moved, before.Unmatched, p.Unmatched)
+	}
+	if !slices.ContainsFunc(p.Set, func(e backend.MetaEntry) bool { return e.Key == "sukimi.later.120" && e.Value == "1700000002" }) {
+		t.Fatalf("set = %+v", p.Set)
 	}
 }

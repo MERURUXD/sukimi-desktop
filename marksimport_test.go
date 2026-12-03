@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/shiki/shikitest"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/markmove"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
@@ -14,7 +15,8 @@ import (
 )
 
 // 连着 Shiki 从一台要登录的 Suwayomi 带来标记：同一图源同一地址的作品对上，换成 Shiki 的作品号、
-// 分类号与图源号写过去，搁置分类按名字标上；对不上的不写；再带一次什么也不写。Suwayomi 那边只读，
+// 分类号与图源号写过去，搁置分类按名字标上；Shiki 书库里没有的作品在 Shiki 上找或建（不加入书库）再写；
+// 再带一次什么也不写。Suwayomi 那边只读，
 // 密码用完就清，Shiki 的登录不受影响。
 func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 	s := shikitest.Start(t)
@@ -39,7 +41,8 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 		"sukimi.nsfw.m.1":    "0",
 		"sukimi.nsfw.c.3":    "1",
 		"sukimi.nsfw.s.4242": "1",
-		"sukimi.later.2":     "1700000002", // 这边书库里没有
+		"sukimi.later.2":     "1700000002", // 两边书库里都没有
+		"sukimi.nsfw.s.3":    "1",          // 作品 2 的图源，Shiki 上要等找作品时才建
 	} {
 		old.SetGlobalMeta(suwayomi.WireMarkKey(3, key), value)
 	}
@@ -68,7 +71,7 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 	if h.a.marksImport.pass != "" {
 		t.Fatal("密码发出后还留在表单里")
 	}
-	h.until("带完", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(7, 0, 1, 0)) })
+	h.until("带完", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(9, 0, 0, 0)) })
 
 	ctx := t.Context()
 	origins, err := h.a.conn.Origins(ctx)
@@ -95,7 +98,17 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 		maps.Copy(got, meta)
 	}
 	id := itoa(m.ID)
+	outside, err := h.a.conn.(backend.OriginResolver).ResolveOrigins(ctx, []backend.MangaRef{{Mihon: "3", URL: "/manga/2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sums, err := h.a.conn.MangaSummaries(ctx, outside)
+	if err != nil || len(sums) != 1 || sums[0].Title != "虚构作品 2" {
+		t.Fatalf("书库外的作品 %+v，%v", sums, err)
+	}
 	want := map[string]string{
+		"sukimi.later." + itoa(outside[0]):   "1700000002",
+		"sukimi.nsfw.s." + sums[0].SourceID:  "1",
 		"sukimi.later." + id:                 "1700000000",
 		"sukimi.favorite." + id:              "1700000001",
 		"sukimi.tags." + id:                  `{"add":["治愈"],"hide":[]}`,
@@ -113,7 +126,7 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 
 	h.typeInto(zh.AuthPassword(), apitest.Password)
 	h.click(zh.SettingsMarksImportStart())
-	h.until("再带一次", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(0, 7, 1, 0)) })
+	h.until("再带一次", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(0, 9, 0, 0)) })
 	for _, op := range []string{"SetGlobalMeta", "SetGlobalMetas", "DeleteGlobalMetas", "SetCategoryMeta"} {
 		if n := old.Requests(op); n != 0 {
 			t.Fatalf("往 Suwayomi 发了 %d 次 %s", n, op)

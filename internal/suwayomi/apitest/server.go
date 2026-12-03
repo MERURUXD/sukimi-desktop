@@ -377,6 +377,23 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			srcs = append(srcs, fmt.Sprintf(`{"id":"%d"}`, id))
 		}
 		data(`{"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]},"sources":{"nodes":[` + strings.Join(srcs, ",") + `]}}`)
+	case "MangaOrigins":
+		ids, _ := req.Variables["ids"].([]any)
+		var nodes []string
+		for _, raw := range ids {
+			id, ok := trackInt(raw)
+			if !ok || id <= 0 {
+				continue
+			}
+			m := f.manga(id)
+			url := m.URL
+			if url == "" {
+				url = fmt.Sprintf("/manga/%d", id)
+			}
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"sourceId":"%d","url":%q,"title":%q,"source":{"displayName":"虚构图源 %d"}}`,
+				id, m.Source, url, m.Title, m.Source))
+		}
+		data(`{"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)
 	case "RefreshMangaDetail":
 		if f.failOps["RefreshMangaDetail"] {
 			fail("source unavailable")
