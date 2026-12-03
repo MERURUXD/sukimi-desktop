@@ -147,3 +147,24 @@ func TestNonBackupFileIsUnreadable(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// Mihon 本地图源的编号是 0：这样的作品导出时照样写进备份，不算漏下。
+func TestBackupKeepsMihonLocalSource(t *testing.T) {
+	se := seededWith(t, shikitest.Backup{
+		Sources: []shikitest.Source{{Name: "Local source", SourceID: 0}},
+		Manga:   []shikitest.Manga{{Source: 0, URL: "/local/a", Title: "本地漫画", Favorite: true}},
+	})
+	var file bytes.Buffer
+	left, err := se.CreateBackup(ctx, &file)
+	if err != nil || left != 0 {
+		t.Fatalf("漏下 %d，%v", left, err)
+	}
+	to := login(t, shikitest.Start(t), &backend.MemoryTokens{}, nil)
+	v, err := to.ValidateBackup(ctx, bytes.NewReader(file.Bytes()), "local.tachibk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(v.MissingSources(), func(m backend.MissingBackupSource) bool { return m.ID == "0" }) {
+		t.Fatalf("备份里没有本地图源的作品：%+v", v.MissingSources())
+	}
+}
