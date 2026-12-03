@@ -93,7 +93,8 @@ func (e *extensionStores) hasID(id string) bool {
 	return slices.ContainsFunc(e.items, func(s extensionStore) bool { return s.id == id })
 }
 
-func (a *app) addExtensionStore(raw string) {
+// publicKey 是 Shiki 校验插件签名用的仓库公钥，Suwayomi 不用。
+func (a *app) addExtensionStore(raw, publicKey string) {
 	if a.conn == nil {
 		return
 	}
@@ -113,7 +114,7 @@ func (a *app) addExtensionStore(raw string) {
 		e.actionProblem = true
 		return
 	}
-	a.writeExtensionStore(indexURL, extensionStoreAdd)
+	a.writeExtensionStore(indexURL, strings.TrimSpace(publicKey), extensionStoreAdd)
 }
 
 func (a *app) requestExtensionStoreRemoval(indexURL string) {
@@ -138,12 +139,12 @@ func (a *app) cancelExtensionStoreRemoval() {
 
 func (a *app) confirmExtensionStoreRemoval() {
 	if e := a.extensionStores; e != nil && e.remove != nil && e.action == extensionStoreIdle {
-		a.writeExtensionStore(e.remove.id, extensionStoreRemove)
+		a.writeExtensionStore(e.remove.id, "", extensionStoreRemove)
 	}
 }
 
 // target 加仓库时是索引地址，删仓库时是仓库 ID。
-func (a *app) writeExtensionStore(target string, action extensionStoreAction) {
+func (a *app) writeExtensionStore(target, publicKey string, action extensionStoreAction) {
 	e, s, ctx := a.extensionStores, a.conn, a.sessionCtx
 	if s == nil || e == nil || a.extensionBusy() {
 		return
@@ -165,7 +166,7 @@ func (a *app) writeExtensionStore(target string, action extensionStoreAction) {
 		var actionErr error
 		expected := target
 		if action == extensionStoreAdd {
-			added, err := s.AddExtensionStore(ctx, target, "")
+			added, err := s.AddExtensionStore(ctx, target, publicKey)
 			actionErr = err
 			if errors.Is(err, backend.ErrIncomplete) {
 				actionErr = localizedSettingError(m.SettingsExtensionServerNoConfirmAdd())

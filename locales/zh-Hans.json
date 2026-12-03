@@ -2139,6 +2139,8 @@
   "settingsExtensionServerNoSources": "服务端未返回图源列表",
   "settingsExtensionStoreAddress": "扩展仓库地址",
   "settingsExtensionStorePlaceholder": "仓库索引地址（index.min.json / repo.json）",
+  "settingsExtensionStoreKey": "仓库公钥",
+  "settingsExtensionStoreKeyPlaceholder": "ed25519:…，由仓库发布者提供",
   "settingsExtensionStores": "扩展仓库",
   "settingsFilterBrightness": "滤镜亮度",
   "settingsFilterWarmth": "滤镜暖色",
