@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
@@ -41,7 +42,7 @@ func updatesHarness(t *testing.T, mangas int) *harness {
 func (h *harness) shown() []string {
 	u := h.a.updates
 	var out []string
-	for _, d := range u.build(h.tt.Now()) {
+	for _, d := range u.build(h.tt.Now(), h.a.updateFavorites()) {
 		out = append(out, feedDayLabel(locales.In(""), d.date, h.tt.Now(), false))
 		for _, g := range d.groups {
 			out = append(out, "m"+itoa(u.rows[g[0]].manga)+"x"+itoa(len(g)))
@@ -93,6 +94,30 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	h.tt.Advance(time.Second)
 	if _, ok := h.tt.Find(zh.UpdatesNestedLabel("虚构作品 2", "第 4 话", zh.UpdatesUnread())); ok {
 		t.Error("再点一下没有收起来")
+	}
+}
+
+// 特别关心排在每天最前（读完的也在没读完的普通作品前），标题前带星标
+func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.Chapters = 3, 5
+	h.fake.Now = h.tt.Now()
+	for _, k := range []int{4, 5} {
+		c := apitest.FakeChapters(3, 5)[k-1]
+		c.Read = true
+		h.fake.SetChapter(c.ID, c)
+	}
+	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 && h.a.marksReady(marks.Favorite) })
+	h.click(zh.NavUpdates())
+	h.until("更新列表", func() bool { return h.a.updates != nil && len(h.a.updates.rows) > 0 })
+	want := []string{zh.FormatToday(), "m1x2", "m2x2", "m3x2", zh.FormatYesterday(), "m1x2", "m3x2", "m2x2"}
+	if got := h.shown(); !slices.Equal(got, want) {
+		t.Errorf("列表 %q，应为 %q", got, want)
+	}
+	if _, ok := h.tt.Find(zh.LibraryFavoriteBadge()); !ok {
+		t.Errorf("没有特别关心的星标；界面文字 %q", h.tt.Texts())
 	}
 }
 

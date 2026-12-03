@@ -1,12 +1,14 @@
 package main
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -50,6 +52,7 @@ type updates struct {
 
 	rev, builtRev int
 	builtDay      string
+	builtFavs     map[int]bool
 	built         []updateDay
 }
 
@@ -395,9 +398,10 @@ func (a *app) strayFrom(m *manga, source string) *manga {
 	return m
 }
 
-func (u *updates) build(now time.Time) []updateDay {
+// favs 是要排到每天最前面的特别关心作品（见 updateFavorites）。
+func (u *updates) build(now time.Time, favs map[int]bool) []updateDay {
 	today := now.Format(time.DateOnly)
-	if u.built != nil && u.builtRev == u.rev && u.builtDay == today {
+	if u.built != nil && u.builtRev == u.rev && u.builtDay == today && maps.Equal(u.builtFavs, favs) {
 		return u.built
 	}
 	out := []updateDay{}
@@ -418,11 +422,11 @@ func (u *updates) build(now time.Time) []updateDay {
 				groups = append(groups, []int{k})
 			}
 		}
-		slices.SortStableFunc(groups, func(x, y []int) int { return u.readRank(x) - u.readRank(y) })
+		slices.SortStableFunc(groups, func(x, y []int) int { return u.rank(x, favs) - u.rank(y, favs) })
 		out = append(out, updateDay{date: day, count: j - i, groups: groups})
 		i = j
 	}
-	u.built, u.builtRev, u.builtDay = out, u.rev, today
+	u.built, u.builtRev, u.builtDay, u.builtFavs = out, u.rev, today, favs
 	return out
 }
 
@@ -443,13 +447,38 @@ func (u *updates) unread() (n int, more bool) {
 	return n, u.more
 }
 
-func (u *updates) readRank(g []int) int {
-	for _, k := range g {
-		if !u.rows[k].read {
-			return 0
+// rank 是一天里的档位：特别关心在最前，各自再按没读完、读完排；组里有一话没读就算没读完。
+func (u *updates) rank(g []int, favs map[int]bool) int {
+	r := 1
+	if slices.ContainsFunc(g, func(k int) bool { return !u.rows[k].read }) {
+		r = 0
+	}
+	if !favs[u.rows[g[0]].manga] {
+		r += 2
+	}
+	return r
+}
+
+// updateFavorites 同书库星标：仅书库里的特别关心算数；名单很短，每帧现算。
+func (a *app) updateFavorites() map[int]bool {
+	if !a.marksShown(marks.Favorite) {
+		return nil
+	}
+	var out map[int]bool
+	for id := range a.markTimes(marks.Favorite) {
+		if a.mangaByID(id) != nil {
+			if out == nil {
+				out = map[int]bool{}
+			}
+			out[id] = true
 		}
 	}
-	return 1
+	return out
+}
+
+// favoriteMark 是更新行里标题前的特别关心星标。
+func favoriteMark(c *ui.Context) {
+	ui.Icon(c, iconStarFill).Size(14, 14).Shrink(0).TextColor(c.Theme().Text).Label(locales.In(c.Locale()).LibraryFavoriteBadge())
 }
 
 var (
@@ -467,7 +496,8 @@ func (a *app) updatesView(c *ui.Context) {
 	if a.updatesWantQueue() {
 		a.watchQueue()
 	}
-	days := u.build(now)
+	favs := a.updateFavorites()
+	days := u.build(now, favs)
 	box := ui.Box(c).Grow(1)
 	cols := feedCols(box)
 	sizes := make([]int, len(days))
@@ -509,7 +539,7 @@ func (a *app) updatesView(c *ui.Context) {
 					sectionHead(c, feedDayLabel(locales.In(c.Locale()), d.date, now, false), locales.In(c.Locale()).UpdatesChapterCount(d.count), nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
 					return
 				}
-				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.date, d.groups[j], now) })
+				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.date, d.groups[j], favs, now) })
 			}
 		}).Fill()
 		topEdgeScrim(c, "updates-scrim", u.bar.stuck(&u.list))
@@ -619,7 +649,7 @@ func (a *app) updatesCheck(c *ui.Context) {
 	}).OnClick(a.checkUpdates)
 }
 
-func (a *app) updateRowView(c *ui.Context, u *updates, date time.Time, g []int, now time.Time) {
+func (a *app) updateRowView(c *ui.Context, u *updates, date time.Time, g []int, favs map[int]bool, now time.Time) {
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
 	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(first.manga)
@@ -627,9 +657,9 @@ func (a *app) updateRowView(c *ui.Context, u *updates, date time.Time, g []int, 
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
 	feedCell(c, slot).Children(func() {
 		if len(g) == 1 {
-			a.updateSingle(c, u, day, first, m, slot, at)
+			a.updateSingle(c, u, day, first, m, slot, at, favs[first.manga])
 		} else {
-			a.updateGroup(c, u, day, g, m, slot, at)
+			a.updateGroup(c, u, day, g, m, slot, at, favs[first.manga])
 		}
 	})
 }
@@ -640,7 +670,7 @@ func (a *app) updateMenu(c *ui.Context, row ui.Element, slot, title string, m *m
 	})
 }
 
-func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *manga, slot, at string) {
+func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *manga, slot, at string, fav bool) {
 	state := locales.In(c.Locale()).UpdatesRead()
 	if !ch.read {
 		state = locales.In(c.Locale()).UpdatesUnread()
@@ -657,6 +687,9 @@ func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *
 				if !ch.read {
 					unreadDot(c, true, 8)
 				}
+				if fav {
+					favoriteMark(c)
+				}
 				feedTitle(c, ch.title, ch.read)
 			})
 			if u.opening == ch.id {
@@ -672,7 +705,7 @@ func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
-func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *manga, slot, at string) {
+func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *manga, slot, at string, fav bool) {
 	t := c.Theme()
 	first := u.rows[g[0]]
 	unread := 0
@@ -709,6 +742,9 @@ func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *man
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if unread > 0 {
 					unreadDot(c, true, 8)
+				}
+				if fav {
+					favoriteMark(c)
 				}
 				feedTitle(c, first.title, unread == 0)
 			})
