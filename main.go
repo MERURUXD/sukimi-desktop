@@ -168,21 +168,27 @@ func main() {
 }
 
 // adoptLegacyToken 把旧版只有一槽的令牌文件搬进上次连的那台服务端的槽里。
-// 搬不动（没有上次的服务端、目标已有）就删掉，免得它留在盘上没人认。
+// 认不出是哪台（config.json 读不出、留了底）或搬不动时原样留着：恢复配置后下次启动还能搬。
 func adoptLegacyToken(legacy string, ring backend.FileKeyring, cfg *config) {
+	last := cfg.lastAccount()
+	if cfg.Server == "" || last.Instance.ID == "" {
+		return
+	}
 	if _, err := os.Stat(legacy); err != nil {
 		return
 	}
-	if last := cfg.lastAccount(); cfg.Server != "" && last.Instance.ID != "" {
-		dst := ring.Path(cfg.Server, last.Instance)
-		if _, err := os.Stat(dst); err != nil {
-			if err := os.MkdirAll(ring.Dir, 0o700); err == nil && os.Rename(legacy, dst) == nil {
-				return
-			}
-		}
+	dst := ring.Path(cfg.Server, last.Instance)
+	if _, err := os.Stat(dst); err == nil {
+		// 新槽里已有令牌，比旧的新
+		os.Remove(legacy)
+		return
 	}
-	if err := os.Remove(legacy); err != nil {
-		log.Printf("旧令牌文件删不掉：%v", err)
+	if err := os.MkdirAll(ring.Dir, 0o700); err != nil {
+		log.Printf("令牌目录建不了：%v", err)
+		return
+	}
+	if err := os.Rename(legacy, dst); err != nil {
+		log.Printf("旧令牌搬不过去：%v", err)
 	}
 }
 

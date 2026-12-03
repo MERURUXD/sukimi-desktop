@@ -8,7 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 旧版只有一槽的令牌搬进上次那台服务端的槽；没有上次的服务端就删掉。
+// 旧版只有一槽的令牌搬进上次那台服务端的槽；认不出是哪台（配置读不出）时留着等下次。
 func TestAdoptLegacyToken(t *testing.T) {
 	dir := t.TempDir()
 	legacy := filepath.Join(dir, "refresh-token")
@@ -25,9 +25,9 @@ func TestAdoptLegacyToken(t *testing.T) {
 		t.Fatal("旧文件还在")
 	}
 
-	(backend.FileTokens{Path: legacy}).Save("没人认")
+	(backend.FileTokens{Path: legacy}).Save("等配置恢复")
 	adoptLegacyToken(legacy, ring, &config{})
-	if _, err := os.Stat(legacy); err == nil {
-		t.Fatal("没有上次的服务端时旧文件还在")
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatal("认不出服务端时删了旧令牌")
 	}
 }
