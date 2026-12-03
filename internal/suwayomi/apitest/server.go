@@ -390,7 +390,7 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if url == "" {
 				url = fmt.Sprintf("/manga/%d", id)
 			}
-			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"sourceId":"%d","url":%q,"title":%q,"source":{"name":"虚构图源 %d"}}`,
+			nodes = append(nodes, fmt.Sprintf(`{"id":%d,"sourceId":"%d","url":%q,"title":%q,"source":{"displayName":"虚构图源 %d"}}`,
 				id, m.Source, url, m.Title, m.Source))
 		}
 		data(`{"mangas":{"nodes":[` + strings.Join(nodes, ",") + `]}}`)

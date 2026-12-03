@@ -44,7 +44,7 @@ func (s *Session) MangaOrigins(ctx context.Context, ids []int) ([]backend.MangaR
 		for _, m := range r.Mangas.Nodes {
 			ref := backend.MangaRef{ID: m.Id, Mihon: m.SourceId, URL: m.Url, Title: m.Title}
 			if m.Source != nil {
-				ref.SourceName = m.Source.Name
+				ref.SourceName = m.Source.DisplayName
 			}
 			out = append(out, ref)
 		}

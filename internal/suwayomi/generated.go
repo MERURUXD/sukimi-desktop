@@ -2711,12 +2711,12 @@ func (v *MangaOriginsMangasMangaNodeListNodesMangaType) GetSource() *MangaOrigin
 
 // MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType includes the requested fields of the GraphQL type SourceType.
 type MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType struct {
-	Name string `json:"name"`
+	DisplayName string `json:"displayName"`
 }
 
-// GetName returns MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType.Name, and is useful for accessing the field via an interface.
-func (v *MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType) GetName() string {
-	return v.Name
+// GetDisplayName returns MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType.DisplayName, and is useful for accessing the field via an interface.
+func (v *MangaOriginsMangasMangaNodeListNodesMangaTypeSourceSourceType) GetDisplayName() string {
+	return v.DisplayName
 }
 
 // MangaOriginsResponse is returned by MangaOrigins on success.
@@ -17037,7 +17037,7 @@ query MangaOrigins ($ids: [Int!]!) {
 			url
 			title
 			source {
-				name
+				displayName
 			}
 		}
 	}

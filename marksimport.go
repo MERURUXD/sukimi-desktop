@@ -107,6 +107,12 @@ func moveMarks(ctx context.Context, from, to backend.Conn) (markmove.Plan, error
 	if err != nil {
 		return markmove.Plan{}, err
 	}
+	if len(found) > 0 {
+		// 找或建作品时目标可能新建了图源，按图源记的 NSFW 标记要对上它
+		if dst.Origins, err = to.Origins(ctx); err != nil {
+			return markmove.Plan{}, err
+		}
+	}
 	p := markmove.Make(src, dst, found)
 	if len(p.Set) > 0 {
 		if err := to.SetGlobalMeta(ctx, p.Set); err != nil {

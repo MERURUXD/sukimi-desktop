@@ -42,6 +42,7 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 		"sukimi.nsfw.c.3":    "1",
 		"sukimi.nsfw.s.4242": "1",
 		"sukimi.later.2":     "1700000002", // 两边书库里都没有
+		"sukimi.nsfw.s.3":    "1",          // 作品 2 的图源，Shiki 上要等找作品时才建
 	} {
 		old.SetGlobalMeta(suwayomi.WireMarkKey(3, key), value)
 	}
@@ -70,7 +71,7 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 	if h.a.marksImport.pass != "" {
 		t.Fatal("密码发出后还留在表单里")
 	}
-	h.until("带完", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(8, 0, 0, 0)) })
+	h.until("带完", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(9, 0, 0, 0)) })
 
 	ctx := t.Context()
 	origins, err := h.a.conn.Origins(ctx)
@@ -101,11 +102,13 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sums, err := h.a.conn.MangaSummaries(ctx, outside); err != nil || len(sums) != 1 || sums[0].Title != "虚构作品 2" {
+	sums, err := h.a.conn.MangaSummaries(ctx, outside)
+	if err != nil || len(sums) != 1 || sums[0].Title != "虚构作品 2" {
 		t.Fatalf("书库外的作品 %+v，%v", sums, err)
 	}
 	want := map[string]string{
 		"sukimi.later." + itoa(outside[0]):   "1700000002",
+		"sukimi.nsfw.s." + sums[0].SourceID:  "1",
 		"sukimi.later." + id:                 "1700000000",
 		"sukimi.favorite." + id:              "1700000001",
 		"sukimi.tags." + id:                  `{"add":["治愈"],"hide":[]}`,
@@ -123,7 +126,7 @@ func TestShikiImportsMarksFromSuwayomi(t *testing.T) {
 
 	h.typeInto(zh.AuthPassword(), apitest.Password)
 	h.click(zh.SettingsMarksImportStart())
-	h.until("再带一次", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(0, 8, 0, 0)) })
+	h.until("再带一次", func() bool { return h.tt.HasText(zh.SettingsMarksImportDone(0, 9, 0, 0)) })
 	for _, op := range []string{"SetGlobalMeta", "SetGlobalMetas", "DeleteGlobalMetas", "SetCategoryMeta"} {
 		if n := old.Requests(op); n != 0 {
 			t.Fatalf("往 Suwayomi 发了 %d 次 %s", n, op)

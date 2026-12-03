@@ -23,7 +23,7 @@ query MangaOrigins($ids: [Int!]!) {
       sourceId
       url
       title
-      source { name }
+      source { displayName }
     }
   }
 }
