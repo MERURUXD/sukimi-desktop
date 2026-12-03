@@ -14,7 +14,6 @@ type serverConf struct {
 	loading, loaded, saving bool
 	err                     error // 读取失败；没有权限时只说明仅管理员可改
 	saveErr                 string
-	retry                   func()
 	settings                backend.ServerSettings
 }
 
@@ -58,7 +57,10 @@ func (a *app) saveServerConf(p backend.ServerSettingsPatch) {
 			}
 			f.saving = false
 			if err != nil {
-				f.saveErr, f.retry = settingsSaveErrorMessage(m, err), func() { a.saveServerConf(p) }
+				// 写失败（含超时）时服务端可能已经改了：重读，界面照服务端现状显示。不给「重试」，
+				// 免得重发用户已经改掉或撤销的值；没存上的输入框草稿留着，可以再存。
+				f.saveErr = settingsSaveErrorMessage(m, err)
+				a.loadServerConf()
 				return
 			}
 			f.settings = v
@@ -95,7 +97,7 @@ func (a *app) serverConfSettings(c *ui.Context) {
 		return
 	}
 	if f.saveErr != "" {
-		saveProblem(c, f.saveErr, f.retry)
+		saveProblem(c, f.saveErr, nil)
 	}
 	off := f.saving || f.loading
 	v := f.settings

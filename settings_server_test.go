@@ -1,22 +1,54 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
+// appliedButFailed 让改图片缓存为 2048 的请求在服务端改完后仍回出错，像写入途中超时那样。
+func appliedButFailed(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch || r.URL.Path != "/api/v1/server/settings" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if !bytes.Contains(body, []byte(`"imageCacheMiB":2048`)) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(httptest.NewRecorder(), r)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		json.NewEncoder(w).Encode(api.Error{Code: api.CodeInternal, Message: "虚构的超时"})
+	})
+}
+
 // 连着 Shiki 的管理员在设置 › 服务端改服务端设置：下拉改一项只写那一项；数字填错不发；
-// 服务端拒掉的值提示出错，界面和服务端都留着原值。
+// 服务端拒掉的值提示出错，界面和服务端都留着原值；写失败但服务端已经改了的，重读后照服务端显示，
+// 不给重发旧值的「重试」。
 func TestShikiServerSettingsForAdmin(t *testing.T) {
 	s := shikitest.Start(t)
 	admin := s.Admin()
 	h := newHarness(t, "NONE", nil, "")
-	h.onShiki(s)
+	front := httptest.NewServer(h.downable(appliedButFailed(s.Shiki.Handler())))
+	t.Cleanup(func() {
+		s.Shiki.CloseStreams()
+		front.Close()
+	})
+	h.url = front.URL
 	h.connect()
 	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
 	openSettingsTab(h, tabServer)
@@ -51,12 +83,20 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	d.text = "32"
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("服务端拒掉", func() bool { return !f.saving && f.saveErr != "" })
+	h.until("服务端拒掉", func() bool { return !f.saving && !f.loading && f.saveErr != "" })
 	if f.settings.ImageCacheMiB != 1024 || !h.tt.HasText(f.saveErr) {
 		t.Fatalf("拒掉后界面是 %d，提示 %q；界面文字 %q", f.settings.ImageCacheMiB, f.saveErr, h.tt.Texts())
 	}
 	if got, _ := admin.ServerSettings(context.Background()); got != want {
 		t.Fatalf("拒掉后服务端是 %+v", got)
+	}
+
+	d.text = "2048"
+	h.tt.Frame()
+	h.click(zh.SettingsActionSave())
+	h.until("写失败后重读", func() bool { return !f.saving && !f.loading && f.settings.ImageCacheMiB == 2048 })
+	if f.saveErr == "" || h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("写失败的提示 %q；界面文字 %q", f.saveErr, h.tt.Texts())
 	}
 }
 
