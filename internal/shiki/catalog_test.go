@@ -26,6 +26,7 @@ type pluginServer struct {
 	admin    bool
 	fetched  bool // 星海（42）从图源取过详情
 	offline  bool // 图源取不到
+	revoked  bool // 去图源取时登录已失效
 }
 
 func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +115,16 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// 图源装着，但取不到；存着章节
 		reply(api.MangaDetail{Manga: api.Manga{ID: 44, SourceID: 7, Title: "沙城"}, Source: api.Source{ID: 7, Available: true},
 			Chapters: []api.Chapter{{ID: 440, Name: "第 1 话"}}})
-	case "POST /api/v1/manga/43/refresh", "POST /api/v1/manga/44/refresh":
+	case "POST /api/v1/manga/44/refresh":
+		w.Header().Set("Content-Type", "application/json")
+		if f.revoked {
+			w.WriteHeader(http.StatusUnauthorized)
+			json.NewEncoder(w).Encode(api.Error{Code: api.CodeUnauthorized, Message: "session expired"})
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+		json.NewEncoder(w).Encode(api.Error{Code: api.CodeUpstream, Message: "连不上"})
+	case "POST /api/v1/manga/43/refresh":
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
 		json.NewEncoder(w).Encode(api.Error{Code: api.CodeUpstream, Message: "连不上"})
@@ -360,5 +370,12 @@ func TestDetailKeepsStoredChaptersWhenFetchIsImpossible(t *testing.T) {
 	}
 	if d, err := se.MangaDetail(ctx, 44, false); err != nil || len(d.Chapters) != 1 {
 		t.Fatalf("取不到的 %+v, %v", d, err)
+	}
+	// 取的时候登录失效了：照常报出去，不退回存着的
+	f.mu.Lock()
+	f.revoked = true
+	f.mu.Unlock()
+	if _, err := se.MangaDetail(ctx, 44, false); !errors.Is(err, backend.ErrNoToken) {
+		t.Fatalf("登录失效时 %v", err)
 	}
 }

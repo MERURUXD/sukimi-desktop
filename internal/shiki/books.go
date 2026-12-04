@@ -101,7 +101,8 @@ func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (bac
 			return d, err
 		}
 		fresh, err := c.RefreshManga(ctx, int64(id))
-		if err != nil && len(d.Chapters) > 0 {
+		// 只有图源这头出错才退回存着的；登录失效等错误照常交给 fail 处理
+		if len(d.Chapters) > 0 && (client.IsCode(err, api.CodeUpstream) || client.IsCode(err, api.CodeUnavailable)) {
 			return d, nil
 		}
 		return fresh, err
