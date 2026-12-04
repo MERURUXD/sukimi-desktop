@@ -152,7 +152,7 @@ func TestNonBackupFileIsUnreadable(t *testing.T) {
 func TestBackupKeepsMihonLocalSource(t *testing.T) {
 	se := seededWith(t, shikitest.Backup{
 		Sources: []shikitest.Source{{Name: "Local source", SourceID: 0}},
-		Manga:   []shikitest.Manga{{Source: 0, URL: "/local/a", Title: "本地漫画", Favorite: true, Initialized: true}},
+		Manga:   []shikitest.Manga{{Source: 0, URL: "/local/a", Title: "本地漫画", Favorite: true}},
 	})
 	var file bytes.Buffer
 	left, err := se.CreateBackup(ctx, &file)

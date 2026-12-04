@@ -89,17 +89,22 @@ func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
 }
 
 // MangaDetail 遇到还没从图源取过详情的漫画（浏览里新出现的只有列表给的标题和封面）就去图源取，
-// 同 Mihon 打开这样的漫画时一样；取不到就报错，不把没有简介、没有章节的空壳当成详情。
+// 同 Mihon 打开这样的漫画时一样；取不到又没有章节就报错，不把空壳当成详情。
+// 已经存着章节的（备份恢复的、图源已卸的）取不到时照旧给存着的，阅读记录都在上面。
 func (s *Session) MangaDetail(ctx context.Context, id int, fromSource bool) (backend.MangaDetail, error) {
 	d, err := call(ctx, s, func(c *client.Client) (api.MangaDetail, error) {
 		if fromSource {
 			return c.RefreshManga(ctx, int64(id))
 		}
 		d, err := c.Manga(ctx, int64(id))
-		if err == nil && !d.Manga.Initialized {
-			return c.RefreshManga(ctx, int64(id))
+		if err != nil || d.Manga.Initialized || !d.Source.Available {
+			return d, err
 		}
-		return d, err
+		fresh, err := c.RefreshManga(ctx, int64(id))
+		if err != nil && len(d.Chapters) > 0 {
+			return d, nil
+		}
+		return fresh, err
 	})
 	if err != nil {
 		return backend.MangaDetail{}, err
