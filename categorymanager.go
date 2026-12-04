@@ -144,7 +144,7 @@ func readCategorySnapshot(ctx context.Context, s backend.Conn, m locales.Message
 	var snapshot categorySnapshot
 	cats, err := s.Categories(ctx)
 	if errors.Is(err, backend.ErrIncomplete) {
-		err = fmt.Errorf("%s", m.LibraryCategoryLoadIncomplete())
+		err = catalogError(locales.Messages.LibraryCategoryLoadIncomplete)
 	}
 	snapshot.categoryErr = err
 	for _, n := range cats {
@@ -157,7 +157,7 @@ func readCategorySnapshot(ctx context.Context, s backend.Conn, m locales.Message
 	}
 	library, err := s.Library(ctx)
 	if errors.Is(err, backend.ErrIncomplete) {
-		err = errors.New(m.LibraryLibraryLoadIncomplete())
+		err = catalogError(locales.Messages.LibraryLibraryLoadIncomplete)
 	}
 	snapshot.libraryErr = err
 	if err == nil {
@@ -167,10 +167,9 @@ func readCategorySnapshot(ctx context.Context, s backend.Conn, m locales.Message
 }
 
 func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapshot, downloadRevision, progressRevision uint64) {
-	messages := a.messages()
-	var problems []string
-	if snapshot.categoryErr != nil {
-		problems = append(problems, messages.LibraryCategoriesLoadFailed(errorDetail(messages, snapshot.categoryErr)))
+	var problems []catalogError
+	if err := snapshot.categoryErr; err != nil {
+		problems = append(problems, func(m locales.Messages) string { return m.LibraryCategoriesLoadFailed(errorDetail(m, err)) })
 	} else {
 		m.items = snapshot.items
 		if m.remove != nil {
@@ -182,8 +181,8 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 			}
 		}
 	}
-	if snapshot.libraryErr != nil {
-		problems = append(problems, messages.LibraryLibraryLoadFailed(errorDetail(messages, snapshot.libraryErr)))
+	if err := snapshot.libraryErr; err != nil {
+		problems = append(problems, func(m locales.Messages) string { return m.LibraryLibraryLoadFailed(errorDetail(m, err)) })
 	} else {
 		a.acceptLibrarySnapshot(snapshot.mangas, snapshot.categories, downloadRevision, progressRevision)
 		a.startCoverWorkers()
@@ -201,8 +200,13 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 	}
 	m.state = loadState{loaded: len(problems) == 0}
 	if len(problems) > 0 {
-		text := strings.Join(problems, messages.LibraryErrorSeparator()) + messages.LibraryLibraryRetrySuffix()
-		m.state.err = func(locales.Messages) string { return text }
+		m.state.err = func(m locales.Messages) string {
+			texts := make([]string, len(problems))
+			for i, p := range problems {
+				texts[i] = p(m)
+			}
+			return strings.Join(texts, m.LibraryErrorSeparator()) + m.LibraryLibraryRetrySuffix()
+		}
 	}
 }
 
@@ -368,7 +372,7 @@ func (c *categoryChange) save(ctx context.Context, s backend.Categories, m local
 		err = s.MoveCategory(ctx, c.id, c.position)
 	}
 	if errors.Is(err, backend.ErrIncomplete) {
-		return fmt.Errorf("%s", m.LibraryNoCategoryResponse())
+		return catalogError(locales.Messages.LibraryNoCategoryResponse)
 	}
 	return err
 }

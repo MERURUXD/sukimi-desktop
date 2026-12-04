@@ -569,8 +569,10 @@ func (a *app) loadPage(i int) {
 			}
 			if err != nil {
 				if processing {
+					// 只留格式与大小，不让报错挂着整页原图
+					format, size := sniff(data), len(data)
 					p.err = func(m locales.Messages) string {
-						return m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), errorDetail(m, err))
+						return m.ReaderImageDecodeFailed(readerMediaFormat(m, format), size, errorDetail(m, err))
 					}
 				} else {
 					p.err = detailOf(err)
@@ -599,8 +601,8 @@ func decodePage(data []byte) (*ui.Bitmap, error) {
 	return ui.DecodeBitmap(data)
 }
 
-func readerMediaFormat(m locales.Messages, data []byte) string {
-	format := sniff(data)
+// readerMediaFormat 把 sniff 的结果写成给人看的格式名。
+func readerMediaFormat(m locales.Messages, format string) string {
 	if brand, ok := strings.CutPrefix(format, "iso:"); ok {
 		return m.ReaderMediaBrand(brand)
 	}

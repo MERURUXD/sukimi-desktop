@@ -81,10 +81,10 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 			if actionErr != nil {
 				problems = append(problems, m.BrowseExtensionFailed(string(action), browseErrorText(m, actionErr)))
 			}
-			if extErr != nil {
+			if b.extState.err != nil {
 				problems = append(problems, b.extState.err(m))
 			}
-			if srcErr != nil {
+			if b.srcState.err != nil {
 				problems = append(problems, b.srcState.err(m))
 			}
 			if actionErr == nil && extErr == nil {

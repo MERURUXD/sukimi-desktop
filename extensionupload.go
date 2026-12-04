@@ -77,10 +77,10 @@ func (a *app) uploadExtension(b *browse, up backend.ExtensionUploads, path strin
 			case err != nil:
 				problems = append(problems, m.BrowseExtensionFailed(string(extensionInstall), browseErrorText(m, err)))
 			}
-			if extErr != nil {
+			if b.extState.err != nil {
 				problems = append(problems, b.extState.err(m))
 			}
-			if srcErr != nil {
+			if b.srcState.err != nil {
 				problems = append(problems, b.srcState.err(m))
 			}
 			if len(problems) > 0 {

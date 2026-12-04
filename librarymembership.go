@@ -123,7 +123,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 		return func() {
 			a.endLibraryWrite()
 			if errors.Is(err, backend.ErrIncomplete) {
-				err = errors.New(m.LibraryAddIncomplete())
+				err = catalogError(locales.Messages.LibraryAddIncomplete)
 			}
 			if err != nil {
 				op.phase, op.err = libraryAddFailed, func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, err))) }
@@ -234,7 +234,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 			a.endLibraryWrite()
 			a.categoryWrite.pending = false
 			if errors.Is(err, backend.ErrIncomplete) {
-				err = errors.New(m.LibraryCategoryChangeNotConfirmed())
+				err = catalogError(locales.Messages.LibraryCategoryChangeNotConfirmed)
 			}
 			if err != nil {
 				a.categoryWrite.failed = true

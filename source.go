@@ -120,13 +120,12 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	q.Cursor = strconv.Itoa(page)
 	p.loading, p.err = true, nil
 	s, ctx := a.conn, a.sessionCtx
-	m := a.messages()
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		defer cancel()
 		r, err := s.Browse(ctx, q)
 		if errors.Is(err, backend.ErrIncomplete) {
-			err = errors.New(m.BrowseSourceResponseIncomplete())
+			err = catalogError(locales.Messages.BrowseSourceResponseIncomplete)
 		}
 		return func() {
 			if gen != p.gen {

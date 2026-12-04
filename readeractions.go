@@ -1,7 +1,7 @@
 package main
 
 import (
-	"errors"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -248,7 +248,7 @@ func (a *app) savePage() {
 			case p.local:
 				data, err = st.Page(ids[k], p.num)
 			case s == nil:
-				err = errors.New(m.ReaderNotConnected())
+				err = catalogError(locales.Messages.ReaderNotConnected)
 			default:
 				data, err = s.Fetch(ctx, p.path)
 			}

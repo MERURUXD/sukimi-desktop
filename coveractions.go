@@ -124,33 +124,32 @@ func (a coverActions) notice(text string) func() {
 }
 
 func (a coverActions) load(path string) (image.Image, error) {
-	m := a.messages
 	if err := a.ctx.Err(); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(path) == "" {
-		return nil, errors.New(m.LibraryCoverNoURL())
+		return nil, catalogError(locales.Messages.LibraryCoverNoURL)
 	}
 	if a.fetch == nil {
-		return nil, errors.New(m.LibraryCoverNoSource())
+		return nil, catalogError(locales.Messages.LibraryCoverNoSource)
 	}
 	// 内存缓存为缩略图（且可能已释放），保存或复制时始终从当前会话重新获取原图。
 	data, err := a.fetch(a.ctx, path)
 	if err != nil {
-		return nil, errors.New(m.LibraryCoverDownloadFailed())
+		return nil, catalogError(locales.Messages.LibraryCoverDownloadFailed)
 	}
 	if err := a.ctx.Err(); err != nil {
 		return nil, err
 	}
 	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
-		return nil, errors.New(m.LibraryCoverDecodeFailed())
+		return nil, catalogError(locales.Messages.LibraryCoverDecodeFailed)
 	}
 	img, err := decodeImage(data)
 	if errors.Is(err, errImageTooLarge) {
-		return nil, errors.New(m.LibraryCoverTooLarge())
+		return nil, catalogError(locales.Messages.LibraryCoverTooLarge)
 	}
 	if err != nil {
-		return nil, errors.New(m.LibraryCorruptCover())
+		return nil, catalogError(locales.Messages.LibraryCorruptCover)
 	}
 	return img, nil
 }
@@ -185,23 +184,19 @@ func safeFileName(s, fallback string) string {
 }
 
 func openMangaURL(realURL string, openURL func(string)) error {
-	return openMangaURLIn(realURL, openURL, locales.In(""))
-}
-
-func openMangaURLIn(realURL string, openURL func(string), m locales.Messages) error {
 	if strings.TrimSpace(realURL) == "" {
-		return errors.New(m.LibraryInvalidCoverURL())
+		return catalogError(locales.Messages.LibraryInvalidCoverURL)
 	}
 	u, err := url.Parse(realURL)
 	if err != nil || !ui.SafeToOpen(realURL) || strings.ContainsFunc(realURL, unicode.IsSpace) ||
 		u.Hostname() == "" || u.User != nil || u.Opaque != "" ||
 		(!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) {
-		return errors.New(m.LibraryCoverURLInvalid())
+		return catalogError(locales.Messages.LibraryCoverURLInvalid)
 	}
 	if port := u.Port(); port != "" {
 		n, err := strconv.Atoi(port)
 		if err != nil || n < 1 || n > 65535 {
-			return errors.New(m.LibraryCoverURLPortInvalid())
+			return catalogError(locales.Messages.LibraryCoverURLPortInvalid)
 		}
 	}
 	openURL(realURL)

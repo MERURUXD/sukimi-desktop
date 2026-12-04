@@ -182,14 +182,14 @@ func executeDownload(ctx context.Context, s backend.Downloads, cmd downloadComma
 		r, err := s.DeleteDownloads(ctx, ids)
 		return r, len(ids), downloadResultError(err, m)
 	default:
-		err = errors.New(m.DownloadsOperationUnsupported())
+		err = catalogError(locales.Messages.DownloadsOperationUnsupported)
 	}
 	return nil, len(ids), downloadResultError(err, m)
 }
 
 func downloadResultError(err error, m locales.Messages) error {
 	if errors.Is(err, backend.ErrIncomplete) {
-		return errors.New(m.DownloadsMissingResult())
+		return catalogError(locales.Messages.DownloadsMissingResult)
 	}
 	return err
 }

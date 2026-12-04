@@ -45,11 +45,10 @@ func (a *app) syncLater(fetched bool) {
 	// 防止在途请求覆盖本机新写入的下载或进度状态
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
 	s, ctx := a.conn, a.sessionCtx
-	m := a.messages()
 	a.later(func() func() {
 		found, err := s.MangaSummaries(ctx, ids)
 		if errors.Is(err, backend.ErrIncomplete) {
-			err = errors.New(m.LibraryNoMangaResponse())
+			err = catalogError(locales.Messages.LibraryNoMangaResponse)
 		}
 		var fresh []*manga
 		for _, n := range found {

@@ -1,7 +1,7 @@
 package main
 
 import (
-	"errors"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"slices"
 	"time"
 
@@ -24,7 +24,7 @@ func (a *app) progress() *progress.Syncer {
 		Post:  a.post,
 		Save: func(w progress.Write) (any, error) {
 			if s == nil {
-				return nil, errors.New(a.messages().ReaderNotConnected())
+				return nil, catalogError(locales.Messages.ReaderNotConnected)
 			}
 			u, err := s.SaveProgress(ctx, backend.Progress{Chapter: w.Chapter, Page: w.Page, Read: w.Read, At: time.Now().Unix()})
 			if err != nil {
