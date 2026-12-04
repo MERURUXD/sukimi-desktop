@@ -144,9 +144,7 @@ func (a *app) settingsView(c *ui.Context) {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, label).FontSize(fontPage).Bold()
 					if tab.view == nil {
-						ui.Box(c).Height(22).Padding(0, 10).Radius(11).Center().Background(fillColor(t)).Children(func() {
-							ui.Text(c, m.SettingsTodoBadge()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-						})
+						kitBadge(c, m.SettingsTodoBadge(), toneNeutral)
 					}
 				})
 				if tab.view != nil {
@@ -387,10 +385,7 @@ func (a *app) readSettings(c *ui.Context) {
 			ui.Text(c, name).FontSize(fontBody).Grow(1).Basis(140).MinWidth(0)
 			ui.Row(c).Wrap().Gap(6).Children(func() {
 				for _, key := range k.keys {
-					label := key(m)
-					ui.Box(c).Height(24).Padding(0, 10).Radius(12).Center().Background(fillColor(t)).Children(func() {
-						ui.Text(c, label).FontSize(fontSmall).SingleLine()
-					})
+					kitKeycap(c, key(m))
 				}
 			})
 		})
@@ -423,14 +418,11 @@ func (a *app) serverSettings(c *ui.Context) {
 	}
 	settingRow(c, m.SettingsServerAuth(), auth, nil)
 	settingRow(c, m.SettingsServerLive(), "", func() {
-		dot, state := t.TextMuted, m.SettingsServerDisconnected()
+		tone, state := toneNeutral, m.SettingsServerDisconnected()
 		if a.live {
-			dot, state = t.Success, m.SettingsServerConnected()
+			tone, state = toneSuccess, m.SettingsServerConnected()
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-			ui.Text(c, state).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-		})
+		kitStatusDot(c, state, tone)
 	})
 	if login {
 		sectionHead(c, m.SettingsServerAccount(), "", nil).Margin(30, 0, 6, 0)
@@ -441,11 +433,10 @@ func (a *app) serverSettings(c *ui.Context) {
 			}
 			ui.Row(c).Gap(8).Children(func() {
 				softButton(c.Key("settings-sign-out-cancel"), m.CommonCancel()).OnClick(func() { a.askOut = false })
-				ok := ui.ButtonBase(c.Key("settings-sign-out-confirm")).Label(m.SettingsServerConfirmSignOut()).Height(32).Padding(0, 16).Radius(16).
-					Background(t.Text).TextColor(t.Background).Children(func() {
-					ui.Text(c, m.SettingsServerConfirmSignOut()).FontSize(fontBody).FontWeight(600).SingleLine()
-				})
-				ok.OnClick(func() {
+				kitButton(c.Key("settings-sign-out-confirm"), m.SettingsServerConfirmSignOut(), kitButtonOpts{
+					Variant: btnPrimary,
+					Size:    sizeSM,
+				}).Padding(0, 16).OnClick(func() {
 					a.askOut = false
 					a.signOut()
 				})

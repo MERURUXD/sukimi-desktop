@@ -66,8 +66,7 @@ func (a *app) addFailLine(c *ui.Context, m *manga) {
 }
 
 func linkButton(c *ui.Context, label string, do func()) {
-	ui.ButtonBase(c.Key(label)).Label(label).Height(24).Padding(0, 2).Shrink(0).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600) }).OnClick(do)
+	kitButton(c.Key(label), label, kitButtonOpts{Variant: btnLink}).OnClick(do)
 }
 
 func (a *app) sameTitleSheet(c *ui.Context) {
@@ -118,13 +117,14 @@ func (a *app) sameTitleSheet(c *ui.Context) {
 				label = m.LibraryRetry()
 			}
 			accent, on := coverAccent(op.target, t)
-			ui.ButtonBase(c.Key("only-add")).Label(label).Height(36).Padding(0, 20).Gap(8).Radius(18).Background(accent).
-				Disabled(saving).Children(func() {
-				if saving {
-					ui.Spinner(c).Size(14, 14).TextColor(on)
-				}
-				ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
-			}).OnClick(func() { a.confirmLibraryAdd(op) })
+			kitButton(c.Key("only-add"), label, kitButtonOpts{
+				Variant:  btnPrimary,
+				Size:     sizeMD,
+				Loading:  saving,
+				Disabled: saving,
+				Accent:   accent,
+				OnAccent: on,
+			}).Padding(0, 20).OnClick(func() { a.confirmLibraryAdd(op) })
 		})
 	})
 	// 写入中关闭弹窗不取消请求，失败后改为行内提示
@@ -179,18 +179,19 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 }
 
 func sheetHead(c *ui.Context, title string, close func()) {
-	t := c.Theme()
 	m := locales.In(c.Locale())
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Children(func() {
 		ui.Text(c, title).FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
-		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.LibraryCloseSheet()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
-			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(close)
+		kitIconButton(c.Key("sheet-close"), m.LibraryCloseSheet(), iconClose, kitButtonOpts{
+			Variant: btnGlass,
+			Size:    sizeSM,
+		}).Size(30, 30).Radius(15).OnClick(close)
 	})
 }
 
 func softPill(c *ui.Context, label string) ui.Element {
-	t := c.Theme()
-	b := glassButton(ui.ButtonBase(c.Key("soft-"+label)).Label(label).Height(36).Padding(0, 16).Radius(18), t, false).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(500).SingleLine() })
-	return b
+	return kitButton(c.Key("soft-"+label), label, kitButtonOpts{
+		Variant: btnGlass,
+		Size:    sizeMD,
+	})
 }

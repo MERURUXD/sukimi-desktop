@@ -54,7 +54,7 @@ func (a *app) shiftTick(c *ui.Context, dark bool) bool {
 	if s == nil {
 		return dark
 	}
-	if c.Preferences().ReduceMotion || a.screen != screenMain {
+	if kitPrefs(c).ReduceMotion || a.screen != screenMain {
 		a.shift = nil
 		return dark
 	}

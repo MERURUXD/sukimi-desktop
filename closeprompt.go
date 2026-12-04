@@ -22,27 +22,7 @@ func (a *app) closePromptView(c *ui.Context) {
 		ui.Text(c, locales.In(c.Locale()).CloseWindowPrompt()).FontSize(fontTitle).Bold().Margin(0, 10)
 		ui.RadioGroup(c, func() {
 			for _, o := range []option{{"tray", locales.In(c.Locale()).CloseMinimizeToTray()}, {"quit", locales.In(c.Locale()).CloseQuitSukimi()}} {
-				on := q.pick == o.value
-				row := ui.RadioBase(c.Key("close-"+o.value), &q.pick, o.value).Label(o.label).Height(44).Padding(0, 10).Gap(12).
-					Radius(rowR).AlignItems(ui.Center)
-				if !on && row.Hovered() {
-					row.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.12, 0.06)))
-				}
-				row.Children(func() {
-					if on {
-						rowSlide(c, &q.pick, fillColor(t), rowR)
-					}
-					ring := t.TextMuted
-					if on {
-						ring = t.Text
-					}
-					ui.Box(c).Size(18, 18).Radius(9).Center().Border(1.5, ring).Shrink(0).Children(func() {
-						if on {
-							ui.Box(c).Size(8, 8).Radius(4).Background(t.Text)
-						}
-					})
-					ui.Text(c, o.label).FontSize(fontBody).FontWeight(600).SingleLine()
-				})
+				kitRadioRow(c, "close-"+o.value, &q.pick, o.value, o.label, "", false)
 			}
 		}).Gap(2).Margin(14, 0, 0, 0)
 		ui.Text(c, locales.In(c.Locale()).ClosePromptHint()).FontSize(fontSmall).TextColor(t.TextMuted).Margin(12, 10, 0, 10)
@@ -53,8 +33,7 @@ func (a *app) closePromptView(c *ui.Context) {
 			if q.pick == "quit" {
 				ok = locales.In(c.Locale()).AppTrayQuit()
 			}
-			ui.ButtonBase(c.Key("close-ok")).Label(ok).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
-				Children(func() { ui.Text(c, ok).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
+			kitButton(c.Key("close-ok"), ok, kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Padding(0, 20).
 				OnClick(func() { a.answerClose(q.pick) })
 		})
 	})

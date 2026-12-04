@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -63,20 +64,128 @@ func trackColor(t *ui.Theme) ui.Color {
 	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2))
 }
 
+var (
+	capsuleSpring = ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.12}
+	toggleSpring  = ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.10}
+)
+
+type capsuleDragKey struct{}
+
+type capsuleDragState struct {
+	dragging   bool
+	moved      bool
+	grabActive bool
+	startPX    float32
+	grabRatio  float32
+	pillX      float32
+	pillW      float32
+	lastX      float32
+	lastW      float32
+}
+
+type toggleDragKey struct{}
+
+type toggleDragState struct {
+	dragging bool
+	moved    bool
+	startOn  bool
+	startPX  float32
+	dragPos  float32
+	rawOver  float32 // 拖动超出开关两端的像素量（DIP）
+}
+
+// rubberband 把超出边缘的拖移量渐近压进 (-limit, +limit)，初段柔和跟手、远端严格受限不会飞出轨道。
+func rubberband(over, limit float32) float32 {
+	if over == 0 || limit <= 0 {
+		return 0
+	}
+	sign := float32(1)
+	if over < 0 {
+		sign = -1
+		over = -over
+	}
+	return sign * (limit * over / (over + limit/0.38))
+}
+
+// stretchRect 按边缘拉伸量 stretch（负向左、正向右，上限 limit）让滑槽做守体积弹性形变：
+// 被拉一端外伸 stretch，另一端轻微跟动，同时纵向微微压扁，贴近苹果液态玻璃的边缘拉扯手感。
+func stretchRect(r ui.Rect, stretch, limit, maxSquash float32) ui.Rect {
+	if stretch == 0 || limit <= 0 {
+		return r
+	}
+	u := min(float32(math.Abs(float64(stretch)))/limit, 1)
+	sq := maxSquash * u
+	out := r
+	if stretch > 0 {
+		out.X += 0.16 * stretch
+		out.W += 0.84 * stretch
+	} else {
+		out.X += stretch
+		out.W -= 0.84 * stretch
+	}
+	out.Y += sq * 0.5
+	out.H = max(out.H-sq, 2)
+	return out
+}
+
+func nearestSegIndex(spans []struct{ x, w float32 }, x float32) int {
+	best, bestDist := -1, float32(math.Inf(1))
+	for i, sp := range spans {
+		if sp.w <= 0 {
+			continue
+		}
+		if x >= sp.x && x <= sp.x+sp.w {
+			return i
+		}
+		d := float32(math.Abs(float64(x - (sp.x + sp.w*0.5))))
+		if d < bestDist {
+			bestDist, best = d, i
+		}
+	}
+	return best
+}
+
 // mygo 自带 Segmented 圆角随主题固定，故用 SegmentedBase 自绘胶囊分段控件。
+// 支持点击切换与水平拖动滑块：切换、按下或拖动时滑块抬起为玻璃镜片滑过文字
+// （风格跟随应用当前材质设置），拉到边缘时底部滑槽与镜片一起做有界弹性拉伸，松手回弹。
 func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
+	const stretchLimit = float32(7)
 	t := c.Theme()
 	p := ui.SegmentedBase(c, selected, len(labels))
-	return p.Track.Height(ctrlH).Padding(3).Gap(2).Radius(ctrlR).AlignItems(ui.Stretch).Background(fillColor(t)).Children(func() {
+	track := p.Track.Height(ctrlH).Padding(3).Gap(2).Radius(ctrlR).AlignItems(ui.Stretch).Background(ui.Transparent)
+	tb := track.LayoutBounds()
+	spans := make([]struct{ x, w float32 }, len(labels))
+	var (
+		anyPressed bool
+		heldIdx    = -1
+		dragDX     float32
+		canceled   bool
+	)
+	track.Children(func() {
 		for i, s := range labels {
 			seg := p.Segment(i).Padding(0, 12).Radius(ctrlR - 3)
 			on := i == *selected
+			sb := seg.LayoutBounds()
+			if tb.W > 0 && sb.W > 0 {
+				spans[i] = struct{ x, w float32 }{x: sb.X - tb.X, w: sb.W}
+			}
+			if dx, _, held := seg.Dragged(); held {
+				heldIdx = i
+				dragDX += dx
+			}
+			if seg.PressCanceled() {
+				canceled = true
+			}
+			if seg.Pressed() {
+				anyPressed = true
+			}
+			// 首帧尚未拿到布局几何时，先由选中项自行铺底，避免首帧闪烁。
 			switch {
-			case on && t.Dark:
+			case on && (tb.W <= 0 || sb.W <= 0) && t.Dark:
 				seg.Background(ui.RGBA(255, 255, 255, 0.18))
-			case on:
+			case on && (tb.W <= 0 || sb.W <= 0):
 				seg.Background(ui.Hex("#ffffff")).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12))
-			case seg.Hovered():
+			case !on && seg.Hovered():
 				seg.Background(ui.RGBA(128, 128, 128, 0.12))
 			}
 			seg.Children(func() {
@@ -87,57 +196,210 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 			})
 		}
 	})
+	if len(labels) == 0 || *selected < 0 || *selected >= len(labels) || tb.W <= 0 || spans[*selected].w <= 0 {
+		track.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, fillColor(t), ctrlR)
+		})
+		return track
+	}
+	selSpan := spans[*selected]
+
+	trackHeld := false
+	if dx, _, held := track.Dragged(); held {
+		trackHeld = true
+		dragDX += dx
+	}
+	if track.PressCanceled() {
+		canceled = true
+	}
+	anyHeld := heldIdx >= 0 || trackHeld
+	px, _, _ := track.PointerPosition()
+	st := ui.Local(track, capsuleDragKey{}, func() capsuleDragState { return capsuleDragState{} })
+
+	minEdge, maxEdge := float32(math.Inf(1)), float32(math.Inf(-1))
+	for _, sp := range spans {
+		if sp.w <= 0 {
+			continue
+		}
+		minEdge = min(minEdge, sp.x)
+		maxEdge = max(maxEdge, sp.x+sp.w)
+	}
+
+	reduceMotion := kitPrefs(c).ReduceMotion
+	var curX, curW, stretch float32
+	moving := false
+
+	switch {
+	case anyHeld:
+		if !st.dragging {
+			st.dragging = true
+			st.moved = false
+			st.startPX = px
+			st.grabActive = heldIdx == *selected
+			if st.grabActive && st.lastW > 0 {
+				st.grabRatio = min(max((px-st.lastX)/st.lastW, 0.15), 0.85)
+			} else {
+				st.grabRatio = 0.5
+			}
+		}
+		if math.Abs(float64(px-st.startPX)) >= 3 || math.Abs(float64(dragDX)) >= 1 {
+			st.moved = true
+		}
+	case st.dragging:
+		wasMoved := st.moved
+		pillCenter := st.pillX + st.pillW*0.5
+		st.dragging = false
+		st.moved = false
+		if !canceled && wasMoved {
+			if idx := nearestSegIndex(spans, pillCenter); idx >= 0 && idx != *selected {
+				*selected = idx
+				track.SetChanged()
+				selSpan = spans[idx]
+			}
+		}
+	}
+
+	if st.dragging && st.moved {
+		hoverIdx := nearestSegIndex(spans, px)
+		if hoverIdx < 0 {
+			hoverIdx = *selected
+		}
+		wantW := spans[hoverIdx].w
+		if reduceMotion {
+			curW = wantW
+		} else {
+			curW = track.Spring("pillW", wantW, capsuleSpring)
+		}
+		rawX := px - st.grabRatio*curW
+		minX := minEdge
+		maxX := max(maxEdge-curW, minEdge)
+		var over float32
+		switch {
+		case rawX < minX:
+			over = rawX - minX
+			curX = minX
+		case rawX > maxX:
+			over = rawX - maxX
+			curX = maxX
+		default:
+			curX = rawX
+		}
+		if !reduceMotion {
+			stretch = track.Jump("pillStretch", rubberband(over, stretchLimit))
+		}
+		curX = track.Jump("pillX", curX)
+		st.pillX, st.pillW = curX, curW
+	} else {
+		targetX, targetW := selSpan.x, selSpan.w
+		curX, curW = targetX, targetW
+		if !reduceMotion {
+			curX = track.Spring("pillX", targetX, capsuleSpring)
+			curW = track.Spring("pillW", targetW, capsuleSpring)
+			stretch = track.Spring("pillStretch", 0, capsuleSpring)
+			moving = math.Abs(float64(curX-targetX)) > 0.75 ||
+				math.Abs(float64(curW-targetW)) > 0.75 ||
+				math.Abs(float64(stretch)) > 0.25
+		}
+	}
+	st.lastX, st.lastW = curX, curW
+
+	var liftTarget float32
+	if anyPressed || st.dragging || moving {
+		liftTarget = 1
+	}
+	lift := liftTarget
+	if !reduceMotion {
+		lift = track.Animate("pillLift", liftTarget, 120*time.Millisecond)
+	} else if !anyPressed && !st.dragging {
+		lift = 0
+	}
+
+	stretchU := min(float32(math.Abs(float64(stretch)))/stretchLimit, 1)
+	pillRect := func(r ui.Rect) ui.Rect {
+		tr := stretchRect(r, stretch, stretchLimit, 2.0)
+		extraW := 0.25 * float32(math.Abs(float64(stretch)))
+		x := r.X + curX
+		if stretch > 0 {
+			x += stretch - extraW
+		} else if stretch < 0 {
+			x += stretch
+		}
+		w := max(curW+extraW, 0)
+		// 严格约束在形变后的滑槽内边距里，保证滑块不脱离滑槽。
+		minPillX := tr.X + 3
+		maxPillX := max(tr.X+tr.W-3-w, minPillX)
+		x = min(max(x, minPillX), maxPillX)
+		return ui.Rect{X: x, Y: tr.Y + 3, W: w, H: max(tr.H-6, 0)}
+	}
+
+	track.Draw(func(p *ui.Painter, r ui.Rect) {
+		tr := stretchRect(r, stretch, stretchLimit, 2.0)
+		trackR := min(ctrlR, tr.H*0.5)
+		p.Fill(tr, fillColor(t), trackR)
+		if kitPainterPrefs(p).HighContrast {
+			p.Stroke(tr, kitTokensFor(t, true).Border, trackR, 1)
+		}
+
+		restA := float32(1)
+		if sliderLensMode(p) != sliderLensSolid {
+			restA = 1 - lift
+		}
+		if restA <= 0.005 {
+			return
+		}
+		pill := pillRect(r)
+		if pill.W <= 0 || pill.H <= 0 {
+			return
+		}
+		rad := min(pill.W, pill.H) * 0.5
+		if t.Dark {
+			p.Fill(pill, ui.RGBA(255, 255, 255, 0.18*restA), rad)
+			return
+		}
+		p.Shadow(pill, rad, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12*restA))
+		p.Fill(pill, ui.RGBA(255, 255, 255, restA), rad)
+	})
+	track.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if lift <= 0.004 || sliderLensMode(p) == sliderLensSolid {
+			return
+		}
+		pill := pillRect(r)
+		dx := (4 + 1.2*stretchU) * lift
+		dy := max(3.5-1.2*stretchU, 1.5) * lift
+		lensBox := ui.Rect{
+			X: pill.X - dx,
+			Y: pill.Y - dy,
+			W: pill.W + 2*dx,
+			H: pill.H + 2*dy,
+		}
+		paintSliderLens(p, sliderLensParams{
+			box:        lensBox,
+			lift:       lift,
+			zoom:       0.08,
+			rimRatio:   0.36,
+			rimMax:     14,
+			shiftRatio: 0.85,
+			dispersion: 0.18,
+		})
+	})
+	return track
 }
 
-// 表单与对话框里的勾选框行：整行可点，悬停铺底。勾选框自己翻的是副本 v，调用方按 Clicked 改真值（写服务端的等回来再变）。
-// hint 写在名称下面；extra 画在行尾。
+// 表单与对话框里的勾选框行：委托给 Sukimi UI Kit 的 kitCheckRow，保持 6 DIP 柔角方框与弹簧勾选动效。
 func checkRow(c *ui.Context, key, label, hint string, on, off bool, extra func()) ui.Element {
-	t := c.Theme()
-	v := on
-	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
-		Radius(rowR).AlignItems(ui.Center).Disabled(off)
-	if !off && row.Hovered() {
-		row.Background(fillColor(t))
-	}
-	if hint != "" {
-		row.Padding(8, 10)
-	}
-	return row.Children(func() {
-		box := ui.Box(c).Size(20, 20).Radius(4).Center().Shrink(0)
-		if on {
-			box.Background(t.Text).TextColor(t.Background).Children(func() { ui.Icon(c, iconCheck).Size(12, 12) })
-		} else {
-			box.Border(1.5, t.TextMuted)
-		}
-		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, label).FontSize(fontBody).FontWeight(500).Wrap()
-			if hint != "" {
-				settingHint(c, hint)
-			}
-		})
-		if extra != nil {
-			extra()
-		}
-	})
+	return kitCheckRow(c, key, label, hint, on, off, extra)
 }
 
 func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	return glassButton(ui.ButtonBase(c).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), c.Theme(), false).
-		Children(func() {
-			ui.Icon(c, icon).Size(14, 14)
-			ui.Text(c, label).FontSize(fontBody).FontWeight(500).SingleLine()
-		})
+	return kitButton(c, label, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: icon})
 }
 
 func softButton(c *ui.Context, label string) ui.Element {
-	t := c.Theme()
-	return glassButton(ui.ButtonBase(c).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
+	return kitButton(c, label, kitButtonOpts{Variant: btnGlass, Size: sizeSM})
 }
 
 func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	return glassButton(ui.ButtonBase(c).Label(label).Tooltip(label).Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false).
-		Children(func() { ui.Icon(c, icon).Size(15, 15) })
+	return kitIconButton(c, label, icon, kitButtonOpts{Variant: btnGlass, Size: sizeMD})
 }
 
 func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll string, actions []string) bool {
@@ -154,25 +416,251 @@ func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll
 	return width < required
 }
 
-// toggle 是全应用的开关：形状与动画照 ui.Switch，但滑块打开时取 AccentText。
-// ui.Switch 的滑块写死白色，暗色下强调色近白，开着时滑块和底糊成一片。
+// toggle 是全应用的开关：静息时滑块打开取 AccentText（避免暗色下与近白强调色糊在一起），
+// 支持点击与水平拖动；按下、拖动或切换滑动中抬起拉长为玻璃镜片，拉到边缘时滑槽一起做有界弹性拉伸。
 func toggle(c *ui.Context, on *bool) ui.Element {
+	const stretchLimit = float32(5.5)
 	t := c.Theme()
-	sw := ui.SwitchBase(c, on).Size(t.Space(9), t.Space(5)).Radius(t.Space(2.5))
-	var target float32
-	if *on {
-		target = 1
+	sw := ui.SwitchBase(c, on).Size(t.Space(9), t.Space(5)).Radius(t.Space(2.5)).Background(ui.Transparent)
+	st := ui.Local(sw, toggleDragKey{}, func() toggleDragState { return toggleDragState{} })
+	dx, _, held := sw.Dragged()
+	canceled := sw.PressCanceled()
+	px, _, _ := sw.PointerPosition()
+	bounds := sw.LayoutBounds()
+	rtl := c.Direction() == ui.RightToLeft
+
+	switch {
+	case held:
+		if !st.dragging {
+			st.dragging = true
+			st.moved = false
+			st.startOn = *on
+			st.startPX = px
+			st.dragPos = float32(b2i(*on))
+			st.rawOver = 0
+		}
+		if math.Abs(float64(px-st.startPX)) >= 3 || math.Abs(float64(dx)) >= 1 {
+			st.moved = true
+		}
+		if st.moved {
+			span := bounds.W - bounds.H
+			if span <= 0 {
+				span = t.Space(4)
+			}
+			delta := (px - st.startPX) / span
+			if rtl {
+				delta = -delta
+			}
+			raw := float32(b2i(st.startOn)) + delta
+			st.dragPos = min(max(raw, 0), 1)
+			var over float32
+			if raw < 0 {
+				over = raw * span
+			} else if raw > 1 {
+				over = (raw - 1) * span
+			}
+			if rtl {
+				over = -over
+			}
+			st.rawOver = over
+		}
+	case st.dragging:
+		wasMoved := st.moved
+		want := st.dragPos >= 0.5
+		startOn := st.startOn
+		st.dragging = false
+		st.moved = false
+		st.rawOver = 0
+		if !canceled && wasMoved && want != *on {
+			*on = want
+			if want != startOn {
+				sw.SetChanged()
+			}
+		}
 	}
-	pos := sw.Animate("knob", target, 140*time.Millisecond)
+
+	target := float32(b2i(*on))
+	reduceMotion := kitPrefs(c).ReduceMotion
+	var pos, stretch float32
+	switch {
+	case st.dragging && st.moved:
+		pos = sw.Jump("knob", st.dragPos)
+		if !reduceMotion {
+			stretch = sw.Jump("stretch", rubberband(st.rawOver, stretchLimit))
+		}
+	case reduceMotion:
+		pos = target
+	default:
+		pos = sw.Spring("knob", target, toggleSpring)
+		stretch = sw.Spring("stretch", 0, toggleSpring)
+	}
+	clamped := min(max(pos, 0), 1)
+	moving := !reduceMotion && ((clamped > 0.02 && clamped < 0.98) || math.Abs(float64(stretch)) > 0.2)
+	var liftTarget float32
+	if sw.Pressed() || st.dragging || moving {
+		liftTarget = 1
+	}
+	lift := liftTarget
+	if !reduceMotion {
+		lift = sw.Animate("lift", liftTarget, 120*time.Millisecond)
+	} else if !sw.Pressed() && !st.dragging {
+		lift = 0
+	}
 	off := t.Border.Mix(t.Text, 0.15)
-	sw.Background(off.Mix(t.Accent, pos))
-	knob := ui.RGB(255, 255, 255).Mix(t.AccentText, pos)
+	trackCol := off.Mix(t.Accent, clamped)
+	knob := ui.RGB(255, 255, 255).Mix(t.AccentText, clamped)
+	stretchU := min(float32(math.Abs(float64(stretch)))/stretchLimit, 1)
 	sw.Draw(func(p *ui.Painter, r ui.Rect) {
+		tr := stretchRect(r, stretch, stretchLimit, 1.8)
+		p.Fill(tr, trackCol, tr.H*0.5)
+		if kitPainterPrefs(p).HighContrast {
+			p.Stroke(tr, kitTokensFor(t, true).Border, tr.H*0.5, 1)
+		}
+
 		in := t.Space(0.5)
-		d := r.H - 2*in
-		k := ui.Rect{X: r.X + in + pos*(r.W-r.H), Y: r.Y + in, W: d, H: d}
-		p.Shadow(k, d/2, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.25))
-		p.Fill(k, knob, d/2)
+		d := max(tr.H-2*in, 4)
+		at := clamped
+		if rtl {
+			at = 1 - at
+		}
+		cx := tr.X + in + d/2 + at*max(tr.W-tr.H, 0)
+		cy := tr.Y + tr.H/2
+		kind := sliderLensMode(p)
+		growW, growH := 7*lift, 4*lift
+		if kind == sliderLensSolid {
+			growW, growH = 3*lift, 0.5*lift
+		}
+		kw := d + growW + 2.5*stretchU
+		kh := max(d+growH-1.2*stretchU, 4)
+		k := ui.Rect{X: cx - kw/2, Y: cy - kh/2, W: kw, H: kh}
+		rad := kh / 2
+		solidA := float32(1)
+		if kind != sliderLensSolid {
+			solidA = 1 - lift
+		}
+		if solidA > 0.005 {
+			p.Shadow(k, rad, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.25*solidA))
+			p.Fill(k, knob.Alpha(solidA), rad)
+		}
+		if lift > 0.004 && kind != sliderLensSolid {
+			paintSliderLens(p, sliderLensParams{
+				box:        k,
+				lift:       lift,
+				zoom:       0.10,
+				rimRatio:   0.42,
+				rimMax:     10,
+				shiftRatio: 0.90,
+				dispersion: 0.18,
+			})
+		}
 	})
 	return sw
+}
+
+func sliderFraction(v, lo, hi float64) float32 {
+	if hi <= lo {
+		return 0
+	}
+	return float32(max(0, min(1, (v-lo)/(hi-lo))))
+}
+
+// slider 是全应用的数值滑条：按下拖动时滑块抬起放大为玻璃镜片折射轨道，
+// 拉到两端极限时滑槽与滑块一起做有界弹性拉伸，松手回弹。
+func slider(c *ui.Context, value *float64, lo, hi float64) ui.Element {
+	const stretchLimit = float32(7)
+	t := c.Theme()
+	kw, kh := t.Space(5), t.Space(4)
+	s := ui.SliderBase(c, value, lo, hi).Height(t.Space(5)).MinWidth(t.Space(20)).PaddingX(kw / 2).FocusRing(false)
+	frac := sliderFraction(*value, lo, hi)
+	rtl := c.Direction() == ui.RightToLeft
+	if rtl {
+		frac = 1 - frac
+	}
+	reduceMotion := kitPrefs(c).ReduceMotion
+	pressed := s.Pressed()
+	var heldTarget float32
+	if pressed {
+		heldTarget = 1
+	}
+	held := heldTarget
+	if !reduceMotion {
+		held = s.Animate("held", heldTarget, 140*time.Millisecond)
+	}
+	var stretch float32
+	if !reduceMotion {
+		if pressed {
+			bounds := s.LayoutBounds()
+			px, _, _ := s.PointerPosition()
+			var over float32
+			if bounds.W > kw {
+				switch {
+				case px < kw/2:
+					over = px - kw/2
+				case px > bounds.W-kw/2:
+					over = px - (bounds.W - kw/2)
+				}
+			}
+			stretch = s.Jump("stretch", rubberband(over, stretchLimit))
+		} else {
+			stretch = s.Spring("stretch", 0, capsuleSpring)
+		}
+	}
+	stretchU := min(float32(math.Abs(float64(stretch)))/stretchLimit, 1)
+	fill := t.Accent
+	s.Draw(func(p *ui.Painter, r ui.Rect) {
+		h := t.Space(1.5)
+		cy := r.Y + r.H/2
+		rawTrack := ui.Rect{X: r.X, Y: cy - h/2, W: r.W, H: h}
+		track := stretchRect(rawTrack, stretch, stretchLimit, 1.2)
+		th := track.H
+		x := track.X + kw/2 + max(track.W-kw, 0)*frac
+		kind := sliderLensMode(p)
+
+		p.Fill(track, t.Border, th/2)
+		if kitPainterPrefs(p).HighContrast {
+			p.Stroke(track, kitTokensFor(t, true).BorderStrong, th/2, 1)
+		}
+		if rtl {
+			p.Fill(ui.Rect{X: x, Y: track.Y, W: max(track.X+track.W-x, 0), H: th}, fill, th/2)
+		} else {
+			p.Fill(ui.Rect{X: track.X, Y: track.Y, W: max(x-track.X, 0), H: th}, fill, th/2)
+		}
+
+		grow := 1 + 0.35*held
+		if kind == sliderLensSolid {
+			grow = 1 + 0.12*held
+		}
+		knobW := kw*grow + 3.0*stretchU
+		knobH := max(kh*grow-1.4*stretchU, 6)
+		k := ui.Rect{X: x - knobW/2, Y: cy - knobH/2, W: knobW, H: knobH}
+		rad := k.H / 2
+		face := ui.RGB(255, 255, 255)
+		if t.Dark {
+			face = ui.RGB(224, 225, 225)
+		}
+		solidA := float32(1)
+		if kind != sliderLensSolid {
+			solidA = 1 - held
+		}
+		if solidA > 0.005 {
+			p.Shadow(k, rad, 0, 0.5, 1, 0, ui.RGBA(0, 0, 0, 0.08*solidA))
+			p.Shadow(k, rad, 0, 1.5, 7, 0, ui.RGBA(0, 0, 0, 0.10*solidA))
+			p.Fill(k, face.Alpha(solidA), rad)
+		}
+		if held > 0.004 && kind != sliderLensSolid {
+			paintSliderLens(p, sliderLensParams{
+				box:        k,
+				lift:       held,
+				zoom:       0.12,
+				rimRatio:   0.42,
+				rimMax:     12,
+				shiftRatio: 0.90,
+				dispersion: 0.18,
+			})
+		}
+		if s.FocusVisible() {
+			p.FocusRing(k, [4]float32{rad, rad, rad, rad})
+		}
+	})
+	return s
 }

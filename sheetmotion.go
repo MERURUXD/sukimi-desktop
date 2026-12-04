@@ -30,7 +30,7 @@ func sheetDim(t *ui.Theme) float32 { return pickAlpha(t.Dark, 0.35, 0.18) }
 
 // 缩放绕 e 的 TransformOrigin；ReduceMotion 时跳过含淡入淡出在内的全部过渡。
 func popIn(c *ui.Context, e ui.Element, from, rise float32, exit ui.ElementTransition) float32 {
-	if c.Preferences().ReduceMotion {
+	if kitPrefs(c).ReduceMotion {
 		return 1
 	}
 	e.Transition(exit)
@@ -67,7 +67,7 @@ func openDialog(c *ui.Context, key string, open *bool, fn func(backdrop, panel u
 func sheetEnter(c *ui.Context, backdrop, panel ui.Element, dim float32) {
 	a := popIn(c, panel.TransformOrigin(0.5, 0.5), sheetEnterScale, sheetEnterY, ui.ElementTransition{})
 	backdrop.Background(ui.RGBA(0, 0, 0, dim*a))
-	if !c.Preferences().ReduceMotion {
+	if !kitPrefs(c).ReduceMotion {
 		backdrop.Transition(sheetExit)
 	}
 }

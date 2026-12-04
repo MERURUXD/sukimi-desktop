@@ -1529,9 +1529,9 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) (seeking bool) {
 	// 方向给在外面这一行：滑条建的时候就要知道方向，建好再给，按下去还是按左到右算
 	ui.Row(c).Direction(dir).Grow(1).MinWidth(0).Height(barBtn).Gap(3).AlignItems(ui.Center).Children(func() {
 		if n > segMax {
-			slider := ui.Slider(c.Key("跳页"), &r.seek, 1, float64(n)).Step(1).Grow(1).MinWidth(0).Label(m.ReaderJumpPage()).
+			sl := slider(c.Key("跳页"), &r.seek, 1, float64(n)).Step(1).Grow(1).MinWidth(0).Label(m.ReaderJumpPage()).
 				OnChange(func() { a.show(lo + min(n-1, max(0, int(math.Round(r.seek))-1))) })
-			_, seeking = slider.PressedButton()
+			_, seeking = sl.PressedButton()
 			return
 		}
 		for k := lo; k < lo+n; k++ {

@@ -112,7 +112,9 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 				// 使用临时变量 shown，使界面状态仅在服务端确认后更新。
 				// 扩展声明的勾选框偏好同样点了就写，这里一律画成开关，免得用户去找保存按钮。
 				shown := on
-				toggle(c.Key("sw"), &shown).Label(title).Disabled(off).OnClick(func() { save(want) })
+				if toggle(c.Key("sw"), &shown).Label(title).Disabled(off).Changed() && shown != on {
+					save(want)
+				}
 			})
 		case sourcePrefList:
 			current, _ := row.value.(sourcePreferenceText)

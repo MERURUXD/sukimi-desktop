@@ -43,7 +43,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			if strip {
 				panelGroup(c, m.ReaderStrip())
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label(m.ReaderStripWidth()).Grow(1)
+					slider(c.Key("长条宽度"), &r.stripWidth, stripMin, stripMax).Step(5).Label(m.ReaderStripWidth()).Grow(1)
 					ui.Text(c, m.ReaderWidthPercent(int(math.Round(r.stripWidth)))).FontSize(fontSmall).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 				})
 				panelSwitch(c, m.ReaderGap(), r.gap, a.setGap)
@@ -225,7 +225,7 @@ func panelSwitch(c *ui.Context, label string, on bool, set func(bool)) {
 // 滤镜的百分比滑块，阅读器面板和设置页共用。
 func percentSlider(c *ui.Context, label string, v *float64, lo, hi float64, changed func()) {
 	ui.Row(c.Key(label)).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Slider(c.Key("slider"), v, lo, hi).Step(5).Label(label).Width(150).OnChange(changed)
+		slider(c.Key("slider"), v, lo, hi).Step(5).Label(label).Width(150).OnChange(changed)
 		ui.Textf(c, "%d%%", int(*v)).Width(40).TextAlign(ui.End).FontSize(fontSmall).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 	})
 }

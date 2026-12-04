@@ -81,6 +81,19 @@ func TestSwitchesUseToggle(t *testing.T) {
 	})
 }
 
+// 数值滑条一律走 slider：统一按应用材质风格呈现液态玻璃折射或放大镜片。
+func TestSlidersUseSlider(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		pkg, name := selectorCall(call)
+		if pkg != "ui" || name != "Slider" && name != "SliderBase" {
+			return
+		}
+		if name == "Slider" || fnName != "slider" {
+			t.Errorf("%s 直接用了 ui.%s，滑条请用 slider", pos, name)
+		}
+	})
+}
+
 // 应用标识与 slug 决定数据目录、单实例锁和安装位置，改了旧版的数据就找不到了。
 func TestAppIdentityIsFixed(t *testing.T) {
 	b, err := os.ReadFile("mygo.json")

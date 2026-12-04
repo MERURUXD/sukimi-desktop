@@ -18,6 +18,10 @@ func main() {
 	if upscale.IsWorkerArgs(os.Args[1:]) {
 		os.Exit(upscale.RunWorker(os.Args[1:]))
 	}
+	if isComponentLabLaunch(os.Args[1:]) {
+		runComponentLab()
+		return
+	}
 	demo := os.Getenv("SUKIMI_DEMO") != ""
 	if demo {
 		dir, err := os.MkdirTemp("", "sukimi-demo-profile-")
