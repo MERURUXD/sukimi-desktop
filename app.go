@@ -311,6 +311,8 @@ func (a *app) enterMain(resumed bool) {
 	a.syncOffline()
 	a.offlineExpire()
 	a.startAway()
+	// 封面 worker 跟着会话起，不等书库：书库载入失败时首页、更新、历史的封面照样要取
+	a.startCoverWorkers()
 	a.loadLibrary()
 	if resumed {
 		a.showLibrarySnap()

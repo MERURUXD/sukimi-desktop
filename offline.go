@@ -469,11 +469,15 @@ func (a *app) showOffline(st *offline.Store, why catalogError) {
 	a.screen, a.authProblem = screenOffline, nil
 	a.offlineExpire()
 	px := a.thumbPx()
+	// 与在线封面一样最多 coverWorkers 张同时解码，整架几百部不会同时把原图读进内存
+	slots := make(chan struct{}, coverWorkers)
 	for _, w := range o.shelf {
 		if !st.HasCover(w.m.id) {
 			continue
 		}
 		a.later(func() func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			data, err := st.Cover(w.m.id)
 			if err != nil {
 				return nil

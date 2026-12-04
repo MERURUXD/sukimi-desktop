@@ -193,3 +193,14 @@ func TestLibraryTileCoverLoading(t *testing.T) {
 		t.Error("书库里等到的封面没有渐显")
 	}
 }
+
+// 书库载入失败也要起封面 worker：首页、更新、历史里的封面不靠书库。
+func TestCoverWorkersStartWhenLibraryFails(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.FailDownload("Library", 100)
+	h.connect()
+	h.until("书库载入失败", func() bool { return h.a.libraryErr != "" })
+	if h.a.coverJobs == nil {
+		t.Fatal("书库载入失败时封面 worker 没起")
+	}
+}
