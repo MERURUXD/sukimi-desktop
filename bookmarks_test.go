@@ -65,6 +65,7 @@ func TestBookmarksChapterMenuFilterAndEmptyState(t *testing.T) {
 }
 
 func TestBookmarksMultiSelectAndRetry(t *testing.T) {
+	heavyTest(t)
 	h := detailHarness(t, 3)
 	d := h.a.detail
 	before := []apitest.Chapter{}
