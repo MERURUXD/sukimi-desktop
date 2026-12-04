@@ -454,6 +454,20 @@
       }
     }
   },
+  "@migrationBatchSearchDone": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchThrottled": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "@migrationBatchUse": {
     "placeholders": {
       "title": {
@@ -1721,7 +1735,9 @@
   "migrationBatchRemoveOldHint": "有已读或书签的话在新图源上按话号对不上时，那一部保留旧条目。",
   "migrationBatchRun": "迁移 {count, number, ::group-off} 部",
   "migrationBatchSameTarget": "「{title}」被选为不止一部的目标，请改选或跳过其中几部",
+  "migrationBatchSearchDone": "「{source}」的漫画已搜索完毕，可在设置中核对后迁移",
   "migrationBatchSearching": "正在搜索…",
+  "migrationBatchSearchStopped": "已停止搜索",
   "migrationBatchSheetTitle": "迁移「{source}」的漫画",
   "migrationBatchShow": "查看",
   "migrationBatchShowFull": "查看「{source}」的迁移",
@@ -1730,8 +1746,10 @@
   "migrationBatchStart": "迁移「{source}」的漫画",
   "migrationBatchStartShort": "迁移",
   "migrationBatchStop": "停止",
+  "migrationBatchStopSearch": "停止搜索",
   "migrationBatchStopping": "迁完这部就停…",
   "migrationBatchTarget": "迁到",
+  "migrationBatchThrottled": "图源限流，将于 {time} 自动重试",
   "migrationBatchTitle": "整源迁移",
   "migrationBatchUse": "迁到「{title}」",
   "migrationBookmarkBusy": "正在保存章节书签，请稍后再迁移",

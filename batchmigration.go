@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
@@ -47,7 +48,9 @@ type batchItem struct {
 	state   batchItemState
 	err     migrationText
 	picking bool // 展开候选
-	lost    int  // 对不上话号的已读、书签数；大于零时保留了旧条目
+	// retryAt 非零：搜索被图源限流，到这个时刻自动重搜
+	retryAt time.Time
+	lost    int // 对不上话号的已读、书签数；大于零时保留了旧条目
 	// mig 是这一部迁过之后的状态（恢复、警告、没读全的结果），与单部迁移同一套；还没迁过为空
 	mig *migrationState
 }
@@ -84,6 +87,15 @@ type batchMigration struct {
 	// 换目标图源时沿用同一份，被取消的旧请求退出前仍占着它。
 	slots chan struct{}
 }
+
+// 搜索被限流时，占着 slots 等一阵再搜同一部，整批跟着停下；图源没说等多久就等 batchThrottleWait。
+// 同一部连着被限流 batchThrottleTries 次才算失败。
+var batchThrottleWait = 2 * time.Minute
+
+const batchThrottleTries = 5
+
+// busy 是这一批还在后台做事（搜索或迁移）：关掉面板也留着，别的图源先不能开。
+func (b *batchMigration) busy() bool { return b != nil && (b.running() || b.searching()) }
 
 func (b *batchMigration) running() bool { return b != nil && b.phase == batchRunning }
 
@@ -145,7 +157,7 @@ func (a *app) openBatchMigration(src librarySource) {
 		b.open, b.keep = true, false
 		return
 	}
-	if a.conn == nil || a.batchMig.running() {
+	if a.conn == nil || a.batchMig.busy() {
 		return
 	}
 	a.closeBatchMigration()
@@ -185,7 +197,7 @@ func (a *app) closeBatchMigration() {
 	if b == nil {
 		return
 	}
-	if b.running() {
+	if b.busy() {
 		b.open, b.keep = false, true
 		return
 	}
@@ -213,7 +225,7 @@ func (a *app) matchBatch(target string) {
 }
 
 func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
-	it.state, it.err, it.hits, it.inLib, it.to = batchSearching, nil, nil, nil, nil
+	it.state, it.err, it.hits, it.inLib, it.to, it.retryAt = batchSearching, nil, nil, nil, nil, time.Time{}
 	sess, ctx, slots, target := a.conn, b.ctx, b.slots, b.target
 	name := ""
 	if i := slices.IndexFunc(b.targets, func(s source) bool { return s.id == target }); i >= 0 {
@@ -227,13 +239,45 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 		case <-ctx.Done():
 			return nil
 		}
-		reqCtx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
-		r, err := sess.Browse(reqCtx, backend.BrowseQuery{Source: target, Listing: backend.Search, Query: q})
+		var r backend.Page[backend.Manga]
+		var err error
+		for try := 1; ; try++ {
+			reqCtx, cancel := context.WithTimeout(ctx, timeout)
+			r, err = sess.Browse(reqCtx, backend.BrowseQuery{Source: target, Listing: backend.Search, Query: q})
+			cancel()
+			after, throttled := backend.Throttled(err)
+			if !throttled || try == batchThrottleTries {
+				break
+			}
+			wait := batchThrottleWait
+			if after > 0 {
+				wait = after + 2*time.Second
+			}
+			at := time.Now().Add(wait)
+			a.post(func() {
+				if a.batchMig == b && ctx.Err() == nil {
+					it.retryAt = at
+				}
+			})
+			t := time.NewTimer(wait)
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+				t.Stop()
+				return nil
+			}
+			a.post(func() {
+				if a.batchMig == b && ctx.Err() == nil {
+					it.retryAt = time.Time{}
+				}
+			})
+		}
 		return func() {
 			if a.batchMig != b || ctx.Err() != nil {
 				return
 			}
+			it.retryAt = time.Time{}
+			defer a.batchSearchSettled(b)
 			if err != nil {
 				it.state = batchSearchFailed
 				if ctxTimedOut(err) {
@@ -264,6 +308,28 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 			}
 		}
 	})
+}
+
+// stopBatchSearch 停下还没搜完的各部，留作搜索失败，可逐部重试。
+func (a *app) stopBatchSearch() {
+	b := a.batchMig
+	if b == nil || b.running() || !b.searching() {
+		return
+	}
+	b.cancel()
+	b.ctx, b.cancel = context.WithCancel(a.sessionCtx)
+	for _, it := range b.items {
+		if it.state == batchSearching {
+			it.state, it.err, it.retryAt = batchSearchFailed, locales.Messages.MigrationBatchSearchStopped, time.Time{}
+		}
+	}
+}
+
+// batchSearchSettled 在面板关着时搜完最后一部，提示回来核对。
+func (a *app) batchSearchSettled(b *batchMigration) {
+	if !b.open && !b.searching() {
+		a.say(a.messages().MigrationBatchSearchDone(b.fromName))
+	}
 }
 
 func (a *app) pickBatchTarget(it *batchItem, to *manga) {

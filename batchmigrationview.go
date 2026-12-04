@@ -28,7 +28,8 @@ func (a *app) batchMigrationSettings(c *ui.Context) {
 			installed[s.id] = true
 		}
 	}
-	busy := a.migrationActive() || a.libraryWriting
+	// 后台还在搜的那一批没收尾前不开别的图源
+	busy := a.migrationActive() || a.libraryWriting || held.busy()
 	sectionHead(c, m.MigrationBatchTitle(), "", nil).Margin(30, 0, 6, 0)
 	settingHint(c, m.MigrationBatchHint())
 	ui.Column(c).Margin(6, 0, 0, 0).Children(func() {
@@ -80,8 +81,8 @@ func (a *app) batchMigrationView(c *ui.Context) {
 	})
 	switch {
 	case b.open || a.batchMig != b:
-	case b.running():
-		b.keep = true // 迁移中按 Esc 或点外面关掉的：迁完留着结果
+	case b.busy():
+		b.keep = true // 搜索、迁移中按 Esc 或点外面关掉的：在后台做完，留着结果
 	case !b.keep:
 		a.closeBatchMigration()
 	}
@@ -186,6 +187,9 @@ func batchStatus(m locales.Messages, b *batchMigration, it *batchItem) (string, 
 	}
 	switch it.state {
 	case batchSearching:
+		if !it.retryAt.IsZero() {
+			return m.MigrationBatchThrottled(it.retryAt.Format("15:04")), false
+		}
 		return m.MigrationBatchSearching(), false
 	case batchSearchFailed, batchFailed:
 		return it.err(m), true
@@ -232,6 +236,9 @@ func (a *app) batchFooter(c *ui.Context, b *batchMigration) {
 					label = m.MigrationBatchStopping()
 				}
 				settingsSoftButton(c, "batch-stop", label).Disabled(b.stopping).OnClick(a.stopBatch)
+			case b.searching():
+				settingsSoftButton(c, "batch-stop-search", m.MigrationBatchStopSearch()).OnClick(a.stopBatchSearch)
+				settingsSolidButton(c, "batch-run", m.MigrationBatchRun(b.chosen()), true, a.startBatch)
 			case b.phase == batchMatch || b.phase == batchDone:
 				n := b.chosen()
 				settingsSolidButton(c, "batch-run", m.MigrationBatchRun(n), n == 0 || b.searching() || a.migrationActive(), a.startBatch)

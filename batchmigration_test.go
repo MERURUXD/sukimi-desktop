@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
@@ -436,5 +440,92 @@ func TestBatchMigrationRefusesSharedTarget(t *testing.T) {
 	}
 	if after := migrationWrites(h); !slices.Equal(before, after) {
 		t.Fatalf("不该发出写入：%v → %v", before, after)
+	}
+}
+
+// throttledConn 让前 limit 次搜索回图源限流。
+type throttledConn struct {
+	backend.Conn
+	calls atomic.Int32
+	limit int32
+}
+
+func (c *throttledConn) Browse(ctx context.Context, q backend.BrowseQuery) (backend.Page[backend.Manga], error) {
+	if q.Listing == backend.Search && c.calls.Add(1) <= c.limit {
+		return backend.Page[backend.Manga]{}, &backend.ServerError{Kind: backend.ErrUpstream,
+			Detail: "plugin x: Request was throttled.", Err: errors.New("upstream")}
+	}
+	return c.Conn.Browse(ctx, q)
+}
+
+// throttledBatch 让图源 2 的两部在目标图源 3 上各有唯一同名，搜索前 limit 次被限流，开始搜索。
+func throttledBatch(t *testing.T, h *harness, limit int32) (*batchMigration, *throttledConn) {
+	t.Helper()
+	three := apitest.FakeManga(3)
+	three.Source = 2
+	h.fake.SetManga(3, three)
+	h.a.loadLibrary()
+	h.until("书库重读", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
+	for id, title := range map[int]string{801: "虚构作品 1", 803: "虚构作品 3"} {
+		m := apitest.FakeManga(id)
+		m.Title, m.Source, m.InLibraryAt = title, 3, 0
+		h.fake.SetManga(id, m)
+	}
+	conn := &throttledConn{Conn: h.a.conn, limit: limit}
+	h.a.conn = conn
+	h.a.openBatchMigration(librarySource{id: "2", name: "虚构图源", count: 2})
+	b := h.a.batchMig
+	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.a.matchBatch("3")
+	return b, conn
+}
+
+// 被限流的那部等一阵自动重搜，整批跟着等；搜索中关掉面板在后台搜完，搜完提示。
+func TestBatchMigrationWaitsOutThrottle(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	defer func(w time.Duration) { batchThrottleWait = w }(batchThrottleWait)
+	batchThrottleWait = 300 * time.Millisecond
+	b, conn := throttledBatch(t, h, 2)
+	h.until("限流等待", func() bool {
+		return slices.ContainsFunc(b.items, func(it *batchItem) bool { return !it.retryAt.IsZero() })
+	})
+	h.a.closeBatchMigration()
+	if h.a.batchMig != b || b.open || !b.keep {
+		t.Fatal("搜索中关掉面板应在后台继续")
+	}
+	h.until("搜完", func() bool { return !b.searching() })
+	for _, it := range b.items {
+		if it.state != batchReady || it.to == nil || !it.retryAt.IsZero() {
+			t.Fatalf("限流后应自动重搜并选上：%+v", it)
+		}
+	}
+	if n := conn.calls.Load(); n != 4 {
+		t.Fatalf("搜索 %d 次，应为两部各一次加两次限流", n)
+	}
+	if h.shownText(zh.MigrationBatchSearchDone("虚构图源")) == "" {
+		t.Fatal("后台搜完应提示")
+	}
+}
+
+// 限流等待中可停止搜索，没搜完的留作失败，可逐部重试。
+func TestBatchMigrationStopsThrottledSearch(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	b, conn := throttledBatch(t, h, 1)
+	h.until("限流等待", func() bool {
+		return slices.ContainsFunc(b.items, func(it *batchItem) bool { return !it.retryAt.IsZero() })
+	})
+	h.a.stopBatchSearch()
+	for _, it := range b.items {
+		if it.state != batchSearchFailed || it.err(zh) != zh.MigrationBatchSearchStopped() {
+			t.Fatalf("停止后应为搜索失败：%+v", it)
+		}
+	}
+	h.a.searchBatchItem(b, b.items[0])
+	h.until("重试搜完", func() bool { return b.items[0].state != batchSearching })
+	if it := b.items[0]; it.state != batchReady || it.to == nil {
+		t.Fatalf("重试应能搜到：%+v", it)
+	}
+	if n := conn.calls.Load(); n != 2 {
+		t.Fatalf("搜索 %d 次，应为限流一次加重试一次", n)
 	}
 }

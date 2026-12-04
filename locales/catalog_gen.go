@@ -9773,6 +9773,18 @@ func (msgs Messages) MigrationBatchSameTarget(title string) string {
 	return Catalog.Format(msgs.locale, "migrationBatchSameTarget", map[string]any{"title": title})
 }
 
+// MigrationBatchSearchDone says "「{source}」的漫画已搜索完毕，可在设置中核对后迁移"
+// in the language the app shows.
+func MigrationBatchSearchDone(source string) string {
+	return In(i18n.Locale()).MigrationBatchSearchDone(source)
+}
+
+// MigrationBatchSearchDone says "「{source}」的漫画已搜索完毕，可在设置中核对后迁移"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSearchDone(source string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchSearchDone", map[string]any{"source": source})
+}
+
 // MigrationBatchSearching says "正在搜索…"
 // in the language the app shows.
 func MigrationBatchSearching() string { return In(i18n.Locale()).MigrationBatchSearching() }
@@ -9781,6 +9793,16 @@ func MigrationBatchSearching() string { return In(i18n.Locale()).MigrationBatchS
 // in the language of msgs.
 func (msgs Messages) MigrationBatchSearching() string {
 	return Catalog.Format(msgs.locale, "migrationBatchSearching", nil)
+}
+
+// MigrationBatchSearchStopped says "已停止搜索"
+// in the language the app shows.
+func MigrationBatchSearchStopped() string { return In(i18n.Locale()).MigrationBatchSearchStopped() }
+
+// MigrationBatchSearchStopped says "已停止搜索"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSearchStopped() string {
+	return Catalog.Format(msgs.locale, "migrationBatchSearchStopped", nil)
 }
 
 // MigrationBatchSheetTitle says "迁移「{source}」的漫画"
@@ -9867,6 +9889,16 @@ func (msgs Messages) MigrationBatchStop() string {
 	return Catalog.Format(msgs.locale, "migrationBatchStop", nil)
 }
 
+// MigrationBatchStopSearch says "停止搜索"
+// in the language the app shows.
+func MigrationBatchStopSearch() string { return In(i18n.Locale()).MigrationBatchStopSearch() }
+
+// MigrationBatchStopSearch says "停止搜索"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchStopSearch() string {
+	return Catalog.Format(msgs.locale, "migrationBatchStopSearch", nil)
+}
+
 // MigrationBatchStopping says "迁完这部就停…"
 // in the language the app shows.
 func MigrationBatchStopping() string { return In(i18n.Locale()).MigrationBatchStopping() }
@@ -9885,6 +9917,18 @@ func MigrationBatchTarget() string { return In(i18n.Locale()).MigrationBatchTarg
 // in the language of msgs.
 func (msgs Messages) MigrationBatchTarget() string {
 	return Catalog.Format(msgs.locale, "migrationBatchTarget", nil)
+}
+
+// MigrationBatchThrottled says "图源限流，将于 {time} 自动重试"
+// in the language the app shows.
+func MigrationBatchThrottled(time_ string) string {
+	return In(i18n.Locale()).MigrationBatchThrottled(time_)
+}
+
+// MigrationBatchThrottled says "图源限流，将于 {time} 自动重试"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchThrottled(time_ string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchThrottled", map[string]any{"time": time_})
 }
 
 // MigrationBatchTitle says "整源迁移"
