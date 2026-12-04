@@ -368,8 +368,10 @@ func (a *app) startBatch() {
 				it.warnings = result.warnings
 				// 旧条目已经移出而后面的清理失败了：再迁只做清理
 				it.removed = result.err != nil && (j.removed || result.removeAttempted && result.removed)
-				it.cleanup = nil
-				if it.removed {
+				switch {
+				case !it.removed:
+					it.cleanup = nil
+				case result.cleanupKeys != nil: // 没读到标记就失败的清理不带清单，留着上次的
 					it.cleanup = slices.Clone(result.cleanupKeys)
 				}
 				switch {

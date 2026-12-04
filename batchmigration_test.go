@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -186,11 +187,18 @@ func TestBatchMigrationStopsOnQuit(t *testing.T) {
 func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
-	failed := false
+	var mu sync.Mutex
+	failDelete, failRead := true, false
 	trackingResponses(t, h, func(op string, body []byte) []byte {
-		if op == "DeleteGlobalMetas" && !failed {
-			failed = true
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case op == "DeleteGlobalMetas" && failDelete:
+			failDelete = false
 			return []byte(`{"errors":[{"message":"清理回包丢失"}]}`)
+		case op == "GlobalMetasByKeys" && failRead:
+			failRead = false
+			return []byte(`{"errors":[{"message":"读标记失败"}]}`)
 		}
 		return body
 	})
@@ -203,10 +211,22 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 		t.Fatalf("清理失败后 %d removed=%v", it.state, it.removed)
 	}
 	before := migrationWrites(h)
+	// 只做清理的重试读标记就失败了：不该丢掉还要删的键
+	mu.Lock()
+	failRead = true
+	mu.Unlock()
+	h.a.startBatch()
+	h.until("清理重试失败", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if it.state != batchFailed || !it.removed || len(it.cleanup) == 0 {
+		t.Fatalf("清理重试读失败后 %d removed=%v 清单 %v", it.state, it.removed, it.cleanup)
+	}
 	h.a.startBatch()
 	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	if it.state != batchMigrated || it.removed {
 		t.Fatalf("再迁后 %d removed=%v（%v）", it.state, it.removed, it.err)
+	}
+	if _, ok := h.fake.GlobalMeta("sukimi.later.1.1"); ok {
+		t.Fatal("旧作品的标记没有清掉")
 	}
 	if after := migrationWrites(h); !slices.Equal(before, after) {
 		t.Fatalf("清理重试重发了迁移写入：%v → %v", before, after)
