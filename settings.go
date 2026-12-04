@@ -452,7 +452,6 @@ func (a *app) serverSettings(c *ui.Context) {
 			})
 		})
 	}
-	a.marksImportSettings(c)
 	a.serverConfSettings(c)
 }
 

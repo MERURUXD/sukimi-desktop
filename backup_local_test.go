@@ -74,7 +74,11 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	suwa.SetGlobalMeta(suwayomi.WireMarkKey(1, "sukimi.later.1"), "1700000000")
 	srv := httptest.NewServer(suwa)
 	t.Cleanup(srv.Close)
-	plan, err := importMarksFrom(t.Context(), h.a.dial, srv.URL, "", "", h.a.conn)
+	_, carry, err := fetchSuwayomi(t.Context(), h.a.dial, srv.URL, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := moveMarks(t.Context(), carry, h.a.conn)
 	if err != nil || plan.Moved != 1 || plan.Unmatched != 0 {
 		t.Fatalf("带标记 %+v，%v", plan, err)
 	}
