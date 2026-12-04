@@ -15,6 +15,7 @@
 package offline
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -796,20 +797,30 @@ func (s *Store) Trim(limit int64, keep int) bool {
 }
 
 func (s *Store) trim(limit int64, keep int, trash *[]string) bool {
-	for s.usage() > limit {
-		oldest := Chapter{}
-		for _, m := range s.idx.Mangas {
-			for _, c := range m.Chapters {
-				if c.Saved() && c.Read && c.ID != keep && (oldest.ID == 0 || c.DoneAt < oldest.DoneAt) {
-					oldest = c
-				}
+	used := s.usage()
+	if used <= limit {
+		return true
+	}
+	// 只扫一遍：读完的按读完时间从早到晚删，删到不超上限为止
+	var old []Chapter
+	for _, m := range s.idx.Mangas {
+		for _, c := range m.Chapters {
+			if c.Saved() && c.Read && c.ID != keep {
+				old = append(old, c)
 			}
 		}
-		if oldest.ID == 0 || s.delete([]int{oldest.ID}, trash) != nil {
+	}
+	slices.SortStableFunc(old, func(a, b Chapter) int { return cmp.Compare(a.DoneAt, b.DoneAt) })
+	for _, c := range old {
+		if used <= limit {
+			return true
+		}
+		if s.delete([]int{c.ID}, trash) != nil {
 			return false
 		}
+		used -= c.Bytes
 	}
-	return true
+	return used <= limit
 }
 
 // before 为时间戳（秒），返回删除的章节数与删除时的错误：没删掉不能当作「没有过期章节」。
