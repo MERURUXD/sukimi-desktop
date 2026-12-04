@@ -25,6 +25,7 @@ func (s *Session) SetServerSettings(ctx context.Context, p backend.ServerSetting
 			DownloadsMaxMiB:            p.DownloadsMaxMiB,
 			ImageCacheMiB:              p.ImageCacheMiB,
 			Proxy:                      p.Proxy,
+			PluginFakeIP:               p.PluginFakeIP,
 			BackupIntervalHours:        p.BackupHours,
 			BackupKeep:                 p.BackupKeep,
 		})
@@ -40,6 +41,7 @@ func serverSettings(v api.ServerSettings) backend.ServerSettings {
 		DownloadsMaxMiB:     v.DownloadsMaxMiB,
 		ImageCacheMiB:       v.ImageCacheMiB,
 		Proxy:               v.Proxy,
+		PluginFakeIP:        v.PluginFakeIP,
 		BackupHours:         v.BackupIntervalHours,
 		BackupKeep:          v.BackupKeep,
 	}

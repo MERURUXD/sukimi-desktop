@@ -17569,6 +17569,26 @@ func (msgs Messages) SettingsServerDownloads() string {
 	return Catalog.Format(msgs.locale, "settingsServerDownloads", nil)
 }
 
+// SettingsServerFakeIP says "兼容 fake-ip 代理"
+// in the language the app shows.
+func SettingsServerFakeIP() string { return In(i18n.Locale()).SettingsServerFakeIP() }
+
+// SettingsServerFakeIP says "兼容 fake-ip 代理"
+// in the language of msgs.
+func (msgs Messages) SettingsServerFakeIP() string {
+	return Catalog.Format(msgs.locale, "settingsServerFakeIP", nil)
+}
+
+// SettingsServerFakeIPHint says "本机开着 Clash 等代理的 TUN 或 fake-ip 模式、图源报「non-public address 198.18…"
+// in the language the app shows.
+func SettingsServerFakeIPHint() string { return In(i18n.Locale()).SettingsServerFakeIPHint() }
+
+// SettingsServerFakeIPHint says "本机开着 Clash 等代理的 TUN 或 fake-ip 模式、图源报「non-public address 198.18…"
+// in the language of msgs.
+func (msgs Messages) SettingsServerFakeIPHint() string {
+	return Catalog.Format(msgs.locale, "settingsServerFakeIPHint", nil)
+}
+
 // SettingsServerGroup says "服务端"
 // in the language the app shows.
 func SettingsServerGroup() string { return In(i18n.Locale()).SettingsServerGroup() }

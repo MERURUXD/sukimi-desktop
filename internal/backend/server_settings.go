@@ -24,6 +24,9 @@ type ServerSettings struct {
 	ImageCacheMiB int
 	// Proxy 是服务端所有出站请求走的代理，scheme://host:port，不带账号密码；空为直连。
 	Proxy string
+	// PluginFakeIP 放行 fake-ip 代理（Clash 等的 TUN / fake-ip 模式）给域名的假地址段 198.18.0.0/15；
+	// 不放行时这类机器上所有图源都连不上。放行后由代理自己解析域名，插件可能借此连到本机或内网。
+	PluginFakeIP bool
 	// BackupHours 是服务端整份备份的间隔，0 为不备份；BackupKeep 是留几份。
 	BackupHours, BackupKeep int
 }
@@ -33,5 +36,6 @@ type ServerSettingsPatch struct {
 	LibraryUpdateHours, UpdateSourcesAtOnce, DownloadsAtOnce *int
 	DownloadsMaxMiB, ImageCacheMiB                           *int
 	Proxy                                                    *string
+	PluginFakeIP                                             *bool
 	BackupHours, BackupKeep                                  *int
 }

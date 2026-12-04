@@ -145,6 +145,10 @@ func (a *app) serverConfSettings(c *ui.Context) {
 			a.saveServerConf(backend.ServerSettingsPatch{Proxy: &s})
 			return nil
 		})
+	if settingSwitchKey(c, "server-fake-ip", m.SettingsServerFakeIP(), m.SettingsServerFakeIPHint(), v.PluginFakeIP, off) {
+		on := !v.PluginFakeIP
+		a.saveServerConf(backend.ServerSettingsPatch{PluginFakeIP: &on})
+	}
 	pick("server-backup", m.SettingsServerBackup(), m.SettingsServerBackupHint(), settingsUpdateIntervals(m), v.BackupHours,
 		func(p *backend.ServerSettingsPatch, n *int) { p.BackupHours = n })
 	if v.BackupHours > 0 {

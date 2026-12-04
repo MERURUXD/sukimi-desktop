@@ -2403,6 +2403,8 @@
   "settingsServerCurrent": "当前服务端",
   "settingsServerDisconnected": "未连接",
   "settingsServerDownloads": "服务端下载",
+  "settingsServerFakeIP": "兼容 fake-ip 代理",
+  "settingsServerFakeIPHint": "本机开着 Clash 等代理的 TUN 或 fake-ip 模式、图源报「non-public address 198.18…」时打开。打开后插件可能经代理连到本机或内网，只在信任已装插件时使用",
   "settingsServerGroup": "服务端",
   "settingsServerLive": "实时推送",
   "settingsServerLogin": "需要登录（UI_LOGIN）",
