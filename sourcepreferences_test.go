@@ -77,7 +77,7 @@ func TestSourcePreferencesLoadPreservesOrderAndValues(t *testing.T) {
 		t.Fatal("旧单选值无法展示")
 	}
 	domain := sourcePreferenceFind(t, p, "domain")
-	if domain.dialogTitle == "" || domain.dialogMessage == "" || domain.draft != "" || p.title == "" {
+	if domain.draft != "" || p.title == "" {
 		t.Fatal("标题、文本草稿或对话提示未保留")
 	}
 	h.a.openSourcePreferences("0")

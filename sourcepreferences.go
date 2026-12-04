@@ -32,16 +32,15 @@ func (sourcePreferenceMulti) sourcePreferenceValue() {}
 type sourcePreferenceOption struct{ value, label string }
 
 type sourcePreference struct {
-	id                         string // 写回时交给服务端的句柄
-	position                   int
-	kind                       sourcePreferenceKind
-	key, title, summary        string
-	dialogTitle, dialogMessage string
-	visible, enabled           bool
-	set                        bool // secret 在服务端存着值
-	value                      sourcePreferenceValue
-	options                    []sourcePreferenceOption
-	draft                      string
+	id                  string // 写回时交给服务端的句柄
+	position            int
+	kind                sourcePreferenceKind
+	key, title, summary string
+	visible, enabled    bool
+	set                 bool // secret 在服务端存着值
+	value               sourcePreferenceValue
+	options             []sourcePreferenceOption
+	draft               string
 }
 
 // choices 保留扩展升级前的单选值用于展示，保存仍只接受服务端给出的选项。
@@ -276,7 +275,7 @@ func decodeSourcePreferences(settings []backend.Setting) ([]sourcePreference, er
 	items := make([]sourcePreference, 0, len(settings))
 	for position, x := range settings {
 		p := sourcePreference{id: x.ID, position: position, kind: sourcePreferenceKind(x.Type), key: x.Key, title: x.Name,
-			summary: x.Summary, visible: !x.Hidden, enabled: !x.Disabled, dialogTitle: x.DialogTitle, dialogMessage: x.DialogMessage}
+			summary: x.Summary, visible: !x.Hidden, enabled: !x.Disabled}
 		switch p.kind {
 		case sourcePrefToggle:
 			if b, err := strconv.ParseBool(x.Value); err == nil {

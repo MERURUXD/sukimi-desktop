@@ -20,7 +20,7 @@ import (
 type rejectedKoSyncBackend struct{ *fakeSyncSettingsBackend }
 
 func (rejectedKoSyncBackend) ConnectKoSync(context.Context, backend.DownloadSettingsAccess, backend.KoSyncCredentials) (backend.KoSyncConnectResult, error) {
-	return backend.KoSyncConnectResult{FailureMessage: "连接 KOReader 同步账号失败"}, nil
+	return backend.KoSyncConnectResult{}, nil
 }
 
 func TestKOReaderRejectionAndSyncStatusUseCurrentLanguage(t *testing.T) {
@@ -28,7 +28,6 @@ func TestKOReaderRejectionAndSyncStatusUseCurrentLanguage(t *testing.T) {
 	_, fake := syncControllerFixture()
 	fake.lastSync = &backend.SyncStatus{
 		State: backend.SyncStateError, StartDate: time.Now(),
-		FailureMessage: "同步失败，请稍后重试",
 	}
 	h.a.syncBackend = rejectedKoSyncBackend{fake}
 	h.tt = newTester(h.a.syncSettingsView)

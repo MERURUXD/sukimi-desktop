@@ -125,7 +125,7 @@ func TestHTTPFailures(t *testing.T) {
 					}
 				} else {
 					var statusErr *bangumi.HTTPError
-					if !errors.As(err, &statusErr) || statusErr.StatusCode != status || statusErr.RetryAfter != "120" {
+					if !errors.As(err, &statusErr) || statusErr.StatusCode != status {
 						t.Fatalf("应保留状态及限流信息: %v", err)
 					}
 				}

@@ -131,15 +131,13 @@ type KoSyncStatus struct {
 }
 
 type KoSyncConnectResult struct {
-	Status         KoSyncStatus
-	FailureMessage string
+	Status KoSyncStatus
 }
 
 type SyncStatus struct {
-	State          SyncState
-	StartDate      time.Time
-	EndDate        *time.Time
-	FailureMessage string
+	State     SyncState
+	StartDate time.Time
+	EndDate   *time.Time
 }
 
 var (

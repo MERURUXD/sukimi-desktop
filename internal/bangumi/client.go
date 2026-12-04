@@ -23,8 +23,6 @@ const (
 // HTTPError 不包含响应正文，以免把上游返回的敏感内容带入日志。
 type HTTPError struct {
 	StatusCode int
-	// RetryAfter 保留原始秒数或 HTTP 日期，由调用方决定何时重试。
-	RetryAfter string
 }
 
 func (e *HTTPError) Error() string { return fmt.Sprintf("Bangumi HTTP 状态 %d", e.StatusCode) }
@@ -150,7 +148,7 @@ func (c *Client) request(ctx context.Context, method, path string, body []byte, 
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return &HTTPError{StatusCode: res.StatusCode, RetryAfter: res.Header.Get("Retry-After")}
+		return &HTTPError{StatusCode: res.StatusCode}
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, MaxResponseBytes+1))
 	if err != nil {

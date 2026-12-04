@@ -246,11 +246,7 @@ func ConnectKoSync(ctx context.Context, c graphql.Client, access backend.Downloa
 	if err != nil {
 		return backend.KoSyncConnectResult{}, err
 	}
-	result := backend.KoSyncConnectResult{Status: status}
-	if !status.IsLoggedIn {
-		result.FailureMessage = "连接 KOReader 同步账号失败"
-	}
-	return result, nil
+	return backend.KoSyncConnectResult{Status: status}, nil
 }
 
 func DisconnectKoSync(ctx context.Context, c graphql.Client, access backend.DownloadSettingsAccess) (backend.KoSyncStatus, error) {
@@ -571,11 +567,7 @@ func (wire syncStatusWire) value() (backend.SyncStatus, error) {
 		}
 		end = &value
 	}
-	failureMessage := ""
-	if state == backend.SyncStateError {
-		failureMessage = "同步失败，请稍后重试"
-	}
-	return backend.SyncStatus{State: state, StartDate: start, EndDate: end, FailureMessage: failureMessage}, nil
+	return backend.SyncStatus{State: state, StartDate: start, EndDate: end}, nil
 }
 
 func syncNullableString(raw json.RawMessage) (*string, error) {

@@ -278,8 +278,8 @@ func TestKoSyncStatusConnectAndDisconnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if connected.FailureMessage != "" {
-		t.Fatal("连接成功时返回了失败说明")
+	if !connected.Status.IsLoggedIn {
+		t.Fatal("连接成功时状态应为已登录")
 	}
 	requests := fake.Requests()
 	connect := requests[1]
@@ -311,8 +311,8 @@ func TestKoSyncStatusConnectAndDisconnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if failed.FailureMessage != "连接 KOReader 同步账号失败" {
-		t.Fatalf("连接失败说明 = %q", failed.FailureMessage)
+	if failed.Status.IsLoggedIn {
+		t.Fatal("连接失败时状态不应为已登录")
 	}
 }
 
@@ -341,8 +341,7 @@ func TestStartSyncAndReadLastSyncStatus(t *testing.T) {
 		status.State != backend.SyncStateSuccess ||
 		!status.StartDate.Equal(time.UnixMilli(1700000000000)) ||
 		status.EndDate == nil ||
-		!status.EndDate.Equal(time.UnixMilli(1700000005000)) ||
-		status.FailureMessage != "" {
+		!status.EndDate.Equal(time.UnixMilli(1700000005000)) {
 		t.Fatalf("同步状态 = %+v", status)
 	}
 	if len(fake.Requests()) != 2 {
@@ -373,7 +372,7 @@ func TestSyncStatusRejectsMissingOrUnknownState(t *testing.T) {
 	}
 }
 
-func TestSyncErrorStateUsesGenericFailureMessage(t *testing.T) {
+func TestSyncErrorStateIsReported(t *testing.T) {
 	client, _ := newSyncTestClient(t, map[string]string{
 		"LastSyncStatus": syncDataJSON(t, "lastSyncStatus", map[string]any{
 			"state":     "ERROR",
@@ -385,7 +384,7 @@ func TestSyncErrorStateUsesGenericFailureMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status == nil || status.FailureMessage != "同步失败，请稍后重试" {
+	if status == nil || status.State != backend.SyncStateError {
 		t.Fatalf("同步错误状态 = %+v", status)
 	}
 }
