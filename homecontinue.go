@@ -793,7 +793,7 @@ func (a *app) contEmpty(c *ui.Context, p *homePage, w float32) {
 		ui.Text(c, hint).FontSize(fontBody).LineHeight(1.6).TextColor(t.TextMuted).Wrap().MaxWidth(max(textW, 0))
 		ui.Box(c).Grow(1)
 		ui.Row(c).Gap(10).Children(func() {
-			ui.ButtonBase(c.Key("toLibrary")).Label(msgs.HomeGoLibrary()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
+			solidFace(c, ui.ButtonBase(c.Key("toLibrary")).Label(msgs.HomeGoLibrary()).Height(ctrlH).Padding(0, 18).Radius(ctrlR), t.Accent, ctrlR).
 				Children(func() { ui.Text(c, msgs.HomeGoLibrary()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) }).
 				OnClick(func() { a.goTo(sectionLib) })
 			glassButton(ui.ButtonBase(c.Key("toBrowse")).Label(msgs.HomeBrowseSources()).Height(ctrlH).Padding(0, 14).Radius(ctrlR), t, false).

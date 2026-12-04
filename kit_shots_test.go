@@ -117,14 +117,22 @@ func kitShotCases() []kitShotCase {
 			},
 		},
 		{
-			name: "primary", themes: both, w: 760, h: 120,
-			cells: []string{"开始阅读", "保存", "封面色", "播放"},
+			name: "primary", themes: both, w: 980, h: 120,
+			cells: []string{"开始阅读", "保存", "封面色", "播放", "手写封面色"},
 			body: func(c *ui.Context, l *labState) {
 				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+					accent := hsl(214, 0.72, pickAlpha(c.Theme().Dark, 0.72, 0.38))
 					kitButton(c.Key("p-primary"), "开始阅读", kitButtonOpts{Variant: btnPrimary, Icon: iconPlay})
 					settingsSolidButton(c, "p-solid", "保存", false, func() {})
-					kitButton(c.Key("p-accent"), "封面色", kitButtonOpts{Variant: btnPrimary, Accent: hsl(214, 0.72, pickAlpha(c.Theme().Dark, 0.72, 0.38)), OnAccent: pickAccentInk(c.Theme().Dark)})
+					kitButton(c.Key("p-accent"), "封面色", kitButtonOpts{Variant: btnPrimary, Accent: accent, OnAccent: pickAccentInk(c.Theme().Dark)})
 					kitIconButton(c.Key("p-icon"), "播放", iconPlay, kitButtonOpts{Variant: btnPrimary})
+					on := pickAccentInk(c.Theme().Dark)
+					solidFace(c, ui.ButtonBase(c.Key("p-hand")).Label("手写封面色").Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18), accent, 18).
+						Children(func() {
+							ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
+							ui.Text(c, "开始阅读").FontSize(fontBody).FontWeight(600).TextColor(on)
+							ui.Text(c, "第 12 话").FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine()
+						})
 				})
 			},
 		},

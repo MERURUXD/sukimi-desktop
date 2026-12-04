@@ -166,8 +166,8 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 			ui.Row(c).Gap(8).Wrap().Children(func() {
 				if bindable {
 					accent, on := coverAccent(d.m, t)
-					ui.ButtonBase(c.Key("bgm-bind")).Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Height(32).Padding(0, 14).Gap(6).Radius(16).
-						Background(accent).Disabled(mt.running).Children(func() {
+					solidFace(c, ui.ButtonBase(c.Key("bgm-bind")).Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Height(32).Padding(0, 14).Gap(6).Radius(16).
+						Disabled(mt.running), accent, 16).Children(func() {
 						ui.Icon(c, iconLink).Size(14, 14).TextColor(on)
 						ui.Text(c, locales.In(c.Locale()).TrackingConfirmAndBind()).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 					}).OnClick(func() { a.bindBangumiTrack(id, v.bgm.ID) })

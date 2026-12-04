@@ -384,12 +384,9 @@ func (a *app) browseView(c *ui.Context) {
 
 func primarySmall(c *ui.Context, key, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).Padding(0, 12).Radius(14).Background(t.Accent).
+	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).Padding(0, 12).Radius(14).
 		Children(func() { ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(t.AccentText) })
-	if b.Hovered() {
-		b.Background(t.AccentHover)
-	}
-	return b
+	return solidFace(c, b, t.Accent, 14)
 }
 
 func (a *app) iconTile(c *ui.Context, path, name string, size, r float32) {
@@ -518,8 +515,9 @@ func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 		})
 		switch {
 		case e.installed && e.update:
-			b := ui.ButtonBase(c.Key("act")).Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked()).Height(32).Padding(0, 14).Radius(16).Background(t.Accent).
+			b := ui.ButtonBase(c.Key("act")).Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked()).Height(32).Padding(0, 14).Radius(16).
 				Children(func() { ui.Text(c, m.BrowseActionUpdate()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
+			solidFace(c, b, t.Accent, 16)
 			if b.Clicked() {
 				a.changeExtension(e.pkg, extensionUpdate)
 			}

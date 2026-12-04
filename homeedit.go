@@ -68,7 +68,7 @@ func (a *app) homeBar(c *ui.Context) {
 			})
 		p.addAt = add.Bounds()
 		add.OnClick(func() { p.adding = !p.adding })
-		ui.ButtonBase(c.Key("homeDone")).Label(m.HomeFinishEditing()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).
+		solidFace(c, ui.ButtonBase(c.Key("homeDone")).Label(m.HomeFinishEditing()).Height(ctrlH).Padding(0, 18).Radius(ctrlR), t.Accent, ctrlR).
 			Children(func() {
 				ui.Text(c, m.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine()
 			}).
@@ -119,7 +119,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 							ui.Text(c, title).FontSize(fontBody).FontWeight(600).SingleLine()
 							ui.Text(c, homeEmptyHintText(m, module.id)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 						})
-						ui.ButtonBase(c.Key("add")).Label(m.HomeAddWidgetTitle(title)).Size(28, 28).Radius(14).Center().Shrink(0).Background(t.Text).
+						solidFace(c, ui.ButtonBase(c.Key("add")).Label(m.HomeAddWidgetTitle(title)).Size(28, 28).Radius(14).Center().Shrink(0), t.Text, 14).
 							Children(func() { ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.Background) }).
 							OnClick(func() { a.setHomeLayout(home.Restore(a.cfg.Home, def, id)) })
 					})

@@ -116,15 +116,8 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 				fg = opts.OnAccent
 			}
 		}
-		bg = primaryStateColor(bg, tk.Canvas, hover, press)
-		b.Background(bg).TextColor(fg)
-		if !prefs.ReduceMotion && press > 0.004 {
-			sc := 1 - 0.025*press
-			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
-		}
-		if !tk.Dark {
-			b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, r) })
-		}
+		primaryFace(b, tk, prefs.ReduceMotion, bg, r, hover, press, 0.025)
+		b.TextColor(fg)
 	case btnSecondary:
 		bg := tk.SurfaceSubtle
 		if opts.On {
@@ -214,6 +207,31 @@ func primaryStateColor(bg, canvas ui.Color, hover, press float32) ui.Color {
 	return bg.Mix(canvas, 0.12*hover+0.10*press)
 }
 
+// primaryFace 是实底主按钮的整套状态外观：底色随悬停、按下往画布色靠，按下按 squeeze 微缩，浅色主题画顶沿高光。
+func primaryFace(b ui.Element, tk uiTokens, reduceMotion bool, bg ui.Color, radius, hover, press, squeeze float32) {
+	b.Background(primaryStateColor(bg, tk.Canvas, hover, press))
+	if !reduceMotion && press > 0.004 {
+		sc := 1 - squeeze*press
+		b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
+	}
+	if !tk.Dark {
+		b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, radius) })
+	}
+}
+
+// solidFace 让业务里手写的实底按钮（封面色「开始阅读」、面板的「完成」「应用」等）与 kitButton 主按钮反馈一致。
+// 须在 Disabled 之后调用：禁用时 Hovered / Pressed 恒为假，只上底色。
+func solidFace(c *ui.Context, b ui.Element, bg ui.Color, radius float32) ui.Element {
+	reduce := kitPrefs(c).ReduceMotion
+	hover, press := float32(b2i(b.Hovered())), float32(b2i(b.Pressed()))
+	if !reduce {
+		hover = b.Animate(kitHoverKey{}, hover, 130*time.Millisecond)
+		press = b.Animate(kitPressKey{}, press, 90*time.Millisecond)
+	}
+	primaryFace(b, kitTokens(c), reduce, bg, radius, hover, press, 0.025)
+	return b
+}
+
 // kitIconButton 是圆角对称的图标按钮，支持玻璃、幽灵、次级、实底四种材质，用于工具栏与行内操作。
 func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	t := c.Theme()
@@ -264,15 +282,8 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 				fg = opts.OnAccent
 			}
 		}
-		bg = primaryStateColor(bg, tk.Canvas, hover, press)
-		b.Background(bg).TextColor(fg)
-		if !tk.Dark {
-			b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, r) })
-		}
-		if !prefs.ReduceMotion && press > 0.004 {
-			sc := 1 - 0.04*press
-			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
-		}
+		primaryFace(b, tk, prefs.ReduceMotion, bg, r, hover, press, 0.04)
+		b.TextColor(fg)
 	case btnSecondary:
 		bg := tk.SurfaceSubtle
 		if opts.On {

@@ -155,12 +155,11 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		// 分页结果总数未知，应用按钮不显示数量。
 		label := m.BrowseFilterShowResults()
 		off := st.loading || st.err != nil || len(st.model) == 0
-		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).Disabled(off).
+		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Disabled(off).
 			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
+		solidFace(c, apply, t.Accent, 16)
 		if off {
 			apply.Opacity(0.4)
-		} else if apply.Hovered() {
-			apply.Background(t.AccentHover)
 		}
 		if apply.Clicked() {
 			if err := a.applySourceFilters(p); err != nil {

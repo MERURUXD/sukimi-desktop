@@ -234,7 +234,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 			a.askUnbindTrack(d.m.id, rec.ID)
 		})
 		ui.Spacer(c)
-		ui.ButtonBase(c.Key("done")).Label(locales.In(c.Locale()).CommonDone()).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
+		solidFace(c, ui.ButtonBase(c.Key("done")).Label(locales.In(c.Locale()).CommonDone()).Height(36).Padding(0, 20).Radius(18), t.Text, 18).
 			Children(func() {
 				ui.Text(c, locales.In(c.Locale()).CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background)
 			}).
@@ -366,8 +366,8 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			ok = locales.In(c.Locale()).TrackingUseEntry()
 		}
 		accent, on := coverAccent(d.m, t)
-		ui.ButtonBase(c.Key("search-ok")).Label(ok).Height(36).Padding(0, 20).Radius(18).Background(accent).
-			Disabled(loading || sh.pick >= len(hits)).
+		solidFace(c, ui.ButtonBase(c.Key("search-ok")).Label(ok).Height(36).Padding(0, 20).Radius(18).
+			Disabled(loading || sh.pick >= len(hits)), accent, 18).
 			Children(func() { ui.Text(c, ok).FontSize(fontBody).FontWeight(600).TextColor(on) }).
 			OnClick(func() {
 				sh.open = false
@@ -439,7 +439,7 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 			ui.Spacer(c)
 			softPill(c, locales.In(c.Locale()).TrackingWrongTitle()).OnClick(func() { sh.open = false; a.setBangumiMatch(d.m.id, 0) })
 			accent, on := coverAccent(d.m, t)
-			ui.ButtonBase(c.Key("bgm-yes")).Label(locales.In(c.Locale()).TrackingCertifyAndLink()).Height(36).Padding(0, 20).Radius(18).Background(accent).
+			solidFace(c, ui.ButtonBase(c.Key("bgm-yes")).Label(locales.In(c.Locale()).TrackingCertifyAndLink()).Height(36).Padding(0, 20).Radius(18), accent, 18).
 				Children(func() {
 					ui.Text(c, locales.In(c.Locale()).TrackingCertifyAndLink()).FontSize(fontBody).FontWeight(600).TextColor(on)
 				}).
@@ -448,7 +448,7 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 		}
 		softPill(c, locales.In(c.Locale()).TrackingChooseAnother()).OnClick(func() { a.openBgmSearch(d) })
 		ui.Spacer(c)
-		ui.ButtonBase(c.Key("done")).Label(locales.In(c.Locale()).CommonDone()).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
+		solidFace(c, ui.ButtonBase(c.Key("done")).Label(locales.In(c.Locale()).CommonDone()).Height(36).Padding(0, 20).Radius(18), t.Text, 18).
 			Children(func() {
 				ui.Text(c, locales.In(c.Locale()).CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background)
 			}).
