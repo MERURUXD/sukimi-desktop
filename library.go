@@ -726,7 +726,11 @@ func (a *app) libraryView(c *ui.Context) {
 					})
 				})
 			case row == n-1:
-				ui.Box(c).Height(100) // 为底部「最近在读」浮条留出滚动余量
+				if a.picking {
+					ui.Box(c).Height(20 + barH + 16) // 为多选操作条留出滚动余量
+				} else {
+					ui.Box(c).Height(16)
+				}
 			case len(a.visible) == 0:
 				empty := m.LibraryNoMatch()
 				switch {
@@ -757,14 +761,10 @@ func (a *app) libraryView(c *ui.Context) {
 
 // 在 mainView 中绘制于飞行封面之后，使封面飞回底排时从浮条下方穿过。
 func (a *app) libraryFloat(c *ui.Context, w float32) {
-	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
+	if !a.picking || (len(a.mangas) == 0 && len(a.laterItems()) == 0) {
 		return
 	}
-	if a.picking {
-		a.shelfPickBar(c, w)
-	} else {
-		a.nowReading(c, w)
-	}
+	a.shelfPickBar(c, w)
 }
 
 func (a *app) shelfScrollTop() {
@@ -862,50 +862,6 @@ func pickDot(c *ui.Context, on bool, inset float32) {
 		return
 	}
 	d.Background(ui.RGBA(0, 0, 0, 0.25)).Border(1.5, ui.Hex("#ffffff")).Label(m.LibraryNotSelected())
-}
-
-func (a *app) nowReading(c *ui.Context, w float32) {
-	var m *manga
-	for _, x := range a.mangas {
-		if x.read > 0 && (m == nil || x.read > m.read) {
-			m = x
-		}
-	}
-	if m == nil || w <= 0 {
-		return
-	}
-	t := c.Theme()
-	messages := locales.In(c.Locale())
-	const barW = 460
-	left := sideRoom + max(0, (w-sideRoom-barW)/2)
-	a.raiseFloor(20 + 60)
-	bar := ui.Row(c).Absolute().Left(left).Bottom(20).Width(barW).Height(60).Padding(0, 8, 0, 6).Gap(8).
-		AlignItems(ui.Center).Radius(30).Label(messages.LibraryRecentlyReading())
-	navGlass(bar).Children(func() {
-		open := ui.ButtonBase(c).Label(messages.LibraryOpenMangaDetails(m.title)).Grow(1).MinWidth(0).Height(48).Padding(0, 10, 0, 4).Gap(12).
-			Radius(24).AlignItems(ui.Center)
-		show := open.Hovered() || open.Focused()
-		open.Children(func() {
-			thumb := ui.Box(c).Size(33, 44).Radius(miniR).Clip().Shrink(0).Background(t.Surface)
-			thumb.Children(func() { a.coverArt(c, thumb, m, show) })
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
-				unreadLine(c, m.unread)
-			})
-		})
-		if open.Hovered() {
-			open.Background(rowHover)
-		}
-		open.OnClick(func() { a.openDetail(m) })
-		accent, on := coverAccent(m, t)
-		ui.ButtonBase(c).Label(messages.LibraryContinueReadingManga(m.title)).Height(36).Padding(0, 16).Radius(18).Shrink(0).Background(accent).
-			Children(func() { ui.Text(c, messages.LibraryContinueReading()).FontSize(fontBody).FontWeight(600).TextColor(on) }).
-			OnClick(func() {
-				if d := a.openDetail(m); d != nil {
-					d.resume = true
-				}
-			})
-	})
 }
 
 func pageTitle(c *ui.Context, title, note string) ui.Element {

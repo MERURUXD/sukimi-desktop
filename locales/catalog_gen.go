@@ -7395,18 +7395,6 @@ func (msgs Messages) LibraryContinueReading() string {
 	return Catalog.Format(msgs.locale, "libraryContinueReading", nil)
 }
 
-// LibraryContinueReadingManga says "继续阅读 {title}"
-// in the language the app shows.
-func LibraryContinueReadingManga(title string) string {
-	return In(i18n.Locale()).LibraryContinueReadingManga(title)
-}
-
-// LibraryContinueReadingManga says "继续阅读 {title}"
-// in the language of msgs.
-func (msgs Messages) LibraryContinueReadingManga(title string) string {
-	return Catalog.Format(msgs.locale, "libraryContinueReadingManga", map[string]any{"title": title})
-}
-
 // LibraryCopiedImage says "图片已复制"
 // in the language the app shows.
 func LibraryCopiedImage() string { return In(i18n.Locale()).LibraryCopiedImage() }
@@ -8763,18 +8751,6 @@ func (msgs Messages) LibraryOpenDetailsSuffix() string {
 	return Catalog.Format(msgs.locale, "libraryOpenDetailsSuffix", nil)
 }
 
-// LibraryOpenMangaDetails says "打开 {title} 的详情"
-// in the language the app shows.
-func LibraryOpenMangaDetails(title string) string {
-	return In(i18n.Locale()).LibraryOpenMangaDetails(title)
-}
-
-// LibraryOpenMangaDetails says "打开 {title} 的详情"
-// in the language of msgs.
-func (msgs Messages) LibraryOpenMangaDetails(title string) string {
-	return Catalog.Format(msgs.locale, "libraryOpenMangaDetails", map[string]any{"title": title})
-}
-
 // LibraryPrivacy says "隐私"
 // in the language the app shows.
 func LibraryPrivacy() string { return In(i18n.Locale()).LibraryPrivacy() }
@@ -8803,16 +8779,6 @@ func LibraryReadLater() string { return In(i18n.Locale()).LibraryReadLater() }
 // in the language of msgs.
 func (msgs Messages) LibraryReadLater() string {
 	return Catalog.Format(msgs.locale, "libraryReadLater", nil)
-}
-
-// LibraryRecentlyReading says "最近在读"
-// in the language the app shows.
-func LibraryRecentlyReading() string { return In(i18n.Locale()).LibraryRecentlyReading() }
-
-// LibraryRecentlyReading says "最近在读"
-// in the language of msgs.
-func (msgs Messages) LibraryRecentlyReading() string {
-	return Catalog.Format(msgs.locale, "libraryRecentlyReading", nil)
 }
 
 // LibraryRemoveConfirmation says "再次点击「确定移出书库」确认，已下载的文件将保留"

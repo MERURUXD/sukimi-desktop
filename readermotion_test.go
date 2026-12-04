@@ -5,7 +5,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -238,16 +237,14 @@ func TestReaderMotionFromLibraryResume(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText(zh.LibraryRecentlyReading()) })
+	h.until("书库", func() bool { return len(h.a.mangas) > 0 && h.tt.HasText("虚构作品 3") })
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	h.tt.Frame()
-	var label string
-	for _, s := range h.tt.Texts() {
-		if strings.HasPrefix(s, zh.LibraryContinueReadingManga("虚构作品")) {
-			label = s
-		}
+	if err := h.tt.RightClick("虚构作品 3"); err != nil {
+		t.Fatal(err)
 	}
-	h.click(label)
+	h.tt.Frame()
+	h.click(zh.LibraryContinueReading())
 	m := h.expanding()
 	// 详情取到后还要取页面列表，这中间头部的按钮已经画出来了
 	if m.door.H != 36 || m.door.X <= sideRoom {

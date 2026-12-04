@@ -20,7 +20,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 	h.connect()
 	title := "虚构作品 " + string(rune('0'+manga))
 	h.until("书库", func() bool { return h.tt.HasText(title) })
-	// 书库底部浮着「最近在读」条，靠下的格子可能被盖住，先滚到中间再点
+	// 先滚到视野中间再点击，避免格子在边缘被裁切
 	for i, m := range h.a.visible {
 		if m.title == title {
 			h.a.shelfScrollTo(i, ui.Center)

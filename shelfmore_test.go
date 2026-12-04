@@ -94,7 +94,7 @@ func TestShelfPickAndEscape(t *testing.T) {
 		return h.tt.HasText(zh.LibrarySelectedCount(8, zh.LibraryUnitTitles())) && h.tt.HasText(zh.LibraryDeselectAll())
 	})
 	h.tt.Key(0, ui.KeyEscape)
-	h.until("退出多选", func() bool { return !h.a.picking && h.tt.HasText(zh.LibraryRecentlyReading()) })
+	h.until("退出多选", func() bool { return !h.a.picking && !h.tt.HasText(zh.LibraryDeselectAll()) })
 }
 
 func TestShelfTileMenu(t *testing.T) {
