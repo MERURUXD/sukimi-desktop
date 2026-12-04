@@ -168,6 +168,7 @@ func TestReaderMotionFinishesWhilePagesAreLoading(t *testing.T) {
 }
 
 func TestReaderLoadingCanBeClosed(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	g := gateOps(t, h)
 	h.fake.Chapters, h.fake.Pages = 3, 3

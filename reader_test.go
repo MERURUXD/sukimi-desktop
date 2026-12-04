@@ -483,6 +483,7 @@ func TestReaderWindowReleasesImagesOutsideWindow(t *testing.T) {
 
 // 点开一话、页面列表还没回来就按 Esc 关掉详情：晚到的页面列表不能再把界面切进阅读器。
 func TestClosingDetailCancelsChapterOpen(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.connect()
