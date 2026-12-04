@@ -122,6 +122,23 @@ func (b *batchMigration) chosen() int {
 	return n
 }
 
+// needsChoice 是搜到几个结果、还没选上的一部：列在最前，等用户挑。
+func (b *batchMigration) needsChoice(it *batchItem) bool {
+	return (b.phase == batchMatch || b.phase == batchDone) && it.state == batchReady && it.to == nil && len(it.hits) > 0 && !it.pinned()
+}
+
+// grouped 把待选的各部排在前面，各组内仍按书名。
+func (b *batchMigration) grouped() (pick, rest []*batchItem) {
+	for _, it := range b.items {
+		if b.needsChoice(it) {
+			pick = append(pick, it)
+		} else {
+			rest = append(rest, it)
+		}
+	}
+	return pick, rest
+}
+
 func (b *batchMigration) searching() bool {
 	return slices.ContainsFunc(b.items, func(it *batchItem) bool { return it.state == batchSearching })
 }

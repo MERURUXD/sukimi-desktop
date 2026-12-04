@@ -69,7 +69,14 @@ func TestBatchMigrationMatchesAndMoves(t *testing.T) {
 	if b.chosen() != 1 {
 		t.Fatalf("选好 %d 部", b.chosen())
 	}
+	// 待选的排在前面，选好后回到其余里
+	if pick, rest := b.grouped(); !slices.Equal(pick, []*batchItem{other}) || !slices.Equal(rest, []*batchItem{one}) {
+		t.Fatalf("待选分组 %v / %v", pick, rest)
+	}
 	h.a.pickBatchTarget(other, other.hits[1])
+	if pick, _ := b.grouped(); len(pick) != 0 {
+		t.Fatalf("选好后不该还在待选：%v", pick)
+	}
 
 	h.a.startBatch()
 	if !b.running() || !h.a.migrationActive() {

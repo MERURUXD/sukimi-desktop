@@ -73,7 +73,15 @@ func (a *app) batchMigrationView(c *ui.Context) {
 		})
 		a.batchControls(c, b)
 		ui.Scroll(c).Shrink(1).MinHeight(0).Margin(8, 0, 0, 0).Children(func() {
-			for _, it := range b.items {
+			pick, rest := b.grouped()
+			if len(pick) > 0 {
+				navGroup(c.Key("batch-pick-head"), t, m.MigrationBatchPickGroup(len(pick))).Padding(4, 8, 4)
+				for _, it := range pick {
+					a.batchRow(c, b, it)
+				}
+				navGroup(c.Key("batch-rest-head"), t, m.MigrationBatchRestGroup(len(rest))).Padding(16, 8, 4)
+			}
+			for _, it := range rest {
 				a.batchRow(c, b, it)
 			}
 		})
@@ -127,9 +135,12 @@ func (a *app) batchRow(c *ui.Context, b *batchMigration, it *batchItem) {
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, it.from.title).FontSize(fontBody).FontWeight(600).SingleLine()
 				s := ui.Text(c, status).FontSize(fontSmall).SingleLine()
-				if failed {
+				switch {
+				case failed:
 					s.TextColor(errText(t))
-				} else {
+				case b.needsChoice(it):
+					s.TextColor(t.Text)
+				default:
 					s.TextColor(t.TextMuted)
 				}
 			})

@@ -9711,6 +9711,18 @@ func (msgs Messages) MigrationBatchNoTargets() string {
 	return Catalog.Format(msgs.locale, "migrationBatchNoTargets", nil)
 }
 
+// MigrationBatchPickGroup says "待选择 {count, number, ::group-off} 部"
+// in the language the app shows.
+func MigrationBatchPickGroup(count int) string {
+	return In(i18n.Locale()).MigrationBatchPickGroup(count)
+}
+
+// MigrationBatchPickGroup says "待选择 {count, number, ::group-off} 部"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchPickGroup(count int) string {
+	return Catalog.Format(msgs.locale, "migrationBatchPickGroup", map[string]any{"count": count})
+}
+
 // MigrationBatchPickTarget says "选择图源"
 // in the language the app shows.
 func MigrationBatchPickTarget() string { return In(i18n.Locale()).MigrationBatchPickTarget() }
@@ -9749,6 +9761,18 @@ func MigrationBatchRemoveOldHint() string { return In(i18n.Locale()).MigrationBa
 // in the language of msgs.
 func (msgs Messages) MigrationBatchRemoveOldHint() string {
 	return Catalog.Format(msgs.locale, "migrationBatchRemoveOldHint", nil)
+}
+
+// MigrationBatchRestGroup says "其余 {count, number, ::group-off} 部"
+// in the language the app shows.
+func MigrationBatchRestGroup(count int) string {
+	return In(i18n.Locale()).MigrationBatchRestGroup(count)
+}
+
+// MigrationBatchRestGroup says "其余 {count, number, ::group-off} 部"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchRestGroup(count int) string {
+	return Catalog.Format(msgs.locale, "migrationBatchRestGroup", map[string]any{"count": count})
 }
 
 // MigrationBatchRun says "迁移 {count, number, ::group-off} 部"
