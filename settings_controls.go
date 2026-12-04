@@ -88,7 +88,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	settingRow(c, label, hint, func() {
 		ui.Row(c.Key("txt-" + key)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if d.text != d.base && !o.off {
-				settingsSoftButton(c, "settings-draft-undo-"+key, m.SettingsActionUndo()).OnClick(func() { d.text = d.base })
+				softButton(c.Key("settings-draft-undo-"+key), m.SettingsActionUndo()).OnClick(func() { d.text = d.base })
 				settingsSolidButton(c, "settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
 			}
 			in := ui.TextInput(c.Key("in"), &d.text).Label(label).Width(w).Height(34).Radius(17).FontSize(fontBody).Disabled(o.off).OnSubmit(commit)
@@ -164,12 +164,6 @@ func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at
 	}
 	a.choiceMenu(c, key, b, at, label, popSource{glass: true, glyph: glyph}, items)
 	return b
-}
-
-func settingsSoftButton(c *ui.Context, key, label string) ui.Element {
-	t := c.Theme()
-	return glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
 }
 
 func saveProblem(c *ui.Context, err string, retry func()) {

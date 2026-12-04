@@ -402,7 +402,7 @@ func (a *app) serverSettings(c *ui.Context) {
 	t := c.Theme()
 	sectionHead(c, m.SettingsServerCurrent(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsServerAddress(), serverHost(m, a.server), func() {
-		settingsSoftButton(c, "settings-change-server", m.SettingsServerChange()).OnClick(a.changeServer)
+		softButton(c.Key("settings-change-server"), m.SettingsServerChange()).OnClick(a.changeServer)
 	})
 	settingLine(c, func() {
 		settingName(c, m.SettingsServerVersion())
@@ -436,11 +436,11 @@ func (a *app) serverSettings(c *ui.Context) {
 		sectionHead(c, m.SettingsServerAccount(), "", nil).Margin(30, 0, 6, 0)
 		settingRow(c, m.SettingsServerSignOut(), "", func() {
 			if !a.askOut {
-				settingsSoftButton(c, "settings-sign-out", m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
+				softButton(c.Key("settings-sign-out"), m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
 				return
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				settingsSoftButton(c, "settings-sign-out-cancel", m.CommonCancel()).OnClick(func() { a.askOut = false })
+				softButton(c.Key("settings-sign-out-cancel"), m.CommonCancel()).OnClick(func() { a.askOut = false })
 				ok := ui.ButtonBase(c.Key("settings-sign-out-confirm")).Label(m.SettingsServerConfirmSignOut()).Height(32).Padding(0, 16).Radius(16).
 					Background(t.Text).TextColor(t.Background).Children(func() {
 					ui.Text(c, m.SettingsServerConfirmSignOut()).FontSize(fontBody).FontWeight(600).SingleLine()

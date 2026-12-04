@@ -62,7 +62,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 	// 普通账号读不到共用的下载设置（服务端不给），只留说明
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() { head(settingsGroupServerDownloads, true) })
-		settingsSoftButton(c, "settings-view-download-queue", m.SettingsViewDownloadQueue()).Margin(30, 0, 0, 0).OnClick(func() { a.goTo(sectionDownload) })
+		softButton(c.Key("settings-view-download-queue"), m.SettingsViewDownloadQueue()).Margin(30, 0, 0, 0).OnClick(func() { a.goTo(sectionDownload) })
 	})
 	g := s.global
 	if g == nil && s.globalErr != nil {

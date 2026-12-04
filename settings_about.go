@@ -74,7 +74,7 @@ func (a *app) aboutSettings(c *ui.Context) {
 			if u != nil && u.checking {
 				label = m.SettingsAboutUpdateChecking()
 			}
-			b := settingsSoftButton(c, "settings-client-check", label)
+			b := softButton(c.Key("settings-client-check"), label)
 			if u != nil && u.checking {
 				b.Disabled(true)
 			}
@@ -82,7 +82,7 @@ func (a *app) aboutSettings(c *ui.Context) {
 		})
 	})
 	settingRow(c, m.SettingsDataDirectory(), "", func() {
-		settingsSoftButton(c, "settings-data-directory", m.SettingsActionOpenFolder()).OnClick(a.openDataDirectory)
+		softButton(c.Key("settings-data-directory"), m.SettingsActionOpenFolder()).OnClick(a.openDataDirectory)
 	})
 	if a.cfg != nil && a.cfg.problem != "" {
 		problemLine(c, m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
@@ -90,7 +90,7 @@ func (a *app) aboutSettings(c *ui.Context) {
 	// 内置 Shiki 的书库、插件与下载在另一处（%LOCALAPPDATA%），备份、迁移整机时容易漏掉
 	if dir := a.dial.LocalDir(); dir != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr {
 		settingRow(c, m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
-			settingsSoftButton(c, "settings-local-shiki-directory", m.SettingsActionOpenFolder()).OnClick(func() {
+			softButton(c.Key("settings-local-shiki-directory"), m.SettingsActionOpenFolder()).OnClick(func() {
 				if a.shell.openPath != nil {
 					a.shell.openPath(dir)
 				}
@@ -98,7 +98,7 @@ func (a *app) aboutSettings(c *ui.Context) {
 		})
 	}
 	settingRow(c, m.SettingsAboutLicensesTitle(), "", func() {
-		settingsSoftButton(c, "settings-licenses-open", m.SettingsActionView()).OnClick(func() { a.licensesOpen = true })
+		softButton(c.Key("settings-licenses-open"), m.SettingsActionView()).OnClick(func() { a.licensesOpen = true })
 	})
 	a.licensesSheet(c)
 }

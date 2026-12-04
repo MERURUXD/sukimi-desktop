@@ -47,10 +47,10 @@ func (a *app) batchMigrationSettings(c *ui.Context) {
 				src := s
 				// 迁移中或迁完关掉的那一批可以再打开看进度、结果
 				if held != nil && held.fromID == s.id && !held.open && (held.running() || held.keep) {
-					settingsSoftButton(c, "batch-open-"+s.id, m.MigrationBatchShow()).Label(m.MigrationBatchShowFull(name)).OnClick(func() { a.openBatchMigration(src) })
+					softButton(c.Key("batch-open-"+s.id), m.MigrationBatchShow()).Label(m.MigrationBatchShowFull(name)).OnClick(func() { a.openBatchMigration(src) })
 					return
 				}
-				settingsSoftButton(c, "batch-open-"+s.id, m.MigrationBatchStartShort()).Label(m.MigrationBatchStart(name)).Disabled(busy).OnClick(func() { a.openBatchMigration(src) })
+				softButton(c.Key("batch-open-"+s.id), m.MigrationBatchStartShort()).Label(m.MigrationBatchStart(name)).Disabled(busy).OnClick(func() { a.openBatchMigration(src) })
 			})
 		}
 	})
@@ -246,9 +246,9 @@ func (a *app) batchFooter(c *ui.Context, b *batchMigration) {
 				if b.stopping {
 					label = m.MigrationBatchStopping()
 				}
-				settingsSoftButton(c, "batch-stop", label).Disabled(b.stopping).OnClick(a.stopBatch)
+				softButton(c.Key("batch-stop"), label).Disabled(b.stopping).OnClick(a.stopBatch)
 			case b.searching():
-				settingsSoftButton(c, "batch-stop-search", m.MigrationBatchStopSearch()).OnClick(a.stopBatchSearch)
+				softButton(c.Key("batch-stop-search"), m.MigrationBatchStopSearch()).OnClick(a.stopBatchSearch)
 				settingsSolidButton(c, "batch-run", m.MigrationBatchRun(b.chosen()), true, a.startBatch)
 			case b.phase == batchMatch || b.phase == batchDone:
 				n := b.chosen()

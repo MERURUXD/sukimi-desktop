@@ -113,7 +113,7 @@ func (a *app) categorySettings(c *ui.Context) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(12, 0, 0, 0).Children(func() {
 			ui.TextInput(c.Key("new-cat"), &d.newCat).Label(msgs.SettingsNewCategoryName()).Placeholder(msgs.SettingsNewCategoryName()).Height(36).Radius(18).
 				Grow(1).MinWidth(0).Disabled(busy).OnSubmit(a.submitNewCategory)
-			settingsSoftButton(c, "settings-category-create", msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
+			softButton(c.Key("settings-category-create"), msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
 		})
 	}
 	if m.actionProblem {
@@ -155,7 +155,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 		switch {
 		case deleting:
 			rowText(c, msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), t.TextMuted)
-			settingsSoftButton(c, "settings-category-delete-cancel", msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(a.cancelCategoryDeletion)
+			softButton(c.Key("settings-category-delete-cancel"), msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(a.cancelCategoryDeletion)
 			settingsSolidButton(c, "settings-category-delete-confirm", msgs.SettingsActionDelete(), busy, a.confirmCategoryDeletion)
 		case pos >= 0 && d.renameID == id:
 			cancel := func() { d.renameID, d.renameSent = 0, false }
@@ -165,7 +165,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 			}
 			ui.TextInput(c.Key("rename"), &d.rename).Label(msgs.SettingsCategoryName()).Height(36).Radius(18).Grow(1).MinWidth(0).AutoFocus().
 				Disabled(busy).OnSubmit(save).OnShortcut(0, ui.KeyEscape, cancel)
-			settingsSoftButton(c, "settings-category-rename-cancel", msgs.CommonCancel()).OnClick(cancel)
+			softButton(c.Key("settings-category-rename-cancel"), msgs.CommonCancel()).OnClick(cancel)
 			settingsSolidButton(c, "settings-category-rename-save", msgs.SettingsActionSave(), busy || strings.TrimSpace(d.rename) == "", save)
 		default:
 			inc := k.includeInUpdate != backend.InclusionExclude
@@ -290,7 +290,7 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 	ui.Row(c.Key("repo-"+s.indexURL)).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
 		if removing {
 			rowText(c, m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), t.TextMuted)
-			settingsSoftButton(c, "settings-extension-remove-cancel", m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
+			softButton(c.Key("settings-extension-remove-cancel"), m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
 			settingsSolidButton(c, "settings-extension-remove-confirm", m.SettingsRemove(), busy, a.confirmExtensionStoreRemoval)
 			return
 		}

@@ -468,7 +468,6 @@ type shelfPickAction struct {
 
 func pickBar(c *ui.Context, w, widest float32, count int, allPicked bool, all, exit func(), actions []shelfPickAction) {
 	m := locales.In(c.Locale())
-	barW := min(widest, w-sideRoom-2*edge)
 	status := m.LibrarySelectionHintCovers()
 	if count > 0 {
 		unit := m.LibraryUnitTitles()
@@ -485,22 +484,35 @@ func pickBar(c *ui.Context, w, widest float32, count int, allPicked bool, all, e
 	for _, action := range actions {
 		labels = append(labels, action.label)
 	}
-	compact := pickBarNeedsCompact(c, barW, widest, status, selectLabel, labels)
-	left := sideRoom + max(0, (w-sideRoom-barW)/2)
-	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
-		AlignItems(ui.Center).Radius(barH / 2).Label(m.LibrarySelectionActions())
-	navGlass(bar).Children(func() {
-		ui.Text(c, status).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0).Margin(0, 6, 0, 12)
-		if softButton(c, selectLabel).Clicked() {
-			all()
-		}
-		ui.Spacer(c)
+	text := selectionBarText{status, selectLabel, m.LibrarySelectionActions(), m.LibraryExitSelection(), m.LibraryExitSelectionShortcut()}
+	selectionBar(c, w, widest, text, all, exit, labels, func(compact bool) {
 		for _, action := range actions {
 			if barAction(c, action.key, action.label, action.icon, action.danger, count == 0 || action.disabled, compact).Clicked() {
 				action.run()
 			}
 		}
-		exitB := ui.ButtonBase(c.Key("exit")).Label(m.LibraryExitSelection()).Tooltip(m.LibraryExitSelectionShortcut()).Size(barBtn, barBtn).Radius(barBtn/2).Center().
+	})
+}
+
+type selectionBarText struct {
+	status, toggle, label, exit, exitTip string
+}
+
+// selectionBar 是书库与详情多选时底部的玻璃操作条：状态、全选、动作按钮、退出；放不下时动作只留图标。
+func selectionBar(c *ui.Context, w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
+	barW := min(widest, w-sideRoom-2*edge)
+	compact := pickBarNeedsCompact(c, barW, widest, text.status, text.toggle, labels)
+	left := sideRoom + max(0, (w-sideRoom-barW)/2)
+	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
+		AlignItems(ui.Center).Radius(barH / 2).Label(text.label)
+	navGlass(bar).Children(func() {
+		ui.Text(c, text.status).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0).Margin(0, 6, 0, 12)
+		if softButton(c.Key("pick-all"), text.toggle).Clicked() {
+			all()
+		}
+		ui.Spacer(c)
+		actions(compact)
+		exitB := ui.ButtonBase(c.Key("exit")).Label(text.exit).Tooltip(text.exitTip).Size(barBtn, barBtn).Radius(barBtn/2).Center().
 			Margin(0, 0, 0, 4).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
 		if exitB.Hovered() {
 			exitB.Background(rowHover)

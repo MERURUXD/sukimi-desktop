@@ -319,27 +319,27 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 			}
 		}
 	}, d.togglePicking, func(none, compact bool) {
-		if detailBarAction(c, "mark-read", m.DetailMarkRead(), iconCheckAll, false, none, compact).Clicked() {
+		if barAction(c, "mark-read", m.DetailMarkRead(), iconCheckAll, false, none, compact).Clicked() {
 			a.markChapters(d, idx, true)
 			d.togglePicking()
 		}
-		if detailBarAction(c, "mark-unread", m.DetailMarkUnread(), iconCircle, false, none, compact).Clicked() {
+		if barAction(c, "mark-unread", m.DetailMarkUnread(), iconCircle, false, none, compact).Clicked() {
 			a.markChapters(d, idx, false)
 			d.togglePicking()
 		}
-		if detailBarAction(c, "download", m.DetailDownload(), iconDownloaded, false, none || a.downloadBusy(), compact).Clicked() {
+		if barAction(c, "download", m.DetailDownload(), iconDownloaded, false, none || a.downloadBusy(), compact).Clicked() {
 			a.downloadChapters(d, idx)
 		}
 		if a.off != nil {
 			if deleteLocal {
-				if detailBarAction(c, "delete-local", localLabel, iconOffline, false, none, compact).Clicked() {
+				if barAction(c, "delete-local", localLabel, iconOffline, false, none, compact).Clicked() {
 					a.deleteOffline(kept)
 				}
-			} else if detailBarAction(c, "save-local", localLabel, iconOffline, false, none, compact).Clicked() {
+			} else if barAction(c, "save-local", localLabel, iconOffline, false, none, compact).Clicked() {
 				a.saveOffline(d, idx)
 			}
 		}
-		if detailBarAction(c, "bookmarks", bookmarkLabel, iconBookmark, false, none || a.bookmarksPending(d, idx), compact).Clicked() {
+		if barAction(c, "bookmarks", bookmarkLabel, iconBookmark, false, none || a.bookmarksPending(d, idx), compact).Clicked() {
 			a.setBookmarks(d, idx, !bookmarked)
 		}
 	}, actionLabels...)
@@ -347,7 +347,6 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 
 func detailPickBar(c *ui.Context, w, widest float32, count int, allPicked bool, all, exit func(), actions func(none, compact bool), actionLabels ...string) {
 	m := locales.In(c.Locale())
-	barW := min(widest, w-sideRoom-2*edge)
 	status := m.DetailPickEmpty()
 	if count > 0 {
 		status = m.DetailPickSelected(count)
@@ -356,54 +355,8 @@ func detailPickBar(c *ui.Context, w, widest float32, count int, allPicked bool, 
 	if allPicked {
 		label = m.DetailSelectNone()
 	}
-	compact := pickBarNeedsCompact(c, barW, widest, status, label, actionLabels)
-	left := sideRoom + max(0, (w-sideRoom-barW)/2)
-	bar := ui.Row(c.Key("pickbar")).Absolute().Left(left).Bottom(20).Width(barW).Height(barH).Padding(barPad - 1).Gap(6).
-		AlignItems(ui.Center).Radius(barH / 2).Label(m.DetailPickActions())
-	navGlass(bar).Children(func() {
-		ui.Text(c, status).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine().Shrink(0).Margin(0, 6, 0, 12)
-		if detailSoftButton(c, "pick-all", label).Clicked() {
-			all()
-		}
-		ui.Spacer(c)
-		actions(count == 0, compact)
-		exitB := ui.ButtonBase(c.Key("exit")).Label(m.DetailExitSelect()).Tooltip(m.DetailExitSelectTooltip()).Size(barBtn, barBtn).Radius(barBtn/2).Center().
-			Margin(0, 0, 0, 4).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
-		if exitB.Hovered() {
-			exitB.Background(rowHover)
-		}
-		exitB.OnClick(exit)
-	})
-}
-
-func detailSoftButton(c *ui.Context, key, label string) ui.Element {
-	t := c.Theme()
-	return glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() })
-}
-
-func detailBarAction(c *ui.Context, key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
-	t := c.Theme()
-	fg := t.Text
-	if danger {
-		fg = dangerText(t)
-	}
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).AlignItems(ui.Center).
-		TextColor(fg).Disabled(none).Children(func() {
-		ui.Icon(c, icon).Size(15, 15)
-		if !compact {
-			ui.Text(c, label).FontSize(fontBody).TextColor(fg).SingleLine()
-		}
-	})
-	if compact {
-		b.Padding(0, 13).Tooltip(label)
-	}
-	if none {
-		b.Opacity(0.4)
-	} else if b.Hovered() {
-		b.Background(rowHover)
-	}
-	return b
+	text := selectionBarText{status, label, m.DetailPickActions(), m.DetailExitSelect(), m.DetailExitSelectTooltip()}
+	selectionBar(c, w, widest, text, all, exit, actionLabels, func(compact bool) { actions(count == 0, compact) })
 }
 
 func pickCorners(above, below bool) []float32 {

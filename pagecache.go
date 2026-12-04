@@ -164,7 +164,7 @@ func (a *app) pageCacheRow(c *ui.Context) {
 	m := locales.In(c.Locale())
 	p := &a.pageCache
 	settingRow(c, m.SettingsPageCache(), m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, pageCacheLimit)), func() {
-		settingsSoftButton(c, "settings-page-cache-clear", m.SettingsPageCacheClear()).
+		softButton(c.Key("settings-page-cache-clear"), m.SettingsPageCacheClear()).
 			Disabled(p.busy || p.used == 0).
 			OnClick(func() { a.measurePageCache(true) })
 	})

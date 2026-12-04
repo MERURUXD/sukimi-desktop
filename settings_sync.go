@@ -343,7 +343,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 			if s.starting {
 				label = m.SettingsSyncSyncing()
 			}
-			b := settingsSoftButton(c, "settings-sync-now", label)
+			b := softButton(c.Key("settings-sync-now"), label)
 			b.Disabled(off || s.starting)
 			if off {
 				b.Opacity(0.45)
@@ -369,7 +369,7 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup
 			addr = *ko.ServerAddress
 		}
 		settingRow(c, who, addr, func() {
-			b := settingsSoftButton(c, "settings-ko-disconnect", m.SettingsDisconnect())
+			b := softButton(c.Key("settings-ko-disconnect"), m.SettingsDisconnect())
 			b.Disabled(s.connecting)
 			b.OnClick(a.disconnectKoSync)
 		})

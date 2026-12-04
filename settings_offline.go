@@ -35,12 +35,12 @@ func (a *app) offlineSettings(c *ui.Context) {
 			if moving {
 				ui.Spinner(c).Size(16, 16)
 			}
-			settingsSoftButton(c, "settings-offline-open", m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
+			softButton(c.Key("settings-offline-open"), m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
 				if err := a.openOfflineDir(); err != nil {
 					a.fail(settingsErrorMessage(m, err))
 				}
 			})
-			settingsSoftButton(c, "settings-offline-change", m.SettingsOfflineChange()).Disabled(moving).OnClick(func() {
+			softButton(c.Key("settings-offline-change"), m.SettingsOfflineChange()).Disabled(moving).OnClick(func() {
 				if err := a.pickOfflineDir(); err != nil {
 					a.fail(settingsErrorMessage(m, err))
 				}

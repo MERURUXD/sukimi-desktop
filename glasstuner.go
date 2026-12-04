@@ -81,7 +81,7 @@ func (a *app) glassSettings(c *ui.Context) {
 	}
 	settingRow(c, m.SettingsGlassParams(), m.SettingsGlassParamsHint(mode, state), func() {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
-			if tuned && settingsSoftButton(c, "settings-glass-reset", m.SettingsGlassRestoreDefault()).Clicked() {
+			if tuned && softButton(c.Key("settings-glass-reset"), m.SettingsGlassRestoreDefault()).Clicked() {
 				*glassSaved(a.cfg, dark) = nil
 				setGlassTuning(dark, glassDefaults(dark))
 				a.saveConfig()
@@ -90,7 +90,7 @@ func (a *app) glassSettings(c *ui.Context) {
 			if a.glassTunerOpen {
 				label = m.SettingsGlassCollapse()
 			}
-			if settingsSoftButton(c, "settings-glass-toggle", label).Clicked() {
+			if softButton(c.Key("settings-glass-toggle"), label).Clicked() {
 				a.glassTunerOpen = !a.glassTunerOpen
 			}
 		})

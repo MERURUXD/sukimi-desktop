@@ -323,7 +323,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		createLabel = m.SettingsBackupGenerating()
 	}
 	settingRow(c, m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
-		b := settingsSoftButton(c, "settings-backup-create", createLabel)
+		b := softButton(c.Key("settings-backup-create"), createLabel)
 		b.Disabled(busy)
 		b.OnClick(a.createBackup)
 	})
@@ -347,7 +347,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 			label = m.SettingsChecking()
 		}
 		settingRow(c, m.SettingsRestoreFromFile(), "", func() {
-			b := settingsSoftButton(c, "settings-backup-restore-file", label)
+			b := softButton(c.Key("settings-backup-restore-file"), label)
 			b.Disabled(busy)
 			b.OnClick(a.pickRestoreFile)
 		})
@@ -504,7 +504,7 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 			}
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Margin(12, 0, 0, 0).Children(func() {
-			settingsSoftButton(c, "settings-restore-cancel", m.CommonCancel()).OnClick(func() {
+			softButton(c.Key("settings-restore-cancel"), m.CommonCancel()).OnClick(func() {
 				s.sheet = false
 				s.dropValidated()
 			})

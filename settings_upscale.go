@@ -38,15 +38,15 @@ func (a *app) upscaleSettings(c *ui.Context) {
 				switch {
 				case job != nil:
 					ui.Spinner(c).Size(16, 16)
-					settingsSoftButton(c, "settings-upscale-cancel-"+string(spec.ID), m.SettingsUpscaleCancel()).OnClick(func() {
+					softButton(c.Key("settings-upscale-cancel-"+string(spec.ID)), m.SettingsUpscaleCancel()).OnClick(func() {
 						a.cancelEngineInstall(spec.ID)
 					})
 				case isInstalled:
-					settingsSoftButton(c, "settings-upscale-uninstall-"+string(spec.ID), m.SettingsUpscaleUninstall()).OnClick(func() {
+					softButton(c.Key("settings-upscale-uninstall-"+string(spec.ID)), m.SettingsUpscaleUninstall()).OnClick(func() {
 						a.uninstallEngine(spec.ID)
 					})
 				default:
-					settingsSoftButton(c, "settings-upscale-install-"+string(spec.ID), m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).OnClick(func() {
+					softButton(c.Key("settings-upscale-install-"+string(spec.ID)), m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).OnClick(func() {
 						a.startEngineInstall(spec.ID)
 					})
 				}
@@ -67,7 +67,7 @@ func (a *app) upscaleSettings(c *ui.Context) {
 		a.settingPick(c, "settings-upscale-model-color", m.SettingsUpscaleModelColor(), m.SettingsUpscaleModelColorHint(),
 			pairs(upscaleModelOptions(m, installed, colorModel, false)), string(colorModel), false, a.setUpscaleModelColor)
 		settingRow(c, m.SettingsUpscaleResetModelsTitle(), m.SettingsUpscaleResetModelsHint(), func() {
-			settingsSoftButton(c, "settings-upscale-model-reset", m.SettingsUpscaleResetModels()).
+			softButton(c.Key("settings-upscale-model-reset"), m.SettingsUpscaleResetModels()).
 				Disabled(cf.UpscaleModelBW == "" && cf.UpscaleModelColor == "").
 				OnClick(a.resetUpscaleModels)
 		})
@@ -97,7 +97,7 @@ func (a *app) upscaleSettings(c *ui.Context) {
 					return nil
 				})
 			settingRow(c, m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
-				settingsSoftButton(c, "settings-upscale-cache-clear", m.SettingsUpscaleClearCache()).
+				softButton(c.Key("settings-upscale-cache-clear"), m.SettingsUpscaleClearCache()).
 					Disabled(a.upscale.cacheBytes == 0).
 					OnClick(a.clearUpscaleCache)
 			})
