@@ -42,12 +42,16 @@ type search struct {
 	back    string
 	gen     int
 	pending bool
-	hits    []*searchHit
-	order   []*searchHit
-	lang    langFilter
-	list    ui.ListState
-	bar     pageBar
-	cols    int
+	// 这一轮的取消与并发名额：新一轮搜索取消上一轮（排着队的不再发），重试也占同一份名额
+	ctx    context.Context
+	cancel context.CancelFunc
+	slots  chan struct{}
+	hits   []*searchHit
+	order  []*searchHit
+	lang   langFilter
+	list   ui.ListState
+	bar    pageBar
+	cols   int
 }
 
 func (s *search) perRow() int {
@@ -76,6 +80,11 @@ func (a *app) startSearch() {
 	}
 	s.q, s.hits, s.order, s.pending = q, nil, nil, true
 	s.gen++
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
+	s.slots = make(chan struct{}, searchParallel)
 	s.list.ScrollTo(0, ui.Start)
 	if b := a.openBrowse(); !b.srcState.loaded {
 		a.loadSources() // 上次载入失败时重新提交即重试
@@ -105,26 +114,33 @@ func (a *app) searchSources(s *search) {
 		return
 	}
 	s.pending = false
-	gen, q := s.gen, s.q
-	slots := make(chan struct{}, searchParallel)
 	for _, src := range b.sources {
 		h := &searchHit{src: src, status: map[int]backend.MangaStatus{}, inLib: map[int]bool{}}
 		s.hits = append(s.hits, h)
-		sess, ctx := a.conn, a.sessionCtx
-		a.later(func() func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
-			ctx, cancel := context.WithTimeout(ctx, searchWaitFor)
-			defer cancel()
-			r, err := sess.Browse(ctx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
-			return func() {
-				if gen != s.gen {
-					return
-				}
+		a.searchOne(s, h)
+	}
+}
+
+// searchOne 占这一轮的一个名额搜一个图源；轮次被取消时排队的直接放弃。
+func (a *app) searchOne(s *search, h *searchHit) {
+	gen, q, src, slots, round := s.gen, s.q, h.src, s.slots, s.ctx
+	sess := a.conn
+	a.later(func() func() {
+		select {
+		case slots <- struct{}{}:
+		case <-round.Done():
+			return nil
+		}
+		defer func() { <-slots }()
+		ctx, cancel := context.WithTimeout(round, searchWaitFor)
+		defer cancel()
+		r, err := sess.Browse(ctx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
+		return func() {
+			if gen == s.gen {
 				a.searchDone(s, h, r, err)
 			}
-		})
-	}
+		}
+	})
 }
 
 func (a *app) searchDone(s *search, h *searchHit, r backend.Page[backend.Manga], err error) {
@@ -155,18 +171,7 @@ func ctxTimedOut(err error) bool {
 func (a *app) retrySearch(s *search, h *searchHit) {
 	h.state, h.err, h.items = searchWait, "", nil
 	s.order = slices.DeleteFunc(s.order, func(x *searchHit) bool { return x == h })
-	gen, q, src := s.gen, s.q, h.src
-	sess, ctx := a.conn, a.sessionCtx
-	a.later(func() func() {
-		ctx, cancel := context.WithTimeout(ctx, searchWaitFor)
-		defer cancel()
-		r, err := sess.Browse(ctx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
-		return func() {
-			if gen == s.gen {
-				a.searchDone(s, h, r, err)
-			}
-		}
-	})
+	a.searchOne(s, h)
 }
 
 func (s *search) shown() (groups []*searchHit, waiting int, none []string) {

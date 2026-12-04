@@ -1,6 +1,8 @@
 package main
 
 import (
+	"time"
+
 	"slices"
 	"strings"
 	"testing"
@@ -134,5 +136,31 @@ func TestGlobalSearchRetriesFailedSources(t *testing.T) {
 	})
 	if n := h.fake.Requests("FetchSourceManga"); n == 0 {
 		t.Error("重试成功后没有接着搜")
+	}
+}
+
+// 新一轮搜索取消上一轮：在路上的作废、排队的不再发，服务端只收到这一轮的请求。
+func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas = 3
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
+	release := h.fake.Hold("FetchSourceManga")
+	h.typeInto(zh.NavSearchAll(), "作品 1")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("第一轮发出", func() bool { return h.a.search != nil && !h.a.search.pending && len(h.a.search.hits) > searchParallel })
+	h.post(func() {
+		h.a.searchInput = "作品 2"
+		h.a.startSearch()
+	})
+	h.until("第二轮发出", func() bool { return h.a.search.q == "作品 2" && !h.a.search.pending })
+	release()
+	h.until("第二轮搜完", func() bool {
+		_, waiting, _ := h.a.search.shown()
+		return waiting == 0
+	})
+	h.runFor(100 * time.Millisecond)
+	if n, want := h.fake.Requests("FetchSourceManga"), len(h.a.search.hits); n != want {
+		t.Errorf("服务端收到 %d 次搜索，应只有这一轮的 %d 次", n, want)
 	}
 }
