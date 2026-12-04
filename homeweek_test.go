@@ -116,6 +116,53 @@ func TestHomeWeekHidesEmptyFilters(t *testing.T) {
 	}
 }
 
+func TestHomeWeekPriorityOrderOnScreen(t *testing.T) {
+	h := homeHarness(t)
+	h.tt.SetSize(1280, 1400)
+	now := time.Now().Unix()
+	// 作品 1：特别关心、今天更新且已读完 -> 应沉到未读/进行中后面
+	// 作品 2：特别关心、非今天更新（Added=2 使章节都在入库时抓取）、今天读了一半 -> 应排在普通更新之前
+	// 作品 3：普通作品、今天更新且未读 -> 应在作品 2 之后、作品 1 之前
+	h.fake.Added = 2
+	h.fake.AddedChapters = 2
+	h.fake.SetGlobalMeta(favoriteKey(1), "1700000000")
+	h.fake.SetGlobalMeta(favoriteKey(2), "1700000000")
+
+	ch1 := h.fake.ChapterState(apitest.ChapterID(1, 2))
+	ch1.Read = true
+	ch1.LastReadAt = 0
+	h.fake.SetChapter(apitest.ChapterID(1, 2), ch1)
+
+	ch2 := h.fake.ChapterState(apitest.ChapterID(2, 2))
+	ch2.Read = false
+	ch2.PageCount = 20
+	ch2.LastPage = 2
+	ch2.LastReadAt = now - 60
+	h.fake.SetChapter(apitest.ChapterID(2, 2), ch2)
+
+	ch3 := h.fake.ChapterState(apitest.ChapterID(3, 2))
+	ch3.Read = false
+	ch3.LastReadAt = 0
+	h.fake.SetChapter(apitest.ChapterID(3, 2), ch3)
+
+	h.connect()
+	h.until("这一周优先级", func() bool {
+		return h.weekLoaded() && h.a.marksReady(marks.Favorite) &&
+			h.tt.HasText("虚构作品 1，第 2 话，"+zh.HomeRead())
+	})
+
+	favRead, ok1 := h.tt.Find("虚构作品 1，第 2 话，" + zh.HomeRead())
+	favProg, ok2 := h.tt.Find("虚构作品 2，第 2 话 · " + zh.HomeWeekReadingPercent(15))
+	updUnread, ok3 := h.tt.Find("虚构作品 3，第 2 话")
+	if !ok1 || !ok2 || !ok3 {
+		t.Fatalf("找不到预期条目：ok=(%v,%v,%v) texts=%q", ok1, ok2, ok3, h.tt.Texts())
+	}
+	if !(favProg.X < updUnread.X && updUnread.X < favRead.X) {
+		t.Errorf("这一周横向顺序不对（应为 进行中特别关心 < 未读普通更新 < 已读特别关心）：favProg.X=%v updUnread.X=%v favRead.X=%v",
+			favProg.X, updUnread.X, favRead.X)
+	}
+}
+
 func TestHomeWeekFirstForSavedLayout(t *testing.T) {
 	h := weekHarness(t, 1280, 1400)
 	h.a.cfg.Home = home.Layout{Order: []string{"random", "stale", "later"}}

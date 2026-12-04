@@ -98,3 +98,63 @@ func TestHomeWeekCoverKeepsRoundedPrivacyBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestHomeWeekRecentFinishedShowsVeilAndFavoriteStar(t *testing.T) {
+	h := homeHarness(t)
+	h.connect()
+	h.until("封面", func() bool {
+		return h.homeLoaded() && h.a.mangaByID(1).image != nil
+	})
+	p := h.a.homePage
+	const inset = 20
+	coverH := (weekCoverW*4 + 2) / 3
+	var entry home.WeekEntry
+	view := func(c *ui.Context) {
+		ui.Box(c).Fill().Background(c.Theme().Background).Children(func() {
+			ui.Row(c).Absolute().Left(inset).Top(inset).Size(weekCoverW, float32(coverH+48)).Children(func() {
+				h.a.weekRailTile(c, p, &p.week, entry, 0, weekCoverW, 1, weekMotion{}, weekColors(c.Theme()))
+			})
+		})
+	}
+	tt := ui.NewTesterWith(view, weekCoverW+2*inset, coverH+2*inset+60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	render := func(e home.WeekEntry) *image.RGBA {
+		entry = e
+		tt.Advance(time.Second)
+		tt.Frame()
+		cp := image.NewRGBA(tt.Image().Bounds())
+		copy(cp.Pix, tt.Image().Pix)
+		return cp
+	}
+
+	inProgress := render(home.WeekEntry{
+		Entry: home.Entry{Manga: 1, Chapter: "第 2 话", Pct: 40, Favorite: true},
+		Kind:  home.LaneRecent,
+	})
+	finishedFav := render(home.WeekEntry{
+		Entry: home.Entry{Manga: 1, Chapter: "第 2 话", Pct: 100, Favorite: true},
+		Kind:  home.LaneRecent,
+	})
+	finishedPlain := render(home.WeekEntry{
+		Entry: home.Entry{Manga: 1, Chapter: "第 2 话", Pct: 100, Favorite: false},
+		Kind:  home.LaneRecent,
+	})
+
+	// 1. 阅读区已读完（Pct=100）应盖上 readVeil 阴影遮罩，中心区域亮度明显不同于进行中（Pct=40）
+	cx, cy := inset+weekCoverW/2, inset+coverH/2
+	if inProgress.RGBAAt(cx, cy) == finishedFav.RGBAAt(cx, cy) {
+		t.Fatal("阅读区已读完封面没有盖上阴影遮罩")
+	}
+
+	// 2. 非当天更新的特别关心（在 LaneRecent 里）也应显示右上角星星角标（Top=8, Right=8, Size=20x20）
+	starDiff := 0
+	for y := inset + 8; y < inset+28; y++ {
+		for x := inset + weekCoverW - 28; x < inset+weekCoverW-8; x++ {
+			if finishedFav.RGBAAt(x, y) != finishedPlain.RGBAAt(x, y) {
+				starDiff++
+			}
+		}
+	}
+	if starDiff < 20 {
+		t.Fatalf("阅读区的特别关心作品没有显示右上角星标（diff=%d）", starDiff)
+	}
+}

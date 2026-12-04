@@ -148,7 +148,7 @@ func TestWeekLanes(t *testing.T) {
 		t.Fatalf("没有阅读记录时不该有最近阅读那行：%+v", lanes)
 	}
 	fav, rest := lanes[0], lanes[1]
-	if e := fav.Days[0]; len(e) != 1 || e[0] != (Entry{Manga: 1, Chapter: "第 6 话", Chapters: 2, Unread: 1}) {
+	if e := fav.Days[0]; len(e) != 1 || e[0] != (Entry{Manga: 1, Chapter: "第 6 话", Chapters: 2, Unread: 1, Favorite: true}) {
 		t.Errorf("特别关心今天 %+v", e)
 	}
 	if got := []int{rest.Days[0][0].Manga, rest.Days[0][1].Manga}; !reflect.DeepEqual(got, []int{3, 2}) {
@@ -173,6 +173,9 @@ func TestWeekLanes(t *testing.T) {
 	}
 	if e := rd.Days[1]; len(e) != 1 || e[0].Chapter != "第 2 话" || e[0].Pct != 40 {
 		t.Errorf("一天里一部只留最近读的那话：%+v", e)
+	}
+	if e := rd.Days[3]; len(e) != 2 || e[0].Manga != 5 || e[1].Manga != 6 {
+		t.Errorf("最近阅读应把进行中排在已读完前面：%+v", e)
 	}
 	if got := SummarizeWeek(all, false); got != (WeekSummary{Chapters: 5, Reads: 2}) {
 		t.Errorf("SummarizeWeek = %+v", got)
@@ -245,12 +248,59 @@ func TestWeekSlotsAndEntries(t *testing.T) {
 			t.Fatalf("WeekDayStats = %+v", stats[0])
 		}
 		all := WeekDayEntries(lanes, 0, "")
-		if len(all) != 3 || all[0].Kind != LaneFavorite || all[1].Kind != LaneUpdates || all[2].Kind != LaneRecent {
-			t.Errorf("全部过滤顺序不对：%+v", all)
+		if len(all) != 3 || all[0].Kind != LaneFavorite || all[1].Kind != LaneRecent || all[2].Kind != LaneUpdates {
+			t.Errorf("全部过滤顺序不对（未读/进行中应优先于已读更新）：%+v", all)
+		}
+		if !all[0].Favorite || all[1].Favorite || all[2].Favorite {
+			t.Errorf("特别关心标记不对：%+v", all)
 		}
 		onlyFav := WeekDayEntries(lanes, 0, LaneFavorite)
 		if len(onlyFav) != 1 || onlyFav[0].Manga != 1 {
 			t.Errorf("仅特别关心不对：%+v", onlyFav)
+		}
+	})
+
+	t.Run("全部视图八档优先级与阅读筛选排序", func(t *testing.T) {
+		now := time.Date(2026, 11, 14, 20, 0, 0, 0, time.Local)
+		at := func(h int) int64 { return time.Date(2026, 11, 14, h, 0, 0, 0, time.Local).Unix() }
+		// 故意让已读更新和已读完的时间更晚，验证优先级压过时间顺序
+		ups := []Update{
+			{1, "第 1 话", at(18), true},  // 特别关心更新已读
+			{2, "第 2 话", at(10), false}, // 特别关心更新未读
+			{3, "第 3 话", at(19), true},  // 普通更新已读
+			{4, "第 4 话", at(11), false}, // 普通更新未读
+		}
+		reads := []WeekRead{
+			{5, "第 5 话", at(20), 100}, // 普通阅读已读完
+			{6, "第 6 话", at(12), 40},  // 普通阅读进行中
+			{7, "第 7 话", at(19), 100}, // 特别关心阅读已读完
+			{8, "第 8 话", at(9), 30},   // 特别关心阅读进行中
+		}
+		fav := func(id int) bool { return id == 1 || id == 2 || id == 7 || id == 8 }
+		lanes := Week(ups, fav, reads, now)
+
+		all := WeekDayEntries(lanes, 0, "")
+		var got []int
+		for _, e := range all {
+			got = append(got, e.Manga)
+		}
+		// 2(特更未读) -> 8(特阅进行) -> 4(普更未读) -> 6(普阅进行) -> 1(特更已读) -> 7(特阅已读) -> 3(普更已读) -> 5(普阅已读)
+		want := []int{2, 8, 4, 6, 1, 7, 3, 5}
+		if !slices.Equal(got, want) {
+			t.Fatalf("全部视图优先级不对：got=%v want=%v entries=%+v", got, want, all)
+		}
+
+		onlyRead := WeekDayEntries(lanes, 0, LaneRecent)
+		var gotRead []int
+		for _, e := range onlyRead {
+			gotRead = append(gotRead, e.Manga)
+		}
+		wantRead := []int{8, 6, 7, 5}
+		if !slices.Equal(gotRead, wantRead) {
+			t.Fatalf("最近阅读筛选顺序不对：got=%v want=%v", gotRead, onlyRead)
+		}
+		if !onlyRead[0].Favorite || onlyRead[1].Favorite || !onlyRead[2].Favorite || onlyRead[3].Favorite {
+			t.Errorf("最近阅读特别关心标记不对：%+v", onlyRead)
 		}
 	})
 }
