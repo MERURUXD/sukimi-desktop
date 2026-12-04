@@ -24,6 +24,8 @@ type pluginServer struct {
 	writes   []string
 	settings map[string]string
 	admin    bool
+	fetched  bool // 星海（42）从图源取过详情
+	offline  bool // 图源取不到
 }
 
 func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -104,6 +106,23 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(api.InstallResult{})
 	case "DELETE /api/v1/plugins/fiction.star", "DELETE /api/v1/repos/1":
 		w.WriteHeader(http.StatusNoContent)
+	case "GET /api/v1/manga/42":
+		d := api.MangaDetail{Manga: api.Manga{ID: 42, SourceID: 7, Title: "星海", Initialized: f.fetched}}
+		if f.fetched {
+			d.Manga.Description = "虚构简介"
+			d.Chapters = []api.Chapter{{ID: 420, Name: "第 1 话"}}
+		}
+		reply(d)
+	case "POST /api/v1/manga/42/refresh":
+		if f.offline {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadGateway)
+			json.NewEncoder(w).Encode(api.Error{Code: api.CodeUpstream, Message: "星海书屋: 连不上"})
+			return
+		}
+		f.fetched = true
+		reply(api.MangaDetail{Manga: api.Manga{ID: 42, SourceID: 7, Title: "星海", Description: "虚构简介", Initialized: true},
+			Chapters: []api.Chapter{{ID: 420, Name: "第 1 话"}}})
 	case "POST /api/v1/repos":
 		reply(api.Repo{ID: 2, URL: "https://other.example.invalid/index.json", Name: "另一个"})
 	default:
@@ -286,5 +305,31 @@ func TestUploadExtension(t *testing.T) {
 	_, se = pluginSession(t, false)
 	if _, _, err := se.UploadExtension(ctx, []byte("\x00asm")); !errors.Is(err, backend.ErrForbidden) {
 		t.Fatalf("非管理员上传 %v", err)
+	}
+}
+
+// 浏览里新出现的漫画只有标题和封面：打开时去图源取一次详情，取过的不再取；取不到就报错，不给空壳。
+func TestDetailFetchesMangaNeverFetched(t *testing.T) {
+	f, se := pluginSession(t, false)
+	f.offline = true
+	if _, err := se.MangaDetail(ctx, 42, false); !errors.Is(err, backend.ErrUpstream) {
+		t.Fatalf("图源取不到时 %v", err)
+	}
+	f.offline = false
+	d, err := se.MangaDetail(ctx, 42, false)
+	if err != nil || d.Description != "虚构简介" || len(d.Chapters) != 1 {
+		t.Fatalf("没取过的漫画 %+v, %v", d, err)
+	}
+	if _, err := se.MangaDetail(ctx, 42, false); err != nil {
+		t.Fatal(err)
+	}
+	refreshes := 0
+	for _, w := range f.wrote() {
+		if strings.HasPrefix(w, "POST /api/v1/manga/42/refresh") {
+			refreshes++
+		}
+	}
+	if refreshes != 2 {
+		t.Fatalf("去图源取了 %d 次，应为 2 次（失败一次、成功一次）：%q", refreshes, f.wrote())
 	}
 }
