@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 
@@ -71,6 +72,34 @@ func (d *Dialer) Open(addr string, info backend.ServerInfo, store backend.TokenS
 	return open(addr, info, store, onSignedOut)
 }
 
+var stampShikiVersion sync.Once
+
+// embeddedShikiVersion：内置 Shiki 的版本号要打包时用 ldflags 设，没设（为 dev）时取依赖的模块版本，
+// 关于页与备份里才不是 dev。
+func embeddedShikiVersion(v string) string {
+	if v != "dev" {
+		return v
+	}
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return v
+	}
+	for _, d := range bi.Deps {
+		if d.Path != shikiModule {
+			continue
+		}
+		if d.Replace != nil {
+			d = d.Replace
+		}
+		if d.Version != "" && d.Version != "(devel)" {
+			return d.Version
+		}
+	}
+	return v
+}
+
+const shikiModule = "github.com/MERURUXD/shiki"
+
 func (d *Dialer) startLocal(ctx context.Context) error {
 	if d.dir == "" {
 		return &LocalError{ErrNoLocal}
@@ -80,6 +109,7 @@ func (d *Dialer) startLocal(ctx context.Context) error {
 	if d.srv.Load() != nil {
 		return nil
 	}
+	stampShikiVersion.Do(func() { shikiserver.Version = embeddedShikiVersion(shikiserver.Version) })
 	// 服务端活得比这次连接长，起的时候不跟着连接取消
 	srv, err := shikiserver.New(context.WithoutCancel(ctx), shikiserver.Options{DataDir: d.dir, Embedded: true, Log: slog.Default()})
 	if err != nil {

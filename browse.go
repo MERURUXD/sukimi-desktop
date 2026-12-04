@@ -71,7 +71,9 @@ func (a *app) openBrowse() *browse {
 	if a.browse == nil {
 		a.browse = &browse{srcLang: loadLangFilter(a.cfg.SourceLangs), extLang: loadLangFilter(a.cfg.ExtLangs)}
 		a.loadSources()
-		a.loadExtensions() // 分段上要显示有几个扩展能更新
+		if a.admin() {
+			a.loadExtensions() // 分段上要显示有几个扩展能更新
+		}
 		a.showBrowseSnap(a.browse)
 	}
 	return a.browse
@@ -343,7 +345,11 @@ func (a *app) browseView(c *ui.Context) {
 					case state.loading:
 						ui.Spinner(c)
 					case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
-						emptyBlock(c, m.BrowseNoSourcesTitle(), m.BrowseNoSourcesBody())
+						body := m.BrowseNoSourcesBody()
+						if !a.admin() {
+							body = m.BrowseNoSourcesBodyUser()
+						}
+						emptyBlock(c, m.BrowseNoSourcesTitle(), body)
 					case len(rows) == 0 && b.tab == 0:
 						emptyBlock(c, m.BrowseNoMatchingSources(), "")
 					case len(rows) == 0:
@@ -569,7 +575,13 @@ func (a *app) browseIsland(c *ui.Context, b *browse) {
 			},
 		}
 	}
-	a.islandChoiceButton(c, "browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
+	if a.admin() {
+		a.islandChoiceButton(c, "browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
+	} else {
+		ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, m.BrowseSourcesTab()).FontSize(fontBody).FontWeight(600).SingleLine()
+		})
+	}
 	placeholder := m.BrowseSearchSources()
 	if b.tab == 1 {
 		placeholder = m.BrowseSearchExtensions()
@@ -592,6 +604,15 @@ func (a *app) browseIsland(c *ui.Context, b *browse) {
 
 func (a *app) browseTabs(c *ui.Context, b *browse) {
 	m := locales.In(c.Locale())
+	if !a.admin() {
+		// 扩展只有管理员能管：不给分段，只列图源
+		b.tab = 0
+		if langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
+			a.cfg.SourceLangs = b.srcLang.saved()
+			a.saveConfig()
+		}
+		return
+	}
 	if capsuleTabs(c.Key("tab"), &b.tab, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Shrink(0).Margin(0, 8, 0, 0).Changed() {
 		b.query = ""
 		b.bar.scrollTop(&b.list)

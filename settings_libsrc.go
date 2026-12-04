@@ -280,7 +280,9 @@ func (a *app) librarySettings(c *ui.Context) {
 }
 
 func (a *app) sourceSettings(c *ui.Context) {
-	a.extensionSettings(c)
+	if a.admin() {
+		a.extensionSettings(c)
+	}
 	a.batchMigrationSettings(c)
 	a.sourceServerSettings(c)
 }

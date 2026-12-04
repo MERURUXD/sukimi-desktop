@@ -444,3 +444,42 @@ func TestShikiAddsRepositoryWithPublicKey(t *testing.T) {
 		t.Fatalf("加仓库发出 %+v", sent)
 	}
 }
+
+// 普通用户连 Shiki：扩展、图源设置这些只有管理员能用的不列出来，也不去取扩展列表；管理员照常。
+func TestShikiHidesAdminOnlyActionsForUsers(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), shikiBook())
+	s.AddUser("reader", "reader-password")
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin("reader", "reader-password")
+	h.until("书库", func() bool { return h.a.screen == screenMain })
+	if h.a.admin() {
+		t.Fatal("普通用户被当成了管理员")
+	}
+	h.post(func() { h.a.section = sectionBrowse })
+	h.until("图源列表", func() bool { return h.a.browse != nil && h.a.browse.srcState.loaded })
+	h.settle()
+	if b := h.a.browse; b.extState.loading || b.extState.loaded || b.extState.err != nil {
+		t.Fatal("普通用户还在取扩展列表")
+	}
+	if slices.Contains(h.tt.Texts(), zh.BrowseExtensionsTab(0)) {
+		t.Fatal("普通用户看到了扩展分段")
+	}
+	if !h.tt.HasText(zh.BrowseNoSourcesBodyUser()) {
+		t.Error("没有图源时普通用户看到的还是让自己去装扩展")
+	}
+}
+
+func TestShikiAdminKeepsAdminActions(t *testing.T) {
+	s := shikitest.Start(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.until("主界面", func() bool { return h.a.screen == screenMain })
+	if !h.a.admin() {
+		t.Fatal("管理员没被认出来")
+	}
+}

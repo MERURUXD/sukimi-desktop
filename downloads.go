@@ -24,6 +24,7 @@ type download struct {
 type downloads struct {
 	queue     []download
 	running   bool
+	full      bool // 服务端下载占用到了上限，排着的不会开始
 	loaded    bool
 	loading   bool
 	polling   bool
@@ -143,7 +144,7 @@ func (a *app) scheduleDownloads(q *downloads) {
 
 func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
 	q.err, q.loaded = nil, true
-	q.running = r.Running
+	q.running, q.full = r.Running, r.Full
 	was := map[int]bool{}
 	for _, d := range q.queue {
 		if d.state != backend.DownloadFinished {
@@ -312,8 +313,12 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 		detail := menuItem{label: m.CommonViewDetails(), do: func() { a.openDetailFrom(ref, sectionDownload) }}
 		switch d.state {
 		case backend.DownloadFinished:
-			return []menuItem{{label: m.DownloadsStartReading(), do: func() { a.readDownload(q, d) }}, detail, {separator: true},
-				{label: m.DownloadsDeleteChapter(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{d.chapter}}) }}}
+			items := []menuItem{{label: m.DownloadsStartReading(), do: func() { a.readDownload(q, d) }}, detail}
+			if !a.admin() {
+				return items
+			}
+			return append(items, menuItem{separator: true},
+				menuItem{label: m.DownloadsDeleteChapter(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{d.chapter}}) }})
 		case backend.DownloadFailed:
 			return []menuItem{{label: m.CommonRetry(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}}) }}, detail, {separator: true},
 				{label: m.DownloadsRemoveFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
@@ -457,6 +462,10 @@ func (a *app) downloadsStatus(c *ui.Context, q *downloads) {
 		}
 		if k := n[backend.DownloadQueued]; k > 0 {
 			parts = append(parts, m.DownloadsStatusQueued(k))
+			if q.full {
+				// 不说的话排着的看起来像停住了
+				parts = append(parts, m.DownloadsStatusFull())
+			}
 		}
 		if k := n[backend.DownloadFailed]; k > 0 {
 			parts = append(parts, m.DownloadsStatusFailed(k))
@@ -499,7 +508,7 @@ func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 	if ids := q.ids(backend.DownloadFailed); len(ids) > 0 {
 		items = append(items, menuItem{label: m.DownloadsRetryAllFailed(), do: func() { a.runDownload(downloadCommand{kind: downloadRetry, ids: ids}) }})
 	}
-	if ids := q.ids(backend.DownloadFinished); len(ids) > 0 {
+	if ids := q.ids(backend.DownloadFinished); len(ids) > 0 && a.admin() {
 		items = append(items, menuItem{label: m.DownloadsDeleteFinished(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadDelete, ids: ids}) }})
 	}
 	return append(items, menuItem{label: m.DownloadsViewDownloaded(), do: a.showDownloadedLibrary})

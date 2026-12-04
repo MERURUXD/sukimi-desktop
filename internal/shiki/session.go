@@ -148,6 +148,7 @@ type Session struct {
 	lost  bool // 这一轮登录已经失效、通知过了
 	// saveErr 是这一轮最近一次没存上的续期令牌，登录、恢复时报给界面
 	saveErr error
+	admin   bool // 当前账号是管理员，随账号号一起记
 	// names 是上次取到的图源名，图源列表一时取不到时先用它（只整份替换，不就地改）
 	names map[int64]string
 }
@@ -184,7 +185,7 @@ func (s *Session) saved(epoch int, se api.Session) {
 	if s.epoch != epoch {
 		return
 	}
-	s.user, s.lost = se.User.ID, false
+	s.user, s.admin, s.lost = se.User.ID, se.User.Role == roleAdmin, false
 	if err := s.store.Save(se.RefreshToken); err != nil {
 		s.saveErr = &backend.TokenSaveError{Err: err}
 	}
@@ -316,10 +317,19 @@ func (s *Session) Me(ctx context.Context) (api.User, error) {
 	u, err := call(ctx, s, func(c *client.Client) (api.User, error) { return c.Me(ctx) })
 	if err == nil {
 		s.mu.Lock()
-		s.user = u.ID
+		s.user, s.admin = u.ID, u.Role == roleAdmin
 		s.mu.Unlock()
 	}
 	return u, err
+}
+
+const roleAdmin = "admin"
+
+// Admin 是会话恢复或登录时查到的角色。
+func (s *Session) Admin() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.admin
 }
 
 // SignOut 作废服务端上的这一轮会话（尽力而为，在后台发），删掉本机令牌；删不掉时报错。
@@ -327,7 +337,7 @@ func (s *Session) SignOut() error {
 	s.mu.Lock()
 	old := s.c
 	s.epoch++
-	s.c, s.user, s.lost = s.newClient(s.epoch), 0, false
+	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
 	err := s.store.Clear()
 	s.mu.Unlock()
 	go func() {
