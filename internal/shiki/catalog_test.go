@@ -3,6 +3,7 @@ package shiki_test
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -37,6 +38,12 @@ func (f *pluginServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)
 		json.NewEncoder(w).Encode(api.Error{Code: api.CodeForbidden, Message: "admins only"})
+		return
+	}
+	if r.Method+" "+r.URL.Path == "POST /api/v1/plugins/upload" {
+		module, _ := io.ReadAll(r.Body)
+		f.writes = append(f.writes, "UPLOAD "+r.Header.Get("Content-Type")+" "+string(module))
+		reply(api.InstallResult{Plugin: api.Plugin{ID: "fiction.local", Version: "0.1.0"}})
 		return
 	}
 	var body json.RawMessage
@@ -264,5 +271,20 @@ func TestSourceLoginAndClearSecret(t *testing.T) {
 	}
 	if got := f.wrote(); got[len(got)-1] != `POST /api/v1/sources/7/login {"values":{"pass":"虚构密码","user":"reader"}}` {
 		t.Fatalf("登录发出 %q", got[len(got)-1])
+	}
+}
+
+func TestUploadExtension(t *testing.T) {
+	f, se := pluginSession(t, true)
+	id, version, err := se.UploadExtension(ctx, []byte("\x00asm fictional module"))
+	if err != nil || id != "fiction.local" || version != "0.1.0" {
+		t.Fatalf("上传 %q %q, %v", id, version, err)
+	}
+	if got := f.wrote(); !slices.Equal(got, []string{"UPLOAD application/wasm \x00asm fictional module"}) {
+		t.Fatalf("发出 %q", got)
+	}
+	_, se = pluginSession(t, false)
+	if _, _, err := se.UploadExtension(ctx, []byte("\x00asm")); !errors.Is(err, backend.ErrForbidden) {
+		t.Fatalf("非管理员上传 %v", err)
 	}
 }

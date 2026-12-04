@@ -1,5 +1,15 @@
 {
   "@@locale": "zh-Hans",
+  "@browseExtensionFileInstalled": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "@detailBackTo": {
     "placeholders": {
       "name": {
@@ -752,6 +762,12 @@
   "browseExtensionBusy": "{action, select, install {正在安装扩展…} update {正在更新扩展…} uninstall {正在卸载扩展…} other {正在处理扩展…}}",
   "browseExtensionDone": "{action, select, install {扩展安装完成} update {扩展更新完成} uninstall {扩展卸载完成} other {扩展操作完成}}",
   "browseExtensionFailed": "{action, select, install {安装扩展失败：{detail}} update {更新扩展失败：{detail}} uninstall {卸载扩展失败：{detail}} other {扩展操作失败：{detail}}}",
+  "browseExtensionFileButton": "安装",
+  "browseExtensionFileFilter": "Shiki 插件",
+  "browseExtensionFileInstalled": "已从文件安装 {name} {version}",
+  "browseExtensionFileTitle": "选择插件文件",
+  "browseExtensionFileTooLarge": "插件文件不能超过 64 MB",
+  "browseExtensionFromFile": "从文件安装扩展",
   "browseExtensionHasUpdate": "有新版本",
   "browseExtensionPartial": "{action, select, install {部分扩展未完成安装，请重试} update {部分扩展未完成更新，请重试} uninstall {部分扩展未完成卸载，请重试} other {部分扩展未完成操作，请重试}}",
   "browseExtensionRepositories": "扩展仓库",

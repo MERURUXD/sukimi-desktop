@@ -93,6 +93,13 @@ type SourceLogins interface {
 	ClearSourceSecret(ctx context.Context, source, id string) ([]Setting, error)
 }
 
+// ExtensionUploads 用本地的插件文件安装或更新扩展（Shiki）。Conn 不一定实现，界面用类型断言取。
+// 文件不经仓库，没有仓库签名可验；从仓库装的插件不能被它替换。
+type ExtensionUploads interface {
+	// UploadExtension 返回装上的扩展 ID 与版本。
+	UploadExtension(ctx context.Context, module []byte) (id, version string, err error)
+}
+
 // Extensions 是图源列表、扩展、扩展仓库与图源设置。
 // 结果对不上请求（列表缺失、写入没有确认）时返回 ErrIncomplete。
 type Extensions interface {

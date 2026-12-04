@@ -1,5 +1,15 @@
 {
   "@@locale": "en",
+  "@browseExtensionFileInstalled": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "@detailUpdatedOn": {
     "placeholders": {
       "date": {
@@ -60,6 +70,12 @@
   "browseExtensionBusy": "{action, select, install {Installing extensions…} update {Updating extensions…} uninstall {Uninstalling extensions…} other {Updating extensions…}}",
   "browseExtensionDone": "{action, select, install {Extensions installed} update {Extensions updated} uninstall {Extensions uninstalled} other {Extension action complete}}",
   "browseExtensionFailed": "{action, select, install {Could not install the extension: {detail}} update {Could not update the extension: {detail}} uninstall {Could not uninstall the extension: {detail}} other {Extension action failed: {detail}}}",
+  "browseExtensionFileButton": "Install",
+  "browseExtensionFileFilter": "Shiki plugin",
+  "browseExtensionFileInstalled": "Installed {name} {version} from file",
+  "browseExtensionFileTitle": "Choose a plugin file",
+  "browseExtensionFileTooLarge": "Plugin files can't be larger than 64 MB",
+  "browseExtensionFromFile": "Install extension from file",
   "browseExtensionHasUpdate": "Update available",
   "browseExtensionPartial": "{action, select, install {Some extensions were not installed. Try again.} update {Some extensions were not updated. Try again.} uninstall {Some extensions were not uninstalled. Try again.} other {Some extension actions did not finish. Try again.}}",
   "browseExtensionRepositories": "Extension repositories",

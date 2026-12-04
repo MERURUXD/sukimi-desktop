@@ -511,6 +511,68 @@ func (msgs Messages) BrowseExtensionFailed(action string, detail string) string 
 	return Catalog.Format(msgs.locale, "browseExtensionFailed", map[string]any{"action": action, "detail": detail})
 }
 
+// BrowseExtensionFileButton says "安装"
+// in the language the app shows.
+func BrowseExtensionFileButton() string { return In(i18n.Locale()).BrowseExtensionFileButton() }
+
+// BrowseExtensionFileButton says "安装"
+// in the language of msgs.
+func (msgs Messages) BrowseExtensionFileButton() string {
+	return Catalog.Format(msgs.locale, "browseExtensionFileButton", nil)
+}
+
+// BrowseExtensionFileFilter says "Shiki 插件"
+// in the language the app shows.
+func BrowseExtensionFileFilter() string { return In(i18n.Locale()).BrowseExtensionFileFilter() }
+
+// BrowseExtensionFileFilter says "Shiki 插件"
+// in the language of msgs.
+func (msgs Messages) BrowseExtensionFileFilter() string {
+	return Catalog.Format(msgs.locale, "browseExtensionFileFilter", nil)
+}
+
+// BrowseExtensionFileInstalled says "已从文件安装 {name} {version}"
+// in the language the app shows.
+func BrowseExtensionFileInstalled(name string, version string) string {
+	return In(i18n.Locale()).BrowseExtensionFileInstalled(name, version)
+}
+
+// BrowseExtensionFileInstalled says "已从文件安装 {name} {version}"
+// in the language of msgs.
+func (msgs Messages) BrowseExtensionFileInstalled(name string, version string) string {
+	return Catalog.Format(msgs.locale, "browseExtensionFileInstalled", map[string]any{"name": name, "version": version})
+}
+
+// BrowseExtensionFileTitle says "选择插件文件"
+// in the language the app shows.
+func BrowseExtensionFileTitle() string { return In(i18n.Locale()).BrowseExtensionFileTitle() }
+
+// BrowseExtensionFileTitle says "选择插件文件"
+// in the language of msgs.
+func (msgs Messages) BrowseExtensionFileTitle() string {
+	return Catalog.Format(msgs.locale, "browseExtensionFileTitle", nil)
+}
+
+// BrowseExtensionFileTooLarge says "插件文件不能超过 64 MB"
+// in the language the app shows.
+func BrowseExtensionFileTooLarge() string { return In(i18n.Locale()).BrowseExtensionFileTooLarge() }
+
+// BrowseExtensionFileTooLarge says "插件文件不能超过 64 MB"
+// in the language of msgs.
+func (msgs Messages) BrowseExtensionFileTooLarge() string {
+	return Catalog.Format(msgs.locale, "browseExtensionFileTooLarge", nil)
+}
+
+// BrowseExtensionFromFile says "从文件安装扩展"
+// in the language the app shows.
+func BrowseExtensionFromFile() string { return In(i18n.Locale()).BrowseExtensionFromFile() }
+
+// BrowseExtensionFromFile says "从文件安装扩展"
+// in the language of msgs.
+func (msgs Messages) BrowseExtensionFromFile() string {
+	return Catalog.Format(msgs.locale, "browseExtensionFromFile", nil)
+}
+
 // BrowseExtensionHasUpdate says "有新版本"
 // in the language the app shows.
 func BrowseExtensionHasUpdate() string { return In(i18n.Locale()).BrowseExtensionHasUpdate() }
