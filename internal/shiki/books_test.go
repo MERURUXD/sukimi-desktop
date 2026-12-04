@@ -35,9 +35,9 @@ func library() shikitest.Backup {
 		Categories: []shikitest.Category{{Name: "追更", Order: 0}},
 		Sources:    []shikitest.Source{{Name: "虚构图源", SourceID: 4242}},
 		Manga: []shikitest.Manga{
-			{Source: 4242, URL: "/m/star", Title: "星海", Author: "甲", Favorite: true, Categories: []int64{0},
+			{Source: 4242, URL: "/m/star", Title: "星海", Author: "甲", Favorite: true, Initialized: true, Categories: []int64{0},
 				Chapters: chapters("/m/star", 1), History: []shikitest.History{{URL: "/m/star/1", LastRead: 1_760_000_000_000}}},
-			{Source: 4242, URL: "/m/fog", Title: "雾港", Favorite: true, Chapters: chapters("/m/fog", 1)},
+			{Source: 4242, URL: "/m/fog", Title: "雾港", Favorite: true, Initialized: true, Chapters: chapters("/m/fog", 1)},
 		},
 	}
 }

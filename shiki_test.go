@@ -35,7 +35,7 @@ func shikiBook() shikitest.Backup {
 	}
 	return shikitest.Backup{
 		Sources: []shikitest.Source{{Name: "虚构图源", SourceID: 4242}},
-		Manga:   []shikitest.Manga{{Source: 4242, URL: "/m/star", Title: "星海", Favorite: true, Chapters: chapters}},
+		Manga:   []shikitest.Manga{{Source: 4242, URL: "/m/star", Title: "星海", Favorite: true, Initialized: true, Chapters: chapters}},
 	}
 }
 
