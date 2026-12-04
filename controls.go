@@ -140,19 +140,6 @@ func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
 		Children(func() { ui.Icon(c, icon).Size(15, 15) })
 }
 
-func todo(c *ui.Context, what string) {
-	c.Toast(locales.In(c.Locale()).CommonComingLater(what))
-}
-
-func todoLink(c *ui.Context, text, what string) {
-	l := ui.ButtonBase(c).Label(what).Height(24).Padding(0, 4).Radius(12).Children(func() {
-		ui.Text(c, text).FontSize(fontSmall).TextColor(c.Theme().TextMuted).SingleLine()
-	})
-	if l.Clicked() {
-		todo(c, what)
-	}
-}
-
 func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll string, actions []string) bool {
 	if width < widest-60 {
 		return true

@@ -352,8 +352,6 @@ func CanonicalTag(raw string) string {
 	return t
 }
 
-func IsStopTag(name string) bool { return stopTags[strings.ToLower(squash(name))] }
-
 func GenresOf(raw []string) []string {
 	var out []string
 	for _, g := range raw {

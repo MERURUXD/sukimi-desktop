@@ -2117,16 +2117,6 @@ func (msgs Messages) CommonClose() string {
 	return Catalog.Format(msgs.locale, "commonClose", nil)
 }
 
-// CommonComingLater says "{feature}尚未支持"
-// in the language the app shows.
-func CommonComingLater(feature string) string { return In(i18n.Locale()).CommonComingLater(feature) }
-
-// CommonComingLater says "{feature}尚未支持"
-// in the language of msgs.
-func (msgs Messages) CommonComingLater(feature string) string {
-	return Catalog.Format(msgs.locale, "commonComingLater", map[string]any{"feature": feature})
-}
-
 // CommonContinueReading says "继续阅读"
 // in the language the app shows.
 func CommonContinueReading() string { return In(i18n.Locale()).CommonContinueReading() }
