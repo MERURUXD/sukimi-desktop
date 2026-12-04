@@ -20,18 +20,19 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
-	tt := ui.NewTester(lab.view, 1280, 820)
+	tt := ui.NewTester(lab.view, 960, 620)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
 	// 遍历全部 7 个类别，确认均能稳定渲染无 panic
 	for _, entry := range labNavEntries {
-		if err := tt.Click(entry.title); err != nil {
-			t.Fatalf("侧栏点击类别 %q 失败：%v", entry.title, err)
+		title := entry.title(zh)
+		if err := tt.Click(title); err != nil {
+			t.Fatalf("侧栏点击类别 %q 失败：%v", title, err)
 		}
 		tt.Frame()
 		if lab.page != entry.id {
-			t.Fatalf("点击 %q 后预期切到 %q，实际 %q", entry.title, entry.id, lab.page)
+			t.Fatalf("点击 %q 后预期切到 %q，实际 %q", title, entry.id, lab.page)
 		}
 	}
 
@@ -108,6 +109,40 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 	tt.Frame()
 	if lab.forceDisabled || lab.forceCompact || lab.materialIdx != 0 || lab.backdropIdx != 0 {
 		t.Fatal("点击重置后状态未恢复默认")
+	}
+}
+
+func TestComponentLabEnglishLocale(t *testing.T) {
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 960, 620)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	// 英文环境下侧栏导航、顶栏调试器与重置按钮均应走英文消息目录
+	if err := tt.Click("Controls"); err != nil {
+		t.Fatalf("英文环境下未找到 Controls 侧栏项：%v", err)
+	}
+	tt.Frame()
+	if lab.page != labControls {
+		t.Fatalf("点击 Controls 后预期切到 %q，实际 %q", labControls, lab.page)
+	}
+	if err := tt.Click("Inspector"); err != nil {
+		t.Fatalf("英文环境下未找到 Inspector 按钮：%v", err)
+	}
+	tt.Frame()
+	if !lab.inspectorOpen {
+		t.Fatal("英文环境下点击 Inspector 后应展开调试面板")
+	}
+	if err := tt.Click("Reset all"); err != nil {
+		t.Fatalf("英文环境下未找到 Reset all 按钮：%v", err)
 	}
 }
 

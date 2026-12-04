@@ -21426,3 +21426,1753 @@ func SettingsSuwayomiImportMarksFailed(detail string) string {
 func (msgs Messages) SettingsSuwayomiImportMarksFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsSuwayomiImportMarksFailed", map[string]any{"detail": detail})
 }
+
+// CommonClear says "清除"
+// in the language the app shows.
+func CommonClear() string { return In(i18n.Locale()).CommonClear() }
+
+// CommonClear says "清除"
+// in the language of msgs.
+func (msgs Messages) CommonClear() string {
+	return Catalog.Format(msgs.locale, "commonClear", nil)
+}
+
+// LabCatalogGroup says "组件目录"
+// in the language the app shows.
+func LabCatalogGroup() string { return In(i18n.Locale()).LabCatalogGroup() }
+
+// LabCatalogGroup says "组件目录"
+// in the language of msgs.
+func (msgs Messages) LabCatalogGroup() string {
+	return Catalog.Format(msgs.locale, "labCatalogGroup", nil)
+}
+
+// LabSearchPlaceholder says "筛选组件类别…"
+// in the language the app shows.
+func LabSearchPlaceholder() string { return In(i18n.Locale()).LabSearchPlaceholder() }
+
+// LabSearchPlaceholder says "筛选组件类别…"
+// in the language of msgs.
+func (msgs Messages) LabSearchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "labSearchPlaceholder", nil)
+}
+
+// LabSearchLabel says "筛选组件类别"
+// in the language the app shows.
+func LabSearchLabel() string { return In(i18n.Locale()).LabSearchLabel() }
+
+// LabSearchLabel says "筛选组件类别"
+// in the language of msgs.
+func (msgs Messages) LabSearchLabel() string {
+	return Catalog.Format(msgs.locale, "labSearchLabel", nil)
+}
+
+// LabSearchEmpty says "没有匹配的组件类别"
+// in the language the app shows.
+func LabSearchEmpty() string { return In(i18n.Locale()).LabSearchEmpty() }
+
+// LabSearchEmpty says "没有匹配的组件类别"
+// in the language of msgs.
+func (msgs Messages) LabSearchEmpty() string {
+	return Catalog.Format(msgs.locale, "labSearchEmpty", nil)
+}
+
+// LabBuildMetric says "构帧 {ms} ms"
+// in the language the app shows.
+func LabBuildMetric(ms string) string { return In(i18n.Locale()).LabBuildMetric(ms) }
+
+// LabBuildMetric says "构帧 {ms} ms"
+// in the language of msgs.
+func (msgs Messages) LabBuildMetric(ms string) string {
+	return Catalog.Format(msgs.locale, "labBuildMetric", map[string]any{"ms": ms})
+}
+
+// LabReset says "重置"
+// in the language the app shows.
+func LabReset() string { return In(i18n.Locale()).LabReset() }
+
+// LabReset says "重置"
+// in the language of msgs.
+func (msgs Messages) LabReset() string {
+	return Catalog.Format(msgs.locale, "labReset", nil)
+}
+
+// LabReady says "Component Lab 已就绪"
+// in the language the app shows.
+func LabReady() string { return In(i18n.Locale()).LabReady() }
+
+// LabReady says "Component Lab 已就绪"
+// in the language of msgs.
+func (msgs Messages) LabReady() string {
+	return Catalog.Format(msgs.locale, "labReady", nil)
+}
+
+// LabWaitingEvent says "等待交互…"
+// in the language the app shows.
+func LabWaitingEvent() string { return In(i18n.Locale()).LabWaitingEvent() }
+
+// LabWaitingEvent says "等待交互…"
+// in the language of msgs.
+func (msgs Messages) LabWaitingEvent() string {
+	return Catalog.Format(msgs.locale, "labWaitingEvent", nil)
+}
+
+// LabNavFoundations says "设计基础"
+// in the language the app shows.
+func LabNavFoundations() string { return In(i18n.Locale()).LabNavFoundations() }
+
+// LabNavFoundations says "设计基础"
+// in the language of msgs.
+func (msgs Messages) LabNavFoundations() string {
+	return Catalog.Format(msgs.locale, "labNavFoundations", nil)
+}
+
+// LabNavControls says "基础控件"
+// in the language the app shows.
+func LabNavControls() string { return In(i18n.Locale()).LabNavControls() }
+
+// LabNavControls says "基础控件"
+// in the language of msgs.
+func (msgs Messages) LabNavControls() string {
+	return Catalog.Format(msgs.locale, "labNavControls", nil)
+}
+
+// LabNavNavigation says "导航与工具栏"
+// in the language the app shows.
+func LabNavNavigation() string { return In(i18n.Locale()).LabNavNavigation() }
+
+// LabNavNavigation says "导航与工具栏"
+// in the language of msgs.
+func (msgs Messages) LabNavNavigation() string {
+	return Catalog.Format(msgs.locale, "labNavNavigation", nil)
+}
+
+// LabNavCards says "卡片与列表"
+// in the language the app shows.
+func LabNavCards() string { return In(i18n.Locale()).LabNavCards() }
+
+// LabNavCards says "卡片与列表"
+// in the language of msgs.
+func (msgs Messages) LabNavCards() string {
+	return Catalog.Format(msgs.locale, "labNavCards", nil)
+}
+
+// LabNavOverlays says "浮层"
+// in the language the app shows.
+func LabNavOverlays() string { return In(i18n.Locale()).LabNavOverlays() }
+
+// LabNavOverlays says "浮层"
+// in the language of msgs.
+func (msgs Messages) LabNavOverlays() string {
+	return Catalog.Format(msgs.locale, "labNavOverlays", nil)
+}
+
+// LabNavFeedback says "状态与加载"
+// in the language the app shows.
+func LabNavFeedback() string { return In(i18n.Locale()).LabNavFeedback() }
+
+// LabNavFeedback says "状态与加载"
+// in the language of msgs.
+func (msgs Messages) LabNavFeedback() string {
+	return Catalog.Format(msgs.locale, "labNavFeedback", nil)
+}
+
+// LabNavMotion says "动效与过渡"
+// in the language the app shows.
+func LabNavMotion() string { return In(i18n.Locale()).LabNavMotion() }
+
+// LabNavMotion says "动效与过渡"
+// in the language of msgs.
+func (msgs Messages) LabNavMotion() string {
+	return Catalog.Format(msgs.locale, "labNavMotion", nil)
+}
+
+// LabMatLiquid says "液态"
+// in the language the app shows.
+func LabMatLiquid() string { return In(i18n.Locale()).LabMatLiquid() }
+
+// LabMatLiquid says "液态"
+// in the language of msgs.
+func (msgs Messages) LabMatLiquid() string {
+	return Catalog.Format(msgs.locale, "labMatLiquid", nil)
+}
+
+// LabMatStandard says "标准"
+// in the language the app shows.
+func LabMatStandard() string { return In(i18n.Locale()).LabMatStandard() }
+
+// LabMatStandard says "标准"
+// in the language of msgs.
+func (msgs Messages) LabMatStandard() string {
+	return Catalog.Format(msgs.locale, "labMatStandard", nil)
+}
+
+// LabMatFrost says "磨砂"
+// in the language the app shows.
+func LabMatFrost() string { return In(i18n.Locale()).LabMatFrost() }
+
+// LabMatFrost says "磨砂"
+// in the language of msgs.
+func (msgs Messages) LabMatFrost() string {
+	return Catalog.Format(msgs.locale, "labMatFrost", nil)
+}
+
+// LabMatSolid says "实底"
+// in the language the app shows.
+func LabMatSolid() string { return In(i18n.Locale()).LabMatSolid() }
+
+// LabMatSolid says "实底"
+// in the language of msgs.
+func (msgs Messages) LabMatSolid() string {
+	return Catalog.Format(msgs.locale, "labMatSolid", nil)
+}
+
+// LabBgCanvas says "画布"
+// in the language the app shows.
+func LabBgCanvas() string { return In(i18n.Locale()).LabBgCanvas() }
+
+// LabBgCanvas says "画布"
+// in the language of msgs.
+func (msgs Messages) LabBgCanvas() string {
+	return Catalog.Format(msgs.locale, "labBgCanvas", nil)
+}
+
+// LabBgStripes says "条纹"
+// in the language the app shows.
+func LabBgStripes() string { return In(i18n.Locale()).LabBgStripes() }
+
+// LabBgStripes says "条纹"
+// in the language of msgs.
+func (msgs Messages) LabBgStripes() string {
+	return Catalog.Format(msgs.locale, "labBgStripes", nil)
+}
+
+// LabBgFlow says "流光"
+// in the language the app shows.
+func LabBgFlow() string { return In(i18n.Locale()).LabBgFlow() }
+
+// LabBgFlow says "流光"
+// in the language of msgs.
+func (msgs Messages) LabBgFlow() string {
+	return Catalog.Format(msgs.locale, "labBgFlow", nil)
+}
+
+// LabBgCovers says "封面"
+// in the language the app shows.
+func LabBgCovers() string { return In(i18n.Locale()).LabBgCovers() }
+
+// LabBgCovers says "封面"
+// in the language of msgs.
+func (msgs Messages) LabBgCovers() string {
+	return Catalog.Format(msgs.locale, "labBgCovers", nil)
+}
+
+// LabInspector says "调试"
+// in the language the app shows.
+func LabInspector() string { return In(i18n.Locale()).LabInspector() }
+
+// LabInspector says "调试"
+// in the language of msgs.
+func (msgs Messages) LabInspector() string {
+	return Catalog.Format(msgs.locale, "labInspector", nil)
+}
+
+// LabInspectorLabel says "调试检查器"
+// in the language the app shows.
+func LabInspectorLabel() string { return In(i18n.Locale()).LabInspectorLabel() }
+
+// LabInspectorLabel says "调试检查器"
+// in the language of msgs.
+func (msgs Messages) LabInspectorLabel() string {
+	return Catalog.Format(msgs.locale, "labInspectorLabel", nil)
+}
+
+// LabInspectorTitle says "预览调试器"
+// in the language the app shows.
+func LabInspectorTitle() string { return In(i18n.Locale()).LabInspectorTitle() }
+
+// LabInspectorTitle says "预览调试器"
+// in the language of msgs.
+func (msgs Messages) LabInspectorTitle() string {
+	return Catalog.Format(msgs.locale, "labInspectorTitle", nil)
+}
+
+// LabInspectorResetAll says "全部恢复"
+// in the language the app shows.
+func LabInspectorResetAll() string { return In(i18n.Locale()).LabInspectorResetAll() }
+
+// LabInspectorResetAll says "全部恢复"
+// in the language of msgs.
+func (msgs Messages) LabInspectorResetAll() string {
+	return Catalog.Format(msgs.locale, "labInspectorResetAll", nil)
+}
+
+// LabInspectorTextSection says "文本长度与语言"
+// in the language the app shows.
+func LabInspectorTextSection() string { return In(i18n.Locale()).LabInspectorTextSection() }
+
+// LabInspectorTextSection says "文本长度与语言"
+// in the language of msgs.
+func (msgs Messages) LabInspectorTextSection() string {
+	return Catalog.Format(msgs.locale, "labInspectorTextSection", nil)
+}
+
+// LabTextNormal says "标准"
+// in the language the app shows.
+func LabTextNormal() string { return In(i18n.Locale()).LabTextNormal() }
+
+// LabTextNormal says "标准"
+// in the language of msgs.
+func (msgs Messages) LabTextNormal() string {
+	return Catalog.Format(msgs.locale, "labTextNormal", nil)
+}
+
+// LabTextLong says "长文"
+// in the language the app shows.
+func LabTextLong() string { return In(i18n.Locale()).LabTextLong() }
+
+// LabTextLong says "长文"
+// in the language of msgs.
+func (msgs Messages) LabTextLong() string {
+	return Catalog.Format(msgs.locale, "labTextLong", nil)
+}
+
+// LabTextOverflow says "溢出"
+// in the language the app shows.
+func LabTextOverflow() string { return In(i18n.Locale()).LabTextOverflow() }
+
+// LabTextOverflow says "溢出"
+// in the language of msgs.
+func (msgs Messages) LabTextOverflow() string {
+	return Catalog.Format(msgs.locale, "labTextOverflow", nil)
+}
+
+// LabInspectorZoomSection says "文字缩放（TextScale）"
+// in the language the app shows.
+func LabInspectorZoomSection() string { return In(i18n.Locale()).LabInspectorZoomSection() }
+
+// LabInspectorZoomSection says "文字缩放（TextScale）"
+// in the language of msgs.
+func (msgs Messages) LabInspectorZoomSection() string {
+	return Catalog.Format(msgs.locale, "labInspectorZoomSection", nil)
+}
+
+// LabInspectorStateSection says "交互状态覆写"
+// in the language the app shows.
+func LabInspectorStateSection() string { return In(i18n.Locale()).LabInspectorStateSection() }
+
+// LabInspectorStateSection says "交互状态覆写"
+// in the language of msgs.
+func (msgs Messages) LabInspectorStateSection() string {
+	return Catalog.Format(msgs.locale, "labInspectorStateSection", nil)
+}
+
+// LabStateDisabled says "禁用态（Disabled）"
+// in the language the app shows.
+func LabStateDisabled() string { return In(i18n.Locale()).LabStateDisabled() }
+
+// LabStateDisabled says "禁用态（Disabled）"
+// in the language of msgs.
+func (msgs Messages) LabStateDisabled() string {
+	return Catalog.Format(msgs.locale, "labStateDisabled", nil)
+}
+
+// LabStateLoading says "加载态（Loading）"
+// in the language the app shows.
+func LabStateLoading() string { return In(i18n.Locale()).LabStateLoading() }
+
+// LabStateLoading says "加载态（Loading）"
+// in the language of msgs.
+func (msgs Messages) LabStateLoading() string {
+	return Catalog.Format(msgs.locale, "labStateLoading", nil)
+}
+
+// LabStateCompact says "紧凑尺寸（32 DIP）"
+// in the language the app shows.
+func LabStateCompact() string { return In(i18n.Locale()).LabStateCompact() }
+
+// LabStateCompact says "紧凑尺寸（32 DIP）"
+// in the language of msgs.
+func (msgs Messages) LabStateCompact() string {
+	return Catalog.Format(msgs.locale, "labStateCompact", nil)
+}
+
+// LabInspectorA11ySection says "无障碍偏好模拟"
+// in the language the app shows.
+func LabInspectorA11ySection() string { return In(i18n.Locale()).LabInspectorA11ySection() }
+
+// LabInspectorA11ySection says "无障碍偏好模拟"
+// in the language of msgs.
+func (msgs Messages) LabInspectorA11ySection() string {
+	return Catalog.Format(msgs.locale, "labInspectorA11ySection", nil)
+}
+
+// LabA11yReduceMotion says "减少动态（ReduceMotion）"
+// in the language the app shows.
+func LabA11yReduceMotion() string { return In(i18n.Locale()).LabA11yReduceMotion() }
+
+// LabA11yReduceMotion says "减少动态（ReduceMotion）"
+// in the language of msgs.
+func (msgs Messages) LabA11yReduceMotion() string {
+	return Catalog.Format(msgs.locale, "labA11yReduceMotion", nil)
+}
+
+// LabA11yReduceTransparency says "减少透明（ReduceTransparency）"
+// in the language the app shows.
+func LabA11yReduceTransparency() string { return In(i18n.Locale()).LabA11yReduceTransparency() }
+
+// LabA11yReduceTransparency says "减少透明（ReduceTransparency）"
+// in the language of msgs.
+func (msgs Messages) LabA11yReduceTransparency() string {
+	return Catalog.Format(msgs.locale, "labA11yReduceTransparency", nil)
+}
+
+// LabA11yHighContrast says "高对比度（HighContrast）"
+// in the language the app shows.
+func LabA11yHighContrast() string { return In(i18n.Locale()).LabA11yHighContrast() }
+
+// LabA11yHighContrast says "高对比度（HighContrast）"
+// in the language of msgs.
+func (msgs Messages) LabA11yHighContrast() string {
+	return Catalog.Format(msgs.locale, "labA11yHighContrast", nil)
+}
+
+// LabBadgeHighContrast says "高对比度"
+// in the language the app shows.
+func LabBadgeHighContrast() string { return In(i18n.Locale()).LabBadgeHighContrast() }
+
+// LabBadgeHighContrast says "高对比度"
+// in the language of msgs.
+func (msgs Messages) LabBadgeHighContrast() string {
+	return Catalog.Format(msgs.locale, "labBadgeHighContrast", nil)
+}
+
+// LabBadgeReduceTransparency says "减少透明"
+// in the language the app shows.
+func LabBadgeReduceTransparency() string { return In(i18n.Locale()).LabBadgeReduceTransparency() }
+
+// LabBadgeReduceTransparency says "减少透明"
+// in the language of msgs.
+func (msgs Messages) LabBadgeReduceTransparency() string {
+	return Catalog.Format(msgs.locale, "labBadgeReduceTransparency", nil)
+}
+
+// LabBadgeReduceMotion says "减少动态"
+// in the language the app shows.
+func LabBadgeReduceMotion() string { return In(i18n.Locale()).LabBadgeReduceMotion() }
+
+// LabBadgeReduceMotion says "减少动态"
+// in the language of msgs.
+func (msgs Messages) LabBadgeReduceMotion() string {
+	return Catalog.Format(msgs.locale, "labBadgeReduceMotion", nil)
+}
+
+// LabFoundColors says "色彩与表面层次"
+// in the language the app shows.
+func LabFoundColors() string { return In(i18n.Locale()).LabFoundColors() }
+
+// LabFoundColors says "色彩与表面层次"
+// in the language of msgs.
+func (msgs Messages) LabFoundColors() string {
+	return Catalog.Format(msgs.locale, "labFoundColors", nil)
+}
+
+// LabFoundLightBase says "Light 基线"
+// in the language the app shows.
+func LabFoundLightBase() string { return In(i18n.Locale()).LabFoundLightBase() }
+
+// LabFoundLightBase says "Light 基线"
+// in the language of msgs.
+func (msgs Messages) LabFoundLightBase() string {
+	return Catalog.Format(msgs.locale, "labFoundLightBase", nil)
+}
+
+// LabFoundDarkBase says "Dark 基线"
+// in the language the app shows.
+func LabFoundDarkBase() string { return In(i18n.Locale()).LabFoundDarkBase() }
+
+// LabFoundDarkBase says "Dark 基线"
+// in the language of msgs.
+func (msgs Messages) LabFoundDarkBase() string {
+	return Catalog.Format(msgs.locale, "labFoundDarkBase", nil)
+}
+
+// LabFoundMonoHint says "单色画布与高对比字色"
+// in the language the app shows.
+func LabFoundMonoHint() string { return In(i18n.Locale()).LabFoundMonoHint() }
+
+// LabFoundMonoHint says "单色画布与高对比字色"
+// in the language of msgs.
+func (msgs Messages) LabFoundMonoHint() string {
+	return Catalog.Format(msgs.locale, "labFoundMonoHint", nil)
+}
+
+// LabFoundPrimaryAction says "主要操作"
+// in the language the app shows.
+func LabFoundPrimaryAction() string { return In(i18n.Locale()).LabFoundPrimaryAction() }
+
+// LabFoundPrimaryAction says "主要操作"
+// in the language of msgs.
+func (msgs Messages) LabFoundPrimaryAction() string {
+	return Catalog.Format(msgs.locale, "labFoundPrimaryAction", nil)
+}
+
+// LabFoundTypography says "五档字体排版标尺"
+// in the language the app shows.
+func LabFoundTypography() string { return In(i18n.Locale()).LabFoundTypography() }
+
+// LabFoundTypography says "五档字体排版标尺"
+// in the language of msgs.
+func (msgs Messages) LabFoundTypography() string {
+	return Catalog.Format(msgs.locale, "labFoundTypography", nil)
+}
+
+// LabFoundSpacing says "间距与同心圆角几何"
+// in the language the app shows.
+func LabFoundSpacing() string { return In(i18n.Locale()).LabFoundSpacing() }
+
+// LabFoundSpacing says "间距与同心圆角几何"
+// in the language of msgs.
+func (msgs Messages) LabFoundSpacing() string {
+	return Catalog.Format(msgs.locale, "labFoundSpacing", nil)
+}
+
+// LabFoundSpaceScale says "4 DIP 基准间距体系"
+// in the language the app shows.
+func LabFoundSpaceScale() string { return In(i18n.Locale()).LabFoundSpaceScale() }
+
+// LabFoundSpaceScale says "4 DIP 基准间距体系"
+// in the language of msgs.
+func (msgs Messages) LabFoundSpaceScale() string {
+	return Catalog.Format(msgs.locale, "labFoundSpaceScale", nil)
+}
+
+// LabFoundConcentric says "同心圆角嵌套示例"
+// in the language the app shows.
+func LabFoundConcentric() string { return In(i18n.Locale()).LabFoundConcentric() }
+
+// LabFoundConcentric says "同心圆角嵌套示例"
+// in the language of msgs.
+func (msgs Messages) LabFoundConcentric() string {
+	return Catalog.Format(msgs.locale, "labFoundConcentric", nil)
+}
+
+// LabFoundGlass says "液态玻璃材质与调参"
+// in the language the app shows.
+func LabFoundGlass() string { return In(i18n.Locale()).LabFoundGlass() }
+
+// LabFoundGlass says "液态玻璃材质与调参"
+// in the language of msgs.
+func (msgs Messages) LabFoundGlass() string {
+	return Catalog.Format(msgs.locale, "labFoundGlass", nil)
+}
+
+// LabFoundTunerOpen says "展开实时着色器参数"
+// in the language the app shows.
+func LabFoundTunerOpen() string { return In(i18n.Locale()).LabFoundTunerOpen() }
+
+// LabFoundTunerOpen says "展开实时着色器参数"
+// in the language of msgs.
+func (msgs Messages) LabFoundTunerOpen() string {
+	return Catalog.Format(msgs.locale, "labFoundTunerOpen", nil)
+}
+
+// LabFoundTunerClose says "收起着色器参数"
+// in the language the app shows.
+func LabFoundTunerClose() string { return In(i18n.Locale()).LabFoundTunerClose() }
+
+// LabFoundTunerClose says "收起着色器参数"
+// in the language of msgs.
+func (msgs Messages) LabFoundTunerClose() string {
+	return Catalog.Format(msgs.locale, "labFoundTunerClose", nil)
+}
+
+// LabFoundTunerReset says "恢复默认参数"
+// in the language the app shows.
+func LabFoundTunerReset() string { return In(i18n.Locale()).LabFoundTunerReset() }
+
+// LabFoundTunerReset says "恢复默认参数"
+// in the language of msgs.
+func (msgs Messages) LabFoundTunerReset() string {
+	return Catalog.Format(msgs.locale, "labFoundTunerReset", nil)
+}
+
+// LabCtrlButtons says "按钮层级与变体"
+// in the language the app shows.
+func LabCtrlButtons() string { return In(i18n.Locale()).LabCtrlButtons() }
+
+// LabCtrlButtons says "按钮层级与变体"
+// in the language of msgs.
+func (msgs Messages) LabCtrlButtons() string {
+	return Catalog.Format(msgs.locale, "labCtrlButtons", nil)
+}
+
+// LabCtrlSizeScale says "尺寸标尺："
+// in the language the app shows.
+func LabCtrlSizeScale() string { return In(i18n.Locale()).LabCtrlSizeScale() }
+
+// LabCtrlSizeScale says "尺寸标尺："
+// in the language of msgs.
+func (msgs Messages) LabCtrlSizeScale() string {
+	return Catalog.Format(msgs.locale, "labCtrlSizeScale", nil)
+}
+
+// LabCtrlIconButtons says "图标按钮与角标"
+// in the language the app shows.
+func LabCtrlIconButtons() string { return In(i18n.Locale()).LabCtrlIconButtons() }
+
+// LabCtrlIconButtons says "图标按钮与角标"
+// in the language of msgs.
+func (msgs Messages) LabCtrlIconButtons() string {
+	return Catalog.Format(msgs.locale, "labCtrlIconButtons", nil)
+}
+
+// LabCtrlRefresh says "刷新书库"
+// in the language the app shows.
+func LabCtrlRefresh() string { return In(i18n.Locale()).LabCtrlRefresh() }
+
+// LabCtrlRefresh says "刷新书库"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRefresh() string {
+	return Catalog.Format(msgs.locale, "labCtrlRefresh", nil)
+}
+
+// LabCtrlFilterOn says "筛选已开启"
+// in the language the app shows.
+func LabCtrlFilterOn() string { return In(i18n.Locale()).LabCtrlFilterOn() }
+
+// LabCtrlFilterOn says "筛选已开启"
+// in the language of msgs.
+func (msgs Messages) LabCtrlFilterOn() string {
+	return Catalog.Format(msgs.locale, "labCtrlFilterOn", nil)
+}
+
+// LabCtrlStartReading says "开始阅读"
+// in the language the app shows.
+func LabCtrlStartReading() string { return In(i18n.Locale()).LabCtrlStartReading() }
+
+// LabCtrlStartReading says "开始阅读"
+// in the language of msgs.
+func (msgs Messages) LabCtrlStartReading() string {
+	return Catalog.Format(msgs.locale, "labCtrlStartReading", nil)
+}
+
+// LabCtrlMultiSelect says "多选模式"
+// in the language the app shows.
+func LabCtrlMultiSelect() string { return In(i18n.Locale()).LabCtrlMultiSelect() }
+
+// LabCtrlMultiSelect says "多选模式"
+// in the language of msgs.
+func (msgs Messages) LabCtrlMultiSelect() string {
+	return Catalog.Format(msgs.locale, "labCtrlMultiSelect", nil)
+}
+
+// LabCtrlRename says "重命名"
+// in the language the app shows.
+func LabCtrlRename() string { return In(i18n.Locale()).LabCtrlRename() }
+
+// LabCtrlRename says "重命名"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRename() string {
+	return Catalog.Format(msgs.locale, "labCtrlRename", nil)
+}
+
+// LabCtrlDeleteItem says "删除项目"
+// in the language the app shows.
+func LabCtrlDeleteItem() string { return In(i18n.Locale()).LabCtrlDeleteItem() }
+
+// LabCtrlDeleteItem says "删除项目"
+// in the language of msgs.
+func (msgs Messages) LabCtrlDeleteItem() string {
+	return Catalog.Format(msgs.locale, "labCtrlDeleteItem", nil)
+}
+
+// LabCtrlLensGroup says "液态镜片开关、滑块与分段选择器"
+// in the language the app shows.
+func LabCtrlLensGroup() string { return In(i18n.Locale()).LabCtrlLensGroup() }
+
+// LabCtrlLensGroup says "液态镜片开关、滑块与分段选择器"
+// in the language of msgs.
+func (msgs Messages) LabCtrlLensGroup() string {
+	return Catalog.Format(msgs.locale, "labCtrlLensGroup", nil)
+}
+
+// LabCtrlToggleHeading says "Toggle 开关（支持拖动与边缘拉扯）"
+// in the language the app shows.
+func LabCtrlToggleHeading() string { return In(i18n.Locale()).LabCtrlToggleHeading() }
+
+// LabCtrlToggleHeading says "Toggle 开关（支持拖动与边缘拉扯）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlToggleHeading() string {
+	return Catalog.Format(msgs.locale, "labCtrlToggleHeading", nil)
+}
+
+// LabCtrlSliderHeading says "Slider 滑块（按住抬起为折射镜片）"
+// in the language the app shows.
+func LabCtrlSliderHeading() string { return In(i18n.Locale()).LabCtrlSliderHeading() }
+
+// LabCtrlSliderHeading says "Slider 滑块（按住抬起为折射镜片）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlSliderHeading() string {
+	return Catalog.Format(msgs.locale, "labCtrlSliderHeading", nil)
+}
+
+// LabCtrlTabsHeading says "CapsuleTabs 分段选择器（点击或按住滑块拖动）"
+// in the language the app shows.
+func LabCtrlTabsHeading() string { return In(i18n.Locale()).LabCtrlTabsHeading() }
+
+// LabCtrlTabsHeading says "CapsuleTabs 分段选择器（点击或按住滑块拖动）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlTabsHeading() string {
+	return Catalog.Format(msgs.locale, "labCtrlTabsHeading", nil)
+}
+
+// LabCtrlDisabledRef says "禁用态参照（Disabled）"
+// in the language the app shows.
+func LabCtrlDisabledRef() string { return In(i18n.Locale()).LabCtrlDisabledRef() }
+
+// LabCtrlDisabledRef says "禁用态参照（Disabled）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlDisabledRef() string {
+	return Catalog.Format(msgs.locale, "labCtrlDisabledRef", nil)
+}
+
+// LabCtrlMainSlider says "主滑块"
+// in the language the app shows.
+func LabCtrlMainSlider() string { return In(i18n.Locale()).LabCtrlMainSlider() }
+
+// LabCtrlMainSlider says "主滑块"
+// in the language of msgs.
+func (msgs Messages) LabCtrlMainSlider() string {
+	return Catalog.Format(msgs.locale, "labCtrlMainSlider", nil)
+}
+
+// LabCtrlBrightness says "阅读亮度"
+// in the language the app shows.
+func LabCtrlBrightness() string { return In(i18n.Locale()).LabCtrlBrightness() }
+
+// LabCtrlBrightness says "阅读亮度"
+// in the language of msgs.
+func (msgs Messages) LabCtrlBrightness() string {
+	return Catalog.Format(msgs.locale, "labCtrlBrightness", nil)
+}
+
+// LabCtrlSinglePage says "单页"
+// in the language the app shows.
+func LabCtrlSinglePage() string { return In(i18n.Locale()).LabCtrlSinglePage() }
+
+// LabCtrlSinglePage says "单页"
+// in the language of msgs.
+func (msgs Messages) LabCtrlSinglePage() string {
+	return Catalog.Format(msgs.locale, "labCtrlSinglePage", nil)
+}
+
+// LabCtrlDoublePage says "双页"
+// in the language the app shows.
+func LabCtrlDoublePage() string { return In(i18n.Locale()).LabCtrlDoublePage() }
+
+// LabCtrlDoublePage says "双页"
+// in the language of msgs.
+func (msgs Messages) LabCtrlDoublePage() string {
+	return Catalog.Format(msgs.locale, "labCtrlDoublePage", nil)
+}
+
+// LabCtrlStrip says "条漫"
+// in the language the app shows.
+func LabCtrlStrip() string { return In(i18n.Locale()).LabCtrlStrip() }
+
+// LabCtrlStrip says "条漫"
+// in the language of msgs.
+func (msgs Messages) LabCtrlStrip() string {
+	return Catalog.Format(msgs.locale, "labCtrlStrip", nil)
+}
+
+// LabCtrlFitWidth says "适应宽"
+// in the language the app shows.
+func LabCtrlFitWidth() string { return In(i18n.Locale()).LabCtrlFitWidth() }
+
+// LabCtrlFitWidth says "适应宽"
+// in the language of msgs.
+func (msgs Messages) LabCtrlFitWidth() string {
+	return Catalog.Format(msgs.locale, "labCtrlFitWidth", nil)
+}
+
+// LabCtrlInputsGroup says "输入框与选择控件"
+// in the language the app shows.
+func LabCtrlInputsGroup() string { return In(i18n.Locale()).LabCtrlInputsGroup() }
+
+// LabCtrlInputsGroup says "输入框与选择控件"
+// in the language of msgs.
+func (msgs Messages) LabCtrlInputsGroup() string {
+	return Catalog.Format(msgs.locale, "labCtrlInputsGroup", nil)
+}
+
+// LabCtrlInputPlaceholder says "输入作品名或作者…"
+// in the language the app shows.
+func LabCtrlInputPlaceholder() string { return In(i18n.Locale()).LabCtrlInputPlaceholder() }
+
+// LabCtrlInputPlaceholder says "输入作品名或作者…"
+// in the language of msgs.
+func (msgs Messages) LabCtrlInputPlaceholder() string {
+	return Catalog.Format(msgs.locale, "labCtrlInputPlaceholder", nil)
+}
+
+// LabCtrlInputLabel says "标准输入框"
+// in the language the app shows.
+func LabCtrlInputLabel() string { return In(i18n.Locale()).LabCtrlInputLabel() }
+
+// LabCtrlInputLabel says "标准输入框"
+// in the language of msgs.
+func (msgs Messages) LabCtrlInputLabel() string {
+	return Catalog.Format(msgs.locale, "labCtrlInputLabel", nil)
+}
+
+// LabCtrlSearchLabel says "搜索输入框"
+// in the language the app shows.
+func LabCtrlSearchLabel() string { return In(i18n.Locale()).LabCtrlSearchLabel() }
+
+// LabCtrlSearchLabel says "搜索输入框"
+// in the language of msgs.
+func (msgs Messages) LabCtrlSearchLabel() string {
+	return Catalog.Format(msgs.locale, "labCtrlSearchLabel", nil)
+}
+
+// LabCtrlNumberLabel says "数值输入"
+// in the language the app shows.
+func LabCtrlNumberLabel() string { return In(i18n.Locale()).LabCtrlNumberLabel() }
+
+// LabCtrlNumberLabel says "数值输入"
+// in the language of msgs.
+func (msgs Messages) LabCtrlNumberLabel() string {
+	return Catalog.Format(msgs.locale, "labCtrlNumberLabel", nil)
+}
+
+// LabCtrlChapterUnit says "话"
+// in the language the app shows.
+func LabCtrlChapterUnit() string { return In(i18n.Locale()).LabCtrlChapterUnit() }
+
+// LabCtrlChapterUnit says "话"
+// in the language of msgs.
+func (msgs Messages) LabCtrlChapterUnit() string {
+	return Catalog.Format(msgs.locale, "labCtrlChapterUnit", nil)
+}
+
+// LabCtrlPasswordLabel says "密码输入"
+// in the language the app shows.
+func LabCtrlPasswordLabel() string { return In(i18n.Locale()).LabCtrlPasswordLabel() }
+
+// LabCtrlPasswordLabel says "密码输入"
+// in the language of msgs.
+func (msgs Messages) LabCtrlPasswordLabel() string {
+	return Catalog.Format(msgs.locale, "labCtrlPasswordLabel", nil)
+}
+
+// LabCtrlServerPlaceholder says "服务端地址"
+// in the language the app shows.
+func LabCtrlServerPlaceholder() string { return In(i18n.Locale()).LabCtrlServerPlaceholder() }
+
+// LabCtrlServerPlaceholder says "服务端地址"
+// in the language of msgs.
+func (msgs Messages) LabCtrlServerPlaceholder() string {
+	return Catalog.Format(msgs.locale, "labCtrlServerPlaceholder", nil)
+}
+
+// LabCtrlInvalidLabel says "校验失败输入框"
+// in the language the app shows.
+func LabCtrlInvalidLabel() string { return In(i18n.Locale()).LabCtrlInvalidLabel() }
+
+// LabCtrlInvalidLabel says "校验失败输入框"
+// in the language of msgs.
+func (msgs Messages) LabCtrlInvalidLabel() string {
+	return Catalog.Format(msgs.locale, "labCtrlInvalidLabel", nil)
+}
+
+// LabCtrlCheckHeading says "kitCheckRow（6 DIP 柔角 + 弹簧勾选）"
+// in the language the app shows.
+func LabCtrlCheckHeading() string { return In(i18n.Locale()).LabCtrlCheckHeading() }
+
+// LabCtrlCheckHeading says "kitCheckRow（6 DIP 柔角 + 弹簧勾选）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlCheckHeading() string {
+	return Catalog.Format(msgs.locale, "labCtrlCheckHeading", nil)
+}
+
+// LabCtrlCheckHint says "默认开启，排除后需手动刷新"
+// in the language the app shows.
+func LabCtrlCheckHint() string { return In(i18n.Locale()).LabCtrlCheckHint() }
+
+// LabCtrlCheckHint says "默认开启，排除后需手动刷新"
+// in the language of msgs.
+func (msgs Messages) LabCtrlCheckHint() string {
+	return Catalog.Format(msgs.locale, "labCtrlCheckHint", nil)
+}
+
+// LabCtrlRecommended says "推荐"
+// in the language the app shows.
+func LabCtrlRecommended() string { return In(i18n.Locale()).LabCtrlRecommended() }
+
+// LabCtrlRecommended says "推荐"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRecommended() string {
+	return Catalog.Format(msgs.locale, "labCtrlRecommended", nil)
+}
+
+// LabCtrlCheckDeleteOld says "迁移时同时删除旧源下载"
+// in the language the app shows.
+func LabCtrlCheckDeleteOld() string { return In(i18n.Locale()).LabCtrlCheckDeleteOld() }
+
+// LabCtrlCheckDeleteOld says "迁移时同时删除旧源下载"
+// in the language of msgs.
+func (msgs Messages) LabCtrlCheckDeleteOld() string {
+	return Catalog.Format(msgs.locale, "labCtrlCheckDeleteOld", nil)
+}
+
+// LabCtrlCheckKeepMarks says "保留阅读页书签与进度"
+// in the language the app shows.
+func LabCtrlCheckKeepMarks() string { return In(i18n.Locale()).LabCtrlCheckKeepMarks() }
+
+// LabCtrlCheckKeepMarks says "保留阅读页书签与进度"
+// in the language of msgs.
+func (msgs Messages) LabCtrlCheckKeepMarks() string {
+	return Catalog.Format(msgs.locale, "labCtrlCheckKeepMarks", nil)
+}
+
+// LabCtrlCheckSyncHint says "跨设备同步已启用"
+// in the language the app shows.
+func LabCtrlCheckSyncHint() string { return In(i18n.Locale()).LabCtrlCheckSyncHint() }
+
+// LabCtrlCheckSyncHint says "跨设备同步已启用"
+// in the language of msgs.
+func (msgs Messages) LabCtrlCheckSyncHint() string {
+	return Catalog.Format(msgs.locale, "labCtrlCheckSyncHint", nil)
+}
+
+// LabCtrlRadioHeading says "kitRadioRow（rowSlide + 弹簧内点）"
+// in the language the app shows.
+func LabCtrlRadioHeading() string { return In(i18n.Locale()).LabCtrlRadioHeading() }
+
+// LabCtrlRadioHeading says "kitRadioRow（rowSlide + 弹簧内点）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRadioHeading() string {
+	return Catalog.Format(msgs.locale, "labCtrlRadioHeading", nil)
+}
+
+// LabCtrlRadioLiquid says "液态玻璃（Liquid）"
+// in the language the app shows.
+func LabCtrlRadioLiquid() string { return In(i18n.Locale()).LabCtrlRadioLiquid() }
+
+// LabCtrlRadioLiquid says "液态玻璃（Liquid）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRadioLiquid() string {
+	return Catalog.Format(msgs.locale, "labCtrlRadioLiquid", nil)
+}
+
+// LabCtrlRadioLiquidHint says "Snell 折射边 + 自适应对比度"
+// in the language the app shows.
+func LabCtrlRadioLiquidHint() string { return In(i18n.Locale()).LabCtrlRadioLiquidHint() }
+
+// LabCtrlRadioLiquidHint says "Snell 折射边 + 自适应对比度"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRadioLiquidHint() string {
+	return Catalog.Format(msgs.locale, "labCtrlRadioLiquidHint", nil)
+}
+
+// LabCtrlRadioFrost says "柔和磨砂（Frost）"
+// in the language the app shows.
+func LabCtrlRadioFrost() string { return In(i18n.Locale()).LabCtrlRadioFrost() }
+
+// LabCtrlRadioFrost says "柔和磨砂（Frost）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRadioFrost() string {
+	return Catalog.Format(msgs.locale, "labCtrlRadioFrost", nil)
+}
+
+// LabCtrlRadioFrostHint says "纯高斯背景模糊，无边缘折射"
+// in the language the app shows.
+func LabCtrlRadioFrostHint() string { return In(i18n.Locale()).LabCtrlRadioFrostHint() }
+
+// LabCtrlRadioFrostHint says "纯高斯背景模糊，无边缘折射"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRadioFrostHint() string {
+	return Catalog.Format(msgs.locale, "labCtrlRadioFrostHint", nil)
+}
+
+// LabCtrlRadioSolid says "实底表面（Solid）"
+// in the language the app shows.
+func LabCtrlRadioSolid() string { return In(i18n.Locale()).LabCtrlRadioSolid() }
+
+// LabCtrlRadioSolid says "实底表面（Solid）"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRadioSolid() string {
+	return Catalog.Format(msgs.locale, "labCtrlRadioSolid", nil)
+}
+
+// LabCtrlRadioSolidHint says "高效率不透明表面，零背景采样"
+// in the language the app shows.
+func LabCtrlRadioSolidHint() string { return In(i18n.Locale()).LabCtrlRadioSolidHint() }
+
+// LabCtrlRadioSolidHint says "高效率不透明表面，零背景采样"
+// in the language of msgs.
+func (msgs Messages) LabCtrlRadioSolidHint() string {
+	return Catalog.Format(msgs.locale, "labCtrlRadioSolidHint", nil)
+}
+
+// LabCtrlPickerPrefix says "popMorph 选择器："
+// in the language the app shows.
+func LabCtrlPickerPrefix() string { return In(i18n.Locale()).LabCtrlPickerPrefix() }
+
+// LabCtrlPickerPrefix says "popMorph 选择器："
+// in the language of msgs.
+func (msgs Messages) LabCtrlPickerPrefix() string {
+	return Catalog.Format(msgs.locale, "labCtrlPickerPrefix", nil)
+}
+
+// LabCtrlPickerMaterial says "材质选择"
+// in the language the app shows.
+func LabCtrlPickerMaterial() string { return In(i18n.Locale()).LabCtrlPickerMaterial() }
+
+// LabCtrlPickerMaterial says "材质选择"
+// in the language of msgs.
+func (msgs Messages) LabCtrlPickerMaterial() string {
+	return Catalog.Format(msgs.locale, "labCtrlPickerMaterial", nil)
+}
+
+// LabCtrlPickerSort says "排序方式"
+// in the language the app shows.
+func LabCtrlPickerSort() string { return In(i18n.Locale()).LabCtrlPickerSort() }
+
+// LabCtrlPickerSort says "排序方式"
+// in the language of msgs.
+func (msgs Messages) LabCtrlPickerSort() string {
+	return Catalog.Format(msgs.locale, "labCtrlPickerSort", nil)
+}
+
+// LabCtrlSortUpdated says "按最近更新"
+// in the language the app shows.
+func LabCtrlSortUpdated() string { return In(i18n.Locale()).LabCtrlSortUpdated() }
+
+// LabCtrlSortUpdated says "按最近更新"
+// in the language of msgs.
+func (msgs Messages) LabCtrlSortUpdated() string {
+	return Catalog.Format(msgs.locale, "labCtrlSortUpdated", nil)
+}
+
+// LabCtrlSortRead says "按最近阅读"
+// in the language the app shows.
+func LabCtrlSortRead() string { return In(i18n.Locale()).LabCtrlSortRead() }
+
+// LabCtrlSortRead says "按最近阅读"
+// in the language of msgs.
+func (msgs Messages) LabCtrlSortRead() string {
+	return Catalog.Format(msgs.locale, "labCtrlSortRead", nil)
+}
+
+// LabCtrlSortTitle says "按作品名称"
+// in the language the app shows.
+func LabCtrlSortTitle() string { return In(i18n.Locale()).LabCtrlSortTitle() }
+
+// LabCtrlSortTitle says "按作品名称"
+// in the language of msgs.
+func (msgs Messages) LabCtrlSortTitle() string {
+	return Catalog.Format(msgs.locale, "labCtrlSortTitle", nil)
+}
+
+// LabCtrlSortUnread says "按未读话数"
+// in the language the app shows.
+func LabCtrlSortUnread() string { return In(i18n.Locale()).LabCtrlSortUnread() }
+
+// LabCtrlSortUnread says "按未读话数"
+// in the language of msgs.
+func (msgs Messages) LabCtrlSortUnread() string {
+	return Catalog.Format(msgs.locale, "labCtrlSortUnread", nil)
+}
+
+// LabNavToolbar says "浮动玻璃工具栏"
+// in the language the app shows.
+func LabNavToolbar() string { return In(i18n.Locale()).LabNavToolbar() }
+
+// LabNavToolbar says "浮动玻璃工具栏"
+// in the language of msgs.
+func (msgs Messages) LabNavToolbar() string {
+	return Catalog.Format(msgs.locale, "labNavToolbar", nil)
+}
+
+// LabNavFilter says "筛选"
+// in the language the app shows.
+func LabNavFilter() string { return In(i18n.Locale()).LabNavFilter() }
+
+// LabNavFilter says "筛选"
+// in the language of msgs.
+func (msgs Messages) LabNavFilter() string {
+	return Catalog.Format(msgs.locale, "labNavFilter", nil)
+}
+
+// LabNavSort says "排序"
+// in the language the app shows.
+func LabNavSort() string { return In(i18n.Locale()).LabNavSort() }
+
+// LabNavSort says "排序"
+// in the language of msgs.
+func (msgs Messages) LabNavSort() string {
+	return Catalog.Format(msgs.locale, "labNavSort", nil)
+}
+
+// LabNavMulti says "多选"
+// in the language the app shows.
+func LabNavMulti() string { return In(i18n.Locale()).LabNavMulti() }
+
+// LabNavMulti says "多选"
+// in the language of msgs.
+func (msgs Messages) LabNavMulti() string {
+	return Catalog.Format(msgs.locale, "labNavMulti", nil)
+}
+
+// LabNavIslandHeading says "多选底部操作岛（Floating Pick Island）"
+// in the language the app shows.
+func LabNavIslandHeading() string { return In(i18n.Locale()).LabNavIslandHeading() }
+
+// LabNavIslandHeading says "多选底部操作岛（Floating Pick Island）"
+// in the language of msgs.
+func (msgs Messages) LabNavIslandHeading() string {
+	return Catalog.Format(msgs.locale, "labNavIslandHeading", nil)
+}
+
+// LabSelectedCount says "已选 {count, number, ::group-off} 部"
+// in the language the app shows.
+func LabSelectedCount(count int) string { return In(i18n.Locale()).LabSelectedCount(count) }
+
+// LabSelectedCount says "已选 {count, number, ::group-off} 部"
+// in the language of msgs.
+func (msgs Messages) LabSelectedCount(count int) string {
+	return Catalog.Format(msgs.locale, "labSelectedCount", map[string]any{"count": count})
+}
+
+// LabNavSelectAll says "全选"
+// in the language the app shows.
+func LabNavSelectAll() string { return In(i18n.Locale()).LabNavSelectAll() }
+
+// LabNavSelectAll says "全选"
+// in the language of msgs.
+func (msgs Messages) LabNavSelectAll() string {
+	return Catalog.Format(msgs.locale, "labNavSelectAll", nil)
+}
+
+// LabNavCategory says "分类"
+// in the language the app shows.
+func LabNavCategory() string { return In(i18n.Locale()).LabNavCategory() }
+
+// LabNavCategory says "分类"
+// in the language of msgs.
+func (msgs Messages) LabNavCategory() string {
+	return Catalog.Format(msgs.locale, "labNavCategory", nil)
+}
+
+// LabNavDownload says "下载"
+// in the language the app shows.
+func LabNavDownload() string { return In(i18n.Locale()).LabNavDownload() }
+
+// LabNavDownload says "下载"
+// in the language of msgs.
+func (msgs Messages) LabNavDownload() string {
+	return Catalog.Format(msgs.locale, "labNavDownload", nil)
+}
+
+// LabNavExitMulti says "退出多选"
+// in the language the app shows.
+func LabNavExitMulti() string { return In(i18n.Locale()).LabNavExitMulti() }
+
+// LabNavExitMulti says "退出多选"
+// in the language of msgs.
+func (msgs Messages) LabNavExitMulti() string {
+	return Catalog.Format(msgs.locale, "labNavExitMulti", nil)
+}
+
+// LabNavSidebarHeading says "侧栏导航组与页面标题节奏"
+// in the language the app shows.
+func LabNavSidebarHeading() string { return In(i18n.Locale()).LabNavSidebarHeading() }
+
+// LabNavSidebarHeading says "侧栏导航组与页面标题节奏"
+// in the language of msgs.
+func (msgs Messages) LabNavSidebarHeading() string {
+	return Catalog.Format(msgs.locale, "labNavSidebarHeading", nil)
+}
+
+// LabNavReadingSpace says "阅读空间"
+// in the language the app shows.
+func LabNavReadingSpace() string { return In(i18n.Locale()).LabNavReadingSpace() }
+
+// LabNavReadingSpace says "阅读空间"
+// in the language of msgs.
+func (msgs Messages) LabNavReadingSpace() string {
+	return Catalog.Format(msgs.locale, "labNavReadingSpace", nil)
+}
+
+// LabNavBackLibrary says "返回书库"
+// in the language the app shows.
+func LabNavBackLibrary() string { return In(i18n.Locale()).LabNavBackLibrary() }
+
+// LabNavBackLibrary says "返回书库"
+// in the language of msgs.
+func (msgs Messages) LabNavBackLibrary() string {
+	return Catalog.Format(msgs.locale, "labNavBackLibrary", nil)
+}
+
+// LabNavDetailBackTag says "详情顶栏返回"
+// in the language the app shows.
+func LabNavDetailBackTag() string { return In(i18n.Locale()).LabNavDetailBackTag() }
+
+// LabNavDetailBackTag says "详情顶栏返回"
+// in the language of msgs.
+func (msgs Messages) LabNavDetailBackTag() string {
+	return Catalog.Format(msgs.locale, "labNavDetailBackTag", nil)
+}
+
+// LabCountManga says "{count, number, ::group-off} 部作品"
+// in the language the app shows.
+func LabCountManga(count int) string { return In(i18n.Locale()).LabCountManga(count) }
+
+// LabCountManga says "{count, number, ::group-off} 部作品"
+// in the language of msgs.
+func (msgs Messages) LabCountManga(count int) string {
+	return Catalog.Format(msgs.locale, "labCountManga", map[string]any{"count": count})
+}
+
+// LabNavRecentUpdates says "最近更新"
+// in the language the app shows.
+func LabNavRecentUpdates() string { return In(i18n.Locale()).LabNavRecentUpdates() }
+
+// LabNavRecentUpdates says "最近更新"
+// in the language of msgs.
+func (msgs Messages) LabNavRecentUpdates() string {
+	return Catalog.Format(msgs.locale, "labNavRecentUpdates", nil)
+}
+
+// LabNavTodayMeta says "今日 6 话"
+// in the language the app shows.
+func LabNavTodayMeta() string { return In(i18n.Locale()).LabNavTodayMeta() }
+
+// LabNavTodayMeta says "今日 6 话"
+// in the language of msgs.
+func (msgs Messages) LabNavTodayMeta() string {
+	return Catalog.Format(msgs.locale, "labNavTodayMeta", nil)
+}
+
+// LabCardsSurfaces says "三档卡片容器层次"
+// in the language the app shows.
+func LabCardsSurfaces() string { return In(i18n.Locale()).LabCardsSurfaces() }
+
+// LabCardsSurfaces says "三档卡片容器层次"
+// in the language of msgs.
+func (msgs Messages) LabCardsSurfaces() string {
+	return Catalog.Format(msgs.locale, "labCardsSurfaces", nil)
+}
+
+// LabCardsSurfaceTitle says "实底卡片 · cardSurface"
+// in the language the app shows.
+func LabCardsSurfaceTitle() string { return In(i18n.Locale()).LabCardsSurfaceTitle() }
+
+// LabCardsSurfaceTitle says "实底卡片 · cardSurface"
+// in the language of msgs.
+func (msgs Messages) LabCardsSurfaceTitle() string {
+	return Catalog.Format(msgs.locale, "labCardsSurfaceTitle", nil)
+}
+
+// LabCardsSurfaceDesc says "一级内容承托，1 DIP 光学细边与画布自然分离"
+// in the language the app shows.
+func LabCardsSurfaceDesc() string { return In(i18n.Locale()).LabCardsSurfaceDesc() }
+
+// LabCardsSurfaceDesc says "一级内容承托，1 DIP 光学细边与画布自然分离"
+// in the language of msgs.
+func (msgs Messages) LabCardsSurfaceDesc() string {
+	return Catalog.Format(msgs.locale, "labCardsSurfaceDesc", nil)
+}
+
+// LabCardsSubtleTitle says "柔底卡片 · cardSubtle"
+// in the language the app shows.
+func LabCardsSubtleTitle() string { return In(i18n.Locale()).LabCardsSubtleTitle() }
+
+// LabCardsSubtleTitle says "柔底卡片 · cardSubtle"
+// in the language of msgs.
+func (msgs Messages) LabCardsSubtleTitle() string {
+	return Catalog.Format(msgs.locale, "labCardsSubtleTitle", nil)
+}
+
+// LabCardsSubtleDesc says "半透明中性柔底，适合嵌在卡片或流光背景之上"
+// in the language the app shows.
+func LabCardsSubtleDesc() string { return In(i18n.Locale()).LabCardsSubtleDesc() }
+
+// LabCardsSubtleDesc says "半透明中性柔底，适合嵌在卡片或流光背景之上"
+// in the language of msgs.
+func (msgs Messages) LabCardsSubtleDesc() string {
+	return Catalog.Format(msgs.locale, "labCardsSubtleDesc", nil)
+}
+
+// LabCardsGlassTitle says "玻璃浮板 · cardGlass"
+// in the language the app shows.
+func LabCardsGlassTitle() string { return In(i18n.Locale()).LabCardsGlassTitle() }
+
+// LabCardsGlassTitle says "玻璃浮板 · cardGlass"
+// in the language of msgs.
+func (msgs Messages) LabCardsGlassTitle() string {
+	return Catalog.Format(msgs.locale, "labCardsGlassTitle", nil)
+}
+
+// LabCardsGlassDesc says "液态玻璃材质与折射边缘，随顶部背景动态变化"
+// in the language the app shows.
+func LabCardsGlassDesc() string { return In(i18n.Locale()).LabCardsGlassDesc() }
+
+// LabCardsGlassDesc says "液态玻璃材质与折射边缘，随顶部背景动态变化"
+// in the language of msgs.
+func (msgs Messages) LabCardsGlassDesc() string {
+	return Catalog.Format(msgs.locale, "labCardsGlassDesc", nil)
+}
+
+// LabCardsCovers says "漫画封面卡片与多选态"
+// in the language the app shows.
+func LabCardsCovers() string { return In(i18n.Locale()).LabCardsCovers() }
+
+// LabCardsCovers says "漫画封面卡片与多选态"
+// in the language of msgs.
+func (msgs Messages) LabCardsCovers() string {
+	return Catalog.Format(msgs.locale, "labCardsCovers", nil)
+}
+
+// LabCardsTogglePick says "切换多选态"
+// in the language the app shows.
+func LabCardsTogglePick() string { return In(i18n.Locale()).LabCardsTogglePick() }
+
+// LabCardsTogglePick says "切换多选态"
+// in the language of msgs.
+func (msgs Messages) LabCardsTogglePick() string {
+	return Catalog.Format(msgs.locale, "labCardsTogglePick", nil)
+}
+
+// LabCardsPickHint says "悬停封面观察阴影抬升，开启多选后点击勾选"
+// in the language the app shows.
+func LabCardsPickHint() string { return In(i18n.Locale()).LabCardsPickHint() }
+
+// LabCardsPickHint says "悬停封面观察阴影抬升，开启多选后点击勾选"
+// in the language of msgs.
+func (msgs Messages) LabCardsPickHint() string {
+	return Catalog.Format(msgs.locale, "labCardsPickHint", nil)
+}
+
+// LabCardsRows says "交互列表行与设置行"
+// in the language the app shows.
+func LabCardsRows() string { return In(i18n.Locale()).LabCardsRows() }
+
+// LabCardsRows says "交互列表行与设置行"
+// in the language of msgs.
+func (msgs Messages) LabCardsRows() string {
+	return Catalog.Format(msgs.locale, "labCardsRows", nil)
+}
+
+// LabCardsKeycapTitle says "快捷键键帽样式（kitKeycap）"
+// in the language the app shows.
+func LabCardsKeycapTitle() string { return In(i18n.Locale()).LabCardsKeycapTitle() }
+
+// LabCardsKeycapTitle says "快捷键键帽样式（kitKeycap）"
+// in the language of msgs.
+func (msgs Messages) LabCardsKeycapTitle() string {
+	return Catalog.Format(msgs.locale, "labCardsKeycapTitle", nil)
+}
+
+// LabCardsKeycapHint says "8 DIP 柔和圆角与 1 DIP 光学描边，清晰区分于普通徽章"
+// in the language the app shows.
+func LabCardsKeycapHint() string { return In(i18n.Locale()).LabCardsKeycapHint() }
+
+// LabCardsKeycapHint says "8 DIP 柔和圆角与 1 DIP 光学描边，清晰区分于普通徽章"
+// in the language of msgs.
+func (msgs Messages) LabCardsKeycapHint() string {
+	return Catalog.Format(msgs.locale, "labCardsKeycapHint", nil)
+}
+
+// LabOvPopMorph says "水滴形变浮层（popMorph）"
+// in the language the app shows.
+func LabOvPopMorph() string { return In(i18n.Locale()).LabOvPopMorph() }
+
+// LabOvPopMorph says "水滴形变浮层（popMorph）"
+// in the language of msgs.
+func (msgs Messages) LabOvPopMorph() string {
+	return Catalog.Format(msgs.locale, "labOvPopMorph", nil)
+}
+
+// LabOvPopMorphHint says "点击下方按钮观察玻璃按钮 / 裸图标按钮与面板之间的连续 SDF 融合形变："
+// in the language the app shows.
+func LabOvPopMorphHint() string { return In(i18n.Locale()).LabOvPopMorphHint() }
+
+// LabOvPopMorphHint says "点击下方按钮观察玻璃按钮 / 裸图标按钮与面板之间的连续 SDF 融合形变："
+// in the language of msgs.
+func (msgs Messages) LabOvPopMorphHint() string {
+	return Catalog.Format(msgs.locale, "labOvPopMorphHint", nil)
+}
+
+// LabOvActionMenu says "动作菜单"
+// in the language the app shows.
+func LabOvActionMenu() string { return In(i18n.Locale()).LabOvActionMenu() }
+
+// LabOvActionMenu says "动作菜单"
+// in the language of msgs.
+func (msgs Messages) LabOvActionMenu() string {
+	return Catalog.Format(msgs.locale, "labOvActionMenu", nil)
+}
+
+// LabOvBareMenu says "裸图标菜单"
+// in the language the app shows.
+func LabOvBareMenu() string { return In(i18n.Locale()).LabOvBareMenu() }
+
+// LabOvBareMenu says "裸图标菜单"
+// in the language of msgs.
+func (msgs Messages) LabOvBareMenu() string {
+	return Catalog.Format(msgs.locale, "labOvBareMenu", nil)
+}
+
+// LabOvFilterPopover says "筛选面板 Popover"
+// in the language the app shows.
+func LabOvFilterPopover() string { return In(i18n.Locale()).LabOvFilterPopover() }
+
+// LabOvFilterPopover says "筛选面板 Popover"
+// in the language of msgs.
+func (msgs Messages) LabOvFilterPopover() string {
+	return Catalog.Format(msgs.locale, "labOvFilterPopover", nil)
+}
+
+// LabOvQuickFilter says "快速筛选"
+// in the language the app shows.
+func LabOvQuickFilter() string { return In(i18n.Locale()).LabOvQuickFilter() }
+
+// LabOvQuickFilter says "快速筛选"
+// in the language of msgs.
+func (msgs Messages) LabOvQuickFilter() string {
+	return Catalog.Format(msgs.locale, "labOvQuickFilter", nil)
+}
+
+// LabOvOnlyUnread says "仅显示未读"
+// in the language the app shows.
+func LabOvOnlyUnread() string { return In(i18n.Locale()).LabOvOnlyUnread() }
+
+// LabOvOnlyUnread says "仅显示未读"
+// in the language of msgs.
+func (msgs Messages) LabOvOnlyUnread() string {
+	return Catalog.Format(msgs.locale, "labOvOnlyUnread", nil)
+}
+
+// LabOvCoverSize says "封面尺寸"
+// in the language the app shows.
+func LabOvCoverSize() string { return In(i18n.Locale()).LabOvCoverSize() }
+
+// LabOvCoverSize says "封面尺寸"
+// in the language of msgs.
+func (msgs Messages) LabOvCoverSize() string {
+	return Catalog.Format(msgs.locale, "labOvCoverSize", nil)
+}
+
+// LabOvModals says "模态 Sheet、对话框与右键菜单"
+// in the language the app shows.
+func LabOvModals() string { return In(i18n.Locale()).LabOvModals() }
+
+// LabOvModals says "模态 Sheet、对话框与右键菜单"
+// in the language of msgs.
+func (msgs Messages) LabOvModals() string {
+	return Catalog.Format(msgs.locale, "labOvModals", nil)
+}
+
+// LabOvOpenSheet says "打开分类 Sheet"
+// in the language the app shows.
+func LabOvOpenSheet() string { return In(i18n.Locale()).LabOvOpenSheet() }
+
+// LabOvOpenSheet says "打开分类 Sheet"
+// in the language of msgs.
+func (msgs Messages) LabOvOpenSheet() string {
+	return Catalog.Format(msgs.locale, "labOvOpenSheet", nil)
+}
+
+// LabOvOpenDialog says "打开确认 Dialog"
+// in the language the app shows.
+func LabOvOpenDialog() string { return In(i18n.Locale()).LabOvOpenDialog() }
+
+// LabOvOpenDialog says "打开确认 Dialog"
+// in the language of msgs.
+func (msgs Messages) LabOvOpenDialog() string {
+	return Catalog.Format(msgs.locale, "labOvOpenDialog", nil)
+}
+
+// LabOvOpenContext says "打开右键风格菜单"
+// in the language the app shows.
+func LabOvOpenContext() string { return In(i18n.Locale()).LabOvOpenContext() }
+
+// LabOvOpenContext says "打开右键风格菜单"
+// in the language of msgs.
+func (msgs Messages) LabOvOpenContext() string {
+	return Catalog.Format(msgs.locale, "labOvOpenContext", nil)
+}
+
+// LabOvSheetTitle says "修改作品分类"
+// in the language the app shows.
+func LabOvSheetTitle() string { return In(i18n.Locale()).LabOvSheetTitle() }
+
+// LabOvSheetTitle says "修改作品分类"
+// in the language of msgs.
+func (msgs Messages) LabOvSheetTitle() string {
+	return Catalog.Format(msgs.locale, "labOvSheetTitle", nil)
+}
+
+// LabOvSheetHint says "勾选立即生效"
+// in the language the app shows.
+func LabOvSheetHint() string { return In(i18n.Locale()).LabOvSheetHint() }
+
+// LabOvSheetHint says "勾选立即生效"
+// in the language of msgs.
+func (msgs Messages) LabOvSheetHint() string {
+	return Catalog.Format(msgs.locale, "labOvSheetHint", nil)
+}
+
+// LabOvDialogTitle says "关闭主窗口时要做什么？"
+// in the language the app shows.
+func LabOvDialogTitle() string { return In(i18n.Locale()).LabOvDialogTitle() }
+
+// LabOvDialogTitle says "关闭主窗口时要做什么？"
+// in the language of msgs.
+func (msgs Messages) LabOvDialogTitle() string {
+	return Catalog.Format(msgs.locale, "labOvDialogTitle", nil)
+}
+
+// LabOvDialogHint says "之后仍可在「设置 → 通用」中随时修改此行为。"
+// in the language the app shows.
+func LabOvDialogHint() string { return In(i18n.Locale()).LabOvDialogHint() }
+
+// LabOvDialogHint says "之后仍可在「设置 → 通用」中随时修改此行为。"
+// in the language of msgs.
+func (msgs Messages) LabOvDialogHint() string {
+	return Catalog.Format(msgs.locale, "labOvDialogHint", nil)
+}
+
+// LabOvConfirm says "确定"
+// in the language the app shows.
+func LabOvConfirm() string { return In(i18n.Locale()).LabOvConfirm() }
+
+// LabOvConfirm says "确定"
+// in the language of msgs.
+func (msgs Messages) LabOvConfirm() string {
+	return Catalog.Format(msgs.locale, "labOvConfirm", nil)
+}
+
+// LabFbToasts says "全局玻璃提示条（Toast）"
+// in the language the app shows.
+func LabFbToasts() string { return In(i18n.Locale()).LabFbToasts() }
+
+// LabFbToasts says "全局玻璃提示条（Toast）"
+// in the language of msgs.
+func (msgs Messages) LabFbToasts() string {
+	return Catalog.Format(msgs.locale, "labFbToasts", nil)
+}
+
+// LabFbToastInfo says "发送普通提示"
+// in the language the app shows.
+func LabFbToastInfo() string { return In(i18n.Locale()).LabFbToastInfo() }
+
+// LabFbToastInfo says "发送普通提示"
+// in the language of msgs.
+func (msgs Messages) LabFbToastInfo() string {
+	return Catalog.Format(msgs.locale, "labFbToastInfo", nil)
+}
+
+// LabFbToastAction says "发送带撤销提示"
+// in the language the app shows.
+func LabFbToastAction() string { return In(i18n.Locale()).LabFbToastAction() }
+
+// LabFbToastAction says "发送带撤销提示"
+// in the language of msgs.
+func (msgs Messages) LabFbToastAction() string {
+	return Catalog.Format(msgs.locale, "labFbToastAction", nil)
+}
+
+// LabFbToastError says "发送错误提示"
+// in the language the app shows.
+func LabFbToastError() string { return In(i18n.Locale()).LabFbToastError() }
+
+// LabFbToastError says "发送错误提示"
+// in the language of msgs.
+func (msgs Messages) LabFbToastError() string {
+	return Catalog.Format(msgs.locale, "labFbToastError", nil)
+}
+
+// LabFbBadges says "徽章、状态点与语义横幅"
+// in the language the app shows.
+func LabFbBadges() string { return In(i18n.Locale()).LabFbBadges() }
+
+// LabFbBadges says "徽章、状态点与语义横幅"
+// in the language of msgs.
+func (msgs Messages) LabFbBadges() string {
+	return Catalog.Format(msgs.locale, "labFbBadges", nil)
+}
+
+// LabFbProgress says "进度条与 GPU 扫光骨架屏"
+// in the language the app shows.
+func LabFbProgress() string { return In(i18n.Locale()).LabFbProgress() }
+
+// LabFbProgress says "进度条与 GPU 扫光骨架屏"
+// in the language of msgs.
+func (msgs Messages) LabFbProgress() string {
+	return Catalog.Format(msgs.locale, "labFbProgress", nil)
+}
+
+// LabFbDetProgress says "确定进度"
+// in the language the app shows.
+func LabFbDetProgress() string { return In(i18n.Locale()).LabFbDetProgress() }
+
+// LabFbDetProgress says "确定进度"
+// in the language of msgs.
+func (msgs Messages) LabFbDetProgress() string {
+	return Catalog.Format(msgs.locale, "labFbDetProgress", nil)
+}
+
+// LabFbAdjustProgress says "调节数值"
+// in the language the app shows.
+func LabFbAdjustProgress() string { return In(i18n.Locale()).LabFbAdjustProgress() }
+
+// LabFbAdjustProgress says "调节数值"
+// in the language of msgs.
+func (msgs Messages) LabFbAdjustProgress() string {
+	return Catalog.Format(msgs.locale, "labFbAdjustProgress", nil)
+}
+
+// LabFbIndetProgress says "不定进度"
+// in the language the app shows.
+func LabFbIndetProgress() string { return In(i18n.Locale()).LabFbIndetProgress() }
+
+// LabFbIndetProgress says "不定进度"
+// in the language of msgs.
+func (msgs Messages) LabFbIndetProgress() string {
+	return Catalog.Format(msgs.locale, "labFbIndetProgress", nil)
+}
+
+// LabFbSpinnerLabel says "标准 Spinner 加载态"
+// in the language the app shows.
+func LabFbSpinnerLabel() string { return In(i18n.Locale()).LabFbSpinnerLabel() }
+
+// LabFbSpinnerLabel says "标准 Spinner 加载态"
+// in the language of msgs.
+func (msgs Messages) LabFbSpinnerLabel() string {
+	return Catalog.Format(msgs.locale, "labFbSpinnerLabel", nil)
+}
+
+// LabFbLoadStates says "空状态与错误回退块"
+// in the language the app shows.
+func LabFbLoadStates() string { return In(i18n.Locale()).LabFbLoadStates() }
+
+// LabFbLoadStates says "空状态与错误回退块"
+// in the language of msgs.
+func (msgs Messages) LabFbLoadStates() string {
+	return Catalog.Format(msgs.locale, "labFbLoadStates", nil)
+}
+
+// LabMotSprings says "弹簧物理曲线对比"
+// in the language the app shows.
+func LabMotSprings() string { return In(i18n.Locale()).LabMotSprings() }
+
+// LabMotSprings says "弹簧物理曲线对比"
+// in the language of msgs.
+func (msgs Messages) LabMotSprings() string {
+	return Catalog.Format(msgs.locale, "labMotSprings", nil)
+}
+
+// LabMotFireSprings says "触发弹簧往返"
+// in the language the app shows.
+func LabMotFireSprings() string { return In(i18n.Locale()).LabMotFireSprings() }
+
+// LabMotFireSprings says "触发弹簧往返"
+// in the language of msgs.
+func (msgs Messages) LabMotFireSprings() string {
+	return Catalog.Format(msgs.locale, "labMotFireSprings", nil)
+}
+
+// LabMotSpringsHint says "观察不同阻尼与过冲在相同位移下的收敛节奏"
+// in the language the app shows.
+func LabMotSpringsHint() string { return In(i18n.Locale()).LabMotSpringsHint() }
+
+// LabMotSpringsHint says "观察不同阻尼与过冲在相同位移下的收敛节奏"
+// in the language of msgs.
+func (msgs Messages) LabMotSpringsHint() string {
+	return Catalog.Format(msgs.locale, "labMotSpringsHint", nil)
+}
+
+// LabMotMorphSandbox says "SDF 水滴融合形变沙盒"
+// in the language the app shows.
+func LabMotMorphSandbox() string { return In(i18n.Locale()).LabMotMorphSandbox() }
+
+// LabMotMorphSandbox says "SDF 水滴融合形变沙盒"
+// in the language of msgs.
+func (msgs Messages) LabMotMorphSandbox() string {
+	return Catalog.Format(msgs.locale, "labMotMorphSandbox", nil)
+}
+
+// LabMotMorphProgress says "形变进度"
+// in the language the app shows.
+func LabMotMorphProgress() string { return In(i18n.Locale()).LabMotMorphProgress() }
+
+// LabMotMorphProgress says "形变进度"
+// in the language of msgs.
+func (msgs Messages) LabMotMorphProgress() string {
+	return Catalog.Format(msgs.locale, "labMotMorphProgress", nil)
+}
+
+// LabMotLensSandbox says "滑块镜片光学折射沙盒"
+// in the language the app shows.
+func LabMotLensSandbox() string { return In(i18n.Locale()).LabMotLensSandbox() }
+
+// LabMotLensSandbox says "滑块镜片光学折射沙盒"
+// in the language of msgs.
+func (msgs Messages) LabMotLensSandbox() string {
+	return Catalog.Format(msgs.locale, "labMotLensSandbox", nil)
+}
+
+// LabMotLensPos says "镜片位置"
+// in the language the app shows.
+func LabMotLensPos() string { return In(i18n.Locale()).LabMotLensPos() }
+
+// LabMotLensPos says "镜片位置"
+// in the language of msgs.
+func (msgs Messages) LabMotLensPos() string {
+	return Catalog.Format(msgs.locale, "labMotLensPos", nil)
+}
+
+// LabMotLensZoom says "放大倍率"
+// in the language the app shows.
+func LabMotLensZoom() string { return In(i18n.Locale()).LabMotLensZoom() }
+
+// LabMotLensZoom says "放大倍率"
+// in the language of msgs.
+func (msgs Messages) LabMotLensZoom() string {
+	return Catalog.Format(msgs.locale, "labMotLensZoom", nil)
+}
+
+// LabMotLensAuto says "自动巡航"
+// in the language the app shows.
+func LabMotLensAuto() string { return In(i18n.Locale()).LabMotLensAuto() }
+
+// LabMotLensAuto says "自动巡航"
+// in the language of msgs.
+func (msgs Messages) LabMotLensAuto() string {
+	return Catalog.Format(msgs.locale, "labMotLensAuto", nil)
+}
+
+// LabMotSlideAndReveal says "共享元素滑动与整屏主题揭示"
+// in the language the app shows.
+func LabMotSlideAndReveal() string { return In(i18n.Locale()).LabMotSlideAndReveal() }
+
+// LabMotSlideAndReveal says "共享元素滑动与整屏主题揭示"
+// in the language of msgs.
+func (msgs Messages) LabMotSlideAndReveal() string {
+	return Catalog.Format(msgs.locale, "labMotSlideAndReveal", nil)
+}
+
+// LabMotThemeReveal says "触发整屏主题圆形扩散"
+// in the language the app shows.
+func LabMotThemeReveal() string { return In(i18n.Locale()).LabMotThemeReveal() }
+
+// LabMotThemeReveal says "触发整屏主题圆形扩散"
+// in the language of msgs.
+func (msgs Messages) LabMotThemeReveal() string {
+	return Catalog.Format(msgs.locale, "labMotThemeReveal", nil)
+}

@@ -3,14 +3,16 @@ package main
 import (
 	"fmt"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 func (l *labState) foundationsPage(c *ui.Context) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 
 	// 1. 语义色彩与表面层次
-	l.labSpecimen(c, "色彩与表面层次", "Semantic Tokens · ≥ 4.5:1", func() {
+	l.labSpecimen(c, m.LabFoundColors(), "Semantic Tokens · ≥ 4.5:1", func() {
 		swatches := []struct {
 			name, role string
 			col        ui.Color
@@ -52,8 +54,8 @@ func (l *labState) foundationsPage(c *ui.Context) {
 				label string
 				th    *ui.Theme
 			}{
-				{"Light 基线", lightTheme},
-				{"Dark 基线", darkTheme},
+				{m.LabFoundLightBase(), lightTheme},
+				{m.LabFoundDarkBase(), darkTheme},
 			} {
 				ptk := kitTokensFor(pair.th, kitPrefs(c).HighContrast)
 				ui.Themed(c.Key("dual-"+pair.label), pair.th).Grow(1).Basis(260).Padding(14).Radius(radiusMD).
@@ -61,12 +63,12 @@ func (l *labState) foundationsPage(c *ui.Context) {
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 						ui.Column(c).Grow(1).Gap(2).Children(func() {
 							ui.Text(c, pair.label).FontSize(fontBody).FontWeight(600).TextColor(ptk.Ink)
-							ui.Text(c, "单色画布与高对比字色").FontSize(fontSmall).TextColor(ptk.InkMuted)
+							ui.Text(c, m.LabFoundMonoHint()).FontSize(fontSmall).TextColor(ptk.InkMuted)
 						})
-						kitButton(c.Key("dual-btn-"+pair.label), "主要操作", kitButtonOpts{
+						kitButton(c.Key("dual-btn-"+pair.label), m.LabFoundPrimaryAction(), kitButtonOpts{
 							Variant: btnPrimary,
 							Size:    sizeSM,
-						}).OnClick(func() { l.logEvent(pair.label + " 主按钮点击") })
+						}).OnClick(func() { l.logEvent(pair.label) })
 					})
 				})
 			}
@@ -74,7 +76,7 @@ func (l *labState) foundationsPage(c *ui.Context) {
 	})
 
 	// 2. 五档排版标尺
-	l.labSpecimen(c, "五档字体排版标尺", "Space Grotesk + Noto Sans SC", func() {
+	l.labSpecimen(c, m.LabFoundTypography(), "Space Grotesk + Noto Sans SC", func() {
 		sample := l.copy(
 			"阅读进度同步与离线书架 · Chapter 128",
 			"跨设备阅读进度同步、液态玻璃折射材质与高清封面缓存管理 · Vol.14 Ch.128",
@@ -119,11 +121,11 @@ func (l *labState) foundationsPage(c *ui.Context) {
 	})
 
 	// 3. 间距标尺与同心圆角几何
-	l.labSpecimen(c, "间距与同心圆角几何", "innerR = outerR − inset", func() {
+	l.labSpecimen(c, m.LabFoundSpacing(), "innerR = outerR − inset", func() {
 		ui.Row(c).Wrap().Gap(24).AlignItems(ui.Start).Children(func() {
 			// 间距柱状标尺
 			ui.Column(c).Grow(1).Basis(280).Gap(8).Children(func() {
-				ui.Text(c, "4 DIP 基准间距体系").FontSize(fontBody).FontWeight(600)
+				ui.Text(c, m.LabFoundSpaceScale()).FontSize(fontBody).FontWeight(600)
 				for _, sp := range []struct {
 					name string
 					px   float32
@@ -145,7 +147,7 @@ func (l *labState) foundationsPage(c *ui.Context) {
 
 			// 同心圆角嵌套示意（24 -> pad 12 -> 12 与 44 -> pad 4 -> 36）
 			ui.Column(c).Grow(1).Basis(300).Gap(10).Children(func() {
-				ui.Text(c, "同心圆角嵌套示例").FontSize(fontBody).FontWeight(600)
+				ui.Text(c, m.LabFoundConcentric()).FontSize(fontBody).FontWeight(600)
 				ui.Row(c).Gap(16).AlignItems(ui.Center).Wrap().Children(func() {
 					// 面板外 24 + 内边距 12 -> 子项圆角 12
 					ui.Box(c).Size(136, 92).Padding(menuPad).Radius(menuR).Background(tk.SurfaceSubtle).Border(1, tk.Border).
@@ -173,12 +175,12 @@ func (l *labState) foundationsPage(c *ui.Context) {
 	})
 
 	// 4. 液态玻璃材质舞台 + 实时调参面板
-	l.labSpecimen(c, "液态玻璃材质与调参", "Snell Refraction · 4.5:1 Adaptive Ink", func() {
+	l.labSpecimen(c, m.LabFoundGlass(), "Snell Refraction · 4.5:1 Adaptive Ink", func() {
 		glassPreview(c)
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			label := "展开实时着色器参数"
+			label := m.LabFoundTunerOpen()
 			if l.showGlassTuner {
-				label = "收起着色器参数"
+				label = m.LabFoundTunerClose()
 			}
 			kitButton(c.Key("lab-tuner-toggle"), label, kitButtonOpts{
 				Variant: btnSecondary,
@@ -188,13 +190,13 @@ func (l *labState) foundationsPage(c *ui.Context) {
 				l.showGlassTuner = !l.showGlassTuner
 				l.logEvent(label)
 			})
-			kitButton(c.Key("lab-tuner-reset"), "恢复默认参数", kitButtonOpts{
+			kitButton(c.Key("lab-tuner-reset"), m.LabFoundTunerReset(), kitButtonOpts{
 				Variant: btnGhost,
 				Size:    sizeSM,
 			}).OnClick(func() {
 				dark := c.Theme().Dark
 				setGlassTuning(dark, glassDefaults(dark))
-				l.logEvent("已恢复液态玻璃默认参数")
+				l.logEvent(m.LabFoundTunerReset())
 			})
 		})
 		if l.showGlassTuner {

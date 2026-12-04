@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -404,7 +405,7 @@ func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Eleme
 			ui.Text(c, opts.Unit).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Shrink(0)
 		}
 		if opts.Clearable && *value != "" && !opts.Disabled {
-			clear := ui.ButtonBase(c.Key("clear")).Label("清除").Size(22, 22).Radius(11).Center().Shrink(0).
+			clear := ui.ButtonBase(c.Key("clear")).Label(locales.In(c.Locale()).CommonClear()).Size(22, 22).Radius(11).Center().Shrink(0).
 				Background(tk.SurfaceHover)
 			if clear.Hovered() {
 				clear.Background(tk.SurfaceSelected)

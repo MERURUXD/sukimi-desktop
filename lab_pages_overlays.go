@@ -4,53 +4,55 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 func (l *labState) overlaysPage(c *ui.Context) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	off := l.forceDisabled
 
 	// 1. popMorph 水滴形变菜单与弹出面板
-	l.labSpecimen(c, "水滴形变浮层（popMorph）", "SDF Metaball Bridge · Optical Blur · Keyboard Nav", func() {
-		ui.Text(c, "点击下方按钮观察玻璃按钮 / 裸图标按钮与面板之间的连续 SDF 融合形变：").
+	l.labSpecimen(c, m.LabOvPopMorph(), "SDF Metaball Bridge · Optical Blur · Keyboard Nav", func() {
+		ui.Text(c, m.LabOvPopMorphHint()).
 			FontSize(fontSmall).TextColor(tk.InkMuted)
 		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			// 1a. 玻璃按钮触发 ActionMenu
-			actBtn := kitButton(c.Key("ov-action-btn"), "动作菜单", kitButtonOpts{
+			actBtn := kitButton(c.Key("ov-action-btn"), m.LabOvActionMenu(), kitButtonOpts{
 				Variant:   btnGlass,
 				Size:      sizeMD,
 				Icon:      iconMore,
 				TrailIcon: iconChevronsUpDown,
 				Disabled:  off,
 			})
-			l.host.actionMenu(c, "lab-action-menu", actBtn, ui.AnchorTopStart, "示例动作菜单", popSource{glass: true}, func() []menuItem {
+			l.host.actionMenu(c, "lab-action-menu", actBtn, ui.AnchorTopStart, m.LabOvActionMenu(), popSource{glass: true}, func() []menuItem {
 				return []menuItem{
-					{label: "立即检查更新", icon: iconRefresh, do: func() { l.logEvent("ActionMenu → 检查更新"); l.host.say("已触发检查更新") }},
-					{label: "迁移到其他图源", icon: iconMigrate, do: func() { l.logEvent("ActionMenu → 迁移图源") }},
-					{label: "复制作品链接", icon: iconCopy, do: func() { l.logEvent("ActionMenu → 复制链接"); l.host.say("已复制示例链接") }},
+					{label: m.LibraryCheckUpdates(), icon: iconRefresh, do: func() { l.logEvent("ActionMenu → Check updates"); l.host.say(m.LibraryCheckUpdates()) }},
+					{label: m.LibrarySameTitleMigrate(), icon: iconMigrate, do: func() { l.logEvent("ActionMenu → Migrate") }},
+					{label: m.CommonViewDetails(), icon: iconCopy, do: func() { l.logEvent("ActionMenu → Details") }},
 					{separator: true},
-					{label: "从书库移除", icon: iconTrash, danger: true, do: func() {
-						l.logEvent("ActionMenu → 移除书库（危险）")
-						l.host.fail("演示：危险操作已拦截")
+					{label: m.SettingsActionDelete(), icon: iconTrash, danger: true, do: func() {
+						l.logEvent("ActionMenu → Delete")
+						l.host.fail(m.SettingsActionDelete())
 					}},
 				}
 			})
 
 			// 1b. 裸图标按钮触发外部形变菜单
-			bareBtn := kitIconButton(c.Key("ov-bare-btn"), "裸图标菜单", iconSettings, kitButtonOpts{
+			bareBtn := kitIconButton(c.Key("ov-bare-btn"), m.LabOvBareMenu(), iconSettings, kitButtonOpts{
 				Variant:  btnGhost,
 				Size:     sizeMD,
 				Disabled: off,
 			})
-			l.host.choiceMenu(c, "lab-bare-menu", bareBtn, ui.AnchorTopStart, "外部触发菜单", popSource{glass: false}, []menuChoice{
-				{label: "默认视图", on: true, do: func() { l.logEvent("BareMenu → 默认视图") }},
-				{label: "紧凑网格", do: func() { l.logEvent("BareMenu → 紧凑网格") }},
-				{label: "按更新时间分组", gap: true, do: func() { l.logEvent("BareMenu → 按时间分组") }},
+			l.host.choiceMenu(c, "lab-bare-menu", bareBtn, ui.AnchorTopStart, m.LabOvBareMenu(), popSource{glass: false}, []menuChoice{
+				{label: m.SettingsDefault(), on: true, do: func() { l.logEvent("BareMenu → Default") }},
+				{label: m.LabStateCompact(), do: func() { l.logEvent("BareMenu → Compact") }},
+				{label: m.LabCtrlSortUpdated(), gap: true, do: func() { l.logEvent("BareMenu → Updated") }},
 			})
 
 			// 1c. 富交互 Popover 面板
-			popBtn := kitButton(c.Key("ov-pop-btn"), "筛选面板 Popover", kitButtonOpts{
+			popBtn := kitButton(c.Key("ov-pop-btn"), m.LabOvFilterPopover(), kitButtonOpts{
 				Variant:  btnGlass,
 				Size:     sizeMD,
 				Icon:     iconFilter,
@@ -62,18 +64,18 @@ func (l *labState) overlaysPage(c *ui.Context) {
 				l.logEvent(fmt.Sprintf("Popover → %v", l.popOpen))
 			})
 			popMorph(c, popBtn, &l.popOpen, &l.popMotion, popSource{glass: true}, menuR, func(p ui.Element) {
-				p.AttachTo(popBtn, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(300).Label("示例筛选面板").AutoFocus()
+				p.AttachTo(popBtn, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(300).Label(m.LabOvFilterPopover()).AutoFocus()
 			}, func() {
 				ui.Column(c).Padding(16).Gap(12).Children(func() {
-					ui.Text(c, "快速筛选").FontSize(fontTitle).FontWeight(600)
-					capsuleTabs(c.Key("ov-pop-tabs"), &l.popFilterTab, "全部", "连载中", "已完结")
+					ui.Text(c, m.LabOvQuickFilter()).FontSize(fontTitle).FontWeight(600)
+					capsuleTabs(c.Key("ov-pop-tabs"), &l.popFilterTab, m.CommonAll(), m.DetailStatusOngoing(), m.DetailStatusCompleted())
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "仅显示未读").FontSize(fontBody).Grow(1)
-						toggle(c.Key("ov-pop-unread"), &l.popOnlyUnread).Label("仅显示未读")
+						ui.Text(c, m.LabOvOnlyUnread()).FontSize(fontBody).Grow(1)
+						toggle(c.Key("ov-pop-unread"), &l.popOnlyUnread).Label(m.LabOvOnlyUnread())
 					})
 					ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "封面尺寸").FontSize(fontSmall).TextColor(tk.InkMuted)
-						slider(c.Key("ov-pop-zoom"), &l.popZoom, 40, 100).Step(2).Label("封面尺寸").Grow(1)
+						ui.Text(c, m.LabOvCoverSize()).FontSize(fontSmall).TextColor(tk.InkMuted)
+						slider(c.Key("ov-pop-zoom"), &l.popZoom, 40, 100).Step(2).Label(m.LabOvCoverSize()).Grow(1)
 					})
 				})
 			})
@@ -81,38 +83,38 @@ func (l *labState) overlaysPage(c *ui.Context) {
 	})
 
 	// 2. 模态面板 Sheet、确认对话框 Dialog 与右键菜单
-	l.labSpecimen(c, "模态 Sheet、对话框与右键菜单", "openDialog · sheetEnter · menuView", func() {
+	l.labSpecimen(c, m.LabOvModals(), "openDialog · sheetEnter · menuView", func() {
 		ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-			kitButton(c.Key("ov-open-sheet"), "打开分类 Sheet", kitButtonOpts{
+			kitButton(c.Key("ov-open-sheet"), m.LabOvOpenSheet(), kitButtonOpts{
 				Variant:  btnPrimary,
 				Size:     sizeMD,
 				Icon:     iconLabLayers,
 				Disabled: off,
 			}).OnClick(func() {
 				l.sheetOpen = true
-				l.logEvent("打开 Modal Sheet")
+				l.logEvent("Open Modal Sheet")
 			})
 
-			kitButton(c.Key("ov-open-dialog"), "打开确认 Dialog", kitButtonOpts{
+			kitButton(c.Key("ov-open-dialog"), m.LabOvOpenDialog(), kitButtonOpts{
 				Variant:  btnSecondary,
 				Size:     sizeMD,
 				Disabled: off,
 			}).OnClick(func() {
 				l.dialogOpen = true
-				l.logEvent("打开 Confirmation Dialog")
+				l.logEvent("Open Confirmation Dialog")
 			})
 
-			ctxArea := kitButton(c.Key("ov-ctx-btn"), "打开右键风格菜单", kitButtonOpts{
+			ctxArea := kitButton(c.Key("ov-ctx-btn"), m.LabOvOpenContext(), kitButtonOpts{
 				Variant:  btnGlass,
 				Size:     sizeMD,
 				Disabled: off,
 			})
 			ctxArea.OnClick(func() {
-				l.host.openMenuBelow(ctxArea, "lab-ctx", "上下文菜单示例", []menuItem{
-					{label: "在新标签打开", icon: iconArrowUpRight, do: func() { l.logEvent("ContextMenu → 打开") }},
-					{label: "标记为已读", icon: iconCheckAll, do: func() { l.logEvent("ContextMenu → 标为已读") }},
+				l.host.openMenuBelow(ctxArea, "lab-ctx", m.LabOvOpenContext(), []menuItem{
+					{label: m.CommonViewDetails(), icon: iconArrowUpRight, do: func() { l.logEvent("ContextMenu → Open") }},
+					{label: m.UpdatesMarkRead(), icon: iconCheckAll, do: func() { l.logEvent("ContextMenu → Mark read") }},
 					{separator: true},
-					{label: "删除下载缓存", icon: iconTrash, danger: true, do: func() { l.logEvent("ContextMenu → 删除缓存") }},
+					{label: m.SettingsActionDelete(), icon: iconTrash, danger: true, do: func() { l.logEvent("ContextMenu → Delete") }},
 				})
 			})
 		})
@@ -123,52 +125,53 @@ func (l *labState) overlaysPage(c *ui.Context) {
 func (l *labState) overlayDialogs(c *ui.Context) {
 	t := c.Theme()
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 
 	openDialog(c, "lab-sheet", &l.sheetOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(440).MaxHeight(520).Padding(20, 12, 20, 12).Radius(sheetR)).Label("示例分类面板")
-		sheetHead(c, "修改作品分类", func() { l.sheetOpen = false })
+		navGlass(panel.Width(440).MaxHeight(520).Padding(20, 12, 20, 12).Radius(sheetR)).Label(m.LabOvSheetTitle())
+		sheetHead(c, m.LabOvSheetTitle(), func() { l.sheetOpen = false })
 		ui.Box(c).Height(10)
 		names := [4]string{"正在追更", "完结收藏", "科幻与悬疑", "待补经典"}
 		ui.Column(c).Gap(2).Children(func() {
 			for i, name := range names {
 				idx := i
 				if kitCheckRow(c, fmt.Sprintf("lab-sh-chk-%d", i), name, "", l.sheetChecks[i], false, func() {
-					kitBadge(c, fmt.Sprintf("%d 部", (i+2)*7), toneNeutral)
+					kitBadge(c, fmt.Sprintf("%d", (i+2)*7), toneNeutral)
 				}).Clicked() {
 					l.sheetChecks[idx] = !l.sheetChecks[idx]
 				}
 			}
 		})
 		ui.Row(c).Gap(8).Margin(18, 8, 0, 8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "勾选立即生效").FontSize(fontSmall).TextColor(tk.InkMuted)
+			ui.Text(c, m.LabOvSheetHint()).FontSize(fontSmall).TextColor(tk.InkMuted)
 			ui.Spacer(c)
-			softPill(c, "取消").OnClick(func() { l.sheetOpen = false })
-			kitButton(c.Key("lab-sh-done"), "完成", kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Padding(0, 20).
+			softPill(c, m.CommonCancel()).OnClick(func() { l.sheetOpen = false })
+			kitButton(c.Key("lab-sh-done"), m.CommonDone(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Padding(0, 20).
 				OnClick(func() {
 					l.sheetOpen = false
-					l.logEvent("Sheet 保存并关闭")
-					l.host.say("已更新示例分类")
+					l.logEvent("Sheet saved")
+					l.host.say(m.CommonDone())
 				})
 		})
 	})
 
 	openDialog(c, "lab-dialog", &l.dialogOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR)).Label("示例确认对话框")
-		ui.Text(c, "关闭主窗口时要做什么？").FontSize(fontTitle).Bold().Margin(0, 10)
+		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR)).Label(m.LabOvDialogTitle())
+		ui.Text(c, m.LabOvDialogTitle()).FontSize(fontTitle).Bold().Margin(0, 10)
 		ui.RadioGroup(c, func() {
-			kitRadioRow(c, "lab-dlg-tray", &l.dialogChoice, "tray", "最小化到系统托盘", "后台继续检查更新与下载队列", false)
-			kitRadioRow(c, "lab-dlg-quit", &l.dialogChoice, "quit", "直接退出 Sukimi", "立即停止所有后台任务并关闭", false)
+			kitRadioRow(c, "lab-dlg-tray", &l.dialogChoice, "tray", m.CloseMinimizeToTray(), "", false)
+			kitRadioRow(c, "lab-dlg-quit", &l.dialogChoice, "quit", m.CloseQuitSukimi(), "", false)
 		}).Gap(2).Margin(14, 0, 0, 0)
-		ui.Text(c, "之后仍可在「设置 → 通用」中随时修改此行为。").FontSize(fontSmall).TextColor(tk.InkMuted).Margin(12, 10, 0, 10)
+		ui.Text(c, m.LabOvDialogHint()).FontSize(fontSmall).TextColor(tk.InkMuted).Margin(12, 10, 0, 10)
 		ui.Row(c).Gap(8).Margin(18, 8, 0, 8).Children(func() {
 			ui.Spacer(c)
-			softPill(c, "取消").OnClick(func() { l.dialogOpen = false })
-			kitButton(c.Key("lab-dlg-ok"), "确定", kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Padding(0, 20).
+			softPill(c, m.CommonCancel()).OnClick(func() { l.dialogOpen = false })
+			kitButton(c.Key("lab-dlg-ok"), m.LabOvConfirm(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Padding(0, 20).
 				OnClick(func() {
 					l.dialogOpen = false
-					l.logEvent("Dialog 确认 → " + l.dialogChoice)
+					l.logEvent("Dialog → " + l.dialogChoice)
 				})
 		})
 	})
@@ -176,77 +179,78 @@ func (l *labState) overlayDialogs(c *ui.Context) {
 
 func (l *labState) feedbackPage(c *ui.Context) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	off := l.forceDisabled
 
 	// 1. 玻璃胶囊提示条 Toast 触发器
-	l.labSpecimen(c, "全局玻璃提示条（Toast）", "toastView · Auto-Fade · Floor-Aware", func() {
+	l.labSpecimen(c, m.LabFbToasts(), "toastView · Auto-Fade · Floor-Aware", func() {
 		ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-			kitButton(c.Key("fb-toast-info"), "发送普通提示", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: off}).
+			kitButton(c.Key("fb-toast-info"), m.LabFbToastInfo(), kitButtonOpts{Variant: btnGlass, Size: sizeSM, Disabled: off}).
 				OnClick(func() {
-					l.host.say("已将 3 部作品加入稍后再看")
-					l.logEvent("Toast → 普通提示")
+					l.host.say(m.LabFbToastInfo())
+					l.logEvent("Toast → Info")
 				})
-			kitButton(c.Key("fb-toast-action"), "发送带撤销提示", kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Disabled: off}).
+			kitButton(c.Key("fb-toast-action"), m.LabFbToastAction(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM, Disabled: off}).
 				OnClick(func() {
 					l.host.toast(ui.Toast{
 						ID:      "lab-undo",
-						Title:   "已移除《迷宫饭》的本地离线副本",
-						Action:  "撤销",
+						Title:   m.LabFbToastAction(),
+						Action:  m.SettingsActionUndo(),
 						Timeout: 5 * time.Second,
 					})
-					l.logEvent("Toast → 带动作提示")
+					l.logEvent("Toast → Action")
 				})
-			kitButton(c.Key("fb-toast-err"), "发送错误提示", kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: off}).
+			kitButton(c.Key("fb-toast-err"), m.LabFbToastError(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: off}).
 				OnClick(func() {
-					l.host.fail("连接服务端超时，请检查本地网络与地址设置")
-					l.logEvent("Toast → 错误提示")
+					l.host.fail(m.LabFbToastError())
+					l.logEvent("Toast → Error")
 				})
 		})
 	})
 
 	// 2. 语义徽章、状态点与行内横幅
-	l.labSpecimen(c, "徽章、状态点与语义横幅", "kitBadge · kitStatusDot · kitBanner", func() {
+	l.labSpecimen(c, m.LabFbBadges(), "kitBadge · kitStatusDot · kitBanner", func() {
 		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 			kitBadge(c, "Neutral · 12", toneNeutral)
 			kitBadge(c, "Accent · 3", toneAccent)
-			kitBadge(c, "在线同步", toneSuccess)
-			kitBadge(c, "待验证", toneWarning)
-			kitBadge(c, "连接断开", toneDanger)
+			kitBadge(c, m.SettingsServerConnected(), toneSuccess)
+			kitBadge(c, m.UpdatesQueued(), toneWarning)
+			kitBadge(c, m.SettingsServerDisconnected(), toneDanger)
 			kitBadge(c, "Liquid Glass", toneGlass)
 		})
 		ui.Row(c).Wrap().Gap(18).AlignItems(ui.Center).Margin(4, 0, 0, 0).Children(func() {
-			kitStatusDot(c, "服务端在线", toneSuccess)
-			kitStatusDot(c, "正在重连", toneWarning)
-			kitStatusDot(c, "离线缓存", toneNeutral)
-			kitStatusDot(c, "同步失败", toneDanger)
+			kitStatusDot(c, m.NavLiveOnline(), toneSuccess)
+			kitStatusDot(c, m.UpdatesQueued(), toneWarning)
+			kitStatusDot(c, m.NavLiveOffline(), toneNeutral)
+			kitStatusDot(c, m.SettingsServerDisconnected(), toneDanger)
 		})
 		ui.Column(c).Gap(8).Margin(6, 0, 0, 0).Children(func() {
-			kitBanner(c, "内置 Shiki 服务端已就绪", "本机连接延迟 < 2 ms，封面缓存与阅读进度实时同步。", toneSuccess, nil)
-			kitBanner(c, "检测到离线副本目录空间不足", "建议清理已读完的离线缓存，或在设置中更换存储路径。", toneWarning, func() {
-				kitButton(c.Key("fb-banner-act"), "去清理", kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
-					OnClick(func() { l.logEvent("Banner → 去清理") })
+			kitBanner(c, m.SettingsServerConnected(), m.ServerLocal(), toneSuccess, nil)
+			kitBanner(c, m.ServerLost(), m.ServerLostReadOffline(), toneWarning, func() {
+				kitButton(c.Key("fb-banner-act"), m.CommonRetry(), kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).
+					OnClick(func() { l.logEvent("Banner → Warning") })
 			})
-			kitBanner(c, "书库刷新失败，当前展示本机快照", "网络恢复后可随时手动重试。", toneDanger, func() {
-				kitButton(c.Key("fb-banner-retry"), "重试", kitButtonOpts{Variant: btnDanger, Size: sizeSM}).
-					OnClick(func() { l.logEvent("Banner → 重试") })
+			kitBanner(c, m.UpdatesLoadFailed(m.SettingsServerDisconnected()), "", toneDanger, func() {
+				kitButton(c.Key("fb-banner-retry"), m.CommonRetry(), kitButtonOpts{Variant: btnDanger, Size: sizeSM}).
+					OnClick(func() { l.logEvent("Banner → Retry") })
 			})
 		})
 	})
 
 	// 3. 进度条与 GPU 扫光骨架屏
-	l.labSpecimen(c, "进度条与 GPU 扫光骨架屏", "kitProgressBar · kitShimmerShader", func() {
+	l.labSpecimen(c, m.LabFbProgress(), "kitProgressBar · kitShimmerShader", func() {
 		ui.Column(c).Gap(10).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "确定进度").FontSize(fontSmall).TextColor(tk.InkMuted).Width(72)
+				ui.Text(c, m.LabFbDetProgress()).FontSize(fontSmall).TextColor(tk.InkMuted).Width(84)
 				kitProgressBar(c.Key("fb-prog-det"), float32(l.progressVal), 6)
 				ui.Textf(c, "%.0f%%", l.progressVal*100).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Width(40).TextAlign(ui.End)
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "调节数值").FontSize(fontSmall).TextColor(tk.InkMuted).Width(72)
-				slider(c.Key("fb-prog-sl"), &l.progressVal, 0, 1).Step(0.02).Label("进度调节").Width(240)
+				ui.Text(c, m.LabFbAdjustProgress()).FontSize(fontSmall).TextColor(tk.InkMuted).Width(84)
+				slider(c.Key("fb-prog-sl"), &l.progressVal, 0, 1).Step(0.02).Label(m.LabFbAdjustProgress()).Width(240)
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "不定进度").FontSize(fontSmall).TextColor(tk.InkMuted).Width(72)
+				ui.Text(c, m.LabFbIndetProgress()).FontSize(fontSmall).TextColor(tk.InkMuted).Width(84)
 				kitProgressBar(c.Key("fb-prog-indet"), -1, 6)
 			})
 		})
@@ -262,22 +266,22 @@ func (l *labState) feedbackPage(c *ui.Context) {
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Spinner(c).Size(18, 18)
-				ui.Text(c, "标准 Spinner 加载态").FontSize(fontSmall).TextColor(tk.InkMuted)
+				ui.Text(c, m.LabFbSpinnerLabel()).FontSize(fontSmall).TextColor(tk.InkMuted)
 			})
 		})
 	})
 
 	// 4. 应用共用空态与报错块（loadstate.go）
-	l.labSpecimen(c, "空状态与错误回退块", "loadstate.go · emptyBlock · failBlock · pageProblem", func() {
+	l.labSpecimen(c, m.LabFbLoadStates(), "loadstate.go · emptyBlock · failBlock · pageProblem", func() {
 		ui.Row(c).Wrap().Gap(20).AlignItems(ui.Start).Children(func() {
 			ui.Column(c).Grow(1).Basis(220).Gap(8).Padding(14).Radius(rowR).Background(tk.SurfaceSubtle).Children(func() {
-				emptyBlock(c, "书库里还没有作品", "去「浏览」挑几部喜欢的漫画加入收藏，更新会自动推送到这里。")
+				emptyBlock(c, m.LibraryEmpty(), m.LibraryNoLibrary())
 			})
 			ui.Column(c).Grow(1).Basis(220).Gap(10).Padding(14).Radius(rowR).Background(tk.SurfaceSubtle).Children(func() {
-				failBlock(c, "暂时连不上服务端，无法拉取最新章节。", func() { l.logEvent("failBlock → 重试") })
+				failBlock(c, m.ServerLost(), func() { l.logEvent("failBlock → Retry") })
 			})
 		})
-		pageProblem(c, "刷新更新列表失败，下方仍显示上次缓存的记录。", func() { l.logEvent("pageProblem → 重试") })
+		pageProblem(c, m.ServerLost(), func() { l.logEvent("pageProblem → Retry") })
 	})
 }
 
@@ -285,27 +289,28 @@ type labSpringKey int
 
 func (l *labState) motionPage(c *ui.Context) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	reduce := kitPrefs(c).ReduceMotion
 
 	// 1. 三档弹簧物理对比轨道
-	l.labSpecimen(c, "弹簧物理曲线对比", "Snappy · Fluid · Settle", func() {
+	l.labSpecimen(c, m.LabMotSprings(), "Snappy · Fluid · Settle", func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			kitButton(c.Key("mot-spring-go"), "触发弹簧往返", kitButtonOpts{
+			kitButton(c.Key("mot-spring-go"), m.LabMotFireSprings(), kitButtonOpts{
 				Variant: btnPrimary, Size: sizeSM, Icon: iconPlay,
 			}).OnClick(func() {
 				l.springFired = !l.springFired
-				l.logEvent("触发弹簧物理对比")
+				l.logEvent("Springs triggered")
 			})
-			ui.Text(c, "观察不同阻尼与过冲在相同位移下的收敛节奏").FontSize(fontSmall).TextColor(tk.InkMuted)
+			ui.Text(c, m.LabMotSpringsHint()).FontSize(fontSmall).TextColor(tk.InkMuted)
 		})
 
 		tracks := []struct {
 			name, spec string
 			opt        ui.SpringOptions
 		}{
-			{"kitSpringSnappy", "200ms · Bounce 0.10（开关/勾选）", kitSpringSnappy},
-			{"kitSpringFluid", "260ms · Bounce 0.12（胶囊滑块）", kitSpringFluid},
-			{"kitSpringSettle", "220ms · Bounce 0.00（弹窗进场）", kitSpringSettle},
+			{"kitSpringSnappy", "200ms · Bounce 0.10", kitSpringSnappy},
+			{"kitSpringFluid", "260ms · Bounce 0.12", kitSpringFluid},
+			{"kitSpringSettle", "220ms · Bounce 0.00", kitSpringSettle},
 		}
 		target := float32(b2i(l.springFired))
 		ui.Column(c).Gap(10).Children(func() {
@@ -334,10 +339,10 @@ func (l *labState) motionPage(c *ui.Context) {
 	})
 
 	// 2. 可拖动检视的 SDF 水滴融合形变沙盒（morphSurface）
-	l.labSpecimen(c, "SDF 水滴融合形变沙盒", "morphSurface · Continuous Metaball Merge", func() {
+	l.labSpecimen(c, m.LabMotMorphSandbox(), "morphSurface · Continuous Metaball Merge", func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "形变进度").FontSize(fontSmall).TextColor(tk.InkMuted)
-			slider(c.Key("mot-morph-scrub"), &l.morphScrub, 0, 1).Step(0.01).Label("水滴形变进度").Width(240)
+			ui.Text(c, m.LabMotMorphProgress()).FontSize(fontSmall).TextColor(tk.InkMuted)
+			slider(c.Key("mot-morph-scrub"), &l.morphScrub, 0, 1).Step(0.01).Label(m.LabMotMorphProgress()).Width(240)
 			ui.Textf(c, "%.0f%%", l.morphScrub*100).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Width(40).TextAlign(ui.End)
 		})
 		// 在高对比彩条舞台上实时绘制 Platter + Drop 融合过程，直观检视液桥颈部折射与法线连续性
@@ -382,17 +387,17 @@ func (l *labState) motionPage(c *ui.Context) {
 	})
 
 	// 3. sliderLensShader 光学镜片沙盒
-	l.labSpecimen(c, "滑块镜片光学折射沙盒", "sliderLensShader · Zoom + Snell + Dispersion", func() {
+	l.labSpecimen(c, m.LabMotLensSandbox(), "sliderLensShader · Zoom + Snell + Dispersion", func() {
 		ui.Row(c).Wrap().Gap(14).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "镜片位置").FontSize(fontSmall).TextColor(tk.InkMuted)
-			slider(c.Key("mot-lens-pos"), &l.lensScrub, 0, 1).Step(0.01).Label("镜片位置").Width(200)
-			ui.Text(c, "放大倍率").FontSize(fontSmall).TextColor(tk.InkMuted)
-			slider(c.Key("mot-lens-zoom"), &l.lensZoom, 0, 0.28).Step(0.01).Label("放大倍率").Width(140)
-			kitButton(c.Key("mot-lens-auto"), "自动巡航", kitButtonOpts{
+			ui.Text(c, m.LabMotLensPos()).FontSize(fontSmall).TextColor(tk.InkMuted)
+			slider(c.Key("mot-lens-pos"), &l.lensScrub, 0, 1).Step(0.01).Label(m.LabMotLensPos()).Width(200)
+			ui.Text(c, m.LabMotLensZoom()).FontSize(fontSmall).TextColor(tk.InkMuted)
+			slider(c.Key("mot-lens-zoom"), &l.lensZoom, 0, 0.28).Step(0.01).Label(m.LabMotLensZoom()).Width(140)
+			kitButton(c.Key("mot-lens-auto"), m.LabMotLensAuto(), kitButtonOpts{
 				Variant: btnSecondary, Size: sizeSM, On: l.lensAutoSweep,
 			}).OnClick(func() {
 				l.lensAutoSweep = !l.lensAutoSweep
-				l.logEvent(fmt.Sprintf("镜片自动巡航 → %v", l.lensAutoSweep))
+				l.logEvent(fmt.Sprintf("Auto sweep → %v", l.lensAutoSweep))
 			})
 		})
 		lensStage := ui.Box(c.Key("mot-lens-stage")).Height(88).Radius(radiusMD).Clip().Background(tk.SurfaceSubtle).Border(1, tk.Hairline)
@@ -430,10 +435,10 @@ func (l *labState) motionPage(c *ui.Context) {
 	})
 
 	// 4. rowSlide 共享元素指示器 + 整屏主题圆形扩散
-	l.labSpecimen(c, "共享元素滑动与整屏主题揭示", "rowSlide · themeShift Circular Clip", func() {
+	l.labSpecimen(c, m.LabMotSlideAndReveal(), "rowSlide · themeShift Circular Clip", func() {
 		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Padding(4).Gap(4).Radius(radiusMD).Background(tk.SurfaceSubtle).Border(1, tk.Hairline).Children(func() {
-				for i, label := range []string{"总览", "细节", "材质", "性能"} {
+				for i, label := range []string{m.LabNavFoundations(), m.LabNavControls(), m.LabNavOverlays(), m.LabNavMotion()} {
 					on := l.slideTab == i
 					b := ui.ButtonBase(c.Key("mot-slide-"+fmt.Sprint(i))).Label(label).Height(32).Padding(0, 14).Radius(8).Center()
 					b.Children(func() {
@@ -453,7 +458,7 @@ func (l *labState) motionPage(c *ui.Context) {
 					})
 				}
 			})
-			btn := kitButton(c.Key("mot-theme-reveal"), "触发整屏主题圆形扩散", kitButtonOpts{
+			btn := kitButton(c.Key("mot-theme-reveal"), m.LabMotThemeReveal(), kitButtonOpts{
 				Variant: btnGlass, Size: sizeMD, Icon: iconLabSparkles,
 			})
 			at := btn.Bounds()
@@ -461,7 +466,7 @@ func (l *labState) motionPage(c *ui.Context) {
 				dark := c.Theme().Dark
 				l.host.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
 				l.dark = !dark
-				l.logEvent("触发整屏 themeShift 圆形扩散")
+				l.logEvent("themeShift reveal")
 			})
 		})
 	})

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -46,7 +47,7 @@ const (
 
 type labNavEntry struct {
 	id       string
-	title    string
+	title    func(locales.Messages) string
 	en       string
 	keywords string
 	icon     *ui.SVG
@@ -64,13 +65,13 @@ var (
 )
 
 var labNavEntries = []labNavEntry{
-	{labFoundations, "设计基础", "Foundations", "color typography spacing radius glass material token 色彩 字体 间距 圆角 材质 玻璃", iconLabPalette},
-	{labControls, "基础控件", "Controls", "button icon switch toggle slider segmented input checkbox radio select 按钮 开关 滑块 分段 输入 选择", iconLabSliders},
-	{labNavigation, "导航与工具栏", "Navigation", "toolbar sidebar island pickbar breadcrumb nav 导航 工具栏 吸顶 多选", iconLabCompass},
-	{labCards, "卡片与列表", "Cards & Lists", "card cover tile list row setting keycap 卡片 封面 列表 设置 快捷键", iconLabGrid},
-	{labOverlays, "浮层", "Overlays", "menu popover sheet dialog morph context 浮层 菜单 面板 对话框 形变", iconLabLayers},
-	{labFeedback, "状态与加载", "Feedback", "toast badge status progress skeleton shimmer empty error 提示 徽章 进度 骨架屏 空状态", iconLabBell},
-	{labMotion, "动效与过渡", "Motion", "spring morph sdf lens slide theme reveal 动效 弹簧 水滴 折射 过渡", iconLabSparkles},
+	{labFoundations, locales.Messages.LabNavFoundations, "Foundations", "color typography spacing radius glass material token 色彩 字体 间距 圆角 材质 玻璃", iconLabPalette},
+	{labControls, locales.Messages.LabNavControls, "Controls", "button icon switch toggle slider segmented input checkbox radio select 按钮 开关 滑块 分段 输入 选择", iconLabSliders},
+	{labNavigation, locales.Messages.LabNavNavigation, "Navigation", "toolbar sidebar island pickbar breadcrumb nav 导航 工具栏 吸顶 多选", iconLabCompass},
+	{labCards, locales.Messages.LabNavCards, "Cards & Lists", "card cover tile list row setting keycap 卡片 封面 列表 设置 快捷键", iconLabGrid},
+	{labOverlays, locales.Messages.LabNavOverlays, "Overlays", "menu popover sheet dialog morph context 浮层 菜单 面板 对话框 形变", iconLabLayers},
+	{labFeedback, locales.Messages.LabNavFeedback, "Feedback", "toast badge status progress skeleton shimmer empty error 提示 徽章 进度 骨架屏 空状态", iconLabBell},
+	{labMotion, locales.Messages.LabNavMotion, "Motion", "spring morph sdf lens slide theme reveal 动效 弹簧 水滴 折射 过渡", iconLabSparkles},
 }
 
 // labState 持有 Component Lab 的全部交互状态、预览开关、事件日志与性能指标。
@@ -236,7 +237,6 @@ func newLabState(post func(func())) *labState {
 		l.materialIdx = 3
 	}
 	l.sampleCovers = makeLabSampleCovers()
-	l.logEvent("Component Lab 已就绪")
 	return l
 }
 
@@ -303,7 +303,7 @@ func (l *labState) resetAll() {
 	l.a11yHighContrast = false
 	setGlassTuning(false, glassDefaults(false))
 	setGlassTuning(true, glassDefaults(true))
-	l.logEvent("已重置全部调试参数")
+	l.events = nil
 }
 
 func (l *labState) activeSize() kitSize {
@@ -452,6 +452,7 @@ func (l *labState) backdropLayer(c *ui.Context) {
 func (l *labState) sidebarView(c *ui.Context) {
 	t := c.Theme()
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	side := ui.Column(c.Key("lab-sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).
 		Padding(12, 0, 10, 0).Radius(chromeR).DragWindow()
 	navGlass(side).Children(func() {
@@ -465,8 +466,8 @@ func (l *labState) sidebarView(c *ui.Context) {
 		// 故事筛选搜索框
 		ui.Box(c).Padding(8, navInset-1, 6, navInset-1).Children(func() {
 			kitTextInput(c.Key("lab-search"), &l.search, kitInputOpts{
-				Placeholder: "筛选组件类别…",
-				Label:       "筛选组件类别",
+				Placeholder: m.LabSearchPlaceholder(),
+				Label:       m.LabSearchLabel(),
 				Size:        sizeSM,
 				Icon:        iconSearch,
 				Clearable:   true,
@@ -476,15 +477,16 @@ func (l *labState) sidebarView(c *ui.Context) {
 		ui.Scroll(c.Key("lab-nav-scroll")).Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).Padding(4, navInset-1, 8, navInset-1).Gap(2).Children(func() {
 				q := strings.ToLower(strings.TrimSpace(l.search))
-				navGroup(c, t, "组件目录")
+				navGroup(c, t, m.LabCatalogGroup())
 				matched := 0
 				for _, e := range labNavEntries {
-					if q != "" && !strings.Contains(strings.ToLower(e.title+" "+e.en+" "+e.keywords), q) {
+					title := e.title(m)
+					if q != "" && !strings.Contains(strings.ToLower(title+" "+e.en+" "+e.keywords), q) {
 						continue
 					}
 					matched++
 					on := l.page == e.id
-					item := ui.ButtonBase(c.Key("lab-nav-"+e.id)).Label(e.title).Height(36).Padding(0, 10).Gap(9).
+					item := ui.ButtonBase(c.Key("lab-nav-"+e.id)).Label(title).Height(36).Padding(0, 10).Gap(9).
 						Radius(itemR).AlignItems(ui.Center).Justify(ui.Start)
 					if !on && item.Hovered() {
 						item.Background(tk.SurfaceHover)
@@ -498,26 +500,26 @@ func (l *labState) sidebarView(c *ui.Context) {
 						if on {
 							weight = 600
 						}
-						ui.Text(c, e.title).FontSize(fontBody).FontWeight(weight).SingleLine().Grow(1).MinWidth(0)
+						ui.Text(c, title).FontSize(fontBody).FontWeight(weight).SingleLine().Grow(1).MinWidth(0)
 					})
 					id := e.id
-					title := e.title
+					lbl := title
 					item.OnClick(func() {
 						l.page = id
-						l.logEvent("切换视图 → " + title)
+						l.logEvent("→ " + lbl)
 					})
 				}
 				if matched == 0 {
-					ui.Text(c, "没有匹配的组件类别").FontSize(fontSmall).TextColor(tk.InkMuted).Padding(12, 12)
+					ui.Text(c, m.LabSearchEmpty()).FontSize(fontSmall).TextColor(tk.InkMuted).Padding(12, 12)
 				}
 			})
 		})
 		// 底部状态摘要与重置
 		ui.Column(c).Padding(8, 12, 2, 12).Gap(6).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				kitStatusDot(c, fmt.Sprintf("构帧 %.1f ms", l.buildMS), toneSuccess)
+				kitStatusDot(c, m.LabBuildMetric(fmt.Sprintf("%.1f", l.buildMS)), toneSuccess)
 				ui.Spacer(c)
-				kitButton(c.Key("lab-reset"), "重置", kitButtonOpts{
+				kitButton(c.Key("lab-reset"), m.LabReset(), kitButtonOpts{
 					Variant: btnGhost,
 					Size:    sizeSM,
 				}).Height(26).Padding(0, 10).Radius(13).OnClick(l.resetAll)
@@ -528,9 +530,10 @@ func (l *labState) sidebarView(c *ui.Context) {
 
 func (l *labState) labThemeToggle(c *ui.Context) {
 	dark, reduce := c.Theme().Dark, kitPrefs(c).ReduceMotion
-	label := "切换深色"
+	m := locales.In(c.Locale())
+	label := m.ThemeSwitchDark()
 	if dark {
-		label = "切换浅色"
+		label = m.ThemeSwitchLight()
 	}
 	b := ui.ButtonBase(c.Key("lab-theme-toggle")).Label(label).Tooltip(label).Size(toggleSize, toggleSize).Radius(toggleSize / 2).Shrink(0)
 	level := func(on bool) float32 {
@@ -551,35 +554,32 @@ func (l *labState) labThemeToggle(c *ui.Context) {
 	b.OnClick(func() {
 		l.host.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
 		l.dark = !dark
-		mode := "浅色"
-		if l.dark {
-			mode = "深色"
-		}
-		l.logEvent("主题切换 → " + mode)
+		l.logEvent(label)
 	})
 }
 
 // topWorkbenchBar 是顶部浮动的材质、背景与调试检查器条（避让右侧窗口按钮胶囊）。
 func (l *labState) topWorkbenchBar(c *ui.Context) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	bar := ui.Row(c.Key("lab-topbar")).Absolute().Top(edge).Left(pageLeft).Right(capsRoom + 12).
 		Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)
 	navGlass(bar).Children(func() {
 		// 材质切换分段控件
-		matLabels := []string{"液态", "标准", "磨砂", "实底"}
+		matLabels := []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
 		if capsuleTabs(c.Key("lab-mat-tabs"), &l.materialIdx, matLabels...).Changed() {
-			l.logEvent("材质 → " + matLabels[l.materialIdx])
+			l.logEvent("Material → " + matLabels[l.materialIdx])
 		}
 		ui.Box(c).Width(1).Height(20).Background(tk.Hairline).Shrink(0)
 		// 背景切换分段控件
-		bgLabels := []string{"画布", "条纹", "流光", "封面"}
+		bgLabels := []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
 		if capsuleTabs(c.Key("lab-bg-tabs"), &l.backdropIdx, bgLabels...).Changed() {
-			l.logEvent("背景 → " + bgLabels[l.backdropIdx])
+			l.logEvent("Backdrop → " + bgLabels[l.backdropIdx])
 		}
 		ui.Spacer(c)
 		// 当前激活的调试标签计数
 		activeFlags := l.activeDebugFlagCount()
-		insp := kitButton(c.Key("lab-inspector-btn"), "调试", kitButtonOpts{
+		insp := kitButton(c.Key("lab-inspector-btn"), m.LabInspector(), kitButtonOpts{
 			Variant: btnGlass,
 			Size:    sizeMD,
 			Icon:    iconLabTune,
@@ -611,48 +611,49 @@ func (l *labState) activeDebugFlagCount() int {
 
 func (l *labState) inspectorPopover(c *ui.Context, anchor ui.Element) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	popMorph(c, anchor, &l.inspectorOpen, &l.inspectorAnim, popSource{glass: true}, menuR, func(p ui.Element) {
-		p.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(340).Label("调试检查器").AutoFocus()
+		p.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(340).Label(m.LabInspectorLabel()).AutoFocus()
 	}, func() {
 		ui.Column(c).Padding(18).Gap(14).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "预览调试器").FontSize(fontTitle).FontWeight(600)
+				ui.Text(c, m.LabInspectorTitle()).FontSize(fontTitle).FontWeight(600)
 				ui.Spacer(c)
-				kitButton(c.Key("insp-reset"), "全部恢复", kitButtonOpts{Variant: btnLink}).OnClick(l.resetAll)
+				kitButton(c.Key("insp-reset"), m.LabInspectorResetAll(), kitButtonOpts{Variant: btnLink}).OnClick(l.resetAll)
 			})
 
 			// 文本压力与语言模式
 			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, "文本长度与语言").FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-				tLabels := []string{"标准", "长文", "溢出", "EN"}
+				ui.Text(c, m.LabInspectorTextSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+				tLabels := []string{m.LabTextNormal(), m.LabTextLong(), m.LabTextOverflow(), "EN"}
 				if capsuleTabs(c.Key("insp-text"), &l.textModeIdx, tLabels...).Changed() {
-					l.logEvent("文本模式 → " + tLabels[l.textModeIdx])
+					l.logEvent("Text → " + tLabels[l.textModeIdx])
 				}
 			})
 
 			// 界面缩放（模拟系统字号缩放）
 			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, "文字缩放（TextScale）").FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+				ui.Text(c, m.LabInspectorZoomSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
 				zLabels := []string{"1.0×", "1.15×", "1.3×"}
 				if capsuleTabs(c.Key("insp-zoom"), &l.zoomIdx, zLabels...).Changed() {
-					l.logEvent("缩放 → " + zLabels[l.zoomIdx])
+					l.logEvent("Zoom → " + zLabels[l.zoomIdx])
 				}
 			})
 
 			// 全局控件状态覆写
 			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, "交互状态覆写").FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-				l.inspectorToggle(c, "disabled", "禁用态（Disabled）", &l.forceDisabled)
-				l.inspectorToggle(c, "loading", "加载态（Loading）", &l.forceLoading)
-				l.inspectorToggle(c, "compact", "紧凑尺寸（32 DIP）", &l.forceCompact)
+				ui.Text(c, m.LabInspectorStateSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+				l.inspectorToggle(c, "disabled", m.LabStateDisabled(), &l.forceDisabled)
+				l.inspectorToggle(c, "loading", m.LabStateLoading(), &l.forceLoading)
+				l.inspectorToggle(c, "compact", m.LabStateCompact(), &l.forceCompact)
 			})
 
 			// 无障碍偏好模拟
 			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, "无障碍偏好模拟").FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-				l.inspectorToggle(c, "a11y-motion", "减少动态（ReduceMotion）", &l.a11yReduceMotion)
-				l.inspectorToggle(c, "a11y-trans", "减少透明（ReduceTransparency）", &l.a11yReduceTransparency)
-				l.inspectorToggle(c, "a11y-contrast", "高对比度（HighContrast）", &l.a11yHighContrast)
+				ui.Text(c, m.LabInspectorA11ySection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+				l.inspectorToggle(c, "a11y-motion", m.LabA11yReduceMotion(), &l.a11yReduceMotion)
+				l.inspectorToggle(c, "a11y-trans", m.LabA11yReduceTransparency(), &l.a11yReduceTransparency)
+				l.inspectorToggle(c, "a11y-contrast", m.LabA11yHighContrast(), &l.a11yHighContrast)
 			})
 		})
 	})
@@ -662,9 +663,9 @@ func (l *labState) inspectorToggle(c *ui.Context, key, label string, val *bool) 
 	ui.Row(c).Height(32).AlignItems(ui.Center).Gap(10).Children(func() {
 		ui.Text(c, label).FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
 		if toggle(c.Key("insp-"+key), val).Label(label).Changed() {
-			state := "关"
+			state := "OFF"
 			if *val {
-				state = "开"
+				state = "ON"
 			}
 			l.logEvent(label + " → " + state)
 		}
@@ -673,7 +674,8 @@ func (l *labState) inspectorToggle(c *ui.Context, key, label string, val *bool) 
 
 func (l *labState) bottomTelemetryBar(c *ui.Context) {
 	tk := kitTokens(c)
-	last := "等待交互…"
+	m := locales.In(c.Locale())
+	last := m.LabReady()
 	if len(l.events) > 0 {
 		last = l.events[len(l.events)-1]
 	}
@@ -694,6 +696,7 @@ func (l *labState) bottomTelemetryBar(c *ui.Context) {
 }
 
 func (l *labState) stageView(c *ui.Context) {
+	m := locales.In(c.Locale())
 	entry := labNavEntries[0]
 	for _, e := range labNavEntries {
 		if e.id == l.page {
@@ -711,16 +714,21 @@ func (l *labState) stageView(c *ui.Context) {
 					navGlass(header.Padding(10, 18).Radius(radiusLG))
 				}
 				header.Children(func() {
-					pageTitle(c, entry.title, entry.en)
+					title := entry.title(m)
+					sub := entry.en
+					if sub == title {
+						sub = ""
+					}
+					pageTitle(c, title, sub)
 					ui.Spacer(c)
 					if l.a11yHighContrast {
-						kitBadge(c, "高对比度", toneAccent)
+						kitBadge(c, m.LabBadgeHighContrast(), toneAccent)
 					}
 					if l.a11yReduceTransparency {
-						kitBadge(c, "减少透明", toneNeutral)
+						kitBadge(c, m.LabBadgeReduceTransparency(), toneNeutral)
 					}
 					if l.a11yReduceMotion {
-						kitBadge(c, "减少动态", toneNeutral)
+						kitBadge(c, m.LabBadgeReduceMotion(), toneNeutral)
 					}
 				})
 

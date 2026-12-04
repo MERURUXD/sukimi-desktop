@@ -135,24 +135,34 @@ func TestKitCheckAndRadioRows(t *testing.T) {
 }
 
 func TestKitTextInputAndClear(t *testing.T) {
-	val := "初始内容"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(lightTheme)
-		ui.Box(c).Fill().Padding(16).Children(func() {
-			kitTextInput(c.Key("field"), &val, kitInputOpts{
-				Label:     "搜索框",
-				Icon:      iconSearch,
-				Clearable: true,
-				Width:     260,
+	for _, tc := range []struct {
+		locale string
+		clear  string
+	}{
+		{"zh-Hans", "清除"},
+		{"en", "Clear"},
+	} {
+		val := "初始内容"
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(lightTheme)
+			ui.Box(c).Fill().Padding(16).Children(func() {
+				kitTextInput(c.Key("field"), &val, kitInputOpts{
+					Label:     "Search",
+					Icon:      iconSearch,
+					Clearable: true,
+					Width:     260,
+				})
 			})
-		})
-	}, 360, 100)
+		}, 360, 100)
+		tt.SetLocale(tc.locale)
+		tt.Frame()
 
-	if err := tt.Click("清除"); err != nil {
-		t.Fatalf("带内容的 Clearable 输入框应展示清除按钮：%v", err)
-	}
-	if val != "" {
-		t.Fatalf("点击清除后内容应为空，实际 %q", val)
+		if err := tt.Click(tc.clear); err != nil {
+			t.Fatalf("locale %s: 带内容的 Clearable 输入框应展示 %q 按钮：%v", tc.locale, tc.clear, err)
+		}
+		if val != "" {
+			t.Fatalf("locale %s: 点击清除后内容应为空，实际 %q", tc.locale, val)
+		}
 	}
 }
 

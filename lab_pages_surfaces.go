@@ -4,15 +4,17 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
 func (l *labState) navigationPage(c *ui.Context) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	off := l.forceDisabled
 
 	// 1. 浮动玻璃顶栏（同心圆角 H44 -> H36）
-	l.labSpecimen(c, "浮动玻璃工具栏", "barH 44 · barPad 4 · ctrlH 36 · Concentric Capsule", func() {
+	l.labSpecimen(c, m.LabNavToolbar(), "barH 44 · barPad 4 · ctrlH 36 · Concentric Capsule", func() {
 		navGlass(ui.Row(c.Key("nav-demo-toolbar")).Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)).
 			Children(func() {
 				tabLabels := []string{
@@ -21,10 +23,10 @@ func (l *labState) navigationPage(c *ui.Context) {
 					l.copy("稍后", "稍后再看", "标记为稍后再看的作品", "Later"),
 				}
 				if capsuleTabs(c.Key("nav-demo-tabs"), &l.navBarTab, tabLabels...).Changed() {
-					l.logEvent("顶栏切换 → " + tabLabels[l.navBarTab])
+					l.logEvent("Toolbar → " + tabLabels[l.navBarTab])
 				}
 				ui.Spacer(c)
-				flt := kitIconButton(c.Key("nav-demo-filter"), "筛选", iconFilter, kitButtonOpts{
+				flt := kitIconButton(c.Key("nav-demo-filter"), m.LabNavFilter(), iconFilter, kitButtonOpts{
 					Variant: btnGlass, Size: sizeMD, On: l.navBarFilter, Disabled: off,
 				})
 				if l.navBarFilter {
@@ -32,52 +34,52 @@ func (l *labState) navigationPage(c *ui.Context) {
 				}
 				flt.OnClick(func() {
 					l.navBarFilter = !l.navBarFilter
-					l.logEvent(fmt.Sprintf("顶栏筛选 → %v", l.navBarFilter))
+					l.logEvent(fmt.Sprintf("Filter → %v", l.navBarFilter))
 				})
-				kitIconButton(c.Key("nav-demo-sort"), "排序", iconSortDesc, kitButtonOpts{
+				kitIconButton(c.Key("nav-demo-sort"), m.LabNavSort(), iconSortDesc, kitButtonOpts{
 					Variant: btnGlass, Size: sizeMD, Disabled: off,
-				}).OnClick(func() { l.logEvent("顶栏排序点击") })
-				kitIconButton(c.Key("nav-demo-multi"), "多选", iconMulti, kitButtonOpts{
+				}).OnClick(func() { l.logEvent("Sort") })
+				kitIconButton(c.Key("nav-demo-multi"), m.LabNavMulti(), iconMulti, kitButtonOpts{
 					Variant: btnGlass, Size: sizeMD, On: l.navBarMulti, Disabled: off,
 				}).OnClick(func() {
 					l.navBarMulti = !l.navBarMulti
-					l.logEvent(fmt.Sprintf("多选模式 → %v", l.navBarMulti))
+					l.logEvent(fmt.Sprintf("Multi → %v", l.navBarMulti))
 				})
 			})
 
 		// 底部多选浮动操作岛
-		ui.Text(c, "多选底部操作岛（Floating Pick Island）").FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Margin(6, 0, 0, 0)
+		ui.Text(c, m.LabNavIslandHeading()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Margin(6, 0, 0, 0)
 		navGlass(ui.Row(c.Key("nav-demo-island")).Height(barH).Padding(barPad-1, barPad-1, barPad-1, 16).Gap(8).Radius(capsR).AlignItems(ui.Center)).
 			Children(func() {
-				ui.Text(c, "已选 3 部").FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine()
-				kitButton(c.Key("nav-island-all"), "全选", kitButtonOpts{Variant: btnLink, Disabled: off}).
-					OnClick(func() { l.logEvent("操作岛 → 全选") })
+				ui.Text(c, m.LabSelectedCount(3)).FontSize(fontBody).FontWeight(600).FontFeatures("tnum").SingleLine()
+				kitButton(c.Key("nav-island-all"), m.LabNavSelectAll(), kitButtonOpts{Variant: btnLink, Disabled: off}).
+					OnClick(func() { l.logEvent("Island → Select all") })
 				ui.Spacer(c)
-				kitButton(c.Key("nav-island-cat"), "分类", kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconLabGrid, Disabled: off}).
-					OnClick(func() { l.logEvent("操作岛 → 修改分类") })
-				kitButton(c.Key("nav-island-dl"), "下载", kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconDownloaded, Disabled: off}).
-					OnClick(func() { l.logEvent("操作岛 → 批量下载") })
-				kitIconButton(c.Key("nav-island-close"), "退出多选", iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeMD, Disabled: off}).
-					OnClick(func() { l.logEvent("操作岛 → 退出多选") })
+				kitButton(c.Key("nav-island-cat"), m.LabNavCategory(), kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconLabGrid, Disabled: off}).
+					OnClick(func() { l.logEvent("Island → Categories") })
+				kitButton(c.Key("nav-island-dl"), m.LabNavDownload(), kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: iconDownloaded, Disabled: off}).
+					OnClick(func() { l.logEvent("Island → Download") })
+				kitIconButton(c.Key("nav-island-close"), m.LabNavExitMulti(), iconClose, kitButtonOpts{Variant: btnGhost, Size: sizeMD, Disabled: off}).
+					OnClick(func() { l.logEvent("Island → Close") })
 			})
 	})
 
 	// 2. 侧栏导航项与分组节奏
-	l.labSpecimen(c, "侧栏导航组与页面标题节奏", "rowSlide · Unread Badge · Section Head", func() {
+	l.labSpecimen(c, m.LabNavSidebarHeading(), "rowSlide · Unread Badge · Section Head", func() {
 		ui.Row(c).Wrap().Gap(20).AlignItems(ui.Start).Children(func() {
 			// 嵌入式模拟侧栏面板
 			navGlass(ui.Column(c.Key("nav-demo-side")).Width(220).Padding(12, 8).Gap(2).Radius(chromeR)).Children(func() {
-				navGroup(c, c.Theme(), "阅读空间")
+				navGroup(c, c.Theme(), m.LabNavReadingSpace())
 				items := []struct {
 					id, label string
 					icon      *ui.SVG
 					badge     string
 					muted     string
 				}{
-					{"home", "首页", iconLabCompass, "", ""},
-					{"library", "书库", iconLabGrid, "", ""},
-					{"updates", "更新", iconLabBell, "12", ""},
-					{"downloads", "下载", iconDownloaded, "", "4"},
+					{"home", m.NavHome(), iconLabCompass, "", ""},
+					{"library", m.NavLibrary(), iconLabGrid, "", ""},
+					{"updates", m.NavUpdates(), iconLabBell, "12", ""},
+					{"downloads", m.NavDownloads(), iconDownloaded, "", "4"},
 				}
 				for _, it := range items {
 					on := l.navSideDemo == it.id
@@ -106,7 +108,7 @@ func (l *labState) navigationPage(c *ui.Context) {
 					id, lbl := it.id, it.label
 					row.OnClick(func() {
 						l.navSideDemo = id
-						l.logEvent("侧栏项 → " + lbl)
+						l.logEvent("Sidebar → " + lbl)
 					})
 				}
 			})
@@ -114,16 +116,16 @@ func (l *labState) navigationPage(c *ui.Context) {
 			// 返回胶囊 + 页面标题 + 分组标题组合
 			ui.Column(c).Grow(1).Basis(300).Gap(14).Children(func() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					kitButton(c.Key("nav-back-demo"), "返回书库", kitButtonOpts{
+					kitButton(c.Key("nav-back-demo"), m.LabNavBackLibrary(), kitButtonOpts{
 						Variant: btnGlass, Size: sizeMD, Icon: iconBack, Disabled: off,
-					}).OnClick(func() { l.logEvent("返回胶囊点击") })
-					kitBadge(c, "详情顶栏返回", toneNeutral)
+					}).OnClick(func() { l.logEvent("Back pill") })
+					kitBadge(c, m.LabNavDetailBackTag(), toneNeutral)
 				})
-				pageTitle(c, l.copy("书库", "我的漫画书库", "全部收藏作品与跨服务端书库总览", "Library"), "128 部作品")
-				sectionHead(c, "最近更新", "今日 6 话", func() {
-					kitButton(c.Key("nav-sec-all"), "全部", kitButtonOpts{
+				pageTitle(c, l.copy(m.NavLibrary(), "我的漫画书库", "全部收藏作品与跨服务端书库总览", "Library"), m.LabCountManga(128))
+				sectionHead(c, m.LabNavRecentUpdates(), m.LabNavTodayMeta(), func() {
+					kitButton(c.Key("nav-sec-all"), m.CommonAll(), kitButtonOpts{
 						Variant: btnGlass, Size: sizeSM, TrailIcon: iconChevron, Disabled: off,
-					}).OnClick(func() { l.logEvent("分组「全部」点击") })
+					}).OnClick(func() { l.logEvent("Section All") })
 				})
 			})
 		})
@@ -132,10 +134,11 @@ func (l *labState) navigationPage(c *ui.Context) {
 
 func (l *labState) cardsPage(c *ui.Context) {
 	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	off := l.forceDisabled
 
 	// 1. 三档卡片表面对比
-	l.labSpecimen(c, "三档卡片容器层次", "Surface · Subtle · Liquid Glass", func() {
+	l.labSpecimen(c, m.LabCardsSurfaces(), "Surface · Subtle · Liquid Glass", func() {
 		ui.Row(c).Wrap().Gap(14).Children(func() {
 			cards := []struct {
 				kind  kitCardKind
@@ -143,9 +146,9 @@ func (l *labState) cardsPage(c *ui.Context) {
 				desc  string
 				tag   string
 			}{
-				{cardSurface, "实底卡片 · cardSurface", "一级内容承托，1 DIP 光学细边与画布自然分离", "R20 · #fafafa / #212121"},
-				{cardSubtle, "柔底卡片 · cardSubtle", "半透明中性柔底，适合嵌在卡片或流光背景之上", "R20 · fillColor"},
-				{cardGlass, "玻璃浮板 · cardGlass", "液态玻璃材质与折射边缘，随顶部背景动态变化", "R20 · navGlass"},
+				{cardSurface, m.LabCardsSurfaceTitle(), m.LabCardsSurfaceDesc(), "R20 · #fafafa / #212121"},
+				{cardSubtle, m.LabCardsSubtleTitle(), m.LabCardsSubtleDesc(), "R20 · fillColor"},
+				{cardGlass, m.LabCardsGlassTitle(), m.LabCardsGlassDesc(), "R20 · navGlass"},
 			}
 			for _, cd := range cards {
 				kitCard(c, kitCardOpts{Kind: cd.kind, Radius: radiusLG, Padding: space4, Gap: space2}, func() {
@@ -160,15 +163,15 @@ func (l *labState) cardsPage(c *ui.Context) {
 	})
 
 	// 2. 漫画封面卡片网格（带悬停抬升、角标与多选态）
-	l.labSpecimen(c, "漫画封面卡片与多选态", "3:4 Cover · liftCover Shadow · pickDot", func() {
+	l.labSpecimen(c, m.LabCardsCovers(), "3:4 Cover · liftCover Shadow · pickDot", func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			kitButton(c.Key("cards-pick-toggle"), "切换多选态", kitButtonOpts{
+			kitButton(c.Key("cards-pick-toggle"), m.LabCardsTogglePick(), kitButtonOpts{
 				Variant: btnSecondary, Size: sizeSM, Icon: iconMulti, On: l.cardsPicking, Disabled: off,
 			}).OnClick(func() {
 				l.cardsPicking = !l.cardsPicking
-				l.logEvent(fmt.Sprintf("封面多选态 → %v", l.cardsPicking))
+				l.logEvent(fmt.Sprintf("Picking → %v", l.cardsPicking))
 			})
-			ui.Text(c, "悬停封面观察阴影抬升，开启多选后点击勾选").FontSize(fontSmall).TextColor(tk.InkMuted)
+			ui.Text(c, m.LabCardsPickHint()).FontSize(fontSmall).TextColor(tk.InkMuted)
 		})
 
 		titles := []struct {
@@ -196,10 +199,10 @@ func (l *labState) cardsPage(c *ui.Context) {
 						} else if item.fav || item.dl > 0 {
 							ui.Column(c).Absolute().Right(8).Top(8).Gap(4).Children(func() {
 								if item.fav {
-									coverBadge(c, "特别关心", iconStarFill)
+									coverBadge(c, m.LibraryFavoriteBadge(), iconStarFill)
 								}
 								if item.dl > 0 {
-									coverBadge(c, "已下载", iconDownloaded)
+									coverBadge(c, m.LibraryDownloadedBadge(), iconDownloaded)
 								}
 							})
 						}
@@ -232,7 +235,7 @@ func (l *labState) cardsPage(c *ui.Context) {
 	})
 
 	// 3. 列表行、设置行与快捷键键帽
-	l.labSpecimen(c, "交互列表行与设置行", "kitListRow · settingRow · kitKeycap", func() {
+	l.labSpecimen(c, m.LabCardsRows(), "kitListRow · settingRow · kitKeycap", func() {
 		ui.Column(c).Gap(2).Children(func() {
 			rows := []struct {
 				title, sub, badge string
@@ -260,11 +263,11 @@ func (l *labState) cardsPage(c *ui.Context) {
 
 		ui.Box(c).Height(1).Background(tk.Hairline).Margin(4, 0)
 		// 设置行与键帽组合
-		settingRow(c, "快捷键键帽样式（kitKeycap）", "8 DIP 柔和圆角与 1 DIP 光学描边，清晰区分于普通徽章", func() {
+		settingRow(c, m.LabCardsKeycapTitle(), m.LabCardsKeycapHint(), func() {
 			ui.Row(c).Gap(6).Wrap().Children(func() {
 				kitKeycap(c, "← →")
 				kitKeycap(c, "Shift + B")
-				kitKeycap(c, "Ctrl + 滚轮")
+				kitKeycap(c, "Ctrl + "+m.SettingsKeyWheel())
 				kitKeycap(c, "Esc")
 			})
 		})
