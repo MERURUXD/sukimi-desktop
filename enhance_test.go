@@ -203,6 +203,7 @@ func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
 }
 
 func TestReaderEnhancePanelAndHoldOCompareOriginal(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.until("第一页载入", func() bool { return h.a.reader.pages[0].image != nil })
 

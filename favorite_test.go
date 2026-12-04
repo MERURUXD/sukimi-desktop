@@ -265,6 +265,7 @@ func TestBackToWindowReloadsAfterLibraryWrite(t *testing.T) {
 
 // 特别关心、稍后再看标签页的筛选面板要和列表一样数：之前按分类数，这两个标签恒为 0 部。
 func TestFilterCountOnMarkTabs(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
 	h.fake.SetGlobalMeta(laterKey(1), "1800000000")

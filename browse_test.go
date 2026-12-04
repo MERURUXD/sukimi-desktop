@@ -172,6 +172,7 @@ func TestSourcePagePagesSearchAndBack(t *testing.T) {
 }
 
 func TestSourceCardOpensDetailAndReturns(t *testing.T) {
+	heavyTest(t)
 	h := browseHarness(t)
 	h.click(zh.BrowseOpenSource("青空漫画"))
 	h.until("第一页", func() bool { p := h.a.browse.open; return p != nil && len(p.items) > 0 })

@@ -8,6 +8,9 @@
 // mygo 的 Tester 共用包级状态（文字排版、窗口按钮），同一进程里 t.Parallel 会数据竞争，
 // 所以只编译一次测试程序，起多个进程各跑一份互不重叠的测试。
 // 每次跑完把各测试耗时记进用户缓存目录（全套和快速层各一份），下次按耗时均衡分片。
+//
+// 测试之外同时跑静态检查（gofmt、go vet、mygo vet、消息目录检查），任一不过整体算失败；
+// 快速层还列出没标 heavyTest 却跑得慢的测试。
 package main
 
 import (
@@ -16,6 +19,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +36,15 @@ const rootPkg = "github.com/MERURUXD/sukimi-desktop"
 
 // 没记过耗时的测试按这个估，大多数界面测试在这一档
 const unknownCost = 0.3
+
+// 该标 heavyTest 的标准是单跑约 0.8 s。分片并行时各测试一起变慢、慢多少随机器忙闲差几倍，
+// 绝对秒数会大批误报，所以按这一轮的中位数比：超过中位数 heavyRatio 倍（且不到 0.8 s 的不算）才提示。
+// 测试太少时中位数不可靠，不提示。
+const (
+	heavyRatio    = 6
+	heavyFloor    = 0.8
+	heavyMinTests = 100
+)
 
 var (
 	shards    = flag.Int("n", max(2, runtime.NumCPU()/3), "根包测试分几个进程")
@@ -66,6 +79,10 @@ func main() {
 		fmt.Println("testall: -race 已隐含 -quick，重测试（heavyTest）跳过；要连它们一起测用 -race-heavy")
 	}
 
+	var checkFails []string
+	var checks sync.WaitGroup
+	checks.Go(func() { checkFails = staticChecks(env) })
+
 	pkgs := goList(env)
 	var others []string
 	for _, p := range pkgs {
@@ -95,6 +112,8 @@ func main() {
 	build.Env, build.Stdout, build.Stderr = env, os.Stdout, os.Stderr
 	if err := build.Run(); err != nil {
 		wg.Wait()
+		checks.Wait()
+		printChecks(checkFails)
 		fatal(fmt.Errorf("编译根包测试失败：%w", err))
 	}
 
@@ -133,6 +152,14 @@ func main() {
 	}
 	if otherErr != nil {
 		failed = true
+	}
+	if quickRun && !*race {
+		printHeavyHint(results)
+	}
+	checks.Wait()
+	if len(checkFails) > 0 {
+		failed = true
+		printChecks(checkFails)
 	}
 
 	slowest := 0.0
@@ -240,6 +267,7 @@ type shardResult struct {
 	err          error
 	wall         time.Duration
 	times        map[string]float64
+	skippedNames map[string]bool
 	ran, skipped int // 顶层测试真正跑了（通过或失败）与被跳过的个数
 }
 
@@ -252,13 +280,14 @@ func runShard(bin string, env []string, names []string, short bool) shardResult 
 	cmd := exec.Command(bin, args...)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
-	r := shardResult{out: out, err: err, wall: time.Since(start), times: map[string]float64{}}
+	r := shardResult{out: out, err: err, wall: time.Since(start), times: map[string]float64{}, skippedNames: map[string]bool{}}
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		if m := resultLine.FindStringSubmatch(sc.Text()); m != nil {
 			if m[1] == "SKIP" {
 				r.skipped++
+				r.skippedNames[m[2]] = true
 			} else {
 				r.ran++
 			}
@@ -288,6 +317,81 @@ func (r shardResult) failureOutput() []byte {
 		fmt.Fprintf(&b, "测试进程异常退出：%v\n", r.err)
 	}
 	return b.Bytes()
+}
+
+// printHeavyHint 列出快速层里没被跳过、却明显比别的测试慢的测试。
+func printHeavyHint(results []shardResult) {
+	ran := map[string]float64{}
+	for _, r := range results {
+		for name, secs := range r.times {
+			if !r.skippedNames[name] {
+				ran[name] = secs
+			}
+		}
+	}
+	if len(ran) < heavyMinTests {
+		return
+	}
+	secs := slices.Sorted(maps.Values(ran))
+	limit := max(heavyFloor, heavyRatio*secs[len(secs)/2])
+	var slow []string
+	for name, s := range ran {
+		if s > limit {
+			slow = append(slow, fmt.Sprintf("%s (%.1fs)", name, s))
+		}
+	}
+	if len(slow) > 0 {
+		slices.Sort(slow)
+		fmt.Printf("testall: 这些测试没标 heavyTest，却超过这一轮中位数的 %d 倍（%.1fs），开头加 heavyTest(t)：\n\t%s\n",
+			heavyRatio, limit, strings.Join(slow, "\n\t"))
+	}
+}
+
+// staticChecks 并行跑各项静态检查，返回没通过的那几项（名字加输出）。
+func staticChecks(env []string) []string {
+	// gofmt 按 Git 认得的文件查（含未跟踪的新文件），不扫 .gitignore 里的本地工作区副本；
+	// 删了还没暂存的文件仍在索引里，跳过磁盘上已不存在的
+	ls, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard", "*.go").Output()
+	if err != nil {
+		return []string{fmt.Sprintf("gofmt：列不出 Go 文件：%v", err)}
+	}
+	files := slices.DeleteFunc(strings.Fields(string(ls)), func(p string) bool {
+		_, err := os.Stat(p)
+		return err != nil
+	})
+	cmds := []struct {
+		name string
+		args []string
+	}{
+		{"gofmt -l", append([]string{"gofmt", "-l"}, files...)},
+		{"go vet ./...", []string{"go", "vet", "./..."}},
+		{"go tool mygo vet .", []string{"go", "tool", "mygo", "vet", "."}},
+		{"go tool mygo i18n check", []string{"go", "tool", "mygo", "i18n", "check"}},
+	}
+	fails := make([]string, len(cmds))
+	var wg sync.WaitGroup
+	for i, c := range cmds {
+		wg.Go(func() {
+			cmd := exec.Command(c.args[0], c.args[1:]...)
+			cmd.Env = env
+			out, err := cmd.CombinedOutput()
+			// gofmt -l 有格式不对的文件时只列文件名、仍退出 0；
+			// i18n check 对缺翻译只报警告、仍退出 0，而缺了的那条在英文界面里会回退成中文
+			bad := c.name == "gofmt -l" && len(bytes.TrimSpace(out)) > 0 ||
+				c.name == "go tool mygo i18n check" && bytes.Contains(out, []byte("warning:"))
+			if err != nil || bad {
+				fails[i] = fmt.Sprintf("%s 未通过：\n%s", c.name, bytes.TrimSpace(out))
+			}
+		})
+	}
+	wg.Wait()
+	return slices.DeleteFunc(fails, func(s string) bool { return s == "" })
+}
+
+func printChecks(fails []string) {
+	for _, f := range fails {
+		fmt.Println("testall:", f)
+	}
 }
 
 func timesPath() string {
