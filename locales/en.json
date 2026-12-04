@@ -464,6 +464,8 @@
   "downloadsViewDownloaded": "View downloaded in library",
   "errorAuthHTTPStatus": "Server authentication failed (HTTP {status}).",
   "errorAuthResponse": "Server authentication failed.",
+  "errorFileTooLarge": "The file from the server is larger than 64 MB and wasn’t loaded.",
+  "errorImageTooLarge": "The image is larger than 64 megapixels and can’t be shown.",
   "errorNoToken": "No saved sign-in token. Sign in again.",
   "errorNotSupported": "This server does not support this feature.",
   "errorSetupRequired": "This Shiki server has no account yet. Finish first-run setup on the server, then connect again.",

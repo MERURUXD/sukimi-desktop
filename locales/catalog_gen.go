@@ -3971,6 +3971,26 @@ func (msgs Messages) ErrorAuthResponse() string {
 	return Catalog.Format(msgs.locale, "errorAuthResponse", nil)
 }
 
+// ErrorFileTooLarge says "服务端返回的文件超过 64 MB，未载入"
+// in the language the app shows.
+func ErrorFileTooLarge() string { return In(i18n.Locale()).ErrorFileTooLarge() }
+
+// ErrorFileTooLarge says "服务端返回的文件超过 64 MB，未载入"
+// in the language of msgs.
+func (msgs Messages) ErrorFileTooLarge() string {
+	return Catalog.Format(msgs.locale, "errorFileTooLarge", nil)
+}
+
+// ErrorImageTooLarge says "图片尺寸过大（超过 6400 万像素），无法显示"
+// in the language the app shows.
+func ErrorImageTooLarge() string { return In(i18n.Locale()).ErrorImageTooLarge() }
+
+// ErrorImageTooLarge says "图片尺寸过大（超过 6400 万像素），无法显示"
+// in the language of msgs.
+func (msgs Messages) ErrorImageTooLarge() string {
+	return Catalog.Format(msgs.locale, "errorImageTooLarge", nil)
+}
+
 // ErrorNoToken says "未保存登录令牌，请重新登录"
 // in the language the app shows.
 func ErrorNoToken() string { return In(i18n.Locale()).ErrorNoToken() }

@@ -592,6 +592,9 @@ func (a *app) loadPage(i int) {
 }
 
 func decodePage(data []byte) (*ui.Bitmap, error) {
+	if err := checkImagePixels(data); err != nil {
+		return nil, err
+	}
 	return ui.DecodeBitmap(data)
 }
 

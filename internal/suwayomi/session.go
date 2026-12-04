@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -359,7 +358,7 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, &backend.FileStatusError{Path: path, Status: res.Status}
 	}
-	data, err := io.ReadAll(res.Body)
+	data, err := backend.ReadFile(res.Body)
 	if s.currentEpoch() != epoch {
 		return nil, backend.ErrNoToken
 	}

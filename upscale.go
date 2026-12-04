@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
-	"image"
 	"log"
 	"maps"
 	"math"
@@ -455,7 +453,7 @@ func (a *app) scheduleReaderUpscale() {
 
 		a.later(func() func() {
 			prof := upscale.ImageProfile{Width: bmpW, Height: bmpH}
-			if img, _, err := image.Decode(bytes.NewReader(data)); err == nil {
+			if img, err := decodeImage(data); err == nil {
 				prof = upscale.Analyze(img)
 			} else if bmpW <= 0 || bmpH <= 0 {
 				dec := upscale.Decision{Kind: upscale.DecisionShader, Reason: upscale.ReasonInvalid}
