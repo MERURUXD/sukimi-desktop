@@ -123,6 +123,7 @@ func TestLibraryIslandStaysCompactOnWideWindow(t *testing.T) {
 }
 
 func TestLibraryIslandAnimatesInAndOut(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 30
 	h.tt.SetSize(1280, 600)
@@ -198,6 +199,7 @@ func TestLibraryIslandMidFlightInterrupt(t *testing.T) {
 }
 
 func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 30
 	h.tt.SetSize(1280, 600)
