@@ -382,6 +382,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 
 	syncPollEvery = 20 * time.Millisecond
 	t.Cleanup(func() { syncPollEvery = 2 * time.Second })
+	libraryReads := h.fake.Requests("Library")
 	clickControl(h, zh.SettingsSyncNow())
 	h.until("读到旧的一次", func() bool { return h.a.syncView.polls >= 1 })
 	if !h.a.syncView.starting || h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20")) {
@@ -390,6 +391,7 @@ func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	h.until("同步完", func() bool {
 		return !h.a.syncView.starting && h.tt.HasText(zh.SettingsSyncLastSuccess("11-08 09:20"))
 	})
+	h.until("同步成功后重读书库", func() bool { return h.fake.Requests("Library") > libraryReads })
 
 	docLabel := zh.SettingsPickerAria(zh.SettingsKODocumentMatch(), zh.SettingsKOFileContent())
 	scrollInto(h, docLabel)

@@ -141,6 +141,11 @@ func (a *app) pollSync(delay time.Duration) {
 			}
 			if fresh && (st.State == backend.SyncStateSuccess || st.State == backend.SyncStateError) || s.polls >= 60 {
 				s.starting = false
+				if fresh && st.State == backend.SyncStateSuccess {
+					// 同步改了书库与阅读进度
+					a.loadLibrary()
+					a.homeStale()
+				}
 				return
 			}
 			a.pollSync(syncPollEvery)
