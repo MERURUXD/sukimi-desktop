@@ -48,6 +48,8 @@ func shelfHarness(t *testing.T) *harness {
 	h.fake.Mangas = 8
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 8 && h.tt.HasText("虚构作品 1") })
+	// 逐像素比对的测试要封面都落地了再比，不然中途换上的封面算成跳变
+	h.until("封面", h.coversLoaded)
 	return h
 }
 

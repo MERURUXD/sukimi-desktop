@@ -96,6 +96,7 @@ func TestSettingPickShrinksBackWhileSaving(t *testing.T) {
 }
 
 func TestChoiceMenuDroppedWithItsButton(t *testing.T) {
+	heavyTest(t)
 	h := shelfHarness(t)
 	h.click(zh.LibrarySort())
 	h.tt.Frame()
