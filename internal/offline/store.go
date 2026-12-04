@@ -337,6 +337,9 @@ func (s *Store) PutManga(in Manga, now int64) error {
 	next := clone(&in)
 	if old != nil {
 		next.Cover = old.Cover
+		// 本机副本是连不上时唯一的留底：服务端一次刷新把元数据清空（源站抽风、服务端缺陷）时不跟着清
+		next.Title = cmp.Or(next.Title, old.Title)
+		next.Author = cmp.Or(next.Author, old.Author)
 		seen := map[int]bool{}
 		for i := range next.Chapters {
 			c := &next.Chapters[i]

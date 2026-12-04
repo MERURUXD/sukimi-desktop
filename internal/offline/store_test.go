@@ -775,3 +775,18 @@ func TestOpenKeepsLiveTempFile(t *testing.T) {
 		t.Fatal("不再写入的临时文件没清掉")
 	}
 }
+
+// 服务端刷新把标题、作者清空时，本机副本留着原来的。
+func TestPutMangaKeepsMetadataWhenServerClearsIt(t *testing.T) {
+	s := open(t, t.TempDir())
+	in := work()
+	in.Author = "甲作者"
+	s.PutManga(in, 1)
+	saveChapter(t, s, 7, 72, "a")
+	if err := s.PutManga(Manga{ID: in.ID, Chapters: in.Chapters}, 2); err != nil {
+		t.Fatal(err)
+	}
+	if m := s.Mangas()[0]; m.Title != in.Title || m.Author != "甲作者" {
+		t.Fatalf("清空的元数据盖掉了本机留底：%q / %q", m.Title, m.Author)
+	}
+}
