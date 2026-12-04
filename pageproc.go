@@ -1,7 +1,7 @@
 package main
 
 import (
-	"bytes"
+	"errors"
 	"image"
 	"image/draw"
 	"math"
@@ -42,7 +42,10 @@ func processPage(data []byte, look pageLook) (shownPage, error) {
 		w, h := bmp.Size()
 		return shownPage{bmp, w, h, float32(w) / float32(h)}, nil
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := decodeImage(data)
+	if errors.Is(err, errImageTooLarge) {
+		return shownPage{}, err
+	}
 	if err != nil {
 		// 标准库解不开的（如 AVIF）交给 mygo 再试，失败时报它的错
 		bmp, err := decodePage(data)

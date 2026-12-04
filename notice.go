@@ -228,7 +228,7 @@ func (a *app) noticeCoverShown(m *manga) bool {
 
 // noticeImage 把封面缩到通知图标用得上的大小并统一转成 PNG（服务端封面可能是系统通知不认的 WebP）；解不开返回 nil。
 func noticeImage(data []byte) []byte {
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, err := decodeImage(data)
 	if err != nil {
 		return nil
 	}

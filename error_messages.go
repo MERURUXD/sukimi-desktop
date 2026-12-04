@@ -13,6 +13,8 @@ var localizedDomainErrors = []struct {
 	kind    error
 	message func(locales.Messages) string
 }{
+	{backend.ErrFileTooLarge, locales.Messages.ErrorFileTooLarge},
+	{errImageTooLarge, locales.Messages.ErrorImageTooLarge},
 	{backend.ErrSyncSettingsAccess, locales.Messages.SettingsErrorSyncSettingsAccountAccess},
 	{backend.ErrSyncSettingsResponse, locales.Messages.SettingsErrorSyncSettingsResponse},
 	{backend.ErrSyncSettingsRead, locales.Messages.SettingsErrorSyncLoad},

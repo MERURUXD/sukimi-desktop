@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 
@@ -32,6 +31,6 @@ func (s *Session) Fetch(ctx context.Context, path string) ([]byte, error) {
 		if res.StatusCode != http.StatusOK {
 			return nil, &backend.FileStatusError{Path: path, Status: res.Status}
 		}
-		return io.ReadAll(res.Body)
+		return backend.ReadFile(res.Body)
 	})
 }

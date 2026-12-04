@@ -142,14 +142,13 @@ func (a coverActions) load(path string) (image.Image, error) {
 	if err := a.ctx.Err(); err != nil {
 		return nil, err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
+	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
 		return nil, errors.New(m.LibraryCoverDecodeFailed())
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 64_000_000 {
+	img, err := decodeImage(data)
+	if errors.Is(err, errImageTooLarge) {
 		return nil, errors.New(m.LibraryCoverTooLarge())
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, errors.New(m.LibraryCorruptCover())
 	}

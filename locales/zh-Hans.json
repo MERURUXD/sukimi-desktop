@@ -1170,6 +1170,8 @@
   "downloadsViewDownloaded": "在书库查看已下载",
   "errorAuthHTTPStatus": "服务端认证请求失败（HTTP {status}）",
   "errorAuthResponse": "服务端认证请求失败",
+  "errorFileTooLarge": "服务端返回的文件超过 64 MB，未载入",
+  "errorImageTooLarge": "图片尺寸过大（超过 6400 万像素），无法显示",
   "errorNoToken": "未保存登录令牌，请重新登录",
   "errorNotSupported": "当前服务端不支持这个功能",
   "errorSetupRequired": "这台 Shiki 服务端还没有账号，请先在服务端上完成初始化再连接",

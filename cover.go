@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"image"
 	"image/draw"
 	"slices"
@@ -201,7 +200,10 @@ func (a *app) trimCovers() {
 
 // 在后台 goroutine 中运行，避免阻塞界面线程。
 func makeCover(data []byte, maxW int) (bmp *ui.Bitmap, size int, hue, sat float32, tinted bool, pal flowPalette, err error) {
-	img, _, decodeErr := image.Decode(bytes.NewReader(data))
+	if err := checkImagePixels(data); err != nil {
+		return nil, 0, 0, 0, false, flowPalette{}, err
+	}
+	img, decodeErr := decodeImage(data)
 	if decodeErr != nil || exifOrientation(data) > 1 {
 		// 标准库不支持的格式或带 EXIF 旋转标记的图片交给 mygo 解码（会自动转正）。
 		// 它只能按最长边限制，取下面的最大高度：竖封面与主路一样，横图最多宽到 2 倍。

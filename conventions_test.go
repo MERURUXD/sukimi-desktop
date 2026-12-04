@@ -147,3 +147,12 @@ func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
 		}
 	}
 }
+
+// 服务端与本机副本的图片都可能异常地大：标准库整图解码只走 decodeImage，先查像素上限。
+func TestImageDecodeGoesThroughLimit(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		if pkg, name := selectorCall(call); pkg == "image" && name == "Decode" && fnName != "decodeImage" {
+			t.Errorf("%s 直接调了 image.Decode，请用 decodeImage", pos)
+		}
+	})
+}
