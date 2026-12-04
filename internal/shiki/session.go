@@ -148,6 +148,8 @@ type Session struct {
 	lost  bool // 这一轮登录已经失效、通知过了
 	// saveErr 是这一轮最近一次没存上的续期令牌，登录、恢复时报给界面
 	saveErr error
+	// names 是上次取到的图源名，图源列表一时取不到时先用它（只整份替换，不就地改）
+	names map[int64]string
 }
 
 // onSignedOut 在登录失效（续期令牌被拒）时于后台 goroutine 调用一次，可为 nil。

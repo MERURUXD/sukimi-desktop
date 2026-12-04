@@ -2,6 +2,7 @@ package shiki
 
 import (
 	"context"
+	"log"
 	"slices"
 	"strconv"
 	"time"
@@ -76,15 +77,26 @@ func mangaOf(sum api.MangaSummary, names map[int64]string) backend.Manga {
 }
 
 // sourceNames 是各图源的名字：书库条目只带图源 ID。
+// sourceNames 只给作品配上图源名，是附带的：图源列表一时取不到时用上次取到的（没有就不带名字），
+// 不让书库、继续阅读、下载队列跟着整份报错。
 func (s *Session) sourceNames(ctx context.Context) (map[int64]string, error) {
 	sources, err := call(ctx, s, func(c *client.Client) ([]api.Source, error) { return c.Sources(ctx) })
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		log.Printf("取不到图源名，先用上次的：%v", err)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.names, nil
 	}
 	names := make(map[int64]string, len(sources))
 	for _, src := range sources {
 		names[src.ID] = src.Name
 	}
+	s.mu.Lock()
+	s.names = names
+	s.mu.Unlock()
 	return names, nil
 }
 

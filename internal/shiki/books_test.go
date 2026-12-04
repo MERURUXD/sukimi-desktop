@@ -327,3 +327,36 @@ func TestChapterPagesFollowIndex(t *testing.T) {
 		t.Fatalf("缺页：%v", err)
 	}
 }
+
+// 图源列表一时取不到：书库照样读出来，图源名用上次取到的。
+func TestLibrarySurvivesSourcesFailure(t *testing.T) {
+	s := shikitest.Start(t)
+	s.Import(s.Admin(), library())
+	var failSources atomic.Bool
+	h := s.Shiki.Handler()
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if failSources.Load() && r.URL.Path == "/api/v1/sources" {
+			http.Error(w, "boom", http.StatusBadGateway)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	se := sk.NewSession(front.URL, backend.AuthLogin, &backend.MemoryTokens{}, nil)
+	if err := se.Login(ctx, shikitest.AdminName, shikitest.AdminPassword); err != nil {
+		t.Fatal(err)
+	}
+	lib, err := se.Library(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := byTitle(t, lib, "星海").SourceName
+	failSources.Store(true)
+	lib, err = se.Library(ctx)
+	if err != nil {
+		t.Fatalf("图源列表取不到时书库整份报错：%v", err)
+	}
+	if got := byTitle(t, lib, "星海").SourceName; got != name {
+		t.Errorf("图源名没沿用上次的：%q，应为 %q", got, name)
+	}
+}
