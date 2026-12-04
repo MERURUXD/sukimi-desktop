@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"slices"
 	"strconv"
 
@@ -118,7 +119,7 @@ func (a *app) loadSourcePreferences() {
 		return
 	}
 	if p.sourceID == "" {
-		p.state = loadState{err: a.messages().BrowseSelectSourceRetry()}
+		p.state = loadState{err: locales.Messages.BrowseSelectSourceRetry}
 		return
 	}
 	p.state = loadState{loading: true}
@@ -136,10 +137,9 @@ func (a *app) loadSourcePreferences() {
 			if a.sourcePrefs != p {
 				return
 			}
-			m := a.messages()
 			p.state = loadState{loaded: err == nil}
 			if err != nil {
-				p.state.err = m.BrowseSourcePreferencesLoadFailed()
+				p.state.err = locales.Messages.BrowseSourcePreferencesLoadFailed
 				return
 			}
 			p.title, p.items, p.login, p.actionText, p.actionFailed = r.Name, items, decodeSourceLogin(r.Login), "", false

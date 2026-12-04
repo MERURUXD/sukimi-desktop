@@ -45,7 +45,7 @@ type markState struct {
 type markLoad struct {
 	busy, ok bool
 	again    bool // 并发请求读取时标记，本次完成后再重读
-	err      string
+	err      catalogError
 }
 
 var errNoMarkUser = errors.New("还没取得当前账号，无法保存标记")
@@ -81,7 +81,7 @@ func (a *app) loadMarks(feature string) {
 				defer a.loadMarks(feature)
 			}
 			if err != nil {
-				l.err = errorDetail(a.messages(), err)
+				l.err = detailOf(err)
 				a.flushNotices()
 				return
 			}
@@ -98,7 +98,7 @@ func (a *app) loadMarks(feature string) {
 					m.values[key] = value
 				}
 			}
-			l.ok, l.err = true, ""
+			l.ok, l.err = true, nil
 			m.rev++
 			a.marksChanged(feature, true)
 			// 内容没变时 marksChanged 不触发 checkAway，这里补上

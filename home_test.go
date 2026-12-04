@@ -564,7 +564,7 @@ func TestHomeRefreshFailureShowsRetry(t *testing.T) {
 	broken.Store(false)
 	h.click(zh.CommonRetry())
 	h.until("恢复", func() bool {
-		return h.a.homePage.loaded && h.a.homePage.err == "" &&
+		return h.a.homePage.loaded && h.a.homePage.err == nil &&
 			!h.hasTextLike(strings.TrimSuffix(zh.HomeContinueLoadFailed(""), "："), "")
 	})
 }

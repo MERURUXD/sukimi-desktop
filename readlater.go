@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"maps"
 	"slices"
 	"strconv"
@@ -19,7 +20,7 @@ type laterList struct {
 	got   []int // 已排序的已拉取 id 列表，增量判重用
 	query int
 	busy  bool
-	err   string
+	err   catalogError
 	// 正在自动移出的：同一批只发一次，失败了等下次数据变化再试
 	sweeping map[int]bool
 }
@@ -36,7 +37,7 @@ func (a *app) syncLater(fetched bool) {
 	l.query++
 	query := l.query
 	if len(ids) == 0 {
-		l.items, l.got, l.busy, l.err = nil, nil, false, ""
+		l.items, l.got, l.busy, l.err = nil, nil, false, nil
 		a.libraryRev++
 		return
 	}
@@ -44,11 +45,10 @@ func (a *app) syncLater(fetched bool) {
 	// 防止在途请求覆盖本机新写入的下载或进度状态
 	downloadRevision, progressRevision := a.downloadSnapshot(), a.progressSnapshot()
 	s, ctx := a.conn, a.sessionCtx
-	m := a.messages()
 	a.later(func() func() {
 		found, err := s.MangaSummaries(ctx, ids)
 		if errors.Is(err, backend.ErrIncomplete) {
-			err = errors.New(m.LibraryNoMangaResponse())
+			err = catalogError(locales.Messages.LibraryNoMangaResponse)
 		}
 		var fresh []*manga
 		for _, n := range found {
@@ -60,10 +60,10 @@ func (a *app) syncLater(fetched bool) {
 			}
 			l.busy = false
 			if err != nil {
-				l.err = m.LibraryLaterLoadFailed(errorDetail(a.messages(), err))
+				l.err = func(m locales.Messages) string { return m.LibraryLaterLoadFailed(errorDetail(m, err)) }
 				return
 			}
-			l.err, l.got, l.items = "", ids, nil
+			l.err, l.got, l.items = nil, ids, nil
 			a.restoreLibraryDownloads(fresh, downloadRevision)
 			a.restoreLibraryProgress(fresh, progressRevision)
 			for _, m := range fresh {

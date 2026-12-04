@@ -74,7 +74,7 @@ func TestBrowseSnapLockedWhenRefreshFails(t *testing.T) {
 	h.click(zh.NavBrowse())
 	h.until("取失败且列着快照", func() bool {
 		b := h.a.browse
-		return b != nil && b.extState.err != "" && !b.extState.loading && len(b.exts) > 0 && b.srcState.loaded
+		return b != nil && b.extState.err != nil && !b.extState.loading && len(b.exts) > 0 && b.srcState.loaded
 	})
 	b := h.a.browse
 	if !h.a.extensionLocked() {

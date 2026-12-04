@@ -135,7 +135,7 @@ func (a *app) setBookmarks(d *detail, idx []int, bookmarked bool) {
 	a.later(func() func() {
 		err := s.SetBookmarks(ctx, ids, bookmarked)
 		if errors.Is(err, backend.ErrBookmarkUnconfirmed) {
-			err = errors.New(a.messages().DetailBookmarkConfirmAllFailed())
+			err = catalogError(locales.Messages.DetailBookmarkConfirmAllFailed)
 		}
 		return func() {
 			since := a.bookmarks.revision

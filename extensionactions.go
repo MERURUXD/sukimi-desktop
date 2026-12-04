@@ -81,11 +81,11 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 			if actionErr != nil {
 				problems = append(problems, m.BrowseExtensionFailed(string(action), browseErrorText(m, actionErr)))
 			}
-			if extErr != nil {
-				problems = append(problems, b.extState.err)
+			if b.extState.err != nil {
+				problems = append(problems, b.extState.err(m))
 			}
-			if srcErr != nil {
-				problems = append(problems, b.srcState.err)
+			if b.srcState.err != nil {
+				problems = append(problems, b.srcState.err(m))
 			}
 			if actionErr == nil && extErr == nil {
 				for _, id := range ids {
@@ -113,14 +113,10 @@ func (a *app) runExtensionAction(pkg string, action extensionAction, all bool) {
 	})
 }
 
-func (b *browse) setSources(r []backend.Source, err error, ms ...locales.Messages) {
-	m := locales.In("")
-	if len(ms) > 0 {
-		m = ms[0]
-	}
+func (b *browse) setSources(r []backend.Source, err error) {
 	b.srcState = loadState{loaded: err == nil}
 	if err != nil {
-		b.srcState.err = m.BrowseSourcesLoadFailed(errorDetail(m, err))
+		b.srcState.err = func(m locales.Messages) string { return m.BrowseSourcesLoadFailed(errorDetail(m, err)) }
 		return
 	}
 	b.sources = sourcesOf(r)
@@ -137,14 +133,10 @@ func sourcesOf(r []backend.Source) []source {
 	return out
 }
 
-func (b *browse) setExtensions(r []backend.Extension, err error, ms ...locales.Messages) {
-	m := locales.In("")
-	if len(ms) > 0 {
-		m = ms[0]
-	}
+func (b *browse) setExtensions(r []backend.Extension, err error) {
 	b.extState = loadState{loaded: err == nil}
 	if err != nil {
-		b.extState.err = m.BrowseExtensionsLoadFailed(errorDetail(m, err))
+		b.extState.err = func(m locales.Messages) string { return m.BrowseExtensionsLoadFailed(errorDetail(m, err)) }
 		return
 	}
 	b.exts, b.extCached = extensionsOf(r), false

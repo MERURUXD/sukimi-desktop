@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestSessionResetClearsToasts(t *testing.T) {
 	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
 	cmd := downloadCommand{kind: downloadEnqueue, ids: []int{1}}
 	h.a.downloadNotice("")
-	h.a.downloads.failed, h.a.downloads.actionErr = &cmd, "连接被拒绝"
+	h.a.downloads.failed, h.a.downloads.actionErr = &cmd, func(locales.Messages) string { return "连接被拒绝" }
 	if h.failures() != 1 || !h.tt.HasText(zh.DownloadsRetryAction()) {
 		t.Fatalf("下载失败提示：%q", h.tt.Texts())
 	}

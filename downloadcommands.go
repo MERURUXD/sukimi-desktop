@@ -115,7 +115,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 	}
 	q := a.downloads
 	cmd.ids = slices.Clone(cmd.ids)
-	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, "", ""
+	q.command, q.failed, q.actionErr, q.notice = &cmd, nil, nil, ""
 	// 发出命令即作废旧快照，不能等操作成功后才拦旧轮询。
 	q.revision++
 	q.pollID++
@@ -135,7 +135,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 				a.applyDownloads(q, r)
 			}
 			if refreshErr != nil {
-				q.err = errorDetail(a.messages(), refreshErr)
+				q.err = detailOf(refreshErr)
 			}
 			a.savedDownloads(deleted)
 			// 入队的话可能在下次看到队列前就下完了，删掉的也要去掉勾：都以更新列表重取为准
@@ -143,7 +143,7 @@ func (a *app) runDownload(cmd downloadCommand) {
 				a.updatesDownloadsChanged()
 			}
 			if err != nil {
-				q.actionErr, q.failed = errorDetail(a.messages(), err), &cmd
+				q.actionErr, q.failed = detailOf(err), &cmd
 			} else if cmd.kind == downloadUnread && count == 0 {
 				q.notice = a.messages().DownloadsNoUnreadChapters()
 			} else {
@@ -182,14 +182,14 @@ func executeDownload(ctx context.Context, s backend.Downloads, cmd downloadComma
 		r, err := s.DeleteDownloads(ctx, ids)
 		return r, len(ids), downloadResultError(err, m)
 	default:
-		err = errors.New(m.DownloadsOperationUnsupported())
+		err = catalogError(locales.Messages.DownloadsOperationUnsupported)
 	}
 	return nil, len(ids), downloadResultError(err, m)
 }
 
 func downloadResultError(err error, m locales.Messages) error {
 	if errors.Is(err, backend.ErrIncomplete) {
-		return errors.New(m.DownloadsMissingResult())
+		return catalogError(locales.Messages.DownloadsMissingResult)
 	}
 	return err
 }
@@ -204,7 +204,7 @@ func (a *app) downloadFeedback(c *ui.Context) {
 	switch {
 	case q.command != nil:
 		t.Title, t.Timeout = q.command.progress(m), -1
-	case q.actionErr != "":
+	case q.actionErr != nil:
 		action := ""
 		if q.failed != nil {
 			action = q.failed.label(m)
@@ -215,7 +215,7 @@ func (a *app) downloadFeedback(c *ui.Context) {
 				}
 			}
 		}
-		t.Title, t.Type, t.Timeout = m.DownloadsCommandFailed(action, q.actionErr), toastError, failLife
+		t.Title, t.Type, t.Timeout = m.DownloadsCommandFailed(action, q.actionErr(m)), toastError, failLife
 		if q.failed != nil {
 			t.Timeout = -1 // 带重试的留到用户处理
 		}
@@ -235,7 +235,7 @@ func (a *app) downloadFeedback(c *ui.Context) {
 	}
 	if q.command == nil {
 		// 用户关掉或到时收起就清掉，免得下次换页又弹出来
-		t.OnClose = func() { q.notice, q.actionErr, q.failed = "", "", nil }
+		t.OnClose = func() { q.notice, q.actionErr, q.failed = "", nil, nil }
 	}
 	a.toast(t)
 }

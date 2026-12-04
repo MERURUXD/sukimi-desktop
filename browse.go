@@ -46,7 +46,7 @@ type browse struct {
 
 type loadState struct {
 	loading, loaded bool
-	err             string
+	err             catalogError
 }
 
 type browseRow struct {
@@ -332,8 +332,8 @@ func (a *app) browseView(c *ui.Context) {
 				foot := ui.Column(c).Padding(40, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
 				foot.Children(func() {
 					switch {
-					case state.err != "":
-						failBlock(c, state.err, func() {
+					case state.err != nil:
+						failBlock(c, state.err(m), func() {
 							if b.tab == 0 {
 								a.loadSources()
 							} else {

@@ -336,10 +336,11 @@ func TestCoverActionsUseSelectedLanguage(t *testing.T) {
 	h := newCoverActionHarness(t, nil)
 	h.a.messages = locales.In("en")
 	h.a.fetch = nil
-	if _, err := h.a.load("/cover"); err == nil || err.Error() != "Connect to the server before loading covers." {
+	en := locales.In("en")
+	if _, err := h.a.load("/cover"); err == nil || errorDetail(en, err) != "Connect to the server before loading covers." {
 		t.Fatalf("英文封面错误为 %v", err)
 	}
-	if _, err := h.a.load(""); err == nil || err.Error() != "This manga has no usable cover." {
+	if _, err := h.a.load(""); err == nil || errorDetail(en, err) != "This manga has no usable cover." {
 		t.Fatalf("英文缺图错误为 %v", err)
 	}
 	if got := coverFileNameIn(locales.In("en"), "Moon Rabbit"); got != "Cover-Moon Rabbit.png" {

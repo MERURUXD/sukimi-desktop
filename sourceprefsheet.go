@@ -34,8 +34,8 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 				switch {
 				case p.state.loading:
 					ui.Spinner(c).Margin(16, 0)
-				case p.state.err != "":
-					problemLine(c, p.state.err, a.loadSourcePreferences)
+				case p.state.err != nil:
+					problemLine(c, p.state.err(m), a.loadSourcePreferences)
 				case len(p.items) == 0 && len(p.login) == 0:
 					emptyBlock(c, m.BrowseSourcePreferencesEmpty(), "").Margin(8, 0)
 				}

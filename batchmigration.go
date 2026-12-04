@@ -196,7 +196,7 @@ func (a *app) openBatchMigration(src librarySource) {
 				return
 			}
 			if err != nil {
-				b.srcState = loadState{err: a.messages().MigrationSourcesLoadFailed(errorDetail(a.messages(), err))}
+				b.srcState = loadState{err: func(m locales.Messages) string { return m.MigrationSourcesLoadFailed(errorDetail(m, err)) }}
 				return
 			}
 			b.srcState = loadState{loaded: true}

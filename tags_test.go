@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"slices"
 	"testing"
 	"time"
@@ -185,7 +186,7 @@ func TestTagSheetRetriesFailedLoad(t *testing.T) {
 	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.settle()
 	l := h.a.marks.loads[marks.Tags]
-	l.ok, l.err = false, "断网（测试）"
+	l.ok, l.err = false, func(locales.Messages) string { return "断网（测试）" }
 	h.click(zh.DetailEditTags())
 	h.until("重读成功", func() bool { return h.a.marksReady(marks.Tags) && h.tt.HasText(zh.LibraryMyTags()) })
 }

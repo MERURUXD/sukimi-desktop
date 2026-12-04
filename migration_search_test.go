@@ -167,7 +167,7 @@ func TestMigrationSearchFallsBackAndReportsCatalogError(t *testing.T) {
 	a.searchMigration(from, "作品", false)
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
-	if s.srcState.loaded || !strings.Contains(s.srcState.err, "虚构目录错误") || len(s.hits) != 0 {
+	if s.srcState.loaded || !strings.Contains(s.srcState.err(zh), "虚构目录错误") || len(s.hits) != 0 {
 		t.Fatal("目录失败应可见且不发起图源搜索")
 	}
 	a.searchMigration(from, "作品", false)
@@ -316,13 +316,13 @@ func TestMigrationSearchParallelLimitAndRetry(t *testing.T) {
 	}
 	<-started
 	failed, good := s.hits[0], s.hits[1]
-	if failed.state != searchFail || !strings.Contains(failed.err, "虚构图源失败") || good.state != searchOK {
+	if failed.state != searchFail || !strings.Contains(failed.err(zh), "虚构图源失败") || good.state != searchOK {
 		t.Fatal("失败图源应带错误，其他图源结果应保留")
 	}
 	item := good.items[0]
 	a.retryMigrationSearch(failed)
 	a.retryMigrationSearch(failed)
-	if failed.state != searchWait || failed.err != "" || good.items[0] != item {
+	if failed.state != searchWait || failed.err != nil || good.items[0] != item {
 		t.Fatal("重试只应重置失败图源的状态")
 	}
 	migrationSearchFinish(t, post, s)
@@ -349,7 +349,7 @@ func TestMigrationSearchSourceTimeout(t *testing.T) {
 	a.searchMigration(&manga{id: 1, source: "1"}, "作品", true)
 	s := a.migrationSearch
 	migrationSearchFinish(t, post, s)
-	if len(s.hits) != 1 || s.hits[0].state != searchFail || !strings.Contains(s.hits[0].err, "未响应") {
+	if len(s.hits) != 1 || s.hits[0].state != searchFail || !strings.Contains(s.hits[0].err(zh), "未响应") {
 		t.Fatal("单源超时应进入可重试的失败状态")
 	}
 }

@@ -361,7 +361,7 @@ func TestMigrationWorksAfterOriginalSourceIsUninstalled(t *testing.T) {
 	h.a.searchMigration(&manga{id: 1, title: old.Title}, old.Title, false)
 	search := h.a.migrationSearch
 	h.until("已卸载图源的候选搜索", func() bool { return !search.srcState.loading })
-	if search.srcState.err != "" || len(search.hits) == 0 {
+	if search.srcState.err != nil || len(search.hits) == 0 {
 		t.Fatal("原图源卸载后没能搜索其他图源：", search.srcState.err)
 	}
 	h.a.cancelMigrationSearch()

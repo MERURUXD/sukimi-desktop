@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"maps"
 	"slices"
 
@@ -203,7 +204,7 @@ func (a *app) sendLayout(id int) {
 	a.later(func() func() {
 		err := s.SetMangaMeta(ctx, id, metas)
 		if errors.Is(err, backend.ErrMetaUnconfirmed) {
-			err = errors.New(a.messages().ReaderServerUnconfirmed())
+			err = catalogError(locales.Messages.ReaderServerUnconfirmed)
 		}
 		return func() {
 			if gen != a.gen {

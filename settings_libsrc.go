@@ -14,9 +14,9 @@ type libSrcSettings struct {
 	ctrl     *LibrarySourceSettingsController
 	loading  bool
 	loaded   bool
-	err      string
+	err      catalogError
 	saving   string
-	saveErr  string
+	saveErr  catalogError
 	failed   string
 	retry    func()
 	restart  bool
@@ -33,12 +33,11 @@ func (a *app) openLibSrc() *libSrcSettings {
 }
 
 func (a *app) loadLibSrc() {
-	m := a.messages()
 	s := a.libSrc
 	if s == nil || s.loading || s.saving != "" {
 		return
 	}
-	s.loading, s.err = true, ""
+	s.loading, s.err = true, nil
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		err := ctrl.Load(ctx)
@@ -47,7 +46,7 @@ func (a *app) loadLibSrc() {
 		return func() {
 			s.loading = false
 			if err != nil {
-				s.err = settingsErrorMessage(m, err)
+				s.err = func(m locales.Messages) string { return settingsErrorMessage(m, err) }
 				return
 			}
 			s.loaded, s.access, s.settings = ok, access, settings
@@ -56,19 +55,18 @@ func (a *app) loadLibSrc() {
 }
 
 func (a *app) saveLibSrc(group settingsGroup, do func(context.Context, *LibrarySourceSettingsController) (LibrarySourceSettingsSaveResult, error)) {
-	m := a.messages()
 	s := a.libSrc
 	if s == nil || !s.loaded || s.saving != "" {
 		return
 	}
-	s.saving, s.saveErr, s.failed = string(group), "", ""
+	s.saving, s.saveErr, s.failed = string(group), nil, ""
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
 		r, err := do(ctx, ctrl)
 		return func() {
 			s.saving = ""
 			if err != nil {
-				s.saveErr, s.failed = settingsSaveErrorMessage(m, err), string(group)
+				s.saveErr, s.failed = func(m locales.Messages) string { return settingsSaveErrorMessage(m, err) }, string(group)
 				s.retry = func() { a.saveLibSrc(group, do) }
 				return
 			}
@@ -96,7 +94,7 @@ func (a *app) libSrcHead(c *ui.Context, s *libSrcSettings, group settingsGroup, 
 		sharedNote(c, s.access.Legacy, s.access.CanManageGlobal)
 	}
 	if s.failed == string(group) {
-		saveProblem(c, s.saveErr, s.retry)
+		saveProblem(c, s.saveErr(locales.In(c.Locale())), s.retry)
 	}
 }
 
@@ -104,8 +102,8 @@ func libSrcLoading(c *ui.Context, s *libSrcSettings, reload func()) bool {
 	if s == nil {
 		return false
 	}
-	if s.err != "" {
-		problemLine(c, s.err, reload)
+	if s.err != nil {
+		problemLine(c, s.err(locales.In(c.Locale())), reload)
 		return false
 	}
 	if !s.loaded {

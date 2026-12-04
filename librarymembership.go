@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"slices"
 	"strings"
 	"unicode"
@@ -26,7 +27,7 @@ type libraryAddition struct {
 	target  *manga
 	phase   libraryAddPhase
 	matches []*manga
-	err     string
+	err     catalogError
 	sheet   bool
 }
 
@@ -113,7 +114,7 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 	if op == nil || a.libraryAdd != op || op.phase != libraryAddConfirm && op.phase != libraryAddFailed || !a.startLibraryWrite() {
 		return
 	}
-	op.phase, op.err = libraryAddSaving, ""
+	op.phase, op.err = libraryAddSaving, nil
 	s, ctx, id := a.conn, a.sessionCtx, op.target.id
 	m := a.messages()
 	downloadRevision := a.downloadSnapshot()
@@ -122,13 +123,13 @@ func (a *app) confirmLibraryAdd(op *libraryAddition) {
 		return func() {
 			a.endLibraryWrite()
 			if errors.Is(err, backend.ErrIncomplete) {
-				err = errors.New(m.LibraryAddIncomplete())
+				err = catalogError(locales.Messages.LibraryAddIncomplete)
 			}
 			if err != nil {
-				op.phase, op.err = libraryAddFailed, m.LibraryAddFailed(strings.TrimSpace(errorDetail(a.messages(), err)))
+				op.phase, op.err = libraryAddFailed, func(m locales.Messages) string { return m.LibraryAddFailed(strings.TrimSpace(errorDetail(m, err))) }
 				// 详情页这一部的按钮旁边、同名面板里会自己说，不再在页顶重复一遍
 				if d := a.shownDetail(); !op.sheet && (d == nil || d.m.id != op.target.id) {
-					a.fail(op.err)
+					a.fail(op.err(m))
 				}
 				a.loadLibrary()
 				return
@@ -233,7 +234,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 			a.endLibraryWrite()
 			a.categoryWrite.pending = false
 			if errors.Is(err, backend.ErrIncomplete) {
-				err = errors.New(m.LibraryCategoryChangeNotConfirmed())
+				err = catalogError(locales.Messages.LibraryCategoryChangeNotConfirmed)
 			}
 			if err != nil {
 				a.categoryWrite.failed = true

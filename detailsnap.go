@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"log"
 	"slices"
 	"strconv"
@@ -211,7 +212,7 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 	if d.refreshing {
 		return
 	}
-	d.refreshing, d.err = true, ""
+	d.refreshing, d.err = true, nil
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
@@ -223,10 +224,9 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 			switch {
 			case err != nil:
 				if a.detail == d {
-					m := a.messages()
-					msg := m.DetailLoadFailed(errorDetail(m, err))
+					msg := func(m locales.Messages) string { return m.DetailLoadFailed(errorDetail(m, err)) }
 					if fromSource && !d.loading {
-						a.fail(msg)
+						a.fail(msg(a.messages()))
 					} else {
 						d.err = msg
 					}

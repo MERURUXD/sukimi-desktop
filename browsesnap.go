@@ -15,14 +15,14 @@ func browseSnapVersion(kind backend.Kind) string { return snapVersion(kind, brow
 
 // takeSources、takeExtensions 采用取回的列表，取到了就存一份。结果交出去后不再改：set* 只从里面读。
 func (a *app) takeSources(b *browse, r []backend.Source, err error) {
-	b.setSources(r, err, a.messages())
+	b.setSources(r, err)
 	if err == nil {
 		a.saveSnap(sourcesSnapName, browseSnapVersion(a.kind()), r)
 	}
 }
 
 func (a *app) takeExtensions(b *browse, r []backend.Extension, err error) {
-	b.setExtensions(r, err, a.messages())
+	b.setExtensions(r, err)
 	if err == nil {
 		a.saveSnap(extensionsSnapName, browseSnapVersion(a.kind()), r)
 	}

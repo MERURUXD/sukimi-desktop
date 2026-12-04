@@ -34,7 +34,7 @@ type searchHit struct {
 	status map[int]backend.MangaStatus
 	inLib  map[int]bool
 	more   bool
-	err    string
+	err    catalogError
 }
 
 type search struct {
@@ -95,7 +95,7 @@ func (a *app) startSearch() {
 // sourcesFailed 表示本次搜索在等图源列表，而图源列表载入失败了。
 func (a *app) sourcesFailed(s *search) bool {
 	b := a.browse
-	return s.pending && b != nil && b.srcState.err != "" && !b.srcState.loading
+	return s.pending && b != nil && b.srcState.err != nil && !b.srcState.loading
 }
 
 func (a *app) clearSearch() {
@@ -144,13 +144,12 @@ func (a *app) searchOne(s *search, h *searchHit) {
 }
 
 func (a *app) searchDone(s *search, h *searchHit, r backend.Page[backend.Manga], err error) {
-	m := a.messages()
 	s.order = append(s.order, h)
 	switch {
 	case err != nil && ctxTimedOut(err):
-		h.state, h.err = searchFail, m.BrowseSearchTimeout(int(searchWaitFor.Seconds()))
+		h.state, h.err = searchFail, func(m locales.Messages) string { return m.BrowseSearchTimeout(int(searchWaitFor.Seconds())) }
 	case err != nil:
-		h.state, h.err = searchFail, m.BrowseSearchError(errorDetail(m, err))
+		h.state, h.err = searchFail, func(m locales.Messages) string { return m.BrowseSearchError(errorDetail(m, err)) }
 	case len(r.Items) == 0:
 		h.state = searchNone
 	default:
@@ -169,7 +168,7 @@ func ctxTimedOut(err error) bool {
 }
 
 func (a *app) retrySearch(s *search, h *searchHit) {
-	h.state, h.err, h.items = searchWait, "", nil
+	h.state, h.err, h.items = searchWait, nil, nil
 	s.order = slices.DeleteFunc(s.order, func(x *searchHit) bool { return x == h })
 	a.searchOne(s, h)
 }
@@ -241,7 +240,7 @@ func (a *app) searchView(c *ui.Context) {
 					case len(none) > 0:
 						ui.Text(c, m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 					case a.sourcesFailed(s):
-						failBlock(c, a.browse.srcState.err, a.loadSources).Margin(12, 0, 0, 0)
+						failBlock(c, a.browse.srcState.err(m), a.loadSources).Margin(12, 0, 0, 0)
 					}
 				})
 			default:
@@ -326,7 +325,7 @@ func (a *app) searchGroup(c *ui.Context, s *search, h *searchHit, lib []*manga) 
 			})
 		default:
 			ui.Row(c).Height(44).Gap(12).Padding(0, 4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, h.err).FontSize(fontBody).TextColor(errText(t)).SingleLine().MinWidth(0)
+				ui.Text(c, h.err(m)).FontSize(fontBody).TextColor(errText(t)).SingleLine().MinWidth(0)
 				if softButton(c.Key("retry-source"), m.CommonRetry()).Label(m.BrowseRetrySource(name)).Clicked() {
 					a.retrySearch(s, h)
 				}

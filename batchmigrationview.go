@@ -101,8 +101,8 @@ func (a *app) batchControls(c *ui.Context, b *batchMigration) {
 	locked := b.running()
 	ui.Column(c).Padding(0, 8).Margin(8, 0, 0, 0).Children(func() {
 		switch {
-		case b.srcState.err != "":
-			problemLine(c, b.srcState.err, nil)
+		case b.srcState.err != nil:
+			problemLine(c, b.srcState.err(m), nil)
 		case !b.srcState.loaded:
 			ui.Spinner(c).Margin(8, 0)
 		case len(b.targets) == 0:

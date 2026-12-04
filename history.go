@@ -29,7 +29,7 @@ type history struct {
 	more    bool
 	next    string // 下一页的游标
 	loading bool
-	err     string
+	err     catalogError
 	gen     int
 	seg     int
 	query   string
@@ -112,10 +112,10 @@ func (a *app) loadHistory(h *history, next bool) {
 			}
 			h.loading = false
 			if err != nil {
-				h.err = errorDetail(a.messages(), err)
+				h.err = detailOf(err)
 				return
 			}
-			h.err = ""
+			h.err = nil
 			rows := make([]read, 0, len(page.Items))
 			for _, n := range page.Items {
 				x := read{
@@ -208,7 +208,7 @@ func (a *app) historyView(c *ui.Context) {
 	}
 	h.lines = feedLayout(sizes, cols)
 	n := 1 + len(h.lines) + 1
-	if _, last := h.list.Visible(); h.more && !h.loading && h.err == "" && last >= n-6 {
+	if _, last := h.list.Visible(); h.more && !h.loading && h.err == nil && last >= n-6 {
 		a.loadHistory(h, true)
 	}
 	box.Children(func() {
@@ -246,8 +246,8 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 	foot := ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
 	foot.Children(func() {
 		switch {
-		case h.err != "":
-			failBlock(c, locales.In(c.Locale()).HistoryLoadFailed(h.err), func() { a.loadHistory(h, false) })
+		case h.err != nil:
+			failBlock(c, locales.In(c.Locale()).HistoryLoadFailed(h.err(locales.In(c.Locale()))), func() { a.loadHistory(h, false) })
 		case h.loading:
 			ui.Spinner(c)
 		case b.shown == 0:

@@ -59,7 +59,7 @@ type sourceFilterState struct {
 	loaded  bool
 	loading bool
 	editing bool
-	err     string
+	err     catalogError
 	gen     int
 }
 
@@ -380,7 +380,7 @@ func (a *app) openSourceFilters(p *sourcePage) {
 	}
 	p.filters.editing = true
 	p.filters.draft = restoreSourceFilterValues(p.filters.model, p.filters.applied)
-	if !p.filters.loaded || p.filters.err != "" {
+	if !p.filters.loaded || p.filters.err != nil {
 		a.loadSourceFilters(p)
 	}
 }
@@ -394,12 +394,12 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 		return
 	}
 	if a.conn == nil || a.sessionCtx == nil {
-		state.err = a.messages().BrowseSourceFilterConnectFirst()
+		state.err = locales.Messages.BrowseSourceFilterConnectFirst
 		return
 	}
 	state.gen++
 	gen, id, s, ctx := state.gen, p.src.id, a.conn, a.sessionCtx
-	state.loading, state.err = true, ""
+	state.loading, state.err = true, nil
 	a.later(func() func() {
 		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		defer cancel()
@@ -415,10 +415,9 @@ func (a *app) loadSourceFilters(p *sourcePage) {
 			if gen != state.gen || id != p.src.id {
 				return
 			}
-			m := a.messages()
 			state.loading = false
 			if err != nil {
-				state.err = m.BrowseSourceFilterLoadFailed(browseErrorText(m, err))
+				state.err = func(m locales.Messages) string { return m.BrowseSourceFilterLoadFailed(browseErrorText(m, err)) }
 				return
 			}
 			if state.editing {
@@ -477,7 +476,7 @@ func (a *app) applySourceFilters(p *sourcePage) error {
 	if p == nil {
 		return newBrowseError(browseErrSourcePageMissing)
 	}
-	if !p.filters.editing || !p.filters.loaded || p.filters.loading || p.filters.err != "" {
+	if !p.filters.editing || !p.filters.loaded || p.filters.loading || p.filters.err != nil {
 		return newBrowseError(browseErrSourceFiltersNotLoaded)
 	}
 	changes, err := sourceFilterChanges(p.filters.model, p.filters.draft)

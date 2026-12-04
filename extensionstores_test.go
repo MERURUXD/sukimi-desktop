@@ -146,14 +146,14 @@ func TestExtensionStoresLoadFailurePreservesItemsAndRetries(t *testing.T) {
 	})
 	h.a.loadExtensionStores()
 	h.until("列表载入失败", func() bool { return !h.a.extensionStores.state.loading })
-	if e := h.a.extensionStores; e.state.loaded || e.state.err == "" || len(e.items) != 2 {
+	if e := h.a.extensionStores; e.state.loaded || e.state.err == nil || len(e.items) != 2 {
 		t.Fatal("读取失败清空了旧列表或没有报错")
 	}
 	fail.Store(false)
 	h.fake.SetExtensionStores(nil)
 	h.a.loadExtensionStores()
 	h.until("列表重试成功", func() bool { return h.a.extensionStores.state.loaded })
-	if e := h.a.extensionStores; len(e.items) != 0 || e.state.err != "" {
+	if e := h.a.extensionStores; len(e.items) != 0 || e.state.err != nil {
 		t.Fatal("空列表重试失败")
 	}
 }

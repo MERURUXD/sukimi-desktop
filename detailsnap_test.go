@@ -92,14 +92,14 @@ func TestDetailSnapKeptWhenRefreshFails(t *testing.T) {
 	h, m := detailSnapHarness(t)
 	h.fake.SetFailOperation("MangaDetail", true)
 	d := h.a.openDetail(m)
-	h.until("刷新失败且显示快照", func() bool { return d.err != "" && !d.loading && !d.refreshing })
+	h.until("刷新失败且显示快照", func() bool { return d.err != nil && !d.loading && !d.refreshing })
 	h.settle()
-	if len(d.chapters) != 3 || !h.tt.HasText("第 3 话") || !h.tt.HasText(d.err) {
+	if len(d.chapters) != 3 || !h.tt.HasText("第 3 话") || !h.tt.HasText(d.err(zh)) {
 		t.Fatalf("刷新失败时应留着快照并说明：%d 话", len(d.chapters))
 	}
 	h.fake.SetFailOperation("MangaDetail", false)
 	h.click(zh.CommonRetry())
-	h.until("重试成功", func() bool { return d.err == "" && !d.refreshing && len(d.chapters) == 5 })
+	h.until("重试成功", func() bool { return d.err == nil && !d.refreshing && len(d.chapters) == 5 })
 }
 
 // 不在书库的作品不存；退出登录后详情快照一起删掉。

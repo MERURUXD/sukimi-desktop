@@ -23,7 +23,7 @@ func sourceStateHarness(t *testing.T) (*harness, *sourcePage) {
 	p := &sourcePage{src: source{id: "1", name: "虚构图源", latest: true}}
 	h.a.openSourceFilters(p)
 	h.until("图源筛选模型", func() bool { return !p.filters.loading })
-	if !p.filters.loaded || p.filters.err != "" {
+	if !p.filters.loaded || p.filters.err != nil {
 		t.Fatalf("载入筛选失败 %s", p.filters.err)
 	}
 	return h, p
@@ -42,7 +42,7 @@ func applyTestSourceFilters(t *testing.T, h *harness, p *sourcePage) {
 		t.Fatal(err)
 	}
 	h.until("筛选搜索完成", func() bool { return !p.loading })
-	if p.err != "" {
+	if p.err != nil {
 		t.Fatal(p.err)
 	}
 }
@@ -59,7 +59,7 @@ func TestSourceFiltersApplyEmptyQueryAndKeepConditionsAcrossPages(t *testing.T) 
 	for p.more {
 		h.a.loadSourcePage(p, false)
 		h.until("筛选下一页", func() bool { return !p.loading })
-		if p.err != "" {
+		if p.err != nil {
 			t.Fatal(p.err)
 		}
 	}
@@ -149,7 +149,7 @@ func TestSourceFiltersLoadFailurePreservesModelAndRetries(t *testing.T) {
 	h.fake.FailDownload("SourceFilters", 1)
 	h.a.loadSourceFilters(p)
 	h.until("筛选载入失败", func() bool { return !p.filters.loading })
-	if !p.filters.loaded || p.filters.err == "" || !reflect.DeepEqual(oldModel, p.filters.model) || p.filters.draft["4"].index != 1 {
+	if !p.filters.loaded || p.filters.err == nil || !reflect.DeepEqual(oldModel, p.filters.model) || p.filters.draft["4"].index != 1 {
 		t.Fatal("加载失败清除了旧模型或编辑值")
 	}
 	if err := h.a.applySourceFilters(p); err == nil {
@@ -157,13 +157,13 @@ func TestSourceFiltersLoadFailurePreservesModelAndRetries(t *testing.T) {
 	}
 	h.a.loadSourceFilters(p)
 	h.until("筛选重试", func() bool { return !p.filters.loading })
-	if !p.filters.loaded || p.filters.err != "" || p.filters.draft["4"].index != 1 {
+	if !p.filters.loaded || p.filters.err != nil || p.filters.draft["4"].index != 1 {
 		t.Fatal("筛选不能重试或丢失了未应用草稿")
 	}
 	h.fake.SetSourceFilters("1", []map[string]any{})
 	h.a.loadSourceFilters(p)
 	h.until("合法空筛选", func() bool { return !p.filters.loading })
-	if p.filters.err != "" || p.filters.model == nil || len(p.filters.model) != 0 {
+	if p.filters.err != nil || p.filters.model == nil || len(p.filters.model) != 0 {
 		t.Fatal("合法空筛选载入失败")
 	}
 }
@@ -180,7 +180,7 @@ func TestSourceFiltersReloadPreservesDraftAndPrunesInvalidValues(t *testing.T) {
 	h.fake.SetSourceFilters("1", fields)
 	h.a.loadSourceFilters(p)
 	h.until("筛选结构更新", func() bool { return !p.filters.loading })
-	if p.filters.err != "" || p.filters.draft["1"].text != "未应用文本" {
+	if p.filters.err != nil || p.filters.draft["1"].text != "未应用文本" {
 		t.Fatal("图源更新后丢失了仍有效的草稿")
 	}
 	if _, exists := p.filters.draft["4"]; exists {
@@ -201,7 +201,7 @@ func TestSourceFiltersMalformedSourceAndTooDeepCannotApply(t *testing.T) {
 			})
 			h.a.loadSourceFilters(p)
 			h.until("异常图源响应", func() bool { return !p.filters.loading })
-			if p.filters.err == "" || len(p.filters.model) != 8 {
+			if p.filters.err == nil || len(p.filters.model) != 8 {
 				t.Fatal("异常结果覆盖了旧模型")
 			}
 		})
@@ -234,7 +234,7 @@ func TestSourceOldPageCannotOverrideNewFilterConditions(t *testing.T) {
 	before := titles(p.items)
 	close(release)
 	h.until("旧搜索到达", func() bool { return *posted >= 2 })
-	if !reflect.DeepEqual(before, titles(p.items)) || p.page != 1 || p.err != "" {
+	if !reflect.DeepEqual(before, titles(p.items)) || p.page != 1 || p.err != nil {
 		t.Fatal("旧搜索响应覆盖新筛选结果")
 	}
 	for _, m := range p.items {
@@ -286,13 +286,13 @@ func TestSourcePageFailureRetryAndMalformedPayload(t *testing.T) {
 			})
 			h.a.searchSource(p, "不存在的虚构作品")
 			h.until("无效分页响应", func() bool { return !p.loading })
-			if p.err == "" || p.page != 0 {
+			if p.err == nil || p.page != 0 {
 				t.Fatal("无效分页响应被接受")
 			}
 			malformed.Store(false)
 			h.a.loadSourcePage(p, false)
 			h.until("合法空页重试", func() bool { return !p.loading })
-			if p.err != "" || p.page != 1 || len(p.items) != 0 || p.more {
+			if p.err != nil || p.page != 1 || len(p.items) != 0 || p.more {
 				t.Fatal("合法空结果无法重试")
 			}
 		})
@@ -304,12 +304,12 @@ func TestSourcePageFailureRetryAndMalformedPayload(t *testing.T) {
 	h.fake.FailDownload("FetchSourceManga", 1)
 	h.a.loadSourcePage(p, false)
 	h.until("第二页失败", func() bool { return !p.loading })
-	if p.err == "" || p.page != 1 || !reflect.DeepEqual(before, titles(p.items)) {
+	if p.err == nil || p.page != 1 || !reflect.DeepEqual(before, titles(p.items)) {
 		t.Fatal("下一页失败损坏已显示的结果")
 	}
 	h.a.loadSourcePage(p, false)
 	h.until("第二页重试", func() bool { return !p.loading })
-	if p.err != "" || p.page != 2 || len(p.items) != 2*apitest.SourcePageSize {
+	if p.err != nil || p.page != 2 || len(p.items) != 2*apitest.SourcePageSize {
 		t.Fatal("下一页重试失败或丢失结果")
 	}
 }

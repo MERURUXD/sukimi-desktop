@@ -75,3 +75,8 @@ func errorDetail(m locales.Messages, err error) string {
 		return domainErrorDetail(m, err)
 	}
 }
+
+// detailOf 把错误留到显示时再按当时的界面语言转成文字。
+func detailOf(err error) catalogError {
+	return func(m locales.Messages) string { return errorDetail(m, err) }
+}

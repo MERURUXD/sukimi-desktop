@@ -63,7 +63,7 @@ func TestReaderEnglishPluralsAndErrors(t *testing.T) {
 	}
 	iso := make([]byte, 12)
 	copy(iso[4:], "ftypavif")
-	if got := readerMediaFormat(m, iso); got != "ISO media, brand avif" {
+	if got := readerMediaFormat(m, sniff(iso)); got != "ISO media, brand avif" {
 		t.Fatalf("图片格式：%q", got)
 	}
 }

@@ -215,7 +215,7 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 		})
 		if !a.marksReady(marks.Tags) {
 			msg := m.LibraryLoadingTags()
-			if l := a.marks.loads[marks.Tags]; l != nil && l.err != "" && !l.busy || a.marks.noUser {
+			if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy || a.marks.noUser {
 				msg = m.LibraryTagsLoadFailed()
 			}
 			ui.Text(c, msg).FontSize(fontBody).TextColor(t.TextMuted)

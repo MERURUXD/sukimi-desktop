@@ -224,7 +224,7 @@ func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 	h.connect()
 	h.until("标记读取失败", func() bool {
 		l := h.a.marks.loads[marks.NSFW]
-		return len(h.a.mangas) == 3 && l != nil && l.err != "" && !l.busy
+		return len(h.a.mangas) == 3 && l != nil && l.err != nil && !l.busy
 	})
 	h.openSettings(zh.SettingsTabLook())
 	h.tt.Wheel(600, 400, 0, 2000)
