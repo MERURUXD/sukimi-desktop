@@ -23,7 +23,8 @@ Sukimi Desktop 是配合 Suwayomi Server 使用的漫画桌面客户端，用 Go
 - 修改 `internal/suwayomi/` 下的 `*.graphql` 操作后，运行 `go generate ./internal/suwayomi` 重新生成 `generated.go`；改动消息目录后运行 `go tool mygo generate`。不要手动编辑生成文件。只有确需同步服务端 schema 时才运行 `go run ./internal/tools/fetchschema -url <服务端地址>`。
 - 优先复用已有组件、动效和状态。修改保持聚焦，不为顺手“清理”扩大范围；重构时保留可观察行为。
 - 修复问题要找到根因，不加临时补丁、延时或特殊分支；修 bug 时补一条在旧实现上失败的回归测试。
-- 界面测试基于 MyGo 的 `ui.Tester`，在 CPU 上光栅化，同一进程内不能 `t.Parallel`。耗时长的测试在开头调用 `heavyTest(t)`，快速层会跳过它们。测试要隔离并清理协程、定时器和临时目录，不要为了让测试通过而削弱原有有效断言。
+- 界面测试基于 MyGo 的 `ui.Tester`，在 CPU 上光栅化。耗时长的测试在开头调用 `heavyTest(t)`，快速层会跳过它们（`testall -quick` 会列出该标的）。测试要隔离并清理协程、定时器和临时目录，不要为了让测试通过而削弱原有有效断言。
+- 能机械检查的约定写成测试或静态检查（见 `conventions_test.go`、`typography_test.go`、`overlayidentity_test.go`），不只写在文档里。
 - 改动依赖后用 `scripts/Update-ThirdPartyLicenses.ps1` 更新 `resources/third-party-licenses.txt`（`-Check` 只检查）。
 
 ## 数据、安全与环境边界
@@ -35,16 +36,14 @@ Sukimi Desktop 是配合 Suwayomi Server 使用的漫画桌面客户端，用 Go
 ## 常用命令
 
 ```sh
-go run ./internal/tools/testall          # 全套测试（根包按进程分片并行）
+go run ./internal/tools/testall          # 全套测试，同时跑 gofmt、go vet、mygo vet 与消息目录检查
 go run ./internal/tools/testall -quick   # 快速层：跳过 heavyTest 标出的重测试
+go run ./internal/tools/testall -run X   # 只跑根包名字匹配的测试（静态检查照跑）
 go run ./internal/tools/testall -race    # 竞态检测，需要 gcc 在 PATH 里
-go tool mygo vet                         # go vet 加原生界面构建生命周期检查
-go tool mygo i18n check                  # 检查消息目录
-gofmt -l .                               # 应无输出
 SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 ```
 
-改动后至少跑 `go tool mygo vet`、`gofmt -l .` 和相关测试（`testall -run <测试名>` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套测试和 `-race`；改动文案时跑 `go tool mygo i18n check`。仓库的 CI 只有对拉取请求的自动代码审查，没有构建和测试，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
+改动后至少跑相关测试（`-run` 或 `-quick`）；涉及公共逻辑、并发、数据写盘或依赖时跑全套和 `-race`。testall 的静态检查任一不过即失败，不必另跑。仓库的 CI 只有对拉取请求的自动代码审查，没有构建和测试，验证全靠本地运行。环境无法执行某项检查时说明原因，不要声称已通过。
 
 ## 工作流程
 
