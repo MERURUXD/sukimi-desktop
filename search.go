@@ -14,7 +14,8 @@ import (
 
 const sectionSearch = "search"
 
-// 限制并发搜索的图源数，避免服务端同时抓取过多外部站点。
+// 限制并发搜索的图源数，避免服务端同时抓取过多外部站点。每个图源同一时刻只搜一次；
+// 整源迁移全打同一个图源，所以串行。
 const searchParallel = 3
 
 var searchWaitFor = 10 * time.Second

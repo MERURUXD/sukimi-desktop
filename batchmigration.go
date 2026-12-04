@@ -80,7 +80,9 @@ type batchMigration struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
-	slots  chan struct{}
+	// slots 容量 1：各部的搜索都打到同一个目标图源，并发搜容易被源站限流，逐部串行。
+	// 换目标图源时沿用同一份，被取消的旧请求退出前仍占着它。
+	slots chan struct{}
 }
 
 func (b *batchMigration) running() bool { return b != nil && b.phase == batchRunning }
@@ -149,7 +151,7 @@ func (a *app) openBatchMigration(src librarySource) {
 	a.closeBatchMigration()
 	ctx, cancel := context.WithCancel(a.sessionCtx)
 	b := &batchMigration{open: true, fromID: src.id, fromName: src.name, removeOld: true,
-		srcState: loadState{loading: true}, ctx: ctx, cancel: cancel, slots: make(chan struct{}, searchParallel)}
+		srcState: loadState{loading: true}, ctx: ctx, cancel: cancel, slots: make(chan struct{}, 1)}
 	for _, m := range a.mangas {
 		if m.source == src.id {
 			b.items = append(b.items, &batchItem{from: m, state: batchReady})
