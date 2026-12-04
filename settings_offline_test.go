@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -84,23 +87,44 @@ func runPosts(t *testing.T, post chan func(), what string, done func() bool) {
 	}
 }
 
+type countDetails struct {
+	backend.Conn
+	n *atomic.Int32
+}
+
+func (c countDetails) MangaDetail(context.Context, int, bool) (backend.MangaDetail, error) {
+	c.n.Add(1)
+	return backend.MangaDetail{}, errors.New("测试里不取详情")
+}
+
 // 迁移途中开始的登录拿的是空位置，打不开本机副本；它晚于迁移结束回来时要按新位置重开，
-// 不能把迁完接回的副本冲掉后就不管了。
+// 不能把迁完接回的副本冲掉后就不管了；重开后补发待回传的进度。
 func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 	root := t.TempDir()
 	acct := suwayomiAccount("https://offline.example")
+	st, err := offline.Open(root, acct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutManga(offline.Manga{ID: 7, Title: "虚构作品", Chapters: []offline.Chapter{{ID: 71, Name: "第 1 话"}}}, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Record(offline.Progress{Chapter: 71, Page: 3, At: 100}, true); err != nil {
+		t.Fatal(err)
+	}
+	details := &atomic.Int32{}
 	post := make(chan func(), 1)
 	a := &app{
 		offlineRoot: root,
 		cfg:         &config{Server: "https://offline.example", OfflineDir: root},
-		conn:        suwayomi.NewSession("https://offline.example", backend.AuthNone, &backend.MemoryTokens{}, nil),
+		conn:        countDetails{suwayomi.NewSession("https://offline.example", backend.AuthNone, &backend.MemoryTokens{}, nil), details},
 		post:        func(apply func()) { post <- apply },
 	}
 	a.offlineMoving = true
 	stale := a.activeOfflineRoot()
 	a.offlineMoving = false // 迁移先结束，登录后回来
 	a.useAccount(acct, nil, stale)
-	runPosts(t, post, "登录后按新位置重开本机副本", func() bool { return a.off != nil && a.off.store != nil })
+	runPosts(t, post, "登录后按新位置重开本机副本", func() bool { return a.off != nil && a.off.store != nil && details.Load() > 0 })
 	if got := a.off.store.Owner(); got != acct {
 		t.Errorf("重开的副本属于 %+v，应为这次登录的账号", got)
 	}

@@ -119,6 +119,8 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 				return
 			}
 			a.off = &offlineState{store: st}
+			// 登录若赶在副本接回来之前进了主界面，那时没有副本可回放，待回传的进度在这里补发
+			a.syncOffline()
 		})
 	}()
 }
