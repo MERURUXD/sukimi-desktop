@@ -130,27 +130,6 @@ func TestNSFWWholeSourceCoversStrays(t *testing.T) {
 	}
 }
 
-func TestNSFWBlursNowReadingThumbnail(t *testing.T) {
-	// 假作品 3 是最近读的那部
-	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(3)): "1"})
-	h.until("封面", h.coversLoaded)
-	h.tt.Frame()
-	if !h.tt.HasText(zh.LibraryRecentlyReading()) || !h.a.nsfwBlurred(h.a.mangaByID(3)) {
-		t.Fatal("最近在读条或判定不对")
-	}
-	r, ok := h.tt.Find(zh.LibraryOpenMangaDetails("虚构作品 3"))
-	if !ok {
-		t.Fatal("找不到最近在读条")
-	}
-	px := func() any { return h.tt.Image().At(int(r.X+20), int(r.Y+r.H/2)) }
-	blurred := px()
-	h.a.nsfwRevealed = true
-	h.tt.Frame()
-	if px() == blurred {
-		t.Fatal("最近在读的缩略图没有模糊")
-	}
-}
-
 func TestNSFWHistoryStrayFollowsSource(t *testing.T) {
 	h := historyHarness(t, func(f *apitest.Server) {
 		f.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWSourceKey("3")), "1")

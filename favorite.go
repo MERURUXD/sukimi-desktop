@@ -234,7 +234,7 @@ func (a *app) openFavorites() {
 	a.shelfList.ScrollTo(0, ui.Start)
 }
 
-// 叠在「最近在读」条上方，避免遮挡。
+// 有其他底部浮条时叠在其上方，避免遮挡。
 func (a *app) awayView(c *ui.Context, w float32) {
 	n := a.awayState.shown
 	if n == 0 || a.screen != screenMain {
@@ -246,8 +246,12 @@ func (a *app) awayView(c *ui.Context, w float32) {
 	openText := m.LibraryFavoriteUpdatesOpen(n)
 	barW := min(420, w-sideRoom-2*edge)
 	left := sideRoom + max(0, (w-sideRoom-barW)/2)
-	a.raiseFloor(20 + barH + 12 + barH)
-	bar := ui.Row(c.Key("away")).Absolute().Left(left).Bottom(20 + barH + 12).Width(barW).Height(barH).Padding(barPad).Gap(4).
+	bottom := float32(20)
+	if a.floor > 0 {
+		bottom = a.floor + 12
+	}
+	a.raiseFloor(bottom + barH)
+	bar := ui.Row(c.Key("away")).Absolute().Left(left).Bottom(bottom).Width(barW).Height(barH).Padding(barPad).Gap(4).
 		AlignItems(ui.Center).Radius(barH / 2).Label(text)
 	navGlass(bar).Children(func() {
 		open := ui.ButtonBase(c.Key("away-open")).Label(openText).Height(barBtn).Grow(1).MinWidth(0).Padding(0, 10, 0, 12).Gap(8).

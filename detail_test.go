@@ -148,27 +148,6 @@ func TestDetailEnglishViewAndActions(t *testing.T) {
 	}
 }
 
-func TestNowReadingResumes(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.fake.Chapters = 3
-	h.connect()
-	h.until("书库", func() bool { return len(h.a.mangas) > 0 })
-	var m *manga
-	for _, x := range h.a.mangas {
-		if x.read > 0 && (m == nil || x.read > m.read) {
-			m = x
-		}
-	}
-	if m == nil {
-		t.Fatal("假书库里没有读过的作品")
-	}
-	h.click(zh.LibraryContinueReadingManga(m.title))
-	h.until("阅读器", func() bool { return h.a.screen == screenReader })
-	if h.a.detail == nil || h.a.detail.m != m {
-		t.Errorf("打开的不是最近在读的那部")
-	}
-}
-
 func makeTestPNG(t *testing.T, fill func(x, y int) color.RGBA) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 64, 96))

@@ -40,7 +40,7 @@ func (a *app) toast(t ui.Toast) {
 	}
 }
 
-// raiseFloor 登记窗口底部浮条（「最近在读」、多选操作条等）离底边的高度，提示条叠在它们上面。
+// raiseFloor 登记窗口底部浮条（多选操作条等）离底边的高度，提示条叠在它们上面。
 func (a *app) raiseFloor(top float32) {
 	a.floor = max(a.floor, top)
 }
