@@ -546,3 +546,17 @@ func TestLibraryMarkInvalidatesOldUpdatesFeed(t *testing.T) {
 		t.Fatal("测试没有检查到目标更新章节")
 	}
 }
+
+// 移出书库的确认按界面时钟算：确认窗口过了再点就是重新开始。
+func TestRemoveLibraryConfirmExpires(t *testing.T) {
+	start := time.Unix(1_800_000_000, 0)
+	a := &app{now: start}
+	a.askRemoveLibrary([]int{2})
+	if !a.removalConfirmed([]int{2}) {
+		t.Fatal("刚点过一次应在确认窗口内")
+	}
+	a.now = start.Add(removeArm)
+	if a.removalConfirmed([]int{2}) {
+		t.Fatal("确认窗口过了还算确认")
+	}
+}

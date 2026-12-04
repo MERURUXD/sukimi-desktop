@@ -111,7 +111,7 @@ func (a *app) askRemoveLibrary(ids []int) {
 	}
 	if !a.removalConfirmed(ids) {
 		a.removeConfirm = slices.Clone(ids)
-		a.removeUntil = time.Now().Add(removeArm)
+		a.removeUntil = a.now.Add(removeArm)
 		// 提示和确认的时限一样长：提示收起了，再点就是重新开始
 		a.sayFor(a.messages().LibraryRemoveConfirmation(), removeArm)
 		return
@@ -120,7 +120,7 @@ func (a *app) askRemoveLibrary(ids []int) {
 }
 
 func (a *app) removalConfirmed(ids []int) bool {
-	return len(ids) > 0 && slices.Equal(a.removeConfirm, ids) && time.Now().Before(a.removeUntil)
+	return len(ids) > 0 && slices.Equal(a.removeConfirm, ids) && a.now.Before(a.removeUntil)
 }
 
 func (a *app) removeLibrary(ids []int) {
