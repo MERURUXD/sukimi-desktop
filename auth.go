@@ -40,7 +40,7 @@ func (a *app) connect() {
 	ctx, keys := a.sessionCtx, a.keys
 	switched := a.cfg.Server != addr
 	// 连不上时能不能看本机存的：只认上次连上的那台上的那个账号，退出登录后不给
-	root, away, last := a.offlineRoot, !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
+	root, away, last := a.activeOfflineRoot(), !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
 	cur := a.offStore()
 	dial := a.dial
 	a.later(func() func() {
@@ -103,7 +103,7 @@ func (a *app) connect() {
 			}
 			switch {
 			case err == nil:
-				a.useAccount(acct, local)
+				a.useAccount(acct, local, root)
 				a.enterMain(true)
 			case errors.Is(err, backend.ErrNoToken):
 				a.screen = screenLogin
@@ -160,9 +160,15 @@ func openShelf(root string, last backend.Account) *offline.Store {
 }
 
 // useAccount 换上这次会话的账号和它的离线副本，并记下账号供连不上时找离线副本。
-func (a *app) useAccount(acct backend.Account, st *offline.Store) {
+// root 是打开 st 时用的位置：认证途中离线目录迁移过（或迁完了）的话它已过时，按现在的位置重开。
+func (a *app) useAccount(acct backend.Account, st *offline.Store, root string) {
 	a.account = acct
 	switch {
+	case root != a.activeOfflineRoot():
+		a.off = nil
+		if !a.offlineMoving {
+			a.reopenOffline(backend.Account{}, false)
+		}
 	case st == nil:
 		a.off = nil
 	case a.off == nil || a.off.store != st:
@@ -203,7 +209,7 @@ func (a *app) login() {
 		return
 	}
 	a.busy, a.authProblem = true, nil
-	s, ctx, server, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.offlineRoot, a.offStore()
+	s, ctx, server, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.activeOfflineRoot(), a.offStore()
 	a.later(func() func() {
 		err := s.Login(ctx, user, pw)
 		var acct backend.Account
@@ -216,7 +222,7 @@ func (a *app) login() {
 			switch {
 			case err == nil:
 				a.dropSnaps()
-				a.useAccount(acct, local)
+				a.useAccount(acct, local, root)
 				a.enterMain(false)
 			case errors.Is(err, backend.ErrBadLogin):
 				a.authProblem = locales.Messages.AuthBadCredentials

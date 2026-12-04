@@ -89,6 +89,8 @@ func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 		return m.OfflineStoreMoveTargetOccupied(), true
 	case errors.Is(err, offline.ErrMoveTargetBlocked):
 		return m.OfflineStoreMoveTargetBlocked(), true
+	case errors.Is(err, offline.ErrMoveStageBlocked):
+		return m.OfflineStoreMoveStageBlocked(), true
 	case errors.Is(err, offline.ErrMoveIntoSelf):
 		return m.OfflineStoreMoveIntoSelf(), true
 	}
@@ -146,6 +148,10 @@ func offlineManga(d *detail) offline.Manga {
 
 func (a *app) saveOffline(d *detail, idx []int) {
 	o := a.off
+	if a.offlineMoving {
+		a.fail(a.messages().OfflineMoving())
+		return
+	}
 	if o == nil || a.conn == nil {
 		a.fail(a.messages().OfflineNoStorage())
 		return

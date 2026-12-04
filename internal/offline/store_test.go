@@ -254,9 +254,12 @@ func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
 		write(filepath.Join("备份.del2", "内容"), "用户的备份"),
 		mkdir(filepath.Join("m7", "c71.del-old")),
 	}
-	// 本包写到一半退出留下的残骸：临时目录在 m<id> 里，回收目录在根目录和 m<id> 里，清单临时文件在根目录
+	// 本包写到一半退出留下的残骸：临时目录在 m<id> 里，回收目录在根目录和 m<id> 里，
+	// 待回传进度的临时文件在根目录，清单与封面的临时文件在 m<id> 里
 	leftovers := []string{
-		write(mangaFile+".tmp-1700000009", "{}"),
+		write(pendingFile+".tmp-1700000009", "[]"),
+		write(filepath.Join("m7", mangaFile+".tmp-1700000009"), "{}"),
+		write(filepath.Join("m7", coverFile+".tmp-1700000009"), "img"),
 		mkdir(filepath.Join("m7", "c71"+trashMark+"1700000009")),
 		mkdir(filepath.Join("m7", "c72"+tmpMark+"1700000009")),
 		mkdir("m7" + trashMark + "1700000009"),
@@ -408,7 +411,7 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 71, "moved")
 
-	if err := MoveRoot(from, to); err != nil {
+	if _, err := MoveRoot(from, to); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
@@ -421,10 +424,10 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	o := open(t, other)
 	o.PutManga(work(), 1)
 	saveChapter(t, o, 7, 72, "x")
-	if err := MoveRoot(other, to); !errors.Is(err, ErrMoveTargetOccupied) {
+	if _, err := MoveRoot(other, to); !errors.Is(err, ErrMoveTargetOccupied) {
 		t.Fatalf("目标里已有离线内容时不能覆盖，得到 %v", err)
 	}
-	if err := MoveRoot(to, filepath.Join(to, "offline", "nested")); !errors.Is(err, ErrMoveIntoSelf) {
+	if _, err := MoveRoot(to, filepath.Join(to, "offline", "nested")); !errors.Is(err, ErrMoveIntoSelf) {
 		t.Fatalf("不能搬进当前的离线目录，得到 %v", err)
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
@@ -445,7 +448,7 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	if err := os.WriteFile(user, []byte("用户自己的文件"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := MoveRoot(from, to); !errors.Is(err, ErrMoveTargetBlocked) {
+	if _, err := MoveRoot(from, to); !errors.Is(err, ErrMoveTargetBlocked) {
 		t.Fatalf("目标里有同名文件时得到 %v", err)
 	}
 	if b, err := os.ReadFile(user); err != nil || string(b) != "用户自己的文件" {
@@ -459,8 +462,55 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(empty, "offline"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := MoveRoot(from, empty); err != nil {
+	if _, err := MoveRoot(from, empty); err != nil {
 		t.Fatalf("目标里是空的 offline 目录时得到 %v", err)
+	}
+}
+
+// 跨卷时先复制到暂存目录：上次中途退出留下的暂存不挡重试，用户的同名目录不删，旧目录等调用方确认后才删。
+func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
+	renameRoot = func(string, string) error { return errors.New("跨卷") }
+	t.Cleanup(func() { renameRoot = os.Rename })
+	from, to := t.TempDir(), t.TempDir()
+	s := open(t, from)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "moved")
+	// 不带标记的同名目录是用户的：拒绝迁移，原样留着
+	foreign := filepath.Join(to, movingDir, "用户的")
+	if err := os.MkdirAll(foreign, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MoveRoot(from, to); !errors.Is(err, ErrMoveStageBlocked) {
+		t.Fatalf("暂存位置被用户占着时得到 %v", err)
+	}
+	if _, err := os.Stat(foreign); err != nil {
+		t.Fatal("用户的同名目录被删了")
+	}
+	// 带标记的是上次没搬完的：清掉再搬
+	if err := os.WriteFile(filepath.Join(to, movingDir, stageMark), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cleanup, err := MoveRoot(from, to)
+	if err != nil || cleanup == nil {
+		t.Fatalf("跨卷迁移得到 %v（cleanup 为空：%t）", err, cleanup == nil)
+	}
+	if _, err := os.Stat(filepath.Join(to, movingDir)); !os.IsNotExist(err) {
+		t.Fatal("暂存目录没有改名成 offline")
+	}
+	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
+		t.Fatalf("搬过去后读到 %q, %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(to, "offline", stageMark)); !os.IsNotExist(err) {
+		t.Error("搬完后暂存标记还留在 offline 里")
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
+		t.Fatal("调用方确认前旧目录就被删了")
+	}
+	if err := cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+		t.Fatal("cleanup 之后旧目录还在")
 	}
 }
 
@@ -666,5 +716,62 @@ func TestOtherBackendsAndAccountsGetTheirOwnDirectory(t *testing.T) {
 		if _, err := Open(root, owner); !errors.Is(err, ErrNoLocation) {
 			t.Errorf("没查到账号的 %+v 不该打开离线副本：%v", owner, err)
 		}
+	}
+}
+
+// 换不上正式目录时临时目录要清掉，也不能一直登记成写入中。
+func TestCommitFailureDropsTempDir(t *testing.T) {
+	s := open(t, t.TempDir())
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	final := s.chapterDir(7, 71)
+	if err := os.MkdirAll(final, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Windows 上目录里有打开着的文件时整个目录改不了名，publishDir 挪不开旧目录
+	held, err := os.Create(filepath.Join(final, "held"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	w, err := s.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("page")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(1); err == nil {
+		t.Skip("这个系统上打开着的文件不挡目录改名，造不出换不上去的情形")
+	}
+	if liveTmp(w.tmp) {
+		t.Error("Commit 失败后临时目录仍登记成写入中")
+	}
+	if _, err := os.Stat(w.tmp); !os.IsNotExist(err) {
+		t.Error("Commit 失败后临时目录还留着")
+	}
+}
+
+// 同进程里另一个 Store 正在写的临时文件不能被 Open 的清扫当残骸删掉。
+func TestOpenKeepsLiveTempFile(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, tmp, err := createLiveTmp(filepath.Join(s.dir, pendingFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	open(t, root)
+	if _, err := os.Stat(tmp); err != nil {
+		t.Fatalf("写入中的 %q 被清扫删掉了", filepath.Base(tmp))
+	}
+	markTmp(tmp, false)
+	open(t, root)
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Fatal("不再写入的临时文件没清掉")
 	}
 }

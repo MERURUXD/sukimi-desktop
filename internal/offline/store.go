@@ -15,6 +15,7 @@
 package offline
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,8 +23,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -38,6 +41,7 @@ var (
 	ErrNoPages            = errors.New("这一话没有页面")
 	ErrMoveTargetOccupied = errors.New("那个文件夹里已经有离线内容了")
 	ErrMoveTargetBlocked  = errors.New("那个文件夹里已有名为 offline 的文件")
+	ErrMoveStageBlocked   = errors.New("那个文件夹里已有名为 .offline-moving 的文件或文件夹")
 	ErrMoveIntoSelf       = errors.New("不能搬到离线目录自己里面")
 )
 
@@ -127,6 +131,7 @@ const (
 	legacyIndex = "index.json"
 	pendingFile = "pending.json"
 	mangaFile   = "manga.json"
+	coverFile   = "cover"
 )
 
 // Open 在清单不存在时不创建目录，延后到首次写入时建立。
@@ -237,11 +242,12 @@ func writeFileAtomic(path string, b []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, filepath.Base(path)+tmpMark+"*")
+	// 先登记再建文件：同进程里另一个 Store 的 Open 清扫时就不会把它当残骸删掉
+	f, tmp, err := createLiveTmp(path)
 	if err != nil {
 		return err
 	}
-	tmp := f.Name()
+	defer markTmp(tmp, false)
 	if _, err := f.Write(b); err != nil {
 		f.Close()
 		os.Remove(tmp)
@@ -257,6 +263,24 @@ func writeFileAtomic(path string, b []byte) error {
 	}
 	return nil
 }
+
+// createLiveTmp 建 path 的唯一临时文件（<名字>.tmp-<数字>，清扫认得的形态），建之前就登记成写入中。
+func createLiveTmp(path string) (*os.File, string, error) {
+	for {
+		tmp := path + tmpMark + strconv.FormatUint(tmpSeq.Add(1)+uint64(time.Now().UnixNano()), 10)
+		markTmp(tmp, true)
+		f, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
+		if err == nil {
+			return f, tmp, nil
+		}
+		markTmp(tmp, false)
+		if !errors.Is(err, os.ErrExist) {
+			return nil, "", err
+		}
+	}
+}
+
+var tmpSeq atomic.Uint64
 
 func writeJSON(path string, v any) error {
 	b, err := json.Marshal(v)
@@ -373,7 +397,7 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 		return err
 	}
 	// 先写临时文件再改名：死在写封面的中途不会留下半个文件，HasCover 与 Cover 也就不会读到解不出的图
-	if err := writeFileAtomic(filepath.Join(s.mangaDir(manga), "cover"), data); err != nil {
+	if err := writeFileAtomic(filepath.Join(s.mangaDir(manga), coverFile), data); err != nil {
 		return err
 	}
 	m.Cover = true
@@ -381,7 +405,7 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 }
 
 func (s *Store) Cover(manga int) ([]byte, error) {
-	return os.ReadFile(filepath.Join(s.mangaDir(manga), "cover"))
+	return os.ReadFile(filepath.Join(s.mangaDir(manga), coverFile))
 }
 
 func (s *Store) Has(chapter int) bool {
@@ -532,6 +556,8 @@ func (w *Writer) Commit(now int64) error {
 	}
 	final := s.chapterDir(w.manga, w.chapter)
 	if err := publishDir(w.tmp, final); err != nil {
+		// 换不上去的这份不会再用：不清掉的话它一直登记成写入中，本进程里的清扫也碰不了它
+		w.Abort()
 		return err
 	}
 	markTmp(w.tmp, false)
@@ -608,7 +634,7 @@ func removeTrash(dirs []string) error {
 }
 
 // 保存位置是用户选的，可能带 [ ] 这类通配符，只按目录项名字匹配，不拿路径拼 Glob。
-// 顺带清掉写入中留下的临时目录与临时文件（c<id>.tmp-xxxx、manga.json.tmp-xxxx）：
+// 顺带清掉写入中留下的临时目录与临时文件（c<id>.tmp-xxxx、pending.json / manga.json / cover 的 .tmp-xxxx）：
 // 它们要么是上次写到一半退出，要么是 Commit/rename 失败后的残骸，正式副本不依赖它们。
 //
 // 只认本包自己写出的形态：<前缀><标记><数字尾巴>，尾巴只由数字组成。用户自己放进离线目录的
@@ -633,8 +659,8 @@ func sweepTrash(dir string) {
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
-			// 根目录下只有清单的临时文件，不会和 m<id> 目录重名
-			if markedName(e.Name(), mangaFile, tmpMark) {
+			// 根目录下只有待回传进度的临时文件，不会和 m<id> 目录重名
+			if markedName(e.Name(), pendingFile, tmpMark) && !liveTmp(path) {
 				found = append(found, path)
 			}
 			continue
@@ -661,6 +687,10 @@ func sweepTrash(dir string) {
 			cp := filepath.Join(path, c.Name())
 			// 正在写的临时目录登记的是它自己，下面这两个名字都可能是它
 			if (markedName(c.Name(), "c", trashMark) || markedName(c.Name(), "c", tmpMark)) && !liveTmp(cp) {
+				found = append(found, cp)
+			}
+			// 清单与封面的临时文件：没登记成写入中的是上次写到一半退出的残骸
+			if !c.IsDir() && (markedName(c.Name(), mangaFile, tmpMark) || markedName(c.Name(), coverFile, tmpMark)) && !liveTmp(cp) {
 				found = append(found, cp)
 			}
 		}
@@ -789,20 +819,30 @@ func (s *Store) Trim(limit int64, keep int) bool {
 }
 
 func (s *Store) trim(limit int64, keep int, trash *[]string) bool {
-	for s.usage() > limit {
-		oldest := Chapter{}
-		for _, m := range s.idx.Mangas {
-			for _, c := range m.Chapters {
-				if c.Saved() && c.Read && c.ID != keep && (oldest.ID == 0 || c.DoneAt < oldest.DoneAt) {
-					oldest = c
-				}
+	used := s.usage()
+	if used <= limit {
+		return true
+	}
+	// 只扫一遍：读完的按读完时间从早到晚删，删到不超上限为止
+	var old []Chapter
+	for _, m := range s.idx.Mangas {
+		for _, c := range m.Chapters {
+			if c.Saved() && c.Read && c.ID != keep {
+				old = append(old, c)
 			}
 		}
-		if oldest.ID == 0 || s.delete([]int{oldest.ID}, trash) != nil {
+	}
+	slices.SortStableFunc(old, func(a, b Chapter) int { return cmp.Compare(a.DoneAt, b.DoneAt) })
+	for _, c := range old {
+		if used <= limit {
+			return true
+		}
+		if s.delete([]int{c.ID}, trash) != nil {
 			return false
 		}
+		used -= c.Bytes
 	}
-	return true
+	return used <= limit
 }
 
 // before 为时间戳（秒），返回删除的章节数与删除时的错误：没删掉不能当作「没有过期章节」。
@@ -832,42 +872,89 @@ func (s *Store) expire(before int64, trash *[]string) (int, error) {
 	return len(ids), nil
 }
 
-// MoveRoot 将 offline 目录迁至 to（跨卷时回退为复制后删除），目标已有内容时拒绝覆盖。
-func MoveRoot(from, to string) error {
+// MoveRoot 将 offline 目录迁至 to，目标已有内容时拒绝覆盖。同卷直接改名；跨卷先复制到
+// to 下的暂存目录再改名，复制中途退出或崩溃只留下暂存目录，下次迁移时清掉，不会挡住重试。
+// 跨卷时旧目录不在这里删：返回的 cleanup 由调用方在配置改指新位置之后再跑，
+// 免得删到一半退出时配置还指着残缺的旧目录。
+func MoveRoot(from, to string) (cleanup func() error, err error) {
 	src, dst := filepath.Join(from, "offline"), filepath.Join(to, "offline")
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	// 目标里已有 offline 时只接管空目录：文件、链接是用户的，读不出的目录也不当成空的
 	if fi, err := os.Lstat(dst); err == nil {
 		if !fi.IsDir() {
-			return ErrMoveTargetBlocked
+			return nil, ErrMoveTargetBlocked
 		}
 		entries, err := os.ReadDir(dst)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(entries) > 0 {
-			return ErrMoveTargetOccupied
+			return nil, ErrMoveTargetOccupied
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return nil, err
 	}
 	if rel, err := filepath.Rel(src, dst); err == nil && !strings.HasPrefix(rel, "..") {
-		return ErrMoveIntoSelf
+		return nil, ErrMoveIntoSelf
 	}
 	if err := os.MkdirAll(to, 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	os.Remove(dst) // 空目录挡着改名
-	if os.Rename(src, dst) == nil {
+	if renameRoot(src, dst) == nil {
+		return nil, nil
+	}
+	stage := filepath.Join(to, movingDir)
+	if err := clearStage(stage); err != nil {
+		return nil, err
+	}
+	// 先放上标记再复制：之后见到带标记的暂存目录才认作自己上次没搬完的，不带的是用户的
+	if err := os.Mkdir(stage, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(stage, stageMark), nil, 0o644); err != nil {
+		os.RemoveAll(stage)
+		return nil, err
+	}
+	if err := copyTree(src, stage); err != nil {
+		os.RemoveAll(stage)
+		return nil, err
+	}
+	if err := os.Rename(stage, dst); err != nil {
+		os.RemoveAll(stage)
+		return nil, err
+	}
+	os.Remove(filepath.Join(dst, stageMark))
+	return func() error { return os.RemoveAll(src) }, nil
+}
+
+// renameRoot 是同卷整目录改名，测试里换成失败以走跨卷的复制。
+var renameRoot = os.Rename
+
+// movingDir 是跨卷迁移时的暂存目录名；里面的 stageMark 说明它是 MoveRoot 建的。
+const (
+	movingDir = ".offline-moving"
+	stageMark = ".sukimi-moving"
+)
+
+// clearStage 清掉上次没搬完的暂存目录；同名却不带标记的是用户的东西，拒绝而不删。
+func clearStage(stage string) error {
+	fi, err := os.Lstat(stage)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err := copyTree(src, dst); err != nil {
-		os.RemoveAll(dst)
+	if err != nil {
 		return err
 	}
-	return os.RemoveAll(src)
+	if !fi.IsDir() {
+		return ErrMoveStageBlocked
+	}
+	if _, err := os.Lstat(filepath.Join(stage, stageMark)); err != nil {
+		return ErrMoveStageBlocked
+	}
+	return os.RemoveAll(stage)
 }
 
 func copyTree(src, dst string) error {
