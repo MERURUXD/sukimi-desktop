@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,12 +31,25 @@ type backupView struct {
 	problem  catalogError
 
 	checking  bool
+	fetching  bool
 	validated backend.ValidatedBackup
+	// 校验过的备份在 path 的文件里，或从 Suwayomi 取来、在 data 里（carry 是一并读下的标记）
 	path      string
+	data      []byte
+	carry     *suwayomiMarks
 	sheet     bool
 	opts      backend.RestoreOptions
 	restoring bool
 	status    backend.RestoreStatus
+}
+
+func (s *backupView) busy() bool {
+	return s.creating || s.checking || s.fetching || s.restoring
+}
+
+// dropValidated 丢掉这次校验和要恢复的备份。
+func (s *backupView) dropValidated() {
+	s.validated, s.path, s.data, s.carry = nil, "", nil, nil
 }
 
 func (a *app) openBackupView() *backupView {
@@ -114,7 +128,7 @@ func backupFileFilter(m locales.Messages) []mygo.FileFilter {
 func (a *app) createBackup() {
 	m := a.messages()
 	s := a.backupView
-	if s == nil || s.creating || s.checking || s.restoring {
+	if s == nil || s.busy() {
 		return
 	}
 	s.creating, s.notice, s.problem = true, nil, nil
@@ -165,7 +179,7 @@ func (a *app) createBackup() {
 func (a *app) pickRestoreFile() {
 	m := a.messages()
 	s := a.backupView
-	if s == nil || s.creating || s.checking || s.restoring {
+	if s == nil || s.busy() {
 		return
 	}
 	s.checking, s.notice, s.problem = true, nil, nil
@@ -191,7 +205,7 @@ func (a *app) pickRestoreFile() {
 				s.problem = func(m locales.Messages) string { return m.SettingsBackupUnreadable(backupErrorDetail(m, err)) }
 				return
 			}
-			s.validated, s.path, s.sheet, s.opts = v, path, true, backend.RestoreOptions{}
+			s.validated, s.path, s.data, s.carry, s.sheet, s.opts = v, path, nil, nil, true, backend.RestoreOptions{}
 		}
 	})
 }
@@ -201,32 +215,39 @@ func (a *app) startRestore() {
 	if s == nil || s.validated == nil || s.restoring {
 		return
 	}
-	v, path, opts := s.validated, s.path, s.opts
+	v, path, data, carry, opts := s.validated, s.path, s.data, s.carry, s.opts
 	if !s.snap.Access.CanManageGlobal {
 		opts.IncludeServerSettings = false
 	}
 	s.sheet, s.restoring, s.problem, s.status = false, true, nil, backend.RestoreStatus{}
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
-		f, err := os.Open(path)
-		if err != nil {
-			return func() { s.restoring, s.problem = false, locales.Messages.SettingsRestoreMoved }
+		var job backend.RestoreJob
+		var err error
+		if data != nil {
+			job, err = ctrl.restore(ctx, v, bytes.NewReader(data), ctrl.confirm(v, opts))
+		} else {
+			f, openErr := os.Open(path)
+			if openErr != nil {
+				return func() { s.restoring, s.problem = false, locales.Messages.SettingsRestoreMoved }
+			}
+			job, err = ctrl.restore(ctx, v, f, ctrl.confirm(v, opts))
+			f.Close()
 		}
-		job, err := ctrl.restore(ctx, v, f, ctrl.confirm(v, opts))
-		f.Close()
 		return func() {
-			s.validated, s.path = nil, ""
+			s.dropValidated()
 			if err != nil {
 				s.restoring = false
 				s.problem = func(m locales.Messages) string { return m.SettingsRestoreNotStarted(backupErrorDetail(m, err)) }
 				return
 			}
-			a.pollRestore(job, 0)
+			a.pollRestore(job, carry, 0)
 		}
 	})
 }
 
-func (a *app) pollRestore(job backend.RestoreJob, delay time.Duration) {
+// pollRestore 等恢复结束；carry 不为 nil 时恢复的是 Suwayomi 的备份，成功后接着搬标记。
+func (a *app) pollRestore(job backend.RestoreJob, carry *suwayomiMarks, delay time.Duration) {
 	s := a.backupView
 	ctx, ctrl := a.sessionCtx, s.ctrl
 	a.later(func() func() {
@@ -244,7 +265,7 @@ func (a *app) pollRestore(job backend.RestoreJob, delay time.Duration) {
 			}
 			s.status = st
 			if !st.Terminal() {
-				a.pollRestore(job, time.Second)
+				a.pollRestore(job, carry, time.Second)
 				return
 			}
 			s.restoring = false
@@ -254,6 +275,9 @@ func (a *app) pollRestore(job backend.RestoreJob, delay time.Duration) {
 					s.notice = func(m locales.Messages) string { return m.SettingsRestoreCompletePartial(n) }
 				}
 				a.loadLibrary()
+				if carry != nil {
+					a.carryMarks(carry)
+				}
 			} else {
 				s.problem = locales.Messages.SettingsRestoreFailedKeep
 				// 提示说恢复了的部分留在书库里，书库就得读出它们
@@ -291,7 +315,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	if s == nil {
 		return
 	}
-	busy := s.creating || s.checking || s.restoring
+	busy := s.busy()
 
 	sectionHead(c, m.SettingsBackupAndRestore(), "", spinRight(c, s.creating || s.checking)).Margin(30, 0, 6, 0)
 	createLabel := m.SettingsBackupDownload()
@@ -334,6 +358,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		settingHint(c, s.notice(m))
 	}
 	a.restoreSheet(c, s)
+	a.suwayomiImportSettings(c, s)
 
 	if s.ctrl.settings == nil {
 		return
@@ -479,12 +504,15 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 			}
 		})
 		ui.Row(c).Gap(8).Justify(ui.End).Margin(12, 0, 0, 0).Children(func() {
-			settingsSoftButton(c, "settings-restore-cancel", m.CommonCancel()).OnClick(func() { s.sheet, s.validated, s.path = false, nil, "" })
+			settingsSoftButton(c, "settings-restore-cancel", m.CommonCancel()).OnClick(func() {
+				s.sheet = false
+				s.dropValidated()
+			})
 			// 备份设置权限还在载入时不让开始：载入前「恢复服务端设置」只能是关着的
 			settingsSolidButton(c, "settings-restore-start", m.SettingsRestoreStart(), s.ctrl.settings != nil && s.loading, a.startRestore)
 		})
 	})
 	if !s.sheet && !s.restoring { // Esc 或点外面关掉：丢掉这次校验
-		s.validated, s.path = nil, ""
+		s.dropValidated()
 	}
 }

@@ -136,7 +136,7 @@ type app struct {
 	clientUpdate     *aboutUpdate
 	syncView         *syncView
 	backupView       *backupView
-	marksImport      *marksImport
+	suwayomiImport   *suwayomiImport
 	serverConf       *serverConf
 	// dial 认地址、开会话，也管内置 Shiki
 	dial                      *connect.Dialer
@@ -271,7 +271,7 @@ func (a *app) resetSession() {
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
-	a.marksImport, a.serverConf = nil, nil
+	a.suwayomiImport, a.serverConf = nil, nil
 	a.extensionStores = nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil

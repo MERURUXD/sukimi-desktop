@@ -110,6 +110,7 @@ type Server struct {
 	Extra         func(op string, vars map[string]any) (string, bool)
 	MetaDelay     time.Duration
 	FailShelfTags int
+	backup        []byte
 
 	state        map[int]Chapter
 	historyTimes map[int]bool
@@ -272,7 +273,11 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		// Suwayomi 的 REST 只有封面与页面图；别的路径（如探 Shiki 的 /api/v1/info）报 404，
+		if r.URL.Path == backupPath {
+			f.serveBackupFile(w)
+			return
+		}
+		// Suwayomi 的 REST 只有封面、页面图与备份下载；别的路径（如探 Shiki 的 /api/v1/info）报 404，
 		// 不能当成一张图回出去
 		if !isImagePath(r.URL.Path) {
 			http.NotFound(w, r)
@@ -517,6 +522,8 @@ func (f *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			pages = append(pages, fmt.Sprintf(`"/api/v1/manga/0/chapter/%d/page/%d"`, id, i))
 		}
 		data(`{"fetchChapterPages":{"pages":[` + strings.Join(pages, ",") + `]}}`)
+	case "CreateBackup":
+		data(createBackupResponse())
 	default:
 		if v, ok := f.serveMore(req.OperationName, req.Variables); ok {
 			if msg, bad := strings.CutPrefix(v, "!"); bad {
