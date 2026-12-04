@@ -116,24 +116,15 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 				fg = opts.OnAccent
 			}
 		}
-		if hover > 0 {
-			if tk.Dark {
-				bg = bg.Mix(ui.Hex("#ffffff"), 0.10*hover)
-			} else {
-				bg = bg.Mix(ui.Hex("#000000"), 0.14*hover)
-			}
-		}
-		if press > 0 {
-			bg = bg.Mix(tk.Canvas, 0.10*press)
-		}
+		bg = primaryStateColor(bg, tk.Canvas, hover, press)
 		b.Background(bg).TextColor(fg)
 		if !prefs.ReduceMotion && press > 0.004 {
 			sc := 1 - 0.025*press
 			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
 		}
-		b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-			paintPrimaryRim(p, rect, r, tk.Dark, hover)
-		})
+		if !tk.Dark {
+			b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, r) })
+		}
 	case btnSecondary:
 		bg := tk.SurfaceSubtle
 		if opts.On {
@@ -215,6 +206,12 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 	return b
 }
 
+// primaryStateColor 让实底按钮悬停、按下时都往画布色靠：黑按钮提亮、白按钮压暗、封面色按钮变淡，
+// 任何底色都看得出变化（往黑或往白混在单色强调色上会看不出来）。
+func primaryStateColor(bg, canvas ui.Color, hover, press float32) ui.Color {
+	return bg.Mix(canvas, 0.12*hover+0.10*press)
+}
+
 // kitIconButton 是圆角对称的图标按钮，支持玻璃、幽灵、次级、实底四种材质，用于工具栏与行内操作。
 func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	t := c.Theme()
@@ -265,7 +262,11 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 				fg = opts.OnAccent
 			}
 		}
+		bg = primaryStateColor(bg, tk.Canvas, hover, press)
 		b.Background(bg).TextColor(fg)
+		if !tk.Dark {
+			b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, r) })
+		}
 		if !prefs.ReduceMotion && press > 0.004 {
 			sc := 1 - 0.04*press
 			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)

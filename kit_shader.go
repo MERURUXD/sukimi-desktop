@@ -94,13 +94,14 @@ func paintShimmer(p *ui.Painter, box ui.Rect, radius, phase float32, dark, reduc
 	kitShimmerPool.Put(v)
 }
 
-// paintPrimaryRim 在实底主按钮内侧勾出极细的顶部高光线，使其与液态玻璃控件并置时具同源材质立体感。
-func paintPrimaryRim(p *ui.Painter, r ui.Rect, radius float32, dark bool, hover float32) {
+// paintPrimarySheen 在深色实底按钮顶沿画一道 2 DIP 的渐隐高光，由按钮圆角裁出弧形，与玻璃控件的内侧亮边同源。
+// 只画顶沿：描整圈在浅色画布上会读成一道灰边。浅色底的按钮（暗色主题）不画。
+func paintPrimarySheen(p *ui.Painter, r ui.Rect, radius float32) {
 	if r.W <= 2 || r.H <= 2 {
 		return
 	}
-	inner := ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}
-	rad := max(min(radius, min(r.W, r.H)*0.5)-0.5, 0)
-	rimA := float32(pickAlpha(dark, 0.20, 0.14)) + 0.08*hover
-	p.Stroke(inner, ui.RGBA(255, 255, 255, rimA), rad, 1)
+	hi := ui.RGBA(255, 255, 255, 0.22)
+	p.Clip(r, min(radius, min(r.W, r.H)*0.5), func() {
+		p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, ui.LinearGradient{Angle: 180, From: hi, To: hi.Alpha(0)}, 0)
+	})
 }
