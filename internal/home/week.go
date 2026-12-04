@@ -128,6 +128,7 @@ type Entry struct {
 	Chapters int
 	Unread   int
 	Pct      int // -1 表示未知
+	Favorite bool
 }
 
 func (e Entry) Done() bool { return e.Unread == 0 }
@@ -146,12 +147,19 @@ const (
 
 func updateLane(id string, ups []Update, now time.Time) Lane {
 	l := Lane{ID: id, Kind: Updates}
+	fav := id == LaneFavorite
 	for d, groups := range ByDay(ups, updateAt, updateManga, now) {
-		l.Days[d] = updateEntries(groups)
+		entries := updateEntries(groups)
+		if fav {
+			for i := range entries {
+				entries[i].Favorite = true
+			}
+		}
 		// 没读完的排在前面（对齐网页版 updateLane）
-		slices.SortStableFunc(l.Days[d], func(a, b Entry) int {
+		slices.SortStableFunc(entries, func(a, b Entry) int {
 			return cmp.Compare(boolInt(a.Done()), boolInt(b.Done()))
 		})
+		l.Days[d] = entries
 	}
 	return l
 }
@@ -180,14 +188,25 @@ func boolInt(b bool) int {
 	return 0
 }
 
-func readLane(reads []WeekRead, now time.Time) Lane {
+func readLane(reads []WeekRead, favorite func(manga int) bool, now time.Time) Lane {
 	l := Lane{ID: LaneRecent, Kind: Reads}
 	for d, groups := range ByDay(reads, func(r WeekRead) int64 { return r.At }, func(r WeekRead) int { return r.Manga }, now) {
+		entries := make([]Entry, 0, len(groups))
 		for _, g := range groups {
-			l.Days[d] = append(l.Days[d], Entry{Manga: g.Manga, Chapter: g.Items[0].Chapter, Pct: g.Items[0].Pct})
+			fav := favorite != nil && favorite(g.Manga)
+			entries = append(entries, Entry{Manga: g.Manga, Chapter: g.Items[0].Chapter, Pct: g.Items[0].Pct, Favorite: fav})
 		}
+		// 进行中（未读完）排在已读完前面，同状态内特别关心在前
+		slices.SortStableFunc(entries, func(a, b Entry) int {
+			return cmp.Compare(readRank(a), readRank(b))
+		})
+		l.Days[d] = entries
 	}
 	return l
+}
+
+func readRank(e Entry) int {
+	return boolInt(e.Pct >= 100)*2 + boolInt(!e.Favorite)
 }
 
 func Week(ups []Update, favorite func(manga int) bool, reads []WeekRead, now time.Time) []Lane {
@@ -202,7 +221,7 @@ func Week(ups []Update, favorite func(manga int) bool, reads []WeekRead, now tim
 	all := []Lane{
 		updateLane(LaneFavorite, fav, now),
 		updateLane(LaneUpdates, rest, now),
-		readLane(reads, now),
+		readLane(reads, favorite, now),
 	}
 	return slices.DeleteFunc(all, func(l Lane) bool { return l.Empty() })
 }
@@ -328,6 +347,17 @@ type WeekEntry struct {
 	Kind string
 }
 
+func (e WeekEntry) Finished() bool {
+	if e.Kind == LaneRecent {
+		return e.Pct >= 100
+	}
+	return e.Done()
+}
+
+func weekEntryRank(e WeekEntry) int {
+	return boolInt(e.Finished())*4 + boolInt(!e.Favorite)*2 + boolInt(e.Kind == LaneRecent)
+}
+
 type WeekDayCounts struct {
 	Favorite, Updates, Recent int
 	FavChapters, UpdChapters  int
@@ -389,9 +419,18 @@ func WeekDayEntries(lanes []Lane, day int, filter string) []WeekEntry {
 				continue
 			}
 			for _, e := range l.Days[day] {
+				if id == LaneFavorite {
+					e.Favorite = true
+				}
 				out = append(out, WeekEntry{Entry: e, Kind: id})
 			}
 		}
+	}
+	if filter == "" {
+		// 未读/进行中优先于已读完；同状态内特别关心在前，其次更新优先于阅读
+		slices.SortStableFunc(out, func(a, b WeekEntry) int {
+			return cmp.Compare(weekEntryRank(a), weekEntryRank(b))
+		})
 	}
 	return out
 }

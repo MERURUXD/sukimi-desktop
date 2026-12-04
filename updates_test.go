@@ -97,7 +97,7 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	}
 }
 
-// 特别关心排在每天最前（读完的也在没读完的普通作品前），标题前带星标
+// 特别关心排在同级（未读 / 已读）最前，未读优先于已读，标题前带星标
 func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
@@ -118,6 +118,23 @@ func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 	}
 	if _, ok := h.tt.Find(zh.LibraryFavoriteBadge()); !ok {
 		t.Errorf("没有特别关心的星标；界面文字 %q", h.tt.Texts())
+	}
+
+	// 今天把特别关心（作品 1）也全部标为已读后，未读的普通作品（作品 2）应排在它前面，它仍排在已读普通作品（作品 3）前面
+	for _, k := range []int{4, 5} {
+		c := h.fake.ChapterState(apitest.ChapterID(1, k))
+		c.Read = true
+		h.fake.SetChapter(c.ID, c)
+	}
+	h.a.updates.rev++
+	for i := range h.a.updates.rows {
+		if h.a.updates.rows[i].manga == 1 && (h.a.updates.rows[i].name == "第 4 话" || h.a.updates.rows[i].name == "第 5 话") {
+			h.a.updates.rows[i].read = true
+		}
+	}
+	wantAfterRead := []string{zh.FormatToday(), "m2x2", "m1x2", "m3x2", zh.FormatYesterday(), "m1x2", "m3x2", "m2x2"}
+	if got := h.shown(); !slices.Equal(got, wantAfterRead) {
+		t.Errorf("读完特别关心后的列表 %q，应为 %q", got, wantAfterRead)
 	}
 }
 

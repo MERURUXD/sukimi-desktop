@@ -460,14 +460,14 @@ func (u *updates) unread() (n int, more bool) {
 	return n, u.more
 }
 
-// rank 是一天里的档位：特别关心在最前，各自再按没读完、读完排；组里有一话没读就算没读完。
+// rank 是一天里的档位：没读完在前、读完在后（组里有一话没读就算没读完），各自再按特别关心、普通排。
 func (u *updates) rank(g []int, favs map[int]bool) int {
-	r := 1
+	r := 2
 	if slices.ContainsFunc(g, func(k int) bool { return !u.rows[k].read }) {
 		r = 0
 	}
 	if !favs[u.rows[g[0]].manga] {
-		r += 2
+		r += 1
 	}
 	return r
 }

@@ -895,7 +895,7 @@ func (a *app) weekRailTile(c *ui.Context, p *homePage, wk *homeWeek, e home.Week
 	msgs := locales.In(c.Locale())
 	m := a.weekManga(p, e.Manga)
 	isRecent := e.Kind == home.LaneRecent
-	isFav := e.Kind == home.LaneFavorite
+	isFav := e.Favorite || e.Kind == home.LaneFavorite
 
 	var sub string
 	var badge string
@@ -903,7 +903,7 @@ func (a *app) weekRailTile(c *ui.Context, p *homePage, wk *homeWeek, e home.Week
 	var pct int
 	switch {
 	case isRecent && e.Pct >= 100:
-		sub, hasBar, pct = e.Chapter+" · "+msgs.HomeFinishedReading(), true, 100
+		sub, done, hasBar, pct = e.Chapter+" · "+msgs.HomeFinishedReading(), true, true, 100
 	case isRecent && e.Pct >= 0:
 		sub, hasBar, pct = e.Chapter+" · "+msgs.HomeWeekReadingPercent(e.Pct), true, e.Pct
 	case isRecent:
@@ -921,7 +921,7 @@ func (a *app) weekRailTile(c *ui.Context, p *homePage, wk *homeWeek, e home.Week
 	if sub != "" {
 		label += "，" + sub
 	}
-	if done {
+	if done && !isRecent {
 		label += "，" + msgs.HomeRead()
 	}
 
@@ -1256,7 +1256,7 @@ func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) [
 		x := homeTile{m: a.weekManga(p, e.Manga), week: true}
 		switch {
 		case kind == home.Reads && e.Pct >= 100:
-			x.sub, x.bar, x.pct = e.Chapter+" · "+m.HomeFinishedReading(), true, 100
+			x.sub, x.done, x.bar, x.pct = e.Chapter+" · "+m.HomeFinishedReading(), true, true, 100
 		case kind == home.Reads && e.Pct >= 0:
 			x.sub, x.bar, x.pct = e.Chapter+" · "+m.HomeWeekReadingPercent(e.Pct), true, e.Pct
 		case kind == home.Reads:
