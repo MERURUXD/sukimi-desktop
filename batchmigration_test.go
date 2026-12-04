@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -207,8 +209,8 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	h.a.startBatch()
 	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 	it := b.items[0]
-	if it.state != batchFailed || !it.removed || h.a.mangaByID(1) != nil {
-		t.Fatalf("清理失败后 %d removed=%v", it.state, it.removed)
+	if it.state != batchFailed || !it.recovery.sourceRemoved || h.a.mangaByID(1) != nil {
+		t.Fatalf("清理失败后 %d removed=%v", it.state, it.recovery.sourceRemoved)
 	}
 	before := migrationWrites(h)
 	// 只做清理的重试读标记就失败了：不该丢掉还要删的键
@@ -217,18 +219,89 @@ func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
 	mu.Unlock()
 	h.a.startBatch()
 	h.until("清理重试失败", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
-	if it.state != batchFailed || !it.removed || len(it.cleanup) == 0 {
-		t.Fatalf("清理重试读失败后 %d removed=%v 清单 %v", it.state, it.removed, it.cleanup)
+	if it.state != batchFailed || !it.recovery.sourceRemoved || len(it.recovery.cleanupKeys) == 0 {
+		t.Fatalf("清理重试读失败后 %d removed=%v 清单 %v", it.state, it.recovery.sourceRemoved, it.recovery.cleanupKeys)
 	}
 	h.a.startBatch()
 	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
-	if it.state != batchMigrated || it.removed {
-		t.Fatalf("再迁后 %d removed=%v（%v）", it.state, it.removed, it.err)
+	if it.state != batchMigrated || it.recovery.sourceRemoved {
+		t.Fatalf("再迁后 %d removed=%v（%v）", it.state, it.recovery.sourceRemoved, it.err)
 	}
 	if _, ok := h.fake.GlobalMeta("sukimi.later.1.1"); ok {
 		t.Fatal("旧作品的标记没有清掉")
 	}
 	if after := migrationWrites(h); !slices.Equal(before, after) {
 		t.Fatalf("清理重试重发了迁移写入：%v → %v", before, after)
+	}
+}
+
+// 搜索结果还有下一页时唯一同名的不自动选：后面几页可能还有同名的。
+func TestBatchMigrationLeavesPagedMatchToUser(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "FetchSourceManga" {
+			return bytes.Replace(body, []byte(`"hasNextPage":false`), []byte(`"hasNextPage":true`), 1)
+		}
+		return body
+	})
+	m := apitest.FakeManga(801)
+	m.Title, m.Source, m.InLibraryAt = "虚构作品 1", 3, 0
+	h.fake.SetManga(801, m)
+	h.a.openBatchMigration(librarySource{id: "2", name: "虚构图源", count: 1})
+	b := h.a.batchMig
+	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.a.matchBatch("3")
+	h.until("搜完", func() bool { return !b.searching() })
+	it := b.items[0]
+	if it.to != nil || !slices.ContainsFunc(it.hits, func(x *manga) bool { return x.id == 801 }) {
+		t.Fatalf("有下一页时自动选了 %+v", it.to)
+	}
+}
+
+// 移出旧条目的回包丢了、随后的重读也失败：再迁先读一次，确认已移出后只做清理，不重发迁移。
+func TestBatchMigrationReconcilesUnconfirmedRemoval(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	const oldKey = "sukimi.later.1.1"
+	h.fake.SetGlobalMeta(oldKey, "1000")
+	var offline atomic.Bool
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		switch op {
+		case "RemoveLibraryMangas":
+			offline.Store(true)
+		case "MigrationManga", "Library":
+			if !offline.Load() {
+				return body
+			}
+		default:
+			return body
+		}
+		return []byte(`{"errors":[{"message":"虚构断线"}]}`)
+	})
+	b := readyBatch(t, h)
+	b.items[1].to, b.items[1].state = nil, batchSkipped
+	h.a.startBatch()
+	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	it := b.items[0]
+	if it.state != batchFailed || !it.recovery.removeAttempted || len(it.recovery.cleanupKeys) == 0 {
+		t.Fatalf("移出未确认后 %d %+v", it.state, it.recovery)
+	}
+	if _, ok := h.fake.GlobalMeta(oldKey); !ok {
+		t.Fatal("移出未确认时不该清理旧标记")
+	}
+	before := migrationWrites(h)
+	offline.Store(false)
+	h.a.startBatch()
+	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if it.state != batchMigrated || it.recovery.removeAttempted || it.recovery.sourceRemoved {
+		t.Fatalf("再迁后 %d %+v（%v）", it.state, it.recovery, it.err)
+	}
+	after := migrationWrites(h)
+	// 各种写入的次数：只有最后一项（删标记）多了一次
+	last := len(before) - 1
+	if !slices.Equal(after[:last], before[:last]) || after[last] != before[last]+1 {
+		t.Fatalf("再迁应只清理旧标记：%v → %v", before, after)
+	}
+	if _, ok := h.fake.GlobalMeta(oldKey); ok {
+		t.Fatal("旧作品的标记没有清掉")
 	}
 }

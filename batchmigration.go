@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
 
@@ -48,9 +49,7 @@ type batchItem struct {
 	picking bool // 展开候选
 	// warnings 是迁好了但有没带过去的东西（追踪关联等），迁完照样显示
 	warnings []migrationText
-	// removed 是旧条目已经移出、只差清掉旧作品标记；再迁时只做清理（同单部迁移）
-	removed bool
-	cleanup []string
+	recovery migrationRecovery
 }
 
 type batchMigration struct {
@@ -243,7 +242,8 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 					same = append(same, m)
 				}
 			}
-			if len(same) == 1 {
+			// 还有下一页时同名的可能不止这一个，交给用户选
+			if len(same) == 1 && r.Next == "" {
 				it.to = same[0]
 			}
 		}
@@ -261,29 +261,45 @@ func (a *app) pickBatchTarget(it *batchItem, to *manga) {
 	}
 }
 
-// unmatchedMarks 是旧条目上有已读或书签、在目标上按话号对不上的话数：移出旧条目会丢这些记录。
-func unmatchedMarks(from, to backend.MigrationBook) int {
-	numbers := make(map[float64]bool, len(to.Chapters))
-	for _, ch := range to.Chapters {
-		if ch.Number >= 0 {
-			numbers[ch.Number] = true
-		}
-	}
-	n := 0
-	for _, ch := range from.Chapters {
-		if (ch.Read || ch.Bookmarked) && (ch.Number < 0 || !numbers[ch.Number]) {
-			n++
-		}
-	}
-	return n
-}
-
 // startBatch 依次迁选好的各部。整批占着书库写入；一部失败不影响下一部，失败的可以再迁。
 type batchJob struct {
-	it      *batchItem
-	pair    migrationPair
-	cleanup []string // 非空即只做清理
-	removed bool
+	it       *batchItem
+	pair     migrationPair
+	recovery migrationRecovery
+}
+
+// runBatchJob 迁一部。上次发了移出却没确认的先读一次：移出了只做清理，没移出就整部重迁，读不出照旧失败。
+// rec 是这一部的恢复状态，读出的结论写回去；preview 是迁之前读两边就失败了。
+func runBatchJob(ctx context.Context, s backend.Conn, pair migrationPair, rec *migrationRecovery, removeOld bool) (result migrationResult, lost int, preview error) {
+	if rec.removeAttempted {
+		check := migrationResult{removeAttempted: true}
+		check.refresh(ctx, s, pair)
+		if check.removalNeedsRead() {
+			check.err = check.refreshErr
+			return check, 0, nil
+		}
+		rec.removeAttempted, rec.sourceRemoved = false, rec.sourceRemoved || check.removed
+	}
+	if rec.sourceRemoved {
+		return executeMigrationCleanup(ctx, s, pair, rec.cleanupKeys, func(migrationText) {}), 0, nil
+	}
+	from, err := readMigrationBook(ctx, s, pair.from, false)
+	var to backend.MigrationBook
+	if err == nil {
+		// 先让目标从图源取一次章节：浏览里搜到的还没有章节，没法按话号对
+		to, err = readMigrationBook(ctx, s, pair.to, true)
+	}
+	if err == nil {
+		err = validateMigrationPair(from, to, false)
+	}
+	if err != nil {
+		return migrationResult{}, 0, err
+	}
+	// 有已读、书签对不上话号的，移出旧条目会丢这些记录：这一部保留旧条目
+	lost = migration.Unmatched(chapterPlan(from), chapterPlan(to))
+	opts := defaultMigrationOptions()
+	opts.keepOld = !removeOld || lost > 0
+	return executeMigration(ctx, s, pair, opts, func(migrationText) {}), lost, nil
 }
 
 func (a *app) startBatch() {
@@ -299,7 +315,7 @@ func (a *app) startBatch() {
 				b.problem = conflict
 				return
 			}
-			jobs = append(jobs, batchJob{it: it, pair: pair, cleanup: slices.Clone(it.cleanup), removed: it.removed})
+			jobs = append(jobs, batchJob{it: it, pair: pair, recovery: it.recovery})
 		}
 	}
 	if !a.startLibraryWrite() {
@@ -325,33 +341,17 @@ func (a *app) startBatch() {
 					it.state = batchMigrating
 				}
 			})
-			lost := 0
-			var result migrationResult
-			if j.removed {
-				result = executeMigrationCleanup(ctx, s, pair, j.cleanup, func(migrationText) {})
-			} else {
-				from, err := readMigrationBook(ctx, s, pair.from, false)
-				var to backend.MigrationBook
-				if err == nil {
-					// 先让目标从图源取一次章节：浏览里搜到的还没有章节，没法按话号对
-					to, err = readMigrationBook(ctx, s, pair.to, true)
-				}
-				if err == nil {
-					err = validateMigrationPair(from, to, false)
-				}
-				if err != nil {
-					a.post(func() {
-						if gen == a.gen && a.batchMig == b {
-							it.state = batchFailed
-							it.err = func(m locales.Messages) string { return m.MigrationPreviewError(errorDetail(m, err)) }
-						}
-					})
-					continue
-				}
-				lost = unmatchedMarks(from, to)
-				opts := defaultMigrationOptions()
-				opts.keepOld = !removeOld || lost > 0
-				result = executeMigration(ctx, s, pair, opts, func(migrationText) {})
+			rec := j.recovery
+			rec.cleanupKeys = slices.Clone(rec.cleanupKeys)
+			result, lost, err := runBatchJob(ctx, s, pair, &rec, removeOld)
+			if err != nil {
+				a.post(func() {
+					if gen == a.gen && a.batchMig == b {
+						it.state = batchFailed
+						it.err = func(m locales.Messages) string { return m.MigrationPreviewError(errorDetail(m, err)) }
+					}
+				})
+				continue
 			}
 			migrated = append(migrated, pair.to)
 			if len(result.readIDs()) > 0 {
@@ -366,14 +366,8 @@ func (a *app) startBatch() {
 					return
 				}
 				it.warnings = result.warnings
-				// 旧条目已经移出而后面的清理失败了：再迁只做清理
-				it.removed = result.err != nil && (j.removed || result.removeAttempted && result.removed)
-				switch {
-				case !it.removed:
-					it.cleanup = nil
-				case result.cleanupKeys != nil: // 没读到标记就失败的清理不带清单，留着上次的
-					it.cleanup = slices.Clone(result.cleanupKeys)
-				}
+				it.recovery = rec
+				it.recovery.record(result)
 				switch {
 				case result.err != nil:
 					it.state = batchFailed

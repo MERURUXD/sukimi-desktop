@@ -60,18 +60,36 @@ func (text migrationText) String() string {
 }
 
 type migrationState struct {
-	pair                          migrationPair
-	phase                         migrationPhase
-	preview                       migrationPreview
-	options                       migrationOptions
-	sourceRemoved                 bool
-	cleanupKeys                   []string
+	pair    migrationPair
+	phase   migrationPhase
+	preview migrationPreview
+	options migrationOptions
+	migrationRecovery
 	step, message                 migrationText
 	warnings                      []migrationText
 	refreshError                  migrationText
-	removeAttempted               bool
 	pendingRead, pendingBookmarks []int
 	cancelPreview                 context.CancelFunc
+}
+
+// migrationRecovery 是一次没做完的迁移留下、决定再迁怎么走的状态；单部与整源迁移共用。
+type migrationRecovery struct {
+	sourceRemoved   bool // 旧条目确认已移出，再迁只清理旧作品标记
+	removeAttempted bool // 发了移出却没确认，先读一次才知道移没移出
+	cleanupKeys     []string
+}
+
+// record 按这一次的结果更新恢复状态。没读到标记就失败的清理不带清单，留着上次的。
+func (r *migrationRecovery) record(result migrationResult) {
+	r.removeAttempted = result.removalNeedsRead()
+	if result.err != nil && (r.sourceRemoved || result.removeAttempted && result.removed || r.removeAttempted) {
+		r.sourceRemoved = r.sourceRemoved || result.removed
+		if result.cleanupKeys != nil {
+			r.cleanupKeys = slices.Clone(result.cleanupKeys)
+		}
+	} else {
+		r.sourceRemoved, r.cleanupKeys = false, nil
+	}
 }
 
 func readMigrationBook(ctx context.Context, s backend.Conn, id int, fetch bool) (backend.MigrationBook, error) {
@@ -257,15 +275,7 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 			a.loadMarks(marks.NSFW)
 			a.loadMarks(marks.Tags)
 			m.warnings, m.step = result.warnings, nil
-			m.removeAttempted = result.removalNeedsRead()
-			if result.err != nil && (m.sourceRemoved || result.removeAttempted && result.removed || m.removeAttempted) {
-				m.sourceRemoved = m.sourceRemoved || result.removed
-				if result.cleanupKeys != nil {
-					m.cleanupKeys = slices.Clone(result.cleanupKeys)
-				}
-			} else {
-				m.sourceRemoved, m.cleanupKeys = false, nil
-			}
+			m.record(result)
 			m.phase, m.message = migrationDone, locales.Messages.MigrationDone
 			if options.keepOld {
 				m.message = locales.Messages.MigrationCopied
