@@ -64,6 +64,9 @@ func trackColor(t *ui.Theme) ui.Color {
 	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2))
 }
 
+// tabsInset 是分段控件滑块离滑槽的距离；滑块圆角 = ctrlR − tabsInset，与滑槽同心。
+const tabsInset = 4
+
 var (
 	capsuleSpring = ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.12}
 	toggleSpring  = ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.10}
@@ -149,11 +152,16 @@ func nearestSegIndex(spans []struct{ x, w float32 }, x float32) int {
 // 支持点击切换与水平拖动滑块：切换、按下或拖动时滑块抬起为玻璃镜片滑过文字
 // （风格跟随应用当前材质设置），拉到边缘时底部滑槽与镜片一起做有界弹性拉伸，松手回弹。
 func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
-	const stretchLimit = float32(7)
+	const (
+		stretchLimit = float32(7)
+		inset        = float32(tabsInset)
+	)
 	t := c.Theme()
+	tk := kitTokens(c)
 	p := ui.SegmentedBase(c, selected, len(labels))
-	track := p.Track.Height(ctrlH).Padding(3).Gap(2).Radius(ctrlR).AlignItems(ui.Stretch).Background(ui.Transparent)
+	track := p.Track.Height(ctrlH).Padding(inset).Gap(2).Radius(ctrlR).AlignItems(ui.Stretch).Background(ui.Transparent)
 	tb := track.LayoutBounds()
+	st := ui.Local(track, capsuleDragKey{}, func() capsuleDragState { return capsuleDragState{} })
 	spans := make([]struct{ x, w float32 }, len(labels))
 	var (
 		anyPressed bool
@@ -163,7 +171,7 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 	)
 	track.Children(func() {
 		for i, s := range labels {
-			seg := p.Segment(i).Padding(0, 12).Radius(ctrlR - 3)
+			seg := p.Segment(i).Padding(0, 12).Radius(ctrlR - inset)
 			on := i == *selected
 			sb := seg.LayoutBounds()
 			if tb.W > 0 && sb.W > 0 {
@@ -188,11 +196,14 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 			case !on && seg.Hovered():
 				seg.Background(ui.RGBA(128, 128, 128, 0.12))
 			}
+			// 字重固定（换字重会先于滑块跳变，西文还会改段宽）；选中靠滑块与字色，字色随上一帧滑块盖住本段的比例过渡。
+			emph := float32(b2i(on))
+			if st.lastW > 0 && spans[i].w > 0 {
+				lo, hi := max(st.lastX, spans[i].x), min(st.lastX+st.lastW, spans[i].x+spans[i].w)
+				emph = min(max((hi-lo)/spans[i].w, 0), 1)
+			}
 			seg.Children(func() {
-				label := ui.Text(c, s).FontSize(fontBody).SingleLine()
-				if on {
-					label.FontWeight(600)
-				}
+				ui.Text(c, s).FontSize(fontBody).FontWeight(500).TextColor(tk.InkSecondary.Mix(tk.Ink, emph)).SingleLine()
 			})
 		}
 	})
@@ -214,7 +225,6 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 	}
 	anyHeld := heldIdx >= 0 || trackHeld
 	px, _, _ := track.PointerPosition()
-	st := ui.Local(track, capsuleDragKey{}, func() capsuleDragState { return capsuleDragState{} })
 
 	minEdge, maxEdge := float32(math.Inf(1)), float32(math.Inf(-1))
 	for _, sp := range spans {
@@ -326,10 +336,10 @@ func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
 		}
 		w := max(curW+extraW, 0)
 		// 严格约束在形变后的滑槽内边距里，保证滑块不脱离滑槽。
-		minPillX := tr.X + 3
-		maxPillX := max(tr.X+tr.W-3-w, minPillX)
+		minPillX := tr.X + inset
+		maxPillX := max(tr.X+tr.W-inset-w, minPillX)
 		x = min(max(x, minPillX), maxPillX)
-		return ui.Rect{X: x, Y: tr.Y + 3, W: w, H: max(tr.H-6, 0)}
+		return ui.Rect{X: x, Y: tr.Y + inset, W: w, H: max(tr.H-2*inset, 0)}
 	}
 
 	track.Draw(func(p *ui.Painter, r ui.Rect) {
