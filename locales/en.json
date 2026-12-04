@@ -1711,6 +1711,8 @@
   "settingsServerCurrent": "Current server",
   "settingsServerDisconnected": "Disconnected",
   "settingsServerDownloads": "Server downloads",
+  "settingsServerFakeIP": "Allow fake-IP proxies",
+  "settingsServerFakeIPHint": "Turn on if this machine runs Clash or a similar proxy in TUN or fake-ip mode and sources fail with \"non-public address 198.18…\". Plugins may then reach this machine or its network through the proxy, so only use it with plugins you trust",
   "settingsServerGroup": "Server",
   "settingsServerLive": "Live updates",
   "settingsServerLogin": "Sign-in required (UI_LOGIN)",

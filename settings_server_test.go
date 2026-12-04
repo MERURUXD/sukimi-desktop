@@ -12,6 +12,7 @@ import (
 
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/egoist/mygo/ui"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -69,6 +70,18 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	want.DownloadsAtOnce = 5
 	if got, err := admin.ServerSettings(context.Background()); err != nil || got != want {
 		t.Fatalf("服务端设置 %+v, %v；要 %+v", got, err, want)
+	}
+
+	scrollInto(h, zh.SettingsServerFakeIP())
+	sw, ok := h.tt.AccessByRole(ui.RoleSwitch, zh.SettingsServerFakeIP())
+	if !ok {
+		t.Fatal("没有 fake-ip 开关")
+	}
+	h.tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	h.until("打开 fake-ip", func() bool { return !f.saving && f.settings.PluginFakeIP })
+	want.PluginFakeIP = true
+	if got, err := admin.ServerSettings(context.Background()); err != nil || got != want {
+		t.Fatalf("打开 fake-ip 后服务端 %+v, %v", got, err)
 	}
 
 	d := h.a.draftText("server-image-cache", "1024")
