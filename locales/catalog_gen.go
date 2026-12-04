@@ -9761,6 +9761,18 @@ func (msgs Messages) MigrationBatchRun(count int) string {
 	return Catalog.Format(msgs.locale, "migrationBatchRun", map[string]any{"count": count})
 }
 
+// MigrationBatchSameTarget says "「{title}」被选为不止一部的目标，请改选或跳过其中几部"
+// in the language the app shows.
+func MigrationBatchSameTarget(title string) string {
+	return In(i18n.Locale()).MigrationBatchSameTarget(title)
+}
+
+// MigrationBatchSameTarget says "「{title}」被选为不止一部的目标，请改选或跳过其中几部"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSameTarget(title string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchSameTarget", map[string]any{"title": title})
+}
+
 // MigrationBatchSearching says "正在搜索…"
 // in the language the app shows.
 func MigrationBatchSearching() string { return In(i18n.Locale()).MigrationBatchSearching() }

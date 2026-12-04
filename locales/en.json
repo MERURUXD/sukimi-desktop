@@ -52,6 +52,13 @@
       }
     }
   },
+  "@migrationBatchSameTarget": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "@migrationBatchSheetTitle": {
     "placeholders": {
       "source": {
@@ -1021,6 +1028,7 @@
   "migrationBatchRemoveOld": "Remove the old entries afterwards",
   "migrationBatchRemoveOldHint": "A manga keeps its old entry when read or bookmarked chapters don't match the new source by number.",
   "migrationBatchRun": "{count, plural, one {Migrate # manga} other {Migrate # manga}}",
+  "migrationBatchSameTarget": "\"{title}\" is chosen as the target for more than one title; choose another target or skip the others",
   "migrationBatchSearching": "Searching…",
   "migrationBatchSheetTitle": "Migrate manga from {source}",
   "migrationBatchShow": "Show",

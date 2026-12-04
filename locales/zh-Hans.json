@@ -426,6 +426,13 @@
       }
     }
   },
+  "@migrationBatchSameTarget": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "@migrationBatchSheetTitle": {
     "placeholders": {
       "source": {
@@ -1713,6 +1720,7 @@
   "migrationBatchRemoveOld": "迁移后移出旧条目",
   "migrationBatchRemoveOldHint": "有已读或书签的话在新图源上按话号对不上时，那一部保留旧条目。",
   "migrationBatchRun": "迁移 {count, number, ::group-off} 部",
+  "migrationBatchSameTarget": "「{title}」被选为不止一部的目标，请改选或跳过其中几部",
   "migrationBatchSearching": "正在搜索…",
   "migrationBatchSheetTitle": "迁移「{source}」的漫画",
   "migrationBatchShow": "查看",

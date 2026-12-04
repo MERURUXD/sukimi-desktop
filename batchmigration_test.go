@@ -388,3 +388,53 @@ func TestBatchMigrationMarksEachTargetBeforeTheNext(t *testing.T) {
 	close(release)
 	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
 }
+
+// 迁失败了、随后重读也失败：再迁要整部重做失败的那一步并移出旧条目，不能读全了就算迁好。
+func TestBatchMigrationRedoesFailedMigrationAfterRereadFailure(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	var failed, offline atomic.Bool
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		switch {
+		case op == "SetBookmarks" && !failed.Load():
+			failed.Store(true)
+			offline.Store(true)
+			return []byte(`{"errors":[{"message":"虚构断线"}]}`)
+		case (op == "MigrationManga" || op == "Library") && offline.Load():
+			return []byte(`{"errors":[{"message":"虚构断线"}]}`)
+		}
+		return body
+	})
+	b := readyBatch(t, h)
+	b.items[1].to, b.items[1].state = nil, batchSkipped
+	migrationChapter(h, apitest.ChapterID(1, 1), 1, false, true)
+	h.a.startBatch()
+	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	it := b.items[0]
+	if it.state != batchFailed || it.mig.refreshError == nil {
+		t.Fatalf("书签写失败又读不全：%d refreshError=%v", it.state, it.mig.refreshError != nil)
+	}
+	offline.Store(false)
+	h.a.startBatch()
+	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if it.state != batchMigrated || h.a.mangaByID(1) != nil {
+		t.Fatalf("再迁后 %d（%v），旧条目还在=%v", it.state, it.err, h.a.mangaByID(1) != nil)
+	}
+	if !h.fake.ChapterState(apitest.ChapterID(801, 1)).Bookmarked {
+		t.Fatal("失败的书签没有重做")
+	}
+}
+
+// 两部选了同一个目标：不开始，提示改选。
+func TestBatchMigrationRefusesSharedTarget(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	b := readyBatch(t, h)
+	h.a.pickBatchTarget(b.items[1], b.items[0].to)
+	before := migrationWrites(h)
+	h.a.startBatch()
+	if b.running() || b.problem == nil || b.problem(zh) != zh.MigrationBatchSameTarget(b.items[0].to.title) {
+		t.Fatalf("同一目标的两部不该开始：running=%v", b.running())
+	}
+	if after := migrationWrites(h); !slices.Equal(before, after) {
+		t.Fatalf("不该发出写入：%v → %v", before, after)
+	}
+}

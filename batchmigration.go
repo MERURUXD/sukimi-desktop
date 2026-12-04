@@ -284,12 +284,12 @@ type batchJob struct {
 	err   migrationText
 }
 
-// runBatchJob 迁一部。上次结果没读全或移出没确认的，先像单部迁移的重读那样只读一次：
-// 只是没读全就到此为止；确认移出了只做清理；没移出就整部重迁；仍读不出照旧失败。
-// preview 是迁之前读两边就失败了。
-func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, removeOld bool, lost int) (result migrationResult, _ int, preview error) {
+// runBatchJob 迁一部。迁好了只是结果没读全（unconfirmed）或移出没确认的，先像单部迁移的重读那样只读一次：
+// 迁好了的读全就到此为止；确认移出了只做清理；没移出就整部重迁；仍读不出照旧失败。
+// 迁失败过的（结果也可能没读全）照常整部重迁，失败的那一步要重做。preview 是迁之前读两边就失败了。
+func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfirmed, removeOld bool, lost int) (result migrationResult, _ int, preview error) {
 	pair := m.pair
-	if m.refreshError != nil || m.removeAttempted {
+	if unconfirmed || m.removeAttempted {
 		result = migrationResult{plannedRead: m.pendingRead, plannedBookmarks: m.pendingBookmarks, removeAttempted: m.removeAttempted}
 		result.refresh(ctx, s, pair)
 		switch {
@@ -330,10 +330,18 @@ func (a *app) startBatch() {
 		return
 	}
 	var jobs []batchJob
+	targets := map[int]bool{}
 	for _, it := range b.items {
 		if !it.runnable() {
 			continue
 		}
+		// 两部迁到同一个目标：前一部迁完后的追踪同步会被还排着队的后一部挡掉，合并两部也少见，不让一起迁
+		if targets[it.to.id] {
+			title := it.to.title
+			b.problem = func(m locales.Messages) string { return m.MigrationBatchSameTarget(title) }
+			return
+		}
+		targets[it.to.id] = true
 		pair := migrationPair{it.from.id, it.to.id}
 		if conflict := a.migrationConflict(pair); conflict != nil {
 			b.problem = conflict
@@ -368,7 +376,7 @@ func (a *app) startBatch() {
 					it.state = batchMigrating
 				}
 			})
-			result, lost, err := runBatchJob(ctx, s, &m, removeOld, it.lost)
+			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost)
 			a.post(func() {
 				if gen != a.gen || a.batchMig != b {
 					return
