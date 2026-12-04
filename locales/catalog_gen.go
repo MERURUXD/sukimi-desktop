@@ -22677,11 +22677,11 @@ func (msgs Messages) LabCardsSurfaceTitle() string {
 	return Catalog.Format(msgs.locale, "labCardsSurfaceTitle", nil)
 }
 
-// LabCardsSurfaceDesc says "一级内容承托，1 DIP 光学细边与画布自然分离"
+// LabCardsSurfaceDesc says "一级内容承托，比底色亮一档，不描边"
 // in the language the app shows.
 func LabCardsSurfaceDesc() string { return In(i18n.Locale()).LabCardsSurfaceDesc() }
 
-// LabCardsSurfaceDesc says "一级内容承托，1 DIP 光学细边与画布自然分离"
+// LabCardsSurfaceDesc says "一级内容承托，比底色亮一档，不描边"
 // in the language of msgs.
 func (msgs Messages) LabCardsSurfaceDesc() string {
 	return Catalog.Format(msgs.locale, "labCardsSurfaceDesc", nil)

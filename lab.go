@@ -755,12 +755,17 @@ func (l *labState) stageView(c *ui.Context) {
 // labSpecimen 是 Component Lab 的展示卡片外壳：在流光/彩条/封面背景上采用高通透半透明实底而非嵌套玻璃，
 // 避免「玻璃叠玻璃」的双重折射干扰，让展示其中的液态玻璃按钮、工具栏与浮层材质边界更清晰。
 func (l *labState) labSpecimen(c *ui.Context, title, spec string, body func()) {
+	l.labSpecimenOn(c, kitTokens(c).Surface, title, spec, body)
+}
+
+// labSpecimenOn 换外壳底色：展示实底卡片时外壳用画布色，卡片才像在真页面里一样比底色亮一档，不必靠描边。
+func (l *labState) labSpecimenOn(c *ui.Context, fill ui.Color, title, spec string, body func()) {
 	tk := kitTokens(c)
 	col := ui.Column(c).Padding(space5).Gap(space4).Radius(radiusLG)
 	if labBackdrop(l.backdropIdx) == labBgCanvas {
-		col.Background(tk.Surface)
+		col.Background(fill)
 	} else {
-		col.Background(tk.Surface.Alpha(pickAlpha(tk.Dark, 0.78, 0.84)))
+		col.Background(fill.Alpha(pickAlpha(tk.Dark, 0.78, 0.84)))
 	}
 	if tk.HighContrast {
 		col.Border(1, tk.Border)

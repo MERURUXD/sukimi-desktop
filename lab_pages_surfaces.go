@@ -138,7 +138,7 @@ func (l *labState) cardsPage(c *ui.Context) {
 	off := l.forceDisabled
 
 	// 1. 三档卡片表面对比
-	l.labSpecimen(c, m.LabCardsSurfaces(), "Surface · Subtle · Liquid Glass", func() {
+	l.labSpecimenOn(c, tk.Canvas, m.LabCardsSurfaces(), "Surface · Subtle · Liquid Glass", func() {
 		ui.Row(c).Wrap().Gap(14).Children(func() {
 			cards := []struct {
 				kind  kitCardKind
