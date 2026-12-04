@@ -195,6 +195,10 @@ func (s *Store) GetSubject(ctx context.Context, id int64, force bool) (SubjectVi
 		if hit, ok := s.subjects[id]; !force && ok && IsFresh(hit.FetchedAt, s.now(), SubjectTTL) {
 			return false
 		}
+		// 404 的条目本次运行内不再问，免得每次打开详情都打一次 bgm.tv
+		if !force && s.subjectStates[id].state == StateMissing {
+			return false
+		}
 		s.subjectStates[id] = requestState{state: StateLoading}
 		return true
 	}, func(ctx context.Context) (func() error, error) {

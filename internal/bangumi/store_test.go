@@ -105,6 +105,10 @@ func TestStoreFreshRefreshFailureMissingAndPersistence(t *testing.T) {
 	if again := newStore(t, client, bangumi.StoreOptions{Now: clock.Now, Path: path}); again.Subject(12).Subject != nil {
 		t.Fatal("404应清掉旧公开评分缓存")
 	}
+	before := calls.Load()
+	if view, err = store.GetSubject(context.Background(), 12, false); err != nil || view.State != bangumi.StateMissing || calls.Load() != before {
+		t.Fatalf("404 的条目本次运行内不应再请求: %+v %v，多请求 %d 次", view, err, calls.Load()-before)
+	}
 }
 
 func TestSearchWarmsCacheAndGuessPriority(t *testing.T) {
