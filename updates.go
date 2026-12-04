@@ -42,6 +42,7 @@ type updates struct {
 	err       string
 	gen       int
 	lastCheck int64 // 秒，0 表示未知
+	checkGen  int   // 只认最后一次发出的「上次检查」请求
 	opening   int
 	list      ui.ListState
 	lines     []feedLine
@@ -110,23 +111,32 @@ func (a *app) roundEnded() {
 }
 
 // 即使推送已连接也定时轮询：断线重连期间可能漏掉结束推送，避免一直卡在「检查中」。
+// 每轮开始换一条新链，旧链在下一步自行停下，重连多少次都只有一条在跑。
 func (a *app) pollUpdates() {
+	a.updatePoll++
+	a.pollUpdatesStep(a.updatePoll)
+}
+
+func (a *app) pollUpdatesStep(chain int) {
 	gen, s, ctx := a.gen, a.conn, a.sessionCtx
 	time.AfterFunc(pollEvery, func() {
 		a.post(func() {
-			if gen != a.gen || a.job == nil || !a.job.running {
+			if gen != a.gen || chain != a.updatePoll || a.job == nil || !a.job.running {
 				return
 			}
 			a.later(func() func() {
 				j, err := s.UpdateStatus(ctx)
 				return func() {
+					if chain != a.updatePoll {
+						return
+					}
 					if err != nil || a.job == nil || !a.job.running {
-						a.pollUpdates()
+						a.pollUpdatesStep(chain)
 						return
 					}
 					a.jobChanged(jobOf(j))
 					if j.Running {
-						a.pollUpdates()
+						a.pollUpdatesStep(chain)
 					}
 				}
 			})
@@ -243,11 +253,13 @@ func (a *app) updatesDownloadsChanged() {
 }
 
 func (a *app) loadLastCheck(u *updates) {
+	u.checkGen++
+	gen := u.checkGen
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		at, err := s.LastUpdate(ctx)
 		return func() {
-			if err == nil {
+			if err == nil && gen == u.checkGen {
 				u.lastCheck = at
 			}
 		}

@@ -654,3 +654,28 @@ func TestUpdatesLanguageChangeKeepsExpandedGroup(t *testing.T) {
 		t.Fatalf("切换语言后展开的分组没有保留：%q", h.tt.Texts())
 	}
 }
+
+// 断线重连会让任务先当结束、再当开始，每次都起一条轮询；旧链要让位，请求量不随重连次数涨。
+func TestUpdatePollingDoesNotMultiplyPerReconnect(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Mangas, h.fake.CheckTime = 2, time.Hour
+	h.connect()
+	h.until("书库", func() bool { return len(h.a.mangas) == 2 })
+	h.post(h.a.checkUpdates)
+	h.until("开始检查", func() bool { return h.a.job != nil && h.a.job.running })
+	window := func() int {
+		before := h.fake.Requests("UpdateStatus")
+		h.runFor(10 * pollEvery)
+		return h.fake.Requests("UpdateStatus") - before
+	}
+	one := window()
+	for range 3 {
+		h.post(func() {
+			h.a.jobChanged(updateJob{})
+			h.a.jobChanged(updateJob{running: true, total: 2})
+		})
+	}
+	if after := window(); one == 0 || after > 2*one {
+		t.Errorf("重连 3 次后轮询 %d 次，之前同样时长 %d 次", after, one)
+	}
+}

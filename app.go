@@ -154,6 +154,7 @@ type app struct {
 	shift           *themeShift
 	themeOverride   string // 「跟随系统」时的临时外观覆盖，仅本次运行有效
 	syncer          *progress.Syncer
+	updatePoll      int // 更新检查轮询链的编号，见 pollUpdates
 	reader          *reader
 	awakeRelease    func() // 阅读时屏幕常亮的解除函数
 	readerFull      bool   // 全屏是阅读器开的，退出时还原
