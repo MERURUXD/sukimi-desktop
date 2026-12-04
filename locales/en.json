@@ -24,6 +24,69 @@
       }
     }
   },
+  "@migrationBatchMatched": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchMigrated": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchMigrating": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchQueued": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchSameTarget": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchSheetTitle": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchShowFull": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchStart": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchUse": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "appDemoTitle": "Sukimi (Demo)",
   "appKeepAwake": "Reading",
   "appTrayOpen": "Open Sukimi",
@@ -948,6 +1011,37 @@
   "libraryUnshelvedOne": "Removed from shelved",
   "libraryUsedTags": "Used tags",
   "migrationAddTarget": "Add the target to your library",
+  "migrationBatchAmbiguous": "{count, plural, one {# result} other {# results}}, choose one",
+  "migrationBatchChoose": "Choose",
+  "migrationBatchCollapse": "Collapse",
+  "migrationBatchCount": "{count, plural, one {# manga} other {# manga}}",
+  "migrationBatchCountMissing": "{count, plural, one {# manga} other {# manga}} · source not installed",
+  "migrationBatchHint": "Move every library manga of one source to another: each is searched by title, exact matches are picked for you, and you choose or skip the rest.",
+  "migrationBatchKeptOld": "Migrated; {count, plural, one {# read or bookmarked chapter} other {# read or bookmarked chapters}} didn't match, so the old entry was kept",
+  "migrationBatchMatched": "→ {title}",
+  "migrationBatchMigrated": "Migrated to {title}",
+  "migrationBatchMigrating": "Migrating to {title}…",
+  "migrationBatchNoHits": "No results",
+  "migrationBatchNoTargets": "There is no other source to migrate to. Install the target source's extension first.",
+  "migrationBatchPickTarget": "Choose a source",
+  "migrationBatchQueued": "Waiting to migrate to {title}",
+  "migrationBatchRemoveOld": "Remove the old entries afterwards",
+  "migrationBatchRemoveOldHint": "A manga keeps its old entry when read or bookmarked chapters don't match the new source by number.",
+  "migrationBatchRun": "{count, plural, one {Migrate # manga} other {Migrate # manga}}",
+  "migrationBatchSameTarget": "\"{title}\" is chosen as the target for more than one title; choose another target or skip the others",
+  "migrationBatchSearching": "Searching…",
+  "migrationBatchSheetTitle": "Migrate manga from {source}",
+  "migrationBatchShow": "Show",
+  "migrationBatchShowFull": "Show the migration from {source}",
+  "migrationBatchSkip": "Skip this one",
+  "migrationBatchSkipped": "Skipped",
+  "migrationBatchStart": "Migrate manga from {source}",
+  "migrationBatchStartShort": "Migrate",
+  "migrationBatchStop": "Stop",
+  "migrationBatchStopping": "Stopping after this one…",
+  "migrationBatchTarget": "Migrate to",
+  "migrationBatchTitle": "Migrate a whole source",
+  "migrationBatchUse": "Migrate to {title}",
   "migrationBookmarkBusy": "Bookmarks are being saved. Try migrating again shortly.",
   "migrationBusy": "A library operation is in progress. Try again shortly.",
   "migrationCleanupFailed": "Could not finish clearing migrated markers: {detail}",

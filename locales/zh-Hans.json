@@ -398,6 +398,69 @@
       }
     }
   },
+  "@migrationBatchMatched": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchMigrated": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchMigrating": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchQueued": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchSameTarget": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchSheetTitle": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchShowFull": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchStart": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "@migrationBatchUse": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "@readerBackgroundSwatch": {
     "placeholders": {
       "label": {
@@ -1640,6 +1703,37 @@
   "libraryUnshelvedOne": "已取消搁置",
   "libraryUsedTags": "用过的标签",
   "migrationAddTarget": "将目标加入书库",
+  "migrationBatchAmbiguous": "{count, number, ::group-off} 个结果，请选择",
+  "migrationBatchChoose": "选择",
+  "migrationBatchCollapse": "收起",
+  "migrationBatchCount": "{count, number, ::group-off} 部",
+  "migrationBatchCountMissing": "{count, number, ::group-off} 部 · 图源未安装",
+  "migrationBatchHint": "把书库里一个图源的漫画一起迁到另一个图源：按书名搜索，书名对得上的自动选好，其余由你挑选或跳过。",
+  "migrationBatchKeptOld": "已迁移；{count, number, ::group-off} 话已读或书签对不上，旧条目保留",
+  "migrationBatchMatched": "→「{title}」",
+  "migrationBatchMigrated": "已迁到「{title}」",
+  "migrationBatchMigrating": "正在迁到「{title}」…",
+  "migrationBatchNoHits": "没有搜到",
+  "migrationBatchNoTargets": "没有可以迁去的图源，先装上目标图源的扩展。",
+  "migrationBatchPickTarget": "选择图源",
+  "migrationBatchQueued": "等待迁到「{title}」",
+  "migrationBatchRemoveOld": "迁移后移出旧条目",
+  "migrationBatchRemoveOldHint": "有已读或书签的话在新图源上按话号对不上时，那一部保留旧条目。",
+  "migrationBatchRun": "迁移 {count, number, ::group-off} 部",
+  "migrationBatchSameTarget": "「{title}」被选为不止一部的目标，请改选或跳过其中几部",
+  "migrationBatchSearching": "正在搜索…",
+  "migrationBatchSheetTitle": "迁移「{source}」的漫画",
+  "migrationBatchShow": "查看",
+  "migrationBatchShowFull": "查看「{source}」的迁移",
+  "migrationBatchSkip": "不迁这部",
+  "migrationBatchSkipped": "不迁",
+  "migrationBatchStart": "迁移「{source}」的漫画",
+  "migrationBatchStartShort": "迁移",
+  "migrationBatchStop": "停止",
+  "migrationBatchStopping": "迁完这部就停…",
+  "migrationBatchTarget": "迁到",
+  "migrationBatchTitle": "整源迁移",
+  "migrationBatchUse": "迁到「{title}」",
   "migrationBookmarkBusy": "正在保存章节书签，请稍后再迁移",
   "migrationBusy": "有书库或进度操作正在进行，请稍后再迁移",
   "migrationCleanupFailed": "清理已迁移的旧标记未完成：{detail}",

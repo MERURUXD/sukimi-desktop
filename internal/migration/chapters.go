@@ -64,6 +64,27 @@ func PlanChapters(from, to []Chapter) Plan {
 	return plan
 }
 
+// Unmatched 是 from 上有已读或书签、话号在 to 上找不到的话数：移出旧作品会丢这些记录。
+// 话号与 PlanChapters 一样规整后再比。
+func Unmatched(from, to []Chapter) int {
+	numbers := make(map[float64]bool, len(to))
+	for _, c := range to {
+		if n, ok := chapterNumber(c.Number); ok {
+			numbers[n] = true
+		}
+	}
+	lost := 0
+	for _, c := range from {
+		if !c.Read && !c.Bookmarked {
+			continue
+		}
+		if n, ok := chapterNumber(c.Number); !ok || !numbers[n] {
+			lost++
+		}
+	}
+	return lost
+}
+
 func chapterNumber(n float64) (float64, bool) {
 	if n < 0 || math.IsNaN(n) || math.IsInf(n, 0) {
 		return 0, false

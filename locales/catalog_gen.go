@@ -9581,6 +9581,332 @@ func (msgs Messages) MigrationAddTarget() string {
 	return Catalog.Format(msgs.locale, "migrationAddTarget", nil)
 }
 
+// MigrationBatchAmbiguous says "{count, number, ::group-off} 个结果，请选择"
+// in the language the app shows.
+func MigrationBatchAmbiguous(count int) string {
+	return In(i18n.Locale()).MigrationBatchAmbiguous(count)
+}
+
+// MigrationBatchAmbiguous says "{count, number, ::group-off} 个结果，请选择"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchAmbiguous(count int) string {
+	return Catalog.Format(msgs.locale, "migrationBatchAmbiguous", map[string]any{"count": count})
+}
+
+// MigrationBatchChoose says "选择"
+// in the language the app shows.
+func MigrationBatchChoose() string { return In(i18n.Locale()).MigrationBatchChoose() }
+
+// MigrationBatchChoose says "选择"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchChoose() string {
+	return Catalog.Format(msgs.locale, "migrationBatchChoose", nil)
+}
+
+// MigrationBatchCollapse says "收起"
+// in the language the app shows.
+func MigrationBatchCollapse() string { return In(i18n.Locale()).MigrationBatchCollapse() }
+
+// MigrationBatchCollapse says "收起"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchCollapse() string {
+	return Catalog.Format(msgs.locale, "migrationBatchCollapse", nil)
+}
+
+// MigrationBatchCount says "{count, number, ::group-off} 部"
+// in the language the app shows.
+func MigrationBatchCount(count int) string { return In(i18n.Locale()).MigrationBatchCount(count) }
+
+// MigrationBatchCount says "{count, number, ::group-off} 部"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchCount(count int) string {
+	return Catalog.Format(msgs.locale, "migrationBatchCount", map[string]any{"count": count})
+}
+
+// MigrationBatchCountMissing says "{count, number, ::group-off} 部 · 图源未安装"
+// in the language the app shows.
+func MigrationBatchCountMissing(count int) string {
+	return In(i18n.Locale()).MigrationBatchCountMissing(count)
+}
+
+// MigrationBatchCountMissing says "{count, number, ::group-off} 部 · 图源未安装"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchCountMissing(count int) string {
+	return Catalog.Format(msgs.locale, "migrationBatchCountMissing", map[string]any{"count": count})
+}
+
+// MigrationBatchHint says "…"
+// in the language the app shows.
+func MigrationBatchHint() string { return In(i18n.Locale()).MigrationBatchHint() }
+
+// MigrationBatchHint says "…"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchHint() string {
+	return Catalog.Format(msgs.locale, "migrationBatchHint", nil)
+}
+
+// MigrationBatchKeptOld says "已迁移；{count, number, ::group-off} 话已读或书签对不上，旧条目保留"
+// in the language the app shows.
+func MigrationBatchKeptOld(count int) string { return In(i18n.Locale()).MigrationBatchKeptOld(count) }
+
+// MigrationBatchKeptOld says "已迁移；{count, number, ::group-off} 话已读或书签对不上，旧条目保留"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchKeptOld(count int) string {
+	return Catalog.Format(msgs.locale, "migrationBatchKeptOld", map[string]any{"count": count})
+}
+
+// MigrationBatchMatched says "→「{title}」"
+// in the language the app shows.
+func MigrationBatchMatched(title string) string {
+	return In(i18n.Locale()).MigrationBatchMatched(title)
+}
+
+// MigrationBatchMatched says "→「{title}」"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchMatched(title string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchMatched", map[string]any{"title": title})
+}
+
+// MigrationBatchMigrated says "已迁到「{title}」"
+// in the language the app shows.
+func MigrationBatchMigrated(title string) string {
+	return In(i18n.Locale()).MigrationBatchMigrated(title)
+}
+
+// MigrationBatchMigrated says "已迁到「{title}」"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchMigrated(title string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchMigrated", map[string]any{"title": title})
+}
+
+// MigrationBatchMigrating says "正在迁到「{title}」…"
+// in the language the app shows.
+func MigrationBatchMigrating(title string) string {
+	return In(i18n.Locale()).MigrationBatchMigrating(title)
+}
+
+// MigrationBatchMigrating says "正在迁到「{title}」…"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchMigrating(title string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchMigrating", map[string]any{"title": title})
+}
+
+// MigrationBatchNoHits says "没有搜到"
+// in the language the app shows.
+func MigrationBatchNoHits() string { return In(i18n.Locale()).MigrationBatchNoHits() }
+
+// MigrationBatchNoHits says "没有搜到"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchNoHits() string {
+	return Catalog.Format(msgs.locale, "migrationBatchNoHits", nil)
+}
+
+// MigrationBatchNoTargets says "没有可以迁去的图源，先装上目标图源的扩展。"
+// in the language the app shows.
+func MigrationBatchNoTargets() string { return In(i18n.Locale()).MigrationBatchNoTargets() }
+
+// MigrationBatchNoTargets says "没有可以迁去的图源，先装上目标图源的扩展。"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchNoTargets() string {
+	return Catalog.Format(msgs.locale, "migrationBatchNoTargets", nil)
+}
+
+// MigrationBatchPickTarget says "选择图源"
+// in the language the app shows.
+func MigrationBatchPickTarget() string { return In(i18n.Locale()).MigrationBatchPickTarget() }
+
+// MigrationBatchPickTarget says "选择图源"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchPickTarget() string {
+	return Catalog.Format(msgs.locale, "migrationBatchPickTarget", nil)
+}
+
+// MigrationBatchQueued says "等待迁到「{title}」"
+// in the language the app shows.
+func MigrationBatchQueued(title string) string { return In(i18n.Locale()).MigrationBatchQueued(title) }
+
+// MigrationBatchQueued says "等待迁到「{title}」"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchQueued(title string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchQueued", map[string]any{"title": title})
+}
+
+// MigrationBatchRemoveOld says "迁移后移出旧条目"
+// in the language the app shows.
+func MigrationBatchRemoveOld() string { return In(i18n.Locale()).MigrationBatchRemoveOld() }
+
+// MigrationBatchRemoveOld says "迁移后移出旧条目"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchRemoveOld() string {
+	return Catalog.Format(msgs.locale, "migrationBatchRemoveOld", nil)
+}
+
+// MigrationBatchRemoveOldHint says "有已读或书签的话在新图源上按话号对不上时，那一部保留旧条目。"
+// in the language the app shows.
+func MigrationBatchRemoveOldHint() string { return In(i18n.Locale()).MigrationBatchRemoveOldHint() }
+
+// MigrationBatchRemoveOldHint says "有已读或书签的话在新图源上按话号对不上时，那一部保留旧条目。"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchRemoveOldHint() string {
+	return Catalog.Format(msgs.locale, "migrationBatchRemoveOldHint", nil)
+}
+
+// MigrationBatchRun says "迁移 {count, number, ::group-off} 部"
+// in the language the app shows.
+func MigrationBatchRun(count int) string { return In(i18n.Locale()).MigrationBatchRun(count) }
+
+// MigrationBatchRun says "迁移 {count, number, ::group-off} 部"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchRun(count int) string {
+	return Catalog.Format(msgs.locale, "migrationBatchRun", map[string]any{"count": count})
+}
+
+// MigrationBatchSameTarget says "「{title}」被选为不止一部的目标，请改选或跳过其中几部"
+// in the language the app shows.
+func MigrationBatchSameTarget(title string) string {
+	return In(i18n.Locale()).MigrationBatchSameTarget(title)
+}
+
+// MigrationBatchSameTarget says "「{title}」被选为不止一部的目标，请改选或跳过其中几部"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSameTarget(title string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchSameTarget", map[string]any{"title": title})
+}
+
+// MigrationBatchSearching says "正在搜索…"
+// in the language the app shows.
+func MigrationBatchSearching() string { return In(i18n.Locale()).MigrationBatchSearching() }
+
+// MigrationBatchSearching says "正在搜索…"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSearching() string {
+	return Catalog.Format(msgs.locale, "migrationBatchSearching", nil)
+}
+
+// MigrationBatchSheetTitle says "迁移「{source}」的漫画"
+// in the language the app shows.
+func MigrationBatchSheetTitle(source string) string {
+	return In(i18n.Locale()).MigrationBatchSheetTitle(source)
+}
+
+// MigrationBatchSheetTitle says "迁移「{source}」的漫画"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSheetTitle(source string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchSheetTitle", map[string]any{"source": source})
+}
+
+// MigrationBatchShow says "查看"
+// in the language the app shows.
+func MigrationBatchShow() string { return In(i18n.Locale()).MigrationBatchShow() }
+
+// MigrationBatchShow says "查看"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchShow() string {
+	return Catalog.Format(msgs.locale, "migrationBatchShow", nil)
+}
+
+// MigrationBatchShowFull says "查看「{source}」的迁移"
+// in the language the app shows.
+func MigrationBatchShowFull(source string) string {
+	return In(i18n.Locale()).MigrationBatchShowFull(source)
+}
+
+// MigrationBatchShowFull says "查看「{source}」的迁移"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchShowFull(source string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchShowFull", map[string]any{"source": source})
+}
+
+// MigrationBatchSkip says "不迁这部"
+// in the language the app shows.
+func MigrationBatchSkip() string { return In(i18n.Locale()).MigrationBatchSkip() }
+
+// MigrationBatchSkip says "不迁这部"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSkip() string {
+	return Catalog.Format(msgs.locale, "migrationBatchSkip", nil)
+}
+
+// MigrationBatchSkipped says "不迁"
+// in the language the app shows.
+func MigrationBatchSkipped() string { return In(i18n.Locale()).MigrationBatchSkipped() }
+
+// MigrationBatchSkipped says "不迁"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchSkipped() string {
+	return Catalog.Format(msgs.locale, "migrationBatchSkipped", nil)
+}
+
+// MigrationBatchStart says "迁移「{source}」的漫画"
+// in the language the app shows.
+func MigrationBatchStart(source string) string { return In(i18n.Locale()).MigrationBatchStart(source) }
+
+// MigrationBatchStart says "迁移「{source}」的漫画"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchStart(source string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchStart", map[string]any{"source": source})
+}
+
+// MigrationBatchStartShort says "迁移"
+// in the language the app shows.
+func MigrationBatchStartShort() string { return In(i18n.Locale()).MigrationBatchStartShort() }
+
+// MigrationBatchStartShort says "迁移"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchStartShort() string {
+	return Catalog.Format(msgs.locale, "migrationBatchStartShort", nil)
+}
+
+// MigrationBatchStop says "停止"
+// in the language the app shows.
+func MigrationBatchStop() string { return In(i18n.Locale()).MigrationBatchStop() }
+
+// MigrationBatchStop says "停止"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchStop() string {
+	return Catalog.Format(msgs.locale, "migrationBatchStop", nil)
+}
+
+// MigrationBatchStopping says "迁完这部就停…"
+// in the language the app shows.
+func MigrationBatchStopping() string { return In(i18n.Locale()).MigrationBatchStopping() }
+
+// MigrationBatchStopping says "迁完这部就停…"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchStopping() string {
+	return Catalog.Format(msgs.locale, "migrationBatchStopping", nil)
+}
+
+// MigrationBatchTarget says "迁到"
+// in the language the app shows.
+func MigrationBatchTarget() string { return In(i18n.Locale()).MigrationBatchTarget() }
+
+// MigrationBatchTarget says "迁到"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchTarget() string {
+	return Catalog.Format(msgs.locale, "migrationBatchTarget", nil)
+}
+
+// MigrationBatchTitle says "整源迁移"
+// in the language the app shows.
+func MigrationBatchTitle() string { return In(i18n.Locale()).MigrationBatchTitle() }
+
+// MigrationBatchTitle says "整源迁移"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchTitle() string {
+	return Catalog.Format(msgs.locale, "migrationBatchTitle", nil)
+}
+
+// MigrationBatchUse says "迁到「{title}」"
+// in the language the app shows.
+func MigrationBatchUse(title string) string { return In(i18n.Locale()).MigrationBatchUse(title) }
+
+// MigrationBatchUse says "迁到「{title}」"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchUse(title string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchUse", map[string]any{"title": title})
+}
+
 // MigrationBookmarkBusy says "正在保存章节书签，请稍后再迁移"
 // in the language the app shows.
 func MigrationBookmarkBusy() string { return In(i18n.Locale()).MigrationBookmarkBusy() }

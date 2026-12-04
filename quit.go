@@ -68,6 +68,7 @@ func (a *app) readyToQuit() bool {
 		return true
 	}
 	a.quitting = quitFlushing
+	a.stopBatchForQuit()
 	// 窗口先藏起来，看着就像已经退了
 	run(a.shell.hide)
 	if !a.migrationActive() {
