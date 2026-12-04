@@ -19,10 +19,11 @@ import (
 type suwayomiImport struct {
 	addr, user, pass string
 	err              catalogError
-	// marks 是恢复成功后搬标记的结果；markErr 非 nil 时 retry 再搬一次。
-	marks   *markmove.Plan
-	markErr catalogError
-	retry   func()
+	// carrying 是恢复成功后正在搬标记；marks 是结果，markErr 非 nil 时 retry 再搬一次。
+	carrying bool
+	marks    *markmove.Plan
+	markErr  catalogError
+	retry    func()
 }
 
 // suwayomiMarks 是取备份时一并从 Suwayomi 读下的标记：被标记作品的身份也先查好，
@@ -175,7 +176,7 @@ func markSide(ctx context.Context, c backend.Conn) (markmove.Side, error) {
 // restoreFromSuwayomi 取来 Suwayomi 的备份，校验后弹出与从文件恢复同一个确认面板。
 func (a *app) restoreFromSuwayomi() {
 	s, f := a.backupView, a.suwayomiImport
-	if s == nil || f == nil || s.busy() {
+	if s == nil || f == nil || s.busy() || f.carrying {
 		return
 	}
 	addr := normalizeServer(f.addr)
@@ -235,10 +236,10 @@ func suwayomiError(err error) catalogError {
 // carryMarks 在恢复成功后把取备份时读下的标记搬过来。
 func (a *app) carryMarks(carry *suwayomiMarks) {
 	f := a.suwayomiImport
-	if f == nil || a.conn == nil {
+	if f == nil || a.conn == nil || f.carrying {
 		return
 	}
-	f.marks, f.markErr, f.retry = nil, nil, nil
+	f.carrying, f.marks, f.markErr, f.retry = true, nil, nil, nil
 	ctx, to := a.sessionCtx, a.conn
 	a.later(func() func() {
 		plan, err := moveMarks(ctx, *carry, to)
@@ -246,6 +247,7 @@ func (a *app) carryMarks(carry *suwayomiMarks) {
 			if a.suwayomiImport != f {
 				return
 			}
+			f.carrying = false
 			if err != nil {
 				f.markErr = func(m locales.Messages) string { return m.SettingsSuwayomiImportMarksFailed(errorDetail(m, err)) }
 				f.retry = func() { a.carryMarks(carry) }
@@ -267,8 +269,8 @@ func (a *app) suwayomiImportSettings(c *ui.Context, s *backupView) {
 		f = &suwayomiImport{}
 		a.suwayomiImport = f
 	}
-	off := s.busy()
-	sectionHead(c, m.SettingsSuwayomiImport(), "", spinRight(c, s.fetching)).Margin(30, 0, 6, 0)
+	off := s.busy() || f.carrying
+	sectionHead(c, m.SettingsSuwayomiImport(), "", spinRight(c, s.fetching || f.carrying)).Margin(30, 0, 6, 0)
 	settingHint(c, m.SettingsSuwayomiImportIntro())
 	ui.Column(c).Gap(8).Margin(10, 0, 4, 0).Children(func() {
 		field := func(key, label, ph string, v *string, password bool) {

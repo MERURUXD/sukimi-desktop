@@ -84,6 +84,26 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 	h.typeInto(zh.SettingsSuwayomiImportAddress(), oldSrv.URL)
 	h.typeInto(zh.AuthUsername(), apitest.Username)
 
+	// 密码错了：报错，不弹确认框
+	h.typeInto(zh.AuthPassword(), "wrong")
+	h.click(zh.SettingsSuwayomiImportStart())
+	h.until("密码错了报错", func() bool { return h.a.suwayomiImport.err != nil && !h.a.backupView.fetching })
+	if h.a.backupView.sheet {
+		t.Fatal("登录失败还弹了确认框")
+	}
+
+	// 取来后在确认框里取消：丢掉备份与标记，什么也不恢复
+	h.typeInto(zh.AuthPassword(), apitest.Password)
+	h.click(zh.SettingsSuwayomiImportStart())
+	h.until("确认框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
+	h.click(zh.CommonCancel())
+	if v := h.a.backupView; v.sheet || v.data != nil || v.carry != nil || v.restoring {
+		t.Fatalf("取消后还留着要恢复的备份：%+v", v)
+	}
+	if origins, err := h.a.conn.Origins(t.Context()); err != nil || len(origins.Manga) != 0 {
+		t.Fatalf("取消了还恢复了 %+v，%v", origins, err)
+	}
+
 	restore := func(when string, moved, kept int) {
 		t.Helper()
 		h.typeInto(zh.AuthPassword(), apitest.Password)
