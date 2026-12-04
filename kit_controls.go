@@ -136,11 +136,10 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 		if press > 0 {
 			bg = bg.Mix(tk.SurfacePressed, 0.8*press)
 		}
-		border := tk.Hairline
-		if hover > 0 || opts.On {
-			border = tk.Border
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.Border)
 		}
-		b.Background(bg).Border(1, border).TextColor(fg)
 		if !prefs.ReduceMotion && press > 0.004 {
 			sc := 1 - 0.02*press
 			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
@@ -170,7 +169,10 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 		if press > 0 {
 			bg = bg.Mix(tk.Danger, 0.22*press)
 		}
-		b.Background(bg).Border(1, tk.DangerBorder).TextColor(fg)
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.DangerBorder)
+		}
 		if !prefs.ReduceMotion && press > 0.004 {
 			sc := 1 - 0.02*press
 			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
@@ -279,14 +281,20 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 		if hover > 0 {
 			bg = bg.Mix(tk.SurfaceSelected, 0.6*hover)
 		}
-		b.Background(bg).Border(1, tk.Hairline).TextColor(fg)
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.Border)
+		}
 	case btnDanger:
 		fg = tk.Danger
 		bg := tk.DangerWash
 		if hover > 0 {
 			bg = bg.Mix(tk.Danger, 0.16*hover)
 		}
-		b.Background(bg).Border(1, tk.DangerBorder).TextColor(fg)
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.DangerBorder)
+		}
 	default: // btnGhost
 		bg := ui.Transparent
 		if opts.On {

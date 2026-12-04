@@ -261,7 +261,7 @@ func (l *labState) cardsPage(c *ui.Context) {
 			}
 		})
 
-		ui.Box(c).Height(1).Background(tk.Hairline).Margin(4, 0)
+		ui.Box(c).Height(space2)
 		// 设置行与键帽组合
 		settingRow(c, m.LabCardsKeycapTitle(), m.LabCardsKeycapHint(), func() {
 			ui.Row(c).Gap(6).Wrap().Children(func() {

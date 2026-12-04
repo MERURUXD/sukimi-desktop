@@ -320,8 +320,8 @@ func (l *labState) motionPage(c *ui.Context) {
 						ui.Text(c, tr.name).FontSize(fontBody).FontWeight(600)
 						ui.Text(c, tr.spec).FontSize(fontSmall).TextColor(tk.InkMuted)
 					})
-					lane := ui.Box(c.Key("mot-lane-"+fmt.Sprint(i))).Grow(1).Height(28).Radius(14).
-						Background(tk.SurfaceSubtle).Border(1, tk.Hairline)
+					lane := ui.Box(c.Key("mot-lane-" + fmt.Sprint(i))).Grow(1).Height(28).Radius(14).
+						Background(tk.SurfaceSubtle)
 					p := target
 					if !reduce {
 						p = lane.Spring(labSpringKey(i), target, tr.opt)
@@ -346,7 +346,7 @@ func (l *labState) motionPage(c *ui.Context) {
 			ui.Textf(c, "%.0f%%", l.morphScrub*100).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Width(40).TextAlign(ui.End)
 		})
 		// 在高对比彩条舞台上实时绘制 Platter + Drop 融合过程，直观检视液桥颈部折射与法线连续性
-		stage := ui.Box(c.Key("mot-morph-stage")).Height(168).Radius(radiusMD).Clip().Border(1, tk.Hairline)
+		stage := ui.Box(c.Key("mot-morph-stage")).Height(168).Radius(radiusMD).Clip()
 		u := float32(l.morphScrub)
 		stripes := []ui.Color{
 			ui.RGB(236, 92, 112), ui.RGB(28, 28, 34), ui.RGB(250, 214, 92), ui.RGB(72, 132, 230),
@@ -400,7 +400,7 @@ func (l *labState) motionPage(c *ui.Context) {
 				l.logEvent(fmt.Sprintf("Auto sweep → %v", l.lensAutoSweep))
 			})
 		})
-		lensStage := ui.Box(c.Key("mot-lens-stage")).Height(88).Radius(radiusMD).Clip().Background(tk.SurfaceSubtle).Border(1, tk.Hairline)
+		lensStage := ui.Box(c.Key("mot-lens-stage")).Height(88).Radius(radiusMD).Clip().Background(tk.SurfaceSubtle)
 		pos := float32(l.lensScrub)
 		if l.lensAutoSweep && !reduce {
 			phase := lensStage.Loop("lens-sweep", 2800*time.Millisecond, ui.EaseInOut)
@@ -437,7 +437,7 @@ func (l *labState) motionPage(c *ui.Context) {
 	// 4. rowSlide 共享元素指示器 + 整屏主题圆形扩散
 	l.labSpecimen(c, m.LabMotSlideAndReveal(), "rowSlide · themeShift Circular Clip", func() {
 		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-			ui.Row(c).Padding(4).Gap(4).Radius(radiusMD).Background(tk.SurfaceSubtle).Border(1, tk.Hairline).Children(func() {
+			ui.Row(c).Padding(4).Gap(4).Radius(radiusMD).Background(tk.SurfaceSubtle).Children(func() {
 				for i, label := range []string{m.LabNavFoundations(), m.LabNavControls(), m.LabNavOverlays(), m.LabNavMotion()} {
 					on := l.slideTab == i
 					b := ui.ButtonBase(c.Key("mot-slide-"+fmt.Sprint(i))).Label(label).Height(32).Padding(0, 14).Radius(8).Center()

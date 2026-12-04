@@ -129,6 +129,18 @@ func kitShotCases() []kitShotCase {
 			},
 		},
 		{
+			name: "inputs", themes: both, w: 980, h: 120,
+			cells: []string{"本机端口", "服务器地址", "搜索书库"},
+			body: func(c *ui.Context, l *labState) {
+				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+					l.inputNum = "4567"
+					ui.TextInput(c.Key("in-a"), &l.inputNum).Label("本机端口").Width(110).Height(34).Radius(17).FontSize(fontBody)
+					ui.TextInput(c.Key("in-b"), &l.inputText).Label("服务器地址").Placeholder("https://").Width(220).Height(36).Radius(18).FontSize(fontBody)
+					kitTextInput(c.Key("in-c"), &l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Icon: iconSearch, Width: 220, Size: sizeSM, Clearable: true})
+				})
+			},
+		},
+		{
 			name: "glass-canvas", themes: both, w: 760, h: 120,
 			cells: []string{"筛选", "重试", "刷新", "已选中"},
 			body: func(c *ui.Context, l *labState) {
