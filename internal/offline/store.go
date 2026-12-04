@@ -127,6 +127,7 @@ const (
 	legacyIndex = "index.json"
 	pendingFile = "pending.json"
 	mangaFile   = "manga.json"
+	coverFile   = "cover"
 )
 
 // Open 在清单不存在时不创建目录，延后到首次写入时建立。
@@ -373,7 +374,7 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 		return err
 	}
 	// 先写临时文件再改名：死在写封面的中途不会留下半个文件，HasCover 与 Cover 也就不会读到解不出的图
-	if err := writeFileAtomic(filepath.Join(s.mangaDir(manga), "cover"), data); err != nil {
+	if err := writeFileAtomic(filepath.Join(s.mangaDir(manga), coverFile), data); err != nil {
 		return err
 	}
 	m.Cover = true
@@ -381,7 +382,7 @@ func (s *Store) SaveCover(manga int, data []byte) error {
 }
 
 func (s *Store) Cover(manga int) ([]byte, error) {
-	return os.ReadFile(filepath.Join(s.mangaDir(manga), "cover"))
+	return os.ReadFile(filepath.Join(s.mangaDir(manga), coverFile))
 }
 
 func (s *Store) Has(chapter int) bool {
@@ -532,6 +533,8 @@ func (w *Writer) Commit(now int64) error {
 	}
 	final := s.chapterDir(w.manga, w.chapter)
 	if err := publishDir(w.tmp, final); err != nil {
+		// 换不上去的这份不会再用：不清掉的话它一直登记成写入中，本进程里的清扫也碰不了它
+		w.Abort()
 		return err
 	}
 	markTmp(w.tmp, false)
@@ -608,7 +611,7 @@ func removeTrash(dirs []string) error {
 }
 
 // 保存位置是用户选的，可能带 [ ] 这类通配符，只按目录项名字匹配，不拿路径拼 Glob。
-// 顺带清掉写入中留下的临时目录与临时文件（c<id>.tmp-xxxx、manga.json.tmp-xxxx）：
+// 顺带清掉写入中留下的临时目录与临时文件（c<id>.tmp-xxxx、pending.json / manga.json / cover 的 .tmp-xxxx）：
 // 它们要么是上次写到一半退出，要么是 Commit/rename 失败后的残骸，正式副本不依赖它们。
 //
 // 只认本包自己写出的形态：<前缀><标记><数字尾巴>，尾巴只由数字组成。用户自己放进离线目录的
@@ -633,8 +636,8 @@ func sweepTrash(dir string) {
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
-			// 根目录下只有清单的临时文件，不会和 m<id> 目录重名
-			if markedName(e.Name(), mangaFile, tmpMark) {
+			// 根目录下只有待回传进度的临时文件，不会和 m<id> 目录重名
+			if markedName(e.Name(), pendingFile, tmpMark) {
 				found = append(found, path)
 			}
 			continue
@@ -661,6 +664,10 @@ func sweepTrash(dir string) {
 			cp := filepath.Join(path, c.Name())
 			// 正在写的临时目录登记的是它自己，下面这两个名字都可能是它
 			if (markedName(c.Name(), "c", trashMark) || markedName(c.Name(), "c", tmpMark)) && !liveTmp(cp) {
+				found = append(found, cp)
+			}
+			// 清单与封面的临时文件写完即改名，Open 时剩下的是上次写到一半退出的残骸
+			if !c.IsDir() && (markedName(c.Name(), mangaFile, tmpMark) || markedName(c.Name(), coverFile, tmpMark)) {
 				found = append(found, cp)
 			}
 		}

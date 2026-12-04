@@ -254,9 +254,12 @@ func TestOpenSweepsOnlyKnownLeftovers(t *testing.T) {
 		write(filepath.Join("备份.del2", "内容"), "用户的备份"),
 		mkdir(filepath.Join("m7", "c71.del-old")),
 	}
-	// 本包写到一半退出留下的残骸：临时目录在 m<id> 里，回收目录在根目录和 m<id> 里，清单临时文件在根目录
+	// 本包写到一半退出留下的残骸：临时目录在 m<id> 里，回收目录在根目录和 m<id> 里，
+	// 待回传进度的临时文件在根目录，清单与封面的临时文件在 m<id> 里
 	leftovers := []string{
-		write(mangaFile+".tmp-1700000009", "{}"),
+		write(pendingFile+".tmp-1700000009", "[]"),
+		write(filepath.Join("m7", mangaFile+".tmp-1700000009"), "{}"),
+		write(filepath.Join("m7", coverFile+".tmp-1700000009"), "img"),
 		mkdir(filepath.Join("m7", "c71"+trashMark+"1700000009")),
 		mkdir(filepath.Join("m7", "c72"+tmpMark+"1700000009")),
 		mkdir("m7" + trashMark + "1700000009"),
@@ -699,5 +702,39 @@ func TestOtherBackendsAndAccountsGetTheirOwnDirectory(t *testing.T) {
 		if _, err := Open(root, owner); !errors.Is(err, ErrNoLocation) {
 			t.Errorf("没查到账号的 %+v 不该打开离线副本：%v", owner, err)
 		}
+	}
+}
+
+// 换不上正式目录时临时目录要清掉，也不能一直登记成写入中。
+func TestCommitFailureDropsTempDir(t *testing.T) {
+	s := open(t, t.TempDir())
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	final := s.chapterDir(7, 71)
+	if err := os.MkdirAll(final, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Windows 上目录里有打开着的文件时整个目录改不了名，publishDir 挪不开旧目录
+	held, err := os.Create(filepath.Join(final, "held"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	w, err := s.Begin(7, 71)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Add([]byte("page")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Commit(1); err == nil {
+		t.Skip("这个系统上打开着的文件不挡目录改名，造不出换不上去的情形")
+	}
+	if liveTmp(w.tmp) {
+		t.Error("Commit 失败后临时目录仍登记成写入中")
+	}
+	if _, err := os.Stat(w.tmp); !os.IsNotExist(err) {
+		t.Error("Commit 失败后临时目录还留着")
 	}
 }
