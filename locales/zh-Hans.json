@@ -1,5 +1,12 @@
 {
   "@@locale": "zh-Hans",
+  "@authSignOutTokenKept": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
   "@browseExtensionFileInstalled": {
     "placeholders": {
       "name": {
@@ -817,6 +824,7 @@
   "authServerAddress": "服务端地址",
   "authServerAddressHint": "省略 http:// 或 https:// 时，默认使用 HTTPS。",
   "authServerTooOld": "服务端版本 {version} 过旧，请升级到 {minimum} 或更高版本",
+  "authSignOutTokenKept": "已退出登录，但本机保存的登录凭据无法删除：{detail}。下次启动时可能自动登录",
   "authUnsupportedMethod": "服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN",
   "authUsername": "用户名",
   "authVersionFootnote": "Sukimi {appVersion} · 支持 Shiki，或 Suwayomi {minVersion} 及更高版本",

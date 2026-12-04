@@ -111,6 +111,7 @@
   "authServerAddress": "Server address",
   "authServerAddressHint": "HTTPS is used when you omit http:// or https://.",
   "authServerTooOld": "Server version {version} is too old. Upgrade Suwayomi to {minimum} or later.",
+  "authSignOutTokenKept": "You’re signed out, but the saved sign-in on this computer couldn’t be deleted: {detail}. Sukimi may sign in automatically next time it starts.",
   "authUnsupportedMethod": "This sign-in method is unsupported. Set the server to no authentication or UI_LOGIN.",
   "authUsername": "Username",
   "authVersionFootnote": "Sukimi {appVersion} · Works with Shiki, or Suwayomi {minVersion} or later",

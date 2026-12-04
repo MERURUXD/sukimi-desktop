@@ -387,3 +387,15 @@ func must[T any](v T, err error) T {
 	}
 	return v
 }
+
+type clearFails struct{ backend.MemoryTokens }
+
+func (*clearFails) Clear() error { return errors.New("拒绝访问") }
+
+// 本机令牌删不掉要报出来：会话照样作废，但下次启动还会用这枚令牌登录。
+func TestSignOutReportsTokenClearFailure(t *testing.T) {
+	s := NewSession("https://example.invalid", backend.AuthLogin, &clearFails{}, nil)
+	if err := s.SignOut(); err == nil {
+		t.Fatal("令牌删不掉时 SignOut 应报错")
+	}
+}
