@@ -24,6 +24,7 @@ type chapter struct {
 	bookmarked      bool
 	pageMarks       []int // 当前账号的页书签，升序
 	lastReadAt      int64
+	missing         bool // 图源上已经没有这一话
 }
 
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
@@ -213,6 +214,7 @@ func (d *detail) fill(r backend.MangaDetail) {
 			uploaded: n.UploadedAt, pages: n.Pages,
 			lastPage: n.LastPage, read: n.Read, downloaded: n.Downloaded,
 			lastReadAt: n.LastReadAt, bookmarked: n.Bookmarked, pageMarks: slices.Clone(n.PageBookmarks),
+			missing: n.Missing,
 		}
 		if kept != nil {
 			d.chapters[i].pageMarks = kept[n.ID]
@@ -760,7 +762,13 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			} else {
 				p.TextColor(t.TextMuted)
 			}
-			ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+			if ch.missing {
+				// 占日期一栏：图源上没了，上传日期也就无从说起
+				ui.Text(c, m.DetailChapterMissing()).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End).
+					Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint())
+			} else {
+				ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+			}
 		})
 		if d.picking {
 			if r.Clicked() {

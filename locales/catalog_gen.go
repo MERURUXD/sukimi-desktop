@@ -1055,6 +1055,16 @@ func (msgs Messages) BrowseNoSourcesBody() string {
 	return Catalog.Format(msgs.locale, "browseNoSourcesBody", nil)
 }
 
+// BrowseNoSourcesBodyUser says "管理员安装扩展后，其图源将显示在这里"
+// in the language the app shows.
+func BrowseNoSourcesBodyUser() string { return In(i18n.Locale()).BrowseNoSourcesBodyUser() }
+
+// BrowseNoSourcesBodyUser says "管理员安装扩展后，其图源将显示在这里"
+// in the language of msgs.
+func (msgs Messages) BrowseNoSourcesBodyUser() string {
+	return Catalog.Format(msgs.locale, "browseNoSourcesBodyUser", nil)
+}
+
 // BrowseNoSourcesTitle says "暂无图源"
 // in the language the app shows.
 func BrowseNoSourcesTitle() string { return In(i18n.Locale()).BrowseNoSourcesTitle() }
@@ -2433,6 +2443,26 @@ func DetailChapterFilterUnread(count int) string {
 // in the language of msgs.
 func (msgs Messages) DetailChapterFilterUnread(count int) string {
 	return Catalog.Format(msgs.locale, "detailChapterFilterUnread", map[string]any{"count": count})
+}
+
+// DetailChapterMissing says "图源已删"
+// in the language the app shows.
+func DetailChapterMissing() string { return In(i18n.Locale()).DetailChapterMissing() }
+
+// DetailChapterMissing says "图源已删"
+// in the language of msgs.
+func (msgs Messages) DetailChapterMissing() string {
+	return Catalog.Format(msgs.locale, "detailChapterMissing", nil)
+}
+
+// DetailChapterMissingHint says "图源上已没有这一话，本机或服务端存着的仍可阅读"
+// in the language the app shows.
+func DetailChapterMissingHint() string { return In(i18n.Locale()).DetailChapterMissingHint() }
+
+// DetailChapterMissingHint says "图源上已没有这一话，本机或服务端存着的仍可阅读"
+// in the language of msgs.
+func (msgs Messages) DetailChapterMissingHint() string {
+	return Catalog.Format(msgs.locale, "detailChapterMissingHint", nil)
 }
 
 // DetailChapterRowProgress says "{name} · {progress}"
@@ -3911,6 +3941,16 @@ func DownloadsStatusFailed(count int) string { return In(i18n.Locale()).Download
 // in the language of msgs.
 func (msgs Messages) DownloadsStatusFailed(count int) string {
 	return Catalog.Format(msgs.locale, "downloadsStatusFailed", map[string]any{"count": count})
+}
+
+// DownloadsStatusFull says "已达服务端下载占用上限，排队的暂不开始"
+// in the language the app shows.
+func DownloadsStatusFull() string { return In(i18n.Locale()).DownloadsStatusFull() }
+
+// DownloadsStatusFull says "已达服务端下载占用上限，排队的暂不开始"
+// in the language of msgs.
+func (msgs Messages) DownloadsStatusFull() string {
+	return Catalog.Format(msgs.locale, "downloadsStatusFull", nil)
 }
 
 // DownloadsStatusPaused says "已暂停"

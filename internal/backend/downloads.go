@@ -27,7 +27,9 @@ type Download struct {
 // DownloadQueue 是下载队列，按下载的先后排好。下载队列是公共的，不分用户。
 type DownloadQueue struct {
 	Running bool
-	Items   []Download
+	// Full 是服务端的下载占用到了上限，排着的不再开始（只有 Shiki 有上限）
+	Full  bool
+	Items []Download
 }
 
 // Downloaded 是删除下载后一话的下载状态与它所在作品还下载着的话数。

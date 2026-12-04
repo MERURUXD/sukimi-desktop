@@ -372,7 +372,7 @@ func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
 		}
 	})
 	a.sourceFilterButton(c, p)
-	if iconPill(c, m.BrowseSourceSettings(), iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
+	if a.admin() && iconPill(c, m.BrowseSourceSettings(), iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 		a.openSourcePreferences(p.src.id)
 		a.prefsOpen = true
 	}

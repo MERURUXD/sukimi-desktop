@@ -100,6 +100,12 @@ type ExtensionUploads interface {
 	UploadExtension(ctx context.Context, module []byte) (id, version string, err error)
 }
 
+// Roles 说当前账号是不是管理员（Shiki）。Conn 不一定实现，没实现的服务端不分角色，界面按管理员给。
+// 只有管理员能管扩展与仓库、改图源设置、删下载；会话恢复或登录后即可用。
+type Roles interface {
+	Admin() bool
+}
+
 // Extensions 是图源列表、扩展、扩展仓库与图源设置。
 // 结果对不上请求（列表缺失、写入没有确认）时返回 ErrIncomplete。
 type Extensions interface {

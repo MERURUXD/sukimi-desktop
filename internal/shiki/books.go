@@ -145,6 +145,7 @@ func detailOf(d api.MangaDetail) backend.MangaDetail {
 			ID: int(ch.ID), Order: len(d.Chapters) - i, Name: ch.Name, Scanlator: ch.Scanlator,
 			UploadedAt: unix(ch.UploadedAt), Pages: ch.PageCount,
 			PageBookmarks: backend.ParsePageBookmarks(ch.Meta[backend.PageBookmarksKey]),
+			Missing:       ch.Missing,
 			ChapterState: backend.ChapterState{
 				Read: ch.State.Read, Bookmarked: ch.State.Bookmarked, Downloaded: ch.Downloaded,
 				LastPage: ch.State.LastPage, LastReadAt: at,

@@ -47,6 +47,7 @@ type chapterSnap struct {
 	Bookmarked bool   `json:"bookmarked,omitempty"`
 	PageMarks  []int  `json:"pageMarks,omitempty"`
 	LastReadAt int64  `json:"lastReadAt,omitempty"`
+	Missing    bool   `json:"missing,omitempty"`
 }
 
 func detailSnapName(id int) string { return detailSnapDir + "/" + strconv.Itoa(id) }
@@ -63,7 +64,7 @@ func snapOfDetail(d *detail) detailSnap {
 		s.Chapters[i] = chapterSnap{
 			ID: c.id, Order: c.order, Name: c.name, Scanlator: c.scanlator, Uploaded: c.uploaded, Pages: c.pages,
 			LastPage: c.lastPage, Read: c.read, Downloaded: c.downloaded, Bookmarked: c.bookmarked,
-			PageMarks: slices.Clone(c.pageMarks), LastReadAt: c.lastReadAt,
+			PageMarks: slices.Clone(c.pageMarks), LastReadAt: c.lastReadAt, Missing: c.missing,
 		}
 	}
 	return s
@@ -113,7 +114,7 @@ func (s detailSnap) fill(d *detail) {
 		d.chapters[i] = chapter{
 			id: c.ID, order: c.Order, name: c.Name, scanlator: c.Scanlator, uploaded: c.Uploaded, pages: c.Pages,
 			lastPage: c.LastPage, read: c.Read, downloaded: c.Downloaded, bookmarked: c.Bookmarked,
-			pageMarks: c.PageMarks, lastReadAt: c.LastReadAt,
+			pageMarks: c.PageMarks, lastReadAt: c.LastReadAt, missing: c.Missing,
 		}
 	}
 }

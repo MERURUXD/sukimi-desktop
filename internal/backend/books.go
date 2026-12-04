@@ -115,6 +115,8 @@ type Chapter struct {
 	HiddenAt int64 `json:"hiddenAt,omitempty"`
 	// PageBookmarks 是当前账号在这一话上的页书签（从第 0 页起，升序），只有详情里有。
 	PageBookmarks []int `json:"pageBookmarks,omitempty"`
+	// Missing 是图源上已经没有这一话（只有 Shiki 区分），只有详情里有。
+	Missing bool `json:"missing,omitempty"`
 	ChapterState
 }
 

@@ -72,7 +72,7 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 			{ChapterID: 11, MangaID: 41, SourceID: 7, MangaTitle: "雾港", ChapterName: "第 1 话", State: api.DownloadDownloading, Done: 3, Pages: 12},
 			{ChapterID: 12, MangaID: 41, SourceID: 7, MangaTitle: "雾港", ChapterName: "第 2 话", State: api.DownloadFailed, Tries: 2},
 		}),
-		"GET /api/v1/downloader":        func(string) any { return api.Downloader{Paused: paused} },
+		"GET /api/v1/downloader":        func(string) any { return api.Downloader{Paused: paused, Full: true} },
 		"PUT /api/v1/downloader":        func(b string) any { paused = strings.Contains(b, "true"); return api.Downloader{Paused: paused} },
 		"POST /api/v1/manga/summaries":  answer([]api.MangaSummary{{Manga: api.Manga{ID: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2"}}}),
 		"GET /api/v1/sources":           answer([]api.Source{}),
@@ -87,7 +87,7 @@ func TestDownloadQueueAndCommands(t *testing.T) {
 	}
 	want := backend.Download{Chapter: 11, Manga: 41, Title: "雾港", Cover: "/api/v1/manga/41/cover?v=2", SourceID: "7",
 		Name: "第 1 话", Pages: 12, Progress: 0.25, State: backend.DownloadDownloading}
-	if q.Running || len(q.Items) != 2 || q.Items[0] != want || q.Items[1].State != backend.DownloadFailed || q.Items[1].Tries != 2 {
+	if q.Running || !q.Full || len(q.Items) != 2 || q.Items[0] != want || q.Items[1].State != backend.DownloadFailed || q.Items[1].Tries != 2 {
 		t.Fatalf("队列 %+v", q)
 	}
 	if err := se.SetDownloading(ctx, true); err != nil {
@@ -258,5 +258,26 @@ func TestMigrationBookOnShiki(t *testing.T) {
 	read := slices.IndexFunc(b.Chapters, func(c backend.MigrationChapter) bool { return c.Number == 1 })
 	if read < 0 || !b.Chapters[read].Read {
 		t.Fatalf("章节 %+v", b.Chapters)
+	}
+}
+
+// 源上已经没了的话，详情里照样列着并标出来。
+func TestMangaDetailMarksMissingChapters(t *testing.T) {
+	_, se := recordedSession(t, map[string]func(string) any{
+		"GET /api/v1/manga/1": answer(api.MangaDetail{
+			Manga:  api.Manga{ID: 1, Title: "雾港", Initialized: true},
+			Source: api.Source{Available: true},
+			Chapters: []api.Chapter{
+				{ID: 2, MangaID: 1, Name: "第 2 话"},
+				{ID: 1, MangaID: 1, Name: "第 1 话", Missing: true},
+			},
+		}),
+	})
+	d, err := se.MangaDetail(ctx, 1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Chapters) != 2 || !d.Chapters[0].Missing || d.Chapters[1].Missing {
+		t.Fatalf("章节 %+v", d.Chapters)
 	}
 }
