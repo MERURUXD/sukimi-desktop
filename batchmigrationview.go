@@ -138,7 +138,7 @@ func (a *app) batchRow(c *ui.Context, b *batchMigration, it *batchItem) {
 			case it.state == batchSearchFailed && !b.running():
 				softButton(c, m.CommonRetry()).OnClick(func() { a.searchBatchItem(b, it) })
 			case b.phase == batchMatch || b.phase == batchDone:
-				if it.state == batchReady || it.state == batchSkipped || it.state == batchFailed {
+				if !it.pinned() && (it.state == batchReady || it.state == batchSkipped || it.state == batchFailed) {
 					label := m.MigrationBatchChoose()
 					if it.picking {
 						label = m.MigrationBatchCollapse()
@@ -147,7 +147,7 @@ func (a *app) batchRow(c *ui.Context, b *batchMigration, it *batchItem) {
 				}
 			}
 		})
-		if it.picking && !b.running() {
+		if it.picking && !b.running() && !it.pinned() {
 			ui.Column(c).Margin(0, 0, 8, 48).Children(func() {
 				for _, h := range it.hits {
 					a.batchHitRow(c, it, h)
@@ -195,10 +195,16 @@ func batchStatus(m locales.Messages, b *batchMigration, it *batchItem) (string, 
 		return m.MigrationBatchQueued(to), false
 	case batchMigrating:
 		return m.MigrationBatchMigrating(to), false
-	case batchMigrated:
-		return withWarnings(m, m.MigrationBatchMigrated(to), it.warnings), len(it.warnings) > 0
-	case batchKept:
-		return withWarnings(m, it.err(m), it.warnings), len(it.warnings) > 0
+	case batchMigrated, batchKept, batchUnconfirmed:
+		var warnings []migrationText
+		if it.mig != nil {
+			warnings = it.mig.warnings
+		}
+		s := m.MigrationBatchMigrated(to)
+		if it.state != batchMigrated {
+			s = it.err(m)
+		}
+		return withWarnings(m, s, warnings), len(warnings) > 0 || it.state == batchUnconfirmed
 	}
 	switch {
 	case b.phase == batchChoose:

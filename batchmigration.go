@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
-	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -37,6 +36,7 @@ const (
 	batchMigrated
 	batchKept // 迁好了，但有对不上的已读或书签，旧条目留着
 	batchFailed
+	batchUnconfirmed // 迁好了但结果没读全；再迁只重读
 )
 
 type batchItem struct {
@@ -47,9 +47,19 @@ type batchItem struct {
 	state   batchItemState
 	err     migrationText
 	picking bool // 展开候选
-	// warnings 是迁好了但有没带过去的东西（追踪关联等），迁完照样显示
-	warnings []migrationText
-	recovery migrationRecovery
+	lost    int  // 对不上话号的已读、书签数；大于零时保留了旧条目
+	// mig 是这一部迁过之后的状态（恢复、警告、没读全的结果），与单部迁移同一套；还没迁过为空
+	mig *migrationState
+}
+
+// pinned 是这一部有没收尾的迁移（旧条目移出待确认或待清理、结果没读全）：目标定死，再迁接着收尾。
+func (it *batchItem) pinned() bool {
+	m := it.mig
+	return m != nil && (m.sourceRemoved || m.removeAttempted || len(m.cleanupKeys) > 0 || m.refreshError != nil)
+}
+
+func (it *batchItem) runnable() bool {
+	return it.to != nil && (it.state == batchReady || it.state == batchFailed || it.state == batchUnconfirmed)
 }
 
 type batchMigration struct {
@@ -91,7 +101,7 @@ func (b *batchMigration) owns(id int) bool {
 func (b *batchMigration) chosen() int {
 	n := 0
 	for _, it := range b.items {
-		if it.to != nil && (it.state == batchReady || it.state == batchFailed) {
+		if it.runnable() {
 			n++
 		}
 	}
@@ -181,7 +191,8 @@ func (a *app) closeBatchMigration() {
 	a.batchMig = nil
 }
 
-// matchBatch 在目标图源里按书名搜每一部。换目标图源时重来，之前的选择作废。
+// matchBatch 在目标图源里按书名搜每一部。换目标图源时重来，之前的选择作废；
+// 迁好了的和没收尾的（目标定死）不动。
 func (a *app) matchBatch(target string) {
 	b := a.batchMig
 	if b == nil || b.running() || target == "" || target == b.fromID {
@@ -191,6 +202,9 @@ func (a *app) matchBatch(target string) {
 	b.ctx, b.cancel = context.WithCancel(a.sessionCtx)
 	b.target, b.phase, b.problem = target, batchMatch, nil
 	for _, it := range b.items {
+		if it.pinned() || it.state == batchMigrated || it.state == batchKept {
+			continue
+		}
 		*it = batchItem{from: it.from}
 		a.searchBatchItem(b, it)
 	}
@@ -251,7 +265,7 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 }
 
 func (a *app) pickBatchTarget(it *batchItem, to *manga) {
-	if b := a.batchMig; b == nil || b.running() || !slices.Contains(b.items, it) {
+	if b := a.batchMig; b == nil || b.running() || !slices.Contains(b.items, it) || it.pinned() {
 		return
 	}
 	it.to, it.picking = to, false
@@ -261,27 +275,35 @@ func (a *app) pickBatchTarget(it *batchItem, to *manga) {
 	}
 }
 
-// startBatch 依次迁选好的各部。整批占着书库写入；一部失败不影响下一部，失败的可以再迁。
+// batchJob 是开始时在界面线程上取的一部：m 是它迁移状态的副本，迁的时候读出的恢复结论写在副本上。
 type batchJob struct {
-	it       *batchItem
-	pair     migrationPair
-	recovery migrationRecovery
+	it *batchItem
+	m  migrationState
+	// 排着队没轮到就停了的，回到排队前的状态
+	state batchItemState
+	err   migrationText
 }
 
-// runBatchJob 迁一部。上次发了移出却没确认的先读一次：移出了只做清理，没移出就整部重迁，读不出照旧失败。
-// rec 是这一部的恢复状态，读出的结论写回去；preview 是迁之前读两边就失败了。
-func runBatchJob(ctx context.Context, s backend.Conn, pair migrationPair, rec *migrationRecovery, removeOld bool) (result migrationResult, lost int, preview error) {
-	if rec.removeAttempted {
-		check := migrationResult{removeAttempted: true}
-		check.refresh(ctx, s, pair)
-		if check.removalNeedsRead() {
-			check.err = check.refreshErr
-			return check, 0, nil
+// runBatchJob 迁一部。上次结果没读全或移出没确认的，先像单部迁移的重读那样只读一次：
+// 只是没读全就到此为止；确认移出了只做清理；没移出就整部重迁；仍读不出照旧失败。
+// preview 是迁之前读两边就失败了。
+func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, removeOld bool, lost int) (result migrationResult, _ int, preview error) {
+	pair := m.pair
+	if m.refreshError != nil || m.removeAttempted {
+		result = migrationResult{plannedRead: m.pendingRead, plannedBookmarks: m.pendingBookmarks, removeAttempted: m.removeAttempted}
+		result.refresh(ctx, s, pair)
+		switch {
+		case result.removalNeedsRead():
+			result.err = result.refreshErr
+			return result, lost, nil
+		case !m.removeAttempted:
+			return result, lost, nil
 		}
-		rec.removeAttempted, rec.sourceRemoved = false, rec.sourceRemoved || check.removed
+		m.removeAttempted = false
+		m.sourceRemoved = m.sourceRemoved || result.removed
 	}
-	if rec.sourceRemoved {
-		return executeMigrationCleanup(ctx, s, pair, rec.cleanupKeys, func(migrationText) {}), 0, nil
+	if m.sourceRemoved {
+		return executeMigrationCleanup(ctx, s, pair, m.cleanupKeys, func(migrationText) {}), lost, nil
 	}
 	from, err := readMigrationBook(ctx, s, pair.from, false)
 	var to backend.MigrationBook
@@ -309,72 +331,66 @@ func (a *app) startBatch() {
 	}
 	var jobs []batchJob
 	for _, it := range b.items {
-		if it.to != nil && (it.state == batchReady || it.state == batchFailed) {
-			pair := migrationPair{it.from.id, it.to.id}
-			if conflict := a.migrationConflict(pair); conflict != nil {
-				b.problem = conflict
-				return
-			}
-			jobs = append(jobs, batchJob{it: it, pair: pair, recovery: it.recovery})
+		if !it.runnable() {
+			continue
 		}
+		pair := migrationPair{it.from.id, it.to.id}
+		if conflict := a.migrationConflict(pair); conflict != nil {
+			b.problem = conflict
+			return
+		}
+		if it.mig == nil || it.mig.pair != pair {
+			it.mig = &migrationState{pair: pair}
+		}
+		m := *it.mig
+		m.cleanupKeys = slices.Clone(m.cleanupKeys)
+		jobs = append(jobs, batchJob{it: it, m: m, state: it.state, err: it.err})
 	}
 	if !a.startLibraryWrite() {
 		b.problem = locales.Messages.MigrationBusy
 		return
 	}
 	for _, j := range jobs {
-		j.it.state, j.it.err, j.it.warnings, j.it.picking = batchQueued, nil, nil, false
+		j.it.state, j.it.err, j.it.picking = batchQueued, nil, false
 	}
 	b.phase, b.stopping, b.problem = batchRunning, false, nil
 	b.stop.Store(false)
 	s, ctx, gen, removeOld := a.conn, a.sessionCtx, a.gen, b.removeOld
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
-		var migrated, read []int
 		for _, j := range jobs {
 			if b.stop.Load() || ctx.Err() != nil {
 				break
 			}
-			it, pair := j.it, j.pair
+			it, m := j.it, j.m
 			a.post(func() {
 				if gen == a.gen && a.batchMig == b {
 					it.state = batchMigrating
 				}
 			})
-			rec := j.recovery
-			rec.cleanupKeys = slices.Clone(rec.cleanupKeys)
-			result, lost, err := runBatchJob(ctx, s, pair, &rec, removeOld)
-			if err != nil {
-				a.post(func() {
-					if gen == a.gen && a.batchMig == b {
-						it.state = batchFailed
-						it.err = func(m locales.Messages) string { return m.MigrationPreviewError(errorDetail(m, err)) }
-					}
-				})
-				continue
-			}
-			migrated = append(migrated, pair.to)
-			if len(result.readIDs()) > 0 {
-				read = append(read, pair.to)
-			}
+			result, lost, err := runBatchJob(ctx, s, &m, removeOld, it.lost)
 			a.post(func() {
-				if gen != a.gen {
+				if gen != a.gen || a.batchMig != b {
 					return
 				}
-				a.applyMigrationResult(&migrationState{pair: pair}, result, dl, progress)
-				if a.batchMig != b {
+				if err != nil {
+					it.state = batchFailed
+					it.err = func(msg locales.Messages) string { return msg.MigrationPreviewError(errorDetail(msg, err)) }
 					return
 				}
-				it.warnings = result.warnings
-				it.recovery = rec
-				it.recovery.record(result)
+				// 先放开这一部，收尾里的追踪同步才写得了它
+				it.state, it.lost = batchReady, lost
+				it.mig.migrationRecovery = m.migrationRecovery
+				a.settleMigration(it.mig, result, dl, progress)
 				switch {
 				case result.err != nil:
 					it.state = batchFailed
-					it.err = func(m locales.Messages) string { return errorDetail(m, result.err) }
+					it.err = func(msg locales.Messages) string { return errorDetail(msg, result.err) }
+				case it.mig.refreshError != nil:
+					it.state, it.err = batchUnconfirmed, it.mig.refreshError
 				case removeOld && lost > 0:
 					it.state = batchKept
-					it.err = func(m locales.Messages) string { return m.MigrationBatchKeptOld(lost) }
+					it.err = func(msg locales.Messages) string { return msg.MigrationBatchKeptOld(lost) }
 				default:
 					it.state = batchMigrated
 				}
@@ -386,25 +402,11 @@ func (a *app) startBatch() {
 				return
 			}
 			a.endLibraryWrite()
-			for _, f := range []string{marks.Later, marks.Favorite, marks.NSFW, marks.Tags} {
-				a.loadMarks(f)
-			}
-			if a.tracking != nil {
-				for _, id := range migrated {
-					if t := a.tracking.mangas[id]; t != nil {
-						t.loaded = false
-						a.loadMangaTracks(id)
-					}
-				}
-			}
-			if len(read) > 0 {
-				a.syncTrackProgressMany(read)
-			}
 			if a.batchMig == b {
 				b.phase, b.stopping = batchDone, false
-				for _, it := range b.items {
-					if it.state == batchQueued || it.state == batchMigrating {
-						it.state = batchReady
+				for _, j := range jobs {
+					if j.it.state == batchQueued || j.it.state == batchMigrating {
+						j.it.state, j.it.err = j.state, j.err
 					}
 				}
 			}

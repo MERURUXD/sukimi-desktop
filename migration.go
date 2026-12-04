@@ -268,29 +268,15 @@ func (a *app) confirmMigration(m *migrationState, options migrationOptions) {
 			result = executeMigration(ctx, s, pair, options, report)
 		}
 		return func() {
-			a.applyMigrationResult(m, result, dl, progress)
+			a.settleMigration(m, result, dl, progress)
 			a.endLibraryWrite()
-			a.loadMarks(marks.Later)
-			a.loadMarks(marks.Favorite)
-			a.loadMarks(marks.NSFW)
-			a.loadMarks(marks.Tags)
-			m.warnings, m.step = result.warnings, nil
-			m.record(result)
+			m.step = nil
 			m.phase, m.message = migrationDone, locales.Messages.MigrationDone
 			if options.keepOld {
 				m.message = locales.Messages.MigrationCopied
 			}
 			if result.err != nil {
 				m.phase, m.message = migrationFailed, func(msg locales.Messages) string { return errorDetail(msg, result.err) }
-			}
-			if result.tracksAttempted && a.tracking != nil {
-				if t := a.tracking.mangas[pair.to]; t != nil {
-					t.loaded = false
-					a.loadMangaTracks(pair.to)
-				}
-			}
-			if len(result.readIDs()) > 0 {
-				a.syncTrackProgressMany([]int{pair.to})
 			}
 			a.finishMigrationQuit()
 		}
@@ -351,6 +337,26 @@ func (a *app) refreshMigration(m *migrationState) {
 			a.finishMigrationQuit()
 		}
 	})
+}
+
+// settleMigration 把一次迁移（或只做清理）的结果落到界面与 m 上：书库与章节、恢复状态、警告，
+// 再重读作品标记、目标的追踪，同步已读进度。单部与整源迁移的每一部都走这里。
+func (a *app) settleMigration(m *migrationState, result migrationResult, dl, progress uint64) {
+	a.applyMigrationResult(m, result, dl, progress)
+	m.warnings = result.warnings
+	m.record(result)
+	for _, f := range []string{marks.Later, marks.Favorite, marks.NSFW, marks.Tags} {
+		a.loadMarks(f)
+	}
+	if result.tracksAttempted && a.tracking != nil {
+		if t := a.tracking.mangas[m.pair.to]; t != nil {
+			t.loaded = false
+			a.loadMangaTracks(m.pair.to)
+		}
+	}
+	if len(result.readIDs()) > 0 {
+		a.syncTrackProgressMany([]int{m.pair.to})
+	}
 }
 
 func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, progress uint64) {
