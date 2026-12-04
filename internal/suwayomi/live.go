@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -58,6 +59,9 @@ func (l *Live) Subscribe(ctx context.Context, query string, vars map[string]any,
 			return ctx.Err()
 		case errors.As(err, &stop):
 			return stop.err
+		case errors.Is(err, errMalformedFrame):
+			// 断网重连是常事不记；服务端发来解不开的帧多半是版本不对，重连也好不了，留个线索
+			log.Printf("实时推送：%v，重连", err)
 		}
 		if acked {
 			wait = or(l.RetryInitial, defaultRetryInit)
@@ -70,6 +74,9 @@ func (l *Live) Subscribe(ctx context.Context, query string, vars map[string]any,
 		wait = min(wait*2, or(l.RetryMax, defaultRetryMax))
 	}
 }
+
+// errMalformedFrame：服务端发来的订阅帧解不开（不含帧内容，免得带出令牌）。
+var errMalformedFrame = errors.New("订阅消息格式不对")
 
 type permanentError struct{ err error }
 
@@ -129,7 +136,7 @@ func (l *Live) once(ctx context.Context, query string, vars map[string]any, onDa
 		}
 		var m wsMessage
 		if err := json.Unmarshal(b, &m); err != nil {
-			return wsMessage{}, fmt.Errorf("订阅消息格式不对：%w", err)
+			return wsMessage{}, fmt.Errorf("%w：%w", errMalformedFrame, err)
 		}
 		return m, nil
 	}
@@ -190,7 +197,7 @@ func (l *Live) once(ctx context.Context, query string, vars map[string]any, onDa
 				Errors []struct{ Message string } `json:"errors"`
 			}
 			if err := json.Unmarshal(m.Payload, &p); err != nil {
-				return true, fmt.Errorf("订阅推送格式不对：%w", err)
+				return true, fmt.Errorf("%w：%w", errMalformedFrame, err)
 			}
 			if len(p.Errors) > 0 {
 				return l.subscriptionError(token, p.Errors[0].Message)
