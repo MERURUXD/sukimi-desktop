@@ -2838,6 +2838,8 @@
   "authLocalFailed": "内置 Shiki 启动失败：{detail}",
   "authLocalNoDataDir": "找不到本机数据目录，内置 Shiki 无处存数据",
   "serverLocal": "本机（内置 Shiki）",
+  "serverLost": "与服务端的连接已断开，恢复后自动更新",
+  "serverLostReadOffline": "改看本机副本",
   "settingsBackupSavedPartial": "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的图源没有 Mihon 编号，没写进备份",
   "settingsRestoreCompletePartial": "恢复完成，有 {count, plural, other {# 部漫画}}没能恢复",
   "settingsRestoreContinueLocalHint": "恢复期间可继续使用；退出 Sukimi 会中断恢复，之后再恢复一次同一份备份即可接上",

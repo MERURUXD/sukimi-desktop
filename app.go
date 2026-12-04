@@ -72,53 +72,55 @@ type app struct {
 	byID           mangaIndex
 	libraryWriting bool
 	// libraryPending 记下书库写期间被挡下的重载，写结束后补跑一次（见 endLibraryWrite）
-	libraryPending   bool
-	libraryAdd       *libraryAddition
-	catSheet         *categorySheet
-	closeAsk         *closeAsk
-	trackSheet       *trackSheet
-	unbindShown      *trackRemoval
-	unbindOpen       bool
-	categoryWrite    categoryWrite
-	libraryQuery     int
-	removeConfirm    []int
-	removedLibrary   map[int]bool
-	removeUntil      time.Time
-	cache            shelfCache
-	visible          []*manga
-	shelfList        ui.ListState
-	shelfCols        int
-	shelfCtrlY       float32
-	shelfCtrlSeen    bool
-	shelfSearch      ui.Handle
-	coverJobs        chan<- coverJob
-	heldNotices      []func() // 封面已取好、等 NSFW 标记读到再发的通知
-	heldFeeds        []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
-	covers           map[*ui.Bitmap]*coverUse
-	coverBytes       int
-	now              time.Time
-	scale            float32 // 仅 Draw 阶段能读取，供封面尺寸计算
-	live             bool
-	wasLive          bool // 会话内推送曾连上：再连上表示断过线，需补查
-	job              *updateJob
-	updates          *updates
-	history          *history
-	homePage         *homePage
-	browse           *browse
-	search           *search
-	downloads        *downloads
-	searchInput      string
-	icons            map[string]*manga // 图源与扩展图标（按地址共用）
-	strays           map[int]*manga    // 非书库作品按 id 共用封面缓存
-	menu             *popMenu
-	menus            map[string]*choiceMenu
-	filterOpen       bool
-	filterFromIsland bool
-	filterMotion     popMotion
-	filterDraft      shelfFilter
-	picking          bool
-	picked           map[int]bool
-	sysLangs         []string // 系统首选语言，作扩展筛选默认值（测试为空）
+	libraryPending bool
+	libraryAdd     *libraryAddition
+	catSheet       *categorySheet
+	closeAsk       *closeAsk
+	trackSheet     *trackSheet
+	unbindShown    *trackRemoval
+	unbindOpen     bool
+	categoryWrite  categoryWrite
+	libraryQuery   int
+	removeConfirm  []int
+	removedLibrary map[int]bool
+	removeUntil    time.Time
+	cache          shelfCache
+	visible        []*manga
+	shelfList      ui.ListState
+	shelfCols      int
+	shelfCtrlY     float32
+	shelfCtrlSeen  bool
+	shelfSearch    ui.Handle
+	coverJobs      chan<- coverJob
+	heldNotices    []func() // 封面已取好、等 NSFW 标记读到再发的通知
+	heldFeeds      []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
+	covers         map[*ui.Bitmap]*coverUse
+	coverBytes     int
+	now            time.Time
+	scale          float32 // 仅 Draw 阶段能读取，供封面尺寸计算
+	live           bool
+	wasLive        bool // 会话内推送曾连上：再连上表示断过线，需补查
+	// outage 是推送断开后探测也不通（见 outage.go）；outageShown 是提示条是否已按它增删过
+	outage, probingOutage, outageShown bool
+	job                                *updateJob
+	updates                            *updates
+	history                            *history
+	homePage                           *homePage
+	browse                             *browse
+	search                             *search
+	downloads                          *downloads
+	searchInput                        string
+	icons                              map[string]*manga // 图源与扩展图标（按地址共用）
+	strays                             map[int]*manga    // 非书库作品按 id 共用封面缓存
+	menu                               *popMenu
+	menus                              map[string]*choiceMenu
+	filterOpen                         bool
+	filterFromIsland                   bool
+	filterMotion                       popMotion
+	filterDraft                        shelfFilter
+	picking                            bool
+	picked                             map[int]bool
+	sysLangs                           []string // 系统首选语言，作扩展筛选默认值（测试为空）
 
 	extensionStores *extensionStores
 	sourcePrefs     *sourcePreferences
@@ -256,6 +258,7 @@ func (a *app) resetSession() {
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
 	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
+	a.outage, a.probingOutage = false, false
 	a.libraryStale = false
 	a.entry, a.motion = readerEntry{}, nil
 	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原
@@ -376,6 +379,7 @@ func (a *app) view(c *ui.Context) {
 		}
 	}
 	a.downloadFeedback(c) // 各屏都跑：阅读器开着时下载命令结束也要换掉进度
+	a.outageFeedback(c)
 	a.toastView(c)
 	// 连接、登录和离线书架上也有下拉（界面语言），放在这里各屏都清理
 	a.sweepMenus()

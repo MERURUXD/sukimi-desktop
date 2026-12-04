@@ -305,3 +305,38 @@ func TestOfflineReportsReaderPageErrorsInCurrentLanguage(t *testing.T) {
 		t.Fatalf("英文本机副本错误是 %q", got)
 	}
 }
+
+// 推送断开、探测也不通时提示一次掉线；有本机副本就可以从提示改看副本；推送连回来提示收起。
+func TestServerLostOffersOfflineShelf(t *testing.T) {
+	h, id := offlineHarness(t)
+	h.rowMenu(zh.DetailChapterRowUnread("第 3 话"), zh.DetailSaveLocally())
+	h.until("存到本机", func() bool { return h.a.offlineHas(id) })
+	// 推送断了但服务端还通：不算掉线（假服务端不开推送，直接当作连上过）
+	h.post(func() { h.a.wasLive, h.a.live = true, false; h.a.liveChanged(false) })
+	h.until("探测结束", func() bool { return !h.a.probingOutage })
+	if h.a.outage {
+		t.Fatal("服务端还通时不该报掉线")
+	}
+
+	h.down.Store(true)
+	h.post(func() { h.a.live = false; h.a.liveChanged(false) })
+	h.until("确认掉线", func() bool { return h.a.outage })
+	h.settle()
+	if !h.tt.HasText(zh.ServerLost()) {
+		t.Fatal("掉线没有提示")
+	}
+	h.down.Store(false)
+	h.post(func() { h.a.live = true; h.a.liveChanged(true) })
+	h.until("推送连回", func() bool { return !h.a.outage })
+	h.settle()
+	if h.tt.HasText(zh.ServerLost()) {
+		t.Error("推送连回来后掉线提示没收起")
+	}
+
+	h.down.Store(true)
+	h.post(func() { h.a.live = false; h.a.liveChanged(false) })
+	h.until("再次确认掉线", func() bool { return h.a.outage })
+	h.settle()
+	h.click(zh.ServerLostReadOffline())
+	h.until("进离线书架", func() bool { return h.a.screen == screenOffline })
+}

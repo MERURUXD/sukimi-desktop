@@ -21241,6 +21241,26 @@ func (msgs Messages) ServerLocal() string {
 	return Catalog.Format(msgs.locale, "serverLocal", nil)
 }
 
+// ServerLost says "与服务端的连接已断开，恢复后自动更新"
+// in the language the app shows.
+func ServerLost() string { return In(i18n.Locale()).ServerLost() }
+
+// ServerLost says "与服务端的连接已断开，恢复后自动更新"
+// in the language of msgs.
+func (msgs Messages) ServerLost() string {
+	return Catalog.Format(msgs.locale, "serverLost", nil)
+}
+
+// ServerLostReadOffline says "改看本机副本"
+// in the language the app shows.
+func ServerLostReadOffline() string { return In(i18n.Locale()).ServerLostReadOffline() }
+
+// ServerLostReadOffline says "改看本机副本"
+// in the language of msgs.
+func (msgs Messages) ServerLostReadOffline() string {
+	return Catalog.Format(msgs.locale, "serverLostReadOffline", nil)
+}
+
 // SettingsBackupSavedPartial says "已存为「{name}」，但有 {count, plural, other {# 部漫画}}的图源没有 Mihon 编号，没写进备份"
 // in the language the app shows.
 func SettingsBackupSavedPartial(name string, count int) string {

@@ -71,6 +71,7 @@ func (a *app) subscribe() {
 				return
 			}
 			a.live = up
+			a.liveChanged(up)
 			if up {
 				if a.wasLive {
 					a.catchUp()
