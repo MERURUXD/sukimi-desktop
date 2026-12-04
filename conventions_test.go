@@ -1,0 +1,149 @@
+package main
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"unicode"
+
+	"golang.org/x/image/font/sfnt"
+)
+
+// eachCall 遍历根包源文件（tests 为真时只看测试文件，否则只看非测试文件）里的每处调用，
+// fnName 是调用所在的顶层函数（不在函数里时为空）。
+func eachCall(t *testing.T, tests bool, fn func(pos token.Position, fnName string, call *ast.CallExpr)) {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") != tests {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("解析 %s 失败：%v", name, err)
+		}
+		for _, decl := range f.Decls {
+			fnName := ""
+			if fd, ok := decl.(*ast.FuncDecl); ok {
+				fnName = fd.Name.Name
+			}
+			ast.Inspect(decl, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok {
+					fn(fset.Position(call.Pos()), fnName, call)
+				}
+				return true
+			})
+		}
+	}
+}
+
+func selectorCall(call *ast.CallExpr) (pkg, name string) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", ""
+	}
+	if id, ok := sel.X.(*ast.Ident); ok {
+		pkg = id.Name
+	}
+	return pkg, sel.Sel.Name
+}
+
+// mygo 的 Tester 共用包级状态（文字排版、窗口按钮），同一进程里并发跑会数据竞争；
+// testall 靠多进程分片提速。
+func TestRootTestsAreNotParallel(t *testing.T) {
+	eachCall(t, true, func(pos token.Position, _ string, call *ast.CallExpr) {
+		if _, name := selectorCall(call); name == "Parallel" && len(call.Args) == 0 {
+			t.Errorf("%s 根包测试不能 t.Parallel()，要提速用 testall 分片", pos)
+		}
+	})
+}
+
+// 开关一律走 toggle：ui.Switch 的滑块写死白色，暗色下开着时和近白的强调色糊在一起。
+func TestSwitchesUseToggle(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		pkg, name := selectorCall(call)
+		if pkg != "ui" || name != "Switch" && name != "SwitchBase" {
+			return
+		}
+		if name == "Switch" || fnName != "toggle" {
+			t.Errorf("%s 直接用了 ui.%s，开关请用 toggle", pos, name)
+		}
+	})
+}
+
+// 应用标识与 slug 决定数据目录、单实例锁和安装位置，改了旧版的数据就找不到了。
+func TestAppIdentityIsFixed(t *testing.T) {
+	b, err := os.ReadFile("mygo.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct{ Slug, Identifier string }
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Slug != "sukimi" || cfg.Identifier != "io.github.meruruxd.sukimi" {
+		t.Errorf("mygo.json 的 slug / identifier 是 %q / %q，不能改", cfg.Slug, cfg.Identifier)
+	}
+}
+
+// 界面文案的每个字都要在嵌入的字体里：Noto Sans SC 是按文案裁的子集，
+// 新文案用了子集外的字就回退系统字体，同一行字形不一。缺字时重跑 scripts/subset_fonts.py。
+func TestLocaleTextIsInEmbeddedFonts(t *testing.T) {
+	var fonts []*sfnt.Font
+	for _, data := range [][]byte{spaceGrotesk, notoSansSC} {
+		f, err := sfnt.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fonts = append(fonts, f)
+	}
+	var buf sfnt.Buffer
+	covered := func(r rune) bool {
+		for _, f := range fonts {
+			if i, err := f.GlyphIndex(&buf, r); err == nil && i != 0 {
+				return true
+			}
+		}
+		return false
+	}
+	paths, err := filepath.Glob("locales/*.json")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("找不到消息目录：%v", err)
+	}
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var catalog map[string]any
+		if err := json.Unmarshal(b, &catalog); err != nil {
+			t.Fatal(err)
+		}
+		missing := map[rune][]string{}
+		for key, v := range catalog {
+			s, ok := v.(string)
+			if !ok || strings.HasPrefix(key, "@") {
+				continue
+			}
+			for _, r := range s {
+				if !unicode.IsSpace(r) && !unicode.IsControl(r) && !covered(r) {
+					missing[r] = append(missing[r], key)
+				}
+			}
+		}
+		for r, keys := range missing {
+			slices.Sort(keys)
+			t.Errorf("%s：%q (U+%04X) 不在嵌入字体里（%s），重跑 scripts/subset_fonts.py", p, r, r, strings.Join(keys, ", "))
+		}
+	}
+}
