@@ -211,6 +211,16 @@ func (s *Session) SetSourceSetting(ctx context.Context, source, id, value string
 	return s.settings(ctx, src)
 }
 
+var _ backend.ExtensionUploads = (*Session)(nil)
+
+func (s *Session) UploadExtension(ctx context.Context, module []byte) (string, string, error) {
+	r, err := call(ctx, s, func(c *client.Client) (api.InstallResult, error) { return c.UploadPlugin(ctx, module) })
+	if err != nil {
+		return "", "", err
+	}
+	return r.Plugin.ID, r.Plugin.Version, nil
+}
+
 var _ backend.SourceLogins = (*Session)(nil)
 
 // LoginSource 只把表单交给服务端。网站回显的密码由较新的 Shiki 抹掉，界面展示前也会再抹一遍。

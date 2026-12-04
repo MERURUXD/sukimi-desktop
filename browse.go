@@ -322,7 +322,11 @@ func (a *app) browseView(c *ui.Context) {
 					if b.actionText != "" {
 						ui.Text(c, b.actionText).FontSize(fontBody).Wrap()
 					}
-					b.bar.inFlow(c, &b.list, "browse-ctrl", searchMinW+ctrlH+8, func() { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
+					tools := float32(searchMinW + ctrlH + 8)
+					if b.tab == 1 && a.canUploadExtension() {
+						tools += ctrlH + 8
+					}
+					b.bar.inFlow(c, &b.list, "browse-ctrl", tools, func() { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
 				})
 			case k == len(rows):
 				foot := ui.Column(c).Padding(40, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
@@ -612,5 +616,9 @@ func (a *app) browseTools(c *ui.Context, b *browse) {
 	searchBoxBind(c, &b.query, placeholder, 180, &b.search)
 	if b.tab == 1 && iconPill(c, m.BrowseExtensionRepositories(), iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 		a.section, a.settingsTab = sectionSettings, "sources"
+	}
+	if b.tab == 1 && a.canUploadExtension() &&
+		iconPill(c, m.BrowseExtensionFromFile(), iconFilePlus).Size(ctrlH, ctrlH).Shrink(0).Disabled(a.extensionLocked()).Clicked() {
+		a.pickExtensionFile()
 	}
 }
