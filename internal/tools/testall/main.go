@@ -349,16 +349,21 @@ func printHeavyHint(results []shardResult) {
 
 // staticChecks 并行跑各项静态检查，返回没通过的那几项（名字加输出）。
 func staticChecks(env []string) []string {
-	// gofmt 按 Git 认得的文件查（含未跟踪的新文件），不扫 .gitignore 里的本地工作区副本
+	// gofmt 按 Git 认得的文件查（含未跟踪的新文件），不扫 .gitignore 里的本地工作区副本；
+	// 删了还没暂存的文件仍在索引里，跳过磁盘上已不存在的
 	ls, err := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard", "*.go").Output()
 	if err != nil {
 		return []string{fmt.Sprintf("gofmt：列不出 Go 文件：%v", err)}
 	}
+	files := slices.DeleteFunc(strings.Fields(string(ls)), func(p string) bool {
+		_, err := os.Stat(p)
+		return err != nil
+	})
 	cmds := []struct {
 		name string
 		args []string
 	}{
-		{"gofmt -l", append([]string{"gofmt", "-l"}, strings.Fields(string(ls))...)},
+		{"gofmt -l", append([]string{"gofmt", "-l"}, files...)},
 		{"go vet ./...", []string{"go", "vet", "./..."}},
 		{"go tool mygo vet .", []string{"go", "tool", "mygo", "vet", "."}},
 		{"go tool mygo i18n check", []string{"go", "tool", "mygo", "i18n", "check"}},
