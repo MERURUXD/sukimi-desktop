@@ -57,7 +57,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	}
 	style := glassStyleNow
 	switch {
-	case style == glassSolid || p.Preferences().ReduceTransparency:
+	case style == glassSolid || kitPainterPrefs(p).ReduceTransparency:
 		paintSolid(p, box, radii, g.interactive, g.tint)
 	case style == glassMygo:
 		paintStandardGlassSingle(p, box, radii, g.hover, g.tint)
@@ -113,7 +113,7 @@ func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color) ui.Color {
 func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color) {
 	t := p.Theme()
 	p.FillRadii(box, radii, solidSurfaceColor(t, interactive, tint))
-	if p.Preferences().HighContrast {
+	if kitPainterPrefs(p).HighContrast {
 		p.Stroke(box, t.Border, max(radii[0], radii[1], radii[2], radii[3]), 1)
 	}
 }
@@ -285,7 +285,7 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	hairK := 1 + 0.5*hover
 	bri := l.Bri + 0.02*hover
 	hair := l.Hair
-	if p.Preferences().HighContrast {
+	if kitPainterPrefs(p).HighContrast {
 		hair = min(hair+0.3, 1)
 	}
 	sample := glassSampleRect(sh.platter, sh.drop)
@@ -896,7 +896,7 @@ type standardGlassShape struct {
 func paintStandardGlassSingle(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, tint ui.Color) {
 	if !p.Accelerated() && !glassShaderOnCPU {
 		s := p.Scale()
-		mat := standardGlassMaterial(min(box.W, box.H), s, hover, p.Preferences().HighContrast, p.Theme().Dark)
+		mat := standardGlassMaterial(min(box.W, box.H), s, hover, kitPainterPrefs(p).HighContrast, p.Theme().Dark)
 		p.Effect(glass.Effect, box, radii, mat.blur, standardEffectParams(p, mat, tint, hover))
 		return
 	}
@@ -918,7 +918,7 @@ func paintStandardGlass(p *ui.Painter, area ui.Rect, sh standardGlassShape, hove
 	if minSide <= 0 {
 		minSide = min(sh.platter.W, sh.platter.H)
 	}
-	mat := standardGlassMaterial(minSide, s, hover, p.Preferences().HighContrast, p.Theme().Dark)
+	mat := standardGlassMaterial(minSide, s, hover, kitPainterPrefs(p).HighContrast, p.Theme().Dark)
 	hasDrop := sh.drop.W > 0 && sh.drop.H > 0
 	plHover := hover
 	if hasDrop {
@@ -1232,7 +1232,7 @@ func paintSolidMorph(p *ui.Painter, area ui.Rect, sh solidMorphShape) {
 	drCol, _ := p.EffectColor(sh.dropColor)
 	var borderCol [4]float32
 	var borderW float32
-	if p.Preferences().HighContrast {
+	if kitPainterPrefs(p).HighContrast {
 		borderCol, _ = p.EffectColor(p.Theme().Border)
 		s := p.Scale()
 		borderW = max(float32(math.Round(float64(s))), 1) / s

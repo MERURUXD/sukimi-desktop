@@ -62,7 +62,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		return
 	}
 	now := c.Now()
-	reduce := c.Preferences().ReduceMotion
+	reduce := kitPrefs(c).ReduceMotion
 	anchorHovered := anchor.Hovered()
 
 	o := true

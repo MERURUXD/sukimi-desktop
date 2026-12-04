@@ -30,7 +30,7 @@ func settingSwitchKey(c *ui.Context, key, label, hint string, value, off bool) b
 		if off {
 			sw.Opacity(0.45)
 		}
-		changed = sw.Changed() && !off
+		changed = sw.Changed() && v != value && !off
 	})
 	return changed
 }

@@ -716,10 +716,11 @@ func (a *app) libraryView(c *ui.Context) {
 						}
 					}
 					ctrl.Children(func() {
-						ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).ClipInset(-barH, 0, -barH, 0, 0).Children(func() {
+						leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(func() {
 							a.libraryTabs(c)
 						})
-						ui.Box(c).Grow(1)
+						spacer := ui.Box(c).Grow(1)
+						applyInFlowLeftClip(leftRow, spacer)
 						ui.Row(c.Key("right")).MinWidth(inFlowToolsMinW).Shrink(1000).Gap(8).AlignItems(ui.Center).ClipInset(-barH, -1, -barH, -1, 0).Children(func() {
 							a.libraryTools(c)
 						})
@@ -968,6 +969,17 @@ func (b *pageBar) scrollTop(list *ui.ListState) {
 	b.seen = false
 }
 
+// applyInFlowLeftClip 为左侧选项卡留出弹性拉伸与抬起镜片的左右溢出余量；
+// 仅在窗口缩窄、右侧 spacer 消失时收紧右裁切，防止与右侧搜索栏重叠。
+func applyInFlowLeftClip(leftRow, spacer ui.Element) {
+	const overhang = float32(16)
+	rightPad := float32(0)
+	if sw := spacer.LayoutBounds().W; sw > 1 {
+		rightPad = min(sw+stickyGap, overhang)
+	}
+	leftRow.ClipInset(-barH, -rightPad, -barH, -overhang, 0)
+}
+
 func (b *pageBar) inFlow(c *ui.Context, list *ui.ListState, key string, rightMin float32, left, right func()) {
 	ctrl := ui.Row(c.Key(key)).Height(ctrlH).Gap(stickyGap).AlignItems(ui.Center)
 	if r := ctrl.Bounds(); r.H > 0 {
@@ -984,8 +996,9 @@ func (b *pageBar) inFlow(c *ui.Context, list *ui.ListState, key string, rightMin
 		}
 	}
 	ctrl.Children(func() {
-		ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).ClipInset(-barH, 0, -barH, 0, 0).Children(left)
-		ui.Box(c).Grow(1)
+		leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(left)
+		spacer := ui.Box(c).Grow(1)
+		applyInFlowLeftClip(leftRow, spacer)
 		r := ui.Row(c.Key("right")).Gap(8).AlignItems(ui.Center).ClipInset(-barH, -1, -barH, -1, 0)
 		if rightMin > 0 {
 			r.MinWidth(rightMin).Shrink(1000)

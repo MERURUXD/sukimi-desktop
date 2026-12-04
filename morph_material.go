@@ -65,7 +65,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 	}
 
 	style := glassStyleNow
-	solid := style == glassSolid || p.Preferences().ReduceTransparency
+	solid := style == glassSolid || kitPainterPrefs(p).ReduceTransparency
 	if !p.Accelerated() && !glassShaderOnCPU {
 		m.paintCPUFallback(p, box, style, solid, platter, platterR, drop, dropR, merge, platterTint, dropTint, platterInter, dropInter, hasDrop, alpha)
 		return
@@ -142,7 +142,7 @@ func (m morphSurface) paintCPUFallback(
 		t := p.Theme()
 		plCol := solidSurfaceColor(t, platterInter, platterTint)
 		drCol := solidSurfaceColor(t, dropInter, dropTint)
-		highContrast := p.Preferences().HighContrast
+		highContrast := kitPainterPrefs(p).HighContrast
 		if !hasDrop {
 			paintSolidRectAlpha(p, pl, platterR, plCol, alpha, highContrast, t.Border)
 			return
@@ -220,7 +220,7 @@ func (m morphSurface) paintCPUFallback(
 			cardMin = min(pl.W, pl.H)
 		}
 		effMinSide := lerp(anchorMin, cardMin, styleMix)
-		mat := standardGlassMaterial(effMinSide, p.Scale(), m.Hover, p.Preferences().HighContrast, p.Theme().Dark)
+		mat := standardGlassMaterial(effMinSide, p.Scale(), m.Hover, kitPainterPrefs(p).HighContrast, p.Theme().Dark)
 		p.ClipPath(&path, func() {
 			p.Effect(glass.Effect, bounds, [4]float32{}, mat.blur, standardEffectParams(p, mat, tint, m.Hover))
 		})
@@ -234,7 +234,7 @@ func (m morphSurface) paintCPUFallback(
 
 func paintGlassCPUUnit(p *ui.Painter, style glassStyle, r ui.Rect, radii [4]float32, hover float32, tint ui.Color, minSide float32) {
 	if style == glassMygo {
-		mat := standardGlassMaterial(minSide, p.Scale(), hover, p.Preferences().HighContrast, p.Theme().Dark)
+		mat := standardGlassMaterial(minSide, p.Scale(), hover, kitPainterPrefs(p).HighContrast, p.Theme().Dark)
 		p.Effect(glass.Effect, r, radii, mat.blur, standardEffectParams(p, mat, tint, hover))
 		return
 	}

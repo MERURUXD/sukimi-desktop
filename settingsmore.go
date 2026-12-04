@@ -39,24 +39,19 @@ func spinRight(c *ui.Context, busy bool) func() {
 }
 
 func toolButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do func()) {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(30, 30).Radius(15).Center().Shrink(0).Disabled(off).
-		Children(func() {
-			i := ui.Icon(c, icon).Size(14, 14).Opacity(0.75)
-			if off {
-				i.Opacity(0.25)
-			}
-		})
-	if b.Hovered() && !off {
-		b.Background(ui.RGBA(128, 128, 128, 0.2))
-	}
-	b.OnClick(do)
+	kitIconButton(c.Key(key), label, icon, kitButtonOpts{
+		Variant:  btnGhost,
+		Size:     sizeSM,
+		Disabled: off,
+	}).OnClick(do)
 }
 
 func settingsSolidButton(c *ui.Context, key, label string, off bool, do func()) {
-	t := c.Theme()
-	ui.ButtonBase(c.Key("solid-"+key)).Label(label).Height(32).Padding(0, 16).Radius(16).Shrink(0).Background(t.Text).Disabled(off).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.Background).SingleLine() }).
-		OnClick(do)
+	kitButton(c.Key("solid-"+key), label, kitButtonOpts{
+		Variant:  btnPrimary,
+		Size:     sizeSM,
+		Disabled: off,
+	}).Padding(0, 16).OnClick(do)
 }
 
 func rowText(c *ui.Context, title, sub string, subColor ui.Color) {
@@ -195,8 +190,10 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				toolButton(c, "delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 			}
 			shown := inc
-			toggle(c.Key("inc"), &shown).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Margin(0, 0, 0, 6).
-				Disabled(busy || m.remove != nil).OnClick(func() { a.toggleCategoryUpdate(id) })
+			if toggle(c.Key("inc"), &shown).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Margin(0, 0, 0, 6).
+				Disabled(busy || m.remove != nil).Changed() && shown != inc {
+				a.toggleCategoryUpdate(id)
+			}
 		}
 	})
 }

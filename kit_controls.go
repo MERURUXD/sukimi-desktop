@@ -1,0 +1,543 @@
+package main
+
+import (
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+// kitButtonVariant 定义全应用统一的按钮层级。
+type kitButtonVariant uint8
+
+const (
+	btnGlass     kitButtonVariant = iota // 液态玻璃胶囊（默认主交互样式）
+	btnPrimary                           // 高对比实底主操作（支持封面取色或单色强调）
+	btnSecondary                         // 轻柔半透明填充，适合次要动作与表单内嵌
+	btnGhost                             // 透明底，悬停浮现柔光胶囊（工具栏图标、轻动作）
+	btnDanger                            // 语义危险操作（确认删除、断开等）
+	btnLink                              // 行内文字操作，带克制悬停反馈
+)
+
+type kitButtonOpts struct {
+	Variant   kitButtonVariant
+	Size      kitSize
+	Icon      *ui.SVG // 前置图标
+	TrailIcon *ui.SVG // 后置图标（如展开箭头）
+	On        bool    // 选中/激活态（液态玻璃加选中染灰，Secondary/Ghost 加选中底）
+	Loading   bool    // 加载态：显示旋转指示器并自动禁用点击
+	Disabled  bool
+	Tooltip   string
+	Label     string   // 无障碍标签，留空时默认取按钮可见文案
+	Accent    ui.Color // btnPrimary 自定义实底色（如封面取色）；零值取主题强调色
+	OnAccent  ui.Color // btnPrimary 自定义文字色；零值取主题反色
+}
+
+type (
+	kitHoverKey struct{}
+	kitPressKey struct{}
+	kitCheckKey struct{}
+)
+
+func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
+	t := c.Theme()
+	tk := kitTokens(c)
+	prefs := kitPrefs(c)
+	off := opts.Disabled || opts.Loading
+
+	h := opts.Size.height()
+	r := opts.Size.radius()
+	iconSize := float32(14)
+	if opts.Size == sizeLG {
+		iconSize = 16
+	}
+
+	// 光学内边距：有前置图标时左端收紧 2 DIP，有后置图标时右端收紧 2 DIP，避免视觉偏心。
+	padL, padR := float32(16), float32(16)
+	gap := float32(7)
+	switch opts.Size {
+	case sizeSM:
+		padL, padR, gap = 14, 14, 6
+	case sizeLG:
+		padL, padR, gap = 20, 20, 8
+	}
+	if opts.Icon != nil || opts.Loading {
+		padL -= 2
+	}
+	if opts.TrailIcon != nil {
+		padR -= 3
+	}
+	if opts.Variant == btnLink {
+		h = 28
+		r = 14
+		padL, padR, gap = 8, 8, 5
+	}
+
+	a11y := opts.Label
+	if a11y == "" {
+		a11y = text
+	}
+	b := ui.ButtonBase(c).Label(a11y).Height(h).Padding(0, padR, 0, padL).Gap(gap).Radius(r).
+		AlignItems(ui.Center).Shrink(0).Disabled(off)
+	if opts.Tooltip != "" {
+		b.Tooltip(opts.Tooltip)
+	}
+
+	hoverTarget, pressTarget := float32(0), float32(0)
+	if !off {
+		if b.Hovered() {
+			hoverTarget = 1
+		}
+		if b.Pressed() {
+			pressTarget = 1
+		}
+	}
+	hover, press := hoverTarget, pressTarget
+	if !prefs.ReduceMotion {
+		hover = b.Animate(kitHoverKey{}, hoverTarget, 130*time.Millisecond)
+		press = b.Animate(kitPressKey{}, pressTarget, 90*time.Millisecond)
+	}
+
+	fg := tk.Ink
+	weight := 500
+	switch opts.Variant {
+	case btnGlass:
+		glassButton(b, t, opts.On)
+		if opts.Size == sizeSM && opts.Icon == nil && opts.TrailIcon == nil {
+			weight = 400
+		}
+	case btnPrimary:
+		weight = 600
+		bg := tk.Accent
+		fg = tk.InkOnAccent
+		if opts.Accent.A > 0 {
+			bg = opts.Accent
+			if opts.OnAccent.A > 0 {
+				fg = opts.OnAccent
+			}
+		}
+		if hover > 0 {
+			if tk.Dark {
+				bg = bg.Mix(ui.Hex("#ffffff"), 0.10*hover)
+			} else {
+				bg = bg.Mix(ui.Hex("#000000"), 0.14*hover)
+			}
+		}
+		if press > 0 {
+			bg = bg.Mix(tk.Canvas, 0.10*press)
+		}
+		b.Background(bg).TextColor(fg)
+		if !prefs.ReduceMotion && press > 0.004 {
+			sc := 1 - 0.025*press
+			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
+		}
+		b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+			paintPrimaryRim(p, rect, r, tk.Dark, hover)
+		})
+	case btnSecondary:
+		bg := tk.SurfaceSubtle
+		if opts.On {
+			bg = tk.SurfaceSelected
+		}
+		if hover > 0 {
+			bg = bg.Mix(tk.SurfaceSelected, 0.65*hover)
+		}
+		if press > 0 {
+			bg = bg.Mix(tk.SurfacePressed, 0.8*press)
+		}
+		border := tk.Hairline
+		if hover > 0 || opts.On {
+			border = tk.Border
+		}
+		b.Background(bg).Border(1, border).TextColor(fg)
+		if !prefs.ReduceMotion && press > 0.004 {
+			sc := 1 - 0.02*press
+			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
+		}
+	case btnGhost:
+		bg := ui.Transparent
+		if opts.On {
+			bg = tk.SurfaceSelected
+		}
+		if hover > 0 {
+			bg = bg.Mix(tk.SurfaceHover, hover)
+		}
+		if press > 0 {
+			bg = bg.Mix(tk.SurfacePressed, press)
+		}
+		b.Background(bg).TextColor(fg)
+		if prefs.HighContrast && (hover > 0.1 || opts.On) {
+			b.Border(1, tk.Border)
+		}
+	case btnDanger:
+		weight = 600
+		fg = tk.Danger
+		bg := tk.DangerWash
+		if hover > 0 {
+			bg = bg.Mix(tk.Danger, 0.14*hover)
+		}
+		if press > 0 {
+			bg = bg.Mix(tk.Danger, 0.22*press)
+		}
+		b.Background(bg).Border(1, tk.DangerBorder).TextColor(fg)
+		if !prefs.ReduceMotion && press > 0.004 {
+			sc := 1 - 0.02*press
+			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
+		}
+	case btnLink:
+		weight = 600
+		bg := ui.Transparent
+		if hover > 0 {
+			bg = tk.SurfaceHover.Alpha(hover)
+		}
+		if press > 0 {
+			bg = tk.SurfacePressed.Alpha(press)
+		}
+		b.Background(bg).TextColor(fg)
+	}
+
+	b.Children(func() {
+		if opts.Loading {
+			ui.Spinner(c).Size(iconSize, iconSize).TextColor(fg).Shrink(0)
+		} else if opts.Icon != nil {
+			ic := ui.Icon(c, opts.Icon).Size(iconSize, iconSize).TextColor(fg).Shrink(0)
+			if opts.Variant == btnGhost && !opts.On && !off {
+				ic.Opacity(0.78 + 0.22*hover)
+			}
+		}
+		if text != "" {
+			ui.Text(c, text).FontSize(fontBody).FontWeight(weight).TextColor(fg).SingleLine()
+		}
+		if opts.TrailIcon != nil {
+			ui.Icon(c, opts.TrailIcon).Size(14, 14).TextColor(fg).Opacity(0.60 + 0.25*hover).Shrink(0)
+		}
+	})
+	return b
+}
+
+// kitIconButton 是圆角对称的图标按钮，支持玻璃、幽灵、次级、实底四种材质，用于工具栏与行内操作。
+func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
+	t := c.Theme()
+	tk := kitTokens(c)
+	prefs := kitPrefs(c)
+	off := opts.Disabled || opts.Loading
+
+	sz := opts.Size.height()
+	if opts.Variant == btnGhost && opts.Size == sizeSM {
+		sz = 30
+	}
+	r := sz / 2
+	iconSize := float32(15)
+	if sz <= 32 {
+		iconSize = 14
+	}
+	tip := opts.Tooltip
+	if tip == "" {
+		tip = label
+	}
+	b := ui.ButtonBase(c).Label(label).Tooltip(tip).Size(sz, sz).Radius(r).Center().Shrink(0).Disabled(off)
+
+	hoverTarget, pressTarget := float32(0), float32(0)
+	if !off {
+		if b.Hovered() {
+			hoverTarget = 1
+		}
+		if b.Pressed() {
+			pressTarget = 1
+		}
+	}
+	hover, press := hoverTarget, pressTarget
+	if !prefs.ReduceMotion {
+		hover = b.Animate(kitHoverKey{}, hoverTarget, 120*time.Millisecond)
+		press = b.Animate(kitPressKey{}, pressTarget, 90*time.Millisecond)
+	}
+
+	fg := tk.Ink
+	switch opts.Variant {
+	case btnGlass:
+		glassButton(b, t, opts.On)
+	case btnPrimary:
+		bg := tk.Accent
+		fg = tk.InkOnAccent
+		if opts.Accent.A > 0 {
+			bg = opts.Accent
+			if opts.OnAccent.A > 0 {
+				fg = opts.OnAccent
+			}
+		}
+		b.Background(bg).TextColor(fg)
+		if !prefs.ReduceMotion && press > 0.004 {
+			sc := 1 - 0.04*press
+			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
+		}
+	case btnSecondary:
+		bg := tk.SurfaceSubtle
+		if opts.On {
+			bg = tk.SurfaceSelected
+		}
+		if hover > 0 {
+			bg = bg.Mix(tk.SurfaceSelected, 0.6*hover)
+		}
+		b.Background(bg).Border(1, tk.Hairline).TextColor(fg)
+	case btnDanger:
+		fg = tk.Danger
+		bg := tk.DangerWash
+		if hover > 0 {
+			bg = bg.Mix(tk.Danger, 0.16*hover)
+		}
+		b.Background(bg).Border(1, tk.DangerBorder).TextColor(fg)
+	default: // btnGhost
+		bg := ui.Transparent
+		if opts.On {
+			bg = tk.SurfaceSelected
+		}
+		if hover > 0 {
+			bg = bg.Mix(tk.SurfaceHover, hover)
+		}
+		if press > 0 {
+			bg = bg.Mix(tk.SurfacePressed, press)
+		}
+		b.Background(bg).TextColor(fg)
+	}
+
+	b.Children(func() {
+		if opts.Loading {
+			ui.Spinner(c).Size(iconSize, iconSize).TextColor(fg)
+			return
+		}
+		ic := ui.Icon(c, icon).Size(iconSize, iconSize).TextColor(fg)
+		if opts.Variant == btnGhost && !opts.On {
+			if off {
+				ic.Opacity(0.28)
+			} else {
+				ic.Opacity(0.74 + 0.26*hover)
+			}
+		}
+	})
+	return b
+}
+
+// kitInputOpts 配置统一胶囊文本输入框。
+type kitInputOpts struct {
+	Placeholder string
+	Label       string
+	Size        kitSize
+	Width       float32
+	Icon        *ui.SVG
+	Unit        string
+	Clearable   bool
+	Invalid     bool
+	Disabled    bool
+	Password    bool
+}
+
+// kitTextInput 在统一圆角胶囊外框内组合 TextInputBase、前置图标、清除按钮与失焦/聚焦边界。
+func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Element, input ui.Element) {
+	tk := kitTokens(c)
+	prefs := kitPrefs(c)
+	h := opts.Size.height()
+	if opts.Size == 0 {
+		h = ctrlH
+	}
+	r := h / 2
+	padL, padR := float32(14), float32(12)
+	if opts.Icon != nil {
+		padL = 12
+	}
+	if opts.Clearable && *value != "" && !opts.Disabled {
+		padR = 6
+	}
+
+	row = ui.Row(c).Height(h).Padding(0, padR, 0, padL).Gap(8).Radius(r).AlignItems(ui.Center)
+	if opts.Width > 0 {
+		row.Width(opts.Width).Shrink(0)
+	} else {
+		row.Grow(1).MinWidth(0)
+	}
+
+	focused := row.FocusWithin()
+	hovered := !opts.Disabled && row.Hovered()
+	bg := tk.SurfaceSubtle
+	border := tk.Hairline
+	if hovered {
+		border = tk.Border
+	}
+	if focused {
+		bg = tk.SurfaceElevated
+		border = tk.BorderStrong
+	}
+	if opts.Invalid {
+		border = tk.Danger
+		if !focused {
+			bg = tk.DangerWash
+		}
+	}
+	row.Background(bg).Border(1, border)
+	if !prefs.ReduceMotion {
+		row.Transition(kitColorTransition)
+	}
+	if opts.Disabled {
+		row.Opacity(0.48)
+	}
+
+	row.Children(func() {
+		if opts.Icon != nil {
+			op := float32(0.55)
+			if focused {
+				op = 0.88
+			}
+			ui.Icon(c, opts.Icon).Size(14, 14).TextColor(tk.Ink).Opacity(op).Shrink(0)
+		}
+		in := ui.TextInput(c.Key("in"), value).FontSize(fontBody).
+			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
+			Disabled(opts.Disabled)
+		if opts.Label != "" {
+			in.Label(opts.Label)
+		}
+		if opts.Placeholder != "" {
+			in.Placeholder(opts.Placeholder)
+		}
+		if opts.Password {
+			in.Password()
+		}
+		input = in
+		if opts.Unit != "" {
+			ui.Text(c, opts.Unit).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Shrink(0)
+		}
+		if opts.Clearable && *value != "" && !opts.Disabled {
+			clear := ui.ButtonBase(c.Key("clear")).Label(locales.In(c.Locale()).CommonClear()).Size(22, 22).Radius(11).Center().Shrink(0).
+				Background(tk.SurfaceHover)
+			if clear.Hovered() {
+				clear.Background(tk.SurfaceSelected)
+			}
+			clear.Children(func() { ui.Icon(c, iconClose).Size(10, 10).TextColor(tk.Ink) })
+			clear.OnClick(func() { *value = "" })
+		}
+	})
+	return row, input
+}
+
+// kitRadioRow 是全应用统一的单选行，支持 rowSlide 共享底色滑入与弹簧内点动效。
+func kitRadioRow[T comparable](c *ui.Context, key string, group *T, value T, label, hint string, off bool) ui.Element {
+	tk := kitTokens(c)
+	prefs := kitPrefs(c)
+	on := *group == value
+	row := ui.RadioBase(c.Key(key), group, value).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
+		Radius(rowR).AlignItems(ui.Center).Disabled(off)
+	if hint != "" {
+		row.Padding(8, 10)
+	}
+
+	hoverTarget := float32(0)
+	if !off && !on && row.Hovered() {
+		hoverTarget = 1
+	}
+	hover := hoverTarget
+	dotTarget := float32(b2i(on))
+	dot := dotTarget
+	if !prefs.ReduceMotion {
+		hover = row.Animate(kitHoverKey{}, hoverTarget, 120*time.Millisecond)
+		dot = row.Spring(kitCheckKey{}, dotTarget, kitSpringSnappy)
+	}
+	if !on && hover > 0.01 {
+		row.Background(tk.SurfaceHover.Alpha(hover))
+	}
+
+	row.Children(func() {
+		if on {
+			rowSlide(c, group, tk.SurfaceSubtle, rowR)
+		}
+		ring := tk.BorderStrong
+		if on {
+			ring = tk.Ink
+		}
+		ui.Box(c).Size(18, 18).Radius(9).Center().Border(1.5, ring).Shrink(0).Children(func() {
+			if dot > 0.02 {
+				d := ui.Box(c).Size(8, 8).Radius(4).Background(tk.Ink)
+				if dot < 0.995 {
+					d.TransformOrigin(0.5, 0.5).Scale(dot, dot).Opacity(min(dot*1.4, 1))
+				}
+			}
+		})
+		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+			weight := 500
+			if on {
+				weight = 600
+			}
+			ui.Text(c, label).FontSize(fontBody).FontWeight(weight).SingleLine()
+			if hint != "" {
+				ui.Text(c, hint).FontSize(fontSmall).TextColor(tk.InkMuted).Wrap()
+			}
+		})
+	})
+	return row
+}
+
+// kitCheckRow 是升级版勾选框行：6 DIP 柔和圆角方框（与 12 DIP 行圆角同心协调）、
+// 弹簧勾选缩放入场、平滑悬停/按下柔光底，并保持与 checkRow 一致的调用语义。
+func kitCheckRow(c *ui.Context, key, label, hint string, on, off bool, extra func()) ui.Element {
+	tk := kitTokens(c)
+	prefs := kitPrefs(c)
+	v := on
+	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
+		Radius(rowR).AlignItems(ui.Center).Disabled(off)
+	if hint != "" {
+		row.Padding(8, 10)
+	}
+
+	hoverTarget, pressTarget := float32(0), float32(0)
+	if !off {
+		if row.Hovered() {
+			hoverTarget = 1
+		}
+		if row.Pressed() {
+			pressTarget = 1
+		}
+	}
+	hover, press := hoverTarget, pressTarget
+	checkTarget := float32(b2i(on))
+	check := checkTarget
+	if !prefs.ReduceMotion {
+		hover = row.Animate(kitHoverKey{}, hoverTarget, 120*time.Millisecond)
+		press = row.Animate(kitPressKey{}, pressTarget, 90*time.Millisecond)
+		check = row.Spring(kitCheckKey{}, checkTarget, kitSpringSnappy)
+	}
+	if press > 0.01 {
+		row.Background(tk.SurfacePressed.Alpha(press))
+	} else if hover > 0.01 {
+		row.Background(tk.SurfaceHover.Alpha(hover))
+	}
+
+	return row.Children(func() {
+		box := ui.Box(c).Size(20, 20).Radius(6).Center().Shrink(0)
+		if check > 0.02 {
+			fillA := min(max(check, 0), 1)
+			box.Background(tk.Accent.Alpha(fillA)).TextColor(tk.InkOnAccent)
+			if fillA < 0.98 {
+				box.Border(1.5, tk.BorderStrong.Mix(tk.Accent, fillA))
+			}
+			box.Children(func() {
+				ic := ui.Icon(c, iconCheck).Size(12, 12).TextColor(tk.InkOnAccent)
+				if check < 0.995 {
+					sc := 0.65 + 0.35*min(max(check, 0), 1.08)
+					ic.TransformOrigin(0.5, 0.5).Scale(sc, sc).Opacity(fillA)
+				}
+			})
+		} else {
+			border := tk.BorderStrong
+			if hover > 0 {
+				border = border.Mix(tk.Ink, 0.35*hover)
+			}
+			box.Border(1.5, border)
+		}
+		ui.Column(c).Gap(2).Grow(1).MinWidth(0).Children(func() {
+			ui.Text(c, label).FontSize(fontBody).FontWeight(500).Wrap()
+			if hint != "" {
+				settingHint(c, hint)
+			}
+		})
+		if extra != nil {
+			extra()
+		}
+	})
+}

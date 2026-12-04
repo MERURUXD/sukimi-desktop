@@ -112,7 +112,7 @@ func (a *app) glassSettings(c *ui.Context) {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, fmt.Sprintf(gp.format, shown)).FontSize(fontBody).TextColor(t.TextMuted).
 					FontFeatures("tnum").Width(44).TextAlign(ui.End)
-				if ui.Slider(c.Key("settings-glass-"+gp.id), &v, gp.min, gp.max).Step(gp.step).Width(220).Label(label).Changed() {
+				if slider(c.Key("settings-glass-"+gp.id), &v, gp.min, gp.max).Step(gp.step).Width(220).Label(label).Changed() {
 					*f = float32(v)
 					setGlassTuning(dark, cur)
 					saved := cur

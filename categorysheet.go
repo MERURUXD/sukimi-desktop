@@ -83,8 +83,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 				a.section, a.settingsTab = sectionSettings, "library"
 			})
 			ui.Spacer(c)
-			ui.ButtonBase(c.Key("done")).Label(m.LibraryDone()).Height(36).Padding(0, 20).Radius(18).Background(t.Text).
-				Children(func() { ui.Text(c, m.LibraryDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
+			kitButton(c.Key("done"), m.LibraryDone(), kitButtonOpts{Variant: btnPrimary, Size: sizeMD}).Padding(0, 20).
 				OnClick(func() { sh.open = false })
 		})
 	})
@@ -105,7 +104,7 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 		}
 	}
 	want := !k.inAll
-	row := checkRow(c, "cat-"+strconv.Itoa(k.id), k.name, "", k.inAll, a.libraryWriting, func() {
+	row := kitCheckRow(c, "cat-"+strconv.Itoa(k.id), k.name, "", k.inAll, a.libraryWriting, func() {
 		if busy {
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
