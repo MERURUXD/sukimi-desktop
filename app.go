@@ -127,6 +127,7 @@ type app struct {
 	migration       *migrationState
 	migrationSearch *migrationSearch
 	migSheet        *migrationSheet
+	batchMig        *batchMigration
 
 	downloadSettings *downloadSettingsState
 	libSrc           *libSrcSettings
@@ -268,7 +269,7 @@ func (a *app) resetSession() {
 	a.categoryManager = nil
 	// 设置页的输入草稿与分类面板属于旧服务端：留着会把草稿写到新服务端
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
-	a.migration, a.migrationSearch, a.migSheet = nil, nil, nil
+	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.marksImport, a.serverConf = nil, nil
 	a.extensionStores = nil
@@ -485,6 +486,7 @@ func (a *app) mainView(c *ui.Context) {
 		a.trackSheetsView(c)
 		a.sourcePrefsSheet(c)
 		a.migrationSheetView(c)
+		a.batchMigrationView(c)
 		b := root.LayoutBounds()
 		a.awayView(c, b.W)
 		a.menuView(c, b.W, b.H)

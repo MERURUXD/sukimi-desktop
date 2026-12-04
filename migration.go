@@ -194,16 +194,20 @@ func (a *app) prepareMigration(from, to int) *migrationState {
 	return m
 }
 
+// migrationActive 是有迁移在写：单部的，或批量迁移整批。
 func (a *app) migrationActive() bool {
-	return a.migration != nil && a.migration.phase == migrationRunning
+	return a.migration != nil && a.migration.phase == migrationRunning || a.batchMig.running()
 }
 
 func (a *app) migrationOwns(id int) bool {
-	return a.migrationActive() && (a.migration.pair.from == id || a.migration.pair.to == id)
+	if m := a.migration; m != nil && m.phase == migrationRunning && (m.pair.from == id || m.pair.to == id) {
+		return true
+	}
+	return a.batchMig.owns(id)
 }
 
 func (a *app) cancelMigration() {
-	if m := a.migration; m != nil && !a.migrationActive() {
+	if m := a.migration; m != nil && m.phase != migrationRunning {
 		if m.cancelPreview != nil {
 			m.cancelPreview()
 		}
