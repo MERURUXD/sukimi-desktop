@@ -11619,6 +11619,16 @@ func (msgs Messages) OfflineStoreMoveIntoSelf() string {
 	return Catalog.Format(msgs.locale, "offlineStoreMoveIntoSelf", nil)
 }
 
+// OfflineStoreMoveStageBlocked says "目标文件夹中已有名为 .offline-moving 的文件或文件夹，请先移走"
+// in the language the app shows.
+func OfflineStoreMoveStageBlocked() string { return In(i18n.Locale()).OfflineStoreMoveStageBlocked() }
+
+// OfflineStoreMoveStageBlocked says "目标文件夹中已有名为 .offline-moving 的文件或文件夹，请先移走"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreMoveStageBlocked() string {
+	return Catalog.Format(msgs.locale, "offlineStoreMoveStageBlocked", nil)
+}
+
 // OfflineStoreMoveTargetBlocked says "目标文件夹中已有名为 offline 的文件"
 // in the language the app shows.
 func OfflineStoreMoveTargetBlocked() string { return In(i18n.Locale()).OfflineStoreMoveTargetBlocked() }

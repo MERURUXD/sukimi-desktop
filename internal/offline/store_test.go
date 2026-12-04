@@ -467,7 +467,7 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	}
 }
 
-// 跨卷时先复制到暂存目录：上次中途退出留下的暂存不挡重试，旧目录等调用方确认后才删。
+// 跨卷时先复制到暂存目录：上次中途退出留下的暂存不挡重试，用户的同名目录不删，旧目录等调用方确认后才删。
 func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	renameRoot = func(string, string) error { return errors.New("跨卷") }
 	t.Cleanup(func() { renameRoot = os.Rename })
@@ -475,8 +475,19 @@ func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	s := open(t, from)
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 71, "moved")
-	stale := filepath.Join(to, movingDir, "半份")
-	if err := os.MkdirAll(stale, 0o755); err != nil {
+	// 不带标记的同名目录是用户的：拒绝迁移，原样留着
+	foreign := filepath.Join(to, movingDir, "用户的")
+	if err := os.MkdirAll(foreign, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MoveRoot(from, to); !errors.Is(err, ErrMoveStageBlocked) {
+		t.Fatalf("暂存位置被用户占着时得到 %v", err)
+	}
+	if _, err := os.Stat(foreign); err != nil {
+		t.Fatal("用户的同名目录被删了")
+	}
+	// 带标记的是上次没搬完的：清掉再搬
+	if err := os.WriteFile(filepath.Join(to, movingDir, stageMark), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cleanup, err := MoveRoot(from, to)
@@ -488,6 +499,9 @@ func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
 		t.Fatalf("搬过去后读到 %q, %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(to, "offline", stageMark)); !os.IsNotExist(err) {
+		t.Error("搬完后暂存标记还留在 offline 里")
 	}
 	if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
 		t.Fatal("调用方确认前旧目录就被删了")
@@ -736,5 +750,28 @@ func TestCommitFailureDropsTempDir(t *testing.T) {
 	}
 	if _, err := os.Stat(w.tmp); !os.IsNotExist(err) {
 		t.Error("Commit 失败后临时目录还留着")
+	}
+}
+
+// 同进程里另一个 Store 正在写的临时文件不能被 Open 的清扫当残骸删掉。
+func TestOpenKeepsLiveTempFile(t *testing.T) {
+	root := t.TempDir()
+	s := open(t, root)
+	if err := os.MkdirAll(s.dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, tmp, err := createLiveTmp(filepath.Join(s.dir, pendingFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	open(t, root)
+	if _, err := os.Stat(tmp); err != nil {
+		t.Fatalf("写入中的 %q 被清扫删掉了", filepath.Base(tmp))
+	}
+	markTmp(tmp, false)
+	open(t, root)
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Fatal("不再写入的临时文件没清掉")
 	}
 }

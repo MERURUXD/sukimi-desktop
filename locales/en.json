@@ -1203,6 +1203,7 @@
   "offlineStoreIndexDecodeFailed": "Couldn't read the offline catalog: {detail}",
   "offlineStoreMangaNotListed": "This manga isn't in the offline catalog.",
   "offlineStoreMoveIntoSelf": "Choose a folder outside the current offline folder.",
+  "offlineStoreMoveStageBlocked": "The destination folder already contains a file or folder named .offline-moving. Move it elsewhere first.",
   "offlineStoreMoveTargetBlocked": "The target folder already contains a file named “offline”",
   "offlineStoreMoveTargetOccupied": "The destination folder already contains offline copies.",
   "offlineStoreNoLocation": "No location is available for local copies.",

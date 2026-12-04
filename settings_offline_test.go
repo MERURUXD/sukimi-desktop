@@ -83,3 +83,25 @@ func runPosts(t *testing.T, post chan func(), what string, done func() bool) {
 		}
 	}
 }
+
+// 迁移途中开始的登录拿的是空位置，打不开本机副本；它晚于迁移结束回来时要按新位置重开，
+// 不能把迁完接回的副本冲掉后就不管了。
+func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
+	root := t.TempDir()
+	acct := suwayomiAccount("https://offline.example")
+	post := make(chan func(), 1)
+	a := &app{
+		offlineRoot: root,
+		cfg:         &config{Server: "https://offline.example", OfflineDir: root},
+		conn:        suwayomi.NewSession("https://offline.example", backend.AuthNone, &backend.MemoryTokens{}, nil),
+		post:        func(apply func()) { post <- apply },
+	}
+	a.offlineMoving = true
+	stale := a.activeOfflineRoot()
+	a.offlineMoving = false // 迁移先结束，登录后回来
+	a.useAccount(acct, nil, stale)
+	runPosts(t, post, "登录后按新位置重开本机副本", func() bool { return a.off != nil && a.off.store != nil })
+	if got := a.off.store.Owner(); got != acct {
+		t.Errorf("重开的副本属于 %+v，应为这次登录的账号", got)
+	}
+}

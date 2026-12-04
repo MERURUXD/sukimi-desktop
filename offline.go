@@ -89,6 +89,8 @@ func offlineStoreErrorDetail(m locales.Messages, err error) (string, bool) {
 		return m.OfflineStoreMoveTargetOccupied(), true
 	case errors.Is(err, offline.ErrMoveTargetBlocked):
 		return m.OfflineStoreMoveTargetBlocked(), true
+	case errors.Is(err, offline.ErrMoveStageBlocked):
+		return m.OfflineStoreMoveStageBlocked(), true
 	case errors.Is(err, offline.ErrMoveIntoSelf):
 		return m.OfflineStoreMoveIntoSelf(), true
 	}
