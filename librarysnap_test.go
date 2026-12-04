@@ -88,17 +88,17 @@ func TestLibrarySnapStaysWhenRefreshFails(t *testing.T) {
 	h.fake.SetFailOperation("Library", true)
 	h.a.connect()
 	// 失败和读快照谁先到都有可能：失败先到时快照照样补上
-	h.until("刷新失败且显示快照", func() bool { return h.a.libraryErr != "" && !h.a.busy && h.a.libraryStale })
+	h.until("刷新失败且显示快照", func() bool { return h.a.libraryErr != nil && !h.a.busy && h.a.libraryStale })
 	if len(h.a.visible) != 3 {
 		t.Fatalf("刷新失败时应留着快照：stale=%t 显示 %d 部", h.a.libraryStale, len(h.a.visible))
 	}
 	h.settle()
-	if !h.tt.HasText(h.a.libraryErr) {
+	if !h.tt.HasText(h.a.libraryErr(h.a.messages())) {
 		t.Fatal("刷新失败没在书库标题下说")
 	}
 	h.fake.SetFailOperation("Library", false)
 	h.a.loadLibrary()
-	h.until("重试成功", func() bool { return !h.a.libraryStale && h.a.libraryErr == "" && !h.a.busy })
+	h.until("重试成功", func() bool { return !h.a.libraryStale && h.a.libraryErr == nil && !h.a.busy })
 }
 
 func TestLibrarySnapNotUsedAfterLoginAndDroppedOnSignOut(t *testing.T) {
@@ -214,7 +214,7 @@ func TestAwayCheckWaitsForFreshLibrary(t *testing.T) {
 	h.a.cfg.LeftAt, h.a.cfg.LeftUser = 1_750_000_000, apitest.UserID
 	h.fake.SetFailOperation("Library", true)
 	h.a.connect()
-	h.until("刷新失败且标记已读", func() bool { return h.a.libraryErr != "" && !h.a.busy && h.a.marksReady(marks.Favorite) })
+	h.until("刷新失败且标记已读", func() bool { return h.a.libraryErr != nil && !h.a.busy && h.a.marksReady(marks.Favorite) })
 	h.settle()
 	if h.a.awayState.since == 0 || h.a.awayState.shown != 0 {
 		t.Fatalf("刷新失败时按快照算了离开提醒：since=%d shown=%d", h.a.awayState.since, h.a.awayState.shown)

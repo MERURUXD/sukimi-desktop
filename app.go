@@ -66,9 +66,9 @@ type app struct {
 	categories     []category
 	shelf          shelf
 	libraryRev     int
-	atLoginErr     error  // 系统没设上开机启动；画在设置项下，随界面语言重排
-	libraryLoaded  bool   // 这次连接里书库至少载入成功过一次
-	libraryErr     string // 最近一次载入书库失败；成功后清空
+	atLoginErr     error        // 系统没设上开机启动；画在设置项下，随界面语言重排
+	libraryLoaded  bool         // 这次连接里书库至少载入成功过一次
+	libraryErr     catalogError // 最近一次载入书库失败；成功后清空
 	byID           mangaIndex
 	libraryWriting bool
 	// libraryPending 记下书库写期间被挡下的重载，写结束后补跑一次（见 endLibraryWrite）
@@ -255,7 +255,7 @@ func (a *app) resetSession() {
 	a.resetUpscaleSession()
 	a.mangas, a.categories, a.visible, a.coverJobs, a.cache = nil, nil, nil, nil, shelfCache{}
 	a.detail, a.reader, a.syncer, a.job, a.updates, a.live, a.busy = nil, nil, nil, nil, nil, false, false
-	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, "", nil, nil
+	a.wasLive, a.libraryLoaded, a.libraryErr, a.heldNotices, a.heldFeeds = false, false, nil, nil, nil
 	a.libraryStale = false
 	a.entry, a.motion = readerEntry{}, nil
 	// 登录过期、退出登录也会从阅读器直接离开，阅读器开的常亮和全屏一并还原

@@ -199,8 +199,29 @@ func TestCoverWorkersStartWhenLibraryFails(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.FailDownload("Library", 100)
 	h.connect()
-	h.until("书库载入失败", func() bool { return h.a.libraryErr != "" })
+	h.until("书库载入失败", func() bool { return h.a.libraryErr != nil })
 	if h.a.coverJobs == nil {
 		t.Fatal("书库载入失败时封面 worker 没起")
+	}
+}
+
+// 在别的页面触发的书库刷新失败，书库页标题下的报错那里看不到，要补一条提示；书库页上只就地显示。
+func TestLibraryFailureOffPageToasts(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库载入", func() bool { return h.a.libraryLoaded && !h.a.busy })
+	h.fake.FailDownload("Library", 100)
+	for _, tc := range []struct {
+		section string
+		toast   bool
+	}{{sectionLib, false}, {sectionHome, true}} {
+		h.post(func() { h.a.section, h.a.toastAt = tc.section, nil; h.a.loadLibrary() })
+		h.until("书库刷新失败", func() bool { return h.a.libraryErr != nil && !h.a.busy })
+		h.tt.Frame()
+		_, got := h.a.toastAt[h.a.libraryErr(h.a.messages())]
+		if got != tc.toast {
+			t.Errorf("%s 页上刷新失败，提示=%v，应为 %v", tc.section, got, tc.toast)
+		}
+		h.post(func() { h.a.libraryErr = nil })
 	}
 }

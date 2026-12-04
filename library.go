@@ -255,17 +255,21 @@ func (a *app) loadLibrary() {
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
 	s, ctx := a.conn, a.sessionCtx
-	m := a.messages()
 	a.busy = true
 	a.later(func() func() {
 		lib, err := s.Library(ctx)
 		if errors.Is(err, backend.ErrIncomplete) {
-			err = errors.New(m.LibraryLibraryLoadIncomplete())
+			err = catalogError(locales.Messages.LibraryLibraryLoadIncomplete)
 		}
 		if err != nil {
 			return func() {
 				if query == a.libraryQuery {
-					a.busy, a.libraryErr = false, m.LibraryLibraryLoadFailed(errorDetail(m, err))
+					a.busy = false
+					a.libraryErr = func(m locales.Messages) string { return m.LibraryLibraryLoadFailed(errorDetail(m, err)) }
+					// 书库页标题下就地显示；在别的页面触发的（加入书库、同步、恢复等）那里看不到，补一条提示
+					if a.section != sectionLib || a.shownDetail() != nil {
+						a.fail(a.libraryErr(a.messages()))
+					}
 					a.flushNotices()
 				}
 			}
@@ -276,7 +280,7 @@ func (a *app) loadLibrary() {
 				return
 			}
 			wasStale := a.libraryStale
-			a.busy, a.libraryLoaded, a.libraryErr = false, true, ""
+			a.busy, a.libraryLoaded, a.libraryErr = false, true, nil
 			a.acceptLibrarySnapshot(mangas, cats, downloadRevision, progressRevision)
 			a.saveLibrarySnap(lib)
 			a.trimDetailSnaps()
@@ -663,8 +667,8 @@ func (a *app) libraryView(c *ui.Context) {
 			switch {
 			case a.busy:
 				ui.Spinner(c)
-			case a.libraryErr != "":
-				failBlock(c, a.libraryErr, a.loadLibrary)
+			case a.libraryErr != nil:
+				failBlock(c, a.libraryErr(m), a.loadLibrary)
 			default:
 				emptyBlock(c, m.LibraryEmpty(), "")
 			}
@@ -693,8 +697,8 @@ func (a *app) libraryView(c *ui.Context) {
 			case row == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
 					pageTitle(c, m.LibraryTitle(), count)
-					if a.libraryErr != "" && !a.busy {
-						pageProblem(c, a.libraryErr, a.loadLibrary)
+					if a.libraryErr != nil && !a.busy {
+						pageProblem(c, a.libraryErr(m), a.loadLibrary)
 					}
 					ctrl := ui.Row(c.Key("shelf-ctrl")).Height(ctrlH).Gap(stickyGap).AlignItems(ui.Center)
 					if b := ctrl.Bounds(); b.H > 0 {
