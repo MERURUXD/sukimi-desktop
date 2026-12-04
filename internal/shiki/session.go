@@ -320,19 +320,20 @@ func (s *Session) Me(ctx context.Context) (api.User, error) {
 	return u, err
 }
 
-// SignOut 作废服务端上的这一轮会话（尽力而为，在后台发），删掉本机令牌。
-func (s *Session) SignOut() {
+// SignOut 作废服务端上的这一轮会话（尽力而为，在后台发），删掉本机令牌；删不掉时报错。
+func (s *Session) SignOut() error {
 	s.mu.Lock()
 	old := s.c
 	s.epoch++
 	s.c, s.user, s.lost = s.newClient(s.epoch), 0, false
-	s.store.Clear()
+	err := s.store.Clear()
 	s.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		old.Logout(ctx)
 	}()
+	return err
 }
 
 func (s *Session) CurrentUser(ctx context.Context) (int, error) {

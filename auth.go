@@ -251,9 +251,14 @@ const noticeExpired = "login-expired"
 
 func (a *app) signOut() {
 	a.resetSession()
-	a.conn.SignOut()
+	err := a.conn.SignOut()
 	a.dropSnaps()
 	a.screen = screenLogin
+	if err != nil {
+		// 会话已作废，只是本机令牌还在：说清下次启动可能又登录上，让用户知道要处理
+		log.Printf("退出登录时删不掉本机令牌：%v", err)
+		a.authProblem = func(m locales.Messages) string { return m.AuthSignOutTokenKept(errorDetail(m, err)) }
+	}
 	// 退出登录后连不上服务端也不给看本机存的，再登录上才放开（enterMain）
 	a.cfg.OfflineLocked = true
 	a.saveConfig()

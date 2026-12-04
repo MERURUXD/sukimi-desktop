@@ -668,7 +668,7 @@ func TestRestoreRejectsDifferentSessionAndChangedFile(t *testing.T) {
 		t.Fatal("文件追加内容时不应发出恢复请求")
 	}
 
-	file := backupReaderWithSeekHook{Reader: bytes.NewReader([]byte("backup-data")), onSeekEnd: session.SignOut}
+	file := backupReaderWithSeekHook{Reader: bytes.NewReader([]byte("backup-data")), onSeekEnd: func() { session.SignOut() }}
 	if _, err := client.RestoreBackup(t.Context(), validated, file, validated.Confirm(backend.RestoreOptions{})); !errors.Is(err, backend.ErrBackupSessionChanged) {
 		t.Fatalf("检查本地文件期间退出账号应停止恢复：%v", err)
 	}

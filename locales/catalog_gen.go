@@ -277,6 +277,18 @@ func (msgs Messages) AuthServerTooOld(version string, minimum string) string {
 	return Catalog.Format(msgs.locale, "authServerTooOld", map[string]any{"version": version, "minimum": minimum})
 }
 
+// AuthSignOutTokenKept says "已退出登录，但本机保存的登录凭据无法删除：{detail}。下次启动时可能自动登录"
+// in the language the app shows.
+func AuthSignOutTokenKept(detail string) string {
+	return In(i18n.Locale()).AuthSignOutTokenKept(detail)
+}
+
+// AuthSignOutTokenKept says "已退出登录，但本机保存的登录凭据无法删除：{detail}。下次启动时可能自动登录"
+// in the language of msgs.
+func (msgs Messages) AuthSignOutTokenKept(detail string) string {
+	return Catalog.Format(msgs.locale, "authSignOutTokenKept", map[string]any{"detail": detail})
+}
+
 // AuthUnsupportedMethod says "服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN"
 // in the language the app shows.
 func AuthUnsupportedMethod() string { return In(i18n.Locale()).AuthUnsupportedMethod() }

@@ -25,7 +25,8 @@ type Conn interface {
 	Login(ctx context.Context, username, password string) error
 	// Restore 用本机存的续期令牌恢复会话，没有可用令牌时报 ErrNoToken。
 	Restore(ctx context.Context) error
-	SignOut()
+	// SignOut 退出这次登录、删掉本机令牌；会话照样作废，只在令牌删不掉时报错（下次启动可能自动登录）。
+	SignOut() error
 	// Fetch 取服务端给的不透明文件路径（封面、页图、图标），路径须以 / 开头。
 	Fetch(ctx context.Context, path string) ([]byte, error)
 }

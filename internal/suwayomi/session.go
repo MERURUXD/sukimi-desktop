@@ -176,16 +176,16 @@ func (s *Session) Restore(ctx context.Context) error {
 	return err
 }
 
-func (s *Session) SignOut() {
+func (s *Session) SignOut() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.signOutLocked()
+	return s.signOutLocked()
 }
 
-func (s *Session) signOutLocked() {
+func (s *Session) signOutLocked() error {
 	s.epoch++
 	s.access, s.expires = "", time.Time{}
-	s.store.Clear()
+	return s.store.Clear()
 }
 
 // AccessToken 在无登录的服务端返回 ""。

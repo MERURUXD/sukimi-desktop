@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -999,3 +1000,27 @@ func suwayomiAccount(addr string) backend.Account {
 
 // owner 是连着假服务端时本机数据所属的账号。
 func (h *harness) owner() backend.Account { return suwayomiAccount(h.url) }
+
+type signOutKeepsToken struct{ backend.Conn }
+
+func (c signOutKeepsToken) SignOut() error {
+	c.Conn.SignOut()
+	return errors.New("拒绝访问")
+}
+
+// 本机令牌删不掉时照样退出，但登录页要说清下次启动可能又自动登录上。
+func TestSignOutReportsTokenKept(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	h.login(apitest.Password)
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.post(func() { h.a.conn = signOutKeepsToken{h.a.conn} })
+	h.openSettings(zh.SettingsTabServer())
+	h.clickSettingControl(zh.SettingsServerSignOut())
+	h.click(zh.SettingsServerConfirmSignOut())
+	h.until("登录页", func() bool { return h.a.screen == screenLogin })
+	if want := zh.AuthSignOutTokenKept("拒绝访问"); !h.tt.HasText(want) {
+		t.Errorf("登录页没有说令牌没删掉；界面文字 %q", h.tt.Texts())
+	}
+}
