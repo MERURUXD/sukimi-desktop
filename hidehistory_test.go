@@ -20,12 +20,19 @@ func removeHistoryRow(t *testing.T, h *harness, title string) {
 
 func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
 	h := historyHarness(t, nil)
+	libs := h.fake.Requests("Library")
 	removeHistoryRow(t, h, "虚构作品 1")
 	h.until("同一天整条历史移除", func() bool {
 		return slices.Equal(historyShown(h), []string{"m2:2002", "m3:3001"})
 	})
 	if h.fake.Requests("HideHistory") != 1 {
 		t.Fatal("没有保存历史隐藏标记")
+	}
+	h.until("重读书库里的最后阅读", func() bool { return h.fake.Requests("Library") > libs && !h.a.busy })
+	for _, m := range h.a.mangas {
+		if m.id == 1 && m.readHiddenAt == 0 {
+			t.Error("重读书库后作品身上没有移除时刻")
+		}
 	}
 	h.a.loadHistory(h.a.history, false)
 	h.until("重取后仍隐藏", func() bool { return !h.a.history.loading })

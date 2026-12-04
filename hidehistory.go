@@ -41,12 +41,9 @@ func (a *app) hideHistory(h *history, entry read, now time.Time) {
 			// 刷新以包含刚保存的元数据，并作废在途翻页请求。
 			a.loadHistory(h, false)
 			a.homeStale()
-			// 书库不重读，好久没看认的是作品身上那份移除时刻，跟着补上
-			for _, m := range a.mangas {
-				if m.id == entry.manga {
-					m.readHiddenAt = max(m.readHiddenAt, latest)
-				}
-			}
+			// 「好久没看」认作品身上的最后阅读。各后端移除的含义不同（Suwayomi 记移除时刻，
+			// Shiki 删掉阅读时间、最后阅读退回更早一话），按服务端重读，不在本地猜
+			a.loadLibrary()
 		}
 	})
 }
