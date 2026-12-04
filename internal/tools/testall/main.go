@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,9 +37,14 @@ const rootPkg = "github.com/MERURUXD/sukimi-desktop"
 // 没记过耗时的测试按这个估，大多数界面测试在这一档
 const unknownCost = 0.3
 
-// 快速层里单个测试超过这个秒数就该在开头调 heavyTest(t)。单跑的标准是约 0.8 s，
-// 分片并行时同一测试会慢一些，留点余量免得机器忙时误报。
-const heavyHint = 1.0
+// 该标 heavyTest 的标准是单跑约 0.8 s。分片并行时各测试一起变慢、慢多少随机器忙闲差几倍，
+// 绝对秒数会大批误报，所以按这一轮的中位数比：超过中位数 heavyRatio 倍（且不到 0.8 s 的不算）才提示。
+// 测试太少时中位数不可靠，不提示。
+const (
+	heavyRatio    = 6
+	heavyFloor    = 0.8
+	heavyMinTests = 100
+)
 
 var (
 	shards    = flag.Int("n", max(2, runtime.NumCPU()/3), "根包测试分几个进程")
@@ -148,18 +154,7 @@ func main() {
 		failed = true
 	}
 	if quickRun && !*race {
-		var slow []string
-		for _, r := range results {
-			for name, secs := range r.times {
-				if !r.skippedNames[name] && secs > heavyHint {
-					slow = append(slow, fmt.Sprintf("%s (%.1fs)", name, secs))
-				}
-			}
-		}
-		if len(slow) > 0 {
-			slices.Sort(slow)
-			fmt.Printf("testall: 这些测试没标 heavyTest，快速层里却超过 %.1fs，开头加 heavyTest(t)：\n\t%s\n", heavyHint, strings.Join(slow, "\n\t"))
-		}
+		printHeavyHint(results)
 	}
 	checks.Wait()
 	if len(checkFails) > 0 {
@@ -322,6 +317,34 @@ func (r shardResult) failureOutput() []byte {
 		fmt.Fprintf(&b, "测试进程异常退出：%v\n", r.err)
 	}
 	return b.Bytes()
+}
+
+// printHeavyHint 列出快速层里没被跳过、却明显比别的测试慢的测试。
+func printHeavyHint(results []shardResult) {
+	ran := map[string]float64{}
+	for _, r := range results {
+		for name, secs := range r.times {
+			if !r.skippedNames[name] {
+				ran[name] = secs
+			}
+		}
+	}
+	if len(ran) < heavyMinTests {
+		return
+	}
+	secs := slices.Sorted(maps.Values(ran))
+	limit := max(heavyFloor, heavyRatio*secs[len(secs)/2])
+	var slow []string
+	for name, s := range ran {
+		if s > limit {
+			slow = append(slow, fmt.Sprintf("%s (%.1fs)", name, s))
+		}
+	}
+	if len(slow) > 0 {
+		slices.Sort(slow)
+		fmt.Printf("testall: 这些测试没标 heavyTest，却超过这一轮中位数的 %d 倍（%.1fs），开头加 heavyTest(t)：\n\t%s\n",
+			heavyRatio, limit, strings.Join(slow, "\n\t"))
+	}
 }
 
 // staticChecks 并行跑各项静态检查，返回没通过的那几项（名字加输出）。
