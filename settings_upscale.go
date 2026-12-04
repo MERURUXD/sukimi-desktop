@@ -190,8 +190,8 @@ func (a *app) readerUpscaleStatus(m locales.Messages) string {
 		sp = []int{r.index}
 	}
 	for _, idx := range sp {
-		if p := r.pages[idx]; p.upscaleErr != "" {
-			return m.ReaderUpscaleStatusError(p.upscaleErr)
+		if p := r.pages[idx]; p.upscaleErr != nil {
+			return m.ReaderUpscaleStatusError(p.upscaleErr(m))
 		}
 	}
 	for _, idx := range sp {

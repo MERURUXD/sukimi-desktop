@@ -41,7 +41,7 @@ type detail struct {
 	pageMarksUnknown bool
 	// pageMarksStale：改页书签没写成或没确认，服务端可能已经是新的了，重取到之前不能照着改
 	pageMarksStale bool
-	err            string
+	err            catalogError
 	title          string
 	author         string
 	status         backend.MangaStatus
@@ -581,9 +581,9 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	a.tagRow(c, d)
 	ui.Column(c).Height(90).Margin(10, 0, 0, 0).Shrink(0).Children(func() {
 		switch {
-		case d.err != "":
+		case d.err != nil:
 			// 有快照时章节照常列着，取最新的失败只在这里说
-			problemLine(c, d.err, func() { a.refreshDetail(d) })
+			problemLine(c, d.err(m), func() { a.refreshDetail(d) })
 		case d.loading:
 			ui.Spinner(c).Label(m.CommonLoading())
 		default:

@@ -96,8 +96,8 @@ func (a *app) categorySettings(c *ui.Context) {
 	if m.state.loading && !m.state.loaded {
 		ui.Spinner(c).Margin(12, 0)
 	}
-	if m.state.err != "" {
-		problemLine(c, m.state.err, a.loadCategoryManager)
+	if m.state.err != nil {
+		problemLine(c, m.state.err(locales.In(c.Locale())), a.loadCategoryManager)
 	}
 	editable := m.visibleItems()
 	for _, k := range m.items {
@@ -224,8 +224,8 @@ func (a *app) extensionSettings(c *ui.Context) {
 	if e.state.loading && !e.state.loaded {
 		ui.Spinner(c).Margin(12, 0)
 	}
-	if e.state.err != "" {
-		problemLine(c, e.state.err, a.loadExtensionStores)
+	if e.state.err != nil {
+		problemLine(c, e.state.err(m), a.loadExtensionStores)
 	}
 	ui.Column(c).Margin(6, 0, 0, 0).Children(func() {
 		for _, s := range e.items {

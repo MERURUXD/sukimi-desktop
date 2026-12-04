@@ -29,14 +29,14 @@ type downloads struct {
 	polling   bool
 	slow      bool
 	pollID    int
-	err       string
+	err       catalogError
 	list      ui.ListState
 	bar       pageBar
 	opening   int
 	revision  int
 	command   *downloadCommand
 	failed    *downloadCommand
-	actionErr string
+	actionErr catalogError
 	notice    string
 	toastKey  string // 底部提示条正显示的命令状态，变了才换
 
@@ -70,7 +70,7 @@ func (a *app) openDownloads() *downloads {
 	if a.downloads == nil {
 		a.downloads = &downloads{}
 	}
-	if q := a.downloads; !q.polling && !q.loading && q.command == nil && q.err == "" {
+	if q := a.downloads; !q.polling && !q.loading && q.command == nil && q.err == nil {
 		a.loadDownloads()
 	}
 	a.quickenDownloads()
@@ -80,7 +80,7 @@ func (a *app) openDownloads() *downloads {
 // downloadsSlow 决定下一轮按哪档间隔取：离开窗口时没人看，一律放慢；在窗口里只有不在下载页
 // 且队列没有在排的任务时才放慢，首页与更新页的进度仍按活跃间隔走。
 func (a *app) downloadsSlow(q *downloads) bool {
-	return a.windowAway || a.section != sectionDownload && q.loaded && q.err == "" && q.pending() == 0
+	return a.windowAway || a.section != sectionDownload && q.loaded && q.err == nil && q.pending() == 0
 }
 
 // quickenDownloads 在放慢的理由不成立后（回到窗口、切到下载页）作废正在等的那一轮空闲间隔并立即重取，
@@ -111,7 +111,7 @@ func (a *app) loadDownloads() {
 				return
 			}
 			if err != nil {
-				q.err = errorDetail(a.messages(), err)
+				q.err = detailOf(err)
 			} else {
 				a.applyDownloads(q, r)
 			}
@@ -142,7 +142,7 @@ func (a *app) scheduleDownloads(q *downloads) {
 }
 
 func (a *app) applyDownloads(q *downloads, r backend.DownloadQueue) {
-	q.err, q.loaded = "", true
+	q.err, q.loaded = nil, true
 	q.running = r.Running
 	was := map[int]bool{}
 	for _, d := range q.queue {
@@ -210,15 +210,15 @@ func (a *app) downloadsView(c *ui.Context) {
 			case i == 0:
 				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
 					pageTitle(c, m.DownloadsTitle(), "")
-					if q.err != "" {
-						pageProblem(c, m.DownloadsQueueLoadFailed(q.err), a.loadDownloads)
+					if q.err != nil {
+						pageProblem(c, m.DownloadsQueueLoadFailed(q.err(m)), a.loadDownloads)
 					}
 					q.bar.inFlow(c, &q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(c, q) }, func() { a.downloadsTools(c, q) })
 				})
 			case k == len(rows):
 				ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(8).Children(func() {
 					switch {
-					case q.err != "" && !q.loaded:
+					case q.err != nil && !q.loaded:
 					case !q.loaded:
 						ui.Spinner(c)
 					case len(rows) == 0:

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"testing"
 	"time"
 
@@ -223,5 +224,24 @@ func TestLibraryFailureOffPageToasts(t *testing.T) {
 			t.Errorf("%s 页上刷新失败，提示=%v，应为 %v", tc.section, got, tc.toast)
 		}
 		h.post(func() { h.a.libraryErr = nil })
+	}
+}
+
+// 已显示的报错切换语言后要跟着换。
+func TestLibraryErrorFollowsLocale(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.FailDownload("Library", 100)
+	h.connect()
+	h.until("书库载入失败", func() bool { return h.a.libraryErr != nil && !h.a.busy })
+	h.post(func() { h.a.section = sectionLib })
+	h.tt.Frame()
+	if !h.tt.HasText(h.a.libraryErr(zh)) {
+		t.Fatal("书库页没显示中文报错")
+	}
+	h.a.shell.locale = func() string { return "en" }
+	h.tt.SetLocale("en")
+	h.tt.Frame()
+	if en := h.a.libraryErr(locales.In("en")); !h.tt.HasText(en) || h.tt.HasText(h.a.libraryErr(zh)) {
+		t.Errorf("切到英文后报错还停在中文")
 	}
 }

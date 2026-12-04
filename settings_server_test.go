@@ -90,14 +90,14 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	scrollInto(h, zh.SettingsActionSave())
 	h.click(zh.SettingsActionSave())
 	h.settle()
-	if f.saving || f.saveErr != "" {
+	if f.saving || f.saveErr != nil {
 		t.Fatal("填错的数字发给了服务端")
 	}
 	d.text = "32"
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
-	h.until("服务端拒掉", func() bool { return !f.saving && !f.loading && f.saveErr != "" })
-	if f.settings.ImageCacheMiB != 1024 || !h.tt.HasText(f.saveErr) {
+	h.until("服务端拒掉", func() bool { return !f.saving && !f.loading && f.saveErr != nil })
+	if f.settings.ImageCacheMiB != 1024 || !h.tt.HasText(f.saveErr(zh)) {
 		t.Fatalf("拒掉后界面是 %d，提示 %q；界面文字 %q", f.settings.ImageCacheMiB, f.saveErr, h.tt.Texts())
 	}
 	if got, _ := admin.ServerSettings(context.Background()); got != want {
@@ -108,7 +108,7 @@ func TestShikiServerSettingsForAdmin(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.SettingsActionSave())
 	h.until("写失败后重读", func() bool { return !f.saving && !f.loading && f.settings.ImageCacheMiB == 2048 })
-	if f.saveErr == "" || h.tt.HasText(zh.CommonRetry()) {
+	if f.saveErr == nil || h.tt.HasText(zh.CommonRetry()) {
 		t.Fatalf("写失败的提示 %q；界面文字 %q", f.saveErr, h.tt.Texts())
 	}
 }

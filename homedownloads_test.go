@@ -276,13 +276,13 @@ func TestHomeDownloadsRecoverAfterFailure(t *testing.T) {
 	h.connect()
 	// 不等 NSFW 标记：标记读到前队列可能已经自己重取好了
 	h.until("取坏了", func() bool {
-		return h.a.homePage != nil && h.a.homePage.loaded && h.a.downloads != nil && h.a.downloads.err != ""
+		return h.a.homePage != nil && h.a.homePage.loaded && h.a.downloads != nil && h.a.downloads.err != nil
 	})
 	h.a.section = sectionHistory
 	h.runFor(100 * time.Millisecond)
 	h.a.section = sectionHome
 	h.until("回首页重取", func() bool {
-		return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) && h.a.downloads.err == ""
+		return h.queueLoaded() && h.tt.HasText(zh.CommonSectionGroup(zh.HomeModuleDownloads())) && h.a.downloads.err == nil
 	})
 }
 

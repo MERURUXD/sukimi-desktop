@@ -350,7 +350,7 @@ func (p *page) clearUpscale() {
 	p.upscaleDecision = upscale.Decision{}
 	p.upscalePending = false
 	p.upscaleDone = false
-	p.upscaleErr = ""
+	p.upscaleErr = nil
 	p.upscaleRev = 0
 	p.upscalePriority = 0
 	p.upscaleTargetH = 0
@@ -419,7 +419,7 @@ func (a *app) scheduleReaderUpscale() {
 			continue
 		}
 		p := &r.pages[i]
-		if p.image == nil || len(p.data) == 0 || p.err != "" {
+		if p.image == nil || len(p.data) == 0 || p.err != nil {
 			continue
 		}
 		targetH := pageTargetPxH(r, i, a.scale)
@@ -432,13 +432,13 @@ func (a *app) scheduleReaderUpscale() {
 				mode == upscale.ModeAuto && targetH > p.upscaleTargetH {
 				p.upscaleDone = false
 			}
-			if p.upscalePending || p.upscaleDone || p.upscaleErr != "" {
+			if p.upscalePending || p.upscaleDone || p.upscaleErr != nil {
 				continue
 			}
 		}
 		p.upscalePending = true
 		p.upscaleDone = false
-		p.upscaleErr = ""
+		p.upscaleErr = nil
 		p.upscaleRev = r.upscaleRev
 		p.upscaleTargetH = targetH
 
@@ -568,7 +568,7 @@ func (a *app) finishPageUpscaleResult(r *reader, key any, reload int, rev, gen u
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			log.Printf("页面超分失败：%v", err)
-			p.upscaleErr = errorDetail(a.messages(), err)
+			p.upscaleErr = detailOf(err)
 		}
 		return
 	}

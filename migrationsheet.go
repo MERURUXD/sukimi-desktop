@@ -146,9 +146,9 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	switch {
 	case ms == nil:
 		return
-	case ms.srcState.err != "":
+	case ms.srcState.err != nil:
 		ui.Column(c).Padding(0, 8).Children(func() {
-			problemLine(c, ms.srcState.err, func() { a.searchMigration(from, s.query, s.allLang) })
+			problemLine(c, ms.srcState.err(locales.In(c.Locale())), func() { a.searchMigration(from, s.query, s.allLang) })
 		})
 		return
 	case ms.srcState.loading:
@@ -165,7 +165,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 				case searchWait:
 					a.migrationSourceRow(c, h, locales.In(c.Locale()).MigrationUiSearching(), false)
 				case searchFail:
-					a.migrationSourceRow(c, h, h.err, true)
+					a.migrationSourceRow(c, h, h.err(locales.In(c.Locale())), true)
 				case searchOK:
 					for i, m := range h.items {
 						if i == 3 {

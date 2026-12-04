@@ -378,7 +378,7 @@ func TestUpdatesContextMenuOpensDetail(t *testing.T) {
 func TestUpdatesLoadMoreFailureShownAtBottom(t *testing.T) {
 	h := updatesHarness(t, 40)
 	u := h.a.updates
-	u.err = "更新载入失败：虚构的错误" // 假服务端不支持仅让翻页失败，直接注入错误状态
+	u.err = func(locales.Messages) string { return "更新载入失败：虚构的错误" } // 假服务端不支持仅让翻页失败，直接注入错误状态
 	h.until("滚到底", func() bool {
 		u.list.ScrollToEnd()
 		r, ok := h.tt.Find(zh.CommonRetry())

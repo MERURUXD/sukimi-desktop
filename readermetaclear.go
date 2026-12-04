@@ -15,7 +15,7 @@ type layoutIndex struct {
 	ids              []int // 单独记了阅读设置的作品
 	done             string
 	// 统计失败和清除失败分开记：统计的「重试」只重数，绝不能走到删除
-	countErr, clearErr string
+	countErr, clearErr catalogError
 }
 
 // openLayoutIndex 在设置页第一次显示时开始统计。
@@ -32,7 +32,7 @@ func (a *app) loadLayoutIndex() {
 	if x == nil || x.loading || a.metaWrites.clearing {
 		return
 	}
-	x.loading, x.countErr, x.clearErr, x.confirm = true, "", "", false
+	x.loading, x.countErr, x.clearErr, x.confirm = true, nil, nil, false
 	s, ctx := a.conn, a.sessionCtx
 	a.later(func() func() {
 		ids, err := s.MangasWithMeta(ctx, readerMetaPrefix)
@@ -42,7 +42,7 @@ func (a *app) loadLayoutIndex() {
 			}
 			x.loading = false
 			if err != nil {
-				x.countErr = a.messages().ReaderMetaCountFailed(errorDetail(a.messages(), err))
+				x.countErr = func(m locales.Messages) string { return m.ReaderMetaCountFailed(errorDetail(m, err)) }
 				return
 			}
 			x.ids, x.loaded = ids, true
@@ -58,7 +58,7 @@ func (a *app) clearLayouts() {
 		return
 	}
 	if x := a.layoutIndex; x != nil {
-		x.confirm, x.clearErr, x.done = false, "", ""
+		x.confirm, x.clearErr, x.done = false, nil, ""
 	}
 	w.clearing = true
 	s, ctx, gen, start := a.conn, a.sessionCtx, a.gen, w.seq
@@ -87,7 +87,7 @@ func (a *app) clearLayouts() {
 			}
 			if x := a.layoutIndex; x != nil {
 				if err != nil {
-					x.clearErr = a.messages().ReaderMetaClearFailed(errorDetail(a.messages(), err))
+					x.clearErr = func(m locales.Messages) string { return m.ReaderMetaClearFailed(errorDetail(m, err)) }
 				} else {
 					x.ids, x.done = nil, a.messages().ReaderMetaCleared()
 				}
@@ -118,10 +118,10 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 		hint = m.ReaderMetaCounting()
 	case a.metaWrites.clearing:
 		hint = m.ReaderMetaClearing()
-	case x.countErr != "":
-		hint = x.countErr
-	case x.clearErr != "":
-		hint = x.clearErr
+	case x.countErr != nil:
+		hint = x.countErr(m)
+	case x.clearErr != nil:
+		hint = x.clearErr(m)
 	case x.confirm:
 		hint = m.ReaderMetaConfirm(n)
 	case x.done != "":
@@ -133,11 +133,11 @@ func (a *app) layoutIndexRow(c *ui.Context) {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
 			switch {
 			case a.metaWrites.clearing || x.loading:
-			case x.countErr != "":
+			case x.countErr != nil:
 				softButton(c, m.ReaderRetry()).OnClick(a.loadLayoutIndex)
-			case x.clearErr != "":
+			case x.clearErr != nil:
 				// 清除失败后再清也要重新确认一次
-				softButton(c, m.ReaderClearAgain()).OnClick(func() { x.confirm, x.clearErr = true, "" })
+				softButton(c, m.ReaderClearAgain()).OnClick(func() { x.confirm, x.clearErr = true, nil })
 			case x.confirm:
 				softButton(c, m.ReaderCancel()).OnClick(func() { x.confirm = false })
 				softButton(c, m.ReaderClearAll()).OnClick(a.clearLayouts)

@@ -31,7 +31,7 @@ type sourcePage struct {
 	page    int          // 从 1 起（0 表示未载入）
 	more    bool
 	loading bool
-	err     string
+	err     catalogError
 	gen     int
 
 	list             ui.ListState
@@ -109,16 +109,16 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 	if fresh {
 		p.gen++
 		p.requestKey = key
-		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, ""
+		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
 		p.list.ScrollTo(0, ui.Start)
 	}
 	if a.conn == nil || a.sessionCtx == nil {
-		p.loading, p.err = false, a.messages().BrowseConnectBeforeBrowse()
+		p.loading, p.err = false, locales.Messages.BrowseConnectBeforeBrowse
 		return
 	}
 	gen, page := p.gen, p.page+1
 	q.Cursor = strconv.Itoa(page)
-	p.loading, p.err = true, ""
+	p.loading, p.err = true, nil
 	s, ctx := a.conn, a.sessionCtx
 	m := a.messages()
 	a.later(func() func() {
@@ -134,7 +134,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 			}
 			p.loading = false
 			if err != nil {
-				p.err = m.BrowseSourceNoResponse(errorDetail(m, err))
+				p.err = func(m locales.Messages) string { return m.BrowseSourceNoResponse(errorDetail(m, err)) }
 				return
 			}
 			p.page, p.more = page, r.Next != ""
@@ -177,7 +177,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 	cols := max(p.cols, 1)
 	rows := (len(p.items) + cols - 1) / cols
 	n := 1 + rows + 1
-	if _, last := p.list.Visible(); p.more && !p.loading && p.err == "" && last >= n-3 {
+	if _, last := p.list.Visible(); p.more && !p.loading && p.err == nil && last >= n-3 {
 		a.loadSourcePage(p, false)
 	}
 	box.Children(func() {
@@ -200,8 +200,8 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 			case row == n-1:
 				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
 					switch {
-					case p.err != "":
-						failBlockCentered(c, p.err, func() { a.loadSourcePage(p, len(p.items) == 0) })
+					case p.err != nil:
+						failBlockCentered(c, p.err(m), func() { a.loadSourcePage(p, len(p.items) == 0) })
 					case p.loading:
 						ui.Spinner(c)
 					case len(p.items) == 0 && p.tab == 2:

@@ -156,3 +156,42 @@ func TestImageDecodeGoesThroughLimit(t *testing.T) {
 		}
 	})
 }
+
+// 存下来稍后显示的错误要在显示时按当时的界面语言出字（catalogError），
+// 存成本地化好的字符串会在切换语言后停在旧语言。
+func TestStoredErrorsFollowLocale(t *testing.T) {
+	// 阅读器开着时进不了设置，顶栏的书签提示切不了语言
+	allowed := map[string]bool{"bookmarkError": true}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("解析 %s 失败：%v", name, err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			st, ok := n.(*ast.StructType)
+			if !ok {
+				return true
+			}
+			for _, field := range st.Fields.List {
+				if id, ok := field.Type.(*ast.Ident); !ok || id.Name != "string" {
+					continue
+				}
+				for _, fn := range field.Names {
+					n := fn.Name
+					if !allowed[n] && (n == "err" || strings.HasSuffix(n, "Err") || strings.HasSuffix(n, "Error")) {
+						t.Errorf("%s：错误字段 %s 存成了 string，请用 catalogError", fset.Position(fn.Pos()), n)
+					}
+				}
+			}
+			return true
+		})
+	}
+}

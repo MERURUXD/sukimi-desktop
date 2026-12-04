@@ -121,13 +121,13 @@ func (a *app) loadCategoryManager() {
 				return
 			}
 			if a.libraryQuery != libraryQuery || a.libraryWriting {
-				m.state = loadState{err: messages.LibraryCategoriesChanged()}
+				m.state = loadState{err: locales.Messages.LibraryCategoriesChanged}
 				return
 			}
 			a.busy = false
 			a.applyCategorySnapshot(m, snapshot, downloadRevision, progressRevision)
-			if !a.categoryTabShown() {
-				a.fail(m.state.err)
+			if !a.categoryTabShown() && m.state.err != nil {
+				a.fail(m.state.err(a.messages()))
 			}
 		}
 	})
@@ -201,7 +201,8 @@ func (a *app) applyCategorySnapshot(m *categoryManager, snapshot categorySnapsho
 	}
 	m.state = loadState{loaded: len(problems) == 0}
 	if len(problems) > 0 {
-		m.state.err = strings.Join(problems, messages.LibraryErrorSeparator()) + messages.LibraryLibraryRetrySuffix()
+		text := strings.Join(problems, messages.LibraryErrorSeparator()) + messages.LibraryLibraryRetrySuffix()
+		m.state.err = func(locales.Messages) string { return text }
 	}
 }
 
@@ -328,11 +329,11 @@ func (a *app) writeCategory(change categoryChange) {
 			if err != nil {
 				problems = append(problems, messages.LibraryCategoryChangeUnconfirmed(change.action.label(messages), errorDetail(messages, err)))
 			}
-			if m.state.err != "" {
+			if m.state.err != nil {
 				if err == nil {
 					problems = append(problems, messages.LibraryCategoryRefreshIncomplete())
 				}
-				problems = append(problems, m.state.err)
+				problems = append(problems, m.state.err(messages))
 			}
 			m.actionText = messages.LibraryCategoryDone(change.action.label(messages))
 			m.actionProblem = len(problems) > 0

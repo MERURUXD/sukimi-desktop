@@ -115,8 +115,8 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	st := &p.filters
 	if !st.loaded {
 		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			if st.err != "" && !st.loading {
-				failBlockCentered(c, st.err, func() { a.loadSourceFilters(p) })
+			if st.err != nil && !st.loading {
+				failBlockCentered(c, st.err(m), func() { a.loadSourceFilters(p) })
 				return
 			}
 			ui.Spinner(c)
@@ -131,10 +131,10 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 			a.sourceFilterItems(c, p, st.model, "", nil)
 		})
 	})
-	if st.err != "" {
+	if st.err != nil {
 		// 重载失败时条件可能已过期，提示重试且禁用应用按钮。
 		ui.Row(c).Padding(10, 20, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, st.err).FontSize(fontSmall).TextColor(errText(t)).Grow(1).MinWidth(0).Wrap()
+			ui.Text(c, st.err(m)).FontSize(fontSmall).TextColor(errText(t)).Grow(1).MinWidth(0).Wrap()
 			if !st.loading {
 				linkButton(c, m.CommonRetry(), func() { a.loadSourceFilters(p) })
 			}
@@ -154,7 +154,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 		ui.Spacer(c)
 		// 分页结果总数未知，应用按钮不显示数量。
 		label := m.BrowseFilterShowResults()
-		off := st.loading || st.err != "" || len(st.model) == 0
+		off := st.loading || st.err != nil || len(st.model) == 0
 		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).Disabled(off).
 			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
 		if off {

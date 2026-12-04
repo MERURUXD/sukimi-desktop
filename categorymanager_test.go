@@ -200,7 +200,7 @@ func TestCategoryManagerRefreshFailuresRecoverWithReadsOnly(t *testing.T) {
 			h.fake.SetManga(1, fresh)
 			a.createCategory("新增分类")
 			categoryManagerDone(h)
-			if m.state.loaded || m.state.err == "" || !strings.Contains(m.actionText, zh.LibraryCategoryRefreshIncomplete()) || !strings.Contains(m.actionText, "重试读取") {
+			if m.state.loaded || m.state.err == nil || !strings.Contains(m.actionText, zh.LibraryCategoryRefreshIncomplete()) || !strings.Contains(m.actionText, "重试读取") {
 				t.Fatalf("刷新失败没有独立反馈 %+v", m)
 			}
 			if (m.find(3) != nil) != (failed == "Library") || (a.mangaByID(1).title == fresh.Title) != (failed == "CategoriesFull") {
@@ -235,7 +235,7 @@ func TestCategoryManagerCategoryRefreshPrunesOrphansWhenLibraryFails(t *testing.
 	a.requestCategoryDeletion(1)
 	a.confirmCategoryDeletion()
 	categoryManagerDone(h)
-	if a.categoryManager.find(1) != nil || a.mangaByID(1) != old || len(old.categories) != 0 || !slices.Equal(a.strays[601].categories, []int{2}) || a.categoryManager.state.err == "" {
+	if a.categoryManager.find(1) != nil || a.mangaByID(1) != old || len(old.categories) != 0 || !slices.Equal(a.strays[601].categories, []int{2}) || a.categoryManager.state.err == nil {
 		t.Fatal("分类刷新成功但书库失败时没有清理孤儿分类，或没有保留旧作品")
 	}
 }

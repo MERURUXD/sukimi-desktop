@@ -73,7 +73,7 @@ func (e *extensionStores) setItems(r []backend.Store, err error, m locales.Messa
 	}
 	e.state = loadState{loaded: err == nil}
 	if err != nil {
-		e.state.err = m.SettingsExtensionLoadFailed(errorDetail(m, err))
+		e.state.err = func(m locales.Messages) string { return m.SettingsExtensionLoadFailed(errorDetail(m, err)) }
 		return
 	}
 	e.items = nil
@@ -202,9 +202,9 @@ func (a *app) writeExtensionStore(target, publicKey string, action extensionStor
 					problems = append(problems, m.SettingsExtensionRemoveFailed(errorDetail(m, actionErr)))
 				}
 			}
-			for _, message := range []string{e.state.err, b.extState.err, b.srcState.err} {
-				if message != "" {
-					problems = append(problems, message)
+			for _, err := range []catalogError{e.state.err, b.extState.err, b.srcState.err} {
+				if err != nil {
+					problems = append(problems, err(m))
 				}
 			}
 			if actionErr == nil && e.state.loaded && e.hasID(expected) != (action == extensionStoreAdd) {

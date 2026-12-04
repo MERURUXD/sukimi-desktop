@@ -405,7 +405,7 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	h.a.setEnhance(enhanceAuto)
 	h.until("损坏缓存退回推理并成功替换", func() bool {
 		p := h.a.reader.pages[0]
-		return p.upscaled != nil && p.upscaleErr == ""
+		return p.upscaled != nil && p.upscaleErr == nil
 	})
 	p0 = h.a.reader.pages[0]
 	if runner.keyCalls(p0.upscaleKey) != 1 {

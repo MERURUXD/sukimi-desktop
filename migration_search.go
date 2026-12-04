@@ -78,7 +78,7 @@ func (a *app) finishMigrationSources(s *migrationSearch, currentID string, r []b
 		return
 	}
 	if err != nil {
-		s.srcState = loadState{err: a.messages().MigrationSourcesLoadFailed(errorDetail(a.messages(), err))}
+		s.srcState = loadState{err: func(m locales.Messages) string { return m.MigrationSourcesLoadFailed(errorDetail(m, err)) }}
 		return
 	}
 	s.srcState = loadState{loaded: true}
@@ -100,7 +100,7 @@ func (a *app) retryMigrationSearch(hit *searchHit) {
 	if s == nil || hit == nil || hit.state != searchFail || !slices.Contains(s.hits, hit) {
 		return
 	}
-	hit.state, hit.err = searchWait, ""
+	hit.state, hit.err = searchWait, nil
 	a.fetchMigrationHit(s, hit)
 }
 
@@ -126,9 +126,9 @@ func (a *app) fetchMigrationHit(s *migrationSearch, hit *searchHit) {
 			}
 			switch {
 			case err != nil && ctxTimedOut(err):
-				hit.state, hit.err = searchFail, a.messages().MigrationSearchTimeout(int(timeout.Seconds()))
+				hit.state, hit.err = searchFail, func(m locales.Messages) string { return m.MigrationSearchTimeout(int(timeout.Seconds())) }
 			case err != nil:
-				hit.state, hit.err = searchFail, a.messages().MigrationSearchFailed(errorDetail(a.messages(), err))
+				hit.state, hit.err = searchFail, func(m locales.Messages) string { return m.MigrationSearchFailed(errorDetail(m, err)) }
 			default:
 				hit.state = searchNone
 				hit.inLib = map[int]bool{}

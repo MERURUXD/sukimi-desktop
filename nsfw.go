@@ -270,8 +270,8 @@ func (a *app) nsfwSettings(c *ui.Context) {
 		switch l := a.marks.loads[marks.NSFW]; {
 		case a.marks.noUser:
 			settingHint(c, m.LibraryNSFWNoUser()).Margin(8, 0, 0, 0)
-		case l != nil && l.err != "" && !l.busy:
-			problemLine(c, m.LibraryNSFWLoadFailed(l.err), func() { a.loadMarks(marks.NSFW) })
+		case l != nil && l.err != nil && !l.busy:
+			problemLine(c, m.LibraryNSFWLoadFailed(l.err(m)), func() { a.loadMarks(marks.NSFW) })
 		}
 		return
 	}

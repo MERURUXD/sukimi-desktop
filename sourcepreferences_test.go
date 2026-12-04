@@ -390,13 +390,13 @@ func TestSourcePreferencesLoadFailureAndRetry(t *testing.T) {
 			})
 			h.a.loadSourcePreferences()
 			h.until("图源设置载入失败", func() bool { return !p.state.loading })
-			if p.state.loaded || !strings.Contains(p.state.err, "重试") || len(p.items) == 0 || h.a.saveSourcePreference(sourcePreferenceFind(t, p, "color").position, sourcePreferenceBool(false)) == nil {
+			if p.state.loaded || !strings.Contains(p.state.err(zh), "重试") || len(p.items) == 0 || h.a.saveSourcePreference(sourcePreferenceFind(t, p, "color").position, sourcePreferenceBool(false)) == nil {
 				t.Fatal("读取失败丢失确认值、允许写入或没有重试反馈")
 			}
 			fail.Store(false)
 			h.a.loadSourcePreferences()
 			h.until("图源设置载入重试", func() bool { return p.state.loaded })
-			if p.state.err != "" {
+			if p.state.err != nil {
 				t.Fatal("重试后没有清除读取错误")
 			}
 		})

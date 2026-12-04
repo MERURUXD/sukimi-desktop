@@ -74,7 +74,7 @@ func (h *harness) pagesSettled() bool {
 	}
 	lo, hi := r.window()
 	for i := max(0, lo); i <= min(hi, len(r.pages)-1); i++ {
-		if p := r.pages[i]; p.loading || p.data == nil && p.err == "" {
+		if p := r.pages[i]; p.loading || p.data == nil && p.err == nil {
 			return false
 		}
 	}
@@ -173,7 +173,7 @@ func TestBrokenCachedPageFallsBackToServer(t *testing.T) {
 	if got := hits.total(); got != first+1 {
 		t.Fatalf("坏缓存应只让服务端多给 1 页，实际 %d", got-first)
 	}
-	if p := h.a.reader.pages[0]; p.image == nil || p.err != "" {
+	if p := h.a.reader.pages[0]; p.image == nil || p.err != nil {
 		t.Fatalf("坏缓存没有回退到服务端：%q", p.err)
 	}
 }

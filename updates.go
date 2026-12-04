@@ -39,7 +39,7 @@ type updates struct {
 	more      bool
 	loading   bool
 	stale     bool
-	err       string
+	err       catalogError
 	gen       int
 	lastCheck int64 // 秒，0 表示未知
 	checkGen  int   // 只认最后一次发出的「上次检查」请求
@@ -207,10 +207,10 @@ func (a *app) loadUpdates(u *updates, next bool, limit int) {
 			}
 			u.loading = false
 			if err != nil {
-				u.err = errorDetail(a.messages(), err)
+				u.err = detailOf(err)
 				return
 			}
-			u.err = ""
+			u.err = nil
 			var rows []update
 			var newest int64
 			for _, n := range page.Items {
@@ -445,7 +445,7 @@ func (u *updates) build(now time.Time, favs map[int]bool) []updateDay {
 
 // 无任何更新行时顶部多占一项显示空/错误提示；已有行时失败提示改在列表底部。
 func (u *updates) lead() int {
-	if len(u.rows) == 0 && (u.err != "" || !u.loading && !u.more) {
+	if len(u.rows) == 0 && (u.err != nil || !u.loading && !u.more) {
 		return 2
 	}
 	return 1
@@ -521,7 +521,7 @@ func (a *app) updatesView(c *ui.Context) {
 	lead := u.lead()
 	n := lead + len(u.lines) + 1
 	// 刚入库的长篇初始章节会被过滤，即使当前列表为空也必须继续翻页，直到拿到后续更新或无更多页
-	if _, last := u.list.Visible(); u.more && !u.loading && u.err == "" && last >= n-6 {
+	if _, last := u.list.Visible(); u.more && !u.loading && u.err == nil && last >= n-6 {
 		a.loadUpdates(u, true, updatesPage)
 	}
 	box.Children(func() {
@@ -541,7 +541,7 @@ func (a *app) updatesView(c *ui.Context) {
 					switch {
 					case u.loading:
 						ui.Spinner(c)
-					case u.err != "" && len(days) > 0:
+					case u.err != nil && len(days) > 0:
 						a.loadFailed(c, u)
 					}
 				})
@@ -561,7 +561,7 @@ func (a *app) updatesView(c *ui.Context) {
 
 func (a *app) updatesNote(c *ui.Context, u *updates) {
 	note := ui.Column(c).Padding(56, shelfRight, 0, pageLeft+feedPad)
-	if u.err != "" {
+	if u.err != nil {
 		note.Children(func() { a.loadFailed(c, u) })
 		return
 	}
@@ -572,7 +572,7 @@ func (a *app) updatesNote(c *ui.Context, u *updates) {
 
 func (a *app) loadFailed(c *ui.Context, u *updates) {
 	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
-		failBlock(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err), func() { a.loadUpdates(u, false, max(updatesPage, u.raw)) })
+		failBlock(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err(locales.In(c.Locale()))), func() { a.loadUpdates(u, false, max(updatesPage, u.raw)) })
 	})
 }
 

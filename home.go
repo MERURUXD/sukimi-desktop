@@ -18,7 +18,7 @@ type homePage struct {
 	readsCut bool
 	loaded   bool
 	loading  bool
-	err      string
+	err      catalogError
 	gen      int
 	stale    bool // 进度或历史变更后标记，下次进首页重取
 	cur      int
@@ -90,10 +90,10 @@ func (a *app) loadHome(p *homePage) {
 			}
 			p.loading = false
 			if err != nil {
-				p.err = errorDetail(a.messages(), err)
+				p.err = detailOf(err)
 				return
 			}
-			p.err, p.loaded, p.recent = "", true, r
+			p.err, p.loaded, p.recent = nil, true, r
 			a.fillHome(p)
 			a.saveHomeRecent(r)
 		}
@@ -204,9 +204,9 @@ func (a *app) homeNotice(c *ui.Context, p *homePage) {
 				a.loadLibrary()
 			}
 		}
-	case p.err != "":
+	case p.err != nil:
 		// 刷新失败时卡片里仍展示旧数据，但 stale 已清除且不会自动再拉，须提示用户手动重试
-		msg, retry = m.HomeContinueLoadFailed(p.err), func() { a.loadHome(p) }
+		msg, retry = m.HomeContinueLoadFailed(p.err(m)), func() { a.loadHome(p) }
 	default:
 		return
 	}

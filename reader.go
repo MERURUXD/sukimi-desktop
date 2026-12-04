@@ -33,13 +33,13 @@ type page struct {
 	reload          int        // 第几次重新载入换上的；同一页的旧请求回来时据此丢掉
 	look            pageLook   // image 是按哪套处理设置做的
 	loading         bool
-	err             string // 非空时阻止自动重试，仅在手动重试时清空
+	err             catalogError // 非空时阻止自动重试，仅在手动重试时清空
 	upscaled        *ui.Bitmap
 	upscaleKey      string
 	upscaleDecision upscale.Decision
 	upscalePending  bool
 	upscaleDone     bool
-	upscaleErr      string
+	upscaleErr      catalogError
 	upscaleRev      uint64
 	upscalePriority int
 	upscaleTargetH  int
@@ -505,7 +505,7 @@ func (a *app) loadPages() {
 			return
 		}
 		p := r.pages[i]
-		if p.loading || p.err != "" || p.image != nil && p.look == r.look || p.data != nil && (i < dlo || i > dhi) {
+		if p.loading || p.err != nil || p.image != nil && p.look == r.look || p.data != nil && (i < dlo || i > dhi) {
 			return
 		}
 		busy++
@@ -569,10 +569,11 @@ func (a *app) loadPage(i int) {
 			}
 			if err != nil {
 				if processing {
-					m := a.messages()
-					p.err = m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), errorDetail(m, err))
+					p.err = func(m locales.Messages) string {
+						return m.ReaderImageDecodeFailed(readerMediaFormat(m, data), len(data), errorDetail(m, err))
+					}
 				} else {
-					p.err = errorDetail(a.messages(), err)
+					p.err = detailOf(err)
 				}
 				a.loadPages()
 				return
@@ -617,7 +618,7 @@ func sniff(data []byte) string {
 }
 
 func (a *app) retryPage(i int) {
-	a.reader.pages[i].err = ""
+	a.reader.pages[i].err = nil
 	a.readerMoved()
 }
 
@@ -1086,12 +1087,12 @@ func (a *app) readerView(c *ui.Context) {
 }
 
 func (a *app) pageBody(c *ui.Context, i int) {
-	if msg := a.reader.pages[i].err; msg != "" {
+	if msg := a.reader.pages[i].err; msg != nil {
 		ink, muted := readerInk(c.Theme(), a.cfg.readerBg())
 		m := locales.In(c.Locale())
 		ui.Column(c).Fill().Center().Gap(12).Padding(80, 24).Children(func() {
 			ui.Text(c, m.ReaderPageLoadFailed()).TextColor(ink)
-			ui.Text(c, msg).TextColor(muted).Wrap().MaxWidth(560).TextAlign(ui.Center)
+			ui.Text(c, msg(m)).TextColor(muted).Wrap().MaxWidth(560).TextAlign(ui.Center)
 			ui.Button(c, m.ReaderRetry()).OnClick(func() { a.retryPage(i) })
 		})
 		return

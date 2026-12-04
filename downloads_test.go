@@ -117,7 +117,7 @@ func TestDownloadsPollingContinuesOutsidePages(t *testing.T) {
 	h.until("书库页", func() bool { return h.a.section == sectionLib })
 
 	// 命令结束后（不在下载页）由产品自己排下一次：这里只驱动产品的 scheduleDownloads
-	q.loading, q.command, q.err = false, nil, ""
+	q.loading, q.command, q.err = false, nil, nil
 	before := h.fake.Requests("Downloads")
 	h.a.scheduleDownloads(q)
 	h.until("离开下载页后按到点再取一次", func() bool { return h.fake.Requests("Downloads") > before })
