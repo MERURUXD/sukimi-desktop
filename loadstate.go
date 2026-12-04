@@ -30,6 +30,12 @@ func failBlock(c *ui.Context, msg string, retry func()) ui.Element {
 	return softButton(c.Key("retry"), locales.In(c.Locale()).CommonRetry()).OnClick(retry)
 }
 
+// failBlockCentered 用在居中排的空白区（弹出面板、整页转圈处）：多行报错也逐行居中。
+func failBlockCentered(c *ui.Context, msg string, retry func()) ui.Element {
+	ui.Text(c, msg).FontSize(fontBody).Wrap().TextAlign(ui.Center)
+	return softButton(c.Key("retry"), locales.In(c.Locale()).CommonRetry()).OnClick(retry)
+}
+
 // emptyBlock 有补充说明时画成标题加小字；只有一句时画成弱化的正文，不当标题。
 // 返回第一行，各页按自己的版式加上边距。
 func emptyBlock(c *ui.Context, title, hint string) ui.Element {

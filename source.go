@@ -201,7 +201,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
 					switch {
 					case p.err != "":
-						failBlock(c, p.err, func() { a.loadSourcePage(p, len(p.items) == 0) })
+						failBlockCentered(c, p.err, func() { a.loadSourcePage(p, len(p.items) == 0) })
 					case p.loading:
 						ui.Spinner(c)
 					case len(p.items) == 0 && p.tab == 2:

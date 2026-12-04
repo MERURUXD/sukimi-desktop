@@ -116,7 +116,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 	if !st.loaded {
 		ui.Column(c).Height(160).Padding(20).Gap(12).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			if st.err != "" && !st.loading {
-				failBlock(c, st.err, func() { a.loadSourceFilters(p) })
+				failBlockCentered(c, st.err, func() { a.loadSourceFilters(p) })
 				return
 			}
 			ui.Spinner(c)
