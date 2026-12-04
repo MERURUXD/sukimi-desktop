@@ -58,7 +58,7 @@ func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	style := glassStyleNow
 	switch {
 	case style == glassSolid || kitPainterPrefs(p).ReduceTransparency:
-		paintSolid(p, box, radii, g.interactive, g.tint)
+		paintSolid(p, box, radii, g.interactive, g.tint, g.hover)
 	case style == glassMygo:
 		paintStandardGlassSingle(p, box, radii, g.hover, g.tint)
 	case !p.Accelerated() && !glassShaderOnCPU:
@@ -97,9 +97,9 @@ func compositeOpaque(bg, fg ui.Color) ui.Color {
 	return out
 }
 
-// solidSurfaceColor 计算实底面板或按钮叠完 fillColor 与选中染灰后的最终不透明实色。
+// solidSurfaceColor 计算实底面板或按钮叠完 fillColor、选中染灰与悬停淡色后的最终不透明实色。
 // 面板同首页卡片比页面亮一档；按钮再叠一层分段控件的灰，放在页面和实底条上都分得开。
-func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color) ui.Color {
+func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color, hover float32) ui.Color {
 	c := homeCardColor(t)
 	if interactive {
 		c = compositeOpaque(c, fillColor(t))
@@ -107,12 +107,15 @@ func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color) ui.Color {
 	if tint.A > 0 {
 		c = compositeOpaque(c, tint)
 	}
+	if hover > 0 {
+		c = compositeOpaque(c, surfaceHover(t.Dark).Alpha(min(hover, 1)))
+	}
 	return c
 }
 
-func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color) {
+func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color, hover float32) {
 	t := p.Theme()
-	p.FillRadii(box, radii, solidSurfaceColor(t, interactive, tint))
+	p.FillRadii(box, radii, solidSurfaceColor(t, interactive, tint, hover))
 	if kitPainterPrefs(p).HighContrast {
 		p.Stroke(box, t.Border, max(radii[0], radii[1], radii[2], radii[3]), 1)
 	}
@@ -123,13 +126,64 @@ const glassPad = 1
 // 测试开关：无 GPU 时着色器在 CPU 上逐像素解释执行、帧耗较高，平时走快速降级路径。
 var glassShaderOnCPU = false
 
-// tintPremulOrEffect 计算玻璃选中染灰的直通 RGBA，按 0.88*(1+0.1*hover) 调节透明度。
-func glassTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
+// surfaceHover 是全应用的悬停淡色（列表行、侧栏项、玻璃胶囊共用）：浅色压暗、深色提亮。
+func surfaceHover(dark bool) ui.Color {
+	if dark {
+		return ui.RGBA(255, 255, 255, 0.08)
+	}
+	return ui.RGBA(0, 0, 0, 0.055)
+}
+
+// glassStateTint 合成玻璃胶囊的状态染色：选中染灰按 0.88 叠，悬停再盖一层 glassHoverWash。
+// 悬停只有选中的三分之一左右，不会被误认成选中；亮度微调在白玻璃上会被截顶、看不出来，故靠这层淡色。
+// 形变时水滴随按钮的悬停量一起变，与按钮本身同步。
+func glassStateTint(dark bool, tint ui.Color, hover float32) ui.Color {
+	out := tint.Alpha(0.88)
+	if hover <= 0 {
+		return out
+	}
+	return overStraight(glassHoverWash(dark).Alpha(min(hover, 1)), out)
+}
+
+// glassHoverWash 是玻璃胶囊悬停时盖的淡色。深色同 surfaceHover 提亮；浅色白玻璃若压暗到 surfaceHover
+// 那么多就与 #efefef 画布同色、轮廓溶掉，故只压 3.5%，再由 paintLiquidGlass 把外侧暗线加深一倍守住轮廓。
+func glassHoverWash(dark bool) ui.Color {
+	if dark {
+		return surfaceHover(true)
+	}
+	return ui.RGBA(0, 0, 0, 0.035)
+}
+
+// overStraight 按直通 Alpha 把 top 盖到可能半透明的 bottom 上。
+func overStraight(top, bottom ui.Color) ui.Color {
+	ta, ba := float32(top.A)/255, float32(bottom.A)/255
+	a := ta + ba*(1-ta)
+	if a <= 0 {
+		return ui.Color{}
+	}
+	ch := func(t, b uint8) uint8 {
+		return uint8((float32(t)*ta+float32(b)*ba*(1-ta))/a + 0.5)
+	}
+	return ui.RGBA(ch(top.R, bottom.R), ch(top.G, bottom.G), ch(top.B, bottom.B), a)
+}
+
+// standardTintRGBA 是标准玻璃的选中染灰：照 mygo glass.Glass，悬停只把染灰加深一成，不叠 surfaceHover。
+func standardTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
 	if c.A == 0 {
 		return [4]float32{}
 	}
 	out, _ := p.EffectColor(c)
 	out[3] = min(out[3]*0.88*(1+0.1*hover), 1)
+	return out
+}
+
+// glassTintRGBA 是 glassStateTint 的直通 RGBA，供液态 / 磨砂着色器与无 GPU 降级使用。
+func glassTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
+	st := glassStateTint(p.Theme().Dark, c, hover)
+	if st.A == 0 {
+		return [4]float32{}
+	}
+	out, _ := p.EffectColor(st)
 	return out
 }
 
@@ -140,8 +194,7 @@ func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, 
 	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
 	a1 := l.Dense
 	tint := [4]float32{l.Tint * a1, l.Tint * a1, l.Tint * a1, a1}
-	if on.A > 0 {
-		c := glassTintRGBA(p, on, hover)
+	if c := glassTintRGBA(p, on, hover); c[3] > 0 {
 		a2 := c[3]
 		for i := range 3 {
 			tint[i] = tint[i]*(1-a2) + c[i]*a2
@@ -298,6 +351,9 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 	plTint := glassTintRGBA(p, sh.platterTint, plHover)
 	drTint := glassTintRGBA(p, sh.dropTint, hover)
 	ink := inkTarget(l.ink)
+	if !p.Theme().Dark {
+		l.outline *= 1 + hover
+	}
 
 	v := glassValuesPool.Get().(*shader.Values)
 	fillLiquidGlassValues(v, sh, l, sample, rim, hair, hairK, bri, ink, plTint, drTint, alpha)
@@ -924,8 +980,8 @@ func paintStandardGlass(p *ui.Painter, area ui.Rect, sh standardGlassShape, hove
 	if hasDrop {
 		plHover = 0
 	}
-	plTint := glassTintRGBA(p, sh.platterTint, plHover)
-	drTint := glassTintRGBA(p, sh.dropTint, hover)
+	plTint := standardTintRGBA(p, sh.platterTint, plHover)
+	drTint := standardTintRGBA(p, sh.dropTint, hover)
 	sample := glassSampleRect(sh.platter, sh.drop)
 	ink := standardInk(p.Theme().Dark)
 

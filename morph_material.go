@@ -98,8 +98,8 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 		t := p.Theme()
 		paintSolidMorph(p, area, solidMorphShape{
 			platter: plSh, radii: radii, drop: drSh, dropRadius: dropR, merge: merge,
-			platterColor: solidSurfaceColor(t, platterInter, platterTint),
-			dropColor:    solidSurfaceColor(t, dropInter, dropTint),
+			platterColor: solidSurfaceColor(t, platterInter, platterTint, platterHover(m.Hover, hasDrop)),
+			dropColor:    solidSurfaceColor(t, dropInter, dropTint, m.Hover),
 			styleMix:     m.StyleMix, alpha: alpha,
 		})
 	case style == glassMygo:
@@ -140,8 +140,8 @@ func (m morphSurface) paintCPUFallback(
 	styleMix := min(max(m.StyleMix, 0), 1)
 	if solid {
 		t := p.Theme()
-		plCol := solidSurfaceColor(t, platterInter, platterTint)
-		drCol := solidSurfaceColor(t, dropInter, dropTint)
+		plCol := solidSurfaceColor(t, platterInter, platterTint, platterHover(m.Hover, hasDrop))
+		drCol := solidSurfaceColor(t, dropInter, dropTint, m.Hover)
 		highContrast := kitPainterPrefs(p).HighContrast
 		if !hasDrop {
 			paintSolidRectAlpha(p, pl, platterR, plCol, alpha, highContrast, t.Border)
@@ -484,3 +484,11 @@ var (
 
 	morphMaskValuesPool = sync.Pool{New: func() any { return morphMaskShader.NewValues() }}
 )
+
+// platterHover 同玻璃着色器：有水滴时悬停只落在水滴（按钮）上，面板不跟。
+func platterHover(hover float32, hasDrop bool) float32 {
+	if hasDrop {
+		return 0
+	}
+	return hover
+}
