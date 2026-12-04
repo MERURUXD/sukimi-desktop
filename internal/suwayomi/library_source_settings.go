@@ -5,11 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/Khan/genqlient/graphql"
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
-	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
 var (
@@ -116,20 +114,20 @@ const (
 func ReadLibrarySourceSettingsAccess(ctx context.Context, c graphql.Client) (backend.LibrarySourceSettingsAccess, error) {
 	raw, err := librarySourceSettingsField(ctx, c, "LibrarySourceSettingsAccount", librarySourceSettingsAccountQuery, nil, "user")
 	if err != nil {
-		if isLegacyLibrarySourceSettingsAccountError(err) {
+		if isLegacyAccountError(err) {
 			return backend.LibrarySourceSettingsAccess{Legacy: true, CanManageGlobal: true}, nil
 		}
 		return backend.LibrarySourceSettingsAccess{}, errLibrarySourceSettingsAccess
 	}
-	var wire librarySourceSettingsAccountWire
+	var wire settingsAccountWire
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		return backend.LibrarySourceSettingsAccess{}, errLibrarySourceSettingsAccess
 	}
-	access, err := wire.value()
+	id, global, err := wire.access()
 	if err != nil {
 		return backend.LibrarySourceSettingsAccess{}, errLibrarySourceSettingsAccess
 	}
-	return access, nil
+	return backend.LibrarySourceSettingsAccess{UserID: id, CanManageGlobal: global}, nil
 }
 
 func ReadLibrarySourceSettings(ctx context.Context, c graphql.Client, access backend.LibrarySourceSettingsAccess) (backend.LibrarySourceSettingsSnapshot, error) {
@@ -274,30 +272,6 @@ type personalLibraryUpdateSettingsPatchWire struct {
 	UpdateMangas          *bool `json:"updateMangas,omitempty"`
 }
 
-type librarySourceSettingsAccountWire struct {
-	ID          *int      `json:"id"`
-	Roles       *[]string `json:"roles"`
-	Permissions *[]string `json:"permissions"`
-}
-
-func (w librarySourceSettingsAccountWire) value() (backend.LibrarySourceSettingsAccess, error) {
-	if w.ID == nil || w.Roles == nil || w.Permissions == nil || *w.ID < 0 {
-		return backend.LibrarySourceSettingsAccess{}, errLibrarySourceSettingsResponse
-	}
-	access := backend.LibrarySourceSettingsAccess{UserID: *w.ID}
-	for _, role := range *w.Roles {
-		if role == "ADMIN" {
-			access.CanManageGlobal = true
-		}
-	}
-	for _, permission := range *w.Permissions {
-		if permission == "MANAGE_SETTINGS" {
-			access.CanManageGlobal = true
-		}
-	}
-	return access, nil
-}
-
 type globalLibrarySourceSettingsWire struct {
 	UpdateInterval       *float64 `json:"globalUpdateInterval"`
 	MaxSourcesInParallel *int     `json:"maxSourcesInParallel"`
@@ -396,62 +370,4 @@ func librarySourceSettingsField(ctx context.Context, c graphql.Client, op, query
 
 func librarySourceSettingsNull(raw json.RawMessage) bool {
 	return len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
-}
-
-func isLegacyLibrarySourceSettingsAccountError(err error) bool {
-	var list gqlerror.List
-	if !errors.As(err, &list) || len(list) == 0 {
-		return false
-	}
-	for _, item := range list {
-		if item == nil || !isLegacyLibrarySourceSettingsAccountMessage(item.Message) {
-			return false
-		}
-	}
-	return true
-}
-
-func isLegacyLibrarySourceSettingsAccountMessage(message string) bool {
-	message = strings.ToLower(message)
-	validation := strings.Contains(message, "validation") ||
-		strings.Contains(message, "cannot query field") ||
-		strings.Contains(message, "fieldundefined") ||
-		strings.Contains(message, "unknown field")
-	if !validation {
-		return false
-	}
-	unknown := strings.Contains(message, "undefined") ||
-		strings.Contains(message, "unknown") ||
-		strings.Contains(message, "cannot query field") ||
-		strings.Contains(message, "does not exist") ||
-		strings.Contains(message, "not defined") ||
-		strings.Contains(message, "not found")
-	if !unknown {
-		return false
-	}
-	for _, field := range []string{"user", "roles", "permissions"} {
-		if librarySourceSettingsMessageNamesMissingField(message, field) {
-			return true
-		}
-	}
-	return false
-}
-
-func librarySourceSettingsMessageNamesMissingField(message, field string) bool {
-	patterns := []string{
-		"cannot query field '" + field + "'",
-		`cannot query field "` + field + `"`,
-		"cannot query field `" + field + "`",
-		"field '" + field + "'",
-		`field "` + field + `"`,
-		"field `" + field + "`",
-		"fieldundefined@[" + field + "]",
-		"fieldundefined@[" + field + " ",
-	}
-	for _, pattern := range patterns {
-		if strings.Contains(message, pattern) {
-			return true
-		}
-	}
-	return false
 }

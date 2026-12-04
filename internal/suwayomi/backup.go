@@ -146,7 +146,7 @@ func (b *BackupClient) ReadSettingsAccess(ctx context.Context) (backend.BackupSe
 		return backend.BackupSettingsAccess{}, backend.ErrBackupNoSession
 	}
 	var data struct {
-		User *downloadSettingsAccountWire `json:"user"`
+		User *settingsAccountWire `json:"user"`
 	}
 	err := b.graphQL(ctx, &graphql.Request{
 		Query:     `query BackupSettingsAccount { user { id roles permissions } }`,
@@ -157,7 +157,7 @@ func (b *BackupClient) ReadSettingsAccess(ctx context.Context) (backend.BackupSe
 		if backupBoundaryError(err) {
 			return backend.BackupSettingsAccess{}, err
 		}
-		if isLegacyDownloadSettingsAccountError(err) {
+		if isLegacyAccountError(err) {
 			return backend.BackupSettingsAccess{Legacy: true, CanManageGlobal: true}, nil
 		}
 		return backend.BackupSettingsAccess{}, backend.ErrBackupSettingsAccess
