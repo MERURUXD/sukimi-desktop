@@ -1922,6 +1922,7 @@
   "offlineStoreMoveTargetBlocked": "目标文件夹中已有名为 offline 的文件",
   "offlineStoreMoveTargetOccupied": "目标文件夹中已有离线内容",
   "offlineStoreNoLocation": "没有离线保存位置",
+  "offlineStoreOpenFailed": "无法打开离线副本：{detail}",
   "offlineWorkLabel": "{title}，{count, plural, other {本机 # 话}}",
   "readerAutoCrop": "自动裁掉白边",
   "readerAutoNext": "读完自动进下一话",

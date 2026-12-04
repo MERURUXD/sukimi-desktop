@@ -11683,6 +11683,18 @@ func (msgs Messages) OfflineStoreNoLocation() string {
 	return Catalog.Format(msgs.locale, "offlineStoreNoLocation", nil)
 }
 
+// OfflineStoreOpenFailed says "无法打开离线副本：{detail}"
+// in the language the app shows.
+func OfflineStoreOpenFailed(detail string) string {
+	return In(i18n.Locale()).OfflineStoreOpenFailed(detail)
+}
+
+// OfflineStoreOpenFailed says "无法打开离线副本：{detail}"
+// in the language of msgs.
+func (msgs Messages) OfflineStoreOpenFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "offlineStoreOpenFailed", map[string]any{"detail": detail})
+}
+
 // OfflineWorkLabel says "{title}，{count, plural, other {本机 # 话}}"
 // in the language the app shows.
 func OfflineWorkLabel(title string, count int) string {

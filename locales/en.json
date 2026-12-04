@@ -1209,6 +1209,7 @@
   "offlineStoreMoveTargetBlocked": "The target folder already contains a file named “offline”",
   "offlineStoreMoveTargetOccupied": "The destination folder already contains offline copies.",
   "offlineStoreNoLocation": "No location is available for local copies.",
+  "offlineStoreOpenFailed": "Couldn't open offline copies: {detail}",
   "offlineWorkLabel": "{title}, {count, plural, one {# chapter on this computer} other {# chapters on this computer}}",
   "readerAutoCrop": "Automatically crop margins",
   "readerAutoNext": "Advance to the next chapter automatically",

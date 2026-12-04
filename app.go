@@ -193,6 +193,8 @@ type app struct {
 	// 没查到时为零值、这些都不开
 	account       backend.Account
 	offlineMoving bool
+	// offlineOpenErr 是离线副本上次没能打开的原因，打开成功即清空
+	offlineOpenErr error
 	// cacheRoot 为空时书库封面、页图不落盘（测试与演示）；snaps 为 nil 时不用本机快照
 	cacheRoot string
 	pageCache pageCache

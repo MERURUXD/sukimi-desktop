@@ -30,6 +30,11 @@ func (a *app) offlineSettings(c *ui.Context) {
 	}
 	settingHint(c, m.SettingsOfflineExplanation())
 	moving := a.offlineMoving
+	if err := a.offlineOpenErr; err != nil && st == nil && !moving {
+		problemLine(c, m.OfflineStoreOpenFailed(offlineErrorText(m, err)), func() {
+			a.reopenOffline(a.cfg.lastAccount(), false)
+		})
+	}
 	settingRow(c, m.SettingsOfflineLocation(), a.offlineRoot, func() {
 		ui.Row(c.Key("offline-dir")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if moving {
@@ -111,14 +116,15 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 			}
 			if err != nil {
 				if moved {
+					a.offlineOpenErr = err
 					m := a.messages()
 					a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, err)))
 				} else {
-					log.Printf("离线副本打不开：%v", err)
+					a.noteOfflineOpen(err)
 				}
 				return
 			}
-			a.off = &offlineState{store: st}
+			a.off, a.offlineOpenErr = &offlineState{store: st}, nil
 			// 登录若赶在副本接回来之前进了主界面，那时没有副本可回放，待回传的进度在这里补发
 			a.syncOffline()
 		})

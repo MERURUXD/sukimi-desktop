@@ -123,9 +123,40 @@ func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 	a.offlineMoving = true
 	stale := a.activeOfflineRoot()
 	a.offlineMoving = false // 迁移先结束，登录后回来
-	a.useAccount(acct, nil, stale)
+	a.useAccount(acct, nil, stale, nil)
 	runPosts(t, post, "登录后按新位置重开本机副本", func() bool { return a.off != nil && a.off.store != nil && details.Load() > 0 })
 	if got := a.off.store.Owner(); got != acct {
 		t.Errorf("重开的副本属于 %+v，应为这次登录的账号", got)
+	}
+}
+
+// 离线副本打不开时不能只记日志：要提示一次、把原因留给设置页，重试打开后清掉。
+func TestOfflineOpenFailureIsReported(t *testing.T) {
+	root := t.TempDir()
+	openOffline = func(string, backend.Account) (*offline.Store, error) { return nil, offline.ErrNoLocation }
+	t.Cleanup(func() { openOffline = offline.Open })
+
+	post := make(chan func(), 1)
+	acct := suwayomiAccount("https://offline.example")
+	a := &app{
+		offlineRoot: root,
+		cfg:         &config{Server: "https://offline.example", OfflineDir: root, Account: &acct},
+		conn:        suwayomi.NewSession("https://offline.example", backend.AuthNone, &backend.MemoryTokens{}, nil),
+		post:        func(apply func()) { post <- apply },
+	}
+	_, st, err := openAccount(context.Background(), a.conn, acct.Instance, root, nil)
+	a.useAccount(acct, st, root, err)
+	if a.off != nil || !errors.Is(a.offlineOpenErr, offline.ErrNoLocation) {
+		t.Fatalf("打不开时要记下原因：off=%v err=%v", a.off, a.offlineOpenErr)
+	}
+	if len(a.toasts) != 1 || a.toasts[0].Type != toastError {
+		t.Fatalf("应有一条失败提示，得到 %+v", a.toasts)
+	}
+
+	openOffline = offline.Open
+	a.reopenOffline(a.cfg.lastAccount(), false)
+	runPosts(t, post, "重试打开离线副本", func() bool { return a.off != nil })
+	if a.offlineOpenErr != nil {
+		t.Errorf("打开成功后要清掉原因：%v", a.offlineOpenErr)
 	}
 }

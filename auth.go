@@ -57,11 +57,13 @@ func (a *app) connect() {
 		}
 		if err != nil {
 			var local *offline.Store
+			var openErr error
 			if away && shelf == nil {
-				local = openShelf(root, last)
+				local, openErr = openShelf(root, last)
 			}
 			return func() {
 				a.busy, a.authProblem = false, connectProblem(err)
+				a.noteOfflineOpen(openErr)
 				switch {
 				case errors.Is(err, backend.ErrUnsupportedAuth):
 				case shelf != nil:
@@ -86,8 +88,9 @@ func (a *app) connect() {
 		err = s.Restore(ctx)
 		var acct backend.Account
 		var local *offline.Store
+		var openErr error
 		if err == nil {
-			acct, local = openAccount(ctx, s, info.Instance, root, cur)
+			acct, local, openErr = openAccount(ctx, s, info.Instance, root, cur)
 		}
 		return func() {
 			// 本机副本与账号等会话恢复或登录后再换上（useAccount），登录页上不开
@@ -103,7 +106,7 @@ func (a *app) connect() {
 			}
 			switch {
 			case err == nil:
-				a.useAccount(acct, local, root)
+				a.useAccount(acct, local, root, openErr)
 				a.enterMain(true)
 			case errors.Is(err, backend.ErrNoToken):
 				a.screen = screenLogin
@@ -120,48 +123,50 @@ func (a *app) connect() {
 
 // openAccount 在会话恢复或登录后查出账号、打开它的离线副本，在后台跑。cur 是手里的副本，同一个账号的接着用。
 // 除 Suwayomi（本机数据按地址存）外要查到账号；查不到的这次连接不开按账号存的本机数据。
-func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, root string, cur *offline.Store) (backend.Account, *offline.Store) {
+// 返回的 error 只说离线副本打不开，账号照样换上。
+func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, root string, cur *offline.Store) (backend.Account, *offline.Store, error) {
 	acct := backend.Account{Instance: server}
 	if server.Kind != backend.Suwayomi {
 		user, err := s.CurrentUser(ctx)
 		if err != nil {
 			log.Printf("查不到当前账号，这次不开本机副本：%v", err)
-			return backend.Account{}, nil
+			return backend.Account{}, nil, nil
 		}
 		acct.User = user
 	}
 	switch {
 	case !acct.Resolved():
-		return backend.Account{}, nil
+		return backend.Account{}, nil, nil
 	case cur != nil && cur.Owner() == acct:
-		return acct, cur
+		return acct, cur, nil
 	case root == "":
-		return acct, nil
+		return acct, nil, nil
 	}
 	st, err := openOffline(root, acct)
-	if err != nil {
-		log.Printf("离线副本打不开：%v", err)
-		return acct, nil
-	}
-	return acct, st
+	return acct, st, err
 }
 
 // openShelf 打开连不上时给看的离线副本：上次连上的那个账号的。
-func openShelf(root string, last backend.Account) *offline.Store {
+func openShelf(root string, last backend.Account) (*offline.Store, error) {
 	if root == "" || !last.Resolved() {
-		return nil
+		return nil, nil
 	}
-	st, err := openOffline(root, last)
+	return openOffline(root, last)
+}
+
+// noteOfflineOpen 记下离线副本这次打没打开：打不开时提示一次，原因留在「设置 › 离线阅读」里。
+func (a *app) noteOfflineOpen(err error) {
+	a.offlineOpenErr = err
 	if err != nil {
 		log.Printf("离线副本打不开：%v", err)
-		return nil
+		m := a.messages()
+		a.fail(m.OfflineStoreOpenFailed(offlineErrorText(m, err)))
 	}
-	return st
 }
 
 // useAccount 换上这次会话的账号和它的离线副本，并记下账号供连不上时找离线副本。
 // root 是打开 st 时用的位置：认证途中离线目录迁移过（或迁完了）的话它已过时，按现在的位置重开。
-func (a *app) useAccount(acct backend.Account, st *offline.Store, root string) {
+func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, openErr error) {
 	a.account = acct
 	switch {
 	case root != a.activeOfflineRoot():
@@ -171,8 +176,12 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string) {
 		}
 	case st == nil:
 		a.off = nil
+		a.noteOfflineOpen(openErr)
 	case a.off == nil || a.off.store != st:
 		a.off = &offlineState{store: st}
+	}
+	if st != nil {
+		a.offlineOpenErr = nil
 	}
 	if acct.Resolved() && a.cfg.lastAccount() != acct {
 		a.cfg.Account = &acct
@@ -214,15 +223,16 @@ func (a *app) login() {
 		err := s.Login(ctx, user, pw)
 		var acct backend.Account
 		var local *offline.Store
+		var openErr error
 		if err == nil {
-			acct, local = openAccount(ctx, s, server, root, cur)
+			acct, local, openErr = openAccount(ctx, s, server, root, cur)
 		}
 		return func() {
 			a.busy = false
 			switch {
 			case err == nil:
 				a.dropSnaps()
-				a.useAccount(acct, local, root)
+				a.useAccount(acct, local, root, openErr)
 				a.enterMain(false)
 			case errors.Is(err, backend.ErrBadLogin):
 				a.authProblem = locales.Messages.AuthBadCredentials
