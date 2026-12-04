@@ -138,7 +138,7 @@ func (l *labState) cardsPage(c *ui.Context) {
 	off := l.forceDisabled
 
 	// 1. 三档卡片表面对比
-	l.labSpecimen(c, m.LabCardsSurfaces(), "Surface · Subtle · Liquid Glass", func() {
+	l.labSpecimenOn(c, tk.Canvas, m.LabCardsSurfaces(), "Surface · Subtle · Liquid Glass", func() {
 		ui.Row(c).Wrap().Gap(14).Children(func() {
 			cards := []struct {
 				kind  kitCardKind
@@ -261,7 +261,7 @@ func (l *labState) cardsPage(c *ui.Context) {
 			}
 		})
 
-		ui.Box(c).Height(1).Background(tk.Hairline).Margin(4, 0)
+		ui.Box(c).Height(space2)
 		// 设置行与键帽组合
 		settingRow(c, m.LabCardsKeycapTitle(), m.LabCardsKeycapHint(), func() {
 			ui.Row(c).Gap(6).Wrap().Children(func() {

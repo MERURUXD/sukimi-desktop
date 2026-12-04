@@ -96,7 +96,7 @@ func (a *app) homeSheet(c *ui.Context, p *homePage) {
 				ui.Row(c).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Baseline).Children(func() {
 					ui.Text(c, homeModuleTitle(msgs, m.id)).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
 				})
-				ui.ButtonBase(c.Key("homeSheetDone")).Label(msgs.HomeFinishWidget()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Background(t.Accent).Shrink(0).
+				solidFace(c, ui.ButtonBase(c.Key("homeSheetDone")).Label(msgs.HomeFinishWidget()).Height(ctrlH).Padding(0, 18).Radius(ctrlR).Shrink(0), t.Accent, ctrlR).
 					Children(func() {
 						ui.Text(c, msgs.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine()
 					}).

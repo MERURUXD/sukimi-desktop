@@ -116,24 +116,8 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 				fg = opts.OnAccent
 			}
 		}
-		if hover > 0 {
-			if tk.Dark {
-				bg = bg.Mix(ui.Hex("#ffffff"), 0.10*hover)
-			} else {
-				bg = bg.Mix(ui.Hex("#000000"), 0.14*hover)
-			}
-		}
-		if press > 0 {
-			bg = bg.Mix(tk.Canvas, 0.10*press)
-		}
-		b.Background(bg).TextColor(fg)
-		if !prefs.ReduceMotion && press > 0.004 {
-			sc := 1 - 0.025*press
-			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
-		}
-		b.DrawOver(func(p *ui.Painter, rect ui.Rect) {
-			paintPrimaryRim(p, rect, r, tk.Dark, hover)
-		})
+		primaryFace(b, tk, prefs.ReduceMotion, bg, r, hover, press, 0.025)
+		b.TextColor(fg)
 	case btnSecondary:
 		bg := tk.SurfaceSubtle
 		if opts.On {
@@ -145,11 +129,10 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 		if press > 0 {
 			bg = bg.Mix(tk.SurfacePressed, 0.8*press)
 		}
-		border := tk.Hairline
-		if hover > 0 || opts.On {
-			border = tk.Border
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.Border)
 		}
-		b.Background(bg).Border(1, border).TextColor(fg)
 		if !prefs.ReduceMotion && press > 0.004 {
 			sc := 1 - 0.02*press
 			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
@@ -179,7 +162,10 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 		if press > 0 {
 			bg = bg.Mix(tk.Danger, 0.22*press)
 		}
-		b.Background(bg).Border(1, tk.DangerBorder).TextColor(fg)
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.DangerBorder)
+		}
 		if !prefs.ReduceMotion && press > 0.004 {
 			sc := 1 - 0.02*press
 			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
@@ -212,6 +198,37 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 			ui.Icon(c, opts.TrailIcon).Size(14, 14).TextColor(fg).Opacity(0.60 + 0.25*hover).Shrink(0)
 		}
 	})
+	return b
+}
+
+// primaryStateColor 让实底按钮悬停、按下时都往画布色靠：黑按钮提亮、白按钮压暗、封面色按钮变淡，
+// 任何底色都看得出变化（往黑或往白混在单色强调色上会看不出来）。
+func primaryStateColor(bg, canvas ui.Color, hover, press float32) ui.Color {
+	return bg.Mix(canvas, 0.12*hover+0.10*press)
+}
+
+// primaryFace 是实底主按钮的整套状态外观：底色随悬停、按下往画布色靠，按下按 squeeze 微缩，浅色主题画顶沿高光。
+func primaryFace(b ui.Element, tk uiTokens, reduceMotion bool, bg ui.Color, radius, hover, press, squeeze float32) {
+	b.Background(primaryStateColor(bg, tk.Canvas, hover, press))
+	if !reduceMotion && press > 0.004 {
+		sc := 1 - squeeze*press
+		b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
+	}
+	if !tk.Dark {
+		b.DrawOver(func(p *ui.Painter, rect ui.Rect) { paintPrimarySheen(p, rect, radius) })
+	}
+}
+
+// solidFace 让业务里手写的实底按钮（封面色「开始阅读」、面板的「完成」「应用」等）与 kitButton 主按钮反馈一致。
+// 须在 Disabled 之后调用：禁用时 Hovered / Pressed 恒为假，只上底色。
+func solidFace(c *ui.Context, b ui.Element, bg ui.Color, radius float32) ui.Element {
+	reduce := kitPrefs(c).ReduceMotion
+	hover, press := float32(b2i(b.Hovered())), float32(b2i(b.Pressed()))
+	if !reduce {
+		hover = b.Animate(kitHoverKey{}, hover, 130*time.Millisecond)
+		press = b.Animate(kitPressKey{}, press, 90*time.Millisecond)
+	}
+	primaryFace(b, kitTokens(c), reduce, bg, radius, hover, press, 0.025)
 	return b
 }
 
@@ -265,11 +282,8 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 				fg = opts.OnAccent
 			}
 		}
-		b.Background(bg).TextColor(fg)
-		if !prefs.ReduceMotion && press > 0.004 {
-			sc := 1 - 0.04*press
-			b.TransformOrigin(0.5, 0.5).Scale(sc, sc)
-		}
+		primaryFace(b, tk, prefs.ReduceMotion, bg, r, hover, press, 0.04)
+		b.TextColor(fg)
 	case btnSecondary:
 		bg := tk.SurfaceSubtle
 		if opts.On {
@@ -278,14 +292,20 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 		if hover > 0 {
 			bg = bg.Mix(tk.SurfaceSelected, 0.6*hover)
 		}
-		b.Background(bg).Border(1, tk.Hairline).TextColor(fg)
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.Border)
+		}
 	case btnDanger:
 		fg = tk.Danger
 		bg := tk.DangerWash
 		if hover > 0 {
 			bg = bg.Mix(tk.Danger, 0.16*hover)
 		}
-		b.Background(bg).Border(1, tk.DangerBorder).TextColor(fg)
+		b.Background(bg).TextColor(fg)
+		if tk.HighContrast {
+			b.Border(1, tk.DangerBorder)
+		}
 	default: // btnGhost
 		bg := ui.Transparent
 		if opts.On {

@@ -94,6 +94,51 @@ func TestSlidersUseSlider(t *testing.T) {
 	})
 }
 
+// 实底按钮一律套 solidFace（或用 kitButton 主按钮）：手写 Background(强调色) 没有悬停 / 按下反馈，
+// 换成 AccentHover 在深色主题（#f5f5f5 → #fff）看不出。
+func TestSolidButtonsUseSolidFace(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		if _, name := selectorCall(call); name != "Background" || len(call.Args) != 1 {
+			return
+		}
+		arg := call.Args[0]
+		if sel, ok := arg.(*ast.SelectorExpr); ok && sel.Sel.Name == "AccentHover" {
+			t.Errorf("%s 手写了 AccentHover 悬停色，实底按钮请用 solidFace", pos)
+			return
+		}
+		if solidFill(arg) && chainedFromButtonBase(call.Fun.(*ast.SelectorExpr).X) {
+			t.Errorf("%s 按钮手写了实底色，请用 solidFace", pos)
+		}
+	})
+}
+
+func solidFill(e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return e.Name == "accent"
+	case *ast.SelectorExpr:
+		return e.Sel.Name == "Accent" || e.Sel.Name == "AccentPressed" || e.Sel.Name == "Text"
+	}
+	return false
+}
+
+func chainedFromButtonBase(e ast.Expr) bool {
+	for {
+		call, ok := e.(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		if pkg, name := selectorCall(call); pkg == "ui" && name == "ButtonBase" {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		e = sel.X
+	}
+}
+
 // 应用标识与 slug 决定数据目录、单实例锁和安装位置，改了旧版的数据就找不到了。
 func TestAppIdentityIsFixed(t *testing.T) {
 	b, err := os.ReadFile("mygo.json")

@@ -599,16 +599,15 @@ func (a *app) updatesIsland(c *ui.Context, u *updates) {
 			ui.Text(c, m.UpdatesCheckProgress(a.job.done, a.job.total)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
 		}
 	})
-	label, bg, fg := m.UpdatesCheck(), t.Accent, t.AccentText
+	label, fg := m.UpdatesCheck(), t.AccentText
 	check := ui.ButtonBase(c).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).Shrink(0)
-	switch {
-	case running:
-		label, bg, fg = m.UpdatesChecking(), ui.Transparent, t.TextMuted
-		check.Disabled(true)
-	case check.Hovered():
-		bg = t.AccentHover
+	if running {
+		label, fg = m.UpdatesChecking(), t.TextMuted
+		check.Disabled(true).Background(ui.Transparent)
+	} else {
+		solidFace(c, check, t.Accent, barBtn/2)
 	}
-	check.Label(label).Background(bg).TextColor(fg).Children(func() {
+	check.Label(label).TextColor(fg).Children(func() {
 		ui.Icon(c, iconRefresh).Size(15, 15)
 		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
 	}).OnClick(a.checkUpdates)
@@ -647,16 +646,15 @@ func (a *app) updatesStatus(c *ui.Context, u *updates) {
 func (a *app) updatesCheck(c *ui.Context) {
 	t := c.Theme()
 	running := a.job != nil && a.job.running
-	label, bg, fg := locales.In(c.Locale()).UpdatesCheck(), t.Accent, t.AccentText
+	label, fg := locales.In(c.Locale()).UpdatesCheck(), t.AccentText
 	check := ui.ButtonBase(c).Height(ctrlH).Padding(0, 16, 0, 13).Gap(7).Radius(ctrlR).Shrink(0)
-	switch {
-	case running:
-		label, bg, fg = locales.In(c.Locale()).UpdatesChecking(), ui.Transparent, t.TextMuted
-		glassButton(check, t, false).Disabled(true)
-	case check.Hovered():
-		bg = t.AccentHover
+	if running {
+		label, fg = locales.In(c.Locale()).UpdatesChecking(), t.TextMuted
+		glassButton(check, t, false).Disabled(true).Background(ui.Transparent)
+	} else {
+		solidFace(c, check, t.Accent, ctrlR)
 	}
-	check.Label(label).Background(bg).TextColor(fg).Children(func() {
+	check.Label(label).TextColor(fg).Children(func() {
 		ui.Icon(c, iconRefresh).Size(15, 15)
 		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
 	}).OnClick(a.checkUpdates)

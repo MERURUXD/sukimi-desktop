@@ -346,11 +346,9 @@ func (a *app) filterPanel(c *ui.Context) {
 		}
 		ui.Spacer(c)
 		label := m.LibraryFilterApply(n)
-		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).Background(t.Accent).
+		apply := ui.ButtonBase(c.Key("apply")).Label(label).Height(32).Padding(0, 18).Radius(16).
 			Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-		if apply.Hovered() {
-			apply.Background(t.AccentHover)
-		}
+		solidFace(c, apply, t.Accent, 16)
 		if apply.Clicked() {
 			a.shelf.filter = *d
 			a.filterOpen = false

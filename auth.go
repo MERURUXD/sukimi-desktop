@@ -345,13 +345,10 @@ func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) 
 		text = busyLabel
 	}
 	b := ui.ButtonBase(c.Key("submit")).Label(text).Height(48).Margin(10, 0, 0, 0).Radius(24).Gap(8).Center()
-	switch {
-	case a.busy:
+	if a.busy {
 		b.Background(fillColor(t)).TextColor(t.TextMuted)
-	case b.Hovered():
-		b.Background(t.AccentHover).TextColor(t.AccentText)
-	default:
-		b.Background(t.Accent).TextColor(t.AccentText)
+	} else {
+		solidFace(c, b, t.Accent, 24).TextColor(t.AccentText)
 	}
 	b.OnClick(submit).Children(func() {
 		if a.busy {

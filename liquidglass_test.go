@@ -443,7 +443,7 @@ func TestSolidSurfaceColorAndHighContrast(t *testing.T) {
 		}
 		for _, interactive := range []bool{false, true} {
 			for _, tint := range []ui.Color{{}, glassOnTint(th)} {
-				want := solidSurfaceColor(th, interactive, tint)
+				want := solidSurfaceColor(th, interactive, tint, 0)
 				tt := ui.NewTesterWith(func(c *ui.Context) {
 					ui.Box(c).Size(120, 80).Background(th.Background).Children(func() {
 						ui.Box(c).Absolute().Left(20).Top(16).Size(80, 48).Radius(16).

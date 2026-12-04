@@ -94,9 +94,7 @@ type uiTokens struct {
 	InkMuted     ui.Color // 弱化辅助色
 	InkOnAccent  ui.Color // 实底主按钮上的反色文字
 
-	Accent        ui.Color
-	AccentHover   ui.Color
-	AccentPressed ui.Color
+	Accent ui.Color
 
 	Danger       ui.Color
 	DangerWash   ui.Color
@@ -125,7 +123,7 @@ func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
 			Surface:         homeCardColor(t),
 			SurfaceElevated: ui.Hex("#28282c"),
 			SurfaceSubtle:   fillColor(t),
-			SurfaceHover:    ui.RGBA(255, 255, 255, 0.08),
+			SurfaceHover:    surfaceHover(true),
 			SurfacePressed:  ui.RGBA(255, 255, 255, 0.14),
 			SurfaceSelected: navSelected(t),
 			Hairline:        ui.RGBA(255, 255, 255, 0.08),
@@ -136,8 +134,6 @@ func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
 			InkMuted:        t.TextMuted,
 			InkOnAccent:     t.AccentText,
 			Accent:          t.Accent,
-			AccentHover:     t.AccentHover,
-			AccentPressed:   t.AccentPressed,
 			Danger:          errText(t),
 			DangerWash:      ui.RGBA(240, 118, 102, 0.16),
 			DangerBorder:    ui.RGBA(240, 118, 102, 0.34),
@@ -163,7 +159,7 @@ func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
 		Surface:         homeCardColor(t),
 		SurfaceElevated: ui.Hex("#ffffff"),
 		SurfaceSubtle:   fillColor(t),
-		SurfaceHover:    ui.RGBA(0, 0, 0, 0.055),
+		SurfaceHover:    surfaceHover(false),
 		SurfacePressed:  ui.RGBA(0, 0, 0, 0.105),
 		SurfaceSelected: navSelected(t),
 		Hairline:        ui.RGBA(0, 0, 0, 0.065),
@@ -174,8 +170,6 @@ func kitTokensFor(t *ui.Theme, highContrast bool) uiTokens {
 		InkMuted:        t.TextMuted,
 		InkOnAccent:     t.AccentText,
 		Accent:          t.Accent,
-		AccentHover:     t.AccentHover,
-		AccentPressed:   t.AccentPressed,
 		Danger:          errText(t),
 		DangerWash:      ui.RGBA(179, 38, 30, 0.10),
 		DangerBorder:    ui.RGBA(179, 38, 30, 0.28),

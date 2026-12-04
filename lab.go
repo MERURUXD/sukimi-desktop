@@ -560,7 +560,6 @@ func (l *labState) labThemeToggle(c *ui.Context) {
 
 // topWorkbenchBar 是顶部浮动的材质、背景与调试检查器条（避让右侧窗口按钮胶囊）。
 func (l *labState) topWorkbenchBar(c *ui.Context) {
-	tk := kitTokens(c)
 	m := locales.In(c.Locale())
 	bar := ui.Row(c.Key("lab-topbar")).Absolute().Top(edge).Left(pageLeft).Right(capsRoom + 12).
 		Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)
@@ -570,7 +569,7 @@ func (l *labState) topWorkbenchBar(c *ui.Context) {
 		if capsuleTabs(c.Key("lab-mat-tabs"), &l.materialIdx, matLabels...).Changed() {
 			l.logEvent("Material → " + matLabels[l.materialIdx])
 		}
-		ui.Box(c).Width(1).Height(20).Background(tk.Hairline).Shrink(0)
+		ui.Box(c).Width(space1).Shrink(0)
 		// 背景切换分段控件
 		bgLabels := []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
 		if capsuleTabs(c.Key("lab-bg-tabs"), &l.backdropIdx, bgLabels...).Changed() {
@@ -756,12 +755,20 @@ func (l *labState) stageView(c *ui.Context) {
 // labSpecimen 是 Component Lab 的展示卡片外壳：在流光/彩条/封面背景上采用高通透半透明实底而非嵌套玻璃，
 // 避免「玻璃叠玻璃」的双重折射干扰，让展示其中的液态玻璃按钮、工具栏与浮层材质边界更清晰。
 func (l *labState) labSpecimen(c *ui.Context, title, spec string, body func()) {
+	l.labSpecimenOn(c, kitTokens(c).Surface, title, spec, body)
+}
+
+// labSpecimenOn 换外壳底色：展示实底卡片时外壳用画布色，卡片才像在真页面里一样比底色亮一档，不必靠描边。
+func (l *labState) labSpecimenOn(c *ui.Context, fill ui.Color, title, spec string, body func()) {
 	tk := kitTokens(c)
 	col := ui.Column(c).Padding(space5).Gap(space4).Radius(radiusLG)
 	if labBackdrop(l.backdropIdx) == labBgCanvas {
-		col.Background(tk.Surface).Border(1, tk.Hairline)
+		col.Background(fill)
 	} else {
-		col.Background(tk.Surface.Alpha(pickAlpha(tk.Dark, 0.78, 0.84))).Border(1, tk.Border)
+		col.Background(fill.Alpha(pickAlpha(tk.Dark, 0.78, 0.84)))
+	}
+	if tk.HighContrast {
+		col.Border(1, tk.Border)
 	}
 	col.Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {

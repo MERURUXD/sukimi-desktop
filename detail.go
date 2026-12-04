@@ -456,11 +456,12 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 			verb := detailReadLabel(m, action)
 			accent, on := coverAccent(d.m, t)
-			read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).Background(accent).
+			read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).
 				Children(func() {
 					ui.Icon(c, iconPlay).Size(11, 11).TextColor(on)
 					ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
 				}).OnClick(func() { a.openChapter(d, i, entryBar) })
+			solidFace(c, read, accent, barBtn/2)
 			a.entryAt(entryBar, read, barBtn/2)
 		}
 	})
@@ -606,12 +607,13 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 			verb, ch := detailReadLabel(m, action), d.chapters[i]
-			read := ui.ButtonBase(c.Key("detail-read")).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Background(accent).
+			read := ui.ButtonBase(c.Key("detail-read")).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).
 				Children(func() {
 					ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
 					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
 					ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
 				}).OnClick(func() { a.openChapter(d, i, entryHero) })
+			solidFace(c, read, accent, 18)
 			a.entryAt(entryHero, read, 18)
 		}
 		a.heroActions(c, d)

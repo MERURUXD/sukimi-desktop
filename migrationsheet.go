@@ -443,13 +443,14 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 			}
 		}
 		accent, on := coverAccent(s.to, t)
-		b := ui.ButtonBase(c.Key("mig-go")).Label(label).Height(36).Padding(0, 20).Gap(8).Radius(18).Background(accent).Disabled(off).
+		b := ui.ButtonBase(c.Key("mig-go")).Label(label).Height(36).Padding(0, 20).Gap(8).Radius(18).Disabled(off).
 			Children(func() {
 				if running {
 					ui.Spinner(c).Size(14, 14).TextColor(on)
 				}
 				ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 			})
+		solidFace(c, b, accent, 18)
 		if off {
 			b.Opacity(0.45)
 		}

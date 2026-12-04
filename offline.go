@@ -657,8 +657,8 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 			if i, action := a.offlineNext(d); i >= 0 {
 				verb := detailReadLabel(m, action)
 				ch := d.chapters[i]
-				ui.ButtonBase(c.Key("read")).Label(m.OfflineReadAction(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
-					AlignSelf(ui.Start).Background(accent).Children(func() {
+				solidFace(c, ui.ButtonBase(c.Key("read")).Label(m.OfflineReadAction(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
+					AlignSelf(ui.Start), accent, 18).Children(func() {
 					ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
 					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
 					ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)

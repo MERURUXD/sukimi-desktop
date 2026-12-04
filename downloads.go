@@ -484,11 +484,9 @@ func (a *app) downloadsToggleButton(c *ui.Context, q *downloads, h float32) {
 	if !q.running {
 		label = m.DownloadsResumeAll()
 	}
-	main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(h).Padding(0, 14).Radius(h / 2).Shrink(0).Background(t.Accent).
+	main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(h).Padding(0, 14).Radius(h / 2).Shrink(0).
 		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-	if main.Hovered() {
-		main.Background(t.AccentHover)
-	}
+	solidFace(c, main, t.Accent, h/2)
 	if main.Clicked() {
 		kind := downloadStart
 		if q.running {

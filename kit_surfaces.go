@@ -21,7 +21,7 @@ const (
 // kitBadge 渲染紧凑的语义胶囊徽章（用于计数、状态标签、版本标识等）。
 func kitBadge(c *ui.Context, text string, tone kitTone) ui.Element {
 	tk := kitTokens(c)
-	box := ui.Box(c).Height(22).Padding(0, 9).Radius(11).Center().Shrink(0)
+	box := ui.Box(c).Height(22).Padding(0, 8).Radius(11).Center().Shrink(0)
 	fg := tk.InkSecondary
 	switch tone {
 	case toneAccent:
@@ -34,7 +34,7 @@ func kitBadge(c *ui.Context, text string, tone kitTone) ui.Element {
 		box.Background(tk.WarningWash)
 		fg = tk.Warning
 	case toneDanger:
-		box.Background(tk.DangerWash).Border(1, tk.DangerBorder)
+		box.Background(tk.DangerWash)
 		fg = tk.Danger
 	case toneGlass:
 		navGlass(box)
@@ -98,6 +98,7 @@ type kitCardOpts struct {
 }
 
 // kitCard 是统一的内容容器卡片，提供一致的圆角、内边距与表面层次。
+// 同首页模块卡片，只靠比底色亮一档与留白和周围分开，不描边（高对比度除外）。
 func kitCard(c *ui.Context, opts kitCardOpts, body func()) ui.Element {
 	tk := kitTokens(c)
 	rad := opts.Radius
@@ -117,9 +118,12 @@ func kitCard(c *ui.Context, opts kitCardOpts, body func()) ui.Element {
 	case cardGlass:
 		navGlass(col)
 	case cardSubtle:
-		col.Background(tk.SurfaceSubtle).Border(1, tk.Hairline)
+		col.Background(tk.SurfaceSubtle)
 	default:
-		col.Background(tk.Surface).Border(1, tk.Hairline)
+		col.Background(tk.Surface)
+	}
+	if opts.Kind != cardGlass && tk.HighContrast {
+		col.Border(1, tk.Border)
 	}
 	return col.Children(body)
 }
@@ -232,17 +236,20 @@ func kitListRow(c *ui.Context, title, subtitle string, leading func(), trailing 
 // kitBanner 渲染行内提示横幅（支持中性、成功、警告、危险四种语义）。
 func kitBanner(c *ui.Context, title, body string, tone kitTone, action func()) ui.Element {
 	tk := kitTokens(c)
-	bg, border, fg := tk.SurfaceSubtle, tk.Hairline, tk.Ink
+	bg, fg := tk.SurfaceSubtle, tk.Ink
 	switch tone {
 	case toneSuccess:
-		bg, border, fg = tk.SuccessWash, tk.Success.Alpha(0.32), tk.Success
+		bg, fg = tk.SuccessWash, tk.Success
 	case toneWarning:
-		bg, border, fg = tk.WarningWash, tk.Warning.Alpha(0.34), tk.Warning
+		bg, fg = tk.WarningWash, tk.Warning
 	case toneDanger:
-		bg, border, fg = tk.DangerWash, tk.DangerBorder, tk.Danger
+		bg, fg = tk.DangerWash, tk.Danger
 	}
-	return ui.Row(c).Padding(12, 14).Gap(12).Radius(rowR).AlignItems(ui.Center).
-		Background(bg).Border(1, border).Children(func() {
+	row := ui.Row(c).Padding(12, 16).Gap(12).Radius(rowR).AlignItems(ui.Center).Background(bg)
+	if tk.HighContrast {
+		row.Border(1, fg.Alpha(0.6))
+	}
+	return row.Children(func() {
 		ui.Box(c).Size(8, 8).Radius(4).Background(fg).Shrink(0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, title).FontSize(fontBody).FontWeight(600).TextColor(fg).Wrap()
