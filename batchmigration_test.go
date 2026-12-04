@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -114,5 +115,100 @@ func TestBatchMigrationContinuesAfterFailure(t *testing.T) {
 	}
 	if b.chosen() != 1 {
 		t.Fatalf("失败的应能再迁：还剩 %d 部可迁", b.chosen())
+	}
+}
+
+// readyBatch 让书库里图源 2 有「虚构作品 1」「虚构作品 3」两部，目标图源 3 上各有唯一同名的 801、803，
+// 话号都对得上；返回搜完、两部都选好了的整源迁移。
+func readyBatch(t *testing.T, h *harness) *batchMigration {
+	t.Helper()
+	three := apitest.FakeManga(3)
+	three.Source = 2
+	h.fake.SetManga(3, three)
+	h.a.loadLibrary()
+	h.until("书库重读", func() bool { m := h.a.mangaByID(3); return !h.a.busy && m != nil && m.source == "2" })
+	for id, title := range map[int]string{801: "虚构作品 1", 803: "虚构作品 3"} {
+		m := apitest.FakeManga(id)
+		m.Title, m.Source, m.InLibraryAt = title, 3, 0
+		h.fake.SetManga(id, m)
+	}
+	for _, id := range []int{1, 801, 3, 803} {
+		for k := 1; k <= 2; k++ {
+			migrationChapter(h, apitest.ChapterID(id, k), float64(k), false, false)
+		}
+	}
+	h.a.openBatchMigration(librarySource{id: "2", name: "虚构图源", count: 2})
+	b := h.a.batchMig
+	h.until("目标图源列表", func() bool { return b.srcState.loaded })
+	h.a.matchBatch("3")
+	h.until("搜完", func() bool { return !b.searching() })
+	if b.chosen() != 2 {
+		t.Fatalf("选好 %d 部", b.chosen())
+	}
+	return b
+}
+
+// 排着队的也锁住；迁移中关掉面板，迁完结果还在，从设置里能再打开。
+func TestBatchMigrationHoldsQueuedAndReopens(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.a.screen = screenMain
+	b := readyBatch(t, h)
+	h.a.startBatch()
+	if !h.a.migrationOwns(1) || !h.a.migrationOwns(3) || !h.a.migrationOwns(803) {
+		t.Fatal("排着队的漫画没有锁住")
+	}
+	h.a.closeBatchMigration()
+	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	openSettingsTab(h, "sources")
+	h.tt.Frame()
+	if h.a.batchMig != b || b.open {
+		t.Fatal("迁移中关掉面板后，迁完的结果被丢掉了")
+	}
+	h.click(zh.MigrationBatchShowFull("虚构图源"))
+	if !b.open || b.items[0].state != batchMigrated {
+		t.Fatalf("再打开 %v，结果 %d", b.open, b.items[0].state)
+	}
+}
+
+// 开始退出时整批迁完当前这部就停。
+func TestBatchMigrationStopsOnQuit(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	b := readyBatch(t, h)
+	h.a.startBatch()
+	h.a.stopBatchForQuit()
+	h.until("停下", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if b.items[1].state != batchReady {
+		t.Fatalf("退出时还迁了后面的：%d", b.items[1].state)
+	}
+}
+
+// 旧条目移出后清理标记失败：再迁只做清理，不重发迁移。
+func TestBatchMigrationRetriesCleanupOnly(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
+	failed := false
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "DeleteGlobalMetas" && !failed {
+			failed = true
+			return []byte(`{"errors":[{"message":"清理回包丢失"}]}`)
+		}
+		return body
+	})
+	b := readyBatch(t, h)
+	b.items[1].to, b.items[1].state = nil, batchSkipped
+	h.a.startBatch()
+	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	it := b.items[0]
+	if it.state != batchFailed || !it.removed || h.a.mangaByID(1) != nil {
+		t.Fatalf("清理失败后 %d removed=%v", it.state, it.removed)
+	}
+	before := migrationWrites(h)
+	h.a.startBatch()
+	h.until("再迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if it.state != batchMigrated || it.removed {
+		t.Fatalf("再迁后 %d removed=%v（%v）", it.state, it.removed, it.err)
+	}
+	if after := migrationWrites(h); !slices.Equal(before, after) {
+		t.Fatalf("清理重试重发了迁移写入：%v → %v", before, after)
 	}
 }

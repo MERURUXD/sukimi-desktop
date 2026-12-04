@@ -9783,6 +9783,28 @@ func (msgs Messages) MigrationBatchSheetTitle(source string) string {
 	return Catalog.Format(msgs.locale, "migrationBatchSheetTitle", map[string]any{"source": source})
 }
 
+// MigrationBatchShow says "查看"
+// in the language the app shows.
+func MigrationBatchShow() string { return In(i18n.Locale()).MigrationBatchShow() }
+
+// MigrationBatchShow says "查看"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchShow() string {
+	return Catalog.Format(msgs.locale, "migrationBatchShow", nil)
+}
+
+// MigrationBatchShowFull says "查看「{source}」的迁移"
+// in the language the app shows.
+func MigrationBatchShowFull(source string) string {
+	return In(i18n.Locale()).MigrationBatchShowFull(source)
+}
+
+// MigrationBatchShowFull says "查看「{source}」的迁移"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchShowFull(source string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchShowFull", map[string]any{"source": source})
+}
+
 // MigrationBatchSkip says "不迁这部"
 // in the language the app shows.
 func MigrationBatchSkip() string { return In(i18n.Locale()).MigrationBatchSkip() }

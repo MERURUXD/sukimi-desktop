@@ -59,6 +59,13 @@
       }
     }
   },
+  "@migrationBatchShowFull": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
   "@migrationBatchStart": {
     "placeholders": {
       "source": {
@@ -1016,6 +1023,8 @@
   "migrationBatchRun": "{count, plural, one {Migrate # manga} other {Migrate # manga}}",
   "migrationBatchSearching": "Searching…",
   "migrationBatchSheetTitle": "Migrate manga from {source}",
+  "migrationBatchShow": "Show",
+  "migrationBatchShowFull": "Show the migration from {source}",
   "migrationBatchSkip": "Skip this one",
   "migrationBatchSkipped": "Skipped",
   "migrationBatchStart": "Migrate manga from {source}",

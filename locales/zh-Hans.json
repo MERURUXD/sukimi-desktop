@@ -433,6 +433,13 @@
       }
     }
   },
+  "@migrationBatchShowFull": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
   "@migrationBatchStart": {
     "placeholders": {
       "source": {
@@ -1708,6 +1715,8 @@
   "migrationBatchRun": "迁移 {count, number, ::group-off} 部",
   "migrationBatchSearching": "正在搜索…",
   "migrationBatchSheetTitle": "迁移「{source}」的漫画",
+  "migrationBatchShow": "查看",
+  "migrationBatchShowFull": "查看「{source}」的迁移",
   "migrationBatchSkip": "不迁这部",
   "migrationBatchSkipped": "不迁",
   "migrationBatchStart": "迁移「{source}」的漫画",

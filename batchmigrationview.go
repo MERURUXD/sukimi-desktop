@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -13,6 +14,11 @@ func (a *app) batchMigrationSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	sources := a.librarySources()
+	held := a.batchMig
+	// 迁完了、这个图源在书库里已经没有漫画的那一批也列着，好回去看结果
+	if held != nil && (held.running() || held.keep) && !slices.ContainsFunc(sources, func(s librarySource) bool { return s.id == held.fromID }) {
+		sources = append(sources, librarySource{id: held.fromID, name: held.fromName})
+	}
 	if len(sources) == 0 {
 		return
 	}
@@ -38,6 +44,11 @@ func (a *app) batchMigrationSettings(c *ui.Context) {
 			ui.Row(c.Key("batch-src-"+s.id)).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
 				rowText(c, name, sub, t.TextMuted)
 				src := s
+				// 迁移中或迁完关掉的那一批可以再打开看进度、结果
+				if held != nil && held.fromID == s.id && !held.open && (held.running() || held.keep) {
+					settingsSoftButton(c, "batch-open-"+s.id, m.MigrationBatchShow()).Label(m.MigrationBatchShowFull(name)).OnClick(func() { a.openBatchMigration(src) })
+					return
+				}
 				settingsSoftButton(c, "batch-open-"+s.id, m.MigrationBatchStartShort()).Label(m.MigrationBatchStart(name)).Disabled(busy).OnClick(func() { a.openBatchMigration(src) })
 			})
 		}
@@ -67,7 +78,11 @@ func (a *app) batchMigrationView(c *ui.Context) {
 		})
 		a.batchFooter(c, b)
 	})
-	if !b.open && a.batchMig == b {
+	switch {
+	case b.open || a.batchMig != b:
+	case b.running():
+		b.keep = true // 迁移中按 Esc 或点外面关掉的：迁完留着结果
+	case !b.keep:
 		a.closeBatchMigration()
 	}
 }
@@ -181,9 +196,9 @@ func batchStatus(m locales.Messages, b *batchMigration, it *batchItem) (string, 
 	case batchMigrating:
 		return m.MigrationBatchMigrating(to), false
 	case batchMigrated:
-		return m.MigrationBatchMigrated(to), false
+		return withWarnings(m, m.MigrationBatchMigrated(to), it.warnings), len(it.warnings) > 0
 	case batchKept:
-		return it.err(m), false
+		return withWarnings(m, it.err(m), it.warnings), len(it.warnings) > 0
 	}
 	switch {
 	case b.phase == batchChoose:
@@ -217,4 +232,11 @@ func (a *app) batchFooter(c *ui.Context, b *batchMigration) {
 			}
 		})
 	})
+}
+
+func withWarnings(m locales.Messages, s string, warnings []migrationText) string {
+	for _, w := range warnings {
+		s += m.BrowseListSeparator() + w(m)
+	}
+	return s
 }

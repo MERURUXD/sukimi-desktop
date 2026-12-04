@@ -46,10 +46,17 @@ type batchItem struct {
 	state   batchItemState
 	err     migrationText
 	picking bool // 展开候选
+	// warnings 是迁好了但有没带过去的东西（追踪关联等），迁完照样显示
+	warnings []migrationText
+	// removed 是旧条目已经移出、只差清掉旧作品标记；再迁时只做清理（同单部迁移）
+	removed bool
+	cleanup []string
 }
 
 type batchMigration struct {
-	open             bool
+	open bool
+	// keep：迁移中关掉了面板，迁完也留着结果，等用户从设置里再打开
+	keep             bool
 	fromID, fromName string
 	target           string // 目标图源 ID
 	targets          []source
@@ -69,13 +76,13 @@ type batchMigration struct {
 
 func (b *batchMigration) running() bool { return b != nil && b.phase == batchRunning }
 
-// owns 是正在迁的那一部（新旧两头），迁的时候别处不能改它。
+// owns 是这一批还没迁完的各部（新旧两头）：排着队的也算，免得轮到之前别处写了它、迁移读不到。
 func (b *batchMigration) owns(id int) bool {
 	if !b.running() {
 		return false
 	}
 	for _, it := range b.items {
-		if it.state == batchMigrating && (it.from.id == id || it.to != nil && it.to.id == id) {
+		if (it.state == batchQueued || it.state == batchMigrating) && (it.from.id == id || it.to != nil && it.to.id == id) {
 			return true
 		}
 	}
@@ -123,6 +130,10 @@ func (a *app) librarySources() []librarySource {
 }
 
 func (a *app) openBatchMigration(src librarySource) {
+	if b := a.batchMig; b != nil && b.fromID == src.id && (b.running() || b.keep) {
+		b.open, b.keep = true, false
+		return
+	}
 	if a.conn == nil || a.batchMig.running() {
 		return
 	}
@@ -160,10 +171,11 @@ func (a *app) openBatchMigration(src librarySource) {
 
 func (a *app) closeBatchMigration() {
 	b := a.batchMig
-	if b == nil || b.running() {
-		if b != nil {
-			b.open = false
-		}
+	if b == nil {
+		return
+	}
+	if b.running() {
+		b.open, b.keep = false, true
 		return
 	}
 	b.cancel()
@@ -267,27 +279,35 @@ func unmatchedMarks(from, to backend.MigrationBook) int {
 }
 
 // startBatch 依次迁选好的各部。整批占着书库写入；一部失败不影响下一部，失败的可以再迁。
+type batchJob struct {
+	it      *batchItem
+	pair    migrationPair
+	cleanup []string // 非空即只做清理
+	removed bool
+}
+
 func (a *app) startBatch() {
 	b := a.batchMig
 	if b == nil || b.running() || b.searching() || b.chosen() == 0 || a.conn == nil || a.quitting != quitRunning || a.migrationActive() {
 		return
 	}
-	var queue []*batchItem
+	var jobs []batchJob
 	for _, it := range b.items {
 		if it.to != nil && (it.state == batchReady || it.state == batchFailed) {
-			if conflict := a.migrationConflict(migrationPair{it.from.id, it.to.id}); conflict != nil {
+			pair := migrationPair{it.from.id, it.to.id}
+			if conflict := a.migrationConflict(pair); conflict != nil {
 				b.problem = conflict
 				return
 			}
-			queue = append(queue, it)
+			jobs = append(jobs, batchJob{it: it, pair: pair, cleanup: slices.Clone(it.cleanup), removed: it.removed})
 		}
 	}
 	if !a.startLibraryWrite() {
 		b.problem = locales.Messages.MigrationBusy
 		return
 	}
-	for _, it := range queue {
-		it.state, it.err, it.picking = batchQueued, nil, false
+	for _, j := range jobs {
+		j.it.state, j.it.err, j.it.warnings, j.it.picking = batchQueued, nil, nil, false
 	}
 	b.phase, b.stopping, b.problem = batchRunning, false, nil
 	b.stop.Store(false)
@@ -295,38 +315,44 @@ func (a *app) startBatch() {
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
 		var migrated, read []int
-		for _, it := range queue {
+		for _, j := range jobs {
 			if b.stop.Load() || ctx.Err() != nil {
 				break
 			}
-			pair := migrationPair{it.from.id, it.to.id}
+			it, pair := j.it, j.pair
 			a.post(func() {
 				if gen == a.gen && a.batchMig == b {
 					it.state = batchMigrating
 				}
 			})
-			from, err := readMigrationBook(ctx, s, pair.from, false)
-			var to backend.MigrationBook
-			if err == nil {
-				// 先让目标从图源取一次章节：浏览里搜到的还没有章节，没法按话号对
-				to, err = readMigrationBook(ctx, s, pair.to, true)
+			lost := 0
+			var result migrationResult
+			if j.removed {
+				result = executeMigrationCleanup(ctx, s, pair, j.cleanup, func(migrationText) {})
+			} else {
+				from, err := readMigrationBook(ctx, s, pair.from, false)
+				var to backend.MigrationBook
+				if err == nil {
+					// 先让目标从图源取一次章节：浏览里搜到的还没有章节，没法按话号对
+					to, err = readMigrationBook(ctx, s, pair.to, true)
+				}
+				if err == nil {
+					err = validateMigrationPair(from, to, false)
+				}
+				if err != nil {
+					a.post(func() {
+						if gen == a.gen && a.batchMig == b {
+							it.state = batchFailed
+							it.err = func(m locales.Messages) string { return m.MigrationPreviewError(errorDetail(m, err)) }
+						}
+					})
+					continue
+				}
+				lost = unmatchedMarks(from, to)
+				opts := defaultMigrationOptions()
+				opts.keepOld = !removeOld || lost > 0
+				result = executeMigration(ctx, s, pair, opts, func(migrationText) {})
 			}
-			if err == nil {
-				err = validateMigrationPair(from, to, false)
-			}
-			if err != nil {
-				a.post(func() {
-					if gen == a.gen && a.batchMig == b {
-						it.state = batchFailed
-						it.err = func(m locales.Messages) string { return m.MigrationPreviewError(errorDetail(m, err)) }
-					}
-				})
-				continue
-			}
-			lost := unmatchedMarks(from, to)
-			opts := defaultMigrationOptions()
-			opts.keepOld = !removeOld || lost > 0
-			result := executeMigration(ctx, s, pair, opts, func(migrationText) {})
 			migrated = append(migrated, pair.to)
 			if len(result.readIDs()) > 0 {
 				read = append(read, pair.to)
@@ -339,6 +365,13 @@ func (a *app) startBatch() {
 				if a.batchMig != b {
 					return
 				}
+				it.warnings = result.warnings
+				// 旧条目已经移出而后面的清理失败了：再迁只做清理
+				it.removed = result.err != nil && (j.removed || result.removeAttempted && result.removed)
+				it.cleanup = nil
+				if it.removed {
+					it.cleanup = slices.Clone(result.cleanupKeys)
+				}
 				switch {
 				case result.err != nil:
 					it.state = batchFailed
@@ -348,9 +381,6 @@ func (a *app) startBatch() {
 					it.err = func(m locales.Messages) string { return m.MigrationBatchKeptOld(lost) }
 				default:
 					it.state = batchMigrated
-				}
-				if a.quitting != quitRunning {
-					b.stop.Store(true)
 				}
 			})
 		}
@@ -390,6 +420,13 @@ func (a *app) startBatch() {
 func (a *app) stopBatch() {
 	if b := a.batchMig; b.running() {
 		b.stopping = true
+		b.stop.Store(true)
+	}
+}
+
+// stopBatchForQuit 在开始退出时让整批迁完当前这部就停，不管当前这部成没成。
+func (a *app) stopBatchForQuit() {
+	if b := a.batchMig; b.running() {
 		b.stop.Store(true)
 	}
 }
