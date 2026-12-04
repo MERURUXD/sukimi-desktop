@@ -146,6 +146,10 @@ func offlineManga(d *detail) offline.Manga {
 
 func (a *app) saveOffline(d *detail, idx []int) {
 	o := a.off
+	if a.offlineMoving {
+		a.fail(a.messages().OfflineMoving())
+		return
+	}
 	if o == nil || a.conn == nil {
 		a.fail(a.messages().OfflineNoStorage())
 		return

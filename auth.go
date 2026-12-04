@@ -40,7 +40,7 @@ func (a *app) connect() {
 	ctx, keys := a.sessionCtx, a.keys
 	switched := a.cfg.Server != addr
 	// 连不上时能不能看本机存的：只认上次连上的那台上的那个账号，退出登录后不给
-	root, away, last := a.offlineRoot, !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
+	root, away, last := a.activeOfflineRoot(), !switched && !a.cfg.OfflineLocked, a.cfg.lastAccount()
 	cur := a.offStore()
 	dial := a.dial
 	a.later(func() func() {
@@ -203,7 +203,7 @@ func (a *app) login() {
 		return
 	}
 	a.busy, a.authProblem = true, nil
-	s, ctx, server, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.offlineRoot, a.offStore()
+	s, ctx, server, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.activeOfflineRoot(), a.offStore()
 	a.later(func() func() {
 		err := s.Login(ctx, user, pw)
 		var acct backend.Account

@@ -408,7 +408,7 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	s.PutManga(work(), 1)
 	saveChapter(t, s, 7, 71, "moved")
 
-	if err := MoveRoot(from, to); err != nil {
+	if _, err := MoveRoot(from, to); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
@@ -421,10 +421,10 @@ func TestMoveRootCarriesCopiesAndRefusesOccupiedTarget(t *testing.T) {
 	o := open(t, other)
 	o.PutManga(work(), 1)
 	saveChapter(t, o, 7, 72, "x")
-	if err := MoveRoot(other, to); !errors.Is(err, ErrMoveTargetOccupied) {
+	if _, err := MoveRoot(other, to); !errors.Is(err, ErrMoveTargetOccupied) {
 		t.Fatalf("目标里已有离线内容时不能覆盖，得到 %v", err)
 	}
-	if err := MoveRoot(to, filepath.Join(to, "offline", "nested")); !errors.Is(err, ErrMoveIntoSelf) {
+	if _, err := MoveRoot(to, filepath.Join(to, "offline", "nested")); !errors.Is(err, ErrMoveIntoSelf) {
 		t.Fatalf("不能搬进当前的离线目录，得到 %v", err)
 	}
 	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
@@ -445,7 +445,7 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	if err := os.WriteFile(user, []byte("用户自己的文件"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := MoveRoot(from, to); !errors.Is(err, ErrMoveTargetBlocked) {
+	if _, err := MoveRoot(from, to); !errors.Is(err, ErrMoveTargetBlocked) {
 		t.Fatalf("目标里有同名文件时得到 %v", err)
 	}
 	if b, err := os.ReadFile(user); err != nil || string(b) != "用户自己的文件" {
@@ -459,8 +459,41 @@ func TestMoveRootKeepsUserFileNamedOffline(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(empty, "offline"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := MoveRoot(from, empty); err != nil {
+	if _, err := MoveRoot(from, empty); err != nil {
 		t.Fatalf("目标里是空的 offline 目录时得到 %v", err)
+	}
+}
+
+// 跨卷时先复制到暂存目录：上次中途退出留下的暂存不挡重试，旧目录等调用方确认后才删。
+func TestMoveRootAcrossVolumesStagesCopy(t *testing.T) {
+	renameRoot = func(string, string) error { return errors.New("跨卷") }
+	t.Cleanup(func() { renameRoot = os.Rename })
+	from, to := t.TempDir(), t.TempDir()
+	s := open(t, from)
+	s.PutManga(work(), 1)
+	saveChapter(t, s, 7, 71, "moved")
+	stale := filepath.Join(to, movingDir, "半份")
+	if err := os.MkdirAll(stale, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cleanup, err := MoveRoot(from, to)
+	if err != nil || cleanup == nil {
+		t.Fatalf("跨卷迁移得到 %v（cleanup 为空：%t）", err, cleanup == nil)
+	}
+	if _, err := os.Stat(filepath.Join(to, movingDir)); !os.IsNotExist(err) {
+		t.Fatal("暂存目录没有改名成 offline")
+	}
+	if b, err := open(t, to).Page(71, 0); err != nil || string(b) != "moved" {
+		t.Fatalf("搬过去后读到 %q, %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); err != nil {
+		t.Fatal("调用方确认前旧目录就被删了")
+	}
+	if err := cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(from, "offline")); !os.IsNotExist(err) {
+		t.Fatal("cleanup 之后旧目录还在")
 	}
 }
 

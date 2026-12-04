@@ -1182,6 +1182,7 @@
   "offlineLocalCopy": "Manga · Local copy",
   "offlineManifestUpdateFailed": "Couldn't update the offline catalog: {detail}",
   "offlineNoCopyReader": "This chapter isn't stored on this computer. Connect to the server to read it.",
+  "offlineMoving": "Offline copies are being moved to the new location. Try again when the move finishes.",
   "offlineNoStorage": "Chapters can't be saved because there is no local save location.",
   "offlinePageFailed": "Page {page, number}: {detail}",
   "offlineRead": "Read",

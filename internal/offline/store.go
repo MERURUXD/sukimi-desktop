@@ -832,43 +832,60 @@ func (s *Store) expire(before int64, trash *[]string) (int, error) {
 	return len(ids), nil
 }
 
-// MoveRoot 将 offline 目录迁至 to（跨卷时回退为复制后删除），目标已有内容时拒绝覆盖。
-func MoveRoot(from, to string) error {
+// MoveRoot 将 offline 目录迁至 to，目标已有内容时拒绝覆盖。同卷直接改名；跨卷先复制到
+// to 下的暂存目录再改名，复制中途退出或崩溃只留下暂存目录，下次迁移时清掉，不会挡住重试。
+// 跨卷时旧目录不在这里删：返回的 cleanup 由调用方在配置改指新位置之后再跑，
+// 免得删到一半退出时配置还指着残缺的旧目录。
+func MoveRoot(from, to string) (cleanup func() error, err error) {
 	src, dst := filepath.Join(from, "offline"), filepath.Join(to, "offline")
 	if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	// 目标里已有 offline 时只接管空目录：文件、链接是用户的，读不出的目录也不当成空的
 	if fi, err := os.Lstat(dst); err == nil {
 		if !fi.IsDir() {
-			return ErrMoveTargetBlocked
+			return nil, ErrMoveTargetBlocked
 		}
 		entries, err := os.ReadDir(dst)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if len(entries) > 0 {
-			return ErrMoveTargetOccupied
+			return nil, ErrMoveTargetOccupied
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return nil, err
 	}
 	if rel, err := filepath.Rel(src, dst); err == nil && !strings.HasPrefix(rel, "..") {
-		return ErrMoveIntoSelf
+		return nil, ErrMoveIntoSelf
 	}
 	if err := os.MkdirAll(to, 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	os.Remove(dst) // 空目录挡着改名
-	if os.Rename(src, dst) == nil {
-		return nil
+	if renameRoot(src, dst) == nil {
+		return nil, nil
 	}
-	if err := copyTree(src, dst); err != nil {
-		os.RemoveAll(dst)
-		return err
+	stage := filepath.Join(to, movingDir)
+	if err := os.RemoveAll(stage); err != nil {
+		return nil, err
 	}
-	return os.RemoveAll(src)
+	if err := copyTree(src, stage); err != nil {
+		os.RemoveAll(stage)
+		return nil, err
+	}
+	if err := os.Rename(stage, dst); err != nil {
+		os.RemoveAll(stage)
+		return nil, err
+	}
+	return func() error { return os.RemoveAll(src) }, nil
 }
+
+// renameRoot 是同卷整目录改名，测试里换成失败以走跨卷的复制。
+var renameRoot = os.Rename
+
+// movingDir 是跨卷迁移时的暂存目录名，只由 MoveRoot 建和删。
+const movingDir = ".offline-moving"
 
 func copyTree(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {

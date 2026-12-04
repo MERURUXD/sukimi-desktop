@@ -1,9 +1,11 @@
 package main
 
 import (
+	"log"
 	"path/filepath"
 	"strconv"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -90,6 +92,45 @@ func (a *app) openOfflineDir() error {
 	return a.shell.openPath(a.offlineRoot)
 }
 
+// reopenOffline 在迁移结束后把本机副本接回来：连着时是会话现在的账号（迁移中可能换过），
+// 离线书架上是迁移前书架的账号。moved 时打不开要单独提示，没搬成时与启动时打不开一样只当没有。
+func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
+	owner := shelfOwner
+	if a.conn != nil {
+		owner = a.account
+	}
+	root := a.offlineRoot
+	if !owner.Resolved() || root == "" {
+		return
+	}
+	go func() {
+		st, err := openOffline(root, owner)
+		a.post(func() {
+			if a.offlineMoving || a.offlineRoot != root || a.off != nil || (a.conn != nil && a.account != owner) {
+				return
+			}
+			if err != nil {
+				if moved {
+					m := a.messages()
+					a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, err)))
+				} else {
+					log.Printf("离线副本打不开：%v", err)
+				}
+				return
+			}
+			a.off = &offlineState{store: st}
+		})
+	}()
+}
+
+// activeOfflineRoot 是此刻能打开本机副本的位置；迁移中为空，等迁完由 reopenOffline 打开。
+func (a *app) activeOfflineRoot() string {
+	if a.offlineMoving {
+		return ""
+	}
+	return a.offlineRoot
+}
+
 // 正在下载离线副本时禁止更改目录，避免迁移过程中继续写入旧位置。
 func (a *app) pickOfflineDir() error {
 	if o := a.off; o != nil && len(o.jobs) > 0 {
@@ -103,40 +144,31 @@ func (a *app) pickOfflineDir() error {
 		return nil
 	}
 	from, to := a.offlineRoot, filepath.Clean(picked[0])
-	a.offlineMoving = true
+	// 迁移期间卸下本机副本：读写都不碰正在搬的目录，连接、登录也不在这时打开它（见 activeOfflineRoot）
 	owner := a.offlineOwner()
+	a.offlineMoving, a.off = true, nil
 	// 不走 later：换会话也得把搬完的结果记下来，不然配置还指着旧位置
 	go func() {
-		err := offline.MoveRoot(from, to)
-		var st *offline.Store
-		var openErr error
-		if err == nil && owner.Resolved() {
-			st, openErr = openOffline(to, owner)
-		}
+		cleanup, err := offline.MoveRoot(from, to)
 		a.post(func() {
 			a.offlineMoving = false
 			m := a.messages()
 			if err != nil {
 				a.fail(m.SettingsOfflineMoveFailed(offlineErrorText(m, err)))
-				return
-			}
-			// 文件已搬走：清单打不开也要改指新目录
-			a.offlineRoot, a.cfg.OfflineDir = to, to
-			a.saveConfig()
-			if a.offlineOwner() != owner {
-				return
-			}
-			if openErr != nil {
-				// 与启动时打不开一样当作没有本机副本：a.off 非空即有可用的 store，各处「存到本机」只看它
-				a.off = nil
-				a.fail(m.SettingsOfflineMoveOpenedFailed(offlineErrorText(m, openErr)))
-			} else if st != nil {
-				// 上一次移动后打不开、a.off 已置空时，这次打开成功要把本机副本接回来
-				if a.off == nil {
-					a.off = &offlineState{}
+			} else {
+				// 文件已搬走：清单打不开也要改指新目录
+				a.offlineRoot, a.cfg.OfflineDir = to, to
+				a.saveConfig()
+				if cleanup != nil {
+					go func() {
+						if err := cleanup(); err != nil {
+							log.Printf("旧的离线目录没删干净：%v", err)
+						}
+					}()
 				}
-				a.off.store = st
 			}
+			a.reopenOffline(owner, err == nil)
+			a.finishMigrationQuit()
 		})
 	}()
 	return nil

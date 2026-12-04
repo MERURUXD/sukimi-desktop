@@ -43,12 +43,10 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if err := a.pickOfflineDir(); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case apply := <-post:
-		apply()
-	case <-time.After(5 * time.Second):
-		t.Fatal("等不到离线目录迁移结果")
+	if a.off != nil || a.activeOfflineRoot() != "" {
+		t.Error("迁移期间本机副本要卸下，连接也不能在旧位置打开它")
 	}
+	runPosts(t, post, "离线目录迁移结果", func() bool { return len(a.toasts) > 0 })
 
 	if a.offlineRoot != to || a.cfg.OfflineDir != to || a.offlineMoving {
 		t.Errorf("搬完以后位置应改成新目录：%q、%q、%v", a.offlineRoot, a.cfg.OfflineDir, a.offlineMoving)
@@ -70,13 +68,18 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if err := a.pickOfflineDir(); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case apply := <-post:
-		apply()
-	case <-time.After(5 * time.Second):
-		t.Fatal("等不到改回原位置的结果")
-	}
-	if a.off == nil || a.off.store == nil {
-		t.Fatal("改回能打开的位置后本机副本没接回来")
+	runPosts(t, post, "改回原位置后接回本机副本", func() bool { return a.off != nil && a.off.store != nil })
+}
+
+// runPosts 依次执行后台投递回界面线程的回调，直到 done。
+func runPosts(t *testing.T, post chan func(), what string, done func() bool) {
+	t.Helper()
+	for !done() {
+		select {
+		case apply := <-post:
+			apply()
+		case <-time.After(5 * time.Second):
+			t.Fatalf("等不到%s", what)
+		}
 	}
 }

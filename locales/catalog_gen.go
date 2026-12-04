@@ -11395,6 +11395,16 @@ func (msgs Messages) OfflineNoCopyReader() string {
 	return Catalog.Format(msgs.locale, "offlineNoCopyReader", nil)
 }
 
+// OfflineMoving says "离线副本正在移到新位置，移完后再存"
+// in the language the app shows.
+func OfflineMoving() string { return In(i18n.Locale()).OfflineMoving() }
+
+// OfflineMoving says "离线副本正在移到新位置，移完后再存"
+// in the language of msgs.
+func (msgs Messages) OfflineMoving() string {
+	return Catalog.Format(msgs.locale, "offlineMoving", nil)
+}
+
 // OfflineNoStorage says "没有离线保存位置，无法保存"
 // in the language the app shows.
 func OfflineNoStorage() string { return In(i18n.Locale()).OfflineNoStorage() }

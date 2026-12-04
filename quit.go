@@ -71,7 +71,8 @@ func (a *app) readyToQuit() bool {
 	a.stopBatchForQuit()
 	// 窗口先藏起来，看着就像已经退了
 	run(a.shell.hide)
-	if !a.migrationActive() {
+	// 迁移（含离线目录迁移）不设时限：半途退出比多等一会儿代价大，结束时自己收尾
+	if !a.migrationActive() && !a.offlineMoving {
 		a.scheduleQuitDeadline()
 	}
 	return false
@@ -93,7 +94,7 @@ func (a *app) finishMigrationQuit() {
 }
 
 func (a *app) finishQuit() {
-	if a.quitting != quitFlushing || a.migrationActive() {
+	if a.quitting != quitFlushing || a.migrationActive() || a.offlineMoving {
 		return
 	}
 	a.quitting = quitDone
