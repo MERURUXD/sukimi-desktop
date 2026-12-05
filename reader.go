@@ -112,6 +112,9 @@ type reader struct {
 	chList    ui.ListState
 	chMotion  popMotion
 	setMotion popMotion
+	// 换话菜单的搜索框文字、列表最后一次按它滚动时的值，和按它筛出的话（原下标，新的在前；不在搜索时为 nil）
+	chQuery, chMatched string
+	chShown            []int
 	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
 	seek        float64
 	compareOrig bool // 开启画面增强时按住 O 临时展示原图
@@ -126,6 +129,14 @@ const (
 	popChapters
 	popSettings
 )
+
+// chapterAt 是换话菜单第 row 行的话。
+func (r *reader) chapterAt(row int) int {
+	if r.chShown != nil {
+		return r.chShown[row]
+	}
+	return len(r.d.chapters) - 1 - row
+}
 
 func (r *reader) toggle(p readerPop) {
 	if r.pop == p {
@@ -161,7 +172,7 @@ func (a *app) newReader(d *detail) *reader {
 		fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
 	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
 	r.list.Key = func(i int) any { return r.pages[i].key(d) }
-	r.chList.Key = func(i int) any { return d.chapters[len(d.chapters)-1-i].id }
+	r.chList.Key = func(row int) any { return d.chapters[r.chapterAt(row)].id }
 	return r
 }
 
@@ -1294,6 +1305,7 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			})
 			chapters = barIconBase(c, m.ReaderChapters(), iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {
 				r.toggle(popChapters)
+				r.chQuery, r.chMatched, r.chShown = "", "", nil
 				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, ui.Center)
 			})
 			// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
@@ -1368,9 +1380,42 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 	r.popover(c, popChapters, anchor, &r.chMotion, menuR, func(panel ui.Element) {
 		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label(m.ReaderChapterMenu())
 	}, func() {
-		h := min(menuMaxH-2*menuPad, float32(len(chs)*menuItemH))
-		ui.List(c, &r.chList, len(chs), func(row int) {
-			i := len(chs) - 1 - row
+		// 列表要滚时顶上带搜索框，同选项菜单
+		listH := float32(menuMaxH - 2*menuPad)
+		search := float32(len(chs)*menuItemH) > listH
+		n := len(chs)
+		r.chShown = nil
+		if search {
+			listH -= menuItemH + menuPad - 1
+			if r.chQuery != "" {
+				r.chShown = menuMatches(len(chs), func(row int) string { return chs[len(chs)-1-row].name }, r.chQuery)
+				for k, row := range r.chShown {
+					r.chShown[k] = len(chs) - 1 - row
+				}
+				n = len(r.chShown)
+			}
+			if r.chQuery != r.chMatched {
+				r.chMatched = r.chQuery
+				if r.chQuery == "" {
+					r.chList.ScrollTo(len(chs)-1-cur, ui.Center)
+				} else {
+					r.chList.ScrollTo(0, ui.Start)
+				}
+			}
+			menuSearch(c, &r.chQuery, func() {
+				if len(r.chShown) > 0 {
+					r.pop = popNone
+					a.goChapter(r.chShown[0])
+				}
+			})
+		}
+		if n == 0 {
+			ui.Column(c).Padding(menuPad - 1).Children(func() { menuNoMatch(c, r.chQuery) })
+			return
+		}
+		h := min(listH, float32(n*menuItemH))
+		ui.List(c, &r.chList, n, func(row int) {
+			i := r.chapterAt(row)
 			ch := chs[i]
 			status := m.ReaderStatusUnread()
 			showStatus := i == cur || ch.inProgress() || ch.read

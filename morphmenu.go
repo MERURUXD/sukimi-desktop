@@ -11,10 +11,12 @@ import (
 type choiceMenu struct {
 	open   bool
 	motion popMotion
-	hi     int          // 高亮项索引，-1 为无
+	hi     int          // 高亮项在筛出的项里的位置，-1 为无
 	seen   bool         // 帧存活标记，按钮未绘制时由 sweepMenus 清理
 	items  []menuChoice // 动作菜单点开时定下的项
 	width  float32      // 动作菜单点开时按文字量出的宽
+	// 搜索框的文字和高亮最后一次按它重置时的值
+	query, matched string
 	// 指针点开菜单的时刻和落点（相对按钮），键盘点开时为零值。
 	pressAt        time.Time
 	pressX, pressY float32
@@ -98,7 +100,7 @@ func (a *app) toggleMenu(c *ui.Context, key string, b ui.Element) (m *choiceMenu
 			}
 			a.menus[key] = m
 		}
-		m.open, m.hi = !m.open, -1
+		m.open, m.hi, m.query, m.matched = !m.open, -1, "", ""
 		opened = m.open
 		a.menu = nil
 		m.pressAt = time.Time{}
@@ -117,19 +119,8 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 			it.do()
 		}
 	}
-	step := func(d int) {
-		if len(items) == 0 {
-			return
-		}
-		if m.hi < 0 {
-			m.hi = len(items)
-			if d > 0 {
-				m.hi = -1
-			}
-		}
-		m.hi = ((m.hi+d)%len(items) + len(items)) % len(items)
-	}
-	// 选项多到要滚时底色不滑：滚动时悬停的项一直在换，滑着的底会拖在后面（阅读器换话菜单也是这样）
+	// 选项多到要滚时底色不滑：滚动时悬停的项一直在换，滑着的底会拖在后面（阅读器换话菜单也是这样）。
+	// 要滚的菜单顶上带搜索框，按项名筛。
 	tall := float32(2 * menuPad)
 	for _, it := range items {
 		tall += menuItemH
@@ -138,35 +129,69 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 		}
 	}
 	slide := tall <= menuMaxH
+	search := !slide
+	shown := menuMatches(len(items), func(i int) string { return items[i].label }, m.query)
+	if m.query != m.matched {
+		// 打字时高亮第一项，回车就选它
+		m.matched, m.hi = m.query, -1
+		if m.query != "" && len(shown) > 0 {
+			m.hi = 0
+		}
+	}
+	step := func(d int) {
+		if len(shown) == 0 {
+			return
+		}
+		if m.hi < 0 {
+			m.hi = len(shown)
+			if d > 0 {
+				m.hi = -1
+			}
+		}
+		m.hi = ((m.hi+d)%len(shown) + len(shown)) % len(shown)
+	}
+	enter := func() {
+		if m.hi >= 0 && m.hi < len(shown) {
+			choose(items[shown[m.hi]])
+		}
+	}
 	iconed := slices.ContainsFunc(items, func(it menuChoice) bool { return it.icon != nil })
 	popMorph(c, b, &m.open, &m.motion, src, menuR, func(p ui.Element) {
-		p.AttachTo(b, at, at).Width(max(width, b.Bounds().W)).MaxHeight(menuMaxH).Label(label).AutoFocus()
+		p.AttachTo(b, at, at).Width(max(width, b.Bounds().W)).MaxHeight(menuMaxH).Label(label)
+		if !search {
+			p.AutoFocus()
+		}
 		p.OnShortcut(0, ui.KeyDown, func() { step(1) })
 		p.OnShortcut(0, ui.KeyUp, func() { step(-1) })
-		p.OnShortcut(0, ui.KeyEnter, func() {
-			if m.hi >= 0 && m.hi < len(items) {
-				choose(items[m.hi])
-			}
-		})
+		p.OnShortcut(0, ui.KeyEnter, enter)
 	}, func() {
+		if search {
+			menuSearch(c, &m.query, enter)
+		}
 		ui.Scroll(c).Shrink(1).Children(func() {
 			ui.Column(c).Padding(menuPad - 1).Children(func() {
+				if len(shown) == 0 {
+					menuNoMatch(c, m.query)
+					return
+				}
 				// 先建出所有项、读完悬停再上底色：边建边改 hi，指针折返那一帧新旧两项会同时亮着，底色瞬移。
-				rows := make([]ui.Element, len(items))
-				for i, it := range items {
-					if it.gap {
+				// 按原下标定键，筛选时各项的悬停与动画状态跟着项走。
+				rows := make([]ui.Element, len(shown))
+				for k, i := range shown {
+					it := items[i]
+					if it.gap && m.query == "" {
 						ui.Box(c).Height(menuGap)
 					}
-					rows[i] = ui.ButtonBase(c.Key(i)).Label(it.label).Checked(it.on).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).
+					rows[k] = ui.ButtonBase(c.Key(i)).Label(it.label).Checked(it.on).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).
 						Radius(menuItemR).AlignItems(ui.Center)
-					if rows[i].Hovered() {
-						m.hi = i
+					if rows[k].Hovered() {
+						m.hi = k
 					}
 				}
-				for i, it := range items {
-					item := rows[i]
+				for k, i := range shown {
+					it, item := items[i], rows[k]
 					fill := ui.RGBA(128, 128, 128, 0.16)
-					if m.hi == i && !slide {
+					if m.hi == k && !slide {
 						item.Background(fill)
 					}
 					now := c.Now()
@@ -175,7 +200,7 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 							choose(it)
 						}
 					}).Children(func() {
-						if m.hi == i && slide {
+						if m.hi == k && slide {
 							rowSlide(c, m, fill, menuItemR)
 						}
 						fg := c.Theme().Text
