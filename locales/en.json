@@ -1023,6 +1023,7 @@
   "migrationBatchKeptOld": "Migrated; {count, plural, one {# read or bookmarked chapter} other {# read or bookmarked chapters}} didn't match, so the old entry was kept",
   "migrationBatchMatched": "→ {title}",
   "migrationBatchMigrated": "Migrated to {title}",
+  "migrationBatchNSFWSourceFailed": "Migrated, but the new source couldn’t be marked NSFW: {detail}",
   "migrationBatchMigrating": "Migrating to {title}…",
   "migrationBatchNoHits": "No results",
   "migrationBatchNoTargets": "There is no other source to migrate to. Install the target source's extension first.",

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -364,6 +365,8 @@ func (a *app) pickBatchTarget(it *batchItem, to *manga) {
 type batchJob struct {
 	it *batchItem
 	m  migrationState
+	// to 是这一部的目标图源：定死的那部可能与整批现在选的不同
+	to string
 	// 排着队没轮到就停了的，回到排队前的状态
 	state batchItemState
 	err   migrationText
@@ -437,7 +440,7 @@ func (a *app) startBatch() {
 		}
 		m := *it.mig
 		m.cleanupKeys = slices.Clone(m.cleanupKeys)
-		jobs = append(jobs, batchJob{it: it, m: m, state: it.state, err: it.err})
+		jobs = append(jobs, batchJob{it: it, m: m, to: it.to.source, state: it.state, err: it.err})
 	}
 	if !a.startLibraryWrite() {
 		b.problem = locales.Messages.MigrationBusy
@@ -448,9 +451,10 @@ func (a *app) startBatch() {
 	}
 	b.phase, b.stopping, b.problem = batchRunning, false, nil
 	b.stop.Store(false)
-	s, ctx, gen, removeOld := a.conn, a.sessionCtx, a.gen, b.removeOld
+	s, ctx, gen, removeOld, from := a.conn, a.sessionCtx, a.gen, b.removeOld, b.fromID
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
+		var moved []string // 迁成了的目标图源
 		for _, j := range jobs {
 			if b.stop.Load() || ctx.Err() != nil {
 				break
@@ -462,6 +466,10 @@ func (a *app) startBatch() {
 				}
 			})
 			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost)
+			// 目标作品在书库里（收尾没成、回包丢了也算），这部就到了目标图源上
+			if err == nil && result.targetInLibrary(m.pair.to) && !slices.Contains(moved, j.to) {
+				moved = append(moved, j.to)
+			}
 			a.post(func() {
 				if gen != a.gen || a.batchMig != b {
 					return
@@ -489,14 +497,24 @@ func (a *app) startBatch() {
 				}
 			})
 		}
+		var nsfwErr error
+		if len(moved) > 0 {
+			nsfwErr = carryNSFWSource(ctx, s, from, moved)
+		}
 		return func() {
 			if gen != a.gen {
 				a.finishMigrationQuit() // 换了服务端，书库写入等状态已经重置
 				return
 			}
 			a.endLibraryWrite()
+			if len(moved) > 0 {
+				a.loadMarks(marks.NSFW)
+			}
 			if a.batchMig == b {
 				b.phase, b.stopping = batchDone, false
+				if nsfwErr != nil {
+					b.problem = func(m locales.Messages) string { return m.MigrationBatchNSFWSourceFailed(errorDetail(m, nsfwErr)) }
+				}
 				for _, j := range jobs {
 					if j.it.state == batchQueued || j.it.state == batchMigrating {
 						j.it.state, j.it.err = j.state, j.err
@@ -506,6 +524,33 @@ func (a *app) startBatch() {
 			a.finishMigrationQuit()
 		}
 	})
+}
+
+// carryNSFWSource 让迁到新图源的作品接着按图源算 NSFW：旧图源整个标了的，迁成了的目标图源 to 也标上，已标的不动。
+// 旧图源的标记留着，它本身还是那样。
+func carryNSFWSource(ctx context.Context, s backend.Conn, from string, to []string) error {
+	old := marks.NSFWSourceKey(from)
+	keys := []string{old}
+	for _, id := range to {
+		keys = append(keys, marks.NSFWSourceKey(id))
+	}
+	got, err := s.GlobalMetaKeys(ctx, keys)
+	if err != nil {
+		return markError(err, locales.Messages.MigrationErrorMissingMarks)
+	}
+	if got[old] != "1" {
+		return nil
+	}
+	var set []backend.MetaEntry
+	for _, k := range keys[1:] {
+		if got[k] != "1" {
+			set = append(set, backend.MetaEntry{Key: k, Value: "1"})
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return markError(s.SetGlobalMeta(ctx, set), locales.Messages.MigrationErrorAllMarksUnconfirmed)
 }
 
 func (a *app) stopBatch() {
