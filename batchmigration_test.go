@@ -557,3 +557,48 @@ func TestBatchMigrationCarriesSourceNSFW(t *testing.T) {
 		t.Fatalf("不该报错：%s", b.problem(zh))
 	}
 }
+
+// 没收尾的一部目标定死：整批改选了别的图源后重试，NSFW 只标到它实际迁去的图源。
+// 收尾失败时新作品已入库，那次就标上。
+func TestBatchMigrationCarriesNSFWToPinnedTarget(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
+	h.fake.SetGlobalMeta("sukimi.later.1.1", "1000")
+	var mu sync.Mutex
+	failDelete := true
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		mu.Lock()
+		defer mu.Unlock()
+		if op == "DeleteGlobalMetas" && failDelete {
+			failDelete = false
+			return []byte(`{"errors":[{"message":"清理回包丢失"}]}`)
+		}
+		return body
+	})
+	b := readyBatch(t, h)
+	b.items[1].to, b.items[1].state = nil, batchSkipped
+	h.a.startBatch()
+	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	it := b.items[0]
+	if it.state != batchFailed || !it.mig.sourceRemoved {
+		t.Fatalf("清理失败后 %d removed=%v", it.state, it.mig.sourceRemoved)
+	}
+	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
+		t.Fatalf("新作品已入库，目标图源该标上：%q", v)
+	}
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.3", "0") // 当作没标，看重试会不会补上
+	h.a.matchBatch("4")
+	h.until("重搜完", func() bool { return !b.searching() })
+	b.items[1].to, b.items[1].state = nil, batchSkipped
+	h.a.startBatch()
+	h.until("清理重试完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if it.state != batchMigrated {
+		t.Fatalf("清理重试后 %d（%v）", it.state, it.err)
+	}
+	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
+		t.Fatalf("实际迁去的图源没标上：%q", v)
+	}
+	if _, ok := h.fake.GlobalMeta("sukimi.nsfw.1.s.4"); ok {
+		t.Fatal("整批现在选的图源没迁去任何作品，不该标")
+	}
+}
