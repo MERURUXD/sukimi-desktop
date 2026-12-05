@@ -602,3 +602,30 @@ func TestBatchMigrationCarriesNSFWToPinnedTarget(t *testing.T) {
 		t.Fatal("整批现在选的图源没迁去任何作品，不该标")
 	}
 }
+
+// 入库在服务端做成了、回包丢了：迁移后的重读确认目标在书库，目标图源照样标上。
+func TestBatchMigrationCarriesNSFWWhenAddResponseLost(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
+	var mu sync.Mutex
+	lose := true
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		mu.Lock()
+		defer mu.Unlock()
+		if op == "AddLibraryManga" && lose {
+			lose = false
+			return []byte(`{"errors":[{"message":"入库回包丢失"}]}`)
+		}
+		return body
+	})
+	b := readyBatch(t, h)
+	b.items[1].to, b.items[1].state = nil, batchSkipped
+	h.a.startBatch()
+	h.until("迁完", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if it := b.items[0]; it.state != batchFailed {
+		t.Fatalf("入库回包丢了该报失败：%d", it.state)
+	}
+	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
+		t.Fatalf("重读确认已入库，目标图源该标上：%q", v)
+	}
+}

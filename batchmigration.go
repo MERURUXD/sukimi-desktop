@@ -466,8 +466,8 @@ func (a *app) startBatch() {
 				}
 			})
 			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost)
-			// 新作品入了库（收尾没成也算）或这次重试做完了，作品就在目标图源上了
-			if err == nil && (result.added != nil || result.err == nil) && !slices.Contains(moved, j.to) {
+			// 目标作品在书库里（收尾没成、回包丢了也算），这部就到了目标图源上
+			if err == nil && result.targetInLibrary(m.pair.to) && !slices.Contains(moved, j.to) {
 				moved = append(moved, j.to)
 			}
 			a.post(func() {

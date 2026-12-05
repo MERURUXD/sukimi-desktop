@@ -158,6 +158,18 @@ func (r *migrationResult) refresh(ctx context.Context, s backend.Conn, pair migr
 	}
 }
 
+// targetInLibrary 是迁移后目标作品 to 在不在书库：以迁移后的重读为准；没重读到时看入库的回包，
+// 或这次做完没出错。
+func (r migrationResult) targetInLibrary(to int) bool {
+	switch {
+	case r.to != nil:
+		return r.to.InLibrary
+	case r.library != nil:
+		return slices.ContainsFunc(r.library.Manga, func(b backend.Manga) bool { return b.ID == to })
+	}
+	return r.added != nil || r.err == nil
+}
+
 func (r migrationResult) removalNeedsRead() bool {
 	return r.removeAttempted && !r.removed && r.library == nil &&
 		(r.from == nil || !r.from.InLibrary && r.to == nil)
