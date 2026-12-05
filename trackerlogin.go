@@ -25,14 +25,14 @@ type trackerLogin struct {
 	token     string
 	busy      bool
 	problem   catalogError
-	cancel    context.CancelFunc
-	waiter    *oauthcb.Waiter // 收起时当场关，马上能再登录
+	// ctx 管这次登录发出的请求（等回调、交令牌），收起即取消
+	ctx    context.Context
+	cancel context.CancelFunc
+	waiter *oauthcb.Waiter // 收起时当场关，马上能再登录
 }
 
 func (l *trackerLogin) close() {
-	if l.cancel != nil {
-		l.cancel()
-	}
+	l.cancel()
 	if l.waiter != nil {
 		l.waiter.Close()
 	}
@@ -54,6 +54,7 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 	}
 	a.closeTrackerLogin()
 	l := &trackerLogin{tracker: k.ID, name: k.Name, noApp: k.AuthURL == ""}
+	l.ctx, l.cancel = context.WithCancel(a.sessionCtx)
 	a.trackerLogin = l
 	if l.noApp {
 		return
@@ -67,8 +68,8 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 			return
 		}
 		open = withState
-		ctx, cancel := context.WithTimeout(a.sessionCtx, trackerLoginWait)
-		l.listening, l.cancel, l.waiter = true, cancel, w
+		ctx, cancel := context.WithTimeout(l.ctx, trackerLoginWait)
+		l.listening, l.waiter = true, w
 		a.later(func() func() {
 			cb, err := w.Wait(ctx)
 			if err == nil {
@@ -77,7 +78,9 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 			text := loginErrorText(a.messages(), err, cb, callbackCode(cb))
 			cb = ""
 			return func() {
+				cancel()
 				if a.trackerLogin != l {
+					a.abandonedLogin(err)
 					return
 				}
 				l.listening = false
@@ -91,6 +94,7 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 			l.cancel()
 			l.waiter.Close()
 			l.listening = false
+			l.ctx, l.cancel = context.WithCancel(a.sessionCtx) // 还能贴令牌
 		}
 	}
 }
@@ -104,7 +108,7 @@ func (a *app) submitTrackerToken() {
 	}
 	token := l.token
 	l.token, l.busy, l.problem = "", true, nil
-	ctx := a.sessionCtx
+	ctx := l.ctx
 	a.later(func() func() {
 		err := logins.LoginTracker(ctx, l.tracker, "", token)
 		text := loginErrorText(a.messages(), err, token)
@@ -113,6 +117,8 @@ func (a *app) submitTrackerToken() {
 			l.busy = false
 			if a.trackerLogin == l {
 				a.trackerLoginDone(l, err, text)
+			} else {
+				a.abandonedLogin(err)
 			}
 		}
 	})
@@ -133,6 +139,14 @@ func callbackCode(cb string) string {
 		return ""
 	}
 	return u.Query().Get("code")
+}
+
+// abandonedLogin 收尾已收起的那次登录：取消可能晚于服务端登录成功，
+// 只要不是确定没登上，就重读网站列表，以服务端为准。
+func (a *app) abandonedLogin(err error) {
+	if err == nil || errors.Is(err, context.Canceled) {
+		a.loadTrackers()
+	}
 }
 
 func (a *app) trackerLoginDone(l *trackerLogin, err error, text string) {

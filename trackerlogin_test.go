@@ -21,7 +21,8 @@ type fakeTrackerLogins struct {
 	backend.Conn
 	mu       sync.Mutex
 	trackers []backend.Tracker
-	got      []string // 收到的回调地址或令牌
+	got      []string      // 收到的回调地址或令牌
+	hold     chan struct{} // 非空时登录请求等它关上才回（模拟慢）
 }
 
 func (f *fakeTrackerLogins) Trackers(context.Context) ([]backend.Tracker, error) {
@@ -39,6 +40,10 @@ func (f *fakeTrackerLogins) set(id int, in bool) {
 }
 
 func (f *fakeTrackerLogins) LoginTracker(_ context.Context, id int, callbackURL, token string) error {
+	// 服务端收到就办，不管客户端是否已放弃
+	if f.hold != nil {
+		<-f.hold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.got = append(f.got, callbackURL+token)
@@ -224,4 +229,28 @@ func TestTrackerLoginPortBusy(t *testing.T) {
 	if h.tt.HasText(zh.TrackingLoginPortBusy(port)) {
 		t.Fatal("登录后应收起")
 	}
+}
+
+// 贴了令牌、请求还没回就收起：服务端可能已登上，回来后重读列表，不显示成未登录。
+func TestTrackerLoginCancelledWhileSubmitting(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	f := &fakeTrackerLogins{Conn: h.a.conn, hold: make(chan struct{}),
+		trackers: []backend.Tracker{{ID: 3, Name: "MangaUpdates"}}}
+	h.a.conn, h.a.tracking = f, nil
+	h.openSettings(zh.SettingsTabTracking())
+	h.click(zh.TrackingLoginTo("MangaUpdates"))
+	h.typeInto(zh.TrackingLoginToken("MangaUpdates"), "slow-token")
+	h.tt.Key(0, ui.KeyEnter)
+	h.until("发出", func() bool { return h.a.trackerLogin != nil && h.a.trackerLogin.busy })
+	l := h.a.trackerLogin
+	h.a.closeTrackerLogin()
+	if l.ctx.Err() == nil {
+		t.Fatal("收起应取消这次登录的请求")
+	}
+	close(f.hold)
+	h.until("重读后显示已登录", func() bool {
+		return h.tt.HasText(zh.SettingsTrackingStatus("MangaUpdates", zh.SettingsTrackingLoggedIn()))
+	})
 }
