@@ -40,6 +40,24 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				}
 				softButton(c, save).OnClick(a.savePage)
 			})
+			if r.topNarrow {
+				// 顶栏收起的切换按钮挪到这里
+				modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
+				mode := "paged"
+				if strip {
+					mode = "strip"
+				}
+				a.panelPick(c, "reader-mode", m.SettingsReadingMode(), modes, mode, func(v string) {
+					if v == "strip" {
+						a.setMode("strip")
+					} else {
+						a.setMode(r.dir)
+					}
+				})
+				if !strip {
+					a.panelPick(c, "reader-direction", m.ReaderPageDirection(), readerDirectionOptions(m), r.dir, a.setMode)
+				}
+			}
 			if strip {
 				panelGroup(c, m.ReaderStrip())
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {

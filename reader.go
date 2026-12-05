@@ -115,6 +115,9 @@ type reader struct {
 	// 换话菜单的搜索框文字、列表最后一次按它滚动时的值，和按它筛出的话（原下标，新的在前；不在搜索时为 nil）
 	chQuery, chMatched string
 	chShown            []int
+	// 顶栏标题放不全时收起切阅读方式与翻页方向的按钮（面板里有同样的选项）；toolsW 是工具胶囊不收时的宽，在不收的帧里量
+	topNarrow bool
+	toolsW    float32
 	// 仅在换页时同步，避免每帧覆盖正在拖动的滑条导致值尚未送达 OnChange 就被抹掉。
 	seek        float64
 	compareOrig bool // 开启画面增强时按住 O 临时展示原图
@@ -1286,10 +1289,16 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	p := r.pages[r.index]
 	chName := r.d.chapters[p.ch].name
 	var left, chapters, tools, settings ui.Element
-	row := ui.Row(c).Absolute().Top(edge).Left(edge).Right(14 + capsW + sideGap).Height(barH).Gap(12).DragWindow()
+	const gap = 12
+	row := ui.Row(c).Absolute().Top(edge).Left(edge).Right(14 + capsW + sideGap).Height(barH).Gap(gap).DragWindow()
+	// 按上一帧的排版定：工具胶囊全摆出来时左边放不全标题就收起
+	measured := !r.topNarrow
+	if w := row.Bounds().W; w > 0 && r.toolsW > 0 {
+		r.topNarrow = w-2*gap-r.toolsW < readerTitleNeed(c, r.d.name(), chName)
+	}
 	row.Children(func() {
 		// 减 1 像素内边距以计入玻璃描边宽度
-		left = ui.Row(c).MaxWidth(520).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
+		left = ui.Row(c).MaxWidth(readerLeftMaxW).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
 			AlignItems(ui.Center).DragWindow()
 		navGlass(left).Children(func() {
 			barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
@@ -1329,38 +1338,58 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			if a.conn != nil {
 				a.pageBookmarkButton(c, r, p)
 			}
-			paged := r.mode != "strip"
-			barIcon(c, m.ReaderPaged(), iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
-			barIcon(c, m.ReaderStrip(), iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
-			barDivider(c)
-			dir := r.dir
-			flip := "rtl"
-			if dir == "rtl" {
-				flip = "ltr"
+			if !r.topNarrow {
+				a.readerModeButtons(c, r)
+				barDivider(c)
 			}
-			b := ui.ButtonBase(c.Key("翻页方向")).Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).Height(barBtn).Padding(0, 14).Gap(6).
-				Radius(barBtn / 2).Disabled(!paged)
-			switch {
-			case !paged:
-				b.Opacity(0.4)
-			case b.Hovered():
-				b.Background(rowHover)
-			}
-			b.OnClick(func() { a.setMode(flip) }).Children(func() {
-				ui.Icon(c, iconDir).Size(18, 18)
-				directions := readerDirectionOptions(m)
-				ui.Text(c, directions[pick(directions, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
-			})
-			barDivider(c)
 			settings = barIconBase(c, m.ReaderSettings(), iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
 			if r.setMotion.closed() {
 				settings.Tooltip(m.ReaderSettings())
 			}
 		})
 	})
+	if w := tools.Bounds().W; measured && w > 0 {
+		r.toolsW = w
+	}
 	a.chapterMenu(c, left, chapters)
 	a.readerSettings(c, tools, settings)
 	return row
+}
+
+const readerLeftMaxW = 520
+
+// readerTitleNeed 是顶栏左胶囊放全书名和话名要的宽：返回、封面、文字和换话按钮，加间距与内边距。
+func readerTitleNeed(c *ui.Context, name, chapter string) float32 {
+	nw, _ := c.MeasureText(0, ui.Span{Text: name, Size: fontBody, Weight: 700})
+	cw, _ := c.MeasureText(0, ui.Span{Text: chapter, Size: fontSmall})
+	return min(readerLeftMaxW, 2*barPad+barBtn+27+12+max(nw, cw)+barBtn+3*4)
+}
+
+// readerModeButtons 是顶栏上切分页 / 长条和翻页方向的按钮。
+func (a *app) readerModeButtons(c *ui.Context, r *reader) {
+	m := locales.In(c.Locale())
+	paged := r.mode != "strip"
+	barIcon(c, m.ReaderPaged(), iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
+	barIcon(c, m.ReaderStrip(), iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
+	barDivider(c)
+	dir := r.dir
+	flip := "rtl"
+	if dir == "rtl" {
+		flip = "ltr"
+	}
+	b := ui.ButtonBase(c.Key("翻页方向")).Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).Height(barBtn).Padding(0, 14).Gap(6).
+		Radius(barBtn / 2).Disabled(!paged)
+	switch {
+	case !paged:
+		b.Opacity(0.4)
+	case b.Hovered():
+		b.Background(rowHover)
+	}
+	b.OnClick(func() { a.setMode(flip) }).Children(func() {
+		ui.Icon(c, iconDir).Size(18, 18)
+		directions := readerDirectionOptions(m)
+		ui.Text(c, directions[pick(directions, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
+	})
 }
 
 // 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc）；顶栏弹层固定在胶囊条下方，使用贴栏滑入淡出。
