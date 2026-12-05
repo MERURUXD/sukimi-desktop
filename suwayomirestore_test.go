@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"maps"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/MERURUXD/shiki/shikitest"
@@ -39,6 +40,12 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		{Name: "搁置箱", Order: 2, Meta: map[string]string{marks.ShelfKey: "1"}},
 	}
 	book.Manga[0].Categories = []int64{1}
+	// 第 1 话上记着两个账号的页书签：Shiki 只能按取备份时登录的账号认，不能按备份猜
+	first := &book.Manga[0].Chapters[len(book.Manga[0].Chapters)-1]
+	first.Meta = map[string]string{
+		backend.PageBookmarksKey + "." + itoa(account): "1,4",
+		backend.PageBookmarksKey + ".9":                "2",
+	}
 	book.Meta = map[string]string{}
 	for key, value := range wire {
 		book.Meta[suwayomi.WireMarkKey(account, key)] = value
@@ -180,6 +187,19 @@ func TestShikiRestoresFromSuwayomi(t *testing.T) {
 		t.Fatalf("搁置标记 %v", shelved)
 	}
 	h.until("书库认出稍后再看", func() bool { return h.a.isLater(m.ID) })
+	detail, err := h.a.conn.MangaDetail(ctx, m.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ch := range detail.Chapters {
+		want := []int(nil)
+		if ch.Name == first.Name {
+			want = []int{1, 4}
+		}
+		if !slices.Equal(ch.PageBookmarks, want) {
+			t.Fatalf("%s 的页书签 %v，应为 %v", ch.Name, ch.PageBookmarks, want)
+		}
+	}
 
 	restore("再一次", 0, 9)
 	for _, op := range []string{"SetGlobalMeta", "SetGlobalMetas", "DeleteGlobalMetas", "SetCategoryMeta"} {

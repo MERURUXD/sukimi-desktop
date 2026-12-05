@@ -9,13 +9,13 @@ tool (
 
 require (
 	github.com/Khan/genqlient v0.8.1
-	github.com/MERURUXD/shiki v0.0.0-20261204024212-8439d474e352
+	github.com/MERURUXD/shiki v0.0.0-20261205052921-2bf3fb4fde4d
 	github.com/coder/websocket v1.8.15
 	github.com/egoist/mygo v0.11.1
 	github.com/vektah/gqlparser/v2 v2.5.19
-	golang.org/x/image v0.46.0
+	golang.org/x/image v0.48.0
 	golang.org/x/mod v0.42.0
-	golang.org/x/text v0.43.0
+	golang.org/x/text v0.44.0
 	golang.org/x/tools v0.52.0
 )
 
@@ -39,8 +39,8 @@ require (
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/net v0.61.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	modernc.org/libc v1.80.1 // indirect

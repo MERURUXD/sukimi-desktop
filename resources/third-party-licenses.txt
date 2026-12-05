@@ -1184,7 +1184,7 @@ infringement, or inducement of patent infringement, then any patent
 rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
-===== golang.org/x/image v0.46.0 =====
+===== golang.org/x/image v0.48.0 =====
 
 --- LICENSE ---
 Copyright 2009 The Go Authors.
@@ -1349,7 +1349,7 @@ infringement, or inducement of patent infringement, then any patent
 rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
-===== golang.org/x/sys v0.49.0 =====
+===== golang.org/x/sys v0.50.0 =====
 
 --- LICENSE ---
 Copyright 2009 The Go Authors.
@@ -1404,7 +1404,7 @@ infringement, or inducement of patent infringement, then any patent
 rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
-===== golang.org/x/text v0.43.0 =====
+===== golang.org/x/text v0.44.0 =====
 
 --- LICENSE ---
 Copyright 2009 The Go Authors.

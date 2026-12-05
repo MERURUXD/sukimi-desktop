@@ -27,8 +27,38 @@ const LocalAddr = "shiki://local"
 // ErrNoLocal：没有本机数据目录，内置 Shiki 无处存数据。
 var ErrNoLocal = errors.New("no data directory for the built-in Shiki")
 
-// LocalError 是内置 Shiki 起不来（数据目录被别的进程占着、数据库打不开），与「连不上」分开说。
-type LocalError struct{ Err error }
+// LocalError 是内置 Shiki 起不来，与「连不上」分开说；Kind 是其中用户能处理的几种。
+type LocalError struct {
+	Err  error
+	Kind LocalKind
+	// Aside 是恢复中断时留着的原数据，Dir 是它该回去的数据目录；只有 LocalRestoreInterrupted 有
+	Aside, Dir string
+}
+
+type LocalKind int
+
+const (
+	LocalOther              LocalKind = iota
+	LocalInUse                        // 数据目录被别的 Shiki 占着
+	LocalTooNew                       // 数据由更新的版本写入，这一版不动它
+	LocalNotShiki                     // 数据库文件不是 Shiki 的，原样留着
+	LocalRestoreInterrupted           // 上次恢复备份中断，数据目录不在了
+)
+
+func localError(err error) *LocalError {
+	var ie *shikiserver.InterruptedRestoreError
+	switch {
+	case errors.Is(err, shikiserver.ErrDataDirInUse):
+		return &LocalError{Err: err, Kind: LocalInUse}
+	case errors.Is(err, shikiserver.ErrDataTooNew):
+		return &LocalError{Err: err, Kind: LocalTooNew}
+	case errors.Is(err, shikiserver.ErrNotShikiData):
+		return &LocalError{Err: err, Kind: LocalNotShiki}
+	case errors.As(err, &ie):
+		return &LocalError{Err: err, Kind: LocalRestoreInterrupted, Aside: ie.Aside, Dir: ie.DataDir}
+	}
+	return &LocalError{Err: err}
+}
 
 func (e *LocalError) Error() string { return "built-in Shiki: " + e.Err.Error() }
 func (e *LocalError) Unwrap() error { return e.Err }
@@ -102,7 +132,7 @@ const shikiModule = "github.com/MERURUXD/shiki"
 
 func (d *Dialer) startLocal(ctx context.Context) error {
 	if d.dir == "" {
-		return &LocalError{ErrNoLocal}
+		return &LocalError{Err: ErrNoLocal}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -113,7 +143,7 @@ func (d *Dialer) startLocal(ctx context.Context) error {
 	// 服务端活得比这次连接长，起的时候不跟着连接取消
 	srv, err := shikiserver.New(context.WithoutCancel(ctx), shikiserver.Options{DataDir: d.dir, Embedded: true, Log: slog.Default()})
 	if err != nil {
-		return &LocalError{err}
+		return localError(err)
 	}
 	d.srv.Store(srv)
 	return nil

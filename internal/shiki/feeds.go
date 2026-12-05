@@ -67,8 +67,7 @@ func readOf(e api.HistoryEntry) backend.Read {
 	}
 }
 
-// RecentReads 带上作品摘要与最先没读的一话。Shiki 的摘要里没有后者，按批量取的章节状态算
-// （源上消失的不算）：章节按源从新到旧，倒着找第一话没读的。
+// RecentReads 带上作品摘要与最先没读的一话（Shiki 按源顺序倒着找、源上消失的不算，见 minAPILevel）。
 func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 	h, err := call(ctx, s, func(c *client.Client) (api.HistoryPage, error) {
 		return c.ChapterHistory(ctx, "", backend.RecentReadsLimit)
@@ -82,29 +81,26 @@ func (s *Session) RecentReads(ctx context.Context) ([]backend.Read, error) {
 			ids = append(ids, int(e.Manga.ID))
 		}
 	}
-	summaries, err := s.MangaSummaries(ctx, ids)
+	sums, err := s.summaries(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	chapters, err := call(ctx, s, func(c *client.Client) ([]api.Chapter, error) { return c.ChaptersOf(ctx, ids64(ids)...) })
+	names, err := s.sourceNames(ctx)
 	if err != nil {
 		return nil, err
-	}
-	first := map[int]*backend.Chapter{}
-	for _, ch := range slices.Backward(chapters) {
-		if _, seen := first[int(ch.MangaID)]; seen || ch.Missing || ch.State.Read {
-			continue
-		}
-		first[int(ch.MangaID)] = &backend.Chapter{ID: int(ch.ID), Name: ch.Name, Number: ch.Number, Pages: ch.PageCount,
-			ChapterState: backend.ChapterState{LastPage: ch.State.LastPage, LastReadAt: unix(ch.State.LastReadAt)}}
 	}
 	out := make([]backend.Read, len(h.Entries))
 	for i, e := range h.Entries {
 		out[i] = readOf(e)
-		if j := slices.IndexFunc(summaries, func(m backend.Manga) bool { return m.ID == int(e.Manga.ID) }); j >= 0 {
-			out[i].Manga = summaries[j]
+		j := slices.IndexFunc(sums, func(m api.MangaSummary) bool { return m.Manga.ID == e.Manga.ID })
+		if j < 0 {
+			continue
 		}
-		out[i].FirstUnread = first[int(e.Manga.ID)]
+		out[i].Manga = mangaOf(sums[j], names)
+		if u := sums[j].FirstUnreadChapter; u != nil {
+			out[i].FirstUnread = &backend.Chapter{ID: int(u.ID), Name: u.Name, Number: u.Number, Pages: u.PageCount,
+				ChapterState: backend.ChapterState{Bookmarked: u.State.Bookmarked, LastPage: u.State.LastPage, LastReadAt: unix(u.State.LastReadAt)}}
+		}
 	}
 	return out, nil
 }
@@ -141,13 +137,9 @@ func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Mang
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	var sums []api.MangaSummary
-	for chunk := range slices.Chunk(ids, api.MaxBatch) {
-		got, err := call(ctx, s, func(c *client.Client) ([]api.MangaSummary, error) { return c.MangaSummaries(ctx, ids64(chunk)...) })
-		if err != nil {
-			return nil, err
-		}
-		sums = append(sums, got...)
+	sums, err := s.summaries(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
 	names, err := s.sourceNames(ctx)
 	if err != nil {
@@ -158,6 +150,18 @@ func (s *Session) MangaSummaries(ctx context.Context, ids []int) ([]backend.Mang
 		out[i] = mangaOf(sum, names)
 	}
 	return out, nil
+}
+
+func (s *Session) summaries(ctx context.Context, ids []int) ([]api.MangaSummary, error) {
+	var sums []api.MangaSummary
+	for chunk := range slices.Chunk(ids, api.MaxBatch) {
+		got, err := call(ctx, s, func(c *client.Client) ([]api.MangaSummary, error) { return c.MangaSummaries(ctx, ids64(chunk)...) })
+		if err != nil {
+			return nil, err
+		}
+		sums = append(sums, got...)
+	}
+	return sums, nil
 }
 
 func (s *Session) status(ctx context.Context) (api.LibraryUpdateStatus, error) {

@@ -3,7 +3,9 @@ package shiki_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
@@ -160,4 +162,17 @@ func serve(t *testing.T, srv *shiki.Server) string {
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return ts.URL
+}
+
+// 接口级别不够的 Shiki 当作过旧：带着 TooOld 认出来，不再往下问要不要初始化。
+func TestProbeRefusesOldShiki(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"name":"Shiki","version":"dev","instanceId":"虚构实例","authRequired":true,"setupRequired":true,"apiLevel":1}`)
+	}))
+	t.Cleanup(srv.Close)
+	info, err := sk.Probe(ctx, srv.URL)
+	if err != nil || !info.TooOld || info.Instance.Kind != backend.Shiki {
+		t.Fatalf("info = %+v, err = %v", info, err)
+	}
 }
