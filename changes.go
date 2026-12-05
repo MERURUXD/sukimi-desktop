@@ -83,9 +83,10 @@ func (a *app) applyChanges() {
 			}
 		}
 	}
-	if d := a.shownDetail(); d != nil && (ch.AllManga || ch.Meta || slices.Contains(ch.Manga, d.m.id)) {
+	// 切到别栏时详情留在原栏，回来不会重取，所以不管显示没显示都重取
+	if d := a.detail; d != nil && (ch.AllManga || ch.Meta || slices.Contains(ch.Manga, d.m.id)) {
 		// 页书签在章节标记里
-		a.refreshDetail(d)
+		a.detailChanged(d)
 		if t := a.trackingData().mangas[d.m.id]; t != nil && t.loaded {
 			a.loadMangaTracks(d.m.id)
 		}
