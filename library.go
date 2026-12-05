@@ -1136,11 +1136,9 @@ func (a *app) libraryTabs(c *ui.Context) {
 func (a *app) libraryTools(c *ui.Context) {
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	ui.Row(c).Width(searchW).MinWidth(searchMinW).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		ui.TextInput(c.Key("search"), &a.shelf.query).Bind(&a.shelfSearch).Label(m.LibrarySearch()).Placeholder(m.LibrarySearchPlaceholder()).
-			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-	})
+	row, in := kitTextInput(c.Key("search"), &a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
+	row.MinWidth(searchMinW).Shrink(100)
+	in.Bind(&a.shelfSearch)
 	ls := librarySorts[sortIndex(a.shelf.sort)]
 	sortLabel := librarySortLabel(m, ls.key)
 	icon := iconSortAsc

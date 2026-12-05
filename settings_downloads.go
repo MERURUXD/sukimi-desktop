@@ -188,12 +188,9 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 						}
 						save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
 					}
-					in := ui.TextInput(c.Key("q"), &d.text).Label(m.SettingsConversionQuality(src)).Placeholder(m.SettingsConversionQualityDefault()).Width(64).Height(32).Radius(16).
-						FontSize(fontBody).Disabled(off).OnSubmit(commit)
-					if off {
-						in.Opacity(0.45)
-					}
-					ui.Text(c, "%").FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
+					_, in := kitTextInput(c.Key("q"), &d.text, kitInputOpts{Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
+						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off})
+					in.OnSubmit(commit)
 					if d.text != d.base && !off {
 						settingsSolidButton(c, "settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
 					}

@@ -106,8 +106,9 @@ func (a *app) categorySettings(c *ui.Context) {
 	}
 	if m.state.loaded {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(12, 0, 0, 0).Children(func() {
-			ui.TextInput(c.Key("new-cat"), &d.newCat).Label(msgs.SettingsNewCategoryName()).Placeholder(msgs.SettingsNewCategoryName()).Height(36).Radius(18).
-				Grow(1).MinWidth(0).Disabled(busy).OnSubmit(a.submitNewCategory)
+			row, in := kitTextInput(c.Key("new-cat"), &d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), Disabled: busy})
+			row.Grow(1)
+			in.OnSubmit(a.submitNewCategory)
 			softButton(c.Key("settings-category-create"), msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
 		})
 	}
@@ -158,8 +159,9 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				d.renameSent = true
 				a.renameCategory(id, d.rename)
 			}
-			ui.TextInput(c.Key("rename"), &d.rename).Label(msgs.SettingsCategoryName()).Height(36).Radius(18).Grow(1).MinWidth(0).AutoFocus().
-				Disabled(busy).OnSubmit(save).OnShortcut(0, ui.KeyEscape, cancel)
+			row, in := kitTextInput(c.Key("rename"), &d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
+			row.Grow(1)
+			in.AutoFocus().OnSubmit(save).OnShortcut(0, ui.KeyEscape, cancel)
 			softButton(c.Key("settings-category-rename-cancel"), msgs.CommonCancel()).OnClick(cancel)
 			settingsSolidButton(c, "settings-category-rename-save", msgs.SettingsActionSave(), busy || strings.TrimSpace(d.rename) == "", save)
 		default:
@@ -252,8 +254,9 @@ func (a *app) extensionSettings(c *ui.Context) {
 			label = m.SettingsExtensionAdding()
 		}
 		input := func(key string, value *string, name, hint string) ui.Element {
-			return ui.TextInput(c.Key(key), value).Label(name).Placeholder(hint).
-				Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(busy).OnSubmit(add)
+			row, in := kitTextInput(c.Key(key), value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, Disabled: busy})
+			in.OnSubmit(add)
+			return row.Grow(1)
 		}
 		top := float32(12)
 		if signed {

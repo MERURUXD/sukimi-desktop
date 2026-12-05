@@ -117,14 +117,8 @@ func (a *app) sourceLoginForm(c *ui.Context, p *sourcePreferences) {
 		})
 		for i := range p.login {
 			f := &p.login[i]
-			field := ui.TextInput(c.Key("login-"+f.key), &f.draft).Label(f.title).Height(36).Radius(18).MinWidth(0).
-				Disabled(p.writing).OnSubmit(a.loginSource)
-			if f.summary != "" {
-				field.Placeholder(f.summary)
-			}
-			if f.secret {
-				field.Password()
-			}
+			_, in := kitTextInput(c.Key("login-"+f.key), &f.draft, kitInputOpts{Size: sizeSM, Label: f.title, Placeholder: f.summary, Password: f.secret, Disabled: p.writing})
+			in.OnSubmit(a.loginSource)
 		}
 		ui.Row(c).Children(func() {
 			ui.Box(c).Grow(1)

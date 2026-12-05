@@ -71,25 +71,15 @@ func (a *app) sidebar(c *ui.Context) {
 func (a *app) globalSearch(c *ui.Context) {
 	t := c.Theme()
 	here := a.section == sectionSearch
-	box := ui.Row(c).Height(32).Margin(10, navInset-1, 4).Padding(0, 6, 0, 12).Gap(8).Radius(16).AlignItems(ui.Center).Background(fillColor(t))
+	o := kitInputOpts{Search: true, Size: sizeSM, Label: locales.In(c.Locale()).NavSearchAll(), Placeholder: locales.In(c.Locale()).NavSearch(), OnClear: a.clearSearch}
 	if here {
-		box.Background(navSelected(t))
+		o.Fill = navSelected(t)
 	}
-	box.Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6).Shrink(0)
-		in := ui.TextInput(c.Key("global"), &a.searchInput).Label(locales.In(c.Locale()).NavSearchAll()).Placeholder(locales.In(c.Locale()).NavSearch()).
-			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-		if in.Submitted() {
-			a.startSearch()
-		}
-		if a.searchInput == "" {
-			return
-		}
-		in.OnShortcut(0, ui.KeyEscape, a.clearSearch)
-		clear := ui.ButtonBase(c).Label(locales.In(c.Locale()).CommonClearSearch()).Tooltip(locales.In(c.Locale()).CommonClearSearchShortcut()).Size(22, 22).Radius(11).Center().Shrink(0).
-			Background(fillColor(t)).Children(func() { ui.Icon(c, iconClose).Size(10, 10) })
-		clear.OnClick(a.clearSearch)
-	})
+	row, in := kitTextInput(c.Key("global"), &a.searchInput, o)
+	row.Margin(10, navInset-1, 4)
+	if in.Submitted() {
+		a.startSearch()
+	}
 }
 
 // ui.Sidebar 会滚动，内部 Spacer 撑不开，按上一帧高度定 MinHeight 让底行落到底部；

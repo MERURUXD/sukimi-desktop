@@ -364,24 +364,9 @@ func searchBox(c *ui.Context, query *string, placeholder string, w float32) {
 }
 
 func searchBoxBind(c *ui.Context, query *string, placeholder string, w float32, handle *ui.Handle) {
-	t := c.Theme()
-	ui.Row(c.Key(query)).Width(w).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
-		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		in := ui.TextInput(c.Key("q"), query).Label(placeholder).Placeholder(placeholder).
-			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-		if handle != nil {
-			in.Bind(handle)
-		}
-		if *query == "" {
-			return
-		}
-		in.OnShortcut(0, ui.KeyEscape, func() { *query = "" })
-		clear := ui.ButtonBase(c).Label(locales.In(c.Locale()).CommonClearSearch()).Tooltip(locales.In(c.Locale()).CommonClearSearchShortcut()).Size(24, 24).Radius(12).Center().Shrink(0).
-			TextColor(t.TextMuted).Children(func() { ui.Icon(c, iconClose).Size(10, 10) })
-		if clear.Hovered() {
-			clear.Background(ui.RGBA(128, 128, 128, 0.2))
-		}
-		clear.OnClick(func() { *query = "" })
-	})
+	row, in := kitTextInput(c.Key(query), query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
+	row.MinWidth(98).Shrink(100)
+	if handle != nil {
+		in.Bind(handle)
+	}
 }

@@ -280,10 +280,9 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			a.searchTracker(d.m.id, sh.trackerID, sh.query)
 		}
 	}
-	ui.Row(c).Height(36).Margin(12, 8, 8, 8).Padding(0, 14).Gap(8).Radius(18).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		ui.TextInput(c.Key("track-q"), &sh.query).Label(locales.In(c.Locale()).TrackingSearchQuery()).Grow(1).OnSubmit(submit)
-	})
+	row, in := kitTextInput(c.Key("track-q"), &sh.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).TrackingSearchQuery()})
+	row.Margin(12, 8, 8, 8)
+	in.OnSubmit(submit)
 	type hit struct{ title, meta, right string }
 	var hits []hit
 	loading, msg := false, ""

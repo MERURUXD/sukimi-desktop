@@ -398,7 +398,7 @@ func (a *app) sourceFilterText(c *ui.Context, p *sourcePage, f sourceFilter, key
 		s = &text
 		p.filterInputs[key] = s
 	}
-	ui.TextInput(c.Key("t"+key), s).Label(f.name).Placeholder(m.BrowseFilterAny()).Height(34).Radius(17).FontSize(fontBody)
+	kitTextInput(c.Key("t"+key), s, kitInputOpts{Label: f.name, Placeholder: m.BrowseFilterAny()})
 	if *s != v.text {
 		a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, text: *s})
 	}

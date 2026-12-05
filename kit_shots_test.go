@@ -83,6 +83,8 @@ type kitShotCase struct {
 	body   func(c *ui.Context, l *labState)
 	// cells 为状态矩阵的各列：控件的读屏标签（用于定位、悬停、按下与聚焦）
 	cells []string
+	// padX 为每格左右多截的宽度：标签落在内层元素上时（如输入框），把外框也截进来
+	padX float32
 	// film 为胶片要点击的控件标签
 	film string
 	// setup 在第一帧后执行，如打开菜单
@@ -137,14 +139,15 @@ func kitShotCases() []kitShotCase {
 			},
 		},
 		{
-			name: "inputs", themes: both, w: 980, h: 120,
-			cells: []string{"本机端口", "服务器地址", "搜索书库"},
+			name: "inputs", themes: both, w: 1100, h: 120, padX: 40,
+			cells: []string{"本机端口", "服务器地址", "搜索书库", "画质"},
 			body: func(c *ui.Context, l *labState) {
 				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-					l.inputNum = "4567"
-					ui.TextInput(c.Key("in-a"), &l.inputNum).Label("本机端口").Width(110).Height(34).Radius(17).FontSize(fontBody)
-					ui.TextInput(c.Key("in-b"), &l.inputText).Label("服务器地址").Placeholder("https://").Width(220).Height(36).Radius(18).FontSize(fontBody)
-					kitTextInput(c.Key("in-c"), &l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Icon: iconSearch, Width: 220, Size: sizeSM, Clearable: true})
+					l.inputNum, l.inputSearch = "4567", "葬送"
+					kitTextInput(c.Key("in-a"), &l.inputNum, kitInputOpts{Label: "本机端口", Size: sizeSM, Width: 110})
+					kitTextInput(c.Key("in-b"), &l.inputText, kitInputOpts{Label: "服务器地址", Placeholder: "https://", Width: 240})
+					kitTextInput(c.Key("in-c"), &l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Search: true, Width: 220})
+					kitTextInput(c.Key("in-d"), &l.inputPwd, kitInputOpts{Label: "画质", Placeholder: "默认", Unit: "%", Size: sizeSM, Width: 84})
 				})
 			},
 		},
@@ -374,7 +377,8 @@ func kitStateMatrix(t *testing.T, sc kitShotCase, dark bool) image.Image {
 			settleFast(tt)
 			img := snapFull(tt)
 			s := float32(kitShotScale)
-			rect := image.Rect(int((r.X-pad)*s), int((r.Y-pad)*s), int((r.X+r.W+pad)*s), int((r.Y+r.H+pad)*s)).Intersect(img.Bounds())
+			px := float32(pad) + sc.padX
+			rect := image.Rect(int((r.X-px)*s), int((r.Y-pad)*s), int((r.X+r.W+px)*s), int((r.Y+r.H+pad)*s)).Intersect(img.Bounds())
 			grid[row] = append(grid[row], cell{img, rect})
 			maxW[col] = max(maxW[col], rect.Dx())
 			maxH = max(maxH, rect.Dy())

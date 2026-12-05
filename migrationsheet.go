@@ -128,15 +128,11 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 		ui.Text(c, hint).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 8).Margin(0, 0, 10, 0).Children(func() {
-		ui.Row(c.Key("mig-q")).Grow(1).MinWidth(0).Height(34).Padding(0, 4, 0, 14).Gap(8).Radius(17).AlignItems(ui.Center).
-			Background(fillColor(t)).Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-			in := ui.TextInput(c.Key("q"), &s.query).Label(locales.In(c.Locale()).MigrationUiSearchOtherSources()).Grow(1).MinWidth(0).Padding(0).
-				Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-			if in.Submitted() {
-				a.searchMigration(from, s.query, s.allLang)
-			}
-		})
+		row, in := kitTextInput(c.Key("mig-q"), &s.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).MigrationUiSearchOtherSources()})
+		row.Grow(1)
+		if in.Submitted() {
+			a.searchMigration(from, s.query, s.allLang)
+		}
 		if chip(c.Key("mig-lang"), locales.In(c.Locale()).MigrationUiIncludeLanguages(), s.allLang).Shrink(0).Clicked() {
 			s.allLang = !s.allLang
 			a.searchMigration(from, s.query, s.allLang)

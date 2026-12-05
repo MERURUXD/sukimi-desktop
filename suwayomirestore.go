@@ -274,11 +274,8 @@ func (a *app) suwayomiImportSettings(c *ui.Context, s *backupView) {
 	settingHint(c, m.SettingsSuwayomiImportIntro())
 	ui.Column(c).Gap(8).Margin(10, 0, 4, 0).Children(func() {
 		field := func(key, label, ph string, v *string, password bool) {
-			in := ui.TextInput(c.Key(key), v).Label(label).Placeholder(ph).Height(34).Radius(17).FontSize(fontBody).
-				Disabled(off).OnSubmit(a.restoreFromSuwayomi)
-			if password {
-				in.Password()
-			}
+			_, in := kitTextInput(c.Key(key), v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: off})
+			in.OnSubmit(a.restoreFromSuwayomi)
 		}
 		field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
 		ui.Row(c).Gap(8).Children(func() {

@@ -157,14 +157,13 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			value, _ := row.value.(sourcePreferenceText)
 			dirty := row.draft != string(value)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				in := ui.TextInput(c.Key("text"), &row.draft).Label(title).Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(off).
-					OnSubmit(func() { a.commitPrefText(p, i) })
-				if row.kind == sourcePrefSecret {
-					in.Password()
-					if row.set {
-						in.Placeholder(m.BrowseSourcePreferenceSecretSet())
-					}
+				o := kitInputOpts{Size: sizeSM, Label: title, Disabled: off, Password: row.kind == sourcePrefSecret}
+				if o.Password && row.set {
+					o.Placeholder = m.BrowseSourcePreferenceSecretSet()
 				}
+				field, in := kitTextInput(c.Key("text"), &row.draft, o)
+				field.Grow(1)
+				in.OnSubmit(func() { a.commitPrefText(p, i) })
 				if _, ok := a.conn.(backend.SourceLogins); ok && row.kind == sourcePrefSecret && row.set && !dirty {
 					softButton(c.Key("clear-preference"), m.BrowseSourcePreferenceClear()).Disabled(off).OnClick(func() {
 						if err := a.clearSourceSecret(i); err != nil {
