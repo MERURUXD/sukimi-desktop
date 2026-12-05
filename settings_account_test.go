@@ -93,4 +93,18 @@ func TestAccountSettingsChangeDuringLoad(t *testing.T) {
 		t.Fatal("正在读的个人设置应重读")
 	}
 	h.until("重读完", func() bool { return !as.loading })
+
+	// 保存途中收到变更：不和保存重叠着读，保存完再读
+	no := false
+	h.a.saveAccountSettings(settingsGroupCheck, backend.SettingsPatch{UpdateSkipUnread: &no})
+	reads = as.reads
+	h.a.changes.Change = backend.Change{Settings: true}
+	h.a.applyChanges()
+	if as.reads != reads || as.loading || !as.again {
+		t.Fatal("保存途中不该重读，应排到保存之后")
+	}
+	h.until("保存完再读", func() bool { return as.saving == "" && as.reads > reads && !as.loading })
+	if as.v.UpdateSkipUnread {
+		t.Fatal("重读后应是保存后的值")
+	}
 }

@@ -21,6 +21,8 @@ type accountSettings struct {
 	writes int
 	// reads 每读一次加一：读的途中服务端说又变了（applyChanges）就再读，前一份不用
 	reads int
+	// again：保存途中要重读的，等保存完再读。写的回包是服务端写后的整份，读和写不重叠，谁也盖不掉谁
+	again bool
 }
 
 func (a *app) openAccountSettings() *accountSettings {
@@ -40,6 +42,10 @@ func (a *app) loadAccountSettings() {
 	s := a.accountSettings
 	server, ok := a.conn.(backend.AccountSettings)
 	if s == nil || !ok {
+		return
+	}
+	if s.saving != "" {
+		s.again = true
 		return
 	}
 	s.loading = true
@@ -76,12 +82,17 @@ func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) 
 		v, err := server.SetAccountSettings(ctx, p)
 		return func() {
 			s.saving = ""
+			again := s.again
+			s.again = false
 			if err != nil {
 				s.failed, s.saveErr = group, err
 				a.loadAccountSettings()
 				return
 			}
 			s.v = v
+			if again {
+				a.loadAccountSettings()
+			}
 		}
 	})
 }
