@@ -700,16 +700,6 @@
       }
     }
   },
-  "@readerUpscaleStatusAutoDone": {
-    "placeholders": {
-      "tier": {
-        "type": "String"
-      },
-      "model": {
-        "type": "String"
-      }
-    }
-  },
   "@readerUpscaleStatusDone": {
     "placeholders": {
       "model": {
@@ -768,13 +758,6 @@
         "type": "String"
       },
       "size": {
-        "type": "String"
-      }
-    }
-  },
-  "@settingsUpscaleModelDefaultWith": {
-    "placeholders": {
-      "model": {
         "type": "String"
       }
     }
@@ -1977,8 +1960,6 @@
   "readerDoublePage": "双页",
   "readerEndNotice": "本话已读完，按 ] 进入下一话",
   "readerEnhance": "画面增强",
-  "readerEnhanceAIBW": "黑白增强",
-  "readerEnhanceAIColor": "彩色增强",
   "readerEnhanceAuto": "自动",
   "readerEnhanceHint": "按住 O 可临时查看原图对比",
   "readerEnhanceLanczos": "清晰缩放",
@@ -2083,7 +2064,6 @@
   "readerTapZones": "点击分区",
   "readerThisDeviceOnly": "仅限这台电脑",
   "readerTwoPageSplitHint": "双页模式下跨页大图已独占一屏，不再拆分",
-  "readerUpscaleStatusAutoDone": "当前页：{tier} · {model}",
   "readerUpscaleStatusDone": "当前页：{model}",
   "readerUpscaleStatusError": "增强失败，已退回清晰缩放：{detail}",
   "readerUpscaleStatusHighRes": "原图分辨率已足够，仅做清晰缩放",
@@ -2484,7 +2464,7 @@
   "settingsPreload": "预加载页数",
   "settingsPreloadScreenCount": "预加载屏数",
   "settingsReaderEnhance": "画面增强",
-  "settingsReaderEnhanceHint": "改善缩放清晰度；安装下方插件后可开启黑白/彩色增强，按住 O 对比原图",
+  "settingsReaderEnhanceHint": "改善缩放清晰度；安装下方插件后可开启 AI 超分，按住 O 对比原图",
   "settingsReaderFit": "缩放适配",
   "settingsReaderFitHint": "仅适用于分页",
   "settingsReaderNoteLTR": "← 是上一页，→ 是下一页",
@@ -2658,30 +2638,11 @@
   "settingsUpscaleChecksumFailed": "安装包校验未通过，请重试",
   "settingsUpscaleClearCache": "清理缓存",
   "settingsUpscaleDownloading": "正在下载（{percent}%）…",
-  "settingsUpscaleEngineRealCUGAN": "Real-CUGAN",
-  "settingsUpscaleEngineRealCUGANHint": "适合彩色漫画与插画，也可用于黑白页",
-  "settingsUpscaleEngineWaifu2x": "Waifu2x（经典）",
-  "settingsUpscaleEngineWaifu2xHint": "旧版轻量模型，老显卡也能流畅跑黑白漫画",
-  "settingsUpscaleEngineWaifu2xV3": "Waifu2x V3",
-  "settingsUpscaleEngineWaifu2xV3Hint": "新一代 Swin-UNet V3，黑白网点与细字最清晰（DirectML）",
-  "settingsUpscaleExplanation": "按需下载独立超分组件。安装后可在「画面增强」里选择自动、黑白增强或彩色增强，阅读时按住 O 对比原图",
+  "settingsUpscaleExplanation": "按需下载独立超分组件。安装后可在「画面增强」里选择自动或 AI 超分，阅读时按住 O 对比原图",
   "settingsUpscaleInstall": "下载安装（{size}）",
   "settingsUpscaleInstalled": "已安装 {version} · {size}",
-  "settingsUpscaleModelAutoDefault": "默认",
-  "settingsUpscaleModelBW": "黑白页模型",
-  "settingsUpscaleModelBWHint": "「自动」与「黑白增强」使用",
-  "settingsUpscaleModelColor": "彩色页模型",
-  "settingsUpscaleModelColorHint": "「自动」与「彩色增强」使用",
-  "settingsUpscaleModelDefaultWith": "默认（{model}）",
-  "settingsUpscaleModelRealCUGANConservative": "Real-CUGAN SE 保守 2x",
-  "settingsUpscaleModelRealCUGANDenoise2x": "Real-CUGAN SE 降噪 2x",
-  "settingsUpscaleModelRealCUGANPro": "Real-CUGAN Pro 保守 2x",
-  "settingsUpscaleModelWaifu2xCunet": "Waifu2x cUNet 2x",
-  "settingsUpscaleModelWaifu2xV3Art": "Waifu2x V3 Art 2x",
+  "settingsUpscaleModelWaifu2xV3Art": "均衡 · Waifu2x V3 Art 2x",
   "settingsUpscaleNoDirectory": "找不到本机缓存位置，超分插件不可用",
-  "settingsUpscaleResetModels": "恢复默认",
-  "settingsUpscaleResetModelsHint": "黑白优先 Waifu2x V3 / cUNet，彩色恢复 Real-CUGAN SE",
-  "settingsUpscaleResetModelsTitle": "模型设置",
   "settingsUpscaleSection": "超分插件（可选）",
   "settingsUpscaleUninstall": "卸载",
   "settingsUpscaleUnsafeArchive": "安装包结构异常，已中止安装",
@@ -3067,5 +3028,16 @@
   "labMotLensZoom": "放大倍率",
   "labMotLensAuto": "自动巡航",
   "labMotSlideAndReveal": "共享元素滑动与整屏主题揭示",
-  "labMotThemeReveal": "触发整屏主题圆形扩散"
+  "labMotThemeReveal": "触发整屏主题圆形扩散",
+  "readerEnhanceAI": "AI 超分",
+  "settingsUpscaleEngineDirectML": "基础超分引擎（DirectML）",
+  "settingsUpscaleEngineDirectMLHint": "内置轻量档（IllustrationJaNai SPAN）与默认均衡档（Waifu2x V3 Art），黑白与彩色通用",
+  "settingsUpscaleEngineAnimeSharpV4": "极高画质模型（AnimeSharpV4）",
+  "settingsUpscaleEngineAnimeSharpV4Hint": "独立按需下载，适合精细纹理与重度压缩彩页；需先安装基础超分引擎",
+  "settingsUpscaleModel": "超分模型档位",
+  "settingsUpscaleModelHint": "黑白与彩色共用；安装极高画质模型后可切换第三档",
+  "settingsUpscaleModelIJaNaiV3SPAN": "轻量 · IllustrationJaNai V3 SPAN 2x",
+  "settingsUpscaleModelWaifu2xV3ArtDefault": "均衡 · Waifu2x V3 Art 2x（默认）",
+  "settingsUpscaleModelAnimeSharpV4": "极高画质 · AnimeSharpV4 RCAN 2x",
+  "settingsUpscaleRequiresBase": "需先安装基础超分引擎"
 }

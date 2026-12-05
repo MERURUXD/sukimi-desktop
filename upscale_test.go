@@ -69,22 +69,23 @@ func encodeSolidPNG(w, h int, c color.RGBA) []byte {
 	return buf.Bytes()
 }
 
-func makeTestEngineArchive(t *testing.T, exeName string, dirs []string) ([]byte, string) {
+func makeTestDirectMLArchive(t *testing.T) ([]byte, string) {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	add := func(name, body string) {
+	for _, name := range []string{
+		"onnxruntime.dll",
+		"DirectML.dll",
+		"models/noise1_scale2x.onnx",
+		"models/ijanai_v3detail_span_2x.onnx",
+	} {
 		w, err := zw.Create(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write([]byte(body)); err != nil {
+		if _, err := w.Write([]byte("dummy-" + name)); err != nil {
 			t.Fatal(err)
 		}
-	}
-	add(exeName, "dummy-exe")
-	for _, d := range dirs {
-		add(d+"/model.param", "dummy-model")
 	}
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
@@ -94,48 +95,59 @@ func makeTestEngineArchive(t *testing.T, exeName string, dirs []string) ([]byte,
 	return raw, hex.EncodeToString(sum[:])
 }
 
-func testEngineSpecs(urlA, shaA string, sizeA int64, urlB, shaB string, sizeB int64) []upscale.EngineSpec {
+func makeTestAnimeSharpPayload() ([]byte, string) {
+	raw := bytes.Repeat([]byte("animesharp-v4-onnx-"), 128)
+	sum := sha256.Sum256(raw)
+	return raw, hex.EncodeToString(sum[:])
+}
+
+func testEngineSpecs(urlBase, shaBase string, sizeBase int64, urlHQ, shaHQ string, sizeHQ int64) []upscale.EngineSpec {
 	return []upscale.EngineSpec{
 		{
-			ID:           upscale.EngineWaifu2x,
-			Name:         "waifu2x-ncnn-vulkan",
-			Version:      "20250915",
-			URL:          urlA,
-			SHA256:       shaA,
-			ArchiveBytes: sizeA,
-			Executable:   "waifu2x-ncnn-vulkan.exe",
-			RequiredDirs: []string{"models-cunet"},
+			ID:           upscale.EngineDirectML,
+			Name:         "sukimi-upscale-directml",
+			Version:      "20261205-ort1.24.4",
+			URL:          urlBase,
+			SHA256:       shaBase,
+			ArchiveBytes: sizeBase,
+			RequiredFiles: []string{
+				"onnxruntime.dll",
+				"DirectML.dll",
+				"models/noise1_scale2x.onnx",
+				"models/ijanai_v3detail_span_2x.onnx",
+			},
 		},
 		{
-			ID:           upscale.EngineRealCUGAN,
-			Name:         "realcugan-ncnn-vulkan",
-			Version:      "20220728",
-			URL:          urlB,
-			SHA256:       shaB,
-			ArchiveBytes: sizeB,
-			Executable:   "realcugan-ncnn-vulkan.exe",
-			RequiredDirs: []string{"models-se", "models-pro"},
+			ID:             upscale.EngineAnimeSharpV4,
+			Name:           "2x-AnimeSharpV4-Fast-RCAN-PU",
+			Version:        "20250107-op17",
+			URL:            urlHQ,
+			SHA256:         shaHQ,
+			ArchiveBytes:   sizeHQ,
+			SingleFile:     "models/animesharp_v4_fast_rcan_pu_2x.onnx",
+			RequiredFiles:  []string{"models/animesharp_v4_fast_rcan_pu_2x.onnx"},
+			RequiresEngine: upscale.EngineDirectML,
 		},
 	}
 }
 
 func installFakeEngines(t *testing.T, a *app, root string) {
 	t.Helper()
-	zipW, shaW := makeTestEngineArchive(t, "waifu2x-ncnn-vulkan.exe", []string{"models-cunet"})
-	zipR, shaR := makeTestEngineArchive(t, "realcugan-ncnn-vulkan.exe", []string{"models-se", "models-pro"})
+	zipBase, shaBase := makeTestDirectMLArchive(t)
+	rawHQ, shaHQ := makeTestAnimeSharpPayload()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/w.zip":
-			_, _ = w.Write(zipW)
-		case "/r.zip":
-			_, _ = w.Write(zipR)
+		case "/directml.zip":
+			_, _ = w.Write(zipBase)
+		case "/animesharp.onnx":
+			_, _ = w.Write(rawHQ)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
 
-	specs := testEngineSpecs(srv.URL+"/w.zip", shaW, int64(len(zipW)), srv.URL+"/r.zip", shaR, int64(len(zipR)))
+	specs := testEngineSpecs(srv.URL+"/directml.zip", shaBase, int64(len(zipBase)), srv.URL+"/animesharp.onnx", shaHQ, int64(len(rawHQ)))
 	mgr := upscale.NewManagerWith(root, srv.Client(), specs)
 	for _, spec := range specs {
 		if err := mgr.Install(context.Background(), spec.ID, nil); err != nil {
@@ -153,19 +165,18 @@ func TestUpscaleConfigDefaultsAndOverrides(t *testing.T) {
 	a := newApp(loadConfig(dir), nil, func(fn func()) { fn() })
 	t.Cleanup(a.stop)
 
-	if got := a.cfg.upscaleModelBW(); got != "" {
-		t.Fatalf("默认黑白模型应为空，实际 %q", got)
+	if got := a.cfg.upscaleModel(); got != upscale.ModelWaifu2xV3Art {
+		t.Fatalf("默认模型应为 %q，实际 %q", upscale.ModelWaifu2xV3Art, got)
 	}
-	if got := a.cfg.upscaleModelColor(); got != "" {
-		t.Fatalf("默认彩色模型应为空，实际 %q", got)
+	if a.cfg.UpscaleModel != "" {
+		t.Fatalf("默认配置字段应为空，实际 %q", a.cfg.UpscaleModel)
 	}
 	if got := a.cfg.upscaleCacheLimit(); got != upscale.DefaultCacheLimit {
 		t.Fatalf("默认缓存上限 = %d，期望 %d", got, upscale.DefaultCacheLimit)
 	}
 
 	a.setEnhance(enhanceAuto)
-	a.setUpscaleModelBW(string(upscale.ModelRealCUGANPro))
-	a.setUpscaleModelColor(string(upscale.ModelRealCUGANDenoise2x))
+	a.setUpscaleModel(string(upscale.ModelIJaNaiV3SPAN))
 	a.cfg.UpscaleCacheLimitMB = 512
 	a.saveConfig()
 
@@ -173,25 +184,36 @@ func TestUpscaleConfigDefaultsAndOverrides(t *testing.T) {
 	if reloaded.readerEnhance() != enhanceAuto {
 		t.Fatalf("重载后档位 = %q，期望 %q", reloaded.readerEnhance(), enhanceAuto)
 	}
-	if reloaded.upscaleModelBW() != upscale.ModelRealCUGANPro {
-		t.Fatalf("重载后黑白模型 = %q，期望 %q", reloaded.upscaleModelBW(), upscale.ModelRealCUGANPro)
-	}
-	if reloaded.upscaleModelColor() != upscale.ModelRealCUGANDenoise2x {
-		t.Fatalf("重载后彩色模型 = %q，期望 %q", reloaded.upscaleModelColor(), upscale.ModelRealCUGANDenoise2x)
+	if reloaded.upscaleModel() != upscale.ModelIJaNaiV3SPAN {
+		t.Fatalf("重载后模型 = %q，期望 %q", reloaded.upscaleModel(), upscale.ModelIJaNaiV3SPAN)
 	}
 	if reloaded.upscaleCacheLimit() != 512<<20 {
 		t.Fatalf("重载后缓存上限 = %d，期望 %d", reloaded.upscaleCacheLimit(), 512<<20)
 	}
 
-	// 传入未知模型应清回默认空值
-	a.setUpscaleModelBW("nonexistent-model")
-	if a.cfg.UpscaleModelBW != "" {
-		t.Fatalf("未知模型应回退空串，实际 %q", a.cfg.UpscaleModelBW)
+	// 切换到极高画质档可持久化
+	a.setUpscaleModel(string(upscale.ModelAnimeSharpV4))
+	if got := loadConfig(dir).upscaleModel(); got != upscale.ModelAnimeSharpV4 {
+		t.Fatalf("保存极高画质模型失败：%q", got)
 	}
-	a.resetUpscaleModels()
-	reloaded = loadConfig(dir)
-	if reloaded.UpscaleModelBW != "" || reloaded.UpscaleModelColor != "" {
-		t.Fatalf("恢复默认后模型字段未清空：bw=%q color=%q", reloaded.UpscaleModelBW, reloaded.UpscaleModelColor)
+
+	// 传入未知模型或切回默认均衡档时应清回空串并回退默认 Waifu2x V3 Art
+	a.setUpscaleModel("nonexistent-model")
+	if a.cfg.UpscaleModel != "" || a.cfg.upscaleModel() != upscale.ModelWaifu2xV3Art {
+		t.Fatalf("未知模型应回退默认：raw=%q effective=%q", a.cfg.UpscaleModel, a.cfg.upscaleModel())
+	}
+	a.setUpscaleModel(string(upscale.ModelIJaNaiV3SPAN))
+	a.setUpscaleModel(string(upscale.ModelWaifu2xV3Art))
+	if reloaded := loadConfig(dir); reloaded.UpscaleModel != "" || reloaded.upscaleModel() != upscale.ModelWaifu2xV3Art {
+		t.Fatalf("切回默认模型应清空配置字段：raw=%q effective=%q", reloaded.UpscaleModel, reloaded.upscaleModel())
+	}
+
+	// 旧配置中的 ai_bw / ai_color 应平滑迁移为 ai
+	for _, legacy := range []string{"ai_bw", "ai_color"} {
+		c := &config{ReaderEnhance: legacy}
+		if got := c.readerEnhance(); got != enhanceAI {
+			t.Fatalf("旧配置 %q 应映射为 %q，实际 %q", legacy, enhanceAI, got)
+		}
 	}
 }
 
@@ -204,17 +226,28 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 		}
 	}
 
+	// 仅装附加模型但未装基础 DirectML 引擎时仍隐藏 AI 档位
+	onlyAddon := map[upscale.EngineID]bool{upscale.EngineAnimeSharpV4: true}
+	for _, o := range readerEnhanceOptionsFor(zh, onlyAddon, enhanceOff) {
+		if isAIEnhance(o.value) {
+			t.Fatalf("缺少基础引擎时不应展示 AI 档位：%q", o.value)
+		}
+	}
+
 	// 已选 AI 档位但插件不在时保留当前值以便切换回其他项
 	keepCur := readerEnhanceOptionsFor(zh, noEngines, enhanceAuto)
 	if !slices.ContainsFunc(keepCur, func(o option) bool { return o.value == enhanceAuto }) {
 		t.Fatal("当前选中 auto 时应保留 auto 选项避免选择框失配")
 	}
 
-	withOne := map[upscale.EngineID]bool{upscale.EngineWaifu2x: true}
-	aiOpts := readerEnhanceOptionsFor(zh, withOne, enhanceOff)
-	for _, want := range []string{enhanceAuto, enhanceAIBW, enhanceAIColor} {
+	withBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true}
+	aiOpts := readerEnhanceOptionsFor(zh, withBase, enhanceOff)
+	if len(aiOpts) != 4 {
+		t.Fatalf("安装基础引擎后应有 4 个画面增强选项，实际 %d", len(aiOpts))
+	}
+	for _, want := range []string{enhanceOff, enhanceLanczos, enhanceAuto, enhanceAI} {
 		if !slices.ContainsFunc(aiOpts, func(o option) bool { return o.value == want }) {
-			t.Fatalf("安装插件后缺少 AI 选项 %q", want)
+			t.Fatalf("安装插件后缺少画面增强选项 %q", want)
 		}
 	}
 }
@@ -245,8 +278,8 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 		return p.upscaleDone && p.upscaled != nil
 	})
 	p0 := h.a.reader.pages[0]
-	if p0.upscaleDecision.Kind != upscale.DecisionAI {
-		t.Fatalf("期望路由到 AI 超分，实际 %+v", p0.upscaleDecision)
+	if p0.upscaleDecision.Kind != upscale.DecisionAI || p0.upscaleDecision.Model != upscale.ModelWaifu2xV3Art {
+		t.Fatalf("期望默认路由到 Waifu2x V3 Art，实际 %+v", p0.upscaleDecision)
 	}
 	if p0.aspect != origAspect || p0.width != origWidth || p0.orig != origRatio {
 		t.Fatalf("替换高分辨率位图不应改变原排版尺寸：aspect %.4f!=%.4f width %.1f!=%.1f", p0.aspect, origAspect, p0.width, origWidth)
@@ -254,11 +287,7 @@ func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
 	if uw, uh := p0.upscaled.Size(); uw != 32 || uh != 48 {
 		t.Fatalf("超分后位图尺寸 = %dx%d，期望 32x48", uw, uh)
 	}
-	tier := zh.ReaderEnhanceAIBW()
-	if p0.upscaleDecision.Reason == upscale.ReasonAutoColor {
-		tier = zh.ReaderEnhanceAIColor()
-	}
-	wantStatus := zh.ReaderUpscaleStatusAutoDone(tier, upscaleModelLabel(zh, p0.upscaleDecision.Model))
+	wantStatus := zh.ReaderUpscaleStatusDone(upscaleModelLabel(zh, p0.upscaleDecision.Model))
 	if !h.tt.HasText(wantStatus) {
 		t.Fatalf("设置面板未显示实时超分状态 %q；文本 %q", wantStatus, h.tt.Texts())
 	}
@@ -331,7 +360,7 @@ func TestUpscaleTargetPxHLayouts(t *testing.T) {
 		Mode:      upscale.ModeAuto,
 		Profile:   upscale.ImageProfile{Width: 1000, Height: 2000},
 		TargetH:   pageTargetPxH(r, 0, 1),
-		Installed: map[upscale.EngineID]bool{upscale.EngineWaifu2x: true},
+		Installed: map[upscale.EngineID]bool{upscale.EngineDirectML: true},
 	})
 	if dec.Kind != upscale.DecisionAI {
 		t.Fatalf("1000x2000 在 3000px 显示高度下应路由到 AI，实际 %+v", dec)
@@ -396,11 +425,9 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	chID := h.a.reader.d.chapters[p0.ch].id
 	hash := sha256.Sum256(p0.data)
 	cache := h.a.upscaleCache()
-	for _, mid := range []upscale.ModelID{upscale.ModelWaifu2xCunet, upscale.ModelRealCUGANConservative} {
-		ckey := upscale.CacheKey(chID, p0.num, mid, hash)
-		if err := cache.Put(ckey, []byte("corrupt-truncated-image")); err != nil {
-			t.Fatal(err)
-		}
+	ckey := upscale.CacheKey(chID, p0.num, upscale.ModelWaifu2xV3Art, hash)
+	if err := cache.Put(ckey, []byte("corrupt-truncated-image")); err != nil {
+		t.Fatal(err)
 	}
 
 	h.a.setEnhance(enhanceAuto)
@@ -419,27 +446,27 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	}
 }
 
-func TestSettingsUpscalePluginInstallUninstallModelMapAndCacheClear(t *testing.T) {
+func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	h.a.cacheRoot = t.TempDir()
 
-	zipW, shaW := makeTestEngineArchive(t, "waifu2x-ncnn-vulkan.exe", []string{"models-cunet"})
-	zipR, shaR := makeTestEngineArchive(t, "realcugan-ncnn-vulkan.exe", []string{"models-se", "models-pro"})
+	zipBase, shaBase := makeTestDirectMLArchive(t)
+	rawHQ, shaHQ := makeTestAnimeSharpPayload()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/w.zip":
-			_, _ = w.Write(zipW)
-		case "/r.zip":
-			_, _ = w.Write(zipR)
+		case "/directml.zip":
+			_, _ = w.Write(zipBase)
+		case "/animesharp.onnx":
+			_, _ = w.Write(rawHQ)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
 
-	specs := testEngineSpecs(srv.URL+"/w.zip", shaW, int64(len(zipW)), srv.URL+"/r.zip", shaR, int64(len(zipR)))
+	specs := testEngineSpecs(srv.URL+"/directml.zip", shaBase, int64(len(zipBase)), srv.URL+"/animesharp.onnx", shaHQ, int64(len(rawHQ)))
 	h.a.upscale.manager = upscale.NewManagerWith(h.a.upscalePluginRoot(), srv.Client(), specs)
 	h.a.upscale.managerRoot = h.a.upscalePluginRoot()
 	h.a.upscale.autoManager = false
@@ -447,7 +474,7 @@ func TestSettingsUpscalePluginInstallUninstallModelMapAndCacheClear(t *testing.T
 
 	// 预先写一条 AI 派生缓存，校验统计与一键清理
 	if cache := h.a.upscaleCache(); cache != nil {
-		if err := cache.Put("1_0_waifu2x-cunet_test", bytes.Repeat([]byte{1, 2, 3, 4}, 256)); err != nil {
+		if err := cache.Put("1_0_waifu2x-v3-art_test", bytes.Repeat([]byte{1, 2, 3, 4}, 256)); err != nil {
 			t.Fatal(err)
 		}
 		h.a.refreshUpscaleCacheUsage()
@@ -457,69 +484,84 @@ func TestSettingsUpscalePluginInstallUninstallModelMapAndCacheClear(t *testing.T
 	}
 
 	h.openSettings(zh.SettingsTabRead())
-	installBtn := zh.SettingsUpscaleInstall(sizeText(zh, int64(len(zipW))))
-	scrollInto(h, installBtn)
-	h.click(installBtn)
 
-	installedLabel := zh.SettingsUpscaleInstalled("20250915", sizeText(zh, h.a.upscale.sizes[upscale.EngineWaifu2x]))
-	h.until("插件安装完成", func() bool {
-		return h.a.upscaleInstalled()[upscale.EngineWaifu2x] && h.tt.HasText(zh.SettingsUpscaleUninstall())
+	// 1. 安装基础 DirectML 引擎
+	installBaseBtn := zh.SettingsUpscaleInstall(sizeText(zh, int64(len(zipBase))))
+	scrollInto(h, installBaseBtn)
+	h.click(installBaseBtn)
+	h.until("基础引擎安装完成", func() bool {
+		return h.a.upscaleInstalled()[upscale.EngineDirectML] && h.tt.HasText(zh.SettingsUpscaleUninstall())
 	})
-	_ = installedLabel
 
-	// 安装后黑白默认模型选择可用，默认标签直接写出实际使用的模型，支持切换与恢复默认
-	bwPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModelBW(), zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xCunet()))
-	scrollInto(h, bwPicker)
-	pickMenu(h, bwPicker, zh.SettingsUpscaleModelWaifu2xCunet())
-	if got := savedConfig(h).upscaleModelBW(); got != upscale.ModelWaifu2xCunet {
-		t.Fatalf("保存黑白默认模型失败：%q", got)
+	// 2. 安装后模型档位选择出现，支持在轻量档与默认均衡档之间切换
+	modelPicker := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
+	scrollInto(h, modelPicker)
+	pickMenu(h, modelPicker, zh.SettingsUpscaleModelIJaNaiV3SPAN())
+	if got := savedConfig(h).upscaleModel(); got != upscale.ModelIJaNaiV3SPAN {
+		t.Fatalf("切换轻量模型失败：%q", got)
 	}
-	scrollInto(h, zh.SettingsUpscaleResetModels())
-	h.click(zh.SettingsUpscaleResetModels())
-	h.until("模型恢复默认", func() bool { return savedConfig(h).UpscaleModelBW == "" })
 
-	// 一键清理 AI 派生缓存
+	// 3. 按需下载第三档极高画质模型（单文件 ONNX）并切换到该档
+	installHQBtn := zh.SettingsUpscaleInstall(sizeText(zh, int64(len(rawHQ))))
+	scrollInto(h, installHQBtn)
+	h.click(installHQBtn)
+	h.until("极高画质模型安装完成", func() bool {
+		return h.a.upscaleInstalled()[upscale.EngineAnimeSharpV4]
+	})
+
+	modelPickerLite := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelIJaNaiV3SPAN())
+	scrollInto(h, modelPickerLite)
+	pickMenu(h, modelPickerLite, zh.SettingsUpscaleModelAnimeSharpV4())
+	if got := savedConfig(h).upscaleModel(); got != upscale.ModelAnimeSharpV4 {
+		t.Fatalf("切换极高画质模型失败：%q", got)
+	}
+
+	// 切回默认均衡档时配置字段清空
+	modelPickerHQ := zh.SettingsPickerAria(zh.SettingsUpscaleModel(), zh.SettingsUpscaleModelAnimeSharpV4())
+	scrollInto(h, modelPickerHQ)
+	pickMenu(h, modelPickerHQ, zh.SettingsUpscaleModelWaifu2xV3ArtDefault())
+	if got := savedConfig(h); got.UpscaleModel != "" || got.upscaleModel() != upscale.ModelWaifu2xV3Art {
+		t.Fatalf("切回默认均衡档失败：raw=%q effective=%q", got.UpscaleModel, got.upscaleModel())
+	}
+
+	// 4. 一键清理 AI 派生缓存
 	scrollInto(h, zh.SettingsUpscaleClearCache())
 	h.click(zh.SettingsUpscaleClearCache())
 	h.until("缓存已清理", func() bool { return h.a.upscale.cacheBytes == 0 })
 
-	// 卸载已安装的插件
+	// 5. 卸载插件
 	scrollInto(h, zh.SettingsUpscaleUninstall())
 	h.click(zh.SettingsUpscaleUninstall())
-	h.until("插件已卸载", func() bool { return !h.a.upscaleInstalled()[upscale.EngineWaifu2x] })
+	h.until("基础引擎已卸载", func() bool { return !h.a.upscaleInstalled()[upscale.EngineDirectML] })
 }
 
-func TestUpscaleModelDefaultLabelShowsConcreteModel(t *testing.T) {
+func TestUpscaleModelOptionsTiers(t *testing.T) {
+	if opts := upscaleModelOptions(zh, nil); len(opts) != 0 {
+		t.Fatalf("未装插件时不应有模型选项，实际 %d", len(opts))
+	}
+	onlyAddon := map[upscale.EngineID]bool{upscale.EngineAnimeSharpV4: true}
+	if opts := upscaleModelOptions(zh, onlyAddon); len(opts) != 0 {
+		t.Fatalf("仅装附加模型缺少基础引擎时不应有可用模型，实际 %d", len(opts))
+	}
+
+	onlyBase := map[upscale.EngineID]bool{upscale.EngineDirectML: true}
+	baseOpts := upscaleModelOptions(zh, onlyBase)
+	if len(baseOpts) != 2 ||
+		baseOpts[0].value != string(upscale.ModelIJaNaiV3SPAN) ||
+		baseOpts[1].value != string(upscale.ModelWaifu2xV3Art) ||
+		baseOpts[1].label != zh.SettingsUpscaleModelWaifu2xV3ArtDefault() {
+		t.Fatalf("仅装基础引擎时应提供轻量+均衡两档：%#v", baseOpts)
+	}
+
 	both := map[upscale.EngineID]bool{
-		upscale.EngineWaifu2x:   true,
-		upscale.EngineRealCUGAN: true,
+		upscale.EngineDirectML:     true,
+		upscale.EngineAnimeSharpV4: true,
 	}
-	bwOpts := upscaleModelOptions(zh, both, "", true)
-	if got, want := bwOpts[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xCunet()); got != want {
-		t.Fatalf("双插件时黑白默认标签 = %q，期望 %q", got, want)
-	}
-	colorOpts := upscaleModelOptions(zh, both, "", false)
-	if got, want := colorOpts[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelRealCUGANConservative()); got != want {
-		t.Fatalf("双插件时彩色默认标签 = %q，期望 %q", got, want)
-	}
-
-	onlyWaifu := map[upscale.EngineID]bool{upscale.EngineWaifu2x: true}
-	colorFallback := upscaleModelOptions(zh, onlyWaifu, "", false)
-	if got, want := colorFallback[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xCunet()); got != want {
-		t.Fatalf("仅装 Waifu2x 时彩色回退默认标签 = %q，期望 %q", got, want)
-	}
-
-	all := map[upscale.EngineID]bool{
-		upscale.EngineWaifu2xV3: true,
-		upscale.EngineWaifu2x:   true,
-		upscale.EngineRealCUGAN: true,
-	}
-	v3BW := upscaleModelOptions(zh, all, "", true)
-	if got, want := v3BW[0].label, zh.SettingsUpscaleModelDefaultWith(zh.SettingsUpscaleModelWaifu2xV3Art()); got != want {
-		t.Fatalf("含 V3 时黑白默认标签 = %q，期望 %q", got, want)
-	}
-	onlyV3 := map[upscale.EngineID]bool{upscale.EngineWaifu2xV3: true}
-	if opts := readerEnhanceOptionsFor(zh, onlyV3, enhanceOff); len(opts) != 5 {
-		t.Fatalf("仅装 Waifu2x V3 时阅读器画面增强应解锁 AI 选项，实际 %d 项", len(opts))
+	allOpts := upscaleModelOptions(zh, both)
+	if len(allOpts) != 3 ||
+		allOpts[0].value != string(upscale.ModelIJaNaiV3SPAN) ||
+		allOpts[1].value != string(upscale.ModelWaifu2xV3Art) ||
+		allOpts[2].value != string(upscale.ModelAnimeSharpV4) {
+		t.Fatalf("全装时应提供完整三档：%#v", allOpts)
 	}
 }

@@ -54,22 +54,22 @@ func TestSchedulerPriorityAndMicroBatch(t *testing.T) {
 	// 先提交一个阻塞在途的 preload 任务，让后续排队任务可确定排序与合批
 	doneCh := make(chan string, 8)
 	s.Submit(Job{
-		Key: "block", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("0"),
+		Key: "block", Generation: 1, Priority: 1, Model: ModelWaifu2xV3Art, Data: []byte("0"),
 		OnDone: func(out []byte, err error) { doneCh <- "block" },
 	})
 	<-r.started
 
 	// 排队 3 个预载页 + 1 个高优先级当前页
 	s.Submit(Job{
-		Key: "pre1", Generation: 1, Priority: 2, Model: ModelWaifu2xCunet, Data: []byte("1"),
+		Key: "pre1", Generation: 1, Priority: 2, Model: ModelWaifu2xV3Art, Data: []byte("1"),
 		OnDone: func(out []byte, err error) { doneCh <- "pre1:" + string(out) },
 	})
 	s.Submit(Job{
-		Key: "pre2", Generation: 1, Priority: 3, Model: ModelWaifu2xCunet, Data: []byte("2"),
+		Key: "pre2", Generation: 1, Priority: 3, Model: ModelWaifu2xV3Art, Data: []byte("2"),
 		OnDone: func(out []byte, err error) { doneCh <- "pre2:" + string(out) },
 	})
 	s.Submit(Job{
-		Key: "cur", Generation: 1, Priority: 0, Model: ModelWaifu2xCunet, Data: []byte("c"),
+		Key: "cur", Generation: 1, Priority: 0, Model: ModelWaifu2xV3Art, Data: []byte("c"),
 		OnDone: func(out []byte, err error) { doneCh <- "cur:" + string(out) },
 	})
 
@@ -113,13 +113,13 @@ func TestSchedulerPruneCancelsStaleInFlight(t *testing.T) {
 
 	called := make(chan string, 4)
 	s.Submit(Job{
-		Key: "stale", Generation: 1, Priority: 0, Model: ModelWaifu2xCunet, Data: []byte("s"),
+		Key: "stale", Generation: 1, Priority: 0, Model: ModelWaifu2xV3Art, Data: []byte("s"),
 		OnDone: func([]byte, error) { called <- "stale" },
 	})
 	<-r.started
 
 	s.Submit(Job{
-		Key: "drop-queued", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("d"),
+		Key: "drop-queued", Generation: 1, Priority: 1, Model: ModelWaifu2xV3Art, Data: []byte("d"),
 		OnDone: func([]byte, error) { called <- "drop-queued" },
 	})
 
@@ -128,7 +128,7 @@ func TestSchedulerPruneCancelsStaleInFlight(t *testing.T) {
 
 	// 确认取消后不阻塞地执行新任务
 	s.Submit(Job{
-		Key: "fresh", Generation: 2, Priority: 0, Model: ModelWaifu2xCunet, Data: []byte("f"),
+		Key: "fresh", Generation: 2, Priority: 0, Model: ModelWaifu2xV3Art, Data: []byte("f"),
 		OnDone: func([]byte, error) { called <- "fresh" },
 	})
 	close(r.release)
@@ -143,20 +143,6 @@ func TestSchedulerPruneCancelsStaleInFlight(t *testing.T) {
 	}
 }
 
-func TestNCNNRunnerValidation(t *testing.T) {
-	r := NewNCNNRunner(NewManager(t.TempDir()), 0)
-	out, err := r.RunBatch(context.Background(), ModelWaifu2xCunet, nil)
-	if err != nil || len(out) != 0 {
-		t.Fatalf("空输入应直接返回空结果：%v %v", out, err)
-	}
-	if _, err := r.RunBatch(context.Background(), ModelID("unknown"), []BatchInput{{ID: "1", Data: []byte("x")}}); err == nil {
-		t.Fatal("未知模型应当报错")
-	}
-	if _, err := r.RunBatch(context.Background(), ModelWaifu2xCunet, []BatchInput{{ID: "1", Data: []byte("x")}}); err == nil {
-		t.Fatal("未安装引擎应当报错")
-	}
-}
-
 func TestSchedulerPartialPruneSuppressesCallback(t *testing.T) {
 	gate := make(chan struct{})
 	r3 := &gatedRunner{entered: make(chan []string, 2), release: gate}
@@ -164,14 +150,14 @@ func TestSchedulerPartialPruneSuppressesCallback(t *testing.T) {
 	defer s3.Close()
 
 	res := make(chan string, 4)
-	s3.Submit(Job{Key: "hold", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("h")})
+	s3.Submit(Job{Key: "hold", Generation: 1, Priority: 1, Model: ModelWaifu2xV3Art, Data: []byte("h")})
 	<-r3.entered // hold 正在跑第一批
 	s3.Submit(Job{
-		Key: "keep", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("k"),
+		Key: "keep", Generation: 1, Priority: 1, Model: ModelWaifu2xV3Art, Data: []byte("k"),
 		OnDone: func([]byte, error) { res <- "keep" },
 	})
 	s3.Submit(Job{
-		Key: "drop", Generation: 1, Priority: 2, Model: ModelWaifu2xCunet, Data: []byte("d"),
+		Key: "drop", Generation: 1, Priority: 2, Model: ModelWaifu2xV3Art, Data: []byte("d"),
 		OnDone: func([]byte, error) { res <- "drop" },
 	})
 	gate <- struct{}{} // 放行第一批 hold
@@ -231,7 +217,7 @@ func TestSchedulerAtomicDequeueInFlightPrune(t *testing.T) {
 
 	called := false
 	s.Submit(Job{
-		Key: "p1", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("1"),
+		Key: "p1", Generation: 1, Priority: 1, Model: ModelWaifu2xV3Art, Data: []byte("1"),
 		OnDone: func([]byte, error) { called = true },
 	})
 	ctx, cancel, batch := s.nextBatch()
@@ -258,14 +244,14 @@ func TestSchedulerSubmitCoalescesInFlightSameKey(t *testing.T) {
 
 	events := make(chan string, 4)
 	s.Submit(Job{
-		Key: "p1", Generation: 1, Priority: 1, Model: ModelWaifu2xCunet, Data: []byte("1"),
+		Key: "p1", Generation: 1, Priority: 1, Model: ModelWaifu2xV3Art, Data: []byte("1"),
 		OnDone: func([]byte, error) { events <- "old" },
 	})
 	<-r.entered // p1 正在推理中
 
 	// 同 Key 同代同模型以更高优先级再次提交，应合并更新回调而不重跑第二批
 	s.Submit(Job{
-		Key: "p1", Generation: 1, Priority: 0, Model: ModelWaifu2xCunet, Data: []byte("1"),
+		Key: "p1", Generation: 1, Priority: 0, Model: ModelWaifu2xV3Art, Data: []byte("1"),
 		OnDone: func([]byte, error) { events <- "new" },
 	})
 	gate <- struct{}{}

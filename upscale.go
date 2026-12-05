@@ -32,8 +32,8 @@ type upscaleState struct {
 	cacheServer string
 
 	sched     *upscale.Scheduler
-	runner    upscale.Runner // nil 时按已安装插件构造 MultiRunner；测试可注入替身
-	ownRunner *upscale.MultiRunner
+	runner    upscale.Runner // nil 时按已安装插件构造 ONNXRunner；测试可注入替身
+	ownRunner *upscale.ONNXRunner
 	gen       uint64 // 单调递增代数，避免退出重进阅读器时重置为 0 被调度器丢弃
 
 	installed  map[upscale.EngineID]bool
@@ -96,7 +96,7 @@ func (a *app) upscaleScheduler() *upscale.Scheduler {
 	runner := u.runner
 	if runner == nil {
 		if u.ownRunner == nil {
-			u.ownRunner = upscale.NewMultiRunner(a.upscaleManager(), upscale.GPUAuto)
+			u.ownRunner = upscale.NewONNXRunner(a.upscaleManager(), upscale.GPUAuto)
 		}
 		runner = u.ownRunner
 	}
@@ -170,6 +170,9 @@ func (a *app) startEngineInstall(id upscale.EngineID) {
 	mgr := a.upscaleManager()
 	spec, ok := mgr.Lookup(id)
 	if !ok {
+		return
+	}
+	if spec.RequiresEngine != "" && !a.upscaleInstalled()[spec.RequiresEngine] {
 		return
 	}
 	u := &a.upscale
@@ -408,7 +411,7 @@ func (a *app) scheduleReaderUpscale() {
 
 	mode := upscale.RouteMode(a.cfg.readerEnhance())
 	installed := maps.Clone(a.upscaleInstalled())
-	ovBW, ovColor := a.cfg.upscaleModelBW(), a.cfg.upscaleModelColor()
+	model := a.cfg.upscaleModel()
 	look := r.look
 	cache := a.upscaleCache()
 	cacheRoot := a.upscaleCacheRoot()
@@ -462,12 +465,11 @@ func (a *app) scheduleReaderUpscale() {
 				}
 			}
 			dec := upscale.Route(upscale.RouteRequest{
-				Mode:          mode,
-				Profile:       prof,
-				TargetH:       targetH,
-				OverrideBW:    ovBW,
-				OverrideColor: ovColor,
-				Installed:     installed,
+				Mode:      mode,
+				Profile:   prof,
+				TargetH:   targetH,
+				Model:     model,
+				Installed: installed,
 			})
 			if dec.Kind != upscale.DecisionAI {
 				return func() {

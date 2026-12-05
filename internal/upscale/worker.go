@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,16 +20,15 @@ import (
 const WorkerFlag = "--upscale-worker"
 
 const (
-	defaultWorkerIdleTimeout   = 2 * time.Minute
-	defaultWorkerCancelGrace   = 3 * time.Second
-	maxWorkerHeaderBytes       = 1 << 20   // 1 MiB
-	maxWorkerPayloadBytes      = 128 << 20 // 128 MiB
-	workerModelFileNoise1Scale = "noise1_scale2x.onnx"
+	defaultWorkerIdleTimeout = 2 * time.Minute
+	defaultWorkerCancelGrace = 3 * time.Second
+	maxWorkerHeaderBytes     = 1 << 20   // 1 MiB
+	maxWorkerPayloadBytes    = 128 << 20 // 128 MiB
 )
 
-// tileSession 抽象底层单个 256x256 分块推理会话，便于测试替换真实 ONNX Runtime。
+// tileSession 抽象底层单个分块推理会话，便于测试替换真实 ONNX Runtime。
 type tileSession interface {
-	RunTile(ctx context.Context, in, out []float32) error
+	RunTile(ctx context.Context, inSide, outSide int, in, out []float32) error
 	Close()
 }
 
@@ -51,11 +49,26 @@ func RunWorker(_ []string) int {
 }
 
 type workerReqHeader struct {
-	Op        string `json:"op"`
-	ID        uint64 `json:"id,omitempty"`
-	PluginDir string `json:"plugin_dir,omitempty"`
-	ModelPath string `json:"model_path,omitempty"`
-	GPUID     int    `json:"gpu_id,omitempty"`
+	Op           string `json:"op"`
+	ID           uint64 `json:"id,omitempty"`
+	PluginDir    string `json:"plugin_dir,omitempty"`
+	ModelPath    string `json:"model_path,omitempty"`
+	GPUID        int    `json:"gpu_id,omitempty"`
+	TileSize     int    `json:"tile_size,omitempty"`
+	Scale        int    `json:"scale,omitempty"`
+	ModelOutCrop int    `json:"model_out_crop,omitempty"`
+	InPad        int    `json:"in_pad,omitempty"`
+	OutBlend     int    `json:"out_blend,omitempty"`
+}
+
+func (h workerReqHeader) tileParams() tileParams {
+	return tileParams{
+		TileSize:     h.TileSize,
+		Scale:        h.Scale,
+		ModelOutCrop: h.ModelOutCrop,
+		InPad:        h.InPad,
+		OutBlend:     h.OutBlend,
+	}.normalized()
 }
 
 type workerRespHeader struct {
@@ -208,7 +221,7 @@ func serveWorker(r io.Reader, w io.Writer, opener tileSessionOpener) error {
 					curKey = key
 				}
 
-				out, err := upscaleDecodedBytes(job.ctx, job.payload, curSess.RunTile)
+				out, err := upscaleDecodedBytes(job.ctx, job.payload, job.hdr.tileParams(), curSess.RunTile)
 				if err != nil {
 					if errors.Is(err, context.Canceled) || job.ctx.Err() != nil {
 						_ = sendResp(workerRespHeader{ID: job.hdr.ID, Canceled: true}, nil)
@@ -323,7 +336,7 @@ func (t *execWorkerTransport) Wait() error {
 }
 
 // ONNXRunner 通过常驻隐藏工作子进程执行 ONNX Runtime (DirectML / CPU) 超分推理。
-// 会话在翻页期间常驻复用，闲置自动回收显存，卸载插件或退出应用时主动关闭以释放 DLL 句柄。
+// 会话在翻页期间常驻复用，闲置自动回收显存，卸载插件或退出应用时主动关闭以释放 DLL 与模型句柄。
 type ONNXRunner struct {
 	manager     *Manager
 	gpuID       int
@@ -369,11 +382,26 @@ func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 	if r.manager == nil {
 		return nil, ErrEngineNotInstalled
 	}
-	inst, ok := r.manager.Installed(spec.Engine)
+	modelInst, ok := r.manager.Installed(spec.Engine)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrEngineNotInstalled, spec.Engine)
 	}
-	modelPath := filepath.Join(inst.Dir, spec.ModelDir, onnxModelFilename(spec))
+	runtimeEngine := spec.RuntimeEngine
+	if runtimeEngine == "" {
+		runtimeEngine = spec.Engine
+	}
+	runtimeInst, ok := r.manager.Installed(runtimeEngine)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrEngineNotInstalled, runtimeEngine)
+	}
+	modelPath := filepath.Join(modelInst.Dir, filepath.FromSlash(spec.ModelFile))
+	tp := tileParams{
+		TileSize:     spec.TileSize,
+		Scale:        spec.Scale,
+		ModelOutCrop: spec.ModelOutCrop,
+		InPad:        spec.InPad,
+		OutBlend:     spec.OutBlend,
+	}.normalized()
 
 	r.runMu.Lock()
 	defer r.runMu.Unlock()
@@ -386,23 +414,13 @@ func (r *ONNXRunner) RunBatch(ctx context.Context, model ModelID, items []BatchI
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		res, err := r.inferOne(ctx, inst.Dir, modelPath, it.Data)
+		res, err := r.inferOne(ctx, runtimeInst.Dir, modelPath, tp, it.Data)
 		if err != nil {
 			return nil, err
 		}
 		out[it.ID] = res
 	}
 	return out, nil
-}
-
-func onnxModelFilename(spec ModelSpec) string {
-	if spec.Noise < 0 {
-		return fmt.Sprintf("scale%dx.onnx", spec.Scale)
-	}
-	if spec.Noise == 1 && spec.Scale == 2 {
-		return workerModelFileNoise1Scale
-	}
-	return fmt.Sprintf("noise%d_scale%dx.onnx", spec.Noise, spec.Scale)
 }
 
 func (r *ONNXRunner) ensureWorker() (workerTransport, error) {
@@ -437,7 +455,7 @@ func (r *ONNXRunner) dropWorker(tr workerTransport, kill bool) {
 	_ = tr.Wait()
 }
 
-func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, data []byte) ([]byte, error) {
+func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, tp tileParams, data []byte) ([]byte, error) {
 	tr, err := r.ensureWorker()
 	if err != nil {
 		return nil, err
@@ -445,11 +463,16 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 
 	reqID := r.reqSeq.Add(1)
 	hdr := workerReqHeader{
-		Op:        "infer",
-		ID:        reqID,
-		PluginDir: pluginDir,
-		ModelPath: modelPath,
-		GPUID:     r.gpuID,
+		Op:           "infer",
+		ID:           reqID,
+		PluginDir:    pluginDir,
+		ModelPath:    modelPath,
+		GPUID:        r.gpuID,
+		TileSize:     tp.TileSize,
+		Scale:        tp.Scale,
+		ModelOutCrop: tp.ModelOutCrop,
+		InPad:        tp.InPad,
+		OutBlend:     tp.OutBlend,
 	}
 
 	r.writeMu.Lock()
@@ -505,7 +528,7 @@ func (r *ONNXRunner) inferOne(ctx context.Context, pluginDir, modelPath string, 
 	<-cancelDone
 
 	if rerr != nil {
-		stderrMsg := summarizeNCNNStderr(tr.Stderr())
+		stderrMsg := summarizeWorkerStderr(tr.Stderr())
 		r.dropWorker(tr, true)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -590,9 +613,9 @@ func (r *ONNXRunner) stopWorker(closing bool) {
 	}
 }
 
-// StopEngine 在卸载或重装对应引擎前主动停止常驻子进程，确保 Windows 释放 DLL 句柄。
+// StopEngine 在卸载或重装任意 ONNX 组件前主动停止常驻子进程，确保 Windows 释放 DLL 与模型文件句柄。
 func (r *ONNXRunner) StopEngine(id EngineID) {
-	if id == EngineWaifu2xV3 {
+	if id == EngineDirectML || id == EngineAnimeSharpV4 {
 		r.stopWorker(false)
 	}
 }
@@ -600,45 +623,4 @@ func (r *ONNXRunner) StopEngine(id EngineID) {
 // Close 永久关闭执行器并回收常驻子进程。
 func (r *ONNXRunner) Close() {
 	r.stopWorker(true)
-}
-
-// MultiRunner 按模型所属引擎在 ONNX DirectML 常驻执行器与 ncnn-vulkan 执行器之间分发任务。
-type MultiRunner struct {
-	ncnn *NCNNRunner
-	onnx *ONNXRunner
-}
-
-// NewMultiRunner 创建同时支持 ncnn-vulkan 与 ONNX DirectML 的组合执行器。
-func NewMultiRunner(m *Manager, gpuID int) *MultiRunner {
-	return &MultiRunner{
-		ncnn: NewNCNNRunner(m, gpuID),
-		onnx: NewONNXRunner(m, gpuID),
-	}
-}
-
-func (m *MultiRunner) RunBatch(ctx context.Context, model ModelID, items []BatchInput) (map[string][]byte, error) {
-	spec, ok := LookupModel(model)
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrUnknownModel, model)
-	}
-	if isONNXEngine(spec.Engine) {
-		return m.onnx.RunBatch(ctx, model, items)
-	}
-	return m.ncnn.RunBatch(ctx, model, items)
-}
-
-func (m *MultiRunner) StopEngine(id EngineID) {
-	if m.onnx != nil {
-		m.onnx.StopEngine(id)
-	}
-}
-
-func (m *MultiRunner) Close() {
-	if m.onnx != nil {
-		m.onnx.Close()
-	}
-}
-
-func isONNXEngine(id EngineID) bool {
-	return slices.Contains([]EngineID{EngineWaifu2xV3}, id)
 }

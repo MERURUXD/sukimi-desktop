@@ -11,8 +11,7 @@ const (
 	enhanceLanczos = "lanczos"
 	enhanceSharpen = "sharpen"
 	enhanceAuto    = "auto"
-	enhanceAIBW    = "ai_bw"
-	enhanceAIColor = "ai_color"
+	enhanceAI      = "ai"
 
 	upscaleCacheLimitDefaultMB = 1024
 )
@@ -27,8 +26,7 @@ var (
 		{value: enhanceOff},
 		{value: enhanceLanczos},
 		{value: enhanceAuto},
-		{value: enhanceAIBW},
-		{value: enhanceAIColor},
+		{value: enhanceAI},
 	}
 )
 
@@ -67,7 +65,7 @@ func readerDirectionOptions(m locales.Messages) []option {
 }
 
 func isAIEnhance(mode string) bool {
-	return mode == enhanceAuto || mode == enhanceAIBW || mode == enhanceAIColor
+	return mode == enhanceAuto || mode == enhanceAI
 }
 
 func readerEnhanceOption(m locales.Messages, mode string) option {
@@ -76,10 +74,8 @@ func readerEnhanceOption(m locales.Messages, mode string) option {
 		return option{mode, m.ReaderEnhanceLanczos()}
 	case enhanceAuto:
 		return option{mode, m.ReaderEnhanceAuto()}
-	case enhanceAIBW:
-		return option{mode, m.ReaderEnhanceAIBW()}
-	case enhanceAIColor:
-		return option{mode, m.ReaderEnhanceAIColor()}
+	case enhanceAI:
+		return option{mode, m.ReaderEnhanceAI()}
 	default:
 		return option{enhanceOff, m.ReaderEnhanceOff()}
 	}
@@ -94,7 +90,7 @@ func readerEnhanceOptions(m locales.Messages) []option {
 }
 
 // readerEnhanceOptionsFor 根据已安装插件情况返回可选画面增强模式；
-// 未安装任何超分引擎时隐藏强增强项，但若当前已选中某个模式仍保留该项以便切换。
+// 未安装基础超分引擎时隐藏 AI 增强项，但若当前已选中仍保留该项以便切换。
 func readerEnhanceOptionsFor(m locales.Messages, installed map[upscale.EngineID]bool, current string) []option {
 	opts := []option{
 		readerEnhanceOption(m, enhanceOff),
@@ -104,8 +100,7 @@ func readerEnhanceOptionsFor(m locales.Messages, installed map[upscale.EngineID]
 	if hasAI {
 		opts = append(opts,
 			readerEnhanceOption(m, enhanceAuto),
-			readerEnhanceOption(m, enhanceAIBW),
-			readerEnhanceOption(m, enhanceAIColor),
+			readerEnhanceOption(m, enhanceAI),
 		)
 		return opts
 	}
@@ -125,8 +120,11 @@ func (c *config) readerFit() string { return readerFits[pick(readerFits, c.Reade
 func (c *config) readerBg() string  { return readerBgs[pick(readerBgs, c.ReaderBg)].value }
 func (c *config) readerTap() string { return readerTaps[pick(readerTaps, c.ReaderTap)].value }
 func (c *config) readerEnhance() string {
-	if c.ReaderEnhance == enhanceSharpen {
+	switch c.ReaderEnhance {
+	case enhanceSharpen:
 		return enhanceLanczos
+	case "ai_bw", "ai_color":
+		return enhanceAI
 	}
 	return readerEnhances[pick(readerEnhances, c.ReaderEnhance)].value
 }
@@ -135,22 +133,14 @@ func (c *config) readerSharpen() bool {
 	return c.ReaderSharpen || c.ReaderEnhance == enhanceSharpen
 }
 
-func (c *config) upscaleModel(raw string) upscale.ModelID {
-	if raw == "" {
-		return ""
+func (c *config) upscaleModel() upscale.ModelID {
+	if c.UpscaleModel == "" {
+		return upscale.ModelWaifu2xV3Art
 	}
-	if m, ok := upscale.LookupModel(upscale.ModelID(raw)); ok {
+	if m, ok := upscale.LookupModel(upscale.ModelID(c.UpscaleModel)); ok {
 		return m.ID
 	}
-	return ""
-}
-
-func (c *config) upscaleModelBW() upscale.ModelID {
-	return c.upscaleModel(c.UpscaleModelBW)
-}
-
-func (c *config) upscaleModelColor() upscale.ModelID {
-	return c.upscaleModel(c.UpscaleModelColor)
+	return upscale.ModelWaifu2xV3Art
 }
 
 func (c *config) upscaleCacheLimit() int64 {

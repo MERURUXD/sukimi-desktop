@@ -3,6 +3,7 @@ package upscale
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	_ "image/jpeg"
@@ -17,19 +18,95 @@ const (
 	swinV3Offset    = 16
 	swinV3TileSize  = 256
 	swinV3BlendSize = 8
-	swinV3InOffset  = swinV3Offset / swinV3Scale                          // 8
-	swinV3InBlend   = swinV3BlendSize / swinV3Scale                       // 4
-	swinV3InStep    = swinV3TileSize - (swinV3InOffset*2 + swinV3InBlend) // 236
-	swinV3OutTile   = swinV3TileSize*swinV3Scale - swinV3Offset*2         // 480
-	swinV3OutStep   = swinV3InStep * swinV3Scale                          // 472
-	swinV3InFloats  = 3 * swinV3TileSize * swinV3TileSize                 // 196608
-	swinV3OutFloats = 3 * swinV3OutTile * swinV3OutTile                   // 691200
+	swinV3InOffset  = swinV3Offset / swinV3Scale // 8
+	swinV3OutTile   = swinV3TileSize*swinV3Scale - swinV3Offset*2
 )
 
-// tileFunc 执行单个 256x256 RGB CHW 分块（输入 3x256x256，输出 3x480x480）。
-type tileFunc func(ctx context.Context, in, out []float32) error
+// tileParams 描述单块推理尺寸、倍率、模型内置输出裁剪、重叠边距与线性羽化宽度。
+type tileParams struct {
+	TileSize     int
+	Scale        int
+	ModelOutCrop int
+	InPad        int
+	OutBlend     int
+}
 
-var swinV3BlendFilter = buildBlendFilter(swinV3OutTile, swinV3BlendSize)
+func defaultWaifu2xV3TileParams() tileParams {
+	return tileParams{
+		TileSize:     swinV3TileSize,
+		Scale:        swinV3Scale,
+		ModelOutCrop: swinV3Offset,
+		InPad:        swinV3InOffset,
+		OutBlend:     swinV3BlendSize,
+	}
+}
+
+func (p tileParams) normalized() tileParams {
+	if p.TileSize <= 0 || p.Scale <= 0 {
+		return defaultWaifu2xV3TileParams()
+	}
+	return p
+}
+
+func (p tileParams) outTileSize() int {
+	return p.TileSize*p.Scale - p.ModelOutCrop*2
+}
+
+func (p tileParams) validOutTileSize() int {
+	if p.ModelOutCrop > 0 {
+		return p.outTileSize()
+	}
+	return p.outTileSize() - p.InPad*p.Scale*2
+}
+
+func (p tileParams) extraOutCrop() int {
+	if p.ModelOutCrop > 0 {
+		return 0
+	}
+	return p.InPad * p.Scale
+}
+
+func (p tileParams) inStep() int {
+	return p.TileSize - (p.InPad*2 + p.OutBlend/p.Scale)
+}
+
+func (p tileParams) outStep() int {
+	return p.inStep() * p.Scale
+}
+
+func (p tileParams) validate() error {
+	if p.TileSize <= 0 || p.Scale <= 0 {
+		return fmt.Errorf("upscale: invalid tile=%d scale=%d", p.TileSize, p.Scale)
+	}
+	if p.OutBlend < 0 || p.OutBlend%p.Scale != 0 {
+		return fmt.Errorf("upscale: blend=%d must be multiple of scale=%d", p.OutBlend, p.Scale)
+	}
+	if p.ModelOutCrop > 0 && p.InPad*p.Scale != p.ModelOutCrop {
+		return fmt.Errorf("upscale: model_crop=%d requires pad=%d, got %d", p.ModelOutCrop, p.ModelOutCrop/p.Scale, p.InPad)
+	}
+	if p.inStep() <= 0 || p.validOutTileSize() <= 0 {
+		return fmt.Errorf("upscale: tile=%d too small for pad=%d blend=%d", p.TileSize, p.InPad, p.OutBlend)
+	}
+	return nil
+}
+
+// tileFunc 执行单个 RGB CHW 分块推理（输入 3×inSide×inSide，输出 3×outSide×outSide）。
+type tileFunc func(ctx context.Context, inSide, outSide int, in, out []float32) error
+
+var (
+	blendFilter480x8  = buildBlendFilter(480, 8)
+	blendFilter448x16 = buildBlendFilter(448, 16)
+)
+
+func lookupBlendFilter(validSide, blendSize int) []float32 {
+	if validSide == 480 && blendSize == 8 {
+		return blendFilter480x8
+	}
+	if validSide == 448 && blendSize == 16 {
+		return blendFilter448x16
+	}
+	return buildBlendFilter(validSide, blendSize)
+}
 
 func buildBlendFilter(tileSize, blendSize int) []float32 {
 	f := make([]float32, tileSize*tileSize)
@@ -38,7 +115,7 @@ func buildBlendFilter(tileSize, blendSize int) []float32 {
 		for x := range tileSize {
 			dx := min(x, tileSize-1-x)
 			d := min(dx, dy)
-			if d < blendSize {
+			if blendSize > 0 && d < blendSize {
 				f[y*tileSize+x] = float32(d+1) / float32(blendSize+1)
 			} else {
 				f[y*tileSize+x] = 1.0
@@ -49,12 +126,12 @@ func buildBlendFilter(tileSize, blendSize int) []float32 {
 }
 
 // upscaleDecodedBytes 解码输入字节，经 SeamBlending 分块推理后编码为无损 PNG 返回。
-func upscaleDecodedBytes(ctx context.Context, raw []byte, runTile tileFunc) ([]byte, error) {
+func upscaleDecodedBytes(ctx context.Context, raw []byte, tp tileParams, runTile tileFunc) ([]byte, error) {
 	img, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
-	out, err := upscaleWithSeamBlending(ctx, img, runTile)
+	out, err := upscaleWithSeamBlending(ctx, img, tp, runTile)
 	if err != nil {
 		return nil, err
 	}
@@ -66,9 +143,13 @@ func upscaleDecodedBytes(ctx context.Context, raw []byte, runTile tileFunc) ([]b
 	return buf.Bytes(), nil
 }
 
-// upscaleWithSeamBlending 对整图做与 nunif SeamBlending 一致的重叠分块推理与线性边缘融合。
+// upscaleWithSeamBlending 对整图做重叠分块推理与线性边缘融合（兼顾内置裁剪与常规无裁剪 SR 模型）。
 // 全不透明图返回 *image.RGBA；含真实透明通道的图先做边缘扩色避免黑边，再同步双线性放大 Alpha 返回 *image.NRGBA。
-func upscaleWithSeamBlending(ctx context.Context, src image.Image, runTile tileFunc) (image.Image, error) {
+func upscaleWithSeamBlending(ctx context.Context, src image.Image, tp tileParams, runTile tileFunc) (image.Image, error) {
+	tp = tp.normalized()
+	if err := tp.validate(); err != nil {
+		return nil, err
+	}
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	if w <= 0 || h <= 0 {
@@ -83,46 +164,53 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, runTile tileF
 	}
 	extractInputPlanes(src, rgb, alpha)
 	if translucent {
-		dilateTransparentRGB(rgb, alpha, w, h, swinV3InOffset)
+		dilateTransparentRGB(rgb, alpha, w, h, tp.InPad)
 	}
 
+	inStep := tp.inStep()
+	outStep := tp.outStep()
+	outSide := tp.outTileSize()
+	validSide := tp.validOutTileSize()
+	extraCrop := tp.extraOutCrop()
+	blendFilter := lookupBlendFilter(validSide, tp.OutBlend)
+
 	var hBlocks, wBlocks, inH, inW int
-	for inH < h+swinV3InOffset*2 {
-		inH = hBlocks*swinV3InStep + swinV3TileSize
+	for inH < h+tp.InPad*2 {
+		inH = hBlocks*inStep + tp.TileSize
 		hBlocks++
 	}
-	for inW < w+swinV3InOffset*2 {
-		inW = wBlocks*swinV3InStep + swinV3TileSize
+	for inW < w+tp.InPad*2 {
+		inW = wBlocks*inStep + tp.TileSize
 		wBlocks++
 	}
 
-	outBufH := inH * swinV3Scale
-	outBufW := inW * swinV3Scale
-	outH := h * swinV3Scale
-	outW := w * swinV3Scale
+	outBufH := (hBlocks-1)*outStep + validSide
+	outBufW := (wBlocks-1)*outStep + validSide
+	outH := h * tp.Scale
+	outW := w * tp.Scale
 
 	accR := make([]float32, outBufW*outBufH)
 	accG := make([]float32, outBufW*outBufH)
 	accB := make([]float32, outBufW*outBufH)
 	accW := make([]float32, outBufW*outBufH)
 
-	inTile := make([]float32, swinV3InFloats)
-	outTile := make([]float32, swinV3OutFloats)
-	const inPlane = swinV3TileSize * swinV3TileSize
-	const outPlane = swinV3OutTile * swinV3OutTile
+	inPlane := tp.TileSize * tp.TileSize
+	outPlane := outSide * outSide
+	inTile := make([]float32, 3*inPlane)
+	outTile := make([]float32, 3*outPlane)
 
 	for hi := range hBlocks {
 		for wi := range wBlocks {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			y0 := hi*swinV3InStep - swinV3InOffset
-			x0 := wi*swinV3InStep - swinV3InOffset
-			for ty := range swinV3TileSize {
+			y0 := hi*inStep - tp.InPad
+			x0 := wi*inStep - tp.InPad
+			for ty := range tp.TileSize {
 				sy := min(max(y0+ty, 0), h-1)
 				rowBase := sy * w
-				tRow := ty * swinV3TileSize
-				for tx := range swinV3TileSize {
+				tRow := ty * tp.TileSize
+				for tx := range tp.TileSize {
 					sx := min(max(x0+tx, 0), w-1)
 					si := (rowBase + sx) * 3
 					ti := tRow + tx
@@ -132,20 +220,21 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, runTile tileF
 				}
 			}
 
-			if err := runTile(ctx, inTile, outTile); err != nil {
+			if err := runTile(ctx, tp.TileSize, outSide, inTile, outTile); err != nil {
 				return nil, err
 			}
 
-			oy0 := hi * swinV3OutStep
-			ox0 := wi * swinV3OutStep
-			for ty := range swinV3OutTile {
+			oy0 := hi * outStep
+			ox0 := wi * outStep
+			for ty := range validSide {
 				oy := oy0 + ty
 				dstRow := oy*outBufW + ox0
-				srcRow := ty * swinV3OutTile
-				for tx := range swinV3OutTile {
-					si := srcRow + tx
+				srcRow := (ty + extraCrop) * outSide
+				bRow := ty * validSide
+				for tx := range validSide {
+					si := srcRow + tx + extraCrop
 					di := dstRow + tx
-					wt := swinV3BlendFilter[si]
+					wt := blendFilter[bRow+tx]
 					accR[di] += outTile[si] * wt
 					accG[di] += outTile[outPlane+si] * wt
 					accB[di] += outTile[2*outPlane+si] * wt
@@ -190,7 +279,7 @@ func upscaleWithSeamBlending(ctx context.Context, src image.Image, runTile tileF
 			dst.Pix[p+0] = clampFloatByte(accR[di] * inv)
 			dst.Pix[p+1] = clampFloatByte(accG[di] * inv)
 			dst.Pix[p+2] = clampFloatByte(accB[di] * inv)
-			dst.Pix[p+3] = sampleAlphaBilinear2x(alpha, w, h, x, y)
+			dst.Pix[p+3] = sampleAlphaBilinear(alpha, w, h, x, y, tp.Scale)
 		}
 	}
 	return dst, nil
@@ -270,9 +359,9 @@ func dilateTransparentRGB(rgb []float32, alpha []uint8, w, h, iters int) {
 	}
 }
 
-func sampleAlphaBilinear2x(alpha []uint8, w, h, ox, oy int) uint8 {
-	fx := (float64(ox)+0.5)/2.0 - 0.5
-	fy := (float64(oy)+0.5)/2.0 - 0.5
+func sampleAlphaBilinear(alpha []uint8, w, h, ox, oy, scale int) uint8 {
+	fx := (float64(ox)+0.5)/float64(scale) - 0.5
+	fy := (float64(oy)+0.5)/float64(scale) - 0.5
 	x0 := int(math.Floor(fx))
 	y0 := int(math.Floor(fy))
 	wx := fx - float64(x0)
@@ -299,7 +388,7 @@ func sampleAlphaBilinear2x(alpha []uint8, w, h, ox, oy int) uint8 {
 }
 
 func clampFloatByte(v float32) uint8 {
-	if v <= 0 {
+	if v <= 0 || math.IsNaN(float64(v)) {
 		return 0
 	}
 	if v >= 1 {
