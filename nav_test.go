@@ -267,6 +267,7 @@ func TestPageIslandsRestClear(t *testing.T) {
 }
 
 func TestOtherPagesFloatIsland(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 12, 4, 3
 	h.fake.Now = h.tt.Now()

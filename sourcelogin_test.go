@@ -91,6 +91,7 @@ func (f *loginSite) sent() []string {
 // 连着 Shiki 在图源设置里登录网站账号：没填密码不能登录；登录失败给出网站的原话、网站回显的密码抹掉；
 // 发出、关上面板后密码都不留；登录上后开着的图源重新载入；清掉存着的令牌即退出登录。
 func TestShikiSourceLogin(t *testing.T) {
+	heavyTest(t)
 	s := shikitest.Start(t)
 	site := &loginSite{}
 	h := newHarness(t, "NONE", nil, "")

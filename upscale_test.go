@@ -220,6 +220,7 @@ func TestUpscaleEnhanceOptionsHideAIWithoutPlugins(t *testing.T) {
 }
 
 func TestUpscaleReaderProgressiveSwapCacheHoldOAndLeave(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	cacheDir := t.TempDir()
 	h.a.cacheRoot = cacheDir

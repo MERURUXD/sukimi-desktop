@@ -164,6 +164,7 @@ func TestOfflineShelfUsesEnglishMessages(t *testing.T) {
 }
 
 func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
+	heavyTest(t)
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 

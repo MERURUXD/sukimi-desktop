@@ -596,6 +596,7 @@ func TestUpdatesDownloadFinished(t *testing.T) {
 
 // 入队后还没看到队列就下完离开了，也要查到已下载
 func TestUpdatesDownloadFinishedBeforeQueueSeen(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 5, 3
 	h.fake.Now = h.tt.Now()

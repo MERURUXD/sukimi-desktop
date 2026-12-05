@@ -726,6 +726,7 @@ func TestReaderReturnsToSection(t *testing.T) {
 }
 
 func TestDetailContinuesWhereLeftOff(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 3
 	h.connect()

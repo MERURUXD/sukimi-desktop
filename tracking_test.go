@@ -414,6 +414,7 @@ func TestTrackingNoSessionReadMethodsAreSafe(t *testing.T) {
 }
 
 func TestTrackingMalformedResponsesPreserveCacheAndNeverReplayWrites(t *testing.T) {
+	heavyTest(t)
 	for _, op := range []string{"Trackers", "MangaTracks", "SearchTracker", "UpdateTrack", "FetchTrack", "UnbindTrack", "BindTrack", "MarkChapters"} {
 		t.Run(op, func(t *testing.T) {
 			h := trackingHarness(t)
