@@ -65,7 +65,7 @@ func readTrackProgress(chapters []trackingChapter) float64 {
 func syncTrackCommand(ctx context.Context, s backend.Conn, mangaID int, kind trackCommandKind, trackers []backend.Tracker, out trackCommandResult) trackCommandResult {
 	var usable []backend.Track
 	for _, r := range out.records {
-		if _, err := usableTracker(trackers, r.TrackerID); err == nil {
+		if _, err := usableTracker(s, trackers, r.TrackerID); err == nil {
 			usable = append(usable, r)
 		}
 	}

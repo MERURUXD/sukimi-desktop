@@ -68,6 +68,9 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			switch {
 			case tk.TokenExpired:
 				sub, act = locales.In(c.Locale()).TrackingExpired(), ""
+				if _, here := a.conn.(backend.TrackerLogins); here {
+					sub = locales.In(c.Locale()).TrackingExpiredInSettings()
+				}
 			case r != nil:
 				sub = joinNonEmpty(" · ", trackStatusName(locales.In(c.Locale()), tk, r.Status), readToText(locales.In(c.Locale()), *r, d.m.total), trackScoreText(locales.In(c.Locale()), *r))
 				act = ""

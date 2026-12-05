@@ -41,6 +41,7 @@ type trackingState struct {
 	version         uint64
 	problem         error
 	discovering     int
+	loggingOut      int // 正在退出登录的网站
 	trackers        []backend.Tracker
 	mangas          map[int]*mangaTracking
 }
@@ -60,20 +61,26 @@ func (a *app) mangaTracking(id int) *mangaTracking {
 	return t.mangas[id]
 }
 
-func trackerNotice(t backend.Tracker) error {
-	if t.TokenExpired {
+// trackerNotice 说这个网站还不能用、到哪登录：能在这台登录的（backend.TrackerLogins）指到设置，否则到网页版。
+func trackerNotice(s backend.Conn, t backend.Tracker) error {
+	_, here := s.(backend.TrackerLogins)
+	switch {
+	case t.TokenExpired && here:
+		return catalogError(locales.Messages.TrackingReauthInSettings)
+	case t.TokenExpired:
 		return catalogError(locales.Messages.TrackingReauth)
-	}
-	if !t.LoggedIn {
+	case !t.LoggedIn && here:
+		return catalogError(locales.Messages.TrackingSignInInSettings)
+	case !t.LoggedIn:
 		return catalogError(locales.Messages.TrackingSignInOnWeb)
 	}
 	return nil
 }
 
-func usableTracker(trackers []backend.Tracker, id int) (backend.Tracker, error) {
+func usableTracker(s backend.Conn, trackers []backend.Tracker, id int) (backend.Tracker, error) {
 	for _, t := range trackers {
 		if t.ID == id {
-			if notice := trackerNotice(t); notice != nil {
+			if notice := trackerNotice(s, t); notice != nil {
 				return t, notice
 			}
 			return t, nil
@@ -171,7 +178,7 @@ func (a *app) searchTracker(mangaID, trackerID int, query string) {
 		search.items, search.loaded = nil, false
 		return
 	}
-	if _, err := usableTracker(a.trackingData().trackers, trackerID); err != nil {
+	if _, err := usableTracker(a.conn, a.trackingData().trackers, trackerID); err != nil {
 		search.message = errorDetail(a.messages(), err)
 		return
 	}
@@ -224,7 +231,7 @@ func (a *app) askDeleteRemoteTrack(mangaID int) {
 	}
 	for _, r := range m.records {
 		if r.ID == m.confirmation.recordID {
-			t, err := usableTracker(a.trackingData().trackers, r.TrackerID)
+			t, err := usableTracker(a.conn, a.trackingData().trackers, r.TrackerID)
 			if err == nil && t.SupportsDeletion {
 				m.confirmation = &trackRemoval{recordID: r.ID, deleteRemote: true}
 				return

@@ -1,0 +1,206 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/oauthcb"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+// trackerLoginWait 是等网站把用户送回来的上限，过了就关掉本机监听。
+const trackerLoginWait = 10 * time.Minute
+
+// trackerLogin 是正在登录的一个追踪网站：能收回调时在本机监听，另外总能贴令牌。
+// 令牌发出即清，收起时也清；回调地址带授权码，只在后台交给服务端。
+type trackerLogin struct {
+	tracker   int
+	name      string
+	listening bool // 本机在等网站送回来
+	noApp     bool // 服务端没在这个网站注册应用，只能贴令牌
+	token     string
+	busy      bool
+	problem   catalogError
+	cancel    context.CancelFunc
+	waiter    *oauthcb.Waiter // 收起时当场关，马上能再登录
+}
+
+func (l *trackerLogin) close() {
+	if l.cancel != nil {
+		l.cancel()
+	}
+	if l.waiter != nil {
+		l.waiter.Close()
+	}
+	l.token = ""
+}
+
+func (a *app) closeTrackerLogin() {
+	if l := a.trackerLogin; l != nil {
+		l.close()
+		a.trackerLogin = nil
+	}
+}
+
+// startTrackerLogin 打开网站的登录页；登录页把用户送回本机的，在回环地址上等它。
+func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
+	logins, ok := a.conn.(backend.TrackerLogins)
+	if !ok {
+		return
+	}
+	a.closeTrackerLogin()
+	l := &trackerLogin{tracker: k.ID, name: k.Name, noApp: k.AuthURL == ""}
+	a.trackerLogin = l
+	if l.noApp {
+		return
+	}
+	open := k.AuthURL
+	if redirect := oauthcb.Redirect(k.AuthURL); redirect != nil {
+		w, withState, err := oauthcb.Listen(k.AuthURL, a.messages().TrackingLoginReturnPage())
+		if err != nil {
+			port := redirect.Port()
+			l.problem = func(m locales.Messages) string { return m.TrackingLoginPortBusy(port) }
+			return
+		}
+		open = withState
+		ctx, cancel := context.WithTimeout(a.sessionCtx, trackerLoginWait)
+		l.listening, l.cancel, l.waiter = true, cancel, w
+		a.later(func() func() {
+			cb, err := w.Wait(ctx)
+			if err == nil {
+				err = logins.LoginTracker(ctx, l.tracker, cb, "")
+			}
+			text := loginErrorText(a.messages(), err, cb, callbackCode(cb))
+			cb = ""
+			return func() {
+				if a.trackerLogin != l {
+					return
+				}
+				l.listening = false
+				a.trackerLoginDone(l, err, text)
+			}
+		})
+	}
+	if err := openMangaURL(open, openURL); err != nil {
+		l.problem = catalogError(locales.Messages.TrackingLoginBadURL)
+		if l.waiter != nil {
+			l.cancel()
+			l.waiter.Close()
+			l.listening = false
+		}
+	}
+}
+
+// submitTrackerToken 用贴的令牌登录。
+func (a *app) submitTrackerToken() {
+	l := a.trackerLogin
+	logins, ok := a.conn.(backend.TrackerLogins)
+	if l == nil || !ok || l.busy || l.token == "" {
+		return
+	}
+	token := l.token
+	l.token, l.busy, l.problem = "", true, nil
+	ctx := a.sessionCtx
+	a.later(func() func() {
+		err := logins.LoginTracker(ctx, l.tracker, "", token)
+		text := loginErrorText(a.messages(), err, token)
+		token = ""
+		return func() {
+			l.busy = false
+			if a.trackerLogin == l {
+				a.trackerLoginDone(l, err, text)
+			}
+		}
+	})
+}
+
+// loginErrorText 是登录失败的原因，抹掉其中的凭据（网站或服务端可能回显）。
+func loginErrorText(m locales.Messages, err error, secrets ...string) string {
+	if err == nil {
+		return ""
+	}
+	return maskSecrets(errorDetail(m, err), secrets)
+}
+
+// callbackCode 是回调地址里的授权码，报错可能只带它不带整个地址。
+func callbackCode(cb string) string {
+	u, err := url.Parse(cb)
+	if err != nil {
+		return ""
+	}
+	return u.Query().Get("code")
+}
+
+func (a *app) trackerLoginDone(l *trackerLogin, err error, text string) {
+	switch {
+	case err == nil:
+		a.closeTrackerLogin()
+		a.loadTrackers()
+		a.say(a.messages().TrackingLoginDone(l.name))
+	case errors.Is(err, context.Canceled):
+	case errors.Is(err, context.DeadlineExceeded):
+		l.problem = locales.Messages.TrackingLoginTimedOut
+	case errors.Is(err, oauthcb.ErrDenied):
+		l.problem = locales.Messages.TrackingLoginDenied
+	default:
+		l.problem = func(m locales.Messages) string { return m.TrackingLoginFailed(text) }
+	}
+}
+
+func (a *app) logoutTracker(k backend.Tracker) {
+	logins, ok := a.conn.(backend.TrackerLogins)
+	t := a.trackingData()
+	if !ok || t.loggingOut != 0 {
+		return
+	}
+	t.loggingOut = k.ID
+	ctx, name := a.sessionCtx, k.Name
+	a.later(func() func() {
+		err := logins.LogoutTracker(ctx, k.ID)
+		return func() {
+			t.loggingOut = 0
+			if err != nil {
+				m := a.messages()
+				a.fail(m.TrackingLogoutFailed(name, errorDetail(m, err)))
+				return
+			}
+			a.loadTrackers()
+		}
+	})
+}
+
+// trackerLoginPanel 画在正在登录的网站那行下面。
+func (a *app) trackerLoginPanel(c *ui.Context, l *trackerLogin) {
+	m := locales.In(c.Locale())
+	t := c.Theme()
+	ui.Column(c.Key("tracker-login")).Padding(4, rowPadX, 10, rowPadX).Gap(10).Children(func() {
+		hint := m.TrackingLoginPasteHint(l.name)
+		switch {
+		case l.noApp:
+			hint = m.TrackingLoginNoApp(l.name)
+		case l.listening:
+			hint = m.TrackingLoginWaiting(l.name)
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if l.listening || l.busy {
+				ui.Spinner(c).Size(14, 14)
+			}
+			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Grow(1).MinWidth(0)
+		})
+		if l.problem != nil {
+			problemLine(c, l.problem(m), nil)
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			row, in := kitTextInput(c.Key("tracker-token"), &l.token, kitInputOpts{Size: sizeSM, Label: m.TrackingLoginToken(l.name),
+				Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true, Disabled: l.busy})
+			row.Grow(1)
+			in.OnSubmit(a.submitTrackerToken).OnShortcut(0, ui.KeyEscape, a.closeTrackerLogin)
+			softButton(c.Key("tracker-login-cancel"), m.CommonCancel()).OnClick(a.closeTrackerLogin)
+			settingsSolidButton(c, "tracker-login-submit", m.TrackingLoginSubmit(), l.busy || l.token == "", a.submitTrackerToken)
+		})
+	})
+}

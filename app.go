@@ -193,6 +193,7 @@ type app struct {
 	changes         pendingChanges
 	accountSettings *accountSettings
 	accounts        *accountsView
+	trackerLogin    *trackerLogin
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
@@ -301,6 +302,7 @@ func (a *app) resetSession() {
 	a.progressChanges = progressChanges{}
 	a.metaWrites, a.layoutIndex = metaWriter{}, nil
 	a.tracking = nil
+	a.closeTrackerLogin()
 	a.changes = pendingChanges{}
 	a.bangumi = nil
 	// 本机副本与它的账号先留着，再登上时是同一个账号就接着用、换了人就换掉（openAccount、useAccount）。

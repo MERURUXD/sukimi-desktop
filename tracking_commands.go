@@ -129,7 +129,7 @@ func runTrackCommand(ctx context.Context, s backend.Conn, mangaID int, command t
 		record = out.records[index]
 		command.trackerID = record.TrackerID
 	}
-	tracker, err := usableTracker(trackers, command.trackerID)
+	tracker, err := usableTracker(s, trackers, command.trackerID)
 	if err != nil {
 		out.err = err
 		return out

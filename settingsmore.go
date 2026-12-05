@@ -316,8 +316,11 @@ func (a *app) trackingSettings(c *ui.Context) {
 	if a.settingsFresh || !tr.loaded && !tr.loading && tr.problem == nil {
 		a.loadTrackers()
 	}
+	_, logins := a.conn.(backend.TrackerLogins)
 	sectionHead(c, m.SettingsTrackingSites(), "", spinRight(c, tr.loading && tr.loaded)).Margin(30, 0, 6, 0)
-	settingHint(c, m.SettingsTrackingHint())
+	if !logins {
+		settingHint(c, m.SettingsTrackingHint())
+	}
 	if tr.problem != nil {
 		var listErr trackerListError
 		if errors.As(tr.problem, &listErr) {
@@ -335,20 +338,38 @@ func (a *app) trackingSettings(c *ui.Context) {
 		for _, k := range tr.trackers {
 			state, color := m.SettingsTrackingLoggedIn(), t.TextMuted
 			switch {
+			case k.TokenExpired && logins:
+				state, color = m.TrackingLoginExpired(), errText(t)
 			case k.TokenExpired:
 				state, color = m.SettingsTrackingExpired(), errText(t)
+			case !k.LoggedIn && logins:
+				state = m.TrackingLoggedOut()
 			case !k.LoggedIn:
 				state = m.SettingsTrackingLoggedOut()
 			}
+			l := a.trackerLogin
+			open := l != nil && l.tracker == k.ID
 			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.ID))).MinHeight(52).Padding(6, rowPadX).Gap(12).AlignItems(ui.Center).
 				Label(m.SettingsTrackingStatus(k.Name, state))
-			if !k.LoggedIn && !k.TokenExpired {
+			if !k.LoggedIn && !k.TokenExpired && !logins {
 				row.Opacity(0.55)
 			}
 			row.Children(func() {
 				trackerBadge(c, k.Name, 30)
 				rowText(c, k.Name, state, color)
+				switch {
+				case !logins || open:
+				case k.LoggedIn && !k.TokenExpired:
+					softButton(c.Key("tracker-logout"), m.TrackingLogout()).Disabled(tr.loggingOut != 0).Label(m.TrackingLogoutOf(k.Name)).
+						OnClick(func() { a.logoutTracker(k) })
+				default:
+					softButton(c.Key("tracker-login"), m.TrackingLogin()).Label(m.TrackingLoginTo(k.Name)).
+						OnClick(func() { a.startTrackerLogin(c.Services().OpenURL, k) })
+				}
 			})
+			if open {
+				a.trackerLoginPanel(c, l)
+			}
 		}
 	})
 }
