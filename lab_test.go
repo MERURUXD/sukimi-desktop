@@ -113,6 +113,7 @@ func TestComponentLabAllPagesAndInteractions(t *testing.T) {
 }
 
 func TestComponentLabEnglishLocale(t *testing.T) {
+	heavyTest(t)
 	savedStyle := glassStyleNow
 	defer func() {
 		setGlassStyle(savedStyle)
