@@ -1,10 +1,15 @@
 package main
 
 import (
+	"image"
+	"math"
 	"os"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/ui"
 )
 
 var fakeTrackers = []apitest.Tracker{
@@ -183,4 +188,126 @@ func TestTrackPanelRefreshRecord(t *testing.T) {
 		r := h.a.mangaTracking(1).records
 		return h.fake.Requests("FetchTrack") == 1 && len(r) == 1 && r[0].LastChapterRead == 2
 	})
+}
+
+// 侧栏里各行要贴着同一左右边：星星的笔画左端对齐侧栏左缘，「详细」「更多」箭头的笔画右端对齐侧栏右缘，
+// 和撑满整行的分布图一样宽。星形和箭头图标四周都有留白，不扣掉就会往里缩几像素，所以按画出来的像素量。
+func TestTrackPanelBangumiEdgesAlign(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers)
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
+	h.a.loadMangaTracks(1)
+	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText(zh.TrackingMore()) })
+	h.settle()
+	find := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := h.tt.Find(label)
+		if !ok {
+			t.Fatalf("找不到 %q；界面 %q", label, h.tt.Texts())
+		}
+		return r
+	}
+	aside := find(zh.TrackingBangumiAndTracking())
+	chart := find(zh.TrackingDistributionMine(9))
+	left, right := aside.X, aside.X+aside.W
+	if math.Abs(float64(chart.X-left)) > 0.5 || math.Abs(float64(chart.X+chart.W-right)) > 0.5 {
+		t.Fatalf("分布图应撑满侧栏：侧栏 %v，分布图 %v", aside, chart)
+	}
+	img := h.tt.Image()
+	if x, ok := inkEdge(img, find(zh.TrackingMyScore()), left, -1); !ok || math.Abs(float64(x-left)) > 1.5 {
+		t.Fatalf("星星笔画左端 %.1f 应对齐侧栏左缘 %.1f", x, left)
+	}
+	for _, label := range []string{zh.TrackingBgmEntry(), zh.TrackingBangumiDetails()} {
+		b := find(label)
+		b.W += 12 // 箭头的图标框伸出按钮右缘，往外多量一点
+		if x, ok := inkEdge(img, b, right, 1); !ok || math.Abs(float64(x-right)) > 1.5 {
+			t.Fatalf("%q 箭头笔画右端 %.1f 应对齐侧栏右缘 %.1f", label, x, right)
+		}
+	}
+}
+
+// inkEdge 在 r 的高度范围内找最靠外的一列有笔画的像素：dir 为 -1 找左端，1 找右端。
+// 拿 edge 外侧 8px 处同一行的像素当背景，比它明显不同就算笔画。
+func inkEdge(img *image.RGBA, r ui.Rect, edge float32, dir int) (float32, bool) {
+	scale := float32(img.Bounds().Dx()) / 1400
+	y0, y1 := int(r.Y*scale), int((r.Y+r.H)*scale)
+	x0, x1 := int(r.X*scale), int((r.X+r.W)*scale)
+	bgX := int((edge + float32(dir)*8) * scale)
+	ink := func(x, y int) bool {
+		a, b := img.RGBAAt(x, y), img.RGBAAt(bgX, y)
+		d := max(absDiff(a.R, b.R), absDiff(a.G, b.G), absDiff(a.B, b.B))
+		return d > 48
+	}
+	cols := []int{}
+	for x := x0; x <= x1; x++ {
+		cols = append(cols, x)
+	}
+	if dir > 0 {
+		slices.Reverse(cols)
+	}
+	for _, x := range cols {
+		for y := y0; y <= y1; y++ {
+			if ink(x, y) {
+				if dir > 0 {
+					return float32(x+1) / scale, true
+				}
+				return float32(x) / scale, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func absDiff(a, b uint8) int {
+	if a > b {
+		return int(a - b)
+	}
+	return int(b - a)
+}
+
+func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers)
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 6, DisplayScore: "6"}})
+	h.a.loadMangaTracks(1)
+	scoreText := func(n int) string { return strconv.Itoa(n) + " · " + zh.TrackingRatingWord(n) }
+	h.until("已绑定", func() bool { return h.tt.HasText(scoreText(6)) })
+	away := func() { h.tt.Move(4, 4); h.settle() }
+
+	// 悬停预览：指到第四颗星的右半，标签跟着变成 8 分，记录不动
+	r, ok := h.tt.Find(zh.TrackingScore("8"))
+	if !ok {
+		t.Fatal("找不到 8 分那半颗星")
+	}
+	h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	h.settle()
+	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 6 {
+		t.Fatalf("悬停应只预览 8 分；界面 %q", h.tt.Texts())
+	}
+	away()
+	if !h.tt.HasText(scoreText(6)) {
+		t.Fatalf("移开后应回到 6 分；界面 %q", h.tt.Texts())
+	}
+
+	// 点下去立刻显示新分数，不等服务端
+	release := h.fake.Hold("UpdateTrack")
+	h.click(zh.TrackingScore("8"))
+	away()
+	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 6 {
+		t.Fatalf("改分还在路上时应先显示 8 分；界面 %q", h.tt.Texts())
+	}
+	release()
+	h.until("存好", func() bool { return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(scoreText(8)) })
+
+	// 存失败退回原分
+	release = h.fake.Hold("UpdateTrack")
+	h.click(zh.TrackingScore("4"))
+	away()
+	if !h.tt.HasText(scoreText(4)) {
+		t.Fatalf("改分还在路上时应先显示 4 分；界面 %q", h.tt.Texts())
+	}
+	h.fake.SetFailWrites(true)
+	release()
+	h.until("退回", func() bool { return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(scoreText(8)) })
+	if h.a.mangaTracking(1).records[0].Score != 8 {
+		t.Fatal("存失败时记录不该变")
+	}
 }
