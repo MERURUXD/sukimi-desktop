@@ -22265,6 +22265,186 @@ func (msgs Messages) LabComposeDetail() string {
 	return Catalog.Format(msgs.locale, "labComposeDetail", nil)
 }
 
+// LabNavCharts says "数据与图表"
+// in the language the app shows.
+func LabNavCharts() string { return In(i18n.Locale()).LabNavCharts() }
+
+// LabNavCharts says "数据与图表"
+// in the language of msgs.
+func (msgs Messages) LabNavCharts() string {
+	return Catalog.Format(msgs.locale, "labNavCharts", nil)
+}
+
+// LabChartsRating says "Bangumi 评分分布"
+// in the language the app shows.
+func LabChartsRating() string { return In(i18n.Locale()).LabChartsRating() }
+
+// LabChartsRating says "Bangumi 评分分布"
+// in the language of msgs.
+func (msgs Messages) LabChartsRating() string {
+	return Catalog.Format(msgs.locale, "labChartsRating", nil)
+}
+
+// LabChartsRatingMine says "有我的评分"
+// in the language the app shows.
+func LabChartsRatingMine() string { return In(i18n.Locale()).LabChartsRatingMine() }
+
+// LabChartsRatingMine says "有我的评分"
+// in the language of msgs.
+func (msgs Messages) LabChartsRatingMine() string {
+	return Catalog.Format(msgs.locale, "labChartsRatingMine", nil)
+}
+
+// LabChartsRatingPublic says "未评分"
+// in the language the app shows.
+func LabChartsRatingPublic() string { return In(i18n.Locale()).LabChartsRatingPublic() }
+
+// LabChartsRatingPublic says "未评分"
+// in the language of msgs.
+func (msgs Messages) LabChartsRatingPublic() string {
+	return Catalog.Format(msgs.locale, "labChartsRatingPublic", nil)
+}
+
+// LabChartsRatingNone says "暂无评分"
+// in the language the app shows.
+func LabChartsRatingNone() string { return In(i18n.Locale()).LabChartsRatingNone() }
+
+// LabChartsRatingNone says "暂无评分"
+// in the language of msgs.
+func (msgs Messages) LabChartsRatingNone() string {
+	return Catalog.Format(msgs.locale, "labChartsRatingNone", nil)
+}
+
+// LabChartsStats says "阅读统计与热力图"
+// in the language the app shows.
+func LabChartsStats() string { return In(i18n.Locale()).LabChartsStats() }
+
+// LabChartsStats says "阅读统计与热力图"
+// in the language of msgs.
+func (msgs Messages) LabChartsStats() string {
+	return Catalog.Format(msgs.locale, "labChartsStats", nil)
+}
+
+// LabChartsYear says "一整年"
+// in the language the app shows.
+func LabChartsYear() string { return In(i18n.Locale()).LabChartsYear() }
+
+// LabChartsYear says "一整年"
+// in the language of msgs.
+func (msgs Messages) LabChartsYear() string {
+	return Catalog.Format(msgs.locale, "labChartsYear", nil)
+}
+
+// LabChartsFresh says "刚开始记录"
+// in the language the app shows.
+func LabChartsFresh() string { return In(i18n.Locale()).LabChartsFresh() }
+
+// LabChartsFresh says "刚开始记录"
+// in the language of msgs.
+func (msgs Messages) LabChartsFresh() string {
+	return Catalog.Format(msgs.locale, "labChartsFresh", nil)
+}
+
+// LabChartsReplay says "重播入场"
+// in the language the app shows.
+func LabChartsReplay() string { return In(i18n.Locale()).LabChartsReplay() }
+
+// LabChartsReplay says "重播入场"
+// in the language of msgs.
+func (msgs Messages) LabChartsReplay() string {
+	return Catalog.Format(msgs.locale, "labChartsReplay", nil)
+}
+
+// LabChartsWeek says "这一周的更新与阅读柱"
+// in the language the app shows.
+func LabChartsWeek() string { return In(i18n.Locale()).LabChartsWeek() }
+
+// LabChartsWeek says "这一周的更新与阅读柱"
+// in the language of msgs.
+func (msgs Messages) LabChartsWeek() string {
+	return Catalog.Format(msgs.locale, "labChartsWeek", nil)
+}
+
+// LabChartsMonth says "本月更新日历"
+// in the language the app shows.
+func LabChartsMonth() string { return In(i18n.Locale()).LabChartsMonth() }
+
+// LabChartsMonth says "本月更新日历"
+// in the language of msgs.
+func (msgs Messages) LabChartsMonth() string {
+	return Catalog.Format(msgs.locale, "labChartsMonth", nil)
+}
+
+// LabChartsHalf says "半宽"
+// in the language the app shows.
+func LabChartsHalf() string { return In(i18n.Locale()).LabChartsHalf() }
+
+// LabChartsHalf says "半宽"
+// in the language of msgs.
+func (msgs Messages) LabChartsHalf() string {
+	return Catalog.Format(msgs.locale, "labChartsHalf", nil)
+}
+
+// LabChartsFull says "整宽"
+// in the language the app shows.
+func LabChartsFull() string { return In(i18n.Locale()).LabChartsFull() }
+
+// LabChartsFull says "整宽"
+// in the language of msgs.
+func (msgs Messages) LabChartsFull() string {
+	return Catalog.Format(msgs.locale, "labChartsFull", nil)
+}
+
+// LabChartsWide says "宽屏"
+// in the language the app shows.
+func LabChartsWide() string { return In(i18n.Locale()).LabChartsWide() }
+
+// LabChartsWide says "宽屏"
+// in the language of msgs.
+func (msgs Messages) LabChartsWide() string {
+	return Catalog.Format(msgs.locale, "labChartsWide", nil)
+}
+
+// LabChartsEmpty says "空"
+// in the language the app shows.
+func LabChartsEmpty() string { return In(i18n.Locale()).LabChartsEmpty() }
+
+// LabChartsEmpty says "空"
+// in the language of msgs.
+func (msgs Messages) LabChartsEmpty() string {
+	return Catalog.Format(msgs.locale, "labChartsEmpty", nil)
+}
+
+// LabChartsLoading says "加载中"
+// in the language the app shows.
+func LabChartsLoading() string { return In(i18n.Locale()).LabChartsLoading() }
+
+// LabChartsLoading says "加载中"
+// in the language of msgs.
+func (msgs Messages) LabChartsLoading() string {
+	return Catalog.Format(msgs.locale, "labChartsLoading", nil)
+}
+
+// LabChartsRatingInertHint says "「更多」会打开详情页上的 Bangumi 信息面板，Lab 没有详情页，这块不接指针。"
+// in the language the app shows.
+func LabChartsRatingInertHint() string { return In(i18n.Locale()).LabChartsRatingInertHint() }
+
+// LabChartsRatingInertHint says "「更多」会打开详情页上的 Bangumi 信息面板，Lab 没有详情页，这块不接指针。"
+// in the language of msgs.
+func (msgs Messages) LabChartsRatingInertHint() string {
+	return Catalog.Format(msgs.locale, "labChartsRatingInertHint", nil)
+}
+
+// LabChartsInertHint says "封面会打开作品详情，Lab 没连服务端，卡片内容不接指针。"
+// in the language the app shows.
+func LabChartsInertHint() string { return In(i18n.Locale()).LabChartsInertHint() }
+
+// LabChartsInertHint says "封面会打开作品详情，Lab 没连服务端，卡片内容不接指针。"
+// in the language of msgs.
+func (msgs Messages) LabChartsInertHint() string {
+	return Catalog.Format(msgs.locale, "labChartsInertHint", nil)
+}
+
 // LabMatLiquid says "液态"
 // in the language the app shows.
 func LabMatLiquid() string { return In(i18n.Locale()).LabMatLiquid() }

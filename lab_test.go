@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -147,6 +148,154 @@ func TestComponentLabEnglishLocale(t *testing.T) {
 	}
 }
 
+// TestComponentLabCharts 走一遍「数据与图表」：各样例都画得出来，卡片宽度分档切得动，
+// 这一周、本月更新的卡片按在封面上也不会去开详情（Lab 没连服务端）。
+func TestComponentLabCharts(t *testing.T) {
+	heavyTest(t)
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 2400)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+	if err := tt.Click(zh.LabNavCharts()); err != nil {
+		t.Fatalf("侧栏点击「数据与图表」失败：%v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if lab.page != labCharts {
+		t.Fatalf("预期切到 %q，实际 %q", labCharts, lab.page)
+	}
+	for _, s := range []string{
+		zh.LabChartsRating(), "8.4",
+		homeModuleTitle(zh, "stats"), zh.HomeStatsBasis(),
+		homeModuleTitle(zh, "week"), homeModuleTitle(zh, "month"),
+	} {
+		if !tt.HasText(s) {
+			t.Fatalf("图表页缺少 %q", s)
+		}
+	}
+	if _, ok := tt.Find(zh.TrackingYou()); !ok {
+		t.Fatalf("有自己的分时分布下应标出 %q", zh.TrackingYou())
+	}
+	// 评分：「更多」要挂在详情页上的信息面板，Lab 里整块不接指针，按下去不开面板
+	if !tt.HasText(zh.LabChartsRatingInertHint()) {
+		t.Fatal("评分分布下应说明这块不接指针")
+	}
+	more, ok := tt.Find(zh.TrackingBangumiDetails())
+	if !ok {
+		more, ok = tt.Find(zh.TrackingMore())
+	}
+	if !ok {
+		t.Fatalf("找不到评分分布的 %q", zh.TrackingMore())
+	}
+	tt.ClickAt(more.X+more.W/2, more.Y+more.H/2)
+	tt.Frame()
+	if lab.host.trackSheet != nil {
+		t.Fatal("Lab 里按评分分布的「更多」不应打开追踪面板")
+	}
+
+	// 评分：没有自己的分时不标「你」，没有站点评分时分数写成破折号
+	if err := tt.Click(zh.LabChartsRatingPublic()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find(zh.TrackingYou()); ok {
+		t.Fatal("未评分时不应在分布下标出「你」")
+	}
+	if err := tt.Click(zh.LabChartsRatingNone()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("—"); !ok || tt.HasText("8.4") {
+		t.Fatal("暂无评分时应显示「—」而不是分数")
+	}
+
+	// 阅读统计：宽屏满一年才放「读得最多」；只记了几天时卡片照样画出来
+	ch := lab.chartData
+	sum := lab.host.homeStatsSum(ch.statsYear)
+	if !sum.Any || sum.Streak < 12 || sum.YearDone == 0 || len(sum.Top) == 0 {
+		t.Fatalf("一整年示例数据不够：streak=%d year=%d top=%d", sum.Streak, sum.YearDone, len(sum.Top))
+	}
+	if err := tt.Click(zh.LabChartsWide()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(zh.HomeStatsTop()) {
+		t.Fatalf("宽屏的阅读统计应带 %q", zh.HomeStatsTop())
+	}
+	if err := tt.Click(zh.LabChartsFresh()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !lab.host.homeStatsSum(ch.statsFresh).Any || !tt.HasText(zh.HomeStatsBasis()) {
+		t.Fatal("刚开始记录的阅读统计应照样画出卡片")
+	}
+
+	// 这一周：按在卡片中间不开详情；切到空样例显示空状态
+	r, ok := tt.Find(homeModuleTitle(zh, "week"))
+	if !ok {
+		t.Fatal("找不到这一周卡片")
+	}
+	tt.ClickAt(r.X+120, r.Y+180)
+	tt.Frame()
+	if lab.host.detail != nil {
+		t.Fatal("Lab 里的这一周卡片不应打开详情")
+	}
+	if err := tt.Click(zh.LabChartsEmpty()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(zh.HomeWeekEmptyTitle()) {
+		t.Fatalf("空样例应显示 %q", zh.HomeWeekEmptyTitle())
+	}
+
+	// 本月更新：整宽与加载中都能画
+	if err := tt.Click(zh.LabChartsLoading()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if ch.monthIdx != 2 {
+		t.Fatalf("点了加载中后 monthIdx 应为 2，实际 %d", ch.monthIdx)
+	}
+	if lab.host.detail != nil {
+		t.Fatal("Lab 里不应打开详情")
+	}
+}
+
+func TestComponentLabChartsEnglish(t *testing.T) {
+	heavyTest(t)
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 2400)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+	en := locales.In("en")
+	if err := tt.Click(en.LabNavCharts()); err != nil {
+		t.Fatalf("英文环境下未找到 %q：%v", en.LabNavCharts(), err)
+	}
+	tt.Frame()
+	tt.Frame()
+	// 卡片标题行的说明走业务的 a.messages()，要跟着预览语言换成英文
+	for _, s := range []string{en.LabChartsRating(), en.HomeModuleStats(), en.HomeStatsBasis(), en.TrackingYou()} {
+		if !tt.HasText(s) {
+			t.Fatalf("英文环境下图表页缺少 %q", s)
+		}
+	}
+}
+
 // TestComponentLabShots 导出 Component Lab 代表性视觉截图，供设计自查与视觉回归。
 // 设置 SUKIMI_LAB_SHOTS=<目录> 时运行。
 func TestComponentLabShots(t *testing.T) {
@@ -256,6 +405,18 @@ func TestComponentLabShots(t *testing.T) {
 	save("11-compose-dark")
 	tt.SetSize(1280, 820)
 	lab.morphScrub, lab.lensScrub = 0, 0
+
+	// 数据与图表（浅色、深色画布；页面较长，临时拉高窗口）
+	lab.page = labCharts
+	tt.SetSize(1280, 2000)
+	lab.dark = false
+	save("12-charts-light")
+	// 深色这张换成整宽，宽度分档两种都留一张
+	ch := lab.charts()
+	ch.statsIdx, ch.weekIdx, ch.monthIdx = 1, 1, 1
+	lab.dark = true
+	save("13-charts-dark")
+	tt.SetSize(1280, 820)
 
 	// 9. 无障碍与溢出压力（浅色 + 高对比度 + 减少透明 + 溢出长文案）
 	lab.dark = false
