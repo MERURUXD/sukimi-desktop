@@ -12,11 +12,12 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 func (h *harness) openStore(owner backend.Account) *offline.Store {
 	h.t.Helper()
-	st, err := offline.Open(h.a.offlineRoot, owner)
+	st, err := offline.Open(h.a.offlineRoot, owner, h.url)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -123,17 +124,105 @@ func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
 	}
 }
 
-// 升级前的配置只记着地址（那时只有 Suwayomi）：连不上时照样打开这个地址的离线副本。
-func TestOldConfigStillOpensTheAddressShelf(t *testing.T) {
+// 升级前的配置只记着地址、没有账号：查不到是谁，连不上时不开离线书架，连上一次查到账号后才开。
+func TestUnresolvedAccountOpensNoShelf(t *testing.T) {
 	h, id := offlineHarness(t)
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
-	h.a.cfg.Account = nil
+	h.a.cfg.Account = &backend.Account{Instance: backend.SuwayomiAt(h.url)}
 
 	h.down.Store(true)
 	h.a.connect()
-	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText("虚构作品 2") })
-	if st := h.a.offStore(); st.Owner() != h.owner() {
-		t.Fatalf("旧配置该打开按地址的离线副本：%+v", st.Owner())
+	h.until("连接失败", func() bool { return !h.a.busy })
+	if h.a.screen == screenOffline || h.a.offStore() != nil {
+		t.Fatal("没查到账号时不该开离线书架")
+	}
+}
+
+// 升级前 Suwayomi 的离线副本按地址存、不分账号：头一次查到账号时整个归它，待回传的进度照常发给它。
+func TestUpgradeClaimsTheAddressCopyForTheFirstAccount(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cfg.Server = h.url
+	h.fake.Chapters, h.fake.Pages = 3, 4
+	h.a.cfg.Account = &backend.Account{Instance: backend.SuwayomiAt(h.url)}
+	legacy := backend.SuwayomiAt(h.url).Unclaimed()
+	id := apitest.ChapterID(2, 3)
+	h.pendingOn(h.openStore(legacy), 2, id)
+
+	h.connect()
+	h.until("认领后回传", func() bool {
+		st := h.a.offStore()
+		return st != nil && st.Owner() == h.owner() && h.fake.ChapterState(id).Read && len(st.Pending()) == 0
+	})
+	if _, err := os.Stat(offline.Dir(h.a.offlineRoot, legacy)); !os.IsNotExist(err) {
+		t.Fatalf("按地址存的目录该整个归到账号名下：%v", err)
+	}
+	if got := h.a.cfg.lastAccount(); got != h.owner() {
+		t.Fatalf("配置里该记下查到的账号：%+v", got)
+	}
+}
+
+// 查不到账号时这次不开离线副本，按地址存的也不动，留给之后查到的账号。
+func TestAccountLookupFailureLeavesTheAddressCopyAlone(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cfg.Server = h.url
+	h.fake.UserError = "服务端出错"
+	legacy := backend.SuwayomiAt(h.url).Unclaimed()
+	before := h.pendingOn(h.openStore(legacy), 2, apitest.ChapterID(2, 3))
+
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
+	h.settle()
+	if h.a.offStore() != nil || h.a.account.Resolved() {
+		t.Fatalf("查不到账号时不该开离线副本：%+v", h.a.account)
+	}
+	if after := h.pendingFile(legacy); string(after) != string(before) || h.fake.ChapterState(apitest.ChapterID(2, 3)).Read {
+		t.Fatal("查不到账号时按地址存的不该动，也不该回传")
+	}
+}
+
+// 旧版 Suwayomi 没有账号查询，当作单用户 0：按地址存的接着用，不搬。
+func TestLegacySuwayomiKeepsTheAddressCopy(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.cfg.Server = h.url
+	h.fake.Chapters, h.fake.Pages = 3, 4
+	h.fake.UserError = "Cannot query field 'user' on type 'Query'"
+	legacy := backend.SuwayomiAt(h.url).Unclaimed()
+	id := apitest.ChapterID(2, 3)
+	h.pendingOn(h.openStore(legacy), 2, id)
+
+	h.connect()
+	h.until("回传", func() bool {
+		st := h.a.offStore()
+		return st != nil && st.Owner() == legacy && h.fake.ChapterState(id).Read
+	})
+}
+
+// 同一台 Suwayomi 换了个账号：上一个账号留在本机的待回传进度不能发到这个账号上。
+func TestNextSuwayomiUserDoesNotGetLastUsersPending(t *testing.T) {
+	h, id := offlineHarness(t)
+	first := h.a.offStore()
+	if first == nil || first.Owner() != h.owner() {
+		t.Fatalf("该开账号 %d 的离线副本：%+v", apitest.UserID, first)
+	}
+	before := h.pendingOn(first, 2, id)
+
+	h.fake.SetUser(apitest.UserID + 1)
+	h.down.Store(true) // 先让回传发不出去，换账号后再通
+	h.a.connect()
+	h.until("连接失败", func() bool { return !h.a.busy })
+	h.down.Store(false)
+	h.a.connect()
+	next := backend.AccountOf(backend.SuwayomiAt(h.url), apitest.UserID+1)
+	h.until("换成新账号的离线副本", func() bool {
+		st := h.a.offStore()
+		return h.a.screen == screenMain && st != nil && st.Owner() == next
+	})
+	h.settle()
+	if h.fake.ChapterState(id).Read {
+		t.Fatal("上一个账号的待回传进度发到了这个账号上")
+	}
+	if after := h.pendingFile(h.owner()); string(after) != string(before) {
+		t.Fatalf("上一个账号的待回传进度被改了：\n前 %s\n后 %s", before, after)
 	}
 }
 
@@ -174,4 +263,49 @@ func TestShikiShelfFollowsTheSavedAccount(t *testing.T) {
 	if st := h.a.offStore(); st.Owner() != want {
 		t.Fatalf("连不上时该打开上次那个账号的离线副本：%+v", st.Owner())
 	}
+}
+
+// 同一地址换成了 Shiki：Suwayomi 留下的离线目录再也打不开，设置里列出来，确认后删掉；Shiki 自己的不动。
+func TestSettingsListsAndDeletesCopiesLeftByTheOldBackend(t *testing.T) {
+	s := shikitest.Start(t)
+	admin := s.Admin()
+	s.Import(admin, shikiBook())
+	manga, chapters := shikiChapters(t, admin)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.a.cfg.Server = h.url
+	suwayomi := h.owner()
+	h.pendingOn(h.openStore(suwayomi), manga, chapters[1])
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	h.pendingOn(h.a.offStore(), manga, chapters[2])
+
+	h.openSettings(zh.SettingsTabDownloads())
+	title := zh.SettingsOfflineOrphan("Suwayomi")
+	h.until("列出 Suwayomi 留下的", func() bool { return h.tt.HasText(title) })
+	h.click(zh.SettingsDelete())
+	h.until("确认", func() bool { return h.tt.HasText(zh.SettingsOfflineOrphanPrompt()) })
+	h.click(zh.SettingsDelete())
+	h.until("删掉后不再列出", func() bool { return !h.tt.HasText(title) && !h.a.offlineOrphans.busy })
+	if _, err := os.Stat(offline.Dir(h.a.offlineRoot, suwayomi)); !os.IsNotExist(err) {
+		t.Fatalf("Suwayomi 留下的目录该删掉：%v", err)
+	}
+	if st := h.a.offStore(); st == nil || len(st.Pending()) == 0 && !shikiRead(t, admin, manga, chapters[2]) {
+		t.Fatal("Shiki 账号自己的离线副本不该被动")
+	}
+}
+
+// 正数着别的服务端留下的目录时换了会话：数完照样放开，「更改…」不会一直点不了；旧服务端的列表不留着。
+func TestOfflineOrphanCountSurvivesSessionReset(t *testing.T) {
+	h, _ := offlineHarness(t)
+	h.a.offlineOrphans.items = []offline.Orphan{{Owner: h.owner(), Chapters: 1}}
+	h.a.loadOfflineOrphans()
+	if !h.a.offlineOrphans.busy {
+		t.Fatal("测试前提：正在数")
+	}
+	h.a.resetSession()
+	if h.a.offlineOrphans.items != nil {
+		t.Fatal("换会话后不该还列着旧服务端地址上的目录")
+	}
+	h.until("数完放开", func() bool { return !h.a.offlineOrphans.busy })
 }

@@ -4,6 +4,7 @@ import (
 	"log"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
@@ -30,6 +31,8 @@ func (a *app) offlineSettings(c *ui.Context) {
 	}
 	settingHint(c, m.SettingsOfflineExplanation())
 	moving := a.offlineMoving
+	// 正在数、删别的服务端留下的目录时也不能搬：它们就在要搬的目录里
+	locked := moving || a.offlineOrphans.busy
 	if err := a.offlineOpenErr; err != nil && st == nil && !moving {
 		problemLine(c, m.OfflineStoreOpenFailed(offlineErrorText(m, err)), func() {
 			a.reopenOffline(a.cfg.lastAccount(), false)
@@ -45,7 +48,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 					a.fail(settingsErrorMessage(m, err))
 				}
 			})
-			softButton(c.Key("settings-offline-change"), m.SettingsOfflineChange()).Disabled(moving).OnClick(func() {
+			softButton(c.Key("settings-offline-change"), m.SettingsOfflineChange()).Disabled(locked).OnClick(func() {
 				if err := a.pickOfflineDir(); err != nil {
 					a.fail(settingsErrorMessage(m, err))
 				}
@@ -88,6 +91,109 @@ func (a *app) offlineSettings(c *ui.Context) {
 			return nil
 		})
 	}
+	a.offlineOrphanRows(c)
+}
+
+// offlineOrphans 是同一地址换了后端后再也打不开的离线目录（offline.Orphans），打开设置页时重数。
+type offlineOrphans struct {
+	busy    bool
+	items   []offline.Orphan
+	confirm *backend.Account // 等确认删除的那个
+}
+
+// loadOfflineOrphans 在后台数。只在连着时数：要知道这个地址现在是哪台。
+// 不走 later：换了会话也要放开 busy，不然「更改…」一直不能点；结果对不上现在的位置、地址或服务端就不要。
+func (a *app) loadOfflineOrphans() {
+	o := &a.offlineOrphans
+	root, addr, server := a.activeOfflineRoot(), a.cfg.Server, a.info.Instance
+	if o.busy || a.conn == nil || root == "" {
+		return
+	}
+	o.busy = true
+	go func() {
+		items, err := offline.Orphans(root, addr, server)
+		if err != nil {
+			log.Printf("有离线目录数不出来：%v", err)
+		}
+		a.post(func() {
+			o.busy = false
+			if a.conn != nil && a.activeOfflineRoot() == root && a.cfg.Server == addr && a.info.Instance == server {
+				o.items, o.confirm = items, nil
+			}
+		})
+	}()
+}
+
+func (a *app) discardOfflineOrphan(owner backend.Account) {
+	o := &a.offlineOrphans
+	root, addr := a.activeOfflineRoot(), a.cfg.Server
+	if o.busy || a.conn == nil || root == "" {
+		return
+	}
+	o.busy = true
+	go func() {
+		err := offline.Discard(root, owner, addr)
+		a.post(func() {
+			o.busy = false
+			if err != nil {
+				m := a.messages()
+				a.fail(m.SettingsOfflineOrphanDeleteFailed(errorDetail(m, err)))
+			}
+			a.loadOfflineOrphans()
+		})
+	}()
+}
+
+func (a *app) offlineOrphanRows(c *ui.Context) {
+	o := &a.offlineOrphans
+	if a.settingsFresh {
+		a.loadOfflineOrphans()
+	}
+	if a.conn == nil {
+		return
+	}
+	m := locales.In(c.Locale())
+	t := c.Theme()
+	kinds := map[backend.Kind]int{}
+	for _, x := range o.items {
+		kinds[x.Owner.Kind]++
+	}
+	off := o.busy || a.offlineMoving
+	for _, x := range o.items {
+		title := m.SettingsOfflineOrphan(backendName(x.Owner.Kind))
+		if kinds[x.Owner.Kind] > 1 && x.Owner.User > 0 {
+			title = m.SettingsOfflineOrphanAccount(backendName(x.Owner.Kind), strconv.Itoa(x.Owner.User))
+		}
+		var facts []string
+		if x.Chapters > 0 {
+			facts = append(facts, m.SettingsOfflineStored(x.Chapters, sizeText(m, x.Bytes)))
+		}
+		if x.Pending > 0 {
+			facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
+		}
+		owner := x.Owner
+		ui.Row(c.Key("offline-orphan-"+backend.DirName(owner.Key()))).MinHeight(52).Padding(8, 0).Gap(8).AlignItems(ui.Center).Label(title).Children(func() {
+			if o.confirm != nil && *o.confirm == owner {
+				rowText(c, m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), t.TextMuted)
+				softButton(c.Key("settings-offline-orphan-cancel"), m.CommonCancel()).Disabled(off).OnClick(func() { o.confirm = nil })
+				settingsSolidButton(c, "settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
+				return
+			}
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
+				settingName(c, title)
+				settingHint(c, strings.Join(facts, " · "))
+				settingHint(c, m.SettingsOfflineOrphanHint())
+			})
+			softButton(c.Key("settings-offline-orphan-ask"), m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(func() { o.confirm = &owner })
+		})
+	}
+}
+
+func backendName(k backend.Kind) string {
+	if k == backend.Shiki {
+		return "Shiki"
+	}
+	return "Suwayomi"
 }
 
 func (a *app) openOfflineDir() error {
@@ -104,12 +210,12 @@ func (a *app) reopenOffline(shelfOwner backend.Account, moved bool) {
 	if a.conn != nil {
 		owner = a.account
 	}
-	root := a.offlineRoot
+	root, addr := a.offlineRoot, a.cfg.Server
 	if !owner.Resolved() || root == "" {
 		return
 	}
 	go func() {
-		st, err := openOffline(root, owner)
+		st, err := openOffline(root, owner, addr)
 		a.post(func() {
 			if a.offlineMoving || a.offlineRoot != root || a.off != nil || (a.conn != nil && a.account != owner) {
 				return

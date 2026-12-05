@@ -17099,6 +17099,86 @@ func (msgs Messages) SettingsOfflineStored(count int, size string) string {
 	return Catalog.Format(msgs.locale, "settingsOfflineStored", map[string]any{"count": count, "size": size})
 }
 
+// SettingsOfflineOrphan says "{backend} 留下的本机副本"
+// in the language the app shows.
+func SettingsOfflineOrphan(backend string) string {
+	return In(i18n.Locale()).SettingsOfflineOrphan(backend)
+}
+
+// SettingsOfflineOrphan says "{backend} 留下的本机副本"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineOrphan(backend string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineOrphan", map[string]any{"backend": backend})
+}
+
+// SettingsOfflineOrphanAccount says "{backend} 账号 {user} 留下的本机副本"
+// in the language the app shows.
+func SettingsOfflineOrphanAccount(backend string, user string) string {
+	return In(i18n.Locale()).SettingsOfflineOrphanAccount(backend, user)
+}
+
+// SettingsOfflineOrphanAccount says "{backend} 账号 {user} 留下的本机副本"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineOrphanAccount(backend string, user string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineOrphanAccount", map[string]any{"backend": backend, "user": user})
+}
+
+// SettingsOfflineOrphanHint says "此地址现连接另一台服务端，这些副本无法再打开"
+// in the language the app shows.
+func SettingsOfflineOrphanHint() string { return In(i18n.Locale()).SettingsOfflineOrphanHint() }
+
+// SettingsOfflineOrphanHint says "此地址现连接另一台服务端，这些副本无法再打开"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineOrphanHint() string {
+	return Catalog.Format(msgs.locale, "settingsOfflineOrphanHint", nil)
+}
+
+// SettingsOfflineOrphanPending says "{count, plural, other {# 话}}的阅读进度未回传"
+// in the language the app shows.
+func SettingsOfflineOrphanPending(count int) string {
+	return In(i18n.Locale()).SettingsOfflineOrphanPending(count)
+}
+
+// SettingsOfflineOrphanPending says "{count, plural, other {# 话}}的阅读进度未回传"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineOrphanPending(count int) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineOrphanPending", map[string]any{"count": count})
+}
+
+// SettingsOfflineOrphanPrompt says "删除这些本机副本？"
+// in the language the app shows.
+func SettingsOfflineOrphanPrompt() string { return In(i18n.Locale()).SettingsOfflineOrphanPrompt() }
+
+// SettingsOfflineOrphanPrompt says "删除这些本机副本？"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineOrphanPrompt() string {
+	return Catalog.Format(msgs.locale, "settingsOfflineOrphanPrompt", nil)
+}
+
+// SettingsOfflineOrphanPromptHint says "将从本机删除，无法恢复"
+// in the language the app shows.
+func SettingsOfflineOrphanPromptHint() string {
+	return In(i18n.Locale()).SettingsOfflineOrphanPromptHint()
+}
+
+// SettingsOfflineOrphanPromptHint says "将从本机删除，无法恢复"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineOrphanPromptHint() string {
+	return Catalog.Format(msgs.locale, "settingsOfflineOrphanPromptHint", nil)
+}
+
+// SettingsOfflineOrphanDeleteFailed says "无法删除本机副本：{detail}"
+// in the language the app shows.
+func SettingsOfflineOrphanDeleteFailed(detail string) string {
+	return In(i18n.Locale()).SettingsOfflineOrphanDeleteFailed(detail)
+}
+
+// SettingsOfflineOrphanDeleteFailed says "无法删除本机副本：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsOfflineOrphanDeleteFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsOfflineOrphanDeleteFailed", map[string]any{"detail": detail})
+}
+
 // SettingsPageCache says "页面缓存"
 // in the language the app shows.
 func SettingsPageCache() string { return In(i18n.Locale()).SettingsPageCache() }

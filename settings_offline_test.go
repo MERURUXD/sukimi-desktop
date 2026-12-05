@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/egoist/mygo"
 )
 
@@ -27,7 +29,7 @@ func TestOfflineMoveReportsOpenFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "marker"), []byte(from), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	openOffline = func(string, backend.Account) (*offline.Store, error) { return nil, offline.ErrNoLocation }
+	openOffline = func(string, backend.Account, string) (*offline.Store, error) { return nil, offline.ErrNoLocation }
 	t.Cleanup(func() { openOffline = offline.Open })
 
 	post := make(chan func(), 1)
@@ -102,7 +104,7 @@ func (c countDetails) MangaDetail(context.Context, int, bool) (backend.MangaDeta
 func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 	root := t.TempDir()
 	acct := suwayomiAccount("https://offline.example")
-	st, err := offline.Open(root, acct)
+	st, err := offline.Open(root, acct, "https://offline.example")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,18 +135,20 @@ func TestLoginOverlappingOfflineMoveReopensStore(t *testing.T) {
 // 离线副本打不开时不能只记日志：要提示一次、把原因留给设置页，重试打开后清掉。
 func TestOfflineOpenFailureIsReported(t *testing.T) {
 	root := t.TempDir()
-	openOffline = func(string, backend.Account) (*offline.Store, error) { return nil, offline.ErrNoLocation }
+	openOffline = func(string, backend.Account, string) (*offline.Store, error) { return nil, offline.ErrNoLocation }
 	t.Cleanup(func() { openOffline = offline.Open })
 
 	post := make(chan func(), 1)
-	acct := suwayomiAccount("https://offline.example")
+	srv := httptest.NewServer(apitest.New("NONE"))
+	t.Cleanup(srv.Close)
+	acct := suwayomiAccount(srv.URL)
 	a := &app{
 		offlineRoot: root,
-		cfg:         &config{Server: "https://offline.example", OfflineDir: root, Account: &acct},
-		conn:        suwayomi.NewSession("https://offline.example", backend.AuthNone, &backend.MemoryTokens{}, nil),
+		cfg:         &config{Server: srv.URL, OfflineDir: root, Account: &acct},
+		conn:        suwayomi.NewSession(srv.URL, backend.AuthNone, &backend.MemoryTokens{}, nil),
 		post:        func(apply func()) { post <- apply },
 	}
-	_, st, err := openAccount(context.Background(), a.conn, acct.Instance, root, nil)
+	_, st, err := openAccount(context.Background(), a.conn, acct.Instance, srv.URL, root, nil)
 	a.useAccount(acct, st, root, err)
 	if a.off != nil || !errors.Is(a.offlineOpenErr, offline.ErrNoLocation) {
 		t.Fatalf("打不开时要记下原因：off=%v err=%v", a.off, a.offlineOpenErr)

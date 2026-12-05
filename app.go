@@ -197,6 +197,7 @@ type app struct {
 	offlineMoving bool
 	// offlineOpenErr 是离线副本上次没能打开的原因，打开成功即清空
 	offlineOpenErr error
+	offlineOrphans offlineOrphans
 	// cacheRoot 为空时书库封面、页图不落盘（测试与演示）；snaps 为 nil 时不用本机快照
 	cacheRoot string
 	pageCache pageCache
@@ -279,6 +280,8 @@ func (a *app) resetSession() {
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf = nil, nil
 	a.extensionStores = nil
+	// 列的是旧服务端地址上的目录；正在数、删的那次（busy）照样跑完再放开
+	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
 	a.removedLibrary = nil

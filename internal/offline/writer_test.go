@@ -68,12 +68,12 @@ func TestConcurrentWritersOnSameChapterAreIsolated(t *testing.T) {
 	}
 }
 
-var auditOwner = backend.Account{Instance: backend.SuwayomiAt("http://audit.invalid")}
+var auditOwner = backend.SuwayomiAt("http://audit.invalid").Unclaimed()
 
 func newStore(t *testing.T) (*offline.Store, string) {
 	t.Helper()
 	root := t.TempDir()
-	st, err := offline.Open(root, auditOwner)
+	st, err := offline.Open(root, auditOwner, "http://audit.invalid")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestAbortedChapterTmpSweptOnReopen(t *testing.T) {
 		t.Fatalf("预期有一个写入中的临时目录，实际 %v", tmps)
 	}
 	// 本进程还占着它时重开同一个目录：不能把正在写的临时目录删掉，否则这个 Writer 提交会失败
-	if _, err := offline.Open(filepath.Dir(dir), auditOwner); err != nil {
+	if _, err := offline.Open(filepath.Dir(filepath.Dir(dir)), auditOwner, "http://audit.invalid"); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(tmps[0]) {

@@ -1,7 +1,8 @@
 // Package offline 管存在本机的离线副本：哪些话整话存好了、页图放在哪、离线时记下还没回传的进度。
 //
-// 一个账号一个目录（<根>/offline/<账号键的摘要>/，见 backend.Account；Suwayomi 的键就是地址），里面：
+// 一个账号一个目录（<根>/offline/<账号键的摘要>/，见 backend.Account），里面：
 //
+//	owner.json              目录属于哪个账号、在哪个地址上（目录名是摘要，看不出来）
 //	pending.json            待回传的进度
 //	m<作品 id>/manga.json    这部作品的清单（全部章节和进度）
 //	m<作品 id>/cover         封面原图
@@ -95,7 +96,9 @@ type index struct {
 type Store struct {
 	mu    sync.Mutex
 	owner backend.Account
+	addr  string
 	dir   string
+	owned bool // 目录里已记下 owner.json
 	idx   index
 	saved map[int]int // chapterID → mangaID，仅包含已落盘章节
 }
@@ -129,28 +132,77 @@ func Dir(root string, owner backend.Account) string {
 
 const (
 	legacyIndex = "index.json"
+	ownerFile   = "owner.json"
 	pendingFile = "pending.json"
 	mangaFile   = "manga.json"
 	coverFile   = "cover"
 )
 
-// Open 在清单不存在时不创建目录，延后到首次写入时建立。
+// Open 打开 owner 在地址 addr 上的离线副本。清单不存在时不创建目录，延后到首次写入时建立。
 // 没查到账号（owner 无键）时不开：不能把一个人的进度记到别人的目录里。
-func Open(root string, owner backend.Account) (*Store, error) {
+//
+// Suwayomi 的真实账号头一次打开时认领升级前按地址存、不分账号的目录（同网页版 claimLegacyData，
+// 先到先得，之后的账号从空的开始）。调用方须保证此刻没有别的 Store 开着那个目录。
+func Open(root string, owner backend.Account, addr string) (*Store, error) {
 	if root == "" || owner.Key() == "" {
 		return nil, ErrNoLocation
 	}
-	s := &Store{owner: owner, dir: Dir(root, owner)}
+	s := &Store{owner: owner, addr: strings.TrimRight(addr, "/"), dir: Dir(root, owner)}
+	if err := claim(root, owner); err != nil {
+		return nil, err
+	}
 	sweepTrash(s.dir)
 	if err := s.load(); err != nil {
 		return nil, err
 	}
 	s.reindex()
+	if _, err := os.Stat(s.dir); err == nil {
+		s.own() // 认领来的、旧版写的目录补上归属；写不上等下次写入再记
+	}
 	return s, nil
+}
+
+// claim 把升级前按地址存的目录整个改名给 owner。owner 已有目录时不合并，旧目录留着。
+func claim(root string, owner backend.Account) error {
+	legacy := owner.Instance.Unclaimed()
+	if owner.Kind != backend.Suwayomi || owner == legacy {
+		return nil
+	}
+	from, to := Dir(root, legacy), Dir(root, owner)
+	if fi, err := os.Stat(from); err != nil || !fi.IsDir() {
+		return nil
+	}
+	if _, err := os.Lstat(to); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return os.Rename(from, to)
+}
+
+// WouldClaim 判断 owner 头一次打开时会不会把 cur 开着的目录认领走：会的话 owner 这次不能开（见 Open）。
+func WouldClaim(cur *Store, owner backend.Account) bool {
+	legacy := owner.Instance.Unclaimed()
+	return cur != nil && owner.Kind == backend.Suwayomi && owner != legacy && cur.owner == legacy
 }
 
 // Owner 是打开时给的账号，待回传的进度只能发给它。
 func (s *Store) Owner() backend.Account { return s.owner }
+
+type ownerRecord struct {
+	backend.Account
+	Addr string `json:"addr"`
+}
+
+// own 在目录里记下归属，供 Orphans 认出别的服务端留下的目录。须持锁或在 Open 里调用。
+func (s *Store) own() error {
+	if s.owned {
+		return nil
+	}
+	if err := writeJSON(filepath.Join(s.dir, ownerFile), ownerRecord{s.owner, s.addr}); err != nil {
+		return err
+	}
+	s.owned = true
+	return nil
+}
 
 func (s *Store) load() error {
 	b, err := os.ReadFile(filepath.Join(s.dir, legacyIndex))
@@ -291,10 +343,16 @@ func writeJSON(path string, v any) error {
 }
 
 func (s *Store) saveManga(m *Manga) error {
+	if err := s.own(); err != nil {
+		return err
+	}
 	return writeJSON(filepath.Join(s.mangaDir(m.ID), mangaFile), m)
 }
 
 func (s *Store) savePending() error {
+	if err := s.own(); err != nil {
+		return err
+	}
 	return writeJSON(filepath.Join(s.dir, pendingFile), s.idx.Pending)
 }
 
@@ -662,8 +720,8 @@ func sweepTrash(dir string) {
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
 		if !e.IsDir() {
-			// 根目录下只有待回传进度的临时文件，不会和 m<id> 目录重名
-			if markedName(e.Name(), pendingFile, tmpMark) && !liveTmp(path) {
+			// 根目录下只有待回传进度与归属的临时文件，不会和 m<id> 目录重名
+			if (markedName(e.Name(), pendingFile, tmpMark) || markedName(e.Name(), ownerFile, tmpMark)) && !liveTmp(path) {
 				found = append(found, path)
 			}
 			continue

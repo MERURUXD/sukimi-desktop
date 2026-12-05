@@ -93,7 +93,7 @@ func (h *harness) shikiLogin(name, password string) {
 }
 
 func (h *harness) shikiAccount(s *shikitest.Server, user int64) backend.Account {
-	return backend.Account{Instance: backend.Instance{Kind: backend.Shiki, ID: s.InstanceID}, User: int(user)}
+	return backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: s.InstanceID}, int(user))
 }
 
 // 连上真的 Shiki、登录：会话按 Shiki 开，账号按 Shiki 实例与用户认，令牌存下，书库照常显示。

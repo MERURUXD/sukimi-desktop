@@ -1,0 +1,195 @@
+package offline
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+)
+
+// 升级前按地址存的副本：Suwayomi 头一个查到的真实账号整个认领过去，待回传的进度跟着走；
+// 之后的账号从空的开始，不会把前一个人的进度发出去。
+func TestFirstSuwayomiAccountClaimsTheAddressDirectory(t *testing.T) {
+	root := t.TempDir()
+	old := open(t, root)
+	keepChapter(t, old)
+	if err := old.Record(Progress{Chapter: 71, Page: 3, At: 5}, true); err != nil {
+		t.Fatal(err)
+	}
+	suwa := backend.SuwayomiAt(addr)
+	alice, bob := backend.AccountOf(suwa, 3), backend.AccountOf(suwa, 4)
+	if !WouldClaim(old, alice) || WouldClaim(old, server) {
+		t.Fatal("开着旧目录时应认出它会被真实账号认领走，单用户 0 不会")
+	}
+
+	a, err := Open(root, alice, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.Has(71) || len(a.Pending()) != 1 || a.Owner() != alice {
+		t.Fatalf("认领后应有原来的副本和待回传进度：has=%v pending=%v", a.Has(71), a.Pending())
+	}
+	if _, err := os.Stat(Dir(root, server)); !os.IsNotExist(err) {
+		t.Fatalf("旧目录应整个改名过去：%v", err)
+	}
+	b, err := Open(root, bob, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Count() != 0 || len(b.Pending()) != 0 {
+		t.Fatal("后来的账号不该看到别人的副本")
+	}
+}
+
+// 账号已有目录时不合并：旧目录原样留着，不覆盖哪一边。
+func TestClaimNeverMergesIntoAnExistingDirectory(t *testing.T) {
+	root := t.TempDir()
+	keepChapter(t, open(t, root))
+	alice := backend.AccountOf(backend.SuwayomiAt(addr), 3)
+	if err := os.MkdirAll(filepath.Join(Dir(root, alice), "mine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a, err := Open(root, alice, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Count() != 0 || !open(t, root).Has(71) {
+		t.Fatal("已有目录时不该认领，旧目录应原样留着")
+	}
+}
+
+// 同一地址换成 Shiki 后，Suwayomi 留下的（升级前按地址存的、按账号存的）都列出来；
+// 同一台 Suwayomi 的别的账号、别的地址上的、没内容的都不列。清理只删本应用写的东西。
+func TestOrphansAfterTheAddressSwitchesBackend(t *testing.T) {
+	root := t.TempDir()
+	suwa := backend.SuwayomiAt(addr)
+	alice := backend.AccountOf(suwa, 4)
+	st, err := Open(root, alice, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Dir(root, alice) == Dir(root, server) {
+		t.Fatal("测试前提：alice 有自己的目录")
+	}
+	keepChapter(t, st)
+	elsewhere := backend.AccountOf(backend.SuwayomiAt("https://other.example"), 1)
+	other, err := Open(root, elsewhere, "https://other.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepChapter(t, other)
+	if _, err := Open(root, backend.AccountOf(suwa, 5), addr); err != nil { // 没写过，目录不存在
+		t.Fatal(err)
+	}
+	keepChapter(t, open(t, root)) // 升级前按地址存的，没有 owner.json
+	if err := os.Remove(filepath.Join(Dir(root, server), ownerFile)); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := Orphans(root, addr, suwa); err != nil || len(got) != 0 {
+		t.Fatalf("地址上还是那台 Suwayomi 时不该有到不了的目录：%+v %v", got, err)
+	}
+	shiki := backend.Instance{Kind: backend.Shiki, ID: "uuid"}
+	got, err := Orphans(root, addr+"/", shiki)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners := []backend.Account{}
+	for _, o := range got {
+		owners = append(owners, o.Owner)
+		if o.Chapters != 1 || o.Bytes == 0 {
+			t.Errorf("%+v 的话数与占用不对", o)
+		}
+	}
+	if len(owners) != 2 || !slices.Contains(owners, server) || !slices.Contains(owners, alice) {
+		t.Fatalf("应列出升级前的和 alice 的，得到 %+v", owners)
+	}
+
+	user := filepath.Join(Dir(root, alice), "我的笔记.txt")
+	if err := os.WriteFile(user, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range got {
+		if err := Discard(root, o.Owner, addr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(Dir(root, server)); !os.IsNotExist(err) {
+		t.Fatalf("清理后升级前的目录应删掉：%v", err)
+	}
+	if _, err := os.Stat(user); err != nil {
+		t.Fatalf("用户放进去的文件不能删：%v", err)
+	}
+	if left, err := Orphans(root, addr, shiki); err != nil || len(left) != 0 {
+		t.Fatalf("清理后不该再列出：%+v %v", left, err)
+	}
+	if again, _ := Open(root, elsewhere, "https://other.example"); !again.Has(71) {
+		t.Fatal("别的地址上的副本不该被动")
+	}
+}
+
+func keepChapter(t *testing.T, s *Store) {
+	t.Helper()
+	if err := s.PutManga(work(), 1); err != nil {
+		t.Fatal(err)
+	}
+	saveChapter(t, s, 7, 71, "页")
+}
+
+// 一个目录打不开（清单坏了）时跳过它照样列别的，错误一并报出来。
+func TestOrphansSkipABrokenDirectory(t *testing.T) {
+	root := t.TempDir()
+	suwa := backend.SuwayomiAt(addr)
+	for _, user := range []int{3, 4} {
+		st, err := Open(root, backend.AccountOf(suwa, user), addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keepChapter(t, st)
+	}
+	broken := filepath.Join(Dir(root, backend.AccountOf(suwa, 3)), "m7", mangaFile)
+	if err := os.WriteFile(broken, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Orphans(root, addr, backend.Instance{Kind: backend.Shiki, ID: "uuid"})
+	if err == nil || len(got) != 1 || got[0].Owner != backend.AccountOf(suwa, 4) {
+		t.Fatalf("应跳过坏的、列出好的并报错：%+v %v", got, err)
+	}
+}
+
+// 用户放进作品目录里的文件也留着；删到一半失败时归属还在，下次照样列得出、能再删。
+func TestDiscardKeepsUserFilesAndCanBeRetried(t *testing.T) {
+	root := t.TempDir()
+	alice := backend.AccountOf(backend.SuwayomiAt(addr), 3)
+	st, err := Open(root, alice, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepChapter(t, st)
+	note := filepath.Join(st.mangaDir(7), "笔记.txt")
+	if err := os.WriteFile(note, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shiki := backend.Instance{Kind: backend.Shiki, ID: "uuid"}
+
+	removeDir = func(string) error { return os.ErrPermission }
+	if err := Discard(root, alice, addr); err == nil {
+		t.Fatal("删不掉时应报错")
+	}
+	removeDir = os.RemoveAll
+	if got, err := Orphans(root, addr, shiki); err != nil || len(got) != 1 {
+		t.Fatalf("删到一半失败后应还能列出来再删：%+v %v", got, err)
+	}
+
+	if err := Discard(root, alice, addr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(note); err != nil {
+		t.Fatalf("用户放在作品目录里的文件不能删：%v", err)
+	}
+	if got, _ := Orphans(root, addr, shiki); len(got) != 0 {
+		t.Fatalf("删完不该再列出：%+v", got)
+	}
+}
