@@ -132,6 +132,10 @@ func (a *app) searchOne(s *search, h *searchHit) {
 			return nil
 		}
 		defer func() { <-slots }()
+		// 新一轮取消旧一轮时，让出的空位和 round 结束同时就绪，select 随机选，可能先拿到空位
+		if round.Err() != nil {
+			return nil
+		}
 		ctx, cancel := context.WithTimeout(round, searchWaitFor)
 		defer cancel()
 		r, err := sess.Browse(ctx, backend.BrowseQuery{Source: src.id, Listing: backend.Search, Query: q})
