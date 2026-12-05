@@ -22445,6 +22445,206 @@ func (msgs Messages) LabChartsInertHint() string {
 	return Catalog.Format(msgs.locale, "labChartsInertHint", nil)
 }
 
+// LabNavHome says "首页小组件"
+// in the language the app shows.
+func LabNavHome() string { return In(i18n.Locale()).LabNavHome() }
+
+// LabNavHome says "首页小组件"
+// in the language of msgs.
+func (msgs Messages) LabNavHome() string {
+	return Catalog.Format(msgs.locale, "labNavHome", nil)
+}
+
+// LabNavTracking says "追踪与 Bangumi"
+// in the language the app shows.
+func LabNavTracking() string { return In(i18n.Locale()).LabNavTracking() }
+
+// LabNavTracking says "追踪与 Bangumi"
+// in the language of msgs.
+func (msgs Messages) LabNavTracking() string {
+	return Catalog.Format(msgs.locale, "labNavTracking", nil)
+}
+
+// LabHomeStylePlain says "默认"
+// in the language the app shows.
+func LabHomeStylePlain() string { return In(i18n.Locale()).LabHomeStylePlain() }
+
+// LabHomeStylePlain says "默认"
+// in the language of msgs.
+func (msgs Messages) LabHomeStylePlain() string {
+	return Catalog.Format(msgs.locale, "labHomeStylePlain", nil)
+}
+
+// LabHomeStyleTicket says "票根"
+// in the language the app shows.
+func LabHomeStyleTicket() string { return In(i18n.Locale()).LabHomeStyleTicket() }
+
+// LabHomeStyleTicket says "票根"
+// in the language of msgs.
+func (msgs Messages) LabHomeStyleTicket() string {
+	return Catalog.Format(msgs.locale, "labHomeStyleTicket", nil)
+}
+
+// LabHomeReading says "在读"
+// in the language the app shows.
+func LabHomeReading() string { return In(i18n.Locale()).LabHomeReading() }
+
+// LabHomeReading says "在读"
+// in the language of msgs.
+func (msgs Messages) LabHomeReading() string {
+	return Catalog.Format(msgs.locale, "labHomeReading", nil)
+}
+
+// LabHomeNotStarted says "还没开始"
+// in the language the app shows.
+func LabHomeNotStarted() string { return In(i18n.Locale()).LabHomeNotStarted() }
+
+// LabHomeNotStarted says "还没开始"
+// in the language of msgs.
+func (msgs Messages) LabHomeNotStarted() string {
+	return Catalog.Format(msgs.locale, "labHomeNotStarted", nil)
+}
+
+// LabHomeCaughtUp says "都读完了"
+// in the language the app shows.
+func LabHomeCaughtUp() string { return In(i18n.Locale()).LabHomeCaughtUp() }
+
+// LabHomeCaughtUp says "都读完了"
+// in the language of msgs.
+func (msgs Messages) LabHomeCaughtUp() string {
+	return Catalog.Format(msgs.locale, "labHomeCaughtUp", nil)
+}
+
+// LabHomeNextWork says "换一部"
+// in the language the app shows.
+func LabHomeNextWork() string { return In(i18n.Locale()).LabHomeNextWork() }
+
+// LabHomeNextWork says "换一部"
+// in the language of msgs.
+func (msgs Messages) LabHomeNextWork() string {
+	return Catalog.Format(msgs.locale, "labHomeNextWork", nil)
+}
+
+// LabHomePaused says "已暂停"
+// in the language the app shows.
+func LabHomePaused() string { return In(i18n.Locale()).LabHomePaused() }
+
+// LabHomePaused says "已暂停"
+// in the language of msgs.
+func (msgs Messages) LabHomePaused() string {
+	return Catalog.Format(msgs.locale, "labHomePaused", nil)
+}
+
+// LabTrackAside says "详情页追踪栏"
+// in the language the app shows.
+func LabTrackAside() string { return In(i18n.Locale()).LabTrackAside() }
+
+// LabTrackAside says "详情页追踪栏"
+// in the language of msgs.
+func (msgs Messages) LabTrackAside() string {
+	return Catalog.Format(msgs.locale, "labTrackAside", nil)
+}
+
+// LabTrackBound says "已关联"
+// in the language the app shows.
+func LabTrackBound() string { return In(i18n.Locale()).LabTrackBound() }
+
+// LabTrackBound says "已关联"
+// in the language of msgs.
+func (msgs Messages) LabTrackBound() string {
+	return Catalog.Format(msgs.locale, "labTrackBound", nil)
+}
+
+// LabTrackGuess says "可能是"
+// in the language the app shows.
+func LabTrackGuess() string { return In(i18n.Locale()).LabTrackGuess() }
+
+// LabTrackGuess says "可能是"
+// in the language of msgs.
+func (msgs Messages) LabTrackGuess() string {
+	return Catalog.Format(msgs.locale, "labTrackGuess", nil)
+}
+
+// LabTrackNotFound says "没找到"
+// in the language the app shows.
+func LabTrackNotFound() string { return In(i18n.Locale()).LabTrackNotFound() }
+
+// LabTrackNotFound says "没找到"
+// in the language of msgs.
+func (msgs Messages) LabTrackNotFound() string {
+	return Catalog.Format(msgs.locale, "labTrackNotFound", nil)
+}
+
+// LabTrackSignedOut says "未登录"
+// in the language the app shows.
+func LabTrackSignedOut() string { return In(i18n.Locale()).LabTrackSignedOut() }
+
+// LabTrackSignedOut says "未登录"
+// in the language of msgs.
+func (msgs Messages) LabTrackSignedOut() string {
+	return Catalog.Format(msgs.locale, "labTrackSignedOut", nil)
+}
+
+// LabTrackSheets says "追踪面板"
+// in the language the app shows.
+func LabTrackSheets() string { return In(i18n.Locale()).LabTrackSheets() }
+
+// LabTrackSheets says "追踪面板"
+// in the language of msgs.
+func (msgs Messages) LabTrackSheets() string {
+	return Catalog.Format(msgs.locale, "labTrackSheets", nil)
+}
+
+// LabTrackSheetAll says "全部追踪"
+// in the language the app shows.
+func LabTrackSheetAll() string { return In(i18n.Locale()).LabTrackSheetAll() }
+
+// LabTrackSheetAll says "全部追踪"
+// in the language of msgs.
+func (msgs Messages) LabTrackSheetAll() string {
+	return Catalog.Format(msgs.locale, "labTrackSheetAll", nil)
+}
+
+// LabTrackSheetEdit says "编辑记录"
+// in the language the app shows.
+func LabTrackSheetEdit() string { return In(i18n.Locale()).LabTrackSheetEdit() }
+
+// LabTrackSheetEdit says "编辑记录"
+// in the language of msgs.
+func (msgs Messages) LabTrackSheetEdit() string {
+	return Catalog.Format(msgs.locale, "labTrackSheetEdit", nil)
+}
+
+// LabTrackSheetSearch says "搜索关联"
+// in the language the app shows.
+func LabTrackSheetSearch() string { return In(i18n.Locale()).LabTrackSheetSearch() }
+
+// LabTrackSheetSearch says "搜索关联"
+// in the language of msgs.
+func (msgs Messages) LabTrackSheetSearch() string {
+	return Catalog.Format(msgs.locale, "labTrackSheetSearch", nil)
+}
+
+// LabTrackSheetBgm says "Bangumi 条目"
+// in the language the app shows.
+func LabTrackSheetBgm() string { return In(i18n.Locale()).LabTrackSheetBgm() }
+
+// LabTrackSheetBgm says "Bangumi 条目"
+// in the language of msgs.
+func (msgs Messages) LabTrackSheetBgm() string {
+	return Catalog.Format(msgs.locale, "labTrackSheetBgm", nil)
+}
+
+// LabTrackInertHint says "这里的按钮会改服务端的追踪记录，Lab 没连服务端，追踪栏和面板不接指针。"
+// in the language the app shows.
+func LabTrackInertHint() string { return In(i18n.Locale()).LabTrackInertHint() }
+
+// LabTrackInertHint says "这里的按钮会改服务端的追踪记录，Lab 没连服务端，追踪栏和面板不接指针。"
+// in the language of msgs.
+func (msgs Messages) LabTrackInertHint() string {
+	return Catalog.Format(msgs.locale, "labTrackInertHint", nil)
+}
+
 // LabMatLiquid says "液态"
 // in the language the app shows.
 func LabMatLiquid() string { return In(i18n.Locale()).LabMatLiquid() }
