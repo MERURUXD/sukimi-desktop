@@ -257,6 +257,10 @@ func (a *app) searchBatchItem(b *batchMigration, it *batchItem) {
 		case <-ctx.Done():
 			return nil
 		}
+		// 停止时让出的空位和 ctx 结束同时就绪，select 随机选，可能先拿到空位
+		if ctx.Err() != nil {
+			return nil
+		}
 		var r backend.Page[backend.Manga]
 		var err error
 		for try := 1; ; try++ {
