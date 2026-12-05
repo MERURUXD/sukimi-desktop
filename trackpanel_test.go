@@ -311,3 +311,30 @@ func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
 		t.Fatal("存失败时记录不该变")
 	}
 }
+
+// 侧栏和左边信息栏等高，最后一行压到底：「也追踪到…」那一行和「继续阅读」那排按钮中线对齐。
+func TestTrackPanelAsideBottomMeetsActionRow(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers)
+	readLabel := zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话")
+	center := func(label string) float32 {
+		t.Helper()
+		r, ok := h.tt.Find(label)
+		if !ok {
+			t.Fatalf("找不到 %q；界面 %q", label, h.tt.Texts())
+		}
+		return r.Y + r.H/2
+	}
+	footer := zh.TrackingOpenAll(zh.TrackingAlsoOn("AniList、MyAnimeList"))
+	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
+	h.settle()
+	if d := center(footer) - center(readLabel); math.Abs(float64(d)) > 1 {
+		t.Fatalf("未绑定时「也追踪到」一行和按钮行中线差 %.1fpx", d)
+	}
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 6, DisplayScore: "6"}})
+	h.a.loadMangaTracks(1)
+	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
+	h.settle()
+	if d := center(footer) - center(readLabel); math.Abs(float64(d)) > 1 {
+		t.Fatalf("绑定后「也追踪到」一行和按钮行中线差 %.1fpx", d)
+	}
+}

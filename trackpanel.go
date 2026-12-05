@@ -149,7 +149,20 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 	}
 	v := a.trackView(id)
 	tr := a.trackingData()
-	ui.Column(c).Gap(14).Label(locales.In(c.Locale()).TrackingBangumiAndTracking()).Children(func() {
+	bindable := v.bgm != nil && v.bgmRecord == nil && v.subject != nil && !v.rejected
+	// 手动选过条目或排除过自动匹配后，可以撤销回到按标题自动匹配
+	manual := v.bgmRecord == nil && v.sure
+	noLogin := tr.loaded && len(v.trackers) == 0
+	others := len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil)
+	// 侧栏和左边信息栏一样高；最后一块压到底，底边对齐左边那排按钮
+	pinned := false
+	pin := func() {
+		if !pinned {
+			pinned = true
+			asideSpacer(c)
+		}
+	}
+	ui.Column(c).Gap(14).Grow(1).Label(locales.In(c.Locale()).TrackingBangumiAndTracking()).Children(func() {
 		switch {
 		case v.bgmRecord != nil:
 			a.bgmBoundHead(c, d, v)
@@ -157,13 +170,17 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 			a.bgmGuessHead(c, d, v)
 		}
 		if v.subject != nil {
+			if !bindable && !manual && !noLogin && !others {
+				pin()
+			}
 			a.bgmRating(c, d, v)
 		}
-		bindable := v.bgm != nil && v.bgmRecord == nil && v.subject != nil && !v.rejected
-		// 手动选过条目或排除过自动匹配后，可以撤销回到按标题自动匹配
-		manual := v.bgmRecord == nil && v.sure
 		if bindable || manual {
-			ui.Row(c).Gap(8).Wrap().Children(func() {
+			if !noLogin && !others {
+				pin()
+			}
+			// 按钮比左边的 36px 按钮矮 4px，底下让出 2px，两排按钮中线对齐
+			ui.Row(c).Gap(8).Wrap().Margin(0, 0, 2, 0).Children(func() {
 				if bindable {
 					accent, on := coverAccent(d.m, t)
 					solidFace(c, ui.ButtonBase(c.Key("bgm-bind")).Label(locales.In(c.Locale()).TrackingConfirmAndBind()).Height(32).Padding(0, 14).Gap(6).Radius(16).
@@ -179,18 +196,20 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 			})
 		}
 		switch {
-		case tr.loaded && len(v.trackers) == 0:
-			others := ui.ButtonBase(c.Key("no-login")).Label(locales.In(c.Locale()).TrackingNotSignedInAria()).Height(40).Padding(0, rowPadX).
-				Margin(-4, -rowPadX, 0, -rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center)
-			if others.Hovered() {
-				others.Background(fillColor(t))
+		case noLogin:
+			pin()
+			row := ui.ButtonBase(c.Key("no-login")).Label(locales.In(c.Locale()).TrackingNotSignedInAria()).Height(40).Padding(0, rowPadX).
+				Margin(-4, -rowPadX, -2, -rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center)
+			if row.Hovered() {
+				row.Background(fillColor(t))
 			}
-			others.Children(func() {
+			row.Children(func() {
 				ui.Text(c, locales.In(c.Locale()).TrackingNotSignedIn()).FontSize(fontBody).TextColor(t.TextMuted).Grow(1).SingleLine()
 				ui.Text(c, locales.In(c.Locale()).TrackingGoToSettings()).FontSize(fontBody).FontWeight(600).SingleLine()
 				chevronEnd(c).Opacity(0.5)
 			}).OnClick(func() { a.section, a.settingsTab = sectionSettings, "tracking" })
-		case len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil):
+		case others:
+			pin()
 			a.otherTrackersRow(c, d, v)
 		}
 		for _, s := range []string{errorDetail(locales.In(c.Locale()), tr.problem), mt.message, mt.result.message, a.publicMessage(id)} {
@@ -199,6 +218,11 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 			}
 		}
 	})
+}
+
+// asideSpacer 吃掉侧栏多出的高度；负的上边距抵掉它多带的一份行距，放不下时不额外占位。
+func asideSpacer(c *ui.Context) {
+	ui.Spacer(c).Margin(-14, 0, 0, 0)
 }
 
 func (a *app) publicMessage(id int) string {
@@ -481,7 +505,7 @@ func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 	if v.bgm == nil {
 		text = locales.In(c.Locale()).TrackingOn(strings.Join(names, locales.In(c.Locale()).TrackingServiceSeparator()))
 	}
-	row := ui.ButtonBase(c.Key("all-trackers")).Label(locales.In(c.Locale()).TrackingOpenAll(text)).Height(40).Padding(0, rowPadX).Margin(-4, -rowPadX, 0, -rowPadX).
+	row := ui.ButtonBase(c.Key("all-trackers")).Label(locales.In(c.Locale()).TrackingOpenAll(text)).Height(40).Padding(0, rowPadX).Margin(-4, -rowPadX, -2, -rowPadX).
 		Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))
