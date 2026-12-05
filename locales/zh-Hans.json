@@ -2421,6 +2421,8 @@
   "settingsMoveCategoryDown": "把「{name}」往下挪",
   "settingsMoveCategoryUp": "把「{name}」往上挪",
   "settingsNavigation": "设置导航",
+  "settingsNeedsBackupInterval": "仅在备份间隔大于 0 时可用",
+  "settingsNeedsOn": "仅在开启「{setting}」时可用",
   "settingsNewCategoryName": "新分类名",
   "settingsNewChapterNotice": "新章节提醒",
   "settingsNewChapterNoticeHint": "使用 Sukimi 时不发送",

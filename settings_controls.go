@@ -23,8 +23,23 @@ func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {
 }
 
 func settingSwitchKey(c *ui.Context, key, label, hint string, value, off bool) bool {
+	return settingSwitchWhy(c, key, label, hint, value, off, "")
+}
+
+// needsOn 是设置项因另一项开关没开而变灰的原因，那一项开着时为空。
+// 原因挂在整行的悬停提示上（mygo 的提示在禁用的元素上也显示），不另占一行。
+func needsOn(m locales.Messages, on bool, setting string) string {
+	if on {
+		return ""
+	}
+	return m.SettingsNeedsOn(setting)
+}
+
+// settingSwitchWhy 是带变灰原因的开关行：why 非空时也算禁用。
+func settingSwitchWhy(c *ui.Context, key, label, hint string, value, off bool, why string) bool {
+	off = off || why != ""
 	changed := false
-	settingRow(c, label, hint, func() {
+	row := settingRow(c, label, hint, func() {
 		v := value
 		sw := toggle(c.Key("sw-"+key), &v).Label(label).Disabled(off).Shrink(0)
 		if off {
@@ -32,6 +47,9 @@ func settingSwitchKey(c *ui.Context, key, label, hint string, value, off bool) b
 		}
 		changed = sw.Changed() && v != value && !off
 	})
+	if why != "" {
+		row.Tooltip(why)
+	}
 	return changed
 }
 
@@ -62,9 +80,11 @@ type textOpts struct {
 	wide, number      bool
 	password          bool // 留空不改，填新值才替换（如 API Key）
 	off               bool
+	why               string // 变灰的原因（见 needsOn），非空时也算禁用
 }
 
 func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textOpts, save func(string) error) {
+	o.off = o.off || o.why != ""
 	m := locales.In(c.Locale())
 	d := a.draftText(key, value)
 	commit := func() {
@@ -85,7 +105,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	default:
 		w = 180
 	}
-	settingRow(c, label, hint, func() {
+	row := settingRow(c, label, hint, func() {
 		ui.Row(c.Key("txt-" + key)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if d.text != d.base && !o.off {
 				softButton(c.Key("settings-draft-undo-"+key), m.SettingsActionUndo()).OnClick(func() { d.text = d.base })
@@ -96,6 +116,9 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 			in.OnSubmit(commit)
 		})
 	})
+	if o.why != "" {
+		row.Tooltip(o.why)
+	}
 }
 
 func parseCount(m locales.Messages, s, what string) (int, error) {

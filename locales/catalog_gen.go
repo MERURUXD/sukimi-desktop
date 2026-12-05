@@ -16835,6 +16835,26 @@ func (msgs Messages) SettingsNavigation() string {
 	return Catalog.Format(msgs.locale, "settingsNavigation", nil)
 }
 
+// SettingsNeedsBackupInterval says "仅在备份间隔大于 0 时可用"
+// in the language the app shows.
+func SettingsNeedsBackupInterval() string { return In(i18n.Locale()).SettingsNeedsBackupInterval() }
+
+// SettingsNeedsBackupInterval says "仅在备份间隔大于 0 时可用"
+// in the language of msgs.
+func (msgs Messages) SettingsNeedsBackupInterval() string {
+	return Catalog.Format(msgs.locale, "settingsNeedsBackupInterval", nil)
+}
+
+// SettingsNeedsOn says "仅在开启「{setting}」时可用"
+// in the language the app shows.
+func SettingsNeedsOn(setting string) string { return In(i18n.Locale()).SettingsNeedsOn(setting) }
+
+// SettingsNeedsOn says "仅在开启「{setting}」时可用"
+// in the language of msgs.
+func (msgs Messages) SettingsNeedsOn(setting string) string {
+	return Catalog.Format(msgs.locale, "settingsNeedsOn", map[string]any{"setting": setting})
+}
+
 // SettingsNewCategoryName says "新分类名"
 // in the language the app shows.
 func SettingsNewCategoryName() string { return In(i18n.Locale()).SettingsNewCategoryName() }

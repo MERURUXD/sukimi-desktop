@@ -92,19 +92,20 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 			v := !p.Auto
 			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Auto: &v}))
 		}
+		needsAuto := needsOn(m, p.Auto, m.SettingsAutoDownloadChapters())
 		a.settingText(c, "dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(p.Limit),
-			textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy || !p.Auto}, func(v string) error {
+			textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy, why: needsAuto}, func(v string) error {
 				n, err := parseCount(m, v, m.SettingsAutoDownloadLimit())
 				if err != nil {
 					return err
 				}
 				return saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Limit: &n})
 			})
-		if settingSwitchKey(c, "settings-download-skip-unread", m.SettingsSkipUnread(), "", p.SkipUnread, busy || !p.Auto) {
+		if settingSwitchWhy(c, "settings-download-skip-unread", m.SettingsSkipUnread(), "", p.SkipUnread, busy, needsAuto) {
 			v := !p.SkipUnread
 			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{SkipUnread: &v}))
 		}
-		if settingSwitchKey(c, "settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "", p.IgnoreReuploads, busy || !p.Auto) {
+		if settingSwitchWhy(c, "settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "", p.IgnoreReuploads, busy, needsAuto) {
 			v := !p.IgnoreReuploads
 			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{IgnoreReuploads: &v}))
 		}

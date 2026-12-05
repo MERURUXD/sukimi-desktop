@@ -215,7 +215,8 @@ func (a *app) generalSettings(c *ui.Context) {
 			a.saveConfig()
 		}
 	})
-	if settingSwitchKey(c, "settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, !a.cfg.chapterNotice()) {
+	if settingSwitchWhy(c, "settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, false,
+		needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice())) {
 		a.cfg.NoticeFavorites = !a.cfg.NoticeFavorites
 		a.saveConfig()
 	}
@@ -314,7 +315,8 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitchKey(c, "settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
 		a.setRemember(!a.cfg.rememberLayout())
 	}
-	if settingSwitchKey(c, "settings-reader-per-device", m.SettingsPerDevice(), "", a.cfg.ReaderPerDevice, !a.cfg.rememberLayout()) {
+	if settingSwitchWhy(c, "settings-reader-per-device", m.SettingsPerDevice(), "", a.cfg.ReaderPerDevice, false,
+		needsOn(m, a.cfg.rememberLayout(), m.SettingsRememberLayout())) {
 		a.setPerDevice(!a.cfg.ReaderPerDevice)
 	}
 	a.layoutIndexRow(c)
@@ -339,7 +341,7 @@ func (a *app) readSettings(c *ui.Context) {
 	if settingSwitchKey(c, "settings-reader-double", m.SettingsDoublePage(), "", cf.ReaderDouble, false) {
 		a.setDouble(!cf.ReaderDouble)
 	}
-	if settingSwitchKey(c, "settings-reader-first-page", m.SettingsFirstPageAlone(), "", cf.offsetFirst(), !cf.ReaderDouble) {
+	if settingSwitchWhy(c, "settings-reader-first-page", m.SettingsFirstPageAlone(), "", cf.offsetFirst(), false, needsOn(m, cf.ReaderDouble, m.SettingsDoublePage())) {
 		a.setOffsetFirst(!cf.offsetFirst())
 	}
 	if settingSwitchKey(c, "settings-reader-gap", m.SettingsPageGap(), "", cf.ReaderGap, false) {
@@ -353,7 +355,8 @@ func (a *app) readSettings(c *ui.Context) {
 	}
 	a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
 		pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())), cf.readerEnhance(), false, a.setEnhance)
-	if settingSwitchKey(c, "settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(), cf.readerSharpen(), cf.readerEnhance() == enhanceOff) {
+	if settingSwitchWhy(c, "settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(), cf.readerSharpen(), false,
+		needsOn(m, cf.readerEnhance() != enhanceOff, m.SettingsReaderEnhance())) {
 		a.setSharpen(!cf.readerSharpen())
 	}
 	bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)

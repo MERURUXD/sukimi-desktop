@@ -1704,6 +1704,8 @@
   "settingsMoveCategoryDown": "Move “{name}” down",
   "settingsMoveCategoryUp": "Move “{name}” up",
   "settingsNavigation": "Settings navigation",
+  "settingsNeedsBackupInterval": "Available only when the backup interval is above 0",
+  "settingsNeedsOn": "Available only when “{setting}” is on",
   "settingsNewCategoryName": "New category name",
   "settingsNewChapterNotice": "New chapter notifications",
   "settingsNewChapterNoticeHint": "Not sent while Sukimi is in use.",

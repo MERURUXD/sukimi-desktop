@@ -388,6 +388,10 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	g := s.snap.Settings
 	off := s.saving != ""
+	var needsInterval string
+	if g.Interval == 0 {
+		needsInterval = m.SettingsNeedsBackupInterval()
+	}
 	save := func(group settingsGroup, p backend.AutoBackupSettingsPatch) error {
 		a.saveBackupSettings(group, p)
 		return nil
@@ -399,13 +403,13 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		}
 		return save(autoBackup, backend.AutoBackupSettingsPatch{BackupInterval: &n})
 	})
-	a.settingText(c, "bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off || g.Interval == 0}, func(v string) error {
+	a.settingText(c, "bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
 		if _, err := time.Parse("15:04", v); err != nil {
 			return localizedSettingError(m.SettingsBackupTimeError())
 		}
 		return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
 	})
-	a.settingText(c, "bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off || g.Interval == 0}, func(v string) error {
+	a.settingText(c, "bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
 		n, err := parseCount(m, v, m.SettingsBackupRetention())
 		if err != nil {
 			return err

@@ -284,12 +284,12 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		v := !sy.Enabled
 		a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
 	}
-	off := busy || !sy.Enabled
-	a.settingText(c, "sy-host", m.SettingsSyncServerAddress(), "", sy.Host, textOpts{wide: true, placeholder: "https://", off: off}, func(v string) error {
+	needsSync := needsOn(m, sy.Enabled, m.SettingsSyncEnable())
+	a.settingText(c, "sy-host", m.SettingsSyncServerAddress(), "", sy.Host, textOpts{wide: true, placeholder: "https://", off: busy, why: needsSync}, func(v string) error {
 		a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiHost: &v}, nil)
 		return nil
 	})
-	a.settingText(c, "sy-key", "API Key", m.SettingsSyncAPIKeyHint(), "", textOpts{password: true, placeholder: "••••••••", off: off}, func(v string) error {
+	a.settingText(c, "sy-key", "API Key", m.SettingsSyncAPIKeyHint(), "", textOpts{password: true, placeholder: "••••••••", off: busy, why: needsSync}, func(v string) error {
 		if v == "" {
 			return nil
 		}
@@ -301,7 +301,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	if !ok {
 		shown = sy.Interval
 	}
-	a.settingText(c, "sy-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncAutoIntervalHint(), shown, textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
+	a.settingText(c, "sy-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncAutoIntervalHint(), shown, textOpts{number: true, unit: m.SettingsMinutesUnit(), off: busy, why: needsSync}, func(v string) error {
 		n, err := parseCount(m, v, m.SettingsSyncAutoInterval())
 		if err != nil {
 			return err
@@ -323,7 +323,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 		{"settings-sync-categories", m.SettingsSyncCategories(), d.Categories, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataCategories = v }},
 		{"settings-sync-tracking", m.SettingsSyncTracking(), d.Tracking, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataTracking = v }},
 	} {
-		if settingSwitchKey(c, r.key, r.label, "", r.v, off) {
+		if settingSwitchWhy(c, r.key, r.label, "", r.v, busy, needsSync) {
 			nv := !r.v
 			var p backend.SyncSettingsPatch
 			r.patch(&p, &nv)
@@ -334,6 +334,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	if !sy.Enabled {
 		hint = m.SettingsSyncDisabled()
 	}
+	off := busy || !sy.Enabled
 	settingRow(c, m.SettingsSyncNow(), hint, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if s.starting {
