@@ -331,7 +331,28 @@ func (a *app) enterMain(resumed bool) {
 var (
 	lightTheme = monochrome(ui.LightTheme())
 	darkTheme  = monochrome(ui.DarkTheme())
+	// 高对比度下焦点框用实色
+	lightThemeHC = solidFocus(lightTheme)
+	darkThemeHC  = solidFocus(darkTheme)
 )
+
+func appTheme(dark, highContrast bool) *ui.Theme {
+	switch {
+	case dark && highContrast:
+		return darkThemeHC
+	case dark:
+		return darkTheme
+	case highContrast:
+		return lightThemeHC
+	}
+	return lightTheme
+}
+
+func solidFocus(t *ui.Theme) *ui.Theme {
+	n := *t
+	n.Focus = t.Accent
+	return &n
+}
 
 func monochrome(t *ui.Theme) *ui.Theme {
 	if t.Dark {
@@ -341,7 +362,9 @@ func monochrome(t *ui.Theme) *ui.Theme {
 		// 浅色底不用纯白，否则无阴影的白玻璃无法与背景区分
 		t.Background = ui.Hex("#efefef")
 	}
-	t.Focus = t.Accent
+	// 焦点框：半透明强调色加宽到 3，玻璃与实底上都看得清，又不像一道实线描边
+	t.Focus = t.Accent.Alpha(0.5)
+	t.FocusRingWidth, t.FocusRingOffset = 3, 1
 	t.Font = appFont
 	return t
 }
@@ -351,11 +374,7 @@ func (a *app) view(c *ui.Context) {
 	a.floor = 0
 	a.motionTick(c)
 	// 刚切换主题时需先按旧外观画一帧供 shiftTick 截图过渡
-	if a.shiftTick(c, c.Theme().Dark) {
-		c.SetTheme(darkTheme)
-	} else {
-		c.SetTheme(lightTheme)
-	}
+	c.SetTheme(appTheme(a.shiftTick(c, c.Theme().Dark), c.Preferences().HighContrast))
 	switch a.screen {
 	case screenConnect:
 		a.connectView(c)

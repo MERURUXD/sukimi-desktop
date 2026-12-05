@@ -128,15 +128,11 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 		ui.Text(c, hint).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 8).Margin(0, 0, 10, 0).Children(func() {
-		ui.Row(c.Key("mig-q")).Grow(1).MinWidth(0).Height(34).Padding(0, 4, 0, 14).Gap(8).Radius(17).AlignItems(ui.Center).
-			Background(fillColor(t)).Children(func() {
-			ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-			in := ui.TextInput(c.Key("q"), &s.query).Label(locales.In(c.Locale()).MigrationUiSearchOtherSources()).Grow(1).MinWidth(0).Padding(0).
-				Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-			if in.Submitted() {
-				a.searchMigration(from, s.query, s.allLang)
-			}
-		})
+		row, in := kitTextInput(c.Key("mig-q"), &s.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).MigrationUiSearchOtherSources()})
+		row.Grow(1)
+		if in.Submitted() {
+			a.searchMigration(from, s.query, s.allLang)
+		}
 		if chip(c.Key("mig-lang"), locales.In(c.Locale()).MigrationUiIncludeLanguages(), s.allLang).Shrink(0).Clicked() {
 			s.allLang = !s.allLang
 			a.searchMigration(from, s.query, s.allLang)
@@ -189,7 +185,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 
 func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, failed bool) {
 	t := c.Theme()
-	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, 10).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, rowPadX).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(36, 48).Radius(miniR).Background(fillColor(t)).Shrink(0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, h.src.name).FontSize(fontBody).FontWeight(600).SingleLine()
@@ -213,7 +209,7 @@ func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m 
 	a.wantCover(m)
 	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
 	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(m.id))).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).
-		Height(60).Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center)
+		Height(60).Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))
 	}
@@ -359,7 +355,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			if n := len(p.downloaded); n > 0 && !o.keepOld && !all {
 				label := locales.In(c.Locale()).MigrationUiDeleteDownloads(n)
 				// 勾选框贴着分组标题的左边，悬停底往外伸
-				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -10).Clicked() && !busy {
+				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -rowPadX).Clicked() && !busy {
 					o.deleteDownloads = !o.deleteDownloads
 				}
 			}

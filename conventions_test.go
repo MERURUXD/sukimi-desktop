@@ -94,6 +94,19 @@ func TestSlidersUseSlider(t *testing.T) {
 	})
 }
 
+// 文本输入一律走 kitTextInput，外观与高度统一；登录页是 48 高的大表单，单独设计。
+func TestTextInputsUseKit(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		pkg, name := selectorCall(call)
+		field := strings.HasPrefix(name, "TextInput") || strings.HasPrefix(name, "TextArea") ||
+			name == "NumberInput" || name == "DecimalInput" || name == "DateInput"
+		if pkg != "ui" || !field || fnName == "kitTextInput" && name == "TextInput" || filepath.Base(pos.Filename) == "auth.go" {
+			return
+		}
+		t.Errorf("%s 直接用了 ui.%s，输入框请用 kitTextInput", pos, name)
+	})
+}
+
 // 实底按钮一律套 solidFace（或用 kitButton 主按钮）：手写 Background(强调色) 没有悬停 / 按下反馈，
 // 换成 AccentHover 在深色主题（#f5f5f5 → #fff）看不出。
 func TestSolidButtonsUseSolidFace(t *testing.T) {

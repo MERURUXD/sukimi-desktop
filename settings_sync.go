@@ -377,11 +377,8 @@ func (a *app) koSyncSettings(c *ui.Context, s *syncView, head func(settingsGroup
 		settingHint(c, m.SettingsKOIntro())
 		ui.Column(c).Gap(8).Margin(10, 0, 4, 0).Children(func() {
 			field := func(key, label, ph string, v *string, password bool) {
-				in := ui.TextInput(c.Key(key), v).Label(label).Placeholder(ph).Height(34).Radius(17).FontSize(fontBody).
-					Disabled(s.connecting).OnSubmit(a.connectKoSync)
-				if password {
-					in.Password()
-				}
+				_, in := kitTextInput(c.Key(key), v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: s.connecting})
+				in.OnSubmit(a.connectKoSync)
 			}
 			field("ko-addr", m.SettingsKOAddress(), m.SettingsKOAddressPlaceholder(), &s.koAddr, false)
 			ui.Row(c).Gap(8).Children(func() {

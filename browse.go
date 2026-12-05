@@ -427,7 +427,7 @@ func nsfwTag(c *ui.Context) {
 func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source) {
 	t := c.Theme()
 	pinned := slices.Contains(a.cfg.PinnedSources, s.id)
-	row := ui.Row(c.Key("src"+s.id)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).
+	row := ui.Row(c.Key("src"+s.id)).Height(56).Padding(0, rowPadX).Gap(14).Radius(rowR).AlignItems(ui.Center).
 		Label(m.BrowseOpenSource(s.name))
 	show := row.Hovered() || row.FocusWithin()
 	if show {
@@ -492,7 +492,7 @@ func (a *app) togglePin(id string) {
 
 func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 	t := c.Theme()
-	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, 10).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
+	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, rowPadX).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
 	show := row.Hovered() || row.FocusWithin()
 	if show {
 		row.Background(rowHover)

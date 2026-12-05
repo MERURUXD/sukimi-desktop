@@ -83,6 +83,8 @@ type kitShotCase struct {
 	body   func(c *ui.Context, l *labState)
 	// cells 为状态矩阵的各列：控件的读屏标签（用于定位、悬停、按下与聚焦）
 	cells []string
+	// padX 为每格左右多截的宽度：标签落在内层元素上时（如输入框），把外框也截进来
+	padX float32
 	// film 为胶片要点击的控件标签
 	film string
 	// setup 在第一帧后执行，如打开菜单
@@ -137,14 +139,16 @@ func kitShotCases() []kitShotCase {
 			},
 		},
 		{
-			name: "inputs", themes: both, w: 980, h: 120,
-			cells: []string{"本机端口", "服务器地址", "搜索书库"},
+			name: "inputs", themes: both, w: 1100, h: 120, padX: 40,
+			cells: []string{"本机端口", "服务器地址", "搜索书库", "画质"},
 			body: func(c *ui.Context, l *labState) {
-				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-					l.inputNum = "4567"
-					ui.TextInput(c.Key("in-a"), &l.inputNum).Label("本机端口").Width(110).Height(34).Radius(17).FontSize(fontBody)
-					ui.TextInput(c.Key("in-b"), &l.inputText).Label("服务器地址").Placeholder("https://").Width(220).Height(36).Radius(18).FontSize(fontBody)
-					kitTextInput(c.Key("in-c"), &l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Icon: iconSearch, Width: 220, Size: sizeSM, Clearable: true})
+				// 格距大于 padX，截图不带进邻格
+				ui.Row(c).Gap(56).AlignItems(ui.Center).Children(func() {
+					l.inputNum, l.inputSearch, l.inputPwd = "4567", "上下文", "80"
+					kitTextInput(c.Key("in-a"), &l.inputNum, kitInputOpts{Label: "本机端口", Size: sizeSM, Width: 110})
+					kitTextInput(c.Key("in-b"), &l.inputText, kitInputOpts{Label: "服务器地址", Placeholder: "https://", Width: 240})
+					kitTextInput(c.Key("in-c"), &l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Search: true, Width: 220})
+					kitTextInput(c.Key("in-d"), &l.inputPwd, kitInputOpts{Label: "画质", Placeholder: "默认", Unit: "%", Size: sizeSM, Width: 84})
 				})
 			},
 		},
@@ -209,53 +213,22 @@ func kitShotCases() []kitShotCase {
 			},
 		},
 		{
-			name: "settings", themes: both, w: 760, h: 560,
-			body: func(c *ui.Context, l *labState) {
-				a := l.host
-				ui.Column(c).Width(680).Children(func() {
-					sectionHead(c, "启动", "", nil)
-					settingSwitch(c, "开机时启动", "登录 Windows 后在托盘里运行", l.toggleA, false)
-					a.settingPick(c, "close", "关闭窗口时", "", [][2]string{{"tray", "最小化到托盘"}, {"quit", "退出 Sukimi"}}, l.dialogChoice, false, func(v string) { l.dialogChoice = v })
-					a.settingText(c, "port", "本机端口", "0 表示自动选择", "4567", textOpts{number: true}, func(string) error { return nil })
-					sectionHead(c, "阅读", "", nil).Margin(28, 0, 6, 0)
-					settingRow(c, "页面亮度", "仅影响阅读器", func() {
-						slider(c.Key("bright"), &l.sliderBright, 30, 100).Label("页面亮度").Width(200)
-					})
-					settingRow(c, "翻页方式", "", func() {
-						capsuleTabs(c.Key("mode"), &l.seg4, "单页", "双页", "条漫")
-					})
-					settingRow(c, "清理缓存", "将删除本机的页图缓存，不影响离线副本", func() {
-						ui.Row(c).Gap(8).Children(func() {
-							softButton(c.Key("clear-undo"), "撤销")
-							settingsSolidButton(c, "clear", "清理", false, func() {})
-						})
-					})
-					checkRow(c, "keep", "保留阅读页书签与进度", "跨设备同步已启用", l.checkC, false, nil)
-				})
-			},
+			name: "settings", themes: both, w: 760, h: 620,
+			body: func(c *ui.Context, l *labState) { l.composeSettings(c) },
 		},
 		{
-			name: "toolbar-covers", themes: both, bg: labBgCovers, w: 900, h: 300,
+			name: "toolbar-covers", themes: both, w: 900, h: 300,
 			setup: func(tt *ui.Tester, l *labState) {
 				if err := tt.Click("排序方式：最近更新"); err != nil {
 					panic(err)
 				}
 			},
-			body: func(c *ui.Context, l *labState) {
-				bar := ui.Row(c.Key("bar")).Height(barH).Padding(barPad - 1).Gap(6).Radius(capsR).AlignItems(ui.Center)
-				navGlass(bar).Children(func() {
-					capsuleTabs(c.Key("bar-tabs"), &l.navBarTab, "全部", "追更", "稍后")
-					ui.Box(c).Width(8)
-					l.host.pickButton(c, "bar-sort", "排序方式", "最近更新", false, []menuChoice{
-						{label: "最近更新", on: true, do: func() {}},
-						{label: "最近阅读", do: func() {}},
-						{label: "标题", do: func() {}},
-					})
-					ib := iconPill(c.Key("bar-filter"), "筛选", iconFilter)
-					ib.Children(func() { countDot(c, "3") })
-					iconPill(c.Key("bar-multi"), "多选", iconMulti)
-				})
-			},
+			body: func(c *ui.Context, l *labState) { l.composeToolbar(c) },
+		},
+		{
+			name: "detail", themes: both, w: 900, h: 260,
+			cells: []string{"开始阅读 第 12 话", "已在书库", "稍后再看"},
+			body:  func(c *ui.Context, l *labState) { l.composeDetail(c) },
 		},
 		{name: "film-toggle", themes: both, w: 220, h: 64, film: "开关乙", body: func(c *ui.Context, l *labState) {
 			toggle(c.Key("t-b"), &l.toggleB).Label("开关乙")
@@ -374,7 +347,8 @@ func kitStateMatrix(t *testing.T, sc kitShotCase, dark bool) image.Image {
 			settleFast(tt)
 			img := snapFull(tt)
 			s := float32(kitShotScale)
-			rect := image.Rect(int((r.X-pad)*s), int((r.Y-pad)*s), int((r.X+r.W+pad)*s), int((r.Y+r.H+pad)*s)).Intersect(img.Bounds())
+			px := float32(pad) + sc.padX
+			rect := image.Rect(int((r.X-px)*s), int((r.Y-pad)*s), int((r.X+r.W+px)*s), int((r.Y+r.H+pad)*s)).Intersect(img.Bounds())
 			grid[row] = append(grid[row], cell{img, rect})
 			maxW[col] = max(maxW[col], rect.Dx())
 			maxH = max(maxH, rect.Dy())

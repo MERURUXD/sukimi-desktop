@@ -91,19 +91,9 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 				softButton(c.Key("settings-draft-undo-"+key), m.SettingsActionUndo()).OnClick(func() { d.text = d.base })
 				settingsSolidButton(c, "settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
 			}
-			in := ui.TextInput(c.Key("in"), &d.text).Label(label).Width(w).Height(34).Radius(17).FontSize(fontBody).Disabled(o.off).OnSubmit(commit)
-			if o.placeholder != "" {
-				in.Placeholder(o.placeholder)
-			}
-			if o.password {
-				in.Password()
-			}
-			if o.off {
-				in.Opacity(0.45)
-			}
-			if o.unit != "" {
-				ui.Text(c, o.unit).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Shrink(0)
-			}
+			_, in := kitTextInput(c.Key("field"), &d.text, kitInputOpts{Size: sizeSM, Width: w, Label: label, Placeholder: o.placeholder,
+				Unit: o.unit, Password: o.password, Disabled: o.off})
+			in.OnSubmit(commit)
 		})
 	})
 }

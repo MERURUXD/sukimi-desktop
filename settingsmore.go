@@ -106,8 +106,9 @@ func (a *app) categorySettings(c *ui.Context) {
 	}
 	if m.state.loaded {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(12, 0, 0, 0).Children(func() {
-			ui.TextInput(c.Key("new-cat"), &d.newCat).Label(msgs.SettingsNewCategoryName()).Placeholder(msgs.SettingsNewCategoryName()).Height(36).Radius(18).
-				Grow(1).MinWidth(0).Disabled(busy).OnSubmit(a.submitNewCategory)
+			row, in := kitTextInput(c.Key("new-cat"), &d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), Disabled: busy})
+			row.Grow(1)
+			in.OnSubmit(a.submitNewCategory)
 			softButton(c.Key("settings-category-create"), msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
 		})
 	}
@@ -140,7 +141,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 	t := c.Theme()
 	d := &a.drafts
 	id := k.id
-	row := ui.Row(c.Key("cat"+strconv.Itoa(id))).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center)
+	row := ui.Row(c.Key("cat"+strconv.Itoa(id))).MinHeight(52).Padding(6, rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center)
 	show := row.Hovered() || row.FocusWithin()
 	if show && pos >= 0 {
 		row.Background(rowHover)
@@ -158,8 +159,9 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				d.renameSent = true
 				a.renameCategory(id, d.rename)
 			}
-			ui.TextInput(c.Key("rename"), &d.rename).Label(msgs.SettingsCategoryName()).Height(36).Radius(18).Grow(1).MinWidth(0).AutoFocus().
-				Disabled(busy).OnSubmit(save).OnShortcut(0, ui.KeyEscape, cancel)
+			row, in := kitTextInput(c.Key("rename"), &d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
+			row.Grow(1)
+			in.AutoFocus().OnSubmit(save).OnShortcut(0, ui.KeyEscape, cancel)
 			softButton(c.Key("settings-category-rename-cancel"), msgs.CommonCancel()).OnClick(cancel)
 			settingsSolidButton(c, "settings-category-rename-save", msgs.SettingsActionSave(), busy || strings.TrimSpace(d.rename) == "", save)
 		default:
@@ -252,8 +254,9 @@ func (a *app) extensionSettings(c *ui.Context) {
 			label = m.SettingsExtensionAdding()
 		}
 		input := func(key string, value *string, name, hint string) ui.Element {
-			return ui.TextInput(c.Key(key), value).Label(name).Placeholder(hint).
-				Height(36).Radius(18).Grow(1).MinWidth(0).Disabled(busy).OnSubmit(add)
+			row, in := kitTextInput(c.Key(key), value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, Disabled: busy})
+			in.OnSubmit(add)
+			return row.Grow(1)
 		}
 		top := float32(12)
 		if signed {
@@ -284,7 +287,7 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 		name = s.indexURL
 	}
 	removing := e.remove != nil && e.remove.indexURL == s.indexURL
-	ui.Row(c.Key("repo-"+s.indexURL)).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
+	ui.Row(c.Key("repo-"+s.indexURL)).MinHeight(52).Padding(6, rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
 		if removing {
 			rowText(c, m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), t.TextMuted)
 			softButton(c.Key("settings-extension-remove-cancel"), m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
@@ -337,7 +340,7 @@ func (a *app) trackingSettings(c *ui.Context) {
 			case !k.LoggedIn:
 				state = m.SettingsTrackingLoggedOut()
 			}
-			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.ID))).MinHeight(52).Padding(6, 10).Gap(12).AlignItems(ui.Center).
+			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.ID))).MinHeight(52).Padding(6, rowPadX).Gap(12).AlignItems(ui.Center).
 				Label(m.SettingsTrackingStatus(k.Name, state))
 			if !k.LoggedIn && !k.TokenExpired {
 				row.Opacity(0.55)

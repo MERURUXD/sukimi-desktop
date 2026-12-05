@@ -255,8 +255,9 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 					d.tags.input = ""
 				}
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.TextInput(c.Key("newtag"), &d.tags.input).Label(m.LibraryAddTag()).Placeholder(m.LibraryAddTag()).Grow(1).MinWidth(0).
-						Height(36).Radius(18).FontSize(fontBody).OnSubmit(func() {
+					row, in := kitTextInput(c.Key("newtag"), &d.tags.input, kitInputOpts{Size: sizeSM, Label: m.LibraryAddTag(), Placeholder: m.LibraryAddTag()})
+					row.Grow(1)
+					in.OnSubmit(func() {
 						if marks.CleanTag(d.tags.input) != "" {
 							add(d.tags.input)
 						}
@@ -360,8 +361,9 @@ func (a *app) tagManager(c *ui.Context) {
 					}
 					a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 				}
-				ui.TextInput(c.Key("rename"), &tm.text).Label(m.LibraryRenameTag(name)).AutoFocus().Grow(1).MinWidth(0).
-					Height(34).Radius(17).FontSize(fontBody).OnSubmit(commit)
+				row, in := kitTextInput(c.Key("rename"), &tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
+				row.Grow(1)
+				in.AutoFocus().OnSubmit(commit)
 				if softButton(c, m.LibrarySave()).Clicked() {
 					commit()
 				}

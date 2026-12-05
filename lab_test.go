@@ -246,6 +246,16 @@ func TestComponentLabShots(t *testing.T) {
 	lab.lensScrub = 0.42
 	save("08-motion-dark")
 
+	// 组合场景（浅色、深色画布；页面较长，临时拉高窗口）
+	lab.page = labCompose
+	tt.SetSize(1280, 1500)
+	lab.dark = false
+	save("10-compose-light")
+	lab.dark = true
+	save("11-compose-dark")
+	tt.SetSize(1280, 820)
+	lab.morphScrub, lab.lensScrub = 0, 0
+
 	// 9. 无障碍与溢出压力（浅色 + 高对比度 + 减少透明 + 溢出长文案）
 	lab.dark = false
 	lab.page = labControls

@@ -42,7 +42,7 @@ func (a *app) batchMigrationSettings(c *ui.Context) {
 			if a.browse != nil && a.browse.srcState.loaded && !installed[s.id] {
 				sub = m.MigrationBatchCountMissing(s.count)
 			}
-			ui.Row(c.Key("batch-src-"+s.id)).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
+			ui.Row(c.Key("batch-src-"+s.id)).MinHeight(52).Padding(6, rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
 				rowText(c, name, sub, t.TextMuted)
 				src := s
 				// 迁移中或迁完关掉的那一批可以再打开看进度、结果
@@ -178,7 +178,7 @@ func (a *app) batchHitRow(c *ui.Context, it *batchItem, h *manga) {
 	m := locales.In(c.Locale())
 	a.wantCover(h)
 	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(h.id))).Label(m.MigrationBatchUse(h.title)).
-		Height(52).Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center)
+		Height(52).Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() || it.to == h {
 		row.Background(fillColor(t))
 	}

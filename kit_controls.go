@@ -346,45 +346,60 @@ type kitInputOpts struct {
 	Icon        *ui.SVG
 	Unit        string
 	Clearable   bool
+	Search      bool     // 搜索框：放大镜图标、可清除、Esc 清空，清除按钮用「清除搜索」
+	OnClear     func()   // 清除时另做的事（如撤销搜索结果）；留空则只清空文字
+	Fill        ui.Color // 静止底色；留空用 SurfaceSubtle（侧栏当前分区的搜索框用选中色）
 	Invalid     bool
 	Disabled    bool
 	Password    bool
 }
 
-// kitTextInput 在统一圆角胶囊外框内组合 TextInputBase、前置图标、清除按钮与失焦/聚焦边界。
+// kitTextInput 是全应用唯一的文本输入框：无描边的填充胶囊（与搜索框同形），悬停加深、聚焦提亮并描边。
+// 与 32 高按钮同排（设置行、面板里的「保存」「取消」）用 sizeSM，工具栏搜索与独立字段用默认 36。
+// 返回外框与输入元素：外框管尺寸与位置，输入元素管 Bind、OnSubmit、AutoFocus 等行为。
 func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Element, input ui.Element) {
 	tk := kitTokens(c)
 	prefs := kitPrefs(c)
+	m := locales.In(c.Locale())
 	h := opts.Size.height()
-	if opts.Size == 0 {
-		h = ctrlH
-	}
 	r := h / 2
-	padL, padR := float32(14), float32(12)
+	if opts.Search {
+		opts.Icon, opts.Clearable = iconSearch, true
+	}
+	clearable := opts.Clearable && *value != "" && !opts.Disabled
+	// 清除按钮与外框同心：圆角 = 外框圆角 − 右内距
+	const clearPad = 6
+	padL, padR := float32(14), float32(14)
 	if opts.Icon != nil {
 		padL = 12
 	}
-	if opts.Clearable && *value != "" && !opts.Disabled {
-		padR = 6
+	if clearable {
+		padR = clearPad
 	}
 
 	row = ui.Row(c).Height(h).Padding(0, padR, 0, padL).Gap(8).Radius(r).AlignItems(ui.Center)
+	// 不默认 Grow：放在纵向列里会被撑高；横排里要占满由调用方加 Grow(1)
 	if opts.Width > 0 {
 		row.Width(opts.Width).Shrink(0)
 	} else {
-		row.Grow(1).MinWidth(0)
+		row.MinWidth(0)
 	}
 
 	focused := row.FocusWithin()
-	hovered := !opts.Disabled && row.Hovered()
 	bg := tk.SurfaceSubtle
-	border := tk.Hairline
-	if hovered {
+	if opts.Fill.A > 0 {
+		bg = opts.Fill
+	}
+	border := ui.Transparent
+	if tk.HighContrast {
 		border = tk.Border
 	}
+	// 浅色底上填充色只差一档看不出，悬停另描一圈中灰边
+	if !opts.Disabled && !focused && row.Hovered() {
+		bg, border = bg.Mix(tk.SurfaceSelected, 0.5), tk.Border
+	}
 	if focused {
-		bg = tk.SurfaceElevated
-		border = tk.BorderStrong
+		bg, border = tk.SurfaceElevated, tk.BorderStrong
 	}
 	if opts.Invalid {
 		border = tk.Danger
@@ -392,6 +407,7 @@ func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Eleme
 			bg = tk.DangerWash
 		}
 	}
+	// 静止也留 1 DIP 透明描边，聚焦描边出现时文字不跳
 	row.Background(bg).Border(1, border)
 	if !prefs.ReduceMotion {
 		row.Transition(kitColorTransition)
@@ -400,9 +416,15 @@ func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Eleme
 		row.Opacity(0.48)
 	}
 
+	clear := func() {
+		*value = ""
+		if opts.OnClear != nil {
+			opts.OnClear()
+		}
+	}
 	row.Children(func() {
 		if opts.Icon != nil {
-			op := float32(0.55)
+			op := float32(0.6)
 			if focused {
 				op = 0.88
 			}
@@ -420,18 +442,26 @@ func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Eleme
 		if opts.Password {
 			in.Password()
 		}
+		if opts.Search && *value != "" {
+			in.OnShortcut(0, ui.KeyEscape, clear)
+		}
 		input = in
 		if opts.Unit != "" {
 			ui.Text(c, opts.Unit).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Shrink(0)
 		}
-		if opts.Clearable && *value != "" && !opts.Disabled {
-			clear := ui.ButtonBase(c.Key("clear")).Label(locales.In(c.Locale()).CommonClear()).Size(22, 22).Radius(11).Center().Shrink(0).
-				Background(tk.SurfaceHover)
-			if clear.Hovered() {
-				clear.Background(tk.SurfaceSelected)
+		if clearable {
+			d := h - 2*clearPad
+			b := ui.ButtonBase(c.Key("clear")).Size(d, d).Radius(d / 2).Center().Shrink(0)
+			if opts.Search {
+				b.Label(m.CommonClearSearch()).Tooltip(m.CommonClearSearchShortcut())
+			} else {
+				b.Label(m.CommonClear())
 			}
-			clear.Children(func() { ui.Icon(c, iconClose).Size(10, 10).TextColor(tk.Ink) })
-			clear.OnClick(func() { *value = "" })
+			if b.Hovered() {
+				b.Background(tk.SurfaceSelected)
+			}
+			b.Children(func() { ui.Icon(c, iconClose).Size(10, 10).TextColor(tk.InkSecondary) })
+			b.OnClick(clear)
 		}
 	})
 	return row, input
@@ -442,10 +472,10 @@ func kitRadioRow[T comparable](c *ui.Context, key string, group *T, value T, lab
 	tk := kitTokens(c)
 	prefs := kitPrefs(c)
 	on := *group == value
-	row := ui.RadioBase(c.Key(key), group, value).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
+	row := ui.RadioBase(c.Key(key), group, value).Label(label).MinHeight(44).Padding(0, rowPadX).Gap(12).
 		Radius(rowR).AlignItems(ui.Center).Disabled(off)
 	if hint != "" {
-		row.Padding(8, 10)
+		row.Padding(8, rowPadX)
 	}
 
 	hoverTarget := float32(0)
@@ -499,10 +529,10 @@ func kitCheckRow(c *ui.Context, key, label, hint string, on, off bool, extra fun
 	tk := kitTokens(c)
 	prefs := kitPrefs(c)
 	v := on
-	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
+	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, rowPadX).Gap(12).
 		Radius(rowR).AlignItems(ui.Center).Disabled(off)
 	if hint != "" {
-		row.Padding(8, 10)
+		row.Padding(8, rowPadX)
 	}
 
 	hoverTarget, pressTarget := float32(0), float32(0)

@@ -149,7 +149,7 @@ func (a *app) sameTitleRow(c *ui.Context, m *manga) {
 		state = messages.LibraryFinished()
 	}
 	row := ui.ButtonBase(c.Key("same-"+strconv.Itoa(m.id))).Label(joinNonEmpty(messages.LibraryListSeparator(), m.title, meta, state)+messages.LibraryOpenDetailsSuffix()).
-		Height(60).Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center)
+		Height(60).Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))
 	}

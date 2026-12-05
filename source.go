@@ -361,16 +361,13 @@ func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
 }
 
 func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
-	t, m := c.Theme(), locales.In(c.Locale())
-	ui.Row(c.Key("srcsearch")).Width(220).MinWidth(98).Shrink(100).Height(ctrlH).Padding(0, 4, 0, 12).Gap(6).Radius(ctrlR).
-		AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
-		ui.Icon(c, iconSearch).Size(14, 14).Opacity(0.6)
-		in := ui.TextInput(c.Key("q"), &p.input).Bind(&p.search).Label(m.BrowseSearchInSource(p.src.name)).Placeholder(m.BrowseSearchInSource(p.src.name)).
-			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).FontSize(fontBody)
-		if in.Submitted() {
-			a.searchSource(p, p.input)
-		}
-	})
+	m := locales.In(c.Locale())
+	// 不带清除：清空文字不会撤回已搜出的结果
+	row, in := kitTextInput(c.Key("srcsearch"), &p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
+	row.MinWidth(98).Shrink(100)
+	if in.Bind(&p.search).Submitted() {
+		a.searchSource(p, p.input)
+	}
 	a.sourceFilterButton(c, p)
 	if a.admin() && iconPill(c, m.BrowseSourceSettings(), iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
 		a.openSourcePreferences(p.src.id)

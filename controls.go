@@ -13,6 +13,10 @@ const (
 	rowR   = 12
 	miniR  = 4
 	sheetR = 24
+	// rowPadX 是列表行左右内边距：行内小封面圆角 miniR = rowR − rowPadX 同心；
+	// 弹出面板左右内边距 12 + rowPadX 就是面板里所有文字的左缘，标题、说明与行文字对齐。
+	// 行贴着正文左缘、只让悬停底往外伸时，外边距用 −rowPadX。
+	rowPadX = 8
 )
 
 // 全应用字号仅限这五档常量（由 TestTypographyRules 静态检查约束）。
