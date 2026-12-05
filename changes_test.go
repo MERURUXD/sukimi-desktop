@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/shiki/api"
 	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
 func init() { changeDelay = 30 * time.Millisecond }
@@ -116,4 +117,27 @@ func TestShikiChangeDuringDetailLoad(t *testing.T) {
 	hold.Store(false)
 	close(release)
 	h.until("再取一次拿到变之后的", func() bool { return !d.refreshing && d.chapters[0].read })
+}
+
+// 变更到时追踪网站列表、作品的追踪记录正在取：途中那份作废，重取。
+func TestChangeDuringTrackingLoad(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.settle()
+	id := h.a.detail.m.id
+
+	h.a.tracking = nil // 还没取到过
+	tr := h.a.trackingData()
+	h.a.loadTrackers()
+	h.a.loadMangaTracks(id)
+	m := h.a.mangaTracking(id)
+	trackers, records := tr.version, m.version
+	h.a.changes.Change = backend.Change{Trackers: true, Manga: []int{id}}
+	h.a.applyChanges()
+	if tr.version == trackers || m.version == records {
+		t.Fatal("正在取的追踪数据应重取")
+	}
 }

@@ -47,6 +47,7 @@ func (a *app) changed(ch backend.Change) {
 }
 
 // applyChanges 重读变了的、正显示着的，别的标成陈旧等打开时再取。
+// 正在取的也要重取：途中那份可能是变之前的，各处的重读都会让它作废（版本号、again）。
 // 阅读器开着时先压着：读的时候每翻一页都写进度，自己写的变更会接连回来；退出阅读器时再重读（leaveReader）。
 func (a *app) applyChanges() {
 	if a.screen == screenReader || a.changes.Change.IsZero() {
@@ -87,11 +88,11 @@ func (a *app) applyChanges() {
 	if d := a.detail; d != nil && (ch.AllManga || ch.Meta || slices.Contains(ch.Manga, d.m.id)) {
 		// 页书签在章节标记里
 		a.detailChanged(d)
-		if t := a.trackingData().mangas[d.m.id]; t != nil && t.loaded {
+		if t := a.trackingData().mangas[d.m.id]; t != nil && (t.loaded || t.loading) {
 			a.loadMangaTracks(d.m.id)
 		}
 	}
-	if ch.Trackers && a.trackingData().loaded {
+	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
 	}
 }
