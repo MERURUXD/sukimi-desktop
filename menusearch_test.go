@@ -27,6 +27,7 @@ func TestMenuMatchesWordStartsFirst(t *testing.T) {
 
 // 百分制评分有 101 项，菜单顶上带搜索框：打字筛出、回车选第一项，Esc 先清空再关菜单，重开时搜索已清空。
 func TestTrackScoreMenuSearch(t *testing.T) {
+	heavyTest(t)
 	scores := make([]string, 101)
 	for i := range scores {
 		scores[i] = strconv.Itoa(i)
