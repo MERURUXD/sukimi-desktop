@@ -312,3 +312,11 @@ func ids64(ids []int) []int64 {
 	}
 	return out
 }
+
+func ints(ids []int64) []int {
+	out := make([]int, len(ids))
+	for i, id := range ids {
+		out[i] = int(id)
+	}
+	return out
+}

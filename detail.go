@@ -34,7 +34,9 @@ type detail struct {
 	readerMeta map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
 	loading    bool              // 还没有内容：快照和最新的都没到
 	refreshing bool
-	refetch    bool // 最新的到时阅读器正开着这部，章节列表没换，关掉阅读器后再取
+	// again：取的途中服务端说这部变了（detailChanged），途中这份到了不用，再取一次
+	again   bool
+	refetch bool // 最新的到时阅读器正开着这部，章节列表没换，关掉阅读器后再取
 	// fresh：章节的书签、元数据是这次从服务端取到的。来自快照时为假，页书签要按服务端现有的列表改，到了才放开
 	fresh bool
 	// pageMarksUnknown：这次取到的详情没带上页书签（查不到当前账号），各话沿用手里原有的，

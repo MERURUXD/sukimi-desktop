@@ -266,6 +266,8 @@ func (a *app) leaveReader() {
 	default:
 		a.refreshDetailSnap(d.m)
 	}
+	// 阅读期间压着的变更
+	a.applyChanges()
 }
 
 func (a *app) closeReader() {

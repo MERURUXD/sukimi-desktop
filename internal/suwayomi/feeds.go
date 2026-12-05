@@ -177,9 +177,9 @@ func (s *Session) LastUpdate(ctx context.Context) (int64, error) {
 	return millis(r.LastUpdateTimestamp.Timestamp), nil
 }
 
-func (s *Session) WatchUpdates(ctx context.Context, live func(bool), job func(backend.UpdateJob)) {
+func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	l := s.Live()
-	l.OnState = live
+	l.OnState = w.Live
 	l.Subscribe(ctx, LibraryUpdateStatus_Operation, nil, func(data json.RawMessage) {
 		var r LibraryUpdateStatusResponse
 		if err := json.Unmarshal(data, &r); err != nil {
@@ -187,6 +187,6 @@ func (s *Session) WatchUpdates(ctx context.Context, live func(bool), job func(ba
 			return
 		}
 		j := r.LibraryUpdateStatusChanged.JobsInfo
-		job(backend.UpdateJob{Running: j.IsRunning, Done: j.FinishedJobs, Total: j.TotalJobs})
+		w.Job(backend.UpdateJob{Running: j.IsRunning, Done: j.FinishedJobs, Total: j.TotalJobs})
 	})
 }

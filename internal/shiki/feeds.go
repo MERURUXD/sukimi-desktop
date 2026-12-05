@@ -214,10 +214,11 @@ const (
 	retryMax   = 30 * time.Second
 )
 
-// WatchUpdates 订阅 Shiki 的事件流，只看书库更新任务。每次连上先按状态接口补上正在跑的，
-// 再跟着任务事件增减；登录失效就不再连。
-func (s *Session) WatchUpdates(ctx context.Context, live func(up bool), job func(backend.UpdateJob)) {
+// Watch 订阅 Shiki 的事件流：书库更新任务与变更事件。每次连上先按状态接口补上正在跑的检查，
+// 再跟着任务事件增减；重连时期间的变更可能漏了，报全部变了。登录失效就不再连。
+func (s *Session) Watch(ctx context.Context, w backend.Watcher) {
 	wait := retryFirst
+	first := true
 	for ctx.Err() == nil {
 		c, epoch := s.conn()
 		events, err := c.Events(ctx)
@@ -225,9 +226,10 @@ func (s *Session) WatchUpdates(ctx context.Context, live func(up bool), job func
 			// 连上就断（服务端关停中、反代掐流）不算恢复：撑过 retryMax 才从头退避，
 			// 不然每秒重连一次、界面每秒重读一次书库
 			since := time.Now()
-			live(true)
-			err = s.follow(ctx, events, job)
-			live(false)
+			w.Live(true)
+			err = s.follow(ctx, events, w, !first)
+			first = false
+			w.Live(false)
 			if time.Since(since) >= retryMax {
 				wait = retryFirst
 			}
@@ -245,7 +247,7 @@ func (s *Session) WatchUpdates(ctx context.Context, live func(up bool), job func
 }
 
 // follow 跟着一次连接上的事件，连接断了返回。事件流在订阅好之后才返回，先查状态不会漏掉之后的事件。
-func (s *Session) follow(ctx context.Context, events <-chan api.Event, job func(backend.UpdateJob)) error {
+func (s *Session) follow(ctx context.Context, events <-chan api.Event, w backend.Watcher, again bool) error {
 	st, err := s.status(ctx)
 	if err != nil {
 		return err
@@ -254,17 +256,49 @@ func (s *Session) follow(ctx context.Context, events <-chan api.Event, job func(
 	for _, j := range st.Running {
 		running[j.ID] = j
 	}
-	job(jobOf(running))
+	w.Job(jobOf(running))
+	if again && w.Changed != nil {
+		w.Changed(backend.ChangedAll)
+	}
 	for ev := range events {
-		if ev.Type != api.EventJob || ev.Job == nil || ev.Job.Kind != jobLibraryUpdate {
+		if ev.Type == api.EventJob {
+			if ev.Job == nil || ev.Job.Kind != jobLibraryUpdate {
+				continue
+			}
+			if ev.Job.State == api.JobRunning {
+				running[ev.Job.ID] = *ev.Job
+			} else {
+				delete(running, ev.Job.ID)
+			}
+			w.Job(jobOf(running))
 			continue
 		}
-		if ev.Job.State == api.JobRunning {
-			running[ev.Job.ID] = *ev.Job
-		} else {
-			delete(running, ev.Job.ID)
+		if ch, ok := changeOf(ev); ok && w.Changed != nil {
+			w.Changed(ch)
 		}
-		job(jobOf(running))
 	}
 	return nil
+}
+
+func changeOf(ev api.Event) (backend.Change, bool) {
+	var ch backend.Change
+	switch ev.Type {
+	case api.EventLibrary:
+		ch.Library = true
+	case api.EventManga:
+		if ev.Changed == nil || len(ev.Changed.MangaIDs) == 0 {
+			ch.AllManga = true
+		} else {
+			ch.Manga = ints(ev.Changed.MangaIDs)
+		}
+	case api.EventMeta:
+		ch.Meta = true
+	case api.EventSettings:
+		ch.Settings = true
+	case api.EventTrackers:
+		ch.Trackers = true
+	default:
+		return ch, false
+	}
+	return ch, true
 }

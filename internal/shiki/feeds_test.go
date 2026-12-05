@@ -110,7 +110,7 @@ func TestUpdatesAndSummaries(t *testing.T) {
 }
 
 // 推送连上后，检查更新的开始与结束都经事件流到；结束后有了上次检查时间。
-func TestWatchUpdatesFollowsLibraryUpdate(t *testing.T) {
+func TestWatchFollowsLibraryUpdate(t *testing.T) {
 	se := seededWith(t, library())
 	var mu sync.Mutex
 	var lives []bool
@@ -119,8 +119,8 @@ func TestWatchUpdatesFollowsLibraryUpdate(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		se.WatchUpdates(watch, func(up bool) { mu.Lock(); lives = append(lives, up); mu.Unlock() },
-			func(j backend.UpdateJob) { mu.Lock(); jobs = append(jobs, j); mu.Unlock() })
+		se.Watch(watch, backend.Watcher{Live: func(up bool) { mu.Lock(); lives = append(lives, up); mu.Unlock() },
+			Job: func(j backend.UpdateJob) { mu.Lock(); jobs = append(jobs, j); mu.Unlock() }})
 	}()
 	t.Cleanup(func() { stop(); <-done })
 	waitFor(t, "推送连上", func() bool { mu.Lock(); defer mu.Unlock(); return len(jobs) > 0 && len(lives) > 0 && lives[0] })
@@ -152,8 +152,8 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// 事件流断了：报没连上，过一会儿自己连回来。
-func TestWatchUpdatesReconnects(t *testing.T) {
+// 事件流断了：报没连上，过一会儿自己连回来，并说期间的变更可能漏了。
+func TestWatchReconnects(t *testing.T) {
 	s := shikitest.Start(t)
 	front := httptest.NewServer(s.Shiki.Handler())
 	t.Cleanup(front.Close)
@@ -163,11 +163,19 @@ func TestWatchUpdatesReconnects(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var lives []bool
+	var all int
 	watch, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		se.WatchUpdates(watch, func(up bool) { mu.Lock(); lives = append(lives, up); mu.Unlock() }, func(backend.UpdateJob) {})
+		se.Watch(watch, backend.Watcher{Live: func(up bool) { mu.Lock(); lives = append(lives, up); mu.Unlock() }, Job: func(backend.UpdateJob) {},
+			Changed: func(c backend.Change) {
+				if c.AllManga {
+					mu.Lock()
+					all++
+					mu.Unlock()
+				}
+			}})
 	}()
 	t.Cleanup(func() { stop(); <-done })
 	waitFor(t, "推送连上", func() bool { mu.Lock(); defer mu.Unlock(); return len(lives) == 1 })
@@ -175,6 +183,54 @@ func TestWatchUpdatesReconnects(t *testing.T) {
 	waitFor(t, "断了又连上", func() bool {
 		mu.Lock()
 		defer mu.Unlock()
-		return slices.Equal(lives, []bool{true, false, true})
+		return slices.Equal(lives, []bool{true, false, true}) && all == 1
 	})
+}
+
+// 别的设备改了书库、已读和标记，这台的推送按类报出来，作品带编号。
+func TestWatchReportsChangesFromOtherDevice(t *testing.T) {
+	s, se := seeded(t)
+	other := login(t, s, &backend.MemoryTokens{}, nil)
+	var mu sync.Mutex
+	var got []backend.Change
+	watch, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	live := make(chan bool, 4)
+	go func() {
+		defer close(done)
+		se.Watch(watch, backend.Watcher{Live: func(up bool) { live <- up }, Job: func(backend.UpdateJob) {},
+			Changed: func(c backend.Change) { mu.Lock(); got = append(got, c); mu.Unlock() }})
+	}()
+	t.Cleanup(func() { stop(); <-done })
+	if !<-live {
+		t.Fatal("推送没连上")
+	}
+	seen := func(what string, ok func(backend.Change) bool) {
+		t.Helper()
+		waitFor(t, what, func() bool { mu.Lock(); defer mu.Unlock(); return slices.ContainsFunc(got, ok) })
+	}
+	lib, _ := other.Library(ctx)
+	star := byTitle(t, lib, "星海")
+	d, err := other.MangaDetail(ctx, star.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.MarkChapters(ctx, []int{d.Chapters[0].ID}, true); err != nil {
+		t.Fatal(err)
+	}
+	seen("已读变更", func(c backend.Change) bool { return slices.Contains(c.Manga, star.ID) })
+	if err := other.SetGlobalMeta(ctx, []backend.MetaEntry{{Key: "sukimi.test.x", Value: "1"}}); err != nil {
+		t.Fatal(err)
+	}
+	seen("标记变更", func(c backend.Change) bool { return c.Meta })
+	if err := other.RemoveFromLibrary(ctx, []int{star.ID}); err != nil {
+		t.Fatal(err)
+	}
+	seen("书库变更", func(c backend.Change) bool { return c.Library })
+	mu.Lock()
+	all := slices.ContainsFunc(got, func(c backend.Change) bool { return c.AllManga })
+	mu.Unlock()
+	if all {
+		t.Error("第一次连上不该报全部变了")
+	}
 }

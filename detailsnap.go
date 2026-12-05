@@ -209,11 +209,20 @@ func (a *app) refreshDetail(d *detail) {
 	a.loadDetail(d, false)
 }
 
+// detailChanged 在服务端说这部变了时重取；正在取的那份可能是变之前的，取完再取一次。
+func (a *app) detailChanged(d *detail) {
+	if d.refreshing {
+		d.again = true
+		return
+	}
+	a.refreshDetail(d)
+}
+
 func (a *app) loadDetail(d *detail, fromSource bool) {
 	if d.refreshing {
 		return
 	}
-	d.refreshing, d.err = true, nil
+	d.refreshing, d.again, d.err = true, false, nil
 	bookmarkRevision := a.bookmarkSnapshot()
 	downloadRevision := a.downloadSnapshot()
 	progressRevision := a.progressSnapshot()
@@ -232,6 +241,8 @@ func (a *app) loadDetail(d *detail, fromSource bool) {
 						d.err = msg
 					}
 				}
+			case d.again && (a.detail == d || a.readerDetail() == d):
+				a.refreshDetail(d)
 			case a.readerDetail() == d:
 				a.mergeFreshChapters(d, r, bookmarkRevision, downloadRevision)
 			case a.detail == d && a.progressChanges.mangas[d.m.id].revision > progressRevision:
