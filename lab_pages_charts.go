@@ -204,7 +204,7 @@ func (l *labState) chartsPage(c *ui.Context) {
 		if ch.statsData == 1 {
 			p = ch.statsFresh
 		}
-		l.chartsCard(c, "stats", p, ch.statsIdx, false)
+		l.labHomeCard(c, "stats", p, ch.statsIdx, false)
 	})
 	l.labSpecimenOn(c, canvas, m.LabChartsWeek(), "weekBlock · weekBarChart · weekLanes · homeCardFace", func() {
 		ui.Row(c).Children(func() {
@@ -214,7 +214,7 @@ func (l *labState) chartsPage(c *ui.Context) {
 		if ch.weekIdx == 2 {
 			p, w = ch.weekQuiet, 1
 		}
-		l.chartsCard(c, "week", p, w, true)
+		l.labHomeCard(c, "week", p, w, true)
 		l.chartsInertNote(c)
 	})
 	l.labSpecimenOn(c, canvas, m.LabChartsMonth(), "monthBlock · monthGrid · monthSide · homeCardFace", func() {
@@ -225,7 +225,7 @@ func (l *labState) chartsPage(c *ui.Context) {
 		if ch.monthIdx == 2 {
 			p, w = ch.monthWait, 1
 		}
-		l.chartsCard(c, "month", p, w, true)
+		l.labHomeCard(c, "month", p, w, true)
 		l.chartsInertNote(c)
 	})
 }
@@ -249,8 +249,8 @@ func (l *labState) chartsRating(c *ui.Context, ch *labChartData) {
 	ui.Text(c, locales.In(c.Locale()).LabChartsRatingInertHint()).FontSize(fontSmall).TextColor(kitTokens(c).InkMuted).Wrap()
 }
 
-// chartsCard 用首页的卡片外壳画一张小组件：宽度按首页网格的半宽、整宽算；宽屏固定 1360，放进横向滚动里看满一年并带「读得最多」的排法。
-func (l *labState) chartsCard(c *ui.Context, id string, p *homePage, width int, inert bool) {
+// labHomeCard 用首页的卡片外壳画一张小组件：宽度按首页网格的半宽、整宽算；宽屏固定 1360，放进横向滚动里看最宽一档的排法。
+func (l *labState) labHomeCard(c *ui.Context, id string, p *homePage, width int, inert bool) {
 	wrap := ui.Column(c.Key("chart-wrap-" + id)).FillWidth()
 	avail := wrap.LayoutBounds().W
 	if avail <= 0 {

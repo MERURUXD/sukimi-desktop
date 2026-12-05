@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -296,6 +297,229 @@ func TestComponentLabChartsEnglish(t *testing.T) {
 	}
 }
 
+// TestComponentLabHome 走一遍「首页小组件」：五张卡片都画得出来，按封面不开详情，
+// 继续阅读的样式、空状态和下载的暂停都切得动。
+func TestComponentLabHome(t *testing.T) {
+	heavyTest(t)
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 2700)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+	if err := tt.Click(zh.LabNavHome()); err != nil {
+		t.Fatalf("侧栏点击「首页小组件」失败：%v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if lab.page != labHome {
+		t.Fatalf("预期切到 %q，实际 %q", labHome, lab.page)
+	}
+	for _, id := range []string{"continue", "stale", "later", "random", "downloads"} {
+		if !tt.HasText(homeModuleTitle(zh, id)) {
+			t.Fatalf("首页小组件页缺少 %q 卡片", homeModuleTitle(zh, id))
+		}
+	}
+	h := lab.homeData
+	if len(h.page.reads) == 0 {
+		t.Fatal("示例最近阅读应排出继续阅读的作品")
+	}
+	if !tt.HasText(zh.LabChartsInertHint()) {
+		t.Fatal("继续阅读下应说明卡片不接指针")
+	}
+
+	// 按在继续阅读的封面（半宽时在卡片右侧）和文字上都不开详情；
+	// 不接指针的话按到封面会去连服务端
+	first := h.page.reads[0]
+	r, ok := tt.Find(first.title)
+	if !ok {
+		t.Fatalf("找不到继续阅读的作品 %q", first.title)
+	}
+	hint, _ := tt.Find(zh.LabChartsInertHint())
+	cardW := home.HalfW(hint.W)
+	for _, fx := range []float32{0.1, 0.5, 0.7, 0.8, 0.9} {
+		for _, dy := range []float32{0, 40, 100} {
+			tt.ClickAt(hint.X+cardW*fx, r.Y+dy)
+			tt.Frame()
+			if lab.host.detail != nil || lab.homeData.contState != 0 {
+				t.Fatalf("Lab 里按继续阅读卡片 (%.0f%%, +%.0f) 不应有反应", fx*100, dy)
+			}
+		}
+	}
+	// 随便看看、稍后再看的封面也一样
+	for _, id := range []string{"random", "later", "stale"} {
+		r, ok := tt.Find(homeModuleTitle(zh, id))
+		if !ok {
+			t.Fatalf("找不到 %q 卡片", id)
+		}
+		// 卡片标题行下面一排就是封面
+		for _, pt := range [][2]float32{{30, 180}, {30, 220}, {120, 200}, {220, 200}} {
+			tt.ClickAt(r.X+pt[0], r.Y+pt[1])
+			tt.Frame()
+			if lab.host.detail != nil {
+				t.Fatalf("Lab 里按 %q 的封面不应打开详情", id)
+			}
+		}
+	}
+
+	// 换一部只换继续阅读里的作品
+	cur := h.page.cur
+	if err := tt.Click(zh.LabHomeNextWork()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(h.page.reads) > 1 && h.page.cur == cur {
+		t.Fatal("点「换一部」后继续阅读应换一部作品")
+	}
+	// 换一批只加批次号
+	batch := h.page.batch
+	if err := tt.Click(zh.HomeRandomNewBatchShort()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if h.page.batch != batch+1 {
+		t.Fatalf("点「换一批」后批次号应加一，实际 %d → %d", batch, h.page.batch)
+	}
+
+	// 票根样式写进首页布局
+	if err := tt.Click(zh.LabHomeStyleTicket()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := lab.host.cfg.Home.Style["continue"]; got != contStyles[1].id {
+		t.Fatalf("选票根后继续阅读样式应为 %q，实际 %q", contStyles[1].id, got)
+	}
+
+	// 继续阅读的空状态
+	if err := tt.Click(zh.LabHomeNotStarted()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(zh.HomeStartTitle()) {
+		t.Fatalf("还没开始时应显示 %q", zh.HomeStartTitle())
+	}
+	if err := tt.Click(zh.LabHomeCaughtUp()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(zh.HomeCaughtUpTitle()) {
+		t.Fatalf("都读完了时应显示 %q", zh.HomeCaughtUpTitle())
+	}
+
+	// 下载暂停：卡片里出现「已暂停」（加上切换按钮共两处）
+	count := func(s string) int {
+		n := 0
+		for _, x := range tt.Texts() {
+			if x == s {
+				n++
+			}
+		}
+		return n
+	}
+	before := count(zh.HomeDownloadPaused())
+	if err := tt.Click(zh.LabHomePaused()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if lab.host.downloads.running {
+		t.Fatal("选已暂停后下载队列应停下")
+	}
+	if count(zh.HomeDownloadPaused()) <= before {
+		t.Fatalf("暂停后下载卡片应标出 %q", zh.HomeDownloadPaused())
+	}
+	if lab.host.detail != nil {
+		t.Fatal("Lab 里不应打开详情")
+	}
+}
+
+// TestComponentLabTracking 走一遍「追踪与 Bangumi」：追踪栏四种状态、四种面板都画得出来，
+// 按「更多」不开面板，「未登录」只影响这一栏。
+func TestComponentLabTracking(t *testing.T) {
+	heavyTest(t)
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 1600)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+	if err := tt.Click(zh.LabNavTracking()); err != nil {
+		t.Fatalf("侧栏点击「追踪与 Bangumi」失败：%v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if lab.page != labTracking {
+		t.Fatalf("预期切到 %q，实际 %q", labTracking, lab.page)
+	}
+	for _, s := range []string{zh.LabTrackAside(), zh.LabTrackSheets(), zh.LabTrackInertHint(), "8.4"} {
+		if !tt.HasText(s) {
+			t.Fatalf("追踪页缺少 %q", s)
+		}
+	}
+	td := lab.trackData
+
+	// 追踪栏不接指针：按「更多」不开面板
+	more, ok := tt.Find(zh.TrackingMore())
+	if !ok {
+		t.Fatalf("找不到追踪栏的 %q", zh.TrackingMore())
+	}
+	tt.ClickAt(more.X+more.W/2, more.Y+more.H/2)
+	tt.Frame()
+	if lab.host.trackSheet != nil {
+		t.Fatal("Lab 里按追踪栏的「更多」不应打开追踪面板")
+	}
+
+	for i, tab := range []string{zh.LabTrackGuess(), zh.LabTrackNotFound(), zh.LabTrackSignedOut(), zh.LabTrackBound()} {
+		if err := tt.Click(tab); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if want := (i + 1) % 4; td.asideIdx != want {
+			t.Fatalf("点 %q 后 asideIdx 应为 %d，实际 %d", tab, want, td.asideIdx)
+		}
+		if tab == zh.LabTrackGuess() && !tt.HasText(td.works[1].title) && !tt.HasText("Hoshikuzu Shokudō") {
+			t.Fatal("可能是的状态应写出猜到的条目")
+		}
+		// 「未登录」只在画追踪栏时换掉追踪网站列表，画完要换回来
+		for _, tk := range lab.host.trackingData().trackers {
+			if tk.ID != labAniListID && !tk.LoggedIn {
+				t.Fatalf("点 %q 后全局追踪网站 %s 不应变成未登录", tab, tk.Name)
+			}
+		}
+	}
+
+	for i, tab := range []string{zh.LabTrackSheetEdit(), zh.LabTrackSheetSearch(), zh.LabTrackSheetBgm(), zh.LabTrackSheetAll()} {
+		if err := tt.Click(tab); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if want := (i + 1) % 4; td.sheetIdx != want {
+			t.Fatalf("点 %q 后 sheetIdx 应为 %d，实际 %d", tab, want, td.sheetIdx)
+		}
+		if lab.host.trackSheet != nil {
+			t.Fatal("Lab 里画面板不应打开宿主的追踪面板")
+		}
+		if tab == zh.LabTrackSheetSearch() && !tt.HasText("Sōsō no Context: Gaiden") {
+			t.Fatal("搜索关联面板应列出搜索结果")
+		}
+		if tab == zh.LabTrackSheetBgm() && !tt.HasText("Sōsō no Context") {
+			t.Fatal("Bangumi 条目面板应写出条目原名")
+		}
+	}
+	if lab.host.detail != nil {
+		t.Fatal("Lab 里不应打开详情")
+	}
+}
+
 // TestComponentLabShots 导出 Component Lab 代表性视觉截图，供设计自查与视觉回归。
 // 设置 SUKIMI_LAB_SHOTS=<目录> 时运行。
 func TestComponentLabShots(t *testing.T) {
@@ -416,6 +640,29 @@ func TestComponentLabShots(t *testing.T) {
 	ch.statsIdx, ch.weekIdx, ch.monthIdx = 1, 1, 1
 	lab.dark = true
 	save("13-charts-dark")
+	tt.SetSize(1280, 820)
+
+	// 首页小组件（浅色半宽为主、深色整宽并换成票根样式）
+	lab.page = labHome
+	tt.SetSize(1280, 2700)
+	lab.dark = false
+	save("14-home-light")
+	hc := lab.homeCards()
+	hc.contStyle, hc.contWidth, hc.staleIdx, hc.laterIdx, hc.randomIdx, hc.dlIdx = 1, 1, 1, 1, 1, 1
+	lab.dark = true
+	save("15-home-dark")
+	tt.SetSize(1280, 820)
+
+	// 追踪与 Bangumi（浅色已关联 + 编辑记录，深色可能是 + Bangumi 条目）
+	lab.page = labTracking
+	tt.SetSize(1280, 1400)
+	lab.dark = false
+	tk := lab.tracks()
+	tk.sheetIdx = 1
+	save("16-tracking-light")
+	tk.asideIdx, tk.sheetIdx = 1, 3
+	lab.dark = true
+	save("17-tracking-dark")
 	tt.SetSize(1280, 820)
 
 	// 9. 无障碍与溢出压力（浅色 + 高对比度 + 减少透明 + 溢出长文案）

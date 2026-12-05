@@ -23,6 +23,8 @@ const (
 	labNavigation  = "navigation"
 	labCards       = "cards"
 	labCharts      = "charts"
+	labHome        = "home"
+	labTracking    = "tracking"
 	labOverlays    = "overlays"
 	labFeedback    = "feedback"
 	labMotion      = "motion"
@@ -65,6 +67,8 @@ var (
 	iconLabSparkles = lucide(`<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>`)
 	iconLabLayout   = lucide(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>`)
 	iconLabChart    = lucide(`<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>`)
+	iconLabHome     = lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
+	iconLabTrack    = lucide(`<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>`)
 	iconLabTune     = lucide(`<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`)
 )
 
@@ -74,6 +78,8 @@ var labNavEntries = []labNavEntry{
 	{labNavigation, locales.Messages.LabNavNavigation, "Navigation", "toolbar sidebar island pickbar breadcrumb nav 导航 工具栏 吸顶 多选", iconLabCompass},
 	{labCards, locales.Messages.LabNavCards, "Cards & Lists", "card cover tile list row setting keycap 卡片 封面 列表 设置 快捷键", iconLabGrid},
 	{labCharts, locales.Messages.LabNavCharts, "Charts & Data", "chart heatmap rating bangumi stats week month calendar bar 图表 热力图 评分 统计 这一周 本月 日历 柱状", iconLabChart},
+	{labHome, locales.Messages.LabNavHome, "Home Widgets", "home widget continue reading ticket stale later random shuffle downloads queue 首页 小组件 继续阅读 票根 好久没看 稍后再看 随便看看 换一批 下载", iconLabHome},
+	{labTracking, locales.Messages.LabNavTracking, "Tracking & Bangumi", "tracking tracker bangumi myanimelist anilist sheet score status match 追踪 记录 评分 匹配 条目 面板", iconLabTrack},
 	{labOverlays, locales.Messages.LabNavOverlays, "Overlays", "menu popover sheet dialog morph context 浮层 菜单 面板 对话框 形变", iconLabLayers},
 	{labFeedback, locales.Messages.LabNavFeedback, "Feedback", "toast badge status progress skeleton shimmer empty error 提示 徽章 进度 骨架屏 空状态", iconLabBell},
 	{labMotion, locales.Messages.LabNavMotion, "Motion", "spring morph sdf lens slide theme reveal 动效 弹簧 水滴 折射 过渡", iconLabSparkles},
@@ -161,6 +167,8 @@ type labState struct {
 
 	// Charts
 	chartData *labChartData
+	homeData  *labHomeData
+	trackData *labTrackData
 
 	// Motion
 	springFired   bool
@@ -181,7 +189,7 @@ func isComponentLabLaunch(args []string) bool {
 
 func newLabState(post func(func())) *labState {
 	// 示例作品都是程序画的封面，不必等书库与标记判断 NSFW
-	cfg := &config{NSFWHide: "off"}
+	cfg := &config{NSFWHide: "off", NSFWBlur: "off"}
 	host := newApp(cfg, &backend.MemoryKeyring{}, post)
 	host.screen = screenMain
 	l := &labState{
@@ -751,6 +759,10 @@ func (l *labState) stageView(c *ui.Context) {
 					l.cardsPage(c)
 				case labCharts:
 					l.chartsPage(c)
+				case labHome:
+					l.homeCardsPage(c)
+				case labTracking:
+					l.trackingPage(c)
 				case labOverlays:
 					l.overlaysPage(c)
 				case labFeedback:
