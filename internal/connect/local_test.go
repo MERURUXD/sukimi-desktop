@@ -38,7 +38,7 @@ func TestLocalShikiStartsStopsAndKeepsData(t *testing.T) {
 	watch, stop := context.WithCancel(ctx)
 	defer stop()
 	live := make(chan bool, 8)
-	go c.WatchUpdates(watch, func(up bool) { live <- up }, func(backend.UpdateJob) {})
+	go c.Watch(watch, backend.Watcher{Live: func(up bool) { live <- up }, Job: func(backend.UpdateJob) {}})
 	if !<-live {
 		t.Fatal("事件流没连上")
 	}

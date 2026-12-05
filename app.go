@@ -184,6 +184,7 @@ type app struct {
 	downloadChanges downloadChanges
 	progressChanges progressChanges
 	tracking        *trackingState
+	changes         pendingChanges
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
@@ -292,6 +293,7 @@ func (a *app) resetSession() {
 	a.progressChanges = progressChanges{}
 	a.metaWrites, a.layoutIndex = metaWriter{}, nil
 	a.tracking = nil
+	a.changes = pendingChanges{}
 	a.bangumi = nil
 	// 本机副本与它的账号先留着，再登上时是同一个账号就接着用、换了人就换掉（openAccount、useAccount）。
 	// 排着队的随旧会话作废

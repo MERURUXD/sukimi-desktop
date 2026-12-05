@@ -64,6 +64,39 @@ type Feeds interface {
 	UpdateLibrary(ctx context.Context) (UpdateJob, error)
 	// LastUpdate 是上次检查书库更新的时间，0 为不知道。
 	LastUpdate(ctx context.Context) (int64, error)
-	// WatchUpdates 一直推送检查进度直到 ctx 结束，断线自动重连；live 报告推送通没通。回调在后台 goroutine 里。
-	WatchUpdates(ctx context.Context, live func(up bool), job func(UpdateJob))
+	// Watch 一直推送直到 ctx 结束，断线自动重连。回调在后台 goroutine 里，不能阻塞。
+	Watch(ctx context.Context, w Watcher)
 }
+
+// Watcher 是 Feeds.Watch 的回调。
+type Watcher struct {
+	// Live 报告推送通没通。
+	Live func(up bool)
+	// Job 是书库更新检查的进度。
+	Job func(UpdateJob)
+	// Changed 说某类数据变了，要重读。改的可能是别的设备，也可能是这台自己；
+	// 断线重连后报全部（期间的可能漏了）。服务端不报变更的（Suwayomi）不调。
+	Changed func(Change)
+}
+
+// Change 是一次变更通知，几类可以同时为真。
+type Change struct {
+	// Library：书库里的作品或分类变了（含分类的「默认」设置）。
+	Library bool
+	// Manga：这几部作品的详情、章节列表、已读、历史或追踪变了；AllManga 为不知道是哪几部。
+	Manga    []int
+	AllManga bool
+	// Meta：作品标记、页书签等元数据变了。
+	Meta bool
+	// Settings：当前账号的个人设置变了。
+	Settings bool
+	// Trackers：追踪网站登录、退出或令牌失效。
+	Trackers bool
+}
+
+func (c Change) IsZero() bool {
+	return !c.Library && !c.AllManga && len(c.Manga) == 0 && !c.Meta && !c.Settings && !c.Trackers
+}
+
+// ChangedAll 是什么都可能变了。
+var ChangedAll = Change{Library: true, AllManga: true, Meta: true, Settings: true, Trackers: true}

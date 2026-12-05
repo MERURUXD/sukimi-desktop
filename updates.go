@@ -80,13 +80,19 @@ func (a *app) subscribe() {
 			}
 		})
 	}
-	go s.WatchUpdates(ctx, onLive, func(j backend.UpdateJob) {
+	go s.Watch(ctx, backend.Watcher{Live: onLive, Job: func(j backend.UpdateJob) {
 		a.post(func() {
 			if gen == a.gen {
 				a.jobChanged(jobOf(j))
 			}
 		})
-	})
+	}, Changed: func(ch backend.Change) {
+		a.post(func() {
+			if gen == a.gen {
+				a.changed(ch)
+			}
+		})
+	}})
 }
 
 func jobOf(j backend.UpdateJob) updateJob { return updateJob{j.Running, j.Done, j.Total} }
