@@ -185,6 +185,7 @@ type app struct {
 	progressChanges progressChanges
 	tracking        *trackingState
 	changes         pendingChanges
+	accountSettings *accountSettings
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
@@ -279,7 +280,7 @@ func (a *app) resetSession() {
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
-	a.suwayomiImport, a.serverConf = nil, nil
+	a.suwayomiImport, a.serverConf, a.accountSettings = nil, nil, nil
 	a.extensionStores = nil
 	// 列的是旧服务端地址上的目录；正在数、删的那次（busy）照样跑完再放开
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil

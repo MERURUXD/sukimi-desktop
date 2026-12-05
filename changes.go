@@ -92,6 +92,9 @@ func (a *app) applyChanges() {
 			a.loadMangaTracks(d.m.id)
 		}
 	}
+	if ch.Settings {
+		a.loadAccountSettings()
+	}
 	if tr := a.trackingData(); ch.Trackers && (tr.loaded || tr.loading) {
 		a.loadTrackers()
 	}

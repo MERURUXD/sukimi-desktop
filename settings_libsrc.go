@@ -267,6 +267,7 @@ func (a *app) librarySettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	a.categorySettings(c)
 	a.libraryUpdateSettings(c)
+	a.accountUpdateSettings(c)
 	a.tagManager(c)
 	sectionHead(c, m.SettingsLaterSection(), "", nil).Margin(30, 0, 6, 0)
 	settingRow(c, m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {

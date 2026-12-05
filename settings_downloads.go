@@ -13,6 +13,7 @@ import (
 func (a *app) downloadSettingsView(c *ui.Context) {
 	m := locales.In(c.Locale())
 	a.offlineSettings(c)
+	a.accountDownloadSettings(c)
 
 	s := a.downloadSettings
 	if s == nil || a.settingsFresh && !s.loading && !s.saving {

@@ -13625,6 +13625,38 @@ func (msgs Messages) SettingsAutoDownloadLimitHint() string {
 	return Catalog.Format(msgs.locale, "settingsAutoDownloadLimitHint", nil)
 }
 
+// SettingsAutoDownloadLimitTooMany says "最多填 {max}"
+// in the language the app shows.
+func SettingsAutoDownloadLimitTooMany(max string) string {
+	return In(i18n.Locale()).SettingsAutoDownloadLimitTooMany(max)
+}
+
+// SettingsAutoDownloadLimitTooMany says "最多填 {max}"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoDownloadLimitTooMany(max string) string {
+	return Catalog.Format(msgs.locale, "settingsAutoDownloadLimitTooMany", map[string]any{"max": max})
+}
+
+// SettingsDeleteAfterRead says "读完后删除下载"
+// in the language the app shows.
+func SettingsDeleteAfterRead() string { return In(i18n.Locale()).SettingsDeleteAfterRead() }
+
+// SettingsDeleteAfterRead says "读完后删除下载"
+// in the language of msgs.
+func (msgs Messages) SettingsDeleteAfterRead() string {
+	return Catalog.Format(msgs.locale, "settingsDeleteAfterRead", nil)
+}
+
+// SettingsDeleteAfterReadHint says "下载为各账号共用，仅在书库里有这部漫画的账号都读完、且无人加书签时删除"
+// in the language the app shows.
+func SettingsDeleteAfterReadHint() string { return In(i18n.Locale()).SettingsDeleteAfterReadHint() }
+
+// SettingsDeleteAfterReadHint says "下载为各账号共用，仅在书库里有这部漫画的账号都读完、且无人加书签时删除"
+// in the language of msgs.
+func (msgs Messages) SettingsDeleteAfterReadHint() string {
+	return Catalog.Format(msgs.locale, "settingsDeleteAfterReadHint", nil)
+}
+
 // SettingsAutoNext says "读完自动进下一话"
 // in the language the app shows.
 func SettingsAutoNext() string { return In(i18n.Locale()).SettingsAutoNext() }
