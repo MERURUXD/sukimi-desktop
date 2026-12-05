@@ -10,6 +10,7 @@ import (
 // motionProbe 只画五颗星的动效值和十根分布柱，记下每一帧算出来的值。
 type motionProbe struct {
 	score   int
+	preview int
 	heights [10]float32
 	fill    [5]float32
 	pop     [5]float32
@@ -20,19 +21,10 @@ func (p *motionProbe) view(c *ui.Context) {
 	ui.Column(c).Children(func() {
 		row := ui.Row(c)
 		st := ui.Local(row, starMotionKey{}, func() starMotion { return starMotion{shown: p.score, from: -1} })
-		if st.shown != p.score {
-			st.from, st.shown = st.shown, p.score
-		}
+		shown := st.target(p.score, p.preview)
 		row.Children(func() {
 			for i := range 5 {
-				fill := float32(0)
-				switch {
-				case p.score >= (i+1)*2:
-					fill = 1
-				case p.score == i*2+1:
-					fill = 0.5
-				}
-				p.fill[i], p.pop[i] = st.animate(c, ui.Box(c).Size(starSize, starSize), i, fill)
+				p.fill[i], p.pop[i] = st.animate(c, ui.Box(c).Size(starSize, starSize), i, starFillFor(shown, i))
 			}
 		})
 		chart := ui.Row(c).Height(distH).AlignItems(ui.End)
@@ -157,6 +149,44 @@ func TestRatingMotionReduceMotion(t *testing.T) {
 	for i, h := range p.bars {
 		if h != p.heights[i] {
 			t.Fatalf("ReduceMotion 时首帧第 %d 根柱子就应到位，实际 %v", i+1, h)
+		}
+	}
+}
+
+func TestRatingMotionHoverFollowsPointer(t *testing.T) {
+	p, tt := newMotionProbe(t, false)
+	settleProbe(tt)
+
+	// 悬停预览跟手：5 颗星同时动，不像改分那样从原处一颗颗传开
+	p.preview = 10
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	if p.fill[4] <= 0 {
+		t.Fatalf("预览 10 分时最后一颗星应立刻开始点亮，实际填充 %v", p.fill)
+	}
+	settleProbe(tt)
+	p.preview = 0
+	tt.Frame()
+	tt.Advance(16 * time.Millisecond)
+	tt.Frame()
+	if p.fill[4] >= 1 {
+		t.Fatalf("移开后应立刻回落，实际填充 %v", p.fill)
+	}
+	settleProbe(tt)
+	if want := [5]float32{1, 1, 1, 0.5, 0}; p.fill != want {
+		t.Fatalf("移开后应回到 7 分，实际 %v", p.fill)
+	}
+}
+
+func TestStarHoverValue(t *testing.T) {
+	step := float32(starSize + starGap)
+	for _, c := range []struct {
+		x    float32
+		want int
+	}{{-3, 1}, {0, 1}, {starSize/2 - 1, 1}, {starSize / 2, 2}, {starSize + 1, 2}, {step, 3}, {4*step + starSize - 1, 10}, {5 * step, 10}} {
+		if got := starHoverValue(c.x); got != c.want {
+			t.Errorf("starHoverValue(%v) = %d，应为 %d", c.x, got, c.want)
 		}
 	}
 }

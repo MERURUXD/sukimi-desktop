@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -248,4 +249,52 @@ func absDiff(a, b uint8) int {
 		return int(a - b)
 	}
 	return int(b - a)
+}
+
+func TestTrackPanelStarHoverAndPendingScore(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers)
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, TotalChapters: 3, Score: 6, DisplayScore: "6"}})
+	h.a.loadMangaTracks(1)
+	scoreText := func(n int) string { return strconv.Itoa(n) + " · " + zh.TrackingRatingWord(n) }
+	h.until("已绑定", func() bool { return h.tt.HasText(scoreText(6)) })
+	away := func() { h.tt.Move(4, 4); h.settle() }
+
+	// 悬停预览：指到第四颗星的右半，标签跟着变成 8 分，记录不动
+	r, ok := h.tt.Find(zh.TrackingScore("8"))
+	if !ok {
+		t.Fatal("找不到 8 分那半颗星")
+	}
+	h.tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	h.settle()
+	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 6 {
+		t.Fatalf("悬停应只预览 8 分；界面 %q", h.tt.Texts())
+	}
+	away()
+	if !h.tt.HasText(scoreText(6)) {
+		t.Fatalf("移开后应回到 6 分；界面 %q", h.tt.Texts())
+	}
+
+	// 点下去立刻显示新分数，不等服务端
+	release := h.fake.Hold("UpdateTrack")
+	h.click(zh.TrackingScore("8"))
+	away()
+	if !h.tt.HasText(scoreText(8)) || h.a.mangaTracking(1).records[0].Score != 6 {
+		t.Fatalf("改分还在路上时应先显示 8 分；界面 %q", h.tt.Texts())
+	}
+	release()
+	h.until("存好", func() bool { return h.a.mangaTracking(1).records[0].Score == 8 && h.tt.HasText(scoreText(8)) })
+
+	// 存失败退回原分
+	release = h.fake.Hold("UpdateTrack")
+	h.click(zh.TrackingScore("4"))
+	away()
+	if !h.tt.HasText(scoreText(4)) {
+		t.Fatalf("改分还在路上时应先显示 4 分；界面 %q", h.tt.Texts())
+	}
+	h.fake.SetFailWrites(true)
+	release()
+	h.until("退回", func() bool { return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(scoreText(8)) })
+	if h.a.mangaTracking(1).records[0].Score != 8 {
+		t.Fatal("存失败时记录不该变")
+	}
 }

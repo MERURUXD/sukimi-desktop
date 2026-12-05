@@ -229,30 +229,44 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 		return
 	}
 	score := int(math.Round(r.Score))
+	// 改分要等服务端存好才回到记录里；排队中的改分先画出来，存失败时队列清掉、记录没变，自然退回原分
+	if p, ok := a.pendingTrackScore(d.m.id, r.ID); ok {
+		score = p
+	}
 	accent, _ := coverAccent(d.m, t)
+	reduce := kitPrefs(c).ReduceMotion
+	preview := 0
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		// 星形四周有留白，整行左移同样距离，让星尖和上面的徽标、下面的柱子贴着同一条边
-		stars := ui.Row(c).Gap(2).Margin(0, 0, 0, -starInset).Label(locales.In(c.Locale()).TrackingMyScore())
+		stars := ui.Row(c).Gap(starGap).Margin(0, 0, 0, -starInset).Label(locales.In(c.Locale()).TrackingMyScore())
 		st := ui.Local(stars, starMotionKey{}, func() starMotion { return starMotion{shown: score, from: -1} })
-		if st.shown != score {
-			st.from, st.shown = st.shown, score
+		if x, _, over := stars.PointerPosition(); over {
+			preview = starHoverValue(x)
 		}
+		shown := st.target(score, preview)
+		pressed := 0
 		stars.Children(func() {
 			for i := 0; i < 5; i++ {
-				fill := float32(0)
-				switch {
-				case score >= (i+1)*2:
-					fill = 1
-				case score == i*2+1:
-					fill = 0.5
+				star := ui.Box(c).Size(starSize, starSize).TransformOrigin(0.5, 0.5)
+				f, pop := st.animate(c, star, i, starFillFor(shown, i))
+				squeeze := float32(1)
+				if st.pressed > 0 && (st.pressed-1)/2 == i && !reduce {
+					squeeze = starPressScale
 				}
-				star := ui.Box(c).Size(starSize, starSize)
-				f, pop := st.animate(c, star, i, fill)
+				if s := star.AnimateTo(starPressKey{}, squeeze, starPressMotion); s != 1 {
+					star.Scale(s, s)
+				}
+				// 预览的分数和已存的不同时，实心星淡一些，看得出还没点
+				lit := float32(1)
+				if preview > 0 && preview != score {
+					lit = starPreviewOpacity
+				}
+				lit = star.AnimateTo(starPreviewKey{}, lit, starPreviewMotion)
 				star.Children(func() {
 					ui.Icon(c, iconStar).Size(starSize, starSize).Opacity(0.35).Absolute().Left(0).Top(0)
 					if f > 0.001 {
 						ui.Box(c).Absolute().Left(0).Top(0).Size(starSize*f, starSize).Clip().Children(func() {
-							ui.Icon(c, iconStarFill).Size(starSize, starSize).TextColor(accent).TransformOrigin(0.5, 0.5).Scale(pop, pop)
+							ui.Icon(c, iconStarFill).Size(starSize, starSize).TextColor(accent).Opacity(lit).TransformOrigin(0.5, 0.5).Scale(pop, pop)
 						})
 					}
 					for half := 1; half <= 2; half++ {
@@ -262,6 +276,9 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 							b.Left(0)
 						} else {
 							b.Right(0)
+						}
+						if b.Pressed() {
+							pressed = val
 						}
 						b.OnClick(func() {
 							next := strconv.Itoa(val)
@@ -274,12 +291,33 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 				})
 			}
 		})
-		label := locales.In(c.Locale()).TrackingUnrated()
-		if score > 0 && score <= 10 {
-			label = strconv.Itoa(score) + " · " + locales.In(c.Locale()).TrackingRatingWord(score)
+		// 按下哪颗星要等按钮建好才知道，记下来下一帧再缩
+		if pressed != st.pressed {
+			st.pressed = pressed
+			c.Invalidate()
 		}
-		ui.Text(c, label).FontSize(fontBody).SingleLine()
+		label := locales.In(c.Locale()).TrackingUnrated()
+		if shown > 0 && shown <= 10 {
+			label = strconv.Itoa(shown) + " · " + locales.In(c.Locale()).TrackingRatingWord(shown)
+		}
+		l := ui.Text(c, label).FontSize(fontBody).SingleLine()
+		if shown != score {
+			l.TextColor(t.TextMuted)
+		}
 	})
+}
+
+// pendingTrackScore 返回这条记录排队中（含正在发送）最后一次改分的分数。
+func (a *app) pendingTrackScore(mangaID, recordID int) (int, bool) {
+	q := a.mangaTracking(mangaID).queue
+	for i := len(q) - 1; i >= 0; i-- {
+		if cmd := q[i]; cmd.kind == trackUpdate && cmd.recordID == recordID && cmd.patch.score != nil {
+			if n, err := strconv.ParseFloat(*cmd.patch.score, 64); err == nil {
+				return int(math.Round(n)), true
+			}
+		}
+	}
+	return 0, false
 }
 
 // 仅当评分档位为 0–10 的整数（升序或降序）时才画得成五颗星。
