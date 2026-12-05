@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,6 +50,11 @@ func (a *app) connect() {
 			stopLocal(dial)
 		}
 		info, err := dial.Probe(ctx, addr)
+		// 还没有账号的 Shiki 照常开会话，去初始化页建第一个管理员
+		setup := errors.Is(err, backend.ErrSetupRequired)
+		if setup {
+			err = nil
+		}
 		if info.TooOld {
 			return func() {
 				a.busy, a.authProblem = false, tooOldProblem(info)
@@ -84,7 +90,10 @@ func (a *app) connect() {
 		store := keys.For(addr, info.Instance)
 		var s backend.Conn
 		s = dial.Open(addr, info, store, func() { a.post(func() { a.expired(s) }) })
-		err = s.Restore(ctx)
+		err = backend.ErrNoToken
+		if !setup {
+			err = s.Restore(ctx)
+		}
 		var acct backend.Account
 		var local *offline.Store
 		var openErr error
@@ -107,6 +116,8 @@ func (a *app) connect() {
 			case err == nil:
 				a.useAccount(acct, local, root, openErr)
 				a.enterMain(true)
+			case setup:
+				a.screen = screenSetup
 			case errors.Is(err, backend.ErrNoToken):
 				a.screen = screenLogin
 			default:
@@ -224,11 +235,14 @@ func connectProblem(err error) catalogError {
 	return func(m locales.Messages) string { return m.AuthConnectFailed(errorDetail(m, err)) }
 }
 
-func (a *app) authMessage(m locales.Messages) string {
-	if a.authProblem != nil {
-		return a.authProblem(m)
+func (a *app) authMessage(m locales.Messages) (text string, problem bool) {
+	switch {
+	case a.authProblem != nil:
+		return a.authProblem(m), true
+	case a.authNotice != nil:
+		return a.authNotice(m), false
 	}
-	return ""
+	return "", false
 }
 
 func (a *app) login() {
@@ -239,10 +253,67 @@ func (a *app) login() {
 		a.authProblem = locales.Messages.AuthCredentialsRequired
 		return
 	}
-	a.busy, a.authProblem = true, nil
+	a.signIn(func(ctx context.Context, s backend.Conn) error { return s.Login(ctx, user, pw) }, func(err error) catalogError {
+		switch {
+		case errors.Is(err, backend.ErrBadLogin):
+			return locales.Messages.AuthBadCredentials
+		case errors.Is(err, backend.ErrUnsupportedAuth):
+			return locales.Messages.AuthUnsupportedMethod
+		}
+		return func(m locales.Messages) string { return m.AuthLoginFailed(errorDetail(m, err)) }
+	})
+}
+
+// setup 在还没有账号的 Shiki 上建第一个管理员并登录。令牌与密码发出即清，失败了要重填。
+func (a *app) setup() {
+	accounts, ok := a.conn.(backend.Accounts)
+	token, user, pw, again := strings.TrimSpace(a.setupToken), strings.TrimSpace(a.username), a.password, a.password2
+	a.setupToken, a.password, a.password2 = "", "", ""
+	switch {
+	case !ok:
+		a.authProblem = locales.Messages.ErrorNotSupported
+		return
+	case token == "" || user == "" || pw == "":
+		a.authProblem = locales.Messages.AuthSetupFieldsRequired
+		return
+	case len(pw) < backend.MinPasswordLen:
+		a.authProblem = func(m locales.Messages) string { return m.AuthPasswordTooShort(strconv.Itoa(backend.MinPasswordLen)) }
+		return
+	case pw != again:
+		a.authProblem = locales.Messages.AuthPasswordMismatch
+		return
+	}
+	a.signIn(func(ctx context.Context, _ backend.Conn) error {
+		err := accounts.Setup(ctx, token, user, pw)
+		// 账号已建好，表单再交一次只会被拒：照常进去，只说令牌没存上
+		var save *backend.TokenSaveError
+		if errors.As(err, &save) {
+			return signedIn{save.Err}
+		}
+		return err
+	}, func(err error) catalogError {
+		if errors.Is(err, backend.ErrForbidden) {
+			return locales.Messages.AuthSetupBadToken
+		}
+		return func(m locales.Messages) string { return m.AuthSetupFailed(errorDetail(m, err)) }
+	})
+}
+
+// signedIn 是已登录上、只是有件事没成的结果：照常进主界面，再用提示条说 err。
+type signedIn struct{ err error }
+
+func (e signedIn) Error() string { return e.err.Error() }
+
+// signIn 跑登录或初始化，成功了换上账号进主界面，失败按 problem 说。
+func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(error) catalogError) {
+	a.busy, a.authProblem, a.authNotice = true, nil, nil
 	s, ctx, server, addr, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.cfg.Server, a.activeOfflineRoot(), a.offStore()
 	a.later(func() func() {
-		err := s.Login(ctx, user, pw)
+		err := do(ctx, s)
+		var warn signedIn
+		if errors.As(err, &warn) {
+			err = nil
+		}
 		var acct backend.Account
 		var local *offline.Store
 		var openErr error
@@ -256,12 +327,12 @@ func (a *app) login() {
 				a.dropSnaps()
 				a.useAccount(acct, local, root, openErr)
 				a.enterMain(false)
-			case errors.Is(err, backend.ErrBadLogin):
-				a.authProblem = locales.Messages.AuthBadCredentials
-			case errors.Is(err, backend.ErrUnsupportedAuth):
-				a.authProblem = locales.Messages.AuthUnsupportedMethod
+				if warn.err != nil {
+					m := a.messages()
+					a.fail(m.AuthTokenNotSaved(errorDetail(m, warn.err)))
+				}
 			default:
-				a.authProblem = func(m locales.Messages) string { return m.AuthLoginFailed(errorDetail(m, err)) }
+				a.authProblem = problem(err)
 			}
 		}
 	})
@@ -300,6 +371,7 @@ func (a *app) changeServer() {
 	a.resetSession()
 	// 登录表单只属于旧服务端：留着会把没提交的用户名和密码带到新服务端的登录里
 	a.conn, a.off, a.account, a.username, a.password = nil, nil, backend.Account{}, "", ""
+	a.setupToken, a.password2 = "", ""
 	a.screen = screenConnect
 	a.dropLocalAddr()
 }
@@ -329,16 +401,21 @@ func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
 				Radius: g.r * max(size.W, size.H),
 			})
 		}
-		ui.Column(c).Fill().Center().Padding(64, 16).Children(func() {
-			ui.Column(c).Width(360).Children(func() {
-				ui.Text(c, "Sukimi").FontSize(fontTitle).Bold()
-				ui.Text(c, title).FontSize(fontPage).Bold().LineHeight(1.25).Margin(26, 0, 6, 0)
-				subtitle()
-				body()
+		// 窗口矮、表单长（初始化页四栏）时整页能滚，不裁掉提交按钮；底下的版本说明跟着内容走，不压在表单上
+		ui.Scroll(c).Fill().Children(func() {
+			ui.Column(c).MinHeight(size.H).AlignItems(ui.Center).Padding(64, 16, 22, 16).Children(func() {
+				ui.Box(c).Grow(1)
+				ui.Column(c).Width(360).Children(func() {
+					ui.Text(c, "Sukimi").FontSize(fontTitle).Bold()
+					ui.Text(c, title).FontSize(fontPage).Bold().LineHeight(1.25).Margin(26, 0, 6, 0)
+					subtitle()
+					body()
+				})
+				ui.Box(c).Grow(1).MinHeight(40)
+				ui.Text(c, locales.In(c.Locale()).AuthVersionFootnote(appVersion, connect.SuwayomiMinVersion)).FontSize(fontSmall).
+					TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center)
 			})
 		})
-		ui.Text(c, locales.In(c.Locale()).AuthVersionFootnote(appVersion, connect.SuwayomiMinVersion)).FontSize(fontSmall).
-			TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center).Absolute().Left(0).Right(0).Bottom(22)
 		if a.hasLanguagePicker() {
 			ui.Row(c.Key("form-language")).Absolute().Left(24).Top(dragH + 4).Children(func() { a.languagePicker(c, ui.AnchorTopStart) })
 		}
@@ -361,7 +438,12 @@ func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
 func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) {
 	t := c.Theme()
 	// 固定预留一行高度，错误信息出现时按钮不下跳
-	ui.Text(c, a.authMessage(locales.In(c.Locale()))).FontSize(fontBody).LineHeight(1.5).TextColor(errText(t)).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
+	msg, problem := a.authMessage(locales.In(c.Locale()))
+	color := t.TextMuted
+	if problem {
+		color = errText(t)
+	}
+	ui.Text(c, msg).FontSize(fontBody).LineHeight(1.5).TextColor(color).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
 	text := label
 	if a.busy {
 		text = busyLabel
@@ -389,6 +471,12 @@ func (a *app) submitConnect() {
 func (a *app) submitLogin() {
 	if !a.busy {
 		a.login()
+	}
+}
+
+func (a *app) submitSetup() {
+	if !a.busy {
+		a.setup()
 	}
 }
 
@@ -454,6 +542,37 @@ func (a *app) loginView(c *ui.Context) {
 				return ui.TextInput(c.Key("password"), &a.password).Password().Disabled(a.busy).OnSubmit(a.submitLogin)
 			})
 		a.formSubmit(c, m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin)
+		formLink(c, "change-server", m.AuthChangeServer(), false, a.changeServer)
+	})
+}
+
+// setupView 是还没有账号的 Shiki 的初始化页：建第一个管理员。
+func (a *app) setupView(c *ui.Context) {
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	a.formFrame(c, m.AuthSetupTitle(), func() {
+		ui.Column(c).Gap(6).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconServer).Size(15, 15).Opacity(0.6).Shrink(0)
+				ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(m, a.server), a.info.Name, a.info.Version)).FontSize(fontBody).
+					TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			})
+			ui.Text(c, m.AuthSetupHint()).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+		})
+	}, func() {
+		formInput(c, m.AuthSetupToken(), m.AuthSetupTokenHint(), func() ui.Element {
+			return ui.TextInput(c.Key("setup-token"), &a.setupToken).Password().AutoFocus().Disabled(a.busy)
+		})
+		formInput(c, m.AuthAdminName(), "", func() ui.Element {
+			return ui.TextInput(c.Key("username"), &a.username).Disabled(a.busy)
+		})
+		formInput(c, m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
+			return ui.TextInput(c.Key("password"), &a.password).Password().Disabled(a.busy)
+		})
+		formInput(c, m.AuthPasswordAgain(), "", func() ui.Element {
+			return ui.TextInput(c.Key("password-again"), &a.password2).Password().Disabled(a.busy).OnSubmit(a.submitSetup)
+		})
+		a.formSubmit(c, m.AuthSetupSubmit(), m.AuthSetupBusy(), a.submitSetup)
 		formLink(c, "change-server", m.AuthChangeServer(), false, a.changeServer)
 	})
 }

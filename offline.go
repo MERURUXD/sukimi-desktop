@@ -590,7 +590,7 @@ func (a *app) offlineShelf(c *ui.Context, w float32) {
 			a.languagePicker(c, ui.AnchorTopStart)
 		}
 	})
-	if message := a.authMessage(m); message != "" {
+	if message, _ := a.authMessage(m); message != "" {
 		ui.Text(c, message).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(12, 0, 0, 0)
 	}
 	cols := tileCols(w)

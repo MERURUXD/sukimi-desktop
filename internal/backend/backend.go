@@ -55,7 +55,7 @@ var (
 	ErrUnsupportedAuth = errors.New("服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN")
 	ErrBadLogin        = errors.New("用户名或密码不对")
 	ErrInvalidFilePath = errors.New("服务端文件路径无效")
-	// ErrSetupRequired：服务端还没有任何账号，要先在服务端上完成初始化
+	// ErrSetupRequired：服务端还没有任何账号，要先建第一个管理员（Accounts.Setup）
 	ErrSetupRequired = errors.New("服务端还没完成初始化")
 	ErrTooManyLogins = errors.New("登录失败次数太多，请稍后再试")
 	// ErrNotSupported：连着的服务端没有这个功能
