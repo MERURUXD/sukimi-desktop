@@ -20549,6 +20549,16 @@ func (msgs Messages) TrackingExpired() string {
 	return Catalog.Format(msgs.locale, "trackingExpired", nil)
 }
 
+// TrackingExpiredInSettings says "登录已过期，请在「设置 › 追踪」中重新登录"
+// in the language the app shows.
+func TrackingExpiredInSettings() string { return In(i18n.Locale()).TrackingExpiredInSettings() }
+
+// TrackingExpiredInSettings says "登录已过期，请在「设置 › 追踪」中重新登录"
+// in the language of msgs.
+func (msgs Messages) TrackingExpiredInSettings() string {
+	return Catalog.Format(msgs.locale, "trackingExpiredInSettings", nil)
+}
+
 // TrackingGoToSettings says "去设置"
 // in the language the app shows.
 func TrackingGoToSettings() string { return In(i18n.Locale()).TrackingGoToSettings() }
@@ -20587,6 +20597,210 @@ func TrackingLinkPrivately() string { return In(i18n.Locale()).TrackingLinkPriva
 // in the language of msgs.
 func (msgs Messages) TrackingLinkPrivately() string {
 	return Catalog.Format(msgs.locale, "trackingLinkPrivately", nil)
+}
+
+// TrackingLoggedOut says "未登录"
+// in the language the app shows.
+func TrackingLoggedOut() string { return In(i18n.Locale()).TrackingLoggedOut() }
+
+// TrackingLoggedOut says "未登录"
+// in the language of msgs.
+func (msgs Messages) TrackingLoggedOut() string {
+	return Catalog.Format(msgs.locale, "trackingLoggedOut", nil)
+}
+
+// TrackingLogin says "登录"
+// in the language the app shows.
+func TrackingLogin() string { return In(i18n.Locale()).TrackingLogin() }
+
+// TrackingLogin says "登录"
+// in the language of msgs.
+func (msgs Messages) TrackingLogin() string {
+	return Catalog.Format(msgs.locale, "trackingLogin", nil)
+}
+
+// TrackingLoginBadURL says "无法打开登录页：服务端给出的地址无效"
+// in the language the app shows.
+func TrackingLoginBadURL() string { return In(i18n.Locale()).TrackingLoginBadURL() }
+
+// TrackingLoginBadURL says "无法打开登录页：服务端给出的地址无效"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginBadURL() string {
+	return Catalog.Format(msgs.locale, "trackingLoginBadURL", nil)
+}
+
+// TrackingLoginDenied says "网站未授权登录。可重新登录"
+// in the language the app shows.
+func TrackingLoginDenied() string { return In(i18n.Locale()).TrackingLoginDenied() }
+
+// TrackingLoginDenied says "网站未授权登录。可重新登录"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginDenied() string {
+	return Catalog.Format(msgs.locale, "trackingLoginDenied", nil)
+}
+
+// TrackingLoginDone says "已登录 {name}"
+// in the language the app shows.
+func TrackingLoginDone(name string) string { return In(i18n.Locale()).TrackingLoginDone(name) }
+
+// TrackingLoginDone says "已登录 {name}"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginDone(name string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginDone", map[string]any{"name": name})
+}
+
+// TrackingLoginExpired says "登录已过期"
+// in the language the app shows.
+func TrackingLoginExpired() string { return In(i18n.Locale()).TrackingLoginExpired() }
+
+// TrackingLoginExpired says "登录已过期"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginExpired() string {
+	return Catalog.Format(msgs.locale, "trackingLoginExpired", nil)
+}
+
+// TrackingLoginFailed says "登录未成功：{detail}"
+// in the language the app shows.
+func TrackingLoginFailed(detail string) string { return In(i18n.Locale()).TrackingLoginFailed(detail) }
+
+// TrackingLoginFailed says "登录未成功：{detail}"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginFailed", map[string]any{"detail": detail})
+}
+
+// TrackingLoginNoApp says "服务端未配置 {name} 的网页登录，仅可贴入令牌"
+// in the language the app shows.
+func TrackingLoginNoApp(name string) string { return In(i18n.Locale()).TrackingLoginNoApp(name) }
+
+// TrackingLoginNoApp says "服务端未配置 {name} 的网页登录，仅可贴入令牌"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginNoApp(name string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginNoApp", map[string]any{"name": name})
+}
+
+// TrackingLoginPasteHint says "在浏览器中登录 {name}，再把网页给出的令牌贴在下方"
+// in the language the app shows.
+func TrackingLoginPasteHint(name string) string {
+	return In(i18n.Locale()).TrackingLoginPasteHint(name)
+}
+
+// TrackingLoginPasteHint says "在浏览器中登录 {name}，再把网页给出的令牌贴在下方"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginPasteHint(name string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginPasteHint", map[string]any{"name": name})
+}
+
+// TrackingLoginPortBusy says "本机端口 {port} 被占用，无法接收登录结果。可贴入令牌登录"
+// in the language the app shows.
+func TrackingLoginPortBusy(port string) string { return In(i18n.Locale()).TrackingLoginPortBusy(port) }
+
+// TrackingLoginPortBusy says "本机端口 {port} 被占用，无法接收登录结果。可贴入令牌登录"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginPortBusy(port string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginPortBusy", map[string]any{"port": port})
+}
+
+// TrackingLoginReturnPage says "可以关闭此页面，回到 Sukimi 查看结果"
+// in the language the app shows.
+func TrackingLoginReturnPage() string { return In(i18n.Locale()).TrackingLoginReturnPage() }
+
+// TrackingLoginReturnPage says "可以关闭此页面，回到 Sukimi 查看结果"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginReturnPage() string {
+	return Catalog.Format(msgs.locale, "trackingLoginReturnPage", nil)
+}
+
+// TrackingLoginSubmit says "登录"
+// in the language the app shows.
+func TrackingLoginSubmit() string { return In(i18n.Locale()).TrackingLoginSubmit() }
+
+// TrackingLoginSubmit says "登录"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginSubmit() string {
+	return Catalog.Format(msgs.locale, "trackingLoginSubmit", nil)
+}
+
+// TrackingLoginTimedOut says "等待超时，未收到登录结果。可重新登录"
+// in the language the app shows.
+func TrackingLoginTimedOut() string { return In(i18n.Locale()).TrackingLoginTimedOut() }
+
+// TrackingLoginTimedOut says "等待超时，未收到登录结果。可重新登录"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginTimedOut() string {
+	return Catalog.Format(msgs.locale, "trackingLoginTimedOut", nil)
+}
+
+// TrackingLoginTo says "登录 {name}"
+// in the language the app shows.
+func TrackingLoginTo(name string) string { return In(i18n.Locale()).TrackingLoginTo(name) }
+
+// TrackingLoginTo says "登录 {name}"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginTo(name string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginTo", map[string]any{"name": name})
+}
+
+// TrackingLoginToken says "{name} 令牌"
+// in the language the app shows.
+func TrackingLoginToken(name string) string { return In(i18n.Locale()).TrackingLoginToken(name) }
+
+// TrackingLoginToken says "{name} 令牌"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginToken(name string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginToken", map[string]any{"name": name})
+}
+
+// TrackingLoginTokenPlaceholder says "贴入令牌"
+// in the language the app shows.
+func TrackingLoginTokenPlaceholder() string { return In(i18n.Locale()).TrackingLoginTokenPlaceholder() }
+
+// TrackingLoginTokenPlaceholder says "贴入令牌"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginTokenPlaceholder() string {
+	return Catalog.Format(msgs.locale, "trackingLoginTokenPlaceholder", nil)
+}
+
+// TrackingLoginWaiting says "在浏览器中登录 {name}，完成后将自动回到这里"
+// in the language the app shows.
+func TrackingLoginWaiting(name string) string { return In(i18n.Locale()).TrackingLoginWaiting(name) }
+
+// TrackingLoginWaiting says "在浏览器中登录 {name}，完成后将自动回到这里"
+// in the language of msgs.
+func (msgs Messages) TrackingLoginWaiting(name string) string {
+	return Catalog.Format(msgs.locale, "trackingLoginWaiting", map[string]any{"name": name})
+}
+
+// TrackingLogout says "退出登录"
+// in the language the app shows.
+func TrackingLogout() string { return In(i18n.Locale()).TrackingLogout() }
+
+// TrackingLogout says "退出登录"
+// in the language of msgs.
+func (msgs Messages) TrackingLogout() string {
+	return Catalog.Format(msgs.locale, "trackingLogout", nil)
+}
+
+// TrackingLogoutFailed says "无法退出 {name}：{detail}"
+// in the language the app shows.
+func TrackingLogoutFailed(name string, detail string) string {
+	return In(i18n.Locale()).TrackingLogoutFailed(name, detail)
+}
+
+// TrackingLogoutFailed says "无法退出 {name}：{detail}"
+// in the language of msgs.
+func (msgs Messages) TrackingLogoutFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "trackingLogoutFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// TrackingLogoutOf says "退出 {name}"
+// in the language the app shows.
+func TrackingLogoutOf(name string) string { return In(i18n.Locale()).TrackingLogoutOf(name) }
+
+// TrackingLogoutOf says "退出 {name}"
+// in the language of msgs.
+func (msgs Messages) TrackingLogoutOf(name string) string {
+	return Catalog.Format(msgs.locale, "trackingLogoutOf", map[string]any{"name": name})
 }
 
 // TrackingManualSearch says "手动搜索"
@@ -20947,6 +21161,16 @@ func (msgs Messages) TrackingReauth() string {
 	return Catalog.Format(msgs.locale, "trackingReauth", nil)
 }
 
+// TrackingReauthInSettings says "追踪登录已过期，请在「设置 › 追踪」中重新登录"
+// in the language the app shows.
+func TrackingReauthInSettings() string { return In(i18n.Locale()).TrackingReauthInSettings() }
+
+// TrackingReauthInSettings says "追踪登录已过期，请在「设置 › 追踪」中重新登录"
+// in the language of msgs.
+func (msgs Messages) TrackingReauthInSettings() string {
+	return Catalog.Format(msgs.locale, "trackingReauthInSettings", nil)
+}
+
 // TrackingRecordFor says "{service} 追踪记录"
 // in the language the app shows.
 func TrackingRecordFor(service string) string { return In(i18n.Locale()).TrackingRecordFor(service) }
@@ -21067,6 +21291,16 @@ func TrackingSignInOnWeb() string { return In(i18n.Locale()).TrackingSignInOnWeb
 // in the language of msgs.
 func (msgs Messages) TrackingSignInOnWeb() string {
 	return Catalog.Format(msgs.locale, "trackingSignInOnWeb", nil)
+}
+
+// TrackingSignInInSettings says "请先在「设置 › 追踪」中登录追踪网站"
+// in the language the app shows.
+func TrackingSignInInSettings() string { return In(i18n.Locale()).TrackingSignInInSettings() }
+
+// TrackingSignInInSettings says "请先在「设置 › 追踪」中登录追踪网站"
+// in the language of msgs.
+func (msgs Messages) TrackingSignInInSettings() string {
+	return Catalog.Format(msgs.locale, "trackingSignInInSettings", nil)
 }
 
 // TrackingSiteRating says "站内"

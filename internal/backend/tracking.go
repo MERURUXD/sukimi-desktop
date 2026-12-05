@@ -8,6 +8,9 @@ type Tracker struct {
 	Name string
 	// LoggedIn 为假时要先在服务端登录这个网站；TokenExpired 是登录过但网站不再认。
 	LoggedIn, TokenExpired bool
+	// AuthURL 是去网站登录的地址（实现了 TrackerLogins 才有），网站把用户送回的地址交给 LoginTracker；
+	// 空为服务端没在这个网站注册应用，只能贴令牌。
+	AuthURL string
 	// Scores 是能打的分（网站自己的计分方式，低分在前）。
 	Scores               []string
 	Statuses             []TrackStatus
@@ -69,4 +72,12 @@ type Tracking interface {
 	RefreshTrack(ctx context.Context, track int) (Track, error)
 	// UnbindTrack 解除绑定；deleteRemote 时也删掉网站上的条目。
 	UnbindTrack(ctx context.Context, track int, deleteRemote bool) error
+}
+
+// TrackerLogins 是在服务端上登录、退出追踪网站（Shiki）。Conn 不一定实现，界面用类型断言取。
+type TrackerLogins interface {
+	// LoginTracker 用网站送回的地址（callbackURL）或用户贴的令牌（token）登录，二者只给一个。
+	// 都是凭据：不保存、不进日志与错误信息。
+	LoginTracker(ctx context.Context, tracker int, callbackURL, token string) error
+	LogoutTracker(ctx context.Context, tracker int) error
 }

@@ -11,7 +11,9 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-// 追踪绑定按用户归属；登录追踪网站（OAuth 回调或贴令牌）不在 backend.Tracking 里，界面另接。
+// 追踪绑定按用户归属；登录追踪网站（OAuth 回调或贴令牌）在 backend.TrackerLogins 里。
+
+var _ backend.TrackerLogins = (*Session)(nil)
 
 func (s *Session) Trackers(ctx context.Context) ([]backend.Tracker, error) {
 	got, err := call(ctx, s, func(c *client.Client) ([]api.Tracker, error) { return c.Trackers(ctx) })
@@ -20,7 +22,7 @@ func (s *Session) Trackers(ctx context.Context) ([]backend.Tracker, error) {
 	}
 	out := make([]backend.Tracker, len(got))
 	for i, t := range got {
-		out[i] = backend.Tracker{ID: int(t.ID), Name: t.Name, LoggedIn: t.LoggedIn, TokenExpired: t.TokenExpired,
+		out[i] = backend.Tracker{ID: int(t.ID), Name: t.Name, LoggedIn: t.LoggedIn, TokenExpired: t.TokenExpired, AuthURL: t.AuthURL,
 			Scores: t.Scores, SupportsPrivate: t.SupportsPrivate, SupportsReadingDates: t.SupportsReadingDates,
 			SupportsDeletion: t.SupportsDeletion}
 		for _, st := range t.Statuses {
@@ -114,4 +116,15 @@ func (s *Session) track(ctx context.Context, fn func(*client.Client) (api.Track,
 
 func (s *Session) UnbindTrack(ctx context.Context, track int, deleteRemote bool) error {
 	return do(ctx, s, func(c *client.Client) error { return c.UnbindTrack(ctx, int64(track), deleteRemote) })
+}
+
+func (s *Session) LoginTracker(ctx context.Context, tracker int, callbackURL, token string) error {
+	return do(ctx, s, func(c *client.Client) error {
+		_, err := c.LoginTracker(ctx, int64(tracker), api.TrackerLogin{CallbackURL: callbackURL, Token: token})
+		return err
+	})
+}
+
+func (s *Session) LogoutTracker(ctx context.Context, tracker int) error {
+	return do(ctx, s, func(c *client.Client) error { return c.LogoutTracker(ctx, int64(tracker)) })
 }

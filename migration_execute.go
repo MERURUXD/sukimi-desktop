@@ -76,7 +76,7 @@ func countMigrationTracks(ctx context.Context, s backend.Conn, pair migrationPai
 	}
 	n := 0
 	for _, row := range old {
-		if _, err := usableTracker(trackers, row.TrackerID); err == nil && !taken[row.TrackerID] {
+		if _, err := usableTracker(s, trackers, row.TrackerID); err == nil && !taken[row.TrackerID] {
 			n++
 			taken[row.TrackerID] = true
 		}

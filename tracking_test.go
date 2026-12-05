@@ -352,8 +352,16 @@ func TestTrackingExpiredLoginPreservesReadableBindings(t *testing.T) {
 	if len(h.a.mangaTracking(1).records) != 2 || h.fake.Requests("UpdateTrack") != 0 || h.fake.Requests("FetchTrack") != 0 || h.fake.Requests("SearchTracker") != 0 {
 		t.Fatal("登录失效清空绑定或仍写入")
 	}
-	if trackerNotice(h.a.tracking.trackers[0]) == nil || trackerNotice(h.a.tracking.trackers[1]) == nil {
+	if trackerNotice(h.a.conn, h.a.tracking.trackers[0]) == nil || trackerNotice(h.a.conn, h.a.tracking.trackers[1]) == nil {
 		t.Fatal("缺少网页版登录提示")
+	}
+	// 能在这台登录追踪网站的（Shiki），指到设置而不是网页版
+	here := &fakeTrackerLogins{Conn: h.a.conn}
+	for _, k := range h.a.tracking.trackers[:2] {
+		got := errorDetail(zh, trackerNotice(here, k))
+		if got != zh.TrackingReauthInSettings() && got != zh.TrackingSignInInSettings() {
+			t.Fatalf("%s：%q", k.Name, got)
+		}
 	}
 }
 
