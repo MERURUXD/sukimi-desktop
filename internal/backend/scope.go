@@ -32,16 +32,23 @@ func (i Instance) Key() string {
 }
 
 // Account 是一台服务端上的一个账号：本机按它分开私有数据（离线副本与待回传进度、快照、Bangumi 对照）。
+// 查到了账号（Known）才算数，查不到的这次连接不开私有数据，不拿别人的顶。
 //
-// Suwayomi 的本机数据一直按地址存，不分账号（User 不用）；其余后端要查到账号（User > 0）才算数，
-// 查不到的这次连接不开私有数据，不拿别人的顶。
+// Suwayomi 旧版没有账号查询，同网页版当作单用户 0；它的键就是地址，与升级前按地址存的本机数据对得上。
+// 升级前按地址存的离线副本由第一个查到的真实账号认领（offline.Open）。
 type Account struct {
 	Instance
-	User int `json:"user,omitempty"`
+	User  int  `json:"user,omitempty"`
+	Known bool `json:"known,omitempty"`
+}
+
+// AccountOf 是查到的账号。
+func AccountOf(server Instance, user int) Account {
+	return Account{Instance: server, User: user, Known: true}
 }
 
 func (a Account) Resolved() bool {
-	return a.Instance.Key() != "" && (a.Kind == Suwayomi || a.User > 0)
+	return a.Known && a.User >= 0 && a.Instance.Key() != ""
 }
 
 // Key 是这个账号在本机的名字，没查到账号时为空。
@@ -49,10 +56,15 @@ func (a Account) Key() string {
 	switch {
 	case !a.Resolved():
 		return ""
-	case a.Kind == Suwayomi:
+	case a.Kind == Suwayomi && a.User == 0:
 		return a.Instance.Key()
 	}
 	return a.Instance.Key() + "\n" + strconv.Itoa(a.User)
+}
+
+// Unclaimed 是升级前 Suwayomi 按地址存、不分账号的本机数据的归属，键与单用户 0 相同。
+func (i Instance) Unclaimed() Account {
+	return AccountOf(i, 0)
 }
 
 // DirName 把 Key 摘成目录名。key 为空时也给出名字，调用方先判空。

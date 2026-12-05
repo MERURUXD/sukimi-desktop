@@ -994,8 +994,9 @@ func (a *app) gql() *suwayomi.Session {
 	return s
 }
 
+// suwayomiAccount 是假服务端在 addr 上的那个账号。
 func suwayomiAccount(addr string) backend.Account {
-	return backend.Account{Instance: backend.SuwayomiAt(addr)}
+	return backend.AccountOf(backend.SuwayomiAt(addr), apitest.UserID)
 }
 
 // owner 是连着假服务端时本机数据所属的账号。

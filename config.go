@@ -85,16 +85,19 @@ type config struct {
 	Home home.Layout `json:"home,omitzero"`
 }
 
-// lastAccount 是上次连上的账号。旧配置没有这项：那时只有 Suwayomi，按地址认。
-// 换了服务端、还没查到账号时只有服务端那一半，不算查到（Resolved 为假）。
+// lastAccount 是上次连上的账号。没查到账号的（换了服务端还没查到、升级前只按地址认的 Suwayomi）不算查到。
 func (c *config) lastAccount() backend.Account {
 	switch {
-	case c.Account != nil:
-		return *c.Account
-	case c.Server != "":
-		return backend.Account{Instance: backend.SuwayomiAt(c.Server)}
+	case c.Account == nil && c.Server != "":
+		return backend.Account{Instance: backend.SuwayomiAt(c.Server)} // 更旧的配置没有这项：那时只有 Suwayomi
+	case c.Account == nil:
+		return backend.Account{}
 	}
-	return backend.Account{}
+	a := *c.Account
+	if a.Kind == backend.Shiki && a.User > 0 {
+		a.Known = true // 旧配置里 Shiki 的账号没记 known，账号号从 1 起，有就是查到了
+	}
+	return a
 }
 
 // 首项为默认值。

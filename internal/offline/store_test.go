@@ -11,11 +11,13 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
 
-var server = backend.Account{Instance: backend.SuwayomiAt("https://suwayomi.example")}
+const addr = "https://suwayomi.example"
+
+var server = backend.SuwayomiAt(addr).Unclaimed()
 
 func open(t *testing.T, root string) *Store {
 	t.Helper()
-	s, err := Open(root, server)
+	s, err := Open(root, server, addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -536,7 +538,7 @@ func TestIndexDecodeErrorPreservesCause(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := Open(root, server)
+	_, err := Open(root, server, addr)
 	var index *IndexDecodeError
 	var syntax *json.SyntaxError
 	if !errors.As(err, &index) || !errors.As(err, &syntax) || errors.Unwrap(index) != syntax {
@@ -545,7 +547,7 @@ func TestIndexDecodeErrorPreservesCause(t *testing.T) {
 }
 
 func TestStoreErrorsIdentifyFailedPreconditions(t *testing.T) {
-	if _, err := Open("", server); !errors.Is(err, ErrNoLocation) {
+	if _, err := Open("", server, addr); !errors.Is(err, ErrNoLocation) {
 		t.Fatalf("未指定保存位置，得到 %v", err)
 	}
 	st := open(t, t.TempDir())
@@ -651,7 +653,7 @@ func TestBrokenMangaFileFailsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	var index *IndexDecodeError
-	if _, err := Open(root, server); !errors.As(err, &index) {
+	if _, err := Open(root, server, addr); !errors.As(err, &index) {
 		t.Fatalf("作品清单坏了没报出来：%v", err)
 	}
 }
@@ -688,32 +690,32 @@ func TestSaveCoverFailureLeavesNoPartialFile(t *testing.T) {
 	}
 }
 
-// 以前一台服务端一个目录，名字是地址的摘要。Suwayomi 的账号键就是地址，旧目录原地接着用，不搬家。
-func TestSuwayomiKeepsTheAddressDirectory(t *testing.T) {
+// 以前一台服务端一个目录，名字是地址的摘要。Suwayomi 单用户 0（旧版没有账号查询）的键就是地址，旧目录原地接着用。
+func TestSuwayomiSingleUserKeepsTheAddressDirectory(t *testing.T) {
 	root := t.TempDir()
 	// 旧版的 Dir：sha256(去掉末尾斜杠的地址) 前 8 字节
 	legacy := filepath.Join(root, "offline", "7ed8de7f0dc5ac1c")
-	for _, addr := range []string{"https://suwayomi.example", "https://suwayomi.example/"} {
-		if got := Dir(root, backend.Account{Instance: backend.SuwayomiAt(addr)}); got != legacy {
-			t.Errorf("%s 的目录是 %s，应是旧的 %s", addr, got, legacy)
+	for _, a := range []string{addr, addr + "/"} {
+		if got := Dir(root, backend.SuwayomiAt(a).Unclaimed()); got != legacy {
+			t.Errorf("%s 的目录是 %s，应是旧的 %s", a, got, legacy)
 		}
 	}
 }
 
-// 同一地址换成 Shiki、Shiki 上换个账号，都是另一个目录；查不到账号的不开。
+// 同一地址上换个账号、换成 Shiki，都是另一个目录；查不到账号的不开。
 func TestOtherBackendsAndAccountsGetTheirOwnDirectory(t *testing.T) {
 	root := t.TempDir()
-	shiki := backend.Instance{Kind: backend.Shiki, ID: "https://suwayomi.example"}
+	shiki := backend.Instance{Kind: backend.Shiki, ID: addr}
 	dirs := map[string]bool{Dir(root, server): true}
-	for _, owner := range []backend.Account{{Instance: shiki, User: 1}, {Instance: shiki, User: 2}, {Instance: backend.Instance{Kind: backend.Shiki, ID: "other"}, User: 1}} {
+	for _, owner := range []backend.Account{backend.AccountOf(backend.SuwayomiAt(addr), 1), backend.AccountOf(shiki, 1), backend.AccountOf(shiki, 2), backend.AccountOf(backend.Instance{Kind: backend.Shiki, ID: "other"}, 1)} {
 		d := Dir(root, owner)
 		if dirs[d] {
 			t.Errorf("%+v 和别的账号共用了目录 %s", owner, d)
 		}
 		dirs[d] = true
 	}
-	for _, owner := range []backend.Account{{Instance: shiki}, {Instance: backend.Instance{Kind: backend.Shiki}, User: 1}, {}} {
-		if _, err := Open(root, owner); !errors.Is(err, ErrNoLocation) {
+	for _, owner := range []backend.Account{{Instance: backend.SuwayomiAt(addr)}, {Instance: shiki, User: 1}, backend.AccountOf(backend.Instance{Kind: backend.Shiki}, 1), {}} {
+		if _, err := Open(root, owner, addr); !errors.Is(err, ErrNoLocation) {
 			t.Errorf("没查到账号的 %+v 不该打开离线副本：%v", owner, err)
 		}
 	}

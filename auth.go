@@ -59,7 +59,7 @@ func (a *app) connect() {
 			var local *offline.Store
 			var openErr error
 			if away && shelf == nil {
-				local, openErr = openShelf(root, last)
+				local, openErr = openShelf(root, last, addr)
 			}
 			return func() {
 				a.busy, a.authProblem = false, connectProblem(err)
@@ -90,7 +90,7 @@ func (a *app) connect() {
 		var local *offline.Store
 		var openErr error
 		if err == nil {
-			acct, local, openErr = openAccount(ctx, s, info.Instance, root, cur)
+			acct, local, openErr = openAccount(ctx, s, info.Instance, addr, root, cur)
 		}
 		return func() {
 			// 本机副本与账号等会话恢复或登录后再换上（useAccount），登录页上不开
@@ -122,18 +122,14 @@ func (a *app) connect() {
 }
 
 // openAccount 在会话恢复或登录后查出账号、打开它的离线副本，在后台跑。cur 是手里的副本，同一个账号的接着用。
-// 除 Suwayomi（本机数据按地址存）外要查到账号；查不到的这次连接不开按账号存的本机数据。
-// 返回的 error 只说离线副本打不开，账号照样换上。
-func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, root string, cur *offline.Store) (backend.Account, *offline.Store, error) {
-	acct := backend.Account{Instance: server}
-	if server.Kind != backend.Suwayomi {
-		user, err := s.CurrentUser(ctx)
-		if err != nil {
-			log.Printf("查不到当前账号，这次不开本机副本：%v", err)
-			return backend.Account{}, nil, nil
-		}
-		acct.User = user
+// 查不到账号的这次连接不开按账号存的本机数据。返回的 error 只说离线副本打不开，账号照样换上。
+func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, addr, root string, cur *offline.Store) (backend.Account, *offline.Store, error) {
+	user, err := s.CurrentUser(ctx)
+	if err != nil {
+		log.Printf("查不到当前账号，这次不开本机副本：%v", err)
+		return backend.Account{}, nil, nil
 	}
+	acct := backend.AccountOf(server, user)
 	switch {
 	case !acct.Resolved():
 		return backend.Account{}, nil, nil
@@ -141,17 +137,21 @@ func openAccount(ctx context.Context, s backend.Conn, server backend.Instance, r
 		return acct, cur, nil
 	case root == "":
 		return acct, nil, nil
+	case offline.WouldClaim(cur, acct):
+		// 书架开着升级前的目录，这时认领会从它脚下改名；这次不开，下次连上时再认领
+		log.Printf("本机副本正被书架占用，这次不认领")
+		return acct, nil, nil
 	}
-	st, err := openOffline(root, acct)
+	st, err := openOffline(root, acct, addr)
 	return acct, st, err
 }
 
 // openShelf 打开连不上时给看的离线副本：上次连上的那个账号的。
-func openShelf(root string, last backend.Account) (*offline.Store, error) {
+func openShelf(root string, last backend.Account, addr string) (*offline.Store, error) {
 	if root == "" || !last.Resolved() {
 		return nil, nil
 	}
-	return openOffline(root, last)
+	return openOffline(root, last, addr)
 }
 
 // noteOfflineOpen 记下离线副本这次打没打开：打不开时提示一次，原因留在「设置 › 离线阅读」里。
@@ -218,14 +218,14 @@ func (a *app) login() {
 		return
 	}
 	a.busy, a.authProblem = true, nil
-	s, ctx, server, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.activeOfflineRoot(), a.offStore()
+	s, ctx, server, addr, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.cfg.Server, a.activeOfflineRoot(), a.offStore()
 	a.later(func() func() {
 		err := s.Login(ctx, user, pw)
 		var acct backend.Account
 		var local *offline.Store
 		var openErr error
 		if err == nil {
-			acct, local, openErr = openAccount(ctx, s, server, root, cur)
+			acct, local, openErr = openAccount(ctx, s, server, addr, root, cur)
 		}
 		return func() {
 			a.busy = false

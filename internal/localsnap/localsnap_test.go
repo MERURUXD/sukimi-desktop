@@ -11,13 +11,13 @@ import (
 
 type payload struct{ N int }
 
-func at(addr string) backend.Account { return backend.Account{Instance: backend.SuwayomiAt(addr)} }
+func at(addr string) backend.Account { return backend.SuwayomiAt(addr).Unclaimed() }
 
 // 同一台 Shiki 上换个账号读不到上一个人的；查不到账号时不存也不读。
 func TestSnapshotsBelongToAnAccount(t *testing.T) {
 	s := Open(t.TempDir())
 	shiki := backend.Instance{Kind: backend.Shiki, ID: "inst"}
-	alice, bob := backend.Account{Instance: shiki, User: 1}, backend.Account{Instance: shiki, User: 2}
+	alice, bob := backend.AccountOf(shiki, 1), backend.AccountOf(shiki, 2)
 	if err := s.Save(s.Ticket(), "home", alice, "v1", payload{7}); err != nil {
 		t.Fatal(err)
 	}
