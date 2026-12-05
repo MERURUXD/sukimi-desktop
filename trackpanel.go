@@ -188,7 +188,7 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 			others.Children(func() {
 				ui.Text(c, locales.In(c.Locale()).TrackingNotSignedIn()).FontSize(fontBody).TextColor(t.TextMuted).Grow(1).SingleLine()
 				ui.Text(c, locales.In(c.Locale()).TrackingGoToSettings()).FontSize(fontBody).FontWeight(600).SingleLine()
-				ui.Icon(c, iconChevron).Size(14, 14).Opacity(0.5)
+				chevronEnd(c).Opacity(0.5)
 			}).OnClick(func() { a.section, a.settingsTab = sectionSettings, "tracking" })
 		case len(v.trackers) > 0 && (len(v.trackers) > 1 || v.bgm == nil):
 			a.otherTrackersRow(c, d, v)
@@ -231,7 +231,13 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 	score := int(math.Round(r.Score))
 	accent, _ := coverAccent(d.m, t)
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Gap(2).Label(locales.In(c.Locale()).TrackingMyScore()).Children(func() {
+		// 星形四周有留白，整行左移同样距离，让星尖和上面的徽标、下面的柱子贴着同一条边
+		stars := ui.Row(c).Gap(2).Margin(0, 0, 0, -starInset).Label(locales.In(c.Locale()).TrackingMyScore())
+		st := ui.Local(stars, starMotionKey{}, func() starMotion { return starMotion{shown: score, from: -1} })
+		if st.shown != score {
+			st.from, st.shown = st.shown, score
+		}
+		stars.Children(func() {
 			for i := 0; i < 5; i++ {
 				fill := float32(0)
 				switch {
@@ -240,16 +246,18 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 				case score == i*2+1:
 					fill = 0.5
 				}
-				ui.Box(c).Size(26, 26).Children(func() {
-					ui.Icon(c, iconStar).Size(26, 26).Opacity(0.35).Absolute().Left(0).Top(0)
-					if fill > 0 {
-						ui.Box(c).Absolute().Left(0).Top(0).Size(26*fill, 26).Clip().Children(func() {
-							ui.Icon(c, iconStarFill).Size(26, 26).TextColor(accent)
+				star := ui.Box(c).Size(starSize, starSize)
+				f, pop := st.animate(c, star, i, fill)
+				star.Children(func() {
+					ui.Icon(c, iconStar).Size(starSize, starSize).Opacity(0.35).Absolute().Left(0).Top(0)
+					if f > 0.001 {
+						ui.Box(c).Absolute().Left(0).Top(0).Size(starSize*f, starSize).Clip().Children(func() {
+							ui.Icon(c, iconStarFill).Size(starSize, starSize).TextColor(accent).TransformOrigin(0.5, 0.5).Scale(pop, pop)
 						})
 					}
 					for half := 1; half <= 2; half++ {
 						val := i*2 + half
-						b := ui.ButtonBase(c.Key("star-"+strconv.Itoa(val))).Label(locales.In(c.Locale()).TrackingScore(strconv.Itoa(val))).Absolute().Top(0).Size(13, 26)
+						b := ui.ButtonBase(c.Key("star-"+strconv.Itoa(val))).Label(locales.In(c.Locale()).TrackingScore(strconv.Itoa(val))).Absolute().Top(0).Size(starSize/2, starSize)
 						if half == 1 {
 							b.Left(0)
 						} else {
@@ -349,16 +357,20 @@ func (a *app) bgmRating(c *ui.Context, d *detail, v trackView) {
 			aria = locales.In(c.Locale()).TrackingDistributionMine(mine)
 		}
 		ui.Column(c).Label(aria).Children(func() {
-			ui.Row(c).Height(44).Gap(3).AlignItems(ui.End).Children(func() {
+			chart := ui.Row(c).Height(distH).Gap(3).AlignItems(ui.End)
+			born := ui.Local(chart, distBornKey{}, c.Now)
+			entering := c.Now().Sub(*born) < distEnterSince
+			chart.Children(func() {
 				for i, n := range s.Rating.Counts {
-					h := float32(4)
+					h := float32(distMinH)
 					if peak > 0 {
-						h = max(4, float32(n)/float32(peak)*44)
+						h = max(distMinH, float32(n)/float32(peak)*distH)
 					}
-					bar := ui.Box(c).Grow(1).Basis(0).Height(h).Radius(4).Background(trackColor(t))
+					tint := trackColor(t)
 					if mine == i+1 {
-						bar.Background(t.Text)
+						tint = t.Text
 					}
+					distBar(c, i, h, tint, entering)
 				}
 			})
 			ui.Row(c).Gap(3).Margin(4, 0, 0, 0).Children(func() {
@@ -449,7 +461,7 @@ func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 		if expired {
 			ui.Box(c).Size(6, 6).Radius(3).Background(t.Danger).Shrink(0)
 		}
-		ui.Icon(c, iconChevron).Size(14, 14).Opacity(0.5).Shrink(0)
+		chevronEnd(c).Opacity(0.5)
 	}).OnClick(func() { a.openTrackSheet(trackSheetAll, d.m.id, 0, 0) })
 }
 
@@ -478,8 +490,14 @@ func moreLink(c *ui.Context, label, aria string, do func()) {
 	t := c.Theme()
 	ui.ButtonBase(c.Key("more-" + label)).Label(aria).Height(24).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-		ui.Icon(c, iconChevron).Size(14, 14).TextColor(t.TextMuted)
+		chevronEnd(c).TextColor(t.TextMuted)
 	}).OnClick(do)
+}
+
+// chevronEnd 是行尾的小箭头。箭头笔画只占图标中间，右边留白约 4.7px，用负外边距把笔画推到行的右缘，
+// 和分布图等贴满整行宽度的内容右边对齐。
+func chevronEnd(c *ui.Context) ui.Element {
+	return ui.Icon(c, iconChevron).Size(chevronSize, chevronSize).Shrink(0).Margin(0, -chevronInset, 0, 0)
 }
 
 func chipButton(c *ui.Context, label string, do func()) {
