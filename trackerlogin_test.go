@@ -254,3 +254,29 @@ func TestTrackerLoginCancelledWhileSubmitting(t *testing.T) {
 		return h.tt.HasText(zh.SettingsTrackingStatus("MangaUpdates", zh.SettingsTrackingLoggedIn()))
 	})
 }
+
+// 等回调时改贴令牌：本机监听当场关，送回来的不再交给服务端，两种登录不同时进行。
+func TestTrackerLoginTokenWhileWaiting(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	callback := "http://127.0.0.1:" + freePort(t) + "/cb"
+	f := &fakeTrackerLogins{Conn: h.a.conn, trackers: []backend.Tracker{{ID: 2, Name: "Bangumi",
+		AuthURL: "https://bangumi.example/oauth/authorize?redirect_uri=" + url.QueryEscape(callback)}}}
+	h.a.conn, h.a.tracking = f, nil
+	h.openSettings(zh.SettingsTabTracking())
+	h.click(zh.TrackingLoginTo("Bangumi"))
+	h.until("等回调", func() bool { return h.tt.HasText(zh.TrackingLoginWaiting("Bangumi")) })
+	urls := h.tt.OpenedURLs()
+	u, _ := url.Parse(urls[len(urls)-1])
+	state := u.Query().Get("state")
+	h.typeInto(zh.TrackingLoginToken("Bangumi"), "bgm-token")
+	h.tt.Key(0, ui.KeyEnter)
+	if _, err := http.Get(callback + "?code=late&state=" + state); err == nil {
+		t.Fatal("改贴令牌后应关掉本机监听")
+	}
+	h.until("贴令牌登录", func() bool { return h.a.trackerLogin == nil })
+	if got := f.received(); !slices.Equal(got, []string{"bgm-token"}) {
+		t.Fatalf("交给服务端的 %q", got)
+	}
+}

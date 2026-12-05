@@ -26,9 +26,10 @@ type trackerLogin struct {
 	busy      bool
 	problem   catalogError
 	// ctx 管这次登录发出的请求（等回调、交令牌），收起即取消
-	ctx    context.Context
-	cancel context.CancelFunc
-	waiter *oauthcb.Waiter // 收起时当场关，马上能再登录
+	ctx      context.Context
+	cancel   context.CancelFunc
+	waiter   *oauthcb.Waiter    // 收起时当场关，马上能再登录
+	stopWait context.CancelFunc // 停止等回调
 }
 
 func (l *trackerLogin) close() {
@@ -48,8 +49,7 @@ func (a *app) closeTrackerLogin() {
 
 // startTrackerLogin 打开网站的登录页；登录页把用户送回本机的，在回环地址上等它。
 func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
-	logins, ok := a.conn.(backend.TrackerLogins)
-	if !ok {
+	if _, ok := a.conn.(backend.TrackerLogins); !ok {
 		return
 	}
 	a.closeTrackerLogin()
@@ -69,50 +69,63 @@ func (a *app) startTrackerLogin(openURL func(string), k backend.Tracker) {
 		}
 		open = withState
 		ctx, cancel := context.WithTimeout(l.ctx, trackerLoginWait)
-		l.listening, l.waiter = true, w
+		l.listening, l.waiter, l.stopWait = true, w, cancel
 		a.later(func() func() {
 			cb, err := w.Wait(ctx)
-			if err == nil {
-				err = logins.LoginTracker(ctx, l.tracker, cb, "")
-			}
-			text := loginErrorText(a.messages(), err, cb, callbackCode(cb))
-			cb = ""
 			return func() {
 				cancel()
-				if a.trackerLogin != l {
-					a.abandonedLogin(err)
-					return
+				if a.trackerLogin != l || !l.listening {
+					return // 已收起或改贴令牌：送回来的不用
 				}
 				l.listening = false
-				a.trackerLoginDone(l, err, text)
+				if err != nil {
+					a.trackerLoginDone(l, err, "")
+					return
+				}
+				a.exchangeTrackerLogin(l, cb, "")
 			}
 		})
 	}
 	if err := openMangaURL(open, openURL); err != nil {
 		l.problem = catalogError(locales.Messages.TrackingLoginBadURL)
-		if l.waiter != nil {
-			l.cancel()
-			l.waiter.Close()
-			l.listening = false
-			l.ctx, l.cancel = context.WithCancel(a.sessionCtx) // 还能贴令牌
-		}
+		l.stopListening() // 还能贴令牌
 	}
 }
 
-// submitTrackerToken 用贴的令牌登录。
+// stopListening 关掉本机监听，不再收网站送回来的。
+func (l *trackerLogin) stopListening() {
+	if l.waiter != nil {
+		l.stopWait()
+		l.waiter.Close()
+	}
+	l.listening = false
+}
+
+// submitTrackerToken 用贴的令牌登录：先关掉本机监听，两种登录不同时进行。
 func (a *app) submitTrackerToken() {
 	l := a.trackerLogin
-	logins, ok := a.conn.(backend.TrackerLogins)
-	if l == nil || !ok || l.busy || l.token == "" {
+	if l == nil || l.busy || l.token == "" {
 		return
 	}
 	token := l.token
-	l.token, l.busy, l.problem = "", true, nil
+	l.token = ""
+	l.stopListening()
+	a.exchangeTrackerLogin(l, "", token)
+}
+
+// exchangeTrackerLogin 把回调地址或令牌交给服务端。只在界面线程上调用，busy 让两种登录互斥：
+// 同时交两份不同账号的凭据，后回来的那份决定服务端登的是谁。
+func (a *app) exchangeTrackerLogin(l *trackerLogin, callbackURL, token string) {
+	logins, ok := a.conn.(backend.TrackerLogins)
+	if !ok || l.busy {
+		return
+	}
+	l.busy, l.problem = true, nil
 	ctx := l.ctx
 	a.later(func() func() {
-		err := logins.LoginTracker(ctx, l.tracker, "", token)
-		text := loginErrorText(a.messages(), err, token)
-		token = ""
+		err := logins.LoginTracker(ctx, l.tracker, callbackURL, token)
+		text := loginErrorText(a.messages(), err, callbackURL, callbackCode(callbackURL), token)
+		callbackURL, token = "", ""
 		return func() {
 			l.busy = false
 			if a.trackerLogin == l {
