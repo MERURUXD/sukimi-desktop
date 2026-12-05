@@ -90,6 +90,7 @@ func TestShikiAtTheSameAddressLeavesSuwayomiPendingAlone(t *testing.T) {
 
 // Shiki 上 A 的登录失效，B 在这台电脑上登录：A 留在本机的待回传进度不能发到 B 的账号上。
 func TestNextShikiUserDoesNotGetLastUsersPending(t *testing.T) {
+	heavyTest(t)
 	s := shikitest.Start(t)
 	aliceID, bobID := s.AddUser("alice", "alice-pass"), s.AddUser("bob", "bob-pass")
 	bob := s.Login("bob", "bob-pass")

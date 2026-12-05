@@ -20,6 +20,7 @@ import (
 // 在 Shiki 上找或建（不加入书库）再写。备份里原样带着的 Suwayomi 线上键不会被当成 Shiki 的标记。
 // 再恢复一次什么也不写。Suwayomi 那边只读，密码用完就清，Shiki 的登录不受影响。
 func TestShikiRestoresFromSuwayomi(t *testing.T) {
+	heavyTest(t)
 	const account = 3 // Suwayomi 的标记按账号存，键里带账号号
 	wire := map[string]string{
 		"sukimi.later.1":     "1700000000",
