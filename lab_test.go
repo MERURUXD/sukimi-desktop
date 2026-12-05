@@ -183,6 +183,22 @@ func TestComponentLabCharts(t *testing.T) {
 	if _, ok := tt.Find(zh.TrackingYou()); !ok {
 		t.Fatalf("有自己的分时分布下应标出 %q", zh.TrackingYou())
 	}
+	// 评分：「更多」要挂在详情页上的信息面板，Lab 里整块不接指针，按下去不开面板
+	if !tt.HasText(zh.LabChartsRatingInertHint()) {
+		t.Fatal("评分分布下应说明这块不接指针")
+	}
+	more, ok := tt.Find(zh.TrackingBangumiDetails())
+	if !ok {
+		more, ok = tt.Find(zh.TrackingMore())
+	}
+	if !ok {
+		t.Fatalf("找不到评分分布的 %q", zh.TrackingMore())
+	}
+	tt.ClickAt(more.X+more.W/2, more.Y+more.H/2)
+	tt.Frame()
+	if lab.host.trackSheet != nil {
+		t.Fatal("Lab 里按评分分布的「更多」不应打开追踪面板")
+	}
 
 	// 评分：没有自己的分时不标「你」，没有站点评分时分数写成破折号
 	if err := tt.Click(zh.LabChartsRatingPublic()); err != nil {

@@ -2241,6 +2241,7 @@
   "labChartsWide": "Wide",
   "labChartsEmpty": "Empty",
   "labChartsLoading": "Loading",
+  "labChartsRatingInertHint": "\"More\" opens the Bangumi info sheet on the title page, and the Lab has no title page, so this block ignores the pointer.",
   "labChartsInertHint": "Covers open the title page, and the Lab has no server, so card contents ignore the pointer.",
   "labMatLiquid": "Liquid",
   "labMatStandard": "Standard",

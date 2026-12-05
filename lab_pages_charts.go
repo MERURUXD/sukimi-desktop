@@ -242,9 +242,11 @@ func (l *labState) chartsRating(c *ui.Context, ch *labChartData) {
 			mine = &backend.Track{Score: 7}
 		}
 	}
-	ui.Column(c.Key("chart-rating")).Width(asideW).Children(func() {
+	// 「更多」会打开挂在详情页上的 Bangumi 信息面板，Lab 没有详情页，所以整块不接指针。
+	ui.Column(c.Key("chart-rating")).Width(asideW).IgnoreInput(true).Children(func() {
 		l.host.bgmRating(c, &detail{m: ch.works[0]}, trackView{subject: s, bgmRecord: mine})
 	})
+	ui.Text(c, locales.In(c.Locale()).LabChartsRatingInertHint()).FontSize(fontSmall).TextColor(kitTokens(c).InkMuted).Wrap()
 }
 
 // chartsCard 用首页的卡片外壳画一张小组件：宽度按首页网格的半宽、整宽算；宽屏固定 1360，放进横向滚动里看满一年并带「读得最多」的排法。
