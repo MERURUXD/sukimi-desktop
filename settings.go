@@ -429,6 +429,7 @@ func (a *app) serverSettings(c *ui.Context) {
 	})
 	if login {
 		sectionHead(c, m.SettingsServerAccount(), "", nil).Margin(30, 0, 6, 0)
+		a.changePasswordRow(c)
 		settingRow(c, m.SettingsServerSignOut(), "", func() {
 			if !a.askOut {
 				softButton(c.Key("settings-sign-out"), m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
@@ -446,6 +447,7 @@ func (a *app) serverSettings(c *ui.Context) {
 			})
 		})
 	}
+	a.usersSection(c)
 	a.serverConfSettings(c)
 }
 

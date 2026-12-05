@@ -22,6 +22,8 @@ const (
 	screenMain
 	screenReader
 	screenOffline
+	// screenSetup 是还没有账号的 Shiki 的初始化页
+	screenSetup
 )
 
 const (
@@ -57,7 +59,11 @@ type app struct {
 	stop       context.CancelFunc
 
 	username, password string
-	authProblem        catalogError
+	// 初始化页的令牌与第二遍密码，同密码一样发出即清
+	setupToken, password2 string
+	// authNotice 是登录页上不算出错的说明（如改了密码要重新登录），authProblem 优先
+	authNotice  catalogError
+	authProblem catalogError
 
 	section        string
 	mainNav        ui.Handle // 主侧栏，侧栏图标按它有没有焦点取色
@@ -186,6 +192,7 @@ type app struct {
 	tracking        *trackingState
 	changes         pendingChanges
 	accountSettings *accountSettings
+	accounts        *accountsView
 	bangumi         *bangumiState
 	bangumiStore    *bangumi.Store
 	bangumiClient   *bangumi.Client
@@ -243,7 +250,7 @@ func (a *app) later(fn func() func()) {
 
 // gql 给还没换到 backend 接口的代码用（白名单见 api_guard_test.go）；没连上或连的不是 Suwayomi 时为 nil。
 func (a *app) resetSession() {
-	a.authProblem = nil
+	a.authProblem, a.authNotice = nil, nil
 	a.atLoginErr = nil
 	// 提示里的重试带着旧会话的作品、章节编号，换会话一并作废
 	a.toasts, a.toastsReset = nil, true
@@ -280,7 +287,7 @@ func (a *app) resetSession() {
 	a.drafts, a.catSheet, a.categoryWrite = settingsDrafts{}, nil, categoryWrite{}
 	a.migration, a.migrationSearch, a.migSheet, a.batchMig = nil, nil, nil, nil
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
-	a.suwayomiImport, a.serverConf, a.accountSettings = nil, nil, nil
+	a.suwayomiImport, a.serverConf, a.accountSettings, a.accounts = nil, nil, nil, nil
 	a.extensionStores = nil
 	// 列的是旧服务端地址上的目录；正在数、删的那次（busy）照样跑完再放开
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
@@ -393,6 +400,8 @@ func (a *app) view(c *ui.Context) {
 		a.connectView(c)
 	case screenLogin:
 		a.loginView(c)
+	case screenSetup:
+		a.setupView(c)
 	case screenMain:
 		a.mainView(c)
 	case screenOffline:

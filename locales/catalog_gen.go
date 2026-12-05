@@ -235,6 +235,156 @@ func (msgs Messages) AuthPassword() string {
 	return Catalog.Format(msgs.locale, "authPassword", nil)
 }
 
+// AuthPasswordAgain says "再次输入密码"
+// in the language the app shows.
+func AuthPasswordAgain() string { return In(i18n.Locale()).AuthPasswordAgain() }
+
+// AuthPasswordAgain says "再次输入密码"
+// in the language of msgs.
+func (msgs Messages) AuthPasswordAgain() string {
+	return Catalog.Format(msgs.locale, "authPasswordAgain", nil)
+}
+
+// AuthPasswordLength says "至少 {count} 个字符"
+// in the language the app shows.
+func AuthPasswordLength(count string) string { return In(i18n.Locale()).AuthPasswordLength(count) }
+
+// AuthPasswordLength says "至少 {count} 个字符"
+// in the language of msgs.
+func (msgs Messages) AuthPasswordLength(count string) string {
+	return Catalog.Format(msgs.locale, "authPasswordLength", map[string]any{"count": count})
+}
+
+// AuthPasswordTooShort says "密码至少要 {count} 个字符"
+// in the language the app shows.
+func AuthPasswordTooShort(count string) string { return In(i18n.Locale()).AuthPasswordTooShort(count) }
+
+// AuthPasswordTooShort says "密码至少要 {count} 个字符"
+// in the language of msgs.
+func (msgs Messages) AuthPasswordTooShort(count string) string {
+	return Catalog.Format(msgs.locale, "authPasswordTooShort", map[string]any{"count": count})
+}
+
+// AuthPasswordMismatch says "两次输入的密码不一致"
+// in the language the app shows.
+func AuthPasswordMismatch() string { return In(i18n.Locale()).AuthPasswordMismatch() }
+
+// AuthPasswordMismatch says "两次输入的密码不一致"
+// in the language of msgs.
+func (msgs Messages) AuthPasswordMismatch() string {
+	return Catalog.Format(msgs.locale, "authPasswordMismatch", nil)
+}
+
+// AuthPasswordChanged says "密码已更改，所有设备都需重新登录"
+// in the language the app shows.
+func AuthPasswordChanged() string { return In(i18n.Locale()).AuthPasswordChanged() }
+
+// AuthPasswordChanged says "密码已更改，所有设备都需重新登录"
+// in the language of msgs.
+func (msgs Messages) AuthPasswordChanged() string {
+	return Catalog.Format(msgs.locale, "authPasswordChanged", nil)
+}
+
+// AuthSetupTitle says "初始化服务端"
+// in the language the app shows.
+func AuthSetupTitle() string { return In(i18n.Locale()).AuthSetupTitle() }
+
+// AuthSetupTitle says "初始化服务端"
+// in the language of msgs.
+func (msgs Messages) AuthSetupTitle() string {
+	return Catalog.Format(msgs.locale, "authSetupTitle", nil)
+}
+
+// AuthSetupHint says "这台 Shiki 还没有账号。创建的第一个账号为管理员。"
+// in the language the app shows.
+func AuthSetupHint() string { return In(i18n.Locale()).AuthSetupHint() }
+
+// AuthSetupHint says "这台 Shiki 还没有账号。创建的第一个账号为管理员。"
+// in the language of msgs.
+func (msgs Messages) AuthSetupHint() string {
+	return Catalog.Format(msgs.locale, "authSetupHint", nil)
+}
+
+// AuthSetupToken says "初始化令牌"
+// in the language the app shows.
+func AuthSetupToken() string { return In(i18n.Locale()).AuthSetupToken() }
+
+// AuthSetupToken says "初始化令牌"
+// in the language of msgs.
+func (msgs Messages) AuthSetupToken() string {
+	return Catalog.Format(msgs.locale, "authSetupToken", nil)
+}
+
+// AuthSetupTokenHint says "在服务端数据目录的 setup-token 文件里"
+// in the language the app shows.
+func AuthSetupTokenHint() string { return In(i18n.Locale()).AuthSetupTokenHint() }
+
+// AuthSetupTokenHint says "在服务端数据目录的 setup-token 文件里"
+// in the language of msgs.
+func (msgs Messages) AuthSetupTokenHint() string {
+	return Catalog.Format(msgs.locale, "authSetupTokenHint", nil)
+}
+
+// AuthAdminName says "管理员用户名"
+// in the language the app shows.
+func AuthAdminName() string { return In(i18n.Locale()).AuthAdminName() }
+
+// AuthAdminName says "管理员用户名"
+// in the language of msgs.
+func (msgs Messages) AuthAdminName() string {
+	return Catalog.Format(msgs.locale, "authAdminName", nil)
+}
+
+// AuthSetupSubmit says "创建并登录"
+// in the language the app shows.
+func AuthSetupSubmit() string { return In(i18n.Locale()).AuthSetupSubmit() }
+
+// AuthSetupSubmit says "创建并登录"
+// in the language of msgs.
+func (msgs Messages) AuthSetupSubmit() string {
+	return Catalog.Format(msgs.locale, "authSetupSubmit", nil)
+}
+
+// AuthSetupBusy says "正在创建…"
+// in the language the app shows.
+func AuthSetupBusy() string { return In(i18n.Locale()).AuthSetupBusy() }
+
+// AuthSetupBusy says "正在创建…"
+// in the language of msgs.
+func (msgs Messages) AuthSetupBusy() string {
+	return Catalog.Format(msgs.locale, "authSetupBusy", nil)
+}
+
+// AuthSetupFieldsRequired says "请填写令牌、用户名和密码"
+// in the language the app shows.
+func AuthSetupFieldsRequired() string { return In(i18n.Locale()).AuthSetupFieldsRequired() }
+
+// AuthSetupFieldsRequired says "请填写令牌、用户名和密码"
+// in the language of msgs.
+func (msgs Messages) AuthSetupFieldsRequired() string {
+	return Catalog.Format(msgs.locale, "authSetupFieldsRequired", nil)
+}
+
+// AuthSetupBadToken says "初始化令牌不对，请从服务端数据目录的 setup-token 文件重新复制"
+// in the language the app shows.
+func AuthSetupBadToken() string { return In(i18n.Locale()).AuthSetupBadToken() }
+
+// AuthSetupBadToken says "初始化令牌不对，请从服务端数据目录的 setup-token 文件重新复制"
+// in the language of msgs.
+func (msgs Messages) AuthSetupBadToken() string {
+	return Catalog.Format(msgs.locale, "authSetupBadToken", nil)
+}
+
+// AuthSetupFailed says "未能初始化：{detail}"
+// in the language the app shows.
+func AuthSetupFailed(detail string) string { return In(i18n.Locale()).AuthSetupFailed(detail) }
+
+// AuthSetupFailed says "未能初始化：{detail}"
+// in the language of msgs.
+func (msgs Messages) AuthSetupFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "authSetupFailed", map[string]any{"detail": detail})
+}
+
 // AuthPasswordHint says "密码仅用于登录，应用不会将其保存在本机。"
 // in the language the app shows.
 func AuthPasswordHint() string { return In(i18n.Locale()).AuthPasswordHint() }
@@ -4083,11 +4233,11 @@ func (msgs Messages) ErrorNotSupported() string {
 	return Catalog.Format(msgs.locale, "errorNotSupported", nil)
 }
 
-// ErrorSetupRequired says "这台 Shiki 服务端还没有账号，请先在服务端上完成初始化再连接"
+// ErrorSetupRequired says "这台 Shiki 服务端还没有账号，请重新连接以完成初始化"
 // in the language the app shows.
 func ErrorSetupRequired() string { return In(i18n.Locale()).ErrorSetupRequired() }
 
-// ErrorSetupRequired says "这台 Shiki 服务端还没有账号，请先在服务端上完成初始化再连接"
+// ErrorSetupRequired says "这台 Shiki 服务端还没有账号，请重新连接以完成初始化"
 // in the language of msgs.
 func (msgs Messages) ErrorSetupRequired() string {
 	return Catalog.Format(msgs.locale, "errorSetupRequired", nil)
@@ -17985,6 +18135,282 @@ func SettingsServerAccount() string { return In(i18n.Locale()).SettingsServerAcc
 // in the language of msgs.
 func (msgs Messages) SettingsServerAccount() string {
 	return Catalog.Format(msgs.locale, "settingsServerAccount", nil)
+}
+
+// SettingsChangePassword says "修改密码"
+// in the language the app shows.
+func SettingsChangePassword() string { return In(i18n.Locale()).SettingsChangePassword() }
+
+// SettingsChangePassword says "修改密码"
+// in the language of msgs.
+func (msgs Messages) SettingsChangePassword() string {
+	return Catalog.Format(msgs.locale, "settingsChangePassword", nil)
+}
+
+// SettingsChangePasswordHint says "改后所有设备都需重新登录"
+// in the language the app shows.
+func SettingsChangePasswordHint() string { return In(i18n.Locale()).SettingsChangePasswordHint() }
+
+// SettingsChangePasswordHint says "改后所有设备都需重新登录"
+// in the language of msgs.
+func (msgs Messages) SettingsChangePasswordHint() string {
+	return Catalog.Format(msgs.locale, "settingsChangePasswordHint", nil)
+}
+
+// SettingsChangePasswordAction says "修改…"
+// in the language the app shows.
+func SettingsChangePasswordAction() string { return In(i18n.Locale()).SettingsChangePasswordAction() }
+
+// SettingsChangePasswordAction says "修改…"
+// in the language of msgs.
+func (msgs Messages) SettingsChangePasswordAction() string {
+	return Catalog.Format(msgs.locale, "settingsChangePasswordAction", nil)
+}
+
+// SettingsCurrentPassword says "当前密码"
+// in the language the app shows.
+func SettingsCurrentPassword() string { return In(i18n.Locale()).SettingsCurrentPassword() }
+
+// SettingsCurrentPassword says "当前密码"
+// in the language of msgs.
+func (msgs Messages) SettingsCurrentPassword() string {
+	return Catalog.Format(msgs.locale, "settingsCurrentPassword", nil)
+}
+
+// SettingsNewPassword says "新密码"
+// in the language the app shows.
+func SettingsNewPassword() string { return In(i18n.Locale()).SettingsNewPassword() }
+
+// SettingsNewPassword says "新密码"
+// in the language of msgs.
+func (msgs Messages) SettingsNewPassword() string {
+	return Catalog.Format(msgs.locale, "settingsNewPassword", nil)
+}
+
+// SettingsCurrentPasswordRequired says "请填写当前密码"
+// in the language the app shows.
+func SettingsCurrentPasswordRequired() string {
+	return In(i18n.Locale()).SettingsCurrentPasswordRequired()
+}
+
+// SettingsCurrentPasswordRequired says "请填写当前密码"
+// in the language of msgs.
+func (msgs Messages) SettingsCurrentPasswordRequired() string {
+	return Catalog.Format(msgs.locale, "settingsCurrentPasswordRequired", nil)
+}
+
+// SettingsCurrentPasswordWrong says "当前密码不对"
+// in the language the app shows.
+func SettingsCurrentPasswordWrong() string { return In(i18n.Locale()).SettingsCurrentPasswordWrong() }
+
+// SettingsCurrentPasswordWrong says "当前密码不对"
+// in the language of msgs.
+func (msgs Messages) SettingsCurrentPasswordWrong() string {
+	return Catalog.Format(msgs.locale, "settingsCurrentPasswordWrong", nil)
+}
+
+// SettingsChangePasswordFailed says "未能修改密码：{detail}"
+// in the language the app shows.
+func SettingsChangePasswordFailed(detail string) string {
+	return In(i18n.Locale()).SettingsChangePasswordFailed(detail)
+}
+
+// SettingsChangePasswordFailed says "未能修改密码：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsChangePasswordFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsChangePasswordFailed", map[string]any{"detail": detail})
+}
+
+// SettingsUsers says "账号管理"
+// in the language the app shows.
+func SettingsUsers() string { return In(i18n.Locale()).SettingsUsers() }
+
+// SettingsUsers says "账号管理"
+// in the language of msgs.
+func (msgs Messages) SettingsUsers() string {
+	return Catalog.Format(msgs.locale, "settingsUsers", nil)
+}
+
+// SettingsUsersLoadFailed says "未能载入账号：{detail}"
+// in the language the app shows.
+func SettingsUsersLoadFailed(detail string) string {
+	return In(i18n.Locale()).SettingsUsersLoadFailed(detail)
+}
+
+// SettingsUsersLoadFailed says "未能载入账号：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsUsersLoadFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsUsersLoadFailed", map[string]any{"detail": detail})
+}
+
+// SettingsUserAdmin says "管理员"
+// in the language the app shows.
+func SettingsUserAdmin() string { return In(i18n.Locale()).SettingsUserAdmin() }
+
+// SettingsUserAdmin says "管理员"
+// in the language of msgs.
+func (msgs Messages) SettingsUserAdmin() string {
+	return Catalog.Format(msgs.locale, "settingsUserAdmin", nil)
+}
+
+// SettingsUserRegular says "普通账号"
+// in the language the app shows.
+func SettingsUserRegular() string { return In(i18n.Locale()).SettingsUserRegular() }
+
+// SettingsUserRegular says "普通账号"
+// in the language of msgs.
+func (msgs Messages) SettingsUserRegular() string {
+	return Catalog.Format(msgs.locale, "settingsUserRegular", nil)
+}
+
+// SettingsUserSelf says "当前账号"
+// in the language the app shows.
+func SettingsUserSelf() string { return In(i18n.Locale()).SettingsUserSelf() }
+
+// SettingsUserSelf says "当前账号"
+// in the language of msgs.
+func (msgs Messages) SettingsUserSelf() string {
+	return Catalog.Format(msgs.locale, "settingsUserSelf", nil)
+}
+
+// SettingsUserCreated says "创建于 {date}"
+// in the language the app shows.
+func SettingsUserCreated(date string) string { return In(i18n.Locale()).SettingsUserCreated(date) }
+
+// SettingsUserCreated says "创建于 {date}"
+// in the language of msgs.
+func (msgs Messages) SettingsUserCreated(date string) string {
+	return Catalog.Format(msgs.locale, "settingsUserCreated", map[string]any{"date": date})
+}
+
+// SettingsResetPassword says "重置密码"
+// in the language the app shows.
+func SettingsResetPassword() string { return In(i18n.Locale()).SettingsResetPassword() }
+
+// SettingsResetPassword says "重置密码"
+// in the language of msgs.
+func (msgs Messages) SettingsResetPassword() string {
+	return Catalog.Format(msgs.locale, "settingsResetPassword", nil)
+}
+
+// SettingsNewPasswordFor says "{name} 的新密码"
+// in the language the app shows.
+func SettingsNewPasswordFor(name string) string {
+	return In(i18n.Locale()).SettingsNewPasswordFor(name)
+}
+
+// SettingsNewPasswordFor says "{name} 的新密码"
+// in the language of msgs.
+func (msgs Messages) SettingsNewPasswordFor(name string) string {
+	return Catalog.Format(msgs.locale, "settingsNewPasswordFor", map[string]any{"name": name})
+}
+
+// SettingsResetPasswordFailed says "未能重置密码：{detail}"
+// in the language the app shows.
+func SettingsResetPasswordFailed(detail string) string {
+	return In(i18n.Locale()).SettingsResetPasswordFailed(detail)
+}
+
+// SettingsResetPasswordFailed says "未能重置密码：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsResetPasswordFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsResetPasswordFailed", map[string]any{"detail": detail})
+}
+
+// SettingsDeleteUser says "删除账号「{name}」"
+// in the language the app shows.
+func SettingsDeleteUser(name string) string { return In(i18n.Locale()).SettingsDeleteUser(name) }
+
+// SettingsDeleteUser says "删除账号「{name}」"
+// in the language of msgs.
+func (msgs Messages) SettingsDeleteUser(name string) string {
+	return Catalog.Format(msgs.locale, "settingsDeleteUser", map[string]any{"name": name})
+}
+
+// SettingsDeleteUserPrompt says "删除账号「{name}」？"
+// in the language the app shows.
+func SettingsDeleteUserPrompt(name string) string {
+	return In(i18n.Locale()).SettingsDeleteUserPrompt(name)
+}
+
+// SettingsDeleteUserPrompt says "删除账号「{name}」？"
+// in the language of msgs.
+func (msgs Messages) SettingsDeleteUserPrompt(name string) string {
+	return Catalog.Format(msgs.locale, "settingsDeleteUserPrompt", map[string]any{"name": name})
+}
+
+// SettingsDeleteUserHint says "其书库、阅读记录与追踪将一并删除，无法恢复"
+// in the language the app shows.
+func SettingsDeleteUserHint() string { return In(i18n.Locale()).SettingsDeleteUserHint() }
+
+// SettingsDeleteUserHint says "其书库、阅读记录与追踪将一并删除，无法恢复"
+// in the language of msgs.
+func (msgs Messages) SettingsDeleteUserHint() string {
+	return Catalog.Format(msgs.locale, "settingsDeleteUserHint", nil)
+}
+
+// SettingsDeleteUserFailed says "未能删除账号：{detail}"
+// in the language the app shows.
+func SettingsDeleteUserFailed(detail string) string {
+	return In(i18n.Locale()).SettingsDeleteUserFailed(detail)
+}
+
+// SettingsDeleteUserFailed says "未能删除账号：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsDeleteUserFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsDeleteUserFailed", map[string]any{"detail": detail})
+}
+
+// SettingsNewUser says "新建账号"
+// in the language the app shows.
+func SettingsNewUser() string { return In(i18n.Locale()).SettingsNewUser() }
+
+// SettingsNewUser says "新建账号"
+// in the language of msgs.
+func (msgs Messages) SettingsNewUser() string {
+	return Catalog.Format(msgs.locale, "settingsNewUser", nil)
+}
+
+// SettingsCreateUser says "新建"
+// in the language the app shows.
+func SettingsCreateUser() string { return In(i18n.Locale()).SettingsCreateUser() }
+
+// SettingsCreateUser says "新建"
+// in the language of msgs.
+func (msgs Messages) SettingsCreateUser() string {
+	return Catalog.Format(msgs.locale, "settingsCreateUser", nil)
+}
+
+// SettingsUserNameRequired says "请填写用户名"
+// in the language the app shows.
+func SettingsUserNameRequired() string { return In(i18n.Locale()).SettingsUserNameRequired() }
+
+// SettingsUserNameRequired says "请填写用户名"
+// in the language of msgs.
+func (msgs Messages) SettingsUserNameRequired() string {
+	return Catalog.Format(msgs.locale, "settingsUserNameRequired", nil)
+}
+
+// SettingsUserNameTaken says "已有名为「{name}」的账号"
+// in the language the app shows.
+func SettingsUserNameTaken(name string) string { return In(i18n.Locale()).SettingsUserNameTaken(name) }
+
+// SettingsUserNameTaken says "已有名为「{name}」的账号"
+// in the language of msgs.
+func (msgs Messages) SettingsUserNameTaken(name string) string {
+	return Catalog.Format(msgs.locale, "settingsUserNameTaken", map[string]any{"name": name})
+}
+
+// SettingsCreateUserFailed says "未能新建账号：{detail}"
+// in the language the app shows.
+func SettingsCreateUserFailed(detail string) string {
+	return In(i18n.Locale()).SettingsCreateUserFailed(detail)
+}
+
+// SettingsCreateUserFailed says "未能新建账号：{detail}"
+// in the language of msgs.
+func (msgs Messages) SettingsCreateUserFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "settingsCreateUserFailed", map[string]any{"detail": detail})
 }
 
 // SettingsServerAddress says "地址"
