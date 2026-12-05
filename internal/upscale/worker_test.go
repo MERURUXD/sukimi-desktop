@@ -3,6 +3,8 @@ package upscale
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"image"
 	"image/color"
@@ -17,15 +19,15 @@ import (
 )
 
 type fakeTileSession struct {
-	onTile func(ctx context.Context, in, out []float32) error
+	onTile func(ctx context.Context, inSide, outSide int, in, out []float32) error
 	closed atomic.Int32
 }
 
-func (f *fakeTileSession) RunTile(ctx context.Context, in, out []float32) error {
+func (f *fakeTileSession) RunTile(ctx context.Context, inSide, outSide int, in, out []float32) error {
 	if f.onTile != nil {
-		return f.onTile(ctx, in, out)
+		return f.onTile(ctx, inSide, outSide, in, out)
 	}
-	return identityTile2x(ctx, in, out)
+	return identityTile2x(ctx, inSide, outSide, in, out)
 }
 
 func (f *fakeTileSession) Close() {
@@ -84,19 +86,22 @@ func samplePNGBytes(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-func installFakeV3Manager(t *testing.T) *Manager {
+func installFakeDirectMLManager(t *testing.T, withUltra bool) *Manager {
 	t.Helper()
 	zipBytes, sum := buildTestZip(t, map[string]string{
-		"onnxruntime.dll":                  "ort",
-		"DirectML.dll":                     "dml",
-		"onnxruntime_providers_shared.dll": "shared",
-		"models/noise1_scale2x.onnx":       "onnx",
+		"onnxruntime.dll":                     "ort",
+		"DirectML.dll":                        "dml",
+		"onnxruntime_providers_shared.dll":    "shared",
+		"models/noise1_scale2x.onnx":          "onnx",
+		"models/ijanai_v3detail_span_2x.onnx": "span",
 	})
+	addonBytes := []byte("animesharp-v4-onnx")
+	addonSum := sha256.Sum256(addonBytes)
 	root := t.TempDir()
 	mgr := NewManagerWith(root, nil, []EngineSpec{
 		{
-			ID:           EngineWaifu2xV3,
-			Name:         "waifu2x-v3-directml",
+			ID:           EngineDirectML,
+			Name:         "sukimi-upscale-directml",
 			Version:      "test",
 			SHA256:       sum,
 			ArchiveBytes: int64(len(zipBytes)),
@@ -105,17 +110,41 @@ func installFakeV3Manager(t *testing.T) *Manager {
 				"DirectML.dll",
 				"onnxruntime_providers_shared.dll",
 				"models/noise1_scale2x.onnx",
+				"models/ijanai_v3detail_span_2x.onnx",
 			},
 			RequiredDirs: []string{"models"},
 		},
+		{
+			ID:             EngineAnimeSharpV4,
+			Name:           "animesharp-v4",
+			Version:        "test",
+			SHA256:         hex.EncodeToString(addonSum[:]),
+			ArchiveBytes:   int64(len(addonBytes)),
+			SingleFile:     "models/animesharp_v4_fast_rcan_pu_2x.onnx",
+			RequiresEngine: EngineDirectML,
+			RequiredFiles:  []string{"models/animesharp_v4_fast_rcan_pu_2x.onnx"},
+			RequiredDirs:   []string{"models"},
+		},
 	})
-	// 直接写入测试目录模拟已安装，不依赖网络。
-	dir := mgr.engineDir(EngineWaifu2xV3)
+	dir := mgr.engineDir(EngineDirectML)
 	if err := extractSafeZipFromBytes(t, zipBytes, dir); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateAndStamp(dir, mgr.catalog[EngineWaifu2xV3]); err != nil {
+	if err := validateAndStamp(dir, mgr.catalog[EngineDirectML]); err != nil {
 		t.Fatal(err)
+	}
+	if withUltra {
+		uDir := mgr.engineDir(EngineAnimeSharpV4)
+		mPath := filepath.Join(uDir, "models", "animesharp_v4_fast_rcan_pu_2x.onnx")
+		if err := os.MkdirAll(filepath.Dir(mPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(mPath, addonBytes, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := validateAndStamp(uDir, mgr.catalog[EngineAnimeSharpV4]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return mgr
 }
@@ -129,10 +158,12 @@ func extractSafeZipFromBytes(t *testing.T, raw []byte, dst string) error {
 	return extractSafeZip(p, dst)
 }
 
-func TestONNXRunnerReusesSessionAndCancelsMidTile(t *testing.T) {
-	mgr := installFakeV3Manager(t)
+func TestONNXRunnerReusesSessionSwitchesModelsAndCancelsMidTile(t *testing.T) {
+	mgr := installFakeDirectMLManager(t, true)
 
 	var opens, spawns atomic.Int32
+	var openedModels []string
+	var openMu sync.Mutex
 	var sessRef *fakeTileSession
 	blockFirst := make(chan struct{})
 	firstEntered := make(chan struct{})
@@ -145,10 +176,13 @@ func TestONNXRunnerReusesSessionAndCancelsMidTile(t *testing.T) {
 		cancelGrace: time.Second,
 		spawn: func() (workerTransport, error) {
 			spawns.Add(1)
-			return newPipeWorkerTransport(func(_, _ string, _ int) (tileSession, error) {
+			return newPipeWorkerTransport(func(pluginDir, modelPath string, _ int) (tileSession, error) {
 				opens.Add(1)
+				openMu.Lock()
+				openedModels = append(openedModels, filepath.Base(pluginDir)+"/"+filepath.Base(modelPath))
+				openMu.Unlock()
 				s := &fakeTileSession{
-					onTile: func(ctx context.Context, in, out []float32) error {
+					onTile: func(ctx context.Context, inSide, outSide int, in, out []float32) error {
 						blocked := false
 						blockOnce.Do(func() {
 							blocked = true
@@ -161,7 +195,7 @@ func TestONNXRunnerReusesSessionAndCancelsMidTile(t *testing.T) {
 						if blocked && ctx.Err() != nil {
 							return ctx.Err()
 						}
-						return identityTile2x(ctx, in, out)
+						return identityTile2x(ctx, inSide, outSide, in, out)
 					},
 				}
 				sessRef = s
@@ -186,7 +220,7 @@ func TestONNXRunnerReusesSessionAndCancelsMidTile(t *testing.T) {
 		t.Fatalf("取消后期望 context.Canceled，实际 %v", err)
 	}
 
-	// 2. 紧接着两次正常推理应复用同一个 worker 与同一个会话。
+	// 2. 紧接着两次同模型推理应复用同一个 worker 与同一个会话。
 	for _, id := range []string{"p2", "p3"} {
 		outMap, err := runner.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: id, Data: in}})
 		if err != nil {
@@ -197,13 +231,39 @@ func TestONNXRunnerReusesSessionAndCancelsMidTile(t *testing.T) {
 			t.Fatalf("输出尺寸异常：err=%v bounds=%v", err, img)
 		}
 	}
-
 	if spawns.Load() != 1 || opens.Load() != 1 {
 		t.Fatalf("常驻工作进程或会话未复用：spawns=%d opens=%d", spawns.Load(), opens.Load())
 	}
 
-	// 3. StopEngine 应干净关闭会话与子进程，下一次请求再重新拉起。
-	runner.StopEngine(EngineWaifu2xV3)
+	// 3. 切到轻量档（SPAN）与极高画质档（AnimeSharpV4，复用 directml 运行时目录）应在同一进程内热切换会话。
+	for _, mid := range []ModelID{ModelIJaNaiV3SPAN, ModelAnimeSharpV4} {
+		outMap, err := runner.RunBatch(context.Background(), mid, []BatchInput{{ID: string(mid), Data: in}})
+		if err != nil {
+			t.Fatalf("切换模型 %s 推理失败：%v", mid, err)
+		}
+		img, err := png.Decode(bytes.NewReader(outMap[string(mid)]))
+		if err != nil || img.Bounds().Dx() != 80 || img.Bounds().Dy() != 60 {
+			t.Fatalf("模型 %s 输出尺寸异常：err=%v bounds=%v", mid, err, img)
+		}
+	}
+	if spawns.Load() != 1 || opens.Load() != 3 {
+		t.Fatalf("三档切换应复用同一常驻子进程并打开 3 个会话：spawns=%d opens=%d", spawns.Load(), opens.Load())
+	}
+	openMu.Lock()
+	wantOpened := []string{
+		"directml/noise1_scale2x.onnx",
+		"directml/ijanai_v3detail_span_2x.onnx",
+		"directml/animesharp_v4_fast_rcan_pu_2x.onnx",
+	}
+	for i, w := range wantOpened {
+		if i >= len(openedModels) || openedModels[i] != w {
+			t.Fatalf("打开的模型路径序列 = %v，期望 %v", openedModels, wantOpened)
+		}
+	}
+	openMu.Unlock()
+
+	// 4. StopEngine(EngineAnimeSharpV4) 也应关闭常驻进程释放模型句柄。
+	runner.StopEngine(EngineAnimeSharpV4)
 	if sessRef == nil || sessRef.closed.Load() != 1 {
 		t.Fatal("StopEngine 后底层会话未关闭")
 	}
@@ -215,8 +275,22 @@ func TestONNXRunnerReusesSessionAndCancelsMidTile(t *testing.T) {
 	}
 }
 
+func TestONNXRunnerValidation(t *testing.T) {
+	r := NewONNXRunner(NewManager(t.TempDir()), GPUAuto)
+	out, err := r.RunBatch(context.Background(), ModelWaifu2xV3Art, nil)
+	if err != nil || len(out) != 0 {
+		t.Fatalf("空输入应直接返回空结果：%v %v", out, err)
+	}
+	if _, err := r.RunBatch(context.Background(), ModelID("unknown"), []BatchInput{{ID: "1", Data: []byte("x")}}); err == nil {
+		t.Fatal("未知模型应当报错")
+	}
+	if _, err := r.RunBatch(context.Background(), ModelWaifu2xV3Art, []BatchInput{{ID: "1", Data: []byte("x")}}); err == nil {
+		t.Fatal("未安装引擎应当报错")
+	}
+}
+
 func TestONNXRunnerIdleTimeoutShutsDownWorker(t *testing.T) {
-	mgr := installFakeV3Manager(t)
+	mgr := installFakeDirectMLManager(t, false)
 
 	closedCh := make(chan struct{}, 2)
 	runner := &ONNXRunner{
@@ -247,8 +321,8 @@ type closeNotifySession struct {
 	closedCh chan struct{}
 }
 
-func (s *closeNotifySession) RunTile(ctx context.Context, in, out []float32) error {
-	return identityTile2x(ctx, in, out)
+func (s *closeNotifySession) RunTile(ctx context.Context, inSide, outSide int, in, out []float32) error {
+	return identityTile2x(ctx, inSide, outSide, in, out)
 }
 
 func (s *closeNotifySession) Close() {

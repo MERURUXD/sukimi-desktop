@@ -1,25 +1,25 @@
-// Package upscale 管理 Sukimi Desktop 的可选轻量 AI 超分引擎、单页内容自动路由、
+// Package upscale 管理 Sukimi Desktop 的可选 AI 超分引擎、分辨率自动路由、
 // 服务端隔离派生缓存，以及面向上屏优先级的任务调度。
 package upscale
 
-// EngineID 标识一个可按需下载安装的外部超分推理引擎。
+// EngineID 标识一个可按需下载安装的外部超分组件（基础 DirectML 引擎或扩展模型包）。
 type EngineID string
 
 const (
-	EngineWaifu2xV3 EngineID = "waifu2x-v3"
-	EngineWaifu2x   EngineID = "waifu2x"
-	EngineRealCUGAN EngineID = "realcugan"
+	EngineDirectML     EngineID = "directml"
+	EngineAnimeSharpV4 EngineID = "animesharp-v4"
 )
 
 // ModelID 标识预设的超分模型及其固定推理参数。
 type ModelID string
 
 const (
-	ModelWaifu2xV3Art          ModelID = "waifu2x-v3-art"
-	ModelWaifu2xCunet          ModelID = "waifu2x-cunet"
-	ModelRealCUGANConservative ModelID = "realcugan-se-conservative"
-	ModelRealCUGANDenoise2x    ModelID = "realcugan-se-denoise2x"
-	ModelRealCUGANPro          ModelID = "realcugan-pro-conservative"
+	// ModelIJaNaiV3SPAN 为轻量档（IllustrationJaNai V3detail SPAN 2x，核显友好）。
+	ModelIJaNaiV3SPAN ModelID = "ijanai-v3detail-span"
+	// ModelWaifu2xV3Art 为均衡默认档（Waifu2x V3 Art 2x Noise 1，黑白与彩色通用）。
+	ModelWaifu2xV3Art ModelID = "waifu2x-v3-art"
+	// ModelAnimeSharpV4 为极高画质按需下载档（2x-AnimeSharpV4 Fast RCAN-PU）。
+	ModelAnimeSharpV4 ModelID = "animesharp-v4-rcan"
 )
 
 // 安全与资源上限常量。
@@ -32,115 +32,113 @@ const (
 	DefaultCacheLimit = int64(1) << 30
 )
 
-// EngineSpec 描述官方便携引擎压缩包的来源、校验信息与必需结构。
+// EngineSpec 描述官方或上游超分组件的来源、校验信息与必需结构。
 type EngineSpec struct {
-	ID            EngineID
-	Name          string
-	Version       string
-	URL           string
-	SHA256        string
-	ArchiveBytes  int64
-	Executable    string
-	RequiredFiles []string
-	RequiredDirs  []string
+	ID           EngineID
+	Name         string
+	Version      string
+	URL          string
+	SHA256       string
+	ArchiveBytes int64
+	// SingleFile 非空时表示 URL 直接指向单个模型文件而非 zip 压缩包，校验后安装到该相对路径。
+	SingleFile string
+	// RequiresEngine 非空时表示运行该模型包需要同时安装对应的底层运行时引擎。
+	RequiresEngine EngineID
+	Executable     string
+	RequiredFiles  []string
+	RequiredDirs   []string
 }
 
-// ModelSpec 描述单个超分模型与所属引擎及命令行参数。
+// ModelSpec 描述单个超分模型所属组件、ONNX 文件路径与分块拼接几何参数。
 type ModelSpec struct {
-	ID       ModelID
-	Engine   EngineID
-	Scale    int
-	Noise    int
-	ModelDir string
+	ID            ModelID
+	Engine        EngineID
+	RuntimeEngine EngineID
+	ModelFile     string
+	Scale         int
+	TileSize      int
+	ModelOutCrop  int
+	InPad         int
+	OutBlend      int
 	// CacheRev 在该模型已缓存的输出有误时递增，换掉缓存键让旧结果失效；0 不参与键的计算。
 	CacheRev byte
 }
 
 var defaultEngines = []EngineSpec{
 	{
-		ID:           EngineWaifu2xV3,
-		Name:         "waifu2x-v3-directml",
-		Version:      "20260816-ort1.24.4",
-		URL:          "https://github.com/MERURUXD/sukimi-desktop/releases/download/upscale-models-v1/waifu2x-v3-directml-windows-x64.zip",
-		SHA256:       "74b34fe61f4b2680505c4ed83440a1bfe436e6e4af15ecf69d79ed0d6f67515e",
-		ArchiveBytes: 22_632_513,
+		ID:           EngineDirectML,
+		Name:         "sukimi-upscale-directml",
+		Version:      "20261205-ort1.24.4",
+		URL:          "https://github.com/MERURUXD/sukimi-desktop/releases/download/upscale-models-v2/sukimi-upscale-directml-windows-x64.zip",
+		SHA256:       "4308e8c16fc9cefb1c92746777b5d516d0265e5043048c58f67599109c7da90a",
+		ArchiveBytes: 23_409_732,
 		RequiredFiles: []string{
 			"onnxruntime.dll",
 			"DirectML.dll",
 			"onnxruntime_providers_shared.dll",
 			"models/noise1_scale2x.onnx",
+			"models/ijanai_v3detail_span_2x.onnx",
 		},
 		RequiredDirs: []string{"models"},
 	},
 	{
-		ID:           EngineWaifu2x,
-		Name:         "waifu2x-ncnn-vulkan",
-		Version:      "20250915",
-		URL:          "https://github.com/nihui/waifu2x-ncnn-vulkan/releases/download/20250915/waifu2x-ncnn-vulkan-20250915-windows.zip",
-		SHA256:       "7425be94b94e4c8f37a1e433ac0e0100c43790e2c37418f4b65d8235adfbdc87",
-		ArchiveBytes: 35_497_352,
-		Executable:   "waifu2x-ncnn-vulkan.exe",
-		RequiredDirs: []string{"models-cunet"},
-	},
-	{
-		ID:           EngineRealCUGAN,
-		Name:         "realcugan-ncnn-vulkan",
-		Version:      "20220728",
-		URL:          "https://github.com/nihui/realcugan-ncnn-vulkan/releases/download/20220728/realcugan-ncnn-vulkan-20220728-windows.zip",
-		SHA256:       "c6e08d46c11704b1e3a1ada9ddd591cb5005f52f132136c8633ba25def400e01",
-		ArchiveBytes: 45_977_449,
-		Executable:   "realcugan-ncnn-vulkan.exe",
-		RequiredDirs: []string{"models-se", "models-pro"},
+		ID:             EngineAnimeSharpV4,
+		Name:           "animesharp-v4-fast-rcan-pu",
+		Version:        "20250107-op17",
+		URL:            "https://github.com/Kim2091/Kim2091-Models/releases/download/2x-AnimeSharpV4/2x-AnimeSharpV4_Fast_RCAN_PU_fp16_opset17.onnx",
+		SHA256:         "cfdf4a3e1200d7c13669fa4df301e7ce06bdb2a3cdbb4bda5858cd4bbe995056",
+		ArchiveBytes:   31_585_593,
+		SingleFile:     "models/animesharp_v4_fast_rcan_pu_2x.onnx",
+		RequiresEngine: EngineDirectML,
+		RequiredFiles:  []string{"models/animesharp_v4_fast_rcan_pu_2x.onnx"},
+		RequiredDirs:   []string{"models"},
 	},
 }
 
 var defaultModels = []ModelSpec{
 	{
-		ID:       ModelWaifu2xV3Art,
-		Engine:   EngineWaifu2xV3,
-		Scale:    2,
-		Noise:    1,
-		ModelDir: "models",
+		ID:            ModelIJaNaiV3SPAN,
+		Engine:        EngineDirectML,
+		RuntimeEngine: EngineDirectML,
+		ModelFile:     "models/ijanai_v3detail_span_2x.onnx",
+		Scale:         2,
+		TileSize:      256,
+		ModelOutCrop:  0,
+		InPad:         16,
+		OutBlend:      16,
 	},
 	{
-		ID:       ModelWaifu2xCunet,
-		Engine:   EngineWaifu2x,
-		Scale:    2,
-		Noise:    1,
-		ModelDir: "models-cunet",
-		CacheRev: 1, // 四通道输入在 NVIDIA 上输出错乱分块，改为先去掉透明通道
+		ID:            ModelWaifu2xV3Art,
+		Engine:        EngineDirectML,
+		RuntimeEngine: EngineDirectML,
+		ModelFile:     "models/noise1_scale2x.onnx",
+		Scale:         2,
+		TileSize:      256,
+		ModelOutCrop:  16,
+		InPad:         8,
+		OutBlend:      8,
 	},
 	{
-		ID:       ModelRealCUGANConservative,
-		Engine:   EngineRealCUGAN,
-		Scale:    2,
-		Noise:    -1,
-		ModelDir: "models-se",
-	},
-	{
-		ID:       ModelRealCUGANDenoise2x,
-		Engine:   EngineRealCUGAN,
-		Scale:    2,
-		Noise:    2,
-		ModelDir: "models-se",
-	},
-	{
-		ID:       ModelRealCUGANPro,
-		Engine:   EngineRealCUGAN,
-		Scale:    2,
-		Noise:    -1,
-		ModelDir: "models-pro",
+		ID:            ModelAnimeSharpV4,
+		Engine:        EngineAnimeSharpV4,
+		RuntimeEngine: EngineDirectML,
+		ModelFile:     "models/animesharp_v4_fast_rcan_pu_2x.onnx",
+		Scale:         2,
+		TileSize:      256,
+		ModelOutCrop:  0,
+		InPad:         16,
+		OutBlend:      16,
 	},
 }
 
-// Engines 返回支持的推理引擎清单副本。
+// Engines 返回支持的超分组件清单副本。
 func Engines() []EngineSpec {
 	out := make([]EngineSpec, len(defaultEngines))
 	copy(out, defaultEngines)
 	return out
 }
 
-// LookupEngine 按 ID 查找引擎规格。
+// LookupEngine 按 ID 查找组件规格。
 func LookupEngine(id EngineID) (EngineSpec, bool) {
 	for _, e := range defaultEngines {
 		if e.ID == id {
@@ -150,7 +148,7 @@ func LookupEngine(id EngineID) (EngineSpec, bool) {
 	return EngineSpec{}, false
 }
 
-// Models 返回支持的预设模型清单副本。
+// Models 返回支持的预设模型清单副本（按轻量、均衡默认、极高画质顺序）。
 func Models() []ModelSpec {
 	out := make([]ModelSpec, len(defaultModels))
 	copy(out, defaultModels)
@@ -167,10 +165,25 @@ func LookupModel(id ModelID) (ModelSpec, bool) {
 	return ModelSpec{}, false
 }
 
-// HasInstalled 判断是否至少有一个受支持的 AI 超分引擎已就绪。
+// ModelAvailable 判断指定模型及其依赖的推理运行时是否均已安装就绪。
+func ModelAvailable(id ModelID, installed map[EngineID]bool) bool {
+	spec, ok := LookupModel(id)
+	if !ok {
+		return false
+	}
+	if !installed[spec.Engine] {
+		return false
+	}
+	if spec.RuntimeEngine != "" && !installed[spec.RuntimeEngine] {
+		return false
+	}
+	return true
+}
+
+// HasInstalled 判断是否至少有一个可实际执行的 AI 超分模型已就绪。
 func HasInstalled(installed map[EngineID]bool) bool {
-	for _, ok := range installed {
-		if ok {
+	for _, m := range defaultModels {
+		if ModelAvailable(m.ID, installed) {
 			return true
 		}
 	}

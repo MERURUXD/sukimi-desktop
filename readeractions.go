@@ -358,9 +358,12 @@ func (a *app) setEnhance(mode string) {
 	if a.cfg.ReaderEnhance == enhanceSharpen {
 		a.cfg.ReaderSharpen = true
 	}
-	if mode == enhanceSharpen {
+	switch mode {
+	case enhanceSharpen:
 		mode = enhanceLanczos
 		a.cfg.ReaderSharpen = true
+	case "ai_bw", "ai_color":
+		mode = enhanceAI
 	}
 	mode = readerEnhances[pick(readerEnhances, mode)].value
 	if mode == enhanceOff {
@@ -380,28 +383,16 @@ func (a *app) setSharpen(on bool) {
 	a.saveConfig()
 }
 
-func (a *app) setUpscaleModel(dst *string, v string) {
+func (a *app) setUpscaleModel(v string) {
 	if v != "" {
-		if _, ok := upscale.LookupModel(upscale.ModelID(v)); !ok {
+		m, ok := upscale.LookupModel(upscale.ModelID(v))
+		if !ok || m.ID == upscale.ModelWaifu2xV3Art {
 			v = ""
+		} else {
+			v = string(m.ID)
 		}
 	}
-	*dst = v
-	a.saveConfig()
-	a.syncReaderUpscale()
-}
-
-func (a *app) setUpscaleModelBW(v string) {
-	a.setUpscaleModel(&a.cfg.UpscaleModelBW, v)
-}
-
-func (a *app) setUpscaleModelColor(v string) {
-	a.setUpscaleModel(&a.cfg.UpscaleModelColor, v)
-}
-
-func (a *app) resetUpscaleModels() {
-	a.cfg.UpscaleModelBW = ""
-	a.cfg.UpscaleModelColor = ""
+	a.cfg.UpscaleModel = v
 	a.saveConfig()
 	a.syncReaderUpscale()
 }

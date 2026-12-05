@@ -17,8 +17,8 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 
 	hash1 := sha256.Sum256([]byte("page-v1"))
 	hash2 := sha256.Sum256([]byte("page-v2"))
-	k1 := CacheKey(10, 0, ModelWaifu2xCunet, hash1)
-	k2 := CacheKey(10, 0, ModelWaifu2xCunet, hash2)
+	k1 := CacheKey(10, 0, ModelWaifu2xV3Art, hash1)
+	k2 := CacheKey(10, 0, ModelWaifu2xV3Art, hash2)
 	if k1 == k2 {
 		t.Fatal("原图内容变化后 CacheKey 应当不同")
 	}
@@ -45,9 +45,9 @@ func TestCacheRoundTripIsolationAndTrim(t *testing.T) {
 	_ = os.Remove(c1.file("bad"))
 
 	// LRU Trim：写 3 份，刷旧其中 1 份，裁剪后最旧的先被清理
-	kOld := CacheKey(1, 0, ModelWaifu2xCunet, hash1)
-	kMid := CacheKey(2, 0, ModelWaifu2xCunet, hash1)
-	kNew := CacheKey(3, 0, ModelWaifu2xCunet, hash1)
+	kOld := CacheKey(1, 0, ModelWaifu2xV3Art, hash1)
+	kMid := CacheKey(2, 0, ModelWaifu2xV3Art, hash1)
+	kNew := CacheKey(3, 0, ModelWaifu2xV3Art, hash1)
 	big := bytes.Repeat([]byte("A"), 200)
 	for _, k := range []string{kOld, kMid, kNew} {
 		if err := c1.Put(k, big); err != nil {

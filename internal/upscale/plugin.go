@@ -223,8 +223,30 @@ func (m *Manager) Install(ctx context.Context, id EngineID, onProgress func(done
 		}
 	}()
 
-	if err := extractSafeZip(zipPath, stageDir); err != nil {
-		return err
+	if spec.SingleFile != "" {
+		rel, ok := safeZipRel(spec.SingleFile, "")
+		if !ok || rel == "" {
+			return fmt.Errorf("%w: invalid target path %q", ErrUnsafeArchive, spec.SingleFile)
+		}
+		dstPath := filepath.Join(stageDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dstPath), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(zipPath, dstPath); err != nil {
+			f, openErr := os.Open(zipPath)
+			if openErr != nil {
+				return openErr
+			}
+			_, copyErr := copyLimitedFile(dstPath, f, MaxExtractedBytes)
+			f.Close()
+			if copyErr != nil {
+				return copyErr
+			}
+		}
+	} else {
+		if err := extractSafeZip(zipPath, stageDir); err != nil {
+			return err
+		}
 	}
 	if err := validateAndStamp(stageDir, spec); err != nil {
 		return err
