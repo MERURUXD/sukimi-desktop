@@ -2,7 +2,11 @@ package main
 
 import (
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -210,4 +214,66 @@ func dangerText(t *ui.Theme) ui.Color {
 		return ui.Hex("#f0a79c")
 	}
 	return ui.Hex("#9a3a31")
+}
+
+// menuSearch 是要滚的菜单顶上的搜索框，菜单一开就聚焦，回车选高亮的项。同层的菜单项圆角一致。
+func menuSearch(c *ui.Context, query *string, submit func()) {
+	m := locales.In(c.Locale())
+	ui.Column(c).Padding(menuPad-1, menuPad-1, 0, menuPad-1).Shrink(0).Children(func() {
+		row, in := kitTextInput(c.Key("menu-search"), query, kitInputOpts{Search: true, Label: m.CommonSearch(), Placeholder: m.CommonSearch()})
+		row.Radius(menuItemR)
+		in.AutoFocus().OnSubmit(submit)
+	})
+}
+
+func menuNoMatch(c *ui.Context, query string) {
+	ui.Text(c, locales.In(c.Locale()).CommonNoMatch(strings.TrimSpace(query))).FontSize(fontBody).TextColor(c.Theme().TextMuted).
+		Wrap().Padding(8, menuRowX)
+}
+
+// menuMatches 按 query 筛菜单项，返回命中项的原下标，空 query 时全部。从词首命中的排前面
+// （「8」先出 8、80～89，再出 18、28），各档内保持原顺序。
+func menuMatches(n int, label func(int) string, query string) []int {
+	q := strings.ToLower(strings.TrimSpace(query))
+	out := make([]int, 0, n)
+	var later []int
+	for i := range n {
+		s := strings.ToLower(label(i))
+		switch {
+		case q == "" || wordPrefix(s, q):
+			out = append(out, i)
+		case strings.Contains(s, q):
+			later = append(later, i)
+		}
+	}
+	return append(out, later...)
+}
+
+// wordPrefix 判断 q 是否出现在 s 的词首。词按字符类分：数字连成一词、字母连成一词，
+// 汉字与标点各自断开，所以「第12话」里的 12 也算词首。
+func wordPrefix(s, q string) bool {
+	first, _ := utf8.DecodeRuneInString(q)
+	for from := 0; from < len(s); {
+		j := strings.Index(s[from:], q)
+		if j < 0 {
+			return false
+		}
+		j += from
+		if prev, _ := utf8.DecodeLastRuneInString(s[:j]); j == 0 || runeClass(prev) == 2 || runeClass(prev) != runeClass(first) {
+			return true
+		}
+		_, size := utf8.DecodeRuneInString(s[j:])
+		from = j + size
+	}
+	return false
+}
+
+func runeClass(r rune) int {
+	switch {
+	case unicode.IsDigit(r):
+		return 0
+	case unicode.IsLetter(r) && !unicode.Is(unicode.Han, r):
+		return 1
+	}
+	return 2
 }

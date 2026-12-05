@@ -2177,6 +2177,16 @@ func (msgs Messages) CommonLoading() string {
 	return Catalog.Format(msgs.locale, "commonLoading", nil)
 }
 
+// CommonNoMatch says "没有找到「{query}」"
+// in the language the app shows.
+func CommonNoMatch(query string) string { return In(i18n.Locale()).CommonNoMatch(query) }
+
+// CommonNoMatch says "没有找到「{query}」"
+// in the language of msgs.
+func (msgs Messages) CommonNoMatch(query string) string {
+	return Catalog.Format(msgs.locale, "commonNoMatch", map[string]any{"query": query})
+}
+
 // CommonOpening says "正在打开…"
 // in the language the app shows.
 func CommonOpening() string { return In(i18n.Locale()).CommonOpening() }
@@ -2195,6 +2205,16 @@ func CommonRetry() string { return In(i18n.Locale()).CommonRetry() }
 // in the language of msgs.
 func (msgs Messages) CommonRetry() string {
 	return Catalog.Format(msgs.locale, "commonRetry", nil)
+}
+
+// CommonSearch says "搜索"
+// in the language the app shows.
+func CommonSearch() string { return In(i18n.Locale()).CommonSearch() }
+
+// CommonSearch says "搜索"
+// in the language of msgs.
+func (msgs Messages) CommonSearch() string {
+	return Catalog.Format(msgs.locale, "commonSearch", nil)
 }
 
 // CommonSectionGroup says "{name}分组"
