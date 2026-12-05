@@ -144,7 +144,7 @@ func kitShotCases() []kitShotCase {
 			body: func(c *ui.Context, l *labState) {
 				// 格距大于 padX，截图不带进邻格
 				ui.Row(c).Gap(56).AlignItems(ui.Center).Children(func() {
-					l.inputNum, l.inputSearch, l.inputPwd = "4567", "葬送", "80"
+					l.inputNum, l.inputSearch, l.inputPwd = "4567", "上下文", "80"
 					kitTextInput(c.Key("in-a"), &l.inputNum, kitInputOpts{Label: "本机端口", Size: sizeSM, Width: 110})
 					kitTextInput(c.Key("in-b"), &l.inputText, kitInputOpts{Label: "服务器地址", Placeholder: "https://", Width: 240})
 					kitTextInput(c.Key("in-c"), &l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Search: true, Width: 220})

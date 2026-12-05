@@ -98,10 +98,12 @@ func TestSlidersUseSlider(t *testing.T) {
 func TestTextInputsUseKit(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
 		pkg, name := selectorCall(call)
-		if pkg != "ui" || name != "TextInput" || fnName == "kitTextInput" || filepath.Base(pos.Filename) == "auth.go" {
+		field := strings.HasPrefix(name, "TextInput") || strings.HasPrefix(name, "TextArea") ||
+			name == "NumberInput" || name == "DecimalInput" || name == "DateInput"
+		if pkg != "ui" || !field || fnName == "kitTextInput" && name == "TextInput" || filepath.Base(pos.Filename) == "auth.go" {
 			return
 		}
-		t.Errorf("%s 直接用了 ui.TextInput，输入框请用 kitTextInput", pos)
+		t.Errorf("%s 直接用了 ui.%s，输入框请用 kitTextInput", pos, name)
 	})
 }
 

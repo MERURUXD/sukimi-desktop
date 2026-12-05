@@ -180,7 +180,7 @@ func (l *labState) cardsPage(c *ui.Context) {
 			dl         int
 			unread     int
 		}{
-			{l.copy("葬送的芙莉莲", "葬送的芙莉莲 · Sousou no Frieren", "葬送的芙莉莲：跨越千年的旅途与魔法师的记忆超长标题测试", "Frieren: Beyond Journey's End"), "第 138 话 · 昨日更新", true, 24, 3},
+			{l.copy("葬送的上下文", "葬送的上下文 · Sōsō no Context", "葬送的上下文：在上下文溢出之前记住每一个人的超长标题测试", "Funeral of the Context"), "第 138 话 · 昨日更新", true, 24, 3},
 			{l.copy("迷宫饭", "迷宫饭 · Delicious in Dungeon", "迷宫饭：地下城魔物料理全图鉴与探索手记", "Delicious in Dungeon"), "全 97 话已读完", false, 97, 0},
 			{l.copy("跃动青春", "跃动青春 · Skip and Loafer", "跃动青春：东京高中一年级与朋友们的四季日常", "Skip and Loafer"), "第 64 话 · 3 天前", true, 0, 5},
 			{l.copy("蓝色时期", "蓝色时期 · Blue Period", "蓝色时期：艺大备考与油画色彩探索记录", "Blue Period"), "尚未开始 · 共 72 话", false, 12, 72},

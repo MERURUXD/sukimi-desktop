@@ -96,9 +96,9 @@ func (l *labState) composeDetail(c *ui.Context) {
 			ui.Image(c, l.sampleCovers[0]).Fill().Fit(ui.Cover)
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-			ui.Text(c, l.copy("葬送的芙莉莲", "葬送的芙莉莲 · Sousou no Frieren", "葬送的芙莉莲：跨越千年的旅途与魔法师的记忆超长标题测试", "Frieren: Beyond Journey's End")).
+			ui.Text(c, l.copy("葬送的上下文", "葬送的上下文 · Sōsō no Context", "葬送的上下文：在上下文溢出之前记住每一个人的超长标题测试", "Funeral of the Context")).
 				FontSize(fontHead).FontWeight(600).Wrap()
-			ui.Text(c, l.copy("山田钟人 · 阿部司", "山田钟人 · 阿部司 · 连载中", "山田钟人 · 阿部司 · 连载中 · 每周三更新 · 小学馆", "Kanehito Yamada · Tsukasa Abe")).
+			ui.Text(c, l.copy("上下文书房", "上下文书房 · 连载中", "上下文书房 · 连载中 · 每周三更新 · 全彩版", "Context Studio")).
 				FontSize(fontBody).TextColor(tk.InkMuted).SingleLine()
 			ui.Row(c).Gap(6).Wrap().Margin(6, 0, 0, 0).Children(func() {
 				for _, g := range []string{l.copy("奇幻", "奇幻", "奇幻冒险", "Fantasy"), l.copy("冒险", "冒险", "旅途冒险", "Adventure"), l.copy("剧情", "剧情", "群像剧情", "Drama")} {
