@@ -25,6 +25,7 @@ const (
 	labOverlays    = "overlays"
 	labFeedback    = "feedback"
 	labMotion      = "motion"
+	labCompose     = "compose"
 )
 
 type labBackdrop uint8
@@ -61,6 +62,7 @@ var (
 	iconLabLayers   = lucide(`<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>`)
 	iconLabBell     = lucide(`<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>`)
 	iconLabSparkles = lucide(`<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>`)
+	iconLabLayout   = lucide(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>`)
 	iconLabTune     = lucide(`<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`)
 )
 
@@ -72,6 +74,7 @@ var labNavEntries = []labNavEntry{
 	{labOverlays, locales.Messages.LabNavOverlays, "Overlays", "menu popover sheet dialog morph context 浮层 菜单 面板 对话框 形变", iconLabLayers},
 	{labFeedback, locales.Messages.LabNavFeedback, "Feedback", "toast badge status progress skeleton shimmer empty error 提示 徽章 进度 骨架屏 空状态", iconLabBell},
 	{labMotion, locales.Messages.LabNavMotion, "Motion", "spring morph sdf lens slide theme reveal 动效 弹簧 水滴 折射 过渡", iconLabSparkles},
+	{labCompose, locales.Messages.LabNavCompose, "Compositions", "compose scene settings toolbar detail 组合 场景 设置 工具条 详情", iconLabLayout},
 }
 
 // labState 持有 Component Lab 的全部交互状态、预览开关、事件日志与性能指标。
@@ -742,6 +745,8 @@ func (l *labState) stageView(c *ui.Context) {
 					l.feedbackPage(c)
 				case labMotion:
 					l.motionPage(c)
+				case labCompose:
+					l.composePage(c)
 				}
 			})
 		})

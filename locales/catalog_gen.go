@@ -21587,6 +21587,46 @@ func (msgs Messages) LabNavMotion() string {
 	return Catalog.Format(msgs.locale, "labNavMotion", nil)
 }
 
+// LabNavCompose says "组合场景"
+// in the language the app shows.
+func LabNavCompose() string { return In(i18n.Locale()).LabNavCompose() }
+
+// LabNavCompose says "组合场景"
+// in the language of msgs.
+func (msgs Messages) LabNavCompose() string {
+	return Catalog.Format(msgs.locale, "labNavCompose", nil)
+}
+
+// LabComposeSettings says "设置分组"
+// in the language the app shows.
+func LabComposeSettings() string { return In(i18n.Locale()).LabComposeSettings() }
+
+// LabComposeSettings says "设置分组"
+// in the language of msgs.
+func (msgs Messages) LabComposeSettings() string {
+	return Catalog.Format(msgs.locale, "labComposeSettings", nil)
+}
+
+// LabComposeToolbar says "封面上的吸顶工具条与菜单"
+// in the language the app shows.
+func LabComposeToolbar() string { return In(i18n.Locale()).LabComposeToolbar() }
+
+// LabComposeToolbar says "封面上的吸顶工具条与菜单"
+// in the language of msgs.
+func (msgs Messages) LabComposeToolbar() string {
+	return Catalog.Format(msgs.locale, "labComposeToolbar", nil)
+}
+
+// LabComposeDetail says "详情操作区"
+// in the language the app shows.
+func LabComposeDetail() string { return In(i18n.Locale()).LabComposeDetail() }
+
+// LabComposeDetail says "详情操作区"
+// in the language of msgs.
+func (msgs Messages) LabComposeDetail() string {
+	return Catalog.Format(msgs.locale, "labComposeDetail", nil)
+}
+
 // LabMatLiquid says "液态"
 // in the language the app shows.
 func LabMatLiquid() string { return In(i18n.Locale()).LabMatLiquid() }

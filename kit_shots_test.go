@@ -212,53 +212,22 @@ func kitShotCases() []kitShotCase {
 			},
 		},
 		{
-			name: "settings", themes: both, w: 760, h: 560,
-			body: func(c *ui.Context, l *labState) {
-				a := l.host
-				ui.Column(c).Width(680).Children(func() {
-					sectionHead(c, "启动", "", nil)
-					settingSwitch(c, "开机时启动", "登录 Windows 后在托盘里运行", l.toggleA, false)
-					a.settingPick(c, "close", "关闭窗口时", "", [][2]string{{"tray", "最小化到托盘"}, {"quit", "退出 Sukimi"}}, l.dialogChoice, false, func(v string) { l.dialogChoice = v })
-					a.settingText(c, "port", "本机端口", "0 表示自动选择", "4567", textOpts{number: true}, func(string) error { return nil })
-					sectionHead(c, "阅读", "", nil).Margin(28, 0, 6, 0)
-					settingRow(c, "页面亮度", "仅影响阅读器", func() {
-						slider(c.Key("bright"), &l.sliderBright, 30, 100).Label("页面亮度").Width(200)
-					})
-					settingRow(c, "翻页方式", "", func() {
-						capsuleTabs(c.Key("mode"), &l.seg4, "单页", "双页", "条漫")
-					})
-					settingRow(c, "清理缓存", "将删除本机的页图缓存，不影响离线副本", func() {
-						ui.Row(c).Gap(8).Children(func() {
-							softButton(c.Key("clear-undo"), "撤销")
-							settingsSolidButton(c, "clear", "清理", false, func() {})
-						})
-					})
-					checkRow(c, "keep", "保留阅读页书签与进度", "跨设备同步已启用", l.checkC, false, nil)
-				})
-			},
+			name: "settings", themes: both, w: 760, h: 620,
+			body: func(c *ui.Context, l *labState) { l.composeSettings(c) },
 		},
 		{
-			name: "toolbar-covers", themes: both, bg: labBgCovers, w: 900, h: 300,
+			name: "toolbar-covers", themes: both, w: 900, h: 300,
 			setup: func(tt *ui.Tester, l *labState) {
 				if err := tt.Click("排序方式：最近更新"); err != nil {
 					panic(err)
 				}
 			},
-			body: func(c *ui.Context, l *labState) {
-				bar := ui.Row(c.Key("bar")).Height(barH).Padding(barPad - 1).Gap(6).Radius(capsR).AlignItems(ui.Center)
-				navGlass(bar).Children(func() {
-					capsuleTabs(c.Key("bar-tabs"), &l.navBarTab, "全部", "追更", "稍后")
-					ui.Box(c).Width(8)
-					l.host.pickButton(c, "bar-sort", "排序方式", "最近更新", false, []menuChoice{
-						{label: "最近更新", on: true, do: func() {}},
-						{label: "最近阅读", do: func() {}},
-						{label: "标题", do: func() {}},
-					})
-					ib := iconPill(c.Key("bar-filter"), "筛选", iconFilter)
-					ib.Children(func() { countDot(c, "3") })
-					iconPill(c.Key("bar-multi"), "多选", iconMulti)
-				})
-			},
+			body: func(c *ui.Context, l *labState) { l.composeToolbar(c) },
+		},
+		{
+			name: "detail", themes: both, w: 900, h: 260,
+			cells: []string{"开始阅读 第 12 话", "已在书库", "稍后再看"},
+			body:  func(c *ui.Context, l *labState) { l.composeDetail(c) },
 		},
 		{name: "film-toggle", themes: both, w: 220, h: 64, film: "开关乙", body: func(c *ui.Context, l *labState) {
 			toggle(c.Key("t-b"), &l.toggleB).Label("开关乙")
