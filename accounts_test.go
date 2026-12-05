@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -11,6 +12,9 @@ import (
 	"github.com/MERURUXD/shiki"
 	"github.com/MERURUXD/shiki/client"
 	"github.com/MERURUXD/shiki/shikitest"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 )
 
 // freshShiki 起一台还没有账号的 Shiki，返回地址与数据目录里的初始化令牌。
@@ -142,4 +146,20 @@ func TestShikiUserManagement(t *testing.T) {
 	if h.tt.HasText(zh.SettingsResetPassword()) {
 		t.Error("自己那行不该给重置和删除")
 	}
+}
+
+// 已登录上、只是本机没存下令牌（初始化后）：照常进主界面，提示条说下次要重新登录。
+func TestSignedInWithWarningEntersMain(t *testing.T) {
+	h := newHarness(t, "UI_LOGIN", nil, "")
+	h.connect()
+	h.until("登录页", func() bool { return h.a.screen == screenLogin && !h.a.busy })
+	h.a.signIn(func(ctx context.Context, s backend.Conn) error {
+		if err := s.Login(ctx, apitest.Username, apitest.Password); err != nil {
+			return err
+		}
+		return signedIn{errors.New("凭据管理器不可用")}
+	}, func(error) catalogError { t.Fatal("不该按失败处理"); return nil })
+	h.until("进主界面并提示", func() bool {
+		return h.a.screen == screenMain && h.tt.HasText(zh.AuthTokenNotSaved("凭据管理器不可用"))
+	})
 }

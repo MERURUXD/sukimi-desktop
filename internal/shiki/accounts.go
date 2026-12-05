@@ -11,7 +11,8 @@ import (
 
 var _ backend.Accounts = (*Session)(nil)
 
-// Setup 与 Login 同路：建好的管理员直接登录，续期令牌照常存。
+// Setup 与 Login 同路：建好的管理员直接登录，续期令牌照常存。存不上时报 TokenSaveError，
+// 但账号已建好、这一轮已登录（不同于 Suwayomi 的 Login），界面照常进去。
 func (s *Session) Setup(ctx context.Context, token, name, password string) error {
 	c, epoch := s.conn()
 	_, err := c.Setup(ctx, name, password, token)
@@ -22,6 +23,7 @@ func (s *Session) Setup(ctx context.Context, token, name, password string) error
 }
 
 // ChangePassword 成功后服务端删了这个账号的全部会话：这里也退出这一轮，不等下次请求被拒才发现。
+// 本机令牌删不掉也算成功：它已被服务端吊销，下次启动恢复不了，只会回登录页。
 func (s *Session) ChangePassword(ctx context.Context, current, next string) error {
 	err := do(ctx, s, func(c *client.Client) error { return c.ChangePassword(ctx, current, next) })
 	switch {
@@ -35,9 +37,9 @@ func (s *Session) ChangePassword(ctx context.Context, current, next string) erro
 	s.mu.Lock()
 	s.epoch++
 	s.c, s.user, s.admin, s.lost = s.newClient(s.epoch), 0, false, false
-	err = s.store.Clear()
+	s.store.Clear()
 	s.mu.Unlock()
-	return err
+	return nil
 }
 
 func (s *Session) Users(ctx context.Context) ([]backend.User, error) {

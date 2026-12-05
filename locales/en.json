@@ -128,6 +128,7 @@
   "authShikiTooOld": "This Shiki server is too old. Update Shiki, then connect again.",
   "authServerTooOld": "Server version {version} is too old. Upgrade Suwayomi to {minimum} or later.",
   "authSignOutTokenKept": "You’re signed out, but the saved sign-in on this computer couldn’t be deleted: {detail}. Sukimi may sign in automatically next time it starts.",
+  "authTokenNotSaved": "You’re signed in, but the sign-in couldn’t be saved on this computer: {detail}. You’ll need to sign in again next time Sukimi starts.",
   "authUnsupportedMethod": "This sign-in method is unsupported. Set the server to no authentication or UI_LOGIN.",
   "authUsername": "Username",
   "authVersionFootnote": "Sukimi {appVersion} · Works with Shiki, or Suwayomi {minVersion} or later",

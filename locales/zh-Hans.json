@@ -845,6 +845,7 @@
   "authShikiTooOld": "这台 Shiki 版本过旧，请升级 Shiki 后再连接",
   "authServerTooOld": "服务端版本 {version} 过旧，请升级到 {minimum} 或更高版本",
   "authSignOutTokenKept": "已退出登录，但本机保存的登录凭据无法删除：{detail}。下次启动时可能自动登录",
+  "authTokenNotSaved": "已登录，但无法在本机保存登录凭据：{detail}。下次启动时需重新登录",
   "authUnsupportedMethod": "服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN",
   "authUsername": "用户名",
   "authVersionFootnote": "Sukimi {appVersion} · 支持 Shiki，或 Suwayomi {minVersion} 及更高版本",

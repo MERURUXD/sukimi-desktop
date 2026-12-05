@@ -449,6 +449,16 @@ func (msgs Messages) AuthSignOutTokenKept(detail string) string {
 	return Catalog.Format(msgs.locale, "authSignOutTokenKept", map[string]any{"detail": detail})
 }
 
+// AuthTokenNotSaved says "已登录，但无法在本机保存登录凭据：{detail}。下次启动时需重新登录"
+// in the language the app shows.
+func AuthTokenNotSaved(detail string) string { return In(i18n.Locale()).AuthTokenNotSaved(detail) }
+
+// AuthTokenNotSaved says "已登录，但无法在本机保存登录凭据：{detail}。下次启动时需重新登录"
+// in the language of msgs.
+func (msgs Messages) AuthTokenNotSaved(detail string) string {
+	return Catalog.Format(msgs.locale, "authTokenNotSaved", map[string]any{"detail": detail})
+}
+
 // AuthUnsupportedMethod says "服务端的登录方式不受支持，请在服务端改为无登录或 UI_LOGIN"
 // in the language the app shows.
 func AuthUnsupportedMethod() string { return In(i18n.Locale()).AuthUnsupportedMethod() }

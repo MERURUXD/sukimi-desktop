@@ -283,7 +283,15 @@ func (a *app) setup() {
 		a.authProblem = locales.Messages.AuthPasswordMismatch
 		return
 	}
-	a.signIn(func(ctx context.Context, _ backend.Conn) error { return accounts.Setup(ctx, token, user, pw) }, func(err error) catalogError {
+	a.signIn(func(ctx context.Context, _ backend.Conn) error {
+		err := accounts.Setup(ctx, token, user, pw)
+		// 账号已建好，表单再交一次只会被拒：照常进去，只说令牌没存上
+		var save *backend.TokenSaveError
+		if errors.As(err, &save) {
+			return signedIn{save.Err}
+		}
+		return err
+	}, func(err error) catalogError {
 		if errors.Is(err, backend.ErrForbidden) {
 			return locales.Messages.AuthSetupBadToken
 		}
@@ -291,12 +299,21 @@ func (a *app) setup() {
 	})
 }
 
+// signedIn 是已登录上、只是有件事没成的结果：照常进主界面，再用提示条说 err。
+type signedIn struct{ err error }
+
+func (e signedIn) Error() string { return e.err.Error() }
+
 // signIn 跑登录或初始化，成功了换上账号进主界面，失败按 problem 说。
 func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(error) catalogError) {
 	a.busy, a.authProblem, a.authNotice = true, nil, nil
 	s, ctx, server, addr, root, cur := a.conn, a.sessionCtx, a.info.Instance, a.cfg.Server, a.activeOfflineRoot(), a.offStore()
 	a.later(func() func() {
 		err := do(ctx, s)
+		var warn signedIn
+		if errors.As(err, &warn) {
+			err = nil
+		}
 		var acct backend.Account
 		var local *offline.Store
 		var openErr error
@@ -310,6 +327,10 @@ func (a *app) signIn(do func(context.Context, backend.Conn) error, problem func(
 				a.dropSnaps()
 				a.useAccount(acct, local, root, openErr)
 				a.enterMain(false)
+				if warn.err != nil {
+					m := a.messages()
+					a.fail(m.AuthTokenNotSaved(errorDetail(m, warn.err)))
+				}
 			default:
 				a.authProblem = problem(err)
 			}
