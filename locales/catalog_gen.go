@@ -265,6 +265,16 @@ func (msgs Messages) AuthServerAddressHint() string {
 	return Catalog.Format(msgs.locale, "authServerAddressHint", nil)
 }
 
+// AuthShikiTooOld says "这台 Shiki 版本过旧，请升级 Shiki 后再连接"
+// in the language the app shows.
+func AuthShikiTooOld() string { return In(i18n.Locale()).AuthShikiTooOld() }
+
+// AuthShikiTooOld says "这台 Shiki 版本过旧，请升级 Shiki 后再连接"
+// in the language of msgs.
+func (msgs Messages) AuthShikiTooOld() string {
+	return Catalog.Format(msgs.locale, "authShikiTooOld", nil)
+}
+
 // AuthServerTooOld says "服务端版本 {version} 过旧，请升级到 {minimum} 或更高版本"
 // in the language the app shows.
 func AuthServerTooOld(version string, minimum string) string {
@@ -21317,6 +21327,48 @@ func AuthLocalFailed(detail string) string { return In(i18n.Locale()).AuthLocalF
 // in the language of msgs.
 func (msgs Messages) AuthLocalFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "authLocalFailed", map[string]any{"detail": detail})
+}
+
+// AuthLocalInUse says "内置 Shiki 无法启动：数据目录正被另一个 Shiki 使用。关掉它后再试"
+// in the language the app shows.
+func AuthLocalInUse() string { return In(i18n.Locale()).AuthLocalInUse() }
+
+// AuthLocalInUse says "内置 Shiki 无法启动：数据目录正被另一个 Shiki 使用。关掉它后再试"
+// in the language of msgs.
+func (msgs Messages) AuthLocalInUse() string {
+	return Catalog.Format(msgs.locale, "authLocalInUse", nil)
+}
+
+// AuthLocalTooNew says "内置 Shiki 无法启动：数据由更新版本的 Sukimi 写入。请升级 Sukimi"
+// in the language the app shows.
+func AuthLocalTooNew() string { return In(i18n.Locale()).AuthLocalTooNew() }
+
+// AuthLocalTooNew says "内置 Shiki 无法启动：数据由更新版本的 Sukimi 写入。请升级 Sukimi"
+// in the language of msgs.
+func (msgs Messages) AuthLocalTooNew() string {
+	return Catalog.Format(msgs.locale, "authLocalTooNew", nil)
+}
+
+// AuthLocalNotShiki says "内置 Shiki 无法启动：数据目录里的数据库不是 Shiki 的，已原样保留"
+// in the language the app shows.
+func AuthLocalNotShiki() string { return In(i18n.Locale()).AuthLocalNotShiki() }
+
+// AuthLocalNotShiki says "内置 Shiki 无法启动：数据目录里的数据库不是 Shiki 的，已原样保留"
+// in the language of msgs.
+func (msgs Messages) AuthLocalNotShiki() string {
+	return Catalog.Format(msgs.locale, "authLocalNotShiki", nil)
+}
+
+// AuthLocalRestoreInterrupted says "内置 Shiki 无法启动：上次恢复备份中断。将 {aside} 改回原名 {dir} 即可找回原数据"
+// in the language the app shows.
+func AuthLocalRestoreInterrupted(aside string, dir string) string {
+	return In(i18n.Locale()).AuthLocalRestoreInterrupted(aside, dir)
+}
+
+// AuthLocalRestoreInterrupted says "内置 Shiki 无法启动：上次恢复备份中断。将 {aside} 改回原名 {dir} 即可找回原数据"
+// in the language of msgs.
+func (msgs Messages) AuthLocalRestoreInterrupted(aside string, dir string) string {
+	return Catalog.Format(msgs.locale, "authLocalRestoreInterrupted", map[string]any{"aside": aside, "dir": dir})
 }
 
 // AuthLocalNoDataDir says "找不到本机数据目录，内置 Shiki 无处存数据"

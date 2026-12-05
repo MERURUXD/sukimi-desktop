@@ -31,6 +31,8 @@ type suwayomiImport struct {
 type suwayomiMarks struct {
 	side markmove.Side
 	refs []backend.MangaRef
+	// account 是取备份用的那个账号：Shiki 只把它按账号存的页书签当作当前用户的
+	account int
 }
 
 var errNotSuwayomi = errors.New("not a Suwayomi server")
@@ -46,7 +48,7 @@ func (e *tooOldError) Error() string { return "Suwayomi " + e.version + " is old
 func fetchSuwayomi(ctx context.Context, dial *connect.Dialer, addr, user, pass string) ([]byte, suwayomiMarks, error) {
 	info, err := dial.Probe(ctx, addr)
 	switch {
-	case info.TooOld: // 太旧时 Probe 可能同时报错，先认这个
+	case info.TooOld && info.Instance.Kind == backend.Suwayomi: // 太旧时 Probe 可能同时报错，先认这个
 		return nil, suwayomiMarks{}, &tooOldError{info.Version, info.MinVersion}
 	case err != nil:
 		return nil, suwayomiMarks{}, err
@@ -75,7 +77,12 @@ func fetchSuwayomi(ctx context.Context, dial *connect.Dialer, addr, user, pass s
 	if err != nil {
 		return nil, suwayomiMarks{}, err
 	}
-	got := suwayomiMarks{side: side}
+	// 读标记时已查过账号，这里取的是同一个；查不到就不往下，不让 Shiki 按备份猜
+	account, err := from.CurrentUser(ctx)
+	if err != nil {
+		return nil, suwayomiMarks{}, err
+	}
+	got := suwayomiMarks{side: side, account: account}
 	// 被标记的作品都先查好身份：书库外的不在备份里，书库里的也可能没恢复成功，都要在 Shiki 上另找
 	if ids := markmove.Unplaced(side, markmove.Side{}); len(ids) > 0 {
 		if lookup, ok := from.(backend.OriginLookup); ok {
@@ -206,7 +213,8 @@ func (a *app) restoreFromSuwayomi() {
 				f.err = suwayomiError(err)
 				return
 			}
-			s.validated, s.data, s.carry, s.sheet, s.opts = v, data, &carry, true, backend.RestoreOptions{}
+			s.validated, s.data, s.carry, s.sheet = v, data, &carry, true
+			s.opts = backend.RestoreOptions{SuwayomiAccount: &carry.account}
 		}
 	})
 }

@@ -51,8 +51,7 @@ func (a *app) connect() {
 		info, err := dial.Probe(ctx, addr)
 		if info.TooOld {
 			return func() {
-				a.busy = false
-				a.authProblem = func(m locales.Messages) string { return m.AuthServerTooOld(info.Version, info.MinVersion) }
+				a.busy, a.authProblem = false, tooOldProblem(info)
 			}
 		}
 		if err != nil {
@@ -189,6 +188,29 @@ func (a *app) useAccount(acct backend.Account, st *offline.Store, root string, o
 	}
 }
 
+// tooOldProblem：Shiki 的版本号比不出新旧（开发版是 dev），只说要升级。
+func tooOldProblem(info backend.ServerInfo) catalogError {
+	if info.Instance.Kind == backend.Shiki {
+		return locales.Messages.AuthShikiTooOld
+	}
+	return func(m locales.Messages) string { return m.AuthServerTooOld(info.Version, info.MinVersion) }
+}
+
+// localProblem 说内置 Shiki 为什么起不来、怎么办；别的原因带原话。
+func localProblem(e *connect.LocalError) catalogError {
+	switch e.Kind {
+	case connect.LocalInUse:
+		return locales.Messages.AuthLocalInUse
+	case connect.LocalTooNew:
+		return locales.Messages.AuthLocalTooNew
+	case connect.LocalNotShiki:
+		return locales.Messages.AuthLocalNotShiki
+	case connect.LocalRestoreInterrupted:
+		return func(m locales.Messages) string { return m.AuthLocalRestoreInterrupted(e.Aside, e.Dir) }
+	}
+	return func(m locales.Messages) string { return m.AuthLocalFailed(errorDetail(m, e.Err)) }
+}
+
 func connectProblem(err error) catalogError {
 	var local *connect.LocalError
 	switch {
@@ -197,7 +219,7 @@ func connectProblem(err error) catalogError {
 	case errors.Is(err, connect.ErrNoLocal):
 		return locales.Messages.AuthLocalNoDataDir
 	case errors.As(err, &local):
-		return func(m locales.Messages) string { return m.AuthLocalFailed(errorDetail(m, local.Err)) }
+		return localProblem(local)
 	}
 	return func(m locales.Messages) string { return m.AuthConnectFailed(errorDetail(m, err)) }
 }

@@ -76,3 +76,22 @@ func TestChangeServerFromBuiltInRefillsLastRemote(t *testing.T) {
 		t.Fatalf("地址框 %q，要 %q", h.a.server, h.url)
 	}
 }
+
+// 内置 Shiki 的数据目录被别的 Shiki 占着：连接页说清是哪种情况、怎么办，不说「连不上」。
+func TestBuiltInShikiInUseSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	other := connect.NewDialer(dir)
+	t.Cleanup(func() { stopLocal(other) })
+	if _, err := other.Probe(t.Context(), connect.LocalAddr); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, "NONE", nil, "")
+	h.a.dial = connect.NewDialer(dir)
+	t.Cleanup(func() { stopLocal(h.a.dial) })
+	h.tt.Frame()
+	h.click(zh.AuthRunLocal())
+	h.until("报出占用", func() bool { return !h.a.busy && h.tt.HasText(zh.AuthLocalInUse()) })
+	if h.a.screen == screenMain {
+		t.Fatal("起不来还进了主界面")
+	}
+}

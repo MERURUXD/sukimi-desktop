@@ -76,7 +76,7 @@ func (s *Session) ValidateBackup(ctx context.Context, file io.ReadSeeker, name s
 	return v, nil
 }
 
-// ConfirmRestore：Shiki 的恢复没有选项，options 原样留在确认上。
+// ConfirmRestore：Shiki 的恢复只认 SuwayomiAccount，options 原样留在确认上。
 func (s *Session) ConfirmRestore(v backend.ValidatedBackup, options backend.RestoreOptions) backend.RestoreConfirmation {
 	vb, _ := v.(*validated)
 	return &confirmation{v: vb, opts: options}
@@ -98,7 +98,12 @@ func (s *Session) RestoreBackup(ctx context.Context, v backend.ValidatedBackup, 
 	if int64(len(data)) != vb.size || sha256.Sum256(data) != vb.sum {
 		return nil, backend.ErrBackupChanged
 	}
-	job, err := call(ctx, s, func(c *client.Client) (api.Job, error) { return c.ImportBackup(ctx, data) })
+	job, err := call(ctx, s, func(c *client.Client) (api.Job, error) {
+		if a := cf.opts.SuwayomiAccount; a != nil {
+			return c.ImportBackupAs(ctx, data, int64(*a))
+		}
+		return c.ImportBackup(ctx, data)
+	})
 	if err != nil {
 		return nil, backupError(err)
 	}

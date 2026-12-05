@@ -78,6 +78,10 @@ func sameOrigin(a, b *url.URL) bool {
 	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host) && a.User == nil && b.User == nil
 }
 
+// minAPILevel 是本客户端要的 Shiki 接口级别：1 起摘要带最先没读的一话，2 起导入能指定 Suwayomi 账号。
+// 更旧的 Shiki 当作过旧不连，不为它留退路；它的版本号（开发版是 dev）比不出新旧，所以按级别认。
+const minAPILevel = 2
+
 // Probe 认服务端：答了 /info、名字是 Shiki、带着实例 ID 才算。答了别的报 ErrNotShiki；
 // 连不上原样报错，不用再按别的后端试。
 func Probe(ctx context.Context, base string) (backend.ServerInfo, error) {
@@ -111,6 +115,10 @@ func probe(ctx context.Context, c *client.Client) (backend.ServerInfo, error) {
 	out := backend.ServerInfo{
 		Name: info.Name, Version: info.Version, Auth: backend.AuthLogin,
 		Instance: backend.Instance{Kind: backend.Shiki, ID: info.InstanceID},
+	}
+	if info.APILevel < minAPILevel {
+		out.TooOld = true
+		return out, nil
 	}
 	if !info.AuthRequired {
 		out.Auth = backend.AuthNone

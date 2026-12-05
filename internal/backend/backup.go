@@ -126,6 +126,9 @@ type MissingBackupTracker struct {
 type RestoreOptions struct {
 	IncludeServerSettings bool
 	IncludeUserSettings   bool
+	// SuwayomiAccount 是备份取自 Suwayomi 时那边的账号号：备份里按账号存的页书签只把这个账号的当作自己的。
+	// nil 表示不知道（从文件恢复），由服务端按备份里有几个账号定。
+	SuwayomiAccount *int
 }
 
 type RestoreState string

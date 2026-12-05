@@ -3,9 +3,12 @@ package connect
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
+
+	shikiserver "github.com/MERURUXD/shiki"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 )
@@ -65,5 +68,42 @@ func TestLocalShikiNeedsDataDirectory(t *testing.T) {
 	var le *LocalError
 	if !errors.As(err, &le) || !errors.Is(err, ErrNoLocal) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// 数据目录被别的 Shiki 占着：起不来，报成用户能处理的那一种。
+func TestLocalShikiDataDirInUse(t *testing.T) {
+	dir := t.TempDir()
+	first := NewDialer(dir)
+	t.Cleanup(func() { first.StopLocal(context.Background()) })
+	if _, err := first.Probe(t.Context(), LocalAddr); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewDialer(dir).Probe(t.Context(), LocalAddr)
+	var le *LocalError
+	if !errors.As(err, &le) || le.Kind != LocalInUse {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// Shiki 起不来的几种原因按种类认，包了几层也认得；恢复中断时带上原数据与它该回去的位置。
+func TestLocalErrorKinds(t *testing.T) {
+	interrupted := &shikiserver.InterruptedRestoreError{DataDir: `C:\虚构\Shiki`, Aside: `C:\虚构\Shiki.aside-1`}
+	for _, tc := range []struct {
+		err  error
+		want LocalKind
+	}{
+		{fmt.Errorf("open: %w", shikiserver.ErrDataDirInUse), LocalInUse},
+		{fmt.Errorf("store: %w", shikiserver.ErrDataTooNew), LocalTooNew},
+		{fmt.Errorf("store: %w", shikiserver.ErrNotShikiData), LocalNotShiki},
+		{fmt.Errorf("start: %w", interrupted), LocalRestoreInterrupted},
+		{errors.New("磁盘满了"), LocalOther},
+	} {
+		if got := localError(tc.err); got.Kind != tc.want || !errors.Is(got, tc.err) {
+			t.Errorf("%v：种类 %v，想要 %v", tc.err, got.Kind, tc.want)
+		}
+	}
+	if le := localError(interrupted); le.Aside != interrupted.Aside || le.Dir != interrupted.DataDir {
+		t.Fatalf("恢复中断 %+v", le)
 	}
 }
