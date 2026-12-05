@@ -30,7 +30,7 @@ func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			for _, active := range []bool{true, false} {
 				t.Run(fmt.Sprintf("scale%v-dark%v-active%v", scale, dark, active), func(t *testing.T) {
-					th := navThemes[dark]
+					th := navThemes[appTheme(dark, false)]
 					sel := ""
 					tt := ui.NewTesterWith(func(c *ui.Context) {
 						ui.Themed(c, th).Background(ui.Transparent).Width(200).Children(func() {

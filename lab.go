@@ -360,11 +360,7 @@ func (l *labState) view(c *ui.Context) {
 	l.host.floor = 0
 
 	// 主题切换支持 Sukimi 原生圆形扩散过渡
-	if l.host.shiftTick(c, l.dark) {
-		c.SetTheme(darkTheme)
-	} else {
-		c.SetTheme(lightTheme)
-	}
+	c.SetTheme(appTheme(l.host.shiftTick(c, l.dark), kitPrefs(c).HighContrast))
 
 	t := c.Theme()
 	root := ui.Box(c).Fill().Background(t.Background)
