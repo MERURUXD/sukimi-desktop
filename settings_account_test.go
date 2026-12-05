@@ -73,3 +73,24 @@ func TestShikiAccountSettings(t *testing.T) {
 	}
 	h.until("别的设备改了跟着变", func() bool { return !h.a.accountSettings.v.UpdateSkipUnread })
 }
+
+// 变更到时个人设置正在读：途中那份作废，再读一次。
+func TestAccountSettingsChangeDuringLoad(t *testing.T) {
+	s := shikitest.Start(t)
+	h := newHarness(t, "NONE", nil, "")
+	h.onShiki(s)
+	h.connect()
+	h.shikiLogin(shikitest.AdminName, shikitest.AdminPassword)
+	openSettingsTab(h, "library")
+	h.until("书库栏", func() bool { return h.a.accountSettings != nil && h.a.accountSettings.loaded })
+
+	as := h.a.accountSettings
+	h.a.loadAccountSettings()
+	reads := as.reads
+	h.a.changes.Change = backend.Change{Settings: true}
+	h.a.applyChanges()
+	if as.reads == reads {
+		t.Fatal("正在读的个人设置应重读")
+	}
+	h.until("重读完", func() bool { return !as.loading })
+}

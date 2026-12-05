@@ -19,6 +19,8 @@ type accountSettings struct {
 	v               backend.Settings
 	// writes 每写一次加一：重读发出后又写过的，重读回来的是写之前的，不用
 	writes int
+	// reads 每读一次加一：读的途中服务端说又变了（applyChanges）就再读，前一份不用
+	reads int
 }
 
 func (a *app) openAccountSettings() *accountSettings {
@@ -37,14 +39,18 @@ func (a *app) openAccountSettings() *accountSettings {
 func (a *app) loadAccountSettings() {
 	s := a.accountSettings
 	server, ok := a.conn.(backend.AccountSettings)
-	if s == nil || !ok || s.loading {
+	if s == nil || !ok {
 		return
 	}
 	s.loading = true
-	ctx, writes := a.sessionCtx, s.writes
+	s.reads++
+	ctx, writes, reads := a.sessionCtx, s.writes, s.reads
 	a.later(func() func() {
 		v, err := server.AccountSettings(ctx)
 		return func() {
+			if reads != s.reads {
+				return
+			}
 			s.loading = false
 			if writes != s.writes {
 				return
