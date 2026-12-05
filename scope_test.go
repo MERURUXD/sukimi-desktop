@@ -294,3 +294,18 @@ func TestSettingsListsAndDeletesCopiesLeftByTheOldBackend(t *testing.T) {
 		t.Fatal("Shiki 账号自己的离线副本不该被动")
 	}
 }
+
+// 正数着别的服务端留下的目录时换了会话：数完照样放开，「更改…」不会一直点不了；旧服务端的列表不留着。
+func TestOfflineOrphanCountSurvivesSessionReset(t *testing.T) {
+	h, _ := offlineHarness(t)
+	h.a.offlineOrphans.items = []offline.Orphan{{Owner: h.owner(), Chapters: 1}}
+	h.a.loadOfflineOrphans()
+	if !h.a.offlineOrphans.busy {
+		t.Fatal("测试前提：正在数")
+	}
+	h.a.resetSession()
+	if h.a.offlineOrphans.items != nil {
+		t.Fatal("换会话后不该还列着旧服务端地址上的目录")
+	}
+	h.until("数完放开", func() bool { return !h.a.offlineOrphans.busy })
+}

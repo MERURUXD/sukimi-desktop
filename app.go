@@ -280,6 +280,8 @@ func (a *app) resetSession() {
 	a.downloadSettings, a.libSrc, a.settingTexts, a.syncView, a.backupView = nil, nil, nil, nil, nil
 	a.suwayomiImport, a.serverConf = nil, nil
 	a.extensionStores = nil
+	// 列的是旧服务端地址上的目录；正在数、删的那次（busy）照样跑完再放开
+	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
 	a.removedLibrary = nil

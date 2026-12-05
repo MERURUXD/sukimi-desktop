@@ -102,6 +102,7 @@ type offlineOrphans struct {
 }
 
 // loadOfflineOrphans 在后台数。只在连着时数：要知道这个地址现在是哪台。
+// 不走 later：换了会话也要放开 busy，不然「更改…」一直不能点；结果对不上现在的位置、地址或服务端就不要。
 func (a *app) loadOfflineOrphans() {
 	o := &a.offlineOrphans
 	root, addr, server := a.activeOfflineRoot(), a.cfg.Server, a.info.Instance
@@ -109,15 +110,18 @@ func (a *app) loadOfflineOrphans() {
 		return
 	}
 	o.busy = true
-	a.later(func() func() {
+	go func() {
 		items, err := offline.Orphans(root, addr, server)
 		if err != nil {
-			log.Printf("数不出别的服务端留下的离线目录：%v", err)
+			log.Printf("有离线目录数不出来：%v", err)
 		}
-		return func() {
-			o.busy, o.items, o.confirm = false, items, nil
-		}
-	})
+		a.post(func() {
+			o.busy = false
+			if a.conn != nil && a.activeOfflineRoot() == root && a.cfg.Server == addr && a.info.Instance == server {
+				o.items, o.confirm = items, nil
+			}
+		})
+	}()
 }
 
 func (a *app) discardOfflineOrphan(owner backend.Account) {

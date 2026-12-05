@@ -19,7 +19,7 @@ type Orphan struct {
 
 // Orphans 列出地址 addr 上不属于 current 这台服务端的离线目录：按 owner.json 认；
 // 没有 owner.json 的只认升级前 Suwayomi 按地址存的那个（目录名就是地址的摘要）。
-// 地址上现在还是那台 Suwayomi 时，它等着被认领，不算。没内容的不列。
+// 地址上现在还是那台 Suwayomi 时，它等着被认领，不算。没内容的不列。打不开的跳过，错误一并返回。
 func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 	if root == "" || current.Key() == "" {
 		return nil, nil
@@ -35,6 +35,7 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 	}
 	legacy := backend.SuwayomiAt(addr).Unclaimed()
 	var out []Orphan
+	var bad error
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
@@ -52,14 +53,15 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 		}
 		st, err := Open(root, rec.Account, addr)
 		if err != nil {
-			return nil, err
+			bad = errors.Join(bad, err) // 一个打不开不挡着列别的
+			continue
 		}
 		o := Orphan{Owner: rec.Account, Chapters: st.Count(), Bytes: st.Usage(), Pending: len(st.Pending())}
 		if o.Chapters > 0 || o.Pending > 0 {
 			out = append(out, o)
 		}
 	}
-	return out, nil
+	return out, bad
 }
 
 // Discard 删掉 owner 的整个离线目录。只删本包写出的东西，用户放进去的文件留着（目录也就留着）。

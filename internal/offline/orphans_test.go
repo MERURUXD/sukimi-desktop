@@ -137,3 +137,24 @@ func keepChapter(t *testing.T, s *Store) {
 	}
 	saveChapter(t, s, 7, 71, "页")
 }
+
+// 一个目录打不开（清单坏了）时跳过它照样列别的，错误一并报出来。
+func TestOrphansSkipABrokenDirectory(t *testing.T) {
+	root := t.TempDir()
+	suwa := backend.SuwayomiAt(addr)
+	for _, user := range []int{3, 4} {
+		st, err := Open(root, backend.AccountOf(suwa, user), addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keepChapter(t, st)
+	}
+	broken := filepath.Join(Dir(root, backend.AccountOf(suwa, 3)), "m7", mangaFile)
+	if err := os.WriteFile(broken, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Orphans(root, addr, backend.Instance{Kind: backend.Shiki, ID: "uuid"})
+	if err == nil || len(got) != 1 || got[0].Owner != backend.AccountOf(suwa, 4) {
+		t.Fatalf("应跳过坏的、列出好的并报错：%+v %v", got, err)
+	}
+}
