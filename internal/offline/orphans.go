@@ -64,7 +64,8 @@ func Orphans(root, addr string, current backend.Instance) ([]Orphan, error) {
 	return out, bad
 }
 
-// Discard 删掉 owner 的整个离线目录。只删本包写出的东西，用户放进去的文件留着（目录也就留着）。
+// Discard 删掉 owner 的整个离线目录。只删本包写出的东西，用户放进去的文件留着（所在目录也就留着）。
+// 先删页图、再删清单，owner.json 最后删：中途失败时剩下的照样认得出、列得出，可以再删一次。
 // 调用方须保证此刻没有别的 Store 开着它。
 func Discard(root string, owner backend.Account, addr string) error {
 	s, err := Open(root, owner, addr)
@@ -72,25 +73,35 @@ func Discard(root string, owner backend.Account, addr string) error {
 		return err
 	}
 	var trash []string
-	var first error
-	s.mu.Lock()
+	var bad error
 	for _, m := range s.idx.Mangas {
-		if err := s.trash(s.mangaDir(m.ID), &trash); err != nil && first == nil {
-			first = err
+		for _, c := range m.Chapters {
+			if c.Saved() {
+				bad = errors.Join(bad, s.trash(s.chapterDir(m.ID, c.ID), &trash))
+			}
 		}
 	}
-	s.idx, s.saved = index{}, map[int]int{}
-	for _, f := range []string{pendingFile, ownerFile} {
-		if err := os.Remove(filepath.Join(s.dir, f)); err != nil && !errors.Is(err, os.ErrNotExist) && first == nil {
-			first = err
-		}
+	if err := errors.Join(bad, removeTrash(trash)); err != nil {
+		return err
 	}
-	s.mu.Unlock()
-	if err := removeTrash(trash); err != nil && first == nil {
-		first = err
+	for _, m := range s.idx.Mangas {
+		dir := s.mangaDir(m.ID)
+		bad = errors.Join(bad, removeFile(filepath.Join(dir, coverFile)), removeFile(filepath.Join(dir, mangaFile)))
+		os.Remove(dir) // 里面还有用户的文件时删不掉，留着
 	}
-	if first == nil {
-		os.Remove(s.dir) // 里面还有用户的文件时删不掉，留着
+	if err := errors.Join(bad, removeFile(filepath.Join(s.dir, pendingFile))); err != nil {
+		return err
 	}
-	return first
+	if err := removeFile(filepath.Join(s.dir, ownerFile)); err != nil {
+		return err
+	}
+	os.Remove(s.dir)
+	return nil
+}
+
+func removeFile(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }

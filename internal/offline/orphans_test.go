@@ -158,3 +158,38 @@ func TestOrphansSkipABrokenDirectory(t *testing.T) {
 		t.Fatalf("应跳过坏的、列出好的并报错：%+v %v", got, err)
 	}
 }
+
+// 用户放进作品目录里的文件也留着；删到一半失败时归属还在，下次照样列得出、能再删。
+func TestDiscardKeepsUserFilesAndCanBeRetried(t *testing.T) {
+	root := t.TempDir()
+	alice := backend.AccountOf(backend.SuwayomiAt(addr), 3)
+	st, err := Open(root, alice, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepChapter(t, st)
+	note := filepath.Join(st.mangaDir(7), "笔记.txt")
+	if err := os.WriteFile(note, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shiki := backend.Instance{Kind: backend.Shiki, ID: "uuid"}
+
+	removeDir = func(string) error { return os.ErrPermission }
+	if err := Discard(root, alice, addr); err == nil {
+		t.Fatal("删不掉时应报错")
+	}
+	removeDir = os.RemoveAll
+	if got, err := Orphans(root, addr, shiki); err != nil || len(got) != 1 {
+		t.Fatalf("删到一半失败后应还能列出来再删：%+v %v", got, err)
+	}
+
+	if err := Discard(root, alice, addr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(note); err != nil {
+		t.Fatalf("用户放在作品目录里的文件不能删：%v", err)
+	}
+	if got, _ := Orphans(root, addr, shiki); len(got) != 0 {
+		t.Fatalf("删完不该再列出：%+v", got)
+	}
+}
