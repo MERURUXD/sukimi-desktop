@@ -9707,6 +9707,18 @@ func (msgs Messages) MigrationBatchMigrated(title string) string {
 	return Catalog.Format(msgs.locale, "migrationBatchMigrated", map[string]any{"title": title})
 }
 
+// MigrationBatchNSFWSourceFailed says "已迁移，但新图源未能标为 NSFW：{detail}"
+// in the language the app shows.
+func MigrationBatchNSFWSourceFailed(detail string) string {
+	return In(i18n.Locale()).MigrationBatchNSFWSourceFailed(detail)
+}
+
+// MigrationBatchNSFWSourceFailed says "已迁移，但新图源未能标为 NSFW：{detail}"
+// in the language of msgs.
+func (msgs Messages) MigrationBatchNSFWSourceFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "migrationBatchNSFWSourceFailed", map[string]any{"detail": detail})
+}
+
 // MigrationBatchMigrating says "正在迁到「{title}」…"
 // in the language the app shows.
 func MigrationBatchMigrating(title string) string {

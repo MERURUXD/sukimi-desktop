@@ -1757,6 +1757,7 @@
   "migrationBatchKeptOld": "已迁移；{count, number, ::group-off} 话已读或书签对不上，旧条目保留",
   "migrationBatchMatched": "→「{title}」",
   "migrationBatchMigrated": "已迁到「{title}」",
+  "migrationBatchNSFWSourceFailed": "已迁移，但新图源未能标为 NSFW：{detail}",
   "migrationBatchMigrating": "正在迁到「{title}」…",
   "migrationBatchNoHits": "没有搜到",
   "migrationBatchNoTargets": "没有可以迁去的图源，先装上目标图源的扩展。",

@@ -536,3 +536,24 @@ func TestBatchMigrationStopsThrottledSearch(t *testing.T) {
 		t.Fatalf("搜索 %d 次，应为限流一次加重试一次", n)
 	}
 }
+
+// 旧图源整个标了 NSFW：迁完新图源也标上，迁过去的作品照样按图源模糊；旧图源的标记留着。
+func TestBatchMigrationCarriesSourceNSFW(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.fake.SetGlobalMeta("sukimi.nsfw.1.s.2", "1")
+	b := readyBatch(t, h)
+	h.a.startBatch()
+	h.until("迁完、标记重读", func() bool {
+		m := h.a.mangaByID(801)
+		return b.phase == batchDone && !h.a.migrationActive() && m != nil && h.a.nsfwKnown() && h.a.isNSFW(m)
+	})
+	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.3"); v != "1" {
+		t.Fatalf("新图源没标上 NSFW：%q", v)
+	}
+	if v, _ := h.fake.GlobalMeta("sukimi.nsfw.1.s.2"); v != "1" {
+		t.Fatal("旧图源的标记不该动")
+	}
+	if b.problem != nil {
+		t.Fatalf("不该报错：%s", b.problem(zh))
+	}
+}

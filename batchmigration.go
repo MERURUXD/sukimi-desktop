@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/internal/migration"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 )
@@ -448,9 +449,10 @@ func (a *app) startBatch() {
 	}
 	b.phase, b.stopping, b.problem = batchRunning, false, nil
 	b.stop.Store(false)
-	s, ctx, gen, removeOld := a.conn, a.sessionCtx, a.gen, b.removeOld
+	s, ctx, gen, removeOld, from, to := a.conn, a.sessionCtx, a.gen, b.removeOld, b.fromID, b.target
 	dl, progress := a.downloadSnapshot(), a.progressSnapshot()
 	a.later(func() func() {
+		moved := false
 		for _, j := range jobs {
 			if b.stop.Load() || ctx.Err() != nil {
 				break
@@ -462,6 +464,7 @@ func (a *app) startBatch() {
 				}
 			})
 			result, lost, err := runBatchJob(ctx, s, &m, j.state == batchUnconfirmed, removeOld, it.lost)
+			moved = moved || err == nil && result.err == nil
 			a.post(func() {
 				if gen != a.gen || a.batchMig != b {
 					return
@@ -489,14 +492,24 @@ func (a *app) startBatch() {
 				}
 			})
 		}
+		var nsfwErr error
+		if moved {
+			nsfwErr = carryNSFWSource(ctx, s, from, to)
+		}
 		return func() {
 			if gen != a.gen {
 				a.finishMigrationQuit() // 换了服务端，书库写入等状态已经重置
 				return
 			}
 			a.endLibraryWrite()
+			if moved {
+				a.loadMarks(marks.NSFW)
+			}
 			if a.batchMig == b {
 				b.phase, b.stopping = batchDone, false
+				if nsfwErr != nil {
+					b.problem = func(m locales.Messages) string { return m.MigrationBatchNSFWSourceFailed(errorDetail(m, nsfwErr)) }
+				}
 				for _, j := range jobs {
 					if j.it.state == batchQueued || j.it.state == batchMigrating {
 						j.it.state, j.it.err = j.state, j.err
@@ -506,6 +519,20 @@ func (a *app) startBatch() {
 			a.finishMigrationQuit()
 		}
 	})
+}
+
+// carryNSFWSource 让迁到新图源的作品接着按图源算 NSFW：旧图源整个标了的，新图源也标上，已标的不动。
+// 旧图源的标记留着，它本身还是那样。
+func carryNSFWSource(ctx context.Context, s backend.Conn, from, to string) error {
+	old, next := marks.NSFWSourceKey(from), marks.NSFWSourceKey(to)
+	got, err := s.GlobalMetaKeys(ctx, []string{old, next})
+	if err != nil {
+		return markError(err, locales.Messages.MigrationErrorMissingMarks)
+	}
+	if got[old] != "1" || got[next] == "1" {
+		return nil
+	}
+	return markError(s.SetGlobalMeta(ctx, []backend.MetaEntry{{Key: next, Value: "1"}}), locales.Messages.MigrationErrorAllMarksUnconfirmed)
 }
 
 func (a *app) stopBatch() {
