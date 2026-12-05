@@ -17,8 +17,13 @@ type labTrackData struct {
 	signedOut []backend.Tracker
 
 	asideIdx int // 0 已关联、1 可能是、2 没找到、3 未登录
-	sheetIdx int // 0 全部追踪、1 编辑记录、2 搜索关联、3 Bangumi 条目
-	sheets   [4]*trackSheet
+	sheetIdx int // 0 全部追踪、1 编辑记录、2 搜索关联、3 Bangumi 条目、4 条目待确认
+	sheets   [5]*trackSheet
+
+	// 部件演示的本地状态，点了只改这里
+	partScore, partStars int
+	partRead             float64
+	partStatus           int
 }
 
 const (
@@ -115,7 +120,10 @@ func (l *labState) tracks() *labTrackData {
 		td.sheets[i] = a.trackSheet
 	}
 	td.sheets[2].query = bound.title
+	a.openTrackSheet(trackSheetBgmInfo, guess.id, 0, 0)
+	td.sheets[4] = a.trackSheet
 	a.trackSheet = nil
+	td.partScore, td.partRead = 8, 41
 	l.trackData = td
 	return td
 }
@@ -146,14 +154,17 @@ func (l *labState) trackingPage(c *ui.Context) {
 
 	l.labSpecimen(c, m.LabTrackSheets(), "allTrackersSheet · editTrackSheet · searchTrackSheet · bgmInfoSheet", func() {
 		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("track-sheet-tabs"), &td.sheetIdx, m.LabTrackSheetAll(), m.LabTrackSheetEdit(), m.LabTrackSheetSearch(), m.LabTrackSheetBgm())
+			capsuleTabs(c.Key("track-sheet-tabs"), &td.sheetIdx, m.LabTrackSheetAll(), m.LabTrackSheetEdit(), m.LabTrackSheetSearch(), m.LabTrackSheetBgm(), m.LabTrackSheetBgmGuess())
 		})
 		sh := td.sheets[td.sheetIdx]
 		sh.open = true
 		d := &detail{m: td.works[0]}
+		if td.sheetIdx == 4 {
+			d = &detail{m: td.works[1]}
+		}
 		v := a.trackView(d.m.id)
 		// 宽度与 trackSheetsView 里各面板一致
-		width := [...]float32{440, 520, 540, 520}[td.sheetIdx]
+		width := [...]float32{440, 520, 540, 520, 520}[td.sheetIdx]
 		panel := ui.Column(c.Key("track-sheet-" + strconv.Itoa(td.sheetIdx))).Width(width).MaxHeight(640).IgnoreInput(true)
 		navGlass(panel.Padding(20, 12, 20, 12).Radius(sheetR)).Children(func() {
 			switch sh.kind {
@@ -168,6 +179,43 @@ func (l *labState) trackingPage(c *ui.Context) {
 			}
 		})
 		l.trackInertNote(c)
+	})
+
+	l.trackPartsSpecimen(c, td)
+}
+
+// trackPartsSpecimen 单独摆出两个面板用到的部件和它们的几种数据状态；这里不连服务端，点了只改 Lab 自己的值。
+func (l *labState) trackPartsSpecimen(c *ui.Context, td *labTrackData) {
+	m := locales.In(c.Locale())
+	t := c.Theme()
+	accent, onAccent := coverAccent(td.works[0], t)
+	l.labSpecimen(c, m.LabTrackParts(), "scoreScale · trackProgressCard · trackDateSpan · starMeter · shareBar · tagChips · choiceChips", func() {
+		ui.Column(c).Width(480).Gap(space5).Children(func() {
+			score := func(i int) string { return m.TrackingScore(strconv.Itoa(i)) }
+			scoreScale(c, "lab-score10", 10, td.partScore, accent, onAccent, score, func(i int) { td.partScore = i })
+			scoreScale(c, "lab-score5", 5, td.partStars, accent, onAccent, score, func(i int) { td.partStars = i })
+			trackProgressCard(c, "lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
+			trackProgressCard(c, "lab-progress-open", 12, 0, 0, accent, func(float64) {})
+			trackDateSpan(c, "2025-03-14", "2025-11-02")
+			trackDateSpan(c, "2025-03-14", "")
+			trackDateSpan(c, "", "")
+			ui.Row(c).Gap(space5).Wrap().Children(func() {
+				for _, s := range []float64{9.6, 8.4, 6.1, 3.0} {
+					label := strconv.FormatFloat(s, 'f', 1, 64)
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						starMeter(c, s, 16, accent, m.TrackingBangumiScore(label))
+						ui.Text(c, label).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
+					})
+				}
+			})
+			if p := l.host.bangumiData().mangas[td.works[0].id]; p != nil && p.view.Subject != nil {
+				s := p.view.Subject
+				shareBar(c, collectionSegs(m, s.Collection, accent, t.Dark), func(seg shareSeg) string { return m.TrackingReadersByStatus(seg.name, seg.n) })
+				tagChips(c, s.Tags, 10)
+			}
+			statuses := []string{m.TrackingStatusReading(), m.TrackingStatusCompleted(), m.TrackingStatusOnHold(), m.TrackingStatusDropped(), m.TrackingStatusPlan(), m.TrackingStatusRereading()}
+			choiceChips(c, "lab-status-chips", &td.partStatus, statuses...)
+		})
 	})
 }
 

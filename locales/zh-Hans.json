@@ -797,6 +797,20 @@
       }
     }
   },
+  "@trackingCollectionsTotal": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "@trackingBangumiScore": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
   "@browseSourceSignInFailed": {
     "placeholders": {
       "detail": {
@@ -2867,6 +2881,23 @@
   "trackingUseEntry": "使用此条目",
   "trackingWrongTitle": "不是这部",
   "trackingYou": "你",
+  "trackingChaptersUnit": "话",
+  "trackingOfTotal": "/ {total, number, ::group-off} 话",
+  "trackingTotalUnknown": "总话数未知",
+  "trackingProgressLeft": "已读 {percent, number, ::group-off}% · 还剩 {left, number, ::group-off} 话",
+  "trackingProgressDone": "已全部读完",
+  "trackingDateStart": "开始",
+  "trackingDateFinish": "读完",
+  "trackingDaysSpan": "{days, number, ::group-off} 天",
+  "trackingDatesEditOn": "到 {service} 修改",
+  "trackingPrivateNote": "记录只有自己能看到",
+  "trackingSync": "同步",
+  "trackingNoRating": "暂无评分",
+  "trackingBangumiScore": "Bangumi 评分 {score}",
+  "trackingCollections": "收藏",
+  "trackingCollectionsTotal": "共 {count} 人",
+  "trackingTags": "标签",
+  "trackingTagCount": "{tag}，{count, number, ::group-off} 人标注",
   "updatesBusy": "正在更新书库，请稍后再试",
   "updatesChapterCount": "{count, number, ::group-off} 话",
   "updatesCheck": "检查更新",
@@ -2979,7 +3010,9 @@
   "labTrackSheetEdit": "编辑记录",
   "labTrackSheetSearch": "搜索关联",
   "labTrackSheetBgm": "Bangumi 条目",
+  "labTrackSheetBgmGuess": "条目待确认",
   "labTrackInertHint": "这里的按钮会改服务端的追踪记录，Lab 没连服务端，追踪栏和面板不接指针。",
+  "labTrackParts": "追踪面板部件",
   "labMatLiquid": "液态",
   "labMatStandard": "标准",
   "labMatFrost": "磨砂",

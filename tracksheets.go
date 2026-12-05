@@ -127,16 +127,21 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 		return
 	}
 	rec := *r
+	m := locales.In(c.Locale())
 	mt := a.mangaTracking(d.m.id)
-	panelLabel := locales.In(c.Locale()).TrackingRecordFor(tk.Name)
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 8).Label(panelLabel).Children(func() {
+	accent, onAccent := coverAccent(d.m, t)
+	total := d.m.total
+	if rec.TotalChapters > 0 {
+		total = rec.TotalChapters
+	}
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, rowPadX).Label(m.TrackingRecordFor(tk.Name)).Children(func() {
 		trackerBadge(c, tk.Name, 34)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Text(c, tk.Name).FontSize(fontTitle).Bold().SingleLine()
-			ui.Text(c, joinNonEmpty(" · ", rec.Title, totalText(locales.In(c.Locale()), rec, d.m.total))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, rec.Title).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Tooltip(rec.Title)
 		})
 		if rec.URL != "" {
-			open := glassButton(ui.ButtonBase(c.Key("remote")).Label(locales.In(c.Locale()).TrackingOpenIn(tk.Name)).Tooltip(locales.In(c.Locale()).TrackingOpenIn(tk.Name)).Size(30, 30).Radius(15).Center(), t, false).
+			open := glassButton(ui.ButtonBase(c.Key("remote")).Label(m.TrackingOpenIn(tk.Name)).Tooltip(m.TrackingOpenIn(tk.Name)).Size(30, 30).Radius(15).Center().Shrink(0), t, false).
 				Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 			open.OnClick(func() {
 				if err := openMangaURL(rec.URL, c.Services().OpenURL); err != nil {
@@ -144,115 +149,136 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 				}
 			})
 		}
-		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(locales.In(c.Locale()).CommonClose()).Size(30, 30).Radius(15).Center(), t, false).
+		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.CommonClose()).Size(30, 30).Radius(15).Center().Shrink(0), t, false).
 			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(func() { sh.open = false })
 	})
-	field := func(label string, control func()) {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).MinHeight(48).Padding(0, 8).Wrap().Children(func() {
-			ui.Text(c, label).FontSize(fontBody).TextColor(t.TextMuted).Width(52).Shrink(0)
-			control()
-		})
-	}
-	ui.Column(c).Margin(8, 0, 0, 0).Children(func() {
-		if len(tk.Statuses) > 0 {
-			field(locales.In(c.Locale()).TrackingStatus(), func() {
-				var names []string
-				for _, s := range tk.Statuses {
-					name := trackStatusName(locales.In(c.Locale()), tk, s.Value)
-					names = append(names, name)
-				}
-				if capsuleTabs(c.Key("status"), &sh.status, names...).Label(locales.In(c.Locale()).TrackingReadingStatus()).Changed() {
-					value := tk.Statuses[sh.status].Value
-					a.updateTrack(d.m.id, rec.ID, trackPatch{status: &value})
-				}
-			})
-		}
-		field(locales.In(c.Locale()).TrackingProgress(), func() {
-			ui.Row(c).Height(32).Padding(0, 2).Radius(16).AlignItems(ui.Center).Background(fillColor(t)).Children(func() {
-				step := func(label, glyph string, delta float64) {
-					ui.ButtonBase(c.Key(glyph)).Label(label).Size(28, 28).Radius(14).Center().
-						Disabled(delta < 0 && rec.LastChapterRead <= 0).
-						Children(func() { ui.Text(c, glyph).FontSize(fontTitle) }).
-						OnClick(func() {
-							n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
-							a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})
-						})
-				}
-				step(locales.In(c.Locale()).TrackingDecrement(), "−", -1)
-				ui.Text(c, trackProgressCounter(locales.In(c.Locale()), rec, d.m.total)).FontSize(fontBody).MinWidth(76).TextAlign(ui.Center)
-				step(locales.In(c.Locale()).TrackingIncrement(), "+", 1)
-			})
-		})
-		if len(tk.Scores) > 0 {
-			field(locales.In(c.Locale()).TrackingRating(), func() {
-				msg := locales.In(c.Locale())
-				label := trackScoreText(msg, rec)
-				var items []menuChoice
-				for _, s := range tk.Scores {
-					text := msg.TrackingScore(s)
-					if s == "0" || s == "" {
-						text = locales.In(c.Locale()).TrackingClearRating()
+	// 中段可滚：网站同时支持日期与不公开时，矮窗口里也不会把底部按钮挤出面板
+	ui.Scroll(c.Key("edit-body")).Shrink(1).MinHeight(0).Margin(14, 0, 0, 0).Children(func() {
+		ui.Column(c).Gap(18).Padding(0, 0, 2, 0).Children(func() {
+			trackProgressCard(c, "progress", rec.LastChapterRead, total, rec.TotalChapters, accent, func(delta float64) {
+				n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
+				a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})
+			}).Margin(0, rowPadX).Label(m.TrackingProgress() + " " + trackProgressCounter(m, rec, d.m.total))
+			if len(tk.Statuses) > 0 {
+				trackField(c, m.TrackingStatus(), nil, func() {
+					var names []string
+					for _, s := range tk.Statuses {
+						names = append(names, trackStatusName(m, tk, s.Value))
 					}
-					items = append(items, menuChoice{label: text, on: s == rec.DisplayScore || (s == "0" || s == "") && (rec.DisplayScore == "0" || rec.DisplayScore == ""),
-						do: func() { a.updateTrack(d.m.id, rec.ID, trackPatch{score: &s}) }})
+					if choiceTabs(c, "status", &sh.status, names...) {
+						value := tk.Statuses[sh.status].Value
+						a.updateTrack(d.m.id, rec.ID, trackPatch{status: &value})
+					}
+				})
+			}
+			if len(tk.Scores) > 0 {
+				a.trackScoreField(c, d, tk, rec, accent, onAccent)
+			}
+			if tk.SupportsReadingDates {
+				trackField(c, m.TrackingDates(), func() {
+					ui.Text(c, m.TrackingDatesEditOn(tk.Name)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+				}, func() {
+					trackDateSpan(c, rec.StartDate, rec.FinishDate)
+				})
+			}
+			if tk.SupportsPrivate {
+				ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, rowPadX).Children(func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						ui.Text(c, m.TrackingPrivate()).FontSize(fontBody).FontWeight(500).SingleLine()
+						ui.Text(c, m.TrackingPrivateNote()).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+					})
+					sh.private = rec.Private
+					want := !rec.Private
+					if toggle(c.Key("private"), &sh.private).Label(m.TrackingPrivateHint()).Changed() && sh.private != rec.Private {
+						a.updateTrack(d.m.id, rec.ID, trackPatch{private: &want})
+					}
+				})
+			}
+			trackField(c, m.TrackingSync(), func() {
+				if mt.running {
+					ui.Spinner(c).Size(14, 14).Opacity(0.6)
 				}
-				a.pickButton(c, "score", locales.In(c.Locale()).TrackingRating(), label, false, items)
-			})
-		}
-		if tk.SupportsReadingDates {
-			// 日期只显示：mygo 0.7 没有日期选择器，改日期先去网页版
-			field(locales.In(c.Locale()).TrackingDates(), func() {
-				ui.Text(c, locales.In(c.Locale()).TrackingReadingDates(dateOr(locales.In(c.Locale()), rec.StartDate), dateOr(locales.In(c.Locale()), rec.FinishDate))).FontSize(fontBody).SingleLine()
-			})
-		}
-		if tk.SupportsPrivate {
-			field(locales.In(c.Locale()).TrackingPrivate(), func() {
-				sh.private = rec.Private
-				want := !rec.Private
-				if toggle(c.Key("private"), &sh.private).Label(locales.In(c.Locale()).TrackingPrivateHint()).Changed() && sh.private != rec.Private {
-					a.updateTrack(d.m.id, rec.ID, trackPatch{private: &want})
+			}, func() {
+				// 同步是次要操作，用小号玻璃按钮；三枚排一行平分宽度，放不下时按各自的完整宽度折行，长文案不被截断。
+				syncButton := func(label string, icon *ui.SVG) ui.Element {
+					// 与 kitButton 小号带图标一致：500 字重，左 12 右 14 内边距，14 图标 + 6 间距，再留 1 防取整截断。
+					w, _ := c.MeasureText(0, ui.Span{Text: label, Size: fontBody, Weight: 500})
+					return kitButton(c, label, kitButtonOpts{Variant: btnGlass, Size: sizeSM, Icon: icon, Disabled: mt.running}).
+						Grow(1).MinWidth(w + 12 + 14 + 14 + 6 + 1)
+				}
+				ui.Row(c).Gap(space2).Wrap().Children(func() {
+					syncButton(m.TrackingPull(), iconPull).OnClick(func() { a.pullTrackProgress(d.m.id) })
+					syncButton(m.TrackingPush(), iconPush).OnClick(func() { a.pushTrackProgress(d.m.id) })
+					syncButton(m.TrackingRefreshRecord(), iconRefresh).OnClick(func() { a.fetchTrack(d.m.id, rec.ID) })
+				})
+				if mt.result.message != "" {
+					ui.Text(c, mt.result.message).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 				}
 			})
-		}
+		})
 	})
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(16, 8, 0, 8).Children(func() {
-		pull := pill(c, locales.In(c.Locale()).TrackingPull(), iconPull).Disabled(mt.running)
-		pull.OnClick(func() { a.pullTrackProgress(d.m.id) })
-		push := pill(c, locales.In(c.Locale()).TrackingPush(), iconPush).Disabled(mt.running)
-		push.OnClick(func() { a.pushTrackProgress(d.m.id) })
-		refresh := pill(c, locales.In(c.Locale()).TrackingRefreshRecord(), iconRefresh).Disabled(mt.running)
-		refresh.OnClick(func() { a.fetchTrack(d.m.id, rec.ID) })
-		if mt.running {
-			ui.Spinner(c).Size(14, 14).Opacity(0.6)
-		}
-	})
-	if mt.result.message != "" {
-		ui.Text(c, mt.result.message).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(6, 8, 0, 8)
-	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
-		ui.ButtonBase(c.Key("unbind")).Label(locales.In(c.Locale()).TrackingUnbind()).Height(28).Children(func() {
-			ui.Text(c, locales.In(c.Locale()).TrackingUnbind()).FontSize(fontBody).TextColor(dangerText(t))
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, rowPadX, 0, rowPadX).Children(func() {
+		ui.ButtonBase(c.Key("unbind")).Label(m.TrackingUnbind()).Height(28).Children(func() {
+			ui.Text(c, m.TrackingUnbind()).FontSize(fontBody).TextColor(dangerText(t))
 		}).OnClick(func() {
 			sh.open = false
 			a.askUnbindTrack(d.m.id, rec.ID)
 		})
 		ui.Spacer(c)
-		solidFace(c, ui.ButtonBase(c.Key("done")).Label(locales.In(c.Locale()).CommonDone()).Height(36).Padding(0, 20).Radius(18), t.Text, 18).
+		solidFace(c, ui.ButtonBase(c.Key("done")).Label(m.CommonDone()).Height(36).Padding(0, 20).Radius(18), t.Text, 18).
 			Children(func() {
-				ui.Text(c, locales.In(c.Locale()).CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background)
+				ui.Text(c, m.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background)
 			}).
 			OnClick(func() { sh.open = false })
 	})
 }
 
-func totalText(m locales.Messages, r backend.Track, total int) string {
-	if r.TotalChapters > 0 {
-		total = r.TotalChapters
+// trackScoreField：分档是 0…n 的整数时画成分数条，右上写当前分（十分制另带 Bangumi 的评语）和「不评分」；
+// 百分制等其他分制照旧用带搜索的下拉菜单。
+func (a *app) trackScoreField(c *ui.Context, d *detail, tk backend.Tracker, rec backend.Track, accent, onAccent ui.Color) {
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	steps := trackScoreSteps(tk.Scores)
+	set := func(s string) { a.updateTrack(d.m.id, rec.ID, trackPatch{score: &s}) }
+	if steps == nil {
+		trackField(c, m.TrackingRating(), nil, func() {
+			var items []menuChoice
+			for _, s := range tk.Scores {
+				text := m.TrackingScore(s)
+				if s == "0" || s == "" {
+					text = m.TrackingClearRating()
+				}
+				items = append(items, menuChoice{label: text, on: s == rec.DisplayScore || (s == "0" || s == "") && (rec.DisplayScore == "0" || rec.DisplayScore == ""),
+					do: func() { set(s) }})
+			}
+			ui.Row(c).Children(func() {
+				a.pickButtonAt(c, "score", m.TrackingRating(), trackScoreText(m, rec), false, ui.AnchorTopStart, items)
+			})
+		})
+		return
 	}
-	if total > 0 {
-		return m.TrackingTotal(total)
+	n := len(steps) - 1
+	value := 0
+	for i, s := range steps {
+		if s == rec.DisplayScore {
+			value = i
+		}
 	}
-	return ""
+	trackField(c, m.TrackingRating(), func() {
+		if value == 0 {
+			ui.Text(c, m.TrackingUnrated()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			return
+		}
+		shown := strconv.Itoa(value)
+		if n == 10 {
+			shown = shown + " · " + m.TrackingRatingWord(value)
+		}
+		ui.Text(c, shown).FontSize(fontSmall).FontWeight(600).SingleLine()
+		textLink(c, "score-clear", m.TrackingClearRating(), func() { set(steps[0]) }).Margin(0, 0, 0, 6)
+	}, func() {
+		scoreScale(c, "score", n, value, accent, onAccent, func(i int) string { return m.TrackingScore(steps[i]) }, func(i int) { set(steps[i]) }).
+			Label(m.TrackingRating())
+	})
 }
 
 func dateOr(m locales.Messages, s string) string {
@@ -389,70 +415,100 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 
 func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView) {
 	t := c.Theme()
+	tk := kitTokens(c)
+	m := locales.In(c.Locale())
 	s := v.subject
 	if s == nil {
 		sh.open = false
 		return
 	}
-	ui.Row(c).Gap(12).AlignItems(ui.Start).Padding(0, 8).Label(locales.In(c.Locale()).TrackingBangumiSubject(s.DisplayName())).Children(func() {
+	accent, onAccent := coverAccent(d.m, t)
+	ui.Row(c).Gap(12).AlignItems(ui.Start).Padding(0, rowPadX).Label(m.TrackingBangumiSubject(s.DisplayName())).Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, s.DisplayName()).FontSize(fontTitle).Bold().Wrap()
+			ui.Text(c, s.DisplayName()).FontSize(fontHead).Bold().LineHeight(1.3).Wrap().MaxLines(2).Tooltip(s.DisplayName())
 			if s.NameCN != "" && s.Name != s.NameCN {
-				ui.Text(c, s.Name).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				ui.Text(c, s.Name).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Tooltip(s.Name)
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Margin(8, 0, 0, 0).Children(func() {
-				if s.Rating.HasScore() {
-					ui.Text(c, strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)).FontSize(fontHead).Bold()
+			facts := []string{s.Platform}
+			if s.Rating.Rank > 0 {
+				facts = append(facts, m.TrackingRank("#"+strconv.Itoa(s.Rating.Rank)))
+			}
+			ui.Row(c).Gap(6).Wrap().Margin(6, 0, 0, 0).Children(func() {
+				for _, f := range facts {
+					if f != "" {
+						kitBadge(c, f, toneNeutral)
+					}
 				}
-				ui.Text(c, joinNonEmpty(" · ", s.Platform, ratingMeta(locales.In(c.Locale()), s.Rating, true))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
 			})
 		})
-		open := glassButton(ui.ButtonBase(c.Key("bgm-open")).Label(locales.In(c.Locale()).TrackingOpenBangumi()).Tooltip(locales.In(c.Locale()).TrackingOpenBangumi()).Size(30, 30).Radius(15).Center(), t, false).
+		open := glassButton(ui.ButtonBase(c.Key("bgm-open")).Label(m.TrackingOpenBangumi()).Tooltip(m.TrackingOpenBangumi()).Size(30, 30).Radius(15).Center(), t, false).
 			Shrink(0).Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 		open.OnClick(func() { c.Services().OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) })
-		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(locales.In(c.Locale()).CommonClose()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
+		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.CommonClose()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
 			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(func() { sh.open = false })
 	})
-	col := s.Collection
-	ui.Row(c).Gap(22).Margin(18, 8, 0, 8).Children(func() {
-		for _, k := range []struct {
-			name string
-			n    int
-		}{{locales.In(c.Locale()).TrackingStatusPlan(), col.Wish}, {locales.In(c.Locale()).TrackingStatusReading(), col.Doing}, {locales.In(c.Locale()).TrackingBgmRead(), col.Collect}, {locales.In(c.Locale()).TrackingStatusOnHold(), col.OnHold}, {locales.In(c.Locale()).TrackingBgmDropped(), col.Dropped}} {
-			ui.Column(c).Gap(2).Label(locales.In(c.Locale()).TrackingReadersByStatus(k.name, k.n)).Children(func() {
-				ui.Text(c, shortCount(locales.In(c.Locale()), k.n)).FontSize(fontTitle).FontWeight(600)
-				ui.Text(c, k.name).FontSize(fontSmall).TextColor(t.TextMuted)
-			})
-		}
-	})
-	if len(s.Tags) > 0 {
-		ui.Row(c).Gap(6).Wrap().Margin(14, 8, 0, 8).Children(func() {
-			for i, tag := range s.Tags {
-				if i >= 10 {
-					break
+	ui.Scroll(c.Key("bgm-body")).Shrink(1).MinHeight(0).Margin(16, 0, 0, 0).Children(func() {
+		ui.Column(c).Gap(20).Children(func() {
+			// 评分卡：大号分数、五星、评语与人数
+			card := ui.Row(c).Gap(16).AlignItems(ui.Center).Padding(14, 16).Margin(0, rowPadX).Radius(radiusLG - rowPadX).Background(tk.SurfaceSubtle)
+			if tk.HighContrast {
+				card.Border(1, tk.Border)
+			}
+			card.Children(func() {
+				if !s.Rating.HasScore() {
+					ui.Text(c, "—").FontSize(fontPage).Bold().TextColor(t.TextMuted)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+						ui.Text(c, m.TrackingNoRating()).FontSize(fontBody).FontWeight(600).SingleLine()
+						if s.Rating.Total > 0 {
+							ui.Text(c, m.TrackingRatings(s.Rating.Total)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+						}
+					})
+					return
 				}
-				ui.Text(c, tag.Name).FontSize(fontSmall).Height(24).Padding(0, 10).Radius(12).Background(fillColor(t)).Center()
+				score := strconv.FormatFloat(s.Rating.Score, 'f', 1, 64)
+				ui.Text(c, score).FontSize(fontPage).Bold().FontFeatures("tnum").Shrink(0)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						starMeter(c, s.Rating.Score, 16, accent, m.TrackingBangumiScore(score))
+						if n := int(math.Round(s.Rating.Score)); n >= 1 && n <= 10 {
+							ui.Text(c, m.TrackingRatingWord(n)).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0)
+						}
+					})
+					if s.Rating.Total > 0 {
+						ui.Text(c, m.TrackingRatings(s.Rating.Total)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+					}
+				})
+			})
+			col := s.Collection
+			if sum := col.Wish + col.Doing + col.Collect + col.OnHold + col.Dropped; sum > 0 {
+				trackField(c, m.TrackingCollections(), func() {
+					ui.Text(c, m.TrackingCollectionsTotal(shortCount(m, sum))).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+				}, func() {
+					shareBar(c, collectionSegs(m, col, accent, t.Dark), func(seg shareSeg) string { return m.TrackingReadersByStatus(seg.name, seg.n) })
+				})
+			}
+			if len(s.Tags) > 0 {
+				trackField(c, m.TrackingTags(), nil, func() { tagChips(c, s.Tags, 10) })
 			}
 		})
-	}
+	})
 	guess := v.bgmRecord == nil && !v.sure
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(18, 8, 0, 8).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(20, rowPadX, 0, rowPadX).Children(func() {
 		if guess && v.bgm != nil {
 			ui.Spacer(c)
-			softPill(c, locales.In(c.Locale()).TrackingWrongTitle()).OnClick(func() { sh.open = false; a.setBangumiMatch(d.m.id, 0) })
-			accent, on := coverAccent(d.m, t)
-			solidFace(c, ui.ButtonBase(c.Key("bgm-yes")).Label(locales.In(c.Locale()).TrackingCertifyAndLink()).Height(36).Padding(0, 20).Radius(18), accent, 18).
+			softPill(c, m.TrackingWrongTitle()).OnClick(func() { sh.open = false; a.setBangumiMatch(d.m.id, 0) })
+			solidFace(c, ui.ButtonBase(c.Key("bgm-yes")).Label(m.TrackingCertifyAndLink()).Height(36).Padding(0, 20).Radius(18), accent, 18).
 				Children(func() {
-					ui.Text(c, locales.In(c.Locale()).TrackingCertifyAndLink()).FontSize(fontBody).FontWeight(600).TextColor(on)
+					ui.Text(c, m.TrackingCertifyAndLink()).FontSize(fontBody).FontWeight(600).TextColor(onAccent)
 				}).
 				OnClick(func() { sh.open = false; a.bindBangumiTrack(d.m.id, v.bgm.ID) })
 			return
 		}
-		softPill(c, locales.In(c.Locale()).TrackingChooseAnother()).OnClick(func() { a.openBgmSearch(d) })
+		softPill(c, m.TrackingChooseAnother()).OnClick(func() { a.openBgmSearch(d) })
 		ui.Spacer(c)
-		solidFace(c, ui.ButtonBase(c.Key("done")).Label(locales.In(c.Locale()).CommonDone()).Height(36).Padding(0, 20).Radius(18), t.Text, 18).
+		solidFace(c, ui.ButtonBase(c.Key("done")).Label(m.CommonDone()).Height(36).Padding(0, 20).Radius(18), t.Text, 18).
 			Children(func() {
-				ui.Text(c, locales.In(c.Locale()).CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background)
+				ui.Text(c, m.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.Background)
 			}).
 			OnClick(func() { sh.open = false })
 	})

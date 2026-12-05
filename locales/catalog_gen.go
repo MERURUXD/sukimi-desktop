@@ -21477,6 +21477,184 @@ func (msgs Messages) TrackingYou() string {
 	return Catalog.Format(msgs.locale, "trackingYou", nil)
 }
 
+// TrackingChaptersUnit says "话"
+// in the language the app shows.
+func TrackingChaptersUnit() string { return In(i18n.Locale()).TrackingChaptersUnit() }
+
+// TrackingChaptersUnit says "话"
+// in the language of msgs.
+func (msgs Messages) TrackingChaptersUnit() string {
+	return Catalog.Format(msgs.locale, "trackingChaptersUnit", nil)
+}
+
+// TrackingOfTotal says "/ {total, number, ::group-off} 话"
+// in the language the app shows.
+func TrackingOfTotal(total int) string { return In(i18n.Locale()).TrackingOfTotal(total) }
+
+// TrackingOfTotal says "/ {total, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) TrackingOfTotal(total int) string {
+	return Catalog.Format(msgs.locale, "trackingOfTotal", map[string]any{"total": total})
+}
+
+// TrackingTotalUnknown says "总话数未知"
+// in the language the app shows.
+func TrackingTotalUnknown() string { return In(i18n.Locale()).TrackingTotalUnknown() }
+
+// TrackingTotalUnknown says "总话数未知"
+// in the language of msgs.
+func (msgs Messages) TrackingTotalUnknown() string {
+	return Catalog.Format(msgs.locale, "trackingTotalUnknown", nil)
+}
+
+// TrackingProgressLeft says "已读 {percent, number, ::group-off}% · 还剩 {left, number, ::group-off} 话"
+// in the language the app shows.
+func TrackingProgressLeft(percent int, left int) string {
+	return In(i18n.Locale()).TrackingProgressLeft(percent, left)
+}
+
+// TrackingProgressLeft says "已读 {percent, number, ::group-off}% · 还剩 {left, number, ::group-off} 话"
+// in the language of msgs.
+func (msgs Messages) TrackingProgressLeft(percent int, left int) string {
+	return Catalog.Format(msgs.locale, "trackingProgressLeft", map[string]any{"percent": percent, "left": left})
+}
+
+// TrackingProgressDone says "已全部读完"
+// in the language the app shows.
+func TrackingProgressDone() string { return In(i18n.Locale()).TrackingProgressDone() }
+
+// TrackingProgressDone says "已全部读完"
+// in the language of msgs.
+func (msgs Messages) TrackingProgressDone() string {
+	return Catalog.Format(msgs.locale, "trackingProgressDone", nil)
+}
+
+// TrackingDateStart says "开始"
+// in the language the app shows.
+func TrackingDateStart() string { return In(i18n.Locale()).TrackingDateStart() }
+
+// TrackingDateStart says "开始"
+// in the language of msgs.
+func (msgs Messages) TrackingDateStart() string {
+	return Catalog.Format(msgs.locale, "trackingDateStart", nil)
+}
+
+// TrackingDateFinish says "读完"
+// in the language the app shows.
+func TrackingDateFinish() string { return In(i18n.Locale()).TrackingDateFinish() }
+
+// TrackingDateFinish says "读完"
+// in the language of msgs.
+func (msgs Messages) TrackingDateFinish() string {
+	return Catalog.Format(msgs.locale, "trackingDateFinish", nil)
+}
+
+// TrackingDaysSpan says "{days, number, ::group-off} 天"
+// in the language the app shows.
+func TrackingDaysSpan(days int) string { return In(i18n.Locale()).TrackingDaysSpan(days) }
+
+// TrackingDaysSpan says "{days, number, ::group-off} 天"
+// in the language of msgs.
+func (msgs Messages) TrackingDaysSpan(days int) string {
+	return Catalog.Format(msgs.locale, "trackingDaysSpan", map[string]any{"days": days})
+}
+
+// TrackingDatesEditOn says "到 {service} 修改"
+// in the language the app shows.
+func TrackingDatesEditOn(service string) string {
+	return In(i18n.Locale()).TrackingDatesEditOn(service)
+}
+
+// TrackingDatesEditOn says "到 {service} 修改"
+// in the language of msgs.
+func (msgs Messages) TrackingDatesEditOn(service string) string {
+	return Catalog.Format(msgs.locale, "trackingDatesEditOn", map[string]any{"service": service})
+}
+
+// TrackingPrivateNote says "记录只有自己能看到"
+// in the language the app shows.
+func TrackingPrivateNote() string { return In(i18n.Locale()).TrackingPrivateNote() }
+
+// TrackingPrivateNote says "记录只有自己能看到"
+// in the language of msgs.
+func (msgs Messages) TrackingPrivateNote() string {
+	return Catalog.Format(msgs.locale, "trackingPrivateNote", nil)
+}
+
+// TrackingSync says "同步"
+// in the language the app shows.
+func TrackingSync() string { return In(i18n.Locale()).TrackingSync() }
+
+// TrackingSync says "同步"
+// in the language of msgs.
+func (msgs Messages) TrackingSync() string {
+	return Catalog.Format(msgs.locale, "trackingSync", nil)
+}
+
+// TrackingNoRating says "暂无评分"
+// in the language the app shows.
+func TrackingNoRating() string { return In(i18n.Locale()).TrackingNoRating() }
+
+// TrackingNoRating says "暂无评分"
+// in the language of msgs.
+func (msgs Messages) TrackingNoRating() string {
+	return Catalog.Format(msgs.locale, "trackingNoRating", nil)
+}
+
+// TrackingBangumiScore says "Bangumi 评分 {score}"
+// in the language the app shows.
+func TrackingBangumiScore(score string) string { return In(i18n.Locale()).TrackingBangumiScore(score) }
+
+// TrackingBangumiScore says "Bangumi 评分 {score}"
+// in the language of msgs.
+func (msgs Messages) TrackingBangumiScore(score string) string {
+	return Catalog.Format(msgs.locale, "trackingBangumiScore", map[string]any{"score": score})
+}
+
+// TrackingCollections says "收藏"
+// in the language the app shows.
+func TrackingCollections() string { return In(i18n.Locale()).TrackingCollections() }
+
+// TrackingCollections says "收藏"
+// in the language of msgs.
+func (msgs Messages) TrackingCollections() string {
+	return Catalog.Format(msgs.locale, "trackingCollections", nil)
+}
+
+// TrackingCollectionsTotal says "共 {count} 人"
+// in the language the app shows.
+func TrackingCollectionsTotal(count string) string {
+	return In(i18n.Locale()).TrackingCollectionsTotal(count)
+}
+
+// TrackingCollectionsTotal says "共 {count} 人"
+// in the language of msgs.
+func (msgs Messages) TrackingCollectionsTotal(count string) string {
+	return Catalog.Format(msgs.locale, "trackingCollectionsTotal", map[string]any{"count": count})
+}
+
+// TrackingTags says "标签"
+// in the language the app shows.
+func TrackingTags() string { return In(i18n.Locale()).TrackingTags() }
+
+// TrackingTags says "标签"
+// in the language of msgs.
+func (msgs Messages) TrackingTags() string {
+	return Catalog.Format(msgs.locale, "trackingTags", nil)
+}
+
+// TrackingTagCount says "{tag}，{count, number, ::group-off} 人标注"
+// in the language the app shows.
+func TrackingTagCount(tag string, count int) string {
+	return In(i18n.Locale()).TrackingTagCount(tag, count)
+}
+
+// TrackingTagCount says "{tag}，{count, number, ::group-off} 人标注"
+// in the language of msgs.
+func (msgs Messages) TrackingTagCount(tag string, count int) string {
+	return Catalog.Format(msgs.locale, "trackingTagCount", map[string]any{"tag": tag, "count": count})
+}
+
 // UpdatesBusy says "正在更新书库，请稍后再试"
 // in the language the app shows.
 func UpdatesBusy() string { return In(i18n.Locale()).UpdatesBusy() }
@@ -22635,6 +22813,16 @@ func (msgs Messages) LabTrackSheetBgm() string {
 	return Catalog.Format(msgs.locale, "labTrackSheetBgm", nil)
 }
 
+// LabTrackSheetBgmGuess says "条目待确认"
+// in the language the app shows.
+func LabTrackSheetBgmGuess() string { return In(i18n.Locale()).LabTrackSheetBgmGuess() }
+
+// LabTrackSheetBgmGuess says "条目待确认"
+// in the language of msgs.
+func (msgs Messages) LabTrackSheetBgmGuess() string {
+	return Catalog.Format(msgs.locale, "labTrackSheetBgmGuess", nil)
+}
+
 // LabTrackInertHint says "这里的按钮会改服务端的追踪记录，Lab 没连服务端，追踪栏和面板不接指针。"
 // in the language the app shows.
 func LabTrackInertHint() string { return In(i18n.Locale()).LabTrackInertHint() }
@@ -22643,6 +22831,16 @@ func LabTrackInertHint() string { return In(i18n.Locale()).LabTrackInertHint() }
 // in the language of msgs.
 func (msgs Messages) LabTrackInertHint() string {
 	return Catalog.Format(msgs.locale, "labTrackInertHint", nil)
+}
+
+// LabTrackParts says "追踪面板部件"
+// in the language the app shows.
+func LabTrackParts() string { return In(i18n.Locale()).LabTrackParts() }
+
+// LabTrackParts says "追踪面板部件"
+// in the language of msgs.
+func (msgs Messages) LabTrackParts() string {
+	return Catalog.Format(msgs.locale, "labTrackParts", nil)
 }
 
 // LabMatLiquid says "液态"
