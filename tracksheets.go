@@ -155,7 +155,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 	// 中段可滚：网站同时支持日期与不公开时，矮窗口里也不会把底部按钮挤出面板
 	ui.Scroll(c.Key("edit-body")).Shrink(1).MinHeight(0).Margin(14, 0, 0, 0).Children(func() {
 		ui.Column(c).Gap(18).Padding(0, 0, 2, 0).Children(func() {
-			trackProgressCard(c, "progress", rec.LastChapterRead, total, accent, func(delta float64) {
+			trackProgressCard(c, "progress", rec.LastChapterRead, total, rec.TotalChapters, accent, func(delta float64) {
 				n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
 				a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})
 			}).Margin(0, rowPadX).Label(m.TrackingProgress() + " " + trackProgressCounter(m, rec, d.m.total))

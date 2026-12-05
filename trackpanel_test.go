@@ -105,6 +105,19 @@ func TestTrackPanelEditAndUnbind(t *testing.T) {
 	})
 }
 
+// 追踪网站不知道总话数时，本地图源的章节数只用来显示，不能挡住「+」：图源可能只收了后几话。
+func TestTrackPanelIncrementPastSourceCount(t *testing.T) {
+	heavyTest(t)
+	h := trackPanelHarness(t, fakeTrackers)
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3}})
+	h.a.loadMangaTracks(1)
+	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && len(h.a.mangaTracking(1).records) == 1 })
+	h.click(zh.TrackingBgmEntry())
+	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingPush()) })
+	h.click(zh.TrackingIncrement())
+	h.until("读到 4", func() bool { return h.a.mangaTracking(1).records[0].LastChapterRead == 4 })
+}
+
 func TestTrackPanelNoLoginPointsToSettings(t *testing.T) {
 	h := trackPanelHarness(t, []apitest.Tracker{{ID: 1, Name: "Bangumi"}, {ID: 2, Name: "AniList"}})
 	h.until("没登录", func() bool { return h.tt.HasText(zh.TrackingNotSignedIn()) })

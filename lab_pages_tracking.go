@@ -194,8 +194,8 @@ func (l *labState) trackPartsSpecimen(c *ui.Context, td *labTrackData) {
 			score := func(i int) string { return m.TrackingScore(strconv.Itoa(i)) }
 			scoreScale(c, "lab-score10", 10, td.partScore, accent, onAccent, score, func(i int) { td.partScore = i })
 			scoreScale(c, "lab-score5", 5, td.partStars, accent, onAccent, score, func(i int) { td.partStars = i })
-			trackProgressCard(c, "lab-progress", td.partRead, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
-			trackProgressCard(c, "lab-progress-open", 12, 0, accent, func(float64) {})
+			trackProgressCard(c, "lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
+			trackProgressCard(c, "lab-progress-open", 12, 0, 0, accent, func(float64) {})
 			trackDateSpan(c, "2025-03-14", "2025-11-02")
 			trackDateSpan(c, "2025-03-14", "")
 			trackDateSpan(c, "", "")
