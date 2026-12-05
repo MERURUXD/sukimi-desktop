@@ -141,7 +141,7 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 	t := c.Theme()
 	d := &a.drafts
 	id := k.id
-	row := ui.Row(c.Key("cat"+strconv.Itoa(id))).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center)
+	row := ui.Row(c.Key("cat"+strconv.Itoa(id))).MinHeight(52).Padding(6, rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center)
 	show := row.Hovered() || row.FocusWithin()
 	if show && pos >= 0 {
 		row.Background(rowHover)
@@ -287,7 +287,7 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 		name = s.indexURL
 	}
 	removing := e.remove != nil && e.remove.indexURL == s.indexURL
-	ui.Row(c.Key("repo-"+s.indexURL)).MinHeight(52).Padding(6, 10).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
+	ui.Row(c.Key("repo-"+s.indexURL)).MinHeight(52).Padding(6, rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
 		if removing {
 			rowText(c, m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), t.TextMuted)
 			softButton(c.Key("settings-extension-remove-cancel"), m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
@@ -340,7 +340,7 @@ func (a *app) trackingSettings(c *ui.Context) {
 			case !k.LoggedIn:
 				state = m.SettingsTrackingLoggedOut()
 			}
-			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.ID))).MinHeight(52).Padding(6, 10).Gap(12).AlignItems(ui.Center).
+			row := ui.Row(c.Key("tracker"+strconv.Itoa(k.ID))).MinHeight(52).Padding(6, rowPadX).Gap(12).AlignItems(ui.Center).
 				Label(m.SettingsTrackingStatus(k.Name, state))
 			if !k.LoggedIn && !k.TokenExpired {
 				row.Opacity(0.55)

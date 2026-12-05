@@ -484,7 +484,7 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 		}
 		acc := s.snap.Access
 		// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸
-		ui.Column(c).Margin(4, -10, 0, -10).Children(func() {
+		ui.Column(c).Margin(4, -rowPadX, 0, -rowPadX).Children(func() {
 			if s.ctrl.settings == nil {
 				return
 			}

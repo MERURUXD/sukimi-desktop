@@ -158,13 +158,13 @@ func (l *labState) overlayDialogs(c *ui.Context) {
 
 	openDialog(c, "lab-dialog", &l.dialogOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(440).Padding(22, 12, 20, 12).Radius(sheetR)).Label(m.LabOvDialogTitle())
-		ui.Text(c, m.LabOvDialogTitle()).FontSize(fontTitle).Bold().Margin(0, 10)
+		navGlass(panel.Width(440).Padding(20, 12).Radius(sheetR)).Label(m.LabOvDialogTitle())
+		ui.Text(c, m.LabOvDialogTitle()).FontSize(fontTitle).Bold().Margin(0, rowPadX)
 		ui.RadioGroup(c, func() {
 			kitRadioRow(c, "lab-dlg-tray", &l.dialogChoice, "tray", m.CloseMinimizeToTray(), "", false)
 			kitRadioRow(c, "lab-dlg-quit", &l.dialogChoice, "quit", m.CloseQuitSukimi(), "", false)
 		}).Gap(2).Margin(14, 0, 0, 0)
-		ui.Text(c, m.LabOvDialogHint()).FontSize(fontSmall).TextColor(tk.InkMuted).Margin(12, 10, 0, 10)
+		ui.Text(c, m.LabOvDialogHint()).FontSize(fontSmall).TextColor(tk.InkMuted).Margin(12, rowPadX, 0, rowPadX)
 		ui.Row(c).Gap(8).Margin(18, 8, 0, 8).Children(func() {
 			ui.Spacer(c)
 			softPill(c, m.CommonCancel()).OnClick(func() { l.dialogOpen = false })

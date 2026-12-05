@@ -180,8 +180,8 @@ func (a *app) trackAside(c *ui.Context, d *detail) {
 		}
 		switch {
 		case tr.loaded && len(v.trackers) == 0:
-			others := ui.ButtonBase(c.Key("no-login")).Label(locales.In(c.Locale()).TrackingNotSignedInAria()).Height(40).Padding(0, 10).
-				Margin(-4, -10, 0, -10).Gap(8).Radius(rowR).AlignItems(ui.Center)
+			others := ui.ButtonBase(c.Key("no-login")).Label(locales.In(c.Locale()).TrackingNotSignedInAria()).Height(40).Padding(0, rowPadX).
+				Margin(-4, -rowPadX, 0, -rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center)
 			if others.Hovered() {
 				others.Background(fillColor(t))
 			}
@@ -431,7 +431,7 @@ func (a *app) otherTrackersRow(c *ui.Context, d *detail, v trackView) {
 	if v.bgm == nil {
 		text = locales.In(c.Locale()).TrackingOn(strings.Join(names, locales.In(c.Locale()).TrackingServiceSeparator()))
 	}
-	row := ui.ButtonBase(c.Key("all-trackers")).Label(locales.In(c.Locale()).TrackingOpenAll(text)).Height(40).Padding(0, 10).Margin(-4, -10, 0, -10).
+	row := ui.ButtonBase(c.Key("all-trackers")).Label(locales.In(c.Locale()).TrackingOpenAll(text)).Height(40).Padding(0, rowPadX).Margin(-4, -rowPadX, 0, -rowPadX).
 		Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))

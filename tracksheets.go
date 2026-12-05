@@ -81,7 +81,7 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			default:
 				do = func() { a.openTrackerSearch(d, tk.ID) }
 			}
-			row := ui.ButtonBase(c.Key("tk-"+strconv.Itoa(tk.ID))).Label(tk.Name+"："+sub).Height(52).Padding(0, 10).Gap(10).
+			row := ui.ButtonBase(c.Key("tk-"+strconv.Itoa(tk.ID))).Label(tk.Name+"："+sub).Height(52).Padding(0, rowPadX).Gap(10).
 				Radius(rowR).AlignItems(ui.Center).Disabled(do == nil)
 			if row.Hovered() && do != nil {
 				row.Background(fillColor(t))
@@ -326,7 +326,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 			for i, h := range hits {
 				on := sh.pick == i
 				row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(i))).Label(joinNonEmpty("，", h.title, h.meta, h.right)).Height(56).
-					Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center).Checked(on)
+					Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center).Checked(on)
 				if !on && row.Hovered() {
 					row.Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.12, 0.06)))
 				}
@@ -472,8 +472,8 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	}
 	openDialog(c, "unbind-sheet", &a.unbindOpen, func(backdrop, panel ui.Element) {
 		sheetEnter(c, backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(420).Padding(22, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).TrackingUnbindService(name))
-		ui.Text(c, locales.In(c.Locale()).TrackingConfirmUnbind(name)).FontSize(fontTitle).Bold().Margin(0, 10).Wrap()
+		navGlass(panel.Width(420).Padding(20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).TrackingUnbindService(name))
+		ui.Text(c, locales.In(c.Locale()).TrackingConfirmUnbind(name)).FontSize(fontTitle).Bold().Margin(0, rowPadX).Wrap()
 		if tk.SupportsDeletion {
 			box := checkRow(c, "del-remote", locales.In(c.Locale()).TrackingDeleteRemote(name), "", conf.deleteRemote, false, nil).Margin(12, 0, 0, 0)
 			box.OnClick(func() {

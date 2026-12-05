@@ -248,7 +248,7 @@ func (l *labState) controlsPage(c *ui.Context) {
 		// 勾选框与单选框并排对比
 		ui.Row(c).Wrap().Gap(20).Margin(4, 0, 0, 0).AlignItems(ui.Start).Children(func() {
 			ui.Column(c).Grow(1).Basis(260).Gap(2).Children(func() {
-				ui.Text(c, m.LabCtrlCheckHeading()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Margin(0, 0, 4, 10)
+				ui.Text(c, m.LabCtrlCheckHeading()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Margin(0, 0, 4, rowPadX)
 				if kitCheckRow(c, "lab-chk-a", l.copy("包含在全局更新", "在每次书库更新时包含此分类", "在定时与手动检查更新时包含此分类下的全部在读作品", "Include in global update"), m.LabCtrlCheckHint(), l.checkA, off, func() {
 					kitBadge(c, m.LabCtrlRecommended(), toneSuccess)
 				}).Clicked() && !off {
@@ -266,7 +266,7 @@ func (l *labState) controlsPage(c *ui.Context) {
 			})
 
 			ui.Column(c).Grow(1).Basis(260).Gap(2).Children(func() {
-				ui.Text(c, m.LabCtrlRadioHeading()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Margin(0, 0, 4, 10)
+				ui.Text(c, m.LabCtrlRadioHeading()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Margin(0, 0, 4, rowPadX)
 				ui.RadioGroup(c, func() {
 					opts := []struct{ id, label, hint string }{
 						{"liquid", m.LabCtrlRadioLiquid(), m.LabCtrlRadioLiquidHint()},

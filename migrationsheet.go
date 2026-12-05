@@ -185,7 +185,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 
 func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, failed bool) {
 	t := c.Theme()
-	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, 10).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, rowPadX).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(36, 48).Radius(miniR).Background(fillColor(t)).Shrink(0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, h.src.name).FontSize(fontBody).FontWeight(600).SingleLine()
@@ -209,7 +209,7 @@ func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m 
 	a.wantCover(m)
 	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
 	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(m.id))).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).
-		Height(60).Padding(0, 10).Gap(12).Radius(rowR).AlignItems(ui.Center)
+		Height(60).Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center)
 	if row.Hovered() {
 		row.Background(fillColor(t))
 	}
@@ -355,7 +355,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			if n := len(p.downloaded); n > 0 && !o.keepOld && !all {
 				label := locales.In(c.Locale()).MigrationUiDeleteDownloads(n)
 				// 勾选框贴着分组标题的左边，悬停底往外伸
-				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -10).Clicked() && !busy {
+				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -rowPadX).Clicked() && !busy {
 					o.deleteDownloads = !o.deleteDownloads
 				}
 			}

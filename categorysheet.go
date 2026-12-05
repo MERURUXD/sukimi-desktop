@@ -51,7 +51,7 @@ func (a *app) categorySheetView(c *ui.Context) {
 		sheetHead(c, sh.title, func() { sh.open = false })
 		ui.Box(c).Height(12)
 		if len(choices) == 0 {
-			ui.Text(c, m.LibraryNoCustomCategories()).FontSize(fontBody).TextColor(t.TextMuted).Margin(0, 10)
+			ui.Text(c, m.LibraryNoCustomCategories()).FontSize(fontBody).TextColor(t.TextMuted).Margin(0, rowPadX)
 		}
 		ui.Scroll(c).Shrink(1).Children(func() {
 			ui.Column(c).Gap(2).Label(m.LibraryCategories()).Children(func() {

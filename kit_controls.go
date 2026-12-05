@@ -472,10 +472,10 @@ func kitRadioRow[T comparable](c *ui.Context, key string, group *T, value T, lab
 	tk := kitTokens(c)
 	prefs := kitPrefs(c)
 	on := *group == value
-	row := ui.RadioBase(c.Key(key), group, value).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
+	row := ui.RadioBase(c.Key(key), group, value).Label(label).MinHeight(44).Padding(0, rowPadX).Gap(12).
 		Radius(rowR).AlignItems(ui.Center).Disabled(off)
 	if hint != "" {
-		row.Padding(8, 10)
+		row.Padding(8, rowPadX)
 	}
 
 	hoverTarget := float32(0)
@@ -529,10 +529,10 @@ func kitCheckRow(c *ui.Context, key, label, hint string, on, off bool, extra fun
 	tk := kitTokens(c)
 	prefs := kitPrefs(c)
 	v := on
-	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, 10).Gap(12).
+	row := ui.CheckboxBase(c.Key(key), &v).Label(label).MinHeight(44).Padding(0, rowPadX).Gap(12).
 		Radius(rowR).AlignItems(ui.Center).Disabled(off)
 	if hint != "" {
-		row.Padding(8, 10)
+		row.Padding(8, rowPadX)
 	}
 
 	hoverTarget, pressTarget := float32(0), float32(0)
