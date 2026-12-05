@@ -367,10 +367,17 @@ func monochrome(t *ui.Theme) *ui.Theme {
 	}
 	// 焦点框：半透明强调色加宽到 3，玻璃与实底上都看得清，又不像一道实线描边
 	t.Focus = t.Accent.Alpha(0.5)
-	t.FocusRingWidth, t.FocusRingOffset = 3, 1
+	t.FocusRingWidth, t.FocusRingOffset = focusRingW, focusRingOffset
 	t.Font = appFont
 	return t
 }
+
+const (
+	focusRingW      = 3
+	focusRingOffset = 1
+	// focusRoom 是焦点框伸出控件外的宽度，裁剪的容器要给它留出来
+	focusRoom = focusRingW + focusRingOffset
+)
 
 func (a *app) view(c *ui.Context) {
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion

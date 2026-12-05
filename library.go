@@ -1120,16 +1120,20 @@ func (a *app) libraryTabs(c *ui.Context) {
 		for k, t := range tabs {
 			names[k] = t.label(m)
 		}
-		if capsuleTabs(c.Key("category"), &i, names...).Label(m.LibraryCategories()).Shrink(0).Changed() {
-			a.shelf.category = tabs[i].id
-			a.shelfScrollTop()
-			switch a.shelf.category {
-			case laterCategory:
-				a.loadMarks(marks.Later)
-			case favoriteCategory:
-				a.loadMarks(marks.Favorite)
+		// 分类多到放不下时横向滚动（Shift + 滚轮、触控板），不裁掉右边的。内边距留给焦点框，外边距抵掉它
+		ui.ScrollHorizontal(c.Key("category-scroll")).Scrollbars(false).MinWidth(0).Shrink(1).
+			Padding(focusRoom).Margin(-focusRoom).Children(func() {
+			if capsuleTabs(c.Key("category"), &i, names...).Label(m.LibraryCategories()).Shrink(0).Changed() {
+				a.shelf.category = tabs[i].id
+				a.shelfScrollTop()
+				switch a.shelf.category {
+				case laterCategory:
+					a.loadMarks(marks.Later)
+				case favoriteCategory:
+					a.loadMarks(marks.Favorite)
+				}
 			}
-		}
+		})
 	}
 }
 
