@@ -1,0 +1,455 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+type opticsGPUSeries struct {
+	P50 float64 `json:"p50"`
+	P90 float64 `json:"p90"`
+}
+
+type opticsGPUResult struct {
+	Case              string          `json:"case"`
+	Mode              string          `json:"mode"`
+	Theme             string          `json:"theme"`
+	Scale             float32         `json:"scale"`
+	Scene             int             `json:"scene"`
+	CaptureMarginDIP  float32         `json:"capture_margin_dip"`
+	FrameMS           opticsGPUSeries `json:"frame_ms"`
+	SubmitMS          opticsGPUSeries `json:"submit_ms"`
+	GPUMS             opticsGPUSeries `json:"gpu_ms"`
+	GrabW             int             `json:"grab_w"`
+	GrabH             int             `json:"grab_h"`
+	BackdropW         int             `json:"backdrop_w"`
+	BackdropH         int             `json:"backdrop_h"`
+	GrabMB            float64         `json:"grab_mb"`
+	BackdropMB        float64         `json:"backdrop_mb"`
+	TotalVRAMMB       float64         `json:"total_vram_mb"`
+	BackdropsPerFrame int             `json:"backdrops_per_frame"`
+	BackdropCopyMPix  float64         `json:"backdrop_copy_mpix"`
+	Screenshot        string          `json:"screenshot,omitempty"`
+}
+
+// TestGlassOpticsGPUProbe 由 scripts/Measure-GlassOpticsGpu.ps1 通过 overlay 注入。
+// 在真实硬件 D3D11 GPU 上对 5 种光学模式、4 个侧栏场景、小/中组件形变及多 DPI/缩放做性能量测与截图采集。
+func TestGlassOpticsGPUProbe(t *testing.T) {
+	jsonlPath := os.Getenv("SUKIMI_OPTICS_JSONL")
+	artifacts := os.Getenv("SUKIMI_OPTICS_ARTIFACTS")
+	if jsonlPath == "" || artifacts == "" {
+		t.Skip("未设置 SUKIMI_OPTICS_JSONL / SUKIMI_OPTICS_ARTIFACTS")
+	}
+	if err := os.MkdirAll(filepath.Dir(jsonlPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(artifacts, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.OpenFile(jsonlPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	enc := json.NewEncoder(out)
+
+	savedStyle := glassStyleNow
+	savedOptics := glassOpticsNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setGlassOptics(savedOptics)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	// 1. 独立测量 5 种模式在真实滚动书库侧栏场景下的 GPU 帧时间、捕获像素量与显存占用（每次重建 Offscreen 拿到精确高水位显存）。
+	modeList := []struct {
+		name string
+		mode glassOpticsMode
+	}{
+		{"original", glassOpticsOriginal},
+		{"internal", glassOpticsInternalOnly},
+		{"cross", glassOpticsCrossOnly},
+		{"reflect", glassOpticsReflectOnly},
+		{"combined", glassOpticsCombined},
+	}
+
+	measureSidebarMode := func(caseName string, modeName string, mode glassOpticsMode, sceneIdx int, dark bool, scale float32, shotName string) {
+		lab := newLabState(func(fn func()) { fn() })
+		defer lab.host.stop()
+		lab.page = labOptics
+		lab.darkInit = true
+		lab.dark = dark
+		lab.optics.showTuner = false
+		lab.optics.sceneIdx = sceneIdx
+		lab.optics.applyMode(int(mode), dark)
+
+		tt := ui.NewTester(lab.view, 1280, 860)
+		tt.SetScale(scale)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+		tt.Frame()
+
+		// 滚动主舞台让书库侧栏舞台完整落入视口中心
+		tt.Scroll(760, 420, 0, 170)
+		tt.Frame()
+
+		if err := tt.SukimiGPUEnable(); err != nil {
+			t.Fatal(err)
+		}
+		defer tt.SukimiGPUDisable()
+		if !tt.SukimiGPUAccelerated() {
+			t.Fatal("Tester 未进入真实 GPU 加速路径")
+		}
+		tt.Frame()
+
+		// 滚动右侧封面网格：先离开顶边 clamp 区，再做往复小步滚动，迫使每帧触发侧栏背景捕获与重绘。
+		scrollX, scrollY := float32(780), float32(430)
+		if sceneIdx != 2 {
+			tt.Scroll(scrollX, scrollY, 0, 60)
+			tt.Frame()
+		}
+		stepFrame := func(i int) (frameMS float64, f ui.SukimiGPUFrame) {
+			start := time.Now()
+			if sceneIdx != 2 {
+				dy := float32(1.5)
+				if i%2 == 1 {
+					dy = -dy
+				}
+				tt.Scroll(scrollX, scrollY, 0, dy)
+			} else {
+				// 详情页场景无封面网格滚动条，通过微调参数驱动每帧 GPU 提交
+				cur := lab.optics.current(dark)
+				cur.ProfilePow += 0.0001
+				if i%2 == 1 {
+					cur.ProfilePow -= 0.0001
+				}
+				setGlassOptics(*cur)
+				tt.Frame()
+			}
+			f, ok := tt.SukimiGPULast()
+			if !ok || f.Error != "" {
+				t.Fatalf("%s 第 %d 帧 GPU 失败：%s", caseName, i, f.Error)
+			}
+			return float64(time.Since(start)) / float64(time.Millisecond), f
+		}
+
+		// Warmup 8 帧
+		for i := 0; i < 8; i++ {
+			stepFrame(i)
+		}
+		// Measure 30 帧
+		var frames, submits, gpus []float64
+		var last ui.SukimiGPUFrame
+		for i := 0; i < 30; i++ {
+			fms, f := stepFrame(i)
+			last = f
+			frames = append(frames, fms)
+			submits = append(submits, float64(f.Submit)/float64(time.Millisecond))
+			gpus = append(gpus, float64(f.GPU)/float64(time.Millisecond))
+		}
+
+		shotPath := ""
+		if shotName != "" {
+			shotPath = filepath.Join(artifacts, shotName)
+			pix, stride, w, h, err := tt.SukimiGPUSnapshot()
+			if err != nil {
+				t.Fatalf("截屏 %s 失败：%v", shotName, err)
+			}
+			if err := writeOpticsBGRAPNG(shotPath, pix, stride, w, h); err != nil {
+				t.Fatalf("写 PNG %s 失败：%v", shotName, err)
+			}
+		}
+
+		look := glassLookFor(dark, glassLiquid)
+		resSide := resolveOptics(*lab.optics.current(dark), sideW, look, look.rimFor(sideW), false)
+		themeName := "light"
+		if dark {
+			themeName = "dark"
+		}
+		rec := opticsGPUResult{
+			Case:              caseName,
+			Mode:              modeName,
+			Theme:             themeName,
+			Scale:             scale,
+			Scene:             sceneIdx + 1,
+			CaptureMarginDIP:  resSide.captureMargin,
+			FrameMS:           opticsSeries(frames),
+			SubmitMS:          opticsSeries(submits),
+			GPUMS:             opticsSeries(gpus),
+			GrabW:             last.GrabW,
+			GrabH:             last.GrabH,
+			BackdropW:         last.BackdropW,
+			BackdropH:         last.BackdropH,
+			GrabMB:            float64(last.GrabBytes) / (1024 * 1024),
+			BackdropMB:        float64(last.BackdropBytes) / (1024 * 1024),
+			TotalVRAMMB:       float64(last.GrabBytes+last.BackdropBytes) / (1024 * 1024),
+			BackdropsPerFrame: last.BackdropsPerFrame,
+			BackdropCopyMPix:  float64(last.BackdropCopyPix) / 1e6,
+			Screenshot:        shotPath,
+		}
+		if err := enc.Encode(rec); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%-26s GPU p50=%.3fms p90=%.3fms | VRAM=%.2fMB (grab %dx%d bd %dx%d) | copy=%.2fMPix (%d ops)",
+			caseName, rec.GPUMS.P50, rec.GPUMS.P90, rec.TotalVRAMMB, rec.GrabW, rec.GrabH, rec.BackdropW, rec.BackdropH, rec.BackdropCopyMPix, rec.BackdropsPerFrame)
+	}
+
+	// A. 场景 1（现有书库布局）5 种模式完整性能与截图对比（浅色 @ 1.25x）
+	for _, m := range modeList {
+		measureSidebarMode("s1-"+m.name+"-light", m.name, m.mode, 0, false, 1.25, "s1-"+m.name+"-light.png")
+	}
+	// B. 场景 1 深色主题对照（原版 / 单距离反射 / 多距离三环反射 / 单距离组合 / 多距离三环组合）
+	measureSidebarMode("s1-original-dark", "original", glassOpticsOriginal, 0, true, 1.25, "s1-original-dark.png")
+	measureSidebarMode("s1-reflect-dark", "reflect-3ring", glassOpticsReflectOnly, 0, true, 1.25, "s1-reflect-dark.png")
+	measureSidebarMode("s1-combined-dark", "combined-3ring", glassOpticsCombined, 0, true, 1.25, "s1-combined-dark.png")
+
+	// B2. 专门的「单距离 vs 多距离三环」同条件 A/B 性能与截图对照（浅色 & 深色）
+	measureSingleRing := func(caseName string, dark bool, shotName string) {
+		lab := newLabState(func(fn func()) { fn() })
+		defer lab.host.stop()
+		lab.page = labOptics
+		lab.darkInit = true
+		lab.dark = dark
+		lab.optics.showTuner = false
+		lab.optics.sceneIdx = 0
+		lab.optics.applyMode(int(glassOpticsCombined), dark)
+		cur := lab.optics.current(dark)
+		cur.MultiDistance = false
+		lab.optics.customized[b2i(dark)] = true
+		setGlassOptics(*cur)
+
+		tt := ui.NewTester(lab.view, 1280, 860)
+		tt.SetScale(1.25)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+		tt.Frame()
+		tt.Scroll(760, 420, 0, 170)
+		tt.Frame()
+		if err := tt.SukimiGPUEnable(); err != nil {
+			t.Fatal(err)
+		}
+		defer tt.SukimiGPUDisable()
+		tt.Frame()
+		tt.Scroll(780, 430, 0, 60)
+		tt.Frame()
+		for i := 0; i < 8; i++ {
+			dy := float32(1.5)
+			if i%2 == 1 {
+				dy = -dy
+			}
+			tt.Scroll(780, 430, 0, dy)
+		}
+		var frames, submits, gpus []float64
+		var last ui.SukimiGPUFrame
+		for i := 0; i < 30; i++ {
+			start := time.Now()
+			dy := float32(1.5)
+			if i%2 == 1 {
+				dy = -dy
+			}
+			tt.Scroll(780, 430, 0, dy)
+			f, ok := tt.SukimiGPULast()
+			if !ok || f.Error != "" {
+				t.Fatalf("%s GPU 失败：%s", caseName, f.Error)
+			}
+			last = f
+			frames = append(frames, float64(time.Since(start))/float64(time.Millisecond))
+			submits = append(submits, float64(f.Submit)/float64(time.Millisecond))
+			gpus = append(gpus, float64(f.GPU)/float64(time.Millisecond))
+		}
+		shotPath := filepath.Join(artifacts, shotName)
+		pix, stride, w, h, err := tt.SukimiGPUSnapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := writeOpticsBGRAPNG(shotPath, pix, stride, w, h); err != nil {
+			t.Fatal(err)
+		}
+		look := glassLookFor(dark, glassLiquid)
+		resSide := resolveOptics(*lab.optics.current(dark), sideW, look, look.rimFor(sideW), false)
+		themeName := "light"
+		if dark {
+			themeName = "dark"
+		}
+		rec := opticsGPUResult{
+			Case:              caseName,
+			Mode:              "combined-1ring",
+			Theme:             themeName,
+			Scale:             1.25,
+			Scene:             1,
+			CaptureMarginDIP:  resSide.captureMargin,
+			FrameMS:           opticsSeries(frames),
+			SubmitMS:          opticsSeries(submits),
+			GPUMS:             opticsSeries(gpus),
+			GrabW:             last.GrabW,
+			GrabH:             last.GrabH,
+			BackdropW:         last.BackdropW,
+			BackdropH:         last.BackdropH,
+			GrabMB:            float64(last.GrabBytes) / (1024 * 1024),
+			BackdropMB:        float64(last.BackdropBytes) / (1024 * 1024),
+			TotalVRAMMB:       float64(last.GrabBytes+last.BackdropBytes) / (1024 * 1024),
+			BackdropsPerFrame: last.BackdropsPerFrame,
+			BackdropCopyMPix:  float64(last.BackdropCopyPix) / 1e6,
+			Screenshot:        shotPath,
+		}
+		if err := enc.Encode(rec); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("%-26s GPU p50=%.3fms p90=%.3fms | VRAM=%.2fMB (grab %dx%d bd %dx%d) | copy=%.2fMPix (%d ops)",
+			caseName, rec.GPUMS.P50, rec.GPUMS.P90, rec.TotalVRAMMB, rec.GrabW, rec.GrabH, rec.BackdropW, rec.BackdropH, rec.BackdropCopyMPix, rec.BackdropsPerFrame)
+	}
+	measureSingleRing("s1-combined-1ring-light", false, "s1-combined-1ring-light.png")
+	measureSingleRing("s1-combined-1ring-dark", true, "s1-combined-1ring-dark.png")
+
+	// C. 场景 2（低对比氛围底）、场景 3（大幅插画详情页）、场景 4（内外全开）视觉与性能采集
+	measureSidebarMode("s2-combined-light", "combined", glassOpticsCombined, 1, false, 1.25, "s2-combined-light.png")
+	measureSidebarMode("s2-combined-dark", "combined", glassOpticsCombined, 1, true, 1.25, "s2-combined-dark.png")
+	measureSidebarMode("s3-original-light", "original", glassOpticsOriginal, 2, false, 1.25, "s3-original-light.png")
+	measureSidebarMode("s3-combined-light", "combined", glassOpticsCombined, 2, false, 1.25, "s3-combined-light.png")
+	measureSidebarMode("s3-combined-dark", "combined", glassOpticsCombined, 2, true, 1.25, "s3-combined-dark.png")
+	measureSidebarMode("s4-combined-light", "combined", glassOpticsCombined, 3, false, 1.25, "s4-combined-light.png")
+	measureSidebarMode("s4-combined-dark", "combined", glassOpticsCombined, 3, true, 1.25, "s4-combined-dark.png")
+
+	// D. DPI 一致性对比（1.0x 与 1.5x）
+	measureSidebarMode("s1-combined-dpi100", "combined", glassOpticsCombined, 0, false, 1.0, "")
+	measureSidebarMode("s1-combined-dpi150", "combined", glassOpticsCombined, 0, false, 1.5, "")
+
+	// E. 小型/中型组件、形变连续性、多玻璃共存、窗口缩放与动画中断实测 + 截图
+	for _, dark := range []bool{false, true} {
+		themeName := "light"
+		if dark {
+			themeName = "dark"
+		}
+		lab := newLabState(func(fn func()) { fn() })
+		lab.page = labOptics
+		lab.darkInit = true
+		lab.dark = dark
+		lab.optics.showTuner = false
+		lab.optics.applyMode(int(glassOpticsCombined), dark)
+		tt := ui.NewTester(lab.view, 1280, 860)
+		tt.SetScale(1.25)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: false, TextScale: 1})
+		tt.Frame()
+		if err := tt.SukimiGPUEnable(); err != nil {
+			lab.host.stop()
+			t.Fatal(err)
+		}
+		// 滚动到五模式并排对比条 + 小型/中型玻璃组件与形变沙盒区域
+		tt.Scroll(760, 420, 0, 740)
+		tt.Frame()
+		pix, stride, w, h, err := tt.SukimiGPUSnapshot()
+		if err != nil {
+			tt.SukimiGPUDisable()
+			lab.host.stop()
+			t.Fatal(err)
+		}
+		if err := writeOpticsBGRAPNG(filepath.Join(artifacts, "controls-morph-"+themeName+".png"), pix, stride, w, h); err != nil {
+			tt.SukimiGPUDisable()
+			lab.host.stop()
+			t.Fatal(err)
+		}
+
+		// 捕获图 3/4 风格的发光胶囊参考舞台
+		if dark {
+			// 在 controls-morph-dark 上方正是发光胶囊参考舞台，回滚一点让它居中完整入镜
+			tt.Scroll(760, 420, 0, -150)
+			tt.Frame()
+			pixN, strideN, wN, hN, err := tt.SukimiGPUSnapshot()
+			if err != nil {
+				tt.SukimiGPUDisable()
+				lab.host.stop()
+				t.Fatal(err)
+			}
+			if err := writeOpticsBGRAPNG(filepath.Join(artifacts, "neon-ref-dark.png"), pixN, strideN, wN, hN); err != nil {
+				tt.SukimiGPUDisable()
+				lab.host.stop()
+				t.Fatal(err)
+			}
+			tt.Scroll(760, 420, 0, 150)
+			tt.Frame()
+		}
+
+		// 再向下滚到中型玻璃组件与形变沙盒完整入镜
+		tt.Scroll(760, 420, 0, 560)
+		tt.Frame()
+		pix2, stride2, w2, h2, err := tt.SukimiGPUSnapshot()
+		if err != nil {
+			tt.SukimiGPUDisable()
+			lab.host.stop()
+			t.Fatal(err)
+		}
+		if err := writeOpticsBGRAPNG(filepath.Join(artifacts, "medium-morph-"+themeName+".png"), pix2, stride2, w2, h2); err != nil {
+			tt.SukimiGPUDisable()
+			lab.host.stop()
+			t.Fatal(err)
+		}
+
+		// 验证窗口缩放与 Popover 形变动画中途打断在真实 GPU 下无崩溃/无错误
+		lab.optics.medPopOpen = true
+		tt.Frame()
+		tt.Advance(60 * time.Millisecond) // 动画中途
+		tt.SetSize(1080, 720)
+		tt.Frame()
+		lab.optics.medPopOpen = false // 中途打断收回
+		tt.Advance(40 * time.Millisecond)
+		tt.SetSize(1280, 860)
+		tt.Frame()
+		if f, ok := tt.SukimiGPULast(); !ok || f.Error != "" {
+			tt.SukimiGPUDisable()
+			lab.host.stop()
+			t.Fatalf("缩放与动画中途打断 GPU 验证失败：%s", f.Error)
+		}
+		tt.SukimiGPUDisable()
+		lab.host.stop()
+	}
+}
+
+func opticsSeries(v []float64) opticsGPUSeries {
+	if len(v) == 0 {
+		return opticsGPUSeries{}
+	}
+	s := append([]float64(nil), v...)
+	sort.Float64s(s)
+	pct := func(p float64) float64 {
+		i := int(math.Ceil(p/100*float64(len(s)))) - 1
+		i = min(max(i, 0), len(s)-1)
+		return s[i]
+	}
+	return opticsGPUSeries{P50: pct(50), P90: pct(90)}
+}
+
+func writeOpticsBGRAPNG(path string, pix []byte, stride, w, h int) error {
+	if w <= 0 || h <= 0 || stride < w*4 || len(pix) < stride*h {
+		return fmt.Errorf("BGRA 缓冲尺寸无效：%dx%d stride=%d len=%d", w, h, stride, len(pix))
+	}
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		src := pix[y*stride : y*stride+w*4]
+		dst := img.Pix[y*img.Stride : y*img.Stride+w*4]
+		for x := 0; x < w; x++ {
+			i := x * 4
+			dst[i+0] = src[i+2]
+			dst[i+1] = src[i+1]
+			dst[i+2] = src[i+0]
+			dst[i+3] = src[i+3]
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return png.Encode(f, img)
+}

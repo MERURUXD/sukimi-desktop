@@ -24710,3 +24710,293 @@ func SettingsUpscaleRequiresBase() string { return In(i18n.Locale()).SettingsUps
 func (msgs Messages) SettingsUpscaleRequiresBase() string {
 	return Catalog.Format(msgs.locale, "settingsUpscaleRequiresBase", nil)
 }
+
+// LabNavOptics says "液态玻璃光学"
+// in the language the app shows.
+func LabNavOptics() string { return In(i18n.Locale()).LabNavOptics() }
+
+// LabNavOptics says "液态玻璃光学"
+// in the language of msgs.
+func (msgs Messages) LabNavOptics() string {
+	return Catalog.Format(msgs.locale, "labNavOptics", nil)
+}
+
+// LabOpticsModeOriginal says "原版材质"
+// in the language the app shows.
+func LabOpticsModeOriginal() string { return In(i18n.Locale()).LabOpticsModeOriginal() }
+
+// LabOpticsModeOriginal says "原版材质"
+// in the language of msgs.
+func (msgs Messages) LabOpticsModeOriginal() string {
+	return Catalog.Format(msgs.locale, "labOpticsModeOriginal", nil)
+}
+
+// LabOpticsModeInternal says "仅内部折射"
+// in the language the app shows.
+func LabOpticsModeInternal() string { return In(i18n.Locale()).LabOpticsModeInternal() }
+
+// LabOpticsModeInternal says "仅内部折射"
+// in the language of msgs.
+func (msgs Messages) LabOpticsModeInternal() string {
+	return Catalog.Format(msgs.locale, "labOpticsModeInternal", nil)
+}
+
+// LabOpticsModeCross says "仅跨边界折射"
+// in the language the app shows.
+func LabOpticsModeCross() string { return In(i18n.Locale()).LabOpticsModeCross() }
+
+// LabOpticsModeCross says "仅跨边界折射"
+// in the language of msgs.
+func (msgs Messages) LabOpticsModeCross() string {
+	return Catalog.Format(msgs.locale, "labOpticsModeCross", nil)
+}
+
+// LabOpticsModeReflect says "仅外部反射"
+// in the language the app shows.
+func LabOpticsModeReflect() string { return In(i18n.Locale()).LabOpticsModeReflect() }
+
+// LabOpticsModeReflect says "仅外部反射"
+// in the language of msgs.
+func (msgs Messages) LabOpticsModeReflect() string {
+	return Catalog.Format(msgs.locale, "labOpticsModeReflect", nil)
+}
+
+// LabOpticsModeCombined says "组合效果"
+// in the language the app shows.
+func LabOpticsModeCombined() string { return In(i18n.Locale()).LabOpticsModeCombined() }
+
+// LabOpticsModeCombined says "组合效果"
+// in the language of msgs.
+func (msgs Messages) LabOpticsModeCombined() string {
+	return Catalog.Format(msgs.locale, "labOpticsModeCombined", nil)
+}
+
+// LabOpticsControlsTitle says "光学管线控制与实时调参"
+// in the language the app shows.
+func LabOpticsControlsTitle() string { return In(i18n.Locale()).LabOpticsControlsTitle() }
+
+// LabOpticsControlsTitle says "光学管线控制与实时调参"
+// in the language of msgs.
+func (msgs Messages) LabOpticsControlsTitle() string {
+	return Catalog.Format(msgs.locale, "labOpticsControlsTitle", nil)
+}
+
+// LabOpticsTunerOpen says "展开参数面板"
+// in the language the app shows.
+func LabOpticsTunerOpen() string { return In(i18n.Locale()).LabOpticsTunerOpen() }
+
+// LabOpticsTunerOpen says "展开参数面板"
+// in the language of msgs.
+func (msgs Messages) LabOpticsTunerOpen() string {
+	return Catalog.Format(msgs.locale, "labOpticsTunerOpen", nil)
+}
+
+// LabOpticsTunerClose says "收起参数面板"
+// in the language the app shows.
+func LabOpticsTunerClose() string { return In(i18n.Locale()).LabOpticsTunerClose() }
+
+// LabOpticsTunerClose says "收起参数面板"
+// in the language of msgs.
+func (msgs Messages) LabOpticsTunerClose() string {
+	return Catalog.Format(msgs.locale, "labOpticsTunerClose", nil)
+}
+
+// LabOpticsResetPreset says "重置当前预设"
+// in the language the app shows.
+func LabOpticsResetPreset() string { return In(i18n.Locale()).LabOpticsResetPreset() }
+
+// LabOpticsResetPreset says "重置当前预设"
+// in the language of msgs.
+func (msgs Messages) LabOpticsResetPreset() string {
+	return Catalog.Format(msgs.locale, "labOpticsResetPreset", nil)
+}
+
+// LabOpticsToggleInternal says "内部折射"
+// in the language the app shows.
+func LabOpticsToggleInternal() string { return In(i18n.Locale()).LabOpticsToggleInternal() }
+
+// LabOpticsToggleInternal says "内部折射"
+// in the language of msgs.
+func (msgs Messages) LabOpticsToggleInternal() string {
+	return Catalog.Format(msgs.locale, "labOpticsToggleInternal", nil)
+}
+
+// LabOpticsToggleCross says "跨边界采样"
+// in the language the app shows.
+func LabOpticsToggleCross() string { return In(i18n.Locale()).LabOpticsToggleCross() }
+
+// LabOpticsToggleCross says "跨边界采样"
+// in the language of msgs.
+func (msgs Messages) LabOpticsToggleCross() string {
+	return Catalog.Format(msgs.locale, "labOpticsToggleCross", nil)
+}
+
+// LabOpticsToggleReflect says "外部环境反射"
+// in the language the app shows.
+func LabOpticsToggleReflect() string { return In(i18n.Locale()).LabOpticsToggleReflect() }
+
+// LabOpticsToggleReflect says "外部环境反射"
+// in the language of msgs.
+func (msgs Messages) LabOpticsToggleReflect() string {
+	return Catalog.Format(msgs.locale, "labOpticsToggleReflect", nil)
+}
+
+// LabOpticsToggleEdgeFade says "窗口边缘柔化"
+// in the language the app shows.
+func LabOpticsToggleEdgeFade() string { return In(i18n.Locale()).LabOpticsToggleEdgeFade() }
+
+// LabOpticsToggleEdgeFade says "窗口边缘柔化"
+// in the language of msgs.
+func (msgs Messages) LabOpticsToggleEdgeFade() string {
+	return Catalog.Format(msgs.locale, "labOpticsToggleEdgeFade", nil)
+}
+
+// LabOpticsSidebarTitle says "书库侧栏对照场景（大面积玻璃）"
+// in the language the app shows.
+func LabOpticsSidebarTitle() string { return In(i18n.Locale()).LabOpticsSidebarTitle() }
+
+// LabOpticsSidebarTitle says "书库侧栏对照场景（大面积玻璃）"
+// in the language of msgs.
+func (msgs Messages) LabOpticsSidebarTitle() string {
+	return Catalog.Format(msgs.locale, "labOpticsSidebarTitle", nil)
+}
+
+// LabOpticsScene1 says "1 · 现有布局（外部采样）"
+// in the language the app shows.
+func LabOpticsScene1() string { return In(i18n.Locale()).LabOpticsScene1() }
+
+// LabOpticsScene1 says "1 · 现有布局（外部采样）"
+// in the language of msgs.
+func (msgs Messages) LabOpticsScene1() string {
+	return Catalog.Format(msgs.locale, "labOpticsScene1", nil)
+}
+
+// LabOpticsScene2 says "2 · 低对比氛围底（内部折射）"
+// in the language the app shows.
+func LabOpticsScene2() string { return In(i18n.Locale()).LabOpticsScene2() }
+
+// LabOpticsScene2 says "2 · 低对比氛围底（内部折射）"
+// in the language of msgs.
+func (msgs Messages) LabOpticsScene2() string {
+	return Catalog.Format(msgs.locale, "labOpticsScene2", nil)
+}
+
+// LabOpticsScene3 says "3 · 大幅插画背景（详情页）"
+// in the language the app shows.
+func LabOpticsScene3() string { return In(i18n.Locale()).LabOpticsScene3() }
+
+// LabOpticsScene3 says "3 · 大幅插画背景（详情页）"
+// in the language of msgs.
+func (msgs Messages) LabOpticsScene3() string {
+	return Catalog.Format(msgs.locale, "labOpticsScene3", nil)
+}
+
+// LabOpticsScene4 says "4 · 内外光学全开"
+// in the language the app shows.
+func LabOpticsScene4() string { return In(i18n.Locale()).LabOpticsScene4() }
+
+// LabOpticsScene4 says "4 · 内外光学全开"
+// in the language of msgs.
+func (msgs Messages) LabOpticsScene4() string {
+	return Catalog.Format(msgs.locale, "labOpticsScene4", nil)
+}
+
+// LabOpticsSmallTitle says "小型玻璃组件（Tabs · Slider · Switch）"
+// in the language the app shows.
+func LabOpticsSmallTitle() string { return In(i18n.Locale()).LabOpticsSmallTitle() }
+
+// LabOpticsSmallTitle says "小型玻璃组件（Tabs · Slider · Switch）"
+// in the language of msgs.
+func (msgs Messages) LabOpticsSmallTitle() string {
+	return Catalog.Format(msgs.locale, "labOpticsSmallTitle", nil)
+}
+
+// LabOpticsMediumTitle says "中型玻璃组件与形变连续性（Popover · 浮动菜单）"
+// in the language the app shows.
+func LabOpticsMediumTitle() string { return In(i18n.Locale()).LabOpticsMediumTitle() }
+
+// LabOpticsMediumTitle says "中型玻璃组件与形变连续性（Popover · 浮动菜单）"
+// in the language of msgs.
+func (msgs Messages) LabOpticsMediumTitle() string {
+	return Catalog.Format(msgs.locale, "labOpticsMediumTitle", nil)
+}
+
+// LabOpticsOpenPopover says "切换玻璃 Popover"
+// in the language the app shows.
+func LabOpticsOpenPopover() string { return In(i18n.Locale()).LabOpticsOpenPopover() }
+
+// LabOpticsOpenPopover says "切换玻璃 Popover"
+// in the language of msgs.
+func (msgs Messages) LabOpticsOpenPopover() string {
+	return Catalog.Format(msgs.locale, "labOpticsOpenPopover", nil)
+}
+
+// LabOpticsOpenFloatMenu says "打开浮动菜单"
+// in the language the app shows.
+func LabOpticsOpenFloatMenu() string { return In(i18n.Locale()).LabOpticsOpenFloatMenu() }
+
+// LabOpticsOpenFloatMenu says "打开浮动菜单"
+// in the language of msgs.
+func (msgs Messages) LabOpticsOpenFloatMenu() string {
+	return Catalog.Format(msgs.locale, "labOpticsOpenFloatMenu", nil)
+}
+
+// LabOpticsMorphScrub says "形变连续性微调"
+// in the language the app shows.
+func LabOpticsMorphScrub() string { return In(i18n.Locale()).LabOpticsMorphScrub() }
+
+// LabOpticsMorphScrub says "形变连续性微调"
+// in the language of msgs.
+func (msgs Messages) LabOpticsMorphScrub() string {
+	return Catalog.Format(msgs.locale, "labOpticsMorphScrub", nil)
+}
+
+// LabOpticsCompareStrip says "五种光学模式同屏对照"
+// in the language the app shows.
+func LabOpticsCompareStrip() string { return In(i18n.Locale()).LabOpticsCompareStrip() }
+
+// LabOpticsCompareStrip says "五种光学模式同屏对照"
+// in the language of msgs.
+func (msgs Messages) LabOpticsCompareStrip() string {
+	return Catalog.Format(msgs.locale, "labOpticsCompareStrip", nil)
+}
+
+// LabOpticsCoversReal says "真实封面素材 ({n} 张)"
+// in the language the app shows.
+func LabOpticsCoversReal(n string) string { return In(i18n.Locale()).LabOpticsCoversReal(n) }
+
+// LabOpticsCoversReal says "真实封面素材 ({n} 张)"
+// in the language of msgs.
+func (msgs Messages) LabOpticsCoversReal(n string) string {
+	return Catalog.Format(msgs.locale, "labOpticsCoversReal", map[string]any{"n": n})
+}
+
+// LabOpticsCoversFallback says "内置测试封面 ({n} 张)"
+// in the language the app shows.
+func LabOpticsCoversFallback(n string) string { return In(i18n.Locale()).LabOpticsCoversFallback(n) }
+
+// LabOpticsCoversFallback says "内置测试封面 ({n} 张)"
+// in the language of msgs.
+func (msgs Messages) LabOpticsCoversFallback(n string) string {
+	return Catalog.Format(msgs.locale, "labOpticsCoversFallback", map[string]any{"n": n})
+}
+
+// SettingsGlassReflect says "外部环境反射"
+// in the language the app shows.
+func SettingsGlassReflect() string { return In(i18n.Locale()).SettingsGlassReflect() }
+
+// SettingsGlassReflect says "外部环境反射"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassReflect() string {
+	return Catalog.Format(msgs.locale, "settingsGlassReflect", nil)
+}
+
+// SettingsGlassReflectHint says "让侧栏液态玻璃柔和映出邻近封面的微光色彩"
+// in the language the app shows.
+func SettingsGlassReflectHint() string { return In(i18n.Locale()).SettingsGlassReflectHint() }
+
+// SettingsGlassReflectHint says "让侧栏液态玻璃柔和映出邻近封面的微光色彩"
+// in the language of msgs.
+func (msgs Messages) SettingsGlassReflectHint() string {
+	return Catalog.Format(msgs.locale, "settingsGlassReflectHint", nil)
+}

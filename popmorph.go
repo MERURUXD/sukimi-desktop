@@ -156,6 +156,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 							AnchorMinSide:      min(prev.AnchorRect.W, prev.AnchorRect.H) * pZoom,
 							CardMinSide:        min(prev.CardRect.W, prev.CardRect.H) * pZoom,
 							Rev:                glassRev,
+							Role:               glassRoleSurface,
 						})
 						if glassAlpha < 0.999 {
 							surf.Opacity(glassAlpha)
@@ -415,6 +416,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 						AnchorMinSide:      min(frame.AnchorRect.W, frame.AnchorRect.H),
 						CardMinSide:        min(frame.CardRect.W, frame.CardRect.H),
 						Rev:                glassRev,
+						Role:               glassRoleSurface,
 					})
 					if frame.GlassAlpha < 0.999 {
 						surf.Opacity(frame.GlassAlpha)

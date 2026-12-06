@@ -80,6 +80,7 @@ type config struct {
 	GlassLight    *glassTuning `json:"glassLight,omitempty"`
 	GlassDark     *glassTuning `json:"glassDark,omitempty"`
 	GlassStyle    string       `json:"glassStyle,omitempty"`
+	GlassReflect  string       `json:"glassReflect,omitempty"` // 液态玻璃外部环境反射，默认开，"off" 为关
 	// 读取时经 home.Normalize 兼容旧值与坏值
 	Home home.Layout `json:"home,omitzero"`
 }
@@ -189,6 +190,9 @@ func (c *config) laterAutoRemove() bool { return c.LaterAutoRemove != "off" }
 
 // favoriteFirst：书库里特别关心排在最前（特别关心标签内不受影响）。
 func (c *config) favoriteFirst() bool { return c.FavoriteFirst != "off" }
+
+// glassReflect：液态玻璃侧栏外部环境反射，默认开，"off" 为关。
+func (c *config) glassReflect() bool { return c.GlassReflect != "off" }
 
 func onOff(on bool) string {
 	if on {

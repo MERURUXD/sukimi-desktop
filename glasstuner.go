@@ -37,6 +37,7 @@ func applyGlassConfig(cfg *config) {
 		setGlassTuning(dark, v)
 	}
 	setGlassStyle(cfg.glassStyle())
+	setGlassEnvReflect(cfg.glassReflect())
 }
 
 func glassStyleOptions(m locales.Messages) []option {
@@ -74,6 +75,13 @@ func (a *app) glassSettings(c *ui.Context) {
 	// 其余材质不读这套参数
 	if style != glassLiquid {
 		return
+	}
+	reflectOn := a.cfg.glassReflect()
+	if settingSwitch(c, m.SettingsGlassReflect(), m.SettingsGlassReflectHint(), reflectOn, false) {
+		reflectOn = !reflectOn
+		a.cfg.GlassReflect = onOff(reflectOn)
+		setGlassEnvReflect(reflectOn)
+		a.saveConfig()
 	}
 	state := m.SettingsGlassDefault()
 	if tuned {

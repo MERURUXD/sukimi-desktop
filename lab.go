@@ -74,6 +74,7 @@ var (
 
 var labNavEntries = []labNavEntry{
 	{labFoundations, locales.Messages.LabNavFoundations, "Foundations", "color typography spacing radius glass material token 色彩 字体 间距 圆角 材质 玻璃", iconLabPalette},
+	{labOptics, locales.Messages.LabNavOptics, "Glass Optics", "liquid glass optics refraction reflection sdf snell seen under sidebar 液态玻璃 光学 折射 反射 侧栏", iconLabSparkles},
 	{labControls, locales.Messages.LabNavControls, "Controls", "button icon switch toggle slider segmented input checkbox radio select 按钮 开关 滑块 分段 输入 选择", iconLabSliders},
 	{labNavigation, locales.Messages.LabNavNavigation, "Navigation", "toolbar sidebar island pickbar breadcrumb nav 导航 工具栏 吸顶 多选", iconLabCompass},
 	{labCards, locales.Messages.LabNavCards, "Cards & Lists", "card cover tile list row setting keycap 卡片 封面 列表 设置 快捷键", iconLabGrid},
@@ -178,6 +179,9 @@ type labState struct {
 	lensScrub     float64
 	lensZoom      float64
 	lensAutoSweep bool
+
+	// Glass Optics Experiment
+	optics labOpticsState
 }
 
 func isComponentLabLaunch(args []string) bool {
@@ -223,6 +227,7 @@ func newLabState(post func(func())) *labState {
 		morphScrub:    0.46,
 		lensScrub:     0.50,
 		lensZoom:      0.12,
+		optics:        newLabOpticsState(),
 		samplePal: flowPalette{
 			ok: true,
 			colors: [4][3]float32{
@@ -289,6 +294,7 @@ func runComponentLab() {
 			maximized: win.IsMaximized,
 		}
 		win.OnClosed(func() {
+			setGlassOptics(glassOpticsParams{})
 			setKitPrefsOverride(kitPrefsOverride{})
 			mygo.App.Quit()
 		})
@@ -321,6 +327,8 @@ func (l *labState) resetAll() {
 	l.a11yHighContrast = false
 	setGlassTuning(false, glassDefaults(false))
 	setGlassTuning(true, glassDefaults(true))
+	setGlassOptics(glassOpticsParams{})
+	l.optics = newLabOpticsState()
 	l.events = nil
 }
 
@@ -354,6 +362,16 @@ func (l *labState) syncEnvironment(c *ui.Context) {
 	wantStyle := glassStyle(min(max(l.materialIdx, 0), 3))
 	if glassStyleNow != wantStyle {
 		setGlassStyle(wantStyle)
+	}
+	// 光学实验覆写仅在停留在液态玻璃光学页时生效，按当前深浅主题读取各自独立的参数槽，离开后自动恢复原版默认。
+	if l.page == labOptics {
+		l.optics.ensureReady(l.dark, l.sampleCovers)
+		wantOpt := *l.optics.current(l.dark)
+		if glassOpticsNow != wantOpt {
+			setGlassOptics(wantOpt)
+		}
+	} else if glassOpticsNow.Active {
+		setGlassOptics(glassOpticsParams{})
 	}
 	// 无障碍预览同步到 kitPrefsPreview
 	setKitPrefsOverride(kitPrefsOverride{
@@ -761,6 +779,8 @@ func (l *labState) stageView(c *ui.Context) {
 				switch l.page {
 				case labFoundations:
 					l.foundationsPage(c)
+				case labOptics:
+					l.opticsPage(c)
 				case labControls:
 					l.controlsPage(c)
 				case labNavigation:

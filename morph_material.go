@@ -33,6 +33,8 @@ type morphSurface struct {
 	AnchorMinSide      float32
 	CardMinSide        float32
 	Rev                int
+	Role               glassRole
+	Optics             *glassOpticsParams
 }
 
 var _ ui.Material = morphSurface{}
@@ -126,6 +128,7 @@ func (m morphSurface) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32) {
 			platter: plSh, radii: radii, drop: drSh, dropRadius: dropR, merge: merge,
 			platterTint: platterTint, dropTint: dropTint,
 			styleMix: m.StyleMix, alpha: alpha, frost: style == glassFrost,
+			role: m.Role, optics: m.Optics,
 		}, glassLookFor(p.Theme().Dark, style), m.Hover)
 	}
 }

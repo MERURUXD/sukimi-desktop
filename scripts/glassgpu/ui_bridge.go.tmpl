@@ -1,0 +1,188 @@
+//go:build windows
+
+package ui
+
+import (
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo/internal/gpu/d3d11"
+	"github.com/egoist/mygo/internal/scene"
+)
+
+type SukimiGPUFrame struct {
+	GPU               time.Duration
+	Submit            time.Duration
+	Seq               uint64
+	Width             int
+	Height            int
+	GrabW             int
+	GrabH             int
+	BackdropW         int
+	BackdropH         int
+	GrabBytes         int64
+	BackdropBytes     int64
+	BackdropsPerFrame int
+	BackdropCopyPix   int64
+	Error             string
+}
+
+type sukimiGPUHook struct {
+	off  *d3d11.Offscreen
+	w, h int
+	seq  uint64
+	last SukimiGPUFrame
+	have bool
+}
+
+var sukimiGPUHooks sync.Map // map[*headless]*sukimiGPUHook
+
+func (t *Tester) SukimiGPUEnable() error {
+	if t == nil || t.h == nil {
+		return errors.New("Tester 为空")
+	}
+	if old, ok := sukimiGPUHooks.LoadAndDelete(t.h); ok {
+		old.(*sukimiGPUHook).release()
+	}
+	if t.h.last == nil {
+		t.Frame()
+	}
+	s := t.h.last
+	if s == nil || s.Width <= 0 || s.Height <= 0 {
+		return errors.New("Tester 没有可用场景")
+	}
+	off, err := d3d11.NewOffscreen(s.Width, s.Height)
+	if err != nil {
+		return err
+	}
+	if off.Software() {
+		off.Release()
+		return errors.New("D3D11 回退到 WARP，拒绝离屏 GPU 测量")
+	}
+	sukimiGPUHooks.Store(t.h, &sukimiGPUHook{off: off, w: s.Width, h: s.Height})
+	return nil
+}
+
+func (t *Tester) SukimiGPUDisable() {
+	if t == nil || t.h == nil {
+		return
+	}
+	if old, ok := sukimiGPUHooks.LoadAndDelete(t.h); ok {
+		old.(*sukimiGPUHook).release()
+	}
+}
+
+func (t *Tester) SukimiGPUAccelerated() bool {
+	if t == nil || t.h == nil {
+		return false
+	}
+	return t.h.accelerated()
+}
+
+func (t *Tester) SukimiGPULast() (SukimiGPUFrame, bool) {
+	if t == nil || t.h == nil {
+		return SukimiGPUFrame{}, false
+	}
+	v, ok := sukimiGPUHooks.Load(t.h)
+	if !ok {
+		return SukimiGPUFrame{}, false
+	}
+	g := v.(*sukimiGPUHook)
+	return g.last, g.have
+}
+
+func (t *Tester) SukimiGPUSnapshot() ([]byte, int, int, int, error) {
+	if t == nil || t.h == nil {
+		return nil, 0, 0, 0, errors.New("Tester 为空")
+	}
+	v, ok := sukimiGPUHooks.Load(t.h)
+	if !ok {
+		return nil, 0, 0, 0, errors.New("离屏 GPU 未启用")
+	}
+	g := v.(*sukimiGPUHook)
+	if g.off == nil {
+		return nil, 0, 0, 0, errors.New("离屏 GPU 已关闭")
+	}
+	pix, stride, err := g.off.Read()
+	if err != nil {
+		return nil, 0, 0, 0, err
+	}
+	return pix, stride, g.w, g.h, nil
+}
+
+func (g *sukimiGPUHook) release() {
+	if g.off != nil {
+		g.off.Release()
+		g.off = nil
+	}
+}
+
+func (g *sukimiGPUHook) render(s *scene.Scene) {
+	if s == nil || s.Width <= 0 || s.Height <= 0 {
+		g.seq++
+		g.last = SukimiGPUFrame{Seq: g.seq, Error: "场景为空或尺寸无效"}
+		g.have = true
+		return
+	}
+	g.seq++
+	if g.off == nil || s.Width != g.w || s.Height != g.h {
+		if g.off != nil {
+			g.off.Release()
+			g.off = nil
+		}
+		off, err := d3d11.NewOffscreen(s.Width, s.Height)
+		if err != nil {
+			g.last = SukimiGPUFrame{Seq: g.seq, Width: s.Width, Height: s.Height, Error: err.Error()}
+			g.have = true
+			return
+		}
+		if off.Software() {
+			off.Release()
+			g.last = SukimiGPUFrame{Seq: g.seq, Width: s.Width, Height: s.Height, Error: "D3D11 回退到 WARP，拒绝离屏 GPU 测量"}
+			g.have = true
+			return
+		}
+		g.off, g.w, g.h = off, s.Width, s.Height
+	}
+	start := time.Now()
+	gpu, err := g.off.Render(s)
+	submit := time.Since(start)
+	st := g.off.OpticsStats(s)
+	g.last = SukimiGPUFrame{
+		GPU:               gpu,
+		Submit:            submit,
+		Seq:               g.seq,
+		Width:             s.Width,
+		Height:            s.Height,
+		GrabW:             st.GrabW,
+		GrabH:             st.GrabH,
+		BackdropW:         st.BackdropW,
+		BackdropH:         st.BackdropH,
+		GrabBytes:         st.GrabBytes,
+		BackdropBytes:     st.BackdropBytes,
+		BackdropsPerFrame: st.BackdropsPerFrame,
+		BackdropCopyPix:   st.BackdropCopyPix,
+	}
+	if err != nil {
+		g.last.Error = err.Error()
+	}
+	g.have = true
+}
+
+func (h *headless) sukimiGPURender(s *scene.Scene) bool {
+	v, ok := sukimiGPUHooks.Load(h)
+	if !ok {
+		return false
+	}
+	v.(*sukimiGPUHook).render(s)
+	return true
+}
+
+func (h *headless) accelerated() bool {
+	v, ok := sukimiGPUHooks.Load(h)
+	if !ok {
+		return false
+	}
+	return v.(*sukimiGPUHook).off != nil
+}

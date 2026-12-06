@@ -1,0 +1,65 @@
+//go:build windows
+
+package d3d11
+
+import (
+	"errors"
+
+	"github.com/egoist/mygo/internal/scene"
+)
+
+type SukimiOpticsMemStats struct {
+	GrabW             int
+	GrabH             int
+	BackdropW         int
+	BackdropH         int
+	GrabBytes         int64
+	BackdropBytes     int64
+	BackdropsPerFrame int
+	BackdropCopyPix   int64
+}
+
+func (o *Offscreen) Software() bool {
+	return o != nil && o.r != nil && o.r.Software()
+}
+
+func (o *Offscreen) Read() ([]byte, int, error) {
+	if o == nil || o.r == nil {
+		return nil, 0, errors.New("Offscreen 已关闭")
+	}
+	return o.r.read()
+}
+
+func (o *Offscreen) OpticsStats(s *scene.Scene) SukimiOpticsMemStats {
+	if o == nil || o.r == nil {
+		return SukimiOpticsMemStats{}
+	}
+	r := o.r
+	st := SukimiOpticsMemStats{
+		GrabW:         r.grab.w,
+		GrabH:         r.grab.h,
+		BackdropW:     r.backdrop[0].w,
+		BackdropH:     r.backdrop[0].h,
+		GrabBytes:     int64(r.grab.w) * int64(r.grab.h) * 4,
+		BackdropBytes: 2 * int64(r.backdrop[0].w) * int64(r.backdrop[0].h) * 4,
+	}
+	if s != nil {
+		for i := range s.Ops {
+			op := &s.Ops[i]
+			if op.Kind != scene.OpEffect || int(op.Start) >= len(s.Effects) {
+				continue
+			}
+			fx := &s.Effects[op.Start]
+			if fx.Effect == nil || !fx.Effect.Backdrop {
+				continue
+			}
+			bk := s.BackdropOf(op.Transform.Bounds(op.Rect), fx.Blur, s.Width, s.Height)
+			if bk.Area.Empty() {
+				continue
+			}
+			st.BackdropsPerFrame++
+			st.BackdropCopyPix += int64(bk.Area.Dx()) * int64(bk.Area.Dy())
+		}
+	}
+	return st
+}
