@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/lineicon"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -774,6 +776,81 @@ func TestComponentLabIcons(t *testing.T) {
 	tt.Frame()
 	if lab.iconSelected != "settings" {
 		t.Fatalf("点击设置后 iconSelected 应为 settings，实际 %q", lab.iconSelected)
+	}
+}
+
+func TestLabIconLabelsLocalized(t *testing.T) {
+	en := locales.In("en")
+	hasHan := func(s string) bool {
+		for _, r := range s {
+			if unicode.Is(unicode.Han, r) {
+				return true
+			}
+		}
+		return false
+	}
+
+	seen := map[string]bool{}
+	for _, name := range lineicon.Names() {
+		seen[name] = true
+		zhLabel := labIconLabel(zh, name)
+		enLabel := labIconLabel(en, name)
+		if zhLabel == "" || zhLabel == name {
+			t.Errorf("图标 %q 缺少中文消息目录项，得到 %q", name, zhLabel)
+		}
+		if enLabel == "" || enLabel == name {
+			t.Errorf("图标 %q 缺少英文消息目录项，得到 %q", name, enLabel)
+		}
+		if hasHan(enLabel) {
+			t.Errorf("图标 %q 英文名称不应包含中文：%q", name, enLabel)
+		}
+	}
+	for _, grp := range appIconGroups {
+		for _, name := range grp.icons {
+			if !seen[name] {
+				t.Errorf("分组 %q 引用了未注册图标 %q", grp.id, name)
+			}
+		}
+	}
+}
+
+func TestComponentLabIconsEnglishLocale(t *testing.T) {
+	heavyTest(t)
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 1400)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	en := locales.In("en")
+	if err := tt.Click(en.LabNavIcons()); err != nil {
+		t.Fatalf("英文环境下点击 Icons 失败：%v", err)
+	}
+	tt.Frame()
+	if lab.page != labIcons {
+		t.Fatalf("预期切到 %q，实际 %q", labIcons, lab.page)
+	}
+	// Spotlight 与瓷砖都应显示英文名，而不是中文名
+	if !tt.HasText(en.LabIconNameHome()) || !tt.HasText(en.LabIconNameSettings()) {
+		t.Fatal("英文环境下图标页应显示英文图标名")
+	}
+	if tt.HasText(zh.LabIconNameHome()) || tt.HasText(zh.LabIconNameSettings()) {
+		t.Fatal("英文环境下图标页不应残留中文图标名")
+	}
+	// 瓷砖无障碍标签也应随语言切换，并保留技术标识 ic.Name
+	if err := tt.Click(en.LabIconNameSettings() + " settings"); err != nil {
+		t.Fatalf("英文环境下点击 Settings 瓷砖失败：%v", err)
+	}
+	tt.Frame()
+	if lab.iconSelected != "settings" {
+		t.Fatalf("点击后 iconSelected 应为 settings，实际 %q", lab.iconSelected)
 	}
 }
 

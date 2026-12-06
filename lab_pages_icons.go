@@ -27,6 +27,7 @@ func (l *labState) iconsPage(c *ui.Context) {
 		l.iconSelected = "home"
 	}
 	selIcon := lineicon.MustGet(l.iconSelected)
+	selLabel := labIconLabel(m, selIcon.Name)
 	selMotion := lineicon.NewMotion(selIcon, curStroke, curVariant)
 
 	// 1. 线性图标参数与实时演练控制台
@@ -111,7 +112,7 @@ func (l *labState) iconsPage(c *ui.Context) {
 							Bg:      tk.Surface,
 						})
 					})
-					ui.Text(c, selIcon.ZH).FontSize(fontBody).FontWeight(600).SingleLine()
+					ui.Text(c, selLabel).FontSize(fontBody).FontWeight(600).SingleLine()
 					ui.Text(c, selIcon.Name).FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine()
 				})
 			})
@@ -232,13 +233,13 @@ func (l *labState) iconsPage(c *ui.Context) {
 				Variant: btnDanger, Size: sizeMD, Icon: iconTrash, Disabled: off,
 			}).OnClick(func() { l.logEvent("Context → Trash") })
 
-			kitIconButton(c.Key("icons-ctx-book"), "Book Open", iconBookOpen, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
+			kitIconButton(c.Key("icons-ctx-book"), labIconLabel(m, "book-open"), iconBookOpen, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 				OnClick(func() { l.logEvent("Context → Book Open") })
-			kitIconButton(c.Key("icons-ctx-globe"), "Globe", iconGlobe, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
+			kitIconButton(c.Key("icons-ctx-globe"), labIconLabel(m, "globe"), iconGlobe, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 				OnClick(func() { l.logEvent("Context → Globe") })
-			kitIconButton(c.Key("icons-ctx-shuffle"), "Shuffle", iconShuffle, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
+			kitIconButton(c.Key("icons-ctx-shuffle"), labIconLabel(m, "shuffle"), iconShuffle, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 				OnClick(func() { l.logEvent("Context → Shuffle") })
-			kitIconButton(c.Key("icons-ctx-sliders"), "Sliders", iconSettings2, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
+			kitIconButton(c.Key("icons-ctx-sliders"), labIconLabel(m, "sliders"), iconSettings2, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Disabled: off}).
 				OnClick(func() { l.logEvent("Context → Sliders") })
 
 			row, _ := kitTextInput(c.Key("icons-ctx-search"), &l.iconCtxQuery, kitInputOpts{
@@ -281,7 +282,8 @@ func (l *labState) iconsPage(c *ui.Context) {
 				continue
 			}
 			if q != "" {
-				hay := strings.ToLower(ic.Name + " " + ic.ZH + " " + ic.PrimaryEffect() + " " + ic.Category)
+				label := labIconLabel(m, ic.Name)
+				hay := strings.ToLower(ic.Name + " " + label + " " + ic.ZH + " " + ic.PrimaryEffect() + " " + ic.Category)
 				if !strings.Contains(hay, q) {
 					continue
 				}
@@ -297,11 +299,12 @@ func (l *labState) iconsPage(c *ui.Context) {
 			ui.Row(c).Wrap().Gap(10).Children(func() {
 				for _, ic := range matched {
 					selected := ic.Name == l.iconSelected
+					label := labIconLabel(m, ic.Name)
 					tileBg := tk.SurfaceSubtle
 					if selected {
 						tileBg = tk.SurfaceSelected
 					}
-					tile := ui.ButtonBase(c.Key("icon-tile-"+ic.Name)).Label(ic.ZH+" "+ic.Name).Tooltip(ic.ZH+" · "+ic.Name+" ("+ic.PrimaryEffect()+")").
+					tile := ui.ButtonBase(c.Key("icon-tile-"+ic.Name)).Label(label+" "+ic.Name).Tooltip(label+" · "+ic.Name+" ("+ic.PrimaryEffect()+")").
 						Width(116).Height(96).Padding(10, 8).Radius(radiusMD).Background(tileBg).
 						AlignItems(ui.Center).Justify(ui.Center)
 					if !selected && tile.Hovered() {
@@ -320,15 +323,15 @@ func (l *labState) iconsPage(c *ui.Context) {
 									Bg:      tileBg,
 								})
 							})
-							ui.Text(c, ic.ZH).FontSize(fontSmall).FontWeight(pickWeight(selected, 600, 500)).SingleLine().MaxWidth(100)
+							ui.Text(c, label).FontSize(fontSmall).FontWeight(pickWeight(selected, 600, 500)).SingleLine().MaxWidth(100)
 							ui.Text(c, ic.Name).FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine().MaxWidth(100)
 						})
 					})
-					name, zhName := ic.Name, ic.ZH
+					name, displayName := ic.Name, label
 					tile.OnClick(func() {
 						l.iconSelected = name
 						l.iconSpotSeq++
-						l.logEvent("Icon → " + zhName + " (" + name + ")")
+						l.logEvent("Icon → " + displayName + " (" + name + ")")
 					})
 				}
 			})
@@ -354,6 +357,159 @@ func pickWeight(cond bool, a, b int) int {
 		return a
 	}
 	return b
+}
+
+// labIconLabel 返回当前语言下展示给用户的图标名称；所有 72 个图标均通过消息目录本地化，
+// 技术标识仍由 ic.Name 单独展示。
+func labIconLabel(m locales.Messages, name string) string {
+	switch name {
+	case "archive":
+		return m.LabIconNameArchive()
+	case "archive-restore":
+		return m.LabIconNameArchiveRestore()
+	case "arrow-down":
+		return m.LabIconNameArrowDown()
+	case "arrow-left-right":
+		return m.LabIconNameArrowLeftRight()
+	case "arrow-right":
+		return m.LabIconNameArrowRight()
+	case "arrow-up":
+		return m.LabIconNameArrowUp()
+	case "arrow-up-right":
+		return m.LabIconNameArrowUpRight()
+	case "bell":
+		return m.LabIconNameBell()
+	case "book":
+		return m.LabIconNameBook()
+	case "book-check":
+		return m.LabIconNameBookCheck()
+	case "book-open":
+		return m.LabIconNameBookOpen()
+	case "bookmark":
+		return m.LabIconNameBookmark()
+	case "chart-bar":
+		return m.LabIconNameChartBar()
+	case "check":
+		return m.LabIconNameCheck()
+	case "check-check":
+		return m.LabIconNameCheckCheck()
+	case "chevron-down":
+		return m.LabIconNameChevronDown()
+	case "chevron-left":
+		return m.LabIconNameChevronLeft()
+	case "chevron-right":
+		return m.LabIconNameChevronRight()
+	case "chevron-up":
+		return m.LabIconNameChevronUp()
+	case "chevrons-up-down":
+		return m.LabIconNameChevronsUpDown()
+	case "circle":
+		return m.LabIconNameCircle()
+	case "circle-check":
+		return m.LabIconNameCircleCheck()
+	case "clock-check":
+		return m.LabIconNameClockCheck()
+	case "clock-plus":
+		return m.LabIconNameClockPlus()
+	case "compass":
+		return m.LabIconNameCompass()
+	case "copy":
+		return m.LabIconNameCopy()
+	case "download":
+		return m.LabIconNameDownload()
+	case "external-link":
+		return m.LabIconNameExternalLink()
+	case "eye":
+		return m.LabIconNameEye()
+	case "eye-off":
+		return m.LabIconNameEyeOff()
+	case "file-plus":
+		return m.LabIconNameFilePlus()
+	case "filter":
+		return m.LabIconNameFilter()
+	case "folders":
+		return m.LabIconNameFolders()
+	case "gallery-vertical":
+		return m.LabIconNameGalleryVertical()
+	case "globe":
+		return m.LabIconNameGlobe()
+	case "hard-drive-download":
+		return m.LabIconNameHardDriveDownload()
+	case "history":
+		return m.LabIconNameHistory()
+	case "home":
+		return m.LabIconNameHome()
+	case "layers":
+		return m.LabIconNameLayers()
+	case "layout-grid":
+		return m.LabIconNameLayoutGrid()
+	case "layout-template":
+		return m.LabIconNameLayoutTemplate()
+	case "library":
+		return m.LabIconNameLibrary()
+	case "link":
+		return m.LabIconNameLink()
+	case "list":
+		return m.LabIconNameList()
+	case "list-checks":
+		return m.LabIconNameListChecks()
+	case "maximize":
+		return m.LabIconNameMaximize()
+	case "minus":
+		return m.LabIconNameMinus()
+	case "more-horizontal":
+		return m.LabIconNameMoreHorizontal()
+	case "palette":
+		return m.LabIconNamePalette()
+	case "pencil":
+		return m.LabIconNamePencil()
+	case "pencil-line":
+		return m.LabIconNamePencilLine()
+	case "pin":
+		return m.LabIconNamePin()
+	case "play":
+		return m.LabIconNamePlay()
+	case "plus":
+		return m.LabIconNamePlus()
+	case "rectangle-vertical":
+		return m.LabIconNameRectangleVertical()
+	case "search":
+		return m.LabIconNameSearch()
+	case "server":
+		return m.LabIconNameServer()
+	case "settings":
+		return m.LabIconNameSettings()
+	case "shapes":
+		return m.LabIconNameShapes()
+	case "shuffle":
+		return m.LabIconNameShuffle()
+	case "sliders":
+		return m.LabIconNameSliders()
+	case "sliders-vertical":
+		return m.LabIconNameSlidersVertical()
+	case "sort-asc":
+		return m.LabIconNameSortAsc()
+	case "sort-desc":
+		return m.LabIconNameSortDesc()
+	case "sparkles":
+		return m.LabIconNameSparkles()
+	case "square":
+		return m.LabIconNameSquare()
+	case "star":
+		return m.LabIconNameStar()
+	case "sync":
+		return m.LabIconNameSync()
+	case "trash":
+		return m.LabIconNameTrash()
+	case "upload":
+		return m.LabIconNameUpload()
+	case "window-restore":
+		return m.LabIconNameWindowRestore()
+	case "x":
+		return m.LabIconNameX()
+	default:
+		return name
+	}
 }
 
 // paintIconGridGuides 在放大舞台上画出 Kubai Line 的 24×24 参考框（2..22 可用区与十字中线）。

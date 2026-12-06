@@ -25920,3 +25920,723 @@ func LabIconsEmpty() string { return In(i18n.Locale()).LabIconsEmpty() }
 func (msgs Messages) LabIconsEmpty() string {
 	return Catalog.Format(msgs.locale, "labIconsEmpty", nil)
 }
+
+// LabIconNameArchive says "归档"
+// in the language the app shows.
+func LabIconNameArchive() string { return In(i18n.Locale()).LabIconNameArchive() }
+
+// LabIconNameArchive says "归档"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArchive() string {
+	return Catalog.Format(msgs.locale, "labIconNameArchive", nil)
+}
+
+// LabIconNameArchiveRestore says "取出归档"
+// in the language the app shows.
+func LabIconNameArchiveRestore() string { return In(i18n.Locale()).LabIconNameArchiveRestore() }
+
+// LabIconNameArchiveRestore says "取出归档"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArchiveRestore() string {
+	return Catalog.Format(msgs.locale, "labIconNameArchiveRestore", nil)
+}
+
+// LabIconNameArrowDown says "向下箭头"
+// in the language the app shows.
+func LabIconNameArrowDown() string { return In(i18n.Locale()).LabIconNameArrowDown() }
+
+// LabIconNameArrowDown says "向下箭头"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArrowDown() string {
+	return Catalog.Format(msgs.locale, "labIconNameArrowDown", nil)
+}
+
+// LabIconNameArrowLeftRight says "左右互换"
+// in the language the app shows.
+func LabIconNameArrowLeftRight() string { return In(i18n.Locale()).LabIconNameArrowLeftRight() }
+
+// LabIconNameArrowLeftRight says "左右互换"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArrowLeftRight() string {
+	return Catalog.Format(msgs.locale, "labIconNameArrowLeftRight", nil)
+}
+
+// LabIconNameArrowRight says "向右箭头"
+// in the language the app shows.
+func LabIconNameArrowRight() string { return In(i18n.Locale()).LabIconNameArrowRight() }
+
+// LabIconNameArrowRight says "向右箭头"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArrowRight() string {
+	return Catalog.Format(msgs.locale, "labIconNameArrowRight", nil)
+}
+
+// LabIconNameArrowUp says "向上箭头"
+// in the language the app shows.
+func LabIconNameArrowUp() string { return In(i18n.Locale()).LabIconNameArrowUp() }
+
+// LabIconNameArrowUp says "向上箭头"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArrowUp() string {
+	return Catalog.Format(msgs.locale, "labIconNameArrowUp", nil)
+}
+
+// LabIconNameArrowUpRight says "向右上箭头"
+// in the language the app shows.
+func LabIconNameArrowUpRight() string { return In(i18n.Locale()).LabIconNameArrowUpRight() }
+
+// LabIconNameArrowUpRight says "向右上箭头"
+// in the language of msgs.
+func (msgs Messages) LabIconNameArrowUpRight() string {
+	return Catalog.Format(msgs.locale, "labIconNameArrowUpRight", nil)
+}
+
+// LabIconNameBell says "通知"
+// in the language the app shows.
+func LabIconNameBell() string { return In(i18n.Locale()).LabIconNameBell() }
+
+// LabIconNameBell says "通知"
+// in the language of msgs.
+func (msgs Messages) LabIconNameBell() string {
+	return Catalog.Format(msgs.locale, "labIconNameBell", nil)
+}
+
+// LabIconNameBook says "书本"
+// in the language the app shows.
+func LabIconNameBook() string { return In(i18n.Locale()).LabIconNameBook() }
+
+// LabIconNameBook says "书本"
+// in the language of msgs.
+func (msgs Messages) LabIconNameBook() string {
+	return Catalog.Format(msgs.locale, "labIconNameBook", nil)
+}
+
+// LabIconNameBookCheck says "已读"
+// in the language the app shows.
+func LabIconNameBookCheck() string { return In(i18n.Locale()).LabIconNameBookCheck() }
+
+// LabIconNameBookCheck says "已读"
+// in the language of msgs.
+func (msgs Messages) LabIconNameBookCheck() string {
+	return Catalog.Format(msgs.locale, "labIconNameBookCheck", nil)
+}
+
+// LabIconNameBookOpen says "打开的书"
+// in the language the app shows.
+func LabIconNameBookOpen() string { return In(i18n.Locale()).LabIconNameBookOpen() }
+
+// LabIconNameBookOpen says "打开的书"
+// in the language of msgs.
+func (msgs Messages) LabIconNameBookOpen() string {
+	return Catalog.Format(msgs.locale, "labIconNameBookOpen", nil)
+}
+
+// LabIconNameBookmark says "书签"
+// in the language the app shows.
+func LabIconNameBookmark() string { return In(i18n.Locale()).LabIconNameBookmark() }
+
+// LabIconNameBookmark says "书签"
+// in the language of msgs.
+func (msgs Messages) LabIconNameBookmark() string {
+	return Catalog.Format(msgs.locale, "labIconNameBookmark", nil)
+}
+
+// LabIconNameChartBar says "统计"
+// in the language the app shows.
+func LabIconNameChartBar() string { return In(i18n.Locale()).LabIconNameChartBar() }
+
+// LabIconNameChartBar says "统计"
+// in the language of msgs.
+func (msgs Messages) LabIconNameChartBar() string {
+	return Catalog.Format(msgs.locale, "labIconNameChartBar", nil)
+}
+
+// LabIconNameCheck says "对勾"
+// in the language the app shows.
+func LabIconNameCheck() string { return In(i18n.Locale()).LabIconNameCheck() }
+
+// LabIconNameCheck says "对勾"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCheck() string {
+	return Catalog.Format(msgs.locale, "labIconNameCheck", nil)
+}
+
+// LabIconNameCheckCheck says "全部已读"
+// in the language the app shows.
+func LabIconNameCheckCheck() string { return In(i18n.Locale()).LabIconNameCheckCheck() }
+
+// LabIconNameCheckCheck says "全部已读"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCheckCheck() string {
+	return Catalog.Format(msgs.locale, "labIconNameCheckCheck", nil)
+}
+
+// LabIconNameChevronDown says "向下折角"
+// in the language the app shows.
+func LabIconNameChevronDown() string { return In(i18n.Locale()).LabIconNameChevronDown() }
+
+// LabIconNameChevronDown says "向下折角"
+// in the language of msgs.
+func (msgs Messages) LabIconNameChevronDown() string {
+	return Catalog.Format(msgs.locale, "labIconNameChevronDown", nil)
+}
+
+// LabIconNameChevronLeft says "向左折角"
+// in the language the app shows.
+func LabIconNameChevronLeft() string { return In(i18n.Locale()).LabIconNameChevronLeft() }
+
+// LabIconNameChevronLeft says "向左折角"
+// in the language of msgs.
+func (msgs Messages) LabIconNameChevronLeft() string {
+	return Catalog.Format(msgs.locale, "labIconNameChevronLeft", nil)
+}
+
+// LabIconNameChevronRight says "向右折角"
+// in the language the app shows.
+func LabIconNameChevronRight() string { return In(i18n.Locale()).LabIconNameChevronRight() }
+
+// LabIconNameChevronRight says "向右折角"
+// in the language of msgs.
+func (msgs Messages) LabIconNameChevronRight() string {
+	return Catalog.Format(msgs.locale, "labIconNameChevronRight", nil)
+}
+
+// LabIconNameChevronUp says "向上折角"
+// in the language the app shows.
+func LabIconNameChevronUp() string { return In(i18n.Locale()).LabIconNameChevronUp() }
+
+// LabIconNameChevronUp says "向上折角"
+// in the language of msgs.
+func (msgs Messages) LabIconNameChevronUp() string {
+	return Catalog.Format(msgs.locale, "labIconNameChevronUp", nil)
+}
+
+// LabIconNameChevronsUpDown says "上下折角"
+// in the language the app shows.
+func LabIconNameChevronsUpDown() string { return In(i18n.Locale()).LabIconNameChevronsUpDown() }
+
+// LabIconNameChevronsUpDown says "上下折角"
+// in the language of msgs.
+func (msgs Messages) LabIconNameChevronsUpDown() string {
+	return Catalog.Format(msgs.locale, "labIconNameChevronsUpDown", nil)
+}
+
+// LabIconNameCircle says "圆形"
+// in the language the app shows.
+func LabIconNameCircle() string { return In(i18n.Locale()).LabIconNameCircle() }
+
+// LabIconNameCircle says "圆形"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCircle() string {
+	return Catalog.Format(msgs.locale, "labIconNameCircle", nil)
+}
+
+// LabIconNameCircleCheck says "完成"
+// in the language the app shows.
+func LabIconNameCircleCheck() string { return In(i18n.Locale()).LabIconNameCircleCheck() }
+
+// LabIconNameCircleCheck says "完成"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCircleCheck() string {
+	return Catalog.Format(msgs.locale, "labIconNameCircleCheck", nil)
+}
+
+// LabIconNameClockCheck says "准时"
+// in the language the app shows.
+func LabIconNameClockCheck() string { return In(i18n.Locale()).LabIconNameClockCheck() }
+
+// LabIconNameClockCheck says "准时"
+// in the language of msgs.
+func (msgs Messages) LabIconNameClockCheck() string {
+	return Catalog.Format(msgs.locale, "labIconNameClockCheck", nil)
+}
+
+// LabIconNameClockPlus says "添加时间"
+// in the language the app shows.
+func LabIconNameClockPlus() string { return In(i18n.Locale()).LabIconNameClockPlus() }
+
+// LabIconNameClockPlus says "添加时间"
+// in the language of msgs.
+func (msgs Messages) LabIconNameClockPlus() string {
+	return Catalog.Format(msgs.locale, "labIconNameClockPlus", nil)
+}
+
+// LabIconNameCompass says "指南针"
+// in the language the app shows.
+func LabIconNameCompass() string { return In(i18n.Locale()).LabIconNameCompass() }
+
+// LabIconNameCompass says "指南针"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCompass() string {
+	return Catalog.Format(msgs.locale, "labIconNameCompass", nil)
+}
+
+// LabIconNameCopy says "复制"
+// in the language the app shows.
+func LabIconNameCopy() string { return In(i18n.Locale()).LabIconNameCopy() }
+
+// LabIconNameCopy says "复制"
+// in the language of msgs.
+func (msgs Messages) LabIconNameCopy() string {
+	return Catalog.Format(msgs.locale, "labIconNameCopy", nil)
+}
+
+// LabIconNameDownload says "下载"
+// in the language the app shows.
+func LabIconNameDownload() string { return In(i18n.Locale()).LabIconNameDownload() }
+
+// LabIconNameDownload says "下载"
+// in the language of msgs.
+func (msgs Messages) LabIconNameDownload() string {
+	return Catalog.Format(msgs.locale, "labIconNameDownload", nil)
+}
+
+// LabIconNameExternalLink says "外部链接"
+// in the language the app shows.
+func LabIconNameExternalLink() string { return In(i18n.Locale()).LabIconNameExternalLink() }
+
+// LabIconNameExternalLink says "外部链接"
+// in the language of msgs.
+func (msgs Messages) LabIconNameExternalLink() string {
+	return Catalog.Format(msgs.locale, "labIconNameExternalLink", nil)
+}
+
+// LabIconNameEye says "查看"
+// in the language the app shows.
+func LabIconNameEye() string { return In(i18n.Locale()).LabIconNameEye() }
+
+// LabIconNameEye says "查看"
+// in the language of msgs.
+func (msgs Messages) LabIconNameEye() string {
+	return Catalog.Format(msgs.locale, "labIconNameEye", nil)
+}
+
+// LabIconNameEyeOff says "隐藏"
+// in the language the app shows.
+func LabIconNameEyeOff() string { return In(i18n.Locale()).LabIconNameEyeOff() }
+
+// LabIconNameEyeOff says "隐藏"
+// in the language of msgs.
+func (msgs Messages) LabIconNameEyeOff() string {
+	return Catalog.Format(msgs.locale, "labIconNameEyeOff", nil)
+}
+
+// LabIconNameFilePlus says "新建文档"
+// in the language the app shows.
+func LabIconNameFilePlus() string { return In(i18n.Locale()).LabIconNameFilePlus() }
+
+// LabIconNameFilePlus says "新建文档"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFilePlus() string {
+	return Catalog.Format(msgs.locale, "labIconNameFilePlus", nil)
+}
+
+// LabIconNameFilter says "筛选"
+// in the language the app shows.
+func LabIconNameFilter() string { return In(i18n.Locale()).LabIconNameFilter() }
+
+// LabIconNameFilter says "筛选"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFilter() string {
+	return Catalog.Format(msgs.locale, "labIconNameFilter", nil)
+}
+
+// LabIconNameFolders says "多个文件夹"
+// in the language the app shows.
+func LabIconNameFolders() string { return In(i18n.Locale()).LabIconNameFolders() }
+
+// LabIconNameFolders says "多个文件夹"
+// in the language of msgs.
+func (msgs Messages) LabIconNameFolders() string {
+	return Catalog.Format(msgs.locale, "labIconNameFolders", nil)
+}
+
+// LabIconNameGalleryVertical says "纵向画廊"
+// in the language the app shows.
+func LabIconNameGalleryVertical() string { return In(i18n.Locale()).LabIconNameGalleryVertical() }
+
+// LabIconNameGalleryVertical says "纵向画廊"
+// in the language of msgs.
+func (msgs Messages) LabIconNameGalleryVertical() string {
+	return Catalog.Format(msgs.locale, "labIconNameGalleryVertical", nil)
+}
+
+// LabIconNameGlobe says "地球"
+// in the language the app shows.
+func LabIconNameGlobe() string { return In(i18n.Locale()).LabIconNameGlobe() }
+
+// LabIconNameGlobe says "地球"
+// in the language of msgs.
+func (msgs Messages) LabIconNameGlobe() string {
+	return Catalog.Format(msgs.locale, "labIconNameGlobe", nil)
+}
+
+// LabIconNameHardDriveDownload says "下载到硬盘"
+// in the language the app shows.
+func LabIconNameHardDriveDownload() string { return In(i18n.Locale()).LabIconNameHardDriveDownload() }
+
+// LabIconNameHardDriveDownload says "下载到硬盘"
+// in the language of msgs.
+func (msgs Messages) LabIconNameHardDriveDownload() string {
+	return Catalog.Format(msgs.locale, "labIconNameHardDriveDownload", nil)
+}
+
+// LabIconNameHistory says "历史记录"
+// in the language the app shows.
+func LabIconNameHistory() string { return In(i18n.Locale()).LabIconNameHistory() }
+
+// LabIconNameHistory says "历史记录"
+// in the language of msgs.
+func (msgs Messages) LabIconNameHistory() string {
+	return Catalog.Format(msgs.locale, "labIconNameHistory", nil)
+}
+
+// LabIconNameHome says "首页"
+// in the language the app shows.
+func LabIconNameHome() string { return In(i18n.Locale()).LabIconNameHome() }
+
+// LabIconNameHome says "首页"
+// in the language of msgs.
+func (msgs Messages) LabIconNameHome() string {
+	return Catalog.Format(msgs.locale, "labIconNameHome", nil)
+}
+
+// LabIconNameLayers says "图层"
+// in the language the app shows.
+func LabIconNameLayers() string { return In(i18n.Locale()).LabIconNameLayers() }
+
+// LabIconNameLayers says "图层"
+// in the language of msgs.
+func (msgs Messages) LabIconNameLayers() string {
+	return Catalog.Format(msgs.locale, "labIconNameLayers", nil)
+}
+
+// LabIconNameLayoutGrid says "宫格布局"
+// in the language the app shows.
+func LabIconNameLayoutGrid() string { return In(i18n.Locale()).LabIconNameLayoutGrid() }
+
+// LabIconNameLayoutGrid says "宫格布局"
+// in the language of msgs.
+func (msgs Messages) LabIconNameLayoutGrid() string {
+	return Catalog.Format(msgs.locale, "labIconNameLayoutGrid", nil)
+}
+
+// LabIconNameLayoutTemplate says "版式模板"
+// in the language the app shows.
+func LabIconNameLayoutTemplate() string { return In(i18n.Locale()).LabIconNameLayoutTemplate() }
+
+// LabIconNameLayoutTemplate says "版式模板"
+// in the language of msgs.
+func (msgs Messages) LabIconNameLayoutTemplate() string {
+	return Catalog.Format(msgs.locale, "labIconNameLayoutTemplate", nil)
+}
+
+// LabIconNameLibrary says "书架"
+// in the language the app shows.
+func LabIconNameLibrary() string { return In(i18n.Locale()).LabIconNameLibrary() }
+
+// LabIconNameLibrary says "书架"
+// in the language of msgs.
+func (msgs Messages) LabIconNameLibrary() string {
+	return Catalog.Format(msgs.locale, "labIconNameLibrary", nil)
+}
+
+// LabIconNameLink says "链接"
+// in the language the app shows.
+func LabIconNameLink() string { return In(i18n.Locale()).LabIconNameLink() }
+
+// LabIconNameLink says "链接"
+// in the language of msgs.
+func (msgs Messages) LabIconNameLink() string {
+	return Catalog.Format(msgs.locale, "labIconNameLink", nil)
+}
+
+// LabIconNameList says "列表"
+// in the language the app shows.
+func LabIconNameList() string { return In(i18n.Locale()).LabIconNameList() }
+
+// LabIconNameList says "列表"
+// in the language of msgs.
+func (msgs Messages) LabIconNameList() string {
+	return Catalog.Format(msgs.locale, "labIconNameList", nil)
+}
+
+// LabIconNameListChecks says "任务清单"
+// in the language the app shows.
+func LabIconNameListChecks() string { return In(i18n.Locale()).LabIconNameListChecks() }
+
+// LabIconNameListChecks says "任务清单"
+// in the language of msgs.
+func (msgs Messages) LabIconNameListChecks() string {
+	return Catalog.Format(msgs.locale, "labIconNameListChecks", nil)
+}
+
+// LabIconNameMaximize says "全屏"
+// in the language the app shows.
+func LabIconNameMaximize() string { return In(i18n.Locale()).LabIconNameMaximize() }
+
+// LabIconNameMaximize says "全屏"
+// in the language of msgs.
+func (msgs Messages) LabIconNameMaximize() string {
+	return Catalog.Format(msgs.locale, "labIconNameMaximize", nil)
+}
+
+// LabIconNameMinus says "减号"
+// in the language the app shows.
+func LabIconNameMinus() string { return In(i18n.Locale()).LabIconNameMinus() }
+
+// LabIconNameMinus says "减号"
+// in the language of msgs.
+func (msgs Messages) LabIconNameMinus() string {
+	return Catalog.Format(msgs.locale, "labIconNameMinus", nil)
+}
+
+// LabIconNameMoreHorizontal says "更多"
+// in the language the app shows.
+func LabIconNameMoreHorizontal() string { return In(i18n.Locale()).LabIconNameMoreHorizontal() }
+
+// LabIconNameMoreHorizontal says "更多"
+// in the language of msgs.
+func (msgs Messages) LabIconNameMoreHorizontal() string {
+	return Catalog.Format(msgs.locale, "labIconNameMoreHorizontal", nil)
+}
+
+// LabIconNamePalette says "调色板"
+// in the language the app shows.
+func LabIconNamePalette() string { return In(i18n.Locale()).LabIconNamePalette() }
+
+// LabIconNamePalette says "调色板"
+// in the language of msgs.
+func (msgs Messages) LabIconNamePalette() string {
+	return Catalog.Format(msgs.locale, "labIconNamePalette", nil)
+}
+
+// LabIconNamePencil says "编辑"
+// in the language the app shows.
+func LabIconNamePencil() string { return In(i18n.Locale()).LabIconNamePencil() }
+
+// LabIconNamePencil says "编辑"
+// in the language of msgs.
+func (msgs Messages) LabIconNamePencil() string {
+	return Catalog.Format(msgs.locale, "labIconNamePencil", nil)
+}
+
+// LabIconNamePencilLine says "书写"
+// in the language the app shows.
+func LabIconNamePencilLine() string { return In(i18n.Locale()).LabIconNamePencilLine() }
+
+// LabIconNamePencilLine says "书写"
+// in the language of msgs.
+func (msgs Messages) LabIconNamePencilLine() string {
+	return Catalog.Format(msgs.locale, "labIconNamePencilLine", nil)
+}
+
+// LabIconNamePin says "固定"
+// in the language the app shows.
+func LabIconNamePin() string { return In(i18n.Locale()).LabIconNamePin() }
+
+// LabIconNamePin says "固定"
+// in the language of msgs.
+func (msgs Messages) LabIconNamePin() string {
+	return Catalog.Format(msgs.locale, "labIconNamePin", nil)
+}
+
+// LabIconNamePlay says "播放"
+// in the language the app shows.
+func LabIconNamePlay() string { return In(i18n.Locale()).LabIconNamePlay() }
+
+// LabIconNamePlay says "播放"
+// in the language of msgs.
+func (msgs Messages) LabIconNamePlay() string {
+	return Catalog.Format(msgs.locale, "labIconNamePlay", nil)
+}
+
+// LabIconNamePlus says "加号"
+// in the language the app shows.
+func LabIconNamePlus() string { return In(i18n.Locale()).LabIconNamePlus() }
+
+// LabIconNamePlus says "加号"
+// in the language of msgs.
+func (msgs Messages) LabIconNamePlus() string {
+	return Catalog.Format(msgs.locale, "labIconNamePlus", nil)
+}
+
+// LabIconNameRectangleVertical says "竖向矩形"
+// in the language the app shows.
+func LabIconNameRectangleVertical() string { return In(i18n.Locale()).LabIconNameRectangleVertical() }
+
+// LabIconNameRectangleVertical says "竖向矩形"
+// in the language of msgs.
+func (msgs Messages) LabIconNameRectangleVertical() string {
+	return Catalog.Format(msgs.locale, "labIconNameRectangleVertical", nil)
+}
+
+// LabIconNameSearch says "搜索"
+// in the language the app shows.
+func LabIconNameSearch() string { return In(i18n.Locale()).LabIconNameSearch() }
+
+// LabIconNameSearch says "搜索"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSearch() string {
+	return Catalog.Format(msgs.locale, "labIconNameSearch", nil)
+}
+
+// LabIconNameServer says "服务器"
+// in the language the app shows.
+func LabIconNameServer() string { return In(i18n.Locale()).LabIconNameServer() }
+
+// LabIconNameServer says "服务器"
+// in the language of msgs.
+func (msgs Messages) LabIconNameServer() string {
+	return Catalog.Format(msgs.locale, "labIconNameServer", nil)
+}
+
+// LabIconNameSettings says "设置"
+// in the language the app shows.
+func LabIconNameSettings() string { return In(i18n.Locale()).LabIconNameSettings() }
+
+// LabIconNameSettings says "设置"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSettings() string {
+	return Catalog.Format(msgs.locale, "labIconNameSettings", nil)
+}
+
+// LabIconNameShapes says "形状"
+// in the language the app shows.
+func LabIconNameShapes() string { return In(i18n.Locale()).LabIconNameShapes() }
+
+// LabIconNameShapes says "形状"
+// in the language of msgs.
+func (msgs Messages) LabIconNameShapes() string {
+	return Catalog.Format(msgs.locale, "labIconNameShapes", nil)
+}
+
+// LabIconNameShuffle says "随机播放"
+// in the language the app shows.
+func LabIconNameShuffle() string { return In(i18n.Locale()).LabIconNameShuffle() }
+
+// LabIconNameShuffle says "随机播放"
+// in the language of msgs.
+func (msgs Messages) LabIconNameShuffle() string {
+	return Catalog.Format(msgs.locale, "labIconNameShuffle", nil)
+}
+
+// LabIconNameSliders says "调节"
+// in the language the app shows.
+func LabIconNameSliders() string { return In(i18n.Locale()).LabIconNameSliders() }
+
+// LabIconNameSliders says "调节"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSliders() string {
+	return Catalog.Format(msgs.locale, "labIconNameSliders", nil)
+}
+
+// LabIconNameSlidersVertical says "竖向调节"
+// in the language the app shows.
+func LabIconNameSlidersVertical() string { return In(i18n.Locale()).LabIconNameSlidersVertical() }
+
+// LabIconNameSlidersVertical says "竖向调节"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSlidersVertical() string {
+	return Catalog.Format(msgs.locale, "labIconNameSlidersVertical", nil)
+}
+
+// LabIconNameSortAsc says "升序排列"
+// in the language the app shows.
+func LabIconNameSortAsc() string { return In(i18n.Locale()).LabIconNameSortAsc() }
+
+// LabIconNameSortAsc says "升序排列"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSortAsc() string {
+	return Catalog.Format(msgs.locale, "labIconNameSortAsc", nil)
+}
+
+// LabIconNameSortDesc says "降序排列"
+// in the language the app shows.
+func LabIconNameSortDesc() string { return In(i18n.Locale()).LabIconNameSortDesc() }
+
+// LabIconNameSortDesc says "降序排列"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSortDesc() string {
+	return Catalog.Format(msgs.locale, "labIconNameSortDesc", nil)
+}
+
+// LabIconNameSparkles says "智能生成"
+// in the language the app shows.
+func LabIconNameSparkles() string { return In(i18n.Locale()).LabIconNameSparkles() }
+
+// LabIconNameSparkles says "智能生成"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSparkles() string {
+	return Catalog.Format(msgs.locale, "labIconNameSparkles", nil)
+}
+
+// LabIconNameSquare says "正方形"
+// in the language the app shows.
+func LabIconNameSquare() string { return In(i18n.Locale()).LabIconNameSquare() }
+
+// LabIconNameSquare says "正方形"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSquare() string {
+	return Catalog.Format(msgs.locale, "labIconNameSquare", nil)
+}
+
+// LabIconNameStar says "收藏"
+// in the language the app shows.
+func LabIconNameStar() string { return In(i18n.Locale()).LabIconNameStar() }
+
+// LabIconNameStar says "收藏"
+// in the language of msgs.
+func (msgs Messages) LabIconNameStar() string {
+	return Catalog.Format(msgs.locale, "labIconNameStar", nil)
+}
+
+// LabIconNameSync says "同步"
+// in the language the app shows.
+func LabIconNameSync() string { return In(i18n.Locale()).LabIconNameSync() }
+
+// LabIconNameSync says "同步"
+// in the language of msgs.
+func (msgs Messages) LabIconNameSync() string {
+	return Catalog.Format(msgs.locale, "labIconNameSync", nil)
+}
+
+// LabIconNameTrash says "删除"
+// in the language the app shows.
+func LabIconNameTrash() string { return In(i18n.Locale()).LabIconNameTrash() }
+
+// LabIconNameTrash says "删除"
+// in the language of msgs.
+func (msgs Messages) LabIconNameTrash() string {
+	return Catalog.Format(msgs.locale, "labIconNameTrash", nil)
+}
+
+// LabIconNameUpload says "上传"
+// in the language the app shows.
+func LabIconNameUpload() string { return In(i18n.Locale()).LabIconNameUpload() }
+
+// LabIconNameUpload says "上传"
+// in the language of msgs.
+func (msgs Messages) LabIconNameUpload() string {
+	return Catalog.Format(msgs.locale, "labIconNameUpload", nil)
+}
+
+// LabIconNameWindowRestore says "还原窗口"
+// in the language the app shows.
+func LabIconNameWindowRestore() string { return In(i18n.Locale()).LabIconNameWindowRestore() }
+
+// LabIconNameWindowRestore says "还原窗口"
+// in the language of msgs.
+func (msgs Messages) LabIconNameWindowRestore() string {
+	return Catalog.Format(msgs.locale, "labIconNameWindowRestore", nil)
+}
+
+// LabIconNameX says "叉号"
+// in the language the app shows.
+func LabIconNameX() string { return In(i18n.Locale()).LabIconNameX() }
+
+// LabIconNameX says "叉号"
+// in the language of msgs.
+func (msgs Messages) LabIconNameX() string {
+	return Catalog.Format(msgs.locale, "labIconNameX", nil)
+}
