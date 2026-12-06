@@ -129,6 +129,19 @@ func (f *shelfFilter) cycleTag(name string) {
 	f.tags = strings.Join(lines, "\n")
 }
 
+func (f *shelfFilter) clearTag(name string) {
+	picks := f.tagPicks()
+	delete(picks, name)
+	var lines []string
+	for k, v := range picks {
+		if v != 0 {
+			lines = append(lines, strconv.Itoa(v)+" "+k)
+		}
+	}
+	slices.Sort(lines)
+	f.tags = strings.Join(lines, "\n")
+}
+
 func (f shelfFilter) hasSource(id string) bool {
 	return f.sources != "" && slices.Contains(strings.Split(f.sources, ","), id)
 }
@@ -154,6 +167,27 @@ func (a *app) shelfTags() []marks.TagCount {
 		return naturalCompare(x.Name, y.Name)
 	})
 	return out
+}
+
+func (a *app) sourceLabel(id string) string {
+	for _, m := range a.mangas {
+		if m.source == id && m.sourceName != "" {
+			return m.sourceName
+		}
+	}
+	for _, m := range a.strays {
+		if m.source == id && m.sourceName != "" {
+			return m.sourceName
+		}
+	}
+	if a.browse != nil {
+		for _, s := range a.browse.sources {
+			if s.id == id && s.name != "" {
+				return s.name
+			}
+		}
+	}
+	return id
 }
 
 func (a *app) shelfSources() [][2]string {
@@ -299,19 +333,53 @@ func (a *app) filterPanel(c *ui.Context) {
 					capsuleTabs(c.Key("nsfw"), &d.nsfw, nsfwFilters(m)...).Label(m.LibraryFilterNSFW()).AlignSelf(ui.Start)
 				})
 			}
-			if tags := a.shelfTags(); len(tags) > 0 {
-				picks := d.tagPicks()
+			tags := a.shelfTags()
+			picks := d.tagPicks()
+			if len(picks) > 0 {
+				seen := make(map[string]bool, len(tags))
+				for _, tg := range tags {
+					seen[tg.Name] = true
+				}
+				var extra []marks.TagCount
+				for name := range picks {
+					if !seen[name] {
+						extra = append(extra, marks.TagCount{Name: name})
+					}
+				}
+				slices.SortFunc(extra, func(x, y marks.TagCount) int { return naturalCompare(x.Name, y.Name) })
+				tags = append(tags, extra...)
+			}
+			if len(tags) > 0 {
 				group(m.LibraryTags(), func() {
 					ui.Row(c).Gap(8).Wrap().Children(func() {
 						for _, tg := range tags {
 							if triChip(c, tg.Name, a.shelfTagLabel(m, tg.Name), picks[tg.Name]).Clicked() {
-								d.cycleTag(tg.Name)
+								if tg.Count == 0 {
+									d.clearTag(tg.Name)
+								} else {
+									d.cycleTag(tg.Name)
+								}
 							}
 						}
 					})
 				})
 			}
-			if srcs := a.shelfSources(); len(srcs) > 1 {
+			srcs := a.shelfSources()
+			if d.sources != "" {
+				seen := make(map[string]bool, len(srcs))
+				for _, s := range srcs {
+					seen[s[0]] = true
+				}
+				var extra [][2]string
+				for _, id := range strings.Split(d.sources, ",") {
+					if id != "" && !seen[id] {
+						extra = append(extra, [2]string{id, a.sourceLabel(id)})
+					}
+				}
+				slices.SortFunc(extra, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
+				srcs = append(srcs, extra...)
+			}
+			if len(srcs) > 1 || d.sources != "" {
 				group(m.LibrarySource(), func() {
 					ui.Row(c).Gap(8).Wrap().Children(func() {
 						for _, s := range srcs {
