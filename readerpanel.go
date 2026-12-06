@@ -80,7 +80,11 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 				panelSwitch(c, m.ReaderRememberLayout(), a.cfg.rememberLayout(), a.setRemember)
 				if a.cfg.rememberLayout() {
 					panelSwitch(c, m.ReaderThisDeviceOnly(), a.cfg.ReaderPerDevice, a.setPerDevice)
-					panelHint(c, m.ReaderRememberLayoutHint())
+					if a.cfg.ReaderPerDevice {
+						panelHint(c, m.ReaderRememberLayoutPerDeviceHint())
+					} else {
+						panelHint(c, m.ReaderRememberLayoutHint())
+					}
 				} else {
 					panelHint(c, m.ReaderRememberLayoutOffHint())
 				}
@@ -101,7 +105,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 			panelSwitch(c, m.ReaderAutoCrop(), a.cfg.ReaderCrop, a.setCrop)
 			panelSwitch(c, m.ReaderSplitWidePages(), a.cfg.ReaderSplit, a.setSplit)
 			switch {
-			case strip && !r.gap:
+			case strip && !r.gap && (a.cfg.ReaderCrop || a.cfg.ReaderSplit):
 				panelHint(c, m.ReaderSeamlessHint())
 			case !strip && r.twoUp && a.cfg.ReaderSplit:
 				panelHint(c, m.ReaderTwoPageSplitHint())

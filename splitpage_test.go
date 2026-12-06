@@ -259,3 +259,29 @@ func TestSplitShots(t *testing.T) {
 	h.a.show(1)
 	saveShot(t, h, "split-strip.png")
 }
+
+func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters, h.fake.Pages = 2, 2
+	h.a.cfg.Reading = "strip"
+	h.a.cfg.ReaderGap = false
+	h.a.cfg.ReaderCrop = false
+	h.a.cfg.ReaderSplit = false
+	h.connect()
+	h.openReader("虚构作品 2", "第 1 话 · 已读")
+	h.until("阅读器", func() bool { return h.a.screen == screenReader })
+	h.click(zh.ReaderSettings())
+	h.until("设置面板打开", func() bool { return h.tt.HasText(zh.ReaderRememberLayoutHint()) })
+	if h.tt.HasText(zh.ReaderSeamlessHint()) {
+		t.Fatal("无缝长条下裁剪与拆分均关闭时不应显示无缝禁用提示")
+	}
+	h.a.cfg.ReaderPerDevice = true
+	h.a.cfg.ReaderSplit = true
+	h.tt.Frame()
+	if !h.tt.HasText(zh.ReaderRememberLayoutPerDeviceHint()) || h.tt.HasText(zh.ReaderRememberLayoutHint()) {
+		t.Fatalf("开启仅限本机后仍显示各设备通用提示：%q", h.tt.Texts())
+	}
+	if !h.tt.HasText(zh.ReaderSeamlessHint()) {
+		t.Fatal("无缝长条下开启拆分时应显示提示")
+	}
+}

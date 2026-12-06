@@ -11937,11 +11937,11 @@ func (msgs Messages) OfflineWorkLabel(title string, count int) string {
 	return Catalog.Format(msgs.locale, "offlineWorkLabel", map[string]any{"title": title, "count": count})
 }
 
-// ReaderAutoCrop says "自动裁掉白边"
+// ReaderAutoCrop says "裁剪边缘"
 // in the language the app shows.
 func ReaderAutoCrop() string { return In(i18n.Locale()).ReaderAutoCrop() }
 
-// ReaderAutoCrop says "自动裁掉白边"
+// ReaderAutoCrop says "裁剪边缘"
 // in the language of msgs.
 func (msgs Messages) ReaderAutoCrop() string {
 	return Catalog.Format(msgs.locale, "readerAutoCrop", nil)
@@ -12993,6 +12993,18 @@ func (msgs Messages) ReaderRememberLayoutOffHint() string {
 	return Catalog.Format(msgs.locale, "readerRememberLayoutOffHint", nil)
 }
 
+// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，仅作用于本机"
+// in the language the app shows.
+func ReaderRememberLayoutPerDeviceHint() string {
+	return In(i18n.Locale()).ReaderRememberLayoutPerDeviceHint()
+}
+
+// ReaderRememberLayoutPerDeviceHint says "阅读方式、方向、拼版和缩放按作品保存在服务端，仅作用于本机"
+// in the language of msgs.
+func (msgs Messages) ReaderRememberLayoutPerDeviceHint() string {
+	return Catalog.Format(msgs.locale, "readerRememberLayoutPerDeviceHint", nil)
+}
+
 // ReaderResetFilters says "滤镜恢复默认"
 // in the language the app shows.
 func ReaderResetFilters() string { return In(i18n.Locale()).ReaderResetFilters() }
@@ -13127,11 +13139,11 @@ func (msgs Messages) ReaderSettings() string {
 	return Catalog.Format(msgs.locale, "readerSettings", nil)
 }
 
-// ReaderSplitWidePages says "宽页拆成两半"
+// ReaderSplitWidePages says "拆分双页"
 // in the language the app shows.
 func ReaderSplitWidePages() string { return In(i18n.Locale()).ReaderSplitWidePages() }
 
-// ReaderSplitWidePages says "宽页拆成两半"
+// ReaderSplitWidePages says "拆分双页"
 // in the language of msgs.
 func (msgs Messages) ReaderSplitWidePages() string {
 	return Catalog.Format(msgs.locale, "readerSplitWidePages", nil)
