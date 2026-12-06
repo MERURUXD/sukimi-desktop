@@ -10,17 +10,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 拆图层前的完整 Lucide 图标，作为静止态的对照。
+// 完整静止态的 Kubai Line 图标，作为静止态的逐像素对照。
 var navMotionRefs = []struct {
 	m   *navMotion
 	svg *ui.SVG
 }{
-	{motionHome, lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)},
-	{motionLibrary, lucide(`<rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/>`)},
-	{motionUpdates, lucide(`<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>`)},
-	{motionHistory, lucide(`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>`)},
-	{motionBrowse, lucide(`<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>`)},
-	{motionDownloads, lucide(`<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>`)},
+	{motionHome, iconHome},
+	{motionLibrary, iconLibrary},
+	{motionUpdates, iconUpdates},
+	{motionHistory, iconHistory},
+	{motionBrowse, iconBrowse},
+	{motionDownloads, iconDownloads},
 	{motionSettings, iconSettings},
 }
 
@@ -67,7 +67,7 @@ func TestNavGlyphPlaysOnHoverAndSettles(t *testing.T) {
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	away := func() {
 		h.tt.Move(600, 400)
-		h.tt.Advance(time.Second) // 等悬停底色和动效都停下
+		h.tt.Advance(1300 * time.Millisecond) // 等悬停底色和最长 1050ms 动效都停下
 	}
 	away()
 	for _, label := range []string{zh.NavHome(), zh.NavLibrary(), zh.NavUpdates(), zh.NavHistory(), zh.NavBrowse(), zh.NavDownloads(), zh.NavSettings()} {
@@ -127,7 +127,7 @@ func TestNavGlyphPlaysOnSelectButNotWithReduceMotion(t *testing.T) {
 	if diffStrokes(rest, navIconCrop(t, h, zh.NavBrowse())) == 0 {
 		t.Error("方向键换到浏览，图标没动")
 	}
-	h.tt.Advance(time.Second)
+	h.tt.Advance(1300 * time.Millisecond)
 	if d := diffStrokes(rest, navIconCrop(t, h, zh.NavBrowse())); d > 0 {
 		t.Errorf("换栏的动效播完，图标笔画和原样差 %d 个像素", d)
 	}
@@ -154,18 +154,64 @@ func TestNavGlyphClickSelectsItem(t *testing.T) {
 	h.until("点图标换到历史", func() bool { return h.a.section == sectionHistory })
 }
 
-func TestNavMotionSequenceContinuesTurns(t *testing.T) {
+func TestNavMotionHasKubaiEffects(t *testing.T) {
 	for _, m := range []*navMotion{motionHome, motionLibrary, motionUpdates, motionHistory, motionBrowse, motionDownloads, motionSettings} {
-		for run := uint64(1); run <= 3; run++ {
-			f := m.sequence(run)
-			first, last := f[0].Value, f[len(f)-1].Value
-			if first != m.turn*float32(run-1) || last != m.turn*float32(run) {
-				t.Errorf("第 %d 次从 %v 转到 %v，应从上次终点 %v 接着转 %v", run, first, last, m.turn*float32(run-1), m.turn)
-			}
-			if m.period > 0 && m.turn != 0 && float32(int(m.turn/m.period))*m.period != m.turn {
-				t.Errorf("转角 %v 不是周期 %v 的整数倍，停下时不能回到原样", m.turn, m.period)
-			}
+		if m.whole == nil || m.icon == nil || m.motion == nil || !m.motion.HasEffects() {
+			t.Fatalf("侧栏图标动效未正确初始化：%+v", m)
 		}
+		if m.motion.Duration() <= 0 {
+			t.Errorf("%s 动效时长应大于 0，实得 %v", m.icon.Name, m.motion.Duration())
+		}
+	}
+}
+
+// 扩展动效范围：普通按钮与图标按钮在悬停时也播放 Kubai Line 动效，播完精确回归静止态，且尊重 ReduceMotion。
+func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
+	saved := glassStyleNow
+	setGlassStyle(glassSolid)
+	defer setGlassStyle(saved)
+
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(lightTheme)
+		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Center).Background(lightTheme.Background).Children(func() {
+			kitIconButton(c.Key("btn-refresh"), "刷新", iconRefresh, kitButtonOpts{Variant: btnSecondary, Size: sizeMD})
+			kitButton(c.Key("btn-trash"), "删除", kitButtonOpts{Variant: btnSecondary, Size: sizeMD, Icon: iconTrash})
+		})
+	}, 360, 120, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+	tt.Frame()
+
+	for _, label := range []string{"刷新", "删除"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("找不到按钮 %q", label)
+		}
+		tt.Move(340, 100)
+		tt.Advance(1300 * time.Millisecond)
+		rest := cropDIP(tt, 360, r.X, r.Y, r.W, r.H)
+
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.Advance(140 * time.Millisecond)
+		if diffStrokes(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)) == 0 {
+			t.Errorf("按钮 %q 悬停 140ms 时图标未播放动效", label)
+		}
+
+		tt.Move(340, 100)
+		tt.Advance(1300 * time.Millisecond)
+		if d := diffPixels(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)); d > 0 {
+			t.Errorf("按钮 %q 动效播完后与静止态差 %d 像素", label, d)
+		}
+	}
+
+	// 开启减少动态效果后，悬停按钮图标不动。
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Move(340, 100)
+	tt.Frame()
+	r, _ := tt.Find("刷新")
+	rest := cropDIP(tt, 360, r.X, r.Y, r.W, r.H)
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(140 * time.Millisecond)
+	if d := diffStrokes(rest, cropDIP(tt, 360, r.X, r.Y, r.W, r.H)); d > 0 {
+		t.Errorf("开启 ReduceMotion 后悬停按钮图标笔画动了 %d 像素", d)
 	}
 }
 

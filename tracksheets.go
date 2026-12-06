@@ -9,15 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var (
-	iconStar        = lucide(`<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>`)
-	iconStarFill    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>`))
-	iconExternal    = lucide(`<path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>`)
-	iconPull        = lucide(`<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>`)
-	iconPush        = lucide(`<path d="M12 20V9"/><path d="m7 14 5-5 5 5"/><path d="M5 4h14"/>`)
-	iconChevronDown = lucide(`<path d="m6 9 6 6 6-6"/>`)
-)
-
 func (a *app) trackSheetsView(c *ui.Context) {
 	d := a.shownDetail()
 	if d == nil {
@@ -145,8 +136,8 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 				}
 			})
 		}
-		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.CommonClose()).Size(30, 30).Radius(15).Center().Shrink(0), t, false).
-			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(func() { sh.open = false })
+		closeBtn := glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.CommonClose()).Size(30, 30).Radius(15).Center().Shrink(0), t, false)
+		closeBtn.Children(func() { animIcon(c, iconClose, 12, iconAnimOpts{Hovered: closeBtn.Hovered()}) }).OnClick(func() { sh.open = false })
 	})
 	// 中段可滚：网站同时支持日期与不公开时，矮窗口里也不会把底部按钮挤出面板
 	ui.Scroll(c.Key("edit-body")).Shrink(1).MinHeight(0).Margin(14, 0, 0, 0).Children(func() {
@@ -440,8 +431,8 @@ func (a *app) bgmInfoSheet(c *ui.Context, d *detail, sh *trackSheet, v trackView
 		open := glassButton(ui.ButtonBase(c.Key("bgm-open")).Label(m.TrackingOpenBangumi()).Tooltip(m.TrackingOpenBangumi()).Size(30, 30).Radius(15).Center(), t, false).
 			Shrink(0).Children(func() { ui.Icon(c, iconExternal).Size(13, 13) })
 		open.OnClick(func() { c.Services().OpenURL("https://bgm.tv/subject/" + strconv.FormatInt(s.ID, 10)) })
-		glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.CommonClose()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
-			Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(func() { sh.open = false })
+		closeBtn := glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(m.CommonClose()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0)
+		closeBtn.Children(func() { animIcon(c, iconClose, 12, iconAnimOpts{Hovered: closeBtn.Hovered()}) }).OnClick(func() { sh.open = false })
 	})
 	ui.Scroll(c.Key("bgm-body")).Shrink(1).MinHeight(0).Margin(16, 0, 0, 0).Children(func() {
 		ui.Column(c).Gap(20).Children(func() {

@@ -14,11 +14,6 @@ import (
 // 搁置（对齐网页版 features/shelf）：Suwayomi 仅支持按分类排除更新，因此每账号借用一个带 sukimi.shelf 元数据的隐藏分类（排除更新和下载）实现。
 // 只认元数据不认名称，多设备并发建出多个时均视为搁置分类；该分类不暴露在 UI，也不写入 manga.categories，仅置位 shelved。
 
-var (
-	iconArchive        = lucide(`<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>`)
-	iconArchiveRestore = lucide(`<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h2"/><path d="M20 8v11a2 2 0 0 1-2 2h-2"/><path d="m9 15 3-3 3 3"/><path d="M12 12v9"/>`)
-)
-
 // 各 GraphQL 查询生成的元数据类型不同，通过 GetKey 泛型约束统一匹配。
 func isShelfCategory[M any, P interface {
 	*M

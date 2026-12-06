@@ -102,8 +102,8 @@ func (a *app) settingsHead(c *ui.Context) {
 	m := locales.In(c.Locale())
 	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
 	ui.Row(c).Height(32).Gap(4).Padding(0, 10, 0, 8).AlignItems(ui.Center).Children(func() {
-		b := ui.ButtonBase(c.Key("settings-back")).Label(m.SettingsActionBack()).Tooltip(m.SettingsActionBackTooltip()).Size(32, 32).Radius(16).Center().
-			Children(func() { ui.Icon(c, iconBack).Size(18, 18) })
+		b := ui.ButtonBase(c.Key("settings-back")).Label(m.SettingsActionBack()).Tooltip(m.SettingsActionBackTooltip()).Size(32, 32).Radius(16).Center()
+		b.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: b.Hovered()}) })
 		if b.Hovered() {
 			b.Background(rowHover)
 		}

@@ -242,12 +242,10 @@ func untrustedPageMarks(m locales.Messages, d *detail) string {
 	return m.DetailBookmarkSyncing()
 }
 
-var iconBookmarkOutline = lucide(`<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>`)
-
 func pageBookmarkBarButton(c *ui.Context, key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
-		Children(func() { ui.Icon(c, icon).Size(size, size) })
+	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
+	b.Children(func() { animIcon(c, icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on}) })
 	switch {
 	case on:
 		b.Background(navSelected(t))

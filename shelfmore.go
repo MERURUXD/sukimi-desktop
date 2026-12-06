@@ -203,11 +203,6 @@ func (a *app) shelfSources() [][2]string {
 	return out
 }
 
-var (
-	iconFolders = lucide(`<path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z"/><path d="M3 5a2 2 0 0 0 2 2h3"/><path d="M3 3v13a2 2 0 0 0 2 2h3"/>`)
-	iconTrash   = lucide(`<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>`)
-)
-
 // 面板内修改的是草稿 filterDraft，仅点击应用时生效，关闭则丢弃。
 func (a *app) filterButton(c *ui.Context) {
 	t := c.Theme()
@@ -267,7 +262,7 @@ func (a *app) islandFilterButton(c *ui.Context) {
 		b.Background(rowHover)
 	}
 	b.Children(func() {
-		ui.Icon(c, iconFilter).Size(15, 15)
+		animIcon(c, iconFilter, 15, iconAnimOpts{Hovered: b.Hovered()})
 		if n > 0 {
 			countDot(c, strconv.Itoa(n))
 		}
@@ -579,7 +574,8 @@ func selectionBar(c *ui.Context, w, widest float32, text selectionBarText, all, 
 		ui.Spacer(c)
 		actions(compact)
 		exitB := ui.ButtonBase(c.Key("exit")).Label(text.exit).Tooltip(text.exitTip).Size(barBtn, barBtn).Radius(barBtn/2).Center().
-			Margin(0, 0, 0, 4).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
+			Margin(0, 0, 0, 4)
+		exitB.Children(func() { animIcon(c, iconClose, 13, iconAnimOpts{Hovered: exitB.Hovered()}) })
 		if exitB.Hovered() {
 			exitB.Background(rowHover)
 		}
@@ -594,8 +590,9 @@ func barAction(c *ui.Context, key, label string, icon *ui.SVG, danger, none, com
 		fg = dangerText(t)
 	}
 	b := ui.ButtonBase(c.Key(key)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).AlignItems(ui.Center).
-		TextColor(fg).Disabled(none).Children(func() {
-		ui.Icon(c, icon).Size(15, 15)
+		TextColor(fg).Disabled(none)
+	b.Children(func() {
+		animIcon(c, icon, 15, iconAnimOpts{Hovered: b.Hovered(), Color: fg, Disabled: none})
 		if !compact {
 			ui.Text(c, label).FontSize(fontBody).TextColor(fg).SingleLine()
 		}

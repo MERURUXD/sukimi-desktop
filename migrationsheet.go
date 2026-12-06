@@ -453,5 +453,3 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 		b.OnClick(do)
 	})
 }
-
-var iconArrowRight = lucide(`<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>`)

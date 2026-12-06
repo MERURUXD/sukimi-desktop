@@ -169,7 +169,7 @@ func (a *app) menuView(c *ui.Context, w, h float32) {
 						rowSlide(c, m, ui.RGBA(128, 128, 128, 0.16), menuItemR)
 					}
 					if iconed {
-						menuIcon(c, it.icon, fg)
+						menuIcon(c, item, it.icon, fg, m.hi == i)
 					}
 					ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine().MinWidth(0)
 				})
@@ -199,13 +199,17 @@ func menuWidth(c *ui.Context, items []menuItem) float32 {
 	return width
 }
 
-// 带图标菜单的图标列；icon 为 nil 时只占位。
-func menuIcon(c *ui.Context, icon *ui.SVG, fg ui.Color) {
+// 带图标菜单的图标列；icon 为 nil 时只占位；悬停或键盘高亮该项时播放图标动效。
+func menuIcon(c *ui.Context, host ui.Element, icon *ui.SVG, fg ui.Color, active bool) {
 	if icon == nil {
 		ui.Box(c).Size(menuIconW, menuIconW).Shrink(0)
 		return
 	}
-	ui.Icon(c, icon).Size(menuIconW, menuIconW).Shrink(0).TextColor(fg)
+	animIcon(c.Key("menu-icon"), icon, menuIconW, iconAnimOpts{
+		Hovered: host.Hovered(),
+		Active:  active,
+		Color:   fg,
+	})
 }
 
 // 比 t.Danger 柔和，避免在玻璃底上过刺眼。

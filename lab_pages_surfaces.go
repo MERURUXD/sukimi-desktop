@@ -76,10 +76,10 @@ func (l *labState) navigationPage(c *ui.Context) {
 					badge     string
 					muted     string
 				}{
-					{"home", m.NavHome(), iconLabCompass, "", ""},
-					{"library", m.NavLibrary(), iconLabGrid, "", ""},
-					{"updates", m.NavUpdates(), iconLabBell, "12", ""},
-					{"downloads", m.NavDownloads(), iconDownloaded, "", "4"},
+					{"home", m.NavHome(), iconHome, "", ""},
+					{"library", m.NavLibrary(), iconLibrary, "", ""},
+					{"updates", m.NavUpdates(), iconUpdates, "12", ""},
+					{"downloads", m.NavDownloads(), iconDownloads, "", "4"},
 				}
 				for _, it := range items {
 					on := l.navSideDemo == it.id
@@ -92,7 +92,12 @@ func (l *labState) navigationPage(c *ui.Context) {
 						if on {
 							rowSlide(c, "nav-demo-side", tk.SurfaceSelected, itemR)
 						}
-						ui.Icon(c, it.icon).Size(15, 15).TextColor(tk.Ink).Opacity(pickAlpha(on, 1.0, 0.7)).Shrink(0)
+						animIcon(c.Key("nav-demo-icon"), it.icon, 15, iconAnimOpts{
+							Hovered: row.Hovered(),
+							Active:  on,
+							Color:   tk.Ink,
+							Opacity: pickAlpha(on, 1.0, 0.7),
+						})
 						w := 400
 						if on {
 							w = 600

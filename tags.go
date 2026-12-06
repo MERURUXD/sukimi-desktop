@@ -13,8 +13,6 @@ import (
 
 // 自建标签按作品存服务端全局元数据（与网页版互通，规则见 internal/marks/tags.go）。
 
-var iconPencil = lucide(`<path d="M21.2 6.8a2.8 2.8 0 0 0-4-4L3.8 16.2a2 2 0 0 0-.5.8l-1.3 4.4a.5.5 0 0 0 .6.6l4.4-1.3a2 2 0 0 0 .8-.5z"/><path d="m15 5 4 4"/>`)
-
 const tagSuggestMax = 12
 
 func (a *app) tagEdits() map[int]marks.TagEdit {

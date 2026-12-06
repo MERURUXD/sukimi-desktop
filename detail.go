@@ -337,11 +337,6 @@ func detailChapterFilterLabel(m locales.Messages, filter, count int) string {
 	}
 }
 
-var (
-	iconBack = lucide(`<path d="m15 18-6-6 6-6"/>`)
-	iconPlay = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>`))
-)
-
 const riseStep = 80 * time.Millisecond
 
 // 头部三栏固定为封面高度，保证标题、简介长度不影响下方章节列表位置。
@@ -351,11 +346,6 @@ const (
 	asideW = 272
 	// 中间一栏最低宽度以容纳按钮和进度，低于总宽阈值时隐藏右侧追踪栏。
 	infoMinW = 400
-)
-
-var (
-	iconCheckAll = lucide(`<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>`)
-	iconMulti    = lucide(`<path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>`)
 )
 
 func (a *app) detailView(c *ui.Context) {
@@ -439,8 +429,8 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 	}
 	bar.Children(func() {
 		backLabel := d.backLabel(m)
-		back := ui.ButtonBase(c).Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Size(backSize, backSize).Radius(backSize / 2).Center().
-			Children(func() { ui.Icon(c, iconBack).Size(18, 18) }).OnClick(a.closeDetail)
+		back := ui.ButtonBase(c).Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Size(backSize, backSize).Radius(backSize / 2).Center()
+		back.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: back.Hovered()}) }).OnClick(a.closeDetail)
 		if back.Hovered() {
 			back.Background(rowHover)
 		} else if !stuck {
@@ -458,11 +448,11 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 			verb := detailReadLabel(m, action)
 			accent, on := coverAccent(d.m, t)
-			read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2).
-				Children(func() {
-					ui.Icon(c, iconPlay).Size(11, 11).TextColor(on)
-					ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
-				}).OnClick(func() { a.openChapter(d, i, entryBar) })
+			read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2)
+			read.Children(func() {
+				animIcon(c, iconPlay, 11, iconAnimOpts{Hovered: read.Hovered(), Color: on})
+				ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
+			}).OnClick(func() { a.openChapter(d, i, entryBar) })
 			solidFace(c, read, accent, barBtn/2)
 			a.entryAt(entryBar, read, barBtn/2)
 		}
@@ -609,12 +599,12 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 			verb, ch := detailReadLabel(m, action), d.chapters[i]
-			read := ui.ButtonBase(c.Key("detail-read")).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).
-				Children(func() {
-					ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
-					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
-					ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
-				}).OnClick(func() { a.openChapter(d, i, entryHero) })
+			read := ui.ButtonBase(c.Key("detail-read")).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18)
+			read.Children(func() {
+				animIcon(c, iconPlay, 13, iconAnimOpts{Hovered: read.Hovered(), Color: on})
+				ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
+				ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
+			}).OnClick(func() { a.openChapter(d, i, entryHero) })
 			solidFace(c, read, accent, 18)
 			a.entryAt(entryHero, read, 18)
 		}

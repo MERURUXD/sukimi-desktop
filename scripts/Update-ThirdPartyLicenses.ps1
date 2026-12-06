@@ -1,4 +1,4 @@
-param([switch]$Check)
+﻿param([switch]$Check)
 
 $ErrorActionPreference = 'Stop'
 $go = (Get-Command go.exe -CommandType Application | Select-Object -First 1).Source
@@ -57,6 +57,7 @@ try {
     # 不是 Go 依赖的：照着改写进来的代码（resources/ported/）和嵌入的字体（resources/fonts/）
     $ported = @{
         'github.com/kubai087/glasswork (ported code)' = 'resources/ported/glasswork'
+        'github.com/kubai087/kubai-icons (icons and ported motion)' = 'resources/ported/kubai-icons'
         'Space Grotesk (font)' = 'resources/fonts/spacegrotesk'
         'Noto Sans SC (font, subset)' = 'resources/fonts/notosanssc'
     }

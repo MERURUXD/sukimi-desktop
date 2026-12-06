@@ -198,8 +198,6 @@ func (q *downloads) pending() int {
 	return n[backend.DownloadDownloading] + n[backend.DownloadQueued]
 }
 
-var iconMore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>`))
-
 func (a *app) downloadsView(c *ui.Context) {
 	q := a.openDownloads()
 	m := locales.In(c.Locale())
@@ -380,7 +378,7 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 			key := "downloads-more-" + strconv.Itoa(d.chapter)
 			more := ui.ButtonBase(c.Key(key)).Label(m.DownloadsMoreActions()).Tooltip(m.DownloadsMoreActions()).Size(32, 32).Radius(16).Center()
 			if show {
-				more.Children(func() { ui.Icon(c, iconMore).Size(16, 16) })
+				more.Children(func() { animIcon(c, iconMore, 16, iconAnimOpts{Hovered: more.Hovered()}) })
 			}
 			if more.Hovered() {
 				more.Background(ui.RGBA(128, 128, 128, 0.2))
@@ -517,8 +515,8 @@ func (a *app) downloadsTools(c *ui.Context, q *downloads) {
 	m := locales.In(c.Locale())
 	a.downloadsToggleButton(c, q, ctrlH)
 	more := glassButton(ui.ButtonBase(c.Key("downloads-more")).Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).
-		Size(ctrlH, ctrlH).Radius(ctrlR).Center(), t, false).
-		Children(func() { ui.Icon(c, iconMore).Size(15, 15) }).Shrink(0)
+		Size(ctrlH, ctrlH).Radius(ctrlR).Center(), t, false).Shrink(0)
+	more.Children(func() { animIcon(c, iconMore, 15, iconAnimOpts{Hovered: more.Hovered()}) })
 	if more.Clicked() {
 		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
 	}

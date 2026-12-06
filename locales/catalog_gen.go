@@ -25640,3 +25640,283 @@ func SettingsGlassReflectHint() string { return In(i18n.Locale()).SettingsGlassR
 func (msgs Messages) SettingsGlassReflectHint() string {
 	return Catalog.Format(msgs.locale, "settingsGlassReflectHint", nil)
 }
+
+// LabNavIcons says "图标"
+// in the language the app shows.
+func LabNavIcons() string { return In(i18n.Locale()).LabNavIcons() }
+
+// LabNavIcons says "图标"
+// in the language of msgs.
+func (msgs Messages) LabNavIcons() string {
+	return Catalog.Format(msgs.locale, "labNavIcons", nil)
+}
+
+// LabIconsControls says "线性图标参数与实时演练"
+// in the language the app shows.
+func LabIconsControls() string { return In(i18n.Locale()).LabIconsControls() }
+
+// LabIconsControls says "线性图标参数与实时演练"
+// in the language of msgs.
+func (msgs Messages) LabIconsControls() string {
+	return Catalog.Format(msgs.locale, "labIconsControls", nil)
+}
+
+// LabIconsSearchPlaceholder says "筛选图标名称或动效…"
+// in the language the app shows.
+func LabIconsSearchPlaceholder() string { return In(i18n.Locale()).LabIconsSearchPlaceholder() }
+
+// LabIconsSearchPlaceholder says "筛选图标名称或动效…"
+// in the language of msgs.
+func (msgs Messages) LabIconsSearchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "labIconsSearchPlaceholder", nil)
+}
+
+// LabIconsSearchLabel says "筛选图标"
+// in the language the app shows.
+func LabIconsSearchLabel() string { return In(i18n.Locale()).LabIconsSearchLabel() }
+
+// LabIconsSearchLabel says "筛选图标"
+// in the language of msgs.
+func (msgs Messages) LabIconsSearchLabel() string {
+	return Catalog.Format(msgs.locale, "labIconsSearchLabel", nil)
+}
+
+// LabIconsVariantLabel says "变体"
+// in the language the app shows.
+func LabIconsVariantLabel() string { return In(i18n.Locale()).LabIconsVariantLabel() }
+
+// LabIconsVariantLabel says "变体"
+// in the language of msgs.
+func (msgs Messages) LabIconsVariantLabel() string {
+	return Catalog.Format(msgs.locale, "labIconsVariantLabel", nil)
+}
+
+// LabIconsVarOutline says "线性"
+// in the language the app shows.
+func LabIconsVarOutline() string { return In(i18n.Locale()).LabIconsVarOutline() }
+
+// LabIconsVarOutline says "线性"
+// in the language of msgs.
+func (msgs Messages) LabIconsVarOutline() string {
+	return Catalog.Format(msgs.locale, "labIconsVarOutline", nil)
+}
+
+// LabIconsVarLineDuo says "线性双色"
+// in the language the app shows.
+func LabIconsVarLineDuo() string { return In(i18n.Locale()).LabIconsVarLineDuo() }
+
+// LabIconsVarLineDuo says "线性双色"
+// in the language of msgs.
+func (msgs Messages) LabIconsVarLineDuo() string {
+	return Catalog.Format(msgs.locale, "labIconsVarLineDuo", nil)
+}
+
+// LabIconsVarFill says "面性"
+// in the language the app shows.
+func LabIconsVarFill() string { return In(i18n.Locale()).LabIconsVarFill() }
+
+// LabIconsVarFill says "面性"
+// in the language of msgs.
+func (msgs Messages) LabIconsVarFill() string {
+	return Catalog.Format(msgs.locale, "labIconsVarFill", nil)
+}
+
+// LabIconsVarSolidTint says "面性填充"
+// in the language the app shows.
+func LabIconsVarSolidTint() string { return In(i18n.Locale()).LabIconsVarSolidTint() }
+
+// LabIconsVarSolidTint says "面性填充"
+// in the language of msgs.
+func (msgs Messages) LabIconsVarSolidTint() string {
+	return Catalog.Format(msgs.locale, "labIconsVarSolidTint", nil)
+}
+
+// LabIconsStrokeLabel says "线宽"
+// in the language the app shows.
+func LabIconsStrokeLabel() string { return In(i18n.Locale()).LabIconsStrokeLabel() }
+
+// LabIconsStrokeLabel says "线宽"
+// in the language of msgs.
+func (msgs Messages) LabIconsStrokeLabel() string {
+	return Catalog.Format(msgs.locale, "labIconsStrokeLabel", nil)
+}
+
+// LabIconsSizeLabel says "尺寸"
+// in the language the app shows.
+func LabIconsSizeLabel() string { return In(i18n.Locale()).LabIconsSizeLabel() }
+
+// LabIconsSizeLabel says "尺寸"
+// in the language of msgs.
+func (msgs Messages) LabIconsSizeLabel() string {
+	return Catalog.Format(msgs.locale, "labIconsSizeLabel", nil)
+}
+
+// LabIconsPlayAll says "全部播放"
+// in the language the app shows.
+func LabIconsPlayAll() string { return In(i18n.Locale()).LabIconsPlayAll() }
+
+// LabIconsPlayAll says "全部播放"
+// in the language of msgs.
+func (msgs Messages) LabIconsPlayAll() string {
+	return Catalog.Format(msgs.locale, "labIconsPlayAll", nil)
+}
+
+// LabIconsSpotlight says "选中图标放大检视"
+// in the language the app shows.
+func LabIconsSpotlight() string { return In(i18n.Locale()).LabIconsSpotlight() }
+
+// LabIconsSpotlight says "选中图标放大检视"
+// in the language of msgs.
+func (msgs Messages) LabIconsSpotlight() string {
+	return Catalog.Format(msgs.locale, "labIconsSpotlight", nil)
+}
+
+// LabIconsReplay says "重播动效"
+// in the language the app shows.
+func LabIconsReplay() string { return In(i18n.Locale()).LabIconsReplay() }
+
+// LabIconsReplay says "重播动效"
+// in the language of msgs.
+func (msgs Messages) LabIconsReplay() string {
+	return Catalog.Format(msgs.locale, "labIconsReplay", nil)
+}
+
+// LabIconsGridGuide says "24 网格参考线"
+// in the language the app shows.
+func LabIconsGridGuide() string { return In(i18n.Locale()).LabIconsGridGuide() }
+
+// LabIconsGridGuide says "24 网格参考线"
+// in the language of msgs.
+func (msgs Messages) LabIconsGridGuide() string {
+	return Catalog.Format(msgs.locale, "labIconsGridGuide", nil)
+}
+
+// LabIconsVariantsCompare says "四种变体对照"
+// in the language the app shows.
+func LabIconsVariantsCompare() string { return In(i18n.Locale()).LabIconsVariantsCompare() }
+
+// LabIconsVariantsCompare says "四种变体对照"
+// in the language of msgs.
+func (msgs Messages) LabIconsVariantsCompare() string {
+	return Catalog.Format(msgs.locale, "labIconsVariantsCompare", nil)
+}
+
+// LabIconsStrokesCompare says "四档字重线宽"
+// in the language the app shows.
+func LabIconsStrokesCompare() string { return In(i18n.Locale()).LabIconsStrokesCompare() }
+
+// LabIconsStrokesCompare says "四档字重线宽"
+// in the language of msgs.
+func (msgs Messages) LabIconsStrokesCompare() string {
+	return Catalog.Format(msgs.locale, "labIconsStrokesCompare", nil)
+}
+
+// LabIconsLoopTag says "循环动效"
+// in the language the app shows.
+func LabIconsLoopTag() string { return In(i18n.Locale()).LabIconsLoopTag() }
+
+// LabIconsLoopTag says "循环动效"
+// in the language of msgs.
+func (msgs Messages) LabIconsLoopTag() string {
+	return Catalog.Format(msgs.locale, "labIconsLoopTag", nil)
+}
+
+// LabIconsOnceTag says "单次动效"
+// in the language the app shows.
+func LabIconsOnceTag() string { return In(i18n.Locale()).LabIconsOnceTag() }
+
+// LabIconsOnceTag says "单次动效"
+// in the language of msgs.
+func (msgs Messages) LabIconsOnceTag() string {
+	return Catalog.Format(msgs.locale, "labIconsOnceTag", nil)
+}
+
+// LabIconsContexts says "交互场景动效范围"
+// in the language the app shows.
+func LabIconsContexts() string { return In(i18n.Locale()).LabIconsContexts() }
+
+// LabIconsContexts says "交互场景动效范围"
+// in the language of msgs.
+func (msgs Messages) LabIconsContexts() string {
+	return Catalog.Format(msgs.locale, "labIconsContexts", nil)
+}
+
+// LabIconsCtxHint says "悬停下方按钮、菜单、输入框与窗口按钮，查看扩展后的全界面线性图标动效。"
+// in the language the app shows.
+func LabIconsCtxHint() string { return In(i18n.Locale()).LabIconsCtxHint() }
+
+// LabIconsCtxHint says "悬停下方按钮、菜单、输入框与窗口按钮，查看扩展后的全界面线性图标动效。"
+// in the language of msgs.
+func (msgs Messages) LabIconsCtxHint() string {
+	return Catalog.Format(msgs.locale, "labIconsCtxHint", nil)
+}
+
+// LabIconsGroupNav says "导航与窗口"
+// in the language the app shows.
+func LabIconsGroupNav() string { return In(i18n.Locale()).LabIconsGroupNav() }
+
+// LabIconsGroupNav says "导航与窗口"
+// in the language of msgs.
+func (msgs Messages) LabIconsGroupNav() string {
+	return Catalog.Format(msgs.locale, "labIconsGroupNav", nil)
+}
+
+// LabIconsGroupDirection says "方向与排序"
+// in the language the app shows.
+func LabIconsGroupDirection() string { return In(i18n.Locale()).LabIconsGroupDirection() }
+
+// LabIconsGroupDirection says "方向与排序"
+// in the language of msgs.
+func (msgs Messages) LabIconsGroupDirection() string {
+	return Catalog.Format(msgs.locale, "labIconsGroupDirection", nil)
+}
+
+// LabIconsGroupReading says "书库与阅读"
+// in the language the app shows.
+func LabIconsGroupReading() string { return In(i18n.Locale()).LabIconsGroupReading() }
+
+// LabIconsGroupReading says "书库与阅读"
+// in the language of msgs.
+func (msgs Messages) LabIconsGroupReading() string {
+	return Catalog.Format(msgs.locale, "labIconsGroupReading", nil)
+}
+
+// LabIconsGroupActions says "操作与状态"
+// in the language the app shows.
+func LabIconsGroupActions() string { return In(i18n.Locale()).LabIconsGroupActions() }
+
+// LabIconsGroupActions says "操作与状态"
+// in the language of msgs.
+func (msgs Messages) LabIconsGroupActions() string {
+	return Catalog.Format(msgs.locale, "labIconsGroupActions", nil)
+}
+
+// LabIconsGroupLab says "实验室与图表"
+// in the language the app shows.
+func LabIconsGroupLab() string { return In(i18n.Locale()).LabIconsGroupLab() }
+
+// LabIconsGroupLab says "实验室与图表"
+// in the language of msgs.
+func (msgs Messages) LabIconsGroupLab() string {
+	return Catalog.Format(msgs.locale, "labIconsGroupLab", nil)
+}
+
+// LabIconsCount says "{n} 个图标"
+// in the language the app shows.
+func LabIconsCount(n string) string { return In(i18n.Locale()).LabIconsCount(n) }
+
+// LabIconsCount says "{n} 个图标"
+// in the language of msgs.
+func (msgs Messages) LabIconsCount(n string) string {
+	return Catalog.Format(msgs.locale, "labIconsCount", map[string]any{"n": n})
+}
+
+// LabIconsEmpty says "未找到匹配的图标"
+// in the language the app shows.
+func LabIconsEmpty() string { return In(i18n.Locale()).LabIconsEmpty() }
+
+// LabIconsEmpty says "未找到匹配的图标"
+// in the language of msgs.
+func (msgs Messages) LabIconsEmpty() string {
+	return Catalog.Format(msgs.locale, "labIconsEmpty", nil)
+}

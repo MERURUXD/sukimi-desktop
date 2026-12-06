@@ -9,19 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var (
-	iconZoom         = lucide(`<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>`)
-	iconMigrate      = lucide(`<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>`)
-	iconClockPlus    = lucide(`<path d="M12 6v6l3.644 1.822"/><path d="M16 19h6"/><path d="M19 16v6"/><path d="M21.92 13.267a10 10 0 1 0-8.653 8.653"/>`)
-	iconClockCheck   = lucide(`<path d="M12 6v6l4 2"/><path d="M22 12a10 10 0 1 0-11 9.95"/><path d="m22 16-5.5 5.5L14 19"/>`)
-	iconLibraryCheck = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m9 9.5 2 2 4-4"/>`)
-	iconGlobe        = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/>`)
-	iconLink         = lucide(`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`)
-	iconCircle       = lucide(`<circle cx="12" cy="12" r="4"/>`)
-	iconCopy         = lucide(`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`)
-	iconBookmark     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>`))
-)
-
 type coverZoomAction uint8
 
 const (
@@ -270,7 +257,8 @@ func (a *app) coverZoom(c *ui.Context, d *detail, h float32) {
 		}
 		// 关闭钮贴在封面右上角外面：对话框的面板居中，摆不到窗口角上
 		close := ui.ButtonBase(c.Key("zoomclose")).Label(m.DetailCloseEsc()).Tooltip(m.DetailCloseEsc()).Absolute().Top(0).Right(-barBtn-16).
-			Size(barBtn, barBtn).Radius(barBtn / 2).Center().Background(glassy).TextColor(white).Children(func() { ui.Icon(c, iconClose).Size(14, 14) })
+			Size(barBtn, barBtn).Radius(barBtn / 2).Center().Background(glassy).TextColor(white)
+		close.Children(func() { animIcon(c, iconClose, 14, iconAnimOpts{Hovered: close.Hovered(), Color: white}) })
 		if close.Clicked() {
 			d.zoom = false
 		}

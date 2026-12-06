@@ -162,11 +162,6 @@ func (a *app) closeSource() {
 	}
 }
 
-var (
-	iconPlus  = lucide(`<path d="M12 5v14"/><path d="M5 12h14"/>`)
-	iconCheck = lucide(`<path d="m5 12 5 5 9-10"/>`)
-)
-
 func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 	t, m := c.Theme(), locales.In(c.Locale())
 	box := ui.Box(c).Grow(1)
@@ -297,7 +292,8 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 	if !stuck && p.backY > 0 {
 		if first, _ := p.list.Visible(); first == 0 {
 			back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut()).Absolute().Left(pageLeft).Top(p.backY+2).
-				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false).Children(func() { ui.Icon(c, iconBack).Size(16, 16) })
+				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false)
+			back.Children(func() { animIcon(c, iconBack, 16, iconAnimOpts{Hovered: back.Hovered()}) })
 			if p.bar.seen && !c.Preferences().ReduceMotion {
 				if fade := clamp01((p.bar.ctrlY - edge) / 26); fade < 1 {
 					back.Opacity(fade)

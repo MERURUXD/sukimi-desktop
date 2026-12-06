@@ -19,6 +19,7 @@ import (
 // Component Lab 类别标识。
 const (
 	labFoundations = "foundations"
+	labIcons       = "icons"
 	labControls    = "controls"
 	labNavigation  = "navigation"
 	labCards       = "cards"
@@ -57,23 +58,9 @@ type labNavEntry struct {
 	icon     *ui.SVG
 }
 
-var (
-	iconLabPalette  = lucide(`<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>`)
-	iconLabSliders  = lucide(`<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>`)
-	iconLabCompass  = lucide(`<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>`)
-	iconLabGrid     = lucide(`<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>`)
-	iconLabLayers   = lucide(`<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>`)
-	iconLabBell     = lucide(`<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>`)
-	iconLabSparkles = lucide(`<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>`)
-	iconLabLayout   = lucide(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>`)
-	iconLabChart    = lucide(`<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>`)
-	iconLabHome     = lucide(`<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>`)
-	iconLabTrack    = lucide(`<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>`)
-	iconLabTune     = lucide(`<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`)
-)
-
 var labNavEntries = []labNavEntry{
 	{labFoundations, locales.Messages.LabNavFoundations, "Foundations", "color typography spacing radius glass material token 色彩 字体 间距 圆角 材质 玻璃", iconLabPalette},
+	{labIcons, locales.Messages.LabNavIcons, "Icons", "icon glyph svg line stroke motion kubai variant 图标 线性 线宽 动效 变体", iconLabIcons},
 	{labOptics, locales.Messages.LabNavOptics, "Glass Optics", "liquid glass optics refraction reflection sdf snell seen under sidebar 液态玻璃 光学 折射 反射 侧栏", iconLabSparkles},
 	{labControls, locales.Messages.LabNavControls, "Controls", "button icon switch toggle slider segmented input checkbox radio select 按钮 开关 滑块 分段 输入 选择", iconLabSliders},
 	{labNavigation, locales.Messages.LabNavNavigation, "Navigation", "toolbar sidebar island pickbar breadcrumb nav 导航 工具栏 吸顶 多选", iconLabCompass},
@@ -183,6 +170,17 @@ type labState struct {
 	lensZoom      float64
 	lensAutoSweep bool
 
+	// Icons
+	iconSearch    string
+	iconVariant   int
+	iconStrokeIdx int
+	iconSizeIdx   int
+	iconSelected  string
+	iconGridGuide bool
+	iconPlaySeq   uint64
+	iconSpotSeq   uint64
+	iconCtxQuery  string
+
 	// Glass Optics Experiment
 	optics labOpticsState
 }
@@ -230,6 +228,9 @@ func newLabState(post func(func())) *labState {
 		morphScrub:    0.46,
 		lensScrub:     0.50,
 		lensZoom:      0.12,
+		iconStrokeIdx: 1,
+		iconSizeIdx:   2,
+		iconSelected:  "home",
 		optics:        newLabOpticsState(),
 		samplePal: flowPalette{
 			ok: true,
@@ -332,6 +333,11 @@ func (l *labState) resetAll() {
 	setGlassTuning(true, glassDefaults(true))
 	setGlassOptics(glassOpticsParams{})
 	l.optics = newLabOpticsState()
+	l.iconSearch = ""
+	l.iconVariant = 0
+	l.iconStrokeIdx = 1
+	l.iconSizeIdx = 2
+	l.iconGridGuide = false
 	l.events = nil
 }
 
@@ -524,7 +530,7 @@ func (l *labState) sidebarView(c *ui.Context) {
 					}
 					matched++
 					on := l.page == e.id
-					item := ui.ButtonBase(c.Key("lab-nav-"+e.id)).Label(title).Height(36).Padding(0, 10).Gap(9).
+					item := ui.ButtonBase(c.Key("lab-nav-"+e.id)).Label(title).Height(32).Padding(0, 10).Gap(9).
 						Radius(itemR).AlignItems(ui.Center).Justify(ui.Start)
 					if !on && item.Hovered() {
 						item.Background(tk.SurfaceHover)
@@ -533,7 +539,12 @@ func (l *labState) sidebarView(c *ui.Context) {
 						if on {
 							rowSlide(c, "lab-nav", tk.SurfaceSelected, itemR)
 						}
-						ui.Icon(c, e.icon).Size(15, 15).TextColor(tk.Ink).Opacity(pickAlpha(on, 1.0, 0.68)).Shrink(0)
+						animIcon(c.Key("lab-nav-icon"), e.icon, 15, iconAnimOpts{
+							Hovered: item.Hovered(),
+							Active:  on,
+							Color:   tk.Ink,
+							Opacity: pickAlpha(on, 1.0, 0.68),
+						})
 						weight := 400
 						if on {
 							weight = 600
@@ -783,6 +794,8 @@ func (l *labState) stageView(c *ui.Context) {
 				switch l.page {
 				case labFoundations:
 					l.foundationsPage(c)
+				case labIcons:
+					l.iconsPage(c)
 				case labOptics:
 					l.opticsPage(c)
 				case labControls:

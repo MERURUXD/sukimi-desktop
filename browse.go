@@ -296,12 +296,6 @@ func (b *browse) updates() int {
 	return n
 }
 
-var (
-	iconPin    = lucide(`<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>`)
-	iconPinned = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`))
-	iconRepo   = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>`)
-)
-
 func (a *app) browseView(c *ui.Context) {
 	b := a.openBrowse()
 	if b.open != nil {
@@ -466,10 +460,11 @@ func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source)
 		pin := ui.ButtonBase(c.Key("pin")).Label(label).Tooltip(label).Size(32, 32).Radius(16).Center().Shrink(0)
 		if pinned || show {
 			pin.Children(func() {
-				i := ui.Icon(c, icon).Size(15, 15)
+				op := float32(1)
 				if !pinned {
-					i.Opacity(0.6)
+					op = 0.6
 				}
+				animIcon(c, icon, 15, iconAnimOpts{Hovered: pin.Hovered(), Opacity: op})
 			})
 		}
 		if pin.Hovered() {

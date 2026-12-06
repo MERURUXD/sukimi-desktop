@@ -9,8 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var iconArrowDown = lucide(`<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`)
-
 func (a *app) sourceFilterButton(c *ui.Context, p *sourcePage) {
 	t, m := c.Theme(), locales.In(c.Locale())
 	n := len(p.filters.applied)
@@ -71,7 +69,7 @@ func (a *app) islandSourceFilterButton(c *ui.Context, p *sourcePage) {
 		b.Background(rowHover)
 	}
 	b.Children(func() {
-		ui.Icon(c, iconFilter).Size(15, 15)
+		animIcon(c, iconFilter, 15, iconAnimOpts{Hovered: b.Hovered()})
 		if n > 0 {
 			countDot(c, strconv.Itoa(n))
 		}

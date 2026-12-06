@@ -44,8 +44,6 @@ type offlineWork struct {
 
 var errOfflineFull = errors.New("offline storage full")
 
-var iconOffline = lucide(`<path d="M12 2v8"/><path d="m16 6-4 4-4-4"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/><path d="M10 18h.01"/>`)
-
 type offlinePageError struct {
 	page  int
 	cause error
@@ -650,8 +648,8 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 	o, t := a.off, c.Theme()
 	m := locales.In(c.Locale())
 	back := glassButton(ui.ButtonBase(c.Key("back")).Label(m.OfflineBackToShelf()).
-		Tooltip(m.OfflineBackToShelfShortcut()).Size(barH, barH).Radius(barH/2).Center(), t, false).
-		Children(func() { ui.Icon(c, iconBack).Size(18, 18) })
+		Tooltip(m.OfflineBackToShelfShortcut()).Size(barH, barH).Radius(barH/2).Center(), t, false)
+	back.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: back.Hovered()}) })
 	back.OnClick(func() { o.open = nil })
 	var rows []int
 	for i := len(d.chapters) - 1; i >= 0; i-- {
@@ -675,9 +673,10 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 			if i, action := a.offlineNext(d); i >= 0 {
 				verb := detailReadLabel(m, action)
 				ch := d.chapters[i]
-				solidFace(c, ui.ButtonBase(c.Key("read")).Label(m.OfflineReadAction(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
-					AlignSelf(ui.Start), accent, 18).Children(func() {
-					ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
+				readBtn := solidFace(c, ui.ButtonBase(c.Key("read")).Label(m.OfflineReadAction(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
+					AlignSelf(ui.Start), accent, 18)
+				readBtn.Children(func() {
+					animIcon(c, iconPlay, 13, iconAnimOpts{Hovered: readBtn.Hovered(), Color: on})
 					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
 					ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
 				}).OnClick(func() { a.openChapter(d, i, "") })
