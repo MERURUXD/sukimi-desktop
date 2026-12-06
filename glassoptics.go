@@ -156,12 +156,15 @@ func blendSurfaceOptics(role glassRole, dark bool, reflectOn bool, mixT float32)
 	if t <= 0.001 {
 		return glassOpticsParams{}
 	}
-	def := glassDefaults(dark)
+	base := glassTuned[b2i(dark)]
 	out := dst
 	if dst.BlurOverride >= 0 {
-		out.BlurOverride = lerp(def.Blur, dst.BlurOverride, t)
+		out.BlurOverride = lerp(base.Blur, dst.BlurOverride, t)
 	}
-	out.BodyBlur = lerp(def.Blur, dst.BodyBlur, t)
+	out.BodyBlur = lerp(base.Blur, dst.BodyBlur, t)
+	out.ProfilePow = lerp(4.0, dst.ProfilePow, t)
+	out.IOR = lerp(1.5, dst.IOR, t)
+	out.RefractDir = lerp(-1.0, dst.RefractDir, t)
 	out.RimGlowStrength = dst.RimGlowStrength * t
 	out.ReflectStrength = dst.ReflectStrength * t
 	out.DensityScale = lerp(1.0, dst.DensityScale, t)

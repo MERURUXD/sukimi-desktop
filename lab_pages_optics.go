@@ -166,7 +166,7 @@ func decodeOpticsCoverBitmap(path string, maxW int) (*ui.Bitmap, bool) {
 
 type opticsSliderSpec struct {
 	id       string
-	label    string
+	label    func(locales.Messages) string
 	min, max float64
 	step     float64
 	format   string
@@ -175,58 +175,58 @@ type opticsSliderSpec struct {
 }
 
 var opticsRefractSliders = []opticsSliderSpec{
-	{"profile", "曲率指数 p", 1.8, 6.0, 0.1, "%.1f",
+	{"profile", locales.Messages.LabOpticsParamProfile, 1.8, 6.0, 0.1, "%.1f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.ProfilePow) },
 		func(p *glassOpticsParams, v float64) { p.ProfilePow = float32(v) }},
-	{"ior", "折射率 IOR", 1.10, 2.00, 0.02, "%.2f",
+	{"ior", locales.Messages.LabOpticsParamIOR, 1.10, 2.00, 0.02, "%.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.IOR) },
 		func(p *glassOpticsParams, v float64) { p.IOR = float32(v) }},
-	{"dir", "折射方向 (-1内/+1外)", -1.0, 1.0, 0.05, "%+.2f",
+	{"dir", locales.Messages.LabOpticsParamDir, -1.0, 1.0, 0.05, "%+.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.RefractDir) },
 		func(p *glassOpticsParams, v float64) { p.RefractDir = float32(v) }},
-	{"rim", "折射边宽倍率", 0.0, 2.2, 0.05, "%.2f×",
+	{"rim", locales.Messages.LabOpticsParamRim, 0.0, 2.2, 0.05, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.RimScale) },
 		func(p *glassOpticsParams, v float64) { p.RimScale = float32(v) }},
-	{"shift", "折射深度倍率", 0.0, 2.5, 0.05, "%.2f×",
+	{"shift", locales.Messages.LabOpticsParamShift, 0.0, 2.5, 0.05, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.ShiftScale) },
 		func(p *glassOpticsParams, v float64) { p.ShiftScale = float32(v) }},
-	{"disp", "色散倍率", 0.0, 3.0, 0.05, "%.2f×",
+	{"disp", locales.Messages.LabOpticsParamDisp, 0.0, 3.0, 0.05, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.DispersionScale) },
 		func(p *glassOpticsParams, v float64) { p.DispersionScale = float32(v) }},
 }
 
 var opticsReflectSliders = []opticsSliderSpec{
-	{"outside", "外采距离 (DIP)", 8, 120, 2, "%.0f",
+	{"outside", locales.Messages.LabOpticsParamOutside, 8, 120, 2, "%.0f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.OutsideDist) },
 		func(p *glassOpticsParams, v float64) { p.OutsideDist = float32(v) }},
-	{"inside", "内采参考 (DIP)", 4, 56, 2, "%.0f",
+	{"inside", locales.Messages.LabOpticsParamInside, 4, 56, 2, "%.0f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.InsideDist) },
 		func(p *glassOpticsParams, v float64) { p.InsideDist = float32(v) }},
-	{"band", "反射带深度 (DIP)", 8, 88, 2, "%.0f",
+	{"band", locales.Messages.LabOpticsParamBand, 8, 88, 2, "%.0f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.ReflectBand) },
 		func(p *glassOpticsParams, v float64) { p.ReflectBand = float32(v) }},
-	{"falloff", "边缘衰减指数", 1.0, 4.0, 0.1, "%.1f",
+	{"falloff", locales.Messages.LabOpticsParamFalloff, 1.0, 4.0, 0.1, "%.1f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.ReflectFalloff) },
 		func(p *glassOpticsParams, v float64) { p.ReflectFalloff = float32(v) }},
-	{"strength", "反射强度", 0.0, 1.4, 0.02, "%.2f",
+	{"strength", locales.Messages.LabOpticsParamStrength, 0.0, 1.4, 0.02, "%.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.ReflectStrength) },
 		func(p *glassOpticsParams, v float64) { p.ReflectStrength = float32(v) }},
-	{"gain", "色差增益", 0.2, 3.0, 0.05, "%.2f×",
+	{"gain", locales.Messages.LabOpticsParamGain, 0.2, 3.0, 0.05, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.DeltaGain) },
 		func(p *glassOpticsParams, v float64) { p.DeltaGain = float32(v) }},
-	{"maxdelta", "色差软限幅", 0.10, 1.20, 0.02, "%.2f",
+	{"maxdelta", locales.Messages.LabOpticsParamMaxDelta, 0.10, 1.20, 0.02, "%.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.MaxDelta) },
 		func(p *glassOpticsParams, v float64) { p.MaxDelta = float32(v) }},
-	{"spread", "多环跨度 (Near/Far)", 0.10, 1.40, 0.05, "%.2f",
+	{"spread", locales.Messages.LabOpticsParamSpread, 0.10, 1.40, 0.05, "%.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.MultiSpread) },
 		func(p *glassOpticsParams, v float64) { p.MultiSpread = float32(v) }},
-	{"farbias", "远环倾向 (0近↔1远)", 0.00, 1.00, 0.05, "%.2f",
+	{"farbias", locales.Messages.LabOpticsParamFarBias, 0.00, 1.00, 0.05, "%.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.MultiFarBias) },
 		func(p *glassOpticsParams, v float64) { p.MultiFarBias = float32(v) }},
 }
 
 var opticsSynthSliders = []opticsSliderSpec{
-	{"blur", "折射基础模糊 (DIP)", 0.0, 16.0, 0.5, "%.1f",
+	{"blur", locales.Messages.LabOpticsParamBlur, 0.0, 16.0, 0.5, "%.1f",
 		func(p *glassOpticsParams, l glassLook) float64 {
 			if p.BlurOverride >= 0 {
 				return float64(p.BlurOverride)
@@ -234,31 +234,31 @@ var opticsSynthSliders = []opticsSliderSpec{
 			return float64(l.Blur)
 		},
 		func(p *glassOpticsParams, v float64) { p.BlurOverride = float32(v) }},
-	{"bodyblur", "主体二次模糊 (DIP)", 0.0, 22.0, 0.5, "%.1f",
+	{"bodyblur", locales.Messages.LabOpticsParamBodyBlur, 0.0, 22.0, 0.5, "%.1f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.BodyBlur) },
 		func(p *glassOpticsParams, v float64) { p.BodyBlur = float32(v) }},
-	{"envblur", "外采光晕模糊 (DIP)", 0.0, 28.0, 0.5, "%.1f",
+	{"envblur", locales.Messages.LabOpticsParamEnvBlur, 0.0, 28.0, 0.5, "%.1f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.EnvBlur) },
 		func(p *glassOpticsParams, v float64) { p.EnvBlur = float32(v) }},
-	{"rimglow", "导光亮边强度", 0.0, 1.6, 0.04, "%.2f",
+	{"rimglow", locales.Messages.LabOpticsParamRimGlow, 0.0, 1.6, 0.04, "%.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.RimGlowStrength) },
 		func(p *glassOpticsParams, v float64) { p.RimGlowStrength = float32(v) }},
-	{"rimwidth", "导光亮边宽 (DIP)", 0.8, 10.0, 0.2, "%.1f",
+	{"rimwidth", locales.Messages.LabOpticsParamRimWidth, 0.8, 10.0, 0.2, "%.1f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.RimGlowWidth) },
 		func(p *glassOpticsParams, v float64) { p.RimGlowWidth = float32(v) }},
-	{"bloom", "内部彩光晕染", 0.0, 1.4, 0.04, "%.2f",
+	{"bloom", locales.Messages.LabOpticsParamBloom, 0.0, 1.4, 0.04, "%.2f",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.InnerBloomStrength) },
 		func(p *glassOpticsParams, v float64) { p.InnerBloomStrength = float32(v) }},
-	{"chroma", "发光色度增益", 0.6, 2.4, 0.05, "%.2f×",
+	{"chroma", locales.Messages.LabOpticsParamChroma, 0.6, 2.4, 0.05, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.GlowChroma) },
 		func(p *glassOpticsParams, v float64) { p.GlowChroma = float32(v) }},
-	{"density", "底色浓度倍率", 0.30, 1.40, 0.02, "%.2f×",
+	{"density", locales.Messages.LabOpticsParamDensity, 0.30, 1.40, 0.02, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.DensityScale) },
 		func(p *glassOpticsParams, v float64) { p.DensityScale = float32(v) }},
-	{"sat", "饱和度倍率", 0.60, 1.60, 0.05, "%.2f×",
+	{"sat", locales.Messages.LabOpticsParamSat, 0.60, 1.60, 0.05, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.SatScale) },
 		func(p *glassOpticsParams, v float64) { p.SatScale = float32(v) }},
-	{"hair", "内细线倍率", 0.0, 2.0, 0.05, "%.2f×",
+	{"hair", locales.Messages.LabOpticsParamHair, 0.0, 2.0, 0.05, "%.2f×",
 		func(p *glassOpticsParams, _ glassLook) float64 { return float64(p.HairScale) },
 		func(p *glassOpticsParams, v float64) { p.HairScale = float32(v) }},
 }
@@ -294,7 +294,7 @@ func (l *labState) opticsPage(c *ui.Context) {
 			l.opticsFlagToggle(c, dark, "internal", m.LabOpticsToggleInternal(), &cur.InternalRefract)
 			l.opticsFlagToggle(c, dark, "cross", m.LabOpticsToggleCross(), &cur.CrossBoundary)
 			l.opticsFlagToggle(c, dark, "reflect", m.LabOpticsToggleReflect(), &cur.EnvReflect)
-			l.opticsFlagToggle(c, dark, "multi", "多距离三环", &cur.MultiDistance)
+			l.opticsFlagToggle(c, dark, "multi", m.LabOpticsToggleMulti(), &cur.MultiDistance)
 			l.opticsFlagToggle(c, dark, "edgefade", m.LabOpticsToggleEdgeFade(), &cur.WindowEdgeFade)
 			ui.Spacer(c)
 			tunerLbl := m.LabOpticsTunerOpen()
@@ -333,12 +333,12 @@ func (l *labState) opticsPage(c *ui.Context) {
 		if o.realCovers {
 			coverTag = m.LabOpticsCoversReal(nStr)
 		}
-		slotTag := "浅色参数 · Light"
+		slotTag := m.LabOpticsSlotLight()
 		if dark {
-			slotTag = "深色参数 · Dark"
+			slotTag = m.LabOpticsSlotDark()
 		}
 		if o.customized[b2i(dark)] {
-			slotTag += " · 已微调"
+			slotTag = m.LabOpticsSlotCustom(slotTag)
 		}
 		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if s := p.Scale(); s > 0 {
@@ -364,9 +364,9 @@ func (l *labState) opticsPage(c *ui.Context) {
 		// 实时调参面板（三列分组：折射 / 环境反射 / 合成；仅作用于当前主题参数槽）
 		if o.showTuner {
 			ui.Row(c).Wrap().Gap(18).AlignItems(ui.Start).Margin(4, 0, 0, 0).Children(func() {
-				l.opticsSliderGroup(c, dark, "折射与曲率 · Snell", look, opticsRefractSliders)
-				l.opticsSliderGroup(c, dark, "外部环境反射 · Seen / Under", look, opticsReflectSliders)
-				l.opticsSliderGroup(c, dark, "材质合成覆写 · Synthesis", look, opticsSynthSliders)
+				l.opticsSliderGroup(c, dark, m.LabOpticsGroupRefract(), look, opticsRefractSliders)
+				l.opticsSliderGroup(c, dark, m.LabOpticsGroupReflect(), look, opticsReflectSliders)
+				l.opticsSliderGroup(c, dark, m.LabOpticsGroupSynth(), look, opticsSynthSliders)
 			})
 		}
 	})
@@ -385,7 +385,7 @@ func (l *labState) opticsPage(c *ui.Context) {
 					l.logEvent("Scene → " + sceneLabels[o.sceneIdx])
 				}
 			})
-			kitButton(c.Key("optics-next-hero"), "换一张封面", kitButtonOpts{
+			kitButton(c.Key("optics-next-hero"), m.LabOpticsNextCover(), kitButtonOpts{
 				Variant: btnSecondary,
 				Size:    sizeSM,
 			}).OnClick(func() {
@@ -403,7 +403,7 @@ func (l *labState) opticsPage(c *ui.Context) {
 	})
 
 	// 2b. 高饱和发光胶囊对照舞台（对标参考图 3 内折射卡片 & 图 4 外部彩光胶囊）
-	l.labSpecimen(c, "内外折射与发光边缘参考舞台", "Dual Blur · Smooth Corner · Luminous Rim", func() {
+	l.labSpecimen(c, m.LabOpticsNeonTitle(), "Dual Blur · Smooth Corner · Luminous Rim", func() {
 		l.opticsNeonReferenceStage(c)
 	})
 
@@ -432,16 +432,18 @@ func (l *labState) opticsFlagToggle(c *ui.Context, dark bool, id, label string, 
 }
 
 func (l *labState) opticsSliderGroup(c *ui.Context, dark bool, heading string, look glassLook, specs []opticsSliderSpec) {
+	m := locales.In(c.Locale())
 	tk := kitTokens(c)
 	o := &l.optics
 	cur := o.current(dark)
-	ui.Column(c).Grow(1).Basis(260).MinWidth(240).Gap(4).Padding(12).Radius(radiusMD).Background(tk.SurfaceSubtle).Children(func() {
+	ui.Column(c).Grow(1).Basis(276).MinWidth(256).Gap(4).Padding(12).Radius(radiusMD).Background(tk.SurfaceSubtle).Children(func() {
 		ui.Text(c, heading).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Margin(0, 0, 4, 0)
 		for _, sp := range specs {
 			val := sp.get(cur, look)
+			lbl := sp.label(m)
 			ui.Row(c).Height(30).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, sp.label).FontSize(fontSmall).Width(116).SingleLine().Shrink(0)
-				if slider(c.Key("optics-sl-"+sp.id), &val, sp.min, sp.max).Step(sp.step).Label(sp.label).Grow(1).MinWidth(80).Changed() {
+				ui.Text(c, lbl).FontSize(fontSmall).Width(128).SingleLine().Shrink(0)
+				if slider(c.Key("optics-sl-"+sp.id), &val, sp.min, sp.max).Step(sp.step).Label(lbl).Grow(1).MinWidth(80).Changed() {
 					sp.set(cur, val)
 					cur.Active = true
 					o.customized[b2i(dark)] = true
@@ -549,22 +551,18 @@ func (l *labState) paintLowContrastAmbientBackdrop(c *ui.Context, dark bool) {
 }
 
 func (l *labState) opticsLibraryCoverGrid(c *ui.Context, left float32, covers []*ui.Bitmap) {
+	m := locales.In(c.Locale())
 	tk := kitTokens(c)
 	o := &l.optics
-	titles := []string{
-		"葬送的芙莉莲", "迷宫饭", "跃动青春", "孤独摇滚",
-		"药屋少女的呢喃", "蓝色时期", "地。关于地球的运动", "尖帽子的魔法工坊",
-		"链锯人", "间谍过家家", "我推的孩子", "紫罗兰永恒花园",
-	}
 	ui.Box(c.Key("optics-cover-grid-wrap")).Absolute().Left(left).Top(edge).Right(edge).Bottom(edge).Clip().Children(func() {
 		ui.Scroll(c.Key("optics-cover-scroll")).TrackScroll(&o.sideScroll).Fill().Children(func() {
 			ui.Column(c).Padding(0, 6, 16, 0).Gap(12).Children(func() {
 				// 顶部书库标题行
 				ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Text(c, "书库").FontSize(fontHead).FontWeight(700).SingleLine()
+					ui.Text(c, m.NavLibrary()).FontSize(fontHead).FontWeight(700).SingleLine()
 					kitBadge(c, fmt.Sprintf("%d", len(covers)), toneNeutral)
 					ui.Spacer(c)
-					ui.Text(c, "滚动封面观察侧栏右沿光学联动").FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine()
+					ui.Text(c, m.LabOpticsScrollHint()).FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine()
 				})
 				// 3 行 × 4 列真实封面网格（第一列紧贴侧栏右沿 12 DIP 处！）
 				for row := range 3 {
@@ -575,7 +573,7 @@ func (l *labState) opticsLibraryCoverGrid(c *ui.Context, left float32, covers []
 								ui.Box(c).Height(168).Radius(coverR).Clip().Children(func() {
 									ui.Image(c, covers[idx]).Fill().Fit(ui.Cover)
 								})
-								ui.Text(c, titles[idx%len(titles)]).FontSize(fontSmall).FontWeight(500).SingleLine()
+								ui.Text(c, m.LabOpticsSampleTitle(fmt.Sprintf("%02d", idx+1))).FontSize(fontSmall).FontWeight(500).SingleLine()
 							})
 						}
 					})
@@ -586,6 +584,7 @@ func (l *labState) opticsLibraryCoverGrid(c *ui.Context, left float32, covers []
 }
 
 func (l *labState) opticsDetailRightPane(c *ui.Context, left float32, hero *ui.Bitmap, covers []*ui.Bitmap) {
+	m := locales.In(c.Locale())
 	tk := kitTokens(c)
 	ui.Column(c).Absolute().Left(left).Top(24).Right(20).Bottom(20).Gap(18).Children(func() {
 		ui.Row(c).Gap(20).AlignItems(ui.End).Children(func() {
@@ -593,13 +592,13 @@ func (l *labState) opticsDetailRightPane(c *ui.Context, left float32, hero *ui.B
 				ui.Image(c, hero).Fill().Fit(ui.Cover)
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, "详情页背景延伸对照").FontSize(fontHead).FontWeight(700).SingleLine()
-				ui.Text(c, "大幅封面插画直接铺至左侧栏下方，重点检验大面积玻璃内部折射的通透感与导航文字 4.5:1 可读性。").
+				ui.Text(c, m.LabOpticsDetailTitle()).FontSize(fontHead).FontWeight(700).SingleLine()
+				ui.Text(c, m.LabOpticsDetailDesc()).
 					FontSize(fontBody).TextColor(tk.InkSecondary).Wrap()
 				ui.Row(c).Gap(8).Margin(8, 0, 0, 0).Children(func() {
-					kitBadge(c, "连载中", toneAccent)
-					kitBadge(c, "128 话", toneGlass)
-					kitBadge(c, "全彩封面", toneGlass)
+					kitBadge(c, m.LabOpticsTagOngoing(), toneAccent)
+					kitBadge(c, m.LabOpticsTagChapters(), toneGlass)
+					kitBadge(c, m.LabOpticsTagFullColor(), toneGlass)
 				})
 			})
 		})
@@ -725,9 +724,9 @@ func (l *labState) opticsFiveModeStrip(c *ui.Context, dark bool) {
 					// 左侧玻璃条，距右侧封面仅 10 DIP
 					ui.Column(c).Absolute().Left(8).Top(8).Bottom(8).Width(74).Padding(10, 8).Gap(6).Radius(14).
 						Background(ui.Transparent).Material(liquid{optics: &optCopy}).Children(func() {
-						ui.Text(c, "书库").FontSize(fontBody).FontWeight(600).SingleLine()
-						ui.Text(c, "更新").FontSize(fontSmall).TextColor(tk.InkSecondary).SingleLine()
-						ui.Text(c, "历史").FontSize(fontSmall).TextColor(tk.InkSecondary).SingleLine()
+						ui.Text(c, m.NavLibrary()).FontSize(fontBody).FontWeight(600).SingleLine()
+						ui.Text(c, m.NavUpdates()).FontSize(fontSmall).TextColor(tk.InkSecondary).SingleLine()
+						ui.Text(c, m.NavHistory()).FontSize(fontSmall).TextColor(tk.InkSecondary).SingleLine()
 						ui.Spacer(c)
 						ui.Text(c, "4.5:1").FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").SingleLine()
 					})
@@ -741,6 +740,7 @@ func (l *labState) opticsFiveModeStrip(c *ui.Context, dark bool) {
 }
 
 func (l *labState) opticsSmallControlsStage(c *ui.Context) {
+	m := locales.In(c.Locale())
 	tk := kitTokens(c)
 	o := &l.optics
 	cur := o.current(c.Theme().Dark)
@@ -761,9 +761,10 @@ func (l *labState) opticsSmallControlsStage(c *ui.Context) {
 			bar := ui.Row(c).Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center).
 				Background(ui.Transparent).Material(liquid{optics: cur})
 			bar.Children(func() {
-				capsuleTabs(c.Key("optics-small-tabs"), &o.smallTab, "全部", "追更", "已完结", "稍后")
+				capsuleTabs(c.Key("optics-small-tabs"), &o.smallTab,
+					m.CommonAll(), m.LabOpticsTabFollowing(), m.LabOpticsTabCompleted(), m.LabOpticsTabLater())
 				ui.Spacer(c)
-				kitButton(c.Key("optics-small-pill"), "玻璃胶囊", kitButtonOpts{
+				kitButton(c.Key("optics-small-pill"), m.LabOpticsGlassPill(), kitButtonOpts{
 					Variant: btnGlass,
 					Size:    sizeSM,
 					Icon:    iconLabSparkles,
@@ -775,17 +776,20 @@ func (l *labState) opticsSmallControlsStage(c *ui.Context) {
 				Background(ui.Transparent).Material(liquid{optics: cur})
 			ctrlRow.Children(func() {
 				ui.Row(c).Grow(1).MinWidth(180).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "折射镜片滑条").FontSize(fontSmall).FontWeight(600).SingleLine()
-					slider(c.Key("optics-small-slider"), &o.smallSlider, 0, 100).Step(1).Label("折射镜片滑条").Grow(1)
+					lensLbl := m.LabOpticsLensSlider()
+					ui.Text(c, lensLbl).FontSize(fontSmall).FontWeight(600).SingleLine()
+					slider(c.Key("optics-small-slider"), &o.smallSlider, 0, 100).Step(1).Label(lensLbl).Grow(1)
 					ui.Text(c, fmt.Sprintf("%.0f", o.smallSlider)).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").Width(28).TextAlign(ui.End)
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, "开关 A").FontSize(fontSmall).FontWeight(500).SingleLine()
-					toggle(c.Key("optics-small-sw-a"), &o.smallSwitchA).Label("开关 A")
+					swA := m.LabOpticsSwitchA()
+					ui.Text(c, swA).FontSize(fontSmall).FontWeight(500).SingleLine()
+					toggle(c.Key("optics-small-sw-a"), &o.smallSwitchA).Label(swA)
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, "开关 B").FontSize(fontSmall).FontWeight(500).SingleLine()
-					toggle(c.Key("optics-small-sw-b"), &o.smallSwitchB).Label("开关 B")
+					swB := m.LabOpticsSwitchB()
+					ui.Text(c, swB).FontSize(fontSmall).FontWeight(500).SingleLine()
+					toggle(c.Key("optics-small-sw-b"), &o.smallSwitchB).Label(swB)
 				})
 			})
 		})
@@ -827,11 +831,13 @@ func (l *labState) opticsMediumAndMorphStage(c *ui.Context) {
 				p.AttachTo(popBtn, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(280).Label(m.LabOpticsOpenPopover()).AutoFocus()
 			}, func() {
 				ui.Column(c).Padding(16).Gap(10).Children(func() {
-					ui.Text(c, "中型玻璃 Popover").FontSize(fontTitle).FontWeight(600)
-					capsuleTabs(c.Key("optics-med-pop-tabs"), &o.medPopTab, "全部", "连载", "完结")
+					ui.Text(c, m.LabOpticsPopoverHeading()).FontSize(fontTitle).FontWeight(600)
+					capsuleTabs(c.Key("optics-med-pop-tabs"), &o.medPopTab,
+						m.CommonAll(), m.LabOpticsTabOngoing(), m.LabOpticsTabDone())
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "仅未读").FontSize(fontBody).Grow(1)
-						toggle(c.Key("optics-med-pop-sw"), &o.medPopSwitch).Label("仅未读")
+						unreadLbl := m.LabOpticsUnreadOnly()
+						ui.Text(c, unreadLbl).FontSize(fontBody).Grow(1)
+						toggle(c.Key("optics-med-pop-sw"), &o.medPopSwitch).Label(unreadLbl)
 					})
 				})
 			})
@@ -843,24 +849,24 @@ func (l *labState) opticsMediumAndMorphStage(c *ui.Context) {
 				TrailIcon: iconChevronsUpDown,
 			})
 			l.host.choiceMenu(c, "optics-med-menu", menuBtn, ui.AnchorTopStart, m.LabOpticsOpenFloatMenu(), popSource{glass: true}, []menuChoice{
-				{label: "最近更新", on: o.medMenuChoice == "updated", do: func() { o.medMenuChoice = "updated" }},
-				{label: "最近阅读", on: o.medMenuChoice == "read", do: func() { o.medMenuChoice = "read" }},
-				{label: "按标题排序", on: o.medMenuChoice == "title", gap: true, do: func() { o.medMenuChoice = "title" }},
+				{label: m.LibrarySortUpdated(), on: o.medMenuChoice == "updated", do: func() { o.medMenuChoice = "updated" }},
+				{label: m.LibrarySortRead(), on: o.medMenuChoice == "read", do: func() { o.medMenuChoice = "read" }},
+				{label: m.LabOpticsMenuSortTitle(), on: o.medMenuChoice == "title", gap: true, do: func() { o.medMenuChoice = "title" }},
 			})
 		})
 
 		// 右侧常驻中型浮动玻璃菜单卡片（不需点击即能直接对照与截屏，并测试相邻玻璃边界）
 		ui.Column(c.Key("optics-static-float-menu")).Absolute().Right(18).Top(18).Width(236).Padding(menuPad).Gap(4).Radius(menuR).
 			Background(ui.Transparent).Material(liquid{optics: cur}).Children(func() {
-			ui.Text(c, "浮动玻璃菜单").FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Padding(4, 10, 4, 10)
+			ui.Text(c, m.LabOpticsFloatMenuHeading()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).Padding(4, 10, 4, 10)
 			for _, it := range []struct {
 				id, text string
 				selected bool
 			}{
-				{"a", "按最近更新排序", true},
-				{"b", "仅显示离线副本", false},
-				{"c", "检查全部书库更新", false},
-				{"d", "切换封面网格密度", false},
+				{"a", m.LabOpticsMenuItemUpdated(), true},
+				{"b", m.LabOpticsMenuItemOffline(), false},
+				{"c", m.LabOpticsMenuItemCheckAll(), false},
+				{"d", m.LabOpticsMenuItemDensity(), false},
 			} {
 				row := ui.Row(c).Height(34).Padding(0, 10).Radius(menuItemR).AlignItems(ui.Center)
 				if it.selected {
@@ -895,7 +901,7 @@ func (l *labState) opticsMediumAndMorphStage(c *ui.Context) {
 			Optics:             cur,
 		})
 		ui.Box(c).Absolute().Left(24).Bottom(10).Children(func() {
-			kitBadge(c, fmt.Sprintf("Morph %.0f%% · 同源着色器无跳变", o.morphScrub*100), toneGlass)
+			kitBadge(c, m.LabOpticsMorphBadge(fmt.Sprintf("%.0f", o.morphScrub*100)), toneGlass)
 		})
 	})
 
@@ -910,6 +916,7 @@ func (l *labState) opticsMediumAndMorphStage(c *ui.Context) {
 // opticsNeonReferenceStage 在深色炭灰画布上用高饱和发光胶囊复刻参考图 3（内折射卡片）与参考图 4（外折射发光胶囊），
 // 直观检验拐角平滑度、双模糊主体柔化与外部彩光点亮边缘的效果。
 func (l *labState) opticsNeonReferenceStage(c *ui.Context) {
+	m := locales.In(c.Locale())
 	o := &l.optics
 	darkCanvas := ui.RGB(28, 30, 36)
 	ui.Themed(c.Key("optics-neon-theme"), darkTheme).Children(func() {
@@ -958,13 +965,13 @@ func (l *labState) opticsNeonReferenceStage(c *ui.Context) {
 				ui.Column(c.Key("optics-neon-card2")).Absolute().Left(212).Top(30).Size(196, 160).Padding(16).Gap(6).Radius(24).
 					Background(ui.Transparent).Material(liquid{optics: &inOpt}).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, "星期日").FontSize(fontBody).FontWeight(600).TextColor(ui.RGB(255, 255, 255))
+						ui.Text(c, m.LabOpticsNeonDay()).FontSize(fontBody).FontWeight(600).TextColor(ui.RGB(255, 255, 255))
 						ui.Spacer(c)
 						ui.Text(c, "6").FontSize(fontHead).Bold().TextColor(ui.RGB(255, 255, 255))
 					})
 					ui.Spacer(c)
-					ui.Text(c, "液态玻璃内折射").FontSize(fontBody).FontWeight(600).TextColor(ui.RGB(255, 255, 255))
-					ui.Text(c, "高模糊奶油底 + 导光亮边").FontSize(fontSmall).TextColor(ui.RGB(224, 224, 232))
+					ui.Text(c, m.LabOpticsNeonInTitle()).FontSize(fontBody).FontWeight(600).TextColor(ui.RGB(255, 255, 255))
+					ui.Text(c, m.LabOpticsNeonInSub()).FontSize(fontSmall).TextColor(ui.RGB(224, 224, 232))
 				})
 			})
 
@@ -986,8 +993,8 @@ func (l *labState) opticsNeonReferenceStage(c *ui.Context) {
 				// 中央深色玻璃胶囊：背后纯炭灰，上下边缘仅通过外部宽模糊采样被邻近胶囊点亮
 				ui.Column(c.Key("optics-neon-pill")).Absolute().Left(78).Top(70).Size(210, 78).Radius(39).Center().Gap(2).
 					Background(ui.Transparent).Material(liquid{optics: &extOpt}).Children(func() {
-					ui.Text(c, "发光边缘胶囊").FontSize(fontTitle).Bold().TextColor(ui.RGB(255, 255, 255))
-					ui.Text(c, "Seen/Under 双模糊光晕").FontSize(fontSmall).TextColor(ui.RGB(220, 224, 234))
+					ui.Text(c, m.LabOpticsNeonPillTitle()).FontSize(fontTitle).Bold().TextColor(ui.RGB(255, 255, 255))
+					ui.Text(c, m.LabOpticsNeonPillSub()).FontSize(fontSmall).TextColor(ui.RGB(220, 224, 234))
 				})
 			})
 		})

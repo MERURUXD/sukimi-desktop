@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"testing"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -427,5 +428,90 @@ func TestGlassRoleOpticsAndSettingsToggle(t *testing.T) {
 		if b1 := blendSurfaceOptics(glassRoleSurface, dark, true, 1); b1 != surfOpt {
 			t.Errorf("dark=%v StyleMix=1 应与稳态 Surface 完全一致", dark)
 		}
+	}
+
+	// 4. 用户自定义液态玻璃模糊度时，popMorph 展开起点须衔接当前生效的 glassTuned.Blur，不得突然跌回 glassDefaults。
+	savedTuned := glassTuned
+	t.Cleanup(func() {
+		setGlassTuning(false, savedTuned[0])
+		setGlassTuning(true, savedTuned[1])
+	})
+	for _, dark := range []bool{false, true} {
+		custom := glassDefaults(dark)
+		custom.Blur = 20
+		setGlassTuning(dark, custom)
+
+		look := glassLookFor(dark, glassLiquid)
+		r0 := resolveOptics(blendSurfaceOptics(glassRoleSurface, dark, true, 0), 220, look, look.rimFor(220), false)
+		bStart := blendSurfaceOptics(glassRoleSurface, dark, true, 0.002)
+		rStart := resolveOptics(bStart, 220, look, look.rimFor(220), false)
+		if math.Abs(float64(rStart.blur-r0.blur)) > 0.2 {
+			t.Errorf("dark=%v 自定义 Blur=20 时 StyleMix=0.002 模糊从 %.2f 突跳至 %.2f", dark, r0.blur, rStart.blur)
+		}
+		if math.Abs(float64(bStart.BodyBlur-custom.Blur)) > 0.2 {
+			t.Errorf("dark=%v 自定义 Blur=20 时 StyleMix=0.002 BodyBlur=%.2f 未从当前调参值起步", dark, bStart.BodyBlur)
+		}
+	}
+}
+
+func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
+	heavyTest(t)
+	savedOpt := glassOpticsNow
+	savedStyle := glassStyleNow
+	t.Cleanup(func() {
+		setGlassOptics(savedOpt)
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	})
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	lab.page = labOptics
+	lab.optics.showTuner = true
+	lab.optics.medPopOpen = true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		lab.syncEnvironment(c)
+		ui.Scroll(c).Fill().Children(func() {
+			lab.opticsPage(c)
+		})
+	}, 1280, 2600)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	checkNoHan := func(scene int) {
+		lab.optics.sceneIdx = scene
+		tt.Frame()
+		for _, s := range tt.Texts() {
+			for _, r := range s {
+				if unicode.Is(unicode.Han, r) {
+					t.Errorf("英文环境下 opticsPage(scene=%d) 仍含未本地化中文文案 %q", scene, s)
+					break
+				}
+			}
+		}
+	}
+
+	checkNoHan(0)
+	for _, want := range []string{
+		"Next Cover",
+		"3-Ring Multi-Distance",
+		"Profile power p",
+		"Outside dist (DIP)",
+		"Body blur (DIP)",
+		"Refracting Lens Slider",
+		"Switch A",
+		"Floating Glass Menu",
+		"Medium Glass Popover",
+		"Luminous Rim Pill",
+	} {
+		if !tt.HasText(want) {
+			t.Errorf("英文环境下 opticsPage 缺少预期译文 %q", want)
+		}
+	}
+
+	checkNoHan(2)
+	if !tt.HasText("Detail Backdrop Extension") {
+		t.Errorf("英文环境下场景 3 缺少预期标题 Detail Backdrop Extension")
 	}
 }
