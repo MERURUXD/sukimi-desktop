@@ -355,7 +355,13 @@ func (a *app) pruneCategoryRefs() {
 }
 
 func (a *app) validateLibraryCategory() {
-	if a.shelf.category != laterCategory && a.shelf.category != favoriteCategory && !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == a.shelf.category }) {
+	cat := a.shelf.category
+	if cat == allCategories || cat == laterCategory || cat == favoriteCategory {
+		return
+	}
+	def := a.defaultCategory()
+	if !slices.ContainsFunc(a.categories, func(c category) bool { return c.id == cat }) ||
+		!slices.ContainsFunc(a.mangas, func(m *manga) bool { return m.inCategory(cat, def) }) {
 		a.shelf.category = allCategories
 	}
 }

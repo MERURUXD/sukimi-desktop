@@ -560,3 +560,41 @@ func TestRemoveLibraryConfirmExpires(t *testing.T) {
 		t.Fatal("确认窗口过了还算确认")
 	}
 }
+
+func TestRemoveLibraryEmptyCategoryReturnsToAll(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	m := apitest.FakeManga(2)
+	m.Category = 0
+	h.fake.SetManga(2, m)
+	h.a.loadLibrary()
+	h.until("只保留一个自建分类", func() bool { return !h.a.busy })
+	h.a.screen, h.a.shelf.category = screenMain, 1
+	h.tt.Frame()
+	if !h.tt.HasText("虚构作品 1") || h.tt.HasText("虚构作品 2") {
+		t.Fatal("测试没有进入自建分类")
+	}
+	h.a.removeLibrary([]int{1})
+	h.until("移出分类里最后一部", func() bool { return !h.a.libraryWriting })
+	if h.a.shelf.category != allCategories || !h.tt.HasText("虚构作品 2") || !h.tt.HasText("虚构作品 3") {
+		t.Fatal("移出最后一部后空分类没有回到全部")
+	}
+}
+
+func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.a.screen = screenMain
+	h.a.shelf.filter = shelfFilter{dl: 2, sources: "ghost-src", tags: "1 幽灵标签"}
+	h.tt.Frame()
+	h.click(zh.LibraryFilterActiveCount(3))
+	h.until("筛选面板展开", func() bool { return h.a.filterOpen && h.tt.HasText("ghost-src") && h.tt.HasText("幽灵标签") })
+	h.click("ghost-src")
+	h.click("幽灵标签" + zh.LibraryTagIncludeSuffix())
+	h.click(zh.LibraryFilterApply(2))
+	h.tt.Frame()
+	if h.a.shelf.filter.sources != "" || h.a.shelf.filter.tags != "" {
+		t.Fatalf("消失的图源或标签没有单独取消：%+v", h.a.shelf.filter)
+	}
+	if h.a.shelf.filter.dl != 2 {
+		t.Fatalf("单独取消后其他筛选条件被误清：%+v", h.a.shelf.filter)
+	}
+}

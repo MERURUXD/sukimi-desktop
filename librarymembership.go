@@ -252,10 +252,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 				}
 			}
 			a.libraryRev++
-			def := a.defaultCategory()
-			if !slices.ContainsFunc(a.mangas, func(m *manga) bool { return m.inCategory(a.shelf.category, def) }) {
-				a.shelf.category = allCategories
-			}
+			a.validateLibraryCategory()
 		}
 	})
 }
