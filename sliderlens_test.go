@@ -791,5 +791,35 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 	tt.Release(dragX, y)
 }
 
+func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
+	useGlassStyle(t, glassLiquid)
+	sel := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Column(c).Padding(20).AlignItems(ui.Start).Children(func() {
+			capsuleTabs(c.Key("tabs"), &sel, "短", "非常宽的中间分段标题示例文案", "末").Label("不等宽")
+		})
+	}, 700, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
+	tt.Frame()
+	tt.Frame()
+
+	r0, ok0 := tt.Find("短")
+	r1, ok1 := tt.Find("非常宽的中间分段标题示例文案")
+	if !ok0 || !ok1 {
+		t.Fatal("找不到选项卡")
+	}
+	y := r1.Y + r1.H/2
+	// 从极窄首段快速拖到极宽中间段的右半区，在宽度弹簧尚未展开完成前松手：应命中中间段 1，不能误判到末段 2。
+	tt.Press(r0.X+r0.W/2, y)
+	tt.Frame()
+	targetX := r1.X + r1.W*0.85
+	tt.Move(targetX, y)
+	tt.Advance(16 * time.Millisecond)
+	tt.Release(targetX, y)
+	tt.Frame()
+	if sel != 1 {
+		t.Fatalf("拖到宽中间段右半区松手应选中 1，实际 %d", sel)
+	}
+}
+
 // 避免未用 color 包的静态检查，留作未来像素断言扩展。
 var _ color.RGBA

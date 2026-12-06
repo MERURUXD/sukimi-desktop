@@ -560,7 +560,8 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 		default:
 			clampedX = rawX
 		}
-		st.dragTargetX, st.dragTargetW = clampedX, wantW
+		// 与 clampedX 使用同一个 curW，保证松手中心与指针及当前可见镜片几何一致。
+		st.dragTargetX, st.dragTargetW = clampedX, curW
 		if reduceMotion {
 			curX = clampedX
 			stretch = 0
