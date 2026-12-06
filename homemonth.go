@@ -148,13 +148,22 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 			s = strconv.Itoa(d.Date.Day())
 		}
 		n := ui.Text(c, s).MinWidth(numW).Shrink(0).FontSize(fontSmall).FontWeight(500).FontFeatures("tnum").SingleLine()
+		tk := kitTokens(c)
 		switch {
 		case d.Today:
 			n.Bold()
 		case d.InMonth && !d.Future:
-			n.TextColor(t.TextMuted)
+			if tk.HighContrast {
+				n.TextColor(tk.InkSecondary)
+			} else {
+				n.TextColor(t.TextMuted)
+			}
 		default:
-			n.TextColor(weekFaint(t))
+			if tk.HighContrast {
+				n.TextColor(tk.InkMuted)
+			} else {
+				n.TextColor(weekFaint(t))
+			}
 		}
 	}
 	key := "mday:" + d.Date.Format("0102")
