@@ -54,9 +54,12 @@ func settingSwitchWhy(c *ui.Context, key, label, hint string, value, off bool, w
 }
 
 // 仅在用户未编辑（text == base）时跟随服务端值更新，保存失败保留输入并在原处报错。
-type textDraft struct{ text, base, err, errText string }
+type textDraft struct {
+	text, base, errText string
+	err                 catalogError
+}
 
-func (d *textDraft) clearErr() { d.err, d.errText = "", "" }
+func (d *textDraft) clearErr() { d.err, d.errText = nil, "" }
 
 func (a *app) draftText(key, value string) *textDraft {
 	if a.settingTexts == nil {
@@ -74,7 +77,7 @@ func (a *app) draftText(key, value string) *textDraft {
 		d.base = value
 		d.clearErr()
 	}
-	if d.err != "" && (d.text != d.errText || d.text == d.base) {
+	if d.err != nil && (d.text != d.errText || d.text == d.base) {
 		d.clearErr()
 	}
 	return d
@@ -98,9 +101,9 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 			return
 		}
 		if err := save(strings.TrimSpace(d.text)); err != nil {
-			msg := settingsErrorMessage(m, err)
-			d.err, d.errText = msg, d.text
-			a.fail(msg)
+			d.err = func(m locales.Messages) string { return settingsErrorMessage(m, err) }
+			d.errText = d.text
+			a.fail(d.err(m))
 			return
 		}
 		d.clearErr()
@@ -125,12 +128,12 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 				settingsSolidButton(c, "settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
 			}
 			_, in := kitTextInput(c.Key("field"), &d.text, kitInputOpts{Size: sizeSM, Width: w, Label: label, Placeholder: o.placeholder,
-				Unit: o.unit, Password: o.password, Disabled: o.off, Invalid: d.err != ""})
+				Unit: o.unit, Password: o.password, Disabled: o.off, Invalid: d.err != nil})
 			in.OnSubmit(commit)
 		})
 	})
-	if d.err != "" {
-		problemLine(c, d.err, nil)
+	if d.err != nil {
+		problemLine(c, d.err(m), nil)
 	}
 	if o.why != "" {
 		row.Tooltip(o.why)

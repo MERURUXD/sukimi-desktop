@@ -182,9 +182,9 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 						if v != "" {
 							n, err := strconv.Atoi(v)
 							if err != nil || n < 1 || n > 100 {
-								msg := m.SettingsConversionQualityError()
-								d.err, d.errText = msg, d.text
-								a.fail(msg)
+								d.err = locales.Messages.SettingsConversionQualityError
+								d.errText = d.text
+								a.fail(d.err(m))
 								return
 							}
 							f := float64(n) / 100
@@ -194,7 +194,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 						save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
 					}
 					_, in := kitTextInput(c.Key("q"), &d.text, kitInputOpts{Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
-						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off, Invalid: d.err != ""})
+						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off, Invalid: d.err != nil})
 					in.OnSubmit(commit)
 					if d.text != d.base && !off {
 						softButton(c.Key("settings-conversion-quality-undo-"+rk), m.SettingsActionUndo()).OnClick(func() {
@@ -203,8 +203,8 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 						})
 						settingsSolidButton(c, "settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
 					}
-					if d.err != "" {
-						problemLine(c, d.err, nil)
+					if d.err != nil {
+						problemLine(c, d.err(m), nil)
 					}
 				}
 				toolButton(c, "del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
