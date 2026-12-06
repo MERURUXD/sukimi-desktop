@@ -247,7 +247,11 @@ func (s *Session) AddToLibrary(ctx context.Context, id int) (backend.Manga, erro
 	if err != nil {
 		return backend.Manga{}, err
 	}
-	return mangaOf(sums[0], names), nil
+	m := mangaOf(sums[0], names)
+	if m.AddedAt == 0 {
+		m.AddedAt = time.Now().Unix()
+	}
+	return m, nil
 }
 
 func (s *Session) RemoveFromLibrary(ctx context.Context, ids []int) error {
