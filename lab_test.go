@@ -675,6 +675,7 @@ func TestComponentLabShots(t *testing.T) {
 }
 
 func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
+	heavyTest(t)
 	savedStyle := glassStyleNow
 	defer func() {
 		setGlassStyle(savedStyle)
