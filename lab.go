@@ -581,18 +581,22 @@ func (l *labState) topWorkbenchBar(c *ui.Context) {
 	bar := ui.Row(c.Key("lab-topbar")).Absolute().Top(edge).Left(pageLeft).Right(capsRoom + 12).
 		Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)
 	navGlass(bar).Children(func() {
-		// 材质切换分段控件
-		matLabels := []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
-		if capsuleTabs(c.Key("lab-mat-tabs"), &l.materialIdx, matLabels...).Changed() {
-			l.logEvent("Material → " + matLabels[l.materialIdx])
-		}
-		ui.Box(c).Width(space1).Shrink(0)
-		// 背景切换分段控件
-		bgLabels := []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
-		if capsuleTabs(c.Key("lab-bg-tabs"), &l.backdropIdx, bgLabels...).Changed() {
-			l.logEvent("Backdrop → " + bgLabels[l.backdropIdx])
-		}
-		ui.Spacer(c)
+		// 窄宽或大字号缩放下左侧分组横向滚动，确保右侧 Inspector 按钮始终留在工具条内、不挤进窗口按钮区。
+		ui.ScrollHorizontal(c.Key("lab-bar-scroll")).Scrollbars(false).Grow(1).Shrink(1).MinWidth(0).
+			Padding(focusRoom).Margin(-focusRoom).Children(func() {
+			ui.Row(c).Gap(space2).AlignItems(ui.Center).Shrink(0).Children(func() {
+				// 材质切换分段控件
+				matLabels := []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
+				if capsuleTabs(c.Key("lab-mat-tabs"), &l.materialIdx, matLabels...).Shrink(0).Changed() {
+					l.logEvent("Material → " + matLabels[l.materialIdx])
+				}
+				// 背景切换分段控件
+				bgLabels := []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
+				if capsuleTabs(c.Key("lab-bg-tabs"), &l.backdropIdx, bgLabels...).Shrink(0).Changed() {
+					l.logEvent("Backdrop → " + bgLabels[l.backdropIdx])
+				}
+			})
+		})
 		// 当前激活的调试标签计数
 		activeFlags := l.activeDebugFlagCount()
 		insp := kitButton(c.Key("lab-inspector-btn"), m.LabInspector(), kitButtonOpts{
@@ -600,7 +604,7 @@ func (l *labState) topWorkbenchBar(c *ui.Context) {
 			Size:    sizeMD,
 			Icon:    iconLabTune,
 			On:      l.inspectorOpen || activeFlags > 0,
-		})
+		}).Shrink(0)
 		if activeFlags > 0 {
 			insp.Children(func() {
 				countDot(c, fmt.Sprintf("%d", activeFlags))
@@ -629,47 +633,53 @@ func (l *labState) inspectorPopover(c *ui.Context, anchor ui.Element) {
 	tk := kitTokens(c)
 	m := locales.In(c.Locale())
 	popMorph(c, anchor, &l.inspectorOpen, &l.inspectorAnim, popSource{glass: true}, menuR, func(p ui.Element) {
-		p.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(340).Label(m.LabInspectorLabel()).AutoFocus()
+		p.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(340).MaxHeight(560).Label(m.LabInspectorLabel()).AutoFocus()
 	}, func() {
-		ui.Column(c).Padding(18).Gap(14).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.LabInspectorTitle()).FontSize(fontTitle).FontWeight(600)
-				ui.Spacer(c)
-				kitButton(c.Key("insp-reset"), m.LabInspectorResetAll(), kitButtonOpts{Variant: btnLink}).OnClick(l.resetAll)
-			})
+		ui.Scroll(c.Key("insp-scroll")).Shrink(1).Children(func() {
+			ui.Column(c).Padding(18).Gap(14).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, m.LabInspectorTitle()).FontSize(fontTitle).FontWeight(600)
+					ui.Spacer(c)
+					kitButton(c.Key("insp-reset"), m.LabInspectorResetAll(), kitButtonOpts{Variant: btnLink}).OnClick(l.resetAll)
+				})
 
-			// 文本压力与语言模式
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, m.LabInspectorTextSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-				tLabels := []string{m.LabTextNormal(), m.LabTextLong(), m.LabTextOverflow(), "EN"}
-				if capsuleTabs(c.Key("insp-text"), &l.textModeIdx, tLabels...).Changed() {
-					l.logEvent("Text → " + tLabels[l.textModeIdx])
-				}
-			})
+				// 文本压力与语言模式
+				ui.Column(c).Gap(6).Children(func() {
+					ui.Text(c, m.LabInspectorTextSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+					tLabels := []string{m.LabTextNormal(), m.LabTextLong(), m.LabTextOverflow(), "EN"}
+					ui.ScrollHorizontal(c.Key("insp-text-scroll")).Scrollbars(false).Padding(focusRoom).Margin(-focusRoom).Children(func() {
+						if capsuleTabs(c.Key("insp-text"), &l.textModeIdx, tLabels...).Shrink(0).Changed() {
+							l.logEvent("Text → " + tLabels[l.textModeIdx])
+						}
+					})
+				})
 
-			// 界面缩放（模拟系统字号缩放）
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, m.LabInspectorZoomSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-				zLabels := []string{"1.0×", "1.15×", "1.3×"}
-				if capsuleTabs(c.Key("insp-zoom"), &l.zoomIdx, zLabels...).Changed() {
-					l.logEvent("Zoom → " + zLabels[l.zoomIdx])
-				}
-			})
+				// 界面缩放（模拟系统字号缩放）
+				ui.Column(c).Gap(6).Children(func() {
+					ui.Text(c, m.LabInspectorZoomSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+					zLabels := []string{"1.0×", "1.15×", "1.3×"}
+					ui.ScrollHorizontal(c.Key("insp-zoom-scroll")).Scrollbars(false).Padding(focusRoom).Margin(-focusRoom).Children(func() {
+						if capsuleTabs(c.Key("insp-zoom"), &l.zoomIdx, zLabels...).Shrink(0).Changed() {
+							l.logEvent("Zoom → " + zLabels[l.zoomIdx])
+						}
+					})
+				})
 
-			// 全局控件状态覆写
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, m.LabInspectorStateSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-				l.inspectorToggle(c, "disabled", m.LabStateDisabled(), &l.forceDisabled)
-				l.inspectorToggle(c, "loading", m.LabStateLoading(), &l.forceLoading)
-				l.inspectorToggle(c, "compact", m.LabStateCompact(), &l.forceCompact)
-			})
+				// 全局控件状态覆写
+				ui.Column(c).Gap(4).Children(func() {
+					ui.Text(c, m.LabInspectorStateSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+					l.inspectorToggle(c, "disabled", m.LabStateDisabled(), &l.forceDisabled)
+					l.inspectorToggle(c, "loading", m.LabStateLoading(), &l.forceLoading)
+					l.inspectorToggle(c, "compact", m.LabStateCompact(), &l.forceCompact)
+				})
 
-			// 无障碍偏好模拟
-			ui.Column(c).Gap(4).Children(func() {
-				ui.Text(c, m.LabInspectorA11ySection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-				l.inspectorToggle(c, "a11y-motion", m.LabA11yReduceMotion(), &l.a11yReduceMotion)
-				l.inspectorToggle(c, "a11y-trans", m.LabA11yReduceTransparency(), &l.a11yReduceTransparency)
-				l.inspectorToggle(c, "a11y-contrast", m.LabA11yHighContrast(), &l.a11yHighContrast)
+				// 无障碍偏好模拟
+				ui.Column(c).Gap(4).Children(func() {
+					ui.Text(c, m.LabInspectorA11ySection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+					l.inspectorToggle(c, "a11y-motion", m.LabA11yReduceMotion(), &l.a11yReduceMotion)
+					l.inspectorToggle(c, "a11y-trans", m.LabA11yReduceTransparency(), &l.a11yReduceTransparency)
+					l.inspectorToggle(c, "a11y-contrast", m.LabA11yHighContrast(), &l.a11yHighContrast)
+				})
 			})
 		})
 	})

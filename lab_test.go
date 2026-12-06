@@ -673,3 +673,37 @@ func TestComponentLabShots(t *testing.T) {
 	lab.textModeIdx = int(labTextOverflow)
 	save("09-a11y-highcontrast-overflow")
 }
+
+func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	lab.textModeIdx = 3
+	tt := ui.NewTester(lab.view, 900, 720)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1.5})
+	en := locales.In("en")
+	for _, w := range []int{740, 820, 900} {
+		lab.inspectorOpen = false
+		tt.SetSize(w, 720)
+		tt.Frame()
+		r, ok := tt.Find(en.LabInspector())
+		if !ok {
+			t.Fatalf("宽 %d DIP 下找不到 Inspector 按钮", w)
+		}
+		if r.X+r.W > float32(w)-capsRoom-12+1 {
+			t.Fatalf("宽 %d DIP 下 Inspector 按钮右边界 %.1f 挤进窗口按钮区（上限 %.1f）", w, r.X+r.W, float32(w)-capsRoom-12)
+		}
+		if err := tt.Click(en.LabInspector()); err != nil {
+			t.Fatalf("宽 %d DIP 下点击 Inspector 失败：%v", w, err)
+		}
+		tt.Frame()
+		if !lab.inspectorOpen {
+			t.Fatalf("宽 %d DIP 下点击 Inspector 后未打开浮层", w)
+		}
+	}
+}
