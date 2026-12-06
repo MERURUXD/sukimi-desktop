@@ -181,6 +181,19 @@ func TestKeepCoversTracksImageVersionAcrossReloads(t *testing.T) {
 	}
 }
 
+func TestKeepCoversPreservesOldImageWhenURLChanges(t *testing.T) {
+	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2, 3)))
+	held := &manga{id: 1, path: thumb1, coverDisk: true, coverStamp: "0", imageStamp: "0", image: bmp, requested: true}
+	for round := range 2 {
+		fresh := &manga{id: 1, path: thumb1 + "?v=2", coverDisk: true, coverStamp: "0"}
+		keepCovers([]*manga{held}, []*manga{fresh})
+		if fresh.image != bmp || fresh.requested {
+			t.Fatalf("第 %d 次重载（URL 变更）：沿用旧图 %t、已请求 %t，应保留旧图并重新拉取新地址", round+1, fresh.image == bmp, fresh.requested)
+		}
+		*held = *fresh
+	}
+}
+
 func TestOnlyLibraryWorksGoToDisk(t *testing.T) {
 	n := backend.Manga{ID: 1, Title: "虚构作品"}
 	if libraryManga(n).coverDisk {

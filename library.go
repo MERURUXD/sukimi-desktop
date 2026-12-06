@@ -45,9 +45,9 @@ type manga struct {
 	// coverFailed 表示这次会话取不到封面（服务端报错或图解不开），占位不再显示载入动画。
 	coverFailed bool
 	// coverDisk 只对书库作品为真：封面按 coverStamp（服务端的 thumbnailUrlLastFetched）存到本机。
-	// imageStamp 是 image 实际取自的版本：书库重载会把新的 coverStamp 盖到同一对象上，不能拿它判断手里的图新不新
-	coverDisk              bool
-	coverStamp, imageStamp string
+	// imageStamp、imagePath 是 image 实际取自的版本与地址：书库重载会把新的 coverStamp、path 盖到同一对象上，不能拿它判断手里的图新不新
+	coverDisk                         bool
+	coverStamp, imageStamp, imagePath string
 	// tinted 为 false 表示未取到主色
 	hue, sat float32
 	tinted   bool
@@ -400,9 +400,13 @@ func keepCovers(old, fresh []*manga) {
 		}
 	}
 	for _, m := range fresh {
-		if o := byID[m.id]; o != nil && o.path == m.path {
-			m.image, m.imageStamp = o.image, o.imageStamp
-			m.requested = !m.coverDisk || o.imageStamp == m.coverStamp
+		if o := byID[m.id]; o != nil && m.path != "" {
+			imgPath := o.imagePath
+			if imgPath == "" {
+				imgPath = o.path
+			}
+			m.image, m.imageStamp, m.imagePath = o.image, o.imageStamp, imgPath
+			m.requested = imgPath == m.path && (!m.coverDisk || o.imageStamp == m.coverStamp)
 			m.hue, m.sat, m.tinted = o.hue, o.sat, o.tinted
 			m.palette = o.palette
 		}
@@ -483,7 +487,7 @@ func (a *app) startCoverWorkers() {
 					}
 					j.m.coverFailed = false
 					j.m.hue, j.m.sat, j.m.tinted = c.hue, c.sat, c.tinted
-					j.m.palette, j.m.imageStamp = c.palette, j.src.stamp
+					j.m.palette, j.m.imageStamp, j.m.imagePath = c.palette, j.src.stamp, j.src.path
 					a.replaceCover(j.m, c.bmp, c.size)
 				})
 			}
@@ -1155,17 +1159,14 @@ func (a *app) libraryTools(c *ui.Context) {
 	if a.shelf.desc {
 		icon = iconSortDesc
 	}
-	// 设极小非零 Shrink 权重，使其仅在搜索框缩到底后才收缩。
-	sort := ui.ButtonBase(c).Label(m.LibrarySort()).Height(ctrlH).MinWidth(sortMinW).Shrink(0.01).Padding(0, 12).Gap(6).Radius(ctrlR)
+	// 排序按钮不裁切文字（Shrink(0)），空间不足时优先压缩搜索框与可横向滚动的分类栏。
+	sort := ui.ButtonBase(c).Label(m.LibrarySort()).Height(ctrlH).Shrink(0).Padding(0, 12).Gap(6).Radius(ctrlR)
 	if a.menus["sort"] == nil {
 		sort.Tooltip(m.LibrarySortTooltip(sortLabel))
 	}
 	face := func() {
 		ui.Icon(c, icon).Size(15, 15).Shrink(0)
-		// 不换行且不设省略号，由外层 ClipX 渐进裁剪，避免略窄时整个文本突然变「…」
-		ui.Row(c).MinWidth(0).ClipX().Children(func() {
-			ui.Text(c, sortLabel).FontSize(fontBody).NoWrap()
-		})
+		ui.Text(c, sortLabel).FontSize(fontBody).SingleLine()
 	}
 	glassButton(sort, t, false).Children(face)
 	var items []menuChoice

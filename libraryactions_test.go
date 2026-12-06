@@ -598,3 +598,17 @@ func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 		t.Fatalf("单独取消后其他筛选条件被误清：%+v", h.a.shelf.filter)
 	}
 }
+
+func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	h.a.screen = screenMain
+	h.tt.SetSize(860, 720)
+	h.tt.Frame()
+	r, ok := h.tt.Find(zh.LibrarySort())
+	if !ok {
+		t.Fatal("找不到排序按钮")
+	}
+	if r.W < 85 {
+		t.Fatalf("860 宽下排序按钮被压窄至 %.1fpx，文字会被裁切", r.W)
+	}
+}
