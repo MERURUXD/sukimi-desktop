@@ -1,11 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"image"
+	"io"
 	"math"
+	"net/http"
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
@@ -134,11 +138,55 @@ func TestTrackPanelNoLoginPointsToSettings(t *testing.T) {
 	h.until("设置", func() bool { return h.a.section == sectionSettings && h.a.settingsTab == "tracking" })
 }
 
+func fakeRichBangumi(t *testing.T, h *harness) {
+	t.Helper()
+	fakePublicBangumi(t, h, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		body := `"type":1,"name":"Original","name_cn":"中文星海","platform":"漫画","series":true,"rating":{"score":7.2,"rank":4462,"total":29,"count":{"1":0,"2":0,"3":0,"4":0,"5":4,"6":8,"7":9,"8":10,"9":2,"10":3}},"collection":{"wish":42,"doing":35,"collect":68,"on_hold":6,"dropped":3},"tags":[{"name":"恋爱","count":18},{"name":"校园","count":14}]`
+		if r.Method == http.MethodPost {
+			_, _ = io.Copy(io.Discard, r.Body)
+			_, _ = fmt.Fprintf(w, `{"data":[{"id":7,%s}]}`, body)
+			return
+		}
+		id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/subjects/"), 10, 64)
+		_, _ = fmt.Fprintf(w, `{"id":%d,%s}`, id, body)
+	})
+}
+
 func TestTrackPanelVisual(t *testing.T) {
 	if os.Getenv("SUKIMI_UI_ARTIFACTS") == "" {
 		t.Skip("只在导出界面截图时运行")
 	}
-	h := trackPanelHarness(t, fakeTrackers)
+	// 1. 仅登录 Bangumi（最常见的纯 Bangumi 场景，带收藏分布与底部快捷栏）
+	hOnly := newHarness(t, "NONE", nil, "")
+	hOnly.fake.Chapters = 3
+	hOnly.fake.SetTrackers(fakeTrackers[:1])
+	fakeRichBangumi(t, hOnly)
+	hOnly.tt.SetSize(1400, 900)
+	hOnly.connect()
+	hOnly.until("书库", func() bool { return hOnly.tt.HasText("虚构作品 1") })
+	hOnly.click("虚构作品 1")
+	hOnly.until("详情", func() bool { return hOnly.a.detail != nil && !hOnly.a.detail.loading })
+	hOnly.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 21, TotalChapters: 0, Score: 8, DisplayScore: "8"}})
+	hOnly.a.loadMangaTracks(1)
+	hOnly.until("纯 Bangumi 已绑定", func() bool { return hOnly.tt.HasText(zh.TrackingDetails()) && hOnly.tt.HasText("7.2") })
+	saveShot(t, hOnly, "track-bgm-only-light.png")
+	hOnly.tt.SetDark(true)
+	saveShot(t, hOnly, "track-bgm-only-dark.png")
+	hOnly.tt.SetDark(false)
+	hOnly.tt.SetLocale("en")
+	saveShot(t, hOnly, "track-bgm-only-en.png")
+
+	// 2. 多追踪网站场景（未绑定猜到、已绑定、编辑面板、条目详情面板）
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	h.fake.SetTrackers(fakeTrackers)
+	fakeRichBangumi(t, h)
+	h.tt.SetSize(1400, 900)
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
 	h.until("猜到条目", func() bool { return h.tt.HasText(zh.TrackingConfirmAndBind()) })
 	saveShot(t, h, "track-guess.png")
 	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 2, TotalChapters: 3, Score: 9, DisplayScore: "9"}})
@@ -350,4 +398,81 @@ func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
 	if h.tt.HasText(zh.TrackingProgressDone()) {
 		t.Fatalf("追踪总话数未知时不应按本地话数显示「已全部读完」：%q", h.tt.Texts())
 	}
+}
+
+// 仅登录 Bangumi 且已绑定时：站内评分紧跟在我的评分下面不再出现断层空白，
+// 底部快捷操作栏与左侧「继续阅读」按钮行中线对齐，且步进器支持乐观更新和失败退回。
+func TestTrackPanelBangumiOnlyQuickBarAndTightRating(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.fake.Chapters = 3
+	h.fake.SetTrackers(fakeTrackers[:1])
+	fakeRichBangumi(t, h)
+	h.tt.SetSize(1400, 900)
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.click("虚构作品 1")
+	h.until("详情", func() bool { return h.a.detail != nil && !h.a.detail.loading })
+	h.fake.SetTracks([]apitest.Track{{
+		ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海",
+		Status: 1, LastChapterRead: 3, TotalChapters: 0, Score: 8, DisplayScore: "8",
+	}})
+	h.a.loadMangaTracks(1)
+	h.until("纯 Bangumi 已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) && h.tt.HasText("7.2") })
+	h.settle()
+
+	find := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := h.tt.Find(label)
+		if !ok {
+			t.Fatalf("找不到 %q；界面 %q", label, h.tt.Texts())
+		}
+		return r
+	}
+	aside := find(zh.TrackingBangumiAndTracking())
+	stars := find(zh.TrackingMyScore())
+	site := find(zh.TrackingBangumiDetails())
+	// 站内评分紧跟在星星下面，不再被 Spacer 推到底部拉开上百像素的空洞
+	if gap := site.Y - (stars.Y + stars.H); gap > 36 {
+		t.Fatalf("我的评分与站内评分间距 %.1fpx 过大（stars=%v, site=%v）", gap, stars, site)
+	}
+	// 收藏分布微条展示且整栏不超出 Hero 高度
+	colLabel := zh.TrackingCollections() + " " + zh.TrackingCollectionsTotal("154")
+	col := find(colLabel)
+	if col.Y+col.H > aside.Y+aside.H+1 {
+		t.Fatalf("收藏分布微条超出侧栏高度：col=%v, aside=%v", col, aside)
+	}
+	// 底部快捷栏与左侧「继续阅读」按钮行中线对齐
+	readBtn := find(zh.DetailReadWithChapter(zh.CommonContinueReading(), "第 2 话"))
+	pushBtn := find(zh.TrackingPush())
+	extBtn := find(zh.TrackingOpenBangumi())
+	if d := (pushBtn.Y + pushBtn.H/2) - (readBtn.Y + readBtn.H/2); math.Abs(float64(d)) > 1 {
+		t.Fatalf("底部快捷栏与左侧按钮行中线差 %.1fpx", d)
+	}
+	if math.Abs(float64((extBtn.X+extBtn.W)-(aside.X+aside.W))) > 1 {
+		t.Fatalf("底部快捷栏右缘 %.1f 未对齐侧栏右缘 %.1f", extBtn.X+extBtn.W, aside.X+aside.W)
+	}
+
+	// 总话数未知时「+」不被本地 3 话限制，点下去先乐观显示 4 话，落盘后保留
+	release := h.fake.Hold("UpdateTrack")
+	h.click(zh.TrackingIncrement())
+	if !h.tt.HasText(zh.TrackingReadTo("4")) || !h.tt.HasText(zh.TrackingCounter("4")) {
+		t.Fatalf("步进加一在请求途中应先乐观更新为 4 话；界面 %q", h.tt.Texts())
+	}
+	release()
+	h.until("进度落盘", func() bool {
+		r := h.a.mangaTracking(1).records
+		return len(r) == 1 && r[0].LastChapterRead == 4
+	})
+
+	// 写入失败时退回原话数
+	release = h.fake.Hold("UpdateTrack")
+	h.click(zh.TrackingDecrement())
+	if !h.tt.HasText(zh.TrackingReadTo("3")) {
+		t.Fatalf("步进减一在请求途中应先显示 3 话；界面 %q", h.tt.Texts())
+	}
+	h.fake.SetFailWrites(true)
+	release()
+	h.until("失败退回 4 话", func() bool {
+		return len(h.a.mangaTracking(1).queue) == 0 && h.tt.HasText(zh.TrackingReadTo("4"))
+	})
 }

@@ -317,7 +317,7 @@ func (a *app) sourceFilterSelect(c *ui.Context, p *sourcePage, f sourceFilter, k
 	}
 	if short && len(f.options) > 0 {
 		i := v.index
-		if capsuleTabs(c.Key("s"+key), &i, f.options...).Label(f.name).AlignSelf(ui.Start).Changed() {
+		if capsuleTabsWith(c.Key("s"+key), &i, capsuleTabsOpts{Size: sizeSM}, f.options...).Label(f.name).AlignSelf(ui.Start).Changed() {
 			a.setSourceFilterDraft(c, p, path, sourceFilterValue{kind: f.kind, index: i})
 		}
 		return
