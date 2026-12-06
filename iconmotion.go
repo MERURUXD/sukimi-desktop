@@ -110,15 +110,22 @@ func animLineIcon(c *ui.Context, ic *lineicon.Icon, size float32, stroke float64
 		}
 
 		if wantPlay {
-			if st.running && motion.Loops() {
+			if st.running && motion.Loops() && hovered {
+				// 已在循环播放且指针悬停，继续无间断循环。
 				st.stopping = false
 			} else {
 				st.running = true
-				st.stopping = false
 				st.startAt = now
+				if motion.Loops() && !hovered {
+					// 由键盘高亮（Active）或手动重播（PlaySeq）在非悬停态触发的循环动效，有界播放完整一周期后停回静止态。
+					st.stopping = true
+					st.stopAtMS = max(motion.Duration(), 1)
+				} else {
+					st.stopping = false
+				}
 			}
-		} else if !hovered && st.hovered && st.running && motion.Loops() {
-			// 循环动效移开指针后播完当前周期平稳停下。
+		} else if st.running && motion.Loops() && !hovered && !st.stopping {
+			// 非悬停状态下（如指针移开或失去焦点）播完当前周期平稳停下，防止循环动效无限重绘。
 			elapsed := max(0, float64(now.Sub(st.startAt).Microseconds())/1000.0)
 			span := max(motion.Duration(), 1)
 			st.stopping = true

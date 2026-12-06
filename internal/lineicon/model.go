@@ -44,8 +44,14 @@ type Icon struct {
 	FX       []EffectSpec         `json:"fx"`
 	W        map[string]*Snapshot `json:"w"`
 
-	// 预计算的几何缓存，避免动画每帧重复解析路径。
+	// 预计算的几何缓存，避免动画每帧重复解析路径或随机遍历 map。
 	preparedOnce sync.Once
+	snapOrder    []snapEntry
+}
+
+type snapEntry struct {
+	width float64
+	snap  *Snapshot
 }
 
 // Snapshot 保存单个线宽档位（1.5 / 2 / 2.5）下的图层快照。
@@ -327,7 +333,8 @@ func Names() []string {
 
 func (ic *Icon) prepare() {
 	ic.preparedOnce.Do(func() {
-		for _, snap := range ic.W {
+		entries := make([]snapEntry, 0, len(ic.W))
+		for k, snap := range ic.W {
 			for i := range snap.O {
 				prepareLayer(&snap.O[i])
 			}
@@ -340,7 +347,12 @@ func (ic *Icon) prepare() {
 			for i := range snap.A {
 				prepareLayer(&snap.A[i])
 			}
+			var w float64
+			fmt.Sscanf(k, "%f", &w)
+			entries = append(entries, snapEntry{width: w, snap: snap})
 		}
+		sort.Slice(entries, func(i, j int) bool { return entries[i].width < entries[j].width })
+		ic.snapOrder = entries
 	})
 }
 
@@ -370,21 +382,22 @@ func NormalizeVariant(v Variant) Variant {
 	}
 }
 
-// SnapshotFor 返回最接近线宽 s 的几何快照。
+// SnapshotFor 返回最接近线宽 s 的几何快照；等距时（如 2.25 介于 2 与 2.5 之间）按线宽升序稳定取较小档位。
 func (ic *Icon) SnapshotFor(s float64) *Snapshot {
 	ic.prepare()
 	s = NormalizeStroke(s)
-	bestKey := "2"
-	bestDist := math.MaxFloat64
-	for k := range ic.W {
-		var v float64
-		fmt.Sscanf(k, "%f", &v)
-		if d := math.Abs(v - s); d < bestDist {
+	if len(ic.snapOrder) == 0 {
+		return nil
+	}
+	best := ic.snapOrder[0]
+	bestDist := math.Abs(best.width - s)
+	for _, e := range ic.snapOrder[1:] {
+		if d := math.Abs(e.width - s); d < bestDist {
 			bestDist = d
-			bestKey = k
+			best = e
 		}
 	}
-	return ic.W[bestKey]
+	return best.snap
 }
 
 // NeedsMask 报告该图标在指定变体与线宽下渲染时是否需要 SVG 遮罩（<mask>）或复杂路径裁切。

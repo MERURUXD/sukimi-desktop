@@ -105,3 +105,15 @@ func TestSpringsBoundaryValues(t *testing.T) {
 		t.Fatalf("Settle(2s) 应接近 0，实得 %v", Settle(2.0, 2.2, 0.55))
 	}
 }
+
+func TestSnapshotForDeterministicAtMidpoint(t *testing.T) {
+	for _, name := range []string{"settings", "home", "compass", "book-open"} {
+		ic := MustGet(name)
+		want := ic.W["2"]
+		for range 200 {
+			if got := ic.SnapshotFor(2.25); got != want {
+				t.Fatalf("%s 在等距线宽 2.25 下返回了不稳定的快照", name)
+			}
+		}
+	}
+}

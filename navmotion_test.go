@@ -215,6 +215,55 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	}
 }
 
+// 非悬停触发的循环动效（键盘高亮 Active 或 Lab 全员重播 PlaySeq）应有界播完一周期后停回静止态，不无限重绘。
+func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
+	active := false
+	var seq uint64
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(lightTheme)
+		ui.Row(c).Fill().Padding(24).Gap(20).AlignItems(ui.Center).Background(lightTheme.Background).Children(func() {
+			ui.Box(c.Key("wrap-globe")).Label("globe").Size(32, 32).Center().Children(func() {
+				animIcon(c.Key("ic-globe"), iconGlobe, 24, iconAnimOpts{Active: active})
+			})
+			ui.Box(c.Key("wrap-server")).Label("server").Size(32, 32).Center().Children(func() {
+				animIcon(c.Key("ic-server"), iconServer, 24, iconAnimOpts{PlaySeq: seq})
+			})
+		})
+	}, 240, 96, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
+	tt.Frame()
+
+	gr, _ := tt.Find("globe")
+	sr, _ := tt.Find("server")
+	restGlobe := cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)
+	restServer := cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)
+
+	// 1) 通过 Active 触发地球转动（turn，900ms 周期）
+	active = true
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	if diffStrokes(restGlobe, cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)) == 0 {
+		t.Fatal("Active 触发循环动效 globe 后 250ms 未产生动画变化")
+	}
+	active = false
+	tt.Frame()
+	tt.Advance(900 * time.Millisecond)
+	if d := diffPixels(restGlobe, cropDIP(tt, 240, gr.X, gr.Y, gr.W, gr.H)); d > 0 {
+		t.Fatalf("Active 取消并播完周期后 globe 未回到静止态，差 %d 像素", d)
+	}
+
+	// 2) 通过 PlaySeq 触发服务器闪烁（variable，900ms 周期）
+	seq++
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if diffPixels(restServer, cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)) == 0 {
+		t.Fatal("PlaySeq 触发循环动效 server 后 200ms 未产生动画变化")
+	}
+	tt.Advance(1000 * time.Millisecond)
+	if d := diffPixels(restServer, cropDIP(tt, 240, sr.X, sr.Y, sr.W, sr.H)); d > 0 {
+		t.Fatalf("PlaySeq 播完周期后 server 未回到静止态，差 %d 像素", d)
+	}
+}
+
 func crop(t *testing.T, tt *ui.Tester, width float32, label string) *image.RGBA {
 	t.Helper()
 	r, ok := tt.Find(label)
