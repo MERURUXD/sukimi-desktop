@@ -253,7 +253,25 @@ func storeChapter(ctx context.Context, s backend.Conn, disk *diskcache.Cache, st
 	return nil
 }
 
+func (a *app) askDeleteOffline(ids []int) {
+	if a.offStore() == nil || len(ids) == 0 {
+		return
+	}
+	if !a.offlineDeleteConfirmed(ids) {
+		a.offlineDeleteConfirm = slices.Clone(ids)
+		a.offlineDeleteUntil = a.now.Add(removeArm)
+		a.sayFor(a.messages().DetailDeleteLocalCopyConfirmation(), removeArm)
+		return
+	}
+	a.deleteOffline(ids)
+}
+
+func (a *app) offlineDeleteConfirmed(ids []int) bool {
+	return len(ids) > 0 && slices.Equal(a.offlineDeleteConfirm, ids) && a.now.Before(a.offlineDeleteUntil)
+}
+
 func (a *app) deleteOffline(ids []int) {
+	a.offlineDeleteConfirm = nil
 	st := a.offStore()
 	if st == nil || len(ids) == 0 {
 		return

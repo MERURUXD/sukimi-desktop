@@ -78,34 +78,36 @@ type app struct {
 	byID           mangaIndex
 	libraryWriting bool
 	// libraryPending 记下书库写期间被挡下的重载，写结束后补跑一次（见 endLibraryWrite）
-	libraryPending bool
-	libraryAdd     *libraryAddition
-	catSheet       *categorySheet
-	closeAsk       *closeAsk
-	trackSheet     *trackSheet
-	unbindShown    *trackRemoval
-	unbindOpen     bool
-	categoryWrite  categoryWrite
-	libraryQuery   int
-	removeConfirm  []int
-	removedLibrary map[int]bool
-	removeUntil    time.Time
-	cache          shelfCache
-	visible        []*manga
-	shelfList      ui.ListState
-	shelfCols      int
-	shelfCtrlY     float32
-	shelfCtrlSeen  bool
-	shelfSearch    ui.Handle
-	coverJobs      chan<- coverJob
-	heldNotices    []func() // 封面已取好、等 NSFW 标记读到再发的通知
-	heldFeeds      []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
-	covers         map[*ui.Bitmap]*coverUse
-	coverBytes     int
-	now            time.Time
-	scale          float32 // 仅 Draw 阶段能读取，供封面尺寸计算
-	live           bool
-	wasLive        bool // 会话内推送曾连上：再连上表示断过线，需补查
+	libraryPending       bool
+	libraryAdd           *libraryAddition
+	catSheet             *categorySheet
+	closeAsk             *closeAsk
+	trackSheet           *trackSheet
+	unbindShown          *trackRemoval
+	unbindOpen           bool
+	categoryWrite        categoryWrite
+	libraryQuery         int
+	removeConfirm        []int
+	removedLibrary       map[int]bool
+	removeUntil          time.Time
+	offlineDeleteConfirm []int
+	offlineDeleteUntil   time.Time
+	cache                shelfCache
+	visible              []*manga
+	shelfList            ui.ListState
+	shelfCols            int
+	shelfCtrlY           float32
+	shelfCtrlSeen        bool
+	shelfSearch          ui.Handle
+	coverJobs            chan<- coverJob
+	heldNotices          []func() // 封面已取好、等 NSFW 标记读到再发的通知
+	heldFeeds            []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
+	covers               map[*ui.Bitmap]*coverUse
+	coverBytes           int
+	now                  time.Time
+	scale                float32 // 仅 Draw 阶段能读取，供封面尺寸计算
+	live                 bool
+	wasLive              bool // 会话内推送曾连上：再连上表示断过线，需补查
 	// outage 是推送断开后探测也不通（见 outage.go）；outageShown 是提示条是否已按它增删过
 	outage, probingOutage, outageShown bool
 	job                                *updateJob
@@ -294,6 +296,7 @@ func (a *app) resetSession() {
 	a.offlineOrphans.items, a.offlineOrphans.confirm = nil, nil
 	a.sourcePrefs = nil
 	a.removeConfirm = nil
+	a.offlineDeleteConfirm = nil
 	a.removedLibrary = nil
 	a.downloadChanges = downloadChanges{}
 	a.marks, a.laterList, a.awayState, a.nsfwRevealed = markState{}, laterList{}, awayState{}, false

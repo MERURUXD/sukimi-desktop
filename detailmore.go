@@ -34,6 +34,7 @@ func (a *app) detailEscape() {
 	switch d := a.detail; {
 	case d == nil:
 	case d.picking:
+		a.offlineDeleteConfirm = nil
 		d.togglePicking()
 	default:
 		a.closeDetail()
@@ -297,9 +298,13 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 		}
 	}
 	deleteLocal := len(idx) > 0 && len(kept) == len(idx)
+	deleteLocalConfirmed := deleteLocal && a.offlineDeleteConfirmed(kept)
 	localLabel := m.DetailSaveLocally()
 	if deleteLocal {
 		localLabel = m.DetailDeleteLocalCopy()
+		if deleteLocalConfirmed {
+			localLabel = m.DetailConfirmDeleteLocalCopy()
+		}
 	}
 	bookmarked := d.allBookmarked(idx)
 	bookmarkLabel := m.DetailAddBookmarks()
@@ -318,7 +323,10 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 				d.picked[i] = true
 			}
 		}
-	}, d.togglePicking, func(none, compact bool) {
+	}, func() {
+		a.offlineDeleteConfirm = nil
+		d.togglePicking()
+	}, func(none, compact bool) {
 		if barAction(c, "mark-read", m.DetailMarkRead(), iconCheckAll, false, none, compact).Clicked() {
 			a.markChapters(d, idx, true)
 			d.togglePicking()
@@ -332,8 +340,8 @@ func (a *app) chapterPickBar(c *ui.Context, d *detail, w float32) {
 		}
 		if a.off != nil {
 			if deleteLocal {
-				if barAction(c, "delete-local", localLabel, iconOffline, false, none, compact).Clicked() {
-					a.deleteOffline(kept)
+				if barAction(c, "delete-local", localLabel, iconOffline, deleteLocalConfirmed, none, compact).Clicked() {
+					a.askDeleteOffline(kept)
 				}
 			} else if barAction(c, "save-local", localLabel, iconOffline, false, none, compact).Clicked() {
 				a.saveOffline(d, idx)

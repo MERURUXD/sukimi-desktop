@@ -341,3 +341,22 @@ func TestServerLostOffersOfflineShelf(t *testing.T) {
 	h.click(zh.ServerLostReadOffline())
 	h.until("进离线书架", func() bool { return h.a.screen == screenOffline })
 }
+
+func TestBulkDeleteOfflineRequiresConfirm(t *testing.T) {
+	h, id := offlineHarness(t)
+	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
+	h.a.detail.togglePicking()
+	h.tt.Frame()
+	h.click(zh.DetailChapterRowUnread("第 3 话"))
+	h.tt.Frame()
+	h.click(zh.DetailDeleteLocalCopy())
+	h.tt.Frame()
+	if !h.a.offlineHas(id) {
+		t.Fatal("第一次点击批量删除离线章节不应直接删除")
+	}
+	if !h.tt.HasText(zh.DetailConfirmDeleteLocalCopy()) {
+		t.Fatal("第一次点击后未切换为确认删除状态")
+	}
+	h.click(zh.DetailConfirmDeleteLocalCopy())
+	h.until("二次确认后删掉本机副本", func() bool { return !h.a.offlineHas(id) })
+}

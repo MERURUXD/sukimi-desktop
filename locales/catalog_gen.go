@@ -2721,6 +2721,16 @@ func (msgs Messages) DetailCloseEsc() string {
 	return Catalog.Format(msgs.locale, "detailCloseEsc", nil)
 }
 
+// DetailConfirmDeleteLocalCopy says "确定删除本机副本"
+// in the language the app shows.
+func DetailConfirmDeleteLocalCopy() string { return In(i18n.Locale()).DetailConfirmDeleteLocalCopy() }
+
+// DetailConfirmDeleteLocalCopy says "确定删除本机副本"
+// in the language of msgs.
+func (msgs Messages) DetailConfirmDeleteLocalCopy() string {
+	return Catalog.Format(msgs.locale, "detailConfirmDeleteLocalCopy", nil)
+}
+
 // DetailConfirmRemoveLibrary says "确定移出书库"
 // in the language the app shows.
 func DetailConfirmRemoveLibrary() string { return In(i18n.Locale()).DetailConfirmRemoveLibrary() }
@@ -2759,6 +2769,18 @@ func DetailDeleteLocalCopy() string { return In(i18n.Locale()).DetailDeleteLocal
 // in the language of msgs.
 func (msgs Messages) DetailDeleteLocalCopy() string {
 	return Catalog.Format(msgs.locale, "detailDeleteLocalCopy", nil)
+}
+
+// DetailDeleteLocalCopyConfirmation says "再次点击「确定删除本机副本」确认"
+// in the language the app shows.
+func DetailDeleteLocalCopyConfirmation() string {
+	return In(i18n.Locale()).DetailDeleteLocalCopyConfirmation()
+}
+
+// DetailDeleteLocalCopyConfirmation says "再次点击「确定删除本机副本」确认"
+// in the language of msgs.
+func (msgs Messages) DetailDeleteLocalCopyConfirmation() string {
+	return Catalog.Format(msgs.locale, "detailDeleteLocalCopyConfirmation", nil)
 }
 
 // DetailDescriptionAccessible says "简介"
