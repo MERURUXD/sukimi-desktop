@@ -141,7 +141,7 @@ func (a *app) batchRow(c *ui.Context, b *batchMigration, it *batchItem) {
 				case b.needsChoice(it):
 					s.TextColor(t.Text)
 				default:
-					s.TextColor(t.TextMuted)
+					s.TextColor(kitTokens(c).InkSecondary)
 				}
 			})
 			switch {

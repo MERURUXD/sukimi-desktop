@@ -25,7 +25,7 @@ func (a *app) closePromptView(c *ui.Context) {
 				kitRadioRow(c, "close-"+o.value, &q.pick, o.value, o.label, "", false)
 			}
 		}).Gap(2).Margin(14, 0, 0, 0)
-		ui.Text(c, locales.In(c.Locale()).ClosePromptHint()).FontSize(fontSmall).TextColor(t.TextMuted).Margin(12, rowPadX, 0, rowPadX)
+		ui.Text(c, locales.In(c.Locale()).ClosePromptHint()).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).Margin(12, rowPadX, 0, rowPadX)
 		ui.Row(c).Gap(8).Margin(18, 8, 0, 8).Children(func() {
 			ui.Spacer(c)
 			softPill(c, locales.In(c.Locale()).CommonCancel()).OnClick(func() { q.open = false })

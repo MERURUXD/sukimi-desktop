@@ -142,7 +142,7 @@ func panelGroup(c *ui.Context, title string) {
 }
 
 func panelHint(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
+	ui.Text(c, s).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).Wrap()
 }
 
 func panelLine(c *ui.Context, label string, control func()) {
@@ -248,7 +248,7 @@ func panelSwitch(c *ui.Context, label string, on bool, set func(bool)) {
 func percentSlider(c *ui.Context, label string, v *float64, lo, hi float64, changed func()) {
 	ui.Row(c.Key(label)).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
 		slider(c.Key("slider"), v, lo, hi).Step(5).Label(label).Width(150).OnChange(changed)
-		ui.Textf(c, "%d%%", int(*v)).Width(40).TextAlign(ui.End).FontSize(fontSmall).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+		ui.Textf(c, "%d%%", int(*v)).Width(40).TextAlign(ui.End).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).FontFeatures("tnum")
 	})
 }
 
