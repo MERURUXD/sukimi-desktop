@@ -122,7 +122,7 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 			ui.Text(c, serverHost(locales.In(c.Locale()), a.server)).FontSize(fontBody).FontWeight(600).SingleLine()
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-				ui.Text(c, live).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, live).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).SingleLine()
 			})
 		})
 		if !gear {
@@ -189,7 +189,7 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 			if n.section == sectionDownload && a.downloads != nil {
 				if k := a.downloads.pending(); k > 0 {
 					s := strconv.Itoa(k)
-					ui.Text(c, s).Label(locales.In(c.Locale()).NavPendingDownloads(k)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
+					ui.Text(c, s).Label(locales.In(c.Locale()).NavPendingDownloads(k)).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).FontFeatures("tnum")
 				}
 			}
 		})
@@ -200,5 +200,5 @@ func (a *app) navList(c *ui.Context, t *ui.Theme) {
 
 // 读屏标签加「分组」后缀，避免与同名侧栏项（如设置里的「服务端」）混淆。
 func navGroup(c *ui.Context, t *ui.Theme, s string) ui.Element {
-	return ui.Text(c, s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Padding(10, 12, 4)
+	return ui.Text(c, s).Label(locales.In(c.Locale()).CommonSectionGroup(s)).FontSize(fontSmall).FontWeight(600).TextColor(kitTokens(c).InkSecondary).Padding(10, 12, 4)
 }

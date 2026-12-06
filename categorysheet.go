@@ -93,7 +93,6 @@ func (a *app) categorySheetView(c *ui.Context) {
 }
 
 func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryChoice, busy bool) {
-	t := c.Theme()
 	m := locales.In(c.Locale())
 	some := 0
 	if len(sh.ids) > 1 && !k.inAll {
@@ -109,7 +108,7 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 			ui.Spinner(c).Size(14, 14).Opacity(0.6)
 		}
 		if some > 0 {
-			ui.Text(c, m.LibraryAlreadyInCategories(some)).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, m.LibraryAlreadyInCategories(some)).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).Shrink(0)
 		}
 	})
 	// 真正的变化等服务端回来

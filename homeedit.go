@@ -106,7 +106,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 		popIn(c, panel.TransformOrigin(1, 0), menuEnterScale, 0, menuExit)
 		panel.OnShortcut(0, ui.KeyEscape, close)
 		panel.Children(func() {
-			ui.Text(c, m.HomeAddWidget()).FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(t.TextMuted).Padding(0, 8, 4, 8).Shrink(0)
+			ui.Text(c, m.HomeAddWidget()).FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(kitTokens(c).InkSecondary).Padding(0, 8, 4, 8).Shrink(0)
 			if len(hidden) == 0 {
 				ui.Text(c, m.HomeAllWidgetsAdded()).FontSize(fontBody).TextColor(t.TextMuted).Padding(8)
 			}
@@ -117,7 +117,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 					ui.Row(c.Key("add:" + id)).Padding(8).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 							ui.Text(c, title).FontSize(fontBody).FontWeight(600).SingleLine()
-							ui.Text(c, homeEmptyHintText(m, module.id)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+							ui.Text(c, homeEmptyHintText(m, module.id)).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).SingleLine().MinWidth(0)
 						})
 						solidFace(c, ui.ButtonBase(c.Key("add")).Label(m.HomeAddWidgetTitle(title)).Size(28, 28).Radius(14).Center().Shrink(0), t.Text, 14).
 							Children(func() { ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.Background) }).
