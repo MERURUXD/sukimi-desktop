@@ -629,3 +629,37 @@ func TestBatchMigrationCarriesNSFWWhenAddResponseLost(t *testing.T) {
 		t.Fatalf("重读确认已入库，目标图源该标上：%q", v)
 	}
 }
+
+func TestBatchMigrationSingleRowRetryLeavesOthersUntouched(t *testing.T) {
+	h := isolatedLibraryHarness(t)
+	var failFirst atomic.Bool
+	failFirst.Store(true)
+	trackingResponses(t, h, func(op string, body []byte) []byte {
+		if op == "AddLibraryManga" && failFirst.Swap(false) {
+			return []byte(`{"errors":[{"message":"首次入库失败"}]}`)
+		}
+		return body
+	})
+	b := readyBatch(t, h)
+	// 先只试迁第一部让其失败，再保留第二部为待迁，点第一部行内「重试」只重迁第一部。
+	b.items[1].state = batchSkipped
+	h.a.startBatch()
+	h.until("首部失败", func() bool { return b.phase == batchDone && !h.a.migrationActive() })
+	if b.items[0].state != batchFailed {
+		t.Fatalf("首部应失败：%d", b.items[0].state)
+	}
+	b.items[1].state = batchReady
+	h.a.screen = screenMain
+	h.tt.Frame()
+	if !h.tt.HasText(zh.CommonRetry()) {
+		t.Fatalf("失败行缺少就地重试按钮：%q", h.tt.Texts())
+	}
+	h.click(zh.CommonRetry())
+	h.until("单行重试完成", func() bool { return b.phase == batchDone && !h.a.migrationActive() && !h.a.trackingPending() })
+	if b.items[0].state != batchMigrated {
+		t.Fatalf("单行重试后首部未迁成：%d", b.items[0].state)
+	}
+	if b.items[1].state != batchReady {
+		t.Fatalf("单行重试误跑了另一部待迁项：%d", b.items[1].state)
+	}
+}

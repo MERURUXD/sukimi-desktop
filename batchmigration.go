@@ -418,12 +418,33 @@ func runBatchJob(ctx context.Context, s backend.Conn, m *migrationState, unconfi
 
 func (a *app) startBatch() {
 	b := a.batchMig
-	if b == nil || b.running() || b.searching() || b.chosen() == 0 || a.conn == nil || a.quitting != quitRunning || a.migrationActive() {
+	if b == nil {
+		return
+	}
+	var items []*batchItem
+	for _, it := range b.items {
+		if it.runnable() {
+			items = append(items, it)
+		}
+	}
+	a.startBatchItems(items)
+}
+
+func (a *app) retryBatchItem(it *batchItem) {
+	if it == nil || (it.state != batchFailed && it.state != batchUnconfirmed) {
+		return
+	}
+	a.startBatchItems([]*batchItem{it})
+}
+
+func (a *app) startBatchItems(items []*batchItem) {
+	b := a.batchMig
+	if b == nil || b.running() || b.searching() || len(items) == 0 || a.conn == nil || a.quitting != quitRunning || a.migrationActive() {
 		return
 	}
 	var jobs []batchJob
 	targets := map[int]bool{}
-	for _, it := range b.items {
+	for _, it := range items {
 		if !it.runnable() {
 			continue
 		}
@@ -445,6 +466,9 @@ func (a *app) startBatch() {
 		m := *it.mig
 		m.cleanupKeys = slices.Clone(m.cleanupKeys)
 		jobs = append(jobs, batchJob{it: it, m: m, to: it.to.source, state: it.state, err: it.err})
+	}
+	if len(jobs) == 0 {
+		return
 	}
 	if !a.startLibraryWrite() {
 		b.problem = locales.Messages.MigrationBusy
