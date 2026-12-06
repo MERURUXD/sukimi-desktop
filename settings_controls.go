@@ -53,8 +53,10 @@ func settingSwitchWhy(c *ui.Context, key, label, hint string, value, off bool, w
 	return changed
 }
 
-// 仅在用户未编辑（text == base）时跟随服务端值更新，保存失败保留输入。
-type textDraft struct{ text, base string }
+// 仅在用户未编辑（text == base）时跟随服务端值更新，保存失败保留输入并在原处报错。
+type textDraft struct{ text, base, err, errText string }
+
+func (d *textDraft) clearErr() { d.err, d.errText = "", "" }
 
 func (a *app) draftText(key, value string) *textDraft {
 	if a.settingTexts == nil {
@@ -70,6 +72,10 @@ func (a *app) draftText(key, value string) *textDraft {
 			d.text = value
 		}
 		d.base = value
+		d.clearErr()
+	}
+	if d.err != "" && (d.text != d.errText || d.text == d.base) {
+		d.clearErr()
 	}
 	return d
 }
@@ -92,8 +98,12 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 			return
 		}
 		if err := save(strings.TrimSpace(d.text)); err != nil {
-			a.fail(settingsErrorMessage(m, err))
+			msg := settingsErrorMessage(m, err)
+			d.err, d.errText = msg, d.text
+			a.fail(msg)
+			return
 		}
+		d.clearErr()
 	}
 	w := o.width
 	switch {
@@ -108,14 +118,20 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	row := settingRow(c, label, hint, func() {
 		ui.Row(c.Key("txt-" + key)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if d.text != d.base && !o.off {
-				softButton(c.Key("settings-draft-undo-"+key), m.SettingsActionUndo()).OnClick(func() { d.text = d.base })
+				softButton(c.Key("settings-draft-undo-"+key), m.SettingsActionUndo()).OnClick(func() {
+					d.text = d.base
+					d.clearErr()
+				})
 				settingsSolidButton(c, "settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
 			}
 			_, in := kitTextInput(c.Key("field"), &d.text, kitInputOpts{Size: sizeSM, Width: w, Label: label, Placeholder: o.placeholder,
-				Unit: o.unit, Password: o.password, Disabled: o.off})
+				Unit: o.unit, Password: o.password, Disabled: o.off, Invalid: d.err != ""})
 			in.OnSubmit(commit)
 		})
 	})
+	if d.err != "" {
+		problemLine(c, d.err, nil)
+	}
 	if o.why != "" {
 		row.Tooltip(o.why)
 	}

@@ -288,10 +288,10 @@ func (a *app) suwayomiImportSettings(c *ui.Context, s *backupView) {
 		field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportLoginPlaceholder(), &f.user, false)
+				field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
 			})
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportLoginPlaceholder(), &f.pass, true)
+				field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
 			})
 			label := m.SettingsSuwayomiImportStart()
 			if s.fetching {

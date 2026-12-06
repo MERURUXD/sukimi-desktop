@@ -182,19 +182,29 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 						if v != "" {
 							n, err := strconv.Atoi(v)
 							if err != nil || n < 1 || n > 100 {
-								a.fail(m.SettingsConversionQualityError())
+								msg := m.SettingsConversionQualityError()
+								d.err, d.errText = msg, d.text
+								a.fail(msg)
 								return
 							}
 							f := float64(n) / 100
 							qv = &f
 						}
+						d.clearErr()
 						save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
 					}
 					_, in := kitTextInput(c.Key("q"), &d.text, kitInputOpts{Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
-						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off})
+						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off, Invalid: d.err != ""})
 					in.OnSubmit(commit)
 					if d.text != d.base && !off {
+						softButton(c.Key("settings-conversion-quality-undo-"+rk), m.SettingsActionUndo()).OnClick(func() {
+							d.text = d.base
+							d.clearErr()
+						})
 						settingsSolidButton(c, "settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
+					}
+					if d.err != "" {
+						problemLine(c, d.err, nil)
 					}
 				}
 				toolButton(c, "del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
