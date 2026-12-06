@@ -680,7 +680,10 @@ func (a *app) libraryView(c *ui.Context) {
 			case a.libraryErr != nil:
 				failBlock(c, a.libraryErr(m), a.loadLibrary)
 			default:
-				emptyBlock(c, m.LibraryEmpty(), "")
+				ui.Column(c).Gap(12).AlignItems(ui.Start).Children(func() {
+					emptyBlock(c, m.LibraryEmpty(), m.LibraryEmptyHint())
+					softButton(c.Key("library-empty-browse"), m.LibraryEmptyAction()).OnClick(func() { a.section = sectionBrowse })
+				})
 			}
 		})
 		return
@@ -744,6 +747,7 @@ func (a *app) libraryView(c *ui.Context) {
 				}
 			case len(a.visible) == 0:
 				empty := m.LibraryNoMatch()
+				noLibrary := false
 				switch {
 				case a.shelf.category == laterCategory && len(a.laterItems()) == 0:
 					empty = m.LibraryNoReadLater()
@@ -751,8 +755,16 @@ func (a *app) libraryView(c *ui.Context) {
 					empty = m.LibraryNoFavorites()
 				case a.shelf.category != laterCategory && len(a.mangas) == 0:
 					empty = m.LibraryNoLibrary()
+					noLibrary = true
 				}
-				ui.Text(c, empty).TextColor(t.TextMuted).Wrap().Padding(60, shelfRight, 0, pageLeft)
+				if noLibrary {
+					ui.Column(c).Gap(12).AlignItems(ui.Start).Padding(60, shelfRight, 0, pageLeft).Children(func() {
+						ui.Text(c, empty).TextColor(t.TextMuted).Wrap()
+						softButton(c.Key("library-empty-browse"), m.LibraryEmptyAction()).OnClick(func() { a.section = sectionBrowse })
+					})
+				} else {
+					ui.Text(c, empty).TextColor(t.TextMuted).Wrap().Padding(60, shelfRight, 0, pageLeft)
+				}
 			default:
 				ui.Row(c).Gap(tileGapX).Padding(0, shelfRight, tileGapY, pageLeft).AlignItems(ui.Start).Children(func() {
 					for k := 0; k < cols; k++ {

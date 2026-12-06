@@ -1215,6 +1215,36 @@ func (msgs Messages) BrowseNoResults(sources string) string {
 	return Catalog.Format(msgs.locale, "browseNoResults", map[string]any{"sources": sources})
 }
 
+// BrowseSearchNoSources says "暂无可用图源"
+// in the language the app shows.
+func BrowseSearchNoSources() string { return In(i18n.Locale()).BrowseSearchNoSources() }
+
+// BrowseSearchNoSources says "暂无可用图源"
+// in the language of msgs.
+func (msgs Messages) BrowseSearchNoSources() string {
+	return Catalog.Format(msgs.locale, "browseSearchNoSources", nil)
+}
+
+// BrowseSearchNoSourcesHint says "安装扩展后即可在这里跨图源搜索作品"
+// in the language the app shows.
+func BrowseSearchNoSourcesHint() string { return In(i18n.Locale()).BrowseSearchNoSourcesHint() }
+
+// BrowseSearchNoSourcesHint says "安装扩展后即可在这里跨图源搜索作品"
+// in the language of msgs.
+func (msgs Messages) BrowseSearchNoSourcesHint() string {
+	return Catalog.Format(msgs.locale, "browseSearchNoSourcesHint", nil)
+}
+
+// BrowseSearchOpenExtensions says "管理扩展"
+// in the language the app shows.
+func BrowseSearchOpenExtensions() string { return In(i18n.Locale()).BrowseSearchOpenExtensions() }
+
+// BrowseSearchOpenExtensions says "管理扩展"
+// in the language of msgs.
+func (msgs Messages) BrowseSearchOpenExtensions() string {
+	return Catalog.Format(msgs.locale, "browseSearchOpenExtensions", nil)
+}
+
 // BrowseNoSourcesBody says "在「扩展」中安装扩展后，其图源将显示在这里"
 // in the language the app shows.
 func BrowseNoSourcesBody() string { return In(i18n.Locale()).BrowseNoSourcesBody() }
@@ -7939,6 +7969,26 @@ func LibraryEmpty() string { return In(i18n.Locale()).LibraryEmpty() }
 // in the language of msgs.
 func (msgs Messages) LibraryEmpty() string {
 	return Catalog.Format(msgs.locale, "libraryEmpty", nil)
+}
+
+// LibraryEmptyAction says "前往浏览"
+// in the language the app shows.
+func LibraryEmptyAction() string { return In(i18n.Locale()).LibraryEmptyAction() }
+
+// LibraryEmptyAction says "前往浏览"
+// in the language of msgs.
+func (msgs Messages) LibraryEmptyAction() string {
+	return Catalog.Format(msgs.locale, "libraryEmptyAction", nil)
+}
+
+// LibraryEmptyHint says "从「浏览」中发现作品并加入书库"
+// in the language the app shows.
+func LibraryEmptyHint() string { return In(i18n.Locale()).LibraryEmptyHint() }
+
+// LibraryEmptyHint says "从「浏览」中发现作品并加入书库"
+// in the language of msgs.
+func (msgs Messages) LibraryEmptyHint() string {
+	return Catalog.Format(msgs.locale, "libraryEmptyHint", nil)
 }
 
 // LibraryErrorMissingMarks says "服务端未返回标记"
@@ -22195,16 +22245,28 @@ func (msgs Messages) SettingsSuwayomiImportAddressPlaceholder() string {
 	return Catalog.Format(msgs.locale, "settingsSuwayomiImportAddressPlaceholder", nil)
 }
 
-// SettingsSuwayomiImportLoginPlaceholder says "需登录时填写"
+// SettingsSuwayomiImportPassPlaceholder says "密码（需登录时填写）"
 // in the language the app shows.
-func SettingsSuwayomiImportLoginPlaceholder() string {
-	return In(i18n.Locale()).SettingsSuwayomiImportLoginPlaceholder()
+func SettingsSuwayomiImportPassPlaceholder() string {
+	return In(i18n.Locale()).SettingsSuwayomiImportPassPlaceholder()
 }
 
-// SettingsSuwayomiImportLoginPlaceholder says "需登录时填写"
+// SettingsSuwayomiImportPassPlaceholder says "密码（需登录时填写）"
 // in the language of msgs.
-func (msgs Messages) SettingsSuwayomiImportLoginPlaceholder() string {
-	return Catalog.Format(msgs.locale, "settingsSuwayomiImportLoginPlaceholder", nil)
+func (msgs Messages) SettingsSuwayomiImportPassPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsSuwayomiImportPassPlaceholder", nil)
+}
+
+// SettingsSuwayomiImportUserPlaceholder says "账号（需登录时填写）"
+// in the language the app shows.
+func SettingsSuwayomiImportUserPlaceholder() string {
+	return In(i18n.Locale()).SettingsSuwayomiImportUserPlaceholder()
+}
+
+// SettingsSuwayomiImportUserPlaceholder says "账号（需登录时填写）"
+// in the language of msgs.
+func (msgs Messages) SettingsSuwayomiImportUserPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsSuwayomiImportUserPlaceholder", nil)
 }
 
 // SettingsSuwayomiImportStart says "恢复"

@@ -148,7 +148,9 @@ func (a *app) searchOne(s *search, h *searchHit) {
 }
 
 func (a *app) searchDone(s *search, h *searchHit, r backend.Page[backend.Manga], err error) {
-	s.order = append(s.order, h)
+	if !slices.Contains(s.order, h) {
+		s.order = append(s.order, h)
+	}
 	switch {
 	case err != nil && ctxTimedOut(err):
 		h.state, h.err = searchFail, func(m locales.Messages) string { return m.BrowseSearchTimeout(int(searchWaitFor.Seconds())) }
@@ -173,7 +175,6 @@ func ctxTimedOut(err error) bool {
 
 func (a *app) retrySearch(s *search, h *searchHit) {
 	h.state, h.err, h.items = searchWait, nil, nil
-	s.order = slices.DeleteFunc(s.order, func(x *searchHit) bool { return x == h })
 	a.searchOne(s, h)
 }
 
@@ -181,7 +182,9 @@ func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 	pass := func(h *searchHit) bool {
 		return langPass(s.lang.current(nil), langGroup(h.src.lang))
 	}
+	inOrder := make(map[*searchHit]bool, len(s.order))
 	for _, h := range s.order {
+		inOrder[h] = true
 		if !pass(h) {
 			continue
 		}
@@ -189,10 +192,13 @@ func (s *search) shown() (groups []*searchHit, waiting int, none []string) {
 			none = append(none, h.src.name)
 		} else {
 			groups = append(groups, h)
+			if h.state == searchWait {
+				waiting++
+			}
 		}
 	}
 	for _, h := range s.hits {
-		if pass(h) && h.state == searchWait {
+		if !inOrder[h] && pass(h) && h.state == searchWait {
 			groups = append(groups, h)
 			waiting++
 		}
@@ -245,10 +251,36 @@ func (a *app) searchView(c *ui.Context) {
 						ui.Text(c, m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
 					case a.sourcesFailed(s):
 						failBlock(c, a.browse.srcState.err(m), a.loadSources).Margin(12, 0, 0, 0)
+					case a.browse != nil && a.browse.srcState.loaded && len(a.browse.sources) == 0 && len(groups) == 0 && len(lib) == 0:
+						ui.Column(c).Gap(12).AlignItems(ui.Start).Children(func() {
+							emptyBlock(c, m.BrowseSearchNoSources(), m.BrowseSearchNoSourcesHint())
+							action := m.LibraryEmptyAction()
+							if a.admin() {
+								action = m.BrowseSearchOpenExtensions()
+							}
+							softButton(c.Key("search-no-sources"), action).OnClick(func() {
+								a.section = sectionBrowse
+								if a.admin() && a.browse != nil {
+									a.browse.tab = 1
+									a.loadExtensions()
+								}
+							})
+						})
 					}
 				})
 			default:
 				a.searchGroup(c, s, groups[i-2], nil)
+			}
+		}).ItemKey(func(i int) any {
+			switch {
+			case i == 0:
+				return "head"
+			case i == 1:
+				return "lib"
+			case i == n-1:
+				return "tail"
+			default:
+				return "src:" + groups[i-2].src.id
 			}
 		}).Fill()
 		topEdgeScrim(c, "search-scrim", s.bar.stuck(&s.list))

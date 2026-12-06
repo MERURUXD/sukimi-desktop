@@ -164,3 +164,37 @@ func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
 		t.Errorf("服务端收到 %d 次搜索，应只有这一轮的 %d 次", n, want)
 	}
 }
+
+func TestSearchRetryKeepsGroupPosition(t *testing.T) {
+	a := &searchHit{src: source{id: "1", name: "图源 A", lang: "zh"}, state: searchFail}
+	b := &searchHit{src: source{id: "2", name: "图源 B", lang: "zh"}, state: searchOK}
+	s := &search{order: []*searchHit{a, b}, hits: []*searchHit{a, b}}
+	a.state = searchWait // 模拟 retrySearch 将首组置回等待，不从 order 移出
+	groups, waiting, _ := s.shown()
+	if waiting != 1 || len(groups) != 2 || groups[0] != a || groups[1] != b {
+		t.Fatalf("重试后分组顺序跳位：groups=%v waiting=%d", groups, waiting)
+	}
+}
+
+func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.a.screen, h.a.section = screenMain, sectionLib
+	h.a.libraryLoaded = true
+	h.tt.Frame()
+	if !h.tt.HasText(zh.LibraryEmptyAction()) {
+		t.Fatalf("空书库缺少前往浏览引导：%q", h.tt.Texts())
+	}
+	h.click(zh.LibraryEmptyAction())
+	h.tt.Frame()
+	if h.a.section != sectionBrowse {
+		t.Fatalf("点击空书库引导后未切到浏览页：%q", h.a.section)
+	}
+
+	h.a.browse = &browse{srcState: loadState{loaded: true}}
+	h.a.search = &search{q: "空图源测试", cols: 3}
+	h.a.section = sectionSearch
+	h.tt.Frame()
+	if !h.tt.HasText(zh.BrowseSearchNoSources()) {
+		t.Fatalf("零图源搜索缺少空状态提示：%q", h.tt.Texts())
+	}
+}
