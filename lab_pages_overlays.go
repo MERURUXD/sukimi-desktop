@@ -68,7 +68,7 @@ func (l *labState) overlaysPage(c *ui.Context) {
 			}, func() {
 				ui.Column(c).Padding(16).Gap(12).Children(func() {
 					ui.Text(c, m.LabOvQuickFilter()).FontSize(fontTitle).FontWeight(600)
-					capsuleTabs(c.Key("ov-pop-tabs"), &l.popFilterTab, m.CommonAll(), m.DetailStatusOngoing(), m.DetailStatusCompleted())
+					capsuleTabsWith(c.Key("ov-pop-tabs"), &l.popFilterTab, capsuleTabsOpts{Size: sizeSM}, m.CommonAll(), m.DetailStatusOngoing(), m.DetailStatusCompleted())
 					ui.Row(c).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, m.LabOvOnlyUnread()).FontSize(fontBody).Grow(1)
 						toggle(c.Key("ov-pop-unread"), &l.popOnlyUnread).Label(m.LabOvOnlyUnread())

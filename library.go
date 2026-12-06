@@ -1000,12 +1000,11 @@ func (b *pageBar) scrollTop(list *ui.ListState) {
 // applyInFlowLeftClip 为左侧选项卡留出弹性拉伸与抬起镜片的左右溢出余量；
 // 仅在窗口缩窄、右侧 spacer 消失时收紧右裁切，防止与右侧搜索栏重叠。
 func applyInFlowLeftClip(leftRow, spacer ui.Element) {
-	const overhang = float32(16)
 	rightPad := float32(0)
 	if sw := spacer.LayoutBounds().W; sw > 1 {
-		rightPad = min(sw+stickyGap, overhang)
+		rightPad = min(sw+stickyGap, tabsLensRoom)
 	}
-	leftRow.ClipInset(-barH, -rightPad, -barH, -overhang, 0)
+	leftRow.ClipInset(-barH, -rightPad, -barH, -tabsLensRoom, 0)
 }
 
 func (b *pageBar) inFlow(c *ui.Context, list *ui.ListState, key string, rightMin float32, left, right func()) {
@@ -1148,9 +1147,10 @@ func (a *app) libraryTabs(c *ui.Context) {
 		for k, t := range tabs {
 			names[k] = t.label(m)
 		}
-		// 分类多到放不下时横向滚动（Shift + 滚轮、触控板），不裁掉右边的。内边距留给焦点框，外边距抵掉它
+		// 分类多到放不下时横向滚动（Shift + 滚轮、触控板），不裁掉右边的。
+		// 内边距留足 tabsLensRoom 给焦点框、抬起膨胀的玻璃镜片、边缘弹性拉伸与浮影，外边距抵掉它不占布局尺寸。
 		ui.ScrollHorizontal(c.Key("category-scroll")).Scrollbars(false).MinWidth(0).Shrink(1).
-			Padding(focusRoom).Margin(-focusRoom).Children(func() {
+			Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
 			if capsuleTabs(c.Key("category"), &i, names...).Label(m.LibraryCategories()).Shrink(0).Changed() {
 				a.shelf.category = tabs[i].id
 				a.shelfScrollTop()

@@ -315,22 +315,22 @@ func (a *app) filterPanel(c *ui.Context) {
 				})
 			}
 			group(m.LibraryFilterReadingProgress(), func() {
-				capsuleTabs(c.Key("read"), &d.read, readFilters(m)...).Label(m.LibraryFilterReadingProgress()).AlignSelf(ui.Start)
+				capsuleTabsWith(c.Key("read"), &d.read, capsuleTabsOpts{Size: sizeSM}, readFilters(m)...).Label(m.LibraryFilterReadingProgress()).AlignSelf(ui.Start)
 			})
 			group(m.LibraryFilterDownloadStatus(), func() {
-				capsuleTabs(c.Key("dl"), &d.dl, downloadFilters(m)...).Label(m.LibraryFilterDownloadStatus()).AlignSelf(ui.Start)
+				capsuleTabsWith(c.Key("dl"), &d.dl, capsuleTabsOpts{Size: sizeSM}, downloadFilters(m)...).Label(m.LibraryFilterDownloadStatus()).AlignSelf(ui.Start)
 			})
 			group(m.LibraryFilterStatus(), func() {
-				capsuleTabs(c.Key("status"), &d.status, statusFilters(m)...).Label(m.LibraryFilterStatus()).AlignSelf(ui.Start)
+				capsuleTabsWith(c.Key("status"), &d.status, capsuleTabsOpts{Size: sizeSM}, statusFilters(m)...).Label(m.LibraryFilterStatus()).AlignSelf(ui.Start)
 			})
 			if d.shelved != 0 || slices.ContainsFunc(a.mangas, func(m *manga) bool { return m.shelved }) {
 				group(m.LibraryFilterShelved(), func() {
-					capsuleTabs(c.Key("shelved"), &d.shelved, shelvedFilters(m)...).Label(m.LibraryFilterShelved()).AlignSelf(ui.Start)
+					capsuleTabsWith(c.Key("shelved"), &d.shelved, capsuleTabsOpts{Size: sizeSM}, shelvedFilters(m)...).Label(m.LibraryFilterShelved()).AlignSelf(ui.Start)
 				})
 			}
 			if a.marksReady(marks.NSFW) && (d.nsfw != 0 || slices.ContainsFunc(a.mangas, a.libNSFW)) {
 				group(m.LibraryFilterNSFW(), func() {
-					capsuleTabs(c.Key("nsfw"), &d.nsfw, nsfwFilters(m)...).Label(m.LibraryFilterNSFW()).AlignSelf(ui.Start)
+					capsuleTabsWith(c.Key("nsfw"), &d.nsfw, capsuleTabsOpts{Size: sizeSM}, nsfwFilters(m)...).Label(m.LibraryFilterNSFW()).AlignSelf(ui.Start)
 				})
 			}
 			tags := a.shelfTags()

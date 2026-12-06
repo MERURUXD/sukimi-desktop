@@ -187,12 +187,25 @@ func (l *labState) controlsPage(c *ui.Context) {
 					l.copy("未读", "尚未读完", "仍有未读章节的作品", "Unread"),
 					l.copy("离线", "本机副本", "已下载到本机缓存的离线副本", "Offline"),
 				}
-				if capsuleTabs(c.Key("lab-seg-3"), &l.seg3, seg3Labels...).Changed() {
+				if capsuleTabsWith(c.Key("lab-seg-3"), &l.seg3, capsuleTabsOpts{Size: sz}, seg3Labels...).Disabled(off).Changed() {
 					l.logEvent("Tabs 3 → " + seg3Labels[l.seg3])
 				}
 				seg4Labels := []string{m.LabCtrlSinglePage(), m.LabCtrlDoublePage(), m.LabCtrlStrip(), m.LabCtrlFitWidth()}
-				if capsuleTabs(c.Key("lab-seg-4"), &l.seg4, seg4Labels...).Changed() {
+				if capsuleTabsWith(c.Key("lab-seg-4"), &l.seg4, capsuleTabsOpts{Size: sz}, seg4Labels...).Disabled(off).Changed() {
 					l.logEvent("Tabs 4 → " + seg4Labels[l.seg4])
+				}
+			})
+			// 尺寸标尺对比行：SM (32) vs MD (36) vs LG (44)
+			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Margin(2, 0, 0, 0).Children(func() {
+				ui.Text(c, m.LabCtrlSizeScale()).FontSize(fontSmall).TextColor(tk.InkMuted)
+				if capsuleTabsWith(c.Key("lab-seg-sm"), &l.segSM, capsuleTabsOpts{Size: sizeSM}, "SM", "32", "DIP").Disabled(off).Changed() {
+					l.logEvent(fmt.Sprintf("Tabs SM → %d", l.segSM))
+				}
+				if capsuleTabsWith(c.Key("lab-seg-md"), &l.segMD, capsuleTabsOpts{Size: sizeMD}, "MD", "36", "DIP").Disabled(off).Changed() {
+					l.logEvent(fmt.Sprintf("Tabs MD → %d", l.segMD))
+				}
+				if capsuleTabsWith(c.Key("lab-seg-lg"), &l.segLG, capsuleTabsOpts{Size: sizeLG}, "LG", "44", "DIP").Disabled(off).Changed() {
+					l.logEvent(fmt.Sprintf("Tabs LG → %d", l.segLG))
 				}
 			})
 		})

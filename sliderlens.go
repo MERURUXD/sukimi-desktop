@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -35,22 +36,34 @@ func sliderLensMode(p *ui.Painter) sliderLensKind {
 
 type sliderLensParams struct {
 	box        ui.Rect
-	lift       float32 // 0..1：镜片抬起强度（按下、拖动或滑动中）
+	lift       float32 // 0..1：镜片光学抬起强度（按下、拖动或滑动中），控制折射、放大、色散与浮影
+	alpha      float32 // 0..1：整片可见度（零值或小于 lift 时取 lift），供落定柔光阶段保持连续淡出
 	zoom       float32 // 中心放大倍率增量，例如 0.08 表示 1.08×
 	rimRatio   float32 // 折射边宽占短边的比例（液态玻璃用）
 	rimMax     float32 // 折射边宽上限（DIP）
 	shiftRatio float32 // 折射峰值偏移占边宽的比例
 	dispersion float32 // 红蓝通道色散比例
+	blur       float32 // 背景微模糊（DIP）：用于落定磨砂态与清透镜片之间的连续材质过渡
+	// 交互光照（指针追光或落定柔光）：lightStrength <= 0 时不绘制额外局部光斑
+	lightPos      ui.Point // 光源坐标（与 box 同坐标系）
+	lightRadius   float32  // 径向光斑高斯半径（DIP）
+	lightStrength float32  // 光斑强度（0..1）
+	lightShiftX   float32  // 边缘倒角高光方向随指针/运动速度的水平偏转（-1..1）
 }
 
 // paintSliderLens 在已绘制好的底轨或文字上方叠加滑块镜片：
-//   - 液态玻璃模式：通透镜片 + 中心微放大 + 边缘斯涅尔折射/色散 + 方向性高光轮廓；
-//   - 磨砂模式：轻透半透明胶囊 + 干净放大（无折射色散）；
+//   - 液态玻璃模式：通透镜片 + 中心微放大 + 边缘斯涅尔折射/色散 + 方向性高光轮廓 + 交互追光/落定柔光；
+//   - MyGo 标准玻璃：通透折射镜片 + 交互光照（无色散）；
+//   - 磨砂模式：轻透半透明胶囊 + 干净放大 + 交互光照（无折射色散）；
 //   - 实底 / 减少透明度：不绘制镜片（由调用方保留实底滑块）。
 func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	lift := min(max(params.lift, 0), 1)
+	alpha := min(max(params.alpha, 0), 1)
+	if alpha < lift {
+		alpha = lift
+	}
 	box := params.box
-	if lift <= 0.004 || box.W <= 0 || box.H <= 0 {
+	if alpha <= 0.004 || box.W <= 0 || box.H <= 0 {
 		return
 	}
 	kind := sliderLensMode(p)
@@ -59,16 +72,20 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	}
 	rad := min(box.W, box.H) * 0.5
 	dark := p.Theme().Dark
+	// 光学响应曲线：起落两端斜率归零，折射、色散、倍率与色调从静息滑块无接缝过渡到清透镜片。
+	opt := lift * lift * (3 - 2*lift)
 
-	// 抬起时的柔和投影，让镜片浮于轨道与文字之上。
-	dropA := float32(0.18)
-	if dark {
-		dropA = 0.36
+	// 抬起时的柔和投影，让镜片浮于轨道与文字之上；随 lift 平滑收拢，落定柔光阶段不再重复叠重影。
+	if lift > 0.004 {
+		dropA := float32(0.18)
+		if dark {
+			dropA = 0.36
+		}
+		p.Shadow(box, rad, 0, 4.5*lift, 14*lift, -2*lift, ui.RGBA(0, 0, 0, dropA*lift))
 	}
-	p.Shadow(box, rad, 0, 4*lift, 12*lift, -2*lift, ui.RGBA(0, 0, 0, dropA*lift))
 
 	if !p.Accelerated() && !glassShaderOnCPU {
-		paintSliderLensCheap(p, box, rad, kind, dark, lift)
+		paintSliderLensCheap(p, box, rad, kind, dark, lift, alpha, params.lightPos, params.lightRadius, params.lightStrength)
 		return
 	}
 
@@ -81,6 +98,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 	var tone [2]float32
 	var rimLight [3]float32
 
+	rimRamp := 0.62 + 0.38*opt
 	switch kind {
 	case sliderLensLiquid:
 		// 跟随设置里的液态玻璃调参（边宽、折射强度、色散、饱和度、亮度、细线），
@@ -96,54 +114,66 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 			edgeScale = min(max(v.Edge/def.Edge, 0), 1.6)
 		}
 		short := min(box.W, box.H)
-		rim = min(short*params.rimRatio*rimScale, params.rimMax*rimScale)
-		shift = rim * params.shiftRatio * edgeScale * lift
+		rim = min(short*params.rimRatio*rimScale, params.rimMax*rimScale) * rimRamp
+		shift = rim * params.shiftRatio * edgeScale * opt
 		if def.Dispersion > 0 {
-			disp = min(max(params.dispersion*(v.Dispersion/def.Dispersion), 0), 0.40) * lift
+			disp = min(max(params.dispersion*(v.Dispersion/def.Dispersion), 0), 0.40) * opt
 		}
-		zoom = params.zoom * lift
-		sat := min(max(1+(v.Sat-1)*0.4, 0.8), 1.8)
-		bri := min(max(v.Bri, 0.7), 1.25)
+		zoom = params.zoom * opt
+		sat := 1 + (min(max(1+(v.Sat-1)*0.4, 0.8), 1.8)-1)*opt
+		bri := 1 + (min(max(v.Bri, 0.7), 1.25)-1)*opt
 		hair := min(max(v.Hair*2.2, 0.08), 0.6)
 		if dark {
-			tint = [4]float32{0.96, 0.96, 0.96, 0.10}
+			tint = [4]float32{0.96, 0.96, 0.96, 0.10 * lift}
 			tone = [2]float32{sat, bri}
-			rimLight = [3]float32{0.58, hair, 0.34}
+			rimLight = [3]float32{0.58 * (0.25 + 0.75*lift), hair * (0.35 + 0.65*lift), 0.34 * lift}
 		} else {
-			tint = [4]float32{1.0, 1.0, 1.0, 0.14}
+			tint = [4]float32{1.0, 1.0, 1.0, 0.14 * lift}
 			tone = [2]float32{sat, bri}
-			rimLight = [3]float32{0.72, hair, 0.18}
+			rimLight = [3]float32{0.72 * (0.25 + 0.75*lift), hair * (0.35 + 0.65*lift), 0.18 * lift}
 		}
 	case sliderLensStandard:
 		// MyGo 标准玻璃：干净折射、无色散、不读液态玻璃调参。
 		short := min(box.W, box.H)
-		rim = min(short*params.rimRatio, params.rimMax)
-		shift = rim * params.shiftRatio * lift
-		zoom = params.zoom * lift
+		rim = min(short*params.rimRatio, params.rimMax) * rimRamp
+		shift = rim * params.shiftRatio * opt
+		zoom = params.zoom * opt
 		if dark {
-			tint = [4]float32{0.96, 0.96, 0.96, 0.11}
-			tone = [2]float32{1.16, 1.04}
-			rimLight = [3]float32{0.55, 0.24, 0.32}
+			tint = [4]float32{0.96, 0.96, 0.96, 0.11 * lift}
+			tone = [2]float32{1 + 0.16*opt, 1 + 0.04*opt}
+			rimLight = [3]float32{0.55 * (0.25 + 0.75*lift), 0.24 * (0.35 + 0.65*lift), 0.32 * lift}
 		} else {
-			tint = [4]float32{1.0, 1.0, 1.0, 0.15}
-			tone = [2]float32{1.12, 1.03}
-			rimLight = [3]float32{0.68, 0.26, 0.16}
+			tint = [4]float32{1.0, 1.0, 1.0, 0.15 * lift}
+			tone = [2]float32{1 + 0.12*opt, 1 + 0.03*opt}
+			rimLight = [3]float32{0.68 * (0.25 + 0.75*lift), 0.26 * (0.35 + 0.65*lift), 0.16 * lift}
 		}
 	case sliderLensMagnify:
-		zoom = max(params.zoom, 0.12) * lift
+		zoom = max(params.zoom, 0.12) * opt
 		if dark {
-			tint = [4]float32{1.0, 1.0, 1.0, 0.16}
-			tone = [2]float32{1.04, 1.04}
-			rimLight = [3]float32{0.22, 0.18, 0.22}
+			tint = [4]float32{1.0, 1.0, 1.0, 0.16 * lift}
+			tone = [2]float32{1 + 0.04*opt, 1 + 0.04*opt}
+			rimLight = [3]float32{0.22 * (0.25 + 0.75*lift), 0.18 * (0.35 + 0.65*lift), 0.22 * lift}
 		} else {
-			tint = [4]float32{1.0, 1.0, 1.0, 0.26}
-			tone = [2]float32{1.02, 1.03}
-			rimLight = [3]float32{0.28, 0.20, 0.12}
+			tint = [4]float32{1.0, 1.0, 1.0, 0.26 * lift}
+			tone = [2]float32{1 + 0.02*opt, 1 + 0.03*opt}
+			rimLight = [3]float32{0.28 * (0.25 + 0.75*lift), 0.20 * (0.35 + 0.65*lift), 0.12 * lift}
 		}
 	}
 	if kitPainterPrefs(p).HighContrast {
-		rimLight[1] = min(rimLight[1]+0.25, 1)
+		rimLight[1] = min(rimLight[1]+0.25*alpha, 1)
 	}
+
+	lightShift := min(max(params.lightShiftX, -1), 1)
+	ldx := float64(-0.55 + 0.45*lightShift)
+	ldy := float64(-0.835)
+	ldLen := math.Hypot(ldx, ldy)
+	ldx /= ldLen
+	ldy /= ldLen
+
+	lightStr := min(max(params.lightStrength, 0), 1)
+	lightRad := max(params.lightRadius, 1)
+	localLightX := params.lightPos.X - area.X
+	localLightY := params.lightPos.Y - area.Y
 
 	v := sliderLensValuesPool.Get().(*shader.Values)
 	v.Vec4(uLensBox, local.X, local.Y, local.W, local.H).
@@ -155,13 +185,18 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 		Vec4(uLensTint, tint[0], tint[1], tint[2], tint[3]).
 		Vec2(uLensTone, tone[0], tone[1]).
 		Vec3(uLensRimLight, rimLight[0], rimLight[1], rimLight[2]).
-		Float(uLensAlpha, lift)
-	sliderLensShader.Draw(p, area, shader.Options{Values: v})
+		Vec4(uLensLight, localLightX, localLightY, lightRad, lightStr).
+		Vec2(uLensLightDir, float32(ldx), float32(ldy)).
+		Float(uLensAlpha, alpha)
+	sliderLensShader.Draw(p, area, shader.Options{
+		Values:       v,
+		BackdropBlur: max(params.blur, 0),
+	})
 	sliderLensValuesPool.Put(v)
 }
 
-// 无 GPU 时的快速降级：用半透明填充与内外描边表达镜片轮廓，不跑逐像素着色器。
-func paintSliderLensCheap(p *ui.Painter, box ui.Rect, rad float32, kind sliderLensKind, dark bool, lift float32) {
+// 无 GPU 时的快速降级：用半透明填充、内外描边与柔光光斑表达镜片轮廓与光照，不跑逐像素着色器。
+func paintSliderLensCheap(p *ui.Painter, box ui.Rect, rad float32, kind sliderLensKind, dark bool, lift, alpha float32, lightPos ui.Point, lightRadius, lightStrength float32) {
 	fillA := float32(0.16)
 	rimA := float32(0.28)
 	outA := float32(0.22)
@@ -172,11 +207,26 @@ func paintSliderLensCheap(p *ui.Painter, box ui.Rect, rad float32, kind sliderLe
 	if dark {
 		outA = 0.45
 	}
-	p.Fill(box, ui.RGBA(255, 255, 255, fillA*lift), rad)
-	p.Stroke(box, ui.RGBA(0, 0, 0, outA*lift), rad, 1)
+	if lift > 0.004 {
+		p.Fill(box, ui.RGBA(255, 255, 255, fillA*lift), rad)
+		p.Stroke(box, ui.RGBA(0, 0, 0, outA*lift), rad, 1)
+	}
+	if lightStrength > 0.004 && lightRadius > 0 {
+		cx := min(max((lightPos.X-box.X)/max(box.W, 1), 0), 1)
+		cy := min(max((lightPos.Y-box.Y)/max(box.H, 1), 0), 1)
+		p.FillRadialGradient(box, ui.RadialGradient{
+			Center: ui.Point{X: cx, Y: cy},
+			Radius: lightRadius,
+			Stops: []ui.GradientStop{
+				{Color: ui.RGBA(255, 255, 255, 0.32*lightStrength*alpha), At: 0},
+				{Color: ui.RGBA(255, 255, 255, 0), At: 1},
+			},
+		}, rad)
+	}
 	if box.W > 2 && box.H > 2 {
 		inner := ui.Rect{X: box.X + 1, Y: box.Y + 1, W: box.W - 2, H: box.H - 2}
-		p.Stroke(inner, ui.RGBA(255, 255, 255, rimA*lift), max(rad-1, 0), 1)
+		edgeA := rimA*(0.35+0.65*lift)*alpha + 0.28*lightStrength*alpha
+		p.Stroke(inner, ui.RGBA(255, 255, 255, min(edgeA, 1)), max(rad-1, 0), 1)
 	}
 }
 
@@ -191,6 +241,8 @@ var Zoom float
 var Tint vec4
 var Tone vec2
 var RimLight vec3
+var Light vec4
+var LightDir vec2
 var Alpha float
 
 func sdCapsuleGrad(p vec2, r vec4, rad float) vec3 {
@@ -285,12 +337,20 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	c = clamp(c*Tone.y, vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0))
 	c = mix(c, Tint.rgb, Tint.a)
 
-	edge := clamp(1.0-t/1.8, 0.0, 1.0)
+	edge := clamp(1.0-t/2.0, 0.0, 1.0)
 	hair := clamp(0.5-(t-0.65)*ps, 0.0, 1.0)
-	ndotl := dot(info.yz, vec2(-0.55, -0.835))
+	ndotl := dot(info.yz, LightDir)
 	specTop := pow(max(ndotl, 0.0), 2.2)
 	specBot := pow(max(-ndotl, 0.0), 3.0) * 0.65
 	highlight := clamp((specTop+specBot)*edge*RimLight.x+hair*RimLight.y, 0.0, 1.0)
+
+	if Light.w > 0.001 && Light.z > 0.0 {
+		dp := pos - Light.xy
+		dist2 := dot(dp, dp)
+		glow := exp(-dist2/(2.0*Light.z*Light.z)) * Light.w
+		// 镜片内部给轻柔体积光，倒角边缘更集中地承接指针追光与落定柔光。
+		highlight = clamp(highlight+glow*(0.24+0.82*edge), 0.0, 0.92)
+	}
 	c = mix(c, vec3(1.0, 1.0, 1.0), highlight)
 
 	return (vec4(c*a, a) + vec4(0.0, 0.0, 0.0, RimLight.z*ring)) * alpha
@@ -307,6 +367,8 @@ var (
 	uLensTint       = sliderLensShader.Uniform("Tint")
 	uLensTone       = sliderLensShader.Uniform("Tone")
 	uLensRimLight   = sliderLensShader.Uniform("RimLight")
+	uLensLight      = sliderLensShader.Uniform("Light")
+	uLensLightDir   = sliderLensShader.Uniform("LightDir")
 	uLensAlpha      = sliderLensShader.Uniform("Alpha")
 
 	sliderLensValuesPool = sync.Pool{New: func() any { return sliderLensShader.NewValues() }}
