@@ -171,18 +171,17 @@ func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, item
 	return a.pickButtonAt(c, key, label, shown, off, ui.AnchorTopEnd, items)
 }
 
-var iconChevronsUpDown = lucide(`<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>`)
-
 // at 是菜单对齐按钮的哪个角：靠右的控件列往左展开，靠左排的字段往右展开。
 func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at ui.Anchor, items []menuChoice) ui.Element {
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	face := func() {
-		ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
-		ui.Icon(c, iconChevronsUpDown).Size(14, 14).Opacity(0.6).Shrink(0)
-	}
 	b := glassButton(ui.ButtonBase(c.Key(key)).Label(m.SettingsPickerAria(label, shown)).Height(32).MaxWidth(240).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center), t, false).Disabled(off).Children(face)
+		AlignItems(ui.Center), t, false).Disabled(off)
+	hovered := b.Hovered()
+	b.Children(func() {
+		ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
+		animIcon(c, iconChevronsUpDown, 14, iconAnimOpts{Hovered: hovered, Opacity: 0.6, Disabled: off})
+	})
 	if off {
 		// 保存中禁用按钮时强制收起菜单
 		b.Opacity(0.45)
@@ -191,8 +190,12 @@ func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at
 		}
 	}
 	// 水滴里画按钮的那一份，宽度照按钮，字省略得一样
+	bw := b.Bounds().W
 	glyph := func() {
-		ui.Row(c).Width(b.Bounds().W).Padding(0, 12, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
+		ui.Row(c).Width(bw).Padding(0, 12, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
+			ui.Icon(c, iconChevronsUpDown).Size(14, 14).Opacity(0.6).Shrink(0)
+		})
 	}
 	a.choiceMenu(c, key, b, at, label, popSource{glass: true, glyph: glyph}, items)
 	return b

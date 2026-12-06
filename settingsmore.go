@@ -10,11 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var (
-	iconUp     = lucide(`<path d="m18 15-6-6-6 6"/>`)
-	iconRename = lucide(`<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>`)
-)
-
 // 异步提交后暂存已发内容，待服务端确认写回后再清空输入，失败时保留草稿。
 type settingsDrafts struct {
 	newCat, newCatSent string

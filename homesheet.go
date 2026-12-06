@@ -161,7 +161,7 @@ func (a *app) homeSheetArrow(c *ui.Context, key, label string, icon *ui.SVG, on 
 	if !on {
 		b.Opacity(0.4)
 	}
-	b.Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(do)
+	b.Children(func() { animIcon(c, icon, 14, iconAnimOpts{Hovered: b.Hovered(), Disabled: !on}) }).OnClick(do)
 }
 
 func (a *app) homeSheetSize(c *ui.Context, m homeModule, span home.Span, label string, on bool) {

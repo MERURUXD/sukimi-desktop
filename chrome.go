@@ -24,13 +24,6 @@ const (
 	capsR    = barH / 2
 )
 
-var (
-	iconMinimize = lucide(`<path d="M5 12h14"/>`)
-	iconMaximize = lucide(`<rect width="14" height="14" x="5" y="5" rx="2"/>`)
-	iconRestore  = lucide(`<rect width="11" height="11" x="8" y="8" rx="2"/><path d="M5 15V7a2 2 0 0 1 2-2h8"/>`)
-	iconClose    = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
-)
-
 // navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
 // 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；1 DIP 透明边用于占位保持排版尺寸一致。
 func navGlass(e ui.Element) ui.Element {
@@ -57,18 +50,25 @@ func (a *app) windowButtons(c *ui.Context) ui.Element {
 	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
 	caps := ui.Row(c.Key("windowButtons")).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
 	return caps.Material(liquid{}).Border(1, ui.Transparent).Children(func() {
-		button := func(label string, icon *ui.SVG, do func()) ui.Element {
-			return ui.ButtonBase(c).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
-				Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(func() { run(do) })
+		button := func(label string, icon *ui.SVG, fg ui.Color, do func()) ui.Element {
+			b := ui.ButtonBase(c).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
+			b.Children(func() { animIcon(c, icon, 14, iconAnimOpts{Hovered: b.Hovered(), Color: fg}) }).OnClick(func() { run(do) })
+			return b
 		}
-		button(locales.In(c.Locale()).ChromeMinimize(), iconMinimize, a.shell.minimize)
+		button(locales.In(c.Locale()).ChromeMinimize(), iconMinimize, ui.Color{}, a.shell.minimize)
 		icon, label := iconMaximize, locales.In(c.Locale()).ChromeMaximize()
 		if a.shell.maximized != nil && a.shell.maximized() {
 			icon, label = iconRestore, locales.In(c.Locale()).ChromeRestore()
 		}
-		button(label, icon, a.shell.toggleMaximize).MaximizeButton()
-		if close := button(locales.In(c.Locale()).ChromeClose(), iconClose, a.shell.close); close.Hovered() {
-			close.Background(ui.Hex("#c42b1c")).TextColor(ui.Hex("#ffffff"))
+		button(label, icon, ui.Color{}, a.shell.toggleMaximize).MaximizeButton()
+		closeBtn := ui.ButtonBase(c).Label(locales.In(c.Locale()).ChromeClose()).Tooltip(locales.In(c.Locale()).ChromeClose()).
+			Size(barBtn, barBtn).Radius(barBtn / 2).Center()
+		closeFg := ui.Color{}
+		if closeBtn.Hovered() {
+			closeFg = ui.Hex("#ffffff")
+			closeBtn.Background(ui.Hex("#c42b1c")).TextColor(closeFg)
 		}
+		closeBtn.Children(func() { animIcon(c, iconClose, 14, iconAnimOpts{Hovered: closeBtn.Hovered(), Color: closeFg}) }).
+			OnClick(func() { run(a.shell.close) })
 	})
 }

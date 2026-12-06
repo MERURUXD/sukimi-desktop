@@ -1239,15 +1239,13 @@ func (a *app) weekPop(c *ui.Context, p *homePage, d weekPopup, body ui.Element, 
 
 func weekIconButton(c *ui.Context, key, label, tip string, icon *ui.SVG) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(32, 32).Radius(16).Center().Shrink(0).Background(weekSoft(t)).
-		Children(func() { ui.Icon(c, icon).Size(14, 14) })
+	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(32, 32).Radius(16).Center().Shrink(0).Background(weekSoft(t))
+	b.Children(func() { animIcon(c, icon, 14, iconAnimOpts{Hovered: b.Hovered()}) })
 	if b.Hovered() {
 		b.Background(weekHover)
 	}
 	return b
 }
-
-var iconArrowUpRight = lucide(`<path d="M7 17 17 7"/><path d="M7 7h10v10"/>`)
 
 func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) []homeTile {
 	m := a.messages()

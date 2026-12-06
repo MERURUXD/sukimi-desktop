@@ -220,8 +220,6 @@ func (a *app) libraryHits(q string, n int) []*manga {
 	return out
 }
 
-var iconChevronRight = iconChevron
-
 func (a *app) searchView(c *ui.Context) {
 	s, t, m := a.search, c.Theme(), locales.In(c.Locale())
 	if s == nil {

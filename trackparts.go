@@ -214,8 +214,8 @@ func trackProgressCard(c *ui.Context, key string, read float64, total, limit int
 }
 
 func stepButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do func()) ui.Element {
-	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(ctrlH, ctrlH).Radius(ctrlR).Center().Disabled(off), c.Theme(), false).
-		Children(func() { ui.Icon(c, icon).Size(16, 16) })
+	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(ctrlH, ctrlH).Radius(ctrlR).Center().Disabled(off), c.Theme(), false)
+	b.Children(func() { animIcon(c, icon, 16, iconAnimOpts{Hovered: b.Hovered(), Disabled: off}) })
 	if off {
 		b.Opacity(0.4)
 	}

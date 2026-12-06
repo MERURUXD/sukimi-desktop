@@ -208,7 +208,7 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 							fg = dangerText(c.Theme())
 						}
 						if iconed {
-							menuIcon(c, it.icon, fg)
+							menuIcon(c, item, it.icon, fg, m.hi == k)
 						}
 						name := ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine().Grow(1).MinWidth(0)
 						if it.on {

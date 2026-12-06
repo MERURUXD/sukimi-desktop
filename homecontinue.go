@@ -556,7 +556,7 @@ func (a *app) contButtons(c *ui.Context, p *homePage, r homeRead, m *manga, tigh
 	animOn := contAnimColor(c, goOn, contOnAccentKey{}, on)
 	goOn.Background(animAccent).Children(func() {
 		if !tight {
-			ui.Icon(c, iconPlay).Size(14, 14).TextColor(animOn)
+			animIcon(c, iconPlay, 14, iconAnimOpts{Hovered: goOn.Hovered(), Color: animOn})
 		}
 		ui.Text(c, msgs.CommonContinueReading()).FontSize(fontBody).FontWeight(600).TextColor(animOn).SingleLine()
 	})

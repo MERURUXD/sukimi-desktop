@@ -575,7 +575,6 @@ func homeEmptyBody(m homeModule) func(c *ui.Context) {
 }
 
 var (
-	iconMinus = lucide(`<path d="M5 12h14"/>`)
 	// 顺着卡片右下圆角的一道弧，40 见方
 	iconResizeHandle = resizeArc(4.5, 1)
 	// 弧外一圈淡光晕，深浅底上都看得清；用加粗的半透明描边叠出来，不用模糊滤镜

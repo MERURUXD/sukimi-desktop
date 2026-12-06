@@ -307,13 +307,15 @@ func (a *app) historyRowView(c *ui.Context, h *history, day time.Time, e history
 			}
 			bin := ui.ButtonBase(c.Key("hide")).Label(msg.HistoryHideTitle(r.title)).Tooltip(locales.In(c.Locale()).HistoryHide()).
 				Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0).TextColor(t.TextMuted)
+			binFg := t.TextMuted
 			if bin.Hovered() {
-				bin.TextColor(errText(t))
+				binFg = errText(t)
+				bin.TextColor(binFg)
 			}
 			if !lit {
 				bin.Opacity(0)
 			}
-			bin.Children(func() { ui.Icon(c, iconTrash).Size(16, 16) }).OnClick(func() { a.hideHistory(h, *r, now) })
+			bin.Children(func() { animIcon(c, iconTrash, 16, iconAnimOpts{Hovered: bin.Hovered(), Color: binFg}) }).OnClick(func() { a.hideHistory(h, *r, now) })
 		})
 		row.OnClick(func() { a.readFromHistory(h, r) })
 		a.entryAt(entryKey(entryHistory, r.id), row, feedItemR)

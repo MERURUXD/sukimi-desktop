@@ -500,14 +500,6 @@ func favoriteMark(c *ui.Context) {
 	ui.Icon(c, iconStarFill).Size(14, 14).Shrink(0).TextColor(c.Theme().Text).Label(locales.In(c.Locale()).LibraryFavoriteBadge())
 }
 
-var (
-	iconBookCheck   = lucide(`<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m9 9.5 2 2 4-4"/>`)
-	iconBookOpen    = lucide(`<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>`)
-	iconCircleCheck = lucide(`<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>`)
-	iconRefresh     = lucide(`<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>`)
-	iconChevron     = lucide(`<path d="m9 6 6 6-6 6"/>`)
-)
-
 var rowHover = ui.RGBA(128, 128, 128, 0.1)
 
 func (a *app) updatesView(c *ui.Context) {
@@ -614,7 +606,7 @@ func (a *app) updatesIsland(c *ui.Context, u *updates) {
 		solidFace(c, check, t.Accent, barBtn/2)
 	}
 	check.Label(label).TextColor(fg).Children(func() {
-		ui.Icon(c, iconRefresh).Size(15, 15)
+		animIcon(c, iconRefresh, 15, iconAnimOpts{Hovered: check.Hovered(), Color: fg, Disabled: running})
 		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
 	}).OnClick(a.checkUpdates)
 	islandBackToTop(c, func() { u.bar.scrollTop(&u.list) })
@@ -661,7 +653,7 @@ func (a *app) updatesCheck(c *ui.Context) {
 		solidFace(c, check, t.Accent, ctrlR)
 	}
 	check.Label(label).TextColor(fg).Children(func() {
-		ui.Icon(c, iconRefresh).Size(15, 15)
+		animIcon(c, iconRefresh, 15, iconAnimOpts{Hovered: check.Hovered(), Color: fg, Disabled: running})
 		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
 	}).OnClick(a.checkUpdates)
 }
@@ -860,7 +852,7 @@ func feedIconButton(c *ui.Context, key, label, tip string, icon *ui.SVG) ui.Elem
 	if b.Hovered() {
 		b.Background(rowHover)
 	}
-	return b.Children(func() { ui.Icon(c, icon).Size(18, 18).TextColor(c.Theme().TextMuted) })
+	return b.Children(func() { animIcon(c, icon, 18, iconAnimOpts{Hovered: b.Hovered(), Color: c.Theme().TextMuted}) })
 }
 
 func (a *app) queuedDownload(chapter int) *download {

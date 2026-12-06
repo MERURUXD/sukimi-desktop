@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/lineicon"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -665,6 +667,16 @@ func TestComponentLabShots(t *testing.T) {
 	save("17-tracking-dark")
 	tt.SetSize(1280, 820)
 
+	// 1b. 图标系统（浅色 + 深色画布，展示 Kubai Line 四变体、字重线宽与全量图标墙）
+	lab.page = labIcons
+	lab.dark = false
+	lab.backdropIdx = int(labBgCanvas)
+	save("18-icons-light")
+	lab.dark = true
+	lab.iconVariant = 1 // 线性双色
+	save("19-icons-dark-duo")
+	lab.iconVariant = 0
+
 	// 9. 无障碍与溢出压力（浅色 + 高对比度 + 减少透明 + 溢出长文案）
 	lab.dark = false
 	lab.page = labControls
@@ -707,4 +719,181 @@ func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
 			t.Fatalf("宽 %d DIP 下点击 Inspector 后未打开浮层", w)
 		}
 	}
+}
+
+func TestComponentLabIcons(t *testing.T) {
+	heavyTest(t)
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 1400)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	if err := tt.Click(zh.LabNavIcons()); err != nil {
+		t.Fatalf("侧栏点击「图标」失败：%v", err)
+	}
+	tt.Frame()
+	if lab.page != labIcons {
+		t.Fatalf("预期切到 %q，实际 %q", labIcons, lab.page)
+	}
+	for _, s := range []string{zh.LabIconsControls(), zh.LabIconsSpotlight(), zh.LabIconsContexts(), zh.LabIconsGroupNav()} {
+		if !tt.HasText(s) {
+			t.Fatalf("图标页缺少 %q", s)
+		}
+	}
+
+	// 切换变体、线宽、点击图标选中与全员播放
+	if err := tt.Click(zh.LabIconsVarLineDuo()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if lab.iconVariant != 1 {
+		t.Fatalf("切到线性双色后 iconVariant 应为 1，实际 %d", lab.iconVariant)
+	}
+	if err := tt.Click(zh.LabIconsPlayAll()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if lab.iconPlaySeq == 0 {
+		t.Fatal("点击全部播放后 iconPlaySeq 应递增")
+	}
+	if err := tt.Click(zh.LabIconsGridGuide()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !lab.iconGridGuide {
+		t.Fatal("点击 24 网格参考线后 iconGridGuide 应为 true")
+	}
+	if err := tt.Click("设置 settings"); err != nil {
+		t.Fatalf("点击设置图标瓷砖失败：%v", err)
+	}
+	tt.Frame()
+	if lab.iconSelected != "settings" {
+		t.Fatalf("点击设置后 iconSelected 应为 settings，实际 %q", lab.iconSelected)
+	}
+}
+
+func TestLabIconLabelsLocalized(t *testing.T) {
+	en := locales.In("en")
+	hasHan := func(s string) bool {
+		for _, r := range s {
+			if unicode.Is(unicode.Han, r) {
+				return true
+			}
+		}
+		return false
+	}
+
+	seen := map[string]bool{}
+	for _, name := range lineicon.Names() {
+		seen[name] = true
+		zhLabel := labIconLabel(zh, name)
+		enLabel := labIconLabel(en, name)
+		if zhLabel == "" || zhLabel == name {
+			t.Errorf("图标 %q 缺少中文消息目录项，得到 %q", name, zhLabel)
+		}
+		if enLabel == "" || enLabel == name {
+			t.Errorf("图标 %q 缺少英文消息目录项，得到 %q", name, enLabel)
+		}
+		if hasHan(enLabel) {
+			t.Errorf("图标 %q 英文名称不应包含中文：%q", name, enLabel)
+		}
+	}
+	for _, grp := range appIconGroups {
+		for _, name := range grp.icons {
+			if !seen[name] {
+				t.Errorf("分组 %q 引用了未注册图标 %q", grp.id, name)
+			}
+		}
+	}
+}
+
+func TestComponentLabIconsEnglishLocale(t *testing.T) {
+	heavyTest(t)
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 1400)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	tt.Frame()
+
+	en := locales.In("en")
+	if err := tt.Click(en.LabNavIcons()); err != nil {
+		t.Fatalf("英文环境下点击 Icons 失败：%v", err)
+	}
+	tt.Frame()
+	if lab.page != labIcons {
+		t.Fatalf("预期切到 %q，实际 %q", labIcons, lab.page)
+	}
+	// Spotlight 与瓷砖都应显示英文名，而不是中文名
+	if !tt.HasText(en.LabIconNameHome()) || !tt.HasText(en.LabIconNameSettings()) {
+		t.Fatal("英文环境下图标页应显示英文图标名")
+	}
+	if tt.HasText(zh.LabIconNameHome()) || tt.HasText(zh.LabIconNameSettings()) {
+		t.Fatal("英文环境下图标页不应残留中文图标名")
+	}
+	// 瓷砖无障碍标签也应随语言切换，并保留技术标识 ic.Name
+	if err := tt.Click(en.LabIconNameSettings() + " settings"); err != nil {
+		t.Fatalf("英文环境下点击 Settings 瓷砖失败：%v", err)
+	}
+	tt.Frame()
+	if lab.iconSelected != "settings" {
+		t.Fatalf("点击后 iconSelected 应为 settings，实际 %q", lab.iconSelected)
+	}
+}
+
+func TestComponentLabIconsShots(t *testing.T) {
+	dir := os.Getenv("SUKIMI_LAB_ICON_SHOTS")
+	if dir == "" {
+		t.Skip("只在设置 SUKIMI_LAB_ICON_SHOTS 时导出图标页截图")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	savedStyle := glassStyleNow
+	defer func() {
+		setGlassStyle(savedStyle)
+		setKitPrefsOverride(kitPrefsOverride{})
+	}()
+
+	lab := newLabState(func(fn func()) { fn() })
+	t.Cleanup(func() { lab.host.stop() })
+	tt := ui.NewTester(lab.view, 1280, 1280)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+
+	save := func(name string) {
+		tt.Frame()
+		tt.Frame()
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	lab.page = labIcons
+	lab.darkInit, lab.dark = true, false
+	lab.iconSelected = "home"
+	lab.iconGridGuide = true
+	save("icons-light-outline")
+
+	lab.dark = true
+	lab.iconVariant = 1
+	lab.iconSelected = "book-open"
+	save("icons-dark-duo")
 }

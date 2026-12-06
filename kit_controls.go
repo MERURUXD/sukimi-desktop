@@ -186,16 +186,27 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 		if opts.Loading {
 			ui.Spinner(c).Size(iconSize, iconSize).TextColor(fg).Shrink(0)
 		} else if opts.Icon != nil {
-			ic := ui.Icon(c, opts.Icon).Size(iconSize, iconSize).TextColor(fg).Shrink(0)
+			op := float32(1)
 			if opts.Variant == btnGhost && !opts.On && !off {
-				ic.Opacity(0.78 + 0.22*hover)
+				op = 0.78 + 0.22*hover
 			}
+			animIcon(c.Key("btn-icon"), opts.Icon, iconSize, iconAnimOpts{
+				Hovered:  b.Hovered(),
+				Color:    fg,
+				Opacity:  op,
+				Disabled: off,
+			})
 		}
 		if text != "" {
 			ui.Text(c, text).FontSize(fontBody).FontWeight(weight).TextColor(fg).SingleLine()
 		}
 		if opts.TrailIcon != nil {
-			ui.Icon(c, opts.TrailIcon).Size(14, 14).TextColor(fg).Opacity(0.60 + 0.25*hover).Shrink(0)
+			animIcon(c.Key("btn-trail"), opts.TrailIcon, 14, iconAnimOpts{
+				Hovered:  b.Hovered(),
+				Color:    fg,
+				Opacity:  0.60 + 0.25*hover,
+				Disabled: off,
+			})
 		}
 	})
 	return b
@@ -325,14 +336,20 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 			ui.Spinner(c).Size(iconSize, iconSize).TextColor(fg)
 			return
 		}
-		ic := ui.Icon(c, icon).Size(iconSize, iconSize).TextColor(fg)
+		op := float32(1)
 		if opts.Variant == btnGhost && !opts.On {
 			if off {
-				ic.Opacity(0.28)
+				op = 0.28
 			} else {
-				ic.Opacity(0.74 + 0.26*hover)
+				op = 0.74 + 0.26*hover
 			}
 		}
+		animIcon(c.Key("ic-btn"), icon, iconSize, iconAnimOpts{
+			Hovered:  b.Hovered(),
+			Color:    fg,
+			Opacity:  op,
+			Disabled: off,
+		})
 	})
 	return b
 }
@@ -428,7 +445,13 @@ func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Eleme
 			if focused {
 				op = 0.88
 			}
-			ui.Icon(c, opts.Icon).Size(14, 14).TextColor(tk.Ink).Opacity(op).Shrink(0)
+			animIcon(c.Key("in-icon"), opts.Icon, 14, iconAnimOpts{
+				Hovered:  row.Hovered(),
+				Active:   focused,
+				Color:    tk.Ink,
+				Opacity:  op,
+				Disabled: opts.Disabled,
+			})
 		}
 		in := ui.TextInput(c.Key("in"), value).FontSize(fontBody).
 			Grow(1).MinWidth(0).Padding(0).Background(ui.Transparent).Border(0, ui.Transparent).
@@ -460,7 +483,9 @@ func kitTextInput(c *ui.Context, value *string, opts kitInputOpts) (row ui.Eleme
 			if b.Hovered() {
 				b.Background(tk.SurfaceSelected)
 			}
-			b.Children(func() { ui.Icon(c, iconClose).Size(10, 10).TextColor(tk.InkSecondary) })
+			b.Children(func() {
+				animIcon(c.Key("in-clear"), iconClose, 10, iconAnimOpts{Hovered: b.Hovered(), Color: tk.InkSecondary})
+			})
 			b.OnClick(clear)
 		}
 	})

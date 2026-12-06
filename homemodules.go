@@ -129,11 +129,11 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 
 func homeAllButton(c *ui.Context, key, label string, onClick func()) {
 	m := locales.In(c.Locale())
-	glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false).
-		Children(func() {
-			ui.Text(c, m.CommonAll()).FontSize(fontBody).SingleLine()
-			ui.Icon(c, iconChevron).Size(14, 14)
-		}).OnClick(onClick)
+	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Height(ctrlH).Padding(0, 10, 0, 14).Gap(6).Radius(ctrlR), c.Theme(), false)
+	b.Children(func() {
+		ui.Text(c, m.CommonAll()).FontSize(fontBody).SingleLine()
+		animIcon(c, iconChevron, 14, iconAnimOpts{Hovered: b.Hovered()})
+	}).OnClick(onClick)
 }
 
 type homeTile struct {
@@ -384,14 +384,12 @@ func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
 	}
 	if len(works) > n {
 		b.action = func(c *ui.Context) {
-			glassButton(ui.ButtonBase(c.Key("shuffle")).Label(msgs.HomeRandomNewBatch()).Height(ctrlH).Padding(0, 14, 0, 12).Gap(6).Radius(ctrlR), c.Theme(), false).
-				Children(func() {
-					ui.Icon(c, iconShuffle).Size(15, 15)
-					ui.Text(c, msgs.HomeRandomNewBatchShort()).FontSize(fontBody).SingleLine()
-				}).OnClick(func() { p.batch++ })
+			btn := glassButton(ui.ButtonBase(c.Key("shuffle")).Label(msgs.HomeRandomNewBatch()).Height(ctrlH).Padding(0, 14, 0, 12).Gap(6).Radius(ctrlR), c.Theme(), false)
+			btn.Children(func() {
+				animIcon(c, iconShuffle, 15, iconAnimOpts{Hovered: btn.Hovered()})
+				ui.Text(c, msgs.HomeRandomNewBatchShort()).FontSize(fontBody).SingleLine()
+			}).OnClick(func() { p.batch++ })
 		}
 	}
 	return b, true
 }
-
-var iconShuffle = lucide(`<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>`)

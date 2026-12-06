@@ -9,11 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 图标取自 Lucide（ISC 许可）。
-func lucide(shapes string) *ui.SVG {
-	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
-}
-
 type navItem struct {
 	section string
 	label   func(locales.Messages) string
@@ -28,12 +23,6 @@ var navItems = []navItem{
 	{sectionBrowse, locales.Messages.NavBrowse, motionBrowse},
 	{sectionDownload, locales.Messages.NavDownloads, motionDownloads},
 }
-
-var (
-	iconSettings = lucide(`<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/>`)
-	iconSearch   = lucide(`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`)
-	iconServer   = lucide(`<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01"/><path d="M7 16.5h.01"/>`)
-)
 
 // 半透明底色以适应玻璃下方各异的内容背景（深色玻璃上实色浅灰对比不足）
 func navSelected(t *ui.Theme) ui.Color { return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.16)) }
@@ -115,8 +104,9 @@ func (a *app) serverStatus(c *ui.Context, t *ui.Theme, gear bool) {
 		dot, live = t.Success, locales.In(c.Locale()).NavLiveOnline()
 	}
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(8, 0, 0, 4).Children(func() {
-		ui.Box(c).Size(30, 30).Radius(15).Center().Shrink(0).Background(fillColor(t)).Children(func() {
-			ui.Icon(c, iconServer).Size(15, 15)
+		srvBox := ui.Box(c.Key("nav-server")).Size(30, 30).Radius(15).Center().Shrink(0).Background(fillColor(t))
+		srvBox.Children(func() {
+			animIcon(c, iconServer, 15, iconAnimOpts{Hovered: srvBox.Hovered()})
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Text(c, serverHost(locales.In(c.Locale()), a.server)).FontSize(fontBody).FontWeight(600).SingleLine()

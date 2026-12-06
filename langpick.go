@@ -149,7 +149,7 @@ func langPickerIsland(c *ui.Context, f *langFilter, def []string, counts []langC
 		b.Background(rowHover)
 	}
 	b.Children(func() {
-		ui.Icon(c, iconGlobe).Size(15, 15)
+		animIcon(c, iconGlobe, 15, iconAnimOpts{Hovered: b.Hovered()})
 		if narrowed {
 			countDot(c, strconv.Itoa(len(cur)))
 		}

@@ -14,8 +14,6 @@ import (
 // maxExtensionFile 与 Shiki 收上传插件的上限一致，大过它的文件不读进内存。
 const maxExtensionFile = 64 << 20
 
-var iconFilePlus = lucide(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/>`)
-
 // admin：当前账号能管扩展与仓库、改图源设置、删下载。不分角色的服务端都能。
 func (a *app) admin() bool {
 	r, ok := a.conn.(backend.Roles)

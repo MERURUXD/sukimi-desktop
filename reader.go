@@ -949,15 +949,6 @@ func (a *app) stripInput(ev ui.InputEvent) bool {
 	return true
 }
 
-var (
-	iconDown      = lucide(`<path d="m6 9 6 6 6-6"/>`)
-	iconChapters  = lucide(`<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>`)
-	iconPaged     = lucide(`<rect width="12" height="20" x="6" y="2" rx="2"/>`)
-	iconStrip     = lucide(`<path d="M3 2h18"/><rect width="18" height="12" x="3" y="6" rx="2"/><path d="M3 22h18"/>`)
-	iconDir       = lucide(`<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>`)
-	iconSettings2 = lucide(`<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>`)
-)
-
 const (
 	readerBarW = 920
 	sideGap    = 8
@@ -1269,8 +1260,8 @@ func barIcon(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) u
 
 func barIconBase(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
-		Children(func() { ui.Icon(c, icon).Size(size, size) })
+	b := ui.ButtonBase(c.Key(label)).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
+	b.Children(func() { animIcon(c, icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on}) })
 	switch {
 	case on:
 		b.Background(navSelected(t))
@@ -1386,7 +1377,7 @@ func (a *app) readerModeButtons(c *ui.Context, r *reader) {
 		b.Background(rowHover)
 	}
 	b.OnClick(func() { a.setMode(flip) }).Children(func() {
-		ui.Icon(c, iconDir).Size(18, 18)
+		animIcon(c, iconDir, 18, iconAnimOpts{Hovered: b.Hovered()})
 		directions := readerDirectionOptions(m)
 		ui.Text(c, directions[pick(directions, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
 	})
@@ -1578,11 +1569,11 @@ func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) 
 	}
 	b.OnClick(do).Children(func() {
 		if !after {
-			ui.Icon(c, iconBack).Size(18, 18)
+			animIcon(c, iconBack, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
 		}
 		ui.Text(c, label).FontSize(fontBody).FontWeight(600).SingleLine()
 		if after {
-			ui.Icon(c, iconChevron).Size(18, 18)
+			animIcon(c, iconChevron, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
 		}
 	})
 }
