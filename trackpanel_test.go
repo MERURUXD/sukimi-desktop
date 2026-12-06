@@ -338,3 +338,16 @@ func TestTrackPanelAsideBottomMeetsActionRow(t *testing.T) {
 		t.Fatalf("绑定后「也追踪到」一行和按钮行中线差 %.1fpx", d)
 	}
 }
+
+func TestTrackProgressUnknownTotalNotMarkedDone(t *testing.T) {
+	h := trackPanelHarness(t, fakeTrackers)
+	// 本地图源有 3 话，但追踪网站 TotalChapters == 0（总话数未知），已读 3 话不应显示「已全部读完」。
+	h.fake.SetTracks([]apitest.Track{{ID: 5, TrackerID: 1, MangaID: 1, RemoteID: "7", Title: "中文星海", Status: 1, LastChapterRead: 3, TotalChapters: 0}})
+	h.a.loadMangaTracks(1)
+	h.until("已绑定", func() bool { return h.tt.HasText(zh.TrackingDetails()) })
+	h.click(zh.TrackingBgmEntry())
+	h.until("编辑面板打开", func() bool { return h.tt.HasText(zh.TrackingTotalUnknown()) })
+	if h.tt.HasText(zh.TrackingProgressDone()) {
+		t.Fatalf("追踪总话数未知时不应按本地话数显示「已全部读完」：%q", h.tt.Texts())
+	}
+}

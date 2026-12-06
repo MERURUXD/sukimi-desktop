@@ -72,7 +72,7 @@ func (a *app) allTrackersSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 					sub = locales.In(c.Locale()).TrackingExpiredInSettings()
 				}
 			case r != nil:
-				sub = joinNonEmpty(" · ", trackStatusName(locales.In(c.Locale()), tk, r.Status), readToText(locales.In(c.Locale()), *r, d.m.total), trackScoreText(locales.In(c.Locale()), *r))
+				sub = joinNonEmpty(" · ", trackStatusName(locales.In(c.Locale()), tk, r.Status), readToText(locales.In(c.Locale()), *r), trackScoreText(locales.In(c.Locale()), *r))
 				act = ""
 				do = func() { a.openTrackSheet(trackSheetEdit, d.m.id, tk.ID, r.ID) }
 			case isBangumiTracker(tk) && v.subject != nil:
@@ -130,10 +130,6 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 	m := locales.In(c.Locale())
 	mt := a.mangaTracking(d.m.id)
 	accent, onAccent := coverAccent(d.m, t)
-	total := d.m.total
-	if rec.TotalChapters > 0 {
-		total = rec.TotalChapters
-	}
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, rowPadX).Label(m.TrackingRecordFor(tk.Name)).Children(func() {
 		trackerBadge(c, tk.Name, 34)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
@@ -155,10 +151,10 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 	// 中段可滚：网站同时支持日期与不公开时，矮窗口里也不会把底部按钮挤出面板
 	ui.Scroll(c.Key("edit-body")).Shrink(1).MinHeight(0).Margin(14, 0, 0, 0).Children(func() {
 		ui.Column(c).Gap(18).Padding(0, 0, 2, 0).Children(func() {
-			trackProgressCard(c, "progress", rec.LastChapterRead, total, rec.TotalChapters, accent, func(delta float64) {
+			trackProgressCard(c, "progress", rec.LastChapterRead, rec.TotalChapters, rec.TotalChapters, accent, func(delta float64) {
 				n := math.Max(0, math.Floor(rec.LastChapterRead)+delta)
 				a.updateTrack(d.m.id, rec.ID, trackPatch{lastChapterRead: &n})
-			}).Margin(0, rowPadX).Label(m.TrackingProgress() + " " + trackProgressCounter(m, rec, d.m.total))
+			}).Margin(0, rowPadX).Label(m.TrackingProgress() + " " + trackProgressCounter(m, rec))
 			if len(tk.Statuses) > 0 {
 				trackField(c, m.TrackingStatus(), nil, func() {
 					var names []string
@@ -560,13 +556,10 @@ func (a *app) unbindSheet(c *ui.Context, d *detail, mt *mangaTracking) {
 	}
 }
 
-func trackProgressCounter(m locales.Messages, r backend.Track, total int) string {
+func trackProgressCounter(m locales.Messages, r backend.Track) string {
 	n := strconv.FormatFloat(r.LastChapterRead, 'f', -1, 64)
 	if r.TotalChapters > 0 {
-		total = r.TotalChapters
-	}
-	if total > 0 {
-		return m.TrackingCounterTotal(n, total)
+		return m.TrackingCounterTotal(n, r.TotalChapters)
 	}
 	return m.TrackingCounter(n)
 }

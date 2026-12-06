@@ -245,7 +245,7 @@ func (a *app) bgmBoundHead(c *ui.Context, d *detail, v trackView) {
 						Background(fillColor(t)).Center()
 				}
 			})
-			ui.Text(c, readToText(locales.In(c.Locale()), r, d.m.total)).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
+			ui.Text(c, readToText(locales.In(c.Locale()), r)).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
 		})
 		moreLink(c, locales.In(c.Locale()).TrackingDetails(), locales.In(c.Locale()).TrackingBgmEntry(), func() { a.openTrackSheet(trackSheetEdit, d.m.id, r.TrackerID, r.ID) })
 	})
@@ -357,13 +357,10 @@ func tenPointScores(scores []string) bool {
 	return true
 }
 
-func readToText(m locales.Messages, r backend.Track, total int) string {
+func readToText(m locales.Messages, r backend.Track) string {
 	n := strconv.FormatFloat(r.LastChapterRead, 'f', -1, 64)
 	if r.TotalChapters > 0 {
-		total = r.TotalChapters
-	}
-	if total > 0 {
-		return m.TrackingReadToTotal(n, total)
+		return m.TrackingReadToTotal(n, r.TotalChapters)
 	}
 	return m.TrackingReadTo(n)
 }

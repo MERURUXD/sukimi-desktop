@@ -175,8 +175,7 @@ func scoreScale(c *ui.Context, key string, n, value int, accent, onAccent ui.Col
 }
 
 // trackProgressCard 把「读到第几话」做成面板的主角：大号话数、总话数、读了多少、进度条，右侧是加减。
-// total ≤ 0（网站与本地都不知道总话数）时不画进度条。limit 是「+」的上限，只认追踪网站给的总话数：
-// total 可能退回本地图源的章节数，那不是最大话数（图源只收了后几话时也能往上加），limit ≤ 0 表示不设上限。
+// total ≤ 0（追踪网站未提供总话数）时不画进度条、不按本地章节数推断完读；limit ≤ 0 表示「+」不设上限。
 func trackProgressCard(c *ui.Context, key string, read float64, total, limit int, accent ui.Color, step func(delta float64)) ui.Element {
 	tk := kitTokens(c)
 	m := locales.In(c.Locale())
