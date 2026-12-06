@@ -129,6 +129,9 @@ type labState struct {
 	sliderBright float64
 	seg3         int
 	seg4         int
+	segSM        int
+	segMD        int
+	segLG        int
 	inputText    string
 	inputSearch  string
 	inputPwd     string
@@ -582,8 +585,9 @@ func (l *labState) topWorkbenchBar(c *ui.Context) {
 		Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)
 	navGlass(bar).Children(func() {
 		// 窄宽或大字号缩放下左侧分组横向滚动，确保右侧 Inspector 按钮始终留在工具条内、不挤进窗口按钮区。
+		// 上/下/左留足 tabsLensRoom 给抬起镜片与浮影，右侧收至 8 DIP 避免覆盖紧邻的 Inspector 按钮。
 		ui.ScrollHorizontal(c.Key("lab-bar-scroll")).Scrollbars(false).Grow(1).Shrink(1).MinWidth(0).
-			Padding(focusRoom).Margin(-focusRoom).Children(func() {
+			Padding(tabsLensRoom, 8, tabsLensRoom, tabsLensRoom).Margin(-tabsLensRoom, -8, -tabsLensRoom, -tabsLensRoom).Children(func() {
 			ui.Row(c).Gap(space2).AlignItems(ui.Center).Shrink(0).Children(func() {
 				// 材质切换分段控件
 				matLabels := []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
@@ -647,8 +651,8 @@ func (l *labState) inspectorPopover(c *ui.Context, anchor ui.Element) {
 				ui.Column(c).Gap(6).Children(func() {
 					ui.Text(c, m.LabInspectorTextSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
 					tLabels := []string{m.LabTextNormal(), m.LabTextLong(), m.LabTextOverflow(), "EN"}
-					ui.ScrollHorizontal(c.Key("insp-text-scroll")).Scrollbars(false).Padding(focusRoom).Margin(-focusRoom).Children(func() {
-						if capsuleTabs(c.Key("insp-text"), &l.textModeIdx, tLabels...).Shrink(0).Changed() {
+					ui.ScrollHorizontal(c.Key("insp-text-scroll")).Scrollbars(false).Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
+						if capsuleTabsWith(c.Key("insp-text"), &l.textModeIdx, capsuleTabsOpts{Size: sizeSM}, tLabels...).Shrink(0).Changed() {
 							l.logEvent("Text → " + tLabels[l.textModeIdx])
 						}
 					})
@@ -658,8 +662,8 @@ func (l *labState) inspectorPopover(c *ui.Context, anchor ui.Element) {
 				ui.Column(c).Gap(6).Children(func() {
 					ui.Text(c, m.LabInspectorZoomSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
 					zLabels := []string{"1.0×", "1.15×", "1.3×"}
-					ui.ScrollHorizontal(c.Key("insp-zoom-scroll")).Scrollbars(false).Padding(focusRoom).Margin(-focusRoom).Children(func() {
-						if capsuleTabs(c.Key("insp-zoom"), &l.zoomIdx, zLabels...).Shrink(0).Changed() {
+					ui.ScrollHorizontal(c.Key("insp-zoom-scroll")).Scrollbars(false).Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
+						if capsuleTabsWith(c.Key("insp-zoom"), &l.zoomIdx, capsuleTabsOpts{Size: sizeSM}, zLabels...).Shrink(0).Changed() {
 							l.logEvent("Zoom → " + zLabels[l.zoomIdx])
 						}
 					})

@@ -346,7 +346,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			if o.keepOld {
 				keep = 1
 			}
-			if capsuleTabs(c.Key("mig-old"), &keep, locales.In(c.Locale()).MigrationUiRemove(), locales.In(c.Locale()).MigrationUiKeepBoth()).Label(locales.In(c.Locale()).MigrationUiOriginal()).AlignSelf(ui.Start).Disabled(busy).Changed() && !busy {
+			if capsuleTabsWith(c.Key("mig-old"), &keep, capsuleTabsOpts{Size: sizeSM}, locales.In(c.Locale()).MigrationUiRemove(), locales.In(c.Locale()).MigrationUiKeepBoth()).Label(locales.In(c.Locale()).MigrationUiOriginal()).AlignSelf(ui.Start).Disabled(busy).Changed() && !busy {
 				o.keepOld = keep == 1
 				if o.keepOld {
 					o.deleteDownloads = false
