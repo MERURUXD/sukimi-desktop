@@ -100,27 +100,7 @@ func TestHomeGPUProbe(t *testing.T) {
 			h.tt.Move(1, 899)
 			h.tt.Advance(2 * time.Second)
 
-			heroHidden := float32(homeBannerH + homeFade + 10)
-			switch scenario {
-			case "hero":
-				// 先离开 clamp 区，再围绕约 100 DIP 做 ±0.37 的往复。
-				h.tt.Scroll(700, 500, 0, 100)
-				h.tt.Advance(time.Second)
-			case "modules":
-				head, ok := h.tt.Find("阅读统计分组")
-				if !ok {
-					t.Fatal("找不到阅读统计分组")
-				}
-				delta := max(head.Y-90, heroHidden)
-				h.tt.Wheel(700, 500, 0, delta)
-				h.tt.Advance(time.Second)
-				// 首页内容到底时再向上留出往复空间，避免第 0 帧被 clamp。
-				h.tt.Scroll(700, 500, 0, -40)
-				h.tt.Advance(time.Second)
-				if y := h.a.homePage.scroll.Y; y <= heroHidden {
-					t.Fatalf("modules 页头未完全隐藏：scroll.Y=%.4f，需要 > %.4f", y, heroHidden)
-				}
-			}
+			positionHomeGPUScenario(t, h, scenario)
 
 			if err := h.tt.SukimiGPUEnable(); err != nil {
 				t.Fatal(err)
@@ -238,6 +218,44 @@ func TestHomeGPUProbe(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// positionHomeGPUScenario uses rendered cards rather than the removed
+// fixed-height home banner. Both scenarios must leave room for the scroll
+// benchmark to move on the first frame, instead of starting at a clamp.
+func positionHomeGPUScenario(t *testing.T, h *harness, scenario string) {
+	t.Helper()
+	scroll := &h.a.homePage.scroll
+	hero, ok := h.tt.Find(zh.HomeModuleContinue())
+	if !ok || hero.H <= 0 {
+		t.Fatal("找不到继续阅读组件")
+	}
+	heroBottom := scroll.Y + hero.Y + hero.H
+
+	switch scenario {
+	case "hero":
+		h.tt.Scroll(700, 500, 0, 100)
+		h.tt.Advance(time.Second)
+		if scroll.Y <= 0 || scroll.Y >= heroBottom {
+			t.Fatalf("hero 场景需要继续阅读组件仍可见：scroll.Y=%.4f，组件底部=%.4f", scroll.Y, heroBottom)
+		}
+	case "modules":
+		head, ok := h.tt.Find(zh.CommonSectionGroup(zh.HomeModuleStats()))
+		if !ok {
+			t.Fatal("找不到阅读统计分组")
+		}
+		const backoff = 40
+		h.tt.Wheel(700, 500, 0, max(head.Y-90, heroBottom-scroll.Y+backoff+8))
+		h.tt.Advance(time.Second)
+		// 如果到达内容底部，先退一点，为第一帧往复滚动留余量。
+		h.tt.Scroll(700, 500, 0, -backoff)
+		h.tt.Advance(time.Second)
+		if scroll.Y <= heroBottom {
+			t.Fatalf("modules 场景仍有继续阅读组件可见：scroll.Y=%.4f，需要 > %.4f", scroll.Y, heroBottom)
+		}
+	default:
+		t.Fatalf("未知首页 GPU 场景 %q", scenario)
 	}
 }
 
