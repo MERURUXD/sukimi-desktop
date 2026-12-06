@@ -150,6 +150,14 @@ func (a *app) batchRow(c *ui.Context, b *batchMigration, it *batchItem) {
 			case it.state == batchSearchFailed && !b.running():
 				softButton(c, m.CommonRetry()).OnClick(func() { a.searchBatchItem(b, it) })
 			case b.phase == batchMatch || b.phase == batchDone:
+				if !b.running() {
+					switch it.state {
+					case batchUnconfirmed:
+						softButton(c.Key("reload"), m.MigrationUiReloadResult()).OnClick(func() { a.retryBatchItem(it) })
+					case batchFailed:
+						softButton(c.Key("retry"), m.CommonRetry()).OnClick(func() { a.retryBatchItem(it) })
+					}
+				}
 				if !it.pinned() && (it.state == batchReady || it.state == batchSkipped || it.state == batchFailed) {
 					label := m.MigrationBatchChoose()
 					if it.picking {
