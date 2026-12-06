@@ -4275,11 +4275,11 @@ func (msgs Messages) ErrorImageTooLarge() string {
 	return Catalog.Format(msgs.locale, "errorImageTooLarge", nil)
 }
 
-// ErrorInvalidResponse says "服务端返回了无法识别的数据"
+// ErrorInvalidResponse says "数据格式无法识别"
 // in the language the app shows.
 func ErrorInvalidResponse() string { return In(i18n.Locale()).ErrorInvalidResponse() }
 
-// ErrorInvalidResponse says "服务端返回了无法识别的数据"
+// ErrorInvalidResponse says "数据格式无法识别"
 // in the language of msgs.
 func (msgs Messages) ErrorInvalidResponse() string {
 	return Catalog.Format(msgs.locale, "errorInvalidResponse", nil)
