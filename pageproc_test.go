@@ -363,7 +363,7 @@ func TestPageControlsThroughUI(t *testing.T) {
 	h.a.leaveReader()
 	h.settle()
 	h.openSettings(zh.SettingsTabRead())
-	h.tt.Wheel(600, 400, 0, 600)
+	h.tt.Wheel(600, 400, 0, 900)
 	h.tt.Frame()
 	// 面板里拖出的暖色在设置页的滑块旁原样显示
 	if warm := strconv.Itoa(h.a.cfg.ReaderWarm) + "%"; !h.tt.HasText(warm) {

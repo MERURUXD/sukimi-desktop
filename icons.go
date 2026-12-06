@@ -173,6 +173,7 @@ var (
 	iconSettings2       = registerLineIcon("sliders", lineicon.VariantOutline)
 	iconShuffle         = registerLineIcon("shuffle", lineicon.VariantOutline)
 	iconOffline         = registerLineIcon("hard-drive-download", lineicon.VariantOutline)
+	iconAbout           = registerLineIcon("sparkles", lineicon.VariantOutline)
 )
 
 // ── 通用操作与状态 ────────────────────────────────────────────

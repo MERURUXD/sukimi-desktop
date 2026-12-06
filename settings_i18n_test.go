@@ -36,7 +36,7 @@ func TestSettingsEnglishCatalogUsesCountsAndDates(t *testing.T) {
 	tabs := map[string]string{
 		tabGeneral: "General", "look": "Appearance", "read": "Reading", "library": "Library",
 		"downloads": "Downloads", "sources": "Sources and extensions", "backup": "Backup",
-		"sync": "Sync", "tracking": "Tracking", tabServer: "Server", "about": "About",
+		"sync": "Sync", "tracking": "Tracking", tabServer: "Connection and account", "about": "About",
 	}
 	for id, want := range tabs {
 		if got := currentSettingsTab(id).label(m); got != want {

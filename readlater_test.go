@@ -259,6 +259,8 @@ func TestLaterAutoRemoveSwitch(t *testing.T) {
 		t.Fatal("关掉自动移出后读完的还是被移出了")
 	}
 	h.openSettings(zh.SettingsTabLibrary())
+	h.tt.Wheel(600, 400, 0, 2000)
+	h.tt.Frame()
 	h.click(zh.SettingsLaterAutoRemoveSwitch())
 	h.until("打开后移出读完的", func() bool {
 		_, ok := h.fake.GlobalMeta(laterKey(4))

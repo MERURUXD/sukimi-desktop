@@ -32,7 +32,7 @@ func TestNavArrowsReachSettings(t *testing.T) {
 	for _, step := range []struct {
 		key  ui.Key
 		want string
-	}{{ui.KeyDown, "read"}, {ui.KeyDown, "library"}, {ui.KeyEnd, "about"}, {ui.KeyUp, tabServer}, {ui.KeyHome, tabGeneral}} {
+	}{{ui.KeyDown, "read"}, {ui.KeyDown, "library"}, {ui.KeyEnd, "about"}, {ui.KeyUp, "sync"}, {ui.KeyHome, tabGeneral}} {
 		h.tt.Key(0, step.key)
 		h.until("分栏换到 "+step.want, func() bool { return h.a.settingsTab == step.want })
 	}
