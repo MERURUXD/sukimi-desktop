@@ -377,7 +377,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 			a.strays[old.id] = old
 			a.mangas = slices.DeleteFunc(a.mangas, func(x *manga) bool { return x.id == old.id })
 			a.indexTags()
-			a.validateLibraryCategory()
+			a.leaveEmptyLibraryCategory()
 		}
 	}
 	if r.library != nil {
@@ -405,7 +405,7 @@ func (a *app) applyMigrationResult(m *migrationState, r migrationResult, dl, pro
 		a.applyMigrationChapters(book)
 		a.libraryRev++
 	}
-	a.validateLibraryCategory()
+	a.leaveEmptyLibraryCategory()
 	a.restoreDetailDownloads(a.detail, dl)
 	if d := a.readerDetail(); d != a.detail {
 		a.restoreDetailDownloads(d, dl)

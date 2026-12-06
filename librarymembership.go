@@ -252,7 +252,7 @@ func (a *app) changeLibraryCategory(ids []int, categoryID int, add bool) {
 				}
 			}
 			a.libraryRev++
-			a.validateLibraryCategory()
+			a.leaveEmptyLibraryCategory()
 		}
 	})
 }
