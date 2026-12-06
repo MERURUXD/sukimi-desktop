@@ -55,7 +55,7 @@ func (a *app) sidebar(c *ui.Context) {
 	side := ui.Column(c.Key("sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(12, 0, 0).
 		Radius(chromeR).DragWindow()
 	sideH := side.LayoutBounds().H
-	navGlass(side).Children(func() {
+	sidebarGlass(side).Children(func() {
 		if a.section == sectionSettings {
 			a.settingsHead(c)
 			a.nav(c, &a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), max(sideH-46, 0), a.settingsNav)

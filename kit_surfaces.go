@@ -37,7 +37,7 @@ func kitBadge(c *ui.Context, text string, tone kitTone) ui.Element {
 		box.Background(tk.DangerWash)
 		fg = tk.Danger
 	case toneGlass:
-		navGlass(box)
+		box.Material(liquid{}).Border(1, ui.Transparent)
 		fg = tk.Ink
 	default:
 		box.Background(tk.SurfaceSubtle)

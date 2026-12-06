@@ -615,12 +615,13 @@ func BenchmarkGlassUniforms(b *testing.B) {
 		alpha:      1,
 	}
 	l := glassLookFor(false, glassLiquid)
+	res := resolveOptics(glassOpticsParams{}, min(sh.platter.W, sh.platter.H), l, 20, false)
 	ink := inkTarget(l.ink)
 	tint := [4]float32{0.2, 0.5, 0.9, 0.2}
 	b.ReportAllocs()
 	for b.Loop() {
 		v := glassValuesPool.Get().(*shader.Values)
-		fillLiquidGlassValues(v, sh, l, sh.platter, 20, l.Hair, 1.5, l.Bri, ink, tint, tint, 1)
+		fillLiquidGlassValues(v, sh, l, res, sh.platter, res.hair, 1.5, l.Bri, ink, tint, tint, 1)
 		glassValuesPool.Put(v)
 	}
 }

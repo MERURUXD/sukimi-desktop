@@ -31,10 +31,15 @@ var (
 	iconClose    = lucide(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`)
 )
 
-// navGlass 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；
-// 1 DIP 透明边用于占位，保持排版尺寸一致。
+// navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
+// 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；1 DIP 透明边用于占位保持排版尺寸一致。
 func navGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{}).Border(1, ui.Transparent)
+	return e.Material(liquid{role: glassRoleSurface}).Border(1, ui.Transparent)
+}
+
+// sidebarGlass 用于主侧栏等大面积常驻玻璃：接入实机定型的浅/深色双模糊与轮廓锚定三环外部环境反射（受设置开关控制）。
+func sidebarGlass(e ui.Element) ui.Element {
+	return e.Material(liquid{role: glassRoleAmbient}).Border(1, ui.Transparent)
 }
 
 // 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。
@@ -49,9 +54,9 @@ func (a *app) dragStrip(c *ui.Context) {
 
 // MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
 func (a *app) windowButtons(c *ui.Context) ui.Element {
-	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽
+	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
 	caps := ui.Row(c.Key("windowButtons")).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
-	return navGlass(caps).Children(func() {
+	return caps.Material(liquid{}).Border(1, ui.Transparent).Children(func() {
 		button := func(label string, icon *ui.SVG, do func()) ui.Element {
 			return ui.ButtonBase(c).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
 				Children(func() { ui.Icon(c, icon).Size(14, 14) }).OnClick(func() { run(do) })
