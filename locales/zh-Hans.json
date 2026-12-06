@@ -721,6 +721,13 @@
       }
     }
   },
+  "@settingsNSFWMarkedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@settingsPageCacheClearFailed": {
     "placeholders": {
       "detail": {
@@ -2119,11 +2126,13 @@
   "readerUpscaleStatusTooLarge": "原图尺寸过大，仅做清晰缩放",
   "readerWarmth": "暖色",
   "readerWidthPercent": "宽度 {percent}%",
+  "settingsAutoDownloadGroup": "自动下载",
+  "settingsBackTo": "返回「{tab}」",
   "settingsConfigSaveFailed": "设置无法保存到本机：{detail}",
   "settingsAboutLicensesCloseAria": "关闭开源许可",
   "settingsAboutLicensesTitle": "开源许可",
   "settingsAboutUpdateAvailable": "有新版本 {version}，到发布页下载安装包",
-  "settingsAboutUpdateCheck": "检查更新",
+  "settingsAboutUpdateCheck": "软件更新",
   "settingsAboutUpdateChecking": "正在检查…",
   "settingsAboutUpdateCurrent": "已经是最新版本",
   "settingsAboutUpdateError": "检查更新失败：{detail}",
@@ -2144,7 +2153,6 @@
   "settingsActionRestoreDefault": "恢复默认",
   "settingsActionSave": "保存",
   "settingsActionUndo": "撤销",
-  "settingsActionView": "查看",
   "settingsAppGroup": "应用",
   "settingsAppIcon": "应用图标",
   "settingsAppIconFailed": "切换应用图标失败：{detail}",
@@ -2259,7 +2267,7 @@
   "settingsLocalShikiData": "内置 Shiki 数据",
   "settingsLocalShikiDataHint": "书库、插件与下载，不在上面的数据目录里",
   "settingsDataDirectory": "数据目录",
-  "settingsDataGroup": "内容与数据",
+  "settingsDataGroup": "内容",
   "settingsDayUnit": "天",
   "settingsDefault": "默认",
   "settingsDelete": "删除",
@@ -2467,6 +2475,9 @@
   "settingsMotion": "动效",
   "settingsMoveCategoryDown": "把「{name}」往下挪",
   "settingsMoveCategoryUp": "把「{name}」往上挪",
+  "settingsNSFWMarkedCount": "已标记 {count} 项",
+  "settingsNSFWMarks": "按分类与来源标记",
+  "settingsNSFWMarksEmpty": "暂无可标记的分类或来源",
   "settingsNavigation": "设置导航",
   "settingsNeedsBackupInterval": "仅在备份间隔大于 0 时可用",
   "settingsNeedsOn": "仅在开启「{setting}」时可用",
@@ -2521,7 +2532,7 @@
   "settingsReaderNoteLTR": "← 是上一页，→ 是下一页",
   "settingsReaderNoteRTL": "现在是右到左：← 是下一页，→ 是上一页",
   "settingsReaderNoteStrip": "现在是长条：↓ 是下一页，↑ 是上一页",
-  "settingsReaderOperations": "操作",
+  "settingsReaderOperations": "快捷键与手势",
   "settingsReaderSharpen": "边缘锐化",
   "settingsReaderSharpenHint": "在缩放或增强后叠加轻度锐化（CAS），使线条和文字更利落",
   "settingsReading": "阅读",
@@ -2529,7 +2540,7 @@
   "settingsReadingHistory": "阅读历史",
   "settingsReadingMode": "阅读方式",
   "settingsReadingModePaged": "分页",
-  "settingsReadingModeSection": "阅读方式",
+  "settingsReadingModeSection": "默认阅读方式",
   "settingsReadingModeStrip": "长条",
   "settingsReduceMotion": "减少动画",
   "settingsReduceMotionHint": "在 Windows「设置 › 辅助功能 › 视觉效果」中更改",
@@ -2582,6 +2593,7 @@
   "settingsCurrentPasswordRequired": "请填写当前密码",
   "settingsCurrentPasswordWrong": "当前密码不对",
   "settingsChangePasswordFailed": "未能修改密码：{detail}",
+  "settingsSignedIn": "已登录",
   "settingsUsers": "账号管理",
   "settingsUsersLoadFailed": "未能载入账号：{detail}",
   "settingsUserAdmin": "管理员",
@@ -2615,7 +2627,6 @@
   "settingsServerLogin": "需要登录（UI_LOGIN）",
   "settingsServerNoAuth": "无需登录",
   "settingsServerSection": "服务端设置",
-  "settingsServerSectionPlaceholder": "网络、代理、登录方式和日志等服务端设置尚未支持。修改将对所有连接此服务端的用户生效，修改前会再次确认。",
   "settingsMegabyteUnit": "MB",
   "settingsServerBackup": "自动备份",
   "settingsServerBackupHint": "整份服务端数据，存在服务端的数据目录",
@@ -2684,7 +2695,7 @@
   "settingsTabLibrary": "书库",
   "settingsTabLook": "外观",
   "settingsTabRead": "阅读",
-  "settingsTabServer": "服务端",
+  "settingsTabServer": "连接与账号",
   "settingsTabSources": "来源与扩展",
   "settingsTabSync": "同步",
   "settingsTabTracking": "追踪",
@@ -2693,9 +2704,6 @@
   "settingsTheme": "主题",
   "settingsTimeoutField": "超时",
   "settingsTitle": "设置",
-  "settingsTodoBadge": "尚未支持",
-  "settingsTodoSection": "计划中",
-  "settingsTodoTail": "尚未支持",
   "settingsTracking": "追踪",
   "settingsTrackingExpired": "登录已过期，到网页版重新登录",
   "settingsTrackingHint": "在网页版登录后显示在这里",

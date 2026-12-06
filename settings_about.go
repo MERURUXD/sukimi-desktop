@@ -48,7 +48,21 @@ func (a *app) checkForUpdate() {
 
 func (a *app) aboutSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
-	sectionHead(c, "Sukimi", m.SettingsAboutVersion(appVersion), nil).Margin(30, 0, 6, 0)
+	t := c.Theme()
+	// 应用的身份：当前图标、名称与版本，不放进分组；左缘与行内文字对齐
+	ui.Row(c).Gap(16).AlignItems(ui.Center).Padding(settingsGroupGap, settingsRowPadX, 0, settingsRowPadX).Children(func() {
+		icon := ""
+		if a.cfg != nil {
+			icon = a.cfg.appIcon()
+		}
+		if bmp := appIconPreview(icon); bmp != nil {
+			ui.Image(c, bmp).Size(64, 64).Fit(ui.Contain).Shrink(0)
+		}
+		ui.Column(c).Gap(2).MinWidth(0).Children(func() {
+			ui.Text(c, "Sukimi").FontSize(fontHead).FontWeight(600).SingleLine()
+			ui.Text(c, m.SettingsAboutVersion(appVersion)).FontSize(fontBody).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+		})
+	})
 	u := a.clientUpdate
 	hint := ""
 	switch {
@@ -64,41 +78,45 @@ func (a *app) aboutSettings(c *ui.Context) {
 	case u.result.State == clientUpdateAvailable:
 		hint = m.SettingsAboutUpdateAvailable(strings.TrimPrefix(u.result.Latest, "v"))
 	}
-	settingRow(c, m.SettingsAboutUpdateCheck(), hint, func() {
-		ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
-			if u != nil && u.done && u.result.State == clientUpdateAvailable && u.result.Page != "" {
-				page := u.result.Page
-				settingsSolidButton(c, "settings-client-download", m.SettingsActionDownload(), false, func() { c.Services().OpenURL(page) })
-			}
-			label := m.SettingsActionCheckUpdate()
-			if u != nil && u.checking {
-				label = m.SettingsAboutUpdateChecking()
-			}
-			b := softButton(c.Key("settings-client-check"), label)
-			if u != nil && u.checking {
-				b.Disabled(true)
-			}
-			b.OnClick(a.checkForUpdate)
-		})
-	})
-	settingRow(c, m.SettingsDataDirectory(), "", func() {
-		softButton(c.Key("settings-data-directory"), m.SettingsActionOpenFolder()).OnClick(a.openDataDirectory)
-	})
-	if a.cfg != nil && a.cfg.problem != "" {
-		problemLine(c, m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
-	}
-	// 内置 Shiki 的书库、插件与下载在另一处（%LOCALAPPDATA%），备份、迁移整机时容易漏掉
-	if dir := a.dial.LocalDir(); dir != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr {
-		settingRow(c, m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
-			softButton(c.Key("settings-local-shiki-directory"), m.SettingsActionOpenFolder()).OnClick(func() {
-				if a.shell.openPath != nil {
-					a.shell.openPath(dir)
+	settingsSection(c, "", "", func() {
+		settingRow(c, m.SettingsAboutUpdateCheck(), hint, func() {
+			ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+				if u != nil && u.done && u.result.State == clientUpdateAvailable && u.result.Page != "" {
+					page := u.result.Page
+					settingsSolidButton(c, "settings-client-download", m.SettingsActionDownload(), false, func() { c.Services().OpenURL(page) })
 				}
+				label := m.SettingsActionCheckUpdate()
+				if u != nil && u.checking {
+					label = m.SettingsAboutUpdateChecking()
+				}
+				b := softButton(c.Key("settings-client-check"), label)
+				if u != nil && u.checking {
+					b.Disabled(true)
+				}
+				b.OnClick(a.checkForUpdate)
 			})
 		})
-	}
-	settingRow(c, m.SettingsAboutLicensesTitle(), "", func() {
-		softButton(c.Key("settings-licenses-open"), m.SettingsActionView()).OnClick(func() { a.licensesOpen = true })
+	})
+	settingsSection(c, "", "", func() {
+		if a.cfg != nil && a.cfg.problem != "" {
+			settingsProblem(c, m.SettingsConfigUnreadable(filepath.Base(a.cfg.problem)), nil)
+		}
+		settingRow(c, m.SettingsDataDirectory(), "", func() {
+			softButton(c.Key("settings-data-directory"), m.SettingsActionOpenFolder()).OnClick(a.openDataDirectory)
+		})
+		// 内置 Shiki 的书库、插件与下载在另一处（%LOCALAPPDATA%），备份、迁移整机时容易漏掉
+		if dir := a.dial.LocalDir(); dir != "" && a.cfg != nil && a.cfg.Server == connect.LocalAddr {
+			settingRow(c, m.SettingsLocalShikiData(), m.SettingsLocalShikiDataHint(), func() {
+				softButton(c.Key("settings-local-shiki-directory"), m.SettingsActionOpenFolder()).OnClick(func() {
+					if a.shell.openPath != nil {
+						a.shell.openPath(dir)
+					}
+				})
+			})
+		}
+	})
+	settingsSection(c, "", "", func() {
+		settingsLink(c, "settings-licenses-open", m.SettingsAboutLicensesTitle(), "", "", func() { a.licensesOpen = true })
 	})
 	a.licensesSheet(c)
 }

@@ -16,9 +16,9 @@ const appVersion = "0.1.0"
 type settingsTab struct {
 	id    string
 	label func(locales.Messages) string
+	icon  *ui.SVG
 	group settingsNavGroup
 	view  func(*app, *ui.Context)
-	items []string
 	// hidden 为真时不列这一栏：连着的服务端没有这项功能。
 	hidden func(*app) bool
 }
@@ -35,17 +35,20 @@ func lacks[T any](a *app) bool {
 type settingsNavGroup uint8
 
 const (
-	settingsAppGroup settingsNavGroup = iota + 1
-	settingsDataGroup
-	settingsServerGroup
+	settingsAppGroup     settingsNavGroup = iota + 1 // 本机的使用习惯
+	settingsContentGroup                             // 书库里的内容从哪来、怎么存
+	settingsServerGroup                              // 服务端连接与服务端上的数据
+	settingsAboutGroup                               // 关于单独垫底，不带组名
 )
 
 func (group settingsNavGroup) label(m locales.Messages) string {
 	switch group {
-	case settingsDataGroup:
+	case settingsContentGroup:
 		return m.SettingsDataGroup()
 	case settingsServerGroup:
 		return m.SettingsServerGroup()
+	case settingsAboutGroup:
+		return ""
 	default:
 		return m.SettingsAppGroup()
 	}
@@ -57,19 +60,36 @@ const (
 )
 
 var settingsTabs = []settingsTab{
-	{id: tabGeneral, label: locales.Messages.SettingsTabGeneral, group: settingsAppGroup, view: (*app).generalSettings},
-	{id: "look", label: locales.Messages.SettingsTabLook, group: settingsAppGroup, view: (*app).lookSettings},
-	{id: "read", label: locales.Messages.SettingsTabRead, group: settingsAppGroup, view: (*app).readSettings},
-	{id: "library", label: locales.Messages.SettingsTabLibrary, group: settingsDataGroup, view: (*app).librarySettings},
-	{id: "downloads", label: locales.Messages.SettingsTabDownloads, group: settingsDataGroup, view: (*app).downloadSettingsView},
-	{id: "sources", label: locales.Messages.SettingsTabSources, group: settingsDataGroup, view: (*app).sourceSettings},
-	{id: "backup", label: locales.Messages.SettingsTabBackup, group: settingsDataGroup, view: (*app).backupSettingsView,
+	{id: tabGeneral, label: locales.Messages.SettingsTabGeneral, icon: iconSettings, group: settingsAppGroup, view: (*app).generalSettings},
+	{id: "look", label: locales.Messages.SettingsTabLook, icon: iconLabPalette, group: settingsAppGroup, view: (*app).lookSettings},
+	{id: "read", label: locales.Messages.SettingsTabRead, icon: iconBookOpen, group: settingsAppGroup, view: (*app).readSettings},
+	{id: "library", label: locales.Messages.SettingsTabLibrary, icon: iconLibrary, group: settingsContentGroup, view: (*app).librarySettings},
+	{id: "downloads", label: locales.Messages.SettingsTabDownloads, icon: iconDownloads, group: settingsContentGroup, view: (*app).downloadSettingsView},
+	{id: "sources", label: locales.Messages.SettingsTabSources, icon: iconGlobe, group: settingsContentGroup, view: (*app).sourceSettings},
+	{id: "tracking", label: locales.Messages.SettingsTabTracking, icon: iconStar, group: settingsContentGroup, view: (*app).trackingSettings},
+	{id: tabServer, label: locales.Messages.SettingsTabServer, icon: iconServer, group: settingsServerGroup, view: (*app).serverSettings},
+	{id: "backup", label: locales.Messages.SettingsTabBackup, icon: iconArchive, group: settingsServerGroup, view: (*app).backupSettingsView,
 		hidden: lacks[backend.Backups]},
-	{id: "sync", label: locales.Messages.SettingsTabSync, group: settingsDataGroup, view: (*app).syncSettingsView,
+	{id: "sync", label: locales.Messages.SettingsTabSync, icon: iconRefresh, group: settingsServerGroup, view: (*app).syncSettingsView,
 		hidden: func(a *app) bool { return a.syncBackend == nil && lacks[backend.Sync](a) }},
-	{id: "tracking", label: locales.Messages.SettingsTabTracking, group: settingsDataGroup, view: (*app).trackingSettings},
-	{id: tabServer, label: locales.Messages.SettingsTabServer, group: settingsServerGroup, view: (*app).serverSettings},
-	{id: "about", label: locales.Messages.SettingsTabAbout, group: settingsServerGroup, view: (*app).aboutSettings},
+	{id: "about", label: locales.Messages.SettingsTabAbout, icon: iconAbout, group: settingsAboutGroup, view: (*app).aboutSettings},
+}
+
+// settingsPage 是某一栏下的二级页：低频、成块的内容（参考表、长列表）从栏里移出，栏里只留一行链接。
+type settingsPage struct {
+	tab   string
+	label func(locales.Messages) string
+	view  func(*app, *ui.Context)
+}
+
+const (
+	pageReaderKeys = "reader-keys"
+	pageNSFWMarks  = "nsfw-marks"
+)
+
+var settingsPages = map[string]settingsPage{
+	pageReaderKeys: {tab: "read", label: locales.Messages.SettingsReaderOperations, view: (*app).readerKeysPage},
+	pageNSFWMarks:  {tab: "look", label: locales.Messages.SettingsNSFWMarks, view: (*app).nsfwMarksPage},
 }
 
 func currentSettingsTab(id string) settingsTab {
@@ -91,7 +111,28 @@ func (a *app) shownSettingsTab() settingsTab {
 	return settingsTabs[0]
 }
 
+// shownSettingsPage 是当前栏下打开着的二级页；换了栏就作废。
+func (a *app) shownSettingsPage() (settingsPage, bool) {
+	p, ok := settingsPages[a.settingsPage]
+	if !ok || p.tab != a.shownSettingsTab().id {
+		return settingsPage{}, false
+	}
+	return p, true
+}
+
+func (a *app) openSettingsPage(id string) { a.settingsPage = id }
+
+// settingsBackStep 是设置里的「返回」：二级页先回到所在的栏，栏里再退出设置。
+func (a *app) settingsBackStep() {
+	if _, ok := a.shownSettingsPage(); ok {
+		a.settingsPage = ""
+		return
+	}
+	a.leaveSettings()
+}
+
 func (a *app) leaveSettings() {
+	a.settingsPage = ""
 	a.section = a.settingsBack
 	if a.section == "" || a.section == sectionSettings {
 		a.section = sectionLib
@@ -117,18 +158,37 @@ func (a *app) settingsHead(c *ui.Context) {
 func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 	m := locales.In(c.Locale())
 	var group settingsNavGroup
+	focused := a.mainNav.Focused(c)
 	for _, tab := range settingsTabs {
 		if !tab.shown(a) {
 			continue
 		}
 		if tab.group != group {
+			if group != 0 && tab.group.label(m) == "" {
+				ui.Box(c).Height(12)
+			}
 			group = tab.group
-			navGroup(c, t, group.label(m))
+			if s := group.label(m); s != "" {
+				navGroup(c, t, s)
+			}
 		}
-		item := ui.SidebarItem(c, tab.id, nil, tab.label(m)).Height(34).Padding(0, 12).Radius(itemR)
-		if tab.id == a.shownSettingsTab().id {
-			item.Background(ui.Transparent).Children(func() { rowSlide(c, "settings-nav", navSelected(t), itemR) })
+		// 图标同主侧栏：绝对定位画在左内边距里，文字从图标右边起
+		item := ui.SidebarItem(c, tab.id, nil, tab.label(m)).Height(34).Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap).Radius(itemR)
+		on := tab.id == a.shownSettingsTab().id
+		if on {
+			item.Background(ui.Transparent)
 		}
+		if item.Clicked() {
+			a.settingsPage = ""
+		}
+		icon := tab.icon
+		item.Children(func() {
+			animIcon(c.Key("settings-nav-glyph"), icon, navGlyphSize, iconAnimOpts{Hovered: item.Hovered(), Active: on, Color: navGlyphColor(c, t, on && focused)}).
+				Absolute().Left(12).Top((34 - navGlyphSize) / 2)
+			if on {
+				rowSlide(c, "settings-nav", navSelected(t), itemR)
+			}
+		})
 	}
 	ui.Spacer(c)
 	a.serverStatus(c, t, false)
@@ -136,118 +196,102 @@ func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
 
 func (a *app) settingsView(c *ui.Context) {
 	m := locales.In(c.Locale())
-	t, tab := c.Theme(), a.shownSettingsTab()
-	label := tab.label(m)
-	ui.Scroll(c.Key("settings-" + tab.id)).Fill().Children(func() {
+	tab := a.shownSettingsTab()
+	page, sub := a.shownSettingsPage()
+	key, title, view := tab.id, tab.label(m), tab.view
+	if sub {
+		key, title, view = tab.id+"/"+a.settingsPage, page.label(m), page.view
+	}
+	ui.Scroll(c.Key("settings-" + key)).Fill().Children(func() {
 		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
-			ui.Column(c).Children(func() {
-				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).FontSize(fontPage).Bold()
-					if tab.view == nil {
-						kitBadge(c, m.SettingsTodoBadge(), toneNeutral)
-					}
-				})
-				if tab.view != nil {
-					// 切到这个分栏的第一帧：分栏进来时重读服务端，别处改过的能看到
-					a.settingsFresh = a.settingsSeen != tab.id
-					a.settingsSeen = tab.id
-					tab.view(a, c)
-					return
-				}
-				sectionHead(c, m.SettingsTodoSection(), "", nil).Margin(30, 0, 6, 0)
-				ui.Column(c).Gap(10).Children(func() {
-					for _, it := range tab.items {
-						ui.Text(c, "• "+it).FontSize(fontBody).Wrap()
-					}
-				})
-				ui.Text(c, m.SettingsTodoTail()).FontSize(fontSmall).TextColor(t.TextMuted).Margin(22, 0, 0, 0)
+			settingsTitle(c, title, tab.label(m), sub, func() { a.settingsPage = "" })
+			settingsColumn(c, func() {
+				// 切到这个分栏的第一帧：分栏进来时重读服务端，别处改过的能看到
+				a.settingsFresh = a.settingsSeen != key
+				a.settingsSeen = key
+				view(a, c)
 			})
 		})
 	})
 }
 
-func settingLine(c *ui.Context, left, control func()) ui.Element {
-	return ui.Row(c).Wrap().GapX(24).GapY(10).AlignItems(ui.Center).MinHeight(52).Padding(8, 0).Children(func() {
-		ui.Column(c).Grow(1).Basis(220).MinWidth(0).Gap(3).Children(left)
-		if control != nil {
-			control()
+// settingsTitle 是一栏的大标题；二级页在标题左边带返回所在栏的按钮，读屏与悬停说出回到哪一栏。
+func settingsTitle(c *ui.Context, title, parent string, sub bool, back func()) {
+	m := locales.In(c.Locale())
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if sub {
+			b := glassButton(ui.ButtonBase(c.Key("settings-page-back")).Label(m.SettingsBackTo(parent)).Tooltip(m.SettingsBackTo(parent)).
+				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false)
+			b.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: b.Hovered()}) }).OnClick(back)
 		}
+		ui.Text(c, title).FontSize(fontPage).Bold().Wrap().MinWidth(0)
 	})
-}
-
-func settingRow(c *ui.Context, label, hint string, control func()) ui.Element {
-	return settingLine(c, func() {
-		settingName(c, label)
-		if hint != "" { // 空的提示也占一行，名称就不和右边的控件居中了
-			settingHint(c, hint)
-		}
-	}, control)
-}
-
-func settingName(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontSize(fontBody).FontWeight(500)
-}
-
-func settingHint(c *ui.Context, s string) ui.Element {
-	return ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Wrap()
 }
 
 func (a *app) generalSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
-	sectionHead(c, m.SettingsGeneralStartup(), "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, m.SettingsStartAtLogin(), m.SettingsStartAtLoginHint(), func() {
-		if toggle(c.Key("settings-start-at-login"), &a.atLogin).Label(m.SettingsStartAtLogin()).Changed() {
-			a.setAtLogin()
-		}
-	})
-	if a.atLoginErr != nil {
-		problemLine(c, m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
+	if a.hasLanguagePicker() {
+		settingsSection(c, "", "", func() { a.languageSetting(c) })
 	}
-	a.settingPick(c, "settings-close-window", m.SettingsChangeWindowClose(), "", pairs(settingsCloseOptions(m)), closeActions[pick(closeActions, a.cfg.OnClose)].value, false, func(v string) {
-		a.cfg.OnClose = v
-		a.saveConfig()
-	})
-	sectionHead(c, m.SettingsNotifications(), "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
-		on := a.cfg.chapterNotice()
-		if toggle(c.Key("settings-chapter-notice"), &on).Label(m.SettingsNewChapterNotice()).Changed() {
-			a.cfg.setChapterNotice(on)
+	settingsSection(c, m.SettingsGeneralStartup(), "", func() {
+		settingRow(c, m.SettingsStartAtLogin(), m.SettingsStartAtLoginHint(), func() {
+			if toggle(c.Key("settings-start-at-login"), &a.atLogin).Label(m.SettingsStartAtLogin()).Changed() {
+				a.setAtLogin()
+			}
+		})
+		if a.atLoginErr != nil {
+			settingsProblem(c, m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
+		}
+		a.settingPick(c, "settings-close-window", m.SettingsChangeWindowClose(), "", pairs(settingsCloseOptions(m)), closeActions[pick(closeActions, a.cfg.OnClose)].value, false, func(v string) {
+			a.cfg.OnClose = v
 			a.saveConfig()
-		}
+		})
 	})
-	if settingSwitchWhy(c, "settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, false,
-		needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice())) {
-		a.cfg.NoticeFavorites = !a.cfg.NoticeFavorites
-		a.saveConfig()
-	}
+	settingsSection(c, m.SettingsNotifications(), "", func() {
+		settingRow(c, m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
+			on := a.cfg.chapterNotice()
+			if toggle(c.Key("settings-chapter-notice"), &on).Label(m.SettingsNewChapterNotice()).Changed() {
+				a.cfg.setChapterNotice(on)
+				a.saveConfig()
+			}
+		})
+		settingsSub(func() {
+			if settingSwitchWhy(c, "settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, false,
+				needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice())) {
+				a.cfg.NoticeFavorites = !a.cfg.NoticeFavorites
+				a.saveConfig()
+			}
+		})
+	})
 }
 
 func (a *app) lookSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
-	a.languageSetting(c)
-	sectionHead(c, m.SettingsTheme(), "", nil).Margin(30, 0, 6, 0)
 	dark, reduce := c.Theme().Dark, c.Preferences().ReduceMotion
-	// 选项的回调在下一次输入时才跑，那时 at 已是这次构建的按钮位置；过渡从按钮中心扩散开
-	var at ui.Rect
-	at = a.settingPick(c, "settings-appearance", m.SettingsAppearance(), "", settingsAppearanceOptions(m), appearances[pick(appearances, a.cfg.Appearance)].value, false, func(v string) {
-		// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
-		a.cfg.Appearance, a.themeOverride = v, ""
-		a.saveConfig()
-		a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
-		a.applyAppearance()
-	}).Bounds()
-	a.appIconSetting(c)
-	a.glassSettings(c)
-	sectionHead(c, m.SettingsMotion(), "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, m.SettingsFlowBackdrop(), "", func() {
-		on := a.cfg.flowBackdrop()
-		if toggle(c.Key("settings-flow-backdrop"), &on).Label(m.SettingsFlowBackdrop()).Changed() {
-			a.cfg.setFlowBackdrop(on)
+	settingsSection(c, m.SettingsTheme(), "", func() {
+		// 选项的回调在下一次输入时才跑，那时 at 已是这次构建的按钮位置；过渡从按钮中心扩散开
+		var at ui.Rect
+		at = a.settingPick(c, "settings-appearance", m.SettingsAppearance(), "", settingsAppearanceOptions(m), appearances[pick(appearances, a.cfg.Appearance)].value, false, func(v string) {
+			// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
+			a.cfg.Appearance, a.themeOverride = v, ""
 			a.saveConfig()
-		}
+			a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
+			a.applyAppearance()
+		}).Bounds()
+		a.appIconSetting(c)
 	})
-	settingRow(c, m.SettingsReduceMotion(), m.SettingsReduceMotionHint(), func() {
-		ui.Text(c, m.SettingsFollowSystem()).FontSize(fontSmall).TextColor(c.Theme().TextMuted)
+	a.glassSettings(c)
+	settingsSection(c, m.SettingsMotion(), "", func() {
+		settingRow(c, m.SettingsFlowBackdrop(), "", func() {
+			on := a.cfg.flowBackdrop()
+			if toggle(c.Key("settings-flow-backdrop"), &on).Label(m.SettingsFlowBackdrop()).Changed() {
+				a.cfg.setFlowBackdrop(on)
+				a.saveConfig()
+			}
+		})
+		settingRow(c, m.SettingsReduceMotion(), m.SettingsReduceMotionHint(), func() {
+			ui.Text(c, m.SettingsFollowSystem()).FontSize(fontBody).TextColor(kitTokens(c).InkSecondary)
+		})
 	})
 	a.nsfwSettings(c)
 }
@@ -287,93 +331,113 @@ var readerKeys = []struct {
 
 func (a *app) readSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
-	t := c.Theme()
 	strip := a.cfg.reading() == "strip"
-	sectionHead(c, m.SettingsReadingModeSection(), "", nil).Margin(30, 0, 6, 0)
-	modes := [][2]string{{"paged", m.SettingsReadingModePaged()}, {"strip", m.SettingsReadingModeStrip()}}
-	mode := "paged"
-	if strip {
-		mode = "strip"
-	}
-	a.settingPick(c, "settings-reading-mode", m.SettingsReadingMode(), "", modes, mode, false, func(v string) {
-		if v == "paged" {
-			v = a.cfg.pagedDir()
-		}
-		a.cfg.setReading(v)
-		a.saveConfig()
-	})
-	hint := ""
-	if strip {
-		hint = m.SettingsPageDirectionHintStrip()
-	}
-	dirs := [][2]string{{"rtl", m.SettingsRightToLeft()}, {"ltr", m.SettingsLeftToRight()}}
-	a.settingPick(c, "settings-page-direction", m.SettingsPageDirection(), hint, dirs, a.cfg.pagedDir(), strip, func(v string) {
-		a.cfg.setReading(v)
-		a.saveConfig()
-	})
-	a.settingPick(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), pairs(readerFitOptions(m)), a.cfg.readerFit(), false, a.setFit)
-	if settingSwitchKey(c, "settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
-		a.setRemember(!a.cfg.rememberLayout())
-	}
-	if settingSwitchWhy(c, "settings-reader-per-device", m.SettingsPerDevice(), "", a.cfg.ReaderPerDevice, false,
-		needsOn(m, a.cfg.rememberLayout(), m.SettingsRememberLayout())) {
-		a.setPerDevice(!a.cfg.ReaderPerDevice)
-	}
-	a.layoutIndexRow(c)
-	a.settingPick(c, "settings-reader-background", m.SettingsReadingBackground(), "", pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg)
-	a.settingPick(c, "settings-tap-zones", m.SettingsTapZones(), "", pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
-	// 双页时这个数按屏计（见 reader.perScreen），单位跟着默认阅读方式走
-	double := a.cfg.ReaderDouble && !strip
-	label := m.SettingsPreload()
-	if double {
-		label = m.SettingsPreloadScreenCount()
-	}
-	settingRow(c, label, "", func() { a.preloadStepper(c, double) })
-	if settingSwitchKey(c, "settings-auto-next", m.SettingsAutoNext(), "", a.cfg.autoNext(), false) {
-		a.setAutoNext(!a.cfg.autoNext())
-	}
-	if settingSwitchKey(c, "settings-keep-awake", m.SettingsKeepAwake(), "", a.cfg.keepAwake(), false) {
-		a.setKeepAwake(!a.cfg.keepAwake())
-	}
-	a.pageCacheRow(c)
-	sectionHead(c, m.SettingsImposition(), "", nil).Margin(30, 0, 6, 0)
 	cf := a.cfg
-	if settingSwitchKey(c, "settings-reader-double", m.SettingsDoublePage(), "", cf.ReaderDouble, false) {
-		a.setDouble(!cf.ReaderDouble)
-	}
-	if settingSwitchWhy(c, "settings-reader-first-page", m.SettingsFirstPageAlone(), "", cf.offsetFirst(), false, needsOn(m, cf.ReaderDouble, m.SettingsDoublePage())) {
-		a.setOffsetFirst(!cf.offsetFirst())
-	}
-	if settingSwitchKey(c, "settings-reader-gap", m.SettingsPageGap(), "", cf.ReaderGap, false) {
-		a.setGap(!cf.ReaderGap)
-	}
-	if settingSwitchKey(c, "settings-reader-crop", m.SettingsCrop(), m.SettingsCropHint(), cf.ReaderCrop, false) {
-		a.setCrop(!cf.ReaderCrop)
-	}
-	if settingSwitchKey(c, "settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
-		a.setSplit(!cf.ReaderSplit)
-	}
-	a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
-		pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())), cf.readerEnhance(), false, a.setEnhance)
-	if settingSwitchWhy(c, "settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(), cf.readerSharpen(), false,
-		needsOn(m, cf.readerEnhance() != enhanceOff, m.SettingsReaderEnhance())) {
-		a.setSharpen(!cf.readerSharpen())
-	}
-	bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
-	settingRow(c, m.SettingsFilterBrightness(), "", func() {
-		percentSlider(c, m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
+	settingsSection(c, m.SettingsReadingModeSection(), "", func() {
+		modes := [][2]string{{"paged", m.SettingsReadingModePaged()}, {"strip", m.SettingsReadingModeStrip()}}
+		mode := "paged"
+		if strip {
+			mode = "strip"
+		}
+		a.settingPick(c, "settings-reading-mode", m.SettingsReadingMode(), "", modes, mode, false, func(v string) {
+			if v == "paged" {
+				v = a.cfg.pagedDir()
+			}
+			a.cfg.setReading(v)
+			a.saveConfig()
+		})
+		hint := ""
+		if strip {
+			hint = m.SettingsPageDirectionHintStrip()
+		}
+		dirs := [][2]string{{"rtl", m.SettingsRightToLeft()}, {"ltr", m.SettingsLeftToRight()}}
+		a.settingPick(c, "settings-page-direction", m.SettingsPageDirection(), hint, dirs, a.cfg.pagedDir(), strip, func(v string) {
+			a.cfg.setReading(v)
+			a.saveConfig()
+		})
+		a.settingPick(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), pairs(readerFitOptions(m)), a.cfg.readerFit(), false, a.setFit)
+		a.settingPick(c, "settings-reader-background", m.SettingsReadingBackground(), "", pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg)
+		a.settingPick(c, "settings-tap-zones", m.SettingsTapZones(), "", pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
 	})
-	settingRow(c, m.SettingsFilterWarmth(), "", func() {
-		percentSlider(c, m.SettingsFilterWarmth(), &warm, 0, 60, func() { a.setFilters(cf.bright(), int(warm), cf.ReaderGray, cf.ReaderInvert) })
+	settingsSection(c, "", "", func() {
+		if settingSwitchKey(c, "settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
+			a.setRemember(!a.cfg.rememberLayout())
+		}
+		settingsSub(func() {
+			if settingSwitchWhy(c, "settings-reader-per-device", m.SettingsPerDevice(), "", a.cfg.ReaderPerDevice, false,
+				needsOn(m, a.cfg.rememberLayout(), m.SettingsRememberLayout())) {
+				a.setPerDevice(!a.cfg.ReaderPerDevice)
+			}
+		})
+		a.layoutIndexRow(c)
 	})
-	if settingSwitchKey(c, "settings-filter-grayscale", m.SettingsGrayscale(), "", cf.ReaderGray, false) {
-		a.setFilters(cf.bright(), cf.ReaderWarm, !cf.ReaderGray, cf.ReaderInvert)
-	}
-	if settingSwitchKey(c, "settings-filter-invert", m.SettingsInvert(), "", cf.ReaderInvert, false) {
-		a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, !cf.ReaderInvert)
-	}
+	settingsSection(c, "", "", func() {
+		// 双页时这个数按屏计（见 reader.perScreen），单位跟着默认阅读方式走
+		double := a.cfg.ReaderDouble && !strip
+		label := m.SettingsPreload()
+		if double {
+			label = m.SettingsPreloadScreenCount()
+		}
+		settingRow(c, label, "", func() { a.preloadStepper(c, double) })
+		if settingSwitchKey(c, "settings-auto-next", m.SettingsAutoNext(), "", a.cfg.autoNext(), false) {
+			a.setAutoNext(!a.cfg.autoNext())
+		}
+		if settingSwitchKey(c, "settings-keep-awake", m.SettingsKeepAwake(), "", a.cfg.keepAwake(), false) {
+			a.setKeepAwake(!a.cfg.keepAwake())
+		}
+		a.pageCacheRow(c)
+	})
+	settingsSection(c, m.SettingsImposition(), "", func() {
+		if settingSwitchKey(c, "settings-reader-double", m.SettingsDoublePage(), "", cf.ReaderDouble, false) {
+			a.setDouble(!cf.ReaderDouble)
+		}
+		settingsSub(func() {
+			if settingSwitchWhy(c, "settings-reader-first-page", m.SettingsFirstPageAlone(), "", cf.offsetFirst(), false, needsOn(m, cf.ReaderDouble, m.SettingsDoublePage())) {
+				a.setOffsetFirst(!cf.offsetFirst())
+			}
+		})
+		if settingSwitchKey(c, "settings-reader-gap", m.SettingsPageGap(), "", cf.ReaderGap, false) {
+			a.setGap(!cf.ReaderGap)
+		}
+		if settingSwitchKey(c, "settings-reader-crop", m.SettingsCrop(), m.SettingsCropHint(), cf.ReaderCrop, false) {
+			a.setCrop(!cf.ReaderCrop)
+		}
+		if settingSwitchKey(c, "settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
+			a.setSplit(!cf.ReaderSplit)
+		}
+	})
+	settingsSection(c, "", "", func() {
+		a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
+			pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())), cf.readerEnhance(), false, a.setEnhance)
+		settingsSub(func() {
+			if settingSwitchWhy(c, "settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(), cf.readerSharpen(), false,
+				needsOn(m, cf.readerEnhance() != enhanceOff, m.SettingsReaderEnhance())) {
+				a.setSharpen(!cf.readerSharpen())
+			}
+		})
+		bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
+		settingRow(c, m.SettingsFilterBrightness(), "", func() {
+			percentSlider(c, m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
+		})
+		settingRow(c, m.SettingsFilterWarmth(), "", func() {
+			percentSlider(c, m.SettingsFilterWarmth(), &warm, 0, 60, func() { a.setFilters(cf.bright(), int(warm), cf.ReaderGray, cf.ReaderInvert) })
+		})
+		if settingSwitchKey(c, "settings-filter-grayscale", m.SettingsGrayscale(), "", cf.ReaderGray, false) {
+			a.setFilters(cf.bright(), cf.ReaderWarm, !cf.ReaderGray, cf.ReaderInvert)
+		}
+		if settingSwitchKey(c, "settings-filter-invert", m.SettingsInvert(), "", cf.ReaderInvert, false) {
+			a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, !cf.ReaderInvert)
+		}
+	})
 	a.upscaleSettings(c)
-	sectionHead(c, m.SettingsReaderOperations(), "", nil).Margin(30, 0, 6, 0)
+	settingsSection(c, "", "", func() {
+		settingsLink(c, "settings-reader-keys", m.SettingsReaderOperations(), "", "", func() { a.openSettingsPage(pageReaderKeys) })
+	})
+}
+
+// readerKeysPage 是阅读器的快捷键与手势一览：只读的参考表，随默认翻页方向说明方向键。
+func (a *app) readerKeysPage(c *ui.Context) {
+	m := locales.In(c.Locale())
 	note := m.SettingsReaderNoteLTR()
 	switch a.cfg.reading() {
 	case "rtl":
@@ -381,68 +445,70 @@ func (a *app) readSettings(c *ui.Context) {
 	case "strip":
 		note = m.SettingsReaderNoteStrip()
 	}
-	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Margin(0, 0, 6, 0)
-	for _, k := range readerKeys {
-		name := k.name(m)
-		ui.Row(c).Wrap().GapX(24).GapY(8).AlignItems(ui.Center).MinHeight(40).Children(func() {
-			ui.Text(c, name).FontSize(fontBody).Grow(1).Basis(140).MinWidth(0)
-			ui.Row(c).Wrap().Gap(6).Children(func() {
-				for _, key := range k.keys {
-					kitKeycap(c, key(m))
-				}
+	settingsSection(c, "", note, func() {
+		for _, k := range readerKeys {
+			name := k.name(m)
+			settingLine(c, func() { settingName(c, name) }, func() {
+				ui.Row(c).Wrap().Gap(6).Shrink(1).Children(func() {
+					for _, key := range k.keys {
+						kitKeycap(c, key(m))
+					}
+				})
 			})
-		})
-	}
+		}
+	})
 }
 
 func (a *app) serverSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
-	sectionHead(c, m.SettingsServerCurrent(), "", nil).Margin(30, 0, 6, 0)
-	settingRow(c, m.SettingsServerAddress(), serverHost(m, a.server), func() {
-		softButton(c.Key("settings-change-server"), m.SettingsServerChange()).OnClick(a.changeServer)
-	})
-	settingLine(c, func() {
-		settingName(c, m.SettingsServerVersion())
-		version := a.info.Version
-		known := version != "" && !a.info.VersionUnknown
-		if !known {
-			version += m.SettingsServerVersionUnknown()
-		}
-		hint := settingHint(c, strings.TrimSpace(a.info.Name+" "+version))
-		if !known {
-			hint.TextColor(errText(t))
-		}
-	}, nil)
 	login := a.info.Auth == backend.AuthLogin
-	auth := m.SettingsServerNoAuth()
-	if login {
-		auth = m.SettingsServerLogin()
-	}
-	settingRow(c, m.SettingsServerAuth(), auth, nil)
-	settingRow(c, m.SettingsServerLive(), "", func() {
-		tone, state := toneNeutral, m.SettingsServerDisconnected()
-		if a.live {
-			tone, state = toneSuccess, m.SettingsServerConnected()
+	settingsSection(c, m.SettingsServerCurrent(), "", func() {
+		settingRow(c, m.SettingsServerAddress(), serverHost(m, a.server), func() {
+			softButton(c.Key("settings-change-server"), m.SettingsServerChange()).OnClick(a.changeServer)
+		})
+		settingLine(c, func() {
+			settingName(c, m.SettingsServerVersion())
+			version := a.info.Version
+			known := version != "" && !a.info.VersionUnknown
+			if !known {
+				version += m.SettingsServerVersionUnknown()
+			}
+			hint := settingHint(c, strings.TrimSpace(a.info.Name+" "+version))
+			if !known {
+				hint.TextColor(errText(t))
+			}
+		}, nil)
+		auth := m.SettingsServerNoAuth()
+		if login {
+			auth = m.SettingsServerLogin()
 		}
-		kitStatusDot(c, state, tone)
+		settingRow(c, m.SettingsServerAuth(), auth, nil)
+		settingRow(c, m.SettingsServerLive(), "", func() {
+			tone, state := toneNeutral, m.SettingsServerDisconnected()
+			if a.live {
+				tone, state = toneSuccess, m.SettingsServerConnected()
+			}
+			kitStatusDot(c, state, tone)
+		})
 	})
 	if login {
-		sectionHead(c, m.SettingsServerAccount(), "", nil).Margin(30, 0, 6, 0)
-		a.changePasswordRow(c)
-		settingRow(c, m.SettingsServerSignOut(), "", func() {
-			if !a.askOut {
-				softButton(c.Key("settings-sign-out"), m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
-				return
-			}
-			ui.Row(c).Gap(8).Children(func() {
-				softButton(c.Key("settings-sign-out-cancel"), m.CommonCancel()).OnClick(func() { a.askOut = false })
-				kitButton(c.Key("settings-sign-out-confirm"), m.SettingsServerConfirmSignOut(), kitButtonOpts{
-					Variant: btnPrimary,
-					Size:    sizeSM,
-				}).Padding(0, 16).OnClick(func() {
-					a.askOut = false
-					a.signOut()
+		settingsSection(c, m.SettingsServerAccount(), "", func() {
+			a.changePasswordRow(c)
+			settingRow(c, m.SettingsSignedIn(), "", func() {
+				if !a.askOut {
+					softButton(c.Key("settings-sign-out"), m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
+					return
+				}
+				ui.Row(c).Gap(8).Children(func() {
+					softButton(c.Key("settings-sign-out-cancel"), m.CommonCancel()).OnClick(func() { a.askOut = false })
+					kitButton(c.Key("settings-sign-out-confirm"), m.SettingsServerConfirmSignOut(), kitButtonOpts{
+						Variant: btnPrimary,
+						Size:    sizeSM,
+					}).Padding(0, 16).OnClick(func() {
+						a.askOut = false
+						a.signOut()
+					})
 				})
 			})
 		})

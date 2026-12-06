@@ -31,7 +31,6 @@ func (a *app) setAppIcon(id string) {
 
 func (a *app) appIconSetting(c *ui.Context) {
 	m := locales.In(c.Locale())
-	t := c.Theme()
 	cur := a.cfg.appIcon()
 	settingRow(c, m.SettingsAppIcon(), m.SettingsAppIconHint(), func() {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
@@ -41,7 +40,7 @@ func (a *app) appIconSetting(c *ui.Context) {
 					Checked(on).Padding(8, 12).Radius(16)
 				switch {
 				case on:
-					b.Background(fillColor(t)).Border(2, t.Text)
+					b.Background(kitTokens(c).SurfaceSelected).Border(2, kitTokens(c).BorderStrong)
 				case b.Hovered():
 					b.Background(rowHover).Border(2, ui.Transparent)
 				default:

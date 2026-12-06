@@ -153,6 +153,7 @@ type app struct {
 	syncBackend               backend.Sync // nil 时走服务端；测试可替换
 	licensesOpen              bool
 	settingsTab, settingsBack string
+	settingsPage              string // 当前栏下打开着的二级页（settingsPages 的键），空为栏本身
 	glassTunerOpen            bool
 	settingsSeen              string
 	settingsFresh             bool
@@ -437,9 +438,9 @@ func (a *app) mainView(c *ui.Context) {
 	// ui.Sidebar 直接修改 a.section 而不触发回调，只能每帧记录；
 	// 返回快捷键挂在窗口一级，焦点在设置侧栏时也可触发。
 	if a.section == sectionSettings {
-		c.OnShortcut(0, ui.KeyEscape, a.leaveSettings)
-		c.OnShortcut(0, ui.KeyBack, a.leaveSettings)
-		c.OnShortcut(ui.Alt, ui.KeyLeft, a.leaveSettings)
+		c.OnShortcut(0, ui.KeyEscape, a.settingsBackStep)
+		c.OnShortcut(0, ui.KeyBack, a.settingsBackStep)
+		c.OnShortcut(ui.Alt, ui.KeyLeft, a.settingsBackStep)
 	} else {
 		a.settingsBack = a.section
 		a.settingsSeen = ""

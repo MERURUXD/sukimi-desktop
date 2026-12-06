@@ -119,7 +119,7 @@ func settingsGroupTitle(m locales.Messages, group settingsGroup) string {
 	case settingsGroupServerDownloads:
 		return m.SettingsServerDownloads()
 	case settingsGroupAutoDownload:
-		return m.SettingsAutoDownloadChapters()
+		return m.SettingsAutoDownloadGroup()
 	case settingsGroupConvertDownload:
 		return m.SettingsConvertOnDownload()
 	case settingsGroupConvertRead:

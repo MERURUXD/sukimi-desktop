@@ -27,10 +27,7 @@ func (a *app) hasLanguagePicker() bool {
 }
 
 func (a *app) languageSetting(c *ui.Context) {
-	if a.hasLanguagePicker() {
-		m := locales.In(c.Locale())
-		settingRow(c, m.SettingsLanguage(), "", func() { a.languagePicker(c, ui.AnchorTopEnd) })
-	}
+	settingRow(c, locales.In(c.Locale()).SettingsLanguage(), "", func() { a.languagePicker(c, ui.AnchorTopEnd) })
 }
 
 // at 同 pickButtonAt：设置页靠右往左展开，连接、登录和离线书架靠左往右展开。

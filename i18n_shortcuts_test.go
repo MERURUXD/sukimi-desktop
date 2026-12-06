@@ -10,7 +10,7 @@ import (
 
 func TestReaderShortcutTextFollowsLocale(t *testing.T) {
 	a := &app{cfg: &config{Reading: "rtl"}}
-	tt := newTester(func(c *ui.Context) { a.readSettings(c) })
+	tt := newTester(func(c *ui.Context) { a.readerKeysPage(c) })
 
 	tests := []struct {
 		locale string

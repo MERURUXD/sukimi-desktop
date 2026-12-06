@@ -9,13 +9,12 @@ import (
 )
 
 // 只标共用的分组，没标的就是只对当前账号生效；旧服务端没有账号，所有人都能改。
-func sharedNote(c *ui.Context, legacy, canManage bool) {
-	m := locales.In(c.Locale())
-	s := m.SettingsSharedLegacy()
+// sharedNote 是共用设置组标题下的范围说明：这组改的是整个服务端，或当前账号只能看。
+func sharedNote(m locales.Messages, legacy, canManage bool) string {
 	if !legacy && !canManage {
-		s = m.SettingsSharedReadOnly()
+		return m.SettingsSharedReadOnly()
 	}
-	settingHint(c, s)
+	return m.SettingsSharedLegacy()
 }
 
 func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {
@@ -39,17 +38,14 @@ func needsOn(m locales.Messages, on bool, setting string) string {
 func settingSwitchWhy(c *ui.Context, key, label, hint string, value, off bool, why string) bool {
 	off = off || why != ""
 	changed := false
-	row := settingRow(c, label, hint, func() {
+	settingRowWith(c, label, hint, settingOpts{off: off, why: why}, func() {
 		v := value
 		sw := toggle(c.Key("sw-"+key), &v).Label(label).Disabled(off).Shrink(0)
 		if off {
-			sw.Opacity(0.45)
+			sw.Opacity(settingsOffAlpha)
 		}
 		changed = sw.Changed() && v != value && !off
 	})
-	if why != "" {
-		row.Tooltip(why)
-	}
 	return changed
 }
 
@@ -102,8 +98,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 		}
 		if err := save(strings.TrimSpace(d.text)); err != nil {
 			d.err = func(m locales.Messages) string { return settingsErrorMessage(m, err) }
-			d.errText = d.text
-			a.fail(d.err(m))
+			d.errText = d.text // 报错只在这一行下面说：用户刚在这里按了保存
 			return
 		}
 		d.clearErr()
@@ -118,7 +113,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	default:
 		w = 180
 	}
-	row := settingRow(c, label, hint, func() {
+	settingRowWith(c, label, hint, settingOpts{off: o.off, why: o.why}, func() {
 		ui.Row(c.Key("txt-" + key)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if d.text != d.base && !o.off {
 				softButton(c.Key("settings-draft-undo-"+key), m.SettingsActionUndo()).OnClick(func() {
@@ -133,10 +128,7 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 		})
 	})
 	if d.err != nil {
-		problemLine(c, d.err(m), nil)
-	}
-	if o.why != "" {
-		row.Tooltip(o.why)
+		settingsProblem(c, d.err(m), nil)
 	}
 }
 
@@ -203,6 +195,6 @@ func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at
 
 func saveProblem(c *ui.Context, err string, retry func()) {
 	if err != "" {
-		problemLine(c, err, retry)
+		settingsProblem(c, err, retry)
 	}
 }

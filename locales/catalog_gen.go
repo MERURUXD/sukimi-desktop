@@ -13505,6 +13505,26 @@ func (msgs Messages) ReaderWidthPercent(percent int) string {
 	return Catalog.Format(msgs.locale, "readerWidthPercent", map[string]any{"percent": percent})
 }
 
+// SettingsAutoDownloadGroup says "自动下载"
+// in the language the app shows.
+func SettingsAutoDownloadGroup() string { return In(i18n.Locale()).SettingsAutoDownloadGroup() }
+
+// SettingsAutoDownloadGroup says "自动下载"
+// in the language of msgs.
+func (msgs Messages) SettingsAutoDownloadGroup() string {
+	return Catalog.Format(msgs.locale, "settingsAutoDownloadGroup", nil)
+}
+
+// SettingsBackTo says "返回「{tab}」"
+// in the language the app shows.
+func SettingsBackTo(tab string) string { return In(i18n.Locale()).SettingsBackTo(tab) }
+
+// SettingsBackTo says "返回「{tab}」"
+// in the language of msgs.
+func (msgs Messages) SettingsBackTo(tab string) string {
+	return Catalog.Format(msgs.locale, "settingsBackTo", map[string]any{"tab": tab})
+}
+
 // SettingsConfigSaveFailed says "设置无法保存到本机：{detail}"
 // in the language the app shows.
 func SettingsConfigSaveFailed(detail string) string {
@@ -13551,11 +13571,11 @@ func (msgs Messages) SettingsAboutUpdateAvailable(version string) string {
 	return Catalog.Format(msgs.locale, "settingsAboutUpdateAvailable", map[string]any{"version": version})
 }
 
-// SettingsAboutUpdateCheck says "检查更新"
+// SettingsAboutUpdateCheck says "软件更新"
 // in the language the app shows.
 func SettingsAboutUpdateCheck() string { return In(i18n.Locale()).SettingsAboutUpdateCheck() }
 
-// SettingsAboutUpdateCheck says "检查更新"
+// SettingsAboutUpdateCheck says "软件更新"
 // in the language of msgs.
 func (msgs Messages) SettingsAboutUpdateCheck() string {
 	return Catalog.Format(msgs.locale, "settingsAboutUpdateCheck", nil)
@@ -13765,16 +13785,6 @@ func SettingsActionUndo() string { return In(i18n.Locale()).SettingsActionUndo()
 // in the language of msgs.
 func (msgs Messages) SettingsActionUndo() string {
 	return Catalog.Format(msgs.locale, "settingsActionUndo", nil)
-}
-
-// SettingsActionView says "查看"
-// in the language the app shows.
-func SettingsActionView() string { return In(i18n.Locale()).SettingsActionView() }
-
-// SettingsActionView says "查看"
-// in the language of msgs.
-func (msgs Messages) SettingsActionView() string {
-	return Catalog.Format(msgs.locale, "settingsActionView", nil)
 }
 
 // SettingsAppGroup says "应用"
@@ -14981,11 +14991,11 @@ func (msgs Messages) SettingsDataDirectory() string {
 	return Catalog.Format(msgs.locale, "settingsDataDirectory", nil)
 }
 
-// SettingsDataGroup says "内容与数据"
+// SettingsDataGroup says "内容"
 // in the language the app shows.
 func SettingsDataGroup() string { return In(i18n.Locale()).SettingsDataGroup() }
 
-// SettingsDataGroup says "内容与数据"
+// SettingsDataGroup says "内容"
 // in the language of msgs.
 func (msgs Messages) SettingsDataGroup() string {
 	return Catalog.Format(msgs.locale, "settingsDataGroup", nil)
@@ -17161,6 +17171,38 @@ func (msgs Messages) SettingsMoveCategoryUp(name string) string {
 	return Catalog.Format(msgs.locale, "settingsMoveCategoryUp", map[string]any{"name": name})
 }
 
+// SettingsNSFWMarkedCount says "已标记 {count} 项"
+// in the language the app shows.
+func SettingsNSFWMarkedCount(count int) string {
+	return In(i18n.Locale()).SettingsNSFWMarkedCount(count)
+}
+
+// SettingsNSFWMarkedCount says "已标记 {count} 项"
+// in the language of msgs.
+func (msgs Messages) SettingsNSFWMarkedCount(count int) string {
+	return Catalog.Format(msgs.locale, "settingsNSFWMarkedCount", map[string]any{"count": count})
+}
+
+// SettingsNSFWMarks says "按分类与来源标记"
+// in the language the app shows.
+func SettingsNSFWMarks() string { return In(i18n.Locale()).SettingsNSFWMarks() }
+
+// SettingsNSFWMarks says "按分类与来源标记"
+// in the language of msgs.
+func (msgs Messages) SettingsNSFWMarks() string {
+	return Catalog.Format(msgs.locale, "settingsNSFWMarks", nil)
+}
+
+// SettingsNSFWMarksEmpty says "暂无可标记的分类或来源"
+// in the language the app shows.
+func SettingsNSFWMarksEmpty() string { return In(i18n.Locale()).SettingsNSFWMarksEmpty() }
+
+// SettingsNSFWMarksEmpty says "暂无可标记的分类或来源"
+// in the language of msgs.
+func (msgs Messages) SettingsNSFWMarksEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsNSFWMarksEmpty", nil)
+}
+
 // SettingsNavigation says "设置导航"
 // in the language the app shows.
 func SettingsNavigation() string { return In(i18n.Locale()).SettingsNavigation() }
@@ -17733,11 +17775,11 @@ func (msgs Messages) SettingsReaderNoteStrip() string {
 	return Catalog.Format(msgs.locale, "settingsReaderNoteStrip", nil)
 }
 
-// SettingsReaderOperations says "操作"
+// SettingsReaderOperations says "快捷键与手势"
 // in the language the app shows.
 func SettingsReaderOperations() string { return In(i18n.Locale()).SettingsReaderOperations() }
 
-// SettingsReaderOperations says "操作"
+// SettingsReaderOperations says "快捷键与手势"
 // in the language of msgs.
 func (msgs Messages) SettingsReaderOperations() string {
 	return Catalog.Format(msgs.locale, "settingsReaderOperations", nil)
@@ -17813,11 +17855,11 @@ func (msgs Messages) SettingsReadingModePaged() string {
 	return Catalog.Format(msgs.locale, "settingsReadingModePaged", nil)
 }
 
-// SettingsReadingModeSection says "阅读方式"
+// SettingsReadingModeSection says "默认阅读方式"
 // in the language the app shows.
 func SettingsReadingModeSection() string { return In(i18n.Locale()).SettingsReadingModeSection() }
 
-// SettingsReadingModeSection says "阅读方式"
+// SettingsReadingModeSection says "默认阅读方式"
 // in the language of msgs.
 func (msgs Messages) SettingsReadingModeSection() string {
 	return Catalog.Format(msgs.locale, "settingsReadingModeSection", nil)
@@ -18375,6 +18417,16 @@ func (msgs Messages) SettingsChangePasswordFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "settingsChangePasswordFailed", map[string]any{"detail": detail})
 }
 
+// SettingsSignedIn says "已登录"
+// in the language the app shows.
+func SettingsSignedIn() string { return In(i18n.Locale()).SettingsSignedIn() }
+
+// SettingsSignedIn says "已登录"
+// in the language of msgs.
+func (msgs Messages) SettingsSignedIn() string {
+	return Catalog.Format(msgs.locale, "settingsSignedIn", nil)
+}
+
 // SettingsUsers says "账号管理"
 // in the language the app shows.
 func SettingsUsers() string { return In(i18n.Locale()).SettingsUsers() }
@@ -18715,18 +18767,6 @@ func SettingsServerSection() string { return In(i18n.Locale()).SettingsServerSec
 // in the language of msgs.
 func (msgs Messages) SettingsServerSection() string {
 	return Catalog.Format(msgs.locale, "settingsServerSection", nil)
-}
-
-// SettingsServerSectionPlaceholder says "…"
-// in the language the app shows.
-func SettingsServerSectionPlaceholder() string {
-	return In(i18n.Locale()).SettingsServerSectionPlaceholder()
-}
-
-// SettingsServerSectionPlaceholder says "…"
-// in the language of msgs.
-func (msgs Messages) SettingsServerSectionPlaceholder() string {
-	return Catalog.Format(msgs.locale, "settingsServerSectionPlaceholder", nil)
 }
 
 // SettingsMegabyteUnit says "MB"
@@ -19421,11 +19461,11 @@ func (msgs Messages) SettingsTabRead() string {
 	return Catalog.Format(msgs.locale, "settingsTabRead", nil)
 }
 
-// SettingsTabServer says "服务端"
+// SettingsTabServer says "连接与账号"
 // in the language the app shows.
 func SettingsTabServer() string { return In(i18n.Locale()).SettingsTabServer() }
 
-// SettingsTabServer says "服务端"
+// SettingsTabServer says "连接与账号"
 // in the language of msgs.
 func (msgs Messages) SettingsTabServer() string {
 	return Catalog.Format(msgs.locale, "settingsTabServer", nil)
@@ -19509,36 +19549,6 @@ func SettingsTitle() string { return In(i18n.Locale()).SettingsTitle() }
 // in the language of msgs.
 func (msgs Messages) SettingsTitle() string {
 	return Catalog.Format(msgs.locale, "settingsTitle", nil)
-}
-
-// SettingsTodoBadge says "尚未支持"
-// in the language the app shows.
-func SettingsTodoBadge() string { return In(i18n.Locale()).SettingsTodoBadge() }
-
-// SettingsTodoBadge says "尚未支持"
-// in the language of msgs.
-func (msgs Messages) SettingsTodoBadge() string {
-	return Catalog.Format(msgs.locale, "settingsTodoBadge", nil)
-}
-
-// SettingsTodoSection says "计划中"
-// in the language the app shows.
-func SettingsTodoSection() string { return In(i18n.Locale()).SettingsTodoSection() }
-
-// SettingsTodoSection says "计划中"
-// in the language of msgs.
-func (msgs Messages) SettingsTodoSection() string {
-	return Catalog.Format(msgs.locale, "settingsTodoSection", nil)
-}
-
-// SettingsTodoTail says "尚未支持"
-// in the language the app shows.
-func SettingsTodoTail() string { return In(i18n.Locale()).SettingsTodoTail() }
-
-// SettingsTodoTail says "尚未支持"
-// in the language of msgs.
-func (msgs Messages) SettingsTodoTail() string {
-	return Catalog.Format(msgs.locale, "settingsTodoTail", nil)
 }
 
 // SettingsTracking says "追踪"
