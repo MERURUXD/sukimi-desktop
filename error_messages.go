@@ -1,7 +1,13 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"io/fs"
+	"net"
+	"net/url"
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
@@ -87,6 +93,24 @@ func domainErrorDetail(m locales.Messages, err error) string {
 		if errors.Is(err, entry.kind) {
 			return entry.message(m)
 		}
+	}
+	var netErr net.Error
+	var urlErr *url.Error
+	var syntaxErr *json.SyntaxError
+	var unmarshalErr *json.UnmarshalTypeError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()):
+		return m.ErrorNetworkTimeout()
+	case errors.Is(err, context.Canceled):
+		return m.ErrorRequestCanceled()
+	case errors.As(err, &urlErr) || errors.As(err, &netErr) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF):
+		return m.ErrorNetworkUnavailable()
+	case errors.As(err, &syntaxErr) || errors.As(err, &unmarshalErr):
+		return m.ErrorInvalidResponse()
+	case errors.Is(err, fs.ErrPermission):
+		return m.ErrorPermissionDenied()
+	case errors.Is(err, fs.ErrNotExist):
+		return m.ErrorPathNotFound()
 	}
 	return err.Error()
 }
