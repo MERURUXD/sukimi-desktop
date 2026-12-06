@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -226,5 +229,37 @@ func TestBackupErrorKeepsSignInHint(t *testing.T) {
 	}
 	if hit.Load() == 0 {
 		t.Fatal("假服务端没被请求到，测试没有覆盖真实路径")
+	}
+}
+
+func TestDomainErrorDetailHidesRawTransportAndSystemErrors(t *testing.T) {
+	zhMsg := locales.In("zh-Hans")
+	enMsg := locales.In("en")
+	syntaxErr := json.Unmarshal([]byte("<html>"), &struct{}{})
+
+	cases := []struct {
+		name   string
+		err    error
+		wantZH string
+		wantEN string
+	}{
+		{"timeout", context.DeadlineExceeded, zhMsg.ErrorNetworkTimeout(), enMsg.ErrorNetworkTimeout()},
+		{"canceled", context.Canceled, zhMsg.ErrorRequestCanceled(), enMsg.ErrorRequestCanceled()},
+		{"url error", &url.Error{Op: "Get", URL: "http://127.0.0.1:4567/api", Err: io.EOF}, zhMsg.ErrorNetworkUnavailable(), enMsg.ErrorNetworkUnavailable()},
+		{"eof", io.ErrUnexpectedEOF, zhMsg.ErrorNetworkUnavailable(), enMsg.ErrorNetworkUnavailable()},
+		{"json syntax", syntaxErr, zhMsg.ErrorInvalidResponse(), enMsg.ErrorInvalidResponse()},
+		{"permission", fs.ErrPermission, zhMsg.ErrorPermissionDenied(), enMsg.ErrorPermissionDenied()},
+		{"not exist", fs.ErrNotExist, zhMsg.ErrorPathNotFound(), enMsg.ErrorPathNotFound()},
+		{"custom", errors.New("custom domain note"), "custom domain note", "custom domain note"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := errorDetail(zhMsg, tc.err); got != tc.wantZH {
+				t.Errorf("zh: got %q, want %q", got, tc.wantZH)
+			}
+			if got := errorDetail(enMsg, tc.err); got != tc.wantEN {
+				t.Errorf("en: got %q, want %q", got, tc.wantEN)
+			}
+		})
 	}
 }

@@ -4275,6 +4275,36 @@ func (msgs Messages) ErrorImageTooLarge() string {
 	return Catalog.Format(msgs.locale, "errorImageTooLarge", nil)
 }
 
+// ErrorInvalidResponse says "数据格式无法识别"
+// in the language the app shows.
+func ErrorInvalidResponse() string { return In(i18n.Locale()).ErrorInvalidResponse() }
+
+// ErrorInvalidResponse says "数据格式无法识别"
+// in the language of msgs.
+func (msgs Messages) ErrorInvalidResponse() string {
+	return Catalog.Format(msgs.locale, "errorInvalidResponse", nil)
+}
+
+// ErrorNetworkTimeout says "连接超时，请稍后再试"
+// in the language the app shows.
+func ErrorNetworkTimeout() string { return In(i18n.Locale()).ErrorNetworkTimeout() }
+
+// ErrorNetworkTimeout says "连接超时，请稍后再试"
+// in the language of msgs.
+func (msgs Messages) ErrorNetworkTimeout() string {
+	return Catalog.Format(msgs.locale, "errorNetworkTimeout", nil)
+}
+
+// ErrorNetworkUnavailable says "无法连接到服务端，请检查网络或服务状态"
+// in the language the app shows.
+func ErrorNetworkUnavailable() string { return In(i18n.Locale()).ErrorNetworkUnavailable() }
+
+// ErrorNetworkUnavailable says "无法连接到服务端，请检查网络或服务状态"
+// in the language of msgs.
+func (msgs Messages) ErrorNetworkUnavailable() string {
+	return Catalog.Format(msgs.locale, "errorNetworkUnavailable", nil)
+}
+
 // ErrorNoToken says "未保存登录令牌，请重新登录"
 // in the language the app shows.
 func ErrorNoToken() string { return In(i18n.Locale()).ErrorNoToken() }
@@ -4293,6 +4323,36 @@ func ErrorNotSupported() string { return In(i18n.Locale()).ErrorNotSupported() }
 // in the language of msgs.
 func (msgs Messages) ErrorNotSupported() string {
 	return Catalog.Format(msgs.locale, "errorNotSupported", nil)
+}
+
+// ErrorPathNotFound says "找不到目标文件或目录"
+// in the language the app shows.
+func ErrorPathNotFound() string { return In(i18n.Locale()).ErrorPathNotFound() }
+
+// ErrorPathNotFound says "找不到目标文件或目录"
+// in the language of msgs.
+func (msgs Messages) ErrorPathNotFound() string {
+	return Catalog.Format(msgs.locale, "errorPathNotFound", nil)
+}
+
+// ErrorPermissionDenied says "没有读写该位置的权限"
+// in the language the app shows.
+func ErrorPermissionDenied() string { return In(i18n.Locale()).ErrorPermissionDenied() }
+
+// ErrorPermissionDenied says "没有读写该位置的权限"
+// in the language of msgs.
+func (msgs Messages) ErrorPermissionDenied() string {
+	return Catalog.Format(msgs.locale, "errorPermissionDenied", nil)
+}
+
+// ErrorRequestCanceled says "操作已取消"
+// in the language the app shows.
+func ErrorRequestCanceled() string { return In(i18n.Locale()).ErrorRequestCanceled() }
+
+// ErrorRequestCanceled says "操作已取消"
+// in the language of msgs.
+func (msgs Messages) ErrorRequestCanceled() string {
+	return Catalog.Format(msgs.locale, "errorRequestCanceled", nil)
 }
 
 // ErrorSetupRequired says "这台 Shiki 服务端还没有账号，请重新连接以完成初始化"
