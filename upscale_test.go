@@ -446,7 +446,23 @@ func TestUpscaleCorruptCacheFallsBackToInference(t *testing.T) {
 	}
 }
 
+func TestSettingsUpscaleHiddenWhereUnsupported(t *testing.T) {
+	setForTest(t, &upscaleSupported, false)
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	h.a.cacheRoot = t.TempDir()
+	h.openSettings(zh.SettingsTabRead())
+	if !h.tt.HasText(zh.SettingsReaderEnhance()) {
+		t.Fatal("阅读设置没打开")
+	}
+	if h.tt.HasText(zh.SettingsUpscaleSection()) {
+		t.Error("不支持超分的系统上仍显示超分设置")
+	}
+}
+
 func TestSettingsUpscalePluginInstallUninstallModelTiersAndCacheClear(t *testing.T) {
+	setForTest(t, &upscaleSupported, true)
 	h := newHarness(t, "NONE", nil, "")
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })

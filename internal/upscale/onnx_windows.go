@@ -12,6 +12,9 @@ import (
 	"unsafe"
 )
 
+// Supported 说明本系统有没有推理实现。
+const Supported = true
+
 const (
 	ortAPIVersion = 24
 
