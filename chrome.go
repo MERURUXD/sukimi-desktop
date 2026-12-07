@@ -49,12 +49,12 @@ func onBack(fn func()) {
 // navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
 // 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；1 DIP 透明边用于占位保持排版尺寸一致。
 func navGlass(e ui.Element) ui.Element {
-	panic(unported("chrome.go:navGlass"))
+	return e.Material(liquid{role: glassRoleSurface}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 }
 
 // sidebarGlass 用于主侧栏等大面积常驻玻璃：接入实机定型的浅/深色双模糊与轮廓锚定三环外部环境反射（受设置开关控制）。
 func sidebarGlass(e ui.Element) ui.Element {
-	panic(unported("chrome.go:sidebarGlass"))
+	return e.Material(liquid{role: glassRoleAmbient}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent))
 }
 
 // 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。

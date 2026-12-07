@@ -783,11 +783,7 @@ func (a *app) readerModeButtons(r *reader) {
 // 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc）；顶栏弹层固定在胶囊条下方，使用贴栏滑入淡出。
 func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32,
 	panel func(p ui.Element), body func()) {
-	open := r.pop == which
-	popMorph(anchor, &open, m, popSource{slide: true}, radius, panel, body)
-	if !open && r.pop == which {
-		r.pop = popNone
-	}
+	unported("reader.go:reader.popover")
 }
 
 func (a *app) chapterMenu(left, anchor ui.Element) {

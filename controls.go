@@ -58,7 +58,11 @@ func fillColor(t *ui.Theme) style.Color {
 }
 
 func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
-	panic(unported("controls.go:glassButton"))
+	g := liquid{interactive: true}
+	if on {
+		g.tint = glassOnTint(t)
+	}
+	return b.Material(g).Style(style.Background(style.Transparent), style.BorderWidth(1), style.BorderColor(style.Transparent))
 }
 
 func glassOnTint(t *ui.Theme) style.Color { return navSelected(t) }

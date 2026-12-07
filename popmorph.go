@@ -13,34 +13,266 @@ import (
 type popSource struct {
 	glass bool
 	slide bool
-	tint  s.Color
-	glyph func()
+	// hovered 指向触发按钮的悬停状态（1.0 不能轮询，按钮建立时用 OnHover 记下）。
+	hovered *bool
+	tint    s.Color
+	glyph   func()
 }
 
-type popParentState struct {
-	closing bool
-	reveal  float32
-	blur    float32
-	zoom    float32
-	dx, dy  float32
-	cardCX  float32
-	cardCY  float32
+// popView 是形变一帧画面的全部输入。
+type popView struct {
+	f      morphFrame
+	box, a ui.Rect // 面板与按钮在窗口里的位置
+	ready  bool    // 两者都量出了尺寸
+	slid   bool    // 顶栏滑出式
 }
 
-var popMorphStack []popParentState
+func (v popView) slide() bool { return v.slid }
 
-func runPopBody(st popParentState, body func()) {
-	popMorphStack = append(popMorphStack, st)
-	defer func() {
-		popMorphStack = popMorphStack[:len(popMorphStack)-1]
-	}()
-	body()
+// popMorph 统一接管弹出面板的玻璃表面、水滴融合形变、图标过渡与内容裁剪。
+// 调用处只建一次：开合仍由 *open 决定；帧循环推进引擎，无状态的装饰图层按帧重建，
+// 带滚动与焦点的内容只建一次、靠样式绑定跟帧。
+// TODO(mygo 1.0 试点): 嵌套子菜单随父面板收起的传递尚未移植。
+func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, place func() ui.Placement, panel func(p ui.Element), body func()) {
+	ui.Show(live(func() bool { return *open || !m.closed() }), func() {
+		ui.AttachTo(anchor, place(), func(p ui.Element) {
+			panel(p)
+			p.IgnoreInput(live(func() bool { return !*open }))
+			p.OnPressOutside(act(func() { *open = false }))
+			p.OnShortcut(0, ui.KeyEscape, act(func() { *open = false }))
+
+			view := ui.NewSignalFunc(popView{}, nil)
+			ui.Dynamic(func() { popLayers(view.Get(), src, radius) })
+			content := ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1),
+				s.Dynamic(func() s.Attr { return popBodyStyle(view.Get(), radius) }))
+			content.Children(func() {
+				ui.Column().Style(s.Shrink(1), s.MinHeight(0),
+					s.Dynamic(func() s.Attr { return s.Blur(popBodyBlur(view.Get())) })).Children(body)
+			})
+			ui.Effect(func() { content.Effect(popBodyMask(view.Get())) })
+
+			hidden := false
+			hide := func(v bool) {
+				if v != hidden {
+					hidden = v
+					anchor.Style(s.Opacity(pickAlpha(v, 0, 1)))
+				}
+			}
+			loop := ui.OnFrame(func(frame ui.Frame) bool {
+				box, a := p.LayoutBounds(), anchor.Bounds()
+				ready := box.W > 0 && box.H > 0 && a.W > 0 && a.H > 0
+				covered := box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H
+				cfg := morphConfig{
+					Open:          *open,
+					AnchorRect:    ui.Rect{W: a.W, H: a.H},
+					AnchorRadius:  min(a.W, a.H) * 0.5,
+					CardRadius:    radius,
+					HasGlass:      src.glass,
+					Slide:         src.slide,
+					AnchorHovered: src.hovered != nil && *src.hovered,
+					ReduceMotion:  kitPrefs().ReduceMotion,
+				}
+				if ready {
+					cfg.AnchorRect.X, cfg.AnchorRect.Y = a.X-box.X, a.Y-box.Y
+					cfg.CardRect = ui.Rect{W: box.W, H: box.H}
+					cfg.ExternalTrigger = !covered
+				}
+				f := m.update(frame.Now, cfg)
+				view.Set(popView{f: f, box: box, a: a, ready: ready, slid: src.slide})
+				hide(ready && !src.slide && f.Phase != popClosed && popHidesAnchor(f, src, covered))
+				if f.Phase == popClosed {
+					touch() // 收完了：让上面的 Show 撤掉面板
+					return false
+				}
+				return !ready || !f.Settled
+			})
+			// 开合改变或面板内容变高后，让停下的帧循环再走起来。
+			ui.Effect(func() {
+				epoch.Get()
+				loop.Start()
+			})
+			ui.OnCleanup(func() { hide(false) })
+		})
+	})
 }
 
-// popMorph 统一接管弹出面板的玻璃表面、水滴融合形变、图标过渡、内容裁剪与外部关闭同步。
-// panel 仅负责设置尺寸、AttachTo 定位、快捷键与无障碍标签。
-func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, panel func(p ui.Element), body func()) {
-	unported("popmorph.go:popMorph")
+// 仅当内嵌触发或玻璃触发按钮时在变形期（或 ReduceMotion 显影后）隐藏原按钮，并保持稳态覆盖时隐藏以防透出玻璃；
+// 外部裸触发器（如阅读器顶栏图标）全程保持原按钮可见，避免闪烁。
+func popHidesAnchor(f morphFrame, src popSource, covered bool) bool {
+	return (f.Settled && covered) ||
+		((!f.ExternalTrigger || src.glass) &&
+			((!f.ReduceMotion && !f.Settled) || (f.ReduceMotion && f.ContentReveal > 0.05 && covered)))
+}
+
+func popLayer(at ui.Rect, radius float32) ui.Element {
+	return ui.Box().Style(s.Position(s.Absolute), s.Left(at.X), s.Top(at.Y), s.Width(at.W), s.Height(at.H), s.Radius(radius)).IgnoreInput(true)
+}
+
+// popLayers 建一帧的玻璃表面与按钮替身。
+func popLayers(v popView, src popSource, radius float32) {
+	f, box, a := v.f, v.box, v.a
+	if !v.ready || f.Phase == popClosed {
+		return
+	}
+	whole := ui.Rect{W: box.W, H: box.H}
+	if src.slide {
+		if f.Settled {
+			navGlass(popLayer(whole, radius))
+			return
+		}
+		if f.GlassAlpha > 0.005 {
+			g := navGlass(popLayer(whole, radius))
+			if !f.ReduceMotion && (f.ContentZoom != 1 || f.ContentDY != 0) {
+				ox, oy := popSlideOrigin(v)
+				g.Style(s.Origin(ox, oy), s.Pose(s.Transform{Scale: f.ContentZoom, Y: f.ContentDY}))
+			}
+			if f.GlassAlpha < 0.999 {
+				g.Style(s.Opacity(f.GlassAlpha))
+			}
+		}
+		return
+	}
+
+	hasDrop := f.Drop.W > 0.01 && f.Drop.H > 0.01
+	hideAnchor := popHidesAnchor(f, src, box.X < a.X+a.W && a.X < box.X+box.W && box.Y < a.Y+a.H && a.Y < box.Y+box.H)
+	switch {
+	case f.ReduceMotion:
+		if f.GlassAlpha > 0.005 {
+			g := navGlass(popLayer(whole, radius))
+			if f.GlassAlpha < 0.999 {
+				g.Style(s.Opacity(f.GlassAlpha))
+			}
+		}
+	case f.Settled:
+		navGlass(popLayer(whole, radius))
+	default:
+		if hideAnchor && !src.glass && src.tint.A > 0 && (1-f.GlassAlpha) > 0.005 && hasDrop {
+			popLayer(f.Drop, f.DropR).Style(s.Background(src.tint), s.Opacity(1-f.GlassAlpha))
+		}
+		if f.GlassAlpha > 0.005 && f.Platter.W > 0.01 && f.Platter.H > 0.01 {
+			if u := morphUnionBounds(f.Platter, f.Drop, f.Merge, glassPad); u.W > 0 && u.H > 0 {
+				rel := func(r ui.Rect) ui.Rect { return ui.Rect{X: r.X - u.X, Y: r.Y - u.Y, W: r.W, H: r.H} }
+				var dropRel ui.Rect
+				var dropR float32
+				if hasDrop {
+					dropRel, dropR = rel(f.Drop), f.DropR
+				}
+				surf := popLayer(u, 0).Material(morphSurface{
+					Platter:            rel(f.Platter),
+					PlatterR:           f.PlatterR,
+					Drop:               dropRel,
+					DropR:              dropR,
+					Merge:              f.Merge,
+					StyleMix:           f.StyleMix,
+					Hover:              f.HoverAlpha,
+					Alpha:              1,
+					DropTint:           src.tint,
+					DropInteractive:    src.glass,
+					PlatterInteractive: false,
+					AnchorMinSide:      min(f.AnchorRect.W, f.AnchorRect.H),
+					CardMinSide:        min(f.CardRect.W, f.CardRect.H),
+					Rev:                glassRev,
+					Role:               glassRoleSurface,
+				})
+				if f.GlassAlpha < 0.999 {
+					surf.Style(s.Opacity(f.GlassAlpha))
+				}
+			}
+		}
+	}
+
+	if f.ReduceMotion || f.Settled || src.glyph == nil {
+		return
+	}
+	if (!f.ExternalTrigger || src.glass) && f.GlyphOpacity > 0.005 && f.GlyphScaleX > 0.001 && f.GlyphScaleY > 0.001 {
+		icon := popLayer(glyphRect(f.GlyphCenter, ui.Rect{X: a.X - box.X, Y: a.Y - box.Y, W: a.W, H: a.H}), 0).Style(
+			s.Align(s.Center), s.Justify(s.Center), s.Origin(0.5, 0.5),
+			s.Pose(s.Transform{ScaleX: f.GlyphScaleX, ScaleY: f.GlyphScaleY}), s.Opacity(f.GlyphOpacity))
+		if f.GlyphBlur > 0.05 {
+			icon.Style(s.Blur(f.GlyphBlur))
+		}
+		icon.Children(src.glyph)
+	} else if f.ExternalTrigger && !src.glass && hasDrop && f.GlassAlpha > 0.005 {
+		if alpha := f.GlassAlpha * clamp01(min(f.Drop.W/a.W, f.Drop.H/a.H)); alpha > 0.005 {
+			center := ui.Point{X: f.AnchorRect.X + f.AnchorRect.W*0.5, Y: f.AnchorRect.Y + f.AnchorRect.H*0.5}
+			popLayer(centered(center, a.W, a.H), 0).Style(s.Align(s.Center), s.Justify(s.Center), s.Opacity(alpha)).Children(src.glyph)
+		}
+	}
+}
+
+func popSlideOrigin(v popView) (float32, float32) {
+	ox := clamp01((v.a.X + v.a.W*0.5 - v.box.X) / v.box.W)
+	oy := float32(0)
+	if v.a.Y+v.a.H*0.5 > v.box.Y+v.box.H*0.5 {
+		oy = 1
+	}
+	return ox, oy
+}
+
+// popMasking 表示内容正裁在水滴轮廓里（组透明度在遮罩里统一乘算，不在内容元素上另设）。
+func popMasking(v popView) bool {
+	f := v.f
+	return v.ready && f.Phase != popClosed && !f.ReduceMotion && !f.Settled &&
+		f.ContentReveal > 0.01 && f.ContentZoom > 0.01 && f.Platter.W > 0
+}
+
+func popBodyStyle(v popView, radius float32) s.Attr {
+	f := v.f
+	clip := s.ClipInset(s.Inset{Radius: radius})
+	var ox, oy, zoom, dx, dy, opacity float32 = 0.5, 0.5, 1, 0, 0, 1
+	switch {
+	case !v.ready || f.Phase == popClosed:
+		opacity = 0
+	case v.slide():
+		ox, oy = popSlideOrigin(v)
+		if !f.ReduceMotion {
+			zoom, dy = f.ContentZoom, f.ContentDY
+		}
+		opacity = clamp01(f.ContentReveal)
+	case f.ReduceMotion:
+		opacity = clamp01(f.ContentReveal)
+	case f.Settled:
+	case popMasking(v):
+		clip = s.Attr{}
+		zoom = f.ContentZoom
+		dx = f.Platter.X + f.Platter.W*0.5 - v.box.W*0.5
+		dy = f.Platter.Y + f.Platter.H*0.5 - v.box.H*0.5
+	default:
+		opacity = 0
+	}
+	if zoom == 0 {
+		zoom = 1
+	}
+	return s.Of(clip, s.Origin(ox, oy), s.Pose(s.Transform{Scale: zoom, X: dx, Y: dy}), s.Opacity(opacity))
+}
+
+func popBodyBlur(v popView) float32 {
+	if popMasking(v) && !v.slide() && v.f.ContentBlur > 0.1 {
+		return v.f.ContentBlur
+	}
+	return 0
+}
+
+func popBodyMask(v popView) ui.ElementEffect {
+	if !popMasking(v) || v.slide() {
+		return nil
+	}
+	f := v.f
+	var drop ui.Rect
+	var dropR float32
+	if f.Drop.W > 0.01 && f.Drop.H > 0.01 {
+		drop, dropR = f.Drop, f.DropR
+	}
+	return morphMaskEffect{
+		Platter:       f.Platter,
+		PlatterRadius: f.PlatterR,
+		Drop:          drop,
+		DropRadius:    dropR,
+		Merge:         f.Merge,
+		CardCenter:    ui.Point{X: v.box.W * 0.5, Y: v.box.H * 0.5},
+		Zoom:          f.ContentZoom,
+		Alpha:         f.ContentReveal,
+	}
 }
 
 func clamp01(v float32) float32 { return min(max(v, 0), 1) }

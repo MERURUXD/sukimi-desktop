@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	mygostyle "github.com/egoist/mygo/style"
@@ -23,12 +24,67 @@ type liquid struct {
 	optics      *glassOpticsParams
 }
 
-type liquidPressKey struct{}
-type liquidHoverKey struct{}
-
-func (g liquid) BuildMaterial(e ui.Element) ui.Material {
-	panic(unported("liquidglass.go:liquid.BuildMaterial"))
+// AttachMaterial 给可交互的玻璃每个元素各自的悬停与按下补间。
+func (g liquid) AttachMaterial(ui.Element) ui.Material {
+	g.rev = glassRev
+	if !g.interactive {
+		return g
+	}
+	return &liquidTouch{liquid: g}
 }
+
+type liquidTouch struct {
+	liquid
+	press, over tween
+}
+
+func (g *liquidTouch) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	press, over := float32(0), float32(0)
+	if p.Pressed() {
+		press = 1
+	}
+	if p.Hovered() {
+		over = 1
+	}
+	now, jump := p.Now(), kitPainterPrefs(p).ReduceMotion
+	frame := g.liquid
+	frame.grow = g.press.at(press, 150*time.Millisecond, now, jump)
+	frame.hover = g.over.at(over, 120*time.Millisecond, now, jump)
+	if g.press.moving() || g.over.moving() {
+		p.RepaintNext()
+	}
+	frame.PaintMaterial(p, box, radii)
+}
+
+// tween 沿 ui.EaseOut 从改目标时的值走向目标。
+type tween struct {
+	from, to, v float32
+	start       time.Time
+	run         bool
+	set         bool
+}
+
+func (t *tween) at(target float32, d time.Duration, now time.Time, jump bool) float32 {
+	if !t.set || jump {
+		*t = tween{from: target, to: target, v: target, start: now, set: true}
+		return target
+	}
+	if target != t.to {
+		t.from, t.to, t.start, t.run = t.v, target, now, true
+	}
+	if !t.run {
+		return t.v
+	}
+	k := float32(now.Sub(t.start)) / float32(d)
+	if k >= 1 {
+		t.v, t.run = t.to, false
+		return t.v
+	}
+	t.v = t.from + (t.to-t.from)*ui.EaseOut(max(k, 0))
+	return t.v
+}
+
+func (t *tween) moving() bool { return t.run }
 
 func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	if box.W <= 0 || box.H <= 0 {
