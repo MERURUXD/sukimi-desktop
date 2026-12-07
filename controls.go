@@ -296,8 +296,184 @@ func pickBarNeedsCompact(width, widest float32, status, selectAll string, action
 
 // toggle 是全应用的开关：静息时滑块打开取 AccentText（避免暗色下与近白强调色糊在一起），
 // 支持点击与水平拖动；按下、拖动或切换滑动中抬起拉长为玻璃镜片，拉到边缘时滑槽一起做有界弹性拉伸。
-func toggle(on *bool) ui.Element {
-	panic(unported("controls.go:toggle"))
+// on 读当前值，set 只在用户改动时调用。
+func toggle(on func() bool, set func(bool)) ui.Element {
+	const stretchLimit = float32(5.5)
+	c := ui.Current()
+	t := c.Theme()
+	rtl := c.Direction() == ui.RightToLeft
+	reduce := kitPrefs().ReduceMotion
+
+	sw := ui.ButtonBase().Role(ui.RoleSwitch).Checked(on).Style(style.Width(t.Space(9)), style.Height(t.Space(5)),
+		style.Radius(t.Space(2.5)), style.Background(style.Transparent), style.NoShrink(true))
+	knob := ui.NewAnimated(float32(b2i(ui.Untrack(on))), ui.Animation{Spring: toggleSpring})
+	stretch := ui.NewAnimated(0, ui.Animation{Spring: toggleSpring})
+	lift := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
+	held := ui.NewSignal(false)
+	st := &toggleDragState{}
+	// dropped 是拖到开关范围内松手时要落的值：引擎在松手回调之后还会触发点击。
+	var dropped *bool
+
+	rest := func() {
+		target := float32(b2i(ui.Untrack(on)))
+		if reduce {
+			knob.Jump(target)
+			stretch.Jump(0)
+			return
+		}
+		knob.Set(target)
+		stretch.Set(0)
+	}
+	commit := func(v bool) {
+		if v != ui.Untrack(on) {
+			set(v)
+			touch()
+		}
+		rest()
+	}
+	sw.OnPress(held.Set)
+	sw.OnClick(func() {
+		if dropped != nil {
+			v := *dropped
+			dropped = nil
+			commit(v)
+			return
+		}
+		commit(!ui.Untrack(on))
+	})
+	sw.OnPointer(func(e ui.PointerEvent) {
+		b := sw.LayoutBounds()
+		switch e.Kind {
+		case ui.PointerPress:
+			dropped = nil
+			if e.Button != 0 {
+				return
+			}
+			v := ui.Untrack(on)
+			*st = toggleDragState{dragging: true, startOn: v, startPX: e.X, dragPos: float32(b2i(v))}
+		case ui.PointerMove:
+			if !st.dragging {
+				return
+			}
+			if math.Abs(float64(e.X-st.startPX)) >= 3 {
+				st.moved = true
+			}
+			if !st.moved {
+				return
+			}
+			span := b.W - b.H
+			if span <= 0 {
+				span = t.Space(4)
+			}
+			delta := (e.X - st.startPX) / span
+			if rtl {
+				delta = -delta
+			}
+			raw := float32(b2i(st.startOn)) + delta
+			st.dragPos = min(max(raw, 0), 1)
+			var over float32
+			if raw < 0 {
+				over = raw * span
+			} else if raw > 1 {
+				over = (raw - 1) * span
+			}
+			if rtl {
+				over = -over
+			}
+			knob.Jump(st.dragPos)
+			if !reduce {
+				stretch.Jump(rubberband(over, stretchLimit))
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			moved, want := st.dragging && st.moved, st.dragPos >= 0.5
+			*st = toggleDragState{}
+			if !moved {
+				return
+			}
+			switch {
+			case e.Kind == ui.PointerCancel:
+				rest()
+			case e.X >= 0 && e.X < b.W && e.Y >= 0 && e.Y < b.H:
+				dropped = &want
+			default:
+				commit(want)
+			}
+		}
+	})
+	// 值被别处改了（保存失败回滚、另一端同步）时滑块跟过去。
+	ui.Watch(on, func(bool, bool) {
+		if !st.dragging {
+			rest()
+		}
+	})
+	ui.Effect(func() {
+		pos, s := knob.Get(), stretch.Get()
+		moving := !reduce && ((pos > 0.02 && pos < 0.98) || math.Abs(float64(s)) > 0.2)
+		target := float32(b2i(held.Get() || moving))
+		if reduce {
+			lift.Jump(target)
+		} else {
+			lift.Set(target)
+		}
+	})
+	ui.Effect(func() {
+		on()
+		knob.Get()
+		stretch.Get()
+		lift.Get()
+		sw.Repaint()
+	})
+
+	off := t.Border.Mix(t.Text, 0.15)
+	return sw.Draw(func(p *ui.Painter, r ui.Rect) {
+		clamped := min(max(knob.Peek(), 0), 1)
+		pull, up := stretch.Peek(), lift.Peek()
+		trackCol := off.Mix(t.Accent, clamped)
+		knobCol := style.RGB(255, 255, 255).Mix(t.AccentText, clamped)
+		stretchU := min(float32(math.Abs(float64(pull)))/stretchLimit, 1)
+		tr := stretchRect(r, pull, stretchLimit, 1.8)
+		p.Fill(tr, trackCol, tr.H*0.5)
+		if kitPainterPrefs(p).HighContrast {
+			p.Border(tr, kitTokensFor(t, true).Border, 1, tr.H*0.5)
+		}
+
+		in := t.Space(0.5)
+		d := max(tr.H-2*in, 4)
+		at := clamped
+		if rtl {
+			at = 1 - at
+		}
+		cx := tr.X + in + d/2 + at*max(tr.W-tr.H, 0)
+		cy := tr.Y + tr.H/2
+		kind := sliderLensMode(p)
+		growW, growH := 7*up, 4*up
+		if kind == sliderLensSolid {
+			growW, growH = 3*up, 0.5*up
+		}
+		kw := d + growW + 2.5*stretchU
+		kh := max(d+growH-1.2*stretchU, 4)
+		k := ui.Rect{X: cx - kw/2, Y: cy - kh/2, W: kw, H: kh}
+		rad := kh / 2
+		solidA := float32(1)
+		if kind != sliderLensSolid {
+			solidA = 1 - up
+		}
+		if solidA > 0.005 {
+			p.Shadow(k, rad, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.25*solidA))
+			p.Fill(k, knobCol.Alpha(solidA), rad)
+		}
+		if up > 0.004 && kind != sliderLensSolid {
+			paintSliderLens(p, sliderLensParams{
+				box:        k,
+				lift:       up,
+				zoom:       0.10,
+				rimRatio:   0.42,
+				rimMax:     10,
+				shiftRatio: 0.90,
+				dispersion: 0.18,
+			})
+		}
+	})
 }
 
 func sliderFraction(v, lo, hi float64) float32 {

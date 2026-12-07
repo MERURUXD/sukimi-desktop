@@ -1,6 +1,8 @@
 package main
 
 import (
+	"image/color"
+	"math"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/lineicon"
@@ -17,15 +19,14 @@ import (
 type iconAnimKey struct{}
 
 type iconAnimState struct {
-	init    bool
-	hovered bool
-	active  bool
-	playSeq uint64
+	hovered, active bool
+	playSeq         uint64
 
+	pending  bool // 下一次绘制时记开始时刻
 	running  bool
 	stopping bool
 	startAt  time.Time
-	stopAtMS float64
+	stopAtMS float64 // 0 表示还没算停在哪个周期末尾
 
 	// 仅在动画播放期间持有，结束后置 nil 释放。
 	bmp *ui.Bitmap
@@ -33,9 +34,9 @@ type iconAnimState struct {
 
 // iconAnimOpts 配置动态图标的触发源、外观与参数。
 type iconAnimOpts struct {
-	Hovered  bool             // 宿主悬停态（由调用方直接传入 b.Hovered()，避免结构体持有 ui.Element）
-	Active   bool             // 选中/激活态：从未激活切到激活时补播一次（如方向键切栏、菜单高亮）
-	PlaySeq  uint64           // 外部主动重播序号（递增即触发重播，用于 Lab 一键演示与点击重播）
+	Hovered  func() bool      // 宿主悬停态（读信号），nil 表示不随悬停播放
+	Active   func() bool      // 选中/激活态：从未激活切到激活时补播一次（如方向键切栏、菜单高亮）
+	PlaySeq  func() uint64    // 外部主动重播序号（递增即触发重播）
 	Color    style.Color      // 图标墨色；零值时取当前主题 Text 色
 	Bg       style.Color      // 双色/填充变体混色用的底色；零值时取当前主题 Canvas/Background 色
 	Opacity  float32          // 额外透明度（0 表示 1.0）
@@ -47,10 +48,152 @@ type iconAnimOpts struct {
 // animIcon 在当前布局中画出一个带 Kubai Line 悬停动效的图标。
 // 若传入的 *ui.SVG 未在 Kubai Line 注册表中登记，则平滑回退到普通 ui.Icon。
 func animIcon(icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
-	panic(unported("iconmotion.go:animIcon"))
+	ent := lookupLineIcon(icon)
+	if ent == nil {
+		el := ui.Icon(icon).Style(style.Width(size), style.Height(size), style.NoShrink(true))
+		if opts.Color.A > 0 {
+			el.Style(style.TextColor(opts.Color))
+		}
+		if opts.Opacity > 0 {
+			el.Style(style.Opacity(opts.Opacity))
+		}
+		return el
+	}
+	v := opts.Variant
+	if v == "" {
+		v = ent.variant
+	}
+	s := opts.Stroke
+	if s <= 0 {
+		s = ent.stroke
+	}
+	return animLineIcon(ent.icon, size, s, v, opts)
 }
 
 // animLineIcon 直接按 *lineicon.Icon、线宽与变体绘制动态图标（供 Lab 图标页自定义参数预览）。
 func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant lineicon.Variant, opts iconAnimOpts) ui.Element {
-	panic(unported("iconmotion.go:animLineIcon"))
+	c := ui.Current()
+	stroke = lineicon.NormalizeStroke(stroke)
+	variant = lineicon.NormalizeVariant(variant)
+	motion := lineicon.NewMotion(ic, stroke, variant)
+
+	box := ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true))
+	reduce := kitPrefs().ReduceMotion
+	st := &iconAnimState{}
+
+	if !reduce && motion.HasEffects() && !opts.Disabled {
+		first := true
+		ui.Effect(func() {
+			hovered := opts.Hovered != nil && opts.Hovered()
+			active := opts.Active != nil && opts.Active()
+			var seq uint64
+			if opts.PlaySeq != nil {
+				seq = opts.PlaySeq()
+			}
+			wantPlay := false
+			switch {
+			case first:
+				first = false
+			case seq != st.playSeq:
+				wantPlay = true
+			case hovered && !st.hovered:
+				wantPlay = true
+			case active && !st.active && !st.running:
+				// 选中切换（如方向键换栏、菜单高亮）仅在当前未播放时触发，避免点击接悬停重播两遍。
+				wantPlay = true
+			}
+			switch {
+			case wantPlay && st.running && motion.Loops() && hovered:
+				// 已在循环播放且指针悬停，继续无间断循环。
+				st.stopping = false
+			case wantPlay:
+				st.running, st.pending = true, true
+				// 非悬停态触发的循环动效只播一个周期。
+				st.stopping = motion.Loops() && !hovered
+				st.stopAtMS = 0
+				if st.stopping {
+					st.stopAtMS = max(motion.Duration(), 1)
+				}
+			case st.running && motion.Loops() && !hovered && !st.stopping:
+				// 指针移开后播完当前周期平稳停下，防止循环动效无限重绘。
+				st.stopping, st.stopAtMS = true, 0
+			}
+			st.hovered, st.active, st.playSeq = hovered, active, seq
+			box.Repaint()
+		})
+	}
+
+	col := opts.Color
+	if col.A == 0 {
+		col = c.Theme().Text
+	}
+	if opts.Opacity > 0 && opts.Opacity < 1 {
+		box.Style(style.Opacity(opts.Opacity))
+	}
+	bg := opts.Bg
+	if bg.A == 0 {
+		bg = c.Theme().Background
+	}
+
+	multiColor := variant == lineicon.VariantLineDuo || variant == lineicon.VariantSolidTint
+	var renderColors lineicon.RenderColors
+	if multiColor {
+		renderColors = linePaletteFor(col, bg)
+	}
+	staticSVG := cachedLineSVG(ic, stroke, variant, renderColors)
+	renderOpts := lineicon.RenderOptions{
+		Stroke:  stroke,
+		Variant: variant,
+		Colors:  renderColors,
+	}
+
+	return box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 || col.A == 0 {
+			return
+		}
+		if st.running {
+			if st.pending {
+				st.pending, st.startAt = false, p.Now()
+			}
+			elapsed := max(0, float64(p.Now().Sub(st.startAt).Microseconds())/1000.0)
+			span := motion.Duration()
+			finished := false
+			if motion.Loops() {
+				if st.stopping && st.stopAtMS == 0 {
+					st.stopAtMS = math.Ceil(max(elapsed, 1)/max(span, 1)) * max(span, 1)
+				}
+				finished = st.stopping && elapsed >= st.stopAtMS-8
+			} else {
+				finished = elapsed >= span
+			}
+			if !finished {
+				poses := motion.Evaluate(elapsed, false)
+				raw := lineicon.RenderSVG(ic, renderOpts, poses)
+				if animSVG, err := ui.ParseSVG(raw); err == nil {
+					scale := max(p.Scale(), 1)
+					pxW := max(1, int(math.Round(float64(r.W*scale))))
+					pxH := max(1, int(math.Round(float64(r.H*scale))))
+					cur := color.NRGBA{R: col.R, G: col.G, B: col.B, A: col.A}
+					img := animSVG.Image(pxW, pxH, cur)
+					if st.bmp == nil {
+						st.bmp = ui.NewBitmap(img)
+					} else {
+						st.bmp.Update(img)
+					}
+					p.ImageRegion(st.bmp, ui.Rect{}, r, ui.ImageOptions{})
+					p.RepaintNext()
+					return
+				}
+			}
+			st.running, st.stopping = false, false
+			st.bmp = nil
+		}
+
+		// 静止态直接走预编译 SVG（GPU 图集缓存，逐像素对齐）。
+		if multiColor {
+			p.Image(staticSVG, r, ui.Contain)
+		} else {
+			p.Icon(staticSVG, r, col)
+		}
+	})
 }

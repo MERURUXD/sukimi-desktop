@@ -6,6 +6,7 @@
 //
 //	go run ./internal/tools/stubui          # 改非测试文件
 //	go run ./internal/tools/stubui -list    # 列出当前占位的函数
+//	go run ./internal/tools/stubui -imports a.go b.go    # 只整理这些文件的导入与格式
 package main
 
 import (
@@ -32,7 +33,18 @@ type span struct {
 
 func main() {
 	list := flag.Bool("list", false, "列出占位的函数")
+	fix := flag.Bool("imports", false, "整理参数里各文件的导入与格式")
 	flag.Parse()
+	if *fix {
+		for _, file := range flag.Args() {
+			src, err := os.ReadFile(file)
+			if err != nil {
+				log.Fatal(err)
+			}
+			tidy(file, src)
+		}
+		return
+	}
 	if *list {
 		listStubs()
 		return

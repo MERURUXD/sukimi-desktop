@@ -18,12 +18,12 @@ func sharedNote(m locales.Messages, legacy, canManage bool) string {
 	return m.SettingsSharedLegacy()
 }
 
-func settingSwitch(label, hint string, value, off bool) bool {
-	return settingSwitchKey(label, label, hint, value, off)
+func settingSwitch(label, hint string, value, off func() bool, set func(bool)) {
+	settingSwitchKey(label, label, hint, value, off, set)
 }
 
-func settingSwitchKey(key, label, hint string, value, off bool) bool {
-	return settingSwitchWhy(key, label, hint, value, off, "")
+func settingSwitchKey(key, label, hint string, value, off func() bool, set func(bool)) {
+	settingSwitchWhy(key, label, hint, value, off, nil, set)
 }
 
 // needsOn 是设置项因另一项开关没开而变灰的原因，那一项开着时为空。
@@ -35,9 +35,16 @@ func needsOn(m locales.Messages, on bool, setting string) string {
 	return m.SettingsNeedsOn(setting)
 }
 
-// settingSwitchWhy 是带变灰原因的开关行：why 非空时也算禁用。
-func settingSwitchWhy(key, label, hint string, value, off bool, why string) bool {
-	panic(unported("settings_controls.go:settingSwitchWhy"))
+// settingSwitchWhy 是带变灰原因的开关行：why 非空时也算禁用。off、why 可为 nil。
+// value 读当前值（经 live），set 在用户拨动时调用。
+func settingSwitchWhy(key, label, hint string, value, off func() bool, why func() string, set func(bool)) {
+	o := settingOpts{off: off, why: why}
+	settingRowWith(label, hint, o, func() {
+		sw := toggle(value, set).Key("sw-" + key).Label(label)
+		if off != nil || why != nil {
+			sw.Disabled(o.dimmed).Style(style.Disabled(style.Opacity(settingsOffAlpha)))
+		}
+	})
 }
 
 // 仅在用户未编辑（text == base）时跟随服务端值更新，保存失败保留输入并在原处报错。

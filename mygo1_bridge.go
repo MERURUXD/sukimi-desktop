@@ -13,3 +13,30 @@ func live[T any](fn func() T) func() T { return func() T { epoch.Get(); return f
 func act(fn func()) func() { return func() { fn(); touch() } }
 
 func act1[T any](fn func(T)) func(T) { return func(v T) { fn(v); touch() } }
+
+// bridgeBool 把普通 bool 字段接成控件要的信号：字段变了（经 touch）写进信号，控件改了信号写回字段。
+// 对话框、浮层这类要 *ui.Signal[bool] 的地方用它。
+func bridgeBool(p *bool) *ui.Signal[bool] {
+	sig := ui.NewSignal(*p)
+	ui.Watch(live(func() bool { return *p }), func(v, _ bool) { sig.Set(v) })
+	ui.Watch(sig.Get, func(v, _ bool) {
+		if *p != v {
+			*p = v
+			touch()
+		}
+	})
+	return sig
+}
+
+// themeScope 在深浅色或无障碍偏好变化时整棵重建 body：过渡层里颜色在构建时读一次。
+// 代价是这一下滚动位置等元素状态丢失。
+func themeScope(body func()) {
+	type look struct {
+		dark, contrast, motion, transparency bool
+	}
+	ui.DynamicOn(func() look {
+		c := ui.Current()
+		p := c.Preferences()
+		return look{c.Theme().Dark, p.HighContrast, p.ReduceMotion, p.ReduceTransparency}
+	}, func(look) { body() })
+}

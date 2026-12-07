@@ -35,19 +35,29 @@ type popInFadeKey struct{}
 
 func sheetDim(t *ui.Theme) float32 { return pickAlpha(t.Dark, 0.35, 0.18) }
 
-// 缩放绕 e 的 TransformOrigin；ReduceMotion 时跳过含淡入淡出在内的全部过渡。
-func popIn(e ui.Element, from, rise float32, exit style.Attr) float32 {
-	panic(unported("sheetmotion.go:popIn"))
+// 缩放绕 e 的中心；ReduceMotion 时跳过含淡入淡出在内的全部过渡。返回淡入进度。
+func popIn(e ui.Element, from, rise float32, exit style.Attr) *ui.Animated {
+	if kitPrefs().ReduceMotion {
+		return ui.NewAnimated(1, popInFade)
+	}
+	p, a := ui.NewAnimated(0, popInSpring), ui.NewAnimated(0, popInFade)
+	p.Set(1)
+	a.Set(1)
+	e.Style(exit, style.Scale(func() float32 { return lerp(from, 1, p.Get()) }), style.Opacity(a.Get),
+		style.Dynamic(func() style.Attr { return style.Translate(0, rise*(1-p.Get())) }))
+	return a
 }
 
-// openDialog 是对话框的唯一入口。mygo 按浮层里的先后位置认元素：不定键时，排在前面的浮层
-// （比如打开它的那个菜单）一删，对话框就换了身份，重播进场并丢掉里面的状态。
-// 只在打开时定键：关着时 DialogBase 不建元素，没用掉的键会落到后面随便哪个元素上。
-func openDialog(key string, open *bool, fn func(backdrop, panel ui.Element)) {
-	unported("sheetmotion.go:openDialog")
+// openDialog 是对话框的唯一入口。
+func openDialog(open *bool, fn func(backdrop, panel ui.Element)) {
+	ui.DialogBase(bridgeBool(open), fn)
 }
 
 // 退场淡出挂在 backdrop 上，随其子元素 panel 一同淡出。
 func sheetEnter(backdrop, panel ui.Element, dim float32) {
-	unported("sheetmotion.go:sheetEnter")
+	a := popIn(panel, sheetEnterScale, sheetEnterY, style.Of())
+	backdrop.Style(style.Background(func() style.Color { return style.RGBA(0, 0, 0, dim*a.Get()) }))
+	if !kitPrefs().ReduceMotion {
+		backdrop.Style(sheetExit)
+	}
 }
