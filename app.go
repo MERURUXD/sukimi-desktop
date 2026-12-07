@@ -439,8 +439,7 @@ func (a *app) mainView(c *ui.Context) {
 	// 返回快捷键挂在窗口一级，焦点在设置侧栏时也可触发。
 	if a.section == sectionSettings {
 		c.OnShortcut(0, ui.KeyEscape, a.settingsBackStep)
-		c.OnShortcut(0, ui.KeyBack, a.settingsBackStep)
-		c.OnShortcut(ui.Alt, ui.KeyLeft, a.settingsBackStep)
+		onBack(c, a.settingsBackStep)
 	} else {
 		a.settingsBack = a.section
 		a.settingsSeen = ""
@@ -457,8 +456,7 @@ func (a *app) mainView(c *ui.Context) {
 	if d := shown; d != nil {
 		if !d.sheet && !d.zoom {
 			c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
-			c.OnShortcut(0, ui.KeyBack, a.closeDetail)
-			c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeDetail)
+			onBack(c, a.closeDetail)
 		}
 	} else if a.section == sectionLib && a.picking {
 		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
@@ -468,8 +466,7 @@ func (a *app) mainView(c *ui.Context) {
 		// 焦点多半留在触发格上而非托盘内，挂在窗口一级
 		c.OnShortcut(0, ui.KeyEscape, p.week.closeTray)
 	} else if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
-		c.OnShortcut(0, ui.KeyBack, a.closeSource)
-		c.OnShortcut(ui.Alt, ui.KeyLeft, a.closeSource)
+		onBack(c, a.closeSource)
 	}
 	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal(c) })
 	a.flightTick(c)

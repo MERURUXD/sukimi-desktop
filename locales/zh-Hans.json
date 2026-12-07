@@ -974,7 +974,7 @@
   "browseSortBy": "按{option}排序",
   "browseSortDescending": "从高到低",
   "browseSourceBack": "返回浏览",
-  "browseSourceBackShortcut": "返回（Alt+←）",
+  "browseSourceBackShortcut": "返回（{keys}）",
   "browseSourceEmpty": "此图源没有作品",
   "browseSourceFilterConnectFirst": "请先连接服务端，再载入图源筛选",
   "browseSourceFilterLoadFailed": "图源筛选载入失败：{detail}",

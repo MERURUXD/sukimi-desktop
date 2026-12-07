@@ -655,7 +655,7 @@ func TestSettingsBackKeys(t *testing.T) {
 		name string
 		mods ui.Modifiers
 		key  ui.Key
-	}{{"Esc", 0, ui.KeyEscape}, {"鼠标侧键", 0, ui.KeyBack}, {"Alt+←", ui.Alt, ui.KeyLeft}} {
+	}{{"Esc", 0, ui.KeyEscape}, {"鼠标侧键", 0, ui.KeyBack}, {backKeyName, backMods, backKey}} {
 		// 已在更新页时先找到的「更新」是大标题，压在拖动条下面点不到
 		if h.a.section != sectionUpdate {
 			h.click(zh.NavUpdates())

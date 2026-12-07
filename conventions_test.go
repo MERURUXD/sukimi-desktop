@@ -95,6 +95,18 @@ func TestShaderSwitchesRestore(t *testing.T) {
 	}
 }
 
+// 返回一律走 onBack：快捷键随系统不同，写死 Alt+← 在 macOS 的文本框里收不到。
+func TestBackShortcutsUseOnBack(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		if _, name := selectorCall(call); name != "OnShortcut" || len(call.Args) != 3 {
+			return
+		}
+		if key, ok := call.Args[1].(*ast.SelectorExpr); ok && key.Sel.Name == "KeyBack" && fnName != "onBack" {
+			t.Errorf("%s: 返回用 onBack", pos)
+		}
+	})
+}
+
 // 开关一律走 toggle：ui.Switch 的滑块写死白色，暗色下开着时和近白的强调色糊在一起。
 // 设置页的组、报错与载入一律走 settings_kit.go 的原语（settingsSection、settingsProblem、settingsLoading），
 // 同一种状态在每一栏长得一样。规则见 design/settings.md。

@@ -139,7 +139,7 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 	h := browseHarness(t)
 	openSourceWithCovers(t, h)
-	h.tt.Key(ui.Alt, ui.KeyLeft) // 回到浏览，图源页的卡片全部卸掉
+	h.tt.Key(backMods, backKey) // 回到浏览，图源页的卡片全部卸掉
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
 	if settled(h) {
 		t.Fatal("浏览页静止时仍在请求动画帧")
