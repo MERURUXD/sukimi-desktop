@@ -368,9 +368,9 @@ func TestHomeStatsVisual(t *testing.T) {
 			h.tt.Move(1, 699)
 		}
 		h.tt.Advance(time.Second)
-		glassShaderOnCPU = true
+		setForTest(t, &glassShaderOnCPU, true)
 		saveShot(t, h, c.name)
-		glassShaderOnCPU = false
+		setForTest(t, &glassShaderOnCPU, false)
 	}
 }
 

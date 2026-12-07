@@ -1,6 +1,8 @@
 package main
 
 import (
+	"runtime"
+
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/ui"
 )
@@ -23,6 +25,20 @@ const (
 	itemR    = chromeR - navInset
 	capsR    = barH / 2
 )
+
+// 返回的键盘快捷键同 mygo 的路由：macOS 是 ⌘[（Option+← 在文本框里按词移动），其他系统是 Alt+←。
+var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
+	if runtime.GOOS == "darwin" {
+		return ui.Super, ui.KeyBracketLeft, "⌘["
+	}
+	return ui.Alt, ui.KeyLeft, "Alt+←"
+}()
+
+// onBack 在窗口一级登记返回：鼠标侧键与返回快捷键。
+func onBack(c *ui.Context, fn func()) {
+	c.OnShortcut(0, ui.KeyBack, fn)
+	c.OnShortcut(backMods, backKey, fn)
+}
 
 // navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
 // 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；1 DIP 透明边用于占位保持排版尺寸一致。

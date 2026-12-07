@@ -164,10 +164,10 @@ func TestSourcePagePagesSearchAndBack(t *testing.T) {
 			t.Errorf("搜索结果里有 %q", m.title)
 		}
 	}
-	h.tt.Key(ui.Alt, ui.KeyLeft)
+	h.tt.Key(backMods, backKey)
 	h.tt.Frame()
 	if h.a.browse.open != nil {
-		t.Error("Alt+← 没有回到浏览")
+		t.Errorf("%s 没有回到浏览", backKeyName)
 	}
 }
 
@@ -198,10 +198,10 @@ func TestSourceCardOpensDetailAndReturns(t *testing.T) {
 	h.until("回到图源", func() bool { return h.a.shownDetail() == nil && h.a.browse.open != nil })
 	h.click(zh.BrowseCardOpenLabel("虚构作品 603"))
 	h.until("再进详情", func() bool { return h.a.shownDetail() != nil })
-	h.tt.Key(ui.Alt, ui.KeyLeft) // 返回只关详情，不连带关掉底下的图源
+	h.tt.Key(backMods, backKey) // 返回只关详情，不连带关掉底下的图源
 	h.tt.Frame()
 	if h.a.detail != nil || h.a.browse.open == nil {
-		t.Fatalf("Alt+← 后详情 %v、图源 %v，应回到图源", h.a.detail != nil, h.a.browse.open != nil)
+		t.Fatalf("返回后详情 %v、图源 %v，应回到图源", h.a.detail != nil, h.a.browse.open != nil)
 	}
 }
 

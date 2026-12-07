@@ -150,7 +150,7 @@ func saveMorphPNG(t *testing.T, dir, name string, img *image.RGBA) {
 }
 
 // shaderStep 在中间过渡帧保持快速路径推进，仅在目标时刻渲染单帧 CPU 着色器，避免 Tester.settle 冻结时钟连跑 20 帧着色器。
-func shaderStep(tt *ui.Tester, d time.Duration) *image.RGBA {
+func shaderStep(t *testing.T, tt *ui.Tester, d time.Duration) *image.RGBA {
 	const tick = 16 * time.Millisecond
 	if d > tick && d < 500*time.Millisecond {
 		tt.Advance(d - tick)
@@ -159,7 +159,7 @@ func shaderStep(tt *ui.Tester, d time.Duration) *image.RGBA {
 		tt.Advance(d)
 		d = 0
 	}
-	glassShaderOnCPU = true
+	setForTest(t, &glassShaderOnCPU, true)
 	glassRev++
 	if d > 0 {
 		tt.Advance(d)
@@ -167,16 +167,14 @@ func shaderStep(tt *ui.Tester, d time.Duration) *image.RGBA {
 		tt.Frame()
 	}
 	img := tt.Image()
-	glassShaderOnCPU = false
+	setForTest(t, &glassShaderOnCPU, false)
 	glassRev++
 	return img
 }
 
 func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 	heavyTest(t)
-	saved := glassShaderOnCPU
 	t.Cleanup(func() {
-		glassShaderOnCPU = saved
 		applyGlassConfig(&config{})
 	})
 
@@ -223,24 +221,24 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 			Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: mc.reduce},
 		})
 		tt.Move(10, 10)
-		closedImg := shaderStep(tt, 0)
+		closedImg := shaderStep(t, tt, 0)
 
 		tt.Click("打开面板")
-		earlyImg := shaderStep(tt, 32*time.Millisecond)
+		earlyImg := shaderStep(t, tt, 32*time.Millisecond)
 		// 面板左下角 (116, 180) 离右上角按钮最远，32ms 时尚未到达
 		if got, want := earlyImg.RGBAAt(116, 180), closedImg.RGBAAt(116, 180); got != want {
 			t.Errorf("%s 32ms 时左下角就已被覆盖：%v != %v", mc.name, got, want)
 		}
 
 		// 112ms 时面板应已向中段展开
-		midImg := shaderStep(tt, 80*time.Millisecond)
+		midImg := shaderStep(t, tt, 80*time.Millisecond)
 		if motion.lastFrame.Merge <= 0 && !motion.lastFrame.Settled {
 			if midImg.RGBAAt(220, 80) == closedImg.RGBAAt(220, 80) {
 				t.Errorf("%s 112ms 面板未向中段展开", mc.name)
 			}
 		}
 
-		settledImg := shaderStep(tt, time.Second)
+		settledImg := shaderStep(t, tt, time.Second)
 		if motion.phase != popOpen || !motion.lastFrame.Settled {
 			t.Fatalf("%s 1s 后未停稳开启：phase=%v", mc.name, motion.phase)
 		}
@@ -253,7 +251,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 			t.Errorf("%s 停稳后左下角未显示面板", mc.name)
 		}
 		// 对照静态 navGlass 面板像素
-		glassShaderOnCPU = true
+		setForTest(t, &glassShaderOnCPU, true)
 		staticImg := ui.NewTesterWith(func(c *ui.Context) {
 			ui.Box(c).Size(320, 260).Background(c.Theme().Background).Children(func() {
 				stripeBack(c)
@@ -262,7 +260,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		}, 320, 260, ui.TesterOptions{
 			Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: mc.reduce},
 		}).Image()
-		glassShaderOnCPU = false
+		setForTest(t, &glassShaderOnCPU, false)
 		if gap := colorGap(settledImg.RGBAAt(sx, sy), staticImg.RGBAAt(sx, sy)); gap > 3 {
 			t.Errorf("%s 停稳面板像素与静态 navGlass 偏差过大：morph=%v static=%v (gap=%d)",
 				mc.name, settledImg.RGBAAt(sx, sy), staticImg.RGBAAt(sx, sy), gap)
@@ -274,7 +272,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		}
 
 		tt.Key(0, ui.KeyEscape)
-		closingImg := shaderStep(tt, 144*time.Millisecond)
+		closingImg := shaderStep(t, tt, 144*time.Millisecond)
 		if motion.closed() {
 			t.Errorf("%s 关闭 144ms 时过早直接消失", mc.name)
 		}
@@ -282,7 +280,7 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 			t.Errorf("%s 关闭中段左下角未缩回释放背景：%v != %v", mc.name, got, want)
 		}
 
-		restoredImg := shaderStep(tt, time.Second)
+		restoredImg := shaderStep(t, tt, time.Second)
 		if !motion.closed() {
 			t.Fatalf("%s 关闭 1s 后未回到 closed 状态：phase=%v", mc.name, motion.phase)
 		}
@@ -373,12 +371,23 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	}
 }
 
+// hasDarkIcon 看按钮中央一小块里有没有图标的深色笔画；线性图标的正中不一定落在笔画上。
+func hasDarkIcon(img *image.RGBA, btn ui.Rect) bool {
+	for dy := -5; dy <= 5; dy++ {
+		for dx := -5; dx <= 5; dx++ {
+			p := img.RGBAAt(int(btn.X+btn.W/2)+dx, int(btn.Y+btn.H/2)+dy)
+			if p.R < 100 && p.G < 100 && p.B < 100 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	heavyTest(t)
-	saved := glassShaderOnCPU
 	setGlassStyle(glassMygo)
 	t.Cleanup(func() {
-		glassShaderOnCPU = saved
 		applyGlassConfig(&config{})
 	})
 	h := readerHarness(t, "strip", 2, "第 1 话 · 已读")
@@ -395,12 +404,12 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到阅读设置按钮")
 	}
-	closedImg := shaderStep(h.tt, 0)
+	closedImg := shaderStep(t, h.tt, 0)
 	gapX, gapY := int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H+6)
 
 	// 1. 换话菜单：贴栏滑入，顶栏下方间隙无液桥，按钮始终清晰
 	h.click(zh.ReaderChapters())
-	midCh := shaderStep(h.tt, 48*time.Millisecond)
+	midCh := shaderStep(t, h.tt, 48*time.Millisecond)
 	r := h.a.reader
 	if r.chMotion.closed() || r.chMotion.lastFrame.Settled {
 		t.Fatalf("48ms 时换话菜单应处于滑入过渡中：phase=%v settled=%v", r.chMotion.phase, r.chMotion.lastFrame.Settled)
@@ -415,12 +424,12 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 		t.Errorf("顶栏下方间隙应保持干净无液桥：closed=%v mid=%v", closedImg.RGBAAt(gapX, gapY), midCh.RGBAAt(gapX, gapY))
 	}
 
-	settledCh := shaderStep(h.tt, 400*time.Millisecond)
+	settledCh := shaderStep(t, h.tt, 400*time.Millisecond)
 	if !r.chMotion.lastFrame.Settled || !h.tt.HasText("第 2 话 · 已读") {
 		t.Fatalf("换话菜单未停稳打开：settled=%v", r.chMotion.lastFrame.Settled)
 	}
-	if settledCh.RGBAAt(int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H/2)).R > 90 {
-		t.Errorf("换话按钮图标被遮挡：%v", settledCh.RGBAAt(int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H/2)))
+	if !hasDarkIcon(settledCh, chBtn) {
+		t.Error("换话按钮图标被遮挡")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(400 * time.Millisecond)
@@ -443,28 +452,19 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	if r.pop != popNone {
 		t.Fatal("点击设置按钮后未触发收起")
 	}
-	closeMid := shaderStep(h.tt, 48*time.Millisecond)
+	closeMid := shaderStep(t, h.tt, 48*time.Millisecond)
 	if r.setMotion.closed() {
 		t.Fatal("48ms 时设置面板收起不应提前结束")
 	}
 	if gap := colorGap(closeMid.RGBAAt(aboveX, aboveY), closedImg.RGBAAt(aboveX, aboveY)); gap > 2 {
 		t.Errorf("收起时顶栏上方出现异常绘制：closed=%v closing48=%v", closedImg.RGBAAt(aboveX, aboveY), closeMid.RGBAAt(aboveX, aboveY))
 	}
-	hasDarkIcon := false
-	for dy := -5; dy <= 5; dy++ {
-		for dx := -5; dx <= 5; dx++ {
-			p := closeMid.RGBAAt(int(setBtn.X+setBtn.W/2)+dx, int(setBtn.Y+setBtn.H/2)+dy)
-			if p.R < 100 && p.G < 100 && p.B < 100 {
-				hasDarkIcon = true
-			}
-		}
-	}
-	if !hasDarkIcon {
+	if !hasDarkIcon(closeMid, setBtn) {
 		t.Error("收起过程中设置按钮图标不清晰")
 	}
 
 	h.tt.Move(600, 300)
-	restoredImg := shaderStep(h.tt, 400*time.Millisecond)
+	restoredImg := shaderStep(t, h.tt, 400*time.Millisecond)
 	if !r.setMotion.closed() {
 		t.Fatalf("448ms 后设置面板未完全关闭：phase=%v", r.setMotion.phase)
 	}
@@ -635,13 +635,11 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 		t.Skip("只在设置 SUKIMI_MORPH_ARTIFACTS 时导出形变关键帧截图")
 	}
 	heavyTest(t)
-	saved := glassShaderOnCPU
 	t.Cleanup(func() {
-		glassShaderOnCPU = saved
 		applyGlassConfig(&config{})
 	})
 	shotAt := func(h *harness, d time.Duration, name string) {
-		saveMorphPNG(t, dir, name, shaderStep(h.tt, d))
+		saveMorphPNG(t, dir, name, shaderStep(t, h.tt, d))
 	}
 
 	// 1. 四种材质 × 浅/深色（开中帧 + 停稳帧）
@@ -686,10 +684,10 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 
 	shotAt(h, 0, "badge-filter-closed.png")
 	h.click(zh.LibraryFilterActiveCount(1))
-	img16 := shaderStep(h.tt, 16*time.Millisecond)
+	img16 := shaderStep(t, h.tt, 16*time.Millisecond)
 	saveMorphPNG(t, dir, "badge-filter-16ms.png", img16)
 	saveMorphPNG(t, dir, "open-016ms.png", img16)
-	img64 := shaderStep(h.tt, 48*time.Millisecond)
+	img64 := shaderStep(t, h.tt, 48*time.Millisecond)
 	saveMorphPNG(t, dir, "badge-filter-64ms.png", img64)
 	saveMorphPNG(t, dir, "open-064ms.png", img64)
 	saveMorphPNG(t, dir, "interrupt-open-64ms.png", img64)
@@ -724,9 +722,7 @@ func TestPopMorphVisualArtifacts(t *testing.T) {
 
 func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 	heavyTest(t)
-	saved := glassShaderOnCPU
 	t.Cleanup(func() {
-		glassShaderOnCPU = saved
 		applyGlassConfig(&config{})
 	})
 	for _, mc := range []struct {
@@ -767,13 +763,13 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		tt.Move(10, 10)
 		tt.Frame()
 		tt.Click("打开")
-		midImg := shaderStep(tt, 144*time.Millisecond)
+		midImg := shaderStep(t, tt, 144*time.Millisecond)
 		if motion.lastFrame.Settled {
 			t.Fatalf("%s 144ms 时不应已停稳", mc.name)
 		}
 		midFrame := motion.lastFrame
 
-		settledImg := shaderStep(tt, time.Second)
+		settledImg := shaderStep(t, tt, time.Second)
 		panelRect, ok := tt.Find("面板")
 		if !ok {
 			t.Fatalf("%s 停稳后找不到面板", mc.name)

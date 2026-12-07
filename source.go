@@ -291,7 +291,7 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 	}
 	if !stuck && p.backY > 0 {
 		if first, _ := p.list.Visible(); first == 0 {
-			back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut()).Absolute().Left(pageLeft).Top(p.backY+2).
+			back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Absolute().Left(pageLeft).Top(p.backY+2).
 				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false)
 			back.Children(func() { animIcon(c, iconBack, 16, iconAnimOpts{Hovered: back.Hovered()}) })
 			if p.bar.seen && !c.Preferences().ReduceMotion {
@@ -307,7 +307,7 @@ func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
 
 func (a *app) sourceIsland(c *ui.Context, p *sourcePage) {
 	m := locales.In(c.Locale())
-	barIcon(c, m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut()).OnClick(a.closeSource)
+	barIcon(c, m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).OnClick(a.closeSource)
 	ui.Text(c, p.src.name).FontSize(fontBody).FontWeight(600).SingleLine().MaxWidth(180).Margin(0, 2, 0, 4)
 	tabs := p.tabs(m)
 	var items []menuChoice

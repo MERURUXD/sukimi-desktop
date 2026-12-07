@@ -562,8 +562,7 @@ func (a *app) offlineView(c *ui.Context) {
 	o, t := a.off, c.Theme()
 	if o.open != nil {
 		c.OnShortcut(0, ui.KeyEscape, func() { o.open = nil })
-		c.OnShortcut(0, ui.KeyBack, func() { o.open = nil })
-		c.OnShortcut(ui.Alt, ui.KeyLeft, func() { o.open = nil })
+		onBack(c, func() { o.open = nil })
 	}
 	root := ui.Box(c).Fill().Background(t.Background)
 	w := root.LayoutBounds().W

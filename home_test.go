@@ -458,8 +458,8 @@ func TestHomeVisual(t *testing.T) {
 		t.Skip("只在导出界面截图时运行")
 	}
 	shot := func(h *harness, name string) {
-		glassShaderOnCPU = true
-		defer func() { glassShaderOnCPU = false }()
+		setForTest(t, &glassShaderOnCPU, true)
+		defer setForTest(t, &glassShaderOnCPU, false)
 		saveShot(t, h, name)
 	}
 	for _, dark := range []bool{false, true} {

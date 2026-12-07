@@ -236,7 +236,7 @@
   "browseSortBy": "Sort by {option}",
   "browseSortDescending": "high to low",
   "browseSourceBack": "Back to browse",
-  "browseSourceBackShortcut": "Back (Alt+←)",
+  "browseSourceBackShortcut": "Back ({keys})",
   "browseSourceEmpty": "This source returned no titles.",
   "browseSourceFilterConnectFirst": "Connect to your server before loading source filters.",
   "browseSourceFilterLoadFailed": "Could not load source filters: {detail}",

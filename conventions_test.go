@@ -68,6 +68,45 @@ func TestRootTestsAreNotParallel(t *testing.T) {
 	})
 }
 
+// 测试里切换着色器开关一律走 setForTest：直接赋值再在末尾复原，中途 Fatal 就漏掉了。
+func TestShaderSwitchesRestore(t *testing.T) {
+	files, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		f, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("解析 %s 失败：%v", name, err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			assign, ok := n.(*ast.AssignStmt)
+			if !ok {
+				return true
+			}
+			for _, lhs := range assign.Lhs {
+				if id, ok := lhs.(*ast.Ident); ok && strings.HasSuffix(id.Name, "ShaderOnCPU") {
+					t.Errorf("%s: 用 setForTest(t, &%s, …)", fset.Position(assign.Pos()), id.Name)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// 返回一律走 onBack：快捷键随系统不同，写死 Alt+← 在 macOS 的文本框里收不到。
+func TestBackShortcutsUseOnBack(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		if _, name := selectorCall(call); name != "OnShortcut" || len(call.Args) != 3 {
+			return
+		}
+		if key, ok := call.Args[1].(*ast.SelectorExpr); ok && key.Sel.Name == "KeyBack" && fnName != "onBack" {
+			t.Errorf("%s: 返回用 onBack", pos)
+		}
+	})
+}
+
 // 开关一律走 toggle：ui.Switch 的滑块写死白色，暗色下开着时和近白的强调色糊在一起。
 // 设置页的组、报错与载入一律走 settings_kit.go 的原语（settingsSection、settingsProblem、settingsLoading），
 // 同一种状态在每一栏长得一样。规则见 design/settings.md。

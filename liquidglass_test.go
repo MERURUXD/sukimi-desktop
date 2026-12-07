@@ -15,9 +15,7 @@ import (
 )
 
 func fullGlass(t *testing.T) {
-	saved := glassShaderOnCPU
-	glassShaderOnCPU = true
-	t.Cleanup(func() { glassShaderOnCPU = saved })
+	setForTest(t, &glassShaderOnCPU, true)
 }
 
 func renderGlass(dark bool, back func(c *ui.Context), m ui.Material, box ui.Rect) *image.RGBA {
@@ -70,13 +68,11 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 func TestFrostKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassFrost)
-	saved := glassShaderOnCPU
-	t.Cleanup(func() { glassShaderOnCPU = saved })
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	light := inkTarget(glassLookFor(false, glassFrost).ink)[0]
 	dark := inkTarget(glassLookFor(true, glassFrost).ink)[0]
 	for _, shader := range []bool{false, true} {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		if g := grayOf(pixelAt(renderGlass(false, flatBack(ui.RGB(0, 0, 0)), liquid{}, box), 200, 140)); g < light {
 			t.Errorf("着色器 %v：浅色磨砂压在黑底上只有 %.3f，深色字要底下至少 %.3f", shader, g, light)
 		}
@@ -169,11 +165,10 @@ func TestGlassSolidIsOpaqueCard(t *testing.T) {
 // 标准玻璃和磨砂铺在页面底色上中间就要看得出来，各材质选中的按钮也要和没选中的分得开。
 func TestGlassStylesStandOut(t *testing.T) {
 	heavyTest(t)
-	saved := glassShaderOnCPU
-	t.Cleanup(func() { glassShaderOnCPU = saved; applyGlassConfig(&config{}) })
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
 	box := ui.Rect{X: 40, Y: 40, W: 160, H: 100}
 	for _, shader := range []bool{false, true} {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		for s, name := range glassStyleNames {
 			setGlassStyle(s)
 			for _, dark := range []bool{false, true} {
@@ -205,8 +200,8 @@ func TestGlassLookVisual(t *testing.T) {
 	}
 	// 着色器在 CPU 上较慢，等待加载时走降级绘制，仅截图帧开启
 	shot := func(h *harness, name string) {
-		glassShaderOnCPU = true
-		defer func() { glassShaderOnCPU = false }()
+		setForTest(t, &glassShaderOnCPU, true)
+		defer setForTest(t, &glassShaderOnCPU, false)
 		saveShot(t, h, name)
 	}
 	for _, dark := range []bool{false, true} {
@@ -315,8 +310,6 @@ func TestGlassStyleSettingSaves(t *testing.T) {
 func TestStandardGlassToneMatchesMygo(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
-	saved := glassShaderOnCPU
-	t.Cleanup(func() { glassShaderOnCPU = saved })
 	box := ui.Rect{X: 50, Y: 40, W: 280, H: 180}
 	points := map[string]image.Point{"中间": {190, 130}, "外面": {190, 240}}
 	// 深色模式下白条纹会触发保底，改用暗条纹
@@ -328,7 +321,7 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 		})
 	}
 	for _, shader := range []bool{false, true} {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		for _, dark := range []bool{false, true} {
 			if dark && !shader {
 				continue // 无 GPU 时读不到背后，深色恒按最坏背景保底，比 mygo 暗
@@ -359,12 +352,10 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 func TestStandardGlassKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
-	saved := glassShaderOnCPU
-	t.Cleanup(func() { glassShaderOnCPU = saved })
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	yellow := flatBack(ui.RGB(255, 230, 0))
 	for _, shader := range []bool{false, true} {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		dark := standardInk(true)[0]
 		for name, back := range map[string]func(c *ui.Context){"白底": flatBack(ui.RGB(255, 255, 255)), "黄底": yellow} {
 			c := pixelAt(renderGlass(true, back, liquid{}, box), 200, 140)
@@ -384,11 +375,9 @@ func TestStandardGlassKeepsTextLegible(t *testing.T) {
 func TestStandardGlassHoverHighlight(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
-	saved := glassShaderOnCPU
-	t.Cleanup(func() { glassShaderOnCPU = saved })
 	box := ui.Rect{X: 40, Y: 30, W: 240, H: 100}
 	for _, shader := range []bool{false, true} {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		renderBtn := func(hover bool, tint ui.Color, useMygo bool) *image.RGBA {
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				ui.Box(c).Size(400, 300).Background(ui.RGB(0, 0, 0)).Children(func() {
@@ -627,9 +616,8 @@ func BenchmarkGlassUniforms(b *testing.B) {
 }
 
 func BenchmarkSolidMorph(b *testing.B) {
-	saved := glassShaderOnCPU
-	glassShaderOnCPU = true
-	b.Cleanup(func() { glassShaderOnCPU = saved; applyGlassConfig(&config{}) })
+	setForTest(b, &glassShaderOnCPU, true)
+	b.Cleanup(func() { applyGlassConfig(&config{}) })
 	setGlassStyle(glassSolid)
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		ui.Box(c).Size(240, 160).Background(c.Theme().Background).Children(func() {

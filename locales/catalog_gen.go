@@ -1571,14 +1571,16 @@ func (msgs Messages) BrowseSourceBack() string {
 	return Catalog.Format(msgs.locale, "browseSourceBack", nil)
 }
 
-// BrowseSourceBackShortcut says "返回（Alt+←）"
+// BrowseSourceBackShortcut says "返回（{keys}）"
 // in the language the app shows.
-func BrowseSourceBackShortcut() string { return In(i18n.Locale()).BrowseSourceBackShortcut() }
+func BrowseSourceBackShortcut(keys string) string {
+	return In(i18n.Locale()).BrowseSourceBackShortcut(keys)
+}
 
-// BrowseSourceBackShortcut says "返回（Alt+←）"
+// BrowseSourceBackShortcut says "返回（{keys}）"
 // in the language of msgs.
-func (msgs Messages) BrowseSourceBackShortcut() string {
-	return Catalog.Format(msgs.locale, "browseSourceBackShortcut", nil)
+func (msgs Messages) BrowseSourceBackShortcut(keys string) string {
+	return Catalog.Format(msgs.locale, "browseSourceBackShortcut", map[string]any{"keys": keys})
 }
 
 // BrowseSourceEmpty says "此图源没有作品"

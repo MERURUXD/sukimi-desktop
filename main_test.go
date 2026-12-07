@@ -132,6 +132,14 @@ func heavyTest(t *testing.T) {
 	}
 }
 
+// setForTest 在这个测试里改一个包级开关，结束时（含中途 Fatal）复原。着色器开关漏复原时，
+// 同一进程里之后的测试全在 CPU 上解释着色器，慢上百倍并连带超时。
+func setForTest[T any](tb testing.TB, p *T, v T) {
+	saved := *p
+	*p = v
+	tb.Cleanup(func() { *p = saved })
+}
+
 const testerW = 1000
 
 // 默认关闭动画以跳过 CPU 逐帧重绘开销，测动画的测试自行启用。
@@ -647,7 +655,7 @@ func TestSettingsBackKeys(t *testing.T) {
 		name string
 		mods ui.Modifiers
 		key  ui.Key
-	}{{"Esc", 0, ui.KeyEscape}, {"鼠标侧键", 0, ui.KeyBack}, {"Alt+←", ui.Alt, ui.KeyLeft}} {
+	}{{"Esc", 0, ui.KeyEscape}, {"鼠标侧键", 0, ui.KeyBack}, {backKeyName, backMods, backKey}} {
 		// 已在更新页时先找到的「更新」是大标题，压在拖动条下面点不到
 		if h.a.section != sectionUpdate {
 			h.click(zh.NavUpdates())

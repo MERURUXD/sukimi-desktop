@@ -399,8 +399,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 }
 
 func TestDetailFlowShaderOnCPU(t *testing.T) {
-	flowShaderOnCPU = true
-	defer func() { flowShaderOnCPU = false }()
+	setForTest(t, &flowShaderOnCPU, true)
 
 	pal := flowPalette{
 		colors:  [4][3]float32{{0.15, 0.2, 0.45}, {0.7, 0.25, 0.3}, {0.2, 0.65, 0.6}, {0.72, 0.68, 0.25}},
@@ -441,8 +440,6 @@ func TestDetailBackdropVisual(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { flowShaderOnCPU = false }()
-
 	h := newHarness(t, "NONE", nil, "")
 	target := "虚构作品 1"
 	if err := useDemoData(h.fake, demoDataDir); err == nil {
@@ -459,9 +456,9 @@ func TestDetailBackdropVisual(t *testing.T) {
 
 	save := func(name string, withShader bool) {
 		if withShader {
-			flowShaderOnCPU = true
+			setForTest(t, &flowShaderOnCPU, true)
 			h.tt.Advance(40 * time.Millisecond)
-			defer func() { flowShaderOnCPU = false }()
+			defer setForTest(t, &flowShaderOnCPU, false)
 		}
 		f, err := os.Create(filepath.Join(dir, name+".png"))
 		if err != nil {
