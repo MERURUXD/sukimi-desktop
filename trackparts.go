@@ -336,7 +336,7 @@ func readingDays(start, finish string) (int, bool) {
 
 // starMeter 是只读的五星（十分制折半），按小数精确裁出最后一颗。
 func starMeter(score10 float64, size float32, color style.Color, label string) ui.Element {
-	return ui.Row().Style(style.Gap(size/10)).Label(label).Children(func() {
+	return ui.Row().Style(style.Gap(size / 10)).Label(label).Children(func() {
 		for i := range 5 {
 			fill := float32(min(max(score10/2-float64(i), 0), 1))
 			ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true)).Children(func() {
