@@ -8,7 +8,13 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// upscaleSupported 为假时整节不显示：没有推理实现，插件下了也用不上。
+var upscaleSupported = upscale.Supported
+
 func (a *app) upscaleSettings(c *ui.Context) {
+	if !upscaleSupported {
+		return
+	}
 	m := locales.In(c.Locale())
 	if !a.upscalePluginAvailable() {
 		settingsSection(c, m.SettingsUpscaleSection(), "", func() { settingsNote(c, m.SettingsUpscaleNoDirectory()) })

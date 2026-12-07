@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1023,5 +1024,22 @@ func TestSignOutReportsTokenKept(t *testing.T) {
 	h.until("登录页", func() bool { return h.a.screen == screenLogin })
 	if want := zh.AuthSignOutTokenKept("拒绝访问"); !h.tt.HasText(want) {
 		t.Errorf("登录页没有说令牌没删掉；界面文字 %q", h.tt.Texts())
+	}
+}
+
+func TestOfflineRootDefault(t *testing.T) {
+	userData := t.TempDir()
+	got := offlineRoot(&config{}, false, userData)
+	if runtime.GOOS == "darwin" {
+		// ~/Library/Caches 会被系统清掉，待回传的进度不能放那里
+		if got != userData {
+			t.Errorf("默认离线位置是 %q，应在应用数据目录 %q", got, userData)
+		}
+	} else if got != cacheRoot() {
+		t.Errorf("默认离线位置是 %q，应与缓存目录 %q 相同", got, cacheRoot())
+	}
+	picked := t.TempDir()
+	if got := offlineRoot(&config{OfflineDir: picked}, false, userData); got != picked {
+		t.Errorf("用户选的位置是 %q，实际用 %q", picked, got)
 	}
 }
