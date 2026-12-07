@@ -39,7 +39,7 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			panel(p)
 			p.IgnoreInput(live(func() bool { return !*open }))
 			p.OnPressOutside(act(func() { *open = false }))
-			p.OnShortcut(0, ui.KeyEscape, act(func() { *open = false }))
+			ui.Shortcut(0, ui.KeyEscape, act(func() { *open = false }))
 
 			view := ui.NewSignalFunc(popView{}, nil)
 			ui.Dynamic(func() { popLayers(view.Get(), src, radius) })
