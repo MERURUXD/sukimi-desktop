@@ -24,73 +24,76 @@ func (a *app) offlineSettings(c *ui.Context) {
 	if st != nil {
 		meta = m.SettingsOfflineStored(st.Count(), sizeText(m, st.Usage()))
 	}
-	sectionHead(c, m.SettingsOfflineReading(), meta, nil).Margin(30, 0, 6, 0)
 	if a.offlineRoot == "" {
-		settingHint(c, m.SettingsOfflineNoDirectory())
+		settingsSection(c, m.SettingsOfflineReading(), "", func() { settingsNote(c, m.SettingsOfflineNoDirectory()) })
 		return
 	}
-	settingHint(c, m.SettingsOfflineExplanation())
+	note := m.SettingsOfflineExplanation()
+	if meta != "" {
+		note = meta + "\n" + note
+	}
 	moving := a.offlineMoving
 	// 正在数、删别的服务端留下的目录时也不能搬：它们就在要搬的目录里
 	locked := moving || a.offlineOrphans.busy
-	if err := a.offlineOpenErr; err != nil && st == nil && !moving {
-		problemLine(c, m.OfflineStoreOpenFailed(offlineErrorText(m, err)), func() {
-			a.reopenOffline(a.cfg.lastAccount(), false)
-		})
-	}
-	settingRow(c, m.SettingsOfflineLocation(), a.offlineRoot, func() {
-		ui.Row(c.Key("offline-dir")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if moving {
-				spinner(c).Size(16, 16)
-			}
-			softButton(c.Key("settings-offline-open"), m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
-				if err := a.openOfflineDir(); err != nil {
-					a.fail(settingsErrorMessage(m, err))
-				}
+	settingsBusySection(c, m.SettingsOfflineReading(), note, moving, func() {
+		if err := a.offlineOpenErr; err != nil && st == nil && !moving {
+			settingsProblem(c, m.OfflineStoreOpenFailed(offlineErrorText(m, err)), func() {
+				a.reopenOffline(a.cfg.lastAccount(), false)
 			})
-			softButton(c.Key("settings-offline-change"), m.SettingsOfflineChange()).Disabled(locked).OnClick(func() {
-				if err := a.pickOfflineDir(); err != nil {
-					a.fail(settingsErrorMessage(m, err))
-				}
-			})
-		})
-	})
-	gb := a.cfg.OfflineLimitGB
-	if gb <= 0 {
-		gb = offlineDefaultGB
-	}
-	a.settingText(c, "offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), strconv.Itoa(gb),
-		textOpts{number: true, unit: "GB"}, func(v string) error {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 1 {
-				return localizedSettingError(m.SettingsOfflineLimitError())
-			}
-			a.cfg.OfflineLimitGB = n
-			a.saveConfig()
-			return nil
-		})
-	days := a.cfg.OfflineExpireDays
-	if settingSwitchKey(c, "settings-offline-delete-after-read", m.SettingsOfflineDeleteAfterRead(), m.SettingsOfflineDeleteAfterReadHint(), days > 0, false) {
-		if days > 0 {
-			a.cfg.OfflineExpireDays = 0
-		} else {
-			a.cfg.OfflineExpireDays = 7
 		}
-		a.saveConfig()
-		a.offlineExpire()
-	}
-	if days > 0 {
-		a.settingText(c, "offline-days", m.SettingsOfflineDeleteAfterDays(), "", strconv.Itoa(days), textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
-			n, err := strconv.Atoi(v)
-			if err != nil || n < 1 {
-				return localizedSettingError(m.SettingsOfflineDaysError())
+		settingRow(c, m.SettingsOfflineLocation(), a.offlineRoot, func() {
+			ui.Row(c.Key("offline-dir")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+				softButton(c.Key("settings-offline-open"), m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
+					if err := a.openOfflineDir(); err != nil {
+						a.fail(settingsErrorMessage(m, err))
+					}
+				})
+				softButton(c.Key("settings-offline-change"), m.SettingsOfflineChange()).Disabled(locked).OnClick(func() {
+					if err := a.pickOfflineDir(); err != nil {
+						a.fail(settingsErrorMessage(m, err))
+					}
+				})
+			})
+		})
+		gb := a.cfg.OfflineLimitGB
+		if gb <= 0 {
+			gb = offlineDefaultGB
+		}
+		a.settingText(c, "offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), strconv.Itoa(gb),
+			textOpts{number: true, unit: "GB"}, func(v string) error {
+				n, err := strconv.Atoi(v)
+				if err != nil || n < 1 {
+					return localizedSettingError(m.SettingsOfflineLimitError())
+				}
+				a.cfg.OfflineLimitGB = n
+				a.saveConfig()
+				return nil
+			})
+		days := a.cfg.OfflineExpireDays
+		if settingSwitchKey(c, "settings-offline-delete-after-read", m.SettingsOfflineDeleteAfterRead(), m.SettingsOfflineDeleteAfterReadHint(), days > 0, false) {
+			if days > 0 {
+				a.cfg.OfflineExpireDays = 0
+			} else {
+				a.cfg.OfflineExpireDays = 7
 			}
-			a.cfg.OfflineExpireDays = n
 			a.saveConfig()
 			a.offlineExpire()
-			return nil
-		})
-	}
+		}
+		if days > 0 {
+			settingsSub(func() {
+				a.settingText(c, "offline-days", m.SettingsOfflineDeleteAfterDays(), "", strconv.Itoa(days), textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
+					n, err := strconv.Atoi(v)
+					if err != nil || n < 1 {
+						return localizedSettingError(m.SettingsOfflineDaysError())
+					}
+					a.cfg.OfflineExpireDays = n
+					a.saveConfig()
+					a.offlineExpire()
+					return nil
+				})
+			})
+		}
+	})
 	a.offlineOrphanRows(c)
 }
 
@@ -159,34 +162,41 @@ func (a *app) offlineOrphanRows(c *ui.Context) {
 		kinds[x.Owner.Kind]++
 	}
 	off := o.busy || a.offlineMoving
-	for _, x := range o.items {
-		title := m.SettingsOfflineOrphan(backendName(x.Owner.Kind))
-		if kinds[x.Owner.Kind] > 1 && x.Owner.User > 0 {
-			title = m.SettingsOfflineOrphanAccount(backendName(x.Owner.Kind), strconv.Itoa(x.Owner.User))
-		}
-		var facts []string
-		if x.Chapters > 0 {
-			facts = append(facts, m.SettingsOfflineStored(x.Chapters, sizeText(m, x.Bytes)))
-		}
-		if x.Pending > 0 {
-			facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
-		}
-		owner := x.Owner
-		ui.Row(c.Key("offline-orphan-"+backend.DirName(owner.Key()))).MinHeight(52).Padding(8, 0).Gap(8).AlignItems(ui.Center).Label(title).Children(func() {
-			if o.confirm != nil && *o.confirm == owner {
-				rowText(c, m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), t.TextMuted)
-				softButton(c.Key("settings-offline-orphan-cancel"), m.CommonCancel()).Disabled(off).OnClick(func() { o.confirm = nil })
-				settingsSolidButton(c, "settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
-				return
-			}
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
-				settingName(c, title)
-				settingHint(c, strings.Join(facts, " · "))
-				settingHint(c, m.SettingsOfflineOrphanHint())
-			})
-			softButton(c.Key("settings-offline-orphan-ask"), m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(func() { o.confirm = &owner })
-		})
+	if len(o.items) == 0 {
+		return
 	}
+	settingsSection(c, "", "", func() {
+		for _, x := range o.items {
+			title := m.SettingsOfflineOrphan(backendName(x.Owner.Kind))
+			if kinds[x.Owner.Kind] > 1 && x.Owner.User > 0 {
+				title = m.SettingsOfflineOrphanAccount(backendName(x.Owner.Kind), strconv.Itoa(x.Owner.User))
+			}
+			var facts []string
+			if x.Chapters > 0 {
+				facts = append(facts, m.SettingsOfflineStored(x.Chapters, sizeText(m, x.Bytes)))
+			}
+			if x.Pending > 0 {
+				facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
+			}
+			owner := x.Owner
+			settingsTile(c.Key("offline-orphan-" + backend.DirName(owner.Key()))).Label(title).Children(func() {
+				ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+					if o.confirm != nil && *o.confirm == owner {
+						rowText(c, m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), t.TextMuted)
+						softButton(c.Key("settings-offline-orphan-cancel"), m.CommonCancel()).Disabled(off).OnClick(func() { o.confirm = nil })
+						settingsSolidButton(c, "settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
+						return
+					}
+					ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
+						settingName(c, title)
+						settingHint(c, strings.Join(facts, " · "))
+						settingHint(c, m.SettingsOfflineOrphanHint())
+					})
+					softButton(c.Key("settings-offline-orphan-ask"), m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(func() { o.confirm = &owner })
+				})
+			})
+		}
+	})
 }
 
 func backendName(k backend.Kind) string {

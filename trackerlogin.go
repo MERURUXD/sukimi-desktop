@@ -204,7 +204,7 @@ func (a *app) logoutTracker(k backend.Tracker) {
 func (a *app) trackerLoginPanel(c *ui.Context, l *trackerLogin) {
 	m := locales.In(c.Locale())
 	t := c.Theme()
-	ui.Column(c.Key("tracker-login")).Padding(4, rowPadX, 10, rowPadX).Gap(10).Children(func() {
+	ui.Column(c.Key("tracker-login")).Padding(12, 0, 0, 0).Gap(10).Children(func() {
 		hint := m.TrackingLoginPasteHint(l.name)
 		switch {
 		case l.noApp:

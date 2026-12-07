@@ -106,7 +106,7 @@ func (a *app) changePasswordRow(c *ui.Context) {
 			}
 		})
 	}
-	ui.Column(c.Key("change-password")).Padding(10, 0).Gap(10).Children(func() {
+	settingsTile(c.Key("change-password")).Gap(10).Children(func() {
 		ui.Column(c).Gap(2).Children(func() {
 			settingName(c, m.SettingsChangePassword())
 			settingHint(c, m.SettingsChangePasswordHint())
@@ -122,7 +122,7 @@ func (a *app) changePasswordRow(c *ui.Context) {
 		field("pw-next", m.SettingsNewPassword(), &v.next, false)
 		field("pw-again", m.AuthPasswordAgain(), &v.again, false)
 		if v.changeErr != nil {
-			problemLine(c, v.changeErr(m), nil)
+			ui.Text(c, v.changeErr(m)).FontSize(fontBody).TextColor(errText(c.Theme())).Wrap()
 		}
 		ui.Row(c).Gap(8).Children(func() {
 			ui.Box(c).Grow(1)
@@ -171,17 +171,15 @@ func (a *app) usersSection(c *ui.Context) {
 	}
 	m := locales.In(c.Locale())
 	t := c.Theme()
-	sectionHead(c, m.SettingsUsers(), "", spinRight(c, v.busy || v.loading && v.loaded)).Margin(30, 0, 6, 0)
-	switch {
-	case !v.loaded && v.loadErr != nil:
-		problemLine(c, m.SettingsUsersLoadFailed(errorDetail(m, v.loadErr)), a.loadUsers)
+	if !v.loaded {
+		settingsSection(c, m.SettingsUsers(), "", func() {
+			if v.loadErr != nil {
+				settingsProblem(c, m.SettingsUsersLoadFailed(errorDetail(m, v.loadErr)), a.loadUsers)
+			} else {
+				settingsLoading(c)
+			}
+		})
 		return
-	case !v.loaded:
-		spinner(c).Margin(12, 0)
-		return
-	}
-	if v.problem != nil {
-		problemLine(c, v.problem(m), nil)
 	}
 	// run 做一件改账号的事，做完重读列表；done 只在成功时调
 	run := func(do func() error, fail func(error) catalogError, done func()) {
@@ -200,7 +198,10 @@ func (a *app) usersSection(c *ui.Context) {
 		})
 	}
 	ctx := a.sessionCtx
-	ui.Column(c).Children(func() {
+	users := func() {
+		if v.problem != nil {
+			settingsProblem(c, v.problem(m), nil)
+		}
 		for _, u := range v.users {
 			a.userRow(c, v, u, func() {
 				id, pw := u.ID, v.resetPassword
@@ -221,7 +222,7 @@ func (a *app) usersSection(c *ui.Context) {
 				}, nil)
 			})
 		}
-	})
+	}
 
 	create := func() {
 		name, pw := strings.TrimSpace(v.newName), v.newPassword
@@ -245,22 +246,25 @@ func (a *app) usersSection(c *ui.Context) {
 			return func(m locales.Messages) string { return m.SettingsCreateUserFailed(errorDetail(m, err)) }
 		}, func() { v.newName, v.newAdmin = "", false })
 	}
-	ui.Column(c.Key("new-user")).Padding(10, 0).Gap(10).Children(func() {
-		settingName(c, m.SettingsNewUser())
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			row, in := kitTextInput(c.Key("new-user-name"), &v.newName, kitInputOpts{Size: sizeSM, Label: m.AuthUsername(), Placeholder: m.AuthUsername(), Disabled: v.busy})
-			row.Grow(1)
-			in.OnSubmit(create)
-			row, in = kitTextInput(c.Key("new-user-password"), &v.newPassword, kitInputOpts{Size: sizeSM, Label: m.AuthPassword(),
-				Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
-			row.Grow(1)
-			in.OnSubmit(create)
-		})
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			toggle(c.Key("new-user-admin"), &v.newAdmin).Label(m.SettingsUserAdmin()).Disabled(v.busy)
-			ui.Text(c, m.SettingsUserAdmin()).FontSize(fontBody).TextColor(t.Text)
-			ui.Box(c).Grow(1)
-			settingsSolidButton(c, "settings-create-user", m.SettingsCreateUser(), v.busy || strings.TrimSpace(v.newName) == "" || v.newPassword == "", create)
+	settingsBusySection(c, m.SettingsUsers(), "", v.busy || v.loading, func() {
+		users()
+		settingsTile(c.Key("new-user")).Gap(10).Children(func() {
+			settingName(c, m.SettingsNewUser())
+			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+				row, in := kitTextInput(c.Key("new-user-name"), &v.newName, kitInputOpts{Size: sizeSM, Label: m.AuthUsername(), Placeholder: m.AuthUsername(), Disabled: v.busy})
+				row.Grow(1).Basis(160)
+				in.OnSubmit(create)
+				row, in = kitTextInput(c.Key("new-user-password"), &v.newPassword, kitInputOpts{Size: sizeSM, Label: m.AuthPassword(),
+					Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
+				row.Grow(1).Basis(160)
+				in.OnSubmit(create)
+			})
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				toggle(c.Key("new-user-admin"), &v.newAdmin).Label(m.SettingsUserAdmin()).Disabled(v.busy)
+				ui.Text(c, m.SettingsUserAdmin()).FontSize(fontBody).TextColor(t.Text)
+				ui.Box(c).Grow(1)
+				settingsSolidButton(c, "settings-create-user", m.SettingsCreateUser(), v.busy || strings.TrimSpace(v.newName) == "" || v.newPassword == "", create)
+			})
 		})
 	})
 }
@@ -269,11 +273,8 @@ func (a *app) userRow(c *ui.Context, v *accountsView, u backend.User, reset, rem
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	self := u.ID == a.account.User
-	row := ui.Row(c.Key("user"+strconv.Itoa(u.ID))).MinHeight(52).Padding(6, rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center)
-	show := (row.Hovered() || row.FocusWithin()) && !self
-	if show {
-		row.Background(rowHover)
-	}
+	tile := settingsListTile(c.Key("user" + strconv.Itoa(u.ID)))
+	show := (tile.Hovered() || tile.FocusWithin()) && !self
 	role := m.SettingsUserRegular()
 	if u.Admin {
 		role = m.SettingsUserAdmin()
@@ -282,33 +283,35 @@ func (a *app) userRow(c *ui.Context, v *accountsView, u backend.User, reset, rem
 	if self {
 		meta = m.SettingsUserSelf() + " · " + meta
 	}
-	row.Children(func() {
-		switch {
-		case v.deleteFor == u.ID:
-			rowText(c, m.SettingsDeleteUserPrompt(u.Name), m.SettingsDeleteUserHint(), t.TextMuted)
-			softButton(c.Key("settings-user-delete-cancel"), m.CommonCancel()).OnClick(func() { v.deleteFor = 0 })
-			kitButton(c.Key("settings-user-delete-confirm"), m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: v.busy}).
-				OnClick(remove)
-		case v.resetFor == u.ID:
-			cancel := func() { v.resetFor, v.resetPassword = 0, "" }
-			ui.Text(c, u.Name).FontSize(fontBody).FontWeight(500).SingleLine().Shrink(0)
-			field, in := kitTextInput(c.Key("reset-password"), &v.resetPassword, kitInputOpts{Size: sizeSM, Label: m.SettingsNewPasswordFor(u.Name),
-				Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
-			field.Grow(1)
-			in.AutoFocus().OnSubmit(reset).OnShortcut(0, ui.KeyEscape, cancel)
-			softButton(c.Key("settings-user-reset-cancel"), m.CommonCancel()).OnClick(cancel)
-			settingsSolidButton(c, "settings-user-reset-save", m.SettingsActionSave(), v.busy || v.resetPassword == "", reset)
-		default:
-			rowText(c, u.Name, meta, t.TextMuted)
-			if show {
-				off := v.busy
-				softButton(c.Key("settings-user-reset"), m.SettingsResetPassword()).Disabled(off).OnClick(func() {
-					v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
-				})
-				toolButton(c, "delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
-					v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
-				})
+	tile.Children(func() {
+		ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+			switch {
+			case v.deleteFor == u.ID:
+				rowText(c, m.SettingsDeleteUserPrompt(u.Name), m.SettingsDeleteUserHint(), t.TextMuted)
+				softButton(c.Key("settings-user-delete-cancel"), m.CommonCancel()).OnClick(func() { v.deleteFor = 0 })
+				kitButton(c.Key("settings-user-delete-confirm"), m.SettingsActionDelete(), kitButtonOpts{Variant: btnDanger, Size: sizeSM, Disabled: v.busy}).
+					OnClick(remove)
+			case v.resetFor == u.ID:
+				cancel := func() { v.resetFor, v.resetPassword = 0, "" }
+				ui.Text(c, u.Name).FontSize(fontBody).FontWeight(500).SingleLine().Shrink(0)
+				field, in := kitTextInput(c.Key("reset-password"), &v.resetPassword, kitInputOpts{Size: sizeSM, Label: m.SettingsNewPasswordFor(u.Name),
+					Placeholder: m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), Password: true, Disabled: v.busy})
+				field.Grow(1)
+				in.AutoFocus().OnSubmit(reset).OnShortcut(0, ui.KeyEscape, cancel)
+				softButton(c.Key("settings-user-reset-cancel"), m.CommonCancel()).OnClick(cancel)
+				settingsSolidButton(c, "settings-user-reset-save", m.SettingsActionSave(), v.busy || v.resetPassword == "", reset)
+			default:
+				rowText(c, u.Name, meta, t.TextMuted)
+				if show {
+					off := v.busy
+					softButton(c.Key("settings-user-reset"), m.SettingsResetPassword()).Disabled(off).OnClick(func() {
+						v.resetFor, v.deleteFor, v.resetPassword, v.problem = u.ID, 0, "", nil
+					})
+					toolButton(c, "delete", m.SettingsDeleteUser(u.Name), iconTrash, off, func() {
+						v.deleteFor, v.resetFor, v.resetPassword, v.problem = u.ID, 0, "", nil
+					})
+				}
 			}
-		}
+		})
 	})
 }

@@ -96,7 +96,7 @@ func TestNSFWFromDetailMoreMenuShowsReason(t *testing.T) {
 func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	h := nsfwHarness(t, nil)
 	h.openSettings(zh.SettingsTabLook())
-	h.until("来源列表", func() bool { return h.tt.HasText(zh.LibraryAllSourceNSFW()) })
+	h.until("标记入口", func() bool { return h.tt.HasText(zh.SettingsNSFWMarks()) })
 	h.tt.Wheel(600, 400, 0, 300)
 	h.tt.Frame()
 	h.clickSettingControl(zh.LibraryBlurNSFWCovers())
@@ -105,6 +105,8 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	}
 	h.tt.Wheel(600, 400, 0, 2000)
 	h.tt.Frame()
+	h.click(zh.SettingsNSFWMarks())
+	h.until("来源列表", func() bool { return h.tt.HasText(zh.LibraryAllSourceNSFW()) })
 	h.clickSettingControl("在追")
 	h.until("分类标上", func() bool {
 		v, _ := h.fake.GlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWCategoryKey(1)))
@@ -210,7 +212,9 @@ func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 	h.until("失败说明", func() bool { return h.hasTextLike(zh.LibraryNSFWLoadFailed(""), "") })
 	h.fake.FailDownload("GlobalMetas", 0)
 	h.click(zh.CommonRetry())
-	h.until("来源列表", func() bool { return h.a.marksReady(marks.NSFW) && h.tt.HasText(zh.LibraryAllSourceNSFW()) })
+	h.until("标记入口", func() bool { return h.a.marksReady(marks.NSFW) && h.tt.HasText(zh.SettingsNSFWMarks()) })
+	h.click(zh.SettingsNSFWMarks())
+	h.until("来源列表", func() bool { return h.tt.HasText(zh.LibraryAllSourceNSFW()) })
 }
 
 // 看清和重新模糊都要渐变；同一个元素换成另一部 NSFW 作品时第一帧就得全模糊，不能从上一部的清晰状态渐变过去。

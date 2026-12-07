@@ -10,12 +10,14 @@ import (
 
 func (a *app) upscaleSettings(c *ui.Context) {
 	m := locales.In(c.Locale())
-	sectionHead(c, m.SettingsUpscaleSection(), "", nil).Margin(30, 0, 6, 0)
 	if !a.upscalePluginAvailable() {
-		settingHint(c, m.SettingsUpscaleNoDirectory())
+		settingsSection(c, m.SettingsUpscaleSection(), "", func() { settingsNote(c, m.SettingsUpscaleNoDirectory()) })
 		return
 	}
-	settingHint(c, m.SettingsUpscaleExplanation())
+	settingsSection(c, m.SettingsUpscaleSection(), m.SettingsUpscaleExplanation(), func() { a.upscaleRows(c, m) })
+}
+
+func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
 	installed := a.upscaleInstalled()
 
 	for _, spec := range a.upscaleManager().Engines() {
@@ -60,7 +62,7 @@ func (a *app) upscaleSettings(c *ui.Context) {
 			})
 		})
 		if msg := a.upscale.err[spec.ID]; msg != "" {
-			problemLine(c, msg, nil)
+			settingsProblem(c, msg, nil)
 		}
 	}
 

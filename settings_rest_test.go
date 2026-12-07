@@ -258,7 +258,7 @@ func TestAboutCheckUpdateAndLicenses(t *testing.T) {
 		return h.tt.HasText(zh.SettingsAboutUpdateAvailable("0.2.0")) && hasLabel(h, zh.SettingsActionDownload())
 	})
 
-	h.click(zh.SettingsActionView())
+	h.click(zh.SettingsAboutLicensesTitle())
 	h.until("开源许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 	if len(licenseParagraphs()) < 10 {
 		t.Fatal("许可文本没切成段")
@@ -454,7 +454,7 @@ func TestSettingsRestVisual(t *testing.T) {
 				h.tt.Frame()
 			}
 		}
-		h.click(zh.SettingsActionView())
+		h.click(zh.SettingsAboutLicensesTitle())
 		h.until("许可", func() bool { return hasLabel(h, zh.SettingsAboutLicensesCloseAria()) })
 		saveShot(t, h, "settings-licenses-"+mode+".png")
 	}

@@ -268,12 +268,14 @@ func (l *labState) cardsPage(c *ui.Context) {
 
 		ui.Box(c).Height(space2)
 		// 设置行与键帽组合
-		settingRow(c, m.LabCardsKeycapTitle(), m.LabCardsKeycapHint(), func() {
-			ui.Row(c).Gap(6).Wrap().Children(func() {
-				kitKeycap(c, "← →")
-				kitKeycap(c, "Shift + B")
-				kitKeycap(c, "Ctrl + "+m.SettingsKeyWheel())
-				kitKeycap(c, "Esc")
+		settingsSection(c, "", "", func() {
+			settingRow(c, m.LabCardsKeycapTitle(), m.LabCardsKeycapHint(), func() {
+				ui.Row(c).Gap(6).Wrap().Children(func() {
+					kitKeycap(c, "← →")
+					kitKeycap(c, "Shift + B")
+					kitKeycap(c, "Ctrl + "+m.SettingsKeyWheel())
+					kitKeycap(c, "Esc")
+				})
 			})
 		})
 	})

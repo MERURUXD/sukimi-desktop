@@ -332,67 +332,72 @@ func (a *app) tagManager(c *ui.Context) {
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	sectionHead(c, m.LibraryTags(), m.LibraryTagsHint(), nil).Margin(30, 0, 6, 0)
+	settingsSection(c, m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(c, t, m) })
+}
+
+func (a *app) tagRows(c *ui.Context, t *ui.Theme, m locales.Messages) {
 	if !a.marksReady(marks.Tags) {
 		msg := m.LibraryLoadingTags()
 		if a.marks.noUser {
 			msg = m.LibraryTagsNoUser()
 		}
-		settingHint(c, msg).Margin(8, 0, 0, 0)
+		settingsNote(c, msg)
 		return
 	}
 	usage := marks.TagUsage(a.tagEdits())
 	if len(usage) == 0 {
-		settingHint(c, m.LibraryTagsEmpty()).Margin(8, 0, 0, 0)
+		settingsNote(c, m.LibraryTagsEmpty())
 		return
 	}
 	tm := &a.tagManage
 	for _, u := range usage {
 		name := u.Name
-		ui.Row(c.Key("tag" + name)).Height(52).Gap(8).AlignItems(ui.Center).Children(func() {
-			if tm.editing == name {
-				commit := func() {
-					to := marks.CleanTag(tm.text)
-					tm.editing = ""
-					if to == "" || to == name {
-						return
+		settingsListTile(c.Key("tag" + name)).Children(func() {
+			ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+				if tm.editing == name {
+					commit := func() {
+						to := marks.CleanTag(tm.text)
+						tm.editing = ""
+						if to == "" || to == name {
+							return
+						}
+						a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 					}
-					a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
-				}
-				row, in := kitTextInput(c.Key("rename"), &tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
-				row.Grow(1)
-				in.AutoFocus().OnSubmit(commit)
-				if softButton(c, m.LibrarySave()).Clicked() {
-					commit()
-				}
-				if softButton(c, m.LibraryCancel()).Clicked() {
-					tm.editing = ""
-				}
-				return
-			}
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				ui.Text(c, name).FontSize(fontBody).FontWeight(600).SingleLine()
-				ui.Text(c, m.LibraryTagCount(u.Count)).FontSize(fontSmall).TextColor(t.TextMuted)
-			})
-			if iconPill(c.Key("edit"), m.LibraryRenameTag(name), iconPencil).Clicked() {
-				tm.editing, tm.text, tm.confirm = name, name, ""
-			}
-			del := m.LibraryDelete()
-			if tm.confirm == name {
-				del = m.LibraryDeleteAgain()
-			}
-			b := softButton(c, del).Label(m.LibraryDeleteTagEverywhere(name))
-			if tm.confirm == name {
-				b.TextColor(dangerText(t))
-			}
-			if b.Clicked() {
-				if tm.confirm != name {
-					tm.confirm = name
+					row, in := kitTextInput(c.Key("rename"), &tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
+					row.Grow(1)
+					in.AutoFocus().OnSubmit(commit)
+					if softButton(c, m.LibrarySave()).Clicked() {
+						commit()
+					}
+					if softButton(c, m.LibraryCancel()).Clicked() {
+						tm.editing = ""
+					}
 					return
 				}
-				tm.confirm = ""
-				a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
-			}
+				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+					ui.Text(c, name).FontSize(fontBody).FontWeight(500).SingleLine()
+					ui.Text(c, m.LibraryTagCount(u.Count)).FontSize(fontSmall).TextColor(t.TextMuted)
+				})
+				if iconPill(c.Key("edit"), m.LibraryRenameTag(name), iconPencil).Clicked() {
+					tm.editing, tm.text, tm.confirm = name, name, ""
+				}
+				del := m.LibraryDelete()
+				if tm.confirm == name {
+					del = m.LibraryDeleteAgain()
+				}
+				b := softButton(c, del).Label(m.LibraryDeleteTagEverywhere(name))
+				if tm.confirm == name {
+					b.TextColor(dangerText(t))
+				}
+				if b.Clicked() {
+					if tm.confirm != name {
+						tm.confirm = name
+						return
+					}
+					tm.confirm = ""
+					a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) }))
+				}
+			})
 		})
 	}
 }

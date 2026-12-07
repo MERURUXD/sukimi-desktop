@@ -278,35 +278,35 @@ func (a *app) suwayomiImportSettings(c *ui.Context, s *backupView) {
 		a.suwayomiImport = f
 	}
 	off := s.busy() || f.carrying
-	sectionHead(c, m.SettingsSuwayomiImport(), "", spinRight(c, s.fetching || f.carrying)).Margin(30, 0, 6, 0)
-	settingHint(c, m.SettingsSuwayomiImportIntro())
-	ui.Column(c).Gap(8).Margin(10, 0, 4, 0).Children(func() {
-		field := func(key, label, ph string, v *string, password bool) {
-			_, in := kitTextInput(c.Key(key), v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: off})
-			in.OnSubmit(a.restoreFromSuwayomi)
-		}
-		field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
-		ui.Row(c).Gap(8).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
-			})
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
-				field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
-			})
-			label := m.SettingsSuwayomiImportStart()
-			if s.fetching {
-				label = m.SettingsSuwayomiImportFetching()
+	settingsBusySection(c, m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), s.fetching || f.carrying, func() {
+		settingsTile(c).Gap(8).Children(func() {
+			field := func(key, label, ph string, v *string, password bool) {
+				_, in := kitTextInput(c.Key(key), v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: off})
+				in.OnSubmit(a.restoreFromSuwayomi)
 			}
-			settingsSolidButton(c, "settings-suwayomi-import", label, off, a.restoreFromSuwayomi)
+			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
+			ui.Row(c).Wrap().Gap(8).Children(func() {
+				ui.Column(c).Grow(1).Basis(160).MinWidth(0).Children(func() {
+					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
+				})
+				ui.Column(c).Grow(1).Basis(160).MinWidth(0).Children(func() {
+					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
+				})
+				label := m.SettingsSuwayomiImportStart()
+				if s.fetching {
+					label = m.SettingsSuwayomiImportFetching()
+				}
+				settingsSolidButton(c, "settings-suwayomi-import", label, off, a.restoreFromSuwayomi)
+			})
 		})
+		switch {
+		case f.err != nil:
+			settingsProblem(c, f.err(m), nil)
+		case f.markErr != nil:
+			settingsProblem(c, f.markErr(m), f.retry)
+		case f.marks != nil:
+			p := f.marks
+			settingsNote(c, m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown))
+		}
 	})
-	switch {
-	case f.err != nil:
-		problemLine(c, f.err(m), nil)
-	case f.markErr != nil:
-		problemLine(c, f.markErr(m), f.retry)
-	case f.marks != nil:
-		p := f.marks
-		settingHint(c, m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown))
-	}
 }

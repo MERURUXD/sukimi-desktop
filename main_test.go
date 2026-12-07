@@ -44,8 +44,18 @@ type harness struct {
 
 func newHarness(t *testing.T, auth string, store *backend.MemoryTokens, server string) *harness {
 	t.Helper()
+	return newHarnessWith(t, auth, store, server, nil)
+}
+
+// newHarnessWith 让测试在假服务端前面再挂一层（如补上 apitest 没有的接口）。
+func newHarnessWith(t *testing.T, auth string, store *backend.MemoryTokens, server string, wrap func(http.Handler) http.Handler) *harness {
+	t.Helper()
 	h := &harness{t: t, fake: apitest.New(auth), store: store, wake: make(chan struct{}, 1)}
-	srv := httptest.NewServer(h.downable(h.fake))
+	var handler http.Handler = h.fake
+	if wrap != nil {
+		handler = wrap(handler)
+	}
+	srv := httptest.NewServer(h.downable(handler))
 	t.Cleanup(srv.Close)
 	h.url = srv.URL
 	if h.store == nil {
@@ -655,25 +665,6 @@ func TestSettingsBackKeys(t *testing.T) {
 	h.openSettings(zh.SettingsTabRead())
 	h.tt.Key(0, ui.KeyEscape)
 	h.until("回到详情", func() bool { return h.a.shownDetail() != nil })
-}
-
-func TestSettingsTodoTabsListItems(t *testing.T) {
-	h := newHarness(t, "NONE", nil, "")
-	h.connect()
-	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
-	h.click(zh.NavSettings())
-	for _, tab := range settingsTabs {
-		if tab.view != nil {
-			continue
-		}
-		h.click(tab.label(locales.In("")))
-		h.until(tab.label(locales.In(""))+"分栏", func() bool { return h.a.settingsTab == tab.id })
-		for _, want := range append([]string{zh.SettingsTodoBadge(), zh.SettingsTodoTail(), zh.SettingsTodoBadge()}, tab.items...) {
-			if !h.tt.HasText(want) {
-				t.Errorf("%s 分栏没有 %q；界面文字 %q", tab.label(locales.In("")), want, h.tt.Texts())
-			}
-		}
-	}
 }
 
 func TestSignOutNeedsConfirm(t *testing.T) {

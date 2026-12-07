@@ -30,9 +30,7 @@ func (a *app) batchMigrationSettings(c *ui.Context) {
 	}
 	// 后台还在搜的那一批没收尾前不开别的图源
 	busy := a.migrationActive() || a.libraryWriting || held.busy()
-	sectionHead(c, m.MigrationBatchTitle(), "", nil).Margin(30, 0, 6, 0)
-	settingHint(c, m.MigrationBatchHint())
-	ui.Column(c).Margin(6, 0, 0, 0).Children(func() {
+	settingsSection(c, m.MigrationBatchTitle(), m.MigrationBatchHint(), func() {
 		for _, s := range sources {
 			name := s.name
 			if name == "" {
@@ -42,15 +40,17 @@ func (a *app) batchMigrationSettings(c *ui.Context) {
 			if a.browse != nil && a.browse.srcState.loaded && !installed[s.id] {
 				sub = m.MigrationBatchCountMissing(s.count)
 			}
-			ui.Row(c.Key("batch-src-"+s.id)).MinHeight(52).Padding(6, rowPadX).Gap(8).Radius(rowR).AlignItems(ui.Center).Label(name).Children(func() {
-				rowText(c, name, sub, t.TextMuted)
-				src := s
-				// 迁移中或迁完关掉的那一批可以再打开看进度、结果
-				if held != nil && held.fromID == s.id && !held.open && (held.running() || held.keep) {
-					softButton(c.Key("batch-open-"+s.id), m.MigrationBatchShow()).Label(m.MigrationBatchShowFull(name)).OnClick(func() { a.openBatchMigration(src) })
-					return
-				}
-				softButton(c.Key("batch-open-"+s.id), m.MigrationBatchStartShort()).Label(m.MigrationBatchStart(name)).Disabled(busy).OnClick(func() { a.openBatchMigration(src) })
+			settingsTile(c.Key("batch-src-" + s.id)).Label(name).Children(func() {
+				ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+					rowText(c, name, sub, t.TextMuted)
+					src := s
+					// 迁移中或迁完关掉的那一批可以再打开看进度、结果
+					if held != nil && held.fromID == s.id && !held.open && (held.running() || held.keep) {
+						softButton(c.Key("batch-open-"+s.id), m.MigrationBatchShow()).Label(m.MigrationBatchShowFull(name)).OnClick(func() { a.openBatchMigration(src) })
+						return
+					}
+					softButton(c.Key("batch-open-"+s.id), m.MigrationBatchStartShort()).Label(m.MigrationBatchStart(name)).Disabled(busy).OnClick(func() { a.openBatchMigration(src) })
+				})
 			})
 		}
 	})
@@ -100,27 +100,29 @@ func (a *app) batchControls(c *ui.Context, b *batchMigration) {
 	m := locales.In(c.Locale())
 	locked := b.running()
 	ui.Column(c).Padding(0, 8).Margin(8, 0, 0, 0).Children(func() {
-		switch {
-		case b.srcState.err != nil:
-			problemLine(c, b.srcState.err(m), nil)
-		case !b.srcState.loaded:
-			spinner(c).Margin(8, 0)
-		case len(b.targets) == 0:
-			settingHint(c, m.MigrationBatchNoTargets())
-		default:
-			opts := make([][2]string, 0, len(b.targets))
-			for _, s := range b.targets {
-				opts = append(opts, [2]string{s.id, s.name})
+		settingsBare(func() {
+			switch {
+			case b.srcState.err != nil:
+				problemLine(c, b.srcState.err(m), nil)
+			case !b.srcState.loaded:
+				spinner(c).Margin(8, 0)
+			case len(b.targets) == 0:
+				settingHint(c, m.MigrationBatchNoTargets())
+			default:
+				opts := make([][2]string, 0, len(b.targets))
+				for _, s := range b.targets {
+					opts = append(opts, [2]string{s.id, s.name})
+				}
+				shown := b.target
+				if shown == "" {
+					opts = append([][2]string{{"", m.MigrationBatchPickTarget()}}, opts...)
+				}
+				a.settingPick(c, "batch-target", m.MigrationBatchTarget(), "", opts, shown, locked, a.matchBatch)
 			}
-			shown := b.target
-			if shown == "" {
-				opts = append([][2]string{{"", m.MigrationBatchPickTarget()}}, opts...)
+			if settingSwitchKey(c, "batch-remove-old", m.MigrationBatchRemoveOld(), m.MigrationBatchRemoveOldHint(), b.removeOld, locked) {
+				b.removeOld = !b.removeOld
 			}
-			a.settingPick(c, "batch-target", m.MigrationBatchTarget(), "", opts, shown, locked, a.matchBatch)
-		}
-		if settingSwitchKey(c, "batch-remove-old", m.MigrationBatchRemoveOld(), m.MigrationBatchRemoveOldHint(), b.removeOld, locked) {
-			b.removeOld = !b.removeOld
-		}
+		})
 	})
 }
 

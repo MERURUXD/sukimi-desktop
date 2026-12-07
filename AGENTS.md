@@ -16,6 +16,7 @@ Sukimi Desktop 是配合 Suwayomi Server 或 Shiki 使用的漫画桌面客户�
 - `locales/`：`zh-Hans.json`（源语言）与 `en.json`，`catalog_gen.go` 由 MyGo 生成。
 - `resources/`：图标、字体、第三方许可证；`scripts/`：Windows 下的打包、量测与许可证维护脚本。
 - `mygo.json`：应用名、标识符、版本号和打包配置。
+- `design/`：长期设计规范。设置页按 [design/settings.md](design/settings.md)：各栏只用 `settings_kit.go` 的分组、行与状态原语，新设置先按规范找归属与控件。
 
 ## 开发约定
 

@@ -69,6 +69,30 @@ func TestRootTestsAreNotParallel(t *testing.T) {
 }
 
 // 开关一律走 toggle：ui.Switch 的滑块写死白色，暗色下开着时和近白的强调色糊在一起。
+// 设置页的组、报错与载入一律走 settings_kit.go 的原语（settingsSection、settingsProblem、settingsLoading），
+// 同一种状态在每一栏长得一样。规则见 design/settings.md。
+func TestSettingsPagesUseKit(t *testing.T) {
+	settingsFile := func(name string) bool {
+		return strings.HasPrefix(name, "settings") || name == "suwayomirestore.go" || name == "glasstuner.go"
+	}
+	eachCall(t, false, func(pos token.Position, fnName string, call *ast.CallExpr) {
+		if !settingsFile(filepath.Base(pos.Filename)) {
+			return
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok && (id.Name == "sectionHead" || id.Name == "problemLine") {
+			t.Errorf("%s: 设置页用 settingsSection / settingsProblem，不用 %s", pos, id.Name)
+		}
+		// 裸转圈只能放在行内（按钮旁、组标题旁）；占一组位置的载入用 settingsLoading
+		if _, name := selectorCall(call); name == "Margin" {
+			if inner, ok := call.Fun.(*ast.SelectorExpr).X.(*ast.CallExpr); ok {
+				if id, ok := inner.Fun.(*ast.Ident); ok && id.Name == "spinner" {
+					t.Errorf("%s: 设置页的载入占位用 settingsLoading", pos)
+				}
+			}
+		}
+	})
+}
+
 // 载入指示一律走 spinner（Kubai 的 loader 图标），全应用同一个样子；ui.Spinner 是 mygo 自带的十二辐条。
 func TestSpinnersUseKubaiLoader(t *testing.T) {
 	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {

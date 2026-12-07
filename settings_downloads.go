@@ -23,28 +23,31 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 		return
 	}
 	if s.loading && s.global == nil && s.personal == nil {
-		sectionHead(c, m.SettingsServerDownloads(), "", nil).Margin(30, 0, 6, 0)
-		spinner(c).Margin(12, 0)
+		settingsSection(c, m.SettingsServerDownloads(), "", func() { settingsLoading(c) })
 		return
 	}
 	if s.accountErr != nil {
-		sectionHead(c, m.SettingsServerDownloads(), "", nil).Margin(30, 0, 6, 0)
-		problemLine(c, settingsErrorMessage(m, s.accountErr), func() { a.loadDownloadSettings() })
+		settingsSection(c, m.SettingsServerDownloads(), "", func() {
+			settingsProblem(c, settingsErrorMessage(m, s.accountErr), func() { a.loadDownloadSettings() })
+		})
 		return
 	}
 	busy := s.loading || s.saving
-	head := func(group settingsGroup, shared bool) {
-		sectionHead(c, settingsGroupTitle(m, group), "", spinRight(c, s.saving && a.dlSaving == string(group))).Margin(30, 0, 6, 0)
+	section := func(group settingsGroup, shared bool, body func()) {
+		note := ""
 		if shared {
-			sharedNote(c, s.access.Legacy, s.access.CanManageGlobal)
+			note = sharedNote(m, s.access.Legacy, s.access.CanManageGlobal)
 		}
-		if s.saveErr != nil && !s.saving && a.dlSaving == string(group) {
-			saveProblem(c, m.SettingsSaveFailed(settingsErrorMessage(m, s.saveErr)), func() {
-				if err := a.retryDownloadSettingsSave(); err != nil {
-					a.fail(settingsErrorMessage(m, err))
-				}
-			})
-		}
+		settingsBusySection(c, settingsGroupTitle(m, group), note, s.saving && a.dlSaving == string(group), func() {
+			if s.saveErr != nil && !s.saving && a.dlSaving == string(group) {
+				saveProblem(c, m.SettingsSaveFailed(settingsErrorMessage(m, s.saveErr)), func() {
+					if err := a.retryDownloadSettingsSave(); err != nil {
+						a.fail(settingsErrorMessage(m, err))
+					}
+				})
+			}
+			body()
+		})
 	}
 	saveG := func(group settingsGroup, p backend.GlobalDownloadSettingsPatch) error {
 		a.dlSaving = string(group)
@@ -61,15 +64,15 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 	}
 
 	// 普通账号读不到共用的下载设置（服务端不给），只留说明
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() { head(settingsGroupServerDownloads, true) })
-		softButton(c.Key("settings-view-download-queue"), m.SettingsViewDownloadQueue()).Margin(30, 0, 0, 0).OnClick(func() { a.goTo(sectionDownload) })
-	})
 	g := s.global
-	if g == nil && s.globalErr != nil {
-		problemLine(c, settingsErrorMessage(m, s.globalErr), func() { a.loadDownloadSettings() })
-	}
-	if g != nil {
+	section(settingsGroupServerDownloads, true, func() {
+		settingsLink(c, "settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
+		if g == nil {
+			if s.globalErr != nil {
+				settingsProblem(c, settingsErrorMessage(m, s.globalErr), func() { a.loadDownloadSettings() })
+			}
+			return
+		}
 		off := busy || !s.access.CanManageGlobal
 		a.settingText(c, "dl-path", m.SettingsDownloadPath(), m.SettingsDownloadPathHint(), g.Path,
 			textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
@@ -79,49 +82,55 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 			v := !g.CBZ
 			toast(saveG(settingsGroupServerDownloads, backend.GlobalDownloadSettingsPatch{CBZ: &v}))
 		}
-	}
+	})
 
 	p := s.personal
 	if p == nil {
 		if s.personalErr != nil {
-			sectionHead(c, m.SettingsAutoDownloadChapters(), "", nil).Margin(30, 0, 6, 0)
-			problemLine(c, settingsErrorMessage(m, s.personalErr), func() { a.loadDownloadSettings() })
+			settingsSection(c, m.SettingsAutoDownloadGroup(), "", func() {
+				settingsProblem(c, settingsErrorMessage(m, s.personalErr), func() { a.loadDownloadSettings() })
+			})
 		}
 	} else {
-		head(settingsGroupAutoDownload, false)
-		if settingSwitchKey(c, "settings-auto-download", m.SettingsAutoDownloadChapters(), "", p.Auto, busy) {
-			v := !p.Auto
-			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Auto: &v}))
-		}
-		needsAuto := needsOn(m, p.Auto, m.SettingsAutoDownloadChapters())
-		a.settingText(c, "dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(p.Limit),
-			textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy, why: needsAuto}, func(v string) error {
-				n, err := parseCount(m, v, m.SettingsAutoDownloadLimit())
-				if err != nil {
-					return err
+		section(settingsGroupAutoDownload, false, func() {
+			if settingSwitchKey(c, "settings-auto-download", m.SettingsAutoDownloadChapters(), "", p.Auto, busy) {
+				v := !p.Auto
+				toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Auto: &v}))
+			}
+			needsAuto := needsOn(m, p.Auto, m.SettingsAutoDownloadChapters())
+			settingsSub(func() {
+				a.settingText(c, "dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(p.Limit),
+					textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy, why: needsAuto}, func(v string) error {
+						n, err := parseCount(m, v, m.SettingsAutoDownloadLimit())
+						if err != nil {
+							return err
+						}
+						return saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Limit: &n})
+					})
+				if settingSwitchWhy(c, "settings-download-skip-unread", m.SettingsSkipUnread(), "", p.SkipUnread, busy, needsAuto) {
+					v := !p.SkipUnread
+					toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{SkipUnread: &v}))
 				}
-				return saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{Limit: &n})
+				if settingSwitchWhy(c, "settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "", p.IgnoreReuploads, busy, needsAuto) {
+					v := !p.IgnoreReuploads
+					toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{IgnoreReuploads: &v}))
+				}
 			})
-		if settingSwitchWhy(c, "settings-download-skip-unread", m.SettingsSkipUnread(), "", p.SkipUnread, busy, needsAuto) {
-			v := !p.SkipUnread
-			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{SkipUnread: &v}))
-		}
-		if settingSwitchWhy(c, "settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "", p.IgnoreReuploads, busy, needsAuto) {
-			v := !p.IgnoreReuploads
-			toast(saveP(settingsGroupAutoDownload, backend.PersonalDownloadSettingsPatch{IgnoreReuploads: &v}))
-		}
+		})
 	}
 
 	if g != nil {
-		head(settingsGroupConvertDownload, true)
-		a.conversionRules(c, "dlconv", g.Conversions, busy || !s.access.CanManageGlobal, func(rules []backend.DownloadConversion) {
-			toast(saveG(settingsGroupConvertDownload, backend.GlobalDownloadSettingsPatch{Conversions: &rules}))
+		section(settingsGroupConvertDownload, true, func() {
+			a.conversionRules(c, "dlconv", g.Conversions, busy || !s.access.CanManageGlobal, func(rules []backend.DownloadConversion) {
+				toast(saveG(settingsGroupConvertDownload, backend.GlobalDownloadSettingsPatch{Conversions: &rules}))
+			})
 		})
 	}
 	if p != nil {
-		head(settingsGroupConvertRead, false)
-		a.conversionRules(c, "serveconv", p.Conversions, busy, func(rules []backend.DownloadConversion) {
-			toast(saveP(settingsGroupConvertRead, backend.PersonalDownloadSettingsPatch{Conversions: &rules}))
+		section(settingsGroupConvertRead, false, func() {
+			a.conversionRules(c, "serveconv", p.Conversions, busy, func(rules []backend.DownloadConversion) {
+				toast(saveP(settingsGroupConvertRead, backend.PersonalDownloadSettingsPatch{Conversions: &rules}))
+			})
 		})
 	}
 }
@@ -137,11 +146,11 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	if list.HasAdvancedOptions {
-		settingHint(c, m.SettingsConversionAdvanced())
+		settingsNote(c, m.SettingsConversionAdvanced())
 		off = true
 	}
 	if len(list.Rules) == 0 {
-		settingHint(c, m.SettingsConversionEmpty())
+		settingsNote(c, m.SettingsConversionEmpty())
 	}
 	with := func(i int, edit func(*backend.DownloadConversion)) []backend.DownloadConversion {
 		rules := cloneDownloadRules(list.Rules)
@@ -184,7 +193,6 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 							if err != nil || n < 1 || n > 100 {
 								d.err = locales.Messages.SettingsConversionQualityError
 								d.errText = d.text
-								a.fail(d.err(m))
 								return
 							}
 							f := float64(n) / 100
@@ -204,7 +212,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 						settingsSolidButton(c, "settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
 					}
 					if d.err != nil {
-						problemLine(c, d.err(m), nil)
+						ui.Text(c, d.err(m)).FontSize(fontSmall).TextColor(errText(t)).Wrap().MaxWidth(200)
 					}
 				}
 				toolButton(c, "del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
@@ -231,13 +239,16 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 		ui.Icon(c, iconPlus).Size(14, 14).Opacity(0.75)
 		ui.Text(c, m.SettingsActionAddSourceFormat()).FontSize(fontBody).SingleLine()
 	}
-	add := ui.ButtonBase(c.Key(key+"-add")).Label(m.SettingsActionAddSourceFormat()).Height(32).Padding(0, 14).Gap(6).Radius(16).
-		AlignItems(ui.Center).AlignSelf(ui.Start).Margin(6, 0, 0, 0).Children(face)
+	var add ui.Element
 	src := popSource{tint: ui.Transparent, glyph: func() { ui.Row(c).Padding(0, 14).Gap(6).AlignItems(ui.Center).Children(face) }}
-	if add.Hovered() {
-		add.Background(fillColor(t))
-		src.tint = fillColor(t)
-	}
+	settingsForm(c, func() {
+		add = ui.ButtonBase(c.Key(key+"-add")).Label(m.SettingsActionAddSourceFormat()).Height(32).Padding(0, 14).Gap(6).Radius(16).
+			AlignItems(ui.Center).Margin(0, 0, 0, -14).Children(face)
+		if add.Hovered() {
+			add.Background(fillColor(t))
+			src.tint = fillColor(t)
+		}
+	})
 	items := make([]menuChoice, 0, len(left))
 	for _, o := range left {
 		items = append(items, menuChoice{label: settingsConversionFormatLabel(m, o), do: func() {

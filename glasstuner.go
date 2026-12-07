@@ -65,7 +65,11 @@ func (a *app) glassSettings(c *ui.Context) {
 		mode = m.SettingsGlassDark()
 	}
 	tuned := *glassSaved(a.cfg, dark) != nil
-	sectionHead(c, m.SettingsGlass(), "", nil).Margin(30, 0, 6, 0)
+	settingsSection(c, m.SettingsGlass(), "", func() { a.glassRows(c, m, mode, dark, tuned) })
+}
+
+func (a *app) glassRows(c *ui.Context, m locales.Messages, mode string, dark, tuned bool) {
+	t := c.Theme()
 	style := a.cfg.glassStyle()
 	a.settingPick(c, "settings-glass-style", m.SettingsGlassStyle(), "", pairs(glassStyleOptions(m)), glassStyles[style].value, false, func(v string) {
 		a.cfg.GlassStyle = v
@@ -107,7 +111,7 @@ func (a *app) glassSettings(c *ui.Context) {
 		return
 	}
 	cur := glassTuned[b2i(dark)]
-	glassPreview(c)
+	settingsTile(c).Children(func() { glassPreview(c) })
 	for _, gp := range glassParams {
 		label := settingsGlassParamLabel(m, gp.id)
 		f := gp.field(&cur)
