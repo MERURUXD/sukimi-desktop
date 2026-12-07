@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,8 +44,18 @@ func heroShadow(t *ui.Theme) coverShadow { return coverShadow{14, 34, pickAlpha(
 
 var liftShadow = coverShadow{10, 24, 0.25}
 
+func (s coverShadow) attr() style.Attr {
+	if s.alpha <= 0 {
+		return style.Of()
+	}
+	return style.Shadow(style.BoxShadow{X: 0, Y: s.y, Blur: s.blur, Color: style.RGBA(0, 0, 0, s.alpha)})
+}
+
 func (s coverShadow) on(e ui.Element) ui.Element {
-	panic(unported("flight.go:coverShadow.on"))
+	if s.alpha <= 0 {
+		return e
+	}
+	return e.Style(s.attr())
 }
 
 func (s coverShadow) mix(o coverShadow, k float32) coverShadow {
@@ -57,12 +68,44 @@ var liftSpring = webSpring(350*time.Millisecond, 0.04)
 type liftKey struct{}
 
 // liftCover 为封面格子的悬停抬起，上移与阴影一起随弹簧过渡；返回此刻画出的阴影供飞行对齐。
-// 不抬起的格子（如多选中）也要调用，否则弹簧停在旧值，下次悬停从那里接着走。
 func liftCover(cover ui.Element, on bool) coverShadow {
-	panic(unported("flight.go:liftCover"))
+	if !on {
+		return coverShadow{}
+	}
+	cover.Style(style.Y(-3), liftShadow.attr())
+	return liftShadow
 }
 
-// 必须在主界面每帧开头调用，保证飞完当帧真封面立即恢复显示，不空帧。
+func liftCoverLive(cover ui.Element, on func() bool) func() coverShadow {
+	reduce := kitPrefs().ReduceMotion
+	k := ui.NewAnimated(float32(b2i(ui.Untrack(on))), liftSpring)
+	ui.Watch(on, func(v, _ bool) {
+		target := float32(b2i(v))
+		if reduce {
+			k.Jump(target)
+		} else {
+			k.Set(target)
+		}
+	})
+	cover.Style(
+		style.Y(func() float32 { return -3 * k.Get() }),
+		style.Dynamic(func() style.Attr {
+			v := min(max(k.Get(), 0), 1)
+			if v <= 0.002 {
+				return style.Of()
+			}
+			return coverShadow{}.mix(liftShadow, v).attr()
+		}),
+	)
+	return func() coverShadow {
+		v := min(max(k.Peek(), 0), 1)
+		if v <= 0.002 {
+			return coverShadow{}
+		}
+		return coverShadow{}.mix(liftShadow, v)
+	}
+}
+
 func (a *app) flightTick() {
 	c := ui.Current()
 	f := a.flight
@@ -84,20 +127,110 @@ func (a *app) flightTick() {
 
 // sh 为目标封面此刻的阴影，详情页大封面传零值（那一端固定用 heroShadow）。
 func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, sh coverShadow) {
-	unported("flight.go:app.flyingTo")
+	f := a.flight
+	if f == nil || f.m != m || f.toDetail != toDetail || !toDetail && f.slot != slot {
+		return
+	}
+	f.to = cover.Bounds()
+	if !toDetail {
+		f.cellShadow = sh
+	}
+	cover.Style(style.Opacity(0))
 }
 
 func (a *app) flightView() {
-	unported("flight.go:app.flightView")
+	c := ui.Current()
+	ui.DynamicOn(live(func() *flight { return a.flight }), func(f *flight) {
+		if f == nil || f.from.W == 0 || kitPrefs().ReduceMotion {
+			return
+		}
+		if f.start.IsZero() {
+			f.start = c.Now()
+		}
+		prog := ui.NewSignal(float32(0))
+		ui.OnFrame(func(fr ui.Frame) bool {
+			if a.flight != f {
+				return false
+			}
+			elapsed := fr.Now.Sub(f.start)
+			if elapsed >= flightDuration {
+				a.flight = nil
+				touch()
+				return false
+			}
+			prog.Set(flightEase(clamp01(float32(elapsed) / float32(flightDuration))))
+			return true
+		})
+		t := c.Theme()
+		cellR := f.cellR
+		if cellR == 0 {
+			cellR = coverR
+		}
+		fromR, toR := float32(coverR), cellR
+		fromSh, toSh := heroShadow(t), f.cellShadow
+		if f.toDetail {
+			fromR, toR = toR, fromR
+			fromSh, toSh = toSh, fromSh
+		}
+		box := ui.Box().IgnoreInput(true).Style(
+			style.Position(style.Absolute), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+			style.Dynamic(func() style.Attr {
+				k := prog.Get()
+				r, radius, sh, alpha := f.from, fromR, fromSh, float32(1)
+				switch {
+				case f.to.W > 0:
+					r = ui.Rect{X: lerp(f.from.X, f.to.X, k), Y: lerp(f.from.Y, f.to.Y, k), W: lerp(f.from.W, f.to.W, k), H: lerp(f.from.H, f.to.H, k)}
+					radius = lerp(fromR, toR, k)
+					sh = fromSh.mix(toSh, k)
+				case !f.toDetail:
+					alpha = 1 - k
+				}
+				return style.Of(
+					style.Left(r.X), style.Top(r.Y), style.Width(r.W), style.Height(r.H),
+					style.Radius(radius), style.Opacity(alpha), sh.attr(),
+				)
+			}),
+		)
+		box.Children(func() {
+			ui.Show(live(func() bool { return a.cover(f.m) != nil }), func() {
+				ui.Image(live(func() ui.ImageSource { return f.m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
+		})
+	})
 }
 
 func lerp(a, b, k float32) float32 { return a + (b-a)*k }
 
 // 仅在 since+delay 后的一段时间内生效，之后滚入视口的元素（如后续章节）直接静止显示。
 func rise(e ui.Element, since time.Time, delay time.Duration, dy float32) {
-	unported("flight.go:rise")
+	if since.IsZero() || kitPrefs().ReduceMotion {
+		return
+	}
+	c := ui.Current()
+	if c.Now().Sub(since)-delay >= riseDuration {
+		return
+	}
+	v := ui.NewSignal(float32(0))
+	ui.OnFrame(func(fr ui.Frame) bool {
+		k := float32(fr.Now.Sub(since)-delay) / float32(riseDuration)
+		if k >= 1 {
+			v.Set(1)
+			return false
+		}
+		v.Set(flightEase(max(k, 0)))
+		return true
+	})
+	e.Style(style.Opacity(v.Get))
+	if dy != 0 {
+		e.Style(style.Y(func() float32 { return dy * (1 - v.Get()) }))
+	}
 }
 
 func riseProgress(since time.Time, delay time.Duration) float32 {
-	panic(unported("flight.go:riseProgress"))
+	c := ui.Current()
+	k := float32(c.Now().Sub(since)-delay) / float32(riseDuration)
+	if since.IsZero() || k >= 1 || kitPrefs().ReduceMotion {
+		return 1
+	}
+	return flightEase(max(k, 0))
 }

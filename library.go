@@ -674,21 +674,190 @@ func tileCols(w float32) int {
 	return max(1, int((w+tileGapX)/(least+tileGapX)))
 }
 
+type shelfListRow struct {
+	key  int
+	kind uint8 // 0=header, 1=empty, 2=tiles, 3=footer
+	idx  int   // tile row index (0-based)
+}
+
 // 用 List 自排网格而非 GridView，以便追踪第 0 行滚出状态来驱动吸顶控件条。
 func (a *app) libraryView() {
-	unported("library.go:app.libraryView")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+
+	hasAny := live(func() bool { return len(a.mangas) > 0 || len(a.laterItems()) > 0 })
+	ui.Show(func() bool { return !hasAny() }, func() {
+		ui.Column().Style(style.Grow(1), style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(16)).Children(func() {
+			pageTitle(m.LibraryTitle(), "")
+			ui.DynamicOn(live(func() int {
+				switch {
+				case a.busy:
+					return 1
+				case a.libraryErr != nil:
+					return 2
+				default:
+					return 0
+				}
+			}), func(state int) {
+				switch state {
+				case 1:
+					spinner()
+				case 2:
+					failBlock(a.libraryErr(m), act(a.loadLibrary))
+				default:
+					ui.Column().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+						emptyBlock(m.LibraryEmpty(), m.LibraryEmptyHint())
+						softButton(m.LibraryEmptyAction()).OnClick(act(func() { a.section = sectionBrowse }))
+					})
+				}
+			})
+		})
+	})
+
+	ui.Show(hasAny, func() {
+		box := ui.Box().Style(style.Grow(1))
+		boxSize := box.Size()
+		scroll := a.shelfList.state()
+
+		rowsMemo := ui.NewMemoFunc(func() []shelfListRow {
+			epoch.Get()
+			a.refreshShelf()
+			if w := boxSize.Get().Width - pageLeft - shelfRight; w > 0 {
+				a.shelfCols = tileCols(w)
+			}
+			cols := max(a.shelfCols, 1)
+			out := make([]shelfListRow, 0, 4+(len(a.visible)+cols-1)/cols)
+			out = append(out, shelfListRow{key: 0, kind: 0})
+			if len(a.visible) == 0 {
+				out = append(out, shelfListRow{key: -1, kind: 1})
+			} else {
+				nRows := (len(a.visible) + cols - 1) / cols
+				for r := range nRows {
+					out = append(out, shelfListRow{key: r + 1, kind: 2, idx: r})
+				}
+			}
+			out = append(out, shelfListRow{key: -2, kind: 3})
+			return out
+		}, slices.Equal)
+
+		box.Children(func() {
+			list := ui.List(rowsMemo.Get, func(r shelfListRow) int { return r.key }, func(r shelfListRow, _ ui.ListRow) {
+				switch r.kind {
+				case 0:
+					count := live(func() string {
+						if a.shelf.query != "" {
+							return m.LibrarySearchResultsCount(len(a.visible))
+						}
+						return m.LibraryResultCount(len(a.visible))
+					})
+					ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
+						ui.Row().Style(style.Gap(10), style.Align(style.Baseline)).Children(func() {
+							ui.Text(m.LibraryTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
+							ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+						})
+						ui.Show(live(func() bool { return a.libraryErr != nil && !a.busy }), func() {
+							pageProblem(a.libraryErr(m), act(a.loadLibrary))
+						})
+						stuck := func() bool { return scroll.Y() > 60 }
+						ctrl := ui.Row().Key("shelf-ctrl").IgnoreInput(stuck).Style(
+							style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center),
+							style.Opacity(func() float32 {
+								if stuck() {
+									return 0
+								}
+								return 1
+							}),
+						)
+						ctrl.Children(func() {
+							leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() {
+								a.libraryTabs()
+							})
+							spacer := ui.Box().Style(style.Grow(1))
+							applyInFlowLeftClip(leftRow, spacer)
+							ui.Row().Key("right").Style(
+								style.MinWidth(inFlowToolsMinW), style.Shrink(1000), style.Gap(8), style.Align(style.Center),
+								style.ClipInset(style.Inset{Top: -barH, Right: -1, Bottom: -barH, Left: -1}),
+							).Children(func() {
+								a.libraryTools()
+							})
+						})
+					})
+				case 1:
+					ui.Dynamic(func() {
+						epoch.Get()
+						empty := m.LibraryNoMatch()
+						noLibrary := false
+						switch {
+						case a.shelf.category == laterCategory && len(a.laterItems()) == 0:
+							empty = m.LibraryNoReadLater()
+						case a.shelf.category == favoriteCategory && len(a.favoriteItems()) == 0:
+							empty = m.LibraryNoFavorites()
+						case a.shelf.category != laterCategory && len(a.mangas) == 0:
+							empty = m.LibraryNoLibrary()
+							noLibrary = true
+						}
+						if noLibrary {
+							ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+								ui.Text(empty).Style(style.TextColor(style.Palette.TextMuted))
+								softButton(m.LibraryEmptyAction()).OnClick(act(func() { a.section = sectionBrowse }))
+							})
+						} else {
+							ui.Text(empty).Style(style.TextColor(style.Palette.TextMuted), style.Padding(60, shelfRight, 0, pageLeft))
+						}
+					})
+				case 3:
+					ui.Box().Style(style.Height(live(func() style.Length {
+						if a.picking {
+							return style.Px(20 + barH + 16)
+						}
+						return style.Px(16)
+					})))
+				default:
+					ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
+						ui.Dynamic(func() {
+							epoch.Get()
+							cols := max(a.shelfCols, 1)
+							var since time.Time
+							if f := a.flight; f != nil && !f.toDetail {
+								since = f.start
+							}
+							for k := range cols {
+								i := r.idx*cols + k
+								if i >= len(a.visible) {
+									ui.Box().Style(style.Grow(1), style.Basis(0))
+									continue
+								}
+								a.shelfTile(a.visible[i], since)
+							}
+						})
+					})
+				}
+			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+			list.TrackScroll(scroll)
+			a.shelfList.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+			topEdgeScrimLive("shelf-scrim", func() bool { return scroll.Y() > 60 })
+		})
+	})
 }
 
 // 在 mainView 中绘制于飞行封面之后，使封面飞回底排时从浮条下方穿过。
 func (a *app) libraryFloat(w float32) {
-	if !a.picking || (len(a.mangas) == 0 && len(a.laterItems()) == 0) {
-		return
-	}
-	a.shelfPickBar(w)
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Show(live(func() bool { return a.picking && (len(a.mangas) > 0 || len(a.laterItems()) > 0) }), func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			ww := winSize.Get().Width
+			if ww <= 0 {
+				ww = w
+			}
+			a.shelfPickBar(ww)
+		})
+	})
 }
 
 func (a *app) shelfScrollTop() {
-	a.shelfList.ScrollTo(0, nil)
+	a.shelfList.ScrollTo(0, style.Start)
 	a.shelfCtrlY = 0
 	a.shelfCtrlSeen = false
 }
@@ -699,19 +868,126 @@ func (a *app) shelfStuck() bool {
 }
 
 func (a *app) shelfScrollTo(i int, align style.Alignment) {
-	unported("library.go:app.shelfScrollTo")
+	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
 }
 
 func (a *app) shelfTile(m *manga, since time.Time) {
-	unported("library.go:app.shelfTile")
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+	key := "tile" + strconv.Itoa(m.id)
+	hov := ui.NewSignal(false)
+	tile := ui.Column().Key(m.id).Focusable().Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0))
+	tile.OnHover(hov.Set)
+	a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(m) })
+	menuOpen := a.rowMenuOpen(key)
+	picked := live(func() bool { return a.picking && a.picked[m.id] })
+
+	var coverEl ui.Element
+	var getSh func() coverShadow
+	tile.Children(func() {
+		cover := ui.Box().Style(
+			style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+			style.Opacity(live(func() float32 {
+				if a.picking && !a.picked[m.id] {
+					return 0.55
+				}
+				return 1
+			})),
+			style.Dynamic(func() style.Attr {
+				if picked() {
+					return style.Of(style.BorderWidth(2), style.BorderColor(style.Palette.Text))
+				}
+				return style.Of(style.BorderWidth(0))
+			}),
+		)
+		coverEl = cover
+		cover.Children(func() {
+			a.coverArtLive(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title)
+			ui.Show(live(func() bool { return a.picking }), func() {
+				pickDotLive(picked, 8)
+			})
+			ui.Show(live(func() bool { return !a.picking }), func() {
+				fav := live(func() bool { return a.isFavorite(m.id) && a.inLibrary(m) })
+				dl := live(func() bool { return m.downloaded > 0 })
+				ui.Show(func() bool { return fav() || dl() }, func() {
+					ui.Column().Style(style.Position(style.Absolute), style.Right(8), style.Top(8), style.Gap(4)).Children(func() {
+						ui.Show(fav, func() { coverBadge(msgs.LibraryFavoriteBadge(), iconStarFill) })
+						ui.Show(dl, func() { coverBadge(msgs.LibraryDownloadedBadge(), iconDownloaded) })
+					})
+				})
+			})
+		})
+		getSh = liftCoverLive(cover, func() bool { return !live(func() bool { return a.picking })() && (hov.Get() || menuOpen()) })
+		a.flyingTo(m, false, "", cover, getSh())
+		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
+		switch {
+		case m.read == 0 && m.total > 0:
+			ui.Text(msgs.LibraryNotStarted(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		case m.unread == 0 && m.total > 0:
+			ui.Text(msgs.LibraryCaughtUp(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		default:
+			unreadLine(m.unread)
+		}
+	})
+	tile.OnClick(act(func() {
+		if a.picking {
+			if a.picked == nil {
+				a.picked = map[int]bool{}
+			}
+			a.picked[m.id] = !a.picked[m.id]
+			return
+		}
+		if d := a.openDetail(m); d != nil {
+			var sh coverShadow
+			if getSh != nil {
+				sh = getSh()
+			}
+			a.flight = &flight{m: m, from: coverEl.Bounds(), toDetail: true, cellShadow: sh}
+		}
+	}))
+	if !since.IsZero() && a.flight != nil && a.flight.m != m {
+		rise(tile, since, 0, 0)
+	}
 }
 
 func coverBadge(label string, icon *ui.SVG) {
-	unported("library.go:coverBadge")
+	ui.Box().Label(label).Style(
+		style.Width(22), style.Height(22), style.Radius(11),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Background(style.RGBA(0, 0, 0, 0.42)), style.TextColor(style.Hex("#ffffff")),
+	).Children(func() { ui.Icon(icon).Style(style.Width(12), style.Height(12)) })
 }
 
 func pickDot(on bool, inset float32) {
-	unported("library.go:pickDot")
+	pickDotLive(func() bool { return on }, inset)
+}
+
+func pickDotLive(on func() bool, inset float32) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	label := func() string {
+		if on() {
+			return m.LibrarySelected()
+		}
+		return m.LibraryNotSelected()
+	}
+	d := ui.Box().Label(label).Style(
+		style.Position(style.Absolute), style.Right(inset), style.Top(inset),
+		style.Width(22), style.Height(22), style.Radius(11),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 4, Color: style.RGBA(0, 0, 0, 0.3)}),
+		style.Dynamic(func() style.Attr {
+			if on() {
+				return style.Of(style.Background(style.Hex("#ffffff")), style.TextColor(style.Hex("#111111")), style.BorderWidth(0))
+			}
+			return style.Of(style.Background(style.RGBA(0, 0, 0, 0.25)), style.BorderWidth(1.5), style.BorderColor(style.Hex("#ffffff")))
+		}),
+	)
+	d.Children(func() {
+		ui.Show(on, func() {
+			ui.Icon(iconCheck).Style(style.Width(13), style.Height(13))
+		})
+	})
 }
 
 func pageTitle(title, note string) ui.Element {
@@ -724,7 +1000,16 @@ func pageTitle(title, note string) ui.Element {
 }
 
 func unreadLine(unread int) {
-	unported("library.go:unreadLine")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		if unread == 0 {
+			ui.Text(m.LibraryFinished()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			return
+		}
+		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Text))
+		ui.Text(m.LibraryUnreadChapters(unread)).Style(style.FontSize(fontSmall))
+	})
 }
 
 var (
@@ -741,12 +1026,88 @@ type (
 
 // topEdgeScrim 在滚动内容区顶部铺一层柔和渐隐遮罩，避免封面顶边直接撞进窗口顶部。
 func topEdgeScrim(key string, show bool) {
-	unported("library.go:topEdgeScrim")
+	if !show {
+		return
+	}
+	bg := style.Palette.Background
+	ui.Box().Key(key).IgnoreInput(true).Style(
+		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(dragH+20),
+		ui.GradientFill(ui.LinearGradient{
+			Angle: 180,
+			Stops: []ui.GradientStop{
+				{Color: bg.Alpha(0.76), At: 0},
+				{Color: bg.Alpha(0.34), At: 0.52},
+				{Color: bg.Alpha(0), At: 1},
+			},
+		}),
+	)
+}
+
+func topEdgeScrimLive(key string, show func() bool) {
+	reduce := kitPrefs().ReduceMotion
+	alpha := ui.NewAnimated(boolF(ui.Untrack(show)), topScrimFade)
+	ui.Watch(show, func(v, _ bool) {
+		target := boolF(v)
+		if reduce {
+			alpha.Jump(target)
+		} else {
+			alpha.Set(target)
+		}
+	})
+	bg := style.Palette.Background
+	ui.Box().Key(key).IgnoreInput(true).Style(
+		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(dragH+20),
+		style.Opacity(func() float32 { return clamp01(alpha.Get()) }),
+		ui.GradientFill(ui.LinearGradient{
+			Angle: 180,
+			Stops: []ui.GradientStop{
+				{Color: bg.Alpha(0.76), At: 0},
+				{Color: bg.Alpha(0.34), At: 0.52},
+				{Color: bg.Alpha(0), At: 1},
+			},
+		}),
+	)
 }
 
 // floatIsland 在页首工具栏滚出视口后于左上浮出轻量玻璃小岛，带弹簧滑入与淡入淡出。
 func floatIsland(key string, show bool, body func()) {
-	unported("library.go:floatIsland")
+	if !show {
+		return
+	}
+	host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(capsRoom()), style.Height(barH))
+	host.Children(func() {
+		pill := ui.Row().Key("pill").DragWindow().Style(style.Height(barH), style.MinWidth(0), style.Padding(barPad-1), style.Gap(2), style.Align(style.Center), style.Radius(capsR))
+		navGlass(pill).Children(body)
+	})
+}
+
+func floatIslandLive(key string, show func() bool, body func()) {
+	reduce := kitPrefs().ReduceMotion
+	p := ui.NewAnimated(boolF(ui.Untrack(show)), islandSpring)
+	a := ui.NewAnimated(boolF(ui.Untrack(show)), islandFade)
+	ui.Watch(show, func(v, _ bool) {
+		target := boolF(v)
+		if reduce {
+			p.Jump(target)
+			a.Jump(target)
+		} else {
+			p.Set(target)
+			a.Set(target)
+		}
+	})
+	ui.Show(func() bool { return show() || p.Get() > 0.002 || a.Get() > 0.002 }, func() {
+		host := ui.Row().Key(key).PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(capsRoom()), style.Height(barH))
+		host.Children(func() {
+			pill := ui.Row().Key("pill").DragWindow().IgnoreInput(func() bool { return !show() }).Style(
+				style.Height(barH), style.MinWidth(0), style.Padding(barPad-1), style.Gap(2),
+				style.Align(style.Center), style.Radius(capsR), style.Origin(0.5, 0),
+				style.Y(func() float32 { return lerp(-16, 0, p.Get()) }),
+				style.Scale(func() float32 { return lerp(0.95, 1, p.Get()) }),
+				style.Opacity(func() float32 { return clamp01(a.Get()) }),
+			)
+			navGlass(pill).Children(body)
+		})
+	})
 }
 
 // pageBar 管理页首工具栏的滚动测量、淡出隐退与轻量吸顶判定。
@@ -755,89 +1116,164 @@ type pageBar struct {
 	seen  bool
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 func (b *pageBar) stuck(list *legacyListState) bool {
-	panic(unported("library.go:pageBar.stuck"))
+	first, _ := list.Visible()
+	return first > 0 || (b.seen && b.ctrlY <= edge)
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 func (b *pageBar) scrollTop(list *legacyListState) {
-	unported("library.go:pageBar.scrollTop")
+	list.ScrollTo(0, style.Start)
+	b.ctrlY = 0
+	b.seen = false
 }
 
 // applyInFlowLeftClip 为左侧选项卡留出弹性拉伸与抬起镜片的左右溢出余量；
 // 仅在窗口缩窄、右侧 spacer 消失时收紧右裁切，防止与右侧搜索栏重叠。
 func applyInFlowLeftClip(leftRow, spacer ui.Element) {
-	unported("library.go:applyInFlowLeftClip")
+	spSize := spacer.Size()
+	leftRow.Style(style.ClipInset(func() style.Inset {
+		rightPad := float32(0)
+		if sw := spSize.Get().Width; sw > 1 {
+			rightPad = min(sw+stickyGap, tabsLensRoom)
+		}
+		return style.Inset{Top: -barH, Right: -rightPad, Bottom: -barH, Left: -tabsLensRoom}
+	}))
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 func (b *pageBar) inFlow(list *legacyListState, key string, rightMin float32, left, right func()) {
-	unported("library.go:pageBar.inFlow")
+	stuck := func() bool { return b.stuck(list) }
+	ctrl := ui.Row().Key(key).IgnoreInput(stuck).Style(
+		style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center),
+		style.Opacity(func() float32 {
+			if stuck() {
+				return 0
+			}
+			return 1
+		}),
+	)
+	ctrl.Children(func() {
+		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(left)
+		spacer := ui.Box().Style(style.Grow(1))
+		applyInFlowLeftClip(leftRow, spacer)
+		r := ui.Row().Key("right").Style(
+			style.Gap(8), style.Align(style.Center),
+			style.ClipInset(style.Inset{Top: -barH, Right: -1, Bottom: -barH, Left: -1}),
+		)
+		if rightMin > 0 {
+			r.Style(style.MinWidth(rightMin), style.Shrink(1000))
+		} else {
+			r.Style(style.NoShrink(true))
+		}
+		r.Children(right)
+	})
 }
 
 func (a *app) islandChoiceButton(key, label, current string, items []menuChoice) {
-	unported("library.go:app.islandChoiceButton")
+	a.islandChoiceButtonLive(key, label, func() string { return current }, func() []menuChoice { return items })
+}
+
+func (a *app) islandChoiceButtonLive(key, label string, current func() string, items func() []menuChoice) {
+	c := ui.Current()
+	t := c.Theme()
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	menuOpen := live(func() bool {
+		cm := a.menus[key]
+		return cm != nil && cm.open
+	})
+	btn := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Style(
+		style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if menuOpen() {
+				return navSelected(t)
+			}
+			if hov.Get() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	btn.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	face := func() {
+		ui.Text(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		ui.Icon(iconChevronDown).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted))
+	}
+	btn.Children(face)
+	glyph := func() {
+		ui.Row().Style(style.Width(btn.Bounds().W), style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(face)
+	}
+	a.choiceMenuLive(key, btn, style.AnchorTopStart, label, popSource{hovered: &hovBool, glyph: glyph}, items)
 }
 
 func islandBackToTop(onTop func()) {
 	c := ui.Current()
 	barDivider()
-	barIcon(locales.In(c.Locale()).CommonBackToTop(), iconArrowUp, 15, false).OnClick(func() {
-		onTop()
-	})
+	barIcon(locales.In(c.Locale()).CommonBackToTop(), iconArrowUp, 15, false).OnClick(act(onTop))
 }
 
 func (a *app) libraryBar() {
-	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
-		return
-	}
-	stuck := a.shelfStuck()
-	if a.filterOpen && a.filterFromIsland != stuck {
-		a.filterOpen = false
-	}
-	floatIsland("shelf-island", stuck, func() { a.libraryIsland() })
+	show := live(func() bool {
+		if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
+			return false
+		}
+		return a.shelfStuck()
+	})
+	floatIslandLive("shelf-island", show, func() { a.libraryIsland() })
 }
 
 func (a *app) libraryIsland() {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if tabs := a.cache.tabs; len(tabs) > 1 {
-		i := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == a.shelf.category }))
-		items := make([]menuChoice, len(tabs))
-		for k, tb := range tabs {
-			tb := tb
-			items[k] = menuChoice{
-				label: tb.label(m),
-				on:    tb.id == a.shelf.category,
-				do: func() {
-					a.shelf.category = tb.id
-					a.shelfScrollTop()
-					switch a.shelf.category {
-					case laterCategory:
-						a.loadMarks(marks.Later)
-					case favoriteCategory:
-						a.loadMarks(marks.Favorite)
-					}
-				},
+	hasTabs := live(func() bool { return len(a.cache.tabs) > 1 })
+	ui.Show(hasTabs, func() {
+		a.islandChoiceButtonLive("shelf-cat", m.LibraryCategories(), live(func() string {
+			tabs := a.cache.tabs
+			if len(tabs) == 0 {
+				return m.LibraryTitle()
 			}
-		}
-		a.islandChoiceButton("shelf-cat", m.LibraryCategories(), tabs[i].label(m), items)
-	} else {
-		count := m.LibraryResultCount(len(a.visible))
-		if a.shelf.query != "" {
-			count = m.LibrarySearchResultsCount(len(a.visible))
-		}
+			i := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == a.shelf.category }))
+			return tabs[i].label(m)
+		}), func() []menuChoice {
+			tabs := a.cache.tabs
+			items := make([]menuChoice, len(tabs))
+			for k, tb := range tabs {
+				tb := tb
+				items[k] = menuChoice{
+					label: tb.label(m),
+					on:    tb.id == a.shelf.category,
+					do: func() {
+						a.shelf.category = tb.id
+						a.shelfScrollTop()
+						switch a.shelf.category {
+						case laterCategory:
+							a.loadMarks(marks.Later)
+						case favoriteCategory:
+							a.loadMarks(marks.Favorite)
+						}
+					},
+				}
+			}
+			return items
+		})
+	})
+	ui.Show(func() bool { return !hasTabs() }, func() {
+		count := live(func() string {
+			if a.shelf.query != "" {
+				return m.LibrarySearchResultsCount(len(a.visible))
+			}
+			return m.LibraryResultCount(len(a.visible))
+		})
 		ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(m.LibraryTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 			ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
-	}
-	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").OnClick(func() {
-		a.shelfScrollTop()
-		a.shelfSearch.Focus()
 	})
+	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").OnClick(act(func() {
+		a.shelfScrollTop()
+		if a.shelfSearch.Valid() {
+			a.shelfSearch.Focus()
+		}
+	}))
 	a.islandFilterButton()
 	islandBackToTop(a.shelfScrollTop)
 }
@@ -853,11 +1289,123 @@ const (
 )
 
 func (a *app) libraryTabs() {
-	unported("library.go:app.libraryTabs")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	tabsKey := live(func() int {
+		a.refreshShelf()
+		return len(a.cache.tabs)
+	})
+	ui.DynamicOn(tabsKey, func(n int) {
+		tabs := a.cache.tabs
+		if len(tabs) == 0 {
+			return
+		}
+		names := make([]string, len(tabs))
+		for k, tb := range tabs {
+			names[k] = tb.label(m)
+		}
+		sel := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == a.shelf.category }))
+		ui.ScrollView().Key("category-scroll").Scrollbars(false).Style(
+			style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
+			style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom),
+		).Children(func() {
+			capsuleTabs(&sel, names...).Label(m.LibraryCategories()).Style(style.NoShrink(true))
+		})
+		ui.Watch(live(func() int { return sel }), func(idx, prev int) {
+			if idx >= 0 && idx < len(tabs) && tabs[idx].id != a.shelf.category {
+				a.shelf.category = tabs[idx].id
+				a.shelfScrollTop()
+				switch a.shelf.category {
+				case laterCategory:
+					a.loadMarks(marks.Later)
+				case favoriteCategory:
+					a.loadMarks(marks.Favorite)
+				}
+				touch()
+			}
+		})
+		ui.Watch(live(func() int { return a.shelf.category }), func(cat, _ int) {
+			if idx := slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == cat }); idx >= 0 && idx != sel {
+				sel = idx
+				touch()
+			}
+		})
+	})
 }
 
 func (a *app) libraryTools() {
-	unported("library.go:app.libraryTools")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
+	row.Style(style.MinWidth(searchMinW), style.Shrink(100))
+	in.Ref(&a.shelfSearch)
+
+	sortLabel := live(func() string { return librarySortLabel(m, librarySorts[sortIndex(a.shelf.sort)].key) })
+	var sortHov bool
+	sort := ui.ButtonBase().Label(m.LibrarySort()).Tooltip(live(func() string { return m.LibrarySortTooltip(sortLabel()) })).Style(
+		style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 12), style.Gap(6), style.Radius(ctrlR), style.Align(style.Center),
+	)
+	sort.OnHover(func(in bool) { sortHov = in })
+	face := func() {
+		ui.Show(live(func() bool { return a.shelf.desc }), func() {
+			ui.Icon(iconSortDesc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
+		})
+		ui.Show(live(func() bool { return !a.shelf.desc }), func() {
+			ui.Icon(iconSortAsc).Style(style.Width(15), style.Height(15), style.NoShrink(true))
+		})
+		ui.Text(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
+	}
+	glassButton(sort, t, false).Children(face)
+	glyph := func() {
+		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(face)
+	}
+	a.choiceMenuLive("sort", sort, style.AnchorTopEnd, m.LibrarySortMenu(), popSource{glass: true, hovered: &sortHov, glyph: glyph}, func() []menuChoice {
+		ls := librarySorts[sortIndex(a.shelf.sort)]
+		var items []menuChoice
+		for _, sr := range librarySorts {
+			sr := sr
+			items = append(items, menuChoice{label: librarySortLabel(m, sr.key), on: sr.key == ls.key, do: func() {
+				a.shelf.sort, a.shelf.desc = sr.key, sr.desc
+				a.saveSort()
+			}})
+		}
+		for _, dir := range []struct {
+			label string
+			desc  bool
+		}{{m.LibrarySortAscending(), false}, {m.LibrarySortDescending(), true}} {
+			dir := dir
+			items = append(items, menuChoice{label: dir.label, on: a.shelf.desc == dir.desc, gap: !dir.desc, do: func() {
+				a.shelf.desc = dir.desc
+				a.saveSort()
+			}})
+		}
+		if a.marksReady(marks.Favorite) {
+			on := a.cfg.favoriteFirst()
+			items = append(items, menuChoice{label: m.LibraryFavoriteFirst(), on: on, gap: true, do: func() {
+				a.cfg.FavoriteFirst = onOff(!on)
+				a.saveConfig()
+				a.libraryRev++
+			}})
+		}
+		return items
+	})
+	a.filterButton()
+	multi := iconPill(m.LibraryMultiSelect(), iconMulti).Checked(live(func() bool { return a.picking })).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
+	glassButton(multi, t, a.picking)
+	multi.OnClick(act(func() { a.togglePicking() }))
+
+	running := live(func() bool { return a.job != nil && a.job.running })
+	check := iconPill(m.LibraryCheckUpdates(), iconRefresh).Disabled(running).Tooltip(live(func() string {
+		if a.job != nil && a.job.running {
+			return m.LibraryCheckingUpdates()
+		}
+		return m.LibraryCheckUpdates()
+	})).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true))
+	check.OnClick(act(func() {
+		a.checkUpdates()
+		a.say(m.LibraryCheckUpdatesStarted())
+	}))
 }
 
 // 仅持久化排序，分类与筛选不保存。

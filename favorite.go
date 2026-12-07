@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // 仅作用于书库内作品（服务端只检查书库作品的更新），移出书库时保留标记但不列出，加回即恢复。
@@ -120,7 +123,42 @@ func (a *app) markMenuItems(id int) []menuItem {
 }
 
 func (a *app) favoritePill(m *manga) {
-	unported("favorite.go:app.favoritePill")
+	c := ui.Current()
+	messages := locales.In(c.Locale())
+	show := live(func() bool { return a.marksReady(marks.Favorite) && a.inLibrary(m) })
+	ui.Show(show, func() {
+		on := live(func() bool { return a.isFavorite(m.id) })
+		label := live(func() string {
+			if a.isFavorite(m.id) {
+				return messages.LibraryUnfavorite()
+			}
+			return messages.LibraryFavorite()
+		})
+		tip := live(func() string {
+			if a.isFavorite(m.id) {
+				return messages.LibraryFavoritedTip()
+			}
+			return messages.LibraryFavoriteTip()
+		})
+		pending := live(func() bool { return a.markPending(marks.Favorite, m.id) })
+		hov := ui.NewSignal(false)
+		b := ui.ButtonBase().Label(label).Tooltip(tip).Checked(on).Disabled(pending).Style(
+			s.Width(36), s.Height(36), s.Radius(18), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		)
+		glassButton(b, c.Theme(), ui.Untrack(on))
+		b.OnHover(hov.Set)
+		b.Children(func() {
+			ui.Show(on, func() {
+				animIcon(iconStarFill, 15, iconAnimOpts{Hovered: hov.Get})
+			})
+			ui.Show(func() bool { return !on() }, func() {
+				animIcon(iconStar, 15, iconAnimOpts{Hovered: hov.Get})
+			})
+		})
+		b.OnClick(act(func() {
+			a.setFavorites([]int{m.id}, !a.isFavorite(m.id))
+		}))
+	})
 }
 
 // 离开指窗口藏到托盘、最小化或退出（对应网页版切走标签页）；仅切到别的窗口不算。
@@ -219,5 +257,49 @@ func (a *app) openFavorites() {
 
 // 有其他底部浮条时叠在其上方，避免遮挡。
 func (a *app) awayView(w float32) {
-	unported("favorite.go:app.awayView")
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Show(live(func() bool { return a.awayState.shown > 0 && a.screen == screenMain }), func() {
+		m := locales.In(c.Locale())
+		text := live(func() string { return m.LibraryFavoriteUpdates(a.awayState.shown) })
+		openText := live(func() string { return m.LibraryFavoriteUpdatesOpen(a.awayState.shown) })
+		bar := ui.Row().Key("away").Label(text).Style(
+			s.Position(s.Absolute), s.Height(barH), s.Padding(barPad), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
+			s.Dynamic(func() s.Attr {
+				epoch.Get()
+				ww := winSize.Get().Width
+				if ww <= 0 {
+					ww = w
+				}
+				barW := min(420, max(ww-sideRoom-2*edge, 120))
+				left := sideRoom + max(0, (ww-sideRoom-barW)/2)
+				bottom := float32(20)
+				if a.floor > 0 {
+					bottom = a.floor + 12
+				}
+				return s.Of(s.Left(left), s.Bottom(bottom), s.Width(barW))
+			}),
+		)
+		navGlass(bar).Children(func() {
+			open := ui.ButtonBase().Key("away-open").Label(openText).Style(
+				s.Height(barBtn), s.Grow(1), s.MinWidth(0), s.Padding(0, 10, 0, 12), s.Gap(8),
+				s.Radius(barBtn/2), s.Align(s.Center), s.Hover(s.Background(rowHover)),
+			)
+			open.Children(func() {
+				ui.Icon(iconStarFill).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+				ui.Text(text).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+				ui.Spacer()
+				ui.Icon(iconChevronRight).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+			})
+			open.OnClick(act(a.openFavorites))
+
+			closeB := ui.ButtonBase().Key("away-close").Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(
+				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(rowHover)),
+			)
+			closeB.Children(func() { ui.Icon(iconClose).Style(s.Width(13), s.Height(13)) })
+			closeB.OnClick(act(func() { a.awayState.shown = 0 }))
+		})
+	})
 }

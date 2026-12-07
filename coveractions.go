@@ -17,6 +17,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
@@ -90,9 +91,28 @@ func (a coverActions) save(title, path string) {
 	})
 }
 
-// TODO(mygo 1.0): *ui.Context is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func (a coverActions) copy(services *ui.Context, path string) {
-	unported("coveractions.go:coverActions.copy")
+	m := a.messages
+	a.later(func() func() {
+		img, err := a.load(path)
+		if a.ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			return a.notice(errorDetail(m, err))
+		}
+		var out bytes.Buffer
+		if err := png.Encode(&out, img); err != nil {
+			return a.notice(m.LibraryCoverEncodeFailed())
+		}
+		data := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, out.Bytes())))
+		return func() {
+			if a.ctx.Err() == nil {
+				services.Clipboard().SetData(data)
+				a.report(m.LibraryCopiedImage())
+			}
+		}
+	})
 }
 
 func (a coverActions) notice(text string) func() {
