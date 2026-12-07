@@ -11,6 +11,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/markmove"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // suwayomiImport 是设置 › 备份里「从 Suwayomi 恢复」的表单，连着 Shiki 时才有。
@@ -267,5 +269,64 @@ func (a *app) carryMarks(carry *suwayomiMarks) {
 }
 
 func (a *app) suwayomiImportSettings(s *backupView) {
-	unported("suwayomirestore.go:app.suwayomiImportSettings")
+	c := ui.Current()
+	if a.conn == nil || a.conn.Kind() != backend.Shiki {
+		return
+	}
+	m := locales.In(c.Locale())
+	f := a.suwayomiImport
+	if f == nil {
+		f = &suwayomiImport{}
+		a.suwayomiImport = f
+	}
+	off := live(func() bool { return s.busy() || f.carrying })
+	settingsBusySection(m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), live(func() bool { return s.fetching || f.carrying }), func() {
+		settingsTile().Style(style.Gap(8)).Children(func() {
+			field := func(key, label, ph string, v *string, password bool) {
+				row, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, DisabledFn: off})
+				row.Key(key)
+				in.OnSubmit(act(a.restoreFromSuwayomi))
+			}
+			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
+			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
+					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
+				})
+				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
+					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
+				})
+				settingsSolidButtonLive("settings-suwayomi-import", live(func() string {
+					if s.fetching {
+						return m.SettingsSuwayomiImportFetching()
+					}
+					return m.SettingsSuwayomiImportStart()
+				}), off, a.restoreFromSuwayomi)
+			})
+		})
+		type importMsg struct {
+			kind int
+			text string
+		}
+		ui.DynamicOn(live(func() importMsg {
+			switch {
+			case f.err != nil:
+				return importMsg{1, f.err(m)}
+			case f.markErr != nil:
+				return importMsg{2, f.markErr(m)}
+			case f.marks != nil:
+				p := f.marks
+				return importMsg{3, m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown)}
+			}
+			return importMsg{}
+		}), func(msg importMsg) {
+			switch msg.kind {
+			case 1:
+				settingsProblem(msg.text, nil)
+			case 2:
+				settingsProblem(msg.text, f.retry)
+			case 3:
+				settingsNote(msg.text)
+			}
+		})
+	})
 }

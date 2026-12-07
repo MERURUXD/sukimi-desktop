@@ -20,18 +20,19 @@ const (
 )
 
 type kitButtonOpts struct {
-	Variant   kitButtonVariant
-	Size      kitSize
-	Icon      *ui.SVG // 前置图标
-	TrailIcon *ui.SVG // 后置图标（如展开箭头）
-	On        bool    // 选中/激活态（液态玻璃加选中染灰，Secondary/Ghost 加选中底）
-	Loading   bool    // 加载态：显示旋转指示器并自动禁用点击
-	Disabled  bool
-	Tooltip   string
-	Label     string        // 无障碍标签，留空时默认取按钮可见文案
-	Text      func() string // 会变化的文案，非 nil 时代替参数里的文案
-	Accent    style.Color   // btnPrimary 自定义实底色（如封面取色）；零值取主题强调色
-	OnAccent  style.Color   // btnPrimary 自定义文字色；零值取主题反色
+	Variant    kitButtonVariant
+	Size       kitSize
+	Icon       *ui.SVG // 前置图标
+	TrailIcon  *ui.SVG // 后置图标（如展开箭头）
+	On         bool    // 选中/激活态（液态玻璃加选中染灰，Secondary/Ghost 加选中底）
+	Loading    bool    // 加载态：显示旋转指示器并自动禁用点击
+	Disabled   bool
+	DisabledFn func() bool
+	Tooltip    string
+	Label      string        // 无障碍标签，留空时默认取按钮可见文案
+	Text       func() string // 会变化的文案，非 nil 时代替参数里的文案
+	Accent     style.Color   // btnPrimary 自定义实底色（如封面取色）；零值取主题强调色
+	OnAccent   style.Color   // btnPrimary 自定义文字色；零值取主题反色
 }
 
 type (
@@ -85,7 +86,10 @@ func kitButton(text string, opts kitButtonOpts) ui.Element {
 	default:
 		b.Label(text)
 	}
-	if off {
+	switch {
+	case opts.DisabledFn != nil:
+		b.Disabled(opts.DisabledFn)
+	case off:
 		b.Disabled(true)
 	}
 	if opts.Tooltip != "" {
@@ -231,7 +235,10 @@ func kitIconButton(label string, icon *ui.SVG, opts kitButtonOpts) ui.Element {
 	}
 	b := ui.ButtonBase().Label(label).Tooltip(tip).Style(style.Width(sz), style.Height(sz), style.Radius(r),
 		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), ui.Animate(&kitColorTransition))
-	if off {
+	switch {
+	case opts.DisabledFn != nil:
+		b.Disabled(opts.DisabledFn)
+	case off:
 		b.Disabled(true)
 	}
 

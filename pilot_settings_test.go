@@ -113,6 +113,54 @@ func TestPilotSettingsPages(t *testing.T) {
 		t.Fatalf("二级页未关闭 page=%q", a.settingsPage)
 	}
 
+	// 切到书库栏（分类管理、更新设置、标签管理、稍后看）
+	if err := tt.Click(m.SettingsTabLibrary()); err != nil {
+		t.Fatalf("切到书库栏: %v", err)
+	}
+	until("书库栏载入完成", func() bool {
+		return tt.HasText(m.SettingsCategories()) && tt.HasText(m.SettingsAutoCheckUpdates())
+	})
+
+	// 切到图源栏（扩展仓库、图源设置）
+	if err := tt.Click(m.SettingsTabSources()); err != nil {
+		t.Fatalf("切到图源栏: %v", err)
+	}
+	until("图源栏载入完成", func() bool {
+		return tt.HasText(m.SettingsExtensionStores()) && tt.HasText(m.SettingsSourceSection())
+	})
+
+	// 切到下载栏（离线缓存、服务端下载、自动下载）
+	if err := tt.Click(m.SettingsTabDownloads()); err != nil {
+		t.Fatalf("切到下载栏: %v", err)
+	}
+	until("下载栏载入完成", func() bool {
+		return tt.HasText(m.SettingsServerDownloads())
+	})
+
+	// 切到追踪栏
+	if err := tt.Click(m.SettingsTabTracking()); err != nil {
+		t.Fatalf("切到追踪栏: %v", err)
+	}
+	until("追踪栏载入完成", func() bool {
+		return tt.HasText(m.SettingsTrackingSites())
+	})
+
+	// 切到备份栏
+	if err := tt.Click(m.SettingsTabBackup()); err != nil {
+		t.Fatalf("切到备份栏: %v", err)
+	}
+	until("备份栏载入完成", func() bool {
+		return tt.HasText(m.SettingsBackupAndRestore()) && tt.HasText(m.SettingsAutomaticBackup())
+	})
+
+	// 切到同步栏
+	if err := tt.Click(m.SettingsTabSync()); err != nil {
+		t.Fatalf("切到同步栏: %v", err)
+	}
+	until("同步栏载入完成", func() bool {
+		return tt.HasText(m.SettingsSyncYomiTitle())
+	})
+
 	// 切到服务端栏与关于栏
 	if err := tt.Click(m.SettingsTabServer()); err != nil {
 		t.Fatalf("切到服务端栏: %v", err)
@@ -136,6 +184,48 @@ func TestPilotSettingsPages(t *testing.T) {
 	tt.Frame()
 	if a.section != sectionLib {
 		t.Fatalf("退出设置后 section=%q", a.section)
+	}
+
+	pilotReports(t, tt)
+}
+
+func TestPilotLangPicker(t *testing.T) {
+	m := locales.In("zh-CN")
+	var f langFilter
+	changes := 0
+	counts := []langCount{{lang: "zh", n: 12}, {lang: "en", n: 8}, {lang: "ja", n: 5}}
+	tt := ui.NewTester(func() {
+		ui.Current().SetTheme(appTheme(false, false))
+		langPicker(&f, []string{"zh"}, counts, func() { changes++ })
+	}, 600, 600)
+	tt.SetLocale("zh-CN")
+	tt.Frame()
+
+	// 点击触发按钮展开语言选择面板
+	if err := tt.Click(m.BrowseLanguageFilter(languageName(m, "zh"))); err != nil {
+		t.Fatalf("打开语言选择面板: %v", err)
+	}
+	for range 25 {
+		tt.Advance(16 * time.Millisecond)
+	}
+	if !f.open || !tt.HasText(m.BrowseShowLanguages()) {
+		t.Fatalf("语言选择面板未打开：open=%v texts=%q", f.open, tt.Texts())
+	}
+	// 勾选英文
+	if err := tt.Click(m.BrowseLanguageChip(languageName(m, "en"), 8)); err != nil {
+		t.Fatalf("点击英文语言芯片: %v", err)
+	}
+	tt.Frame()
+	if changes != 1 || len(f.current([]string{"zh"})) != 2 {
+		t.Fatalf("切换语言未生效：changes=%d cur=%v", changes, f.current([]string{"zh"}))
+	}
+	// 点击全部语言
+	if err := tt.Click(m.BrowseAllLanguages()); err != nil {
+		t.Fatalf("点击全部语言: %v", err)
+	}
+	tt.Frame()
+	if changes != 2 || len(f.current([]string{"zh"})) != 0 {
+		t.Fatalf("全部语言未生效：changes=%d cur=%v", changes, f.current([]string{"zh"}))
 	}
 
 	pilotReports(t, tt)

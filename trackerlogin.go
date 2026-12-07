@@ -9,6 +9,8 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/oauthcb"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // trackerLoginWait 是等网站把用户送回来的上限，过了就关掉本机监听。
@@ -201,5 +203,44 @@ func (a *app) logoutTracker(k backend.Tracker) {
 
 // trackerLoginPanel 画在正在登录的网站那行下面。
 func (a *app) trackerLoginPanel(l *trackerLogin) {
-	unported("trackerlogin.go:app.trackerLoginPanel")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Column().Style(s.Gap(10), s.Padding(8, 0, 2, 0)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Show(live(func() bool { return l.listening || l.busy }), func() {
+				spinner().Style(s.Width(14), s.Height(14))
+			})
+			ui.Text(live(func() string {
+				switch {
+				case l.noApp:
+					return m.TrackingLoginNoApp(l.name)
+				case l.listening:
+					return m.TrackingLoginWaiting(l.name)
+				}
+				return m.TrackingLoginPasteHint(l.name)
+			})).Style(s.FontSize(fontSmall), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
+		})
+		ui.DynamicOn(live(func() string {
+			if l.problem == nil {
+				return ""
+			}
+			return l.problem(m)
+		}), func(msg string) {
+			if msg != "" {
+				problemLine(msg, nil)
+			}
+		})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			row, in := kitTextInput(&l.token, kitInputOpts{
+				Size: sizeSM, Label: m.TrackingLoginToken(l.name),
+				Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true,
+				DisabledFn: live(func() bool { return l.busy }),
+			})
+			row.Style(s.Grow(1))
+			in.OnSubmit(act(a.submitTrackerToken)).OnShortcut(0, ui.KeyEscape, act(a.closeTrackerLogin))
+			softButton(m.CommonCancel()).OnClick(act(a.closeTrackerLogin))
+			settingsSolidButtonLive("tracker-login-submit", func() string { return m.TrackingLoginSubmit() },
+				live(func() bool { return l.busy || l.token == "" }), a.submitTrackerToken)
+		})
+	})
 }

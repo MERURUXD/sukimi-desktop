@@ -624,6 +624,10 @@ func softButton(label string) ui.Element {
 	return kitButton(label, kitButtonOpts{Variant: btnGlass, Size: sizeSM})
 }
 
+func softButtonLive(label func() string) ui.Element {
+	return kitButton("", kitButtonOpts{Variant: btnGlass, Size: sizeSM, Text: label})
+}
+
 func iconPill(label string, icon *ui.SVG) ui.Element {
 	return kitIconButton(label, icon, kitButtonOpts{Variant: btnGlass, Size: sizeMD})
 }

@@ -308,7 +308,26 @@ func (a *app) otherTrackersRow(d *detail, v trackView) {
 }
 
 func trackerBadge(name string, size float32) ui.Element {
-	panic(unported("trackpanel.go:trackerBadge"))
+	g := "?"
+	if rs := []rune(name); len(rs) > 0 {
+		g = strings.ToUpper(string(rs[0]))
+	}
+	hue := float32(0)
+	for _, r := range name {
+		hue = float32(math.Mod(float64(hue*31+float32(r)), 360))
+	}
+	if strings.Contains(strings.ToLower(name), "bangumi") {
+		hue = 330
+	}
+	b := ui.Box().Style(
+		style.Width(size), style.Height(size), style.Radius(size/2),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Background(hsl(hue, 0.45, 0.45)), style.NoShrink(true),
+	)
+	b.Children(func() {
+		ui.Text(g).Style(style.FontSize(size*0.45), style.FontWeight(style.Bold), style.TextColor(style.Hex("#ffffff")))
+	})
+	return b
 }
 
 func bgmBadge(size float32) { trackerBadge("Bangumi", size) }

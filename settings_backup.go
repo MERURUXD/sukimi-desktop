@@ -4,11 +4,16 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 type backupView struct {
@@ -302,9 +307,284 @@ func restoreStep(m locales.Messages, st backend.RestoreStatus) (string, float32)
 }
 
 func (a *app) backupSettingsView() {
-	unported("settings_backup.go:app.backupSettingsView")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	t := c.Theme()
+	if a.settingsFresh && a.backupView != nil {
+		a.loadBackupView()
+	}
+	s := a.openBackupView()
+	if s == nil {
+		return
+	}
+	busyFn := live(func() bool { return s.busy() })
+
+	settingsBusySection(m.SettingsBackupAndRestore(), "", live(func() bool { return s.creating || s.checking }), func() {
+		ui.DynamicOn(live(func() string {
+			if s.problem == nil {
+				return ""
+			}
+			return s.problem(m)
+		}), func(msg string) {
+			if msg != "" {
+				settingsProblem(msg, nil)
+			}
+		})
+		settingRow(m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
+			softButtonLive(live(func() string {
+				if s.creating {
+					return m.SettingsBackupGenerating()
+				}
+				return m.SettingsBackupDownload()
+			})).Disabled(busyFn).OnClick(act(a.createBackup))
+		})
+		ui.Show(live(func() bool { return s.restoring }), func() {
+			settingLine(func() {
+				ui.Text(live(func() string {
+					label, _ := restoreStep(m, s.status)
+					return label
+				})).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+				hint := m.SettingsRestoreContinueHint()
+				if a.cfg.Server == connect.LocalAddr { // 内置 Shiki 随 Sukimi 退出
+					hint = m.SettingsRestoreContinueLocalHint()
+				}
+				settingHint(hint)
+			}, func() {
+				ui.Box().Style(style.Width(180), style.Height(4), style.Radius(2), style.Background(fillColor(t)), style.NoShrink(true)).Children(func() {
+					ui.Box().Style(
+						style.Height(4), style.Radius(2), style.Background(style.Palette.Text),
+						style.Width(live(func() float32 {
+							_, pct := restoreStep(m, s.status)
+							return 180 * pct
+						})),
+					)
+				})
+			})
+		}, func() {
+			settingRow(m.SettingsRestoreFromFile(), "", func() {
+				softButtonLive(live(func() string {
+					if s.checking {
+						return m.SettingsChecking()
+					}
+					return m.SettingsChooseBackup()
+				})).Disabled(busyFn).OnClick(act(a.pickRestoreFile))
+			})
+		})
+		ui.DynamicOn(live(func() string {
+			if s.problem != nil || s.notice == nil {
+				return ""
+			}
+			return s.notice(m)
+		}), func(msg string) {
+			if msg != "" {
+				settingsNote(msg)
+			}
+		})
+	})
+	a.restoreSheet(s)
+	a.suwayomiImportSettings(s)
+
+	if s.ctrl.settings == nil {
+		return
+	}
+	type autoBkKey struct {
+		loaded    bool
+		hasErr    bool
+		saving    string
+		canManage bool
+		interval  int
+		tm        string
+		ttl       int
+		path      string
+		failed    string
+	}
+	ui.DynamicOn(live(func() autoBkKey {
+		return autoBkKey{
+			loaded:    s.loaded,
+			hasErr:    s.err != nil,
+			saving:    s.saving,
+			canManage: s.snap.Access.CanManageGlobal,
+			interval:  s.snap.Settings.Interval,
+			tm:        s.snap.Settings.Time,
+			ttl:       s.snap.Settings.TTL,
+			path:      s.snap.Settings.Path,
+			failed:    s.failed,
+		}
+	}), func(_ autoBkKey) {
+		if s.err != nil || !s.loaded {
+			settingsSection(m.SettingsAutomaticBackup(), "", func() {
+				if s.err != nil {
+					settingsProblem(s.err(m), a.loadBackupView)
+				} else {
+					settingsLoading()
+				}
+			})
+			return
+		}
+		acc := s.snap.Access
+		section := func(group settingsGroup, body func()) {
+			settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), live(func() bool { return s.saving == string(group) }), func() {
+				if s.failed == string(group) && s.saveErr != nil {
+					saveProblem(s.saveErr(m), s.retry)
+				}
+				body()
+			})
+		}
+		autoBackup := settingsGroupAutomaticBackup
+		if !acc.CanManageGlobal {
+			section(autoBackup, func() {}) // 普通账号读不到自动备份设置，只留说明
+			return
+		}
+		g := s.snap.Settings
+		off := s.saving != ""
+		offFn := live(func() bool { return s.saving != "" })
+		var needsInterval string
+		if g.Interval == 0 {
+			needsInterval = m.SettingsNeedsBackupInterval()
+		}
+		save := func(group settingsGroup, p backend.AutoBackupSettingsPatch) error {
+			a.saveBackupSettings(group, p)
+			return nil
+		}
+		section(autoBackup, func() {
+			a.settingText("bk-interval", m.SettingsBackupInterval(), m.SettingsBackupIntervalHint(), strconv.Itoa(g.Interval), textOpts{number: true, unit: m.SettingsDayUnit(), off: off}, func(v string) error {
+				n, err := parseCount(m, v, m.SettingsBackupInterval())
+				if err != nil {
+					return err
+				}
+				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupInterval: &n})
+			})
+			a.settingText("bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
+				if _, err := time.Parse("15:04", v); err != nil {
+					return localizedSettingError(m.SettingsBackupTimeError())
+				}
+				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
+			})
+			a.settingText("bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
+				n, err := parseCount(m, v, m.SettingsBackupRetention())
+				if err != nil {
+					return err
+				}
+				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTTL: &n})
+			})
+			a.settingText("bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
+				if strings.ContainsRune(v, 0) {
+					return localizedSettingError(m.SettingsBackupPathInvalid())
+				}
+				return save(autoBackup, backend.AutoBackupSettingsPatch{BackupPath: &v})
+			})
+		})
+
+		inc := settingsGroupBackupIncludes
+		type item struct {
+			label, hint string
+			get         func() bool
+			patch       func(*backend.AutoBackupSettingsPatch, *bool)
+		}
+		items := []item{
+			{m.SettingsManga(), "", func() bool { return s.snap.Settings.IncludeManga }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeManga = v }},
+			{m.SettingsCategories(), "", func() bool { return s.snap.Settings.IncludeCategories }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeCategories = v }},
+			{m.SettingsChaptersProgress(), "", func() bool { return s.snap.Settings.IncludeChapters }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeChapters = v }},
+			{m.SettingsReadingHistory(), "", func() bool { return s.snap.Settings.IncludeHistory }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeHistory = v }},
+			{m.SettingsRestoreTracking(), "", func() bool { return s.snap.Settings.IncludeTracking }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeTracking = v }},
+			{m.SettingsClientData(), m.SettingsClientDataHint(), func() bool { return s.snap.Settings.IncludeClientData }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeClientData = v }},
+			{m.SettingsServerSection(), "", func() bool { return s.snap.Settings.IncludeServerSettings }, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
+		}
+		if g.IncludeUserSettings != nil { // 旧服务端没有账号，也就没有这一项
+			items = append(items, item{m.SettingsUserSettings(), "", func() bool {
+				return s.snap.Settings.IncludeUserSettings != nil && *s.snap.Settings.IncludeUserSettings
+			}, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeUserSettings = v }})
+		}
+		section(inc, func() {
+			for i, it := range items {
+				it := it
+				settingSwitchKey("settings-backup-include-"+strconv.Itoa(i), it.label, it.hint, live(it.get), offFn, func(nv bool) {
+					var p backend.AutoBackupSettingsPatch
+					it.patch(&p, &nv)
+					save(inc, p)
+				})
+			}
+		})
+	})
 }
 
 func (a *app) restoreSheet(s *backupView) {
-	unported("settings_backup.go:app.restoreSheet")
+	c := ui.Current()
+	ui.Show(live(func() bool { return s.sheet && s.validated != nil }), func() {
+		t := c.Theme()
+		m := locales.In(c.Locale())
+		v := s.validated
+		if v == nil {
+			return
+		}
+		openDialog(&s.sheet, func(backdrop, panel ui.Element) {
+			sheetEnter(backdrop, panel, sheetDim(t))
+			navGlass(panel.Style(style.Width(480), style.MaxHeight(560), style.Padding(20), style.Gap(8), style.Radius(sheetR))).Label(m.SettingsRestoreSheetTitle())
+			ui.Text(m.SettingsRestorePrompt(v.Name())).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
+			settingHint(m.SettingsRestoreMergeHint())
+			if miss := v.MissingSources(); len(miss) > 0 {
+				ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
+				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
+					for _, ms := range miss {
+						name := ms.Name
+						if name == "" {
+							name = ms.ID
+						}
+						ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+							ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
+						})
+					}
+				})
+			}
+			if miss := v.MissingTrackers(); len(miss) > 0 {
+				names := make([]string, len(miss))
+				for i, ms := range miss {
+					names[i] = ms.Name
+				}
+				settingHint(m.SettingsMissingTrackers(strings.Join(names, ", ")))
+			}
+			acc := s.snap.Access
+			// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸
+			ui.Column().Style(style.Margin(4, -rowPadX, 0, -rowPadX)).Children(func() {
+				if s.ctrl.settings == nil {
+					return
+				}
+				hint := m.SettingsRestoreServerSettingsHint()
+				if !acc.CanManageGlobal {
+					hint = m.SettingsSharedReadOnly()
+				}
+				server := checkRow("settings-restore-server-settings", m.SettingsRestoreServerSettings(), hint,
+					live(func() bool { return s.opts.IncludeServerSettings }),
+					func() bool { return !acc.CanManageGlobal },
+					act(func() {
+						if acc.CanManageGlobal {
+							s.opts.IncludeServerSettings = !s.opts.IncludeServerSettings
+						}
+					}), nil)
+				if !acc.CanManageGlobal {
+					server.Style(style.Opacity(0.45))
+				}
+				if !acc.Legacy {
+					checkRow("settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(),
+						live(func() bool { return s.opts.IncludeUserSettings }),
+						nil,
+						act(func() { s.opts.IncludeUserSettings = !s.opts.IncludeUserSettings }), nil)
+				}
+			})
+			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(12, 0, 0, 0)).Children(func() {
+				softButton(m.CommonCancel()).OnClick(act(func() {
+					s.sheet = false
+					s.dropValidated()
+				}))
+				// 备份设置权限还在载入时不让开始：载入前「恢复服务端设置」只能是关着的
+				settingsSolidButtonLive("settings-restore-start", func() string { return m.SettingsRestoreStart() },
+					live(func() bool { return s.ctrl.settings != nil && s.loading }), a.startRestore)
+			})
+		})
+		ui.OnCleanup(func() {
+			if !s.sheet && !s.restoring { // Esc 或点外面关掉：丢掉这次校验
+				s.dropValidated()
+			}
+		})
+	})
 }
