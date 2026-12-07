@@ -145,6 +145,8 @@ func main() {
 			}
 		})
 		mygo.App.OnSecondInstance(func([]string, string) { show() })
+		// macOS 点 Dock 图标：窗口关到后台后靠它找回来
+		mygo.App.OnActivate(func(bool) { show() })
 		leave := func() { win.Update(a.leaveWindow) }
 		back := func() { win.Update(a.backToWindow) }
 		win.OnHide(leave)
