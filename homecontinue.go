@@ -14,7 +14,7 @@ import (
 // 也在读队列长度：整宽右侧展示其余 4 部书脊。
 const homeReads = 5
 
-// 继续阅读按卡片实际宽度分三档（PLAN.md「首页 › 继续阅读」）。
+// 继续阅读按卡片实际宽度分三档。
 type contTier int
 
 const (

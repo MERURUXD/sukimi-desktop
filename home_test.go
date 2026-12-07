@@ -231,7 +231,7 @@ func TestHomeModulesTwoColumnsWideOneNarrow(t *testing.T) {
 }
 
 func TestHomeTileCount(t *testing.T) {
-	// 卡宽 → 张数，见 PLAN「封面行模块」
+	// 卡宽 → 张数
 	for card, want := range map[float32]int{380: 3, 398: 3, 568: 4, 576: 4, 808: 5, 816: 5, 1156: 7, 1636: 10} {
 		w := card - 2*homeCardPad
 		n := homeTileCount(w)
