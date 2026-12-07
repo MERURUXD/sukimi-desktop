@@ -105,7 +105,7 @@ func (a *app) batchControls(c *ui.Context, b *batchMigration) {
 			case b.srcState.err != nil:
 				problemLine(c, b.srcState.err(m), nil)
 			case !b.srcState.loaded:
-				ui.Spinner(c).Margin(8, 0)
+				spinner(c).Margin(8, 0)
 			case len(b.targets) == 0:
 				settingHint(c, m.MigrationBatchNoTargets())
 			default:
@@ -148,7 +148,7 @@ func (a *app) batchRow(c *ui.Context, b *batchMigration, it *batchItem) {
 			})
 			switch {
 			case it.state == batchSearching || it.state == batchMigrating:
-				ui.Spinner(c).Size(14, 14).Opacity(0.6)
+				spinner(c).Size(14, 14).Opacity(0.6)
 			case it.state == batchSearchFailed && !b.running():
 				softButton(c, m.CommonRetry()).OnClick(func() { a.searchBatchItem(b, it) })
 			case b.phase == batchMatch || b.phase == batchDone:

@@ -51,7 +51,7 @@ func settingsBusySection(c *ui.Context, title, note string, busy bool, body func
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).FontSize(fontTitle).FontWeight(600).Wrap().Shrink(1).MinWidth(0)
 						if busy {
-							ui.Spinner(c).Size(12, 12).Opacity(0.6)
+							spinner(c).Size(12, 12).Opacity(0.6)
 						}
 					})
 				}
@@ -210,7 +210,7 @@ func settingsProblem(c *ui.Context, msg string, retry func()) {
 func settingsLoading(c *ui.Context) {
 	settingsTile(c).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).MinHeight(settingsRowMinH - 2*settingsRowPadY).Children(func() {
-			ui.Spinner(c)
+			spinner(c)
 		})
 	})
 }

@@ -682,7 +682,7 @@ func (a *app) libraryView(c *ui.Context) {
 			pageTitle(c, m.LibraryTitle(), "")
 			switch {
 			case a.busy:
-				ui.Spinner(c)
+				spinner(c)
 			case a.libraryErr != nil:
 				failBlock(c, a.libraryErr(m), a.loadLibrary)
 			default:

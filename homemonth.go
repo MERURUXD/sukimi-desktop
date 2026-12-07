@@ -49,7 +49,7 @@ func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	if !wk.loaded || wk.start > home.MonthStart(a.now) {
 		b.body = func(c *ui.Context) {
 			if wk.err == nil {
-				ui.Box(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
+				ui.Box(c).Grow(1).Center().Children(func() { spinner(c) })
 			}
 		}
 		return b, true

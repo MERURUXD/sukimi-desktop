@@ -85,10 +85,19 @@ func TestSettingsPagesUseKit(t *testing.T) {
 		// 裸转圈只能放在行内（按钮旁、组标题旁）；占一组位置的载入用 settingsLoading
 		if _, name := selectorCall(call); name == "Margin" {
 			if inner, ok := call.Fun.(*ast.SelectorExpr).X.(*ast.CallExpr); ok {
-				if pkg, n := selectorCall(inner); pkg == "ui" && n == "Spinner" {
+				if id, ok := inner.Fun.(*ast.Ident); ok && id.Name == "spinner" {
 					t.Errorf("%s: 设置页的载入占位用 settingsLoading", pos)
 				}
 			}
+		}
+	})
+}
+
+// 载入指示一律走 spinner（Kubai 的 loader 图标），全应用同一个样子；ui.Spinner 是 mygo 自带的十二辐条。
+func TestSpinnersUseKubaiLoader(t *testing.T) {
+	eachCall(t, false, func(pos token.Position, _ string, call *ast.CallExpr) {
+		if pkg, name := selectorCall(call); pkg == "ui" && name == "Spinner" {
+			t.Errorf("%s 直接用了 ui.Spinner，载入指示请用 spinner", pos)
 		}
 	})
 }

@@ -963,7 +963,7 @@ func (a *app) readerView(c *ui.Context) {
 		m := locales.In(c.Locale())
 		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
 		a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
-			ui.Column(c).Fill().Center().Children(func() { ui.Spinner(c).Label(m.CommonLoading()) })
+			ui.Column(c).Fill().Center().Children(func() { spinner(c).Label(m.CommonLoading()) })
 			if !entering {
 				a.dragStrip(c)
 				navGlass(ui.Row(c).Absolute().Top(edge).Left(edge).Height(barH).Padding(barPad - 1).Radius(capsR).Center()).Children(func() {
@@ -1104,7 +1104,7 @@ func (a *app) pageBody(c *ui.Context, i int) {
 		})
 		return
 	}
-	ui.Column(c).Fill().Center().Children(func() { ui.Spinner(c) })
+	ui.Column(c).Fill().Center().Children(func() { spinner(c) })
 }
 
 func (a *app) pagedView(c *ui.Context, showTurn bool) {

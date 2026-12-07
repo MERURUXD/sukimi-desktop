@@ -214,7 +214,7 @@ func (a *app) trackerLoginPanel(c *ui.Context, l *trackerLogin) {
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			if l.listening || l.busy {
-				ui.Spinner(c).Size(14, 14)
+				spinner(c).Size(14, 14)
 			}
 			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Grow(1).MinWidth(0)
 		})

@@ -456,7 +456,7 @@ func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) 
 	}
 	b.OnClick(submit).Children(func() {
 		if a.busy {
-			ui.Spinner(c).Size(16, 16)
+			spinner(c).Size(16, 16)
 		}
 		ui.Text(c, text).FontSize(fontBody).FontWeight(600).SingleLine()
 	})

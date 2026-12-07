@@ -184,7 +184,7 @@ func kitButton(c *ui.Context, text string, opts kitButtonOpts) ui.Element {
 
 	b.Children(func() {
 		if opts.Loading {
-			ui.Spinner(c).Size(iconSize, iconSize).TextColor(fg).Shrink(0)
+			spinnerColored(c, fg).Size(iconSize, iconSize).Shrink(0)
 		} else if opts.Icon != nil {
 			op := float32(1)
 			if opts.Variant == btnGhost && !opts.On && !off {
@@ -333,7 +333,7 @@ func kitIconButton(c *ui.Context, label string, icon *ui.SVG, opts kitButtonOpts
 
 	b.Children(func() {
 		if opts.Loading {
-			ui.Spinner(c).Size(iconSize, iconSize).TextColor(fg)
+			spinnerColored(c, fg).Size(iconSize, iconSize)
 			return
 		}
 		op := float32(1)

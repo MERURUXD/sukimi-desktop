@@ -105,7 +105,7 @@ func (a *app) categoryRow(c *ui.Context, sh *categorySheet, k libraryCategoryCho
 	want := !k.inAll
 	row := kitCheckRow(c, "cat-"+strconv.Itoa(k.id), k.name, "", k.inAll, a.libraryWriting, func() {
 		if busy {
-			ui.Spinner(c).Size(14, 14).Opacity(0.6)
+			spinner(c).Size(14, 14).Opacity(0.6)
 		}
 		if some > 0 {
 			ui.Text(c, m.LibraryAlreadyInCategories(some)).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).Shrink(0)

@@ -260,7 +260,7 @@ var appIconGroups = []appIconGroup{
 			"copy", "maximize", "external-link", "globe", "link", "circle",
 			"more-horizontal", "eye", "eye-off", "pencil", "pencil-line",
 			"file-plus", "folders", "trash", "archive", "archive-restore",
-			"clock-plus", "clock-check",
+			"clock-plus", "clock-check", "loader",
 		},
 	},
 	{

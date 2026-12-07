@@ -219,7 +219,7 @@ func (a *app) downloadsView(c *ui.Context) {
 					switch {
 					case q.err != nil && !q.loaded:
 					case !q.loaded:
-						ui.Spinner(c)
+						spinner(c)
 					case len(rows) == 0:
 						emptyBlock(c, m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Margin(88, 0, 0, 0)
 					}
