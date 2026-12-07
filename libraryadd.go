@@ -42,7 +42,7 @@ func (a *app) addPill(c *ui.Context, m *manga) {
 	b := glassButton(ui.ButtonBase(c.Key("add-library")).Label(label).Height(36).Padding(0, 16, 0, 14).Gap(7).Radius(18), t, false).
 		Disabled(busy).Children(func() {
 		if busy {
-			ui.Spinner(c).Size(14, 14)
+			spinner(c).Size(14, 14)
 		} else {
 			ui.Icon(c, iconPlus).Size(14, 14)
 		}

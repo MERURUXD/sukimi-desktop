@@ -183,7 +183,7 @@ func (a *app) editTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v trackVi
 			}
 			trackField(c, m.TrackingSync(), func() {
 				if mt.running {
-					ui.Spinner(c).Size(14, 14).Opacity(0.6)
+					spinner(c).Size(14, 14).Opacity(0.6)
 				}
 			}, func() {
 				// 同步是次要操作，用小号玻璃按钮；三枚排一行平分宽度，放不下时按各自的完整宽度折行，长文案不被截断。
@@ -330,7 +330,7 @@ func (a *app) searchTrackSheet(c *ui.Context, d *detail, sh *trackSheet, v track
 		ui.Column(c).Gap(2).Label(locales.In(c.Locale()).TrackingSearchResults()).Children(func() {
 			switch {
 			case loading:
-				ui.Spinner(c).Margin(12, 0)
+				spinner(c).Margin(12, 0)
 			case msg != "":
 				ui.Text(c, msg).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(6, 8)
 			case len(hits) == 0:

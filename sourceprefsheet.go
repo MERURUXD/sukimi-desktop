@@ -33,7 +33,7 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 			ui.Column(c).Padding(0, 8).Children(func() {
 				switch {
 				case p.state.loading:
-					ui.Spinner(c).Margin(16, 0)
+					spinner(c).Margin(16, 0)
 				case p.state.err != nil:
 					problemLine(c, p.state.err(m), a.loadSourcePreferences)
 				case len(p.items) == 0 && len(p.login) == 0:

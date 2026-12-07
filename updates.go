@@ -538,7 +538,7 @@ func (a *app) updatesView(c *ui.Context) {
 				foot.Children(func() {
 					switch {
 					case u.loading:
-						ui.Spinner(c)
+						spinner(c)
 					case u.err != nil && len(days) > 0:
 						a.loadFailed(c, u)
 					}

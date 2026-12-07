@@ -92,7 +92,7 @@ func (a *app) serverConfSettings(c *ui.Context) {
 		problemLine(c, settingsErrorMessage(m, f.err), a.loadServerConf)
 		return
 	case !f.loaded:
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return
 	}
 	if f.saveErr != nil {

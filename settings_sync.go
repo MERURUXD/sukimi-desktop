@@ -266,7 +266,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	}
 	if !s.loaded {
 		sectionHead(c, m.SettingsSyncYomiTitle(), "", nil).Margin(30, 0, 6, 0)
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return
 	}
 	head := func(group settingsGroup) {
@@ -338,7 +338,7 @@ func (a *app) syncSettingsView(c *ui.Context) {
 	settingRow(c, m.SettingsSyncNow(), hint, func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if s.starting {
-				ui.Spinner(c).Size(14, 14).Opacity(0.7)
+				spinner(c).Size(14, 14).Opacity(0.7)
 			}
 			label := m.SettingsSyncNow()
 			if s.starting {

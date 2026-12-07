@@ -377,7 +377,7 @@ func (a *app) searchStatus(c *ui.Context, s *search) {
 		if a.sourcesFailed(s) {
 			text = m.BrowseSearchSourcesFailed()
 		} else if waiting > 0 || s.pending {
-			ui.Spinner(c).Size(13, 13)
+			spinner(c).Size(13, 13)
 			text = m.BrowseSearchProgress(total, waiting)
 		}
 		ui.Text(c, text).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
@@ -414,7 +414,7 @@ func (a *app) searchIsland(c *ui.Context, s *search) {
 	ui.Row(c).Height(barBtn).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, m.BrowseSearchTitle(s.q)).FontSize(fontBody).FontWeight(600).SingleLine().MaxWidth(220)
 		if waiting > 0 || s.pending {
-			ui.Spinner(c).Size(13, 13)
+			spinner(c).Size(13, 13)
 		}
 	})
 	a.searchLang(c, s, true)

@@ -197,7 +197,7 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 					case p.err != nil:
 						failBlockCentered(c, p.err(m), func() { a.loadSourcePage(p, len(p.items) == 0) })
 					case p.loading:
-						ui.Spinner(c)
+						spinner(c)
 					case len(p.items) == 0 && p.tab == 2:
 						emptyBlock(c, m.BrowseSourceNoSearchResults(p.searched), "")
 					case len(p.items) == 0:
@@ -259,7 +259,7 @@ func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta s
 				add := ui.ButtonBase(c.Key("add-library")).Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Absolute().Right(8).Top(8).Size(30, 30).Radius(15).Center().
 					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Disabled(adding).Children(func() {
 					if adding {
-						ui.Spinner(c).Size(14, 14).TextColor(ui.Hex("#ffffff"))
+						spinnerColored(c, ui.Hex("#ffffff")).Size(14, 14)
 					} else {
 						ui.Icon(c, iconPlus).Size(14, 14)
 					}

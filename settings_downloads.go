@@ -24,7 +24,7 @@ func (a *app) downloadSettingsView(c *ui.Context) {
 	}
 	if s.loading && s.global == nil && s.personal == nil {
 		sectionHead(c, m.SettingsServerDownloads(), "", nil).Margin(30, 0, 6, 0)
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return
 	}
 	if s.accountErr != nil {

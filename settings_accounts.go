@@ -177,7 +177,7 @@ func (a *app) usersSection(c *ui.Context) {
 		problemLine(c, m.SettingsUsersLoadFailed(errorDetail(m, v.loadErr)), a.loadUsers)
 		return
 	case !v.loaded:
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return
 	}
 	if v.problem != nil {

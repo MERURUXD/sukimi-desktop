@@ -580,7 +580,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 			// 有快照时章节照常列着，取最新的失败只在这里说
 			problemLine(c, d.err(m), func() { a.refreshDetail(d) })
 		case d.loading:
-			ui.Spinner(c).Label(m.CommonLoading())
+			spinner(c).Label(m.CommonLoading())
 		default:
 			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
 			// 宽度取上一帧排版结果，超三行才显示「更多」。
@@ -610,7 +610,7 @@ func (a *app) detailInfo(c *ui.Context, d *detail) {
 		}
 		a.heroActions(c, d)
 		if d.refreshing && !d.loading {
-			ui.Spinner(c).Label(m.CommonLoading())
+			spinner(c).Label(m.CommonLoading())
 		}
 	})
 }
@@ -737,7 +737,7 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 				case a.offlineHas(ch.id):
 					ui.Icon(c, iconOffline).Size(14, 14).Opacity(0.6).Label(m.DetailStoredLocally())
 				case a.offlineQueued(ch.id):
-					ui.Spinner(c).Size(13, 13).Label(m.DetailSavingLocally())
+					spinner(c).Size(13, 13).Label(m.DetailSavingLocally())
 				}
 			})
 			ui.Box(c).Width(chIconW).Center().Children(func() {

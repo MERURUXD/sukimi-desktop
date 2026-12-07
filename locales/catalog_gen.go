@@ -26371,6 +26371,16 @@ func (msgs Messages) LabIconNameListChecks() string {
 	return Catalog.Format(msgs.locale, "labIconNameListChecks", nil)
 }
 
+// LabIconNameLoader says "加载"
+// in the language the app shows.
+func LabIconNameLoader() string { return In(i18n.Locale()).LabIconNameLoader() }
+
+// LabIconNameLoader says "加载"
+// in the language of msgs.
+func (msgs Messages) LabIconNameLoader() string {
+	return Catalog.Format(msgs.locale, "labIconNameLoader", nil)
+}
+
 // LabIconNameMaximize says "全屏"
 // in the language the app shows.
 func LabIconNameMaximize() string { return In(i18n.Locale()).LabIconNameMaximize() }

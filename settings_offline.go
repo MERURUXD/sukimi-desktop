@@ -41,7 +41,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 	settingRow(c, m.SettingsOfflineLocation(), a.offlineRoot, func() {
 		ui.Row(c.Key("offline-dir")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if moving {
-				ui.Spinner(c).Size(16, 16)
+				spinner(c).Size(16, 16)
 			}
 			softButton(c.Key("settings-offline-open"), m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
 				if err := a.openOfflineDir(); err != nil {

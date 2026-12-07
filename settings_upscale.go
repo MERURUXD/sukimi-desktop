@@ -42,7 +42,7 @@ func (a *app) upscaleSettings(c *ui.Context) {
 			ui.Row(c.Key("upscale-engine-" + string(spec.ID))).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 				switch {
 				case job != nil:
-					ui.Spinner(c).Size(16, 16)
+					spinner(c).Size(16, 16)
 					softButton(c.Key("settings-upscale-cancel-"+string(spec.ID)), m.SettingsUpscaleCancel()).OnClick(func() {
 						a.cancelEngineInstall(spec.ID)
 					})

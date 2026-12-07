@@ -265,7 +265,7 @@ func (l *labState) feedbackPage(c *ui.Context) {
 				})
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).Size(18, 18)
+				spinner(c).Size(18, 18)
 				ui.Text(c, m.LabFbSpinnerLabel()).FontSize(fontSmall).TextColor(tk.InkMuted)
 			})
 		})

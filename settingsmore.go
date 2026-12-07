@@ -30,7 +30,7 @@ func spinRight(c *ui.Context, busy bool) func() {
 	if !busy {
 		return nil
 	}
-	return func() { ui.Spinner(c).Size(12, 12).Opacity(0.6) }
+	return func() { spinner(c).Size(12, 12).Opacity(0.6) }
 }
 
 func toolButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do func()) {
@@ -84,7 +84,7 @@ func (a *app) categorySettings(c *ui.Context) {
 	}
 	sectionHead(c, msgs.SettingsCategories(), "", spinRight(c, busy && m.state.loaded)).Margin(30, 0, 6, 0)
 	if m.state.loading && !m.state.loaded {
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 	}
 	if m.state.err != nil {
 		problemLine(c, m.state.err(locales.In(c.Locale())), a.loadCategoryManager)
@@ -216,7 +216,7 @@ func (a *app) extensionSettings(c *ui.Context) {
 	sectionHead(c, m.SettingsExtensionStores(), "", spinRight(c, !idle)).Margin(30, 0, 6, 0)
 	settingHint(c, m.SettingsTrustedRepositories())
 	if e.state.loading && !e.state.loaded {
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 	}
 	if e.state.err != nil {
 		problemLine(c, e.state.err(m), a.loadExtensionStores)
@@ -326,7 +326,7 @@ func (a *app) trackingSettings(c *ui.Context) {
 		return
 	}
 	if tr.loading && !tr.loaded {
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return
 	}
 	ui.Column(c).Margin(6, 0, 0, 0).Children(func() {

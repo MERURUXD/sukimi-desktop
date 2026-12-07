@@ -117,7 +117,7 @@ func (a *app) sourceFilterPanel(c *ui.Context, p *sourcePage) {
 				failBlockCentered(c, st.err(m), func() { a.loadSourceFilters(p) })
 				return
 			}
-			ui.Spinner(c)
+			spinner(c)
 		})
 		return
 	}

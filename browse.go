@@ -337,7 +337,7 @@ func (a *app) browseView(c *ui.Context) {
 							}
 						}).Disabled(a.extensionBusy())
 					case state.loading:
-						ui.Spinner(c)
+						spinner(c)
 					case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
 						body := m.BrowseNoSourcesBody()
 						if !a.admin() {

@@ -370,7 +370,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	if !s.loaded {
 		sectionHead(c, m.SettingsAutomaticBackup(), "", nil).Margin(30, 0, 6, 0)
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return
 	}
 	acc := s.snap.Access

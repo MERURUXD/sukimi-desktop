@@ -107,7 +107,7 @@ func libSrcLoading(c *ui.Context, s *libSrcSettings, reload func()) bool {
 		return false
 	}
 	if !s.loaded {
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return false
 	}
 	return true

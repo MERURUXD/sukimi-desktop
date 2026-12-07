@@ -148,7 +148,7 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 		})
 		return
 	case ms.srcState.loading:
-		ui.Spinner(c).Margin(20, 0).AlignSelf(ui.Center)
+		spinner(c).Margin(20, 0).AlignSelf(ui.Center)
 		return
 	}
 	none := 0
@@ -199,7 +199,7 @@ func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, faile
 		if failed {
 			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.retryMigrationSearch(h) })
 		} else {
-			ui.Spinner(c).Size(14, 14).Opacity(0.6)
+			spinner(c).Size(14, 14).Opacity(0.6)
 		}
 	})
 }
@@ -277,7 +277,7 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	}
 	if m.phase == migrationLoading {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(28, 8, 30).Children(func() {
-			ui.Spinner(c).Size(14, 14)
+			spinner(c).Size(14, 14)
 			ui.Text(c, locales.In(c.Locale()).MigrationUiFetchingChapters(s.to.sourceName)).FontSize(fontBody).TextColor(t.TextMuted)
 		})
 		a.migrationFooter(c, s, m)
@@ -370,7 +370,7 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 	switch m.phase {
 	case migrationRunning:
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
-			ui.Spinner(c).Size(14, 14)
+			spinner(c).Size(14, 14)
 			step := msg.MigrationUiInProgress()
 			if m.step != nil {
 				step = m.step(msg)
@@ -442,7 +442,7 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 		b := ui.ButtonBase(c.Key("mig-go")).Label(label).Height(36).Padding(0, 20).Gap(8).Radius(18).Disabled(off).
 			Children(func() {
 				if running {
-					ui.Spinner(c).Size(14, 14).TextColor(on)
+					spinnerColored(c, on).Size(14, 14)
 				}
 				ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
 			})

@@ -453,6 +453,8 @@ func labIconLabel(m locales.Messages, name string) string {
 		return m.LabIconNameList()
 	case "list-checks":
 		return m.LabIconNameListChecks()
+	case "loader":
+		return m.LabIconNameLoader()
 	case "maximize":
 		return m.LabIconNameMaximize()
 	case "minus":

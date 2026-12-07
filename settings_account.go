@@ -106,7 +106,7 @@ func (a *app) accountSettingsGroup(c *ui.Context, s *accountSettings, group sett
 		problemLine(c, settingsErrorMessage(m, s.err), a.loadAccountSettings)
 		return false
 	case !s.loaded:
-		ui.Spinner(c).Margin(12, 0)
+		spinner(c).Margin(12, 0)
 		return false
 	}
 	if s.failed == group && s.saving == "" {

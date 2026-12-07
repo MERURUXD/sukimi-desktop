@@ -249,7 +249,7 @@ func (a *app) historyFoot(c *ui.Context, h *history, b historyBuild) {
 		case h.err != nil:
 			failBlock(c, locales.In(c.Locale()).HistoryLoadFailed(h.err(locales.In(c.Locale()))), func() { a.loadHistory(h, false) })
 		case h.loading:
-			ui.Spinner(c)
+			spinner(c)
 		case b.shown == 0:
 			q := strings.TrimSpace(h.query)
 			title, hint := locales.In(c.Locale()).HistoryFinishedRecent(), locales.In(c.Locale()).HistoryUnfinishedHint()
