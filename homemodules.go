@@ -1,11 +1,15 @@
 package main
 
 import (
+	"cmp"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
+	"github.com/MERURUXD/sukimi-desktop/internal/marks"
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -44,8 +48,8 @@ var contStyles = []homeStyle{
 // w 是卡片内容区的实际宽度，各模块按它分档排版。
 type homeBlock struct {
 	meta   string
-	action func(c *ui.Context)
-	body   func(c *ui.Context)
+	action func()
+	body   func()
 }
 
 var homeModules = []homeModule{
@@ -125,7 +129,15 @@ func (a *app) homeCards(p *homePage, full float32) ([]homeCard, float32) {
 }
 
 func homeAllButton(key, label string, onClick func()) {
-	unported("homemodules.go:homeAllButton")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	hov := ui.NewSignal(false)
+	b := glassButton(ui.ButtonBase().Key(key).Label(label).Style(s.Height(ctrlH), s.Padding(0, 10, 0, 14), s.Gap(6), s.Radius(ctrlR)), c.Theme(), false)
+	b.OnHover(hov.Set)
+	b.Children(func() {
+		ui.Text(m.CommonAll()).Style(s.FontSize(fontBody), s.SingleLine(true))
+		animIcon(iconChevron, 14, iconAnimOpts{Hovered: hov.Get})
+	}).OnClick(act(onClick))
 }
 
 type homeTile struct {
@@ -162,15 +174,108 @@ var homeSwapAnim = ui.Animation{Duration: 260 * time.Millisecond, Ease: flightEa
 
 // batch 只有随机推荐用：换批时整排换 key，旧的逐张淡出下沉，等它们走完新的再逐张浮上来。
 func (a *app) homeTileRow(module string, tiles []homeTile, n int, w float32, batch int) {
-	unported("homemodules.go:app.homeTileRow")
+	c := ui.Current()
+	tw := homeTileWidth(w, n)
+	swap := module == "random" && !c.Preferences().ReduceMotion
+	ui.Row().Style(s.Gap(homeTileGap), s.Align(s.Start)).Children(func() {
+		for i, x := range tiles {
+			slot := module + ":" + strconv.Itoa(x.m.id)
+			if module == "random" {
+				slot = module + "#" + strconv.Itoa(batch) + ":" + strconv.Itoa(x.m.id)
+			}
+			tile := a.homeCoverTile(slot, x, tw)
+			if swap {
+				an := homeSwapAnim
+				an.Delay = time.Duration(i) * 30 * time.Millisecond
+				tile.Style(
+					s.Enter(s.Y(8), s.Opacity(0)),
+					s.Exit(s.Y(8), s.Opacity(0)),
+					ui.Animate(&ui.Transition{Animation: an, Colors: true, Opacity: true, Pose: true, AfterExits: true}),
+				)
+			}
+		}
+	})
 }
 
 func (a *app) homeCoverTile(slot string, x homeTile, w float32) ui.Element {
-	panic(unported("homemodules.go:app.homeCoverTile"))
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+	m := x.m
+	hov := ui.NewSignal(false)
+	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
+	tile := ui.Column().Key(slot).Label(m.title).Style(s.Gap(8), s.Width(w), s.NoShrink(true)).Focusable()
+	tile.OnHover(hov.Set)
+	var cover ui.Element
+	var sh func() coverShadow
+	open := act(func() {
+		var cur coverShadow
+		if sh != nil {
+			cur = sh()
+		}
+		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: cover.Bounds(), r: coverR, sh: cur})
+	})
+	a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
+	menuOpen := a.rowMenuOpen(slot)
+	active := func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }
+	lifted := func() bool { return hov.Get() || menuOpen() }
+	tile.Children(func() {
+		cover = ui.Box().Style(s.Width(w), s.Height(w*4/3), s.Radius(coverR), s.Overflow(s.Clip), s.Background(s.Palette.Surface))
+		cover.Children(func() {
+			a.coverArtLive(cover, m, active, "")
+		})
+		sh = liftCoverLive(cover, lifted)
+		a.flyingTo(m, false, slot, cover, sh())
+		ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+			ui.Text(m.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
+			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		})
+	})
+	tile.OnClick(open)
+	return tile
 }
 
 func (a *app) homeTileView(slot string, x homeTile) {
-	unported("homemodules.go:app.homeTileView")
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+	m := x.m
+	// 标签挂在可聚焦的外层容器上，封面未下载完成时也能正常读屏
+	label := m.title
+	if x.week {
+		label += "，" + x.sub
+		if x.done {
+			label += "，" + msgs.HomeRead()
+		}
+	}
+	hov := ui.NewSignal(false)
+	tile := ui.Column().Key(slot).Label(label).Style(s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0)).Focusable()
+	tile.OnHover(hov.Set)
+	var cover ui.Element
+	var sh func() coverShadow
+	open := act(func() {
+		var cur coverShadow
+		if sh != nil {
+			cur = sh()
+		}
+		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: cover.Bounds(), r: coverR, sh: cur})
+	})
+	a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
+	menuOpen := a.rowMenuOpen(slot)
+	active := func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }
+	lifted := func() bool { return hov.Get() || menuOpen() }
+	tile.Children(func() {
+		cover = ui.Box().Style(s.AspectRatio(3.0/4), s.Radius(coverR), s.Overflow(s.Clip), s.Background(s.Palette.Surface))
+		cover.Children(func() {
+			a.coverArtLive(cover, m, active, "")
+			homeTileMarks(x)
+		})
+		sh = liftCoverLive(cover, lifted)
+		a.flyingTo(m, false, slot, cover, sh())
+		ui.Column().Style(s.Gap(2), s.MinWidth(0)).Children(func() {
+			ui.Text(m.title).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true))
+			ui.Text(x.sub).Style(s.FontSize(fontSmall), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		})
+	})
+	tile.OnClick(open)
 }
 
 func homeTileMarks(x homeTile) {
@@ -224,13 +329,87 @@ func (a *app) homeWork(p *homePage, m *manga) home.Work {
 
 // 排除继续阅读和也在读里已有的作品，避免重复。
 func (a *app) staleBlock(p *homePage, w float32) (homeBlock, bool) {
-	panic(unported("homemodules.go:app.staleBlock"))
+	now := a.now.Unix()
+	msgs := a.messages()
+	shown := map[int]bool{}
+	for _, r := range p.reads {
+		shown[r.Manga] = true
+	}
+	works := a.homeWorks(func(m *manga) bool { return !shown[m.id] && home.Stale(a.homeWork(p, m), now) })
+	if len(works) == 0 {
+		return homeBlock{}, false
+	}
+	slices.SortStableFunc(works, func(x, y *manga) int { return cmp.Compare(y.read, x.read) })
+	n := homeTileCount(w)
+	tiles := make([]homeTile, 0, n)
+	for _, m := range works[:min(n, len(works))] {
+		tiles = append(tiles, homeTile{m: m, sub: joinDot(m.readName, msgs.HomeNotOpenedFor(homeElapsed(msgs, now-m.read)))})
+	}
+	return homeBlock{
+		meta: msgs.HomeHalfwayStale(home.StaleDays),
+		body: func() { a.homeTileRow("stale", tiles, n, w, 0) },
+	}, true
 }
 
 func (a *app) laterBlock(_ *homePage, w float32) (homeBlock, bool) {
-	panic(unported("homemodules.go:app.laterBlock"))
+	msgs := a.messages()
+	items := slices.DeleteFunc(slices.Clone(a.laterItems()), a.homeHidden)
+	if len(items) == 0 {
+		return homeBlock{}, false
+	}
+	times := a.markTimes(marks.Later)
+	slices.SortStableFunc(items, func(x, y *manga) int { return cmp.Compare(times[y.id], times[x.id]) })
+	n := homeTileCount(w)
+	now := a.now.Unix()
+	tiles := make([]homeTile, 0, n)
+	for _, m := range items[:min(n, len(items))] {
+		tiles = append(tiles, homeTile{m: m, sub: msgs.HomeAddedAt(homeAgo(msgs, times[m.id], now))})
+	}
+	return homeBlock{
+		meta: msgs.HomeWorks(len(items)),
+		action: func() {
+			homeAllButton("laterAll", msgs.HomeLaterAll(), func() {
+				// 侧栏切走不关详情：不收掉的话书库那栏还显示着它，看不到稍后再看（同 openFavorites）
+				a.section, a.detail, a.picking, a.shelf.category = sectionLib, nil, false, laterCategory
+				a.shelfList.ScrollTo(0, s.Start)
+			})
+		},
+		body: func() { a.homeTileRow("later", tiles, n, w, 0) },
+	}, true
 }
 
 func (a *app) randomBlock(p *homePage, w float32) (homeBlock, bool) {
-	panic(unported("homemodules.go:app.randomBlock"))
+	msgs := a.messages()
+	works := a.homeWorks(func(m *manga) bool { return home.NotStarted(a.homeWork(p, m)) })
+	if len(works) == 0 {
+		return homeBlock{}, false
+	}
+	n := homeTileCount(w)
+	batch := p.batch
+	picked := home.PickBatch(works, n, p.seed+":random", batch, func(m *manga) int { return m.id })
+	tiles := make([]homeTile, len(picked))
+	for i, m := range picked {
+		sub := m.sourceName
+		if sub == "" {
+			sub = msgs.HomeTotalChapters(m.total)
+		}
+		tiles[i] = homeTile{m: m, sub: sub}
+	}
+	b := homeBlock{
+		meta: msgs.HomeEmptyRandom(),
+		body: func() { a.homeTileRow("random", tiles, n, w, batch) },
+	}
+	if len(works) > n {
+		b.action = func() {
+			c := ui.Current()
+			hov := ui.NewSignal(false)
+			btn := glassButton(ui.ButtonBase().Key("shuffle").Label(msgs.HomeRandomNewBatch()).Style(s.Height(ctrlH), s.Padding(0, 14, 0, 12), s.Gap(6), s.Radius(ctrlR)), c.Theme(), false)
+			btn.OnHover(hov.Set)
+			btn.Children(func() {
+				animIcon(iconShuffle, 15, iconAnimOpts{Hovered: hov.Get})
+				ui.Text(msgs.HomeRandomNewBatchShort()).Style(s.FontSize(fontBody), s.SingleLine(true))
+			}).OnClick(act(func() { p.batch++ }))
+		}
+	}
+	return b, true
 }

@@ -126,7 +126,7 @@ type homeWeek struct {
 	day        int
 	prevDay    int
 	filter     string // "" 表示全部，其余为 LaneFavorite / LaneUpdates / LaneRecent
-	railScroll ui.ScrollState
+	railScroll *ui.ScrollState
 	drag       weekRailDrag
 	enterAt    time.Time
 
@@ -311,17 +311,93 @@ func (a *app) weekManga(p *homePage, id int) *manga {
 	return a.strayFrom(a.mangaRef(id, x.title, x.cover), x.source)
 }
 
+func (w *homeWeek) scroll() *ui.ScrollState {
+	if w.railScroll == nil {
+		w.railScroll = ui.NewScrollState()
+	}
+	return w.railScroll
+}
+
 func (w *homeWeek) selectDay(day int) {
-	unported("homeweek.go:homeWeek.selectDay")
+	day = min(max(day, 0), home.WeekDays-1)
+	if day == w.day {
+		return
+	}
+	w.prevDay, w.day = w.day, day
+	w.scroll().ScrollTo(0, 0)
+	w.railMoves++
 }
 
 func (w *homeWeek) toggleFilter(id string, lanes []home.Lane) {
-	unported("homeweek.go:homeWeek.toggleFilter")
+	if w.filter == id {
+		w.filter = ""
+	} else {
+		w.filter = id
+	}
+	if len(home.WeekDayEntries(lanes, w.day, w.filter)) == 0 {
+		for d := range home.WeekDays {
+			if len(home.WeekDayEntries(lanes, d, w.filter)) > 0 {
+				w.prevDay, w.day = w.day, d
+				break
+			}
+		}
+	}
+	w.scroll().ScrollTo(0, 0)
+	w.railMoves++
 }
 
 // 更新没取到时阅读记录照常排（它们来自另一个请求），报错放在标题行。
 func (a *app) weekBlock(p *homePage, w float32) (homeBlock, bool) {
-	panic(unported("homeweek.go:app.weekBlock"))
+	wk := &p.week
+	m := a.messages()
+	if !wk.loaded && wk.err == nil {
+		return homeBlock{}, false
+	}
+	lanes := a.weekLanes(p)
+	wk.day = min(max(wk.day, 0), home.WeekDays-1)
+	if wk.filter != "" && !slicesContainsLane(lanes, wk.filter) {
+		wk.filter = ""
+	}
+	compact := w < weekCompactAt
+	stats := home.WeekDayStats(lanes)
+	slotMax := 10
+	if compact {
+		slotMax = 6
+	}
+	step, slots := home.WeekSlots(stats, slotMax)
+
+	var b homeBlock
+	if len(lanes) > 0 && !compact {
+		sum := homeWeekSummary(m, lanes, home.Partial([]int64{wk.oldestRead}, wk.readsFull, a.now))
+		if step > 1 {
+			sum = joinDot(sum, m.HomeWeekSlotScale(step))
+		}
+		b.meta = sum
+	}
+	switch {
+	case wk.err != nil:
+		b.action = func() { a.weekError(p, m.HomeRetryWeek()) }
+	case len(lanes) > 0:
+		b.action = func() { a.weekHeaderActions(wk, lanes, stats, compact) }
+	}
+	switch {
+	case len(lanes) == 0 && wk.err != nil:
+		b.body = func() {}
+	case len(lanes) == 0:
+		b.body = func() {
+			c := ui.Current()
+			m := locales.In(c.Locale())
+			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+				ui.Text(m.HomeWeekEmptyTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+				ui.Text(m.HomeWeekEmptyHint()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			})
+		}
+	case compact:
+		b.body = func() { a.weekCompactBody(p, lanes, stats, slots, w) }
+	default:
+		b.body = func() { a.weekFullBody(p, lanes, stats, slots, w) }
+	}
+	return b, true
 }
 
 func slicesContainsLane(lanes []home.Lane, id string) bool {
@@ -334,7 +410,66 @@ func slicesContainsLane(lanes []home.Lane, id string) bool {
 }
 
 func (a *app) weekHeaderActions(wk *homeWeek, lanes []home.Lane, stats [home.WeekDays]home.WeekDayCounts, compact bool) {
-	unported("homeweek.go:app.weekHeaderActions")
+	c := ui.Current()
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	pal := weekColors(t)
+	h := float32(ctrlH)
+	if compact {
+		h = 28
+	}
+	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+		for _, id := range []string{home.LaneFavorite, home.LaneUpdates, home.LaneRecent} {
+			if !slicesContainsLane(lanes, id) {
+				continue
+			}
+			id := id
+			count := 0
+			for _, st := range stats {
+				count += st.For(id)
+			}
+			focused := wk.filter == id
+			dimmed := wk.filter != "" && !focused
+			short := homeWeekFilterShort(msgs, id)
+			full := homeWeekFilterFull(msgs, id)
+			bg := style.Transparent
+			if focused {
+				bg = pal.pill
+			}
+			op := float32(1)
+			if dimmed {
+				op = 0.45
+			}
+			btn := ui.ButtonBase().Key("weekFilter:"+id).Label(msgs.HomeWeekFilterLabel(full, count)).Checked(focused).Style(
+				style.Height(h), style.Padding(0, 10), style.Gap(6), style.Radius(h/2), style.Align(style.Center),
+				style.Background(bg), style.Opacity(op), style.Hover(style.Background(pal.hover)),
+			).Children(func() {
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true), style.Background(pal.forLane(id)))
+				lw, nw := style.Weight(400), style.Weight(600)
+				if focused {
+					lw, nw = 600, style.Bold
+				}
+				ui.Text(short).Style(style.FontSize(fontSmall), style.FontWeight(lw), style.SingleLine(true))
+				ui.Text(strconv.Itoa(count)).Style(style.FontSize(fontSmall), style.FontWeight(nw), style.FontFeatures("tnum"), style.SingleLine(true))
+			})
+			btn.OnClick(act(func() { wk.toggleFilter(id, lanes) }))
+		}
+		target := wk.filter
+		if target == "" {
+			if slicesContainsLane(lanes, home.LaneUpdates) {
+				target = home.LaneUpdates
+			} else {
+				target = lanes[0].ID
+			}
+		}
+		g := weekGo[target]
+		action := homeLaneAction(msgs, target)
+		btn := weekIconButton("weekAction", action, action, iconArrowUpRight)
+		if compact {
+			btn.Style(style.Width(28), style.Height(28), style.Radius(14))
+		}
+		btn.OnClick(act(func() { g.do(a) }))
+	})
 }
 
 func (a *app) weekFullBody(p *homePage, lanes []home.Lane, stats [home.WeekDays]home.WeekDayCounts, slots [home.WeekDays][]home.WeekCat, w float32) {
@@ -413,28 +548,447 @@ type (
 )
 
 func (a *app) weekBarChart(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, stats [home.WeekDays]home.WeekDayCounts, slots [home.WeekDays][]home.WeekCat, chartW, chartH float32, mini bool) {
-	unported("homeweek.go:app.weekBarChart")
+	c := ui.Current()
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	wk := &p.week
+	pal := weekColors(t)
+
+	cols := home.WeekDays
+	colGap := float32(weekSlotGap)
+	colW := (chartW - float32(cols-1)*colGap) / float32(cols)
+	colPitch := colW + colGap
+
+	padY := float32(8)
+	pillW, pillH, pillGap := float32(24), float32(6), float32(3)
+	slotCount := 10
+	stackTop := float32(30)
+	if mini {
+		padY = 4
+		pillW = min(24, max(16, colW-8))
+		pillH, pillGap = 5, 2
+		slotCount = 6
+		stackTop = 23
+	}
+	pillPitch := pillH + pillGap
+	pillR := pillH / 2
+	stackBottom := stackTop + float32(slotCount)*pillH + float32(slotCount-1)*pillGap
+
+	type hvState struct {
+		day  int
+		kind home.WeekCat
+	}
+	hvSig := ui.NewSignal(hvState{day: -1})
+
+	chart := ui.Box().Key("weekChart").Style(style.Width(chartW), style.Height(chartH)).Role(ui.RoleGroup).Label(msgs.HomeWeekDayRegionLabel())
+	chart.OnPointerMove(func(px, py float32) {
+		col := min(max(int(px/colPitch), 0), cols-1)
+		kind := home.WeekCatNone
+		litCount := 0
+		for _, k := range slots[col] {
+			if k != home.WeekCatNone {
+				litCount++
+			}
+		}
+		if litCount > 0 {
+			litTop := stackBottom - float32(litCount)*pillPitch
+			if py >= litTop && py <= stackBottom {
+				idx := min(max(int((stackBottom-py)/pillPitch), 0), litCount-1)
+				kind = slots[col][idx]
+			}
+		}
+		hvSig.Set(hvState{day: col, kind: kind})
+	})
+	chart.OnHover(func(in bool) {
+		if !in {
+			hvSig.Set(hvState{day: -1})
+		}
+	})
+
+	chart.Children(func() {
+		ui.Box().Key("dayPill").Style(
+			style.Position(style.Absolute), style.Top(0), style.Left(float32(wk.day)*colPitch),
+			style.Width(colW), style.Height(chartH), style.Radius(coverR), style.Background(pal.pill),
+		).IgnoreInput(true)
+
+		for i, d := range days {
+			i := i
+			cStat := stats[i]
+			shownCount := cStat.For(wk.filter)
+			countStr := "·"
+			if shownCount > 0 {
+				countStr = strconv.Itoa(shownCount)
+			}
+			active := i == wk.day
+			name := homeWeekDayName(msgs, d.Date, i)
+			date := homeDateShort(msgs, d.Date)
+			summary := weekDayHeroSummary(msgs, cStat, wk.filter)
+
+			btn := ui.ButtonBase().Key("dayCol:"+strconv.Itoa(i)).
+				Label(msgs.HomeWeekDayButton(name, date, summary)).
+				Style(
+					style.Position(style.Absolute), style.Left(float32(i)*colPitch), style.Top(0),
+					style.Width(colW), style.Height(chartH), style.Radius(coverR), style.Padding(padY, 0),
+					style.Direction(style.Vertical), style.Justify(style.SpaceBetween), style.Align(style.Center),
+				)
+			if !active {
+				btn.Style(style.Hover(style.Background(pal.hover)))
+			}
+			btn.Children(func() {
+				wkCol := style.Palette.TextMuted
+				wkWeight := style.Weight(500)
+				if active {
+					wkCol, wkWeight = style.Palette.Text, style.Bold
+				}
+				ui.Text(msgs.HomeWeekdayNarrow(d.Date)).Style(style.FontSize(fontSmall), style.FontWeight(wkWeight), style.TextColor(wkCol), style.SingleLine(true))
+				if !mini {
+					numCol := style.Palette.TextMuted
+					if active && shownCount > 0 {
+						numCol = style.Palette.Text
+					}
+					ui.Text(countStr).Style(style.FontSize(fontSmall), style.FontWeight(wkWeight), style.TextColor(numCol), style.FontFeatures("tnum"), style.SingleLine(true))
+				}
+			})
+			btn.OnClick(act(func() { wk.selectDay(i) }))
+		}
+
+		bars := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
+		ui.Effect(func() {
+			hvSig.Get()
+			bars.Repaint()
+		})
+		bars.Draw(func(pt *ui.Painter, r ui.Rect) {
+			hv := hvSig.Peek()
+			elapsed := time.Duration(1 << 60)
+			if !wk.enterAt.IsZero() && !kitPainterPrefs(pt).ReduceMotion {
+				elapsed = pt.Now().Sub(wk.enterAt)
+			}
+			moving := false
+			for col := range cols {
+				cx := r.X + float32(col)*colPitch + (colW-pillW)/2
+				selected := col == wk.day
+				hoveredCol := col == hv.day
+				for sIdx := range slotCount {
+					kind := slots[col][sIdx]
+					y := r.Y + stackBottom - float32(sIdx)*pillPitch - pillH
+					pt.Fill(ui.Rect{X: cx, Y: y, W: pillW, H: pillH}, pal.slotOff, pillR)
+					if kind == home.WeekCatNone {
+						continue
+					}
+					delay := time.Duration(col)*weekEnterCol + time.Duration(sIdx)*weekEnterSlot
+					prog := clamp01(float32(elapsed-delay) / float32(weekEnterFade))
+					if prog < 1 {
+						moving = true
+					}
+					if prog <= 0 {
+						continue
+					}
+					alpha := float32(0.72)
+					if selected {
+						alpha = 1
+					}
+					if wk.filter != "" && kind.LaneID() != wk.filter {
+						alpha = 0.14
+					}
+					wExtra := float32(0)
+					if hoveredCol {
+						switch {
+						case hv.kind != home.WeekCatNone && kind == hv.kind:
+							wExtra = 3
+						case hv.kind == home.WeekCatNone:
+							wExtra = 1.5
+						}
+					}
+					sc := 0.82 + 0.18*statsEase(prog)
+					dw := (pillW + wExtra) * sc
+					dh := pillH * sc
+					box := ui.Rect{X: cx + (pillW-dw)/2, Y: y + (pillH-dh)/2, W: dw, H: dh}
+					pt.Fill(box, fadeColor(pal.forCat(kind), alpha*prog), pillR*sc)
+				}
+			}
+			if moving {
+				pt.RepaintNext()
+			}
+		})
+
+		ui.DynamicOn(hvSig.Get, func(hv hvState) {
+			if hv.day >= 0 {
+				a.weekBarTooltip(p, lanes, days, stats, hv.day, hv.kind, colW, colPitch, chartW, chartH, true, true, pal)
+			}
+		})
+	})
 }
 
 func (a *app) weekBarTooltip(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, stats [home.WeekDays]home.WeekDayCounts, day int, kind home.WeekCat, colW, colPitch, chartW, chartH float32, shown, on bool, pal weekPalette) {
-	unported("homeweek.go:app.weekBarTooltip")
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+	d := days[day]
+	cStat := stats[day]
+	dayName := homeWeekDayName(msgs, d.Date, day)
+	date := homeDateShort(msgs, d.Date)
+
+	tipW := min(weekTipW, chartW)
+	cx := float32(day)*colPitch + colW/2
+	x := min(max(cx-tipW/2, 0), max(chartW-tipW, 0))
+
+	tip := ui.Column().Key("weekTip").Style(
+		style.Position(style.Absolute), style.Left(x), style.Width(tipW), style.Bottom(chartH+weekTipGap),
+		style.Padding(10-1, 12-1, 10-1, 12-1), style.Gap(6), style.Radius(16), style.ZIndex(5), style.Origin(0.5, 1),
+	).IgnoreInput(true)
+	navGlass(tip)
+
+	tip.Children(func() {
+		entries := home.WeekDayEntries(lanes, day, kind.LaneID())
+		if kind != home.WeekCatNone && len(entries) > 0 {
+			laneID := kind.LaneID()
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.NoShrink(true), style.Background(pal.forCat(kind)))
+				ui.Text(homeWeekFilterFull(msgs, laneID)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				ui.Text(dayName+" "+date).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+			})
+			metric := weekDayHeroSummary(msgs, cStat, laneID)
+			ui.Text(metric).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
+			var titles []string
+			for _, e := range entries[:min(2, len(entries))] {
+				titles = append(titles, a.weekManga(p, e.Manga).title)
+			}
+			line := strings.Join(titles, "、")
+			if len(entries) > 2 {
+				line = msgs.HomeWeekTooltipTitlesMore(line, len(entries))
+			}
+			ui.Text(line).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+			return
+		}
+
+		totalStr := msgs.HomeWeekDayNoActivity()
+		if cStat.Total > 0 {
+			totalStr = msgs.HomeWeekDayTotal(cStat.Total)
+		}
+		ui.Row().Style(style.Gap(6), style.Align(style.Baseline)).Children(func() {
+			ui.Text(dayName+" · "+date).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+			ui.Text(totalStr).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+		})
+		for _, r := range []struct {
+			cat home.WeekCat
+			n   int
+			val string
+		}{
+			{home.WeekCatFavorite, cStat.Favorite, msgs.HomeWorks(cStat.Favorite) + " · " + msgs.HomeChapters(cStat.FavChapters)},
+			{home.WeekCatUpdates, cStat.Updates, msgs.HomeWorks(cStat.Updates) + " · " + msgs.HomeChapters(cStat.UpdChapters)},
+			{home.WeekCatRecent, cStat.Recent, msgs.HomeWorks(cStat.Recent)},
+		} {
+			if r.n == 0 {
+				continue
+			}
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Box().Style(style.Width(7), style.Height(7), style.Radius(3.5), style.NoShrink(true), style.Background(pal.forCat(r.cat)))
+				ui.Text(homeWeekFilterFull(msgs, r.cat.LaneID())).Style(style.FontSize(fontSmall), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+				ui.Text(r.val).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+			})
+		}
+	})
 }
 
 func (a *app) weekCoverRail(p *homePage, lanes []home.Lane, days [home.WeekDays]home.Day, railW, railH float32, mini bool) {
-	unported("homeweek.go:app.weekCoverRail")
+	c := ui.Current()
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	wk := &p.week
+	pal := weekColors(t)
+	entries := home.WeekDayEntries(lanes, wk.day, wk.filter)
+
+	ui.Box().Style(style.Width(railW), style.Height(railH), style.Overflow(style.Clip)).Children(func() {
+		if len(entries) == 0 {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Text(homeWeekEmptyFilter(msgs, wk.filter)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			})
+			return
+		}
+
+		gap := float32(weekRailGap)
+		tileW := float32(weekCoverW)
+		fadeW := float32(weekFadeW)
+		if mini {
+			gap, tileW, fadeW = weekMiniGap, weekMiniCoverW, weekMiniFadeW
+		}
+
+		sc := wk.scroll()
+		rail := ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(style.Fill), style.Height(style.Fill), style.Gap(gap), style.Padding(0, 4), style.Align(style.Center)).
+			Key("weekRail").TrackScroll(sc).Scrollbars(false).Label(msgs.HomeWeekWorksScrollLabel())
+		a.handleWeekRailDrag(wk, rail, "rail")
+		mo := wk.railMotion()
+		dir := float32(1)
+		if wk.day < wk.prevDay {
+			dir = -1
+		}
+		rail.Children(func() {
+			for idx, e := range entries {
+				a.weekRailTile(p, wk, e, idx, tileW, dir, mo, pal)
+			}
+		})
+
+		card := homeCardColor(t)
+		cardClear := card
+		cardClear.A = 0
+		ui.Box().Key("weekFadeL").Style(
+			style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(fadeW),
+			ui.GradientFill(ui.LinearGradient{Angle: 90, From: card, To: cardClear}),
+			style.Opacity(func() float32 { return boolF(sc.X() > 4) }),
+		).IgnoreInput(true)
+		ui.Box().Key("weekFadeR").Style(
+			style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Right(0), style.Width(fadeW),
+			ui.GradientFill(ui.LinearGradient{Angle: 270, From: card, To: cardClear}),
+			style.Opacity(func() float32 { return boolF(sc.MaxX() > 4 && sc.X() < sc.MaxX()-4) }),
+		).IgnoreInput(true)
+	})
 }
 
-type (
-	weekFadeLeftKey  struct{}
-	weekFadeRightKey struct{}
-)
-
 func (a *app) handleWeekRailDrag(wk *homeWeek, el ui.Element, source string) {
-	unported("homeweek.go:app.handleWeekRailDrag")
+	sc := wk.scroll()
+	var lastX float32
+	el.OnPointer(func(e ui.PointerEvent) {
+		switch e.Kind {
+		case ui.PointerPress:
+			if e.Button != 0 {
+				return
+			}
+			wk.drag = weekRailDrag{active: true, source: source}
+			lastX = e.X
+		case ui.PointerMove:
+			if !wk.drag.active || wk.drag.source != source {
+				return
+			}
+			dx := e.X - lastX
+			lastX = e.X
+			if dx < 0 {
+				wk.drag.dist -= dx
+			} else {
+				wk.drag.dist += dx
+			}
+			if wk.drag.dist > 4 {
+				wk.drag.moved = true
+			}
+			if wk.drag.moved && dx != 0 {
+				target := min(max(sc.X()-dx, 0), sc.MaxX())
+				sc.ScrollTo(target, 0)
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if wk.drag.active && wk.drag.source == source {
+				wk.drag.active = false
+			}
+		}
+	})
 }
 
 func (a *app) weekRailTile(p *homePage, wk *homeWeek, e home.WeekEntry, idx int, tileW, dir float32, mo weekMotion, pal weekPalette) {
-	unported("homeweek.go:app.weekRailTile")
+	c := ui.Current()
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	m := a.weekManga(p, e.Manga)
+	isRecent := e.Kind == home.LaneRecent
+	isFav := e.Favorite || e.Kind == home.LaneFavorite
+
+	var sub string
+	var badge string
+	var done, hasBar bool
+	var pct int
+	switch {
+	case isRecent && e.Pct >= 100:
+		sub, done, hasBar, pct = e.Chapter+" · "+msgs.HomeFinishedReading(), true, true, 100
+	case isRecent && e.Pct >= 0:
+		sub, hasBar, pct = e.Chapter+" · "+msgs.HomeWeekReadingPercent(e.Pct), true, e.Pct
+	case isRecent:
+		sub = e.Chapter
+	case e.Chapters > 1:
+		sub, badge, done = msgs.HomeChapters(e.Chapters), "+"+strconv.Itoa(e.Chapters), e.Done()
+		if e.Unread > 0 && e.Unread < e.Chapters {
+			sub += " · " + msgs.HomeUnreadShort(e.Unread)
+		}
+	default:
+		sub, done = e.Chapter, e.Done()
+	}
+
+	label := m.title
+	if sub != "" {
+		label += "，" + sub
+	}
+	if done && !isRecent {
+		label += "，" + msgs.HomeRead()
+	}
+
+	slot := "week:" + strconv.Itoa(wk.day) + ":" + e.Kind + ":" + strconv.Itoa(m.id)
+	hov := ui.NewSignal(false)
+	tile := ui.Column().Key(slot).Label(label).Style(style.Gap(8), style.Width(tileW), style.NoShrink(true)).Focusable()
+	tile.OnHover(hov.Set)
+	var cover ui.Element
+	var sh func() coverShadow
+	open := act(func() {
+		if wk.drag.moved {
+			wk.drag = weekRailDrag{}
+			return
+		}
+		wk.drag = weekRailDrag{}
+		var cur coverShadow
+		if sh != nil {
+			cur = sh()
+		}
+		a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: cover.Bounds(), r: coverR, sh: cur})
+	})
+	a.rowMenu(tile, slot, msgs.HomeModuleActions(m.title), func() []menuItem { return a.homeTileMenu(m, open) })
+
+	an := weekPushSpring
+	an.Delay = time.Duration(min(idx, 6)) * 28 * time.Millisecond
+	enterPose(tile, mo, style.Transform{X: dir * 12, Scale: 0.96}, an)
+
+	menuOpen := a.rowMenuOpen(slot)
+	active := func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }
+	lifted := func() bool { return hov.Get() || menuOpen() }
+
+	tile.Children(func() {
+		cover = ui.Box().Style(style.Width(tileW), style.Height(tileW*4/3), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+		cover.Children(func() {
+			a.coverArtLive(cover, m, active, "")
+			if done {
+				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(readVeil(t)))
+			}
+			if badge != "" {
+				ui.Row().Style(style.Position(style.Absolute), style.Top(8), style.Left(8), style.Height(20), style.Padding(0, 8), style.Radius(10), style.Align(style.Center), style.Background(style.Palette.Text)).Children(func() {
+					ui.Text(badge).Style(style.FontSize(fontSmall), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.TextColor(style.Palette.Background), style.SingleLine(true))
+				})
+			}
+			if isFav {
+				ui.Box().Style(style.Position(style.Absolute), style.Top(8), style.Right(8), style.Width(20), style.Height(20), style.Radius(10), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Text)).Children(func() {
+					ui.Icon(iconStarFill).Style(style.Width(12), style.Height(12), style.TextColor(pal.fav))
+				})
+			}
+			if hasBar {
+				ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(4), style.Background(style.RGBA(0, 0, 0, 0.3))).Children(func() {
+					ui.Box().Style(style.Grow(float32(pct)), style.Basis(0), style.Background(pal.rec))
+					ui.Box().Style(style.Grow(float32(100-pct)), style.Basis(0))
+				})
+			}
+		})
+		sh = liftCoverLive(cover, lifted)
+		a.flyingTo(m, false, slot, cover, sh())
+
+		ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+			fw, col := style.Weight(600), style.Palette.Text
+			if done {
+				fw, col = 500, style.Palette.TextMuted
+			}
+			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(fw), style.TextColor(col), style.SingleLine(true))
+			if sub != "" {
+				ui.Row().Style(style.Gap(4), style.Align(style.Center), style.MinWidth(0)).Children(func() {
+					if isRecent {
+						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true), style.Background(pal.rec))
+					}
+					ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
+				})
+			}
+		})
+	})
+	tile.OnClick(open)
+	a.handleWeekRailDrag(wk, tile, slot)
 }
 
 func (a *app) weekError(p *homePage, retry string) {
@@ -571,11 +1125,101 @@ type weekPopup struct {
 
 // trigger：这一帧按在了切换浮层的格子上，交给格子自己切换，不算点在外面。
 func (a *app) weekPop(p *homePage, d weekPopup, body ui.Element, bodyW float32, trigger bool) {
-	unported("homeweek.go:app.weekPop")
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+	w := &p.week
+	w.popOwner = d.owner
+	var open, done []home.Entry
+	for _, e := range d.entries {
+		if e.Done() {
+			done = append(done, e)
+		} else {
+			open = append(open, e)
+		}
+	}
+	cols := popCols(bodyW, len(d.entries))
+	popW := popWidth(cols)
+	need := popHeight(cols, len(open), len(done))
+	if len(open) == 0 || len(done) == 0 {
+		need = popHeight(cols, len(d.entries))
+	}
+	win := ui.Untrack(c.Size().Get)
+	view := ui.Rect{W: win.Width, H: win.Height}
+	up, h := popSide(d.anchor.Y, d.anchor.H, need, view)
+	scroll := h < need
+	left := popX(d.anchor, bodyW, popW)
+	top := d.anchor.Y + d.anchor.H + popGap
+	if up {
+		top = d.anchor.Y - popGap - h
+	}
+
+	tray := ui.Column().Key("weekPop:"+d.slot).Style(
+		style.Position(style.Absolute), style.Left(left), style.Top(top),
+		style.Width(popW), style.Height(h), style.Padding(popPadT-1, popPadX-1, popPadB-1, popPadX-1),
+		style.Radius(chromeR), style.ZIndex(4),
+	)
+	navGlass(tray)
+	tray.OnPressOutside(act(w.closeTray))
+	ui.Shortcut(0, ui.KeyEscape, act(w.closeTray))
+	tray.Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(0, 0, 16, 0), style.NoShrink(true)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(d.title).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+				ui.Text(d.meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			})
+			g := weekGo[d.lane]
+			action := homeLaneAction(msgs, d.lane)
+			weekIconButton("laneAction", action, action, iconArrowUpRight).OnClick(act(func() { g.do(a) }))
+			weekIconButton("close", msgs.HomeCloseTray(), msgs.HomeCloseTrayShortcut(), iconClose).OnClick(act(w.closeTray))
+		})
+		group := func(name string, entries []home.Entry, top float32, first int) {
+			ui.Column().Style(style.Margin(top, 0, 0, 0), style.NoShrink(true)).Children(func() {
+				if name != "" {
+					ui.Text(name).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Margin(0, 0, 12, 0), style.SingleLine(true))
+				}
+				tiles := a.weekTiles(p, d.kind, entries)
+				if d.flip {
+					for i := range tiles {
+						x := &tiles[i]
+						x.motion, x.order = d.motion, first+i
+						if d.match != nil {
+							x.match, x.wk = d.match(x.m.id), w
+						}
+					}
+				}
+				a.weekTileGrid(d.slot, tiles, cols, popTileGap, popRowGap)
+			})
+		}
+		groups := func() {
+			if len(open) > 0 && len(done) > 0 {
+				group(msgs.HomeWeekUnfinishedGroup(len(open)), open, 0, 0)
+				group(msgs.HomeWeekFinishedGroup(len(done)), done, popGroupY, len(open))
+			} else {
+				group("", d.entries, 0, 0)
+			}
+		}
+		if scroll {
+			ui.ScrollView().Style(style.Grow(1), style.MinHeight(0)).Children(func() { ui.Column().Children(groups) })
+		} else {
+			groups()
+		}
+	})
 }
 
 func weekIconButton(key, label, tip string, icon *ui.SVG) ui.Element {
-	panic(unported("homeweek.go:weekIconButton"))
+	c := ui.Current()
+	t := c.Theme()
+	hov := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Label(label).Tooltip(tip).Style(
+		style.Width(32), style.Height(32), style.Radius(16),
+		style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+		style.Background(weekSoft(t)), style.Hover(style.Background(weekHover)),
+	)
+	b.OnHover(hov.Set)
+	b.Children(func() {
+		animIcon(icon, 14, iconAnimOpts{Hovered: hov.Get})
+	})
+	return b
 }
 
 func (a *app) weekTiles(p *homePage, kind home.LaneKind, entries []home.Entry) []homeTile {

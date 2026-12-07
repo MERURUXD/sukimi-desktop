@@ -38,7 +38,8 @@ type homePage struct {
 	addAt    ui.Rect
 	week     homeWeek
 	stats    homeStats
-	scroll   ui.ScrollState
+	drag     homeDrag
+	scroll   *ui.ScrollState
 }
 
 // 不直接持有 *manga：最近阅读可能早于书库到达，按 id 每帧用 mangaRef 关联。
@@ -69,7 +70,7 @@ func (a *app) openHome() *homePage {
 		return p
 	}
 	// 单次运行内保持同一种子（网页版每次打开页面换种子）
-	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36)}
+	p := &homePage{seed: strconv.FormatInt(a.now.UnixNano(), 36), scroll: ui.NewScrollState()}
 	a.homePage = p
 	p.week.monthSeen = a.homeShows("month") // 月历露着就一开始从月初取，免得先取这一周再重取
 	a.loadHome(p)
@@ -169,18 +170,38 @@ func (p *homePage) current() (homeRead, bool) {
 }
 
 func (a *app) homeView() {
+	c := ui.Current()
 	p := a.openHome()
+	if p.scroll == nil {
+		p.scroll = ui.NewScrollState()
+	}
 	a.syncHomeHide()
+	ui.Watch(epoch.Get, func(_, _ int) {
+		a.openHome()
+		a.syncHomeHide()
+	})
 	box := ui.Box().Style(style.Grow(1))
-	full := max(box.LayoutBounds().W-pageLeft-shelfRight, 0)
-	p.full = full
-	cards, gridH := a.homeCards(p, full)
+	boxSize := box.Size()
+	winSize := c.Size()
 	box.Children(func() {
-		ui.ScrollView().TrackScroll(&p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.ScrollView().TrackScroll(p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Column().Style(style.Padding(shelfTop, shelfRight, homeBottom, pageLeft)).Children(func() {
 				a.homeTitle(p)
-				a.homeNotice(p)
-				a.homeGrid(p, cards, gridH)
+				ui.Dynamic(func() {
+					epoch.Get()
+					a.homeNotice(p)
+				})
+				ui.Dynamic(func() {
+					epoch.Get()
+					bw := boxSize.Get().Width
+					if bw <= 0 {
+						bw = winSize.Get().Width
+					}
+					full := max(bw-pageLeft-shelfRight, 0)
+					p.full = full
+					cards, gridH := a.homeCards(p, full)
+					a.homeGrid(p, cards, gridH)
+				})
 			})
 		})
 	})
@@ -213,5 +234,5 @@ func (a *app) homeNotice(p *homePage) {
 	default:
 		return
 	}
-	pageProblem(msg, retry).Style(style.Margin(0, 0, homeTitleGap, 0))
+	pageProblem(msg, act(retry)).Style(style.Margin(0, 0, homeTitleGap, 0))
 }

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"strconv"
+	"time"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -36,7 +39,27 @@ func (a *app) weekMonth(p *homePage) home.Month {
 
 // 已启用时即使本月无更新也画整张日历，避免刚加回时模块不可见。
 func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
-	panic(unported("homemonth.go:app.monthBlock"))
+	wk := &p.week
+	m := a.messages()
+	b := homeBlock{meta: homeMonthHeading(m, a.now)}
+	if wk.err != nil {
+		b.meta = ""
+		b.action = func() { a.weekError(p, m.HomeRetryMonth()) }
+	}
+	if !wk.loaded || wk.start > home.MonthStart(a.now) {
+		b.body = func() {
+			if wk.err == nil {
+				ui.Box().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
+			}
+		}
+		return b, true
+	}
+	mon := a.weekMonth(p)
+	if wk.err == nil {
+		b.meta = homeMonthSummary(m, mon, a.now)
+	}
+	b.body = func() { a.monthGrid(p, mon, w) }
+	return b, true
 }
 
 func (w *homeWeek) openMonthDay(mon home.Month) (int, bool) {
@@ -109,10 +132,149 @@ func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
 }
 
 func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool) bool {
-	panic(unported("homemonth.go:app.monthCell"))
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	r := g.cell(i)
+	narrow := g.col < monthFanAt
+	pad, numW := float32(6), float32(30)
+	if narrow {
+		pad, numW = 4, 14
+	}
+	num := func() {
+		s := homeDateShort(m, d.Date)
+		if d.InMonth || narrow {
+			s = strconv.Itoa(d.Date.Day())
+		}
+		n := ui.Text(s).Style(style.MinWidth(numW), style.NoShrink(true), style.FontSize(fontSmall), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true))
+		tk := kitTokens()
+		switch {
+		case d.Today:
+			n.Style(style.FontWeight(style.Bold))
+		case d.InMonth && !d.Future:
+			if tk.HighContrast {
+				n.Style(style.TextColor(tk.InkSecondary))
+			} else {
+				n.Style(style.TextColor(style.Palette.TextMuted))
+			}
+		default:
+			if tk.HighContrast {
+				n.Style(style.TextColor(tk.InkMuted))
+			} else {
+				n.Style(style.TextColor(weekFaint(t)))
+			}
+		}
+	}
+	key := "mday:" + d.Date.Format("0102")
+	label := homeMonthDayLabel(m, d)
+	if len(d.Entries) == 0 {
+		cell := ui.Row().Key(key).Style(
+			style.Position(style.Absolute), style.Left(r.X), style.Top(r.Y),
+			style.Width(r.W), style.Height(r.H),
+			style.Padding(0, pad), style.Align(style.Center), style.Radius(coverR),
+		).Label(label)
+		if d.Today {
+			cell.Style(style.Background(weekToday(t)))
+		}
+		cell.Children(num)
+		return false
+	}
+	hov := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Label(label).Expanded(open).Style(
+		style.Position(style.Absolute), style.Left(r.X), style.Top(r.Y),
+		style.Width(r.W), style.Height(r.H),
+		style.Direction(style.Horizontal), style.Padding(0, pad), style.Gap(6), style.Align(style.Center), style.Radius(coverR),
+	)
+	b.OnHover(hov.Set)
+	bg := style.Transparent
+	if open || d.Today {
+		bg = weekToday(t)
+	}
+	b.Style(style.Background(bg), style.Hover(style.Background(rowHover)))
+
+	fanAnim := ui.NewAnimated(0, ui.Animation{Duration: 220 * time.Millisecond})
+	ui.Watch(func() bool { return hov.Get() || b.Focused() }, func(on, _ bool) {
+		if on {
+			fanAnim.Set(1)
+		} else {
+			fanAnim.Set(0)
+		}
+	})
+	spread := func() float32 { return lerp(monthSpread, monthSpread+4, fanAnim.Get()) }
+	// 设计稿按 64 一刀切，但 64–82 宽时三张叠放会伸出格子，所以再按格子里剩下的宽度减张数
+	room := g.col - 2*pad - numW - 6 - monthCoverW
+	n := min(weekStack, len(d.Entries), 1+int(max(room, 0)/(monthSpread+4)))
+	if narrow {
+		n = 1
+	}
+	b.Children(func() {
+		num()
+		ui.Box().Style(
+			style.Height(monthCoverH), style.NoShrink(true),
+			style.Width(func() float32 { return monthCoverW + float32(n-1)*spread() }),
+		).IgnoreInput(true).Children(func() {
+			// 第一张在最上故倒序绘制；不用每张投影以免 CPU 过重，改以卡片底色描边区分层次
+			for k := n - 1; k >= 0; k-- {
+				k := k
+				mg := a.weekManga(p, d.Entries[k].Manga)
+				box := ui.Box().Style(
+					style.Position(style.Absolute),
+					style.Left(func() float32 { return float32(k) * spread() }),
+					style.Top(0), style.Width(monthCoverW), style.Height(monthCoverH),
+					style.Radius(miniR), style.Overflow(style.Clip),
+					style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(homeCardColor(t)),
+				)
+				box.Children(func() { a.coverArtLive(box, mg, hov.Get, "") })
+			}
+		})
+		if g.col < monthCountAt {
+			return
+		}
+		count := m.HomeChapters(d.Chapters())
+		if g.col >= monthPartsAt && len(d.Entries) > 1 {
+			count += " · " + m.HomeWorks(len(d.Entries))
+		}
+		ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
+	})
+	b.OnClick(act(func() {
+		if open {
+			p.week.closeTray()
+		} else {
+			p.week.setMonthTray(d.Date)
+		}
+	}))
+	return false
 }
 
 // 卡片够宽时日历右边放「这个月更新最多」：比例条按第一名算。
 func (a *app) monthSide(p *homePage, mon home.Month, g monthGeom) {
-	unported("homemonth.go:app.monthSide")
+	c := ui.Current()
+	top := mon.Top(monthTop)
+	if len(top) == 0 {
+		return
+	}
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	most := float32(top[0].Chapters)
+	ui.Column().Key("monthTop").Style(style.Position(style.Absolute), style.Left(g.calW+monthSideGap), style.Top(0), style.Width(monthSideW), style.Gap(8)).Label(msgs.HomeMonthUpdatedMost()).Children(func() {
+		ui.Text(msgs.HomeMonthUpdatedMost()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		for _, x := range top {
+			mg := a.weekManga(p, x.Manga)
+			ui.Row().Style(style.Height(38), style.Gap(10), style.Align(style.Center)).Children(func() {
+				box := ui.Box().Style(style.Width(27), style.Height(36), style.NoShrink(true), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+				box.Children(func() { a.coverArt(box, mg, false) })
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
+						ui.Text(mg.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+						ui.Text(msgs.HomeChapters(x.Chapters)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+					})
+					k := float32(x.Chapters) / most
+					ui.Row().Style(style.Height(3), style.Radius(1.5), style.Overflow(style.Clip), style.Background(trackColor(t))).Children(func() {
+						ui.Box().Style(style.Grow(k), style.Basis(0), style.Background(style.Palette.Text))
+						ui.Box().Style(style.Grow(1-k), style.Basis(0))
+					})
+				})
+			})
+		}
+	})
 }

@@ -288,7 +288,28 @@ var toneTile = sync.OnceValue(func() *ui.Bitmap {
 
 // ticketTone 铺一层网点，按 toneMask 从票面一侧渐隐（紧凑档从右边的票面渐隐）。
 func ticketTone(tier contTier) {
-	unported("hometicket.go:ticketTone")
+	c := ui.Current()
+	t := c.Theme()
+	ink := style.RGBA(0, 0, 0, 0.09)
+	if t.Dark {
+		ink = style.RGBA(255, 255, 255, 0.1)
+	}
+	black := style.RGB(0, 0, 0)
+	mask := ui.LinearGradient{Angle: 100, Stops: []ui.GradientStop{
+		{Color: black, At: 0}, {Color: black.Alpha(0.5), At: 0.3}, {Color: style.Transparent, At: 0.52}}}
+	if tier == contCompact {
+		mask = ui.LinearGradient{Angle: 260, Stops: []ui.GradientStop{
+			{Color: black, At: 0}, {Color: black.Alpha(0.45), At: 0.34}, {Color: style.Transparent, At: 0.62}}}
+	}
+	bmp := toneTile()
+	ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).
+		Mask(ui.Mask{Image: mask}).
+		Draw(func(p *ui.Painter, r ui.Rect) {
+			for x := float32(0); x < r.W; x += ticketToneTile {
+				w := min(ticketToneTile, r.W-x)
+				p.ImageRegion(bmp, ui.Rect{W: w, H: r.H}, ui.Rect{X: r.X + x, Y: r.Y, W: w, H: r.H}, ui.ImageOptions{Tint: ink})
+			}
+		})
 }
 
 // ticketPerf 是齿孔线：一列底色圆点，像撕票的虚线。
@@ -305,12 +326,55 @@ func ticketPerf(perfX float32) {
 
 // ticketMark 是邮戳：双圈，中间三行字转 −14°（圈是圆的，转不转一样）。
 func (a *app) ticketMark(r homeRead, g ticketGeo) {
-	unported("hometicket.go:app.ticketMark")
+	c := ui.Current()
+	ink := ticketInk(c.Theme())
+	m := locales.In(c.Locale())
+	page, pages := ticketPage(r.Target.Chapter)
+	state, mid := m.HomeTicketRead(), strconv.Itoa(page)
+	if page == 0 {
+		state = m.HomeTicketUnread()
+	}
+	if pages > 0 {
+		mid += "/" + strconv.Itoa(pages)
+	}
+	ui.Box().Style(
+		style.Position(style.Absolute), style.Left(g.markX), style.Top(g.markY),
+		style.Width(ticketMarkD), style.Height(ticketMarkD), style.Radius(ticketMarkD/2),
+		style.BorderWidth(2), style.BorderColor(ink), style.Align(style.Center), style.Justify(style.Center),
+	).IgnoreInput(true).Children(func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Top(ticketMarkRing), style.Left(ticketMarkRing), style.Right(ticketMarkRing), style.Bottom(ticketMarkRing), style.Radius(ticketMarkD/2-ticketMarkRing), style.BorderWidth(1), style.BorderColor(ink))
+		ui.Column().Style(style.Gap(1), style.Align(style.Center), style.Rotate(ticketMarkAngle)).Children(func() {
+			ui.Text(state).Style(style.FontSize(fontSmall), style.FontWeight(600), style.LetterSpacing(2), style.TextColor(ink), style.SingleLine(true))
+			ui.Text(mid).Style(style.FontSize(fontHead), style.FontWeight(800), style.FontFeatures("tnum"), style.LineHeight(1.1), style.TextColor(ink), style.SingleLine(true))
+			ui.Text(homeAgo(m, r.at, a.now.Unix())).Style(style.FontSize(fontSmall), style.LetterSpacing(1), style.TextColor(ink), style.SingleLine(true))
+		})
+	})
 }
 
 // contTicket 是继续阅读的「票据」样式：左边票面，右边邮票存根（紧凑档邮票在左）。
 func (a *app) contTicket(p *homePage, r homeRead, w float32) {
-	unported("hometicket.go:app.contTicket")
+	c := ui.Current()
+	tier := ticketTierFor(w)
+	g := ticketGeoFor(w, tier)
+	m := a.homeManga(r)
+	t := c.Theme()
+	ui.Column().Style(style.Grow(1)).Mask(ui.Mask{Image: ticketNotch(g.perfX, w, 0)}).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Overflow(style.Clip)).Mask(ui.Mask{Image: ticketNotch(g.perfX, w, 1)}).Children(func() {
+			a.contBackdrop(m, w, g.stamp.x, ticketVeil(t, w, g.perfX, tier))
+			ticketTone(tier)
+			ticketPerf(g.perfX)
+			a.contCover(m, g.stamp)
+			a.ticketMark(r, g)
+			if tier == contCompact {
+				a.ticketCompact(p, r, m, g)
+				return
+			}
+			a.ticketMain(p, r, m, g, tier)
+			if tier == contThree {
+				a.ticketAlso(p, g)
+			}
+		})
+	})
 }
 
 func ticketEyebrow(s string) ui.Element {
@@ -428,10 +492,72 @@ func (a *app) ticketBarcode(r homeRead, m *manga, w float32) {
 
 // ticketMinis 是另外几部的小封面（不含当前这部），点了切过去。
 func (a *app) ticketMinis(p *homePage, right bool) {
-	unported("hometicket.go:app.ticketMinis")
+	c := ui.Current()
+	msgs := locales.In(c.Locale())
+	cur := p.cur % len(p.reads)
+	row := ui.Row().Style(style.Height(ctrlH), style.Gap(6), style.Align(style.Center)).Label(msgs.HomeAlsoReading())
+	if right {
+		row.Style(style.Grow(1), style.Justify(style.End))
+	}
+	row.Children(func() {
+		for i, x := range p.reads {
+			if i == cur {
+				continue
+			}
+			i := i
+			m := a.homeManga(x)
+			b := ui.ButtonBase().Key("mini:"+strconv.Itoa(m.id)).Label(msgs.HomeSwitchManga(m.title)).Tooltip(m.title).Style(
+				style.Width(contMiniW), style.Height(contMiniH), style.Radius(miniR),
+				style.Overflow(style.Clip), style.NoShrink(true), style.Background(style.Palette.Surface),
+				style.Hover(style.Y(-2)),
+			)
+			b.Children(func() { a.contThumb(b, m) })
+			b.OnClick(act(func() { p.cur = i }))
+		}
+	})
 }
 
 // ticketAlso 是三栏时竖排的「也在读」：另外最多四部，每行带票号。
 func (a *app) ticketAlso(p *homePage, g ticketGeo) {
-	unported("hometicket.go:app.ticketAlso")
+	c := ui.Current()
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	cur := p.cur % len(p.reads)
+	now := a.now.Unix()
+	ui.Row().Style(style.Position(style.Absolute), style.Left(g.alsoX()), style.Top(homeCardPad), style.Width(ticketAlsoW), style.Height(home.CardH-2*homeCardPad), style.Gap(10), style.Align(style.Stretch)).Label(msgs.HomeAlsoReading()).Children(func() {
+		ui.Column().Style(style.Padding(6, 0, 0, 0), style.Gap(4), style.NoShrink(true)).Children(func() {
+			for _, ch := range msgs.HomeTicketAlsoReadingVertical() {
+				ui.Text(string(ch)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+			}
+		})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+			n := 0
+			for i, x := range p.reads {
+				if i == cur || n == ticketAlsoRows {
+					continue
+				}
+				i, x := i, x
+				n++
+				m := a.homeManga(x)
+				row := ui.ButtonBase().Key("queue:"+strconv.Itoa(m.id)).Label(msgs.HomeSwitchManga(m.title)).Style(
+					style.Grow(1), style.Basis(0), style.MinHeight(0), style.Padding(0, 10, 0, 6),
+					style.Gap(12), style.Radius(contRowR), style.Align(style.Center),
+					style.Hover(style.Background(contInk(t, 0.035, 0.07))),
+				)
+				row.Children(func() {
+					thumb := ui.Box().Style(style.Width(ticketAlsoThumbW), style.Height(ticketAlsoThumbH), style.Radius(miniR), style.Overflow(style.Clip), style.NoShrink(true), style.Background(style.Palette.Surface))
+					thumb.Children(func() { a.contThumb(thumb, m) })
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+						ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true), style.MinWidth(0))
+						ui.Text(homeAlsoReadingProgress(msgs, x, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+					})
+					ui.Text("No."+ticketSerial(x.Target.Chapter.Number)).Style(style.FontSize(fontSmall), style.LetterSpacing(1), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
+				})
+				row.OnClick(act(func() { p.cur = i }))
+			}
+			for ; n < ticketAlsoRows; n++ {
+				ui.Box().Style(style.Grow(1), style.Basis(0))
+			}
+		})
+	})
 }

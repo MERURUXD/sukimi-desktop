@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -42,8 +43,8 @@ type (
 func (a *app) homeTitle(p *homePage) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
+	p.ctrlY = shelfTop
 	row := ui.Row().Style(style.Height(ctrlH), style.Margin(0, 0, homeTitleGap, 0), style.Align(style.Center))
-	p.ctrlY = row.Bounds().Y
 	row.Children(func() {
 		ui.Text(m.HomeHome()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
 	})
@@ -51,12 +52,125 @@ func (a *app) homeTitle(p *homePage) {
 
 // homeBar 画在窗口拖动条之后才点得到；跟着标题行滚动，右边让出窗口按钮。
 func (a *app) homeBar() {
-	unported("homeedit.go:app.homeBar")
+	c := ui.Current()
+	ui.Show(live(func() bool { return a.homePage != nil }), func() {
+		p := a.homePage
+		if p == nil {
+			return
+		}
+		m := locales.In(c.Locale())
+		ui.Row().Key("homeBar").Style(
+			style.Position(style.Absolute),
+			style.Top(func() float32 {
+				if p.scroll != nil {
+					y := shelfTop - p.scroll.Y()
+					p.ctrlY = y
+					return y
+				}
+				return shelfTop
+			}),
+			style.Right(capsRoom()), style.Height(ctrlH), style.Gap(10), style.Align(style.Center),
+		).Children(func() {
+			ui.Show(live(func() bool { return p.editing }), func() {
+				add := glassButton(ui.ButtonBase().Key("homeAdd").Label(m.HomeAddWidget()).Style(style.Height(ctrlH), style.Padding(0, 16, 0, 12), style.Gap(6), style.Radius(ctrlR)), c.Theme(), false).
+					Children(func() {
+						ui.Icon(iconPlus).Style(style.Width(14), style.Height(14))
+						ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontBody), style.SingleLine(true))
+					})
+				add.OnClick(act(func() {
+					p.addAt = add.Bounds()
+					p.adding = !p.adding
+				}))
+				solidFace(ui.ButtonBase().Key("homeDone").Label(m.HomeFinishEditing()).Style(style.Height(ctrlH), style.Padding(0, 18), style.Radius(ctrlR)), style.Palette.Accent, ctrlR).
+					Children(func() {
+						ui.Text(m.CommonDone()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText), style.SingleLine(true))
+					}).
+					OnClick(act(p.toggleHomeEdit))
+			}, func() {
+				glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), c.Theme(), false).
+					Children(func() { ui.Text(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
+					OnClick(act(p.toggleHomeEdit))
+			})
+		})
+		a.homeAddPanel(p)
+		a.homeSheet(p)
+	})
 }
 
 // 添加小组件面板：列出移除了的模块，加回的放在最后。
 func (a *app) homeAddPanel(p *homePage) {
-	unported("homeedit.go:app.homeAddPanel")
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Show(live(func() bool { return p.editing && p.adding }), func() {
+		t := c.Theme()
+		m := locales.In(c.Locale())
+		def := homeDefaults()
+		close := act(func() { p.adding = false })
+		ui.Overlay(func() {
+			dim := style.RGBA(0, 0, 0, 0.14)
+			if t.Dark {
+				dim = style.RGBA(0, 0, 0, 0.32)
+			}
+			ui.Box().Key("homeAddDim").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(dim)).OnClick(close)
+			top := max(p.addAt.Y+p.addAt.H+8, edge)
+			if p.addAt.H == 0 {
+				top = max(shelfTop+ctrlH+8, edge)
+			}
+			panel := ui.Column().Key("homeAddPanel").Style(
+				style.Position(style.Absolute), style.Top(top), style.Right(capsRoom()),
+				style.Width(homeAddW), style.Padding(menuPad-1), style.Gap(6), style.Radius(menuR),
+				style.Origin(1, 0),
+				style.MaxHeight(func() float32 {
+					if winH := winSize.Get().Height; winH > 0 {
+						return max(winH-top-edge, 160)
+					}
+					return 480
+				}),
+			).Label(m.HomeAddWidget())
+			navGlass(panel).AutoFocus()
+			popIn(panel, menuEnterScale, 0, menuExit)
+			panel.OnShortcut(0, ui.KeyEscape, close)
+			panel.Children(func() {
+				ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.LetterSpacing(1), style.TextColor(kitTokens().InkSecondary), style.Padding(0, 8, 4, 8), style.NoShrink(true))
+				ui.Dynamic(func() {
+					epoch.Get()
+					hidden := a.homeLayout().Hidden
+					if len(hidden) == 0 {
+						ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8))
+						return
+					}
+					ui.ScrollView().Key("homeAddList").Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+						for _, id := range hidden {
+							id := id
+							module := homeModuleByID(id)
+							title := homeModuleTitle(m, id)
+							ui.Row().Key("add:"+id).Style(style.Padding(8), style.Gap(12), style.Align(style.Center)).Children(func() {
+								ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+									ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+									ui.Text(homeEmptyHintText(m, module.id)).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true), style.MinWidth(0))
+								})
+								solidFace(ui.ButtonBase().Key("add").Label(m.HomeAddWidgetTitle(title)).Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)), style.Palette.Text, 14).
+									Children(func() {
+										ui.Icon(iconPlus).Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.Background))
+									}).
+									OnClick(act(func() { a.setHomeLayout(home.Restore(a.cfg.Home, def, id)) }))
+							})
+						}
+					})
+				})
+				ui.ButtonBase().Key("homeReset").Label(m.HomeResetLayout()).Style(
+					style.Height(32), style.Padding(0, 8), style.Radius(menuItemR),
+					style.Margin(4, 0, 0, 0), style.AlignSelf(style.Start), style.NoShrink(true),
+					style.Hover(style.Background(rowHover)),
+				).Children(func() {
+					ui.Text(m.HomeResetLayout()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				}).OnClick(act(func() {
+					a.setHomeLayout(home.Layout{})
+					p.adding = false
+				}))
+			})
+		})
+	})
 }
 
 const homeAddW = 360 // 圆角、内边距与菜单同一组常量
@@ -111,7 +225,33 @@ func (d *homeDrag) width(full float32) float32 {
 func (d *homeDrag) end() { *d = homeDrag{front: d.front} }
 
 func (a *app) homeGrid(p *homePage, cards []homeCard, h float32) {
-	unported("homeedit.go:app.homeGrid")
+	c := ui.Current()
+	t := c.Theme()
+	grid := ui.Box().Key("homeGrid").Style(style.Width(style.Fill), style.Height(h))
+	d := &p.drag
+	full := p.full
+	if d.gesture == homeSizing && !p.editing {
+		d.end()
+	}
+	p.shown = p.shown[:0]
+	for _, k := range cards {
+		p.shown = append(p.shown, k.mod.id)
+	}
+	cards, h = a.homeLive(d, cards, h, full)
+	grid.Style(style.Height(h)).Children(func() {
+		for _, k := range cards {
+			if d.gesture == homeLifted && k.mod.id == d.id {
+				ui.Box().Key("homeSlot").Style(
+					style.Position(style.Absolute), style.Left(k.cell.X), style.Top(k.cell.Y),
+					style.Width(k.cell.W), style.Height(home.CardH), style.Radius(chromeR),
+					style.Background(homeSlotColor(t)),
+				)
+			}
+		}
+		for i, k := range cards {
+			a.homeCardView(p, d, grid, k, i, len(cards), full, 0)
+		}
+	})
 }
 
 func homeSlotColor(t *ui.Theme) style.Color {
@@ -176,24 +316,146 @@ func (a *app) homeBlockAt(p *homePage, k homeCard, w float32) homeBlock {
 }
 
 func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, k homeCard, i, n int, full, jiggle float32) {
-	unported("homeedit.go:app.homeCardView")
+	c := ui.Current()
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	m := k.mod
+	lifted := d.gesture == homeLifted && d.id == m.id
+	sizing := d.gesture == homeSizing && d.id == m.id
+	w0 := k.cell.W
+	x, y, w := k.cell.X, k.cell.Y, w0
+	switch {
+	case lifted:
+		x, y = d.px-d.offX, d.py-d.offY
+	case sizing:
+		w = d.width(full)
+		k.block = a.homeBlockAt(p, k, w)
+	}
+	card := ui.Column().Key("card:"+m.id).Style(
+		style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(w), style.Height(home.CardH),
+		style.Radius(chromeR),
+	)
+	a.homeHold(p, d, grid, card, m.id, x, y)
+	if lifted {
+		card.Style(style.Pose(style.Transform{Scale: homeLiftScale}), style.Opacity(1-homeLiftFade))
+	}
+	homeCardFrame(card, m, t)
+	switch {
+	case lifted:
+		card.Style(style.ZIndex(3), style.Cursor(style.CursorGrabbing))
+	case sizing || p.editing && d.front == m.id:
+		card.Style(style.ZIndex(2))
+	case p.week.raises(m.id):
+		// 浮层伸出卡片压在后面的卡片上：卡片互为兄弟，提层即可
+		card.Style(style.ZIndex(1))
+	}
+	if p.editing && !lifted {
+		card.Style(style.Cursor(style.CursorGrab))
+	}
+	a.rowMenu(card, "card:"+m.id, msgs.HomeModuleActionsQuoted(homeModuleTitle(msgs, m.id)), func() []menuItem { return a.homeCardMenu(p, m, i, n) })
+	card.OnShortcut(moveMods(), ui.KeyLeft, act(func() { a.homeMove(m.id, -1) }))
+	card.OnShortcut(moveMods(), ui.KeyRight, act(func() { a.homeMove(m.id, 1) }))
+	card.Children(func() {
+		// 编辑模式里内容不接指针，按在卡片哪里都是拖卡片
+		homeCardFace(m, k.block, p.editing)
+		if p.editing && !lifted {
+			a.homeEditChrome(d, grid, m, w0, full)
+		}
+	})
 }
 
 // homeCardFrame 给卡片套实底和内边距；bare 的卡片（继续阅读）自己画底。
 func homeCardFrame(card ui.Element, m homeModule, t *ui.Theme) {
-	unported("homeedit.go:homeCardFrame")
+	if !m.bare {
+		card.Style(style.Padding(homeCardPad), style.Gap(homeHeadGap), style.Background(homeCardColor(t)))
+	}
 }
 
 // homeCardFace 是卡片里的标题行和正文；inert 时内容不接指针。
 func homeCardFace(m homeModule, b homeBlock, inert bool) {
-	unported("homeedit.go:homeCardFace")
+	c := ui.Current()
+	if !m.bare {
+		msgs := locales.In(c.Locale())
+		sectionHead(homeModuleTitle(msgs, m.id), b.meta, b.action).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
+	}
+	ui.Column().Style(style.Grow(1), style.MinHeight(0)).IgnoreInput(inert).Children(func() {
+		if b.body != nil {
+			b.body()
+		}
+	})
 }
 
 // homeHold 跟着卡片上的按压走：平时长按拎起并进编辑，编辑模式里拖过 homeSlop 拎起；
-// 松手按落点换位，系统收走按压或按 Esc 就放回原位。平时按在卡片里的按钮、封面上的按压
-// 归它们自己，不算在卡片上。x、y 是卡片这一帧在网格里的位置。
+// 松手按落点换位，系统收走按压或按 Esc 就放回原位。
 func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, id string, x, y float32) {
-	unported("homeedit.go:app.homeHold")
+	c := ui.Current()
+	var cancelHold func()
+	clearHold := func() {
+		if cancelHold != nil {
+			cancelHold()
+			cancelHold = nil
+		}
+	}
+	ui.OnCleanup(clearHold)
+	card.OnPointer(func(e ui.PointerEvent) {
+		switch e.Kind {
+		case ui.PointerPress:
+			if e.Button != 0 || d.gesture != homeIdle {
+				return
+			}
+			gx, gy := x+e.X, y+e.Y
+			*d = homeDrag{gesture: homeArmed, id: id, since: c.Now(), x0: gx, y0: gy, px: gx, py: gy, offX: e.X, offY: e.Y, front: d.front}
+			if !p.editing {
+				clearHold()
+				cancelHold = c.After(homeHoldFor, act(func() {
+					cancelHold = nil
+					if d.gesture == homeArmed && d.id == id {
+						p.startHomeEdit()
+						d.gesture = homeLifted
+					}
+				}))
+			}
+		case ui.PointerMove:
+			if d.id != id || d.gesture == homeIdle || d.gesture == homeSizing {
+				return
+			}
+			gx, gy := x+e.X, y+e.Y
+			d.px, d.py = gx, gy
+			switch d.gesture {
+			case homeArmed:
+				far := math.Hypot(float64(d.px-d.x0), float64(d.py-d.y0)) > homeSlop
+				if far {
+					clearHold()
+					if p.editing {
+						d.gesture = homeLifted
+						touch()
+					} else {
+						d.gesture = homeSpent
+					}
+				}
+			case homeLifted:
+				touch()
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			clearHold()
+			if d.id != id || d.gesture == homeIdle || d.gesture == homeSizing {
+				return
+			}
+			canceled := e.Kind == ui.PointerCancel
+			if d.gesture == homeLifted && !canceled {
+				a.setHomeLayout(home.MoveTo(a.cfg.Home, homeDefaults(), id, d.at))
+			}
+			// 编辑模式里点一下（没拖）有样式可选的卡片，打开编辑小组件面板
+			if d.gesture == homeArmed && p.editing && !canceled && len(homeModuleByID(id).styles) > 1 {
+				p.openSheet(id)
+			}
+			if d.gesture == homeLifted || d.gesture == homeSpent {
+				d.front = id
+			}
+			d.end()
+			touch()
+		}
+	})
 }
 
 // homeMove 和屏幕上相邻的那张卡换位：编辑模式外空模块不画，按布局顺序挪会跟看不见的空模块对调。
@@ -259,7 +521,66 @@ const (
 
 // 编辑模式里卡片左上角的移除钮和右下角的改宽把手，都压在卡片内容上。w0 是卡片改宽前的宽度。
 func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, w0, full float32) {
-	unported("homeedit.go:app.homeEditChrome")
+	c := ui.Current()
+	t := c.Theme()
+	msgs := locales.In(c.Locale())
+	title := homeModuleTitle(msgs, m.id)
+	def := homeDefaults()
+	rm := ui.ButtonBase().Key("homeRemove").Label(msgs.HomeRemoveModule(title)).Tooltip(msgs.HomeRemoveFromHome()).
+		Style(style.Position(style.Absolute), style.Left(homeRemoveAt), style.Top(homeRemoveAt), style.Width(homeRemoveD), style.Height(homeRemoveD),
+			style.Radius(homeRemoveD/2), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(2))
+	navGlass(rm).Children(func() { ui.Icon(iconMinus).Style(style.Width(12), style.Height(12)) }).
+		OnClick(act(func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) }))
+	span := a.homeSpan(m.id)
+	next := msgs.HomeWidthFull()
+	if span == home.Full {
+		next = msgs.HomeWidthHalf()
+	}
+	ink, glow := style.RGBA(17, 17, 17, 0.82), style.RGBA(255, 255, 255, 0.9)
+	if t.Dark {
+		ink, glow = style.RGBA(255, 255, 255, 0.9), style.RGBA(0, 0, 0, 0.5)
+	}
+	handle := ui.ButtonBase().Key("homeResize").Label(msgs.HomeResizeModule(title, next)).Tooltip(msgs.HomeResizeTooltip(next)).
+		Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0), style.Width(homeHandleD), style.Height(homeHandleD), style.ZIndex(2), style.Cursor(style.CursorResizeEW)).
+		Children(func() {
+			for _, g := range iconResizeGlow {
+				ui.Icon(g).Style(style.Width(homeHandleD), style.Height(homeHandleD), style.TextColor(glow), style.Position(style.Absolute), style.Left(0), style.Top(0))
+			}
+			ui.Icon(iconResizeHandle).Style(style.Width(homeHandleD), style.Height(homeHandleD), style.TextColor(ink), style.Position(style.Absolute), style.Left(0), style.Top(0))
+		})
+	handle.OnPointer(func(e ui.PointerEvent) {
+		switch e.Kind {
+		case ui.PointerPress:
+			if e.Button != 0 || d.gesture != homeIdle {
+				return
+			}
+			*d = homeDrag{gesture: homeSizing, id: m.id, x0: e.X, y0: e.Y, px: e.X, py: e.Y, w0: w0, front: d.front}
+		case ui.PointerMove:
+			if d.gesture != homeSizing || d.id != m.id {
+				return
+			}
+			d.px, d.py = e.X, e.Y
+			if math.Abs(float64(d.px-d.x0)) > homeSlop {
+				d.moved = true
+			}
+			touch()
+		case ui.PointerRelease, ui.PointerCancel:
+			if d.gesture != homeSizing || d.id != m.id {
+				return
+			}
+			if e.Kind != ui.PointerCancel {
+				if d.moved {
+					to := home.SnapSpan(d.width(full), full, span)
+					a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, to))
+				} else {
+					a.toggleHomeSpan(m.id)
+				}
+			}
+			d.front = m.id
+			d.end()
+			touch()
+		}
+	})
 }
 
 // 吸附提示在把手左边
@@ -270,8 +591,14 @@ const (
 	homeSnapFrom   = 0.8
 )
 
-func homeEmptyBody(m homeModule) func(c *ui.Context) {
-	panic(unported("homeedit.go:homeEmptyBody"))
+func homeEmptyBody(m homeModule) func() {
+	return func() {
+		c := ui.Current()
+		msgs := locales.In(c.Locale())
+		ui.Box().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Padding(0, 12)).Children(func() {
+			ui.Text(homeEmptyHintText(msgs, m.id)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
+		})
+	}
 }
 
 var (
