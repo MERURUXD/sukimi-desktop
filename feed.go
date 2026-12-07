@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -87,7 +88,28 @@ func (a *app) feedCover(m *manga, section, slot string) {
 }
 
 func (a *app) feedStack(m *manga, n int, section, slot string) {
-	unported("feed.go:app.feedStack")
+	t := ui.Current().Theme()
+	layer := func(inset, up float32, alpha float32) {
+		fill := t.Text
+		fill.A = uint8(float32(fill.A) * alpha)
+		ui.Box().IgnoreInput(true).Style(
+			style.Position(style.Absolute), style.Left(inset), style.Top(-up),
+			style.Width(feedCoverW-2*inset), style.Height(feedCoverH), style.Radius(feedCoverR), style.Background(fill),
+		)
+	}
+	ui.Box().Style(style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true), style.Margin(feedStackUp, 0, 0, 0)).Children(func() {
+		layer(12, 10, 0.15)
+		layer(6, 5, 0.3)
+		// 绝对定位的叠层默认画在封面上面，封面和角标要抬上来
+		ui.Box().Style(style.ZIndex(1)).Children(func() { a.feedCover(m, section, slot) })
+		ui.Box().IgnoreInput(true).Style(
+			style.Position(style.Absolute), style.Right(-8), style.Bottom(-8),
+			style.Height(22), style.MinWidth(22), style.Padding(0, 6), style.Radius(11),
+			style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent), style.ZIndex(2),
+		).Children(func() {
+			ui.Text(strconv.Itoa(n)).Style(style.FontSize(fontSmall), style.FontWeight(700), style.TextColor(style.Palette.AccentText), style.FontFeatures("tnum"))
+		})
+	})
 }
 
 // 未读项不加粗（与网页版不同），靠圆点和字色区分。
@@ -106,9 +128,9 @@ func feedLine2(s string, strong bool) {
 }
 
 func feedMeta(s string) {
-	c := ui.Current()
-	// TODO(mygo 1.0): .TextColor(faintText(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(faintText(c.Theme())), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
+	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color {
+		return faintText(ui.Current().Theme())
+	}), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 }
 
 func joinDot(parts ...string) string {

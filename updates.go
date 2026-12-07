@@ -51,12 +51,31 @@ type updates struct {
 	bar       pageBar
 
 	// 键为「日期#作品 id」，避免新抓取章节改变首话后折叠状态丢失
-	open map[string]*bool
+	open map[string]*ui.Signal[bool]
 
 	rev, builtRev int
 	builtDay      string
 	builtFavs     map[int]bool
 	built         []updateDay
+}
+
+// updateListRow 是更新页 ui.List 的一行：头 / 空提示 / 日标题 / 条目排 / 脚。
+type updateListRow struct {
+	key  string
+	kind int // 0 head, 1 note, 2 day, 3 items, 4 foot
+	line feedLine
+}
+
+func (u *updates) openOf(slot string) *ui.Signal[bool] {
+	if u.open == nil {
+		u.open = map[string]*ui.Signal[bool]{}
+	}
+	if s := u.open[slot]; s != nil {
+		return s
+	}
+	s := ui.NewSignal(false)
+	u.open[slot] = s
+	return s
 }
 
 type updateDay struct {
@@ -499,23 +518,178 @@ func (a *app) updateFavorites() map[int]bool {
 
 // favoriteMark 是更新行里标题前的特别关心星标。
 func favoriteMark() {
-	unported("updates.go:favoriteMark")
+	c := ui.Current()
+	ui.Icon(iconStarFill).Label(locales.In(c.Locale()).LibraryFavoriteBadge()).Style(
+		style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(style.Palette.Text),
+	)
 }
 
 var rowHover = style.RGBA(128, 128, 128, 0.1)
 
 func (a *app) updatesView() {
-	unported("updates.go:app.updatesView")
+	u, now := a.openUpdates(), ui.Current().Now()
+	if a.updatesWantQueue() {
+		a.watchQueue()
+	}
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	scroll := u.list.state()
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+
+	rowsMemo := ui.NewMemoFunc(func() []updateListRow {
+		epoch.Get()
+		favs := a.updateFavorites()
+		days := u.build(now, favs)
+		cols := 2
+		if w := boxSize.Get().Width; w > 0 {
+			cols = feedColsFor(w - pageLeft - shelfRight)
+		}
+		sizes := make([]int, len(days))
+		for i, d := range days {
+			sizes[i] = len(d.groups)
+		}
+		u.lines = feedLayout(sizes, cols)
+		out := make([]updateListRow, 0, 2+len(u.lines))
+		out = append(out, updateListRow{key: "head", kind: 0})
+		if u.lead() == 2 {
+			out = append(out, updateListRow{key: "note", kind: 1})
+		}
+		for _, ln := range u.lines {
+			d := days[ln.day]
+			if ln.from < 0 {
+				out = append(out, updateListRow{key: "d" + d.date.Format(time.DateOnly), kind: 2, line: ln})
+				continue
+			}
+			first := u.rows[d.groups[ln.from][0]]
+			key := d.date.Format(time.DateOnly) + "#" + strconv.Itoa(first.manga)
+			out = append(out, updateListRow{key: key, kind: 3, line: ln})
+		}
+		out = append(out, updateListRow{key: "foot", kind: 4})
+		return out
+	}, func(a, b []updateListRow) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].line != b[i].line {
+				return false
+			}
+		}
+		return true
+	})
+
+	ui.Watch(live(func() int {
+		epoch.Get()
+		n := u.lead() + len(u.lines) + 1
+		_, last := u.list.Visible()
+		if u.more && !u.loading && u.err == nil && last >= n-6 {
+			return n
+		}
+		return 0
+	}), func(n, _ int) {
+		if n > 0 {
+			a.loadUpdates(u, true, updatesPage)
+		}
+	})
+
+	box.Children(func() {
+		list := ui.List(rowsMemo.Get, func(r updateListRow) string { return r.key }, func(r updateListRow, _ ui.ListRow) {
+			switch r.kind {
+			case 0:
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					pageTitle(m.NavUpdates(), "")
+					ui.Dynamic(func() {
+						epoch.Get()
+						u.bar.inFlow(&u.list, "updates-ctrl", 0, func() { a.updatesStatus(u) }, func() { a.updatesCheck() })
+					})
+				})
+			case 1:
+				ui.Dynamic(func() {
+					epoch.Get()
+					a.updatesNote(u)
+				})
+			case 4:
+				ui.Dynamic(func() {
+					epoch.Get()
+					favs := a.updateFavorites()
+					days := u.build(now, favs)
+					foot := ui.Column().Style(style.Padding(28, shelfRight, 64, pageLeft+feedPad), style.Align(style.Start))
+					foot.Children(func() {
+						switch {
+						case u.loading:
+							spinner()
+						case u.err != nil && len(days) > 0:
+							a.loadFailed(u)
+						}
+					})
+				})
+			case 2:
+				ui.Dynamic(func() {
+					epoch.Get()
+					favs := a.updateFavorites()
+					days := u.build(now, favs)
+					ln := r.line
+					if ln.day < 0 || ln.day >= len(days) {
+						return
+					}
+					d := days[ln.day]
+					sectionHead(feedDayLabel(m, d.date, now, false), m.UpdatesChapterCount(d.count), nil).
+						Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+				})
+			default:
+				ui.Dynamic(func() {
+					epoch.Get()
+					favs := a.updateFavorites()
+					days := u.build(now, favs)
+					ln := r.line
+					if ln.day < 0 || ln.day >= len(days) {
+						return
+					}
+					d := days[ln.day]
+					cols := 2
+					if w := boxSize.Get().Width; w > 0 {
+						cols = feedColsFor(w - pageLeft - shelfRight)
+					}
+					feedRow(ln, cols, func(j int) {
+						if j >= 0 && j < len(d.groups) {
+							a.updateRowView(u, d.date, d.groups[j], favs, now)
+						}
+					})
+				})
+			}
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		list.TrackScroll(scroll)
+		u.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		u.list.visible = func() (int, int) {
+			f, e := list.Visible()
+			if e > f {
+				return f, e - 1
+			}
+			return -1, -1
+		}
+		topEdgeScrimLive("updates-scrim", live(func() bool { return u.bar.stuck(&u.list) }))
+	})
 }
 
 func (a *app) updatesNote(u *updates) {
-	unported("updates.go:app.updatesNote")
+	c := ui.Current()
+	note := ui.Column().Style(style.Padding(56, shelfRight, 0, pageLeft+feedPad))
+	if u.err != nil {
+		note.Children(func() { a.loadFailed(u) })
+		return
+	}
+	note.Style(style.Gap(6)).Children(func() {
+		emptyBlock(locales.In(c.Locale()).UpdatesEmpty(), locales.In(c.Locale()).UpdatesEmptyHint())
+	})
 }
 
 func (a *app) loadFailed(u *updates) {
 	c := ui.Current()
 	ui.Column().Style(style.Gap(14), style.Align(style.Start)).Children(func() {
-		failBlock(locales.In(c.Locale()).UpdatesLoadFailed(u.err(locales.In(c.Locale()))), func() { a.loadUpdates(u, false, max(updatesPage, u.raw)) })
+		failBlock(locales.In(c.Locale()).UpdatesLoadFailed(u.err(locales.In(c.Locale()))), act(func() {
+			a.loadUpdates(u, false, max(updatesPage, u.raw))
+		}))
 	})
 }
 
@@ -524,19 +698,147 @@ func (a *app) updatesBar() {
 	if u == nil {
 		return
 	}
-	floatIsland("updates-island", u.bar.stuck(&u.list), func() { a.updatesIsland(u) })
+	floatIslandLive("updates-island", live(func() bool { return u.bar.stuck(&u.list) }), func() { a.updatesIsland(u) })
 }
 
 func (a *app) updatesIsland(u *updates) {
-	unported("updates.go:app.updatesIsland")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(live(func() style.Color {
+			if a.live {
+				return t.Success
+			}
+			return t.TextMuted
+		})))
+		ui.Text(m.NavUpdates()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		ui.Show(live(func() bool { return a.job != nil && a.job.running }), func() {
+			ui.Text(live(func() string {
+				if a.job == nil {
+					return ""
+				}
+				return m.UpdatesCheckProgress(a.job.done, a.job.total)
+			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+		})
+	})
+	running := live(func() bool { return a.job != nil && a.job.running })
+	label := live(func() string {
+		if running() {
+			return m.UpdatesChecking()
+		}
+		return m.UpdatesCheck()
+	})
+	fg := live(func() style.Color {
+		if running() {
+			return t.TextMuted
+		}
+		return t.AccentText
+	})
+	checkHov := ui.NewSignal(false)
+	check := ui.ButtonBase().Key("updates-check-island").Label(label).Disabled(running).Style(
+		style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2), style.NoShrink(true), style.TextColor(fg),
+	)
+	check.OnHover(checkHov.Set)
+	ui.Show(running, func() {
+		check.Style(style.Background(style.Transparent))
+	})
+	ui.Show(live(func() bool { return !running() }), func() {
+		solidFace(check, t.Accent, barBtn/2)
+	})
+	check.Children(func() {
+		animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: fg(), Disabled: running()})
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(fg))
+	}).OnClick(act(a.checkUpdates))
+	islandBackToTop(func() { u.bar.scrollTop(&u.list) })
 }
 
 func (a *app) updatesStatus(u *updates) {
-	unported("updates.go:app.updatesStatus")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
+		ui.Show(live(func() bool { return a.job != nil && a.job.running }), func() {
+			ui.Text(live(func() string {
+				if a.job == nil {
+					return ""
+				}
+				return m.UpdatesCheckProgress(a.job.done, a.job.total)
+			})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
+			ui.Show(live(func() bool { return a.job != nil && a.job.total > 0 }), func() {
+				ui.ProgressBar(live(func() float64 {
+					if a.job == nil || a.job.total == 0 {
+						return 0
+					}
+					return float64(a.job.done) / float64(a.job.total)
+				})).Label(m.UpdatesProgressLabel()).Style(
+					style.Width(140), style.Height(4), style.Radius(2), style.NoShrink(true), style.Margin(0, 0, 0, 2), style.Background(trackColor(t)),
+				)
+			})
+		})
+		ui.Show(live(func() bool { return a.job == nil || !a.job.running }), func() {
+			ui.Show(live(func() bool { return u.lastCheck > 0 }), func() {
+				ui.Text(live(func() string {
+					return m.UpdatesLastCheck(ago(m, time.Unix(u.lastCheck, 0), c.Now()))
+				})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Text("·").Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+				// 「几分钟前」相对时间：有上次检查时每分钟刷一次
+				ui.Effect(func() {
+					_ = live(func() int64 { return u.lastCheck })()
+					cancel := c.After(time.Minute, touch)
+					ui.OnCleanup(cancel)
+				})
+			})
+			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(live(func() style.Color {
+					if a.live {
+						return t.Success
+					}
+					return t.TextMuted
+				})))
+				ui.Text(live(func() string {
+					if a.live {
+						return m.NavLiveOnline()
+					}
+					return m.NavLiveOffline()
+				})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			})
+		})
+	})
 }
 
 func (a *app) updatesCheck() {
-	unported("updates.go:app.updatesCheck")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	running := live(func() bool { return a.job != nil && a.job.running })
+	label := live(func() string {
+		if running() {
+			return m.UpdatesChecking()
+		}
+		return m.UpdatesCheck()
+	})
+	fg := live(func() style.Color {
+		if running() {
+			return t.TextMuted
+		}
+		return t.AccentText
+	})
+	checkHov := ui.NewSignal(false)
+	check := ui.ButtonBase().Key("updates-check").Label(label).Disabled(running).Style(
+		style.Height(ctrlH), style.Padding(0, 16, 0, 13), style.Gap(7), style.Radius(ctrlR), style.NoShrink(true), style.TextColor(fg),
+	)
+	check.OnHover(checkHov.Set)
+	ui.Show(running, func() {
+		glassButton(check, t, false).Style(style.Background(style.Transparent))
+	})
+	ui.Show(live(func() bool { return !running() }), func() {
+		solidFace(check, t.Accent, ctrlR)
+	})
+	check.Children(func() {
+		animIcon(iconRefresh, 15, iconAnimOpts{Hovered: func() bool { return checkHov.Get() }, Color: fg(), Disabled: running()})
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(fg))
+	}).OnClick(act(a.checkUpdates))
 }
 
 func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time) {
@@ -555,32 +857,235 @@ func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bo
 	})
 }
 
-func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) bool {
+func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) {
 	c := ui.Current()
-	return a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
+	a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
 		return append([]menuItem{{label: locales.In(c.Locale()).UpdatesViewDetails(), do: func() { a.openDetailFrom(m, sectionUpdate) }}}, a.markMenuItems(m.id)...)
 	})
 }
 
 func (a *app) updateSingle(u *updates, day string, ch update, m *manga, slot, at string, fav bool) {
-	unported("updates.go:app.updateSingle")
+	c := ui.Current()
+	msg := locales.In(c.Locale())
+	state := msg.UpdatesRead()
+	if !ch.read {
+		state = msg.UpdatesUnread()
+	}
+	hov := ui.NewSignal(false)
+	row := feedHead(ui.Row())
+	row.Label(msg.UpdatesEntryLabel(ch.title, ch.name, state, day, at))
+	menuOpen := a.rowMenuOpen(slot)
+	a.updateMenu(row, slot, ch.title, m)
+	row.OnHover(hov.Set)
+	row.Style(style.Background(func() style.Color {
+		if hov.Get() || row.FocusWithin() || menuOpen() {
+			return rowHover
+		}
+		return style.Transparent
+	}))
+	show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen() }
+	row.Children(func() {
+		a.feedCover(m, sectionUpdate, slot)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				if !ch.read {
+					unreadDot(true, 8)
+				}
+				if fav {
+					favoriteMark()
+				}
+				feedTitle(ch.title, ch.read)
+			})
+			ui.Show(live(func() bool { return u.opening == ch.id }), func() {
+				feedLine2(msg.CommonOpening(), false)
+			})
+			ui.Show(live(func() bool { return u.opening != ch.id }), func() {
+				feedLine2(ch.name, !ch.read)
+			})
+			feedMeta(joinDot(ch.source, at))
+		})
+		a.updateActions(ch, show)
+	})
+	row.OnClick(act(func() { a.readUpdate(u, ch) }))
+	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
 func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at string, fav bool) {
-	unported("updates.go:app.updateGroup")
+	c := ui.Current()
+	first := u.rows[g[0]]
+	unread := 0
+	for _, k := range g {
+		if !u.rows[k].read {
+			unread++
+		}
+	}
+	open := u.openOf(slot)
+	msg := locales.In(c.Locale())
+	summary := msg.UpdatesGroupSummary(first.name, len(g))
+	chapters := msg.UpdatesChapterCount(len(g))
+	label := msg.UpdatesGroupLabel(first.title, chapters, day, at)
+	if unread > 0 {
+		summary = joinDot(summary, msg.UpdatesGroupUnread(unread))
+		label = msg.UpdatesGroupUnreadLabel(first.title, chapters, unread, day, at)
+	}
+	parts := ui.CollapsibleBase(open)
+	head := feedHead(parts.Trigger)
+	head.Label(label)
+	menuOpen := a.rowMenuOpen(slot)
+	a.updateMenu(head, slot, first.title, m)
+	hov := ui.NewSignal(false)
+	head.OnHover(hov.Set)
+	head.Style(style.Background(func() style.Color {
+		if hov.Get() || head.FocusWithin() || menuOpen() {
+			return rowHover
+		}
+		return style.Transparent
+	}))
+	head.Children(func() {
+		a.feedStack(m, len(g), sectionUpdate, slot)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				if unread > 0 {
+					unreadDot(true, 8)
+				}
+				if fav {
+					favoriteMark()
+				}
+				feedTitle(first.title, unread == 0)
+			})
+			feedLine2(summary, unread > 0)
+			feedMeta(joinDot(first.source, at))
+		})
+		ui.Icon(iconChevronDown).Style(
+			style.Width(22), style.Height(22), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
+			style.Rotate(func() float32 {
+				if open.Get() {
+					return 180
+				}
+				return 0
+			}),
+		)
+	})
+	parts.Panel(func(panel ui.Element) {
+		panel.Style(
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}}),
+			style.Enter(style.Collapse(true)),
+			style.Exit(style.Collapse(true)),
+		)
+		for _, k := range g {
+			a.updateNested(u, day, u.rows[k])
+		}
+		ui.Box().Style(style.Height(8))
+	})
 }
 
 func (a *app) updateNested(u *updates, day string, ch update) {
-	unported("updates.go:app.updateNested")
+	c := ui.Current()
+	t := c.Theme()
+	msg := locales.In(c.Locale())
+	state := msg.UpdatesRead()
+	if !ch.read {
+		state = msg.UpdatesUnread()
+	}
+	at := time.Unix(ch.fetched, 0).Format("15:04")
+	hov := ui.NewSignal(false)
+	// 读屏标签带书名以区分不同作品的同名章节
+	row := ui.ButtonBase().Key(ch.id).Label(msg.UpdatesNestedLabel(ch.title, ch.name, state)).Style(
+		style.Padding(6, 14, 6, feedPad), style.Gap(18), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start),
+		style.Background(func() style.Color {
+			if hov.Get() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	row.OnHover(hov.Set)
+	show := func() bool { return hov.Get() || row.FocusWithin() }
+	row.Children(func() {
+		ui.Box().Style(style.Width(feedCoverW), style.NoShrink(true))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				if !ch.read {
+					unreadDot(true, 8)
+				}
+				name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				if ch.read {
+					name.Style(style.TextColor(t.TextMuted))
+				}
+			})
+			ui.Show(live(func() bool { return u.opening == ch.id }), func() {
+				feedMeta(msg.CommonOpening())
+			})
+			ui.Show(live(func() bool { return u.opening != ch.id }), func() {
+				feedMeta(at)
+			})
+		})
+		a.updateActions(ch, show)
+	}).OnClick(act(func() { a.readUpdate(u, ch) }))
+	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
 // 照网页版：标已读 / 未读只在悬停或聚焦时露出（位置一直留着），下载一直在；排队、下载中换成进度，下完了是一个勾。
-func (a *app) updateActions(ch update, hover bool) {
-	unported("updates.go:app.updateActions")
+func (a *app) updateActions(ch update, hover func() bool) {
+	c := ui.Current()
+	msg := locales.In(c.Locale())
+	tip, icon := msg.UpdatesMarkRead(), iconBookCheck
+	if ch.read {
+		tip, icon = msg.UpdatesMarkUnread(), iconBookOpen
+	}
+	// 读屏名字带上书名和话名：同一屏有好多个「标为已读」
+	mark := feedIconButton("mark", msg.UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon).Disabled(live(func() bool { return a.libraryWriting }))
+	mark.Style(style.Opacity(func() float32 {
+		if hover() || mark.Focused() {
+			return 1
+		}
+		return 0
+	}))
+	mark.OnClick(act(func() {
+		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.fail(a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err))) })
+	}))
+	ui.Box().Style(style.Width(feedQueueW), style.Height(ctrlH), style.NoShrink(true), style.Align(style.Center), style.Justify(style.End)).Children(func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			q := a.queuedDownload(ch.id)
+			switch {
+			case q != nil && q.state != backend.DownloadFinished:
+				text := msg.UpdatesQueued()
+				switch q.state {
+				case backend.DownloadFailed:
+					text = msg.UpdatesDownloadFailed()
+				case backend.DownloadDownloading:
+					text = msg.UpdatesDownloading(int(q.progress * 100))
+				}
+				ui.Text(text).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			case ch.downloaded || q != nil:
+				ui.Box().Style(style.Width(ctrlH), style.Height(ctrlH), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(iconCircleCheck).Label(msg.UpdatesDownloaded()).Style(style.Width(18), style.Height(18), style.TextColor(style.Palette.TextMuted))
+				})
+			default:
+				feedIconButton("download", msg.UpdatesEnqueueLabel(ch.title, ch.name), msg.UpdatesDownload(), iconDownloaded).
+					Disabled(live(func() bool { return a.downloadBusy() })).
+					OnClick(act(func() { a.runDownload(downloadCommand{kind: downloadEnqueue, ids: []int{ch.id}}) }))
+			}
+		})
+	})
 }
 
 func feedIconButton(key, label, tip string, icon *ui.SVG) ui.Element {
-	panic(unported("updates.go:feedIconButton"))
+	hov := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Label(label).Tooltip(tip).Style(
+		style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+		style.Background(func() style.Color {
+			if hov.Get() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	b.OnHover(hov.Set)
+	return b.Children(func() {
+		animIcon(icon, 18, iconAnimOpts{Hovered: hov.Get, Color: style.Palette.TextMuted})
+	})
 }
 
 func (a *app) queuedDownload(chapter int) *download {
@@ -597,5 +1102,8 @@ func (a *app) queuedDownload(chapter int) *download {
 
 // 已读时保留空白占位以保持各行对齐
 func unreadDot(on bool, size float32) {
-	unported("updates.go:unreadDot")
+	dot := ui.Box().Style(style.Width(size), style.Height(size), style.Radius(size/2), style.NoShrink(true))
+	if on {
+		dot.Style(style.Background(style.Palette.Text))
+	}
 }
