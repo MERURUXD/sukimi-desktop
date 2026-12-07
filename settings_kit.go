@@ -43,25 +43,7 @@ func settingsSection(title, note string, body func()) ui.Element {
 
 // settingsBusySection 在保存或载入这一组时，组标题右边转一个小圈；行本身保持原样，不跳动。
 func settingsBusySection(title, note string, busy bool, body func()) ui.Element {
-	c := ui.Current()
-	return ui.Column().Style(style.Margin(settingsGroupGap, 0, 0, 0)).Children(func() {
-		if title != "" || note != "" {
-			ui.Column().Style(style.Gap(2), style.Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX)).Children(func() {
-				if title != "" {
-					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Text(title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontTitle), style.FontWeight(600), style.Shrink(1), style.MinWidth(0))
-						if busy {
-							spinner().Size(12, 12).Style(style.Opacity(0.6))
-						}
-					})
-				}
-				if note != "" {
-					ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-				}
-			})
-		}
-		ui.Column().Style(style.Gap(settingsTileGap), style.Radius(settingsGroupR), style.Overflow(style.Clip)).Children(body)
-	})
+	panic(unported("settings_kit.go:settingsBusySection"))
 }
 
 // settingsSub 里的行是上一行的从属项：名称多缩进 settingsIndent。
@@ -81,31 +63,12 @@ func settingsBare(body func()) {
 
 // settingsTile 是组里一行的底。
 func settingsTile() ui.Element {
-	tk := kitTokens()
-	indent := float32(settingsDepth) * settingsIndent
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if settingsBareDepth > 0 {
-		return ui.Column().Style(style.Padding(settingsRowPadY/2, 0, settingsRowPadY/2, indent))
-	}
-	// TODO(mygo 1.0): .Background(tk.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	row := ui.Column().Style(style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+indent), style.Background(tk.Surface), style.Radius(settingsTileR))
-	if tk.HighContrast {
-		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-		row.Border(1, tk.Border)
-	}
-	return row
+	panic(unported("settings_kit.go:settingsTile"))
 }
 
 // settingsListTile 是列表项一行（分类、仓库、账号等）：悬停与键盘焦点在行内时整行提亮，行内工具按钮随之出现。
 func settingsListTile() ui.Element {
-	tile := settingsTile()
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if tile.Hovered() || tile.FocusWithin() {
-		tk := kitTokens()
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		tile.Background(tk.Surface.Mix(tk.Ink, 0.04))
-	}
-	return tile
+	panic(unported("settings_kit.go:settingsListTile"))
 }
 
 // settingsForm 是组末的就地输入行（新建分类、添加仓库）：输入框占满，动作按钮靠右。
@@ -166,44 +129,7 @@ func settingHint(s string) ui.Element {
 
 // settingsLink 是整行可点的一行：进二级页、打开面板或外部位置。右侧是当前值与箭头。
 func settingsLink(key, label, hint, value string, open func()) ui.Element {
-	tk := kitTokens()
-	b := ui.ButtonBase().Key(key).Label(label).Style(style.Radius(settingsTileR), style.Padding(settingsRowPadY, settingsRowPadX, settingsRowPadY, settingsRowPadX+float32(settingsDepth)*settingsIndent))
-	bg := tk.Surface
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case b.Pressed():
-		bg = tk.Surface.Mix(tk.Ink, 0.08)
-	case b.Hovered():
-		bg = tk.Surface.Mix(tk.Ink, 0.04)
-	}
-	// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(bg).Transition(kitColorTransition)
-	if tk.HighContrast {
-		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-		b.Border(1, tk.Border)
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := b.Hovered()
-	// TODO(mygo 1.0): .AlignItems is an attribute now: put s.AlignItems(…) in the element's Style, given a signal or a function of the state
-	return b.OnClick(open).AlignItems(style.Stretch).Children(func() {
-		ui.Row().Style(style.Grow(1), style.GapX(settingsCtrlGap), style.Align(style.Center), style.MinHeight(settingsRowMinH-2*settingsRowPadY)).Children(func() {
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-				settingName(label)
-				if hint != "" {
-					settingHint(hint)
-				}
-			})
-			ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				if value != "" {
-					// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Text(value).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true))
-				}
-				animIcon(iconChevronRight, 16, iconAnimOpts{Hovered: hovered, Opacity: 0.6})
-			})
-		})
-	})
+	panic(unported("settings_kit.go:settingsLink"))
 }
 
 // settingsProblem 是组里就地的报错行：什么没成功、能怎么办；retry 为 nil 时不放重试。

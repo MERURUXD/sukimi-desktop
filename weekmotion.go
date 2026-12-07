@@ -74,17 +74,7 @@ func (w *homeWeek) railMotion() weekMotion {
 
 // 借助 LayoutBounds()==0 判断首次排版（同帧多次重建亦稳定），通过 Pose 做纯绘制级回摆进场。
 func enterPose(e ui.Element, m weekMotion, from style.Transform, an ui.Animation) {
-	c := ui.Current()
-	if !m.moving {
-		return
-	}
-	p := style.Transform{}
-	if m.fresh && e.LayoutBounds() == (ui.Rect{}) {
-		p = from
-		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-		c.Invalidate()
-	}
-	e.AnimatePose(p, an)
+	unported("weekmotion.go:enterPose")
 }
 
 var weekTextFade = func() ui.Animation { a := weekFade; a.Delay = weekTextDelay; return a }()
@@ -96,45 +86,7 @@ func flipPose(from, to ui.Rect, deg float32) style.Transform {
 
 // 飞入封面首帧尚无 LayoutBounds，先隐藏（叠放封面同帧仍保留避免空帧），次帧起用 FLIP 姿势弹回。
 func weekTileCover(cover ui.Element, x homeTile) {
-	c := ui.Current()
-	k, ok := x.match.(weekCoverMatch)
-	if !ok || x.wk == nil {
-		a := weekPushSpring
-		a.Delay = time.Duration(min(x.order, weekTileSteps)) * weekTileStep
-		// TODO(mygo 1.0): style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade 1 was left out)
-		enterPose(cover, x.motion, style.Transform{Scale: weekTileFrom}, a)
-		return
-	}
-	if c.Preferences().ReduceMotion {
-		return
-	}
-	w := x.wk
-	cover.TransformOrigin(0.5, 0.5)
-	r := cover.LayoutBounds()
-	_, seen := w.tileAt[k]
-	if r.W > 0 {
-		if w.tileAt == nil {
-			w.tileAt = map[weekCoverMatch]ui.Rect{}
-		}
-		w.tileAt[k] = r
-	}
-	switch {
-	case seen:
-	case r.W == 0:
-		cover.Style(ui.LiveOpacity(0))
-		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-		c.Invalidate()
-		return
-	case x.motion.moving:
-		if from, ok := w.stackAt[k]; ok {
-			cover.AnimatePose(flipPose(from.r, r, from.deg), weekFlySpring)
-			c.Invalidate()
-			return
-		}
-	}
-	if x.motion.moving {
-		cover.AnimatePose(style.Transform{}, weekFlySpring)
-	}
+	unported("weekmotion.go:weekTileCover")
 }
 
 type stackFrom struct {
@@ -144,30 +96,5 @@ type stackFrom struct {
 
 // 飞回封面首帧先隐藏（托盘拷贝此时在原处淡出），次帧起从托盘位置转正并弹回叠放状态。
 func weekStackCover(w *homeWeek, cover ui.Element, k weekCoverMatch, deg float32, m weekMotion) {
-	c := ui.Current()
-	if c.Preferences().ReduceMotion {
-		return
-	}
-	r := cover.LayoutBounds()
-	if r.W > 0 {
-		if w.stackAt == nil {
-			w.stackAt = map[weekCoverMatch]stackFrom{}
-		}
-		w.stackAt[k] = stackFrom{r, deg}
-	}
-	if from, ok := w.backFrom[k]; ok && m.moving {
-		if r.W == 0 {
-			cover.Style(ui.LiveOpacity(0))
-			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-			c.Invalidate()
-			return
-		}
-		delete(w.backFrom, k)
-		cover.AnimatePose(flipPose(from, r, -deg), weekFlySpring)
-		c.Invalidate()
-		return
-	}
-	if m.moving {
-		cover.AnimatePose(style.Transform{}, weekFlySpring)
-	}
+	unported("weekmotion.go:weekStackCover")
 }

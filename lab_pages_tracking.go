@@ -132,63 +132,7 @@ func (l *labState) tracks() *labTrackData {
 // trackingPage 展示详情页右侧的追踪栏和它打开的几种追踪面板。按钮会改服务端的追踪记录，
 // Lab 没连服务端，追踪栏和面板都不接指针。
 func (l *labState) trackingPage() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	td := l.tracks()
-	a := l.host
-
-	l.labSpecimen(m.LabTrackAside(), "trackAside · bgmBoundHead · bgmGuessHead · otherTrackersRow", func() {
-		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
-			capsuleTabs(&td.asideIdx, m.LabTrackBound(), m.LabTrackGuess(), m.LabTrackNotFound(), m.LabTrackSignedOut())
-		})
-		w := td.works[td.asideIdx]
-		// 追踪网站列表是全局的；「未登录」只在画这一栏时换成全部退出的列表，画完换回，面板照旧
-		tr := a.trackingData()
-		if td.asideIdx == 3 {
-			tr.trackers = td.signedOut
-		}
-		ui.Column().Key("track-aside-" + strconv.Itoa(td.asideIdx)).Style(style.Width(asideW)).IgnoreInput(true).Children(func() {
-			a.trackAside(&detail{m: w})
-		})
-		tr.trackers = td.trackers
-		l.trackInertNote()
-	})
-
-	l.labSpecimen(m.LabTrackSheets(), "allTrackersSheet · editTrackSheet · searchTrackSheet · bgmInfoSheet", func() {
-		ui.Row().Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
-			capsuleTabs(&td.sheetIdx, m.LabTrackSheetAll(), m.LabTrackSheetEdit(), m.LabTrackSheetSearch(), m.LabTrackSheetBgm(), m.LabTrackSheetBgmGuess())
-		})
-		sh := td.sheets[td.sheetIdx]
-		sh.open = true
-		d := &detail{m: td.works[0]}
-		if td.sheetIdx == 4 {
-			d = &detail{m: td.works[1]}
-		}
-		v := a.trackView(d.m.id)
-		// 宽度与 trackSheetsView 里各面板一致
-		width := [...]float32{440, 520, 540, 520, 520}[td.sheetIdx]
-		// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		panel := ui.Column().Key("track-sheet-"+strconv.Itoa(td.sheetIdx)).Style(style.Width(width), style.MaxHeight(640)).IgnoreInput(true)
-		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		navGlass(panel.Padding(20, 12, 20, 12).Radius(sheetR)).Children(func() {
-			switch sh.kind {
-			case trackSheetAll:
-				a.allTrackersSheet(d, sh, v)
-			case trackSheetEdit:
-				a.editTrackSheet(d, sh, v)
-			case trackSheetSearch:
-				a.searchTrackSheet(d, sh, v)
-			case trackSheetBgmInfo:
-				a.bgmInfoSheet(d, sh, v)
-			}
-		})
-		l.trackInertNote()
-	})
-
-	l.trackPartsSpecimen(td)
+	unported("lab_pages_tracking.go:labState.trackingPage")
 }
 
 // trackPartsSpecimen 单独摆出两个面板用到的部件和它们的几种数据状态；这里不连服务端，点了只改 Lab 自己的值。

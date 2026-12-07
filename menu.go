@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -54,14 +53,7 @@ const (
 )
 
 func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, byKey bool) {
-	b := e.Bounds()
-	x, y := b.X+60, b.Y+b.H-8
-	if !byKey {
-		if px, py, over := e.PointerPosition(); over {
-			x, y = b.X+px, b.Y+py
-		}
-	}
-	a.menu = &popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y}
+	unported("menu.go:app.openMenuAt")
 }
 
 func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuItem) {
@@ -71,157 +63,21 @@ func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuIte
 }
 
 func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuItem) bool {
-	switch {
-	case e.RightClicked():
-		a.openMenuAt(e, key, label, items(), false)
-	case e.Shortcut(0, ui.KeyContextMenu), e.Shortcut(ui.Shift, ui.KeyF10):
-		a.openMenuAt(e, key, label, items(), true)
-	}
-	return a.menu != nil && a.menu.key == key
+	panic(unported("menu.go:app.rowMenu"))
 }
 
 func (a *app) menuView(w, h float32) {
-	c := ui.Current()
-	m := a.menu
-	if m == nil {
-		return
-	}
-	t := c.Theme()
-	close := func() { a.menu = nil }
-	choosable := func(i int) bool { return !m.items[i].separator }
-	step := func(d int) {
-		for k := 1; k <= len(m.items); k++ {
-			i := ((m.hi+d*k)%len(m.items) + len(m.items)) % len(m.items)
-			if choosable(i) {
-				m.hi = i
-				return
-			}
-		}
-	}
-	run := func(it menuItem) {
-		a.menu = nil
-		if it.do != nil {
-			it.do()
-		}
-	}
-	tall := float32(2 * menuPad)
-	iconed := slices.ContainsFunc(m.items, func(it menuItem) bool { return it.icon != nil })
-	for _, it := range m.items {
-		if it.separator {
-			tall += 8
-		} else {
-			tall += menuItemH
-		}
-	}
-	if m.width == 0 {
-		m.width = menuWidth(m.items)
-	}
-	width := m.width
-	if w > 2*edge {
-		width = min(width, w-2*edge)
-	}
-	x, y := m.x, m.y
-	if m.alignRight {
-		x -= width
-	}
-	if w > 0 {
-		x = max(edge, min(x, w-width-edge))
-	}
-	if h > 0 {
-		y = max(edge, min(y, h-tall-edge))
-	}
-	ui.Overlay(func() {
-		// TODO(mygo 1.0): .Left(x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Top(y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		panel := ui.Column().Key("popmenu").Style(style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(width), style.Padding(menuPad-1), style.Radius(menuR)).Label(m.label)
-		// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
-		navGlass(panel).Focus()
-		// 菜单贴边避让后原点未必在角上，按相对坐标算 TransformOrigin
-		// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
-		popIn(panel.TransformOrigin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)), menuEnterScale, 0, menuExit)
-		panel.OnShortcut(0, ui.KeyEscape, close)
-		panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
-		panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })
-		panel.OnShortcut(0, ui.KeyEnter, func() { run(m.items[m.hi]) })
-		panel.OnPressOutside(func() {
-			close()
-		})
-		panel.Children(func() {
-			// 先把所有项建出来、读完悬停，再建内容：边建边改 hi 的话，指针折返那一帧
-			// 新旧两项会同时亮着，飞到一半的底色就被抢走而瞬移。
-			rows := make([]ui.Element, len(m.items))
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			for i, it := range m.items {
-				if it.separator {
-					ui.Box().Style(style.Height(8))
-					continue
-				}
-				rows[i] = ui.ButtonBase().Key(i).Label(it.label).Style(style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX), style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Start))
-				if rows[i].Hovered() {
-					m.hi = i
-				}
-			}
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			for i, it := range m.items {
-				if it.separator {
-					continue
-				}
-				fg := style.Palette.Text
-				if it.danger {
-					fg = dangerText(t)
-				}
-				item := rows[i]
-				item.Children(func() {
-					if m.hi == i {
-						rowSlide(m, style.RGBA(128, 128, 128, 0.16), menuItemR)
-					}
-					if iconed {
-						menuIcon(item, it.icon, fg, m.hi == i)
-					}
-					ui.Text(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
-				})
-				item.OnClick(func() { run(it) })
-			}
-		})
-	})
-	if !choosable(m.hi) {
-		step(1)
-	}
+	unported("menu.go:app.menuView")
 }
 
 // menuWidth 取能放下最长一项的宽度，不小于 popMenuW。
 func menuWidth(items []menuItem) float32 {
-	c := ui.Current()
-	padding := float32(2*menuPad + 2*menuRowX)
-	if slices.ContainsFunc(items, func(it menuItem) bool { return it.icon != nil }) {
-		padding += menuIconW + menuRowX
-	}
-	width := float32(popMenuW)
-	for _, it := range items {
-		if it.separator {
-			continue
-		}
-		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
-		textWidth, _ := c.MeasureText(0, ui.Span{Text: it.label, Style: style.FontSize(fontBody)})
-		width = max(width, textWidth+padding)
-	}
-	return width
+	panic(unported("menu.go:menuWidth"))
 }
 
 // 带图标菜单的图标列；icon 为 nil 时只占位；悬停或键盘高亮该项时播放图标动效。
 func menuIcon(host ui.Element, icon *ui.SVG, fg style.Color, active bool) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if icon == nil {
-		ui.Box().Size(menuIconW, menuIconW).Style(style.NoShrink(true))
-		return
-	}
-	// TODO(mygo 1.0): animIcon no longer takes a context: give the key to the element it makes with .Key
-	animIcon(icon, menuIconW, iconAnimOpts{
-		Hovered: host.Hovered(),
-		Active:  active,
-		Color:   fg,
-	})
+	unported("menu.go:menuIcon")
 }
 
 // 比 t.Danger 柔和，避免在玻璃底上过刺眼。
@@ -234,14 +90,7 @@ func dangerText(t *ui.Theme) style.Color {
 
 // menuSearch 是要滚的菜单顶上的搜索框，菜单一开就聚焦，回车选高亮的项。同层的菜单项圆角一致。
 func menuSearch(query *string, submit func()) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	ui.Column().Style(style.Padding(menuPad-1, menuPad-1, 0, menuPad-1), style.NoShrink(true)).Children(func() {
-		// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
-		row, in := kitTextInput(query, kitInputOpts{Search: true, Label: m.CommonSearch(), Placeholder: m.CommonSearch()})
-		row.Radius(menuItemR)
-		in.AutoFocus().OnSubmit(submit)
-	})
+	unported("menu.go:menuSearch")
 }
 
 func menuNoMatch(query string) {

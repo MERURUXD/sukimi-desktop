@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,8 +9,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/i18n"
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 type syncView struct {
@@ -252,198 +249,9 @@ func syncStateText(locale string, m locales.Messages, st *backend.SyncStatus) st
 }
 
 func (a *app) syncSettingsView() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	if a.settingsFresh && a.syncView != nil {
-		a.loadSyncView()
-	}
-	s := a.openSyncView()
-	if s == nil {
-		return
-	}
-	if s.err != nil || !s.loaded {
-		settingsSection(m.SettingsSyncYomiTitle(), "", func() {
-			if s.err != nil {
-				settingsProblem(settingsErrorMessage(m, s.err), a.loadSyncView)
-			} else {
-				settingsLoading()
-			}
-		})
-		return
-	}
-	section := func(group settingsGroup, note string, body func()) {
-		settingsBusySection(settingsGroupTitle(m, group), note, s.saving == string(group), func() {
-			if s.failed == string(group) {
-				saveProblem(s.saveErr(m), s.retry)
-			}
-			body()
-		})
-	}
-	busy := s.saving != ""
-
-	sy := s.snap.Settings.SyncYomi
-	syncTitle := settingsGroupSyncYomi
-	needsSync := needsOn(m, sy.Enabled, m.SettingsSyncEnable())
-	section(syncTitle, "", func() {
-		if settingSwitchKey("settings-sync-enabled", m.SettingsSyncEnable(), "", sy.Enabled, busy) {
-			v := !sy.Enabled
-			a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiEnabled: &v}, nil)
-		}
-		settingsSub(func() {
-			a.settingText("sy-host", m.SettingsSyncServerAddress(), "", sy.Host, textOpts{wide: true, placeholder: "https://", off: busy, why: needsSync}, func(v string) error {
-				a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncYomiHost: &v}, nil)
-				return nil
-			})
-			a.settingText("sy-key", "API Key", m.SettingsSyncAPIKeyHint(), "", textOpts{password: true, placeholder: "••••••••", off: busy, why: needsSync}, func(v string) error {
-				if v == "" {
-					return nil
-				}
-				a.saveSync(syncTitle, backend.SyncSettingsPatch{}, &v)
-				return nil
-			})
-			minutes, ok := isoMinutes(sy.Interval)
-			shown := strconv.Itoa(minutes)
-			if !ok {
-				shown = sy.Interval
-			}
-			a.settingText("sy-interval", m.SettingsSyncAutoInterval(), m.SettingsSyncAutoIntervalHint(), shown, textOpts{number: true, unit: m.SettingsMinutesUnit(), off: busy, why: needsSync}, func(v string) error {
-				n, err := parseCount(m, v, m.SettingsSyncAutoInterval())
-				if err != nil {
-					return err
-				}
-				iso := fmt.Sprintf("PT%dM", n)
-				a.saveSync(syncTitle, backend.SyncSettingsPatch{SyncInterval: &iso}, nil)
-				return nil
-			})
-		})
-	})
-	d := sy.Data
-	settingsSection("", "", func() {
-		for _, r := range []struct {
-			key   string
-			label string
-			v     bool
-			patch func(*backend.SyncSettingsPatch, *bool)
-		}{
-			{"settings-sync-manga", m.SettingsSyncManga(), d.Manga, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataManga = v }},
-			{"settings-sync-chapters", m.SettingsSyncChapters(), d.Chapters, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataChapters = v }},
-			{"settings-sync-history", m.SettingsSyncHistory(), d.History, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataHistory = v }},
-			{"settings-sync-categories", m.SettingsSyncCategories(), d.Categories, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataCategories = v }},
-			{"settings-sync-tracking", m.SettingsSyncTracking(), d.Tracking, func(p *backend.SyncSettingsPatch, v *bool) { p.SyncDataTracking = v }},
-		} {
-			if settingSwitchWhy(r.key, r.label, "", r.v, busy, needsSync) {
-				nv := !r.v
-				var p backend.SyncSettingsPatch
-				r.patch(&p, &nv)
-				a.saveSync(syncTitle, p, nil)
-			}
-		}
-		hint := syncStateText(c.Locale(), m, s.snap.LastSyncStatus)
-		if !sy.Enabled {
-			hint = m.SettingsSyncDisabled()
-		}
-		off := busy || !sy.Enabled
-		settingRow(m.SettingsSyncNow(), hint, func() {
-			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				if s.starting {
-					spinner().Size(14, 14).Style(style.Opacity(0.7))
-				}
-				label := m.SettingsSyncNow()
-				if s.starting {
-					label = m.SettingsSyncSyncing()
-				}
-				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-				b := softButton(label)
-				b.Disabled(off || s.starting)
-				if off {
-					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-					b.Style(ui.LiveOpacity(0.45))
-				}
-				b.OnClick(a.startSyncNow)
-			})
-		})
-	})
-
-	a.koSyncSettings(s, section, busy)
+	unported("settings_sync.go:app.syncSettingsView")
 }
 
 func (a *app) koSyncSettings(s *syncView, section func(settingsGroup, string, func()), busy bool) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	title := settingsGroupKOReader
-	ko := s.snap.KoSyncStatus
-	note := ""
-	if !ko.IsLoggedIn {
-		note = m.SettingsKOIntro()
-	}
-	section(title, note, func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ko.IsLoggedIn {
-			who, addr := m.SettingsKOConnected(), ""
-			if ko.Username != nil {
-				who = m.SettingsConnected(*ko.Username)
-			}
-			if ko.ServerAddress != nil {
-				addr = *ko.ServerAddress
-			}
-			settingRow(who, addr, func() {
-				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-				b := softButton(m.SettingsDisconnect())
-				b.Disabled(s.connecting)
-				b.OnClick(a.disconnectKoSync)
-			})
-		} else {
-			settingsTile().Style(style.Gap(8)).Children(func() {
-				field := func(key, label, ph string, v *string, password bool) {
-					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
-					_, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: s.connecting})
-					in.OnSubmit(a.connectKoSync)
-				}
-				field("ko-addr", m.SettingsKOAddress(), m.SettingsKOAddressPlaceholder(), &s.koAddr, false)
-				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() { field("ko-user", m.SettingsKOUsername(), m.SettingsKOUsernamePlaceholder(), &s.koUser, false) })
-					ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() { field("ko-pass", m.SettingsKOPassword(), m.SettingsKOPasswordPlaceholder(), &s.koPass, true) })
-					label := m.SettingsConnect()
-					if s.connecting {
-						label = m.SettingsConnecting()
-					}
-					settingsSolidButton("settings-ko-connect", label, s.connecting, a.connectKoSync)
-				})
-			})
-		}
-		if s.koErr != nil {
-			settingsProblem(s.koErr(m), nil)
-		}
-	})
-
-	k := s.snap.Settings.KOReader
-	save := func(p backend.SyncSettingsPatch) { a.saveSync(title, p, nil) }
-	docs := [][2]string{{string(backend.KoreaderChecksumBinary), m.SettingsKOFileContent()}, {string(backend.KoreaderChecksumFilename), m.SettingsKOFilename()}}
-	doc := backend.KoreaderChecksumBinary
-	if k.ChecksumMethod == backend.KoreaderChecksumFilename {
-		doc = backend.KoreaderChecksumFilename
-	}
-	settingsSection("", "", func() {
-		a.settingPick("ko-doc", m.SettingsKODocumentMatch(), "", docs, string(doc), busy, func(v string) {
-			cm := backend.KoreaderSyncChecksumMethod(v)
-			save(backend.SyncSettingsPatch{KoreaderSyncChecksumMethod: &cm})
-		})
-		a.settingPick("ko-fwd", m.SettingsKOForward(), "", settingsKoreaderStrategies(m), string(k.StrategyForward), busy, func(v string) {
-			st := backend.KoreaderSyncConflictStrategy(v)
-			save(backend.SyncSettingsPatch{KoreaderSyncStrategyForward: &st})
-		})
-		a.settingPick("ko-back", m.SettingsKOBackward(), "", settingsKoreaderStrategies(m), string(k.StrategyBackward), busy, func(v string) {
-			st := backend.KoreaderSyncConflictStrategy(v)
-			save(backend.SyncSettingsPatch{KoreaderSyncStrategyBackward: &st})
-		})
-		a.settingText("ko-tol", m.SettingsKOTolerance(), m.SettingsKOToleranceHint(), strconv.FormatFloat(k.PercentageTolerance, 'f', -1, 64),
-			textOpts{number: true, off: busy}, func(v string) error {
-				f, err := strconv.ParseFloat(v, 64)
-				if err != nil || f < 0 || f > 1 {
-					return localizedSettingError(m.SettingsKOToleranceError())
-				}
-				save(backend.SyncSettingsPatch{KoreaderSyncPercentageTolerance: &f})
-				return nil
-			})
-	})
+	unported("settings_sync.go:app.koSyncSettings")
 }

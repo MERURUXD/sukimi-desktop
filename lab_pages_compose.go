@@ -66,77 +66,9 @@ func (l *labState) composeSettings() {
 }
 
 func (l *labState) composeToolbar() {
-	// 封面铺满整块，吸顶工具条浮在上面：看玻璃在真实封面上的折射、悬停与菜单展开
-	ui.Box().Key("compose-covers").Style(s.Height(260), s.Radius(coverR), s.Overflow(s.Clip)).Children(func() {
-		ui.Row().Style(s.Gap(12)).Children(func() {
-			for i := range 7 {
-				ui.Box().Size(195, 260).Style(s.Radius(coverR), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
-					ui.Image(l.sampleCovers[i%len(l.sampleCovers)]).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-				})
-			}
-		})
-		bar := ui.Row().Key("compose-bar").Style(s.Position(s.Absolute), s.Top(12), s.Left(12), s.Height(barH), s.Padding(barPad-1), s.Gap(6), s.Radius(capsR), s.Align(s.Center))
-		navGlass(bar).Children(func() {
-			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
-			capsuleTabs(&l.navBarTab, l.copy("全部", "全部书库", "全部收藏与连载书库作品", "All"),
-				l.copy("追更", "每周追更", "正在追更连载的关注列表", "Following"), l.copy("稍后", "稍后再看", "标记为稍后再看的作品", "Later"))
-			ui.Box().Style(s.Width(8))
-			sort := l.copy("排序方式", "排序方式", "书库作品的排序方式", "Sort")
-			l.host.pickButton("compose-sort", sort, l.copy("最近更新", "最近更新", "按最近一话的更新时间", "Updated"), l.forceDisabled, []menuChoice{
-				{label: l.copy("最近更新", "最近更新", "按最近一话的更新时间", "Updated"), on: true, do: func() {}},
-				{label: l.copy("最近阅读", "最近阅读", "按最近一次阅读的时间", "Read"), do: func() {}},
-				{label: l.copy("标题", "标题", "按作品标题的拼音顺序", "Title"), do: func() {}},
-			})
-			// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
-			iconPill(l.copy("筛选", "筛选", "筛选书库作品", "Filter"), iconFilter).Children(func() { countDot("3") })
-			// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
-			iconPill(l.copy("多选", "多选", "进入多选模式", "Select"), iconMulti)
-		})
-	})
+	unported("lab_pages_compose.go:labState.composeToolbar")
 }
 
 func (l *labState) composeDetail() {
-	c := ui.Current()
-	t := c.Theme()
-	tk := kitTokens()
-	// 取色走业务同一条路：作品主色 → coverAccent
-	accent, on := coverAccent(&manga{hue: 214, sat: 0.62, tinted: true}, t)
-	ui.Row().Style(s.Gap(24), s.Align(s.End)).Children(func() {
-		ui.Box().Size(150, 200).Style(s.Radius(coverR), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
-			ui.Image(l.sampleCovers[0]).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-		})
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-			ui.Text(l.copy("葬送的上下文", "葬送的上下文 · Sōsō no Context", "葬送的上下文：在上下文溢出之前记住每一个人的超长标题测试", "Funeral of the Context")).
-				Style(s.FontSize(fontHead), s.FontWeight(600))
-			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(l.copy("上下文书房", "上下文书房 · 连载中", "上下文书房 · 连载中 · 每周三更新 · 全彩版", "Context Studio")).
-				Style(s.FontSize(fontBody), s.TextColor(tk.InkMuted), s.SingleLine(true))
-			ui.Row().Style(s.Gap(6), s.Wrap(true), s.Margin(6, 0, 0, 0)).Children(func() {
-				for _, g := range []string{l.copy("奇幻", "奇幻", "奇幻冒险", "Fantasy"), l.copy("冒险", "冒险", "旅途冒险", "Adventure"), l.copy("剧情", "剧情", "群像剧情", "Drama")} {
-					// TODO(mygo 1.0): chip no longer takes a context: give the key to the element it makes with .Key
-					chip(g, false)
-				}
-			})
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(14, 0, 0, 0)).Children(func() {
-				verb := l.copy("开始阅读", "继续阅读", "从上次读到的地方继续阅读", "Read")
-				ch := l.copy("第 12 话", "第 12 话 · 魂眠之地", "第 12 话 · 魂眠之地（上）与勇者一行的旧日回忆", "Ch. 12")
-				read := ui.ButtonBase().Key("compose-read").Label(verb+" "+ch).Style(s.Height(36), s.Padding(0, 18, 0, 16), s.Gap(8), s.Radius(18)).Disabled(l.forceDisabled).
-					Children(func() {
-						// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Icon(iconPlay).Size(13, 13).Style(s.TextColor(on))
-						// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(verb).Style(s.FontSize(fontBody), s.FontWeight(600), s.TextColor(on))
-						// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(ch).Style(s.FontSize(fontBody), s.TextColor(on), s.Opacity(0.7), s.SingleLine(true), s.MaxWidth(220))
-					}).OnClick(func() { l.logEvent("Read") })
-				solidFace(read, accent, 18)
-				// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
-				iconPill(l.copy("已在书库", "已在书库", "已在书库中", "In library"), iconLibraryCheck)
-				// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
-				iconPill(l.copy("稍后再看", "稍后再看", "加入稍后再看", "Later"), iconClockPlus)
-				// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
-				iconPill(l.copy("更多", "更多操作", "更多操作", "More"), iconMore)
-			})
-		})
-	})
+	unported("lab_pages_compose.go:labState.composeDetail")
 }

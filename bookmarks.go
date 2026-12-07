@@ -7,7 +7,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -244,23 +243,7 @@ func untrustedPageMarks(m locales.Messages, d *detail) string {
 }
 
 func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
-	c := ui.Current()
-	t := c.Theme()
-	b := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Size(barBtn, barBtn).Style(style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center))
-	b.Children(func() {
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		animIcon(icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on})
-	})
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case on:
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(navSelected(t))
-	case b.Hovered():
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(rowHover)
-	}
-	return b
+	panic(unported("bookmarks.go:pageBookmarkBarButton"))
 }
 
 func (a *app) pageBookmarkButton(r *reader, p page) {

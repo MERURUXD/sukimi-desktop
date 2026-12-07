@@ -2,11 +2,9 @@ package main
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -145,123 +143,5 @@ var (
 
 // conversionRules：任一改动都会整份提交；服务端规则带超时、请求头等高级选项时只看不改，免得抹掉。
 func (a *app) conversionRules(key string, list backend.DownloadConversionList, off bool, save func([]backend.DownloadConversion)) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	t := c.Theme()
-	if list.HasAdvancedOptions {
-		settingsNote(m.SettingsConversionAdvanced())
-		off = true
-	}
-	if len(list.Rules) == 0 {
-		settingsNote(m.SettingsConversionEmpty())
-	}
-	with := func(i int, edit func(*backend.DownloadConversion)) []backend.DownloadConversion {
-		rules := cloneDownloadRules(list.Rules)
-		if edit == nil {
-			return append(rules[:i], rules[i+1:]...)
-		}
-		edit(&rules[i])
-		return rules
-	}
-	for i, r := range list.Rules {
-		rk := key + "-" + r.MIMEType
-		src := settingsConversionFormatLabel(m, r.MIMEType)
-		settingRow(src, "", func() {
-			ui.Row().Key(rk).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				ui.Text(m.SettingsConversionTo()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-				items := make([]menuChoice, 0, len(convTargets))
-				for _, o := range convTargets {
-					label := settingsConversionFormatLabel(m, o)
-					items = append(items, menuChoice{label: label, on: o == r.Target, do: func() {
-						if o != r.Target {
-							save(with(i, func(x *backend.DownloadConversion) { x.Target = o }))
-						}
-					}})
-				}
-				a.settingValueMenu(rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
-				if r.Target != "image/png" { // PNG 无损，没有质量可调
-					q := ""
-					if r.Quality != nil {
-						q = strconv.Itoa(int(*r.Quality*100 + 0.5))
-					}
-					d := a.draftText(rk+"-q", q)
-					commit := func() {
-						if off || d.text == d.base {
-							return
-						}
-						v := strings.TrimSpace(d.text)
-						var qv *float64
-						if v != "" {
-							n, err := strconv.Atoi(v)
-							if err != nil || n < 1 || n > 100 {
-								d.err = locales.Messages.SettingsConversionQualityError
-								d.errText = d.text
-								return
-							}
-							f := float64(n) / 100
-							qv = &f
-						}
-						d.clearErr()
-						save(with(i, func(x *backend.DownloadConversion) { x.Quality = qv }))
-					}
-					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
-					_, in := kitTextInput(&d.text, kitInputOpts{Size: sizeSM, Width: 84, Label: m.SettingsConversionQuality(src),
-						Placeholder: m.SettingsConversionQualityDefault(), Unit: "%", Disabled: off, Invalid: d.err != nil})
-					in.OnSubmit(commit)
-					if d.text != d.base && !off {
-						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-						softButton(m.SettingsActionUndo()).OnClick(func() {
-							d.text = d.base
-							d.clearErr()
-						})
-						settingsSolidButton("settings-conversion-quality-save-"+rk, m.SettingsActionSave(), false, commit)
-					}
-					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-					if d.err != nil {
-						ui.Text(d.err(m)).Style(style.FontSize(fontSmall), style.TextColor(errText(t)), style.MaxWidth(200))
-					}
-				}
-				toolButton("del", m.SettingsConversionDelete(src), iconTrash, off, func() { save(with(i, nil)) })
-			})
-		})
-	}
-	if off {
-		return
-	}
-	var left []string
-	for _, o := range convSources {
-		used := false
-		for _, r := range list.Rules {
-			used = used || r.MIMEType == o
-		}
-		if !used {
-			left = append(left, o)
-		}
-	}
-	if len(left) == 0 {
-		return
-	}
-	face := func() {
-		ui.Icon(iconPlus).Size(14, 14).Style(style.Opacity(0.75))
-		ui.Text(m.SettingsActionAddSourceFormat()).Style(style.FontSize(fontBody), style.SingleLine(true))
-	}
-	var add ui.Element
-	src := popSource{tint: style.Transparent, glyph: func() {
-		ui.Row().Style(style.Padding(0, 14), style.Gap(6), style.Align(style.Center)).Children(face)
-	}}
-	settingsForm(func() {
-		add = ui.ButtonBase().Key(key+"-add").Label(m.SettingsActionAddSourceFormat()).Style(style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16), style.Align(style.Center), style.Margin(0, 0, 0, -14)).Children(face)
-		if add.Hovered() {
-			add.Background(fillColor(t))
-			src.tint = fillColor(t)
-		}
-	})
-	items := make([]menuChoice, 0, len(left))
-	for _, o := range left {
-		items = append(items, menuChoice{label: settingsConversionFormatLabel(m, o), do: func() {
-			// 新加的默认转 WebP、质量用默认，和网页版一致
-			save(append(cloneDownloadRules(list.Rules), backend.DownloadConversion{MIMEType: o, Target: "image/webp"}))
-		}})
-	}
-	a.choiceMenu(key+"-add", add, style.AnchorTopStart, m.SettingsConversionAddSource(), src, items)
+	unported("settings_downloads.go:app.conversionRules")
 }

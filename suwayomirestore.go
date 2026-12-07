@@ -11,8 +11,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/markmove"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 // suwayomiImport 是设置 › 备份里「从 Suwayomi 恢复」的表单，连着 Shiki 时才有。
@@ -269,47 +267,5 @@ func (a *app) carryMarks(carry *suwayomiMarks) {
 }
 
 func (a *app) suwayomiImportSettings(s *backupView) {
-	c := ui.Current()
-	if a.conn == nil || a.conn.Kind() != backend.Shiki {
-		return
-	}
-	m := locales.In(c.Locale())
-	f := a.suwayomiImport
-	if f == nil {
-		f = &suwayomiImport{}
-		a.suwayomiImport = f
-	}
-	off := s.busy() || f.carrying
-	settingsBusySection(m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), s.fetching || f.carrying, func() {
-		settingsTile().Style(style.Gap(8)).Children(func() {
-			field := func(key, label, ph string, v *string, password bool) {
-				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
-				_, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: off})
-				in.OnSubmit(a.restoreFromSuwayomi)
-			}
-			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
-			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
-				})
-				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
-					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
-				})
-				label := m.SettingsSuwayomiImportStart()
-				if s.fetching {
-					label = m.SettingsSuwayomiImportFetching()
-				}
-				settingsSolidButton("settings-suwayomi-import", label, off, a.restoreFromSuwayomi)
-			})
-		})
-		switch {
-		case f.err != nil:
-			settingsProblem(f.err(m), nil)
-		case f.markErr != nil:
-			settingsProblem(f.markErr(m), f.retry)
-		case f.marks != nil:
-			p := f.marks
-			settingsNote(m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown))
-		}
-	})
+	unported("suwayomirestore.go:app.suwayomiImportSettings")
 }

@@ -49,16 +49,7 @@ func (r *reader) shownPose(now time.Time) (p zoomPose, moving bool) {
 
 // pagedTap 只看按下和松开，不接管输入，拖动、缩放仍由 pagedInput 处理。
 func (a *app) pagedTap(ev ui.InputEvent) {
-	r := a.reader
-	switch {
-	case ev.Kind == ui.InputPointerDown && ev.Button == 0:
-		r.tapDown, r.tapX, r.tapY = true, ev.X, ev.Y
-	case ev.Kind == ui.InputPointerUp && ev.Button == 0 && r.tapDown:
-		r.tapDown = false
-		if !ev.Canceled && math.Hypot(float64(ev.X-r.tapX), float64(ev.Y-r.tapY)) <= clickSlop {
-			a.pagedClick(ev.X, ev.Y, ev.Time)
-		}
-	}
+	unported("readertap.go:app.pagedTap")
 }
 
 func (a *app) pagedClick(x, y float32, at time.Time) {

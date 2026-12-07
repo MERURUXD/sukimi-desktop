@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -105,22 +104,7 @@ func contVeil(t *ui.Theme, a float32) style.Color {
 
 // continueBlock 在没读过、在载入时也占着位置（卡片可以被移除，整页的报错在 homeNotice）。
 func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
-	return homeBlock{body: func() {
-		c := ui.Current()
-		r, ok := p.current()
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case ok && a.homeStyleOf("continue", contStyles) == "ticket":
-			a.contTicket(p, r, w)
-		case ok:
-			a.contCard(p, r, w)
-		case !p.loaded || a.homeHidePending():
-			// TODO(mygo 1.0): .Background(homeCardColor(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Background(homeCardColor(c.Theme())), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
-		default:
-			a.contEmpty(p, w)
-		}
-	}}, true
+	panic(unported("homecontinue.go:app.continueBlock"))
 }
 
 func eyebrow(s string) ui.Element {
@@ -235,19 +219,11 @@ func (a *app) contCard(p *homePage, r homeRead, w float32) {
 }
 
 func contAnimColor(e ui.Element, key any, target style.Color) style.Color {
-	c := ui.Current()
-	if c.Preferences().ReduceMotion {
-		return target
-	}
-	return e.AnimateColor(key, target, contColorAnim)
+	panic(unported("homecontinue.go:contAnimColor"))
 }
 
 func contAnimFade(e ui.Element, key any, target float32) float32 {
-	c := ui.Current()
-	if c.Preferences().ReduceMotion {
-		return target
-	}
-	return e.AnimateTo(key, target, contFadeAnim)
+	panic(unported("homecontinue.go:contAnimFade"))
 }
 
 func contAuraColors(m *manga, t *ui.Theme) (style.Color, style.Color) {
@@ -299,157 +275,22 @@ func (a *app) contAura(m *manga, w float32, cov coverFrame, tier contTier) {
 
 // contBackdrop 铺放大、重度模糊的封面，封面身后（左边在 coverX）加一团泛光，最上面盖罩子 veil（票据样式使用）。
 func (a *app) contBackdrop(m *manga, w, coverX float32, veil ui.LinearGradient) {
-	c := ui.Current()
-	t := c.Theme()
-	const h = home.CardH
-	// Absolute 默认压在兄弟之上，背景要垫到文字下面
-	ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.ZIndex(-1), style.Background(homeCardColor(t))).IgnoreInput(true).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if img := a.cover(m); img != nil {
-			// 在 1/4 缩小盒中做模糊再放大，每帧模糊位图开销降到 1/16
-			blurred := func(x, y, bw, bh, sigma, op float32) {
-				sw, sh := bw/contBlurShrink, bh/contBlurShrink
-				// TODO(mygo 1.0): an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)
-				ui.Box().Style(style.Position(style.Absolute), style.Left(x+bw/2-sw/2), style.Top(y+bh/2-sh/2), style.Opacity(op)).Size(sw, sh).
-					Transform(ui.Scaling(contBlurShrink, contBlurShrink)).Blur(sigma / contBlurShrink).
-					Children(func() { ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)) })
-			}
-			blurred(-60, -60, w+120, h+120, 64, 1)
-			// 封面身后的泛光，让封面附近颜色更浓
-			blurred(coverX-56, -40, 340, 424, 56, 0.55)
-		}
-		// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{Angle: 118, Stops: []ui.GradientStop{{Color: style.RGBA(255, 255, 255, pickAlpha(t.Dark, 0.05, 0.22)), At: 0}, {Color: style.RGBA(255, 255, 255, 0), At: 0.38}}}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.LinearGradient(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{Angle: 118, Stops: []ui.GradientStop{
-			{Color: style.RGBA(255, 255, 255, pickAlpha(t.Dark, 0.05, 0.22)), At: 0}, {Color: style.RGBA(255, 255, 255, 0), At: 0.38}}}))
-		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(veil))
-	})
+	unported("homecontinue.go:app.contBackdrop")
 }
 
 // coverFrame 是继续阅读封面的位置和样子；inset > 0 时画成邮票：纸色底、齿孔边，图片内缩 inset、不带圆角。
 type coverFrame struct{ x, y, w, h, r, inset float32 }
 
 func (a *app) contCover(m *manga, f coverFrame) {
-	c := ui.Current()
-	t := c.Theme()
-	slot := "continue:" + strconv.Itoa(m.id)
-	cover := ui.Box().Key("contCover").Style(style.Position(style.Absolute))
-	// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-	cover.Left(cover.AnimateTo(contCoverXKey{}, f.x, homeSlide)).Top(cover.AnimateTo(contCoverYKey{}, f.y, homeSlide))
-	cover.Size(cover.AnimateTo(contCoverWKey{}, f.w, homeSlide), cover.AnimateTo(contCoverHKey{}, f.h, homeSlide))
-	var lift float32
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if cover.Hovered() {
-		lift = -4
-	}
-	// TODO(mygo 1.0): an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)
-	cover.Transform(ui.Translation(0, cover.AnimateTo(contHoverYKey{}, lift, contHoverSpring)))
-	art := func(e ui.Element) ui.Element {
-		return e.Clip().Background(style.Palette.Surface).Children(func() {
-			if img := a.cover(m); img != nil {
-				artBox := ui.Box().Key("contArt:"+strconv.Itoa(m.id)).Style(style.Width(style.Fill), style.Height(style.Fill))
-				if !c.Preferences().ReduceMotion {
-					// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-					// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-					// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-					artBox.Transition(ui.ElementTransition{Animation: &contCoverAnim, Enter: &ui.Motion{Scale: 1.04}, ExitDuration: -1, Colors: true})
-				}
-				artBox.Children(func() {
-					a.nsfwImage(ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)), m, false)
-				})
-			} else if a.coverLoading(m) {
-				a.coverShimmer(e)
-			}
-		})
-	}
-	// 飞行只换图片那一块，邮票的纸边留在原位
-	pic := cover
-	if f.inset > 0 {
-		cover.Draw(stampPaper(stampPaperColor(t)))
-		cover.Children(func() {
-			// TODO(mygo 1.0): .Left(f.inset) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Top(f.inset) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Right(f.inset) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Right(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Bottom(f.inset) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Bottom(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			pic = art(ui.Box().Style(style.Position(style.Absolute), style.Left(f.inset), style.Top(f.inset), style.Right(f.inset), style.Bottom(f.inset)))
-		})
-	} else {
-		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-		art(cover.Radius(f.r))
-	}
-	from := pic.Bounds()
-	a.flyingTo(m, false, slot, pic, coverShadow{})
-	// 只给鼠标一个大点的目标，键盘和读屏走「详情」按钮
-	cover.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: f.r}) })
+	unported("homecontinue.go:app.contCover")
 }
 
 func (a *app) contInfo(p *homePage, r homeRead, m *manga, g plainGeo, tier contTier) {
-	c := ui.Current()
-	msgs := locales.In(c.Locale())
-	// TODO(mygo 1.0): .Left(g.pad) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Top(g.pad) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Bottom(g.pad) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Bottom(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Width(g.infoW) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Column().Style(style.Position(style.Absolute), style.Left(g.pad), style.Top(g.pad), style.Bottom(g.pad), style.Width(g.infoW), style.Justify(style.SpaceBetween)).Children(func() {
-		head := ui.Column().Key("contHead:" + strconv.Itoa(m.id)).Style(style.MinWidth(0))
-		if !c.Preferences().ReduceMotion {
-			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-			// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-			// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-			head.Transition(ui.ElementTransition{Animation: &contSwapAnim, Enter: &ui.Motion{Y: 6}, ExitDuration: -1, Colors: true})
-		}
-		head.Children(func() {
-			ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
-				eyebrow(msgs.HomeContinueRead(homeAgo(msgs, r.at, a.now.Unix())))
-				ui.Spacer()
-				ui.Text(msgs.HomeUnreadChapters(r.unread)).Style(style.FontSize(fontSmall), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-			})
-			ui.Text(m.title).Style(style.FontSize(fontPage), style.FontWeight(800), style.SingleLine(true), style.MinWidth(0), style.Margin(8, 0, 0, 0))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if meta := joinDot(r.author, r.sourceName, homeMangaStatus(msgs, r.status)); meta != "" {
-				ui.Text(meta).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Margin(6, 0, 0, 0))
-			}
-		})
-		a.contBookmark(r, m, false)
-		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-			a.contButtons(p, r, m, false)
-			if tier == contTwo && len(p.reads) > 1 {
-				a.contMinis(p)
-			}
-		})
-	})
+	unported("homecontinue.go:app.contInfo")
 }
 
 func (a *app) contCompact(p *homePage, r homeRead, m *manga, w float32) {
-	c := ui.Current()
-	msgs := locales.In(c.Locale())
-	ui.Column().Style(style.Grow(1), style.Padding(homeCardPad), style.Justify(style.SpaceBetween), style.MinWidth(0)).Children(func() {
-		head := ui.Column().Key("contHead:"+strconv.Itoa(m.id)).Style(style.Height(contSmallCoverH), style.Padding(0, contSmallCoverW+16, 0, 0), style.MinWidth(0))
-		if !c.Preferences().ReduceMotion {
-			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-			// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-			// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-			head.Transition(ui.ElementTransition{Animation: &contSwapAnim, Enter: &ui.Motion{Y: 6}, ExitDuration: -1, Colors: true})
-		}
-		head.Children(func() {
-			eyebrow(msgs.HomeContinueRead(homeAgo(msgs, r.at, a.now.Unix()))).Style(style.Margin(2, 0, 0, 0))
-			ui.Text(m.title).Style(style.FontSize(fontHead), style.FontWeight(style.Bold), style.MaxLines(2), style.MinWidth(0), style.Margin(6, 0, 0, 0))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if meta := joinDot(r.author, homeMangaStatus(msgs, r.status)); meta != "" {
-				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Margin(4, 0, 0, 0))
-			}
-			ui.Box().Style(style.Grow(1))
-			ui.Text(msgs.HomeUnreadChapters(r.unread)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
-		})
-		a.contBookmark(r, m, true)
-		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			a.contButtons(p, r, m, w < contCompactTightW)
-			if len(p.reads) > 1 {
-				a.contMinis(p)
-			}
-		})
-	})
+	unported("homecontinue.go:app.contCompact")
 }
 
 func nextPill(m locales.Messages, r homeRead) string {
@@ -461,30 +302,7 @@ func nextPill(m locales.Messages, r homeRead) string {
 
 // contChapter 是章节名一行，pill 不空时前面加一颗封面色胶囊（票据样式使用）。
 func (a *app) contChapter(r homeRead, m *manga, big bool, pill string) ui.Element {
-	c := ui.Current()
-	t := c.Theme()
-	accent, _ := coverAccent(m, t)
-	row := ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinWidth(0))
-	if big {
-		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-		row.Gap(10)
-	}
-	return row.Children(func() {
-		if pill != "" {
-			wash := accent
-			wash.A = uint8(pickAlpha(t.Dark, 0.2, 0.14) * 255)
-			// TODO(mygo 1.0): .Background(wash) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Row().Style(style.Height(22), style.Padding(0, 9), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(wash)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(pill).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(accent), style.SingleLine(true))
-			})
-		}
-		name := ui.Text(r.Target.Chapter.Name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
-		if big {
-			// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
-			name.FontSize(fontHead)
-		}
-	})
+	panic(unported("homecontinue.go:app.contChapter"))
 }
 
 // contSegGeom 按总页数自适应间距与圆角，使有多少页就画多少段且不挤压溢出。
@@ -517,152 +335,17 @@ func contSegGeom(w float32, pages int, compact bool) (gap, segW, radius float32)
 
 // contBookmark 把章节名、页数和按实际页数分段的进度条收进定高淡封面色书签块，切换状态不让按钮跳动。
 func (a *app) contBookmark(r homeRead, m *manga, compact bool) ui.Element {
-	c := ui.Current()
-	t := c.Theme()
-	msgs := locales.In(c.Locale())
-	accent, _ := coverAccent(m, t)
-	g := progressOf(r)
-	h, padV, padH := float32(contBookH), float32(12), float32(16)
-	if compact {
-		h, padV, padH = contBookCompactH, 10, 12
-	}
-	box := ui.Column().Key("contBookmark").Style(style.Height(h), style.Padding(padV, padH), style.Radius(rowR), style.Justify(style.Center), style.NoShrink(true))
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	box.Background(contAnimColor(box, contWashKey{}, coverWash(m, t)))
-	return box.Children(func() {
-		ui.Row().Style(style.Gap(8), style.Align(style.Center), style.MinWidth(0)).Children(func() {
-			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if pill := nextPill(msgs, r); pill != "" {
-					wash := accent
-					wash.A = uint8(pickAlpha(t.Dark, 0.22, 0.14) * 255)
-					// TODO(mygo 1.0): .Background(wash) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Row().Style(style.Height(20), style.Padding(0, 8), style.Radius(10), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(wash)).Children(func() {
-						// TODO(mygo 1.0): .TextColor(accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-						ui.Text(pill).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(accent), style.SingleLine(true))
-					})
-				}
-				ch := ui.Text(r.Target.Chapter.Name).Style(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
-				if compact {
-					// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
-					ch.FontSize(fontBody)
-				}
-			})
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			switch {
-			case g.pages > 0:
-				ui.Text(msgs.HomePageCount(g.page, g.pages)).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-			case g.notStarted:
-				// TODO(mygo 1.0): .TextColor(accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Text(msgs.HomeNotStarted()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(accent), style.SingleLine(true), style.NoShrink(true))
-			}
-		})
-
-		subMargin := float32(10)
-		if compact {
-			subMargin = 8
-		}
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case g.filled > 0:
-			barH := float32(contTickH)
-			if compact {
-				barH = contTickCompactH
-			}
-			ui.Row().Style(style.Margin(subMargin, 0, 0, 0), style.Gap(8), style.Align(style.Center)).Children(func() {
-				bar := ui.Box().Key("contSegBar").Style(style.Grow(1), style.Height(barH)).Label(msgs.HomeReadPageOf(g.page, g.pages))
-				// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-				frac := bar.AnimateTo(contProgKey{}, float32(g.page)/float32(g.pages), contProgSpring)
-				barAccent := contAnimColor(bar, contAccentKey{}, accent)
-				track := contInk(t, 0.12, 0.16)
-				pages := g.pages
-				bar.Draw(func(p *ui.Painter, rc ui.Rect) {
-					gap, segW, radius := contSegGeom(rc.W, pages, compact)
-					if segW <= 0 {
-						return
-					}
-					lit := frac * float32(pages)
-					for i := range pages {
-						k := track.Mix(barAccent, min(max(lit-float32(i), 0), 1))
-						p.Fill(ui.Rect{X: rc.X + float32(i)*(segW+gap), Y: rc.Y, W: segW, H: rc.H}, k, radius)
-					}
-				})
-				pct := int(math.Round(float64(r.Target.Pct * 100)))
-				ui.Text(strconv.Itoa(pct)+"%").Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-			})
-		case g.started:
-			ui.Text(msgs.HomePageAndUnknown(g.page)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Margin(subMargin, 0, 0, 0))
-		default:
-			ui.Text(msgs.HomeChapterNotStarted()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Margin(subMargin, 0, 0, 0))
-		}
-	})
+	panic(unported("homecontinue.go:app.contBookmark"))
 }
 
 // contButtons 是「继续阅读」主按钮和「详情」，常规与票据共用；tight 时主按钮省掉播放图标。
 func (a *app) contButtons(p *homePage, r homeRead, m *manga, tight bool) {
-	c := ui.Current()
-	t := c.Theme()
-	msgs := locales.In(c.Locale())
-	accent, on := coverAccent(m, t)
-	ch := r.Target.Chapter
-	next := "other"
-	if r.Target.Next {
-		next = "next"
-	}
-	label := msgs.HomeContinueAction(next, m.title, ch.Name)
-	goOn := ui.ButtonBase().Key("continue").Label(label).Style(style.Height(ctrlH), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(ctrlR), style.NoShrink(true))
-	animAccent := contAnimColor(goOn, contAccentKey{}, accent)
-	animOn := contAnimColor(goOn, contOnAccentKey{}, on)
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	goOn.Background(animAccent).Children(func() {
-		if !tight {
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			animIcon(iconPlay, 14, iconAnimOpts{Hovered: goOn.Hovered(), Color: animOn})
-		}
-		// TODO(mygo 1.0): .TextColor(animOn) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(msgs.CommonContinueReading()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(animOn), style.SingleLine(true))
-	})
-	goOn.OnClick(func() { a.homeContinue(p, r) })
-	a.entryAt(entryKey(entryHome, m.id), goOn, ctrlR)
-	glassButton(ui.ButtonBase().Key("detail").Label(msgs.HomeMangaDetails(m.title)).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR), style.NoShrink(true)), t, false).
-		Children(func() { ui.Text(msgs.HomeDetails()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
-		OnClick(func() { a.openDetailFrom(m, sectionHome) })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if p.readsCut {
-		note := msgs.HomeContinueWindow(strconv.Itoa(backend.RecentReadsLimit))
-		ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).Tooltip(note)
-	}
+	unported("homecontinue.go:app.contButtons")
 }
 
 // 也在读缩成一排小封面靠右（不含当前这部），悬停微抬。
 func (a *app) contMinis(p *homePage) {
-	c := ui.Current()
-	msgs := locales.In(c.Locale())
-	cur := p.cur % len(p.reads)
-	ui.Row().Style(style.Height(ctrlH), style.Gap(6), style.Align(style.End), style.Grow(1), style.NoShrink(true), style.Justify(style.End)).Label(msgs.HomeAlsoReading()).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for i, x := range p.reads {
-			if i == cur {
-				continue
-			}
-			m := a.homeManga(x)
-			b := ui.ButtonBase().Key("mini:"+strconv.Itoa(m.id)).Label(msgs.HomeSwitchManga(m.title)).Tooltip(m.title).
-				Size(contMiniW, contMiniH).Style(style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
-			var lift float32
-			op := float32(0.78)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			if b.Hovered() {
-				lift, op = -3, 1
-			}
-			// TODO(mygo 1.0): an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)
-			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-			b.Transform(ui.Translation(0, b.AnimateTo(contMiniLiftKey{}, lift, contHoverSpring)))
-			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-			b.Style(ui.LiveOpacity(contAnimFade(b, contMiniOpKey{}, op)))
-			b.Children(func() { a.contThumb(b, m) })
-			b.OnClick(func() { p.cur = i })
-		}
-	})
+	unported("homecontinue.go:app.contMinis")
 }
 
 func (a *app) contThumb(box ui.Element, m *manga) {
@@ -723,131 +406,7 @@ func (a *app) contShelfHead(p *homePage, g plainGeo) {
 
 // contDeck 把主封面与「也在读」书脊收进同一套定位层，点右侧书脊时飞入中间主位，原主封飞回书脊。
 func (a *app) contDeck(card ui.Element, p *homePage, g plainGeo) {
-	c := ui.Current()
-	t := c.Theme()
-	msgs := locales.In(c.Locale())
-	at := p.cur % len(p.reads)
-	curID := a.homeManga(p.reads[at]).id
-	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
-	st := ui.Local(card, contDeckStateKey{}, func() contDeckState { return contDeckState{} })
-	if st.cur != 0 && st.cur != curID {
-		st.prev = st.cur
-	}
-	st.cur = curID
-	if st.hover == curID {
-		st.hover = 0
-	}
-	otherIDs := make([]int, 0, len(p.reads)-1)
-	for i, x := range p.reads {
-		if i != at {
-			otherIDs = append(otherIDs, a.homeManga(x).id)
-		}
-	}
-	rects := contSpineRects(g, otherIDs, st.hover)
-	nextHover := 0
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	for i, x := range p.reads {
-		m := a.homeManga(x)
-		isHero := i == at
-		tx, ty, tw, th := g.cover.x, g.cover.y, g.cover.w, g.cover.h
-		if !isHero {
-			rc := rects[m.id]
-			tx, ty, tw, th = rc.X, rc.Y, rc.W, rc.H
-		}
-		item := ui.Box().Key("contDeck:" + strconv.Itoa(m.id)).Style(style.Position(style.Absolute))
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		ax := item.AnimateTo(contCoverXKey{}, tx, contDeckSpring)
-		ay := item.AnimateTo(contCoverYKey{}, ty, contDeckSpring)
-		aw := item.AnimateTo(contCoverWKey{}, tw, contDeckSpring)
-		ah := item.AnimateTo(contCoverHKey{}, th, contDeckSpring)
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Clip is an attribute now: put s.Clip(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
-		item.Left(ax).Top(ay).Size(aw, ah).Radius(coverR).Clip().Background(style.Palette.Surface)
-		switch {
-		case isHero:
-			// TODO(mygo 1.0): .ZIndex is an attribute now: put s.ZIndex(…) in the element's Style, given a signal or a function of the state
-			item.ZIndex(3)
-		case m.id == st.prev:
-			// TODO(mygo 1.0): .ZIndex is an attribute now: put s.ZIndex(…) in the element's Style, given a signal or a function of the state
-			item.ZIndex(2)
-		default:
-			// TODO(mygo 1.0): .ZIndex is an attribute now: put s.ZIndex(…) in the element's Style, given a signal or a function of the state
-			item.ZIndex(1)
-		}
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		hovered := item.Hovered()
-		var btnHovered bool
-		targetCap := float32(1)
-		if isHero {
-			targetCap = 0
-		}
-		capOp := contAnimFade(item, contCaptionOpKey{}, targetCap)
-		item.Children(func() {
-			a.contThumb(item, m)
-			if capOp > 0.01 {
-				// TODO(mygo 1.0): .Opacity(capOp) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Opacity(capOp)).IgnoreInput(true).Children(func() {
-					ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(136), ui.GradientFill(ui.LinearGradient{
-						Angle: 180,
-						Stops: []ui.GradientStop{
-							{Color: style.Transparent, At: 0},
-							{Color: style.RGBA(0, 0, 0, 0.42), At: 0.45},
-							{Color: style.RGBA(0, 0, 0, 0.86), At: 1},
-						},
-					}))
-					ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Padding(8), style.Gap(2)).Children(func() {
-						ui.Text(m.title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.RGB(255, 255, 255)), style.MaxLines(2), style.MinWidth(0))
-						ui.Text(x.Target.Chapter.Name).Style(style.FontSize(fontSmall), style.TextColor(style.RGBA(255, 255, 255, 0.78)), style.SingleLine(true), style.MinWidth(0))
-						if x.Target.Bar {
-							ui.Row().Style(style.Height(3), style.Radius(1.5), style.Overflow(style.Clip), style.Margin(4, 0, 0, 0), style.Background(style.RGBA(255, 255, 255, 0.25))).Children(func() {
-								// TODO(mygo 1.0): .Grow(max(x.Target.Pct, 0.05)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Grow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-								ui.Box().Style(style.Grow(max(x.Target.Pct, 0.05)), style.Basis(0), style.Background(style.RGBA(255, 255, 255, 0.92)))
-								// TODO(mygo 1.0): .Grow(max(1-x.Target.Pct, 0)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Grow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-								ui.Box().Style(style.Grow(max(1-x.Target.Pct, 0)), style.Basis(0))
-							})
-						}
-					})
-				})
-			}
-			if !isHero {
-				btn := ui.ButtonBase().Key("spineBtn").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).
-					Label(msgs.HomeSwitchManga(m.title)).Tooltip(m.title)
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				btnHovered = btn.Hovered()
-				btn.OnClick(func() { p.cur = i })
-			}
-		})
-		hovered = hovered || btnHovered
-		if !isHero && hovered {
-			nextHover = m.id
-		}
-		var lift float32
-		if hovered {
-			lift = -4
-		}
-		// TODO(mygo 1.0): an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)
-		item.Transform(ui.Translation(0, item.AnimateTo(contHoverYKey{}, lift, contHoverSpring)))
-		targetOp := float32(1)
-		if !isHero && !hovered {
-			targetOp = float32(pickAlpha(t.Dark, 0.90, 0.94))
-		}
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		item.Style(ui.LiveOpacity(contAnimFade(item, contSpineOpKey{}, targetOp)))
-		if isHero {
-			slot := "continue:" + strconv.Itoa(m.id)
-			from := item.Bounds()
-			a.flyingTo(m, false, slot, item, coverShadow{})
-			item.OnClick(func() { a.openDetailFromCover(m, sectionHome, feedFlight{slot: slot, from: from, r: coverR}) })
-		}
-	}
-	if nextHover != st.hover {
-		st.hover = nextHover
-		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
-		c.Invalidate()
-	}
+	unported("homecontinue.go:app.contDeck")
 }
 
 func (a *app) homeContinue(p *homePage, r homeRead) {
@@ -861,45 +420,5 @@ func (a *app) homeContinue(p *homePage, r homeRead) {
 
 // 没读过时是实底卡片，右边叠三张空封面示意。
 func (a *app) contEmpty(p *homePage, w float32) {
-	c := ui.Current()
-	t := c.Theme()
-	msgs := locales.In(c.Locale())
-	title, hint := msgs.HomeStartTitle(), msgs.HomeStartHint()
-	if p.anyRead {
-		title, hint = msgs.HomeCaughtUpTitle(), msgs.HomeCaughtUpHint()
-	}
-	gw, gh, right, textW := float32(150), float32(200), float32(100), min(460, w-2*contEmptyPad-260)
-	if contTierFor(w) == contCompact {
-		gw, gh, right, textW = 84, 112, 32, w-2*contEmptyPad-140
-	}
-	ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Background(homeCardColor(t)), style.Padding(contEmptyPad), style.Gap(8)).Children(func() {
-		// TODO(mygo 1.0): .Top((home.CardH - gh) / 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Style(style.Position(style.Absolute), style.Right(right), style.Top((home.CardH-gh)/2)).Size(gw, gh).IgnoreInput(true).Children(func() {
-			ghost := contInk(t, 0.04, 0.05)
-			// TODO(mygo 1.0): .Background(ghost) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)
-			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR), style.Background(ghost)).
-				Transform(ui.Rotation(-7).Then(ui.Translation(-0.46*gw, 0)))
-			// TODO(mygo 1.0): .Background(ghost) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR), style.Background(ghost)).
-				Transform(ui.Rotation(7).Then(ui.Translation(0.46*gw, 0)))
-			// TODO(mygo 1.0): .Background(contInk(t, 0.07, 0.08)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(coverR), style.Background(contInk(t, 0.07, 0.08)))
-		})
-		eyebrow(msgs.CommonContinueReading())
-		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
-		// TODO(mygo 1.0): .MaxWidth(max(textW, 0)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxWidth(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(hint).Style(style.FontSize(fontBody), style.LineHeight(1.6), style.TextColor(style.Palette.TextMuted), style.MaxWidth(max(textW, 0)))
-		ui.Box().Style(style.Grow(1))
-		ui.Row().Style(style.Gap(10)).Children(func() {
-			solidFace(ui.ButtonBase().Key("toLibrary").Label(msgs.HomeGoLibrary()).Style(style.Height(ctrlH), style.Padding(0, 18), style.Radius(ctrlR)), style.Palette.Accent, ctrlR).
-				Children(func() {
-					ui.Text(msgs.HomeGoLibrary()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
-				}).
-				OnClick(func() { a.goTo(sectionLib) })
-			glassButton(ui.ButtonBase().Key("toBrowse").Label(msgs.HomeBrowseSources()).Style(style.Height(ctrlH), style.Padding(0, 14), style.Radius(ctrlR)), t, false).
-				Children(func() { ui.Text(msgs.HomeBrowseSources()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
-				OnClick(func() { a.goTo(sectionBrowse) })
-		})
-	})
+	unported("homecontinue.go:app.contEmpty")
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -206,292 +205,23 @@ func (a *app) shelfSources() [][2]string {
 
 // 面板内修改的是草稿 filterDraft，仅点击应用时生效，关闭则丢弃。
 func (a *app) filterButton() {
-	c := ui.Current()
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	n := a.shelf.filter.active()
-	label := m.LibraryFilter()
-	if n > 0 {
-		label = m.LibraryFilterActiveCount(n)
-	}
-	b := glassButton(iconPill(label, iconFilter).Size(ctrlH, ctrlH).Style(style.NoShrink(true)), t, n > 0)
-	if n > 0 {
-		b.Children(func() { countDot(strconv.Itoa(n)) })
-	}
-	// TODO(mygo 1.0): this handler changes a.filterFromIsland, a.filterOpen, a.filterDraft, a.menu, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	b.OnClick(func() {
-		a.filterFromIsland = false
-		a.filterOpen = !a.filterOpen
-		a.filterDraft = a.shelf.filter
-		a.menu = nil
-	})
-	if a.filterFromIsland {
-		return
-	}
-	src := popSource{
-		glass: true,
-		glyph: func() {
-			ui.Icon(iconFilter).Size(15, 15)
-			if n > 0 {
-				countDot(strconv.Itoa(n))
-			}
-		},
-	}
-	if n > 0 {
-		src.tint = glassOnTint(t)
-	}
-	popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR, func(p ui.Element) {
-		p.AttachTo(b, style.AnchorTopEnd, style.AnchorTopEnd).Width(360).MaxHeight(560).Label(m.LibraryFilterLibrary())
-	}, func() { a.filterPanel() })
+	unported("shelfmore.go:app.filterButton")
 }
 
 func (a *app) islandFilterButton() {
-	c := ui.Current()
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	n := a.shelf.filter.active()
-	label := m.LibraryFilter()
-	if n > 0 {
-		label = m.LibraryFilterActiveCount(n)
-	}
-	b := ui.ButtonBase().Key("island-filter").Label(label).Size(barBtn, barBtn).Style(style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center))
-	if !a.filterFromIsland || a.filterMotion.closed() {
-		b.Tooltip(label)
-	}
-	on := n > 0 || (a.filterFromIsland && a.filterOpen)
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case on:
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(navSelected(t))
-	case b.Hovered():
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(rowHover)
-	}
-	b.Children(func() {
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		animIcon(iconFilter, 15, iconAnimOpts{Hovered: b.Hovered()})
-		if n > 0 {
-			countDot(strconv.Itoa(n))
-		}
-	})
-	// TODO(mygo 1.0): this handler changes a.filterFromIsland, a.filterOpen, a.filterDraft, a.menu, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	b.OnClick(func() {
-		a.filterFromIsland = true
-		a.filterOpen = !a.filterOpen
-		a.filterDraft = a.shelf.filter
-		a.menu = nil
-	})
-	if !a.filterFromIsland {
-		return
-	}
-	tint := style.Transparent
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	switch {
-	case on:
-		tint = navSelected(t)
-	case b.Hovered():
-		tint = rowHover
-	}
-	src := popSource{
-		tint: tint,
-		glyph: func() {
-			ui.Icon(iconFilter).Size(15, 15)
-			if n > 0 {
-				countDot(strconv.Itoa(n))
-			}
-		},
-	}
-	popMorph(b, &a.filterOpen, &a.filterMotion, src, sheetR, func(p ui.Element) {
-		p.AttachTo(b, style.AnchorTopStart, style.AnchorTopStart).Width(360).MaxHeight(560).Label(m.LibraryFilterLibrary())
-	}, func() { a.filterPanel() })
+	unported("shelfmore.go:app.islandFilterButton")
 }
 
 func (a *app) filterPanel() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	d := &a.filterDraft
-	ui.ScrollView().Style(style.Shrink(1)).Children(func() {
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		ui.Column().Padding(20, 20, 6).Style(style.Gap(22)).Children(func() {
-			group := func(title string, body func()) {
-				ui.Column().Style(style.Gap(8)).Children(func() {
-					ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Opacity(0.88))
-					body()
-				})
-			}
-			group(m.LibraryFilterReadingProgress(), func() {
-				// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-				capsuleTabsWith(&d.read, capsuleTabsOpts{Size: sizeSM}, readFilters(m)...).Label(m.LibraryFilterReadingProgress()).Style(style.AlignSelf(style.Start))
-			})
-			group(m.LibraryFilterDownloadStatus(), func() {
-				// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-				capsuleTabsWith(&d.dl, capsuleTabsOpts{Size: sizeSM}, downloadFilters(m)...).Label(m.LibraryFilterDownloadStatus()).Style(style.AlignSelf(style.Start))
-			})
-			group(m.LibraryFilterStatus(), func() {
-				// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-				capsuleTabsWith(&d.status, capsuleTabsOpts{Size: sizeSM}, statusFilters(m)...).Label(m.LibraryFilterStatus()).Style(style.AlignSelf(style.Start))
-			})
-			if d.shelved != 0 || slices.ContainsFunc(a.mangas, func(m *manga) bool { return m.shelved }) {
-				group(m.LibraryFilterShelved(), func() {
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-					capsuleTabsWith(&d.shelved, capsuleTabsOpts{Size: sizeSM}, shelvedFilters(m)...).Label(m.LibraryFilterShelved()).Style(style.AlignSelf(style.Start))
-				})
-			}
-			if a.marksReady(marks.NSFW) && (d.nsfw != 0 || slices.ContainsFunc(a.mangas, a.libNSFW)) {
-				group(m.LibraryFilterNSFW(), func() {
-					// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
-					capsuleTabsWith(&d.nsfw, capsuleTabsOpts{Size: sizeSM}, nsfwFilters(m)...).Label(m.LibraryFilterNSFW()).Style(style.AlignSelf(style.Start))
-				})
-			}
-			tags := a.shelfTags()
-			picks := d.tagPicks()
-			if len(picks) > 0 {
-				seen := make(map[string]bool, len(tags))
-				for _, tg := range tags {
-					seen[tg.Name] = true
-				}
-				var extra []marks.TagCount
-				for name := range picks {
-					if !seen[name] {
-						extra = append(extra, marks.TagCount{Name: name})
-					}
-				}
-				slices.SortFunc(extra, func(x, y marks.TagCount) int { return naturalCompare(x.Name, y.Name) })
-				tags = append(tags, extra...)
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if len(tags) > 0 {
-				group(m.LibraryTags(), func() {
-					ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-						for _, tg := range tags {
-							triChip(tg.Name, a.shelfTagLabel(m, tg.Name), picks[tg.Name]).OnClick(func() {
-								if tg.Count == 0 {
-									d.clearTag(tg.Name)
-								} else {
-									d.cycleTag(tg.Name)
-								}
-							})
-						}
-					})
-				})
-			}
-			srcs := a.shelfSources()
-			if d.sources != "" {
-				seen := make(map[string]bool, len(srcs))
-				for _, s := range srcs {
-					seen[s[0]] = true
-				}
-				var extra [][2]string
-				for _, id := range strings.Split(d.sources, ",") {
-					if id != "" && !seen[id] {
-						extra = append(extra, [2]string{id, a.sourceLabel(id)})
-					}
-				}
-				slices.SortFunc(extra, func(x, y [2]string) int { return naturalCompare(x[1], y[1]) })
-				srcs = append(srcs, extra...)
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if len(srcs) > 1 || d.sources != "" {
-				group(m.LibrarySource(), func() {
-					ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
-						for _, s := range srcs {
-							chip(s[1], d.hasSource(s[0])).OnClick(func() {
-								d.toggleSource(s[0])
-							})
-						}
-					})
-				})
-			}
-		})
-	})
-	// 与 refreshShelf 同一取数与筛选，只计数不排序以保持帧率
-	draft := a.shelf
-	draft.filter = *d
-	match, nsfw, n := draft.matcher(a.defaultCategory()), a.libNSFW, 0
-	if a.shelf.category == laterCategory {
-		nsfw = a.isNSFW // 稍后再看含书库外作品，不能只按书库对象判断
-	}
-	for _, m := range a.shelfPool() {
-		if match(m) && d.passNSFW(nsfw(m)) {
-			n++
-		}
-	}
-	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-	ui.Row().Padding(12, 14, 14).Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		reset := softButton(m.LibraryReset()).Disabled(*d == shelfFilter{})
-		if *d == (shelfFilter{}) {
-			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-			reset.Style(ui.LiveOpacity(0.4))
-		}
-		// TODO(mygo 1.0): this handler changes *d, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		reset.OnClick(func() {
-			*d = shelfFilter{}
-		})
-		ui.Spacer()
-		label := m.LibraryFilterApply(n)
-		apply := ui.ButtonBase().Key("apply").Label(label).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
-			Children(func() {
-				ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
-			})
-		solidFace(apply, style.Palette.Accent, 16)
-		// TODO(mygo 1.0): this handler changes a.shelf.filter, a.filterOpen, a.filterFromIsland, a.filterMotion, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		apply.OnClick(func() {
-			a.shelf.filter = *d
-			a.filterOpen = false
-			if a.filterFromIsland {
-				a.filterFromIsland = false
-				a.filterMotion = popMotion{}
-			}
-			a.shelfScrollTop()
-		})
-	})
+	unported("shelfmore.go:app.filterPanel")
 }
 
 func chip(label string, on bool) ui.Element {
-	c := ui.Current()
-	t := c.Theme()
-	b := ui.ButtonBase().Key(label).Label(label).Checked(on).Style(style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center))
-	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-	if on {
-		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
-	}
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(bg).Children(func() {
-		if on {
-			ui.Icon(iconCheck).Size(11, 11)
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-			return
-		}
-		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-	})
-	return b
+	panic(unported("shelfmore.go:chip"))
 }
 
 func triChip(key, label string, pick int) ui.Element {
-	c := ui.Current()
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	state := []string{"", m.LibraryTagIncludeSuffix(), m.LibraryTagExcludeSuffix()}[pick]
-	b := ui.ButtonBase().Key("tri"+key).Label(label+state).Style(style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center))
-	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
-	if pick != 0 {
-		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.4, 0.22))
-	}
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(bg).Children(func() {
-		switch pick {
-		case 1:
-			ui.Icon(iconCheck).Size(11, 11)
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-		case 2:
-			ui.Icon(iconEyeOff).Size(12, 12)
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		default:
-			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-		}
-	})
-	return b
+	panic(unported("shelfmore.go:triChip"))
 }
 
 func (a *app) togglePicking() {
@@ -591,61 +321,11 @@ type selectionBarText struct {
 
 // selectionBar 是书库与详情多选时底部的玻璃操作条：状态、全选、动作按钮、退出；放不下时动作只留图标。
 func selectionBar(w, widest float32, text selectionBarText, all, exit func(), labels []string, actions func(compact bool)) {
-	barW := min(widest, w-sideRoom-2*edge)
-	compact := pickBarNeedsCompact(barW, widest, text.status, text.toggle, labels)
-	left := sideRoom + max(0, (w-sideRoom-barW)/2)
-	// TODO(mygo 1.0): .Left(left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	bar := ui.Row().Key("pickbar").Style(style.Position(style.Absolute), style.Left(left), style.Bottom(20), style.Width(barW), style.Height(barH), style.Padding(barPad-1), style.Gap(6), style.Align(style.Center), style.Radius(barH/2)).Label(text.label)
-	navGlass(bar).Children(func() {
-		ui.Text(text.status).Style(style.FontSize(fontBody), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), style.Margin(0, 6, 0, 12))
-		// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-		softButton(text.toggle).OnClick(func() {
-			all()
-		})
-		ui.Spacer()
-		actions(compact)
-		exitB := ui.ButtonBase().Key("exit").Label(text.exit).Tooltip(text.exitTip).Size(barBtn, barBtn).Style(style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center), style.Margin(0, 0, 0, 4))
-		exitB.Children(func() {
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			animIcon(iconClose, 13, iconAnimOpts{Hovered: exitB.Hovered()})
-		})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if exitB.Hovered() {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			exitB.Background(rowHover)
-		}
-		exitB.OnClick(exit)
-	})
+	unported("shelfmore.go:selectionBar")
 }
 
 func barAction(key, label string, icon *ui.SVG, danger, none, compact bool) ui.Element {
-	c := ui.Current()
-	t := c.Theme()
-	fg := style.Palette.Text
-	if danger {
-		fg = dangerText(t)
-	}
-	b := ui.ButtonBase().Key(key).Label(label).Style(style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center), style.TextColor(fg)).Disabled(none)
-	b.Children(func() {
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		animIcon(icon, 15, iconAnimOpts{Hovered: b.Hovered(), Color: fg, Disabled: none})
-		if !compact {
-			ui.Text(label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true))
-		}
-	})
-	if compact {
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		b.Padding(0, 13).Tooltip(label)
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if none {
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		b.Style(ui.LiveOpacity(0.4))
-	} else if b.Hovered() {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(rowHover)
-	}
-	return b
+	panic(unported("shelfmore.go:barAction"))
 }
 
 func (a *app) shelfPickBar(w float32) {

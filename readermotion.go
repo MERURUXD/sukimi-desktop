@@ -103,45 +103,7 @@ type readerMotion struct {
 }
 
 func (a *app) motionTick() {
-	c := ui.Current()
-	m := a.motion
-	if m == nil {
-		return
-	}
-	// 状态不匹配（如登录过期或切换服务端）时立即中止过渡。
-	want := screenReader
-	if m.exit && m.run {
-		want = screenMain
-	}
-	if a.screen != want || (want == screenReader) != (a.reader != nil) {
-		a.motion = nil
-		return
-	}
-	now, reduce := c.Now(), a.reduceMotion
-	if !m.run {
-		if m.builds++; !m.shot && m.builds <= shiftPatience && !reduce {
-			// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-			c.AnimationFrame()
-			return
-		}
-		if m.exit {
-			a.leaveReader()
-		}
-		if !m.shot || reduce {
-			a.motion = nil
-			return
-		}
-		m.run, m.start = true, now
-	}
-	if reduce || now.Sub(m.start) >= flightDuration {
-		a.motion = nil
-		return
-	}
-	// 入口位置在列表布局阶段上报，晚于本帧覆盖层绘制，因此延迟到下一帧开头采集。
-	if r := a.entry.rect; r.W > 0 && r.H > 0 && r.X+r.W/2 >= 0 && r.X+r.W/2 <= m.size.X && r.Y+r.H/2 >= 0 && r.Y+r.H/2 <= m.size.Y {
-		m.door, m.doorR = r, a.entry.radius
-	}
-	c.AnimationFrame()
+	unported("readermotion.go:app.motionTick")
 }
 
 func (m *readerMotion) entering() bool { return m != nil && !m.exit && m.run }
@@ -186,85 +148,12 @@ func (m *readerMotion) faceLayer(alpha float32, bmp func() (*ui.Bitmap, ui.Rect)
 }
 
 func (a *app) readerCover(w, h float32) {
-	c := ui.Current()
-	m := a.motion
-	if m == nil || !m.exit || !m.run || w != m.size.X || h != m.size.Y {
-		return
-	}
-	rect, radius, zoom, k := m.pose(c.Now())
-	page, face := m.shade(k)
-	// TODO(mygo 1.0): .Left(rect.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Top(rect.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Radius(radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Box().Key("readerCover").Style(style.Position(style.Absolute), style.Left(rect.X), style.Top(rect.Y), style.Radius(radius), style.Overflow(style.Clip)).Size(rect.W, rect.H).
-		IgnoreInput(true).Children(func() {
-		// 圆角 Clip 只裁剪子元素，不裁剪自身 Draw
-		// TODO(mygo 1.0): .Opacity(page) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Box().Key("page").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Opacity(page)).Draw(func(p *ui.Painter, r ui.Rect) {
-			pw, ph := m.snap.Size()
-			sw, sh := float32(pw)*rect.W/(m.size.X*zoom), float32(ph)*rect.H/(m.size.Y*zoom)
-			p.ImageRegion(m.snap.Bitmap(), ui.Rect{X: (float32(pw) - sw) / 2, Y: (float32(ph) - sh) / 2, W: sw, H: sh}, r, ui.ImageOptions{})
-		})
-		m.faceLayer(face, func() (*ui.Bitmap, ui.Rect) {
-			if m.face == nil {
-				return nil, ui.Rect{}
-			}
-			return m.face.Bitmap(), ui.Rect{}
-		})
-	})
+	unported("readermotion.go:app.readerCover")
 }
 
 // back 与 frame 节点始终保留，避免展开结束时重置子树身份；返回最外层元素供采集指针位置。
 func (a *app) readerStage(bg style.Color, body func()) ui.Element {
-	c := ui.Current()
-	m := a.motion
-	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
-	if m != nil && m.exit {
-		root.Effect(shotCamera{&m.screenShot})
-	}
-	// 从最外层读取窗口尺寸：内层 frame 在展开首帧尚处于缩放态且未排版，否则底栏首帧会延迟显示。
-	if r, b := a.reader, root.LayoutBounds(); b.W > 0 && len(r.pages) > 0 {
-		r.viewW, r.viewH = b.W, b.H
-		r.settlePan()
-	}
-	return root.Children(func() {
-		back := ui.Box().Key("back").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true)
-		frame := ui.Box().Key("frame").Style(style.Position(style.Absolute), style.Overflow(style.Clip))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if !m.entering() {
-			// TODO(mygo 1.0): .Bottom is an attribute now: put s.Bottom(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
-			frame.Left(0).Top(0).Right(0).Bottom(0).Children(func() {
-				ui.Box().Key("body").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Overflow(style.Clip), style.Background(bg)).Children(body)
-			})
-			return
-		}
-		rect, radius, zoom, k := m.pose(c.Now())
-		page, face := m.shade(k)
-		back.Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W == m.size.X && r.H == m.size.Y {
-				p.ImageRegion(m.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
-			}
-		})
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
-		frame.Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(radius).Style(ui.LiveOpacity(page)).Children(func() {
-			// TODO(mygo 1.0): .Left((rect.W - m.size.X) / 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Top((rect.H - m.size.Y) / 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-			ui.Box().Key("body").Style(style.Position(style.Absolute), style.Left((rect.W-m.size.X)/2), style.Top((rect.H-m.size.Y)/2), style.Overflow(style.Clip), style.Background(bg)).Size(m.size.X, m.size.Y).
-				Scale(zoom, zoom).Children(body)
-			m.faceLayer(face, func() (*ui.Bitmap, ui.Rect) {
-				pw, _ := m.snap.Size()
-				s := float32(pw) / m.size.X
-				return m.snap.Bitmap(), ui.Rect{X: m.door.X * s, Y: m.door.Y * s, W: m.door.W * s, H: m.door.H * s}
-			})
-		})
-	})
+	panic(unported("readermotion.go:app.readerStage"))
 }
 
 func (a *app) leaveReader() {

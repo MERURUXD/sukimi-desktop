@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -63,48 +62,7 @@ func (a *app) batchMigrationSettings() {
 }
 
 func (a *app) batchMigrationView() {
-	c := ui.Current()
-	b := a.batchMig
-	if b == nil {
-		return
-	}
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	openDialog("batch-migration", &b.open, func(backdrop, panel ui.Element) {
-		sheetEnter(backdrop, panel, sheetDim(t))
-		navGlass(panel.Width(640).MaxHeight(780).Padding(20, 12, 20, 12).Radius(sheetR)).Label(m.MigrationBatchSheetTitle(b.fromName))
-		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
-			ui.Text(m.MigrationBatchSheetTitle(b.fromName)).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-			glassButton(ui.ButtonBase().Key("batch-close").Label(m.MigrationUiClosePanel()).Size(30, 30).Style(style.Radius(15), style.Align(style.Center), style.Justify(style.Center)), t, false).Style(style.NoShrink(true)).
-				Children(func() { ui.Icon(iconClose).Size(12, 12) }).OnClick(a.closeBatchMigration)
-		})
-		a.batchControls(b)
-		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
-			pick, rest := b.grouped()
-			if len(pick) > 0 {
-				// TODO(mygo 1.0): navGroup no longer takes a context: give the key to the element it makes with .Key
-				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-				navGroup(t, m.MigrationBatchPickGroup(len(pick))).Padding(4, 8, 4)
-				for _, it := range pick {
-					a.batchRow(b, it)
-				}
-				// TODO(mygo 1.0): navGroup no longer takes a context: give the key to the element it makes with .Key
-				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-				navGroup(t, m.MigrationBatchRestGroup(len(rest))).Padding(16, 8, 4)
-			}
-			for _, it := range rest {
-				a.batchRow(b, it)
-			}
-		})
-		a.batchFooter(b)
-	})
-	switch {
-	case b.open || a.batchMig != b:
-	case b.busy():
-		b.keep = true // 搜索、迁移中按 Esc 或点外面关掉的：在后台做完，留着结果
-	case !b.keep:
-		a.closeBatchMigration()
-	}
+	unported("batchmigrationview.go:app.batchMigrationView")
 }
 
 func (a *app) batchControls(b *batchMigration) {
@@ -139,89 +97,11 @@ func (a *app) batchControls(b *batchMigration) {
 }
 
 func (a *app) batchRow(b *batchMigration, it *batchItem) {
-	c := ui.Current()
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	a.wantCover(it.from)
-	status, failed := batchStatus(m, b, it)
-	ui.Column().Key("batch-" + strconv.Itoa(it.from.id)).Style(style.Padding(0, 8)).Children(func() {
-		ui.Row().Style(style.MinHeight(60), style.Gap(12), style.Align(style.Center)).Label(it.from.title).Children(func() {
-			miniCover(it.from, 36, 48)
-			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
-				ui.Text(it.from.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
-				s := ui.Text(status).Style(style.FontSize(fontSmall), style.SingleLine(true))
-				switch {
-				case failed:
-					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-					s.TextColor(errText(t))
-				case b.needsChoice(it):
-					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-					s.TextColor(style.Palette.Text)
-				default:
-					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-					s.TextColor(kitTokens().InkSecondary)
-				}
-			})
-			switch {
-			case it.state == batchSearching || it.state == batchMigrating:
-				spinner().Size(14, 14).Style(style.Opacity(0.6))
-			case it.state == batchSearchFailed && !b.running():
-				softButton(m.CommonRetry()).OnClick(func() { a.searchBatchItem(b, it) })
-			case b.phase == batchMatch || b.phase == batchDone:
-				if !b.running() {
-					switch it.state {
-					case batchUnconfirmed:
-						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-						softButton(m.MigrationUiReloadResult()).OnClick(func() { a.retryBatchItem(it) })
-					case batchFailed:
-						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-						softButton(m.CommonRetry()).OnClick(func() { a.retryBatchItem(it) })
-					}
-				}
-				if !it.pinned() && (it.state == batchReady || it.state == batchSkipped || it.state == batchFailed) {
-					label := m.MigrationBatchChoose()
-					if it.picking {
-						label = m.MigrationBatchCollapse()
-					}
-					softButton(label).OnClick(func() { it.picking = !it.picking })
-				}
-			}
-		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if it.picking && !b.running() && !it.pinned() {
-			ui.Column().Style(style.Margin(0, 0, 8, 48)).Children(func() {
-				for _, h := range it.hits {
-					a.batchHitRow(it, h)
-				}
-				if len(it.hits) == 0 {
-					settingHint(m.MigrationBatchNoHits())
-				}
-				softButton(m.MigrationBatchSkip()).Style(style.Margin(6, 0, 0, 0)).OnClick(func() { a.pickBatchTarget(it, nil) })
-			})
-		}
-	})
+	unported("batchmigrationview.go:app.batchRow")
 }
 
 func (a *app) batchHitRow(it *batchItem, h *manga) {
-	c := ui.Current()
-	t := c.Theme()
-	m := locales.In(c.Locale())
-	a.wantCover(h)
-	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(h.id)).Label(m.MigrationBatchUse(h.title)).
-		Style(style.Height(52), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if row.Hovered() || it.to == h {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(fillColor(t))
-	}
-	row.Children(func() {
-		miniCover(h, 30, 40)
-		ui.Text(h.title).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if it.inLib[h.id] {
-			ui.Text(m.MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
-		}
-	}).OnClick(func() { a.pickBatchTarget(it, h) })
+	unported("batchmigrationview.go:app.batchHitRow")
 }
 
 func batchStatus(m locales.Messages, b *batchMigration, it *batchItem) (string, bool) {

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -32,15 +31,7 @@ const (
 // 面板盖住触发按钮，双击按钮的第二下会落在指针下那一项上。mygo 的连击计数换了元素就归零，
 // 这里按开菜单那一下的时刻和落点认连击；认出后顺延时限，接着连点也不算。
 func (m *choiceMenu) repeatsOpening(now time.Time, b ui.Element) bool {
-	if m.pressAt.IsZero() || now.Sub(m.pressAt) >= repeatClickTime {
-		return false
-	}
-	x, y, _ := b.PointerPosition()
-	if max(x-m.pressX, m.pressX-x) > repeatClickSlop || max(y-m.pressY, m.pressY-y) > repeatClickSlop {
-		return false
-	}
-	m.pressAt = now
-	return true
+	panic(unported("morphmenu.go:choiceMenu.repeatsOpening"))
 }
 
 // gap 为真时在项前留白（设计约定不用分隔线）。
@@ -92,142 +83,11 @@ func menuChoices(items []menuItem) []menuChoice {
 
 // toggleMenu 处理按钮点击的开合；返回该按钮的菜单（没开着也不在收起时为 nil）和本帧是否刚点开。
 func (a *app) toggleMenu(key string, b ui.Element) (m *choiceMenu, opened bool) {
-	c := ui.Current()
-	m = a.menus[key]
-	if b.Clicked() {
-		if m == nil {
-			m = &choiceMenu{}
-			if a.menus == nil {
-				a.menus = map[string]*choiceMenu{}
-			}
-			a.menus[key] = m
-		}
-		m.open, m.hi, m.query, m.matched = !m.open, -1, "", ""
-		opened = m.open
-		a.menu = nil
-		m.pressAt = time.Time{}
-		if x, y, over := b.PointerPosition(); opened && over {
-			m.pressAt, m.pressX, m.pressY = c.Now(), x, y
-		}
-	}
-	return m, opened
+	panic(unported("morphmenu.go:app.toggleMenu"))
 }
 
 func (a *app) menuPanel(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width float32, items []menuChoice) {
-	c := ui.Current()
-	m.seen = true
-	choose := func(it menuChoice) {
-		m.open = false
-		if it.do != nil {
-			it.do()
-		}
-	}
-	// 选项多到要滚时底色不滑：滚动时悬停的项一直在换，滑着的底会拖在后面（阅读器换话菜单也是这样）。
-	// 要滚的菜单顶上带搜索框，按项名筛。
-	tall := float32(2 * menuPad)
-	for _, it := range items {
-		tall += menuItemH
-		if it.gap {
-			tall += menuGap
-		}
-	}
-	slide := tall <= menuMaxH
-	search := !slide
-	shown := menuMatches(len(items), func(i int) string { return items[i].label }, m.query)
-	if m.query != m.matched {
-		// 打字时高亮第一项，回车就选它
-		m.matched, m.hi = m.query, -1
-		if m.query != "" && len(shown) > 0 {
-			m.hi = 0
-		}
-	}
-	step := func(d int) {
-		if len(shown) == 0 {
-			return
-		}
-		if m.hi < 0 {
-			m.hi = len(shown)
-			if d > 0 {
-				m.hi = -1
-			}
-		}
-		m.hi = ((m.hi+d)%len(shown) + len(shown)) % len(shown)
-	}
-	enter := func() {
-		if m.hi >= 0 && m.hi < len(shown) {
-			choose(items[shown[m.hi]])
-		}
-	}
-	iconed := slices.ContainsFunc(items, func(it menuChoice) bool { return it.icon != nil })
-	popMorph(b, &m.open, &m.motion, src, menuR, func(p ui.Element) {
-		p.AttachTo(b, at, at).Width(max(width, b.Bounds().W)).MaxHeight(menuMaxH).Label(label)
-		if !search {
-			p.AutoFocus()
-		}
-		p.OnShortcut(0, ui.KeyDown, func() { step(1) })
-		p.OnShortcut(0, ui.KeyUp, func() { step(-1) })
-		p.OnShortcut(0, ui.KeyEnter, enter)
-	}, func() {
-		if search {
-			menuSearch(&m.query, enter)
-		}
-		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-			ui.Column().Style(s.Padding(menuPad - 1)).Children(func() {
-				if len(shown) == 0 {
-					menuNoMatch(m.query)
-					return
-				}
-				// 先建出所有项、读完悬停再上底色：边建边改 hi，指针折返那一帧新旧两项会同时亮着，底色瞬移。
-				// 按原下标定键，筛选时各项的悬停与动画状态跟着项走。
-				rows := make([]ui.Element, len(shown))
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				for k, i := range shown {
-					it := items[i]
-					if it.gap && m.query == "" {
-						ui.Box().Style(s.Height(menuGap))
-					}
-					rows[k] = ui.ButtonBase().Key(i).Label(it.label).Checked(it.on).Style(s.Height(menuItemH), s.Padding(0, menuRowX), s.Gap(menuRowX), s.Radius(menuItemR), s.Align(s.Center))
-					if rows[k].Hovered() {
-						m.hi = k
-					}
-				}
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				for k, i := range shown {
-					it, item := items[i], rows[k]
-					fill := s.RGBA(128, 128, 128, 0.16)
-					if m.hi == k && !slide {
-						item.Background(fill)
-					}
-					now := c.Now()
-					item.OnClick(func() {
-						if !m.repeatsOpening(now, b) {
-							choose(it)
-						}
-					}).Children(func() {
-						if m.hi == k && slide {
-							rowSlide(m, fill, menuItemR)
-						}
-						fg := s.Palette.Text
-						if it.danger {
-							fg = dangerText(c.Theme())
-						}
-						if iconed {
-							menuIcon(item, it.icon, fg, m.hi == k)
-						}
-						name := ui.Text(it.label).Style(s.FontSize(fontBody), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-						if it.on {
-							// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
-							name.FontWeight(600)
-							ui.Icon(iconCheck).Size(13, 13).Style(s.NoShrink(true))
-						}
-					})
-				}
-			})
-		})
-	})
-	if !m.open && m.motion.closed() {
-		delete(a.menus, key)
-	}
+	unported("morphmenu.go:app.menuPanel")
 }
 
 // 每帧末清理未绘制按钮对应的菜单，防止按钮重新出现时误保留或补播退场动画。

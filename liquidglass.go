@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"sync"
-	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
 	mygostyle "github.com/egoist/mygo/style"
@@ -28,20 +27,7 @@ type liquidPressKey struct{}
 type liquidHoverKey struct{}
 
 func (g liquid) BuildMaterial(e ui.Element) ui.Material {
-	g.rev = glassRev
-	if !g.interactive {
-		return g
-	}
-	press, hover := float32(0), float32(0)
-	if e.Pressed() {
-		press = 1
-	}
-	if e.Hovered() {
-		hover = 1
-	}
-	g.grow = e.Animate(liquidPressKey{}, press, 150*time.Millisecond)
-	g.hover = e.Animate(liquidHoverKey{}, hover, 120*time.Millisecond)
-	return g
+	panic(unported("liquidglass.go:liquid.BuildMaterial"))
 }
 
 func (g liquid) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
@@ -19,7 +17,7 @@ type settingsTab struct {
 	label func(locales.Messages) string
 	icon  *ui.SVG
 	group settingsNavGroup
-	view  func(*app, *ui.Context)
+	view  func(*app)
 	// hidden 为真时不列这一栏：连着的服务端没有这项功能。
 	hidden func(*app) bool
 }
@@ -80,7 +78,7 @@ var settingsTabs = []settingsTab{
 type settingsPage struct {
 	tab   string
 	label func(locales.Messages) string
-	view  func(*app, *ui.Context)
+	view  func(*app)
 }
 
 const (
@@ -141,189 +139,28 @@ func (a *app) leaveSettings() {
 }
 
 func (a *app) settingsHead(themeToggle bool) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
-	ui.Row().Style(style.Height(32), style.Gap(4), style.Padding(0, 10, 0, 8), style.Align(style.Center)).Children(func() {
-		b := ui.ButtonBase().Key("settings-back").Label(m.SettingsActionBack()).Tooltip(m.SettingsActionBackTooltip()).Size(32, 32).Style(style.Radius(16), style.Align(style.Center), style.Justify(style.Center))
-		b.Children(func() {
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			animIcon(iconBack, 18, iconAnimOpts{Hovered: b.Hovered()})
-		})
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if b.Hovered() {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(rowHover)
-		}
-		b.OnClick(a.leaveSettings)
-		ui.Text(m.SettingsTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
-		ui.Spacer()
-		if themeToggle {
-			a.themeToggle()
-		}
-	})
+	unported("settings.go:app.settingsHead")
 }
 
 func (a *app) settingsNav(t *ui.Theme) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	var group settingsNavGroup
-	focused := a.mainNav.Focused()
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	for _, tab := range settingsTabs {
-		if !tab.shown(a) {
-			continue
-		}
-		if tab.group != group {
-			if group != 0 && tab.group.label(m) == "" {
-				ui.Box().Style(style.Height(12))
-			}
-			group = tab.group
-			if s := group.label(m); s != "" {
-				navGroup(t, s)
-			}
-		}
-		// 图标同主侧栏：绝对定位画在左内边距里，文字从图标右边起
-		item := ui.SidebarItem(tab.id, nil, tab.label(m)).Style(style.Height(34), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap), style.Radius(itemR))
-		on := tab.id == a.shownSettingsTab().id
-		if on {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			item.Background(style.Transparent)
-		}
-		// TODO(mygo 1.0): this handler changes a.settingsPage, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-		item.OnClick(func() {
-			a.settingsPage = ""
-		})
-		icon := tab.icon
-		item.Children(func() {
-			// TODO(mygo 1.0): animIcon no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			animIcon(icon, navGlyphSize, iconAnimOpts{Hovered: item.Hovered(), Active: on, Color: navGlyphColor(t, on && focused)}).
-				Style(style.Position(style.Absolute), style.Left(12), style.Top((34-navGlyphSize)/2))
-			if on {
-				rowSlide("settings-nav", navSelected(t), itemR)
-			}
-		})
-	}
-	ui.Spacer()
-	a.serverStatus(t, false)
+	unported("settings.go:app.settingsNav")
 }
 
 func (a *app) settingsView() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	tab := a.shownSettingsTab()
-	page, sub := a.shownSettingsPage()
-	key, title, view := tab.id, tab.label(m), tab.view
-	if sub {
-		key, title, view = tab.id+"/"+a.settingsPage, page.label(m), page.view
-	}
-	ui.ScrollView().Key("settings-"+key).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-		ui.Column().Style(style.Padding(shelfTop, shelfRight, 64, pageLeft)).Children(func() {
-			settingsTitle(title, tab.label(m), sub, func() { a.settingsPage = "" })
-			settingsColumn(func() {
-				// 切到这个分栏的第一帧：分栏进来时重读服务端，别处改过的能看到
-				a.settingsFresh = a.settingsSeen != key
-				a.settingsSeen = key
-				view(a)
-			})
-		})
-	})
+	unported("settings.go:app.settingsView")
 }
 
 // settingsTitle 是一栏的大标题；二级页在标题左边带返回所在栏的按钮，读屏与悬停说出回到哪一栏。
 func settingsTitle(title, parent string, sub bool, back func()) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		if sub {
-			b := glassButton(ui.ButtonBase().Key("settings-page-back").Label(m.SettingsBackTo(parent)).Tooltip(m.SettingsBackTo(parent)).
-				Size(ctrlH, ctrlH).Style(style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center)), c.Theme(), false)
-			b.Children(func() {
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-				animIcon(iconBack, 18, iconAnimOpts{Hovered: b.Hovered()})
-			}).OnClick(back)
-		}
-		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.MinWidth(0))
-	})
+	unported("settings.go:settingsTitle")
 }
 
 func (a *app) generalSettings() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	if a.hasLanguagePicker() {
-		settingsSection("", "", func() { a.languageSetting() })
-	}
-	settingsSection(m.SettingsGeneralStartup(), "", func() {
-		startName := forOS(m.SettingsStartAtLoginMac(), m.SettingsStartAtLogin())
-		settingRow(startName, forOS(m.SettingsStartAtLoginHintMac(), m.SettingsStartAtLoginHint()), func() {
-			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			if toggle(&a.atLogin).Label(startName).Changed() {
-				a.setAtLogin()
-			}
-		})
-		if a.atLoginErr != nil {
-			settingsProblem(m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
-		}
-		a.settingPick("settings-close-window", m.SettingsChangeWindowClose(), "", pairs(settingsCloseOptions(m)), closeActions[pick(closeActions, a.cfg.OnClose)].value, false, func(v string) {
-			a.cfg.OnClose = v
-			a.saveConfig()
-		})
-	})
-	settingsSection(m.SettingsNotifications(), "", func() {
-		settingRow(m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
-			on := a.cfg.chapterNotice()
-			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			if toggle(&on).Label(m.SettingsNewChapterNotice()).Changed() {
-				a.cfg.setChapterNotice(on)
-				a.saveConfig()
-			}
-		})
-		settingsSub(func() {
-			if settingSwitchWhy("settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, false,
-				needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice())) {
-				a.cfg.NoticeFavorites = !a.cfg.NoticeFavorites
-				a.saveConfig()
-			}
-		})
-	})
+	unported("settings.go:app.generalSettings")
 }
 
 func (a *app) lookSettings() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	dark, reduce := c.Theme().Dark, c.Preferences().ReduceMotion
-	settingsSection(m.SettingsTheme(), "", func() {
-		// 选项的回调在下一次输入时才跑，那时 at 已是这次构建的按钮位置；过渡从按钮中心扩散开
-		var at ui.Rect
-		at = a.settingPick("settings-appearance", m.SettingsAppearance(), "", settingsAppearanceOptions(m), appearances[pick(appearances, a.cfg.Appearance)].value, false, func(v string) {
-			// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
-			a.cfg.Appearance, a.themeOverride = v, ""
-			a.saveConfig()
-			a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
-			a.applyAppearance()
-		}).Bounds()
-		a.appIconSetting()
-	})
-	a.glassSettings()
-	settingsSection(m.SettingsMotion(), "", func() {
-		settingRow(m.SettingsFlowBackdrop(), "", func() {
-			on := a.cfg.flowBackdrop()
-			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			if toggle(&on).Label(m.SettingsFlowBackdrop()).Changed() {
-				a.cfg.setFlowBackdrop(on)
-				a.saveConfig()
-			}
-		})
-		settingRow(m.SettingsReduceMotion(), forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()), func() {
-			// TODO(mygo 1.0): .TextColor(kitTokens().InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text(m.SettingsFollowSystem()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary))
-		})
-	})
-	a.nsfwSettings()
+	unported("settings.go:app.lookSettings")
 }
 
 type shortcutText func(locales.Messages) string
@@ -495,68 +332,7 @@ func (a *app) readerKeysPage() {
 }
 
 func (a *app) serverSettings() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	t := c.Theme()
-	login := a.info.Auth == backend.AuthLogin
-	settingsSection(m.SettingsServerCurrent(), "", func() {
-		settingRow(m.SettingsServerAddress(), serverHost(m, a.server), func() {
-			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-			softButton(m.SettingsServerChange()).OnClick(a.changeServer)
-		})
-		settingLine(func() {
-			settingName(m.SettingsServerVersion())
-			version := a.info.Version
-			known := version != "" && !a.info.VersionUnknown
-			if !known {
-				version += m.SettingsServerVersionUnknown()
-			}
-			hint := settingHint(strings.TrimSpace(a.info.Name + " " + version))
-			if !known {
-				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-				hint.TextColor(errText(t))
-			}
-		}, nil)
-		auth := m.SettingsServerNoAuth()
-		if login {
-			auth = m.SettingsServerLogin()
-		}
-		settingRow(m.SettingsServerAuth(), auth, nil)
-		settingRow(m.SettingsServerLive(), "", func() {
-			tone, state := toneNeutral, m.SettingsServerDisconnected()
-			if a.live {
-				tone, state = toneSuccess, m.SettingsServerConnected()
-			}
-			kitStatusDot(state, tone)
-		})
-	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if login {
-		settingsSection(m.SettingsServerAccount(), "", func() {
-			a.changePasswordRow()
-			settingRow(m.SettingsSignedIn(), "", func() {
-				if !a.askOut {
-					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-					softButton(m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
-					return
-				}
-				ui.Row().Style(style.Gap(8)).Children(func() {
-					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-					softButton(m.CommonCancel()).OnClick(func() { a.askOut = false })
-					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
-					kitButton(m.SettingsServerConfirmSignOut(), kitButtonOpts{
-						Variant: btnPrimary,
-						Size:    sizeSM,
-					}).Style(style.Padding(0, 16)).OnClick(func() {
-						a.askOut = false
-						a.signOut()
-					})
-				})
-			})
-		})
-	}
-	a.usersSection()
-	a.serverConfSettings()
+	unported("settings.go:app.serverSettings")
 }
 
 func (a *app) openDataDirectory() {

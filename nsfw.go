@@ -112,21 +112,12 @@ var nsfwBlurAnim = ui.Animation{Duration: 250 * time.Millisecond, Ease: flightEa
 type nsfwBlurKey struct{ id int }
 
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
-	k := a.nsfwBlurLevel(img, m, show)
-	if k <= 0 {
-		return img
-	}
-	s := 1 + (nsfwBlurScale-1)*k
-	return img.Blur(nsfwBlurSigma * k).Transform(ui.Scaling(s, s))
+	panic(unported("nsfw.go:app.nsfwImage"))
 }
 
 // nsfwBlurLevel 返回此刻的模糊程度：0 清晰，1 全模糊。
 func (a *app) nsfwBlurLevel(img ui.Element, m *manga, show bool) float32 {
-	var target float32
-	if !show && a.nsfwBlurred(m) {
-		target = 1
-	}
-	return img.AnimateTo(nsfwBlurKey{m.id}, target, nsfwBlurAnim)
+	panic(unported("nsfw.go:app.nsfwBlurLevel"))
 }
 
 func (a *app) toggleNSFWReveal() {

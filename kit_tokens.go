@@ -52,22 +52,13 @@ func (s kitSize) radius() float32 {
 	return s.height() / 2
 }
 
-// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 // 统一动效曲线与弹簧基线：微交互利落克制，物理弹性保留温和阻尼。
 var (
 	kitEaseOut   = ui.CubicBezier(0.22, 1, 0.36, 1)
 	kitEaseInOut = ui.CubicBezier(0.4, 0, 0.2, 1)
 
-	kitColorTransition = ui.ElementTransition{
-		Duration: 150 * time.Millisecond,
-		Ease:     kitEaseOut,
-		Colors:   true,
-	}
-	kitFastTransition = ui.ElementTransition{
-		Duration: 110 * time.Millisecond,
-		Ease:     kitEaseOut,
-		Colors:   true,
-	}
+	kitColorTransition = ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: kitEaseOut}, Colors: true}
+	kitFastTransition  = ui.Transition{Animation: ui.Animation{Duration: 110 * time.Millisecond, Ease: kitEaseOut}, Colors: true}
 
 	kitSpringSnappy = ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.10}
 	kitSpringFluid  = ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.12}

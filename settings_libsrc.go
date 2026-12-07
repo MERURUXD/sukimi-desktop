@@ -281,24 +281,7 @@ func (a *app) sourceServerSettings() {
 }
 
 func (a *app) librarySettings() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	a.categorySettings()
-	a.libraryUpdateSettings()
-	a.accountUpdateSettings()
-	a.tagManager()
-	settingsSection(m.SettingsLaterSection(), "", func() {
-		settingRow(m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {
-			on := a.cfg.laterAutoRemove()
-			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			if toggle(&on).Label(m.SettingsLaterAutoRemoveSwitch()).Changed() {
-				a.cfg.LaterAutoRemove = onOff(on)
-				a.saveConfig()
-				a.sweepLater()
-			}
-		})
-	})
+	unported("settings_libsrc.go:app.librarySettings")
 }
 
 func (a *app) sourceSettings() {

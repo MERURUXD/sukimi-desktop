@@ -6,7 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xdraw "golang.org/x/image/draw"
 )
@@ -46,45 +45,14 @@ func (a *app) coverLoading(m *manga) bool {
 // coverShimmer 在封面框（须已 Clip）里画载入流光，减少动画时不画。
 // 相位取全局时钟，同屏的占位一起扫，不各闪各的。
 func (a *app) coverShimmer(box ui.Element) {
-	c := ui.Current()
-	w := box.LayoutBounds().W
-	if a.reduceMotion || w <= 0 {
-		return
-	}
-	// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-	c.After(shimmerStep)
-	k := ui.EaseInOut(float32(a.now.UnixNano()%int64(shimmerPeriod)) / float32(shimmerPeriod))
-	// 带宽 2.2 倍封面宽、亮带占中间 40%，从左边外面扫到右边外面（网页版 -192% → 72%）。
-	glow := style.Palette.Text
-	// TODO(mygo 1.0): .Width(2.2 * w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .LinearGradient(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7}}}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.LinearGradient(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)
-	ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(2.2*w), ui.GradientFill(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
-		{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7},
-	}})).
-		Transform(ui.Translation(lerp(-1.92, 0.72, k)*w, 0))
+	unported("cover.go:app.coverShimmer")
 }
 
 // coverArt 在封面框里画封面：有图时画图（等到的渐显、NSFW 按 show 模糊），还在路上时画流光，
 // 都没有时什么也不画，留给调用方的底色或首字。box 须已 Clip，本函数在 box 的 Children 里调用。
 // 返回画出的图，没图时为零值。
 func (a *app) coverArt(box ui.Element, m *manga, show bool) ui.Element {
-	img := a.cover(m)
-	var target float32
-	if img != nil {
-		target = 1
-	}
-	// 键带作品 id：按位置复用的格子换了作品时不沿用上一部的进度。
-	fade := box.AnimateTo(coverInKey{m.id}, target, ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if img != nil {
-		// TODO(mygo 1.0): .Opacity(fade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		return a.nsfwImage(ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)), m, show).Style(style.Opacity(fade))
-	}
-	if a.coverLoading(m) {
-		a.coverShimmer(box)
-	}
-	return ui.Element{}
+	panic(unported("cover.go:app.coverArt"))
 }
 
 func (a *app) cover(m *manga) *ui.Bitmap {

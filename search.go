@@ -9,8 +9,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 const sectionSearch = "search"
@@ -38,7 +36,7 @@ type searchHit struct {
 	err    catalogError
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type search struct {
 	q       string
 	back    string
@@ -51,7 +49,7 @@ type search struct {
 	hits   []*searchHit
 	order  []*searchHit
 	lang   langFilter
-	list   ui.ListState
+	list   legacyListState
 	bar    pageBar
 	cols   int
 }
@@ -64,34 +62,7 @@ func (s *search) perRow() int {
 }
 
 func (a *app) startSearch() {
-	q := strings.TrimSpace(a.searchInput)
-	if q == "" {
-		return
-	}
-	s := a.search
-	if s == nil {
-		s = &search{}
-		a.search = s
-	}
-	if a.section != sectionSearch {
-		s.back = a.section
-	}
-	a.section = sectionSearch
-	if a.detail != nil && a.detail.from != "" {
-		a.dropDetail()
-	}
-	s.q, s.hits, s.order, s.pending = q, nil, nil, true
-	s.gen++
-	if s.cancel != nil {
-		s.cancel()
-	}
-	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
-	s.slots = make(chan struct{}, searchParallel)
-	s.list.ScrollTo(0, style.Start)
-	if b := a.openBrowse(); !b.srcState.loaded {
-		a.loadSources() // 上次载入失败时重新提交即重试
-	}
-	a.searchSources(s)
+	unported("search.go:app.startSearch")
 }
 
 // sourcesFailed 表示本次搜索在等图源列表，而图源列表载入失败了。
@@ -223,177 +194,15 @@ func (a *app) libraryHits(q string, n int) []*manga {
 }
 
 func (a *app) searchView() {
-	c := ui.Current()
-	s, t, m := a.search, c.Theme(), locales.In(c.Locale())
-	if s == nil {
-		a.section = sectionLib
-		return
-	}
-	a.searchSources(s)
-	lib := a.libraryHits(s.q, s.perRow())
-	groups, _, none := s.shown()
-	n := 1 + 1 + len(groups) + 1
-	ui.Box().Style(style.Grow(1)).Children(func() {
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		// TODO(mygo 1.0): ItemKey is gone: a collection's key is its second argument (ui.List(items, key, row))
-		ui.List(&s.list, n, func(i int) {
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			switch {
-			case i == 0:
-				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
-					ui.Text(m.BrowseSearchTitle(s.q)).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
-					s.bar.inFlow(&s.list, "search-ctrl", 0, func() { a.searchStatus(s) }, func() { a.searchLang(s, false) })
-				})
-			case i == 1:
-				if len(lib) > 0 {
-					a.searchGroup(s, nil, lib)
-				}
-			case i == n-1:
-				ui.Column().Style(style.Padding(36, shelfRight, 64, pageLeft)).Children(func() {
-					switch {
-					case len(none) > 0:
-						ui.Text(m.BrowseNoResults(strings.Join(none, m.BrowseListSeparator()))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-					case a.sourcesFailed(s):
-						failBlock(a.browse.srcState.err(m), a.loadSources).Style(style.Margin(12, 0, 0, 0))
-					case a.browse != nil && a.browse.srcState.loaded && len(a.browse.sources) == 0 && len(groups) == 0 && len(lib) == 0:
-						ui.Column().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
-							emptyBlock(m.BrowseSearchNoSources(), m.BrowseSearchNoSourcesHint())
-							action := m.LibraryEmptyAction()
-							if a.admin() {
-								action = m.BrowseSearchOpenExtensions()
-							}
-							// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-							softButton(action).OnClick(func() {
-								a.section = sectionBrowse
-								if a.admin() && a.browse != nil {
-									a.browse.tab = 1
-									a.loadExtensions()
-								}
-							})
-						})
-					}
-				})
-			default:
-				a.searchGroup(s, groups[i-2], nil)
-			}
-		}).ItemKey(func(i int) any {
-			switch {
-			case i == 0:
-				return "head"
-			case i == 1:
-				return "lib"
-			case i == n-1:
-				return "tail"
-			default:
-				return "src:" + groups[i-2].src.id
-			}
-		}).Style(style.Width(style.Fill), style.Height(style.Fill))
-		topEdgeScrim("search-scrim", s.bar.stuck(&s.list))
-	})
+	unported("search.go:app.searchView")
 }
 
 func (a *app) searchGroup(s *search, h *searchHit, lib []*manga) {
-	c := ui.Current()
-	t, m := c.Theme(), locales.In(c.Locale())
-	name, sub := m.BrowseLibrary(), m.BrowseResultCount(len(lib))
-	if h != nil {
-		name = h.src.name
-		switch h.state {
-		case searchOK:
-			sub = m.BrowseResultCount(len(h.items))
-			if h.more {
-				sub = m.BrowseResultCountMore(len(h.items))
-			}
-		case searchWait:
-			sub = m.BrowseSearching()
-		default:
-			sub = ""
-		}
-	}
-	group := ui.Column().Style(style.Padding(28, shelfRight, 0, pageLeft), style.Gap(10))
-	if w := group.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
-		s.cols = tileCols(w)
-	}
-	cols := s.perRow()
-	group.Children(func() {
-		var right func()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if h != nil && h.state == searchOK && (h.more || len(h.items) > cols) {
-			right = func() {
-				all := ui.ButtonBase().Label(m.BrowseViewAllIn(name)).Style(style.Height(28), style.Padding(0, 4), style.Gap(2), style.Align(style.Center), style.TextColor(style.Palette.
-					TextMuted)).Children(func() {
-					ui.Text(m.BrowseViewAll()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
-					ui.Icon(iconChevronRight).Size(14, 14)
-				})
-				all.OnClick(func() {
-					a.goTo(sectionBrowse)
-					a.openSource(h.src, backend.Popular)
-					a.searchSource(a.browse.open, s.q)
-				})
-			}
-		}
-		sectionHead(name, sub, right).Label(name)
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		switch {
-		case h == nil || h.state == searchOK:
-			ui.Row().Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
-				items := lib
-				if h != nil {
-					items = h.items
-				}
-				for k := range cols {
-					if k >= len(items) {
-						ui.Box().Style(style.Grow(1), style.Basis(0))
-						continue
-					}
-					item := items[k]
-					if h == nil {
-						meta := m.BrowseFinished()
-						if item.unread > 0 {
-							meta = m.BrowseUnreadCount(item.unread)
-						}
-						a.coverCard(item, "search:lib", false, meta, 1)
-						continue
-					}
-					a.coverCard(item, "search:"+h.src.id, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(locales.In(c.Locale()), h.status[item.id]), 1)
-				}
-			})
-		case h.state == searchWait:
-			ui.Row().Style(style.Gap(tileGapX)).IgnoreInput(true).Children(func() {
-				for range cols {
-					ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(10)).Children(func() {
-						ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Background(fillColor(t)))
-						ui.Box().Style(style.Width(90), style.Height(12), style.Radius(6), style.Background(fillColor(t)))
-					})
-				}
-			})
-		default:
-			ui.Row().Style(style.Height(44), style.Gap(12), style.Padding(0, 4), style.Align(style.Center)).Children(func() {
-				ui.Text(h.err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0))
-				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-				softButton(m.CommonRetry()).Label(m.BrowseRetrySource(name)).OnClick(func() {
-					a.retrySearch(s, h)
-				})
-			})
-		}
-	})
+	unported("search.go:app.searchGroup")
 }
 
 func (a *app) searchStatus(s *search) {
-	c := ui.Current()
-	t, m := c.Theme(), locales.In(c.Locale())
-	groups, waiting, none := s.shown()
-	total := len(groups) + len(none)
-	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.ClipX)).Children(func() {
-		text := m.BrowseSearchComplete(total)
-		if a.sourcesFailed(s) {
-			text = m.BrowseSearchSourcesFailed()
-		} else if waiting > 0 || s.pending {
-			spinner().Size(13, 13)
-			text = m.BrowseSearchProgress(total, waiting)
-		}
-		ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
-	})
+	unported("search.go:app.searchStatus")
 }
 
 func (a *app) searchLang(s *search, island bool) {
@@ -421,15 +230,5 @@ func (a *app) searchBar() {
 }
 
 func (a *app) searchIsland(s *search) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	_, waiting, _ := s.shown()
-	ui.Row().Style(style.Height(barBtn), style.Padding(0, 8, 0, 14), style.Gap(8), style.Align(style.Center)).Children(func() {
-		ui.Text(m.BrowseSearchTitle(s.q)).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(220))
-		if waiting > 0 || s.pending {
-			spinner().Size(13, 13)
-		}
-	})
-	a.searchLang(s, true)
-	islandBackToTop(func() { s.bar.scrollTop(&s.list) })
+	unported("search.go:app.searchIsland")
 }

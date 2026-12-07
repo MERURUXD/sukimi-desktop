@@ -143,9 +143,7 @@ func (a *app) readerSettingsBody() {
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距
 func panelGroup(title string) {
-	c := ui.Current()
-	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-	navGroup(c.Theme(), title).Padding(8, 0, 0)
+	unported("readerpanel.go:panelGroup")
 }
 
 func panelHint(s string) {
@@ -173,55 +171,12 @@ func (a *app) panelPick(key, label string, opts []option, value string, set func
 }
 
 func (a *app) bgSwatches() {
-	c := ui.Current()
-	t, m := c.Theme(), locales.In(c.Locale())
-	cur := a.cfg.readerBg()
-	ui.Row().Style(style.Gap(10)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, o := range readerBgOptions(m) {
-			on := o.value == cur
-			// TODO(mygo 1.0): .Background(readerBackground(t, o.value)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			b := ui.ButtonBase().Key("背景-"+o.value).Label(m.ReaderBackgroundSwatch(o.label)).Tooltip(o.label).Checked(on).
-				Size(swatchD, swatchD).Style(style.Radius(swatchD/2), style.Background(readerBackground(t, o.value)), style.BorderWidth(2), style.BorderColor(style.Palette.
-				Border))
-			if on {
-				// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-				b.Border(2, style.Palette.Text)
-			}
-			b.OnClick(func() { a.setReaderBg(o.value) })
-		}
-	})
+	unported("readerpanel.go:app.bgSwatches")
 }
 
 // 预加载是 1 到 10 的整数，阅读面板和设置页都用步进器调；double 时按屏计，按钮读法跟着换。
 func (a *app) preloadStepper(double bool) {
-	c := ui.Current()
-	n, m := a.cfg.readerPreload(), locales.In(c.Locale())
-	// TODO(mygo 1.0): .Background(fillColor(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Row().Style(style.Height(32), style.Padding(2), style.Radius(16), style.Gap(2), style.Align(style.Center), style.Background(fillColor(c.Theme()))).Children(func() {
-		step := func(label, glyph string, to int, ok bool) {
-			b := ui.ButtonBase().Key(label).Label(label).Size(28, 28).Style(style.Radius(14), style.Align(style.Center), style.Justify(style.Center)).Disabled(!ok)
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			switch {
-			case !ok:
-				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-				b.Style(ui.LiveOpacity(0.4))
-			case b.Hovered():
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				b.Background(rowHover)
-			}
-			b.OnClick(func() { a.setPreload(to) }).Children(func() {
-				ui.Text(glyph).Style(style.FontSize(fontBody), style.FontWeight(600))
-			})
-		}
-		less, more := m.ReaderDecreasePreload(), m.ReaderIncreasePreload()
-		if double {
-			less, more = m.ReaderDecreasePreloadScreen(), m.ReaderIncreasePreloadScreen()
-		}
-		step(less, "−", n-1, n > preloadMin)
-		ui.Textf("%d", n).Style(style.Width(24), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
-		step(more, "+", n+1, n < preloadMax)
-	})
+	unported("readerpanel.go:app.preloadStepper")
 }
 
 func (a *app) bookmarkChips() {
@@ -254,14 +209,7 @@ func (a *app) bookmarkChips() {
 }
 
 func panelSwitch(label string, on bool, set func(bool)) {
-	panelLine(label, func() {
-		v := on
-		// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if toggle(&v).Label(label).Changed() {
-			set(v)
-		}
-	})
+	unported("readerpanel.go:panelSwitch")
 }
 
 // 滤镜滑条绑在阅读器上，松手前每一档都存一次、重做一遍窗口里的几页。

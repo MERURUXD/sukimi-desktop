@@ -37,8 +37,8 @@ const (
 	sectionSettings = "settings"
 )
 
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type app struct {
 	// post 把后台结果送回界面线程（正式版为 Window.Update，测试排队执行）。
 	post          func(func())
@@ -69,7 +69,7 @@ type app struct {
 	authProblem catalogError
 
 	section        string
-	mainNav        ui.Handle // 主侧栏，侧栏图标按它有没有焦点取色
+	mainNav        ui.Element // 主侧栏，侧栏图标按它有没有焦点取色
 	landing        string
 	mangas         []*manga
 	categories     []category
@@ -97,11 +97,11 @@ type app struct {
 	offlineDeleteUntil   time.Time
 	cache                shelfCache
 	visible              []*manga
-	shelfList            ui.ListState
+	shelfList            legacyListState
 	shelfCols            int
 	shelfCtrlY           float32
 	shelfCtrlSeen        bool
-	shelfSearch          ui.Handle
+	shelfSearch          ui.Element
 	coverJobs            chan<- coverJob
 	heldNotices          []func() // 封面已取好、等 NSFW 标记读到再发的通知
 	heldFeeds            []func() // 只提醒特别关心时，等特别关心标记读到再筛的新章节
@@ -438,117 +438,5 @@ func (a *app) view() {
 
 // 各栏占满整个窗口并自行留出侧栏位置，详情页封面取色背景才能铺到侧栏底下。
 func (a *app) mainView() {
-	// ui.Sidebar 直接修改 a.section 而不触发回调，只能每帧记录；
-	// 返回快捷键挂在窗口一级，焦点在设置侧栏时也可触发。
-	c := ui.Current()
-	if a.section == sectionSettings {
-		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
-		c.OnShortcut(0, ui.KeyEscape, a.settingsBackStep)
-		onBack(a.settingsBackStep)
-	} else {
-		a.settingsBack = a.section
-		a.settingsSeen = ""
-	}
-	if a.section != sectionSettings || a.settingsTab != tabServer {
-		a.askOut = false
-	}
-	shown := a.shownDetail()
-	// 编辑首页仅在停留在首页期间有效；进阅读器在 homeContinue 收起
-	if p := a.homePage; p != nil && (a.section != sectionHome || shown != nil) {
-		p.editing, p.sheet = false, ""
-	}
-	// 详情页快捷键挂在窗口一级：从别栏右键打开时焦点留在已销毁的行上，挂在页内收不到
-	if d := shown; d != nil {
-		if !d.sheet && !d.zoom {
-			c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
-			onBack(a.closeDetail)
-		}
-	} else if a.section == sectionLib && a.picking {
-		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
-	} else if p := a.homePage; a.section == sectionHome && p != nil && p.editing && !p.adding && p.sheet == "" {
-		c.OnShortcut(0, ui.KeyEscape, p.toggleHomeEdit)
-	} else if p := a.homePage; a.section == sectionHome && p != nil && p.week.trayOpen() {
-		// 焦点多半留在触发格上而非托盘内，挂在窗口一级
-		c.OnShortcut(0, ui.KeyEscape, p.week.closeTray)
-	} else if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
-		onBack(a.closeSource)
-	}
-	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal() })
-	a.flightTick()
-	a.entry.rect = ui.Rect{} // 阅读器入口每帧重报位置，未重建即视为消失
-	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
-	if s := a.shift; s != nil && s.stage == shiftShoot {
-		root.Effect(shotCamera{&s.screenShot})
-	} else if m := a.motion; m != nil && !m.exit && !m.run {
-		root.Effect(shotCamera{&m.screenShot})
-	}
-	root.Children(func() {
-		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
-		ui.Box().Style(style.Position(style.Absolute)).Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
-		if shown != nil {
-			a.detailBackdrop(root.LayoutBounds().H)
-		}
-		ui.Column().Key("content").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			if shown != nil {
-				a.detailView()
-				return
-			}
-			switch a.section {
-			case sectionHome:
-				a.homeView()
-			case sectionUpdate:
-				a.updatesView()
-			case sectionSettings:
-				a.settingsView()
-			case sectionHistory:
-				a.historyView()
-			case sectionBrowse:
-				a.browseView()
-			case sectionSearch:
-				a.searchView()
-			case sectionDownload:
-				a.downloadsView()
-			default:
-				a.libraryView()
-			}
-		})
-		// 飞行封面位于内容之上，但必须在侧栏、窗口按钮和顶栏玻璃之下
-		a.flightView()
-		a.windowChrome()
-		a.sidebar() // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
-		// 侧栏在本帧可能已换栏或关掉详情，重新判断
-		if a.shownDetail() != nil {
-			a.detailBar() // 盖在拖动条之上以接收点击
-		} else {
-			switch a.section {
-			case sectionLib:
-				a.libraryBar()
-				a.libraryFloat(root.LayoutBounds().W)
-			case sectionHome:
-				a.homeBar()
-			case sectionUpdate:
-				a.updatesBar()
-			case sectionHistory:
-				a.historyBar()
-			case sectionBrowse:
-				a.browseBar()
-			case sectionSearch:
-				a.searchBar()
-			case sectionDownload:
-				a.downloadsBar()
-			}
-		}
-		a.sameTitleSheet()
-		a.categorySheetView()
-		a.closePromptView()
-		a.trackSheetsView()
-		a.sourcePrefsSheet()
-		a.migrationSheetView()
-		a.batchMigrationView()
-		b := root.LayoutBounds()
-		a.awayView(b.W)
-		a.menuView(b.W, b.H)
-		a.readerCover(b.W, b.H)
-		a.shiftCover()
-	})
+	unported("app.go:app.mainView")
 }

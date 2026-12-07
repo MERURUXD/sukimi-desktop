@@ -4,7 +4,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -51,38 +50,7 @@ func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point) {
 
 // 返回本次构建应使用的深浅色状态（拍照与等待期间维持旧外观）。
 func (a *app) shiftTick(dark bool) bool {
-	c := ui.Current()
-	s := a.shift
-	if s == nil {
-		return dark
-	}
-	if kitPrefs().ReduceMotion || a.screen != screenMain {
-		a.shift = nil
-		return dark
-	}
-	now := c.Now()
-	if s.stage == shiftShoot && s.shot {
-		s.stage, s.shotAt = shiftReveal, now
-	}
-	// 截屏未完成，或新外观尚未到达（「跟随系统」下系统主题未变时永不到达）时保持旧外观等待
-	if s.stage == shiftShoot || dark == s.fromDark {
-		if s.builds++; s.stage == shiftShoot && s.builds > shiftPatience || s.stage == shiftReveal && now.Sub(s.shotAt) > shiftWait {
-			a.shift = nil
-			return dark
-		}
-		// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
-		c.AnimationFrame()
-		return s.fromDark
-	}
-	if s.start.IsZero() {
-		s.start = now
-	}
-	if now.Sub(s.start) >= shiftDuration {
-		a.shift = nil
-		return dark
-	}
-	c.AnimationFrame()
-	return dark
+	panic(unported("themeshift.go:app.shiftTick"))
 }
 
 func (a *app) shiftCover() {
@@ -144,40 +112,7 @@ const toggleSize = 28
 
 // 置于玻璃侧栏内，不重复叠加玻璃材质。
 func (a *app) themeToggle() {
-	c := ui.Current()
-	t := c.Theme()
-	dark, reduce := t.Dark, c.Preferences().ReduceMotion
-	m := locales.In(c.Locale())
-	label := m.ThemeSwitchDark()
-	if dark {
-		label = m.ThemeSwitchLight()
-	}
-	tip := label
-	if a.followsSystem() {
-		tip = m.ThemeSystemOverride(label)
-	}
-	// 读屏标签随外观变，Key 必须保持固定以保留切换动画状态
-	b := ui.ButtonBase().Key("themeToggle").Label(label).Tooltip(tip).Size(toggleSize, toggleSize).Style(style.Radius(toggleSize/2), style.NoShrink(true))
-	level := func(on bool) float32 {
-		if on {
-			return 1
-		}
-		return 0
-	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	hover, press, moon := level(b.Hovered()), level(b.Pressed()), level(dark)
-	if !reduce {
-		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
-		hover = b.Animate(toggleHoverKey{}, hover, 180*time.Millisecond)
-		press = b.Animate(togglePressKey{}, press, 120*time.Millisecond)
-		moon = b.AnimateTo(toggleMoonKey{}, moon, toggleMorph)
-	}
-	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(style.RGBA(128, 128, 128, pickAlpha(dark, 0.3, 0.16)*hover))
-	b.Draw(func(p *ui.Painter, r ui.Rect) { paintSunMoon(p, r, moon, hover, press) })
-	at := b.Bounds()
-	b.OnClick(func() { a.toggleTheme(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2}) })
+	unported("themeshift.go:app.themeToggle")
 }
 
 // 按 Lucide 24×24 网格与 1.8 线宽绘制太阳（moon=0）到月亮（moon=1）的变形图标。
