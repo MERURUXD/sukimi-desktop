@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,8 +53,14 @@ const (
 	popMenuW  = 220
 )
 
+func (a *app) openMenuAtPoint(at ui.Point, key any, label string, items []menuItem) {
+	a.menu = &popMenu{key: key, x: at.X, y: at.Y, label: label, items: items, ox: at.X, oy: at.Y}
+}
+
 func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, byKey bool) {
-	unported("menu.go:app.openMenuAt")
+	b := e.Bounds()
+	x, y := b.X+60, b.Y+b.H-8
+	a.menu = &popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y}
 }
 
 func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuItem) {
@@ -62,22 +69,181 @@ func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuIte
 		ox: b.X + b.W, oy: b.Y + b.H}
 }
 
+func (a *app) rowMenuOpen(key any) func() bool {
+	return live(func() bool { return a.menu != nil && a.menu.key == key })
+}
+
 func (a *app) rowMenu(e ui.Element, key any, label string, items func() []menuItem) bool {
-	panic(unported("menu.go:app.rowMenu"))
+	e.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 1 {
+			a.openMenuAtPoint(ev.Window, key, label, items())
+			touch()
+		}
+	})
+	openKey := act(func() { a.openMenuAt(e, key, label, items(), true) })
+	e.OnShortcut(0, ui.KeyContextMenu, openKey)
+	e.OnShortcut(ui.Shift, ui.KeyF10, openKey)
+	return a.menu != nil && a.menu.key == key
 }
 
 func (a *app) menuView(w, h float32) {
-	unported("menu.go:app.menuView")
+	c := ui.Current()
+	winSize := c.Size()
+	ui.DynamicOn(live(func() *popMenu { return a.menu }), func(m *popMenu) {
+		if m == nil || len(m.items) == 0 {
+			return
+		}
+		t := c.Theme()
+		closeMenu := act(func() { a.menu = nil })
+		choosable := func(i int) bool { return i >= 0 && i < len(m.items) && !m.items[i].separator }
+		initHi := m.hi
+		if !choosable(initHi) {
+			initHi = -1
+			for i := range m.items {
+				if choosable(i) {
+					initHi = i
+					break
+				}
+			}
+		}
+		m.hi = initHi
+		hi := ui.NewSignal(initHi)
+		step := func(d int) {
+			cur := hi.Peek()
+			for k := 1; k <= len(m.items); k++ {
+				i := ((cur+d*k)%len(m.items) + len(m.items)) % len(m.items)
+				if choosable(i) {
+					m.hi = i
+					hi.Set(i)
+					return
+				}
+			}
+		}
+		runItem := act1(func(it menuItem) {
+			a.menu = nil
+			if it.do != nil {
+				it.do()
+			}
+		})
+		tall := float32(2 * menuPad)
+		iconed := slices.ContainsFunc(m.items, func(it menuItem) bool { return it.icon != nil })
+		for _, it := range m.items {
+			if it.separator {
+				tall += 8
+			} else {
+				tall += menuItemH
+			}
+		}
+		if m.width == 0 {
+			m.width = menuWidth(m.items)
+		}
+		bw, bh := w, h
+		if sz := ui.Untrack(winSize.Get); sz.Width > 0 && sz.Height > 0 {
+			bw, bh = sz.Width, sz.Height
+		}
+		width := m.width
+		if bw > 2*edge {
+			width = min(width, bw-2*edge)
+		}
+		x, y := m.x, m.y
+		if m.alignRight {
+			x -= width
+		}
+		if bw > 0 {
+			x = max(edge, min(x, bw-width-edge))
+		}
+		if bh > 0 {
+			y = max(edge, min(y, bh-tall-edge))
+		}
+		ui.Overlay(func() {
+			panel := ui.Column().Key("popmenu").Label(m.label).AutoFocus().Style(
+				style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(width),
+				style.Padding(menuPad-1), style.Radius(menuR),
+				style.Origin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)),
+			)
+			navGlass(panel)
+			popIn(panel, menuEnterScale, 0, menuExit)
+			panel.OnShortcut(0, ui.KeyEscape, closeMenu)
+			panel.OnShortcut(0, ui.KeyDown, func() { step(1) })
+			panel.OnShortcut(0, ui.KeyUp, func() { step(-1) })
+			panel.OnShortcut(0, ui.KeyEnter, func() {
+				if idx := hi.Peek(); choosable(idx) {
+					runItem(m.items[idx])
+				}
+			})
+			panel.OnPressOutside(closeMenu)
+			panel.Children(func() {
+				for i, it := range m.items {
+					i, it := i, it
+					if it.separator {
+						ui.Box().Style(style.Height(8))
+						continue
+					}
+					fg := style.Palette.Text
+					if it.danger {
+						fg = dangerText(t)
+					}
+					hov := ui.NewSignal(false)
+					item := ui.ButtonBase().Key(i).Label(it.label).Style(
+						style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX),
+						style.Radius(menuItemR), style.Align(style.Center), style.Justify(style.Start),
+					)
+					item.OnHover(func(in bool) {
+						hov.Set(in)
+						if in {
+							m.hi = i
+							hi.Set(i)
+						}
+					})
+					item.OnClick(func() { runItem(it) })
+					item.Children(func() {
+						ui.Show(func() bool { return hi.Get() == i }, func() {
+							rowSlide(m, style.RGBA(128, 128, 128, 0.16), menuItemR)
+						})
+						if iconed {
+							menuIconLive(hov.Get, it.icon, fg, func() bool { return hi.Get() == i })
+						}
+						ui.Text(it.label).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.MinWidth(0))
+					})
+				}
+			})
+		})
+	})
 }
 
 // menuWidth 取能放下最长一项的宽度，不小于 popMenuW。
 func menuWidth(items []menuItem) float32 {
-	panic(unported("menu.go:menuWidth"))
+	padding := float32(2*menuPad + 2*menuRowX)
+	if slices.ContainsFunc(items, func(it menuItem) bool { return it.icon != nil }) {
+		padding += menuIconW + menuRowX
+	}
+	width := float32(popMenuW)
+	attr := style.FontSize(fontBody)
+	for _, it := range items {
+		if it.separator {
+			continue
+		}
+		textWidth := ui.ShapeText(it.label, attr, 0).Width
+		width = max(width, textWidth+padding)
+	}
+	return width
 }
 
 // 带图标菜单的图标列；icon 为 nil 时只占位；悬停或键盘高亮该项时播放图标动效。
 func menuIcon(host ui.Element, icon *ui.SVG, fg style.Color, active bool) {
-	unported("menu.go:menuIcon")
+	menuIconLive(nil, icon, fg, func() bool { return active })
+}
+
+func menuIconLive(hovered func() bool, icon *ui.SVG, fg style.Color, active func() bool) {
+	if icon == nil {
+		ui.Box().Style(style.Width(menuIconW), style.Height(menuIconW), style.NoShrink(true))
+		return
+	}
+	animIcon(icon, menuIconW, iconAnimOpts{
+		Hovered: hovered,
+		Active:  active,
+		Color:   fg,
+	})
 }
 
 // 比 t.Danger 柔和，避免在玻璃底上过刺眼。
@@ -90,7 +256,14 @@ func dangerText(t *ui.Theme) style.Color {
 
 // menuSearch 是要滚的菜单顶上的搜索框，菜单一开就聚焦，回车选高亮的项。同层的菜单项圆角一致。
 func menuSearch(query *string, submit func()) {
-	unported("menu.go:menuSearch")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Column().Style(style.Padding(menuPad-1, menuPad-1, 0, menuPad-1), style.NoShrink(true)).Children(func() {
+		row, in := kitTextInput(query, kitInputOpts{Search: true, Label: m.CommonSearch(), Placeholder: m.CommonSearch()})
+		row.Style(style.Radius(menuItemR))
+		in.AutoFocus()
+		in.OnSubmit(act(submit))
+	})
 }
 
 func menuNoMatch(query string) {

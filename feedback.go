@@ -3,6 +3,8 @@ package main
 import (
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,7 +33,7 @@ func (a *app) fail(text string) {
 	a.toast(ui.Toast{ID: text, Title: text, Type: toastError, Timeout: failLife})
 }
 
-// toast 先排队：后台回调没有 Context，下一帧由 toastView 交给窗口。
+// toast 先排队：后台回调没有 Context，由 toastView 交给窗口。
 func (a *app) toast(t ui.Toast) {
 	if t.Title != "" {
 		a.toasts = append(a.toasts, t)
@@ -45,7 +47,81 @@ func (a *app) raiseFloor(top float32) {
 
 const toastFade = 200 * time.Millisecond
 
-// toastView 给全应用的提示条换上玻璃胶囊外观，在内容区居中。每帧调用一次，放在各屏的界面之后。
+// toastView 给全应用的提示条换上玻璃胶囊外观，在内容区居中。放在根视图里只建一次。
 func (a *app) toastView() {
-	unported("feedback.go:app.toastView")
+	c := ui.Current()
+	hidden := c.WindowHidden()
+
+	type toastFlush struct {
+		epoch  int
+		hidden bool
+	}
+	ui.Watch(func() toastFlush {
+		return toastFlush{epoch: epoch.Get(), hidden: hidden.Get()}
+	}, func(st, _ toastFlush) {
+		if a.toastsReset {
+			c.CloseToast("")
+			a.toastsReset = false
+		}
+		if !st.hidden && len(a.toasts) > 0 {
+			for _, t := range a.toasts {
+				c.AddToast(t)
+			}
+			a.toasts = a.toasts[:0]
+		}
+	})
+
+	ui.ToastViewportBase(func(v ui.Element) {
+		v.Style(
+			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0),
+			s.PaddingRight(edge),
+			s.PaddingLeft(live(func() float32 {
+				if a.screen == screenMain {
+					return sideRoom + edge
+				}
+				return edge
+			})),
+			s.PaddingBottom(live(func() float32 { return max(a.floor, 8) + 12 })),
+			s.Align(s.Center), s.Gap(8),
+		)
+	}, func(p ui.ToastParts) {
+		t := c.Theme()
+		m := locales.In(c.Locale())
+		box := p.Root.Style(
+			s.Direction(s.Horizontal), s.MinHeight(barH), s.MaxWidth(560),
+			s.Padding(barPad, barPad, barPad, 20), s.Gap(4), s.Align(s.Center), s.Radius(barH/2),
+		)
+		navGlass(box)
+		if !kitPrefs().ReduceMotion {
+			box.Style(
+				s.Enter(s.Opacity(0)),
+				s.Exit(s.Opacity(0)),
+				ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: toastFade}}),
+			)
+		}
+		failed := p.Type == toastError
+		box.Children(func() {
+			text := ui.Text(p.Title).Style(s.FontSize(fontBody), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
+			if failed {
+				text.Style(s.TextColor(errText(t)))
+			}
+			if p.Action != "" {
+				ab := p.ActionButton().Style(
+					s.Height(barBtn), s.Padding(0, 14), s.Radius(barBtn/2),
+					s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+					s.Hover(s.Background(rowHover)),
+				)
+				ab.Children(func() { ui.Text(p.Action).Style(s.FontSize(fontBody), s.FontWeight(600)) })
+			}
+			if !failed {
+				return
+			}
+			closeB := p.CloseButton().Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Style(
+				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+				s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(rowHover)),
+			)
+			closeB.Children(func() { ui.Icon(iconClose).Style(s.Width(13), s.Height(13)) })
+		})
+	})
 }
