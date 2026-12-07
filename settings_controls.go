@@ -154,8 +154,45 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 		for _, o := range opts {
 			items = append(items, menuChoice{label: o[1], on: o[0] == value, do: func() { set(o[0]) }})
 		}
-		b = a.pickButton(c, "pick-"+key, label, shown, off, items)
+		b = a.settingValueMenu(c, "pick-"+key, label, shown, off, items)
 	})
+	return b
+}
+
+// settingValueMenu 是设置行右侧的下拉：不画胶囊，只有当前值与上下箭头，宽度随文字，不设上限；
+// 点开时仍从这一块水滴变形成菜单。
+func (a *app) settingValueMenu(c *ui.Context, key, label, shown string, off bool, items []menuChoice) ui.Element {
+	tk := kitTokens(c)
+	m := locales.In(c.Locale())
+	b := ui.ButtonBase(c.Key(key)).Label(m.SettingsPickerAria(label, shown)).Height(32).Gap(6).Radius(settingsTileR).Shrink(0).
+		AlignItems(ui.Center).Disabled(off)
+	hovered := b.Hovered()
+	fg := tk.InkSecondary
+	if hovered && !off {
+		fg = tk.Ink
+	}
+	face := func(fg ui.Color) func() {
+		return func() {
+			ui.Text(c, shown).FontSize(fontBody).TextColor(fg).SingleLine().Shrink(0)
+			animIcon(c, iconChevronsUpDown, 14, iconAnimOpts{Hovered: hovered, Opacity: 0.6, Disabled: off})
+		}
+	}
+	b.Children(face(fg))
+	if off {
+		// 保存中禁用按钮时强制收起菜单
+		b.Opacity(0.45)
+		if m := a.menus[key]; m != nil {
+			m.open = false
+		}
+	}
+	bw := b.Bounds().W
+	glyph := func() {
+		ui.Row(c).Width(bw).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, shown).FontSize(fontBody).TextColor(tk.InkSecondary).SingleLine().Shrink(0)
+			ui.Icon(c, iconChevronsUpDown).Size(14, 14).Opacity(0.6).Shrink(0)
+		})
+	}
+	a.choiceMenu(c, key, b, ui.AnchorTopEnd, label, popSource{tint: ui.Transparent, glyph: glyph}, items)
 	return b
 }
 

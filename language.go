@@ -27,21 +27,28 @@ func (a *app) hasLanguagePicker() bool {
 }
 
 func (a *app) languageSetting(c *ui.Context) {
-	settingRow(c, locales.In(c.Locale()).SettingsLanguage(), "", func() { a.languagePicker(c, ui.AnchorTopEnd) })
+	m := locales.In(c.Locale())
+	label, shown, items := a.languageChoices(m)
+	settingRow(c, label, "", func() { a.settingValueMenu(c, "display-language", label, shown, false, items) })
 }
 
-// at 同 pickButtonAt：设置页靠右往左展开，连接、登录和离线书架靠左往右展开。
+// at 同 pickButtonAt：连接、登录和离线书架靠左往右展开。
 func (a *app) languagePicker(c *ui.Context, at ui.Anchor) {
 	m := locales.In(c.Locale())
+	label, shown, items := a.languageChoices(m)
+	a.pickButtonAt(c, "display-language", label, shown, false, at, items)
+}
+
+func (a *app) languageChoices(m locales.Messages) (label, shown string, items []menuChoice) {
 	chosen := a.shell.chosenLocale()
 	opts := [...][2]string{{"", m.SettingsLanguageSystem()}, {"zh-Hans", "简体中文"}, {"en", "English"}}
 	cur := max(0, slices.IndexFunc(opts[:], func(o [2]string) bool { return o[0] == chosen }))
 	chosen = opts[cur][0]
-	items := make([]menuChoice, len(opts))
+	items = make([]menuChoice, len(opts))
 	for i, o := range opts {
 		items[i] = menuChoice{label: o[1], on: o[0] == chosen, do: func() { a.shell.setLocale(o[0]) }}
 	}
-	a.pickButtonAt(c, "display-language", m.SettingsLanguage(), opts[cur][1], false, at, items)
+	return m.SettingsLanguage(), opts[cur][1], items
 }
 
 type catalogError func(locales.Messages) string

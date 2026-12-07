@@ -91,7 +91,7 @@ Sukimi Desktop 设置页的长期规范。原语在 `settings_kit.go`，每一�
 | `settingRow` / `settingRowWith` | 名称 + 说明 + 右侧控件，最常见的一行 |
 | `settingLine` / `settingLineWith` | 左侧自定义内容（如键帽、进度） |
 | `settingSwitchKey` / `settingSwitchWhy` | 开关行 |
-| `settingPick` | 下拉选择行 |
+| `settingPick` | 下拉选择行（右侧是 `settingValueMenu`） |
 | `settingText` | 文本 / 数字输入行（带草稿、保存与撤销） |
 | `settingsLink` | 整行可点：进二级页、打开面板；右侧是当前值与箭头 |
 | `settingsListTile` | 列表项（分类、仓库、用户、标签）：悬停或焦点在行内时提亮，行内工具按钮随之出现 |
@@ -105,7 +105,7 @@ Sukimi Desktop 设置页的长期规范。原语在 `settings_kit.go`，每一�
 ### 选控件
 
 - **立即生效的二选一用开关**（`toggle`）。开关旁不写「开 / 关」。需要确认才生效的用勾选（`checkRow`），只出现在对话框里。
-- **几选一用下拉**（`pickButton`），无论选项多少：与网页版一致，右侧控件宽度稳定。选项文字写结果，不写「选择…」。
+- **几选一用下拉**（`settingValueMenu`），无论选项多少：不画胶囊，右侧只有当前值（`InkSecondary`）与上下箭头，宽度随文字、不设上限，点开时仍从这一块水滴变形成菜单。选项文字写结果，不写「选择…」。
 - **分段控件只用于切视图和筛选**，不用于设置值。
 - **连续量用滑块**（`percentSlider`），右侧显示当前值；**小整数用步进器**；**带单位的数用数字输入**，单位写在框内右侧。
 - **动作用按钮**：次要动作 `softButton`（玻璃胶囊），一组里最多一个主按钮 `settingsSolidButton`，只用于提交表单（连接、新建、保存）。破坏性动作先就地展开确认（取消 + 危险按钮），不弹对话框。

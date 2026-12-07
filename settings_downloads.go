@@ -175,7 +175,7 @@ func (a *app) conversionRules(c *ui.Context, key string, list backend.DownloadCo
 						}
 					}})
 				}
-				a.pickButton(c, rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
+				a.settingValueMenu(c, rk+"-to", m.SettingsConversionTo(), settingsConversionFormatLabel(m, r.Target), off, items)
 				if r.Target != "image/png" { // PNG 无损，没有质量可调
 					q := ""
 					if r.Quality != nil {
