@@ -72,22 +72,22 @@ func choiceChips(key string, selected *int, labels ...string) {
 		for i, s := range labels {
 			i, s := i, s
 			on := live(func() bool { return i == *selected })
+			hov := ui.NewSignal(false)
 			chip := ui.ButtonBase().Key(key+"-"+strconv.Itoa(i)).Label(s).Checked(on).Style(
 				style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16),
 				style.Align(style.Center), ui.Animate(&kitColorTransition),
+				// Hover 属性只能收常量；选中/悬停底色用绑定读 on 与 hov。
 				style.Background(func() style.Color {
 					if on() {
 						return tk.Ink
 					}
+					if hov.Get() {
+						return tk.SurfaceHover
+					}
 					return tk.SurfaceSubtle
 				}),
-				style.Hover(style.Background(func() style.Color {
-					if on() {
-						return tk.Ink
-					}
-					return tk.SurfaceHover
-				})),
 			)
+			chip.OnHover(hov.Set)
 			chip.Children(func() {
 				ui.Show(on, func() {
 					ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(tk.Canvas))
@@ -262,16 +262,12 @@ func stepButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element
 // trackMeter 是细进度条，填色随作品封面，长度以弹簧过渡。
 func trackMeter(value float32, accent style.Color) ui.Element {
 	tk := kitTokens()
-	prefs := kitPrefs()
 	bar := ui.Box().Style(style.Height(6), style.Radius(3)).AccessHidden(true)
 	target := min(max(value, 0), 1)
-	var cur *ui.Animated
-	if prefs.ReduceMotion {
-		cur = ui.NewAnimated(target, ui.Animation{Spring: kitSpringFluid})
-	} else {
-		cur = ui.NewAnimated(0, ui.Animation{Spring: kitSpringFluid})
-		cur.Set(target)
-	}
+	goal := ui.NewSignal(target)
+	// 从 0 弹到目标：初值 0，Watch.apply 里 Set，不在视图体写信号。
+	cur := ui.NewAnimated(0, ui.Animation{Spring: kitSpringFluid})
+	ui.Watch(goal.Get, func(v, _ float32) { cur.Set(v) })
 	ui.Effect(func() { cur.Get(); bar.Repaint() })
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(r, trackColor(p.Theme()), r.H/2)
@@ -374,10 +370,13 @@ func shareBar(segs []shareSeg, aria func(shareSeg) string) ui.Element {
 	}
 	return ui.Column().Style(style.Gap(space3)).Children(func() {
 		bar := ui.Box().Style(style.Height(10)).AccessHidden(true)
-		grow := ui.NewAnimated(float32(1), ui.Animation{Spring: kitSpringFluid})
-		if !prefs.ReduceMotion {
-			grow.Jump(0)
-			grow.Set(1)
+		var grow *ui.Animated
+		if prefs.ReduceMotion {
+			grow = ui.NewAnimated(1, ui.Animation{Spring: kitSpringFluid})
+		} else {
+			goal := ui.NewSignal(float32(1))
+			grow = ui.NewAnimated(0, ui.Animation{Spring: kitSpringFluid})
+			ui.Watch(goal.Get, func(v, _ float32) { grow.Set(v) })
 		}
 		ui.Effect(func() { grow.Get(); bar.Repaint() })
 		bar.Draw(func(p *ui.Painter, r ui.Rect) {

@@ -162,11 +162,14 @@ func (m *starMotion) animate(i int, fill float32) (float32, float32) {
 func distBar(i int, h float32, tint s.Color, entering bool) *ui.Animated {
 	// 默认动画不带 Delay，后续 Set 追数据时不会再错开进场。
 	cur := ui.NewAnimated(0, distGrowMotion)
-	grow := distGrowMotion
+	height := ui.NewSignal(h)
 	if entering {
-		grow.Delay = distEnterDelay + time.Duration(i)*distEnterStep
+		enter := distGrowMotion
+		enter.Delay = distEnterDelay + time.Duration(i)*distEnterStep
+		ui.Watch(height.Get, func(v, _ float32) { cur.Animate(v, enter) })
+	} else {
+		ui.Watch(height.Get, func(v, _ float32) { cur.Set(v) })
 	}
-	cur.Animate(h, grow)
 	col := ui.NewAnimatedColor(tint, distTintMotion)
 	ui.Box().Style(
 		s.Grow(1), s.Basis(0), s.Radius(4),

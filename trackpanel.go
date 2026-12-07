@@ -574,10 +574,13 @@ func (a *app) bgmCollectionMini(d *detail, col bangumi.Collection) {
 	prefs := kitPrefs()
 	ui.Column().Style(style.Gap(5)).Label(m.TrackingCollections() + " " + total).Children(func() {
 		bar := ui.Box().Style(style.Height(5)).AccessHidden(true)
-		grow := ui.NewAnimated(float32(1), ui.Animation{Spring: kitSpringFluid})
-		if !prefs.ReduceMotion {
-			grow.Jump(0)
-			grow.Set(1)
+		var grow *ui.Animated
+		if prefs.ReduceMotion {
+			grow = ui.NewAnimated(1, ui.Animation{Spring: kitSpringFluid})
+		} else {
+			goal := ui.NewSignal(float32(1))
+			grow = ui.NewAnimated(0, ui.Animation{Spring: kitSpringFluid})
+			ui.Watch(goal.Get, func(v, _ float32) { grow.Set(v) })
 		}
 		ui.Effect(func() { grow.Get(); bar.Repaint() })
 		bar.Draw(func(p *ui.Painter, r ui.Rect) {
