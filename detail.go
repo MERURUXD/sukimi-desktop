@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -350,87 +351,230 @@ const (
 	infoMinW = 400
 )
 
+type detailListRow struct {
+	key  int
+	kind uint8 // 0=hero, 1=head, 2=chapter, 3=footer
+	idx  int   // index into d.chapters
+	pos  int   // row position (for pickCorners / rise stagger)
+}
+
 func (a *app) detailView() {
 	c := ui.Current()
 	d := a.detail
+	if d == nil {
+		return
+	}
 	if d.opened.IsZero() {
 		d.opened = c.Now()
 	}
-	d.rows = d.rows[:0]
-	if !d.loading {
-		for k := range d.chapters {
-			i := len(d.chapters) - 1 - k
-			if d.asc {
-				i = k
-			}
-			ch := d.chapters[i]
-			if d.filter == 1 && ch.read || d.filter == 2 && !ch.downloaded || d.filter == 3 && !ch.bookmarked {
-				continue
-			}
-			d.rows = append(d.rows, i)
-		}
-	}
-	n := 1
-	if !d.loading {
-		n++
-	}
-	n += len(d.rows)
-	if len(d.rows) > 0 {
-		n++
-	}
-	now := c.Now()
 	box := ui.Box().Style(style.Grow(1))
-	w, h := box.LayoutBounds().W, box.LayoutBounds().H
+	boxSize := box.Size()
 	box.Children(func() {
-		a.detailList(d, n, now)
-		if d.picking {
-			a.chapterPickBar(d, w)
-		}
+		a.detailList(d)
+		ui.Show(live(func() bool { return d.picking }), func() {
+			ui.Dynamic(func() {
+				epoch.Get()
+				a.chapterPickBar(d, boxSize.Get().Width)
+			})
+		})
 	})
 	a.descSheet(d)
 	a.tagSheet(d)
-	a.coverZoom(d, h)
+	a.coverZoom(d, boxSize)
 }
 
-func (a *app) detailList(d *detail, n int, now time.Time) {
-	unported("detail.go:app.detailList")
+func (a *app) detailList(d *detail) {
+	c := ui.Current()
+	scroll := d.list.state()
+	rowsMemo := ui.NewMemoFunc(func() []detailListRow {
+		epoch.Get()
+		d.rows = d.rows[:0]
+		if !d.loading {
+			for k := range d.chapters {
+				i := len(d.chapters) - 1 - k
+				if d.asc {
+					i = k
+				}
+				ch := d.chapters[i]
+				if d.filter == 1 && ch.read || d.filter == 2 && !ch.downloaded || d.filter == 3 && !ch.bookmarked {
+					continue
+				}
+				d.rows = append(d.rows, i)
+			}
+		}
+		out := make([]detailListRow, 0, len(d.rows)+3)
+		out = append(out, detailListRow{key: -1, kind: 0})
+		if !d.loading {
+			out = append(out, detailListRow{key: -2, kind: 1})
+		}
+		for k, idx := range d.rows {
+			out = append(out, detailListRow{key: d.chapters[idx].id, kind: 2, idx: idx, pos: k + 2})
+		}
+		if len(d.rows) > 0 {
+			out = append(out, detailListRow{key: -3, kind: 3})
+		}
+		return out
+	}, slices.Equal)
+
+	list := ui.List(rowsMemo.Get, func(r detailListRow) int { return r.key }, func(r detailListRow, _ ui.ListRow) {
+		switch r.kind {
+		case 0:
+			a.detailHero(d)
+		case 1:
+			head := ui.Column().Style(style.Padding(36, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
+			rise(head, d.opened, 2*riseStep, 10)
+		case 2:
+			a.chapterRow(d, r.idx, r.pos, c.Now())
+		default:
+			a.detailFooter(d, c.Now())
+		}
+	}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	list.Key("detailList")
+	list.TrackScroll(scroll)
+	d.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
 }
 
 // 盖在拖动条上方才能响应点击，因此自身需带 DragWindow；外层 PassThrough 且右侧让出 capsRoom()，避免挡住窗口按钮或底层点击。
 // 未吸顶时返回钮用 barH 对齐窗口按钮外框高度，吸顶后缩为 barBtn 装入胶囊。
 func (a *app) detailBar() {
-	unported("detail.go:app.detailBar")
+	c := ui.Current()
+	d := a.detail
+	if d == nil {
+		return
+	}
+	t := c.Theme()
+	scroll := d.list.state()
+	stuck := func() bool { return scroll.Y() > 240 }
+	room := ui.Row().PassThrough(true).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(capsRoom()), style.Height(barH))
+	room.Children(func() {
+		ui.DynamicOn(stuck, func(isStuck bool) {
+			a.detailBarPill(d, t, isStuck)
+		})
+	})
 }
 
 const detailBarTitleW = 360
 
 func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
-	unported("detail.go:app.detailBarPill")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	bar := ui.Row().DragWindow().Style(style.Height(barH), style.MinWidth(0), style.Gap(10), style.Align(style.Center), style.Radius(capsR))
+	backSize := float32(barH)
+	if stuck {
+		navGlass(bar.Style(style.Padding(0, barPad-1)))
+		backSize = barBtn
+	}
+	bar.Children(func() {
+		backLabel := d.backLabel(m)
+		backHov := ui.NewSignal(false)
+		back := ui.ButtonBase().Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Style(
+			style.Width(backSize), style.Height(backSize), style.Radius(backSize/2),
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Hover(style.Background(rowHover)),
+		)
+		if !stuck {
+			navGlass(back)
+		}
+		back.OnHover(backHov.Set)
+		back.Children(func() {
+			animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get})
+		}).OnClick(act(a.closeDetail))
+		if !stuck {
+			return
+		}
+		ui.Box().Style(style.Width(27), style.Height(36), style.Radius(miniR), style.Overflow(style.Clip), style.Background(t.Surface)).Children(func() {
+			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+				ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
+		})
+		ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
+		ui.Dynamic(func() {
+			epoch.Get()
+			if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+				verb := detailReadLabel(m, action)
+				accent, on := coverAccent(d.m, t)
+				readHov := ui.NewSignal(false)
+				read := ui.ButtonBase().Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
+				read.OnHover(readHov.Set)
+				read.Children(func() {
+					animIcon(iconPlay, 11, iconAnimOpts{Hovered: readHov.Get, Color: on})
+					ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
+				}).OnClick(act(func() { a.openChapter(d, i, entryBar) }))
+				solidFace(read, accent, barBtn/2)
+				a.entryAt(entryBar, read, barBtn/2)
+			}
+		})
+	})
 }
 
 func (a *app) detailHero(d *detail) {
 	ui.Column().Style(style.Padding(dragH+16, 32, 0, pageLeft)).Children(func() {
 		row := ui.Row().Style(style.Height(coverH), style.Gap(32), style.Align(style.Stretch))
-		// LayoutBounds 取上一帧宽度，窄窗口时隐藏右侧追踪栏以保住中间信息栏。
-		wide := row.LayoutBounds().W >= coverW+asideW+2*32+infoMinW
+		rowSize := row.Size()
+		wide := func() bool { return rowSize.Get().Width >= coverW+asideW+2*32+infoMinW }
 		row.Children(func() {
 			cover := a.heroCover(d)
 			d.hero = cover.Bounds()
 			a.flyingTo(d.m, true, "", cover, coverShadow{})
 			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() { a.detailInfo(d) })
 			rise(info, d.opened, 0, 10)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if wide {
+			ui.Show(wide, func() {
 				aside := ui.Column().Style(style.Width(asideW), style.NoShrink(true)).Children(func() { a.trackAside(d) })
 				rise(aside, d.opened, riseStep, 10)
-			}
+			})
 		})
 	})
 }
 
-// 外层零高度盒子排在页面内容之前，使绝对定位的背景压在页面底下；h 为上一帧内容高度。
+// 外层零高度盒子排在页面内容之前，使绝对定位的背景压在页面底下。
 func (a *app) detailBackdrop(h float32) {
-	unported("detail.go:app.detailBackdrop")
+	c := ui.Current()
+	d := a.detail
+	if d == nil {
+		return
+	}
+	t := c.Theme()
+	scroll := d.list.state()
+	winSize := c.Size()
+	ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+		ui.Box().IgnoreInput(true).Style(style.Height(0)).Children(func() {
+			box := ui.Box().IgnoreInput(true).Style(
+				style.Position(style.Absolute), style.Left(0), style.Right(0), style.Overflow(style.Clip),
+				style.Top(func() float32 { return -scroll.Y() }),
+				style.Height(func() style.Length {
+					hh := winSize.Get().Height
+					if hh <= 0 {
+						hh = h
+					}
+					return style.Px(max(hh, 400))
+				}),
+			)
+			box.Children(func() {
+				clear := t.Background
+				clear.A = 0
+				alpha := pickAlpha(t.Dark, 0.6, 0.5)
+				ui.Show(live(func() bool { return d.m.palette.ok }), func() {
+					ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).Draw(func(p *ui.Painter, rect ui.Rect) {
+						paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), alpha)
+					})
+				})
+				ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
+					ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
+						style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+						style.Opacity(alpha), style.Blur(44), style.Scale(1.18),
+					)
+				})
+				ui.Box().Style(
+					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+					ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+						{Color: clear, At: 0},
+						{Color: t.Background.Alpha(0.75), At: 0.48},
+						{Color: t.Background, At: 0.72},
+					}}),
+				)
+			})
+		})
+	})
 }
 
 const (
@@ -465,11 +609,122 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 }
 
 func (a *app) detailInfo(d *detail) {
-	unported("detail.go:app.detailInfo")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	ui.Text(live(func() string {
+		if status := detailStatusLabel(m, d.status); status != "" {
+			return m.DetailCategoryWithStatus(status)
+		}
+		return m.DetailManga()
+	})).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	name := live(func() string { return d.name() })
+	ui.Text(name).Tooltip(name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+	ui.Show(live(func() bool { return d.author != "" }), func() {
+		accent, _ := coverAccent(d.m, t)
+		ui.Text(live(func() string { return d.author })).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
+	})
+	a.tagRow(d)
+	ui.Column().Style(style.Height(90), style.Margin(10, 0, 0, 0), style.NoShrink(true)).Children(func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			switch {
+			case d.err != nil:
+				problemLine(d.err(m), act(func() { a.refreshDetail(d) }))
+			case d.loading:
+				spinner().Label(m.CommonLoading())
+			default:
+				text := ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(22.0/fontBody), style.MaxLines(3), style.Height(66), style.Opacity(0.88))
+				textSize := text.Size()
+				ui.Show(func() bool {
+					w := textSize.Get().Width
+					return w > 0 && descLines(d.desc, w) > 3
+				}, func() {
+					more := ui.ButtonBase().Label(m.DetailDescriptionMoreAccessible()).Style(style.Height(24), style.AlignSelf(style.Start))
+					more.Children(func() {
+						ui.Text(m.DetailDescriptionMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
+					})
+					more.OnClick(act(func() { d.sheet = true }))
+				})
+			}
+		})
+	})
+	ui.Spacer()
+	a.addFailLine(d.m)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
+				verb, ch := detailReadLabel(m, action), d.chapters[i]
+				accent, on := coverAccent(d.m, t)
+				readHov := ui.NewSignal(false)
+				read := ui.ButtonBase().Key("detail-read").Label(m.DetailReadWithChapter(verb, ch.name)).Style(
+					style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Align(style.Center),
+				)
+				read.OnHover(readHov.Set)
+				read.Children(func() {
+					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
+					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+					ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
+				}).OnClick(act(func() { a.openChapter(d, i, entryHero) }))
+				solidFace(read, accent, 18)
+				a.entryAt(entryHero, read, 18)
+			}
+		})
+		a.heroActions(d)
+	})
 }
 
 func (a *app) chapterHead(d *detail) {
-	unported("detail.go:app.chapterHead")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	ui.Dynamic(func() {
+		epoch.Get()
+		unread, downloaded, bookmarked := 0, 0, 0
+		for _, ch := range d.chapters {
+			if !ch.read {
+				unread++
+			}
+			if ch.downloaded {
+				downloaded++
+			}
+			if ch.bookmarked {
+				bookmarked++
+			}
+		}
+		sectionHead(m.DetailChaptersHeading(), m.DetailChapterSummary(len(d.chapters), unread), func() {
+			counts := []int{len(d.chapters), unread, downloaded, bookmarked}
+			names := make([]string, len(counts))
+			for k, count := range counts {
+				names[k] = detailChapterFilterLabel(m, k, count)
+			}
+			capsuleTabs(&d.filter, names...).Label(m.DetailFilterChapters())
+			sort := m.DetailSortNewest()
+			icon := iconSortDesc
+			if d.asc {
+				sort = m.DetailSortFirst()
+				icon = iconSortAsc
+			}
+			iconPill(sort, icon).OnClick(act(func() { d.asc = !d.asc }))
+			multi := iconPill(m.DetailSelect(), iconMulti).Checked(d.picking)
+			glassButton(multi, t, d.picking)
+			multi.OnClick(act(func() { d.togglePicking() }))
+		}).Style(style.Padding(0, 0, 12, 12))
+		if len(d.rows) == 0 {
+			empty := m.DetailNoChapters()
+			switch {
+			case len(d.chapters) == 0:
+			case d.filter == 1:
+				empty = m.DetailAllRead()
+			case d.filter == 2:
+				empty = m.DetailNoDownloadedChapters()
+			case d.filter == 3:
+				empty = m.DetailNoChapterBookmarks()
+			}
+			ui.Text(empty).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
+		}
+	})
 }
 
 const (
@@ -480,7 +735,162 @@ const (
 )
 
 func (a *app) chapterRow(d *detail, i, row int, now time.Time) {
-	unported("detail.go:app.chapterRow")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	if i < 0 || i >= len(d.chapters) {
+		return
+	}
+	ch := d.chapters[i]
+	next, action := nextToReadAction(d.chapters, d.lastRead)
+	isNext := next == i && action != detailReadActionRestart
+	var prog string
+	switch {
+	case ch.inProgress() && ch.pages > 0:
+		prog = m.DetailPageProgress(ch.lastPage+1, ch.pages)
+	case ch.inProgress():
+		prog = m.DetailPageProgressUnknownTotal(ch.lastPage + 1)
+	case isNext:
+		prog = m.DetailNextChapter()
+	case ch.read:
+		prog = m.DetailRead()
+	}
+	label := m.DetailChapterRowUnread(ch.name)
+	if ch.read || ch.inProgress() {
+		label = m.DetailChapterRowProgress(ch.name, prog)
+	}
+	accent, _ := coverAccent(d.m, t)
+	menuKey := "chapter" + strconv.Itoa(ch.id)
+	menuOpen := a.rowMenuOpen(menuKey)
+	picked := live(func() bool { return d.picking && d.picked[i] })
+	hov := ui.NewSignal(false)
+
+	line := ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() {
+		r := ui.Row().Key(ch.id).Label(label).Focusable().Checked(picked).Style(
+			style.Grow(1), style.Height(48), style.Padding(0, 12), style.Gap(10), style.Radius(rowR), style.Align(style.Center),
+			style.Dynamic(func() style.Attr {
+				if picked() {
+					k := row - 2
+					above := k > 0 && k < len(d.rows) && d.picked[d.rows[k-1]]
+					below := k >= 0 && k+1 < len(d.rows) && d.picked[d.rows[k+1]]
+					cs := pickCorners(above, below)
+					return style.Of(
+						style.Radius(cs[0], cs[1], cs[2], cs[3]),
+						style.Background(style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))),
+					)
+				}
+				if hov.Get() || menuOpen() {
+					return style.Of(style.Radius(rowR), style.Background(rowHover))
+				}
+				if isNext {
+					return style.Of(style.Radius(rowR), style.Background(coverWash(d.m, t)))
+				}
+				return style.Of(style.Radius(rowR), style.Background(style.Transparent))
+			}),
+		)
+		r.OnHover(hov.Set)
+		r.Children(func() {
+			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Show(picked, func() {
+					ui.Icon(iconCheck).Style(style.Width(13), style.Height(13))
+				})
+				ui.Show(func() bool { return !picked() && hov.Get() && !live(func() bool { return d.picking })() }, func() {
+					ui.Icon(iconPlay).Style(style.Width(11), style.Height(11))
+				})
+				ui.Show(func() bool { return !picked() && !(hov.Get() && !live(func() bool { return d.picking })()) && !ch.read }, func() {
+					col := t.Text
+					if isNext {
+						col = accent
+					}
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(col))
+				})
+			})
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+			if ch.read {
+				name.Style(style.TextColor(style.Palette.TextMuted))
+			} else {
+				name.Style(style.FontWeight(500))
+			}
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				switch {
+				case a.off != nil && a.offlineHas(ch.id):
+					ui.Icon(iconOffline).Label(m.DetailStoredLocally()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
+				case a.off != nil && a.offlineQueued(ch.id):
+					spinner().Label(m.DetailSavingLocally()).Style(style.Width(13), style.Height(13))
+				}
+			})
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				if ch.downloaded {
+					ui.Icon(iconDownloaded).Label(m.DetailDownloaded()).Style(style.Width(14), style.Height(14), style.Opacity(0.6))
+				}
+			})
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				if ch.bookmarked {
+					ui.Icon(iconBookmark).Label(m.DetailChapterBookmarked()).Style(style.Width(14), style.Height(14))
+				}
+			})
+			p := ui.Text(prog).Style(style.FontSize(fontSmall), style.SingleLine(true), style.Width(chProgW))
+			if isNext {
+				p.Style(style.FontWeight(600))
+			} else {
+				p.Style(style.TextColor(style.Palette.TextMuted))
+			}
+			if ch.missing {
+				ui.Text(m.DetailChapterMissing()).Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint()).Style(
+					style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End),
+				)
+			} else {
+				ui.Text(chapterDate(m, ch.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End))
+			}
+		})
+		r.OnClick(act(func() {
+			if d.picking {
+				d.pick(i, c.Modifiers()&ui.Shift != 0)
+				return
+			}
+			a.openChapter(d, i, entryKey(entryChapter, ch.id))
+		}))
+		a.entryAt(entryKey(entryChapter, ch.id), r, rowR)
+		a.rowMenu(r, menuKey, m.CommonItemActions(ch.name), func() []menuItem {
+			if d.picking {
+				return nil
+			}
+			at := func(do func(i int)) func() {
+				return func() {
+					if idx := d.indexOf(ch.id); idx >= 0 {
+						do(idx)
+					}
+				}
+			}
+			items := []menuItem{{label: m.DetailMarkRead(), do: at(func(idx int) { a.markChapters(d, []int{idx}, true) })}}
+			if ch.read {
+				items[0] = menuItem{label: m.DetailMarkUnread(), do: at(func(idx int) { a.markChapters(d, []int{idx}, false) })}
+			}
+			if i > 0 {
+				items = append(items, menuItem{label: m.DetailMarkThroughRead(), do: at(func(idx int) { a.markChapters(d, d.upTo(idx), true) })})
+			}
+			lbl := m.DetailAddChapterBookmark()
+			if ch.bookmarked {
+				lbl = m.DetailRemoveChapterBookmark()
+			}
+			if a.bookmarksPending(d, []int{i}) {
+				items = append(items, menuItem{label: m.DetailSavingChapterBookmark()})
+			} else {
+				items = append(items, menuItem{label: lbl, do: at(func(idx int) { a.setBookmarks(d, []int{idx}, !ch.bookmarked) })})
+			}
+			switch {
+			case a.off == nil:
+			case a.offlineQueued(ch.id):
+				items = append(items, menuItem{label: m.DetailSavingLocallyBusy()})
+			case a.offlineHas(ch.id):
+				items = append(items, menuItem{label: m.DetailDeleteLocalCopy(), do: func() { a.deleteOffline([]int{ch.id}) }})
+			default:
+				items = append(items, menuItem{label: m.DetailSaveLocally(), do: at(func(idx int) { a.saveOffline(d, []int{idx}) })})
+			}
+			return items
+		})
+	})
+	rise(line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
 }
 
 func (a *app) detailFooter(d *detail, now time.Time) {
@@ -492,7 +902,7 @@ func (a *app) detailFooter(d *detail, now time.Time) {
 	}
 	s, bottom := "", float32(56)
 	if d.picking {
-		s, bottom = m.DetailFooterSelectHint(), 100 // 留出底部操作栏
+		s, bottom = m.DetailFooterSelectHint(), 100
 	}
 	switch {
 	case latest > 0 && s != "":
@@ -504,11 +914,38 @@ func (a *app) detailFooter(d *detail, now time.Time) {
 }
 
 func (a *app) descSheet(d *detail) {
-	unported("detail.go:app.descSheet")
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	openDialog(&d.sheet, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
+		navGlass(panel.Style(style.Width(560), style.MaxHeight(480), style.Padding(20, 20, 24, 24), style.Gap(8), style.Radius(sheetR))).Label(m.DetailDescriptionAccessible())
+		ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+			ui.Text(live(func() string { return d.name() })).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
+			closeBtn := glassButton(ui.ButtonBase().Label(m.DetailCloseDescription()).Style(
+				style.Width(30), style.Height(30), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
+			), t, false)
+			closeBtn.Children(func() { ui.Icon(iconClose).Style(style.Width(12), style.Height(12)) })
+			closeBtn.OnClick(act(func() { d.sheet = false }))
+		})
+		meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · "))
+		if meta != "" {
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+		}
+		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), style.Margin(6, 0, 0, 0)).Children(func() {
+			ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(24.0/fontBody))
+		})
+	})
 }
 
 func descLines(desc string, w float32) int {
-	panic(unported("detail.go:descLines"))
+	attr := style.FontSize(fontBody)
+	h := ui.ShapeText(desc, attr, w).Height
+	line := ui.ShapeText("字", attr, w).Height
+	if line <= 0 {
+		return 0
+	}
+	return int(h/line + 0.5)
 }
 
 func pickAlpha(dark bool, inDark, inLight float32) float32 {

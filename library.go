@@ -675,9 +675,11 @@ func tileCols(w float32) int {
 }
 
 type shelfListRow struct {
-	key  int
-	kind uint8 // 0=header, 1=empty, 2=tiles, 3=footer
-	idx  int   // tile row index (0-based)
+	key   int
+	kind  uint8 // 0=header, 1=empty, 2=tiles, 3=footer
+	idx   int   // tile row index (0-based)
+	cols  int
+	tileW float32
 }
 
 // 用 List 自排网格而非 GridView，以便追踪第 0 行滚出状态来驱动吸顶控件条。
@@ -717,15 +719,24 @@ func (a *app) libraryView() {
 	ui.Show(hasAny, func() {
 		box := ui.Box().Style(style.Grow(1))
 		boxSize := box.Size()
+		winSize := c.Size()
 		scroll := a.shelfList.state()
 
 		rowsMemo := ui.NewMemoFunc(func() []shelfListRow {
 			epoch.Get()
 			a.refreshShelf()
-			if w := boxSize.Get().Width - pageLeft - shelfRight; w > 0 {
+			bw := boxSize.Get().Width
+			if bw <= 0 {
+				bw = winSize.Get().Width
+			}
+			if w := bw - pageLeft - shelfRight; w > 0 {
 				a.shelfCols = tileCols(w)
 			}
 			cols := max(a.shelfCols, 1)
+			tileW := float32(0)
+			if w := bw - pageLeft - shelfRight; w > 0 {
+				tileW = max((w-float32(cols-1)*tileGapX)/float32(cols), 0)
+			}
 			out := make([]shelfListRow, 0, 4+(len(a.visible)+cols-1)/cols)
 			out = append(out, shelfListRow{key: 0, kind: 0})
 			if len(a.visible) == 0 {
@@ -733,7 +744,7 @@ func (a *app) libraryView() {
 			} else {
 				nRows := (len(a.visible) + cols - 1) / cols
 				for r := range nRows {
-					out = append(out, shelfListRow{key: r + 1, kind: 2, idx: r})
+					out = append(out, shelfListRow{key: r + 1, kind: 2, idx: r, cols: cols, tileW: tileW})
 				}
 			}
 			out = append(out, shelfListRow{key: -2, kind: 3})
@@ -816,7 +827,7 @@ func (a *app) libraryView() {
 					ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
 						ui.Dynamic(func() {
 							epoch.Get()
-							cols := max(a.shelfCols, 1)
+							cols := max(r.cols, 1)
 							var since time.Time
 							if f := a.flight; f != nil && !f.toDetail {
 								since = f.start
@@ -827,7 +838,7 @@ func (a *app) libraryView() {
 									ui.Box().Style(style.Grow(1), style.Basis(0))
 									continue
 								}
-								a.shelfTile(a.visible[i], since)
+								a.shelfTile(a.visible[i], since, r.tileW)
 							}
 						})
 					})
@@ -871,7 +882,7 @@ func (a *app) shelfScrollTo(i int, align style.Alignment) {
 	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
 }
 
-func (a *app) shelfTile(m *manga, since time.Time) {
+func (a *app) shelfTile(m *manga, since time.Time, tileW float32) {
 	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	key := "tile" + strconv.Itoa(m.id)
@@ -886,7 +897,7 @@ func (a *app) shelfTile(m *manga, since time.Time) {
 	var getSh func() coverShadow
 	tile.Children(func() {
 		cover := ui.Box().Style(
-			style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+			style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
 			style.Opacity(live(func() float32 {
 				if a.picking && !a.picked[m.id] {
 					return 0.55
@@ -900,6 +911,11 @@ func (a *app) shelfTile(m *manga, since time.Time) {
 				return style.Of(style.BorderWidth(0))
 			}),
 		)
+		if tileW > 0 {
+			cover.Style(style.Height(tileW * 4 / 3))
+		} else {
+			cover.Style(style.AspectRatio(3.0 / 4))
+		}
 		coverEl = cover
 		cover.Children(func() {
 			a.coverArtLive(cover, m, func() bool { return hov.Get() || menuOpen() || tile.FocusWithin() }, m.title)
