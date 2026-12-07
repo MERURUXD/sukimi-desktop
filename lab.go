@@ -273,7 +273,7 @@ func runComponentLab() {
 		var win *mygo.Window
 		lab := newLabState(func(fn func()) {
 			if win != nil {
-				win.Update(fn)
+				win.Update(act(fn))
 			}
 		})
 		win = mygo.NewWindow(chromeWindow(mygo.WindowOptions{

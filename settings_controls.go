@@ -42,7 +42,8 @@ func settingSwitchWhy(key, label, hint string, value, off func() bool, why func(
 	settingRowWith(label, hint, o, func() {
 		sw := toggle(value, set).Key("sw-" + key).Label(label)
 		if off != nil || why != nil {
-			sw.Disabled(o.dimmed).Style(style.Disabled(style.Opacity(settingsOffAlpha)))
+			// 禁用态的透明度会替换引擎的自动变淡，两档要乘在一起写。
+			sw.Disabled(o.dimmed).Style(style.Disabled(style.Opacity(settingsOffAlpha*settingsOffAlpha)))
 		}
 	})
 }
