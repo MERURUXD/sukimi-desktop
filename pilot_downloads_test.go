@@ -1,0 +1,111 @@
+package main
+
+import (
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
+	"github.com/MERURUXD/sukimi-desktop/internal/offline"
+	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/ui"
+)
+
+func TestPilotDownloadsHistoryOffline(t *testing.T) {
+	m := locales.In("zh-CN")
+	fake := apitest.New("NONE")
+	fake.Mangas = 3
+	fake.Chapters = 5
+	fake.Pages = 3
+	fake.Now = time.Unix(1_000_000, 0)
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+
+	var mu sync.Mutex
+	var pending []func()
+	cfg := loadConfig(t.TempDir())
+	cfg.Server = srv.URL
+	a := newApp(cfg, &backend.MemoryTokens{}, func(fn func()) {
+		mu.Lock()
+		pending = append(pending, act(fn))
+		mu.Unlock()
+	})
+	a.offlineRoot = t.TempDir()
+	a.reduceMotion = true
+	a.landing = sectionLib
+	t.Cleanup(func() { a.stop() })
+
+	tt := ui.NewTester(a.view, 1280, 820)
+	tt.SetLocale("zh-CN")
+	until := func(what string, cond func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			mu.Lock()
+			fns := pending
+			pending = nil
+			mu.Unlock()
+			for _, fn := range fns {
+				fn()
+			}
+			tt.Frame()
+			if cond() {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("等不到%s；screen=%v section=%q downloads=%v history=%v offline=%v texts=%q",
+					what, a.screen, a.section, a.downloads != nil, a.history != nil, a.off != nil, tt.Texts())
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+
+	a.start()
+	until("进入主界面", func() bool {
+		return a.screen == screenMain && a.libraryLoaded
+	})
+
+	// 1. 下载队列
+	if err := tt.Click(m.NavDownloads()); err != nil {
+		t.Fatalf("点击下载: %v", err)
+	}
+	until("下载页载入", func() bool {
+		return a.section == sectionDownload && a.downloads != nil && a.downloads.loaded &&
+			tt.HasText(m.DownloadsTitle()) && (tt.HasText(m.DownloadsEmptyTitle()) || len(a.downloads.queue) > 0)
+	})
+	if len(a.downloads.queue) > 0 {
+		d := a.downloads.queue[0]
+		if !tt.HasText(d.title) {
+			t.Fatalf("下载行标题不可见 title=%q texts=%q", d.title, tt.Texts())
+		}
+	}
+
+	// 2. 历史
+	if err := tt.Click(m.NavHistory()); err != nil {
+		t.Fatalf("点击历史: %v", err)
+	}
+	until("历史页载入", func() bool {
+		return a.section == sectionHistory && a.history != nil && !a.history.loading &&
+			tt.HasText(m.NavHistory())
+	})
+	if len(a.history.rows) > 0 {
+		until("历史有可见条目", func() bool {
+			b := a.history.build(fake.Now)
+			return b.shown > 0 || tt.HasText(m.HistoryEmpty()) || tt.HasText(m.HistoryFinishedRecent())
+		})
+	}
+
+	// 3. 离线书架（空架打开路径）
+	st, err := offline.Open(a.offlineRoot, backend.AccountOf(backend.SuwayomiAt(srv.URL), apitest.UserID), srv.URL)
+	if err != nil {
+		t.Fatalf("打开本机副本: %v", err)
+	}
+	act(func() { a.showOffline(st, nil) })()
+	until("离线书架", func() bool {
+		return a.screen == screenOffline && a.off != nil && tt.HasText(m.OfflineShelfTitle()) && tt.HasText(m.OfflineReconnect())
+	})
+
+	pilotReports(t, tt)
+}

@@ -299,7 +299,7 @@ func (a *app) downloadsView() {
 		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 		list.TrackScroll(scroll)
 		q.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
-		topEdgeScrimLive("downloads-scrim", func() bool { return q.bar.stuck(&q.list) })
+		topEdgeScrimLive("downloads-scrim", live(func() bool { return q.bar.stuck(&q.list) }))
 	})
 }
 
@@ -533,7 +533,7 @@ func (a *app) downloadsBar() {
 	if q == nil {
 		return
 	}
-	floatIslandLive("downloads-island", func() bool { return q.bar.stuck(&q.list) }, func() { a.downloadsIsland(q) })
+	floatIslandLive("downloads-island", live(func() bool { return q.bar.stuck(&q.list) }), func() { a.downloadsIsland(q) })
 }
 
 func (a *app) downloadsIsland(q *downloads) {

@@ -327,7 +327,7 @@ func (a *app) historyView() {
 			}
 			return -1, -1
 		}
-		topEdgeScrimLive("history-scrim", func() bool { return h.bar.stuck(&h.list) })
+		topEdgeScrimLive("history-scrim", live(func() bool { return h.bar.stuck(&h.list) }))
 	})
 }
 
@@ -444,7 +444,7 @@ func (a *app) historyBar() {
 	if h == nil {
 		return
 	}
-	floatIslandLive("history-island", func() bool { return h.bar.stuck(&h.list) }, func() { a.historyIsland(h) })
+	floatIslandLive("history-island", live(func() bool { return h.bar.stuck(&h.list) }), func() { a.historyIsland(h) })
 }
 
 func (a *app) historyIsland(h *history) {
