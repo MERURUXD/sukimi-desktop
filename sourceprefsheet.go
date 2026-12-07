@@ -117,7 +117,7 @@ func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
 			})
 		})
 	}
-	box := ui.Column().Key("pref-" + strconv.Itoa(i)).Style(style.Padding(10, 0), style.Gap(10))
+	box := ui.Column().Key("pref-"+strconv.Itoa(i)).Style(style.Padding(10, 0), style.Gap(10))
 	if !row.enabled {
 		box.Style(style.Opacity(0.45))
 	}

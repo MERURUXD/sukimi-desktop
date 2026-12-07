@@ -371,46 +371,49 @@ func (a *app) searchGroup(s *search, h *searchHit, lib []*manga) {
 			}
 		}
 		sectionHead(name, sub, right).Label(name)
-		switch {
-		case h == nil || h.state == searchOK:
-			ui.Row().Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
-				items := lib
-				if h != nil {
-					items = h.items
-				}
-				for k := range cols {
-					if k >= len(items) {
-						ui.Box().Style(style.Grow(1), style.Basis(0))
-						continue
+		ui.Dynamic(func() {
+			epoch.Get()
+			switch {
+			case h == nil || h.state == searchOK:
+				ui.Row().Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
+					items := lib
+					if h != nil {
+						items = h.items
 					}
-					item := items[k]
-					if h == nil {
-						meta := m.BrowseFinished()
-						if item.unread > 0 {
-							meta = m.BrowseUnreadCount(item.unread)
+					for k := range cols {
+						if k >= len(items) {
+							ui.Box().Style(style.Grow(1), style.Basis(0))
+							continue
 						}
-						a.coverCard(item, "search:lib", false, meta, 1)
-						continue
+						item := items[k]
+						if h == nil {
+							meta := m.BrowseFinished()
+							if item.unread > 0 {
+								meta = m.BrowseUnreadCount(item.unread)
+							}
+							a.coverCard(item, "search:lib", false, meta, 1)
+							continue
+						}
+						a.coverCard(item, "search:"+h.src.id, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(m, h.status[item.id]), 1)
 					}
-					a.coverCard(item, "search:"+h.src.id, h.inLib[item.id] || a.mangaByID(item.id) != nil, detailStatusLabel(m, h.status[item.id]), 1)
-				}
-			})
-		case h.state == searchWait:
-			ui.Row().IgnoreInput(true).Style(style.Gap(tileGapX)).Children(func() {
-				for range cols {
-					ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(10)).Children(func() {
-						ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Background(fillColor(t)))
-						ui.Box().Style(style.Width(90), style.Height(12), style.Radius(6), style.Background(fillColor(t)))
-					})
-				}
-			})
-		default:
-			ui.Row().Style(style.Height(44), style.Gap(12), style.Padding(0, 4), style.Align(style.Center)).Children(func() {
-				ui.Text(h.err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0))
-				softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(name)).
-					OnClick(act(func() { a.retrySearch(s, h) }))
-			})
-		}
+				})
+			case h.state == searchWait:
+				ui.Row().IgnoreInput(true).Style(style.Gap(tileGapX)).Children(func() {
+					for range cols {
+						ui.Column().Style(style.Grow(1), style.Basis(0), style.Gap(10)).Children(func() {
+							ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Background(fillColor(t)))
+							ui.Box().Style(style.Width(90), style.Height(12), style.Radius(6), style.Background(fillColor(t)))
+						})
+					}
+				})
+			case h.state == searchFail && h.err != nil:
+				ui.Row().Style(style.Height(44), style.Gap(12), style.Padding(0, 4), style.Align(style.Center)).Children(func() {
+					ui.Text(h.err(m)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.SingleLine(true), style.MinWidth(0))
+					softButton(m.CommonRetry()).Key("retry-source").Label(m.BrowseRetrySource(name)).
+						OnClick(act(func() { a.retrySearch(s, h) }))
+				})
+			}
+		})
 	})
 }
 

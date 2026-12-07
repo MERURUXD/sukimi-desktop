@@ -183,7 +183,9 @@ func (a *app) sourceFilterPanel(p *sourcePage) {
 				label := m.BrowseFilterShowResults()
 				off := st.loading || st.err != nil || len(st.model) == 0
 				apply := ui.ButtonBase().Key("apply").Label(label).Disabled(off).Style(style.Height(32), style.Padding(0, 18), style.Radius(16)).
-					Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText)) })
+					Children(func() {
+						ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+					})
 				solidFace(apply, style.Palette.Accent, 16)
 				if off {
 					apply.Style(style.Opacity(0.4))
@@ -220,7 +222,7 @@ func (a *app) sourceFilterItems(p *sourcePage, list []sourceFilter, parent strin
 		})
 	}
 	group := func(key, title string, body func()) {
-		ui.Column().Key("g"+key).Style(style.Gap(8)).Children(func() {
+		ui.Column().Key("g" + key).Style(style.Gap(8)).Children(func() {
 			if title != "" {
 				head := ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.Text), style.Opacity(0.88))
 				if len(path) > 0 {

@@ -594,7 +594,9 @@ func (a *app) extRow(m locales.Messages, e *extension) {
 		switch {
 		case e.installed && e.update:
 			b := ui.ButtonBase().Key("act").Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)).
-				Children(func() { ui.Text(m.BrowseActionUpdate()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText)) })
+				Children(func() {
+					ui.Text(m.BrowseActionUpdate()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+				})
 			solidFace(b, style.Palette.Accent, 16)
 			b.OnClick(act(func() { a.changeExtension(e.pkg, extensionUpdate) }))
 			ui.Show(show, func() {

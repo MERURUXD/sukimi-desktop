@@ -230,7 +230,9 @@ func (a *app) sourceView(p *sourcePage) {
 						}
 						ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(6, 0, 0, 0))
 					})
-					ui.Effect(func() { p.backY = head.Bounds().Y })
+					if y := head.Bounds().Y; y > 0 {
+						p.backY = y
+					}
 					p.bar.inFlow(&p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
 				})
 			case 2:
@@ -372,11 +374,17 @@ func (a *app) sourceBar(p *sourcePage) {
 			return false
 		}
 		first, _ := p.list.Visible()
-		return first == 0 && p.backY > 0
+		return first == 0
 	}, func() {
 		backHov := ui.NewSignal(false)
 		back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(
-			style.Position(style.Absolute), style.Left(pageLeft), style.Top(func() float32 { return p.backY + 2 }),
+			style.Position(style.Absolute), style.Left(pageLeft),
+			style.Top(func() float32 {
+				if p.backY > 0 {
+					return p.backY + 2
+				}
+				return shelfTop + 2
+			}),
 			style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center),
 			style.Opacity(func() float32 {
 				if !p.bar.seen || kitPrefs().ReduceMotion {
