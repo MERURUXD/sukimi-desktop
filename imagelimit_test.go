@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"go/parser"
+	"go/token"
 	"hash/crc32"
 	"image"
 	"image/png"
+	"strconv"
 	"testing"
 )
 
@@ -27,5 +31,35 @@ func TestDecodeImageRejectsHugeDimensions(t *testing.T) {
 	}
 	if _, err := decodePage(huge); !errors.Is(err, errImageTooLarge) {
 		t.Fatalf("阅读器页也应按尺寸拒掉，得到 %v", err)
+	}
+}
+
+func TestDecodePageReadsBMPAndWebP(t *testing.T) {
+	for format, b64 := range map[string]string{
+		"bmp":  "Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAAATCwAAEwsAAAAAAAAAAAAA////AA==",
+		"webp": "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==",
+	} {
+		data, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := decodePage(data); err != nil {
+			t.Errorf("%s 页图应能解码：%v", format, err)
+		}
+	}
+	// 别的测试也引入了 bmp 包，上面的解码在测试里总能成功，发布的程序是否注册只能查源码。
+	file, err := parser.ParseFile(token.NewFileSet(), "imagelimit.go", nil, parser.ImportsOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported := map[string]bool{}
+	for _, spec := range file.Imports {
+		path, _ := strconv.Unquote(spec.Path.Value)
+		imported[path] = true
+	}
+	for _, path := range []string{"golang.org/x/image/bmp", "golang.org/x/image/webp"} {
+		if !imported[path] {
+			t.Errorf("imagelimit.go 应引入 %s 以注册解码器", path)
+		}
 	}
 }

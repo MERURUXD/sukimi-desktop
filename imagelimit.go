@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"image"
+
+	// 页图可能是 BMP 或 WebP。解码器由应用自己注册，不指望 mygo 顺带带上（1.0 起只认 PNG / JPEG / GIF）。
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/webp"
 )
 
 // maxImagePixels 是解码一张图的像素上限（整图 RGBA 约 256 MB）：最长的长条页也在其下，
