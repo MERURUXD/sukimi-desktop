@@ -4,16 +4,11 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
-	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 )
 
 type backupView struct {
@@ -307,162 +302,7 @@ func restoreStep(m locales.Messages, st backend.RestoreStatus) (string, float32)
 }
 
 func (a *app) backupSettingsView() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	t := c.Theme()
-	if a.settingsFresh && a.backupView != nil {
-		a.loadBackupView()
-	}
-	s := a.openBackupView()
-	if s == nil {
-		return
-	}
-	busy := s.busy()
-
-	settingsBusySection(m.SettingsBackupAndRestore(), "", s.creating || s.checking, func() {
-		if s.problem != nil {
-			settingsProblem(s.problem(m), nil)
-		}
-		createLabel := m.SettingsBackupDownload()
-		if s.creating {
-			createLabel = m.SettingsBackupGenerating()
-		}
-		settingRow(m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
-			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-			b := softButton(createLabel)
-			b.Disabled(busy)
-			b.OnClick(a.createBackup)
-		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if s.restoring {
-			label, pct := restoreStep(m, s.status)
-			settingLine(func() {
-				settingName(label)
-				hint := m.SettingsRestoreContinueHint()
-				if a.cfg.Server == connect.LocalAddr { // 内置 Shiki 随 Sukimi 退出
-					hint = m.SettingsRestoreContinueLocalHint()
-				}
-				settingHint(hint)
-			}, func() {
-				ui.Box().Style(style.Width(180), style.Height(4), style.Radius(2), style.Background(fillColor(t)), style.NoShrink(true)).Children(func() {
-					// TODO(mygo 1.0): .Width(180 * pct) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Box().Style(style.Width(180*pct), style.Height(4), style.Radius(2), style.Background(style.Palette.Text))
-				})
-			})
-		} else {
-			label := m.SettingsChooseBackup()
-			if s.checking {
-				label = m.SettingsChecking()
-			}
-			settingRow(m.SettingsRestoreFromFile(), "", func() {
-				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
-				b := softButton(label)
-				b.Disabled(busy)
-				b.OnClick(a.pickRestoreFile)
-			})
-		}
-		if s.problem == nil && s.notice != nil {
-			settingsNote(s.notice(m))
-		}
-	})
-	a.restoreSheet(s)
-	a.suwayomiImportSettings(s)
-
-	if s.ctrl.settings == nil {
-		return
-	}
-	if s.err != nil || !s.loaded {
-		settingsSection(m.SettingsAutomaticBackup(), "", func() {
-			if s.err != nil {
-				settingsProblem(s.err(m), a.loadBackupView)
-			} else {
-				settingsLoading()
-			}
-		})
-		return
-	}
-	acc := s.snap.Access
-	section := func(group settingsGroup, body func()) {
-		settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), s.saving == string(group), func() {
-			if s.failed == string(group) && s.saveErr != nil {
-				saveProblem(s.saveErr(m), s.retry)
-			}
-			body()
-		})
-	}
-	autoBackup := settingsGroupAutomaticBackup
-	if !acc.CanManageGlobal {
-		section(autoBackup, func() {}) // 普通账号读不到自动备份设置，只留说明
-		return
-	}
-	g := s.snap.Settings
-	off := s.saving != ""
-	var needsInterval string
-	if g.Interval == 0 {
-		needsInterval = m.SettingsNeedsBackupInterval()
-	}
-	save := func(group settingsGroup, p backend.AutoBackupSettingsPatch) error {
-		a.saveBackupSettings(group, p)
-		return nil
-	}
-	section(autoBackup, func() {
-		a.settingText("bk-interval", m.SettingsBackupInterval(), m.SettingsBackupIntervalHint(), strconv.Itoa(g.Interval), textOpts{number: true, unit: m.SettingsDayUnit(), off: off}, func(v string) error {
-			n, err := parseCount(m, v, m.SettingsBackupInterval())
-			if err != nil {
-				return err
-			}
-			return save(autoBackup, backend.AutoBackupSettingsPatch{BackupInterval: &n})
-		})
-		a.settingText("bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
-			if _, err := time.Parse("15:04", v); err != nil {
-				return localizedSettingError(m.SettingsBackupTimeError())
-			}
-			return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
-		})
-		a.settingText("bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
-			n, err := parseCount(m, v, m.SettingsBackupRetention())
-			if err != nil {
-				return err
-			}
-			return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTTL: &n})
-		})
-		a.settingText("bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
-			if strings.ContainsRune(v, 0) {
-				return localizedSettingError(m.SettingsBackupPathInvalid())
-			}
-			return save(autoBackup, backend.AutoBackupSettingsPatch{BackupPath: &v})
-		})
-	})
-
-	inc := settingsGroupBackupIncludes
-	type item struct {
-		label, hint string
-		v           bool
-		patch       func(*backend.AutoBackupSettingsPatch, *bool)
-	}
-	items := []item{
-		{m.SettingsManga(), "", g.IncludeManga, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeManga = v }},
-		{m.SettingsCategories(), "", g.IncludeCategories, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeCategories = v }},
-		{m.SettingsChaptersProgress(), "", g.IncludeChapters, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeChapters = v }},
-		{m.SettingsReadingHistory(), "", g.IncludeHistory, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeHistory = v }},
-		{m.SettingsRestoreTracking(), "", g.IncludeTracking, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeTracking = v }},
-		{m.SettingsClientData(), m.SettingsClientDataHint(), g.IncludeClientData, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeClientData = v }},
-		{m.SettingsServerSection(), "", g.IncludeServerSettings, func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeServerSettings = v }},
-	}
-	if g.IncludeUserSettings != nil { // 旧服务端没有账号，也就没有这一项
-		items = append(items, item{m.SettingsUserSettings(), "", *g.IncludeUserSettings,
-			func(p *backend.AutoBackupSettingsPatch, v *bool) { p.IncludeUserSettings = v }})
-	}
-	section(inc, func() {
-		for i, it := range items {
-			if settingSwitchKey("settings-backup-include-"+strconv.Itoa(i), it.label, it.hint, it.v, off) {
-				nv := !it.v
-				var p backend.AutoBackupSettingsPatch
-				it.patch(&p, &nv)
-				save(inc, p)
-			}
-		}
-	})
+	unported("settings_backup.go:app.backupSettingsView")
 }
 
 func (a *app) restoreSheet(s *backupView) {

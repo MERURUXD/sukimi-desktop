@@ -477,66 +477,7 @@ func (l *labState) opticsFiveModeStrip(dark bool) {
 }
 
 func (l *labState) opticsSmallControlsStage() {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	tk := kitTokens()
-	o := &l.optics
-	cur := o.current(c.Theme().Dark)
-	if len(o.covers) == 0 {
-		return
-	}
-	// 真实封面拼接条做背景，在上面直接操作 Tabs、Slider、Switch，观察小尺寸镜片与玻璃按钮的折射和环境反射。
-	// TODO(mygo 1.0): .Border(tk.Border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Box().Key("optics-small-stage").Style(style.Height(196), style.Radius(radiusLG), style.BorderWidth(1), style.BorderColor(tk.Border), style.Overflow(style.Clip)).Children(func() {
-		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Gap(4)).Children(func() {
-			for i := range 6 {
-				ui.Box().Style(style.Grow(1), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {
-					ui.Image(o.covers[(i+o.heroCoverIdx)%len(o.covers)]).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
-				})
-			}
-		})
-		ui.Column().Style(style.Position(style.Absolute), style.Left(16), style.Top(16), style.Right(16), style.Bottom(16), style.Gap(12), style.Justify(style.Center)).Children(func() {
-			// 第一行：玻璃胶囊承载 Tabs + 独立玻璃胶囊按钮
-			bar := ui.Row().Style(style.Height(barH), style.Padding(barPad-1), style.Gap(8), style.Radius(capsR), style.Align(style.Center), style.Background(style.Transparent)).Material(liquid{optics: cur})
-			bar.Children(func() {
-				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
-				capsuleTabs(&o.smallTab,
-					m.CommonAll(), m.LabOpticsTabFollowing(), m.LabOpticsTabCompleted(), m.LabOpticsTabLater())
-				ui.Spacer()
-				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
-				kitButton(m.LabOpticsGlassPill(), kitButtonOpts{
-					Variant: btnGlass,
-					Size:    sizeSM,
-					Icon:    iconLabSparkles,
-				}).OnClick(func() { l.logEvent("Optics small pill") })
-			})
-
-			// 第二行：玻璃承载 Slider + Switch（拖动即可观察镜片抬起时的内外光学）
-			ctrlRow := ui.Row().Style(style.Padding(10, 16), style.Gap(18), style.Radius(radiusLG), style.Align(style.Center), style.Background(style.Transparent)).Material(liquid{optics: cur})
-			ctrlRow.Children(func() {
-				ui.Row().Style(style.Grow(1), style.MinWidth(180), style.Gap(10), style.Align(style.Center)).Children(func() {
-					lensLbl := m.LabOpticsLensSlider()
-					ui.Text(lensLbl).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
-					// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
-					slider(&o.smallSlider, 0, 100).Step(1).Label(lensLbl).Style(style.Grow(1))
-					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Textf("%.0f", o.smallSlider).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.Width(28), style.TextAlign(style.End))
-				})
-				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-					swA := m.LabOpticsSwitchA()
-					ui.Text(swA).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
-					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-					toggle(&o.smallSwitchA).Label(swA)
-				})
-				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-					swB := m.LabOpticsSwitchB()
-					ui.Text(swB).Style(style.FontSize(fontSmall), style.FontWeight(500), style.SingleLine(true))
-					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
-					toggle(&o.smallSwitchB).Label(swB)
-				})
-			})
-		})
-	})
+	unported("lab_pages_optics.go:labState.opticsSmallControlsStage")
 }
 
 func (l *labState) opticsMediumAndMorphStage() {

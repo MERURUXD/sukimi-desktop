@@ -1,11 +1,7 @@
 package main
 
 import (
-	"strconv"
-
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
-	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 // accountSettings 是个人设置（backend.AccountSettings）的界面状态，书库与下载两栏共用。
@@ -99,101 +95,15 @@ func (a *app) saveAccountSettings(group settingsGroup, p backend.SettingsPatch) 
 
 // accountSection 画账号设置的一组；没载入好时组里显示进度或报错，body 不画。
 func (a *app) accountSection(s *accountSettings, group settingsGroup, body func()) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	settingsBusySection(settingsGroupTitle(m, group), "", s.saving == group, func() {
-		switch {
-		case !s.loaded && s.err != nil:
-			settingsProblem(settingsErrorMessage(m, s.err), a.loadAccountSettings)
-			return
-		case !s.loaded:
-			settingsLoading()
-			return
-		}
-		if s.failed == group && s.saving == "" {
-			saveProblem(settingsSaveErrorMessage(m, s.saveErr), nil)
-		}
-		body()
-	})
+	unported("settings_account.go:app.accountSection")
 }
 
 // accountUpdateSettings 是书库栏里检查更新时跳过哪些作品。
 func (a *app) accountUpdateSettings() {
-	c := ui.Current()
-	s := a.openAccountSettings()
-	if s == nil {
-		return
-	}
-	m := locales.In(c.Locale())
-	a.accountSection(s, settingsGroupCheck, func() {
-		busy := s.saving != ""
-		v := s.v
-		sw := func(key, label string, on bool, set func(*backend.SettingsPatch, *bool)) {
-			if settingSwitchKey(key, label, "", on, busy) {
-				nv := !on
-				var p backend.SettingsPatch
-				set(&p, &nv)
-				a.saveAccountSettings(settingsGroupCheck, p)
-			}
-		}
-		sw("settings-skip-unread-update", m.SettingsSkipUnread(), v.UpdateSkipUnread, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnread = b })
-		sw("settings-skip-not-started", m.SettingsSkipNotStarted(), v.UpdateSkipUnstarted, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipUnstarted = b })
-		sw("settings-skip-completed", m.SettingsSkipCompleted(), v.UpdateSkipCompleted, func(p *backend.SettingsPatch, b *bool) { p.UpdateSkipCompleted = b })
-	})
+	unported("settings_account.go:app.accountUpdateSettings")
 }
 
 // accountDownloadSettings 是下载栏里的服务端下载与自动下载。
 func (a *app) accountDownloadSettings() {
-	c := ui.Current()
-	s := a.openAccountSettings()
-	if s == nil {
-		return
-	}
-	m := locales.In(c.Locale())
-	busy := s.saving != ""
-	v := s.v
-	group := settingsGroupServerDownloads
-	a.accountSection(s, group, func() {
-		settingsLink("settings-view-download-queue", m.SettingsViewDownloadQueue(), "", "", func() { a.goTo(sectionDownload) })
-		if settingSwitchKey("settings-delete-after-read", m.SettingsDeleteAfterRead(), m.SettingsDeleteAfterReadHint(), v.DeleteAfterRead, busy) {
-			on := !v.DeleteAfterRead
-			a.saveAccountSettings(group, backend.SettingsPatch{DeleteAfterRead: &on})
-		}
-	})
-	if !s.loaded {
-		return
-	}
-
-	auto := settingsGroupAutoDownload
-	a.accountSection(s, auto, func() {
-		if settingSwitchKey("settings-auto-download", m.SettingsAutoDownloadChapters(), "", v.AutoDownload, busy) {
-			on := !v.AutoDownload
-			a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownload: &on})
-		}
-		needsAuto := needsOn(m, v.AutoDownload, m.SettingsAutoDownloadChapters())
-		settingsSub(func() {
-			a.settingText("dl-limit", m.SettingsAutoDownloadLimit(), m.SettingsAutoDownloadLimitHint(), strconv.Itoa(v.AutoDownloadLimit),
-				textOpts{number: true, unit: m.SettingsChapterUnit(), off: busy, why: needsAuto}, func(text string) error {
-					n, err := parseCount(m, text, m.SettingsAutoDownloadLimit())
-					if err != nil {
-						return err
-					}
-					if n > backend.MaxAutoDownloadLimit {
-						return catalogError(func(m locales.Messages) string {
-							return m.SettingsAutoDownloadLimitTooMany(strconv.Itoa(backend.MaxAutoDownloadLimit))
-						})
-					}
-					a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadLimit: &n})
-					return nil
-				})
-			if settingSwitchWhy("settings-download-skip-unread", m.SettingsSkipUnread(), "", v.AutoDownloadSkipUnread, busy, needsAuto) {
-				on := !v.AutoDownloadSkipUnread
-				a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadSkipUnread: &on})
-			}
-			if settingSwitchWhy("settings-download-ignore-reuploads", m.SettingsIgnoreReuploads(), "", v.AutoDownloadIgnoreReuploads, busy, needsAuto) {
-				on := !v.AutoDownloadIgnoreReuploads
-				a.saveAccountSettings(auto, backend.SettingsPatch{AutoDownloadIgnoreReuploads: &on})
-			}
-		})
-	})
+	unported("settings_account.go:app.accountDownloadSettings")
 }

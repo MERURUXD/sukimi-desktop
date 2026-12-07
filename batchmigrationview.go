@@ -66,34 +66,7 @@ func (a *app) batchMigrationView() {
 }
 
 func (a *app) batchControls(b *batchMigration) {
-	c := ui.Current()
-	m := locales.In(c.Locale())
-	locked := b.running()
-	ui.Column().Style(style.Padding(0, 8), style.Margin(8, 0, 0, 0)).Children(func() {
-		settingsBare(func() {
-			switch {
-			case b.srcState.err != nil:
-				problemLine(b.srcState.err(m), nil)
-			case !b.srcState.loaded:
-				spinner().Style(style.Margin(8, 0))
-			case len(b.targets) == 0:
-				settingHint(m.MigrationBatchNoTargets())
-			default:
-				opts := make([][2]string, 0, len(b.targets))
-				for _, s := range b.targets {
-					opts = append(opts, [2]string{s.id, s.name})
-				}
-				shown := b.target
-				if shown == "" {
-					opts = append([][2]string{{"", m.MigrationBatchPickTarget()}}, opts...)
-				}
-				a.settingPick("batch-target", m.MigrationBatchTarget(), "", opts, shown, locked, a.matchBatch)
-			}
-			if settingSwitchKey("batch-remove-old", m.MigrationBatchRemoveOld(), m.MigrationBatchRemoveOldHint(), b.removeOld, locked) {
-				b.removeOld = !b.removeOld
-			}
-		})
-	})
+	unported("batchmigrationview.go:app.batchControls")
 }
 
 func (a *app) batchRow(b *batchMigration, it *batchItem) {
