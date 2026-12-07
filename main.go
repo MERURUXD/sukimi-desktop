@@ -57,7 +57,7 @@ func main() {
 		}
 		var win *mygo.Window
 		a := newApp(cfg, keys, func(fn func()) { win.Update(fn) })
-		a.offlineRoot = offlineRoot(cfg, demo)
+		a.offlineRoot = offlineRoot(cfg, demo, dir)
 		if !demo {
 			a.cacheRoot = cacheRoot()
 			a.snaps = openSnaps(a.cacheRoot)
@@ -217,13 +217,18 @@ func localShikiDir(userData string) string {
 	return filepath.Join(userData, "Shiki")
 }
 
-// 默认放在 %LOCALAPPDATA%\Sukimi（os.UserCacheDir），与 %APPDATA% 的配置/令牌分离，避免离线副本随漫游同步。
-func offlineRoot(cfg *config, demo bool) string {
+// 离线副本里有还没回传的进度，默认位置不能是系统会清的地方。macOS 的 ~/Library/Caches 在磁盘紧张时
+// 会被清掉，所以放应用数据目录；Windows 放 %LOCALAPPDATA%\Sukimi，与 %APPDATA% 的配置、令牌分开，
+// 避免离线副本随漫游同步。
+func offlineRoot(cfg *config, demo bool, userData string) string {
 	if demo {
 		return filepath.Join(os.TempDir(), "sukimi-demo")
 	}
 	if cfg.OfflineDir != "" {
 		return cfg.OfflineDir
+	}
+	if runtime.GOOS == "darwin" {
+		return userData
 	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
