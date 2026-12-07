@@ -165,7 +165,27 @@ func detailStatusLabel(m locales.Messages, status backend.MangaStatus) string {
 }
 
 func (a *app) openDetail(m *manga) *detail {
-	panic(unported("detail.go:app.openDetail"))
+	if a.libraryWriting {
+		a.say(a.messages().DetailLibraryUpdating())
+		return nil
+	}
+	d := &detail{m: m, loading: true}
+	a.loadTrackPanel(m.id)
+	d.list.Key = func(i int) any {
+		switch {
+		case i == 0:
+			return "hero"
+		case i == 1:
+			return "head"
+		case i-1 <= len(d.rows):
+			return d.chapters[d.rows[i-2]].id
+		}
+		return "foot"
+	}
+	a.detail = d
+	a.showDetailSnap(d)
+	a.refreshDetail(d)
+	return d
 }
 
 func (d *detail) fill(r backend.MangaDetail) {

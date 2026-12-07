@@ -88,7 +88,7 @@ func TestPilotReader(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyLeft)
 	until("方向键翻回第 1 页", showing(1))
-	tt.Scroll(ui.Point{X: 400, Y: 300}, 0, 40)
+	tt.Wheel(ui.Point{X: 400, Y: 300}, 0, 1, false, 0)
 	until("滚轮翻页", showing(2))
 
 	// 点击右侧区域：等过双击间隔才翻

@@ -1,6 +1,11 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,7 +96,64 @@ func (a *app) searchSource(p *sourcePage, q string) {
 }
 
 func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
-	unported("source.go:app.loadSourcePage")
+	if p == nil {
+		return
+	}
+	q := backend.BrowseQuery{Source: p.src.id, Listing: p.kind()}
+	if q.Listing == backend.Search {
+		q.Query, q.Filters = p.searched, maps.Clone(p.filters.applied)
+	}
+	keyData, _ := json.Marshal([]any{q.Source, q.Listing, q.Query, q.Filters})
+	key := string(keyData)
+	fresh = fresh || key != p.requestKey
+	if !fresh && (p.loading || p.page > 0 && !p.more) {
+		return
+	}
+	if fresh {
+		p.gen++
+		p.requestKey = key
+		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
+		p.list.ScrollTo(0, nil)
+	}
+	if a.conn == nil || a.sessionCtx == nil {
+		p.loading, p.err = false, locales.Messages.BrowseConnectBeforeBrowse
+		return
+	}
+	gen, page := p.gen, p.page+1
+	q.Cursor = strconv.Itoa(page)
+	p.loading, p.err = true, nil
+	s, ctx := a.conn, a.sessionCtx
+	a.later(func() func() {
+		ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
+		defer cancel()
+		r, err := s.Browse(ctx, q)
+		if errors.Is(err, backend.ErrIncomplete) {
+			err = catalogError(locales.Messages.BrowseSourceResponseIncomplete)
+		}
+		return func() {
+			if gen != p.gen {
+				return
+			}
+			p.loading = false
+			if err != nil {
+				p.err = func(m locales.Messages) string { return m.BrowseSourceNoResponse(errorDetail(m, err)) }
+				return
+			}
+			p.page, p.more = page, r.Next != ""
+			seen := make(map[int]bool, len(p.items))
+			for _, item := range p.items {
+				seen[item.id] = true
+			}
+			for _, n := range r.Items {
+				if seen[n.ID] {
+					continue
+				}
+				seen[n.ID] = true
+				p.items = append(p.items, a.strayFrom(a.mangaRef(n.ID, n.Title, n.Cover), p.src.id))
+				p.inLib[n.ID] = n.InLibrary
+			}
+		}
+	})
 }
 
 // 跨站抓取常需数秒，单独放宽超时避免过早中断。

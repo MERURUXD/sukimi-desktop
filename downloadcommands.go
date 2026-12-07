@@ -244,5 +244,9 @@ func (a *app) downloadFeedback() {
 const downloadToast = "download"
 
 func (a *app) showDownloadedLibrary() {
-	unported("downloadcommands.go:app.showDownloadedLibrary")
+	a.section, a.detail, a.menu, a.filterOpen, a.filterMotion = sectionLib, nil, nil, false, popMotion{}
+	a.picking, a.picked = false, nil
+	a.shelf.category, a.shelf.query, a.shelf.filter = allCategories, "", shelfFilter{dl: 1}
+	a.shelfList.ScrollTo(0, nil)
+	a.loadLibrary()
 }

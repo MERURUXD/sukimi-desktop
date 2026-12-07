@@ -67,7 +67,31 @@ type historyEntry struct {
 }
 
 func (a *app) openHistory() *history {
-	panic(unported("history.go:app.openHistory"))
+	if a.history != nil {
+		if a.history.stale && !a.history.loading {
+			a.loadHistory(a.history, false)
+		}
+		return a.history
+	}
+	h := &history{}
+	h.list.Key = func(i int) any {
+		switch k := i - 1; {
+		case i == 0:
+			return "head"
+		case k < len(h.lines):
+			ln := h.lines[k]
+			g := h.built.days[ln.day]
+			if ln.from < 0 {
+				return "d" + g.date.Format(time.DateOnly)
+			}
+			return g.date.Format(time.DateOnly) + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
+		}
+		return "foot"
+	}
+	a.history = h
+	a.loadHistory(h, false)
+	a.showHistorySnap(h)
+	return h
 }
 
 // loadHistory 从头取（next 为假）或接着上次的游标取下一页。

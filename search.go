@@ -62,7 +62,34 @@ func (s *search) perRow() int {
 }
 
 func (a *app) startSearch() {
-	unported("search.go:app.startSearch")
+	q := strings.TrimSpace(a.searchInput)
+	if q == "" {
+		return
+	}
+	s := a.search
+	if s == nil {
+		s = &search{}
+		a.search = s
+	}
+	if a.section != sectionSearch {
+		s.back = a.section
+	}
+	a.section = sectionSearch
+	if a.detail != nil && a.detail.from != "" {
+		a.dropDetail()
+	}
+	s.q, s.hits, s.order, s.pending = q, nil, nil, true
+	s.gen++
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.ctx, s.cancel = context.WithCancel(a.sessionCtx)
+	s.slots = make(chan struct{}, searchParallel)
+	s.list.ScrollTo(0, nil)
+	if b := a.openBrowse(); !b.srcState.loaded {
+		a.loadSources() // 上次载入失败时重新提交即重试
+	}
+	a.searchSources(s)
 }
 
 // sourcesFailed 表示本次搜索在等图源列表，而图源列表载入失败了。

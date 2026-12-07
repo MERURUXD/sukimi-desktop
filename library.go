@@ -688,11 +688,14 @@ func (a *app) libraryFloat(w float32) {
 }
 
 func (a *app) shelfScrollTop() {
-	unported("library.go:app.shelfScrollTop")
+	a.shelfList.ScrollTo(0, nil)
+	a.shelfCtrlY = 0
+	a.shelfCtrlSeen = false
 }
 
 func (a *app) shelfStuck() bool {
-	panic(unported("library.go:app.shelfStuck"))
+	first, _ := a.shelfList.Visible()
+	return first > 0 || (a.shelfCtrlSeen && a.shelfCtrlY <= edge)
 }
 
 func (a *app) shelfScrollTo(i int, align style.Alignment) {

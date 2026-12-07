@@ -905,14 +905,22 @@ func (a *app) readerView() {
 		ui.Shortcut(ui.Shift, ui.KeySpace, turn(fixed(-1)))
 		ui.Shortcut(0, ui.KeyPageUp, turn(fixed(-1)))
 		ui.Shortcut(0, ui.KeyEscape, act(a.closeReader))
-		ui.Effect(func() {
-			v := size.Get()
-			epoch.Get()
-			if v.Width > 0 && len(r.pages) > 0 && (r.viewW != v.Width || r.viewH != v.Height) {
-				r.viewW, r.viewH = v.Width, v.Height
+		// 舞台铺满窗口。页表到了或窗口变了才重新安放。
+		type stageSize struct {
+			v     ui.Size
+			ready bool
+		}
+		stage := func() stageSize { epoch.Get(); return stageSize{size.Get(), len(r.pages) > 0} }
+		place := func(s stageSize) {
+			if s.ready {
+				r.viewW, r.viewH = s.v.Width, s.v.Height
 				r.settlePan()
-				touch()
 			}
+		}
+		place(ui.Untrack(stage))
+		ui.Watch(stage, func(s, _ stageSize) {
+			place(s)
+			touch()
 		})
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip),
 			style.Background(readerBackground(t, a.cfg.readerBg()))).Children(func() {

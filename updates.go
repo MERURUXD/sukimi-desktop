@@ -154,7 +154,44 @@ func (a *app) pollUpdatesStep(chain int) {
 }
 
 func (a *app) openUpdates() *updates {
-	panic(unported("updates.go:app.openUpdates"))
+	if a.updates != nil {
+		if a.updates.stale && !a.updates.loading {
+			a.loadUpdates(a.updates, false, max(updatesPage, a.updates.raw))
+		}
+		return a.updates
+	}
+	u := &updates{}
+	u.list.Key = func(i int) any {
+		k := i - u.lead()
+		switch {
+		case i == 0:
+			return "head"
+		case k < 0:
+			return "note"
+		case k < len(u.lines):
+			ln := u.lines[k]
+			g := u.built[ln.day]
+			if ln.from < 0 {
+				return "d" + g.date.Format(time.DateOnly)
+			}
+			return "m" + g.date.Format(time.DateOnly) + "#" + strconv.Itoa(u.rows[g.groups[ln.from][0]].manga)
+		}
+		return "foot"
+	}
+	a.updates = u
+	a.loadUpdates(u, false, updatesPage)
+	a.showUpdatesSnap(u)
+	a.loadLastCheck(u)
+	s, ctx := a.conn, a.sessionCtx
+	a.later(func() func() {
+		j, err := s.UpdateStatus(ctx)
+		return func() {
+			if err == nil && a.job == nil {
+				a.jobChanged(jobOf(j))
+			}
+		}
+	})
+	return u
 }
 
 // loadUpdates 从头取 limit 条（next 为假），或接着上次的游标取下一页。
