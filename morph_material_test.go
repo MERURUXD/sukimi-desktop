@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/plugins/render"
@@ -75,10 +76,11 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		th = darkTheme
 	}
 
-	// 1. 普通面板（与 navGlass 对比）
+	// 1. 普通面板（与 navGlass 对比），光学等级同弹出面板
 	wantPanel := renderStatic(dark, reduce, false, ui.Color{}, false)
 	gotPanel := renderMorph(dark, reduce, morphSurface{
 		Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad, StyleMix: 1, Alpha: 1,
+		Role: glassRoleSurface,
 	})
 	for ptName, pt := range points {
 		a, b := pixelAt(wantPanel, pt.X, pt.Y), pixelAt(gotPanel, pt.X, pt.Y)
@@ -168,6 +170,15 @@ func TestMorphSurfaceSingleMatchesStaticReduceDark(t *testing.T) {
 	morphSingleCase(t, "减少透明度", glassLiquid, true, true)
 }
 
+// nearOutline 判断像素中心是否在圆角矩形轮廓两侧 within 以内。
+func nearOutline(r ui.Rect, radius float32, x, y int, within float64) bool {
+	rad := float64(radius)
+	qx := math.Abs(float64(x)+0.5-float64(r.X+r.W/2)) - float64(r.W)/2 + rad
+	qy := math.Abs(float64(y)+0.5-float64(r.Y+r.H/2)) - float64(r.H)/2 + rad
+	d := math.Hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - rad
+	return math.Abs(d) <= within
+}
+
 func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	th := lightTheme
@@ -196,7 +207,12 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 
 		for y := 41; y < 75; y++ {
 			for x := 41; x < 123; x++ {
-				if a, b := staticBtn.RGBAAt(x, y), startImg.RGBAAt(x, y); a != b {
+				slack := 0
+				// macOS 上 mygo 把实底画成连续曲率圆角，形变着色器画圆弧，轮廓上的抗锯齿像素差几级
+				if runtime.GOOS == "darwin" && nearOutline(anchor, 18, x, y, 2) {
+					slack = 8
+				}
+				if a, b := staticBtn.RGBAAt(x, y), startImg.RGBAAt(x, y); colorGap(a, b) > slack {
 					t.Fatalf("着色器=%v 起点 (%d,%d): 静态按钮=%v morph=%v", shader, x, y, a, b)
 				}
 			}

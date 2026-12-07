@@ -371,6 +371,19 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 	}
 }
 
+// hasDarkIcon 看按钮中央一小块里有没有图标的深色笔画；线性图标的正中不一定落在笔画上。
+func hasDarkIcon(img *image.RGBA, btn ui.Rect) bool {
+	for dy := -5; dy <= 5; dy++ {
+		for dx := -5; dx <= 5; dx++ {
+			p := img.RGBAAt(int(btn.X+btn.W/2)+dx, int(btn.Y+btn.H/2)+dy)
+			if p.R < 100 && p.G < 100 && p.B < 100 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	heavyTest(t)
 	setGlassStyle(glassMygo)
@@ -415,8 +428,8 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	if !r.chMotion.lastFrame.Settled || !h.tt.HasText("第 2 话 · 已读") {
 		t.Fatalf("换话菜单未停稳打开：settled=%v", r.chMotion.lastFrame.Settled)
 	}
-	if settledCh.RGBAAt(int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H/2)).R > 90 {
-		t.Errorf("换话按钮图标被遮挡：%v", settledCh.RGBAAt(int(chBtn.X+chBtn.W/2), int(chBtn.Y+chBtn.H/2)))
+	if !hasDarkIcon(settledCh, chBtn) {
+		t.Error("换话按钮图标被遮挡")
 	}
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(400 * time.Millisecond)
@@ -446,16 +459,7 @@ func TestPopMorphReaderToolbarSlide(t *testing.T) {
 	if gap := colorGap(closeMid.RGBAAt(aboveX, aboveY), closedImg.RGBAAt(aboveX, aboveY)); gap > 2 {
 		t.Errorf("收起时顶栏上方出现异常绘制：closed=%v closing48=%v", closedImg.RGBAAt(aboveX, aboveY), closeMid.RGBAAt(aboveX, aboveY))
 	}
-	hasDarkIcon := false
-	for dy := -5; dy <= 5; dy++ {
-		for dx := -5; dx <= 5; dx++ {
-			p := closeMid.RGBAAt(int(setBtn.X+setBtn.W/2)+dx, int(setBtn.Y+setBtn.H/2)+dy)
-			if p.R < 100 && p.G < 100 && p.B < 100 {
-				hasDarkIcon = true
-			}
-		}
-	}
-	if !hasDarkIcon {
+	if !hasDarkIcon(closeMid, setBtn) {
 		t.Error("收起过程中设置按钮图标不清晰")
 	}
 
