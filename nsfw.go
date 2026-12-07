@@ -5,6 +5,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -112,12 +113,36 @@ var nsfwBlurAnim = ui.Animation{Duration: 250 * time.Millisecond, Ease: flightEa
 type nsfwBlurKey struct{ id int }
 
 func (a *app) nsfwImage(img ui.Element, m *manga, show bool) ui.Element {
-	panic(unported("nsfw.go:app.nsfwImage"))
+	return a.nsfwImageLive(img, m, func() bool { return show })
+}
+
+func (a *app) nsfwImageLive(img ui.Element, m *manga, show func() bool) ui.Element {
+	want := live(func() float32 {
+		if (show != nil && show()) || !a.nsfwBlurred(m) {
+			return 0
+		}
+		return 1
+	})
+	k := ui.NewAnimated(ui.Untrack(want), nsfwBlurAnim)
+	ui.Watch(want, func(target, _ float32) {
+		if a.reduceMotion {
+			k.Jump(target)
+		} else {
+			k.Set(target)
+		}
+	})
+	return img.Style(
+		style.Blur(func() float32 { return nsfwBlurSigma * k.Get() }),
+		style.Scale(func() float32 { return 1 + (nsfwBlurScale-1)*k.Get() }),
+	)
 }
 
 // nsfwBlurLevel 返回此刻的模糊程度：0 清晰，1 全模糊。
-func (a *app) nsfwBlurLevel(img ui.Element, m *manga, show bool) float32 {
-	panic(unported("nsfw.go:app.nsfwBlurLevel"))
+func (a *app) nsfwBlurLevel(_ ui.Element, m *manga, show bool) float32 {
+	if !show && a.nsfwBlurred(m) {
+		return 1
+	}
+	return 0
 }
 
 func (a *app) toggleNSFWReveal() {

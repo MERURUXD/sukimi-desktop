@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -309,27 +310,308 @@ type kitInputOpts struct {
 	Search      bool    // 搜索框：放大镜图标、可清除、Esc 清空，清除按钮用「清除搜索」
 	OnClear     func()  // 清除时另做的事（如撤销搜索结果）；留空则只清空文字
 	Fill        s.Color // 静止底色；留空用 SurfaceSubtle（侧栏当前分区的搜索框用选中色）
+	FillFn      func() s.Color
 	Invalid     bool
+	InvalidFn   func() bool
 	Disabled    bool
+	DisabledFn  func() bool
 	Password    bool
 }
 
 // kitTextInput 是全应用唯一的文本输入框：无描边的填充胶囊（与搜索框同形），悬停加深、聚焦提亮并描边。
 // 与 32 高按钮同排（设置行、面板里的「保存」「取消」）用 sizeSM，工具栏搜索与独立字段用默认 36。
-// 返回外框与输入元素：外框管尺寸与位置，输入元素管 Bind、OnSubmit、AutoFocus 等行为。
-func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input ui.Element) {
-	panic(unported("kit_controls.go:kitTextInput"))
+// 返回外框与输入元素：外框管尺寸与位置，输入元素管 Ref、OnSubmit、AutoFocus 等行为。
+func kitTextInput(value *string, opts kitInputOpts) (row ui.Element, input *ui.TextInputElement) {
+	c := ui.Current()
+	tk := kitTokens()
+	prefs := kitPrefs()
+	m := locales.In(c.Locale())
+	h := opts.Size.height()
+	r := h / 2
+	if opts.Search {
+		opts.Icon, opts.Clearable = iconSearch, true
+	}
+	sig := bridge(value)
+	isDisabled := func() bool {
+		if opts.DisabledFn != nil {
+			return opts.DisabledFn()
+		}
+		return opts.Disabled
+	}
+	isInvalid := func() bool {
+		if opts.InvalidFn != nil {
+			return opts.InvalidFn()
+		}
+		return opts.Invalid
+	}
+	clearable := func() bool { return opts.Clearable && sig.Get() != "" && !isDisabled() }
+
+	const clearPad = 6
+	padL := float32(14)
+	if opts.Icon != nil {
+		padL = 12
+	}
+
+	rowHovered := ui.NewSignal(false)
+	row = ui.Row().Style(
+		s.Height(h), s.Gap(8), s.Radius(r), s.Align(s.Center),
+		s.PaddingTop(0), s.PaddingBottom(0), s.PaddingLeft(padL),
+		s.PaddingRight(func() float32 {
+			if clearable() {
+				return clearPad
+			}
+			return 14
+		}),
+	)
+	row.OnHover(rowHovered.Set)
+	if opts.Width > 0 {
+		row.Style(s.Width(opts.Width), s.NoShrink(true))
+	} else {
+		row.Style(s.MinWidth(0))
+	}
+
+	row.Style(s.Dynamic(func() s.Attr {
+		focused := row.FocusWithin()
+		disabled := isDisabled()
+		invalid := isInvalid()
+		bg := tk.SurfaceSubtle
+		if opts.FillFn != nil {
+			if f := opts.FillFn(); f.A > 0 {
+				bg = f
+			}
+		} else if opts.Fill.A > 0 {
+			bg = opts.Fill
+		}
+		border := s.Transparent
+		if tk.HighContrast {
+			border = tk.Border
+		}
+		if !disabled && !focused && rowHovered.Get() {
+			bg, border = bg.Mix(tk.SurfaceSelected, 0.5), tk.Border
+		}
+		if focused {
+			bg, border = tk.SurfaceElevated, tk.BorderStrong
+		}
+		if invalid {
+			border = tk.Danger
+			if !focused {
+				bg = tk.DangerWash
+			}
+		}
+		op := float32(1)
+		if disabled {
+			op = 0.48
+		}
+		return s.Of(s.Background(bg), s.BorderWidth(1), s.BorderColor(border), s.Opacity(op))
+	}))
+	if !prefs.ReduceMotion {
+		row.Style(ui.Animate(&kitColorTransition))
+	}
+
+	clear := act(func() {
+		*value = ""
+		sig.Set("")
+		if opts.OnClear != nil {
+			opts.OnClear()
+		}
+	})
+	row.Children(func() {
+		if opts.Icon != nil {
+			animIcon(opts.Icon, 14, iconAnimOpts{
+				Hovered:  rowHovered.Get,
+				Active:   row.FocusWithin,
+				Color:    tk.Ink,
+				Opacity:  0.72,
+				Disabled: opts.Disabled,
+			})
+		}
+		in := ui.TextInput(sig)
+		if opts.Placeholder != "" {
+			in.Placeholder(opts.Placeholder)
+		}
+		if opts.Password {
+			in.Password(true)
+		}
+		in.Key("in")
+		if opts.Label != "" {
+			in.Label(opts.Label)
+		}
+		in.Disabled(isDisabled)
+		in.Style(s.FontSize(fontBody), s.Grow(1), s.MinWidth(0), s.Padding(0), s.Background(s.Transparent), s.BorderWidth(0), s.BorderColor(s.Transparent))
+		if opts.Search {
+			in.OnKey(func(e ui.KeyEvent) bool {
+				if e.Mods == 0 && e.Key == ui.KeyEscape && sig.Peek() != "" {
+					clear()
+					return true
+				}
+				return false
+			})
+		}
+		input = in
+		if opts.Unit != "" {
+			ui.Text(opts.Unit).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted), s.FontFeatures("tnum"), s.NoShrink(true))
+		}
+		ui.Show(clearable, func() {
+			d := h - 2*clearPad
+			clearHov := ui.NewSignal(false)
+			b := ui.ButtonBase().Key("clear").Style(s.Width(d), s.Height(d), s.Radius(d/2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+				s.Hover(s.Background(tk.SurfaceSelected)))
+			b.OnHover(clearHov.Set)
+			if opts.Search {
+				b.Label(m.CommonClearSearch()).Tooltip(m.CommonClearSearchShortcut())
+			} else {
+				b.Label(m.CommonClear())
+			}
+			b.Children(func() {
+				animIcon(iconClose, 10, iconAnimOpts{Hovered: clearHov.Get, Color: tk.InkSecondary})
+			})
+			b.OnClick(clear)
+		})
+	})
+	return row, input
 }
 
 // kitRadioRow 是全应用统一的单选行，支持 rowSlide 共享底色滑入与弹簧内点动效。
 func kitRadioRow[T comparable](key string, group *T, value T, label, hint string, off bool) ui.Element {
-	panic(unported("kit_controls.go:kitRadioRow"))
+	tk := kitTokens()
+	prefs := kitPrefs()
+	sig := bridge(group)
+	on := func() bool { return sig.Get() == value }
+	padY := float32(0)
+	if hint != "" {
+		padY = 8
+	}
+	row := ui.RadioBase(sig, value).Key(key).Label(label).Disabled(off).Style(
+		s.MinHeight(44), s.Padding(padY, rowPadX), s.Gap(12), s.Radius(rowR), s.Align(s.Center),
+		s.Hover(s.Background(tk.SurfaceHover)),
+		s.Checked(s.Background(s.Transparent)),
+		ui.Animate(&kitColorTransition),
+	)
+	dot := ui.NewAnimated(float32(b2i(ui.Untrack(on))), ui.Animation{Spring: kitSpringSnappy})
+	ui.Watch(on, func(v, _ bool) {
+		target := float32(b2i(v))
+		if prefs.ReduceMotion {
+			dot.Jump(target)
+		} else {
+			dot.Set(target)
+		}
+	})
+
+	row.Children(func() {
+		ui.Show(on, func() {
+			rowSlide(group, tk.SurfaceSubtle, rowR)
+		})
+		ui.Box().Style(s.Width(18), s.Height(18), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1.5), s.NoShrink(true),
+			s.BorderColor(func() s.Color {
+				if on() {
+					return tk.Ink
+				}
+				return tk.BorderStrong
+			})).Children(func() {
+			ui.Box().Style(
+				s.Width(8), s.Height(8), s.Radius(4), s.Background(tk.Ink),
+				s.Scale(func() float32 { return max(dot.Get(), 0) }),
+				s.Opacity(func() float32 { return min(max(dot.Get()*1.4, 0), 1) }),
+			)
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(s.FontSize(fontBody), s.SingleLine(true), s.Dynamic(func() s.Attr {
+				if on() {
+					return s.FontWeight(600)
+				}
+				return s.FontWeight(500)
+			}))
+			if hint != "" {
+				ui.Text(hint).Style(s.FontSize(fontSmall), s.TextColor(tk.InkMuted))
+			}
+		})
+	})
+	return row
 }
 
 // kitCheckRow 是升级版勾选框行：6 DIP 柔和圆角方框（与 12 DIP 行圆角同心协调）、
-// 弹簧勾选缩放入场、平滑悬停/按下柔光底，并保持与 checkRow 一致的调用语义。
-func kitCheckRow(key, label, hint string, on, off bool, extra func()) ui.Element {
-	panic(unported("kit_controls.go:kitCheckRow"))
+// 弹簧勾选缩放入场、平滑悬停/按下柔光底。
+func kitCheckRow(key, label, hint string, on, off func() bool, onToggle func(), extra func()) ui.Element {
+	tk := kitTokens()
+	prefs := kitPrefs()
+	if off == nil {
+		off = func() bool { return false }
+	}
+	sig := ui.NewSignal(ui.Untrack(on))
+	ui.Watch(on, func(v, _ bool) { sig.Set(v) })
+	padY := float32(0)
+	if hint != "" {
+		padY = 8
+	}
+	rowHov := ui.NewSignal(false)
+	row := ui.CheckboxBase(sig).Key(key).Label(label).Disabled(off).Style(
+		s.MinHeight(44), s.Padding(padY, rowPadX), s.Gap(12), s.Radius(rowR), s.Align(s.Center),
+		ui.Animate(&kitColorTransition),
+	)
+	stateFill(row, s.Transparent, tk.SurfaceHover, tk.SurfacePressed)
+	row.OnHover(rowHov.Set)
+	if onToggle != nil {
+		row.OnClick(act(func() {
+			if !ui.Untrack(off) {
+				onToggle()
+			}
+		}))
+	}
+
+	check := ui.NewAnimated(float32(b2i(ui.Untrack(on))), ui.Animation{Spring: kitSpringSnappy})
+	ui.Watch(on, func(v, _ bool) {
+		target := float32(b2i(v))
+		if prefs.ReduceMotion {
+			check.Jump(target)
+		} else {
+			check.Set(target)
+		}
+	})
+
+	return row.Children(func() {
+		ui.Box().Style(s.Width(20), s.Height(20), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			c := check.Get()
+			if c > 0.02 {
+				fillA := min(max(c, 0), 1)
+				if fillA < 0.98 {
+					return s.Of(s.Background(tk.Accent.Alpha(fillA)), s.TextColor(tk.InkOnAccent), s.BorderWidth(1.5), s.BorderColor(tk.BorderStrong.Mix(tk.Accent, fillA)))
+				}
+				return s.Of(s.Background(tk.Accent.Alpha(fillA)), s.TextColor(tk.InkOnAccent), s.BorderWidth(0))
+			}
+			border := tk.BorderStrong
+			if rowHov.Get() && !off() {
+				border = border.Mix(tk.Ink, 0.35)
+			}
+			return s.Of(s.Background(s.Transparent), s.BorderWidth(1.5), s.BorderColor(border))
+		})).Children(func() {
+			ui.Icon(iconCheck).Style(
+				s.Width(12), s.Height(12), s.TextColor(tk.InkOnAccent),
+				s.Scale(func() float32 {
+					c := check.Get()
+					if c <= 0.02 {
+						return 0
+					}
+					return 0.65 + 0.35*min(max(c, 0), 1.08)
+				}),
+				s.Opacity(func() float32 {
+					c := check.Get()
+					if c <= 0.02 {
+						return 0
+					}
+					return min(max(c, 0), 1)
+				}),
+			)
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(label).Style(s.FontSize(fontBody), s.FontWeight(500))
+			if hint != "" {
+				settingHint(hint)
+			}
+		})
+		if extra != nil {
+			extra()
+		}
+	})
 }
 
 // stateFill 给按钮挂静息、悬停、按下三档底色。

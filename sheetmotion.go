@@ -15,7 +15,6 @@ const (
 	menuEnterScale  = 0.95
 )
 
-// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 var (
 	// 无过冲弹簧
 	popInSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond}}
@@ -41,8 +40,11 @@ func popIn(e ui.Element, from, rise float32, exit style.Attr) *ui.Animated {
 		return ui.NewAnimated(1, popInFade)
 	}
 	p, a := ui.NewAnimated(0, popInSpring), ui.NewAnimated(0, popInFade)
-	p.Set(1)
-	a.Set(1)
+	ui.OnFrame(func(ui.Frame) bool {
+		p.Set(1)
+		a.Set(1)
+		return false
+	})
 	e.Style(exit, style.Scale(func() float32 { return lerp(from, 1, p.Get()) }), style.Opacity(a.Get),
 		style.Dynamic(func() style.Attr { return style.Translate(0, rise*(1-p.Get())) }))
 	return a

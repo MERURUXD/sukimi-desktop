@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	xdraw "golang.org/x/image/draw"
 )
@@ -43,16 +44,57 @@ func (a *app) coverLoading(m *manga) bool {
 }
 
 // coverShimmer 在封面框（须已 Clip）里画载入流光，减少动画时不画。
-// 相位取全局时钟，同屏的占位一起扫，不各闪各的。
 func (a *app) coverShimmer(box ui.Element) {
-	unported("cover.go:app.coverShimmer")
+	if a.reduceMotion {
+		return
+	}
+	size := box.Size()
+	phase := ui.Loop(shimmerPeriod, ui.EaseInOut)
+	glow := style.Palette.Text
+	ui.Box().Style(
+		style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0),
+		style.Width(func() style.Length { return style.Px(2.2 * size.Get().Width) }),
+		style.X(func() float32 { return lerp(-1.92, 0.72, phase.Get()) * size.Get().Width }),
+		ui.GradientFill(ui.LinearGradient{Angle: 105, Stops: []ui.GradientStop{
+			{Color: glow.Alpha(0), At: 0.3}, {Color: glow.Alpha(0.07), At: 0.5}, {Color: glow.Alpha(0), At: 0.7},
+		}}),
+	)
 }
 
 // coverArt 在封面框里画封面：有图时画图（等到的渐显、NSFW 按 show 模糊），还在路上时画流光，
 // 都没有时什么也不画，留给调用方的底色或首字。box 须已 Clip，本函数在 box 的 Children 里调用。
-// 返回画出的图，没图时为零值。
 func (a *app) coverArt(box ui.Element, m *manga, show bool) ui.Element {
-	panic(unported("cover.go:app.coverArt"))
+	return a.coverArtLive(box, m, func() bool { return show }, "")
+}
+
+func (a *app) coverArtLive(box ui.Element, m *manga, show func() bool, label string) ui.Element {
+	initImg := a.cover(m)
+	initFade := float32(0)
+	if initImg != nil || a.reduceMotion {
+		initFade = 1
+	}
+	fade := ui.NewAnimated(initFade, ui.Animation{Duration: coverFadeIn, Ease: ui.EaseOut})
+	hasImg := live(func() bool { return a.cover(m) != nil })
+	ui.Watch(hasImg, func(have, _ bool) {
+		target := float32(b2i(have))
+		if a.reduceMotion {
+			fade.Jump(target)
+		} else {
+			fade.Set(target)
+		}
+	})
+	var out ui.Element
+	ui.Show(hasImg, func() {
+		img := ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover)
+		if label != "" {
+			img.Label(label)
+		}
+		out = a.nsfwImageLive(img.Element, m, show).Style(style.Width(style.Fill), style.Height(style.Fill), style.Opacity(fade.Get))
+	})
+	ui.Show(live(func() bool { return a.cover(m) == nil && a.coverLoading(m) }), func() {
+		a.coverShimmer(box)
+	})
+	return out
 }
 
 func (a *app) cover(m *manga) *ui.Bitmap {

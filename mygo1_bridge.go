@@ -14,12 +14,12 @@ func act(fn func()) func() { return func() { fn(); touch() } }
 
 func act1[T any](fn func(T)) func(T) { return func(v T) { fn(v); touch() } }
 
-// bridgeBool 把普通 bool 字段接成控件要的信号：字段变了（经 touch）写进信号，控件改了信号写回字段。
-// 对话框、浮层这类要 *ui.Signal[bool] 的地方用它。
-func bridgeBool(p *bool) *ui.Signal[bool] {
+// bridge 把普通可比较字段接成控件要的信号：字段变了（经 touch）写进信号，控件改了信号写回字段。
+// 对话框、浮层、输入框、单选、滑条等要 *ui.Signal[T] 的地方用它。
+func bridge[T comparable](p *T) *ui.Signal[T] {
 	sig := ui.NewSignal(*p)
-	ui.Watch(live(func() bool { return *p }), func(v, _ bool) { sig.Set(v) })
-	ui.Watch(sig.Get, func(v, _ bool) {
+	ui.Watch(live(func() T { return *p }), func(v, _ T) { sig.Set(v) })
+	ui.Watch(sig.Get, func(v, _ T) {
 		if *p != v {
 			*p = v
 			touch()
@@ -27,6 +27,8 @@ func bridgeBool(p *bool) *ui.Signal[bool] {
 	})
 	return sig
 }
+
+func bridgeBool(p *bool) *ui.Signal[bool] { return bridge(p) }
 
 // themeScope 在深浅色或无障碍偏好变化时整棵重建 body：过渡层里颜色在构建时读一次。
 // 代价是这一下滚动位置等元素状态丢失。
