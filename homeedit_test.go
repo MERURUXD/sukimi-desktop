@@ -421,6 +421,17 @@ func TestHomeEditMovesResizesAndPersists(t *testing.T) {
 	if got := h.homeOrder(); slices.Index(got, "stale") < slices.Index(got, "stats") {
 		t.Errorf("Ctrl+→ 后 %v", got)
 	}
+	// macOS 上 Ctrl+←→ 是系统切换空间，改认 ⌘
+	setForTest(t, &macUI, true)
+	h.tt.Frame()
+	h.tt.Key(ui.Super, ui.KeyLeft)
+	h.tt.Frame()
+	if got := h.homeOrder(); slices.Index(got, "stale") > slices.Index(got, "stats") {
+		t.Errorf("⌘+← 后 %v", got)
+	}
+	h.tt.Key(ui.Super, ui.KeyRight)
+	h.tt.Frame()
+	macUI = false
 
 	h.enterHomeEdit()
 	h.click(zh.HomeResizeModule(zh.HomeModuleStale(), zh.HomeWidthFull()))

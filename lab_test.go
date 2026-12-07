@@ -704,8 +704,8 @@ func TestComponentLabInspectorReachableNarrowEnglish150(t *testing.T) {
 		if !ok {
 			t.Fatalf("宽 %d DIP 下找不到 Inspector 按钮", w)
 		}
-		if r.X+r.W > float32(w)-capsRoom-12+1 {
-			t.Fatalf("宽 %d DIP 下 Inspector 按钮右边界 %.1f 挤进窗口按钮区（上限 %.1f）", w, r.X+r.W, float32(w)-capsRoom-12)
+		if r.X+r.W > float32(w)-capsRoom()-12+1 {
+			t.Fatalf("宽 %d DIP 下 Inspector 按钮右边界 %.1f 挤进窗口按钮区（上限 %.1f）", w, r.X+r.W, float32(w)-capsRoom()-12)
 		}
 		if err := tt.Click(en.LabInspector()); err != nil {
 			t.Fatalf("宽 %d DIP 下点击 Inspector 失败：%v", w, err)

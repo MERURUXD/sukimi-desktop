@@ -105,10 +105,18 @@ func appIconPreview(id string) *ui.Bitmap {
 	return m[appIconSakura]
 }
 
+// setWindowIcon 换运行时图标：macOS 的窗口没有图标，换的是 Dock 里的。
+func setWindowIcon(win *mygo.Window, id string) error {
+	if macUI {
+		return mygo.App.Dock.SetIcon(windowIconFor(id))
+	}
+	return win.SetIcon(windowIconFor(id))
+}
+
 func applyWindowAndTrayIcon(win *mygo.Window, tray *mygo.Tray, id string) error {
 	var errs []error
 	if win != nil {
-		if err := win.SetIcon(windowIconFor(id)); err != nil {
+		if err := setWindowIcon(win, id); err != nil {
 			errs = append(errs, err)
 		}
 	}

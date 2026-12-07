@@ -68,18 +68,16 @@ func main() {
 		a.sysLangs = mygo.App.PreferredLanguages()
 		// 窗口出来前先套用外观，避免闪一下系统默认颜色
 		a.applyAppearance()
-		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:             windowTitle(locales.In(mygo.App.Locale()), demo),
-			Width:             1100,
-			Height:            720,
-			MinWidth:          860, // 侧栏浮在左边占了 240，再窄书库的控件行就挤了
-			MinHeight:         480,
-			StateKey:          "main",
-			Content:           ui.View(a.view),
-			TitleBarStyle:     mygo.TitleBarHidden,
-			HideWindowButtons: true,
-			Hidden:            mygo.App.WasOpenedAtLogin(),
-		})
+		win = mygo.NewWindow(chromeWindow(mygo.WindowOptions{
+			Title:     windowTitle(locales.In(mygo.App.Locale()), demo),
+			Width:     1100,
+			Height:    720,
+			MinWidth:  860, // 侧栏浮在左边占了 240，再窄书库的控件行就挤了
+			MinHeight: 480,
+			StateKey:  "main",
+			Content:   ui.View(a.view),
+			Hidden:    mygo.App.WasOpenedAtLogin(),
+		}))
 		mygo.App.OnLocaleChanged(func(tag string) { win.SetTitle(windowTitle(locales.In(tag), demo)) })
 		show := func() { win.Show(); win.Focus() }
 		// 通知排着队一条条发：几部各发一条时先后不能乱；第一次发时系统可能要等用户允许，也别卡住界面
@@ -154,9 +152,14 @@ func main() {
 		win.OnShow(back)
 		win.OnRestore(back)
 		if iconID := a.cfg.appIcon(); iconID != appIconSakura {
-			if err := win.SetIcon(windowIconFor(iconID)); err != nil {
+			if err := setWindowIcon(win, iconID); err != nil {
 				log.Printf("窗口图标设不上：%v", err)
 			}
+		}
+		if macUI {
+			settings := func() { show(); win.Update(a.openSettingsCommand) }
+			mygo.App.SetMenu(macMenu(mygo.App.Locale(), settings))
+			mygo.App.OnLocaleChanged(func(tag string) { mygo.App.SetMenu(macMenu(tag, settings)) })
 		}
 		tray := addTray(show, a.cfg.appIcon())
 		a.shell.setAppIcon = func(id string) error {
@@ -269,14 +272,24 @@ func addTray(show func(), iconID string) *mygo.Tray {
 		})
 	}
 	menu := menuFor(mygo.App.Locale())
-	stopLocale := mygo.App.OnLocaleChanged(func(tag string) { menu = menuFor(tag) })
-	tray.OnClick(show)
-	// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
-	tray.OnRightClick(func() {
-		tray.SetMenu(menu)
-		defer tray.SetMenu(nil)
-		tray.PopUpMenu()
+	stopLocale := mygo.App.OnLocaleChanged(func(tag string) {
+		menu = menuFor(tag)
+		if macUI {
+			tray.SetMenu(menu)
+		}
 	})
+	if macUI {
+		// 菜单栏图标单击就出菜单
+		tray.SetMenu(menu)
+	} else {
+		tray.OnClick(show)
+		// 菜单只在弹出时装上：一直挂着的话左键也会被菜单吃掉
+		tray.OnRightClick(func() {
+			tray.SetMenu(menu)
+			defer tray.SetMenu(nil)
+			tray.PopUpMenu()
+		})
+	}
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		stopLocale()
 		tray.Destroy()

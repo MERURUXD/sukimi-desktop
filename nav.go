@@ -41,22 +41,43 @@ func navTheme(t *ui.Theme) *ui.Theme {
 
 // 固定 key：前面详情背景和飞行封面进出时不能顶掉侧栏（以及内部算高度的 box）的状态。
 func (a *app) sidebar(c *ui.Context) {
-	side := ui.Column(c.Key("sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(12, 0, 0).
+	// 有红绿灯时顶行提上去与它同高，左边让给它
+	lights := c.TitleBar().Left > 0
+	top := float32(12)
+	if lights {
+		top = barH/2 - 16
+	}
+	side := ui.Column(c.Key("sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).Padding(top, 0, 0).
 		Radius(chromeR).DragWindow()
 	sideH := side.LayoutBounds().H
 	sidebarGlass(side).Children(func() {
 		if a.section == sectionSettings {
-			a.settingsHead(c)
-			a.nav(c, &a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), max(sideH-46, 0), a.settingsNav)
+			head := float32(46)
+			if lights {
+				a.sideTopRow(c, "")
+				head += 32
+			}
+			a.settingsHead(c, !lights)
+			a.nav(c, &a.settingsTab, "settings-nav", locales.In(c.Locale()).NavSettingsTabs(), max(sideH-head, 0), a.settingsNav)
 			return
 		}
-		ui.Row(c).Height(32).Padding(0, 10, 0, 18).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Sukimi").FontSize(fontTitle).Bold().Height(32).Padding(6, 0, 0)
-			ui.Spacer(c)
-			a.themeToggle(c)
-		})
+		title := "Sukimi"
+		if lights {
+			title = ""
+		}
+		a.sideTopRow(c, title)
 		a.globalSearch(c)
 		a.nav(c, &a.section, "main-nav", locales.In(c.Locale()).NavNavigation(), max(sideH-92, 0), a.navList)
+	})
+}
+
+func (a *app) sideTopRow(c *ui.Context, title string) {
+	ui.Row(c).Height(32).Padding(0, 10, 0, 18).AlignItems(ui.Center).Children(func() {
+		if title != "" {
+			ui.Text(c, title).FontSize(fontTitle).Bold().Height(32).Padding(6, 0, 0)
+		}
+		ui.Spacer(c)
+		a.themeToggle(c)
 	})
 }
 

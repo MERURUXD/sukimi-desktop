@@ -75,6 +75,16 @@ func (msgs Messages) AppTrayQuit() string {
 	return Catalog.Format(msgs.locale, "appTrayQuit", nil)
 }
 
+// AppMenuSettings says "设置…"
+// in the language the app shows.
+func AppMenuSettings() string { return In(i18n.Locale()).AppMenuSettings() }
+
+// AppMenuSettings says "设置…"
+// in the language of msgs.
+func (msgs Messages) AppMenuSettings() string {
+	return Catalog.Format(msgs.locale, "appMenuSettings", nil)
+}
+
 // AuthAddressRequired says "请填写服务端地址"
 // in the language the app shows.
 func AuthAddressRequired() string { return In(i18n.Locale()).AuthAddressRequired() }
@@ -2227,6 +2237,16 @@ func CloseMinimizeToTray() string { return In(i18n.Locale()).CloseMinimizeToTray
 // in the language of msgs.
 func (msgs Messages) CloseMinimizeToTray() string {
 	return Catalog.Format(msgs.locale, "closeMinimizeToTray", nil)
+}
+
+// CloseMinimizeToTrayMac says "收到菜单栏"
+// in the language the app shows.
+func CloseMinimizeToTrayMac() string { return In(i18n.Locale()).CloseMinimizeToTrayMac() }
+
+// CloseMinimizeToTrayMac says "收到菜单栏"
+// in the language of msgs.
+func (msgs Messages) CloseMinimizeToTrayMac() string {
+	return Catalog.Format(msgs.locale, "closeMinimizeToTrayMac", nil)
 }
 
 // ClosePromptHint says "可在「设置 › 通用」中更改"
@@ -12431,14 +12451,14 @@ func (msgs Messages) ReaderFitHeight() string {
 	return Catalog.Format(msgs.locale, "readerFitHeight", nil)
 }
 
-// ReaderFitHint says "按 Ctrl + 滚轮或双指捏合缩放"
+// ReaderFitHint says "按 {key} + 滚轮或双指捏合缩放"
 // in the language the app shows.
-func ReaderFitHint() string { return In(i18n.Locale()).ReaderFitHint() }
+func ReaderFitHint(key string) string { return In(i18n.Locale()).ReaderFitHint(key) }
 
-// ReaderFitHint says "按 Ctrl + 滚轮或双指捏合缩放"
+// ReaderFitHint says "按 {key} + 滚轮或双指捏合缩放"
 // in the language of msgs.
-func (msgs Messages) ReaderFitHint() string {
-	return Catalog.Format(msgs.locale, "readerFitHint", nil)
+func (msgs Messages) ReaderFitHint(key string) string {
+	return Catalog.Format(msgs.locale, "readerFitHint", map[string]any{"key": key})
 }
 
 // ReaderFitOriginal says "原始大小"
@@ -13831,6 +13851,16 @@ func (msgs Messages) SettingsAppIconHint() string {
 	return Catalog.Format(msgs.locale, "settingsAppIconHint", nil)
 }
 
+// SettingsAppIconHintMac says "仅更改运行时的 Dock 与菜单栏图标，不改变访达中的应用图标"
+// in the language the app shows.
+func SettingsAppIconHintMac() string { return In(i18n.Locale()).SettingsAppIconHintMac() }
+
+// SettingsAppIconHintMac says "仅更改运行时的 Dock 与菜单栏图标，不改变访达中的应用图标"
+// in the language of msgs.
+func (msgs Messages) SettingsAppIconHintMac() string {
+	return Catalog.Format(msgs.locale, "settingsAppIconHintMac", nil)
+}
+
 // SettingsAppIconInk says "墨纸"
 // in the language the app shows.
 func SettingsAppIconInk() string { return In(i18n.Locale()).SettingsAppIconInk() }
@@ -14737,6 +14767,16 @@ func SettingsCloseToTray() string { return In(i18n.Locale()).SettingsCloseToTray
 // in the language of msgs.
 func (msgs Messages) SettingsCloseToTray() string {
 	return Catalog.Format(msgs.locale, "settingsCloseToTray", nil)
+}
+
+// SettingsCloseToTrayMac says "收到菜单栏"
+// in the language the app shows.
+func SettingsCloseToTrayMac() string { return In(i18n.Locale()).SettingsCloseToTrayMac() }
+
+// SettingsCloseToTrayMac says "收到菜单栏"
+// in the language of msgs.
+func (msgs Messages) SettingsCloseToTrayMac() string {
+	return Catalog.Format(msgs.locale, "settingsCloseToTrayMac", nil)
 }
 
 // SettingsCloudflare says "Cloudflare 验证（FlareSolverr）"
@@ -17897,6 +17937,16 @@ func (msgs Messages) SettingsReduceMotionHint() string {
 	return Catalog.Format(msgs.locale, "settingsReduceMotionHint", nil)
 }
 
+// SettingsReduceMotionHintMac says "在「系统设置 › 辅助功能 › 动态效果」中更改"
+// in the language the app shows.
+func SettingsReduceMotionHintMac() string { return In(i18n.Locale()).SettingsReduceMotionHintMac() }
+
+// SettingsReduceMotionHintMac says "在「系统设置 › 辅助功能 › 动态效果」中更改"
+// in the language of msgs.
+func (msgs Messages) SettingsReduceMotionHintMac() string {
+	return Catalog.Format(msgs.locale, "settingsReduceMotionHintMac", nil)
+}
+
 // SettingsRefreshMangaInfo says "同时刷新漫画信息"
 // in the language the app shows.
 func SettingsRefreshMangaInfo() string { return In(i18n.Locale()).SettingsRefreshMangaInfo() }
@@ -19095,6 +19145,16 @@ func (msgs Messages) SettingsStartAtLogin() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLogin", nil)
 }
 
+// SettingsStartAtLoginMac says "登录时启动"
+// in the language the app shows.
+func SettingsStartAtLoginMac() string { return In(i18n.Locale()).SettingsStartAtLoginMac() }
+
+// SettingsStartAtLoginMac says "登录时启动"
+// in the language of msgs.
+func (msgs Messages) SettingsStartAtLoginMac() string {
+	return Catalog.Format(msgs.locale, "settingsStartAtLoginMac", nil)
+}
+
 // SettingsStartAtLoginFailed says "开机启动设置失败：{detail}"
 // in the language the app shows.
 func SettingsStartAtLoginFailed(detail string) string {
@@ -19115,6 +19175,16 @@ func SettingsStartAtLoginHint() string { return In(i18n.Locale()).SettingsStartA
 // in the language of msgs.
 func (msgs Messages) SettingsStartAtLoginHint() string {
 	return Catalog.Format(msgs.locale, "settingsStartAtLoginHint", nil)
+}
+
+// SettingsStartAtLoginHintMac says "启动后驻留在菜单栏，不打开窗口"
+// in the language the app shows.
+func SettingsStartAtLoginHintMac() string { return In(i18n.Locale()).SettingsStartAtLoginHintMac() }
+
+// SettingsStartAtLoginHintMac says "启动后驻留在菜单栏，不打开窗口"
+// in the language of msgs.
+func (msgs Messages) SettingsStartAtLoginHintMac() string {
+	return Catalog.Format(msgs.locale, "settingsStartAtLoginHintMac", nil)
 }
 
 // SettingsStartRestore says "开始恢复"

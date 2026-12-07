@@ -32,7 +32,7 @@ func (a *app) setAppIcon(id string) {
 func (a *app) appIconSetting(c *ui.Context) {
 	m := locales.In(c.Locale())
 	cur := a.cfg.appIcon()
-	settingRow(c, m.SettingsAppIcon(), m.SettingsAppIconHint(), func() {
+	settingRow(c, m.SettingsAppIcon(), forOS(m.SettingsAppIconHintMac(), m.SettingsAppIconHint()), func() {
 		ui.Row(c).Gap(8).Shrink(0).Children(func() {
 			for _, opt := range appIconOptions(m) {
 				on := opt.value == cur

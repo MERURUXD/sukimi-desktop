@@ -18,13 +18,20 @@ const (
 	ctrlH    = barBtn              // 与条内按钮等高，吸顶后可直接收进顶条
 	ctrlR    = ctrlH / 2
 	capsW    = 3*barBtn + 2*barPad
-	capsRoom = 14 + capsW + 12
 	dragH    = edge + barH
 	chromeR  = 20
 	navInset = 8 // 侧栏项离侧栏边缘的距离（含玻璃 1 DIP 透明边）
 	itemR    = chromeR - navInset
 	capsR    = barH / 2
 )
+
+// capsRoom 是右上角要给窗口按钮胶囊留出的宽度；macOS 上没有胶囊，只留边距。
+func capsRoom() float32 {
+	if macUI {
+		return 14
+	}
+	return 14 + capsW + 12
+}
 
 // 返回的键盘快捷键同 mygo 的路由：macOS 是 ⌘[（Option+← 在文本框里按词移动），其他系统是 Alt+←。
 var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
@@ -58,11 +65,14 @@ func (a *app) windowChrome(c *ui.Context) {
 }
 
 func (a *app) dragStrip(c *ui.Context) {
-	ui.Box(c.Key("dragStrip")).Absolute().Top(0).Left(0).Right(capsRoom).Height(dragH).DragWindow()
+	ui.Box(c.Key("dragStrip")).Absolute().Top(0).Left(0).Right(capsRoom()).Height(dragH).DragWindow()
 }
 
 // MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
 func (a *app) windowButtons(c *ui.Context) ui.Element {
+	if macUI {
+		return ui.Element{}
+	}
 	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
 	caps := ui.Row(c.Key("windowButtons")).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
 	return caps.Material(liquid{}).Border(1, ui.Transparent).Children(func() {

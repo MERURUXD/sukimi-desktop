@@ -11,7 +11,7 @@ import (
 
 func settingsCloseOptions(m locales.Messages) []option {
 	return []option{
-		{value: "tray", label: m.SettingsCloseToTray()},
+		{value: "tray", label: forOS(m.SettingsCloseToTrayMac(), m.SettingsCloseToTray())},
 		{value: "quit", label: m.SettingsCloseQuit()},
 	}
 }

@@ -1,0 +1,87 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// 界面测试默认按自绘窗口按钮、托盘与 Ctrl 那一套跑，在哪个系统上结果都一样；macOS 的另行打开测。
+func init() { macUI = false }
+
+// lights 是 macOS 上红绿灯占的地方。
+var lights = ui.TitleBar{Height: 68, Left: 87, Bottom: 41}
+
+// onMac 按 macOS 的习惯排界面，红绿灯占着左上角。
+func onMac(h *harness) {
+	setForTest(h.t, &macUI, true)
+	h.tt.SetTitleBar(lights)
+	h.tt.Frame()
+}
+
+func clearOfLights(t *testing.T, h *harness, label string) {
+	t.Helper()
+	r, ok := h.tt.Find(label)
+	if !ok {
+		t.Fatalf("找不到 %q", label)
+	}
+	if r.X < lights.Left && r.Y < lights.Bottom {
+		t.Errorf("%q 在 %+v，压在红绿灯上", label, r)
+	}
+}
+
+func TestMacChromeKeepsClearOfTrafficLights(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	onMac(h)
+	for _, label := range []string{zh.ChromeMinimize(), zh.ChromeMaximize(), zh.ChromeClose()} {
+		if h.tt.HasText(label) {
+			t.Errorf("有红绿灯时仍画着自绘的 %q", label)
+		}
+	}
+	clearOfLights(t, h, zh.NavSearchAll())
+	h.a.openSettingsCommand()
+	h.tt.Frame()
+	h.tt.Frame()
+	if h.a.section != sectionSettings {
+		t.Fatalf("「设置…」没进设置页：%q", h.a.section)
+	}
+	clearOfLights(t, h, zh.SettingsActionBack())
+}
+
+func TestMacReaderKeepsClearOfTrafficLights(t *testing.T) {
+	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
+	onMac(h)
+	clearOfLights(t, h, zh.ReaderBack())
+	if h.tt.HasText(zh.ChromeClose()) {
+		t.Error("阅读器里仍画着自绘的关闭按钮")
+	}
+	h.a.openSettingsCommand()
+	if h.a.screen != screenReader || h.a.reader.pop != popSettings {
+		t.Errorf("阅读器里的「设置…」应打开阅读设置面板：screen=%v pop=%v", h.a.screen, h.a.reader.pop)
+	}
+
+	// ⌘ + 滚轮缩放
+	r := h.a.reader
+	h.a.pagedInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Super, DY: -1, X: 500, Y: 400})
+	if r.zoom != 1.25 {
+		t.Errorf("⌘+滚轮没有放大：%v", r.zoom)
+	}
+}
+
+func TestMacWording(t *testing.T) {
+	h := newHarness(t, "NONE", nil, "")
+	h.connect()
+	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
+	onMac(h)
+	h.a.cfg.OnClose = ""
+	if h.a.allowClose() {
+		t.Fatal("没选过时应先询问")
+	}
+	h.tt.Frame()
+	h.tt.Frame()
+	if !h.tt.HasText(zh.CloseMinimizeToTrayMac()) || h.tt.HasText(zh.CloseMinimizeToTray()) {
+		t.Error("关窗询问没有换成菜单栏的说法")
+	}
+}
