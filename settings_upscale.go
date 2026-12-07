@@ -1,8 +1,11 @@
 package main
 
 import (
+	"strconv"
+
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +26,98 @@ func (a *app) upscaleSettings() {
 }
 
 func (a *app) upscaleRows(m locales.Messages) {
-	unported("settings_upscale.go:app.upscaleRows")
+	ui.Dynamic(func() {
+		epoch.Get()
+		installed := a.upscaleInstalled()
+
+		for _, spec := range a.upscaleManager().Engines() {
+			spec := spec
+			title, roleHint := upscaleEngineLabel(m, spec.ID)
+			job := a.upscale.installing[spec.ID]
+			isInstalled := installed[spec.ID]
+			requiresMissing := spec.RequiresEngine != "" && !installed[spec.RequiresEngine]
+			hint := roleHint
+			if job != nil {
+				pct := 0
+				if job.total > 0 {
+					pct = min(100, max(0, int(job.done*100/job.total)))
+				}
+				hint = m.SettingsUpscaleDownloading(pct)
+			} else if isInstalled {
+				if requiresMissing {
+					hint = m.SettingsUpscaleRequiresBase()
+				} else {
+					hint = m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
+				}
+			}
+			settingRow(title, hint, func() {
+				ui.Row().Key("upscale-engine-"+string(spec.ID)).Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					switch {
+					case job != nil:
+						spinner().Style(s.Width(16), s.Height(16))
+						softButton(m.SettingsUpscaleCancel()).OnClick(act(func() {
+							a.cancelEngineInstall(spec.ID)
+						}))
+					case isInstalled:
+						softButton(m.SettingsUpscaleUninstall()).OnClick(act(func() {
+							a.uninstallEngine(spec.ID)
+						}))
+					default:
+						softButton(m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).
+							Disabled(requiresMissing).
+							OnClick(act(func() {
+								a.startEngineInstall(spec.ID)
+							}))
+					}
+				})
+			})
+			if msg := a.upscale.err[spec.ID]; msg != "" {
+				settingsProblem(msg, nil)
+			}
+		}
+
+		hasAI := upscale.HasInstalled(installed)
+		cf := a.cfg
+		if hasAI {
+			activeModel := cf.upscaleModel()
+			if !upscale.ModelAvailable(activeModel, installed) {
+				activeModel = upscale.ModelWaifu2xV3Art
+			}
+			a.settingPick("settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
+				pairs(upscaleModelOptions(m, installed)), string(activeModel), false, a.setUpscaleModel)
+		}
+
+		if a.upscaleCache() != nil {
+			if !a.upscale.cacheKnown {
+				a.refreshUpscaleCacheUsage()
+			}
+			if hasAI || a.upscale.cacheBytes > 0 {
+				limitMB := cf.UpscaleCacheLimitMB
+				if limitMB <= 0 {
+					limitMB = upscaleCacheLimitDefaultMB
+				}
+				a.settingText("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
+					textOpts{number: true, unit: "MB"}, func(v string) error {
+						n, err := strconv.Atoi(v)
+						if err != nil || n < 1 {
+							return localizedSettingError(m.SettingsUpscaleCacheLimitError())
+						}
+						a.cfg.UpscaleCacheLimitMB = n
+						a.saveConfig()
+						if root := a.upscaleCacheRoot(); root != "" {
+							upscale.Trim(root, a.cfg.upscaleCacheLimit())
+							a.refreshUpscaleCacheUsage()
+						}
+						return nil
+					})
+				settingRow(m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
+					softButton(m.SettingsUpscaleClearCache()).
+						Disabled(a.upscale.cacheBytes == 0).
+						OnClick(act(a.clearUpscaleCache))
+				})
+			}
+		}
+	})
 }
 
 func (a *app) upscalePluginAvailable() bool {

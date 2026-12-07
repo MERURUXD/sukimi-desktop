@@ -88,7 +88,60 @@ type textOpts struct {
 }
 
 func (a *app) settingText(key, label, hint, value string, o textOpts, save func(string) error) {
-	unported("settings_controls.go:app.settingText")
+	c := ui.Current()
+	off := o.off || o.why != ""
+	m := locales.In(c.Locale())
+	d := a.draftText(key, value)
+	commit := act(func() {
+		if off || d.text == d.base {
+			return
+		}
+		if err := save(strings.TrimSpace(d.text)); err != nil {
+			d.err = func(m locales.Messages) string { return settingsErrorMessage(m, err) }
+			d.errText = d.text
+			return
+		}
+		d.clearErr()
+	})
+	w := o.width
+	switch {
+	case w > 0:
+	case o.wide:
+		w = 280
+	case o.number:
+		w = 110
+	default:
+		w = 180
+	}
+	var offFn func() bool
+	if off {
+		offFn = func() bool { return true }
+	}
+	var whyFn func() string
+	if o.why != "" {
+		whyFn = func() string { return o.why }
+	}
+	settingRowWith(label, hint, settingOpts{off: offFn, why: whyFn}, func() {
+		ui.Row().Key("txt-"+key).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+			dirty := live(func() bool { return !off && d.text != d.base })
+			ui.Show(dirty, func() {
+				softButton(m.SettingsActionUndo()).OnClick(act(func() {
+					d.text = d.base
+					d.clearErr()
+				}))
+				settingsSolidButton("settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
+			})
+			_, in := kitTextInput(&d.text, kitInputOpts{
+				Size: sizeSM, Width: w, Label: label, Placeholder: o.placeholder,
+				Unit: o.unit, Password: o.password, Disabled: off,
+				InvalidFn: live(func() bool { return d.err != nil }),
+			})
+			in.OnSubmit(commit)
+		})
+	})
+	settingsShow(live(func() bool { return d.err != nil }), func() {
+		settingsProblem(d.err(m), nil)
+	})
 }
 
 func parseCount(m locales.Messages, s, what string) (int, error) {
@@ -101,19 +154,31 @@ func parseCount(m locales.Messages, s, what string) (int, error) {
 
 // 设置页的几选一一律用下拉，与网页版一致；返回按钮供调用方取位置。
 func (a *app) settingPick(key, label, hint string, opts [][2]string, value string, off bool, set func(string)) ui.Element {
+	return a.settingPickLive(key, label, hint, func() [][2]string { return opts }, func() string { return value }, func() bool { return off }, set)
+}
+
+func (a *app) settingPickLive(key, label, hint string, getOpts func() [][2]string, getVal func() string, off func() bool, set func(string)) ui.Element {
 	var b ui.Element
-	shown := value
-	for _, o := range opts {
-		if o[0] == value {
-			shown = o[1]
+	shown := func() string {
+		v := getVal()
+		for _, o := range getOpts() {
+			if o[0] == v {
+				return o[1]
+			}
 		}
+		return v
 	}
 	settingRow(label, hint, func() {
-		items := make([]menuChoice, 0, len(opts))
-		for _, o := range opts {
-			items = append(items, menuChoice{label: o[1], on: o[0] == value, do: func() { set(o[0]) }})
-		}
-		b = a.settingValueMenu("pick-"+key, label, shown, off, items)
+		b = a.settingValueMenuLive("pick-"+key, label, shown, off, func() []menuChoice {
+			v := getVal()
+			opts := getOpts()
+			items := make([]menuChoice, 0, len(opts))
+			for _, o := range opts {
+				o := o
+				items = append(items, menuChoice{label: o[1], on: o[0] == v, do: func() { set(o[0]) }})
+			}
+			return items
+		})
 	})
 	return b
 }
@@ -121,7 +186,40 @@ func (a *app) settingPick(key, label, hint string, opts [][2]string, value strin
 // settingValueMenu 是设置行右侧的下拉：不画胶囊，只有当前值与上下箭头，宽度随文字，不设上限；
 // 点开时仍从这一块水滴变形成菜单。
 func (a *app) settingValueMenu(key, label, shown string, off bool, items []menuChoice) ui.Element {
-	panic(unported("settings_controls.go:app.settingValueMenu"))
+	return a.settingValueMenuLive(key, label, func() string { return shown }, func() bool { return off }, func() []menuChoice { return items })
+}
+
+func (a *app) settingValueMenuLive(key, label string, shown func() string, off func() bool, items func() []menuChoice) ui.Element {
+	c := ui.Current()
+	tk := kitTokens()
+	m := locales.In(c.Locale())
+	if off == nil {
+		off = func() bool { return false }
+	}
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	b := ui.ButtonBase().Key(key).Label(func() string { return m.SettingsPickerAria(label, shown()) }).Disabled(off).Style(
+		style.Height(32), style.Gap(6), style.Radius(settingsTileR), style.NoShrink(true), style.Align(style.Center),
+		style.Disabled(style.Opacity(0.45)),
+	)
+	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	b.Children(func() {
+		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.NoShrink(true), style.TextColor(func() style.Color {
+			if hov.Get() && !off() {
+				return tk.Ink
+			}
+			return tk.InkSecondary
+		}))
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: ui.Untrack(off)})
+	})
+	glyph := func() {
+		ui.Row().Style(style.Width(b.Bounds().W), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(shown()).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.NoShrink(true))
+			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
+		})
+	}
+	a.choiceMenuLive(key, b, style.AnchorTopEnd, label, popSource{tint: style.Transparent, hovered: &hovBool, glyph: glyph}, items)
+	return b
 }
 
 func (a *app) pickButton(key, label, shown string, off bool, items []menuChoice) ui.Element {
@@ -130,7 +228,29 @@ func (a *app) pickButton(key, label, shown string, off bool, items []menuChoice)
 
 // at 是菜单对齐按钮的哪个角：靠右的控件列往左展开，靠左排的字段往右展开。
 func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, items []menuChoice) ui.Element {
-	panic(unported("settings_controls.go:app.pickButtonAt"))
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	b := glassButton(ui.ButtonBase().Key(key).Label(m.SettingsPickerAria(label, shown)).Disabled(off).Style(
+		style.Height(32), style.MaxWidth(240), style.Padding(0, 12, 0, 14), style.Gap(6),
+		style.Radius(16), style.NoShrink(true), style.Align(style.Center),
+		style.Disabled(style.Opacity(0.45)),
+	), t, false)
+	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	b.Children(func() {
+		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: off})
+	})
+	glyph := func() {
+		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
+		})
+	}
+	a.choiceMenu(key, b, at, label, popSource{glass: true, hovered: &hovBool, glyph: glyph}, items)
+	return b
 }
 
 func saveProblem(err string, retry func()) {

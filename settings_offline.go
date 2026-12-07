@@ -19,7 +19,83 @@ var openOffline = offline.Open
 
 // 离线阅读设置仅保存在本机配置，不提交服务端。
 func (a *app) offlineSettings() {
-	unported("settings_offline.go:app.offlineSettings")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	if a.offlineRoot == "" {
+		settingsSection(m.SettingsOfflineReading(), "", func() { settingsNote(m.SettingsOfflineNoDirectory()) })
+		return
+	}
+	st := a.offStore()
+	meta := ""
+	if st != nil {
+		meta = m.SettingsOfflineStored(st.Count(), sizeText(m, st.Usage()))
+	}
+	note := m.SettingsOfflineExplanation()
+	if meta != "" {
+		note = meta + "\n" + note
+	}
+	moving := live(func() bool { return a.offlineMoving })
+	locked := live(func() bool { return a.offlineMoving || a.offlineOrphans.busy })
+	settingsBusySection(m.SettingsOfflineReading(), note, moving, func() {
+		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
+			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, a.offlineOpenErr)), act(func() {
+				a.reopenOffline(a.cfg.lastAccount(), false)
+			}))
+		})
+		settingRow(m.SettingsOfflineLocation(), a.offlineRoot, func() {
+			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				softButton(m.SettingsActionOpenFolder()).Disabled(moving).OnClick(act(func() {
+					if err := a.openOfflineDir(); err != nil {
+						a.fail(settingsErrorMessage(m, err))
+					}
+				}))
+				softButton(m.SettingsOfflineChange()).Disabled(locked).OnClick(act(func() {
+					if err := a.pickOfflineDir(); err != nil {
+						a.fail(settingsErrorMessage(m, err))
+					}
+				}))
+			})
+		})
+		gb := a.cfg.OfflineLimitGB
+		if gb <= 0 {
+			gb = offlineDefaultGB
+		}
+		a.settingText("offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), strconv.Itoa(gb),
+			textOpts{number: true, unit: "GB"}, func(v string) error {
+				n, err := strconv.Atoi(v)
+				if err != nil || n < 1 {
+					return localizedSettingError(m.SettingsOfflineLimitError())
+				}
+				a.cfg.OfflineLimitGB = n
+				a.saveConfig()
+				return nil
+			})
+		settingSwitchKey("settings-offline-delete-after-read", m.SettingsOfflineDeleteAfterRead(), m.SettingsOfflineDeleteAfterReadHint(),
+			live(func() bool { return a.cfg.OfflineExpireDays > 0 }), nil, func(v bool) {
+				if v {
+					a.cfg.OfflineExpireDays = 7
+				} else {
+					a.cfg.OfflineExpireDays = 0
+				}
+				a.saveConfig()
+				a.offlineExpire()
+			})
+		settingsShow(live(func() bool { return a.cfg.OfflineExpireDays > 0 }), func() {
+			settingsSub(func() {
+				a.settingText("offline-days", m.SettingsOfflineDeleteAfterDays(), "", strconv.Itoa(a.cfg.OfflineExpireDays), textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
+					n, err := strconv.Atoi(v)
+					if err != nil || n < 1 {
+						return localizedSettingError(m.SettingsOfflineDaysError())
+					}
+					a.cfg.OfflineExpireDays = n
+					a.saveConfig()
+					a.offlineExpire()
+					return nil
+				})
+			})
+		})
+	})
+	a.offlineOrphanRows()
 }
 
 // offlineOrphans 是同一地址换了后端后再也打不开的离线目录（offline.Orphans），打开设置页时重数。

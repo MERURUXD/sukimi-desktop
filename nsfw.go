@@ -258,7 +258,60 @@ func (a *app) allNSFW(ms []*manga) bool {
 }
 
 func (a *app) nsfwSettings() {
-	unported("nsfw.go:app.nsfwSettings")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	if a.settingsFresh {
+		a.loadMarks(marks.NSFW)
+		if a.browse == nil {
+			a.openBrowse()
+		}
+	}
+	settingsSection(m.LibraryPrivacy(), "", func() {
+		settingSwitch(m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), live(func() bool { return a.cfg.nsfwHide() }), nil, func(v bool) {
+			a.cfg.NSFWHide = onOff(v)
+			a.saveConfig()
+		})
+		settingSwitch(m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), live(func() bool { return a.cfg.nsfwBlur() }), nil, func(v bool) {
+			a.cfg.setNSFWBlur(v)
+			a.saveConfig()
+		})
+		settingSwitch(m.LibraryRevealTemporarily(), m.LibraryRevealTemporarilyHint(), live(func() bool { return a.nsfwRevealed }), nil, func(v bool) {
+			a.nsfwRevealed = v
+		})
+		ui.Dynamic(func() {
+			epoch.Get()
+			if !a.marksReady(marks.NSFW) {
+				switch l := a.marks.loads[marks.NSFW]; {
+				case a.marks.noUser:
+					settingsNote(m.LibraryNSFWNoUser())
+				case l != nil && l.err != nil && !l.busy:
+					settingsProblem(m.LibraryNSFWLoadFailed(l.err(m)), act(func() { a.loadMarks(marks.NSFW) }))
+				}
+				return
+			}
+			cats, sources := a.nsfwTargets()
+			if len(cats)+len(sources) == 0 {
+				return
+			}
+			k := a.nsfwMarks()
+			n := 0
+			for _, cat := range cats {
+				if k.Categories[cat.id] {
+					n++
+				}
+			}
+			for _, sr := range sources {
+				if k.Sources[sr.id] {
+					n++
+				}
+			}
+			value := ""
+			if n > 0 {
+				value = m.SettingsNSFWMarkedCount(n)
+			}
+			settingsLink("settings-nsfw-marks", m.SettingsNSFWMarks(), "", value, act(func() { a.openSettingsPage(pageNSFWMarks) }))
+		})
+	})
 }
 
 // nsfwTargets 是能整体标为 NSFW 的用户分类（不含默认分类）与非本地来源。
@@ -280,5 +333,44 @@ func (a *app) nsfwTargets() (cats []category, sources []source) {
 
 // nsfwMarksPage 是「外观 › NSFW 分类与来源」二级页：整个分类或来源的作品都按 NSFW 处理。
 func (a *app) nsfwMarksPage() {
-	unported("nsfw.go:app.nsfwMarksPage")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Dynamic(func() {
+		epoch.Get()
+		if !a.marksReady(marks.NSFW) {
+			settingsSection("", "", func() { settingsLoading() })
+			return
+		}
+		cats, sources := a.nsfwTargets()
+		if len(cats) == 0 && len(sources) == 0 {
+			settingsSection("", "", func() { settingsNote(m.SettingsNSFWMarksEmpty()) })
+			return
+		}
+		if len(cats) > 0 {
+			settingsSection(m.LibraryAllCategoryNSFW(), "", func() {
+				for _, cat := range cats {
+					cat := cat
+					key := marks.NSFWCategoryKey(cat.id)
+					ui.Column().Key(key).Children(func() {
+						settingSwitch(cat.name, "", live(func() bool { return a.nsfwMarks().Categories[cat.id] }),
+							live(func() bool { return a.nsfwKeyPending(key) }),
+							func(v bool) { a.setNSFWCategory(cat.id, v) })
+					})
+				}
+			})
+		}
+		if len(sources) > 0 {
+			settingsSection(m.LibraryAllSourceNSFW(), m.LibraryAllSourceNSFWHint(), func() {
+				for _, sr := range sources {
+					sr := sr
+					key := marks.NSFWSourceKey(sr.id)
+					ui.Column().Key(key).Children(func() {
+						settingSwitch(sr.name, languageName(m, langGroup(sr.lang)), live(func() bool { return a.nsfwMarks().Sources[sr.id] }),
+							live(func() bool { return a.nsfwKeyPending(key) }),
+							func(v bool) { a.setNSFWSource(sr.id, v) })
+					})
+				}
+			})
+		}
+	})
 }

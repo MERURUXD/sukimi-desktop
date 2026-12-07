@@ -67,7 +67,15 @@ func (a *app) windowChrome() {
 }
 
 func (a *app) dragStrip() {
-	ui.Box().Key("dragStrip").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(capsRoom()), s.Height(dragH)).DragWindow()
+	ui.Box().Key("dragStrip").DragWindow().Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(capsRoom()),
+		s.Height(live(func() s.Length {
+			if a.section == sectionSettings && a.settingsPage != "" {
+				return s.Px(shelfTop)
+			}
+			return s.Px(dragH)
+		})),
+	)
 }
 
 // MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。

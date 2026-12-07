@@ -224,6 +224,7 @@ func (a *app) navList(t *ui.Theme) {
 			if shown := a.shownDetail(); shown != nil && n.section == shown.host() {
 				a.closeDetail()
 			}
+			a.section = n.section
 		}))
 		item.Children(func() {
 			navGlyphLive(t, hov.Get, n.motion, 12, (34-navGlyphSize)/2, on, func() bool { return a.mainNav.Valid() && a.mainNav.Focused() })
