@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -45,7 +46,8 @@ type weekCoverMatch struct {
 // fresh 仅在刚切换后的短暂窗口为真，用于区分新进场元素与滚动/返回重现的元素。
 type weekMotion struct{ fresh, moving bool }
 
-func (w *homeWeek) motion(c *ui.Context) weekMotion {
+func (w *homeWeek) motion() weekMotion {
+	c := ui.Current()
 	if c.Preferences().ReduceMotion {
 		return weekMotion{}
 	}
@@ -57,7 +59,8 @@ func (w *homeWeek) motion(c *ui.Context) weekMotion {
 	return weekMotion{fresh: d < weekEnterSince, moving: d < weekMoveSince}
 }
 
-func (w *homeWeek) railMotion(c *ui.Context) weekMotion {
+func (w *homeWeek) railMotion() weekMotion {
+	c := ui.Current()
 	if c.Preferences().ReduceMotion {
 		return weekMotion{}
 	}
@@ -70,13 +73,15 @@ func (w *homeWeek) railMotion(c *ui.Context) weekMotion {
 }
 
 // 借助 LayoutBounds()==0 判断首次排版（同帧多次重建亦稳定），通过 Pose 做纯绘制级回摆进场。
-func enterPose(c *ui.Context, e ui.Element, m weekMotion, from ui.Pose, an ui.Animation) {
+func enterPose(e ui.Element, m weekMotion, from style.Transform, an ui.Animation) {
+	c := ui.Current()
 	if !m.moving {
 		return
 	}
-	p := ui.Pose{}
+	p := style.Transform{}
 	if m.fresh && e.LayoutBounds() == (ui.Rect{}) {
 		p = from
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	}
 	e.AnimatePose(p, an)
@@ -85,17 +90,19 @@ func enterPose(c *ui.Context, e ui.Element, m weekMotion, from ui.Pose, an ui.An
 var weekTextFade = func() ui.Animation { a := weekFade; a.Delay = weekTextDelay; return a }()
 
 // 需配合中心 TransformOrigin，利用叠放与托盘封面均为 3:4 比例做等比缩放。
-func flipPose(from, to ui.Rect, deg float32) ui.Pose {
-	return ui.Pose{X: from.X + from.W/2 - to.X - to.W/2, Y: from.Y + from.H/2 - to.Y - to.H/2, Scale: from.W / to.W, Rotate: deg}
+func flipPose(from, to ui.Rect, deg float32) style.Transform {
+	return style.Transform{X: from.X + from.W/2 - to.X - to.W/2, Y: from.Y + from.H/2 - to.Y - to.H/2, Scale: from.W / to.W, Rotate: deg}
 }
 
 // 飞入封面首帧尚无 LayoutBounds，先隐藏（叠放封面同帧仍保留避免空帧），次帧起用 FLIP 姿势弹回。
-func weekTileCover(c *ui.Context, cover ui.Element, x homeTile) {
+func weekTileCover(cover ui.Element, x homeTile) {
+	c := ui.Current()
 	k, ok := x.match.(weekCoverMatch)
 	if !ok || x.wk == nil {
 		a := weekPushSpring
 		a.Delay = time.Duration(min(x.order, weekTileSteps)) * weekTileStep
-		enterPose(c, cover, x.motion, ui.Pose{Scale: weekTileFrom, Fade: 1}, a)
+		// TODO(mygo 1.0): style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade 1 was left out)
+		enterPose(cover, x.motion, style.Transform{Scale: weekTileFrom}, a)
 		return
 	}
 	if c.Preferences().ReduceMotion {
@@ -114,7 +121,8 @@ func weekTileCover(c *ui.Context, cover ui.Element, x homeTile) {
 	switch {
 	case seen:
 	case r.W == 0:
-		cover.Opacity(0)
+		cover.Style(ui.LiveOpacity(0))
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 		return
 	case x.motion.moving:
@@ -125,7 +133,7 @@ func weekTileCover(c *ui.Context, cover ui.Element, x homeTile) {
 		}
 	}
 	if x.motion.moving {
-		cover.AnimatePose(ui.Pose{}, weekFlySpring)
+		cover.AnimatePose(style.Transform{}, weekFlySpring)
 	}
 }
 
@@ -135,7 +143,8 @@ type stackFrom struct {
 }
 
 // 飞回封面首帧先隐藏（托盘拷贝此时在原处淡出），次帧起从托盘位置转正并弹回叠放状态。
-func weekStackCover(c *ui.Context, w *homeWeek, cover ui.Element, k weekCoverMatch, deg float32, m weekMotion) {
+func weekStackCover(w *homeWeek, cover ui.Element, k weekCoverMatch, deg float32, m weekMotion) {
+	c := ui.Current()
 	if c.Preferences().ReduceMotion {
 		return
 	}
@@ -148,7 +157,8 @@ func weekStackCover(c *ui.Context, w *homeWeek, cover ui.Element, k weekCoverMat
 	}
 	if from, ok := w.backFrom[k]; ok && m.moving {
 		if r.W == 0 {
-			cover.Opacity(0)
+			cover.Style(ui.LiveOpacity(0))
+			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 			c.Invalidate()
 			return
 		}
@@ -158,6 +168,6 @@ func weekStackCover(c *ui.Context, w *homeWeek, cover ui.Element, k weekCoverMat
 		return
 	}
 	if m.moving {
-		cover.AnimatePose(ui.Pose{}, weekFlySpring)
+		cover.AnimatePose(style.Transform{}, weekFlySpring)
 	}
 }

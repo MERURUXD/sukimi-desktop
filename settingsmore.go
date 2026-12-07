@@ -2,11 +2,12 @@ package main
 
 import (
 	"errors"
-	"strconv"
+
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -26,32 +27,35 @@ func (a *app) categoryTabShown() bool {
 	return a.section == sectionSettings && a.settingsTab == "library"
 }
 
-func toolButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do func()) {
-	kitIconButton(c.Key(key), label, icon, kitButtonOpts{
+func toolButton(key, label string, icon *ui.SVG, off bool, do func()) {
+	// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
+	kitIconButton(label, icon, kitButtonOpts{
 		Variant:  btnGhost,
 		Size:     sizeSM,
 		Disabled: off,
 	}).OnClick(do)
 }
 
-func settingsSolidButton(c *ui.Context, key, label string, off bool, do func()) {
-	kitButton(c.Key("solid-"+key), label, kitButtonOpts{
+func settingsSolidButton(key, label string, off bool, do func()) {
+	// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+	kitButton(label, kitButtonOpts{
 		Variant:  btnPrimary,
 		Size:     sizeSM,
 		Disabled: off,
-	}).Padding(0, 16).OnClick(do)
+	}).Style(style.Padding(0, 16)).OnClick(do)
 }
 
-func rowText(c *ui.Context, title, sub string, subColor ui.Color) {
-	ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
-		ui.Text(c, title).FontSize(fontBody).FontWeight(500).SingleLine()
+func rowText(title, sub string, subColor style.Color) {
+	ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+		ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 		if sub != "" {
-			ui.Text(c, sub).FontSize(fontSmall).TextColor(subColor).SingleLine()
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(subColor), style.SingleLine(true))
 		}
 	})
 }
 
-func (a *app) categorySettings(c *ui.Context) {
+func (a *app) categorySettings() {
+	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	if a.settingsFresh && a.categoryManager != nil {
 		a.loadCategoryManager()
@@ -75,12 +79,12 @@ func (a *app) categorySettings(c *ui.Context) {
 	if d.renameID != 0 && m.find(d.renameID) == nil {
 		d.renameID = 0
 	}
-	settingsSection(c, msgs.SettingsCategories(), "", func() {
+	settingsSection(msgs.SettingsCategories(), "", func() {
 		if m.state.loading && !m.state.loaded {
-			settingsLoading(c)
+			settingsLoading()
 		}
 		if m.state.err != nil {
-			settingsProblem(c, m.state.err(locales.In(c.Locale())), a.loadCategoryManager)
+			settingsProblem(m.state.err(locales.In(c.Locale())), a.loadCategoryManager)
 		}
 		editable := m.visibleItems()
 		for _, k := range m.items {
@@ -90,18 +94,20 @@ func (a *app) categorySettings(c *ui.Context) {
 					pos = i
 				}
 			}
-			a.manageCategoryRow(c, m, k, pos, len(editable), busy)
+			a.manageCategoryRow(m, k, pos, len(editable), busy)
 		}
 		if m.state.loaded {
-			settingsForm(c, func() {
-				row, in := kitTextInput(c.Key("new-cat"), &d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), Disabled: busy})
+			settingsForm(func() {
+				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+				row, in := kitTextInput(&d.newCat, kitInputOpts{Size: sizeSM, Label: msgs.SettingsNewCategoryName(), Placeholder: msgs.SettingsNewCategoryName(), Disabled: busy})
 				row.Grow(1)
 				in.OnSubmit(a.submitNewCategory)
-				softButton(c.Key("settings-category-create"), msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(msgs.SettingsCategoryCreate()).Disabled(busy || strings.TrimSpace(d.newCat) == "").OnClick(a.submitNewCategory)
 			})
 		}
 		if m.actionProblem {
-			settingsProblem(c, m.actionText, nil)
+			settingsProblem(m.actionText, nil)
 		}
 	})
 }
@@ -125,36 +131,43 @@ func (a *app) submitNewCategory() {
 	a.createCategory(d.newCat)
 }
 
-func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCategory, pos, total int, busy bool) {
+func (a *app) manageCategoryRow(m *categoryManager, k managedCategory, pos, total int, busy bool) {
+	c := ui.Current()
 	msgs := locales.In(c.Locale())
-	t := c.Theme()
+
 	d := &a.drafts
 	id := k.id
-	tile := settingsTile(c.Key("cat" + strconv.Itoa(id)))
+	// TODO(mygo 1.0): settingsTile no longer takes a context: give the key to the element it makes with .Key
+	tile := settingsTile()
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	show := tile.Hovered() || tile.FocusWithin()
 	if show && pos >= 0 {
-		tk := kitTokens(c)
+		tk := kitTokens()
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		tile.Background(tk.Surface.Mix(tk.Ink, 0.04))
 	}
 	deleting := m.remove != nil && m.remove.id == id
 	tile.Children(func() {
-		ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			switch {
 			case deleting:
-				rowText(c, msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), t.TextMuted)
-				softButton(c.Key("settings-category-delete-cancel"), msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(a.cancelCategoryDeletion)
-				settingsSolidButton(c, "settings-category-delete-confirm", msgs.SettingsActionDelete(), busy, a.confirmCategoryDeletion)
+				rowText(msgs.SettingsCategoryDeletePrompt(k.name), msgs.SettingsCategoryDeleteHint(), style.Palette.TextMuted)
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(msgs.CommonCancel()).Disabled(!m.action.idle()).OnClick(a.cancelCategoryDeletion)
+				settingsSolidButton("settings-category-delete-confirm", msgs.SettingsActionDelete(), busy, a.confirmCategoryDeletion)
 			case pos >= 0 && d.renameID == id:
 				cancel := func() { d.renameID, d.renameSent = 0, false }
 				save := func() {
 					d.renameSent = true
 					a.renameCategory(id, d.rename)
 				}
-				row, in := kitTextInput(c.Key("rename"), &d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
+				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+				row, in := kitTextInput(&d.rename, kitInputOpts{Size: sizeSM, Label: msgs.SettingsCategoryName(), Disabled: busy})
 				row.Grow(1)
 				in.AutoFocus().OnSubmit(save).OnShortcut(0, ui.KeyEscape, cancel)
-				softButton(c.Key("settings-category-rename-cancel"), msgs.CommonCancel()).OnClick(cancel)
-				settingsSolidButton(c, "settings-category-rename-save", msgs.SettingsActionSave(), busy || strings.TrimSpace(d.rename) == "", save)
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(msgs.CommonCancel()).OnClick(cancel)
+				settingsSolidButton("settings-category-rename-save", msgs.SettingsActionSave(), busy || strings.TrimSpace(d.rename) == "", save)
 			default:
 				inc := k.includeInUpdate != backend.InclusionExclude
 				meta := msgs.SettingsCategoryCount(k.count)
@@ -168,22 +181,24 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 				case !inc:
 					meta += msgs.SettingsNoUpdateSuffix()
 				}
-				rowText(c, name, meta, t.TextMuted)
+				rowText(name, meta, style.Palette.TextMuted)
 				if pos < 0 {
 					return
 				}
 				if show {
 					off := busy || m.remove != nil
-					toolButton(c, "up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
-					toolButton(c, "down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
-					toolButton(c, "rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
+					toolButton("up", msgs.SettingsMoveCategoryUp(k.name), iconUp, off || pos == 0, func() { a.moveCategory(id, -1) })
+					toolButton("down", msgs.SettingsMoveCategoryDown(k.name), iconDown, off || pos == total-1, func() { a.moveCategory(id, 1) })
+					toolButton("rename", msgs.SettingsRenameCategory(k.name), iconRename, off, func() {
 						d.renameID, d.rename, d.renameSent = id, k.name, false
 						m.actionText, m.actionProblem = "", false
 					})
-					toolButton(c, "delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
+					toolButton("delete", msgs.SettingsDeleteCategory(k.name), iconTrash, off, func() { a.requestCategoryDeletion(id) })
 				}
 				shown := inc
-				if toggle(c.Key("inc"), &shown).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Margin(0, 0, 0, 6).
+				// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if toggle(&shown).Label(msgs.SettingsCheckCategoryUpdates(k.name)).Style(style.Margin(0, 0, 0, 6)).
 					Disabled(busy || m.remove != nil).Changed() && shown != inc {
 					a.toggleCategoryUpdate(id)
 				}
@@ -194,7 +209,8 @@ func (a *app) manageCategoryRow(c *ui.Context, m *categoryManager, k managedCate
 
 func (a categoryAction) idle() bool { return a == categoryIdle }
 
-func (a *app) extensionSettings(c *ui.Context) {
+func (a *app) extensionSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	if a.settingsFresh && a.extensionStores != nil {
@@ -210,19 +226,20 @@ func (a *app) extensionSettings(c *ui.Context) {
 		}
 		d.repoSent = ""
 	}
-	settingsSection(c, m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), func() {
+	settingsSection(m.SettingsExtensionStores(), m.SettingsTrustedRepositories(), func() {
 		if e.state.loading && !e.state.loaded {
-			settingsLoading(c)
+			settingsLoading()
 		}
 		if e.state.err != nil {
-			settingsProblem(c, e.state.err(m), a.loadExtensionStores)
+			settingsProblem(e.state.err(m), a.loadExtensionStores)
 		}
 		for _, s := range e.items {
-			a.storeRow(c, e, s, busy)
+			a.storeRow(e, s, busy)
 		}
 		if e.state.loaded && len(e.items) == 0 {
-			settingsNote(c, m.SettingsNoExtensionStores())
+			settingsNote(m.SettingsNoExtensionStores())
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if e.state.loaded {
 			// Shiki 只装用仓库公钥签过名的插件，加仓库时必须给公钥
 			signed := a.conn != nil && a.conn.Kind() == backend.Shiki
@@ -243,35 +260,37 @@ func (a *app) extensionSettings(c *ui.Context) {
 				label = m.SettingsExtensionAdding()
 			}
 			input := func(key string, value *string, name, hint string) ui.Element {
-				row, in := kitTextInput(c.Key(key), value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, Disabled: busy})
+				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+				row, in := kitTextInput(value, kitInputOpts{Size: sizeSM, Label: name, Placeholder: hint, Disabled: busy})
 				in.OnSubmit(add)
 				return row.Grow(1)
 			}
-			settingsTile(c).Children(func() {
-				ui.Column(c).Gap(8).Children(func() {
+			settingsTile().Children(func() {
+				ui.Column().Style(style.Gap(8)).Children(func() {
 					if signed {
 						input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder())
 					}
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						if signed {
 							input("repo-key", &d.repoKey, m.SettingsExtensionStoreKey(), m.SettingsExtensionStoreKeyPlaceholder())
 						} else {
 							input("repo", &d.repo, m.SettingsExtensionStoreAddress(), m.SettingsExtensionStorePlaceholder())
 						}
-						glassButton(ui.ButtonBase(c.Key("add-repo")).Label(label).Height(32).Padding(0, 16).Radius(16), t, false).Shrink(0).
+						glassButton(ui.ButtonBase().Key("add-repo").Label(label).Style(style.Height(32), style.Padding(0, 16), style.Radius(16)), t, false).Style(style.NoShrink(true)).
 							Disabled(busy || empty).
-							Children(func() { ui.Text(c, label).FontSize(fontBody).SingleLine() }).OnClick(add)
+							Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true)) }).OnClick(add)
 					})
 				})
 			})
 		}
 		if e.actionProblem {
-			settingsProblem(c, e.actionText, nil)
+			settingsProblem(e.actionText, nil)
 		}
 	})
 }
 
-func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy bool) {
+func (a *app) storeRow(e *extensionStores, s extensionStore, busy bool) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	name := s.name
@@ -279,31 +298,34 @@ func (a *app) storeRow(c *ui.Context, e *extensionStores, s extensionStore, busy
 		name = s.indexURL
 	}
 	removing := e.remove != nil && e.remove.indexURL == s.indexURL
-	settingsListTile(c.Key("repo-" + s.indexURL)).Label(name).Children(func() {
-		ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+	// TODO(mygo 1.0): settingsListTile no longer takes a context: give the key to the element it makes with .Key
+	settingsListTile().Label(name).Children(func() {
+		ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 			if removing {
-				rowText(c, m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), t.TextMuted)
-				softButton(c.Key("settings-extension-remove-cancel"), m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
-				settingsSolidButton(c, "settings-extension-remove-confirm", m.SettingsRemove(), busy, a.confirmExtensionStoreRemoval)
+				rowText(m.SettingsRemoveExtensionPrompt(name), m.SettingsRemoveExtensionHint(), style.Palette.TextMuted)
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(m.CommonCancel()).Disabled(e.action != extensionStoreIdle).OnClick(a.cancelExtensionStoreRemoval)
+				settingsSolidButton("settings-extension-remove-confirm", m.SettingsRemove(), busy, a.confirmExtensionStoreRemoval)
 				return
 			}
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, name).FontSize(fontBody).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 					if s.legacy {
-						ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
-							ui.Text(c, m.SettingsExtensionLegacy()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+						ui.Box().Style(style.Height(18), style.Padding(0, 7), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(fillColor(t))).Children(func() {
+							ui.Text(m.SettingsExtensionLegacy()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 						})
 					}
 				})
-				ui.Text(c, s.indexURL).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+				ui.Text(s.indexURL).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			})
-			toolButton(c, "remove", m.SettingsRemoveExtensionTooltip(name), iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
+			toolButton("remove", m.SettingsRemoveExtensionTooltip(name), iconClose, busy || e.remove != nil, func() { a.requestExtensionStoreRemoval(s.indexURL) })
 		})
 	})
 }
 
-func (a *app) trackingSettings(c *ui.Context) {
+func (a *app) trackingSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	tr := a.trackingData()
@@ -315,22 +337,23 @@ func (a *app) trackingSettings(c *ui.Context) {
 	if !logins {
 		note = m.SettingsTrackingHint()
 	}
-	settingsSection(c, m.SettingsTrackingSites(), note, func() {
+	settingsSection(m.SettingsTrackingSites(), note, func() {
 		if tr.problem != nil {
 			var listErr trackerListError
 			if errors.As(tr.problem, &listErr) {
-				settingsProblem(c, m.SettingsTrackingLoadError(errorDetail(m, listErr.cause)), a.loadTrackers)
+				settingsProblem(m.SettingsTrackingLoadError(errorDetail(m, listErr.cause)), a.loadTrackers)
 			} else {
-				settingsProblem(c, errorDetail(m, tr.problem), a.loadTrackers)
+				settingsProblem(errorDetail(m, tr.problem), a.loadTrackers)
 			}
 			return
 		}
 		if tr.loading && !tr.loaded {
-			settingsLoading(c)
+			settingsLoading()
 			return
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, k := range tr.trackers {
-			state, color := m.SettingsTrackingLoggedIn(), t.TextMuted
+			state, color := m.SettingsTrackingLoggedIn(), style.Palette.TextMuted
 			switch {
 			case k.TokenExpired && logins:
 				state, color = m.TrackingLoginExpired(), errText(t)
@@ -343,27 +366,34 @@ func (a *app) trackingSettings(c *ui.Context) {
 			}
 			l := a.trackerLogin
 			open := l != nil && l.tracker == k.ID
-			settingsTile(c.Key("tracker" + strconv.Itoa(k.ID))).Children(func() {
-				row := ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(12).AlignItems(ui.Center).
+			// TODO(mygo 1.0): settingsTile no longer takes a context: give the key to the element it makes with .Key
+			settingsTile().Children(func() {
+				row := ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(12), style.Align(style.Center)).
 					Label(m.SettingsTrackingStatus(k.Name, state))
 				if !k.LoggedIn && !k.TokenExpired && !logins {
-					row.Opacity(0.55)
+					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+					row.Style(ui.LiveOpacity(0.55))
 				}
 				row.Children(func() {
-					trackerBadge(c, k.Name, 30)
-					rowText(c, k.Name, state, color)
+					trackerBadge(k.Name, 30)
+					rowText(k.Name, state, color)
 					switch {
 					case !logins || open:
 					case k.LoggedIn && !k.TokenExpired:
-						softButton(c.Key("tracker-logout"), m.TrackingLogout()).Disabled(tr.loggingOut != 0).Label(m.TrackingLogoutOf(k.Name)).
+						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+						softButton(m.TrackingLogout()).Disabled(tr.loggingOut != 0).Label(m.TrackingLogoutOf(k.Name)).
 							OnClick(func() { a.logoutTracker(k) })
 					default:
-						softButton(c.Key("tracker-login"), m.TrackingLogin()).Label(m.TrackingLoginTo(k.Name)).
-							OnClick(func() { a.startTrackerLogin(c.Services().OpenURL, k) })
+						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+						softButton(m.TrackingLogin()).Label(m.TrackingLoginTo(k.Name)).
+							OnClick(func() {
+								// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
+								a.startTrackerLogin(c.Services().OpenURL, k)
+							})
 					}
 				})
 				if open {
-					a.trackerLoginPanel(c, l)
+					a.trackerLoginPanel(l)
 				}
 			})
 		}

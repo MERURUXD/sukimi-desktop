@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -15,7 +16,7 @@ import (
 // 无法从着色器回读结果来动态切字色，故字色随主题固定，在着色器内按背后亮度保底 4.5:1 对比度。
 // 须与形变材质（morph_material.go）共用同一着色器与参数，避免切换跳变。
 type liquid struct {
-	tint        ui.Color
+	tint        mygostyle.Color
 	interactive bool
 	grow, hover float32
 	rev         int // 关联 glassRev，调参后触发材质重绘
@@ -88,7 +89,7 @@ func (g liquid) String() string {
 }
 
 // compositeOpaque 按 mygo 栅格混合舍入把半透明前景色叠到不透明底色上，保持 Alpha=255。
-func compositeOpaque(bg, fg ui.Color) ui.Color {
+func compositeOpaque(bg, fg mygostyle.Color) mygostyle.Color {
 	if fg.A == 0 {
 		return bg
 	}
@@ -102,7 +103,7 @@ func compositeOpaque(bg, fg ui.Color) ui.Color {
 
 // solidSurfaceColor 计算实底面板或按钮叠完 fillColor、选中染灰与悬停淡色后的最终不透明实色。
 // 面板同首页卡片比页面亮一档；按钮再叠一层分段控件的灰，放在页面和实底条上都分得开。
-func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color, hover float32) ui.Color {
+func solidSurfaceColor(t *ui.Theme, interactive bool, tint mygostyle.Color, hover float32) mygostyle.Color {
 	c := homeCardColor(t)
 	if interactive {
 		c = compositeOpaque(c, fillColor(t))
@@ -116,11 +117,11 @@ func solidSurfaceColor(t *ui.Theme, interactive bool, tint ui.Color, hover float
 	return c
 }
 
-func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint ui.Color, hover float32) {
+func paintSolid(p *ui.Painter, box ui.Rect, radii [4]float32, interactive bool, tint mygostyle.Color, hover float32) {
 	t := p.Theme()
 	p.FillRadii(box, radii, solidSurfaceColor(t, interactive, tint, hover))
 	if kitPainterPrefs(p).HighContrast {
-		p.Stroke(box, t.Border, max(radii[0], radii[1], radii[2], radii[3]), 1)
+		p.Border(box, t.Border, 1, max(radii[0], radii[1], radii[2], radii[3]))
 	}
 }
 
@@ -130,17 +131,17 @@ const glassPad = 1
 var glassShaderOnCPU = false
 
 // surfaceHover 是全应用的悬停淡色（列表行、侧栏项、玻璃胶囊共用）：浅色压暗、深色提亮。
-func surfaceHover(dark bool) ui.Color {
+func surfaceHover(dark bool) mygostyle.Color {
 	if dark {
-		return ui.RGBA(255, 255, 255, 0.08)
+		return mygostyle.RGBA(255, 255, 255, 0.08)
 	}
-	return ui.RGBA(0, 0, 0, 0.055)
+	return mygostyle.RGBA(0, 0, 0, 0.055)
 }
 
 // glassStateTint 合成玻璃胶囊的状态染色：选中染灰按 0.88 叠，悬停再盖一层 glassHoverWash。
 // 悬停只有选中的三分之一左右，不会被误认成选中；亮度微调在白玻璃上会被截顶、看不出来，故靠这层淡色。
 // 形变时水滴随按钮的悬停量一起变，与按钮本身同步。
-func glassStateTint(dark bool, tint ui.Color, hover float32) ui.Color {
+func glassStateTint(dark bool, tint mygostyle.Color, hover float32) mygostyle.Color {
 	out := tint.Alpha(0.88)
 	if hover <= 0 {
 		return out
@@ -150,28 +151,28 @@ func glassStateTint(dark bool, tint ui.Color, hover float32) ui.Color {
 
 // glassHoverWash 是玻璃胶囊悬停时盖的淡色。深色同 surfaceHover 提亮；浅色白玻璃若压暗到 surfaceHover
 // 那么多就与 #efefef 画布同色、轮廓溶掉，故只压 3.5%，再由 paintLiquidGlass 把外侧暗线加深一倍守住轮廓。
-func glassHoverWash(dark bool) ui.Color {
+func glassHoverWash(dark bool) mygostyle.Color {
 	if dark {
 		return surfaceHover(true)
 	}
-	return ui.RGBA(0, 0, 0, 0.035)
+	return mygostyle.RGBA(0, 0, 0, 0.035)
 }
 
 // overStraight 按直通 Alpha 把 top 盖到可能半透明的 bottom 上。
-func overStraight(top, bottom ui.Color) ui.Color {
+func overStraight(top, bottom mygostyle.Color) mygostyle.Color {
 	ta, ba := float32(top.A)/255, float32(bottom.A)/255
 	a := ta + ba*(1-ta)
 	if a <= 0 {
-		return ui.Color{}
+		return mygostyle.Color{}
 	}
 	ch := func(t, b uint8) uint8 {
 		return uint8((float32(t)*ta+float32(b)*ba*(1-ta))/a + 0.5)
 	}
-	return ui.RGBA(ch(top.R, bottom.R), ch(top.G, bottom.G), ch(top.B, bottom.B), a)
+	return mygostyle.RGBA(ch(top.R, bottom.R), ch(top.G, bottom.G), ch(top.B, bottom.B), a)
 }
 
 // standardTintRGBA 是标准玻璃的选中染灰：照 mygo glass.Glass，悬停只把染灰加深一成，不叠 surfaceHover。
-func standardTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
+func standardTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float32 {
 	if c.A == 0 {
 		return [4]float32{}
 	}
@@ -181,7 +182,7 @@ func standardTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
 }
 
 // glassTintRGBA 是 glassStateTint 的直通 RGBA，供液态 / 磨砂着色器与无 GPU 降级使用。
-func glassTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
+func glassTintRGBA(p *ui.Painter, c mygostyle.Color, hover float32) [4]float32 {
 	st := glassStateTint(p.Theme().Dark, c, hover)
 	if st.A == 0 {
 		return [4]float32{}
@@ -191,7 +192,7 @@ func glassTintRGBA(p *ui.Painter, c ui.Color, hover float32) [4]float32 {
 }
 
 // 无 GPU 降级绘制：基于原生 Go 实现的 mygo glass 效果，不采样背景故直接按 Dense 保底，无色散。
-func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on ui.Color) {
+func paintGlassCheap(p *ui.Painter, box ui.Rect, radii [4]float32, l glassLook, hover float32, on mygostyle.Color) {
 	bri := l.Bri + 0.02*hover
 	rim := l.rimFor(min(box.W, box.H))
 	// 先叠底色 a1 再叠选中灰 a2，合成单层预乘 tint
@@ -326,8 +327,8 @@ type glassShape struct {
 	drop        ui.Rect
 	dropRadius  float32
 	merge       float32
-	platterTint ui.Color
-	dropTint    ui.Color
+	platterTint mygostyle.Color
+	dropTint    mygostyle.Color
 	styleMix    float32
 	alpha       float32
 	frost       bool
@@ -1305,7 +1306,7 @@ func standardInk(dark bool) [2]float32 {
 }
 
 // standardEffectParams 生成无 GPU 时 glass.Effect 的参数：按最坏背景算出的保底灰与选中染灰合成一层染色。
-func standardEffectParams(p *ui.Painter, mat standardMaterial, tint ui.Color, hover float32) [5][4]float32 {
+func standardEffectParams(p *ui.Painter, mat standardMaterial, tint mygostyle.Color, hover float32) [5][4]float32 {
 	ink := standardInk(p.Theme().Dark)
 	worst := float32(1)
 	if ink[1] > 0.5 {
@@ -1357,14 +1358,14 @@ type standardGlassShape struct {
 	drop        ui.Rect
 	dropRadius  float32
 	merge       float32
-	platterTint ui.Color
-	dropTint    ui.Color
+	platterTint mygostyle.Color
+	dropTint    mygostyle.Color
 	styleMix    float32
 	alpha       float32
 	minSide     float32
 }
 
-func paintStandardGlassSingle(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, tint ui.Color) {
+func paintStandardGlassSingle(p *ui.Painter, box ui.Rect, radii [4]float32, hover float32, tint mygostyle.Color) {
 	if !p.Accelerated() && !glassShaderOnCPU {
 		s := p.Scale()
 		mat := standardGlassMaterial(min(box.W, box.H), s, hover, kitPainterPrefs(p).HighContrast, p.Theme().Dark)
@@ -1688,8 +1689,8 @@ type solidMorphShape struct {
 	drop         ui.Rect
 	dropRadius   float32
 	merge        float32
-	platterColor ui.Color
-	dropColor    ui.Color
+	platterColor mygostyle.Color
+	dropColor    mygostyle.Color
 	styleMix     float32
 	alpha        float32
 }

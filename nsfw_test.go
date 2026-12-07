@@ -222,7 +222,7 @@ func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
 	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(3)): "1"})
 	cur, show := h.a.mangaByID(1), false
 	var k float32
-	tt := ui.NewTester(func(c *ui.Context) { k = h.a.nsfwBlurLevel(ui.Box(c).Size(40, 40), cur, show) }, 100, 100)
+	tt := ui.NewTester(func() { k = h.a.nsfwBlurLevel(ui.Box().Size(40, 40), cur, show) }, 100, 100)
 	tt.Frame()
 	if k != 0 {
 		t.Fatalf("非 NSFW 作品不该模糊：%v", k)

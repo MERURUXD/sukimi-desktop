@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,7 +48,7 @@ func (s coverShadow) on(e ui.Element) ui.Element {
 	if s.alpha <= 0 {
 		return e
 	}
-	return e.Shadow(0, s.y, s.blur, 0, ui.RGBA(0, 0, 0, s.alpha))
+	return e.Shadow(0, s.y, s.blur, 0, style.RGBA(0, 0, 0, s.alpha))
 }
 
 func (s coverShadow) mix(o coverShadow, k float32) coverShadow {
@@ -77,7 +78,8 @@ func liftCover(cover ui.Element, on bool) coverShadow {
 }
 
 // 必须在主界面每帧开头调用，保证飞完当帧真封面立即恢复显示，不空帧。
-func (a *app) flightTick(c *ui.Context) {
+func (a *app) flightTick() {
+	c := ui.Current()
 	f := a.flight
 	if f == nil {
 		return
@@ -105,16 +107,18 @@ func (a *app) flyingTo(m *manga, toDetail bool, slot string, cover ui.Element, s
 	if !toDetail {
 		f.cellShadow = sh
 	}
-	cover.Opacity(0)
+	cover.Style(ui.LiveOpacity(0))
 }
 
-func (a *app) flightView(c *ui.Context) {
+func (a *app) flightView() {
+	c := ui.Current()
 	f := a.flight
 	if f == nil || f.from.W == 0 {
 		return
 	}
 	t := c.Theme()
 	k := flightEase(min(float32(c.Now().Sub(f.start))/float32(flightDuration), 1))
+	// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 	c.AnimationFrame()
 	cellR := f.cellR
 	if cellR == 0 {
@@ -137,10 +141,13 @@ func (a *app) flightView(c *ui.Context) {
 		// 返回目标不在屏幕内（如从搜索/浏览打开，或已滚出视口）时就地淡出
 		alpha = 1 - k
 	}
-	sh.on(ui.Box(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(radius).Clip().Opacity(alpha).IgnoreInput(true).
-		Background(t.Surface)).Children(func() {
+	// TODO(mygo 1.0): .Left(r.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Top(r.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	sh.on(ui.Box().Style(style.Position(style.Absolute), style.Left(r.X), style.Top(r.Y), style.Radius(radius), style.Overflow(style.Clip), style.Opacity(alpha), style.Background(style.Palette.
+		Surface)).Size(r.W, r.H).IgnoreInput(true)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if img := a.cover(f.m); img != nil {
-			ui.Image(c, img).Fill().Fit(ui.Cover)
+			ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 		}
 	})
 }
@@ -148,22 +155,24 @@ func (a *app) flightView(c *ui.Context) {
 func lerp(a, b, k float32) float32 { return a + (b-a)*k }
 
 // 仅在 since+delay 后的一段时间内生效，之后滚入视口的元素（如后续章节）直接静止显示。
-func rise(c *ui.Context, e ui.Element, since time.Time, delay time.Duration, dy float32) {
-	v := riseProgress(c, since, delay)
+func rise(e ui.Element, since time.Time, delay time.Duration, dy float32) {
+	v := riseProgress(since, delay)
 	if v >= 1 {
 		return
 	}
-	e.Opacity(v)
+	e.Style(ui.LiveOpacity(v))
 	if dy != 0 {
 		e.Transform(ui.Translation(0, dy*(1-v)))
 	}
 }
 
-func riseProgress(c *ui.Context, since time.Time, delay time.Duration) float32 {
+func riseProgress(since time.Time, delay time.Duration) float32 {
+	c := ui.Current()
 	k := float32(c.Now().Sub(since)-delay) / float32(riseDuration)
 	if since.IsZero() || k >= 1 || c.Preferences().ReduceMotion {
 		return 1
 	}
+	// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 	c.AnimationFrame()
 	return flightEase(max(k, 0))
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,7 +13,7 @@ import (
 type popSource struct {
 	glass bool
 	slide bool
-	tint  ui.Color
+	tint  s.Color
 	glyph func()
 }
 
@@ -38,7 +39,8 @@ func runPopBody(st popParentState, body func()) {
 
 // popMorph 统一接管弹出面板的玻璃表面、水滴融合形变、图标过渡、内容裁剪与外部关闭同步。
 // panel 仅负责设置尺寸、AttachTo 定位、快捷键与无障碍标签。
-func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, panel func(p ui.Element), body func()) {
+func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, panel func(p ui.Element), body func()) {
+	c := ui.Current()
 	var par popParentState
 	hasParent := len(popMorphStack) > 0
 	if hasParent {
@@ -62,13 +64,15 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		return
 	}
 	now := c.Now()
-	reduce := kitPrefs(c).ReduceMotion
+	reduce := kitPrefs().ReduceMotion
 	anchorHovered := anchor.Hovered()
 
 	o := true
 	// 按 motion 定键：不定键时 mygo 按浮层里的先后位置认面板，排在前面的浮层一删，后面的就丢状态、闪一帧。
-	ui.PopoverBase(c.Key(m), anchor, &o, func(p ui.Element) {
+	// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep o in a *ui.Signal and pass it
+	ui.PopoverBase(anchor, &o, func(p ui.Element) {
 		panel(p)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if parentClosing {
 			p.IgnoreInput(true)
 			box, a := p.LayoutBounds(), anchor.Bounds()
@@ -88,7 +92,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 				((!prev.ExternalTrigger || src.glass) &&
 					((!prev.ReduceMotion && !prev.Settled) || (prev.ReduceMotion && prev.ContentReveal > 0.05 && covered)))
 			if hideAnchor {
-				anchor.Opacity(0)
+				anchor.Style(ui.LiveOpacity(0))
 			}
 
 			pZoom := par.zoom
@@ -106,7 +110,9 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 				return ui.Rect{X: tl.X, Y: tl.Y, W: r.W * pZoom, H: r.H * pZoom}
 			}
 			layer := func(at ui.Rect) ui.Element {
-				return ui.Box(c).Absolute().Left(at.X).Top(at.Y).Size(at.W, at.H).IgnoreInput(true)
+				// TODO(mygo 1.0): .Left(at.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Top(at.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				return ui.Box().Style(s.Position(s.Absolute), s.Left(at.X), s.Top(at.Y)).Size(at.W, at.H).IgnoreInput(true)
 			}
 
 			platter := mapRect(prev.Platter)
@@ -125,12 +131,13 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 				case prev.ReduceMotion || prev.Settled:
 					g := navGlass(layer(platter).Radius(platterR))
 					if glassAlpha < 0.999 {
-						g.Opacity(glassAlpha)
+						// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+						g.Style(ui.LiveOpacity(glassAlpha))
 					}
 				default:
 					if hideAnchor && !src.glass && src.tint.A > 0 && hasDrop {
 						if tintAlpha := clamp01((1 - prev.GlassAlpha) * par.reveal); tintAlpha > 0.005 {
-							layer(drop).Radius(dropR).Background(src.tint).Opacity(tintAlpha)
+							layer(drop).Radius(dropR).Background(src.tint).Style(ui.LiveOpacity(tintAlpha))
 						}
 					}
 					if u := morphUnionBounds(platter, drop, merge, glassPad); u.W > 0 && u.H > 0 {
@@ -159,7 +166,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 							Role:               glassRoleSurface,
 						})
 						if glassAlpha < 0.999 {
-							surf.Opacity(glassAlpha)
+							surf.Style(ui.LiveOpacity(glassAlpha))
 						}
 					}
 				}
@@ -169,7 +176,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 				if glyphOp := clamp01(prev.GlyphOpacity * par.reveal); (!prev.ExternalTrigger || src.glass) && glyphOp > 0.005 && prev.GlyphScaleX > 0.001 && prev.GlyphScaleY > 0.001 {
 					gc := mapPoint(prev.GlyphCenter)
 					icon := layer(centered(gc, a.W, a.H)).Center().
-						TransformOrigin(0.5, 0.5).Scale(prev.GlyphScaleX*pZoom, prev.GlyphScaleY*pZoom).Opacity(glyphOp)
+						TransformOrigin(0.5, 0.5).Scale(prev.GlyphScaleX*pZoom, prev.GlyphScaleY*pZoom).Style(ui.LiveOpacity(glyphOp))
 					if prev.GlyphBlur > 0.05 {
 						icon.Blur(prev.GlyphBlur)
 					}
@@ -181,7 +188,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 							X: prev.AnchorRect.X + prev.AnchorRect.W*0.5,
 							Y: prev.AnchorRect.Y + prev.AnchorRect.H*0.5,
 						})
-						layer(centered(ac, a.W, a.H)).Center().TransformOrigin(0.5, 0.5).Scale(pZoom, pZoom).Opacity(glyphAlpha).Children(src.glyph)
+						layer(centered(ac, a.W, a.H)).Center().TransformOrigin(0.5, 0.5).Scale(pZoom, pZoom).Style(ui.LiveOpacity(glyphAlpha)).Children(src.glyph)
 					}
 				}
 			}
@@ -197,13 +204,18 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			bdDX := platter.X + platter.W*0.5 - box.W*0.5
 			bdDY := platter.Y + platter.H*0.5 - box.H*0.5
 
-			bd := ui.Column(c.Key("morph.body")).Shrink(1).MinHeight(0).ZIndex(1)
+			bd := ui.Column().Key("morph.body").Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1))
 			switch {
 			case contentAlpha <= 0.01 || childZoom <= 0.01:
-				bd.Opacity(0)
+				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+				bd.Style(ui.LiveOpacity(0))
 				blur = 0
 			case prev.Settled || prev.ReduceMotion:
-				bd.ClipInset(0, 0, 0, 0, radius).Opacity(contentAlpha).
+				// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+				// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})
+				bd.ClipInset(0, 0, 0, 0, radius).Style(ui.LiveOpacity(contentAlpha)).
 					TransformOrigin(0.5, 0.5).Scale(pZoom, pZoom).Translate(bdDX, bdDY)
 			default:
 				bd.TransformOrigin(0.5, 0.5).Scale(childZoom, childZoom).Translate(bdDX, bdDY).
@@ -219,7 +231,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 					})
 			}
 			bd.Children(func() {
-				bl := ui.Column(c.Key("morph.blur")).Shrink(1).MinHeight(0)
+				bl := ui.Column().Key("morph.blur").Style(s.Shrink(1), s.MinHeight(0))
 				if blur > 0.1 {
 					bl.Blur(blur)
 				}
@@ -236,6 +248,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 					}, body)
 				})
 			})
+			// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 			c.AnimationFrame()
 			return
 		}
@@ -244,12 +257,12 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 
 		// 所有分支保持 morph.body -> morph.blur -> body 树结构一致，防止状态切换丢失滚动位置与输入焦点。
 		renderBody := func(styleBody func(bd ui.Element), blur float32, parSt popParentState) {
-			bd := ui.Column(c.Key("morph.body")).Shrink(1).MinHeight(0).ZIndex(1)
+			bd := ui.Column().Key("morph.body").Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1))
 			if styleBody != nil {
 				styleBody(bd)
 			}
 			bd.Children(func() {
-				bl := ui.Column(c.Key("morph.blur")).Shrink(1).MinHeight(0)
+				bl := ui.Column().Key("morph.blur").Style(s.Shrink(1), s.MinHeight(0))
 				if blur > 0.1 {
 					bl.Blur(blur)
 				}
@@ -280,7 +293,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			if *open || !m.closed() {
 				c.AnimationFrame()
 			}
-			renderBody(func(bd ui.Element) { bd.Opacity(0) }, 0, popParentState{closing: !*open})
+			renderBody(func(bd ui.Element) { bd.Style(ui.LiveOpacity(0)) }, 0, popParentState{closing: !*open})
 			return
 		}
 
@@ -310,7 +323,9 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		}
 
 		layer := func(at ui.Rect) ui.Element {
-			return ui.Box(c).Absolute().Left(at.X).Top(at.Y).Size(at.W, at.H).IgnoreInput(true)
+			// TODO(mygo 1.0): .Left(at.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Top(at.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			return ui.Box().Style(s.Position(s.Absolute), s.Left(at.X), s.Top(at.Y)).Size(at.W, at.H).IgnoreInput(true)
 		}
 
 		if src.slide {
@@ -328,7 +343,8 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 					g.TransformOrigin(ox, oy).Scale(frame.ContentZoom, frame.ContentZoom).Translate(0, frame.ContentDY)
 				}
 				if frame.GlassAlpha < 0.999 {
-					g.Opacity(frame.GlassAlpha)
+					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+					g.Style(ui.LiveOpacity(frame.GlassAlpha))
 				}
 			}
 			parClosing := !*open || frame.Phase == popClosing
@@ -350,7 +366,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 						bd.TransformOrigin(ox, oy).Scale(frame.ContentZoom, frame.ContentZoom).Translate(0, frame.ContentDY)
 					}
 					if frame.ContentReveal < 0.999 {
-						bd.Opacity(frame.ContentReveal)
+						bd.Style(ui.LiveOpacity(frame.ContentReveal))
 					}
 				}, 0, popParentState{
 					closing: parClosing,
@@ -370,7 +386,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			((!frame.ExternalTrigger || src.glass) &&
 				((!frame.ReduceMotion && !frame.Settled) || (frame.ReduceMotion && frame.ContentReveal > 0.05 && covered)))
 		if hideAnchor {
-			anchor.Opacity(0)
+			anchor.Style(ui.LiveOpacity(0))
 		}
 
 		hasDrop := frame.Drop.W > 0.01 && frame.Drop.H > 0.01
@@ -380,14 +396,15 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			if frame.GlassAlpha > 0.005 {
 				g := navGlass(layer(ui.Rect{W: box.W, H: box.H}).Radius(radius))
 				if frame.GlassAlpha < 0.999 {
-					g.Opacity(frame.GlassAlpha)
+					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+					g.Style(ui.LiveOpacity(frame.GlassAlpha))
 				}
 			}
 		case frame.Settled:
 			navGlass(layer(ui.Rect{W: box.W, H: box.H}).Radius(radius))
 		default:
 			if hideAnchor && !src.glass && src.tint.A > 0 && (1-frame.GlassAlpha) > 0.005 && hasDrop {
-				layer(frame.Drop).Radius(frame.DropR).Background(src.tint).Opacity(1 - frame.GlassAlpha)
+				layer(frame.Drop).Radius(frame.DropR).Background(src.tint).Style(ui.LiveOpacity(1 - frame.GlassAlpha))
 			}
 			if frame.GlassAlpha > 0.005 && frame.Platter.W > 0.01 && frame.Platter.H > 0.01 {
 				u := morphUnionBounds(frame.Platter, frame.Drop, frame.Merge, glassPad)
@@ -419,7 +436,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 						Role:               glassRoleSurface,
 					})
 					if frame.GlassAlpha < 0.999 {
-						surf.Opacity(frame.GlassAlpha)
+						surf.Style(ui.LiveOpacity(frame.GlassAlpha))
 					}
 				}
 			}
@@ -428,7 +445,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 		if !frame.ReduceMotion && !frame.Settled && src.glyph != nil {
 			if (!frame.ExternalTrigger || src.glass) && frame.GlyphOpacity > 0.005 && frame.GlyphScaleX > 0.001 && frame.GlyphScaleY > 0.001 {
 				icon := layer(glyphRect(frame.GlyphCenter, ui.Rect{X: a.X - box.X, Y: a.Y - box.Y, W: a.W, H: a.H})).Center().
-					TransformOrigin(0.5, 0.5).Scale(frame.GlyphScaleX, frame.GlyphScaleY).Opacity(frame.GlyphOpacity)
+					TransformOrigin(0.5, 0.5).Scale(frame.GlyphScaleX, frame.GlyphScaleY).Style(ui.LiveOpacity(frame.GlyphOpacity))
 				if frame.GlyphBlur > 0.05 {
 					icon.Blur(frame.GlyphBlur)
 				}
@@ -441,7 +458,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 						X: frame.AnchorRect.X + frame.AnchorRect.W*0.5,
 						Y: frame.AnchorRect.Y + frame.AnchorRect.H*0.5,
 					}
-					layer(centered(anchorCenter, a.W, a.H)).Center().Opacity(glyphAlpha).Children(src.glyph)
+					layer(centered(anchorCenter, a.W, a.H)).Center().Style(ui.LiveOpacity(glyphAlpha)).Children(src.glyph)
 				}
 			}
 		}
@@ -453,7 +470,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			renderBody(func(bd ui.Element) {
 				bd.ClipInset(0, 0, 0, 0, radius)
 				if frame.ContentReveal < 0.999 {
-					bd.Opacity(frame.ContentReveal)
+					bd.Style(ui.LiveOpacity(frame.ContentReveal))
 				}
 			}, 0, popParentState{
 				closing: parClosing,
@@ -474,7 +491,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 			})
 		case frame.ContentReveal <= 0.01 || frame.ContentZoom <= 0.01:
 			renderBody(func(bd ui.Element) {
-				bd.Opacity(0)
+				bd.Style(ui.LiveOpacity(0))
 			}, 0, popParentState{
 				closing: parClosing,
 				reveal:  0,
@@ -515,7 +532,7 @@ func popMorph(c *ui.Context, anchor ui.Element, open *bool, m *popMotion, src po
 				cardCY:  cardCY,
 			})
 		}
-	})
+	}).Key(m)
 
 	if !parentClosing && !o && *open {
 		*open = false

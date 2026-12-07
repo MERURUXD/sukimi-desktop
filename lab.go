@@ -13,6 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -360,7 +361,8 @@ func (l *labState) copy(normal, long, overflow, english string) string {
 	}
 }
 
-func (l *labState) syncEnvironment(c *ui.Context) {
+func (l *labState) syncEnvironment() {
+	c := ui.Current()
 	if !l.darkInit {
 		l.dark = c.Theme().Dark
 		l.darkInit = true
@@ -395,38 +397,38 @@ func (l *labState) syncEnvironment(c *ui.Context) {
 	}
 }
 
-func (l *labState) view(c *ui.Context) {
+func (l *labState) view() {
+	c := ui.Current()
 	buildStart := time.Now()
-	l.syncEnvironment(c)
+	l.syncEnvironment()
 	l.host.now = c.Now()
 	// 业务里按窗口语言取文案（a.messages），Lab 没有真实窗口外壳，跟着预览的语言走
 	loc := c.Locale()
 	l.host.shell.locale = func() string { return loc }
-	l.host.reduceMotion = kitPrefs(c).ReduceMotion
+	l.host.reduceMotion = kitPrefs().ReduceMotion
 	l.host.floor = 0
 
 	// 主题切换支持 Sukimi 原生圆形扩散过渡
-	c.SetTheme(appTheme(l.host.shiftTick(c, l.dark), kitPrefs(c).HighContrast))
+	c.SetTheme(appTheme(l.host.shiftTick(l.dark), kitPrefs().HighContrast))
 
-	t := c.Theme()
-	root := ui.Box(c).Fill().Background(t.Background)
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	if s := l.host.shift; s != nil && s.stage == shiftShoot {
 		root.Effect(shotCamera{&s.screenShot})
 	}
 	root.Children(func() {
-		l.backdropLayer(c)
-		l.stageView(c)
-		l.host.windowChrome(c)
-		l.sidebarView(c)
-		l.topWorkbenchBar(c)
-		l.bottomTelemetryBar(c)
-		l.overlayDialogs(c)
+		l.backdropLayer()
+		l.stageView()
+		l.host.windowChrome()
+		l.sidebarView()
+		l.topWorkbenchBar()
+		l.bottomTelemetryBar()
+		l.overlayDialogs()
 		b := root.LayoutBounds()
-		l.host.menuView(c, b.W, b.H)
-		l.host.shiftCover(c)
+		l.host.menuView(b.W, b.H)
+		l.host.shiftCover()
 	})
 
-	l.host.toastView(c)
+	l.host.toastView()
 	l.host.sweepMenus()
 
 	elapsed := float32(time.Since(buildStart).Microseconds()) / 1000.0
@@ -438,29 +440,33 @@ func (l *labState) view(c *ui.Context) {
 	}
 }
 
-func (l *labState) backdropLayer(c *ui.Context) {
+func (l *labState) backdropLayer() {
+	c := ui.Current()
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch labBackdrop(l.backdropIdx) {
 	case labBgStripes:
-		stripes := []ui.Color{
-			ui.RGB(236, 92, 112), ui.RGB(28, 28, 34), ui.RGB(250, 214, 92), ui.RGB(72, 132, 230),
-			ui.RGB(245, 245, 245), ui.RGB(56, 178, 140), ui.RGB(150, 90, 210), ui.RGB(30, 30, 34),
+		stripes := []style.Color{
+			style.RGB(236, 92, 112), style.RGB(28, 28, 34), style.RGB(250, 214, 92), style.RGB(72, 132, 230),
+			style.RGB(245, 245, 245), style.RGB(56, 178, 140), style.RGB(150, 90, 210), style.RGB(30, 30, 34),
 		}
-		ui.Row(c.Key("lab-bg-stripes")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Children(func() {
+		ui.Row().Key("lab-bg-stripes").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).Children(func() {
 			for i := range 24 {
-				ui.Box(c).Grow(1).FillHeight().Background(stripes[i%len(stripes)])
+				// TODO(mygo 1.0): .Background(stripes[i%len(stripes)]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Grow(1), style.Height(style.Fill), style.Background(stripes[i%len(stripes)]))
 			}
 		})
 	case labBgFlow:
 		if l.flowStart.IsZero() {
 			l.flowStart = c.Now()
 		}
-		reduce := kitPrefs(c).ReduceMotion
+		reduce := kitPrefs().ReduceMotion
 		ft := float32(0)
 		if !reduce {
 			ft = float32(c.Now().Sub(l.flowStart).Seconds()) * flowSpeed
+			// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 			c.AnimationFrame()
 		}
-		ui.Box(c.Key("lab-bg-flow")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).
+		ui.Box().Key("lab-bg-flow").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				if p.Accelerated() || flowShaderOnCPU {
 					paintFlowShader(p, r, l.samplePal, ft, 1)
@@ -473,15 +479,16 @@ func (l *labState) backdropLayer(c *ui.Context) {
 				p.ImageRegion(bmp, ui.Rect{}, r, ui.ImageOptions{})
 			})
 	case labBgCovers:
-		ui.Box(c.Key("lab-bg-covers")).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(true).Clip().
+		ui.Box().Key("lab-bg-covers").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Overflow(style.Clip)).IgnoreInput(true).
 			Children(func() {
-				ui.Column(c).Fill().Gap(10).Padding(10).Opacity(pickAlpha(c.Theme().Dark, 0.38, 0.30)).Children(func() {
+				// TODO(mygo 1.0): .Opacity(pickAlpha(c.Theme().Dark, 0.38, 0.30)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(10), style.Padding(10), style.Opacity(pickAlpha(c.Theme().Dark, 0.38, 0.30))).Children(func() {
 					for r := range 4 {
-						ui.Row(c).Grow(1).Gap(10).Children(func() {
+						ui.Row().Style(style.Grow(1), style.Gap(10)).Children(func() {
 							for col := range 7 {
 								bmp := l.sampleCovers[(r*7+col)%len(l.sampleCovers)]
-								ui.Box(c).Grow(1).FillHeight().Radius(coverR).Clip().Children(func() {
-									ui.Image(c, bmp).Fill().Fit(ui.Cover)
+								ui.Box().Style(style.Grow(1), style.Height(style.Fill), style.Radius(coverR), style.Overflow(style.Clip)).Children(func() {
+									ui.Image(bmp).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 								})
 							}
 						})
@@ -491,23 +498,24 @@ func (l *labState) backdropLayer(c *ui.Context) {
 	}
 }
 
-func (l *labState) sidebarView(c *ui.Context) {
+func (l *labState) sidebarView() {
+	c := ui.Current()
 	t := c.Theme()
-	tk := kitTokens(c)
+	tk := kitTokens()
 	m := locales.In(c.Locale())
-	side := ui.Column(c.Key("lab-sidebar")).Absolute().Top(edge).Left(edge).Bottom(edge).Width(sideW).
-		Padding(12, 0, 10, 0).Radius(chromeR).DragWindow()
+	side := ui.Column().Key("lab-sidebar").Style(style.Position(style.Absolute), style.Top(edge), style.Left(edge), style.Bottom(edge), style.Width(sideW), style.Padding(12, 0, 10, 0), style.Radius(chromeR)).DragWindow()
 	navGlass(side).Children(func() {
 		// 标题栏 + Sun/Moon 圆形扩散主题切换
-		ui.Row(c).Height(32).Padding(0, 10, 0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "Sukimi Kit").FontSize(fontTitle).Bold().SingleLine()
-			kitBadge(c, "v1", toneNeutral)
-			ui.Spacer(c)
-			l.labThemeToggle(c)
+		ui.Row().Style(style.Height(32), style.Padding(0, 10, 0, 16), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text("Sukimi Kit").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.SingleLine(true))
+			kitBadge("v1", toneNeutral)
+			ui.Spacer()
+			l.labThemeToggle()
 		})
 		// 故事筛选搜索框
-		ui.Box(c).Padding(8, navInset-1, 6, navInset-1).Children(func() {
-			kitTextInput(c.Key("lab-search"), &l.search, kitInputOpts{
+		ui.Box().Style(style.Padding(8, navInset-1, 6, navInset-1)).Children(func() {
+			// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+			kitTextInput(&l.search, kitInputOpts{
 				Placeholder: m.LabSearchPlaceholder(),
 				Label:       m.LabSearchLabel(),
 				Size:        sizeSM,
@@ -516,11 +524,12 @@ func (l *labState) sidebarView(c *ui.Context) {
 			})
 		})
 		// 导航类别
-		ui.Scroll(c.Key("lab-nav-scroll")).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c).Padding(4, navInset-1, 8, navInset-1).Gap(2).Children(func() {
+		ui.ScrollView().Key("lab-nav-scroll").Style(style.Grow(1), style.MinHeight(0)).Children(func() {
+			ui.Column().Style(style.Padding(4, navInset-1, 8, navInset-1), style.Gap(2)).Children(func() {
 				q := strings.ToLower(strings.TrimSpace(l.search))
-				navGroup(c, t, m.LabCatalogGroup())
+				navGroup(t, m.LabCatalogGroup())
 				matched := 0
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, e := range labNavEntries {
 					title := e.title(m)
 					if q != "" && !strings.Contains(strings.ToLower(title+" "+e.en+" "+e.keywords), q) {
@@ -528,16 +537,19 @@ func (l *labState) sidebarView(c *ui.Context) {
 					}
 					matched++
 					on := l.page == e.id
-					item := ui.ButtonBase(c.Key("lab-nav-"+e.id)).Label(title).Height(32).Padding(0, 10).Gap(9).
-						Radius(itemR).AlignItems(ui.Center).Justify(ui.Start)
+					item := ui.ButtonBase().Key("lab-nav-"+e.id).Label(title).Style(style.Height(32), style.Padding(0, 10), style.Gap(9), style.Radius(itemR), style.Align(style.Center), style.Justify(style.Start))
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if !on && item.Hovered() {
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						item.Background(tk.SurfaceHover)
 					}
 					item.Children(func() {
 						if on {
-							rowSlide(c, "lab-nav", tk.SurfaceSelected, itemR)
+							rowSlide("lab-nav", tk.SurfaceSelected, itemR)
 						}
-						animIcon(c.Key("lab-nav-icon"), e.icon, 15, iconAnimOpts{
+						// TODO(mygo 1.0): animIcon no longer takes a context: give the key to the element it makes with .Key
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+						animIcon(e.icon, 15, iconAnimOpts{
 							Hovered: item.Hovered(),
 							Active:  on,
 							Color:   tk.Ink,
@@ -547,7 +559,7 @@ func (l *labState) sidebarView(c *ui.Context) {
 						if on {
 							weight = 600
 						}
-						ui.Text(c, title).FontSize(fontBody).FontWeight(weight).SingleLine().Grow(1).MinWidth(0)
+						ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(style.Weight(weight)), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 					})
 					id := e.id
 					lbl := title
@@ -557,45 +569,52 @@ func (l *labState) sidebarView(c *ui.Context) {
 					})
 				}
 				if matched == 0 {
-					ui.Text(c, m.LabSearchEmpty()).FontSize(fontSmall).TextColor(tk.InkMuted).Padding(12, 12)
+					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(m.LabSearchEmpty()).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.Padding(12, 12))
 				}
 			})
 		})
 		// 底部状态摘要与重置
-		ui.Column(c).Padding(8, 12, 2, 12).Gap(6).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				kitStatusDot(c, m.LabBuildMetric(fmt.Sprintf("%.1f", l.buildMS)), toneSuccess)
-				ui.Spacer(c)
-				kitButton(c.Key("lab-reset"), m.LabReset(), kitButtonOpts{
+		ui.Column().Style(style.Padding(8, 12, 2, 12), style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				kitStatusDot(m.LabBuildMetric(fmt.Sprintf("%.1f", l.buildMS)), toneSuccess)
+				ui.Spacer()
+				// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+				kitButton(m.LabReset(), kitButtonOpts{
 					Variant: btnGhost,
 					Size:    sizeSM,
-				}).Height(26).Padding(0, 10).Radius(13).OnClick(l.resetAll)
+				}).Style(style.Height(26), style.Padding(0, 10), style.Radius(13)).OnClick(l.resetAll)
 			})
 		})
 	})
 }
 
-func (l *labState) labThemeToggle(c *ui.Context) {
-	dark, reduce := c.Theme().Dark, kitPrefs(c).ReduceMotion
+func (l *labState) labThemeToggle() {
+	c := ui.Current()
+	dark, reduce := c.Theme().Dark, kitPrefs().ReduceMotion
 	m := locales.In(c.Locale())
 	label := m.ThemeSwitchDark()
 	if dark {
 		label = m.ThemeSwitchLight()
 	}
-	b := ui.ButtonBase(c.Key("lab-theme-toggle")).Label(label).Tooltip(label).Size(toggleSize, toggleSize).Radius(toggleSize / 2).Shrink(0)
+	b := ui.ButtonBase().Key("lab-theme-toggle").Label(label).Tooltip(label).Size(toggleSize, toggleSize).Style(style.Radius(toggleSize/2), style.NoShrink(true))
 	level := func(on bool) float32 {
 		if on {
 			return 1
 		}
 		return 0
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	hover, press, moon := level(b.Hovered()), level(b.Pressed()), level(dark)
 	if !reduce {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 		hover = b.Animate(toggleHoverKey{}, hover, 180*time.Millisecond)
 		press = b.Animate(togglePressKey{}, press, 120*time.Millisecond)
 		moon = b.AnimateTo(toggleMoonKey{}, moon, toggleMorph)
 	}
-	b.Background(ui.RGBA(128, 128, 128, pickAlpha(dark, 0.3, 0.16)*hover))
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	b.Background(style.RGBA(128, 128, 128, pickAlpha(dark, 0.3, 0.16)*hover))
 	b.Draw(func(p *ui.Painter, r ui.Rect) { paintSunMoon(p, r, moon, hover, press) })
 	at := b.Bounds()
 	b.OnClick(func() {
@@ -606,43 +625,48 @@ func (l *labState) labThemeToggle(c *ui.Context) {
 }
 
 // topWorkbenchBar 是顶部浮动的材质、背景与调试检查器条（避让右侧窗口按钮胶囊）。
-func (l *labState) topWorkbenchBar(c *ui.Context) {
+func (l *labState) topWorkbenchBar() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	bar := ui.Row(c.Key("lab-topbar")).Absolute().Top(edge).Left(pageLeft).Right(capsRoom() + 12).
-		Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)
+	bar := ui.Row().Key("lab-topbar").Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft), style.Right(capsRoom()+12), style.Height(barH), style.Padding(barPad-1), style.Gap(8), style.Radius(capsR), style.Align(style.Center))
 	navGlass(bar).Children(func() {
 		// 窄宽或大字号缩放下左侧分组横向滚动，确保右侧 Inspector 按钮始终留在工具条内、不挤进窗口按钮区。
 		// 上/下/左留足 tabsLensRoom 给抬起镜片与浮影，右侧收至 8 DIP 避免覆盖紧邻的 Inspector 按钮。
-		ui.ScrollHorizontal(c.Key("lab-bar-scroll")).Scrollbars(false).Grow(1).Shrink(1).MinWidth(0).
-			Padding(tabsLensRoom, 8, tabsLensRoom, tabsLensRoom).Margin(-tabsLensRoom, -8, -tabsLensRoom, -tabsLensRoom).Children(func() {
-			ui.Row(c).Gap(space2).AlignItems(ui.Center).Shrink(0).Children(func() {
-				// 材质切换分段控件
-				matLabels := []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
-				if capsuleTabs(c.Key("lab-mat-tabs"), &l.materialIdx, matLabels...).Shrink(0).Changed() {
-					l.logEvent("Material → " + matLabels[l.materialIdx])
-				}
-				// 背景切换分段控件
-				bgLabels := []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
-				if capsuleTabs(c.Key("lab-bg-tabs"), &l.backdropIdx, bgLabels...).Shrink(0).Changed() {
-					l.logEvent("Backdrop → " + bgLabels[l.backdropIdx])
-				}
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Padding(tabsLensRoom, 8, tabsLensRoom, tabsLensRoom), style.Margin(-tabsLensRoom, -8, -tabsLensRoom, -tabsLensRoom)).Key("lab-bar-scroll").Scrollbars(false).
+			Children(func() {
+				ui.Row().Style(style.Gap(space2), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					// 材质切换分段控件
+					matLabels := []string{m.LabMatLiquid(), m.LabMatStandard(), m.LabMatFrost(), m.LabMatSolid()}
+					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					if capsuleTabs(&l.materialIdx, matLabels...).Style(style.NoShrink(true)).Changed() {
+						l.logEvent("Material → " + matLabels[l.materialIdx])
+					}
+					// 背景切换分段控件
+					bgLabels := []string{m.LabBgCanvas(), m.LabBgStripes(), m.LabBgFlow(), m.LabBgCovers()}
+					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					if capsuleTabs(&l.backdropIdx, bgLabels...).Style(style.NoShrink(true)).Changed() {
+						l.logEvent("Backdrop → " + bgLabels[l.backdropIdx])
+					}
+				})
 			})
-		})
 		// 当前激活的调试标签计数
 		activeFlags := l.activeDebugFlagCount()
-		insp := kitButton(c.Key("lab-inspector-btn"), m.LabInspector(), kitButtonOpts{
+		// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+		insp := kitButton(m.LabInspector(), kitButtonOpts{
 			Variant: btnGlass,
 			Size:    sizeMD,
 			Icon:    iconLabTune,
 			On:      l.inspectorOpen || activeFlags > 0,
-		}).Shrink(0)
+		}).Style(style.NoShrink(true))
 		if activeFlags > 0 {
 			insp.Children(func() {
-				countDot(c, fmt.Sprintf("%d", activeFlags))
+				countDot(fmt.Sprintf("%d", activeFlags))
 			})
 		}
 		insp.OnClick(func() { l.inspectorOpen = !l.inspectorOpen })
-		l.inspectorPopover(c, insp)
+		l.inspectorPopover(insp)
 	})
 }
 
@@ -660,66 +684,78 @@ func (l *labState) activeDebugFlagCount() int {
 	return n
 }
 
-func (l *labState) inspectorPopover(c *ui.Context, anchor ui.Element) {
-	tk := kitTokens(c)
+func (l *labState) inspectorPopover(anchor ui.Element) {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
-	popMorph(c, anchor, &l.inspectorOpen, &l.inspectorAnim, popSource{glass: true}, menuR, func(p ui.Element) {
-		p.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(340).MaxHeight(560).Label(m.LabInspectorLabel()).AutoFocus()
+	popMorph(anchor, &l.inspectorOpen, &l.inspectorAnim, popSource{glass: true}, menuR, func(p ui.Element) {
+		p.AttachTo(anchor, style.AnchorBottomEnd, style.AnchorTopEnd).Margin(8, 0, 0, 0).Width(340).MaxHeight(560).Label(m.LabInspectorLabel()).AutoFocus()
 	}, func() {
-		ui.Scroll(c.Key("insp-scroll")).Shrink(1).Children(func() {
-			ui.Column(c).Padding(18).Gap(14).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, m.LabInspectorTitle()).FontSize(fontTitle).FontWeight(600)
-					ui.Spacer(c)
-					kitButton(c.Key("insp-reset"), m.LabInspectorResetAll(), kitButtonOpts{Variant: btnLink}).OnClick(l.resetAll)
+		ui.ScrollView().Key("insp-scroll").Style(style.Shrink(1)).Children(func() {
+			ui.Column().Style(style.Padding(18), style.Gap(14)).Children(func() {
+				ui.Row().Style(style.Align(style.Center)).Children(func() {
+					ui.Text(m.LabInspectorTitle()).Style(style.FontSize(fontTitle), style.FontWeight(600))
+					ui.Spacer()
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton(m.LabInspectorResetAll(), kitButtonOpts{Variant: btnLink}).OnClick(l.resetAll)
 				})
 
 				// 文本压力与语言模式
-				ui.Column(c).Gap(6).Children(func() {
-					ui.Text(c, m.LabInspectorTextSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+				ui.Column().Style(style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(m.LabInspectorTextSection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
 					tLabels := []string{m.LabTextNormal(), m.LabTextLong(), m.LabTextOverflow(), "EN"}
-					ui.ScrollHorizontal(c.Key("insp-text-scroll")).Scrollbars(false).Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
-						if capsuleTabsWith(c.Key("insp-text"), &l.textModeIdx, capsuleTabsOpts{Size: sizeSM}, tLabels...).Shrink(0).Changed() {
+					ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom)).Key("insp-text-scroll").Scrollbars(false).Children(func() {
+						// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+						// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+						if capsuleTabsWith(&l.textModeIdx, capsuleTabsOpts{Size: sizeSM}, tLabels...).Style(style.NoShrink(true)).Changed() {
 							l.logEvent("Text → " + tLabels[l.textModeIdx])
 						}
 					})
 				})
 
 				// 界面缩放（模拟系统字号缩放）
-				ui.Column(c).Gap(6).Children(func() {
-					ui.Text(c, m.LabInspectorZoomSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
+				ui.Column().Style(style.Gap(6)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(m.LabInspectorZoomSection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
 					zLabels := []string{"1.0×", "1.15×", "1.3×"}
-					ui.ScrollHorizontal(c.Key("insp-zoom-scroll")).Scrollbars(false).Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
-						if capsuleTabsWith(c.Key("insp-zoom"), &l.zoomIdx, capsuleTabsOpts{Size: sizeSM}, zLabels...).Shrink(0).Changed() {
+					ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom)).Key("insp-zoom-scroll").Scrollbars(false).Children(func() {
+						// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+						// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+						if capsuleTabsWith(&l.zoomIdx, capsuleTabsOpts{Size: sizeSM}, zLabels...).Style(style.NoShrink(true)).Changed() {
 							l.logEvent("Zoom → " + zLabels[l.zoomIdx])
 						}
 					})
 				})
 
 				// 全局控件状态覆写
-				ui.Column(c).Gap(4).Children(func() {
-					ui.Text(c, m.LabInspectorStateSection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-					l.inspectorToggle(c, "disabled", m.LabStateDisabled(), &l.forceDisabled)
-					l.inspectorToggle(c, "loading", m.LabStateLoading(), &l.forceLoading)
-					l.inspectorToggle(c, "compact", m.LabStateCompact(), &l.forceCompact)
+				ui.Column().Style(style.Gap(4)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(m.LabInspectorStateSection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+					l.inspectorToggle("disabled", m.LabStateDisabled(), &l.forceDisabled)
+					l.inspectorToggle("loading", m.LabStateLoading(), &l.forceLoading)
+					l.inspectorToggle("compact", m.LabStateCompact(), &l.forceCompact)
 				})
 
 				// 无障碍偏好模拟
-				ui.Column(c).Gap(4).Children(func() {
-					ui.Text(c, m.LabInspectorA11ySection()).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted)
-					l.inspectorToggle(c, "a11y-motion", m.LabA11yReduceMotion(), &l.a11yReduceMotion)
-					l.inspectorToggle(c, "a11y-trans", m.LabA11yReduceTransparency(), &l.a11yReduceTransparency)
-					l.inspectorToggle(c, "a11y-contrast", m.LabA11yHighContrast(), &l.a11yHighContrast)
+				ui.Column().Style(style.Gap(4)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(m.LabInspectorA11ySection()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted))
+					l.inspectorToggle("a11y-motion", m.LabA11yReduceMotion(), &l.a11yReduceMotion)
+					l.inspectorToggle("a11y-trans", m.LabA11yReduceTransparency(), &l.a11yReduceTransparency)
+					l.inspectorToggle("a11y-contrast", m.LabA11yHighContrast(), &l.a11yHighContrast)
 				})
 			})
 		})
 	})
 }
 
-func (l *labState) inspectorToggle(c *ui.Context, key, label string, val *bool) {
-	ui.Row(c).Height(32).AlignItems(ui.Center).Gap(10).Children(func() {
-		ui.Text(c, label).FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
-		if toggle(c.Key("insp-"+key), val).Label(label).Changed() {
+func (l *labState) inspectorToggle(key, label string, val *bool) {
+	ui.Row().Style(style.Height(32), style.Align(style.Center), style.Gap(10)).Children(func() {
+		ui.Text(label).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+		// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		if toggle(val).Label(label).Changed() {
 			state := "OFF"
 			if *val {
 				state = "ON"
@@ -729,30 +765,33 @@ func (l *labState) inspectorToggle(c *ui.Context, key, label string, val *bool) 
 	})
 }
 
-func (l *labState) bottomTelemetryBar(c *ui.Context) {
-	tk := kitTokens(c)
+func (l *labState) bottomTelemetryBar() {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
 	last := m.LabReady()
 	if len(l.events) > 0 {
 		last = l.events[len(l.events)-1]
 	}
 	l.host.raiseFloor(edge + 36)
-	pillBar := ui.Row(c.Key("lab-events-bar")).Absolute().Bottom(edge).Left(pageLeft).Right(shelfRight).
-		Height(34).Padding(0, 14).Gap(10).Radius(17).AlignItems(ui.Center)
+	pillBar := ui.Row().Key("lab-events-bar").Style(style.Position(style.Absolute), style.Bottom(edge), style.Left(pageLeft), style.Right(shelfRight), style.Height(34), style.Padding(0, 14), style.Gap(10), style.Radius(17), style.Align(style.Center))
 	navGlass(pillBar).Children(func() {
-		kitStatusDot(c, "", toneAccent)
-		ui.Text(c, last).FontSize(fontSmall).TextColor(tk.Ink).SingleLine().Grow(1).MinWidth(0)
+		kitStatusDot("", toneAccent)
+		// TODO(mygo 1.0): .TextColor(tk.Ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(last).Style(style.FontSize(fontSmall), style.TextColor(tk.Ink), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 		matNames := [4]string{"Liquid", "MyGo", "Frost", "Solid"}
 		themeName := "Light"
 		if l.dark {
 			themeName = "Dark"
 		}
 		meta := fmt.Sprintf("%s · %s · #%d · %.1fms", themeName, matNames[l.materialIdx], l.frameCount, l.buildMS)
-		ui.Text(c, meta).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").SingleLine().Shrink(0)
+		// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 	})
 }
 
-func (l *labState) stageView(c *ui.Context) {
+func (l *labState) stageView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	entry := labNavEntries[0]
 	for _, e := range labNavEntries {
@@ -762,12 +801,14 @@ func (l *labState) stageView(c *ui.Context) {
 		}
 	}
 	// 绝对定位在 backdropLayer 之后，确保背景层始终位于主舞台之下，且顶栏/侧栏位于主舞台之上。
-	ui.Box(c.Key("lab-stage-layer")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Children(func() {
-		ui.Scroll(c.Key("lab-stage-" + l.page)).Fill().Children(func() {
-			ui.Column(c).Padding(edge+barH+20, shelfRight, 72, pageLeft).Gap(20).Children(func() {
+	ui.Box().Key("lab-stage-layer").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).Children(func() {
+		ui.ScrollView().Key("lab-stage-"+l.page).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Style(style.Padding(edge+barH+20, shelfRight, 72, pageLeft), style.Gap(20)).Children(func() {
 				// 页面大标题与状态徽章（在彩色/流光背景上包一层轻量玻璃底以保证清晰可读）
-				header := ui.Row(c).Gap(12).AlignItems(ui.Baseline).Wrap()
+				header := ui.Row().Style(style.Gap(12), style.Align(style.Baseline), style.Wrap(true))
 				if labBackdrop(l.backdropIdx) != labBgCanvas {
+					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 					navGlass(header.Padding(10, 18).Radius(radiusLG))
 				}
 				header.Children(func() {
@@ -776,46 +817,46 @@ func (l *labState) stageView(c *ui.Context) {
 					if sub == title {
 						sub = ""
 					}
-					pageTitle(c, title, sub)
-					ui.Spacer(c)
+					pageTitle(title, sub)
+					ui.Spacer()
 					if l.a11yHighContrast {
-						kitBadge(c, m.LabBadgeHighContrast(), toneAccent)
+						kitBadge(m.LabBadgeHighContrast(), toneAccent)
 					}
 					if l.a11yReduceTransparency {
-						kitBadge(c, m.LabBadgeReduceTransparency(), toneNeutral)
+						kitBadge(m.LabBadgeReduceTransparency(), toneNeutral)
 					}
 					if l.a11yReduceMotion {
-						kitBadge(c, m.LabBadgeReduceMotion(), toneNeutral)
+						kitBadge(m.LabBadgeReduceMotion(), toneNeutral)
 					}
 				})
 
 				switch l.page {
 				case labFoundations:
-					l.foundationsPage(c)
+					l.foundationsPage()
 				case labIcons:
-					l.iconsPage(c)
+					l.iconsPage()
 				case labOptics:
-					l.opticsPage(c)
+					l.opticsPage()
 				case labControls:
-					l.controlsPage(c)
+					l.controlsPage()
 				case labNavigation:
-					l.navigationPage(c)
+					l.navigationPage()
 				case labCards:
-					l.cardsPage(c)
+					l.cardsPage()
 				case labCharts:
-					l.chartsPage(c)
+					l.chartsPage()
 				case labHome:
-					l.homeCardsPage(c)
+					l.homeCardsPage()
 				case labTracking:
-					l.trackingPage(c)
+					l.trackingPage()
 				case labOverlays:
-					l.overlaysPage(c)
+					l.overlaysPage()
 				case labFeedback:
-					l.feedbackPage(c)
+					l.feedbackPage()
 				case labMotion:
-					l.motionPage(c)
+					l.motionPage()
 				case labCompose:
-					l.composePage(c)
+					l.composePage()
 				}
 			})
 		})
@@ -824,30 +865,33 @@ func (l *labState) stageView(c *ui.Context) {
 
 // labSpecimen 是 Component Lab 的展示卡片外壳：在流光/彩条/封面背景上采用高通透半透明实底而非嵌套玻璃，
 // 避免「玻璃叠玻璃」的双重折射干扰，让展示其中的液态玻璃按钮、工具栏与浮层材质边界更清晰。
-func (l *labState) labSpecimen(c *ui.Context, title, spec string, body func()) {
-	l.labSpecimenOn(c, kitTokens(c).Surface, title, spec, body)
+func (l *labState) labSpecimen(title, spec string, body func()) {
+	l.labSpecimenOn(kitTokens().Surface, title, spec, body)
 }
 
 // labSpecimenOn 换外壳底色：展示实底卡片时外壳用画布色，卡片才像在真页面里一样比底色亮一档，不必靠描边。
-func (l *labState) labSpecimenOn(c *ui.Context, fill ui.Color, title, spec string, body func()) {
-	tk := kitTokens(c)
-	col := ui.Column(c).Padding(space5).Gap(space4).Radius(radiusLG)
+func (l *labState) labSpecimenOn(fill style.Color, title, spec string, body func()) {
+	tk := kitTokens()
+	col := ui.Column().Style(style.Padding(space5), style.Gap(space4), style.Radius(radiusLG))
 	if labBackdrop(l.backdropIdx) == labBgCanvas {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		col.Background(fill)
 	} else {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		col.Background(fill.Alpha(pickAlpha(tk.Dark, 0.78, 0.84)))
 	}
 	if tk.HighContrast {
+		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 		col.Border(1, tk.Border)
 	}
 	col.Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).FontSize(fontTitle).FontWeight(600).SingleLine()
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(600), style.SingleLine(true))
 			if spec != "" {
-				kitBadge(c, spec, toneNeutral)
+				kitBadge(spec, toneNeutral)
 			}
 		})
-		ui.Column(c).Gap(space3).Children(body)
+		ui.Column().Style(style.Gap(space3)).Children(body)
 	})
 }
 

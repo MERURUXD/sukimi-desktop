@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -73,21 +74,23 @@ func (a *app) closeMigrationSheet() {
 	}
 }
 
-func (a *app) migrationSheetView(c *ui.Context) {
+func (a *app) migrationSheetView() {
+	c := ui.Current()
 	s := a.migSheet
 	if s == nil {
 		return
 	}
 	t := c.Theme()
-	openDialog(c, "migration-sheet", &s.open, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
+	openDialog("migration-sheet", &s.open, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(600).MaxHeight(760).Padding(20, 12, 20, 12).Radius(sheetR)).Label(locales.In(c.Locale()).MigrationUiTitle())
 		m := a.migration
 		running := m != nil && m.phase == migrationRunning
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(0, 8).Children(func() {
+		ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Padding(0, 8)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if s.to != nil && !s.fixed && !running {
-				back := glassButton(ui.ButtonBase(c.Key("mig-back")).Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Size(30, 30).Radius(15).Center(), t, false).
-					Shrink(0).Children(func() { ui.Icon(c, iconBack).Size(14, 14) })
+				back := glassButton(ui.ButtonBase().Key("mig-back").Label(locales.In(c.Locale()).MigrationUiChooseDifferent()).Tooltip(locales.In(c.Locale()).MigrationUiChooseDifferent()).Size(30, 30).Style(style.Radius(15), style.Align(style.Center), style.Justify(style.Center)), t, false).
+					Style(style.NoShrink(true)).Children(func() { ui.Icon(iconBack).Size(14, 14) })
 				back.OnClick(func() {
 					a.cancelMigration()
 					s.to = nil
@@ -96,14 +99,14 @@ func (a *app) migrationSheetView(c *ui.Context) {
 					}
 				})
 			}
-			ui.Text(c, locales.In(c.Locale()).MigrationUiTitle()).FontSize(fontTitle).Bold().Grow(1).MinWidth(0).SingleLine()
-			glassButton(ui.ButtonBase(c.Key("sheet-close")).Label(locales.In(c.Locale()).MigrationUiClosePanel()).Size(30, 30).Radius(15).Center(), t, false).Shrink(0).
-				Children(func() { ui.Icon(c, iconClose).Size(12, 12) }).OnClick(a.closeMigrationSheet)
+			ui.Text(locales.In(c.Locale()).MigrationUiTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+			glassButton(ui.ButtonBase().Key("sheet-close").Label(locales.In(c.Locale()).MigrationUiClosePanel()).Size(30, 30).Style(style.Radius(15), style.Align(style.Center), style.Justify(style.Center)), t, false).Style(style.NoShrink(true)).
+				Children(func() { ui.Icon(iconClose).Size(12, 12) }).OnClick(a.closeMigrationSheet)
 		})
 		if s.to == nil {
-			a.migrationCandidates(c, s)
+			a.migrationCandidates(s)
 		} else {
-			a.migrationPreviewView(c, s)
+			a.migrationPreviewView(s)
 		}
 	})
 	if !s.open && a.migSheet == s {
@@ -111,8 +114,8 @@ func (a *app) migrationSheetView(c *ui.Context) {
 	}
 }
 
-func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
-	t := c.Theme()
+func (a *app) migrationCandidates(s *migrationSheet) {
+	c := ui.Current()
 	from := s.from
 	msg := locales.In(c.Locale())
 	hint := ""
@@ -125,49 +128,53 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 		hint = msg.MigrationUiSearchWithCount(from.total)
 	}
 	if hint != "" {
-		ui.Text(c, hint).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 8, 12, 8)
+		ui.Text(hint).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 8, 12, 8))
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 8).Margin(0, 0, 10, 0).Children(func() {
-		row, in := kitTextInput(c.Key("mig-q"), &s.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).MigrationUiSearchOtherSources()})
+	ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Padding(0, 8), style.Margin(0, 0, 10, 0)).Children(func() {
+		// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+		row, in := kitTextInput(&s.query, kitInputOpts{Icon: iconSearch, Label: locales.In(c.Locale()).MigrationUiSearchOtherSources()})
 		row.Grow(1)
 		if in.Submitted() {
 			a.searchMigration(from, s.query, s.allLang)
 		}
-		if chip(c.Key("mig-lang"), locales.In(c.Locale()).MigrationUiIncludeLanguages(), s.allLang).Shrink(0).Clicked() {
+		// TODO(mygo 1.0): this handler changes s.allLang, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		// TODO(mygo 1.0): chip no longer takes a context: give the key to the element it makes with .Key
+		chip(locales.In(c.Locale()).MigrationUiIncludeLanguages(), s.allLang).Style(style.NoShrink(true)).OnClick(func() {
 			s.allLang = !s.allLang
 			a.searchMigration(from, s.query, s.allLang)
-		}
+		})
 	})
 	ms := a.migrationSearch
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case ms == nil:
 		return
 	case ms.srcState.err != nil:
-		ui.Column(c).Padding(0, 8).Children(func() {
-			problemLine(c, ms.srcState.err(locales.In(c.Locale())), func() { a.searchMigration(from, s.query, s.allLang) })
+		ui.Column().Style(style.Padding(0, 8)).Children(func() {
+			problemLine(ms.srcState.err(locales.In(c.Locale())), func() { a.searchMigration(from, s.query, s.allLang) })
 		})
 		return
 	case ms.srcState.loading:
-		spinner(c).Margin(20, 0).AlignSelf(ui.Center)
+		spinner().Style(style.Margin(20, 0), style.AlignSelf(style.Center))
 		return
 	}
 	none := 0
-	ui.Scroll(c).Shrink(1).MinHeight(0).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
+	ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+		ui.Column().Style(style.Gap(2)).Children(func() {
 			for _, h := range ms.hits {
 				switch h.state {
 				case searchNone:
 					none++
 				case searchWait:
-					a.migrationSourceRow(c, h, locales.In(c.Locale()).MigrationUiSearching(), false)
+					a.migrationSourceRow(h, locales.In(c.Locale()).MigrationUiSearching(), false)
 				case searchFail:
-					a.migrationSourceRow(c, h, h.err(locales.In(c.Locale())), true)
+					a.migrationSourceRow(h, h.err(locales.In(c.Locale())), true)
 				case searchOK:
 					for i, m := range h.items {
 						if i == 3 {
 							break // 每个图源只展示前 3 条匹配，避免长结果冲散候选列表
 						}
-						a.migrationHitRow(c, s, h, m)
+						a.migrationHitRow(s, h, m)
 					}
 				}
 			}
@@ -180,64 +187,72 @@ func (a *app) migrationCandidates(c *ui.Context, s *migrationSheet) {
 	if len(ms.hits) == 0 {
 		note = locales.In(c.Locale()).MigrationUiNoSources()
 	}
-	ui.Text(c, note).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(10, 8, 0, 8)
+	ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(10, 8, 0, 8))
 }
 
-func (a *app) migrationSourceRow(c *ui.Context, h *searchHit, note string, failed bool) {
+func (a *app) migrationSourceRow(h *searchHit, note string, failed bool) {
+	c := ui.Current()
 	t := c.Theme()
-	ui.Row(c.Key("src-"+h.src.id)).Height(60).Padding(0, rowPadX).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(36, 48).Radius(miniR).Background(fillColor(t)).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, h.src.name).FontSize(fontBody).FontWeight(600).SingleLine()
-			n := ui.Text(c, note).FontSize(fontSmall).SingleLine()
+	ui.Row().Key("src-"+h.src.id).Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Align(style.Center)).Children(func() {
+		ui.Box().Size(36, 48).Style(style.Radius(miniR), style.Background(fillColor(t)), style.NoShrink(true))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(h.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			n := ui.Text(note).Style(style.FontSize(fontSmall), style.SingleLine(true))
 			if failed {
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				n.TextColor(errText(t))
 			} else {
-				n.TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				n.TextColor(style.Palette.TextMuted)
 			}
 		})
 		if failed {
-			softButton(c, locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.retryMigrationSearch(h) })
+			softButton(locales.In(c.Locale()).CommonRetry()).OnClick(func() { a.retryMigrationSearch(h) })
 		} else {
-			spinner(c).Size(14, 14).Opacity(0.6)
+			spinner().Size(14, 14).Style(style.Opacity(0.6))
 		}
 	})
 }
 
-func (a *app) migrationHitRow(c *ui.Context, s *migrationSheet, h *searchHit, m *manga) {
+func (a *app) migrationHitRow(s *migrationSheet, h *searchHit, m *manga) {
+	c := ui.Current()
 	t := c.Theme()
 	a.wantCover(m)
 	meta := joinNonEmpty(" · ", h.src.name, detailStatusLabel(locales.In(c.Locale()), m.status))
-	row := ui.ButtonBase(c.Key("hit-"+strconv.Itoa(m.id))).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).
-		Height(60).Padding(0, rowPadX).Gap(12).Radius(rowR).AlignItems(ui.Center)
+	row := ui.ButtonBase().Key("hit-"+strconv.Itoa(m.id)).Label(locales.In(c.Locale()).MigrationUiPreviewResult(m.title, meta)).
+		Style(style.Height(60), style.Padding(0, rowPadX), style.Gap(12), style.Radius(rowR), style.Align(style.Center))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(fillColor(t))
 	}
 	row.Children(func() {
-		miniCover(c, m, 36, 48)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine()
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		miniCover(m, 36, 48)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if h.inLib[m.id] {
-			ui.Box(c).Height(22).Padding(0, 8).Radius(11).Center().Background(fillColor(t)).Shrink(0).
+			ui.Box().Style(style.Height(22), style.Padding(0, 8), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t)), style.NoShrink(true)).
 				Children(func() {
-					ui.Text(c, locales.In(c.Locale()).MigrationUiInLibrary()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+					ui.Text(locales.In(c.Locale()).MigrationUiInLibrary()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				})
 		}
 	}).OnClick(func() { a.pickMigrationTarget(s, m) })
 }
 
-func miniCover(c *ui.Context, m *manga, w, h float32) {
-	ui.Box(c).Size(w, h).Radius(miniR).Clip().Background(c.Theme().Surface).Shrink(0).Children(func() {
+func miniCover(m *manga, w, h float32) {
+	ui.Box().Size(w, h).Style(style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface), style.NoShrink(true)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if m != nil && m.image != nil {
-			ui.Image(c, m.image).Fill().Fit(ui.Cover)
+			ui.Image(m.image).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 		}
 	})
 }
 
-func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
-	t := c.Theme()
+func (a *app) migrationPreviewView(s *migrationSheet) {
+	c := ui.Current()
 	m := a.migration
 	if m != nil && m.pair != (migrationPair{s.from.id, s.to.id}) {
 		m = nil
@@ -257,40 +272,46 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 	if s.from.total > 0 {
 		fromMeta = joinNonEmpty(" · ", fromMeta, locales.In(c.Locale()).MigrationUiChapterCount(s.from.total))
 	}
-	ui.Row(c).Gap(14).AlignItems(ui.Center).Padding(16, 8, 4).Children(func() {
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Row().Style(style.Gap(14), style.Align(style.Center)).Padding(16, 8, 4).Children(func() {
 		book := func(b *manga, meta string) {
-			miniCover(c, b, 36, 48)
-			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, b.title).FontSize(fontBody).FontWeight(600).SingleLine()
-				ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			miniCover(b, 36, 48)
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(b.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+				ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 			})
 		}
 		book(s.from, fromMeta)
-		ui.Icon(c, iconArrowRight).Size(18, 18).Opacity(0.6).Shrink(0)
+		ui.Icon(iconArrowRight).Size(18, 18).Style(style.Opacity(0.6), style.NoShrink(true))
 		book(s.to, toMeta)
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if m == nil {
-		ui.Column(c).Padding(12, 8, 0).Children(func() {
-			problemLine(c, locales.In(c.Locale()).MigrationUiPreviewFailed(), func() { a.pickMigrationTarget(s, s.to) })
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		ui.Column().Padding(12, 8, 0).Children(func() {
+			problemLine(locales.In(c.Locale()).MigrationUiPreviewFailed(), func() { a.pickMigrationTarget(s, s.to) })
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if m.phase == migrationLoading {
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(28, 8, 30).Children(func() {
-			spinner(c).Size(14, 14)
-			ui.Text(c, locales.In(c.Locale()).MigrationUiFetchingChapters(s.to.sourceName)).FontSize(fontBody).TextColor(t.TextMuted)
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Padding(28, 8, 30).Children(func() {
+			spinner().Size(14, 14)
+			ui.Text(locales.In(c.Locale()).MigrationUiFetchingChapters(s.to.sourceName)).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 		})
-		a.migrationFooter(c, s, m)
+		a.migrationFooter(s, m)
 		return
 	}
 	p := m.preview
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if p.to.ID != 0 {
 		busy := m.phase == migrationRunning
 		text := locales.In(c.Locale()).MigrationUiMatched(p.chapters.Matched)
 		if p.chapters.Matched < len(p.from.Chapters) {
 			text += locales.In(c.Locale()).MigrationUiUnmatchedHint()
 		}
-		ui.Text(c, text).FontSize(fontBody).LineHeight(1.5).Wrap().Margin(10, 8, 0, 8)
+		ui.Text(text).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.Margin(10, 8, 0, 8))
 		o := &s.options
 		type item struct {
 			label string
@@ -319,22 +340,25 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			items = append(items, item{locales.In(c.Locale()).MigrationUiFavorite(), &o.favorite})
 		}
 		group := func(title string, body func()) {
-			ui.Column(c).Gap(8).Padding(16, 8, 0).Children(func() {
-				ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+			ui.Column().Style(style.Gap(8)).Padding(16, 8, 0).Children(func() {
+				ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				body()
 			})
 		}
 		if len(items) > 0 || all {
 			group(locales.In(c.Locale()).MigrationUiTransfer(), func() {
 				if all {
-					ui.Text(c, locales.In(c.Locale()).MigrationUiServerTransfersAll()).FontSize(fontBody).TextColor(t.TextMuted).Wrap()
+					ui.Text(locales.In(c.Locale()).MigrationUiServerTransfersAll()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 				}
 				if len(items) == 0 {
 					return
 				}
-				ui.Row(c).Gap(6).Wrap().Children(func() {
+				ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
 					for i, it := range items {
-						if b := chip(c.Key(i), it.label, *it.on).Disabled(busy); b.Clicked() && !busy {
+						// TODO(mygo 1.0): chip no longer takes a context: give the key to the element it makes with .Key
+						// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+						if b := chip(it.label, *it.on).Disabled(busy); b.Clicked() && !busy {
 							*it.on = !*it.on
 						}
 					}
@@ -346,7 +370,9 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			if o.keepOld {
 				keep = 1
 			}
-			if capsuleTabsWith(c.Key("mig-old"), &keep, capsuleTabsOpts{Size: sizeSM}, locales.In(c.Locale()).MigrationUiRemove(), locales.In(c.Locale()).MigrationUiKeepBoth()).Label(locales.In(c.Locale()).MigrationUiOriginal()).AlignSelf(ui.Start).Disabled(busy).Changed() && !busy {
+			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if capsuleTabsWith(&keep, capsuleTabsOpts{Size: sizeSM}, locales.In(c.Locale()).MigrationUiRemove(), locales.In(c.Locale()).MigrationUiKeepBoth()).Label(locales.In(c.Locale()).MigrationUiOriginal()).Style(style.AlignSelf(style.Start)).Disabled(busy).Changed() && !busy {
 				o.keepOld = keep == 1
 				if o.keepOld {
 					o.deleteDownloads = false
@@ -355,67 +381,74 @@ func (a *app) migrationPreviewView(c *ui.Context, s *migrationSheet) {
 			if n := len(p.downloaded); n > 0 && !o.keepOld && !all {
 				label := locales.In(c.Locale()).MigrationUiDeleteDownloads(n)
 				// 勾选框贴着分组标题的左边，悬停底往外伸
-				if checkRow(c, "mig-dl", label, "", o.deleteDownloads, busy, nil).Margin(0, -rowPadX).Clicked() && !busy {
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				if checkRow("mig-dl", label, "", o.deleteDownloads, busy, nil).Style(style.Margin(0, -rowPadX)).Clicked() && !busy {
 					o.deleteDownloads = !o.deleteDownloads
 				}
 			}
 		})
 	}
-	a.migrationFooter(c, s, m)
+	a.migrationFooter(s, m)
 }
 
-func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationState) {
+func (a *app) migrationFooter(s *migrationSheet, m *migrationState) {
+	c := ui.Current()
 	msg := locales.In(c.Locale())
 	t := c.Theme()
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch m.phase {
 	case migrationRunning:
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
-			spinner(c).Size(14, 14)
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		ui.Row().Style(style.Gap(10), style.Align(style.Center)).Padding(18, 8, 0).Children(func() {
+			spinner().Size(14, 14)
 			step := msg.MigrationUiInProgress()
 			if m.step != nil {
 				step = m.step(msg)
 			}
-			ui.Text(c, step+"…").FontSize(fontBody).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, locales.In(c.Locale()).MigrationUiKeepsRunning()).FontSize(fontSmall).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(step+"…").Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+			ui.Text(locales.In(c.Locale()).MigrationUiKeepsRunning()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 		})
 	case migrationDone:
-		ui.Column(c).Gap(6).Padding(18, 8, 0).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconCheck).Size(14, 14)
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		ui.Column().Style(style.Gap(6)).Padding(18, 8, 0).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Icon(iconCheck).Size(14, 14)
 				msg := locales.In(c.Locale()).MigrationUiDone()
 				if m.options.keepOld {
 					msg = locales.In(c.Locale()).MigrationUiCopied(s.to.sourceName)
 				}
-				ui.Text(c, msg).FontSize(fontBody).FontWeight(600).Wrap()
+				ui.Text(msg).Style(style.FontSize(fontBody), style.FontWeight(600))
 			})
 			for _, w := range m.warnings {
-				ui.Text(c, w(msg)).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	case migrationFailed:
-		ui.Column(c).Gap(4).Padding(18, 8, 0).Children(func() {
-			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(errText(t)).Wrap()
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		ui.Column().Style(style.Gap(4)).Padding(18, 8, 0).Children(func() {
+			ui.Text(m.message(msg)).Style(style.FontSize(fontBody), style.TextColor(errText(t)))
 			hint := locales.In(c.Locale()).MigrationUiResumeHint()
 			if m.refreshError != nil {
 				hint = locales.In(c.Locale()).MigrationUiVerifyHint()
 			}
-			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+			ui.Text(hint).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 			for _, w := range m.warnings {
-				ui.Text(c, w(msg)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+				ui.Text(w(msg)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	case migrationReady:
 		if m.message != nil {
-			ui.Text(c, m.message(msg)).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(18, 8, 0, 8)
+			ui.Text(m.message(msg)).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(18, 8, 0, 8))
 		}
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(18, 8, 0).Children(func() {
-		ui.Spacer(c)
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Padding(18, 8, 0).Children(func() {
+		ui.Spacer()
 		running := m.phase == migrationRunning
 		if m.phase == migrationDone {
-			softPill(c, locales.In(c.Locale()).CommonClose()).OnClick(a.closeMigrationSheet)
+			softPill(locales.In(c.Locale()).CommonClose()).OnClick(a.closeMigrationSheet)
 		} else {
-			softPill(c, locales.In(c.Locale()).CommonCancel()).Disabled(running).OnClick(a.closeMigrationSheet)
+			softPill(locales.In(c.Locale()).CommonCancel()).Disabled(running).OnClick(a.closeMigrationSheet)
 		}
 		label, off := locales.In(c.Locale()).MigrationUiStart(), m.phase == migrationLoading
 		do := func() { a.confirmMigration(m, s.options) }
@@ -439,16 +472,18 @@ func (a *app) migrationFooter(c *ui.Context, s *migrationSheet, m *migrationStat
 			}
 		}
 		accent, on := coverAccent(s.to, t)
-		b := ui.ButtonBase(c.Key("mig-go")).Label(label).Height(36).Padding(0, 20).Gap(8).Radius(18).Disabled(off).
+		b := ui.ButtonBase().Key("mig-go").Label(label).Style(style.Height(36), style.Padding(0, 20), style.Gap(8), style.Radius(18)).Disabled(off).
 			Children(func() {
 				if running {
-					spinnerColored(c, on).Size(14, 14)
+					spinnerColored(on).Size(14, 14)
 				}
-				ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(on).SingleLine()
+				// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on), style.SingleLine(true))
 			})
-		solidFace(c, b, accent, 18)
+		solidFace(b, accent, 18)
 		if off {
-			b.Opacity(0.45)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			b.Style(ui.LiveOpacity(0.45))
 		}
 		b.OnClick(do)
 	})

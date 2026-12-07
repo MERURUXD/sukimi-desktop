@@ -16,6 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/diskcache"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -674,28 +675,30 @@ func tileCols(w float32) int {
 }
 
 // 用 List 自排网格而非 GridView，以便追踪第 0 行滚出状态来驱动吸顶控件条。
-func (a *app) libraryView(c *ui.Context) {
-	t := c.Theme()
+func (a *app) libraryView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
-		ui.Column(c).Grow(1).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(16).Children(func() {
-			pageTitle(c, m.LibraryTitle(), "")
+		ui.Column().Style(style.Grow(1), style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(16)).Children(func() {
+			pageTitle(m.LibraryTitle(), "")
 			switch {
 			case a.busy:
-				spinner(c)
+				spinner()
 			case a.libraryErr != nil:
-				failBlock(c, a.libraryErr(m), a.loadLibrary)
+				failBlock(a.libraryErr(m), a.loadLibrary)
 			default:
-				ui.Column(c).Gap(12).AlignItems(ui.Start).Children(func() {
-					emptyBlock(c, m.LibraryEmpty(), m.LibraryEmptyHint())
-					softButton(c.Key("library-empty-browse"), m.LibraryEmptyAction()).OnClick(func() { a.section = sectionBrowse })
+				ui.Column().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+					emptyBlock(m.LibraryEmpty(), m.LibraryEmptyHint())
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.LibraryEmptyAction()).OnClick(func() { a.section = sectionBrowse })
 				})
 			}
 		})
 		return
 	}
 	a.refreshShelf()
-	box := ui.Box(c).Grow(1)
+	box := ui.Box().Style(style.Grow(1))
 	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
 		a.shelfCols = tileCols(w)
 	}
@@ -711,45 +714,50 @@ func (a *app) libraryView(c *ui.Context) {
 		if a.shelf.query != "" {
 			count = m.LibrarySearchResultsCount(len(a.visible))
 		}
-		ui.List(c, &a.shelfList, n, func(row int) {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&a.shelfList, n, func(row int) {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case row == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, m.LibraryTitle(), count)
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
+					pageTitle(m.LibraryTitle(), count)
 					if a.libraryErr != nil && !a.busy {
-						pageProblem(c, a.libraryErr(m), a.loadLibrary)
+						pageProblem(a.libraryErr(m), a.loadLibrary)
 					}
-					ctrl := ui.Row(c.Key("shelf-ctrl")).Height(ctrlH).Gap(stickyGap).AlignItems(ui.Center)
+					ctrl := ui.Row().Key("shelf-ctrl").Style(style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center))
 					if b := ctrl.Bounds(); b.H > 0 {
 						a.shelfCtrlY = b.Y
 						a.shelfCtrlSeen = true
 					}
 					stuck := a.shelfStuck()
 					if stuck {
-						ctrl.Opacity(0).IgnoreInput(true)
+						// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+						ctrl.Style(ui.LiveOpacity(0)).IgnoreInput(true)
 						return
 					}
 					if a.shelfCtrlSeen && !c.Preferences().ReduceMotion {
 						if fade := clamp01((a.shelfCtrlY - edge) / 26); fade < 1 {
-							ctrl.Opacity(fade)
+							// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+							ctrl.Style(ui.LiveOpacity(fade))
 						}
 					}
 					ctrl.Children(func() {
-						leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(func() {
-							a.libraryTabs(c)
+						leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(func() {
+							a.libraryTabs()
 						})
-						spacer := ui.Box(c).Grow(1)
+						spacer := ui.Box().Style(style.Grow(1))
 						applyInFlowLeftClip(leftRow, spacer)
-						ui.Row(c.Key("right")).MinWidth(inFlowToolsMinW).Shrink(1000).Gap(8).AlignItems(ui.Center).ClipInset(-barH, -1, -barH, -1, 0).Children(func() {
-							a.libraryTools(c)
+						// TODO(mygo 1.0): ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})
+						ui.Row().Key("right").Style(style.MinWidth(inFlowToolsMinW), style.Shrink(1000), style.Gap(8), style.Align(style.Center)).ClipInset(-barH, -1, -barH, -1, 0).Children(func() {
+							a.libraryTools()
 						})
 					})
 				})
 			case row == n-1:
 				if a.picking {
-					ui.Box(c).Height(20 + barH + 16) // 为多选操作条留出滚动余量
+					ui.Box().Style(style.Height(20 + barH + 16)) // 为多选操作条留出滚动余量
 				} else {
-					ui.Box(c).Height(16)
+					ui.Box().Style(style.Height(16))
 				}
 			case len(a.visible) == 0:
 				empty := m.LibraryNoMatch()
@@ -764,40 +772,41 @@ func (a *app) libraryView(c *ui.Context) {
 					noLibrary = true
 				}
 				if noLibrary {
-					ui.Column(c).Gap(12).AlignItems(ui.Start).Padding(60, shelfRight, 0, pageLeft).Children(func() {
-						ui.Text(c, empty).TextColor(t.TextMuted).Wrap()
-						softButton(c.Key("library-empty-browse"), m.LibraryEmptyAction()).OnClick(func() { a.section = sectionBrowse })
+					ui.Column().Style(style.Gap(12), style.Align(style.Start), style.Padding(60, shelfRight, 0, pageLeft)).Children(func() {
+						ui.Text(empty).Style(style.TextColor(style.Palette.TextMuted))
+						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+						softButton(m.LibraryEmptyAction()).OnClick(func() { a.section = sectionBrowse })
 					})
 				} else {
-					ui.Text(c, empty).TextColor(t.TextMuted).Wrap().Padding(60, shelfRight, 0, pageLeft)
+					ui.Text(empty).Style(style.TextColor(style.Palette.TextMuted), style.Padding(60, shelfRight, 0, pageLeft))
 				}
 			default:
-				ui.Row(c).Gap(tileGapX).Padding(0, shelfRight, tileGapY, pageLeft).AlignItems(ui.Start).Children(func() {
+				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
 					for k := 0; k < cols; k++ {
 						i := (row-1)*cols + k
 						if i >= len(a.visible) {
-							ui.Box(c).Grow(1).Basis(0)
+							ui.Box().Style(style.Grow(1), style.Basis(0))
 							continue
 						}
-						a.shelfTile(c, a.visible[i], since)
+						a.shelfTile(a.visible[i], since)
 					}
 				})
 			}
-		}).Fill()
-		topEdgeScrim(c, "shelf-scrim", a.shelfStuck())
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		topEdgeScrim("shelf-scrim", a.shelfStuck())
 	})
 }
 
 // 在 mainView 中绘制于飞行封面之后，使封面飞回底排时从浮条下方穿过。
-func (a *app) libraryFloat(c *ui.Context, w float32) {
+func (a *app) libraryFloat(w float32) {
 	if !a.picking || (len(a.mangas) == 0 && len(a.laterItems()) == 0) {
 		return
 	}
-	a.shelfPickBar(c, w)
+	a.shelfPickBar(w)
 }
 
 func (a *app) shelfScrollTop() {
-	a.shelfList.ScrollTo(0, ui.Start)
+	a.shelfList.ScrollTo(0, style.Start)
 	a.shelfCtrlY = 0
 	a.shelfCtrlSeen = false
 }
@@ -807,36 +816,38 @@ func (a *app) shelfStuck() bool {
 	return first > 0 || (a.shelfCtrlSeen && a.shelfCtrlY <= edge)
 }
 
-func (a *app) shelfScrollTo(i int, align ui.Align) {
+func (a *app) shelfScrollTo(i int, align style.Alignment) {
 	a.shelfList.ScrollTo(1+i/max(a.shelfCols, 1), align)
 }
 
-func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
-	t := c.Theme()
+func (a *app) shelfTile(m *manga, since time.Time) {
+	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	var from ui.Rect
 	var sh coverShadow
 	key := "tile" + strconv.Itoa(m.id)
-	tile := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable()
+	tile := ui.Column().Key(m.id).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0)).Focusable()
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hover := tile.Hovered()
-	menuOn := a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(c, m) })
+	menuOn := a.rowMenu(tile, key, msgs.LibraryItemActions(m.title), func() []menuItem { return a.tileMenu(m) })
 	picked := a.picking && a.picked[m.id]
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		cover.Children(func() {
-			a.coverArt(c, cover, m, hover || menuOn || tile.FocusWithin()).Label(m.title)
+			a.coverArt(cover, m, hover || menuOn || tile.FocusWithin()).Label(m.title)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.picking {
-				pickDot(c, picked, 8)
+				pickDot(picked, 8)
 			} else {
 				// 照网页版：右上角一列，特别关心的星在上，已下载在下；画在模糊层之上
 				favorite := a.isFavorite(m.id) && a.inLibrary(m)
 				if favorite || m.downloaded > 0 {
-					ui.Column(c).Absolute().Right(8).Top(8).Gap(4).Children(func() {
+					ui.Column().Style(style.Position(style.Absolute), style.Right(8), style.Top(8), style.Gap(4)).Children(func() {
 						if favorite {
-							coverBadge(c, msgs.LibraryFavoriteBadge(), iconStarFill)
+							coverBadge(msgs.LibraryFavoriteBadge(), iconStarFill)
 						}
 						if m.downloaded > 0 {
-							coverBadge(c, msgs.LibraryDownloadedBadge(), iconDownloaded)
+							coverBadge(msgs.LibraryDownloadedBadge(), iconDownloaded)
 						}
 					})
 				}
@@ -844,21 +855,24 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 		})
 		sh = liftCover(cover, !a.picking && (hover || menuOn))
 		if a.picking && !picked {
-			cover.Opacity(0.55)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			cover.Style(ui.LiveOpacity(0.55))
 		}
 		if picked {
-			cover.Border(2, t.Text)
+			// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
+			cover.Border(2, style.Palette.Text)
 		}
 		from = cover.Bounds()
 		a.flyingTo(m, false, "", cover, sh)
-		ui.Text(c, m.title).SingleLine().FontSize(fontBody).FontWeight(500)
+		ui.Text(m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case m.read == 0 && m.total > 0:
-			ui.Text(c, msgs.LibraryNotStarted(m.total)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(msgs.LibraryNotStarted(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		case m.unread == 0 && m.total > 0:
-			ui.Text(c, msgs.LibraryCaughtUp(m.total)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(msgs.LibraryCaughtUp(m.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		default:
-			unreadLine(c, m.unread)
+			unreadLine(m.unread)
 		}
 	})
 	tile.OnClick(func() {
@@ -872,46 +886,51 @@ func (a *app) shelfTile(c *ui.Context, m *manga, since time.Time) {
 	})
 	// 封面飞回时其余格子淡入，避免视觉干扰
 	if !since.IsZero() && a.flight.m != m {
-		rise(c, tile, since, 0, 0)
+		rise(tile, since, 0, 0)
 	}
 }
 
-func coverBadge(c *ui.Context, label string, icon *ui.SVG) {
-	ui.Box(c).Size(22, 22).Radius(11).Center().Background(ui.RGBA(0, 0, 0, 0.42)).TextColor(ui.Hex("#ffffff")).Label(label).
-		Children(func() { ui.Icon(c, icon).Size(12, 12) })
+func coverBadge(label string, icon *ui.SVG) {
+	ui.Box().Size(22, 22).Style(style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.42)), style.TextColor(style.Hex("#ffffff"))).Label(label).
+		Children(func() { ui.Icon(icon).Size(12, 12) })
 }
 
-func pickDot(c *ui.Context, on bool, inset float32) {
+func pickDot(on bool, inset float32) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	d := ui.Box(c).Absolute().Right(inset).Top(inset).Size(22, 22).Radius(11).Center().Shadow(0, 1, 4, 0, ui.RGBA(0, 0, 0, 0.3))
+	d := ui.Box().Style(style.Position(style.Absolute), style.Right(inset), style.Top(inset), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)})).Size(22, 22)
 	if on {
-		d.Background(ui.Hex("#ffffff")).TextColor(ui.Hex("#111111")).Label(m.LibrarySelected()).Children(func() {
-			ui.Icon(c, iconCheck).Size(13, 13)
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		d.Background(style.Hex("#ffffff")).TextColor(style.Hex("#111111")).Label(m.LibrarySelected()).Children(func() {
+			ui.Icon(iconCheck).Size(13, 13)
 		})
 		return
 	}
-	d.Background(ui.RGBA(0, 0, 0, 0.25)).Border(1.5, ui.Hex("#ffffff")).Label(m.LibraryNotSelected())
+	// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	d.Background(style.RGBA(0, 0, 0, 0.25)).Border(1.5, style.Hex("#ffffff")).Label(m.LibraryNotSelected())
 }
 
-func pageTitle(c *ui.Context, title, note string) ui.Element {
-	return ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, title).FontSize(fontPage).Bold()
+func pageTitle(title, note string) ui.Element {
+	return ui.Row().Style(style.Gap(10), style.Align(style.Baseline)).Children(func() {
+		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
 		if note != "" {
-			ui.Text(c, note).FontSize(fontSmall).TextColor(c.Theme().TextMuted)
+			ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }
 
-func unreadLine(c *ui.Context, unread int) {
-	t := c.Theme()
+func unreadLine(unread int) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		if unread == 0 {
-			ui.Text(c, m.LibraryFinished()).FontSize(fontSmall).TextColor(t.TextMuted)
+			ui.Text(m.LibraryFinished()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 			return
 		}
-		ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
-		ui.Text(c, m.LibraryUnreadChapters(unread)).FontSize(fontSmall)
+		ui.Box().Size(6, 6).Style(style.Radius(3), style.Background(style.Palette.Text))
+		ui.Text(m.LibraryUnreadChapters(unread)).Style(style.FontSize(fontSmall))
 	})
 }
 
@@ -928,14 +947,17 @@ type (
 )
 
 // topEdgeScrim 在滚动内容区顶部铺一层柔和渐隐遮罩，避免封面顶边直接撞进窗口顶部。
-func topEdgeScrim(c *ui.Context, key string, show bool) {
-	scrim := ui.Box(c.Key(key)).Absolute().Top(0).Left(0).Right(0).Height(dragH + 20).IgnoreInput(true)
+func topEdgeScrim(key string, show bool) {
+	scrim := ui.Box().Key(key).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(dragH+20)).IgnoreInput(true)
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	a := scrim.AnimateTo(topScrimFadeKey{}, boolF(show), topScrimFade)
 	if a <= 0.002 {
 		return
 	}
-	bg := c.Theme().Background
-	scrim.Opacity(clamp01(a)).LinearGradient(ui.LinearGradient{
+	bg := style.Palette.Background
+	// TODO(mygo 1.0): .LinearGradient is an attribute now: put s.LinearGradient(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	scrim.Style(ui.LiveOpacity(clamp01(a))).LinearGradient(ui.LinearGradient{
 		Angle: 180,
 		Stops: []ui.GradientStop{
 			{Color: bg.Alpha(0.76), At: 0},
@@ -946,27 +968,30 @@ func topEdgeScrim(c *ui.Context, key string, show bool) {
 }
 
 // floatIsland 在页首工具栏滚出视口后于左上浮出轻量玻璃小岛，带弹簧滑入与淡入淡出。
-func floatIsland(c *ui.Context, key string, show bool, body func()) {
-	host := ui.Row(c.Key(key)).Absolute().Top(edge).Left(pageLeft - barPad).Right(capsRoom()).Height(barH).PassThrough()
+func floatIsland(key string, show bool, body func()) {
+	host := ui.Row().Key(key).Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-barPad), style.Right(capsRoom()), style.Height(barH)).PassThrough(true)
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	p := host.AnimateTo(islandSlideKey{}, boolF(show), islandSpring)
 	a := host.AnimateTo(islandAlphaKey{}, boolF(show), islandFade)
 	if !show && p <= 0.002 && a <= 0.002 {
 		return
 	}
 	host.Children(func() {
-		pill := ui.Row(c.Key("pill")).Height(barH).MinWidth(0).Padding(barPad-1).Gap(2).
-			AlignItems(ui.Center).Radius(capsR).DragWindow().TransformOrigin(0.5, 0)
+		// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+		pill := ui.Row().Key("pill").Style(style.Height(barH), style.MinWidth(0), style.Padding(barPad-1), style.Gap(2), style.Align(style.Center), style.Radius(capsR)).DragWindow().TransformOrigin(0.5, 0)
 		if !show {
 			pill.IgnoreInput(true)
 		}
 		if y := lerp(-16, 0, p); y != 0 {
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			pill.Translate(0, y)
 		}
 		if s := lerp(0.95, 1, p); s != 1 {
 			pill.Scale(s, s)
 		}
 		if a < 1 {
-			pill.Opacity(clamp01(a))
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			pill.Style(ui.LiveOpacity(clamp01(a)))
 		}
 		navGlass(pill).Children(body)
 	})
@@ -978,13 +1003,15 @@ type pageBar struct {
 	seen  bool
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 func (b *pageBar) stuck(list *ui.ListState) bool {
 	first, _ := list.Visible()
 	return first > 0 || (b.seen && b.ctrlY <= edge)
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 func (b *pageBar) scrollTop(list *ui.ListState) {
-	list.ScrollTo(0, ui.Start)
+	list.ScrollTo(0, style.Start)
 	b.ctrlY = 0
 	b.seen = false
 }
@@ -999,56 +1026,68 @@ func applyInFlowLeftClip(leftRow, spacer ui.Element) {
 	leftRow.ClipInset(-barH, -rightPad, -barH, -tabsLensRoom, 0)
 }
 
-func (b *pageBar) inFlow(c *ui.Context, list *ui.ListState, key string, rightMin float32, left, right func()) {
-	ctrl := ui.Row(c.Key(key)).Height(ctrlH).Gap(stickyGap).AlignItems(ui.Center)
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+func (b *pageBar) inFlow(list *ui.ListState, key string, rightMin float32, left, right func()) {
+	c := ui.Current()
+	ctrl := ui.Row().Key(key).Style(style.Height(ctrlH), style.Gap(stickyGap), style.Align(style.Center))
 	if r := ctrl.Bounds(); r.H > 0 {
 		b.ctrlY = r.Y
 		b.seen = true
 	}
 	if b.stuck(list) {
-		ctrl.Opacity(0).IgnoreInput(true)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		ctrl.Style(ui.LiveOpacity(0)).IgnoreInput(true)
 		return
 	}
 	if b.seen && !c.Preferences().ReduceMotion {
 		if fade := clamp01((b.ctrlY - edge) / 26); fade < 1 {
-			ctrl.Opacity(fade)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			ctrl.Style(ui.LiveOpacity(fade))
 		}
 	}
 	ctrl.Children(func() {
-		leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(left)
-		spacer := ui.Box(c).Grow(1)
+		leftRow := ui.Row().Key("left").Style(style.MinWidth(0), style.Shrink(1), style.Align(style.Center)).Children(left)
+		spacer := ui.Box().Style(style.Grow(1))
 		applyInFlowLeftClip(leftRow, spacer)
-		r := ui.Row(c.Key("right")).Gap(8).AlignItems(ui.Center).ClipInset(-barH, -1, -barH, -1, 0)
+		// TODO(mygo 1.0): ClipInset is an attribute now: s.ClipInset(s.Inset{Top, Right, Bottom, Left})
+		r := ui.Row().Key("right").Style(style.Gap(8), style.Align(style.Center)).ClipInset(-barH, -1, -barH, -1, 0)
 		if rightMin > 0 {
+			// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .MinWidth is an attribute now: put s.MinWidth(…) in the element's Style, given a signal or a function of the state
 			r.MinWidth(rightMin).Shrink(1000)
 		} else {
+			// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
 			r.Shrink(0)
 		}
 		r.Children(right)
 	})
 }
 
-func (a *app) islandChoiceButton(c *ui.Context, key, label, current string, items []menuChoice) {
+func (a *app) islandChoiceButton(key, label, current string, items []menuChoice) {
+	c := ui.Current()
 	t := c.Theme()
 	cm := a.menus[key]
 	menuOpen := cm != nil && cm.open
-	btn := ui.ButtonBase(c.Key(key)).Label(label).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).
-		Radius(barBtn / 2).AlignItems(ui.Center)
+	btn := ui.ButtonBase().Key(key).Label(label).Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Radius(barBtn/2), style.Align(style.Center))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case menuOpen:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		btn.Background(navSelected(t))
 	case btn.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		btn.Background(rowHover)
 	}
 	if cm == nil {
 		btn.Tooltip(label)
 	}
 	face := func() {
-		ui.Text(c, current).FontSize(fontBody).FontWeight(600).SingleLine()
-		ui.Icon(c, iconChevronDown).Size(14, 14).TextColor(t.TextMuted)
+		ui.Text(current).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		ui.Icon(iconChevronDown).Size(14, 14).Style(style.TextColor(style.Palette.TextMuted))
 	}
 	btn.Children(face)
-	tint := ui.Transparent
+	tint := style.Transparent
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case menuOpen:
 		tint = navSelected(t)
@@ -1056,19 +1095,21 @@ func (a *app) islandChoiceButton(c *ui.Context, key, label, current string, item
 		tint = rowHover
 	}
 	glyph := func() {
-		ui.Row(c).Width(btn.Bounds().W).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(face)
+		// TODO(mygo 1.0): .Width(btn.Bounds().W) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Width(btn.Bounds().W), style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(face)
 	}
-	a.choiceMenu(c, key, btn, ui.AnchorTopStart, label, popSource{tint: tint, glyph: glyph}, items)
+	a.choiceMenu(key, btn, style.AnchorTopStart, label, popSource{tint: tint, glyph: glyph}, items)
 }
 
-func islandBackToTop(c *ui.Context, onTop func()) {
-	barDivider(c)
-	if barIcon(c, locales.In(c.Locale()).CommonBackToTop(), iconArrowUp, 15, false).Clicked() {
+func islandBackToTop(onTop func()) {
+	c := ui.Current()
+	barDivider()
+	barIcon(locales.In(c.Locale()).CommonBackToTop(), iconArrowUp, 15, false).OnClick(func() {
 		onTop()
-	}
+	})
 }
 
-func (a *app) libraryBar(c *ui.Context) {
+func (a *app) libraryBar() {
 	if len(a.mangas) == 0 && len(a.laterItems()) == 0 {
 		return
 	}
@@ -1076,12 +1117,13 @@ func (a *app) libraryBar(c *ui.Context) {
 	if a.filterOpen && a.filterFromIsland != stuck {
 		a.filterOpen = false
 	}
-	floatIsland(c, "shelf-island", stuck, func() { a.libraryIsland(c) })
+	floatIsland("shelf-island", stuck, func() { a.libraryIsland() })
 }
 
-func (a *app) libraryIsland(c *ui.Context) {
-	t := c.Theme()
+func (a *app) libraryIsland() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tabs := a.cache.tabs; len(tabs) > 1 {
 		i := max(0, slices.IndexFunc(tabs, func(tb tab) bool { return tb.id == a.shelf.category }))
 		items := make([]menuChoice, len(tabs))
@@ -1102,23 +1144,23 @@ func (a *app) libraryIsland(c *ui.Context) {
 				},
 			}
 		}
-		a.islandChoiceButton(c, "shelf-cat", m.LibraryCategories(), tabs[i].label(m), items)
+		a.islandChoiceButton("shelf-cat", m.LibraryCategories(), tabs[i].label(m), items)
 	} else {
 		count := m.LibraryResultCount(len(a.visible))
 		if a.shelf.query != "" {
 			count = m.LibrarySearchResultsCount(len(a.visible))
 		}
-		ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.LibraryTitle()).FontSize(fontBody).FontWeight(600).SingleLine()
-			ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(m.LibraryTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 	}
-	if barIcon(c, m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").Clicked() {
+	barIcon(m.LibrarySearch(), iconSearch, 15, a.shelf.query != "").OnClick(func() {
 		a.shelfScrollTop()
-		a.shelfSearch.Focus(c)
-	}
-	a.islandFilterButton(c)
-	islandBackToTop(c, a.shelfScrollTop)
+		a.shelfSearch.Focus()
+	})
+	a.islandFilterButton()
+	islandBackToTop(a.shelfScrollTop)
 }
 
 const stickyGap = 8
@@ -1131,8 +1173,10 @@ const (
 	inFlowToolsMinW = searchMinW + sortMinW + 3*ctrlH + 4*8
 )
 
-func (a *app) libraryTabs(c *ui.Context) {
+func (a *app) libraryTabs() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tabs := a.cache.tabs; tabs != nil {
 		i := max(0, slices.IndexFunc(tabs, func(t tab) bool { return t.id == a.shelf.category }))
 		names := make([]string, len(tabs))
@@ -1141,26 +1185,30 @@ func (a *app) libraryTabs(c *ui.Context) {
 		}
 		// 分类多到放不下时横向滚动（Shift + 滚轮、触控板），不裁掉右边的。
 		// 内边距留足 tabsLensRoom 给焦点框、抬起膨胀的玻璃镜片、边缘弹性拉伸与浮影，外边距抵掉它不占布局尺寸。
-		ui.ScrollHorizontal(c.Key("category-scroll")).Scrollbars(false).MinWidth(0).Shrink(1).
-			Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
-			if capsuleTabs(c.Key("category"), &i, names...).Label(m.LibraryCategories()).Shrink(0).Changed() {
-				a.shelf.category = tabs[i].id
-				a.shelfScrollTop()
-				switch a.shelf.category {
-				case laterCategory:
-					a.loadMarks(marks.Later)
-				case favoriteCategory:
-					a.loadMarks(marks.Favorite)
+		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.MinWidth(0), style.Shrink(1), style.Padding(tabsLensRoom), style.Margin(-tabsLensRoom)).Key("category-scroll").Scrollbars(false).
+			Children(func() {
+				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if capsuleTabs(&i, names...).Label(m.LibraryCategories()).Style(style.NoShrink(true)).Changed() {
+					a.shelf.category = tabs[i].id
+					a.shelfScrollTop()
+					switch a.shelf.category {
+					case laterCategory:
+						a.loadMarks(marks.Later)
+					case favoriteCategory:
+						a.loadMarks(marks.Favorite)
+					}
 				}
-			}
-		})
+			})
 	}
 }
 
-func (a *app) libraryTools(c *ui.Context) {
+func (a *app) libraryTools() {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	row, in := kitTextInput(c.Key("search"), &a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
+	// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+	row, in := kitTextInput(&a.shelf.query, kitInputOpts{Search: true, Label: m.LibrarySearch(), Placeholder: m.LibrarySearchPlaceholder(), Width: searchW})
 	row.MinWidth(searchMinW).Shrink(100)
 	in.Bind(&a.shelfSearch)
 	ls := librarySorts[sortIndex(a.shelf.sort)]
@@ -1170,13 +1218,13 @@ func (a *app) libraryTools(c *ui.Context) {
 		icon = iconSortDesc
 	}
 	// 排序按钮不裁切文字（Shrink(0)），空间不足时优先压缩搜索框与可横向滚动的分类栏。
-	sort := ui.ButtonBase(c).Label(m.LibrarySort()).Height(ctrlH).Shrink(0).Padding(0, 12).Gap(6).Radius(ctrlR)
+	sort := ui.ButtonBase().Label(m.LibrarySort()).Style(style.Height(ctrlH), style.NoShrink(true), style.Padding(0, 12), style.Gap(6), style.Radius(ctrlR))
 	if a.menus["sort"] == nil {
 		sort.Tooltip(m.LibrarySortTooltip(sortLabel))
 	}
 	face := func() {
-		ui.Icon(c, icon).Size(15, 15).Shrink(0)
-		ui.Text(c, sortLabel).FontSize(fontBody).SingleLine()
+		ui.Icon(icon).Size(15, 15).Style(style.NoShrink(true))
+		ui.Text(sortLabel).Style(style.FontSize(fontBody), style.SingleLine(true))
 	}
 	glassButton(sort, t, false).Children(face)
 	var items []menuChoice
@@ -1205,22 +1253,23 @@ func (a *app) libraryTools(c *ui.Context) {
 	}
 	// 弹出水滴动画复刻按钮外观，跟随按钮当前宽度
 	glyph := func() {
-		ui.Row(c).Width(sort.Bounds().W).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(face)
+		// TODO(mygo 1.0): .Width(sort.Bounds().W) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Width(sort.Bounds().W), style.Padding(0, 12), style.Gap(6), style.Align(style.Center)).Children(face)
 	}
-	a.choiceMenu(c, "sort", sort, ui.AnchorTopEnd, m.LibrarySortMenu(), popSource{glass: true, glyph: glyph}, items)
-	a.filterButton(c)
-	multi := glassButton(iconPill(c, m.LibraryMultiSelect(), iconMulti).Size(ctrlH, ctrlH).Shrink(0).Checked(a.picking), t, a.picking)
-	if multi.Clicked() {
+	a.choiceMenu("sort", sort, style.AnchorTopEnd, m.LibrarySortMenu(), popSource{glass: true, glyph: glyph}, items)
+	a.filterButton()
+	multi := glassButton(iconPill(m.LibraryMultiSelect(), iconMulti).Size(ctrlH, ctrlH).Style(style.NoShrink(true)).Checked(a.picking), t, a.picking)
+	multi.OnClick(func() {
 		a.togglePicking()
-	}
-	check := iconPill(c, m.LibraryCheckUpdates(), iconRefresh).Size(ctrlH, ctrlH).Shrink(0)
+	})
+	check := iconPill(m.LibraryCheckUpdates(), iconRefresh).Size(ctrlH, ctrlH).Style(style.NoShrink(true))
 	if a.job != nil && a.job.running {
 		check.Disabled(true).Tooltip(m.LibraryCheckingUpdates())
 	}
-	if check.Clicked() {
+	check.OnClick(func() {
 		a.checkUpdates()
 		a.say(m.LibraryCheckUpdatesStarted())
-	}
+	})
 
 }
 

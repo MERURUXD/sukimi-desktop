@@ -10,6 +10,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,7 +18,8 @@ import (
 var openOffline = offline.Open
 
 // 离线阅读设置仅保存在本机配置，不提交服务端。
-func (a *app) offlineSettings(c *ui.Context) {
+func (a *app) offlineSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	st := a.offStore()
 	meta := ""
@@ -25,7 +27,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 		meta = m.SettingsOfflineStored(st.Count(), sizeText(m, st.Usage()))
 	}
 	if a.offlineRoot == "" {
-		settingsSection(c, m.SettingsOfflineReading(), "", func() { settingsNote(c, m.SettingsOfflineNoDirectory()) })
+		settingsSection(m.SettingsOfflineReading(), "", func() { settingsNote(m.SettingsOfflineNoDirectory()) })
 		return
 	}
 	note := m.SettingsOfflineExplanation()
@@ -35,20 +37,22 @@ func (a *app) offlineSettings(c *ui.Context) {
 	moving := a.offlineMoving
 	// 正在数、删别的服务端留下的目录时也不能搬：它们就在要搬的目录里
 	locked := moving || a.offlineOrphans.busy
-	settingsBusySection(c, m.SettingsOfflineReading(), note, moving, func() {
+	settingsBusySection(m.SettingsOfflineReading(), note, moving, func() {
 		if err := a.offlineOpenErr; err != nil && st == nil && !moving {
-			settingsProblem(c, m.OfflineStoreOpenFailed(offlineErrorText(m, err)), func() {
+			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, err)), func() {
 				a.reopenOffline(a.cfg.lastAccount(), false)
 			})
 		}
-		settingRow(c, m.SettingsOfflineLocation(), a.offlineRoot, func() {
-			ui.Row(c.Key("offline-dir")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-				softButton(c.Key("settings-offline-open"), m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
+		settingRow(m.SettingsOfflineLocation(), a.offlineRoot, func() {
+			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(m.SettingsActionOpenFolder()).Disabled(moving).OnClick(func() {
 					if err := a.openOfflineDir(); err != nil {
 						a.fail(settingsErrorMessage(m, err))
 					}
 				})
-				softButton(c.Key("settings-offline-change"), m.SettingsOfflineChange()).Disabled(locked).OnClick(func() {
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(m.SettingsOfflineChange()).Disabled(locked).OnClick(func() {
 					if err := a.pickOfflineDir(); err != nil {
 						a.fail(settingsErrorMessage(m, err))
 					}
@@ -59,7 +63,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 		if gb <= 0 {
 			gb = offlineDefaultGB
 		}
-		a.settingText(c, "offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), strconv.Itoa(gb),
+		a.settingText("offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), strconv.Itoa(gb),
 			textOpts{number: true, unit: "GB"}, func(v string) error {
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 1 {
@@ -70,7 +74,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 				return nil
 			})
 		days := a.cfg.OfflineExpireDays
-		if settingSwitchKey(c, "settings-offline-delete-after-read", m.SettingsOfflineDeleteAfterRead(), m.SettingsOfflineDeleteAfterReadHint(), days > 0, false) {
+		if settingSwitchKey("settings-offline-delete-after-read", m.SettingsOfflineDeleteAfterRead(), m.SettingsOfflineDeleteAfterReadHint(), days > 0, false) {
 			if days > 0 {
 				a.cfg.OfflineExpireDays = 0
 			} else {
@@ -81,7 +85,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 		}
 		if days > 0 {
 			settingsSub(func() {
-				a.settingText(c, "offline-days", m.SettingsOfflineDeleteAfterDays(), "", strconv.Itoa(days), textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
+				a.settingText("offline-days", m.SettingsOfflineDeleteAfterDays(), "", strconv.Itoa(days), textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
 					n, err := strconv.Atoi(v)
 					if err != nil || n < 1 {
 						return localizedSettingError(m.SettingsOfflineDaysError())
@@ -94,7 +98,7 @@ func (a *app) offlineSettings(c *ui.Context) {
 			})
 		}
 	})
-	a.offlineOrphanRows(c)
+	a.offlineOrphanRows()
 }
 
 // offlineOrphans 是同一地址换了后端后再也打不开的离线目录（offline.Orphans），打开设置页时重数。
@@ -147,7 +151,8 @@ func (a *app) discardOfflineOrphan(owner backend.Account) {
 	}()
 }
 
-func (a *app) offlineOrphanRows(c *ui.Context) {
+func (a *app) offlineOrphanRows() {
+	c := ui.Current()
 	o := &a.offlineOrphans
 	if a.settingsFresh {
 		a.loadOfflineOrphans()
@@ -156,7 +161,7 @@ func (a *app) offlineOrphanRows(c *ui.Context) {
 		return
 	}
 	m := locales.In(c.Locale())
-	t := c.Theme()
+
 	kinds := map[backend.Kind]int{}
 	for _, x := range o.items {
 		kinds[x.Owner.Kind]++
@@ -165,7 +170,8 @@ func (a *app) offlineOrphanRows(c *ui.Context) {
 	if len(o.items) == 0 {
 		return
 	}
-	settingsSection(c, "", "", func() {
+	settingsSection("", "", func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, x := range o.items {
 			title := m.SettingsOfflineOrphan(backendName(x.Owner.Kind))
 			if kinds[x.Owner.Kind] > 1 && x.Owner.User > 0 {
@@ -179,20 +185,23 @@ func (a *app) offlineOrphanRows(c *ui.Context) {
 				facts = append(facts, m.SettingsOfflineOrphanPending(x.Pending))
 			}
 			owner := x.Owner
-			settingsTile(c.Key("offline-orphan-" + backend.DirName(owner.Key()))).Label(title).Children(func() {
-				ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+			// TODO(mygo 1.0): settingsTile no longer takes a context: give the key to the element it makes with .Key
+			settingsTile().Label(title).Children(func() {
+				ui.Row().Style(s.MinHeight(settingsRowMinH-2*settingsRowPadY), s.Gap(8), s.Align(s.Center)).Children(func() {
 					if o.confirm != nil && *o.confirm == owner {
-						rowText(c, m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), t.TextMuted)
-						softButton(c.Key("settings-offline-orphan-cancel"), m.CommonCancel()).Disabled(off).OnClick(func() { o.confirm = nil })
-						settingsSolidButton(c, "settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
+						rowText(m.SettingsOfflineOrphanPrompt(), m.SettingsOfflineOrphanPromptHint(), s.Palette.TextMuted)
+						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+						softButton(m.CommonCancel()).Disabled(off).OnClick(func() { o.confirm = nil })
+						settingsSolidButton("settings-offline-orphan-delete", m.SettingsDelete(), off, func() { a.discardOfflineOrphan(owner) })
 						return
 					}
-					ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(3).Children(func() {
-						settingName(c, title)
-						settingHint(c, strings.Join(facts, " · "))
-						settingHint(c, m.SettingsOfflineOrphanHint())
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
+						settingName(title)
+						settingHint(strings.Join(facts, " · "))
+						settingHint(m.SettingsOfflineOrphanHint())
 					})
-					softButton(c.Key("settings-offline-orphan-ask"), m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(func() { o.confirm = &owner })
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.SettingsDelete()).Disabled(off || o.confirm != nil).OnClick(func() { o.confirm = &owner })
 				})
 			})
 		}

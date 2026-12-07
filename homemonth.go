@@ -6,6 +6,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,13 +44,14 @@ func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	b := homeBlock{meta: homeMonthHeading(m, a.now)}
 	if wk.err != nil {
 		b.meta = ""
-		b.action = func(c *ui.Context) { a.weekError(c, p, m.HomeRetryMonth()) }
+		b.action = func() { a.weekError(p, m.HomeRetryMonth()) }
 	}
 	// 仅取了本周更新时（刚启用本月更新、月历数据尚未到达）先等加载，避免早期日子误显示为空
 	if !wk.loaded || wk.start > home.MonthStart(a.now) {
-		b.body = func(c *ui.Context) {
+		b.body = func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if wk.err == nil {
-				ui.Box(c).Grow(1).Center().Children(func() { spinner(c) })
+				ui.Box().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 			}
 		}
 		return b, true
@@ -58,7 +60,7 @@ func (a *app) monthBlock(p *homePage, w float32) (homeBlock, bool) {
 	if wk.err == nil {
 		b.meta = homeMonthSummary(m, mon, a.now)
 	}
-	b.body = func(c *ui.Context) { a.monthGrid(c, p, mon, w) }
+	b.body = func() { a.monthGrid(p, mon, w) }
 	return b, true
 }
 
@@ -92,8 +94,8 @@ func (g monthGeom) cell(i int) ui.Rect {
 	return ui.Rect{X: float32(i%7) * (g.col + weekColGap), Y: monthHeadH + float32(i/7)*(monthRowH+weekColGap), W: g.col, H: monthRowH}
 }
 
-func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
-	t := c.Theme()
+func (a *app) monthGrid(p *homePage, mon home.Month, w float32) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	g := monthGeomOf(w)
 	open, isOpen := p.week.openMonthDay(mon)
@@ -105,24 +107,25 @@ func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
 			break
 		}
 	}
-	body := ui.Box(c.Key("monthBody")).Height(weekBodyH).Label(m.HomeMonthCalendarAria(int(monthDate.Month())))
+	body := ui.Box().Key("monthBody").Style(style.Height(weekBodyH)).Label(m.HomeMonthCalendarAria(int(monthDate.Month())))
 	body.Children(func() {
 		for i := range home.WeekDays {
-			ui.Text(c, m.HomeWeekdayShort(mon.Days[i].Date)).Absolute().Left(g.cell(i).X + 6).Top(0).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			// TODO(mygo 1.0): .Left(g.cell(i).X + 6) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(m.HomeWeekdayShort(mon.Days[i].Date)).Style(style.Position(style.Absolute), style.Left(g.cell(i).X+6), style.Top(0), style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
 		for i, d := range mon.Days {
-			if a.monthCell(c, p, d, g, i, isOpen && open == i) {
+			if a.monthCell(p, d, g, i, isOpen && open == i) {
 				pressed = true
 			}
 		}
 		if g.side {
-			a.monthSide(c, p, mon, g)
+			a.monthSide(p, mon, g)
 		}
 		if !isOpen {
 			return
 		}
 		d := mon.Days[open]
-		a.weekPop(c, p, weekPopup{
+		a.weekPop(p, weekPopup{
 			title: m.HomeWeekPopupTitle(homeDateLong(m, d.Date), m.HomeLaneUpdates()), meta: homeUpdatesMeta(m, d.Entries),
 			slot: "month:" + d.Date.Format("0102"),
 			lane: home.LaneUpdates, kind: home.Updates, entries: d.Entries, owner: "month", anchor: g.cell(open),
@@ -130,7 +133,8 @@ func (a *app) monthGrid(c *ui.Context, p *homePage, mon home.Month, w float32) {
 	})
 }
 
-func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom, i int, open bool) bool {
+func (a *app) monthCell(p *homePage, d home.MonthDay, g monthGeom, i int, open bool) bool {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	r := g.cell(i)
@@ -147,21 +151,26 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 		if narrow {
 			s = strconv.Itoa(d.Date.Day())
 		}
-		n := ui.Text(c, s).MinWidth(numW).Shrink(0).FontSize(fontSmall).FontWeight(500).FontFeatures("tnum").SingleLine()
-		tk := kitTokens(c)
+		n := ui.Text(s).Style(style.MinWidth(numW), style.NoShrink(true), style.FontSize(fontSmall), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true))
+		tk := kitTokens()
 		switch {
 		case d.Today:
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.Bold(…) in the element's Style, given a signal or a function of the state
 			n.Bold()
 		case d.InMonth && !d.Future:
 			if tk.HighContrast {
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				n.TextColor(tk.InkSecondary)
 			} else {
-				n.TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				n.TextColor(style.Palette.TextMuted)
 			}
 		default:
 			if tk.HighContrast {
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				n.TextColor(tk.InkMuted)
 			} else {
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				n.TextColor(weekFaint(t))
 			}
 		}
@@ -169,24 +178,35 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 	key := "mday:" + d.Date.Format("0102")
 	label := homeMonthDayLabel(m, d)
 	if len(d.Entries) == 0 {
-		cell := ui.Row(c.Key(key)).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Padding(0, pad).AlignItems(ui.Center).Radius(coverR).Label(label)
+		// TODO(mygo 1.0): .Left(r.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Top(r.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		cell := ui.Row().Key(key).Style(style.Position(style.Absolute), style.Left(r.X), style.Top(r.Y), style.Padding(0, pad), style.Align(style.Center), style.Radius(coverR)).Size(r.W, r.H).Label(label)
 		if d.Today {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			cell.Background(weekToday(t))
 		}
 		cell.Children(num)
 		return false
 	}
-	b := ui.ButtonBase(c.Key(key)).Label(label).Expanded(open).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).
-		Row().Padding(0, pad).Gap(6).AlignItems(ui.Center).Radius(coverR)
+	// TODO(mygo 1.0): .Left(r.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Top(r.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	b := ui.ButtonBase().Key(key).Label(label).Expanded(open).Style(style.Position(style.Absolute), style.Left(r.X), style.Top(r.Y), style.Direction(style.Horizontal), style.Padding(0, pad), style.Gap(6), style.Align(style.Center), style.Radius(coverR)).Size(r.W, r.H)
+
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case open:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(weekSelected(t))
 	case b.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(weekHover)
 	case d.Today:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(weekToday(t))
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hover := b.Hovered()
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	spread := lerp(monthSpread, monthSpread+4, b.Animate(weekFanKey{}, boolF(hover || b.Focused()), 220*time.Millisecond))
 	// 设计稿按 64 一刀切，但 64–82 宽时三张叠放会伸出格子，所以再按格子里剩下的宽度减张数
 	room := g.col - 2*pad - numW - 6 - monthCoverW
@@ -196,13 +216,16 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 	}
 	b.Children(func() {
 		num()
-		ui.Box(c).Size(monthCoverW+float32(n-1)*spread, monthCoverH).Shrink(0).IgnoreInput(true).Children(func() {
+		ui.Box().Size(monthCoverW+float32(n-1)*spread, monthCoverH).Style(style.NoShrink(true)).IgnoreInput(true).Children(func() {
 			// 第一张在最上故倒序绘制；不用每张投影以免 CPU 过重，改以卡片底色描边区分层次
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for k := n - 1; k >= 0; k-- {
 				m := a.weekManga(p, d.Entries[k].Manga)
-				box := ui.Box(c).Absolute().Left(float32(k)*spread).Top(0).Size(monthCoverW, monthCoverH).Radius(miniR).Clip().
-					Background(t.Surface).Border(1, homeCardColor(t))
-				box.Children(func() { a.coverArt(c, box, m, hover) })
+				// TODO(mygo 1.0): .Left(float32(k) * spread) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				box := ui.Box().Style(style.Position(style.Absolute), style.Left(float32(k)*spread), style.Top(0), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.
+					Surface), style.BorderWidth(1), style.BorderColor(homeCardColor(t))).Size(monthCoverW, monthCoverH)
+
+				box.Children(func() { a.coverArt(box, m, hover) })
 			}
 		})
 		if g.col < monthCountAt {
@@ -212,7 +235,7 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 		if g.col >= monthPartsAt && len(d.Entries) > 1 {
 			count += " · " + m.HomeWorks(len(d.Entries))
 		}
-		ui.Text(c, count).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0).Shrink(1)
+		ui.Text(count).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0), style.Shrink(1))
 	})
 	b.OnClick(func() {
 		if open {
@@ -221,11 +244,13 @@ func (a *app) monthCell(c *ui.Context, p *homePage, d home.MonthDay, g monthGeom
 			p.week.setMonthTray(d.Date)
 		}
 	})
+	// TODO(mygo 1.0): PressedInside() is gone: run the code in .OnPressInside(func() { … })
 	return b.PressedInside()
 }
 
 // 卡片够宽时日历右边放「这个月更新最多」：比例条按第一名算。
-func (a *app) monthSide(c *ui.Context, p *homePage, mon home.Month, g monthGeom) {
+func (a *app) monthSide(p *homePage, mon home.Month, g monthGeom) {
+	c := ui.Current()
 	top := mon.Top(monthTop)
 	if len(top) == 0 {
 		return
@@ -233,22 +258,25 @@ func (a *app) monthSide(c *ui.Context, p *homePage, mon home.Month, g monthGeom)
 	t := c.Theme()
 	msgs := locales.In(c.Locale())
 	most := float32(top[0].Chapters)
-	ui.Column(c.Key("monthTop")).Absolute().Left(g.calW + monthSideGap).Top(0).Width(monthSideW).Gap(8).Label(msgs.HomeMonthUpdatedMost()).Children(func() {
-		ui.Text(c, msgs.HomeMonthUpdatedMost()).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+	// TODO(mygo 1.0): .Left(g.calW + monthSideGap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Key("monthTop").Style(style.Position(style.Absolute), style.Left(g.calW+monthSideGap), style.Top(0), style.Width(monthSideW), style.Gap(8)).Label(msgs.HomeMonthUpdatedMost()).Children(func() {
+		ui.Text(msgs.HomeMonthUpdatedMost()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		for _, x := range top {
 			m := a.weekManga(p, x.Manga)
-			ui.Row(c).Height(38).Gap(10).AlignItems(ui.Center).Children(func() {
-				box := ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface)
-				box.Children(func() { a.coverArt(c, box, m, false) })
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
-						ui.Text(c, m.title).FontSize(fontBody).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
-						ui.Text(c, msgs.HomeChapters(x.Chapters)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().Shrink(0)
+			ui.Row().Style(style.Height(38), style.Gap(10), style.Align(style.Center)).Children(func() {
+				box := ui.Box().Size(27, 36).Style(style.NoShrink(true), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+				box.Children(func() { a.coverArt(box, m, false) })
+				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Baseline)).Children(func() {
+						ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+						ui.Text(msgs.HomeChapters(x.Chapters)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 					})
 					k := float32(x.Chapters) / most
-					ui.Row(c).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
-						ui.Box(c).Grow(k).Basis(0).Background(t.Text)
-						ui.Box(c).Grow(1 - k).Basis(0)
+					ui.Row().Style(style.Height(3), style.Radius(1.5), style.Overflow(style.Clip), style.Background(trackColor(t))).Children(func() {
+						// TODO(mygo 1.0): .Grow(k) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Grow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(style.Grow(k), style.Basis(0), style.Background(style.Palette.Text))
+						// TODO(mygo 1.0): .Grow(1 - k) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Grow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(style.Grow(1-k), style.Basis(0))
 					})
 				})
 			})

@@ -5,27 +5,30 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // upscaleSupported 为假时整节不显示：没有推理实现，插件下了也用不上。
 var upscaleSupported = upscale.Supported
 
-func (a *app) upscaleSettings(c *ui.Context) {
+func (a *app) upscaleSettings() {
+	c := ui.Current()
 	if !upscaleSupported {
 		return
 	}
 	m := locales.In(c.Locale())
 	if !a.upscalePluginAvailable() {
-		settingsSection(c, m.SettingsUpscaleSection(), "", func() { settingsNote(c, m.SettingsUpscaleNoDirectory()) })
+		settingsSection(m.SettingsUpscaleSection(), "", func() { settingsNote(m.SettingsUpscaleNoDirectory()) })
 		return
 	}
-	settingsSection(c, m.SettingsUpscaleSection(), m.SettingsUpscaleExplanation(), func() { a.upscaleRows(c, m) })
+	settingsSection(m.SettingsUpscaleSection(), m.SettingsUpscaleExplanation(), func() { a.upscaleRows(m) })
 }
 
-func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
+func (a *app) upscaleRows(m locales.Messages) {
 	installed := a.upscaleInstalled()
 
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, spec := range a.upscaleManager().Engines() {
 		spec := spec
 		title, roleHint := upscaleEngineLabel(m, spec.ID)
@@ -46,20 +49,23 @@ func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
 				hint = m.SettingsUpscaleInstalled(spec.Version, sizeText(m, a.upscale.sizes[spec.ID]))
 			}
 		}
-		settingRow(c, title, hint, func() {
-			ui.Row(c.Key("upscale-engine-" + string(spec.ID))).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+		settingRow(title, hint, func() {
+			ui.Row().Key("upscale-engine-"+string(spec.ID)).Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				switch {
 				case job != nil:
-					spinner(c).Size(16, 16)
-					softButton(c.Key("settings-upscale-cancel-"+string(spec.ID)), m.SettingsUpscaleCancel()).OnClick(func() {
+					spinner().Size(16, 16)
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.SettingsUpscaleCancel()).OnClick(func() {
 						a.cancelEngineInstall(spec.ID)
 					})
 				case isInstalled:
-					softButton(c.Key("settings-upscale-uninstall-"+string(spec.ID)), m.SettingsUpscaleUninstall()).OnClick(func() {
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.SettingsUpscaleUninstall()).OnClick(func() {
 						a.uninstallEngine(spec.ID)
 					})
 				default:
-					softButton(c.Key("settings-upscale-install-"+string(spec.ID)), m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.SettingsUpscaleInstall(sizeText(m, spec.ArchiveBytes))).
 						Disabled(requiresMissing).
 						OnClick(func() {
 							a.startEngineInstall(spec.ID)
@@ -68,7 +74,7 @@ func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
 			})
 		})
 		if msg := a.upscale.err[spec.ID]; msg != "" {
-			settingsProblem(c, msg, nil)
+			settingsProblem(msg, nil)
 		}
 	}
 
@@ -79,7 +85,7 @@ func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
 		if !upscale.ModelAvailable(activeModel, installed) {
 			activeModel = upscale.ModelWaifu2xV3Art
 		}
-		a.settingPick(c, "settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
+		a.settingPick("settings-upscale-model", m.SettingsUpscaleModel(), m.SettingsUpscaleModelHint(),
 			pairs(upscaleModelOptions(m, installed)), string(activeModel), false, a.setUpscaleModel)
 	}
 
@@ -92,7 +98,7 @@ func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
 			if limitMB <= 0 {
 				limitMB = upscaleCacheLimitDefaultMB
 			}
-			a.settingText(c, "upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
+			a.settingText("upscale-cache-limit", m.SettingsUpscaleCacheLimit(), m.SettingsUpscaleCacheLimitHint(), strconv.Itoa(limitMB),
 				textOpts{number: true, unit: "MB"}, func(v string) error {
 					n, err := strconv.Atoi(v)
 					if err != nil || n < 1 {
@@ -106,8 +112,9 @@ func (a *app) upscaleRows(c *ui.Context, m locales.Messages) {
 					}
 					return nil
 				})
-			settingRow(c, m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
-				softButton(c.Key("settings-upscale-cache-clear"), m.SettingsUpscaleClearCache()).
+			settingRow(m.SettingsUpscaleCacheUsage(), sizeText(m, a.upscale.cacheBytes), func() {
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(m.SettingsUpscaleClearCache()).
 					Disabled(a.upscale.cacheBytes == 0).
 					OnClick(a.clearUpscaleCache)
 			})

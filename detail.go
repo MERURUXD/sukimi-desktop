@@ -9,6 +9,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,6 +30,8 @@ type chapter struct {
 
 func (c chapter) inProgress() bool { return !c.read && c.lastPage > 0 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type detail struct {
 	m          *manga
 	readerMeta map[string]string // 按作品记住的阅读方式：上次取到的作品元数据加上这次改过的
@@ -348,7 +351,8 @@ const (
 	infoMinW = 400
 )
 
-func (a *app) detailView(c *ui.Context) {
+func (a *app) detailView() {
+	c := ui.Current()
 	d := a.detail
 	if d.opened.IsZero() {
 		d.opened = c.Now()
@@ -376,62 +380,73 @@ func (a *app) detailView(c *ui.Context) {
 		n++
 	}
 	now := c.Now()
-	box := ui.Box(c).Grow(1)
+	box := ui.Box().Style(style.Grow(1))
 	w, h := box.LayoutBounds().W, box.LayoutBounds().H
 	box.Children(func() {
-		a.detailList(c, d, n, now)
+		a.detailList(d, n, now)
 		if d.picking {
-			a.chapterPickBar(c, d, w)
+			a.chapterPickBar(d, w)
 		}
 	})
-	a.descSheet(c, d)
-	a.tagSheet(c, d)
-	a.coverZoom(c, d, h)
+	a.descSheet(d)
+	a.tagSheet(d)
+	a.coverZoom(d, h)
 }
 
-func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
+func (a *app) detailList(d *detail, n int, now time.Time) {
 	// 单独的 key：不然和首页、更新、历史的列表排在树的同一个位置，mygo 当成同一个元素接着用，
 	// 返回时那一页的列表带着详情页的内容高度，把恢复的滚动位置当成越界，一下跳到最底下
-	ui.List(c.Key("detailList"), &d.list, n, func(row int) {
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	ui.List(&d.list, n, func(row int) {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case row == 0:
-			a.detailHero(c, d)
+			a.detailHero(d)
 		case row == 1:
-			head := ui.Column(c).Padding(36, 32, 0, pageLeft).Children(func() { a.chapterHead(c, d) })
-			rise(c, head, d.opened, 2*riseStep, 10)
+			head := ui.Column().Style(style.Padding(36, 32, 0, pageLeft)).Children(func() { a.chapterHead(d) })
+			rise(head, d.opened, 2*riseStep, 10)
 		case row-1 <= len(d.rows):
-			a.chapterRow(c, d, d.rows[row-2], row, now)
+			a.chapterRow(d, d.rows[row-2], row, now)
 		default:
-			a.detailFooter(c, d, now)
+			a.detailFooter(d, now)
 		}
-	}).TrackScroll(&d.scroll).Fill()
+	}).Key("detailList").
+		TrackScroll(&d.scroll).Style(style.Width(style.Fill), style.Height(style.Fill))
 }
 
 // 盖在拖动条上方才能响应点击，因此自身需带 DragWindow；外层 PassThrough 且右侧让出 capsRoom()，避免挡住窗口按钮或底层点击。
 // 未吸顶时返回钮用 barH 对齐窗口按钮外框高度，吸顶后缩为 barBtn 装入胶囊。
-func (a *app) detailBar(c *ui.Context) {
+func (a *app) detailBar() {
+	c := ui.Current()
 	d, t := a.detail, c.Theme()
 	first, _ := d.list.Visible()
 	stuck := first > 0
-	room := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Right(capsRoom()).Height(barH).PassThrough()
-	room.Children(func() { a.detailBarPill(c, d, t, stuck) })
+	room := ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(pageLeft-10), style.Right(capsRoom()), style.Height(barH)).PassThrough(true)
+	room.Children(func() { a.detailBarPill(d, t, stuck) })
 }
 
 const detailBarTitleW = 360
 
-func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
+func (a *app) detailBarPill(d *detail, t *ui.Theme, stuck bool) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	bar := ui.Row(c).Height(barH).MinWidth(0).Gap(10).AlignItems(ui.Center).Radius(capsR).DragWindow()
+	bar := ui.Row().Style(style.Height(barH), style.MinWidth(0), style.Gap(10), style.Align(style.Center), style.Radius(capsR)).DragWindow()
 	backSize := float32(barH)
 	if stuck {
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		navGlass(bar.Padding(0, barPad-1))
 		backSize = barBtn
 	}
 	bar.Children(func() {
 		backLabel := d.backLabel(m)
-		back := ui.ButtonBase(c).Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Size(backSize, backSize).Radius(backSize / 2).Center()
-		back.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: back.Hovered()}) }).OnClick(a.closeDetail)
+		back := ui.ButtonBase().Label(backLabel).Tooltip(m.DetailBackTooltip(backLabel)).Size(backSize, backSize).Style(style.Radius(backSize/2), style.Align(style.Center), style.Justify(style.Center))
+		back.Children(func() {
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			animIcon(iconBack, 18, iconAnimOpts{Hovered: back.Hovered()})
+		}).OnClick(a.closeDetail)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if back.Hovered() {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			back.Background(rowHover)
 		} else if !stuck {
 			navGlass(back)
@@ -439,47 +454,54 @@ func (a *app) detailBarPill(c *ui.Context, d *detail, t *ui.Theme, stuck bool) {
 		if !stuck {
 			return
 		}
-		ui.Box(c).Size(27, 36).Radius(miniR).Clip().Background(t.Surface).Children(func() {
+		// TODO(mygo 1.0): .Background(t.Surface) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Size(27, 36).Style(style.Radius(miniR), style.Overflow(style.Clip), style.Background(t.Surface)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if img := a.cover(d.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover)
+				ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 		})
-		ui.Text(c, d.name()).FontSize(fontBody).FontWeight(600).SingleLine().MinWidth(0).MaxWidth(detailBarTitleW).Margin(0, 6, 0, 0)
+		ui.Text(d.name()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0), style.MaxWidth(detailBarTitleW), style.Margin(0, 6, 0, 0))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 			verb := detailReadLabel(m, action)
 			accent, on := coverAccent(d.m, t)
-			read := ui.ButtonBase(c).Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Height(barBtn).Padding(0, 16).Gap(6).Radius(barBtn / 2)
+			read := ui.ButtonBase().Label(m.DetailReadWithChapter(verb, d.chapters[i].name)).Style(style.Height(barBtn), style.Padding(0, 16), style.Gap(6), style.Radius(barBtn/2))
 			read.Children(func() {
-				animIcon(c, iconPlay, 11, iconAnimOpts{Hovered: read.Hovered(), Color: on})
-				ui.Text(c, verb).FontSize(fontSmall).FontWeight(600).TextColor(on)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				animIcon(iconPlay, 11, iconAnimOpts{Hovered: read.Hovered(), Color: on})
+				// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(verb).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(on))
 			}).OnClick(func() { a.openChapter(d, i, entryBar) })
-			solidFace(c, read, accent, barBtn/2)
+			solidFace(read, accent, barBtn/2)
 			a.entryAt(entryBar, read, barBtn/2)
 		}
 	})
 }
 
-func (a *app) detailHero(c *ui.Context, d *detail) {
-	ui.Column(c).Padding(dragH+16, 32, 0, pageLeft).Children(func() {
-		row := ui.Row(c).Height(coverH).Gap(32).AlignItems(ui.Stretch)
+func (a *app) detailHero(d *detail) {
+	ui.Column().Style(style.Padding(dragH+16, 32, 0, pageLeft)).Children(func() {
+		row := ui.Row().Style(style.Height(coverH), style.Gap(32), style.Align(style.Stretch))
 		// LayoutBounds 取上一帧宽度，窄窗口时隐藏右侧追踪栏以保住中间信息栏。
 		wide := row.LayoutBounds().W >= coverW+asideW+2*32+infoMinW
 		row.Children(func() {
-			cover := a.heroCover(c, d)
+			cover := a.heroCover(d)
 			d.hero = cover.Bounds()
 			a.flyingTo(d.m, true, "", cover, coverShadow{})
-			info := ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() { a.detailInfo(c, d) })
-			rise(c, info, d.opened, 0, 10)
+			info := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() { a.detailInfo(d) })
+			rise(info, d.opened, 0, 10)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if wide {
-				aside := ui.Column(c).Width(asideW).Shrink(0).Children(func() { a.trackAside(c, d) })
-				rise(c, aside, d.opened, riseStep, 10)
+				aside := ui.Column().Style(style.Width(asideW), style.NoShrink(true)).Children(func() { a.trackAside(d) })
+				rise(aside, d.opened, riseStep, 10)
 			}
 		})
 	})
 }
 
 // 外层零高度盒子排在页面内容之前，使绝对定位的背景压在页面底下；h 为上一帧内容高度。
-func (a *app) detailBackdrop(c *ui.Context, h float32) {
+func (a *app) detailBackdrop(h float32) {
+	c := ui.Current()
 	d := a.detail
 	if d == nil || h <= 0 {
 		return
@@ -494,19 +516,23 @@ func (a *app) detailBackdrop(c *ui.Context, h float32) {
 		return
 	}
 	t := c.Theme()
-	clear := t.Background
+	clear := style.Palette.Background
 	clear.A = 0
-	alpha := pickAlpha(t.Dark, 0.6, 0.5) * riseProgress(c, d.opened, 0)
+	alpha := pickAlpha(t.Dark, 0.6, 0.5) * riseProgress(d.opened, 0)
+	// TODO(mygo 1.0): c.WindowActive() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	flowing := d.m.palette.ok && a.cfg.flowBackdrop() && !c.Preferences().ReduceMotion &&
 		c.WindowActive() && !c.WindowHidden() && top+0.72*h > 0
 	if !flowing {
 		d.flowAt = time.Time{}
 	}
-	ui.Box(c).Height(0).IgnoreInput(true).Children(func() {
-		ui.Box(c).Absolute().Top(top).Left(0).Right(0).Height(h).Clip().IgnoreInput(true).Children(func() {
+	ui.Box().Style(style.Height(0)).IgnoreInput(true).Children(func() {
+		// TODO(mygo 1.0): .Top(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Position(style.Absolute), style.Top(top), style.Left(0), style.Right(0), style.Height(h), style.Overflow(style.Clip)).IgnoreInput(true).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if d.m.palette.ok {
 				pal := d.m.palette
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Draw(func(p *ui.Painter, box ui.Rect) {
+				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).Draw(func(p *ui.Painter, box ui.Rect) {
 					if flowing {
 						now := p.Now()
 						if !d.flowAt.IsZero() && now.After(d.flowAt) {
@@ -520,11 +546,11 @@ func (a *app) detailBackdrop(c *ui.Context, h float32) {
 				})
 			} else {
 				// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
-				ui.Image(c, img).Absolute().Top(-160).Left(-120).Right(-120).Bottom(-160).Fit(ui.Cover).
-					Blur(90).Opacity(alpha)
+				// TODO(mygo 1.0): .Opacity(alpha) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Opacity(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Image(img).Fit(ui.Cover).Style(style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160), style.Opacity(alpha)).Blur(90)
 			}
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
-				LinearGradient(ui.LinearGradient{From: clear, To: t.Background, Angle: 180, Start: 0.05, End: 0.72})
+			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.LinearGradient{From: clear, To: style.Palette.
+				Background, Angle: 180, Start: 0.05, End: 0.72}))
 		})
 	})
 }
@@ -556,66 +582,76 @@ func paintFlow(p *ui.Painter, box ui.Rect, d *detail, pal flowPalette, flowTime,
 		}
 		d.flowKey = key
 	}
-	tint := ui.RGBA(255, 255, 255, min(max(alpha, 0), 1))
+	tint := style.RGBA(255, 255, 255, min(max(alpha, 0), 1))
 	p.ImageRegion(d.flowBmp, ui.Rect{}, box, ui.ImageOptions{Tint: tint})
 }
 
-func (a *app) detailInfo(c *ui.Context, d *detail) {
+func (a *app) detailInfo(d *detail) {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	kicker := m.DetailManga()
 	if status := detailStatusLabel(m, d.status); status != "" {
 		kicker = m.DetailCategoryWithStatus(status)
 	}
-	ui.Text(c, kicker).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-	ui.Text(c, d.name()).FontSize(fontPage).Bold().SingleLine().Tooltip(d.name())
+	ui.Text(kicker).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	ui.Text(d.name()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true)).Tooltip(d.name())
 	accent, on := coverAccent(d.m, t)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if d.author != "" {
-		ui.Text(c, d.author).FontSize(fontTitle).FontWeight(500).TextColor(accent).SingleLine()
+		// TODO(mygo 1.0): .TextColor(accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(d.author).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
 	}
-	a.tagRow(c, d)
-	ui.Column(c).Height(90).Margin(10, 0, 0, 0).Shrink(0).Children(func() {
+	a.tagRow(d)
+	ui.Column().Style(style.Height(90), style.Margin(10, 0, 0, 0), style.NoShrink(true)).Children(func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case d.err != nil:
 			// 有快照时章节照常列着，取最新的失败只在这里说
-			problemLine(c, d.err(m), func() { a.refreshDetail(d) })
+			problemLine(d.err(m), func() { a.refreshDetail(d) })
 		case d.loading:
-			spinner(c).Label(m.CommonLoading())
+			spinner().Label(m.CommonLoading())
 		default:
-			text := ui.Text(c, d.desc).FontSize(fontBody).LineHeight(22.0 / fontBody).Wrap().MaxLines(3).Height(66).Opacity(0.88)
+			text := ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(22.0/fontBody), style.MaxLines(3), style.Height(66), style.Opacity(0.88))
 			// 宽度取上一帧排版结果，超三行才显示「更多」。
-			if w := text.LayoutBounds().W; w > 0 && descLines(c, d.desc, w) > 3 {
-				more := ui.ButtonBase(c).Label(m.DetailDescriptionMoreAccessible()).Height(24).AlignSelf(ui.Start).Children(func() {
-					ui.Text(c, m.DetailDescriptionMore()).FontSize(fontSmall).FontWeight(600)
+			if w := text.LayoutBounds().W; w > 0 && descLines(d.desc, w) > 3 {
+				more := ui.ButtonBase().Label(m.DetailDescriptionMoreAccessible()).Style(style.Height(24), style.AlignSelf(style.Start)).Children(func() {
+					ui.Text(m.DetailDescriptionMore()).Style(style.FontSize(fontSmall), style.FontWeight(600))
 				})
-				if more.Clicked() {
+				// TODO(mygo 1.0): this handler changes d.sheet, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				more.OnClick(func() {
 					d.sheet = true
-				}
+				})
 			}
 		}
 	})
-	ui.Spacer(c)
-	a.addFailLine(c, d.m) // 头部高度固定，放在按钮上面才不会挤出去
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Spacer()
+	a.addFailLine(d.m) // 头部高度固定，放在按钮上面才不会挤出去
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if i, action := nextToReadAction(d.chapters, d.lastRead); i >= 0 {
 			verb, ch := detailReadLabel(m, action), d.chapters[i]
-			read := ui.ButtonBase(c.Key("detail-read")).Label(m.DetailReadWithChapter(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18)
+			read := ui.ButtonBase().Key("detail-read").Label(m.DetailReadWithChapter(verb, ch.name)).Style(style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18))
 			read.Children(func() {
-				animIcon(c, iconPlay, 13, iconAnimOpts{Hovered: read.Hovered(), Color: on})
-				ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
-				ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				animIcon(iconPlay, 13, iconAnimOpts{Hovered: read.Hovered(), Color: on})
+				// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+				// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
 			}).OnClick(func() { a.openChapter(d, i, entryHero) })
-			solidFace(c, read, accent, 18)
+			solidFace(read, accent, 18)
 			a.entryAt(entryHero, read, 18)
 		}
-		a.heroActions(c, d)
+		a.heroActions(d)
 		if d.refreshing && !d.loading {
-			spinner(c).Label(m.CommonLoading())
+			spinner().Label(m.CommonLoading())
 		}
 	})
 }
 
-func (a *app) chapterHead(c *ui.Context, d *detail) {
+func (a *app) chapterHead(d *detail) {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	unread, downloaded, bookmarked := 0, 0, 0
@@ -630,14 +666,15 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 			bookmarked++
 		}
 	}
-	sectionHead(c, m.DetailChaptersHeading(), m.DetailChapterSummary(len(d.chapters), unread), func() {
+	sectionHead(m.DetailChaptersHeading(), m.DetailChapterSummary(len(d.chapters), unread), func() {
 		counts := []int{len(d.chapters), unread, downloaded, bookmarked}
 		names := make([]string, len(counts))
 		for k, count := range counts {
 			names[k] = detailChapterFilterLabel(m, k, count)
 		}
-		if capsuleTabs(c, &d.filter, names...).Label(m.DetailFilterChapters()).Changed() {
-			d.list.ScrollTo(0, ui.Start)
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		if capsuleTabs(&d.filter, names...).Label(m.DetailFilterChapters()).Changed() {
+			d.list.ScrollTo(0, style.Start)
 		}
 		sort := m.DetailSortNewest()
 		if d.asc {
@@ -647,12 +684,13 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 		if d.asc {
 			icon = iconSortAsc
 		}
-		iconPill(c, sort, icon).OnClick(func() { d.asc = !d.asc })
-		multi := glassButton(iconPill(c, m.DetailSelect(), iconMulti).Checked(d.picking), t, d.picking)
-		if multi.Clicked() {
+		iconPill(sort, icon).OnClick(func() { d.asc = !d.asc })
+		multi := glassButton(iconPill(m.DetailSelect(), iconMulti).Checked(d.picking), t, d.picking)
+		multi.OnClick(func() {
 			d.togglePicking()
-		}
-	}).Padding(0, 0, 12, 12)
+		})
+	}).Style(style.Padding(0, 0, 12, 12))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(d.rows) == 0 {
 		empty := m.DetailNoChapters()
 		switch {
@@ -664,7 +702,7 @@ func (a *app) chapterHead(c *ui.Context, d *detail) {
 		case d.filter == 3:
 			empty = m.DetailNoChapterBookmarks()
 		}
-		ui.Text(c, empty).FontSize(fontBody).TextColor(t.TextMuted).Padding(20, 12)
+		ui.Text(empty).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(20, 12))
 	}
 }
 
@@ -675,7 +713,8 @@ const (
 	chDateW = 84
 )
 
-func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
+func (a *app) chapterRow(d *detail, i, row int, now time.Time) {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	ch := d.chapters[i]
@@ -698,76 +737,92 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 	}
 	picked := d.picking && d.picked[i]
 	accent, _ := coverAccent(d.m, t)
-	line := ui.Row(c).Padding(0, 32, 0, pageLeft).Children(func() {
-		r := ui.Row(c.Key(ch.id)).Grow(1).Height(48).Padding(0, 12).Gap(10).Radius(rowR).AlignItems(ui.Center).Label(label).Focusable()
+	line := ui.Row().Style(style.Padding(0, 32, 0, pageLeft)).Children(func() {
+		r := ui.Row().Key(ch.id).Style(style.Grow(1), style.Height(48), style.Padding(0, 12), style.Gap(10), style.Radius(rowR), style.Align(style.Center)).Label(label).Focusable()
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		hover := r.Hovered()
 		switch {
 		case picked:
 			k := row - 2
 			above := k > 0 && d.picked[d.rows[k-1]]
 			below := k+1 < len(d.rows) && d.picked[d.rows[k+1]]
-			r.Radius(pickCorners(above, below)...).Background(ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))).Checked(true)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			r.Radius(pickCorners(above, below)...).Background(style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.08))).Checked(true)
 		case hover:
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			r.Background(rowHover)
 		case isNext:
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			r.Background(coverWash(d.m, t))
 		}
 		r.Children(func() {
-			ui.Box(c).Width(chMarkW).Center().Children(func() {
+			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case picked:
-					ui.Icon(c, iconCheck).Size(13, 13)
+					ui.Icon(iconCheck).Size(13, 13)
 				case hover && !d.picking:
-					ui.Icon(c, iconPlay).Size(11, 11)
+					ui.Icon(iconPlay).Size(11, 11)
 				case !ch.read:
-					dot := ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
+					dot := ui.Box().Size(6, 6).Style(style.Radius(3), style.Background(style.Palette.Text))
 					if isNext {
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						dot.Background(accent)
 					}
 				}
 			})
-			name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			if ch.read {
-				name.TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				name.TextColor(style.Palette.TextMuted)
 			} else {
+				// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 				name.FontWeight(600)
 			}
-			ui.Box(c).Width(chIconW).Center().Children(func() {
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case a.offlineHas(ch.id):
-					ui.Icon(c, iconOffline).Size(14, 14).Opacity(0.6).Label(m.DetailStoredLocally())
+					ui.Icon(iconOffline).Size(14, 14).Style(style.Opacity(0.6)).Label(m.DetailStoredLocally())
 				case a.offlineQueued(ch.id):
-					spinner(c).Size(13, 13).Label(m.DetailSavingLocally())
+					spinner().Size(13, 13).Label(m.DetailSavingLocally())
 				}
 			})
-			ui.Box(c).Width(chIconW).Center().Children(func() {
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if ch.downloaded {
-					ui.Icon(c, iconDownloaded).Size(14, 14).Opacity(0.6).Label(m.DetailDownloaded())
+					ui.Icon(iconDownloaded).Size(14, 14).Style(style.Opacity(0.6)).Label(m.DetailDownloaded())
 				}
 			})
-			ui.Box(c).Width(chIconW).Center().Children(func() {
+			ui.Box().Style(style.Width(chIconW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if ch.bookmarked {
-					ui.Icon(c, iconBookmark).Size(14, 14).Label(m.DetailChapterBookmarked())
+					ui.Icon(iconBookmark).Size(14, 14).Label(m.DetailChapterBookmarked())
 				}
 			})
-			p := ui.Text(c, prog).FontSize(fontSmall).SingleLine().Width(chProgW)
+			p := ui.Text(prog).Style(style.FontSize(fontSmall), style.SingleLine(true), style.Width(chProgW))
 			if isNext {
+				// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 				p.FontWeight(600)
 			} else {
-				p.TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				p.TextColor(style.Palette.TextMuted)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if ch.missing {
 				// 占日期一栏：图源上没了，上传日期也就无从说起
-				ui.Text(c, m.DetailChapterMissing()).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End).
+				ui.Text(m.DetailChapterMissing()).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End)).
 					Label(m.DetailChapterMissingHint()).Tooltip(m.DetailChapterMissingHint())
 			} else {
-				ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+				ui.Text(chapterDate(m, ch.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End))
 			}
 		})
 		if d.picking {
-			if r.Clicked() {
+			r.OnClick(func() {
+				// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
 				d.pick(i, r.ClickModifiers()&ui.Shift != 0)
-			}
+			})
 			return
 		}
 		r.OnClick(func() { a.openChapter(d, i, entryKey(entryChapter, ch.id)) })
@@ -809,14 +864,16 @@ func (a *app) chapterRow(c *ui.Context, d *detail, i, row int, now time.Time) {
 			return items
 		})
 		if menuOn && !picked {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			r.Background(rowHover)
 		}
 	})
 	// 限制行号上限，避免长列表靠后的行入场延迟过长。
-	rise(c, line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
+	rise(line, d.opened, 3*riseStep+time.Duration(min(row, 10))*20*time.Millisecond, 10)
 }
 
-func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
+func (a *app) detailFooter(d *detail, now time.Time) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	latest := int64(0)
 	for _, ch := range d.chapters {
@@ -832,35 +889,40 @@ func (a *app) detailFooter(c *ui.Context, d *detail, now time.Time) {
 	case latest > 0:
 		s = m.DetailUpdatedOn(chapterDate(m, latest, now))
 	}
-	ui.Text(c, s).FontSize(fontSmall).TextColor(c.Theme().TextMuted).Padding(18, 32, bottom, pageLeft+12)
+	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Padding(18, 32, bottom, pageLeft+12))
 }
 
-func (a *app) descSheet(c *ui.Context, d *detail) {
+func (a *app) descSheet(d *detail) {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	openDialog(c, "desc-sheet", &d.sheet, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
+	openDialog("desc-sheet", &d.sheet, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(560).MaxHeight(480).Padding(20, 20, 24, 24).Gap(8).Radius(sheetR)).Label(m.DetailDescriptionAccessible())
-		ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
-			ui.Text(c, d.name()).FontSize(fontTitle).Bold().Wrap().Grow(1).MinWidth(0)
-			close := glassButton(ui.ButtonBase(c).Label(m.DetailCloseDescription()).Size(30, 30).Radius(15).Center(), t, false).
-				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
-			if close.Clicked() {
+		ui.Row().Style(style.Gap(12), style.Align(style.Start)).Children(func() {
+			ui.Text(d.name()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
+			close := glassButton(ui.ButtonBase().Label(m.DetailCloseDescription()).Size(30, 30).Style(style.Radius(15), style.Align(style.Center), style.Justify(style.Center)), t, false).
+				Children(func() { ui.Icon(iconClose).Size(12, 12) })
+			// TODO(mygo 1.0): this handler changes d.sheet, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			close.OnClick(func() {
 				d.sheet = false
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if meta := joinNonEmpty(" · ", d.author, strings.Join(a.shownTags(d.m.id, d.genres), " · ")); meta != "" {
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).Wrap()
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
 		}
-		ui.Scroll(c).Grow(1).Shrink(1).Margin(6, 0, 0, 0).Children(func() {
-			ui.Text(c, d.desc).FontSize(fontBody).LineHeight(24.0 / fontBody).Wrap()
+		ui.ScrollView().Style(style.Grow(1), style.Shrink(1), style.Margin(6, 0, 0, 0)).Children(func() {
+			ui.Text(d.desc).Style(style.FontSize(fontBody), style.LineHeight(24.0/fontBody))
 		})
 	})
 }
 
-func descLines(c *ui.Context, desc string, w float32) int {
-	_, h := c.MeasureText(w, ui.Span{Text: desc, Size: fontBody})
-	_, line := c.MeasureText(w, ui.Span{Text: "字", Size: fontBody})
+func descLines(desc string, w float32) int {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+	_, h := c.MeasureText(w, ui.Span{Text: desc, Style: style.FontSize(fontBody)})
+	_, line := c.MeasureText(w, ui.Span{Text: "字", Style: style.FontSize(fontBody)})
 	if line <= 0 {
 		return 0
 	}

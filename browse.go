@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,6 +24,8 @@ type extension struct {
 	installed, update, nsfw        bool
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 type browse struct {
 	tab     int
 	srcLang langFilter
@@ -296,10 +299,11 @@ func (b *browse) updates() int {
 	return n
 }
 
-func (a *app) browseView(c *ui.Context) {
+func (a *app) browseView() {
+	c := ui.Current()
 	b := a.openBrowse()
 	if b.open != nil {
-		a.sourceView(c, b.open)
+		a.sourceView(b.open)
 		return
 	}
 	m := locales.In(c.Locale())
@@ -308,28 +312,30 @@ func (a *app) browseView(c *ui.Context) {
 	if b.tab == 1 {
 		state = b.extState
 	}
-	ui.Box(c).Grow(1).Children(func() {
-		ui.List(c, &b.list, 1+len(rows)+1, func(i int) {
+	ui.Box().Style(style.Grow(1)).Children(func() {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&b.list, 1+len(rows)+1, func(i int) {
 			k := i - 1
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case i == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, m.BrowseTitle(), "")
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					pageTitle(m.BrowseTitle(), "")
 					if b.actionText != "" {
-						ui.Text(c, b.actionText).FontSize(fontBody).Wrap()
+						ui.Text(b.actionText).Style(style.FontSize(fontBody))
 					}
 					tools := float32(searchMinW + ctrlH + 8)
 					if b.tab == 1 && a.canUploadExtension() {
 						tools += ctrlH + 8
 					}
-					b.bar.inFlow(c, &b.list, "browse-ctrl", tools, func() { a.browseTabs(c, b) }, func() { a.browseTools(c, b) })
+					b.bar.inFlow(&b.list, "browse-ctrl", tools, func() { a.browseTabs(b) }, func() { a.browseTools(b) })
 				})
 			case k == len(rows):
-				foot := ui.Column(c).Padding(40, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12)
+				foot := ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12))
 				foot.Children(func() {
 					switch {
 					case state.err != nil:
-						failBlock(c, state.err(m), func() {
+						failBlock(state.err(m), func() {
 							if b.tab == 0 {
 								a.loadSources()
 							} else {
@@ -337,17 +343,17 @@ func (a *app) browseView(c *ui.Context) {
 							}
 						}).Disabled(a.extensionBusy())
 					case state.loading:
-						spinner(c)
+						spinner()
 					case len(rows) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
 						body := m.BrowseNoSourcesBody()
 						if !a.admin() {
 							body = m.BrowseNoSourcesBodyUser()
 						}
-						emptyBlock(c, m.BrowseNoSourcesTitle(), body)
+						emptyBlock(m.BrowseNoSourcesTitle(), body)
 					case len(rows) == 0 && b.tab == 0:
-						emptyBlock(c, m.BrowseNoMatchingSources(), "")
+						emptyBlock(m.BrowseNoMatchingSources(), "")
 					case len(rows) == 0:
-						emptyBlock(c, m.BrowseNoMatchingExtensions(), "")
+						emptyBlock(m.BrowseNoMatchingExtensions(), "")
 					}
 				})
 			case rows[k].group != "":
@@ -355,44 +361,48 @@ func (a *app) browseView(c *ui.Context) {
 				var right func()
 				if r.all {
 					right = func() {
-						if primarySmall(c, "update-all", m.BrowseUpdateAll()).Disabled(a.extensionLocked()).Clicked() {
+						primarySmall("update-all", m.BrowseUpdateAll()).Disabled(a.extensionLocked()).OnClick(func() {
 							a.upgradeExtensions()
-						}
+						})
 					}
 				}
 				title := browseGroupTitle(m, r.group)
-				sectionHead(c, title, strconv.Itoa(r.count), right).Label(title).Padding(26, shelfRight, 6, pageLeft+10)
+				sectionHead(title, strconv.Itoa(r.count), right).Label(title).Style(style.Padding(26, shelfRight, 6, pageLeft+10))
 			default:
-				ui.Column(c).Padding(0, shelfRight, 2, pageLeft).Children(func() {
+				ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
 					if r := rows[k]; r.src != nil {
-						a.sourceRow(c, m, b, r.src)
+						a.sourceRow(m, b, r.src)
 					} else {
-						a.extRow(c, m, r.ext)
+						a.extRow(m, r.ext)
 					}
 				})
 			}
-		}).Fill()
-		topEdgeScrim(c, "browse-scrim", b.bar.stuck(&b.list))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		topEdgeScrim("browse-scrim", b.bar.stuck(&b.list))
 	})
 }
 
-func primarySmall(c *ui.Context, key, label string) ui.Element {
-	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(28).Padding(0, 12).Radius(14).
-		Children(func() { ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(t.AccentText) })
-	return solidFace(c, b, t.Accent, 14)
+func primarySmall(key, label string) ui.Element {
+	b := ui.ButtonBase().Key(key).Label(label).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)).
+		Children(func() {
+			ui.Text(label).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+		})
+	return solidFace(b, style.Palette.Accent, 14)
 }
 
-func (a *app) iconTile(c *ui.Context, path, name string, size, r float32) {
+func (a *app) iconTile(path, name string, size, r float32) {
+	c := ui.Current()
 	t := c.Theme()
 	m := a.iconRef(path)
-	ui.Box(c).Size(size, size).Radius(r).Shrink(0).Clip().Center().Background(fillColor(t)).Children(func() {
+	ui.Box().Size(size, size).Style(style.Radius(r), style.NoShrink(true), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if img := a.cover(m); img != nil {
-			ui.Image(c, img).Fill().Fit(ui.Cover)
+			ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if rs := []rune(name); len(rs) > 0 {
-			ui.Text(c, string(rs[0])).FontSize(size * 0.42).FontWeight(700).TextColor(t.TextMuted)
+			ui.Text(string(rs[0])).Style(style.FontSize(size*0.42), style.FontWeight(700), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }
@@ -411,41 +421,46 @@ func (a *app) iconRef(path string) *manga {
 	return m
 }
 
-func nsfwTag(c *ui.Context) {
+func nsfwTag() {
+	c := ui.Current()
 	t := c.Theme()
-	ui.Box(c).Height(18).Padding(0, 7).Radius(9).Center().Shrink(0).Background(fillColor(t)).Children(func() {
-		ui.Text(c, "18+").FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted)
+	ui.Box().Style(style.Height(18), style.Padding(0, 7), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true), style.Background(fillColor(t))).Children(func() {
+		ui.Text("18+").Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
-func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source) {
+func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
+	c := ui.Current()
 	t := c.Theme()
 	pinned := slices.Contains(a.cfg.PinnedSources, s.id)
-	row := ui.Row(c.Key("src"+s.id)).Height(56).Padding(0, rowPadX).Gap(14).Radius(rowR).AlignItems(ui.Center).
+	row := ui.Row().Key("src"+s.id).Style(style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center)).
 		Label(m.BrowseOpenSource(s.name))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	show := row.Hovered() || row.FocusWithin()
 	if show {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		a.iconTile(c, s.icon, s.name, 36, 8)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, s.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
+		a.iconTile(s.icon, s.name, 36, 8)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				if s.nsfw {
-					nsfwTag(c)
+					nsfwTag()
 				}
 			})
 			sub := m.BrowseSourceSubtitle(languageName(m, langGroup(s.lang)), s.ext)
 			if s.local() {
 				sub = m.BrowseLocalSource()
 			}
-			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if show {
 			link := func(key, label string, kind backend.Listing) {
-				l := glassButton(ui.ButtonBase(c.Key(key)).Label(m.BrowseOpenSourceAction(s.name, label)).Height(28).Padding(0, 12).Radius(14), t, false).
-					Children(func() { ui.Text(c, label).FontSize(fontSmall).SingleLine() })
+				l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(s.name, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
+					Children(func() { ui.Text(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
 				l.OnClick(func() { a.openSource(*s, kind) })
 			}
 			link("popular", m.BrowseActionPopular(), backend.Popular)
@@ -457,18 +472,21 @@ func (a *app) sourceRow(c *ui.Context, m locales.Messages, b *browse, s *source)
 		if pinned {
 			label, icon = m.BrowseUnpinSource(s.name), iconPinned
 		}
-		pin := ui.ButtonBase(c.Key("pin")).Label(label).Tooltip(label).Size(32, 32).Radius(16).Center().Shrink(0)
+		pin := ui.ButtonBase().Key("pin").Label(label).Tooltip(label).Size(32, 32).Style(style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 		if pinned || show {
 			pin.Children(func() {
 				op := float32(1)
 				if !pinned {
 					op = 0.6
 				}
-				animIcon(c, icon, 15, iconAnimOpts{Hovered: pin.Hovered(), Opacity: op})
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				animIcon(icon, 15, iconAnimOpts{Hovered: pin.Hovered(), Opacity: op})
 			})
 		}
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if pin.Hovered() {
-			pin.Background(ui.RGBA(128, 128, 128, 0.2))
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			pin.Background(style.RGBA(128, 128, 128, 0.2))
 		}
 		pin.OnClick(func() { a.togglePin(s.id) })
 	})
@@ -485,20 +503,21 @@ func (a *app) togglePin(id string) {
 	a.saveConfig()
 }
 
-func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
-	t := c.Theme()
-	row := ui.Row(c.Key("ext"+e.pkg)).Height(56).Padding(0, rowPadX).Gap(14).Radius(rowR).AlignItems(ui.Center).Label(e.name)
+func (a *app) extRow(m locales.Messages, e *extension) {
+	row := ui.Row().Key("ext"+e.pkg).Style(style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center)).Label(e.name)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	show := row.Hovered() || row.FocusWithin()
 	if show {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		a.iconTile(c, e.icon, e.name, 36, 8)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, e.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
+		a.iconTile(e.icon, e.name, 36, 8)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(e.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				if e.nsfw {
-					nsfwTag(c)
+					nsfwTag()
 				}
 			})
 			// 服务端只说有没有新版本，不给新版本号
@@ -506,40 +525,47 @@ func (a *app) extRow(c *ui.Context, m locales.Messages, e *extension) {
 			if e.installed && e.update {
 				sub = m.BrowseExtensionSubtitleWithUpdate(languageName(m, langGroup(e.lang)), e.version)
 			}
-			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case e.installed && e.update:
-			b := ui.ButtonBase(c.Key("act")).Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked()).Height(32).Padding(0, 14).Radius(16).
-				Children(func() { ui.Text(c, m.BrowseActionUpdate()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-			solidFace(c, b, t.Accent, 16)
-			if b.Clicked() {
+			b := ui.ButtonBase().Key("act").Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked()).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)).
+				Children(func() {
+					ui.Text(m.BrowseActionUpdate()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+				})
+			solidFace(b, style.Palette.Accent, 16)
+			b.OnClick(func() {
 				a.changeExtension(e.pkg, extensionUpdate)
-			}
-			if show && softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
+			})
+			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			if show && softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
 				a.changeExtension(e.pkg, extensionUninstall)
 			}
 		case e.installed && !show:
-			ui.Box(c).Height(32)
+			ui.Box().Style(style.Height(32))
 		case e.installed:
-			if softButton(c.Key("uninstall"), m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
+			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+			softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked()).OnClick(func() {
 				a.changeExtension(e.pkg, extensionUninstall)
-			}
+			})
 		default:
-			if softButton(c.Key("install"), m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked()).Clicked() {
+			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+			softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked()).OnClick(func() {
 				a.changeExtension(e.pkg, extensionInstall)
-			}
+			})
 		}
 	})
 }
 
-func (a *app) browseBar(c *ui.Context) {
+func (a *app) browseBar() {
 	b := a.browse
 	if b == nil {
 		return
 	}
 	if p := b.open; p != nil {
-		a.sourceBar(c, p)
+		a.sourceBar(p)
 		return
 	}
 	stuck := b.bar.stuck(&b.list)
@@ -549,10 +575,11 @@ func (a *app) browseBar(c *ui.Context) {
 	if b.extLang.open && b.extLang.fromIsland != stuck {
 		b.extLang.open = false
 	}
-	floatIsland(c, "browse-island", stuck, func() { a.browseIsland(c, b) })
+	floatIsland("browse-island", stuck, func() { a.browseIsland(b) })
 }
 
-func (a *app) browseIsland(c *ui.Context, b *browse) {
+func (a *app) browseIsland(b *browse) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())}
 	items := make([]menuChoice, len(labels))
@@ -568,71 +595,83 @@ func (a *app) browseIsland(c *ui.Context, b *browse) {
 			},
 		}
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.admin() {
-		a.islandChoiceButton(c, "browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
+		a.islandChoiceButton("browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
 	} else {
-		ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.BrowseSourcesTab()).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Align(style.Center)).Children(func() {
+			ui.Text(m.BrowseSourcesTab()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		})
 	}
 	placeholder := m.BrowseSearchSources()
 	if b.tab == 1 {
 		placeholder = m.BrowseSearchExtensions()
 	}
-	if barIcon(c, placeholder, iconSearch, 15, b.query != "").Clicked() {
+	barIcon(placeholder, iconSearch, 15, b.query != "").OnClick(func() {
 		b.bar.scrollTop(&b.list)
-		b.search.Focus(c)
-	}
+		b.search.Focus()
+	})
+	// TODO(mygo 1.0): langPickerIsland no longer takes a context: give the key to the element it makes with .Key
 	if b.tab == 0 {
-		if langPickerIsland(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
+		// TODO(mygo 1.0): langPickerIsland no longer takes a context: give the key to the element it makes with .Key
+		if langPickerIsland(&b.srcLang, nil, b.sourceLangs()) {
 			a.cfg.SourceLangs = b.srcLang.saved()
 			a.saveConfig()
 		}
-	} else if langPickerIsland(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs()) {
+	} else if langPickerIsland(&b.extLang, a.defaultExtLangs(b), b.extLangs()) {
 		a.cfg.ExtLangs = b.extLang.saved()
 		a.saveConfig()
 	}
-	islandBackToTop(c, func() { b.bar.scrollTop(&b.list) })
+	islandBackToTop(func() { b.bar.scrollTop(&b.list) })
 }
 
-func (a *app) browseTabs(c *ui.Context, b *browse) {
+func (a *app) browseTabs(b *browse) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	if !a.admin() {
 		// 扩展只有管理员能管：不给分段，只列图源
 		b.tab = 0
-		if langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
+		// TODO(mygo 1.0): langPicker no longer takes a context: give the key to the element it makes with .Key
+		if langPicker(&b.srcLang, nil, b.sourceLangs()) {
 			a.cfg.SourceLangs = b.srcLang.saved()
 			a.saveConfig()
 		}
 		return
 	}
-	if capsuleTabs(c.Key("tab"), &b.tab, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Shrink(0).Margin(0, 8, 0, 0).Changed() {
+	// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	if capsuleTabs(&b.tab, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Style(style.NoShrink(true), style.Margin(0, 8, 0, 0)).Changed() {
 		b.query = ""
 		b.bar.scrollTop(&b.list)
 	}
+	// TODO(mygo 1.0): langPicker no longer takes a context: give the key to the element it makes with .Key
 	if b.tab == 0 {
-		if langPicker(c.Key("src"), &b.srcLang, nil, b.sourceLangs()) {
+		// TODO(mygo 1.0): langPicker no longer takes a context: give the key to the element it makes with .Key
+		if langPicker(&b.srcLang, nil, b.sourceLangs()) {
 			a.cfg.SourceLangs = b.srcLang.saved()
 			a.saveConfig()
 		}
-	} else if langPicker(c.Key("ext"), &b.extLang, a.defaultExtLangs(b), b.extLangs()) {
+	} else if langPicker(&b.extLang, a.defaultExtLangs(b), b.extLangs()) {
 		a.cfg.ExtLangs = b.extLang.saved()
 		a.saveConfig()
 	}
 }
 
-func (a *app) browseTools(c *ui.Context, b *browse) {
+func (a *app) browseTools(b *browse) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	placeholder := m.BrowseSearchSources()
 	if b.tab == 1 {
 		placeholder = m.BrowseSearchExtensions()
 	}
-	searchBoxBind(c, &b.query, placeholder, 180, &b.search)
-	if b.tab == 1 && iconPill(c, m.BrowseExtensionRepositories(), iconRepo).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
+	searchBoxBind(&b.query, placeholder, 180, &b.search)
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	if b.tab == 1 && iconPill(m.BrowseExtensionRepositories(), iconRepo).Size(ctrlH, ctrlH).Style(style.NoShrink(true)).Clicked() {
 		a.section, a.settingsTab = sectionSettings, "sources"
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if b.tab == 1 && a.canUploadExtension() &&
-		iconPill(c, m.BrowseExtensionFromFile(), iconFilePlus).Size(ctrlH, ctrlH).Shrink(0).Disabled(a.extensionLocked()).Clicked() {
+		iconPill(m.BrowseExtensionFromFile(), iconFilePlus).Size(ctrlH, ctrlH).Style(style.NoShrink(true)).Disabled(a.extensionLocked()).Clicked() {
 		a.pickExtensionFile()
 	}
 }

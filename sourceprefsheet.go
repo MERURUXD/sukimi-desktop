@@ -7,10 +7,12 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func (a *app) sourcePrefsSheet(c *ui.Context) {
+func (a *app) sourcePrefsSheet() {
+	c := ui.Current()
 	p := a.sourcePrefs
 	if p == nil {
 		return
@@ -25,40 +27,44 @@ func (a *app) sourcePrefsSheet(c *ui.Context) {
 	if p.title != "" {
 		title = m.BrowseSourcePreferencesTitleNamed(p.title)
 	}
-	openDialog(c, "source-prefs-sheet", &a.prefsOpen, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
+	openDialog("source-prefs-sheet", &a.prefsOpen, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(560).MaxHeight(640).Padding(20, 12, 20, 12).Radius(sheetR)).Label(title)
-		sheetHead(c, title, func() { a.prefsOpen = false })
-		ui.Scroll(c).Shrink(1).MinHeight(0).Margin(8, 0, 0, 0).Children(func() {
-			ui.Column(c).Padding(0, 8).Children(func() {
+		sheetHead(title, func() { a.prefsOpen = false })
+		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Margin(8, 0, 0, 0)).Children(func() {
+			ui.Column().Style(style.Padding(0, 8)).Children(func() {
 				switch {
 				case p.state.loading:
-					spinner(c).Margin(16, 0)
+					spinner().Style(style.Margin(16, 0))
 				case p.state.err != nil:
-					problemLine(c, p.state.err(m), a.loadSourcePreferences)
+					problemLine(p.state.err(m), a.loadSourcePreferences)
 				case len(p.items) == 0 && len(p.login) == 0:
-					emptyBlock(c, m.BrowseSourcePreferencesEmpty(), "").Margin(8, 0)
+					emptyBlock(m.BrowseSourcePreferencesEmpty(), "").Style(style.Margin(8, 0))
 				}
-				a.sourceLoginForm(c, p)
+				a.sourceLoginForm(p)
 				for i := range p.items {
 					if p.items[i].visible {
-						a.sourcePrefRow(c, p, i)
+						a.sourcePrefRow(p, i)
 					}
 				}
 			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if p.actionText != "" {
-			s := ui.Text(c, p.actionText).FontSize(fontSmall).Margin(12, 8, 0, 8).Wrap()
+			s := ui.Text(p.actionText).Style(style.FontSize(fontSmall), style.Margin(12, 8, 0, 8))
 			if p.actionFailed {
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				s.TextColor(errText(t))
 			} else {
-				s.TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				s.TextColor(style.Palette.TextMuted)
 			}
 		}
 	})
 }
 
-func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
+func (a *app) sourcePrefRow(p *sourcePreferences, i int) {
+	c := ui.Current()
 	t, m := c.Theme(), locales.In(c.Locale())
 	row := &p.items[i]
 	off := !row.enabled || p.writing
@@ -87,32 +93,38 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 	}
 	// inRow 为真时用 Grow(1).Basis(0) 占剩余宽度；竖排时不能设 Basis(0)，否则会压成零高度。
 	text := func(inRow bool) {
-		col := ui.Column(c).MinWidth(0).Gap(2)
+		col := ui.Column().Style(style.MinWidth(0), style.Gap(2))
 		if inRow {
+			// TODO(mygo 1.0): .Basis is an attribute now: put s.Basis(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Grow is an attribute now: put s.Grow(…) in the element's Style, given a signal or a function of the state
 			col.Grow(1).Basis(0)
 		}
 		col.Children(func() {
-			ui.Text(c, title).FontSize(fontBody).FontWeight(500).Wrap()
+			ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(500))
 			if summary != "" {
-				ui.Text(c, summary).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+				ui.Text(summary).Style(style.FontSize(fontSmall), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 			}
 		})
 	}
-	box := ui.Column(c.Key("pref-"+strconv.Itoa(i))).Padding(10, 0).Gap(10)
+	box := ui.Column().Key("pref-"+strconv.Itoa(i)).Style(style.Padding(10, 0), style.Gap(10))
 	if !row.enabled {
-		box.Opacity(0.45)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		box.Style(ui.LiveOpacity(0.45))
 	}
 	box.Children(func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch row.kind {
 		case sourcePrefToggle:
 			on := bool(row.value.(sourcePreferenceBool))
-			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Gap(16), style.Align(style.Center)).Children(func() {
 				text(true)
 				want := sourcePreferenceBool(!on)
 				// 使用临时变量 shown，使界面状态仅在服务端确认后更新。
 				// 扩展声明的勾选框偏好同样点了就写，这里一律画成开关，免得用户去找保存按钮。
 				shown := on
-				if toggle(c.Key("sw"), &shown).Label(title).Disabled(off).Changed() && shown != on {
+				// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if toggle(&shown).Label(title).Disabled(off).Changed() && shown != on {
 					save(want)
 				}
 			})
@@ -127,19 +139,19 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			if label == "" {
 				label = m.BrowseSourcePreferenceUnselected()
 			}
-			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Gap(16), style.Align(style.Center)).Children(func() {
 				text(true)
 				var items []menuChoice
 				for _, o := range row.options {
 					v := sourcePreferenceText(o.value)
 					items = append(items, menuChoice{label: o.label, on: v == current, do: func() { save(v) }})
 				}
-				a.pickButton(c, "pref-list-"+title, title, label, off, items)
+				a.pickButton("pref-list-"+title, title, label, off, items)
 			})
 		case sourcePrefMulti:
 			text(false)
 			picked, _ := row.value.(sourcePreferenceMulti)
-			ui.Row(c).Gap(6).Wrap().Label(title).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Wrap(true)).Label(title).Children(func() {
 				for _, o := range row.options {
 					on := slices.Contains(picked, o.value)
 					next := slices.Clone(picked)
@@ -148,7 +160,7 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 					} else {
 						next = append(next, o.value)
 					}
-					b := chip(c, o.label, on).Disabled(off)
+					b := chip(o.label, on).Disabled(off)
 					b.OnClick(func() { save(sourcePreferenceMulti(next)) })
 				}
 			})
@@ -156,26 +168,31 @@ func (a *app) sourcePrefRow(c *ui.Context, p *sourcePreferences, i int) {
 			text(false)
 			value, _ := row.value.(sourcePreferenceText)
 			dirty := row.draft != string(value)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				o := kitInputOpts{Size: sizeSM, Label: title, Disabled: off, Password: row.kind == sourcePrefSecret}
 				if o.Password && row.set {
 					o.Placeholder = m.BrowseSourcePreferenceSecretSet()
 				}
-				field, in := kitTextInput(c.Key("text"), &row.draft, o)
+				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+				field, in := kitTextInput(&row.draft, o)
 				field.Grow(1)
 				in.OnSubmit(func() { a.commitPrefText(p, i) })
 				if _, ok := a.conn.(backend.SourceLogins); ok && row.kind == sourcePrefSecret && row.set && !dirty {
-					softButton(c.Key("clear-preference"), m.BrowseSourcePreferenceClear()).Disabled(off).OnClick(func() {
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.BrowseSourcePreferenceClear()).Disabled(off).OnClick(func() {
 						if err := a.clearSourceSecret(i); err != nil {
 							p.actionText, p.actionFailed = browseErrorText(m, err), true
 						}
 					})
 				}
 				if dirty {
-					softButton(c.Key("undo-preference"), m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.BrowseSourcePreferenceUndo()).OnClick(func() { row.draft = string(value) })
 					label := m.BrowseSourcePreferenceSave()
-					solidFace(c, ui.ButtonBase(c.Key("save")).Label(label).Height(32).Padding(0, 16).Radius(16).Disabled(off), t.Text, 16).
-						Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.Background) }).
+					solidFace(ui.ButtonBase().Key("save").Label(label).Style(style.Height(32), style.Padding(0, 16), style.Radius(16)).Disabled(off), style.Palette.Text, 16).
+						Children(func() {
+							ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.Background))
+						}).
 						OnClick(func() { a.commitPrefText(p, i) })
 				}
 			})

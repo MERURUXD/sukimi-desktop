@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -43,9 +44,13 @@ func TestSettingsColumnWidthAndAlignment(t *testing.T) {
 // 暗色下开着的开关，滑块要和底色分得开（mygo 的滑块写死白色，暗色强调色近白）。
 func TestToggleKnobContrastsInDark(t *testing.T) {
 	on := true
-	tt := newTester(func(c *ui.Context) {
+	tt := newTester(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Column(c).Padding(20).Children(func() { toggle(c.Key("sw"), &on).Label("开关") })
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+			toggle(&on).Label("开关")
+		})
 	})
 	tt.Frame()
 	r, ok := tt.Find("开关")

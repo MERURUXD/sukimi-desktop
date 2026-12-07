@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/plugins/render"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -33,17 +34,23 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		"外部": {180, 230},
 	}
 
-	renderStatic := func(dark, reduce, interactive bool, tint ui.Color, hover bool) *image.RGBA {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(400, 300).Background(c.Theme().Background).Children(func() {
-				stripeBack(c)
+	renderStatic := func(dark, reduce, interactive bool, tint s.Color, hover bool) *image.RGBA {
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Size(400, 300).Style(s.Background(s.Palette.Background)).Children(func() {
+				stripeBack()
 				if !interactive {
-					navGlass(ui.Box(c).Absolute().Left(box.X).Top(box.Y).Size(box.W, box.H).Radius(rad))
+					// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					navGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y), s.Radius(rad)).Size(box.W, box.H))
 					return
 				}
-				b := ui.ButtonBase(c).Absolute().Left(box.X).Top(box.Y).Size(box.W, box.H).Radius(rad)
+				// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				b := ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y), s.Radius(rad)).Size(box.W, box.H)
 				g := liquid{interactive: true, tint: tint}
-				b.Background(ui.Transparent).Material(g).Border(1, ui.Transparent)
+				// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				b.Background(s.Transparent).Material(g).Border(1, s.Transparent)
 			})
 		}, 400, 300, ui.TesterOptions{
 			Dark:        dark,
@@ -59,10 +66,12 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 	}
 
 	renderMorph := func(dark, reduce bool, m morphSurface) *image.RGBA {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(400, 300).Background(c.Theme().Background).Children(func() {
-				stripeBack(c)
-				ui.Box(c).Absolute().Left(box.X).Top(box.Y).Size(box.W, box.H).Material(m)
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Size(400, 300).Style(s.Background(s.Palette.Background)).Children(func() {
+				stripeBack()
+				// TODO(mygo 1.0): .Left(box.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Top(box.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Position(s.Absolute), s.Left(box.X), s.Top(box.Y)).Size(box.W, box.H).Material(m)
 			})
 		}, 400, 300, ui.TesterOptions{
 			Dark:        dark,
@@ -77,7 +86,7 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 	}
 
 	// 1. 普通面板（与 navGlass 对比），光学等级同弹出面板
-	wantPanel := renderStatic(dark, reduce, false, ui.Color{}, false)
+	wantPanel := renderStatic(dark, reduce, false, s.Color{}, false)
 	gotPanel := renderMorph(dark, reduce, morphSurface{
 		Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: rad, StyleMix: 1, Alpha: 1,
 		Role: glassRoleSurface,
@@ -92,12 +101,12 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 	// 2. 按钮普通、选中与悬停态（与 glassButton 对比）
 	for _, st := range []struct {
 		label string
-		tint  ui.Color
+		tint  s.Color
 		hover bool
 	}{
-		{"普通按钮", ui.Color{}, false},
+		{"普通按钮", s.Color{}, false},
 		{"选中按钮", glassOnTint(th), false},
-		{"悬停按钮", ui.Color{}, true},
+		{"悬停按钮", s.Color{}, true},
 		{"选中悬停", glassOnTint(th), true},
 	} {
 		wantBtn := renderStatic(dark, reduce, true, st.tint, st.hover)
@@ -186,18 +195,22 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 	anchor := ui.Rect{X: 40, Y: 40, W: 84, H: 36}
 	card := ui.Rect{X: 40, Y: 40, W: 240, H: 180}
 
-	staticBtn := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Size(320, 260).Background(th.Background).Children(func() {
-			glassButton(ui.ButtonBase(c).Absolute().Left(anchor.X).Top(anchor.Y).Size(anchor.W, anchor.H).Radius(18), th, true)
+	staticBtn := ui.NewTesterWith(func() {
+		// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Size(320, 260).Style(s.Background(th.Background)).Children(func() {
+			// TODO(mygo 1.0): .Left(anchor.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Top(anchor.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			glassButton(ui.ButtonBase().Style(s.Position(s.Absolute), s.Left(anchor.X), s.Top(anchor.Y), s.Radius(18)).Size(anchor.W, anchor.H), th, true)
 		})
 	}, 320, 260, ui.TesterOptions{}).Image()
 
 	for _, shader := range []bool{false, true} {
 		setForTest(t, &glassShaderOnCPU, shader)
 		// 起点：platter 藏于 drop 内且 merge=0、styleMix=0，应与静态按钮 100% 像素一致
-		startImg := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(320, 260).Background(th.Background).Children(func() {
-				ui.Box(c).Absolute().Left(0).Top(0).Size(320, 260).Material(morphSurface{
+		startImg := ui.NewTesterWith(func() {
+			// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Size(320, 260).Style(s.Background(th.Background)).Children(func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(320, 260).Material(morphSurface{
 					Platter: ui.Rect{X: 60, Y: 48, W: 40, H: 20}, PlatterR: 10,
 					Drop: anchor, DropR: 18, Merge: 0, StyleMix: 0, Alpha: 1,
 					DropInteractive: true, DropTint: onTint,
@@ -219,14 +232,18 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 		}
 
 		// 终点：styleMix=1，应与静态 navGlass 面板 100% 像素一致
-		staticPanel := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(320, 260).Background(th.Background).Children(func() {
-				navGlass(ui.Box(c).Absolute().Left(card.X).Top(card.Y).Size(card.W, card.H).Radius(24))
+		staticPanel := ui.NewTesterWith(func() {
+			// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Size(320, 260).Style(s.Background(th.Background)).Children(func() {
+				// TODO(mygo 1.0): .Left(card.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Top(card.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				navGlass(ui.Box().Style(s.Position(s.Absolute), s.Left(card.X), s.Top(card.Y), s.Radius(24)).Size(card.W, card.H))
 			})
 		}, 320, 260, ui.TesterOptions{}).Image()
-		endImg := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(320, 260).Background(th.Background).Children(func() {
-				ui.Box(c).Absolute().Left(0).Top(0).Size(320, 260).Material(morphSurface{
+		endImg := ui.NewTesterWith(func() {
+			// TODO(mygo 1.0): .Background(th.Background) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Size(320, 260).Style(s.Background(th.Background)).Children(func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(320, 260).Material(morphSurface{
 					Platter: card, PlatterR: 24,
 					Drop: ui.Rect{X: 70, Y: 60, W: 21, H: 9}, DropR: 4.5,
 					Merge: 0, StyleMix: 1, Alpha: 1,
@@ -256,11 +273,12 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 		if overlap {
 			drop = ui.Rect{X: 120, Y: 118, W: 60, H: 44} // 故意与面板重叠，检查无双层叠影
 		}
-		return ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(400, 300).Background(c.Theme().Background).Children(func() {
-				stripeBack(c)
+		return ui.NewTesterWith(func() {
+			c := ui.Current()
+			ui.Box().Size(400, 300).Style(s.Background(s.Palette.Background)).Children(func() {
+				stripeBack()
 				if withBridge {
-					ui.Box(c).Absolute().Left(0).Top(0).Size(400, 300).Material(morphSurface{
+					ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(400, 300).Material(morphSurface{
 						Platter: pl, PlatterR: 24,
 						Drop: drop, DropR: 22,
 						Merge: 56, StyleMix: 0.35, Alpha: 1,
@@ -347,14 +365,15 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 	dr := ui.Rect{X: 80, Y: 118, W: 44, H: 44} // 间距 16 DIP，桥接中点 (132, 140) 处 smin = 8 - 12 = -4 < 0
 	for _, style := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
 		setGlassStyle(style)
-		bg := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(360, 260).Children(func() { stripeBack(c) })
+		bg := ui.NewTesterWith(func() {
+			ui.Box().Size(360, 260).Children(func() { stripeBack() })
 		}, 360, 260, ui.TesterOptions{}).Image()
 
-		got := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(360, 260).Children(func() {
-				stripeBack(c)
-				ui.Box(c).Absolute().Left(0).Top(0).Size(360, 260).Material(morphSurface{
+		got := ui.NewTesterWith(func() {
+			c := ui.Current()
+			ui.Box().Size(360, 260).Children(func() {
+				stripeBack()
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(360, 260).Material(morphSurface{
 					Platter: pl, PlatterR: 20, Drop: dr, DropR: 22, Merge: 48,
 					StyleMix: 0.4, Alpha: 0.9, DropInteractive: true, DropTint: glassOnTint(c.Theme()),
 				})
@@ -383,14 +402,15 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 	drHook := ui.Rect{X: 70, Y: 118, W: 44, H: 44} // 桥接中点 (127, 140)
 	for _, style := range []glassStyle{glassLiquid, glassMygo, glassFrost, glassSolid} {
 		setGlassStyle(style)
-		bg := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(360, 260).Children(func() { stripeBack(c) })
+		bg := ui.NewTesterWith(func() {
+			ui.Box().Size(360, 260).Children(func() { stripeBack() })
 		}, 360, 260, ui.TesterOptions{}).Image()
 
-		got := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(360, 260).Children(func() {
-				stripeBack(c)
-				ui.Box(c).Absolute().Left(0).Top(0).Size(360, 260).Material(morphSurface{
+		got := ui.NewTesterWith(func() {
+			c := ui.Current()
+			ui.Box().Size(360, 260).Children(func() {
+				stripeBack()
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(360, 260).Material(morphSurface{
 					Platter: pl, PlatterR: 20, Drop: drHook, DropR: 22, Merge: 48,
 					StyleMix: 0.4, Alpha: 0.9, DropInteractive: true, DropTint: glassOnTint(c.Theme()),
 				})
@@ -405,9 +425,9 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 	// nil 钩子时回退双圆角矩形也不 panic 且可正常绘制
 	morphContourPathFn = nil
 	setGlassStyle(glassSolid)
-	noHook := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Size(360, 260).Background(ui.RGB(240, 240, 240)).Children(func() {
-			ui.Box(c).Absolute().Left(0).Top(0).Size(360, 260).Material(morphSurface{
+	noHook := ui.NewTesterWith(func() {
+		ui.Box().Size(360, 260).Style(s.Background(s.RGB(240, 240, 240))).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(360, 260).Material(morphSurface{
 				Platter: pl, PlatterR: 20, Drop: dr, DropR: 22, Merge: 48,
 				StyleMix: 0.5, Alpha: 1, DropInteractive: true,
 			})
@@ -424,16 +444,18 @@ func TestMorphMaskEffect(t *testing.T) {
 		morphContourPathFn = savedHook
 	})
 
-	bgCol := ui.RGB(240, 240, 240)
-	fgCol := ui.RGB(20, 100, 220)
+	bgCol := s.RGB(240, 240, 240)
+	fgCol := s.RGB(20, 100, 220)
 	bgRGBA := color.RGBA{240, 240, 240, 255}
 	fgRGBA := color.RGBA{20, 100, 220, 255}
 
 	renderMasked := func(shader bool, fx morphMaskEffect, dx, dy float32) *image.RGBA {
 		setForTest(t, &glassShaderOnCPU, shader)
-		return ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(300, 240).Background(bgCol).Children(func() {
-				ui.Box(c).Absolute().Left(0).Top(0).Size(200, 160).Background(fgCol).
+		return ui.NewTesterWith(func() {
+			ui.Box().Size(300, 240).Style(s.Background(bgCol)).Children(func() {
+				// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+				// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Background(fgCol)).Size(200, 160).
 					TransformOrigin(0.5, 0.5).Scale(fx.Zoom, fx.Zoom).Translate(dx, dy).
 					Effect(fx)
 			})
@@ -477,6 +499,7 @@ func TestMorphMaskEffect(t *testing.T) {
 	}
 	gpuHalf := renderMasked(true, fxHalf, 0, 0)
 	cpuHalf := renderMasked(false, fxHalf, 0, 0)
+	// TODO(mygo 1.0): .Mix is not in 1.0: see docs/ui/migration.md
 	wantHalf := bgCol.Mix(fgCol, 0.5)
 	wantHalfRGBA := color.RGBA{wantHalf.R, wantHalf.G, wantHalf.B, 255}
 	if gap := colorGap(gpuHalf.RGBAAt(100, 80), wantHalfRGBA); gap > 2 {
@@ -530,22 +553,24 @@ func TestMorphShadersD3D11(t *testing.T) {
 		setGlassStyle(st.style)
 		comp := render.Composition{
 			Width: 240, Height: 160, Frames: 1, Scale: 1,
-			View: func(c *ui.Context, _ render.Frame) {
-				ui.Box(c).Size(240, 160).Background(c.Theme().Background).Children(func() {
-					ui.Row(c).Absolute().Left(0).Top(0).Size(240, 160).Children(func() {
-						cols := []ui.Color{ui.RGB(220, 60, 60), ui.RGB(35, 35, 40), ui.RGB(60, 130, 230), ui.RGB(245, 245, 245)}
+			View: func(_ render.Frame) {
+				c := ui.Current()
+				ui.Box().Size(240, 160).Style(s.Background(s.Palette.Background)).Children(func() {
+					ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(240, 160).Children(func() {
+						cols := []s.Color{s.RGB(220, 60, 60), s.RGB(35, 35, 40), s.RGB(60, 130, 230), s.RGB(245, 245, 245)}
 						for i := range 12 {
-							ui.Box(c).Size(20, 160).Background(cols[i%len(cols)])
+							// TODO(mygo 1.0): .Background(cols[i%len(cols)]) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Box().Size(20, 160).Style(s.Background(cols[i%len(cols)]))
 						}
 					})
-					ui.Box(c).Absolute().Left(10).Top(10).Size(220, 140).Material(morphSurface{
+					ui.Box().Style(s.Position(s.Absolute), s.Left(10), s.Top(10)).Size(220, 140).Material(morphSurface{
 						Platter: ui.Rect{X: 70, Y: 10, W: 140, H: 120}, PlatterR: 20,
 						Drop: ui.Rect{X: 10, Y: 48, W: 44, H: 44}, DropR: 22,
 						Merge: 44, StyleMix: 0.4, Hover: 0.5, Alpha: 1,
 						DropInteractive: true, DropTint: glassOnTint(c.Theme()),
 						AnchorMinSide: 44, CardMinSide: 120,
 					})
-					ui.Box(c).Absolute().Left(80).Top(20).Size(140, 120).Background(ui.RGBA(20, 110, 210, 0.85)).
+					ui.Box().Style(s.Position(s.Absolute), s.Left(80), s.Top(20), s.Background(s.RGBA(20, 110, 210, 0.85))).Size(140, 120).
 						Effect(morphMaskEffect{
 							Platter: ui.Rect{X: 20, Y: 15, W: 100, H: 90}, PlatterRadius: 16,
 							CardCenter: ui.Point{X: 70, Y: 60}, Zoom: 1, Alpha: 0.9,
@@ -588,9 +613,11 @@ func BenchmarkMorphMaskCPU(b *testing.B) {
 		Platter: ui.Rect{X: 20, Y: 20, W: 160, H: 120}, PlatterRadius: 18,
 		CardCenter: ui.Point{X: 100, Y: 80}, Zoom: 0.8, Alpha: 0.85,
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Size(240, 180).Background(c.Theme().Background).Children(func() {
-			ui.Box(c).Absolute().Left(20).Top(10).Size(200, 160).Background(ui.RGB(40, 120, 220)).
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Size(240, 180).Style(s.Background(s.Palette.Background)).Children(func() {
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+			// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+			ui.Box().Style(s.Position(s.Absolute), s.Left(20), s.Top(10), s.Background(s.RGB(40, 120, 220))).Size(200, 160).
 				TransformOrigin(0.5, 0.5).Scale(fx.Zoom, fx.Zoom).Effect(fx)
 		})
 	}, 240, 180, ui.TesterOptions{})
@@ -621,9 +648,9 @@ func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
 		if withDrop {
 			m.Drop, m.DropR, m.Merge = drop, 30, merge
 		}
-		return ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(400, 300).Background(ui.RGB(239, 239, 239)).Children(func() {
-				ui.Box(c).Absolute().Left(0).Top(0).Size(400, 300).Material(m)
+		return ui.NewTesterWith(func() {
+			ui.Box().Size(400, 300).Style(s.Background(s.RGB(239, 239, 239))).Children(func() {
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(400, 300).Material(m)
 			})
 		}, 400, 300, ui.TesterOptions{}).Image()
 	}

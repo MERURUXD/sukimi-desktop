@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,7 +49,8 @@ func (a *app) raiseFloor(top float32) {
 const toastFade = 200 * time.Millisecond
 
 // toastView 给全应用的提示条换上玻璃胶囊外观，在内容区居中。每帧调用一次，放在各屏的界面之后。
-func (a *app) toastView(c *ui.Context) {
+func (a *app) toastView() {
+	c := ui.Current()
 	now := c.Now()
 	if a.toastAt == nil {
 		a.toastAt = map[string]time.Time{}
@@ -58,6 +60,7 @@ func (a *app) toastView(c *ui.Context) {
 		c.CloseToast("")
 		a.toastsReset = false
 	}
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	if !c.WindowHidden() {
 		for _, t := range a.toasts {
 			a.toastAt[c.AddToast(t)] = now
@@ -71,39 +74,49 @@ func (a *app) toastView(c *ui.Context) {
 		left = sideRoom + edge
 	}
 	bottom := max(a.floor, 8) + 12
-	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
-		viewport.Padding(0, edge, bottom, left).AlignItems(ui.Center).Gap(8)
+	ui.ToastViewportBase(func(viewport ui.Element, toasts []ui.Toast) {
+		viewport.Padding(0, edge, bottom, left).AlignItems(s.Center).Gap(8)
 		for id := range a.toastAt {
 			if !slices.ContainsFunc(toasts, func(t ui.Toast) bool { return t.ID == id }) {
 				delete(a.toastAt, id)
 			}
 		}
 		for _, ts := range toasts {
-			p := ui.ToastBase(c, ts)
-			box := p.Root.Row().MinHeight(barH).MaxWidth(560).Padding(barPad, barPad, barPad, 20).Gap(4).AlignItems(ui.Center).Radius(barH / 2)
+			// TODO(mygo 1.0): ui.ToastBase is gone: ToastViewportBase's toast function gets each toast's ToastParts, and c.AddToast adds one
+			p := ui.ToastBase(ts)
+			box := p.Root.Row().MinHeight(barH).MaxWidth(560).Padding(barPad, barPad, barPad, 20).Gap(4).AlignItems(s.Center).Radius(barH / 2)
 			navGlass(box)
 			// 淡入淡出；鼠标停在提示上时计时暂停，透明度也停住
 			opacity := float32(1)
+			// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
 			switch left := p.Left(); {
 			case now.Sub(a.toastAt[ts.ID]) < toastFade:
 				opacity = float32(now.Sub(a.toastAt[ts.ID])) / float32(toastFade)
+				// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 				c.AnimationFrame()
 			case left > 0 && left < toastFade:
 				opacity = float32(left) / float32(toastFade)
 				c.AnimationFrame()
 			case left > 0:
+				// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 				c.After(left - toastFade)
 			}
-			box.Opacity(opacity)
+			box.Style(ui.LiveOpacity(opacity))
 			failed := ts.Type == toastError
 			box.Children(func() {
-				text := ui.Text(c, ts.Title).FontSize(fontBody).Wrap().MinWidth(0).Shrink(1).Margin(6, 8, 6, 0)
+				text := ui.Text(ts.Title).Style(s.FontSize(fontBody), s.MinWidth(0), s.Shrink(1), s.Margin(6, 8, 6, 0))
 				if failed {
+					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 					text.TextColor(errText(t))
 				}
 				if ts.Action != "" {
+					// TODO(mygo 1.0): .Center is an attribute now: put s.Center(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
 					act := p.ActionButton().Height(barBtn).Padding(0, 14).Radius(barBtn / 2).Shrink(0).Center()
-					act.Children(func() { ui.Text(c, ts.Action).FontSize(fontBody).FontWeight(600) })
+					act.Children(func() { ui.Text(ts.Action).Style(s.FontSize(fontBody), s.FontWeight(600)) })
 					if act.Hovered() {
 						act.Background(rowHover)
 					}
@@ -111,8 +124,12 @@ func (a *app) toastView(c *ui.Context) {
 				if !failed {
 					return
 				}
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Shrink is an attribute now: put s.Shrink(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Center is an attribute now: put s.Center(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 				closeB := p.CloseButton().Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
-					Shrink(0).TextColor(t.TextMuted).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
+					Shrink(0).TextColor(s.Palette.TextMuted).Children(func() { ui.Icon(iconClose).Size(13, 13) })
 				if closeB.Hovered() {
 					closeB.Background(rowHover)
 				}

@@ -53,15 +53,17 @@ func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
 			return "", errors.New("测试没有设置保存位置")
 		},
 	}
-	h.tt = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			if ui.Button(c, "保存封面").Clicked() {
+	h.tt = ui.NewTester(func() {
+		c := ui.Current()
+		ui.Column().Children(func() {
+			ui.Button("保存封面").OnClick(func() {
 				h.a.save("虚构作品", "/cover")
-			}
-			if ui.Button(c, "复制图片").Clicked() {
+			})
+			ui.Button("复制图片").OnClick(func() {
+				// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 				h.a.copy(c.Services(), "/cover")
-			}
-			ui.Text(c, h.message)
+			})
+			ui.Text(h.message)
 		})
 	}, 360, 180)
 	h.tt.Frame()
@@ -323,6 +325,7 @@ func TestCoverActionsMissingCoverOrSession(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newCoverActionHarness(t, nil)
 			h.a.fetch = tc.fetch
+			// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			h.a.copy(ui.Services{}, tc.path)
 			h.complete(t)
 			if !strings.Contains(h.message, tc.message) {
@@ -431,8 +434,13 @@ func TestCoverFileNameIsWindowsSafe(t *testing.T) {
 }
 
 func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
+	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	var services ui.Services
-	tt := ui.NewTester(func(c *ui.Context) { services = c.Services() }, 100, 100)
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
+		services = c.Services()
+	}, 100, 100)
 	tt.Frame()
 	for _, raw := range []string{"https://example.invalid/作品?id=7#top", "http://example.invalid:8080/manga/2", "HTTPS://example.invalid/"} {
 		if err := openMangaURL(raw, services.OpenURL); err != nil {

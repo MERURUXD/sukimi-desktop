@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -19,9 +20,9 @@ func slideMenu(t *testing.T, reduce bool) (*ui.Tester, []float32, float32) {
 	a.menu = &popMenu{x: 40, y: 40, ox: 40, oy: 40, label: "测试菜单", items: []menuItem{
 		{label: "第一项"}, {label: "第二项"}, {label: "第三项"},
 	}}
-	tt := newTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(ui.Hex("#efefef"))
-		a.menuView(c, 1000, 700)
+	tt := newTester(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#efefef")))
+		a.menuView(1000, 700)
 	})
 	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
 	tt.Frame()

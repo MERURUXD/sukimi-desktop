@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/localsnap"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -36,6 +37,8 @@ const (
 	sectionSettings = "settings"
 )
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type app struct {
 	// post 把后台结果送回界面线程（正式版为 Window.Update，测试排队执行）。
 	post          func(func())
@@ -375,11 +378,11 @@ func solidFocus(t *ui.Theme) *ui.Theme {
 
 func monochrome(t *ui.Theme) *ui.Theme {
 	if t.Dark {
-		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#f5f5f5"), ui.Hex("#ffffff"), ui.Hex("#d4d4d4"), ui.Hex("#171717")
+		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = style.Hex("#f5f5f5"), style.Hex("#ffffff"), style.Hex("#d4d4d4"), style.Hex("#171717")
 	} else {
-		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = ui.Hex("#171717"), ui.Hex("#262626"), ui.Hex("#000000"), ui.Hex("#ffffff")
+		t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = style.Hex("#171717"), style.Hex("#262626"), style.Hex("#000000"), style.Hex("#ffffff")
 		// 浅色底不用纯白，否则无阴影的白玻璃无法与背景区分
-		t.Background = ui.Hex("#efefef")
+		t.Background = style.Hex("#efefef")
 	}
 	// 焦点框：半透明强调色加宽到 3，玻璃与实底上都看得清，又不像一道实线描边
 	t.Focus = t.Accent.Alpha(0.5)
@@ -395,51 +398,53 @@ const (
 	focusRoom = focusRingW + focusRingOffset
 )
 
-func (a *app) view(c *ui.Context) {
+func (a *app) view() {
+	c := ui.Current()
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
 	a.floor = 0
-	a.motionTick(c)
+	a.motionTick()
 	// 刚切换主题时需先按旧外观画一帧供 shiftTick 截图过渡
-	c.SetTheme(appTheme(a.shiftTick(c, c.Theme().Dark), c.Preferences().HighContrast))
+	c.SetTheme(appTheme(a.shiftTick(c.Theme().Dark), c.Preferences().HighContrast))
 	switch a.screen {
 	case screenConnect:
-		a.connectView(c)
+		a.connectView()
 	case screenLogin:
-		a.loginView(c)
+		a.loginView()
 	case screenSetup:
-		a.setupView(c)
+		a.setupView()
 	case screenMain:
-		a.mainView(c)
+		a.mainView()
 	case screenOffline:
 		if a.off == nil {
 			a.screen = screenConnect
-			a.connectView(c)
+			a.connectView()
 			break
 		}
-		a.offlineView(c)
+		a.offlineView()
 	case screenReader:
 		// 刚进阅读器时还要按主界面再画一帧，给展开的过渡拍下来垫在底下
 		if m := a.motion; m != nil && !m.exit && !m.run {
-			a.mainView(c)
+			a.mainView()
 		} else {
-			a.readerView(c)
+			a.readerView()
 		}
 	}
-	a.downloadFeedback(c) // 各屏都跑：阅读器开着时下载命令结束也要换掉进度
-	a.outageFeedback(c)
-	a.toastView(c)
+	a.downloadFeedback() // 各屏都跑：阅读器开着时下载命令结束也要换掉进度
+	a.outageFeedback()
+	a.toastView()
 	// 连接、登录和离线书架上也有下拉（界面语言），放在这里各屏都清理
 	a.sweepMenus()
 }
 
 // 各栏占满整个窗口并自行留出侧栏位置，详情页封面取色背景才能铺到侧栏底下。
-func (a *app) mainView(c *ui.Context) {
-	t := c.Theme()
+func (a *app) mainView() {
 	// ui.Sidebar 直接修改 a.section 而不触发回调，只能每帧记录；
 	// 返回快捷键挂在窗口一级，焦点在设置侧栏时也可触发。
+	c := ui.Current()
 	if a.section == sectionSettings {
+		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 		c.OnShortcut(0, ui.KeyEscape, a.settingsBackStep)
-		onBack(c, a.settingsBackStep)
+		onBack(a.settingsBackStep)
 	} else {
 		a.settingsBack = a.section
 		a.settingsSeen = ""
@@ -456,7 +461,7 @@ func (a *app) mainView(c *ui.Context) {
 	if d := shown; d != nil {
 		if !d.sheet && !d.zoom {
 			c.OnShortcut(0, ui.KeyEscape, a.detailEscape)
-			onBack(c, a.closeDetail)
+			onBack(a.closeDetail)
 		}
 	} else if a.section == sectionLib && a.picking {
 		c.OnShortcut(0, ui.KeyEscape, a.togglePicking)
@@ -466,12 +471,12 @@ func (a *app) mainView(c *ui.Context) {
 		// 焦点多半留在触发格上而非托盘内，挂在窗口一级
 		c.OnShortcut(0, ui.KeyEscape, p.week.closeTray)
 	} else if b := a.browse; a.section == sectionBrowse && b != nil && b.open != nil {
-		onBack(c, a.closeSource)
+		onBack(a.closeSource)
 	}
-	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal(c) })
-	a.flightTick(c)
+	c.OnShortcut(ui.Shift, ui.KeyH, func() { a.toggleNSFWReveal() })
+	a.flightTick()
 	a.entry.rect = ui.Rect{} // 阅读器入口每帧重报位置，未重建即视为消失
-	root := ui.Box(c).Fill().Background(t.Background)
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	if s := a.shift; s != nil && s.stage == shiftShoot {
 		root.Effect(shotCamera{&s.screenShot})
 	} else if m := a.motion; m != nil && !m.exit && !m.run {
@@ -479,71 +484,71 @@ func (a *app) mainView(c *ui.Context) {
 	}
 	root.Children(func() {
 		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
-		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+		ui.Box().Style(style.Position(style.Absolute)).Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
 		if shown != nil {
-			a.detailBackdrop(c, root.LayoutBounds().H)
+			a.detailBackdrop(root.LayoutBounds().H)
 		}
-		ui.Column(c.Key("content")).Fill().Children(func() {
+		ui.Column().Key("content").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			if shown != nil {
-				a.detailView(c)
+				a.detailView()
 				return
 			}
 			switch a.section {
 			case sectionHome:
-				a.homeView(c)
+				a.homeView()
 			case sectionUpdate:
-				a.updatesView(c)
+				a.updatesView()
 			case sectionSettings:
-				a.settingsView(c)
+				a.settingsView()
 			case sectionHistory:
-				a.historyView(c)
+				a.historyView()
 			case sectionBrowse:
-				a.browseView(c)
+				a.browseView()
 			case sectionSearch:
-				a.searchView(c)
+				a.searchView()
 			case sectionDownload:
-				a.downloadsView(c)
+				a.downloadsView()
 			default:
-				a.libraryView(c)
+				a.libraryView()
 			}
 		})
 		// 飞行封面位于内容之上，但必须在侧栏、窗口按钮和顶栏玻璃之下
-		a.flightView(c)
-		a.windowChrome(c)
-		a.sidebar(c) // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
+		a.flightView()
+		a.windowChrome()
+		a.sidebar() // 盖在拖动条之上，设置页侧栏顶部的返回才可点击；空白区仍可拖窗口
 		// 侧栏在本帧可能已换栏或关掉详情，重新判断
 		if a.shownDetail() != nil {
-			a.detailBar(c) // 盖在拖动条之上以接收点击
+			a.detailBar() // 盖在拖动条之上以接收点击
 		} else {
 			switch a.section {
 			case sectionLib:
-				a.libraryBar(c)
-				a.libraryFloat(c, root.LayoutBounds().W)
+				a.libraryBar()
+				a.libraryFloat(root.LayoutBounds().W)
 			case sectionHome:
-				a.homeBar(c)
+				a.homeBar()
 			case sectionUpdate:
-				a.updatesBar(c)
+				a.updatesBar()
 			case sectionHistory:
-				a.historyBar(c)
+				a.historyBar()
 			case sectionBrowse:
-				a.browseBar(c)
+				a.browseBar()
 			case sectionSearch:
-				a.searchBar(c)
+				a.searchBar()
 			case sectionDownload:
-				a.downloadsBar(c)
+				a.downloadsBar()
 			}
 		}
-		a.sameTitleSheet(c)
-		a.categorySheetView(c)
-		a.closePromptView(c)
-		a.trackSheetsView(c)
-		a.sourcePrefsSheet(c)
-		a.migrationSheetView(c)
-		a.batchMigrationView(c)
+		a.sameTitleSheet()
+		a.categorySheetView()
+		a.closePromptView()
+		a.trackSheetsView()
+		a.sourcePrefsSheet()
+		a.migrationSheetView()
+		a.batchMigrationView()
 		b := root.LayoutBounds()
-		a.awayView(c, b.W)
-		a.menuView(c, b.W, b.H)
-		a.readerCover(c, b.W, b.H)
-		a.shiftCover(c)
+		a.awayView(b.W)
+		a.menuView(b.W, b.H)
+		a.readerCover(b.W, b.H)
+		a.shiftCover()
 	})
 }

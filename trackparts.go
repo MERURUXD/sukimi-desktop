@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -14,13 +15,15 @@ import (
 
 // trackField 是面板里的一节：上面一行小标题（右侧可放补充说明或小按钮），下面是控件。
 // 标题放在控件上方而不是左侧，英文标签和长分段不会挤成两行。
-func trackField(c *ui.Context, label string, trailing func(), body func()) ui.Element {
-	tk := kitTokens(c)
-	return ui.Column(c).Gap(space2).Padding(0, rowPadX).Children(func() {
-		ui.Row(c).Gap(space2).AlignItems(ui.Center).MinHeight(20).Children(func() {
-			ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(tk.InkMuted).SingleLine().Shrink(0)
+func trackField(label string, trailing func(), body func()) ui.Element {
+	tk := kitTokens()
+	return ui.Column().Style(style.Gap(space2), style.Padding(0, rowPadX)).Children(func() {
+		ui.Row().Style(style.Gap(space2), style.Align(style.Center), style.MinHeight(20)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(tk.InkMuted), style.SingleLine(true), style.NoShrink(true))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if trailing != nil {
-				ui.Spacer(c)
+				ui.Spacer()
 				trailing()
 			}
 		})
@@ -29,59 +32,72 @@ func trackField(c *ui.Context, label string, trailing func(), body func()) ui.El
 }
 
 // textLink 是行内的小文字按钮（如「不评分」）。
-func textLink(c *ui.Context, key, label string, do func()) ui.Element {
-	tk := kitTokens(c)
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(20).Padding(0, 2).Radius(radiusXS).Center().Shrink(0)
+func textLink(key, label string, do func()) ui.Element {
+	tk := kitTokens()
+	b := ui.ButtonBase().Key(key).Label(label).Style(style.Height(20), style.Padding(0, 2), style.Radius(radiusXS), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
 	ink := tk.InkMuted
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
 		ink = tk.Ink
 	}
-	b.Children(func() { ui.Text(c, label).FontSize(fontSmall).FontWeight(600).TextColor(ink).SingleLine() })
+	b.Children(func() {
+		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true))
+	})
 	b.OnClick(do)
 	return b
 }
 
 // choiceTabs 选一项：放得下时用紧凑胶囊分段（32 高，与 choiceChips 等高），放不下时换成能折行的胶囊组，避免分段撑出面板。
 // 宽度按上一帧量到的容器宽度判断，首帧当作放得下。
-func choiceTabs(c *ui.Context, key string, selected *int, labels ...string) bool {
-	box := ui.Column(c.Key(key + "-box")).AlignItems(ui.Start)
+func choiceTabs(key string, selected *int, labels ...string) bool {
+	box := ui.Column().Key(key + "-box").Style(style.Align(style.Start))
 	avail := box.LayoutBounds().W
-	need := capsuleTabsWidth(c, sizeSM, labels)
+	need := capsuleTabsWidth(sizeSM, labels)
 	changed := false
 	box.Children(func() {
 		if avail <= 0 || need <= avail {
-			changed = capsuleTabsWith(c.Key(key), selected, capsuleTabsOpts{Size: sizeSM}, labels...).Changed()
+			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			changed = capsuleTabsWith(selected, capsuleTabsOpts{Size: sizeSM}, labels...).Changed()
 			return
 		}
-		changed = choiceChips(c, key, selected, labels...)
+		changed = choiceChips(key, selected, labels...)
 	})
 	return changed
 }
 
 // choiceChips 是能折行的单选胶囊组：选中的一枚实底并带勾。
-func choiceChips(c *ui.Context, key string, selected *int, labels ...string) bool {
-	tk := kitTokens(c)
+func choiceChips(key string, selected *int, labels ...string) bool {
+	tk := kitTokens()
 	changed := false
-	ui.Row(c.Key(key)).Gap(6).Wrap().Children(func() {
+	ui.Row().Key(key).Style(style.Gap(6), style.Wrap(true)).Children(func() {
 		for i, s := range labels {
 			on := i == *selected
-			chip := ui.ButtonBase(c.Key(key+"-"+strconv.Itoa(i))).Label(s).Checked(on).Height(32).Padding(0, 14).Gap(6).
-				Radius(16).AlignItems(ui.Center).Transition(kitColorTransition)
+			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
+			chip := ui.ButtonBase().Key(key+"-"+strconv.Itoa(i)).Label(s).Checked(on).Style(style.Height(32), style.Padding(0, 14), style.Gap(6), style.Radius(16), style.Align(style.Center)).Transition(kitColorTransition)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			switch {
 			case on:
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				chip.Background(tk.Ink)
 			case chip.Hovered():
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				chip.Background(tk.SurfaceHover)
 			default:
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				chip.Background(tk.SurfaceSubtle)
 			}
 			chip.Children(func() {
 				ink := tk.Ink
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if on {
 					ink = tk.Canvas
-					ui.Icon(c, iconCheck).Size(14, 14).TextColor(ink)
+					// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconCheck).Size(14, 14).Style(style.TextColor(ink))
 				}
-				ui.Text(c, s).FontSize(fontBody).FontWeight(500).TextColor(ink).SingleLine()
+				// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(s).Style(style.FontSize(fontBody), style.FontWeight(500), style.TextColor(ink), style.SingleLine(true))
 			})
 			chip.OnClick(func() {
 				if *selected != i {
@@ -117,24 +133,31 @@ type scoreScaleState struct{ hover int }
 
 // scoreScale 是可点的分数条：n 格从 1 到 n，选中的分和它前面的格子都涂上强调色，
 // 悬停时淡淡预览会打到几分；点当前分不做事（清除另有按钮，免得误点清掉）。
-func scoreScale(c *ui.Context, key string, n, value int, accent, onAccent ui.Color, label func(int) string, pick func(int)) ui.Element {
-	tk := kitTokens(c)
-	row := ui.Row(c.Key(key)).Height(32).Gap(3).AlignItems(ui.Stretch).Role(ui.RoleRadioGroup)
+func scoreScale(key string, n, value int, accent, onAccent style.Color, label func(int) string, pick func(int)) ui.Element {
+	c := ui.Current()
+	tk := kitTokens()
+	row := ui.Row().Key(key).Style(style.Height(32), style.Gap(3), style.Align(style.Stretch)).Role(ui.RoleRadioGroup)
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	st := ui.Local(row, scoreScaleKey{}, func() scoreScaleState { return scoreScaleState{} })
 	hover := 0
 	row.Children(func() {
 		for i := 1; i <= n; i++ {
-			cell := ui.ButtonBase(c.Key(key + "-" + strconv.Itoa(i))).Label(label(i)).Role(ui.RoleRadio).Checked(i == value).
-				Grow(1).Basis(0).MinWidth(0).Center().Transition(kitFastTransition)
+			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
+			cell := ui.ButtonBase().Key(key+"-"+strconv.Itoa(i)).Label(label(i)).Role(ui.RoleRadio).Checked(i == value).
+				Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.Justify(style.Center)).Transition(kitFastTransition)
 			const end, mid = 16, 5
 			switch i {
 			case 1:
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 				cell.Radius(end, mid, mid, end)
 			case n:
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 				cell.Radius(mid, end, end, mid)
 			default:
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 				cell.Radius(mid)
 			}
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if cell.Hovered() {
 				hover = i
 			}
@@ -144,22 +167,28 @@ func scoreScale(c *ui.Context, key string, n, value int, accent, onAccent ui.Col
 			switch {
 			case filled && st.hover > 0 && i > st.hover:
 				// 悬停在比当前分低的格子上：要放下的那几格淡下去
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				cell.Background(accent.Alpha(0.4))
 				ink = onAccent
 			case filled:
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				cell.Background(accent)
 				ink = onAccent
 			case preview:
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				cell.Background(accent.Alpha(0.28))
 				ink = tk.Ink
 			default:
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				cell.Background(trackColor(c.Theme()))
 			}
 			if tk.HighContrast {
+				// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 				cell.Border(1, tk.Border)
 			}
 			cell.Children(func() {
-				ui.Text(c, strconv.Itoa(i)).FontSize(fontSmall).FontWeight(600).FontFeatures("tnum").TextColor(ink).SingleLine()
+				// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(strconv.Itoa(i)).Style(style.FontSize(fontSmall), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(ink), style.SingleLine(true))
 			})
 			if i != value {
 				cell.OnClick(func() { pick(i) })
@@ -172,23 +201,27 @@ func scoreScale(c *ui.Context, key string, n, value int, accent, onAccent ui.Col
 
 // trackProgressCard 把「读到第几话」做成面板的主角：大号话数、总话数、读了多少、进度条，右侧是加减。
 // total ≤ 0（追踪网站未提供总话数）时不画进度条、不按本地章节数推断完读；limit ≤ 0 表示「+」不设上限。
-func trackProgressCard(c *ui.Context, key string, read float64, total, limit int, accent ui.Color, step func(delta float64)) ui.Element {
-	tk := kitTokens(c)
+func trackProgressCard(key string, read float64, total, limit int, accent style.Color, step func(delta float64)) ui.Element {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
-	card := ui.Column(c.Key(key)).Gap(space3).Padding(14, 16).Radius(radiusLG - rowPadX).Background(tk.SurfaceSubtle)
+	// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	card := ui.Column().Key(key).Style(style.Gap(space3), style.Padding(14, 16), style.Radius(radiusLG-rowPadX), style.Background(tk.SurfaceSubtle))
 	if tk.HighContrast {
+		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 		card.Border(1, tk.Border)
 	}
 	card.Children(func() {
-		ui.Row(c).Gap(space3).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, strconv.FormatFloat(read, 'f', -1, 64)).FontSize(fontPage).Bold().FontFeatures("tnum").SingleLine()
+		ui.Row().Style(style.Gap(space3), style.Align(style.Center)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Baseline)).Children(func() {
+					ui.Text(strconv.FormatFloat(read, 'f', -1, 64)).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.FontFeatures("tnum"), style.SingleLine(true))
 					unit := m.TrackingChaptersUnit()
 					if total > 0 {
 						unit = m.TrackingOfTotal(total)
 					}
-					ui.Text(c, unit).FontSize(fontBody).TextColor(tk.InkSecondary).FontFeatures("tnum").SingleLine().MinWidth(0)
+					// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(unit).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 				})
 				sub := m.TrackingTotalUnknown()
 				if total > 0 {
@@ -199,25 +232,31 @@ func trackProgressCard(c *ui.Context, key string, read float64, total, limit int
 						sub = m.TrackingProgressDone()
 					}
 				}
-				ui.Text(c, sub).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").SingleLine()
+				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 			})
-			ui.Row(c).Gap(space2).Shrink(0).Children(func() {
-				stepButton(c, key+"-dec", m.TrackingDecrement(), iconMinus, read <= 0, func() { step(-1) })
-				stepButton(c, key+"-inc", m.TrackingIncrement(), iconPlus, limit > 0 && read >= float64(limit), func() { step(1) })
+			ui.Row().Style(style.Gap(space2), style.NoShrink(true)).Children(func() {
+				stepButton(key+"-dec", m.TrackingDecrement(), iconMinus, read <= 0, func() { step(-1) })
+				stepButton(key+"-inc", m.TrackingIncrement(), iconPlus, limit > 0 && read >= float64(limit), func() { step(1) })
 			})
 		})
 		if total > 0 {
-			trackMeter(c, float32(min(read/float64(total), 1)), accent)
+			trackMeter(float32(min(read/float64(total), 1)), accent)
 		}
 	})
 	return card
 }
 
-func stepButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do func()) ui.Element {
-	b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(ctrlH, ctrlH).Radius(ctrlR).Center().Disabled(off), c.Theme(), false)
-	b.Children(func() { animIcon(c, icon, 16, iconAnimOpts{Hovered: b.Hovered(), Disabled: off}) })
+func stepButton(key, label string, icon *ui.SVG, off bool, do func()) ui.Element {
+	c := ui.Current()
+	b := glassButton(ui.ButtonBase().Key(key).Label(label).Tooltip(label).Size(ctrlH, ctrlH).Style(style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center)).Disabled(off), c.Theme(), false)
+	b.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(icon, 16, iconAnimOpts{Hovered: b.Hovered(), Disabled: off})
+	})
 	if off {
-		b.Opacity(0.4)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(0.4))
 	}
 	b.OnClick(do)
 	return b
@@ -226,17 +265,18 @@ func stepButton(c *ui.Context, key, label string, icon *ui.SVG, off bool, do fun
 type trackMeterKey struct{}
 
 // trackMeter 是细进度条，填色随作品封面，长度以弹簧过渡。
-func trackMeter(c *ui.Context, value float32, accent ui.Color) ui.Element {
-	tk := kitTokens(c)
-	bar := ui.Box(c).Height(6).Radius(3).AccessHidden(true)
+func trackMeter(value float32, accent style.Color) ui.Element {
+	tk := kitTokens()
+	bar := ui.Box().Style(style.Height(6), style.Radius(3)).AccessHidden(true)
 	cur := value
-	if !kitPrefs(c).ReduceMotion {
+	if !kitPrefs().ReduceMotion {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)
 		cur = min(max(bar.Spring(trackMeterKey{}, value, kitSpringFluid), 0), 1)
 	}
 	bar.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(r, trackColor(p.Theme()), r.H/2)
 		if tk.HighContrast {
-			p.Stroke(r, tk.Border, r.H/2, 1)
+			p.Border(r, tk.Border, 1, r.H/2)
 		}
 		if cur > 0.002 {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: min(max(r.W*cur, r.H), r.W), H: r.H}, accent, r.H/2)
@@ -246,33 +286,42 @@ func trackMeter(c *ui.Context, value float32, accent ui.Color) ui.Element {
 }
 
 // trackDateSpan 是阅读起止日期：开始、读完两格，两头都有时中间写读了多少天。日期只能看，改要去网站。
-func trackDateSpan(c *ui.Context, start, finish string) ui.Element {
-	tk := kitTokens(c)
+func trackDateSpan(start, finish string) ui.Element {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
 	tile := func(label, date string) {
-		col := ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Padding(10, 14).Radius(rowR).Background(tk.SurfaceSubtle).
+		// TODO(mygo 1.0): .Background(tk.SurfaceSubtle) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		col := ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2), style.Padding(10, 14), style.Radius(rowR), style.Background(tk.SurfaceSubtle)).
 			Label(label + " " + dateOr(m, date))
 		if tk.HighContrast {
+			// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 			col.Border(1, tk.Border)
 		}
 		col.Children(func() {
-			ui.Text(c, label).FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine()
+			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true))
 			// 定高行：「未设置」这类汉字和纯数字日期的字形高度不同，两格要一样高。
-			v := ui.Text(c, dateOr(m, date)).FontSize(fontBody).FontFeatures("tnum").SingleLine().Height(22)
+			v := ui.Text(dateOr(m, date)).Style(style.FontSize(fontBody), style.FontFeatures("tnum"), style.SingleLine(true), style.Height(22))
 			if date == "" {
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				v.TextColor(tk.InkMuted)
 			} else {
+				// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 				v.FontWeight(600)
 			}
 		})
 	}
-	return ui.Row(c).Gap(space2).AlignItems(ui.Center).Children(func() {
+	return ui.Row().Style(style.Gap(space2), style.Align(style.Center)).Children(func() {
 		tile(m.TrackingDateStart(), start)
-		ui.Column(c).Gap(4).AlignItems(ui.Center).Shrink(0).MinWidth(28).Children(func() {
+		ui.Column().Style(style.Gap(4), style.Align(style.Center), style.NoShrink(true), style.MinWidth(28)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if days, ok := readingDays(start, finish); ok {
-				ui.Text(c, m.TrackingDaysSpan(days)).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").SingleLine()
+				// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(m.TrackingDaysSpan(days)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 			}
-			ui.Icon(c, iconChevron).Size(14, 14).TextColor(tk.InkMuted)
+			// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(iconChevron).Size(14, 14).Style(style.TextColor(tk.InkMuted))
 		})
 		tile(m.TrackingDateFinish(), finish)
 	})
@@ -289,15 +338,17 @@ func readingDays(start, finish string) (int, bool) {
 }
 
 // starMeter 是只读的五星（十分制折半），按小数精确裁出最后一颗。
-func starMeter(c *ui.Context, score10 float64, size float32, color ui.Color, label string) ui.Element {
-	return ui.Row(c).Gap(size / 10).Label(label).Children(func() {
+func starMeter(score10 float64, size float32, color style.Color, label string) ui.Element {
+	c := ui.Current()
+	return ui.Row().Style(style.Gap(size / 10)).Label(label).Children(func() {
 		for i := range 5 {
 			fill := float32(min(max(score10/2-float64(i), 0), 1))
-			ui.Box(c).Size(size, size).Shrink(0).Children(func() {
-				ui.Icon(c, iconStarFill).Size(size, size).TextColor(trackColor(c.Theme())).Absolute().Left(0).Top(0)
+			ui.Box().Size(size, size).Style(style.NoShrink(true)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(trackColor(c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconStarFill).Size(size, size).Style(style.TextColor(trackColor(c.Theme())), style.Position(style.Absolute), style.Left(0), style.Top(0))
 				if fill > 0 {
-					ui.Box(c).Absolute().Left(0).Top(0).Size(size*fill, size).Clip().Children(func() {
-						ui.Icon(c, iconStarFill).Size(size, size).TextColor(color)
+					ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Overflow(style.Clip)).Size(size*fill, size).Children(func() {
+						ui.Icon(iconStarFill).Size(size, size).Style(style.TextColor(color))
 					})
 				}
 			})
@@ -308,23 +359,25 @@ func starMeter(c *ui.Context, score10 float64, size float32, color ui.Color, lab
 type shareSeg struct {
 	name string
 	n    int
-	tint ui.Color
+	tint style.Color
 }
 
 type shareBarKey struct{}
 
 // shareBar 是一条按人数分段的横条，下面一排图例写各段人数；各段之间留 2 DIP 缝，两端圆头。
-func shareBar(c *ui.Context, segs []shareSeg, aria func(shareSeg) string) ui.Element {
-	tk := kitTokens(c)
+func shareBar(segs []shareSeg, aria func(shareSeg) string) ui.Element {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
 	sum := 0
 	for _, s := range segs {
 		sum += s.n
 	}
-	return ui.Column(c).Gap(space3).Children(func() {
-		bar := ui.Box(c).Height(10).AccessHidden(true)
+	return ui.Column().Style(style.Gap(space3)).Children(func() {
+		bar := ui.Box().Style(style.Height(10)).AccessHidden(true)
 		grow := float32(1)
-		if !kitPrefs(c).ReduceMotion {
+		if !kitPrefs().ReduceMotion {
+			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)
 			grow = min(max(bar.Spring(shareBarKey{}, 1, kitSpringFluid), 0), 1)
 		}
 		bar.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -355,13 +408,15 @@ func shareBar(c *ui.Context, segs []shareSeg, aria func(shareSeg) string) ui.Ele
 				x += w + gap
 			}
 		})
-		ui.Row(c).Gap(space2).Children(func() {
+		ui.Row().Style(style.Gap(space2)).Children(func() {
 			for _, s := range segs {
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Label(aria(s)).Children(func() {
-					ui.Text(c, shortCount(m, s.n)).FontSize(fontTitle).FontWeight(600).FontFeatures("tnum").SingleLine()
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(8, 8).Radius(4).Background(s.tint).Shrink(0)
-						ui.Text(c, s.name).FontSize(fontSmall).TextColor(tk.InkMuted).SingleLine().MinWidth(0)
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Label(aria(s)).Children(func() {
+					ui.Text(shortCount(m, s.n)).Style(style.FontSize(fontTitle), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
+					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+						// TODO(mygo 1.0): .Background(s.tint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Size(8, 8).Style(style.Radius(4), style.Background(s.tint), style.NoShrink(true))
+						// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(s.name).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.SingleLine(true), style.MinWidth(0))
 					})
 				})
 			}
@@ -370,8 +425,9 @@ func shareBar(c *ui.Context, segs []shareSeg, aria func(shareSeg) string) ui.Ele
 }
 
 // collectionSegs 把 Bangumi 收藏人数排成五段：颜色从作品强调色按投入程度递减，搁置、抛弃用中性灰。
-func collectionSegs(m locales.Messages, col bangumi.Collection, accent ui.Color, dark bool) []shareSeg {
-	gray := ui.RGBA(128, 128, 128, 1)
+func collectionSegs(m locales.Messages, col bangumi.Collection, accent style.Color, dark bool) []shareSeg {
+	gray := style.RGBA(128, 128, 128, 1)
+	// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
 	return []shareSeg{
 		{m.TrackingStatusPlan(), col.Wish, accent.Alpha(0.42)},
 		{m.TrackingStatusReading(), col.Doing, accent.Alpha(0.7)},
@@ -382,35 +438,41 @@ func collectionSegs(m locales.Messages, col bangumi.Collection, accent ui.Color,
 }
 
 // tagChips 列标签和标注人数，标得最多的几枚底色更实，一眼看出这部作品主要被当成什么。
-func tagChips(c *ui.Context, tags []bangumi.Tag, limit int) ui.Element {
-	tk := kitTokens(c)
+func tagChips(tags []bangumi.Tag, limit int) ui.Element {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
 	top := 0
 	for _, tag := range tags {
 		top = max(top, tag.Count)
 	}
-	return ui.Row(c).Gap(6).Wrap().Children(func() {
+	return ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(func() {
 		for i, tag := range tags {
 			if i >= limit {
 				break
 			}
 			strong := top > 0 && tag.Count*2 >= top
-			chip := ui.Row(c).Height(28).Padding(0, 12).Gap(6).Radius(14).AlignItems(ui.Center).Label(m.TrackingTagCount(tag.Name, tag.Count))
+			chip := ui.Row().Style(style.Height(28), style.Padding(0, 12), style.Gap(6), style.Radius(14), style.Align(style.Center)).Label(m.TrackingTagCount(tag.Name, tag.Count))
 			if strong {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				chip.Background(tk.SurfaceSelected)
 			} else {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				chip.Background(tk.SurfaceSubtle)
 			}
 			if tk.HighContrast {
+				// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 				chip.Border(1, tk.Border)
 			}
 			chip.Children(func() {
-				name := ui.Text(c, tag.Name).FontSize(fontSmall).SingleLine()
+				name := ui.Text(tag.Name).Style(style.FontSize(fontSmall), style.SingleLine(true))
 				if strong {
+					// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 					name.FontWeight(600)
 				}
 				if tag.Count > 0 {
-					ui.Text(c, shortCount(m, tag.Count)).FontSize(fontSmall).TextColor(tk.InkMuted).FontFeatures("tnum").SingleLine()
+					// TODO(mygo 1.0): .TextColor(tk.InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(shortCount(m, tag.Count)).Style(style.FontSize(fontSmall), style.TextColor(tk.InkMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 				}
 			})
 		}

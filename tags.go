@@ -8,6 +8,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -197,72 +198,79 @@ type tagEditor struct {
 	input string
 }
 
-func (a *app) tagSheet(c *ui.Context, d *detail) {
+func (a *app) tagSheet(d *detail) {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	openDialog(c, "tag-sheet", &d.tags.open, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
+	openDialog("tag-sheet", &d.tags.open, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(460).MaxHeight(560).Padding(20, 20, 24, 24).Gap(18).Radius(sheetR)).Label(m.LibraryEditTags())
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, m.LibraryEditTags()).FontSize(fontTitle).Bold().Grow(1).MinWidth(0)
-			close := glassButton(ui.ButtonBase(c).Label(m.LibraryCloseTagEditor()).Size(30, 30).Radius(15).Center(), t, false).
-				Children(func() { ui.Icon(c, iconClose).Size(12, 12) })
-			if close.Clicked() {
+		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+			ui.Text(m.LibraryEditTags()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold), style.Grow(1), style.MinWidth(0))
+			close := glassButton(ui.ButtonBase().Label(m.LibraryCloseTagEditor()).Size(30, 30).Style(style.Radius(15), style.Align(style.Center), style.Justify(style.Center)), t, false).
+				Children(func() { ui.Icon(iconClose).Size(12, 12) })
+			// TODO(mygo 1.0): this handler changes d.tags.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			close.OnClick(func() {
 				d.tags.open = false
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.marksReady(marks.Tags) {
 			msg := m.LibraryLoadingTags()
 			if l := a.marks.loads[marks.Tags]; l != nil && l.err != nil && !l.busy || a.marks.noUser {
 				msg = m.LibraryTagsLoadFailed()
 			}
-			ui.Text(c, msg).FontSize(fontBody).TextColor(t.TextMuted)
+			ui.Text(msg).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		id := d.m.id
 		edit := a.tagEdit(id)
 		source, _ := marks.SourceTags(d.genres, marks.TagEdit{})
-		ui.Scroll(c).Shrink(1).Children(func() {
-			ui.Column(c).Gap(18).Children(func() {
+		ui.ScrollView().Style(style.Shrink(1)).Children(func() {
+			ui.Column().Style(style.Gap(18)).Children(func() {
 				if len(source) > 0 {
-					tagGroup(c, m.LibrarySourceTags(), m.LibraryTapToHide(), func() {
+					tagGroup(m.LibrarySourceTags(), m.LibraryTapToHide(), func() {
 						for _, name := range source {
 							off := slices.ContainsFunc(edit.Hide, func(x string) bool { return strings.EqualFold(x, name) })
 							label := m.LibraryHideSourceTag(name)
 							if off {
 								label = m.LibraryRestoreSourceTag(name)
 							}
-							if tagChip(c, "src"+name, name, label, off, !off).Clicked() {
+							tagChip("src"+name, name, label, off, !off).OnClick(func() {
 								a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.HideSource(e, name, !off) })
-							}
+							})
 						}
 					})
 				}
-				tagGroup(c, m.LibraryMyTags(), "", func() {
+				tagGroup(m.LibraryMyTags(), "", func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if len(edit.Add) == 0 {
-						ui.Text(c, m.LibraryNoCustomTags()).FontSize(fontBody).TextColor(t.TextMuted)
+						ui.Text(m.LibraryNoCustomTags()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted))
 					}
 					for _, name := range edit.Add {
-						if tagChip(c, "mine"+name, name, m.LibraryRemoveTag(name), false, true).Clicked() {
+						tagChip("mine"+name, name, m.LibraryRemoveTag(name), false, true).OnClick(func() {
 							a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.RemoveTag(e, name) })
-						}
+						})
 					}
 				})
 				add := func(name string) {
 					a.editTags(id, func(e marks.TagEdit) marks.TagEdit { return marks.AddTag(e, name) })
 					d.tags.input = ""
 				}
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					row, in := kitTextInput(c.Key("newtag"), &d.tags.input, kitInputOpts{Size: sizeSM, Label: m.LibraryAddTag(), Placeholder: m.LibraryAddTag()})
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+					row, in := kitTextInput(&d.tags.input, kitInputOpts{Size: sizeSM, Label: m.LibraryAddTag(), Placeholder: m.LibraryAddTag()})
 					row.Grow(1)
 					in.OnSubmit(func() {
 						if marks.CleanTag(d.tags.input) != "" {
 							add(d.tags.input)
 						}
 					})
-					b := softButton(c, m.LibraryAdd())
+					b := softButton(m.LibraryAdd())
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if marks.CleanTag(d.tags.input) == "" {
-						b.Disabled(true).Opacity(0.4)
+						// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+						b.Disabled(true).Style(ui.LiveOpacity(0.4))
 					} else if b.Clicked() {
 						add(d.tags.input)
 					}
@@ -275,11 +283,11 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 					}
 				}
 				if len(suggest) > 0 {
-					tagGroup(c, m.LibraryUsedTags(), "", func() {
+					tagGroup(m.LibraryUsedTags(), "", func() {
 						for _, name := range suggest {
-							if tagChip(c, "use"+name, "+ "+name, m.LibraryAddTagToMine(name), false, false).Clicked() {
+							tagChip("use"+name, "+ "+name, m.LibraryAddTagToMine(name), false, false).OnClick(func() {
 								add(name)
-							}
+							})
 						}
 					})
 				}
@@ -288,72 +296,78 @@ func (a *app) tagSheet(c *ui.Context, d *detail) {
 	})
 }
 
-func tagGroup(c *ui.Context, title, hint string, body func()) {
-	t := c.Theme()
-	ui.Column(c.Key(title)).Gap(10).Children(func() {
-		ui.Row(c).AlignItems(ui.Baseline).Children(func() {
-			ui.Text(c, title).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).Grow(1)
+func tagGroup(title, hint string, body func()) {
+	ui.Column().Key(title).Style(style.Gap(10)).Children(func() {
+		ui.Row().Style(style.Align(style.Baseline)).Children(func() {
+			ui.Text(title).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Grow(1))
 			if hint != "" {
-				ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted).Opacity(0.7)
+				ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Opacity(0.7))
 			}
 		})
-		ui.Row(c).Gap(6).Wrap().Children(body)
+		ui.Row().Style(style.Gap(6), style.Wrap(true)).Children(body)
 	})
 }
 
-func tagChip(c *ui.Context, key, text, label string, off, strong bool) ui.Element {
+func tagChip(key, text, label string, off, strong bool) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Height(30).Padding(0, 12).Gap(5).Radius(15).AlignItems(ui.Center)
-	bg := ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
+	b := ui.ButtonBase().Key(key).Label(label).Style(style.Height(30), style.Padding(0, 12), style.Gap(5), style.Radius(15), style.Align(style.Center))
+	bg := style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.14, 0.09))
 	if strong {
-		bg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.18))
+		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.32, 0.18))
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
-		bg = ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.42, 0.26))
+		bg = style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.42, 0.26))
 	}
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	b.Background(bg).Children(func() {
 		if off {
-			ui.Icon(c, iconEyeOff).Size(12, 12).Opacity(0.7)
+			ui.Icon(iconEyeOff).Size(12, 12).Style(style.Opacity(0.7))
 		}
-		txt := ui.Text(c, text).FontSize(fontBody).SingleLine()
+		txt := ui.Text(text).Style(style.FontSize(fontBody), style.SingleLine(true))
 		if off {
-			txt.TextColor(t.TextMuted)
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			txt.TextColor(style.Palette.TextMuted)
 		}
 		if strong && strings.HasPrefix(key, "mine") {
-			ui.Icon(c, iconClose).Size(9, 9).Opacity(0.6)
+			ui.Icon(iconClose).Size(9, 9).Style(style.Opacity(0.6))
 		}
 	})
 	return b
 }
 
-func (a *app) tagManager(c *ui.Context) {
+func (a *app) tagManager() {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.Tags)
 	}
-	settingsSection(c, m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(c, t, m) })
+	settingsSection(m.LibraryTags(), m.LibraryTagsHint(), func() { a.tagRows(t, m) })
 }
 
-func (a *app) tagRows(c *ui.Context, t *ui.Theme, m locales.Messages) {
+func (a *app) tagRows(t *ui.Theme, m locales.Messages) {
 	if !a.marksReady(marks.Tags) {
 		msg := m.LibraryLoadingTags()
 		if a.marks.noUser {
 			msg = m.LibraryTagsNoUser()
 		}
-		settingsNote(c, msg)
+		settingsNote(msg)
 		return
 	}
 	usage := marks.TagUsage(a.tagEdits())
 	if len(usage) == 0 {
-		settingsNote(c, m.LibraryTagsEmpty())
+		settingsNote(m.LibraryTagsEmpty())
 		return
 	}
 	tm := &a.tagManage
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, u := range usage {
 		name := u.Name
-		settingsListTile(c.Key("tag" + name)).Children(func() {
-			ui.Row(c).MinHeight(settingsRowMinH - 2*settingsRowPadY).Gap(8).AlignItems(ui.Center).Children(func() {
+		// TODO(mygo 1.0): settingsListTile no longer takes a context: give the key to the element it makes with .Key
+		settingsListTile().Children(func() {
+			ui.Row().Style(style.MinHeight(settingsRowMinH-2*settingsRowPadY), style.Gap(8), style.Align(style.Center)).Children(func() {
 				if tm.editing == name {
 					commit := func() {
 						to := marks.CleanTag(tm.text)
@@ -363,32 +377,38 @@ func (a *app) tagRows(c *ui.Context, t *ui.Theme, m locales.Messages) {
 						}
 						a.saveTags(marks.ChangedTags(a.tagEdits(), func(e marks.TagEdit) marks.TagEdit { return marks.RenameTag(e, name, to) }))
 					}
-					row, in := kitTextInput(c.Key("rename"), &tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
+					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+					row, in := kitTextInput(&tm.text, kitInputOpts{Size: sizeSM, Label: m.LibraryRenameTag(name)})
 					row.Grow(1)
 					in.AutoFocus().OnSubmit(commit)
-					if softButton(c, m.LibrarySave()).Clicked() {
+					softButton(m.LibrarySave()).OnClick(func() {
 						commit()
-					}
-					if softButton(c, m.LibraryCancel()).Clicked() {
+					})
+					softButton(m.LibraryCancel()).OnClick(func() {
 						tm.editing = ""
-					}
+					})
 					return
 				}
-				ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-					ui.Text(c, name).FontSize(fontBody).FontWeight(500).SingleLine()
-					ui.Text(c, m.LibraryTagCount(u.Count)).FontSize(fontSmall).TextColor(t.TextMuted)
+				ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+					ui.Text(name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
+					// TODO(mygo 1.0): .TextColor(t.TextMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(m.LibraryTagCount(u.Count)).Style(style.FontSize(fontSmall), style.TextColor(t.TextMuted))
 				})
-				if iconPill(c.Key("edit"), m.LibraryRenameTag(name), iconPencil).Clicked() {
+				// TODO(mygo 1.0): this handler changes tm.editing, tm.text, tm.confirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
+				iconPill(m.LibraryRenameTag(name), iconPencil).OnClick(func() {
 					tm.editing, tm.text, tm.confirm = name, name, ""
-				}
+				})
 				del := m.LibraryDelete()
 				if tm.confirm == name {
 					del = m.LibraryDeleteAgain()
 				}
-				b := softButton(c, del).Label(m.LibraryDeleteTagEverywhere(name))
+				b := softButton(del).Label(m.LibraryDeleteTagEverywhere(name))
 				if tm.confirm == name {
+					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 					b.TextColor(dangerText(t))
 				}
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 				if b.Clicked() {
 					if tm.confirm != name {
 						tm.confirm = name

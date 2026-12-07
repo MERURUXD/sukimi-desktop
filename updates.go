@@ -10,6 +10,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,6 +32,7 @@ type update struct {
 	read, downloaded    bool
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type updates struct {
 	rows      []update // 服务端返回顺序，已剔除入库时初始抓取的章节
 	raw       int      // 服务端累计返回的原始条数（含被过滤项），从头重取时取这么多
@@ -496,20 +498,22 @@ func (a *app) updateFavorites() map[int]bool {
 }
 
 // favoriteMark 是更新行里标题前的特别关心星标。
-func favoriteMark(c *ui.Context) {
-	ui.Icon(c, iconStarFill).Size(14, 14).Shrink(0).TextColor(c.Theme().Text).Label(locales.In(c.Locale()).LibraryFavoriteBadge())
+func favoriteMark() {
+	c := ui.Current()
+	ui.Icon(iconStarFill).Size(14, 14).Style(style.NoShrink(true), style.TextColor(style.Palette.Text)).Label(locales.In(c.Locale()).LibraryFavoriteBadge())
 }
 
-var rowHover = ui.RGBA(128, 128, 128, 0.1)
+var rowHover = style.RGBA(128, 128, 128, 0.1)
 
-func (a *app) updatesView(c *ui.Context) {
+func (a *app) updatesView() {
+	c := ui.Current()
 	u, now := a.openUpdates(), c.Now()
 	if a.updatesWantQueue() {
 		a.watchQueue()
 	}
 	favs := a.updateFavorites()
 	days := u.build(now, favs)
-	box := ui.Box(c).Grow(1)
+	box := ui.Box().Style(style.Grow(1))
 	cols := feedCols(box)
 	sizes := make([]int, len(days))
 	for i, d := range days {
@@ -523,199 +527,221 @@ func (a *app) updatesView(c *ui.Context) {
 		a.loadUpdates(u, true, updatesPage)
 	}
 	box.Children(func() {
-		ui.List(c, &u.list, n, func(i int) {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&u.list, n, func(i int) {
 			k := i - lead
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case i == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, locales.In(c.Locale()).NavUpdates(), "")
-					u.bar.inFlow(c, &u.list, "updates-ctrl", 0, func() { a.updatesStatus(c, u) }, func() { a.updatesCheck(c) })
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					pageTitle(locales.In(c.Locale()).NavUpdates(), "")
+					u.bar.inFlow(&u.list, "updates-ctrl", 0, func() { a.updatesStatus(u) }, func() { a.updatesCheck() })
 				})
 			case k < 0:
-				a.updatesNote(c, u)
+				a.updatesNote(u)
 			case k == len(u.lines):
-				foot := ui.Column(c).Padding(28, shelfRight, 64, pageLeft+feedPad).AlignItems(ui.Start)
+				foot := ui.Column().Style(style.Padding(28, shelfRight, 64, pageLeft+feedPad), style.Align(style.Start))
 				foot.Children(func() {
 					switch {
 					case u.loading:
-						spinner(c)
+						spinner()
 					case u.err != nil && len(days) > 0:
-						a.loadFailed(c, u)
+						a.loadFailed(u)
 					}
 				})
 			default:
 				ln := u.lines[k]
 				d := days[ln.day]
 				if ln.from < 0 {
-					sectionHead(c, feedDayLabel(locales.In(c.Locale()), d.date, now, false), locales.In(c.Locale()).UpdatesChapterCount(d.count), nil).Padding(30, shelfRight, 10, pageLeft+feedPad)
+					sectionHead(feedDayLabel(locales.In(c.Locale()), d.date, now, false), locales.In(c.Locale()).UpdatesChapterCount(d.count), nil).Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
 					return
 				}
-				feedRow(c, ln, cols, func(j int) { a.updateRowView(c, u, d.date, d.groups[j], favs, now) })
+				feedRow(ln, cols, func(j int) { a.updateRowView(u, d.date, d.groups[j], favs, now) })
 			}
-		}).Fill()
-		topEdgeScrim(c, "updates-scrim", u.bar.stuck(&u.list))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		topEdgeScrim("updates-scrim", u.bar.stuck(&u.list))
 	})
 }
 
-func (a *app) updatesNote(c *ui.Context, u *updates) {
-	note := ui.Column(c).Padding(56, shelfRight, 0, pageLeft+feedPad)
+func (a *app) updatesNote(u *updates) {
+	c := ui.Current()
+	note := ui.Column().Style(style.Padding(56, shelfRight, 0, pageLeft+feedPad))
 	if u.err != nil {
-		note.Children(func() { a.loadFailed(c, u) })
+		note.Children(func() { a.loadFailed(u) })
 		return
 	}
+	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 	note.Gap(6).Children(func() {
-		emptyBlock(c, locales.In(c.Locale()).UpdatesEmpty(), locales.In(c.Locale()).UpdatesEmptyHint())
+		emptyBlock(locales.In(c.Locale()).UpdatesEmpty(), locales.In(c.Locale()).UpdatesEmptyHint())
 	})
 }
 
-func (a *app) loadFailed(c *ui.Context, u *updates) {
-	ui.Column(c).Gap(14).AlignItems(ui.Start).Children(func() {
-		failBlock(c, locales.In(c.Locale()).UpdatesLoadFailed(u.err(locales.In(c.Locale()))), func() { a.loadUpdates(u, false, max(updatesPage, u.raw)) })
+func (a *app) loadFailed(u *updates) {
+	c := ui.Current()
+	ui.Column().Style(style.Gap(14), style.Align(style.Start)).Children(func() {
+		failBlock(locales.In(c.Locale()).UpdatesLoadFailed(u.err(locales.In(c.Locale()))), func() { a.loadUpdates(u, false, max(updatesPage, u.raw)) })
 	})
 }
 
-func (a *app) updatesBar(c *ui.Context) {
+func (a *app) updatesBar() {
 	u := a.updates
 	if u == nil {
 		return
 	}
-	floatIsland(c, "updates-island", u.bar.stuck(&u.list), func() { a.updatesIsland(c, u) })
+	floatIsland("updates-island", u.bar.stuck(&u.list), func() { a.updatesIsland(u) })
 }
 
-func (a *app) updatesIsland(c *ui.Context, u *updates) {
-	t := c.Theme()
+func (a *app) updatesIsland(u *updates) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	running := a.job != nil && a.job.running
-	ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-		dot := t.TextMuted
+	ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+		dot := style.Palette.TextMuted
 		if a.live {
-			dot = t.Success
+			dot = style.Palette.Success
 		}
-		ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-		ui.Text(c, m.NavUpdates()).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Box().Size(6, 6).Style(style.Radius(3), style.Background(dot))
+		ui.Text(m.NavUpdates()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if running {
-			ui.Text(c, m.UpdatesCheckProgress(a.job.done, a.job.total)).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+			ui.Text(m.UpdatesCheckProgress(a.job.done, a.job.total)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 		}
 	})
-	label, fg := m.UpdatesCheck(), t.AccentText
-	check := ui.ButtonBase(c).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).Shrink(0)
+	label, fg := m.UpdatesCheck(), style.Palette.AccentText
+	check := ui.ButtonBase().Style(style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2), style.NoShrink(true))
 	if running {
-		label, fg = m.UpdatesChecking(), t.TextMuted
-		check.Disabled(true).Background(ui.Transparent)
+		label, fg = m.UpdatesChecking(), style.Palette.TextMuted
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		check.Disabled(true).Background(style.Transparent)
 	} else {
-		solidFace(c, check, t.Accent, barBtn/2)
+		solidFace(check, style.Palette.Accent, barBtn/2)
 	}
+	// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 	check.Label(label).TextColor(fg).Children(func() {
-		animIcon(c, iconRefresh, 15, iconAnimOpts{Hovered: check.Hovered(), Color: fg, Disabled: running})
-		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(iconRefresh, 15, iconAnimOpts{Hovered: check.Hovered(), Color: fg, Disabled: running})
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(fg))
 	}).OnClick(a.checkUpdates)
-	islandBackToTop(c, func() { u.bar.scrollTop(&u.list) })
+	islandBackToTop(func() { u.bar.scrollTop(&u.list) })
 }
 
-func (a *app) updatesStatus(c *ui.Context, u *updates) {
+func (a *app) updatesStatus(u *updates) {
+	c := ui.Current()
 	t := c.Theme()
 	running := a.job != nil && a.job.running
-	ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
+	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.ClipX)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if running {
-			ui.Text(c, locales.In(c.Locale()).UpdatesCheckProgress(a.job.done, a.job.total)).
-				FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine()
+			ui.Text(locales.In(c.Locale()).UpdatesCheckProgress(a.job.done, a.job.total)).
+				Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true))
 			if a.job.total > 0 {
-				ui.Progress(c, float64(a.job.done)/float64(a.job.total)).Label(locales.In(c.Locale()).UpdatesProgressLabel()).
-					Width(140).Height(4).Radius(2).Shrink(0).Margin(0, 0, 0, 2).Background(trackColor(t))
+				ui.ProgressBar(float64(a.job.done)/float64(a.job.total)).Label(locales.In(c.Locale()).UpdatesProgressLabel()).
+					Style(style.Width(140), style.Height(4), style.Radius(2), style.NoShrink(true), style.Margin(0, 0, 0, 2), style.Background(trackColor(t)))
 			}
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if u.lastCheck > 0 {
-			ui.Text(c, locales.In(c.Locale()).UpdatesLastCheck(ago(locales.In(c.Locale()), time.Unix(u.lastCheck, 0), c.Now()))).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
-			ui.Text(c, "·").FontSize(fontSmall).TextColor(t.TextMuted)
+			ui.Text(locales.In(c.Locale()).UpdatesLastCheck(ago(locales.In(c.Locale()), time.Unix(u.lastCheck, 0), c.Now()))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text("·").Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted))
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(time.Minute) // 定时刷新「几分钟前」相对时间
 		}
-		dot, live := t.TextMuted, locales.In(c.Locale()).NavLiveOffline()
+		dot, live := style.Palette.TextMuted, locales.In(c.Locale()).NavLiveOffline()
 		if a.live {
-			dot, live = t.Success, locales.In(c.Locale()).NavLiveOnline()
+			dot, live = style.Palette.Success, locales.In(c.Locale()).NavLiveOnline()
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-			ui.Box(c).Size(6, 6).Radius(3).Background(dot)
-			ui.Text(c, live).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+			ui.Box().Size(6, 6).Style(style.Radius(3), style.Background(dot))
+			ui.Text(live).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
 	})
 }
 
-func (a *app) updatesCheck(c *ui.Context) {
+func (a *app) updatesCheck() {
+	c := ui.Current()
 	t := c.Theme()
 	running := a.job != nil && a.job.running
-	label, fg := locales.In(c.Locale()).UpdatesCheck(), t.AccentText
-	check := ui.ButtonBase(c).Height(ctrlH).Padding(0, 16, 0, 13).Gap(7).Radius(ctrlR).Shrink(0)
+	label, fg := locales.In(c.Locale()).UpdatesCheck(), style.Palette.AccentText
+	check := ui.ButtonBase().Style(style.Height(ctrlH), style.Padding(0, 16, 0, 13), style.Gap(7), style.Radius(ctrlR), style.NoShrink(true))
 	if running {
-		label, fg = locales.In(c.Locale()).UpdatesChecking(), t.TextMuted
-		glassButton(check, t, false).Disabled(true).Background(ui.Transparent)
+		label, fg = locales.In(c.Locale()).UpdatesChecking(), style.Palette.TextMuted
+		glassButton(check, t, false).Disabled(true).Style(style.Background(style.Transparent))
 	} else {
-		solidFace(c, check, t.Accent, ctrlR)
+		solidFace(check, style.Palette.Accent, ctrlR)
 	}
+	// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 	check.Label(label).TextColor(fg).Children(func() {
-		animIcon(c, iconRefresh, 15, iconAnimOpts{Hovered: check.Hovered(), Color: fg, Disabled: running})
-		ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(fg)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(iconRefresh, 15, iconAnimOpts{Hovered: check.Hovered(), Color: fg, Disabled: running})
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(fg))
 	}).OnClick(a.checkUpdates)
 }
 
-func (a *app) updateRowView(c *ui.Context, u *updates, date time.Time, g []int, favs map[int]bool, now time.Time) {
+func (a *app) updateRowView(u *updates, date time.Time, g []int, favs map[int]bool, now time.Time) {
+	c := ui.Current()
 	first := u.rows[g[0]]
 	day := feedDayLabel(locales.In(c.Locale()), date, now, false)
 	slot := "upd" + date.Format(time.DateOnly) + "#" + strconv.Itoa(first.manga)
 	m := a.mangaRef(first.manga, first.title, "")
 	at := time.Unix(first.fetched, 0).In(now.Location()).Format("15:04")
-	feedCell(c, slot).Children(func() {
+	feedCell(slot).Children(func() {
 		if len(g) == 1 {
-			a.updateSingle(c, u, day, first, m, slot, at, favs[first.manga])
+			a.updateSingle(u, day, first, m, slot, at, favs[first.manga])
 		} else {
-			a.updateGroup(c, u, day, g, m, slot, at, favs[first.manga])
+			a.updateGroup(u, day, g, m, slot, at, favs[first.manga])
 		}
 	})
 }
 
-func (a *app) updateMenu(c *ui.Context, row ui.Element, slot, title string, m *manga) bool {
+func (a *app) updateMenu(row ui.Element, slot, title string, m *manga) bool {
+	c := ui.Current()
 	return a.rowMenu(row, slot, locales.In(c.Locale()).CommonItemActions(title), func() []menuItem {
 		return append([]menuItem{{label: locales.In(c.Locale()).UpdatesViewDetails(), do: func() { a.openDetailFrom(m, sectionUpdate) }}}, a.markMenuItems(m.id)...)
 	})
 }
 
-func (a *app) updateSingle(c *ui.Context, u *updates, day string, ch update, m *manga, slot, at string, fav bool) {
+func (a *app) updateSingle(u *updates, day string, ch update, m *manga, slot, at string, fav bool) {
+	c := ui.Current()
 	state := locales.In(c.Locale()).UpdatesRead()
 	if !ch.read {
 		state = locales.In(c.Locale()).UpdatesUnread()
 	}
-	row := feedHead(ui.Row(c)).Label(locales.In(c.Locale()).UpdatesEntryLabel(ch.title, ch.name, state, day, at))
-	menuOn := a.updateMenu(c, row, slot, ch.title, m)
+	row := feedHead(ui.Row()).Label(locales.In(c.Locale()).UpdatesEntryLabel(ch.title, ch.name, state, day, at))
+	menuOn := a.updateMenu(row, slot, ch.title, m)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() || row.FocusWithin() || menuOn {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		a.feedCover(c, m, sectionUpdate, slot)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		a.feedCover(m, sectionUpdate, slot)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				if !ch.read {
-					unreadDot(c, true, 8)
+					unreadDot(true, 8)
 				}
 				if fav {
-					favoriteMark(c)
+					favoriteMark()
 				}
-				feedTitle(c, ch.title, ch.read)
+				feedTitle(ch.title, ch.read)
 			})
 			if u.opening == ch.id {
-				feedLine2(c, locales.In(c.Locale()).CommonOpening(), false)
+				feedLine2(locales.In(c.Locale()).CommonOpening(), false)
 			} else {
-				feedLine2(c, ch.name, !ch.read)
+				feedLine2(ch.name, !ch.read)
 			}
-			feedMeta(c, joinDot(ch.source, at))
+			feedMeta(joinDot(ch.source, at))
 		})
-		a.updateActions(c, ch, row.Hovered() || row.FocusWithin() || menuOn)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		a.updateActions(ch, row.Hovered() || row.FocusWithin() || menuOn)
 	})
 	row.OnClick(func() { a.readUpdate(u, ch) })
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
-func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *manga, slot, at string, fav bool) {
-	t := c.Theme()
+func (a *app) updateGroup(u *updates, day string, g []int, m *manga, slot, at string, fav bool) {
+	c := ui.Current()
 	first := u.rows[g[0]]
 	unread := 0
 	for _, k := range g {
@@ -739,93 +765,103 @@ func (a *app) updateGroup(c *ui.Context, u *updates, day string, g []int, m *man
 		summary = joinDot(summary, msg.UpdatesGroupUnread(unread))
 		label = msg.UpdatesGroupUnreadLabel(first.title, chapters, unread, day, at)
 	}
-	parts := ui.CollapsibleBase(c.Key("group"), open)
+	parts := ui.CollapsibleBase(open).Key("group")
 	head := feedHead(parts.Trigger).Label(label)
-	menuOn := a.updateMenu(c, head, slot, first.title, m)
+	menuOn := a.updateMenu(head, slot, first.title, m)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if head.Hovered() || head.FocusWithin() || menuOn {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		head.Background(rowHover)
 	}
 	head.Children(func() {
-		a.feedStack(c, m, len(g), sectionUpdate, slot)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		a.feedStack(m, len(g), sectionUpdate, slot)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				if unread > 0 {
-					unreadDot(c, true, 8)
+					unreadDot(true, 8)
 				}
 				if fav {
-					favoriteMark(c)
+					favoriteMark()
 				}
-				feedTitle(c, first.title, unread == 0)
+				feedTitle(first.title, unread == 0)
 			})
-			feedLine2(c, summary, unread > 0)
-			feedMeta(c, joinDot(first.source, at))
+			feedLine2(summary, unread > 0)
+			feedMeta(joinDot(first.source, at))
 		})
-		ui.Icon(c, iconChevronDown).Size(22, 22).Shrink(0).TextColor(t.TextMuted).
+		// TODO(mygo 1.0): an element's transform is attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate, s.Skew…, or s.Pose(s.Transform{…}), or ui.Transforms([]s.Transform{…}) in the order given); painting takes a ui.Matrix (p.Transform)
+		// TODO(mygo 1.0): .Progress is not in 1.0: see docs/ui/migration.md
+		ui.Icon(iconChevronDown).Size(22, 22).Style(style.NoShrink(true), style.TextColor(style.Palette.TextMuted)).
 			Transform(ui.Rotation(180 * parts.Progress()))
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if panel := parts.Panel(func() {
 		for _, k := range g {
-			a.updateNested(c, u, day, u.rows[k])
+			a.updateNested(u, day, u.rows[k])
 		}
-		ui.Box(c).Height(8)
+		ui.Box().Style(style.Height(8))
 	}); panel.Valid() {
-		panel.Opacity(parts.Progress())
+		panel.Style(ui.LiveOpacity(parts.Progress()))
 	}
 }
 
-func (a *app) updateNested(c *ui.Context, u *updates, day string, ch update) {
-	t := c.Theme()
+func (a *app) updateNested(u *updates, day string, ch update) {
+	c := ui.Current()
 	state := locales.In(c.Locale()).UpdatesRead()
 	if !ch.read {
 		state = locales.In(c.Locale()).UpdatesUnread()
 	}
 	at := time.Unix(ch.fetched, 0).Format("15:04")
 	// 读屏标签带书名以区分不同作品的同名章节
-	row := ui.ButtonBase(c.Key(ch.id)).Label(locales.In(c.Locale()).UpdatesNestedLabel(ch.title, ch.name, state)).Padding(6, 14, 6, feedPad).Gap(18).
-		Radius(feedItemR).AlignItems(ui.Center).Justify(ui.Start)
+	row := ui.ButtonBase().Key(ch.id).Label(locales.In(c.Locale()).UpdatesNestedLabel(ch.title, ch.name, state)).Style(style.Padding(6, 14, 6, feedPad), style.Gap(18), style.Radius(feedItemR), style.Align(style.Center), style.Justify(style.Start))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		ui.Box(c).Width(feedCoverW).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Box().Style(style.Width(feedCoverW), style.NoShrink(true))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				if !ch.read {
-					unreadDot(c, true, 8)
+					unreadDot(true, 8)
 				}
-				name := ui.Text(c, ch.name).FontSize(fontBody).FontWeight(500).SingleLine().MinWidth(0)
+				name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
 				if ch.read {
-					name.TextColor(t.TextMuted)
+					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+					name.TextColor(style.Palette.TextMuted)
 				}
 			})
 			if u.opening == ch.id {
-				feedMeta(c, locales.In(c.Locale()).CommonOpening())
+				feedMeta(locales.In(c.Locale()).CommonOpening())
 			} else {
-				feedMeta(c, at)
+				feedMeta(at)
 			}
 		})
-		a.updateActions(c, ch, row.Hovered() || row.FocusWithin())
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		a.updateActions(ch, row.Hovered() || row.FocusWithin())
 	}).OnClick(func() { a.readUpdate(u, ch) })
 	a.entryAt(entryKey(entryUpdate, ch.id), row, feedItemR)
 }
 
 // 照网页版：标已读 / 未读只在悬停或聚焦时露出（位置一直留着），下载一直在；排队、下载中换成进度，下完了是一个勾。
-func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
-	t := c.Theme()
+func (a *app) updateActions(ch update, hover bool) {
+	c := ui.Current()
 	tip, icon := locales.In(c.Locale()).UpdatesMarkRead(), iconBookCheck
 	if ch.read {
 		tip, icon = locales.In(c.Locale()).UpdatesMarkUnread(), iconBookOpen
 	}
 	// 读屏名字带上书名和话名：同一屏有好多个「标为已读」
-	mark := feedIconButton(c, "mark", locales.In(c.Locale()).UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon).Disabled(a.libraryWriting)
+	mark := feedIconButton("mark", locales.In(c.Locale()).UpdatesMarkLabel(ch.title, ch.name, tip), tip, icon).Disabled(a.libraryWriting)
 	if !hover && !mark.Focused() {
-		mark.Opacity(0)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		mark.Style(ui.LiveOpacity(0))
 	}
 	mark.OnClick(func() {
 		a.markChapterIDs([]int{ch.id}, !ch.read, func(err error) { a.fail(a.messages().UpdatesMarkFailed(errorDetail(a.messages(), err))) })
 	})
-	ui.Box(c).Width(feedQueueW).Height(ctrlH).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+	ui.Box().Style(style.Width(feedQueueW), style.Height(ctrlH), style.NoShrink(true), style.Align(style.Center), style.Justify(style.End)).Children(func() {
 		q := a.queuedDownload(ch.id)
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case q != nil && q.state != backend.DownloadFinished:
 			text := locales.In(c.Locale()).UpdatesQueued()
@@ -835,24 +871,29 @@ func (a *app) updateActions(c *ui.Context, ch update, hover bool) {
 			case backend.DownloadDownloading:
 				text = locales.In(c.Locale()).UpdatesDownloading(int(q.progress * 100))
 			}
-			ui.Text(c, text).FontSize(fontSmall).FontFeatures("tnum").TextColor(t.TextMuted).SingleLine()
+			ui.Text(text).Style(style.FontSize(fontSmall), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		case ch.downloaded || q != nil:
-			ui.Box(c).Size(ctrlH, ctrlH).Center().Children(func() {
-				ui.Icon(c, iconCircleCheck).Size(18, 18).TextColor(t.TextMuted).Label(locales.In(c.Locale()).UpdatesDownloaded())
+			ui.Box().Size(ctrlH, ctrlH).Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(iconCircleCheck).Size(18, 18).Style(style.TextColor(style.Palette.TextMuted)).Label(locales.In(c.Locale()).UpdatesDownloaded())
 			})
 		default:
-			feedIconButton(c, "download", locales.In(c.Locale()).UpdatesEnqueueLabel(ch.title, ch.name), locales.In(c.Locale()).UpdatesDownload(), iconDownloaded).Disabled(a.downloadBusy()).
+			feedIconButton("download", locales.In(c.Locale()).UpdatesEnqueueLabel(ch.title, ch.name), locales.In(c.Locale()).UpdatesDownload(), iconDownloaded).Disabled(a.downloadBusy()).
 				OnClick(func() { a.runDownload(downloadCommand{kind: downloadEnqueue, ids: []int{ch.id}}) })
 		}
 	})
 }
 
-func feedIconButton(c *ui.Context, key, label, tip string, icon *ui.SVG) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(tip).Size(ctrlH, ctrlH).Radius(ctrlR).Center().Shrink(0)
+func feedIconButton(key, label, tip string, icon *ui.SVG) ui.Element {
+	b := ui.ButtonBase().Key(key).Label(label).Tooltip(tip).Size(ctrlH, ctrlH).Style(style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(rowHover)
 	}
-	return b.Children(func() { animIcon(c, icon, 18, iconAnimOpts{Hovered: b.Hovered(), Color: c.Theme().TextMuted}) })
+	return b.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(icon, 18, iconAnimOpts{Hovered: b.Hovered(), Color: style.Palette.TextMuted})
+	})
 }
 
 func (a *app) queuedDownload(chapter int) *download {
@@ -868,9 +909,10 @@ func (a *app) queuedDownload(chapter int) *download {
 }
 
 // 已读时保留空白占位以保持各行对齐
-func unreadDot(c *ui.Context, on bool, size float32) {
-	dot := ui.Box(c).Size(size, size).Radius(size / 2).Shrink(0)
+func unreadDot(on bool, size float32) {
+	dot := ui.Box().Size(size, size).Style(style.Radius(size/2), style.NoShrink(true))
 	if on {
-		dot.Background(c.Theme().Text)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		dot.Background(style.Palette.Text)
 	}
 }

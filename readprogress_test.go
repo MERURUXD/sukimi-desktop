@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,7 +24,7 @@ func progressHarness(t *testing.T, manga int) *harness {
 	// 先滚到视野中间再点击，避免格子在边缘被裁切
 	for i, m := range h.a.visible {
 		if m.title == title {
-			h.a.shelfScrollTo(i, ui.Center)
+			h.a.shelfScrollTo(i, style.Center)
 		}
 	}
 	h.tt.Frame()

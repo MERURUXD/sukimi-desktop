@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/lineicon"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,19 +50,20 @@ func loadSpinner() {
 }
 
 // spinner 画一枚载入指示，默认与正文同高、取主题次要文字色；尺寸、边距与读屏名称照常链式设置。
-func spinner(c *ui.Context) ui.Element {
-	return spinnerColored(c, ui.Color{})
+func spinner() ui.Element {
+	return spinnerColored(style.Color{})
 }
 
 // spinnerColored 同 spinner，但按 col 着色（如按钮实底上的载入）；零值取次要文字色。
-func spinnerColored(c *ui.Context, col ui.Color) ui.Element {
+func spinnerColored(col style.Color) ui.Element {
+	c := ui.Current()
 	loadSpinner()
 	if col.A == 0 {
-		col = c.Theme().TextMuted
+		col = style.Palette.TextMuted
 	}
 	size := c.Theme().FontSize * 1.25
-	reduce := kitPrefs(c).ReduceMotion
-	return ui.Box(c).Size(size, size).Shrink(0).Role(ui.RoleProgress).Draw(func(p *ui.Painter, r ui.Rect) {
+	reduce := kitPrefs().ReduceMotion
+	return ui.Box().Size(size, size).Style(style.NoShrink(true)).Role(ui.RoleProgress).Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}

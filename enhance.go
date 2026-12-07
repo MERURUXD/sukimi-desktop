@@ -201,13 +201,14 @@ func (a *app) displayPageBitmap(p page, mode string) *ui.Bitmap {
 	return p.image
 }
 
-func (a *app) pageImage(c *ui.Context, p page, label string) ui.Element {
+func (a *app) pageImage(p page, label string) ui.Element {
 	mode := a.activeEnhance()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if mode == enhanceOff {
-		return ui.Image(c, p.image).Fit(ui.Contain).Label(label)
+		return ui.Image(p.image).Fit(ui.Contain).Label(label)
 	}
 	bmp := a.displayPageBitmap(p, mode)
-	el := ui.Box(c).Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
+	el := ui.Box().Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
 		paintEnhancedImage(painter, r, bmp, ui.Rect{}, true)
 	})
 	if a.activeSharpen() {
@@ -216,7 +217,7 @@ func (a *app) pageImage(c *ui.Context, p page, label string) ui.Element {
 	return el
 }
 
-func (a *app) enhancedHalfImage(c *ui.Context, p page, half int, leftFirst bool, label string) ui.Element {
+func (a *app) enhancedHalfImage(p page, half int, leftFirst bool, label string) ui.Element {
 	mode := a.activeEnhance()
 	bmp := a.displayPageBitmap(p, mode)
 	bw, bh := bmp.Size()
@@ -227,7 +228,7 @@ func (a *app) enhancedHalfImage(c *ui.Context, p page, half int, leftFirst bool,
 	} else {
 		src = ui.Rect{X: float32(halfW), Y: 0, W: float32(bw - halfW), H: float32(bh)}
 	}
-	el := ui.Box(c).Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
+	el := ui.Box().Label(label).Draw(func(painter *ui.Painter, r ui.Rect) {
 		paintEnhancedImage(painter, r, bmp, src, false)
 	})
 	if a.activeSharpen() {

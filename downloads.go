@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,6 +22,7 @@ type download struct {
 	tries          int
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type downloads struct {
 	queue     []download
 	running   bool
@@ -198,30 +200,33 @@ func (q *downloads) pending() int {
 	return n[backend.DownloadDownloading] + n[backend.DownloadQueued]
 }
 
-func (a *app) downloadsView(c *ui.Context) {
+func (a *app) downloadsView() {
+	c := ui.Current()
 	q := a.openDownloads()
 	m := locales.In(c.Locale())
 	rows := q.rows()
-	ui.Box(c).Grow(1).Children(func() {
-		ui.List(c, &q.list, 1+len(rows)+1, func(i int) {
+	ui.Box().Style(style.Grow(1)).Children(func() {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&q.list, 1+len(rows)+1, func(i int) {
 			k := i - 1
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case i == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 0, pageLeft).Gap(14).Children(func() {
-					pageTitle(c, m.DownloadsTitle(), "")
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					pageTitle(m.DownloadsTitle(), "")
 					if q.err != nil {
-						pageProblem(c, m.DownloadsQueueLoadFailed(q.err(m)), a.loadDownloads)
+						pageProblem(m.DownloadsQueueLoadFailed(q.err(m)), a.loadDownloads)
 					}
-					q.bar.inFlow(c, &q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(c, q) }, func() { a.downloadsTools(c, q) })
+					q.bar.inFlow(&q.list, "downloads-ctrl", 0, func() { a.downloadsStatus(q) }, func() { a.downloadsTools(q) })
 				})
 			case k == len(rows):
-				ui.Column(c).Padding(32, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(8)).Children(func() {
 					switch {
 					case q.err != nil && !q.loaded:
 					case !q.loaded:
-						spinner(c)
+						spinner()
 					case len(rows) == 0:
-						emptyBlock(c, m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Margin(88, 0, 0, 0)
+						emptyBlock(m.DownloadsEmptyTitle(), m.DownloadsEmptyHint()).Style(style.Margin(88, 0, 0, 0))
 					}
 				})
 			case rows[k].d == nil:
@@ -229,16 +234,17 @@ func (a *app) downloadsView(c *ui.Context) {
 				var right func()
 				if r.state == backend.DownloadFinished {
 					right = func() {
-						softButton(c.Key("downloads-view-downloaded"), m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
+						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+						softButton(m.DownloadsViewDownloaded()).OnClick(a.showDownloadedLibrary)
 					}
 				}
-				sectionHead(c, downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
-					Padding(22, shelfRight+10, 4, pageLeft+10)
+				sectionHead(downloadGroupLabel(m, r.state), m.DownloadsChapterCount(r.count), right).
+					Style(style.Padding(22, shelfRight+10, 4, pageLeft+10))
 			default:
-				ui.Column(c).Padding(0, shelfRight, 0, pageLeft).Children(func() { a.downloadRowView(c, q, rows[k].d) })
+				ui.Column().Style(style.Padding(0, shelfRight, 0, pageLeft)).Children(func() { a.downloadRowView(q, rows[k].d) })
 			}
-		}).Fill()
-		topEdgeScrim(c, "downloads-scrim", q.bar.stuck(&q.list))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		topEdgeScrim("downloads-scrim", q.bar.stuck(&q.list))
 	})
 }
 
@@ -298,14 +304,15 @@ func (q *downloads) note(d *download, m locales.Messages) string {
 	return m.DownloadsQueuedNote()
 }
 
-func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
+func (a *app) downloadRowView(q *downloads, d *download) {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	ref := a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source)
 	note := q.note(d, m)
 	key := "dl" + strconv.Itoa(d.chapter)
 	state := downloadStateLabel(m, d.state)
-	row := ui.Row(c.Key(key)).Height(60).Padding(0, 8).Gap(14).Radius(8).AlignItems(ui.Center).
+	row := ui.Row().Key(key).Style(style.Height(60), style.Padding(0, 8), style.Gap(14), style.Radius(8), style.Align(style.Center)).
 		Label(m.DownloadsItemAccessible(d.title, d.name, state))
 	items := func() []menuItem {
 		detail := menuItem{label: m.CommonViewDetails(), do: func() { a.openDetailFrom(ref, sectionDownload) }}
@@ -327,65 +334,76 @@ func (a *app) downloadRowView(c *ui.Context, q *downloads, d *download) {
 			{label: m.DownloadsRemoveFromQueue(), danger: true, do: func() { a.runDownload(downloadCommand{kind: downloadRemove, ids: []int{d.chapter}}) }}}
 	}
 	menuOn := a.rowMenu(row, key, m.CommonItemActions(d.title+" "+d.name), items)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	show := row.Hovered() || row.FocusWithin() || menuOn
 	if show {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(rowHover)
 	}
 	row.Children(func() {
-		ui.Box(c).Size(36, 50).Shrink(0).Radius(miniR).Background(t.Surface).Clip().Children(func() {
+		ui.Box().Size(36, 50).Style(style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip)).Children(func() {
 			a.wantCover(ref)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if ref.image != nil {
-				ui.Image(c, ref.image).Fill().Fit(ui.Cover)
+				ui.Image(ref.image).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 			}
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, d.title).FontSize(fontBody).FontWeight(500).SingleLine()
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Text(d.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 			sub := d.name
 			if q.opening == d.chapter {
 				sub = m.DownloadsOpening()
 			}
-			ui.Text(c, sub).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		})
-		ui.Column(c).Width(200).Shrink(0).Gap(6).AlignItems(ui.End).Children(func() {
-			fg := t.TextMuted
+		ui.Column().Style(style.Width(200), style.NoShrink(true), style.Gap(6), style.Align(style.End)).Children(func() {
+			fg := style.Palette.TextMuted
 			if d.state == backend.DownloadFailed {
 				fg = errText(t)
 			}
-			ui.Text(c, note).FontSize(fontSmall).TextColor(fg).FontFeatures("tnum").SingleLine()
+			ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(fg), style.FontFeatures("tnum"), style.SingleLine(true))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if d.state == backend.DownloadDownloading || d.state == backend.DownloadQueued {
-				fill := t.Text
+				fill := style.Palette.Text
 				if !q.running {
-					fill = t.TextMuted
+					fill = style.Palette.TextMuted
 				}
-				ui.Box(c).Width(200).Height(3).Radius(1.5).Clip().Background(trackColor(t)).Children(func() {
+				ui.Box().Style(style.Width(200), style.Height(3), style.Radius(1.5), style.Overflow(style.Clip), style.Background(trackColor(t))).Children(func() {
 					if d.state == backend.DownloadDownloading {
-						ui.Box(c).Height(3).Width(200 * float32(min(max(d.progress, 0), 1))).Background(fill)
+						// TODO(mygo 1.0): .Width(200 * float32(min(max(d.progress, 0), 1))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(style.Height(3), style.Width(200*float32(min(max(d.progress, 0), 1))), style.Background(fill))
 					}
 				})
 			}
 		})
-		ui.Row(c).Width(64).Shrink(0).Justify(ui.End).Children(func() {
+		ui.Row().Style(style.Width(64), style.NoShrink(true), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if d.state == backend.DownloadFailed {
 				key := "downloads-retry-" + strconv.Itoa(d.chapter)
 				label := m.DownloadsRetryChapter(d.name)
-				b := glassButton(ui.ButtonBase(c.Key(key)).Label(label).Disabled(q.command != nil).Height(30).Padding(0, 14).Radius(15), t, false).
-					Children(func() { ui.Text(c, m.CommonRetry()).FontSize(fontBody) })
-				if b.Clicked() {
+				b := glassButton(ui.ButtonBase().Key(key).Label(label).Disabled(q.command != nil).Style(style.Height(30), style.Padding(0, 14), style.Radius(15)), t, false).
+					Children(func() { ui.Text(m.CommonRetry()).Style(style.FontSize(fontBody)) })
+				b.OnClick(func() {
 					a.runDownload(downloadCommand{kind: downloadRetry, ids: []int{d.chapter}})
-				}
+				})
 				return
 			}
 			key := "downloads-more-" + strconv.Itoa(d.chapter)
-			more := ui.ButtonBase(c.Key(key)).Label(m.DownloadsMoreActions()).Tooltip(m.DownloadsMoreActions()).Size(32, 32).Radius(16).Center()
+			more := ui.ButtonBase().Key(key).Label(m.DownloadsMoreActions()).Tooltip(m.DownloadsMoreActions()).Size(32, 32).Style(style.Radius(16), style.Align(style.Center), style.Justify(style.Center))
 			if show {
-				more.Children(func() { animIcon(c, iconMore, 16, iconAnimOpts{Hovered: more.Hovered()}) })
+				more.Children(func() {
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+					animIcon(iconMore, 16, iconAnimOpts{Hovered: more.Hovered()})
+				})
 			}
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if more.Hovered() {
-				more.Background(ui.RGBA(128, 128, 128, 0.2))
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				more.Background(style.RGBA(128, 128, 128, 0.2))
 			}
-			if more.Clicked() {
+			more.OnClick(func() {
 				a.openMenuBelow(more, key, m.CommonItemActions(d.title+" "+d.name), items())
-			}
+			})
 		})
 	})
 	row.OnShortcut(0, ui.KeyEnter, func() {
@@ -412,44 +430,44 @@ func (a *app) readDownload(q *downloads, d *download) {
 	a.readChapterByID(a.strayFrom(a.mangaRef(d.manga, d.title, d.cover), d.source), d.chapter, entryKey(entryDownload, d.chapter), func() { q.opening = 0 })
 }
 
-func (a *app) downloadsBar(c *ui.Context) {
+func (a *app) downloadsBar() {
 	q := a.downloads
 	if q == nil {
 		return
 	}
-	floatIsland(c, "downloads-island", q.bar.stuck(&q.list), func() { a.downloadsIsland(c, q) })
+	floatIsland("downloads-island", q.bar.stuck(&q.list), func() { a.downloadsIsland(q) })
 }
 
-func (a *app) downloadsIsland(c *ui.Context, q *downloads) {
-	t := c.Theme()
+func (a *app) downloadsIsland(q *downloads) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	n := q.counts()
-	ui.Row(c).Height(barBtn).Padding(0, 10, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-		dot := t.TextMuted
+	ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+		dot := style.Palette.TextMuted
 		if q.running && n[backend.DownloadDownloading] > 0 {
-			dot = t.Success
+			dot = style.Palette.Success
 		}
-		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
-		ui.Text(c, m.DownloadsTitle()).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Box().Size(6, 6).Style(style.Radius(3), style.NoShrink(true), style.Background(dot))
+		ui.Text(m.DownloadsTitle()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
-	a.downloadsToggleButton(c, q, barBtn)
-	more := barIcon(c, m.DownloadsMore(), iconMore, 15, false)
-	if more.Clicked() {
+	a.downloadsToggleButton(q, barBtn)
+	more := barIcon(m.DownloadsMore(), iconMore, 15, false)
+	more.OnClick(func() {
 		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
-	}
-	islandBackToTop(c, func() { q.bar.scrollTop(&q.list) })
+	})
+	islandBackToTop(func() { q.bar.scrollTop(&q.list) })
 }
 
-func (a *app) downloadsStatus(c *ui.Context, q *downloads) {
-	t := c.Theme()
+func (a *app) downloadsStatus(q *downloads) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	n := q.counts()
-	ui.Row(c).MinWidth(0).Height(ctrlH).Gap(8).AlignItems(ui.Center).ClipX().Children(func() {
-		dot := t.TextMuted
+	ui.Row().Style(style.MinWidth(0), style.Height(ctrlH), style.Gap(8), style.Align(style.Center), style.Overflow(style.ClipX)).Children(func() {
+		dot := style.Palette.TextMuted
 		if q.running && n[backend.DownloadDownloading] > 0 {
-			dot = t.Success
+			dot = style.Palette.Success
 		}
-		ui.Box(c).Size(6, 6).Radius(3).Shrink(0).Background(dot)
+		ui.Box().Size(6, 6).Style(style.Radius(3), style.NoShrink(true), style.Background(dot))
 		var parts []string
 		if k := n[backend.DownloadDownloading]; k > 0 {
 			if q.running {
@@ -471,27 +489,29 @@ func (a *app) downloadsStatus(c *ui.Context, q *downloads) {
 		if len(parts) == 0 {
 			parts = []string{m.DownloadsQueueEmpty()}
 		}
-		ui.Text(c, strings.Join(parts, " · ")).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+		ui.Text(strings.Join(parts, " · ")).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 	})
 }
 
-func (a *app) downloadsToggleButton(c *ui.Context, q *downloads, h float32) {
-	t := c.Theme()
+func (a *app) downloadsToggleButton(q *downloads, h float32) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	label := m.DownloadsPauseAll()
 	if !q.running {
 		label = m.DownloadsResumeAll()
 	}
-	main := ui.ButtonBase(c.Key("toggle")).Label(label).Disabled(q.command != nil || !q.loaded).Height(h).Padding(0, 14).Radius(h / 2).Shrink(0).
-		Children(func() { ui.Text(c, label).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText) })
-	solidFace(c, main, t.Accent, h/2)
-	if main.Clicked() {
+	main := ui.ButtonBase().Key("toggle").Label(label).Disabled(q.command != nil || !q.loaded).Style(style.Height(h), style.Padding(0, 14), style.Radius(h/2), style.NoShrink(true)).
+		Children(func() {
+			ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText))
+		})
+	solidFace(main, style.Palette.Accent, h/2)
+	main.OnClick(func() {
 		kind := downloadStart
 		if q.running {
 			kind = downloadStop
 		}
 		a.runDownload(downloadCommand{kind: kind})
-	}
+	})
 }
 
 func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
@@ -510,14 +530,18 @@ func (a *app) downloadsMoreItems(q *downloads, m locales.Messages) []menuItem {
 	return append(items, menuItem{label: m.DownloadsViewDownloaded(), do: a.showDownloadedLibrary})
 }
 
-func (a *app) downloadsTools(c *ui.Context, q *downloads) {
+func (a *app) downloadsTools(q *downloads) {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	a.downloadsToggleButton(c, q, ctrlH)
-	more := glassButton(ui.ButtonBase(c.Key("downloads-more")).Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).
-		Size(ctrlH, ctrlH).Radius(ctrlR).Center(), t, false).Shrink(0)
-	more.Children(func() { animIcon(c, iconMore, 15, iconAnimOpts{Hovered: more.Hovered()}) })
-	if more.Clicked() {
+	a.downloadsToggleButton(q, ctrlH)
+	more := glassButton(ui.ButtonBase().Key("downloads-more").Label(m.DownloadsMore()).Tooltip(m.DownloadsMore()).
+		Size(ctrlH, ctrlH).Style(style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center)), t, false).Style(style.NoShrink(true))
+	more.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(iconMore, 15, iconAnimOpts{Hovered: more.Hovered()})
+	})
+	more.OnClick(func() {
 		a.openMenuBelow(more, "dlmore", m.DownloadsQueueActions(), a.downloadsMoreItems(q, m))
-	}
+	})
 }

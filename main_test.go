@@ -21,6 +21,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -952,7 +953,7 @@ func TestCoversLoadOnlyWhenShown(t *testing.T) {
 	if last.requested {
 		t.Error("最后一部还没滚到就排了封面")
 	}
-	h.a.shelfScrollTo(199, ui.End)
+	h.a.shelfScrollTo(199, style.End)
 	h.until("滚到底的封面", func() bool { return last.image != nil })
 
 	if u := h.a.covers[last.image]; u == nil || u.bytes == 0 || h.a.coverBytes < u.bytes {

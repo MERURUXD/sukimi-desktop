@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -193,27 +194,31 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		open := false
 		var motion popMotion
 		var clicked int
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := ui.NewTesterWith(func() {
+			c := ui.Current()
 			th := c.Theme()
-			ui.Box(c).Size(320, 260).Background(th.Background).Children(func() {
-				stripeBack(c)
-				b := glassButton(ui.ButtonBase(c.Key("trigger")).Label("打开面板").
-					Absolute().Top(16).Right(16).Size(36, 36).Radius(18).Center(), th, false).
-					Children(func() { ui.Icon(c, iconFilter).Size(15, 15) })
-				if b.Clicked() {
+			ui.Box().Size(320, 260).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+				stripeBack()
+				b := glassButton(ui.ButtonBase().Key("trigger").Label("打开面板").
+					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(16), mygostyle.Right(16), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Size(36, 36), th, false).
+					Children(func() { ui.Icon(iconFilter).Size(15, 15) })
+				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				b.OnClick(func() {
 					open = !open
-				}
-				popMorph(c, b, &open, &motion, popSource{
+				})
+				popMorph(b, &open, &motion, popSource{
 					glass: true,
-					glyph: func() { ui.Icon(c, iconFilter).Size(15, 15) },
+					glyph: func() { ui.Icon(iconFilter).Size(15, 15) },
 				}, 20, func(p ui.Element) {
-					p.AttachTo(b, ui.AnchorTopEnd, ui.AnchorTopEnd).Width(200).Height(180).Label("样式弹层")
+					p.AttachTo(b, mygostyle.AnchorTopEnd, mygostyle.AnchorTopEnd).Width(200).Height(180).Label("样式弹层")
 				}, func() {
-					ui.Column(c).Padding(16).Gap(10).Children(func() {
-						ui.Text(c, mc.name).FontSize(fontTitle).Bold()
-						if softButton(c.Key("action"), "确认操作").Clicked() {
+					ui.Column().Style(mygostyle.Padding(16), mygostyle.Gap(10)).Children(func() {
+						ui.Text(mc.name).Style(mygostyle.FontSize(fontTitle), mygostyle.FontWeight(mygostyle.Bold))
+						// TODO(mygo 1.0): this handler changes clicked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+						// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+						softButton("确认操作").OnClick(func() {
 							clicked++
-						}
+						})
 					})
 				})
 			})
@@ -252,10 +257,12 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		}
 		// 对照静态 navGlass 面板像素
 		setForTest(t, &glassShaderOnCPU, true)
-		staticImg := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(320, 260).Background(c.Theme().Background).Children(func() {
-				stripeBack(c)
-				navGlass(ui.Box(c).Absolute().Left(panelRect.X).Top(panelRect.Y).Size(panelRect.W, panelRect.H).Radius(20))
+		staticImg := ui.NewTesterWith(func() {
+			ui.Box().Size(320, 260).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+				stripeBack()
+				// TODO(mygo 1.0): .Left(panelRect.X) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Top(panelRect.Y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				navGlass(ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(panelRect.X), mygostyle.Top(panelRect.Y), mygostyle.Radius(20)).Size(panelRect.W, panelRect.H))
 			})
 		}, 320, 260, ui.TesterOptions{
 			Preferences: ui.Preferences{TextScale: 1, ReduceTransparency: mc.reduce},
@@ -484,10 +491,10 @@ func TestPopMorphSourceFilterDynamicResize(t *testing.T) {
 		},
 	}
 	h.a.browse = &browse{open: p}
-	h.tt = newTester(func(c *ui.Context) {
-		ui.Box(c).Size(1000, 720).Background(c.Theme().Background).Children(func() {
-			ui.Row(c).Absolute().Top(24).Right(24).Children(func() {
-				h.a.sourceFilterButton(c, p)
+	h.tt = newTester(func() {
+		ui.Box().Size(1000, 720).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+			ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(24), mygostyle.Right(24)).Children(func() {
+				h.a.sourceFilterButton(p)
 			})
 		})
 	})
@@ -736,23 +743,23 @@ func TestPopMorphLightButtonsNotDarkDuringOpen(t *testing.T) {
 		setGlassStyle(mc.style)
 		open := false
 		var motion popMotion
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			th := c.Theme()
-			ui.Box(c).Size(380, 320).Background(th.Background).Children(func() {
-				b := ui.ButtonBase(c.Key("trigger")).Label("打开").
-					Absolute().Top(12).Right(12).Size(36, 36).Radius(18).Center().
-					Children(func() { ui.Icon(c, iconSettings2).Size(20, 20) })
-				if b.Clicked() {
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Size(380, 320).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
+				b := ui.ButtonBase().Key("trigger").Label("打开").
+					Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(12), mygostyle.Right(12), mygostyle.Radius(18), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Size(36, 36).
+					Children(func() { ui.Icon(iconSettings2).Size(20, 20) })
+				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				b.OnClick(func() {
 					open = !open
-				}
-				popMorph(c, b, &open, &motion, popSource{
+				})
+				popMorph(b, &open, &motion, popSource{
 					glass: false,
-					glyph: func() { ui.Icon(c, iconSettings2).Size(20, 20) },
+					glyph: func() { ui.Icon(iconSettings2).Size(20, 20) },
 				}, sheetR, func(p ui.Element) {
-					p.AttachTo(b, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(320).Height(220).Label("面板")
+					p.AttachTo(b, mygostyle.AnchorBottomEnd, mygostyle.AnchorTopEnd).Margin(8, 0, 0, 0).Width(320).Height(220).Label("面板")
 				}, func() {
-					ui.Column(c).Padding(18).Gap(10).Children(func() {
-						softButton(c, "测试按钮")
+					ui.Column().Style(mygostyle.Padding(18), mygostyle.Gap(10)).Children(func() {
+						softButton("测试按钮")
 					})
 				})
 			})

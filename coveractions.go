@@ -91,6 +91,7 @@ func (a coverActions) save(title, path string) {
 	})
 }
 
+// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 func (a coverActions) copy(services ui.Services, path string) {
 	m := a.messages
 	a.later(func() func() {

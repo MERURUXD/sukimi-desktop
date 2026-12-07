@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -242,20 +243,28 @@ func untrustedPageMarks(m locales.Messages, d *detail) string {
 	return m.DetailBookmarkSyncing()
 }
 
-func pageBookmarkBarButton(c *ui.Context, key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+func pageBookmarkBarButton(key, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-	b.Children(func() { animIcon(c, icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on}) })
+	b := ui.ButtonBase().Key(key).Label(label).Tooltip(label).Size(barBtn, barBtn).Style(style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center))
+	b.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on})
+	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case on:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(navSelected(t))
 	case b.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(rowHover)
 	}
 	return b
 }
 
-func (a *app) pageBookmarkButton(c *ui.Context, r *reader, p page) {
+func (a *app) pageBookmarkButton(r *reader, p page) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	d := r.d
 	a.bookmarkSnapshot()
@@ -273,6 +282,6 @@ func (a *app) pageBookmarkButton(c *ui.Context, r *reader, p page) {
 	if pending {
 		label = m.DetailBookmarkSavingPage()
 	}
-	pageBookmarkBarButton(c, "page-bookmark", label, icon, 20, marked).Checked(marked).Disabled(pending).
+	pageBookmarkBarButton("page-bookmark", label, icon, 20, marked).Checked(marked).Disabled(pending).
 		OnClick(func() { a.togglePageBookmark(d, p.ch, p.num) })
 }

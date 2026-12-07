@@ -5,7 +5,6 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestConnectionScreenLanguageChangeKeepsAddress(t *testing.T) {
@@ -34,7 +33,7 @@ func TestLanguagePreferenceSelector(t *testing.T) {
 		chosenLocale: func() string { return chosen },
 		setLocale:    func(tag string) { chosen = tag },
 	}}
-	tt := newTester(func(c *ui.Context) { a.languageSetting(c) })
+	tt := newTester(func() { a.languageSetting() })
 	tt.SetLocale("zh-Hans")
 	pick := func(button, item string) {
 		t.Helper()

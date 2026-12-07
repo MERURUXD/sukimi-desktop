@@ -5,15 +5,16 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func spinnerTester(reduce bool) *ui.Tester {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Center().Gap(24).Children(func() {
-			spinner(c).Size(48, 48)
-			spinner(c).Size(16, 16)
-			spinnerColored(c, ui.Hex("#d04040")).Size(24, 24).Opacity(0.7)
+	tt := ui.NewTester(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(24)).Children(func() {
+			spinner().Size(48, 48)
+			spinner().Size(16, 16)
+			spinnerColored(s.Hex("#d04040")).Size(24, 24).Style(s.Opacity(0.7))
 		})
 	}, 240, 80)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})

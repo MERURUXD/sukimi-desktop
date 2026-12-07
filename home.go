@@ -8,9 +8,11 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type homePage struct {
 	reads   []homeRead
 	anyRead bool // 区分「还没开始读」与「都读完了」
@@ -166,19 +168,19 @@ func (p *homePage) current() (homeRead, bool) {
 	return p.reads[p.cur%len(p.reads)], true
 }
 
-func (a *app) homeView(c *ui.Context) {
+func (a *app) homeView() {
 	p := a.openHome()
 	a.syncHomeHide()
-	box := ui.Box(c).Grow(1)
+	box := ui.Box().Style(style.Grow(1))
 	full := max(box.LayoutBounds().W-pageLeft-shelfRight, 0)
 	p.full = full
 	cards, gridH := a.homeCards(p, full)
 	box.Children(func() {
-		ui.Scroll(c).TrackScroll(&p.scroll).Fill().Children(func() {
-			ui.Column(c).Padding(shelfTop, shelfRight, homeBottom, pageLeft).Children(func() {
-				a.homeTitle(c, p)
-				a.homeNotice(c, p)
-				a.homeGrid(c, p, cards, gridH)
+		ui.ScrollView().TrackScroll(&p.scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Style(style.Padding(shelfTop, shelfRight, homeBottom, pageLeft)).Children(func() {
+				a.homeTitle(p)
+				a.homeNotice(p)
+				a.homeGrid(p, cards, gridH)
 			})
 		})
 	})
@@ -187,7 +189,8 @@ func (a *app) homeView(c *ui.Context) {
 const homeBottom = 72
 
 // homeNotice 放整页共有的状态：卡片可以被移除，这些提示不能跟着某张卡走。
-func (a *app) homeNotice(c *ui.Context, p *homePage) {
+func (a *app) homeNotice(p *homePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	msg, retry := "", func() {}
 	switch {
@@ -210,5 +213,5 @@ func (a *app) homeNotice(c *ui.Context, p *homePage) {
 	default:
 		return
 	}
-	pageProblem(c, msg, retry).Margin(0, 0, homeTitleGap, 0)
+	pageProblem(msg, retry).Style(style.Margin(0, 0, homeTitleGap, 0))
 }

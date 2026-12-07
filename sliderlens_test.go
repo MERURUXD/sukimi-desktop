@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,19 +16,19 @@ func renderSliderLensScene(dark bool, style glassStyle, lift float32, box ui.Rec
 	setGlassStyle(style)
 	defer setGlassStyle(saved)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Size(400, 300).Background(ui.RGB(20, 20, 20)).Children(func() {
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Size(400, 300).Style(s.Background(s.RGB(20, 20, 20))).Children(func() {
 			// 高对比度黑白竖条纹，便于检验边缘色散（R!=B）与放大位移。
-			ui.Row(c).Absolute().Left(0).Top(0).Size(400, 300).Children(func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(400, 300).Children(func() {
 				for i := range 20 {
-					col := ui.RGB(18, 18, 18)
+					col := s.RGB(18, 18, 18)
 					if i%2 == 1 {
-						col = ui.RGB(245, 245, 245)
+						col = s.RGB(245, 245, 245)
 					}
-					ui.Box(c).Size(20, 300).Background(col)
+					ui.Box().Size(20, 300).Style(s.Background(col))
 				}
 			})
-			ui.Box(c).Absolute().Left(0).Top(0).Size(400, 300).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0)).Size(400, 300).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				paintSliderLens(p, sliderLensParams{
 					box:        box,
 					lift:       lift,
@@ -116,8 +117,8 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 	check := func(style glassStyle, reduce bool, want sliderLensKind) {
 		setGlassStyle(style)
 		var got sliderLensKind
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(100, 100).Draw(func(p *ui.Painter, _ ui.Rect) {
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Size(100, 100).Draw(func(p *ui.Painter, _ ui.Rect) {
 				got = sliderLensMode(p)
 			})
 		}, 100, 100, ui.TesterOptions{
@@ -140,9 +141,10 @@ func TestSliderLensModeFollowsStyleAndReduceTransparency(t *testing.T) {
 func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -173,9 +175,10 @@ func TestCapsuleTabsSlidesAndSelects(t *testing.T) {
 func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := newTester(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := newTester(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	})
 	tt.Frame()
@@ -198,9 +201,10 @@ func TestCapsuleTabsReduceMotionSnapsImmediately(t *testing.T) {
 func TestSliderUpdatesValueAndSupportsRTL(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	val := 20.0
-	tt := newTester(func(c *ui.Context) {
-		ui.Row(c).Padding(20).Direction(ui.RightToLeft).Children(func() {
-			slider(c.Key("s"), &val, 0, 100).Step(5).Width(200).Label("进度")
+	tt := newTester(func() {
+		ui.Row().Style(s.Padding(20)).Direction(ui.RightToLeft).Children(func() {
+			// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
+			slider(&val, 0, 100).Step(5).Style(s.Width(200)).Label("进度")
 		})
 	})
 	tt.Frame()
@@ -220,9 +224,11 @@ func TestCapsuleTabsDragSelectsTarget(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
 	changes := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			if capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航").Changed() {
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if capsuleTabs(&sel, "首页", "书库", "历史").Label("导航").Changed() {
 				changes++
 			}
 		})
@@ -261,10 +267,12 @@ func TestToggleDragTurnsOnAndCancelsOnDragBack(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	on := false
 	changes := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
 			was := on
-			if toggle(c.Key("sw"), &on).Label("开关").Changed() && on != was {
+			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if toggle(&on).Label("开关").Changed() && on != was {
 				changes++
 			}
 		})
@@ -340,11 +348,13 @@ func TestRubberbandBoundedAndTrackStretches(t *testing.T) {
 func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	bg := ui.RGB(20, 20, 20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	bg := s.RGB(20, 20, 20)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Column(c).Size(600, 120).Padding(20).AlignItems(ui.Start).Background(bg).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "全部", "连载中", "已完结").Label("连载状态")
+		ui.Column().Size(600, 120).Style(s.Padding(20), s.Align(s.Start), s.Background(bg)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&sel, "全部", "连载中", "已完结").Label("连载状态")
 		})
 	}, 600, 120, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -390,16 +400,18 @@ func TestCapsuleTabsOverDragStaysBoundedAndStretchesTrack(t *testing.T) {
 func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	bg := ui.RGB(20, 20, 20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	bg := s.RGB(20, 20, 20)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Row(c).Size(600, 100).Padding(20, 20, 20, 28).Gap(stickyGap).AlignItems(ui.Center).Background(bg).Children(func() {
-			leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(func() {
-				capsuleTabs(c.Key("tabs"), &sel, "全部", "默认", "稍后再看").Label("分类")
+		ui.Row().Size(600, 100).Style(s.Padding(20, 20, 20, 28), s.Gap(stickyGap), s.Align(s.Center), s.Background(bg)).Children(func() {
+			leftRow := ui.Row().Key("left").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+				capsuleTabs(&sel, "全部", "默认", "稍后再看").Label("分类")
 			})
-			spacer := ui.Box(c).Grow(1)
+			spacer := ui.Box().Style(s.Grow(1))
 			applyInFlowLeftClip(leftRow, spacer)
-			ui.Box(c).Size(120, ctrlH)
+			ui.Box().Size(120, ctrlH)
 		})
 	}, 600, 100, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -442,19 +454,21 @@ func TestInFlowLeftClipDoesNotClipEdgeStretch(t *testing.T) {
 func TestCategoryScrollDoesNotClipLiftedLensOrEdgeStretch(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 3
-	bg := ui.RGB(20, 20, 20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	bg := s.RGB(20, 20, 20)
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Row(c).Size(700, 120).Padding(30, 20, 30, 28).Gap(stickyGap).AlignItems(ui.Center).Background(bg).Children(func() {
-			leftRow := ui.Row(c.Key("left")).MinWidth(0).Shrink(1).AlignItems(ui.Center).Children(func() {
-				ui.ScrollHorizontal(c.Key("category-scroll")).Scrollbars(false).MinWidth(0).Shrink(1).
-					Padding(tabsLensRoom).Margin(-tabsLensRoom).Children(func() {
-					capsuleTabs(c.Key("category"), &sel, "全部 45", "默认 15", "在追 15", "完结 15").Label("分类").Shrink(0)
-				})
+		ui.Row().Size(700, 120).Style(s.Padding(30, 20, 30, 28), s.Gap(stickyGap), s.Align(s.Center), s.Background(bg)).Children(func() {
+			leftRow := ui.Row().Key("left").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center)).Children(func() {
+				ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.MinWidth(0), s.Shrink(1), s.Padding(tabsLensRoom), s.Margin(-tabsLensRoom)).Key("category-scroll").Scrollbars(false).
+					Children(func() {
+						// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+						capsuleTabs(&sel, "全部 45", "默认 15", "在追 15", "完结 15").Label("分类").Style(s.NoShrink(true))
+					})
 			})
-			spacer := ui.Box(c).Grow(1)
+			spacer := ui.Box().Style(s.Grow(1))
 			applyInFlowLeftClip(leftRow, spacer)
-			ui.Box(c).Size(120, ctrlH)
+			ui.Box().Size(120, ctrlH)
 		})
 	}, 700, 120, ui.TesterOptions{Dark: true, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -512,11 +526,14 @@ func imageEqual(a, b *image.RGBA) bool {
 func TestCapsuleTabsSizeSystem(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	selSM, selMD, selLG := 0, 0, 0
-	tt := newTester(func(c *ui.Context) {
-		ui.Column(c).Padding(16).Gap(12).AlignItems(ui.Start).Children(func() {
-			capsuleTabsWith(c.Key("sm"), &selSM, capsuleTabsOpts{Size: sizeSM}, "全部", "未读", "离线").Label("小号分段")
-			capsuleTabs(c.Key("md"), &selMD, "全部", "未读", "离线").Label("中号分段")
-			capsuleTabsWith(c.Key("lg"), &selLG, capsuleTabsOpts{Size: sizeLG}, "全部", "未读", "离线").Label("大号分段")
+	tt := newTester(func() {
+		ui.Column().Style(s.Padding(16), s.Gap(12), s.Align(s.Start)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabsWith(&selSM, capsuleTabsOpts{Size: sizeSM}, "全部", "未读", "离线").Label("小号分段")
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&selMD, "全部", "未读", "离线").Label("中号分段")
+			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabsWith(&selLG, capsuleTabsOpts{Size: sizeLG}, "全部", "未读", "离线").Label("大号分段")
 		})
 	})
 	tt.Frame()
@@ -548,9 +565,11 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
 	changes := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			if capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航").Changed() {
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if capsuleTabs(&sel, "首页", "书库", "历史").Label("导航").Changed() {
 				changes++
 			}
 		})
@@ -595,9 +614,10 @@ func TestCapsuleTabsPressHoldBudsUnderPointer(t *testing.T) {
 func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -627,9 +647,10 @@ func TestCapsuleTabsLandingGlowFadesSmoothly(t *testing.T) {
 func TestCapsuleTabsKeyboardArrowsJumpImmediately(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -654,9 +675,10 @@ func TestCapsuleTabsMidFlightInterruptAndResize(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
 	pad := float32(20)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(pad).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "首页", "书库", "历史").Label("导航")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(pad)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&sel, "首页", "书库", "历史").Label("导航")
 		})
 	}, 600, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -699,8 +721,8 @@ func TestSliderLensPointerLightRespondsToPosition(t *testing.T) {
 
 	box := ui.Rect{X: 110, Y: 100, W: 180, H: 40}
 	renderWithLight := func(lx float32) *image.RGBA {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Box(c).Size(400, 240).Background(ui.RGB(48, 48, 52)).DrawOver(func(p *ui.Painter, _ ui.Rect) {
+		tt := ui.NewTesterWith(func() {
+			ui.Box().Size(400, 240).Style(s.Background(s.RGB(48, 48, 52))).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				paintSliderLens(p, sliderLensParams{
 					box:           box,
 					lift:          1,
@@ -745,10 +767,12 @@ func TestSliderLensPointerLightRespondsToPosition(t *testing.T) {
 func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 	useGlassStyle(t, glassSolid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(lightTheme)
-		ui.Column(c).Size(600, 120).Padding(20).AlignItems(ui.Start).Background(lightTheme.Background).Children(func() {
-			capsuleTabsWith(c.Key("tabs"), &sel, capsuleTabsOpts{Size: sizeLG}, "一二三四", "五六七八", "九十十一").Label("切色")
+		ui.Column().Size(600, 120).Style(s.Padding(20), s.Align(s.Start), s.Background(lightTheme.Background)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabsWith no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabsWith(&sel, capsuleTabsOpts{Size: sizeLG}, "一二三四", "五六七八", "九十十一").Label("切色")
 		})
 	}, 600, 120, ui.TesterOptions{Dark: false, Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()
@@ -794,9 +818,10 @@ func TestCapsuleTabsSpatialTextSplitAtLensEdge(t *testing.T) {
 func TestCapsuleTabsDragReleaseConsistentAcrossUnequalWidths(t *testing.T) {
 	useGlassStyle(t, glassLiquid)
 	sel := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Padding(20).AlignItems(ui.Start).Children(func() {
-			capsuleTabs(c.Key("tabs"), &sel, "短", "非常宽的中间分段标题示例文案", "末").Label("不等宽")
+	tt := ui.NewTesterWith(func() {
+		ui.Column().Style(s.Padding(20), s.Align(s.Start)).Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&sel, "短", "非常宽的中间分段标题示例文案", "末").Label("不等宽")
 		})
 	}, 700, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false, TextScale: 1}})
 	tt.Frame()

@@ -154,7 +154,8 @@ func (a *app) measurePageCache(clear bool) {
 	}()
 }
 
-func (a *app) pageCacheRow(c *ui.Context) {
+func (a *app) pageCacheRow() {
+	c := ui.Current()
 	if a.cacheRoot == "" {
 		return
 	}
@@ -163,8 +164,9 @@ func (a *app) pageCacheRow(c *ui.Context) {
 	}
 	m := locales.In(c.Locale())
 	p := &a.pageCache
-	settingRow(c, m.SettingsPageCache(), m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, pageCacheLimit)), func() {
-		softButton(c.Key("settings-page-cache-clear"), m.SettingsPageCacheClear()).
+	settingRow(m.SettingsPageCache(), m.SettingsPageCacheHint(sizeText(m, p.used), sizeText(m, pageCacheLimit)), func() {
+		// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+		softButton(m.SettingsPageCacheClear()).
 			Disabled(p.busy || p.used == 0).
 			OnClick(func() { a.measurePageCache(true) })
 	})

@@ -14,6 +14,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/internal/progress"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -558,97 +559,110 @@ func sizeText(m locales.Messages, n int64) string {
 	return m.OfflineSizeMB("0")
 }
 
-func (a *app) offlineView(c *ui.Context) {
+func (a *app) offlineView() {
+	c := ui.Current()
 	o, t := a.off, c.Theme()
 	if o.open != nil {
+		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 		c.OnShortcut(0, ui.KeyEscape, func() { o.open = nil })
-		onBack(c, func() { o.open = nil })
+		onBack(func() { o.open = nil })
 	}
-	root := ui.Box(c).Fill().Background(t.Background)
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	w := root.LayoutBounds().W
 	root.Children(func() {
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c.Key("offline")).Padding(dragH+16, 40, 56, 40).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Key("offline").Style(style.Padding(dragH+16, 40, 56, 40)).Children(func() {
 				if o.open != nil {
-					a.offlineWorkView(c, o.open)
+					a.offlineWorkView(o.open)
 				} else {
-					a.offlineShelf(c, w-80)
+					a.offlineShelf(w - 80)
 				}
 			})
 		})
-		a.windowChrome(c)
-		a.closePromptView(c)
+		a.windowChrome()
+		a.closePromptView()
 	})
 }
 
-func (a *app) offlineShelf(c *ui.Context, w float32) {
+func (a *app) offlineShelf(w float32) {
+	c := ui.Current()
 	o, t := a.off, c.Theme()
 	m := locales.In(c.Locale())
 	saved := 0
 	for _, x := range o.shelf {
 		saved += x.saved
 	}
-	ui.Text(c, m.OfflineShelfTitle()).FontSize(fontPage).Bold()
-	ui.Text(c, m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)).
-		FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Margin(6, 0, 0, 0)
+	ui.Text(m.OfflineShelfTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
+	ui.Text(m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)).
+		Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 0, 0, 0))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if o.note != nil {
-		ui.Text(c, o.note(m)).FontSize(fontSmall).TextColor(t.TextMuted).Wrap().Margin(4, 0, 0, 0)
+		ui.Text(o.note(m)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
 	}
-	ui.Row(c).Gap(8).Margin(18, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Margin(18, 0, 0, 0), style.Align(style.Center)).Children(func() {
 		label := m.OfflineReconnect()
 		if a.busy {
 			label = m.OfflineConnecting()
 		}
-		pill(c.Key("reconnect"), label, iconServer).Label(label).Disabled(a.busy).OnClick(a.submitConnect)
-		softButton(c, m.OfflineChangeServer()).Height(36).Radius(18).Disabled(a.busy).OnClick(a.changeServer)
+		// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
+		pill(label, iconServer).Label(label).Disabled(a.busy).OnClick(a.submitConnect)
+		softButton(m.OfflineChangeServer()).Style(style.Height(36), style.Radius(18)).Disabled(a.busy).OnClick(a.changeServer)
 		if a.hasLanguagePicker() {
-			a.languagePicker(c, ui.AnchorTopStart)
+			a.languagePicker(style.AnchorTopStart)
 		}
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if message, _ := a.authMessage(m); message != "" {
-		ui.Text(c, message).FontSize(fontBody).TextColor(errText(t)).Wrap().Margin(12, 0, 0, 0)
+		ui.Text(message).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(12, 0, 0, 0))
 	}
 	cols := tileCols(w)
-	ui.Column(c).Gap(tileGapY).Margin(30, 0, 0, 0).Children(func() {
+	ui.Column().Style(style.Gap(tileGapY), style.Margin(30, 0, 0, 0)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for at := 0; at < len(o.shelf); at += cols {
-			ui.Row(c.Key(at)).Gap(tileGapX).AlignItems(ui.Start).Children(func() {
+			ui.Row().Key(at).Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
 				for k := at; k < at+cols; k++ {
 					if k >= len(o.shelf) {
-						ui.Box(c).Grow(1).Basis(0)
+						ui.Box().Style(style.Grow(1), style.Basis(0))
 						continue
 					}
-					a.offlineTile(c, o.shelf[k])
+					a.offlineTile(o.shelf[k])
 				}
 			})
 		}
 	})
 }
 
-func (a *app) offlineTile(c *ui.Context, w offlineWork) {
-	t := c.Theme()
+func (a *app) offlineTile(w offlineWork) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	tile := ui.Column(c.Key(w.m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Focusable().
+	tile := ui.Column().Key(w.m.id).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0)).Focusable().
 		Label(m.OfflineWorkLabel(w.m.title, w.saved))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hover := tile.Hovered()
 	tile.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface).Children(func() {
+		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if img := a.cover(w.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.OfflineCoverLabel(w.m.title))
+				ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)).Label(m.OfflineCoverLabel(w.m.title))
 			}
 		})
 		liftCover(cover, hover)
-		ui.Text(c, w.m.title).SingleLine().FontSize(fontBody).FontWeight(500)
-		ui.Text(c, m.OfflineSavedChapterCount(w.saved)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+		ui.Text(w.m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
+		ui.Text(m.OfflineSavedChapterCount(w.saved)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	})
 	tile.OnClick(func() { a.openOfflineWork(w) })
 }
 
-func (a *app) offlineWorkView(c *ui.Context, d *detail) {
+func (a *app) offlineWorkView(d *detail) {
+	c := ui.Current()
 	o, t := a.off, c.Theme()
 	m := locales.In(c.Locale())
-	back := glassButton(ui.ButtonBase(c.Key("back")).Label(m.OfflineBackToShelf()).
-		Tooltip(m.OfflineBackToShelfShortcut()).Size(barH, barH).Radius(barH/2).Center(), t, false)
-	back.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: back.Hovered()}) })
+	back := glassButton(ui.ButtonBase().Key("back").Label(m.OfflineBackToShelf()).
+		Tooltip(m.OfflineBackToShelfShortcut()).Size(barH, barH).Style(style.Radius(barH/2), style.Align(style.Center), style.Justify(style.Center)), t, false)
+	back.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(iconBack, 18, iconAnimOpts{Hovered: back.Hovered()})
+	})
 	back.OnClick(func() { o.open = nil })
 	var rows []int
 	for i := len(d.chapters) - 1; i >= 0; i-- {
@@ -657,32 +671,38 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 		}
 	}
 	accent, on := coverAccent(d.m, t)
-	ui.Row(c).Gap(28).Margin(20, 0, 0, 0).AlignItems(ui.End).Children(func() {
-		ui.Box(c).Size(150, 200).Shrink(0).Radius(coverR).Clip().Background(t.Surface).Children(func() {
+	ui.Row().Style(style.Gap(28), style.Margin(20, 0, 0, 0), style.Align(style.End)).Children(func() {
+		ui.Box().Size(150, 200).Style(style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if img := a.cover(d.m); img != nil {
-				ui.Image(c, img).Fill().Fit(ui.Cover).Label(m.OfflineCoverLabel(d.m.title))
+				ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)).Label(m.OfflineCoverLabel(d.m.title))
 			}
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, m.OfflineLocalCopy()).FontSize(fontSmall).FontWeight(600).TextColor(t.TextMuted).SingleLine()
-			ui.Text(c, d.m.title).FontSize(fontPage).Bold().SingleLine().Tooltip(d.m.title)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Text(m.OfflineLocalCopy()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(d.m.title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true)).Tooltip(d.m.title)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if d.author != "" {
-				ui.Text(c, d.author).FontSize(fontTitle).FontWeight(500).TextColor(accent).SingleLine()
+				// TODO(mygo 1.0): .TextColor(accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(d.author).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if i, action := a.offlineNext(d); i >= 0 {
 				verb := detailReadLabel(m, action)
 				ch := d.chapters[i]
-				readBtn := solidFace(c, ui.ButtonBase(c.Key("read")).Label(m.OfflineReadAction(verb, ch.name)).Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18).Margin(14, 0, 0, 0).
-					AlignSelf(ui.Start), accent, 18)
+				readBtn := solidFace(ui.ButtonBase().Key("read").Label(m.OfflineReadAction(verb, ch.name)).Style(style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Margin(14, 0, 0, 0), style.AlignSelf(style.Start)), accent, 18)
 				readBtn.Children(func() {
-					animIcon(c, iconPlay, 13, iconAnimOpts{Hovered: readBtn.Hovered(), Color: on})
-					ui.Text(c, verb).FontSize(fontBody).FontWeight(600).TextColor(on)
-					ui.Text(c, ch.name).FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine().MaxWidth(220)
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+					animIcon(iconPlay, 13, iconAnimOpts{Hovered: readBtn.Hovered(), Color: on})
+					// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+					// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
 				}).OnClick(func() { a.openChapter(d, i, "") })
 			}
 		})
 	})
-	sectionHead(c, m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Margin(36, 0, 12, 12)
+	sectionHead(m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Style(style.Margin(36, 0, 12, 12))
 	now := c.Now()
 	for _, i := range rows {
 		ch := d.chapters[i]
@@ -697,24 +717,29 @@ func (a *app) offlineWorkView(c *ui.Context, d *detail) {
 		if prog != "" {
 			label = m.OfflineChapterStatus(ch.name, prog)
 		}
-		r := ui.ButtonBase(c.Key(ch.id)).Label(label).Height(48).Padding(0, 12).Gap(10).Radius(rowR).Justify(ui.Start).AlignItems(ui.Center)
+		r := ui.ButtonBase().Key(ch.id).Label(label).Style(style.Height(48), style.Padding(0, 12), style.Gap(10), style.Radius(rowR), style.Justify(style.Start), style.Align(style.Center))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if r.Hovered() {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			r.Background(rowHover)
 		}
 		r.OnClick(func() { a.openChapter(d, i, "") }).Children(func() {
-			ui.Box(c).Width(chMarkW).Center().Children(func() {
+			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !ch.read {
-					ui.Box(c).Size(6, 6).Radius(3).Background(t.Text)
+					ui.Box().Size(6, 6).Style(style.Radius(3), style.Background(style.Palette.Text))
 				}
 			})
-			name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 			if ch.read {
-				name.TextColor(t.TextMuted)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				name.TextColor(style.Palette.TextMuted)
 			} else {
+				// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 				name.FontWeight(600)
 			}
-			ui.Text(c, prog).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Width(chProgW)
-			ui.Text(c, chapterDate(m, ch.uploaded, now)).FontSize(fontSmall).TextColor(t.TextMuted).Width(chDateW).TextAlign(ui.End)
+			ui.Text(prog).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Width(chProgW))
+			ui.Text(chapterDate(m, ch.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End))
 		})
 	}
 }

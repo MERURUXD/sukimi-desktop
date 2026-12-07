@@ -4,6 +4,7 @@ import (
 	"runtime"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -42,7 +43,9 @@ var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
 }()
 
 // onBack 在窗口一级登记返回：鼠标侧键与返回快捷键。
-func onBack(c *ui.Context, fn func()) {
+func onBack(fn func()) {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 	c.OnShortcut(0, ui.KeyBack, fn)
 	c.OnShortcut(backMods, backKey, fn)
 }
@@ -50,51 +53,63 @@ func onBack(c *ui.Context, fn func()) {
 // navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
 // 不加阴影（弹出面板变形时阴影跟不上形状），边缘光由着色器绘制；1 DIP 透明边用于占位保持排版尺寸一致。
 func navGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{role: glassRoleSurface}).Border(1, ui.Transparent)
+	return e.Material(liquid{role: glassRoleSurface}).Border(1, s.Transparent)
 }
 
 // sidebarGlass 用于主侧栏等大面积常驻玻璃：接入实机定型的浅/深色双模糊与轮廓锚定三环外部环境反射（受设置开关控制）。
 func sidebarGlass(e ui.Element) ui.Element {
-	return e.Material(liquid{role: glassRoleAmbient}).Border(1, ui.Transparent)
+	return e.Material(liquid{role: glassRoleAmbient}).Border(1, s.Transparent)
 }
 
 // 拖动条盖在内容上，顶上 dragH 内需交互的控件（如详情页返回）必须在 windowChrome 之后绘制。
-func (a *app) windowChrome(c *ui.Context) {
-	a.dragStrip(c)
-	a.windowButtons(c)
+func (a *app) windowChrome() {
+	a.dragStrip()
+	a.windowButtons()
 }
 
-func (a *app) dragStrip(c *ui.Context) {
-	ui.Box(c.Key("dragStrip")).Absolute().Top(0).Left(0).Right(capsRoom()).Height(dragH).DragWindow()
+func (a *app) dragStrip() {
+	// TODO(mygo 1.0): .Right(capsRoom()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Right(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Key("dragStrip").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(capsRoom()), s.Height(dragH)).DragWindow()
 }
 
 // MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
-func (a *app) windowButtons(c *ui.Context) ui.Element {
+func (a *app) windowButtons() ui.Element {
+	c := ui.Current()
 	if macUI {
 		return ui.Element{}
 	}
 	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
-	caps := ui.Row(c.Key("windowButtons")).Absolute().Top(edge).Right(14).Padding(barPad - 1).Radius(capsR)
-	return caps.Material(liquid{}).Border(1, ui.Transparent).Children(func() {
-		button := func(label string, icon *ui.SVG, fg ui.Color, do func()) ui.Element {
-			b := ui.ButtonBase(c).Label(label).Tooltip(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-			b.Children(func() { animIcon(c, icon, 14, iconAnimOpts{Hovered: b.Hovered(), Color: fg}) }).OnClick(func() { run(do) })
+	caps := ui.Row().Key("windowButtons").Style(s.Position(s.Absolute), s.Top(edge), s.Right(14), s.Padding(barPad-1), s.Radius(capsR))
+	// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
+	return caps.Material(liquid{}).Border(1, s.Transparent).Children(func() {
+		button := func(label string, icon *ui.SVG, fg s.Color, do func()) ui.Element {
+			b := ui.ButtonBase().Label(label).Tooltip(label).Size(barBtn, barBtn).Style(s.Radius(barBtn/2), s.Align(s.Center), s.Justify(s.Center))
+			b.Children(func() {
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				animIcon(icon, 14, iconAnimOpts{Hovered: b.Hovered(), Color: fg})
+			}).OnClick(func() { run(do) })
 			return b
 		}
-		button(locales.In(c.Locale()).ChromeMinimize(), iconMinimize, ui.Color{}, a.shell.minimize)
+		button(locales.In(c.Locale()).ChromeMinimize(), iconMinimize, s.Color{}, a.shell.minimize)
 		icon, label := iconMaximize, locales.In(c.Locale()).ChromeMaximize()
 		if a.shell.maximized != nil && a.shell.maximized() {
 			icon, label = iconRestore, locales.In(c.Locale()).ChromeRestore()
 		}
-		button(label, icon, ui.Color{}, a.shell.toggleMaximize).MaximizeButton()
-		closeBtn := ui.ButtonBase(c).Label(locales.In(c.Locale()).ChromeClose()).Tooltip(locales.In(c.Locale()).ChromeClose()).
-			Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-		closeFg := ui.Color{}
+		button(label, icon, s.Color{}, a.shell.toggleMaximize).MaximizeButton()
+		closeBtn := ui.ButtonBase().Label(locales.In(c.Locale()).ChromeClose()).Tooltip(locales.In(c.Locale()).ChromeClose()).
+			Size(barBtn, barBtn).Style(s.Radius(barBtn/2), s.Align(s.Center), s.Justify(s.Center))
+		closeFg := s.Color{}
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if closeBtn.Hovered() {
-			closeFg = ui.Hex("#ffffff")
-			closeBtn.Background(ui.Hex("#c42b1c")).TextColor(closeFg)
+			closeFg = s.Hex("#ffffff")
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			closeBtn.Background(s.Hex("#c42b1c")).TextColor(closeFg)
 		}
-		closeBtn.Children(func() { animIcon(c, iconClose, 14, iconAnimOpts{Hovered: closeBtn.Hovered(), Color: closeFg}) }).
+		closeBtn.Children(func() {
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			animIcon(iconClose, 14, iconAnimOpts{Hovered: closeBtn.Hovered(), Color: closeFg})
+		}).
 			OnClick(func() { run(a.shell.close) })
 	})
 }

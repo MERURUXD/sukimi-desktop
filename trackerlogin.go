@@ -9,6 +9,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/oauthcb"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -201,10 +202,11 @@ func (a *app) logoutTracker(k backend.Tracker) {
 }
 
 // trackerLoginPanel 画在正在登录的网站那行下面。
-func (a *app) trackerLoginPanel(c *ui.Context, l *trackerLogin) {
+func (a *app) trackerLoginPanel(l *trackerLogin) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	t := c.Theme()
-	ui.Column(c.Key("tracker-login")).Padding(12, 0, 0, 0).Gap(10).Children(func() {
+
+	ui.Column().Key("tracker-login").Style(s.Padding(12, 0, 0, 0), s.Gap(10)).Children(func() {
 		hint := m.TrackingLoginPasteHint(l.name)
 		switch {
 		case l.noApp:
@@ -212,22 +214,24 @@ func (a *app) trackerLoginPanel(c *ui.Context, l *trackerLogin) {
 		case l.listening:
 			hint = m.TrackingLoginWaiting(l.name)
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			if l.listening || l.busy {
-				spinner(c).Size(14, 14)
+				spinner().Size(14, 14)
 			}
-			ui.Text(c, hint).FontSize(fontSmall).LineHeight(1.5).TextColor(t.TextMuted).Wrap().Grow(1).MinWidth(0)
+			ui.Text(hint).Style(s.FontSize(fontSmall), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0))
 		})
 		if l.problem != nil {
-			problemLine(c, l.problem(m), nil)
+			problemLine(l.problem(m), nil)
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			row, in := kitTextInput(c.Key("tracker-token"), &l.token, kitInputOpts{Size: sizeSM, Label: m.TrackingLoginToken(l.name),
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+			row, in := kitTextInput(&l.token, kitInputOpts{Size: sizeSM, Label: m.TrackingLoginToken(l.name),
 				Placeholder: m.TrackingLoginTokenPlaceholder(), Password: true, Disabled: l.busy})
 			row.Grow(1)
 			in.OnSubmit(a.submitTrackerToken).OnShortcut(0, ui.KeyEscape, a.closeTrackerLogin)
-			softButton(c.Key("tracker-login-cancel"), m.CommonCancel()).OnClick(a.closeTrackerLogin)
-			settingsSolidButton(c, "tracker-login-submit", m.TrackingLoginSubmit(), l.busy || l.token == "", a.submitTrackerToken)
+			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+			softButton(m.CommonCancel()).OnClick(a.closeTrackerLogin)
+			settingsSolidButton("tracker-login-submit", m.TrackingLoginSubmit(), l.busy || l.token == "", a.submitTrackerToken)
 		})
 	})
 }

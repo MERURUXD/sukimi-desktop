@@ -8,6 +8,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -39,47 +40,54 @@ type (
 	homeSlideW struct{}
 )
 
-func (a *app) homeTitle(c *ui.Context, p *homePage) {
+func (a *app) homeTitle(p *homePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	row := ui.Row(c).Height(ctrlH).Margin(0, 0, homeTitleGap, 0).AlignItems(ui.Center)
+	row := ui.Row().Style(style.Height(ctrlH), style.Margin(0, 0, homeTitleGap, 0), style.Align(style.Center))
 	p.ctrlY = row.Bounds().Y
-	row.Children(func() { ui.Text(c, m.HomeHome()).FontSize(fontPage).Bold().SingleLine() })
+	row.Children(func() {
+		ui.Text(m.HomeHome()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true))
+	})
 }
 
 // homeBar 画在窗口拖动条之后才点得到；跟着标题行滚动，右边让出窗口按钮。
-func (a *app) homeBar(c *ui.Context) {
+func (a *app) homeBar() {
+	c := ui.Current()
 	p := a.homePage
 	if p == nil || p.ctrlY == 0 {
 		return
 	}
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	ui.Row(c.Key("homeBar")).Absolute().Top(p.ctrlY).Right(capsRoom()).Height(ctrlH).Gap(10).AlignItems(ui.Center).Children(func() {
+	// TODO(mygo 1.0): .Top(p.ctrlY) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Key("homeBar").Style(style.Position(style.Absolute), style.Top(p.ctrlY), style.Right(capsRoom()), style.Height(ctrlH), style.Gap(10), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !p.editing {
-			glassButton(ui.ButtonBase(c.Key("homeEdit")).Label(m.HomeEdit()).Height(ctrlH).Padding(0, 16).Radius(ctrlR), t, false).
-				Children(func() { ui.Text(c, m.HomeEdit()).FontSize(fontBody).SingleLine() }).
+			glassButton(ui.ButtonBase().Key("homeEdit").Label(m.HomeEdit()).Style(style.Height(ctrlH), style.Padding(0, 16), style.Radius(ctrlR)), t, false).
+				Children(func() { ui.Text(m.HomeEdit()).Style(style.FontSize(fontBody), style.SingleLine(true)) }).
 				OnClick(p.toggleHomeEdit)
 			return
 		}
-		add := glassButton(ui.ButtonBase(c.Key("homeAdd")).Label(m.HomeAddWidget()).Height(ctrlH).Padding(0, 16, 0, 12).Gap(6).Radius(ctrlR), t, false).
+		add := glassButton(ui.ButtonBase().Key("homeAdd").Label(m.HomeAddWidget()).Style(style.Height(ctrlH), style.Padding(0, 16, 0, 12), style.Gap(6), style.Radius(ctrlR)), t, false).
 			Children(func() {
-				ui.Icon(c, iconPlus).Size(14, 14)
-				ui.Text(c, m.HomeAddWidget()).FontSize(fontBody).SingleLine()
+				ui.Icon(iconPlus).Size(14, 14)
+				ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontBody), style.SingleLine(true))
 			})
 		p.addAt = add.Bounds()
 		add.OnClick(func() { p.adding = !p.adding })
-		solidFace(c, ui.ButtonBase(c.Key("homeDone")).Label(m.HomeFinishEditing()).Height(ctrlH).Padding(0, 18).Radius(ctrlR), t.Accent, ctrlR).
+		solidFace(ui.ButtonBase().Key("homeDone").Label(m.HomeFinishEditing()).Style(style.Height(ctrlH), style.Padding(0, 18), style.Radius(ctrlR)), style.Palette.Accent, ctrlR).
 			Children(func() {
-				ui.Text(c, m.CommonDone()).FontSize(fontBody).FontWeight(600).TextColor(t.AccentText).SingleLine()
+				ui.Text(m.CommonDone()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText), style.SingleLine(true))
 			}).
 			OnClick(p.toggleHomeEdit)
 	})
-	a.homeAddPanel(c, p)
-	a.homeSheet(c, p)
+	a.homeAddPanel(p)
+	a.homeSheet(p)
 }
 
 // 添加小组件面板：列出移除了的模块，加回的放在最后。
-func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
+func (a *app) homeAddPanel(p *homePage) {
+	c := ui.Current()
 	if !p.editing || !p.adding {
 		p.adding = false
 		return
@@ -89,45 +97,56 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 	def := homeDefaults()
 	hidden := a.homeLayout().Hidden
 	close := func() { p.adding = false }
-	ui.Overlay(c, func() {
-		dim := ui.RGBA(0, 0, 0, 0.14)
+	ui.Overlay(func() {
+		dim := style.RGBA(0, 0, 0, 0.14)
 		if t.Dark {
-			dim = ui.RGBA(0, 0, 0, 0.32)
+			dim = style.RGBA(0, 0, 0, 0.32)
 		}
-		shade := ui.Box(c.Key("homeAddDim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(dim).OnClick(close)
+		shade := ui.Box().Key("homeAddDim").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(dim)).OnClick(close)
 		top := max(p.addAt.Y+p.addAt.H+8, edge)
-		panel := ui.Column(c.Key("homeAddPanel")).Absolute().Top(top).Right(capsRoom()).Width(homeAddW).
-			Padding(menuPad - 1).Gap(6).Radius(menuR).Label(m.HomeAddWidget())
+		// TODO(mygo 1.0): .Top(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		panel := ui.Column().Key("homeAddPanel").Style(style.Position(style.Absolute), style.Top(top), style.Right(capsRoom()), style.Width(homeAddW), style.Padding(menuPad-1), style.Gap(6), style.Radius(menuR)).Label(m.HomeAddWidget())
 		// 窗口矮、移除的模块多时列表滚动，免得下面的按钮伸出窗口点不到
 		if winH := shade.LayoutBounds().H; winH > 0 {
+			// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
 			panel.MaxHeight(max(winH-top-edge, 160))
 		}
+		// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
 		navGlass(panel).Focus()
-		popIn(c, panel.TransformOrigin(1, 0), menuEnterScale, 0, menuExit)
+		// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+		popIn(panel.TransformOrigin(1, 0), menuEnterScale, 0, menuExit)
 		panel.OnShortcut(0, ui.KeyEscape, close)
 		panel.Children(func() {
-			ui.Text(c, m.HomeAddWidget()).FontSize(fontSmall).FontWeight(600).LetterSpacing(1).TextColor(kitTokens(c).InkSecondary).Padding(0, 8, 4, 8).Shrink(0)
+			// TODO(mygo 1.0): .TextColor(kitTokens().InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(m.HomeAddWidget()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.LetterSpacing(1), style.TextColor(kitTokens().InkSecondary), style.Padding(0, 8, 4, 8), style.NoShrink(true))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(hidden) == 0 {
-				ui.Text(c, m.HomeAllWidgetsAdded()).FontSize(fontBody).TextColor(t.TextMuted).Padding(8)
+				ui.Text(m.HomeAllWidgetsAdded()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.Padding(8))
 			}
-			ui.Scroll(c.Key("homeAddList")).Shrink(1).MinHeight(0).Children(func() {
+			ui.ScrollView().Key("homeAddList").Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, id := range hidden {
 					module := homeModuleByID(id)
 					title := homeModuleTitle(m, id)
-					ui.Row(c.Key("add:" + id)).Padding(8).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, title).FontSize(fontBody).FontWeight(600).SingleLine()
-							ui.Text(c, homeEmptyHintText(m, module.id)).FontSize(fontSmall).TextColor(kitTokens(c).InkSecondary).SingleLine().MinWidth(0)
+					ui.Row().Key("add:"+id).Style(style.Padding(8), style.Gap(12), style.Align(style.Center)).Children(func() {
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+							ui.Text(title).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+							// TODO(mygo 1.0): .TextColor(kitTokens().InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(homeEmptyHintText(m, module.id)).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.SingleLine(true), style.MinWidth(0))
 						})
-						solidFace(c, ui.ButtonBase(c.Key("add")).Label(m.HomeAddWidgetTitle(title)).Size(28, 28).Radius(14).Center().Shrink(0), t.Text, 14).
-							Children(func() { ui.Icon(c, iconPlus).Size(12, 12).TextColor(t.Background) }).
+						solidFace(ui.ButtonBase().Key("add").Label(m.HomeAddWidgetTitle(title)).Size(28, 28).Style(style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true)), style.Palette.Text, 14).
+							Children(func() { ui.Icon(iconPlus).Size(12, 12).Style(style.TextColor(style.Palette.Background)) }).
 							OnClick(func() { a.setHomeLayout(home.Restore(a.cfg.Home, def, id)) })
 					})
 				}
 			})
-			reset := ui.ButtonBase(c.Key("homeReset")).Label(m.HomeResetLayout()).Height(32).Padding(0, 8).Radius(menuItemR).Margin(4, 0, 0, 0).AlignSelf(ui.Start).Shrink(0).
-				Children(func() { ui.Text(c, m.HomeResetLayout()).FontSize(fontBody).TextColor(t.TextMuted).SingleLine() })
+			reset := ui.ButtonBase().Key("homeReset").Label(m.HomeResetLayout()).Style(style.Height(32), style.Padding(0, 8), style.Radius(menuItemR), style.Margin(4, 0, 0, 0), style.AlignSelf(style.Start), style.NoShrink(true)).
+				Children(func() {
+					ui.Text(m.HomeResetLayout()).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if reset.Hovered() {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				reset.Background(rowHover)
 			}
 			reset.OnClick(func() { a.setHomeLayout(home.Layout{}); close() })
@@ -186,17 +205,21 @@ func (d *homeDrag) width(full float32) float32 {
 // end 结束这次按压，只留下 front。
 func (d *homeDrag) end() { *d = homeDrag{front: d.front} }
 
-func (a *app) homeGrid(c *ui.Context, p *homePage, cards []homeCard, h float32) {
+func (a *app) homeGrid(p *homePage, cards []homeCard, h float32) {
+	c := ui.Current()
 	t := c.Theme()
-	grid := ui.Box(c.Key("homeGrid"))
+	grid := ui.Box().Key("homeGrid")
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	d := ui.Local(grid, "drag", func() homeDrag { return homeDrag{} })
 	full := grid.LayoutBounds().W
 	if d.gesture == homeSizing && !p.editing {
 		// 改宽只在编辑模式里收尾（homeEditChrome）；途中 Esc 等退出了编辑就作废，免得松手后还跟着指针改宽
+		// TODO(mygo 1.0): .end is not in 1.0: see docs/ui/migration.md
 		d.end()
 	}
 	if d.gesture != homeIdle {
 		// 只在按着时读：读了指针，指针每动一下都要重建视图
+		// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 		d.px, d.py, _ = grid.PointerPosition()
 	}
 	p.shown = p.shown[:0]
@@ -214,12 +237,20 @@ func (a *app) homeGrid(c *ui.Context, p *homePage, cards []homeCard, h float32) 
 		if beat%2 == 1 {
 			jiggle = -homeJiggle
 		}
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(time.Duration((beat+1)*int64(homeBeat) - c.Now().UnixNano()))
 	}
+	// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	grid.Height(grid.AnimateTo(homeSlideH{}, h, homeSlide)).Children(func() {
 		for _, k := range cards {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if d.gesture == homeLifted && k.mod.id == d.id {
-				slot := ui.Box(c.Key("homeSlot")).Absolute().Height(home.CardH).Radius(chromeR).Background(homeSlotColor(t))
+				// TODO(mygo 1.0): .Background(homeSlotColor(t)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				slot := ui.Box().Key("homeSlot").Style(style.Position(style.Absolute), style.Height(home.CardH), style.Radius(chromeR), style.Background(homeSlotColor(t)))
+				// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
 				slot.Left(slot.AnimateTo(homeSlideX{}, k.cell.X, homeSlotMove)).
 					Top(slot.AnimateTo(homeSlideY{}, k.cell.Y, homeSlotMove)).
 					Width(slot.AnimateTo(homeSlideW{}, k.cell.W, homeSlotMove))
@@ -231,16 +262,16 @@ func (a *app) homeGrid(c *ui.Context, p *homePage, cards []homeCard, h float32) 
 			if i%2 == 1 {
 				j = -jiggle
 			}
-			a.homeCardView(c, p, d, grid, k, i, len(cards), full, j)
+			a.homeCardView(p, d, grid, k, i, len(cards), full, j)
 		}
 	})
 }
 
-func homeSlotColor(t *ui.Theme) ui.Color {
+func homeSlotColor(t *ui.Theme) style.Color {
 	if t.Dark {
-		return ui.RGBA(255, 255, 255, 0.06)
+		return style.RGBA(255, 255, 255, 0.06)
 	}
-	return ui.RGBA(0, 0, 0, 0.05)
+	return style.RGBA(0, 0, 0, 0.05)
 }
 
 // homeLive 按拖动中的样子重排：拎着时按落点排，改宽时按松手会吸到的那档排。
@@ -297,7 +328,8 @@ func (a *app) homeBlockAt(p *homePage, k homeCard, w float32) homeBlock {
 	return k.block
 }
 
-func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Element, k homeCard, i, n int, full, jiggle float32) {
+func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, k homeCard, i, n int, full, jiggle float32) {
+	c := ui.Current()
 	t := c.Theme()
 	msgs := locales.In(c.Locale())
 	m := k.mod
@@ -309,12 +341,14 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Elem
 		k.cell.W = d.width(full)
 		k.block = a.homeBlockAt(p, k, k.cell.W)
 	}
-	card := ui.Column(c.Key("card:" + m.id)).Absolute().Height(home.CardH).Radius(chromeR).Role(ui.RoleGroup).Label(homeModuleTitle(msgs, m.id)).Focusable()
+	card := ui.Column().Key("card:"+m.id).Style(style.Position(style.Absolute), style.Height(home.CardH), style.Radius(chromeR)).Role(ui.RoleGroup).Label(homeModuleTitle(msgs, m.id)).Focusable()
 	var x, y, w float32
 	if lifted {
 		// 跟手不带过渡；Jump 记着速度，松手后弹簧顺着这股劲落进占位
+		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 		x, y = card.Jump(homeSlideX{}, d.px-d.offX), card.Jump(homeSlideY{}, d.py-d.offY)
 	} else {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 		x, y = card.AnimateTo(homeSlideX{}, k.cell.X, homeSlide), card.AnimateTo(homeSlideY{}, k.cell.Y, homeSlide)
 	}
 	if sizing {
@@ -322,37 +356,47 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Elem
 	} else {
 		w = card.AnimateTo(homeSlideW{}, k.cell.W, homeSlide)
 	}
+	// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
 	card.Left(x).Top(y).Width(w)
-	a.homeHold(c, p, d, grid, card, m.id, x, y)
-	pose, motion := ui.Pose{}, homeWobble
+	a.homeHold(p, d, grid, card, m.id, x, y)
+	pose, motion := style.Transform{}, homeWobble
 	switch {
 	case lifted:
-		pose, motion = ui.Pose{Scale: homeLiftScale, Fade: homeLiftFade}, homeLift
+		// TODO(mygo 1.0): style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade homeLiftFade was left out)
+		pose, motion = style.Transform{Scale: homeLiftScale}, homeLift
 	case !sizing:
 		pose.X, pose.Y = jiggle, -jiggle
 	}
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	card.AnimatePose(pose, motion)
 	homeCardFrame(card, m, t)
 	switch {
 	case lifted:
-		card.ZIndex(3).Cursor(ui.CursorGrabbing)
+		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .ZIndex is an attribute now: put s.ZIndex(…) in the element's Style, given a signal or a function of the state
+		card.ZIndex(3).Cursor(style.CursorGrabbing)
 	case sizing || p.editing && d.front == m.id:
+		// TODO(mygo 1.0): .ZIndex is an attribute now: put s.ZIndex(…) in the element's Style, given a signal or a function of the state
 		card.ZIndex(2)
-	case p.week.raises(c, m.id):
+	case p.week.raises(m.id):
 		// 浮层伸出卡片压在后面的卡片上：卡片互为兄弟，提层即可
+		// TODO(mygo 1.0): .ZIndex is an attribute now: put s.ZIndex(…) in the element's Style, given a signal or a function of the state
 		card.ZIndex(1)
 	}
 	if p.editing && !lifted {
-		card.Cursor(ui.CursorGrab)
+		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
+		card.Cursor(style.CursorGrab)
 	}
 	a.rowMenu(card, "card:"+m.id, msgs.HomeModuleActionsQuoted(homeModuleTitle(msgs, m.id)), func() []menuItem { return a.homeCardMenu(p, m, i, n) })
 	card.OnShortcut(moveMods(), ui.KeyLeft, func() { a.homeMove(m.id, -1) })
 	card.OnShortcut(moveMods(), ui.KeyRight, func() { a.homeMove(m.id, 1) })
 	card.Children(func() {
 		// 编辑模式里内容不接指针，按在卡片哪里都是拖卡片
-		homeCardFace(c, m, k.block, p.editing)
+		homeCardFace(m, k.block, p.editing)
 		if p.editing && !lifted {
-			a.homeEditChrome(c, d, grid, m, w0, full)
+			a.homeEditChrome(d, grid, m, w0, full)
 		}
 	})
 }
@@ -365,22 +409,24 @@ func homeCardFrame(card ui.Element, m homeModule, t *ui.Theme) {
 }
 
 // homeCardFace 是卡片里的标题行和正文；inert 时内容不接指针。
-func homeCardFace(c *ui.Context, m homeModule, b homeBlock, inert bool) {
+func homeCardFace(m homeModule, b homeBlock, inert bool) {
+	c := ui.Current()
 	if !m.bare {
 		msgs := locales.In(c.Locale())
 		var right func()
 		if b.action != nil {
-			right = func() { b.action(c) }
+			right = func() { b.action() }
 		}
-		sectionHead(c, homeModuleTitle(msgs, m.id), b.meta, right).MinHeight(ctrlH).Shrink(0).IgnoreInput(inert)
+		sectionHead(homeModuleTitle(msgs, m.id), b.meta, right).Style(style.MinHeight(ctrlH), style.NoShrink(true)).IgnoreInput(inert)
 	}
-	ui.Column(c).Grow(1).MinHeight(0).IgnoreInput(inert).Children(func() { b.body(c) })
+	ui.Column().Style(style.Grow(1), style.MinHeight(0)).IgnoreInput(inert).Children(func() { b.body() })
 }
 
 // homeHold 跟着卡片上的按压走：平时长按拎起并进编辑，编辑模式里拖过 homeSlop 拎起；
 // 松手按落点换位，系统收走按压或按 Esc 就放回原位。平时按在卡片里的按钮、封面上的按压
 // 归它们自己，不算在卡片上。x、y 是卡片这一帧在网格里的位置。
-func (a *app) homeHold(c *ui.Context, p *homePage, d *homeDrag, grid, card ui.Element, id string, x, y float32) {
+func (a *app) homeHold(p *homePage, d *homeDrag, grid, card ui.Element, id string, x, y float32) {
+	c := ui.Current()
 	b, held := card.PressedButton()
 	held = held && b == 0
 	card.Dragged() // 按着时指针一动就出帧
@@ -389,6 +435,7 @@ func (a *app) homeHold(c *ui.Context, p *homePage, d *homeDrag, grid, card ui.El
 			gx, gy, _ := grid.PointerPosition()
 			*d = homeDrag{gesture: homeArmed, id: id, since: c.Now(), x0: gx, y0: gy, px: gx, py: gy, offX: gx - x, offY: gy - y, front: d.front}
 			if !p.editing {
+				// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 				c.After(homeHoldFor)
 			}
 		}
@@ -409,6 +456,7 @@ func (a *app) homeHold(c *ui.Context, p *homePage, d *homeDrag, grid, card ui.El
 			d.front = id
 		}
 		d.end()
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 		return
 	}
@@ -428,6 +476,7 @@ func (a *app) homeHold(c *ui.Context, p *homePage, d *homeDrag, grid, card ui.El
 			d.gesture = homeLifted
 			c.Invalidate()
 		default:
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(homeHoldFor - long)
 		}
 	case homeLifted:
@@ -497,52 +546,58 @@ const (
 )
 
 // 编辑模式里卡片左上角的移除钮和右下角的改宽把手，都压在卡片内容上。w0 是卡片改宽前的宽度。
-func (a *app) homeEditChrome(c *ui.Context, d *homeDrag, grid ui.Element, m homeModule, w0, full float32) {
+func (a *app) homeEditChrome(d *homeDrag, grid ui.Element, m homeModule, w0, full float32) {
+	c := ui.Current()
 	t := c.Theme()
 	msgs := locales.In(c.Locale())
 	title := homeModuleTitle(msgs, m.id)
 	def := homeDefaults()
-	rm := ui.ButtonBase(c.Key("homeRemove")).Label(msgs.HomeRemoveModule(title)).Tooltip(msgs.HomeRemoveFromHome()).
-		Absolute().Left(homeRemoveAt).Top(homeRemoveAt).Size(homeRemoveD, homeRemoveD).Radius(homeRemoveD / 2).Center().ZIndex(2)
-	navGlass(rm).Children(func() { ui.Icon(c, iconMinus).Size(12, 12) }).
+	rm := ui.ButtonBase().Key("homeRemove").Label(msgs.HomeRemoveModule(title)).Tooltip(msgs.HomeRemoveFromHome()).
+		Style(style.Position(style.Absolute), style.Left(homeRemoveAt), style.Top(homeRemoveAt), style.Radius(homeRemoveD/2), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(2)).Size(homeRemoveD, homeRemoveD)
+	navGlass(rm).Children(func() { ui.Icon(iconMinus).Size(12, 12) }).
 		OnClick(func() { a.setHomeLayout(home.Hide(a.cfg.Home, def, m.id)) })
 	span := a.homeSpan(m.id)
 	next := msgs.HomeWidthFull()
 	if span == home.Full {
 		next = msgs.HomeWidthHalf()
 	}
-	ink, glow := ui.RGBA(17, 17, 17, 0.82), ui.RGBA(255, 255, 255, 0.9)
+	ink, glow := style.RGBA(17, 17, 17, 0.82), style.RGBA(255, 255, 255, 0.9)
 	if t.Dark {
-		ink, glow = ui.RGBA(255, 255, 255, 0.9), ui.RGBA(0, 0, 0, 0.5)
+		ink, glow = style.RGBA(255, 255, 255, 0.9), style.RGBA(0, 0, 0, 0.5)
 	}
-	handle := ui.ButtonBase(c.Key("homeResize")).Label(msgs.HomeResizeModule(title, next)).Tooltip(msgs.HomeResizeTooltip(next)).
-		Absolute().Right(0).Bottom(0).Size(homeHandleD, homeHandleD).ZIndex(2).Cursor(ui.CursorResizeEW).
+	handle := ui.ButtonBase().Key("homeResize").Label(msgs.HomeResizeModule(title, next)).Tooltip(msgs.HomeResizeTooltip(next)).
+		Style(style.Position(style.Absolute), style.Right(0), style.Bottom(0), style.ZIndex(2), style.Cursor(style.CursorResizeEW)).Size(homeHandleD, homeHandleD).
 		Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, g := range iconResizeGlow {
-				ui.Icon(c, g).Size(homeHandleD, homeHandleD).TextColor(glow).Absolute().Left(0).Top(0)
+				ui.Icon(g).Size(homeHandleD, homeHandleD).Style(style.TextColor(glow), style.Position(style.Absolute), style.Left(0), style.Top(0))
 			}
-			ui.Icon(c, iconResizeHandle).Size(homeHandleD, homeHandleD).TextColor(ink).Absolute().Left(0).Top(0)
+			ui.Icon(iconResizeHandle).Size(homeHandleD, homeHandleD).Style(style.TextColor(ink), style.Position(style.Absolute), style.Left(0), style.Top(0))
 		})
 	// 钉在原地的 Draggable：拖过了就不算单击，单击和拖动由松手时一并定夺
 	handle.Draggable(nil, ui.DraggableOptions{Axis: ui.Horizontal, Bounds: &ui.Rect{}, Rigid: true})
+	// TODO(mygo 1.0): PressedButton is gone: read Button of .OnPointer's ui.PointerEvent
 	b, held := handle.PressedButton()
 	held = held && b == 0
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case held && d.gesture == homeIdle:
 		gx, gy, _ := grid.PointerPosition()
 		*d = homeDrag{gesture: homeSizing, id: m.id, x0: gx, y0: gy, px: gx, py: gy, w0: w0, front: d.front}
+		// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 		c.Invalidate()
 	case d.gesture != homeSizing || d.id != m.id:
 	case held:
+		// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 		d.moved = d.moved || handle.Dragging()
 		snap := msgs.HomeWidthHalf()
 		if home.SnapSpan(d.width(full), full, span) == home.Full {
 			snap = msgs.HomeWidthFull()
 		}
-		chip := ui.Box(c.Key("homeSnap")).Absolute().Right(homeSnapRight).Bottom(homeSnapBottom).Height(homeSnapH).
-			Padding(0, 10).Radius(homeSnapH/2).Center().ZIndex(2).TransformOrigin(1, 0.5).AccessHidden(true)
-		navGlass(chip).Children(func() { ui.Text(c, snap).FontSize(fontSmall).FontWeight(600).SingleLine() })
-		popIn(c, chip, homeSnapFrom, 0, menuExit)
+		// TODO(mygo 1.0): a transform's origin is an attribute in 1.0 (s.Origin(x, y), fractions of the box, its center when not set)
+		chip := ui.Box().Key("homeSnap").Style(style.Position(style.Absolute), style.Right(homeSnapRight), style.Bottom(homeSnapBottom), style.Height(homeSnapH), style.Padding(0, 10), style.Radius(homeSnapH/2), style.Align(style.Center), style.Justify(style.Center), style.ZIndex(2)).TransformOrigin(1, 0.5).AccessHidden(true)
+		navGlass(chip).Children(func() { ui.Text(snap).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true)) })
+		popIn(chip, homeSnapFrom, 0, menuExit)
 	default:
 		if d.moved {
 			a.setHomeLayout(home.SetSpan(a.cfg.Home, def, m.id, home.SnapSpan(d.width(full), full, span)))
@@ -564,12 +619,12 @@ const (
 )
 
 func homeEmptyBody(m homeModule) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		t := c.Theme()
+	return func() {
+		c := ui.Current()
 		msgs := locales.In(c.Locale())
-		ui.Column(c).Grow(1).Center().Gap(6).Children(func() {
-			ui.Text(c, msgs.HomeNoContent()).FontSize(fontBody).FontWeight(600).SingleLine()
-			ui.Text(c, homeEmptyHintText(msgs, m.id)).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6)).Children(func() {
+			ui.Text(msgs.HomeNoContent()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(homeEmptyHintText(msgs, m.id)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 		})
 	}
 }

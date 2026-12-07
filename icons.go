@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/lineicon"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -95,14 +96,14 @@ func cachedLineSVG(ic *lineicon.Icon, stroke float64, variant lineicon.Variant, 
 	return svg
 }
 
-func colorHex(c ui.Color) string {
+func colorHex(c style.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
 }
 
 // linePaletteFor 按 Kubai Line 规范推导双色浅色（42%）与面性填充色（20%），兼容浅色与深色画布。
-func linePaletteFor(ink, bg ui.Color) lineicon.RenderColors {
+func linePaletteFor(ink, bg style.Color) lineicon.RenderColors {
 	if bg.A == 0 {
-		bg = ui.RGB(255, 255, 255)
+		bg = style.RGB(255, 255, 255)
 	}
 	// Mix(other, t) = c*(1-t) + other*t，所以混向背景 58% 得 42% 墨色，混向背景 80% 得 20% 墨色。
 	light := ink.Mix(bg, 0.58)

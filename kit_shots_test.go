@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -102,36 +103,50 @@ func kitShotCases() []kitShotCase {
 		{
 			name: "buttons", themes: both, w: 1180, h: 120,
 			cells: []string{"开始阅读", "保存", "筛选", "重试", "刷新", "次要操作", "重置", "移除书库", "查看全部"},
-			body: func(c *ui.Context, l *labState) {
-				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-					kitButton(c.Key("b-primary"), "开始阅读", kitButtonOpts{Variant: btnPrimary, Icon: iconPlay})
-					settingsSolidButton(c, "b-solid", "保存", false, func() {})
-					pill(c.Key("b-pill"), "筛选", iconFilter)
-					softButton(c.Key("b-soft"), "重试")
-					iconPill(c.Key("b-icon"), "刷新", iconRefresh)
-					kitButton(c.Key("b-sec"), "次要操作", kitButtonOpts{Variant: btnSecondary})
-					kitButton(c.Key("b-ghost"), "重置", kitButtonOpts{Variant: btnGhost, Icon: iconRefresh})
-					kitButton(c.Key("b-danger"), "移除书库", kitButtonOpts{Variant: btnDanger, Icon: iconTrash})
-					linkButton(c, "查看全部", func() {})
+			body: func(l *labState) {
+				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("开始阅读", kitButtonOpts{Variant: btnPrimary, Icon: iconPlay})
+					settingsSolidButton("b-solid", "保存", false, func() {})
+					// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
+					pill("筛选", iconFilter)
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton("重试")
+					// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
+					iconPill("刷新", iconRefresh)
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("次要操作", kitButtonOpts{Variant: btnSecondary})
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("重置", kitButtonOpts{Variant: btnGhost, Icon: iconRefresh})
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("移除书库", kitButtonOpts{Variant: btnDanger, Icon: iconTrash})
+					linkButton("查看全部", func() {})
 				})
 			},
 		},
 		{
 			name: "primary", themes: both, w: 980, h: 120,
 			cells: []string{"开始阅读", "保存", "封面色", "播放", "手写封面色"},
-			body: func(c *ui.Context, l *labState) {
-				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+			body: func(l *labState) {
+				c := ui.Current()
+				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
 					accent := hsl(214, 0.72, pickAlpha(c.Theme().Dark, 0.72, 0.38))
-					kitButton(c.Key("p-primary"), "开始阅读", kitButtonOpts{Variant: btnPrimary, Icon: iconPlay})
-					settingsSolidButton(c, "p-solid", "保存", false, func() {})
-					kitButton(c.Key("p-accent"), "封面色", kitButtonOpts{Variant: btnPrimary, Accent: accent, OnAccent: pickAccentInk(c.Theme().Dark)})
-					kitIconButton(c.Key("p-icon"), "播放", iconPlay, kitButtonOpts{Variant: btnPrimary})
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("开始阅读", kitButtonOpts{Variant: btnPrimary, Icon: iconPlay})
+					settingsSolidButton("p-solid", "保存", false, func() {})
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("封面色", kitButtonOpts{Variant: btnPrimary, Accent: accent, OnAccent: pickAccentInk(c.Theme().Dark)})
+					// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
+					kitIconButton("播放", iconPlay, kitButtonOpts{Variant: btnPrimary})
 					on := pickAccentInk(c.Theme().Dark)
-					solidFace(c, ui.ButtonBase(c.Key("p-hand")).Label("手写封面色").Height(36).Padding(0, 18, 0, 16).Gap(8).Radius(18), accent, 18).
+					solidFace(ui.ButtonBase().Key("p-hand").Label("手写封面色").Style(style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18)), accent, 18).
 						Children(func() {
-							ui.Icon(c, iconPlay).Size(13, 13).TextColor(on)
-							ui.Text(c, "开始阅读").FontSize(fontBody).FontWeight(600).TextColor(on)
-							ui.Text(c, "第 12 话").FontSize(fontBody).TextColor(on).Opacity(0.7).SingleLine()
+							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Icon(iconPlay).Size(13, 13).Style(style.TextColor(on))
+							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text("开始阅读").Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+							// TODO(mygo 1.0): .TextColor(on) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text("第 12 话").Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true))
 						})
 				})
 			},
@@ -139,71 +154,87 @@ func kitShotCases() []kitShotCase {
 		{
 			name: "inputs", themes: both, w: 1100, h: 120, padX: 40,
 			cells: []string{"本机端口", "服务器地址", "搜索书库", "画质"},
-			body: func(c *ui.Context, l *labState) {
+			body: func(l *labState) {
 				// 格距大于 padX，截图不带进邻格
-				ui.Row(c).Gap(56).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Gap(56), style.Align(style.Center)).Children(func() {
 					l.inputNum, l.inputSearch, l.inputPwd = "4567", "上下文", "80"
-					kitTextInput(c.Key("in-a"), &l.inputNum, kitInputOpts{Label: "本机端口", Size: sizeSM, Width: 110})
-					kitTextInput(c.Key("in-b"), &l.inputText, kitInputOpts{Label: "服务器地址", Placeholder: "https://", Width: 240})
-					kitTextInput(c.Key("in-c"), &l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Search: true, Width: 220})
-					kitTextInput(c.Key("in-d"), &l.inputPwd, kitInputOpts{Label: "画质", Placeholder: "默认", Unit: "%", Size: sizeSM, Width: 84})
+					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+					kitTextInput(&l.inputNum, kitInputOpts{Label: "本机端口", Size: sizeSM, Width: 110})
+					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+					kitTextInput(&l.inputText, kitInputOpts{Label: "服务器地址", Placeholder: "https://", Width: 240})
+					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+					kitTextInput(&l.inputSearch, kitInputOpts{Label: "搜索书库", Placeholder: "搜索书库…", Search: true, Width: 220})
+					// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+					kitTextInput(&l.inputPwd, kitInputOpts{Label: "画质", Placeholder: "默认", Unit: "%", Size: sizeSM, Width: 84})
 				})
 			},
 		},
 		{
 			name: "glass-canvas", themes: both, w: 760, h: 120,
 			cells: []string{"筛选", "重试", "刷新", "已选中"},
-			body: func(c *ui.Context, l *labState) {
-				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-					pill(c.Key("g-pill"), "筛选", iconFilter)
-					softButton(c.Key("g-soft"), "重试")
-					iconPill(c.Key("g-icon"), "刷新", iconRefresh)
-					kitButton(c.Key("g-on"), "已选中", kitButtonOpts{Variant: btnGlass, On: true, Icon: iconMulti})
+			body: func(l *labState) {
+				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
+					pill("筛选", iconFilter)
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton("重试")
+					// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
+					iconPill("刷新", iconRefresh)
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("已选中", kitButtonOpts{Variant: btnGlass, On: true, Icon: iconMulti})
 				})
 			},
 		},
 		{
 			name: "glass-buttons-covers", themes: both, bg: labBgCovers, w: 760, h: 120,
 			cells: []string{"筛选", "重试", "刷新", "已选中"},
-			body: func(c *ui.Context, l *labState) {
-				ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
-					pill(c.Key("g-pill"), "筛选", iconFilter)
-					softButton(c.Key("g-soft"), "重试")
-					iconPill(c.Key("g-icon"), "刷新", iconRefresh)
-					kitButton(c.Key("g-on"), "已选中", kitButtonOpts{Variant: btnGlass, On: true, Icon: iconMulti})
+			body: func(l *labState) {
+				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
+					pill("筛选", iconFilter)
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton("重试")
+					// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
+					iconPill("刷新", iconRefresh)
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton("已选中", kitButtonOpts{Variant: btnGlass, On: true, Icon: iconMulti})
 				})
 			},
 		},
 		{
 			name: "lens", themes: both, w: 980, h: 120,
 			cells: []string{"开关甲", "开关乙", "滑块", "全部", "未读"},
-			body: func(c *ui.Context, l *labState) {
-				ui.Row(c).Gap(28).AlignItems(ui.Center).Children(func() {
-					toggle(c.Key("t-a"), &l.toggleA).Label("开关甲")
-					toggle(c.Key("t-b"), &l.toggleB).Label("开关乙")
-					slider(c.Key("s-a"), &l.sliderVal, 0, 100).Label("滑块").Width(220)
-					capsuleTabs(c.Key("tabs"), &l.seg3, "全部", "未读", "离线")
+			body: func(l *labState) {
+				ui.Row().Style(style.Gap(28), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+					toggle(&l.toggleA).Label("开关甲")
+					// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+					toggle(&l.toggleB).Label("开关乙")
+					// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
+					slider(&l.sliderVal, 0, 100).Label("滑块").Style(style.Width(220))
+					// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+					capsuleTabs(&l.seg3, "全部", "未读", "离线")
 				})
 			},
 		},
 		{
 			name: "rows", themes: both, w: 980, h: 120,
 			cells: []string{"包含在全局更新", "迁移时删除旧下载", "液态玻璃", "磨砂"},
-			body: func(c *ui.Context, l *labState) {
-				ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Width(220).Children(func() {
-						checkRow(c, "r-a", "包含在全局更新", "", l.checkA, false, nil).OnClick(func() { l.checkA = !l.checkA })
+			body: func(l *labState) {
+				ui.Row().Style(style.Gap(16), style.Align(style.Center)).Children(func() {
+					ui.Box().Style(style.Width(220)).Children(func() {
+						checkRow("r-a", "包含在全局更新", "", l.checkA, false, nil).OnClick(func() { l.checkA = !l.checkA })
 					})
-					ui.Box(c).Width(220).Children(func() {
-						checkRow(c, "r-b", "迁移时删除旧下载", "", l.checkB, false, nil).OnClick(func() { l.checkB = !l.checkB })
+					ui.Box().Style(style.Width(220)).Children(func() {
+						checkRow("r-b", "迁移时删除旧下载", "", l.checkB, false, nil).OnClick(func() { l.checkB = !l.checkB })
 					})
-					ui.RadioGroup(c, func() {
-						ui.Row(c).Gap(16).Children(func() {
-							ui.Box(c).Width(200).Children(func() {
-								kitRadioRow(c, "r-liquid", &l.radioVal, "liquid", "液态玻璃", "", false)
+					ui.RadioGroup(func() {
+						ui.Row().Style(style.Gap(16)).Children(func() {
+							ui.Box().Style(style.Width(200)).Children(func() {
+								kitRadioRow("r-liquid", &l.radioVal, "liquid", "液态玻璃", "", false)
 							})
-							ui.Box(c).Width(200).Children(func() {
-								kitRadioRow(c, "r-frost", &l.radioVal, "frost", "磨砂", "", false)
+							ui.Box().Style(style.Width(200)).Children(func() {
+								kitRadioRow("r-frost", &l.radioVal, "frost", "磨砂", "", false)
 							})
 						})
 					})
@@ -212,7 +243,7 @@ func kitShotCases() []kitShotCase {
 		},
 		{
 			name: "settings", themes: both, w: 760, h: 620,
-			body: func(c *ui.Context, l *labState) { l.composeSettings(c) },
+			body: func(l *labState) { l.composeSettings() },
 		},
 		{
 			name: "toolbar-covers", themes: both, w: 900, h: 300,
@@ -221,22 +252,24 @@ func kitShotCases() []kitShotCase {
 					panic(err)
 				}
 			},
-			body: func(c *ui.Context, l *labState) { l.composeToolbar(c) },
+			body: func(l *labState) { l.composeToolbar() },
 		},
 		{
 			name: "detail", themes: both, w: 900, h: 260,
 			cells: []string{"开始阅读 第 12 话", "已在书库", "稍后再看"},
-			body:  func(c *ui.Context, l *labState) { l.composeDetail(c) },
+			body:  func(l *labState) { l.composeDetail() },
 		},
-		{name: "film-toggle", themes: both, w: 220, h: 64, film: "开关乙", body: func(c *ui.Context, l *labState) {
-			toggle(c.Key("t-b"), &l.toggleB).Label("开关乙")
+		{name: "film-toggle", themes: both, w: 220, h: 64, film: "开关乙", body: func(l *labState) {
+			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+			toggle(&l.toggleB).Label("开关乙")
 		}},
-		{name: "film-tabs", themes: both, w: 320, h: 64, film: "离线", body: func(c *ui.Context, l *labState) {
-			capsuleTabs(c.Key("tabs"), &l.seg3, "全部", "未读", "离线")
+		{name: "film-tabs", themes: both, w: 320, h: 64, film: "离线", body: func(l *labState) {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&l.seg3, "全部", "未读", "离线")
 		}},
-		{name: "film-check", themes: both, w: 300, h: 64, film: "迁移时删除旧下载", body: func(c *ui.Context, l *labState) {
-			ui.Box(c).Width(240).Children(func() {
-				checkRow(c, "r-b", "迁移时删除旧下载", "", l.checkB, false, nil).OnClick(func() { l.checkB = !l.checkB })
+		{name: "film-check", themes: both, w: 300, h: 64, film: "迁移时删除旧下载", body: func(l *labState) {
+			ui.Box().Style(style.Width(240)).Children(func() {
+				checkRow("r-b", "迁移时删除旧下载", "", l.checkB, false, nil).OnClick(func() { l.checkB = !l.checkB })
 			})
 		}},
 	}
@@ -244,22 +277,23 @@ func kitShotCases() []kitShotCase {
 
 // kitStageView 把场景画在 Lab 的背景与主题上，带真实应用的菜单层。
 func kitStageView(l *labState, dark bool, body func(c *ui.Context, l *labState)) func(c *ui.Context) {
-	return func(c *ui.Context) {
+	return func() {
+		c := ui.Current()
 		l.host.now = c.Now()
-		l.host.reduceMotion = kitPrefs(c).ReduceMotion
+		l.host.reduceMotion = kitPrefs().ReduceMotion
 		if dark {
 			c.SetTheme(darkTheme)
 		} else {
 			c.SetTheme(lightTheme)
 		}
-		root := ui.Box(c).Fill().Background(c.Theme().Background)
+		root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 		root.Children(func() {
-			l.backdropLayer(c)
-			ui.Box(c.Key("kit-stage")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Padding(28).Children(func() {
-				body(c, l)
+			l.backdropLayer()
+			ui.Box().Key("kit-stage").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0), style.Padding(28)).Children(func() {
+				body(l)
 			})
 			b := root.LayoutBounds()
-			l.host.menuView(c, b.W, b.H)
+			l.host.menuView(b.W, b.H)
 		})
 		l.host.sweepMenus()
 	}

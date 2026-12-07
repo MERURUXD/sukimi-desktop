@@ -150,6 +150,7 @@ func TestStripWidthZooms(t *testing.T) {
 		t.Errorf("捏合没把长条调宽：%v", r.stripWidth)
 	}
 	// 测试工具的 Wheel 带不上按住的 Ctrl，直接给处理函数一个带 Ctrl 的滚轮
+	// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 	h.a.stripInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Ctrl, DY: 1})
 	if r.stripWidth != stripDefault*1.5-10 {
 		t.Errorf("Ctrl+滚轮往下没有调窄：%v", r.stripWidth)
@@ -171,6 +172,7 @@ func TestPagedZoomDragAndReset(t *testing.T) {
 	if r.zoom != 1.5 {
 		t.Fatalf("捏合没有放大：%v", r.zoom)
 	}
+	// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 	h.a.pagedInput(ui.InputEvent{Kind: ui.InputScroll, Mods: ui.Ctrl, DY: -1, X: 500, Y: 400})
 	if r.zoom != 1.5*1.25 {
 		t.Fatalf("Ctrl+滚轮往上没有放大：%v", r.zoom)

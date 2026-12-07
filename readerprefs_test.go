@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -201,7 +202,7 @@ func TestBackgroundChoiceColorsReader(t *testing.T) {
 	panelClick(h, black)
 	h.tt.ClickAt(500, 400) // 关面板
 	h.settle()
-	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, ui.Hex("#000000")) {
+	if got := h.tt.Image().RGBAAt(4, 350); !sameColor(got, s.Hex("#000000")) {
 		t.Errorf("背景没换成黑色：%v", got)
 	}
 	if savedConfig(h).ReaderBg != "black" {

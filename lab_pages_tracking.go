@@ -6,6 +6,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/bangumi"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -130,14 +131,16 @@ func (l *labState) tracks() *labTrackData {
 
 // trackingPage 展示详情页右侧的追踪栏和它打开的几种追踪面板。按钮会改服务端的追踪记录，
 // Lab 没连服务端，追踪栏和面板都不接指针。
-func (l *labState) trackingPage(c *ui.Context) {
+func (l *labState) trackingPage() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	td := l.tracks()
 	a := l.host
 
-	l.labSpecimen(c, m.LabTrackAside(), "trackAside · bgmBoundHead · bgmGuessHead · otherTrackersRow", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("track-aside-tabs"), &td.asideIdx, m.LabTrackBound(), m.LabTrackGuess(), m.LabTrackNotFound(), m.LabTrackSignedOut())
+	l.labSpecimen(m.LabTrackAside(), "trackAside · bgmBoundHead · bgmGuessHead · otherTrackersRow", func() {
+		ui.Row().Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&td.asideIdx, m.LabTrackBound(), m.LabTrackGuess(), m.LabTrackNotFound(), m.LabTrackSignedOut())
 		})
 		w := td.works[td.asideIdx]
 		// 追踪网站列表是全局的；「未登录」只在画这一栏时换成全部退出的列表，画完换回，面板照旧
@@ -145,16 +148,17 @@ func (l *labState) trackingPage(c *ui.Context) {
 		if td.asideIdx == 3 {
 			tr.trackers = td.signedOut
 		}
-		ui.Column(c.Key("track-aside-" + strconv.Itoa(td.asideIdx))).Width(asideW).IgnoreInput(true).Children(func() {
-			a.trackAside(c, &detail{m: w})
+		ui.Column().Key("track-aside-" + strconv.Itoa(td.asideIdx)).Style(style.Width(asideW)).IgnoreInput(true).Children(func() {
+			a.trackAside(&detail{m: w})
 		})
 		tr.trackers = td.trackers
-		l.trackInertNote(c)
+		l.trackInertNote()
 	})
 
-	l.labSpecimen(c, m.LabTrackSheets(), "allTrackersSheet · editTrackSheet · searchTrackSheet · bgmInfoSheet", func() {
-		ui.Row(c).Children(func() {
-			capsuleTabs(c.Key("track-sheet-tabs"), &td.sheetIdx, m.LabTrackSheetAll(), m.LabTrackSheetEdit(), m.LabTrackSheetSearch(), m.LabTrackSheetBgm(), m.LabTrackSheetBgmGuess())
+	l.labSpecimen(m.LabTrackSheets(), "allTrackersSheet · editTrackSheet · searchTrackSheet · bgmInfoSheet", func() {
+		ui.Row().Children(func() {
+			// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+			capsuleTabs(&td.sheetIdx, m.LabTrackSheetAll(), m.LabTrackSheetEdit(), m.LabTrackSheetSearch(), m.LabTrackSheetBgm(), m.LabTrackSheetBgmGuess())
 		})
 		sh := td.sheets[td.sheetIdx]
 		sh.open = true
@@ -165,60 +169,66 @@ func (l *labState) trackingPage(c *ui.Context) {
 		v := a.trackView(d.m.id)
 		// 宽度与 trackSheetsView 里各面板一致
 		width := [...]float32{440, 520, 540, 520, 520}[td.sheetIdx]
-		panel := ui.Column(c.Key("track-sheet-" + strconv.Itoa(td.sheetIdx))).Width(width).MaxHeight(640).IgnoreInput(true)
+		// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		panel := ui.Column().Key("track-sheet-"+strconv.Itoa(td.sheetIdx)).Style(style.Width(width), style.MaxHeight(640)).IgnoreInput(true)
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		navGlass(panel.Padding(20, 12, 20, 12).Radius(sheetR)).Children(func() {
 			switch sh.kind {
 			case trackSheetAll:
-				a.allTrackersSheet(c, d, sh, v)
+				a.allTrackersSheet(d, sh, v)
 			case trackSheetEdit:
-				a.editTrackSheet(c, d, sh, v)
+				a.editTrackSheet(d, sh, v)
 			case trackSheetSearch:
-				a.searchTrackSheet(c, d, sh, v)
+				a.searchTrackSheet(d, sh, v)
 			case trackSheetBgmInfo:
-				a.bgmInfoSheet(c, d, sh, v)
+				a.bgmInfoSheet(d, sh, v)
 			}
 		})
-		l.trackInertNote(c)
+		l.trackInertNote()
 	})
 
-	l.trackPartsSpecimen(c, td)
+	l.trackPartsSpecimen(td)
 }
 
 // trackPartsSpecimen 单独摆出两个面板用到的部件和它们的几种数据状态；这里不连服务端，点了只改 Lab 自己的值。
-func (l *labState) trackPartsSpecimen(c *ui.Context, td *labTrackData) {
+func (l *labState) trackPartsSpecimen(td *labTrackData) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	accent, onAccent := coverAccent(td.works[0], t)
-	l.labSpecimen(c, m.LabTrackParts(), "scoreScale · trackProgressCard · trackDateSpan · starMeter · shareBar · tagChips · choiceChips", func() {
-		ui.Column(c).Width(480).Gap(space5).Children(func() {
+	l.labSpecimen(m.LabTrackParts(), "scoreScale · trackProgressCard · trackDateSpan · starMeter · shareBar · tagChips · choiceChips", func() {
+		ui.Column().Style(style.Width(480), style.Gap(space5)).Children(func() {
 			score := func(i int) string { return m.TrackingScore(strconv.Itoa(i)) }
-			scoreScale(c, "lab-score10", 10, td.partScore, accent, onAccent, score, func(i int) { td.partScore = i })
-			scoreScale(c, "lab-score5", 5, td.partStars, accent, onAccent, score, func(i int) { td.partStars = i })
-			trackProgressCard(c, "lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
-			trackProgressCard(c, "lab-progress-open", 12, 0, 0, accent, func(float64) {})
-			trackDateSpan(c, "2025-03-14", "2025-11-02")
-			trackDateSpan(c, "2025-03-14", "")
-			trackDateSpan(c, "", "")
-			ui.Row(c).Gap(space5).Wrap().Children(func() {
+			scoreScale("lab-score10", 10, td.partScore, accent, onAccent, score, func(i int) { td.partScore = i })
+			scoreScale("lab-score5", 5, td.partStars, accent, onAccent, score, func(i int) { td.partStars = i })
+			trackProgressCard("lab-progress", td.partRead, 96, 96, accent, func(delta float64) { td.partRead = max(0, min(96, td.partRead+delta)) })
+			trackProgressCard("lab-progress-open", 12, 0, 0, accent, func(float64) {})
+			trackDateSpan("2025-03-14", "2025-11-02")
+			trackDateSpan("2025-03-14", "")
+			trackDateSpan("", "")
+			ui.Row().Style(style.Gap(space5), style.Wrap(true)).Children(func() {
 				for _, s := range []float64{9.6, 8.4, 6.1, 3.0} {
 					label := strconv.FormatFloat(s, 'f', 1, 64)
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						starMeter(c, s, 16, accent, m.TrackingBangumiScore(label))
-						ui.Text(c, label).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum")
+					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+						starMeter(s, 16, accent, m.TrackingBangumiScore(label))
+						ui.Text(label).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
 					})
 				}
 			})
 			if p := l.host.bangumiData().mangas[td.works[0].id]; p != nil && p.view.Subject != nil {
 				s := p.view.Subject
-				shareBar(c, collectionSegs(m, s.Collection, accent, t.Dark), func(seg shareSeg) string { return m.TrackingReadersByStatus(seg.name, seg.n) })
-				tagChips(c, s.Tags, 10)
+				shareBar(collectionSegs(m, s.Collection, accent, t.Dark), func(seg shareSeg) string { return m.TrackingReadersByStatus(seg.name, seg.n) })
+				tagChips(s.Tags, 10)
 			}
 			statuses := []string{m.TrackingStatusReading(), m.TrackingStatusCompleted(), m.TrackingStatusOnHold(), m.TrackingStatusDropped(), m.TrackingStatusPlan(), m.TrackingStatusRereading()}
-			choiceChips(c, "lab-status-chips", &td.partStatus, statuses...)
+			choiceChips("lab-status-chips", &td.partStatus, statuses...)
 		})
 	})
 }
 
-func (l *labState) trackInertNote(c *ui.Context) {
-	ui.Text(c, locales.In(c.Locale()).LabTrackInertHint()).FontSize(fontSmall).TextColor(kitTokens(c).InkMuted).Wrap()
+func (l *labState) trackInertNote() {
+	c := ui.Current()
+	// TODO(mygo 1.0): .TextColor(kitTokens().InkMuted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(locales.In(c.Locale()).LabTrackInertHint()).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkMuted))
 }

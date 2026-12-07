@@ -129,7 +129,8 @@ func (a *app) nsfwBlurLevel(img ui.Element, m *manga, show bool) float32 {
 	return img.AnimateTo(nsfwBlurKey{m.id}, target, nsfwBlurAnim)
 }
 
-func (a *app) toggleNSFWReveal(c *ui.Context) {
+func (a *app) toggleNSFWReveal() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	a.nsfwRevealed = !a.nsfwRevealed
 	if a.nsfwRevealed {
@@ -240,7 +241,8 @@ func (a *app) allNSFW(ms []*manga) bool {
 	return len(ms) > 0
 }
 
-func (a *app) nsfwSettings(c *ui.Context) {
+func (a *app) nsfwSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	if a.settingsFresh {
 		a.loadMarks(marks.NSFW)
@@ -248,24 +250,24 @@ func (a *app) nsfwSettings(c *ui.Context) {
 			a.openBrowse()
 		}
 	}
-	settingsSection(c, m.LibraryPrivacy(), "", func() {
-		if settingSwitch(c, m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), a.cfg.nsfwHide(), false) {
+	settingsSection(m.LibraryPrivacy(), "", func() {
+		if settingSwitch(m.LibraryHideNSFW(), m.LibraryHideNSFWHint(), a.cfg.nsfwHide(), false) {
 			a.cfg.NSFWHide = onOff(!a.cfg.nsfwHide())
 			a.saveConfig()
 		}
-		if settingSwitch(c, m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), a.cfg.nsfwBlur(), false) {
+		if settingSwitch(m.LibraryBlurNSFWCovers(), m.LibraryBlurNSFWHint(), a.cfg.nsfwBlur(), false) {
 			a.cfg.setNSFWBlur(!a.cfg.nsfwBlur())
 			a.saveConfig()
 		}
-		if settingSwitch(c, m.LibraryRevealTemporarily(), m.LibraryRevealTemporarilyHint(), a.nsfwRevealed, false) {
+		if settingSwitch(m.LibraryRevealTemporarily(), m.LibraryRevealTemporarilyHint(), a.nsfwRevealed, false) {
 			a.nsfwRevealed = !a.nsfwRevealed
 		}
 		if !a.marksReady(marks.NSFW) {
 			switch l := a.marks.loads[marks.NSFW]; {
 			case a.marks.noUser:
-				settingsNote(c, m.LibraryNSFWNoUser())
+				settingsNote(m.LibraryNSFWNoUser())
 			case l != nil && l.err != nil && !l.busy:
-				settingsProblem(c, m.LibraryNSFWLoadFailed(l.err(m)), func() { a.loadMarks(marks.NSFW) })
+				settingsProblem(m.LibraryNSFWLoadFailed(l.err(m)), func() { a.loadMarks(marks.NSFW) })
 			}
 			return
 		}
@@ -289,7 +291,7 @@ func (a *app) nsfwSettings(c *ui.Context) {
 		if n > 0 {
 			value = m.SettingsNSFWMarkedCount(n)
 		}
-		settingsLink(c, "settings-nsfw-marks", m.SettingsNSFWMarks(), "", value, func() { a.openSettingsPage(pageNSFWMarks) })
+		settingsLink("settings-nsfw-marks", m.SettingsNSFWMarks(), "", value, func() { a.openSettingsPage(pageNSFWMarks) })
 	})
 }
 
@@ -311,37 +313,40 @@ func (a *app) nsfwTargets() (cats []category, sources []source) {
 }
 
 // nsfwMarksPage 是「外观 › NSFW 分类与来源」二级页：整个分类或来源的作品都按 NSFW 处理。
-func (a *app) nsfwMarksPage(c *ui.Context) {
+func (a *app) nsfwMarksPage() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	if !a.marksReady(marks.NSFW) {
-		settingsSection(c, "", "", func() { settingsLoading(c) })
+		settingsSection("", "", func() { settingsLoading() })
 		return
 	}
 	k := a.nsfwMarks()
 	cats, sources := a.nsfwTargets()
 	if len(cats) == 0 && len(sources) == 0 {
-		settingsSection(c, "", "", func() { settingsNote(c, m.SettingsNSFWMarksEmpty()) })
+		settingsSection("", "", func() { settingsNote(m.SettingsNSFWMarksEmpty()) })
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(cats) > 0 {
-		settingsSection(c, m.LibraryAllCategoryNSFW(), "", func() {
+		settingsSection(m.LibraryAllCategoryNSFW(), "", func() {
 			for _, cat := range cats {
 				key := marks.NSFWCategoryKey(cat.id)
 				// 防止分类、来源与其他设置重名导致 UI 节点 key 冲突
-				ui.Column(c.Key(key)).Children(func() {
-					if settingSwitch(c, cat.name, "", k.Categories[cat.id], a.nsfwKeyPending(key)) {
+				ui.Column().Key(key).Children(func() {
+					if settingSwitch(cat.name, "", k.Categories[cat.id], a.nsfwKeyPending(key)) {
 						a.setNSFWCategory(cat.id, !k.Categories[cat.id])
 					}
 				})
 			}
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(sources) > 0 {
-		settingsSection(c, m.LibraryAllSourceNSFW(), m.LibraryAllSourceNSFWHint(), func() {
+		settingsSection(m.LibraryAllSourceNSFW(), m.LibraryAllSourceNSFWHint(), func() {
 			for _, s := range sources {
 				key := marks.NSFWSourceKey(s.id)
-				ui.Column(c.Key(key)).Children(func() {
-					if settingSwitch(c, s.name, languageName(locales.In(c.Locale()), langGroup(s.lang)), k.Sources[s.id], a.nsfwKeyPending(key)) {
+				ui.Column().Key(key).Children(func() {
+					if settingSwitch(s.name, languageName(locales.In(c.Locale()), langGroup(s.lang)), k.Sources[s.id], a.nsfwKeyPending(key)) {
 						a.setNSFWSource(s.id, !k.Sources[s.id])
 					}
 				})

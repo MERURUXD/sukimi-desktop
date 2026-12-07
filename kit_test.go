@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-func relLuminance(c ui.Color) float64 {
+func relLuminance(c s.Color) float64 {
 	ch := func(v uint8) float64 {
 		f := float64(v) / 255.0
 		if f <= 0.03928 {
@@ -19,7 +20,7 @@ func relLuminance(c ui.Color) float64 {
 	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
 }
 
-func contrastRatio(a, b ui.Color) float64 {
+func contrastRatio(a, b s.Color) float64 {
 	la, lb := relLuminance(a), relLuminance(b)
 	if la < lb {
 		la, lb = lb, la
@@ -63,27 +64,36 @@ func TestKitTokenContrast(t *testing.T) {
 func TestKitButtonVariantsAndStates(t *testing.T) {
 	clicks := 0
 	loadingClicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(lightTheme)
-		ui.Column(c).Fill().Padding(20).Gap(10).Children(func() {
-			if kitButton(c.Key("p"), "主操作", kitButtonOpts{Variant: btnPrimary, Size: sizeMD, Icon: iconPlay}).Clicked() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(10)).Children(func() {
+			// TODO(mygo 1.0): this handler changes clicks, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+			kitButton("主操作", kitButtonOpts{Variant: btnPrimary, Size: sizeMD, Icon: iconPlay}).OnClick(func() {
 				clicks++
-			}
-			if kitButton(c.Key("s"), "次操作", kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).Clicked() {
+			})
+			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+			kitButton("次操作", kitButtonOpts{Variant: btnSecondary, Size: sizeSM}).OnClick(func() {
 				clicks++
-			}
-			if kitButton(c.Key("g"), "玻璃操作", kitButtonOpts{Variant: btnGlass, Size: sizeMD, On: true}).Clicked() {
+			})
+			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+			kitButton("玻璃操作", kitButtonOpts{Variant: btnGlass, Size: sizeMD, On: true}).OnClick(func() {
 				clicks++
-			}
-			if kitButton(c.Key("d"), "危险操作", kitButtonOpts{Variant: btnDanger, Size: sizeSM}).Clicked() {
+			})
+			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+			kitButton("危险操作", kitButtonOpts{Variant: btnDanger, Size: sizeSM}).OnClick(func() {
 				clicks++
-			}
-			if kitButton(c.Key("l"), "加载中", kitButtonOpts{Variant: btnPrimary, Loading: true}).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes loadingClicks, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+			kitButton("加载中", kitButtonOpts{Variant: btnPrimary, Loading: true}).OnClick(func() {
 				loadingClicks++
-			}
-			if kitIconButton(c.Key("i"), "图标按钮", iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).Clicked() {
+			})
+			// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
+			kitIconButton("图标按钮", iconRefresh, kitButtonOpts{Variant: btnGhost, Size: sizeSM}).OnClick(func() {
 				clicks++
-			}
+			})
 		})
 	}, 480, 360)
 
@@ -104,16 +114,18 @@ func TestKitButtonVariantsAndStates(t *testing.T) {
 func TestKitCheckAndRadioRows(t *testing.T) {
 	checked := false
 	choice := "a"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Column(c).Fill().Padding(16).Gap(6).Children(func() {
-			if kitCheckRow(c, "chk", "自动检查更新", "启动后静默检查", checked, false, nil).Clicked() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(6)).Children(func() {
+			// TODO(mygo 1.0): this handler changes checked, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			kitCheckRow("chk", "自动检查更新", "启动后静默检查", checked, false, nil).OnClick(func() {
 				checked = !checked
-			}
-			ui.RadioGroup(c, func() {
-				kitRadioRow(c, "rad-a", &choice, "a", "选项 A", "", false)
-				kitRadioRow(c, "rad-b", &choice, "b", "选项 B", "附带说明", false)
-			}).Gap(2)
+			})
+			ui.RadioGroup(func() {
+				kitRadioRow("rad-a", &choice, "a", "选项 A", "", false)
+				kitRadioRow("rad-b", &choice, "b", "选项 B", "附带说明", false)
+			}).Style(s.Gap(2))
 		})
 	}, 420, 260)
 
@@ -143,10 +155,12 @@ func TestKitTextInputAndClear(t *testing.T) {
 		{"en", "Clear"},
 	} {
 		val := "初始内容"
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
+			c := ui.Current()
 			c.SetTheme(lightTheme)
-			ui.Box(c).Fill().Padding(16).Children(func() {
-				kitTextInput(c.Key("field"), &val, kitInputOpts{
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+				kitTextInput(&val, kitInputOpts{
 					Label:     "Search",
 					Icon:      iconSearch,
 					Clearable: true,
@@ -168,12 +182,16 @@ func TestKitTextInputAndClear(t *testing.T) {
 
 func TestKitProgressAndSkeletonShimmer(t *testing.T) {
 	defer setKitPrefsOverride(kitPrefsOverride{})
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetTheme(darkTheme)
-		ui.Column(c).Fill().Padding(16).Gap(10).Children(func() {
-			kitProgressBar(c.Key("det"), 0.65, 6)
-			kitProgressBar(c.Key("indet"), -1, 6)
-			kitSkeleton(c.Key("sk"), 180, 20, 8)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+			// TODO(mygo 1.0): kitProgressBar no longer takes a context: give the key to the element it makes with .Key
+			kitProgressBar(0.65, 6)
+			// TODO(mygo 1.0): kitProgressBar no longer takes a context: give the key to the element it makes with .Key
+			kitProgressBar(-1, 6)
+			// TODO(mygo 1.0): kitSkeleton no longer takes a context: give the key to the element it makes with .Key
+			kitSkeleton(180, 20, 8)
 		})
 	}, 320, 140)
 	tt.Advance(300 * time.Millisecond)

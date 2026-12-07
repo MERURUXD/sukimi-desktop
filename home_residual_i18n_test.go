@@ -9,16 +9,18 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/home"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestHomeResidualErrorsFollowLocale(t *testing.T) {
 	var a app
 	var p homePage
-	tt := newTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			a.weekError(c, &p, locales.In(c.Locale()).HomeRetryWeek())
-			a.statsError(c, &p)
+	tt := newTester(func() {
+		c := ui.Current()
+		ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill)).Children(func() {
+			a.weekError(&p, locales.In(c.Locale()).HomeRetryWeek())
+			a.statsError(&p)
 		})
 	})
 	for _, test := range []struct {
@@ -71,12 +73,12 @@ func TestHomeResidualAlsoReadingProgress(t *testing.T) {
 	}}
 	for _, style := range []string{"regular", "ticket"} {
 		t.Run(style, func(t *testing.T) {
-			tt := newTester(func(c *ui.Context) {
+			tt := newTester(func() {
 				if style == "ticket" {
-					a.ticketAlso(c, &p, ticketGeoFor(1120, contThree))
+					a.ticketAlso(&p, ticketGeoFor(1120, contThree))
 				} else {
-					ui.Box(c).Size(1164, home.CardH).Children(func() {
-						a.contCard(c, &p, p.reads[0], 1164)
+					ui.Box().Size(1164, home.CardH).Children(func() {
+						a.contCard(&p, p.reads[0], 1164)
 					})
 				}
 			})
@@ -100,7 +102,7 @@ func TestHomeResidualStatFigureLabels(t *testing.T) {
 	var a app
 	s := home.Stats{First: time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC), Month: time.November}
 	s.WeekDone, s.WeekWorks, s.Streak, s.YearDone = 1, []int{1, 2}, 1, 1234
-	tt := newTester(func(c *ui.Context) { a.statsFigureRow(c, s, 1, statsColors(c.Theme()), 6) })
+	tt := newTester(func() { c := ui.Current(); a.statsFigureRow(s, 1, statsColors(c.Theme()), 6) })
 	tt.SetLocale("en")
 	assertHomeResidualLabels(t, tt,
 		"Finished this week 1 chapter", "Read this week 2 titles", "Current streak 1 day",

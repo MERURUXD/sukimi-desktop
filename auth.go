@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
+
 	"log"
 	"strconv"
 	"strings"
@@ -13,6 +13,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/internal/offline"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -388,77 +389,88 @@ func (a *app) dropLocalAddr() {
 	}
 }
 
-func (a *app) formFrame(c *ui.Context, title string, subtitle, body func()) {
+func (a *app) formFrame(title string, subtitle, body func()) {
+	c := ui.Current()
 	t := c.Theme()
-	root := ui.Box(c).Fill().Background(t.Background)
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
 	size := root.LayoutBounds()
 	root.Children(func() {
 		for _, g := range []struct{ x, y, r, dark, light float32 }{{0.32, 0.3, 0.42, 0.16, 0.09}, {0.7, 0.72, 0.36, 0.08, 0.05}} {
 			// 渐变到同色全透明而非 ui.Transparent（透明黑），避免边缘发灰
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).IgnoreInput(true).RadialGradient(ui.RadialGradient{
-				Stops:  []ui.GradientStop{{Color: t.Text.Alpha(pickAlpha(t.Dark, g.dark, g.light))}, {Color: t.Text.Alpha(0), At: 1}},
+			// TODO(mygo 1.0): .RadialGradient(ui.RadialGradient{Stops: []ui.GradientStop{{Color: style.Palette.Text.Alpha(pickAlpha(t.Dark, g.dark, g.light))}, {Color: style.Palette.Text.Alpha(0), At: 1}}, Center: ui.Point{X: g.x, Y: g.y}, Radius: g.r * max(size.W, size.H)}) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.RadialGradient(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(ui.RadialGradient{
+				Stops: []ui.GradientStop{{Color: style.Palette.
+					Text.Alpha(pickAlpha(t.Dark, g.dark, g.light))}, {Color: style.Palette.
+					Text.Alpha(0), At: 1}},
 				Center: ui.Point{X: g.x, Y: g.y},
 				Radius: g.r * max(size.W, size.H),
-			})
+			})).IgnoreInput(true)
+
 		}
 		// 窗口矮、表单长（初始化页四栏）时整页能滚，不裁掉提交按钮；底下的版本说明跟着内容走，不压在表单上
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c).MinHeight(size.H).AlignItems(ui.Center).Padding(64, 16, 22, 16).Children(func() {
-				ui.Box(c).Grow(1)
-				ui.Column(c).Width(360).Children(func() {
-					ui.Text(c, "Sukimi").FontSize(fontTitle).Bold()
-					ui.Text(c, title).FontSize(fontPage).Bold().LineHeight(1.25).Margin(26, 0, 6, 0)
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			// TODO(mygo 1.0): .MinHeight(size.H) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MinHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Style(style.MinHeight(size.H), style.Align(style.Center), style.Padding(64, 16, 22, 16)).Children(func() {
+				ui.Box().Style(style.Grow(1))
+				ui.Column().Style(style.Width(360)).Children(func() {
+					ui.Text("Sukimi").Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
+					ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.LineHeight(1.25), style.Margin(26, 0, 6, 0))
 					subtitle()
 					body()
 				})
-				ui.Box(c).Grow(1).MinHeight(40)
-				ui.Text(c, locales.In(c.Locale()).AuthVersionFootnote(appVersion, connect.SuwayomiMinVersion)).FontSize(fontSmall).
-					TextColor(t.TextMuted).FontFeatures("tnum").TextAlign(ui.Center)
+				ui.Box().Style(style.Grow(1), style.MinHeight(40))
+				ui.Text(locales.In(c.Locale()).AuthVersionFootnote(appVersion, connect.SuwayomiMinVersion)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.
+					TextMuted), style.FontFeatures("tnum"), style.TextAlign(style.Center))
 			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.hasLanguagePicker() {
-			ui.Row(c.Key("form-language")).Absolute().Left(24).Top(dragH + 4).Children(func() { a.languagePicker(c, ui.AnchorTopStart) })
+			ui.Row().Key("form-language").Style(style.Position(style.Absolute), style.Left(24), style.Top(dragH+4)).Children(func() { a.languagePicker(style.AnchorTopStart) })
 		}
-		a.windowChrome(c)
+		a.windowChrome()
 	})
 }
 
-func formInput(c *ui.Context, label, hint string, input func() ui.Element) {
+func formInput(label, hint string, input func() ui.Element) {
+	c := ui.Current()
 	t := c.Theme()
-	ui.Field(c, label, func() {
+	ui.Field(label, func() {
 		// 预留 1.5 透明边框，聚焦时由 TextInput 替换为强调色避免跳动
 		input().Label(label).Description(hint).Height(48).Padding(0, 20).Radius(24).FontSize(fontBody).
-			Background(fillColor(t)).Border(1.5, t.Text.Alpha(0))
+			Background(fillColor(t)).Border(1.5, style.Palette.Text.Alpha(0))
 		if hint != "" {
-			ui.Text(c, hint).FontSize(fontSmall).TextColor(t.TextMuted).Margin(2, 0, 0, 0)
+			ui.Text(hint).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(2, 0, 0, 0))
 		}
-	}).FontSize(fontBody).Gap(8).Margin(26, 0, 0, 0)
+	}).Style(style.FontSize(fontBody), style.Gap(8), style.Margin(26, 0, 0, 0))
 }
 
-func (a *app) formSubmit(c *ui.Context, label, busyLabel string, submit func()) {
+func (a *app) formSubmit(label, busyLabel string, submit func()) {
+	c := ui.Current()
 	t := c.Theme()
 	// 固定预留一行高度，错误信息出现时按钮不下跳
 	msg, problem := a.authMessage(locales.In(c.Locale()))
-	color := t.TextMuted
+	color := style.Palette.TextMuted
 	if problem {
 		color = errText(t)
 	}
-	ui.Text(c, msg).FontSize(fontBody).LineHeight(1.5).TextColor(color).Wrap().MinHeight(20).Margin(10, 0, 0, 0)
+	ui.Text(msg).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(color), style.MinHeight(20), style.Margin(10, 0, 0, 0))
 	text := label
 	if a.busy {
 		text = busyLabel
 	}
-	b := ui.ButtonBase(c.Key("submit")).Label(text).Height(48).Margin(10, 0, 0, 0).Radius(24).Gap(8).Center()
+	b := ui.ButtonBase().Key("submit").Label(text).Style(style.Height(48), style.Margin(10, 0, 0, 0), style.Radius(24), style.Gap(8), style.Align(style.Center), style.Justify(style.Center))
 	if a.busy {
-		b.Background(fillColor(t)).TextColor(t.TextMuted)
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Background(fillColor(t)).TextColor(style.Palette.TextMuted)
 	} else {
-		solidFace(c, b, t.Accent, 24).TextColor(t.AccentText)
+		solidFace(b, style.Palette.Accent, 24).Style(style.TextColor(style.Palette.AccentText))
 	}
 	b.OnClick(submit).Children(func() {
 		if a.busy {
-			spinner(c).Size(16, 16)
+			spinner().Size(16, 16)
 		}
-		ui.Text(c, text).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Text(text).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
 }
 
@@ -480,21 +492,23 @@ func (a *app) submitSetup() {
 	}
 }
 
-func (a *app) connectView(c *ui.Context) {
-	t := c.Theme()
+func (a *app) connectView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	a.formFrame(c, m.AuthConnectTitle(), func() {
-		ui.Text(c, m.AuthConnectHint()).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+	a.formFrame(m.AuthConnectTitle(), func() {
+		ui.Text(m.AuthConnectHint()).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 	}, func() {
-		formInput(c, m.AuthServerAddress(), m.AuthServerAddressHint(),
+		formInput(m.AuthServerAddress(), m.AuthServerAddressHint(),
 			func() ui.Element {
-				return ui.TextInput(c.Key("server"), &a.server).Placeholder("https://suwayomi.example.com").AutoFocus().
-					Disabled(a.busy).OnSubmit(a.submitConnect)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.server in a *ui.Signal and pass it
+				return ui.TextInput(&a.server).Placeholder("https://suwayomi.example.com").
+					OnSubmit(a.submitConnect).Key("server").AutoFocus().
+					Disabled(a.busy)
 			})
-		a.formSubmit(c, m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
+		a.formSubmit(m.AuthConnect(), m.AuthConnecting(), a.submitConnect)
 		// 没有本机数据目录（演示模式、找不到用户目录）时内置 Shiki 起不来，不列这一项
 		if a.dial.LocalDir() != "" {
-			formLink(c, "run-local", m.AuthRunLocal(), a.busy, func() {
+			formLink("run-local", m.AuthRunLocal(), a.busy, func() {
 				a.server = connect.LocalAddr
 				a.submitConnect()
 			})
@@ -503,13 +517,13 @@ func (a *app) connectView(c *ui.Context) {
 }
 
 // formLink 是表单底下的次要入口。
-func formLink(c *ui.Context, key, label string, off bool, do func()) {
-	t := c.Theme()
-	link := ui.ButtonBase(c.Key(key)).Label(label).Height(36).Padding(0, 16).Radius(18).
-		Margin(12, 0, 0, 0).AlignSelf(ui.Center).Disabled(off).Children(func() {
-		ui.Text(c, label).FontSize(fontBody).TextColor(t.TextMuted).SingleLine()
+func formLink(key, label string, off bool, do func()) {
+	link := ui.ButtonBase().Key(key).Label(label).Style(style.Height(36), style.Padding(0, 16), style.Radius(18), style.Margin(12, 0, 0, 0), style.AlignSelf(style.Center)).Disabled(off).Children(func() {
+		ui.Text(label).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if link.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		link.Background(rowHover)
 	}
 	link.OnClick(do)
@@ -524,55 +538,61 @@ func stopLocal(d *connect.Dialer) {
 	}
 }
 
-func (a *app) loginView(c *ui.Context) {
-	t := c.Theme()
+func (a *app) loginView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	a.formFrame(c, m.AuthLogin(), func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconServer).Size(15, 15).Opacity(0.6).Shrink(0)
-			ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(m, a.server), a.info.Name, a.info.Version)).FontSize(fontBody).
-				TextColor(t.TextMuted).SingleLine().MinWidth(0)
+	a.formFrame(m.AuthLogin(), func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Icon(iconServer).Size(15, 15).Style(style.Opacity(0.6), style.NoShrink(true))
+			ui.Textf("%s · %s %s", serverHost(m, a.server), a.info.Name, a.info.Version).Style(style.FontSize(fontBody), style.TextColor(style.Palette.
+				TextMuted), style.SingleLine(true), style.MinWidth(0))
 		})
 	}, func() {
-		formInput(c, m.AuthUsername(), "", func() ui.Element {
-			return ui.TextInput(c.Key("username"), &a.username).AutoFocus().Disabled(a.busy)
+		formInput(m.AuthUsername(), "", func() ui.Element {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.username in a *ui.Signal and pass it
+			return ui.TextInput(&a.username).Key("username").AutoFocus().Disabled(a.busy)
 		})
-		formInput(c, m.AuthPassword(), m.AuthPasswordHint(),
+		formInput(m.AuthPassword(), m.AuthPasswordHint(),
 			func() ui.Element {
-				return ui.TextInput(c.Key("password"), &a.password).Password().Disabled(a.busy).OnSubmit(a.submitLogin)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.password in a *ui.Signal and pass it
+				return ui.TextInput(&a.password).Password(true).OnSubmit(a.submitLogin).Key("password").Disabled(a.busy)
 			})
-		a.formSubmit(c, m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin)
-		formLink(c, "change-server", m.AuthChangeServer(), false, a.changeServer)
+		a.formSubmit(m.AuthLogin(), m.AuthLoggingIn(), a.submitLogin)
+		formLink("change-server", m.AuthChangeServer(), false, a.changeServer)
 	})
 }
 
 // setupView 是还没有账号的 Shiki 的初始化页：建第一个管理员。
-func (a *app) setupView(c *ui.Context) {
-	t := c.Theme()
+func (a *app) setupView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	a.formFrame(c, m.AuthSetupTitle(), func() {
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconServer).Size(15, 15).Opacity(0.6).Shrink(0)
-				ui.Text(c, fmt.Sprintf("%s · %s %s", serverHost(m, a.server), a.info.Name, a.info.Version)).FontSize(fontBody).
-					TextColor(t.TextMuted).SingleLine().MinWidth(0)
+	a.formFrame(m.AuthSetupTitle(), func() {
+		ui.Column().Style(style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Icon(iconServer).Size(15, 15).Style(style.Opacity(0.6), style.NoShrink(true))
+				ui.Textf("%s · %s %s", serverHost(m, a.server), a.info.Name, a.info.Version).Style(style.FontSize(fontBody), style.TextColor(style.Palette.
+					TextMuted), style.SingleLine(true), style.MinWidth(0))
 			})
-			ui.Text(c, m.AuthSetupHint()).FontSize(fontBody).LineHeight(1.5).TextColor(t.TextMuted).Wrap()
+			ui.Text(m.AuthSetupHint()).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted))
 		})
 	}, func() {
-		formInput(c, m.AuthSetupToken(), m.AuthSetupTokenHint(), func() ui.Element {
-			return ui.TextInput(c.Key("setup-token"), &a.setupToken).Password().AutoFocus().Disabled(a.busy)
+		formInput(m.AuthSetupToken(), m.AuthSetupTokenHint(), func() ui.Element {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.setupToken in a *ui.Signal and pass it
+			return ui.TextInput(&a.setupToken).Password(true).Key("setup-token").AutoFocus().Disabled(a.busy)
 		})
-		formInput(c, m.AuthAdminName(), "", func() ui.Element {
-			return ui.TextInput(c.Key("username"), &a.username).Disabled(a.busy)
+		formInput(m.AuthAdminName(), "", func() ui.Element {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.username in a *ui.Signal and pass it
+			return ui.TextInput(&a.username).Key("username").Disabled(a.busy)
 		})
-		formInput(c, m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
-			return ui.TextInput(c.Key("password"), &a.password).Password().Disabled(a.busy)
+		formInput(m.AuthPassword(), m.AuthPasswordLength(strconv.Itoa(backend.MinPasswordLen)), func() ui.Element {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.password in a *ui.Signal and pass it
+			return ui.TextInput(&a.password).Password(true).Key("password").Disabled(a.busy)
 		})
-		formInput(c, m.AuthPasswordAgain(), "", func() ui.Element {
-			return ui.TextInput(c.Key("password-again"), &a.password2).Password().Disabled(a.busy).OnSubmit(a.submitSetup)
+		formInput(m.AuthPasswordAgain(), "", func() ui.Element {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.password2 in a *ui.Signal and pass it
+			return ui.TextInput(&a.password2).Password(true).OnSubmit(a.submitSetup).Key("password-again").Disabled(a.busy)
 		})
-		a.formSubmit(c, m.AuthSetupSubmit(), m.AuthSetupBusy(), a.submitSetup)
-		formLink(c, "change-server", m.AuthChangeServer(), false, a.changeServer)
+		a.formSubmit(m.AuthSetupSubmit(), m.AuthSetupBusy(), a.submitSetup)
+		formLink("change-server", m.AuthChangeServer(), false, a.changeServer)
 	})
 }

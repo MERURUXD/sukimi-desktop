@@ -145,9 +145,9 @@ func TestSourceFilterPanelEnglish(t *testing.T) {
 		filters: sourceFilterState{loaded: true, model: []sourceFilter{}},
 	}
 	h.a.browse = &browse{open: p}
-	h.tt = newTester(func(c *ui.Context) {
-		h.a.sourceFilterButton(c, p)
-		h.a.sourceFilterPanel(c, p)
+	h.tt = newTester(func() {
+		h.a.sourceFilterButton(p)
+		h.a.sourceFilterPanel(p)
 	})
 	h.tt.SetLocale("en")
 	h.tt.Frame()

@@ -11,6 +11,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/markmove"
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -267,7 +268,8 @@ func (a *app) carryMarks(carry *suwayomiMarks) {
 	})
 }
 
-func (a *app) suwayomiImportSettings(c *ui.Context, s *backupView) {
+func (a *app) suwayomiImportSettings(s *backupView) {
+	c := ui.Current()
 	if a.conn == nil || a.conn.Kind() != backend.Shiki {
 		return
 	}
@@ -278,35 +280,36 @@ func (a *app) suwayomiImportSettings(c *ui.Context, s *backupView) {
 		a.suwayomiImport = f
 	}
 	off := s.busy() || f.carrying
-	settingsBusySection(c, m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), s.fetching || f.carrying, func() {
-		settingsTile(c).Gap(8).Children(func() {
+	settingsBusySection(m.SettingsSuwayomiImport(), m.SettingsSuwayomiImportIntro(), s.fetching || f.carrying, func() {
+		settingsTile().Style(style.Gap(8)).Children(func() {
 			field := func(key, label, ph string, v *string, password bool) {
-				_, in := kitTextInput(c.Key(key), v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: off})
+				// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+				_, in := kitTextInput(v, kitInputOpts{Size: sizeSM, Label: label, Placeholder: ph, Password: password, Disabled: off})
 				in.OnSubmit(a.restoreFromSuwayomi)
 			}
 			field("suwayomi-addr", m.SettingsSuwayomiImportAddress(), m.SettingsSuwayomiImportAddressPlaceholder(), &f.addr, false)
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				ui.Column(c).Grow(1).Basis(160).MinWidth(0).Children(func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
 					field("suwayomi-user", m.AuthUsername(), m.SettingsSuwayomiImportUserPlaceholder(), &f.user, false)
 				})
-				ui.Column(c).Grow(1).Basis(160).MinWidth(0).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Basis(160), style.MinWidth(0)).Children(func() {
 					field("suwayomi-pass", m.AuthPassword(), m.SettingsSuwayomiImportPassPlaceholder(), &f.pass, true)
 				})
 				label := m.SettingsSuwayomiImportStart()
 				if s.fetching {
 					label = m.SettingsSuwayomiImportFetching()
 				}
-				settingsSolidButton(c, "settings-suwayomi-import", label, off, a.restoreFromSuwayomi)
+				settingsSolidButton("settings-suwayomi-import", label, off, a.restoreFromSuwayomi)
 			})
 		})
 		switch {
 		case f.err != nil:
-			settingsProblem(c, f.err(m), nil)
+			settingsProblem(f.err(m), nil)
 		case f.markErr != nil:
-			settingsProblem(c, f.markErr(m), f.retry)
+			settingsProblem(f.markErr(m), f.retry)
 		case f.marks != nil:
 			p := f.marks
-			settingsNote(c, m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown))
+			settingsNote(m.SettingsSuwayomiImportMarksDone(p.Moved, p.Kept, p.Unmatched, p.Unknown))
 		}
 	})
 }

@@ -98,12 +98,12 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 
 	// 放大（16x16 -> 32x32）：验证纯色区保真、边缘无越界黑边且中间边界锐于双线性
 	renderMode := func(useShader, withCAS bool, dstW, dstH int) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
 			if !useShader {
-				ui.Image(c, src).Size(float32(dstW), float32(dstH)).Fit(ui.Contain)
+				ui.Image(src).Fit(ui.Contain).Size(float32(dstW), float32(dstH))
 				return
 			}
-			el := ui.Box(c).Size(float32(dstW), float32(dstH)).Draw(func(p *ui.Painter, r ui.Rect) {
+			el := ui.Box().Size(float32(dstW), float32(dstH)).Draw(func(p *ui.Painter, r ui.Rect) {
 				paintEnhancedImage(p, r, src, ui.Rect{}, false)
 			})
 			if withCAS {
@@ -153,8 +153,8 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 
 	// 纯色图经 CAS 后四边 1px 应保持原色无黑边
 	flat := solidBitmap(12, 12, color.RGBA{R: 180, G: 180, B: 180, A: 255})
-	flatCAS := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
+	flatCAS := ui.NewTester(func() {
+		ui.Box().Size(24, 24).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintEnhancedImage(p, r, flat, ui.Rect{}, false)
 		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}, 24, 24).Image()
@@ -172,8 +172,8 @@ func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 	a := &app{cfg: &config{ReaderEnhance: enhanceLanczos}}
 	p := page{num: 0, image: bmp}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.enhancedHalfImage(c, p, 0, true, "left-half").Size(20, 10)
+	tt := ui.NewTester(func() {
+		a.enhancedHalfImage(p, 0, true, "left-half").Size(20, 10)
 	}, 20, 10)
 	img := tt.Image()
 	for x := range 20 {
@@ -188,8 +188,8 @@ func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
 	setForTest(t, &enhanceShaderOnCPU, false)
 
 	bmp := solidBitmap(8, 8, color.RGBA{R: 40, G: 180, B: 90, A: 255})
-	img := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(16, 16).Draw(func(p *ui.Painter, r ui.Rect) {
+	img := ui.NewTester(func() {
+		ui.Box().Size(16, 16).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintEnhancedImage(p, r, bmp, ui.Rect{}, true)
 		}).Effect(enhanceCASEffect{sharpness: enhanceCASSharpness})
 	}, 16, 16).Image()

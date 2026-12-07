@@ -4,6 +4,7 @@ import (
 	"math"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -81,7 +82,7 @@ func paintSliderLens(p *ui.Painter, params sliderLensParams) {
 		if dark {
 			dropA = 0.36
 		}
-		p.Shadow(box, rad, 0, 4.5*lift, 14*lift, -2*lift, ui.RGBA(0, 0, 0, dropA*lift))
+		p.Shadow(box, rad, 0, 4.5*lift, 14*lift, -2*lift, s.RGBA(0, 0, 0, dropA*lift))
 	}
 
 	if !p.Accelerated() && !glassShaderOnCPU {
@@ -265,8 +266,8 @@ func paintSliderLensCheap(p *ui.Painter, box ui.Rect, rad float32, kind sliderLe
 		outA = 0.45
 	}
 	if lift > 0.004 {
-		p.Fill(box, ui.RGBA(255, 255, 255, fillA*lift), rad)
-		p.Stroke(box, ui.RGBA(0, 0, 0, outA*lift), rad, 1)
+		p.Fill(box, s.RGBA(255, 255, 255, fillA*lift), rad)
+		p.Border(box, s.RGBA(0, 0, 0, outA*lift), 1, rad)
 	}
 	if lightStrength > 0.004 && lightRadius > 0 {
 		cx := min(max((lightPos.X-box.X)/max(box.W, 1), 0), 1)
@@ -275,15 +276,15 @@ func paintSliderLensCheap(p *ui.Painter, box ui.Rect, rad float32, kind sliderLe
 			Center: ui.Point{X: cx, Y: cy},
 			Radius: lightRadius,
 			Stops: []ui.GradientStop{
-				{Color: ui.RGBA(255, 255, 255, 0.32*lightStrength*alpha), At: 0},
-				{Color: ui.RGBA(255, 255, 255, 0), At: 1},
+				{Color: s.RGBA(255, 255, 255, 0.32*lightStrength*alpha), At: 0},
+				{Color: s.RGBA(255, 255, 255, 0), At: 1},
 			},
 		}, rad)
 	}
 	if box.W > 2 && box.H > 2 {
 		inner := ui.Rect{X: box.X + 1, Y: box.Y + 1, W: box.W - 2, H: box.H - 2}
 		edgeA := rimA*(0.35+0.65*lift)*alpha + 0.28*lightStrength*alpha
-		p.Stroke(inner, ui.RGBA(255, 255, 255, min(edgeA, 1)), max(rad-1, 0), 1)
+		p.Border(inner, s.RGBA(255, 255, 255, min(edgeA, 1)), 1, max(rad-1, 0))
 	}
 }
 

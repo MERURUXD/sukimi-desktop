@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -123,8 +124,9 @@ func (m *starMotion) delay(i int) time.Duration {
 }
 
 // animate 返回第 i 颗星当前的填充比例和实心星的缩放。新出现的星从空开始，填充和弹出走同一个延迟。
-func (m *starMotion) animate(c *ui.Context, star ui.Element, i int, fill float32) (float32, float32) {
+func (m *starMotion) animate(star ui.Element, i int, fill float32) (float32, float32) {
 	fresh := false
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	ui.Local(star, starFreshKey{}, func() bool { fresh = true; return true })
 	if fresh {
 		star.Jump(starFillKey{}, 0)
@@ -145,18 +147,24 @@ func (m *starMotion) animate(c *ui.Context, star ui.Element, i int, fill float32
 
 // distBar 画分布图的第 i 根柱子：新出现时从 0 高度长出（进场窗口内从左到右错开），之后高度和颜色跟着数据过渡。
 // 返回这一帧画出的高度。
-func distBar(c *ui.Context, i int, h float32, tint ui.Color, entering bool) float32 {
-	bar := ui.Box(c).Grow(1).Basis(0).Radius(4)
+func distBar(i int, h float32, tint s.Color, entering bool) float32 {
+	bar := ui.Box().Style(s.Grow(1), s.Basis(0), s.Radius(4))
 	fresh := false
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	ui.Local(bar, distFreshKey{}, func() bool { fresh = true; return true })
 	if fresh {
+		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 		bar.Jump(distHeightKey{}, 0)
 	}
 	grow := distGrowMotion
 	if entering {
 		grow.Delay = distEnterDelay + time.Duration(i)*distEnterStep
 	}
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	cur := max(0, bar.AnimateTo(distHeightKey{}, h, grow))
+	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	bar.Height(cur).Background(bar.AnimateColor(distTintKey{}, tint, distTintMotion))
 	return cur
 }

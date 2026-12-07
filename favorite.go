@@ -7,6 +7,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/marks"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -121,7 +122,8 @@ func (a *app) markMenuItems(id int) []menuItem {
 	return append([]menuItem{{separator: true}}, items...)
 }
 
-func (a *app) favoritePill(c *ui.Context, m *manga) {
+func (a *app) favoritePill(m *manga) {
+	c := ui.Current()
 	if !a.marksReady(marks.Favorite) || !a.inLibrary(m) {
 		return
 	}
@@ -131,13 +133,14 @@ func (a *app) favoritePill(c *ui.Context, m *manga) {
 	if on {
 		icon, label, tip = iconStarFill, messages.LibraryUnfavorite(), messages.LibraryFavoritedTip()
 	}
-	b := glassButton(iconPill(c.Key("favorite"), label, icon).Tooltip(tip).Size(36, 36).Radius(18).Shrink(0).Checked(on), c.Theme(), on)
+	// TODO(mygo 1.0): iconPill no longer takes a context: give the key to the element it makes with .Key
+	b := glassButton(iconPill(label, icon).Tooltip(tip).Size(36, 36).Style(s.Radius(18), s.NoShrink(true)).Checked(on), c.Theme(), on)
 	if a.markPending(marks.Favorite, m.id) {
 		b.Disabled(true)
 	}
-	if b.Clicked() {
+	b.OnClick(func() {
 		a.setFavorites([]int{m.id}, !on)
-	}
+	})
 }
 
 // 离开指窗口藏到托盘、最小化或退出（对应网页版切走标签页）；仅切到别的窗口不算。
@@ -231,16 +234,17 @@ func (a *app) openFavorites() {
 	}
 	a.section, a.detail, a.picking = sectionLib, nil, false
 	a.shelf.category = favoriteCategory
-	a.shelfList.ScrollTo(0, ui.Start)
+	a.shelfList.ScrollTo(0, s.Start)
 }
 
 // 有其他底部浮条时叠在其上方，避免遮挡。
-func (a *app) awayView(c *ui.Context, w float32) {
+func (a *app) awayView(w float32) {
+	c := ui.Current()
 	n := a.awayState.shown
 	if n == 0 || a.screen != screenMain {
 		return
 	}
-	t := c.Theme()
+
 	m := locales.In(c.Locale())
 	text := m.LibraryFavoriteUpdates(n)
 	openText := m.LibraryFavoriteUpdatesOpen(n)
@@ -251,23 +255,26 @@ func (a *app) awayView(c *ui.Context, w float32) {
 		bottom = a.floor + 12
 	}
 	a.raiseFloor(bottom + barH)
-	bar := ui.Row(c.Key("away")).Absolute().Left(left).Bottom(bottom).Width(barW).Height(barH).Padding(barPad).Gap(4).
-		AlignItems(ui.Center).Radius(barH / 2).Label(text)
+	// TODO(mygo 1.0): .Left(left) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	bar := ui.Row().Key("away").Style(s.Position(s.Absolute), s.Left(left), s.Bottom(bottom), s.Width(barW), s.Height(barH), s.Padding(barPad), s.Gap(4), s.Align(s.Center), s.Radius(barH/2)).Label(text)
 	navGlass(bar).Children(func() {
-		open := ui.ButtonBase(c.Key("away-open")).Label(openText).Height(barBtn).Grow(1).MinWidth(0).Padding(0, 10, 0, 12).Gap(8).
-			Radius(barBtn / 2).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconStarFill).Size(16, 16).Shrink(0)
-			ui.Text(c, text).FontSize(fontBody).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			ui.Spacer(c)
-			ui.Icon(c, iconChevronRight).Size(14, 14).Shrink(0).TextColor(t.TextMuted)
+		open := ui.ButtonBase().Key("away-open").Label(openText).Style(s.Height(barBtn), s.Grow(1), s.MinWidth(0), s.Padding(0, 10, 0, 12), s.Gap(8), s.Radius(barBtn/2), s.Align(s.Center)).Children(func() {
+			ui.Icon(iconStarFill).Size(16, 16).Style(s.NoShrink(true))
+			ui.Text(text).Style(s.FontSize(fontBody), s.FontWeight(600), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+			ui.Spacer()
+			ui.Icon(iconChevronRight).Size(14, 14).Style(s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 		})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if open.Hovered() {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			open.Background(rowHover)
 		}
 		open.OnClick(a.openFavorites)
-		closeB := ui.ButtonBase(c.Key("away-close")).Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Size(barBtn, barBtn).Radius(barBtn / 2).Center().
-			Shrink(0).TextColor(t.TextMuted).Children(func() { ui.Icon(c, iconClose).Size(13, 13) })
+		closeB := ui.ButtonBase().Key("away-close").Label(m.LibraryCloseNotice()).Tooltip(m.LibraryCloseNotice()).Size(barBtn, barBtn).Style(s.Radius(barBtn/2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.TextColor(s.Palette.
+			TextMuted)).Children(func() { ui.Icon(iconClose).Size(13, 13) })
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if closeB.Hovered() {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			closeB.Background(rowHover)
 		}
 		closeB.OnClick(func() { a.awayState.shown = 0 })

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,24 +55,24 @@ type menuChoice struct {
 
 const menuGap = 8
 
-func (a *app) choiceMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, label string, src popSource, items []menuChoice) {
-	if m, _ := a.toggleMenu(c, key, b); m != nil {
-		a.menuPanel(c, m, key, b, at, label, src, popMenuW, items)
+func (a *app) choiceMenu(key string, b ui.Element, at s.Anchor, label string, src popSource, items []menuChoice) {
+	if m, _ := a.toggleMenu(key, b); m != nil {
+		a.menuPanel(m, key, b, at, label, src, popMenuW, items)
 	}
 }
 
 // actionMenu 让按钮上的动作菜单（右键菜单同款的项）从按钮水滴变形展开。
 // items 只在点开时取一次：选中后状态当场改变，缩回途中的文字与图标不跟着翻。
-func (a *app) actionMenu(c *ui.Context, key string, b ui.Element, at ui.Anchor, label string, src popSource, items func() []menuItem) {
-	m, opened := a.toggleMenu(c, key, b)
+func (a *app) actionMenu(key string, b ui.Element, at s.Anchor, label string, src popSource, items func() []menuItem) {
+	m, opened := a.toggleMenu(key, b)
 	if m == nil {
 		return
 	}
 	if opened {
 		list := items()
-		m.items, m.width = menuChoices(list), menuWidth(c, list)
+		m.items, m.width = menuChoices(list), menuWidth(list)
 	}
-	a.menuPanel(c, m, key, b, at, label, src, m.width, m.items)
+	a.menuPanel(m, key, b, at, label, src, m.width, m.items)
 }
 
 // 分隔项转成下一项前的留白。
@@ -90,7 +91,8 @@ func menuChoices(items []menuItem) []menuChoice {
 }
 
 // toggleMenu 处理按钮点击的开合；返回该按钮的菜单（没开着也不在收起时为 nil）和本帧是否刚点开。
-func (a *app) toggleMenu(c *ui.Context, key string, b ui.Element) (m *choiceMenu, opened bool) {
+func (a *app) toggleMenu(key string, b ui.Element) (m *choiceMenu, opened bool) {
+	c := ui.Current()
 	m = a.menus[key]
 	if b.Clicked() {
 		if m == nil {
@@ -111,7 +113,8 @@ func (a *app) toggleMenu(c *ui.Context, key string, b ui.Element) (m *choiceMenu
 	return m, opened
 }
 
-func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, at ui.Anchor, label string, src popSource, width float32, items []menuChoice) {
+func (a *app) menuPanel(m *choiceMenu, key string, b ui.Element, at s.Anchor, label string, src popSource, width float32, items []menuChoice) {
+	c := ui.Current()
 	m.seen = true
 	choose := func(it menuChoice) {
 		m.open = false
@@ -156,7 +159,7 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 		}
 	}
 	iconed := slices.ContainsFunc(items, func(it menuChoice) bool { return it.icon != nil })
-	popMorph(c, b, &m.open, &m.motion, src, menuR, func(p ui.Element) {
+	popMorph(b, &m.open, &m.motion, src, menuR, func(p ui.Element) {
 		p.AttachTo(b, at, at).Width(max(width, b.Bounds().W)).MaxHeight(menuMaxH).Label(label)
 		if !search {
 			p.AutoFocus()
@@ -166,31 +169,32 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 		p.OnShortcut(0, ui.KeyEnter, enter)
 	}, func() {
 		if search {
-			menuSearch(c, &m.query, enter)
+			menuSearch(&m.query, enter)
 		}
-		ui.Scroll(c).Shrink(1).Children(func() {
-			ui.Column(c).Padding(menuPad - 1).Children(func() {
+		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+			ui.Column().Style(s.Padding(menuPad - 1)).Children(func() {
 				if len(shown) == 0 {
-					menuNoMatch(c, m.query)
+					menuNoMatch(m.query)
 					return
 				}
 				// 先建出所有项、读完悬停再上底色：边建边改 hi，指针折返那一帧新旧两项会同时亮着，底色瞬移。
 				// 按原下标定键，筛选时各项的悬停与动画状态跟着项走。
 				rows := make([]ui.Element, len(shown))
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for k, i := range shown {
 					it := items[i]
 					if it.gap && m.query == "" {
-						ui.Box(c).Height(menuGap)
+						ui.Box().Style(s.Height(menuGap))
 					}
-					rows[k] = ui.ButtonBase(c.Key(i)).Label(it.label).Checked(it.on).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).
-						Radius(menuItemR).AlignItems(ui.Center)
+					rows[k] = ui.ButtonBase().Key(i).Label(it.label).Checked(it.on).Style(s.Height(menuItemH), s.Padding(0, menuRowX), s.Gap(menuRowX), s.Radius(menuItemR), s.Align(s.Center))
 					if rows[k].Hovered() {
 						m.hi = k
 					}
 				}
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for k, i := range shown {
 					it, item := items[i], rows[k]
-					fill := ui.RGBA(128, 128, 128, 0.16)
+					fill := s.RGBA(128, 128, 128, 0.16)
 					if m.hi == k && !slide {
 						item.Background(fill)
 					}
@@ -201,19 +205,20 @@ func (a *app) menuPanel(c *ui.Context, m *choiceMenu, key string, b ui.Element, 
 						}
 					}).Children(func() {
 						if m.hi == k && slide {
-							rowSlide(c, m, fill, menuItemR)
+							rowSlide(m, fill, menuItemR)
 						}
-						fg := c.Theme().Text
+						fg := s.Palette.Text
 						if it.danger {
 							fg = dangerText(c.Theme())
 						}
 						if iconed {
-							menuIcon(c, item, it.icon, fg, m.hi == k)
+							menuIcon(item, it.icon, fg, m.hi == k)
 						}
-						name := ui.Text(c, it.label).FontSize(fontBody).TextColor(fg).SingleLine().Grow(1).MinWidth(0)
+						name := ui.Text(it.label).Style(s.FontSize(fontBody), s.TextColor(fg), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 						if it.on {
+							// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 							name.FontWeight(600)
-							ui.Icon(c, iconCheck).Size(13, 13).Shrink(0)
+							ui.Icon(iconCheck).Size(13, 13).Style(s.NoShrink(true))
 						}
 					})
 				}

@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -205,7 +206,7 @@ func cycleOption(opts []option, cur string) string {
 }
 
 // 背景上的文字色：选了黑、深灰时浅色外观下也用浅字，白底时用深字。
-func readerInk(t *ui.Theme, bg string) (ink, muted ui.Color) {
+func readerInk(t *ui.Theme, bg string) (ink, muted s.Color) {
 	dark := t.Dark
 	switch bg {
 	case "black", "gray":
@@ -214,22 +215,22 @@ func readerInk(t *ui.Theme, bg string) (ink, muted ui.Color) {
 		dark = false
 	}
 	if dark {
-		return ui.RGBA(255, 255, 255, 0.92), ui.RGBA(255, 255, 255, 0.6)
+		return s.RGBA(255, 255, 255, 0.92), s.RGBA(255, 255, 255, 0.6)
 	}
-	return ui.RGBA(0, 0, 0, 0.88), ui.RGBA(0, 0, 0, 0.55)
+	return s.RGBA(0, 0, 0, 0.88), s.RGBA(0, 0, 0, 0.55)
 }
 
-func readerBackground(t *ui.Theme, bg string) ui.Color {
+func readerBackground(t *ui.Theme, bg string) s.Color {
 	switch bg {
 	case "black":
-		return ui.Hex("#000000")
+		return s.Hex("#000000")
 	case "gray":
-		return ui.Hex("#232427")
+		return s.Hex("#232427")
 	case "white":
-		return ui.Hex("#EDECE7")
+		return s.Hex("#EDECE7")
 	}
 	if t.Dark {
-		return ui.Hex("#0B0B0C")
+		return s.Hex("#0B0B0C")
 	}
-	return ui.Hex("#ECECEE")
+	return s.Hex("#ECECEE")
 }

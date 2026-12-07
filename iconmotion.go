@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/lineicon"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -37,8 +38,8 @@ type iconAnimOpts struct {
 	Hovered  bool             // 宿主悬停态（由调用方直接传入 b.Hovered()，避免结构体持有 ui.Element）
 	Active   bool             // 选中/激活态：从未激活切到激活时补播一次（如方向键切栏、菜单高亮）
 	PlaySeq  uint64           // 外部主动重播序号（递增即触发重播，用于 Lab 一键演示与点击重播）
-	Color    ui.Color         // 图标墨色；零值时取当前主题 Text 色
-	Bg       ui.Color         // 双色/填充变体混色用的底色；零值时取当前主题 Canvas/Background 色
+	Color    style.Color      // 图标墨色；零值时取当前主题 Text 色
+	Bg       style.Color      // 双色/填充变体混色用的底色；零值时取当前主题 Canvas/Background 色
 	Opacity  float32          // 额外透明度（0 表示 1.0）
 	Disabled bool             // 禁用时不响应悬停动效
 	Stroke   float64          // 线宽（0 表示默认 2.0）
@@ -47,15 +48,18 @@ type iconAnimOpts struct {
 
 // animIcon 在当前布局中画出一个带 Kubai Line 悬停动效的图标。
 // 若传入的 *ui.SVG 未在 Kubai Line 注册表中登记，则平滑回退到普通 ui.Icon。
-func animIcon(c *ui.Context, icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
+func animIcon(icon *ui.SVG, size float32, opts iconAnimOpts) ui.Element {
 	ent := lookupLineIcon(icon)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if ent == nil {
-		el := ui.Icon(c, icon).Size(size, size).Shrink(0)
+		el := ui.Icon(icon).Size(size, size).Style(style.NoShrink(true))
 		if opts.Color.A > 0 {
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 			el.TextColor(opts.Color)
 		}
 		if opts.Opacity > 0 {
-			el.Opacity(opts.Opacity)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			el.Style(ui.LiveOpacity(opts.Opacity))
 		}
 		return el
 	}
@@ -67,23 +71,25 @@ func animIcon(c *ui.Context, icon *ui.SVG, size float32, opts iconAnimOpts) ui.E
 	if s <= 0 {
 		s = ent.stroke
 	}
-	return animLineIcon(c, ent.icon, size, s, v, opts)
+	return animLineIcon(ent.icon, size, s, v, opts)
 }
 
 // animLineIcon 直接按 *lineicon.Icon、线宽与变体绘制动态图标（供 Lab 图标页自定义参数预览）。
-func animLineIcon(c *ui.Context, ic *lineicon.Icon, size float32, stroke float64, variant lineicon.Variant, opts iconAnimOpts) ui.Element {
+func animLineIcon(ic *lineicon.Icon, size float32, stroke float64, variant lineicon.Variant, opts iconAnimOpts) ui.Element {
+	c := ui.Current()
 	stroke = lineicon.NormalizeStroke(stroke)
 	variant = lineicon.NormalizeVariant(variant)
 	motion := lineicon.NewMotion(ic, stroke, variant)
 
-	box := ui.Box(c).Size(size, size).Shrink(0)
+	box := ui.Box().Size(size, size).Style(style.NoShrink(true))
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	st := ui.Local(box, iconAnimKey{}, func() iconAnimState {
 		return iconAnimState{playSeq: opts.PlaySeq}
 	})
 
 	hovered := !opts.Disabled && opts.Hovered
 	active := !opts.Disabled && opts.Active
-	reduce := kitPrefs(c).ReduceMotion
+	reduce := kitPrefs().ReduceMotion
 	now := c.Now()
 
 	if !st.init {
@@ -137,14 +143,15 @@ func animLineIcon(c *ui.Context, ic *lineicon.Icon, size float32, stroke float64
 
 	col := opts.Color
 	if col.A == 0 {
-		col = c.Theme().Text
+		col = style.Palette.Text
 	}
 	if opts.Opacity > 0 && opts.Opacity < 1 {
-		box.Opacity(opts.Opacity)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		box.Style(ui.LiveOpacity(opts.Opacity))
 	}
 	bg := opts.Bg
 	if bg.A == 0 {
-		bg = c.Theme().Background
+		bg = style.Palette.Background
 	}
 
 	multiColor := variant == lineicon.VariantLineDuo || variant == lineicon.VariantSolidTint
@@ -163,6 +170,7 @@ func animLineIcon(c *ui.Context, ic *lineicon.Icon, size float32, stroke float64
 		if r.W <= 0 || r.H <= 0 || col.A == 0 {
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.running && !reduce {
 			elapsed := float64(p.Now().Sub(st.startAt).Microseconds()) / 1000.0
 			if elapsed < 0 {

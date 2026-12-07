@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,7 +28,7 @@ func shiftHarness(t *testing.T) (h *harness, sources *[]mygo.ThemeSource, arrive
 	return h, &got, func() { h.tt.SetDark(got[len(got)-1] == mygo.ThemeDark) }
 }
 
-func sameColor(got color.RGBA, want ui.Color) bool {
+func sameColor(got color.RGBA, want style.Color) bool {
 	near := func(a, b uint8) bool { d := int(a) - int(b); return d >= -1 && d <= 1 }
 	return near(got.R, want.R) && near(got.G, want.G) && near(got.B, want.B)
 }

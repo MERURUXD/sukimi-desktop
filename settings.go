@@ -6,6 +6,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -139,64 +140,77 @@ func (a *app) leaveSettings() {
 	}
 }
 
-func (a *app) settingsHead(c *ui.Context, themeToggle bool) {
+func (a *app) settingsHead(themeToggle bool) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
-	ui.Row(c).Height(32).Gap(4).Padding(0, 10, 0, 8).AlignItems(ui.Center).Children(func() {
-		b := ui.ButtonBase(c.Key("settings-back")).Label(m.SettingsActionBack()).Tooltip(m.SettingsActionBackTooltip()).Size(32, 32).Radius(16).Center()
-		b.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: b.Hovered()}) })
+	ui.Row().Style(style.Height(32), style.Gap(4), style.Padding(0, 10, 0, 8), style.Align(style.Center)).Children(func() {
+		b := ui.ButtonBase().Key("settings-back").Label(m.SettingsActionBack()).Tooltip(m.SettingsActionBackTooltip()).Size(32, 32).Style(style.Radius(16), style.Align(style.Center), style.Justify(style.Center))
+		b.Children(func() {
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			animIcon(iconBack, 18, iconAnimOpts{Hovered: b.Hovered()})
+		})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if b.Hovered() {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			b.Background(rowHover)
 		}
 		b.OnClick(a.leaveSettings)
-		ui.Text(c, m.SettingsTitle()).FontSize(fontTitle).Bold()
-		ui.Spacer(c)
+		ui.Text(m.SettingsTitle()).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
+		ui.Spacer()
 		if themeToggle {
-			a.themeToggle(c)
+			a.themeToggle()
 		}
 	})
 }
 
-func (a *app) settingsNav(c *ui.Context, t *ui.Theme) {
+func (a *app) settingsNav(t *ui.Theme) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	var group settingsNavGroup
-	focused := a.mainNav.Focused(c)
+	focused := a.mainNav.Focused()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, tab := range settingsTabs {
 		if !tab.shown(a) {
 			continue
 		}
 		if tab.group != group {
 			if group != 0 && tab.group.label(m) == "" {
-				ui.Box(c).Height(12)
+				ui.Box().Style(style.Height(12))
 			}
 			group = tab.group
 			if s := group.label(m); s != "" {
-				navGroup(c, t, s)
+				navGroup(t, s)
 			}
 		}
 		// 图标同主侧栏：绝对定位画在左内边距里，文字从图标右边起
-		item := ui.SidebarItem(c, tab.id, nil, tab.label(m)).Height(34).Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap).Radius(itemR)
+		item := ui.SidebarItem(tab.id, nil, tab.label(m)).Style(style.Height(34), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap), style.Radius(itemR))
 		on := tab.id == a.shownSettingsTab().id
 		if on {
-			item.Background(ui.Transparent)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			item.Background(style.Transparent)
 		}
-		if item.Clicked() {
+		// TODO(mygo 1.0): this handler changes a.settingsPage, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		item.OnClick(func() {
 			a.settingsPage = ""
-		}
+		})
 		icon := tab.icon
 		item.Children(func() {
-			animIcon(c.Key("settings-nav-glyph"), icon, navGlyphSize, iconAnimOpts{Hovered: item.Hovered(), Active: on, Color: navGlyphColor(c, t, on && focused)}).
-				Absolute().Left(12).Top((34 - navGlyphSize) / 2)
+			// TODO(mygo 1.0): animIcon no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			animIcon(icon, navGlyphSize, iconAnimOpts{Hovered: item.Hovered(), Active: on, Color: navGlyphColor(t, on && focused)}).
+				Style(style.Position(style.Absolute), style.Left(12), style.Top((34-navGlyphSize)/2))
 			if on {
-				rowSlide(c, "settings-nav", navSelected(t), itemR)
+				rowSlide("settings-nav", navSelected(t), itemR)
 			}
 		})
 	}
-	ui.Spacer(c)
-	a.serverStatus(c, t, false)
+	ui.Spacer()
+	a.serverStatus(t, false)
 }
 
-func (a *app) settingsView(c *ui.Context) {
+func (a *app) settingsView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	tab := a.shownSettingsTab()
 	page, sub := a.shownSettingsPage()
@@ -204,62 +218,71 @@ func (a *app) settingsView(c *ui.Context) {
 	if sub {
 		key, title, view = tab.id+"/"+a.settingsPage, page.label(m), page.view
 	}
-	ui.Scroll(c.Key("settings-" + key)).Fill().Children(func() {
-		ui.Column(c).Padding(shelfTop, shelfRight, 64, pageLeft).Children(func() {
-			settingsTitle(c, title, tab.label(m), sub, func() { a.settingsPage = "" })
-			settingsColumn(c, func() {
+	ui.ScrollView().Key("settings-"+key).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+		ui.Column().Style(style.Padding(shelfTop, shelfRight, 64, pageLeft)).Children(func() {
+			settingsTitle(title, tab.label(m), sub, func() { a.settingsPage = "" })
+			settingsColumn(func() {
 				// 切到这个分栏的第一帧：分栏进来时重读服务端，别处改过的能看到
 				a.settingsFresh = a.settingsSeen != key
 				a.settingsSeen = key
-				view(a, c)
+				view(a)
 			})
 		})
 	})
 }
 
 // settingsTitle 是一栏的大标题；二级页在标题左边带返回所在栏的按钮，读屏与悬停说出回到哪一栏。
-func settingsTitle(c *ui.Context, title, parent string, sub bool, back func()) {
+func settingsTitle(title, parent string, sub bool, back func()) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		if sub {
-			b := glassButton(ui.ButtonBase(c.Key("settings-page-back")).Label(m.SettingsBackTo(parent)).Tooltip(m.SettingsBackTo(parent)).
-				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false)
-			b.Children(func() { animIcon(c, iconBack, 18, iconAnimOpts{Hovered: b.Hovered()}) }).OnClick(back)
+			b := glassButton(ui.ButtonBase().Key("settings-page-back").Label(m.SettingsBackTo(parent)).Tooltip(m.SettingsBackTo(parent)).
+				Size(ctrlH, ctrlH).Style(style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center)), c.Theme(), false)
+			b.Children(func() {
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				animIcon(iconBack, 18, iconAnimOpts{Hovered: b.Hovered()})
+			}).OnClick(back)
 		}
-		ui.Text(c, title).FontSize(fontPage).Bold().Wrap().MinWidth(0)
+		ui.Text(title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.MinWidth(0))
 	})
 }
 
-func (a *app) generalSettings(c *ui.Context) {
+func (a *app) generalSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	if a.hasLanguagePicker() {
-		settingsSection(c, "", "", func() { a.languageSetting(c) })
+		settingsSection("", "", func() { a.languageSetting() })
 	}
-	settingsSection(c, m.SettingsGeneralStartup(), "", func() {
+	settingsSection(m.SettingsGeneralStartup(), "", func() {
 		startName := forOS(m.SettingsStartAtLoginMac(), m.SettingsStartAtLogin())
-		settingRow(c, startName, forOS(m.SettingsStartAtLoginHintMac(), m.SettingsStartAtLoginHint()), func() {
-			if toggle(c.Key("settings-start-at-login"), &a.atLogin).Label(startName).Changed() {
+		settingRow(startName, forOS(m.SettingsStartAtLoginHintMac(), m.SettingsStartAtLoginHint()), func() {
+			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if toggle(&a.atLogin).Label(startName).Changed() {
 				a.setAtLogin()
 			}
 		})
 		if a.atLoginErr != nil {
-			settingsProblem(c, m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
+			settingsProblem(m.SettingsStartAtLoginFailed(errorDetail(m, a.atLoginErr)), nil)
 		}
-		a.settingPick(c, "settings-close-window", m.SettingsChangeWindowClose(), "", pairs(settingsCloseOptions(m)), closeActions[pick(closeActions, a.cfg.OnClose)].value, false, func(v string) {
+		a.settingPick("settings-close-window", m.SettingsChangeWindowClose(), "", pairs(settingsCloseOptions(m)), closeActions[pick(closeActions, a.cfg.OnClose)].value, false, func(v string) {
 			a.cfg.OnClose = v
 			a.saveConfig()
 		})
 	})
-	settingsSection(c, m.SettingsNotifications(), "", func() {
-		settingRow(c, m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
+	settingsSection(m.SettingsNotifications(), "", func() {
+		settingRow(m.SettingsNewChapterNotice(), m.SettingsNewChapterNoticeHint(), func() {
 			on := a.cfg.chapterNotice()
-			if toggle(c.Key("settings-chapter-notice"), &on).Label(m.SettingsNewChapterNotice()).Changed() {
+			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if toggle(&on).Label(m.SettingsNewChapterNotice()).Changed() {
 				a.cfg.setChapterNotice(on)
 				a.saveConfig()
 			}
 		})
 		settingsSub(func() {
-			if settingSwitchWhy(c, "settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, false,
+			if settingSwitchWhy("settings-notice-favorites", m.SettingsNoticeFavorites(), m.SettingsNoticeFavoritesHint(), a.cfg.NoticeFavorites, false,
 				needsOn(m, a.cfg.chapterNotice(), m.SettingsNewChapterNotice())) {
 				a.cfg.NoticeFavorites = !a.cfg.NoticeFavorites
 				a.saveConfig()
@@ -268,35 +291,39 @@ func (a *app) generalSettings(c *ui.Context) {
 	})
 }
 
-func (a *app) lookSettings(c *ui.Context) {
+func (a *app) lookSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	dark, reduce := c.Theme().Dark, c.Preferences().ReduceMotion
-	settingsSection(c, m.SettingsTheme(), "", func() {
+	settingsSection(m.SettingsTheme(), "", func() {
 		// 选项的回调在下一次输入时才跑，那时 at 已是这次构建的按钮位置；过渡从按钮中心扩散开
 		var at ui.Rect
-		at = a.settingPick(c, "settings-appearance", m.SettingsAppearance(), "", settingsAppearanceOptions(m), appearances[pick(appearances, a.cfg.Appearance)].value, false, func(v string) {
+		at = a.settingPick("settings-appearance", m.SettingsAppearance(), "", settingsAppearanceOptions(m), appearances[pick(appearances, a.cfg.Appearance)].value, false, func(v string) {
 			// 在设置里选了，侧栏按钮临时换的那一下就作废（再选「跟随系统」是真的回到跟系统）
 			a.cfg.Appearance, a.themeOverride = v, ""
 			a.saveConfig()
 			a.beginShift(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
 			a.applyAppearance()
 		}).Bounds()
-		a.appIconSetting(c)
+		a.appIconSetting()
 	})
-	a.glassSettings(c)
-	settingsSection(c, m.SettingsMotion(), "", func() {
-		settingRow(c, m.SettingsFlowBackdrop(), "", func() {
+	a.glassSettings()
+	settingsSection(m.SettingsMotion(), "", func() {
+		settingRow(m.SettingsFlowBackdrop(), "", func() {
 			on := a.cfg.flowBackdrop()
-			if toggle(c.Key("settings-flow-backdrop"), &on).Label(m.SettingsFlowBackdrop()).Changed() {
+			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if toggle(&on).Label(m.SettingsFlowBackdrop()).Changed() {
 				a.cfg.setFlowBackdrop(on)
 				a.saveConfig()
 			}
 		})
-		settingRow(c, m.SettingsReduceMotion(), forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()), func() {
-			ui.Text(c, m.SettingsFollowSystem()).FontSize(fontBody).TextColor(kitTokens(c).InkSecondary)
+		settingRow(m.SettingsReduceMotion(), forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()), func() {
+			// TODO(mygo 1.0): .TextColor(kitTokens().InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(m.SettingsFollowSystem()).Style(style.FontSize(fontBody), style.TextColor(kitTokens().InkSecondary))
 		})
 	})
-	a.nsfwSettings(c)
+	a.nsfwSettings()
 }
 
 type shortcutText func(locales.Messages) string
@@ -334,17 +361,18 @@ var readerKeys = []struct {
 	{locales.Messages.SettingsKeyExitReader, []shortcutText{shortcutKey("Esc")}},
 }
 
-func (a *app) readSettings(c *ui.Context) {
+func (a *app) readSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	strip := a.cfg.reading() == "strip"
 	cf := a.cfg
-	settingsSection(c, m.SettingsReadingModeSection(), "", func() {
+	settingsSection(m.SettingsReadingModeSection(), "", func() {
 		modes := [][2]string{{"paged", m.SettingsReadingModePaged()}, {"strip", m.SettingsReadingModeStrip()}}
 		mode := "paged"
 		if strip {
 			mode = "strip"
 		}
-		a.settingPick(c, "settings-reading-mode", m.SettingsReadingMode(), "", modes, mode, false, func(v string) {
+		a.settingPick("settings-reading-mode", m.SettingsReadingMode(), "", modes, mode, false, func(v string) {
 			if v == "paged" {
 				v = a.cfg.pagedDir()
 			}
@@ -356,92 +384,93 @@ func (a *app) readSettings(c *ui.Context) {
 			hint = m.SettingsPageDirectionHintStrip()
 		}
 		dirs := [][2]string{{"rtl", m.SettingsRightToLeft()}, {"ltr", m.SettingsLeftToRight()}}
-		a.settingPick(c, "settings-page-direction", m.SettingsPageDirection(), hint, dirs, a.cfg.pagedDir(), strip, func(v string) {
+		a.settingPick("settings-page-direction", m.SettingsPageDirection(), hint, dirs, a.cfg.pagedDir(), strip, func(v string) {
 			a.cfg.setReading(v)
 			a.saveConfig()
 		})
-		a.settingPick(c, "settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), pairs(readerFitOptions(m)), a.cfg.readerFit(), false, a.setFit)
-		a.settingPick(c, "settings-reader-background", m.SettingsReadingBackground(), "", pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg)
-		a.settingPick(c, "settings-tap-zones", m.SettingsTapZones(), "", pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
+		a.settingPick("settings-reader-fit", m.SettingsReaderFit(), m.SettingsReaderFitHint(), pairs(readerFitOptions(m)), a.cfg.readerFit(), false, a.setFit)
+		a.settingPick("settings-reader-background", m.SettingsReadingBackground(), "", pairs(readerBgOptions(m)), a.cfg.readerBg(), false, a.setReaderBg)
+		a.settingPick("settings-tap-zones", m.SettingsTapZones(), "", pairs(readerTapOptions(m)), a.cfg.readerTap(), false, a.setTapZones)
 	})
-	settingsSection(c, "", "", func() {
-		if settingSwitchKey(c, "settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
+	settingsSection("", "", func() {
+		if settingSwitchKey("settings-remember-layout", m.SettingsRememberLayout(), m.SettingsRememberLayoutHint(), a.cfg.rememberLayout(), false) {
 			a.setRemember(!a.cfg.rememberLayout())
 		}
 		settingsSub(func() {
-			if settingSwitchWhy(c, "settings-reader-per-device", m.SettingsPerDevice(), "", a.cfg.ReaderPerDevice, false,
+			if settingSwitchWhy("settings-reader-per-device", m.SettingsPerDevice(), "", a.cfg.ReaderPerDevice, false,
 				needsOn(m, a.cfg.rememberLayout(), m.SettingsRememberLayout())) {
 				a.setPerDevice(!a.cfg.ReaderPerDevice)
 			}
 		})
-		a.layoutIndexRow(c)
+		a.layoutIndexRow()
 	})
-	settingsSection(c, "", "", func() {
+	settingsSection("", "", func() {
 		// 双页时这个数按屏计（见 reader.perScreen），单位跟着默认阅读方式走
 		double := a.cfg.ReaderDouble && !strip
 		label := m.SettingsPreload()
 		if double {
 			label = m.SettingsPreloadScreenCount()
 		}
-		settingRow(c, label, "", func() { a.preloadStepper(c, double) })
-		if settingSwitchKey(c, "settings-auto-next", m.SettingsAutoNext(), "", a.cfg.autoNext(), false) {
+		settingRow(label, "", func() { a.preloadStepper(double) })
+		if settingSwitchKey("settings-auto-next", m.SettingsAutoNext(), "", a.cfg.autoNext(), false) {
 			a.setAutoNext(!a.cfg.autoNext())
 		}
-		if settingSwitchKey(c, "settings-keep-awake", m.SettingsKeepAwake(), "", a.cfg.keepAwake(), false) {
+		if settingSwitchKey("settings-keep-awake", m.SettingsKeepAwake(), "", a.cfg.keepAwake(), false) {
 			a.setKeepAwake(!a.cfg.keepAwake())
 		}
-		a.pageCacheRow(c)
+		a.pageCacheRow()
 	})
-	settingsSection(c, m.SettingsImposition(), "", func() {
-		if settingSwitchKey(c, "settings-reader-double", m.SettingsDoublePage(), "", cf.ReaderDouble, false) {
+	settingsSection(m.SettingsImposition(), "", func() {
+		if settingSwitchKey("settings-reader-double", m.SettingsDoublePage(), "", cf.ReaderDouble, false) {
 			a.setDouble(!cf.ReaderDouble)
 		}
 		settingsSub(func() {
-			if settingSwitchWhy(c, "settings-reader-first-page", m.SettingsFirstPageAlone(), "", cf.offsetFirst(), false, needsOn(m, cf.ReaderDouble, m.SettingsDoublePage())) {
+			if settingSwitchWhy("settings-reader-first-page", m.SettingsFirstPageAlone(), "", cf.offsetFirst(), false, needsOn(m, cf.ReaderDouble, m.SettingsDoublePage())) {
 				a.setOffsetFirst(!cf.offsetFirst())
 			}
 		})
-		if settingSwitchKey(c, "settings-reader-gap", m.SettingsPageGap(), "", cf.ReaderGap, false) {
+		if settingSwitchKey("settings-reader-gap", m.SettingsPageGap(), "", cf.ReaderGap, false) {
 			a.setGap(!cf.ReaderGap)
 		}
-		if settingSwitchKey(c, "settings-reader-crop", m.SettingsCrop(), m.SettingsCropHint(), cf.ReaderCrop, false) {
+		if settingSwitchKey("settings-reader-crop", m.SettingsCrop(), m.SettingsCropHint(), cf.ReaderCrop, false) {
 			a.setCrop(!cf.ReaderCrop)
 		}
-		if settingSwitchKey(c, "settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
+		if settingSwitchKey("settings-reader-split", m.SettingsSplitWide(), m.SettingsSplitWideHint(), cf.ReaderSplit, false) {
 			a.setSplit(!cf.ReaderSplit)
 		}
 	})
-	settingsSection(c, "", "", func() {
-		a.settingPick(c, "settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
+	settingsSection("", "", func() {
+		a.settingPick("settings-reader-enhance", m.SettingsReaderEnhance(), m.SettingsReaderEnhanceHint(),
 			pairs(readerEnhanceOptionsFor(m, a.upscaleInstalled(), cf.readerEnhance())), cf.readerEnhance(), false, a.setEnhance)
 		settingsSub(func() {
-			if settingSwitchWhy(c, "settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(), cf.readerSharpen(), false,
+			if settingSwitchWhy("settings-reader-sharpen", m.SettingsReaderSharpen(), m.SettingsReaderSharpenHint(), cf.readerSharpen(), false,
 				needsOn(m, cf.readerEnhance() != enhanceOff, m.SettingsReaderEnhance())) {
 				a.setSharpen(!cf.readerSharpen())
 			}
 		})
 		bright, warm := float64(cf.bright()), float64(cf.ReaderWarm)
-		settingRow(c, m.SettingsFilterBrightness(), "", func() {
-			percentSlider(c, m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
+		settingRow(m.SettingsFilterBrightness(), "", func() {
+			percentSlider(m.SettingsFilterBrightness(), &bright, 30, 100, func() { a.setFilters(int(bright), cf.ReaderWarm, cf.ReaderGray, cf.ReaderInvert) })
 		})
-		settingRow(c, m.SettingsFilterWarmth(), "", func() {
-			percentSlider(c, m.SettingsFilterWarmth(), &warm, 0, 60, func() { a.setFilters(cf.bright(), int(warm), cf.ReaderGray, cf.ReaderInvert) })
+		settingRow(m.SettingsFilterWarmth(), "", func() {
+			percentSlider(m.SettingsFilterWarmth(), &warm, 0, 60, func() { a.setFilters(cf.bright(), int(warm), cf.ReaderGray, cf.ReaderInvert) })
 		})
-		if settingSwitchKey(c, "settings-filter-grayscale", m.SettingsGrayscale(), "", cf.ReaderGray, false) {
+		if settingSwitchKey("settings-filter-grayscale", m.SettingsGrayscale(), "", cf.ReaderGray, false) {
 			a.setFilters(cf.bright(), cf.ReaderWarm, !cf.ReaderGray, cf.ReaderInvert)
 		}
-		if settingSwitchKey(c, "settings-filter-invert", m.SettingsInvert(), "", cf.ReaderInvert, false) {
+		if settingSwitchKey("settings-filter-invert", m.SettingsInvert(), "", cf.ReaderInvert, false) {
 			a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, !cf.ReaderInvert)
 		}
 	})
-	a.upscaleSettings(c)
-	settingsSection(c, "", "", func() {
-		settingsLink(c, "settings-reader-keys", m.SettingsReaderOperations(), "", "", func() { a.openSettingsPage(pageReaderKeys) })
+	a.upscaleSettings()
+	settingsSection("", "", func() {
+		settingsLink("settings-reader-keys", m.SettingsReaderOperations(), "", "", func() { a.openSettingsPage(pageReaderKeys) })
 	})
 }
 
 // readerKeysPage 是阅读器的快捷键与手势一览：只读的参考表，随默认翻页方向说明方向键。
-func (a *app) readerKeysPage(c *ui.Context) {
+func (a *app) readerKeysPage() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	note := m.SettingsReaderNoteLTR()
 	switch a.cfg.reading() {
@@ -450,13 +479,14 @@ func (a *app) readerKeysPage(c *ui.Context) {
 	case "strip":
 		note = m.SettingsReaderNoteStrip()
 	}
-	settingsSection(c, "", note, func() {
+	settingsSection("", note, func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, k := range readerKeys {
 			name := k.name(m)
-			settingLine(c, func() { settingName(c, name) }, func() {
-				ui.Row(c).Wrap().Gap(6).Shrink(1).Children(func() {
+			settingLine(func() { settingName(name) }, func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(6), style.Shrink(1)).Children(func() {
 					for _, key := range k.keys {
-						kitKeycap(c, key(m))
+						kitKeycap(key(m))
 					}
 				})
 			})
@@ -464,23 +494,26 @@ func (a *app) readerKeysPage(c *ui.Context) {
 	})
 }
 
-func (a *app) serverSettings(c *ui.Context) {
+func (a *app) serverSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	login := a.info.Auth == backend.AuthLogin
-	settingsSection(c, m.SettingsServerCurrent(), "", func() {
-		settingRow(c, m.SettingsServerAddress(), serverHost(m, a.server), func() {
-			softButton(c.Key("settings-change-server"), m.SettingsServerChange()).OnClick(a.changeServer)
+	settingsSection(m.SettingsServerCurrent(), "", func() {
+		settingRow(m.SettingsServerAddress(), serverHost(m, a.server), func() {
+			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+			softButton(m.SettingsServerChange()).OnClick(a.changeServer)
 		})
-		settingLine(c, func() {
-			settingName(c, m.SettingsServerVersion())
+		settingLine(func() {
+			settingName(m.SettingsServerVersion())
 			version := a.info.Version
 			known := version != "" && !a.info.VersionUnknown
 			if !known {
 				version += m.SettingsServerVersionUnknown()
 			}
-			hint := settingHint(c, strings.TrimSpace(a.info.Name+" "+version))
+			hint := settingHint(strings.TrimSpace(a.info.Name + " " + version))
 			if !known {
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				hint.TextColor(errText(t))
 			}
 		}, nil)
@@ -488,29 +521,33 @@ func (a *app) serverSettings(c *ui.Context) {
 		if login {
 			auth = m.SettingsServerLogin()
 		}
-		settingRow(c, m.SettingsServerAuth(), auth, nil)
-		settingRow(c, m.SettingsServerLive(), "", func() {
+		settingRow(m.SettingsServerAuth(), auth, nil)
+		settingRow(m.SettingsServerLive(), "", func() {
 			tone, state := toneNeutral, m.SettingsServerDisconnected()
 			if a.live {
 				tone, state = toneSuccess, m.SettingsServerConnected()
 			}
-			kitStatusDot(c, state, tone)
+			kitStatusDot(state, tone)
 		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if login {
-		settingsSection(c, m.SettingsServerAccount(), "", func() {
-			a.changePasswordRow(c)
-			settingRow(c, m.SettingsSignedIn(), "", func() {
+		settingsSection(m.SettingsServerAccount(), "", func() {
+			a.changePasswordRow()
+			settingRow(m.SettingsSignedIn(), "", func() {
 				if !a.askOut {
-					softButton(c.Key("settings-sign-out"), m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.SettingsServerSignOut()).OnClick(func() { a.askOut = true })
 					return
 				}
-				ui.Row(c).Gap(8).Children(func() {
-					softButton(c.Key("settings-sign-out-cancel"), m.CommonCancel()).OnClick(func() { a.askOut = false })
-					kitButton(c.Key("settings-sign-out-confirm"), m.SettingsServerConfirmSignOut(), kitButtonOpts{
+				ui.Row().Style(style.Gap(8)).Children(func() {
+					// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+					softButton(m.CommonCancel()).OnClick(func() { a.askOut = false })
+					// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+					kitButton(m.SettingsServerConfirmSignOut(), kitButtonOpts{
 						Variant: btnPrimary,
 						Size:    sizeSM,
-					}).Padding(0, 16).OnClick(func() {
+					}).Style(style.Padding(0, 16)).OnClick(func() {
 						a.askOut = false
 						a.signOut()
 					})
@@ -518,8 +555,8 @@ func (a *app) serverSettings(c *ui.Context) {
 			})
 		})
 	}
-	a.usersSection(c)
-	a.serverConfSettings(c)
+	a.usersSection()
+	a.serverConfSettings()
 }
 
 func (a *app) openDataDirectory() {

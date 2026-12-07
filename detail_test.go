@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -407,8 +408,8 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 		ok:      true,
 	}
 	render := func(ft float32) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(ui.Hex("#0b0b0d")).Draw(func(p *ui.Painter, box ui.Rect) {
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#0b0b0d"))).Draw(func(p *ui.Painter, box ui.Rect) {
 				paintFlowShader(p, box, pal, ft, 0.6)
 			})
 		}, 120, 80)

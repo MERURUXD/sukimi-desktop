@@ -89,33 +89,35 @@ func (a *app) saveLibSrcPersonal(group settingsGroup, p backend.PersonalLibraryU
 }
 
 // libSrcSection 是书库与来源设置的一组：共用组标题下说明范围，保存失败的报错放在组首。
-func (a *app) libSrcSection(c *ui.Context, s *libSrcSettings, group settingsGroup, shared bool, body func()) {
+func (a *app) libSrcSection(s *libSrcSettings, group settingsGroup, shared bool, body func()) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	note := ""
 	if shared {
 		note = sharedNote(m, s.access.Legacy, s.access.CanManageGlobal)
 	}
-	settingsBusySection(c, settingsGroupTitle(m, group), note, s.saving == string(group), func() {
+	settingsBusySection(settingsGroupTitle(m, group), note, s.saving == string(group), func() {
 		if s.failed == string(group) {
-			saveProblem(c, s.saveErr(m), s.retry)
+			saveProblem(s.saveErr(m), s.retry)
 		}
 		body()
 	})
 }
 
 // libSrcReady 在设置还没载入或载入失败时，用 title 占一组显示进度或报错，返回 false。
-func libSrcReady(c *ui.Context, s *libSrcSettings, title string, reload func()) bool {
+func libSrcReady(s *libSrcSettings, title string, reload func()) bool {
+	c := ui.Current()
 	if s == nil {
 		return false
 	}
 	if s.loaded && s.err == nil {
 		return true
 	}
-	settingsSection(c, title, "", func() {
+	settingsSection(title, "", func() {
 		if s.err != nil {
-			settingsProblem(c, s.err(locales.In(c.Locale())), reload)
+			settingsProblem(s.err(locales.In(c.Locale())), reload)
 		} else {
-			settingsLoading(c)
+			settingsLoading()
 		}
 	})
 	return false
@@ -131,18 +133,19 @@ func settingsUpdateIntervals(m locales.Messages) [][2]string {
 	return out
 }
 
-func (a *app) libraryUpdateSettings(c *ui.Context) {
+func (a *app) libraryUpdateSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	if a.settingsFresh && a.libSrc != nil {
 		a.loadLibSrc()
 	}
 	s := a.openLibSrc()
-	if !libSrcReady(c, s, m.SettingsAutoCheckUpdates(), a.loadLibSrc) {
+	if !libSrcReady(s, m.SettingsAutoCheckUpdates(), a.loadLibSrc) {
 		return
 	}
 	busy := s.saving != ""
 	autoCheck := settingsGroupAutoCheck
-	a.libSrcSection(c, s, autoCheck, true, func() {
+	a.libSrcSection(s, autoCheck, true, func() {
 		g := s.settings.Global
 		if g == nil {
 			return
@@ -152,7 +155,7 @@ func (a *app) libraryUpdateSettings(c *ui.Context) {
 		if !hasOption(opts, v) {
 			opts = append(opts, [2]string{v, settingsUpdateIntervalLabel(m, v)})
 		}
-		a.settingPick(c, "freq", m.SettingsCheckFrequency(), "", opts, v, busy || !s.access.CanManageGlobal, func(k string) {
+		a.settingPick("freq", m.SettingsCheckFrequency(), "", opts, v, busy || !s.access.CanManageGlobal, func(k string) {
 			h, _ := strconv.ParseFloat(k, 64)
 			a.saveLibSrcGlobal(autoCheck, backend.GlobalLibrarySourceSettingsPatch{UpdateInterval: &h})
 		})
@@ -163,14 +166,14 @@ func (a *app) libraryUpdateSettings(c *ui.Context) {
 	}
 	checking := settingsGroupCheck
 	sw := func(key, label, hint string, v bool, patch func(*backend.PersonalLibraryUpdateSettingsPatch, *bool)) {
-		if settingSwitchKey(c, key, label, hint, v, busy) {
+		if settingSwitchKey(key, label, hint, v, busy) {
 			nv := !v
 			var pp backend.PersonalLibraryUpdateSettingsPatch
 			patch(&pp, &nv)
 			a.saveLibSrcPersonal(checking, pp)
 		}
 	}
-	a.libSrcSection(c, s, checking, false, func() {
+	a.libSrcSection(s, checking, false, func() {
 		sw("settings-skip-unread-update", m.SettingsSkipUnread(), "", p.ExcludeUnreadChapters, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeUnreadChapters = v })
 		sw("settings-skip-not-started", m.SettingsSkipNotStarted(), "", p.ExcludeNotStarted, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeNotStarted = v })
 		sw("settings-skip-completed", m.SettingsSkipCompleted(), "", p.ExcludeCompleted, func(pp *backend.PersonalLibraryUpdateSettingsPatch, v *bool) { pp.ExcludeCompleted = v })
@@ -187,13 +190,14 @@ func hasOption(opts [][2]string, v string) bool {
 	return false
 }
 
-func (a *app) sourceServerSettings(c *ui.Context) {
+func (a *app) sourceServerSettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	if a.settingsFresh && a.libSrc != nil {
 		a.loadLibSrc()
 	}
 	s := a.openLibSrc()
-	if !libSrcReady(c, s, m.SettingsSourceSection(), a.loadLibSrc) {
+	if !libSrcReady(s, m.SettingsSourceSection(), a.loadLibSrc) {
 		return
 	}
 	source := settingsGroupSources
@@ -203,11 +207,11 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 		a.saveLibSrcGlobal(group, p)
 		return nil
 	}
-	a.libSrcSection(c, s, source, true, func() {
+	a.libSrcSection(s, source, true, func() {
 		if g == nil {
 			return // 普通账号读不到共用设置，只留说明
 		}
-		a.settingText(c, "par", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(),
+		a.settingText("par", m.SettingsMaxSources(), m.SettingsMaxSourcesHint(),
 			strconv.Itoa(g.MaxSourcesInParallel), textOpts{number: true, off: off}, func(v string) error {
 				n, err := parseCount(m, v, m.SettingsSourceCount())
 				if err != nil || n == 0 {
@@ -215,16 +219,16 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 				}
 				return save(source, backend.GlobalLibrarySourceSettingsPatch{MaxSourcesInParallel: &n})
 			})
-		a.settingText(c, "localpath", m.SettingsLocalMangaPath(), m.SettingsLocalMangaPathHint(),
+		a.settingText("localpath", m.SettingsLocalMangaPath(), m.SettingsLocalMangaPathHint(),
 			g.LocalSourcePath, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
 				return save(source, backend.GlobalLibrarySourceSettingsPatch{LocalSourcePath: &v})
 			})
-		if settingSwitchKey(c, "settings-kcef", m.SettingsKCEF(), m.SettingsKCEFHint(), g.KCEFEnabled, off) {
+		if settingSwitchKey("settings-kcef", m.SettingsKCEF(), m.SettingsKCEFHint(), g.KCEFEnabled, off) {
 			v := !g.KCEFEnabled
 			save(source, backend.GlobalLibrarySourceSettingsPatch{KCEFEnabled: &v})
 		}
 		if s.restart {
-			settingsNote(c, m.SettingsKCEFRestart())
+			settingsNote(m.SettingsKCEFRestart())
 		}
 	})
 	if g == nil {
@@ -236,8 +240,8 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 	fp := func(p backend.FlareSolverrSettingsPatch) error {
 		return save(flare, backend.GlobalLibrarySourceSettingsPatch{FlareSolverrSettingsPatch: p})
 	}
-	a.libSrcSection(c, s, flare, true, func() {
-		if settingSwitchKey(c, "settings-flare-enabled", m.SettingsUseFlareSolverr(), m.SettingsUseFlareSolverrHint(), f.Enabled, off) {
+	a.libSrcSection(s, flare, true, func() {
+		if settingSwitchKey("settings-flare-enabled", m.SettingsUseFlareSolverr(), m.SettingsUseFlareSolverrHint(), f.Enabled, off) {
 			v := !f.Enabled
 			fp(backend.FlareSolverrSettingsPatch{Enabled: &v})
 		}
@@ -245,30 +249,30 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 			return
 		}
 		settingsSub(func() {
-			a.settingText(c, "flare-url", m.SettingsFlareAddress(), "", f.URL, textOpts{wide: true, off: off}, func(v string) error {
+			a.settingText("flare-url", m.SettingsFlareAddress(), "", f.URL, textOpts{wide: true, off: off}, func(v string) error {
 				if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
 					return localizedSettingError(m.SettingsFlareAddressError())
 				}
 				return fp(backend.FlareSolverrSettingsPatch{URL: &v})
 			})
-			a.settingText(c, "flare-timeout", m.SettingsSettingTimeout(), "", strconv.Itoa(f.Timeout), textOpts{number: true, unit: m.SettingsSecondsUnit(), off: off}, func(v string) error {
+			a.settingText("flare-timeout", m.SettingsSettingTimeout(), "", strconv.Itoa(f.Timeout), textOpts{number: true, unit: m.SettingsSecondsUnit(), off: off}, func(v string) error {
 				n, err := parseCount(m, v, m.SettingsTimeoutField())
 				if err != nil {
 					return err
 				}
 				return fp(backend.FlareSolverrSettingsPatch{Timeout: &n})
 			})
-			a.settingText(c, "flare-session", m.SettingsSessionName(), "", f.SessionName, textOpts{off: off}, func(v string) error {
+			a.settingText("flare-session", m.SettingsSessionName(), "", f.SessionName, textOpts{off: off}, func(v string) error {
 				return fp(backend.FlareSolverrSettingsPatch{SessionName: &v})
 			})
-			a.settingText(c, "flare-ttl", m.SettingsSessionRetention(), "", strconv.Itoa(f.SessionTTL), textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
+			a.settingText("flare-ttl", m.SettingsSessionRetention(), "", strconv.Itoa(f.SessionTTL), textOpts{number: true, unit: m.SettingsMinutesUnit(), off: off}, func(v string) error {
 				n, err := parseCount(m, v, m.SettingsSessionRetention())
 				if err != nil {
 					return err
 				}
 				return fp(backend.FlareSolverrSettingsPatch{SessionTTL: &n})
 			})
-			if settingSwitchKey(c, "settings-flare-response", m.SettingsUseFlareResponse(), m.SettingsUseFlareResponseHint(), f.ResponseFallback, off) {
+			if settingSwitchKey("settings-flare-response", m.SettingsUseFlareResponse(), m.SettingsUseFlareResponseHint(), f.ResponseFallback, off) {
 				v := !f.ResponseFallback
 				fp(backend.FlareSolverrSettingsPatch{ResponseFallback: &v})
 			}
@@ -276,16 +280,19 @@ func (a *app) sourceServerSettings(c *ui.Context) {
 	})
 }
 
-func (a *app) librarySettings(c *ui.Context) {
+func (a *app) librarySettings() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	a.categorySettings(c)
-	a.libraryUpdateSettings(c)
-	a.accountUpdateSettings(c)
-	a.tagManager(c)
-	settingsSection(c, m.SettingsLaterSection(), "", func() {
-		settingRow(c, m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {
+	a.categorySettings()
+	a.libraryUpdateSettings()
+	a.accountUpdateSettings()
+	a.tagManager()
+	settingsSection(m.SettingsLaterSection(), "", func() {
+		settingRow(m.SettingsLaterAutoRemove(), m.SettingsLaterAutoRemoveHint(), func() {
 			on := a.cfg.laterAutoRemove()
-			if toggle(c.Key("settings-later-auto-remove"), &on).Label(m.SettingsLaterAutoRemoveSwitch()).Changed() {
+			// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if toggle(&on).Label(m.SettingsLaterAutoRemoveSwitch()).Changed() {
 				a.cfg.LaterAutoRemove = onOff(on)
 				a.saveConfig()
 				a.sweepLater()
@@ -294,10 +301,10 @@ func (a *app) librarySettings(c *ui.Context) {
 	})
 }
 
-func (a *app) sourceSettings(c *ui.Context) {
+func (a *app) sourceSettings() {
 	if a.admin() {
-		a.extensionSettings(c)
+		a.extensionSettings()
 	}
-	a.batchMigrationSettings(c)
-	a.sourceServerSettings(c)
+	a.batchMigrationSettings()
+	a.sourceServerSettings()
 }

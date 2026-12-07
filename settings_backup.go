@@ -12,6 +12,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/connect"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -305,7 +306,8 @@ func restoreStep(m locales.Messages, st backend.RestoreStatus) (string, float32)
 	return m.SettingsRestorePreparing(), 0
 }
 
-func (a *app) backupSettingsView(c *ui.Context) {
+func (a *app) backupSettingsView() {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	t := c.Theme()
 	if a.settingsFresh && a.backupView != nil {
@@ -317,31 +319,34 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	busy := s.busy()
 
-	settingsBusySection(c, m.SettingsBackupAndRestore(), "", s.creating || s.checking, func() {
+	settingsBusySection(m.SettingsBackupAndRestore(), "", s.creating || s.checking, func() {
 		if s.problem != nil {
-			settingsProblem(c, s.problem(m), nil)
+			settingsProblem(s.problem(m), nil)
 		}
 		createLabel := m.SettingsBackupDownload()
 		if s.creating {
 			createLabel = m.SettingsBackupGenerating()
 		}
-		settingRow(c, m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
-			b := softButton(c.Key("settings-backup-create"), createLabel)
+		settingRow(m.SettingsBackupNow(), m.SettingsBackupNowHint(), func() {
+			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+			b := softButton(createLabel)
 			b.Disabled(busy)
 			b.OnClick(a.createBackup)
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if s.restoring {
 			label, pct := restoreStep(m, s.status)
-			settingLine(c, func() {
-				settingName(c, label)
+			settingLine(func() {
+				settingName(label)
 				hint := m.SettingsRestoreContinueHint()
 				if a.cfg.Server == connect.LocalAddr { // 内置 Shiki 随 Sukimi 退出
 					hint = m.SettingsRestoreContinueLocalHint()
 				}
-				settingHint(c, hint)
+				settingHint(hint)
 			}, func() {
-				ui.Box(c).Width(180).Height(4).Radius(2).Background(fillColor(t)).Shrink(0).Children(func() {
-					ui.Box(c).Width(180 * pct).Height(4).Radius(2).Background(t.Text)
+				ui.Box().Style(style.Width(180), style.Height(4), style.Radius(2), style.Background(fillColor(t)), style.NoShrink(true)).Children(func() {
+					// TODO(mygo 1.0): .Width(180 * pct) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(style.Width(180*pct), style.Height(4), style.Radius(2), style.Background(style.Palette.Text))
 				})
 			})
 		} else {
@@ -349,37 +354,38 @@ func (a *app) backupSettingsView(c *ui.Context) {
 			if s.checking {
 				label = m.SettingsChecking()
 			}
-			settingRow(c, m.SettingsRestoreFromFile(), "", func() {
-				b := softButton(c.Key("settings-backup-restore-file"), label)
+			settingRow(m.SettingsRestoreFromFile(), "", func() {
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				b := softButton(label)
 				b.Disabled(busy)
 				b.OnClick(a.pickRestoreFile)
 			})
 		}
 		if s.problem == nil && s.notice != nil {
-			settingsNote(c, s.notice(m))
+			settingsNote(s.notice(m))
 		}
 	})
-	a.restoreSheet(c, s)
-	a.suwayomiImportSettings(c, s)
+	a.restoreSheet(s)
+	a.suwayomiImportSettings(s)
 
 	if s.ctrl.settings == nil {
 		return
 	}
 	if s.err != nil || !s.loaded {
-		settingsSection(c, m.SettingsAutomaticBackup(), "", func() {
+		settingsSection(m.SettingsAutomaticBackup(), "", func() {
 			if s.err != nil {
-				settingsProblem(c, s.err(m), a.loadBackupView)
+				settingsProblem(s.err(m), a.loadBackupView)
 			} else {
-				settingsLoading(c)
+				settingsLoading()
 			}
 		})
 		return
 	}
 	acc := s.snap.Access
 	section := func(group settingsGroup, body func()) {
-		settingsBusySection(c, settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), s.saving == string(group), func() {
+		settingsBusySection(settingsGroupTitle(m, group), sharedNote(m, acc.Legacy, acc.CanManageGlobal), s.saving == string(group), func() {
 			if s.failed == string(group) && s.saveErr != nil {
-				saveProblem(c, s.saveErr(m), s.retry)
+				saveProblem(s.saveErr(m), s.retry)
 			}
 			body()
 		})
@@ -400,27 +406,27 @@ func (a *app) backupSettingsView(c *ui.Context) {
 		return nil
 	}
 	section(autoBackup, func() {
-		a.settingText(c, "bk-interval", m.SettingsBackupInterval(), m.SettingsBackupIntervalHint(), strconv.Itoa(g.Interval), textOpts{number: true, unit: m.SettingsDayUnit(), off: off}, func(v string) error {
+		a.settingText("bk-interval", m.SettingsBackupInterval(), m.SettingsBackupIntervalHint(), strconv.Itoa(g.Interval), textOpts{number: true, unit: m.SettingsDayUnit(), off: off}, func(v string) error {
 			n, err := parseCount(m, v, m.SettingsBackupInterval())
 			if err != nil {
 				return err
 			}
 			return save(autoBackup, backend.AutoBackupSettingsPatch{BackupInterval: &n})
 		})
-		a.settingText(c, "bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
+		a.settingText("bk-time", m.SettingsBackupTime(), m.SettingsBackupTimeHint(), g.Time, textOpts{number: true, off: off, why: needsInterval}, func(v string) error {
 			if _, err := time.Parse("15:04", v); err != nil {
 				return localizedSettingError(m.SettingsBackupTimeError())
 			}
 			return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTime: &v})
 		})
-		a.settingText(c, "bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
+		a.settingText("bk-ttl", m.SettingsBackupRetention(), m.SettingsBackupRetentionHint(), strconv.Itoa(g.TTL), textOpts{number: true, unit: m.SettingsDayUnit(), off: off, why: needsInterval}, func(v string) error {
 			n, err := parseCount(m, v, m.SettingsBackupRetention())
 			if err != nil {
 				return err
 			}
 			return save(autoBackup, backend.AutoBackupSettingsPatch{BackupTTL: &n})
 		})
-		a.settingText(c, "bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
+		a.settingText("bk-path", m.SettingsBackupDirectory(), m.SettingsBackupDirectoryHint(), g.Path, textOpts{wide: true, placeholder: m.SettingsDefault(), off: off}, func(v string) error {
 			if strings.ContainsRune(v, 0) {
 				return localizedSettingError(m.SettingsBackupPathInvalid())
 			}
@@ -449,7 +455,7 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	}
 	section(inc, func() {
 		for i, it := range items {
-			if settingSwitchKey(c, "settings-backup-include-"+strconv.Itoa(i), it.label, it.hint, it.v, off) {
+			if settingSwitchKey("settings-backup-include-"+strconv.Itoa(i), it.label, it.hint, it.v, off) {
 				nv := !it.v
 				var p backend.AutoBackupSettingsPatch
 				it.patch(&p, &nv)
@@ -459,28 +465,30 @@ func (a *app) backupSettingsView(c *ui.Context) {
 	})
 }
 
-func (a *app) restoreSheet(c *ui.Context, s *backupView) {
+func (a *app) restoreSheet(s *backupView) {
+	c := ui.Current()
 	if !s.sheet || s.validated == nil {
 		return
 	}
 	t := c.Theme()
 	m := locales.In(c.Locale())
 	v := s.validated
-	openDialog(c, "backup-sheet", &s.sheet, func(backdrop, panel ui.Element) {
-		sheetEnter(c, backdrop, panel, sheetDim(t))
+	openDialog("backup-sheet", &s.sheet, func(backdrop, panel ui.Element) {
+		sheetEnter(backdrop, panel, sheetDim(t))
 		navGlass(panel.Width(480).MaxHeight(560).Padding(20).Gap(8).Radius(sheetR)).Label(m.SettingsRestoreSheetTitle())
-		ui.Text(c, m.SettingsRestorePrompt(v.Name())).FontSize(fontTitle).Bold().Wrap()
-		settingHint(c, m.SettingsRestoreMergeHint())
+		ui.Text(m.SettingsRestorePrompt(v.Name())).Style(style.FontSize(fontTitle), style.FontWeight(style.Bold))
+		settingHint(m.SettingsRestoreMergeHint())
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if miss := v.MissingSources(); len(miss) > 0 {
-			ui.Text(c, m.SettingsMissingSources(len(miss))).FontSize(fontBody).Wrap().Margin(8, 0, 0, 0)
-			ui.Row(c).Wrap().Gap(6).Children(func() {
+			ui.Text(m.SettingsMissingSources(len(miss))).Style(style.FontSize(fontBody), style.Margin(8, 0, 0, 0))
+			ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
 				for _, m := range miss {
 					name := m.Name
 					if name == "" {
 						name = m.ID
 					}
-					ui.Box(c).Height(26).Padding(0, 10).Radius(13).Center().Background(fillColor(t)).Children(func() {
-						ui.Text(c, name).FontSize(fontSmall).SingleLine()
+					ui.Box().Style(style.Height(26), style.Padding(0, 10), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+						ui.Text(name).Style(style.FontSize(fontSmall), style.SingleLine(true))
 					})
 				}
 			})
@@ -490,11 +498,11 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 			for i, m := range miss {
 				names[i] = m.Name
 			}
-			settingHint(c, m.SettingsMissingTrackers(strings.Join(names, ", ")))
+			settingHint(m.SettingsMissingTrackers(strings.Join(names, ", ")))
 		}
 		acc := s.snap.Access
 		// 勾选只是这次恢复的选项，点「开始恢复」才用上；勾选框贴着正文左边，悬停底往外伸
-		ui.Column(c).Margin(4, -rowPadX, 0, -rowPadX).Children(func() {
+		ui.Column().Style(style.Margin(4, -rowPadX, 0, -rowPadX)).Children(func() {
 			if s.ctrl.settings == nil {
 				return
 			}
@@ -502,24 +510,28 @@ func (a *app) restoreSheet(c *ui.Context, s *backupView) {
 			if !acc.CanManageGlobal {
 				hint = m.SettingsSharedReadOnly()
 			}
-			server := checkRow(c, "settings-restore-server-settings", m.SettingsRestoreServerSettings(), hint, s.opts.IncludeServerSettings, !acc.CanManageGlobal, nil)
+			server := checkRow("settings-restore-server-settings", m.SettingsRestoreServerSettings(), hint, s.opts.IncludeServerSettings, !acc.CanManageGlobal, nil)
 			if !acc.CanManageGlobal {
-				server.Opacity(0.45)
+				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+				server.Style(ui.LiveOpacity(0.45))
 			}
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if server.Clicked() && acc.CanManageGlobal {
 				s.opts.IncludeServerSettings = !s.opts.IncludeServerSettings
 			}
-			if !acc.Legacy && checkRow(c, "settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(), s.opts.IncludeUserSettings, false, nil).Clicked() {
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			if !acc.Legacy && checkRow("settings-restore-personal-settings", m.SettingsRestorePersonalSettings(), m.SettingsRestorePersonalSettingsHint(), s.opts.IncludeUserSettings, false, nil).Clicked() {
 				s.opts.IncludeUserSettings = !s.opts.IncludeUserSettings
 			}
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Margin(12, 0, 0, 0).Children(func() {
-			softButton(c.Key("settings-restore-cancel"), m.CommonCancel()).OnClick(func() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(12, 0, 0, 0)).Children(func() {
+			// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+			softButton(m.CommonCancel()).OnClick(func() {
 				s.sheet = false
 				s.dropValidated()
 			})
 			// 备份设置权限还在载入时不让开始：载入前「恢复服务端设置」只能是关着的
-			settingsSolidButton(c, "settings-restore-start", m.SettingsRestoreStart(), s.ctrl.settings != nil && s.loading, a.startRestore)
+			settingsSolidButton("settings-restore-start", m.SettingsRestoreStart(), s.ctrl.settings != nil && s.loading, a.startRestore)
 		})
 	})
 	if !s.sheet && !s.restoring { // Esc 或点外面关掉：丢掉这次校验

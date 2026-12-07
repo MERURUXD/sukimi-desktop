@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,12 +18,12 @@ func sharedNote(m locales.Messages, legacy, canManage bool) string {
 	return m.SettingsSharedLegacy()
 }
 
-func settingSwitch(c *ui.Context, label, hint string, value, off bool) bool {
-	return settingSwitchKey(c, label, label, hint, value, off)
+func settingSwitch(label, hint string, value, off bool) bool {
+	return settingSwitchKey(label, label, hint, value, off)
 }
 
-func settingSwitchKey(c *ui.Context, key, label, hint string, value, off bool) bool {
-	return settingSwitchWhy(c, key, label, hint, value, off, "")
+func settingSwitchKey(key, label, hint string, value, off bool) bool {
+	return settingSwitchWhy(key, label, hint, value, off, "")
 }
 
 // needsOn 是设置项因另一项开关没开而变灰的原因，那一项开着时为空。
@@ -35,15 +36,18 @@ func needsOn(m locales.Messages, on bool, setting string) string {
 }
 
 // settingSwitchWhy 是带变灰原因的开关行：why 非空时也算禁用。
-func settingSwitchWhy(c *ui.Context, key, label, hint string, value, off bool, why string) bool {
+func settingSwitchWhy(key, label, hint string, value, off bool, why string) bool {
 	off = off || why != ""
 	changed := false
-	settingRowWith(c, label, hint, settingOpts{off: off, why: why}, func() {
+	settingRowWith(label, hint, settingOpts{off: off, why: why}, func() {
 		v := value
-		sw := toggle(c.Key("sw-"+key), &v).Label(label).Disabled(off).Shrink(0)
+		// TODO(mygo 1.0): toggle no longer takes a context: give the key to the element it makes with .Key
+		sw := toggle(&v).Label(label).Disabled(off).Style(style.NoShrink(true))
 		if off {
-			sw.Opacity(settingsOffAlpha)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			sw.Style(ui.LiveOpacity(settingsOffAlpha))
 		}
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		changed = sw.Changed() && v != value && !off
 	})
 	return changed
@@ -88,7 +92,8 @@ type textOpts struct {
 	why               string // 变灰的原因（见 needsOn），非空时也算禁用
 }
 
-func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textOpts, save func(string) error) {
+func (a *app) settingText(key, label, hint, value string, o textOpts, save func(string) error) {
+	c := ui.Current()
 	o.off = o.off || o.why != ""
 	m := locales.In(c.Locale())
 	d := a.draftText(key, value)
@@ -113,22 +118,24 @@ func (a *app) settingText(c *ui.Context, key, label, hint, value string, o textO
 	default:
 		w = 180
 	}
-	settingRowWith(c, label, hint, settingOpts{off: o.off, why: o.why}, func() {
-		ui.Row(c.Key("txt-" + key)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+	settingRowWith(label, hint, settingOpts{off: o.off, why: o.why}, func() {
+		ui.Row().Key("txt-"+key).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			if d.text != d.base && !o.off {
-				softButton(c.Key("settings-draft-undo-"+key), m.SettingsActionUndo()).OnClick(func() {
+				// TODO(mygo 1.0): softButton no longer takes a context: give the key to the element it makes with .Key
+				softButton(m.SettingsActionUndo()).OnClick(func() {
 					d.text = d.base
 					d.clearErr()
 				})
-				settingsSolidButton(c, "settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
+				settingsSolidButton("settings-draft-save-"+key, m.SettingsActionSave(), false, commit)
 			}
-			_, in := kitTextInput(c.Key("field"), &d.text, kitInputOpts{Size: sizeSM, Width: w, Label: label, Placeholder: o.placeholder,
+			// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+			_, in := kitTextInput(&d.text, kitInputOpts{Size: sizeSM, Width: w, Label: label, Placeholder: o.placeholder,
 				Unit: o.unit, Password: o.password, Disabled: o.off, Invalid: d.err != nil})
 			in.OnSubmit(commit)
 		})
 	})
 	if d.err != nil {
-		settingsProblem(c, d.err(m), nil)
+		settingsProblem(d.err(m), nil)
 	}
 }
 
@@ -141,7 +148,7 @@ func parseCount(m locales.Messages, s, what string) (int, error) {
 }
 
 // 设置页的几选一一律用下拉，与网页版一致；返回按钮供调用方取位置。
-func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]string, value string, off bool, set func(string)) ui.Element {
+func (a *app) settingPick(key, label, hint string, opts [][2]string, value string, off bool, set func(string)) ui.Element {
 	var b ui.Element
 	shown := value
 	for _, o := range opts {
@@ -149,71 +156,77 @@ func (a *app) settingPick(c *ui.Context, key, label, hint string, opts [][2]stri
 			shown = o[1]
 		}
 	}
-	settingRow(c, label, hint, func() {
+	settingRow(label, hint, func() {
 		items := make([]menuChoice, 0, len(opts))
 		for _, o := range opts {
 			items = append(items, menuChoice{label: o[1], on: o[0] == value, do: func() { set(o[0]) }})
 		}
-		b = a.settingValueMenu(c, "pick-"+key, label, shown, off, items)
+		b = a.settingValueMenu("pick-"+key, label, shown, off, items)
 	})
 	return b
 }
 
 // settingValueMenu 是设置行右侧的下拉：不画胶囊，只有当前值与上下箭头，宽度随文字，不设上限；
 // 点开时仍从这一块水滴变形成菜单。
-func (a *app) settingValueMenu(c *ui.Context, key, label, shown string, off bool, items []menuChoice) ui.Element {
-	tk := kitTokens(c)
+func (a *app) settingValueMenu(key, label, shown string, off bool, items []menuChoice) ui.Element {
+	c := ui.Current()
+	tk := kitTokens()
 	m := locales.In(c.Locale())
-	b := ui.ButtonBase(c.Key(key)).Label(m.SettingsPickerAria(label, shown)).Height(32).Gap(6).Radius(settingsTileR).Shrink(0).
-		AlignItems(ui.Center).Disabled(off)
+	b := ui.ButtonBase().Key(key).Label(m.SettingsPickerAria(label, shown)).Style(style.Height(32), style.Gap(6), style.Radius(settingsTileR), style.NoShrink(true), style.Align(style.Center)).Disabled(off)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := b.Hovered()
 	fg := tk.InkSecondary
 	if hovered && !off {
 		fg = tk.Ink
 	}
-	face := func(fg ui.Color) func() {
+	face := func(fg style.Color) func() {
 		return func() {
-			ui.Text(c, shown).FontSize(fontBody).TextColor(fg).SingleLine().Shrink(0)
-			animIcon(c, iconChevronsUpDown, 14, iconAnimOpts{Hovered: hovered, Opacity: 0.6, Disabled: off})
+			ui.Text(shown).Style(style.FontSize(fontBody), style.TextColor(fg), style.SingleLine(true), style.NoShrink(true))
+			animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hovered, Opacity: 0.6, Disabled: off})
 		}
 	}
 	b.Children(face(fg))
 	if off {
 		// 保存中禁用按钮时强制收起菜单
-		b.Opacity(0.45)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(0.45))
 		if m := a.menus[key]; m != nil {
 			m.open = false
 		}
 	}
 	bw := b.Bounds().W
 	glyph := func() {
-		ui.Row(c).Width(bw).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, shown).FontSize(fontBody).TextColor(tk.InkSecondary).SingleLine().Shrink(0)
-			ui.Icon(c, iconChevronsUpDown).Size(14, 14).Opacity(0.6).Shrink(0)
+		// TODO(mygo 1.0): .Width(bw) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Width(bw), style.Gap(6), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(tk.InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(shown).Style(style.FontSize(fontBody), style.TextColor(tk.InkSecondary), style.SingleLine(true), style.NoShrink(true))
+			ui.Icon(iconChevronsUpDown).Size(14, 14).Style(style.Opacity(0.6), style.NoShrink(true))
 		})
 	}
-	a.choiceMenu(c, key, b, ui.AnchorTopEnd, label, popSource{tint: ui.Transparent, glyph: glyph}, items)
+	a.choiceMenu(key, b, style.AnchorTopEnd, label, popSource{tint: style.Transparent, glyph: glyph}, items)
 	return b
 }
 
-func (a *app) pickButton(c *ui.Context, key, label, shown string, off bool, items []menuChoice) ui.Element {
-	return a.pickButtonAt(c, key, label, shown, off, ui.AnchorTopEnd, items)
+func (a *app) pickButton(key, label, shown string, off bool, items []menuChoice) ui.Element {
+	return a.pickButtonAt(key, label, shown, off, style.AnchorTopEnd, items)
 }
 
 // at 是菜单对齐按钮的哪个角：靠右的控件列往左展开，靠左排的字段往右展开。
-func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at ui.Anchor, items []menuChoice) ui.Element {
+func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, items []menuChoice) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	b := glassButton(ui.ButtonBase(c.Key(key)).Label(m.SettingsPickerAria(label, shown)).Height(32).MaxWidth(240).Padding(0, 12, 0, 14).Gap(6).Radius(16).Shrink(0).
-		AlignItems(ui.Center), t, false).Disabled(off)
+	b := glassButton(ui.ButtonBase().Key(key).Label(m.SettingsPickerAria(label, shown)).Style(style.Height(32), style.MaxWidth(240), style.Padding(0, 12, 0, 14), style.Gap(6), style.Radius(16), style.NoShrink(true), style.Align(style.Center)), t, false).Disabled(off)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := b.Hovered()
 	b.Children(func() {
-		ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
-		animIcon(c, iconChevronsUpDown, 14, iconAnimOpts{Hovered: hovered, Opacity: 0.6, Disabled: off})
+		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hovered, Opacity: 0.6, Disabled: off})
 	})
 	if off {
 		// 保存中禁用按钮时强制收起菜单
-		b.Opacity(0.45)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(0.45))
 		if m := a.menus[key]; m != nil {
 			m.open = false
 		}
@@ -221,17 +234,18 @@ func (a *app) pickButtonAt(c *ui.Context, key, label, shown string, off bool, at
 	// 水滴里画按钮的那一份，宽度照按钮，字省略得一样
 	bw := b.Bounds().W
 	glyph := func() {
-		ui.Row(c).Width(bw).Padding(0, 12, 0, 14).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, shown).FontSize(fontBody).SingleLine().Shrink(1).MinWidth(0)
-			ui.Icon(c, iconChevronsUpDown).Size(14, 14).Opacity(0.6).Shrink(0)
+		// TODO(mygo 1.0): .Width(bw) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Width(bw), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			ui.Icon(iconChevronsUpDown).Size(14, 14).Style(style.Opacity(0.6), style.NoShrink(true))
 		})
 	}
-	a.choiceMenu(c, key, b, at, label, popSource{glass: true, glyph: glyph}, items)
+	a.choiceMenu(key, b, at, label, popSource{glass: true, glyph: glyph}, items)
 	return b
 }
 
-func saveProblem(c *ui.Context, err string, retry func()) {
+func saveProblem(err string, retry func()) {
 	if err != "" {
-		settingsProblem(c, err, retry)
+		settingsProblem(err, retry)
 	}
 }

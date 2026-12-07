@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -29,29 +30,31 @@ const (
 )
 
 // 统一页面分组标题（TestTypographyRules 禁止其他实现），间距由调用方设置。
-func sectionHead(c *ui.Context, title, meta string, right func()) ui.Element {
-	t := c.Theme()
-	return ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).FontSize(fontHead).FontWeight(600).SingleLine().Shrink(0)
+func sectionHead(title, meta string, right func()) ui.Element {
+	c := ui.Current()
+	return ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Text(title).Label(locales.In(c.Locale()).CommonSectionGroup(title)).Style(style.FontSize(fontHead), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 		if meta != "" {
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).FontFeatures("tnum").SingleLine().MinWidth(0)
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"), style.SingleLine(true), style.MinWidth(0))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if right != nil {
-			ui.Spacer(c)
+			ui.Spacer()
 			right()
 		}
 	})
 }
 
-func countDot(c *ui.Context, s string) {
-	t := c.Theme()
-	ui.Box(c).Absolute().Top(-3).Right(-3).MinWidth(16).Height(16).Padding(0, 4).Radius(8).Center().Background(t.Text).
-		Children(func() { ui.Text(c, s).FontSize(fontSmall).FontWeight(600).TextColor(t.Background) })
+func countDot(s string) {
+	ui.Box().Style(style.Position(style.Absolute), style.Top(-3), style.Right(-3), style.MinWidth(16), style.Height(16), style.Padding(0, 4), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Text)).
+		Children(func() {
+			ui.Text(s).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.Background))
+		})
 }
 
 // 半透明灰底，避免铺在封面取色背景上发脏。
-func fillColor(t *ui.Theme) ui.Color {
-	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.22, 0.12))
+func fillColor(t *ui.Theme) style.Color {
+	return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.22, 0.12))
 }
 
 func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
@@ -59,13 +62,13 @@ func glassButton(b ui.Element, t *ui.Theme, on bool) ui.Element {
 	if on {
 		g.tint = glassOnTint(t)
 	}
-	return b.Background(ui.Transparent).Material(g).Border(1, ui.Transparent)
+	return b.Background(style.Transparent).Material(g).Border(1, style.Transparent)
 }
 
-func glassOnTint(t *ui.Theme) ui.Color { return navSelected(t) }
+func glassOnTint(t *ui.Theme) style.Color { return navSelected(t) }
 
-func trackColor(t *ui.Theme) ui.Color {
-	return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2))
+func trackColor(t *ui.Theme) style.Color {
+	return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.3, 0.2))
 }
 
 // tabsInset 是默认中号分段控件滑块离滑槽的距离；滑块圆角 = ctrlR − tabsInset，与滑槽同心。
@@ -150,11 +153,13 @@ func tabsMetricsFor(sz kitSize) tabsMetrics {
 }
 
 // capsuleTabsWidth 估算指定尺寸分段控件的理想宽度，供空间受限面板决定是否降级折行。
-func capsuleTabsWidth(c *ui.Context, sz kitSize, labels []string) float32 {
+func capsuleTabsWidth(sz kitSize, labels []string) float32 {
+	c := ui.Current()
 	tm := tabsMetricsFor(sz)
 	need := 2*tm.inset + tm.gap*float32(max(len(labels)-1, 0))
 	for _, s := range labels {
-		w, _ := c.MeasureText(0, ui.Span{Text: s, Size: tm.fontSize, Weight: tm.fontWeight})
+		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+		w, _ := c.MeasureText(0, ui.Span{Text: s, Style: style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))})
 		need += w + 2*tm.padX
 	}
 	return need
@@ -268,23 +273,25 @@ func nearestSegIndex(spans []struct{ x, w float32 }, x float32) int {
 // 支持点击切换、水平拖动、未选中段长按原地萌发玻璃镜片与边缘弹性拉伸：
 // 透镜的形状（膨胀、速度拉伸、边缘橡皮筋）、材质（静息态与折射态统一轮廓）、
 // 文字（按透镜边界同帧空间切色）与光照（指针追光、方向性倒角高光、落定柔光）连续同步。
-func capsuleTabs(c *ui.Context, selected *int, labels ...string) ui.Element {
-	return capsuleTabsWith(c, selected, capsuleTabsOpts{}, labels...)
+func capsuleTabs(selected *int, labels ...string) ui.Element {
+	return capsuleTabsWith(selected, capsuleTabsOpts{}, labels...)
 }
 
-func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels ...string) ui.Element {
+func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.Element {
+	c := ui.Current()
 	tm := tabsMetricsFor(opts.Size)
 	trackR := tm.height * 0.5
 	segR := trackR - tm.inset
 
 	t := c.Theme()
-	tk := kitTokens(c)
+	tk := kitTokens()
 	now := c.Now()
-	reduceMotion := kitPrefs(c).ReduceMotion
+	reduceMotion := kitPrefs().ReduceMotion
 
-	p := ui.SegmentedBase(c, selected, len(labels))
-	track := p.Track.Height(tm.height).Padding(tm.inset).Gap(tm.gap).Radius(trackR).AlignItems(ui.Stretch).Background(ui.Transparent)
+	p := ui.SegmentedBase(selected)
+	track := p.Track.Height(tm.height).Padding(tm.inset).Gap(tm.gap).Radius(trackR).AlignItems(style.Stretch).Background(style.Transparent)
 	tb := track.LayoutBounds()
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	st := ui.Local(track, capsuleDragKey{}, func() capsuleDragState { return capsuleDragState{} })
 
 	type segLayout struct {
@@ -305,7 +312,10 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 	)
 	track.Children(func() {
 		for i, s := range labels {
-			seg := p.Segment(i).Padding(0, tm.padX).Radius(segR)
+			// TODO(mygo 1.0): .Segment() takes no index in 1.0: the first call makes segment 0, the next segment 1, so call it in their order (it was i)
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+			seg := p.Segment().Padding(0, tm.padX).Radius(segR)
 			on := i == *selected
 			sb := seg.LayoutBounds()
 			if tb.W > 0 && sb.W > 0 {
@@ -340,17 +350,18 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 			if tb.W <= 0 || sb.W <= 0 {
 				switch {
 				case on && t.Dark:
-					seg.Background(ui.RGBA(255, 255, 255, 0.18))
+					seg.Background(style.RGBA(255, 255, 255, 0.18))
 				case on:
-					seg.Background(ui.Hex("#ffffff")).Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12))
+					seg.Background(style.Hex("#ffffff")).Shadow(0, 1, 3, 0, style.RGBA(0, 0, 0, 0.12))
 				case !on && hov > 0.01:
-					seg.Background(ui.RGBA(128, 128, 128, 0.12*hov))
+					seg.Background(style.RGBA(128, 128, 128, 0.12*hov))
 				}
 			}
 
 			// 保留真实 ui.Text 参与排版与无障碍树；当本段未截断且已取得段几何时，
 			// 由 track.Draw 按同帧透镜边界做像素级空间切色，避免一帧滞后或整词变灰。
-			measW, measH := c.MeasureText(0, ui.Span{Text: s, Size: tm.fontSize, Weight: tm.fontWeight})
+			// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+			measW, measH := c.MeasureText(0, ui.Span{Text: s, Style: style.Of(style.FontSize(tm.fontSize), style.FontWeight(style.Weight(tm.fontWeight)))})
 			canSplitText := tb.W > 0 && sb.W > 0 && measW > 0 && measW <= sb.W-2*tm.padX+1.5
 			if canSplitText {
 				segs[i].tx = (sb.X - tb.X) + (sb.W-measW)*0.5
@@ -359,14 +370,18 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 				segs[i].customText = true
 			}
 			seg.Children(func() {
-				txtEl := ui.Text(c, s).FontWeight(tm.fontWeight).SingleLine()
+				// TODO(mygo 1.0): .FontWeight(tm.fontWeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontWeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				txtEl := ui.Text(s).Style(style.FontWeight(style.Weight(tm.fontWeight)), style.SingleLine(true))
 				if opts.Size == sizeSM {
+					// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
 					txtEl.FontSize(fontSmall)
 				} else {
+					// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
 					txtEl.FontSize(fontBody)
 				}
 				if canSplitText {
-					txtEl.TextColor(ui.Transparent)
+					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+					txtEl.TextColor(style.Transparent)
 				} else {
 					// 首帧或极窄截断（带省略号）时由 ui.Text 直接绘制，保证零闪烁与完整省略号。
 					emph := float32(b2i(on))
@@ -375,6 +390,7 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 						emph = min(max((hi-lo)/spans[i].w, 0), 1)
 					}
 					baseInk := tk.InkSecondary.Mix(tk.Ink, 0.55*hov)
+					// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 					txtEl.TextColor(baseInk.Mix(tk.Ink, emph))
 				}
 			})
@@ -495,6 +511,7 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 					}
 				}
 			} else if !reduceMotion {
+				// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 				c.After(capsuleHoldDelay - elapsed)
 			}
 		}
@@ -633,6 +650,7 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 			rise = rise * rise * (3 - 2*rise)
 			fall := float32(math.Pow(float64(1-u), 1.75))
 			landGlow = rise * fall
+			// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 			c.AnimationFrame()
 		} else {
 			st.landedAt = time.Time{}
@@ -693,18 +711,18 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 		}
 		rad := min(box.W, box.H) * 0.5
 		if t.Dark {
-			p.Fill(box, ui.RGBA(255, 255, 255, 0.18*a), rad)
+			p.Fill(box, style.RGBA(255, 255, 255, 0.18*a), rad)
 			if box.W > 2 && box.H > 2 {
 				inner := ui.Rect{X: box.X + 0.5, Y: box.Y + 0.5, W: box.W - 1, H: box.H - 1}
-				p.Stroke(inner, ui.RGBA(255, 255, 255, 0.10*a), max(rad-0.5, 0), 1)
+				p.Border(inner, style.RGBA(255, 255, 255, 0.10*a), 1, max(rad-0.5, 0))
 			}
 			return
 		}
-		p.Shadow(box, rad, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.12*a))
-		p.Fill(box, ui.RGBA(255, 255, 255, a), rad)
+		p.Shadow(box, rad, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.12*a))
+		p.Fill(box, style.RGBA(255, 255, 255, a), rad)
 		if box.W > 2 && box.H > 2 {
 			inner := ui.Rect{X: box.X + 0.5, Y: box.Y + 0.5, W: box.W - 1, H: box.H - 1}
-			p.Stroke(inner, ui.RGBA(255, 255, 255, 0.55*a), max(rad-0.5, 0), 1)
+			p.Border(inner, style.RGBA(255, 255, 255, 0.55*a), 1, max(rad-0.5, 0))
 		}
 	}
 
@@ -714,7 +732,7 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 		curTrackR := min(trackR, tr.H*0.5)
 		p.Fill(tr, fillColor(t), curTrackR)
 		if kitPainterPrefs(p).HighContrast {
-			p.Stroke(tr, kitTokensFor(t, true).Border, curTrackR, 1)
+			p.Border(tr, kitTokensFor(t, true).Border, 1, curTrackR)
 		}
 
 		// 未选中段悬停柔光底（随悬停量平滑浮现）。
@@ -730,7 +748,7 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 			hx := tr.X + sg.x*scaleX
 			hw := sg.w * scaleX
 			hr := ui.Rect{X: hx, Y: tr.Y + tm.inset, W: hw, H: max(tr.H-2*tm.inset, 0)}
-			p.Fill(hr, ui.RGBA(128, 128, 128, 0.12*sg.hover*hoverFade), min(hr.W, hr.H)*0.5)
+			p.Fill(hr, style.RGBA(128, 128, 128, 0.12*sg.hover*hoverFade), min(hr.W, hr.H)*0.5)
 		}
 
 		// 静息底块：萌发新镜片时旧位置平滑淡出，常规状态则与透镜共享同一轮廓并随光学抬起快速消融为清透镜片。
@@ -771,12 +789,13 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 			}
 			activeInk := tk.Ink
 
-			drawLabel := func(col ui.Color) {
+			drawLabel := func(col style.Color) {
 				p.RichText(tx, ty, 0, ui.Span{
-					Text:   labels[i],
-					Size:   tm.fontSize,
-					Weight: tm.fontWeight,
-					Color:  col,
+					Text: labels[i],
+					Style: style.Of(style.FontSize(tm.fontSize),
+						style.FontWeight(style.Weight(
+							tm.fontWeight)),
+						style.TextColor(col)),
 				})
 			}
 
@@ -866,31 +885,33 @@ func capsuleTabsWith(c *ui.Context, selected *int, opts capsuleTabsOpts, labels 
 }
 
 // 表单与对话框里的勾选框行：委托给 Sukimi UI Kit 的 kitCheckRow，保持 6 DIP 柔角方框与弹簧勾选动效。
-func checkRow(c *ui.Context, key, label, hint string, on, off bool, extra func()) ui.Element {
-	return kitCheckRow(c, key, label, hint, on, off, extra)
+func checkRow(key, label, hint string, on, off bool, extra func()) ui.Element {
+	return kitCheckRow(key, label, hint, on, off, extra)
 }
 
-func pill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	return kitButton(c, label, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: icon})
+func pill(label string, icon *ui.SVG) ui.Element {
+	return kitButton(label, kitButtonOpts{Variant: btnGlass, Size: sizeMD, Icon: icon})
 }
 
-func softButton(c *ui.Context, label string) ui.Element {
-	return kitButton(c, label, kitButtonOpts{Variant: btnGlass, Size: sizeSM})
+func softButton(label string) ui.Element {
+	return kitButton(label, kitButtonOpts{Variant: btnGlass, Size: sizeSM})
 }
 
-func iconPill(c *ui.Context, label string, icon *ui.SVG) ui.Element {
-	return kitIconButton(c, label, icon, kitButtonOpts{Variant: btnGlass, Size: sizeMD})
+func iconPill(label string, icon *ui.SVG) ui.Element {
+	return kitIconButton(label, icon, kitButtonOpts{Variant: btnGlass, Size: sizeMD})
 }
 
-func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll string, actions []string) bool {
+func pickBarNeedsCompact(width, widest float32, status, selectAll string, actions []string) bool {
+	c := ui.Current()
 	if width < widest-60 {
 		return true
 	}
-	statusW, _ := c.MeasureText(0, ui.Span{Text: status, Size: fontBody, Weight: 600})
-	selectW, _ := c.MeasureText(0, ui.Span{Text: selectAll, Size: fontBody})
+	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+	statusW, _ := c.MeasureText(0, ui.Span{Text: status, Style: style.Of(style.FontSize(fontBody), style.FontWeight(600))})
+	selectW, _ := c.MeasureText(0, ui.Span{Text: selectAll, Style: style.FontSize(fontBody)})
 	required := statusW + selectW + float32(2*(barPad-1)+18+32+barBtn+4+3*6)
 	for _, label := range actions {
-		labelW, _ := c.MeasureText(0, ui.Span{Text: label, Size: fontBody})
+		labelW, _ := c.MeasureText(0, ui.Span{Text: label, Style: style.FontSize(fontBody)})
 		required += labelW + 2*14 + 6 + 15 + 6
 	}
 	return width < required
@@ -898,13 +919,19 @@ func pickBarNeedsCompact(c *ui.Context, width, widest float32, status, selectAll
 
 // toggle 是全应用的开关：静息时滑块打开取 AccentText（避免暗色下与近白强调色糊在一起），
 // 支持点击与水平拖动；按下、拖动或切换滑动中抬起拉长为玻璃镜片，拉到边缘时滑槽一起做有界弹性拉伸。
-func toggle(c *ui.Context, on *bool) ui.Element {
+func toggle(on *bool) ui.Element {
+	c := ui.Current()
 	const stretchLimit = float32(5.5)
 	t := c.Theme()
-	sw := ui.SwitchBase(c, on).Size(t.Space(9), t.Space(5)).Radius(t.Space(2.5)).Background(ui.Transparent)
+	// TODO(mygo 1.0): .Radius(t.Space(2.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	sw := ui.SwitchBase(on).Size(t.Space(9), t.Space(5)).Style(style.Radius(t.Space(2.5)), style.Background(style.Transparent))
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	st := ui.Local(sw, toggleDragKey{}, func() toggleDragState { return toggleDragState{} })
+	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
 	dx, _, held := sw.Dragged()
+	// TODO(mygo 1.0): PressCanceled is gone: .OnPointer's ui.PointerEvent with Kind ui.PointerCancel
 	canceled := sw.PressCanceled()
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	px, _, _ := sw.PointerPosition()
 	bounds := sw.LayoutBounds()
 	rtl := c.Direction() == ui.RightToLeft
@@ -960,10 +987,11 @@ func toggle(c *ui.Context, on *bool) ui.Element {
 	}
 
 	target := float32(b2i(*on))
-	reduceMotion := kitPrefs(c).ReduceMotion
+	reduceMotion := kitPrefs().ReduceMotion
 	var pos, stretch float32
 	switch {
 	case st.dragging && st.moved:
+		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 		pos = sw.Jump("knob", st.dragPos)
 		if !reduceMotion {
 			stretch = sw.Jump("stretch", rubberband(st.rawOver, stretchLimit))
@@ -971,30 +999,34 @@ func toggle(c *ui.Context, on *bool) ui.Element {
 	case reduceMotion:
 		pos = target
 	default:
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)
 		pos = sw.Spring("knob", target, toggleSpring)
 		stretch = sw.Spring("stretch", 0, toggleSpring)
 	}
 	clamped := min(max(pos, 0), 1)
 	moving := !reduceMotion && ((clamped > 0.02 && clamped < 0.98) || math.Abs(float64(stretch)) > 0.2)
 	var liftTarget float32
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	if sw.Pressed() || st.dragging || moving {
 		liftTarget = 1
 	}
 	lift := liftTarget
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	if !reduceMotion {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 		lift = sw.Animate("lift", liftTarget, 120*time.Millisecond)
 	} else if !sw.Pressed() && !st.dragging {
 		lift = 0
 	}
 	off := t.Border.Mix(t.Text, 0.15)
 	trackCol := off.Mix(t.Accent, clamped)
-	knob := ui.RGB(255, 255, 255).Mix(t.AccentText, clamped)
+	knob := style.RGB(255, 255, 255).Mix(t.AccentText, clamped)
 	stretchU := min(float32(math.Abs(float64(stretch)))/stretchLimit, 1)
 	sw.Draw(func(p *ui.Painter, r ui.Rect) {
 		tr := stretchRect(r, stretch, stretchLimit, 1.8)
 		p.Fill(tr, trackCol, tr.H*0.5)
 		if kitPainterPrefs(p).HighContrast {
-			p.Stroke(tr, kitTokensFor(t, true).Border, tr.H*0.5, 1)
+			p.Border(tr, kitTokensFor(t, true).Border, 1, tr.H*0.5)
 		}
 
 		in := t.Space(0.5)
@@ -1019,7 +1051,8 @@ func toggle(c *ui.Context, on *bool) ui.Element {
 			solidA = 1 - lift
 		}
 		if solidA > 0.005 {
-			p.Shadow(k, rad, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.25*solidA))
+			p.Shadow(k, rad, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.25*solidA))
+			// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
 			p.Fill(k, knob.Alpha(solidA), rad)
 		}
 		if lift > 0.004 && kind != sliderLensSolid {
@@ -1046,17 +1079,22 @@ func sliderFraction(v, lo, hi float64) float32 {
 
 // slider 是全应用的数值滑条：按下拖动时滑块抬起放大为玻璃镜片折射轨道，
 // 拉到两端极限时滑槽与滑块一起做有界弹性拉伸，松手回弹。
-func slider(c *ui.Context, value *float64, lo, hi float64) ui.Element {
+func slider(value *float64, lo, hi float64) ui.Element {
+	c := ui.Current()
 	const stretchLimit = float32(7)
 	t := c.Theme()
 	kw, kh := t.Space(5), t.Space(4)
-	s := ui.SliderBase(c, value, lo, hi).Height(t.Space(5)).MinWidth(t.Space(20)).PaddingX(kw / 2).FocusRing(false)
+	// TODO(mygo 1.0): .Height(t.Space(5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .MinWidth(t.Space(20)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MinWidth(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .PaddingX(kw / 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.PaddingX(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	s := ui.SliderBase(value, lo, hi).Style(style.Height(t.Space(5)), style.MinWidth(t.Space(20)), style.Padding(0, kw/2, 0, kw/2)).FocusRing(false)
 	frac := sliderFraction(*value, lo, hi)
 	rtl := c.Direction() == ui.RightToLeft
 	if rtl {
 		frac = 1 - frac
 	}
-	reduceMotion := kitPrefs(c).ReduceMotion
+	reduceMotion := kitPrefs().ReduceMotion
+	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	pressed := s.Pressed()
 	var heldTarget float32
 	if pressed {
@@ -1064,12 +1102,14 @@ func slider(c *ui.Context, value *float64, lo, hi float64) ui.Element {
 	}
 	held := heldTarget
 	if !reduceMotion {
+		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 		held = s.Animate("held", heldTarget, 140*time.Millisecond)
 	}
 	var stretch float32
 	if !reduceMotion {
 		if pressed {
 			bounds := s.LayoutBounds()
+			// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 			px, _, _ := s.PointerPosition()
 			var over float32
 			if bounds.W > kw {
@@ -1080,13 +1120,15 @@ func slider(c *ui.Context, value *float64, lo, hi float64) ui.Element {
 					over = px - (bounds.W - kw/2)
 				}
 			}
+			// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 			stretch = s.Jump("stretch", rubberband(over, stretchLimit))
 		} else {
+			// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.Spring) or animate the element's style with ui.Animate(…)
 			stretch = s.Spring("stretch", 0, capsuleSpring)
 		}
 	}
 	stretchU := min(float32(math.Abs(float64(stretch)))/stretchLimit, 1)
-	fill := t.Accent
+	fill := style.Palette.Accent
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		h := t.Space(1.5)
 		cy := r.Y + r.H/2
@@ -1096,9 +1138,9 @@ func slider(c *ui.Context, value *float64, lo, hi float64) ui.Element {
 		x := track.X + kw/2 + max(track.W-kw, 0)*frac
 		kind := sliderLensMode(p)
 
-		p.Fill(track, t.Border, th/2)
+		p.Fill(track, style.Palette.Border, th/2)
 		if kitPainterPrefs(p).HighContrast {
-			p.Stroke(track, kitTokensFor(t, true).BorderStrong, th/2, 1)
+			p.Border(track, kitTokensFor(t, true).BorderStrong, 1, th/2)
 		}
 		if rtl {
 			p.Fill(ui.Rect{X: x, Y: track.Y, W: max(track.X+track.W-x, 0), H: th}, fill, th/2)
@@ -1114,17 +1156,18 @@ func slider(c *ui.Context, value *float64, lo, hi float64) ui.Element {
 		knobH := max(kh*grow-1.4*stretchU, 6)
 		k := ui.Rect{X: x - knobW/2, Y: cy - knobH/2, W: knobW, H: knobH}
 		rad := k.H / 2
-		face := ui.RGB(255, 255, 255)
+		face := style.RGB(255, 255, 255)
 		if t.Dark {
-			face = ui.RGB(224, 225, 225)
+			face = style.RGB(224, 225, 225)
 		}
 		solidA := float32(1)
 		if kind != sliderLensSolid {
 			solidA = 1 - held
 		}
 		if solidA > 0.005 {
-			p.Shadow(k, rad, 0, 0.5, 1, 0, ui.RGBA(0, 0, 0, 0.08*solidA))
-			p.Shadow(k, rad, 0, 1.5, 7, 0, ui.RGBA(0, 0, 0, 0.10*solidA))
+			p.Shadow(k, rad, 0, 0.5, 1, 0, style.RGBA(0, 0, 0, 0.08*solidA))
+			p.Shadow(k, rad, 0, 1.5, 7, 0, style.RGBA(0, 0, 0, 0.10*solidA))
+			// TODO(mygo 1.0): .Alpha is not in 1.0: see docs/ui/migration.md
 			p.Fill(k, face.Alpha(solidA), rad)
 		}
 		if held > 0.004 && kind != sliderLensSolid {
@@ -1139,6 +1182,7 @@ func slider(c *ui.Context, value *float64, lo, hi float64) ui.Element {
 			})
 		}
 		if s.FocusVisible() {
+			// TODO(mygo 1.0): p.FocusRing takes one radius in 1.0, not four: p.FocusRing(r, radius) (was [4]float32{rad, rad, rad, rad})
 			p.FocusRing(k, [4]float32{rad, rad, rad, rad})
 		}
 	})

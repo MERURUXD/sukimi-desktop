@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -32,13 +33,15 @@ func TestNavGlyphRestsLikeBuiltinIcon(t *testing.T) {
 				t.Run(fmt.Sprintf("scale%v-dark%v-active%v", scale, dark, active), func(t *testing.T) {
 					th := navThemes[appTheme(dark, false)]
 					sel := ""
-					tt := ui.NewTesterWith(func(c *ui.Context) {
-						ui.Themed(c, th).Background(ui.Transparent).Width(200).Children(func() {
-							ui.Sidebar(c, &sel, func() {
+					tt := ui.NewTesterWith(func() {
+						ui.Themed(th).Style(style.Background(style.Transparent), style.Width(200)).Children(func() {
+							// TODO(mygo 1.0): ui.Sidebar takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
+							ui.Sidebar(&sel, func() {
+								// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 								for i, r := range navMotionRefs {
-									ui.SidebarItem(c, fmt.Sprint("ref", i), r.svg, "").Label(fmt.Sprint("ref", i)).Height(34).Padding(0, 12).Gap(navGlyphGap)
-									it := ui.SidebarItem(c, fmt.Sprint("glyph", i), nil, "").Label(fmt.Sprint("glyph", i)).Height(34).Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap).Gap(navGlyphGap)
-									it.Children(func() { navGlyph(c, th, it, r.m, 12, (34-navGlyphSize)/2, false, false) })
+									ui.SidebarItem(fmt.Sprint("ref", i), r.svg, "").Label(fmt.Sprint("ref", i)).Style(style.Height(34), style.Padding(0, 12), style.Gap(navGlyphGap))
+									it := ui.SidebarItem(fmt.Sprint("glyph", i), nil, "").Label(fmt.Sprint("glyph", i)).Style(style.Height(34), style.Padding(0, 12, 0, 12+navGlyphSize+navGlyphGap), style.Gap(navGlyphGap))
+									it.Children(func() { navGlyph(th, it, r.m, 12, (34-navGlyphSize)/2, false, false) })
 								}
 							})
 						})
@@ -171,11 +174,14 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 	setGlassStyle(glassSolid)
 	defer setGlassStyle(saved)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(lightTheme)
-		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Center).Background(lightTheme.Background).Children(func() {
-			kitIconButton(c.Key("btn-refresh"), "刷新", iconRefresh, kitButtonOpts{Variant: btnSecondary, Size: sizeMD})
-			kitButton(c.Key("btn-trash"), "删除", kitButtonOpts{Variant: btnSecondary, Size: sizeMD, Icon: iconTrash})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(16), style.Align(style.Center), style.Background(lightTheme.Background)).Children(func() {
+			// TODO(mygo 1.0): kitIconButton no longer takes a context: give the key to the element it makes with .Key
+			kitIconButton("刷新", iconRefresh, kitButtonOpts{Variant: btnSecondary, Size: sizeMD})
+			// TODO(mygo 1.0): kitButton no longer takes a context: give the key to the element it makes with .Key
+			kitButton("删除", kitButtonOpts{Variant: btnSecondary, Size: sizeMD, Icon: iconTrash})
 		})
 	}, 360, 120, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})
 	tt.Frame()
@@ -219,14 +225,17 @@ func TestAnimIconOnButtonsPlaysAndSettles(t *testing.T) {
 func TestLoopingAnimIconStopsWithoutHover(t *testing.T) {
 	active := false
 	var seq uint64
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := ui.NewTesterWith(func() {
+		c := ui.Current()
 		c.SetTheme(lightTheme)
-		ui.Row(c).Fill().Padding(24).Gap(20).AlignItems(ui.Center).Background(lightTheme.Background).Children(func() {
-			ui.Box(c.Key("wrap-globe")).Label("globe").Size(32, 32).Center().Children(func() {
-				animIcon(c.Key("ic-globe"), iconGlobe, 24, iconAnimOpts{Active: active})
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(20), style.Align(style.Center), style.Background(lightTheme.Background)).Children(func() {
+			ui.Box().Key("wrap-globe").Label("globe").Size(32, 32).Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): animIcon no longer takes a context: give the key to the element it makes with .Key
+				animIcon(iconGlobe, 24, iconAnimOpts{Active: active})
 			})
-			ui.Box(c.Key("wrap-server")).Label("server").Size(32, 32).Center().Children(func() {
-				animIcon(c.Key("ic-server"), iconServer, 24, iconAnimOpts{PlaySeq: seq})
+			ui.Box().Key("wrap-server").Label("server").Size(32, 32).Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): animIcon no longer takes a context: give the key to the element it makes with .Key
+				animIcon(iconServer, 24, iconAnimOpts{PlaySeq: seq})
 			})
 		})
 	}, 240, 96, ui.TesterOptions{Preferences: ui.Preferences{TextScale: 1}})

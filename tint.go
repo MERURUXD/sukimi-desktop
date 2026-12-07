@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
@@ -51,19 +52,19 @@ func coverTint(img image.Image) (hue, sat float32, ok bool) {
 	return float32(h * 360), float32(ss[top] / weight[top]), true
 }
 
-func coverAccent(m *manga, t *ui.Theme) (accent, onAccent ui.Color) {
+func coverAccent(m *manga, t *ui.Theme) (accent, onAccent style.Color) {
 	if !m.tinted {
 		return t.Accent, t.AccentText
 	}
 	if t.Dark {
-		return hsl(m.hue, min(m.sat+0.25, 0.9), 0.76), ui.Hex("#111111")
+		return hsl(m.hue, min(m.sat+0.25, 0.9), 0.76), style.Hex("#111111")
 	}
-	return hsl(m.hue, min(m.sat+0.15, 0.8), 0.32), ui.Hex("#ffffff")
+	return hsl(m.hue, min(m.sat+0.15, 0.8), 0.32), style.Hex("#ffffff")
 }
 
-func coverWash(m *manga, t *ui.Theme) ui.Color {
+func coverWash(m *manga, t *ui.Theme) style.Color {
 	if !m.tinted {
-		return ui.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.1))
+		return style.RGBA(128, 128, 128, pickAlpha(t.Dark, 0.16, 0.1))
 	}
 	c := hsl(m.hue, min(m.sat+0.2, 0.9), float32(pickAlpha(t.Dark, 0.6, 0.45)))
 	c.A = uint8(pickAlpha(t.Dark, 0.16, 0.1) * 255)
@@ -94,13 +95,13 @@ func toHSL(r, g, b float64) (h, s, l float64) {
 }
 
 // h ∈ [0, 360)，s, l ∈ [0, 1]。
-func hsl(h, s, l float32) ui.Color {
+func hsl(h, s, l float32) style.Color {
 	f := func(n float64) uint8 {
 		k := math.Mod(n+float64(h)/30, 12)
 		a := float64(s) * math.Min(float64(l), 1-float64(l))
 		return uint8(math.Round(255 * (float64(l) - a*math.Max(-1, math.Min(math.Min(k-3, 9-k), 1)))))
 	}
-	return ui.RGB(f(0), f(8), f(4))
+	return style.RGB(f(0), f(8), f(4))
 }
 
 const (

@@ -16,6 +16,7 @@ import (
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/internal/upscale"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -59,6 +60,7 @@ type upscaleViewKey struct {
 	twoUp        bool
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type reader struct {
 	cfg    *config
 	d      *detail
@@ -307,7 +309,7 @@ func (a *app) openChapter(d *detail, i int, from string) {
 			}
 			a.readerMoved()
 			if r.mode == "strip" {
-				r.list.ScrollTo(r.index, ui.Start)
+				r.list.ScrollTo(r.index, style.Start)
 			}
 		}
 	})
@@ -436,7 +438,7 @@ func (a *app) fetchChapter(r *reader, ch, how int) {
 				a.resetZoom()
 			}
 			if r.mode == "strip" && how >= joinPrepend {
-				r.list.ScrollTo(r.index, ui.Start)
+				r.list.ScrollTo(r.index, style.Start)
 			}
 			a.readerMoved()
 		}
@@ -738,7 +740,7 @@ func (a *app) showSpread(i int, pin []int, half int) {
 	r.index, r.pin, r.half = i, pin, half
 	a.resetZoom()
 	if r.mode == "strip" {
-		r.list.ScrollTo(i, ui.Start)
+		r.list.ScrollTo(i, style.Start)
 	}
 	a.readerMoved()
 }
@@ -878,6 +880,7 @@ func (r *reader) overflows() bool {
 
 func (a *app) pagedInput(ev ui.InputEvent) bool {
 	r := a.reader
+	// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 	switch {
 	case ev.Kind == ui.InputZoom:
 		r.zoomAt(ev.X, ev.Y, ev.Scale)
@@ -935,6 +938,7 @@ func (a *app) pagedInput(ev ui.InputEvent) bool {
 
 func (a *app) stripInput(ev ui.InputEvent) bool {
 	r := a.reader
+	// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 	switch {
 	case ev.Kind == ui.InputZoom:
 		r.stripWidth *= float64(ev.Scale)
@@ -956,20 +960,23 @@ const (
 	panelPad   = 18
 )
 
-func (a *app) readerView(c *ui.Context) {
+func (a *app) readerView() {
+	c := ui.Current()
 	r, t := a.reader, c.Theme()
 	entering := a.motion.entering()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(r.pages) == 0 {
 		m := locales.In(c.Locale())
+		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 		c.OnShortcut(0, ui.KeyEscape, a.closeReader)
-		a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
-			ui.Column(c).Fill().Center().Children(func() { spinner(c).Label(m.CommonLoading()) })
+		a.readerStage(readerBackground(t, a.cfg.readerBg()), func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner().Label(m.CommonLoading()) })
 			if !entering {
-				a.dragStrip(c)
-				navGlass(ui.Row(c).Absolute().Top(edge).Left(pastLights(c, edge)).Height(barH).Padding(barPad - 1).Radius(capsR).Center()).Children(func() {
-					barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
+				a.dragStrip()
+				navGlass(ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(pastLights(edge)), style.Height(barH), style.Padding(barPad-1), style.Radius(capsR), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
+					barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
 				})
-				a.windowButtons(c)
+				a.windowButtons()
 			}
 		})
 		return
@@ -1008,16 +1015,18 @@ func (a *app) readerView(c *ui.Context) {
 	idle := now.Sub(r.barSince)
 	showBar := !entering && (idle < barIdle || r.barHeld || r.pop != popNone)
 	if showBar && idle < barIdle {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(barIdle - idle)
 	}
 	still := now.Sub(r.movedAt)
 	showTurn := !entering && still < barIdle
 	if showTurn {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(barIdle - still)
 	}
 	barBusy := false // 本帧鼠标停在栏上或按着跳页滑条
-	view := a.readerStage(c, readerBackground(t, a.cfg.readerBg()), func() {
-		ui.Box(c).Absolute().Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
+	view := a.readerStage(readerBackground(t, a.cfg.readerBg()), func() {
+		ui.Box().Style(style.Position(style.Absolute)).Size(1, 1).IgnoreInput(true).Draw(func(p *ui.Painter, _ ui.Rect) { a.scale = p.Scale() })
 		if !entering && isAIEnhance(a.cfg.readerEnhance()) && r.viewW > 0 && r.viewH > 0 {
 			vk := upscaleViewKey{
 				viewW:      r.viewW,
@@ -1040,18 +1049,19 @@ func (a *app) readerView(c *ui.Context) {
 			r.compareOrig = held && c.Modifiers() == 0
 		}
 		if r.mode == "strip" {
-			a.stripView(c)
+			a.stripView()
 		} else {
-			a.pagedView(c, showTurn)
+			a.pagedView(showTurn)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if r.compareOrig {
 			top := float32(edge)
 			if showBar {
 				top = float32(edge + barH + 10)
 			}
-			ui.Row(c).Absolute().Top(top).Left(0).Right(0).Justify(ui.Center).IgnoreInput(true).Children(func() {
-				navGlass(ui.Box(c).Height(32).Padding(0, 14).Radius(16).Center()).Children(func() {
-					ui.Text(c, locales.In(c.Locale()).ReaderComparingOriginal()).FontSize(fontSmall).FontWeight(600).SingleLine()
+			ui.Row().Style(style.Position(style.Absolute), style.Top(top), style.Left(0), style.Right(0), style.Justify(style.Center)).IgnoreInput(true).Children(func() {
+				navGlass(ui.Box().Style(style.Height(32), style.Padding(0, 14), style.Radius(16), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
+					ui.Text(locales.In(c.Locale()).ReaderComparingOriginal()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.SingleLine(true))
 				})
 			})
 		}
@@ -1060,17 +1070,19 @@ func (a *app) readerView(c *ui.Context) {
 		}
 		// 点弹层外面只关弹层：没有这一层，这一下还会落到翻页的点击区上。
 		// 弹层关着时也建着、只是不接输入：开关时少一个元素会挪动后面顶栏按钮的身份，按下去的那一下就丢了
-		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).IgnoreInput(r.pop == popNone).OnClick(func() { r.pop = popNone })
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(r.pop == popNone).OnClick(func() { r.pop = popNone })
 		// 窗口按钮跟顶栏、底栏一起出现、一起藏，看图时不挡；拖动条垫在下面，顶栏的按钮照样点得到
-		a.dragStrip(c)
-		top := a.readerTop(c)
-		bottom, seeking := a.readerBottom(c)
-		caps := a.windowButtons(c)
+		a.dragStrip()
+		top := a.readerTop()
+		bottom, seeking := a.readerBottom()
+		caps := a.windowButtons()
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		barBusy = seeking || top.Hovered() || bottom.Hovered() || caps.Hovered()
 	})
 	if entering {
 		return
 	}
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	if x, y, over := view.PointerPosition(); over && (x != r.px || y != r.py) {
 		r.px, r.py, r.movedAt = x, y, now
 		atEdge := y < barWake || y >= r.viewH-barWake
@@ -1079,8 +1091,10 @@ func (a *app) readerView(c *ui.Context) {
 		}
 		// 藏着的马上重画让它出来；显示着的按新的起点再约一次
 		if atEdge && !showBar || !showTurn {
+			// TODO(mygo 1.0): c.Invalidate is gone: change a signal, and what reads it updates (from a goroutine, in c.Post)
 			c.Invalidate()
 		} else {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(barIdle)
 		}
 	}
@@ -1088,59 +1102,74 @@ func (a *app) readerView(c *ui.Context) {
 	held := barBusy || r.pop != popNone
 	if r.barHeld && !held {
 		r.barSince = now
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(barIdle)
 	}
 	r.barHeld = held
 }
 
-func (a *app) pageBody(c *ui.Context, i int) {
+func (a *app) pageBody(i int) {
+	c := ui.Current()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if msg := a.reader.pages[i].err; msg != nil {
 		ink, muted := readerInk(c.Theme(), a.cfg.readerBg())
 		m := locales.In(c.Locale())
-		ui.Column(c).Fill().Center().Gap(12).Padding(80, 24).Children(func() {
-			ui.Text(c, m.ReaderPageLoadFailed()).TextColor(ink)
-			ui.Text(c, msg(m)).TextColor(muted).Wrap().MaxWidth(560).TextAlign(ui.Center)
-			ui.Button(c, m.ReaderRetry()).OnClick(func() { a.retryPage(i) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
+			// TODO(mygo 1.0): .TextColor(muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
+			ui.Button(m.ReaderRetry()).OnClick(func() { a.retryPage(i) })
 		})
 		return
 	}
-	ui.Column(c).Fill().Center().Children(func() { spinner(c) })
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 }
 
-func (a *app) pagedView(c *ui.Context, showTurn bool) {
+func (a *app) pagedView(showTurn bool) {
+	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	ui.Box(c).Fill().HandleInput(a.pagedInput).ObserveInput(a.pagedTap).Children(func() {
+	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
+	ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).HandleInput(a.pagedInput).ObserveInput(a.pagedTap).Children(func() {
 		sp := slices.Clone(r.spread())
 		if r.mode == "rtl" {
 			slices.Reverse(sp)
 		}
 		pose, moving := r.shownPose(c.Now())
 		if moving {
+			// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 			c.AnimationFrame()
 		}
 		w, h := r.shownSize()
 		w, h = w*pose.zoom/r.zoom, h*pose.zoom/r.zoom
 		aspect, _ := r.spreadShape()
-		ui.Row(c).Absolute().Left((r.viewW-w)/2+pose.x).Top((r.viewH-h)/2+pose.y).Size(w, h).Children(func() {
+		// TODO(mygo 1.0): .Left((r.viewW-w)/2 + pose.x) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Top((r.viewH-h)/2 + pose.y) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Position(style.Absolute), style.Left((r.viewW-w)/2+pose.x), style.Top((r.viewH-h)/2+pose.y)).Size(w, h).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, i := range sp {
 				q := r.pages[i]
-				slot := ui.Box(c).Height(h).Shrink(0)
+				// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				slot := ui.Box().Style(style.Height(h), style.NoShrink(true))
 				switch {
 				case r.halved():
+					// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
 					slot.Width(w)
 				case aspect > 0:
+					// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
 					slot.Width(h * q.aspect)
 				default:
+					// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
 					slot.Width(w / float32(len(sp)))
 				}
 				slot.Children(func() {
 					switch {
 					case q.image != nil && r.halved():
-						a.halfImage(c, q, r.half).Fill()
+						a.halfImage(q, r.half).Style(style.Width(style.Fill), style.Height(style.Fill))
 					case q.image != nil:
-						a.pageImage(c, q, m.ReaderPage(q.num+1)).Fill()
+						a.pageImage(q, m.ReaderPage(q.num+1)).Style(style.Width(style.Fill), style.Height(style.Fill))
 					default:
-						a.pageBody(c, i)
+						a.pageBody(i)
 					}
 				})
 			}
@@ -1151,31 +1180,51 @@ func (a *app) pagedView(c *ui.Context, showTurn bool) {
 		}
 		// first 为真是左边或上边那块
 		for _, first := range []bool{true, false} {
-			zone := ui.Column(c).Absolute()
+			zone := ui.Column().Style(style.Position(style.Absolute))
 			var icon *ui.SVG
 			if zones == "tb" {
-				zone.Left(0).Right(0).HeightPercent(30).Padding(24, 0).AlignItems(ui.Center)
+				// TODO(mygo 1.0): .AlignItems is an attribute now: put s.AlignItems(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .HeightPercent is an attribute now: put s.HeightPercent(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
+				zone.Left(0).Right(0).HeightPercent(30).Padding(24, 0).AlignItems(style.Center)
 				icon = iconDown
 				if first {
-					zone.Top(0).Justify(ui.Start)
+					// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
+					zone.Top(0).Justify(style.Start)
 					icon = iconUp
 				} else {
-					zone.Bottom(0).Justify(ui.End)
+					// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Bottom is an attribute now: put s.Bottom(…) in the element's Style, given a signal or a function of the state
+					zone.Bottom(0).Justify(style.End)
 				}
 			} else {
-				zone.Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(ui.Center)
+				// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .WidthPercent is an attribute now: put s.WidthPercent(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Bottom is an attribute now: put s.Bottom(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Top is an attribute now: put s.Top(…) in the element's Style, given a signal or a function of the state
+				zone.Top(0).Bottom(0).WidthPercent(30).Padding(0, 24).Justify(style.Center)
 				icon = iconChevron
 				if first {
-					zone.Left(0).AlignItems(ui.Start)
+					// TODO(mygo 1.0): .AlignItems is an attribute now: put s.AlignItems(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Left is an attribute now: put s.Left(…) in the element's Style, given a signal or a function of the state
+					zone.Left(0).AlignItems(style.Start)
 					icon = iconBack
 				} else {
-					zone.Right(0).AlignItems(ui.End)
+					// TODO(mygo 1.0): .AlignItems is an attribute now: put s.AlignItems(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
+					zone.Right(0).AlignItems(style.End)
 				}
 			}
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if showTurn && zone.Hovered() {
 				zone.Children(func() {
-					navGlass(ui.Box(c).Size(52, 52).Radius(26).Center()).Children(func() {
-						ui.Icon(c, icon).Size(22, 22)
+					navGlass(ui.Box().Size(52, 52).Style(style.Radius(26), style.Align(style.Center), style.Justify(style.Center))).Children(func() {
+						ui.Icon(icon).Size(22, 22)
 					})
 				})
 			}
@@ -1209,44 +1258,58 @@ func (a *app) stripTap(ev ui.InputEvent) {
 	}
 }
 
-func (a *app) stripView(c *ui.Context) {
+func (a *app) stripView() {
+	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	ui.List(c, &r.list, len(r.pages), func(i int) {
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	ui.List(&r.list, len(r.pages), func(i int) {
 		p := r.pages[i]
 		w := float32(r.stripWidth)
 		// 缩放放在行上而不是列表上：没接的滚动要交给外面的滚动容器，列表就是那个容器
-		row := ui.Column(c).AlignItems(ui.Center).HandleInput(a.stripInput)
+		// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
+		row := ui.Column().Style(style.Align(style.Center)).HandleInput(a.stripInput)
 		if r.gap {
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			row.Padding(8, 0) // 页间 16，同网页版纵向连续
 		}
 		// 拆开的两半上下排在同一行里：行号仍是页号，进度、书签、跳页都不用换算。
 		// 只按宽窄定排法、不看图在不在：滑出窗口释放了图，行高也不变，滚动位置不跳
 		split := r.splits(i)
 		if split {
+			// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 			row.Gap(16)
 		}
 		row.Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if split {
 				for h := range 2 {
+					// TODO(mygo 1.0): .WidthPercent(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.WidthPercent(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .AspectRatio(p.aspect / 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.AspectRatio(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					if p.image != nil {
-						a.halfImage(c, p, h).WidthPercent(w).AspectRatio(p.aspect / 2)
-					} else if box := ui.Box(c).WidthPercent(w).AspectRatio(p.aspect / 2); h == 0 {
-						box.Children(func() { a.pageBody(c, i) }) // 转圈、报错只放一份
+						// TODO(mygo 1.0): .WidthPercent(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.WidthPercent(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// TODO(mygo 1.0): .AspectRatio(p.aspect / 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.AspectRatio(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						a.halfImage(p, h).Style(style.Width(style.Percent(w)), style.AspectRatio(p.aspect/2))
+					} else if box := ui.Box().Style(style.Width(style.Percent(w)), style.AspectRatio(p.aspect/2)); h == 0 {
+						box.Children(func() { a.pageBody(i) }) // 转圈、报错只放一份
 					}
 				}
 				return
 			}
 			if p.image != nil {
-				a.pageImage(c, p, m.ReaderPage(p.num+1)).WidthPercent(w).AspectRatio(p.aspect)
+				// TODO(mygo 1.0): .WidthPercent(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.WidthPercent(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .AspectRatio(p.aspect) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.AspectRatio(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				a.pageImage(p, m.ReaderPage(p.num+1)).Style(style.Width(style.Percent(w)), style.AspectRatio(p.aspect))
 				return
 			}
 			aspect := p.aspect
 			if aspect == 0 {
 				aspect = 2.0 / 3
 			}
-			ui.Box(c).WidthPercent(w).AspectRatio(aspect).Children(func() { a.pageBody(c, i) })
+			// TODO(mygo 1.0): .WidthPercent(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.WidthPercent(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .AspectRatio(aspect) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.AspectRatio(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(style.Percent(w)), style.AspectRatio(aspect)).Children(func() { a.pageBody(i) })
 		})
-	}).Fill().ObserveInput(a.stripTap)
+	}).Style(style.Width(style.Fill), style.Height(style.Fill)).ObserveInput(a.stripTap)
 	// 条漫单页可能跨越多屏，需同时比较 last 变化以驱动预载和续话
 	if first, last := r.list.Visible(); last >= first && first >= 0 && (first != r.index || last != r.lastVisible) {
 		r.index, r.lastVisible = first, last
@@ -1254,28 +1317,36 @@ func (a *app) stripView(c *ui.Context) {
 	}
 }
 
-func barIcon(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
-	return barIconBase(c, label, icon, size, on).Tooltip(label)
+func barIcon(label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	return barIconBase(label, icon, size, on).Tooltip(label)
 }
 
-func barIconBase(c *ui.Context, label string, icon *ui.SVG, size float32, on bool) ui.Element {
+func barIconBase(label string, icon *ui.SVG, size float32, on bool) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(label)).Label(label).Size(barBtn, barBtn).Radius(barBtn / 2).Center()
-	b.Children(func() { animIcon(c, icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on}) })
+	b := ui.ButtonBase().Key(label).Label(label).Size(barBtn, barBtn).Style(style.Radius(barBtn/2), style.Align(style.Center), style.Justify(style.Center))
+	b.Children(func() {
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(icon, size, iconAnimOpts{Hovered: b.Hovered(), Active: on})
+	})
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case on:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(navSelected(t))
 	case b.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(rowHover)
 	}
 	return b
 }
 
-func barDivider(c *ui.Context) {
-	ui.Box(c).Size(1, 22).Shrink(0).Margin(0, 4).Background(c.Theme().Border)
+func barDivider() {
+	ui.Box().Size(1, 22).Style(style.NoShrink(true), style.Margin(0, 4), style.Background(style.Palette.Border))
 }
 
-func (a *app) readerTop(c *ui.Context) ui.Element {
+func (a *app) readerTop() ui.Element {
+	c := ui.Current()
 	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	p := r.pages[r.index]
 	chName := r.d.chapters[p.ch].name
@@ -1285,32 +1356,32 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	if macUI {
 		right = edge
 	}
-	row := ui.Row(c).Absolute().Top(edge).Left(pastLights(c, edge)).Right(right).Height(barH).Gap(gap).DragWindow()
+	row := ui.Row().Style(style.Position(style.Absolute), style.Top(edge), style.Left(pastLights(edge)), style.Right(right), style.Height(barH), style.Gap(gap)).DragWindow()
 	// 按上一帧的排版定：工具胶囊全摆出来时左边放不全标题就收起
 	measured := !r.topNarrow
 	if w := row.Bounds().W; w > 0 && r.toolsW > 0 {
-		r.topNarrow = w-2*gap-r.toolsW < readerTitleNeed(c, r.d.name(), chName)
+		r.topNarrow = w-2*gap-r.toolsW < readerTitleNeed(r.d.name(), chName)
 	}
 	row.Children(func() {
 		// 减 1 像素内边距以计入玻璃描边宽度
-		left = ui.Row(c).MaxWidth(readerLeftMaxW).MinWidth(0).Shrink(1).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).
-			AlignItems(ui.Center).DragWindow()
+		left = ui.Row().Style(style.MaxWidth(readerLeftMaxW), style.MinWidth(0), style.Shrink(1), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
 		navGlass(left).Children(func() {
-			barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
-			ui.Box(c).Size(27, 36).Shrink(0).Radius(miniR).Clip().Background(t.Surface).Children(func() {
+			barIcon(m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
+			ui.Box().Size(27, 36).Style(style.NoShrink(true), style.Radius(miniR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if img := a.cover(r.d.m); img != nil {
-					ui.Image(c, img).Fill().Fit(ui.Cover)
+					ui.Image(img).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
 				}
 			})
 			// 变形弹出按钮需与文字分离，菜单仅从纯图标钮展开
-			ui.Column(c).Label(r.d.name()+" · "+chName).MinWidth(0).Shrink(1).Padding(0, 6).Gap(1).Children(func() {
-				ui.Text(c, r.d.name()).FontSize(fontBody).FontWeight(700).SingleLine()
-				ui.Text(c, chName).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+			ui.Column().Label(r.d.name()+" · "+chName).Style(style.MinWidth(0), style.Shrink(1), style.Padding(0, 6), style.Gap(1)).Children(func() {
+				ui.Text(r.d.name()).Style(style.FontSize(fontBody), style.FontWeight(700), style.SingleLine(true))
+				ui.Text(chName).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
 			})
-			chapters = barIconBase(c, m.ReaderChapters(), iconChapters, 20, r.pop == popChapters).Shrink(0).OnClick(func() {
+			chapters = barIconBase(m.ReaderChapters(), iconChapters, 20, r.pop == popChapters).Style(style.NoShrink(true)).OnClick(func() {
 				r.toggle(popChapters)
 				r.chQuery, r.chMatched, r.chShown = "", "", nil
-				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, ui.Center)
+				r.chList.ScrollTo(len(r.d.chapters)-1-p.ch, style.Center)
 			})
 			// 面板开着或在变形时不给提示：提示一出来，mygo 就不画挂在同一个按钮上的弹层了
 			if r.chMotion.closed() {
@@ -1320,24 +1391,24 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 			if r.bookmarkError != "" {
 				notice = r.bookmarkError
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if notice != "" {
-				ui.Row(c).Height(28).MinWidth(0).Shrink(1).Padding(0, 12).Margin(0, 6, 0, 0).Radius(14).AlignItems(ui.Center).
-					Background(fillColor(t)).Children(func() {
-					ui.Text(c, notice).FontSize(fontSmall).SingleLine().MinWidth(0).Tooltip(notice)
+				ui.Row().Style(style.Height(28), style.MinWidth(0), style.Shrink(1), style.Padding(0, 12), style.Margin(0, 6, 0, 0), style.Radius(14), style.Align(style.Center), style.Background(fillColor(t))).Children(func() {
+					ui.Text(notice).Style(style.FontSize(fontSmall), style.SingleLine(true), style.MinWidth(0)).Tooltip(notice)
 				})
 			}
 		})
-		ui.Spacer(c)
-		tools = ui.Row(c).Shrink(0).Height(barH).Padding(barPad - 1).Gap(4).Radius(capsR).AlignItems(ui.Center).DragWindow()
+		ui.Spacer()
+		tools = ui.Row().Style(style.NoShrink(true), style.Height(barH), style.Padding(barPad-1), style.Gap(4), style.Radius(capsR), style.Align(style.Center)).DragWindow()
 		navGlass(tools).Children(func() {
 			if a.conn != nil {
-				a.pageBookmarkButton(c, r, p)
+				a.pageBookmarkButton(r, p)
 			}
 			if !r.topNarrow {
-				a.readerModeButtons(c, r)
-				barDivider(c)
+				a.readerModeButtons(r)
+				barDivider()
 			}
-			settings = barIconBase(c, m.ReaderSettings(), iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
+			settings = barIconBase(m.ReaderSettings(), iconSettings2, 20, r.pop == popSettings).OnClick(func() { r.toggle(popSettings) })
 			if r.setMotion.closed() {
 				settings.Tooltip(m.ReaderSettings())
 			}
@@ -1346,63 +1417,70 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	if w := tools.Bounds().W; measured && w > 0 {
 		r.toolsW = w
 	}
-	a.chapterMenu(c, left, chapters)
-	a.readerSettings(c, tools, settings)
+	a.chapterMenu(left, chapters)
+	a.readerSettings(tools, settings)
 	return row
 }
 
 const readerLeftMaxW = 520
 
 // readerTitleNeed 是顶栏左胶囊放全书名和话名要的宽：返回、封面、文字和换话按钮，加间距与内边距。
-func readerTitleNeed(c *ui.Context, name, chapter string) float32 {
-	nw, _ := c.MeasureText(0, ui.Span{Text: name, Size: fontBody, Weight: 700})
-	cw, _ := c.MeasureText(0, ui.Span{Text: chapter, Size: fontSmall})
+func readerTitleNeed(name, chapter string) float32 {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+	nw, _ := c.MeasureText(0, ui.Span{Text: name, Style: style.Of(style.FontSize(fontBody), style.FontWeight(700))})
+	cw, _ := c.MeasureText(0, ui.Span{Text: chapter, Style: style.FontSize(fontSmall)})
 	return min(readerLeftMaxW, 2*barPad+barBtn+27+12+max(nw, cw)+barBtn+3*4)
 }
 
 // readerModeButtons 是顶栏上切分页 / 长条和翻页方向的按钮。
-func (a *app) readerModeButtons(c *ui.Context, r *reader) {
+func (a *app) readerModeButtons(r *reader) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	paged := r.mode != "strip"
-	barIcon(c, m.ReaderPaged(), iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
-	barIcon(c, m.ReaderStrip(), iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
-	barDivider(c)
+	barIcon(m.ReaderPaged(), iconPaged, 20, paged).OnClick(func() { a.setMode(r.dir) })
+	barIcon(m.ReaderStrip(), iconStrip, 20, !paged).OnClick(func() { a.setMode("strip") })
+	barDivider()
 	dir := r.dir
 	flip := "rtl"
 	if dir == "rtl" {
 		flip = "ltr"
 	}
-	b := ui.ButtonBase(c.Key("翻页方向")).Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).Height(barBtn).Padding(0, 14).Gap(6).
-		Radius(barBtn / 2).Disabled(!paged)
+	b := ui.ButtonBase().Key("翻页方向").Label(m.ReaderPageDirection()).Tooltip(m.ReaderSwitchPageDirection()).Style(style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2)).Disabled(!paged)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case !paged:
-		b.Opacity(0.4)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(0.4))
 	case b.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(rowHover)
 	}
 	b.OnClick(func() { a.setMode(flip) }).Children(func() {
-		animIcon(c, iconDir, 18, iconAnimOpts{Hovered: b.Hovered()})
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		animIcon(iconDir, 18, iconAnimOpts{Hovered: b.Hovered()})
 		directions := readerDirectionOptions(m)
-		ui.Text(c, directions[pick(directions, dir)].label).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Text(directions[pick(directions, dir)].label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 	})
 }
 
 // 将弹层状态同步到 popMorph 的外部关闭（点外部/Esc）；顶栏弹层固定在胶囊条下方，使用贴栏滑入淡出。
-func (r *reader) popover(c *ui.Context, which readerPop, anchor ui.Element, m *popMotion, radius float32,
+func (r *reader) popover(which readerPop, anchor ui.Element, m *popMotion, radius float32,
 	panel func(p ui.Element), body func()) {
 	open := r.pop == which
-	popMorph(c, anchor, &open, m, popSource{slide: true}, radius, panel, body)
+	popMorph(anchor, &open, m, popSource{slide: true}, radius, panel, body)
 	if !open && r.pop == which {
 		r.pop = popNone
 	}
 }
 
-func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
+func (a *app) chapterMenu(left, anchor ui.Element) {
+	c := ui.Current()
 	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	chs := r.d.chapters
 	cur := r.pages[r.index].ch
-	r.popover(c, popChapters, anchor, &r.chMotion, menuR, func(panel ui.Element) {
-		panel.AttachTo(left, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label(m.ReaderChapterMenu())
+	r.popover(popChapters, anchor, &r.chMotion, menuR, func(panel ui.Element) {
+		panel.AttachTo(left, style.AnchorBottomStart, style.AnchorTopStart).Margin(8, 0, 0, 0).Width(menuW).Label(m.ReaderChapterMenu())
 	}, func() {
 		// 列表要滚时顶上带搜索框，同选项菜单
 		listH := float32(menuMaxH - 2*menuPad)
@@ -1421,24 +1499,27 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 			if r.chQuery != r.chMatched {
 				r.chMatched = r.chQuery
 				if r.chQuery == "" {
-					r.chList.ScrollTo(len(chs)-1-cur, ui.Center)
+					r.chList.ScrollTo(len(chs)-1-cur, style.Center)
 				} else {
-					r.chList.ScrollTo(0, ui.Start)
+					r.chList.ScrollTo(0, style.Start)
 				}
 			}
-			menuSearch(c, &r.chQuery, func() {
+			menuSearch(&r.chQuery, func() {
 				if len(r.chShown) > 0 {
 					r.pop = popNone
 					a.goChapter(r.chShown[0])
 				}
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if n == 0 {
-			ui.Column(c).Padding(menuPad - 1).Children(func() { menuNoMatch(c, r.chQuery) })
+			ui.Column().Style(style.Padding(menuPad - 1)).Children(func() { menuNoMatch(r.chQuery) })
 			return
 		}
 		h := min(listH, float32(n*menuItemH))
-		ui.List(c, &r.chList, n, func(row int) {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.List(&r.chList, n, func(row int) {
 			i := r.chapterAt(row)
 			ch := chs[i]
 			status := m.ReaderStatusUnread()
@@ -1454,39 +1535,45 @@ func (a *app) chapterMenu(c *ui.Context, left, anchor ui.Element) {
 			if a.conn == nil && !a.offlineHas(ch.id) {
 				status, showStatus = m.ReaderStatusLocalMissing(), true
 			}
-			item := ui.ButtonBase(c).Label(ch.name+" · "+status).Height(menuItemH).Padding(0, menuRowX).Gap(menuRowX).
-				Radius(menuItemR).Justify(ui.Start)
+			item := ui.ButtonBase().Label(ch.name+" · "+status).Style(style.Height(menuItemH), style.Padding(0, menuRowX), style.Gap(menuRowX), style.Radius(menuItemR), style.Justify(style.Start))
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			switch {
 			case i == cur:
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				item.Background(navSelected(t))
 			case item.Hovered():
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				item.Background(rowHover)
 			}
 			item.OnClick(func() {
 				r.pop = popNone
 				a.goChapter(i)
 			}).Children(func() {
-				dot := ui.Box(c).Size(6, 6).Shrink(0).Radius(3)
+				dot := ui.Box().Size(6, 6).Style(style.NoShrink(true), style.Radius(3))
 				if !ch.read {
-					dot.Background(t.Text)
+					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+					dot.Background(style.Palette.Text)
 				}
-				name := ui.Text(c, ch.name).FontSize(fontBody).SingleLine().Grow(1).MinWidth(0)
+				name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
 				if i == cur {
+					// TODO(mygo 1.0): .FontWeight is an attribute now: put s.FontWeight(…) in the element's Style, given a signal or a function of the state
 					name.FontWeight(600)
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if showStatus {
-					ui.Text(c, status).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
+					ui.Text(status).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				}
 			})
-		}).Height(h).Margin(menuPad - 1)
+		}).Style(style.Height(h), style.Margin(menuPad-1))
 	})
 }
 
-func (a *app) readerSettings(c *ui.Context, tools, anchor ui.Element) {
+func (a *app) readerSettings(tools, anchor ui.Element) {
+	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	r.popover(c, popSettings, anchor, &r.setMotion, sheetR, func(panel ui.Element) {
-		panel.AttachTo(tools, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(8, 0, 0, 0).Width(readerPanelW).Label(m.ReaderSettings())
-	}, func() { a.readerSettingsBody(c) })
+	r.popover(popSettings, anchor, &r.setMotion, sheetR, func(panel ui.Element) {
+		panel.AttachTo(tools, style.AnchorBottomEnd, style.AnchorTopEnd).Margin(8, 0, 0, 0).Width(readerPanelW).Label(m.ReaderSettings())
+	}, func() { a.readerSettingsBody() })
 }
 
 type segState uint8
@@ -1510,7 +1597,7 @@ func segOf(k int, cur []int, p page) segState {
 	return segPending
 }
 
-func segColor(s segState, t *ui.Theme, accent ui.Color) ui.Color {
+func segColor(s segState, t *ui.Theme, accent style.Color) style.Color {
 	switch s {
 	case segCurrent:
 		return accent
@@ -1523,7 +1610,8 @@ func segColor(s segState, t *ui.Theme, accent ui.Color) ui.Color {
 }
 
 // seeking 表示正按着跳页滑条：拖出底栏后悬停不再成立，仍要留住底栏。
-func (a *app) readerBottom(c *ui.Context) (bar ui.Element, seeking bool) {
+func (a *app) readerBottom() (bar ui.Element, seeking bool) {
+	c := ui.Current()
 	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	w := min(readerBarW, r.viewW-32)
 	if w <= 0 {
@@ -1532,11 +1620,13 @@ func (a *app) readerBottom(c *ui.Context) (bar ui.Element, seeking bool) {
 	p := r.pages[r.index]
 	rtl := r.mode == "rtl"
 	a.raiseFloor(18 + barBtn + 16)
-	bar = ui.Row(c).Absolute().Bottom(18).Left((r.viewW-w)/2).Width(w).Padding(8-1, 10-1).Gap(12).Radius(barBtn/2 + 8).AlignItems(ui.Center)
+	// TODO(mygo 1.0): .Left((r.viewW - w) / 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Left(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	bar = ui.Row().Style(style.Position(style.Absolute), style.Bottom(18), style.Left((r.viewW-w)/2), style.Width(w), style.Padding(8-1, 10-1), style.Gap(12), style.Radius(barBtn/2+8), style.Align(style.Center))
 	navGlass(bar).Children(func() {
-		prev := func() { chapterButton(c, m.ReaderPreviousChapter(), p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }
+		prev := func() { chapterButton(m.ReaderPreviousChapter(), p.ch > 0, rtl, func() { a.goChapter(p.ch - 1) }) }
 		next := func() {
-			chapterButton(c, m.ReaderNextChapter(), p.ch+1 < len(r.d.chapters), !rtl, func() { a.goChapter(p.ch + 1) })
+			chapterButton(m.ReaderNextChapter(), p.ch+1 < len(r.d.chapters), !rtl, func() { a.goChapter(p.ch + 1) })
 		}
 		if rtl {
 			next()
@@ -1547,13 +1637,13 @@ func (a *app) readerBottom(c *ui.Context) (bar ui.Element, seeking bool) {
 		if sp := r.spread(); len(sp) > 1 {
 			counter = fmt.Sprintf("%d-%d", r.pages[sp[0]].num+1, r.pages[sp[len(sp)-1]].num+1)
 		}
-		ui.Textf(c, "%s / %d", counter, p.total).MinWidth(72).Shrink(0).TextAlign(ui.Center).FontSize(fontBody).FontWeight(700).FontFeatures("tnum")
-		seeking = a.pageProgress(c, rtl)
+		ui.Textf("%s / %d", counter, p.total).Style(style.MinWidth(72), style.NoShrink(true), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+		seeking = a.pageProgress(rtl)
 		ahead := m.ReaderPreload(r.preload)
 		if r.double() {
 			ahead = m.ReaderPreloadScreens(r.preload)
 		}
-		ui.Text(c, ahead).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine().Shrink(0)
+		ui.Text(ahead).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 		if rtl {
 			prev()
 		} else {
@@ -1563,26 +1653,32 @@ func (a *app) readerBottom(c *ui.Context) (bar ui.Element, seeking bool) {
 	return bar, seeking
 }
 
-func chapterButton(c *ui.Context, label string, enabled, after bool, do func()) {
-	b := ui.ButtonBase(c.Key(label)).Label(label).Height(barBtn).Padding(0, 14).Gap(6).Radius(barBtn / 2).Disabled(!enabled)
+func chapterButton(label string, enabled, after bool, do func()) {
+	b := ui.ButtonBase().Key(label).Label(label).Style(style.Height(barBtn), style.Padding(0, 14), style.Gap(6), style.Radius(barBtn/2)).Disabled(!enabled)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case !enabled:
-		b.Opacity(0.4)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		b.Style(ui.LiveOpacity(0.4))
 	case b.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(rowHover)
 	}
 	b.OnClick(do).Children(func() {
 		if !after {
-			animIcon(c, iconBack, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			animIcon(iconBack, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
 		}
-		ui.Text(c, label).FontSize(fontBody).FontWeight(600).SingleLine()
+		ui.Text(label).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		if after {
-			animIcon(c, iconChevron, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			animIcon(iconChevron, 18, iconAnimOpts{Hovered: b.Hovered(), Disabled: !enabled})
 		}
 	})
 }
 
-func (a *app) pageProgress(c *ui.Context, rtl bool) (seeking bool) {
+func (a *app) pageProgress(rtl bool) (seeking bool) {
+	c := ui.Current()
 	r, t, m := a.reader, c.Theme(), locales.In(c.Locale())
 	ch := r.pages[r.index].ch
 	lo := slices.IndexFunc(r.pages, func(p page) bool { return p.ch == ch })
@@ -1591,22 +1687,26 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) (seeking bool) {
 	if rtl {
 		dir = ui.RightToLeft
 	}
-	accent := t.Text
+	accent := style.Palette.Text
 	if r.d.m.tinted {
 		accent, _ = coverAccent(r.d.m, t)
 	}
 	// 方向给在外面这一行：滑条建的时候就要知道方向，建好再给，按下去还是按左到右算
-	ui.Row(c).Direction(dir).Grow(1).MinWidth(0).Height(barBtn).Gap(3).AlignItems(ui.Center).Children(func() {
+	ui.Row().Direction(dir).Style(style.Grow(1), style.MinWidth(0), style.Height(barBtn), style.Gap(3), style.Align(style.Center)).Children(func() {
 		if n > segMax {
-			sl := slider(c.Key("跳页"), &r.seek, 1, float64(n)).Step(1).Grow(1).MinWidth(0).Label(m.ReaderJumpPage()).
+			// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
+			sl := slider(&r.seek, 1, float64(n)).Step(1).Style(style.Grow(1), style.MinWidth(0)).Label(m.ReaderJumpPage()).
 				OnChange(func() { a.show(lo + min(n-1, max(0, int(math.Round(r.seek))-1))) })
+			// TODO(mygo 1.0): PressedButton is gone: read Button of .OnPointer's ui.PointerEvent
 			_, seeking = sl.PressedButton()
 			return
 		}
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for k := lo; k < lo+n; k++ {
 			s := segOf(k, r.spread(), r.pages[k])
-			seg := ui.ButtonBase(c).Label(m.ReaderJumpToPage(r.pages[k].num + 1)).Grow(1).Shrink(1).MinWidth(0).Height(barBtn)
+			seg := ui.ButtonBase().Label(m.ReaderJumpToPage(r.pages[k].num+1)).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(barBtn))
 			h := float32(6)
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			switch {
 			case s == segCurrent:
 				h = 14
@@ -1614,7 +1714,8 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) (seeking bool) {
 				h = 12
 			}
 			seg.OnClick(func() { a.show(k) }).Children(func() {
-				ui.Box(c).Grow(1).Height(h).Radius(4).Background(segColor(s, t, accent))
+				// TODO(mygo 1.0): .Background(segColor(s, t, accent)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Grow(1), style.Height(h), style.Radius(4), style.Background(segColor(s, t, accent)))
 			})
 		}
 	})
@@ -1622,7 +1723,8 @@ func (a *app) pageProgress(c *ui.Context, rtl bool) (seeking bool) {
 }
 
 // halfImage 显示宽页的一半：按半页的比例框住整张图，Cover 铺满后只露出要的那一半。
-func (a *app) halfImage(c *ui.Context, p page, half int) ui.Element {
+func (a *app) halfImage(p page, half int) ui.Element {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	leftFirst := a.firstHalfLeft()
 	x, label := float32(1), m.ReaderPageFirstHalf(p.num+1)
@@ -1633,7 +1735,7 @@ func (a *app) halfImage(c *ui.Context, p page, half int) ui.Element {
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
 	if a.activeEnhance() != enhanceOff {
-		return a.enhancedHalfImage(c, p, half, leftFirst, label)
+		return a.enhancedHalfImage(p, half, leftFirst, label)
 	}
-	return ui.Image(c, p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(label)
+	return ui.Image(p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(label)
 }

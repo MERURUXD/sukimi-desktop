@@ -11,9 +11,12 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // 拉取列表会触发服务端向图源抓取并写入数据库（不进书库），耗时较长且可能失败。
 type sourcePage struct {
 	src          source
@@ -110,7 +113,7 @@ func (a *app) loadSourcePage(p *sourcePage, fresh bool) {
 		p.gen++
 		p.requestKey = key
 		p.items, p.inLib, p.page, p.more, p.err = nil, map[int]bool{}, 0, false, nil
-		p.list.ScrollTo(0, ui.Start)
+		p.list.ScrollTo(0, style.Start)
 	}
 	if a.conn == nil || a.sessionCtx == nil {
 		p.loading, p.err = false, locales.Messages.BrowseConnectBeforeBrowse
@@ -162,9 +165,10 @@ func (a *app) closeSource() {
 	}
 }
 
-func (a *app) sourceView(c *ui.Context, p *sourcePage) {
+func (a *app) sourceView(p *sourcePage) {
+	c := ui.Current()
 	t, m := c.Theme(), locales.In(c.Locale())
-	box := ui.Box(c).Grow(1)
+	box := ui.Box().Style(style.Grow(1))
 	if w := box.LayoutBounds().W - pageLeft - shelfRight; w > 0 {
 		p.cols = tileCols(w)
 	}
@@ -175,93 +179,98 @@ func (a *app) sourceView(c *ui.Context, p *sourcePage) {
 		a.loadSourcePage(p, false)
 	}
 	box.Children(func() {
-		ui.List(c, &p.list, n, func(row int) {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&p.list, n, func(row int) {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case row == 0:
-				ui.Column(c).Padding(shelfTop, shelfRight, 20, pageLeft).Gap(14).Children(func() {
-					head := ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(ctrlH, ctrlH).Shrink(0) // 占位用；实际返回按钮在 sourceBar 中绘制以盖住窗口拖动条
-						ui.Text(c, p.src.name).FontSize(fontPage).Bold().SingleLine().MinWidth(0)
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 20, pageLeft), style.Gap(14)).Children(func() {
+					head := ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+						ui.Box().Size(ctrlH, ctrlH).Style(style.NoShrink(true)) // 占位用；实际返回按钮在 sourceBar 中绘制以盖住窗口拖动条
+						ui.Text(p.src.name).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true), style.MinWidth(0))
 						note := languageName(m, langGroup(p.src.lang))
 						if p.src.version != "" {
 							note += " · v" + p.src.version
 						}
-						ui.Text(c, note).FontSize(fontBody).TextColor(t.TextMuted).SingleLine().Margin(6, 0, 0, 0)
+						ui.Text(note).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Margin(6, 0, 0, 0))
 					})
 					p.backY = head.Bounds().Y
-					p.bar.inFlow(c, &p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(c, p) }, func() { a.sourceTools(c, p) })
+					p.bar.inFlow(&p.list, "source-ctrl", searchMinW+2*ctrlH+16, func() { a.sourceTabs(p) }, func() { a.sourceTools(p) })
 				})
 			case row == n-1:
-				ui.Column(c).Padding(16, shelfRight, 64, pageLeft).AlignItems(ui.Center).Gap(12).Children(func() {
+				ui.Column().Style(style.Padding(16, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
 					switch {
 					case p.err != nil:
-						failBlockCentered(c, p.err(m), func() { a.loadSourcePage(p, len(p.items) == 0) })
+						failBlockCentered(p.err(m), func() { a.loadSourcePage(p, len(p.items) == 0) })
 					case p.loading:
-						spinner(c)
+						spinner()
 					case len(p.items) == 0 && p.tab == 2:
-						emptyBlock(c, m.BrowseSourceNoSearchResults(p.searched), "")
+						emptyBlock(m.BrowseSourceNoSearchResults(p.searched), "")
 					case len(p.items) == 0:
-						emptyBlock(c, m.BrowseSourceEmpty(), "")
+						emptyBlock(m.BrowseSourceEmpty(), "")
 					}
 				})
 			default:
-				ui.Row(c).Gap(tileGapX).Padding(0, shelfRight, tileGapY, pageLeft).AlignItems(ui.Start).Children(func() {
+				ui.Row().Style(style.Gap(tileGapX), style.Padding(0, shelfRight, tileGapY, pageLeft), style.Align(style.Start)).Children(func() {
 					for k := 0; k < cols; k++ {
 						i := (row-1)*cols + k
 						if i >= len(p.items) {
-							ui.Box(c).Grow(1).Basis(0)
+							ui.Box().Style(style.Grow(1), style.Basis(0))
 							continue
 						}
 						m := p.items[i]
-						a.coverCard(c, m, "source", p.inLib[m.id] || a.mangaByID(m.id) != nil, "", 2)
+						a.coverCard(m, "source", p.inLib[m.id] || a.mangaByID(m.id) != nil, "", 2)
 					}
 				})
 			}
-		}).Fill()
-		topEdgeScrim(c, "source-scrim", p.bar.stuck(&p.list))
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		topEdgeScrim("source-scrim", p.bar.stuck(&p.list))
 	})
 }
 
 // slot 区分同一作品在同一页不同位置的卡片（搜索里书库组与图源组可能是同一个 *manga），供封面飞行定位。
-func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta string, lines int) {
+func (a *app) coverCard(m *manga, slot string, inLib bool, meta string, lines int) {
+	c := ui.Current()
 	msgs := locales.In(c.Locale())
 	if a.removedLibrary[m.id] {
 		inLib = false
 	}
-	t := c.Theme()
+
 	a.wantCover(m)
 	label := msgs.BrowseCardOpenLabel(m.title)
 	if inLib {
 		label = msgs.BrowseCardInLibraryLabel(m.title)
 	}
-	card := ui.Column(c.Key(m.id)).Gap(8).Grow(1).Basis(0).MinWidth(0).Label(label)
+	card := ui.Column().Key(m.id).Style(style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0)).Label(label)
 	menuOn := a.rowMenu(card, "card"+strconv.Itoa(m.id), msgs.CommonItemActions(m.title), func() []menuItem { return a.cardMenu(msgs, m, inLib) })
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hover := card.Hovered() || card.FocusWithin() || menuOn
 	_, adding := a.addingPhase(m)
 	var from ui.Rect
 	var sh coverShadow
 	card.Children(func() {
-		cover := ui.Box(c).AspectRatio(3.0 / 4).Radius(coverR).Clip().Background(t.Surface)
+		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
 		cover.Children(func() {
-			a.coverArt(c, cover, m, hover)
+			a.coverArt(cover, m, hover)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if rs := []rune(m.title); m.image == nil && !a.coverLoading(m) && len(rs) > 0 {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Children(func() {
-					ui.Text(c, string(rs[0])).FontSize(fontPage).FontWeight(600).TextColor(t.TextMuted).Opacity(0.4)
+				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Text(string(rs[0])).Style(style.FontSize(fontPage), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.Opacity(0.4))
 				})
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if inLib {
-				ui.Row(c).Absolute().Left(8).Top(8).Height(22).Padding(0, 8).Gap(4).Radius(11).AlignItems(ui.Center).
-					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Children(func() {
-					ui.Icon(c, iconCheck).Size(11, 11)
-					ui.Text(c, msgs.BrowseInLibrary()).FontSize(fontSmall).FontWeight(600).TextColor(ui.Hex("#ffffff"))
+				ui.Row().Style(style.Position(style.Absolute), style.Left(8), style.Top(8), style.Height(22), style.Padding(0, 8), style.Gap(4), style.Radius(11), style.Align(style.Center), style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff"))).Children(func() {
+					ui.Icon(iconCheck).Size(11, 11)
+					ui.Text(msgs.BrowseInLibrary()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Hex("#ffffff")))
 				})
 			} else if hover || adding {
-				add := ui.ButtonBase(c.Key("add-library")).Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Absolute().Right(8).Top(8).Size(30, 30).Radius(15).Center().
-					Background(ui.RGBA(0, 0, 0, 0.5)).TextColor(ui.Hex("#ffffff")).Disabled(adding).Children(func() {
+				add := ui.ButtonBase().Key("add-library").Label(msgs.BrowseAddToLibrary()).Tooltip(msgs.BrowseAddToLibrary()).Style(style.Position(style.Absolute), style.Right(8), style.Top(8), style.Radius(15), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(style.Hex("#ffffff"))).Size(30, 30).
+					Disabled(adding).Children(func() {
 					if adding {
-						spinnerColored(c, ui.Hex("#ffffff")).Size(14, 14)
+						spinnerColored(style.Hex("#ffffff")).Size(14, 14)
 					} else {
-						ui.Icon(c, iconPlus).Size(14, 14)
+						ui.Icon(iconPlus).Size(14, 14)
 					}
 				})
 				add.OnClick(func() { a.startLibraryAdd(m) })
@@ -270,45 +279,55 @@ func (a *app) coverCard(c *ui.Context, m *manga, slot string, inLib bool, meta s
 		sh = liftCover(cover, hover)
 		from = cover.Bounds()
 		a.flyingTo(m, false, slot, cover, sh)
-		title := ui.Text(c, m.title).FontSize(fontBody).FontWeight(500).LineHeight(1.35)
+		title := ui.Text(m.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.LineHeight(1.35))
 		if lines > 1 {
+			// TODO(mygo 1.0): .MaxLines is an attribute now: put s.MaxLines(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Wrap is an attribute now: put s.Wrap(…) in the element's Style, given a signal or a function of the state
 			title.Wrap().MaxLines(lines)
 		} else {
+			// TODO(mygo 1.0): .SingleLine is an attribute now: put s.SingleLine(…) in the element's Style, given a signal or a function of the state
 			title.SingleLine()
 		}
 		if meta != "" {
-			ui.Text(c, meta).FontSize(fontSmall).TextColor(t.TextMuted).SingleLine()
+			ui.Text(meta).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
 	})
 	card.OnClick(func() { a.openDetailFromCover(m, a.section, feedFlight{slot: slot, from: from, r: coverR, sh: sh}) })
 }
 
-func (a *app) sourceBar(c *ui.Context, p *sourcePage) {
+func (a *app) sourceBar(p *sourcePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	stuck := p.bar.stuck(&p.list)
 	if p.filters.editing && p.filterFromIsland != stuck {
 		p.cancelSourceFilters()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !stuck && p.backY > 0 {
 		if first, _ := p.list.Visible(); first == 0 {
-			back := glassButton(ui.ButtonBase(c.Key("source-back")).Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Absolute().Left(pageLeft).Top(p.backY+2).
-				Size(ctrlH, ctrlH).Radius(ctrlR).Center(), c.Theme(), false)
-			back.Children(func() { animIcon(c, iconBack, 16, iconAnimOpts{Hovered: back.Hovered()}) })
+			// TODO(mygo 1.0): .Top(p.backY + 2) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			back := glassButton(ui.ButtonBase().Key("source-back").Label(m.BrowseSourceBack()).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).Style(style.Position(style.Absolute), style.Left(pageLeft), style.Top(p.backY+2), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center)).Size(ctrlH, ctrlH), c.Theme(), false)
+			back.Children(func() {
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				animIcon(iconBack, 16, iconAnimOpts{Hovered: back.Hovered()})
+			})
 			if p.bar.seen && !c.Preferences().ReduceMotion {
 				if fade := clamp01((p.bar.ctrlY - edge) / 26); fade < 1 {
-					back.Opacity(fade)
+					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+					back.Style(ui.LiveOpacity(fade))
 				}
 			}
 			back.OnClick(a.closeSource)
 		}
 	}
-	floatIsland(c, "source-island", stuck, func() { a.sourceIsland(c, p) })
+	floatIsland("source-island", stuck, func() { a.sourceIsland(p) })
 }
 
-func (a *app) sourceIsland(c *ui.Context, p *sourcePage) {
+func (a *app) sourceIsland(p *sourcePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
-	barIcon(c, m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).OnClick(a.closeSource)
-	ui.Text(c, p.src.name).FontSize(fontBody).FontWeight(600).SingleLine().MaxWidth(180).Margin(0, 2, 0, 4)
+	barIcon(m.BrowseSourceBack(), iconBack, 16, false).Tooltip(m.BrowseSourceBackShortcut(backKeyName)).OnClick(a.closeSource)
+	ui.Text(p.src.name).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180), style.Margin(0, 2, 0, 4))
 	tabs := p.tabs(m)
 	var items []menuChoice
 	var curLabel string
@@ -331,41 +350,49 @@ func (a *app) sourceIsland(c *ui.Context, p *sourcePage) {
 		})
 	}
 	if len(items) > 1 {
-		a.islandChoiceButton(c, "source-tab", m.BrowseSourceList(), curLabel, items)
+		a.islandChoiceButton("source-tab", m.BrowseSourceList(), curLabel, items)
 	}
-	if barIcon(c, m.BrowseSearchInSource(p.src.name), iconSearch, 15, p.input != "").Clicked() {
+	barIcon(m.BrowseSearchInSource(p.src.name), iconSearch, 15, p.input != "").OnClick(func() {
 		p.bar.scrollTop(&p.list)
-		p.search.Focus(c)
-	}
-	a.islandSourceFilterButton(c, p)
-	islandBackToTop(c, func() { p.bar.scrollTop(&p.list) })
+		p.search.Focus()
+	})
+	a.islandSourceFilterButton(p)
+	islandBackToTop(func() { p.bar.scrollTop(&p.list) })
 }
 
-func (a *app) sourceTabs(c *ui.Context, p *sourcePage) {
+func (a *app) sourceTabs(p *sourcePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	tabs := p.tabs(m)
+	// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if len(tabs) == 3 && tabs[1] == "" {
 		// 映射 tab 下标（0→0, 1→2），跳过占位的「最新」段。
 		sel := min(p.tab, 1)
-		if capsuleTabs(c.Key("kind2"), &sel, m.BrowseActionPopular(), m.BrowseSearchResultsTab()).Label(m.BrowseSourceList()).Shrink(0).Changed() {
+		// TODO(mygo 1.0): capsuleTabs no longer takes a context: give the key to the element it makes with .Key
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		if capsuleTabs(&sel, m.BrowseActionPopular(), m.BrowseSearchResultsTab()).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).Changed() {
 			p.tab = sel * 2
 			a.loadSourcePage(p, true)
 		}
-	} else if capsuleTabs(c.Key("kind"), &p.tab, tabs...).Label(m.BrowseSourceList()).Shrink(0).Changed() {
+	} else if capsuleTabs(&p.tab, tabs...).Label(m.BrowseSourceList()).Style(style.NoShrink(true)).Changed() {
 		a.loadSourcePage(p, true)
 	}
 }
 
-func (a *app) sourceTools(c *ui.Context, p *sourcePage) {
+func (a *app) sourceTools(p *sourcePage) {
+	c := ui.Current()
 	m := locales.In(c.Locale())
 	// 不带清除：清空文字不会撤回已搜出的结果
-	row, in := kitTextInput(c.Key("srcsearch"), &p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
+	// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+	row, in := kitTextInput(&p.input, kitInputOpts{Icon: iconSearch, Label: m.BrowseSearchInSource(p.src.name), Placeholder: m.BrowseSearchInSource(p.src.name), Width: 220})
 	row.MinWidth(98).Shrink(100)
 	if in.Bind(&p.search).Submitted() {
 		a.searchSource(p, p.input)
 	}
-	a.sourceFilterButton(c, p)
-	if a.admin() && iconPill(c, m.BrowseSourceSettings(), iconSettings2).Size(ctrlH, ctrlH).Shrink(0).Clicked() {
+	a.sourceFilterButton(p)
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	if a.admin() && iconPill(m.BrowseSourceSettings(), iconSettings2).Size(ctrlH, ctrlH).Style(style.NoShrink(true)).Clicked() {
 		a.openSourcePreferences(p.src.id)
 		a.prefsOpen = true
 	}

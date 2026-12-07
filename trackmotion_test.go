@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -17,22 +18,26 @@ type motionProbe struct {
 	bars    [10]float32
 }
 
-func (p *motionProbe) view(c *ui.Context) {
-	ui.Column(c).Children(func() {
-		row := ui.Row(c)
+func (p *motionProbe) view() {
+	c := ui.Current()
+	ui.Column().Children(func() {
+		row := ui.Row()
+		// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 		st := ui.Local(row, starMotionKey{}, func() starMotion { return starMotion{shown: p.score, from: -1} })
+		// TODO(mygo 1.0): .target is not in 1.0: see docs/ui/migration.md
 		shown := st.target(p.score, p.preview)
 		row.Children(func() {
 			for i := range 5 {
-				p.fill[i], p.pop[i] = st.animate(c, ui.Box(c).Size(starSize, starSize), i, starFillFor(shown, i))
+				// TODO(mygo 1.0): .animate is not in 1.0: see docs/ui/migration.md
+				p.fill[i], p.pop[i] = st.animate(ui.Box().Size(starSize, starSize), i, starFillFor(shown, i))
 			}
 		})
-		chart := ui.Row(c).Height(distH).AlignItems(ui.End)
+		chart := ui.Row().Style(s.Height(distH), s.Align(s.End))
 		born := ui.Local(chart, distBornKey{}, c.Now)
 		entering := c.Now().Sub(*born) < distEnterSince
 		chart.Children(func() {
 			for i, h := range p.heights {
-				p.bars[i] = distBar(c, i, h, ui.Hex("#888888"), entering)
+				p.bars[i] = distBar(i, h, s.Hex("#888888"), entering)
 			}
 		})
 	})

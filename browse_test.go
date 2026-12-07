@@ -319,9 +319,9 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 		srcState: loadState{loaded: true},
 		extState: loadState{loaded: true},
 	}
-	h.tt = newTester(func(c *ui.Context) {
-		h.a.browseView(c)
-		h.a.browseBar(c)
+	h.tt = newTester(func() {
+		h.a.browseView()
+		h.a.browseBar()
 	})
 	h.tt.SetLocale("en")
 	h.tt.Frame()
@@ -338,8 +338,9 @@ func TestBrowseEnglishTextAndPlurals(t *testing.T) {
 func TestExtensionRowShowsLocalizedInstallText(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	e := &extension{pkg: "fake.extension", name: "Fictional Extension", lang: "en"}
-	h.tt = newTester(func(c *ui.Context) {
-		h.a.extRow(c, locales.In(c.Locale()), e)
+	h.tt = newTester(func() {
+		c := ui.Current()
+		h.a.extRow(locales.In(c.Locale()), e)
 	})
 	for _, test := range []struct{ locale, install string }{
 		{"zh-Hans", zh.BrowseActionInstall()},

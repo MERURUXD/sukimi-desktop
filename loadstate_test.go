@@ -9,13 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // 报错文字落在页面底色和首页卡片底色上，小字也要达到 WCAG AA 的 4.5:1。
 func TestErrTextContrast(t *testing.T) {
 	for _, th := range []*ui.Theme{lightTheme, darkTheme} {
-		for name, bg := range map[string]ui.Color{"页面底色": th.Background, "首页卡片": homeCardColor(th)} {
+		for name, bg := range map[string]style.Color{"页面底色": th.Background, "首页卡片": homeCardColor(th)} {
 			if r := contrast(errText(th), bg); r < 4.5 {
 				t.Errorf("dark=%v %s 上报错文字对比度 %.2f，低于 4.5", th.Dark, name, r)
 			}
@@ -55,7 +56,7 @@ func TestErrTextOnly(t *testing.T) {
 	}
 }
 
-func contrast(a, b ui.Color) float64 {
+func contrast(a, b style.Color) float64 {
 	la, lb := luminance(a), luminance(b)
 	if la < lb {
 		la, lb = lb, la
@@ -63,7 +64,7 @@ func contrast(a, b ui.Color) float64 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
-func luminance(c ui.Color) float64 {
+func luminance(c style.Color) float64 {
 	ch := func(v uint8) float64 {
 		s := float64(v) / 255
 		if s <= 0.03928 {

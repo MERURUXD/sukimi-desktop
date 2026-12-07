@@ -6,6 +6,7 @@ import (
 
 	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -105,24 +106,26 @@ func maskSecrets(text string, secrets []string) string {
 
 // 登录换回的凭据存在哪一项 secret 设置里，服务端没有说，所以这里不判断登没登录、也不一键退出
 // （一并清掉别的凭据会丢用户填的 API key 之类）；凭据就在下面的设置里，清掉那一项即退出登录。
-func (a *app) sourceLoginForm(c *ui.Context, p *sourcePreferences) {
+func (a *app) sourceLoginForm(p *sourcePreferences) {
+	c := ui.Current()
 	if _, ok := a.conn.(backend.SourceLogins); !ok || len(p.login) == 0 || !p.state.loaded {
 		return
 	}
 	m := locales.In(c.Locale())
-	ui.Column(c.Key("source-login")).Padding(10, 0).Gap(10).Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			ui.Text(c, m.BrowseSourceAccount()).FontSize(fontBody).FontWeight(500)
-			ui.Text(c, m.BrowseSourceAccountHint()).FontSize(fontSmall).LineHeight(1.5).TextColor(c.Theme().TextMuted).Wrap()
+	ui.Column().Key("source-login").Style(s.Padding(10, 0), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Gap(2)).Children(func() {
+			ui.Text(m.BrowseSourceAccount()).Style(s.FontSize(fontBody), s.FontWeight(500))
+			ui.Text(m.BrowseSourceAccountHint()).Style(s.FontSize(fontSmall), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted))
 		})
 		for i := range p.login {
 			f := &p.login[i]
-			_, in := kitTextInput(c.Key("login-"+f.key), &f.draft, kitInputOpts{Size: sizeSM, Label: f.title, Placeholder: f.summary, Password: f.secret, Disabled: p.writing})
+			// TODO(mygo 1.0): kitTextInput no longer takes a context: give the key to the element it makes with .Key
+			_, in := kitTextInput(&f.draft, kitInputOpts{Size: sizeSM, Label: f.title, Placeholder: f.summary, Password: f.secret, Disabled: p.writing})
 			in.OnSubmit(a.loginSource)
 		}
-		ui.Row(c).Children(func() {
-			ui.Box(c).Grow(1)
-			settingsSolidButton(c, "source-sign-in", m.BrowseSourceSignIn(), p.writing || !p.loginFilled(), a.loginSource)
+		ui.Row().Children(func() {
+			ui.Box().Style(s.Grow(1))
+			settingsSolidButton("source-sign-in", m.BrowseSourceSignIn(), p.writing || !p.loginFilled(), a.loginSource)
 		})
 	})
 }
