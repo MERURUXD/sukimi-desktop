@@ -73,7 +73,7 @@ SUKIMI_DEMO=1 go run .                   # 虚构数据演示
 发布由维护者进行，普通 PR 不涉及：
 
 - 版本号同时写在 `mygo.json` 和 `settings.go` 的 `appVersion`，两者由测试保证一致。普通 PR 不改版本号、不推标签。
-- 发布版用 `scripts/Build-Release.ps1` 打包（`go tool mygo build`，固定带 `mygo_nowebview` 标签，产物在 `build/`）。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
+- Windows 发布版用 `scripts/Build-Release.ps1` 打包（`go tool mygo build`，固定带 `mygo_nowebview` 标签）；macOS 在 Mac 上直接运行 `go tool mygo build`，产出 `.app` 与 `.dmg`（该标签只影响 Windows；未指定签名身份时是 ad hoc 签名）。产物都在 `build/`。客户端从本仓库的最新 GitHub Release 检查更新，所以发布 Release 会直接到达用户。
 
 ## 审查与交付
 
