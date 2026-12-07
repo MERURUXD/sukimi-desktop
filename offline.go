@@ -560,61 +560,224 @@ func sizeText(m locales.Messages, n int64) string {
 }
 
 func (a *app) offlineView() {
-	unported("offline.go:app.offlineView")
+	c := ui.Current()
+	o, t := a.off, c.Theme()
+	ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
+		ui.Shortcut(0, ui.KeyEscape, act(func() {
+			if a.off != nil {
+				a.off.open = nil
+			}
+		}))
+		onBack(func() {
+			if a.off != nil {
+				a.off.open = nil
+			}
+		})
+	})
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(t.Background))
+	rootSize := root.Size()
+	root.Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Key("offline").Style(style.Padding(dragH+16, 40, 56, 40)).Children(func() {
+				ui.Show(live(func() bool { return o != nil && o.open != nil }), func() {
+					ui.Dynamic(func() {
+						epoch.Get()
+						if o != nil && o.open != nil {
+							a.offlineWorkView(o.open)
+						}
+					})
+				})
+				ui.Show(live(func() bool { return o != nil && o.open == nil }), func() {
+					ui.Dynamic(func() {
+						epoch.Get()
+						w := rootSize.Get().Width
+						if w <= 0 {
+							w = c.Size().Get().Width
+						}
+						a.offlineShelf(max(w-80, 0))
+					})
+				})
+			})
+		})
+		a.windowChrome()
+		a.closePromptView()
+	})
 }
 
 func (a *app) offlineShelf(w float32) {
 	c := ui.Current()
 	o, t := a.off, c.Theme()
 	m := locales.In(c.Locale())
-	saved := 0
-	for _, x := range o.shelf {
-		saved += x.saved
-	}
+	busy := live(func() bool { return a.busy })
 	ui.Text(m.OfflineShelfTitle()).Style(style.FontSize(fontPage), style.FontWeight(style.Bold))
-	ui.Text(m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)).
-		Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 0, 0, 0))
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if o.note != nil {
-		ui.Text(o.note(m)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
-	}
-	ui.Row().Style(style.Gap(8), style.Margin(18, 0, 0, 0), style.Align(style.Center)).Children(func() {
-		label := m.OfflineReconnect()
-		if a.busy {
-			label = m.OfflineConnecting()
+	ui.Text(live(func() string {
+		saved := 0
+		for _, x := range o.shelf {
+			saved += x.saved
 		}
-		// TODO(mygo 1.0): pill no longer takes a context: give the key to the element it makes with .Key
-		pill(label, iconServer).Label(label).Disabled(a.busy).OnClick(a.submitConnect)
-		softButton(m.OfflineChangeServer()).Style(style.Height(36), style.Radius(18)).Disabled(a.busy).OnClick(a.changeServer)
-		if a.hasLanguagePicker() {
-			a.languagePicker(style.AnchorTopStart)
-		}
+		return m.OfflineShelfSummary(serverHost(m, a.server), len(o.shelf), saved)
+	})).Style(style.FontSize(fontBody), style.LineHeight(1.5), style.TextColor(style.Palette.TextMuted), style.Margin(6, 0, 0, 0))
+	ui.Show(live(func() bool { return o.note != nil }), func() {
+		ui.Text(live(func() string {
+			if o.note == nil {
+				return ""
+			}
+			return o.note(m)
+		})).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Margin(4, 0, 0, 0))
 	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if message, _ := a.authMessage(m); message != "" {
-		ui.Text(message).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(12, 0, 0, 0))
-	}
-	cols := tileCols(w)
+	ui.Row().Style(style.Gap(8), style.Margin(18, 0, 0, 0), style.Align(style.Center)).Children(func() {
+		label := live(func() string {
+			if a.busy {
+				return m.OfflineConnecting()
+			}
+			return m.OfflineReconnect()
+		})
+		pill(label(), iconServer).Key("reconnect").Label(label).Disabled(busy).OnClick(act(a.submitConnect))
+		softButton(m.OfflineChangeServer()).Style(style.Height(36), style.Radius(18)).Disabled(busy).OnClick(act(a.changeServer))
+		ui.Show(a.hasLanguagePicker, func() {
+			a.languagePicker(style.AnchorTopStart)
+		})
+	})
+	ui.Show(live(func() bool {
+		message, _ := a.authMessage(m)
+		return message != ""
+	}), func() {
+		ui.Text(live(func() string {
+			message, _ := a.authMessage(m)
+			return message
+		})).Style(style.FontSize(fontBody), style.TextColor(errText(t)), style.Margin(12, 0, 0, 0))
+	})
+	cols := max(tileCols(w), 1)
 	ui.Column().Style(style.Gap(tileGapY), style.Margin(30, 0, 0, 0)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for at := 0; at < len(o.shelf); at += cols {
-			ui.Row().Key(at).Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
-				for k := at; k < at+cols; k++ {
-					if k >= len(o.shelf) {
-						ui.Box().Style(style.Grow(1), style.Basis(0))
-						continue
+		ui.Dynamic(func() {
+			epoch.Get()
+			for at := 0; at < len(o.shelf); at += cols {
+				at := at
+				ui.Row().Key(at).Style(style.Gap(tileGapX), style.Align(style.Start)).Children(func() {
+					for k := at; k < at+cols; k++ {
+						if k >= len(o.shelf) {
+							ui.Box().Style(style.Grow(1), style.Basis(0))
+							continue
+						}
+						a.offlineTile(o.shelf[k])
 					}
-					a.offlineTile(o.shelf[k])
-				}
-			})
-		}
+				})
+			}
+		})
 	})
 }
 
 func (a *app) offlineTile(w offlineWork) {
-	unported("offline.go:app.offlineTile")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	hov := ui.NewSignal(false)
+	tile := ui.Column().Key(w.m.id).Focusable().Label(m.OfflineWorkLabel(w.m.title, w.saved)).Style(
+		style.Gap(8), style.Grow(1), style.Basis(0), style.MinWidth(0),
+	)
+	tile.OnHover(hov.Set)
+	tile.Children(func() {
+		cover := ui.Box().Style(style.AspectRatio(3.0/4), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface))
+		cover.Children(func() {
+			a.coverArtLive(cover, w.m, hov.Get, m.OfflineCoverLabel(w.m.title))
+		})
+		liftCoverLive(cover, hov.Get)
+		ui.Text(w.m.title).Style(style.SingleLine(true), style.FontSize(fontBody), style.FontWeight(500))
+		ui.Text(m.OfflineSavedChapterCount(w.saved)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+	})
+	tile.OnClick(act(func() { a.openOfflineWork(w) }))
 }
 
 func (a *app) offlineWorkView(d *detail) {
-	unported("offline.go:app.offlineWorkView")
+	c := ui.Current()
+	o, t := a.off, c.Theme()
+	m := locales.In(c.Locale())
+	backHov := ui.NewSignal(false)
+	back := glassButton(ui.ButtonBase().Key("back").Label(m.OfflineBackToShelf()).
+		Tooltip(m.OfflineBackToShelfShortcut()).Style(style.Width(barH), style.Height(barH), style.Radius(barH/2), style.Align(style.Center), style.Justify(style.Center)), t, false)
+	back.OnHover(backHov.Set)
+	back.Children(func() { animIcon(iconBack, 18, iconAnimOpts{Hovered: backHov.Get}) })
+	back.OnClick(act(func() { o.open = nil }))
+
+	rows := make([]int, 0, len(d.chapters))
+	for i := len(d.chapters) - 1; i >= 0; i-- {
+		if a.offlineHas(d.chapters[i].id) {
+			rows = append(rows, i)
+		}
+	}
+	accent, on := coverAccent(d.m, t)
+	ui.Row().Style(style.Gap(28), style.Margin(20, 0, 0, 0), style.Align(style.End)).Children(func() {
+		ui.Box().Style(style.Width(150), style.Height(200), style.NoShrink(true), style.Radius(coverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface)).Children(func() {
+			ui.Show(live(func() bool { return a.cover(d.m) != nil }), func() {
+				ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Label(m.OfflineCoverLabel(d.m.title)).Style(style.Width(style.Fill), style.Height(style.Fill))
+			})
+		})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Text(m.OfflineLocalCopy()).Style(style.FontSize(fontSmall), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+			ui.Text(d.m.title).Style(style.FontSize(fontPage), style.FontWeight(style.Bold), style.SingleLine(true)).Tooltip(d.m.title)
+			ui.Show(live(func() bool { return d.author != "" }), func() {
+				ui.Text(d.author).Style(style.FontSize(fontTitle), style.FontWeight(500), style.TextColor(accent), style.SingleLine(true))
+			})
+			ui.Dynamic(func() {
+				epoch.Get()
+				if i, action := a.offlineNext(d); i >= 0 {
+					verb := detailReadLabel(m, action)
+					ch := d.chapters[i]
+					readHov := ui.NewSignal(false)
+					readBtn := ui.ButtonBase().Key("read").Label(m.OfflineReadAction(verb, ch.name)).Style(
+						style.Height(36), style.Padding(0, 18, 0, 16), style.Gap(8), style.Radius(18), style.Margin(14, 0, 0, 0), style.AlignSelf(style.Start), style.Align(style.Center),
+					)
+					readBtn.OnHover(readHov.Set)
+					solidFace(readBtn, accent, 18)
+					readBtn.Children(func() {
+						animIcon(iconPlay, 13, iconAnimOpts{Hovered: readHov.Get, Color: on})
+						ui.Text(verb).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(on))
+						ui.Text(ch.name).Style(style.FontSize(fontBody), style.TextColor(on), style.Opacity(0.7), style.SingleLine(true), style.MaxWidth(220))
+					}).OnClick(act(func() { a.openChapter(d, i, "") }))
+				}
+			})
+		})
+	})
+	sectionHead(m.OfflineLocalChapters(), m.OfflineChaptersStored(len(rows), len(d.chapters)), nil).Style(style.Margin(36, 0, 12, 12))
+	now := c.Now()
+	for _, i := range rows {
+		i := i
+		ch := d.chapters[i]
+		prog := ""
+		switch {
+		case ch.inProgress() && ch.pages > 0:
+			prog = m.OfflineReadPages(ch.lastPage+1, ch.pages)
+		case ch.read:
+			prog = m.OfflineRead()
+		}
+		label := m.OfflineChapterUnread(ch.name)
+		if prog != "" {
+			label = m.OfflineChapterStatus(ch.name, prog)
+		}
+		hov := ui.NewSignal(false)
+		r := ui.ButtonBase().Key(ch.id).Label(label).Style(
+			style.Height(48), style.Padding(0, 12), style.Gap(10), style.Radius(rowR), style.Justify(style.Start), style.Align(style.Center),
+			style.Background(func() style.Color {
+				if hov.Get() {
+					return rowHover
+				}
+				return style.Transparent
+			}),
+		)
+		r.OnHover(hov.Set)
+		r.OnClick(act(func() { a.openChapter(d, i, "") })).Children(func() {
+			ui.Box().Style(style.Width(chMarkW), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Show(live(func() bool { return !ch.read }), func() {
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(style.Palette.Text))
+				})
+			})
+			name := ui.Text(ch.name).Style(style.FontSize(fontBody), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+			if ch.read {
+				name.Style(style.TextColor(style.Palette.TextMuted))
+			} else {
+				name.Style(style.FontWeight(600))
+			}
+			ui.Text(prog).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Width(chProgW))
+			ui.Text(chapterDate(m, ch.uploaded, now)).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Width(chDateW), style.TextAlign(style.End))
+		})
+	}
 }
