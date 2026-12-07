@@ -256,7 +256,10 @@ func searchBox(query *string, placeholder string, w float32) {
 	searchBoxBind(query, placeholder, w, nil)
 }
 
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 func searchBoxBind(query *string, placeholder string, w float32, handle *ui.Element) {
-	unported("history.go:searchBoxBind")
+	row, in := kitTextInput(query, kitInputOpts{Search: true, Label: placeholder, Placeholder: placeholder, Width: w})
+	row.Style(style.MinWidth(searchMinW), style.Shrink(100))
+	if handle != nil {
+		in.Ref(handle)
+	}
 }

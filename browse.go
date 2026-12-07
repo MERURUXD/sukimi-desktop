@@ -2,8 +2,10 @@ package main
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/internal/backend"
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -297,8 +299,133 @@ func (b *browse) updates() int {
 	return n
 }
 
+type browseListRow struct {
+	key  int
+	kind uint8 // 0=header, 1=data, 2=footer
+	data browseRow
+	idx  int
+}
+
 func (a *app) browseView() {
-	unported("browse.go:app.browseView")
+	b := a.openBrowse()
+	ui.Show(live(func() bool { return b.open != nil }), func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			if p := b.open; p != nil {
+				a.sourceView(p)
+			}
+		})
+	})
+	ui.Show(live(func() bool { return b.open == nil }), func() {
+		c := ui.Current()
+		m := locales.In(c.Locale())
+		scroll := b.list.state()
+		rowsMemo := ui.NewMemoFunc(func() []browseListRow {
+			epoch.Get()
+			data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
+			out := make([]browseListRow, 0, 2+len(data))
+			out = append(out, browseListRow{key: 0, kind: 0})
+			for i, r := range data {
+				key := i + 1
+				if r.src != nil {
+					key = 1000 + i
+				} else if r.ext != nil {
+					key = 2000 + i
+				} else if r.group != "" {
+					key = 3000 + i
+				}
+				out = append(out, browseListRow{key: key, kind: 1, data: r, idx: i})
+			}
+			out = append(out, browseListRow{key: -1, kind: 2})
+			return out
+		}, slices.Equal)
+
+		ui.Box().Style(style.Grow(1)).Children(func() {
+			list := ui.List(rowsMemo.Get, func(r browseListRow) int { return r.key }, func(r browseListRow, _ ui.ListRow) {
+				switch r.kind {
+				case 0:
+					ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+						pageTitle(m.BrowseTitle(), "")
+						ui.Show(live(func() bool { return b.actionText != "" }), func() {
+							ui.Text(live(func() string { return b.actionText })).Style(style.FontSize(fontBody), style.Wrap(true))
+						})
+						tools := live(func() float32 {
+							w := float32(searchMinW + ctrlH + 8)
+							if b.tab == 1 && a.canUploadExtension() {
+								w += ctrlH + 8
+							}
+							return w
+						})
+						ui.Dynamic(func() {
+							epoch.Get()
+							b.bar.inFlow(&b.list, "browse-ctrl", tools(), func() { a.browseTabs(b) }, func() { a.browseTools(b) })
+						})
+					})
+				case 2:
+					ui.Column().Style(style.Padding(40, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Dynamic(func() {
+							epoch.Get()
+							data := b.rows(a.cfg.PinnedSources, b.extLang.current(a.defaultExtLangs(b)), a.nsfwMarks().Sources)
+							state := b.srcState
+							if b.tab == 1 {
+								state = b.extState
+							}
+							switch {
+							case state.err != nil:
+								failBlock(state.err(m), act(func() {
+									if b.tab == 0 {
+										a.loadSources()
+									} else {
+										a.loadExtensions()
+									}
+								})).Disabled(a.extensionBusy)
+							case state.loading:
+								spinner()
+							case len(data) == 0 && b.tab == 0 && b.query == "" && len(b.srcLang.current(nil)) == 0:
+								body := m.BrowseNoSourcesBody()
+								if !a.admin() {
+									body = m.BrowseNoSourcesBodyUser()
+								}
+								emptyBlock(m.BrowseNoSourcesTitle(), body)
+							case len(data) == 0 && b.tab == 0:
+								emptyBlock(m.BrowseNoMatchingSources(), "")
+							case len(data) == 0:
+								emptyBlock(m.BrowseNoMatchingExtensions(), "")
+							}
+						})
+					})
+				default:
+					ui.Dynamic(func() {
+						epoch.Get()
+						row := r.data
+						if row.group != "" {
+							var right func()
+							if row.all {
+								right = func() {
+									primarySmall("update-all", m.BrowseUpdateAll()).
+										Disabled(a.extensionLocked).
+										OnClick(act(a.upgradeExtensions))
+								}
+							}
+							title := browseGroupTitle(m, row.group)
+							sectionHead(title, strconv.Itoa(row.count), right).Label(title).Style(style.Padding(26, shelfRight, 6, pageLeft+10))
+							return
+						}
+						ui.Column().Style(style.Padding(0, shelfRight, 2, pageLeft)).Children(func() {
+							if row.src != nil {
+								a.sourceRow(m, b, row.src)
+							} else if row.ext != nil {
+								a.extRow(m, row.ext)
+							}
+						})
+					})
+				}
+			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+			list.TrackScroll(scroll)
+			b.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+			topEdgeScrimLive("browse-scrim", func() bool { return b.bar.stuck(&b.list) })
+		})
+	})
 }
 
 func primarySmall(key, label string) ui.Element {
@@ -310,7 +437,19 @@ func primarySmall(key, label string) ui.Element {
 }
 
 func (a *app) iconTile(path, name string, size, r float32) {
-	unported("browse.go:app.iconTile")
+	c := ui.Current()
+	t := c.Theme()
+	m := a.iconRef(path)
+	ui.Box().Style(style.Width(size), style.Height(size), style.Radius(r), style.NoShrink(true), style.Overflow(style.Clip), style.Align(style.Center), style.Justify(style.Center), style.Background(fillColor(t))).Children(func() {
+		ui.Show(live(func() bool { return a.cover(m) != nil }), func() {
+			ui.Image(live(func() ui.ImageSource { return m.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
+		})
+		ui.Show(live(func() bool { return a.cover(m) == nil }), func() {
+			if rs := []rune(name); len(rs) > 0 {
+				ui.Text(string(rs[0])).Style(style.FontSize(size*0.42), style.FontWeight(700), style.TextColor(style.Palette.TextMuted))
+			}
+		})
+	})
 }
 
 // 借用 manga 封面缓存加载图源/扩展图标。
@@ -336,7 +475,80 @@ func nsfwTag() {
 }
 
 func (a *app) sourceRow(m locales.Messages, b *browse, s *source) {
-	unported("browse.go:app.sourceRow")
+	c := ui.Current()
+	t := c.Theme()
+	pinned := live(func() bool { return slices.Contains(a.cfg.PinnedSources, s.id) })
+	hov := ui.NewSignal(false)
+	row := ui.Row().Key("src" + s.id).Focusable().Label(m.BrowseOpenSource(s.name))
+	row.Style(
+		style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() || row.FocusWithin() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	row.OnHover(hov.Set)
+	show := func() bool { return hov.Get() || row.FocusWithin() }
+	row.Children(func() {
+		a.iconTile(s.icon, s.name, 36, 8)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(s.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				if s.nsfw {
+					nsfwTag()
+				}
+			})
+			sub := m.BrowseSourceSubtitle(languageName(m, langGroup(s.lang)), s.ext)
+			if s.local() {
+				sub = m.BrowseLocalSource()
+			}
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		})
+		ui.Show(show, func() {
+			link := func(key, label string, kind backend.Listing) {
+				l := glassButton(ui.ButtonBase().Key(key).Label(m.BrowseOpenSourceAction(s.name, label)).Style(style.Height(28), style.Padding(0, 12), style.Radius(14)), t, false).
+					Children(func() { ui.Text(label).Style(style.FontSize(fontSmall), style.SingleLine(true)) })
+				l.OnClick(act(func() { a.openSource(*s, kind) }))
+			}
+			link("popular", m.BrowseActionPopular(), backend.Popular)
+			if s.latest {
+				link("latest", m.BrowseActionLatest(), backend.Latest)
+			}
+		})
+		pinHov := ui.NewSignal(false)
+		pinLabel := live(func() string {
+			if pinned() {
+				return m.BrowseUnpinSource(s.name)
+			}
+			return m.BrowsePinSource(s.name)
+		})
+		pin := ui.ButtonBase().Key("pin").Label(pinLabel).Tooltip(pinLabel).Style(
+			style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			style.Background(func() style.Color {
+				if pinHov.Get() {
+					return style.RGBA(128, 128, 128, 0.2)
+				}
+				return style.Transparent
+			}),
+		)
+		pin.OnHover(pinHov.Set)
+		pin.Children(func() {
+			ui.Show(func() bool { return pinned() || show() }, func() {
+				ui.Dynamic(func() {
+					epoch.Get()
+					icon, op := iconPin, float32(0.6)
+					if pinned() {
+						icon, op = iconPinned, 1
+					}
+					animIcon(icon, 15, iconAnimOpts{Hovered: pinHov.Get, Opacity: op})
+				})
+			})
+		})
+		pin.OnClick(act(func() { a.togglePin(s.id) }))
+	})
+	row.OnClick(act(func() { a.openSource(*s, backend.Popular) }))
 }
 
 // 固定状态仅保存在本机配置，不同步到服务端。
@@ -350,7 +562,58 @@ func (a *app) togglePin(id string) {
 }
 
 func (a *app) extRow(m locales.Messages, e *extension) {
-	unported("browse.go:app.extRow")
+	hov := ui.NewSignal(false)
+	row := ui.Row().Key("ext" + e.pkg).Focusable().Label(e.name)
+	row.Style(
+		style.Height(56), style.Padding(0, rowPadX), style.Gap(14), style.Radius(rowR), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if hov.Get() || row.FocusWithin() {
+				return rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	row.OnHover(hov.Set)
+	show := func() bool { return hov.Get() || row.FocusWithin() }
+	row.Children(func() {
+		a.iconTile(e.icon, e.name, 36, 8)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(e.name).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+				if e.nsfw {
+					nsfwTag()
+				}
+			})
+			// 服务端只说有没有新版本，不给新版本号
+			sub := m.BrowseExtensionSubtitle(languageName(m, langGroup(e.lang)), e.version)
+			if e.installed && e.update {
+				sub = m.BrowseExtensionSubtitleWithUpdate(languageName(m, langGroup(e.lang)), e.version)
+			}
+			ui.Text(sub).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		})
+		switch {
+		case e.installed && e.update:
+			b := ui.ButtonBase().Key("act").Label(m.BrowseActionUpdateNamed(e.name)).Disabled(a.extensionLocked).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)).
+				Children(func() { ui.Text(m.BrowseActionUpdate()).Style(style.FontSize(fontBody), style.FontWeight(600), style.TextColor(style.Palette.AccentText)) })
+			solidFace(b, style.Palette.Accent, 16)
+			b.OnClick(act(func() { a.changeExtension(e.pkg, extensionUpdate) }))
+			ui.Show(show, func() {
+				softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+					OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+			})
+		case e.installed:
+			ui.Show(func() bool { return !show() }, func() {
+				ui.Box().Style(style.Height(32))
+			})
+			ui.Show(show, func() {
+				softButton(m.BrowseActionUninstall()).Label(m.BrowseActionUninstallNamed(e.name)).Disabled(a.extensionLocked).
+					OnClick(act(func() { a.changeExtension(e.pkg, extensionUninstall) }))
+			})
+		default:
+			softButton(m.BrowseActionInstall()).Label(m.BrowseActionInstallNamed(e.name)).Disabled(a.extensionLocked).
+				OnClick(act(func() { a.changeExtension(e.pkg, extensionInstall) }))
+		}
+	})
 }
 
 func (a *app) browseBar() {
@@ -358,71 +621,148 @@ func (a *app) browseBar() {
 	if b == nil {
 		return
 	}
-	if p := b.open; p != nil {
-		a.sourceBar(p)
-		return
-	}
-	stuck := b.bar.stuck(&b.list)
-	if b.srcLang.open && b.srcLang.fromIsland != stuck {
-		b.srcLang.open = false
-	}
-	if b.extLang.open && b.extLang.fromIsland != stuck {
-		b.extLang.open = false
-	}
-	floatIsland("browse-island", stuck, func() { a.browseIsland(b) })
+	ui.Show(live(func() bool { return b.open != nil }), func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			if p := b.open; p != nil {
+				a.sourceBar(p)
+			}
+		})
+	})
+	ui.Show(live(func() bool { return b.open == nil }), func() {
+		stuck := live(func() bool { return b.bar.stuck(&b.list) })
+		ui.Watch(stuck, func(on, _ bool) {
+			if b.srcLang.open && b.srcLang.fromIsland != on {
+				b.srcLang.open = false
+				touch()
+			}
+			if b.extLang.open && b.extLang.fromIsland != on {
+				b.extLang.open = false
+				touch()
+			}
+		})
+		floatIslandLive("browse-island", stuck, func() { a.browseIsland(b) })
+	})
 }
 
 func (a *app) browseIsland(b *browse) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())}
-	items := make([]menuChoice, len(labels))
-	for i, label := range labels {
-		i := i
-		items[i] = menuChoice{
-			label: label,
-			on:    b.tab == i,
-			do: func() {
-				b.tab = i
-				b.query = ""
-				b.bar.scrollTop(&b.list)
-			},
-		}
-	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.admin() {
-		a.islandChoiceButton("browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
-	} else {
+	ui.Show(a.admin, func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			labels := []string{m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())}
+			items := make([]menuChoice, len(labels))
+			for i, label := range labels {
+				i := i
+				items[i] = menuChoice{
+					label: label,
+					on:    b.tab == i,
+					do: func() {
+						b.tab = i
+						b.query = ""
+						b.bar.scrollTop(&b.list)
+					},
+				}
+			}
+			a.islandChoiceButton("browse-tab", m.BrowseContent(), labels[min(max(b.tab, 0), len(labels)-1)], items)
+		})
+	})
+	ui.Show(func() bool { return !a.admin() }, func() {
 		ui.Row().Style(style.Height(barBtn), style.Padding(0, 10, 0, 14), style.Align(style.Center)).Children(func() {
 			ui.Text(m.BrowseSourcesTab()).Style(style.FontSize(fontBody), style.FontWeight(600), style.SingleLine(true))
 		})
-	}
-	placeholder := m.BrowseSearchSources()
-	if b.tab == 1 {
-		placeholder = m.BrowseSearchExtensions()
-	}
-	barIcon(placeholder, iconSearch, 15, b.query != "").OnClick(func() {
-		b.bar.scrollTop(&b.list)
-		b.search.Focus()
 	})
-	// TODO(mygo 1.0): langPickerIsland no longer takes a context: give the key to the element it makes with .Key
-	if b.tab == 0 {
-		// TODO(mygo 1.0): langPickerIsland no longer takes a context: give the key to the element it makes with .Key
-		if langPickerIsland(&b.srcLang, nil, b.sourceLangs()) {
+	ui.Dynamic(func() {
+		epoch.Get()
+		ph := m.BrowseSearchSources()
+		if b.tab == 1 {
+			ph = m.BrowseSearchExtensions()
+		}
+		barIconLive(ph, iconSearch, 15, live(func() bool { return b.query != "" })).OnClick(act(func() {
+			b.bar.scrollTop(&b.list)
+			if b.search.Valid() {
+				b.search.Focus()
+			}
+		}))
+	})
+	ui.Show(live(func() bool { return b.tab == 0 }), func() {
+		langPickerIsland(&b.srcLang, nil, b.sourceLangs(), act(func() {
 			a.cfg.SourceLangs = b.srcLang.saved()
 			a.saveConfig()
-		}
-	} else if langPickerIsland(&b.extLang, a.defaultExtLangs(b), b.extLangs()) {
-		a.cfg.ExtLangs = b.extLang.saved()
-		a.saveConfig()
-	}
+		}))
+	})
+	ui.Show(live(func() bool { return b.tab != 0 }), func() {
+		langPickerIsland(&b.extLang, a.defaultExtLangs(b), b.extLangs(), act(func() {
+			a.cfg.ExtLangs = b.extLang.saved()
+			a.saveConfig()
+		}))
+	})
 	islandBackToTop(func() { b.bar.scrollTop(&b.list) })
 }
 
 func (a *app) browseTabs(b *browse) {
-	unported("browse.go:app.browseTabs")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Show(func() bool { return !a.admin() }, func() {
+		b.tab = 0
+		langPicker(&b.srcLang, nil, b.sourceLangs(), act(func() {
+			a.cfg.SourceLangs = b.srcLang.saved()
+			a.saveConfig()
+		}))
+	})
+	ui.Show(a.admin, func() {
+		ui.Dynamic(func() {
+			epoch.Get()
+			sel := b.tab
+			capsuleTabs(&sel, m.BrowseSourcesTab(), m.BrowseExtensionsTab(b.updates())).Label(m.BrowseContent()).Style(style.NoShrink(true), style.Margin(0, 8, 0, 0))
+			ui.Watch(live(func() int { return sel }), func(idx, _ int) {
+				if idx != b.tab {
+					b.tab = idx
+					b.query = ""
+					b.bar.scrollTop(&b.list)
+					touch()
+				}
+			})
+			ui.Watch(live(func() int { return b.tab }), func(tab, _ int) {
+				if tab != sel {
+					sel = tab
+					touch()
+				}
+			})
+		})
+		ui.Show(live(func() bool { return b.tab == 0 }), func() {
+			langPicker(&b.srcLang, nil, b.sourceLangs(), act(func() {
+				a.cfg.SourceLangs = b.srcLang.saved()
+				a.saveConfig()
+			}))
+		})
+		ui.Show(live(func() bool { return b.tab != 0 }), func() {
+			langPicker(&b.extLang, a.defaultExtLangs(b), b.extLangs(), act(func() {
+				a.cfg.ExtLangs = b.extLang.saved()
+				a.saveConfig()
+			}))
+		})
+	})
 }
 
 func (a *app) browseTools(b *browse) {
-	unported("browse.go:app.browseTools")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Dynamic(func() {
+		epoch.Get()
+		ph := m.BrowseSearchSources()
+		if b.tab == 1 {
+			ph = m.BrowseSearchExtensions()
+		}
+		searchBoxBind(&b.query, ph, 180, &b.search)
+	})
+	ui.Show(live(func() bool { return b.tab == 1 }), func() {
+		iconPill(m.BrowseExtensionRepositories(), iconRepo).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+			OnClick(act(func() { a.section, a.settingsTab = sectionSettings, "sources" }))
+	})
+	ui.Show(live(func() bool { return b.tab == 1 && a.canUploadExtension() }), func() {
+		iconPill(m.BrowseExtensionFromFile(), iconFilePlus).Style(style.Width(ctrlH), style.Height(ctrlH), style.NoShrink(true)).
+			Disabled(a.extensionLocked).OnClick(act(a.pickExtensionFile))
+	})
 }
