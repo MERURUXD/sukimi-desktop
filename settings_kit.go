@@ -12,10 +12,9 @@ import (
 // 不描边、不加阴影、不画分隔线，高对比度下才给每行加细边。
 
 const (
-	settingsMaxW     = 880 // 内容列最宽（含两侧悬出的 settingsRowPadX）
-	settingsGroupGap = 28  // 组与组之间
-	settingsHeadGap  = 10  // 组标题到第一行
-	settingsRowPadX  = 16  // 行左右内边距；内容列整体左移这么多，行内文字与页面大标题左缘对齐
+	settingsGroupGap = 28 // 组与组之间
+	settingsHeadGap  = 10 // 组标题到第一行
+	settingsRowPadX  = 16 // 行左右内边距；内容列整体左移这么多，行内文字与页面大标题左缘对齐
 	settingsRowPadY  = 12
 	settingsRowMinH  = 56 // 单行名称与带说明的行同高，整组节奏一致
 	settingsTileGap  = 2
@@ -30,9 +29,9 @@ const (
 // 两者只在同一次构建里同步读写。
 var settingsDepth, settingsBareDepth int
 
-// settingsColumn 是一栏的内容列：最宽 settingsMaxW，左右悬出 settingsRowPadX，行内文字与大标题对齐。
+// settingsColumn 是一栏的内容列：不设最大宽度，随窗口铺满；左右悬出 settingsRowPadX，行内文字与大标题对齐。
 func settingsColumn(c *ui.Context, body func()) ui.Element {
-	return ui.Column(c).MaxWidth(settingsMaxW).Margin(0, -settingsRowPadX, 0, -settingsRowPadX).Children(body)
+	return ui.Column(c).Margin(0, -settingsRowPadX, 0, -settingsRowPadX).Children(body)
 }
 
 // settingsSection 是一组设置：可选的组标题与范围说明，下面是一摞行。

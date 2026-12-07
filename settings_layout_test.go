@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 设置内容列有最大宽度：宽窗口里控件不跑到离名称很远的右边；行名、组标题与页面大标题左缘对齐；
+// 设置内容列不限宽、随窗口铺满：控件右缘贴内容区右边；行名、组标题与页面大标题左缘对齐；
 // 窄窗口里控件不越出内容区。规则见 design/settings.md。
 func TestSettingsColumnWidthAndAlignment(t *testing.T) {
 	h := libraryUIHarness(t)
@@ -30,11 +30,12 @@ func TestSettingsColumnWidthAndAlignment(t *testing.T) {
 			t.Fatalf("没有预加载页数的步进器；界面文字 %q", h.tt.Texts())
 		}
 		right := r.X + r.W
-		if limit := float32(pageLeft + settingsMaxW - 2*settingsRowPadX); right > limit+1 {
-			t.Errorf("宽 %d：控件右缘 x = %v，超出内容列最大宽度（%v）", w, right, limit)
-		}
-		if limit := float32(w - shelfRight); right > limit+1 {
+		limit := float32(w - shelfRight)
+		if right > limit+1 {
 			t.Errorf("宽 %d：控件右缘 x = %v，越出内容区（%v）", w, right, limit)
+		}
+		if w > 1200 && right < limit-settingsRowPadX-1 {
+			t.Errorf("宽 %d：控件右缘 x = %v，没有铺到内容区右边（%v）", w, right, limit)
 		}
 	}
 }
