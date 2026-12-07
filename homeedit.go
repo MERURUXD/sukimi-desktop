@@ -54,7 +54,7 @@ func (a *app) homeBar(c *ui.Context) {
 	}
 	t := c.Theme()
 	m := locales.In(c.Locale())
-	ui.Row(c.Key("homeBar")).Absolute().Top(p.ctrlY).Right(capsRoom).Height(ctrlH).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("homeBar")).Absolute().Top(p.ctrlY).Right(capsRoom()).Height(ctrlH).Gap(10).AlignItems(ui.Center).Children(func() {
 		if !p.editing {
 			glassButton(ui.ButtonBase(c.Key("homeEdit")).Label(m.HomeEdit()).Height(ctrlH).Padding(0, 16).Radius(ctrlR), t, false).
 				Children(func() { ui.Text(c, m.HomeEdit()).FontSize(fontBody).SingleLine() }).
@@ -96,7 +96,7 @@ func (a *app) homeAddPanel(c *ui.Context, p *homePage) {
 		}
 		shade := ui.Box(c.Key("homeAddDim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(dim).OnClick(close)
 		top := max(p.addAt.Y+p.addAt.H+8, edge)
-		panel := ui.Column(c.Key("homeAddPanel")).Absolute().Top(top).Right(capsRoom).Width(homeAddW).
+		panel := ui.Column(c.Key("homeAddPanel")).Absolute().Top(top).Right(capsRoom()).Width(homeAddW).
 			Padding(menuPad - 1).Gap(6).Radius(menuR).Label(m.HomeAddWidget())
 		// 窗口矮、移除的模块多时列表滚动，免得下面的按钮伸出窗口点不到
 		if winH := shade.LayoutBounds().H; winH > 0 {
@@ -346,8 +346,8 @@ func (a *app) homeCardView(c *ui.Context, p *homePage, d *homeDrag, grid ui.Elem
 		card.Cursor(ui.CursorGrab)
 	}
 	a.rowMenu(card, "card:"+m.id, msgs.HomeModuleActionsQuoted(homeModuleTitle(msgs, m.id)), func() []menuItem { return a.homeCardMenu(p, m, i, n) })
-	card.OnShortcut(ui.Ctrl, ui.KeyLeft, func() { a.homeMove(m.id, -1) })
-	card.OnShortcut(ui.Ctrl, ui.KeyRight, func() { a.homeMove(m.id, 1) })
+	card.OnShortcut(moveMods(), ui.KeyLeft, func() { a.homeMove(m.id, -1) })
+	card.OnShortcut(moveMods(), ui.KeyRight, func() { a.homeMove(m.id, 1) })
 	card.Children(func() {
 		// 编辑模式里内容不接指针，按在卡片哪里都是拖卡片
 		homeCardFace(c, m, k.block, p.editing)

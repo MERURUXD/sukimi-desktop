@@ -275,16 +275,14 @@ func runComponentLab() {
 				win.Update(fn)
 			}
 		})
-		win = mygo.NewWindow(mygo.WindowOptions{
-			Title:             "Sukimi UI Kit · Component Lab",
-			Width:             1280,
-			Height:            820,
-			MinWidth:          920,
-			MinHeight:         560,
-			Content:           ui.View(lab.view),
-			TitleBarStyle:     mygo.TitleBarHidden,
-			HideWindowButtons: true,
-		})
+		win = mygo.NewWindow(chromeWindow(mygo.WindowOptions{
+			Title:     "Sukimi UI Kit · Component Lab",
+			Width:     1280,
+			Height:    820,
+			MinWidth:  920,
+			MinHeight: 560,
+			Content:   ui.View(lab.view),
+		}))
 		lab.host.shell = shell{
 			minimize: win.Minimize,
 			toggleMaximize: func() {
@@ -610,7 +608,7 @@ func (l *labState) labThemeToggle(c *ui.Context) {
 // topWorkbenchBar 是顶部浮动的材质、背景与调试检查器条（避让右侧窗口按钮胶囊）。
 func (l *labState) topWorkbenchBar(c *ui.Context) {
 	m := locales.In(c.Locale())
-	bar := ui.Row(c.Key("lab-topbar")).Absolute().Top(edge).Left(pageLeft).Right(capsRoom + 12).
+	bar := ui.Row(c.Key("lab-topbar")).Absolute().Top(edge).Left(pageLeft).Right(capsRoom() + 12).
 		Height(barH).Padding(barPad - 1).Gap(8).Radius(capsR).AlignItems(ui.Center)
 	navGlass(bar).Children(func() {
 		// 窄宽或大字号缩放下左侧分组横向滚动，确保右侧 Inspector 按钮始终留在工具条内、不挤进窗口按钮区。

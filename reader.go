@@ -881,7 +881,7 @@ func (a *app) pagedInput(ev ui.InputEvent) bool {
 	switch {
 	case ev.Kind == ui.InputZoom:
 		r.zoomAt(ev.X, ev.Y, ev.Scale)
-	case ev.Kind == ui.InputScroll && ev.Mods&ui.Ctrl != 0:
+	case ev.Kind == ui.InputScroll && ev.Mods&zoomMods() != 0:
 		switch {
 		case ev.DY < 0:
 			r.zoomAt(ev.X, ev.Y, 1.25)
@@ -938,9 +938,9 @@ func (a *app) stripInput(ev ui.InputEvent) bool {
 	switch {
 	case ev.Kind == ui.InputZoom:
 		r.stripWidth *= float64(ev.Scale)
-	case ev.Kind == ui.InputScroll && ev.Mods&ui.Ctrl != 0 && ev.DY < 0:
+	case ev.Kind == ui.InputScroll && ev.Mods&zoomMods() != 0 && ev.DY < 0:
 		r.stripWidth += 10
-	case ev.Kind == ui.InputScroll && ev.Mods&ui.Ctrl != 0 && ev.DY > 0:
+	case ev.Kind == ui.InputScroll && ev.Mods&zoomMods() != 0 && ev.DY > 0:
 		r.stripWidth -= 10
 	default:
 		return false
@@ -966,7 +966,7 @@ func (a *app) readerView(c *ui.Context) {
 			ui.Column(c).Fill().Center().Children(func() { spinner(c).Label(m.CommonLoading()) })
 			if !entering {
 				a.dragStrip(c)
-				navGlass(ui.Row(c).Absolute().Top(edge).Left(edge).Height(barH).Padding(barPad - 1).Radius(capsR).Center()).Children(func() {
+				navGlass(ui.Row(c).Absolute().Top(edge).Left(pastLights(c, edge)).Height(barH).Padding(barPad - 1).Radius(capsR).Center()).Children(func() {
 					barIcon(c, m.ReaderBack(), iconBack, 22, false).Tooltip(m.ReaderBackShortcut()).OnClick(a.closeReader)
 				})
 				a.windowButtons(c)
@@ -1281,7 +1281,11 @@ func (a *app) readerTop(c *ui.Context) ui.Element {
 	chName := r.d.chapters[p.ch].name
 	var left, chapters, tools, settings ui.Element
 	const gap = 12
-	row := ui.Row(c).Absolute().Top(edge).Left(edge).Right(14 + capsW + sideGap).Height(barH).Gap(gap).DragWindow()
+	right := float32(14 + capsW + sideGap)
+	if macUI {
+		right = edge
+	}
+	row := ui.Row(c).Absolute().Top(edge).Left(pastLights(c, edge)).Right(right).Height(barH).Gap(gap).DragWindow()
 	// 按上一帧的排版定：工具胶囊全摆出来时左边放不全标题就收起
 	measured := !r.topNarrow
 	if w := row.Bounds().W; w > 0 && r.toolsW > 0 {

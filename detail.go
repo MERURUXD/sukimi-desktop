@@ -407,13 +407,13 @@ func (a *app) detailList(c *ui.Context, d *detail, n int, now time.Time) {
 	}).TrackScroll(&d.scroll).Fill()
 }
 
-// 盖在拖动条上方才能响应点击，因此自身需带 DragWindow；外层 PassThrough 且右侧让出 capsRoom，避免挡住窗口按钮或底层点击。
+// 盖在拖动条上方才能响应点击，因此自身需带 DragWindow；外层 PassThrough 且右侧让出 capsRoom()，避免挡住窗口按钮或底层点击。
 // 未吸顶时返回钮用 barH 对齐窗口按钮外框高度，吸顶后缩为 barBtn 装入胶囊。
 func (a *app) detailBar(c *ui.Context) {
 	d, t := a.detail, c.Theme()
 	first, _ := d.list.Visible()
 	stuck := first > 0
-	room := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Right(capsRoom).Height(barH).PassThrough()
+	room := ui.Row(c).Absolute().Top(edge).Left(pageLeft - 10).Right(capsRoom()).Height(barH).PassThrough()
 	room.Children(func() { a.detailBarPill(c, d, t, stuck) })
 }
 

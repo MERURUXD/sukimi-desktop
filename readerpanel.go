@@ -72,7 +72,7 @@ func (a *app) readerSettingsBody(c *ui.Context) {
 					panelSwitch(c, m.ReaderOffsetFirst(), a.cfg.offsetFirst(), a.setOffsetFirst)
 				}
 				a.panelPick(c, "reader-fit", m.ReaderFitGroup(), readerFitOptions(m), r.fit, a.setFit)
-				panelHint(c, m.ReaderFitHint())
+				panelHint(c, m.ReaderFitHint(zoomKeyName()))
 			}
 
 			if a.conn != nil {

@@ -139,7 +139,7 @@ func (a *app) leaveSettings() {
 	}
 }
 
-func (a *app) settingsHead(c *ui.Context) {
+func (a *app) settingsHead(c *ui.Context, themeToggle bool) {
 	m := locales.In(c.Locale())
 	// 右边留 10：切换按钮和主侧栏顶行那颗在同一个位置，进出设置不挪动
 	ui.Row(c).Height(32).Gap(4).Padding(0, 10, 0, 8).AlignItems(ui.Center).Children(func() {
@@ -151,7 +151,9 @@ func (a *app) settingsHead(c *ui.Context) {
 		b.OnClick(a.leaveSettings)
 		ui.Text(c, m.SettingsTitle()).FontSize(fontTitle).Bold()
 		ui.Spacer(c)
-		a.themeToggle(c)
+		if themeToggle {
+			a.themeToggle(c)
+		}
 	})
 }
 
@@ -234,8 +236,9 @@ func (a *app) generalSettings(c *ui.Context) {
 		settingsSection(c, "", "", func() { a.languageSetting(c) })
 	}
 	settingsSection(c, m.SettingsGeneralStartup(), "", func() {
-		settingRow(c, m.SettingsStartAtLogin(), m.SettingsStartAtLoginHint(), func() {
-			if toggle(c.Key("settings-start-at-login"), &a.atLogin).Label(m.SettingsStartAtLogin()).Changed() {
+		startName := forOS(m.SettingsStartAtLoginMac(), m.SettingsStartAtLogin())
+		settingRow(c, startName, forOS(m.SettingsStartAtLoginHintMac(), m.SettingsStartAtLoginHint()), func() {
+			if toggle(c.Key("settings-start-at-login"), &a.atLogin).Label(startName).Changed() {
 				a.setAtLogin()
 			}
 		})
@@ -289,7 +292,7 @@ func (a *app) lookSettings(c *ui.Context) {
 				a.saveConfig()
 			}
 		})
-		settingRow(c, m.SettingsReduceMotion(), m.SettingsReduceMotionHint(), func() {
+		settingRow(c, m.SettingsReduceMotion(), forOS(m.SettingsReduceMotionHintMac(), m.SettingsReduceMotionHint()), func() {
 			ui.Text(c, m.SettingsFollowSystem()).FontSize(fontBody).TextColor(kitTokens(c).InkSecondary)
 		})
 	})
@@ -306,7 +309,9 @@ func shortcutPageKeys(m locales.Messages) string {
 	return m.SettingsKeyPageUp() + " / " + m.SettingsKeyPageDown()
 }
 func shortcutShiftSpace(m locales.Messages) string { return "Shift + " + m.SettingsKeySpace() }
-func shortcutCtrlWheel(m locales.Messages) string  { return "Ctrl + " + m.SettingsKeyWheel() }
+func shortcutCtrlWheel(m locales.Messages) string {
+	return zoomKeyName() + " + " + m.SettingsKeyWheel()
+}
 
 var readerKeys = []struct {
 	name shortcutText

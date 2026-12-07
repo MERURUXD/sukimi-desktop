@@ -947,7 +947,7 @@ func topEdgeScrim(c *ui.Context, key string, show bool) {
 
 // floatIsland 在页首工具栏滚出视口后于左上浮出轻量玻璃小岛，带弹簧滑入与淡入淡出。
 func floatIsland(c *ui.Context, key string, show bool, body func()) {
-	host := ui.Row(c.Key(key)).Absolute().Top(edge).Left(pageLeft - barPad).Right(capsRoom).Height(barH).PassThrough()
+	host := ui.Row(c.Key(key)).Absolute().Top(edge).Left(pageLeft - barPad).Right(capsRoom()).Height(barH).PassThrough()
 	p := host.AnimateTo(islandSlideKey{}, boolF(show), islandSpring)
 	a := host.AnimateTo(islandAlphaKey{}, boolF(show), islandFade)
 	if !show && p <= 0.002 && a <= 0.002 {
