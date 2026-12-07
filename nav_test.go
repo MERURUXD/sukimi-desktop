@@ -229,6 +229,7 @@ func TestLibraryIslandSwitchesCategoryAndOpensFilter(t *testing.T) {
 }
 
 func TestPageIslandsRestClear(t *testing.T) {
+	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas = 20
 	h.tt.SetSize(1280, 800)

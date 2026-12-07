@@ -181,6 +181,7 @@ func TestThemeShiftStartsSeamless(t *testing.T) {
 }
 
 func TestThemeShiftGivesUpWhenNothingChanges(t *testing.T) {
+	heavyTest(t)
 	h, _, _ := shiftHarness(t)
 	h.openSettings(zh.SettingsTabLook())
 	btn, ok := h.tt.Access(zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceSystem()))

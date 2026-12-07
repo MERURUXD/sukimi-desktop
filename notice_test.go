@@ -332,6 +332,7 @@ func TestChapterNoticeDroppedWhenUserReturnsBeforeSend(t *testing.T) {
 }
 
 func TestChapterNoticeFavoritesOnly(t *testing.T) {
+	heavyTest(t)
 	for _, c := range []struct {
 		name      string
 		mangas    int

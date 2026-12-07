@@ -25,6 +25,7 @@ func (h *harness) at(chapter, counter string) bool {
 }
 
 func TestRightToLeftTurnsWithLeftKeyAndLeftSide(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "rtl", 2, "第 1 话 · 已读")
 	h.tt.Key(0, ui.KeyLeft)
 	h.until("← 是下一页", func() bool { return h.at("第 1 话", "2 / 3") })
@@ -230,6 +231,7 @@ func TestModeAndDirectionButtonsSave(t *testing.T) {
 }
 
 func TestPagedButtonRemembersDirectionAcrossSessions(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	id := h.a.reader.d.m.id
 	h.click(zh.ReaderStrip())

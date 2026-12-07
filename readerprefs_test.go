@@ -124,6 +124,7 @@ func TestAutoNextOffStripDoesNotAppend(t *testing.T) {
 }
 
 func TestTapZonesTopBottomAndOff(t *testing.T) {
+	heavyTest(t)
 	h := readerHarness(t, "ltr", 2, "第 1 话 · 已读")
 	h.a.setTapZones("tb")
 	h.tt.Frame()
