@@ -11,9 +11,7 @@ import (
 
 func fullEnhance(t *testing.T) {
 	t.Helper()
-	saved := enhanceShaderOnCPU
-	enhanceShaderOnCPU = true
-	t.Cleanup(func() { enhanceShaderOnCPU = saved })
+	setForTest(t, &enhanceShaderOnCPU, true)
 }
 
 func TestReaderEnhanceConfigDefaultsAndSave(t *testing.T) {
@@ -187,9 +185,7 @@ func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 }
 
 func TestEnhanceFallbackDrawsWithoutGPU(t *testing.T) {
-	saved := enhanceShaderOnCPU
-	enhanceShaderOnCPU = false
-	defer func() { enhanceShaderOnCPU = saved }()
+	setForTest(t, &enhanceShaderOnCPU, false)
 
 	bmp := solidBitmap(8, 8, color.RGBA{R: 40, G: 180, B: 90, A: 255})
 	img := ui.NewTester(func(c *ui.Context) {

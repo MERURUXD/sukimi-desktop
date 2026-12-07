@@ -475,8 +475,8 @@ func TestHomeWeekVisual(t *testing.T) {
 	shot := func(h *harness, name string) {
 		h.tt.Advance(time.Second)
 		h.until("封面", func() bool { return h.weekCovered() && h.tilesCovered() })
-		glassShaderOnCPU = true
-		defer func() { glassShaderOnCPU = false }()
+		setForTest(t, &glassShaderOnCPU, true)
+		defer setForTest(t, &glassShaderOnCPU, false)
 		saveShot(t, h, name)
 	}
 	open := func(dark bool, w, ht int, l home.Layout, module string, at float32) *harness {

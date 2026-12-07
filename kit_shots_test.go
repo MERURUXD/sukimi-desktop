@@ -48,8 +48,6 @@ func TestKitDesignShots(t *testing.T) {
 	}
 	savedStyle := glassStyleNow
 	t.Cleanup(func() {
-		glassShaderOnCPU = false
-		flowShaderOnCPU = false
 		setGlassStyle(savedStyle)
 		setKitPrefsOverride(kitPrefsOverride{})
 	})
@@ -275,23 +273,23 @@ func newKitStage(t *testing.T, sc kitShotCase, dark bool, scale float32) (*ui.Te
 	tt := ui.NewTester(kitStageView(l, dark, sc.body), sc.w, sc.h)
 	tt.SetScale(scale)
 	tt.SetPreferences(ui.Preferences{TextScale: 1})
-	settleFast(tt)
+	settleFast(t, tt)
 	return tt, l
 }
 
-func settleFast(tt *ui.Tester) {
-	glassShaderOnCPU = false
+func settleFast(t *testing.T, tt *ui.Tester) {
+	setForTest(t, &glassShaderOnCPU, false)
 	for range 3 {
 		tt.Advance(220 * time.Millisecond)
 		tt.Frame()
 	}
 }
 
-func snapFull(tt *ui.Tester) *image.RGBA {
-	glassShaderOnCPU = true
+func snapFull(t *testing.T, tt *ui.Tester) *image.RGBA {
+	setForTest(t, &glassShaderOnCPU, true)
 	tt.Frame()
 	img := tt.Image()
-	glassShaderOnCPU = false
+	setForTest(t, &glassShaderOnCPU, false)
 	return img
 }
 
@@ -299,9 +297,9 @@ func kitScene(t *testing.T, sc kitShotCase, dark bool) image.Image {
 	tt, l := newKitStage(t, sc, dark, 2)
 	if sc.setup != nil {
 		sc.setup(tt, l)
-		settleFast(tt)
+		settleFast(t, tt)
 	}
-	return snapFull(tt)
+	return snapFull(t, tt)
 }
 
 const kitShotScale = 2
@@ -344,8 +342,8 @@ func kitStateMatrix(t *testing.T, sc kitShotCase, dark bool) image.Image {
 					t.Logf("%s：Tab 走不到 %q", sc.name, label)
 				}
 			}
-			settleFast(tt)
-			img := snapFull(tt)
+			settleFast(t, tt)
+			img := snapFull(t, tt)
 			s := float32(kitShotScale)
 			px := float32(pad) + sc.padX
 			rect := image.Rect(int((r.X-px)*s), int((r.Y-pad)*s), int((r.X+r.W+px)*s), int((r.Y+r.H+pad)*s)).Intersect(img.Bounds())
@@ -389,7 +387,7 @@ func kitFilmstrip(t *testing.T, sc kitShotCase, dark bool) image.Image {
 		if d > 0 {
 			tt.Advance(d * time.Millisecond)
 		}
-		frames = append(frames, snapFull(tt))
+		frames = append(frames, snapFull(t, tt))
 	}
 	b := frames[0].Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()*len(frames)))

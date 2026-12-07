@@ -182,7 +182,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 	}, 320, 260, ui.TesterOptions{}).Image()
 
 	for _, shader := range []bool{false, true} {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		// 起点：platter 藏于 drop 内且 merge=0、styleMix=0，应与静态按钮 100% 像素一致
 		startImg := ui.NewTesterWith(func(c *ui.Context) {
 			ui.Box(c).Size(320, 260).Background(th.Background).Children(func() {
@@ -224,7 +224,7 @@ func TestMorphSurfaceSolidStartEndExact(t *testing.T) {
 			}
 		}
 	}
-	glassShaderOnCPU = false
+	setForTest(t, &glassShaderOnCPU, false)
 }
 
 func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
@@ -316,11 +316,9 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 }
 
 func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
-	savedShader := glassShaderOnCPU
 	savedHook := morphContourPathFn
-	glassShaderOnCPU = false
+	setForTest(t, &glassShaderOnCPU, false)
 	t.Cleanup(func() {
-		glassShaderOnCPU = savedShader
 		morphContourPathFn = savedHook
 		applyGlassConfig(&config{})
 	})
@@ -405,10 +403,8 @@ func TestMorphSurfaceCPUFallbackAndHook(t *testing.T) {
 }
 
 func TestMorphMaskEffect(t *testing.T) {
-	saved := glassShaderOnCPU
 	savedHook := morphContourPathFn
 	t.Cleanup(func() {
-		glassShaderOnCPU = saved
 		morphContourPathFn = savedHook
 	})
 
@@ -418,7 +414,7 @@ func TestMorphMaskEffect(t *testing.T) {
 	fgRGBA := color.RGBA{20, 100, 220, 255}
 
 	renderMasked := func(shader bool, fx morphMaskEffect, dx, dy float32) *image.RGBA {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		return ui.NewTesterWith(func(c *ui.Context) {
 			ui.Box(c).Size(300, 240).Background(bgCol).Children(func() {
 				ui.Box(c).Absolute().Left(0).Top(0).Size(200, 160).Background(fgCol).
@@ -571,9 +567,7 @@ func TestMorphShadersD3D11(t *testing.T) {
 }
 
 func BenchmarkMorphMaskCPU(b *testing.B) {
-	saved := glassShaderOnCPU
-	glassShaderOnCPU = false
-	b.Cleanup(func() { glassShaderOnCPU = saved })
+	setForTest(b, &glassShaderOnCPU, false)
 	fx := morphMaskEffect{
 		Platter: ui.Rect{X: 20, Y: 20, W: 160, H: 120}, PlatterRadius: 18,
 		CardCenter: ui.Point{X: 100, Y: 80}, Zoom: 0.8, Alpha: 0.85,
@@ -595,17 +589,15 @@ func BenchmarkMorphMaskCPU(b *testing.B) {
 // 替代已清理的 TestMygoDropOnlyOutsidePanel：验证标准玻璃（含 CPU 回退与着色器路径）重叠时不叠第二层玻璃，伸出部分正常绘制。
 func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
 	heavyTest(t)
-	saved := glassShaderOnCPU
 	setGlassStyle(glassMygo)
 	t.Cleanup(func() {
-		glassShaderOnCPU = saved
 		applyGlassConfig(&config{})
 	})
 
 	platter := ui.Rect{X: 20, Y: 60, W: 300, H: 200}
 	drop := ui.Rect{X: 120, Y: 30, W: 100, H: 60} // 上半截伸出面板，下半截压在面板上
 	render := func(shader, withDrop bool, merge float32) *image.RGBA {
-		glassShaderOnCPU = shader
+		setForTest(t, &glassShaderOnCPU, shader)
 		m := morphSurface{
 			Platter: platter, PlatterR: 24, StyleMix: 1, Alpha: 1,
 			AnchorMinSide: 200, CardMinSide: 200,

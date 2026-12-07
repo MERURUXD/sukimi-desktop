@@ -533,11 +533,7 @@ func TestComponentLabShots(t *testing.T) {
 		t.Fatal(err)
 	}
 	savedStyle := glassStyleNow
-	savedGlassCPU := glassShaderOnCPU
-	savedFlowCPU := flowShaderOnCPU
 	defer func() {
-		glassShaderOnCPU = savedGlassCPU
-		flowShaderOnCPU = savedFlowCPU
 		setGlassStyle(savedStyle)
 		setKitPrefsOverride(kitPrefsOverride{})
 	}()
@@ -551,16 +547,16 @@ func TestComponentLabShots(t *testing.T) {
 		t.Helper()
 		// 先用快速路径推进动画至稳态，最后仅在截屏那一帧开启完整玻璃着色器精确渲染
 		// （CoverFlow 背景走 paintFlowCPU 同公式编译路径，避免全屏百万像素解释器耗时）。
-		glassShaderOnCPU = false
-		flowShaderOnCPU = false
+		setForTest(t, &glassShaderOnCPU, false)
+		setForTest(t, &flowShaderOnCPU, false)
 		for range 3 {
 			tt.Advance(220 * time.Millisecond)
 			tt.Frame()
 		}
-		glassShaderOnCPU = true
+		setForTest(t, &glassShaderOnCPU, true)
 		tt.Frame()
 		img := tt.Image()
-		glassShaderOnCPU = false
+		setForTest(t, &glassShaderOnCPU, false)
 		f, err := os.Create(filepath.Join(dir, name+".png"))
 		if err != nil {
 			t.Fatal(err)
