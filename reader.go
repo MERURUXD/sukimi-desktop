@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -169,7 +170,13 @@ const (
 )
 
 func (a *app) newReader(d *detail) *reader {
-	panic(unported("reader.go:app.newReader"))
+	l := a.readerLayout(d)
+	r := &reader{cfg: a.cfg, d: d, layout: l, preload: a.cfg.readerPreload(), look: a.cfg.look(l.mode == "strip" && !l.gap),
+		fetching: map[int]int{}, zoom: 1, stripWidth: stripDefault, cur: -1}
+	r.bright, r.warm = float64(a.cfg.bright()), float64(a.cfg.ReaderWarm)
+	r.list.Key = func(i int) any { return r.pages[i].key(d) }
+	r.chList.Key = func(row int) any { return d.chapters[r.chapterAt(row)].id }
+	return r
 }
 
 // readerOrigin 是发起打开阅读器时用户所在的位置。
@@ -191,7 +198,119 @@ const readerOpenWait = 350 * time.Millisecond
 
 // from 为入场动画锚点键。页面列表来得慢时，先展开阅读器，再在里面等。
 func (a *app) openChapter(d *detail, i int, from string) {
-	unported("reader.go:app.openChapter")
+	m := a.messages()
+	if i < 0 || i >= len(d.chapters) {
+		return
+	}
+	if a.libraryWriting {
+		a.say(m.ReaderLibraryUpdating())
+		return
+	}
+	a.enterFrom(from)
+	ch := d.chapters[i]
+	a.readerRequest++
+	request := a.readerRequest
+	load, ctx, loadMeta := a.pageLoader(), a.sessionCtx, a.metaLoader(d)
+	// 打开途中写完的改动不在查回来的结果里，也不再算在途：先记下此刻在途的和改动序号
+	inFlight, stamp, clears := a.metaWrites.pending(d.m.id), a.metaWrites.seq, a.metaWrites.clears
+	origin := a.readerOrigin()
+	gen, post := a.gen, a.post
+	var opening *reader
+	finished := false
+	valid := func() bool {
+		if gen != a.gen || request != a.readerRequest {
+			return false
+		}
+		if opening != nil {
+			return a.reader == opening && a.screen == screenReader
+		}
+		return a.readerOrigin() == origin
+	}
+	a.later(func() func() {
+		// 页面列表与作品设置共用同一个进场等待上限。设置迟到时沿用已记住的阅读方式。
+		metaCtx, cancel := context.WithTimeout(ctx, readerOpenWait)
+		defer cancel()
+		type metaResult struct {
+			meta map[string]string
+			err  error
+		}
+		got := make(chan metaResult, 1)
+		go func() {
+			m, err := loadMeta(metaCtx)
+			got <- metaResult{m, err}
+		}()
+		timer := time.AfterFunc(readerOpenWait, func() {
+			post(func() {
+				if finished || !valid() || d.indexOf(ch.id) < 0 {
+					return
+				}
+				opening = &reader{d: d}
+				a.enterReader(opening)
+			})
+		})
+		paths, err := load(ctx, ch.id)
+		timer.Stop()
+		var mr metaResult
+		if err == nil {
+			// 即使页面列表到得很晚，也优先收下已返回的作品设置。
+			select {
+			case mr = <-got:
+			default:
+				select {
+				case mr = <-got:
+				case <-metaCtx.Done():
+					mr.err = metaCtx.Err()
+				}
+			}
+		}
+		meta, metaErr := mr.meta, mr.err
+		return func() {
+			finished = true
+			if !valid() {
+				return
+			}
+			if err != nil {
+				if opening != nil {
+					a.closeReader()
+				}
+				a.fail(readerLoadMessage(m, err))
+				return
+			}
+			// 取页期间详情可能从快照换成了最新的，章节下标会变：按 id 找回这一话
+			i := d.indexOf(ch.id)
+			if i < 0 {
+				if opening != nil {
+					a.closeReader()
+				}
+				return
+			}
+			if w := &a.metaWrites; w.clears != clears {
+				// 途中清除过：查回来的可能是清除前的，只认清除开始后的改动
+				d.readerMeta = w.since(d.m.id, w.clearedAt)
+			} else if metaErr != nil {
+				log.Printf("作品的阅读设置没取到，沿用记着的：%v", metaErr)
+			} else if meta != nil {
+				maps.Copy(meta, inFlight)
+				maps.Copy(meta, a.metaWrites.since(d.m.id, stamp))
+				d.readerMeta = meta
+			}
+			ch := d.chapters[i]
+			r := a.newReader(d)
+			r.pages = pagesOf(i, paths)
+			if ch.inProgress() && ch.lastPage < len(r.pages) {
+				r.index = ch.lastPage
+			}
+			if opening == nil {
+				a.enterReader(r)
+			} else {
+				a.reader = r
+			}
+			a.readerMoved()
+			if r.mode == "strip" {
+				r.list.ScrollTo(r.index, nil)
+			}
+		}
+	})
 }
 
 func (a *app) enterReader(r *reader) {
@@ -258,12 +377,82 @@ const (
 )
 
 func (a *app) fetchChapter(r *reader, ch, how int) {
-	unported("reader.go:app.fetchChapter")
+	if old, ok := r.fetching[ch]; ok {
+		r.fetching[ch] = max(old, how)
+		return
+	}
+	r.fetching[ch] = how
+	load, ctx, id := a.pageLoader(), a.sessionCtx, r.d.chapters[ch].id
+	a.later(func() func() {
+		paths, err := load(ctx, id)
+		return func() {
+			how := r.fetching[ch]
+			delete(r.fetching, ch)
+			if a.reader != r {
+				return
+			}
+			if err != nil {
+				r.notice = readerLoadMessage(a.messages(), err)
+				return
+			}
+			// 取的途中可能换过话：只接在紧挨着的位置，不然读下去会跳过中间的话
+			first, last := r.pages[0].ch, r.pages[len(r.pages)-1].ch
+			if how == joinAppend || how == joinAppendGo {
+				// 等着的时候关了自动进下一话：长条不再接
+				if ch != last+1 || how == joinAppend && r.mode == "strip" && !a.cfg.autoNext() {
+					return
+				}
+			} else if how == joinPrepend && ch != first-1 {
+				return
+			}
+			// 等的时候翻离了末页（拆开的末页退回前一半也算）：只接上，不再拽进下一话
+			if how == joinAppendGo && (!slices.Contains(r.spread(), len(r.pages)-1) || r.halved() && r.half == 0) {
+				how = joinAppend
+			}
+			add := pagesOf(ch, paths)
+			switch how {
+			case joinAppend:
+				r.pages = append(r.pages, add...)
+			case joinAppendGo:
+				r.index = len(r.pages)
+				r.pages = append(r.pages, add...)
+			case joinPrepend:
+				r.pages = append(add, r.pages...)
+				r.index = len(add) - 1
+			case joinReplace:
+				r.pages, r.index = add, 0
+				if c := r.d.chapters[ch]; c.inProgress() && c.lastPage < len(add) {
+					r.index = c.lastPage
+				}
+			}
+			// 悄悄接在后面不动当前页：不清提示、不打断正在看的缩放和位置
+			if how != joinAppend {
+				r.pin = nil // 下标挪了或换了一话，旧钉子对不上
+				r.half = 0
+				if how == joinPrepend {
+					r.half = 1 // 往回翻进上一话的末页，拆开的话停在后一半
+				}
+				r.notice = ""
+				a.resetZoom()
+			}
+			if r.mode == "strip" && how >= joinPrepend {
+				r.list.ScrollTo(r.index, nil)
+			}
+			a.readerMoved()
+		}
+	})
 }
 
 // shownRange 是正在看的页：分页取当前这一屏，长条取可见的几页。
 func (r *reader) shownRange() (first, last int) {
-	panic(unported("reader.go:reader.shownRange"))
+	if r.mode == "strip" {
+		if first, last := r.list.Visible(); last >= first && last >= 0 {
+			return first, last
+		}
+		return r.index, r.index
+	}
+	sp := r.spread()
+	return sp[0], sp[len(sp)-1]
 }
 
 // perScreen 是预加载设置里一「页」对应的页数：双页时按屏计，一屏两页。
@@ -545,7 +734,13 @@ func (a *app) show(i int) { a.showSpread(i, nil, 0) }
 // 所有跳转均经此处，确保重置缩放并触发预载与进度记录。
 // 钉子要在 readerMoved 之前装上，预载和进度才按真正显示的这一屏算。
 func (a *app) showSpread(i int, pin []int, half int) {
-	unported("reader.go:app.showSpread")
+	r := a.reader
+	r.index, r.pin, r.half = i, pin, half
+	a.resetZoom()
+	if r.mode == "strip" {
+		r.list.ScrollTo(i, nil)
+	}
+	a.readerMoved()
 }
 
 func (r *reader) forward(left bool) int {
@@ -681,10 +876,6 @@ func (r *reader) overflows() bool {
 	return w > r.viewW+0.5 || h > r.viewH+0.5
 }
 
-func (a *app) pagedInput(ev ui.InputEvent) bool {
-	panic(unported("reader.go:app.pagedInput"))
-}
-
 func (a *app) stripInput(ev ui.InputEvent) bool {
 	panic(unported("reader.go:app.stripInput"))
 }
@@ -696,8 +887,41 @@ const (
 	panelPad   = 18
 )
 
+// readerView 是试点的最小阅读器：翻页模式、快捷键与舞台尺寸；顶栏、底栏、进出场与长条模式未迁。
 func (a *app) readerView() {
-	unported("reader.go:app.readerView")
+	c := ui.Current()
+	t := c.Theme()
+	size := c.Size()
+	ui.DynamicOn(live(func() *reader { return a.reader }), func(r *reader) {
+		if r == nil {
+			return
+		}
+		turn := func(d func() int) func() { return act(func() { a.turn(d()) }) }
+		fixed := func(n int) func() int { return func() int { return n } }
+		ui.Shortcut(0, ui.KeyRight, turn(func() int { return r.forward(false) }))
+		ui.Shortcut(0, ui.KeyLeft, turn(func() int { return r.forward(true) }))
+		ui.Shortcut(0, ui.KeyPageDown, turn(fixed(1)))
+		ui.Shortcut(0, ui.KeySpace, turn(fixed(1)))
+		ui.Shortcut(ui.Shift, ui.KeySpace, turn(fixed(-1)))
+		ui.Shortcut(0, ui.KeyPageUp, turn(fixed(-1)))
+		ui.Shortcut(0, ui.KeyEscape, act(a.closeReader))
+		ui.Effect(func() {
+			v := size.Get()
+			epoch.Get()
+			if v.Width > 0 && len(r.pages) > 0 && (r.viewW != v.Width || r.viewH != v.Height) {
+				r.viewW, r.viewH = v.Width, v.Height
+				r.settlePan()
+				touch()
+			}
+		})
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip),
+			style.Background(readerBackground(t, a.cfg.readerBg()))).Children(func() {
+			ui.Show(live(func() bool { return len(r.pages) > 0 }), a.pagedView, func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).
+					Children(func() { spinner().Label(locales.In(c.Locale()).CommonLoading()) })
+			})
+		})
+	})
 }
 
 func (a *app) pageBody(i int) {
@@ -718,8 +942,96 @@ func (a *app) pageBody(i int) {
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 }
 
-func (a *app) pagedView(showTurn bool) {
-	unported("reader.go:app.pagedView")
+func (a *app) pagedView() {
+	r := a.reader
+	c := ui.Current()
+	m := locales.In(c.Locale())
+
+	// 缩放过渡按帧走自己的信号，不经 epoch。
+	frame := ui.NewSignal(0)
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		frame.Update(func(n int) int { return n + 1 })
+		_, moving := r.shownPose(f.Now)
+		return moving
+	})
+	ui.Effect(func() {
+		epoch.Get()
+		if _, moving := r.shownPose(c.Now()); moving {
+			loop.Start()
+		}
+	})
+
+	stage := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+	stage.OnScroll(func(ev ui.ScrollEvent) bool {
+		took := a.pagedScroll(ev)
+		touch()
+		return took
+	})
+	stage.OnPinch(act1(func(p ui.Pinch) { r.zoomAt(p.X, p.Y, p.Scale) }))
+	stage.OnPointer(func(e ui.PointerEvent) { a.pagedPointer(e, c.Now()) })
+	stage.Children(func() {
+		spread := live(func() []pageSlot {
+			sp := slices.Clone(r.spread())
+			if r.mode == "rtl" {
+				slices.Reverse(sp)
+			}
+			out := make([]pageSlot, 0, len(sp))
+			for _, i := range sp {
+				q := r.pages[i]
+				s := pageSlot{at: q.key(r.d).([2]int), image: q.image, failed: q.err != nil, halved: r.halved()}
+				if s.halved {
+					s.half = r.half
+				}
+				out = append(out, s)
+			}
+			return out
+		})
+		// 行按页认；找回下标时页表可能已经接过前后章节。
+		index := func(at [2]int) int {
+			return slices.IndexFunc(r.pages, func(q page) bool { return q.key(r.d).([2]int) == at })
+		}
+		shown := func() (zoomPose, float32, float32) {
+			epoch.Get()
+			frame.Get()
+			pose, _ := r.shownPose(c.Now())
+			w, h := r.shownSize()
+			return pose, w * pose.zoom / r.zoom, h * pose.zoom / r.zoom
+		}
+		ui.Row().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr {
+			pose, w, h := shown()
+			return style.Of(style.Left((r.viewW-w)/2+pose.x), style.Top((r.viewH-h)/2+pose.y), style.Width(w), style.Height(h))
+		})).Children(func() {
+			ui.For(spread, func(s pageSlot) [2]int { return s.at }, func(s pageSlot) {
+				ui.Box().Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+					_, w, h := shown()
+					i := index(s.at)
+					switch aspect, _ := r.spreadShape(); {
+					case s.halved:
+						return style.Of(style.Width(w), style.Height(h))
+					case aspect > 0 && i >= 0:
+						return style.Of(style.Width(h*r.pages[i].aspect), style.Height(h))
+					default:
+						return style.Of(style.Width(w/float32(len(r.spread()))), style.Height(h))
+					}
+				})).Children(func() {
+					i := index(s.at)
+					if i < 0 {
+						return
+					}
+					q := r.pages[i]
+					fill := style.Of(style.Width(style.Fill), style.Height(style.Fill))
+					switch {
+					case q.image != nil && s.halved:
+						a.halfImage(q, s.half).Style(fill)
+					case q.image != nil:
+						a.pageImage(q, m.ReaderPage(q.num+1)).Style(fill)
+					default:
+						a.pageBody(i)
+					}
+				})
+			})
+		})
+	})
 }
 
 // 长条的点击分区：只看按下和松开，不接管输入，滚动、缩放照旧。
@@ -856,4 +1168,85 @@ func (a *app) halfImage(p page, half int) ui.Element {
 		return a.enhancedHalfImage(p, half, leftFirst, label)
 	}
 	return ui.Image(p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(label)
+}
+
+// pageSlot 是一页画面要不要重建的依据：画面只在这些变了时换元素。
+type pageSlot struct {
+	at     [2]int
+	image  *ui.Bitmap
+	failed bool
+	halved bool
+	half   int
+}
+
+// pagedScroll 处理滚轮与触控板滚动，返回是否用掉了。
+func (a *app) pagedScroll(ev ui.ScrollEvent) bool {
+	r := a.reader
+	turnBy := func(dy float32) {
+		switch {
+		case dy > 0:
+			a.turn(1)
+		case dy < 0:
+			a.turn(-1)
+		}
+	}
+	switch {
+	case ev.Mods&zoomMods() != 0:
+		switch {
+		case ev.DY < 0:
+			r.zoomAt(ev.X, ev.Y, 1.25)
+		case ev.DY > 0:
+			r.zoomAt(ev.X, ev.Y, 0.8)
+		}
+	case r.zoom > 1:
+		r.panX, r.panY = r.panX-ev.DX, r.panY-ev.DY
+		r.clampPan()
+	case r.overflows():
+		x, y := r.panX, r.panY
+		dx, dy := ev.DX, ev.DY
+		if _, h := r.shownSize(); h <= r.viewH+0.5 && dx == 0 {
+			// 只是横向放不下（宽页适应高度、原始大小）：竖着滚就顺着阅读方向横移
+			dx, dy = dy, 0
+			if r.mode == "rtl" {
+				dx = -dx
+			}
+		}
+		r.panX, r.panY = r.panX-dx, r.panY-dy
+		r.clampPan()
+		// 滚到头再滚才翻页；触控板一甩就到头，不跟着翻
+		if x == r.panX && y == r.panY && !ev.Precise {
+			turnBy(ev.DY)
+		}
+	case !ev.Precise:
+		turnBy(ev.DY)
+	default:
+		return false
+	}
+	return true
+}
+
+// pagedPointer 是翻页画面上的按下、拖动与松开：放大时拖动平移，原地松开算点击。
+func (a *app) pagedPointer(e ui.PointerEvent, now time.Time) {
+	r := a.reader
+	switch {
+	case e.Kind == ui.PointerPress && e.Button == 0:
+		r.tapDown, r.tapX, r.tapY = true, e.X, e.Y
+		if r.zoom > 1 || r.overflows() {
+			r.dragging, r.dragX, r.dragY = true, e.X, e.Y
+		}
+	case e.Kind == ui.PointerMove && r.dragging:
+		r.panX, r.panY = r.panX+e.X-r.dragX, r.panY+e.Y-r.dragY
+		r.dragX, r.dragY = e.X, e.Y
+		r.clampPan()
+		touch()
+	case e.Kind == ui.PointerRelease || e.Kind == ui.PointerCancel:
+		r.dragging = false
+		if e.Button == 0 && r.tapDown {
+			r.tapDown = false
+			if e.Kind == ui.PointerRelease && math.Hypot(float64(e.X-r.tapX), float64(e.Y-r.tapY)) <= clickSlop {
+				a.pagedClick(e.X, e.Y, now)
+				touch()
+			}
+		}
+	}
 }

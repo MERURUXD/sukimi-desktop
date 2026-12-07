@@ -3,8 +3,6 @@ package main
 import (
 	"math"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // 分页的点击规则同网页版：任意位置双击放大或复位，单击要等过双击间隔才翻页，
@@ -45,11 +43,6 @@ func (r *reader) shownPose(now time.Time) (p zoomPose, moving bool) {
 	}
 	k := 1 - (1-t)*(1-t)*(1-t)
 	return zoomPose{lerp(g.from.zoom, cur.zoom, k), lerp(g.from.x, cur.x, k), lerp(g.from.y, cur.y, k)}, true
-}
-
-// pagedTap 只看按下和松开，不接管输入，拖动、缩放仍由 pagedInput 处理。
-func (a *app) pagedTap(ev ui.InputEvent) {
-	unported("readertap.go:app.pagedTap")
 }
 
 func (a *app) pagedClick(x, y float32, at time.Time) {
