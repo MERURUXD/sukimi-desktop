@@ -38,7 +38,7 @@ func TestFileTokens(t *testing.T) {
 
 func TestFileTokensCorruptMeansSignedOut(t *testing.T) {
 	f := FileTokens{Path: filepath.Join(t.TempDir(), "refresh-token")}
-	os.WriteFile(f.Path, []byte("不是 DPAPI 加密的内容"), 0o600)
+	os.WriteFile(f.Path, []byte("不是加密过的内容"), 0o600)
 	if _, err := f.Load(); !errors.Is(err, ErrNoToken) {
 		t.Errorf("文件损坏时返回 %v，应当作没登录", err)
 	}

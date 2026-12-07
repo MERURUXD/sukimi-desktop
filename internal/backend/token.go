@@ -63,7 +63,8 @@ func (k *MemoryKeyring) For(addr string, inst Instance) TokenStore {
 	return k.slots[key]
 }
 
-// FileTokens 用 DPAPI 加密后存文件；不用 Windows 凭据管理器，因其在凭据较多时会受登录会话上限限制而写入失败。
+// FileTokens 加密后存文件，加密随系统：Windows 用 DPAPI（不用凭据管理器，它在凭据较多时会受登录会话
+// 上限限制而写入失败），macOS 见 keychain_darwin.go。
 type FileTokens struct{ Path string }
 
 func (f FileTokens) Load() (string, error) {
