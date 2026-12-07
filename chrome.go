@@ -3,6 +3,7 @@ package main
 import (
 	"runtime"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -43,7 +44,9 @@ var backMods, backKey, backKeyName = func() (ui.Modifiers, ui.Key, string) {
 
 // onBack 在窗口一级登记返回：鼠标侧键与返回快捷键。
 func onBack(fn func()) {
-	unported("chrome.go:onBack")
+	cb := act(fn)
+	ui.Shortcut(0, ui.KeyBack, cb)
+	ui.Shortcut(backMods, backKey, cb)
 }
 
 // navGlass 用于弹出面板、浮动菜单、模态 Sheet、吸顶条与阅读器浮条：接入拐角平滑与轻量双模糊（零远距外扩）；
@@ -64,11 +67,71 @@ func (a *app) windowChrome() {
 }
 
 func (a *app) dragStrip() {
-	// TODO(mygo 1.0): .Right(capsRoom()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Right(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Key("dragStrip").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(capsRoom()), s.Height(dragH)).DragWindow()
 }
 
 // MaximizeButton 使 Win11 悬停仍能弹出贴靠布局。
 func (a *app) windowButtons() ui.Element {
-	panic(unported("chrome.go:app.windowButtons"))
+	c := ui.Current()
+	if macUI {
+		return ui.Element{}
+	}
+	m := locales.In(c.Locale())
+	// 玻璃的 1 像素边算在尺寸里，内边距少 1，胶囊整个才正好 barH 高、capsW 宽；窗口按钮胶囊保持利落晶透。
+	caps := ui.Row().Key("windowButtons").Style(s.Position(s.Absolute), s.Top(edge), s.Right(14), s.Padding(barPad-1), s.Radius(capsR))
+	return caps.Material(liquid{}).Style(s.BorderWidth(1), s.BorderColor(s.Transparent)).Children(func() {
+		button := func(label string, icon *ui.SVG, do func()) ui.Element {
+			hov := ui.NewSignal(false)
+			b := ui.ButtonBase().Label(label).Tooltip(label).Style(
+				s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+				s.Align(s.Center), s.Justify(s.Center),
+				s.Hover(s.Background(rowHover)),
+			)
+			b.OnHover(hov.Set)
+			b.OnClick(act(func() { run(do) }))
+			return b.Children(func() {
+				animIcon(icon, 14, iconAnimOpts{Hovered: hov.Get})
+			})
+		}
+		button(m.ChromeMinimize(), iconMinimize, a.shell.minimize)
+		maxHov := ui.NewSignal(false)
+		maxLabel := live(func() string {
+			if a.shell.maximized != nil && a.shell.maximized() {
+				return m.ChromeRestore()
+			}
+			return m.ChromeMaximize()
+		})
+		maxBtn := ui.ButtonBase().Label(maxLabel).Tooltip(maxLabel).MaximizeButton().Style(
+			s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(rowHover)),
+		)
+		maxBtn.OnHover(maxHov.Set)
+		maxBtn.OnClick(act(func() { run(a.shell.toggleMaximize) }))
+		maxBtn.Children(func() {
+			ui.Show(live(func() bool { return a.shell.maximized != nil && a.shell.maximized() }), func() {
+				animIcon(iconRestore, 14, iconAnimOpts{Hovered: maxHov.Get})
+			})
+			ui.Show(live(func() bool { return a.shell.maximized == nil || !a.shell.maximized() }), func() {
+				animIcon(iconMaximize, 14, iconAnimOpts{Hovered: maxHov.Get})
+			})
+		})
+
+		closeHov := ui.NewSignal(false)
+		closeBtn := ui.ButtonBase().Label(m.ChromeClose()).Tooltip(m.ChromeClose()).Style(
+			s.Width(barBtn), s.Height(barBtn), s.Radius(barBtn/2),
+			s.Align(s.Center), s.Justify(s.Center),
+			s.Hover(s.Background(s.Hex("#c42b1c")), s.TextColor(s.Hex("#ffffff"))),
+		)
+		closeBtn.OnHover(closeHov.Set)
+		closeBtn.OnClick(act(func() { run(a.shell.close) }))
+		closeBtn.Children(func() {
+			ui.Show(closeHov.Get, func() {
+				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get, Color: s.Hex("#ffffff")})
+			})
+			ui.Show(func() bool { return !closeHov.Get() }, func() {
+				animIcon(iconClose, 14, iconAnimOpts{Hovered: closeHov.Get})
+			})
+		})
+	})
 }

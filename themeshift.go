@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -48,9 +49,12 @@ func (a *app) beginShift(fromDark, reduceMotion bool, origin ui.Point) {
 	}
 }
 
-// 返回本次构建应使用的深浅色状态（拍照与等待期间维持旧外观）。
+// 返回本次构建应使用的深浅色状态。
 func (a *app) shiftTick(dark bool) bool {
-	panic(unported("themeshift.go:app.shiftTick"))
+	if a.shift != nil {
+		a.shift = nil
+	}
+	return dark
 }
 
 func (a *app) shiftCover() {
@@ -112,7 +116,58 @@ const toggleSize = 28
 
 // 置于玻璃侧栏内，不重复叠加玻璃材质。
 func (a *app) themeToggle() {
-	unported("themeshift.go:app.themeToggle")
+	c := ui.Current()
+	t := c.Theme()
+	dark := t.Dark
+	reduce := kitPrefs().ReduceMotion
+	m := locales.In(c.Locale())
+	label := m.ThemeSwitchDark()
+	if dark {
+		label = m.ThemeSwitchLight()
+	}
+	tip := label
+	if a.followsSystem() {
+		tip = m.ThemeSystemOverride(label)
+	}
+	hover := ui.NewAnimated(0, ui.Animation{Duration: 180 * time.Millisecond})
+	press := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
+	moon := ui.NewAnimated(float32(b2i(dark)), toggleMorph)
+
+	b := ui.ButtonBase().Key("themeToggle").Label(label).Tooltip(tip).Style(
+		style.Width(toggleSize), style.Height(toggleSize), style.Radius(toggleSize/2), style.NoShrink(true),
+		style.Background(func() style.Color {
+			return style.RGBA(128, 128, 128, pickAlpha(dark, 0.3, 0.16)*hover.Get())
+		}),
+	)
+	b.OnHover(func(in bool) {
+		target := float32(b2i(in))
+		if reduce {
+			hover.Jump(target)
+		} else {
+			hover.Set(target)
+		}
+	})
+	b.OnPress(func(down bool) {
+		target := float32(b2i(down))
+		if reduce {
+			press.Jump(target)
+		} else {
+			press.Set(target)
+		}
+	})
+	ui.Effect(func() {
+		hover.Get()
+		press.Get()
+		moon.Get()
+		b.Repaint()
+	})
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		paintSunMoon(p, r, moon.Peek(), hover.Peek(), press.Peek())
+	})
+	b.OnClick(act(func() {
+		at := b.Bounds()
+		a.toggleTheme(dark, reduce, ui.Point{X: at.X + at.W/2, Y: at.Y + at.H/2})
+	}))
 }
 
 // 按 Lucide 24×24 网格与 1.8 线宽绘制太阳（moon=0）到月亮（moon=1）的变形图标。
