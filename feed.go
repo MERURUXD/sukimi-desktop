@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -66,12 +67,23 @@ func feedCell(key any) ui.Element {
 }
 
 func feedHead(e ui.Element) ui.Element {
-	panic(unported("feed.go:feedHead"))
+	return e.Style(style.Height(feedRowH), style.Padding(0, 14, 0, feedPad), style.Gap(18), style.Radius(feedItemR), style.Align(style.Center))
 }
 
 // slot 区分同一作品出现在不同天时的具体格子，用于封面飞行动画定位。
 func (a *app) feedCover(m *manga, section, slot string) {
-	unported("feed.go:app.feedCover")
+	c := ui.Current()
+	hov := ui.NewSignal(false)
+	cover := ui.ButtonBase().Key("cover").Label(locales.In(c.Locale()).FeedDetailsFor(m.title)).Tooltip(locales.In(c.Locale()).CommonViewDetails()).Style(
+		style.Width(feedCoverW), style.Height(feedCoverH), style.NoShrink(true), style.Radius(feedCoverR), style.Overflow(style.Clip), style.Background(style.Palette.Surface),
+	)
+	cover.OnHover(hov.Set)
+	show := func() bool { return hov.Get() || cover.Focused() }
+	cover.Children(func() { a.coverArtLive(cover, m, show, "") })
+	a.flyingTo(m, false, slot, cover, coverShadow{})
+	cover.OnClick(act(func() {
+		a.openDetailFromCover(m, section, feedFlight{slot: slot, from: cover.Bounds(), r: feedCoverR})
+	}))
 }
 
 func (a *app) feedStack(m *manga, n int, section, slot string) {
@@ -80,11 +92,17 @@ func (a *app) feedStack(m *manga, n int, section, slot string) {
 
 // 未读项不加粗（与网页版不同），靠圆点和字色区分。
 func feedTitle(title string, muted bool) {
-	unported("feed.go:feedTitle")
+	name := ui.Text(title).Style(style.FontSize(fontTitle), style.FontWeight(500), style.SingleLine(true), style.MinWidth(0))
+	if muted {
+		name.Style(style.TextColor(style.Palette.TextMuted))
+	}
 }
 
 func feedLine2(s string, strong bool) {
-	unported("feed.go:feedLine2")
+	line := ui.Text(s).Style(style.FontSize(fontBody), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+	if strong {
+		line.Style(style.TextColor(style.Palette.Text))
+	}
 }
 
 func feedMeta(s string) {

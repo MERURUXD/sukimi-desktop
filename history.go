@@ -66,6 +66,12 @@ type historyEntry struct {
 	more int // 不含已隐藏的章节
 }
 
+type historyListRow struct {
+	key  string
+	kind uint8 // 0=head 1=day 2=entries 3=foot
+	line feedLine
+}
+
 func (a *app) openHistory() *history {
 	if a.history != nil {
 		if a.history.stale && !a.history.loading {
@@ -74,20 +80,6 @@ func (a *app) openHistory() *history {
 		return a.history
 	}
 	h := &history{}
-	h.list.Key = func(i int) any {
-		switch k := i - 1; {
-		case i == 0:
-			return "head"
-		case k < len(h.lines):
-			ln := h.lines[k]
-			g := h.built.days[ln.day]
-			if ln.from < 0 {
-				return "d" + g.date.Format(time.DateOnly)
-			}
-			return g.date.Format(time.DateOnly) + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
-		}
-		return "foot"
-	}
 	a.history = h
 	a.loadHistory(h, false)
 	a.showHistorySnap(h)
@@ -201,15 +193,242 @@ func faintText(t *ui.Theme) style.Color {
 }
 
 func (a *app) historyView() {
-	unported("history.go:app.historyView")
+	h, now := a.openHistory(), ui.Current().Now()
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	scroll := h.list.state()
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+
+	rowsMemo := ui.NewMemoFunc(func() []historyListRow {
+		epoch.Get()
+		b := h.build(now)
+		cols := 2
+		if w := boxSize.Get().Width; w > 0 {
+			cols = feedColsFor(w - pageLeft - shelfRight)
+		}
+		sizes := make([]int, len(b.days))
+		for i, g := range b.days {
+			sizes[i] = len(g.entries)
+		}
+		h.lines = feedLayout(sizes, cols)
+		out := make([]historyListRow, 0, 2+len(h.lines))
+		out = append(out, historyListRow{key: "head", kind: 0})
+		for _, ln := range h.lines {
+			g := b.days[ln.day]
+			if ln.from < 0 {
+				out = append(out, historyListRow{key: "d" + g.date.Format(time.DateOnly), kind: 1, line: ln})
+				continue
+			}
+			key := g.date.Format(time.DateOnly) + "#" + strconv.Itoa(g.entries[ln.from].r.manga)
+			out = append(out, historyListRow{key: key, kind: 2, line: ln})
+		}
+		out = append(out, historyListRow{key: "foot", kind: 3})
+		return out
+	}, func(a, b []historyListRow) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].line != b[i].line {
+				return false
+			}
+		}
+		return true
+	})
+
+	ui.Watch(live(func() int {
+		epoch.Get()
+		n := 1 + len(h.lines) + 1
+		_, last := h.list.Visible()
+		if h.more && !h.loading && h.err == nil && last >= n-6 {
+			return n
+		}
+		return 0
+	}), func(n, _ int) {
+		if n > 0 {
+			a.loadHistory(h, true)
+		}
+	})
+
+	box.Children(func() {
+		list := ui.List(rowsMemo.Get, func(r historyListRow) string { return r.key }, func(r historyListRow, _ ui.ListRow) {
+			switch r.kind {
+			case 0:
+				ui.Column().Style(style.Padding(shelfTop, shelfRight, 0, pageLeft), style.Gap(14)).Children(func() {
+					pageTitle(m.NavHistory(), "")
+					ui.Dynamic(func() {
+						epoch.Get()
+						sel := h.seg
+						h.bar.inFlow(&h.list, "history-ctrl", searchMinW, func() {
+							capsuleTabs(&sel, m.CommonAll(), m.HistoryUnfinished()).Label(m.HistoryRange()).Style(style.NoShrink(true))
+							ui.Watch(live(func() int { return sel }), func(idx, _ int) {
+								if idx != h.seg {
+									h.seg = idx
+									h.bar.scrollTop(&h.list)
+									touch()
+								}
+							})
+							ui.Watch(live(func() int { return h.seg }), func(seg, _ int) {
+								if seg != sel {
+									sel = seg
+									touch()
+								}
+							})
+						}, func() {
+							searchBoxBind(&h.query, m.HistorySearch(), 220, &h.search)
+						})
+					})
+				})
+			case 3:
+				ui.Dynamic(func() {
+					epoch.Get()
+					a.historyFoot(h, h.build(now))
+				})
+			case 1:
+				ui.Dynamic(func() {
+					epoch.Get()
+					b := h.build(now)
+					ln := r.line
+					if ln.day < 0 || ln.day >= len(b.days) {
+						return
+					}
+					g := b.days[ln.day]
+					sectionHead(feedDayLabel(m, g.date, now, true), m.HistorySeriesCount(len(g.entries)), nil).
+						Style(style.Padding(30, shelfRight, 10, pageLeft+feedPad))
+				})
+			default:
+				ui.Dynamic(func() {
+					epoch.Get()
+					b := h.build(now)
+					ln := r.line
+					if ln.day < 0 || ln.day >= len(b.days) {
+						return
+					}
+					g := b.days[ln.day]
+					cols := 2
+					if w := boxSize.Get().Width; w > 0 {
+						cols = feedColsFor(w - pageLeft - shelfRight)
+					}
+					feedRow(ln, cols, func(j int) {
+						if j >= 0 && j < len(g.entries) {
+							a.historyRowView(h, g.date, g.entries[j], now)
+						}
+					})
+				})
+			}
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		list.TrackScroll(scroll)
+		h.list.jump = func(i int, al style.Alignment) { list.ScrollTo(i, al) }
+		h.list.visible = func() (int, int) {
+			f, e := list.Visible()
+			if e > f {
+				return f, e - 1
+			}
+			return -1, -1
+		}
+		topEdgeScrimLive("history-scrim", func() bool { return h.bar.stuck(&h.list) })
+	})
 }
 
 func (a *app) historyFoot(h *history, b historyBuild) {
-	unported("history.go:app.historyFoot")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Column().Style(style.Padding(32, shelfRight, 64, pageLeft), style.Align(style.Center), style.Gap(12)).Children(func() {
+		switch {
+		case h.err != nil:
+			failBlock(m.HistoryLoadFailed(h.err(m)), act(func() { a.loadHistory(h, false) }))
+		case h.loading:
+			spinner()
+		case b.shown == 0:
+			q := strings.TrimSpace(h.query)
+			title, hint := m.HistoryFinishedRecent(), m.HistoryUnfinishedHint()
+			switch {
+			case q != "":
+				title, hint = m.HistoryNoMatch(q), m.HistorySearchHint()
+			case h.seg == 0:
+				title, hint = m.HistoryEmpty(), m.HistoryEmptyHint()
+			}
+			emptyBlock(title, hint).Style(style.Margin(32, 0, 0, 0))
+			ui.Show(live(func() bool { return strings.TrimSpace(h.query) != "" }), func() {
+				softButton(m.CommonClearSearch()).OnClick(act(func() { h.query = "" }))
+			})
+		}
+	})
 }
 
 func (a *app) historyRowView(h *history, day time.Time, e historyEntry, now time.Time) {
-	unported("history.go:app.historyRowView")
+	c := ui.Current()
+	t := c.Theme()
+	r := e.r
+	m := a.strayFrom(a.mangaRef(r.manga, r.title, r.cover), r.source)
+	msg := locales.In(c.Locale())
+	stat := readStat(msg, r)
+	at := time.Unix(r.at, 0).In(now.Location()).Format("15:04")
+	slot := "his" + day.Format(time.DateOnly) + "#" + strconv.Itoa(r.manga)
+	feedCell(slot).Children(func() {
+		hov := ui.NewSignal(false)
+		row := feedHead(ui.Row())
+		row.Label(msg.HistoryEntryLabel(r.title, r.name, stat, feedDayLabel(msg, day, now, true), at))
+		menuOpen := a.rowMenuOpen(slot)
+		a.rowMenu(row, slot, msg.CommonItemActions(r.title), func() []menuItem {
+			items := []menuItem{
+				{label: msg.CommonContinueReading(), do: func() { a.readFromHistory(h, r) }},
+				{label: msg.CommonViewDetails(), do: func() { a.openDetailFrom(m, sectionHistory) }},
+			}
+			return append(append(items, a.markMenuItems(r.manga)...),
+				menuItem{separator: true}, menuItem{label: msg.HistoryHide(), danger: true, do: func() { a.hideHistory(h, *r, now) }})
+		})
+		row.OnHover(hov.Set)
+		row.Style(style.Background(func() style.Color {
+			if hov.Get() || row.FocusWithin() || menuOpen() {
+				return rowHover
+			}
+			return style.Transparent
+		}))
+		show := func() bool { return hov.Get() || row.FocusWithin() || menuOpen() }
+		row.Children(func() {
+			a.feedCover(m, sectionHistory, slot)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+				feedTitle(r.title, false)
+				ui.Show(live(func() bool { return h.opening == r.id }), func() {
+					feedLine2(msg.CommonOpening(), false)
+				})
+				ui.Show(live(func() bool { return h.opening != r.id }), func() {
+					feedLine2(joinDot(r.name, stat, at), false)
+				})
+				ui.Show(live(func() bool { return e.more > 0 }), func() {
+					feedMeta(msg.HistoryReadMore(e.more))
+				})
+			})
+			ui.Show(live(func() bool { return !r.done }), func() {
+				iconPill(msg.HistoryOpenTitle(r.title), iconPlay).Tooltip(msg.CommonContinueReading()).OnClick(act(func() { a.readFromHistory(h, r) }))
+			})
+			binHov := ui.NewSignal(false)
+			bin := ui.ButtonBase().Key("hide").Label(msg.HistoryHideTitle(r.title)).Tooltip(msg.HistoryHide()).Style(
+				style.Width(ctrlH), style.Height(ctrlH), style.Radius(ctrlR), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				style.TextColor(func() style.Color {
+					if binHov.Get() {
+						return errText(t)
+					}
+					return style.Palette.TextMuted
+				}),
+				style.Opacity(func() float32 {
+					if show() {
+						return 1
+					}
+					return 0
+				}),
+			)
+			bin.OnHover(binHov.Set)
+			bin.Children(func() {
+				animIcon(iconTrash, 16, iconAnimOpts{Hovered: binHov.Get, Color: style.Palette.TextMuted})
+			})
+			bin.OnClick(act(func() { a.hideHistory(h, *r, now) }))
+		})
+		row.OnClick(act(func() { a.readFromHistory(h, r) }))
+		a.entryAt(entryKey(entryHistory, r.id), row, feedItemR)
+	})
 }
 
 func (a *app) readFromHistory(h *history, r *read) {
@@ -225,30 +444,34 @@ func (a *app) historyBar() {
 	if h == nil {
 		return
 	}
-	floatIsland("history-island", h.bar.stuck(&h.list), func() { a.historyIsland(h) })
+	floatIslandLive("history-island", func() bool { return h.bar.stuck(&h.list) }, func() { a.historyIsland(h) })
 }
 
 func (a *app) historyIsland(h *history) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	labels := []string{m.CommonAll(), m.HistoryUnfinished()}
-	items := make([]menuChoice, len(labels))
-	for i, label := range labels {
-		i := i
-		items[i] = menuChoice{
-			label: label,
-			on:    h.seg == i,
-			do: func() {
-				h.seg = i
-				h.bar.scrollTop(&h.list)
-			},
-		}
-	}
-	a.islandChoiceButton("history-range", m.HistoryRange(), labels[min(max(h.seg, 0), len(labels)-1)], items)
-	barIcon(m.HistorySearch(), iconSearch, 15, h.query != "").OnClick(func() {
+	a.islandChoiceButtonLive("history-range", m.HistoryRange(),
+		func() string { return labels[min(max(h.seg, 0), len(labels)-1)] },
+		func() []menuChoice {
+			items := make([]menuChoice, len(labels))
+			for i, label := range labels {
+				i := i
+				items[i] = menuChoice{
+					label: label,
+					on:    h.seg == i,
+					do: func() {
+						h.seg = i
+						h.bar.scrollTop(&h.list)
+					},
+				}
+			}
+			return items
+		})
+	barIconLive(m.HistorySearch(), iconSearch, 15, func() bool { return h.query != "" }).OnClick(act(func() {
 		h.bar.scrollTop(&h.list)
 		h.search.Focus()
-	})
+	}))
 	islandBackToTop(func() { h.bar.scrollTop(&h.list) })
 }
 
