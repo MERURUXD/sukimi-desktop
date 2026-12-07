@@ -102,8 +102,44 @@ type readerMotion struct {
 	face       *ui.Canvas
 }
 
-func (a *app) motionTick() {
-	unported("readermotion.go:app.motionTick")
+func (a *app) motionTick() bool {
+	c := ui.Current()
+	m := a.motion
+	if m == nil {
+		return false
+	}
+	// 状态不匹配（如登录过期或切换服务端）时立即中止过渡。
+	want := screenReader
+	if m.exit && m.run {
+		want = screenMain
+	}
+	if a.screen != want || (want == screenReader) != (a.reader != nil) {
+		a.motion = nil
+		return false
+	}
+	now, reduce := c.Now(), a.reduceMotion
+	if !m.run {
+		if m.builds++; !m.shot && m.builds <= shiftPatience && !reduce {
+			return true
+		}
+		if m.exit {
+			a.leaveReader()
+		}
+		if !m.shot || reduce {
+			a.motion = nil
+			return false
+		}
+		m.run, m.start = true, now
+	}
+	if reduce || now.Sub(m.start) >= flightDuration {
+		a.motion = nil
+		return false
+	}
+	// 入口位置在列表布局阶段上报，晚于本帧覆盖层绘制，因此延迟到下一帧开头采集。
+	if r := a.entry.rect; r.W > 0 && r.H > 0 && r.X+r.W/2 >= 0 && r.X+r.W/2 <= m.size.X && r.Y+r.H/2 >= 0 && r.Y+r.H/2 <= m.size.Y {
+		m.door, m.doorR = r, a.entry.radius
+	}
+	return true
 }
 
 func (m *readerMotion) entering() bool { return m != nil && !m.exit && m.run }
@@ -148,12 +184,164 @@ func (m *readerMotion) faceLayer(alpha float32, bmp func() (*ui.Bitmap, ui.Rect)
 }
 
 func (a *app) readerCover(w, h float32) {
-	unported("readermotion.go:app.readerCover")
+	c := ui.Current()
+	winSize := c.Size()
+	ui.Show(live(func() bool {
+		m := a.motion
+		if m == nil || !m.exit || !m.run {
+			return false
+		}
+		sz := winSize.Get()
+		cw, ch := w, h
+		if cw <= 0 || ch <= 0 {
+			cw, ch = sz.Width, sz.Height
+		}
+		return cw == m.size.X && ch == m.size.Y
+	}), func() {
+		m := a.motion
+		if m == nil {
+			return
+		}
+		tick := ui.NewSignal(0)
+		loop := ui.OnFrame(func(_ ui.Frame) bool {
+			tick.Update(func(n int) int { return n + 1 })
+			return a.motion == m && m.exit && m.run
+		})
+		loop.Start()
+		pose := func() (ui.Rect, float32, float32, float32) {
+			tick.Get()
+			return m.pose(c.Now())
+		}
+		ui.Box().Key("readerCover").Style(
+			style.Position(style.Absolute), style.Overflow(style.Clip),
+			style.Dynamic(func() style.Attr {
+				rect, radius, _, _ := pose()
+				return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius))
+			}),
+		).IgnoreInput(true).Children(func() {
+			// 圆角 Clip 只裁剪子元素，不裁剪自身 Draw
+			ui.Box().Key("page").Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				style.Opacity(func() float32 {
+					_, _, _, k := pose()
+					page, _ := m.shade(k)
+					return page
+				}),
+			).Draw(func(p *ui.Painter, r ui.Rect) {
+				if m.snap == nil {
+					return
+				}
+				rect, _, zoom, _ := m.pose(c.Now())
+				pw, ph := m.snap.Size()
+				sw, sh := float32(pw)*rect.W/(m.size.X*zoom), float32(ph)*rect.H/(m.size.Y*zoom)
+				p.ImageRegion(m.snap.Bitmap(), ui.Rect{X: (float32(pw) - sw) / 2, Y: (float32(ph) - sh) / 2, W: sw, H: sh}, r, ui.ImageOptions{})
+			})
+			ui.Box().Key("face").Style(
+				style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+				style.Opacity(func() float32 {
+					_, _, _, k := pose()
+					_, face := m.shade(k)
+					return face
+				}),
+			).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				door := m.door
+				if m.face == nil || door.W == 0 {
+					return
+				}
+				h := door.H * r.W / door.W
+				p.ImageRegion(m.face.Bitmap(), ui.Rect{}, ui.Rect{X: r.X, Y: r.Y + (r.H-h)/2, W: r.W, H: h}, ui.ImageOptions{})
+			})
+		})
+	})
 }
 
 // back 与 frame 节点始终保留，避免展开结束时重置子树身份；返回最外层元素供采集指针位置。
-func (a *app) readerStage(bg style.Color, body func()) ui.Element {
-	panic(unported("readermotion.go:app.readerStage"))
+func (a *app) readerStage(bg func() style.Color, body func()) ui.Element {
+	c := ui.Current()
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.Effect(func() {
+		epoch.Get()
+		if m := a.motion; m != nil && m.exit && !m.run {
+			root.Effect(shotCamera{&m.screenShot})
+		} else {
+			root.Effect(nil)
+		}
+	})
+
+	tick := ui.NewSignal(0)
+	loop := ui.OnFrame(func(_ ui.Frame) bool {
+		tick.Update(func(n int) int { return n + 1 })
+		return a.motion.entering()
+	})
+	ui.Effect(func() {
+		epoch.Get()
+		if a.motion.entering() {
+			loop.Start()
+		}
+	})
+
+	return root.Children(func() {
+		ui.Box().Key("back").Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0)).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			if m := a.motion; m.entering() && m.snap != nil && r.W == m.size.X && r.H == m.size.Y {
+				p.ImageRegion(m.snap.Bitmap(), ui.Rect{}, r, ui.ImageOptions{})
+			}
+		})
+		ui.Box().Key("frame").Style(
+			style.Position(style.Absolute), style.Overflow(style.Clip),
+			style.Dynamic(func() style.Attr {
+				epoch.Get()
+				if m := a.motion; m.entering() {
+					tick.Get()
+					rect, radius, _, k := m.pose(c.Now())
+					page, _ := m.shade(k)
+					return style.Of(style.Left(rect.X), style.Top(rect.Y), style.Width(rect.W), style.Height(rect.H), style.Radius(radius), style.Opacity(page))
+				}
+				return style.Of(style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
+			}),
+		).Children(func() {
+			ui.Box().Key("body").Style(
+				style.Position(style.Absolute), style.Overflow(style.Clip), style.Background(bg),
+				style.Dynamic(func() style.Attr {
+					epoch.Get()
+					if m := a.motion; m.entering() {
+						tick.Get()
+						rect, _, zoom, _ := m.pose(c.Now())
+						return style.Of(
+							style.Left((rect.W-m.size.X)/2), style.Top((rect.H-m.size.Y)/2),
+							style.Width(m.size.X), style.Height(m.size.Y),
+							style.Origin(0.5, 0.5), style.Pose(style.Transform{Scale: zoom}),
+						)
+					}
+					return style.Of(style.Left(0), style.Top(0), style.Right(0), style.Bottom(0))
+				}),
+			).Children(body)
+			ui.Show(live(func() bool { return a.motion.entering() }), func() {
+				ui.Box().Key("face").Style(
+					style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+					style.Opacity(func() float32 {
+						tick.Get()
+						m := a.motion
+						if !m.entering() {
+							return 0
+						}
+						_, _, _, k := m.pose(c.Now())
+						_, face := m.shade(k)
+						return face
+					}),
+				).IgnoreInput(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					m := a.motion
+					if !m.entering() || m.snap == nil || m.door.W == 0 {
+						return
+					}
+					pw, ph := m.snap.Size()
+					sx, sy := float32(pw)/m.size.X, float32(ph)/m.size.Y
+					src := ui.Rect{X: m.door.X * sx, Y: m.door.Y * sy, W: m.door.W * sx, H: m.door.H * sy}
+					h := m.door.H * r.W / m.door.W
+					p.ImageRegion(m.snap.Bitmap(), src, ui.Rect{X: r.X, Y: r.Y + (r.H-h)/2, W: r.W, H: h}, ui.ImageOptions{})
+				})
+			})
+		})
+	})
 }
 
 func (a *app) leaveReader() {

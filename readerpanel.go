@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"slices"
+	"strconv"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
 	"github.com/egoist/mygo/style"
@@ -18,137 +20,164 @@ const (
 func (a *app) readerSettingsBody() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	strip := r.mode == "strip"
 	// 窗口矮时面板里滚动，不顶出底栏
-	// TODO(mygo 1.0): .MaxHeight(max(200, r.viewH-160)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MaxHeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.ScrollView().Style(style.MaxHeight(max(200, r.viewH-160))).Children(func() {
+	ui.ScrollView().Style(style.MaxHeight(live(func() float32 { return max(200, r.viewH-160) }))).Children(func() {
 		ui.Column().Style(style.Padding(panelPad-1), style.Gap(10)).Children(func() {
 			ui.Text(m.ReaderSettings()).Style(style.FontSize(fontTitle), style.FontWeight(700))
 			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
-				full, shortcut := m.ReaderFullScreen(), m.ReaderFullScreenShortcut()
-				if a.readerFull {
-					full, shortcut = m.ReaderExitFullScreen(), m.ReaderExitFullScreenShortcut()
-				}
 				if a.shell.setFullScreen != nil {
-					softButton(full).Tooltip(shortcut).OnClick(a.toggleFullScreen)
+					ui.DynamicOn(live(func() bool { return a.readerFull }), func(fullOn bool) {
+						full, shortcut := m.ReaderFullScreen(), m.ReaderFullScreenShortcut()
+						if fullOn {
+							full, shortcut = m.ReaderExitFullScreen(), m.ReaderExitFullScreenShortcut()
+						}
+						softButton(full).Tooltip(shortcut).OnClick(act(a.toggleFullScreen))
+					})
 				}
-				reload := m.ReaderReloadChapter()
-				if r.reloading {
-					reload = m.ReaderReloading()
-				}
-				softButton(reload).Disabled(r.reloading).Tooltip(m.ReaderReloadChapterHint()).OnClick(a.reloadChapter)
-				save := m.ReaderSavePage()
-				if len(r.spread()) > 1 {
-					save = m.ReaderSaveSpread()
-				}
-				softButton(save).OnClick(a.savePage)
+				ui.DynamicOn(live(func() bool { return r.reloading }), func(reloading bool) {
+					reload := m.ReaderReloadChapter()
+					if reloading {
+						reload = m.ReaderReloading()
+					}
+					softButton(reload).Disabled(reloading).Tooltip(m.ReaderReloadChapterHint()).OnClick(act(a.reloadChapter))
+				})
+				ui.DynamicOn(live(func() bool { return len(r.spread()) > 1 }), func(isSpread bool) {
+					save := m.ReaderSavePage()
+					if isSpread {
+						save = m.ReaderSaveSpread()
+					}
+					softButton(save).OnClick(act(a.savePage))
+				})
 			})
-			if r.topNarrow {
+			ui.Show(live(func() bool { return r.topNarrow }), func() {
 				// 顶栏收起的切换按钮挪到这里
 				modes := []option{{"paged", m.ReaderPaged()}, {"strip", m.ReaderStrip()}}
-				mode := "paged"
-				if strip {
-					mode = "strip"
-				}
-				a.panelPick("reader-mode", m.SettingsReadingMode(), modes, mode, func(v string) {
+				a.panelPick("reader-mode", m.SettingsReadingMode(), func() []option { return modes }, live(func() string {
+					if r.mode == "strip" {
+						return "strip"
+					}
+					return "paged"
+				}), func(v string) {
 					if v == "strip" {
 						a.setMode("strip")
 					} else {
 						a.setMode(r.dir)
 					}
 				})
-				if !strip {
-					a.panelPick("reader-direction", m.ReaderPageDirection(), readerDirectionOptions(m), r.dir, a.setMode)
-				}
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if strip {
+				ui.Show(live(func() bool { return r.mode != "strip" }), func() {
+					dirs := readerDirectionOptions(m)
+					a.panelPick("reader-direction", m.ReaderPageDirection(), func() []option { return dirs }, live(func() string { return r.dir }), a.setMode)
+				})
+			})
+			ui.Show(live(func() bool { return r.mode == "strip" }), func() {
 				panelGroup(m.ReaderStrip())
 				ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-					// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
-					slider(&r.stripWidth, stripMin, stripMax).Step(5).Label(m.ReaderStripWidth()).Style(style.Grow(1))
-					ui.Text(m.ReaderWidthPercent(int(math.Round(r.stripWidth)))).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
+					slider(&r.stripWidth, stripMin, stripMax, ui.SliderOptions{Step: 5}).Label(m.ReaderStripWidth()).Style(style.Grow(1))
+					ui.Text(live(func() string { return m.ReaderWidthPercent(int(math.Round(r.stripWidth))) })).
+						Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.FontFeatures("tnum"))
 				})
-				panelSwitch(m.ReaderGap(), r.gap, a.setGap)
-			} else {
+				panelSwitch(m.ReaderGap(), live(func() bool { return r.gap }), a.setGap)
+			}, func() {
 				panelGroup(m.ReaderLayout())
-				panelSwitch(m.ReaderDoublePage(), r.twoUp, a.setDouble)
-				if r.twoUp {
-					panelSwitch(m.ReaderOffsetFirst(), a.cfg.offsetFirst(), a.setOffsetFirst)
-				}
-				a.panelPick("reader-fit", m.ReaderFitGroup(), readerFitOptions(m), r.fit, a.setFit)
+				panelSwitch(m.ReaderDoublePage(), live(func() bool { return r.twoUp }), a.setDouble)
+				ui.Show(live(func() bool { return r.twoUp }), func() {
+					panelSwitch(m.ReaderOffsetFirst(), live(func() bool { return a.cfg.offsetFirst() }), a.setOffsetFirst)
+				})
+				fits := readerFitOptions(m)
+				a.panelPick("reader-fit", m.ReaderFitGroup(), func() []option { return fits }, live(func() string { return r.fit }), a.setFit)
 				panelHint(m.ReaderFitHint(zoomKeyName()))
-			}
+			})
 
 			if a.conn != nil {
 				panelGroup(m.ReaderRememberLayoutGroup())
-				panelSwitch(m.ReaderRememberLayout(), a.cfg.rememberLayout(), a.setRemember)
-				if a.cfg.rememberLayout() {
-					panelSwitch(m.ReaderThisDeviceOnly(), a.cfg.ReaderPerDevice, a.setPerDevice)
-					if a.cfg.ReaderPerDevice {
-						panelHint(m.ReaderRememberLayoutPerDeviceHint())
-					} else {
-						panelHint(m.ReaderRememberLayoutHint())
-					}
-				} else {
+				panelSwitch(m.ReaderRememberLayout(), live(func() bool { return a.cfg.rememberLayout() }), a.setRemember)
+				ui.Show(live(func() bool { return a.cfg.rememberLayout() }), func() {
+					panelSwitch(m.ReaderThisDeviceOnly(), live(func() bool { return a.cfg.ReaderPerDevice }), a.setPerDevice)
+					ui.DynamicOn(live(func() bool { return a.cfg.ReaderPerDevice }), func(perDev bool) {
+						if perDev {
+							panelHint(m.ReaderRememberLayoutPerDeviceHint())
+						} else {
+							panelHint(m.ReaderRememberLayoutHint())
+						}
+					})
+				}, func() {
 					panelHint(m.ReaderRememberLayoutOffHint())
-				}
+				})
 			}
 
 			panelGroup(m.ReaderPageProcessing())
-			enhanceMode := a.cfg.readerEnhance()
-			a.panelPick("reader-enhance", m.ReaderEnhance(), readerEnhanceOptionsFor(m, a.upscaleInstalled(), enhanceMode), enhanceMode, a.setEnhance)
-			if enhanceMode != enhanceOff {
-				panelSwitch(m.ReaderEnhanceSharpen(), a.cfg.readerSharpen(), a.setSharpen)
-				if isAIEnhance(enhanceMode) {
-					if status := a.readerUpscaleStatus(m); status != "" {
+			a.panelPick("reader-enhance", m.ReaderEnhance(), func() []option {
+				return readerEnhanceOptionsFor(m, a.upscaleInstalled(), a.cfg.readerEnhance())
+			}, live(func() string { return a.cfg.readerEnhance() }), a.setEnhance)
+			ui.Show(live(func() bool { return a.cfg.readerEnhance() != enhanceOff }), func() {
+				panelSwitch(m.ReaderEnhanceSharpen(), live(func() bool { return a.cfg.readerSharpen() }), a.setSharpen)
+				ui.DynamicOn(live(func() string {
+					if !isAIEnhance(a.cfg.readerEnhance()) {
+						return ""
+					}
+					return a.readerUpscaleStatus(m)
+				}), func(status string) {
+					if status != "" {
 						panelHint(status)
 					}
-				}
+				})
 				panelHint(m.ReaderEnhanceHint())
-			}
-			panelSwitch(m.ReaderAutoCrop(), a.cfg.ReaderCrop, a.setCrop)
-			panelSwitch(m.ReaderSplitWidePages(), a.cfg.ReaderSplit, a.setSplit)
-			switch {
-			case strip && !r.gap && (a.cfg.ReaderCrop || a.cfg.ReaderSplit):
-				panelHint(m.ReaderSeamlessHint())
-			case !strip && r.twoUp && a.cfg.ReaderSplit:
-				panelHint(m.ReaderTwoPageSplitHint())
-			}
+			})
+			panelSwitch(m.ReaderAutoCrop(), live(func() bool { return a.cfg.ReaderCrop }), a.setCrop)
+			panelSwitch(m.ReaderSplitWidePages(), live(func() bool { return a.cfg.ReaderSplit }), a.setSplit)
+			ui.DynamicOn(live(func() int {
+				switch {
+				case r.mode == "strip" && !r.gap && (a.cfg.ReaderCrop || a.cfg.ReaderSplit):
+					return 1
+				case r.mode != "strip" && r.twoUp && a.cfg.ReaderSplit:
+					return 2
+				}
+				return 0
+			}), func(kind int) {
+				switch kind {
+				case 1:
+					panelHint(m.ReaderSeamlessHint())
+				case 2:
+					panelHint(m.ReaderTwoPageSplitHint())
+				}
+			})
 			a.filterControls()
 
 			panelGroup(m.ReaderBackground())
 			a.bgSwatches()
 
 			panelGroup(m.ReaderPagingAndLoading())
-			a.panelPick("reader-tap", m.ReaderTapZones(), readerTapOptions(m), a.cfg.readerTap(), a.setTapZones)
-			if a.cfg.readerTap() == "auto" {
+			taps := readerTapOptions(m)
+			a.panelPick("reader-tap", m.ReaderTapZones(), func() []option { return taps }, live(func() string { return a.cfg.readerTap() }), a.setTapZones)
+			ui.Show(live(func() bool { return a.cfg.readerTap() == "auto" }), func() {
 				panelHint(m.ReaderTapHintAutomatic())
-			}
-			preload := m.ReaderPreloadPages()
-			if r.double() {
-				preload = m.ReaderPreloadScreenCount()
-			}
-			panelLine(preload, func() { a.preloadStepper(r.double()) })
-			panelSwitch(m.ReaderAutoNext(), a.cfg.autoNext(), a.setAutoNext)
-			panelSwitch(m.ReaderKeepAwake(), a.cfg.keepAwake(), a.setKeepAwake)
+			})
+			ui.Row().Style(style.MinHeight(36), style.Gap(12), style.Align(style.Center)).Children(func() {
+				ui.Text(live(func() string {
+					if r.double() {
+						return m.ReaderPreloadScreenCount()
+					}
+					return m.ReaderPreloadPages()
+				})).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
+				a.preloadStepperLive(live(func() bool { return r.double() }))
+			})
+			panelSwitch(m.ReaderAutoNext(), live(func() bool { return a.cfg.autoNext() }), a.setAutoNext)
+			panelSwitch(m.ReaderKeepAwake(), live(func() bool { return a.cfg.keepAwake() }), a.setKeepAwake)
 
 			if a.conn != nil {
 				a.bookmarkChips()
 			}
-
 		})
 	})
 }
 
 // 面板里的控件不缩进，分组标题去掉侧栏用的左右内边距
 func panelGroup(title string) {
-	unported("readerpanel.go:panelGroup")
+	navGroup(ui.Current().Theme(), title).Style(style.Padding(8, 0, 0))
 }
 
 func panelHint(s string) {
-	// TODO(mygo 1.0): .TextColor(kitTokens().InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary))
+	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(func() style.Color { return kitTokens().InkSecondary }))
 }
 
 func panelLine(label string, control func()) {
@@ -159,67 +188,152 @@ func panelLine(label string, control func()) {
 }
 
 // 同设置页，几选一用下拉；名称在左，与开关行对齐。
-func (a *app) panelPick(key, label string, opts []option, value string, set func(string)) {
+func (a *app) panelPick(key, label string, getOpts func() []option, value func() string, set func(string)) {
 	panelLine(label, func() {
-		cur := pick(opts, value)
-		items := make([]menuChoice, len(opts))
-		for i, o := range opts {
-			items[i] = menuChoice{label: o.label, on: i == cur, do: func() { set(o.value) }}
-		}
-		a.pickButton(key, label, opts[cur].label, false, items)
+		a.pickButtonAtLive(key, label, func() string {
+			opts := getOpts()
+			return opts[pick(opts, value())].label
+		}, nil, style.AnchorTopEnd, func() []menuChoice {
+			opts := getOpts()
+			cur := pick(opts, value())
+			items := make([]menuChoice, len(opts))
+			for i, o := range opts {
+				o := o
+				items[i] = menuChoice{label: o.label, on: i == cur, do: func() { set(o.value) }}
+			}
+			return items
+		})
 	})
 }
 
 func (a *app) bgSwatches() {
-	unported("readerpanel.go:app.bgSwatches")
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Row().Style(style.Gap(10)).Children(func() {
+		for _, o := range readerBgOptions(m) {
+			o := o
+			on := live(func() bool { return a.cfg.readerBg() == o.value })
+			ui.ButtonBase().Key("背景-"+o.value).Label(m.ReaderBackgroundSwatch(o.label)).Tooltip(o.label).Checked(on).
+				Style(
+					style.Width(swatchD), style.Height(swatchD), style.Radius(swatchD/2),
+					style.Background(func() style.Color { return readerBackground(c.Theme(), o.value) }),
+					style.BorderWidth(2),
+					style.BorderColor(func() style.Color {
+						if on() {
+							return c.Theme().Text
+						}
+						return c.Theme().Border
+					}),
+				).OnClick(act(func() { a.setReaderBg(o.value) }))
+		}
+	})
 }
 
 // 预加载是 1 到 10 的整数，阅读面板和设置页都用步进器调；double 时按屏计，按钮读法跟着换。
 func (a *app) preloadStepper(double bool) {
-	unported("readerpanel.go:app.preloadStepper")
+	a.preloadStepperLive(func() bool { return double })
+}
+
+func (a *app) preloadStepperLive(double func() bool) {
+	c := ui.Current()
+	m := locales.In(c.Locale())
+	ui.Row().Style(
+		style.Height(32), style.Padding(2), style.Radius(16), style.Gap(2), style.Align(style.Center),
+		style.Background(func() style.Color { return fillColor(c.Theme()) }),
+	).Children(func() {
+		step := func(key string, label func() string, glyph string, delta int, can func() bool) {
+			ui.ButtonBase().Key(key).Label(label).Disabled(func() bool { return !can() }).Style(
+				style.Width(28), style.Height(28), style.Radius(14),
+				style.Align(style.Center), style.Justify(style.Center),
+				style.Hover(style.Background(rowHover)),
+				style.Disabled(style.Opacity(0.4)),
+			).OnClick(act(func() { a.setPreload(a.cfg.readerPreload() + delta) })).Children(func() {
+				ui.Text(glyph).Style(style.FontSize(fontBody), style.FontWeight(600))
+			})
+		}
+		step("preload-dec", live(func() string {
+			if double() {
+				return m.ReaderDecreasePreloadScreen()
+			}
+			return m.ReaderDecreasePreload()
+		}), "−", -1, live(func() bool { return a.cfg.readerPreload() > preloadMin }))
+		ui.Text(live(func() string { return strconv.Itoa(a.cfg.readerPreload()) })).
+			Style(style.Width(24), style.TextAlign(style.Center), style.FontSize(fontBody), style.FontWeight(700), style.FontFeatures("tnum"))
+		step("preload-inc", live(func() string {
+			if double() {
+				return m.ReaderIncreasePreloadScreen()
+			}
+			return m.ReaderIncreasePreload()
+		}), "+", 1, live(func() bool { return a.cfg.readerPreload() < preloadMax }))
+	})
 }
 
 func (a *app) bookmarkChips() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	p := r.pages[r.index]
-	marks := r.d.chapters[p.ch].pageMarks
 	panelGroup(m.ReaderBookmarks())
-	if len(marks) == 0 {
-		if r.d.pageMarksTrusted() {
-			panelHint(m.ReaderBookmarkHint())
-		} else {
-			panelHint(untrustedPageMarks(m, r.d))
-		}
-		return
+	type chipState struct {
+		ch       int
+		num      int
+		rev      uint64
+		trusted  bool
+		unknown  bool
+		markCnt  int
+		total    int
+		pagesLen int
 	}
-	lo := slices.IndexFunc(r.pages, func(q page) bool { return q.ch == p.ch })
-	ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, n := range marks {
-			if n >= p.total {
-				continue
-			}
-			label := m.ReaderPage(n + 1)
-			glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), c.Theme(), n == p.num).
-				OnClick(func() { a.show(lo + n) }).
-				Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
+	ui.DynamicOn(live(func() chipState {
+		p := r.pages[r.index]
+		return chipState{
+			ch:       p.ch,
+			num:      p.num,
+			rev:      a.bookmarks.revision,
+			trusted:  r.d.pageMarksTrusted(),
+			unknown:  r.d.pageMarksUnknown,
+			markCnt:  len(r.d.chapters[p.ch].pageMarks),
+			total:    p.total,
+			pagesLen: len(r.pages),
 		}
+	}), func(st chipState) {
+		marks := r.d.chapters[st.ch].pageMarks
+		if len(marks) == 0 {
+			if st.trusted {
+				panelHint(m.ReaderBookmarkHint())
+			} else {
+				panelHint(untrustedPageMarks(m, r.d))
+			}
+			return
+		}
+		lo := slices.IndexFunc(r.pages, func(q page) bool { return q.ch == st.ch })
+		ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(func() {
+			for _, n := range marks {
+				if n >= st.total {
+					continue
+				}
+				n := n
+				label := m.ReaderPage(n + 1)
+				glassButton(ui.ButtonBase().Key(label).Label(m.ReaderJumpToBookmark(n+1)).Style(style.Height(32), style.Padding(0, 14), style.Radius(16)), c.Theme(), n == st.num).
+					OnClick(act(func() { a.show(lo + n) })).
+					Children(func() { ui.Text(label).Style(style.FontSize(fontBody), style.SingleLine(true)) })
+			}
+		})
 	})
 }
 
-func panelSwitch(label string, on bool, set func(bool)) {
-	unported("readerpanel.go:panelSwitch")
+func panelSwitch(label string, on func() bool, set func(bool)) {
+	panelLine(label, func() {
+		toggle(on, set).Label(label)
+	})
 }
 
 // 滤镜滑条绑在阅读器上，松手前每一档都存一次、重做一遍窗口里的几页。
 // 滤镜的百分比滑块，阅读器面板和设置页共用。
 func percentSlider(label string, v *float64, lo, hi float64, changed func()) {
 	ui.Row().Key(label).Style(style.Gap(12), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-		// TODO(mygo 1.0): slider no longer takes a context: give the key to the element it makes with .Key
-		slider(v, lo, hi).Step(5).Label(label).Style(style.Width(150)).OnChange(changed)
-		// TODO(mygo 1.0): .TextColor(kitTokens().InkSecondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Textf("%d%%", int(*v)).Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall), style.TextColor(kitTokens().InkSecondary), style.FontFeatures("tnum"))
+		slider(v, lo, hi, ui.SliderOptions{Step: 5}).Label(label).Style(style.Width(150)).OnChange(act(changed))
+		ui.Text(live(func() string { return fmt.Sprintf("%d%%", int(*v)) })).
+			Style(style.Width(40), style.TextAlign(style.End), style.FontSize(fontSmall),
+				style.TextColor(func() style.Color { return kitTokens().InkSecondary }), style.FontFeatures("tnum"))
 	})
 }
 
@@ -228,17 +342,17 @@ func (a *app) filterControls() {
 	r, m := a.reader, locales.In(c.Locale())
 	cf := a.cfg
 	set := func() { a.setFilters(int(r.bright), int(r.warm), cf.ReaderGray, cf.ReaderInvert) }
-	slider := func(label string, v *float64, lo, hi float64) {
+	row := func(label string, v *float64, lo, hi float64) {
 		panelLine(label, func() { percentSlider(label, v, lo, hi, set) })
 	}
-	slider(m.ReaderBrightness(), &r.bright, 30, 100)
-	slider(m.ReaderWarmth(), &r.warm, 0, 60)
-	panelSwitch(m.ReaderGrayscale(), cf.ReaderGray, func(v bool) { a.setFilters(cf.bright(), cf.ReaderWarm, v, cf.ReaderInvert) })
-	panelSwitch(m.ReaderInvert(), cf.ReaderInvert, func(v bool) { a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, v) })
-	if cf.look(false).filtered() {
-		softButton(m.ReaderResetFilters()).OnClick(func() {
+	row(m.ReaderBrightness(), &r.bright, 30, 100)
+	row(m.ReaderWarmth(), &r.warm, 0, 60)
+	panelSwitch(m.ReaderGrayscale(), live(func() bool { return cf.ReaderGray }), func(v bool) { a.setFilters(cf.bright(), cf.ReaderWarm, v, cf.ReaderInvert) })
+	panelSwitch(m.ReaderInvert(), live(func() bool { return cf.ReaderInvert }), func(v bool) { a.setFilters(cf.bright(), cf.ReaderWarm, cf.ReaderGray, v) })
+	ui.Show(live(func() bool { return cf.look(false).filtered() }), func() {
+		softButton(m.ReaderResetFilters()).OnClick(act(func() {
 			r.bright, r.warm = 100, 0
 			a.setFilters(100, 0, false, false)
-		})
-	}
+		}))
+	})
 }

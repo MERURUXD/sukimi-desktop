@@ -11,9 +11,10 @@ func unported(name string) string { return "mygo 1.0 未迁移：" + name }
 
 // legacyListState 衔接 0.11 的列表滚动控制：内持 1.0 的 ScrollState 与行跳转回调。
 type legacyListState struct {
-	Key    func(int) any
-	scroll *ui.ScrollState
-	jump   func(int, style.Alignment)
+	Key     func(int) any
+	scroll  *ui.ScrollState
+	jump    func(int, style.Alignment)
+	visible func() (int, int)
 }
 
 func (l *legacyListState) state() *ui.ScrollState {
@@ -35,6 +36,9 @@ func (l *legacyListState) ScrollTo(i int, align any) {
 }
 
 func (l *legacyListState) Visible() (int, int) {
+	if l.visible != nil {
+		return l.visible()
+	}
 	if l.scroll != nil && l.scroll.Y() > 60 {
 		return 1, 1
 	}

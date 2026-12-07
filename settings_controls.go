@@ -253,6 +253,37 @@ func (a *app) pickButtonAt(key, label, shown string, off bool, at style.Anchor, 
 	return b
 }
 
+func (a *app) pickButtonAtLive(key, label string, shown func() string, off func() bool, at style.Anchor, items func() []menuChoice) ui.Element {
+	c := ui.Current()
+	t := c.Theme()
+	m := locales.In(c.Locale())
+	hov := ui.NewSignal(false)
+	var hovBool bool
+	b := glassButton(ui.ButtonBase().Key(key).Label(func() string { return m.SettingsPickerAria(label, shown()) }).Style(
+		style.Height(32), style.MaxWidth(240), style.Padding(0, 12, 0, 14), style.Gap(6),
+		style.Radius(16), style.NoShrink(true), style.Align(style.Center),
+		style.Disabled(style.Opacity(0.45)),
+	), t, false)
+	disabledNow := false
+	if off != nil {
+		b.Disabled(off)
+		disabledNow = ui.Untrack(off)
+	}
+	b.OnHover(func(in bool) { hovBool = in; hov.Set(in) })
+	b.Children(func() {
+		ui.Text(shown).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+		animIcon(iconChevronsUpDown, 14, iconAnimOpts{Hovered: hov.Get, Opacity: 0.6, Disabled: disabledNow})
+	})
+	glyph := func() {
+		ui.Row().Style(style.Width(b.Bounds().W), style.Padding(0, 12, 0, 14), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(shown()).Style(style.FontSize(fontBody), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			ui.Icon(iconChevronsUpDown).Style(style.Width(14), style.Height(14), style.Opacity(0.6), style.NoShrink(true))
+		})
+	}
+	a.choiceMenuLive(key, b, at, label, popSource{glass: true, hovered: &hovBool, glyph: glyph}, items)
+	return b
+}
+
 func saveProblem(err string, retry func()) {
 	if err != "" {
 		settingsProblem(err, retry)

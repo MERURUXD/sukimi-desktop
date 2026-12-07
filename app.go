@@ -420,11 +420,33 @@ func (a *app) view() {
 		a.downloadFeedback()
 		a.outageFeedback()
 	})
+	motionLoop := ui.OnFrame(func(_ ui.Frame) bool {
+		if a.motion == nil {
+			return false
+		}
+		prevRun, prevScreen := a.motion.run, a.screen
+		more := a.motionTick()
+		if a.motion == nil || a.motion.run != prevRun || a.screen != prevScreen {
+			touch()
+		}
+		return more
+	})
+	ui.Watch(live(func() *readerMotion { return a.motion }), func(m, _ *readerMotion) {
+		if m != nil {
+			motionLoop.Start()
+		}
+	})
 
 	themeScope(func() {
 		ui.DynamicOn(live(func() screen {
 			if a.screen == screenOffline && a.off == nil {
 				return screenConnect
+			}
+			// 刚进阅读器时先按主界面再画一帧，给展开过渡截存底图
+			if a.screen == screenReader {
+				if m := a.motion; m != nil && !m.exit && !m.run {
+					return screenMain
+				}
 			}
 			return a.screen
 		}), func(sc screen) {
@@ -504,6 +526,14 @@ func (a *app) mainView() {
 	})
 
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background))
+	ui.Effect(func() {
+		epoch.Get()
+		if m := a.motion; m != nil && !m.exit && !m.run {
+			root.Effect(shotCamera{&m.screenShot})
+		} else {
+			root.Effect(nil)
+		}
+	})
 	rootSize := root.Size()
 	root.Children(func() {
 		// 仅 Draw 阶段能读取缩放比，供封面尺寸计算
