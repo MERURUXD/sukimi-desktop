@@ -403,7 +403,7 @@ func TestUpscaleReevaluatesOnZoom(t *testing.T) {
 	}
 
 	// 放大页面至 3x，使目标渲染高度超过阈值后应自动重新评估并走 AI 超分
-	h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 3.0)
+	act(func() { h.a.reader.zoomAt(h.a.reader.viewW/2, h.a.reader.viewH/2, 3.0) })()
 	h.tt.Frame()
 	h.until("放大后自动触发 AI 超分", func() bool {
 		p := h.a.reader.pages[0]

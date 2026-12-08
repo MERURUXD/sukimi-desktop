@@ -104,7 +104,7 @@ func TestShikiChangePassword(t *testing.T) {
 	if _, err := h.store.Load(); err == nil {
 		t.Fatal("旧令牌还留着")
 	}
-	h.a.username = ""
+	act(func() { h.a.username = "" })()
 	h.shikiLogin("读者乙", "reader-pass-2")
 }
 
