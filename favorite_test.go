@@ -270,6 +270,7 @@ func TestFilterCountOnMarkTabs(t *testing.T) {
 	h.fake.SetGlobalMeta(favoriteKey(3), "1800000000")
 	h.fake.SetGlobalMeta(laterKey(1), "1800000000")
 	h.fake.SetGlobalMeta(laterKey(9), "1800000000") // 书库外的也列在稍后再看里
+	h.tt.SetSize(1400, 700)                         // 两个标记标签都露在分类栏里才点得到
 	h.connect()
 	h.until("两个标签", func() bool { return h.tt.HasText(zh.LibraryFavoriteTab(1)) && h.tt.HasText(zh.LibraryLaterTab(2)) })
 	for _, tc := range []struct {
