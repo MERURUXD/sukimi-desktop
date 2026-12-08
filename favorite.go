@@ -274,8 +274,8 @@ func (a *app) awayView(w float32) {
 				barW := min(420, max(ww-sideRoom-2*edge, 120))
 				left := sideRoom + max(0, (ww-sideRoom-barW)/2)
 				bottom := float32(20)
-				if a.floor > 0 {
-					bottom = a.floor + 12
+				if f := a.bottomFloor(); f > 0 {
+					bottom = f + 12
 				}
 				return s.Of(s.Left(left), s.Bottom(bottom), s.Width(barW))
 			}),

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/MERURUXD/sukimi-desktop/locales"
@@ -41,10 +42,35 @@ func (a *app) toast(t ui.Toast) {
 	}
 }
 
-// raiseFloor 登记窗口底部浮条（多选操作条等）离底边的高度，提示条叠在它们上面。
+// raiseFloor 登记正在建的底部浮条（多选操作条等）离底边的高度，提示条叠在它们上面；浮条拆掉时撤销。
+// 最高处跟着浮条的挂上与拆掉变，是视图结构本身的状态，所以允许在建视图时写。
 func (a *app) raiseFloor(top float32) {
-	a.floor = max(a.floor, top)
+	mark := &top
+	a.floorMarks = append(a.floorMarks, mark)
+	a.syncFloor()
+	ui.OnCleanup(func() {
+		a.floorMarks = slices.DeleteFunc(a.floorMarks, func(m *float32) bool { return m == mark })
+		a.syncFloor()
+	})
 }
+
+func (a *app) syncFloor() {
+	var top float32
+	for _, m := range a.floorMarks {
+		top = max(top, *m)
+	}
+	a.floorSignal().Set(top)
+}
+
+func (a *app) floorSignal() *ui.Signal[float32] {
+	if a.floorTop == nil {
+		a.floorTop = ui.NewSignal(float32(0)).OwnedWrite()
+	}
+	return a.floorTop
+}
+
+// bottomFloor 是挂着的底部浮条里最高的离底边高度，没有时为 0。
+func (a *app) bottomFloor() float32 { return a.floorSignal().Get() }
 
 const toastFade = 200 * time.Millisecond
 
@@ -91,7 +117,7 @@ func (a *app) toastView() {
 				}
 				return edge
 			})),
-			s.PaddingBottom(live(func() float32 { return max(a.floor, 8) + 12 })),
+			s.PaddingBottom(func() float32 { return max(a.bottomFloor(), 8) + 12 }),
 			s.Align(s.Center), s.Gap(8),
 		)
 	}, func(p ui.ToastParts) {

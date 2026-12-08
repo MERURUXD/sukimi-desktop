@@ -494,7 +494,6 @@ func (l *labState) view() {
 	root.Children(func() {
 		ui.DynamicOn(look.Get, func(labLook) {
 			defer l.buildTimer()()
-			l.host.floor = 0
 			l.backdropLayer()
 			l.stageView()
 			l.host.windowChrome()

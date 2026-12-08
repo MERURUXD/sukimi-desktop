@@ -182,10 +182,11 @@ type app struct {
 	marks           markState
 	laterList       laterList
 	awayState       awayState
-	nsfwRevealed    bool       // Shift + H 临时显示全部 NSFW，不持久化
-	toasts          []ui.Toast // 等下一帧交给窗口的提示，见 feedback.go
-	floor           float32    // 本帧底部浮条的最高处，提示条叠在上面
-	toastsReset     bool       // 换了会话，下一帧关掉正显示的提示
+	nsfwRevealed    bool                // Shift + H 临时显示全部 NSFW，不持久化
+	toasts          []ui.Toast          // 等下一帧交给窗口的提示，见 feedback.go
+	floorMarks      []*float32          // 挂着的底部浮条各自离底边的高度，见 raiseFloor
+	floorTop        *ui.Signal[float32] // floorMarks 里的最高处，提示条叠在上面
+	toastsReset     bool                // 换了会话，下一帧关掉正显示的提示
 	tagQueue        []tagWrite
 	tagBusy         bool
 	tagOriginals    map[string]bool
@@ -467,8 +468,6 @@ func (a *app) view() {
 			return screenKey{sc: sc}
 		}), func(k screenKey) {
 			sc := k.sc
-			// 底部浮条每轮重建重算。只增不清的话，关过阅读器之后提示条的命中区一直盖住侧栏底部。
-			a.floor = 0
 			switch sc {
 			case screenConnect:
 				a.connectView()
