@@ -430,6 +430,7 @@ func capsuleTabsWith(selected *int, opts capsuleTabsOpts, labels ...string) ui.E
 				if idx := nearestSegIndex(spans, dragTargetX+dragTargetW*0.5); idx >= 0 && idx != sig.Peek() {
 					*selected = idx
 					sig.Set(idx)
+					track.SetChanged()
 					touch()
 				}
 			}
