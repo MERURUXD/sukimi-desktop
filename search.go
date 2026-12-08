@@ -226,6 +226,7 @@ type searchListRow struct {
 	kind uint8 // 0=header, 1=library, 2=source group, 3=footer
 	hit  *searchHit
 	idx  int
+	cols int // 每组摆几张；宽度一变行就要重建
 }
 
 func (a *app) searchView() {
@@ -239,32 +240,31 @@ func (a *app) searchView() {
 	a.searchSources(s)
 	scroll := s.list.state()
 
+	box := ui.Box().Style(style.Grow(1))
+	boxSize := box.Size()
+	winSize := c.Size()
 	rowsMemo := ui.NewMemoFunc(func() []searchListRow {
 		epoch.Get()
-		lib := a.libraryHits(s.q, s.perRow())
+		bw := boxSize.Get().Width
+		if bw <= 0 {
+			bw = winSize.Get().Width
+		}
+		if w := bw - pageLeft - shelfRight; w > 0 {
+			s.cols = tileCols(w)
+		}
+		cols := s.perRow()
 		groups, _, _ := s.shown()
 		out := make([]searchListRow, 0, 3+len(groups))
 		out = append(out, searchListRow{key: 0, kind: 0})
-		out = append(out, searchListRow{key: 1, kind: 1})
+		out = append(out, searchListRow{key: 1, kind: 1, cols: cols})
 		for i, h := range groups {
-			out = append(out, searchListRow{key: 100 + i, kind: 2, hit: h, idx: i})
+			out = append(out, searchListRow{key: 100 + i, kind: 2, hit: h, idx: i, cols: cols})
 		}
 		out = append(out, searchListRow{key: -1, kind: 3})
-		_ = lib
 		return out
-	}, func(a, b []searchListRow) bool {
-		if len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if a[i].key != b[i].key || a[i].kind != b[i].kind || a[i].hit != b[i].hit {
-				return false
-			}
-		}
-		return true
-	})
+	}, slices.Equal)
 
-	ui.Box().Style(style.Grow(1)).Children(func() {
+	box.Children(func() {
 		list := ui.List(rowsMemo.Get, func(r searchListRow) int { return r.key }, func(r searchListRow, _ ui.ListRow) {
 			switch r.kind {
 			case 0:
@@ -343,12 +343,6 @@ func (a *app) searchGroup(s *search, h *searchHit, lib []*manga) {
 		}
 	}
 	group := ui.Column().Style(style.Padding(28, shelfRight, 0, pageLeft), style.Gap(10))
-	groupSize := group.Size()
-	ui.Effect(func() {
-		if w := groupSize.Get().Width - pageLeft - shelfRight; w > 0 {
-			s.cols = tileCols(w)
-		}
-	})
 	cols := s.perRow()
 	group.Children(func() {
 		var right func()

@@ -194,3 +194,17 @@ func TestDetailFooterFollowsSelection(t *testing.T) {
 		t.Error("退出多选后提示还在")
 	}
 }
+
+// 详情页多选时右键章节没有菜单项：不能留下一个看不见又关不掉的菜单，提示条会一直让着它。
+func TestEmptyContextMenuIsNotOpened(t *testing.T) {
+	h := detailHarness(t, 3)
+	act(func() { h.a.detail.picking = true })()
+	h.tt.Frame()
+	if err := h.tt.RightClick(h.a.detail.chapters[0].name); err != nil {
+		t.Fatal(err)
+	}
+	h.tt.Frame()
+	if h.a.anyMenuOpen() {
+		t.Error("没有菜单项却算作菜单开着")
+	}
+}

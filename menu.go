@@ -53,20 +53,28 @@ const (
 	popMenuW  = 220
 )
 
+// setMenu 打开右键菜单。没有可选项时不开：开着的菜单会压住提示条，
+// 而空菜单没有面板，点外面和 Esc 都关不掉它。
+func (a *app) setMenu(m *popMenu) {
+	if len(m.items) > 0 {
+		a.menu = m
+	}
+}
+
 func (a *app) openMenuAtPoint(at ui.Point, key any, label string, items []menuItem) {
-	a.menu = &popMenu{key: key, x: at.X, y: at.Y, label: label, items: items, ox: at.X, oy: at.Y}
+	a.setMenu(&popMenu{key: key, x: at.X, y: at.Y, label: label, items: items, ox: at.X, oy: at.Y})
 }
 
 func (a *app) openMenuAt(e ui.Element, key any, label string, items []menuItem, byKey bool) {
 	b := e.Bounds()
 	x, y := b.X+60, b.Y+b.H-8
-	a.menu = &popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y}
+	a.setMenu(&popMenu{key: key, x: x, y: y, label: label, items: items, ox: x, oy: y})
 }
 
 func (a *app) openMenuBelow(e ui.Element, key any, label string, items []menuItem) {
 	b := e.Bounds()
-	a.menu = &popMenu{key: key, x: b.X + b.W, y: b.Y + b.H + 4, alignRight: true, label: label, items: items,
-		ox: b.X + b.W, oy: b.Y + b.H}
+	a.setMenu(&popMenu{key: key, x: b.X + b.W, y: b.Y + b.H + 4, alignRight: true, label: label, items: items,
+		ox: b.X + b.W, oy: b.Y + b.H})
 }
 
 // anyMenuOpen 报告是否开着右键菜单或下拉菜单。
@@ -103,7 +111,7 @@ func (a *app) menuView(w, h float32) {
 	c := ui.Current()
 	winSize := c.Size()
 	ui.DynamicOn(live(func() *popMenu { return a.menu }), func(m *popMenu) {
-		if m == nil || len(m.items) == 0 {
+		if m == nil {
 			return
 		}
 		t := ui.Untrack(c.Theme)
