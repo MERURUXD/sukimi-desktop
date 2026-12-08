@@ -519,7 +519,10 @@ func (a *app) homeCardView(p *homePage, d *homeDrag, grid ui.Element, frame *ui.
 					return strconv.Itoa(int(width()))
 				}
 				return k.block.sig + strconv.FormatBool(p.editing)
-			}, func(string) { face() })
+			}, func(string) {
+				// 这一支只按 sig 重建，里面读排法不订阅
+				ui.Untrack(func() bool { face(); return true })
+			})
 		})
 		// 把手上有进行中的按压，只在显隐或档位变了时重建
 		ui.DynamicOn(func() home.Span {

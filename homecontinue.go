@@ -116,7 +116,7 @@ func (a *app) continueBlock(p *homePage, w float32) (homeBlock, bool) {
 		case ok:
 			a.contCard(p, w)
 		case !p.loaded || a.homeHidePending():
-			ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Background(homeCardColor(c.Theme())), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
+			ui.Column().Style(style.Grow(1), style.Radius(chromeR), style.Background(homeCardColor(ui.Untrack(c.Theme))), style.Align(style.Center), style.Justify(style.Center)).Children(func() { spinner() })
 		default:
 			a.contEmpty(p, w)
 		}
