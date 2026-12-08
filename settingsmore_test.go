@@ -13,6 +13,7 @@ import (
 func openSettingsTab(h *harness, id string) {
 	h.t.Helper()
 	h.a.section, h.a.settingsTab = sectionSettings, id
+	touch()
 	h.tt.Frame()
 }
 

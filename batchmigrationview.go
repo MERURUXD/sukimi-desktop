@@ -75,7 +75,11 @@ func (a *app) batchMigrationView() {
 			if open || a.batchMig != b {
 				return
 			}
+			// live 订阅 epoch。关着且仍在忙时条件一直成立，每次 touch 再 touch 会让效果互相唤醒。
 			if b.busy() {
+				if b.keep {
+					return
+				}
 				b.keep = true // 搜索、迁移中按 Esc 或点外面关掉的：在后台做完，留着结果
 				touch()
 				return
