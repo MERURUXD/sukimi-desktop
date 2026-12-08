@@ -358,7 +358,7 @@ func TestOfflineShelfStopsDownloadPoll(t *testing.T) {
 	h.click(zh.ServerLostReadOffline())
 	h.until("进离线书架", func() bool { return h.a.screen == screenOffline })
 
-	later := time.Now().Add(downloadsPoll + 500*time.Millisecond)
+	later := time.Now().Add(10 * downloadsPoll)
 	h.until("过了一个轮询间隔", func() bool { return time.Now().After(later) })
 }
 
