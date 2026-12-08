@@ -46,8 +46,19 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 			content := ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1),
 				s.Dynamic(func() s.Attr { return popBodyStyle(view.Get(), radius) }))
 			content.Children(func() {
+				// 减少动画时收起只淡出空面板：内容撤掉、尺寸留着。
+				reduce := kitPrefs().ReduceMotion
+				dropped := live(func() bool { return reduce && !*open })
 				ui.Column().Style(s.Shrink(1), s.MinHeight(0),
-					s.Dynamic(func() s.Attr { return s.Blur(popBodyBlur(view.Get())) })).Children(body)
+					s.Dynamic(func() s.Attr { return s.Blur(popBodyBlur(view.Get())) }),
+					s.Dynamic(func() s.Attr {
+						if card := m.lastFrame.CardRect; dropped() && card.W > 0 && card.H > 0 {
+							return s.Of(s.Width(card.W), s.Height(card.H))
+						}
+						return s.Of()
+					})).Children(func() {
+					ui.Show(func() bool { return !dropped() }, body)
+				})
 			})
 			ui.Effect(func() { content.Effect(popBodyMask(view.Get())) })
 
