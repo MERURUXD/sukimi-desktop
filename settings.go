@@ -422,11 +422,16 @@ func (a *app) readSettings() {
 		a.layoutIndexRow()
 	})
 	settingsSection("", "", func() {
+		// 双页时这个数按屏计（见 reader.perScreen），单位跟着默认阅读方式走
+		double := live(func() bool { return a.cfg.ReaderDouble && a.cfg.reading() != "strip" })
 		settingLine(func() {
-			settingName(m.SettingsPreload())
-		}, func() {
-			a.preloadStepper(a.cfg.ReaderDouble && a.cfg.reading() != "strip")
-		})
+			settingName(func() string {
+				if double() {
+					return m.SettingsPreloadScreenCount()
+				}
+				return m.SettingsPreload()
+			})
+		}, func() { a.preloadStepper(double) })
 		settingSwitchKey("settings-auto-next", m.SettingsAutoNext(), "", live(func() bool { return a.cfg.autoNext() }), nil, a.setAutoNext)
 		settingSwitchKey("settings-keep-awake", m.SettingsKeepAwake(), "", live(func() bool { return a.cfg.keepAwake() }), nil, a.setKeepAwake)
 		a.pageCacheRow()

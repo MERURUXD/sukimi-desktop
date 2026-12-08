@@ -275,8 +275,10 @@ func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
 	if h.tt.HasText(zh.ReaderSeamlessHint()) {
 		t.Fatal("无缝长条下裁剪与拆分均关闭时不应显示无缝禁用提示")
 	}
-	h.a.cfg.ReaderPerDevice = true
-	h.a.cfg.ReaderSplit = true
+	act(func() {
+		h.a.cfg.ReaderPerDevice = true
+		h.a.cfg.ReaderSplit = true
+	})()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.ReaderRememberLayoutPerDeviceHint()) || h.tt.HasText(zh.ReaderRememberLayoutHint()) {
 		t.Fatalf("开启仅限本机后仍显示各设备通用提示：%q", h.tt.Texts())

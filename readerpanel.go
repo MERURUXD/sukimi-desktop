@@ -159,7 +159,7 @@ func (a *app) readerSettingsBody() {
 					}
 					return m.ReaderPreloadPages()
 				})).Style(style.FontSize(fontBody), style.Grow(1), style.MinWidth(0))
-				a.preloadStepperLive(live(func() bool { return r.double() }))
+				a.preloadStepper(live(func() bool { return r.double() }))
 			})
 			panelSwitch(m.ReaderAutoNext(), live(func() bool { return a.cfg.autoNext() }), a.setAutoNext)
 			panelSwitch(m.ReaderKeepAwake(), live(func() bool { return a.cfg.keepAwake() }), a.setKeepAwake)
@@ -230,11 +230,7 @@ func (a *app) bgSwatches() {
 }
 
 // 预加载是 1 到 10 的整数，阅读面板和设置页都用步进器调；double 时按屏计，按钮读法跟着换。
-func (a *app) preloadStepper(double bool) {
-	a.preloadStepperLive(func() bool { return double })
-}
-
-func (a *app) preloadStepperLive(double func() bool) {
+func (a *app) preloadStepper(double func() bool) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(

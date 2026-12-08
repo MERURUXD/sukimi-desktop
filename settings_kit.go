@@ -157,7 +157,7 @@ func settingRowWith(label, hint string, o settingOpts, control func()) ui.Elemen
 	}, control)
 }
 
-func settingName(s string) ui.Element {
+func settingName[V ui.StringValue](s V) ui.Element {
 	return ui.Text(s).Style(style.FontSize(fontBody), style.FontWeight(500))
 }
 
