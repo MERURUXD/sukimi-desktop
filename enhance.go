@@ -1,7 +1,6 @@
 package main
 
 import (
-	"slices"
 	"sync"
 
 	"github.com/egoist/mygo/style"
@@ -230,7 +229,7 @@ func (a *app) pageArtView(p page, half int, draw func(pageArt)) {
 		epoch.Get()
 		// 页要现取：超分结果是建好之后才写进页表的
 		cur := p
-		if i := slices.IndexFunc(r.pages, func(q page) bool { return q.key(r.d) == at }); i >= 0 && r.pages[i].image != nil {
+		if i := r.find(at); i >= 0 && r.pages[i].image != nil {
 			cur = r.pages[i]
 		}
 		mode := a.cfg.readerEnhance()

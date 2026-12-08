@@ -47,8 +47,15 @@ type page struct {
 	upscaleLook     pageLook
 }
 
-// 接上前后章节后仍不变，长条 ListState 依赖它保持滚动位置。
-func (p page) key(d *detail) any { return [2]int{d.chapters[p.ch].id, p.num} }
+// pageKey 是章节 ID 与页号：接上前后章节、下标挪动后仍指同一页，长条列表也按它保持滚动位置。
+type pageKey [2]int
+
+func (p page) key(d *detail) pageKey { return pageKey{d.chapters[p.ch].id, p.num} }
+
+// find 返回 k 这一页现在的下标，已不在页表里时为 -1。异步回调和建好后留着的控件都按键找回页，不信建立时的下标。
+func (r *reader) find(k pageKey) int {
+	return slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == k })
+}
 
 type upscaleViewKey struct {
 	viewW, viewH float32
@@ -565,7 +572,7 @@ func (a *app) loadPage(i int) {
 				return
 			}
 			// 接上前后几话会挪动下标，按 key 找回这一页
-			k := slices.IndexFunc(r.pages, func(p page) bool { return p.key(r.d) == key })
+			k := r.find(key)
 			if k < 0 || r.pages[k].reload != want.reload {
 				return
 			}
@@ -633,9 +640,12 @@ func sniff(data []byte) string {
 	return http.DetectContentType(data)
 }
 
-func (a *app) retryPage(i int) {
-	a.reader.pages[i].err = nil
-	a.readerMoved()
+func (a *app) retryPage(k pageKey) {
+	r := a.reader
+	if i := r.find(k); i >= 0 {
+		r.pages[i].err = nil
+		a.readerMoved()
+	}
 }
 
 func (a *app) turn(delta int) {
@@ -1196,7 +1206,8 @@ func (a *app) pageBody(i int) {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(80, 24)).Children(func() {
 			ui.Text(m.ReaderPageLoadFailed()).Style(style.TextColor(ink))
 			ui.Text(msg(m)).Style(style.TextColor(muted), style.MaxWidth(560), style.TextAlign(style.Center))
-			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(i) }))
+			at := a.reader.pages[i].key(a.reader.d)
+			ui.Button(m.ReaderRetry()).OnClick(act(func() { a.retryPage(at) }))
 		})
 		return
 	}
@@ -1239,7 +1250,7 @@ func (a *app) pagedView(showTurn func() bool) {
 			out := make([]pageSlot, 0, len(sp))
 			for _, i := range sp {
 				q := r.pages[i]
-				s := pageSlot{at: q.key(r.d).([2]int), image: q.image, failed: q.err != nil, halved: r.halved()}
+				s := pageSlot{at: q.key(r.d), image: q.image, failed: q.err != nil, halved: r.halved()}
 				if s.halved {
 					s.half = r.half
 				}
@@ -1248,9 +1259,7 @@ func (a *app) pagedView(showTurn func() bool) {
 			return out
 		})
 		// 行按页认；找回下标时页表可能已经接过前后章节。
-		index := func(at [2]int) int {
-			return slices.IndexFunc(r.pages, func(q page) bool { return q.key(r.d).([2]int) == at })
-		}
+		index := r.find
 		shown := func() (zoomPose, float32, float32) {
 			epoch.Get()
 			frame.Get()
@@ -1370,19 +1379,17 @@ func (a *app) stripTap(ev ui.InputEvent) {
 func (a *app) stripView() {
 	c := ui.Current()
 	r, m := a.reader, locales.In(c.Locale())
-	keys := ui.NewMemoFunc(func() [][2]int {
+	keys := ui.NewMemoFunc(func() []pageKey {
 		epoch.Get()
-		out := make([][2]int, len(r.pages))
+		out := make([]pageKey, len(r.pages))
 		for i, p := range r.pages {
-			out[i] = p.key(r.d).([2]int)
+			out[i] = p.key(r.d)
 		}
 		return out
 	}, slices.Equal)
-	index := func(at [2]int) int {
-		return slices.IndexFunc(r.pages, func(q page) bool { return q.key(r.d).([2]int) == at })
-	}
+	index := r.find
 
-	lst := ui.List(keys, func(at [2]int) [2]int { return at }, func(at [2]int, _ ui.ListRow) {
+	lst := ui.List(keys, func(at pageKey) pageKey { return at }, func(at pageKey, _ ui.ListRow) {
 		row := ui.Column().Style(
 			style.Width(style.Fill), style.Align(style.Center),
 			style.Dynamic(func() style.Attr {
@@ -2127,7 +2134,7 @@ func (a *app) halfImage(p page, half int) ui.Element {
 
 // pageSlot 是一页画面要不要重建的依据：画面只在这些变了时换元素。
 type pageSlot struct {
-	at     [2]int
+	at     pageKey
 	image  *ui.Bitmap
 	failed bool
 	halved bool

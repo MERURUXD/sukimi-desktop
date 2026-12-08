@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/MERURUXD/sukimi-desktop/internal/suwayomi/apitest"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -60,3 +61,25 @@ func TestStripJumpAlignsVisiblePageToTop(t *testing.T) {
 	})
 }
 
+// 往回接上一话挪动了下标，错误页的重试仍要重新请求它自己那一页。
+func TestStripRetryAfterPrependReloadsFailedPage(t *testing.T) {
+	h := progressHarness(t, 2)
+	h.fake.Pages, h.fake.PageWidth, h.fake.PageHeight = 3, 400, 100
+	h.fake.SetBadPages(map[int]bool{0: true})
+	h.a.cfg.Reading = "strip"
+	h.read("第 2 话 · 已读")
+	r := h.a.reader
+	h.until("第 2 话第 1 页失败", func() bool { return h.tt.HasText(zh.ReaderPageLoadFailed()) })
+	h.fake.SetBadPages(nil)
+	h.tt.Key(0, ui.KeyPageUp)
+	h.until("接上第 1 话", func() bool { return r.pages[0].ch == 0 && r.pages[0].image != nil })
+	failed := pageKey{apitest.ChapterID(2, 2), 0}
+	if i := r.find(failed); i < 0 || r.pages[i].err == nil {
+		t.Fatalf("第 2 话第 1 页应仍是错误页：%d", i)
+	}
+	// 错误页按未知宽高比占位，很高：把它顶到上沿，重试按钮才不在底栏下面
+	h.post(act(func() { r.list.ScrollTo(r.find(failed), style.Start) }))
+	h.until("错误页在上沿", func() bool { first, _ := r.list.Visible(); return first == r.find(failed) })
+	h.click(zh.ReaderRetry())
+	h.until("重试后显示", func() bool { i := r.find(failed); return i >= 0 && r.pages[i].image != nil })
+}
