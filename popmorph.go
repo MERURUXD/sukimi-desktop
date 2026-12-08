@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -29,14 +30,45 @@ type popView struct {
 
 func (v popView) slide() bool { return v.slid }
 
+// popPane 是一个挂着的弹出面板，供父面板收起时找到嵌在里面的子面板。
+type popPane struct {
+	window *ui.Context
+	motion *popMotion
+	open   *bool
+	anchor ui.Element
+	parent *popPane // 非空表示正跟着父面板收起
+}
+
+var popPanes []*popPane
+
+// dismissNested 关掉锚点落在 box（父面板）里的子面板，让它们随父面板的内容淡出。
+func (pane *popPane) dismissNested(box ui.Rect) {
+	for _, child := range popPanes {
+		if child == pane || child.parent != nil || child.window != pane.window || !child.anchor.Valid() {
+			continue
+		}
+		a := child.anchor.Bounds()
+		x, y := a.X+a.W*0.5, a.Y+a.H*0.5
+		if a.W > 0 && x >= box.X && x <= box.X+box.W && y >= box.Y && y <= box.Y+box.H {
+			child.parent = pane
+			*child.open = false
+			touch()
+		}
+	}
+}
+
 // popMorph 统一接管弹出面板的玻璃表面、水滴融合形变、图标过渡与内容裁剪。
 // 调用处只建一次：开合仍由 *open 决定；帧循环推进引擎，无状态的装饰图层按帧重建，
 // 带滚动与焦点的内容只建一次、靠样式绑定跟帧。
-// TODO(mygo 1.0 试点): 嵌套子菜单随父面板收起的传递尚未移植。
 func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius float32, place func() ui.Placement, panel func(p ui.Element), body func()) {
 	ui.Show(live(func() bool { return *open || !m.closed() }), func() {
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
 			panel(p)
+			pane := &popPane{window: ui.Current(), motion: m, open: open, anchor: anchor}
+			popPanes = append(popPanes, pane)
+			ui.OnCleanup(func() { popPanes = slices.DeleteFunc(popPanes, func(o *popPane) bool { return o == pane }) })
+			fade := ui.NewSignal(float32(1))
+			p.Style(s.Opacity(fade.Get))
 			p.OnPressOutside(act(func() { *open = false }))
 			// 浮层快捷键先于下层对话框的 Esc（窗口快捷键排在它后面）；收起途中不挂，免得多吃一次 Esc。
 			ui.Show(live(func() bool { return *open }), func() {
@@ -101,7 +133,24 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 					cfg.CardRect = ui.Rect{W: box.W, H: box.H}
 					cfg.ExternalTrigger = !covered
 				}
+				// 跟随父面板收起；父面板收完或中途重开，子面板都直接撤掉
+				if parent := pane.parent; parent != nil {
+					if *open {
+						pane.parent = nil
+						fade.Set(1)
+					} else if reveal := parent.motion.lastFrame.ContentReveal; !*parent.open && reveal > 0.01 && !parent.motion.closed() {
+						fade.Set(min(reveal, 1))
+						return true
+					} else {
+						m.resetToClosed(cfg)
+						touch()
+						return false
+					}
+				}
 				f := m.update(frame.Now, cfg)
+				if !*open && ready {
+					pane.dismissNested(box)
+				}
 				view.Set(popView{f: f, box: box, a: a, ready: ready, slid: src.slide})
 				hide(ready && !src.slide && f.Phase != popClosed && popHidesAnchor(f, src, covered))
 				if f.Phase == popClosed {
