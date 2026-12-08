@@ -37,13 +37,19 @@ func popMorph(anchor ui.Element, open *bool, m *popMotion, src popSource, radius
 	ui.Show(live(func() bool { return *open || !m.closed() }), func() {
 		ui.AttachTo(anchor, place(), func(p ui.Element) {
 			panel(p)
-			p.IgnoreInput(live(func() bool { return !*open }))
+			// 收起中的面板仍盖着触发按钮，而浮层面板整个矩形都拦指针（忽略输入也一样）：
+			// 内容忽略输入，点在按钮位置时由面板代它重新打开。
+			p.OnPointer(func(e ui.PointerEvent) {
+				if e.Kind == ui.PointerRelease && e.Button == 0 && !*open && anchor.Bounds().Contains(e.Window) {
+					act(func() { *open = true })()
+				}
+			})
 			p.OnPressOutside(act(func() { *open = false }))
 			ui.Shortcut(0, ui.KeyEscape, act(func() { *open = false }))
 
 			view := ui.NewSignalFunc(popView{}, nil)
 			ui.Dynamic(func() { popLayers(view.Get(), src, radius) })
-			content := ui.Column().Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1),
+			content := ui.Column().IgnoreInput(live(func() bool { return !*open })).Style(s.Shrink(1), s.MinHeight(0), s.ZIndex(1),
 				s.Dynamic(func() s.Attr { return popBodyStyle(view.Get(), radius) }))
 			content.Children(func() {
 				// 减少动画时收起只淡出空面板：内容撤掉、尺寸留着。

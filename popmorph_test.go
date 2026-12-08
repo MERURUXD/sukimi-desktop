@@ -117,7 +117,7 @@ func TestFilterPanelGrowsFromButton(t *testing.T) {
 	idle()
 	h.tt.Key(0, ui.KeyEscape)
 	h.tt.Advance(160 * time.Millisecond)
-	h.click(zh.LibraryFilter())
+	clickSpot(h, zh.LibraryFilter())
 	if !h.a.filterOpen {
 		t.Fatal("关到一半点按钮没重新打开")
 	}
@@ -343,14 +343,14 @@ func TestPopMorphRapidInterruptions(t *testing.T) {
 				t.Fatalf("第 %d 次 Esc 打断未进入关闭", round+1)
 			}
 		} else {
-			h.click(zh.LibraryFilter())
+			clickSpot(h, zh.LibraryFilter())
 			h.tt.Advance(32 * time.Millisecond)
 			if !h.a.filterOpen {
 				t.Fatalf("第 %d 次点击重开未进入打开", round+1)
 			}
 		}
 	}
-	h.click(zh.LibraryFilter())
+	clickSpot(h, zh.LibraryFilter())
 	h.tt.Advance(time.Second)
 	if !h.a.filterOpen || h.a.filterMotion.phase != popOpen {
 		t.Fatalf("连续打断后重开未停稳：open=%v phase=%v", h.a.filterOpen, h.a.filterMotion.phase)

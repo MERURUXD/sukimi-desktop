@@ -159,13 +159,13 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 			s.Width(func() s.Length { return s.Px(max(width(), b.Bounds().W)) }),
 			s.MaxHeight(menuMaxH),
 		)
-	}, func() {
-		// 面板内容撤掉时已经收完，菜单随之删掉
+		// 面板撤掉时已经收完，菜单随之删掉。挂在面板上而不是内容上：减少动画时内容先撤。
 		ui.OnCleanup(func() {
 			if !m.open && m.motion.closed() && a.menus[key] == m {
 				delete(a.menus, key)
 			}
 		})
+	}, func() {
 		items := getItems()
 		tall := float32(2 * menuPad)
 		for _, it := range items {
@@ -214,6 +214,12 @@ func (a *app) menuPanelLive(m *choiceMenu, key string, b ui.Element, at s.Anchor
 		host := ui.Column().Style(s.Shrink(1), s.MinHeight(0))
 		if !search {
 			host.AutoFocus()
+			// 收起途中重开时面板还在，AutoFocus 不会再生效。
+			ui.Watch(live(func() bool { return m.open }), func(open, was bool) {
+				if open && !was {
+					host.Focus()
+				}
+			})
 		}
 		host.OnShortcut(0, ui.KeyDown, func() { step(1) })
 		host.OnShortcut(0, ui.KeyUp, func() { step(-1) })
