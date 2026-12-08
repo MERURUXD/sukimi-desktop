@@ -326,7 +326,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 1400, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("背景滚出视野", func() bool {
-		return h.a.detail.scroll.Y() >= 720
+		return h.a.detail.list.state().Y() >= 720
 	})
 	scrolledImg := h.tt.Image()
 	bgPix := scrolledImg.RGBAAt(2, 200)
@@ -345,7 +345,7 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, -2000, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("滚回顶部", func() bool {
-		return h.a.detail.scroll.Y() == 0
+		return h.a.detail.list.state().Y() == 0
 	})
 	tBack := h.a.detail.flowTime
 	h.tt.Advance(600 * time.Millisecond)

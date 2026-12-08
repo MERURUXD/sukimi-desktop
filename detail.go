@@ -55,7 +55,6 @@ type detail struct {
 	lastRead       int       // 服务端可能对未读作品也返回此字段，需配合 lastReadAt 判断
 	chapters       []chapter // 按来源顺序从旧到新
 	list           legacyListState
-	scroll         ui.ScrollState
 	rows           []int // 列表第 k 行对应 chapters[rows[k-2]]
 	opened         time.Time
 	heroEl         ui.Element // 大封面；返回时从它现在的位置起飞
@@ -554,25 +553,54 @@ func (a *app) detailBackdrop(h float32) {
 				clear := t.Background
 				clear.A = 0
 				alpha := pickAlpha(t.Dark, 0.6, 0.5)
+				reduce := kitPrefs().ReduceMotion
+				fill := style.Of(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
 				ui.Show(live(func() bool { return d.m.palette.ok }), func() {
-					ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).Draw(func(p *ui.Painter, rect ui.Rect) {
-						paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), alpha)
+					active, hidden := c.WindowActive(), c.WindowHidden()
+					flow := ui.Box().Style(fill)
+					flow.Draw(func(p *ui.Painter, rect ui.Rect) {
+						now := p.Now()
+						// 窗口不在前台、背景滚出视野时停住，回来后从停住处接着走
+						if a.cfg.flowBackdrop() && !reduce && active.Get() && !hidden.Get() && 0.72*rect.H > scroll.Y() {
+							if !d.flowAt.IsZero() && now.After(d.flowAt) {
+								d.flowTime += min(now.Sub(d.flowAt).Seconds(), 0.1) * flowSpeed
+							}
+							d.flowAt = now
+							p.AnimationFrameRate(30)
+						} else {
+							d.flowAt = time.Time{}
+						}
+						in := float32(1)
+						if k := float32(now.Sub(d.opened)) / float32(riseDuration); !reduce && !d.opened.IsZero() && k < 1 {
+							in = flightEase(max(k, 0))
+							p.AnimationFrame()
+						}
+						paintFlow(p, rect, d, d.m.palette, float32(d.flowTime), alpha*in)
+					})
+					// 停住后不再自己要帧，条件变回来时重画一次接上
+					ui.Effect(func() {
+						epoch.Get()
+						active.Get()
+						hidden.Get()
+						scroll.Y()
+						flow.Repaint()
 					})
 				})
 				ui.Show(live(func() bool { return !d.m.palette.ok }), func() {
-					ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
-						style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-						style.Opacity(alpha), style.Blur(44), style.Scale(1.18),
-					)
+					// 只淡入图，上面的渐变一直不透明，淡入途中也不会露出硬边
+					in := ui.Box().Style(fill)
+					rise(in, d.opened, 0, 0)
+					in.Children(func() {
+						ui.Image(live(func() ui.ImageSource { return d.m.image })).Fit(ui.Cover).Style(
+							style.Position(style.Absolute), style.Top(-160), style.Left(-120), style.Right(-120), style.Bottom(-160),
+							style.Opacity(alpha), style.Blur(90),
+						)
+					})
 				})
-				ui.Box().Style(
-					style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-					ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-						{Color: clear, At: 0},
-						{Color: t.Background.Alpha(0.75), At: 0.48},
-						{Color: t.Background, At: 0.72},
-					}}),
-				)
+				ui.Box().Style(fill, ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+					{Color: clear, At: 0.05},
+					{Color: t.Background, At: 0.72},
+				}}))
 			})
 		})
 	})
