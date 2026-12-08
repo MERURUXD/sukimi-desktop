@@ -68,7 +68,7 @@ func TestNavUnreadUpdatesBadge(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 5, 3
 	h.fake.Now = testerNow(h.tt)
-	h.a.cfg.Reading = "ltr"
+	act(func() { h.a.cfg.Reading = "ltr" })()
 	h.connect()
 	h.until("角标", func() bool { return h.tt.HasText(zh.NavUnreadUpdates(11)) }) // 每部第 2～5 话是更新，假书库里有一话读过
 	h.click(zh.NavUpdates())

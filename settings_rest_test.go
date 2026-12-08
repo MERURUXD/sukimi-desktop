@@ -353,7 +353,7 @@ func newFakeSyncBackend() *fakeSyncBackend {
 func TestSyncSettingsKeyIntervalSyncAndKOReader(t *testing.T) {
 	h, _ := serverSettingsHarness(t)
 	b := newFakeSyncBackend()
-	h.a.syncBackend = b
+	act(func() { h.a.syncBackend = b })()
 	openSettingsTab(h, "sync")
 	h.until("同步设置", func() bool {
 		return h.tt.HasText(zh.SettingsSyncEnable()) && h.tt.HasText(zh.SettingsKOReader())

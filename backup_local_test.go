@@ -37,7 +37,7 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
 	h.until("进主界面", func() bool { return h.a.screen == screenMain && !h.a.busy })
-	h.a.settingsTab = "backup"
+	act(func() { h.a.settingsTab = "backup" })()
 	h.click(zh.NavSettings())
 	h.until("备份分栏", func() bool { return h.tt.HasText(zh.SettingsRestoreFromFile()) })
 	if h.tt.HasText(zh.SettingsAutomaticBackup()) {
@@ -46,7 +46,7 @@ func TestBuiltInShikiRestoresBackup(t *testing.T) {
 
 	restore := func(when string) {
 		t.Helper()
-		h.a.backupView.notice = nil
+		act(func() { h.a.backupView.notice = nil })()
 		h.click(zh.SettingsChooseBackup())
 		h.until(when+"确认框", func() bool { return h.tt.HasText(zh.SettingsRestoreStart()) })
 		if !h.tt.HasText("虚构图源") {

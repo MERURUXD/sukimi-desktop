@@ -169,7 +169,7 @@ func TestOfflineShelfReadsAndSendsProgressBackOnReconnect(t *testing.T) {
 	h.saveToThisComputer(zh.DetailChapterRowUnread("第 3 话"), id)
 
 	h.down.Store(true)
-	h.a.connect()
+	act(func() { h.a.connect() })()
 	h.until("离线书架", func() bool { return h.a.screen == screenOffline && h.tt.HasText(zh.OfflineShelfTitle()) })
 	if !h.tt.HasText("虚构作品 2") || !h.tt.HasText(zh.OfflineSavedChapterCount(1)) || h.tt.HasText("虚构作品 1") {
 		t.Fatalf("书架上只该有存过的那一部：%q", h.tt.Texts())

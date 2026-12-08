@@ -263,10 +263,10 @@ func TestSplitShots(t *testing.T) {
 func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 2, 2
-	h.a.cfg.Reading = "strip"
-	h.a.cfg.ReaderGap = false
-	h.a.cfg.ReaderCrop = false
-	h.a.cfg.ReaderSplit = false
+	act(func() { h.a.cfg.Reading = "strip" })()
+	act(func() { h.a.cfg.ReaderGap = false })()
+	act(func() { h.a.cfg.ReaderCrop = false })()
+	act(func() { h.a.cfg.ReaderSplit = false })()
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
@@ -276,8 +276,8 @@ func TestReaderPanelPerDeviceHintAndSplitCopy(t *testing.T) {
 		t.Fatal("无缝长条下裁剪与拆分均关闭时不应显示无缝禁用提示")
 	}
 	act(func() {
-		h.a.cfg.ReaderPerDevice = true
-		h.a.cfg.ReaderSplit = true
+		act(func() { h.a.cfg.ReaderPerDevice = true })()
+		act(func() { h.a.cfg.ReaderSplit = true })()
 	})()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.ReaderRememberLayoutPerDeviceHint()) || h.tt.HasText(zh.ReaderRememberLayoutHint()) {

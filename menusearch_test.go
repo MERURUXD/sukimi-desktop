@@ -35,9 +35,9 @@ func TestTrackScoreMenuSearch(t *testing.T) {
 	h := trackPanelHarness(t, []apitest.Tracker{{ID: 2, Name: "AniList", IsLoggedIn: true, Scores: scores,
 		Statuses: []apitest.TrackStatus{{Name: "Reading", Value: 1}}}})
 	h.fake.SetTracks([]apitest.Track{{ID: 6, TrackerID: 2, MangaID: 1, RemoteID: "21", Title: "Kakuu Sakuhin", Status: 1, TotalChapters: 3}})
-	h.a.loadMangaTracks(1)
+	act(func() { h.a.loadMangaTracks(1) })()
 	h.until("已绑定", func() bool { return len(h.a.mangaTracking(1).records) == 1 })
-	h.a.openTrackSheet(trackSheetEdit, 1, 2, 6)
+	act(func() { h.a.openTrackSheet(trackSheetEdit, 1, 2, 6) })()
 	h.until("编辑", func() bool { return h.tt.HasText(zh.TrackingPush()) })
 	picker := zh.SettingsPickerAria(zh.TrackingRating(), zh.TrackingUnrated())
 

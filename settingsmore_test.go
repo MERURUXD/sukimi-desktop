@@ -108,7 +108,7 @@ func TestExtensionSettingsAddAndRemove(t *testing.T) {
 	h.typeInto(zh.SettingsExtensionStoreAddress(), "不是地址")
 	h.click(zh.SettingsActionAdd())
 	h.until("地址不对", func() bool { return h.tt.HasText(zh.SettingsExtensionInvalidURL()) })
-	h.a.drafts.repo = ""
+	act(func() { h.a.drafts.repo = "" })()
 	h.typeInto(zh.SettingsExtensionStoreAddress(), "https://extensions.example.test/new/index.min.json")
 	h.click(zh.SettingsActionAdd())
 	h.until("添加", func() bool { return h.tt.HasText("虚构新仓库") && h.a.drafts.repo == "" })

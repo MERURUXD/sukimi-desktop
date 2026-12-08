@@ -591,7 +591,7 @@ func TestPopMorphCountDotContinuity(t *testing.T) {
 	heavyTest(t)
 	h := shelfHarness(t)
 	setPrefs(h.tt, ui.Preferences{TextScale: 1})
-	h.a.shelf.filter.read = 1
+	act(func() { h.a.shelf.filter.read = 1 })()
 	h.tt.MoveTo(ui.Point{X: 600, Y: 40})
 	h.tt.Advance(time.Second)
 

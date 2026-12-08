@@ -285,7 +285,7 @@ func TestWidePageScrollsSideways(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.fake.PageWidth, h.fake.PageHeight = 180, 90
-	h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height"
+	act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "rtl", "height" })()
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })

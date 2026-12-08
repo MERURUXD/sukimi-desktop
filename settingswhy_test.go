@@ -10,7 +10,7 @@ import (
 func TestDisabledSettingSaysWhyOnHover(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.tt.Resize(float32(1200), float32(2400))
-	h.a.cfg.ReaderDouble = false
+	act(func() { h.a.cfg.ReaderDouble = false })()
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 1") })
 	openSettingsTab(h, "read")
@@ -22,7 +22,7 @@ func TestDisabledSettingSaysWhyOnHover(t *testing.T) {
 		t.Fatalf("变灰的「首页单独」悬停时没说原因；界面 %q", h.tt.Texts())
 	}
 
-	h.a.cfg.ReaderDouble = true
+	act(func() { h.a.cfg.ReaderDouble = true })()
 	h.tt.MoveTo(ui.Point{X: 0, Y: 0})
 	h.tt.Advance(time.Second)
 	hoverRow(h, zh.SettingsFirstPageAlone())

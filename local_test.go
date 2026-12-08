@@ -21,7 +21,7 @@ func TestRunsBuiltInShiki(t *testing.T) {
 	if h.a.cfg.Server != connect.LocalAddr {
 		t.Fatalf("记下的地址 %q", h.a.cfg.Server)
 	}
-	h.a.settingsTab = tabServer
+	act(func() { h.a.settingsTab = tabServer })()
 	h.click(zh.NavSettings())
 	h.until("服务端分栏", func() bool { return h.tt.HasText(zh.SettingsServerCurrent()) })
 	if !h.tt.HasText(zh.ServerLocal()) || h.tt.HasText(zh.SettingsServerSignOut()) {
@@ -33,7 +33,7 @@ func TestRunsBuiltInShiki(t *testing.T) {
 
 	// 换去 Suwayomi：内置的关了，留下的会话不再通
 	local := h.a.conn
-	h.a.changeServer()
+	act(func() { h.a.changeServer() })()
 	h.tt.Frame()
 	h.connect()
 	h.until("连上 Suwayomi", func() bool { return h.a.conn != nil && h.a.conn.Kind() == backend.Suwayomi })
@@ -67,11 +67,11 @@ func TestChangeServerFromBuiltInRefillsLastRemote(t *testing.T) {
 	t.Cleanup(func() { stopLocal(h.a.dial) })
 	h.connect()
 	h.until("连上 Suwayomi", func() bool { return h.a.screen == screenMain && !h.a.busy })
-	h.a.changeServer()
+	act(func() { h.a.changeServer() })()
 	h.tt.Frame()
 	h.click(zh.AuthRunLocal())
 	h.until("进内置", func() bool { return h.a.screen == screenMain && !h.a.busy && h.a.cfg.Server == connect.LocalAddr })
-	h.a.changeServer()
+	act(func() { h.a.changeServer() })()
 	if h.a.server != h.url {
 		t.Fatalf("地址框 %q，要 %q", h.a.server, h.url)
 	}

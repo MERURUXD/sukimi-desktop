@@ -63,7 +63,7 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	})
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
-	h.a.setShelved([]int{3, 999}, true)
+	act(func() { h.a.setShelved([]int{3, 999}, true) })()
 	h.until("搁置", func() bool { return h.a.isShelved(3) && !h.a.libraryWriting })
 	if len(shelfCategories(h.fake)) != 1 || !slices.Equal(h.fake.MangaCategories(3), []int{7}) {
 		t.Fatalf("没用已有的搁置分类：%v %v", shelfCategories(h.fake), h.fake.MangaCategories(3))
@@ -75,12 +75,12 @@ func TestShelveReusesExistingCategoryAndKeepsDefaultTab(t *testing.T) {
 	if !h.a.mangaByID(3).inCategory(h.a.defaultCategory(), h.a.defaultCategory()) {
 		t.Fatal("只在搁置分类里的作品不算默认分类了")
 	}
-	h.a.shelf.filter = shelfFilter{shelved: 1}
+	act(func() { h.a.shelf.filter = shelfFilter{shelved: 1} })()
 	h.tt.Frame()
 	if got := visibleIDs(h); !slices.Equal(got, []int{3}) {
 		t.Fatalf("只看搁置：%v", got)
 	}
-	h.a.shelf.filter = shelfFilter{shelved: 2}
+	act(func() { h.a.shelf.filter = shelfFilter{shelved: 2} })()
 	h.tt.Frame()
 	if got := visibleIDs(h); slices.Contains(got, 3) || len(got) != 2 {
 		t.Fatalf("排除搁置：%v", got)
@@ -124,8 +124,8 @@ func TestShelveFromLibraryPickBar(t *testing.T) {
 	h.tt.Resize(float32(1600), float32(900))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
-	h.a.togglePicking()
-	h.a.picked = map[int]bool{1: true, 2: true}
+	act(func() { h.a.togglePicking() })()
+	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
 	h.tt.Frame()
 	h.click(zh.LibraryShelve())
 	h.until("搁置", func() bool { return h.a.isShelved(1) && h.a.isShelved(2) && !h.a.libraryWriting })

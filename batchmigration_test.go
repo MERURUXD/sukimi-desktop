@@ -643,13 +643,13 @@ func TestBatchMigrationSingleRowRetryLeavesOthersUntouched(t *testing.T) {
 	b := readyBatch(t, h)
 	// 先只试迁第一部让其失败，再保留第二部为待迁，点第一部行内「重试」只重迁第一部。
 	b.items[1].state = batchSkipped
-	h.a.startBatch()
+	act(func() { h.a.startBatch() })()
 	h.until("首部失败", func() bool { return b.phase == batchDone && !h.a.migrationActive() })
 	if b.items[0].state != batchFailed {
 		t.Fatalf("首部应失败：%d", b.items[0].state)
 	}
 	b.items[1].state = batchReady
-	h.a.screen = screenMain
+	act(func() { h.a.screen = screenMain })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.CommonRetry()) {
 		t.Fatalf("失败行缺少就地重试按钮：%q", h.tt.Texts())

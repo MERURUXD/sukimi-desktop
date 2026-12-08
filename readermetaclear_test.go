@@ -112,7 +112,7 @@ func TestLayoutIndexRecountsAfterWriteLands(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	g := gateOps(t, h)
-	h.a.cfg.Reading = "rtl"
+	act(func() { h.a.cfg.Reading = "rtl" })()
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("阅读器", func() bool { return h.a.screen == screenReader })
@@ -133,13 +133,13 @@ func TestLayoutWriteDuringClearLandsAfter(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
 	g := gateOps(t, h)
-	h.a.cfg.Reading = "rtl"
+	act(func() { h.a.cfg.Reading = "rtl" })()
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.openSettings(zh.SettingsTabRead())
 	h.until("数出一部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	g.arm("ClearReaderMeta")
-	h.a.clearLayouts()
+	act(func() { h.a.clearLayouts() })()
 	g.wait(t, "ClearReaderMeta")
 	h.click(zh.SettingsActionBack())
 	h.until("离开设置", func() bool { return h.a.section != sectionSettings })
@@ -220,13 +220,13 @@ func TestLayoutOpenSpanningClearDropsOldMeta(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	h.fake.SetMangaMeta(2, "sukimi.reader.mode", "webtoon")
 	g := gateOps(t, h)
-	h.a.cfg.Reading = "rtl"
+	act(func() { h.a.cfg.Reading = "rtl" })()
 	h.connect()
 	h.until("书库", func() bool { return h.tt.HasText("虚构作品 2") })
 	h.openSettings(zh.SettingsTabRead())
 	h.until("数出一部", func() bool { return h.tt.HasText(zh.ReaderMetaRemembered(1)) })
 	g.arm("ClearReaderMeta")
-	h.a.clearLayouts()
+	act(func() { h.a.clearLayouts() })()
 	g.wait(t, "ClearReaderMeta")
 	h.click(zh.SettingsActionBack())
 	h.until("离开设置", func() bool { return h.a.section != sectionSettings })

@@ -57,7 +57,7 @@ func TestBookmarksChapterMenuFilterAndEmptyState(t *testing.T) {
 		return h.tt.HasText(zh.DetailNoChapterBookmarks()) && h.tt.HasText(zh.DetailChapterFilterBookmarked(0))
 	})
 	assertBookmarkProgressUnchanged(t, before, h.fake.ChapterState(id))
-	h.a.openDetail(d.m)
+	act(func() { h.a.openDetail(d.m) })()
 	h.until("重新读取仍无章节书签", func() bool { return !h.a.detail.loading })
 	if h.a.detail.chapters[1].bookmarked {
 		t.Fatal("重新读取后取消的章节书签又出现")

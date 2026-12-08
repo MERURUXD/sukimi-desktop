@@ -61,8 +61,8 @@ func TestCategorySheetFailureRetriesSameWrite(t *testing.T) {
 
 func TestCategorySheetFromPickBarCoversSeveral(t *testing.T) {
 	h := libraryUIHarness(t)
-	h.a.togglePicking()
-	h.a.picked = map[int]bool{1: true, 2: true}
+	act(func() { h.a.togglePicking() })()
+	act(func() { h.a.picked = map[int]bool{1: true, 2: true} })()
 	h.tt.Frame()
 	h.click(zh.LibraryBulkEditCategories())
 	h.until("多部面板", func() bool { return h.tt.HasText(zh.LibraryEditCategoriesCount(2)) })

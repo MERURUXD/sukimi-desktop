@@ -18,9 +18,9 @@ func TestDeletedDownloadSurvivesOldLibraryResponse(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	applied := countPostedResults(h)
 	ready, release := gateDownloadResponse(t, h, "Library")
-	h.a.loadLibrary()
+	act(func() { h.a.loadLibrary() })()
 	waitGatedResponse(t, ready)
-	h.a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{2001, 2002}})
+	act(func() { h.a.runDownload(downloadCommand{kind: downloadDelete, ids: []int{2001, 2002}}) })()
 	h.until("删除下载", func() bool { return h.a.downloadSnapshot() > 0 && !h.a.downloadBusy() })
 	close(release)
 	// 书库回调之后还会重读作品标记，结果数不止 2；书库回调清掉 busy
@@ -28,8 +28,8 @@ func TestDeletedDownloadSurvivesOldLibraryResponse(t *testing.T) {
 	if h.a.mangas[1].downloaded != 0 {
 		t.Fatal("旧书库响应恢复了下载角标")
 	}
-	h.a.screen = screenMain
-	h.a.shelf.filter = shelfFilter{dl: 1}
+	act(func() { h.a.screen = screenMain })()
+	act(func() { h.a.shelf.filter = shelfFilter{dl: 1} })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.LibraryNoMatch()) {
 		t.Fatal("删除后已下载筛选仍包含旧作品")

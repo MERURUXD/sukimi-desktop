@@ -96,9 +96,9 @@ func TestReaderShrinksBackToTheRowBeingRead(t *testing.T) {
 	h.click(zh.ReaderNextChapter())
 	h.until("第 2 话", func() bool { return h.at("第 2 话", "1 / 3") })
 
-	h.a.closeReader()
+	act(func() { h.a.closeReader() })()
 	first := h.a.motion
-	h.a.closeReader()
+	act(func() { h.a.closeReader() })()
 	if first == nil || h.a.motion != first || h.a.screen != screenReader {
 		t.Fatalf("按了返回该多留一帧给过渡拍，再按不重来：过渡 %p → %p，界面 %v", first, h.a.motion, h.a.screen)
 	}

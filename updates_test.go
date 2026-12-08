@@ -418,7 +418,7 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 8, 3
 	h.fake.Now = testerNow(h.tt)
-	h.a.cfg.Reading = "ltr"
+	act(func() { h.a.cfg.Reading = "ltr" })()
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
 	h.click(zh.NavUpdates())

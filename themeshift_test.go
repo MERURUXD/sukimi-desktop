@@ -72,7 +72,7 @@ func TestThemeToggleSavesAndFlipsLabel(t *testing.T) {
 	}
 	h.tt.SetDark(false)
 
-	h.a.themeOverride = "dark"
+	act(func() { h.a.themeOverride = "dark" })()
 	pickMenu(h, zh.SettingsPickerAria(zh.SettingsAppearance(), zh.SettingsAppearanceLight()), zh.SettingsAppearanceSystem())
 	if got[len(got)-1] != "system" || h.a.themeOverride != "" {
 		t.Errorf("选回跟随系统：调用 %q，临时 %q", got, h.a.themeOverride)

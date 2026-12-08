@@ -38,7 +38,7 @@ func TestGlobalSearchGroupsBySource(t *testing.T) {
 	if !slices.Contains(names, "月見書房") || !slices.Contains(none, "Comic Atlas") {
 		t.Errorf("分组 %q，没结果 %q", names, none)
 	}
-	h.a.search.list.ScrollToEnd()
+	act(func() { h.a.search.list.ScrollToEnd() })()
 	h.tt.Frame()
 	h.tt.Frame()
 	for _, s := range []string{zh.BrowseNoResults(""), zh.CommonRetry()} {
@@ -119,7 +119,7 @@ func TestGlobalSearchRetriesFailedSources(t *testing.T) {
 	h.typeInto(zh.NavSearchAll(), "作品 1")
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("图源载入失败", func() bool { return h.a.search != nil && h.a.sourcesFailed(h.a.search) })
-	h.a.search.list.ScrollToEnd()
+	act(func() { h.a.search.list.ScrollToEnd() })()
 	h.tt.Frame()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.BrowseSearchSourcesFailed()) || h.tt.HasText(zh.BrowseSearchProgress(0, 0)) {
@@ -150,8 +150,8 @@ func TestGlobalSearchCancelsPreviousRound(t *testing.T) {
 	h.tt.Key(0, ui.KeyEnter)
 	h.until("第一轮发出", func() bool { return h.a.search != nil && !h.a.search.pending && len(h.a.search.hits) > searchParallel })
 	h.post(func() {
-		h.a.searchInput = "作品 2"
-		h.a.startSearch()
+		act(func() { h.a.searchInput = "作品 2" })()
+		act(func() { h.a.startSearch() })()
 	})
 	h.until("第二轮发出", func() bool { return h.a.search.q == "作品 2" && !h.a.search.pending })
 	release()
@@ -178,8 +178,8 @@ func TestSearchRetryKeepsGroupPosition(t *testing.T) {
 
 func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.a.screen, h.a.section = screenMain, sectionLib
-	h.a.libraryLoaded = true
+	act(func() { h.a.screen, h.a.section = screenMain, sectionLib })()
+	act(func() { h.a.libraryLoaded = true })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.LibraryEmptyAction()) {
 		t.Fatalf("空书库缺少前往浏览引导：%q", h.tt.Texts())
@@ -190,9 +190,9 @@ func TestEmptyLibraryAndZeroSourceSearchHaveAction(t *testing.T) {
 		t.Fatalf("点击空书库引导后未切到浏览页：%q", h.a.section)
 	}
 
-	h.a.browse = &browse{srcState: loadState{loaded: true}}
-	h.a.search = &search{q: "空图源测试", cols: 3}
-	h.a.section = sectionSearch
+	act(func() { h.a.browse = &browse{srcState: loadState{loaded: true}} })()
+	act(func() { h.a.search = &search{q: "空图源测试", cols: 3} })()
+	act(func() { h.a.section = sectionSearch })()
 	h.tt.Frame()
 	if !h.tt.HasText(zh.BrowseSearchNoSources()) {
 		t.Fatalf("零图源搜索缺少空状态提示：%q", h.tt.Texts())

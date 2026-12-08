@@ -273,7 +273,7 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 	h.fake.Chapters, h.fake.Pages = 3, 3
 	margins := marginPNG(t, 120, 600, image.Rect(10, 150, 110, 450))
 	h.fake.PageImage = func(int, int) []byte { return margins }
-	h.a.cfg.Reading, h.a.cfg.ReaderFit = "ltr", "width"
+	act(func() { h.a.cfg.Reading, h.a.cfg.ReaderFit = "ltr", "width" })()
 	h.connect()
 	h.openReader("虚构作品 2", "第 1 话 · 已读")
 	h.until("第一页载入", func() bool { return h.a.screen == screenReader && h.a.reader.pages[0].image != nil })
@@ -281,7 +281,7 @@ func TestCropKeepsFittedPageInView(t *testing.T) {
 	r := h.a.reader
 	_, tall := r.shownSize()
 	r.panY = -(tall - r.viewH) / 2 // 看到底
-	h.a.setCrop(true)
+	act(func() { h.a.setCrop(true) })()
 	h.until("裁好", func() bool { return r.pages[0].look.crop && r.pages[0].aspect > 0.25 })
 	h.tt.Frame()
 	_, short := r.shownSize()
