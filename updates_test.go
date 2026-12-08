@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -32,7 +30,7 @@ func updatesHarness(t *testing.T, mangas int) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = mangas, 5, 3
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == mangas })
@@ -44,8 +42,8 @@ func updatesHarness(t *testing.T, mangas int) *harness {
 func (h *harness) shown() []string {
 	u := h.a.updates
 	var out []string
-	for _, d := range u.build(h.tt.Now(), h.a.updateFavorites()) {
-		out = append(out, feedDayLabel(locales.In(""), d.date, h.tt.Now(), false))
+	for _, d := range u.build(testerNow(h.tt), h.a.updateFavorites()) {
+		out = append(out, feedDayLabel(locales.In(""), d.date, testerNow(h.tt), false))
 		for _, g := range d.groups {
 			out = append(out, "m"+itoa(u.rows[g[0]].manga)+"x"+itoa(len(g)))
 		}
@@ -56,7 +54,7 @@ func (h *harness) shown() []string {
 func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	for _, k := range []int{4, 5} {
 		c := apitest.FakeChapters(3, 5)[k-1]
 		c.Read = true
@@ -103,7 +101,7 @@ func TestUpdatesGroupedByDayAndManga(t *testing.T) {
 func TestUpdatesFavoritesFirstWithMark(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	for _, k := range []int{4, 5} {
 		c := apitest.FakeChapters(3, 5)[k-1]
 		c.Read = true
@@ -231,7 +229,7 @@ func TestUpdatesMalformedPushLoggedAndKeptRunning(t *testing.T) {
 	h.until("开始检查", func() bool {
 		if h.a.job == nil || !h.a.job.running {
 			if r, ok := h.tt.Find(zh.UpdatesCheck()); ok {
-				h.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				h.tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			h.tt.Frame()
 		}
@@ -355,7 +353,7 @@ func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
 	h.fake.Added, h.fake.AddedChapters = 3, 70
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	h.click(zh.NavUpdates())
@@ -369,9 +367,9 @@ func TestUpdatesSkipPastNewlyAddedSeries(t *testing.T) {
 
 func TestUpdatesBarSticksAndStaysClickable(t *testing.T) {
 	h := updatesHarness(t, 10)
-	h.tt.SetSize(1280, 800)
+	h.tt.Resize(float32(1280), float32(800))
 	feeds := h.fake.Requests("UpdateLibrary")
-	h.tt.Wheel(700, 400, 0, 600)
+	h.tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 600, false, 0)
 	h.tt.Advance(time.Second)
 	u := h.a.updates
 	h.until("吸顶", func() bool { return u.bar.stuck(&u.list) })
@@ -419,13 +417,13 @@ func (h *harness) setUpdates(rows ...update) {
 func TestUpdatesManyChaptersExpand(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 8, 3
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.a.cfg.Reading = "ltr"
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 1 })
 	h.click(zh.NavUpdates())
 	h.until("更新列表", func() bool { return h.a.updates != nil && !h.a.updates.loading && len(h.a.updates.rows) > 0 })
-	at := h.tt.Now().Unix() - 60
+	at := testerNow(h.tt).Unix() - 60
 	var rows []update
 	for k := 8; k >= 2; k-- {
 		rows = append(rows, update{apitest.ChapterID(1, k), 1, "第 " + itoa(k) + " 话", "虚构作品 1", "虚构图源", "", "", at, k == 2, false})
@@ -450,11 +448,13 @@ func TestUpdatesManyChaptersExpand(t *testing.T) {
 
 func TestUpdatesSingleChapterReadsDirectly(t *testing.T) {
 	h := updatesHarness(t, 1)
-	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", h.tt.Now().Unix() - 60, false, false})
+	h.setUpdates(update{apitest.ChapterID(1, 4), 1, "第 4 话", "虚构作品 1", "虚构图源", "", "", testerNow(h.tt).Unix() - 60, false, false})
 	if !h.tt.HasText("第 4 话") || h.tt.HasText(zh.UpdatesGroupSummary("第 4 话", 1)) {
 		t.Fatalf("一话的没有直接显示；界面文字 %q", h.tt.Texts())
 	}
-	if !slices.ContainsFunc(h.tt.Texts(), func(s string) bool { return s == "虚构图源 · "+time.Unix(h.tt.Now().Unix()-60, 0).Format("15:04") }) {
+	if !slices.ContainsFunc(h.tt.Texts(), func(s string) bool {
+		return s == "虚构图源 · "+time.Unix(testerNow(h.tt).Unix()-60, 0).Format("15:04")
+	}) {
 		t.Errorf("第三行没有图源和时间；界面文字 %q", h.tt.Texts())
 	}
 	h.click("虚构作品 1")
@@ -504,11 +504,11 @@ func TestUpdatesNarrowWindowOneColumn(t *testing.T) {
 		}
 		return n
 	}
-	h.tt.SetSize(1280, 800)
+	h.tt.Resize(float32(1280), float32(800))
 	h.until("两列", func() bool { return cols() == 2 })
-	h.tt.SetSize(860, 700)
+	h.tt.Resize(float32(860), float32(700))
 	h.until("一列", func() bool { return cols() == 1 })
-	h.tt.SetSize(2000, 1000)
+	h.tt.Resize(float32(2000), float32(1000))
 	h.until("大屏三列", func() bool { return cols() == 3 })
 }
 
@@ -601,7 +601,7 @@ func TestUpdatesDownloadFinishedBeforeQueueSeen(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 1, 5, 3
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.fake.Queue = []apitest.Download{}
 	id := apitest.ChapterID(1, 4)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -660,7 +660,7 @@ func TestMangaByIDIndexFollowsLibraryChanges(t *testing.T) {
 
 func TestUpdatesLanguageChangeKeepsExpandedGroup(t *testing.T) {
 	h := updatesHarness(t, 1)
-	at := h.tt.Now().Unix()
+	at := testerNow(h.tt).Unix()
 	h.setUpdates(
 		update{id: 8101, manga: 1, name: "Chapter 2", title: "Example manga", fetched: at},
 		update{id: 8102, manga: 1, name: "Chapter 1", title: "Example manga", fetched: at},

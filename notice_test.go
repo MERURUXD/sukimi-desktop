@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -24,7 +22,7 @@ func noticeHarness(t *testing.T, mangas int) (*harness, *[]sentNotice) {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = mangas, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	sent := &[]sentNotice{}
 	h.a.shell.notify = func(id, title, body string, _ []byte) { *sent = append(*sent, sentNotice{id, title, body}) }
 	h.connect()
@@ -45,7 +43,7 @@ func TestChapterNoticeFirstConnectOnlyRecordsBaseline(t *testing.T) {
 func TestChapterNoticeCatchesUpOnStart(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	var sent []string
 	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
 	h.a.cfg.Server, h.a.cfg.NoticeSince = h.url, 1
@@ -182,7 +180,7 @@ func TestChapterNoticeBaselineResetsOnNewServer(t *testing.T) {
 	other := apitest.New("NONE")
 	other.Mangas, other.Chapters = 3, 5
 	// B 的时间戳故意设在 A 的基线之后
-	other.Now = h.tt.Now().AddDate(0, 0, 3)
+	other.Now = testerNow(h.tt).AddDate(0, 0, 3)
 	srv := httptest.NewServer(other)
 	defer srv.Close()
 	h.a.server = srv.URL
@@ -272,7 +270,7 @@ func TestNoticeClickOpensUpdates(t *testing.T) {
 func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.fake.SetGlobalMeta(apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(2)), "1")
 	images := map[string][]byte{}
 	var order []string
@@ -307,7 +305,7 @@ func TestChapterNoticeCarriesCoverExceptNSFW(t *testing.T) {
 func TestChapterNoticeSentWhenLibraryFails(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.fake.FailDownload("Library", 1)
 	var sent []string
 	h.a.shell.notify = func(id, _, _ string, _ []byte) { sent = append(sent, id) }
@@ -348,7 +346,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHarness(t, "NONE", nil, "")
 			h.fake.Mangas, h.fake.Chapters = c.mangas, 5
-			h.fake.Now = h.tt.Now()
+			h.fake.Now = testerNow(h.tt)
 			for _, id := range c.favorites {
 				h.fake.SetGlobalMeta(favoriteKey(id), "1800000000")
 			}
@@ -375,7 +373,7 @@ func TestChapterNoticeFavoritesOnly(t *testing.T) {
 func TestChapterNoticeFavoritesOnlyWithoutAccount(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters = 3, 5
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.fake.NoUser = true
 	h.fake.SetGlobalMeta(favoriteKey(1), "1800000000")
 	var sent []string
