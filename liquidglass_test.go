@@ -19,6 +19,95 @@ func fullGlass(t *testing.T) {
 	setForTest(t, &glassShaderOnCPU, true)
 }
 
+func samplePointClips(pts ...image.Point) []ui.Rect {
+	seen := make(map[image.Point]struct{}, len(pts))
+	out := make([]ui.Rect, 0, len(pts))
+	for _, pt := range pts {
+		if _, ok := seen[pt]; ok {
+			continue
+		}
+		seen[pt] = struct{}{}
+		out = append(out, ui.Rect{X: float32(pt.X), Y: float32(pt.Y), W: 1, H: 1})
+	}
+	return out
+}
+
+func sampleScaledPointClips(scale float32, pts ...image.Point) []ui.Rect {
+	if scale <= 0 || scale == 1 {
+		return samplePointClips(pts...)
+	}
+	seen := make(map[image.Point]struct{}, len(pts))
+	out := make([]ui.Rect, 0, len(pts))
+	for _, pt := range pts {
+		px := image.Pt(int(math.Round(float64(float32(pt.X)*scale))), int(math.Round(float64(float32(pt.Y)*scale))))
+		if _, ok := seen[px]; ok {
+			continue
+		}
+		seen[px] = struct{}{}
+		out = append(out, ui.Rect{X: float32(px.X) / scale, Y: float32(px.Y) / scale, W: 1 / scale, H: 1 / scale})
+	}
+	return out
+}
+
+func sampleGlassClips(t *testing.T, clips ...ui.Rect) {
+	t.Helper()
+	setForTest(t, &glassTestClips, clips)
+}
+
+func sampleGlassPoints(t *testing.T, pts ...image.Point) {
+	t.Helper()
+	setForTest(t, &glassTestClips, samplePointClips(pts...))
+}
+
+// clippedMaterial 给 mygo 自带的 glass.Glass 套上取样裁剪，使对照渲染同样只对取样像素跑 CPU 着色器。
+type clippedMaterial struct {
+	inner ui.Material
+}
+
+func (m clippedMaterial) AttachMaterial(el ui.Element) ui.Material {
+	if a, ok := m.inner.(interface{ AttachMaterial(ui.Element) ui.Material }); ok {
+		return clippedMaterial{inner: a.AttachMaterial(el)}
+	}
+	return m
+}
+
+func (m clippedMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	if len(glassTestClips) == 0 {
+		m.inner.PaintMaterial(p, box, radii)
+		return
+	}
+	bx0, by0, bx1, by1 := box.X-glassPad, box.Y-glassPad, box.X+box.W+glassPad, box.Y+box.H+glassPad
+	if len(glassTestClips) == 1 {
+		c := glassTestClips[0]
+		x0, y0 := max(c.X, bx0), max(c.Y, by0)
+		x1, y1 := min(c.X+c.W, bx1), min(c.Y+c.H, by1)
+		if x1 <= x0 || y1 <= y0 {
+			return
+		}
+		p.Clip(ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, 0, func() {
+			m.inner.PaintMaterial(p, box, radii)
+		})
+		return
+	}
+	var path ui.Path
+	any := false
+	for _, c := range glassTestClips {
+		x0, y0 := max(c.X, bx0), max(c.Y, by0)
+		x1, y1 := min(c.X+c.W, bx1), min(c.Y+c.H, by1)
+		if x1 <= x0 || y1 <= y0 {
+			continue
+		}
+		path.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
+		any = true
+	}
+	if !any {
+		return
+	}
+	p.ClipPath(&path, func() {
+		m.inner.PaintMaterial(p, box, radii)
+	})
+}
+
 func renderGlass(dark bool, back func(), m ui.Material, box ui.Rect) *image.RGBA {
 	tt := ui.NewTesterWith(func() {
 		ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.Palette.Background)).Children(func() {
@@ -56,6 +145,7 @@ func grayOf(c color.RGBA) float32 {
 func TestGlassTintKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
+	sampleGlassPoints(t, image.Pt(200, 140))
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	light := inkTarget(glassLookFor(false, glassLiquid).ink)[0]
 	if g := grayOf(pixelAt(renderGlass(false, flatBack(style.RGB(0, 0, 0)), liquid{}, box), 200, 140)); g < light-0.02 {
@@ -71,6 +161,7 @@ func TestGlassTintKeepsTextLegible(t *testing.T) {
 func TestFrostKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassFrost)
+	sampleGlassPoints(t, image.Pt(200, 140))
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	light := inkTarget(glassLookFor(false, glassFrost).ink)[0]
 	dark := inkTarget(glassLookFor(true, glassFrost).ink)[0]
@@ -88,6 +179,7 @@ func TestFrostKeepsTextLegible(t *testing.T) {
 func TestGlassTintFollowsBackdrop(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
+	sampleGlassPoints(t, image.Pt(220, 140), image.Pt(200, 140))
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	target := inkTarget(glassLookFor(false, glassLiquid).ink)[0]
 	busy := renderGlass(false, func() {
@@ -114,6 +206,7 @@ func TestGlassTintFollowsBackdrop(t *testing.T) {
 func TestGlassOnTint(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
+	sampleGlassPoints(t, image.Pt(100, 58))
 	box := ui.Rect{X: 40, Y: 40, W: 120, H: 36}
 	th := ui.LightTheme()
 	plain := pixelAt(renderGlass(false, stripeBack, liquid{}, box), 100, 58)
@@ -169,6 +262,7 @@ func TestGlassSolidIsOpaqueCard(t *testing.T) {
 func TestGlassStylesStandOut(t *testing.T) {
 	heavyTest(t)
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
+	sampleGlassPoints(t, image.Pt(120, 90))
 	box := ui.Rect{X: 40, Y: 40, W: 160, H: 100}
 	for _, shader := range []bool{false, true} {
 		setForTest(t, &glassShaderOnCPU, shader)
@@ -313,6 +407,7 @@ func TestGlassStyleSettingSaves(t *testing.T) {
 func TestStandardGlassToneMatchesMygo(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
+	sampleGlassPoints(t, image.Pt(190, 130), image.Pt(190, 240))
 	box := ui.Rect{X: 50, Y: 40, W: 280, H: 180}
 	points := map[string]image.Point{"中间": {190, 130}, "外面": {190, 240}}
 	// 深色模式下白条纹会触发保底，改用暗条纹
@@ -338,7 +433,7 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 				if on {
 					tint = glassOnTint(th)
 				}
-				want := renderGlass(dark, back, glass.Glass{Tint: tint}, box)
+				want := renderGlass(dark, back, clippedMaterial{inner: glass.Glass{Tint: tint}}, box)
 				got := renderGlass(dark, back, liquid{tint: tint}, box)
 				for name, pt := range points {
 					a, b := pixelAt(want, pt.X, pt.Y), pixelAt(got, pt.X, pt.Y)
@@ -355,6 +450,7 @@ func TestStandardGlassToneMatchesMygo(t *testing.T) {
 func TestStandardGlassKeepsTextLegible(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
+	sampleGlassPoints(t, image.Pt(200, 140))
 	box := ui.Rect{X: 50, Y: 40, W: 300, H: 200}
 	yellow := flatBack(style.RGB(255, 230, 0))
 	for _, shader := range []bool{false, true} {
@@ -378,6 +474,7 @@ func TestStandardGlassKeepsTextLegible(t *testing.T) {
 func TestStandardGlassHoverHighlight(t *testing.T) {
 	heavyTest(t)
 	useGlassStyle(t, glassMygo)
+	sampleGlassPoints(t, image.Pt(160, 31), image.Pt(160, 80), image.Pt(41, 80), image.Pt(60, 80))
 	box := ui.Rect{X: 40, Y: 30, W: 240, H: 100}
 	for _, shader := range []bool{false, true} {
 		setForTest(t, &glassShaderOnCPU, shader)
@@ -386,7 +483,7 @@ func TestStandardGlassHoverHighlight(t *testing.T) {
 				ui.Box().Style(style.Width(400), style.Height(300)).Style(style.Background(style.RGB(0, 0, 0))).Children(func() {
 					b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(20)).Style(style.Width(box.W), style.Height(box.H))
 					if useMygo {
-						b.Material(glass.Glass{Interactive: true, Tint: tint})
+						b.Material(clippedMaterial{inner: glass.Glass{Interactive: true, Tint: tint}})
 					} else {
 						b.Material(liquid{interactive: true, tint: tint})
 					}
@@ -471,6 +568,7 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
+	sampleGlassClips(t, ui.Rect{X: 80, Y: 106, W: 81, H: 1})
 	// 验证 smin 液桥中段与边缘折射连续性（不再在 sdDrop - sdPlatter == Merge 处跳变）
 	pl := ui.Rect{X: 110, Y: 40, W: 200, H: 180}
 	dr := ui.Rect{X: 70, Y: 100, W: 64, H: 64}
@@ -508,6 +606,7 @@ func TestGlassShaderNoLensSeam(t *testing.T) {
 func TestGlassNeckNormalNoFlip(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
+	sampleGlassClips(t, ui.Rect{X: 160, Y: 120, W: 81, H: 51})
 	pl := ui.Rect{X: 60, Y: 150, W: 280, H: 120}
 	dr := ui.Rect{X: 176, Y: 88, W: 48, H: 48}
 	const merge = 40
@@ -561,6 +660,67 @@ func TestGlassNeckNormalNoFlip(t *testing.T) {
 		// 修复前液态 18、标准 10，修复后均为 2
 		if worst > 6 {
 			t.Errorf("%s玻璃液桥颈部 %v 处相邻像素差 %d，折射方向翻转", name, at, worst)
+		}
+	}
+}
+
+// TestGlassSampleClipMatchesFullRender 确认 glassTestClips 只跳过未读像素的着色器解释，
+// 取样点像素与整帧渲染逐位一致（含外扩捕获边距、标准玻璃、形变表面、glass.Glass 与非 1x DPI）。
+func TestGlassSampleClipMatchesFullRender(t *testing.T) {
+	fullGlass(t)
+	t.Cleanup(func() { applyGlassConfig(&config{}) })
+
+	const w, h = 64, 52
+	box := ui.Rect{X: 10, Y: 8, W: 44, H: 32}
+	pts := []image.Point{{32, 24}, {14, 24}, {32, 9}, {32, 46}}
+	back := func() {
+		cols := []style.Color{style.RGB(230, 60, 60), style.RGB(30, 30, 30), style.RGB(60, 120, 230), style.RGB(250, 250, 250)}
+		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Top(0)).Style(style.Width(w), style.Height(h)).Children(func() {
+			for i := range 4 {
+				ui.Box().Style(style.Width(16), style.Height(h)).Style(style.Background(cols[i%len(cols)]))
+			}
+		})
+	}
+	render := func(scale float32, clips []ui.Rect, build func()) *image.RGBA {
+		setForTest(t, &glassTestClips, clips)
+		return renderGlassScaled(false, scale, w, h, back, build)
+	}
+	for _, tc := range []struct {
+		name  string
+		style glassStyle
+		scale float32
+		build func()
+	}{
+		{"liquid", glassLiquid, 1, func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(16)).Style(style.Width(box.W), style.Height(box.H)).Material(liquid{})
+		}},
+		{"liquid-1.5x", glassLiquid, 1.5, func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(16)).Style(style.Width(box.W), style.Height(box.H)).Material(liquid{})
+		}},
+		{"mygo", glassMygo, 1, func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(16)).Style(style.Width(box.W), style.Height(box.H)).Material(liquid{})
+		}},
+		{"frost", glassFrost, 1, func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(16)).Style(style.Width(box.W), style.Height(box.H)).Material(liquid{})
+		}},
+		{"morph-liquid", glassLiquid, 1, func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y)).Style(style.Width(box.W), style.Height(box.H)).Material(morphSurface{
+				Platter: ui.Rect{W: box.W, H: box.H}, PlatterR: 16, StyleMix: 1, Alpha: 1, Role: glassRoleSurface,
+			})
+		}},
+		{"mygo-plugin-glass", glassMygo, 1, func() {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(box.X), style.Top(box.Y), style.Radius(16)).Style(style.Width(box.W), style.Height(box.H)).Material(clippedMaterial{inner: glass.Glass{}})
+		}},
+	} {
+		setGlassStyle(tc.style)
+		fullImg := render(tc.scale, nil, tc.build)
+		clipImg := render(tc.scale, sampleScaledPointClips(tc.scale, pts...), tc.build)
+		for _, pt := range pts {
+			want := sampleRGBA(fullImg, pt.X, pt.Y, tc.scale)
+			got := sampleRGBA(clipImg, pt.X, pt.Y, tc.scale)
+			if got != want {
+				t.Errorf("%s 点 %v 裁剪前后像素不一致：full=%v clip=%v", tc.name, pt, want, got)
+			}
 		}
 	}
 }

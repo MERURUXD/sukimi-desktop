@@ -33,6 +33,7 @@ func morphSingleCase(t *testing.T, name string, style glassStyle, reduce, dark b
 		"圆角": {62, 52},
 		"外部": {180, 230},
 	}
+	sampleGlassPoints(t, image.Pt(180, 120), image.Pt(60, 120), image.Pt(180, 41), image.Pt(51, 120), image.Pt(62, 52), image.Pt(180, 230))
 
 	renderStatic := func(dark, reduce, interactive bool, tint s.Color, hover bool) *image.RGBA {
 		tt := ui.NewTesterWith(func() {
@@ -248,6 +249,12 @@ func TestMorphSurfaceLiquidBridgeAllStyles(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	t.Cleanup(func() { applyGlassConfig(&config{}) })
+	sampleGlassClips(t,
+		ui.Rect{X: 135, Y: 140, W: 86, H: 1},
+		ui.Rect{X: 138, Y: 85, W: 1, H: 1},
+		ui.Rect{X: 240, Y: 70, W: 1, H: 1},
+		ui.Rect{X: 240, Y: 140, W: 1, H: 1},
+	)
 
 	pl := ui.Rect{X: 150, Y: 70, W: 180, H: 140}
 	dr := ui.Rect{X: 82, Y: 118, W: 44, H: 44} // 间距 24 DIP，桥接中点 x=138, y=140 落在两块原始框之外且 smin = 12 - 14 = -2 < 0
@@ -514,7 +521,8 @@ func TestMorphMaskEffect(t *testing.T) {
 	}
 }
 
-// TestMorphShadersD3D11 编译全部四个着色器并在 Direct3D 11 离屏渲染，逐像素对比 CPU 参考图像。
+// TestMorphShadersD3D11 编译全部四个着色器并在 GPU 离屏渲染，逐像素对比 CPU 参考图像。
+// 留在同一条测试里复用一次 GPU 设备与管线初始化，避免多进程并行时重复初始化 Metal/D3D11 拖慢数倍。
 func TestMorphShadersD3D11(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
@@ -614,6 +622,7 @@ func TestMorphSurfaceMygoNoDoubleGlassOverlap(t *testing.T) {
 	t.Cleanup(func() {
 		applyGlassConfig(&config{})
 	})
+	sampleGlassPoints(t, image.Pt(170, 75), image.Pt(170, 45))
 
 	platter := ui.Rect{X: 20, Y: 60, W: 300, H: 200}
 	drop := ui.Rect{X: 120, Y: 30, W: 100, H: 60} // 上半截伸出面板，下半截压在面板上

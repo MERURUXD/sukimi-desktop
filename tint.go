@@ -414,7 +414,7 @@ func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, flowTime, alph
 		return
 	}
 	p01, p23 := flowCenters(flowTime, box.W/box.H)
-	flowShader.Draw(p, box, shader.Options{
+	opts := shader.Options{
 		Uniforms: map[string]any{
 			"C0":    pal.colors[0][:],
 			"C1":    pal.colors[1][:],
@@ -426,5 +426,10 @@ func paintFlowShader(p *ui.Painter, box ui.Rect, pal flowPalette, flowTime, alph
 			"Time":  flowTime,
 			"Alpha": alpha,
 		},
-	})
+	}
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, flowShader, box, opts, box)
+	} else {
+		flowShader.Draw(p, box, opts)
+	}
 }

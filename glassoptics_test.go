@@ -64,6 +64,7 @@ func TestGlassOpticsUniformBackgroundZeroDelta(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
+	sampleGlassPoints(t, image.Pt(64, 110), image.Pt(216, 110), image.Pt(140, 44), image.Pt(140, 176))
 
 	box := ui.Rect{X: 60, Y: 40, W: 160, H: 140}
 	noReflect := glassOpticsPreset(glassOpticsReflectOnly, false)
@@ -90,6 +91,7 @@ func TestGlassOpticsSeenUnderSignedReflection(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
+	sampleGlassPoints(t, image.Pt(174, 110), image.Pt(178, 110))
 
 	box := ui.Rect{X: 40, Y: 40, W: 140, H: 140}
 	baseOpt := glassOpticsPreset(glassOpticsReflectOnly, false)
@@ -143,6 +145,7 @@ func TestGlassOpticsCornerSmoothNoDiagonalSeam(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
+	sampleGlassPoints(t, image.Pt(177, 71), image.Pt(179, 73))
 
 	// 复现圆角半径(18 DIP)小于反射带宽(38 DIP)的场景：顶部亮红、右侧亮蓝，检查 45° 对角线两侧无硬跳变折痕。
 	box := ui.Rect{X: 40, Y: 50, W: 160, H: 160}
@@ -171,6 +174,7 @@ func TestGlassOpticsMultiDistanceBridgesGapAndKeepsInnerBloom(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
+	sampleGlassPoints(t, image.Pt(164, 110), image.Pt(174, 110))
 
 	// 玻璃右沿在 X=180，右侧留 14 DIP 暗缝后从 X=194 起放亮红封面。
 	// 检查深入玻璃内侧 t=18 DIP（X=162）处：单距离(OutsideDist=28) 从 X=162 外偏 28 只到 X=190（落回暗缝！），
@@ -216,6 +220,7 @@ func TestGlassOpticsCrossBoundaryDecoupling(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
+	sampleGlassPoints(t, image.Pt(176, 110))
 
 	box := ui.Rect{X: 40, Y: 40, W: 140, H: 140}
 	// 玻璃下方纯灰，右侧 10 DIP 外放鲜明蓝块
@@ -248,6 +253,7 @@ func TestGlassOpticsStaticAndMorphParity(t *testing.T) {
 	heavyTest(t)
 	fullGlass(t)
 	useGlassStyle(t, glassLiquid)
+	sampleGlassPoints(t, image.Pt(58, 100), image.Pt(130, 100), image.Pt(202, 100), image.Pt(130, 48))
 
 	opt := glassOpticsPreset(glassOpticsCombined, false)
 	opt.BlurOverride = 2
@@ -280,6 +286,7 @@ func TestGlassOpticsMultiDPIWindowEdgeAndMultiGlass(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		opt := glassOpticsPreset(glassOpticsCombined, dark)
 		for _, scale := range []float32{1.0, 1.5} {
+			sampleGlassClips(t, sampleScaledPointClips(scale, image.Pt(12, 120), image.Pt(122, 120), image.Pt(150, 36))...)
 			// 贴近窗口左缘（X=8）的侧栏 + 相邻第二个玻璃胶囊，验证窗口边界、多玻璃共存与 DPI 一致性。
 			img := renderGlassScaled(dark, scale, 360, 240, func() {
 				ui.Box().Style(style.Position(style.Absolute), style.Left(140), style.Top(12), style.Background(style.RGB(220, 72, 92))).Style(style.Width(200), style.Height(216))
@@ -300,6 +307,8 @@ func TestGlassOpticsMultiDPIWindowEdgeAndMultiGlass(t *testing.T) {
 
 func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	heavyTest(t)
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
 	savedStyle := glassStyleNow
 	savedOptics := glassOpticsNow
 	defer func() {
@@ -311,6 +320,7 @@ func TestComponentLabOpticsPageInteractions(t *testing.T) {
 	lab := newLabState(func(fn func()) { fn() })
 	t.Cleanup(func() { lab.host.stop() })
 	tt := ui.NewTester(lab.view, float32(1280), float32(820))
+	t.Cleanup(tt.Close)
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 	tt.Frame()
 
@@ -459,6 +469,8 @@ func TestGlassRoleOpticsAndSettingsToggle(t *testing.T) {
 
 func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 	heavyTest(t)
+	t.Setenv("SUKIMI_DEMO_DATA", t.TempDir())
+	epoch = ui.NewSignal(0)
 	savedOpt := glassOpticsNow
 	savedStyle := glassStyleNow
 	t.Cleanup(func() {
@@ -481,6 +493,7 @@ func TestComponentLabOpticsPageEnglishLocale(t *testing.T) {
 			lab.opticsPage()
 		})
 	}, float32(1280), float32(2600))
+	t.Cleanup(tt.Close)
 	tt.SetLocale("en")
 	setPrefs(tt, ui.Preferences{ReduceMotion: true, TextScale: 1})
 

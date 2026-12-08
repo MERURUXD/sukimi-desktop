@@ -172,6 +172,42 @@ const glassPad = 1
 // 测试开关：无 GPU 时着色器在 CPU 上逐像素解释执行、帧耗较高，平时走快速降级路径。
 var glassShaderOnCPU = false
 
+// 测试开关：无 GPU 时只把玻璃着色器裁剪到断言要取样的区域，背后图仍按整块区域捕获模糊，
+// 取样像素与整帧渲染逐位一致，避免在未读像素上逐点解释着色器。
+var glassTestClips []ui.Rect
+
+func drawGlassShaderClipped(p *ui.Painter, sh *shader.Shader, drawArea ui.Rect, opts shader.Options, bound ui.Rect) {
+	if len(glassTestClips) == 1 {
+		c := glassTestClips[0]
+		x0, y0 := max(c.X, bound.X), max(c.Y, bound.Y)
+		x1, y1 := min(c.X+c.W, bound.X+bound.W), min(c.Y+c.H, bound.Y+bound.H)
+		if x1 <= x0 || y1 <= y0 {
+			return
+		}
+		p.Clip(ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}, 0, func() {
+			sh.Draw(p, drawArea, opts)
+		})
+		return
+	}
+	var path ui.Path
+	any := false
+	for _, c := range glassTestClips {
+		x0, y0 := max(c.X, bound.X), max(c.Y, bound.Y)
+		x1, y1 := min(c.X+c.W, bound.X+bound.W), min(c.Y+c.H, bound.Y+bound.H)
+		if x1 <= x0 || y1 <= y0 {
+			continue
+		}
+		path.MoveTo(x0, y0).LineTo(x1, y0).LineTo(x1, y1).LineTo(x0, y1).Close()
+		any = true
+	}
+	if !any {
+		return
+	}
+	p.ClipPath(&path, func() {
+		sh.Draw(p, drawArea, opts)
+	})
+}
+
 // surfaceHover 是全应用的悬停淡色（列表行、侧栏项、玻璃胶囊共用）：浅色压暗、深色提亮。
 func surfaceHover(dark bool) mygostyle.Color {
 	if dark {
@@ -430,7 +466,13 @@ func paintLiquidGlass(p *ui.Painter, area ui.Rect, sh glassShape, l glassLook, h
 		Values:       v,
 		BackdropBlur: res.blur,
 	}
-	if res.captureMargin > 0 {
+	if len(glassTestClips) > 0 {
+		drawClip := drawArea
+		if res.captureMargin > 0 {
+			drawClip = ui.Rect{X: area.X - 1, Y: area.Y - 1, W: area.W + 2, H: area.H + 2}
+		}
+		drawGlassShaderClipped(p, glassShader, drawArea, opts, drawClip)
+	} else if res.captureMargin > 0 {
 		drawClip := ui.Rect{X: area.X - 1, Y: area.Y - 1, W: area.W + 2, H: area.H + 2}
 		p.Clip(drawClip, 0, func() {
 			glassShader.Draw(p, drawArea, opts)
@@ -1463,10 +1505,15 @@ func paintStandardGlass(p *ui.Painter, area ui.Rect, sh standardGlassShape, hove
 		Vec4(uStdDropTint, drTint[0], drTint[1], drTint[2], drTint[3]).
 		Float(uStdStyleMix, min(max(sh.styleMix, 0), 1)).
 		Float(uStdAlpha, alpha)
-	standardGlassShader.Draw(p, area, shader.Options{
+	stdOpts := shader.Options{
 		Values:       v,
 		BackdropBlur: mat.blur / s,
-	})
+	}
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, standardGlassShader, area, stdOpts, area)
+	} else {
+		standardGlassShader.Draw(p, area, stdOpts)
+	}
 	standardGlassValuesPool.Put(v)
 }
 
@@ -1764,7 +1811,11 @@ func paintSolidMorph(p *ui.Painter, area ui.Rect, sh solidMorphShape) {
 		Float(uSolidBorderWidth, borderW).
 		Float(uSolidStyleMix, min(max(sh.styleMix, 0), 1)).
 		Float(uSolidAlpha, alpha)
-	solidMorphShader.Draw(p, area, shader.Options{Values: v})
+	if len(glassTestClips) > 0 {
+		drawGlassShaderClipped(p, solidMorphShader, area, shader.Options{Values: v}, area)
+	} else {
+		solidMorphShader.Draw(p, area, shader.Options{Values: v})
+	}
 	solidMorphValuesPool.Put(v)
 }
 

@@ -255,6 +255,15 @@ func backdropSignature(img *image.RGBA) [12]uint32 {
 
 func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	heavyTest(t)
+	// 只对 backdropSignature 与滚出视野断言要读的区域跑流动着色器，避免整页 1000×700 CPU 解释
+	sampleGlassClips(t,
+		ui.Rect{X: 580, Y: 60, W: 80, H: 60},
+		ui.Rect{X: 780, Y: 80, W: 100, H: 80},
+		ui.Rect{X: 680, Y: 140, W: 80, H: 80},
+		ui.Rect{X: 880, Y: 180, W: 80, H: 80},
+		ui.Rect{X: 2, Y: 80, W: 1, H: 1},
+		ui.Rect{X: 2, Y: 200, W: 1, H: 1},
+	)
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Chapters = 40
 	quadPNG := makeTestPNG(t, func(x, y int) color.RGBA {
