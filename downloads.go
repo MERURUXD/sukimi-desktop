@@ -416,12 +416,8 @@ func (a *app) downloadRowView(q *downloads, chapter int) {
 	a.rowMenu(row, key, m.CommonItemActions(d.title+" "+d.name), items)
 	show := func() bool { return hov.Get() || row.FocusWithin() || a.rowMenuOpen(key)() }
 	row.Children(func() {
-		ui.Box().Style(style.Width(36), style.Height(50), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip)).Children(func() {
-			a.wantCover(ref)
-			ui.Show(live(func() bool { return ref.image != nil }), func() {
-				ui.Image(live(func() ui.ImageSource { return ref.image })).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill))
-			})
-		})
+		cover := ui.Box().Style(style.Width(36), style.Height(50), style.NoShrink(true), style.Radius(miniR), style.Background(style.Palette.Surface), style.Overflow(style.Clip))
+		cover.Children(func() { a.coverArtLive(cover, ref, show, "") })
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Text(d.title).Style(style.FontSize(fontBody), style.FontWeight(500), style.SingleLine(true))
 			ui.Text(live(func() string {
