@@ -1,8 +1,7 @@
-//go:build mygo1pending
-
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"os"
 	"slices"
 	"testing"
@@ -26,7 +25,7 @@ func clickPrefControl(h *harness, name string) {
 	if !ok {
 		h.t.Fatalf("没有 %q；界面文字 %q", name, h.tt.Texts())
 	}
-	h.tt.ClickAt(500+280-20-24, r.Y+r.H/2)
+	h.tt.ClickAt(ui.Point{X: 500 + 280 - 20 - 24, Y: r.Y + r.H/2})
 	h.tt.Frame()
 }
 
@@ -36,7 +35,7 @@ func typePref(h *harness, name, text string) {
 	if !ok {
 		h.t.Fatalf("没有 %q；界面文字 %q", name, h.tt.Texts())
 	}
-	h.tt.ClickAt(500, r.Y+r.H+10+18)
+	h.tt.ClickAt(ui.Point{X: 500, Y: r.Y + r.H + 10 + 18})
 	h.tt.Frame()
 	h.tt.Type(text)
 }

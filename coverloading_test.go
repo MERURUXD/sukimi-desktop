@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -49,7 +47,7 @@ func (h *harness) motionOn() {
 func settled(h *harness) bool {
 	h.tt.Advance(2 * time.Second)
 	h.tt.Frame()
-	return h.tt.FramePending()
+	return h.tt.FrameRequested()
 }
 
 // shimmering 让过渡走完后，在一轮流光的时间里逐段推进时钟，报告画面是否还在变。
@@ -103,7 +101,7 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 	m := p.items[0]
 	img := m.image
 	h.tt.SetPreferences(ui.Preferences{TextScale: 1})
-	if shimmering(h) || h.tt.FramePending() {
+	if shimmering(h) || h.tt.FrameRequested() {
 		t.Fatal("封面都到了，页面仍在动")
 	}
 
@@ -130,7 +128,7 @@ func TestCoverShimmerOnlyWhileLoading(t *testing.T) {
 	h.tt.Frame()
 	m.image = img
 	h.tt.Frame()
-	if !h.tt.FramePending() {
+	if !h.tt.FrameRequested() {
 		t.Error("等到的封面没有渐显")
 	}
 	if settled(h) {
@@ -153,7 +151,7 @@ func TestCoverAlreadyLoadedDoesNotFade(t *testing.T) {
 		t.Fatal("再开图源时封面不在内存里")
 	}
 	h.tt.Frame()
-	if h.tt.FramePending() {
+	if h.tt.FrameRequested() {
 		t.Error("进页时已有的封面不该渐显")
 	}
 }
@@ -192,7 +190,7 @@ func TestLibraryTileCoverLoading(t *testing.T) {
 	h.tt.Frame()
 	m.image = img
 	h.tt.Frame()
-	if !h.tt.FramePending() {
+	if !h.tt.FrameRequested() {
 		t.Error("书库里等到的封面没有渐显")
 	}
 }

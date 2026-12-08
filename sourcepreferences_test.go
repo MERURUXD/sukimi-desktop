@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -557,7 +555,7 @@ func TestSourcePreferenceCheckBoxShowsAsSwitch(t *testing.T) {
 	}
 	before := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value
 	el, _ := h.tt.AccessByRole(ui.RoleSwitch, "保留彩图")
-	h.tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+	h.tt.ClickAt(ui.Point{X: el.Bounds.X + el.Bounds.W/2, Y: el.Bounds.Y + el.Bounds.H/2})
 	sourcePreferenceDone(h)
 	if got := sourcePreferenceFind(t, h.a.sourcePrefs, "color").value; got == before {
 		t.Fatal("点开关没有写入")

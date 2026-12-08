@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -42,7 +40,7 @@ func TestRemoveHistoryHidesWholeDayAndReturnsAfterReading(t *testing.T) {
 		t.Fatal("重取历史后被移除的作品又出现")
 	}
 	c := h.fake.ChapterState(apitest.ChapterID(1, 2))
-	c.LastReadAt = h.tt.Now().Add(time.Minute).Unix()
+	c.LastReadAt = testerNow(h.tt).Add(time.Minute).Unix()
 	h.fake.SetChapter(c.ID, c)
 	h.a.loadHistory(h.a.history, false)
 	h.until("重新阅读后出现", func() bool { return !h.a.history.loading && h.tt.HasText("虚构作品 1") })

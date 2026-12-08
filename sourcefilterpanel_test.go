@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -50,7 +48,7 @@ func TestSourceFilterPanelEditsDraftAndApplies(t *testing.T) {
 
 	// 标题与输入框同名，坐标下移以点中输入框。
 	r, _ := h.tt.Find("书名包含")
-	h.tt.ClickAt(r.X+40, r.Y+r.H+8+17)
+	h.tt.ClickAt(ui.Point{X: r.X + 40, Y: r.Y + r.H + 8 + 17})
 	h.tt.Frame()
 	h.tt.Type("雾")
 	h.until("文字草稿", func() bool { return p.filters.draft["1"].text == "雾" })

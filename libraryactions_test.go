@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -604,7 +602,7 @@ func TestFilterPanelCanClearStaleSourceAndTag(t *testing.T) {
 func TestLibrarySortLabelNotClippedAt860(t *testing.T) {
 	h := isolatedLibraryHarness(t)
 	h.a.screen = screenMain
-	h.tt.SetSize(860, 720)
+	h.tt.Resize(float32(860), float32(720))
 	h.tt.Frame()
 	r, ok := h.tt.Find(zh.LibrarySort())
 	if !ok {

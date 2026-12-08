@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -17,7 +15,7 @@ func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 	t.Helper()
 	h := newHarness(t, "NONE", nil, "")
 	h.fake.Mangas, h.fake.Chapters, h.fake.Pages = 3, 3, 3
-	h.fake.Now = h.tt.Now()
+	h.fake.Now = testerNow(h.tt)
 	h.a.cfg.Reading = "ltr"
 	if setup != nil {
 		setup(h.fake)
@@ -31,7 +29,7 @@ func historyHarness(t *testing.T, setup func(f *apitest.Server)) *harness {
 
 func historyShown(h *harness) []string {
 	var out []string
-	for _, g := range h.a.history.build(h.tt.Now()).days {
+	for _, g := range h.a.history.build(testerNow(h.tt)).days {
 		for _, r := range g.entries {
 			out = append(out, "m"+itoa(r.r.manga)+":"+itoa(r.r.id))
 		}

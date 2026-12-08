@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -123,7 +121,7 @@ func TestShelveRetriesTagOnce(t *testing.T) {
 func TestShelveFromLibraryPickBar(t *testing.T) {
 	heavyTest(t)
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(1600, 900)
+	h.tt.Resize(float32(1600), float32(900))
 	h.connect()
 	h.until("书库", func() bool { return len(h.a.mangas) == 3 })
 	h.a.togglePicking()

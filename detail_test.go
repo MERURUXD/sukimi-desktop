@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -325,10 +323,10 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 		t.Fatalf("窗口恢复显示后没有继续流动：%v", h.a.detail.flowTime)
 	}
 
-	h.tt.Wheel(600, 400, 0, 1400)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 1400, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("背景滚出视野", func() bool {
-		return h.a.detail.scroll.Y >= 720
+		return h.a.detail.scroll.Y() >= 720
 	})
 	scrolledImg := h.tt.Image()
 	bgPix := scrolledImg.RGBAAt(2, 200)
@@ -344,10 +342,10 @@ func TestDetailBackdropFlowsAndPauses(t *testing.T) {
 	if h.a.detail.flowTime != tScroll {
 		t.Fatalf("背景滚出视野后还在动：%v → %v", tScroll, h.a.detail.flowTime)
 	}
-	h.tt.Wheel(600, 400, 0, -2000)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, -2000, false, 0)
 	h.tt.Advance(time.Second)
 	h.until("滚回顶部", func() bool {
-		return h.a.detail.scroll.Y == 0
+		return h.a.detail.scroll.Y() == 0
 	})
 	tBack := h.a.detail.flowTime
 	h.tt.Advance(600 * time.Millisecond)
@@ -414,7 +412,7 @@ func TestDetailFlowShaderOnCPU(t *testing.T) {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#0b0b0d"))).Draw(func(p *ui.Painter, box ui.Rect) {
 				paintFlowShader(p, box, pal, ft, 0.6)
 			})
-		}, 120, 80)
+		}, float32(120), float32(80))
 		tt.Frame()
 		return tt.Image()
 	}
@@ -448,7 +446,7 @@ func TestDetailBackdropVisual(t *testing.T) {
 	if err := useDemoData(h.fake, demoDataDir); err == nil {
 		target = "超时空打工姬！"
 	}
-	h.tt.SetSize(1280, 800)
+	h.tt.Resize(float32(1280), float32(800))
 	h.connect()
 	h.until("封面", func() bool { return len(h.a.mangas) > 0 && h.a.mangas[0].image != nil })
 	h.click(target)
@@ -479,10 +477,10 @@ func TestDetailBackdropVisual(t *testing.T) {
 	h.tt.Advance(4 * time.Second)
 	save("detail-flow-dark-t1", true)
 
-	h.tt.Wheel(600, 400, 0, 420)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 420, false, 0)
 	h.tt.Advance(time.Second)
 	save("detail-flow-dark-scrolled", true)
-	h.tt.Wheel(600, 400, 0, -600)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, -600, false, 0)
 	h.tt.Advance(time.Second)
 
 	h.tt.SetDark(false)

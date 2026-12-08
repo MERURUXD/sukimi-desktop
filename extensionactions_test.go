@@ -1,10 +1,9 @@
-//go:build mygo1pending
-
 package main
 
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/egoist/mygo/ui"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -79,7 +78,7 @@ func TestExtensionInstallUpdateUninstall(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到扩展行")
 	}
-	h.tt.Move(r.X+10, r.Y+10)
+	h.tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + 10})
 	h.tt.Frame()
 	h.click(zh.BrowseActionUninstallNamed("星砂漫画"))
 	extensionDone(h)
@@ -134,7 +133,7 @@ func TestExtensionUninstallWhileUpdateAvailable(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到扩展行")
 	}
-	h.tt.Move(r.X+10, r.Y+10)
+	h.tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + 10})
 	h.tt.Frame()
 	h.click(zh.BrowseActionUninstallNamed("青空漫画"))
 	extensionDone(h)

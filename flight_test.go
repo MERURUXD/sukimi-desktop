@@ -1,8 +1,7 @@
-//go:build mygo1pending
-
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"image"
 	"testing"
 	"time"
@@ -54,7 +53,7 @@ func TestFlightBackLandsWithoutJump(t *testing.T) {
 func TestLiftCoverSprings(t *testing.T) {
 	on := false
 	var sh coverShadow
-	tt := ui.NewTester(func() { sh = liftCover(ui.Box().Size(40, 40), on) }, 100, 100)
+	tt := ui.NewTester(func() { sh = liftCover(ui.Box().Style(style.Width(40), style.Height(40)), on) }, float32(100), float32(100))
 	tt.Frame()
 	if sh != (coverShadow{}) {
 		t.Fatalf("没悬停却带阴影：%+v", sh)

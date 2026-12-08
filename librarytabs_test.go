@@ -1,8 +1,7 @@
-//go:build mygo1pending
-
 package main
 
 import (
+	"github.com/egoist/mygo/ui"
 	"strconv"
 	"testing"
 
@@ -12,7 +11,7 @@ import (
 // 分类多到控件行放不下时横向滚动：最右边的一开始在可见范围外，滚过去就点得到。
 func TestLibraryCategoryTabsScroll(t *testing.T) {
 	h := newHarness(t, "NONE", nil, "")
-	h.tt.SetSize(860, 700)
+	h.tt.Resize(float32(860), float32(700))
 	cats := []apitest.Category{{ID: 0, Name: "Default", Default: true}}
 	h.fake.Mangas = 8
 	for i := 1; i <= 8; i++ {
@@ -31,7 +30,7 @@ func TestLibraryCategoryTabsScroll(t *testing.T) {
 	if !ok || last.X+last.W/2 < 860 {
 		t.Fatalf("窗口这么窄，最后一个分类不该在可见范围内：%+v", last)
 	}
-	h.tt.Wheel(first.X+first.W/2, first.Y+first.H/2, 4000, 0)
+	h.tt.Wheel(ui.Point{X: first.X + first.W/2, Y: first.Y + first.H/2}, 4000, 0, false, 0)
 	h.tt.Advance(1000)
 	last, _ = h.tt.Find(label(8))
 	if last.X+last.W > 860 {

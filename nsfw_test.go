@@ -1,8 +1,7 @@
-//go:build mygo1pending
-
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"slices"
 	"testing"
 	"time"
@@ -99,13 +98,13 @@ func TestNSFWSettingsToggleCategoryAndSource(t *testing.T) {
 	h := nsfwHarness(t, nil)
 	h.openSettings(zh.SettingsTabLook())
 	h.until("标记入口", func() bool { return h.tt.HasText(zh.SettingsNSFWMarks()) })
-	h.tt.Wheel(600, 400, 0, 300)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 300, false, 0)
 	h.tt.Frame()
 	h.clickSettingControl(zh.LibraryBlurNSFWCovers())
 	if h.a.cfg.nsfwBlur() {
 		t.Fatal("模糊开关没关上")
 	}
-	h.tt.Wheel(600, 400, 0, 2000)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
 	h.tt.Frame()
 	h.click(zh.SettingsNSFWMarks())
 	h.until("来源列表", func() bool { return h.tt.HasText(zh.LibraryAllSourceNSFW()) })
@@ -210,7 +209,7 @@ func TestNSFWSettingsShowsLoadFailureAndRetries(t *testing.T) {
 		return len(h.a.mangas) == 3 && l != nil && l.err != nil && !l.busy
 	})
 	h.openSettings(zh.SettingsTabLook())
-	h.tt.Wheel(600, 400, 0, 2000)
+	h.tt.Wheel(ui.Point{X: 600, Y: 400}, 0, 2000, false, 0)
 	h.until("失败说明", func() bool { return h.hasTextLike(zh.LibraryNSFWLoadFailed(""), "") })
 	h.fake.FailDownload("GlobalMetas", 0)
 	h.click(zh.CommonRetry())
@@ -224,7 +223,7 @@ func TestNSFWBlurFadesAndSwappedCoverStartsBlurred(t *testing.T) {
 	h := nsfwHarness(t, map[string]string{apitest.AccountKey(apitest.UserID, marks.NSFWMangaKey(3)): "1"})
 	cur, show := h.a.mangaByID(1), false
 	var k float32
-	tt := ui.NewTester(func() { k = h.a.nsfwBlurLevel(ui.Box().Size(40, 40), cur, show) }, 100, 100)
+	tt := ui.NewTester(func() { k = h.a.nsfwBlurLevel(ui.Box().Style(style.Width(40), style.Height(40)), cur, show) }, float32(100), float32(100))
 	tt.Frame()
 	if k != 0 {
 		t.Fatalf("非 NSFW 作品不该模糊：%v", k)

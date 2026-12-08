@@ -1,5 +1,3 @@
-//go:build mygo1pending
-
 package main
 
 import (
@@ -33,11 +31,13 @@ type coverActionHarness struct {
 	message string
 	notices int
 	cancel  context.CancelFunc
+	ui      *ui.Context
+	msg     *ui.Signal[string]
 }
 
 func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
 	t.Helper()
-	h := &coverActionHarness{pending: make(chan func(), 1)}
+	h := &coverActionHarness{pending: make(chan func(), 1), msg: ui.NewSignal("")}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	t.Cleanup(cancel)
@@ -49,7 +49,10 @@ func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
 		later: func(work func() func()) {
 			go func() { h.pending <- work() }()
 		},
-		report:   func(message string) { h.message, h.notices = message, h.notices+1 },
+		report: func(message string) {
+			h.message, h.notices = message, h.notices+1
+			h.msg.Set(message)
+		},
 		messages: locales.In("zh-Hans"),
 		saveDialog: func(mygo.SaveDialogOptions) (string, error) {
 			return "", errors.New("测试没有设置保存位置")
@@ -57,17 +60,18 @@ func newCoverActionHarness(t *testing.T, data []byte) *coverActionHarness {
 	}
 	h.tt = ui.NewTester(func() {
 		c := ui.Current()
+		h.ui = c
 		ui.Column().Children(func() {
 			ui.Button("保存封面").OnClick(func() {
 				h.a.save("虚构作品", "/cover")
 			})
 			ui.Button("复制图片").OnClick(func() {
-				// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-				h.a.copy(c.Services(), "/cover")
+				h.a.copy(c, "/cover")
 			})
-			ui.Text(h.message)
+			// 1.0 的 Text 跟着信号走，字符串实参只在构建时读一次。
+			ui.Text(h.msg.Get)
 		})
-	}, 360, 180)
+	}, float32(360), float32(180))
 	h.tt.Frame()
 	return h
 }
@@ -327,8 +331,7 @@ func TestCoverActionsMissingCoverOrSession(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newCoverActionHarness(t, nil)
 			h.a.fetch = tc.fetch
-			// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-			h.a.copy(ui.Services{}, tc.path)
+			h.a.copy(h.ui, tc.path)
 			h.complete(t)
 			if !strings.Contains(h.message, tc.message) {
 				t.Fatalf("提示 %q，应包含 %q", h.message, tc.message)
@@ -436,16 +439,13 @@ func TestCoverFileNameIsWindowsSafe(t *testing.T) {
 }
 
 func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
-	// TODO(mygo 1.0): ui.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	var services ui.Services
+	var open func(string)
 	tt := ui.NewTester(func() {
-		c := ui.Current()
-		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-		services = c.Services()
-	}, 100, 100)
+		open = ui.Current().OpenURL
+	}, float32(100), float32(100))
 	tt.Frame()
 	for _, raw := range []string{"https://example.invalid/作品?id=7#top", "http://example.invalid:8080/manga/2", "HTTPS://example.invalid/"} {
-		if err := openMangaURL(raw, services.OpenURL); err != nil {
+		if err := openMangaURL(raw, open); err != nil {
 			t.Fatalf("拒绝合法网页 %q，错误 %v", raw, err)
 		}
 	}
@@ -459,7 +459,7 @@ func TestOpenMangaURLOnlyOpensHTTPAndHTTPS(t *testing.T) {
 		"https://example.invalid:65536/", "https://example.invalid:0/", "https://example.invalid:abc/",
 		"https://example.invalid/\x00", `https://example.invalid\test`, "https://name:password@example.invalid/",
 	} {
-		if err := openMangaURL(raw, services.OpenURL); err == nil {
+		if err := openMangaURL(raw, open); err == nil {
 			t.Errorf("放行了无效地址 %q", raw)
 		}
 	}
