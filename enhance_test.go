@@ -170,11 +170,12 @@ func TestEnhanceShaderLanczosUpscaleDownscaleAndCAS(t *testing.T) {
 func TestEnhanceShaderHalfImageClampsSeam(t *testing.T) {
 	fullEnhance(t)
 	bmp := splitColorBitmap(20, 10) // 左半纯红，右半纯蓝
-	a := &app{cfg: &config{ReaderEnhance: enhanceLanczos}}
 	p := page{num: 0, image: bmp}
+	a := &app{cfg: &config{ReaderEnhance: enhanceLanczos}}
+	a.reader = &reader{mode: "ltr", d: &detail{chapters: []chapter{{}}}, pages: []page{p}}
 
 	tt := ui.NewTester(func() {
-		a.enhancedHalfImage(p, 0, true, "left-half").Style(style.Width(20), style.Height(10))
+		a.halfImage(p, 0).Style(style.Width(20), style.Height(10))
 	}, float32(20), float32(10))
 	img := tt.Image()
 	for x := range 20 {

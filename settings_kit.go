@@ -43,10 +43,19 @@ func settingsSection(title, note string, body func()) ui.Element {
 
 // settingsBusySection 在保存或载入这一组时，组标题右边转一个小圈；行本身保持原样，不跳动。busy 可为 nil。
 func settingsBusySection(title, note string, busy func() bool, body func()) ui.Element {
+	var noted func() string
+	if note != "" {
+		noted = func() string { return note }
+	}
+	return settingsLiveSection(title, noted, busy, body)
+}
+
+// settingsLiveSection 是组说明会变化的组。note、busy 可为 nil。
+func settingsLiveSection(title string, note func() string, busy func() bool, body func()) ui.Element {
 	c := ui.Current()
 	t := ui.Untrack(c.Theme)
 	return ui.Column().Style(style.Margin(settingsGroupGap, 0, 0, 0)).Children(func() {
-		if title != "" || note != "" {
+		if title != "" || note != nil {
 			ui.Column().Style(style.Gap(2), style.Padding(0, settingsRowPadX, settingsHeadGap, settingsRowPadX)).Children(func() {
 				if title != "" {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -58,7 +67,7 @@ func settingsBusySection(title, note string, busy func() bool, body func()) ui.E
 						}
 					})
 				}
-				if note != "" {
+				if note != nil {
 					ui.Text(note).Style(style.FontSize(fontSmall), style.TextColor(t.TextMuted))
 				}
 			})

@@ -77,6 +77,16 @@ func TestSourcePrefsSheetWritesEachKind(t *testing.T) {
 
 func TestSourcePrefsSheetUndoDraft(t *testing.T) {
 	h := prefsSheetHarness(t)
+	// 读屏标签和看得见的标题各一处
+	named, n := zh.BrowseSourcePreferencesTitleNamed(h.a.sourcePrefs.title), 0
+	for _, text := range h.tt.Texts() {
+		if text == named {
+			n++
+		}
+	}
+	if h.a.sourcePrefs.title == "" || n != 2 {
+		t.Errorf("载入后对话框的标题该带图源名（%q 出现 %d 次）；界面文字 %q", named, n, h.tt.Texts())
+	}
 	typePref(h, "站点域名", "x")
 	h.until("草稿", func() bool { return h.tt.HasText(zh.BrowseSourcePreferenceUndo()) })
 	h.click(zh.BrowseSourcePreferenceUndo())

@@ -209,7 +209,7 @@ func (a *app) sameTitleRow(m *manga) {
 	}))
 }
 
-func sheetHead(title string, close func()) {
+func sheetHead[V ui.StringValue](title V, close func()) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
 	ui.Row().Style(style.Gap(12), style.Align(style.Center), style.Padding(0, 8)).Children(func() {

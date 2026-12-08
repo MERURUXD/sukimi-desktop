@@ -25,24 +25,21 @@ func (a *app) offlineSettings() {
 		settingsSection(m.SettingsOfflineReading(), "", func() { settingsNote(m.SettingsOfflineNoDirectory()) })
 		return
 	}
-	st := a.offStore()
-	meta := ""
-	if st != nil {
-		meta = m.SettingsOfflineStored(st.Count(), sizeText(m, st.Usage()))
-	}
-	note := m.SettingsOfflineExplanation()
-	if meta != "" {
-		note = meta + "\n" + note
-	}
+	note := live(func() string {
+		if st := a.offStore(); st != nil {
+			return m.SettingsOfflineStored(st.Count(), sizeText(m, st.Usage())) + "\n" + m.SettingsOfflineExplanation()
+		}
+		return m.SettingsOfflineExplanation()
+	})
 	moving := live(func() bool { return a.offlineMoving })
 	locked := live(func() bool { return a.offlineMoving || a.offlineOrphans.busy })
-	settingsBusySection(m.SettingsOfflineReading(), note, moving, func() {
+	settingsLiveSection(m.SettingsOfflineReading(), note, moving, func() {
 		settingsShow(live(func() bool { return a.offlineOpenErr != nil && a.offStore() == nil && !a.offlineMoving }), func() {
 			settingsProblem(m.OfflineStoreOpenFailed(offlineErrorText(m, a.offlineOpenErr)), act(func() {
 				a.reopenOffline(a.cfg.lastAccount(), false)
 			}))
 		})
-		settingRow(m.SettingsOfflineLocation(), a.offlineRoot, func() {
+		settingRowLive(m.SettingsOfflineLocation(), live(func() string { return a.offlineRoot }), func() {
 			ui.Row().Key("offline-dir").Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				softButton(m.SettingsActionOpenFolder()).Disabled(moving).OnClick(act(func() {
 					if err := a.openOfflineDir(); err != nil {
@@ -56,11 +53,13 @@ func (a *app) offlineSettings() {
 				}))
 			})
 		})
-		gb := a.cfg.OfflineLimitGB
-		if gb <= 0 {
-			gb = offlineDefaultGB
+		limit := func() string {
+			if gb := a.cfg.OfflineLimitGB; gb > 0 {
+				return strconv.Itoa(gb)
+			}
+			return strconv.Itoa(offlineDefaultGB)
 		}
-		a.settingText("offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), strconv.Itoa(gb),
+		a.settingTextLive("offline-limit", m.SettingsOfflineLimit(), m.SettingsOfflineLimitHint(), limit,
 			textOpts{number: true, unit: "GB"}, func(v string) error {
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 1 {
@@ -82,7 +81,8 @@ func (a *app) offlineSettings() {
 			})
 		settingsShow(live(func() bool { return a.cfg.OfflineExpireDays > 0 }), func() {
 			settingsSub(func() {
-				a.settingText("offline-days", m.SettingsOfflineDeleteAfterDays(), "", strconv.Itoa(a.cfg.OfflineExpireDays), textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
+				days := func() string { return strconv.Itoa(a.cfg.OfflineExpireDays) }
+				a.settingTextLive("offline-days", m.SettingsOfflineDeleteAfterDays(), "", days, textOpts{number: true, unit: m.SettingsDayUnit()}, func(v string) error {
 					n, err := strconv.Atoi(v)
 					if err != nil || n < 1 {
 						return localizedSettingError(m.SettingsOfflineDaysError())

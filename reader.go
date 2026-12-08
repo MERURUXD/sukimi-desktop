@@ -714,10 +714,10 @@ func (r *reader) maySplit() bool {
 func (r *reader) halved() bool { return r.mode != "strip" && r.splits(r.index) }
 
 // firstHalfLeft 判断先读的一半是不是左半：从右往左读时先看右半；长条照切回分页时的方向
-func (a *app) firstHalfLeft() bool {
-	dir := a.reader.mode
+func (r *reader) firstHalfLeft() bool {
+	dir := r.mode
 	if dir == "strip" {
-		dir = a.reader.dir
+		dir = r.dir
 	}
 	return dir != "rtl"
 }
@@ -1103,10 +1103,7 @@ func (a *app) readerActiveView(r *reader, size ui.Reader[ui.Size], bg func() sty
 
 	compareOrig := func() bool {
 		epoch.Get()
-		if a.motion.entering() || r.pop != popNone || a.motion != nil || a.cfg.readerEnhance() == enhanceOff {
-			return false
-		}
-		held := c.KeyDown(ui.KeyO) && c.Modifiers() == 0
+		held := a.holdingOriginal(c)
 		r.compareOrig = held
 		return held
 	}
@@ -1411,12 +1408,10 @@ func (a *app) stripView() {
 		row.OnPinch(act1(a.stripPinch))
 
 		type stripSlot struct {
-			image    *ui.Bitmap
-			upscaled *ui.Bitmap
-			failed   bool
-			split    bool
-			aspect   float32
-			enhance  string
+			image  *ui.Bitmap
+			failed bool
+			split  bool
+			aspect float32
 		}
 		row.Children(func() {
 			ui.DynamicOn(live(func() stripSlot {
@@ -1426,12 +1421,10 @@ func (a *app) stripView() {
 				}
 				p := r.pages[i]
 				return stripSlot{
-					image:    p.image,
-					upscaled: p.upscaled,
-					failed:   p.err != nil,
-					split:    r.splits(i),
-					aspect:   p.aspect,
-					enhance:  a.activeEnhance(),
+					image:  p.image,
+					failed: p.err != nil,
+					split:  r.splits(i),
+					aspect: p.aspect,
 				}
 			}), func(s stripSlot) {
 				i := index(at)
@@ -2080,22 +2073,32 @@ func (a *app) pageProgress(rtl bool, seeking *ui.Signal[bool]) {
 	})
 }
 
-// halfImage 显示宽页的一半：按半页的比例框住整张图，Cover 铺满后只露出要的那一半。
+// halfImage 显示宽页的一半：原图按半页的比例框住整张，Cover 铺满后只露出要的那一半。
 func (a *app) halfImage(p page, half int) ui.Element {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	leftFirst := a.firstHalfLeft()
-	x, label := float32(1), m.ReaderPageFirstHalf(p.num+1)
-	if (half == 0) == leftFirst {
-		x = 0
-	}
+	label := m.ReaderPageFirstHalf(p.num + 1)
 	if half == 1 {
 		label = m.ReaderPageSecondHalf(p.num + 1)
 	}
-	if a.activeEnhance() != enhanceOff {
-		return a.enhancedHalfImage(p, half, leftFirst, label)
-	}
-	return ui.Image(p.image).Fit(ui.Cover).ObjectPosition(x, 0.5).Label(label)
+	return ui.Box().Label(label).Children(func() {
+		a.pageArtView(p, half, func(k pageArt) {
+			if !k.enhanced {
+				x := float32(1)
+				if k.left {
+					x = 0
+				}
+				ui.Image(k.bmp).Fit(ui.Cover).ObjectPosition(x, 0.5).Style(style.Width(style.Fill), style.Height(style.Fill))
+				return
+			}
+			bw, bh := k.bmp.Size()
+			src := ui.Rect{W: float32(bw / 2), H: float32(bh)}
+			if !k.left {
+				src.X, src.W = float32(bw/2), float32(bw-bw/2)
+			}
+			drawPageArt(k, src, false)
+		})
+	})
 }
 
 // pageSlot 是一页画面要不要重建的依据：画面只在这些变了时换元素。

@@ -150,29 +150,31 @@ func (a *app) menuView(w, h float32) {
 		if m.width == 0 {
 			m.width = menuWidth(m.items)
 		}
-		bw, bh := w, h
-		if sz := ui.Untrack(winSize.Get); sz.Width > 0 && sz.Height > 0 {
-			bw, bh = sz.Width, sz.Height
-		}
-		width := m.width
-		if bw > 2*edge {
-			width = min(width, bw-2*edge)
-		}
-		x, y := m.x, m.y
-		if m.alignRight {
-			x -= width
-		}
-		if bw > 0 {
-			x = max(edge, min(x, bw-width-edge))
-		}
-		if bh > 0 {
-			y = max(edge, min(y, bh-tall-edge))
+		// 开着的时候窗口可能缩小，避让边缘要跟着窗口尺寸重算
+		place := func() style.Attr {
+			bw, bh := w, h
+			if sz := winSize.Get(); sz.Width > 0 && sz.Height > 0 {
+				bw, bh = sz.Width, sz.Height
+			}
+			width := m.width
+			if bw > 2*edge {
+				width = min(width, bw-2*edge)
+			}
+			x, y := m.x, m.y
+			if m.alignRight {
+				x -= width
+			}
+			if bw > 0 {
+				x = max(edge, min(x, bw-width-edge))
+			}
+			if bh > 0 {
+				y = max(edge, min(y, bh-tall-edge))
+			}
+			return style.Of(style.Left(x), style.Top(y), style.Width(width), style.Origin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)))
 		}
 		ui.Overlay(func() {
 			panel := ui.Column().Key("popmenu").Label(m.label).AutoFocus().Style(
-				style.Position(style.Absolute), style.Left(x), style.Top(y), style.Width(width),
-				style.Padding(menuPad-1), style.Radius(menuR),
-				style.Origin(clamp01((m.ox-x)/width), clamp01((m.oy-y)/tall)),
+				style.Position(style.Absolute), style.Padding(menuPad-1), style.Radius(menuR), style.Dynamic(place),
 			)
 			navGlass(panel)
 			popIn(panel, menuEnterScale, 0, menuExit)

@@ -88,10 +88,15 @@ type textOpts struct {
 }
 
 func (a *app) settingText(key, label, hint, value string, o textOpts, save func(string) error) {
+	a.settingTextLive(key, label, hint, func() string { return value }, o, save)
+}
+
+// settingTextLive 用于所在分区保存后不重建的文本项：草稿的基准要现取，存下后保存与撤销才收起。
+func (a *app) settingTextLive(key, label, hint string, value func() string, o textOpts, save func(string) error) {
 	c := ui.Current()
 	off := o.off || o.why != ""
 	m := locales.In(c.Locale())
-	d := a.draftText(key, value)
+	d := a.draftText(key, value())
 	commit := act(func() {
 		if off || d.text == d.base {
 			return
@@ -102,6 +107,7 @@ func (a *app) settingText(key, label, hint, value string, o textOpts, save func(
 			return
 		}
 		d.clearErr()
+		a.draftText(key, value())
 	})
 	w := o.width
 	switch {
@@ -123,7 +129,10 @@ func (a *app) settingText(key, label, hint, value string, o textOpts, save func(
 	}
 	settingRowWith(label, hint, settingOpts{off: offFn, why: whyFn}, func() {
 		ui.Row().Key("txt-"+key).Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-			dirty := live(func() bool { return !off && d.text != d.base })
+			dirty := live(func() bool {
+				a.draftText(key, value())
+				return !off && d.text != d.base
+			})
 			ui.Show(dirty, func() {
 				softButton(m.SettingsActionUndo()).OnClick(act(func() {
 					d.text = d.base

@@ -974,21 +974,31 @@ func (a *app) chapterRow(d *detail, i, row int, now time.Time) {
 func (a *app) detailFooter(d *detail, now time.Time) {
 	c := ui.Current()
 	m := locales.In(c.Locale())
-	latest := int64(0)
-	for _, ch := range d.chapters {
-		latest = max(latest, ch.uploaded)
-	}
-	s, bottom := "", float32(56)
-	if d.picking {
-		s, bottom = m.DetailFooterSelectHint(), 100
-	}
-	switch {
-	case latest > 0 && s != "":
-		s = m.DetailRecentlyUpdated(chapterDate(m, latest, now), s)
-	case latest > 0:
-		s = m.DetailUpdatedOn(chapterDate(m, latest, now))
-	}
-	ui.Text(s).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Padding(18, 32, bottom, pageLeft+12))
+	text := live(func() string {
+		latest := int64(0)
+		for _, ch := range d.chapters {
+			latest = max(latest, ch.uploaded)
+		}
+		hint := ""
+		if d.picking {
+			hint = m.DetailFooterSelectHint()
+		}
+		switch {
+		case latest > 0 && hint != "":
+			return m.DetailRecentlyUpdated(chapterDate(m, latest, now), hint)
+		case latest > 0:
+			return m.DetailUpdatedOn(chapterDate(m, latest, now))
+		}
+		return hint
+	})
+	ui.Text(text).Style(style.FontSize(fontSmall), style.TextColor(style.Palette.TextMuted), style.Dynamic(func() style.Attr {
+		epoch.Get()
+		bottom := float32(56)
+		if d.picking {
+			bottom = 100 // 让开底部的多选操作条
+		}
+		return style.Padding(18, 32, bottom, pageLeft+12)
+	}))
 }
 
 func (a *app) descSheet(d *detail) {
