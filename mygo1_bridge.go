@@ -51,8 +51,8 @@ func themeScope(body func()) {
 	type look struct {
 		dark, contrast, motion, transparency bool
 	}
+	c := ui.Current()
 	ui.DynamicOn(func() look {
-		c := ui.Current()
 		p := c.Preferences()
 		return look{c.Theme().Dark, p.HighContrast, p.ReduceMotion, p.ReduceTransparency}
 	}, func(look) { body() })

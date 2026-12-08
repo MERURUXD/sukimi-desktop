@@ -407,10 +407,16 @@ func (a *app) view() {
 	tick = func() { a.now = c.Now() }
 	a.reduceMotion = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
 	// 用 SetThemes 而不是 SetTheme：后者固定主题，不再跟随系统深浅色
-	highContrast := func() bool { return c.Preferences().HighContrast }
-	themes := func(hc bool) { c.SetThemes(appTheme(false, hc), appTheme(true, hc)) }
-	themes(ui.Untrack(highContrast))
-	ui.Watch(highContrast, func(hc, _ bool) { themes(hc) })
+	// 玻璃换样式或调参（glassRev）后也换一份主题：材质在绘制时读全局参数，没动过的元素不会自己重画，
+	// mygo 又没有整窗重画的接口。
+	type palette struct {
+		highContrast bool
+		glass        int
+	}
+	ui.Watch(live(func() palette { return palette{c.Preferences().HighContrast, glassRev} }), func(p, _ palette) {
+		light, dark := *appTheme(false, p.highContrast), *appTheme(true, p.highContrast)
+		c.SetThemes(&light, &dark)
+	})
 	a.shiftDriver()
 	ui.Watch(func() bool { return c.Preferences().ReduceMotion }, func(v, _ bool) {
 		a.reduceMotion = v

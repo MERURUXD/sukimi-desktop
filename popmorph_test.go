@@ -162,6 +162,7 @@ func shaderStep(t *testing.T, tt *ui.Tester, d time.Duration) *image.RGBA {
 	}
 	setForTest(t, &glassShaderOnCPU, true)
 	glassRev++
+	touch()
 	if d > 0 {
 		tt.Advance(d)
 	} else {
@@ -197,6 +198,11 @@ func TestPopMorphAllStylesFullCyclePixels(t *testing.T) {
 		tt := ui.NewTesterWith(func() {
 			c := ui.Current()
 			th := c.Theme()
+			// 和 app.view 一样：glassRev 变了换一份主题让整窗重画
+			ui.Watch(live(func() int { return glassRev }), func(int, int) {
+				same := *ui.Untrack(c.Theme)
+				c.SetTheme(&same)
+			})
 			ui.Box().Style(mygostyle.Width(320), mygostyle.Height(260)).Style(mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
 				stripeBack()
 				b := glassButton(ui.ButtonBase().Key("trigger").Label("打开面板").
