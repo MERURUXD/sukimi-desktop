@@ -158,6 +158,11 @@ func (a *app) settingPick(key, label, hint string, opts [][2]string, value strin
 }
 
 func (a *app) settingPickLive(key, label, hint string, getOpts func() [][2]string, getVal func() string, off func() bool, set func(string)) ui.Element {
+	return a.settingPickHinted(key, label, func() string { return hint }, getOpts, getVal, off, set)
+}
+
+// settingPickHinted 是说明随状态变化的下拉行。
+func (a *app) settingPickHinted(key, label string, hint func() string, getOpts func() [][2]string, getVal func() string, off func() bool, set func(string)) ui.Element {
 	var b ui.Element
 	shown := func() string {
 		v := getVal()
@@ -168,7 +173,7 @@ func (a *app) settingPickLive(key, label, hint string, getOpts func() [][2]strin
 		}
 		return v
 	}
-	settingRow(label, hint, func() {
+	settingRowLive(label, hint, func() {
 		b = a.settingValueMenuLive("pick-"+key, label, shown, off, func() []menuChoice {
 			v := getVal()
 			opts := getOpts()

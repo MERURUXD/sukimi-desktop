@@ -392,7 +392,12 @@ func (a *app) readSettings() {
 				a.saveConfig()
 			})
 		dirs := [][2]string{{"rtl", m.SettingsRightToLeft()}, {"ltr", m.SettingsLeftToRight()}}
-		a.settingPickLive("settings-page-direction", m.SettingsPageDirection(), "",
+		a.settingPickHinted("settings-page-direction", m.SettingsPageDirection(), live(func() string {
+			if isStrip() {
+				return m.SettingsPageDirectionHintStrip()
+			}
+			return ""
+		}),
 			func() [][2]string { return dirs },
 			live(func() string { return a.cfg.pagedDir() }),
 			isStrip, func(v string) {
